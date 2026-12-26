@@ -33,3 +33,27 @@ func TestFlatRejectsFloat32Overflow(t *testing.T) {
 		}
 	}
 }
+
+func TestPlaneChecksRoundedCoefficients(t *testing.T) {
+	view := ViewMatrix{identity4()}
+	const tiny = math.SmallestNonzeroFloat32
+	if got := Plane(view, 0, 0, 0, 0, tiny, LocalSize); got != (ui.Matrix{}) {
+		t.Errorf("underflow produced %+v", got)
+	}
+	if got := Plane(view, 0, 0, 0, 0, tiny*LocalSize, LocalSize); got != (ui.Matrix{A: tiny, D: 1}) {
+		t.Errorf("representable plane produced %+v", got)
+	}
+	view.m[1], view.m[4], view.m[5] = 1, 1, 1+1e-9
+	if got := view.m.flat(); got != (ui.Matrix{}) {
+		t.Errorf("rounded singular matrix %+v", got)
+	}
+}
+
+func TestFlatRejectsSingularBeforeRounding(t *testing.T) {
+	m := identity4()
+	m[1], m[4] = 0.1, 3
+	m[5] = m[1] * m[4]
+	if got := m.flat(); got != (ui.Matrix{}) {
+		t.Errorf("rounding revived a singular projection: %+v", got)
+	}
+}

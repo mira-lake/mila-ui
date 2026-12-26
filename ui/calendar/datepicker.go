@@ -608,14 +608,14 @@ func buildDatePanelLayoutMemo(
 	anchorLayout *overlay.AnchorLayout,
 	presetsSource *ui.Memo[*[]DateRangePreset],
 	cfg dateFieldConfig,
-) *ui.Memo[datePanelLayoutSnap] {
+) ui.Reader[datePanelLayoutSnap] {
 	type panelWidthMetrics struct {
 		edge, panelW, padH, innerW float32
 		wideFooter                 bool
 		zoom                       bool
 		vh                         float32
 	}
-	widthMemo := ui.NewMemo(func() panelWidthMetrics {
+	widthMemo := readers.MemoFunc(func() panelWidthMetrics {
 		c := ctx.Value()
 		if c == nil {
 			return panelWidthMetrics{}
@@ -636,7 +636,7 @@ func buildDatePanelLayoutMemo(
 			zoom:       zoom,
 			vh:         ws.Height,
 		}
-	})
+	}, func(a, b panelWidthMetrics) bool { return a == b })
 
 	var presetsHeightMemo *ui.Memo[float32]
 	if presetsSource != nil {
@@ -650,7 +650,7 @@ func buildDatePanelLayoutMemo(
 		})
 	}
 
-	return ui.NewMemo(func() datePanelLayoutSnap {
+	return readers.MemoFunc(func() datePanelLayoutSnap {
 		wm := widthMemo.Get()
 		if wm.panelW <= 0 {
 			return datePanelLayoutSnap{}
@@ -678,7 +678,7 @@ func buildDatePanelLayoutMemo(
 			presetsCap: presetsCap,
 			wideFooter: wm.wideFooter,
 		}
-	})
+	}, func(a, b datePanelLayoutSnap) bool { return a == b })
 }
 
 func mountDateRangePresets(

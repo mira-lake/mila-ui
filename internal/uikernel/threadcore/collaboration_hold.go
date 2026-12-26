@@ -86,7 +86,7 @@ func (h *CollabOrderHold) reorderNodesAppend(
 	if len(natural) == 0 {
 		return dstNodes, clearCollabKeys(dstKeys)
 	}
-	if len(held) == 0 {
+	if len(natural) == 1 || len(held) == 0 {
 		dstNodes = append(dstNodes, natural...)
 		return dstNodes, collectNamedNodeKeysInto(dstKeys, natural)
 	}
@@ -146,7 +146,8 @@ func (h *CollabOrderHold) reorderNodesAppend(
 }
 
 // Apply freezes or releases dispatched node ordering according to hovered and
-// currentID. In steady state it allocates zero heap memory.
+// currentID. Results borrow nodes or hold buffers and are read-only until
+// the input expires or the next Apply, Release or Reset. Use serially.
 func (h *CollabOrderHold) Apply(hovered bool, currentID string, nodes []CollabTreeNode) []CollabTreeNode {
 	if h == nil {
 		return nodes

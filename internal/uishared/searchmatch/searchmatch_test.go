@@ -445,3 +445,36 @@ func TestMatchAllFieldsZeroAlloc(t *testing.T) {
 		t.Fatalf("MatchAllFields allocated %g times", n)
 	}
 }
+
+func TestManyFoldedTokens(t *testing.T) {
+	q := Compile("İ K ſ Σ ı a b c d e i K S ς σ A B C D E", ModeTokens)
+	want := strings.Fields("i k s σ ı a b c d e")
+	if len(q.tokens) != len(want) || !q.MatchAllFields("ikSςı", "abcde") || q.MatchAllFields("ikSς", "abcde") {
+		t.Fatalf("unexpected token set: %v", q)
+	}
+	for i, word := range want {
+		if !q.tokens[i].Equal(Compile(word, ModeSubstring).tokens[0]) {
+			t.Fatalf("token %d should match %q", i, word)
+		}
+	}
+	assertSpansForQuery(t, "abc", q, "partial", []spanSpec{{"abc", true}})
+}
+
+func BenchmarkCompileDistinct(b *testing.B) {
+	for _, n := range []int{4000, 8000, 16000} {
+		b.Run(strconv.Itoa(n), func(b *testing.B) {
+			var buf strings.Builder
+			for i := range n {
+				fmt.Fprintf(&buf, "%05d ", i)
+			}
+			raw := buf.String()
+			b.ReportAllocs()
+			b.ResetTimer()
+			for range b.N {
+				if len(Compile(raw, ModeTokens).tokens) != n {
+					b.Fatal("lost tokens")
+				}
+			}
+		})
+	}
+}

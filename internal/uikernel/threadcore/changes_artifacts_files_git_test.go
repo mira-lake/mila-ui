@@ -665,25 +665,9 @@ func TestFilesKindTabsAndTreeSignatureZeroAlloc(t *testing.T) {
 	}
 
 	// PruneStringKeys empty live keys and nil map.
-	pruneMap := func(m map[string]bool, liveKeys []string) {
-		if len(m) == 0 {
-			return
-		}
-		PruneStringKeys(liveKeys, func(isLive func(string) bool) {
-			if isLive == nil {
-				clear(m)
-				return
-			}
-			for k := range m {
-				if !isLive(k) {
-					delete(m, k)
-				}
-			}
-		})
-	}
-	pruneMap(nil, []string{"a"})
+	PruneStringKeys([]string{"a"}, map[string]bool(nil))
 	menus2 := map[string]bool{"x": true}
-	pruneMap(menus2, nil)
+	PruneStringKeys(nil, menus2)
 	if len(menus2) != 0 {
 		t.Fatal("PruneStringKeys(nil) did not clear map")
 	}
@@ -709,7 +693,7 @@ func TestFilesKindTabsAndTreeSignatureZeroAlloc(t *testing.T) {
 
 	// PruneStringKeys.
 	menus := map[string]bool{"a": true, "b": true, "stale": true}
-	pruneMap(menus, []string{"a", "b"})
+	PruneStringKeys([]string{"a", "b"}, menus)
 	if len(menus) != 2 || menus["stale"] {
 		t.Fatalf("PruneStringKeys did not delete stale key: %+v", menus)
 	}
@@ -957,8 +941,8 @@ func TestChangesViewedStagedSiblingStaysUnviewedAfterPruneStale(t *testing.T) {
 		// Once both sides leave a non-empty snapshot, the path-scoped block is pruned.
 		otherOnly := map[ChangeEntryKey]bool{{Path: "other.go", Staged: false}: true}
 		t3.PruneStale(otherOnly, otherOnly)
-		if len(t3.blockedViewedFallback) != 0 {
-			t.Fatalf("blockedViewedFallback not pruned after both sides departed: %v", t3.blockedViewedFallback)
+		if len(t3.viewedEntries) != 0 {
+			t.Fatalf("viewedEntries not pruned after both sides departed: %v", t3.viewedEntries)
 		}
 	})
 
@@ -1029,5 +1013,81 @@ func TestFileTreeSigHandlesNilAndDirtyVisitedMap(t *testing.T) {
 	dirty2 := map[any]struct{}{root: {}}
 	if matched, ch := MatchFileTreeSig(view, sigs2, dirty2); !matched || ch != 1 {
 		t.Fatalf("MatchFileTreeSig(dirty visited) = (%v, %d), want (true, 1)", matched, ch)
+	}
+}
+
+func TestRevisionPickerValuesSeparateAnonymousAndExplicitIDs(t *testing.T) {
+	anonymous := RevisionSelectID("", 1)
+	for _, id := range []string{"2", "id:2", "index:2"} {
+		if RevisionSelectID(id, 0) == anonymous {
+			t.Fatalf("explicit ID %q masks anonymous revision", id)
+		}
+	}
+}
+
+func TestSelectAnonymousRevisionWithNumericSibling(t *testing.T) {
+	ids := []string{"2", "", "id:2"}
+	idAt := func(i int) string { return ids[i] }
+	versions := map[string]string{"doc": "2"}
+	var selection RevisionSelection
+	choose := func(index int, want string) {
+		t.Helper()
+		key := RevisionSelectID(ids[index], index)
+		id, changed := selection.Select(&versions, "doc", key, len(ids), idAt)
+		if !changed || id != want || versions["doc"] != want {
+			t.Fatalf("selection %d reported %q, changed=%t, stored %v", index, id, changed, versions)
+		}
+		active, latest, ok := selection.Active("doc", len(ids), idAt, versions)
+		if !ok || active != index || latest != (index == len(ids)-1) {
+			t.Fatalf("selection %d resolved to %d", index, active)
+		}
+	}
+	choose(1, "")
+	choose(0, "2")
+	choose(2, "id:2")
+	choose(1, "")
+	delete(versions, "doc")
+	if idx, latest, _ := selection.Active("doc", len(ids), idAt, versions); idx != 2 || !latest {
+		t.Fatalf("host clear left anonymous selection at %d", idx)
+	}
+	ids[0] = "named"
+	choose(1, "2")
+}
+
+func TestAnonymousRevisionFollowsHostSelection(t *testing.T) {
+	ids := []string{"2", "", "v3"}
+	idAt := func(i int) string { return ids[i] }
+	for _, remove := range []bool{false, true} {
+		var selection RevisionSelection
+		var versions map[string]string
+		selection.Select(&versions, "doc", RevisionSelectID("", 1), len(ids), idAt)
+		if idx, _, _ := selection.Active("doc", len(ids), idAt, versions); idx != 1 {
+			t.Fatalf("anonymous revision not selected: got %d", idx)
+		}
+		if remove {
+			delete(versions, "doc")
+		} else {
+			versions["doc"] = "v3"
+		}
+		checkLatest := func(step string) {
+			t.Helper()
+			if idx, latest, ok := selection.Active("doc", len(ids), idAt, versions); !ok || idx != 2 || !latest {
+				t.Errorf("delete=%t after %s: got revision %d, want latest", remove, step, idx)
+			}
+		}
+		checkLatest("host update")
+		versions["doc"] = ""
+		checkLatest("empty value")
+	}
+}
+
+func TestRevisionSelectionRejectsInvalidKeys(t *testing.T) {
+	var selection RevisionSelection
+	var versions map[string]string
+	idAt := func(i int) string { return []string{"2", ""}[i] }
+	for _, tc := range []struct{ artifact, key string }{{"", "2"}, {"doc", "id:"}} {
+		if _, changed := selection.Select(&versions, tc.artifact, tc.key, 2, idAt); changed || len(versions) != 0 || len(selection.anonymous) != 0 {
+			t.Errorf("invalid selection %+v changed state", tc)
+		}
 	}
 }

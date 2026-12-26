@@ -61,7 +61,7 @@ func ResolvePanelWidth(explicitW, boundsW, lastW, fallbackW float32) float32 {
 // ClampPaneWidth computes a docked side-pane width and its dynamic [minW, maxW]
 // drag bounds from pref, defaultW, static minBound/maxBound, panelWidth, and
 // minSiblingWidth. Non-finite or non-positive preferences fall back to defaultW,
-// and NaN/non-finite panelWidth degrades safely to minBound.
+// and panelWidth uses the static maximum for +Inf and minimum for NaN or -Inf.
 func ClampPaneWidth(pref, defaultW, minBound, maxBound, panelWidth, minSiblingWidth float32) (shown, minW, maxW float32) {
 	minBound = kernelbase.ClampNonNeg32(minBound)
 	if !kernelbase.IsFinite32(maxBound) || maxBound < minBound {
@@ -110,11 +110,11 @@ type ViewportFitConfig struct {
 }
 
 // FitViewportSections applies a three-tier vertical budget policy to sections:
-// Tier 0 expands every section completely when full heights fit within Remaining;
-// Tier 1 picks the largest synchronized equal quota in [MinQuota, MaxQuota];
+// Tier 0 uses each section's default presentation (Cost(0)) if it fits.
+// Tier 1 picks the largest positive common quota in [MinQuota, MaxQuota].
 // Tier 2 either folds all sections in sync (when FoldOnOverflow is true) or
-// keeps each section's MinKeep floor. NaN Remaining or nil Cost callbacks are
-// guarded safely without writing non-finite results.
+// keeps each section's MinKeep floor even if it exceeds the budget. A nil Cost
+// costs zero. NaN Remaining leaves the output pointers untouched.
 func FitViewportSections(sections []ViewportFitSection, cfg ViewportFitConfig) {
 	if len(sections) == 0 || math.IsNaN(float64(cfg.Remaining)) {
 		return
@@ -155,7 +155,7 @@ func FitViewportSections(sections []ViewportFitSection, cfg ViewportFitConfig) {
 		return
 	}
 
-	for k := cfg.MaxQuota; k >= cfg.MinQuota; k-- {
+	for k := cfg.MaxQuota; k >= max(1, cfg.MinQuota); k-- {
 		var sum float32
 		valid := true
 		for _, sec := range sections {
@@ -222,8 +222,8 @@ type GitViewportFitInput struct {
 }
 
 // ComputeGitAutoCommitLimit returns the viewport-fitted commit row limit (0
-// means all commits fit without truncation). All floating-point inputs are
-// finite-guarded and execution allocates zero heap memory.
+// means no automatic truncation, including when height is unavailable).
+// Non-finite inputs are guarded and execution allocates no heap memory.
 func ComputeGitAutoCommitLimit(in GitViewportFitInput) int {
 	if in.TotalCommits <= 0 {
 		return 0
@@ -238,8 +238,8 @@ func ComputeGitAutoCommitLimit(in GitViewportFitInput) int {
 	var remaining float32
 	if IsFinitePositive(in.ViewportH) && IsFinitePositive(in.ListH) && kernelbase.IsFinite32(in.ViewportY) && kernelbase.IsFinite32(in.ListY) {
 		scrollY := kernelbase.FiniteOrZero32(in.ScrollY)
-		unscrolledTop := in.ListY + scrollY
-		remaining = (in.ViewportY + in.ViewportH) - unscrolledTop - bottomPadH
+		offset := float64(in.ListY) - float64(in.ViewportY) + float64(scrollY)
+		remaining = float32(float64(in.ViewportH) - offset - float64(bottomPadH))
 	} else {
 		availH := ResolvePanelHeight(in.ViewportH, in.FallbackH)
 		if availH <= 0 {
@@ -326,7 +326,7 @@ type CollabAutoLimits struct {
 }
 
 // ComputeCollabAutoLimits computes balanced per-section row quotas so every
-// non-empty collaboration section remains visible within AvailH. It allocates
+// non-empty collaboration section retains its minimum even on overflow. It allocates
 // zero heap memory.
 func ComputeCollabAutoLimits(in CollabViewportFitInput) CollabAutoLimits {
 	var out CollabAutoLimits
@@ -408,13 +408,33 @@ func ComputeCollabAutoLimits(in CollabViewportFitInput) CollabAutoLimits {
 			maxTotal = sec.Total
 		}
 	}
+	// Between section totals, the set of truncated lists is fixed and
+	// cost increases monotonically even when the more row is taller.
 	maxK := maxTotal - 1
-	if remaining > 0 {
-		if bound := int(remaining/in.RowStepH) + 1; bound < maxK {
-			maxK = bound
+	for maxK > 32 {
+		lo := 2
+		for _, sec := range sections {
+			if sec.Total <= maxK {
+				lo = max(lo, sec.Total)
+			}
 		}
-	} else {
-		maxK = 1
+		start, hi := lo, maxK
+		for lo <= hi {
+			mid := lo + (hi-lo)/2
+			var cost float32
+			for _, sec := range sections {
+				cost += sec.Cost(mid)
+			}
+			if kernelbase.IsFinite32(cost) && cost <= remaining {
+				lo = mid + 1
+			} else {
+				hi = mid - 1
+			}
+		}
+		maxK = hi
+		if hi >= start {
+			break
+		}
 	}
 
 	FitViewportSections(sections, ViewportFitConfig{
@@ -497,6 +517,9 @@ func OverviewVisibleTreeRows(count int, pathAt func(int) string) int {
 		fileCount++
 		dir, _ := GitPathParts(p)
 		for cur := dir; cur != "" && cur != "." && cur != "/"; cur = path.Dir(cur) {
+			if _, seen := dirs[cur]; seen {
+				break
+			}
 			dirs[cur] = struct{}{}
 		}
 	}

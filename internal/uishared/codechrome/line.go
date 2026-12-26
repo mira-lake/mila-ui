@@ -66,7 +66,7 @@ func (p PanelRenderer) GoToLineWithReveal(bar ui.Element, g *editor.GoToLineBar,
 						}
 					})
 				}
-				p.action(QuietTool(i18n.Live(c, "codeBlockCloseFind"), icons.X()).Style(s.Shrink(0)), g.Close)
+				p.action(QuietTool(i18n.Live(c, "codeEditorCloseGoToLine"), icons.X()).Style(s.Shrink(0)), g.Close)
 			})
 			ui.Text(func() string {
 				_ = g.Range().Get()

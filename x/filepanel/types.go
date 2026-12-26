@@ -449,17 +449,7 @@ func (s *State) pruneTabMenus(openFiles []string) {
 	if len(s.tabMenuOpen) == 0 {
 		return
 	}
-	threadcore.PruneStringKeys(openFiles, func(isLive func(string) bool) {
-		if isLive == nil {
-			clear(s.tabMenuOpen)
-			return
-		}
-		for k := range s.tabMenuOpen {
-			if !isLive(k) {
-				delete(s.tabMenuOpen, k)
-			}
-		}
-	})
+	threadcore.PruneStringKeys(openFiles, s.tabMenuOpen)
 }
 
 func normalizeFilesTabSize(size int) int {

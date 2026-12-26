@@ -89,8 +89,16 @@ func (in catalogInputs) build() (componentCatalog, error) {
 	for _, module := range modules {
 		for _, entry := range module.forms {
 			catalog.byCode[strings.ToLower(entry.Code)] = entry
-			catalog.byID[entry.id] = entry.Code
+			if entry.id != "" {
+				if prior, ok := catalog.byID[entry.id]; ok {
+					return componentCatalog{}, fmt.Errorf("duplicate ID %q for %s and %s", entry.id, prior, entry.Code)
+				}
+				catalog.byID[entry.id] = entry.Code
+			}
 			if entry.hasPage {
+				if prior, ok := catalog.byPage[entry.page]; ok {
+					return componentCatalog{}, fmt.Errorf("duplicate Index %d for %s and %s", entry.page, prior, entry.Code)
+				}
 				catalog.byPage[entry.page] = entry.Code
 			}
 		}
@@ -117,13 +125,22 @@ func (g *gallerySource) registrations() (map[string]bindings, error) {
 			id, ok := item.Fun.(*ast.Ident)
 			if ok && id.Name == "catalogIdentity" && len(item.Args) == 3 {
 				row, _ = g.eval(item.Args[2], nil, 0).(bindings)
-				if row != nil {
-					row["Code"] = g.eval(item.Args[0], nil, 0)
-					row["EnglishName"] = g.eval(item.Args[1], nil, 0)
+				if row == nil {
+					return nil, fmt.Errorf("%s: cannot resolve catalog entry %s", g.fset.Position(raw.Pos()), asString(g.eval(item.Args[0], nil, 0)))
 				}
+				row["Code"] = g.eval(item.Args[0], nil, 0)
+				row["EnglishName"] = g.eval(item.Args[1], nil, 0)
 			}
 		}
 		if row != nil {
+			if id, exists := row["ID"]; exists && asString(id) == "" {
+				return nil, fmt.Errorf("%s (%s): cannot resolve ID", g.fset.Position(raw.Pos()), asString(row["Code"]))
+			}
+			if index, exists := row["Index"]; exists {
+				if _, ok := index.(int); !ok {
+					return nil, fmt.Errorf("%s (%s): cannot resolve Index", g.fset.Position(raw.Pos()), asString(row["Code"]))
+				}
+			}
 			key := "catalog_" + strings.ReplaceAll(asString(row["ID"]), "-", "_") + "_name"
 			if localized := g.zh[key]; localized != "" {
 				row["Name"] = localized
@@ -177,7 +194,7 @@ func (g *gallerySource) navigation(rows map[string]bindings, packages publicPack
 			return nil, fmt.Errorf("catalogModules: expected group, name, slug and codes")
 		}
 		group, name, slug := asString(cols[0]), asString(cols[1]), asString(cols[2])
-		codes, ok := cols[3].([]string)
+		codes, ok := dataSlice(cols[3])
 		if !ok || len(codes) == 0 || slug == "" || name == "" || !slices.Contains(groups, group) {
 			return nil, fmt.Errorf("invalid catalog module %q", slug)
 		}
@@ -190,7 +207,8 @@ func (g *gallerySource) navigation(rows map[string]bindings, packages publicPack
 			englishName = name
 		}
 		m := catalogModule{group: englishGroup, name: englishName}
-		for _, code := range codes {
+		for _, value := range codes {
+			code := asString(value)
 			key := strings.ToLower(code)
 			row, ok := rows[key]
 			if !ok || code != asString(row["Code"]) {

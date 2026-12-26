@@ -106,7 +106,7 @@ func ShortCommitSHA(sha, shortSHA string) string {
 	if len(sha) <= GitShortSHALength {
 		return sha
 	}
-	if kernelbase.IsASCII(sha) {
+	if kernelbase.IsASCII(sha[:GitShortSHALength]) {
 		return sha[:GitShortSHALength]
 	}
 	count := 0
@@ -184,9 +184,29 @@ func UniqueCommitItemID(sha, shortSHA string, index int, seenIDs map[string]bool
 	if baseID == "" {
 		baseID = "commit-" + strconv.Itoa(index)
 	}
-	itemID := baseID
-	for suffix := 1; seenIDs[itemID]; suffix++ {
-		itemID = baseID + "#" + strconv.Itoa(suffix)
+	if !seenIDs[baseID] {
+		seenIDs[baseID] = true
+		return baseID
+	}
+	itemID := baseID + "#1"
+	if seenIDs[itemID] {
+		// Generated suffixes for a SHA form a dense prefix. Locate its end
+		// without replaying every prior duplicate. Literal IDs containing
+		// '#' can leave gaps, so always verify the candidate as well.
+		lo, hi := 2, len(seenIDs)
+		for lo < hi {
+			mid := lo + (hi-lo)/2
+			if seenIDs[baseID+"#"+strconv.Itoa(mid)] {
+				lo = mid + 1
+			} else {
+				hi = mid
+			}
+		}
+		itemID = baseID + "#" + strconv.Itoa(lo)
+		for seenIDs[itemID] {
+			lo++
+			itemID = baseID + "#" + strconv.Itoa(lo)
+		}
 	}
 	seenIDs[itemID] = true
 	return itemID

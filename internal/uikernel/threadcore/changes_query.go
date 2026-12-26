@@ -12,8 +12,10 @@ func ActiveChangeScope(scope ChangeScope, options []ChangeScope) ChangeScope {
 	if scope != "" {
 		return scope
 	}
-	if len(options) > 0 {
-		return options[0]
+	for _, option := range options {
+		if option != "" {
+			return option
+		}
 	}
 	return defaultChangeScopes[0]
 }
@@ -21,26 +23,13 @@ func ActiveChangeScope(scope ChangeScope, options []ChangeScope) ChangeScope {
 // ResolveChangeScopes returns the deduplicated selectable scope list and active
 // scope, ensuring active is always included.
 func ResolveChangeScopes(scope ChangeScope, options []ChangeScope) ([]ChangeScope, ChangeScope) {
+	for len(options) > 0 && options[0] == "" {
+		options = options[1:]
+	}
 	if len(options) == 0 {
-		active := scope
-		if active == "" {
-			active = defaultChangeScopes[0]
-		}
-		seen := make(map[ChangeScope]bool, len(defaultChangeScopes)+1)
-		out := make([]ChangeScope, 0, len(defaultChangeScopes)+1)
-		for _, sc := range defaultChangeScopes {
-			seen[sc] = true
-			out = append(out, sc)
-		}
-		if !seen[active] {
-			out = append(out, active)
-		}
-		return out, active
+		options = defaultChangeScopes[:]
 	}
-	active := scope
-	if active == "" {
-		active = options[0]
-	}
+	active := ActiveChangeScope(scope, options)
 	seen := make(map[ChangeScope]bool, len(options)+1)
 	out := make([]ChangeScope, 0, len(options)+1)
 	add := func(sc ChangeScope) {
@@ -249,7 +238,7 @@ var noiseSuffixes = [...]string{
 // IsNoiseChangeName reports whether baseName (the display basename of a file
 // path) represents a generated, lock, or minified noise file. Pure-ASCII names
 // match in place without allocating; non-ASCII names normalize via strings.ToLower
-// to preserve full Unicode case-folding semantics.
+// before comparing fixed byte lengths.
 func IsNoiseChangeName(baseName string, isGenerated bool) bool {
 	if isGenerated {
 		return true
@@ -332,7 +321,14 @@ func StepNoteIndex(current, total, delta int) int {
 		return 0
 	}
 	cur := ClampNoteIndex(current, total)
-	return (cur + delta%total + total) % total
+	d := delta % total
+	if d < 0 {
+		d += total
+	}
+	if cur >= total-d {
+		return cur - (total - d)
+	}
+	return cur + d
 }
 
 // NormalizeLineRange orders and clamps start/end into non-negative [lo, hi].
@@ -402,36 +398,45 @@ func IndexReviewNoteIndicesByKey(
 	if noteCount <= 0 || fileCount <= 0 || fileKeyAt == nil || noteTargetAt == nil {
 		return nil
 	}
-	type fileTarget struct {
-		key    ChangeEntryKey
-		staged bool
-	}
-	byPath := make(map[string][]fileTarget, fileCount)
+	// Keep one bit per raw side. A filtered snapshot can still use a
+	// staged display key inherited from the unfiltered file list.
+	const regular, staged = 1, 2
+	byPath := make(map[string]uint8, fileCount)
 	for i := range fileCount {
-		p, staged := fileKeyAt(i)
-		if p == "" {
+		path, side := fileKeyAt(i)
+		if path == "" {
 			continue
 		}
-		byPath[p] = append(byPath[p], fileTarget{
-			key:    ChangeEntryKeyOf(p, staged, allowStaging, dupPaths),
-			staged: staged,
-		})
+		if side && allowStaging {
+			byPath[path] |= staged
+		} else {
+			byPath[path] |= regular
+		}
 	}
 	var out map[ChangeEntryKey][]int
 	for i := range noteCount {
-		notePath, noteStaged := noteTargetAt(i)
-		targets := byPath[notePath]
-		if len(targets) == 0 {
+		path, side := noteTargetAt(i)
+		mask := byPath[path]
+		if allowStaging && side != nil {
+			if *side {
+				mask &= staged
+			} else {
+				mask &= regular
+			}
+		}
+		if mask == 0 {
 			continue
 		}
-		for _, tgt := range targets {
-			if allowStaging && noteStaged != nil && *noteStaged != tgt.staged {
-				continue
-			}
-			if out == nil {
-				out = make(map[ChangeEntryKey][]int)
-			}
-			out[tgt.key] = append(out[tgt.key], i)
+		if out == nil {
+			out = make(map[ChangeEntryKey][]int)
+		}
+		key := ChangeEntryKey{Path: path}
+		if mask&regular != 0 {
+			out[key] = append(out[key], i)
+		}
+		if mask&staged != 0 {
+			key.Staged = dupPaths[path]
+			out[key] = append(out[key], i)
 		}
 	}
 	return out

@@ -13,12 +13,17 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+func formatWhitespaceText(text string, inserted bool) string {
+	ws, _ := formatWhitespace(text, inserted)
+	return ws
+}
+
 func TestFormatWhitespaceAndPalette(t *testing.T) {
-	if got := FormatWhitespace(" \t\r\n", false); got != "·→⏎" {
-		t.Fatalf("FormatWhitespace(deleted) = %q, want %q", got, "·→⏎")
+	if got := formatWhitespaceText(" \t\r\n", false); got != "·→⏎" {
+		t.Fatalf("formatWhitespace(deleted) = %q, want %q", got, "·→⏎")
 	}
-	if got := FormatWhitespace(" \t\n", true); got != "·→⏎\n" {
-		t.Fatalf("FormatWhitespace(inserted) = %q, want %q", got, "·→⏎\n")
+	if got := formatWhitespaceText(" \t\n", true); got != "·→⏎\n" {
+		t.Fatalf("formatWhitespace(inserted) = %q, want %q", got, "·→⏎\n")
 	}
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		for _, hc := range []bool{false, true} {
@@ -78,8 +83,8 @@ func TestPaletteNilAndMutedAppearances(t *testing.T) {
 func TestFormatWhitespaceUnicodeAndLineBreaks(t *testing.T) {
 	// Non-ASCII spaces (NBSP, ideographic space) are not ASCII whitespace.
 	for _, nonASCII := range []string{"\u00a0", "\u3000", "👨‍👩‍👧‍👦", "e\u0301"} {
-		if got := FormatWhitespace(nonASCII, false); got != nonASCII {
-			t.Fatalf("FormatWhitespace(%q) = %q", nonASCII, got)
+		if got := formatWhitespaceText(nonASCII, false); got != nonASCII {
+			t.Fatalf("formatWhitespace(%q) = %q", nonASCII, got)
 		}
 	}
 
@@ -100,12 +105,12 @@ func TestFormatWhitespaceUnicodeAndLineBreaks(t *testing.T) {
 		{" \tمرحبا\r\nשלום", true, "·→مرحبا⏎\nשלום"},
 	}
 	for _, tc := range cases {
-		got := FormatWhitespace(tc.in, tc.inserted)
+		got := formatWhitespaceText(tc.in, tc.inserted)
 		if got != tc.want {
-			t.Errorf("FormatWhitespace(%q, %t) = %q, want %q", tc.in, tc.inserted, got, tc.want)
+			t.Errorf("formatWhitespace(%q, %t) = %q, want %q", tc.in, tc.inserted, got, tc.want)
 		}
 		if utf8.ValidString(tc.in) && !utf8.ValidString(got) {
-			t.Errorf("FormatWhitespace(%q, %t) produced invalid UTF-8: %q", tc.in, tc.inserted, got)
+			t.Errorf("formatWhitespace(%q, %t) produced invalid UTF-8: %q", tc.in, tc.inserted, got)
 		}
 	}
 }
@@ -357,5 +362,84 @@ func TestPlaceMarkersMultilineRTLAndGuardEdges(t *testing.T) {
 				t.Fatalf("%s draw[%d] invalid: %+v", name, i, d)
 			}
 		}
+	}
+}
+
+func TestPlaceMarkersRTLInheritsWindowThemeFont(t *testing.T) {
+	t.Skip("RTL shaping calls ui.ShapeRichTextWith directly; inheriting window theme font and size awaits shared RTL shaping in internal/uishared/textmeasure")
+
+	ui.TakeTurn(t)
+	tok := theme.Resolve(theme.AppearanceLight, false)
+	res, err := textdiffcore.Compare(
+		"مرحبا بالعالم قديم هنا",
+		"مرحبا بالعالم جديد هنا",
+		true,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	spans, markers := BuildSpans(res.Segments, Combined, tok, s.Attr{})
+	customTheme := *tok.Native
+	customTheme.Font = theme.DefaultMonoFont
+	customTheme.FontSize = 24
+
+	var rtlImplicit, rtlExplicit []MarkerDraw
+	tt := ui.NewTester(func() {
+		ui.Themed(&customTheme).Children(func() {
+			c := ui.Current()
+			rtlImplicit = PlaceMarkers(c, spans, s.Attr{}, 260, customTheme.FontSize, true, markers)
+			rtlExplicit = PlaceMarkers(c, spans, s.Of(s.Font(customTheme.Font), s.FontSize(customTheme.FontSize)), 260, customTheme.FontSize, true, markers)
+		})
+	}, 360, 240)
+	defer tt.Close()
+	tt.Frame()
+	internaltest.AssertClean(t, tt)
+
+	if len(rtlImplicit) != len(rtlExplicit) || len(rtlImplicit) == 0 {
+		t.Fatalf("unexpected marker counts: implicit=%d explicit=%d", len(rtlImplicit), len(rtlExplicit))
+	}
+	for i := range rtlImplicit {
+		if rtlImplicit[i].Bounds != rtlExplicit[i].Bounds {
+			t.Fatalf("RTL marker[%d] bounds without explicit font = %+v, want %+v matching window theme", i, rtlImplicit[i].Bounds, rtlExplicit[i].Bounds)
+		}
+	}
+}
+
+func BenchmarkFormatWhitespace(b *testing.B) {
+	cases := []struct {
+		name     string
+		text     string
+		inserted bool
+	}{
+		{"small-spaces", "    ", false},
+		{"small-crlf-del", "\r\n\r\n", false},
+		{"small-crlf-ins", "\r\n\r\n", true},
+		{"1k-spaces", strings.Repeat(" ", 1024), false},
+		{"1k-tabs", strings.Repeat("\t", 1024), false},
+		{"1k-crlf-del", strings.Repeat("\r\n", 512), false},
+		{"1k-crlf-ins", strings.Repeat("\r\n", 512), true},
+		{"64k-spaces", strings.Repeat(" ", 65536), false},
+	}
+	for _, tc := range cases {
+		b.Run(tc.name, func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				_, _ = formatWhitespace(tc.text, tc.inserted)
+			}
+		})
+	}
+}
+
+func BenchmarkBuildSpansWhitespace(b *testing.B) {
+	tok := theme.Resolve(theme.AppearanceLight, false)
+	segs := []textdiffcore.Segment{
+		{Kind: textdiffcore.Equal, Text: "prefix"},
+		{Kind: textdiffcore.Delete, Text: strings.Repeat(" ", 4096)},
+		{Kind: textdiffcore.Insert, Text: strings.Repeat("\r\n", 1024)},
+		{Kind: textdiffcore.Equal, Text: "suffix"},
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		_, _ = BuildSpans(segs, Combined, tok, s.Attr{})
 	}
 }

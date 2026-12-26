@@ -203,12 +203,12 @@ func TestTableBoundedCapInvalidationAndClear(t *testing.T) {
 		t.Fatalf("after repeat frame: calls=%d len=%d, want 4/4", calls, len(table.entries))
 	}
 
-	// Inserting a 5th distinct key clears the table first, bounding Len <= Cap.
+	// The fifth key starts a generation and retains the four earlier widths.
 	render(func(c *ui.Context) {
 		table.measure(c, Key{Text: "item-overflow", Size: 14}, counter)
 	})
-	if calls != 5 || len(table.entries) != 1 {
-		t.Fatalf("after overflow insert: calls=%d len=%d, want 5/1", calls, len(table.entries))
+	if calls != 5 || len(table.entries) != 1 || len(table.previous) != 4 {
+		t.Fatalf("after overflow: calls=%d current=%d previous=%d, want 5/1/4", calls, len(table.entries), len(table.previous))
 	}
 
 	// Changing any single Key field misses cleanly without colliding.
@@ -232,8 +232,8 @@ func TestTableBoundedCapInvalidationAndClear(t *testing.T) {
 		table.measure(c, kBase, counter)
 	}
 	tt.SetLocale("zh-Hans")
-	if calls != beforeLocale+1 || len(table.entries) != 1 {
-		t.Fatalf("after locale switch: calls=%d (before %d) len=%d, want +1 and len=1", calls, beforeLocale, len(table.entries))
+	if calls != beforeLocale+1 || len(table.entries) != 1 || len(table.previous) != 0 {
+		t.Fatalf("after locale switch: calls=%d (before %d) current=%d previous=%d", calls, beforeLocale, len(table.entries), len(table.previous))
 	}
 
 	beforeZoom := calls
@@ -247,20 +247,20 @@ func TestTableBoundedCapInvalidationAndClear(t *testing.T) {
 	render(func(c *ui.Context) {
 		for i := range DefaultCap + 10 {
 			defaultTable.measure(c, Key{Text: fmt.Sprintf("k-%d", i), Size: 12}, counter)
-			if len(defaultTable.entries) > DefaultCap {
-				t.Fatalf("default table exceeded DefaultCap (%d > %d)", len(defaultTable.entries), DefaultCap)
+			if len(defaultTable.entries) > DefaultCap || len(defaultTable.previous) > DefaultCap {
+				t.Fatalf("generation exceeded DefaultCap: current=%d previous=%d", len(defaultTable.entries), len(defaultTable.previous))
 			}
 		}
 	})
-	if len(defaultTable.entries) != 10 {
-		t.Fatalf("default table len after %d inserts = %d, want 10", DefaultCap+10, len(defaultTable.entries))
+	if len(defaultTable.entries) != 10 || len(defaultTable.previous) != DefaultCap {
+		t.Fatalf("after overflow: current=%d previous=%d, want 10/%d", len(defaultTable.entries), len(defaultTable.previous), DefaultCap)
 	}
 
 	// Clear resets Len to 0 and forces re-measurement.
 	beforeClear := calls
 	defaultTable.Clear()
-	if len(defaultTable.entries) != 0 {
-		t.Fatalf("Len after Clear = %d, want 0", len(defaultTable.entries))
+	if len(defaultTable.entries) != 0 || len(defaultTable.previous) != 0 {
+		t.Fatalf("after Clear: current=%d previous=%d", len(defaultTable.entries), len(defaultTable.previous))
 	}
 	render(func(c *ui.Context) {
 		defaultTable.measure(c, Key{Text: "k-0", Size: 12}, counter)
@@ -558,5 +558,103 @@ func TestSubtreeThemedFontSizeMatchesShapeText(t *testing.T) {
 	}
 	if bigMountW <= rootMountW {
 		t.Fatalf("24-DIP subtree width (%v) must exceed 14-DIP root width (%v)", bigMountW, rootMountW)
+	}
+}
+
+func labelKeys(n int) []Key {
+	keys := make([]Key, n)
+	for i := range keys {
+		keys[i] = Key{Text: fmt.Sprintf("label-%d", i), Size: 14}
+	}
+	return keys
+}
+
+func BenchmarkTableSequential(b *testing.B) {
+	for _, n := range []int{DefaultCap, DefaultCap + 1} {
+		b.Run(fmt.Sprint(n), func(b *testing.B) {
+			keys := labelKeys(n)
+			var c *ui.Context
+			tt := ui.NewTester(func() { c = ui.Current() }, 240, 80)
+			defer tt.Close()
+			var table Table
+			// Warm both maps when the scan crosses a generation boundary.
+			for range 2 {
+				for _, key := range keys {
+					table.MeasureIn(c, key)
+				}
+			}
+			b.ReportAllocs()
+			for b.Loop() {
+				for _, key := range keys {
+					table.MeasureIn(c, key)
+				}
+			}
+		})
+	}
+}
+
+func TestTableSequentialScans(t *testing.T) {
+	ui.TakeTurn(t)
+	var c *ui.Context
+	tt := ui.NewTester(func() { c = ui.Current() }, 240, 80)
+	defer tt.Close()
+	for _, n := range []int{DefaultCap, DefaultCap + 1} {
+		keys := labelKeys(n)
+		var table Table
+		calls := 0
+		measure := func(_ *ui.Context, _ Key) float32 {
+			calls++
+			return 1
+		}
+		scan := func() {
+			for _, key := range keys {
+				table.measure(c, key, measure)
+			}
+		}
+		for round, want := range []int{n, 0, 0} {
+			calls = 0
+			scan()
+			if calls != want {
+				t.Errorf("%d labels, round %d: measured %d, want %d", n, round+1, calls, want)
+			}
+		}
+		if allocs := testing.AllocsPerRun(50, scan); allocs != 0 {
+			t.Errorf("%d labels: warm scan allocated %v times", n, allocs)
+		}
+	}
+}
+
+func TestTablePromotesBeforeRotation(t *testing.T) {
+	ui.TakeTurn(t)
+	var c *ui.Context
+	tt := ui.NewTester(func() { c = ui.Current() }, 240, 80)
+	defer tt.Close()
+	table := Table{Cap: 2}
+	calls := 0
+	read := func(text string) float32 {
+		return table.measure(c, Key{Text: text}, func(*ui.Context, Key) float32 {
+			calls++
+			return float32(calls)
+		})
+	}
+	read("a")
+	read("b")
+	read("c")
+	read("d")
+	if got := read("a"); got != 1 {
+		t.Errorf("width from previous generation = %v, want 1", got)
+	}
+	if got := read("b"); got != 5 {
+		t.Errorf("unpromoted width = %v, want fresh measurement 5", got)
+	}
+	if got := read("a"); got != 1 {
+		t.Errorf("promoted width = %v, want 1", got)
+	}
+
+	// Only the previous generation exceeds the new limit.
+	read("c")
+	table.Cap = 1
+	if got := read("c"); got != 6 || len(table.previous) != 0 {
+		t.Errorf("after shrink: width=%v previous=%d, want 6/0", got, len(table.previous))
 	}
 }

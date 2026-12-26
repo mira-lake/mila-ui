@@ -10,9 +10,9 @@ import (
 
 // Canonical names and component codes are registration data, not translations.
 // Codes are explicit allocations: never derive them from Index or row order.
-func catalogIdentity(code, english string, entry CatalogEntry) CatalogEntry {
+func catalogIdentity(code, english string, entry CatalogEntry) *CatalogEntry {
 	entry.Code, entry.EnglishName = code, english
-	return entry
+	return &entry
 }
 
 var navigationEnglishNames = map[string]string{

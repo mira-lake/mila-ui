@@ -305,9 +305,16 @@ func (d *gridDragState) mountOverlay() {
 
 			card.Children(func() {
 				if d.opts.Content != nil {
-					ui.DynamicOn(func() GridItem { return d.floatItemSig.Get() }, func(item GridItem) {
-						d.opts.Content(item)
+					var current GridItem
+					version := readers.VersionMemo(func() bool {
+						next := d.floatItemSig.Get()
+						if next == current {
+							return false
+						}
+						current = next
+						return true
 					})
+					mount.KeyedUint64(version.Get, func(uint64) { d.opts.Content(current) })
 					return
 				}
 				renderLiftedGridTile(d.floatItemSig, d.tokens)

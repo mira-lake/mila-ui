@@ -59,13 +59,28 @@ func (r modelUsage) metric(column string) float64 {
 	}
 }
 
-func (d *tableDetailsDemo) rows() []modelUsage {
+// Keep the virtual table keyed by string, just like the other table examples.
+// The five immutable records stay in source order when their IDs are sorted.
+var modelUsageIDs = func() []string {
+	ids := make([]string, len(modelUsageRows))
+	for i := range modelUsageRows {
+		ids[i] = modelUsageRows[i].id
+	}
+	return ids
+}()
+
+func usageByID(id string) modelUsage {
+	return modelUsageRows[slices.Index(modelUsageIDs, id)]
+}
+
+func (d *tableDetailsDemo) rowIDs() []string {
 	order := d.order.Get()
 	if order.Column == "" {
-		return modelUsageRows
+		return modelUsageIDs
 	}
-	rows := slices.Clone(modelUsageRows)
-	slices.SortStableFunc(rows, func(a, b modelUsage) int {
+	rows := slices.Clone(modelUsageIDs)
+	slices.SortStableFunc(rows, func(left, right string) int {
+		a, b := usageByID(left), usageByID(right)
 		if order.Column == "model" {
 			if order.Descending {
 				return cmp.Compare(b.name, a.name)
@@ -98,7 +113,6 @@ func renderDetailTable(d *tableDetailsDemo, compact bool) {
 			return modelUsageRows[i].metric(column), true
 		})
 	})
-	key := func(r modelUsage) string { return r.id }
 	ui.DynamicOn(c.Locale, func(locale string) {
 		columns := []ui.TableColumn{
 			{ID: "model", Title: tableCopy(locale, "ValueBarModel"), MinWidth: 164, Sortable: true},
@@ -110,7 +124,8 @@ func renderDetailTable(d *tableDetailsDemo, compact bool) {
 		if compact {
 			columns = columns[:2]
 		}
-		view := table.DetailTable(d.rows, key, columns, func(r modelUsage, col int) {
+		view := table.DetailTable(d.rowIDs, stringKey, columns, func(id string, col int) {
+			r := usageByID(id)
 			column := columns[col].ID
 			if column == "model" {
 				expanded := func() bool { return d.open.Has(r.id) }
@@ -150,13 +165,13 @@ func renderDetailTable(d *tableDetailsDemo, compact bool) {
 				Text: prop.Str(fmt.Sprintf(format, value)), Tone: table.ValueBarAccent,
 				Unknown: prop.Flag(math.IsNaN(value)),
 			})
-		}, table.DetailOptions[modelUsage]{
+		}, table.DetailOptions[string]{
 			Table: table.Options{
 				Label: prop.Str(tableCopy(locale, "DetailsSection")), Sort: d.order,
 				HideSortColumnSurface: prop.True, FitContent: !compact,
 			},
 			Expanded: d.open,
-			Detail:   func(r modelUsage) { renderUsageBreakdown(locale, r) },
+			Detail:   func(id string) { renderUsageBreakdown(locale, usageByID(id)) },
 		})
 		if compact {
 			view.Style(s.Height(184))
