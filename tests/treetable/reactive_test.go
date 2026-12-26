@@ -76,8 +76,7 @@ func TestTreeTableDynamicThemedSignalAndRTL(t *testing.T) {
 		t.Fatal("RTL Right did not collapse branch")
 	}
 
-	// Switch scoped ui.Themed signal dynamically to OLED black and verify both
-	// canvas surface and newly selected row OLED border follow the scoped theme.
+	// The new current row should use the scoped palette and mark its right edge.
 	scopedTheme.Set(blackApp.Theme)
 	h.Frame()
 	h.Frame()
@@ -90,13 +89,22 @@ func TestTreeTableDynamicThemedSignalAndRTL(t *testing.T) {
 	img := h.Image()
 	tok := blackApp.Tokens()
 	b := row.Bounds
-	assertTreeSelectionPixel(t, "dynamic OLED top border", img.RGBAAt(int(b.X+b.W/2), int(b.Y)), tok.Selection.Border)
-	// Unselected Platform row canvas must now be pure OLED black.
+	fill := theme.Composite(tok.Selection.Surface, tok.Surface.Canvas)
+	midY := int(b.Y + b.H/2)
+	assertTreeSelectionPixel(t, "dynamic OLED top edge", img.RGBAAt(int(b.X+b.W/2), int(b.Y)), fill)
+	assertTreeSelectionPixel(t, "RTL leading mark", img.RGBAAt(int(b.X+b.W)-2, midY), tok.Selection.Mark)
+	assertTreeSelectionPixel(t, "RTL trailing edge", img.RGBAAt(int(b.X)+1, midY), fill)
+
+	// The pointer remains over Platform after keyboard navigation.
 	platAfter, ok := h.AccessByRole(ui.RoleRow, "Platform")
 	if !ok {
 		t.Fatal("missing Platform row after dynamic theme switch")
 	}
-	assertTreeSelectionPixel(t, "dynamic OLED canvas", img.RGBAAt(int(platAfter.Bounds.X+4), int(platAfter.Bounds.Y+platAfter.Bounds.H/2)), tok.Surface.Canvas)
+	x, y := int(platAfter.Bounds.X+4), int(platAfter.Bounds.Y+platAfter.Bounds.H/2)
+	assertTreeSelectionPixel(t, "dynamic OLED hover", img.RGBAAt(x, y), tok.Surface.Hover)
+	h.MoveTo(ui.Point{X: 390, Y: 265})
+	h.Frame()
+	assertTreeSelectionPixel(t, "dynamic OLED canvas", h.Image().RGBAAt(x, y), tok.Surface.Canvas)
 }
 
 func TestTreeTableReduceMotionAndZeroIdleFrames(t *testing.T) {

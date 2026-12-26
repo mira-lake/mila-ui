@@ -180,7 +180,16 @@ func notifyTextChange(prev string, state *State, onTextChange func(string)) {
 	}
 }
 
+type editorSelection struct {
+	start, end int
+	known      bool
+}
+
 func syncCanonicalFromEditor(state *State, files *dropzone.State, o resolvedOptions) {
+	syncCanonicalEdit(state, files, o, editorSelection{})
+}
+
+func syncCanonicalEdit(state *State, files *dropzone.State, o resolvedOptions, before editorSelection) {
 	if state == nil {
 		return
 	}
@@ -210,8 +219,14 @@ func syncCanonicalFromEditor(state *State, files *dropzone.State, o resolvedOpti
 	decoded, caretStart, _ := state.ed.pillProj.DecodeDisplayEdit(rawDisplay, -1, -1)
 	state.Text = decoded
 	autoPaired := false
-	if o.verbatimWrap {
-		if pairedText, pairedCaret, paired := composercore.ApplyVerbatimAutoPair(prevText, state.Text); paired {
+	// A selection covering only synthetic padding also replaces text, even
+	// though its endpoints map to the same canonical position.
+	if o.verbatimWrap && before.start == before.end {
+		at := -1
+		if before.known {
+			at = state.ed.pillProj.DisplayToCanon(before.start)
+		}
+		if pairedText, pairedCaret, paired := composercore.ApplyVerbatimAutoPair(prevText, state.Text, at); paired {
 			state.Text = pairedText
 			caretStart = pairedCaret
 			state.setPendingCaret(pairedCaret)
@@ -508,6 +523,9 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 			b.syncSelection = nil
 		}
 	})
+	// MyGo runs OnChange synchronously after moving the caret. Capture the
+	// selection first so a replacement cannot look like a shorter insertion.
+	var before editorSelection
 	var pending folderEdit
 	var repeated bool
 	hub := overlay.NewInputHub()
@@ -515,8 +533,11 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 	// Native commands cancel our preedit even when compose and command
 	// arrive before a frame can publish the intermediate marked range.
 	source := overlay.TrackEditSourceOn(editor.Element, hub, func(ev ui.InputEvent, _ bool, direct bool) {
+		before = editorSelection{}
 		switch ev.Kind {
 		case ui.InputText:
+			before.start, before.end = editor.TextSelection()
+			before.known = true
 			pending = folderEdit{}
 			if direct {
 				pending = b.frame.Peek().session.folderEditForTyping(state, b.peekOptions())
@@ -550,12 +571,14 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 		state.clearDraftPreviewImmediate()
 		state.ed.editorText = display.Peek()
 		b.nativeText = display.Peek()
+		selection := before
+		before = editorSelection{}
 		edit := pending
 		pending = folderEdit{}
 		if source.ConsumeDirectChar() && edit.before != "" {
 			edit.drillOnChange(editor, state, o)
 		}
-		syncCanonicalFromEditor(state, resolveAttachmentFiles(state, o.Attachments, o.attEnabled), o)
+		syncCanonicalEdit(state, resolveAttachmentFiles(state, o.Attachments, o.attEnabled), o, selection)
 		if (!state.ed.pillProjValid || state.ed.editorText != b.nativeText) && editor.Valid() {
 			proj := syncDisplayProjection(state, o)
 			if proj.Display != b.nativeText {
@@ -655,7 +678,11 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 		lo, hi := editor.TextSelection()
 		start, end := state.ed.pillProj.DisplaySelectionToCanon(lo, hi)
 		defer state.Refresh()
-		return handleEditorPaste(text, state, o, start, end, pasteFiles)
+		if handleEditorPaste(text, state, o, start, end, pasteFiles) {
+			return true
+		}
+		before = editorSelection{lo, hi, true}
+		return false
 	})
 	editor.ContextMenu(func(m *ui.Menu) {
 		if !live() {
@@ -706,7 +733,9 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 				clip := svc.Clipboard().Text()
 				if !o.attEnabled || !handleEditorPaste(clip, state, o, selStart, selEnd, pasteFiles) {
 					if clip != "" {
+						before = editorSelection{lo, hi, true}
 						editor.ReplaceText(lo, hi, clip)
+						before = editorSelection{}
 						syncCanonicalFromEditor(state, files, o)
 						state.Refresh()
 					}

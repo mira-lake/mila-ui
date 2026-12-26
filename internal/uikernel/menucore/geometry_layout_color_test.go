@@ -697,16 +697,19 @@ func TestColorResolutionAndHoldContrast(t *testing.T) {
 	if cr := wcag21ContrastRatio(hcDual.Edge, hcDual.EdgeBack); cr < dualEdgeMinContrast {
 		t.Fatalf("dual-tone edge mutual WCAG contrast %.2f < 9.0", cr)
 	}
-	// Dual-tone fallback when all light/dark candidates fail 1.30 label contrast threshold.
+	// Semantic on-fill colors need not be white.
 	narrowDual := veryTrans
 	narrowDual.StatusInfoFill = testRGB(128, 128, 128, 255)
 	narrowDual.StatusDangerOnFill = testRGB(128, 128, 128, 255)
 	narrowDual.TextPrimary = testRGB(128, 128, 128, 255)
 	narrowDual.SurfaceInset = testRGB(128, 128, 128, 255)
-	_ = ResolveHoldColors(&narrowDual, HoldColorSpec{
+	narrow := ResolveHoldColors(&narrowDual, HoldColorSpec{
 		HasHighlight: true, HighlightBg: testRGB(128, 128, 128, 40), HighlightText: testRGB(124, 124, 124, 255),
 	}, nil)
 
+	if cr := wcag21ContrastRatio(narrow.Edge, narrow.EdgeBack); cr < dualEdgeMinContrast {
+		t.Errorf("dual contrast %.2f", cr)
+	}
 	// Exercise holdEdgeColor fallback tiers directly when strictHoldEdge cannot find a candidate.
 	tier2Pal := sampleHoldPalette(false, false, false)
 	tier2Pal.ActionInlineHover = white
@@ -723,16 +726,17 @@ func TestColorResolutionAndHoldContrast(t *testing.T) {
 
 	// Trailing, visibility, footer icon, and halo helpers.
 	lightPal := sampleHoldPalette(false, false, false)
-	_ = ResolveTrailingIconInk(TrailingHoverOnly, lightPal.SurfaceOverlay, lightPal.DisabledIcon, lightPal.TextMuted, lightPal.TextPrimary, lightPal.SurfaceOverlay, lightPal.SelectionText, true, true, false)
-	_ = ResolveTrailingIconInk(TrailingWatermark, lightPal.SurfaceOverlay, lightPal.DisabledIcon, lightPal.TextMuted, lightPal.TextPrimary, lightPal.SurfaceOverlay, lightPal.SelectionText, false, false, true)
-	_ = ResolveTrailingIconInk(TrailingWatermark, lightPal.SurfaceOverlay, lightPal.DisabledIcon, lightPal.TextMuted, lightPal.TextPrimary, lightPal.SurfaceOverlay, lightPal.SelectionText, true, true, false)
-	_ = ResolveTrailingIconInk(TrailingWatermark, lightPal.SurfaceOverlay, lightPal.DisabledIcon, lightPal.TextMuted, lightPal.TextPrimary, lightPal.SurfaceOverlay, lightPal.SelectionText, false, false, false)
+	lightBackdrop := InkBackdrop{lightPal.SurfaceOverlay, lightPal.SurfaceOverlay}
+	_ = ResolveTrailingIconInk(TrailingHoverOnly, lightPal.SurfaceOverlay, lightPal.DisabledIcon, lightPal.TextMuted, lightPal.TextPrimary, lightBackdrop, lightPal.SelectionText, true, true, false)
+	_ = ResolveTrailingIconInk(TrailingWatermark, lightPal.SurfaceOverlay, lightPal.DisabledIcon, lightPal.TextMuted, lightPal.TextPrimary, lightBackdrop, lightPal.SelectionText, false, false, true)
+	_ = ResolveTrailingIconInk(TrailingWatermark, lightPal.SurfaceOverlay, lightPal.DisabledIcon, lightPal.TextMuted, lightPal.TextPrimary, lightBackdrop, lightPal.SelectionText, true, true, false)
+	_ = ResolveTrailingIconInk(TrailingWatermark, lightPal.SurfaceOverlay, lightPal.DisabledIcon, lightPal.TextMuted, lightPal.TextPrimary, lightBackdrop, lightPal.SelectionText, false, false, false)
 
 	for _, vis := range []bool{false, true} {
 		for _, act := range []bool{false, true} {
 			for _, hi := range []bool{false, true} {
 				for _, dis := range []bool{false, true} {
-					_ = ResolveVisibilityInk(lightPal.TextPrimary, lightPal.TextSecondary, lightPal.TextMuted, lightPal.StatusInfoText, lightPal.DisabledIcon, lightPal.SurfaceOverlay, lightPal.SelectionText, vis, act, hi, dis, hi)
+					_ = ResolveVisibilityInk(lightPal.TextPrimary, lightPal.TextSecondary, lightPal.TextMuted, lightPal.StatusInfoText, lightPal.DisabledIcon, lightBackdrop, lightPal.SelectionText, vis, act, hi, dis, hi)
 				}
 			}
 		}
@@ -794,5 +798,134 @@ func TestRGBAMixFloat32ParityAndRawHighlightPassthrough(t *testing.T) {
 	})
 	if !vis.UseRawHighlightBg || !vis.UseRawHighlightText {
 		t.Fatalf("unmodified custom highlight must preserve raw color passthrough: bg=%v text=%v", vis.UseRawHighlightBg, vis.UseRawHighlightText)
+	}
+}
+
+func TestSearchPanelWidth(t *testing.T) {
+	tree := wGroupList{{items: []wTestEntry{{label: "parent"}}}, {items: []wTestEntry{{label: "wide", w: 300}, {label: "icon", w: 50}}}}
+	tree[0].items[0].children = tree
+	header := func(GroupList, int) float32 { return 0 }
+	info := func(g GroupList, i, j int) (string, bool) {
+		label := g.EntryID(i, j)
+		return label, label == "icon"
+	}
+	width := func(g GroupList, i, j int, leading bool) float32 {
+		w := g.(wGroupList)[i].items[j].w
+		if leading {
+			w += iconDefaultSize + ItemGap
+		}
+		return w
+	}
+	root := wGroupList{{items: []wTestEntry{{children: tree[1:]}}}}
+	for _, groups := range []wGroupList{root, tree[:1]} {
+		if got := ControlSubmenuWidth(groups, true, false, 0, header, info, width, nil); got != 326 {
+			t.Errorf("width %v, want 326", got)
+		}
+	}
+}
+
+func TestPopupFractionalAnchor(t *testing.T) {
+	a := Rect{Y: 480.4, H: 32}
+	below := 640 - panelEdgeMargin - (a.Y + a.H + panelAnchorGap)
+	if h := PopupMaxHeight(640, a, true, PlacementBelowStart, 0); h > below {
+		t.Errorf("height %v would flip above room %v", h, below)
+	}
+	if w := PanelWidthWithFloor(800, 100, 220, true); w != 100 {
+		t.Errorf("explicit width changed to %v", w)
+	}
+}
+
+func TestHighlightContrast(t *testing.T) {
+	p := sampleHoldPalette(false, false, true)
+	p.SurfaceOverlay = testRGB(255, 255, 255, 214)
+	st := ResolveItemStyle(&p.ItemStylePalette, true, true, false, false)
+	in := EntryVisualInput{Selected: true, Highlighted: true, IsVisHidden: true}
+	want := ResolveEntryVisuals(&p.EntryVisualPalette, st, in)
+	in.HasHighlight = true
+	if got := ResolveEntryVisuals(&p.EntryVisualPalette, st, in); got != want {
+		t.Error("empty highlight changed defaults")
+	}
+	st = ResolveItemStyle(&p.ItemStylePalette, false, true, false, false)
+	in = EntryVisualInput{Highlighted: true, Active: true, HasHighlight: true, HighlightBg: testRGB(0, 0, 0, 150)}
+	v := ResolveEntryVisuals(&p.EntryVisualPalette, st, in)
+	eye := ResolveVisibilityInk(p.TextPrimary, p.TextSecondary, p.TextMuted, p.StatusInfoText, p.DisabledIcon, v.Backdrop, p.SelectionText, true, true, true, false, v.FitSupporting)
+	for _, host := range []testRGBA{rgbaWhite, rgbaBlack} {
+		bg := wcag21Composite(v.Fill, wcag21Composite(p.SurfaceOverlay, host))
+		for _, ink := range []testRGBA{v.IconColor, v.Secondary, v.CheckInk, eye} {
+			if cr := wcag21ContrastRatio(ink, bg); cr < contrastNormalText {
+				t.Errorf("ink %v against %v: %.3f", ink, bg, cr)
+			}
+		}
+	}
+}
+
+func TestFlatHoldEdgeContrast(t *testing.T) {
+	p := sampleHoldPalette(true, true, false)
+	p.TextPrimary = testRGB(237, 237, 237, 255)
+	p.FocusRing = testRGB(222, 222, 222, 255)
+	p.SelectionSurfacePressed = testRGB(82, 82, 82, 255)
+	p.StatusDangerMark = p.FocusRing
+	p.ActionDangerText = p.TextPrimary
+	for _, danger := range []bool{false, true} {
+		for _, pressed := range []bool{false, true} {
+			c := ResolveHoldColors(&p, HoldColorSpec{Danger: danger, Pressed: pressed}, nil)
+			if cr := wcag21ContrastRatio(p.TextPrimary, c.Edge); cr < edgeLabelMinContrast {
+				t.Errorf("edge contrast %.3f", cr)
+			}
+		}
+	}
+}
+
+func TestHoldSeedComposite(t *testing.T) {
+	p := sampleHoldPalette(false, false, false)
+	spec := HoldColorSpec{HasHighlight: true, HighlightBg: rgbaWhite, HighlightText: rgbaBlack}
+	c := ResolveHoldColors(&p, spec, func(testRGBA) testRGBA { return testRGB(0, 0, 0, 80) })
+	if cr := wcag21ContrastRatio(c.Fill, rgbaWhite); c.Fill.A != 80 || cr < 1.15 {
+		t.Errorf("seed fill %v, contrast %.3f", c.Fill, cr)
+	}
+}
+
+func BenchmarkCustomHold(b *testing.B) {
+	p := sampleHoldPalette(false, false, false)
+	for b.Loop() {
+		ResolveHoldColors(&p, HoldColorSpec{HasHighlight: true, HighlightBg: rgbaWhite, HighlightText: rgbaBlack}, nil)
+	}
+}
+
+func BenchmarkDisabledRow(b *testing.B) {
+	p := sampleHoldPalette(false, false, true)
+	for b.Loop() {
+		st := ResolveItemStyle(&p.ItemStylePalette, false, false, false, true)
+		ResolveEntryVisuals(&p.EntryVisualPalette, st, EntryVisualInput{Disabled: true})
+	}
+}
+
+func TestNarrowTranslucentHighlightContrast(t *testing.T) {
+	p := sampleHoldPalette(false, false, true)
+	p.SurfaceOverlay = testRGB(119, 119, 119, 250)
+	p.SurfaceHover = testRGBA{}
+	p.TextMuted, p.TextPrimary, p.SelectionMark = rgbaWhite, rgbaWhite, rgbaWhite
+	st := ResolveItemStyle(&p.ItemStylePalette, false, true, false, false)
+	v := ResolveEntryVisuals(&p.EntryVisualPalette, st, EntryVisualInput{Highlighted: true})
+	eye := ResolveVisibilityInk(p.TextPrimary, p.TextSecondary, p.TextMuted, p.StatusInfoText, p.DisabledIcon, v.Backdrop, p.SelectionText, true, false, true, false, v.FitSupporting)
+	trail := ResolveTrailingIconInk(TrailingWatermark, p.SurfaceOverlay, p.DisabledIcon, p.TextMuted, v.Foreground, v.Backdrop, p.SelectionText, v.FitSupporting, true, false)
+	for _, host := range []testRGBA{rgbaBlack, rgbaWhite} {
+		bg := wcag21Composite(v.Fill, wcag21Composite(p.SurfaceOverlay, host))
+		for name, ink := range map[string]testRGBA{"secondary": v.Secondary, "description": v.Description, "icon": v.IconColor, "check": v.CheckInk, "visibility": eye, "trailing": trail} {
+			if cr := wcag21ContrastRatio(ink, bg); cr < contrastNormalText {
+				t.Errorf("%s ink %v on %v: %.3f, want at least %.1f", name, ink, bg, cr, contrastNormalText)
+			}
+		}
+	}
+}
+
+func TestInkInsideBackdropInterval(t *testing.T) {
+	ink := testRGB(117, 117, 117, 255)
+	if wcag21ContrastRatio(ink, rgbaBlack) < contrastNormalText || wcag21ContrastRatio(ink, rgbaWhite) < contrastNormalText {
+		t.Fatal("expected both endpoint ratios to pass")
+	}
+	backdrop := InkBackdrop{rgbaBlack, rgbaWhite}
+	if backdrop.accepts(ink, contrastNormalText) {
+		t.Fatal("ink can disappear on an intermediate host")
 	}
 }

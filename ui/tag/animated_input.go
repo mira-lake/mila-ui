@@ -47,7 +47,8 @@ func (rt *animatedTagsRuntime) repeatTap(btn ui.Element, point ui.Point) bool {
 // changes zones or another mouse button takes capture before release.
 func bindAnimatedAction(rt *animatedTagsRuntime, btn ui.Element, generation func() uint64, act func(pointer bool)) {
 	consumeBlocked := bindReleaseBlocked(btn, func() bool { return rt.blocked() })
-	var primary, space uint64
+	var primary, space, enter uint64
+	var spaceCanceled bool
 	var released, doubleTap, local bool
 	var release ui.Point
 	btn.OnPointer(func(ev ui.PointerEvent) {
@@ -74,7 +75,7 @@ func bindAnimatedAction(rt *animatedTagsRuntime, btn ui.Element, generation func
 			released, primary = false, 0
 		}
 	})
-	btn.OnFocusLeave(func() { space = 0 })
+	btn.OnFocusLeave(func() { space, enter = 0, 0 })
 	btn.OnKey(func(k ui.KeyEvent) bool {
 		if k.Mods != 0 || k.Key != ui.KeyEnter && k.Key != ui.KeySpace {
 			return false
@@ -82,16 +83,25 @@ func bindAnimatedAction(rt *animatedTagsRuntime, btn ui.Element, generation func
 		if k.Repeat {
 			return true
 		}
-		released, space = false, 0
+		released = false
 		if k.Key == ui.KeySpace {
-			space = generation()
+			space, spaceCanceled = generation(), false
+		} else {
+			enter = generation()
 		}
 		return false
 	})
 	btn.OnClick(func() {
-		pointer, key := released, space
-		released, space = false, 0
-		if consumeBlocked() || rt.blocked() || !btn.Valid() {
+		pointer, key := released, enter
+		released, enter = false, 0
+		spaceUp := !pointer && key == 0 && space != 0 && !rt.c.KeyDown(ui.KeySpace)
+		if spaceUp {
+			key, space = space, 0
+			if spaceCanceled {
+				return
+			}
+		}
+		if consumeBlocked() || !btn.Valid() {
 			return
 		}
 		if pointer {
@@ -103,6 +113,9 @@ func bindAnimatedAction(rt *animatedTagsRuntime, btn ui.Element, generation func
 			}
 		} else if key != 0 && key != generation() {
 			return
+		}
+		if space != 0 {
+			spaceCanceled = true
 		}
 		act(pointer)
 	})
