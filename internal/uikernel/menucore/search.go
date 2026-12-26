@@ -1,6 +1,10 @@
 package menucore
 
-import "github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
+import (
+	"reflect"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
+)
 
 const (
 	// maxSearchScratchCap bounds backing slice capacity retained on Reset so a
@@ -55,15 +59,19 @@ type FilteredGroup struct {
 // Call Reset whenever the submenu closes, unmounts, or clears its query so no
 // host strings remain pinned in backing arrays.
 type SearchScratch struct {
-	groups        []FilteredGroup
-	items         []FilteredEntry
-	deepSteps     []PathStep
-	pathStack     []PathStep
-	activePath    []any
-	activeSet     map[any]struct{}
-	activePeak    int
+	groups    []FilteredGroup
+	items     []FilteredEntry
+	deepSteps []PathStep
+	pathStack []PathStep
+	activeLevels
 	groupTrackers []OccurrenceTracker
 	itemTrackers  []OccurrenceTracker
+}
+
+type activeLevels struct {
+	activePath []listKey
+	activeSet  map[listKey]struct{}
+	activePeak int
 }
 
 // Reset clears all backing storage across full slice capacities so host
@@ -129,12 +137,14 @@ func (s *SearchScratch) Reset() {
 	}
 }
 
-// Items returns the slice of matched entries belonging to group g.
+// Items returns a read-only view of the matches for g, valid until the next
+// FilterGroups or Reset on s.
 func (s *SearchScratch) Items(g FilteredGroup) []FilteredEntry {
-	if s == nil || g.Start < 0 || g.Count <= 0 || g.Start+g.Count > len(s.items) {
+	if s == nil || g.Start < 0 || g.Count <= 0 || g.Count > len(s.items)-g.Start {
 		return nil
 	}
-	return s.items[g.Start : g.Start+g.Count]
+	end := g.Start + g.Count
+	return s.items[g.Start:end:end]
 }
 
 // CloneEntryPath detaches Deep into an independent slice when non-empty so a
@@ -172,8 +182,8 @@ func (s *SearchScratch) popPathStep() {
 	s.pathStack = s.pathStack[:last]
 }
 
-func (s *SearchScratch) isActiveKey(key any) bool {
-	if key == nil {
+func (s *activeLevels) isActiveKey(key listKey) bool {
+	if key.head == nil {
 		return false
 	}
 	if s.activeSet != nil {
@@ -188,12 +198,12 @@ func (s *SearchScratch) isActiveKey(key any) bool {
 	return false
 }
 
-func (s *SearchScratch) pushActiveKey(key any) {
-	if key == nil {
+func (s *activeLevels) pushActiveKey(key listKey) {
+	if key.head == nil {
 		return
 	}
 	if s.activeSet == nil && len(s.activePath) >= activeSetPromoteThreshold {
-		s.activeSet = make(map[any]struct{}, len(s.activePath)*2)
+		s.activeSet = make(map[listKey]struct{}, len(s.activePath)*2)
 		for _, k := range s.activePath {
 			s.activeSet[k] = struct{}{}
 		}
@@ -207,12 +217,12 @@ func (s *SearchScratch) pushActiveKey(key any) {
 	s.activePath = append(s.activePath, key)
 }
 
-func (s *SearchScratch) popActiveKey(key any) {
-	if key == nil {
+func (s *activeLevels) popActiveKey(key listKey) {
+	if key.head == nil {
 		return
 	}
 	last := len(s.activePath) - 1
-	s.activePath[last] = nil
+	s.activePath[last] = listKey{}
 	s.activePath = s.activePath[:last]
 	if s.activeSet != nil {
 		delete(s.activeSet, key)
@@ -223,7 +233,10 @@ func (s *SearchScratch) popActiveKey(key any) {
 // insensitively across Label, Value, and Description), promoting matching
 // descendant leaves with their owning category label and ancestor Disabled
 // state. Active-path cycle detection via levelKey allows arbitrary finite
-// acyclic depths and shared DAG subtrees while stopping cleanly on true cycles.
+// acyclic depths and shared DAG subtrees. Supply a stable comparable levelKey
+// for cyclic trees that assign new indices on each visit. Without a usable
+// key, only cycles repeating a level index can be detected. The returned
+// read-only view is valid until the next FilterGroups or Reset on scratch.
 func FilterGroups(
 	scratch *SearchScratch,
 	query string,
@@ -245,7 +258,10 @@ func FilterGroups(
 	if rootGroups <= 0 {
 		return nil
 	}
-	search := menuSearch{scratch, q, groupCount, groupInfo, entryMeta, levelKey, childrenOf}
+	search := menuSearch{
+		SearchScratch: scratch, query: q, groupCount: groupCount, groupInfo: groupInfo,
+		entryMeta: entryMeta, levelKey: levelKey, childrenOf: childrenOf,
+	}
 	search.collect(0, rootGroups, "", false, 0, 0)
 	// Resolve Deep slice views after scratch.deepSteps has finished growing so
 	// recursive appends cannot invalidate earlier slice headers.
@@ -255,12 +271,13 @@ func FilterGroups(
 			it.Path.Deep = scratch.deepSteps[it.deepStart : it.deepStart+it.deepLen : it.deepStart+it.deepLen]
 		}
 	}
-	return scratch.groups
+	return scratch.groups[:len(scratch.groups):len(scratch.groups)]
 }
 
 type menuSearch struct {
 	*SearchScratch
 	query      string
+	compiled   kernelbase.LowerQuery
 	groupCount func(int) int
 	groupInfo  func(int, int) (string, int)
 	entryMeta  func(int, int, int) SearchEntryMeta
@@ -272,20 +289,26 @@ type menuSearch struct {
 // deeper levels are promoted, under the group of their root ancestor.
 func (s *menuSearch) collect(level, count int, category string, disabled bool, rootGroup, rootItem int) {
 	depth := len(s.pathStack)
-	if s.levelKey != nil {
-		key := s.levelKey(level)
-		if s.isActiveKey(key) {
-			return
-		}
-		s.pushActiveKey(key)
-		defer s.popActiveKey(key)
-	}
 	if depth > 0 {
 		count = s.groupCount(level)
 		if count <= 0 {
 			return
 		}
 	}
+	var head any
+	if s.levelKey != nil {
+		head = s.levelKey(level)
+	}
+	if head == nil || !reflect.TypeOf(head).Comparable() {
+		type levelIndex int
+		head = levelIndex(level)
+	}
+	key := listKey{head, count}
+	if s.isActiveKey(key) {
+		return
+	}
+	s.pushActiveKey(key)
+	defer s.popActiveKey(key)
 	gt, it := s.trackersAt(depth)
 	for gi := range count {
 		gid, n := s.groupInfo(level, gi)
@@ -298,7 +321,7 @@ func (s *menuSearch) collect(level, count int, category string, disabled bool, r
 			if depth == 0 {
 				rootGroup, rootItem = gi, ii
 			}
-			if (depth == 0 || !meta.HasChildren) && entryMatchesFold(meta, s.query) {
+			if (depth == 0 || !meta.HasChildren) && (s.matches(meta.Label) || s.matches(meta.Value) || s.matches(meta.Description)) {
 				match := FilteredEntry{
 					Path:      EntryPath{Root: step},
 					OrigGroup: rootGroup, OrigItem: rootItem,
@@ -341,8 +364,16 @@ func (s *menuSearch) collect(level, count int, category string, disabled bool, r
 	}
 }
 
-func entryMatchesFold(e SearchEntryMeta, lowerNeedle string) bool {
-	return kernelbase.ContainsLower(e.Label, lowerNeedle) ||
-		kernelbase.ContainsLower(e.Value, lowerNeedle) ||
-		kernelbase.ContainsLower(e.Description, lowerNeedle)
+// Compile at most once, and keep short ASCII-only searches allocation-free.
+func (s *menuSearch) matches(text string) bool {
+	if text == "" {
+		return false
+	}
+	if s.compiled.Empty() {
+		if kernelbase.IsASCII(s.query) && kernelbase.IsASCII(text) {
+			return kernelbase.ContainsLower(text, s.query)
+		}
+		s.compiled = kernelbase.CompileLowerQuery(s.query)
+	}
+	return s.compiled.Match(text)
 }

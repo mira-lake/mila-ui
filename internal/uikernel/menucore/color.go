@@ -67,21 +67,43 @@ func rgbaContrastPole(bg colorcore.RGBA8) colorcore.RGBA8 {
 	return rgbaBlack
 }
 
-func rgbaFitInk(preferred, backdrop colorcore.RGBA8, minContrast float64, fallback colorcore.RGBA8) colorcore.RGBA8 {
-	if rgbaContrastRatio(preferred, backdrop) >= minContrast {
+// InkBackdrop spans the row surfaces produced by black and white hosts.
+// The endpoints coincide when either the panel or the row is opaque.
+type InkBackdrop struct {
+	dark, light colorcore.RGBA8
+}
+
+func (b InkBackdrop) accepts(ink colorcore.RGBA8, floor float64) bool {
+	if b.dark == b.light {
+		return rgbaContrastRatio(ink, b.dark) >= floor
+	}
+	// An ink inside the interval can disappear on an intermediate host.
+	lum := colorcore.RelativeLuminance(ink)
+	return (lum <= colorcore.RelativeLuminance(b.dark) || lum >= colorcore.RelativeLuminance(b.light)) &&
+		rgbaContrastRatio(ink, b.dark) >= floor && rgbaContrastRatio(ink, b.light) >= floor
+}
+
+func rgbaFitInk(preferred colorcore.RGBA8, backdrop InkBackdrop, minContrast float64, fallback colorcore.RGBA8) colorcore.RGBA8 {
+	if backdrop.accepts(preferred, minContrast) {
 		return preferred
 	}
-	pole := rgbaContrastPole(backdrop)
-	if rgbaContrastRatio(pole, backdrop) < minContrast {
+	// Maximize the worst endpoint contrast even if neither pole reaches the floor.
+	pole := rgbaBlack
+	if rgbaContrastRatio(rgbaWhite, backdrop.light) >= rgbaContrastRatio(rgbaBlack, backdrop.dark) {
+		pole = rgbaWhite
+	}
+	if !backdrop.accepts(pole, minContrast) {
 		return pole
 	}
-	preferred.A = 255
-	if rgbaContrastRatio(preferred, backdrop) >= minContrast {
-		return preferred
+	if preferred.A < 255 {
+		preferred.A = 255
+		if backdrop.accepts(preferred, minContrast) {
+			return preferred
+		}
 	}
 	end := pole
-	lum := colorcore.RelativeLuminance(backdrop)
-	if fallback.A == 255 && rgbaContrastRatio(fallback, backdrop) >= minContrast &&
+	lum := colorcore.RelativeLuminance(backdrop.light)
+	if fallback.A == 255 && backdrop.accepts(fallback, minContrast) &&
 		(colorcore.RelativeLuminance(pole) > lum) == (colorcore.RelativeLuminance(fallback) > lum) {
 		end = fallback
 	}
@@ -89,7 +111,7 @@ func rgbaFitInk(preferred, backdrop colorcore.RGBA8, minContrast float64, fallba
 	best := end
 	for range 12 {
 		mid := (lo + hi) * 0.5
-		if cand := rgbaMix(preferred, end, mid); rgbaContrastRatio(cand, backdrop) >= minContrast {
+		if cand := rgbaMix(preferred, end, mid); backdrop.accepts(cand, minContrast) {
 			best, hi = cand, mid
 		} else {
 			lo = mid
@@ -105,7 +127,7 @@ func contrastInk(bg, light, dark colorcore.RGBA8) colorcore.RGBA8 {
 	return dark
 }
 
-func fitSupportingInk(preferred, backdrop, selectionText colorcore.RGBA8, fitSupporting bool) colorcore.RGBA8 {
+func fitSupportingInk(preferred colorcore.RGBA8, backdrop InkBackdrop, selectionText colorcore.RGBA8, fitSupporting bool) colorcore.RGBA8 {
 	if fitSupporting {
 		return rgbaFitInk(preferred, backdrop, contrastNormalText, selectionText)
 	}
@@ -117,18 +139,6 @@ func disabledOverlayBackdrop(surfaceOverlay, surfaceCanvas, backdrop colorcore.R
 		return rgbaComposite(surfaceOverlay, rgbaContrastPole(surfaceCanvas))
 	}
 	return backdrop
-}
-
-func resolveDisabledInks(disabledText, disabledIcon, textMuted, surfaceOverlay, surfaceCanvas, backdrop colorcore.RGBA8) (text, icon colorcore.RGBA8) {
-	backdrop = disabledOverlayBackdrop(surfaceOverlay, surfaceCanvas, backdrop)
-	text = rgbaFitInk(disabledText, backdrop, contrastNonText, textMuted)
-	icon = rgbaFitInk(disabledIcon, backdrop, contrastNonText, textMuted)
-	return text, icon
-}
-
-func resolveDisabledDescriptionInk(textMuted, textPrimary, surfaceOverlay, surfaceCanvas, backdrop colorcore.RGBA8) colorcore.RGBA8 {
-	backdrop = disabledOverlayBackdrop(surfaceOverlay, surfaceCanvas, backdrop)
-	return rgbaFitInk(textMuted, backdrop, contrastNormalText, textPrimary)
 }
 
 // ItemStylePalette carries the theme surface/text colors needed to style
@@ -192,7 +202,8 @@ func ResolveItemStyle(p *ItemStylePalette, selected, highlighted, pressed, disab
 		res.Cutout = p.SurfaceOverlay
 	}
 	if disabled {
-		res.TextColor, _ = resolveDisabledInks(p.DisabledText, p.DisabledIcon, p.TextMuted, p.SurfaceOverlay, p.SurfaceCanvas, res.Cutout)
+		bg := disabledOverlayBackdrop(p.SurfaceOverlay, p.SurfaceCanvas, res.Cutout)
+		res.TextColor = rgbaFitInk(p.DisabledText, InkBackdrop{bg, bg}, contrastNonText, p.TextMuted)
 	} else {
 		res.TextColor = p.TextPrimary
 	}
@@ -236,7 +247,7 @@ type EntryVisualInput struct {
 type EntryVisuals struct {
 	Fill                colorcore.RGBA8
 	Cutout              colorcore.RGBA8
-	Backdrop            colorcore.RGBA8
+	Backdrop            InkBackdrop
 	Foreground          colorcore.RGBA8
 	Secondary           colorcore.RGBA8
 	Description         colorcore.RGBA8
@@ -248,12 +259,6 @@ type EntryVisuals struct {
 	UseRawHighlightText bool
 }
 
-func dangerContrastAcross(ink, darkest, brightest colorcore.RGBA8, floor float64) bool {
-	lum := colorcore.RelativeLuminance(ink)
-	return (lum <= colorcore.RelativeLuminance(darkest) || lum >= colorcore.RelativeLuminance(brightest)) &&
-		rgbaContrastRatio(ink, darkest) >= floor && rgbaContrastRatio(ink, brightest) >= floor
-}
-
 // resolveDangerRowSurface keeps the danger wash when the label and hold edge
 // stay legible across host backdrops, including under the hold progress wash.
 func resolveDangerRowSurface(p *EntryVisualPalette) colorcore.RGBA8 {
@@ -261,8 +266,7 @@ func resolveDangerRowSurface(p *EntryVisualPalette) colorcore.RGBA8 {
 	if bg.A == 255 || p.SurfaceOverlay.A == 255 {
 		return bg
 	}
-	white := p.StatusNeutralOnFill
-	black := rgbaContrastPole(white)
+	white, black := rgbaWhite, rgbaBlack
 	dark := rgbaComposite(bg, rgbaComposite(p.SurfaceOverlay, black))
 	light := rgbaComposite(bg, rgbaComposite(p.SurfaceOverlay, white))
 	wash := p.StatusDangerSurfaceHover
@@ -274,8 +278,9 @@ func resolveDangerRowSurface(p *EntryVisualPalette) colorcore.RGBA8 {
 		light = lightFilled
 	}
 	fg, edge := p.ActionDangerText, p.StatusDangerMark
-	if dangerContrastAcross(fg, dark, light, contrastNormalText) &&
-		dangerContrastAcross(edge, dark, light, contrastNonText) &&
+	backdrop := InkBackdrop{dark, light}
+	if backdrop.accepts(fg, contrastNormalText) &&
+		backdrop.accepts(edge, contrastNonText) &&
 		edgeLabelContrast(fg, dark, light, edge) >= edgeLabelMinContrast {
 		return bg
 	}
@@ -313,6 +318,7 @@ func ResolveEntryVisuals(p *EntryVisualPalette, style ItemStyleResult, in EntryV
 	foreground, secondary := p.TextPrimary, p.TextMuted
 	iconColor := p.TextMuted
 	highlighted := !in.Disabled && in.Highlighted
+	hasHighlight := in.HasHighlight && !p.FlatRestingSurface && (in.HighlightBg.A != 0 || in.HighlightText.A != 0)
 	if in.Danger {
 		foreground = p.ActionDangerText
 		iconColor = foreground
@@ -335,7 +341,7 @@ func ResolveEntryVisuals(p *EntryVisualPalette, style ItemStyleResult, in EntryV
 			foreground = p.ActionDangerText
 			secondary = p.TextSecondary
 		}
-		if in.HasHighlight {
+		if hasHighlight {
 			base := fill
 			if in.Selected && !in.Danger {
 				base = cutout
@@ -348,14 +354,12 @@ func ResolveEntryVisuals(p *EntryVisualPalette, style ItemStyleResult, in EntryV
 			if in.HighlightText.A > 0 && foreground == in.HighlightText {
 				useRawHighlightText = true
 			}
-			if in.HighlightBg.A > 0 || in.HighlightText.A > 0 {
-				secondary = foreground
-			}
+			secondary = foreground
 		}
 		setBackground = true
 	}
 	if highlighted {
-		if in.IsVisHidden && !in.Danger && !in.HasHighlight {
+		if in.IsVisHidden && !in.Danger && !hasHighlight {
 			foreground = p.TextSecondary
 			iconColor = p.TextSecondary
 		} else if !in.Active {
@@ -364,17 +368,18 @@ func ResolveEntryVisuals(p *EntryVisualPalette, style ItemStyleResult, in EntryV
 	}
 	description := secondary
 	if in.Disabled {
-		disabledText, disabledIcon := resolveDisabledInks(p.DisabledText, p.DisabledIcon, p.TextMuted, p.SurfaceOverlay, p.SurfaceCanvas, cutout)
-		foreground, secondary, iconColor = disabledText, disabledText, disabledIcon
-		description = resolveDisabledDescriptionInk(p.TextMuted, p.TextPrimary, p.SurfaceOverlay, p.SurfaceCanvas, cutout)
+		bg := disabledOverlayBackdrop(p.SurfaceOverlay, p.SurfaceCanvas, cutout)
+		foreground, secondary = style.TextColor, style.TextColor
+		iconColor = rgbaFitInk(p.DisabledIcon, InkBackdrop{bg, bg}, contrastNonText, p.TextMuted)
+		description = rgbaFitInk(p.TextMuted, InkBackdrop{bg, bg}, contrastNormalText, p.TextPrimary)
 		useRawHighlightBg = false
 		useRawHighlightText = false
 	}
 	fitSupporting := !in.Disabled && (in.Selected || highlighted || in.Pressed)
-	backdrop := cutout
-	if fitSupporting && p.SurfaceOverlay.A < 255 {
-		ov := rgbaComposite(p.SurfaceOverlay, rgbaContrastPole(p.SurfaceCanvas))
-		backdrop = rgbaComposite(fill, ov)
+	backdrop := InkBackdrop{cutout, cutout}
+	if fitSupporting && p.SurfaceOverlay.A < 255 && fill.A < 255 {
+		backdrop.dark = rgbaComposite(fill, rgbaComposite(p.SurfaceOverlay, rgbaBlack))
+		backdrop.light = rgbaComposite(fill, rgbaComposite(p.SurfaceOverlay, rgbaWhite))
 	}
 	secondary = fitSupportingInk(secondary, backdrop, p.SelectionText, fitSupporting)
 	if !in.Disabled {
@@ -382,7 +387,7 @@ func ResolveEntryVisuals(p *EntryVisualPalette, style ItemStyleResult, in EntryV
 	}
 	iconColor = fitSupportingInk(iconColor, backdrop, p.SelectionText, fitSupporting)
 	checkInk := p.SelectionMark
-	if in.Disabled || highlighted && (in.Danger || in.HasHighlight) {
+	if in.Disabled || highlighted && (in.Danger || hasHighlight) {
 		checkInk = foreground
 	}
 	checkInk = fitSupportingInk(checkInk, backdrop, p.SelectionText, fitSupporting)
@@ -404,7 +409,7 @@ func ResolveEntryVisuals(p *EntryVisualPalette, style ItemStyleResult, in EntryV
 
 // ResolveTrailingIconInk chooses the ink color for a visible trailing icon
 // under watermark or hover-only mode.
-func ResolveTrailingIconInk(mode TrailingIconMode, surfaceOverlay, disabledIcon, textMuted, foreground, backdrop, selectionText colorcore.RGBA8, fitSupporting, highlighted, disabled bool) colorcore.RGBA8 {
+func ResolveTrailingIconInk(mode TrailingIconMode, surfaceOverlay, disabledIcon, textMuted, foreground colorcore.RGBA8, backdrop InkBackdrop, selectionText colorcore.RGBA8, fitSupporting, highlighted, disabled bool) colorcore.RGBA8 {
 	if mode == TrailingHoverOnly {
 		return fitSupportingInk(foreground, backdrop, selectionText, fitSupporting)
 	}
@@ -421,7 +426,7 @@ func ResolveTrailingIconInk(mode TrailingIconMode, surfaceOverlay, disabledIcon,
 
 // ResolveVisibilityInk computes the eye / eye-off glyph ink for a visibility
 // toggle entry.
-func ResolveVisibilityInk(textPrimary, textSecondary, textMuted, statusInfoText, disabledIcon, backdrop, selectionText colorcore.RGBA8, visible, active, highlighted, disabled, fitSupporting bool) colorcore.RGBA8 {
+func ResolveVisibilityInk(textPrimary, textSecondary, textMuted, statusInfoText, disabledIcon colorcore.RGBA8, backdrop InkBackdrop, selectionText colorcore.RGBA8, visible, active, highlighted, disabled, fitSupporting bool) colorcore.RGBA8 {
 	ink := textSecondary
 	if !visible {
 		ink = textMuted
@@ -442,8 +447,8 @@ func ResolveVisibilityInk(textPrimary, textSecondary, textMuted, statusInfoText,
 // ResolveFooterIconInk computes the icon ink for a footer menu action item.
 func ResolveFooterIconInk(p *ItemStylePalette, cutout colorcore.RGBA8, highlighted, disabled bool) colorcore.RGBA8 {
 	if disabled {
-		_, icon := resolveDisabledInks(p.DisabledText, p.DisabledIcon, p.TextMuted, p.SurfaceOverlay, p.SurfaceCanvas, cutout)
-		return icon
+		bg := disabledOverlayBackdrop(p.SurfaceOverlay, p.SurfaceCanvas, cutout)
+		return rgbaFitInk(p.DisabledIcon, InkBackdrop{bg, bg}, contrastNonText, p.TextMuted)
 	}
 	if highlighted {
 		return p.TextPrimary

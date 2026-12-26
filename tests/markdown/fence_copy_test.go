@@ -172,3 +172,24 @@ func TestReaderFenceCopyReceiptAcrossStreamAndRemount(t *testing.T) {
 		t.Fatal("refusal did not return to the idle caption after two seconds")
 	}
 }
+
+func TestFenceFeedbackDocumentLifetime(t *testing.T) {
+	for _, next := range []string{"# B\n\n~~~go\nrun()\n~~~\n", "# A\n\n~~~go\nrun()\n"} {
+		var st markdown.State
+		src := ui.NewSignal("# A\n\n~~~go\nrun()\n~~~\n")
+		h := testkit.New(t, func() { markdown.Reader(&st, src, markdown.MarkdownReaderOptions{CopyCode: true}) }, testkit.WithSize(500, 300))
+		h.SetLocale("en")
+		h.SettleFrames(2)
+		h.MustClick("Copy code")
+		src.Set(src.Peek() + "\nmore")
+		h.Frame()
+		if !h.HasText("Copied") {
+			t.Fatal("append retired feedback")
+		}
+		src.Set(next)
+		h.SettleFrames(2)
+		if h.HasText("Copied") || h.Timers() != 0 {
+			t.Errorf("retained copy feedback %q timers=%d", h.Texts(), h.Timers())
+		}
+	}
+}
