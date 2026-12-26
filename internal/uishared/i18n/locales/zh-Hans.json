@@ -2477,6 +2477,8 @@
       }
     }
   },
+  "menuCancel": "取消",
+  "menuMoreActions": "更多操作",
   "menuClearSearch": "清空搜索",
   "menuNoMatches": "无匹配项",
   "sessionHibernated": "空闲已休眠，可恢复继续",
