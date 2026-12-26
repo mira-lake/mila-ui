@@ -280,6 +280,8 @@ var (
 
 // WithAlpha8 returns c with its alpha channel replaced by alpha. Unlike
 // ScaleAlpha, it does not multiply the existing alpha and preserves RGB exactly.
+//
+//go:noinline
 func WithAlpha8(c s.Color, alpha uint8) s.Color {
 	if !c.IsSet() {
 		c = s.RGB(c.R, c.G, c.B)

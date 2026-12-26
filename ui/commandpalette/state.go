@@ -38,10 +38,8 @@ func (p *State) init() {
 
 type row struct {
 	id, heading string
+	item        int
 }
-
-// position links a rendered option to its host item.
-type position struct{ row, item int }
 
 type projection struct {
 	query, scope string
@@ -49,7 +47,7 @@ type projection struct {
 	rows         []row
 	rowKeys      []string
 	byKey        map[string]int
-	byID         map[string]position
+	byID         map[string]int
 	match        searchmatch.Query
 	hasIcons     bool
 }
@@ -69,7 +67,7 @@ func project(items []Item, query, scope string, prepared bool) *projection {
 	var seen map[string]struct{}
 	if direct {
 		p.items = items
-		p.byID = make(map[string]position, len(items))
+		p.byID = make(map[string]int, len(items))
 		p.rows = make([]row, 0, len(items))
 	} else {
 		seen = make(map[string]struct{}, len(items))
@@ -105,15 +103,15 @@ func project(items []Item, query, scope string, prepared bool) *projection {
 			}
 		}
 		if p.byID == nil {
-			p.byID = make(map[string]position)
+			p.byID = make(map[string]int)
 		}
 		itemIdx := i
 		if !direct {
 			itemIdx = len(p.items)
 			p.items = append(p.items, *item)
 		}
-		p.byID[id] = position{row: len(p.rows), item: itemIdx}
-		p.rows = append(p.rows, row{id: id})
+		p.byID[id] = len(p.rows)
+		p.rows = append(p.rows, row{id: id, item: itemIdx})
 		p.hasIcons = p.hasIcons || item.Icon != nil
 	}
 	if len(p.rows) == 0 {
@@ -129,21 +127,20 @@ func project(items []Item, query, scope string, prepared bool) *projection {
 }
 
 func (p *projection) selectable(id string) bool {
-	return !p.item(id).Disabled
+	i, ok := p.byID[id]
+	return ok && !p.items[p.rows[i].item].Disabled
 }
 
 func (p *projection) item(id string) Item {
-	pos, ok := p.byID[id]
-	if !ok || pos.row < 0 {
-		return Item{Disabled: true}
+	if i, ok := p.byID[id]; ok {
+		return p.items[p.rows[i].item]
 	}
-	return p.items[pos.item]
+	return Item{Disabled: true}
 }
 
 func (p *projection) next(id string, delta int) string {
-	pos, ok := p.byID[id]
-	i := pos.row
-	if !ok || i < 0 {
+	i, ok := p.byID[id]
+	if !ok {
 		i = -1
 		if delta < 0 {
 			i = 0
@@ -152,7 +149,7 @@ func (p *projection) next(id string, delta int) string {
 	for range p.rows {
 		i = (i + delta + len(p.rows)) % len(p.rows)
 		r := p.rows[i]
-		if r.heading == "" && p.selectable(r.id) {
+		if r.heading == "" && !p.items[r.item].Disabled {
 			return r.id
 		}
 	}

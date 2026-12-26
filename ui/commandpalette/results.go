@@ -1,8 +1,6 @@
 package commandpalette
 
 import (
-	"math"
-
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
@@ -25,23 +23,20 @@ func (d *paletteDialog) bind(el ui.Element, action func(), onPress func(bool)) {
 	c := ui.Current()
 	alive := mount.Alive()
 	visible := el.InView(ui.InViewOptions{})
-	var (
-		pointerActive   bool
-		primaryDown     bool
-		awaitingRelease bool
-		pressGen        uint64
-		clearPosted     bool
-	)
+	var press struct {
+		pointerActive, primaryDown, awaitingRelease, clearPosted bool
+		generation                                               uint64
+	}
 	scheduleClear := func() {
-		if clearPosted {
+		if press.clearPosted {
 			return
 		}
-		clearPosted = true
+		press.clearPosted = true
 		c.Post(func() {
-			clearPosted = false
-			if *alive && !awaitingRelease {
-				pointerActive = false
-				primaryDown = false
+			press.clearPosted = false
+			if *alive && !press.awaitingRelease {
+				press.pointerActive = false
+				press.primaryDown = false
 			}
 		})
 	}
@@ -49,10 +44,10 @@ func (d *paletteDialog) bind(el ui.Element, action func(), onPress func(bool)) {
 		if ev.Button == 0 {
 			switch ev.Kind {
 			case ui.InputPointerDown:
-				awaitingRelease = true
+				press.awaitingRelease = true
 			case ui.InputPointerUp:
 				if !ev.Canceled {
-					awaitingRelease = false
+					press.awaitingRelease = false
 				}
 			}
 		}
@@ -61,41 +56,41 @@ func (d *paletteDialog) bind(el ui.Element, action func(), onPress func(bool)) {
 		if onPress != nil {
 			onPress(down)
 		}
-		if !down && awaitingRelease {
-			primaryDown = false
-			awaitingRelease = false
+		if !down && press.awaitingRelease {
+			press.primaryDown = false
+			press.awaitingRelease = false
 			scheduleClear()
 		}
 	})
 	el.OnPointer(func(ev ui.PointerEvent) {
 		switch ev.Kind {
 		case ui.PointerPress:
-			pointerActive = true
-			primaryDown = ev.Button == 0
-			pressGen = d.generation
+			press.pointerActive = true
+			press.primaryDown = ev.Button == 0
+			press.generation = d.generation
 		case ui.PointerCancel:
-			pointerActive = false
-			primaryDown = false
-			awaitingRelease = false
+			press.pointerActive = false
+			press.primaryDown = false
+			press.awaitingRelease = false
 		case ui.PointerRelease:
 			if ev.Button != 0 {
-				primaryDown = false
+				press.primaryDown = false
 			}
 			scheduleClear()
 		}
 	})
 	el.OnKey(func(ui.KeyEvent) bool {
-		pointerActive = false
-		primaryDown = false
-		awaitingRelease = false
+		press.pointerActive = false
+		press.primaryDown = false
+		press.awaitingRelease = false
 		return false
 	})
 	el.OnClick(func() {
-		if pointerActive {
-			pointerActive = false
-			ok := primaryDown && pressGen == d.generation && (!obsMounted || !awaitingRelease)
-			primaryDown = false
-			awaitingRelease = false
+		if press.pointerActive {
+			press.pointerActive = false
+			ok := press.primaryDown && press.generation == d.generation && (!obsMounted || !press.awaitingRelease)
+			press.primaryDown = false
+			press.awaitingRelease = false
 			if !ok {
 				return
 			}
@@ -113,11 +108,7 @@ func (d *paletteDialog) renderResults(readGeo func() geometry, title func() stri
 		measured: make(map[string]float32),
 		est:      make(map[string]float32),
 	}
-	ui.OnCleanup(func() {
-		clear(cache.measured)
-		clear(cache.est)
-		cache.projection = nil
-	})
+	ui.OnCleanup(func() { *cache = rowHeightCache{} })
 	revision := ui.NewSignal(0).OwnedWrite()
 	list := ui.List[string, string](func() []string { return results.Get().rowKeys }, func(k string) string { return k }, func(k string, lr ui.ListRow) {
 		p := results.Peek()
@@ -142,7 +133,7 @@ func (d *paletteDialog) renderResults(readGeo func() geometry, title func() stri
 		})
 		ui.OnCleanup(func() { delete(cache.measured, r.id) })
 	})
-	list.Role(ui.RoleListBox).Label(title).Style(s.MinHeight(0), s.Padding(6), s.Dynamic(func() s.Attr {
+	list.Element.Role(ui.RoleListBox).Label(title).Style(s.MinHeight(0), s.Padding(6), s.Dynamic(func() s.Attr {
 		g := readGeo()
 		if g.fixed {
 			return s.Grow(1)
@@ -159,17 +150,11 @@ func (d *paletteDialog) renderResults(readGeo func() geometry, title func() stri
 	}
 	readers.WatchAny(func() any {
 		p, id := results.Get(), active.Get()
-		return locSnap{id: id, row: p.byID[id].row, scope: p.scope}
+		return locSnap{id: id, row: p.byID[id], scope: p.scope}
 	}, func(nextRaw, prevRaw any) {
 		cur := nextRaw.(locSnap)
-		if prevRaw == nil {
-			if cur.id != "" && cur.row > 1 {
-				list.ScrollTo(cur.row, 0)
-			}
-			return
-		}
-		prev := prevRaw.(locSnap)
-		if cur.scope != prev.scope {
+		prev, exists := prevRaw.(locSnap)
+		if exists && cur.scope != prev.scope {
 			list.ScrollTo(0, s.Start)
 		}
 		if cur.id != "" && (prev.id != "" || cur.row > 1) {
@@ -178,59 +163,30 @@ func (d *paletteDialog) renderResults(readGeo func() geometry, title func() stri
 	})
 }
 
+// A change to any row measurement input invalidates both actual heights
+// and estimates, including for rows with stable IDs.
+type rowMetrics struct {
+	projection                        *projection
+	width, zoom, body, caption, micro float32
+	uiFont, monoFont, locale          string
+}
+
 type rowHeightCache struct {
-	width      float32
-	stamp      uint64
-	projection *projection
-	measured   map[string]float32
-	est        map[string]float32
-}
-
-const (
-	paletteFNVOffset64 uint64 = 14695981039346656037
-	paletteFNVPrime64  uint64 = 1099511628211
-)
-
-func mixPaletteU64(h, v uint64) uint64 {
-	return (h ^ v) * paletteFNVPrime64
-}
-
-func mixPaletteString(h uint64, str string) uint64 {
-	for i := range len(str) {
-		h = (h ^ uint64(str[i])) * paletteFNVPrime64
-	}
-	return h * paletteFNVPrime64
-}
-
-func typographyStamp(c *ui.Context, t *theme.Tokens) uint64 {
-	font := t.Typography
-	h := paletteFNVOffset64
-	h = mixPaletteU64(h, uint64(math.Float32bits(font.Body)))
-	h = mixPaletteU64(h, uint64(math.Float32bits(font.Caption)))
-	h = mixPaletteU64(h, uint64(math.Float32bits(font.Micro)))
-	h = mixPaletteU64(h, uint64(math.Float32bits(c.Zoom())))
-	h = mixPaletteString(h, font.UIFont)
-	h = mixPaletteString(h, font.MonoFont)
-	h = mixPaletteString(h, c.Locale())
-	return h | 1
-}
-
-func (hc *rowHeightCache) sync(width float32, stamp uint64, p *projection) {
-	if hc.width != width || hc.stamp != stamp || hc.projection != p {
-		hc.width = width
-		hc.stamp = stamp
-		clear(hc.measured)
-		clear(hc.est)
-		hc.projection = p
-	}
+	metrics       rowMetrics
+	measured, est map[string]float32
 }
 
 // Fit whole rows within the viewport, measuring only through its first overflow.
 func listHeight(c *ui.Context, t *theme.Tokens, p *projection, g geometry, cache *rowHeightCache) float32 {
-	cache.sync(g.w, typographyStamp(c, t), p)
+	font := t.Typography
+	metrics := rowMetrics{p, g.w, c.Zoom(), font.Body, font.Caption, font.Micro, font.UIFont, font.MonoFont, c.Locale()}
+	if cache.metrics != metrics {
+		clear(cache.measured)
+		clear(cache.est)
+		cache.metrics = metrics
+	}
 	avail := max(0, g.h-96)
 	sum, snapped := float32(12), float32(0)
-	font := t.Typography
 	caption := s.Of(s.Font(font.UIFont), s.FontSize(font.Caption))
 	for _, r := range p.rows {
 		h := float32(30)
@@ -240,7 +196,7 @@ func listHeight(c *ui.Context, t *theme.Tokens, p *projection, g geometry, cache
 			} else if est, ok := cache.est[r.id]; ok {
 				h = est
 			} else {
-				it := p.item(r.id)
+				it := &p.items[r.item]
 				h = 40
 				if it.Detail != "" {
 					w := g.w - 36
@@ -297,10 +253,10 @@ func (d *paletteDialog) renderOption(id string, choose func(string)) {
 	selected := ui.NewMemo(func() bool { return active.Get() == id })
 	hover, press := ui.NewSignal(false).OwnedWrite(), ui.NewSignal(false).OwnedWrite()
 	row := ui.ButtonBase().Role(ui.RoleOption).Label(func() string { return item().Label }).Description(func() string { return item().Detail }).
-		AccessSelected(selected).TabStop(false).KeepFocus().Disabled(func() bool { return item().Disabled }).
+		AccessSelected(selected.Get).TabStop(false).KeepFocus().Disabled(func() bool { return item().Disabled }).
 		OnHover(hover.Set)
 	d.bind(row, func() { choose(id) }, press.Set)
-	ui.Watch(selected.Get, func(on, _ bool) {
+	readers.WatchBool(selected.Get, func(on, _ bool) {
 		if on {
 			editor.ActiveDescendant(row)
 		}
@@ -376,16 +332,17 @@ func (d *paletteDialog) renderOption(id string, choose func(string)) {
 			})
 		})
 		text := func(field func(Item) string, label, wrap bool) ui.Element {
-			attrs := []s.Attr{s.MinWidth(0)}
+			var size s.Attr
 			if label {
-				attrs = append(attrs, paintutil.BodySize(tok))
+				size = paintutil.BodySize(tok)
 			} else {
-				attrs = append(attrs, paintutil.CaptionSize(tok))
+				size = paintutil.CaptionSize(tok)
 			}
+			var line s.Attr
 			if wrap {
-				attrs = append(attrs, s.LineHeight(1.4))
+				line = s.LineHeight(1.4)
 			} else {
-				attrs = append(attrs, s.SingleLine(true), s.Ellipsis("…"))
+				line = s.Of(s.SingleLine(true), s.Ellipsis("…"))
 			}
 			return ui.Spans(func() []ui.Span {
 				t, it := tok.Get(), item()
@@ -412,7 +369,7 @@ func (d *paletteDialog) renderOption(id string, choose func(string)) {
 				host := theme.Composite(t.Surface.Overlay, theme.ContrastPole(t.Surface.Canvas))
 				rowFill := theme.Composite(fillFn(), host)
 				return searchmatch.SpansForRanges(txt, ranges, *t, baseInk, rowFill)
-			}).Style(attrs...)
+			}).Style(s.MinWidth(0), size, line)
 		}
 		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(3)).Children(func() {
 			text(func(it Item) string { return it.Label }, true, false)
@@ -421,7 +378,7 @@ func (d *paletteDialog) renderOption(id string, choose func(string)) {
 		ui.Show(func() bool { return item().Meta != "" }, func() {
 			text(func(it Item) string { return it.Meta }, false, false).Style(s.MaxWidth(120), s.Shrink(1))
 		})
-		ui.DynamicOn(func() int { return len(item().Shortcut) }, func(n int) {
+		mount.KeyedInt(func() int { return len(item().Shortcut) }, func(n int) {
 			if n == 0 {
 				return
 			}

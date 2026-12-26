@@ -93,59 +93,40 @@ func dividerEdgeColor(t *theme.Tokens, hairline bool) s.Color {
 	return t.Border.Subtle
 }
 
-func filledDividerSurfaceAttr(t *theme.Tokens, hairline bool) s.Attr {
-	bw := float32(0)
-	bc := s.Transparent
-	if t.Traits.StrokeElevation {
-		bw = theme.BorderWidthBase
-		bc = dividerEdgeColor(t, hairline)
-	}
-	return s.Of(
-		s.Background(t.Surface.Base),
-		s.Radius(t.Radius.Small),
-		s.BorderWidth(bw),
-		s.BorderColor(bc),
-	)
-}
-
 func dividerRowAttr(variant Variant, t *theme.Tokens, hairline, populated bool) s.Attr {
-	edge := dividerEdgeColor(t, hairline)
-	var sizeAttr, padAttr s.Attr
+	var size s.Attr
+	var pad, radius, vertical, horizontal float32
 	if populated {
-		if variant == Single {
-			sizeAttr = s.MinHeight(24)
-			padAttr = s.Padding(0)
-		} else {
-			sizeAttr = s.MinHeight(32)
-			padAttr = s.Padding(theme.SpaceInline, 0)
+		height := float32(24)
+		if variant != Single {
+			height, pad = 32, theme.SpaceInline
 		}
+		size = s.MinHeight(height)
 	} else {
-		padAttr = s.Padding(0)
+		height := float32(8)
 		if variant == Single {
-			sizeAttr = s.Height(theme.BorderWidthBase)
-		} else {
-			sizeAttr = s.Height(8)
+			height = theme.BorderWidthBase
+		}
+		size = s.Height(height)
+	}
+
+	edge := dividerEdgeColor(t, hairline)
+	bg, border := s.Transparent, s.Transparent
+	switch variant {
+	case Filled:
+		bg, radius = t.Surface.Base, t.Radius.Small
+		if t.Traits.StrokeElevation {
+			vertical, horizontal, border = theme.BorderWidthBase, theme.BorderWidthBase, edge
+		}
+	case Double:
+		vertical, border = theme.BorderWidthBase, edge
+	default:
+		if !populated {
+			bg = edge
 		}
 	}
-	if variant == Filled {
-		return s.Of(sizeAttr, padAttr, filledDividerSurfaceAttr(t, hairline))
-	}
-	bg, bc := s.Transparent, s.Transparent
-	bwAttr := s.BorderWidth(0)
-	if variant == Double {
-		bwAttr = s.BorderWidth(theme.BorderWidthBase, 0)
-		bc = edge
-	} else if !populated {
-		bg = edge
-	}
-	return s.Of(
-		sizeAttr,
-		padAttr,
-		s.Background(bg),
-		s.Radius(0),
-		bwAttr,
-		s.BorderColor(bc),
-	)
+	return s.Of(size, s.Padding(pad, 0), s.Background(bg), s.Radius(radius),
+		s.BorderWidth(vertical, horizontal), s.BorderColor(border))
 }
 
 const maxDividerLengthDIP float32 = 16384
@@ -228,21 +209,11 @@ func Divider(o Options) ui.Element {
 		row.Role(ui.RoleSeparator).Orientation(ui.Horizontal)
 	}
 
+	row.Style(s.Dynamic(func() s.Attr {
+		return dividerRowAttr(variant, tokens.Get(), o.Hairline, populated && (hasText == nil || hasText.Get()))
+	}))
 	if !populated {
-		row.Style(s.Dynamic(func() s.Attr {
-			return dividerRowAttr(variant, tokens.Get(), o.Hairline, false)
-		}))
 		return row
-	}
-
-	if dynamicTextOnly {
-		row.Style(s.Dynamic(func() s.Attr {
-			return dividerRowAttr(variant, tokens.Get(), o.Hairline, hasText.Get())
-		}))
-	} else {
-		row.Style(s.Dynamic(func() s.Attr {
-			return dividerRowAttr(variant, tokens.Get(), o.Hairline, true)
-		}))
 	}
 
 	mountPopulatedChildren := func() {

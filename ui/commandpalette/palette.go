@@ -156,7 +156,7 @@ type geometry struct {
 func buildDialog(p *State, readItems func() []Item, o Options, back, panel ui.Element, live func() bool) {
 	c := ui.Current()
 	tok := paintutil.ObserveTheme(panel)
-	scopes := ui.NewMemo(func() *scopeSnapshot {
+	scopes := readers.Memo(func() *scopeSnapshot {
 		if o.Scopes == nil {
 			return resolveScopes(nil)
 		}
@@ -228,7 +228,7 @@ func buildDialog(p *State, readItems func() []Item, o Options, back, panel ui.El
 		keycap("Esc")
 	})
 
-	results := ui.NewMemo(func() *projection {
+	results := readers.Memo(func() *projection {
 		if loading() || failure() != "" {
 			return &projection{}
 		}
@@ -241,22 +241,25 @@ func buildDialog(p *State, readItems func() []Item, o Options, back, panel ui.El
 			active.Set(cur.next("", 1))
 		}
 	}
-	ui.Watch(results.Get, reconcile)
-	ui.Watch(active.Get, func(id, _ string) {
+	readers.WatchSnapshot(results.Get, reconcile)
+	readers.WatchString(active.Get, func(id, _ string) {
 		if id == "" {
 			editor.ActiveDescendant(ui.Element{})
 		}
 	})
 	dialog := paletteDialog{results: results, active: active, editor: editor.Element, tok: tok}
+	dismiss := func(notify func(string), value string) {
+		p.Open.Set(false)
+		notify(value)
+		if p.Open.Peek() {
+			reconcile(results.Peek(), nil)
+		}
+	}
 	choose := func(id string) {
 		if live() && o.OnChoose != nil && results.Peek().selectable(id) {
 			dialog.generation++
 			active.Set("")
-			p.Open.Set(false)
-			o.OnChoose(id)
-			if p.Open.Peek() {
-				reconcile(results.Peek(), nil)
-			}
+			dismiss(o.OnChoose, id)
 		}
 	}
 	handle := func(key ui.Key, mods ui.Modifiers) bool {
@@ -287,11 +290,7 @@ func buildDialog(p *State, readItems func() []Item, o Options, back, panel ui.El
 			}
 			query := p.Query.Peek()
 			dialog.generation++
-			p.Open.Set(false)
-			o.OnSearch(query)
-			if p.Open.Peek() {
-				reconcile(results.Peek(), nil)
-			}
+			dismiss(o.OnSearch, query)
 		default:
 			return false
 		}
