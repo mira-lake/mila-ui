@@ -54,19 +54,16 @@ func animatedFace(tok theme.Tokens, item AnimatedItem, selected bool, tone Tone,
 	return colors, disabled
 }
 
-func animatedPillText(readLabel func() string, tokens ui.Reader[*theme.Tokens]) ui.Element {
-	return ui.Text(readLabel).
-		Style(
-			s.FontSize(func() float32 { return tokens.Get().Typography.Label }),
-			s.FontWeight(s.Medium),
-			s.LineHeight(1.33),
-			s.MinWidth(0),
-			s.NoWrap(true),
-			s.MaxLines(1),
-			s.Ellipsis("…"),
-			s.Shrink(1),
-		).
-		AccessHidden(true)
+func animatedLabelStyle(size float32) s.Attr {
+	return s.Of(s.FontSize(size),
+		s.FontWeight(s.Medium),
+		s.LineHeight(1.33),
+		s.MinWidth(0),
+		s.NoWrap(true),
+		s.MaxLines(1),
+		s.Ellipsis("…"),
+		s.Shrink(1),
+	)
 }
 
 type animatedPalette struct {
@@ -97,7 +94,8 @@ func animatedPillStyle(tok *theme.Tokens, it animatedAction, face animatedPalett
 		s.MinWidth(0),
 		s.MaxWidth(s.Percent(100)),
 		s.MinHeight(animatedTagHeight),
-		s.Padding(0, animatedTagRemovePad, 0, padStart),
+		s.Padding(s.Pad(0, animatedTagRemovePad, 0, padStart).Logical()),
+		s.Overflow(s.Clip),
 		s.Gap(animatedTagGap),
 		s.Align(s.Center),
 		s.Radius(tok.Radius.Control),
@@ -119,10 +117,34 @@ func animatedPillStyle(tok *theme.Tokens, it animatedAction, face animatedPalett
 	)
 }
 
+func animatedMarkColors(tok *theme.Tokens, colors tagFaceColors, selected, disabled, hovered, pressed bool) (s.Color, s.Color) {
+	bg, fg := s.Transparent, colors.fg
+	switch {
+	case disabled:
+		fg = tok.Disabled.Icon
+	case !selected:
+		if !pressed && !hovered {
+			fg = tok.Text.Muted
+		}
+	case pressed:
+		bg = colors.hoverBg
+	case hovered:
+		bg = colors.pressBg
+	default:
+		backdrop := colors.bg
+		if backdrop.A == 0 {
+			backdrop = tok.RestingSurface(tok.Surface.Inset)
+		}
+		fg = colors.fg.Mix(backdrop, .24)
+	}
+	return bg, fg
+}
+
 func renderAnimatedPill(rt *animatedTagsRuntime, id string) {
-	cur := rt.part.Peek().byID[id].animatedAction
+	initial, _ := rt.part.Peek().entry(id)
+	cur := initial.animatedAction
 	entryVer := readers.VersionMemo(func() bool {
-		if current, ok := rt.part.Get().byID[id]; ok && current.animatedAction != cur {
+		if current, ok := rt.part.Get().entry(id); ok && current.animatedAction != cur {
 			cur = current.animatedAction
 			return true
 		}
@@ -175,10 +197,14 @@ func renderAnimatedPill(rt *animatedTagsRuntime, id string) {
 	palette := ui.NewMemoFunc(func() *animatedPalette {
 		var tone Tone
 		var variant Variant
-		if selected() {
-			tone, variant = readToneOrNeutral(rt.opts.Tone), rt.opts.Variant
+		tok, it := rt.tokens.Get(), readEntry()
+		if it.selected {
+			variant = rt.opts.Variant
+			if it.item.Tone == Neutral && paintutil.Color(tok.Native, it.item.Color).A == 0 {
+				tone = readToneOrNeutral(rt.opts.Tone)
+			}
 		}
-		colors, dc := animatedFace(*rt.tokens.Get(), readEntry().item, selected(), tone, variant)
+		colors, dc := animatedFace(*tok, it.item, it.selected, tone, variant)
 		return &animatedPalette{colors, dc, tone, variant}
 	}, func(a, b *animatedPalette) bool { return *a == *b })
 	btn.Style(s.Dynamic(func() s.Attr {
@@ -187,9 +213,11 @@ func renderAnimatedPill(rt *animatedTagsRuntime, id string) {
 	animateTransfer(rt, btn, id)
 	// A raw Themed scope can repaint before the scoped token binding
 	// catches up. Resolve a symbolic seed against this paint's palette.
-	btn.Draw(func(p *ui.Painter, r ui.Rect) {
+	var leading, label, mark ui.Element
+	var layout *ui.TextLayout
+	btn.DrawOver(func(p *ui.Painter, r ui.Rect) {
 		it := peekEntry()
-		if !it.selected || !it.item.Color.Themed() {
+		if !it.selected || !it.item.Color.Themed() || !btn.Valid() || !mark.Valid() || !label.Valid() || layout == nil {
 			return
 		}
 		base := rt.tokens.Peek()
@@ -199,6 +227,7 @@ func renderAnimatedPill(rt *animatedTagsRuntime, id string) {
 		}
 		face := palette.Peek()
 		colors, dc := animatedFace(*tok, it.item, true, face.tone, face.variant)
+		markBG, markFG := animatedMarkColors(tok, colors, true, p.Disabled(), hovered.Peek(), pressed.Peek())
 		switch {
 		case p.Disabled():
 			colors = dc
@@ -207,38 +236,45 @@ func renderAnimatedPill(rt *animatedTagsRuntime, id string) {
 		case p.Hovered():
 			colors.bg = colors.hoverBg
 		}
+		if colors.bg.A != 255 {
+			return
+		}
 		p.Fill(r, colors.bg, tok.Radius.Control)
 		p.Border(r, colors.edge, theme.BorderWidthBase, tok.Radius.Control)
+		// Reuse the native child geometry, including RTL order and truncation.
+		origin := btn.LayoutBounds()
+		rect := func(el ui.Element) ui.Rect {
+			b := el.LayoutBounds()
+			b.X += r.X - origin.X
+			b.Y += r.Y - origin.Y
+			return b
+		}
+		if it.item.Icon != nil && leading.Valid() {
+			p.Icon(it.item.Icon, rect(leading), colors.fg)
+		}
+		if b := rect(label); !b.Empty() {
+			p.Text(layout, b.X, b.Y, colors.fg)
+		}
+		b := rect(mark)
+		if markBG.A != 0 {
+			p.Fill(b, markBG, theme.RadiusPill)
+		}
+		b.X += (b.W - animatedTagMicroIcon) / 2
+		b.Y += (b.H - animatedTagMicroIcon) / 2
+		b.W, b.H = animatedTagMicroIcon, animatedTagMicroIcon
+		p.Icon(icons.X(), b, markFG)
 	})
 
 	markStyle := s.Dynamic(func() s.Attr {
 		tok := rt.tokens.Get()
 		colors := palette.Get().colors
-		bg, fg := s.Transparent, colors.fg
-		switch {
-		case disabled.Get():
-			fg = tok.Disabled.Icon
-		case !selected():
-			if !pressed.Get() && !hovered.Get() {
-				fg = tok.Text.Muted
-			}
-		case pressed.Get():
-			bg = colors.hoverBg
-		case hovered.Get():
-			bg = colors.pressBg
-		default:
-			backdrop := colors.bg
-			if backdrop.A == 0 {
-				backdrop = tok.RestingSurface(tok.Surface.Inset)
-			}
-			fg = colors.fg.Mix(backdrop, .24)
-		}
+		bg, fg := animatedMarkColors(tok, colors, selected(), disabled.Get(), hovered.Get(), pressed.Get())
 		return s.Of(s.Background(bg), s.TextColor(fg),
 			s.Disabled(s.Background(s.Transparent), s.TextColor(tok.Disabled.Icon)))
 	})
 	btn.Children(func() {
 		ui.Show(func() bool { return readEntry().item.Icon != nil }, func() {
-			ui.Icon(func() *ui.SVG { return readEntry().item.Icon }).
+			leading = ui.Icon(func() *ui.SVG { return readEntry().item.Icon }).
 				Style(s.Size(s.Px(animatedTagGlyphSize), s.Px(animatedTagGlyphSize)), s.NoShrink(true), s.Dynamic(func() s.Attr {
 					if !selected() && !hovered.Get() && !pressed.Get() {
 						return s.Of(s.TextColor(rt.tokens.Get().Text.Muted), s.Disabled(s.TextColor(rt.tokens.Get().Disabled.Icon)))
@@ -247,8 +283,19 @@ func renderAnimatedPill(rt *animatedTagsRuntime, id string) {
 				})).
 				AccessHidden(true)
 		})
-		animatedPillText(func() string { return readEntry().item.Label }, rt.tokens)
-		ui.Row().
+		label = ui.Text(func() string { return readEntry().item.Label }).Style(s.Dynamic(func() s.Attr { return animatedLabelStyle(rt.tokens.Get().Typography.Label) })).AccessHidden(true)
+		// Only symbolic selected pills need a text layout for an early native repaint.
+		ui.Effect(func() {
+			it := readEntry()
+			layout = nil
+			if it.selected && it.item.Color.Themed() && label.Valid() {
+				if w := label.Size().Get().Width; w > 0 {
+					tok := rt.tokens.Get()
+					layout = rt.c.ShapeText(it.item.Label, s.Of(s.Font(tok.Typography.UIFont), animatedLabelStyle(tok.Typography.Label)), w)
+				}
+			}
+		})
+		mark = ui.Row().
 			Style(
 				s.Size(s.Px(animatedTagBadgeSize), s.Px(animatedTagBadgeSize)),
 				s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center),

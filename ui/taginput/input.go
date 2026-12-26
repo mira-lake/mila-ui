@@ -71,19 +71,20 @@ type Options struct {
 // Input edits values using Enter and optional trailing comma confirmation.
 // In free entry, values are trimmed and deduplicated with strings.EqualFold on
 // entry, and empty submissions clear whitespace only. With non-nil Suggestions,
-// queries that are empty after trimming do not auto-highlight a row; Enter
-// chooses only an active candidate or creation row (leaving whitespace untouched
-// when no row is active), commas are literal, Up/Down navigate and can select a
-// candidate even on an empty query, and Escape closes without clearing.
+// empty or whitespace-only queries and queries matching a selected tag do
+// not automatically highlight a row. Other matches remain available. Enter
+// chooses an active row or reports a duplicate, leaving whitespace untouched
+// when no row is active. Commas are literal, Up/Down navigate even on an empty
+// query, and Escape closes without clearing.
 // Duplicates retain the draft for correction. Blur preserves the draft. With an
 // empty draft, Left/Backspace (Right in RTL) focuses the last tag; arrows
 // navigate tags, Escape returns to editing, Delete/Backspace removes. The host
 // may update values and State.Draft directly, including explicit clears.
+// While a tag has focus, IME preedit text is not visible in the field.
 // Passing a nil state or values renders a disabled read-only field. Returns the
 // outer root column.
 func Input(state *State, values *ui.Signal[[]string], o Options) ui.Element {
 	c := ui.Current()
-	winHidden := c.WindowHidden()
 
 	alive := true
 	ui.OnCleanup(func() { alive = false })
@@ -106,13 +107,13 @@ func Input(state *State, values *ui.Signal[[]string], o Options) ui.Element {
 		return prop.ReadBool(o.Invalid)
 	})
 	reduceMotionMemo := motion.Reduced()
-	completionMemo := ui.NewMemo(func() bool {
-		return o.Suggestions != nil && o.Suggestions() != nil
-	})
-	ownUnavailOrReadOnly := ui.NewMemo(func() bool {
-		return forcedDisabled || readOnlyMemo.Get() || winHidden.Get()
-	})
 
+	useCombobox := o.Suggestions != nil
+	var directory *ui.Memo[[]string]
+	if useCombobox {
+		directory = ui.NewMemoFunc(o.Suggestions, nil)
+	}
+	completionMemo := ui.NewMemo(func() bool { return directory != nil && directory.Get() != nil })
 	duplicateSig := ui.NewSignal("")
 
 	var root, frame, focusRingBox ui.Element
@@ -128,7 +129,7 @@ func Input(state *State, values *ui.Signal[[]string], o Options) ui.Element {
 	overlay.BindAnchorLifecycle(root)
 
 	tokens := paintutil.ObserveTheme(root)
-	rootDisabled := paintutil.EffectiveDisabled(root)
+	availability := overlay.TrackAvailability(root, nil, nil)
 	disProbe := paintutil.DisabledProbe(root)
 	disabledNowSync := func() bool {
 		if forcedDisabled || !root.Valid() {
@@ -137,13 +138,13 @@ func Input(state *State, values *ui.Signal[[]string], o Options) ui.Element {
 		if _, _, laidOut := root.WindowToLocal(0, 0); laidOut {
 			return paintutil.DisabledNow(root, disProbe)
 		}
-		return rootDisabled.Peek()
+		return availability.Peek().Disabled
 	}
 	disabledMemo := ui.NewMemo(func() bool {
-		return forcedDisabled || rootDisabled.Get()
+		return forcedDisabled || availability.Get().Disabled
 	})
 	editableMemo := ui.NewMemo(func() bool {
-		return !disabledMemo.Get() && !readOnlyMemo.Get() && !winHidden.Get()
+		return !disabledMemo.Get() && !readOnlyMemo.Get() && !availability.Get().Hidden
 	})
 
 	kb := &tagKeyboard{
@@ -159,12 +160,10 @@ func Input(state *State, values *ui.Signal[[]string], o Options) ui.Element {
 		comma:      o.Comma,
 		onChange:   o.OnChange,
 		canEdit: func() bool {
-			return alive && root.Valid() && !disabledNowSync() && !readOnlyMemo.Peek() && !winHidden.Peek() &&
+			return alive && root.Valid() && !disabledNowSync() && !readOnlyMemo.Peek() && !availability.Peek().Hidden &&
 				(kb.input == nil || acceptsText(c, kb.input.Element))
 		},
 	}
-
-	useCombobox := o.Suggestions != nil
 
 	var labelEl ui.Element
 	root.Children(func() {
@@ -194,10 +193,11 @@ func Input(state *State, values *ui.Signal[[]string], o Options) ui.Element {
 		if forcedDisabled {
 			frame.Disabled(true)
 		}
-		overlay.BindAnchorLifecycle(frame)
-		// Register InView at mount time so WatchAnchorWith sees true on the
-		// very first open frame even when frame has not moved since mount.
-		_ = frame.InView(ui.InViewOptions{})
+		if useCombobox {
+			overlay.BindAnchorLifecycle(frame)
+			// Prime the anchor before the first popup opens.
+			_ = frame.InView(ui.InViewOptions{})
+		}
 		mount.ObserveInput(frame, func(ev ui.InputEvent) {
 			if ev.Kind == ui.InputCommand && !kb.ime.chipMarked {
 				kb.ime.chipCandidate = noCandidate
@@ -252,7 +252,7 @@ func Input(state *State, values *ui.Signal[[]string], o Options) ui.Element {
 					Invalid(invalidMemo).
 					FocusRing(false).
 					Style(
-						s.MinWidth(80),
+						s.MinWidth(0),
 						s.Grow(1),
 						s.Height(24),
 						s.Padding(0, 2),
@@ -261,7 +261,7 @@ func Input(state *State, values *ui.Signal[[]string], o Options) ui.Element {
 				if labelEl.Valid() {
 					kb.input.LabelledBy(labelEl)
 				}
-			}).Style(s.MinWidth(80), s.Grow(1))
+			}).Style(s.Basis(80), s.MinWidth(0), s.Grow(1), s.Shrink(1))
 			kb.bindEditor(inputHub, edits, cb)
 		})
 
@@ -320,7 +320,8 @@ func Input(state *State, values *ui.Signal[[]string], o Options) ui.Element {
 	})
 
 	if cb != nil {
-		wireSuggestionPopup(c, cb, frame, tokens, edits, o.Suggestions,
+		ownUnavailOrReadOnly := ui.NewMemo(func() bool { return readOnlyMemo.Get() || availability.Get().Hidden })
+		wireSuggestionPopup(c, cb, root, frame, tokens, edits, o.Suggestions, directory,
 			editableMemo, ownUnavailOrReadOnly, func() bool { return kb.composing() })
 	}
 

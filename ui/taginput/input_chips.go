@@ -18,7 +18,8 @@ var chipColorTransition = &ui.Transition{
 func mountChips(kb *tagKeyboard, edits *tagEdits, tokens ui.Reader[*theme.Tokens], readOnly, editable, reduced ui.Reader[bool]) {
 	c := ui.Current()
 	chips := tagKeys(edits.values)
-	ui.For[string, string](func() []string { return chips.Get().keys }, func(k string) string { return k }, func(k string) {
+	duplicate := ui.NewSelector(edits.duplicate)
+	mount.ForStrings(func() []string { return chips.Get().keys }, func(k string) {
 		key := chips.Peek().byKey[k]
 		hovered, pressed := ui.NewSignal(false), ui.NewSignal(false)
 		chipName := func() string {
@@ -45,8 +46,7 @@ func mountChips(kb *tagKeyboard, edits *tagEdits, tokens ui.Reader[*theme.Tokens
 				s.Dynamic(func() s.Attr {
 					tok := tokens.Get()
 					foc := chip.Valid() && chip.Focused()
-					dupVal := edits.duplicate.Get()
-					dup := dupVal != "" && dupVal == key.ID
+					dup := key.ID != "" && duplicate.Is(key.ID)
 					ed := editable.Get()
 					hov := ed && hovered.Get()
 					prs := ed && pressed.Get()

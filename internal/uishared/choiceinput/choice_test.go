@@ -73,6 +73,12 @@ func testChoiceBinding[T comparable](
 			})
 			click(tt)
 			check(tt, false, false)
+			if _, isBool := any(initial).(bool); isBool && role == ui.RoleCheckBox {
+				node, _ := tt.AccessByRole(role, "Choice")
+				if !node.Disabled || node.Focusable || node.Focused {
+					t.Errorf("absent checkbox binding: disabled=%t focusable=%t focused=%t", node.Disabled, node.Focusable, node.Focused)
+				}
+			}
 		})
 	}
 

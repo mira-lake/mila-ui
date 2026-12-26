@@ -173,7 +173,6 @@ func TestGalleryBlackAppearancePaintsVisibleControlBoundaries(t *testing.T) {
 	}
 	tok := s.Appearance.Tokens()
 	pixel := func(c style.Color) color.RGBA { return color.RGBA{R: c.R, G: c.G, B: c.B, A: c.A} }
-	border := color.RGBA{107, 107, 107, 255}
 	oledFloatingEdge := pixel(tok.OLEDFrameBorder(theme.OLEDFrameRest))
 	black := color.RGBA{0, 0, 0, 255}
 	control := pixel(tok.Border.Control)
@@ -195,7 +194,7 @@ func TestGalleryBlackAppearancePaintsVisibleControlBoundaries(t *testing.T) {
 	if !ok {
 		t.Fatal("missing actual dialog opener")
 	}
-	assertPixel(int(trigger.Bounds.X+trigger.Bounds.W/2), int(trigger.Bounds.Y)+1, border)
+	assertPixel(int(trigger.Bounds.X+trigger.Bounds.W/2), int(trigger.Bounds.Y)+1, control)
 	assertPixel(int(trigger.Bounds.X+trigger.Bounds.W/2), int(trigger.Bounds.Y+3), black)
 	mustClick(t, tt, open)
 	dialog, ok := tt.AccessByRole(ui.RoleDialog, dialogCopy("en", "Heading0"))

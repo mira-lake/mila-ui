@@ -37,7 +37,7 @@ func TestSplitResetBeyondCurrentRoom(t *testing.T) {
 	if paneDirection != ui.LeftToRight {
 		t.Fatalf("side content inherited the RTL host: direction=%v", paneDirection)
 	}
-	r, ok := h.Find("Divider")
+	r, ok := h.Find("分隔条")
 	if !ok {
 		t.Fatal("missing native divider")
 	}
@@ -58,7 +58,7 @@ func TestSplitResetBeyondCurrentRoom(t *testing.T) {
 		t.Fatalf("restore width %v, visible %+v", width.Peek(), actual)
 	}
 	// Outer band, rather than only the one DIP visual line, takes drags.
-	r, _ = h.Find("Divider")
+	r, _ = h.Find("分隔条")
 	h.Press(ui.Point{X: r.X + 1, Y: 150}, 0)
 	h.MoveTo(ui.Point{X: r.X + 31, Y: 150})
 	h.Release(ui.Point{X: r.X + 31, Y: 150})
@@ -87,7 +87,7 @@ func TestSplitFixedWidthParentMatchingInitialWindowKeepsParentWidthOnResize(t *t
 
 	initSplit := splitEl.Bounds()
 	initSide := sideEl.Bounds()
-	initDiv, ok := h.Find("Divider")
+	initDiv, ok := h.Find("分隔条")
 	if !ok {
 		t.Fatal("missing initial divider")
 	}
@@ -101,7 +101,7 @@ func TestSplitFixedWidthParentMatchingInitialWindowKeepsParentWidthOnResize(t *t
 	h.Frame()
 	afterSplit := splitEl.Bounds()
 	afterSide := sideEl.Bounds()
-	afterDiv, ok := h.Find("Divider")
+	afterDiv, ok := h.Find("分隔条")
 	if !ok {
 		t.Fatal("missing divider after window growth")
 	}

@@ -246,16 +246,10 @@ func (g *CardGroup) mountLive(index *ui.Memo[*cardIndex], build func(*Card)) {
 	}, func(k string) string { return k }, func(k string) {
 		id := index.Peek().byKey[k]
 		// Reordering must not invalidate every content and input binding.
-		current := ui.NewMemoFunc(func() *CardOption {
-			opt := index.Get().byID[id]
-			return &opt
-		}, sameCardPtr)
-		g.mount(id, func() CardOption {
-			if p := current.Get(); p != nil {
-				return *p
-			}
-			return CardOption{}
-		}, true, build)
+		current := ui.NewMemoFunc(func() CardOption {
+			return index.Get().byID[id]
+		}, sameCard)
+		g.mount(id, current.Get, true, build)
 	})
 }
 
@@ -341,11 +335,10 @@ func (g *CardGroup) bindKeys(group ui.Element, read func() *cardIndex) {
 	})
 }
 
-func sameCardPtr(a, b *CardOption) bool {
-	if a == nil || b == nil {
-		return a == b
-	}
-	return sameCard(*a, *b)
+// MotionDisabled also samples inherited changes before the next paint
+// publishes the group's disabled state.
+func (c *Card) MotionDisabled() bool {
+	return c.Disabled.Get() || c.group.isDisabledSync()
 }
 
 func sameCard(a, b CardOption) bool {
