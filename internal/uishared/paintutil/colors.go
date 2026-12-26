@@ -78,10 +78,18 @@ func SameNativeTheme(refNative, paintTheme *ui.Theme, winActive bool) bool {
 	if !ca.BorderStrong.IsSet() {
 		cb.BorderStrong = unset
 	}
-	// Inactive windows dim Accent/AccentHover/AccentPressed/Selection on paintTheme.
-	if !winActive && (ca.InactiveAccent.IsSet() || cb.InactiveAccent.IsSet()) {
-		ca.Accent, ca.AccentHover, ca.AccentPressed, ca.Selection = unset, unset, unset, unset
-		cb.Accent, cb.AccentHover, cb.AccentPressed, cb.Selection = unset, unset, unset, unset
+	if ca == cb {
+		return true
+	}
+	if winActive || !ca.InactiveAccent.IsSet() {
+		return false
+	}
+	// Match exactly the painter's inactive accent and selection alpha.
+	accent := ca.Resolve(ca.InactiveAccent)
+	ca.Accent, ca.AccentHover, ca.AccentPressed = accent, accent, accent
+	if ca.Selection != cb.Selection {
+		selection := theme.WithAlpha8(accent, refNative.Resolve(refNative.Selection).A)
+		ca.Selection = selection
 	}
 	return ca == cb
 }
@@ -101,7 +109,13 @@ func NativeTokens(t *ui.Theme, prefs ui.Preferences) *theme.Tokens {
 			hc.FocusRingWidth = 3
 		}
 		hc.Scrollbar = hc.TextMuted
-		return theme.TokensPtrFor(&hc)
+		tok = theme.TokensPtrFor(&hc)
+	}
+	if prefs.ReduceTransparency && !tok.ReduceTransparency {
+		opaque := *tok
+		opaque.ReduceTransparency = true
+		opaque.Surface.Overlay = theme.WithAlpha8(opaque.Surface.Overlay, 255)
+		return &opaque
 	}
 	return tok
 }

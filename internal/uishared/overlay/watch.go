@@ -14,8 +14,9 @@ type WatchAnchorOptions struct {
 	// retires the overlay whenever the anchor branch unmounts.
 	Source ui.Reader[ui.Element]
 	// Open optionally binds to the overlay's open signal. While Open is false
-	// the watch stays dormant; on retirement Open is set to false before
-	// Discard runs. When Open is nil, the watch stays active for the enclosing
+	// the probe and visibility stay warm but action checks are suspended.
+	// On retirement Open is set to false before Discard runs.
+	// When Open is nil, the watch stays active for the enclosing
 	// reactive owner's lifetime (for example inside ui.Show).
 	Open *ui.Signal[bool]
 	// Disabled optionally supplies a synchronous effective-disabled reader in
@@ -25,6 +26,9 @@ type WatchAnchorOptions struct {
 	// container anchors when deferred actions need synchronous same-event
 	// ancestor-disable protection before the next paint pass.
 	Disabled ui.Reader[bool]
+	// IgnoreInput must mirror effective IgnoreInput bindings on the anchor
+	// and its ancestors. The painter exposes inherited Disabled only.
+	IgnoreInput ui.Reader[bool]
 	// Discard is optional and runs once per retirement after Open is cleared.
 	Discard func()
 }
@@ -42,324 +46,170 @@ func WatchAnchor(anchor ui.Element, open *ui.Signal[bool], discard func()) func(
 	})
 }
 
-type watchAnchorEnv struct {
-	el            ui.Element
-	valid         bool
-	open          bool
-	hidden        bool
-	inView        bool
-	disabled      bool
-	lifeAlive     bool
-	probeVerified bool
-}
-
-// WatchAnchorWith tracks anchor availability with full WatchAnchorOptions and
-// returns a live availability guard for deferred actions. Checking the guard
-// re-validates anchor state synchronously and retires immediately if anchor
-// became unavailable. Leaf anchors that cannot host a child probe fail closed
-// unless opts.Disabled is supplied.
+// WatchAnchorWith keeps the probe and viewport reading bound to the same
+// source. Its guard rejects actions while the initial layout or a source
+// change is pending. A missing leaf probe requires an explicit Disabled reader.
 func WatchAnchorWith(anchor ui.Element, opts WatchAnchorOptions) func() bool {
 	c := ui.Current()
-	hidden := c.WindowHidden()
-	hasSource := !readers.IsNil(opts.Source)
-
-	alive := true
-	retired := false
-	seenValid := false
-	seenInView := false
-	var checkLoop *ui.FrameLoop
-	var checkStep int
-	var checkRunning bool
-	stopCheck := func() {
-		checkRunning = false
-		if checkLoop != nil {
-			checkLoop.Stop()
-		}
+	w := &anchorWatch{
+		c: c, opts: opts, dynamic: !readers.IsNil(opts.Source),
+		gate: AvailabilityGate{
+			hidden: c.WindowHidden(), active: c.WindowActive(),
+			disabled: opts.Disabled, ignored: opts.IgnoreInput,
+		},
 	}
-
-	var curEl ui.Element
-	var curProbe *anchorProbe
-	var unlistenProbe func()
-	paintDisSig := ui.NewSignal(false)
-	probeOKSig := ui.NewSignal(false)
-
-	detachProbe := func() {
-		if unlistenProbe != nil {
-			unlistenProbe()
-			unlistenProbe = nil
-		}
-		curProbe = nil
-	}
-
-	attachProbe := func(el ui.Element) {
-		if curEl == el {
-			return
-		}
-		detachProbe()
-		curEl = el
-		seenInView = false
-		if !el.Valid() {
-			paintDisSig.Set(false)
-			probeOKSig.Set(false)
-			return
-		}
-		probe := ensureAnchorProbe(c, el)
-		curProbe = probe
-		if probe == nil {
-			paintDisSig.Set(false)
-			probeOKSig.Set(false)
-			return
-		}
-		probeOKSig.Set(true)
-		paintDisSig.Set(probe.disabled)
-		unlistenProbe = probe.listen(c, func(d bool) {
-			if !alive || curEl != el {
-				return
-			}
-			if d != paintDisSig.Peek() {
-				c.Post(func() {
-					if alive && curEl == el {
-						paintDisSig.Set(d)
-					}
-				})
-			}
-		})
-	}
-
-	isOpenNow := func() bool {
-		if !alive || retired {
-			return false
-		}
-		if opts.Open != nil {
-			return opts.Open.Peek()
-		}
-		return true
-	}
-
-	retire := func() {
-		if !isOpenNow() {
-			return
-		}
-		retired = true
-		stopCheck()
-		if opts.Open != nil {
-			opts.Open.Set(false)
-		}
-		if opts.Discard != nil {
-			opts.Discard()
-		}
-	}
-
-	// Fast static-invalid path when no reactive Source reader is supplied.
-	if !hasSource && !anchor.Valid() {
-		ui.Watch(func() bool {
-			_ = hidden.Get()
-			if opts.Open != nil {
-				return opts.Open.Get()
-			}
-			return true
-		}, func(openNow, _ bool) {
-			if !alive {
-				return
-			}
-			if opts.Open != nil && !openNow {
-				retired = false
-				return
-			}
-			retire()
-		})
-		ui.OnCleanup(func() { alive = false })
-		return func() bool { return false }
-	}
-
-	// Mount initial probe synchronously when static anchor is already valid
-	// (avoiding OwnedWrites by seeding signals before Watch mounts).
-	if !hasSource && anchor.Valid() {
-		curEl = anchor
-		seenValid = true
-		curProbe = ensureAnchorProbe(c, anchor)
-		if curProbe != nil {
-			paintDisSig = ui.NewSignal(curProbe.disabled)
-			probeOKSig = ui.NewSignal(true)
-			unlistenProbe = curProbe.listen(c, func(d bool) {
-				if !alive || curEl != anchor {
-					return
-				}
-				if d != paintDisSig.Peek() {
-					c.Post(func() {
-						if alive && curEl == anchor {
-							paintDisSig.Set(d)
-						}
-					})
-				}
-			})
-		}
-	}
-
-	checkLoop = ui.OnFrame(func(_ ui.Frame) bool {
-		if !alive || !isOpenNow() {
-			checkRunning = false
-			return false
-		}
-		if checkStep == 0 {
-			checkStep = 1
-			// Wait until this frame's layout, paint, and afterFrame InView pass complete.
+	w.loop = ui.OnFrame(func(ui.Frame) bool {
+		if w.waiting && !w.stepped {
+			w.stepped = true
 			return true
 		}
-		checkRunning = false
-		el := curEl
-		if hasSource {
-			el = opts.Source.Peek()
-		}
-		explicitDis := !readers.IsNil(opts.Disabled) && opts.Disabled.Peek()
-		probeDis := curProbe != nil && curProbe.disabled
-		canVerifyDis := curProbe != nil || !readers.IsNil(opts.Disabled)
-		iv := el.Valid() && el.InView(ui.InViewOptions{}).Peek()
-		lifeOK := true
-		if life := lookupAnchorLifecycle(c, el); life != nil {
-			lifeOK = life.Peek()
-		}
-		if !el.Valid() || !lifeOK || hidden.Peek() || explicitDis || probeDis || !canVerifyDis || !iv {
-			retire()
-		}
+		w.waiting = false
+		w.check(true)
 		return false
 	})
-	checkLoop.Stop()
-
+	w.loop.Stop()
 	ui.OnCleanup(func() {
-		// If the anchor itself died while this watch still held an open overlay,
-		// retire before marking dead; owner replacement while anchor stays valid
-		// does not fire a stale discard.
-		if isOpenNow() && curEl != (ui.Element{}) && !curEl.Valid() {
-			retire()
+		if el := w.gate.el; el != (ui.Element{}) && !el.Valid() {
+			w.retire()
 		}
-		alive = false
-		stopCheck()
-		detachProbe()
+		w.disposed = true
+		w.stop()
+		w.gate.clear()
 	})
 
-	startFirstFrameCheck := func() {
-		if !alive || checkRunning {
-			return
+	// Recheck the current binding outside paint. A late notification must
+	// never dismiss a replacement using the previous probe.
+	afterPaint := func() { w.check(false) }
+	onPaint := func(disabled bool) {
+		if disabled && w.isOpen() {
+			c.Post(afterPaint)
 		}
-		checkStep = 0
-		checkRunning = true
-		checkLoop.Start()
 	}
-
-	var nextEnv, prevEnv watchAnchorEnv
 	readers.Watch(func() bool {
-		hid := hidden.Get()
-		pDis := paintDisSig.Get()
-		pOK := probeOKSig.Get()
-		eDis := readBoolOpt(false, opts.Disabled)
-		op := true
-		if opts.Open != nil {
-			op = opts.Open.Get()
+		w.next = anchor
+		if w.dynamic {
+			w.next = w.opts.Source.Get()
 		}
-		el := anchor
-		if hasSource {
-			el = opts.Source.Get()
+		w.open = w.opts.Open == nil || w.opts.Open.Get()
+		w.blocked = w.gate.hidden.Get()
+		w.nextShown = nil
+		if w.next.Valid() {
+			w.nextShown = w.next.InView(ui.InViewOptions{})
 		}
-		valid := el.Valid()
-		iv := false
-		lifeAlive := true
-		if valid {
-			iv = el.InView(ui.InViewOptions{}).Get()
-			if life := lookupAnchorLifecycle(c, el); life != nil {
-				lifeAlive = life.Get()
+		w.inView = w.nextShown != nil && w.nextShown.Get()
+		if w.open {
+			w.blocked = w.blocked || readBoolOpt(false, w.opts.Disabled) || readBoolOpt(false, w.opts.IgnoreInput)
+			if life := lookupAnchorLifecycle(c, w.next); life != nil {
+				w.blocked = w.blocked || !life.Get()
 			}
 		}
-		nextEnv = watchAnchorEnv{
-			el:            el,
-			valid:         valid,
-			open:          op,
-			hidden:        hid,
-			inView:        iv,
-			disabled:      eDis || pDis,
-			lifeAlive:     lifeAlive,
-			probeVerified: pOK || !readers.IsNil(opts.Disabled),
-		}
-		return nextEnv == prevEnv
+		return false
 	}, func() {
-		next, prev := nextEnv, prevEnv
-		prevEnv = nextEnv
-		if !alive {
+		if w.disposed {
 			return
 		}
-		if hasSource && next.el != curEl {
-			stopCheck()
-			attachProbe(next.el)
-			if curProbe != nil {
-				next.probeVerified = true
-				next.disabled = next.disabled || curProbe.disabled
-			}
+		g := &w.gate
+		if g.el != w.next {
+			w.stop()
+			w.seenInView = false
+			g.shown = w.nextShown
+			g.bind(c, w.next, onPaint)
 		}
-		if next.valid {
-			seenValid = true
-		}
-		if next.inView {
-			seenInView = true
-			stopCheck()
-		}
-		if opts.Open != nil && !next.open {
-			retired = false
-			stopCheck()
+		w.seenValid = w.seenValid || g.el.Valid()
+		w.seenInView = w.seenInView || w.inView
+		if !w.open {
+			w.stop()
 			return
 		}
-		if opts.Open != nil && next.open && !prev.open {
-			retired = false
-		}
-		if !isOpenNow() {
-			stopCheck()
+		if w.retired {
 			return
 		}
-		if !next.valid {
-			if seenValid || !hasSource {
-				retire()
+		if !g.el.Valid() {
+			// A slot may bind later in the same initial build.
+			if w.seenValid || !w.dynamic {
+				w.retire()
 				return
 			}
-			// Source may bind later in the same initial build via AnchorSlot.
-			startFirstFrameCheck()
+		} else if w.blocked || g.probe.blocks(w.opts.Disabled) || w.seenInView && !w.inView {
+			w.retire()
 			return
 		}
-		probeDis := curProbe != nil && curProbe.disabled
-		canVerifyDis := next.probeVerified || curProbe != nil || !readers.IsNil(opts.Disabled)
-		if !next.lifeAlive || next.hidden || next.disabled || probeDis || !canVerifyDis {
-			retire()
+		if w.inView {
+			w.stop()
 			return
 		}
-		if next.inView {
-			return
+		if !w.waiting {
+			w.waiting = true
+			w.stepped = false
+			w.loop.Start()
 		}
-		if seenInView {
-			retire()
-			return
-		}
-		startFirstFrameCheck()
 	})
+	return func() bool { return w.check(false) }
+}
 
-	return func() bool {
-		if !isOpenNow() {
-			return false
-		}
-		el := curEl
-		if hasSource {
-			el = opts.Source.Peek()
-		}
-		explicitDis := !readers.IsNil(opts.Disabled) && opts.Disabled.Peek()
-		probeDis := curProbe != nil && curProbe.disabled
-		canVerifyDis := curProbe != nil || !readers.IsNil(opts.Disabled)
-		lifeOK := true
-		if life := lookupAnchorLifecycle(c, el); life != nil {
-			lifeOK = life.Peek()
-		}
-		if !el.Valid() || !lifeOK || hidden.Peek() || explicitDis || probeDis || !canVerifyDis || (seenInView && !el.InView(ui.InViewOptions{}).Peek()) {
-			retire()
-			return false
-		}
-		return true
+// A dynamic source keeps the same watch across bindings. Only the probe
+// and viewport reader follow the current element.
+type anchorWatch struct {
+	c                                   *ui.Context
+	opts                                WatchAnchorOptions
+	gate                                AvailabilityGate
+	next                                ui.Element
+	nextShown                           ui.Reader[bool]
+	loop                                *ui.FrameLoop
+	dynamic, open, inView, blocked      bool
+	waiting, stepped, retired, disposed bool
+	seenValid, seenInView               bool
+}
+
+func (w *anchorWatch) isOpen() bool {
+	return !w.disposed && !w.retired && (w.opts.Open == nil || w.opts.Open.Peek())
+}
+
+func (w *anchorWatch) stop() {
+	if w.waiting {
+		w.waiting = false
+		w.loop.Stop()
 	}
+}
+
+func (w *anchorWatch) retire() {
+	if !w.isOpen() {
+		return
+	}
+	w.retired = true
+	w.stop()
+	if w.opts.Open != nil {
+		w.opts.Open.Set(false)
+	}
+	if w.opts.Discard != nil {
+		w.opts.Discard()
+	}
+	// A bound signal can reopen in the same batch. Only an unbound watch
+	// retires for good.
+	w.retired = w.opts.Open == nil
+}
+
+func (w *anchorWatch) check(deadline bool) bool {
+	el := w.gate.el
+	if !w.isOpen() || w.dynamic && w.opts.Source.Peek() != el {
+		return false
+	}
+	if !el.Valid() {
+		if deadline || w.seenValid || !w.dynamic {
+			w.retire()
+		}
+		return false
+	}
+	if life := lookupAnchorLifecycle(w.c, el); life != nil && !life.Peek() {
+		w.retire()
+		return false
+	}
+	state := w.gate.Peek()
+	if state.Hidden || state.Disabled || state.IgnoreInput || !state.InView && (deadline || w.seenInView) {
+		w.retire()
+		return false
+	}
+	return state.CanAct()
 }
 
 // AnchorLayout exposes reactive layout-readiness and visual-bounds readers for
@@ -431,16 +281,6 @@ func WatchAnchorLayout(source ui.Element) *AnchorLayout {
 	return WatchAnchorLayoutWith(staticElementReader{el: source}, nil)
 }
 
-type layoutSourceSnap struct {
-	el            ui.Element
-	valid         bool
-	lifeAlive     bool
-	size          ui.Size
-	inView        bool
-	dis           bool
-	probeVerified bool
-}
-
 // WatchAnchorLayoutWith tracks layout readiness and visual bounds for source
 // with an optional synchronous disabled reader. Leaf anchors that cannot host
 // an inert child probe fail closed (Ready stays false) unless disabled is
@@ -453,117 +293,52 @@ func WatchAnchorLayoutWith(source ui.Reader[ui.Element], disabled ui.Reader[bool
 	}
 
 	c := ui.Current()
-	alive := true
-	paintDisSig := ui.NewSignal(false)
-	probeOKSig := ui.NewSignal(false)
-	var curEl ui.Element
-	var curProbe *anchorProbe
-	var unlistenProbe func()
-	detachProbe := func() {
-		if unlistenProbe != nil {
-			unlistenProbe()
-			unlistenProbe = nil
-		}
-		curProbe = nil
+	var b struct {
+		anchorBinding
+		next                         ui.Element
+		blocked, permitted, disposed bool
 	}
-	ui.OnCleanup(func() {
-		alive = false
-		detachProbe()
-	})
+	ui.OnCleanup(func() { b.disposed = true; b.clear() })
 
-	attachProbe := func(el ui.Element) {
-		if curEl == el {
-			return
-		}
-		detachProbe()
-		curEl = el
-		if !el.Valid() {
-			paintDisSig.Set(false)
-			probeOKSig.Set(false)
-			return
-		}
-		probe := ensureAnchorProbe(c, el)
-		curProbe = probe
-		if probe == nil {
-			paintDisSig.Set(false)
-			probeOKSig.Set(false)
-			return
-		}
-		probeOKSig.Set(true)
-		paintDisSig.Set(probe.disabled)
-		unlistenProbe = probe.listen(c, func(d bool) {
-			if !alive || curEl != el {
-				return
+	publish := func() {
+		var box ui.Rect
+		if b.permitted && b.el.Valid() && (b.probe == nil || !b.probe.disabled) {
+			r := b.el.LayoutBounds()
+			if r.W > 0 && r.H > 0 {
+				if bounds := b.el.Bounds(); bounds.W > 0 && bounds.H > 0 {
+					box = bounds
+				}
 			}
-			if d != paintDisSig.Peek() || !d && el.Bounds() != boundsSig.Peek() {
-				c.Post(func() {
-					if !alive || curEl != el {
-						return
-					}
-					paintDisSig.Set(d)
-					if !d && el.Valid() && (readers.IsNil(disabled) || !disabled.Peek()) {
-						boundsSig.Set(el.Bounds())
-					}
-				})
-			}
-		})
+		}
+		boundsSig.Set(box)
+		readySig.Set(box.W > 0 && box.H > 0)
 	}
 
-	var nextSnap, prevSnap layoutSourceSnap
 	readers.Watch(func() bool {
-		el := source.Get()
-		pDis := paintDisSig.Get()
-		pOK := probeOKSig.Get()
-		eDis := readBoolOpt(false, disabled)
-		if !el.Valid() {
-			nextSnap = layoutSourceSnap{dis: pDis || eDis, probeVerified: pOK || !readers.IsNil(disabled)}
-		} else {
-			lifeAlive := true
-			if life := lookupAnchorLifecycle(c, el); life != nil {
-				lifeAlive = life.Get()
-			}
-			sz := el.Size().Get()
-			iv := el.InView(ui.InViewOptions{}).Get()
-			nextSnap = layoutSourceSnap{
-				el:            el,
-				valid:         true,
-				lifeAlive:     lifeAlive,
-				size:          sz,
-				inView:        iv,
-				dis:           pDis || eDis,
-				probeVerified: pOK || !readers.IsNil(disabled),
+		b.next = source.Get()
+		b.blocked = readBoolOpt(false, disabled)
+		if b.next.Valid() {
+			_ = b.next.Size().Get()
+			// Arm visibility before Ready is published. A reader created by a
+			// Ready consumer would miss the first committed frame.
+			_ = b.next.InView(ui.InViewOptions{}).Get()
+			if l := lookupAnchorLifecycle(c, b.next); l != nil {
+				b.blocked = !l.Get() || b.blocked
 			}
 		}
-		return nextSnap == prevSnap
+		return false
 	}, func() {
-		next := nextSnap
-		prevSnap = nextSnap
-		if !alive {
+		if b.disposed {
 			return
 		}
-		attachProbe(next.el)
-		if !next.valid || !next.el.Valid() || !next.lifeAlive {
-			readySig.Set(false)
-			boundsSig.Set(ui.Rect{})
-			return
+		if b.el != b.next {
+			b.bind(c, b.next, nil)
 		}
-		canVerifyDis := next.probeVerified || curProbe != nil || !readers.IsNil(disabled)
-		if !canVerifyDis {
-			readySig.Set(false)
-			boundsSig.Set(ui.Rect{})
-			return
-		}
-		layout := next.el.LayoutBounds()
-		hasLayout := next.size.Width > 0 || next.size.Height > 0 || layout.W > 0 || layout.H > 0
-		dis := next.dis || paintDisSig.Peek() || (curProbe != nil && curProbe.disabled)
-		ready := hasLayout && !dis
-		readySig.Set(ready)
-		if ready {
-			boundsSig.Set(next.el.Bounds())
-		} else {
-			boundsSig.Set(ui.Rect{})
-		}
+		b.permitted = !b.blocked && (b.probe != nil || !readers.IsNil(disabled))
+		publish()
 	})
-
+	// Size and InView stay unchanged during pure translations. Sampling
+	// committed geometry does not request another frame.
+	afterLayout(c, false, publish)
 	return &AnchorLayout{ready: readySig, bounds: boundsSig}
 }

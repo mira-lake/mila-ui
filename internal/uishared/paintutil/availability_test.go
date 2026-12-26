@@ -1,7 +1,6 @@
 package paintutil
 
 import (
-	"bytes"
 	"context"
 	"image/color"
 	"math"
@@ -12,7 +11,6 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/internaltest"
-	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -273,7 +271,7 @@ func TestChromeDrawingAndMeterSemantics(t *testing.T) {
 			})
 			LegendMark(tokReader, 8, 8, func() s.Color { return tok.Status.Success.Mark })
 			ui.Box().Style(TrackStyle(tokReader, 8, func() s.Color { return tok.Border.Subtle }))
-			scrollEl = ui.Box().Style(s.Size(48, 20), CodeFrame(tokReader, false, false))
+			scrollEl = ui.Box().Style(s.Size(48, 20), s.NoShrink(true), s.Background(tok.Action.Primary))
 			ui.Text("Body").Style(MutedBody(tokReader), HeaderDivider(tokReader))
 			ui.TextInput(ui.NewSignal("hi")).Style(EditorInk(tokReader))
 			FloatingSurface(ui.Box().Style(s.Size(20, 20)), tokReader)
@@ -284,11 +282,13 @@ func TestChromeDrawingAndMeterSemantics(t *testing.T) {
 
 	ScrollEdgeMask(scrollEl, tok.Text.Primary, 10, 100, 0.15, 0.85, 90)
 	tt.Frame()
-	imgMasked := bytes.Clone(tt.Image().Pix)
+	r := scrollEl.Bounds()
+	x, y := int(r.X), int(r.Y+r.H/2)
+	edge, mid := tt.Image().RGBAAt(x, y), tt.Image().RGBAAt(x+24, y)
 	ScrollEdgeMask(scrollEl, tok.Text.Primary, 0, 0, 0.15, 0.85, 90)
 	tt.Frame()
-	if len(imgMasked) == 0 {
-		t.Fatal("expected rendered frame")
+	if edge == mid || tt.Image().RGBAAt(x, y) != mid || tt.Image().RGBAAt(x+24, y) != mid {
+		t.Errorf("edge=%v middle=%v cleared=%v", edge, mid, tt.Image().RGBAAt(x, y))
 	}
 
 	if ink := SupportingInk(tok, tok.Selection.Surface, tok.Surface.Canvas); theme.ContrastRatio(ink, theme.Composite(tok.Selection.Surface, tok.Surface.Canvas)) < theme.ContrastNormalText {
@@ -300,7 +300,20 @@ func TestChromeDrawingAndMeterSemantics(t *testing.T) {
 	textSig.Set("")
 	descSig.Set("")
 	tt.Frame()
-	for _, a := range tt.AccessAll() {
+	readMeters := func() []ui.AccessInfo {
+		var result []ui.AccessInfo
+		for _, a := range tt.AccessAll() {
+			if a.Role == ui.RoleMeter {
+				result = append(result, a)
+			}
+		}
+		return result
+	}
+	meters := readMeters()
+	if len(meters) != 1 || meters[0].Now != 42 {
+		t.Fatalf("meter=%+v", meters)
+	}
+	for _, a := range meters {
 		if a.Role == ui.RoleMeter && (a.Name != "" || a.Value != "" || a.Description != "") {
 			t.Fatalf("MeterSemantics retained stale accessibility strings after clearing: %+v", a)
 		}
@@ -312,12 +325,18 @@ func TestChromeDrawingAndMeterSemantics(t *testing.T) {
 	// Switch MeterSemantics from Known=true to Known=false and back.
 	known.Set(false)
 	tt.Frame()
+	group, ok := tt.AccessNamed("CPU")
+	if !ok || group.Role != ui.RoleGroup || group.Value != "Unknown" || group.Now != 0 || group.Max != 0 || len(readMeters()) != 0 {
+		t.Fatalf("unknown=%+v", group)
+	}
 	known.Set(true)
 	val.Set(75)
 	tt.Frame()
 
-	// Ensure prop.Bool works directly with BindFocusRing.
-	_ = prop.True
+	meters = readMeters()
+	if len(meters) != 1 || meters[0].Now != 75 || meters[0].Value != "75%" {
+		t.Fatalf("restored meter=%+v", meters)
+	}
 }
 
 func TestBindFocusRingConfiguresInitialFrameWhileInvalidAsyncPending(t *testing.T) {
@@ -412,5 +431,99 @@ func TestObserveThemeOnPaintRetainsScopedTokens(t *testing.T) {
 	tt.Frame()
 	if painted != tok.Selection.Surface {
 		t.Fatalf("scoped selection in paint = %v, want %v", painted, tok.Selection.Surface)
+	}
+}
+
+func TestSupportingInkUsesHostThroughTransparentRow(t *testing.T) {
+	tok := theme.Resolve(theme.AppearanceLight, false)
+	for _, row := range []s.Color{s.Transparent, tok.Text.Muted.Alpha(.5), tok.Text.Muted} {
+		ink := SupportingInk(tok, row, tok.Text.Muted)
+		if theme.ContrastRatio(ink, tok.Text.Muted) < theme.ContrastNormalText {
+			t.Errorf("row %v ink %v", row, ink)
+		}
+	}
+}
+
+func TestChromePaintStaysInsideNarrowBounds(t *testing.T) {
+	ui.TakeTurn(t)
+	tok := theme.Resolve(theme.AppearanceLight, false)
+	red := s.RGB(255, 0, 0)
+	tt := ui.NewTester(func() {
+		ui.Box().Style(s.Size(80)).Draw(func(p *ui.Painter, _ ui.Rect) {
+			for i, rtl := range []bool{false, true} {
+				y := float32(i * 40)
+				PaintTreeGuides(p, ui.Rect{X: 30, Y: y, W: 20, H: 16}, 1000, 12, 4, rtl, red)
+				PaintSelectionMark(p, ui.Rect{X: 30, Y: y + 16, W: 1, H: 24}, tok, rtl, SelectionMark{Color: red})
+			}
+		})
+	}, 80, 80)
+	defer tt.Close()
+	img := tt.Image()
+	for _, pt := range [][2]int{{58, 8}, {22, 48}, {32, 28}, {28, 68}} {
+		if got := img.RGBAAt(pt[0], pt[1]); got.R == 255 && got.G == 0 {
+			t.Errorf("outside %v = %v", pt, got)
+		}
+	}
+}
+
+func BenchmarkDeepTreeGuides(b *testing.B) {
+	ui.TakeTurn(b)
+	var el ui.Element
+	tt := ui.NewTester(func() {
+		el = ui.Box().Style(s.Size(240, 24)).Draw(func(p *ui.Painter, r ui.Rect) {
+			PaintTreeGuides(p, r, 1000, 12, 15, false, s.RGB(200, 0, 0))
+		})
+	}, 240, 24)
+	defer tt.Close()
+	for b.Loop() {
+		el.Repaint()
+		tt.Frame()
+	}
+}
+
+func TestRepaintTargetsAreCapturedAtMount(t *testing.T) {
+	ui.TakeTurn(t)
+	tick := ui.NewSignal(0)
+	var draws [3]int
+	tt := ui.NewTester(func() {
+		var boxes [3]ui.Element
+		ui.Column().Children(func() {
+			for i := range boxes {
+				boxes[i] = ui.Box().Style(s.Size(20)).Draw(func(_ *ui.Painter, _ ui.Rect) { draws[i]++ })
+			}
+		})
+		targets := []ui.Element{boxes[0]}
+		Bind(tick.Get, targets...)
+		targets[0] = boxes[1]
+		RepaintOn(func() any { return tick.Get() }, targets...)
+		targets[0] = boxes[2]
+	}, 120, 120)
+	defer tt.Close()
+	before := draws
+	tick.Set(1)
+	tt.Frame()
+	if draws[0] == before[0] || draws[1] == before[1] {
+		t.Errorf("draws before=%v after=%v", before, draws)
+	}
+}
+
+func BenchmarkBindBatch(b *testing.B) {
+	ui.TakeTurn(b)
+	show := ui.NewSignal(false)
+	source := ui.NewSignal(0)
+	tt := ui.NewTester(func() {
+		box := ui.Box().Style(s.Size(20))
+		ui.Show(show, func() {
+			for range 1000 {
+				Bind(source.Get, box)
+			}
+		})
+	}, 100, 100)
+	defer tt.Close()
+	for b.Loop() {
+		show.Set(true)
+		ui.Flush()
+		show.Set(false)
+		ui.Flush()
 	}
 }

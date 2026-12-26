@@ -146,7 +146,7 @@ var motionOwners = map[string]int{
 	"ui/table/valuebar.go mountValueBarCell AnimationFrame":                                       1,
 
 	// Layout confirmation, anchor retirement and pending input feedback.
-	"internal/uishared/overlay/timing.go (*HoverDwell).ConfirmAnchorWith OnFrame":  2,
+	"internal/uishared/overlay/timing.go (*HoverDwell).ConfirmAnchorWith OnFrame":  1,
 	"internal/uishared/overlay/watch.go WatchAnchorWith OnFrame":                   1,
 	"ui/dropzone/interaction.go (*dropzoneView).watchLifecycleAndFeedback OnFrame": 1,
 	"ui/editabletext/editor.go mountText OnFrame":                                  1,

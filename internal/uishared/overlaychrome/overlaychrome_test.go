@@ -401,3 +401,38 @@ func TestHelpShortcutRowsReactiveTextAndNotes(t *testing.T) {
 		t.Fatalf("single-code note pill did not update: %v", tt.Texts())
 	}
 }
+
+func TestHairlineSymbolicAndInactive(t *testing.T) {
+	ui.TakeTurn(t)
+	base := *theme.Resolve(theme.AppearanceDark, false)
+	base.Border.Separator = s.Palette.Accent
+	tokens := ui.NewSignal(&base)
+	scroll := ui.NewScrollState()
+	tt := ui.NewTester(func() {
+		theme.AdoptTokens(ui.NewSignal(&base))
+		ui.Column().Style(s.Size(s.Fill)).Children(func() {
+			header := ui.Row().Style(s.Width(s.Fill), s.Height(40))
+			overlaychrome.ScrolledHairline(header, scroll, tokens)
+			ui.ScrollView().TrackScroll(scroll).Style(s.Grow(1), s.MinHeight(0)).Children(func() { ui.Box().Style(s.Size(200, 240)) })
+		})
+	}, 240, 140)
+	defer tt.Close()
+	scroll.ScrollTo(0, 24)
+	tt.Frame()
+	tt.Frame()
+	for _, col := range []s.Color{s.Palette.Accent, s.Palette.Text, s.RGB(210, 48, 96)} {
+		next := base
+		next.Border.Separator = col
+		tokens.Set(&next)
+		tt.Frame()
+		want := base.Native.Resolve(col)
+		if got := tt.Image().RGBAAt(100, 39); got != (color.RGBA{want.R, want.G, want.B, 255}) {
+			t.Errorf("got=%v want=%v", got, want)
+		}
+	}
+	tt.SetWindowActive(false)
+	tt.Frame()
+	if got := tt.Image().RGBAAt(100, 39); got != (color.RGBA{210, 48, 96, 255}) {
+		t.Errorf("inactive=%v", got)
+	}
+}

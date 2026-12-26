@@ -123,3 +123,22 @@ func TestWideIconSheenBoundedPaint(t *testing.T) {
 		t.Fatalf("wide icon sweep allocated %d bytes", bytes)
 	}
 }
+
+func TestEqualSheenColorsStayIdle(t *testing.T) {
+	ui.TakeTurn(t)
+	svg, err := ui.ParseSVG([]byte(`<svg viewBox="0 0 24 24"><path d="M0 0L10 10"/></svg>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tt := ui.NewTester(func() {
+		ui.Box().Style(s.Size(32)).Draw(func(p *ui.Painter, r ui.Rect) {
+			for _, d := range []time.Duration{IconSheenSweepDuration / 2, 2 * time.Second} {
+				if active, wake := PaintIconSheen(p, svg, r, time.Unix(0, 0).Add(d), s.Palette.Text, s.Palette.Text, false); active || wake != 0 {
+					t.Errorf("active=%v wake=%v", active, wake)
+				}
+			}
+		})
+	}, 32, 32)
+	defer tt.Close()
+	tt.Frame()
+}

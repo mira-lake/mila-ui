@@ -14,6 +14,7 @@ type Presence struct {
 	onDismiss func()
 	present   *ui.Signal[bool]
 	desired   bool
+	deciding  bool
 	hold      bool
 	alive     bool
 }
@@ -46,7 +47,7 @@ func NewPresence(open *ui.Signal[bool], available func() bool, onDismiss func())
 			}
 			return bits
 		}, func(next, _ int) {
-			if !p.alive {
+			if !p.alive || p.deciding {
 				return
 			}
 			wantOpen := next&1 != 0
@@ -131,7 +132,7 @@ func (p *Presence) Hold(on bool) {
 // open, availability, and Hold state so synchronous open.Set(true) or Hold(true)
 // keeps the layer mounted.
 func (p *Presence) RequestDismiss() {
-	if p == nil || !p.alive {
+	if p == nil || !p.alive || p.deciding {
 		return
 	}
 	if !p.isAvailablePeek() {
@@ -143,9 +144,12 @@ func (p *Presence) RequestDismiss() {
 		p.Set(p.hold)
 		return
 	}
-	p.desired = false
+	// A direct call between handlers may synchronously flush the open
+	// watcher. Defer presentation changes until the owner has decided.
+	p.deciding = true
+	defer func() { p.deciding = false }()
 	p.open.Set(false)
-	if p.onDismiss != nil {
+	if p.alive && p.onDismiss != nil {
 		p.onDismiss()
 	}
 	if !p.alive {
