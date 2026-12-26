@@ -367,3 +367,21 @@ func TestNilStateRetiresCleanlyAndAvoidsFlexGap(t *testing.T) {
 		}
 	})
 }
+
+func TestSetMessageRepairsInvalidUTF8(t *testing.T) {
+	var st annotation.State
+	d := document(t, "v1")
+	st.Reset(d)
+	if _, err := st.Add(selected("first", 0, 4), "Keep this"); err != nil {
+		t.Fatal(err)
+	}
+	st.SetMessage("前\xff\xfe中\x80后")
+	const want = "前\uFFFD中\uFFFD后"
+	if got := st.Message(); got != want {
+		t.Errorf("Message = %q, want %q", got, want)
+	}
+	f, err := st.Feedback(d)
+	if err != nil || f.Message != want || len(f.Notes) != 1 || f.Notes[0].Comment != "Keep this" {
+		t.Fatalf("Feedback = %+v, %v", f, err)
+	}
+}
