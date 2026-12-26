@@ -7,14 +7,14 @@ import (
 )
 
 const (
-	defaultPanelWidth    float32 = 280
-	defaultMaxHeight     float32 = 360
-	panelEdgeMargin      float32 = 12
-	panelAnchorGap       float32 = 4
-	panelMinWidthCap     float32 = 120
-	verticalFlipFloor    float32 = 96
-	nestedSubmenuGutter  float32 = 48
-	horizontalEdgeMargin float32 = 2 * panelEdgeMargin
+	defaultPanelWidth   float32 = 280
+	defaultMaxHeight    float32 = 360
+	panelEdgeMargin     float32 = 12
+	panelAnchorGap      float32 = 4
+	panelMinWidthCap    float32 = 120
+	verticalFlipFloor   float32 = 96
+	nestedSubmenuGutter float32 = 48
+	totalEdgeMargin     float32 = 2 * panelEdgeMargin
 )
 
 // Rect describes an axis-aligned rectangle in device-independent pixels.
@@ -57,7 +57,7 @@ func verticalRoom(viewportH float32, anchor Rect, edge, gap float32) (above, bel
 // popup within viewportH, clamping to edge margins and flipping between above
 // and below the trigger when the preferred side has fewer than 96 DIP.
 func PopupMaxHeight(viewportH float32, anchor Rect, isButton bool, p Placement, requested float32) float32 {
-	base := kernelbase.PopupMaxHeight(requested, viewportH, defaultMaxHeight, horizontalEdgeMargin)
+	base := kernelbase.PopupMaxHeight(requested, viewportH, defaultMaxHeight, totalEdgeMargin)
 	if !isButton || p == PlacementAfter || p == PlacementBefore {
 		return base
 	}
@@ -65,6 +65,9 @@ func PopupMaxHeight(viewportH float32, anchor Rect, isButton bool, p Placement, 
 		return base
 	}
 	up, down := verticalRoom(viewportH, anchor, panelEdgeMargin, panelAnchorGap)
+	// Respect the native layer's float32 rounding at the flip boundary.
+	up = min(up, saturateNonNeg32(float64(anchor.Y-panelAnchorGap-panelEdgeMargin)))
+	down = min(down, saturateNonNeg32(float64(viewportH-panelEdgeMargin-(anchor.Y+anchor.H+panelAnchorGap))))
 	var avail float32
 	switch p {
 	case PlacementAboveStart, PlacementAboveEnd:
@@ -84,8 +87,8 @@ func PopupMaxHeight(viewportH float32, anchor Rect, isButton bool, p Placement, 
 }
 
 // PanelWidthWithFloor clamps a menu panel's width to viewportW while keeping
-// adjacent native submenu levels narrow enough to fit together and honoring an
-// optional minimum width floor (such as full leading commands).
+// adjacent native submenu levels narrow enough to fit together and allowing
+// minFloor to relax the nested half-width cap without enlarging width.
 func PanelWidthWithFloor(viewportW, width, minFloor float32, nested bool) float32 {
 	vw := kernelbase.ClampNonNeg32(viewportW)
 	width = kernelbase.PosFiniteOrDefault32(width, defaultPanelWidth)
@@ -94,7 +97,7 @@ func PanelWidthWithFloor(viewportW, width, minFloor float32, nested bool) float3
 		half := max(float32(0), (vw-nestedSubmenuGutter)/2)
 		width = min(width, max(half, floor))
 	}
-	return kernelbase.ClampPopupWidth(width, vw, horizontalEdgeMargin)
+	return kernelbase.ClampPopupWidth(width, vw, totalEdgeMargin)
 }
 
 // StylePanelWidthLimits returns the default min and max width caps for
@@ -110,9 +113,9 @@ func StylePanelWidthLimits(viewportW float32) (minW, maxW float32) {
 // edge margins. A non-positive or non-finite width keeps clampedW at 0 so
 // simple vertical menus continue to auto-fit content.
 func ClampPopupBounds(viewportW, viewportH, width, height float32) (clampedW, minW, maxH float32) {
-	maxH = kernelbase.PopupMaxHeight(height, viewportH, 0, horizontalEdgeMargin)
+	maxH = kernelbase.PopupMaxHeight(height, viewportH, 0, totalEdgeMargin)
 	if kernelbase.PosFinite32(width) {
-		clampedW = kernelbase.ClampPopupWidth(width, viewportW, horizontalEdgeMargin)
+		clampedW = kernelbase.ClampPopupWidth(width, viewportW, totalEdgeMargin)
 		minW = min(panelMinWidthCap, clampedW)
 	}
 	return clampedW, minW, maxH
@@ -120,8 +123,9 @@ func ClampPopupBounds(viewportW, viewportH, width, height float32) (clampedW, mi
 
 // ActionMenuMaxHeight resolves ActionMenu's max-height budget, falling back to
 // the viewport-constrained panel height when requested is non-positive or non-finite.
+// Explicit requests are capped separately by ClampPopupBounds.
 func ActionMenuMaxHeight(viewportH, requested float32) float32 {
-	maxPanel := max(float32(0), kernelbase.ClampNonNeg32(viewportH)-horizontalEdgeMargin)
+	maxPanel := max(float32(0), kernelbase.ClampNonNeg32(viewportH)-totalEdgeMargin)
 	if !kernelbase.PosFinite32(requested) {
 		return maxPanel
 	}
@@ -167,7 +171,7 @@ func ShouldAttachActionMenuAfter(viewportH float32, anchor Rect, requestedMaxH, 
 		return false
 	}
 	vh := kernelbase.ClampNonNeg32(viewportH)
-	maxPanel := max(float32(0), vh-horizontalEdgeMargin)
+	maxPanel := max(float32(0), vh-totalEdgeMargin)
 	capH := min(ActionMenuMaxHeight(vh, requestedMaxH), maxPanel)
 	up, down := verticalRoom(vh, anchor, panelEdgeMargin, panelAnchorGap)
 	return min(kernelbase.ClampNonNeg32(estH), capH) > max(up, down)

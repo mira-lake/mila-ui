@@ -119,18 +119,6 @@ func disabledOverlayBackdrop(surfaceOverlay, surfaceCanvas, backdrop colorcore.R
 	return backdrop
 }
 
-func resolveDisabledInks(disabledText, disabledIcon, textMuted, surfaceOverlay, surfaceCanvas, backdrop colorcore.RGBA8) (text, icon colorcore.RGBA8) {
-	backdrop = disabledOverlayBackdrop(surfaceOverlay, surfaceCanvas, backdrop)
-	text = rgbaFitInk(disabledText, backdrop, contrastNonText, textMuted)
-	icon = rgbaFitInk(disabledIcon, backdrop, contrastNonText, textMuted)
-	return text, icon
-}
-
-func resolveDisabledDescriptionInk(textMuted, textPrimary, surfaceOverlay, surfaceCanvas, backdrop colorcore.RGBA8) colorcore.RGBA8 {
-	backdrop = disabledOverlayBackdrop(surfaceOverlay, surfaceCanvas, backdrop)
-	return rgbaFitInk(textMuted, backdrop, contrastNormalText, textPrimary)
-}
-
 // ItemStylePalette carries the theme surface/text colors needed to style
 // a native menu item row and compute its cutout backdrop.
 type ItemStylePalette struct {
@@ -192,7 +180,8 @@ func ResolveItemStyle(p *ItemStylePalette, selected, highlighted, pressed, disab
 		res.Cutout = p.SurfaceOverlay
 	}
 	if disabled {
-		res.TextColor, _ = resolveDisabledInks(p.DisabledText, p.DisabledIcon, p.TextMuted, p.SurfaceOverlay, p.SurfaceCanvas, res.Cutout)
+		bg := disabledOverlayBackdrop(p.SurfaceOverlay, p.SurfaceCanvas, res.Cutout)
+		res.TextColor = rgbaFitInk(p.DisabledText, bg, contrastNonText, p.TextMuted)
 	} else {
 		res.TextColor = p.TextPrimary
 	}
@@ -261,8 +250,7 @@ func resolveDangerRowSurface(p *EntryVisualPalette) colorcore.RGBA8 {
 	if bg.A == 255 || p.SurfaceOverlay.A == 255 {
 		return bg
 	}
-	white := p.StatusNeutralOnFill
-	black := rgbaContrastPole(white)
+	white, black := rgbaWhite, rgbaBlack
 	dark := rgbaComposite(bg, rgbaComposite(p.SurfaceOverlay, black))
 	light := rgbaComposite(bg, rgbaComposite(p.SurfaceOverlay, white))
 	wash := p.StatusDangerSurfaceHover
@@ -313,6 +301,7 @@ func ResolveEntryVisuals(p *EntryVisualPalette, style ItemStyleResult, in EntryV
 	foreground, secondary := p.TextPrimary, p.TextMuted
 	iconColor := p.TextMuted
 	highlighted := !in.Disabled && in.Highlighted
+	hasHighlight := in.HasHighlight && !p.FlatRestingSurface && (in.HighlightBg.A != 0 || in.HighlightText.A != 0)
 	if in.Danger {
 		foreground = p.ActionDangerText
 		iconColor = foreground
@@ -335,7 +324,7 @@ func ResolveEntryVisuals(p *EntryVisualPalette, style ItemStyleResult, in EntryV
 			foreground = p.ActionDangerText
 			secondary = p.TextSecondary
 		}
-		if in.HasHighlight {
+		if hasHighlight {
 			base := fill
 			if in.Selected && !in.Danger {
 				base = cutout
@@ -348,14 +337,12 @@ func ResolveEntryVisuals(p *EntryVisualPalette, style ItemStyleResult, in EntryV
 			if in.HighlightText.A > 0 && foreground == in.HighlightText {
 				useRawHighlightText = true
 			}
-			if in.HighlightBg.A > 0 || in.HighlightText.A > 0 {
-				secondary = foreground
-			}
+			secondary = foreground
 		}
 		setBackground = true
 	}
 	if highlighted {
-		if in.IsVisHidden && !in.Danger && !in.HasHighlight {
+		if in.IsVisHidden && !in.Danger && !hasHighlight {
 			foreground = p.TextSecondary
 			iconColor = p.TextSecondary
 		} else if !in.Active {
@@ -364,17 +351,24 @@ func ResolveEntryVisuals(p *EntryVisualPalette, style ItemStyleResult, in EntryV
 	}
 	description := secondary
 	if in.Disabled {
-		disabledText, disabledIcon := resolveDisabledInks(p.DisabledText, p.DisabledIcon, p.TextMuted, p.SurfaceOverlay, p.SurfaceCanvas, cutout)
-		foreground, secondary, iconColor = disabledText, disabledText, disabledIcon
-		description = resolveDisabledDescriptionInk(p.TextMuted, p.TextPrimary, p.SurfaceOverlay, p.SurfaceCanvas, cutout)
+		bg := disabledOverlayBackdrop(p.SurfaceOverlay, p.SurfaceCanvas, cutout)
+		foreground, secondary = style.TextColor, style.TextColor
+		iconColor = rgbaFitInk(p.DisabledIcon, bg, contrastNonText, p.TextMuted)
+		description = rgbaFitInk(p.TextMuted, bg, contrastNormalText, p.TextPrimary)
 		useRawHighlightBg = false
 		useRawHighlightText = false
 	}
 	fitSupporting := !in.Disabled && (in.Selected || highlighted || in.Pressed)
 	backdrop := cutout
-	if fitSupporting && p.SurfaceOverlay.A < 255 {
-		ov := rgbaComposite(p.SurfaceOverlay, rgbaContrastPole(p.SurfaceCanvas))
-		backdrop = rgbaComposite(fill, ov)
+	if fitSupporting && p.SurfaceOverlay.A < 255 && fill.A < 255 {
+		// Use the limiting endpoint for the stronger ink polarity, including
+		// visibility and trailing icons that receive only one backdrop.
+		dark := rgbaComposite(fill, rgbaComposite(p.SurfaceOverlay, rgbaBlack))
+		light := rgbaComposite(fill, rgbaComposite(p.SurfaceOverlay, rgbaWhite))
+		backdrop = dark
+		if rgbaContrastRatio(rgbaWhite, light) > rgbaContrastRatio(rgbaBlack, dark) {
+			backdrop = light
+		}
 	}
 	secondary = fitSupportingInk(secondary, backdrop, p.SelectionText, fitSupporting)
 	if !in.Disabled {
@@ -382,7 +376,7 @@ func ResolveEntryVisuals(p *EntryVisualPalette, style ItemStyleResult, in EntryV
 	}
 	iconColor = fitSupportingInk(iconColor, backdrop, p.SelectionText, fitSupporting)
 	checkInk := p.SelectionMark
-	if in.Disabled || highlighted && (in.Danger || in.HasHighlight) {
+	if in.Disabled || highlighted && (in.Danger || hasHighlight) {
 		checkInk = foreground
 	}
 	checkInk = fitSupportingInk(checkInk, backdrop, p.SelectionText, fitSupporting)
@@ -442,8 +436,8 @@ func ResolveVisibilityInk(textPrimary, textSecondary, textMuted, statusInfoText,
 // ResolveFooterIconInk computes the icon ink for a footer menu action item.
 func ResolveFooterIconInk(p *ItemStylePalette, cutout colorcore.RGBA8, highlighted, disabled bool) colorcore.RGBA8 {
 	if disabled {
-		_, icon := resolveDisabledInks(p.DisabledText, p.DisabledIcon, p.TextMuted, p.SurfaceOverlay, p.SurfaceCanvas, cutout)
-		return icon
+		bg := disabledOverlayBackdrop(p.SurfaceOverlay, p.SurfaceCanvas, cutout)
+		return rgbaFitInk(p.DisabledIcon, bg, contrastNonText, p.TextMuted)
 	}
 	if highlighted {
 		return p.TextPrimary
