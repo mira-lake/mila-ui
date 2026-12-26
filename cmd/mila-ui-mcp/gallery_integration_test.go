@@ -41,3 +41,32 @@ func TestExplicitGalleryPurposesAreSearchable(t *testing.T) {
 		})
 	}
 }
+
+func TestGalleryRoutes(t *testing.T) {
+	c := sharedCheckoutCatalog(t)
+	for _, f := range c.byCode {
+		entry, ok := gallery.LookupCatalogCode(f.Code)
+		if !ok || f.id != entry.ID || !f.hasPage || f.page != entry.Index {
+			t.Errorf("%s: got %q/%d (page present %t), want %q/%d", f.Code, f.id, f.page, f.hasPage, entry.ID, entry.Index)
+			continue
+		}
+		for _, route := range []string{entry.ID, fmt.Sprint(entry.Index)} {
+			hits := catalogReferences(*c, "#components/"+route)
+			if len(hits) != 1 || hits[0].Code != f.Code {
+				t.Errorf("%s: cannot resolve %q", f.Code, route)
+			}
+		}
+	}
+	for _, id := range []string{"shell-layout", "shell-layout-mac", "shell-layout-web", "file-tree-icons"} {
+		if _, err := c.guide(id); err != nil {
+			t.Errorf("%s: %v", id, err)
+		}
+	}
+}
+
+func TestSplitPackageExample(t *testing.T) {
+	ex, err := sharedCheckoutCatalog(t).example("ui/split")
+	if err != nil || len(ex.Examples) == 0 || !strings.Contains(ex.Examples[0], "split.Layout(") {
+		t.Fatalf("expected split.Layout in first package example, got %d examples, err=%v", len(ex.Examples), err)
+	}
+}

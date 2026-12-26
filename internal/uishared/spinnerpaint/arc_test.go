@@ -151,3 +151,28 @@ func TestInsetTrackPreservesFractionalPixelSnapping(t *testing.T) {
 		t.Fatal("test box does not distinguish centered from inset track pixel snapping")
 	}
 }
+
+func BenchmarkVisibleArc(b *testing.B) {
+	for _, mode := range []string{"light", "dark"} {
+		b.Run(mode, func(b *testing.B) {
+			var box ui.Element
+			var head float64
+			tt := ui.NewTester(func() {
+				c := ui.Current()
+				th := *ui.Untrack(c.Theme)
+				th.Dark = mode == "dark"
+				c.SetTheme(&th)
+				box = ui.Box().Style(s.Size(20)).Draw(func(p *ui.Painter, r ui.Rect) {
+					PaintArc(p, r, s.RGB(30, 110, 210), s.Transparent, head)
+				})
+			}, 32, 32)
+			defer tt.Close()
+			b.ReportAllocs()
+			for b.Loop() {
+				head += 0.05
+				box.Repaint()
+				tt.Frame()
+			}
+		})
+	}
+}

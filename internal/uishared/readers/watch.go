@@ -2,7 +2,7 @@ package readers
 
 import "github.com/egoist/mygo/ui"
 
-// Watch runs a single shared ui.WatchFunc[struct{}] for typed snapshot and
+// Watch runs a single shared ui.WatchFunc[bool] for typed snapshot and
 // custom-equality watchers, avoiding per-type generic expansion. sample tracks
 // dependencies and reports whether the sampled value equals the previously
 // committed one. Following MyGo's Watch contract, apply always runs on the
@@ -10,13 +10,10 @@ import "github.com/egoist/mygo/ui"
 // sample's equality result); once apply has succeeded, subsequent runs skip
 // apply whenever sample returns true.
 func Watch(sample func() bool, apply func()) {
-	var equal bool
-	ui.WatchFunc(func() struct{} {
-		equal = sample()
-		return struct{}{}
-	}, func(_, _ struct{}) {
+	ui.WatchFunc(sample, func(_, _ bool) {
 		apply()
-	}, func(_, _ struct{}) bool {
+	}, func(_, equal bool) bool {
+		// The new sample already compared its value to the last commit.
 		return equal
 	})
 }
@@ -55,13 +52,17 @@ func WatchSnapshot[T comparable](read func() T, apply func(T, T)) {
 // WatchFunc shares MyGo's watcher across component-specific types with custom
 // equality (or nil equal to apply on every publication).
 func WatchFunc[T any](read func() T, apply func(T, T), equal func(a, b T) bool) {
-	var next, previous T
+	var state struct {
+		next, previous T
+		committed      bool
+	}
 	Watch(func() bool {
-		next = read()
-		return equal != nil && equal(previous, next)
+		state.next = read()
+		return state.committed && equal != nil && equal(state.previous, state.next)
 	}, func() {
-		apply(next, previous)
+		apply(state.next, state.previous)
 		// Commit only after apply succeeds. A failed apply keeps its predecessor.
-		previous = next
+		state.previous = state.next
+		state.committed = true
 	})
 }
