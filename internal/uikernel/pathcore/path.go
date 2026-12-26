@@ -114,7 +114,7 @@ func isCanonicalPOSIX(s string) bool {
 		start = 2
 		rooted = true
 	}
-	if start >= len(s) || s[len(s)-1] == '/' {
+	if (!rooted && hasDriveHint(s)) || start >= len(s) || s[len(s)-1] == '/' {
 		return false
 	}
 	segStart := start
@@ -319,10 +319,14 @@ func RelativeToRoot(rootPath, rawPath string, style Style) string {
 	return rawPath
 }
 
+// Match the whitespace handling of DetectStyle for POSIX names that
+// could otherwise be mistaken for a Windows drive.
+func hasDriveHint(s string) bool { return HasWindowsDrive(strings.TrimSpace(s)) }
+
 // Protect a literal first component from being parsed as an anchor when
 // the relative path is consumed with automatic style detection.
 func relativeSpelling(path string, style Style) string {
-	if path == "~" || strings.HasPrefix(path, "~"+Separator(style)) || (style == StylePOSIX && HasWindowsDrive(path)) {
+	if path == "~" || strings.HasPrefix(path, "~"+Separator(style)) || (style == StylePOSIX && hasDriveHint(path)) {
 		return "." + Separator(style) + path
 	}
 	return path

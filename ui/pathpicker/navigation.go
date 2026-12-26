@@ -36,7 +36,7 @@ func renderOmnibar(h *binding, autoFocus bool, kind listingKind) {
 		upDisabled := ui.NewMemo(func() bool {
 			v := h.view.Get()
 			_, canGoUp := pathcore.Parent(v.sess.parts.Dir, v.sess.style)
-			return v.disabled || !canGoUp
+			return v.disabled || !state.canActivate() || !canGoUp
 		})
 		up := button.IconButton(upLabel, icons.ArrowUp(), button.Style{
 			Variant: button.Quiet,
@@ -54,8 +54,11 @@ func renderOmnibar(h *binding, autoFocus bool, kind listingKind) {
 			}
 		}, func() {
 			v := h.view.Peek()
+			if !state.canActivate() {
+				return
+			}
 			if parentPath, canGoUp := pathcore.Parent(v.sess.parts.Dir, v.sess.style); canGoUp {
-				state.navigateUp(parentPath, v.sess.parts.Dir, v.sess.style, true, h.opts.OnLoadDirectory)
+				h.jumpUp(parentPath, v.sess.parts.Dir, v.sess.style)
 				h.focus()
 			}
 		})
@@ -65,7 +68,7 @@ func renderOmnibar(h *binding, autoFocus bool, kind listingKind) {
 			homeLabel := i18n.Live(c, "pathPickerHome")
 			homeDisabled := ui.NewMemo(func() bool {
 				v := h.view.Get()
-				return v.disabled || v.homePath == "" || pathcore.EqualPath(v.sess.parts.Dir, v.homePath, v.sess.style)
+				return v.disabled || !state.canActivate() || v.homePath == "" || pathcore.EqualPath(v.sess.parts.Dir, v.homePath, v.sess.style)
 			})
 			home := button.IconButton(homeLabel, icons.Home(), button.Style{
 				Variant: button.Quiet,
@@ -87,7 +90,7 @@ func renderOmnibar(h *binding, autoFocus bool, kind listingKind) {
 			}, func() {
 				v := h.view.Peek()
 				if v.homePath != "" {
-					state.navigateTo(v.homePath, v.sess.style, true, false, h.opts.OnLoadDirectory)
+					h.jump(v.homePath, v.sess.style)
 					h.focus()
 				}
 			})
@@ -149,7 +152,7 @@ func renderOmnibar(h *binding, autoFocus bool, kind listingKind) {
 					return func() bool {
 						cur := h.view.Peek()
 						return cur.sess.style == style &&
-							cur.sess.parts.Query != "" &&
+							cur.sess.buildText == v.sess.buildText &&
 							pathcore.EqualPath(cur.sess.parts.Dir, dir, style)
 					}
 				}, func() {
@@ -173,7 +176,12 @@ func renderBreadcrumbBar(h *binding, v *view, kind listingKind) {
 	tokens := h.gate.tokens
 	// A full prefix for every segment can cost quadratic space on long
 	// paths. Resolve only the visible tail above the normal depth limit.
-	segs := visibleBreadcrumbs(sess.parts.Dir, v.homePath, sess.style)
+	var segs []pathcore.Segment
+	if strings.Count(sess.parts.Dir, pathcore.Separator(sess.style)) <= 4 {
+		segs = pathcore.Breadcrumbs(sess.parts.Dir, v.homePath, sess.style)
+	} else {
+		segs = pathcore.CompactBreadcrumbs(sess.parts.Dir, v.homePath, sess.style)
+	}
 	bar := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(6), s.Padding(4, 0, 2, 0))
 	if kind == browserList {
 		bar.Style(
@@ -205,9 +213,9 @@ func renderBreadcrumbBar(h *binding, v *view, kind listingKind) {
 						parentTarget := segs[len(segs)-4].Path
 						elBtn := button.IconButton("…", icons.Ellipsis(), button.Style{
 							Variant: button.Quiet, Size: button.Compact, NoTabStop: true,
-						}).Disabled(v.disabled).Tooltip(parentTarget).KeepFocus()
+						}).Disabled(func() bool { return h.navigationDisabled() }).Tooltip(parentTarget).KeepFocus()
 						h.click(elBtn, func() {
-							state.navigateTo(parentTarget, sess.style, true, false, h.opts.OnLoadDirectory)
+							h.jump(parentTarget, sess.style)
 							h.focus()
 						})
 						ui.Icon(forwardChevron(peekDirection(c))).Style(s.Width(11), s.Height(11), paintutil.TertiaryText(tokens), s.Shrink(0)).AccessHidden(true)
@@ -219,7 +227,7 @@ func renderBreadcrumbBar(h *binding, v *view, kind listingKind) {
 					}
 					btn := button.Button(segCopy.Label, button.Options{Icon: func() *ui.SVG { return glyph }, Style: button.Style{
 						Variant: button.Quiet, Size: button.Compact, NoTabStop: true,
-					}}).Disabled(v.disabled || isLast).Tooltip(segCopy.Path).KeepFocus()
+					}}).Disabled(func() bool { return isLast || h.navigationDisabled() }).Tooltip(segCopy.Path).KeepFocus()
 					if kind == browserList {
 						btn.Style(s.Padding(0, 6), paintutil.LabelSize(tokens), paintutil.MutedText(tokens))
 					}
@@ -237,7 +245,7 @@ func renderBreadcrumbBar(h *binding, v *view, kind listingKind) {
 					}
 					if !isLast {
 						h.click(btn, func() {
-							state.navigateTo(segCopy.Path, sess.style, true, false, h.opts.OnLoadDirectory)
+							h.jump(segCopy.Path, sess.style)
 							h.focus()
 						})
 					}
@@ -253,7 +261,7 @@ func renderBreadcrumbBar(h *binding, v *view, kind listingKind) {
 				folder := cur.sess.activeFolder()
 				name := ""
 				if folder != "" {
-					name = cur.sess.items[cur.sess.activeIdx].Entry.Name
+					name = cur.sess.itemAt(cur.sess.activeIdx).Entry.Name
 				}
 				return dirSummaryKey{
 					folder:   folder,
@@ -261,7 +269,7 @@ func renderBreadcrumbBar(h *binding, v *view, kind listingKind) {
 					count:    len(cur.sess.items),
 					style:    cur.sess.style,
 					disabled: cur.disabled,
-					pending:  state.create.Pending,
+					pending:  !state.canActivate(),
 					dir:      h.c.Direction(),
 				}
 			})
@@ -304,10 +312,10 @@ func renderDirectorySummary(h *binding, k dirSummaryKey) {
 			},
 		}).Disabled(k.disabled || k.pending).Style(s.MaxWidth(s.Percent(50)), s.MinWidth(0), s.Padding(0, 6), s.Gap(6)).Tooltip(folder).KeepFocus()
 		h.click(btn, func() {
-			if h.state.create.Pending || h.state.activeRowPath != folder {
+			if !h.state.canActivate() || h.state.activeRowPath != folder {
 				return
 			}
-			h.state.navigateTo(folder, style, true, false, h.opts.OnLoadDirectory)
+			h.jump(folder, style)
 			h.focus()
 		})
 		return
@@ -342,7 +350,7 @@ func renderDirectoryTools(h *binding, kind listingKind, narrow ui.Reader[bool]) 
 		if o.CreatePolicy != CreateForbidden {
 			canNew := ui.NewMemo(func() bool {
 				v := h.view.Get()
-				return !v.disabled && state.dir.Status == pathcore.LoadReady && o.OnCreateDirectory != nil
+				return !v.disabled && h.canCreate()
 			})
 			creating := func() bool { h.view.Get(); return state.create.Open }
 			renderNewFolder := func(isNarrow bool) {
@@ -356,17 +364,20 @@ func renderDirectoryTools(h *binding, kind listingKind, narrow ui.Reader[bool]) 
 					v := h.view.Peek()
 					dir, style := v.sess.parts.Dir, v.sess.style
 					open := state.create.Open
-					if state.dir.Status != pathcore.LoadReady {
+					if !h.canCreate() {
 						return readers.False
 					}
 					return func() bool {
 						cur := h.view.Peek()
 						return cur.sess.style == style &&
-							state.dir.Status == pathcore.LoadReady &&
+							h.canCreate() &&
 							state.create.Open == open &&
 							pathcore.EqualPath(cur.sess.parts.Dir, dir, style)
 					}
 				}, func() {
+					if !h.canCreate() {
+						return
+					}
 					if state.create.Open {
 						state.CancelCreateFolder()
 						h.focus()
@@ -477,41 +488,4 @@ func renderDotfilesToggle(h *binding, autoRevealed bool, disabled func() bool, c
 		)
 	}
 	return hBtn
-}
-
-func visibleBreadcrumbs(dir, home string, style pathcore.Style) []pathcore.Segment {
-	const depthLimit = 128
-	sep := pathcore.Separator(style)
-	if strings.Count(dir, sep) <= depthLimit {
-		return pathcore.Breadcrumbs(dir, home, style)
-	}
-	var tail [4]pathcore.Segment
-	for i := len(tail) - 1; i >= 0; i-- {
-		tail[i] = pathcore.Segment{Path: dir, Label: pathcore.BaseName(dir, style)}
-		parent, ok := pathcore.Parent(dir, style)
-		if !ok {
-			return tail[i:]
-		}
-		dir = parent
-	}
-	root := dir
-	if home != "" && strings.HasPrefix(pathcore.CompactHome(dir, home, style), "~") {
-		root = home
-	} else {
-		// Preserve an absolute drive or share root without walking each parent.
-		if style == pathcore.StyleWindows && strings.HasPrefix(dir, sep+sep) {
-			parts := strings.SplitN(dir[2:], sep, 3)
-			if len(parts) < 2 {
-				return tail[:]
-			}
-			root = sep + sep + parts[0] + sep + parts[1]
-		} else if i := strings.Index(dir, sep); i >= 0 {
-			root = dir[:i+1]
-		}
-	}
-	first := pathcore.Breadcrumbs(root, home, style)
-	if len(first) == 0 {
-		return tail[:]
-	}
-	return append([]pathcore.Segment{first[0], {}}, tail[:]...)
 }

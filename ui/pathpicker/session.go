@@ -8,38 +8,36 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 )
 
+func (v *view) pathMissing() bool {
+	return v.sess.buildText != "" && v.sess.target.NotFound
+}
+
 type resolvedTarget = pathcore.ResolvedTarget
 
+var emptyListing = listing{firstSelectable: -1}
+
 type pickerSession struct {
-	style       pathcore.Style
-	parts       pathcore.InputParts
-	items       []rankedItem
-	rowKeys     []string
-	rowIndex    map[string]int
+	style pathcore.Style
+	parts pathcore.InputParts
+	*listing
 	hiddenCount int
 	activeIdx   int
 	target      resolvedTarget
 	buildText   string
 }
 
-func (sess *pickerSession) itemByKey(k string) (rankedItem, int, bool) {
-	if idx, ok := sess.rowIndex[k]; ok && idx >= 0 && idx < len(sess.items) {
-		return sess.items[idx], idx, true
-	}
-	return rankedItem{}, -1, false
-}
-
-func (sess *pickerSession) resolveEditorEdit(ed *ui.TextInputElement, state *State, o Options, inline, allowDrill bool) {
+func (sess *pickerSession) resolveEditorEdit(ed *ui.TextInputElement, h *binding, inline, allowDrill bool) {
+	state := h.state
 	if state.inputText == state.lastInputText {
 		return
 	}
 	start, end := ed.TextSelection()
-	if allowDrill && start == end &&
+	if allowDrill && state.canActivate() && start == end &&
 		end == utf8.RuneCountInString(state.inputText) &&
 		(sess.parts.Query != "" || state.activeRowManual) {
 		if _, ok := pathcore.DetectInsertedDrillChar(sess.buildText, state.inputText, len(state.inputText), sess.style, true); ok {
 			if folder := sess.activeFolder(); folder != "" {
-				state.navigateTo(folder, sess.style, true, false, o.OnLoadDirectory)
+				h.jump(folder, sess.style)
 				return
 			}
 		}
@@ -67,7 +65,11 @@ func prepareSession(state *State, o Options, homePath string, shortcuts, favs []
 	splitBase := state.currentDir
 	if strings.TrimSpace(state.inputText) != "" && !pathcore.IsAbsolute(state.inputText, style) {
 		if state.relativeBaseDir == "" {
-			state.relativeBaseDir = state.currentDir
+			if isInlineInput || !strings.HasPrefix(state.inputText, pathcore.WithTrailingSep(state.currentDir, style)) {
+				state.relativeBaseDir = state.currentDir
+			} else {
+				state.relativeBaseDir = "."
+			}
 		}
 		splitBase = state.relativeBaseDir
 	} else {
@@ -75,17 +77,11 @@ func prepareSession(state *State, o Options, homePath string, shortcuts, favs []
 	}
 
 	parts := pathcore.SplitInput(state.inputText, splitBase, style)
-	if parts.Style != style {
-		style = parts.Style
-		state.style = style
-	}
-
 	// Keep state.currentDir aligned with the parsed base directory.
 	if parts.Dir != "" && !pathcore.EqualPath(parts.Dir, state.currentDir, style) {
-		state.pendingReturnPath, state.pendingReturnDir = "", ""
+		state.discardOtherDirectory(parts.Dir, style)
 		state.currentDir = parts.Dir
-		state.activeRowPath = ""
-		state.activeRowManual = false
+		state.resetSelection()
 		state.invalidateCreate(true)
 	}
 
@@ -100,16 +96,17 @@ func prepareSession(state *State, o Options, homePath string, shortcuts, favs []
 		state.setEntries(state.entries, style)
 	}
 
-	var items []rankedItem
-	var rowKeys []string
-	var rowIndex map[string]int
+	if state.createdHiddenPath != state.activeRowPath || state.showHidden {
+		state.createdHiddenPath = ""
+	}
+	rows := &emptyListing
 	hiddenCount := 0
 	if state.dir.Status == pathcore.LoadReady && pathcore.EqualPath(state.dir.LoadedDir, parts.Dir, style) {
-		items, rowKeys, rowIndex, hiddenCount = state.filterEntries(parts.Query, o, favs, style)
+		rows, hiddenCount = state.filterEntries(parts.Query, o, favs, style)
 		if state.pendingReturnPath != "" && pathcore.EqualPath(state.pendingReturnDir, parts.Dir, style) {
 			if parts.Query == "" {
-				if idx := state.findCachedItemByPath(items, state.pendingReturnPath, style); idx >= 0 && items[idx].Selectable {
-					state.activeRowPath = items[idx].Entry.Path
+				if idx := state.findCachedItemByPath(rows, state.pendingReturnPath, style); idx >= 0 && rows.items[idx].Selectable {
+					state.activeRowPath = rows.itemAt(idx).Entry.Path
 					state.activeRowManual = true
 					state.scrollToActive = true
 				}
@@ -122,29 +119,37 @@ func prepareSession(state *State, o Options, homePath string, shortcuts, favs []
 	// 1. Keep manual selection if still present and selectable.
 	// 2. When filtering with a non-empty query, auto-highlight the top selectable match
 	//    so Tab drills into it and Enter confirms it immediately.
-	// 3. When query is empty and nothing is manually highlighted, leave activeIdx = -1
-	//    in ModeDirectory so Enter targets the current directory itself.
+	// 3. Clearing a filter keeps its visual highlight for keyboard
+	//    continuation, but only a manual choice can override the directory.
 	activeIdx := -1
-	if idx := state.findCachedItemByPath(items, state.activeRowPath, style); idx >= 0 && items[idx].Selectable {
+	if state.dir.Status == pathcore.LoadLoading && state.dir.RetainedListing && state.activeRowManual {
+		// Revalidate the previous selection when the refreshed listing is ready.
+	} else if idx := state.findCachedItemByPath(rows, state.activeRowPath, style); (state.activeRowManual || parts.Query == "") && idx >= 0 && rows.items[idx].Selectable {
 		activeIdx = idx
 	} else {
 		state.activeRowPath = ""
 		state.activeRowManual = false
 		if parts.Query != "" {
-			if first := firstSelectableIndex(items); first >= 0 {
+			first := state.findCachedItemByPath(rows, parts.FullTarget, style)
+			if first < 0 || !rows.items[first].Selectable {
+				first = rows.firstSelectable
+			}
+			if first >= 0 {
 				activeIdx = first
-				state.activeRowPath = items[first].Entry.Path
+				state.activeRowPath = rows.itemAt(first).Entry.Path
 			}
 		}
 	}
 
-	target := resolveTarget(state, o, style, parts, items, activeIdx)
+	targetIdx := activeIdx
+	if parts.Query == "" && !state.activeRowManual {
+		targetIdx = -1
+	}
+	target := resolveTarget(state, o, style, parts, rows, targetIdx)
 	return pickerSession{
 		style:       style,
 		parts:       parts,
-		items:       items,
-		rowKeys:     rowKeys,
-		rowIndex:    rowIndex,
+		listing:     rows,
 		hiddenCount: hiddenCount,
 		activeIdx:   activeIdx,
 		target:      target,
@@ -157,7 +162,7 @@ func resolveTarget(
 	o Options,
 	style pathcore.Style,
 	parts pathcore.InputParts,
-	items []rankedItem,
+	rows *listing,
 	activeIdx int,
 ) resolvedTarget {
 	in := pathcore.TargetInput{
@@ -167,8 +172,8 @@ func resolveTarget(
 		Style:        style,
 		Parts:        parts,
 	}
-	if activeIdx >= 0 && activeIdx < len(items) {
-		it := items[activeIdx]
+	if activeIdx >= 0 && activeIdx < len(rows.items) {
+		it := rows.itemAt(activeIdx)
 		in.HasActive = true
 		in.ActivePath = it.Entry.Path
 		in.ActiveName = it.Entry.Name
@@ -191,7 +196,7 @@ func resolveTarget(
 
 func confirmItem(h *binding, style pathcore.Style, targetPath string, isDir bool, willCreate bool, isInlineInput bool) {
 	norm := pathcore.Normalize(targetPath, style)
-	if norm == "" || !h.allowed() {
+	if norm == "" || !h.editable() || !h.state.canActivate() {
 		return
 	}
 	state := h.state

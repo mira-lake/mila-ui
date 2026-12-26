@@ -582,6 +582,7 @@ func appendMergedSpans(dst []MatchSpan, indices []int) []MatchSpan {
 type FilterOptions struct {
 	Query                    string
 	ShowHidden               bool
+	RevealPath               string
 	FileMode                 bool
 	ShowFilesInDirectoryMode bool
 	AllowedExtensions        []string
@@ -721,7 +722,7 @@ func filterIndex(
 			capHint, countedHidden := 0, 0
 			for i := range n {
 				desc := read(i)
-				if !revealHidden && (desc.Hidden || IsHiddenName(desc.Name)) {
+				if !revealHidden && (desc.Hidden || IsHiddenName(desc.Name)) && (opts.RevealPath == "" || desc.Path != opts.RevealPath) {
 					countedHidden++
 					continue
 				}
@@ -743,7 +744,7 @@ func filterIndex(
 	)
 	for i := range n {
 		desc := read(i)
-		if !revealHidden && (desc.Hidden || IsHiddenName(desc.Name)) {
+		if !revealHidden && (desc.Hidden || IsHiddenName(desc.Name)) && (opts.RevealPath == "" || desc.Path != opts.RevealPath) {
 			hiddenCount++
 			continue
 		}

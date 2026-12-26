@@ -140,7 +140,10 @@ func TestFilterCacheIndexSiblingValidationAndZeroAllocHit(t *testing.T) {
 	if idx := cache.FindSiblingIndex("ALPHA", StylePOSIX); idx >= 0 {
 		t.Fatal("POSIX FindSiblingIndex folded case")
 	}
-	if idx := cache.FindSiblingIndex("  ALPHA ", StyleWindows); idx < 0 || entries[idx].name != "alpha" {
+	if idx := cache.FindSiblingIndex("  ALPHA ", StyleWindows); idx != -1 {
+		t.Errorf("lost leading spaces: %d", idx)
+	}
+	if idx := cache.FindSiblingIndex("ALPHA ", StyleWindows); idx < 0 || entries[idx].name != "alpha" {
 		t.Fatalf("Windows FindSiblingIndex = %d", idx)
 	}
 
@@ -525,5 +528,15 @@ func TestWindowsSearchAndSiblingCase(t *testing.T) {
 	rows, _ := c.Filter("C:/", FilterOptions{Query: "ς"}, StyleWindows, 0, nil, read)
 	if len(rows) != 0 || c.FindSiblingIndex("ς", StyleWindows) != 0 {
 		t.Error("expected lowercase search and case-folded sibling lookup")
+	}
+}
+
+func TestAutoLookupWithWindowsTarget(t *testing.T) {
+	var c FilterCache
+	read := func(int) EntryDescriptor { return EntryDescriptor{Name: "AA", Path: "C:/AA", IsDir: true} }
+	c.SetEntries(1, StylePOSIX, read)
+	rows, _ := c.Filter("/", FilterOptions{}, StylePOSIX, 0, nil, read)
+	if idx, ok := c.FindIndexedRow("c:/aa", StyleAuto, len(rows)); ok || idx != -1 {
+		t.Errorf("incompatible index returned %d, %t", idx, ok)
 	}
 }

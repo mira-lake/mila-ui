@@ -14,7 +14,7 @@ func (s *State) invalidateLoad() {
 
 // Refresh re-requests the current directory from load.
 func (s *State) Refresh(load func(LoadRequest)) {
-	if s == nil || s.closed || s.currentDir == "" {
+	if s == nil || s.closed || load == nil || s.currentDir == "" {
 		return
 	}
 	style := pathcore.ResolveStyle(s.style, s.currentDir)
@@ -33,6 +33,9 @@ func (s *State) requestDirectory(dir string, style pathcore.Style, includeHidden
 }
 
 func (s *State) startDirectoryRequest(dir string, style pathcore.Style, includeHidden, refresh, keepReady bool, load func(LoadRequest)) {
+	if load == nil {
+		return
+	}
 	reqID := requestSeq.Add(1)
 	norm, sameListing, retained, ok := s.dir.BeginRequest(reqID, dir, style, includeHidden, keepReady)
 	if !ok {
@@ -46,15 +49,13 @@ func (s *State) startDirectoryRequest(dir string, style pathcore.Style, includeH
 	if !sameListing {
 		s.setEntries(nil, style)
 	}
-	if load != nil {
-		s.done = make(chan struct{})
-		load(LoadRequest{Inline: s.inlineMode, Done: s.done,
-			RequestID:     reqID,
-			Path:          norm,
-			IncludeHidden: includeHidden,
-			Refresh:       refresh,
-		})
-	}
+	s.done = make(chan struct{})
+	load(LoadRequest{Inline: s.inlineMode, Done: s.done,
+		RequestID:     reqID,
+		Path:          norm,
+		IncludeHidden: includeHidden,
+		Refresh:       refresh,
+	})
 }
 
 // ApplyDirectoryResult delivers a host directory response to State. Call it

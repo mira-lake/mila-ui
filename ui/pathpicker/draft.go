@@ -1,8 +1,6 @@
 package pathpicker
 
 import (
-	"strings"
-
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 )
 
@@ -44,7 +42,7 @@ func (s *State) CloseDialog() {
 	}
 }
 
-func (s *State) ensureDialogDraft(currentValue string, style pathcore.Style) *State {
+func (s *State) ensureDialogDraft(parts pathcore.InputParts, style pathcore.Style) *State {
 	if s.dialogDraft == nil {
 		s.dialogDraft = &State{}
 	}
@@ -54,9 +52,7 @@ func (s *State) ensureDialogDraft(currentValue string, style pathcore.Style) *St
 		d.retire()
 		d.dir.Reset()
 		d.entries = nil
-		d.ranked = nil
-		d.rowKeys = nil
-		d.rowIndex = nil
+		d.listing = nil
 		d.rankedVer = 0
 		d.cache.Reset()
 		d.inlineMode = false
@@ -65,19 +61,12 @@ func (s *State) ensureDialogDraft(currentValue string, style pathcore.Style) *St
 
 		d.relativeBaseDir = ""
 
-		startDir := s.currentDir
-		draftInput := ""
-		if strings.TrimSpace(currentValue) != "" {
-			parts := pathcore.SplitInput(currentValue, s.currentDir, style)
-			if parts.Dir != "" {
-				startDir = parts.Dir
-			}
-			if parts.HasTrailingSep || parts.Query == "" {
-				draftInput = pathcore.WithTrailingSep(startDir, style)
-			} else {
-				draftInput = parts.FullTarget
-			}
-		} else if startDir != "" {
+		startDir := parts.Dir
+		if startDir == "" {
+			startDir = s.currentDir
+		}
+		draftInput := parts.FullTarget
+		if parts.HasTrailingSep || parts.Query == "" {
 			draftInput = pathcore.WithTrailingSep(startDir, style)
 		}
 

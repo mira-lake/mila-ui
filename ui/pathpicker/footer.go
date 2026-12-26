@@ -52,7 +52,7 @@ func bindFooter(h *binding, onDismiss func(), kind listingKind) {
 	})
 	ctaDisabled := ui.NewMemo(func() bool {
 		v := h.view.Get()
-		return v.disabled || !v.sess.target.CanConfirm || h.state.create.Pending
+		return v.disabled || !v.sess.target.CanConfirm || !h.state.canActivate()
 	})
 
 	foot := ui.Column().Style(
@@ -142,7 +142,7 @@ func bindFooter(h *binding, onDismiss func(), kind listingKind) {
 						}),
 					)
 					h.click(confirmBtn, func() {
-						if canConfirm && !h.state.create.Pending {
+						if canConfirm && h.state.canActivate() {
 							confirmItem(h, v.style, v.target.Path, v.target.IsDir, willCreate, false)
 						}
 					})

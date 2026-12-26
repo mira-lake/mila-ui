@@ -7,29 +7,66 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 )
 
-func applyKeyboardDirJump(
-	h *binding,
-	k ui.TextKey,
-	style pathcore.Style,
-	targetDir string,
-	isInlineInput bool,
-) {
+// Confirmation and navigation share the same pending-creation guard.
+// Cancellation and explicit host updates remain available.
+func (s *State) canActivate() bool { return !s.closed && !s.create.Pending }
+
+func (h *binding) navigationDisabled() bool {
+	return h.view.Get().disabled || !h.state.canActivate()
+}
+
+func (h *binding) jump(dir string, style pathcore.Style) bool {
+	return h.applyJump(dir, style, false)
+}
+
+// Install the directory and text together before a synchronous loader can
+// publish a listing. The host can replace the binding during that callback.
+func (h *binding) applyJump(dir string, style pathcore.Style, keyboard bool) bool {
 	state := h.state
-	nextText := pathcore.WithTrailingSep(targetDir, style)
-	state.navigateTo(targetDir, style, false, false, h.opts.OnLoadDirectory)
-	if !h.allowed() {
-		return
+	if !h.editable() || !state.canActivate() {
+		return false
 	}
-	state.inputText = nextText
-	state.lastInputText = nextText
-	if h.editor != nil {
-		h.editor.ReplaceText(0, utf8.RuneCountInString(k.Text()), nextText)
+	generation, external := state.generation, state.externalValue
+	previous, base := state.currentDir, state.relativeBaseDir
+	norm := pathcore.Normalize(dir, style)
+	if norm == "" {
+		return false
 	}
-	state.setCaretToEnd(nextText)
-	if isInlineInput {
+	state.navigateTo(norm, style, h.opts.OnLoadDirectory, false)
+	// Tab and Backspace are separate undo steps. A typed delimiter
+	// belongs to the edit that inserted it.
+	if keyboard && h.editor != nil && h.editable() {
+		h.editor.ReplaceText(0, utf8.RuneCountInString(h.text.Peek()), state.inputText)
+	}
+	if h.value != nil {
+		// Synchronize the native edit before flushing. Otherwise the undo
+		// watcher would interpret the typed delimiter as a second edit.
+		h.text.Set(state.inputText)
+		ui.Flush()
+		if state.generation != generation || !h.alive || state.closed {
+			return false
+		}
+		if !h.editable() || h.value.Peek() != external {
+			if state.externalValue == external {
+				state.currentDir, state.relativeBaseDir = previous, base
+				state.hasSyncedValue = false
+				state.readInput(h.value.Peek())
+				h.text.Set(state.inputText)
+				state.changed()
+			}
+			return false
+		}
 		state.popupOpen = true
 		state.popupDismissed = false
 		state.dismissedText = ""
+	}
+	return h.editable()
+}
+
+func (h *binding) jumpUp(parent, from string, style pathcore.Style) {
+	if h.jump(parent, style) {
+		h.state.pendingReturnPath = pathcore.Normalize(from, style)
+		h.state.pendingReturnDir = h.state.currentDir
 	}
 }
 
@@ -68,6 +105,16 @@ func (sess *pickerSession) handleTextKey(
 		return false
 	}
 
+	if !state.canActivate() && k.Mods == 0 {
+		switch k.Key {
+		case ui.KeyUp, ui.KeyDown, ui.KeyTab:
+			return true
+		case ui.KeyBackspace:
+			if sess.parts.HasTrailingSep && selStart == selEnd && selEnd == utf8.RuneCountInString(k.Text()) {
+				return true
+			}
+		}
+	}
 	// Up / Down navigate selectable rows (and reopen a dismissed inline completion popover).
 	if k.Mods == 0 && (k.Key == ui.KeyDown || k.Key == ui.KeyUp) {
 		if isInlineInput && !state.popupOpen {
@@ -85,8 +132,8 @@ func (sess *pickerSession) handleTextKey(
 		next := pathcore.StepSelectableIndex(len(sess.items), sess.activeIdx, delta, func(i int) bool { return sess.items[i].Selectable })
 		if next >= 0 {
 			sess.activeIdx = next
-			sess.target = resolveTarget(state, o, sess.style, sess.parts, sess.items, next)
-			state.activeRowPath = sess.items[next].Entry.Path
+			sess.target = resolveTarget(state, o, sess.style, sess.parts, sess.listing, next)
+			state.activeRowPath = sess.itemAt(next).Entry.Path
 			state.activeRowManual = true
 			state.scrollToActive = true
 		}
@@ -99,7 +146,7 @@ func (sess *pickerSession) handleTextKey(
 			return false
 		}
 		if folder := sess.activeFolder(); folder != "" && k.Text() == sess.buildText {
-			applyKeyboardDirJump(h, k, sess.style, folder, isInlineInput)
+			h.applyJump(folder, sess.style, true)
 			return true
 		}
 		return false
@@ -113,9 +160,10 @@ func (sess *pickerSession) handleTextKey(
 			leaf := pathcore.BaseName(liveText, sess.style)
 			if leaf != "." && leaf != ".." {
 				if parent, exited, ok := pathcore.StepUpSegment(pathcore.WithTrailingSep(sess.parts.Dir, sess.style), sess.style, false); ok {
-					applyKeyboardDirJump(h, k, sess.style, parent, isInlineInput)
-					state.pendingReturnPath = exited
-					state.pendingReturnDir = state.currentDir
+					if h.applyJump(parent, sess.style, true) {
+						state.pendingReturnPath = exited
+						state.pendingReturnDir = state.currentDir
+					}
 					return true
 				}
 			}
@@ -126,8 +174,8 @@ func (sess *pickerSession) handleTextKey(
 }
 
 func (sess *pickerSession) activeFolder() string {
-	if i := sess.activeIdx; i >= 0 && i < len(sess.items) && sess.items[i].Entry.IsDir {
-		return sess.items[i].Entry.Path
+	if i := sess.activeIdx; i >= 0 && i < len(sess.items) && sess.itemAt(i).Entry.IsDir {
+		return sess.itemAt(i).Entry.Path
 	}
 	return ""
 }
@@ -137,6 +185,9 @@ func (sess *pickerSession) activeFolder() string {
 func (sess *pickerSession) submit(h *binding, isInlineInput bool) {
 	state := h.state
 	o := h.opts.Options
+	if !state.canActivate() {
+		return
+	}
 	if state.inputText != sess.buildText {
 		v := h.view.Peek()
 		next := prepareSession(state, o, v.homePath, v.shortcuts, v.favorites, isInlineInput)
@@ -147,18 +198,7 @@ func (sess *pickerSession) submit(h *binding, isInlineInput bool) {
 		*sess = next
 	}
 	if sess.target.EnterDrills && sess.target.DrillPath != "" {
-		nextText := pathcore.WithTrailingSep(sess.target.DrillPath, sess.style)
-		state.navigateTo(sess.target.DrillPath, sess.style, false, false, o.OnLoadDirectory)
-		ui.Flush()
-		if !h.allowed() {
-			return
-		}
-		state.inputText = nextText
-		state.lastInputText = nextText
-		state.setCaretToEnd(nextText)
-		if isInlineInput {
-			state.popupOpen = true
-		}
+		h.jump(sess.target.DrillPath, sess.style)
 		return
 	}
 	if sess.target.CanConfirm {

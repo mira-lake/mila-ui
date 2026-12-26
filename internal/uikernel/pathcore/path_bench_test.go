@@ -56,3 +56,10 @@ func BenchmarkRepeatedMatch(b *testing.B) {
 		})
 	}
 }
+
+func BenchmarkWindowsUnicodePath(b *testing.B) {
+	path := `C:\` + strings.Repeat(`目录\`, 128) + "报告"
+	for b.Loop() {
+		Normalize(path, StyleWindows)
+	}
+}

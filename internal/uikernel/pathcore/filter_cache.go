@@ -165,6 +165,7 @@ type filterCacheKey struct {
 	style                    Style
 	query                    string
 	showHidden               bool
+	revealPath               string
 	fileMode                 bool
 	showFilesInDirectoryMode bool
 	favVersion               uint64
@@ -299,9 +300,8 @@ func (c *FilterCache) FindSiblingIndex(name string, style Style) int {
 		style = c.index.style
 	}
 	target := name
-	// A trailing space is invalid in a Windows entry, but may be present in a draft.
-	if style == StyleWindows && windowsSegment(name) != name {
-		target = CreationName(name, style)
+	if style == StyleWindows {
+		target = windowsSegment(name)
 	}
 	if target == "" {
 		return -1
@@ -326,6 +326,16 @@ func (c *FilterCache) FindSiblingIndex(name string, style Style) int {
 	return -1
 }
 
+func listingStyle(style, indexStyle Style, hint string) Style {
+	if style != StyleAuto {
+		return style
+	}
+	if indexStyle == StyleWindows {
+		return StyleWindows
+	}
+	return DetectStyle(hint)
+}
+
 // Filter returns the cached ranked rows and hidden count for opts, recomputing
 // only when the index, filter key, extensions, or favorites set changes.
 // read must refer to the indexed snapshot. Rows and their Spans are borrowed
@@ -341,18 +351,14 @@ func (c *FilterCache) Filter(
 	if c == nil || len(c.index.meta) == 0 || read == nil {
 		return nil, 0
 	}
-	if style == StyleAuto {
-		style = c.index.style
-		if DetectStyle(loadedDir) == StyleWindows {
-			style = StyleWindows
-		}
-	}
+	style = listingStyle(style, c.index.style, loadedDir)
 	c.favorites.Sync(favCount, favPathAt, style)
 	key := filterCacheKey{
 		loadedDir:                loadedDir,
 		style:                    style,
 		query:                    opts.Query,
 		showHidden:               opts.ShowHidden,
+		revealPath:               opts.RevealPath,
 		fileMode:                 opts.FileMode,
 		showFilesInDirectoryMode: opts.ShowFilesInDirectoryMode,
 		favVersion:               c.favorites.Version(),
@@ -375,9 +381,30 @@ func (c *FilterCache) Filter(
 	return items, hiddenCount
 }
 
+// RowIndex is a read-only view of one filter result. It stays valid when
+// subsequent queries replace the cache.
+type RowIndex struct {
+	positions map[string]int
+	meta      []entryIndexMeta
+}
+
+// Rows returns the canonical path index for the current filtered listing.
+func (c *FilterCache) Rows() RowIndex {
+	return RowIndex{positions: c.cachedIndexByPath, meta: c.index.meta}
+}
+
+// EntryKey returns the canonical key of a source entry.
+func (r RowIndex) EntryKey(i int) string { return r.meta[i].pathKey }
+
+// Lookup finds the first filtered position of a canonical key.
+func (r RowIndex) Lookup(key string) (int, bool) {
+	i, ok := r.positions[key]
+	return i, ok
+}
+
 // FindIndexedRow looks up target in the cached canonical path index and returns
-// (rowIndex, true) when the index is populated. When the cache has no path
-// index yet, it returns (-1, false) so callers can fall back to linear scan.
+// (rowIndex, true) when the index is populated. When the cache has no compatible
+// path index, it returns (-1, false) so callers can fall back to linear scan.
 func (c *FilterCache) FindIndexedRow(target string, style Style, rowCount int) (int, bool) {
 	if target == "" || rowCount <= 0 {
 		return -1, true
@@ -385,9 +412,7 @@ func (c *FilterCache) FindIndexedRow(target string, style Style, rowCount int) (
 	if c == nil || len(c.cachedIndexByPath) == 0 {
 		return -1, false
 	}
-	if style == StyleAuto {
-		style = c.cachedFilterKey.style
-	}
+	style = listingStyle(style, c.cachedFilterKey.style, target)
 	if style != c.cachedFilterKey.style {
 		return -1, false
 	}

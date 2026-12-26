@@ -41,10 +41,16 @@ func renderListing(h *binding, kind listingKind, popupAvailable func() bool) {
 	}
 	wrapper.Children(func() {
 		if !compact {
-			ui.Show(func() bool {
+			ui.DynamicOn(func() uint64 {
 				h.view.Get()
-				return state.create.Open && h.opts.CreatePolicy != CreateForbidden
-			}, func() {
+				if state.create.Open && h.opts.CreatePolicy != CreateForbidden {
+					return state.createGen
+				}
+				return 0
+			}, func(gen uint64) {
+				if gen == 0 {
+					return
+				}
 				ui.Box().Style(s.Width(s.Fill), s.Shrink(0), s.Padding(pad, side, 0, side)).Children(func() {
 					renderInlineCreateRow(h)
 				})
@@ -58,15 +64,16 @@ func renderListing(h *binding, kind listingKind, popupAvailable func() bool) {
 		acts := directoryRowActions(h, kind, popupAvailable)
 
 		ui.Show(hasItems, func() {
+			content := ui.NewMemo(func() *listing { return h.view.Get().sess.listing })
 			list := ui.List[string, string](
-				func() []string { return h.view.Get().sess.rowKeys },
+				func() []string { return content.Get().rowKeys },
 				func(k string) string { return k },
 				func(k string, lr ui.ListRow) {
 					lr.Element().Role(ui.RoleNone)
 					if gap > 0 {
 						lr.Element().Style(s.PaddingBottom(gap))
 					}
-					renderEntryRow(h, k, kind, rowH, acts)
+					renderEntryRow(h, k, kind, rowH, acts, content)
 				},
 			).RowHeight(rowH+gap).Role(ui.RoleListBox).Label(func() string {
 				return h.view.Get().sess.parts.Dir
@@ -81,6 +88,7 @@ func renderListing(h *binding, kind listingKind, popupAvailable func() bool) {
 				lastDir    string
 				lastQuery  string
 				lastCount  int
+				lastActive int
 				initScroll bool
 			)
 			ui.Watch(h.view.Get, func(v, _ *view) {
@@ -88,19 +96,28 @@ func renderListing(h *binding, kind listingKind, popupAvailable func() bool) {
 					return
 				}
 				n := len(v.sess.rowKeys)
-				if initScroll && (v.sess.parts.Dir != lastDir || v.sess.parts.Query != lastQuery) {
+				changedFilter := initScroll && (v.sess.parts.Dir != lastDir || v.sess.parts.Query != lastQuery)
+				if changedFilter {
 					list.ScrollTo(0, s.Start)
 				} else if initScroll && n > 0 && n < lastCount {
 					if first, _ := list.Visible(); first >= n {
 						list.ScrollTo(n-1, s.End)
 					}
 				}
+				reveal := !initScroll || state.scrollToActive || (state.activeRowManual && (v.sess.activeIdx != lastActive || v.sess.parts.Query != lastQuery))
+				lastActive = v.sess.activeIdx
 				lastDir = v.sess.parts.Dir
 				lastQuery = v.sess.parts.Query
 				lastCount = n
 				initScroll = true
-				if state.scrollToActive && v.sess.activeIdx >= 0 && v.sess.activeIdx < n {
-					list.ScrollTo(v.sess.activeIdx, 0)
+				if reveal && v.sess.activeIdx >= 0 && v.sess.activeIdx < n {
+					// Start a new filter as close to the top as the retained
+					// selection allows, even when the old list was scrolled far down.
+					if changedFilter {
+						list.ScrollTo(v.sess.activeIdx, s.End)
+					} else {
+						list.ScrollTo(v.sess.activeIdx, 0)
+					}
 					state.scrollToActive = false
 				}
 			})
@@ -149,7 +166,7 @@ func renderListing(h *binding, kind listingKind, popupAvailable func() bool) {
 						errMsg:        state.dir.ErrorMessage,
 						createErr:     state.create.Error,
 						createPending: state.create.Pending,
-						canCreate:     state.validateCreateName(creationName(v.sess.parts.Query, v.sess.style), v.sess.style) == pathcore.NameOK,
+						canCreate:     !compact && h.opts.Mode == ModeDirectory && h.opts.CreatePolicy == CreateExplicit && h.canCreate() && state.validateCreateName(creationName(v.sess.parts.Query, v.sess.style), v.sess.style) == pathcore.NameOK,
 						disabled:      v.disabled,
 						hiddenCount:   v.sess.hiddenCount,
 						willCreate:    v.sess.target.WillCreate,
@@ -206,30 +223,31 @@ func noMatchStatus(h *binding, v *view, compact bool) statusCardSpec {
 		pathPreview: sess.parts.FullTarget,
 	}
 	if o.Mode == ModeDirectory && o.CreatePolicy == CreateExplicit {
-		if !compact && !v.disabled && o.OnCreateDirectory != nil && state.validateCreateName(query, sess.style) == pathcore.NameOK {
+		if !compact && !v.disabled && h.canCreate() && state.validateCreateName(query, sess.style) == pathcore.NameOK {
 			spec.detail = i18n.Live(c, "pathPickerCreateExplicitHint")
 			spec.primaryLabel = liveFormatted(c, "pathPickerCreateInlineAction", map[string]any{"name": query})
 			spec.primaryAction = func() {
-				state.BeginCreateFolder(query)
+				if h.canCreate() {
+					state.BeginCreateFolder(query)
+				}
 			}
 		}
 	}
-	if spec.secondAction == nil {
-		spec.secondLabel = i18n.Live(c, "pathPickerClearFilter")
-		spec.secondAction = func() {
-			next := pathcore.WithTrailingSep(sess.parts.Dir, sess.style)
-			state.relativeBaseDir = ""
-			state.inputText = next
-			state.lastInputText = next
-			state.setCaretToEnd(next)
-			h.focus()
-		}
+
+	spec.secondLabel = i18n.Live(c, "pathPickerClearFilter")
+	spec.secondAction = func() {
+		next := pathcore.WithTrailingSep(sess.parts.Dir, sess.style)
+		state.relativeBaseDir = ""
+		state.inputText = next
+		state.lastInputText = next
+		state.setCaretToEnd(next)
+		h.focus()
 	}
 	return spec
 }
 
 func emptyDirectoryStatus(h *binding, v *view, compact bool) statusCardSpec {
-	c, state, o, sess := h.c, h.state, h.opts.Options, &v.sess
+	c, state, sess := h.c, h.state, &v.sess
 	spec := statusCardSpec{
 		icon:  icons.FolderOpen(),
 		tone:  statusToneNeutral,
@@ -242,10 +260,12 @@ func emptyDirectoryStatus(h *binding, v *view, compact bool) statusCardSpec {
 			state.showHidden = true
 			h.focus()
 		}
-	} else if !compact && o.CreatePolicy != CreateForbidden && o.OnCreateDirectory != nil && !v.disabled {
+	} else if !compact && h.canCreate() && !v.disabled {
 		spec.primaryLabel = i18n.Live(c, "pathPickerNewFolder")
 		spec.primaryAction = func() {
-			state.BeginCreateFolder("")
+			if h.canCreate() {
+				state.BeginCreateFolder("")
+			}
 		}
 	}
 	return spec
@@ -278,7 +298,7 @@ func renderDirectoryStatus(h *binding, v *view, compact bool, popupAvailable fun
 		if canGoUp {
 			spec.primaryLabel = i18n.Live(c, "pathPickerGoParent")
 			spec.primaryAction = func() {
-				state.navigateUp(parentPath, sess.parts.Dir, sess.style, true, o.OnLoadDirectory)
+				h.jumpUp(parentPath, sess.parts.Dir, sess.style)
 				h.focus()
 			}
 		}
@@ -316,7 +336,7 @@ func renderDirectoryStatus(h *binding, v *view, compact bool, popupAvailable fun
 			if canGoUp {
 				spec.primaryLabel = i18n.Live(c, "pathPickerGoParent")
 				spec.primaryAction = func() {
-					state.navigateUp(parentPath, sess.parts.Dir, sess.style, true, o.OnLoadDirectory)
+					h.jumpUp(parentPath, sess.parts.Dir, sess.style)
 					h.focus()
 				}
 			}
@@ -335,7 +355,7 @@ func renderDirectoryStatus(h *binding, v *view, compact bool, popupAvailable fun
 			}
 			spec.secondLabel = i18n.Live(c, "pathPickerGoParent")
 			spec.secondAction = func() {
-				state.navigateUp(parentPath, sess.parts.Dir, sess.style, true, o.OnLoadDirectory)
+				h.jumpUp(parentPath, sess.parts.Dir, sess.style)
 				h.focus()
 			}
 		default:
@@ -345,7 +365,7 @@ func renderDirectoryStatus(h *binding, v *view, compact bool, popupAvailable fun
 			if canGoUp {
 				spec.primaryLabel = i18n.Live(c, "pathPickerGoParent")
 				spec.primaryAction = func() {
-					state.navigateUp(parentPath, sess.parts.Dir, sess.style, true, o.OnLoadDirectory)
+					h.jumpUp(parentPath, sess.parts.Dir, sess.style)
 					h.focus()
 				}
 			}
@@ -391,10 +411,10 @@ func directoryRowActions(h *binding, kind listingKind, popupAvailable func() boo
 	o := h.opts.Options
 	compact := kind == completionList
 	avail := popupAvailable
-	if kind == browserList {
+	if !compact {
 		avail = func() bool {
 			v := h.view.Peek()
-			return !state.create.Pending && state.dir.Status == pathcore.LoadReady && pathcore.EqualPath(state.currentDir, v.sess.parts.Dir, v.sess.style)
+			return state.canActivate() && state.dir.Status == pathcore.LoadReady && pathcore.EqualPath(state.currentDir, v.sess.parts.Dir, v.sess.style)
 		}
 	}
 	return rowActions{
@@ -407,7 +427,7 @@ func directoryRowActions(h *binding, kind listingKind, popupAvailable func() boo
 				// and drills into folders in ModeFile; Tab or the trailing
 				// chevron drills into folders while keeping completion open.
 				if o.Mode == ModeFile && item.Entry.IsDir {
-					state.navigateTo(item.Entry.Path, sess.style, true, false, o.OnLoadDirectory)
+					h.jump(item.Entry.Path, sess.style)
 					h.focus()
 					return
 				}
@@ -421,7 +441,7 @@ func directoryRowActions(h *binding, kind listingKind, popupAvailable func() boo
 		},
 		onDrill: func(item rankedItem) {
 			sess := &h.view.Peek().sess
-			state.navigateTo(item.Entry.Path, sess.style, true, false, o.OnLoadDirectory)
+			h.jump(item.Entry.Path, sess.style)
 			h.focus()
 		},
 		onConfirm: func(item rankedItem) {

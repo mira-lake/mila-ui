@@ -39,11 +39,27 @@ func ShouldRevealHidden(showHiddenPref bool, query string) bool {
 // syntax rules and existing sibling names. On POSIX, non-blank names preserve
 // significant spaces so "log" and "log " remain distinct.
 func ValidateEntryName(raw string, existing []string, style Style) NameProblem {
-	if strings.TrimSpace(raw) == "" {
-		return NameEmpty
-	}
 	resolved := ResolveStyle(style)
 	name := CreationName(raw, resolved)
+	if problem := validateSegment(name, resolved); problem != NameOK {
+		return problem
+	}
+	if resolved == StyleWindows && strings.HasSuffix(raw, " ") {
+		return NameReserved
+	}
+	for _, ex := range existing {
+		if equalName(ex, name, resolved) {
+			return NameDuplicate
+		}
+	}
+	return NameOK
+}
+
+// validateSegment checks an already parsed leaf without applying draft trimming.
+func validateSegment(name string, resolved Style) NameProblem {
+	if strings.TrimSpace(name) == "" {
+		return NameEmpty
+	}
 	if name == "." || name == ".." {
 		return NameDotSegment
 	}
@@ -58,13 +74,8 @@ func ValidateEntryName(raw string, existing []string, style Style) NameProblem {
 			}
 		}
 	}
-	if resolved == StyleWindows && (windowsReserved(name) || strings.HasSuffix(raw, " ")) {
+	if resolved == StyleWindows && windowsReserved(name) {
 		return NameReserved
-	}
-	for _, ex := range existing {
-		if equalName(ex, name, resolved) {
-			return NameDuplicate
-		}
 	}
 	return NameOK
 }

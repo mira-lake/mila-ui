@@ -332,8 +332,8 @@ func ResolveTarget(in TargetInput) ResolvedTarget {
 	case LoadNotFound:
 		name := BaseName(parts.FullTarget, style)
 		if !in.FileMode && in.CreatePolicy == CreateAuto && parts.FullTarget != "" &&
-			(parts.Query == "" || ValidateEntryName(parts.Query, nil, style) == NameOK) &&
-			ValidateEntryName(name, nil, style) == NameOK {
+			(parts.Query == "" || validateSegment(parts.Query, style) == NameOK) &&
+			validateSegment(name, style) == NameOK {
 			return ResolvedTarget{
 				Path:       parts.FullTarget,
 				Name:       name,
@@ -407,7 +407,7 @@ func ResolveTarget(in TargetInput) ResolvedTarget {
 		}
 	}
 
-	if !in.FileMode && in.CreatePolicy == CreateAuto && ValidateEntryName(query, nil, style) == NameOK {
+	if !in.FileMode && in.CreatePolicy == CreateAuto && validateSegment(query, style) == NameOK {
 		return ResolvedTarget{
 			Path:       parts.FullTarget,
 			Name:       query,

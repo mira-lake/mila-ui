@@ -6,6 +6,16 @@ import "strings"
 // homePath is supplied and path is inside homePath, the prefix collapses to a
 // single home segment ("~") pointing at homePath.
 func Breadcrumbs(raw, homePath string, style Style) []Segment {
+	return breadcrumbs(raw, homePath, style, false)
+}
+
+// CompactBreadcrumbs keeps the root, an empty gap, the parent of the
+// visible tail, and the last three components when a trail exceeds five.
+func CompactBreadcrumbs(raw, homePath string, style Style) []Segment {
+	return breadcrumbs(raw, homePath, style, true)
+}
+
+func breadcrumbs(raw, homePath string, style Style, compact bool) []Segment {
 	style = ResolveStyle(style, raw, homePath)
 	norm := Normalize(raw, style)
 	if norm == "" {
@@ -39,7 +49,26 @@ func Breadcrumbs(raw, homePath string, style Style) []Segment {
 			}
 		}
 	}
-	segs := make([]Segment, 0, strings.Count(norm[start:], sep)+2)
+	count := strings.Count(norm[start:], sep) + 1
+	if first.Path != "" {
+		count++
+	}
+	if compact && count > 5 {
+		if first.Path == "" {
+			label, _, _ := strings.Cut(norm, sep)
+			first = Segment{Label: label, Path: label}
+		}
+		tail := make([]Segment, 6)
+		tail[0] = first
+		end := len(norm)
+		for i := len(tail) - 1; i >= 2; i-- {
+			pos := strings.LastIndex(norm[:end], sep)
+			tail[i] = Segment{Label: norm[pos+1 : end], Path: norm[:end]}
+			end = pos
+		}
+		return tail
+	}
+	segs := make([]Segment, 0, count)
 	if first.Path != "" {
 		segs = append(segs, first)
 	}

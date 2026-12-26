@@ -5,13 +5,9 @@ import (
 	"unicode"
 )
 
-// Existing paths retain leading spaces. Trim the same suffix on every
-// component so appending a separator cannot change a directory's identity.
+// Only trailing ASCII spaces are ignored in an existing path component.
 func windowsSegment(s string) string {
-	if len(s) > 0 && s[len(s)-1] > ' ' && s[len(s)-1] <= unicode.MaxASCII {
-		return s
-	}
-	return strings.TrimRightFunc(s, unicode.IsSpace)
+	return strings.TrimRight(s, " ")
 }
 
 // windowsRootLen locates an anchor after separator conversion. A UNC path
@@ -105,9 +101,14 @@ func windowsReserved(name string) bool {
 	if strings.HasSuffix(name, ".") || strings.HasSuffix(name, " ") {
 		return true
 	}
+	// Console handles require a full-name match. Other device names
+	// also reserve the base before an extension.
+	if strings.EqualFold(name, "CONIN$") || strings.EqualFold(name, "CONOUT$") {
+		return true
+	}
 	base, _, _ := strings.Cut(name, ".")
-	switch strings.ToUpper(strings.TrimRight(base, " ")) {
-	case "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$",
+	switch strings.ToUpper(windowsSegment(base)) {
+	case "CON", "PRN", "AUX", "NUL",
 		"COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9", "COM¹", "COM²", "COM³",
 		"LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9", "LPT¹", "LPT²", "LPT³":
 		return true
@@ -118,16 +119,19 @@ func windowsReserved(name string) bool {
 // foldWindows chooses one spelling per Unicode simple fold class.
 func foldWindows(norm string) string {
 	return strings.Map(func(r rune) rune {
-		if r > unicode.MaxASCII {
-			first := r
-			for next := unicode.SimpleFold(r); next != r; next = unicode.SimpleFold(next) {
-				first = min(first, next)
-			}
-			r = first
+		if r <= unicode.MaxASCII {
+			return unicode.ToLower(r)
 		}
-		if r >= 'A' && r <= 'Z' {
-			return r + ('a' - 'A')
+		// Choose a lowercase member of the fold class. A singleton such as
+		// dotted capital I must not be mapped outside its class.
+		next := unicode.SimpleFold(r)
+		if next == r {
+			return r
 		}
-		return r
+		first := r
+		for ; next != r; next = unicode.SimpleFold(next) {
+			first = min(first, next)
+		}
+		return unicode.ToLower(first)
 	}, norm)
 }

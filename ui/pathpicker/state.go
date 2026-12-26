@@ -23,6 +23,7 @@ var requestSeq atomic.Uint64
 // background I/O replies back through Window.Update).
 type State struct {
 	currentDir      string
+	initialPath     string
 	relativeBaseDir string
 	inputText       string
 	lastInputText   string
@@ -36,9 +37,7 @@ type State struct {
 	refreshLoader func(LoadRequest)
 	entries       []Entry
 	cache         pathcore.FilterCache
-	ranked        []rankedItem
-	rowKeys       []string
-	rowIndex      map[string]int
+	listing       *listing
 	rankedVer     uint64
 
 	activeRowPath     string
@@ -49,8 +48,10 @@ type State struct {
 	scrollToActive    bool
 
 	// Inline new-folder draft state.
-	create        pathcore.CreateTracker
-	createProblem pathcore.NameProblem
+	createGen         uint64
+	createdHiddenPath string
+	create            pathcore.CreateTracker
+	createProblem     pathcore.NameProblem
 
 	// Popover, dialog, and contextual help coordination.
 	dialogOpen bool
@@ -72,6 +73,7 @@ type State struct {
 	generation uint64
 	mounted    bool
 	revision   *ui.Signal[uint64]
+	derived    *ui.Signal[uint64]
 	done       chan struct{}
 	closed     bool
 }
@@ -81,6 +83,16 @@ func (s *State) version() *ui.Signal[uint64] {
 		s.revision = ui.NewSignal(uint64(0))
 	}
 	return s.revision
+}
+
+// Computed directory and selection changes notify observers without
+// scheduling another pass through the session that computed them.
+func (s *State) observePath() {
+	s.version().Get()
+	if s.derived == nil {
+		s.derived = ui.NewSignal(uint64(0))
+	}
+	s.derived.Get()
 }
 
 func (s *State) changed() {
@@ -98,6 +110,7 @@ func (s *State) stopRead() {
 
 func (s *State) retire() {
 	s.dismissTransient()
+	s.lastHoverPath = ""
 	if s.dir.ActiveLoadReq != 0 {
 		s.invalidateLoad()
 		if s.dir.Status == pathcore.LoadLoading {
@@ -133,11 +146,9 @@ func (s *State) Close() {
 	s.relativeBaseDir = ""
 	s.pendingReturnPath, s.pendingReturnDir = "", ""
 	s.dir.Reset()
-	s.refreshLoader = nil
+	s.initialPath = ""
 	s.entries = nil
-	s.ranked = nil
-	s.rowKeys = nil
-	s.rowIndex = nil
+	s.listing = nil
 	s.rankedVer = 0
 	s.cache.Reset()
 }
@@ -147,7 +158,7 @@ func (s *State) CurrentPath() string {
 	if s == nil {
 		return ""
 	}
-	s.version().Get()
+	s.observePath()
 	return s.currentDir
 }
 
@@ -157,7 +168,7 @@ func (s *State) SelectedPath() string {
 	if s == nil {
 		return ""
 	}
-	s.version().Get()
+	s.observePath()
 	if s.activeRowPath != "" {
 		return s.activeRowPath
 	}
@@ -185,7 +196,9 @@ func (s *State) SetShowHidden(show bool) {
 }
 
 // SetPath updates the picker's current directory and omnibar text without
-// invoking host callbacks. A mounted picker requests a load if the
+// publishing an edit. In a mounted [PathInput], the bound signal owns the
+// text and this method sets only the base for relative or empty input.
+// A mounted picker requests a load if the
 // directory has not yet been loaded. Ignored on a nil or closed State.
 func (s *State) SetPath(raw string) {
 	if s == nil || s.closed {
@@ -197,16 +210,20 @@ func (s *State) SetPath(raw string) {
 		return
 	}
 	defer s.changed()
-	s.style = style
-	s.currentDir = norm
-	s.relativeBaseDir = ""
-	s.inputText = pathcore.WithTrailingSep(norm, style)
-	s.lastInputText = s.inputText
-	s.activeRowPath = ""
-	s.activeRowManual = false
-	s.pendingReturnPath, s.pendingReturnDir = "", ""
-	s.invalidateCreate(true)
-	if !pathcore.EqualPath(s.dir.LoadedDir, norm, style) || (s.dir.ActiveLoadReq != 0 && !pathcore.EqualPath(s.dir.RequestedDir, norm, style)) {
+	if !s.mounted {
+		s.initialPath = raw
+	}
+	s.navigateTo(norm, style, nil, true)
+}
+
+// A pending request can cover the destination even before the first
+// listing exists. Drop only reads and snapshots from another directory.
+func (s *State) discardOtherDirectory(dir string, style pathcore.Style) {
+	current := s.dir.LoadedDir
+	if s.dir.ActiveLoadReq != 0 {
+		current = s.dir.RequestedDir
+	}
+	if current != "" && !pathcore.EqualPath(current, dir, style) {
 		s.stopRead()
 		s.dir.Reset()
 		s.refreshLoader = nil
@@ -226,12 +243,24 @@ func (s *State) Navigate(dir string, load func(LoadRequest)) {
 		return
 	}
 	defer s.changed()
-	s.navigateTo(norm, style, true, false, load)
+	s.initialPath = ""
+	s.navigateTo(norm, style, load, true)
 }
 
 func (s *State) ensureInitialized(o Options, homePath string, shortcuts []Place, isInlineInput bool) pathcore.Style {
 	s.inlineMode = isInlineInput
 	requested := o.PathStyle.toCore()
+	if raw := s.initialPath; raw != "" {
+		s.initialPath = ""
+		if requested != pathcore.StyleAuto && requested != s.style {
+			s.currentDir = pathcore.Normalize(raw, requested)
+			s.discardOtherDirectory(s.currentDir, requested)
+			if !isInlineInput {
+				s.inputText = pathcore.WithTrailingSep(s.currentDir, requested)
+				s.lastInputText = s.inputText
+			}
+		}
+	}
 	style := pathcore.ResolveStyle(requested, s.inputText, s.currentDir, homePath)
 	if requested == pathcore.StyleAuto && style == pathcore.StylePOSIX {
 		for _, p := range shortcuts {
@@ -265,43 +294,25 @@ func (s *State) ensureInitialized(o Options, homePath string, shortcuts []Place,
 	return style
 }
 
-func (s *State) navigateTo(dir string, style pathcore.Style, updateInput bool, forceReload bool, load func(LoadRequest)) {
-	norm := pathcore.Normalize(dir, style)
-	if norm == "" {
-		return
-	}
-	sameDir := pathcore.EqualPath(s.currentDir, norm, style)
-	if !sameDir && s.dir.ActiveLoadReq != 0 && !pathcore.EqualPath(s.dir.RequestedDir, norm, style) {
-		s.invalidateLoad()
-		if s.dir.Status == pathcore.LoadLoading {
-			s.dir.Reset()
-		}
-	}
+func (s *State) navigateTo(norm string, style pathcore.Style, load func(LoadRequest), programmatic bool) {
+	s.discardOtherDirectory(norm, style)
 	s.style = style
 	s.currentDir = norm
 	s.relativeBaseDir = ""
-	s.activeRowPath = ""
-	s.activeRowManual = false
-	s.pendingReturnPath, s.pendingReturnDir = "", ""
-	s.lastHoverPath = ""
+	s.resetSelection()
 	s.invalidateCreate(true)
-	if updateInput {
+	if programmatic && s.mounted && s.inlineMode {
+		s.inputText, s.lastInputText = s.externalValue, s.externalValue
+		s.pendingSelSet = false
+	} else {
 		next := pathcore.WithTrailingSep(norm, style)
 		s.inputText = next
 		s.lastInputText = next
 		s.setCaretToEnd(next)
 	}
 	needHidden := s.showHidden
-	if load != nil && (forceReload || !sameDir || s.dir.NeedsLoad(norm, style, needHidden)) {
-		s.requestDirectory(norm, style, needHidden, forceReload, load)
-	}
-}
-
-func (s *State) navigateUp(parentDir, fromDir string, style pathcore.Style, updateInput bool, load func(LoadRequest)) {
-	s.navigateTo(parentDir, style, updateInput, false, load)
-	if fromDir != "" {
-		s.pendingReturnPath = pathcore.Normalize(fromDir, style)
-		s.pendingReturnDir = s.currentDir
+	if load != nil && s.dir.NeedsLoad(norm, style, needHidden) {
+		s.requestDirectory(norm, style, needHidden, false, load)
 	}
 }
 

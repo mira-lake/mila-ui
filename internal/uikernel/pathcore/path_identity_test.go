@@ -45,8 +45,10 @@ func TestWindowsSegmentSpelling(t *testing.T) {
 	}
 	var c FilterCache
 	c.SetEntries(2, StyleWindows, func(i int) EntryDescriptor { return EntryDescriptor{Name: []string{"data", " data"}[i]} })
-	if got := c.FindSiblingIndex(" data", StyleWindows); got != 1 {
-		t.Errorf("sibling index = %d, want 1", got)
+	for _, q := range []string{" data", " data "} {
+		if got := c.FindSiblingIndex(q, StyleWindows); got != 1 {
+			t.Errorf("sibling index for %q = %d, want 1", q, got)
+		}
 	}
 }
 
@@ -54,6 +56,7 @@ func TestRootRoundTrip(t *testing.T) {
 	for _, tc := range []struct{ root, path, relative string }{
 		{`\`, `\\srv\share\dir`, `\\srv\share\dir`}, {`\`, `\dir`, "dir"},
 		{`\\SRV\share`, `\\srv\share\dir`, "dir"},
+		{"/repo", "/repo/ C:/f", "./ C:/f"},
 		{"/repo", "/repo/~/f", "./~/f"}, {"/repo", "/repo/C:/f", "./C:/f"},
 		{`C:\root`, `C:\root\ foo`, " foo"},
 	} {
@@ -86,6 +89,72 @@ func TestWindowsNamesAndPrefixes(t *testing.T) {
 		prefix := NormalizeDrillPrefix(pair[1]+"/", StyleWindows)
 		if strings.HasPrefix(child, prefix) != EqualPath(pair[0], pair[1], StyleWindows) {
 			t.Errorf("membership disagrees for %q", pair)
+		}
+	}
+}
+
+func TestLowercaseDrillPrefixes(t *testing.T) {
+	for _, dir := range []string{"Über", "Été", "Σ", "Папка"} {
+		prefix := NormalizeDrillPrefix(strings.ToLower(dir)+"/", StyleWindows)
+		child := NormalizeDrillPrefix(dir+`\doc.md`, StyleWindows)
+		if rest, ok := strings.CutPrefix(strings.ToLower(child), prefix); !ok || rest != "doc.md" {
+			t.Errorf("prefix %q did not match %q", prefix, child)
+		}
+	}
+}
+
+func TestPOSIXDriveSpelling(t *testing.T) {
+	for _, raw := range []string{"C:/f", "C:/f/", "./C:/f", "C://f", "C:/a/../f", "C:", "./C:"} {
+		want := "./C:/f"
+		if strings.HasSuffix(raw, ":") {
+			want = "./C:"
+		}
+		if key := CanonicalPathKey(raw, StylePOSIX); key != want || !EqualPath(raw, want, StylePOSIX) || WithTrailingSep(raw, StylePOSIX) != want+"/" {
+			t.Errorf("%q: key %q, want %q", raw, key, want)
+		}
+	}
+	if parent, ok := Parent("C:/f", StylePOSIX); !ok || parent != "./C:" {
+		t.Errorf("parent = %q, %t", parent, ok)
+	}
+}
+
+func TestWindowsUnicodeSpaces(t *testing.T) {
+	for _, suffix := range []string{"\u3000", "\u00a0"} {
+		const root = `C:\work`
+		name := "report" + suffix
+		path := root + `\` + name
+		p := SplitInput(path, "", StyleWindows)
+		if p.Query != name || p.FullTarget != path || Join(root, name, StyleWindows) != path || EqualPath(path, root+`\report`, StyleWindows) {
+			t.Errorf("changed spelling of %q: %+v", path, p)
+		}
+		crumbs := Breadcrumbs(path+`\leaf`, "", StyleWindows)
+		if len(crumbs) != 4 || crumbs[2].Path != path {
+			t.Errorf("crumbs for %q: %+v", path, crumbs)
+		}
+		var c FilterCache
+		read := func(int) EntryDescriptor { return EntryDescriptor{Name: "a.go" + suffix} }
+		c.SetEntries(1, StyleWindows, read)
+		rows, _ := c.Filter(root, FilterOptions{FileMode: true, AllowedExtensions: []string{"go"}}, StyleWindows, 0, nil, read)
+		if len(rows) != 0 {
+			t.Errorf("unexpected extension match with suffix %q", suffix)
+		}
+	}
+}
+
+func TestWindowsCreationSpelling(t *testing.T) {
+	for _, name := range []string{"CONIN$.txt", "conout$.log", "CONıN$"} {
+		if got := ValidateEntryName(name, nil, StyleWindows); got != NameOK {
+			t.Errorf("%q: got %v", name, got)
+		}
+	}
+	if ValidateEntryName(" CON", nil, StyleWindows) != NameReserved {
+		t.Error("inline draft must validate trimmed name")
+	}
+	for _, status := range []LoadStatus{LoadReady, LoadNotFound} {
+		p := SplitInput(`C:\work\ CON`, "", StyleWindows)
+		got := ResolveTarget(TargetInput{Parts: p, Style: p.Style, Status: status, CreatePolicy: CreateAuto})
+		if !got.CanConfirm || !got.WillCreate || got.Name != " CON" || got.Path != p.FullTarget {
+			t.Errorf("status %d: %+v", status, got)
 		}
 	}
 }

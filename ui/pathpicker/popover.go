@@ -24,7 +24,10 @@ func renderPathCompletionPopover(h *binding, anchor ui.Element) {
 	if maxVis <= 0 {
 		maxVis = defaultMaxSuggest
 	}
-	targetHeight := min(popoverMaxHeight, 38+float32(maxVis)*34)
+	const headerAndPadding = 48
+	rowHeight := compactRowHeight + entryRowGap
+	quickHeight := button.Compact.Height() + 11
+	desired := headerAndPadding + float32(maxVis)*rowHeight
 
 	var (
 		curW, curH float32
@@ -33,6 +36,12 @@ func renderPathCompletionPopover(h *binding, anchor ui.Element) {
 		hasRoom    bool
 	)
 	roomKey := func() uint64 {
+		targetHeight := desired
+		v := h.view.Get()
+		if v.sess.parts.Query == "" && (len(v.favorites) > 0 || len(v.recent) > 0) {
+			targetHeight += quickHeight
+		}
+		targetHeight = min(popoverMaxHeight, targetHeight)
 		size := c.Size().Get()
 		r := layout.Bounds().Get()
 		above, below := overlay.VerticalRoom(size.Height, r, 12, 6)
@@ -117,7 +126,7 @@ func renderPathCompletionPopover(h *binding, anchor ui.Element) {
 				})
 				quickKey := ui.NewMemo(func() popoverQuickKey {
 					v := h.view.Get()
-					if v.sess.parts.Query != "" || (len(v.favorites) == 0 && len(v.recent) == 0) {
+					if curH < headerAndPadding+rowHeight+quickHeight || v.sess.parts.Query != "" || (len(v.favorites) == 0 && len(v.recent) == 0) {
 						return popoverQuickKey{}
 					}
 					k := popoverQuickKey{visible: true, style: v.sess.style}
@@ -125,7 +134,7 @@ func renderPathCompletionPopover(h *binding, anchor ui.Element) {
 						if k.count >= 4 {
 							break
 						}
-						k.items[k.count] = quickPlaceKey{label: f.Label, path: f.Path, icon: f.Icon, isFav: true}
+						k.items[k.count] = quickPlaceKey{label: f.Label, branch: f.GitBranch, path: f.Path, icon: f.Icon, isFav: true}
 						k.count++
 					}
 					for _, r := range v.recent {
@@ -140,7 +149,7 @@ func renderPathCompletionPopover(h *binding, anchor ui.Element) {
 							}
 						}
 						if !dup {
-							k.items[k.count] = quickPlaceKey{label: r.Label, path: r.Path, icon: r.Icon, isFav: false}
+							k.items[k.count] = quickPlaceKey{label: r.Label, branch: r.GitBranch, path: r.Path, icon: r.Icon, isFav: false}
 							k.count++
 						}
 					}
@@ -161,10 +170,11 @@ func renderPathCompletionPopover(h *binding, anchor ui.Element) {
 }
 
 type quickPlaceKey struct {
-	label string
-	path  string
-	icon  *ui.SVG
-	isFav bool
+	label  string
+	branch string
+	path   string
+	icon   *ui.SVG
+	isFav  bool
 }
 
 type popoverQuickKey struct {
@@ -178,7 +188,6 @@ func renderPopoverQuickPlaces(h *binding, k popoverQuickKey, popupAvailable func
 	if k.count == 0 {
 		return
 	}
-	state := h.state
 	tokens := h.gate.tokens
 	style := k.style
 
@@ -204,16 +213,12 @@ func renderPopoverQuickPlaces(h *binding, k popoverQuickKey, popupAvailable func
 				}
 				chip := button.Button(label, button.Options{Icon: func() *ui.SVG { return glyph }, Style: button.Style{
 					Variant: button.Neutral, Size: button.Compact, NoTabStop: true,
-				}}).Tooltip(targetPath).KeepFocus()
+				}}).Tooltip(placeTip(targetPath, q.branch)).KeepFocus()
 				h.click(chip, func() {
 					if !popupAvailable() {
 						return
 					}
-					next := pathcore.WithTrailingSep(targetPath, style)
-					state.navigateTo(targetPath, style, false, false, h.opts.OnLoadDirectory)
-					state.inputText = next
-					state.lastInputText = next
-					state.setCaretToEnd(next)
+					h.jump(targetPath, style)
 					h.focus()
 				})
 			}
