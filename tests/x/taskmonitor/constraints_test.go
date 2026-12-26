@@ -194,3 +194,38 @@ func TestDisabledPanelDoesNotRefocusOrRequestFrames(t *testing.T) {
 		t.Fatal("disabled collapse recovered focus or kept requesting frames")
 	}
 }
+
+func TestPanelFocusFollowsReplacedActions(t *testing.T) {
+	for _, tc := range []struct {
+		name, id, want string
+	}{
+		{"anonymous", "", "View output: Build"},
+		{"duplicate", "shared", "Dismiss task: Build"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			job := taskmonitor.Task{ID: tc.id, Title: "Build", CanStop: true, CanOpen: tc.id == "", CanDismiss: true}
+			rows := []taskmonitor.Task{job}
+			if tc.id != "" {
+				rows = append(rows, taskmonitor.Task{ID: tc.id, Title: "Docs", Status: taskmonitor.TaskCompleted, CanDismiss: true})
+			}
+			var st taskmonitor.State
+			tasks := ui.NewSignalFunc(rows, nil)
+			h := testkit.New(t, func() {
+				taskmonitor.Panel(&st, tasks, taskmonitor.Options{Title: prop.Str("Jobs"), OnOpen: func(string) {}, OnStop: func(string) {}, OnDismiss: func(string) {}})
+			}, testkit.WithSize(500, 400), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			h.MustFocus("Stop task: Build")
+			rows[0].Status = taskmonitor.TaskCompleted
+			tasks.Set(rows)
+			h.Frame()
+			h.Frame()
+			if !h.Focused(tc.want) {
+				t.Fatalf("expected focus on %q, disclosure focused=%t", tc.want, h.Focused("Jobs"))
+			}
+			h.Key(0, ui.KeyEscape)
+			if st.Expanded() || !h.Focused("Jobs") {
+				t.Fatal("Escape did not return focus to the disclosure")
+			}
+		})
+	}
+}

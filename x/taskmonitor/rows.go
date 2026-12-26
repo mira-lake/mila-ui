@@ -85,14 +85,15 @@ func (l *taskList) update(tasks []Task) bool {
 		changed := false
 		for i, t := range tasks {
 			old := l.rows[i]
+			if old.task == t {
+				continue
+			}
 			if old.target.nonUnique || old.task.ID != t.ID || old.task.Status != t.Status {
 				l.rebuild(tasks)
 				return true
 			}
-			if old.task != t {
-				l.rows[i] = &rowData{t, old.target}
-				changed = true
-			}
+			l.rows[i] = &rowData{t, old.target}
+			changed = true
 		}
 		return changed
 	}
@@ -211,6 +212,8 @@ func (m *monitor) row(data ui.Reader[*rowData], pop bool, available func() bool)
 			return t.Elapsed
 		}
 		ui.Text(trailing).Tooltip(trailing).Hidden(func() bool { return trailing() == "" }).Style(s.FontFeatures("tnum"), s.MaxWidth(s.Percent(35)), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"), paintutil.MutedCaption(m.tokens)).AccessHidden(true)
+		// A changed fingerprint can replace every action on the same row.
+		var buttons [3]ui.Element
 		mount.KeyedAny(func() any { return data.Get().target }, func(raw any) {
 			target := raw.(taskActionTarget)
 			if target.ambiguous {
@@ -218,13 +221,13 @@ func (m *monitor) row(data ui.Reader[*rowData], pop bool, available func() bool)
 			}
 			enabled := func(a taskAction) bool { return a.callback(task(), m.Options) != nil }
 			ui.Show(func() bool { return enabled(openTask) || enabled(stopTask) || enabled(dismissTask) }, func() {
-				m.rowActions(row, hover, pop, target, task, enabled, available)
+				m.rowActions(row, hover, pop, target, task, enabled, available, &buttons)
 			})
 		})
 	})
 }
 
-func (m *monitor) rowActions(row ui.Element, hover ui.Reader[bool], pop bool, target taskActionTarget, task func() Task, enabled func(taskAction) bool, available func() bool) {
+func (m *monitor) rowActions(row ui.Element, hover ui.Reader[bool], pop bool, target taskActionTarget, task func() Task, enabled func(taskAction) bool, available func() bool, buttons *[3]ui.Element) {
 	const fadeW = 14
 	rtl := rightToLeft(row)
 	actions := ui.Row().Style(s.Position(s.Absolute), s.InsetEnd(0), s.Top(0), s.Bottom(0), s.Align(s.Center), s.Gap(2), s.PaddingStart(fadeW), s.PaddingEnd(4), theme.Style(func(t *theme.Tokens) s.Attr {
@@ -246,12 +249,11 @@ func (m *monitor) rowActions(row ui.Element, hover ui.Reader[bool], pop bool, ta
 		paintRowActionFade(p, r, fadeW, paintutil.PainterColor(p, tok, theme.Composite(tok.Surface.Hover, bg)), rtl.Peek())
 	})
 	actions.Children(func() {
-		var buttons [3]ui.Element
 		add := func(i int, a taskAction, icon *ui.SVG) {
 			ui.Show(func() bool { return enabled(a) }, func() {
 				b := button.IconButton(func() string { return m.actionLabel(a, task().Title) }, icon, m.small()).Style(s.Size(22))
 				if !pop {
-					m.trackActionFocus(&buttons, i, b, available)
+					m.trackActionFocus(buttons, i, b, available)
 				}
 				m.click(b, available, func() {
 					current, ok := target.lookup(readers.UntrackValue(m.rawTasks))
@@ -276,7 +278,9 @@ func (m *monitor) trackActionFocus(buttons *[3]ui.Element, i int, b ui.Element, 
 	focused := false
 	b.OnFocus(func(on bool) { focused = on })
 	ui.OnCleanup(func() {
-		buttons[i] = ui.Element{}
+		if buttons[i] == b {
+			buttons[i] = ui.Element{}
+		}
 		if !focused {
 			return
 		}
