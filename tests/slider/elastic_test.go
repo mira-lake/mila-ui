@@ -863,3 +863,36 @@ func TestElasticSliderCallerHoverMoveAndObserveInputPreserveInternals(t *testing
 		}
 	})
 }
+
+func TestElasticEndpointKeyKeepsPointerRelease(t *testing.T) {
+	for _, tc := range []struct {
+		key, inward ui.Key
+		end, next   float64
+	}{
+		{ui.KeyLeft, ui.KeyRight, 0, 5}, {ui.KeyHome, ui.KeyRight, 0, 5},
+		{ui.KeyRight, ui.KeyLeft, 100, 95}, {ui.KeyEnd, ui.KeyLeft, 100, 95},
+	} {
+		v := ui.NewSignal(50.)
+		commits := 0
+		h := testkit.New(t, func() {
+			slider.ElasticSlider(v, 0, 100, slider.ElasticSliderOptions{Label: prop.Str("Level"), Step: 5, OnCommit: func() { commits++ }})
+		}, testkit.WithSize(400, 100), testkit.WithReduceMotion(true))
+		r := h.MustAccessByRole(ui.RoleSlider, "Level").Bounds
+		p := ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}
+		h.Press(p, 0)
+		p.X = r.X + r.W*float32(tc.end)/100
+		h.MoveTo(p)
+		h.Frame()
+		h.Key(0, tc.key)
+		h.Release(p)
+		h.Frame()
+		if commits != 1 || v.Peek() != tc.end {
+			t.Errorf("key %v release: commits=%d value=%g", tc.key, commits, v.Peek())
+		}
+		h.Key(0, tc.inward)
+		h.Frame()
+		if commits != 2 || v.Peek() != tc.next {
+			t.Errorf("key %v next: commits=%d value=%g", tc.key, commits, v.Peek())
+		}
+	}
+}

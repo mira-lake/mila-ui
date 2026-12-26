@@ -17,7 +17,7 @@ import (
 // AutoSaveSwitchOptions supplies host callbacks for a [PreferenceField][bool].
 // OnSave runs only after an explicit toggle or retry; the host performs
 // persistence and delivers the detached original request to field.Receive.
-// OnCheck reconciles that same unknown request; it must not replay the write.
+// OnCheck reconciles an unknown result without replaying the write.
 // Direct mutations to exported fields on [PreferenceField] (such as Known,
 // ReadOnly, State, or Detail) become visible reactively after calling
 // field.Refresh().
@@ -34,7 +34,11 @@ type AutoSaveSwitchOptions struct {
 	Card bool
 	// OnSave handles explicit toggle or retry persistence requests; nil locks editing.
 	OnSave func(PreferenceChange)
-	// OnCheck reconciles an unknown in-flight request without replaying the write.
+	// OnCheck asks the host to check persisted state. For a pending request,
+	// pass the result and the original token to field.Receive. A zero token
+	// means there is no pending request, as when the host set SaveUnknown
+	// without calling Begin. In that case set the result on the field
+	// directly and call field.Refresh().
 	OnCheck func(PreferenceRequest)
 }
 
@@ -83,18 +87,16 @@ func AutoSaveSwitch(field *PreferenceField[bool], o AutoSaveSwitchOptions) ui.El
 		return field.ReadOnly || field.Closed() || o.OnSave == nil
 	}
 
-	send := func(requireRetryState bool) {
-		if !alive || isRootDisabledSync() || fieldLocked() || o.OnSave == nil || !field.Known ||
-			field.State == status.Saving || field.State == status.SaveUnknown {
-			return
-		}
-		if requireRetryState && field.State != status.SaveFailed && field.State != status.Unsaved {
-			return
-		}
+	canEdit := func() bool {
+		return field.Known && !fieldLocked() && field.State != status.Saving && field.State != status.SaveUnknown
+	}
+	send := func() {
 		// A new request must not display a prior attempt's error or success detail.
 		field.Detail = ""
 		change := field.Begin("save")
-		o.OnSave(change)
+		if change.Request != 0 {
+			o.OnSave(change)
+		}
 		field.Refresh()
 	}
 
@@ -105,12 +107,12 @@ func AutoSaveSwitch(field *PreferenceField[bool], o AutoSaveSwitchOptions) ui.El
 	) {
 		blocked := mount.GuardTargetRelease(btn, func() func() bool {
 			okAtPress := alive && !isRootDisabledSync() && eligible()
-			ver := field.Version
+			ver, value := field.Version, field.Value
 			req := field.PendingRequest()
 			st := field.State
 			return func() bool {
 				return okAtPress &&
-					field.Version == ver &&
+					field.Version == ver && field.Value == value &&
 					field.PendingRequest() == req &&
 					field.State == st
 			}
@@ -172,15 +174,14 @@ func AutoSaveSwitch(field *PreferenceField[bool], o AutoSaveSwitchOptions) ui.El
 			)
 			rowSwitch.Disabled(rowDisabled.Get)
 			rowSwitch.OnChange(func() {
-				if !alive || isRootDisabledSync() || fieldLocked() ||
-					field.State == status.Saving || field.State == status.SaveUnknown {
+				if !alive || isRootDisabledSync() || !canEdit() {
 					if alive && boundSig.Peek() != field.Value {
 						boundSig.Set(field.Value)
 					}
 					return
 				}
 				field.Edit(boundSig.Peek())
-				send(false)
+				send()
 			})
 
 			readState := func() status.SaveState {
@@ -208,19 +209,13 @@ func AutoSaveSwitch(field *PreferenceField[bool], o AutoSaveSwitchOptions) ui.El
 				_ = field.Revision()
 				return field.State == status.SaveFailed || field.State == status.Unsaved
 			}, func() {
-				retryDis := ui.NewMemo(func() bool {
-					_ = field.Revision()
-					return fieldLocked()
-				})
 				retryBtn := button.Button(
 					i18n.Live(c, "switchRetry"),
 					button.Options{Style: button.Style{Size: button.Small}},
-				).Disabled(retryDis.Get).Style(s.AlignSelf(s.Start))
+				).Disabled(rowDisabled.Get).Style(s.AlignSelf(s.Start))
 				bindRecoveryAction(retryBtn, func() bool {
-					return !fieldLocked() && field.Known && (field.State == status.SaveFailed || field.State == status.Unsaved)
-				}, func() {
-					send(true)
-				})
+					return canEdit() && (field.State == status.SaveFailed || field.State == status.Unsaved)
+				}, send)
 			})
 
 			if o.OnCheck != nil {

@@ -38,7 +38,6 @@ type WorkbenchBoundsInput struct {
 // WorkbenchBounds stores sanitized effective pane bounds, caps, and collapse
 // thresholds resolved for a specific container width.
 type WorkbenchBounds struct {
-	Custom         bool
 	NavMin         float32
 	NavStaticMax   float32
 	NavCap         float32
@@ -71,14 +70,11 @@ func (a WorkbenchAlloc) SeamPositions() (navSeamX, toolSeamX float32) {
 // BoundedAlloc combines resolved pane allocations with live drag bounds and
 // independent fitted widths for bounded workbench and shell layouts.
 type BoundedAlloc struct {
-	Alloc                  WorkbenchAlloc
-	AShown, CShown         float32
-	ADragMin, ADragMax     float32
-	CDragMin, CDragMax     float32
-	NavMin, NavStaticMax   float32
-	ToolMin, ToolStaticMax float32
-	NavIndependentFitted   float32
-	ToolIndependentFitted  float32
+	Alloc                 WorkbenchAlloc
+	ADragMin, ADragMax    float32
+	CDragMin, CDragMax    float32
+	NavIndependentFitted  float32
+	ToolIndependentFitted float32
 }
 
 func resolveWorkbenchBounds(width, nativeMin float32, o WorkbenchBoundsInput) WorkbenchBounds {
@@ -94,10 +90,6 @@ func resolveWorkbenchBounds(width, nativeMin float32, o WorkbenchBoundsInput) Wo
 	convMinIn := kernelbase.ClampNonNeg32(o.ConversationMin)
 	navCollapseIn := kernelbase.ClampNonNeg32(o.NavigationCollapseThreshold)
 	toolCollapseIn := kernelbase.ClampNonNeg32(o.ToolCollapseThreshold)
-
-	custom := navMinIn > 0 || navMaxIn > 0 || (navRatio > 0 && navRatio < 1) ||
-		toolMinIn > 0 || toolMaxIn > 0 || (toolRatio > 0 && toolRatio < 1) ||
-		convMinIn > 0 || o.DragCollapse
 
 	navMin := max(nativeMin, navMinIn)
 	toolMin := max(nativeMin, toolMinIn)
@@ -142,7 +134,6 @@ func resolveWorkbenchBounds(width, nativeMin float32, o WorkbenchBoundsInput) Wo
 	toolCollapseAt = min(toolCollapseAt, toolMin)
 
 	return WorkbenchBounds{
-		Custom:         custom,
 		NavMin:         navMin,
 		NavStaticMax:   navStaticMax,
 		NavCap:         navCap,
@@ -177,8 +168,6 @@ func computeBoundedAlloc(width, nativeMin float32, showA, showC bool, navSaved f
 	toolMin := max(nativeMin, kernelbase.ClampNonNeg32(b.ToolMin))
 	toolCap := max(toolMin, kernelbase.ClampNonNeg32(b.ToolCap))
 	convMin := max(nativeMin, kernelbase.ClampNonNeg32(b.ConvMin))
-	navStaticMax := kernelbase.ClampNonNeg32(b.NavStaticMax)
-	toolStaticMax := kernelbase.ClampNonNeg32(b.ToolStaticMax)
 
 	panes := 1
 	if showA {
@@ -206,9 +195,6 @@ func computeBoundedAlloc(width, nativeMin float32, showA, showC bool, navSaved f
 				AW: aw, BW: bw, CW: cw,
 				Draggable: false, ShowA: showA, ShowC: showC,
 			},
-			AShown: aw, CShown: cw,
-			NavMin: navMin, NavStaticMax: navStaticMax,
-			ToolMin: toolMin, ToolStaticMax: toolStaticMax,
 			NavIndependentFitted:  navInd,
 			ToolIndependentFitted: toolInd,
 		}
@@ -308,11 +294,8 @@ func computeBoundedAlloc(width, nativeMin float32, showA, showC bool, navSaved f
 			AW: aw, AGap: aGap, BW: bw, CGap: cGap, CW: cw,
 			Draggable: true, ShowA: showA, ShowC: showC,
 		},
-		AShown: aShown, CShown: cShown,
 		ADragMin: aDragMin, ADragMax: aDragMax,
 		CDragMin: cDragMin, CDragMax: cDragMax,
-		NavMin: navMin, NavStaticMax: navStaticMax,
-		ToolMin: toolMin, ToolStaticMax: toolStaticMax,
 		NavIndependentFitted:  navInd,
 		ToolIndependentFitted: toolInd,
 	}

@@ -56,14 +56,10 @@ func mountSubNavPillUnderlay(m *subNavMount) {
 			if moved {
 				m.postTarget(true)
 			}
-		case moved || resized:
-			m.pill.target = curTarget
-			m.pill.deckSize = [2]float32{curDeck.W, curDeck.H}
-			if m.canAnimatePillWith(p.Disabled()) {
-				m.postTarget(false)
-			}
-		default:
-			drawRel = m.pill.peek()
+		case (moved || resized) && m.canAnimatePillWith(p.Disabled()):
+			// When settled, paint the measured bounds directly. Refresh the
+			// springs only when a future selection can animate from here.
+			m.postTarget(false)
 		}
 		if drawRel.W <= 0 || drawRel.H <= 0 {
 			return
@@ -128,6 +124,11 @@ func (m *subNavMount) markTabBlurred(itemID string) {
 		return
 	}
 	m.focusedTabID = ""
+	// A normal blur may be followed by an outside action removing this tab.
+	// Recover only when removal or disablement caused the blur itself.
+	if it, ok := m.snapMemo.Peek().byID[itemID]; ok && !it.Disabled {
+		return
+	}
 	m.prevFocusedTabID = itemID
 	m.justLostListFocus = true
 	if c := m.cWeak.Value(); c != nil {
@@ -161,7 +162,7 @@ func bindSubNavWatchers(m *subNavMount, rootSize ui.Reader[ui.Size]) {
 				hadFocus = true
 			}
 		}
-		if nextID != "" && lastTabID != "" && lastTabID != nextID && m.o.Scroll == nil {
+		if nextID != "" && lastTabID != "" && lastTabID != nextID && m.wrapPanelScroll && m.o.Scroll == nil {
 			m.panelScroll.ScrollTo(0, 0)
 		}
 		if nextID != "" {
@@ -192,10 +193,15 @@ func bindSubNavWatchers(m *subNavMount, rootSize ui.Reader[ui.Size]) {
 	// Layout/order/resize changes (excluding pure selection changes): snap pill
 	// and reveal active tab after the new layout settles.
 	layoutInit := false
-	readers.WatchUint64(func() uint64 {
-		sz := rootSize.Get()
-		return hashSubNavLayout(m.isVert(), m.direction.Get(), m.snapMemo.Get().keys, math.Round(float64(sz.Width)), math.Round(float64(sz.Height)))
-	}, func(_, _ uint64) {
+	type layout struct {
+		size      ui.Size
+		vertical  bool
+		direction ui.Direction
+		snap      *subNavItemSnap
+	}
+	readers.WatchChange(func() any {
+		return layout{rootSize.Get(), m.isVert(), m.direction.Get(), m.snapMemo.Get()}
+	}, func() {
 		if !layoutInit {
 			layoutInit = true
 			return
@@ -221,14 +227,8 @@ func bindSubNavWatchers(m *subNavMount, rootSize ui.Reader[ui.Size]) {
 	canAnimate := func() bool {
 		dis := m.hostDisabled.Get()
 		red := m.reduced.Get()
-		hid := m.winHidden.Get()
-		act := m.winActive.Get()
-		vis := m.rootInView.Get()
-		dVis := true
-		if m.deckInView != nil {
-			dVis = m.deckInView.Get()
-		}
-		return !dis && !red && !hid && act && vis && dVis
+		a := m.rootGate.Get()
+		return !dis && !red && !a.Hidden && !a.Inactive && a.InView && (m.deckGate == nil || m.deckGate.Get().InView)
 	}
 	ui.Watch(canAnimate, func(ok, _ bool) {
 		if !ok && m.pill.animating() {
@@ -239,30 +239,6 @@ func bindSubNavWatchers(m *subNavMount, rootSize ui.Reader[ui.Size]) {
 			}
 		}
 	})
-}
-
-func hashSubNavLayout(vert bool, dir ui.Direction, keys []string, w, h float64) uint64 {
-	var sum uint64 = 14695981039346656037
-	mix := func(v uint64) {
-		sum ^= v
-		sum *= 1099511628211
-	}
-	if vert {
-		mix(1)
-	} else {
-		mix(0)
-	}
-	mix(uint64(dir) + 2)
-	mix(math.Float64bits(w))
-	mix(math.Float64bits(h))
-	mix(uint64(len(keys)))
-	for _, k := range keys {
-		for i := 0; i < len(k); i++ {
-			mix(uint64(k[i]))
-		}
-		mix(0xff)
-	}
-	return sum
 }
 
 // The four springs repaint one passive canvas without invalidating layout.
@@ -353,10 +329,16 @@ func bindPanelFade(sc ui.Element, scroll *ui.ScrollState, observe func(ui.Elemen
 }
 
 func renderSubNavTab(m *subNavMount, itemID string) {
-	itemMemo := ui.NewMemoFunc(func() *SubNavItem {
+	// Keep a detached copy so a tab cannot retain an older list snapshot.
+	var current *SubNavItem
+	itemMemo := ui.NewMemo(func() *SubNavItem {
 		item := m.snapMemo.Get().byID[itemID]
-		return &item
-	}, func(a, b *SubNavItem) bool { return *a == *b })
+		if current == nil || *current != item {
+			next := item
+			current = &next
+		}
+		return current
+	})
 	itemDisabled := func() bool { return itemMemo.Get().Disabled }
 	disabled := func() bool { return m.hostDisabled.Get() || itemDisabled() }
 	activeMemo := ui.NewMemo(func() bool {
@@ -654,10 +636,10 @@ func bindSubNavTabOverlay(
 
 	blocked := mount.GuardSelfRelease(tab)
 	tab.OnClick(func() {
-		if blocked() {
+		if blocked() || m.hostDisabled.syncNow() {
 			return
 		}
-		m.selectByID(itemID, true)
+		m.selectByID(itemID)
 	})
 }
 

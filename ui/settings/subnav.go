@@ -7,6 +7,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -133,13 +134,19 @@ func SubNavLayout[V ui.ListValue[SubNavItem]](activeID *ui.Signal[string], items
 
 func mountSubNav(activeID *ui.Signal[string], source readers.List[SubNavItem], o SubNavOptions, content func(string)) ui.Element {
 	c := ui.Current()
-	snapMemo := ui.NewMemoFunc(func() *subNavItemSnap {
+	var previous *subNavItemSnap
+	snapMemo := ui.NewMemo(func() *subNavItemSnap {
 		items := source.Static
 		if source.Live != nil {
-			items = slices.Clone(source.Live())
+			items = source.Live()
+			if previous != nil && slices.Equal(items, previous.items) {
+				return previous
+			}
+			items = slices.Clone(items)
 		}
-		return buildSubNavSnap(items)
-	}, func(a, b *subNavItemSnap) bool { return slices.Equal(a.items, b.items) })
+		previous = buildSubNavSnap(items)
+		return previous
+	})
 
 	activeSig := activeID
 	if activeSig == nil {
@@ -169,12 +176,13 @@ func mountSubNav(activeID *ui.Signal[string], source readers.List[SubNavItem], o
 	// Seed empty activeID signal with first enabled item without overwriting
 	// an explicit missing/disabled caller ID (fallback display semantics).
 	readers.WatchString(func() string {
-		return activeSig.Get() + "\x00" + resolvedIDMemo.Get()
-	}, func(_, _ string) {
-		if activeSig.Peek() == "" {
-			if resolved := resolvedIDMemo.Peek(); resolved != "" {
-				activeSig.Set(resolved)
-			}
+		if activeSig.Get() == "" {
+			return resolvedIDMemo.Get()
+		}
+		return ""
+	}, func(id, _ string) {
+		if id != "" && activeSig.Peek() == "" {
+			activeSig.Set(id)
 		}
 	})
 
@@ -183,7 +191,7 @@ func mountSubNav(activeID *ui.Signal[string], source readers.List[SubNavItem], o
 	isCard := o.Orientation != SubNavVertical && o.Style == SubNavStyleCard
 
 	panelScroll := o.Scroll
-	if panelScroll == nil {
+	if wrapPanelScroll && panelScroll == nil {
 		panelScroll = ui.NewScrollState()
 	}
 
@@ -217,11 +225,11 @@ func mountSubNav(activeID *ui.Signal[string], source readers.List[SubNavItem], o
 		bounded:         bounded,
 		wrapPanelScroll: wrapPanelScroll,
 		panelScroll:     panelScroll,
-		navScroll:       ui.NewScrollState(),
-		content:         content,
-		tabEls:          make(map[string]ui.Element),
-		pill:            newSubNavPill(),
-		alive:           true,
+
+		content: content,
+		tabEls:  make(map[string]ui.Element),
+		pill:    newSubNavPill(),
+		alive:   true,
 	})
 	return root
 }
@@ -260,18 +268,15 @@ type subNavMount struct {
 	bounded         bool
 	wrapPanelScroll bool
 	panelScroll     *ui.ScrollState
-	navScroll       *ui.ScrollState
-	content         func(string)
+
+	content func(string)
 
 	isAuto             bool
 	staticVert         bool
 	effectiveWidthMemo *ui.Memo[float32]
 	verticalMemo       *ui.Memo[bool]
 
-	rootInView ui.Reader[bool]
-	deckInView ui.Reader[bool]
-	winHidden  ui.Reader[bool]
-	winActive  ui.Reader[bool]
+	rootGate, deckGate *overlay.AvailabilityGate
 
 	tabEls            map[string]ui.Element
 	listEl            ui.Element
@@ -309,10 +314,11 @@ func (m *subNavMount) railMetrics() (float32, float32) {
 }
 
 func (m *subNavMount) canAnimatePillWith(disabled bool) bool {
-	if disabled || m.reduced.Peek() || m.winHidden.Peek() || !m.winActive.Peek() || !m.rootInView.Peek() {
+	a := m.rootGate.Peek()
+	if disabled || m.reduced.Peek() || a.Hidden || a.Inactive || !a.InView {
 		return false
 	}
-	if m.deckInView != nil && !m.deckInView.Peek() {
+	if m.deckGate != nil && !m.deckGate.Peek().InView {
 		return false
 	}
 	return true
@@ -357,19 +363,8 @@ func (m *subNavMount) postTarget(animate bool) {
 	})
 }
 
-func (m *subNavMount) selectByID(nextID string, moveFocus bool) {
-	if nextID == "" || m.hostDisabled.syncNow() {
-		return
-	}
-	its := m.snapMemo.Peek().items
-	found := false
-	for _, it := range its {
-		if it.ID == nextID && !it.Disabled {
-			found = true
-			break
-		}
-	}
-	if !found {
+func (m *subNavMount) selectByID(nextID string) {
+	if it, ok := m.snapMemo.Peek().byID[nextID]; !ok || it.Disabled || nextID == "" {
 		return
 	}
 	if m.activeSig.Peek() != nextID {
@@ -379,14 +374,12 @@ func (m *subNavMount) selectByID(nextID string, moveFocus bool) {
 		}
 	}
 	// Resolve again in case OnChange disabled or reordered items synchronously.
-	targetID := nextID
-	if idx := resolveSubNavIndex(m.activeSig.Peek(), m.snapMemo.Peek().items); idx >= 0 {
-		targetID = m.snapMemo.Peek().items[idx].ID
+	targetID := m.resolvedIDMemo.Peek()
+	if !m.alive || targetID == "" {
+		return
 	}
 	if tab, ok := m.tabEls[targetID]; ok && tab.Valid() {
-		if moveFocus {
-			tab.Focus()
-		}
+		tab.Focus()
 		if m.bounded {
 			tab.ScrollIntoView(ui.ScrollIntoViewOptions{})
 		}
@@ -413,9 +406,7 @@ func renderDefaultSubNav(c *ui.Context, m *subNavMount) {
 	}
 	m.direction = mount.WatchDirection(c, m.root)
 	m.reduced = motion.Reduced()
-	m.rootInView = m.root.InView(ui.InViewOptions{})
-	m.winHidden = c.WindowHidden()
-	m.winActive = c.WindowActive()
+	m.rootGate = overlay.TrackAvailability(m.root, nil, nil)
 	ui.OnCleanup(func() {
 		m.alive = false
 		m.root = ui.Element{}
@@ -473,7 +464,7 @@ func subNavHorizFrameStyle(bounded bool) s.Attr {
 func mountSubNavFrame(m *subNavMount) {
 	var navFrame ui.Element
 	if m.bounded {
-		navFrame = ui.ScrollView().TrackScroll(m.navScroll)
+		navFrame = ui.ScrollView()
 	} else {
 		navFrame = ui.Column()
 	}
@@ -559,7 +550,7 @@ func mountSubNavDeck(m *subNavMount) {
 	tray.Children(func() {
 		deck := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true))
 		m.deckEl = deck
-		m.deckInView = deck.InView(ui.InViewOptions{})
+		m.deckGate = overlay.TrackAvailability(deck, nil, nil)
 
 		deck.Children(func() {
 			mountSubNavPillUnderlay(m)
@@ -616,16 +607,11 @@ func handleSubNavKey(m *subNavMount, k ui.KeyEvent) bool {
 	if len(its) == 0 {
 		return false
 	}
-	curIdx := -1
-	for i, it := range its {
-		if el, ok := m.tabEls[it.ID]; ok && el.Valid() && ui.Untrack(el.Focused) {
-			curIdx = i
-			break
-		}
+	current := m.focusedTabID
+	if current == "" {
+		current = m.activeSig.Peek()
 	}
-	if curIdx < 0 {
-		curIdx = resolveSubNavIndex(m.activeSig.Peek(), its)
-	}
+	curIdx := resolveSubNavIndex(current, its)
 	if curIdx < 0 {
 		return false
 	}
@@ -668,7 +654,7 @@ func handleSubNavKey(m *subNavMount, k ui.KeyEvent) bool {
 	if targetIdx < 0 || targetIdx >= len(its) {
 		return false
 	}
-	m.selectByID(its[targetIdx].ID, true)
+	m.selectByID(its[targetIdx].ID)
 	return true
 }
 
