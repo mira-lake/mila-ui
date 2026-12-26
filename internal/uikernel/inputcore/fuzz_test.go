@@ -137,6 +137,10 @@ func FuzzDecimalParseFormatStepClamp(f *testing.F) {
 				t.Fatalf("parseExactDecimalInto(%q, %d) = %v, oracle = %v", raw, scale, gotInt, wantInt)
 			}
 			formatted, _ := formatExactDecimalCached(nil, gotInt, scale, "")
+			d, _ := scanDecimal(raw, scale)
+			if text := d.canonical(raw, scale); text != formatted {
+				t.Fatalf("canonical(%q, %d) = %q, want %q", raw, scale, text, formatted)
+			}
 			if strings.HasPrefix(formatted, "-0") && (formatted == "-0" || strings.Trim(formatted[2:], ".0") == "") {
 				t.Fatalf("negative zero formatted as %q", formatted)
 			}
@@ -187,7 +191,7 @@ func FuzzDecimalParseFormatStepClamp(f *testing.F) {
 
 		st.AdoptHost(raw)
 		if lo, hi, now, ok := st.Range(); ok {
-			if math.IsNaN(lo) || math.IsNaN(hi) || math.IsNaN(now) || math.IsInf(now, 0) {
+			if math.IsNaN(lo) || math.IsNaN(hi) || math.IsNaN(now) || math.IsInf(lo, 0) || math.IsInf(hi, 0) || math.IsInf(now, 0) {
 				t.Fatalf("Range exposed NaN/Inf: (%v, %v, %v)", lo, hi, now)
 			}
 		}
@@ -315,7 +319,7 @@ func FuzzCodeStateMachine(f *testing.F) {
 				prev := cells[slot]
 				cells[slot] = editText
 				shadow[slot] = editText
-				res := ApplyCodeCellChange(cells, slot, prev, opts, op&8 != 0)
+				res := ApplyCodeCellChange(cells, slot, prev, opts, op&8 != 0, 0)
 
 				norm, ok := oracleNormalizeUnbounded(editText, alpha, upper)
 				var wRes CodeChangeResult
@@ -1183,7 +1187,7 @@ func runNumberShadowSequence(t *testing.T, ops []byte, x0, x1 float32, draftText
 		}
 
 		if lo, hi, now, ok := st.Range(); ok {
-			if math.IsNaN(lo) || math.IsNaN(hi) || math.IsNaN(now) || lo > hi {
+			if math.IsNaN(lo) || math.IsNaN(hi) || math.IsNaN(now) || math.IsInf(lo, 0) || math.IsInf(hi, 0) || math.IsInf(now, 0) || lo > hi {
 				t.Fatalf("corrupted Range (%v, %v, %v)", lo, hi, now)
 			}
 		}

@@ -245,7 +245,6 @@ func (a *numberActions) bindEditor(
 				a.blurProbe.Repaint()
 			}
 		}
-		b.core.SetWasEditorFocused(now)
 	})
 	return keys
 }

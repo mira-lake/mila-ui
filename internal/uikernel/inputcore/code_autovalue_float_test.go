@@ -123,44 +123,44 @@ func TestCodeNormalizationDistributionAndIME(t *testing.T) {
 
 		// Occupied final cell prefix & suffix stripping.
 		finalCells := []string{"4", "8", "2", "765"}
-		res := ApplyCodeCellChange(finalCells, 3, "7", CodeOptions{}, true)
+		res := ApplyCodeCellChange(finalCells, 3, "7", CodeOptions{}, true, 0)
 		if !slices.Equal(finalCells, []string{"4", "8", "2", "6"}) || !res.Distributed || res.FocusTarget != 3 || !res.Reselect {
 			t.Fatalf("prefix-strip final cell = cells:%q res:%+v", finalCells, res)
 		}
 		finalCells = []string{"4", "8", "2", "67"}
-		res = ApplyCodeCellChange(finalCells, 3, "7", CodeOptions{}, true)
+		res = ApplyCodeCellChange(finalCells, 3, "7", CodeOptions{}, true, 0)
 		if !slices.Equal(finalCells, []string{"4", "8", "2", "6"}) || !res.Distributed {
 			t.Fatalf("suffix-strip final cell = cells:%q res:%+v", finalCells, res)
 		}
 		// Oversized multi-char edit on final cell (> len(cells)+len(prevVal)).
 		finalCells = []string{"4", "8", "2", "7" + strings.Repeat("9", 5000)}
-		res = ApplyCodeCellChange(finalCells, 3, "7", CodeOptions{}, true)
+		res = ApplyCodeCellChange(finalCells, 3, "7", CodeOptions{}, true, 0)
 		if !slices.Equal(finalCells, []string{"9", "9", "9", "9"}) || !res.Distributed {
 			t.Fatalf("oversized final cell = cells:%q res:%+v", finalCells, res)
 		}
 		// Invalid edit restores prevVal when longer, clears otherwise.
 		badCells := []string{"4!", ""}
-		res = ApplyCodeCellChange(badCells, 0, "4", CodeOptions{}, true)
+		res = ApplyCodeCellChange(badCells, 0, "4", CodeOptions{}, true, 0)
 		if badCells[0] != "4" || res.FocusTarget != -1 {
 			t.Fatalf("invalid longer did not restore prevVal: %q", badCells)
 		}
 		badCells[0] = "!"
-		_ = ApplyCodeCellChange(badCells, 0, "4", CodeOptions{}, true)
+		_ = ApplyCodeCellChange(badCells, 0, "4", CodeOptions{}, true, 0)
 		if badCells[0] != "" {
 			t.Fatalf("invalid non-longer did not clear: %q", badCells)
 		}
 		// Single valid char advances when focused.
 		goodCells := []string{"a", ""}
-		res = ApplyCodeCellChange(goodCells, 0, "", CodeOptions{Uppercase: true}, true)
+		res = ApplyCodeCellChange(goodCells, 0, "", CodeOptions{Uppercase: true}, true, 0)
 		if goodCells[0] != "A" || res.FocusTarget != 1 || res.Distributed {
 			t.Fatalf("single char advance = cells:%q res:%+v", goodCells, res)
 		}
 		// Out-of-bounds index and multi-char prevVal matching entire normalized string.
-		if res := ApplyCodeCellChange(goodCells, 9, "", CodeOptions{}, true); res.FocusTarget != -1 {
+		if res := ApplyCodeCellChange(goodCells, 9, "", CodeOptions{}, true, 0); res.FocusTarget != -1 {
 			t.Fatalf("OOB ApplyCodeCellChange = %+v", res)
 		}
 		dupFinal := []string{"1", "22"}
-		_ = ApplyCodeCellChange(dupFinal, 1, "22", CodeOptions{}, true)
+		_ = ApplyCodeCellChange(dupFinal, 1, "22", CodeOptions{}, true, 0)
 		if dupFinal[0] != "2" || dupFinal[1] != "2" {
 			t.Fatalf("matching multi-char prevVal on final cell = %q", dupFinal)
 		}
@@ -241,7 +241,6 @@ func TestAutoValueStateLifecycle(t *testing.T) {
 		t.Fatalf("custom ApplyDraftChange = (%q, %v, %v)", next, ch, valid)
 	}
 	// Focus tracking during edit.
-	st.SetWasEditorFocused(true)
 	if !st.Editing() {
 		t.Fatal("expected editor active")
 	}
@@ -580,7 +579,7 @@ func TestCodeAndFloatHotPathsZeroAllocs(t *testing.T) {
 
 	checkZero("ApplyCodeCellChange(single ASCII)", func() {
 		cells[0] = "a"
-		sinkCodeChgRes = ApplyCodeCellChange(cells, 0, "", CodeOptions{Uppercase: true}, true)
+		sinkCodeChgRes = ApplyCodeCellChange(cells, 0, "", CodeOptions{Uppercase: true}, true, 0)
 	})
 	if cells[0] != "A" || sinkCodeChgRes.FocusTarget != 1 || sinkCodeChgRes.Distributed {
 		t.Fatalf("ApplyCodeCellChange sink = (%+v, cell0=%q)", sinkCodeChgRes, cells[0])

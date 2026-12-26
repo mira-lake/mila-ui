@@ -99,7 +99,6 @@ type codeSession struct {
 	rtl      ui.Reader[bool]
 	alive    *bool
 
-	pasteQueue inputcore.CodePasteQueue
 	cellInputs map[int]*ui.TextInputElement
 	cellLast   map[int]string
 	focusedIdx int
@@ -141,7 +140,7 @@ func (cs *codeSession) distribute(code string, at int) {
 	if len(cells) == 0 {
 		return
 	}
-	target, reselect := inputcore.DistributeCode(cells, code, at, cs.focusedIdx)
+	target, reselect := inputcore.PasteCode(cells, code, at, cs.focusedIdx, cs.coreOpts)
 	if target < 0 {
 		return
 	}
@@ -270,6 +269,9 @@ func (cs *codeSession) bindCellEvents(i int, cellSig *ui.Signal[string], cellIn 
 	var lastUserEditVer uint64
 	var deferredVal string
 	var deferredVer uint64
+	// Capture text inserted at offset zero before the native edit moves
+	// the caret. Carry its length with the matching deferred edit.
+	var leadingBytes, deferredLeading int
 	hasDeferred := false
 
 	// Track external programmatic mutations to cellSig (including while
@@ -283,7 +285,7 @@ func (cs *codeSession) bindCellEvents(i int, cellSig *ui.Signal[string], cellIn 
 		}
 	})
 
-	applyCellEdit := func(expectedVer uint64) {
+	applyCellEdit := func(expectedVer uint64, leading int) {
 		if !*cs.alive || cs.disabled.Peek() || cs.readOnly.Peek() {
 			return
 		}
@@ -299,7 +301,7 @@ func (cs *codeSession) bindCellEvents(i int, cellSig *ui.Signal[string], cellIn 
 		}
 		prevVal := cs.cellLast[i]
 		cells := cs.st.peekCells()
-		res := inputcore.ApplyCodeCellChange(cells, i, prevVal, cs.coreOpts, stillFocused)
+		res := inputcore.ApplyCodeCellChange(cells, i, prevVal, cs.coreOpts, stillFocused, leading)
 		cs.st.writeCells(cells)
 		cs.syncLastVals()
 		if stillFocused && res.FocusTarget >= 0 {
@@ -311,8 +313,12 @@ func (cs *codeSession) bindCellEvents(i int, cellSig *ui.Signal[string], cellIn 
 		if !*cs.alive {
 			return
 		}
+		leadingBytes = 0
 		hadPreedit = hadPreedit || marked
 		if ev.Kind == ui.InputText {
+			if start, _ := cellIn.TextSelection(); start == 0 {
+				leadingBytes = len(ev.Text)
+			}
 			sameChar := hadPreedit && len(ev.Text) == 1 && ev.Text == cellSig.Peek()
 			hadPreedit = false
 			if sameChar {
@@ -329,7 +335,7 @@ func (cs *codeSession) bindCellEvents(i int, cellSig *ui.Signal[string], cellIn 
 						return
 					}
 					if cellIn.Valid() && !ui.Untrack(cellIn.Composing) && cellSig.Peek() == val {
-						applyCellEdit(sameVer)
+						applyCellEdit(sameVer, 0)
 					}
 				})
 			}
@@ -349,7 +355,7 @@ func (cs *codeSession) bindCellEvents(i int, cellSig *ui.Signal[string], cellIn 
 			deferredVal = ""
 			deferredVer = 0
 			if cs.st.getCellVer(i) == wantVer && cellSig.Peek() == want && want != "" {
-				applyCellEdit(wantVer)
+				applyCellEdit(wantVer, deferredLeading)
 			}
 		}
 	})
@@ -374,12 +380,7 @@ func (cs *codeSession) bindCellEvents(i int, cellSig *ui.Signal[string], cellIn 
 		if !mount.FocusedEnabled(cellIn.Element, cs.disabled) {
 			return true
 		}
-		if !cs.pasteQueue.Queue(text, i, cs.coreOpts) {
-			return true
-		}
-		if code, at, ok := cs.pasteQueue.Take(); ok {
-			cs.distribute(code, at)
-		}
+		cs.distribute(text, i)
 		return true
 	})
 
@@ -439,6 +440,8 @@ func (cs *codeSession) bindCellEvents(i int, cellSig *ui.Signal[string], cellIn 
 		editVer := cs.st.bumpCellVer(i)
 		lastUserEditVer = editVer
 		capturedVal := cellSig.Peek()
+		leading := leadingBytes
+		leadingBytes = 0
 		cs.c.Post(func() {
 			if !*cs.alive || cs.disabled.Peek() || cs.readOnly.Peek() {
 				return
@@ -454,12 +457,13 @@ func (cs *codeSession) bindCellEvents(i int, cellSig *ui.Signal[string], cellIn 
 					hasDeferred = true
 					deferredVal = capturedVal
 					deferredVer = editVer
+					deferredLeading = leading
 				} else {
 					cs.cellLast[i] = ""
 				}
 				return
 			}
-			applyCellEdit(editVer)
+			applyCellEdit(editVer, leading)
 		})
 	})
 }

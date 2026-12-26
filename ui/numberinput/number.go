@@ -432,7 +432,6 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) *ui.TextInputElement
 			} else {
 				displaySlot.IgnoreInput(false).PassThrough(false).AccessHidden(false)
 				editor.Element.IgnoreInput(true).PassThrough(true).AccessHidden(true)
-				core.SetWasEditorFocused(false)
 				setPrimary(displaySlot)
 				if !edDisabled.Peek() && core.TakePendingFocusDisplay() {
 					displaySlot.Focus()

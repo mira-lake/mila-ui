@@ -188,13 +188,16 @@ func DecimalInput(value *ui.Signal[string], o DecimalInputOptions) ui.Element {
 					paintutil.EditorInk(tokens),
 				)
 
+				hadRange := false
 				ui.Watch(b.revision.Get, func(_, _ uint64) {
 					if !ed.Valid() {
 						return
 					}
-					if minF, maxF, nowF, ok := core.Range(); ok {
+					minF, maxF, nowF, ok := core.Range()
+					if ok || hadRange {
 						ed.Element.Range(minF, maxF, nowF)
 					}
+					hadRange = ok
 				})
 
 				keys := overlay.TrackPreedit(ed, hub)

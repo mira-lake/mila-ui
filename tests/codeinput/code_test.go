@@ -235,3 +235,36 @@ func TestCodeInputAppliesPasteToCurrentSlots(t *testing.T) {
 		})
 	}
 }
+
+func TestCodeFinalCellMultiCharacterCommit(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		key        ui.Key
+		text, want string
+	}{
+		{"selected", ui.KeyA, "7123", "7123"},
+		{"selectedSuffix", ui.KeyA, "1237", "1237"},
+		{"prepend", ui.KeyHome, "123", "4821"},
+		{"prependMatchingPrefix", ui.KeyHome, "7123", "7123"},
+		{"append", ui.KeyEnd, "123", "4821"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			state := codeinput.NewState(4)
+			state.SetCells([]string{"4", "8", "2", "7"})
+			h := testkit.New(t, func() { codeinput.Input(state, codeinput.Options{Label: prop.Str("Code")}) }, testkit.WithSize(300, 100))
+			h.SetLocale("en")
+			if err := h.Click("Code, digit 4"); err != nil {
+				t.Fatal(err)
+			}
+			if tc.key == ui.KeyA {
+				h.Key(ui.Ctrl, tc.key)
+			} else {
+				h.Key(0, tc.key)
+			}
+			h.Type(tc.text)
+			if state.Value() != tc.want {
+				t.Fatalf("got %q want %q", state.Value(), tc.want)
+			}
+		})
+	}
+}
