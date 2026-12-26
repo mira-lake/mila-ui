@@ -17,7 +17,8 @@ import (
 // ContextCapacityTrack draws comparable category amounts against the window,
 // falling back to observed usage when categories are absent or incomparable.
 // Known overage saturates the rail and retains a specific over-window notice;
-// unknown/invalid observations keep an empty rail and an unavailable reading.
+// an invalid window leaves the rail empty. With unknown usage, comparable
+// categories may still fill the rail alongside an unavailable total.
 // Invalid comparable compositions retain meter.CompositionTrack's fallback.
 func ContextCapacityTrack(read func() ContextSnapshot) ui.Element {
 	c := ui.Current()
