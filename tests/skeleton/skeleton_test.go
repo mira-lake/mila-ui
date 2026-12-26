@@ -658,3 +658,84 @@ func TestPlaceholderSwitchToStatic(t *testing.T) {
 	h.Frame()
 	assertMoving(t, h)
 }
+
+func TestSkeletonExtremeFiniteDimensionsBounded(t *testing.T) {
+	const maxCap float32 = 16384
+	for _, tc := range []struct {
+		name      string
+		build     func() ui.Element
+		wantW     float32
+		wantH     float32
+		wantNextY float32
+	}{
+		{
+			name: "block_max_float32",
+			build: func() ui.Element {
+				return skeleton.Block(skeleton.BlockOptions{
+					Style:  skeleton.Style{Animation: skeleton.Static},
+					Width:  math.MaxFloat32,
+					Height: math.MaxFloat32,
+				})
+			},
+			wantW:     maxCap,
+			wantH:     maxCap,
+			wantNextY: maxCap,
+		},
+		{
+			name: "circle_max_float32",
+			build: func() ui.Element {
+				return skeleton.Circle(math.MaxFloat32, skeleton.Style{Animation: skeleton.Static})
+			},
+			wantW:     maxCap,
+			wantH:     maxCap,
+			wantNextY: maxCap,
+		},
+		{
+			name: "paragraph_single_line_max_float32",
+			build: func() ui.Element {
+				return skeleton.Paragraph(skeleton.ParagraphOptions{
+					Style:      skeleton.Style{Animation: skeleton.Static},
+					Lines:      1,
+					LineHeight: math.MaxFloat32,
+				})
+			},
+			wantW:     200,
+			wantH:     14,
+			wantNextY: 14,
+		},
+		{
+			name: "paragraph_huge_finite_combined",
+			build: func() ui.Element {
+				return skeleton.Paragraph(skeleton.ParagraphOptions{
+					Style:      skeleton.Style{Animation: skeleton.Static},
+					Lines:      2,
+					LineHeight: 1e30,
+					Gap:        1e30,
+				})
+			},
+			wantW:     200,
+			wantH:     38,
+			wantNextY: 38,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var target, after ui.Element
+			testkit.New(t, func() {
+				ui.Column().Style(s.Width(200)).Children(func() {
+					skeleton.Group("Loading", func() {
+						target = tc.build()
+					})
+					after = ui.Box().Style(s.Width(40), s.Height(20))
+				})
+			}, testkit.WithSize(220, 200))
+
+			tb := target.Bounds()
+			if tb.W != tc.wantW || tb.H != tc.wantH {
+				t.Fatalf("target bounds = %+v, want W=%v H=%v", tb, tc.wantW, tc.wantH)
+			}
+			if gotY := after.Bounds().Y; gotY != tc.wantNextY {
+				t.Fatalf("sibling Y = %v, want %v (after=%+v)", gotY, tc.wantNextY, after.Bounds())
+			}
+		})
+	}
+}

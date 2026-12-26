@@ -136,9 +136,18 @@ func (frame placeholderFrame) fill(p *ui.Painter, r ui.Rect, radius float32) {
 	}
 }
 
+const maxDimension float32 = 16384
+
 func positive(value, fallback float32) float32 {
 	if value > 0 && !math.IsInf(float64(value), 0) && !math.IsNaN(float64(value)) {
 		return value
+	}
+	return fallback
+}
+
+func boundedPositive(value, fallback, limit float32) float32 {
+	if value > 0 && !math.IsInf(float64(value), 0) && !math.IsNaN(float64(value)) {
+		return min(value, limit)
 	}
 	return fallback
 }

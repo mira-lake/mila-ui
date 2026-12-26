@@ -40,7 +40,10 @@ type Options struct {
 	MinLines int
 	// MaxLines sets the maximum visible height in wrapped visual lines; nonpositive defaults to 8 and is raised to MinLines if lower.
 	MaxLines int
-	// MaxLength caps the number of editable runes when positive; nonpositive leaves length unbounded.
+	// MaxLength caps editable text length in UTF-16 code units (matching native
+	// TextAreaElement.MaxLength: newlines count as 1, supplementary-plane
+	// characters count as 2, and host Signal.Set values are not truncated);
+	// nonpositive leaves length unbounded.
 	MaxLength int
 	// ReadOnly prevents editing while keeping text selectable and copyable.
 	ReadOnly prop.Bool
@@ -114,10 +117,41 @@ func TextArea(value *ui.Signal[string], o Options) *ui.TextAreaElement {
 	}
 
 	disabled := paintutil.EffectiveDisabled(ta.Element)
+	state := ui.NewMemo(func() uint64 {
+		var bits uint64
+		dis := disabled.Get()
+		if dis {
+			bits |= taStateDisabled
+		}
+		if prop.ReadBool(o.ReadOnly) {
+			bits |= taStateReadOnly
+		}
+		if prop.ReadBool(o.Invalid) {
+			bits |= taStateInvalid
+		}
+		if !dis && ta.Element.Focused() {
+			bits |= taStateFocused
+		}
+		return bits
+	})
 	gutter, inlinePadding, lineHeight, minH := borderedMetrics(o.Size, o.FillHeight)
-	applyBorderedStyle(ta.Element, tokens, disabled, o.ReadOnly, o.Invalid, gutter, inlinePadding, lineHeight, minH, o.FillHeight)
-	attachScrollMaskAndFocusRing(ta.Element, tokens, disabled, o.ReadOnly, o.Invalid, gutter, inlinePadding)
+	applyBorderedStyle(ta.Element, tokens, state, gutter, inlinePadding, lineHeight, minH, o.FillHeight)
+	attachScrollMaskAndFocusRing(ta.Element, tokens, state, gutter, inlinePadding)
 	return ta
+}
+
+const (
+	taStateDisabled uint64 = 1 << iota
+	taStateReadOnly
+	taStateInvalid
+	taStateFocused
+)
+
+func borderedSurface(tok *theme.Tokens, disabled, readOnly bool) (bg, edge s.Color) {
+	if disabled || readOnly {
+		return tok.Disabled.Surface, tok.Disabled.Border
+	}
+	return tok.Surface.Inset, tok.Border.Control
 }
 
 func applyBorderlessStyle(el ui.Element, tokens ui.Reader[*theme.Tokens], fillHeight bool) {
@@ -136,9 +170,7 @@ func applyBorderlessStyle(el ui.Element, tokens ui.Reader[*theme.Tokens], fillHe
 func applyBorderedStyle(
 	el ui.Element,
 	tokens ui.Reader[*theme.Tokens],
-	disabled ui.Reader[bool],
-	readOnly prop.Bool,
-	invalid prop.Bool,
+	state *ui.Memo[uint64],
 	gutter, inlinePadding, lineHeight, minH float32,
 	fillHeight bool,
 ) {
@@ -159,20 +191,15 @@ func applyBorderedStyle(
 	}
 	attrs = append(attrs, s.Dynamic(func() s.Attr {
 		tok := tokens.Get()
-		dis := disabled.Get()
-		ro := prop.ReadBool(readOnly)
-		inv := prop.ReadBool(invalid)
-		foc := !dis && el.Focused()
+		bits := state.Get()
+		dis := bits&taStateDisabled != 0
+		ro := bits&taStateReadOnly != 0
+		inv := bits&taStateInvalid != 0
+		foc := bits&taStateFocused != 0
 
-		bg, edge := tok.Surface.Inset, tok.Border.Control
-		if ro && !dis {
-			bg, edge = tok.Disabled.Surface, tok.Disabled.Border
-		}
+		bg, edge := borderedSurface(tok, dis, ro)
 		if inv && !dis {
 			edge = tok.Status.Danger.Mark
-		}
-		if dis {
-			bg, edge = tok.Disabled.Surface, tok.Disabled.Border
 		}
 		z := 0
 		if foc {
@@ -194,9 +221,7 @@ func applyBorderedStyle(
 func attachScrollMaskAndFocusRing(
 	el ui.Element,
 	tokens ui.Reader[*theme.Tokens],
-	disabled ui.Reader[bool],
-	readOnly prop.Bool,
-	invalid prop.Bool,
+	state *ui.Memo[uint64],
 	gutter, inlinePadding float32,
 ) {
 	var overlayCanvas ui.Element
@@ -212,34 +237,30 @@ func attachScrollMaskAndFocusRing(
 		return
 	}
 
-	paintutil.RepaintOn(func() any {
-		dis := disabled.Get()
-		return struct {
-			stamp             uint64
-			dis, ro, inv, foc bool
-		}{
-			stamp: paintutil.TokenStamp(tokens.Get()),
-			dis:   dis,
-			ro:    prop.ReadBool(readOnly),
-			inv:   prop.ReadBool(invalid),
-			foc:   !dis && el.Focused(),
+	ready := false
+	readers.WatchUint64(func() uint64 {
+		return state.Get() | (paintutil.TokenStamp(tokens.Get()) << 4)
+	}, func(_, _ uint64) {
+		if !ready {
+			ready = true
+			return
 		}
-	}, overlayCanvas)
+		if overlayCanvas.Valid() {
+			overlayCanvas.Repaint()
+		}
+	})
 
 	overlayCanvas.DrawOver(func(p *ui.Painter, r ui.Rect) {
 		if r.W <= 0 || r.H <= 0 {
 			return
 		}
 		tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
-		disabledNow := p.Disabled() || disabled.Peek()
-		ro := readers.PeekBool(readOnly)
-		inv := readers.PeekBool(invalid)
-		foc := !disabledNow && ui.Untrack(el.Focused)
+		bits := state.Peek()
+		disabledNow := p.Disabled() || bits&taStateDisabled != 0
+		ro := bits&taStateReadOnly != 0
+		foc := !disabledNow && (bits&taStateFocused != 0 || ui.Untrack(el.Focused))
 
-		mask := tok.Surface.Inset
-		if disabledNow || ro {
-			mask = tok.Disabled.Surface
-		}
+		mask, _ := borderedSurface(tok, disabledNow, ro)
 		mask = paintutil.Color(p.Theme(), mask)
 		// MyGo paints scrolled text through vertical padding up to the border.
 		// Cover that spill while keeping the editor, border, and scrollbar intact.
@@ -250,7 +271,7 @@ func attachScrollMaskAndFocusRing(
 			p.Fill(ui.Rect{X: r.X + inlinePadding, Y: r.Y + r.H - 1 - height, W: width, H: height}, mask, 0)
 		}
 		if foc {
-			tok.PaintFocusRing(p, r, tok.Radius.Control, inv)
+			tok.PaintFocusRing(p, r, tok.Radius.Control, bits&taStateInvalid != 0)
 		}
 	})
 }

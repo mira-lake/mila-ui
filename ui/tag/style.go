@@ -224,8 +224,9 @@ func tagLeadingIcon(
 	readSpin func() bool,
 	reduced ui.Reader[bool],
 	tokens ui.Reader[*theme.Tokens],
-	resolveInk func(tok theme.Tokens, disabled bool) s.Color,
+	resolveInk func(tok *theme.Tokens, disabled bool) s.Color,
 	spinStaticFalse bool,
+	repaintSlot *func(),
 ) {
 	if !glyphDyn {
 		return
@@ -264,7 +265,17 @@ func tagLeadingIcon(
 		ui.OnCleanup(func() {
 			alive = false
 			stopTimer()
+			if repaintSlot != nil {
+				*repaintSlot = nil
+			}
 		})
+		if repaintSlot != nil {
+			*repaintSlot = func() {
+				if alive && icon.Valid() {
+					icon.Repaint()
+				}
+			}
+		}
 
 		type tagIconEnv struct {
 			glyph   *ui.SVG
@@ -332,7 +343,7 @@ func tagLeadingIcon(
 			}
 			dis := p.Disabled()
 			tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
-			fg := p.Theme().Resolve(resolveInk(*tok, dis))
+			fg := p.Theme().Resolve(resolveInk(tok, dis))
 			canSpin := ui.Untrack(readSpin) && !dis && !reduced.Peek() && paintutil.PaintActive(c, r, clip)
 			if !canSpin {
 				paintedVisibly = false

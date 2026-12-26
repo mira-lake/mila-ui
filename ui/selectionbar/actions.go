@@ -35,11 +35,12 @@ func buildActionIndex(actions []Action) *actionIndex {
 	seen := make(map[string]int, len(actions))
 	for i, a := range actions {
 		base := selectionActionKey(i, a.ID)
+		dup := seen[base]
 		k := base
-		if dup := seen[base]; dup > 0 {
-			k = base + "#" + strconv.Itoa(dup)
+		if dup > 0 {
+			k = "sb-act-d-" + strconv.Itoa(dup) + "-" + base
 		}
-		seen[base]++
+		seen[base] = dup + 1
 		keys[i] = k
 		byID[k] = a
 	}

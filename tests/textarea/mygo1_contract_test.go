@@ -234,3 +234,79 @@ func TestTextAreaDynamicNativeThemedSubtree(t *testing.T) {
 		t.Fatalf("dark ui.Themed(signal) interior = %v, want %v", gotDark, wantDark)
 	}
 }
+
+func TestTextAreaMaxLengthUTF16CodeUnits(t *testing.T) {
+	for _, tc := range []struct {
+		maxLen int
+		input  string
+		want   string
+	}{
+		{1, "😀a", ""},
+		{2, "😀a", "😀"},
+		{3, "😀a", "😀a"},
+		{3, "a\nbc", "a\nb"},
+	} {
+		t.Run("max="+string(rune('0'+tc.maxLen)), func(t *testing.T) {
+			val := ui.NewSignal("")
+			tt := testkit.New(t, func() {
+				ui.Column().Style(s.Width(300), s.Padding(12)).Children(func() {
+					textarea.TextArea(val, textarea.Options{
+						Label:     prop.Str("Notes"),
+						MaxLength: tc.maxLen,
+					})
+				})
+			}, testkit.WithSize(340, 180))
+			tt.MustClick("Notes")
+			tt.Type(tc.input)
+			if got := val.Peek(); got != tc.want {
+				t.Fatalf("MaxLength(%d) typing %q = %q, want %q", tc.maxLen, tc.input, got, tc.want)
+			}
+			// Host assignments are not truncated by MaxLength.
+			val.Set("host-value-longer-than-limit")
+			tt.Frame()
+			if got := tt.MustAccessByRole(ui.RoleTextField, "Notes").Value; got != "host-value-longer-than-limit" {
+				t.Fatalf("host Set was unexpectedly truncated: %q", got)
+			}
+		})
+	}
+}
+
+func TestTextAreaVisualStateAvoidsRedundantPaintReads(t *testing.T) {
+	val := ui.NewSignal("line1\nline2\nline3\nline4")
+	roSig := ui.NewSignal(false)
+	invSig := ui.NewSignal(false)
+	roReads, invReads := 0, 0
+
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Width(300), s.Padding(12)).Children(func() {
+			textarea.TextArea(val, textarea.Options{
+				Label: prop.Str("Notes"),
+				ReadOnly: func() bool {
+					roReads++
+					return roSig.Get()
+				},
+				Invalid: func() bool {
+					invReads++
+					return invSig.Get()
+				},
+			})
+		})
+	}, testkit.WithSize(340, 200))
+
+	tt.SettleFrames(2)
+	// Focus and type to force overlayCanvas DrawOver repaints; getters must not re-run.
+	tt.MustClick("Notes")
+	tt.Frame()
+	roReads, invReads = 0, 0
+	tt.Type("abc")
+	tt.Frame()
+	if roReads != 0 || invReads != 0 {
+		t.Fatalf("typing/painting re-read host state getters: readOnly=%d invalid=%d, want 0, 0", roReads, invReads)
+	}
+	// Flipping Invalid updates the shared memo once (not separately for style, repaint, and DrawOver).
+	invSig.Set(true)
+	tt.Frame()
+	if invReads > 2 {
+		t.Fatalf("Invalid flip read getter %d times (expected shared state memo, not redundant reads)", invReads)
+	}
+}

@@ -58,8 +58,9 @@ func mountGroup(readLabel func() string, children func()) ui.Element {
 }
 
 // BlockOptions describes a rectangle in DIPs. Width <= 0 fills the available
-// width; Height <= 0 defaults to 80. Radius defaults to square corners and is
-// clamped to the painted rectangle. Style's zero value uses Pulse.
+// width; Height <= 0 defaults to 80. Positive dimensions are capped at 16384
+// DIPs. Radius defaults to square corners and is clamped to the painted
+// rectangle. Style's zero value uses Pulse.
 type BlockOptions struct {
 	// Style configures placeholder animation behavior; zero uses Pulse.
 	Style Style
@@ -77,8 +78,8 @@ type BlockOptions struct {
 // Painting occurs on an internal child so callers may chain Draw or DrawOver
 // on the returned element without clobbering the placeholder.
 func Block(o BlockOptions) ui.Element {
-	height := positive(o.Height, 80)
-	width, radius := positive(o.Width, 0), positive(o.Radius, 0)
+	height := boundedPositive(o.Height, 80, maxDimension)
+	width, radius := boundedPositive(o.Width, 0, maxDimension), boundedPositive(o.Radius, 0, maxDimension)
 	wLen := s.Fill
 	if width > 0 {
 		wLen = s.Px(width)
@@ -100,17 +101,18 @@ func Block(o BlockOptions) ui.Element {
 }
 
 // Circle renders a decorative avatar or icon placeholder of diameter DIPs.
-// A nonpositive diameter defaults to 40. It does not shrink inside a row.
+// A nonpositive diameter defaults to 40, and values cap at 16384 DIPs.
+// It does not shrink inside a row.
 func Circle(diameter float32, style Style) ui.Element {
-	diameter = positive(diameter, 40)
+	diameter = boundedPositive(diameter, 40, maxDimension)
 	return Block(BlockOptions{Style: style, Width: diameter, Height: diameter, Radius: diameter / 2}).Style(s.NoShrink(true))
 }
 
 // ParagraphOptions describes text-shaped lines. Lines defaults to 3 and is
 // capped at 64; LineHeight defaults to 14 DIPs and Gap to 10 DIPs. LastLineWidth
 // is a fraction of available width, defaults to .64, and is capped at 1.
-// If the combined height overflows, LineHeight and Gap use their defaults.
-// These are placeholders, not measured or generated text.
+// If the combined height overflows or exceeds 16384 DIPs, LineHeight and Gap
+// use their defaults. These are placeholders, not measured or generated text.
 type ParagraphOptions struct {
 	// Style configures placeholder animation behavior; zero uses Pulse.
 	Style Style
@@ -138,9 +140,9 @@ func Paragraph(o ParagraphOptions) ui.Element {
 	lines = min(lines, 64)
 	const defaultHeight, defaultGap = 14, 10
 	height, gap := positive(o.LineHeight, defaultHeight), positive(o.Gap, defaultGap)
-	// Finite options can still overflow when combined into a layout height.
+	// Finite options can still overflow or become unreasonably large when combined.
 	total := positive(float32(lines)*height+float32(lines-1)*gap, 0)
-	if total == 0 {
+	if total == 0 || total > maxDimension {
 		height, gap = defaultHeight, defaultGap
 		total = float32(lines*defaultHeight + (lines-1)*defaultGap)
 	}

@@ -1,6 +1,7 @@
 package taginput_test
 
 import (
+	"fmt"
 	"slices"
 	"testing"
 
@@ -8,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/taginput"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestTagInputChipFocusRoundTripDuringPressCancelsRemoval(t *testing.T) {
@@ -76,4 +78,295 @@ func TestTagInputDynamicLabelLinksLabelledBy(t *testing.T) {
 	if !h.Focused("Project tags") {
 		t.Fatal("clicking dynamically mounted label did not focus tag input (missing LabelledBy link)")
 	}
+}
+
+func TestSuggestionsAutoCompleteResetsWhenDirectoryNil(t *testing.T) {
+	// Baseline plain input without Suggestions getter.
+	plainState := taginput.NewState("")
+	plainValues := ui.NewSignalFunc([]string{"alpha"}, slices.Equal)
+	plain := testkit.New(t, func() {
+		taginput.Input(plainState, plainValues, taginput.Options{Label: prop.Str("Plain")})
+	}, testkit.WithSize(420, 160), testkit.WithReduceMotion(true))
+	plainNode := plain.MustAccessByRole(ui.RoleTextField, "Plain")
+	if plainNode.AutoComplete != ui.AutoCompleteNone {
+		t.Fatalf("plain input AutoComplete = %q, want none", plainNode.AutoComplete)
+	}
+
+	dir := ui.NewSignalFunc([]string(nil), nil)
+	state := taginput.NewState("")
+	values := ui.NewSignalFunc([]string{"alpha"}, slices.Equal)
+	h := testkit.New(t, func() {
+		taginput.Input(state, values, taginput.Options{
+			Label:       prop.Str("Tags"),
+			Suggestions: dir.Get,
+		})
+	}, testkit.WithSize(420, 240), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+
+	// Initially nil directory behaves like a plain text field.
+	node := h.MustAccessByRole(ui.RoleTextField, "Tags")
+	if node.AutoComplete != ui.AutoCompleteNone {
+		t.Fatalf("initial nil directory AutoComplete = %q, want none", node.AutoComplete)
+	}
+
+	// Non-nil empty directory activates combobox + list autocomplete.
+	dir.Set([]string{})
+	h.SettleFrames(2)
+	combo := h.MustAccessByRole(ui.RoleComboBox, "Tags")
+	if combo.AutoComplete != ui.AutoCompleteList {
+		t.Fatalf("empty non-nil directory AutoComplete = %q, want list", combo.AutoComplete)
+	}
+
+	// Open with a match, then switch directory back to nil.
+	dir.Set([]string{"beta"})
+	h.Frame()
+	h.MustClick("Tags")
+	h.Type("b")
+	dir.Set(nil)
+	h.SettleFrames(2)
+
+	node = h.MustAccessByRole(ui.RoleTextField, "Tags")
+	if node.Expanded || node.AutoComplete != ui.AutoCompleteNone {
+		t.Fatalf("after returning to nil directory: expanded=%t AutoComplete=%q, want false/none", node.Expanded, node.AutoComplete)
+	}
+}
+
+func TestEmptyStringChipNotHighlightedAsDuplicate(t *testing.T) {
+	state := taginput.NewState("")
+	values := ui.NewSignalFunc([]string{"", "alpha"}, slices.Equal)
+	h := testkit.New(t, func() {
+		taginput.Input(state, values, taginput.Options{Label: prop.Str("Tags")})
+	}, testkit.WithSize(420, 160), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.SettleFrames(2)
+
+	emptyChip := h.MustAccessByRole(ui.RoleButton, "Remove ")
+	alphaChip := h.MustAccessByRole(ui.RoleButton, "Remove alpha")
+	img := h.Image()
+	emptyPx := img.RGBAAt(int(emptyChip.Bounds.X+4), int(emptyChip.Bounds.Y+4))
+	alphaPx := img.RGBAAt(int(alphaChip.Bounds.X+4), int(alphaChip.Bounds.Y+4))
+	if emptyPx != alphaPx {
+		t.Fatalf("empty-string chip resting background %v differed from normal chip %v", emptyPx, alphaPx)
+	}
+}
+
+func TestSuggestionsEmptyQueryAutoHighlightCurrentBehavior(t *testing.T) {
+	t.Run("backspace_to_empty_clears_highlight", func(t *testing.T) {
+		f := newIMEField(t, taginput.Options{
+			Suggestions: func() []string { return []string{"beta"} },
+		}, true)
+		f.Type("b")
+		f.Key(0, ui.KeyBackspace)
+		f.Frame()
+		if row, ok := f.AccessByRole(ui.RoleListItem, "beta"); ok && row.Focused {
+			t.Fatal("clearing query to empty must not auto-highlight first suggestion")
+		}
+		f.Key(0, ui.KeyEnter)
+		f.check(t, "", 0, "alpha")
+
+		// Arrow keys still enter the candidate list and allow Enter to commit.
+		f.Key(0, ui.KeyDown)
+		f.Frame()
+		row := f.MustAccessByRole(ui.RoleListItem, "beta")
+		if !row.Focused {
+			t.Fatal("Down arrow from empty query did not highlight first suggestion")
+		}
+		f.Key(0, ui.KeyEnter)
+		f.check(t, "", 1, "alpha", "beta")
+	})
+
+	t.Run("whitespace_only_and_host_clear", func(t *testing.T) {
+		f := newIMEField(t, taginput.Options{
+			Suggestions: func() []string { return []string{"beta"} },
+		}, true)
+		f.Type(" ")
+		f.Frame()
+		if row, ok := f.AccessByRole(ui.RoleListItem, "beta"); ok && row.Focused {
+			t.Fatal("whitespace-only query must not auto-highlight first suggestion")
+		}
+		f.Key(0, ui.KeyEnter)
+		f.check(t, " ", 0, "alpha")
+
+		f.setDraft("b")
+		f.Key(0, ui.KeyEscape)
+		f.setDraft("")
+		if _, open := f.AccessByRole(ui.RoleList, ""); open {
+			t.Fatal("host clear after Escape must not reopen suggestion popup")
+		}
+		f.Key(0, ui.KeyEnter)
+		f.check(t, "", 0, "alpha")
+
+		// Arrow key still opens and enters the list from closed empty query.
+		f.Key(0, ui.KeyDown)
+		f.Frame()
+		if row := f.MustAccessByRole(ui.RoleListItem, "beta"); !row.Focused {
+			t.Fatal("Down arrow on closed empty query did not highlight first suggestion")
+		}
+		f.Key(0, ui.KeyEnter)
+		f.check(t, "", 1, "alpha", "beta")
+	})
+}
+
+func TestSuggestionsPressAcrossDraftReplaceCurrentBehavior(t *testing.T) {
+	t.Run("replace_draft_invalidates_press", func(t *testing.T) {
+		f := newIMEField(t, taginput.Options{
+			Suggestions: func() []string { return []string{"beta", "best"} },
+		}, true)
+		f.Type("b")
+		f.Frame()
+		pt := f.MustAccessByRole(ui.RoleListItem, "beta").Bounds.Center()
+		f.Press(pt, 0)
+		f.setDraft("eta")
+		f.Release(pt)
+		f.Frame()
+		f.check(t, "eta", 0, "alpha")
+
+		// A fresh click after the canceled press commits normally.
+		pt = f.MustAccessByRole(ui.RoleListItem, "beta").Bounds.Center()
+		f.ClickAt(pt)
+		f.Frame()
+		f.check(t, "", 1, "alpha", "beta")
+	})
+
+	t.Run("round_trip_draft_replace_invalidates_press", func(t *testing.T) {
+		f := newIMEField(t, taginput.Options{
+			Suggestions: func() []string { return []string{"beta", "best"} },
+		}, true)
+		f.Type("b")
+		f.Frame()
+		pt := f.MustAccessByRole(ui.RoleListItem, "beta").Bounds.Center()
+		f.Press(pt, 0)
+		f.setDraft("eta")
+		f.setDraft("b")
+		f.Release(pt)
+		f.Frame()
+		f.check(t, "b", 0, "alpha")
+	})
+}
+
+func TestSuggestionsStationaryPointerEmptyQueryAndReorder(t *testing.T) {
+	t.Run("stationary_pointer_backspace_to_empty", func(t *testing.T) {
+		f := newIMEField(t, taginput.Options{
+			Suggestions: func() []string { return []string{"apple", "beta"} },
+		}, true)
+		f.Type("b")
+		f.Frame()
+		betaRow := f.MustAccessByRole(ui.RoleListItem, "beta")
+		pt := betaRow.Bounds.Center()
+		f.MoveTo(pt)
+		f.Frame()
+
+		// Backspace to empty shifts "apple" under the stationary pointer.
+		f.Key(0, ui.KeyBackspace)
+		f.SettleFrames(2)
+		if row, ok := f.AccessByRole(ui.RoleListItem, "apple"); ok && row.Focused {
+			t.Fatal("stationary pointer re-activated shifted row after clearing query")
+		}
+		f.Key(0, ui.KeyEnter)
+		f.check(t, "", 0, "alpha")
+
+		// Real pointer movement over "apple" still activates it.
+		f.MoveTo(ui.Point{X: pt.X + 4, Y: pt.Y})
+		f.Frame()
+		if row := f.MustAccessByRole(ui.RoleListItem, "apple"); !row.Focused {
+			t.Fatal("real pointer movement did not activate hovered suggestion")
+		}
+		f.Key(0, ui.KeyEnter)
+		f.check(t, "", 1, "alpha", "apple")
+	})
+
+	t.Run("stationary_pointer_does_not_steal_reorder_scroll", func(t *testing.T) {
+		initial := make([]string, 40)
+		for i := range initial {
+			initial[i] = fmt.Sprintf("Choice %02d", i)
+		}
+		options := ui.NewSignalFunc(initial, slices.Equal)
+		state := taginput.NewState("")
+		values := ui.NewSignalFunc([]string{"web"}, slices.Equal)
+		h := testkit.New(t, func() {
+			taginput.Input(state, values, taginput.Options{
+				Label:       prop.Str("Tags"),
+				Suggestions: options.Get,
+			})
+		}, testkit.WithSize(420, 240), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+		h.SetLocale("en")
+		h.MustClick("Tags")
+
+		h.Type("Ch")
+		h.Frame()
+		firstPt := h.MustAccessByRole(ui.RoleListItem, "Choice 00").Bounds.Center()
+		h.MoveTo(firstPt)
+		h.Key(0, ui.KeyDown)
+		h.Frame()
+		if row := h.MustAccessByRole(ui.RoleListItem, "Choice 01"); !row.Focused {
+			t.Fatal("Down arrow did not focus Choice 01")
+		}
+
+		// Reorder Choice 00 and Choice 01 to the end while pointer sits stationary at top row.
+		reordered := append(slices.Clone(initial[2:]), initial[0], initial[1])
+		options.Set(reordered)
+		h.SettleFrames(3)
+
+		row := h.MustAccessByRole(ui.RoleListItem, "Choice 01")
+		if !row.Focused || row.Offscreen {
+			t.Fatalf("stationary pointer broke reorder highlight/scroll: focused=%t offscreen=%t bounds=%v", row.Focused, row.Offscreen, row.Bounds)
+		}
+		h.Key(0, ui.KeyEnter)
+		if !slices.Equal(values.Peek(), []string{"web", "Choice 01"}) {
+			t.Fatalf("committed tags = %q, want [web Choice 01]", values.Peek())
+		}
+	})
+}
+
+func TestSuggestionsTouchSwipeCancelsClickAndTapCommits(t *testing.T) {
+	options := make([]string, 40)
+	for i := range options {
+		options[i] = fmt.Sprintf("Choice %02d", i)
+	}
+
+	t.Run("horizontal_swipe_past_slop_inside_wide_row_cancels", func(t *testing.T) {
+		f := newIMEField(t, taginput.Options{
+			Suggestions: func() []string { return options },
+		}, true)
+		f.Key(0, ui.KeyDown)
+		f.Frame()
+		b := f.MustAccessByRole(ui.RoleListItem, "Choice 01").Bounds
+		start := ui.Point{X: b.X + b.W*0.35, Y: b.Y + b.H/2}
+		end := ui.Point{X: start.X + 48, Y: start.Y}
+		if !b.Contains(start) || !b.Contains(end) {
+			t.Fatalf("swipe endpoints not inside wide row %v: start=%v end=%v", b, start, end)
+		}
+		f.FingerDown(start)
+		f.FingerMove(end)
+		f.FingerUp(end)
+		f.Frame()
+		f.check(t, "", 0, "alpha")
+	})
+
+	t.Run("clean_touch_tap_commits", func(t *testing.T) {
+		f := newIMEField(t, taginput.Options{
+			Suggestions: func() []string { return options },
+		}, true)
+		f.Key(0, ui.KeyDown)
+		f.Frame()
+		pt := f.MustAccessByRole(ui.RoleListItem, "Choice 01").Bounds.Center()
+		f.FingerDown(pt)
+		f.FingerUp(pt)
+		f.Frame()
+		f.check(t, "", 1, "alpha", "Choice 01")
+	})
+
+	t.Run("touch_tap_across_draft_replace_cancels", func(t *testing.T) {
+		f := newIMEField(t, taginput.Options{
+			Suggestions: func() []string { return []string{"beta", "best"} },
+		}, true)
+		f.Type("b")
+		f.Frame()
+		pt := f.MustAccessByRole(ui.RoleListItem, "beta").Bounds.Center()
+		f.FingerDown(pt)
+		f.setDraft("eta")
+		f.FingerUp(pt)
+		f.Frame()
+		f.check(t, "eta", 0, "alpha")
+	})
 }

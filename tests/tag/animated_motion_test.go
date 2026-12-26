@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"fmt"
 	"math"
+	"runtime"
 	"slices"
 	"testing"
 	"time"
+	"weak"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -515,5 +517,192 @@ func TestAnimatedTagsKeyboardAfterCatalogChange(t *testing.T) {
 			tt.SettleMotion(time.Second)
 			check()
 		})
+	}
+}
+
+func TestAnimatedTagsClearPressSurvivesUnrelatedUpdate(t *testing.T) {
+	t.Run("unrelated_label_rename_pointer_and_space", func(t *testing.T) {
+		items := ui.NewSignalFunc(sampleAnimatedItems()[:3], slices.Equal)
+		selected := ui.NewSignalFunc([]string{"search"}, slices.Equal)
+		changes := 0
+		tt := testkit.New(t, func() {
+			tag.AnimatedTags(selected, items, tag.AnimatedTagsOptions{
+				ShowClear: true,
+				OnChange:  func([]string) { changes++ },
+			})
+		}, testkit.WithSize(460, 300), testkit.WithReduceMotion(true))
+		tt.SetLocale("en")
+
+		clearPt := rectCenter(tt.MustAccessByRole(ui.RoleButton, "Clear").Bounds)
+		tt.Press(clearPt, 0)
+		renamed := slices.Clone(items.Peek())
+		renamed[2].Label = "Git Renamed"
+		items.Set(renamed)
+		tt.Frame()
+		tt.Release(clearPt)
+		if changes != 1 || len(selected.Peek()) != 0 {
+			t.Fatalf("pointer Clear swallowed after unrelated rename: changes=%d sel=%v", changes, selected.Peek())
+		}
+
+		// Repeat with keyboard Space while renaming unselected item.
+		selected.Set([]string{"search"})
+		tt.Frame()
+		for range 6 {
+			if tt.Focused("Clear") {
+				break
+			}
+			tt.Key(0, ui.KeyTab)
+		}
+		if !tt.Focused("Clear") {
+			t.Fatal("failed to focus Clear button")
+		}
+		tt.KeyPress(0, ui.KeySpace)
+		renamed = slices.Clone(items.Peek())
+		renamed[2].Label = "Git Renamed Again"
+		items.Set(renamed)
+		tt.Frame()
+		tt.KeyRelease(0, ui.KeySpace)
+		if changes != 2 || len(selected.Peek()) != 0 {
+			t.Fatalf("Space Clear swallowed after unrelated rename: changes=%d sel=%v", changes, selected.Peek())
+		}
+	})
+
+	t.Run("equal_selection_republish", func(t *testing.T) {
+		items := ui.NewSignalFunc(sampleAnimatedItems()[:3], slices.Equal)
+		selected := ui.NewSignalFunc([]string{"search"}, nil)
+		changes := 0
+		tt := testkit.New(t, func() {
+			tag.AnimatedTags(selected, items, tag.AnimatedTagsOptions{
+				ShowClear: true,
+				OnChange:  func([]string) { changes++ },
+			})
+		}, testkit.WithSize(460, 300), testkit.WithReduceMotion(true))
+		tt.SetLocale("en")
+
+		clearPt := rectCenter(tt.MustAccessByRole(ui.RoleButton, "Clear").Bounds)
+		tt.Press(clearPt, 0)
+		selected.Set(slices.Clone(selected.Peek()))
+		tt.Frame()
+		tt.Release(clearPt)
+		if changes != 1 || len(selected.Peek()) != 0 {
+			t.Fatalf("Clear swallowed after equal selection republish: changes=%d sel=%v", changes, selected.Peek())
+		}
+	})
+
+	t.Run("target_changed_or_locked_still_blocks", func(t *testing.T) {
+		items := ui.NewSignalFunc(sampleAnimatedItems()[:3], slices.Equal)
+		selected := ui.NewSignalFunc([]string{"search"}, slices.Equal)
+		changes := 0
+		tt := testkit.New(t, func() {
+			tag.AnimatedTags(selected, items, tag.AnimatedTagsOptions{
+				ShowClear: true,
+				OnChange:  func([]string) { changes++ },
+			})
+		}, testkit.WithSize(460, 300), testkit.WithReduceMotion(true))
+		tt.SetLocale("en")
+
+		// A -> B during press blocks Clear.
+		clearPt := rectCenter(tt.MustAccessByRole(ui.RoleButton, "Clear").Bounds)
+		tt.Press(clearPt, 0)
+		selected.Set([]string{"terminal"})
+		tt.Frame()
+		tt.Release(clearPt)
+		if changes != 0 || !slices.Equal(selected.Peek(), []string{"terminal"}) {
+			t.Fatalf("Clear did not block after target changed: changes=%d sel=%v", changes, selected.Peek())
+		}
+
+		// A -> B -> A during press still blocks Clear.
+		tt.Press(clearPt, 0)
+		selected.Set([]string{"search"})
+		selected.Set([]string{"terminal"})
+		tt.Frame()
+		tt.Release(clearPt)
+		if changes != 0 || !slices.Equal(selected.Peek(), []string{"terminal"}) {
+			t.Fatalf("Clear did not block after A->B->A target flip: changes=%d sel=%v", changes, selected.Peek())
+		}
+
+		// Selected item becomes locked (and even unlocked again) during press blocks Clear.
+		tt.Press(clearPt, 0)
+		locked := slices.Clone(items.Peek())
+		locked[1].Disabled = true
+		items.Set(locked)
+		unlocked := slices.Clone(items.Peek())
+		unlocked[1].Disabled = false
+		items.Set(unlocked)
+		tt.Frame()
+		tt.Release(clearPt)
+		if changes != 0 || !slices.Equal(selected.Peek(), []string{"terminal"}) {
+			t.Fatalf("Clear did not block after target lock toggle: changes=%d sel=%v", changes, selected.Peek())
+		}
+	})
+}
+
+func TestAnimatedTagsLabelUpdateReleasesPreviousPartition(t *testing.T) {
+	oldIcon := new(ui.SVG)
+	*oldIcon = *icons.Check()
+	weakOld := weak.Make(oldIcon)
+	items := ui.NewSignalFunc([]tag.AnimatedItem{
+		{ID: "a", Label: "Old Label", Icon: oldIcon},
+		{ID: "b", Label: "Second"},
+	}, slices.Equal)
+	oldIcon = nil
+	selected := ui.NewSignalFunc([]string{"a"}, slices.Equal)
+	tt := testkit.New(t, func() {
+		tag.AnimatedTags(selected, items, tag.AnimatedTagsOptions{})
+	}, testkit.WithSize(400, 240), testkit.WithReduceMotion(true))
+	tt.Frame()
+
+	// Keep IDs and order identical, replace icon and label.
+	newIcon := new(ui.SVG)
+	*newIcon = *icons.Sparkles()
+	items.Set([]tag.AnimatedItem{
+		{ID: "a", Label: "New Label", Icon: newIcon},
+		{ID: "b", Label: "Second"},
+	})
+	tt.Frame()
+
+	for range 6 {
+		runtime.GC()
+		if weakOld.Value() == nil {
+			return
+		}
+	}
+	t.Fatal("previous partition icon remained reachable after same-order label/icon update")
+}
+
+func TestAnimatedTagsDefaultClearCurrentAbsentIDBehavior(t *testing.T) {
+	items := ui.NewSignalFunc([]tag.AnimatedItem{
+		{ID: "search", Label: "Code Search"},
+		{ID: "terminal", Label: "Terminal", Disabled: true},
+	}, slices.Equal)
+	selected := ui.NewSignalFunc([]string{"absent", "search", "terminal"}, slices.Equal)
+	var lastChange []string
+	changes := 0
+	tt := testkit.New(t, func() {
+		tag.AnimatedTags(selected, items, tag.AnimatedTagsOptions{
+			ShowClear: true,
+			OnChange: func(next []string) {
+				changes++
+				lastChange = slices.Clone(next)
+			},
+		})
+	}, testkit.WithSize(440, 260), testkit.WithReduceMotion(true))
+	tt.SetLocale("en")
+
+	// Default Clear removes only unlocked catalog items, preserving both locked and absent IDs.
+	tt.MustClick("Clear")
+	if changes != 1 || !slices.Equal(selected.Peek(), []string{"absent", "terminal"}) || !slices.Equal(lastChange, []string{"absent", "terminal"}) {
+		t.Fatalf("default Clear dropped absent or locked ID: changes=%d sel=%v onChange=%v", changes, selected.Peek(), lastChange)
+	}
+
+	// Single-item remove also retains absent IDs, and Clear hides when only absent IDs remain.
+	selected.Set([]string{"absent", "search"})
+	tt.Frame()
+	tt.MustClick("Clear")
+	if changes != 2 || !slices.Equal(selected.Peek(), []string{"absent"}) || !slices.Equal(lastChange, []string{"absent"}) {
+		t.Fatalf("default Clear with absent+unlocked: changes=%d sel=%v onChange=%v", changes, selected.Peek(), lastChange)
+	}
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Clear"); ok {
+		t.Fatal("Clear appeared when only absent IDs remained selected")
 	}
 }

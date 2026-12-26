@@ -246,3 +246,43 @@ func TestSuggestionsPreserveEditingAndActiveOption(t *testing.T) {
 		t.Fatalf("committed tags = %q", values.Peek())
 	}
 }
+
+func TestSuggestionsActiveOptionScrollsIntoViewOnReorder(t *testing.T) {
+	var state taginput.State
+	values := ui.NewSignalFunc([]string{"web"}, slices.Equal)
+	initial := make([]string, 40)
+	for i := range initial {
+		initial[i] = fmt.Sprintf("Choice %02d", i)
+	}
+	options := ui.NewSignalFunc(initial, slices.Equal)
+	h := testkit.New(t, func() {
+		taginput.Input(&state, values, taginput.Options{
+			Label:       func() string { return "Tags" },
+			Suggestions: options.Get,
+		})
+	}, testkit.WithSize(420, 240), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.MustClick("Tags")
+
+	h.Type("Ch")
+	h.Key(0, ui.KeyDown)
+	h.Frame()
+	row := h.MustAccessByRole(ui.RoleListItem, "Choice 01")
+	if !row.Focused || row.Offscreen {
+		t.Fatalf("initial active option not visible: focused=%t offscreen=%t bounds=%v", row.Focused, row.Offscreen, row.Bounds)
+	}
+
+	// Move first two items to the end of the catalog while Choice 01 is active.
+	reordered := append(slices.Clone(initial[2:]), initial[0], initial[1])
+	options.Set(reordered)
+	h.SettleFrames(3)
+
+	row = h.MustAccessByRole(ui.RoleListItem, "Choice 01")
+	if !row.Focused || row.Offscreen {
+		t.Fatalf("reordered active option moved offscreen: focused=%t offscreen=%t bounds=%v", row.Focused, row.Offscreen, row.Bounds)
+	}
+	h.Key(0, ui.KeyEnter)
+	if !slices.Equal(values.Peek(), []string{"web", "Choice 01"}) {
+		t.Fatalf("committed tags = %q", values.Peek())
+	}
+}

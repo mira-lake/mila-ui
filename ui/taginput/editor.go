@@ -21,10 +21,11 @@ type imeTracker struct {
 	editorClearGen  uint64
 	preeditComma    bool
 
-	chipOwner     uint64
-	chipMarked    bool
-	chipCandidate candidateState
-	chipClearGen  uint64
+	chipOwner      uint64
+	chipMarked     bool
+	chipCandidate  candidateState
+	chipClearGen   uint64
+	chipComposeGen uint64
 }
 
 func (t *imeTracker) clearEditorIME() {

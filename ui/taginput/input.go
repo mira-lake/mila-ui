@@ -69,15 +69,18 @@ type Options struct {
 }
 
 // Input edits values using Enter and optional trailing comma confirmation.
-// With non-nil Suggestions, Enter chooses only an active candidate or creation
-// row; commas are literal. Up/Down navigate; Escape closes without clearing.
-// Values are trimmed and deduplicated with strings.EqualFold on entry. Empty
-// submissions clear whitespace only. Duplicates retain the draft for correction.
-// Blur preserves the draft. With an empty draft, Left/Backspace (Right in RTL)
-// focuses the last tag; arrows navigate tags, Escape returns to editing,
-// Delete/Backspace removes. The host may update values and State.Draft directly,
-// including explicit clears. Passing a nil state or values renders a disabled
-// read-only field. Returns the outer root column.
+// In free entry, values are trimmed and deduplicated with strings.EqualFold on
+// entry, and empty submissions clear whitespace only. With non-nil Suggestions,
+// queries that are empty after trimming do not auto-highlight a row; Enter
+// chooses only an active candidate or creation row (leaving whitespace untouched
+// when no row is active), commas are literal, Up/Down navigate and can select a
+// candidate even on an empty query, and Escape closes without clearing.
+// Duplicates retain the draft for correction. Blur preserves the draft. With an
+// empty draft, Left/Backspace (Right in RTL) focuses the last tag; arrows
+// navigate tags, Escape returns to editing, Delete/Backspace removes. The host
+// may update values and State.Draft directly, including explicit clears.
+// Passing a nil state or values renders a disabled read-only field. Returns the
+// outer root column.
 func Input(state *State, values *ui.Signal[[]string], o Options) ui.Element {
 	c := ui.Current()
 	winHidden := c.WindowHidden()
@@ -237,7 +240,6 @@ func Input(state *State, values *ui.Signal[[]string], o Options) ui.Element {
 				kb.input = ui.TextInputBase(text)
 				if useCombobox {
 					cb = bindSuggestions(kb.input, draftSig, text)
-					kb.input.AutoComplete(ui.AutoCompleteList)
 				}
 				mount.StopInputCaretOnCleanup(kb.input)
 				// Store *ui.TextInputElement methods before chaining promoted Element calls.
