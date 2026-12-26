@@ -23,8 +23,9 @@ const (
 )
 
 type diffViewKey struct {
-	scope string
-	diff  threadcore.ChangesDiffKey
+	scope  string
+	staged bool
+	diff   threadcore.ChangesDiffKey
 }
 
 // DiffViewState holds caller-owned diff buffer and viewport observation state
@@ -33,6 +34,7 @@ type diffViewKey struct {
 type DiffViewState struct {
 	updates panelchrome.Updates
 	// Diff retains the underlying DiffViewer buffer and scroll position.
+	// DiffView manages the buffers, layout and read-only mode.
 	Diff editor.DiffState
 
 	diffKey    diffViewKey
@@ -53,14 +55,31 @@ func (s *DiffViewState) Refresh() {
 }
 
 func (s *DiffViewState) syncFile(file *File, scopeKey string) bool {
-	if file == nil {
-		return false
+	if file == nil || file.Kind == FileBinary {
+		if !s.hasDiffKey {
+			return false
+		}
+		s.diffKey = diffViewKey{}
+		s.hasDiffKey = false
+		s.Diff.SetSelectedLines(editor.DiffLineRange{}, false)
+		// Let the outgoing native viewer finish detaching before retiring its buffers.
+		mount.ScheduleAction(func() {
+			if !s.hasDiffKey {
+				s.Diff.Old, s.Diff.New = nil, nil
+			}
+		})
+		s.diffGen++
+		return true
 	}
 	key := diffViewKey{
-		scope: scopeKey,
-		diff:  makeChangesDiffKey(*file, false),
+		scope:  scopeKey,
+		staged: file.Staged,
+		diff:   makeChangesDiffKey(*file, false),
 	}
-	if !s.hasDiffKey || s.diffKey != key || s.Diff.Old == nil || s.Diff.New == nil {
+	prev := s.diffKey
+	if !s.hasDiffKey || prev.scope != key.scope || prev.staged != key.staged ||
+		prev.diff.Path != key.diff.Path || prev.diff.Language != key.diff.Language ||
+		prev.diff.ContentChanged(key.diff) || s.Diff.Old == nil || s.Diff.New == nil {
 		oldBuf, newBuf := panelchrome.NewDiffBuffers(file.OldText, file.NewText)
 		if lang := panelchrome.ResolveCodeLanguage(file.Path, file.Language); lang != nil {
 			oldBuf.SetLanguage(lang)
@@ -69,6 +88,7 @@ func (s *DiffViewState) syncFile(file *File, scopeKey string) bool {
 		s.Diff.Old = oldBuf
 		s.Diff.New = newBuf
 		s.Diff.Editable = false
+		s.Diff.SetSelectedLines(editor.DiffLineRange{}, false)
 		s.Diff.SetScrollY(0)
 		s.diffKey = key
 		s.hasDiffKey = true
@@ -133,11 +153,7 @@ func DiffView(state *DiffViewState, file *ui.Signal[*File], o DiffViewOptions) u
 	}
 	readCounts := func() diffviewer.DiffCounts {
 		if f := readFile(); f != nil {
-			return diffviewer.DiffCounts{
-				Added:   f.Added,
-				Deleted: f.Deleted,
-				Status:  diffviewer.StatsComplete,
-			}
+			return changeFileDiffCounts(*f)
 		}
 		return diffviewer.DiffCounts{Status: diffviewer.StatsComplete}
 	}
@@ -162,10 +178,7 @@ func DiffView(state *DiffViewState, file *ui.Signal[*File], o DiffViewOptions) u
 						icons.DrawFileType(p, theme.IconSmall, theme.Tint{})
 					})
 					ui.Text(readPath).Style(paintutil.SecondaryCaption(tokens), s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.MinWidth(0)).Tooltip(readPath)
-					diffviewer.DiffStats(readCounts, diffviewer.DiffStatsOptions{
-						Variant:  diffviewer.StatsNumbers,
-						OmitZero: true,
-					}).Key("stats").Style(s.NoShrink(true))
+					diffviewer.DiffStats(readCounts, changeFileStatsOptions()).Key("stats").Style(s.NoShrink(true))
 				})
 
 				body := ui.Column().Key("diff-view-body").Style(s.Width(s.Fill), s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Overflow(s.Clip)).Ref(&state.bodyHandle)
@@ -219,6 +232,14 @@ func DiffView(state *DiffViewState, file *ui.Signal[*File], o DiffViewOptions) u
 						gen := diffGenSig.Get()
 						return (gen << 33) | (isSplit << 32) | hBits
 					}, func(key uint64) {
+						f := panelchrome.PeekPtr(file)
+						if f == nil {
+							return
+						}
+						if f.Kind == FileBinary {
+							renderFileNoticeRow(i18n.Live(c, "threadPanelChangesBinaryNotice"), f.Path, nil)
+							return
+						}
 						isSplit := (key>>32)&1 != 0
 						h := math.Float32frombits(uint32(key))
 						if isSplit {
@@ -228,6 +249,8 @@ func DiffView(state *DiffViewState, file *ui.Signal[*File], o DiffViewOptions) u
 						}
 						diffviewer.DiffViewer(&state.Diff, diffviewer.Options{
 							Title:            readPath,
+							Revision:         func() uint64 { return state.updates.Changes() },
+							Editable:         prop.False,
 							Height:           h,
 							HideHeader:       true,
 							HideStatus:       true,

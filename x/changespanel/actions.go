@@ -433,15 +433,14 @@ func measureChangesStatsColumnWidth(c *ui.Context, state *State, tok theme.Token
 	return float32(math.Ceil(float64(maxW)))
 }
 
-func syncChangeDiffEntry(entry *changeDiffEntry, file File, layout editor.DiffLayout, state *State, prefs *Prefs) (float32, bool) {
+func syncChangeDiffEntry(entry *changeDiffEntry, file File, source reviewSource, large bool, layout editor.DiffLayout, state *State, prefs *Prefs) (float32, bool) {
 	ignoreWS := prefs != nil && prefs.IgnoreWhitespace
 	wrapLines := prefs != nil && prefs.WrapLines
 	changed := false
 	key := makeChangesDiffKey(file, ignoreWS)
-	if !entry.synced || entry.diffKey != key {
-		if entry.synced && state.draft != nil && state.draft.fileKey == entry.key && entry.diffKey.ContentChanged(key) {
-			clearInlineDraft(state)
-		}
+	if !entry.synced || entry.diffKey != key || entry.source != source {
+		entry.source = source
+		entry.state.SetSelectedLines(editor.DiffLineRange{}, false)
 		oldSrc, newSrc := file.OldText, file.NewText
 		if ignoreWS {
 			oldSrc, newSrc = textdiffcore.AlignIgnoreWhitespace(oldSrc, newSrc)
@@ -477,7 +476,7 @@ func syncChangeDiffEntry(entry *changeDiffEntry, file File, layout editor.DiffLa
 		changed = true
 	}
 
-	if state.isEntryLarge(entry.key, file) {
+	if large {
 		if entry.state.FitContent || entry.state.NoScrollbars {
 			entry.state.FitContent = false
 			entry.state.NoScrollbars = false
