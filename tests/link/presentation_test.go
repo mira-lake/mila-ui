@@ -8,6 +8,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/link"
@@ -284,5 +285,79 @@ func BenchmarkLinkPaint(b *testing.B) {
 				tt.Frame()
 			}
 		})
+	}
+}
+
+func TestNativeScopePreferences(t *testing.T) {
+	h := testkit.New(t, func() {
+		ui.Themed(ui.DarkTheme()).Style(s.Padding(20)).Children(func() {
+			link.Link("Guide", "archive:guide", link.Options{Icon: icons.BookOpen, External: true}).Style(s.FontSize(24))
+		})
+	}, testkit.WithSize(300, 100), testkit.WithMode(theme.AppearanceLight))
+	h.Key(0, ui.KeyTab)
+	for _, hc := range []bool{true, false, true} {
+		h.SetPreferences(ui.Preferences{HighContrast: hc, ReduceTransparency: hc})
+		h.SettleFrames(3)
+		a := h.MustAccessByRole(ui.RoleLink, "Guide")
+		native := ui.DarkTheme()
+		if hc {
+			native.FocusRingWidth = theme.Resolve(theme.AppearanceDark, true).Focus.Width
+			native.Scrollbar = native.TextMuted
+		}
+		tok := theme.TokensFor(native)
+		img := h.Image()
+		x := int(a.Bounds.X + a.Bounds.W/2)
+		y := int(a.Bounds.Y - tok.Focus.Offset)
+		// Native themes may use translucent focus ink. Count painted
+		// pixels across the straight edge against the adjacent backdrop.
+		bg := img.RGBAAt(x, y-6)
+		width := 0
+		for width < 5 && img.RGBAAt(x, y-1-width) != bg {
+			width++
+		}
+		if !a.Focused || width != int(tok.Focus.Width) || !containsLinkInk(img, a.Bounds, tok.Action.InlineText) {
+			t.Fatalf("contrast=%t focus=%t ring width=%d want %v, ink=%t", hc, a.Focused, width, tok.Focus.Width, containsLinkInk(img, a.Bounds, tok.Action.InlineText))
+		}
+	}
+}
+
+func TestLinkIconSampling(t *testing.T) {
+	calls := 0
+	on := ui.NewSignal(true)
+	h := testkit.New(t, func() {
+		link.Link("Guide", "archive:guide", link.Options{Icon: func() *ui.SVG {
+			calls++
+			if on.Get() {
+				return icons.BookOpen()
+			}
+			return nil
+		}})
+	})
+	before := h.MustFind("Guide")
+	calls = 0
+	on.Set(false)
+	h.Frame()
+	if calls != 1 || h.MustFind("Guide").W >= before.W {
+		t.Fatalf("icon change calls=%d", calls)
+	}
+}
+
+func BenchmarkDecoratedTheme(b *testing.B) {
+	mode := ui.NewSignal(theme.AppearanceLight)
+	tt := ui.NewTester(func() {
+		theme.Adopt(mode)
+		for range 20 {
+			link.Link("Guide", "archive:guide", link.Options{Icon: icons.BookOpen, External: true})
+		}
+	}, 320, 500)
+	defer tt.Close()
+	b.ReportAllocs()
+	for b.Loop() {
+		if mode.Peek() == theme.AppearanceLight {
+			mode.Set(theme.AppearanceDark)
+		} else {
+			mode.Set(theme.AppearanceLight)
+		}
+		ui.Flush()
 	}
 }

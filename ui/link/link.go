@@ -106,11 +106,15 @@ func mountLink(readLabel func() string, labelDyn bool, initLabel, url string, o 
 		Base:     tokens,
 		Override: ui.NewSignal[*ui.Theme](nil).OwnedWrite(),
 	}
-	applyDecoratedStyle(el, scoped, o, muted, emptyURL)
-	if !emptyURL {
-		paintutil.BindFocusRing(el, scoped, nil)
+	effective := scoped.WithPreferences(c)
+	if o.Icon != nil {
+		o.Icon = readers.Memo(o.Icon).Get
 	}
-	attachLinkDecorations(c, el, tokens, scoped, o, muted, emptyURL)
+	applyDecoratedStyle(el, effective, o, muted, emptyURL)
+	if !emptyURL {
+		paintutil.BindFocusRing(el, effective, nil)
+	}
+	attachLinkDecorations(c, el, effective, scoped, o, muted, emptyURL)
 	return el
 }
 
@@ -131,10 +135,7 @@ func buildLinkStyle(tok *theme.Tokens, muted, underline, emptyURL bool) s.Attr {
 			s.Cursor(s.CursorDefault),
 		)
 	}
-	base, hover := tok.Action.InlineText, tok.Action.InlineHover
-	if muted {
-		base, hover = tok.Text.Muted, tok.Text.Primary
-	}
+	base, hover := linkInk(tok, muted)
 	disabledAttr := s.Disabled(
 		s.TextColor(tok.Disabled.Text),
 		s.Cursor(s.CursorDefault),
@@ -157,7 +158,7 @@ func buildLinkStyle(tok *theme.Tokens, muted, underline, emptyURL bool) s.Attr {
 	)
 }
 
-func applyDecoratedStyle(el ui.Element, scoped paintutil.ScopedTokens, o Options, muted, emptyURL bool) {
+func applyDecoratedStyle(el ui.Element, scoped ui.Reader[*theme.Tokens], o Options, muted, emptyURL bool) {
 	const slot = theme.IconSmall + theme.SpaceInline
 	attrs := make([]s.Attr, 0, 5)
 	attrs = append(attrs, linkLayoutBase)
@@ -207,45 +208,54 @@ func attachLinkDecorations(
 	muted, emptyURL bool,
 ) {
 	alive := mount.Alive()
-	type linkDecorSnap struct {
-		icon  *ui.SVG
-		rtl   bool
-		stamp uint64
+	active := c.WindowActive()
+	var endIcon *ui.SVG
+	if o.External {
+		endIcon = icons.ExternalLink()
 	}
-	var (
-		curIcon *ui.SVG
-		curRTL  bool
-	)
-	readers.WatchAny(func() any {
-		var icon *ui.SVG
+	type linkDecorSnap struct {
+		icon                 *ui.SVG
+		rtl                  bool
+		ink, hover, disabled s.Color
+		ringWidth            float32
+	}
+	var decor linkDecorSnap
+	ready := false
+	var next linkDecorSnap
+	readers.Watch(func() bool {
+		tok := tokens.Get()
+		ink, hover := linkInk(tok, muted)
+		next = linkDecorSnap{
+			rtl: mount.Direction(c, el) == ui.RightToLeft,
+			ink: ink, hover: hover, disabled: tok.Disabled.Text,
+			ringWidth: paintutil.NativeTokens(tok.Native, c.Preferences()).Focus.Width,
+		}
 		if o.Icon != nil {
-			icon = o.Icon()
+			next.icon = o.Icon()
 		}
-		return linkDecorSnap{
-			icon:  icon,
-			rtl:   mount.Direction(c, el) == ui.RightToLeft,
-			stamp: paintutil.TokenStamp(scoped.Get()),
-		}
-	}, func(nextRaw, prevRaw any) {
-		next := nextRaw.(linkDecorSnap)
-		curIcon = next.icon
-		curRTL = next.rtl
-		if prevRaw != nil && *alive && el.Valid() {
+		return next == decor
+	}, func() {
+		decor = next
+		if ready && *alive && el.Valid() {
 			el.Repaint()
 		}
+		ready = true
 	})
 
 	// Only decoration is painted. The original text node owns the whole target,
 	// native focus, accessible name, disabled state and URL activation.
 	el.DrawOver(func(p *ui.Painter, r ui.Rect) {
-		baseTok := tokens.Peek()
-		nt := p.Theme()
-		tok := paintutil.PaintTokens(baseTok, nt)
-		// Native links are text runs and cannot contain a host canvas.
-		if tok == baseTok {
-			nt = nil
+		raw := scoped.Override.Peek()
+		tok, changed := paintutil.LiveTokens(p, tokens.Peek(), raw, active.Peek())
+		nt := raw
+		if changed {
+			nt = p.Theme()
 		}
-		if !paintutil.SameTheme(nt, scoped.Override.Peek()) {
+		if nt != nil && paintutil.SameNativeTheme(scoped.Base.Peek().Native, nt, active.Peek()) {
+			nt = nil
+			tok = scoped.Base.Peek()
+		}
+		if !paintutil.SameTheme(nt, raw) {
 			if nt != nil {
 				cp := *nt
 				nt = &cp
@@ -257,10 +267,17 @@ func attachLinkDecorations(
 			})
 		}
 
-		ink, hover := tok.Action.InlineText, tok.Action.InlineHover
-		if muted {
-			ink, hover = tok.Text.Muted, tok.Text.Primary
+		// The native ring keeps the raw theme's width. Add only the
+		// missing outer band so translucent ink is never painted twice.
+		if !emptyURL && el.Valid() && el.FocusVisible() {
+			native := p.Theme()
+			width := decor.ringWidth
+			if extra := width - native.FocusRingWidth; extra > 0 {
+				d := tok.Focus.Offset + width
+				p.Border(ui.Rect{X: r.X - d, Y: r.Y - d, W: r.W + 2*d, H: r.H + 2*d}, tok.Focus.Ring, extra, tok.Radius.Small+d)
+			}
 		}
+		ink, hover := linkInk(tok, muted)
 		switch {
 		case emptyURL || p.Disabled():
 			ink = tok.Disabled.Text
@@ -268,19 +285,15 @@ func attachLinkDecorations(
 			ink = hover
 		}
 
-		var endIcon *ui.SVG
-		if o.External {
-			endIcon = icons.ExternalLink()
-		}
 		for _, item := range [...]struct {
 			icon *ui.SVG
 			end  bool
-		}{{curIcon, false}, {endIcon, true}} {
+		}{{decor.icon, false}, {endIcon, true}} {
 			if item.icon == nil {
 				continue
 			}
 			x := r.X
-			if item.end != curRTL {
+			if item.end != decor.rtl {
 				x = r.X + r.W - theme.IconSmall
 			}
 			p.Icon(item.icon, ui.Rect{
@@ -291,4 +304,11 @@ func attachLinkDecorations(
 			}, ink)
 		}
 	})
+}
+
+func linkInk(tok *theme.Tokens, muted bool) (s.Color, s.Color) {
+	if muted {
+		return tok.Text.Muted, tok.Text.Primary
+	}
+	return tok.Action.InlineText, tok.Action.InlineHover
 }

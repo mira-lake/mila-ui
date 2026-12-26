@@ -73,3 +73,40 @@ func BenchmarkCollapsedWindowFrame(b *testing.B) {
 		})
 	}
 }
+
+func BenchmarkTimelineSelection(b *testing.B) {
+	items := numberedItems(10000)
+	var st list.State
+	sel := ui.NewSignal("0")
+	tt := ui.NewTester(func() {
+		list.List(&st, items, list.Options{Timeline: true, SelectedID: sel.Get}).Style(s.Size(320, 140))
+	}, 340, 160)
+	defer tt.Close()
+	b.ReportAllocs()
+	for b.Loop() {
+		if sel.Peek() == "0" {
+			sel.Set("1")
+		} else {
+			sel.Set("0")
+		}
+		ui.Flush()
+	}
+}
+
+func BenchmarkPendingRevealResize(b *testing.B) {
+	items := numberedItems(100000)
+	var st list.State
+	tt := ui.NewTester(func() {
+		list.List(&st, items, list.Options{Limit: func() int { return 3 }})
+	}, 320, 160)
+	defer tt.Close()
+	st.Reveal("99999")
+	tt.Frame()
+	width := float32(320)
+	b.ReportAllocs()
+	for b.Loop() {
+		width = 641 - width
+		tt.Resize(width, 160)
+		tt.Frame()
+	}
+}
