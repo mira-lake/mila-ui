@@ -30,13 +30,11 @@ func reelText(c *ui.Context, key string, args map[string]any) string {
 func resolveTwentyFourHour(c *ui.Context, clock DateReelClock) bool {
 	coreClock := calendarcore.ReelClock(clock)
 	hourCycle := c.Region().Get().HourCycle
-	sampleHas15 := false
+	locale24 := false
 	if coreClock == calendarcore.ReelClockAuto && hourCycle != 12 && hourCycle != 24 {
-		sample := time.Date(2026, time.January, 1, 15, 0, 0, 0, time.UTC)
-		formatted := i18n.FormatDate(reelLocale(c), sample, i18n.DateOptions{Skeleton: "jm"})
-		sampleHas15 = strings.Contains(formatted, "15")
+		locale24 = i18n.HourCycle(reelLocale(c)) == 24
 	}
-	return calendarcore.ResolveTwentyFourHour(coreClock, hourCycle, sampleHas15)
+	return calendarcore.ResolveTwentyFourHour(coreClock, hourCycle, locale24)
 }
 
 func reelReferenceNow(c *ui.Context, value, today time.Time) time.Time {

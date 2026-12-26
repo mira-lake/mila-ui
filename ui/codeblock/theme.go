@@ -36,6 +36,20 @@ func CodeThemeFor(t *ui.Theme, style CodeStyle) *editor.Theme {
 	return codeThemeFromFace(ApplyFace(t, style, t.Dark), style)
 }
 
+func inheritHostThemeMetrics(dst, parent *ui.Theme) {
+	dst.DisableAutoDimming = parent.DisableAutoDimming
+	dst.DisabledOpacity = parent.DisabledOpacity
+	dst.Font = parent.Font
+	dst.FontSize = parent.FontSize
+	dst.Spacing = parent.Spacing
+	dst.Radius = parent.Radius
+	dst.TooltipDelay = parent.TooltipDelay
+	dst.TooltipWarm = parent.TooltipWarm
+	dst.FocusRingWidth = parent.FocusRingWidth
+	dst.FocusRingOffset = parent.FocusRingOffset
+	dst.ScrollbarWidth = parent.ScrollbarWidth
+}
+
 // ApplyFace returns a copy of parent with the selected code palette and mode.
 // Host geometry and typography are preserved. Native menus, find controls and
 // tooltips inherit the returned theme; parent is never modified.
@@ -54,12 +68,13 @@ func ApplyFace(parent *ui.Theme, style CodeStyle, dark bool) *ui.Theme {
 			}
 			base = theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: true}).Theme
 		}
-		base.Font, base.FontSize, base.Spacing, base.Radius = parent.Font, parent.FontSize, parent.Spacing, parent.Radius
-		base.TooltipDelay = parent.TooltipDelay
-		base.FocusRingWidth, base.FocusRingOffset, base.ScrollbarWidth = parent.FocusRingWidth, parent.FocusRingOffset, parent.ScrollbarWidth
+		inheritHostThemeMetrics(base, parent)
 		face = *base
 	}
 	face.Dark = dark
+	if style == CodeStyleAuto {
+		style = resolveStyleForScheme(style, theme.TokensFor(&face).SyntaxScheme)
+	}
 	if !applyNamedSyntaxFace(&face, style, dark) {
 		tok := theme.TokensFor(&face)
 		face.Background = tok.Surface.Inset
@@ -102,6 +117,7 @@ type codeThemeKey struct {
 // across independently styled controls.
 type AppearanceState struct {
 	themeKey       codeThemeKey
+	themeReady     bool
 	local          theme.Appearance
 	theme          *editor.Theme
 	rawCustom      editor.Theme
@@ -142,20 +158,20 @@ func (st *AppearanceState) ResolveFor(tok *theme.Tokens, style CodeStyle, mode C
 	}
 	options := theme.AppearanceOptions{
 		Mode:          tok.Mode,
+		LightPreset:   tok.PairedPreset(theme.AppearanceLight),
+		DarkPreset:    tok.PairedPreset(theme.AppearanceDark),
 		Radius:        tok.Radius.Style,
 		PanelMaterial: tok.PanelMaterial,
 		Tint:          tok.DefaultTint,
 		HighContrast:  tok.HighContrast,
+		ReduceMotion:  tok.ReduceMotion,
 		Typography: theme.TypographyOptions{
-			UIFont:   tok.Typography.UIFont,
-			MonoFont: tok.Typography.MonoFont,
-			BaseSize: tok.Typography.Body,
+			UIFont:      tok.Typography.UIFont,
+			MonoFont:    tok.Typography.MonoFont,
+			ReadingFont: tok.Typography.ReadingFont,
+			BaseSize:    tok.Typography.Body,
+			ReadingSize: tok.Typography.ReadingSize,
 		},
-	}
-	if parent.Dark {
-		options.DarkPreset = tok.Preset
-	} else {
-		options.LightPreset = tok.Preset
 	}
 	return st.resolveWith(parent, options, tok.Surface.Overlay, style, mode, custom)
 }
@@ -168,7 +184,12 @@ func (st *AppearanceState) ResolveAppearance(outer theme.Appearance, style CodeS
 	if outer.Theme == nil {
 		return st.ResolveFor(nil, style, mode, custom)
 	}
-	return st.resolveWith(outer.Theme, outer.Options, outer.Overlay, style, mode, custom)
+	opts := outer.Options
+	tok := outer.Tokens()
+	opts.LightPreset = tok.PairedPreset(theme.AppearanceLight)
+	opts.DarkPreset = tok.PairedPreset(theme.AppearanceDark)
+	opts.ReduceMotion = outer.ReduceMotion
+	return st.resolveWith(outer.Theme, opts, outer.Overlay, style, mode, custom)
 }
 
 func resolveSymbolicColor(parent *ui.Theme, c s.Color) s.Color {
@@ -178,63 +199,55 @@ func resolveSymbolicColor(parent *ui.Theme, c s.Color) s.Color {
 	return parent.Resolve(c)
 }
 
+func visitEditorThemeColors(ct *editor.Theme, visit func(*s.Color) bool) {
+	for _, field := range [...]*s.Color{
+		&ct.Background, &ct.Text, &ct.LineNumber, &ct.ActiveLineNumber, &ct.ActiveLine,
+		&ct.ActiveLineGutter, &ct.GutterBorder,
+		&ct.Selection, &ct.InactiveSelection, &ct.Cursor, &ct.StickyBorder, &ct.MatchingBracket,
+		&ct.Match, &ct.CurrentMatch, &ct.Occurrence,
+		&ct.IndentGuide, &ct.ActiveIndentGuide, &ct.WrapGuide, &ct.Whitespace,
+		&ct.Error, &ct.Warning, &ct.Info, &ct.Hint,
+		&ct.Added, &ct.Deleted, &ct.Modified,
+	} {
+		if !visit(field) {
+			return
+		}
+	}
+	for i := range ct.Brackets {
+		if !visit(&ct.Brackets[i]) {
+			return
+		}
+	}
+	for i := range ct.Tokens {
+		if !visit(&ct.Tokens[i].Color) {
+			return
+		}
+	}
+}
+
 func editorThemeHasSymbolic(ct *editor.Theme) bool {
 	if ct == nil {
 		return false
 	}
-	for _, c := range [...]s.Color{
-		ct.Background, ct.Text, ct.LineNumber, ct.ActiveLineNumber, ct.ActiveLine,
-		ct.Selection, ct.InactiveSelection, ct.Cursor, ct.MatchingBracket,
-		ct.Match, ct.CurrentMatch, ct.Occurrence,
-		ct.IndentGuide, ct.ActiveIndentGuide, ct.WrapGuide, ct.Whitespace,
-		ct.Error, ct.Warning, ct.Info, ct.Hint,
-		ct.Added, ct.Deleted, ct.Modified,
-	} {
+	found := false
+	visitEditorThemeColors(ct, func(c *s.Color) bool {
 		if c.Themed() {
-			return true
+			found = true
+			return false
 		}
-	}
-	for i := range ct.Tokens {
-		if ct.Tokens[i].Color.Themed() {
-			return true
-		}
-	}
-	return false
+		return true
+	})
+	return found
 }
 
 func resolveEditorTheme(parent *ui.Theme, ct *editor.Theme) *editor.Theme {
 	out := *ct
-	res := func(c *s.Color) {
+	visitEditorThemeColors(&out, func(c *s.Color) bool {
 		if c.Themed() {
 			*c = parent.Resolve(*c)
 		}
-	}
-	res(&out.Background)
-	res(&out.Text)
-	res(&out.LineNumber)
-	res(&out.ActiveLineNumber)
-	res(&out.ActiveLine)
-	res(&out.Selection)
-	res(&out.InactiveSelection)
-	res(&out.Cursor)
-	res(&out.MatchingBracket)
-	res(&out.Match)
-	res(&out.CurrentMatch)
-	res(&out.Occurrence)
-	res(&out.IndentGuide)
-	res(&out.ActiveIndentGuide)
-	res(&out.WrapGuide)
-	res(&out.Whitespace)
-	res(&out.Error)
-	res(&out.Warning)
-	res(&out.Info)
-	res(&out.Hint)
-	res(&out.Added)
-	res(&out.Deleted)
-	res(&out.Modified)
-	for i := range out.Tokens {
-		res(&out.Tokens[i].Color)
-	}
+		return true
+	})
 	return &out
 }
 
@@ -265,7 +278,7 @@ func (st *AppearanceState) resolveWith(
 			resolveSymbolicColor(parent, custom.Selection),
 		}
 	}
-	if st.theme == nil || st.themeKey != key {
+	if !st.themeReady || st.themeKey != key {
 		var dark bool
 		if key.custom[0].A > 0 && (isWideColor(key.custom[0]) || isWideColor(parentBg)) {
 			// Use the visible surface, rather than raw RGB or an opacity cutoff.
@@ -275,6 +288,7 @@ func (st *AppearanceState) resolveWith(
 		}
 		base := parent
 		cross := dark != parent.Dark
+		var crossScheme theme.SyntaxScheme
 		if cross {
 			options.Mode = theme.AppearanceLight
 			if dark {
@@ -282,20 +296,23 @@ func (st *AppearanceState) resolveWith(
 			}
 			other := theme.NewAppearance(options)
 			base = other.Theme
-			base.Font, base.FontSize, base.Spacing, base.Radius = parent.Font, parent.FontSize, parent.Spacing, parent.Radius
-			base.TooltipDelay, base.ScrollbarWidth = parent.TooltipDelay, parent.ScrollbarWidth
-			base.FocusRingWidth, base.FocusRingOffset = parent.FocusRingWidth, parent.FocusRingOffset
+			inheritHostThemeMetrics(base, parent)
 			st.local.Overlay = other.Overlay
+			crossScheme = other.Tokens().SyntaxScheme
 		} else {
 			st.local.Overlay = parentOverlay
 		}
 		var scheme theme.SyntaxScheme
 		if theme.ModeOf(base) != theme.AppearanceBlack {
-			preset := options.LightPreset
-			if dark {
-				preset = options.DarkPreset
+			if cross {
+				scheme = crossScheme
+			} else {
+				preset := options.LightPreset
+				if dark {
+					preset = options.DarkPreset
+				}
+				scheme = theme.SyntaxSchemeFor(preset)
 			}
-			scheme = theme.SyntaxSchemeFor(preset)
 		}
 		effective := resolveStyleForScheme(style, scheme)
 		face := ApplyFace(base, effective, dark)
@@ -318,9 +335,17 @@ func (st *AppearanceState) resolveWith(
 		if cross {
 			setScrollbarColors(face, parent, options.HighContrast)
 		}
-		st.themeKey, st.theme = key, codeThemeFromFace(face, effective)
+		st.themeKey = key
+		st.themeReady = true
+		if custom == nil {
+			st.theme = codeThemeFromFace(face, effective)
+		} else {
+			st.theme = nil
+		}
 		options.Mode = theme.ModeOf(face)
-		st.local.Options, st.local.Theme = options, face
+		st.local.Options = options
+		st.local.Theme = face
+		st.local.ReduceMotion = options.ReduceMotion
 	}
 	if st.local.Theme.Dark == parent.Dark {
 		st.local.Overlay = parentOverlay
@@ -342,4 +367,108 @@ func (st *AppearanceState) resolveWith(
 		st.resolvedCustom = nil
 	}
 	return st.local, st.local.Editor
+}
+
+type resolvedBlockAppearance struct {
+	app       *theme.Appearance
+	syntax    *editor.Theme
+	tok       theme.Tokens
+	tokPtr    *theme.Tokens
+	parentTok *theme.Tokens
+	style     CodeStyle
+	colorMode CodeColorMode
+	hasCustom bool
+}
+
+// resolvedLanguageName resolves the display language name deterministically
+// from the declared option language without depending on buffer watch ordering.
+func resolvedLanguageName(st *State, optLang string) string {
+	if optLang != "" {
+		if l := editor.LanguageNamed(optLang); l != nil {
+			return l.Name
+		}
+		return ""
+	}
+	if st.language != "" {
+		return ""
+	}
+	if st.view.Buffer != nil {
+		if l := st.view.Buffer.Language(); l != nil {
+			return l.Name
+		}
+	}
+	return ""
+}
+
+func newBlockAppearanceMemo(
+	parentTokens ui.Reader[*theme.Tokens],
+	st *State,
+	o Options,
+	styleSig, colorModeSig *ui.Signal[uint64],
+) *ui.Memo[*resolvedBlockAppearance] {
+	return ui.NewMemoFunc(func() *resolvedBlockAppearance {
+		parentTok := parentTokens.Get()
+		_ = styleSig.Get()
+		_ = colorModeSig.Get()
+		style := st.styleOr(o.Style)
+		mode := st.colorModeOr(o.ColorMode)
+		custom := o.Theme
+		app, syntax := st.appearance.ResolveFor(parentTok, style, mode, custom)
+		localTok := app.Tokens()
+		effStyle := resolveStyleForScheme(style, localTok.SyntaxScheme)
+		if custom != nil || effStyle != CodeStyleMila {
+			localTok.Text.Muted = app.Theme.TextMuted
+		}
+		appCopy := app
+		res := &resolvedBlockAppearance{
+			app:       &appCopy,
+			syntax:    syntax,
+			tok:       localTok,
+			parentTok: parentTok,
+			style:     effStyle,
+			colorMode: mode,
+			hasCustom: custom != nil,
+		}
+		res.tokPtr = &res.tok
+		return res
+	}, nil)
+}
+
+func resolveEffectiveSyntax(st *State, app *resolvedBlockAppearance, language string, focused bool) *editor.Theme {
+	syntax := app.syntax
+	if app.hasCustom {
+		return syntax
+	}
+	bufferLang := resolvedLanguageName(st, language)
+	diffLang := codeblockcore.IsDiffLanguage(language, bufferLang)
+	if !diffLang && focused {
+		return syntax
+	}
+	hunkInk := app.tok.Accent.Blue.Text
+	if st.derivedSyntax == nil || st.derivedBase != syntax || st.derivedDiff != diffLang || st.derivedFocused != focused || st.derivedHunkInk != hunkInk {
+		cloned := *syntax
+		if diffLang {
+			// Keep diff @@ hunk headers in calm cool metadata ink so red stays
+			// reserved for deleted lines and failure semantics.
+			if isWideColor(hunkInk) || isWideColor(cloned.ActiveLine) || isWideColor(cloned.Background) || isWideColor(cloned.Text) {
+				cloned.Tokens[editor.TokenKeyword].Color = codeReadable(hunkInk, theme.Composite(cloned.ActiveLine, cloned.Background), cloned.Text)
+			} else {
+				cloned.Tokens[editor.TokenKeyword].Color = fromCoreRGBA(codeblockcore.DeriveDiffHunkInk(
+					toCoreRGBA(hunkInk), toCoreRGBA(cloned.ActiveLine), toCoreRGBA(cloned.Background), toCoreRGBA(cloned.Text),
+				))
+			}
+		}
+		if !focused {
+			// Suppress stray bracket-match outlines while the read-only block
+			// does not hold focus (non-zero color with zero alpha avoids
+			// editor.Theme's zero-value fallback).
+			cloned.MatchingBracket = transparentEditorInk()
+		}
+		st.derivedSyntax = &cloned
+		st.derivedBase = syntax
+		st.derivedDiff = diffLang
+		st.derivedFocused = focused
+		st.derivedHunkInk = hunkInk
+	}
+	return st.derivedSyntax
 }

@@ -100,6 +100,8 @@ func buildTokens(t *ui.Theme, spec *paletteSpec, mode AppearanceMode, highContra
 		Traits:             traits,
 		traitsMode:         mode,
 		traitsHighContrast: highContrast,
+		lightPreset:        resolveSpec(AppearanceLight, o.LightPreset).ID,
+		darkPreset:         resolveSpec(AppearanceDark, o.DarkPreset).ID,
 		HighContrast:       highContrast,
 		ReduceTransparency: reduceTransparency,
 		ReduceMotion:       o.ReduceMotion,

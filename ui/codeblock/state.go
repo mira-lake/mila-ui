@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uikernel/codeblockcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
@@ -64,7 +65,10 @@ type State struct {
 	derivedFocused          bool
 	derivedHunkInk          s.Color
 	highlights              []CodeLineRange
-	highlightLines          int
+	staticSpans             [][2]int
+	highlightSpansSeq       uint64
+	highlightSpansLines     int
+	highlightSpansValid     bool
 	highlightCache          codeblockcore.HighlightCache
 	highlightNativePalette  highlightPaletteKey
 	highlightNativeValid    bool
@@ -79,10 +83,10 @@ type State struct {
 	staticBgCount           int
 	highlightPulseLine      int
 	highlightPulseColor     s.Color
-	readingScroll           float64
-	restoreReadingScroll    bool
 	pendingScrollLine       int
 	pendingFollowEnd        bool
+	followLocked            bool
+	followScrollY           float64
 	pulse                   codeblockcore.LocatePulse
 	hostWidth               float32
 	activeFind              *editor.FindBar
@@ -163,6 +167,35 @@ func (st *State) setResolvedTheme(t *ui.Theme) {
 	if st.themeSig != nil && st.themeSig.Peek() != t {
 		st.themeSig.Set(t)
 	}
+}
+
+// syncPublishedSignals schedules one alive-guarded post to notify any external
+// subscribers created before mount or retained across remount whose signal
+// value lags behind the synchronously seeded state.
+func (st *State) syncPublishedSignals(c *ui.Context, alive *bool) {
+	if st == nil || c == nil {
+		return
+	}
+	needSource := st.sourceRev != nil && st.sourceRev.Peek() != st.revision
+	needHighlights := st.highlightsRev != nil && st.highlightsRev.Peek() != st.highlightsSeq
+	needTheme := st.themeSig != nil && st.themeSig.Peek() != st.appearance.local.Theme
+	if !needSource && !needHighlights && !needTheme {
+		return
+	}
+	c.Post(func() {
+		if alive != nil && !*alive {
+			return
+		}
+		if st.sourceRev != nil && st.sourceRev.Peek() != st.revision {
+			st.sourceRev.Set(st.revision)
+		}
+		if st.highlightsRev != nil && st.highlightsRev.Peek() != st.highlightsSeq {
+			st.highlightsRev.Set(st.highlightsSeq)
+		}
+		if st.themeSig != nil && st.themeSig.Peek() != st.appearance.local.Theme {
+			st.themeSig.Set(st.appearance.local.Theme)
+		}
+	})
 }
 
 // Wrap reports whether soft line wrapping is enabled.
@@ -263,16 +296,30 @@ func (st *State) SetHighlights(ranges []CodeLineRange) {
 	if st == nil {
 		return
 	}
-	cloned := slices.Clone(ranges)
-	if st.hasHighlightsOverride && slices.Equal(st.highlightsOverride, cloned) {
+	if st.hasHighlightsOverride && slices.Equal(st.highlightsOverride, ranges) {
 		return
 	}
-	st.highlightsOverride = cloned
+	st.highlightsOverride = slices.Clone(ranges)
 	st.hasHighlightsOverride = true
 	st.highlightsSeq++
 	if st.highlightsRev != nil {
 		st.highlightsRev.Set(st.highlightsSeq)
 	}
+}
+
+func (st *State) syncOptionHighlights(ranges []CodeLineRange) {
+	if st == nil || st.hasHighlightsOverride || slices.Equal(st.highlights, ranges) {
+		return
+	}
+	st.highlights = slices.Clone(ranges)
+	st.highlightsSeq++
+}
+
+func (st *State) activeHighlights() ([]CodeLineRange, uint64) {
+	if st.hasHighlightsOverride {
+		return st.highlightsOverride, st.highlightsSeq
+	}
+	return st.highlights, st.highlightsSeq
 }
 
 // Highlights returns a caller-owned copy of the currently emphasized logical line ranges.
@@ -301,13 +348,6 @@ func (st *State) colorModeOr(fallback CodeColorMode) CodeColorMode {
 	return fallback
 }
 
-func (st *State) highlightsOr(fallback []CodeLineRange) []CodeLineRange {
-	if st.hasHighlightsOverride {
-		return st.highlightsOverride
-	}
-	return fallback
-}
-
 // SetCollapsed updates the collapsed presentation state reactively.
 func (st *State) SetCollapsed(on bool) {
 	if st == nil || st.collapsed == on {
@@ -326,21 +366,21 @@ func (st *State) SetSource(source string) {
 	if st == nil {
 		return
 	}
-	st.setSource(source, 0, true)
+	st.setSource(source, false, true)
 }
 
-func (st *State) setSource(source string, prefixBytes int, notify bool) bool {
-	kind := codeblockcore.ClassifySourceUpdate(st.ready, st.source, source, prefixBytes)
+func (st *State) setSource(source string, detectPrefix, notify bool) codeblockcore.SourceUpdateKind {
+	kind, prefixBytes := codeblockcore.ClassifySourceTransition(st.ready, st.source, source, detectPrefix)
 	if kind == codeblockcore.SourceUnchanged {
-		return false
+		return kind
 	}
-	var selections []editor.Selection
+	var desired []editor.Selection
 	scroll := ui.Untrack(func() float64 { return st.view.ScrollY() })
 	if kind != codeblockcore.SourceInitial {
-		readers.Untrack(func() { selections = st.view.Selections() })
-		for i := range selections {
-			selections[i].Anchor = prefixBytes + st.rawOffset(selections[i].Anchor)
-			selections[i].Head = prefixBytes + st.rawOffset(selections[i].Head)
+		readers.Untrack(func() { desired = st.view.Selections() })
+		for i := range desired {
+			desired[i].Anchor = prefixBytes + st.rawOffset(desired[i].Anchor)
+			desired[i].Head = prefixBytes + st.rawOffset(desired[i].Head)
 		}
 	}
 	prefixLines := 0
@@ -367,27 +407,29 @@ func (st *State) setSource(source string, prefixBytes int, notify bool) bool {
 	default:
 		st.pulse.Shift(0, st.lines)
 	}
-	if len(selections) > 0 {
-		for i := range selections {
-			selections[i].Anchor = st.viewOffset(selections[i].Anchor)
-			selections[i].Head = st.viewOffset(selections[i].Head)
+	if len(desired) > 0 {
+		for i := range desired {
+			desired[i].Anchor = st.viewOffset(desired[i].Anchor)
+			desired[i].Head = st.viewOffset(desired[i].Head)
 		}
-		st.view.SetSelections(selections...)
-		if kind == codeblockcore.SourceUnrelated {
-			// Clear any stale deferred ScrollTo reveal from the previous document.
-			st.view.SetScrollY(scroll)
-			st.restoreReadingScroll = false
-		} else {
-			st.readingScroll, st.restoreReadingScroll = scroll, true
+		var mapped []editor.Selection
+		readers.Untrack(func() { mapped = st.view.Selections() })
+		if !slices.Equal(mapped, desired) {
+			st.view.SetSelections(desired...)
 		}
-	} else if kind == codeblockcore.SourceUnrelated {
-		st.view.SetScrollY(scroll)
-		st.restoreReadingScroll = false
+	}
+	if kind != codeblockcore.SourceInitial && st.pendingScrollLine <= 0 {
+		targetScroll := scroll
+		if kind == codeblockcore.SourcePrefixed && prefixBytes > 0 {
+			line := st.view.Buffer.Snapshot().LineOf(st.viewOffset(prefixBytes))
+			targetScroll += st.view.LineTop(line)
+		}
+		st.view.SetScrollY(targetScroll)
 	}
 	if notify && st.sourceRev != nil {
 		st.sourceRev.Set(st.revision)
 	}
-	return true
+	return kind
 }
 
 // The native buffer normalizes CR and inherits the preceding line ending
@@ -442,6 +484,57 @@ func (st *State) atEnd() bool {
 	return codeblockcore.AtEnd(st.ready, st.view.LineTop(st.lines), st.view.ViewportHeight(), ui.Untrack(st.view.ScrollY))
 }
 
+func (st *State) reconcileFollowAfterLayout(
+	totalH, viewH float64,
+	followEnabled func() bool,
+	atEndSig *ui.Signal[bool],
+	view ui.Element,
+) {
+	if st == nil || viewH <= 0 {
+		return
+	}
+	curScrollY := ui.Untrack(st.view.ScrollY)
+	ae := codeblockcore.AtEnd(st.ready, totalH, viewH, curScrollY)
+	followOn := followEnabled != nil && followEnabled()
+	hasSel := st.hasSelection()
+	if st.pendingScrollLine > 0 || hasSel || !followOn {
+		st.pendingFollowEnd = false
+		st.followLocked = false
+		if atEndSig != nil && atEndSig.Peek() != ae {
+			atEndSig.Set(ae)
+		}
+		return
+	}
+	if ae {
+		st.pendingFollowEnd = false
+		st.followLocked = true
+		st.followScrollY = curScrollY
+		if atEndSig != nil && !atEndSig.Peek() {
+			atEndSig.Set(true)
+		}
+		return
+	}
+	if (st.pendingFollowEnd || st.followLocked) && curScrollY >= st.followScrollY-0.5 {
+		target := codeblockcore.EndScrollY(totalH, viewH)
+		st.view.SetScrollY(target)
+		st.pendingFollowEnd = false
+		st.followLocked = true
+		st.followScrollY = ui.Untrack(st.view.ScrollY)
+		if atEndSig != nil && !atEndSig.Peek() {
+			atEndSig.Set(true)
+		}
+		if view.Valid() {
+			view.Repaint()
+		}
+		return
+	}
+	st.pendingFollowEnd = false
+	st.followLocked = false
+	if atEndSig != nil && atEndSig.Peek() {
+		atEndSig.Set(false)
+	}
+}
+
 func (st *State) hasTrailingEmptyLine() bool {
 	return st != nil && codeblockcore.HasTrailingEmptyLine(st.source, st.lines)
 }
@@ -485,9 +578,9 @@ func (st *State) Select(start, end int) {
 	if !st.ready {
 		st.SetSource("")
 	}
-	st.restoreReadingScroll = false
 	st.pendingScrollLine = 0
 	st.pendingFollowEnd = false
+	st.followLocked = false
 	st.view.Select(st.viewOffset(start), st.viewOffset(end))
 	st.selectSeq++
 	if st.selectRev != nil {
@@ -528,11 +621,11 @@ func (st *State) ScrollTo(line int) {
 	st.pulse.Trigger(idx)
 	st.pendingScrollLine = idx + 1
 	st.pendingFollowEnd = false
+	st.followLocked = false
 	if viewH := st.view.ViewportHeight(); viewH > 0 {
 		st.applyUpperThirdScroll(idx, viewH)
 	} else {
 		st.view.ScrollTo(idx)
-		st.readingScroll, st.restoreReadingScroll = st.view.ScrollY(), true
 	}
 	st.locateSeq++
 	if st.locateRev != nil {
@@ -543,7 +636,6 @@ func (st *State) ScrollTo(line int) {
 func (st *State) applyUpperThirdScroll(idx int, viewH float64) {
 	target := codeblockcore.UpperThirdScrollY(st.view.LineTop(idx), st.view.LineTop(st.lines), viewH)
 	st.view.SetScrollY(target)
-	st.readingScroll, st.restoreReadingScroll = st.view.ScrollY(), true
 }
 
 func (st *State) scrollToEnd() {
@@ -558,7 +650,8 @@ func (st *State) scrollToEnd() {
 	} else {
 		st.view.ScrollTo(max(0, st.lines-1))
 	}
-	st.readingScroll, st.restoreReadingScroll = st.view.ScrollY(), true
+	st.followLocked = true
+	st.followScrollY = ui.Untrack(st.view.ScrollY)
 	st.locateSeq++
 	if st.locateRev != nil {
 		st.locateRev.Set(st.locateSeq)
@@ -615,18 +708,43 @@ func (st *State) ResolvedTheme() *ui.Theme {
 }
 
 func swallowPanelNavKeys(k ui.KeyEvent) bool {
-	// Let Escape and native find-step shortcuts bubble to the editor bar handler,
-	// while keeping ordinary navigation keys out of the underlying read-only code.
-	if k.Key == ui.KeyEscape && k.Mods == 0 {
-		return false
+	// Keep cursor- and viewport-moving navigation keys inside the open panel so
+	// clicking panel padding cannot move the underlying read-only code caret,
+	// while letting Tab focus traversal, Escape, find steps, and host shortcuts
+	// bubble cleanly.
+	switch k.Key {
+	case ui.KeyLeft, ui.KeyRight, ui.KeyUp, ui.KeyDown,
+		ui.KeyHome, ui.KeyEnd, ui.KeyPageUp, ui.KeyPageDown:
+		return true
 	}
-	if k.Key == ui.KeyF3 && (k.Mods == 0 || k.Mods == ui.Shift) {
-		return false
+	return false
+}
+
+func wrapPanelKeys(fillWidth bool, content func()) {
+	composing := false
+	box := ui.Box()
+	if fillWidth {
+		box.Style(s.Width(s.Fill))
 	}
-	if k.Key == ui.KeyG && (k.Mods == ui.Super || k.Mods == ui.Super|ui.Shift || k.Mods == ui.Ctrl || k.Mods == ui.Ctrl|ui.Shift) {
-		return false
-	}
-	return true
+	box.OnFocusLeave(func() { composing = false })
+	mount.ObserveInput(box, func(ev ui.InputEvent) {
+		switch ev.Kind {
+		case ui.InputCompose:
+			composing = ev.Text != ""
+		case ui.InputText:
+			composing = false
+		}
+	})
+	box.OnKey(func(k ui.KeyEvent) bool {
+		if composing {
+			if !ui.Untrack(box.FocusWithin) {
+				composing = false
+			} else if k.Key == ui.KeyTab || k.Key == ui.KeyEnter || k.Key == ui.KeyEscape {
+				return true
+			}
+		}
+		return swallowPanelNavKeys(k)
+	}).Children(content)
 }
 
 func (st *State) renderFindBar(bar ui.Element, f *editor.FindBar) {
@@ -642,7 +760,7 @@ func (st *State) renderFindBar(bar ui.Element, f *editor.FindBar) {
 		}
 		return
 	}
-	ui.Box().Style(s.Width(s.Fill)).OnKey(swallowPanelNavKeys).Children(func() {
+	wrapPanelKeys(true, func() {
 		codechrome.OverlayFindBar(bar, f, st.hostWidthSignal())
 	})
 }
@@ -654,7 +772,7 @@ func (st *State) renderGoToLine(bar ui.Element, g *editor.GoToLineBar) {
 			st.activeGoToLine = nil
 		}
 	})
-	ui.Box().OnKey(swallowPanelNavKeys).Children(func() {
+	wrapPanelKeys(false, func() {
 		codechrome.ReaderGoToLine(bar, g)
 	})
 }
