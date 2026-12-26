@@ -66,7 +66,6 @@ type State struct {
 	CenterActive    bool
 	Mounted         bool
 	LastQuery       string
-	Preview         bool
 	PointerFocus    bool
 	KeyboardFocus   bool
 	DismissedHover  string
@@ -83,7 +82,7 @@ type State struct {
 // ResetPreview clears all hover, dwell, warm-window, and leave-grace preview
 // state.
 func (s *State) ResetPreview() {
-	s.Preview, s.PreviewShowing = false, false
+	s.PreviewShowing = false
 	s.DismissedHover, s.HoveredID = "", ""
 	s.HoverSince, s.LastPreviewAt = time.Time{}, time.Time{}
 	s.PreviewEntry = Entry{}
@@ -146,11 +145,11 @@ func (s *State) Inspect(entries EntryCatalog, active string) (activeIndex int, s
 	if index >= 0 && (s.CenterActive || active != s.Revealed || s.RevealedIndex < 0) {
 		if s.CenterActive {
 			scroll = ScrollCenter
+			s.CenterActive = false
 		} else {
 			scroll = ScrollIntoView
 		}
 	}
-	s.CenterActive = false
 	s.Revealed, s.RevealedIndex = active, index
 	if !s.hasInspected && s.Inspected == "" {
 		s.Cursor = index
@@ -160,47 +159,29 @@ func (s *State) Inspect(entries EntryCatalog, active string) (activeIndex int, s
 	return index, scroll
 }
 
-// SelectMatchingByID resolves an anchor against the live results before
-// updating Cursor and Inspected. A projected catalog owns text matching:
-// its index may cover more than the fields displayed in the directory.
+// SelectMatchingByID checks the live target and records its source position.
+// The caller resolves the displayed position from its snapshot. Projected
+// catalogs own text matching, which may include undisplayed fields.
 func (s *State) SelectMatchingByID(fullEntries EntryCatalog, id, query string, numbered, chapters, excludeReverted bool) (string, bool) {
-	if fullEntries == nil {
+	i, e := lookupEntry(fullEntries, id)
+	if i < 0 {
 		return "", false
 	}
-	if p, ok := fullEntries.(projectedCatalog); ok {
-		i, e := p.DisplayEntry(id)
-		if i < 0 || i >= p.EntryCount() || e.ID != id {
-			return "", false
-		}
-		if (excludeReverted && e.Reverted) || (chapters && e.Kind != KindChapter) {
-			return "", false
-		}
-		if numbered {
-			if round, exact := QueryRound(query); exact && e.Round != round {
-				return "", false
-			}
-		}
-		s.Cursor, s.Inspected, s.hasInspected = i, id, true
-		return id, true
+	_, projected := fullEntries.(projectedCatalog)
+	if !matchesEntry(e, query, numbered, chapters, excludeReverted, projected) {
+		return "", false
 	}
-	visibleIdx := 0
-	for i := range fullEntries.EntryCount() {
-		e := fullEntries.EntryAt(i)
-		eligible := MatchesEntry(e, query, numbered, chapters, excludeReverted)
-		if e.ID == id {
-			if !eligible {
-				return "", false
-			}
-			s.Cursor = visibleIdx
-			s.Inspected = id
-			s.hasInspected = true
-			return id, true
-		}
-		if eligible {
-			visibleIdx++
-		}
+	s.Cursor, s.Inspected, s.hasInspected = i, id, true
+	return id, true
+}
+
+func (s *State) selectDisplayed(display, live EntryCatalog, target int, query string, numbered, chapters, excludeReverted bool) (string, bool) {
+	id := display.EntryAt(target).ID
+	if _, ok := s.SelectMatchingByID(live, id, query, numbered, chapters, excludeReverted); !ok {
+		return "", false
 	}
-	return "", false
+	s.Cursor = target
+	return id, true
 }
 
 // ChooseCursor resolves the displayed row at the current Cursor against
@@ -210,8 +191,7 @@ func (s *State) ChooseCursor(displayEntries, fullEntries EntryCatalog, query str
 	if displayEntries == nil || s.Cursor < 0 || s.Cursor >= displayEntries.EntryCount() {
 		return "", false
 	}
-	displayID := displayEntries.EntryAt(s.Cursor).ID
-	return s.SelectMatchingByID(fullEntries, displayID, query, numbered, chapters, excludeReverted)
+	return s.selectDisplayed(displayEntries, fullEntries, s.Cursor, query, numbered, chapters, excludeReverted)
 }
 
 // SearchEnter selects the first displayed match (when query is non-empty or
@@ -226,8 +206,7 @@ func (s *State) SearchEnter(displayEntries, fullEntries EntryCatalog, query stri
 	if query != "" || target < 0 || target >= displayEntries.EntryCount() {
 		target = 0
 	}
-	displayID := displayEntries.EntryAt(target).ID
-	navID, ok = s.SelectMatchingByID(fullEntries, displayID, query, numbered, chapters, excludeReverted)
+	navID, ok = s.selectDisplayed(displayEntries, fullEntries, target, query, numbered, chapters, excludeReverted)
 	if !ok {
 		return "", -1, false
 	}
@@ -285,7 +264,6 @@ func (s *State) NoteHoveredID(entryID string) {
 // DismissRailPreview handles Escape on the rail list, suppressing the active
 // or resting hovered entry from immediately reopening its preview.
 func (s *State) DismissRailPreview(hoveredID string) {
-	s.Preview = false
 	switch {
 	case hoveredID != "":
 		s.DismissedHover = hoveredID
@@ -300,7 +278,6 @@ func (s *State) DismissRailPreview(hoveredID string) {
 
 // DismissActivePreview handles Escape from the floating preview surface.
 func (s *State) DismissActivePreview(entryID string) {
-	s.Preview = false
 	s.DismissedHover = entryID
 	s.PreviewEntry = Entry{}
 	s.LeaveGraceSince = time.Time{}
@@ -310,10 +287,7 @@ func (s *State) DismissActivePreview(entryID string) {
 // hover preview, switching focus to pointer mode, and re-validating entryID
 // against live fullEntries.
 func (s *State) HandleRailClick(fullEntries EntryCatalog, entryID string, excludeReverted bool) (string, bool) {
-	s.Preview = false
-	s.DismissedHover = entryID
-	s.PreviewEntry = Entry{}
-	s.LeaveGraceSince = time.Time{}
+	s.DismissActivePreview(entryID)
 	s.PointerFocus = true
 	s.KeyboardFocus = false
 	return s.SelectMatchingByID(fullEntries, entryID, "", false, false, excludeReverted)

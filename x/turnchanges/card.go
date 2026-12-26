@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/diffviewercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -189,13 +190,14 @@ func label(key string) prop.Text {
 }
 
 type disabledTracker struct {
-	now func() bool
-	gen uint64
+	avail *overlay.AvailabilityGate
+	now   func() bool
+	gen   uint64
 }
 
 func trackDisabled(host ui.Element) *disabledTracker {
 	eff, syncDisabled := mount.ObserveHostDisabled(host)
-	tr := &disabledTracker{now: syncDisabled}
+	tr := &disabledTracker{now: syncDisabled, avail: overlay.TrackAvailability(host, eff, nil)}
 	readers.WatchBool(eff.Get, func(dis, prev bool) {
 		if dis && !prev {
 			tr.gen++
@@ -212,7 +214,6 @@ func (t *disabledTracker) isDisabled() bool {
 }
 
 func allowAction[T comparable](b ui.Element, dis *disabledTracker, owner func() T) func() bool {
-	hidden := ui.Current().WindowHidden()
 	blocked := mount.GuardTargetRelease(b, func() func() bool {
 		atPress := owner()
 		var atGen uint64
@@ -228,7 +229,7 @@ func allowAction[T comparable](b ui.Element, dis *disabledTracker, owner func() 
 		}
 	})
 	return func() bool {
-		return !blocked() && b.Valid() && !hidden.Peek() && !dis.isDisabled()
+		return !blocked() && b.Valid() && !dis.avail.Peek().Hidden && !dis.isDisabled()
 	}
 }
 
@@ -288,6 +289,8 @@ type turnCard struct {
 	kindColumn                 *ui.Memo[bool]
 	root, header, body, toggle ui.Element
 	focused                    string
+	hostOpen, projected        map[string]bool
+	hostRevision               uint64
 	trailing                   int
 	fallback                   func(FileChange)
 }
@@ -301,13 +304,35 @@ func (t *turnCard) revision() uint64 {
 
 func (t *turnCard) expanded() bool { return t.vis.Get().Expanded }
 
+// Controlled cards project key changes locally until the host publishes
+// a changed disclosure map. Proposals always use the currently displayed keys.
+func (t *turnCard) disclosures() map[string]bool {
+	if t.state == nil {
+		return nil
+	}
+	current := t.state.ExpandedFile
+	if t.o.OnStateChange == nil {
+		return current
+	}
+	rev := t.state.revision.Peek()
+	if t.hostRevision == rev && t.hostOpen != nil {
+		return t.projected
+	}
+	t.hostRevision = rev
+	if !maps.Equal(t.hostOpen, current) {
+		t.hostOpen = maps.Clone(current)
+		t.projected = maps.Clone(current)
+	}
+	return t.projected
+}
+
 func (t *turnCard) change(edit func(*State)) {
-	if t.state == nil || t.dis.isDisabled() || t.c.WindowHidden().Peek() {
+	if t.state == nil || t.dis.isDisabled() || t.dis.avail.Peek().Hidden {
 		return
 	}
 	st := t.state
 	if t.o.OnStateChange != nil {
-		next := State{Expanded: st.Expanded, ShowAll: st.ShowAll, ExpandedFile: maps.Clone(st.ExpandedFile)}
+		next := State{Expanded: st.Expanded, ShowAll: st.ShowAll, ExpandedFile: maps.Clone(t.disclosures())}
 		edit(&next)
 		// Assigning the accepted proposal back to *state keeps the card's
 		// subscription, while the proposal's disclosure map stays separate.
@@ -349,7 +374,7 @@ func mountCard(state *State, files readers.List[FileChange], o Options) ui.Eleme
 		keys := slices.Clone(ids.Sync(len(rows), func(i int) diffviewercore.IdentityInput {
 			f := rows[i]
 			return diffviewercore.IdentityInput{ID: f.ID, Path: f.Path, PreviousPath: f.PreviousPath, Kind: diffviewercore.FileChangeKind(f.Kind)}
-		}))
+		}, t.disclosures()))
 		index := make(map[string]int, len(keys))
 		for i, key := range keys {
 			index[key] = i

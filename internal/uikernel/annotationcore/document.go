@@ -78,13 +78,13 @@ func NewDocument(id, revision string, paragraphs []ParagraphSpec) (*Document, er
 			return nil, errors.New("annotation: paragraph identities must be unique and headings within 0–6")
 		}
 		for _, span := range p.Spans {
+			if len(span.Text) > MaxDocumentBytes-total {
+				return nil, errors.New("annotation: document text must be at most 256 KiB")
+			}
 			if span.HasObject || !utf8.ValidString(span.Text) {
 				return nil, errors.New("annotation: paragraph spans must contain valid UTF-8 text without inline objects")
 			}
 			total += len(span.Text)
-			if total > MaxDocumentBytes {
-				return nil, errors.New("annotation: document text must be at most 256 KiB")
-			}
 		}
 	}
 	d := &Document{
@@ -292,13 +292,25 @@ func (d *Document) ResolveSelection(parts []SelectedSpan) (Range, bool) {
 		return Range{}, false
 	}
 	last := -1
-	for _, part := range parts {
+	for i, part := range parts {
 		if !part.Found {
 			return Range{}, false
 		}
 		index, ok := d.index[part.ParagraphID]
 		if !ok || index <= last || d.paragraphs[index].Text != part.Text {
 			return Range{}, false
+		}
+		length := d.paragraphs[index].runeCount
+		if part.Start < 0 || part.Start > part.End || part.End > length ||
+			(i > 0 && part.Start != 0) || (i < len(parts)-1 && part.End != length) {
+			return Range{}, false
+		}
+		if last >= 0 {
+			for j := last + 1; j < index; j++ {
+				if d.paragraphs[j].runeCount != 0 {
+					return Range{}, false
+				}
+			}
 		}
 		last = index
 	}

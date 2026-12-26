@@ -8,83 +8,86 @@ import (
 
 const maxScopeRunes = 64
 
-// ScopeIndex shares the multiline comment and raw string scan between
-// lookups in the same immutable set of lines.
+// ScopeIndex records the enclosing header at each exclusive line boundary.
 type ScopeIndex struct {
-	lines   []string
-	skipped [][2]int
+	headers []string
 }
 
-// IndexScopes scans lines once. Keep the input unchanged while querying.
-func IndexScopes(lines []string) ScopeIndex {
-	return ScopeIndex{lines, blockCommentLines(lines)}
+// IndexScopes walks lines once. Pass nil for fresh storage, or pass lines
+// itself to consume the input in place. The index borrows that storage.
+func IndexScopes(dst, lines []string) ScopeIndex {
+	if cap(dst) < len(lines) {
+		dst = make([]string, len(lines))
+	}
+	index := ScopeIndex{dst[:len(lines)]}
+	blocks := blockCommentLines(lines)
+	type header struct {
+		indent int
+		text   string
+	}
+	var stack []header
+	var heading, outerHeading string
+	var previous string
+	var isHeader bool
+	for i, raw := range lines {
+		if i == 0 {
+			index.headers[i] = ""
+		} else {
+			index.headers[i] = index.headers[i-1]
+		}
+		for len(blocks) > 0 && blocks[0][1] <= i {
+			blocks = blocks[1:]
+		}
+		if len(blocks) > 0 && blocks[0][0] <= i {
+			continue
+		}
+		text := strings.TrimSpace(raw)
+		if text == "" || isCommentLine(text) || isSignatureContinuation(text) {
+			continue
+		}
+		indent := indentWidth(raw)
+		if indent == 0 && isMarkdownHeading(text) {
+			heading = trimScopeLine(text)
+			index.headers[i] = heading
+			continue
+		}
+		if text != previous {
+			previous = text
+			isHeader = isCodeScopeHeader(text)
+		}
+		if !isHeader && (text[0] == '#' || text[0] == '*') {
+			continue
+		}
+		// A peer or dedent closes all headers at least as deep. Each
+		// header enters and leaves the stack at most once.
+		for len(stack) > 0 && stack[len(stack)-1].indent >= indent {
+			stack = stack[:len(stack)-1]
+		}
+		if isHeader {
+			stack = append(stack, header{indent, trimScopeLine(text)})
+		}
+		if indent == 0 {
+			outerHeading = heading
+		}
+		switch {
+		case len(stack) > 0:
+			index.headers[i] = stack[len(stack)-1].text
+		case outerHeading != "":
+			index.headers[i] = outerHeading
+		default:
+			index.headers[i] = heading
+		}
+	}
+	return index
 }
 
 // Enclosing returns the nearest function, type, CSS rule or Markdown heading
-// before the exclusive line index, trimmed to 64 runes. It returns an empty
-// string when no clear enclosing scope is found.
+// before the exclusive line index, trimmed to 64 runes.
 func (index ScopeIndex) Enclosing(beforeLine int) string {
-	beforeLine = min(beforeLine, len(index.lines))
-	if beforeLine <= 0 {
+	if beforeLine <= 0 || len(index.headers) == 0 {
 		return ""
 	}
-	// Gaps can be queried out of order, including inside a skipped range.
-	blocks := index.skipped
-	lo, hi := 0, len(blocks)
-	for lo < hi {
-		mid := (lo + hi) / 2
-		if blocks[mid][0] < beforeLine {
-			lo = mid + 1
-		} else {
-			hi = mid
-		}
-	}
-	blocks = blocks[:lo]
-	haveIndent := false
-	minIndent := 0
-	mdFallback := ""
-
-	for i := beforeLine - 1; i >= 0; i-- {
-		if n := len(blocks); n > 0 && i < blocks[n-1][1] {
-			i = blocks[n-1][0]
-			blocks = blocks[:n-1]
-			continue
-		}
-		raw := index.lines[i]
-		trimmed := strings.TrimSpace(raw)
-		if trimmed == "" || isCommentLine(trimmed) {
-			continue
-		}
-
-		indent := indentWidth(raw)
-		if indent == 0 && isMarkdownHeading(trimmed) {
-			if !haveIndent || minIndent == 0 {
-				return trimScopeLine(trimmed)
-			}
-			if mdFallback == "" {
-				mdFallback = trimScopeLine(trimmed)
-			}
-			continue
-		}
-
-		// Multi-line signature tails and standalone opening braces belong to
-		// the header above them rather than closing a preceding scope.
-		if isSignatureContinuation(trimmed) {
-			continue
-		}
-
-		if !haveIndent || indent < minIndent {
-			if isCodeScopeHeader(trimmed) {
-				return trimScopeLine(trimmed)
-			}
-			if trimmed[0] == '#' || trimmed[0] == '*' {
-				continue
-			}
-			haveIndent = true
-			minIndent = indent
-		}
-	}
-	return mdFallback
+	return index.headers[min(beforeLine-1, len(index.headers)-1)]
 }
 
 // blockCommentLines records half-open ranges of lines that start inside
