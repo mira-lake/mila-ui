@@ -243,6 +243,8 @@ type Tree struct {
 	dirtyNoticeContentOnly bool
 	dirtyParent            string
 	dirtyParents           map[string]struct{}
+	dirtyNoticeTarget      string
+	dirtyNoticeTargets     map[string]struct{}
 	lastOrderIncremental   bool
 	eligibleTotal          int
 	checkedLeafCount       int
@@ -261,13 +263,28 @@ func (t *Tree) markOrderAllDirty() {
 	if t.dirtyParents != nil {
 		clear(t.dirtyParents)
 	}
+	t.dirtyNoticeTarget = ""
+	if t.dirtyNoticeTargets != nil {
+		clear(t.dirtyNoticeTargets)
+	}
 }
 
-func (t *Tree) markNoticeContentDirty() {
-	if t.orderAllDirty || t.dirtyParent != "" || len(t.dirtyParents) > 0 {
+func (t *Tree) markNoticeContentDirty(id string) {
+	if t.orderAllDirty || id == "" {
 		return
 	}
-	t.dirtyNoticeContentOnly = true
+	if t.dirtyParent == "" && len(t.dirtyParents) == 0 {
+		t.dirtyNoticeContentOnly = true
+	}
+	if t.dirtyNoticeTarget == "" || t.dirtyNoticeTarget == id {
+		t.dirtyNoticeTarget = id
+		return
+	}
+	if t.dirtyNoticeTargets == nil {
+		t.dirtyNoticeTargets = make(map[string]struct{}, 4)
+	}
+	t.dirtyNoticeTargets[t.dirtyNoticeTarget] = struct{}{}
+	t.dirtyNoticeTargets[id] = struct{}{}
 }
 
 func (t *Tree) markOrderDirty(id string, noticeOnly bool) {
@@ -301,6 +318,10 @@ func (t *Tree) clearDirtyOrder() {
 	t.dirtyParent = ""
 	if t.dirtyParents != nil {
 		clear(t.dirtyParents)
+	}
+	t.dirtyNoticeTarget = ""
+	if t.dirtyNoticeTargets != nil {
+		clear(t.dirtyNoticeTargets)
 	}
 }
 
@@ -503,7 +524,7 @@ func (t *Tree) RequestChildren(id string) (Request, bool) {
 	n.Status = LoadLoading
 	n.Message = ""
 	if hadNotice {
-		t.markNoticeContentDirty()
+		t.markNoticeContentDirty(n.ID)
 	} else {
 		t.markOrderDirty(id, true)
 	}
@@ -530,7 +551,7 @@ func (t *Tree) ReceiveChildren(req Request, src RowSource, loadErr error) (bool,
 	if loadErr != nil {
 		n.Status = LoadFailed
 		n.Message = loadErr.Error()
-		t.markNoticeContentDirty()
+		t.markNoticeContentDirty(n.ID)
 		t.revision++
 		return false, nil
 	}
@@ -539,7 +560,7 @@ func (t *Tree) ReceiveChildren(req Request, src RowSource, loadErr error) (bool,
 	if err != nil {
 		n.Status = LoadFailed
 		n.Message = err.Error()
-		t.markNoticeContentDirty()
+		t.markNoticeContentDirty(n.ID)
 		t.revision++
 		return false, err
 	}

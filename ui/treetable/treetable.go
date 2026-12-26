@@ -2,7 +2,6 @@ package treetable
 
 import (
 	"runtime"
-	"strconv"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -776,7 +775,6 @@ func buildTreeTable(
 	})
 
 	if maxIndentDepth != nil {
-		var indentStampSeq uint64
 		readers.WatchInt(maxIndentDepth.Get, func(next, prev int) {
 			if !alive || next == prev {
 				return
@@ -796,8 +794,7 @@ func buildTreeTable(
 				}
 			}
 			if len(restamp) > 0 {
-				indentStampSeq++
-				prefix := "vi:" + strconv.FormatUint(indentStampSeq, 36) + "\x00"
+				prefix := st.nextIndentPrefix()
 				if items, changed := st.stampVisibleKeys(prefix, func(yield func(treetablecore.Key) bool) {
 					for _, k := range restamp {
 						if !yield(k) {

@@ -112,18 +112,19 @@ type State struct {
 	cursorSig   *ui.Signal[string]
 	cursorDirty bool
 
-	snapshotSeq uint64
-	structSeq   uint64
-	structSig   *ui.Signal[uint64]
-	structDirty bool
-	openSeq     uint64
-	openSig     *ui.Signal[uint64]
-	openDirty   bool
-	checkSeq    uint64
-	checkSig    *ui.Signal[uint64]
-	checkDirty  bool
-	closedSig   *ui.Signal[bool]
-	closedDirty bool
+	snapshotSeq    uint64
+	indentStampSeq uint64
+	structSeq      uint64
+	structSig      *ui.Signal[uint64]
+	structDirty    bool
+	openSeq        uint64
+	openSig        *ui.Signal[uint64]
+	openDirty      bool
+	checkSeq       uint64
+	checkSig       *ui.Signal[uint64]
+	checkDirty     bool
+	closedSig      *ui.Signal[bool]
+	closedDirty    bool
 
 	revealChildOf string
 	revealSeq     uint64
@@ -131,6 +132,7 @@ type State struct {
 
 	vis                  treetablecore.VisibleProjection
 	visSort              treetablecore.SortOrder
+	visOrderGen          uint64
 	visFullRebuild       bool
 	visPendingOrderCount int
 	visPending           [4]string
@@ -721,10 +723,10 @@ func (s *State) flushPrepared() {
 	}
 }
 
-func (s *State) prepareOrder(sortOrder ui.SortOrder, compare func(column, a, b string) int) {
+func (s *State) prepareOrder(sortOrder ui.SortOrder, compare func(column, a, b string) int) bool {
 	coreSort := toCoreSort(sortOrder)
 	if !s.tree.OrderDirty(coreSort) {
-		return
+		return false
 	}
 	s.preparing = true
 	defer func() { s.preparing = false }()
@@ -734,9 +736,11 @@ func (s *State) prepareOrder(sortOrder ui.SortOrder, compare func(column, a, b s
 		}
 		return toCoreSort(s.sortVal)
 	}
+	var changed bool
 	readers.Untrack(func() {
-		s.tree.PrepareOrder(coreSort, readSort, compare)
+		changed = s.tree.PrepareOrder(coreSort, readSort, compare)
 	})
+	return changed
 }
 
 func (s *State) siblingPlace(key string) (pos, size int) {
@@ -749,15 +753,22 @@ func (s *State) siblingPlace(key string) (pos, size int) {
 func (s *State) visibleKeys(sortOrder ui.SortOrder, compare func(column, a, b string) int) ([]string, bool) {
 	coreSort := toCoreSort(sortOrder)
 	orderWasDirty := s.tree.OrderDirty(coreSort)
-	s.prepareOrder(sortOrder, compare)
-	if !s.vis.Valid() || s.visFullRebuild || (orderWasDirty && !s.tree.LastOrderIncremental()) || s.visSort != coreSort {
+	orderChanged := s.prepareOrder(sortOrder, compare)
+	gen := s.tree.Generation()
+	needRebuild := !s.vis.Valid() || s.visFullRebuild ||
+		(orderWasDirty && orderChanged && !s.tree.LastOrderIncremental()) ||
+		(s.visOrderGen != gen && !s.tree.LastOrderIncremental())
+	if needRebuild {
 		items := s.vis.Rebuild(&s.tree, &s.open)
 		s.visFullRebuild = false
 		s.visPendingLen = 0
 		s.visPendingOrderCount = 0
 		s.visSort = coreSort
+		s.visOrderGen = gen
 		return items, true
 	}
+	s.visSort = coreSort
+	s.visOrderGen = gen
 	if s.visPendingLen > 0 {
 		changed := false
 		items := s.vis.Keys()
@@ -777,6 +788,11 @@ func (s *State) visibleKeys(sortOrder ui.SortOrder, compare func(column, a, b st
 
 func (s *State) snapshotPrefix() string {
 	return "vs:" + strconv.FormatUint(s.snapshotSeq, 36) + "\x00"
+}
+
+func (s *State) nextIndentPrefix() string {
+	s.indentStampSeq++
+	return "vi:" + strconv.FormatUint(s.indentStampSeq, 36) + "\x00"
 }
 
 func (s *State) stampVisibleKeys(prefix string, keys func(yield func(treetablecore.Key) bool), needsCopy bool) ([]string, bool) {

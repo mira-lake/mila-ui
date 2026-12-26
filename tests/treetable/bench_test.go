@@ -1,6 +1,7 @@
 package treetable_test
 
 import (
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -393,6 +394,95 @@ func BenchmarkTreeTableSmallBranchRefresh(b *testing.B) {
 				}
 				h.Frame()
 			}
+		})
+	}
+}
+
+// BenchmarkTreeTableSmallBranchRefreshCustomSort measures refreshing and
+// retrying a single-child branch beside a 100,000-row sibling branch while a
+// fixed custom comparator is active.
+func BenchmarkTreeTableSmallBranchRefreshCustomSort(b *testing.B) {
+	columns := []ui.TableColumn{{ID: "name", Title: "Name", Sortable: true}}
+	reply := []treetable.TreeTableRow{{ID: "small-0", Label: "Small 0"}}
+	failErr := errors.New("offline")
+	for _, tc := range []struct {
+		name    string
+		bigOpen bool
+	}{
+		{name: "big-closed", bigOpen: false},
+		{name: "big-open", bigOpen: true},
+	} {
+		b.Run(tc.name+"/retry-fail", func(b *testing.B) {
+			var compares int64
+			st, err := treetable.NewTreeTableState(benchmarkLargeAndSmallBranchRows(100000))
+			if err != nil {
+				b.Fatal(err)
+			}
+			b.Cleanup(st.Close)
+			st.SetSort(ui.SortOrder{Column: "name"})
+			st.SetExpanded("big", tc.bigOpen)
+			st.SetExpanded("small", true)
+			h := testkit.New(b, func() {
+				treetable.TreeTable(st, columns, nil, treetable.Options{
+					Compare: func(_, a, b string) int {
+						compares++
+						return strings.Compare(a, b)
+					},
+				}).Style(s.Size(s.Fill, s.Fill))
+			}, testkit.WithSize(420, 210), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
+			h.Frame()
+			compares = 0
+			b.ReportAllocs()
+			for b.Loop() {
+				req, ok := st.RequestChildren("small")
+				if !ok {
+					b.Fatal("RequestChildren(small) failed")
+				}
+				h.Frame()
+				if err := st.ReceiveChildren(req, nil, failErr); err != nil {
+					b.Fatal(err)
+				}
+				h.Frame()
+			}
+			b.ReportMetric(float64(compares)/float64(b.N), "compares/op")
+		})
+		b.Run(tc.name+"/receive", func(b *testing.B) {
+			var compares int64
+			st, err := treetable.NewTreeTableState(benchmarkLargeAndSmallBranchRows(100000))
+			if err != nil {
+				b.Fatal(err)
+			}
+			b.Cleanup(st.Close)
+			st.SetSort(ui.SortOrder{Column: "name"})
+			st.SetExpanded("big", tc.bigOpen)
+			st.SetExpanded("small", true)
+			h := testkit.New(b, func() {
+				treetable.TreeTable(st, columns, nil, treetable.Options{
+					Compare: func(_, a, b string) int {
+						compares++
+						return strings.Compare(a, b)
+					},
+				}).Style(s.Size(s.Fill, s.Fill))
+			}, testkit.WithSize(420, 210), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
+			h.Frame()
+			compares = 0
+			b.ReportAllocs()
+			for b.Loop() {
+				b.StopTimer()
+				req, ok := st.RequestChildren("small")
+				if !ok {
+					b.Fatal("RequestChildren(small) failed")
+				}
+				h.Frame()
+				before := compares
+				b.StartTimer()
+				if err := st.ReceiveChildren(req, reply, nil); err != nil {
+					b.Fatal(err)
+				}
+				h.Frame()
+				_ = before
+			}
+			b.ReportMetric(float64(compares)/float64(b.N), "compares/op")
 		})
 	}
 }

@@ -393,14 +393,150 @@ func referenceCheckOracle(tr *Tree) (states map[string]CheckState, all CheckStat
 	return states, all, leaves, pending
 }
 
+// independentVisibleKeys computes the expected visible preorder keys directly
+// from tr.roots, tr.nodes, open, sortOrder, and cmp without reading tr.order or
+// tr.rootOrder.
+func independentVisibleKeys(tr *Tree, open Set, sortOrder SortOrder, cmp func(col, a, b string) int) []Key {
+	sortIDs := func(ids []string) []string {
+		cp := append([]string(nil), ids...)
+		if sortOrder.Column != "" && cmp != nil && len(cp) > 1 {
+			slices.SortStableFunc(cp, func(a, b string) int {
+				n := cmp(sortOrder.Column, a, b)
+				if sortOrder.Descending {
+					return -n
+				}
+				return n
+			})
+		}
+		return cp
+	}
+	var out []Key
+	var walk func(ids []string)
+	walk = func(ids []string) {
+		for _, id := range sortIDs(ids) {
+			rk := RowKey(id)
+			out = append(out, rk)
+			if open != nil && open.Has(rk) {
+				if n := tr.nodes[id]; n != nil {
+					walk(n.Children)
+					if n.Status != LoadReady {
+						out = append(out, NoticeKey(id))
+					}
+				}
+			}
+		}
+	}
+	walk(tr.roots)
+	return out
+}
+
+func TestVisibleProjectionIncrementalReceiveOnExpandedSmallBranch(t *testing.T) {
+	anchorKids := make([]row, 20)
+	for i := range anchorKids {
+		anchorKids[i] = row{ID: fmt.Sprintf("z-%02d", i), Label: fmt.Sprintf("Z%02d", i)}
+	}
+	for _, tc := range []struct {
+		name string
+		sort SortOrder
+		cmp  func(string, string, string) int
+	}{
+		{name: "unsorted"},
+		{name: "fixed-custom-sort", sort: SortOrder{Column: "id"}, cmp: func(_, a, b string) int { return strings.Compare(a, b) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tr, err := newTree([]row{
+				{ID: "small", Label: "Small", Children: []row{{ID: "s1", Label: "S1"}, {ID: "s2", Label: "S2"}}},
+				{ID: "z-big", Label: "Big", Children: anchorKids},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			tr.PrepareOrder(tc.sort, nil, tc.cmp)
+			var open KeySet
+			open.Add(RowKey("small"))
+			open.Add(RowKey("z-big"))
+			var vp VisibleProjection
+			vp.Rebuild(tr, &open)
+
+			req, ok := tr.RequestChildren("small")
+			if !ok {
+				t.Fatal("RequestChildren(small) failed")
+			}
+			tr.PrepareOrder(tc.sort, nil, tc.cmp)
+			if !tr.LastOrderIncremental() {
+				t.Fatalf("%s: RequestChildren fell back to full sort", tc.name)
+			}
+			vp.ApplyBranch(tr, &open, "small")
+
+			if err := receiveChildren(tr, req, []row{{ID: "s3", Label: "S3"}, {ID: "s1", Label: "S1"}}, nil); err != nil {
+				t.Fatal(err)
+			}
+			if tr.OrderAllDirty() {
+				t.Fatalf("%s: small ReceiveChildren marked entire tree dirty", tc.name)
+			}
+			tr.PrepareOrder(tc.sort, nil, tc.cmp)
+			if !tr.LastOrderIncremental() {
+				t.Fatalf("%s: small ReceiveChildren fell back to full sort", tc.name)
+			}
+			vp.ApplyBranch(tr, &open, "small")
+
+			want := independentVisibleKeys(tr, &open, tc.sort, tc.cmp)
+			if got := vp.Keys(); !slices.Equal(got, want) {
+				t.Fatalf("%s: incremental splice mismatch\ngot:  %v\nwant: %v", tc.name, got, want)
+			}
+			assertProjectionMatchesBruteForce(t, tr, &open, &vp, tc.name)
+		})
+	}
+}
+
+func TestVisibleProjectionApplyBranchOutOfBoundsRebuildsSafely(t *testing.T) {
+	tr, err := newTree([]row{
+		{ID: "p", Label: "P", Children: []row{{ID: "a", Label: "A"}, {ID: "b", Label: "B"}}},
+		{ID: "q", Label: "Q"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr.PrepareOrder(SortOrder{}, nil, nil)
+	var open KeySet
+	open.Add(RowKey("p"))
+	var vp VisibleProjection
+	vp.Rebuild(tr, &open)
+
+	// Corrupt visDesc[p] beyond len(old)-(idx+1) to directly exercise the
+	// defensive deletion-span rebuild guard in ApplyBranch.
+	vp.visDesc["p"] = 99
+	keys, changed := vp.ApplyBranch(tr, &open, "p")
+	if !changed {
+		t.Fatal("out-of-bounds ApplyBranch should trigger defensive rebuild")
+	}
+	want := independentVisibleKeys(tr, &open, SortOrder{}, nil)
+	if !slices.Equal(keys, want) {
+		t.Fatalf("after defensive rebuild = %v, want %v", keys, want)
+	}
+	assertProjectionMatchesBruteForce(t, tr, &open, &vp, "defensive-rebuild")
+}
+
 func TestIncrementalDifferentialRandomized(t *testing.T) {
 	rng := rand.New(rand.NewPCG(2026, 1225))
-	idPool := []string{"a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l"}
+	idPool := []string{"a", "b", "c", "d", "e", "f", "g", "h"}
 
-	buildRandomForest := func(ids []string, allowUnloaded bool) []row {
+	makeAnchor := func() row {
+		kids := make([]row, 16)
+		for i := range kids {
+			id := fmt.Sprintf("z-%02d", i)
+			kids[i] = row{ID: id, Label: "Z-" + id}
+		}
+		return row{ID: "z-anchor", Label: "Anchor", Children: kids}
+	}
+
+	buildRandomForest := func(ids []string, allowUnloaded, withAnchor bool) []row {
 		perm := append([]string(nil), ids...)
 		rng.Shuffle(len(perm), func(i, j int) { perm[i], perm[j] = perm[j], perm[i] })
-		count := 1 + rng.IntN(len(perm))
+		count := 2 + rng.IntN(max(1, len(perm)-1))
+		if count > len(perm) {
+			count = len(perm)
+		}
 		chosen := perm[:count]
 		var makeLevel func(rem []string, depth int) []row
 		makeLevel = func(rem []string, depth int) []row {
@@ -413,21 +549,25 @@ func TestIncrementalDifferentialRandomized(t *testing.T) {
 					Label:    "L-" + id,
 					Disabled: rng.IntN(6) == 0,
 				}
-				if depth < 3 && len(rem) > 0 && rng.IntN(3) == 0 {
+				if depth < 3 && len(rem) > 0 && rng.IntN(2) == 0 {
 					take := 1 + rng.IntN(min(3, len(rem)))
 					r.Children = makeLevel(rem[:take], depth+1)
 					rem = rem[take:]
-				} else if allowUnloaded && rng.IntN(4) == 0 {
+				} else if allowUnloaded && rng.IntN(3) == 0 {
 					r.HasChildren = true
 				}
 				out = append(out, r)
 			}
 			return out
 		}
-		return makeLevel(chosen, 0)
+		out := makeLevel(chosen, 0)
+		if withAnchor {
+			out = append(out, makeAnchor())
+		}
+		return out
 	}
 
-	tr, err := newTree(buildRandomForest(idPool, true))
+	tr, err := newTree(buildRandomForest(idPool, true, true))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -452,11 +592,18 @@ func TestIncrementalDifferentialRandomized(t *testing.T) {
 	vp.Rebuild(tr, &open)
 
 	var inFlight []Request
+	var (
+		incrementalReceiveHits int
+		noticeFailHits         int
+		mixedBatchHits         int
+		customSortHits         int
+		replaceHits            int
+	)
 
 	syncProjection := func(full bool, dirtyBranches []string) {
 		orderWasDirty := tr.OrderDirty(activeSort)
-		tr.PrepareOrder(activeSort, nil, cmpFn)
-		if full || !vp.Valid() || (orderWasDirty && !tr.LastOrderIncremental()) {
+		orderChanged := tr.PrepareOrder(activeSort, nil, cmpFn)
+		if full || !vp.Valid() || (orderWasDirty && orderChanged && !tr.LastOrderIncremental()) {
 			vp.Rebuild(tr, &open)
 			return
 		}
@@ -467,6 +614,10 @@ func TestIncrementalDifferentialRandomized(t *testing.T) {
 
 	assertAllMatch := func(step int, op string) {
 		t.Helper()
+		wantKeys := independentVisibleKeys(tr, &open, activeSort, cmpFn)
+		if got := vp.Keys(); !slices.Equal(got, wantKeys) {
+			t.Fatalf("step %d (%s): VisibleProjection.Keys() != independent oracle\ngot:  %v\nwant: %v", step, op, got, wantKeys)
+		}
 		assertProjectionMatchesBruteForce(t, tr, &open, &vp, fmt.Sprintf("step=%d(%s)", step, op))
 		wantStates, wantAll, wantLeaves, wantPending := referenceCheckOracle(tr)
 		if tr.AllCheckState() != wantAll {
@@ -491,15 +642,20 @@ func TestIncrementalDifferentialRandomized(t *testing.T) {
 		}
 	}
 
-	for step := range 600 {
+	for step := range 800 {
 		var present []string
 		for id := range tr.nodes {
-			present = append(present, id)
+			if !strings.HasPrefix(id, "z-") {
+				present = append(present, id)
+			}
 		}
 		slices.Sort(present)
+		if len(present) == 0 {
+			continue
+		}
 
-		switch rng.IntN(9) {
-		case 0, 1: // Toggle open/close (possibly 2 branches in one batch)
+		switch rng.IntN(12) {
+		case 0: // Toggle open/close (possibly 2 branches in one batch)
 			var dirty []string
 			for range 1 + rng.IntN(2) {
 				id := present[rng.IntN(len(present))]
@@ -517,17 +673,18 @@ func TestIncrementalDifferentialRandomized(t *testing.T) {
 			syncProjection(false, dirty)
 			assertAllMatch(step, "toggle")
 
-		case 2: // Check toggle
+		case 1: // Check toggle
 			id := present[rng.IntN(len(present))]
 			tr.SetChecked(id, rng.IntN(2) == 0)
 			assertAllMatch(step, "check")
 
-		case 3: // SetAllChecked
+		case 2: // SetAllChecked
 			tr.SetAllChecked(rng.IntN(2) == 0)
 			assertAllMatch(step, "check-all")
 
-		case 4: // Sort change (none / id asc / id desc / branch-first)
+		case 3: // Sort change (none / id asc / id desc / branch-first)
 			sorts := []SortOrder{
+				{},
 				{},
 				{Column: "id"},
 				{Column: "id", Descending: true},
@@ -535,11 +692,25 @@ func TestIncrementalDifferentialRandomized(t *testing.T) {
 				{Column: "branch", Descending: true},
 			}
 			activeSort = sorts[rng.IntN(len(sorts))]
-			syncProjection(true, nil)
+			if activeSort.Column != "" {
+				customSortHits++
+			}
+			syncProjection(false, nil)
 			assertAllMatch(step, "sort")
 
-		case 5: // RequestChildren
-			id := present[rng.IntN(len(present))]
+		case 4, 5, 6: // RequestChildren on an eligible non-loading branch
+			var branches []string
+			for _, id := range present {
+				if tr.Branch(id) && tr.LoadState(id) != LoadLoading {
+					branches = append(branches, id)
+				}
+			}
+			if len(branches) == 0 {
+				continue
+			}
+			id := branches[rng.IntN(len(branches))]
+			open.Add(RowKey(id))
+			syncProjection(false, []string{id})
 			hadNotice := tr.LoadState(id) != LoadReady
 			if req, ok := tr.RequestChildren(id); ok {
 				inFlight = append(inFlight, req)
@@ -551,20 +722,20 @@ func TestIncrementalDifferentialRandomized(t *testing.T) {
 			}
 			assertAllMatch(step, "request")
 
-		case 6: // ReceiveChildren (success with subtree migration, empty, or error)
+		case 7, 8, 9: // ReceiveChildren (incremental small-branch success, empty, or error)
 			if len(inFlight) == 0 {
 				continue
 			}
 			idx := rng.IntN(len(inFlight))
 			req := inFlight[idx]
 			inFlight = append(inFlight[:idx], inFlight[idx+1:]...)
-			if rng.IntN(3) == 0 {
+			if rng.IntN(4) == 0 {
 				_ = receiveChildren(tr, req, nil, errors.New("net"))
 				syncProjection(false, nil)
+				noticeFailHits++
 				assertAllMatch(step, "receive-err")
 				continue
 			}
-			// Build a valid child reply reusing IDs not in any other branch.
 			var freeIDs []string
 			if n := tr.Node(req.ID); n != nil {
 				inSubtree := map[string]bool{}
@@ -586,21 +757,25 @@ func TestIncrementalDifferentialRandomized(t *testing.T) {
 			}
 			var kids []row
 			if len(freeIDs) > 0 && rng.IntN(4) != 0 {
-				kids = buildRandomForest(freeIDs, true)
+				kids = buildRandomForest(freeIDs, true, false)
 			}
 			adopted, _ := tr.ReceiveChildren(req, rowSlice(kids), nil)
 			if adopted {
 				var nextOpen KeySet
 				tr.PruneOpen(&open, &nextOpen, nil, false)
 				open = nextOpen
+				wasIncremental := !tr.OrderAllDirty()
 				syncProjection(tr.OrderAllDirty(), []string{req.ID})
+				if wasIncremental && tr.LastOrderIncremental() {
+					incrementalReceiveHits++
+				}
 			} else {
 				syncProjection(false, nil)
 			}
 			assertAllMatch(step, "receive-ok")
 
-		case 7: // ReplaceRows (full snapshot with random disabled/structure/unloaded changes)
-			nextRows := buildRandomForest(idPool, true)
+		case 10: // ReplaceRows
+			nextRows := buildRandomForest(idPool, true, true)
 			if err := tr.ReplaceRows(rowSlice(nextRows)); err != nil {
 				t.Fatal(err)
 			}
@@ -609,28 +784,60 @@ func TestIncrementalDifferentialRandomized(t *testing.T) {
 			tr.PruneOpen(&open, &nextOpen, nil, false)
 			open = nextOpen
 			syncProjection(true, nil)
+			replaceHits++
 			assertAllMatch(step, "replace-rows")
 
-		case 8: // Mixed toggle + out-of-sync ApplyBranch guard
-			if len(inFlight) > 0 {
-				req := inFlight[len(inFlight)-1]
-				inFlight = inFlight[:len(inFlight)-1]
-				id := present[rng.IntN(len(present))]
-				if tr.Branch(id) {
-					k := RowKey(id)
+		case 11: // Mixed toggle + ReceiveChildren in the same batch (both orders)
+			if len(inFlight) == 0 {
+				var branches []string
+				for _, id := range present {
+					if tr.Branch(id) && tr.LoadState(id) != LoadLoading {
+						branches = append(branches, id)
+					}
+				}
+				if len(branches) > 0 {
+					id := branches[rng.IntN(len(branches))]
+					if req, ok := tr.RequestChildren(id); ok {
+						inFlight = append(inFlight, req)
+						syncProjection(false, []string{id})
+					}
+				}
+			}
+			if len(inFlight) == 0 {
+				continue
+			}
+			req := inFlight[len(inFlight)-1]
+			inFlight = inFlight[:len(inFlight)-1]
+			toggleID := present[rng.IntN(len(present))]
+			toggle := func() {
+				if tr.Branch(toggleID) {
+					k := RowKey(toggleID)
 					if open.Has(k) {
 						open.Remove(k)
 					} else {
 						open.Add(k)
 					}
 				}
-				_ = receiveChildren(tr, req, nil, nil)
-				var nextOpen KeySet
-				tr.PruneOpen(&open, &nextOpen, nil, false)
-				open = nextOpen
-				syncProjection(true, nil)
-				assertAllMatch(step, "mixed-batch")
 			}
+			if rng.IntN(2) == 0 {
+				toggle()
+				_ = receiveChildren(tr, req, nil, nil)
+			} else {
+				_ = receiveChildren(tr, req, nil, nil)
+				toggle()
+			}
+			var nextOpen KeySet
+			tr.PruneOpen(&open, &nextOpen, nil, false)
+			open = nextOpen
+			// Different branch toggle + structural update falls back to full rebuild.
+			syncProjection(toggleID != req.ID || tr.OrderAllDirty(), []string{req.ID})
+			mixedBatchHits++
+			assertAllMatch(step, "mixed-batch")
 		}
+	}
+
+	if incrementalReceiveHits < 20 || noticeFailHits < 10 || mixedBatchHits < 10 || customSortHits < 10 || replaceHits < 10 {
+		t.Fatalf("core differential coverage too shallow: incReceive=%d noticeFail=%d mixed=%d customSort=%d replace=%d",
+			incrementalReceiveHits, noticeFailHits, mixedBatchHits, customSortHits, replaceHits)
 	}
 }
