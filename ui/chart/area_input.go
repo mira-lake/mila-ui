@@ -70,7 +70,6 @@ func (in plotInput) bind(area ui.Element) {
 		held           bool
 		releaseEnabled bool
 		last           plotEvent
-		pressed        string
 		layout         uint64
 		bounds         ui.Rect
 		pending        string
@@ -109,18 +108,12 @@ func (in plotInput) bind(area ui.Element) {
 		before := in.owner.inspectionID()
 		// A stationary release must still hit the original target, even
 		// if keyboard navigation moved the inspection while held.
-		ev.click = ev.click && pressed != "" && layout == in.owner.layoutRevision() && bounds == area.Bounds()
+		ev.click = ev.click && layout == in.owner.layoutRevision() && bounds == area.Bounds()
 		id, announce := in.step(ev)
 		data := in.updates.data.Peek()
 		after := in.owner.inspectionID()
 		if ev.press {
-			pressed, layout, bounds = ptr.Inspected, in.owner.layoutRevision(), area.Bounds()
-		}
-		if ev.click && id != pressed {
-			id = ""
-			if in.activate != nil || ptr.Inspected != pressed {
-				ptr.Clicked = false
-			}
+			layout, bounds = in.owner.layoutRevision(), area.Bounds()
 		}
 		if before != after {
 			notify(in.updates.cursor)
@@ -144,7 +137,7 @@ func (in plotInput) bind(area ui.Element) {
 	resetPress := func() {
 		held, releaseEnabled = false, false
 		ptr.Held, ptr.Canceled = false, false
-		pressed, pending = "", ""
+		pending = ""
 	}
 	cancel := func(off, blur bool) {
 		resetPress()
@@ -203,7 +196,7 @@ func (in plotInput) bind(area ui.Element) {
 				cancel(false, false)
 			} else {
 				ptr.AllowPress(held, true)
-				pressed = ""
+				bounds = ui.Rect{}
 			}
 			return
 		}
@@ -230,7 +223,7 @@ func (in plotInput) bind(area ui.Element) {
 				return
 			}
 			held = true
-			pending, pressed = "", ""
+			pending = ""
 			releaseEnabled = false
 		case ui.PointerMove:
 			if !held {

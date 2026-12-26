@@ -483,7 +483,7 @@ func BarChart(state *BarChartState, o BarChartOptions) ui.Element {
 						if selected >= 0 && selected < numPoints {
 							cat := m.bandAt(selected, q)
 							// Without a bar, a filled band can look like an observation.
-							if slices.ContainsFunc(m.byCat[selected], func(b barHitMark) bool { return b.numeric.Hi != b.numeric.Lo }) {
+							if m.byCat[selected] != 0 {
 								p.Fill(uiRect(chartcore.BarHighlightBand(coreRect(r), cat, horizontal)), hoverColor, 6)
 							} else if horizontal {
 								grid.drawDashedHLine(p, r.X, r.X+r.W, chart.Y(r, 1-cat.Mid()), 1, 3, 3, t.Chart.Cursor)

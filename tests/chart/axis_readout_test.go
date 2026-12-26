@@ -293,3 +293,41 @@ func TestLineChartPointerReadsThroughFloatingPanel(t *testing.T) {
 		t.Fatalf("resting pointer retook keyboard inspection: %q", s.SelectedID())
 	}
 }
+
+func TestTrendWideEndpointAndReadout(t *testing.T) {
+	var s chart.LineChartState
+	d := linePathData(2)
+	label := strings.Repeat("长标签", 60)
+	d.Points[0].Label = label
+	d.Series[0].Label = strings.Repeat("Throughput", 40)
+	if err := s.Replace(d); err != nil {
+		t.Fatal(err)
+	}
+	tt := newReducedPlotTester(t, func() {
+		chart.LineChart(&s, chart.LineChartOptions{Label: prop.Str("Trend"), HideLegend: true, FormatValue: func(float64) string { return strings.Repeat("123", 80) }})
+	}, 320, 360)
+	if r, ok := tt.Find(label); ok && (r.X < 0 || r.X+r.W > 320) {
+		t.Errorf("axis endpoint outside chart %v", r)
+	}
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeyHome)
+	plot, ok := tt.AccessByRole(ui.RoleGroup, "Trend")
+	r, found := tt.Find(d.Series[0].Label)
+	if !ok || !found || r.X < plot.Bounds.X || r.X+r.W > plot.Bounds.X+plot.Bounds.W || r.H > 30 {
+		t.Errorf("readout label %v outside %v", r, plot.Bounds)
+	}
+}
+
+func TestTrendLongLastLabel(t *testing.T) {
+	var s chart.LineChartState
+	d := linePathData(3)
+	label := strings.Repeat("September", 3)
+	d.Points[2].Label = label
+	if err := s.Replace(d); err != nil {
+		t.Fatal(err)
+	}
+	tt := newReducedPlotTester(t, func() { chart.LineChart(&s, chart.LineChartOptions{Label: prop.Str("Trend"), HideLegend: true}) }, 360, 320)
+	if r, ok := tt.Find(label); !ok || r.X+r.W > 360.5 {
+		t.Errorf("last axis label %v, found %t", r, ok)
+	}
+}

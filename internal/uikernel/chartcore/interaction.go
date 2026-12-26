@@ -86,13 +86,15 @@ func stepIndexKey(n, selected int, key KeyAction, pageStep int) (int, bool) {
 // PlotPointer tracks pointer ownership, window-space movement, and capture
 // cancellation so layout shifts or hidden windows never hijack keyboard inspection.
 type PlotPointer struct {
-	Owner     any
-	Inspected string
-	Clicked   bool
-	X, Y      float32
-	Known     bool
-	Held      bool
-	Canceled  bool
+	Owner               any
+	Inspected           string
+	Clicked             bool
+	X, Y                float32
+	Known               bool
+	Held                bool
+	Canceled            bool
+	pressing, releasing bool
+	target              string
 }
 
 // Rebind switches pointer tracking to owner, canceling any in-flight press owned
@@ -124,6 +126,10 @@ func (p *PlotPointer) AllowPress(held, interactive bool) bool {
 	if interactive && !held {
 		p.Canceled = false
 	}
+	p.pressing, p.releasing = held && !p.Held, !held && p.Held
+	if p.pressing || !interactive {
+		p.target = ""
+	}
 	p.Held = held
 	return allowed
 }
@@ -147,6 +153,9 @@ func (p *PlotPointer) Clear(id string) bool {
 
 // Inspect records id as pointer-owned inspection, clearing any prior click commit.
 func (p *PlotPointer) Inspect(id string) {
+	if p.pressing {
+		p.target = id
+	}
 	if p.Inspected != id {
 		p.Inspected, p.Clicked = id, false
 	}
@@ -157,6 +166,20 @@ func (p *PlotPointer) Commit(id string) {
 	if id != "" && id == p.Inspected {
 		p.Clicked = true
 	}
+}
+
+// A keyboard step can change inspection while the pointer stays held.
+// Only the hit on the most recent paint can confirm the original target.
+func (p *PlotPointer) release(hit string, activatable bool) string {
+	if p.releasing && (hit == "" || hit != p.target) {
+		p.Clicked = false
+		return ""
+	}
+	p.Commit(hit)
+	if activatable {
+		return hit
+	}
+	return ""
 }
 
 // TrendSelectInput collects frame input events for line and area inspection.
@@ -239,10 +262,7 @@ func StepTrendSelection(
 	}
 	activated := ""
 	if clicked {
-		ptr.Commit(curID(hit))
-		if in.Activatable {
-			activated = curID(hit)
-		}
+		activated = ptr.release(curID(hit), in.Activatable)
 	}
 	return TrendSelectResult{
 		Selected:  selected,
@@ -305,81 +325,24 @@ func StepBarSelection(
 	st.CategoriesRev = in.CategoriesRev
 	st.Horizontal = in.Horizontal
 	st.Ready = true
-	allowPress := st.AllowPress(in.Held, in.Interactive)
-
-	curID := func(idx int) string {
-		if idx >= 0 && idx < len(positions) && idAt != nil {
-			return idAt(idx)
-		}
-		return ""
-	}
-	if !in.Interactive {
-		if st.Clear(curID(selected)) {
-			selected = -1
-		}
-		return BarSelectResult{Selected: selected}
-	}
-	n := len(positions)
-	old := selected
-	if selected >= n {
-		selected = -1
-	}
-	keyboard := false
-	switch in.Key {
-	case KeyNext, KeyPrev, KeyHome, KeyEnd:
-		if n == 0 {
-			selected = -1
-		} else {
-			selected, keyboard = stepIndexKey(n, selected, in.Key, 0)
-		}
-	case KeyEscape:
-		if selected >= 0 {
-			selected = -1
-			keyboard = true
-		}
-	}
-
 	pos, extent := in.LocalX, in.BoundsW
 	if in.Horizontal {
 		pos, extent = in.LocalY, in.BoundsH
 	}
-	pressed := in.Pressed && in.PressedInside
-	clicked := in.Clicked && allowPress
-	pointerIdx := -1
-	if allowPress && in.Over && extent > 0 && (in.Moved || pressed || clicked) {
-		pointerIdx = nearestPainted(positions, pos/extent, in.Unordered)
+	allowed := in.Interactive && !st.Canceled
+	res := StepTrendSelection(&st.PlotPointer, selected, positions, idAt, TrendSelectInput{
+		Interactive: in.Interactive, Unordered: in.Unordered, Over: in.Over, Moved: in.Moved,
+		Held: in.Held, Pressed: in.Pressed, PressedInside: in.PressedInside, Clicked: in.Clicked,
+		LocalX: pos, Width: extent, Key: in.Key, Activatable: in.Activatable,
+	})
+	id := ""
+	if res.Selected >= 0 && res.Selected < len(positions) && idAt != nil {
+		id = idAt(res.Selected)
 	}
-	switch {
-	case keyboard:
-		st.Inspected = ""
-	case pointerIdx >= 0 && (in.Moved || pressed):
-		selected = pointerIdx
-		st.Inspect(curID(selected))
-	case !in.Over:
-		if st.Clear(curID(selected)) {
-			selected = -1
-		}
+	if allowed && in.Clicked && !in.Over && in.Activatable && !st.releasing {
+		res.Activated = id
 	}
-	selID := curID(selected)
-	pointerOwned := allowPress && in.Over && st.Inspected != "" && st.Inspected == selID
-	activated := ""
-	if clicked && pointerIdx >= 0 {
-		// Inspection can stay on a different category as the bars move.
-		target := curID(pointerIdx)
-		st.Commit(target)
-		if in.Activatable {
-			activated = target
-		}
-	} else if clicked && !in.Over && in.Activatable {
-		// A click without a pointer sample activates the current selection.
-		activated = selID
-	}
-	return BarSelectResult{
-		Selected:     selected,
-		Activated:    activated,
-		Announce:     keyboard && selected >= 0 && old != selected,
-		PointerOwned: pointerOwned,
-	}
+	return BarSelectResult{Selected: res.Selected, Activated: res.Activated, Announce: res.Announce, PointerOwned: allowed && in.Over && id != "" && st.Inspected == id}
 }
 
 // PieSelectInput collects frame input events for pie/donut sector inspection.
@@ -419,7 +382,7 @@ func StepPieSelection(
 	clicked := in.Clicked && allowPress
 	keyboard := in.Enter
 	announce := false
-	if len(visible) > 0 {
+	if in.Key != KeyNone && len(visible) > 0 {
 		index := kernelbase.StringsIndex(visible, inspected)
 		if next, moved := stepIndexKey(len(visible), index, in.Key, 0); moved {
 			inspected = visible[next]
@@ -450,8 +413,7 @@ func StepPieSelection(
 			ptr.Inspect(id)
 		}
 		if clicked {
-			ptr.Commit(id)
-			activated = id
+			activated = ptr.release(id, true)
 		}
 	case !in.Over:
 		if ptr.Clear(inspected) {
@@ -542,6 +504,7 @@ func StepSparklineSelection(
 	if selected >= n {
 		selected = -1
 	}
+	before := selected
 	if selected < 0 && st.Last >= 0 {
 		st.Keyboard = false
 		st.TouchActive = false
@@ -637,13 +600,10 @@ func StepSparklineSelection(
 		}
 	}
 
-	announce := keyboardActed && selected >= 0 && selected != st.Last
+	announce := keyboardActed && selected >= 0 && selected != before
 	st.Last = selected
 	if clicked {
-		st.Commit(curID(hit))
-		if in.Activatable {
-			activated = curID(hit)
-		}
+		activated = st.release(curID(hit), in.Activatable)
 	}
 	return SparklineSelectResult{
 		Selected:  selected,

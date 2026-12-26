@@ -385,8 +385,20 @@ func axisLabel(horizontal bool) func(chart.Side, chart.Tick) {
 				return style.Of(style.FontSize(t.Typography.Micro), style.TextColor(t.Chart.Axis))
 			}),
 		)
-		if side == chart.Left && horizontal {
+		if side == chart.Left || side == chart.Bottom && !horizontal {
 			el.Style(style.MaxWidth(88), style.SingleLine(true))
+			// The axis centers labels on zero-width slots. Shift long end
+			// labels inward without changing the scale or available plot width.
+			if side == chart.Bottom && (tick.At < .03 || tick.At > .97) {
+				el.Style(theme.Style(func(t *theme.Tokens) style.Attr {
+					w := ui.ShapeText(tick.Label, style.Of(style.FontSize(t.Typography.Micro), style.FontFeatures("tnum")), 0).Width
+					shift := max(0, min(88, w)-28)
+					if tick.At < .03 {
+						return style.MarginLeft(shift)
+					}
+					return style.MarginRight(shift)
+				}))
+			}
 		}
 	}
 }

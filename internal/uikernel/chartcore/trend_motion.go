@@ -2,6 +2,7 @@ package chartcore
 
 import (
 	"math"
+	"math/big"
 	"time"
 )
 
@@ -36,6 +37,8 @@ type TrendMotionSeries struct {
 	Xs, Ys                      []float32
 	Lows                        []float32
 	Wide                        []*WideOrdinates
+	samples                     []wideSample
+	blend                       wideBlend
 	Isolated                    []int
 	GradientTop, GradientBottom float32
 	PathRect                    Rect
@@ -71,9 +74,70 @@ func (v *TrendMotionSeries) IsolatedAt(i int) bool {
 		(i == len(v.Ys)-1 || math.IsNaN(float64(v.Ys[i+1])))
 }
 
+// A sample owns its results until the next frame. Never use endpoint
+// storage as a destination because retargeting still needs both originals.
+type wideSample struct {
+	values  WideOrdinates
+	y, base big.Float
+}
+
+type wideBlend struct{ left, right, from, to, weight big.Float }
+
+func (w *wideBlend) mix(dst, a, b *big.Float, x, y, q float32) float32 {
+	if a == nil {
+		a = w.from.SetFloat64(float64(x))
+	}
+	if b == nil {
+		b = w.to.SetFloat64(float64(y))
+	}
+	w.left.Mul(a, w.weight.SetFloat64(1-float64(q)))
+	w.right.Mul(b, w.weight.SetFloat64(float64(q)))
+	dst.Add(&w.left, &w.right)
+	// Float32 rounds through a temporary mantissa even for certain overflow.
+	if dst.MantExp(nil) > 128 {
+		return float32(math.Inf(dst.Sign()))
+	}
+	v, _ := dst.Float32()
+	return v
+}
+
+func (v *TrendMotionSeries) samplePoint(i int, q float32, w *wideBlend) TrendPaintPoint {
+	a, b := v.From[i], v.To[i]
+	if q <= 0 {
+		return a
+	}
+	if q >= 1 || a.Outside == nil && b.Outside == nil || math.IsNaN(float64(a.Y)) || math.IsNaN(float64(b.Y)) {
+		return MixTrendPoint(a, b, q)
+	}
+	if len(v.samples) != len(v.To) {
+		v.samples = ResizeSlice(v.samples, len(v.To))
+	}
+	dst := &v.samples[i]
+	var from, to WideOrdinates
+	if a.Outside != nil {
+		from = *a.Outside
+	}
+	if b.Outside != nil {
+		to = *b.Outside
+	}
+	p := TrendPaintPoint{Y: w.mix(&dst.y, from.Y, to.Y, a.Y, b.Y, q)}
+	dst.values = WideOrdinates{Y: &dst.y}
+	if v.Lows != nil {
+		p.Base = w.mix(&dst.base, from.Base, to.Base, a.Base, b.Base, q)
+		dst.values.Base = &dst.base
+	}
+	if NeedsWideOrdinate(p.Y, p.Base) {
+		p.Outside = &dst.values
+	}
+	return p
+}
+
 // Sample interpolates series coordinates at progress q in place, returning whether
 // any point exceeds the safe unclipped render radius for plotH and scale.
 func (v *TrendMotionSeries) Sample(q, plotH, scale float32) bool {
+	if !(q >= 0 && q <= 1) {
+		q = 1
+	}
 	// Path masks snap to quarter pixels and accept spans up to 2^22 device pixels.
 	// A radius of 2^20 retains sub-quarter-pixel precision and leaves room for
 	// both tails and the boundary stroke.
@@ -82,8 +146,9 @@ func (v *TrendMotionSeries) Sample(q, plotH, scale float32) bool {
 		limit = float32(1<<20) / (scale * plotH)
 	}
 	clip := false
+
 	for i := range v.To {
-		point := MixTrendPoint(v.From[i], v.To[i], q)
+		point := v.samplePoint(i, q, &v.blend)
 		px := v.To[i].X
 		if q < 1 {
 			px = v.From[i].X + (v.To[i].X-v.From[i].X)*q
@@ -180,6 +245,9 @@ func (m *TrendMotionState) AnimatesSelected(selected int) bool {
 // CollectSampledAnchors populates dst[:0] with visible animated Y coordinates
 // (in plot-local pixels) at selected for progress q.
 func (m *TrendMotionState) CollectSampledAnchors(dst []float32, selected int, q, plotH float32) []float32 {
+	if dst == nil {
+		dst = []float32{}
+	}
 	dst = dst[:0]
 	if selected < 0 || plotH <= 0 {
 		return dst
@@ -297,6 +365,7 @@ func (m *TrendMotionState) retarget(data TrendSnapshot, xs []float32, y Linear, 
 			clear(v.Wide)
 		} else {
 			v.Wide = nil
+			v.samples = nil
 		}
 	}
 	clear(m.previous)

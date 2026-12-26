@@ -192,14 +192,14 @@ func (s *BarChartState) Replace(data BarChartSnapshot) error {
 			s.uiCatRev = s.core.CategoriesRev
 		}
 	}
-	if changed && s.core.Trend.Revision() != prevTrendRev {
+	if changed && (!sameColors || s.core.Trend.Revision() != prevTrendRev) {
 		s.seriesColors = cloneSeriesColors(data.Series)
 		s.syncBarCacheRevision()
 	}
 	if changed && !labelsOnly {
 		s.targetGeometry++
 	}
-	if changed && labelsOnly && s.core.Trend.Revision() == prevTrendRev {
+	if changed && sameColors && labelsOnly && s.core.Trend.Revision() == prevTrendRev {
 		notify(s.targetLabels)
 	} else if changed {
 		if !sameTargets {
