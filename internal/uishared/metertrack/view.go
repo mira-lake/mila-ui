@@ -8,7 +8,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
-	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -211,7 +210,7 @@ func Mount(
 	rtl := mount.WatchRTL(c, root)
 
 	rootSize := root.Size()
-	gate := overlay.TrackAvailability(root, nil, nil)
+	rootInView := root.InView(ui.InViewOptions{})
 	var positiveWidth ui.Reader[bool]
 	if cfg.WatchWidth {
 		positiveWidth = ui.NewMemo(func() bool { return rootSize.Get().Width > 0 })
@@ -351,7 +350,7 @@ func Mount(
 				if cfg.Decorate != nil {
 					fp = mount.NewFramePacer(c, cell)
 				}
-				var prefixGate *overlay.AvailabilityGate
+				var prefixInView ui.Reader[bool]
 				if cfg.PrefixShare != nil {
 					prefixPctMemo := ui.NewMemo(func() float32 {
 						if cfg.DecorateActive != nil && !cfg.DecorateActive.Get() {
@@ -360,7 +359,7 @@ func Mount(
 						return cfg.PrefixShare(entryMemo.Get().item)
 					})
 					cell.Children(func() {
-						prefixBox := mount.Text(nil,
+						prefixBox := ui.Box().Style(
 							// Compaction paints from the segment's physical left edge.
 							s.Attach(s.AnchorTopLeft, s.AnchorTopLeft),
 							s.Height(s.Fill),
@@ -368,7 +367,7 @@ func Mount(
 						).PassThrough(true).IgnoreInput(true).AccessHidden(true).Hidden(func() bool {
 							return prefixPctMemo.Get() <= 0
 						})
-						prefixGate = overlay.TrackAvailability(prefixBox, nil, nil)
+						prefixInView = prefixBox.InView(ui.InViewOptions{})
 					})
 				}
 
@@ -407,8 +406,8 @@ func Mount(
 						decEp = cfg.DecorateEpoch()
 					}
 					prefVis := true
-					if prefixGate != nil {
-						prefVis = prefixGate.Get().InView
+					if prefixInView != nil {
+						prefVis = prefixInView.Get()
 					}
 					return cellWatchSnap{
 						index:        ent.index,
@@ -452,10 +451,8 @@ func Mount(
 					reducedToggled := wasInit && decAct && prefVis && red != prevSnap.reduced && !avail.DisabledNow()
 					prevSnap = next
 					cellWatchInit = true
-					if wasInit && cell.Valid() && (visualChanged || resumed || reducedToggled) {
-						if a := gate.Peek(); a.InView && !a.Hidden {
-							cell.Repaint()
-						}
+					if wasInit && cell.Valid() && rootInView.Peek() && !c.WindowHidden().Peek() && (visualChanged || resumed || reducedToggled) {
+						cell.Repaint()
 					}
 				})
 
@@ -493,7 +490,7 @@ func Mount(
 					if cfg.Decorate == nil {
 						return
 					}
-					prefHidden := prefixGate != nil && !prefixGate.Peek().InView
+					prefHidden := prefixInView != nil && !prefixInView.Peek()
 					still := avail.Instant.Peek() || p.Disabled() || avail.DisabledNow() || p.ReduceMotion() || prefHidden || !paintutil.PaintActive(c, uiBox, p.Visible())
 					cfg.Decorate(p, fp, uiBox, e.item, col, still)
 				}

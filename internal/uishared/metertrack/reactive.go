@@ -6,8 +6,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
-	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
-	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 )
@@ -46,36 +44,37 @@ type HostAvailability struct {
 // visibility, and window activity for a meter root without touching root's own
 // Disabled property or starting any idle frame loop.
 func ObserveAvailability(root ui.Element) HostAvailability {
+	c := ui.Current()
 	reduced := motion.Reduced()
 	hostDis, syncDis := mount.ObserveHostDisabled(root)
-	// The layout probe already publishes inherited disablement before paint.
-	// Track the viewport on a matching leaf so paint does not schedule a
-	// second disabled notification after the meter has stopped.
-	var gate *overlay.AvailabilityGate
-	root.Children(func() {
-		marker := mount.Text(nil, paintutil.CanvasStyle).AccessHidden(true).HitTest(paintutil.NoHit)
-		gate = overlay.TrackAvailability(marker, hostDis, nil)
-	})
-	inView := readers.Pair[bool]{
-		Read:   func() bool { return gate.Get().InView },
-		Sample: func() bool { return gate.Peek().InView },
+	return buildAvailability(c, root, reduced, hostDis, syncDis)
+}
+
+func buildAvailability(c *ui.Context, root ui.Element, reduced, hostDis ui.Reader[bool], syncDis func() bool) HostAvailability {
+	hidden, active := c.WindowHidden(), c.WindowActive()
+	inView := root.InView(ui.InViewOptions{})
+	paused := readers.Pair[bool]{
+		Read: func() bool {
+			dis, wh, wa, iv := hostDis.Get(), hidden.Get(), active.Get(), inView.Get()
+			return dis || wh || !wa || !iv
+		},
+		Sample: func() bool {
+			return hostDis.Peek() || syncDis() || hidden.Peek() || !active.Peek() || !inView.Peek()
+		},
 	}
 	instant := readers.Pair[bool]{
 		Read: func() bool {
-			a := gate.Get()
-			return reduced.Get() || a.Disabled || a.Hidden || a.Inactive || !a.InView
+			red, pause := reduced.Get(), paused.Get()
+			return red || pause
 		},
-		Sample: func() bool {
-			a := gate.Peek()
-			return reduced.Peek() || a.Disabled || syncDis() || a.Hidden || a.Inactive || !a.InView
-		},
+		Sample: func() bool { return reduced.Peek() || paused.Peek() },
 	}
 	unavailable := func() bool {
-		return syncDis() || gate.Peek().Hidden
+		return syncDis() || hidden.Peek()
 	}
 	inputUnavailable := func() bool {
 		ui.Flush()
-		return unavailable()
+		return syncDis() || hidden.Peek()
 	}
 	return HostAvailability{
 		Reduced:          reduced,
