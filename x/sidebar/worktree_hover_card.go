@@ -42,7 +42,8 @@ type WorktreeHoverCardOptions struct {
 	Branch prop.Text
 	// SyncSummary describes branch synchronization relative to the base branch (for example ahead/behind counts).
 	SyncSummary prop.Text
-	// ChangeSummary describes uncommitted working-tree changes when Clean is false.
+	// ChangeSummary overrides the default summary for either value of Clean.
+	// Update both together or leave this empty for the localized default.
 	ChangeSummary prop.Text
 	// Clean reports whether the working tree has no uncommitted modifications.
 	Clean prop.Bool

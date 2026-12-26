@@ -438,8 +438,9 @@ func appendWorktreeLifecycleItems(items []menu.ActionItem, loc string, o Worktre
 // WorktreeActionMenu attaches a Git worktree action menu to an inline trigger
 // button and/or a row contextTarget using [menu.ActionMenu].
 // Callers retain one *menu.ActionMenuState per original worktree ID and window.
+// A nil state returns a zero element without attaching a menu.
 // Opening the menu never selects contextTarget, and callbacks always receive
-// the original ObjectID. Even with ContextOnly, WorktreeActionMenu returns a
+// the original ObjectID. With a non-nil state, even ContextOnly returns a
 // valid chainable host element so chaining Element.Disabled disables both the
 // inline trigger and row context menu.
 func WorktreeActionMenu(state *menu.ActionMenuState, o WorktreeMenuOptions, contextTarget ui.Element) ui.Element {
@@ -462,9 +463,14 @@ func WorktreeActionMenu(state *menu.ActionMenuState, o WorktreeMenuOptions, cont
 		Outcome:      o.Outcome,
 		ContextOnly:  o.ContextOnly,
 		MaxHeight:    o.MaxHeight,
-		Actions:      func() []menu.ActionItem { return worktreeMenuItemsIn(c, o) },
-		Title:        branch,
-		Detail:       func() string { return worktreeMenuHeaderDetailIn(c, o) },
-		HeaderIcon:   func() *ui.SVG { return icons.GitBranch() },
+		Actions: func() []menu.ActionItem {
+			if !state.IsOpen() && !state.IsContextOpen() {
+				return nil
+			}
+			return worktreeMenuItemsIn(c, o)
+		},
+		Title:      branch,
+		Detail:     func() string { return worktreeMenuHeaderDetailIn(c, o) },
+		HeaderIcon: func() *ui.SVG { return icons.GitBranch() },
 	}, contextTarget)
 }
