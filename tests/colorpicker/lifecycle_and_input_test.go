@@ -972,9 +972,10 @@ func TestSyncReopenPreservesEscapeDragCancelAndSwatchesToggle(t *testing.T) {
 
 		tt := testkit.New(t, func() {
 			colorpicker.ColorPicker(st, col, colorpicker.Options{
-				Label:    prop.Str("Accent"),
-				Swatches: sw.Get,
-				OnChange: func(s.Color) { changes++ },
+				Label:            prop.Str("Accent"),
+				Swatches:         sw.Get,
+				OnChange:         func(s.Color) { changes++ },
+				OnSwatchesChange: sw.Set,
 			})
 		}, testkit.WithSize(420, 560), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 		tt.SetLocale("en")
@@ -985,6 +986,19 @@ func TestSyncReopenPreservesEscapeDragCancelAndSwatchesToggle(t *testing.T) {
 			tt.Frame()
 			sw.Set([]s.Color{s.Hex("#FF0000"), s.Hex("#00FF00")})
 			tt.Frame()
+		}
+		// Start dragging swatch 0, press Escape with invalid draft so step-1 Escape
+		// cancels the active swatch drag while keeping the popup open, then finish moving.
+		st.SetDraft("bad-draft")
+		tt.Frame()
+		sw0 := pickerPart(t, tt, ui.RoleButton, "Select swatch #FF0000")
+		sw1 := pickerPart(t, tt, ui.RoleButton, "Select swatch #00FF00")
+		tt.Press(ui.Point{X: sw0.Bounds.X + sw0.Bounds.W/2, Y: sw0.Bounds.Y + sw0.Bounds.H/2}, 0)
+		tt.Key(0, ui.KeyEscape)
+		tt.MoveTo(ui.Point{X: sw1.Bounds.X + sw1.Bounds.W/2, Y: sw1.Bounds.Y + sw1.Bounds.H/2})
+		tt.Release(ui.Point{X: sw1.Bounds.X + sw1.Bounds.W/2, Y: sw1.Bounds.Y + sw1.Bounds.H/2})
+		if got := sw.Peek(); !slices.Equal(got, []s.Color{s.Hex("#FF0000"), s.Hex("#00FF00")}) {
+			t.Fatalf("swatch drag survived Escape after empty toggles: order=%v", got)
 		}
 		if err := tt.Click("Select swatch #00FF00"); err != nil {
 			t.Fatal(err)
@@ -1253,6 +1267,242 @@ func BenchmarkColorPickerClose(b *testing.B) {
 				b.StopTimer()
 				tt.Advance(time.Second)
 			}
+		})
+	}
+}
+
+func TestOpenPanelPaddingBlocksUnderlyingButtonAndExitPassesThrough(t *testing.T) {
+	st := colorpicker.NewState(false, colorpicker.FormatHex)
+	col := ui.NewSignal(s.Hex("#C53B3B"))
+	underClicks := 0
+
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill), s.Padding(16), s.Gap(8)).Children(func() {
+			colorpicker.ColorPicker(st, col, colorpicker.Options{
+				Label: prop.Str("Accent"),
+			})
+			ui.Button("Beneath").Style(s.Width(300), s.Height(260)).OnClick(func() {
+				underClicks++
+			})
+		})
+	}, testkit.WithSize(440, 560), testkit.WithMode(theme.AppearanceLight))
+	tt.SetLocale("en")
+	tt.Frame()
+
+	st.SetOpen(true)
+	tt.Frame()
+	tt.Advance(time.Second)
+
+	popup := pickerPart(t, tt, ui.RolePopup, "Accent")
+	sv := pickerPart(t, tt, ui.RoleSlider, "Saturation and brightness")
+	hue := pickerPart(t, tt, ui.RoleSlider, "Hue")
+
+	padPt := ui.Point{X: popup.Bounds.X + 4, Y: popup.Bounds.Y + 4}
+	gapPt := ui.Point{X: sv.Bounds.X + sv.Bounds.W/2, Y: (sv.Bounds.Y + sv.Bounds.H + hue.Bounds.Y) / 2}
+
+	tt.ClickAt(padPt)
+	tt.ClickAt(gapPt)
+	if underClicks != 0 || !st.Open() {
+		t.Fatalf("open panel padding/gap leaked click to underlying button: underClicks=%d open=%v", underClicks, st.Open())
+	}
+
+	st.SetOpen(false)
+	tt.Frame()
+	tt.ClickAt(gapPt)
+	if underClicks != 1 {
+		t.Fatalf("exiting panel did not pass click through to underlying button: underClicks=%d", underClicks)
+	}
+	tt.Advance(time.Second)
+}
+
+func TestAnchoredTabOrderIncludesBeforeAndAfterSiblings(t *testing.T) {
+	st := colorpicker.NewState(false, colorpicker.FormatHex)
+	col := ui.NewSignal(s.Hex("#2563EB"))
+	swatches := []s.Color{s.Hex("#2563EB"), s.Hex("#DC2626")}
+
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill), s.Padding(16), s.Gap(12)).Children(func() {
+			ui.Button("Before").OnClick(func() {})
+			colorpicker.ColorPicker(st, col, colorpicker.Options{
+				Label:    prop.Str("Accent"),
+				Swatches: func() []s.Color { return swatches },
+			})
+			ui.Button("After").OnClick(func() {})
+		})
+	}, testkit.WithSize(440, 560), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+	tt.SetLocale("en")
+	tt.Frame()
+
+	// Focus Before while closed, then open the picker so clicking Before does
+	// not dismiss the popup before verifying anchored Tab traversal.
+	if err := tt.Click("Before"); err != nil {
+		t.Fatal(err)
+	}
+	st.SetOpen(true)
+	tt.Frame()
+	if !st.Open() || !tt.Focused("Before") {
+		t.Fatalf("setup: open=%v beforeFocused=%v", st.Open(), tt.Focused("Before"))
+	}
+
+	// Forward Tab: Before -> Accent -> popup controls -> After.
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused("Accent") {
+		t.Fatal("Tab from Before did not focus Accent trigger")
+	}
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused("Saturation and brightness") {
+		t.Fatal("Tab from Accent did not enter open popup spectrum")
+	}
+	reachedAfter := false
+	for range 16 {
+		tt.Key(0, ui.KeyTab)
+		if tt.Focused("After") {
+			reachedAfter = true
+			break
+		}
+		if tt.Focused("Before") || tt.Focused("Accent") {
+			t.Fatalf("forward Tab out of open popup skipped After sibling (before=%v accent=%v)", tt.Focused("Before"), tt.Focused("Accent"))
+		}
+	}
+	if !reachedAfter {
+		t.Fatal("forward Tab did not reach After sibling after open popup")
+	}
+
+	// Reverse Shift+Tab: After -> last popup control -> ... -> Accent -> Before.
+	tt.Key(ui.Shift, ui.KeyTab)
+	if tt.Focused("Accent") || tt.Focused("Before") || tt.Focused("After") {
+		t.Fatalf("Shift+Tab from After skipped open popup controls (accent=%v before=%v after=%v)",
+			tt.Focused("Accent"), tt.Focused("Before"), tt.Focused("After"))
+	}
+	reachedAccent := false
+	for range 16 {
+		tt.Key(ui.Shift, ui.KeyTab)
+		if tt.Focused("Accent") {
+			reachedAccent = true
+			break
+		}
+	}
+	if !reachedAccent {
+		t.Fatal("Shift+Tab through open popup did not return to Accent trigger")
+	}
+	tt.Key(ui.Shift, ui.KeyTab)
+	if !tt.Focused("Before") {
+		t.Fatal("Shift+Tab from Accent did not reach Before sibling")
+	}
+}
+
+func TestHostCloseDismissesOpenSwatchContextMenuImmediately(t *testing.T) {
+	st := colorpicker.NewState(false, colorpicker.FormatHex)
+	col := ui.NewSignal(s.Hex("#FF0000"))
+	sw := ui.NewSignalFunc([]s.Color{s.Hex("#FF0000"), s.Hex("#00FF00")}, slices.Equal)
+	underClicks := 0
+
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill), s.Padding(16), s.Gap(8)).Children(func() {
+			colorpicker.ColorPicker(st, col, colorpicker.Options{
+				Label:            prop.Str("Accent"),
+				Swatches:         sw.Get,
+				OnSwatchesChange: sw.Set,
+			})
+			ui.Button("Beneath").Style(s.Width(360), s.Height(420)).OnClick(func() {
+				underClicks++
+			})
+		})
+	}, testkit.WithSize(440, 560), testkit.WithMode(theme.AppearanceLight))
+	tt.SetLocale("en")
+	tt.Frame()
+
+	st.SetOpen(true)
+	tt.Frame()
+	tt.Advance(time.Second)
+
+	if err := tt.RightClick("Select swatch #FF0000"); err != nil {
+		t.Fatal(err)
+	}
+	menu, ok := tt.AccessByRole(ui.RoleMenu, "")
+	if !ok {
+		t.Fatal("swatch context menu did not open")
+	}
+	menuCenter := ui.Point{X: menu.Bounds.X + menu.Bounds.W/2, Y: menu.Bounds.Y + menu.Bounds.H/2}
+
+	st.SetOpen(false)
+	tt.Frame()
+
+	if _, stillOpen := tt.AccessByRole(ui.RoleMenu, ""); stillOpen {
+		t.Fatal("swatch context menu remained open on first exit frame after host SetOpen(false)")
+	}
+	tt.ClickAt(menuCenter)
+	if underClicks != 1 {
+		t.Fatalf("area under dismissed swatch menu was blocked during exit: underClicks=%d", underClicks)
+	}
+	tt.Advance(time.Second)
+}
+
+func TestUpwardExitPreservesGamutClampedHintWithoutJumping(t *testing.T) {
+	for _, mode := range []string{"set-open-false", "outside-press", "outside-press-unfocused-manual"} {
+		t.Run(mode, func(t *testing.T) {
+			st := colorpicker.NewState(false, colorpicker.FormatHex)
+			col := ui.NewSignal(s.Hex("#2563EB"))
+			canvas := s.Hex("#DDEEFF")
+
+			tt := testkit.New(t, func() {
+				ui.Column().Style(s.Size(s.Fill), s.Padding(16), s.Background(canvas)).Children(func() {
+					ui.Box().Style(s.Width(10), s.Height(460))
+					colorpicker.ColorPicker(st, col, colorpicker.Options{
+						Label: prop.Str("Accent"),
+					})
+				})
+			}, testkit.WithSize(420, 560), testkit.WithMode(theme.AppearanceLight))
+			tt.SetLocale("en")
+			tt.Frame()
+
+			if err := tt.Click("Accent"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Advance(time.Second)
+
+			if err := tt.Click("Color value"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Key(ui.Ctrl, ui.KeyA)
+			tt.Type("oklch(0.7 0.4 30)")
+			tt.Frame()
+			if mode == "outside-press-unfocused-manual" {
+				// Leave editor blurred while keeping manualDraft+clamped active so
+				// closePicker exercises normalizeDraftResolved before closeState.
+				tt.Key(0, ui.KeyTab)
+				tt.Frame()
+				st.SetDraft("oklch(0.7 0.4 30)")
+				tt.Frame()
+			}
+			if !st.Clamped() || !tt.HasText("Mapped into sRGB gamut.") {
+				t.Fatalf("%s: expected gamut-clamped hint before close", mode)
+			}
+
+			popup := pickerPart(t, tt, ui.RolePopup, "Accent")
+			sv := pickerPart(t, tt, ui.RoleSlider, "Saturation and brightness")
+			sampleX := int(sv.Bounds.X + sv.Bounds.W*0.75)
+			topSpectrumY := int(sv.Bounds.Y) + 4
+			openPx := tt.Image().RGBAAt(sampleX, topSpectrumY)
+			if int(openPx.R)-int(openPx.B) <= 30 {
+				t.Fatalf("%s: open top spectrum sample %v is not warm/orange", mode, openPx)
+			}
+
+			if mode == "set-open-false" {
+				st.SetOpen(false)
+			} else {
+				tt.ClickOutside(popup.Bounds)
+			}
+			tt.Frame()
+
+			// On the first exit frame, the upward panel must keep its gamut-clamped
+			// hint row and remain at its pre-close top Y without jumping downward.
+			exitPx := tt.Image().RGBAAt(sampleX, topSpectrumY)
+			if int(exitPx.R)-int(exitPx.B) <= 20 {
+				t.Fatalf("%s: upward exiting panel lost clamped row and jumped downward: openPx=%v exitPx=%v at (%d,%d)",
+					mode, openPx, exitPx, sampleX, topSpectrumY)
+			}
+			tt.Advance(time.Second)
 		})
 	}
 }

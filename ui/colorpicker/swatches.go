@@ -1,7 +1,6 @@
 package colorpicker
 
 import (
-	"math"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -33,7 +32,6 @@ func swatchesStrip(
 	c *ui.Context,
 	st *State,
 	colorSig *ui.Signal[s.Color],
-	viewColor *ui.Signal[s.Color],
 	tokens ui.Reader[*theme.Tokens],
 	tokenStamp ui.Reader[uint64],
 	dirReader ui.Reader[ui.Direction],
@@ -46,7 +44,7 @@ func swatchesStrip(
 	onSwatchesChange func([]s.Color),
 	canEdit func() bool,
 	registerCancel func(func()) func(),
-	onMenuOpen func(bool),
+	onMenuState func(*ui.Signal[bool], bool),
 ) {
 	maxLimit := maxSwatches
 	if maxLimit <= 0 {
@@ -95,15 +93,12 @@ func swatchesStrip(
 			row = ui.Element{}
 		})
 
-		rowSize := row.Size()
-		ui.Watch(func() [3]uint64 {
-			sz := rowSize.Get()
-			return [3]uint64{
+		ui.Watch(func() [2]uint64 {
+			return [2]uint64{
 				store.entriesMemo.Get().rev,
-				uint64(math.Float32bits(sz.Width))<<32 | uint64(math.Float32bits(sz.Height)),
 				uint64(dirReader.Get()),
 			}
-		}, func(next, prev [3]uint64) {
+		}, func(next, prev [2]uint64) {
 			if !alive {
 				return
 			}
@@ -176,10 +171,7 @@ func swatchesStrip(
 				}
 
 				selectedMemo := ui.NewMemo(func() bool {
-					if viewColor == nil {
-						return false
-					}
-					return toCoreRGBAResolved(nativeTheme(tokens.Get()), viewColor.Get()) == readRGBA()
+					return toCoreRGBAResolved(nativeTheme(tokens.Get()), colorSig.Get()) == readRGBA()
 				})
 
 				hoveredSig := ui.NewSignal(false).OwnedWrite()
@@ -291,7 +283,7 @@ func swatchesStrip(
 				})
 
 				if onSwatchesChange != nil {
-					bindSwatchContextMenu(c, btn, key, tokens, dirReader, readSwatches, canMutateFn, canEdit, earlier, later, remove, onMenuOpen)
+					bindSwatchContextMenu(c, btn, key, tokens, dirReader, readSwatches, canMutateFn, canEdit, earlier, later, remove, onMenuState)
 				}
 
 				ui.Watch(func() [3]uint64 {

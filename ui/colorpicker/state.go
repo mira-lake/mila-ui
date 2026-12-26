@@ -152,23 +152,24 @@ func ParseColor(input string) (color s.Color, clamped bool, err error) {
 // All getters track reactive changes when called inside MyGo reactive scopes
 // and are safe to call directly on nil receivers or from handlers.
 type State struct {
-	open          bool
-	format        Format
-	rev           *ui.Signal[uint64]
-	hsvRev        *ui.Signal[uint64]
-	fmtRev        *ui.Signal[uint64]
-	draftSig      *ui.Signal[string]
-	lastBumpedHSV colorcore.HSVA
-	lastBumpedFmt Format
-	lastColor     weak.Pointer[ui.Signal[s.Color]]
-	seeded        bool
-	hsv           colorcore.HSVA
-	lastRGBA      colorcore.RGBA8
-	lastFormat    Format
-	draft         string
-	manualDraft   bool
-	invalid       bool
-	gamutClamped  bool
+	open              bool
+	format            Format
+	rev               *ui.Signal[uint64]
+	hsvRev            *ui.Signal[uint64]
+	fmtRev            *ui.Signal[uint64]
+	draftSig          *ui.Signal[string]
+	lastBumpedHSV     colorcore.HSVA
+	lastBumpedFmt     Format
+	lastColor         weak.Pointer[ui.Signal[s.Color]]
+	seeded            bool
+	hsv               colorcore.HSVA
+	lastRGBA          colorcore.RGBA8
+	lastFormat        Format
+	draft             string
+	manualDraft       bool
+	invalid           bool
+	gamutClamped      bool
+	closedWithClamped bool
 }
 
 // NewState constructs a State with initial open and format values.
@@ -268,6 +269,7 @@ func (st *State) SetOpen(open bool) {
 		return
 	}
 	st.open = true
+	st.closedWithClamped = false
 	st.bump()
 }
 
@@ -348,6 +350,7 @@ func (st *State) SetDraft(text string) {
 	st.format = st.format.normalized()
 	st.draft = text
 	st.manualDraft = true
+	st.closedWithClamped = false
 	parsed, err := colorcore.Parse(text)
 	if err != nil {
 		st.invalid = true
@@ -368,6 +371,7 @@ func (st *State) ResetDraft(color s.Color) {
 		return
 	}
 	st.ensureSignals()
+	st.closedWithClamped = false
 	st.syncValue(color)
 	st.normalizeDraft(color)
 	st.bump()
@@ -387,6 +391,7 @@ func (st *State) closeState() bool {
 	if !st.open && !st.gamutClamped {
 		return false
 	}
+	st.closedWithClamped = st.gamutClamped
 	st.open = false
 	st.gamutClamped = false
 	st.bump()

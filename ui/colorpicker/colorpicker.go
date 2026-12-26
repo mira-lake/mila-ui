@@ -218,20 +218,11 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 	trigInView := trigger.InView(ui.InViewOptions{})
 	anchorLayout := overlay.WatchAnchorLayoutWith(ui.NewSignal(trigger), effDisabled)
 
-	freeze := &panelFreeze{
-		exiting:   exiting,
-		viewCol:   ui.NewSignal(colSig.Peek()).OwnedWrite(),
-		viewDraft: ui.NewSignal(st.draftSig.Peek()).OwnedWrite(),
-	}
-
 	const edgeMargin float32 = 12
 	const anchorGap float32 = 6
 	const idealPanelH float32 = 376
 
 	geomMemo := ui.NewMemo(func() panelGeom {
-		if exiting.Get() {
-			return freeze.geom
-		}
 		sz := winSize.Get()
 		w, h := sz.Width, sz.Height
 		pw := min(float32(292), max(float32(216), w-2*edgeMargin))
@@ -242,31 +233,14 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 		downRoom := (h - edgeMargin) - (tb.Y + tb.H + anchorGap)
 		upRoom := tb.Y - edgeMargin - anchorGap
 		maxH := max(float32(88), h-2*edgeMargin)
-		top := edgeMargin
-		var bottom float32
-		above := false
 		if tb.H > 0 {
 			if downRoom < idealPanelH && upRoom > downRoom {
-				above = true
 				maxH = max(float32(88), upRoom)
-				bottom = max(edgeMargin, h-(tb.Y-anchorGap))
 			} else {
 				maxH = max(float32(88), downRoom)
-				top = tb.Y + tb.H + anchorGap
 			}
 		}
-		dir := dirReader.Get()
-		physX := tb.X
-		if dir == ui.RightToLeft {
-			physX = tb.X + tb.W - pw
-		}
-		maxX := max(edgeMargin, w-edgeMargin-pw)
-		physX = max(edgeMargin, min(maxX, physX))
-		startX := physX
-		if dir == ui.RightToLeft {
-			startX = max(0, w-physX-pw)
-		}
-		return panelGeom{startX: startX, top: top, bottom: bottom, above: above, width: pw, maxHeight: maxH}
+		return panelGeom{width: pw, maxHeight: maxH}
 	})
 
 	ctrl := &pickerLifecycle{
@@ -278,6 +252,7 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 		trigger:      trigger,
 		disProbe:     disProbe,
 		tokens:       tokens,
+		dirReader:    dirReader,
 		effDisabled:  effDisabled,
 		readReadOnly: readReadOnly,
 		readSwatches: readSwatches,
@@ -286,49 +261,14 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 		winActive:    winActive,
 		trigInView:   trigInView,
 		laidOutSig:   laidOutSig,
-		geomMemo:     geomMemo,
 		popOpen:      popOpen,
 		exiting:      exiting,
 		panelGen:     panelGen,
 		panelOpacity: ui.NewAnimated(1, panelExpandSpring),
 		panelScale:   ui.NewAnimated(1, panelExpandSpring),
-		freeze:       freeze,
 		alive:        true,
 		reportedOpen: st.open,
 	}
-
-	// Mirror live color and draft into the panel's view signals only while not
-	// exiting so underlying edits cannot visually mutate a fading-out panel.
-	ui.Watch(colSig.Get, func(next, _ s.Color) {
-		if ctrl.alive && !exiting.Peek() && freeze.viewCol.Peek() != next {
-			freeze.viewCol.Set(next)
-		}
-	})
-	ui.Watch(st.draftSig.Get, func(next, _ string) {
-		if ctrl.alive && !exiting.Peek() && freeze.viewDraft.Peek() != next {
-			freeze.viewDraft.Set(next)
-		}
-	})
-
-	trigger.OnPressInside(func() {
-		if !ctrl.alive {
-			return
-		}
-		ctrl.pressOnTrigger = true
-		c.Post(func() {
-			if ctrl.alive {
-				ctrl.pressOnTrigger = false
-			}
-		})
-	})
-
-	trigger.OnKey(func(ev ui.KeyEvent) bool {
-		if ev.Key == ui.KeyTab && ev.Mods == 0 && ctrl.alive && st.open && !exiting.Peek() && ctrl.firstFocusEl.Valid() {
-			ctrl.firstFocusEl.Focus(ui.FocusOptions{PreventScroll: true})
-			return true
-		}
-		return false
-	})
 
 	ctrl.mountedDuringEscape = ui.Untrack(func() bool { return c.KeyDown(ui.KeyEscape) })
 	if ctrl.mountedDuringEscape {
@@ -470,40 +410,34 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 		}
 	})
 
-	viewSwatches := memoizeSwatches(func() []s.Color {
-		if exiting.Get() {
-			return freeze.swatches
-		}
-		return readSwatches()
-	})
-	viewBg := func() s.Color {
-		if exiting.Get() {
-			return freeze.bg
-		}
-		if o.Background == nil {
-			return s.Color{}
-		}
-		return o.Background()
-	}
+	// Open state uses MyGo's anchored ui.AttachTo layer for native panel hit
+	// blocking, anchored bidirectional Tab order, auto-flip placement, and
+	// child context-menu teardown on close.
+	ui.Show(popOpen, func() {
+		ui.AttachTo(trigger, ui.Placement{
+			Side:       ui.SideBottom,
+			Align:      s.Start,
+			Offset:     anchorGap,
+			EdgeMargin: edgeMargin,
+		}, func(panel ui.Element) {
+			panel.Role(ui.RolePopup).Label(resolvedLabel)
 
-	layerMounted := ui.NewMemo(func() bool {
-		return popOpen.Get() || exiting.Get()
-	})
-
-	ui.Show(layerMounted, func() {
-		overlay.Owner(overlay.AnchorKey(trigger.ID()), func(_ ui.Element) {
-			panel := ui.Box().
-				Role(ui.RolePopup).
-				Label(resolvedLabel).
-				IgnoreInput(exiting).
-				PassThrough(exiting).
-				AccessHidden(exiting)
-
+			panelScroll := ui.NewScrollState()
 			ctrl.activePanel = panel
+			ctrl.panelScroll = panelScroll
 			if ctrl.initialOpening {
 				ctrl.initialOpening = false
 				paintutil.Snap(ctrl.panelOpacity, 1)
 				paintutil.Snap(ctrl.panelScale, 1)
+			} else if ctrl.reversingOpen {
+				ctrl.reversingOpen = false
+				if ctrl.canAnimate() {
+					ctrl.panelOpacity.Animate(1, panelExpandSpring)
+					ctrl.panelScale.Animate(1, panelExpandSpring)
+				} else {
+					paintutil.Snap(ctrl.panelOpacity, 1)
+					paintutil.Snap(ctrl.panelScale, 1)
+				}
 			} else if ctrl.canAnimate() {
 				ctrl.panelOpacity.Jump(0)
 				ctrl.panelScale.Jump(0.94)
@@ -518,7 +452,9 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 				if ctrl.activePanel == panel {
 					ctrl.activePanel = ui.Element{}
 				}
-				ctrl.firstFocusEl = ui.Element{}
+				if ctrl.panelScroll == panelScroll {
+					ctrl.panelScroll = nil
+				}
 			})
 
 			panel.Direction(dirReader.Peek())
@@ -530,7 +466,6 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 
 			paintutil.FloatingSurface(panel, tokens)
 			panel.Style(
-				s.Position(s.Absolute),
 				s.Direction(s.Vertical),
 				s.MinWidth(0),
 				s.Overflow(s.Clip),
@@ -541,19 +476,7 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 				ui.LivePose(ui.AnimatedPose{Scale: ctrl.panelScale}),
 				s.Dynamic(func() s.Attr {
 					g := geomMemo.Get()
-					if g.above {
-						return s.Of(
-							s.InsetStart(g.startX),
-							s.Bottom(g.bottom),
-							s.Origin(0.5, 1),
-							s.Width(g.width),
-							s.MaxHeight(g.maxHeight),
-						)
-					}
 					return s.Of(
-						s.InsetStart(g.startX),
-						s.Top(g.top),
-						s.Origin(0.5, 0),
 						s.Width(g.width),
 						s.MaxHeight(g.maxHeight),
 					)
@@ -561,7 +484,7 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 			)
 
 			panel.OnPressOutside(func() {
-				if !ctrl.alive || ctrl.pressOnTrigger || ctrl.menuOpenCount > 0 || exiting.Peek() || !st.open {
+				if !ctrl.alive || ctrl.menuOpenCount > 0 || !st.open {
 					return
 				}
 				ctrl.closePicker(false, true, false)
@@ -569,7 +492,7 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 
 			// Intercept Escape at the overlay level for two-step draft reset -> close.
 			panel.OverlayShortcut(0, ui.KeyEscape, func() {
-				if ctrl.mountedDuringEscape || c.ShortcutRepeated() || exiting.Peek() || ctrl.menuOpenCount > 0 {
+				if ctrl.mountedDuringEscape || c.ShortcutRepeated() || ctrl.menuOpenCount > 0 {
 					return
 				}
 				if ctrl.activePreedit != nil && ctrl.activePreedit.Marked() {
@@ -584,78 +507,78 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 				}
 			})
 
-			panel.Children(func() {
-				ui.ScrollView().Style(
-					s.Width(s.Fill),
-					s.MinHeight(0),
-					s.Dynamic(func() s.Attr {
-						maxH := geomMemo.Get().maxHeight
-						return s.MaxHeight(max(float32(44), maxH-2))
-					}),
-				).Children(func() {
-					ui.DynamicOn(panelGen.Get, func(uint64) {
-						gen := ctrl.bodyGen
-						bodyAct := func() bool {
-							return ctrl.bodyGen == gen && ctrl.checkAvailable()
-						}
-						bodyEdit := func() bool {
-							return !ui.Untrack(readReadOnly) && bodyAct()
-						}
-						regCancel := func(fn func()) func() {
-							return ctrl.registerDragCancel(fn)
-						}
-						escCancel := func() { ctrl.cancelActiveDrags() }
-						escClose := func() { ctrl.closePicker(false, false, true) }
-						focusTrigger := func() {
-							if ctrl.trigger.Valid() && !ctrl.isDisabledNow() {
-								ctrl.trigger.Focus(ui.FocusOptions{PreventScroll: true})
-							}
-						}
+			ui.ScrollView().TrackScroll(panelScroll).Style(
+				s.Width(s.Fill),
+				s.MinHeight(0),
+				s.Dynamic(func() s.Attr {
+					maxH := geomMemo.Get().maxHeight
+					return s.MaxHeight(max(float32(44), maxH-2))
+				}),
+			).Children(func() {
+				ui.DynamicOn(panelGen.Get, func(uint64) {
+					gen := ctrl.bodyGen
+					bodyAct := func() bool {
+						return ctrl.bodyGen == gen && ctrl.checkAvailable()
+					}
+					bodyEdit := func() bool {
+						return !ui.Untrack(readReadOnly) && bodyAct()
+					}
+					regCancel := func(fn func()) func() {
+						return ctrl.registerDragCancel(fn)
+					}
+					escCancel := func() { ctrl.cancelActiveDrags() }
+					escClose := func() { ctrl.closePicker(false, false, true) }
 
-						ownerBox := ui.Column().DimDisabled(false).Style(
-							s.Width(s.Fill),
-							s.MinWidth(0),
-							s.Padding(10),
-							s.Gap(10),
-						)
+					ownerBox := ui.Column().DimDisabled(false).Style(
+						s.Width(s.Fill),
+						s.MinWidth(0),
+						s.Padding(10),
+						s.Gap(10),
+					)
 
-						ownerBox.Children(func() {
-							sv := spectrumCanvas(c, st, colSig, freeze, tokens, tokenStamp, dirReader, isDisabled, readReadOnly, reduced, o.OnChange, bodyEdit, regCancel, focusTrigger)
-							ctrl.firstFocusEl = sv
+					ownerBox.Children(func() {
+						spectrumCanvas(c, st, colSig, tokens, tokenStamp, dirReader, isDisabled, readReadOnly, reduced, o.OnChange, bodyEdit, regCancel)
 
-							ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(6)).Children(func() {
-								channelSlider(c, hueChannel, st, colSig, freeze, tokens, tokenStamp, dirReader, isDisabled, readReadOnly, reduced, o.OnChange, bodyEdit, regCancel)
-								channelSlider(c, opacityChannel, st, colSig, freeze, tokens, tokenStamp, dirReader, isDisabled, readReadOnly, reduced, o.OnChange, bodyEdit, regCancel)
-							})
-
-							preedit := formatAndInputSection(
-								c, st, colSig, freeze, tokens,
-								isDisabled, readReadOnly,
-								o.OnChange, o.OnFormatChange,
-								bodyAct, bodyEdit,
-								escCancel, escClose,
-							)
-							ctrl.activePreedit = preedit
-							ui.OnCleanup(func() {
-								if ctrl.activePreedit == preedit {
-									ctrl.activePreedit = nil
-								}
-							})
-
-							contrastSection(c, freeze.viewCol, viewBg, o.ShowContrast, tokens)
-
-							swatchesStrip(
-								c, st, colSig, freeze.viewCol, tokens, tokenStamp, dirReader,
-								viewSwatches, o.MaxSwatches,
-								isDisabled, readReadOnly, reduced,
-								o.OnChange, o.OnSwatchesChange,
-								bodyEdit, regCancel, func(open bool) { ctrl.setMenuOpen(open) },
-							)
+						ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(6)).Children(func() {
+							channelSlider(c, hueChannel, st, colSig, tokens, tokenStamp, dirReader, isDisabled, readReadOnly, reduced, o.OnChange, bodyEdit, regCancel)
+							channelSlider(c, opacityChannel, st, colSig, tokens, tokenStamp, dirReader, isDisabled, readReadOnly, reduced, o.OnChange, bodyEdit, regCancel)
 						})
+
+						preedit := formatAndInputSection(
+							c, st, colSig, tokens,
+							isDisabled, readReadOnly,
+							o.OnChange, o.OnFormatChange,
+							bodyAct, bodyEdit,
+							escCancel, escClose,
+						)
+						ctrl.activePreedit = preedit
+						ui.OnCleanup(func() {
+							if ctrl.activePreedit == preedit {
+								ctrl.activePreedit = nil
+							}
+						})
+
+						contrastSection(c, colSig, o.Background, o.ShowContrast, tokens)
+
+						swatchesStrip(
+							c, st, colSig, tokens, tokenStamp, dirReader,
+							readSwatches, o.MaxSwatches,
+							isDisabled, readReadOnly, reduced,
+							o.OnChange, o.OnSwatchesChange,
+							bodyEdit, regCancel, func(sig *ui.Signal[bool], open bool) { ctrl.setMenuState(sig, open) },
+						)
 					})
 				})
 			})
 		})
+	})
+
+	// Exit state renders a lightweight, inert, frozen overlay shell positioned
+	// at the pre-close unscaled LayoutBounds so clicks pass through to underlying
+	// controls, host edits cannot mutate the fading visual, and closing large
+	// swatch palettes stays O(1) without rebuilding interactive widgets.
+	ui.Show(exiting, func() {
+		renderExitShell(c, overlay.AnchorKey(trigger.ID()), ctrl.exitSnap, tokens, ctrl.panelOpacity, ctrl.panelScale)
 	})
 
 	// Register unmount cleanup AFTER ui.Show so LIFO cleanup stops any open or
@@ -663,12 +586,12 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 	ui.OnCleanup(func() {
 		ctrl.alive = false
 		ctrl.retired = true
-		ctrl.menuOpenCount = 0
+		ctrl.closeOpenMenus()
 		ctrl.cancelActiveDrags()
 		ctrl.abortMotion()
 		clear(ctrl.cancelDrags)
 		ctrl.activePanel = ui.Element{}
-		ctrl.firstFocusEl = ui.Element{}
+		ctrl.panelScroll = nil
 		ctrl.activePreedit = nil
 		ctrl.trigger = ui.Element{}
 		ctrl.disProbe = ui.Element{}

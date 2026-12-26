@@ -62,7 +62,6 @@ func spectrumCanvas(
 	c *ui.Context,
 	st *State,
 	colorSig *ui.Signal[s.Color],
-	freeze *panelFreeze,
 	tokens ui.Reader[*theme.Tokens],
 	tokenStamp ui.Reader[uint64],
 	dirReader ui.Reader[ui.Direction],
@@ -72,8 +71,7 @@ func spectrumCanvas(
 	onChange func(s.Color),
 	canEdit func() bool,
 	registerCancel func(func()) func(),
-	onShiftTab func(),
-) ui.Element {
+) {
 	editableFn := func() bool { return !readDisabled() && !readReadOnly() }
 
 	sq := ui.Box().
@@ -144,10 +142,6 @@ func spectrumCanvas(
 	}
 
 	sq.OnKey(func(ev ui.KeyEvent) bool {
-		if ev.Key == ui.KeyTab && ev.Mods == ui.Shift && onShiftTab != nil {
-			onShiftTab()
-			return true
-		}
 		if !ui.Untrack(editableFn) || !canEdit() {
 			return false
 		}
@@ -205,7 +199,7 @@ func spectrumCanvas(
 
 	// Repaint when HSV, thumb scale, focus visibility, direction, or theme changes.
 	ui.Watch(func() [6]uint64 {
-		hsv := freeze.readHSV(st)
+		st.trackHSV()
 		var flags uint64
 		if sq.FocusVisible() {
 			flags |= 1
@@ -213,14 +207,14 @@ func spectrumCanvas(
 		flags |= uint64(dirReader.Get()) << 1
 		return [6]uint64{
 			tokenStamp.Get(),
-			math.Float64bits(hsv.H),
-			math.Float64bits(hsv.S),
-			math.Float64bits(hsv.V),
+			math.Float64bits(st.hsv.H),
+			math.Float64bits(st.hsv.S),
+			math.Float64bits(st.hsv.V),
 			uint64(math.Float32bits(pad.scaleAnim.Get())),
 			flags,
 		}
 	}, func(_, _ [6]uint64) {
-		if sq.Valid() && !freeze.isExitingPeek() {
+		if sq.Valid() {
 			sq.Repaint()
 		}
 	})
@@ -228,36 +222,35 @@ func spectrumCanvas(
 	sq.Draw(func(p *ui.Painter, r ui.Rect) {
 		tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
 		rtl := dirReader.Peek() == ui.RightToLeft
-		hsv := freeze.peekHSV(st)
-		spectrumRadius := tok.Radius.Card
-		pureHue := fromCoreRGBA((colorcore.HSVA{H: hsv.H, S: 1, V: 1, A: 1}).ToRGBA8())
-		opaqueSample := fromCoreRGBA((colorcore.HSVA{H: hsv.H, S: hsv.S, V: hsv.V, A: 1}).ToRGBA8())
-		satFrac := float32(hsv.S)
-		horizAngle := float32(90)
-		if rtl {
-			satFrac = 1 - satFrac
-			horizAngle = 270
-		}
-		valFrac := float32(1 - hsv.V)
-
-		p.Clip(r, spectrumRadius, func() {
-			p.FillGradient(r, ui.LinearGradient{
-				From:  spectrumWhite,
-				To:    pureHue,
-				Angle: horizAngle,
-			}, 0)
-			p.FillGradient(r, valueGradient, 0)
-		})
-		p.Border(r, paintutil.Color(p.Theme(), tok.Border.Control), 1, spectrumRadius)
-
-		cx := r.X + satFrac*r.W
-		cy := r.Y + valFrac*r.H
-		activeScale := pad.scaleAnim.Peek()
-		focusVis := ui.Untrack(sq.FocusVisible)
-		paintSliderThumb(p, cx, cy, 9.5*activeScale, opaqueSample, false, focusVis, resolveSliderThumbStyle(tok))
+		paintSpectrumCanvas(p, r, tok, rtl, st.hsv, pad.scaleAnim.Peek(), ui.Untrack(sq.FocusVisible))
 	})
+}
 
-	return sq
+func paintSpectrumCanvas(p *ui.Painter, r ui.Rect, tok *theme.Tokens, rtl bool, hsv colorcore.HSVA, thumbScale float32, focusVis bool) {
+	spectrumRadius := tok.Radius.Card
+	pureHue := fromCoreRGBA((colorcore.HSVA{H: hsv.H, S: 1, V: 1, A: 1}).ToRGBA8())
+	opaqueSample := fromCoreRGBA((colorcore.HSVA{H: hsv.H, S: hsv.S, V: hsv.V, A: 1}).ToRGBA8())
+	satFrac := float32(hsv.S)
+	horizAngle := float32(90)
+	if rtl {
+		satFrac = 1 - satFrac
+		horizAngle = 270
+	}
+	valFrac := float32(1 - hsv.V)
+
+	p.Clip(r, spectrumRadius, func() {
+		p.FillGradient(r, ui.LinearGradient{
+			From:  spectrumWhite,
+			To:    pureHue,
+			Angle: horizAngle,
+		}, 0)
+		p.FillGradient(r, valueGradient, 0)
+	})
+	p.Border(r, paintutil.Color(p.Theme(), tok.Border.Control), 1, spectrumRadius)
+
+	cx := r.X + satFrac*r.W
+	cy := r.Y + valFrac*r.H
+	paintSliderThumb(p, cx, cy, 9.5*thumbScale, opaqueSample, false, focusVis, resolveSliderThumbStyle(tok))
 }
 
 type sliderThumbStyle struct {

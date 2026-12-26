@@ -10,88 +10,8 @@ import (
 )
 
 type panelGeom struct {
-	startX    float32
-	top       float32
-	bottom    float32
-	above     bool
 	width     float32
 	maxHeight float32
-}
-
-type panelFreeze struct {
-	exiting   *ui.Signal[bool]
-	viewCol   *ui.Signal[s.Color]
-	viewDraft *ui.Signal[string]
-	hsv       colorcore.HSVA
-	format    Format
-	invalid   bool
-	clamped   bool
-	bg        s.Color
-	swatches  []s.Color
-	geom      panelGeom
-}
-
-func (f *panelFreeze) isExitingPeek() bool {
-	return f != nil && f.exiting.Peek()
-}
-
-func (f *panelFreeze) readHSV(st *State) colorcore.HSVA {
-	if f != nil && f.exiting.Get() {
-		return f.hsv
-	}
-	st.trackHSV()
-	return st.hsv
-}
-
-func (f *panelFreeze) peekHSV(st *State) colorcore.HSVA {
-	if f != nil && f.exiting.Peek() {
-		return f.hsv
-	}
-	return st.hsv
-}
-
-func (f *panelFreeze) readFormat(st *State) Format {
-	if f != nil && f.exiting.Get() {
-		return f.format
-	}
-	return st.Format()
-}
-
-func (f *panelFreeze) readInvalid(st *State) bool {
-	if f != nil && f.exiting.Get() {
-		return f.invalid
-	}
-	return st.Invalid()
-}
-
-func (f *panelFreeze) readClamped(st *State) bool {
-	if f != nil && f.exiting.Get() {
-		return f.clamped
-	}
-	return st.Clamped()
-}
-
-func (f *panelFreeze) capture(st *State, bgFn func() s.Color, readSwatches func() []s.Color, geom panelGeom) {
-	f.hsv = st.hsv
-	f.format = st.format
-	f.invalid = st.invalid
-	f.clamped = st.gamutClamped
-	if bgFn != nil {
-		f.bg = ui.Untrack(bgFn)
-	} else {
-		f.bg = s.Color{}
-	}
-	f.swatches = ui.Untrack(readSwatches)
-	f.geom = geom
-}
-
-func (f *panelFreeze) syncLive(st *State, colSig *ui.Signal[s.Color]) {
-	if col := colSig.Peek(); f.viewCol.Peek() != col {
-		f.viewCol.Set(col)
-	}
-	if d := st.draftSig.Peek(); f.viewDraft.Peek() != d {
-		f.viewDraft.Set(d)
-	}
 }
 
 type pickerSyncSnap struct {
@@ -117,6 +37,7 @@ type pickerLifecycle struct {
 	trigger      ui.Element
 	disProbe     ui.Element
 	tokens       ui.Reader[*theme.Tokens]
+	dirReader    ui.Reader[ui.Direction]
 	effDisabled  ui.Reader[bool]
 	readReadOnly func() bool
 	readSwatches func() []s.Color
@@ -125,7 +46,6 @@ type pickerLifecycle struct {
 	winActive    ui.Reader[bool]
 	trigInView   ui.Reader[bool]
 	laidOutSig   *ui.Signal[bool]
-	geomMemo     *ui.Memo[panelGeom]
 
 	popOpen      *ui.Signal[bool]
 	exiting      *ui.Signal[bool]
@@ -133,19 +53,21 @@ type pickerLifecycle struct {
 	bodyGen      uint64
 	panelOpacity *ui.Animated
 	panelScale   *ui.Animated
-	freeze       *panelFreeze
+	exitSnap     exitSnapshot
 
 	activePanel         ui.Element
-	firstFocusEl        ui.Element
+	panelScroll         *ui.ScrollState
 	activePreedit       *overlay.PreeditTracker
 	cancelDrags         map[uint64]func()
 	nextCancelID        uint64
+	activeMenus         map[*ui.Signal[bool]]struct{}
 	menuOpenCount       int
+	menuEpoch           uint64
 	alive               bool
 	retired             bool
 	reportedOpen        bool
 	initialOpening      bool
-	pressOnTrigger      bool
+	reversingOpen       bool
 	mountedDuringEscape bool
 	reconciling         bool
 }
@@ -187,22 +109,42 @@ func (p *pickerLifecycle) cancelActiveDrags() {
 	}
 }
 
-func (p *pickerLifecycle) setMenuOpen(open bool) {
-	if !p.alive {
+func (p *pickerLifecycle) setMenuState(sig *ui.Signal[bool], open bool) {
+	if !p.alive || sig == nil {
 		return
 	}
 	if open {
+		if p.activeMenus == nil {
+			p.activeMenus = make(map[*ui.Signal[bool]]struct{})
+		}
+		p.activeMenus[sig] = struct{}{}
 		p.menuOpenCount++
 		return
 	}
+	delete(p.activeMenus, sig)
+	epoch := p.menuEpoch
 	// Defer decrement past the current pointer event's afterEvent callbacks so
 	// activating or dismissing a swatch context menu never triggers the parent
 	// picker's OnPressOutside handler in the same event.
 	p.c.Post(func() {
-		if p.alive && p.menuOpenCount > 0 {
+		if p.alive && p.menuEpoch == epoch && p.menuOpenCount > 0 {
 			p.menuOpenCount--
 		}
 	})
+}
+
+func (p *pickerLifecycle) closeOpenMenus() {
+	if len(p.activeMenus) == 0 && p.menuOpenCount == 0 {
+		return
+	}
+	p.menuEpoch++
+	p.menuOpenCount = 0
+	for sig := range p.activeMenus {
+		delete(p.activeMenus, sig)
+		if sig != nil && sig.Peek() {
+			sig.Set(false)
+		}
+	}
 }
 
 func (p *pickerLifecycle) setPopOpen(want bool) {
@@ -214,6 +156,8 @@ func (p *pickerLifecycle) setPopOpen(want bool) {
 func (p *pickerLifecycle) abortMotion() {
 	paintutil.Snap(p.panelOpacity, 1)
 	paintutil.Snap(p.panelScale, 1)
+	p.reversingOpen = false
+	p.exitSnap.clear()
 	if p.exiting.Peek() {
 		p.exiting.Set(false)
 	}
@@ -232,6 +176,76 @@ func (p *pickerLifecycle) checkAvailable() bool {
 	return true
 }
 
+func (p *pickerLifecycle) reopenMounted() {
+	p.retired = false
+	p.reversingOpen = false
+	p.exitSnap.clear()
+	p.bodyGen++
+	p.setPopOpen(true)
+	if p.exiting.Peek() {
+		p.exiting.Set(false)
+	}
+	p.panelGen.Set(p.panelGen.Peek() + 1)
+	if p.canAnimate() {
+		p.panelOpacity.Animate(1, panelExpandSpring)
+		p.panelScale.Animate(1, panelExpandSpring)
+	} else {
+		paintutil.Snap(p.panelOpacity, 1)
+		paintutil.Snap(p.panelScale, 1)
+	}
+}
+
+func (p *pickerLifecycle) captureExitSnapshot() exitSnapshot {
+	if !p.activePanel.Valid() {
+		return exitSnapshot{}
+	}
+	rect := p.activePanel.LayoutBounds()
+	if !finiteRect32(rect) || rect.W <= 0 || rect.H <= 0 {
+		return exitSnapshot{}
+	}
+	var scrollY float32
+	if p.panelScroll != nil {
+		scrollY = ui.Untrack(p.panelScroll.Y)
+	}
+	clamped := p.st.gamutClamped
+	if !p.st.open {
+		clamped = p.st.closedWithClamped
+	}
+	var bg s.Color
+	if p.opts.Background != nil {
+		bg = ui.Untrack(p.opts.Background)
+	}
+	maxSwatches := p.opts.MaxSwatches
+	if maxSwatches <= 0 {
+		maxSwatches = 7
+	}
+	dir := p.dirReader.Peek()
+	startX := rect.X
+	if dir == ui.RightToLeft {
+		if winW := p.c.Size().Peek().Width; winW > 0 {
+			startX = max(0, winW-rect.X-rect.W)
+		}
+	}
+	return exitSnapshot{
+		rect:         rect,
+		startX:       startX,
+		above:        p.activePanel.AttachedPlacement().Side == ui.SideTop,
+		scrollY:      scrollY,
+		dir:          dir,
+		hsv:          p.st.hsv,
+		col:          p.colSig.Peek(),
+		draft:        p.st.draft,
+		format:       p.st.format.normalized(),
+		invalid:      p.st.invalid,
+		clamped:      clamped,
+		showContrast: p.opts.ShowContrast,
+		bg:           bg,
+		swatches:     ui.Untrack(p.readSwatches),
+		maxSwatches:  maxSwatches,
+		canAddSwatch: p.opts.OnSwatchesChange != nil,
+	}
+}
+
 func (p *pickerLifecycle) openPicker() {
 	if !p.canShowNow() {
 		p.closePicker(true, false, false)
@@ -240,30 +254,25 @@ func (p *pickerLifecycle) openPicker() {
 	p.retired = false
 	if !p.st.open {
 		p.st.open = true
+		p.st.closedWithClamped = false
 		p.st.bump()
 	}
 	wasMounted := p.activePanel.Valid()
 	wasExiting := p.exiting.Peek()
-	p.freeze.syncLive(p.st, p.colSig)
-	// Set popOpen before clearing exiting so layerMounted stays continuously true
-	// on mid-exit reverse reopen without tearing down the outer panel.
-	p.setPopOpen(true)
-	if wasExiting {
-		p.exiting.Set(false)
-	}
+	p.exitSnap.clear()
 	if wasMounted {
-		// Reopened while the previous panel is still mounted (either mid-exit or
-		// synchronously from Watch(st.Open) / OnOpenChange): rebuild body controls
-		// cleanly under a fresh generation and reverse motion from current values.
-		p.bodyGen++
-		p.panelGen.Set(p.panelGen.Peek() + 1)
-		if p.canAnimate() {
-			p.panelOpacity.Animate(1, panelExpandSpring)
-			p.panelScale.Animate(1, panelExpandSpring)
-		} else {
-			paintutil.Snap(p.panelOpacity, 1)
-			paintutil.Snap(p.panelScale, 1)
-		}
+		// Active panel is still mounted (e.g., synchronous Watch(st.Open) reopen
+		// before ui.Show(popOpen) disposed): rebuild body under a fresh generation
+		// and animate smoothly back to 1.
+		p.reopenMounted()
+	} else if wasExiting {
+		// Exit shell is active and open panel was disposed: mount a fresh open
+		// panel continuing from the current mid-exit opacity and scale.
+		p.reversingOpen = true
+		p.exiting.Set(false)
+		p.setPopOpen(true)
+	} else {
+		p.setPopOpen(true)
 	}
 
 	if p.reportedOpen != p.st.open {
@@ -284,6 +293,7 @@ func (p *pickerLifecycle) closePicker(isRetire, fromOutside, returnFocus bool) {
 	p.reconciling = true
 	defer func() { p.reconciling = false }()
 
+	p.closeOpenMenus()
 	p.cancelActiveDrags()
 	p.bodyGen++
 
@@ -305,17 +315,16 @@ func (p *pickerLifecycle) closePicker(isRetire, fromOutside, returnFocus bool) {
 		return
 	}
 
+	// Capture the displayed snapshot BEFORE draft normalization or closeState
+	// clears gamutClamped so the exiting panel keeps its exact height and hint.
 	hadFocusInside := p.activePanel.Valid() && ui.Untrack(p.activePanel.FocusWithin)
+	snap := p.captureExitSnapshot()
+
 	if !p.isDisabledNow() && !ui.Untrack(p.readReadOnly) && !p.st.invalid && p.st.manualDraft {
 		p.st.normalizeDraftResolved(p.colSig.Peek(), nativeTheme(p.tokens.Peek()))
 		p.st.bump()
 	}
 
-	var curGeom panelGeom
-	if p.geomMemo != nil {
-		curGeom = p.geomMemo.Peek()
-	}
-	p.freeze.capture(p.st, p.opts.Background, p.readSwatches, curGeom)
 	p.st.closeState()
 
 	if p.reportedOpen != p.st.open {
@@ -335,33 +344,21 @@ func (p *pickerLifecycle) closePicker(isRetire, fromOutside, returnFocus bool) {
 				// Host synchronously reopened while available: keep the panel
 				// mounted with fresh controls so prior gestures cannot carry over.
 				p.reportedOpen = true
-				p.retired = false
-				p.freeze.syncLive(p.st, p.colSig)
-				p.setPopOpen(true)
-				if p.exiting.Peek() {
-					p.exiting.Set(false)
-				}
-				p.panelGen.Set(p.panelGen.Peek() + 1)
-				if p.canAnimate() {
-					p.panelOpacity.Animate(1, panelExpandSpring)
-					p.panelScale.Animate(1, panelExpandSpring)
-				} else {
-					paintutil.Snap(p.panelOpacity, 1)
-					paintutil.Snap(p.panelScale, 1)
-				}
+				p.reopenMounted()
 				return
 			}
 		}
 	}
 
-	if p.activePanel.Valid() && p.canAnimate() {
-		// Continue downward from current enter/open opacity & scale without
-		// snapping back to full opacity or rebuilding content.
+	if snap.rect.W > 0 && snap.rect.H > 0 && p.canAnimate() {
+		// Continue downward from current enter/open opacity & scale into the
+		// inert frozen exit shell without snapping back to full opacity.
 		p.panelOpacity.Animate(0, panelExitAnim)
 		p.panelScale.Animate(0.96, panelExitAnim)
 		if ui.Untrack(p.panelOpacity.Settled) && ui.Untrack(p.panelScale.Settled) {
 			p.abortMotion()
 		} else {
+			p.exitSnap = snap
 			p.exiting.Set(true)
 			p.setPopOpen(false)
 		}

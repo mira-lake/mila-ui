@@ -23,22 +23,22 @@ func bindSwatchContextMenu(
 	earlier func(),
 	later func(),
 	remove func(),
-	onMenuOpen func(bool),
+	onMenuState func(*ui.Signal[bool], bool),
 ) {
 	menuOpen := ui.NewSignal(false)
-	if onMenuOpen != nil {
+	if onMenuState != nil {
 		reported := false
 		ui.Watch(menuOpen.Get, func(open, _ bool) {
 			if open == reported {
 				return
 			}
 			reported = open
-			onMenuOpen(open)
+			onMenuState(menuOpen, open)
 		})
 		ui.OnCleanup(func() {
 			if reported {
 				reported = false
-				onMenuOpen(false)
+				onMenuState(menuOpen, false)
 			}
 		})
 	}
