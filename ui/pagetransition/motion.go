@@ -62,6 +62,9 @@ func (m pageMotion) prepareExit(current ui.Element, mounted map[ui.Element]motio
 		current.Style(ui.Animate(nil))
 	}
 	current.Style(ui.Animate(m.trans), s.Exit(m.exitAttr))
+	if current.Valid() {
+		mounted[current] = m.kind
+	}
 }
 
 var (
