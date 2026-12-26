@@ -35,28 +35,27 @@ func isFinite32(v float32) bool {
 	return !math.IsNaN(float64(v)) && !math.IsInf(float64(v), 0)
 }
 
-func canonicalTheme(t theme.AppearanceOptions) theme.AppearanceOptions {
-	t.Mode = normalizeMode(t.Mode)
-	if math.IsNaN(float64(t.Typography.BaseSize)) {
-		t.Typography.BaseSize = -1
-	} else if t.Typography.BaseSize == 0 {
-		t.Typography.BaseSize = 0
-	}
-	if math.IsNaN(float64(t.Typography.ReadingSize)) {
-		t.Typography.ReadingSize = -1
-	} else if t.Typography.ReadingSize == 0 {
-		t.Typography.ReadingSize = 0
-	}
-	if !t.Tint.IsSet() {
-		t.Tint = theme.Tint{}
-	} else {
-		t.Tint = theme.TintAmount(t.Tint.Amount(theme.DefaultTintAmount))
-	}
-	return t
+// Keep NaNs comparable without conflating them with a size the host can supply.
+type themeKey struct {
+	options             theme.AppearanceOptions
+	baseNaN, readingNaN bool
 }
 
-func themeWithoutTint(t theme.AppearanceOptions) theme.AppearanceOptions {
-	t.Tint = theme.Tint{}
+func canonicalTheme(t theme.AppearanceOptions) themeKey {
+	t.Mode = normalizeMode(t.Mode)
+	baseNaN := math.IsNaN(float64(t.Typography.BaseSize))
+	readingNaN := math.IsNaN(float64(t.Typography.ReadingSize))
+	if baseNaN {
+		t.Typography.BaseSize = 0
+	}
+	if readingNaN {
+		t.Typography.ReadingSize = 0
+	}
+	return themeKey{options: t, baseNaN: baseNaN, readingNaN: readingNaN}
+}
+
+func themeWithoutTint(t themeKey) themeKey {
+	t.options.Tint = theme.Tint{}
 	return t
 }
 
@@ -238,10 +237,14 @@ func normalizeMode(mode theme.AppearanceMode) theme.AppearanceMode {
 }
 
 func activePresetID(opts theme.AppearanceOptions, mode theme.AppearanceMode) theme.PresetID {
+	return *presetField(&opts, mode)
+}
+
+func presetField(opts *theme.AppearanceOptions, mode theme.AppearanceMode) *theme.PresetID {
 	if mode == theme.AppearanceDark {
-		return opts.DarkPreset
+		return &opts.DarkPreset
 	}
-	return opts.LightPreset
+	return &opts.LightPreset
 }
 
 func presetsForMode(mode theme.AppearanceMode) []theme.PresetInfo {

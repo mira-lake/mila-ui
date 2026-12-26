@@ -66,13 +66,8 @@ func ThemePicker(state *ThemePickerState, value ui.Reader[theme.AppearanceOption
 	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceControl)).DimDisabled(false)
 	u := newControls(root, nilValue)
 	build := func() {
-		mode := u.themeCards(value, o)
+		summary := u.themeCards(value, o)
 		if !o.HidePreview {
-			summaryPreset := ui.NewMemo(func() string {
-				v := value.Get()
-				m := normalizeMode(v.Mode)
-				return string(effectivePresetID(m, activePresetID(v, m)))
-			})
 			everExpanded := ui.NewSignal(state.PreviewExpanded.Peek()).OwnedWrite()
 			readers.WatchBool(state.PreviewExpanded.Get, func(open, _ bool) {
 				if open && !everExpanded.Peek() {
@@ -83,9 +78,7 @@ func ThemePicker(state *ThemePickerState, value ui.Reader[theme.AppearanceOption
 				Title: u.label("appearanceStageTitle"),
 				Icon:  icons.Eye(),
 				Summary: func() {
-					tag.Tag(func() string {
-						return u.locale().modeAndPresetSummary(theme.AppearanceMode(mode.Get()), theme.PresetID(summaryPreset.Get()))
-					}, tag.Options{Size: tag.Micro, Pill: true})
+					tag.Tag(summary, tag.Options{Size: tag.Micro, Pill: true})
 				},
 			}, func() {
 				ui.Show(everExpanded, func() {
@@ -127,7 +120,7 @@ func ThemePicker(state *ThemePickerState, value ui.Reader[theme.AppearanceOption
 	return root
 }
 
-func (u *controls) themeCards(value ui.Reader[theme.AppearanceOptions], o ThemePickerOptions) *ui.Memo[string] {
+func (u *controls) themeCards(value ui.Reader[theme.AppearanceOptions], o ThemePickerOptions) func() string {
 	mode := ui.NewMemo(func() string { return string(normalizeMode(value.Get().Mode)) })
 	modeVal, changeMode := uimount.MirrorString(mode.Get, func(id string) {
 		next := theme.AppearanceMode(id)
@@ -142,9 +135,11 @@ func (u *controls) themeCards(value ui.Reader[theme.AppearanceOptions], o ThemeP
 	})
 	lightPreset := ui.NewMemo(func() string { return string(effectivePresetID(theme.AppearanceLight, value.Get().LightPreset)) })
 	darkPreset := ui.NewMemo(func() string { return string(effectivePresetID(theme.AppearanceDark, value.Get().DarkPreset)) })
-	presetsByPolarity := map[theme.AppearanceMode]*ui.Memo[string]{
-		theme.AppearanceLight: lightPreset,
-		theme.AppearanceDark:  darkPreset,
+	presetFor := func(polarity theme.AppearanceMode) *ui.Memo[string] {
+		if polarity == theme.AppearanceDark {
+			return darkPreset
+		}
+		return lightPreset
 	}
 	modeOptions := func() []radiocard.Option {
 		m := u.locale()
@@ -183,7 +178,7 @@ func (u *controls) themeCards(value ui.Reader[theme.AppearanceOptions], o ThemeP
 				}
 				return opts
 			}
-			activePreset := presetsByPolarity[polarity]
+			activePreset := presetFor(polarity)
 			preset, changePreset := uimount.MirrorString(func() string {
 				return presetOptionID(theme.PresetID(activePreset.Get()))
 			}, func(id string) {
@@ -192,15 +187,12 @@ func (u *controls) themeCards(value ui.Reader[theme.AppearanceOptions], o ThemeP
 				}
 				next := value.Peek()
 				chosen := presetFromOptionID(id)
-				if activePresetID(next, polarity) == chosen {
+				field := presetField(&next, polarity)
+				if *field == chosen {
 					return
 				}
 				next.Mode = polarity
-				if polarity == theme.AppearanceDark {
-					next.DarkPreset = chosen
-				} else {
-					next.LightPreset = chosen
-				}
+				*field = chosen
 				o.OnChange(next)
 			})
 			radiocard.RadioCards(preset, choices, radiocard.Options{
@@ -212,7 +204,10 @@ func (u *controls) themeCards(value ui.Reader[theme.AppearanceOptions], o ThemeP
 			}).Style(s.Width(s.Fill), s.MinWidth(0))
 		})
 	})
-	return mode
+	return func() string {
+		polarity := theme.AppearanceMode(mode.Get())
+		return u.locale().modeAndPresetSummary(polarity, theme.PresetID(presetFor(polarity).Get()))
+	}
 }
 
 func (u *controls) oledNotice() {

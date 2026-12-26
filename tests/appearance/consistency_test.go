@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/appearance"
+	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -931,15 +932,18 @@ func TestTintDragBackToOriginDoesNotLeakPreviewOnIdleResetDrafts(t *testing.T) {
 		Zoom:  1,
 	}
 	model := ui.NewSignal(val)
-	previews := 0
+	var preview theme.Tint
+	previews, commits := 0, 0
 
 	tt := testkit.New(t, func() {
 		appearance.SettingsPanel(&st, model, appearance.SettingsOptions{
 			HidePreview: true,
-			OnTintPreview: func(theme.Tint) {
+			OnTintPreview: func(ti theme.Tint) {
+				preview = ti
 				previews++
 			},
 			OnTintCommit: func(ti theme.Tint) {
+				commits++
 				cur := model.Peek()
 				cur.Theme.Tint = ti
 				model.Set(cur)
@@ -954,14 +958,106 @@ func TestTintDragBackToOriginDoesNotLeakPreviewOnIdleResetDrafts(t *testing.T) {
 	originX := sl.Bounds.X + sl.Bounds.W*0.25
 	tt.Press(ui.Point{X: originX, Y: y}, 0)
 	tt.MoveTo(ui.Point{X: sl.Bounds.X + sl.Bounds.W*0.80, Y: y})
+	if previews == 0 || preview == initial {
+		t.Fatalf("drag did not preview a new tint: calls=%d tint=%+v", previews, preview)
+	}
 	tt.MoveTo(ui.Point{X: originX, Y: y})
 	tt.Release(ui.Point{X: originX, Y: y})
 	tt.Frame()
 
+	if preview != initial || commits != 0 {
+		t.Fatalf("return to origin: preview=%+v commits=%d, want %+v and no commits", preview, commits, initial)
+	}
 	previews = 0
 	st.ResetDrafts()
 	tt.Frame()
 	if previews != 0 {
 		t.Fatalf("idle ResetDrafts after drag-back-to-origin emitted %d OnTintPreview calls", previews)
+	}
+}
+
+func TestBoundedPreviewExpandsWithSameBatchTintUpdate(t *testing.T) {
+	st := appearance.NewSettingsState()
+	v := appearance.SettingsValue{Theme: theme.AppearanceOptions{Tint: theme.TintPercent(25)}}
+	model := ui.NewSignal(v)
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill)).Children(func() {
+			button.Button("Open preview", button.Options{}).OnClick(func() {
+				st.PreviewExpanded.Set(true)
+				v.Theme.Tint = theme.TintPercent(80)
+				model.Set(v)
+			})
+			appearance.SettingsPanel(&st, model, appearance.SettingsOptions{ViewportHeight: 760})
+		})
+	}, testkit.WithSize(900, 900), testkit.WithReduceMotion(true))
+	tt.SetLocale("en")
+	tt.Frame()
+	tt.MustFind("16 DIP · 25% tint")
+
+	clickRole(t, tt, ui.RoleButton, "Open preview")
+	tt.MustFind("Hide")
+	tt.MustFind("16 DIP · 80% tint")
+}
+
+func TestTintCommitAcceptsFinalValueAfterIntermediateFlush(t *testing.T) {
+	model := ui.NewSignal(appearance.SettingsValue{Theme: theme.AppearanceOptions{Tint: theme.TintPercent(25)}})
+	var preview theme.Tint
+	tt := testkit.New(t, func() {
+		appearance.SettingsPanel(nil, model, appearance.SettingsOptions{
+			HidePreview:   true,
+			OnTintPreview: func(ti theme.Tint) { preview = ti },
+			OnTintCommit: func(ti theme.Tint) {
+				v := model.Peek()
+				v.Theme.Tint = theme.TintPercent(50)
+				model.Set(v)
+				ui.Flush()
+				v.Theme.Tint = ti
+				model.Set(v)
+			},
+		})
+	}, testkit.WithSize(900, 2600), testkit.WithReduceMotion(true))
+	tt.SetLocale("en")
+	tt.Frame()
+	sl := tt.MustAccessByRole(ui.RoleSlider, "Interface color tint")
+	tt.ClickAt(ui.Point{X: sl.Bounds.X + sl.Bounds.W*0.8, Y: center(sl.Bounds).Y})
+	tt.Frame()
+	sl = tt.MustAccessByRole(ui.RoleSlider, "Interface color tint")
+	if got := model.Peek().Theme.Tint; got != theme.TintPercent(80) || sl.Now != 80 {
+		t.Errorf("after commit: host=%+v slider=%g, want both at 80%%", got, sl.Now)
+	}
+	preview = theme.Tint{}
+	tt.Press(center(sl.Bounds), 0)
+	tt.MoveTo(ui.Point{X: sl.Bounds.X + sl.Bounds.W*0.25, Y: center(sl.Bounds).Y})
+	if preview != theme.TintPercent(25) {
+		t.Errorf("next drag preview=%+v, want 25%%", preview)
+	}
+	tt.CancelPress()
+}
+
+func TestReadingSizeCancelPreservesNegativeBaseAfterNaN(t *testing.T) {
+	v := appearance.SettingsValue{}
+	v.Theme.Typography.BaseSize = float32(math.NaN())
+	model := ui.NewSignal(v)
+	tt := testkit.New(t, func() {
+		appearance.SettingsPanel(nil, model, appearance.SettingsOptions{
+			HidePreview:   true,
+			OnThemeChange: acceptTheme(model),
+		})
+	}, testkit.WithSize(900, 2600), testkit.WithReduceMotion(true))
+	tt.SetLocale("en")
+	tt.Frame()
+	v.Theme.Typography.BaseSize = -1
+	model.Set(v)
+	tt.Frame()
+
+	sl := tt.MustAccessByRole(ui.RoleSlider, "Reading font size")
+	tt.Press(center(sl.Bounds), 0)
+	if model.Peek().Theme.Typography.ReadingSize == 0 {
+		t.Fatal("reading size did not change during drag")
+	}
+	tt.CancelPress()
+	tt.Frame()
+	if got := model.Peek().Theme.Typography; got.BaseSize != -1 || got.ReadingSize != 0 {
+		t.Fatalf("cancel restored base=%g reading=%g, want -1 and 0", got.BaseSize, got.ReadingSize)
 	}
 }
