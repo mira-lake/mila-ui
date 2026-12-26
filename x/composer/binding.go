@@ -34,8 +34,13 @@ func (st *State) Refresh() {
 }
 
 func (st *State) queueChanged() {
-	if st != nil && st.queueChanges != nil {
-		st.queueChanges.Set(st.queueChanges.Peek() + 1)
+	if st != nil {
+		if st.orch.orchRevealID != "" && st.orch.orchestration.IndexOf(st.orch.orchRevealID) < 0 {
+			st.orch.orchRevealID = ""
+		}
+		if st.queueChanges != nil {
+			st.queueChanges.Set(st.queueChanges.Peek() + 1)
+		}
 	}
 	st.Refresh()
 }

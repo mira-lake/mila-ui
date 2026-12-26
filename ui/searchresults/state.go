@@ -2,6 +2,7 @@ package searchresults
 
 import (
 	"strings"
+	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
@@ -131,6 +132,20 @@ func (s *State) Apply(request Request, batch Batch) bool {
 		s.edited()
 		return false
 	}
+	if batch.Error == "" {
+		if s.complete && (!batch.Complete || len(batch.Results) != 0) {
+			// Blank searches start complete and may only acknowledge completion.
+			return false
+		}
+		if s.sameResults(batch.Results) {
+			if batch.Complete {
+				s.loading, s.complete = false, true
+				s.request = Request{}
+				s.publish()
+			}
+			return true
+		}
+	}
 	var rows []Result
 	var keys []string
 	var gens []uint64
@@ -138,7 +153,7 @@ func (s *State) Apply(request Request, batch Batch) bool {
 	var ids map[string]int
 	firstHit := map[string]int{}
 	if batch.Error == "" {
-		if len(batch.Results) > 0 && strings.TrimSpace(request.query) == "" {
+		if len(batch.Results) > 0 && !utf8.ValidString(request.query) {
 			return false
 		}
 		rows = make([]Result, 0, len(batch.Results))
@@ -160,8 +175,12 @@ func (s *State) Apply(request Request, batch Batch) bool {
 				r.titleRanges, r.pathRanges = first.titleRanges, first.pathRanges
 			} else {
 				firstHit[r.document.id] = len(rows)
-				r.titleRanges = Find(r.document.title, request.query)
-				r.pathRanges = Find(r.document.path, request.query)
+				if old, ok := s.byDocument[r.document.id]; ok && s.results[old].document == r.document {
+					r.titleRanges, r.pathRanges = s.results[old].titleRanges, s.results[old].pathRanges
+				} else {
+					r.titleRanges = Find(r.document.title, request.query)
+					r.pathRanges = Find(r.document.path, request.query)
+				}
 			}
 			rows = append(rows, r)
 			var (
@@ -206,6 +225,19 @@ func (s *State) Apply(request Request, batch Batch) bool {
 		s.serial++
 	}
 	s.publish()
+	return true
+}
+
+func (s *State) sameResults(rows []Result) bool {
+	if len(rows) != len(s.results) {
+		return false
+	}
+	for i := range rows {
+		old, next := &s.results[i], &rows[i]
+		if old.document != next.document || old.match != next.match || old.id != next.id {
+			return false
+		}
+	}
 	return true
 }
 

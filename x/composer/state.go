@@ -320,6 +320,8 @@ type orchestrationState struct {
 	orchDrag            orchDragState
 	orchScroll          *ui.ScrollState
 	orchScrollAnchor    orchScrollAnchor
+	orchUserEnqueue     bool
+	orchRevealID        string
 }
 
 // State holds caller-retained editing and UI state for one composer instance.

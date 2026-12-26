@@ -458,7 +458,7 @@ func renderOrchPillContent(blk composercore.TurnBlock, turnIdx int, access orchB
 				}
 			}
 			fracPill := tag.Tag(formatBatchFraction(batchProg), fracOpts).
-				Style(s.Height(16)).Style(s.Padding(0, 4)).Style(s.Justify(s.Center)).Style(s.Background(fracBg)).Style(s.FontFeatures("tnum"))
+				Style(s.Height(16), s.Padding(0, 4), s.Justify(s.Center), s.Background(fracBg), s.FontFeatures("tnum"))
 			if stroked {
 				fracPill.Style(s.BorderWidth(1), s.BorderColor(bTone.Border))
 			}
@@ -474,7 +474,7 @@ func renderOrchPillContent(blk composercore.TurnBlock, turnIdx int, access orchB
 					Tone:       func() tag.Tone { return tag.Processing },
 					Size:       tag.Micro,
 					Borderless: true,
-				}).Style(s.Height(16)).Style(s.Padding(0, 4)).Style(s.Justify(s.Center)).Style(s.Background(neutralFace(tok, tok.Status.Info.Surface))).Style(s.FontFeatures("tnum"))
+				}).Style(s.Height(16), s.Padding(0, 4), s.Justify(s.Center), s.Background(neutralFace(tok, tok.Status.Info.Surface)), s.FontFeatures("tnum"))
 			}
 		default:
 			// Neutral turn number badge
@@ -482,7 +482,7 @@ func renderOrchPillContent(blk composercore.TurnBlock, turnIdx int, access orchB
 				Tone:       func() tag.Tone { return tag.Neutral },
 				Size:       tag.Micro,
 				Borderless: true,
-			}).Style(s.Size(16, 16)).Style(s.Padding(0)).Style(s.Justify(s.Center)).Style(s.Background(tok.Surface.Subtle)).Style(s.FontFeatures("tnum"))
+			}).Style(s.Size(16, 16), s.Padding(0), s.Justify(s.Center), s.Background(tok.Surface.Subtle), s.FontFeatures("tnum"))
 
 			label := blk.ShortLabel(0)
 			if label == "" {
@@ -502,7 +502,7 @@ func renderOrchPillContent(blk composercore.TurnBlock, turnIdx int, access orchB
 					Tone:       func() tag.Tone { return tag.Neutral },
 					Size:       tag.Micro,
 					Borderless: true,
-				}).Style(s.Height(16)).Style(s.Padding(0, 4)).Style(s.Justify(s.Center)).Style(s.Background(tok.Surface.Subtle)).Style(s.FontFeatures("tnum"))
+				}).Style(s.Height(16), s.Padding(0, 4), s.Justify(s.Center), s.Background(tok.Surface.Subtle), s.FontFeatures("tnum"))
 			}
 		}
 	})

@@ -269,3 +269,53 @@ func TestReplacementKeepsHighlightByNameUntilConfirmation(t *testing.T) {
 		t.Fatalf("pointer confirmation after replacement: open=%t, value=%q, changes=%d", s.Open.Peek(), value.Peek(), changes)
 	}
 }
+
+func TestHighlightBelongsToBoundField(t *testing.T) {
+	cat := makeCatalog(t, iconpicker.Entry{Name: "heart"}, iconpicker.Entry{Name: "star"})
+	for _, tc := range []struct {
+		name          string
+		same          bool
+		initial, want string
+	}{
+		{name: "same field", same: true, want: "star"},
+		{name: "new empty field"},
+		{name: "new selected field", initial: "heart", want: "heart"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			state := iconpicker.NewState()
+			first := ui.NewSignal("heart")
+			next := ui.NewSignal(tc.initial)
+			if tc.same {
+				next = first
+			}
+			replace := ui.NewSignal(false)
+			changes := 0
+			h := testkit.New(t, func() {
+				ui.DynamicOn(replace.Get, func(second bool) {
+					value := first
+					if second {
+						value = next
+					}
+					iconpicker.Picker(value, state, iconpicker.Options{
+						Label: prop.Str("Icon"), Catalog: func() *iconpicker.Catalog { return cat },
+						OnChange: func(string) { changes++ },
+					})
+				})
+			})
+			click(t, h.Tester, ui.RolePopUpButton, "Icon")
+			h.Key(0, ui.KeyDown)
+			h.Key(0, ui.KeyRight)
+			if !h.MustAccessByRole(ui.RoleButton, "star").Focused {
+				t.Fatal("could not highlight star")
+			}
+			replace.Set(true)
+			h.Frame()
+			click(t, h.Tester, ui.RolePopUpButton, "Icon")
+			h.Key(0, ui.KeyTab)
+			h.Key(0, ui.KeyEnter)
+			if next.Peek() != tc.want || !tc.same && (changes != 0 || first.Peek() != "heart") {
+				t.Fatalf("after remount got %q, want %q, changes=%d", next.Peek(), tc.want, changes)
+			}
+		})
+	}
+}

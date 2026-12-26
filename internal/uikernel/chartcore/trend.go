@@ -77,6 +77,7 @@ type TrendState struct {
 	revision      uint64
 	labelsRev     uint64
 	xGeomRev      uint64
+	geometryRev   uint64
 	structRev     uint64
 	textStructRev uint64
 	xs            []float32
@@ -142,6 +143,7 @@ func (s *TrendState) Replace(data TrendSnapshot, forceChange bool) (bool, error)
 	oldSeries := s.data.Series
 	sameSeriesIDs := len(data.Series) == len(oldSeries)
 	sameSeriesLabels := sameSeriesIDs
+	sameGeometry := samePointIDs && sameXLayout && sameSeriesIDs
 	var extent ValueExtent
 	hasValues := make([]bool, len(data.Series))
 	for i, series := range data.Series {
@@ -155,7 +157,8 @@ func (s *TrendState) Replace(data TrendSnapshot, forceChange bool) (bool, error)
 		if sameSeriesLabels && (series.ID != oldSeries[i].ID || series.Label != oldSeries[i].Label) {
 			sameSeriesLabels = false
 		}
-		for _, v := range series.Values {
+		for j, v := range series.Values {
+			sameGeometry = sameGeometry && SameValue(v, oldSeries[i].Values[j])
 			if math.IsInf(v, 0) || math.Abs(v) > MaxDrawableValue {
 				return false, fmt.Errorf("line chart: value exceeds drawable range in series %q", series.ID)
 			}
@@ -192,6 +195,9 @@ func (s *TrendState) Replace(data TrendSnapshot, forceChange bool) (bool, error)
 		colors[v.ID], hidden[v.ID] = color, s.hidden[v.ID]
 	}
 	s.data, s.colors, s.hidden = next, colors, hidden
+	if !sameGeometry || !sameSeriesIDs || s.geometryRev == 0 {
+		s.geometryRev++
+	}
 	if !sameLabels || s.labelsRev == 0 {
 		s.labelsRev++
 	}
@@ -266,6 +272,9 @@ func (s *TrendState) Revision() uint64 { return s.revision }
 
 // LabelsRev returns the monotonic counter incremented when point labels change.
 func (s *TrendState) LabelsRev() uint64 { return s.labelsRev }
+
+// GeometryRev changes when mark identities, positions or values change.
+func (s *TrendState) GeometryRev() uint64 { return s.geometryRev }
 
 // XGeomRev returns the monotonic counter incremented when normalized X spacing changes.
 func (s *TrendState) XGeomRev() uint64 { return s.xGeomRev }

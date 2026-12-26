@@ -64,9 +64,9 @@ func MeasureLabelWidth(c *ui.Context, tok *theme.Tokens, label string, fontSize 
 		font = tok.Native.Font
 	}
 	if font != "" {
-		return c.ShapeText(label, s.Of(s.Font(font), s.FontSize(fontSize), s.FontWeight(s.Medium)), 0).Width
+		return c.ShapeText(label, s.Of(s.Font(font), s.FontSize(fontSize), s.FontWeight(s.Medium), s.SingleLine(true)), 0).Width
 	}
-	return c.ShapeText(label, s.Of(s.FontSize(fontSize), s.FontWeight(s.Medium)), 0).Width
+	return c.ShapeText(label, s.Of(s.FontSize(fontSize), s.FontWeight(s.Medium), s.SingleLine(true)), 0).Width
 }
 
 // ContentOptions configures default icon, label, custom content, and outline
@@ -147,8 +147,10 @@ func Icon(o ContentOptions) {
 			return
 		}
 		iconFn := o.Icon
-		glyph := ui.Icon(iconFn).Style(s.Width(sz), s.Height(sz)).AccessHidden(true).
-			Hidden(func() bool { return iconFn() == nil })
+		glyph := ui.Icon(iconFn).Style(s.Width(sz), s.Height(sz)).AccessHidden(true)
+		if o.Style.IconOnly {
+			glyph.Hidden(func() bool { return iconFn() == nil })
+		}
 		if o.IconAngle != nil {
 			angleFn := o.IconAngle
 			reduced := motion.Reduced()

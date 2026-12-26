@@ -116,14 +116,23 @@ func (v *panelView) watchNavigation() {
 			}
 		case nextSearch != prevSearch:
 			v.preview.Set(false)
+		case prevNarrow && !nextNarrow && v.options.Preview != nil && v.backButton.Focused():
+			reader := v.readers[v.selDoc.Peek()]
+			reader.Focus()
+			if !reader.Focused() {
+				// The list may still be hidden until the wide layout is applied.
+				// Leave any focus acquired in the meantime alone.
+				c := ui.Current()
+				c.Post(func() {
+					if v.current() && !v.narrow() && !c.Root().FocusWithin() {
+						v.list.Focus()
+					}
+				})
+			}
 		case nextNarrow && !prevNarrow:
 			v.preview.Set(focused)
 		}
 	})
-}
-
-func (v *panelView) selectionAction() activation {
-	return activation{serial: v.displayed, blocked: !v.current()}
 }
 
 func (v *panelView) reader() {
@@ -139,12 +148,15 @@ func (v *panelView) reader() {
 
 func (v *panelView) tools() {
 	st := v.state
+	selectionAction := func() activation {
+		return activation{serial: v.displayed, blocked: !v.current()}
+	}
 	separator := func() {
 		ui.Box().Style(s.Size(1, 14), s.NoShrink(true), s.Background(func() s.Color { return v.divider() }))
 	}
 	hideBack := func() bool { return !v.narrow() && v.options.Preview != nil }
 	v.backButton = button.Button(v.label("Back"), button.Options{Style: v.buttonStyle(button.Quiet)}).Hidden(hideBack)
-	v.action(v.backButton, func() activation { return v.selectionAction() }, func(int) { v.back() })
+	v.action(v.backButton, selectionAction, func(int) { v.back() })
 	ui.Show(func() bool { return !hideBack() }, separator)
 	ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Gap(6), s.Align(s.Center)).Children(func() {
 		ui.DynamicOn(func() *Document { return v.selDoc.Get() }, func(d *Document) {
@@ -181,7 +193,7 @@ func (v *panelView) tools() {
 			return !v.hasHit() || st.selected+step < 0 || st.selected+step >= len(st.results)
 		}
 		b := button.IconButton(v.label(name), glyph, v.buttonStyle(button.Quiet)).Style(s.Size(24)).KeepFocus().Disabled(disabled)
-		v.action(b, func() activation { return v.selectionAction() }, func(int) {
+		v.action(b, selectionAction, func(int) {
 			if !disabled() {
 				st.selectIndex(st.selected + step)
 				v.enter()
@@ -191,7 +203,7 @@ func (v *panelView) tools() {
 	if v.options.OnOpen != nil {
 		separator()
 		b := button.Button(v.label("Open"), button.Options{Style: v.buttonStyle(button.Neutral)})
-		v.action(b, func() activation { return v.selectionAction() }, func(int) { v.open() })
+		v.action(b, selectionAction, func(int) { v.open() })
 	}
 }
 
@@ -271,7 +283,7 @@ func (v *panelView) previews() {
 			}
 			selected := func() bool { return v.selDoc.Get() == d }
 			active := func() bool {
-				return selected() && (!v.narrow() || v.preview.Get()) && !v.hidden.Get() && v.visible.Get()
+				return selected() && (!v.narrow() || v.preview.Get()) && v.gate.Get().CanAct()
 			}
 			reveal := func() uint64 {
 				if !active() {

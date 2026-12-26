@@ -23,6 +23,9 @@ type ParticleOrbOptions struct {
 
 // ParticleOrb retains a round sphere in every phase. Resting stays still;
 // working accelerates with whole-sphere breathing between gray and the accent.
+// ExecutionWaiting maps to the static resting frame to represent awaiting
+// external input, relying on the adjacent status label to distinguish it from
+// active loading states.
 func ParticleOrb[B ui.BoolValue](active B, o ParticleOrbOptions) ui.Element {
 	readActive, _, _ := readers.Bool(active)
 	return particleFigureView(readActive, o, particleSphere)
@@ -32,7 +35,9 @@ func ParticleOrb[B ui.BoolValue](active B, o ParticleOrbOptions) ui.Element {
 type ParticleRingOptions = ParticleOrbOptions
 
 // ParticleRing draws an independent circular particle orbit with an open center.
-// Its shape never changes into a sphere when the phase changes.
+// Its shape never changes into a sphere when the phase changes. ExecutionWaiting
+// renders a static single-frame ring to indicate waiting for external input;
+// the companion status label distinguishes it from active loading.
 func ParticleRing[B ui.BoolValue](active B, o ParticleRingOptions) ui.Element {
 	readActive, _, _ := readers.Bool(active)
 	return particleFigureView(readActive, o, particleCircle)

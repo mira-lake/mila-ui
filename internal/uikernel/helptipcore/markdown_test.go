@@ -9,7 +9,11 @@ import (
 
 func BenchmarkParseInline(b *testing.B) {
 	for _, n := range []int{512, 2048, 8192} {
-		for _, tc := range []struct{ name, piece string }{{"Escaped", "\\*"}, {"Literal", "***a"}} {
+		for _, tc := range []struct{ name, piece string }{
+			{"Escaped", "\\*"},
+			{"Literal", "***a"},
+			{"EscapedBackticks", "\\``a"},
+		} {
 			b.Run(fmt.Sprintf("%s/%d", tc.name, n), func(b *testing.B) {
 				input := strings.Repeat(tc.piece, n)
 				for b.Loop() {
@@ -17,6 +21,45 @@ func BenchmarkParseInline(b *testing.B) {
 				}
 			})
 		}
+	}
+}
+
+func TestParseInlineEscapedBacktickRuns(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		input string
+		want  []InlineRun
+	}{
+		{
+			name:  "repeated escaped double backticks stay literal",
+			input: strings.Repeat("\\``a", 256),
+			want:  []InlineRun{{Kind: RunText, Text: strings.Repeat("``a", 256)}},
+		},
+		{
+			name:  "escaped double backticks followed by closing single backtick",
+			input: "\\``a `b`",
+			want: []InlineRun{
+				{Kind: RunText, Text: "`"},
+				{Kind: RunCode, Text: "a "},
+				{Kind: RunText, Text: "b`"},
+			},
+		},
+		{
+			name:  "escaped double backticks then later closing single backtick",
+			input: "\\``a\\``b`c",
+			want: []InlineRun{
+				{Kind: RunText, Text: "`"},
+				{Kind: RunCode, Text: "a\\``b"},
+				{Kind: RunText, Text: "c"},
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := ParseInline(tc.input)
+			if !slices.Equal(got, tc.want) {
+				t.Fatalf("ParseInline(%q) = %+v, want %+v", tc.input, got, tc.want)
+			}
+		})
 	}
 }
 
@@ -137,12 +180,9 @@ func TestParseInlineEdgeCasesPreserveLiteralText(t *testing.T) {
 			wantPlain: "empty `` ticks",
 		},
 		{
-			name:  "escaped delimiters stay literal",
-			input: `\*not italic\* and \` + "`code`" + ` and \\`,
-			wantRuns: []InlineRun{
-				{Kind: RunText, Text: "*not italic* and `code"},
-				{Kind: RunText, Text: "` and \\"},
-			},
+			name:      "escaped delimiters stay literal",
+			input:     `\*not italic\* and \` + "`code`" + ` and \\`,
+			wantRuns:  []InlineRun{{Kind: RunText, Text: "*not italic* and `code` and \\"}},
 			wantPlain: "*not italic* and `code` and \\",
 		},
 		{
@@ -158,9 +198,6 @@ func TestParseInlineEdgeCasesPreserveLiteralText(t *testing.T) {
 			wantPlain: "2 * 3 * 4",
 		},
 	}
-
-	// Fix expected merged RunText for escaped delimiters case.
-	cases[5].wantRuns = []InlineRun{{Kind: RunText, Text: "*not italic* and `code` and \\"}}
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

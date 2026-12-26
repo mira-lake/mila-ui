@@ -130,13 +130,17 @@ func (s *State) revealActive(now time.Time, viewport, column ui.Element, key str
 	}
 	current := activeRow{key: key, top: row.Y - origin.Y, height: row.H}
 	if current.moved(s.lastActive) || s.revealPending {
-		// Preserve an in-flight keyboard reveal across viewport resize or row
-		// reflow while the reading-active key itself has not changed.
-		if s.glide.active && s.glide.keyboard && current.key == s.lastActive.key {
-			s.lastActive = current
-			s.revealPending = false
-			s.refreshGlide(now, viewport, column, reduced)
-			return current, s.glide.active
+		// Preserve an in-flight keyboard reveal across reading updates,
+		// viewport resize, or row reflow until the keyboard glide finishes,
+		// its target disappears, or the user manually scrolls.
+		if s.glide.active && s.glide.keyboard {
+			if _, ok := s.rowSlots.Get(s.glide.targetKey); ok {
+				s.lastActive = current
+				s.revealPending = false
+				s.refreshGlide(now, viewport, column, reduced)
+				return current, s.glide.active
+			}
+			s.stopGlide()
 		}
 		if now.Before(s.manualUntil) {
 			s.lastActive = current

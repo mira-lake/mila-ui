@@ -398,6 +398,10 @@ func example() ui.Element {
     })
 }`
 				const previewDiff = "@@ -178,3 +178,9 @@ type Options struct {\n \tExpandedSummary prop.Text\n+\tOnOpenSummary    func()\n+\tOpenSummaryLabel prop.Text\n+\tDiffStats        func() *DiffStats\n+\tTrailingAction   func() *Action\n \tNameWidth       float32\n"
+				const previewCmdOutput = "ok  \tgithub.com/mira-lake/mila-ui/tests/x/toolcall\t0.42s\nPASS"
+				monoDetail := theme.Style(func(tok *theme.Tokens) style.Attr {
+					return style.Of(style.Font(tok.Typography.MonoFont), style.FontSize(12), style.LineHeight(1.45))
+				})
 				previewStats := &toolcall.DiffStats{Added: 18, Deleted: 4}
 				for _, sample := range samples {
 					o := toolcall.Options{
@@ -409,15 +413,21 @@ func example() ui.Element {
 						Elapsed:   prop.Str(sample.elapsed),
 						Succeeded: prop.True,
 					}
+					var expanded *ui.Signal[bool]
 					switch sample.catID {
 					case "read":
 						path := sample.summary
+						expanded = s.previewExpandedSignal(sample.catID)
 						o.OpenSummaryLabel = prop.Str(text("callOpenFile") + " · " + path)
 						o.OnOpenSummary = func() {
 							s.fileDrawer.openTarget(toolCallFileTarget{Path: path, Language: "go", Source: previewSource, Mode: toolCallFileViewSource})
 						}
+						o.Detail = func() {
+							ui.Text(previewSource).Style(monoDetail)
+						}
 					case "edit":
 						path := sample.summary
+						expanded = s.previewExpandedSignal(sample.catID)
 						o.OpenSummaryLabel = prop.Str(text("callOpenFile") + " · " + path)
 						o.OnOpenSummary = func() {
 							s.fileDrawer.openTarget(toolCallFileTarget{Path: path, Language: "go", Source: previewSource, Diff: previewDiff, Stats: previewStats, Mode: toolCallFileViewSource})
@@ -427,8 +437,16 @@ func example() ui.Element {
 							s.fileDrawer.openTarget(toolCallFileTarget{Path: path, Language: "go", Source: previewSource, Diff: previewDiff, Stats: previewStats, Mode: toolCallFileViewDiff})
 						})
 						o.TrailingAction = func() *toolcall.Action { return diffAction }
+						o.Detail = func() {
+							ui.Text(previewDiff).Style(monoDetail)
+						}
+					case "command":
+						expanded = s.previewExpandedSignal(sample.catID)
+						o.Detail = func() {
+							ui.Text(previewCmdOutput).Style(monoDetail)
+						}
 					}
-					s.mountToolCall(sample.catID, nil, o)
+					s.mountToolCall(sample.catID, expanded, o)
 				}
 			},
 		})

@@ -47,7 +47,7 @@ func AlignRevision(old, next *Document, dst []DiffRow) []DiffRow {
 	if cap(rows) < need {
 		rows = make([]DiffRow, 0, need)
 	}
-	var emittedBuf [maxParagraphs]bool
+	var emittedBuf [MaxParagraphs]bool
 	emitted := emittedBuf[:len(old.paragraphs)]
 	oldCursor := 0
 

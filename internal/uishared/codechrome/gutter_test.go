@@ -196,3 +196,87 @@ func TestDiffGutterTintSymbolicAndWideGamutOklch(t *testing.T) {
 		t.Fatalf("wide-gamut composited gutter (%.3f,%.3f,%.3f) differs from row (%.3f,%.3f,%.3f)", gr, gg, gb, wr, wg, wb)
 	}
 }
+
+func nativeEditorMixLab(a, b s.Color, t float32) s.Color {
+	rgb := s.RGB(a.R, a.G, a.B).MixOklab(s.RGB(b.R, b.G, b.B), t)
+	return theme.WithAlpha8(rgb, uint8(float32(a.A)*(1-t)+float32(b.A)*t+0.5))
+}
+
+func TestSolveDiffGutterTintTranslucentColors(t *testing.T) {
+	// Native diff editor mixes sRGB channels at fixed Oklab fraction and
+	// interpolates alpha independently: white bg + half-alpha black ink in light
+	// mode yields gutter (225,225,225,244) and line (215,215,215,240).
+	white := s.RGB(255, 255, 255)
+	halfBlack := s.RGBA(0, 0, 0, 128.0/255.0)
+	nativeGutter := theme.WithAlpha8(s.RGB(225, 225, 225), 244)
+	nativeLine := theme.WithAlpha8(s.RGB(215, 215, 215), 240)
+	if got := nativeEditorMixLab(white, halfBlack, 0.09); got != nativeGutter {
+		t.Fatalf("native gutter reference = %v, want %v", got, nativeGutter)
+	}
+	if got := nativeEditorMixLab(white, halfBlack, 0.12); got != nativeLine {
+		t.Fatalf("native line reference = %v, want %v", got, nativeLine)
+	}
+	fixedTint := codechrome.SolveDiffGutterTint(white, halfBlack, false)
+	if got := fixedTint.Over(nativeGutter); got.R != 215 || got.G != 215 || got.B != 215 {
+		t.Fatalf("white bg + half black ink: Over(nativeGutter) = %v, want RGB (215,215,215) (tint %v)", got, fixedTint)
+	}
+
+	cases := []struct {
+		name string
+		bg   s.Color
+		ink  s.Color
+		dark bool
+	}{
+		{"white-bg-half-black-ink-light", white, halfBlack, false},
+		{"white-bg-quarter-red-ink-light", white, s.RGBA(220, 40, 40, 64.0/255.0), false},
+		{"dark-bg-half-green-ink-dark", s.RGB(24, 24, 28), s.RGBA(60, 210, 120, 128.0/255.0), true},
+		{"translucent-bg-opaque-ink-light", s.RGBA(255, 255, 255, 0.5), s.RGB(0, 160, 80), false},
+		{"translucent-bg-translucent-ink-dark", s.RGBA(30, 34, 42, 0.6), s.RGBA(240, 90, 90, 0.5), true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			lineT, gutterT := float32(0.12), float32(0.09)
+			if tc.dark {
+				lineT, gutterT = 0.20, 0.15
+			}
+			want := nativeEditorMixLab(tc.bg, tc.ink, lineT)
+			base := nativeEditorMixLab(tc.bg, tc.ink, gutterT)
+			tint := codechrome.SolveDiffGutterTint(tc.bg, tc.ink, tc.dark)
+			if tint.A == 0 {
+				t.Fatalf("SolveDiffGutterTint returned transparent for ink=%v on bg=%v", tc.ink, tc.bg)
+			}
+			got := tint.Over(base)
+			for _, diff := range []int{
+				int(got.R) - int(want.R),
+				int(got.G) - int(want.G),
+				int(got.B) - int(want.B),
+			} {
+				if math.Abs(float64(diff)) > 2 {
+					t.Errorf("composited gutter %v differs from row %v (base %v, tint %v)", got, want, base, tint)
+					break
+				}
+			}
+		})
+	}
+
+	// Translucent wide-gamut Oklch ink must preserve extended RGB while matching lineCol.
+	wideBg := s.Oklch(0.70, 0.34, 145)
+	wideInk := s.Oklch(0.86, 0.37, 145).Alpha(0.5)
+	dark := codechrome.IsDarkBackground(wideBg)
+	lineT, gutterT := float32(0.12), float32(0.09)
+	if dark {
+		lineT, gutterT = 0.20, 0.15
+	}
+	want := wideBg.MixOklab(wideInk, lineT)
+	base := wideBg.MixOklab(wideInk, gutterT)
+	tint := codechrome.SolveDiffGutterTint(wideBg, wideInk, dark)
+	if tint.A == 0 || !tint.IsWide() {
+		t.Fatalf("wide-gamut translucent ink returned tint=%v (IsWide=%t)", tint, tint.IsWide())
+	}
+	got := tint.Over(base)
+	wr, wg, wb, _ := want.Wide()
+	gr, gg, gb, _ := got.Wide()
+	if math.Abs(float64(gr-wr)) > 0.03 || math.Abs(float64(gg-wg)) > 0.03 || math.Abs(float64(gb-wb)) > 0.03 {
+		t.Fatalf("wide-gamut translucent composited gutter (%.3f,%.3f,%.3f) differs from row (%.3f,%.3f,%.3f)", gr, gg, gb, wr, wg, wb)
+	}
+}

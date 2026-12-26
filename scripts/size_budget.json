@@ -22,9 +22,9 @@
   ],
   "profiles": {
     "probe_core": {
-      "measured_raw_bytes": 22911725,
-      "measured_gzip6_bytes": 5586183,
-      "current_ceiling_bytes": 5697907,
+      "measured_raw_bytes": 22938576,
+      "measured_gzip6_bytes": 5562975,
+      "current_ceiling_bytes": 5674235,
       "v1_target_bytes": 8912896,
       "forbidden_symbols": [
         "ui\\.\\(\\*virtual\\[",
@@ -33,9 +33,9 @@
       ]
     },
     "probe_workspace": {
-      "measured_raw_bytes": 39576336,
-      "measured_gzip6_bytes": 8915571,
-      "current_ceiling_bytes": 9093882,
+      "measured_raw_bytes": 40451582,
+      "measured_gzip6_bytes": 9092178,
+      "current_ceiling_bytes": 9274022,
       "v1_target_bytes": 8053104,
       "forbidden_symbols": [
         "^go/parser\\.Parse",
@@ -43,9 +43,9 @@
       ]
     },
     "gallery": {
-      "measured_raw_bytes": 120072170,
-      "measured_gzip6_bytes": 24077829,
-      "current_ceiling_bytes": 24559386,
+      "measured_raw_bytes": 117819684,
+      "measured_gzip6_bytes": 23950115,
+      "current_ceiling_bytes": 24429118,
       "v1_target_bytes": 20971520
     }
   }
