@@ -11,9 +11,9 @@ const workingFadeDuration = 300 * time.Millisecond
 
 // WorkingAfterglow retains light after movement stops, without advancing it.
 type WorkingAfterglow struct {
-	active  bool
-	stop    time.Time
-	decayed float32
+	active, fading bool
+	stop           time.Time
+	decayed        float32
 }
 
 // Step fades a stopped activity over 300ms; denied motion clears the fade.
@@ -23,18 +23,18 @@ func (f *WorkingAfterglow) Step(now time.Time, active, animate bool) float32 {
 		return 0
 	}
 	if active {
-		f.active, f.stop, f.decayed = true, time.Time{}, 0
+		*f = WorkingAfterglow{active: true}
 		return 1
 	}
 	if f.active {
-		f.active, f.stop, f.decayed = false, now, 0
+		*f = WorkingAfterglow{fading: true, stop: now}
 	}
-	if f.stop.IsZero() {
+	if !f.fading {
 		return 0
 	}
 	t := max(float32(now.Sub(f.stop))/float32(workingFadeDuration), f.decayed)
 	if t >= 1 {
-		f.stop, f.decayed = time.Time{}, 0
+		*f = WorkingAfterglow{}
 		return 0
 	}
 	f.decayed = t
@@ -55,6 +55,12 @@ const (
 // OrbMaterial contains numeric material strengths and angular speed.
 type OrbMaterial struct{ Spread, Luster, Speed, Aura, Rings float64 }
 
+// Compare painted strengths at drawing precision, ignoring angular speed.
+func (m OrbMaterial) matches(target OrbMaterial) bool {
+	return float32(m.Spread) == float32(target.Spread) && float32(m.Luster) == float32(target.Luster) &&
+		float32(m.Aura) == float32(target.Aura) && float32(m.Rings) == float32(target.Rings)
+}
+
 // OrbProfile returns the target material for the supplied decorative phase.
 func OrbProfile(phase WorkingOrbPhase) OrbMaterial {
 	switch phase {
@@ -69,64 +75,81 @@ func OrbProfile(phase WorkingOrbPhase) OrbMaterial {
 	}
 }
 
-// WorkingOrbMotion integrates a numeric pose and material from supplied times.
-// Host observations and view rebuilds do
-// not reset the angle. A long gap resumes without integrating hidden time.
-type WorkingOrbMotion struct {
-	last      time.Time
-	Angle     float64
-	Profile   OrbMaterial
-	Moving    bool
-	Afterglow WorkingAfterglow
-	Glow      float32
-	exit      OrbMaterial
+const responseTime = .16
+
+// A visibility interruption clears Moving and Afterglow. The first visible
+// sample then keeps the held pose, regardless of the time spent off screen.
+type motionClock struct {
+	last        time.Time
+	initialized bool
+	Moving      bool
+	Afterglow   WorkingAfterglow
+	Glow        float32
 }
 
-// Step eases active phase changes without resetting pose, and freezes movement
-// on stop. Gaps over 250ms do not integrate hidden time.
-func (m *WorkingOrbMotion) Step(now time.Time, phase WorkingOrbPhase, active bool) {
-	if !m.last.IsZero() && now.Before(m.last) {
-		now = m.last
+// step returns elapsed moving time and the fraction of the remaining
+// material difference to cover this frame.
+func (c *motionClock) step(now time.Time, moving bool) (dt, blend float64) {
+	if c.initialized && now.Before(c.last) {
+		now = c.last
 	}
+	if c.Moving && moving {
+		// Allow a full second of visible motion but bound jumps after stalls.
+		dt = min(1, now.Sub(c.last).Seconds())
+	}
+	previous := c.Glow
+	c.last, c.initialized, c.Moving = now, true, moving
+	c.Glow = c.Afterglow.Step(now, moving, true)
+	if moving {
+		return dt, 1 - math.Exp(-dt/responseTime)
+	}
+	if c.Glow == 0 {
+		return 0, 1
+	}
+	// Interpolate from the last displayed value so retargeting neither
+	// jumps nor extends the original exit deadline.
+	return 0, 1 - float64(c.Glow)/float64(previous)
+}
+
+// Integrate the exponential velocity curve over the whole frame.
+func advance(position, velocity, target, dt, blend, period float64) (float64, float64) {
+	change := (target - velocity) * blend
+	distance := target*dt - responseTime*change
+	return math.Mod(position+distance, period), velocity + change
+}
+
+// WorkingOrbMotion integrates a numeric pose and material from supplied times.
+type WorkingOrbMotion struct {
+	motionClock
+	Angle   float64
+	Profile OrbMaterial
+}
+
+// Step eases active phase changes and freezes movement on stop.
+func (m *WorkingOrbMotion) Step(now time.Time, phase WorkingOrbPhase, active bool) {
 	target := OrbProfile(phase)
 	moving := active && target.Speed > 0
-	var dt float64
-	if m.last.IsZero() {
+	if !m.initialized {
 		m.Angle = -28
 		m.Profile = target
-	} else {
-		dt = now.Sub(m.last).Seconds()
 	}
-	if dt > .25 {
-		m.Afterglow = WorkingAfterglow{}
-	}
-	if m.Moving && !moving {
-		m.exit = m.Profile
-	}
-	m.Glow = m.Afterglow.Step(now, moving, true)
-	if !m.Moving || !moving || dt > .25 {
-		dt = 0
-	}
+	dt, blend := m.step(now, moving)
 	if moving {
-		blend := 1 - math.Exp(-dt/.16)
-		m.Profile.Spread += (target.Spread - m.Profile.Spread) * blend
-		m.Profile.Luster += (target.Luster - m.Profile.Luster) * blend
-		m.Profile.Speed += (target.Speed - m.Profile.Speed) * blend
-		m.Profile.Aura += (target.Aura - m.Profile.Aura) * blend
-		m.Profile.Rings += (target.Rings - m.Profile.Rings) * blend
 		// The rear fold and halo turn at .71 and .62 times the front
 		// fold's rate. All three repeat together after 100 front turns.
-		m.Angle = math.Mod(m.Angle+dt*m.Profile.Speed, 100*360)
+		m.Angle, m.Profile.Speed = advance(m.Angle, m.Profile.Speed, target.Speed, dt, blend, 100*360)
 	} else {
-		m.Profile = target
-		g := float64(m.Glow)
-		m.Profile.Spread += (m.exit.Spread - target.Spread) * g
-		m.Profile.Luster += (m.exit.Luster - target.Luster) * g
-		m.Profile.Aura += (m.exit.Aura - target.Aura) * g
-		m.Profile.Rings += (m.exit.Rings - target.Rings) * g
-		m.Profile.Speed = 0
+		m.Profile.Speed, target.Speed = 0, 0
+		if m.Glow == 0 || m.Profile.matches(target) {
+			m.Profile = target
+			m.Afterglow, m.Glow = WorkingAfterglow{}, 0
+			return
+		}
 	}
-	m.last, m.Moving = now, moving
+	m.Profile.Spread += (target.Spread - m.Profile.Spread) * blend
+	m.Profile.Luster += (target.Luster - m.Profile.Luster) * blend
+	m.Profile.Aura += (target.Aura - m.Profile.Aura) * blend
+	m.Profile.Rings += (target.Rings - m.Profile.Rings) * blend
 }
 
 // ParticleFigure distinguishes a spherical field from an independent ring.
@@ -139,27 +162,23 @@ const (
 
 // ParticleOrbMotion integrates angular, breathing and light phases without UI state.
 type ParticleOrbMotion struct {
-	last         time.Time
+	motionClock
 	Angle, Light float64
 	Speed        float64
 	Breath, Rate float64
-	Moving       bool
-	Afterglow    WorkingAfterglow
-	Glow         float32
-	exitLight    float64
-	SpeedScale   float64
+	// SpeedScale attenuates sphere speed. Values outside (0,1] use full speed.
+	SpeedScale float64
 
-	// BreathWeight and Dim are the sphere's breath and paused-material strengths.
-	BreathWeight, Dim         float32
-	exitBreathWeight, exitDim float32
+	// BreathWeight and Dim are the breath and paused-material strengths.
+	BreathWeight, Dim float32
 }
 
 // Step advances a permitted field, preserves continuity across phase changes,
 // and excludes hidden gaps from elapsed movement. A resting sphere is static;
 // a resting ring retains its separate slow drift.
 func (m *ParticleOrbMotion) Step(now time.Time, phase WorkingOrbPhase, active bool, figure ParticleFigure) {
-	if !m.last.IsZero() && now.Before(m.last) {
-		now = m.last
+	if phase > OrbPaused {
+		phase = OrbWorking
 	}
 	light, speed := .45, .7
 	rate := .5
@@ -182,67 +201,44 @@ func (m *ParticleOrbMotion) Step(now time.Time, phase WorkingOrbPhase, active bo
 		case OrbThinking:
 			speed = 1.6
 		}
-		if m.SpeedScale > 0 {
+		if m.SpeedScale > 0 && m.SpeedScale <= 1 {
 			speed *= m.SpeedScale
 		}
 	}
 	moving := active && speed > 0
-	var dt float64
-	if m.last.IsZero() {
+	if !m.initialized {
 		m.Angle, m.Light, m.Speed = .35, light, speed
 		m.Rate = rate
 		if figure == ParticleSphere && moving {
 			m.BreathWeight = 1
 		}
-	} else {
-		dt = now.Sub(m.last).Seconds()
 	}
-	if dt > .25 {
-		m.Afterglow = WorkingAfterglow{}
-	}
-	if m.Moving && !moving {
-		m.exitLight = m.Light
-	}
-	m.Glow = m.Afterglow.Step(now, moving, true)
-	if !m.Moving || !moving || dt > .25 {
-		dt = 0
-	}
-	if figure == ParticleSphere {
-		m.stepSphereLight(phase, moving, dt)
-	}
+	dt, blend := m.step(now, moving)
 	if moving {
-		blend := 1 - math.Exp(-dt/.16)
-		m.Light += (light - m.Light) * blend
-		m.Speed += (speed - m.Speed) * blend
-		m.Rate += (rate - m.Rate) * blend
 		// Both figures and their 1.8× light sweep repeat together after five turns.
-		period := 10 * math.Pi
-		m.Angle = math.Mod(m.Angle+dt*m.Speed, period)
-		m.Breath = math.Mod(m.Breath+dt*m.Rate, 1)
-	} else {
-		m.Light = light + (m.exitLight-light)*float64(m.Glow)
-		m.Speed, m.Rate = 0, 0
-	}
-	m.last, m.Moving = now, moving
-}
-
-func (m *ParticleOrbMotion) stepSphereLight(phase WorkingOrbPhase, moving bool, dt float64) {
-	if moving {
-		// Resume from the displayed material, including a partially faded exit.
+		m.Angle, m.Speed = advance(m.Angle, m.Speed, speed, dt, blend, 10*math.Pi)
+		m.Breath, m.Rate = advance(m.Breath, m.Rate, rate, dt, blend, 1)
+		m.Light += (light - m.Light) * blend
 		step := float32(dt / workingFadeDuration.Seconds())
-		m.BreathWeight = min(1, m.BreathWeight+step)
+		if figure == ParticleSphere {
+			m.BreathWeight = min(1, m.BreathWeight+step)
+		}
 		m.Dim = max(0, m.Dim-step)
 		return
 	}
-	if m.Moving {
-		m.exitBreathWeight, m.exitDim = m.BreathWeight, m.Dim
-	}
-	targetDim := float32(0)
+	m.Speed, m.Rate = 0, 0
+	dim := float32(0)
 	if phase == OrbPaused {
-		targetDim = 1
+		dim = 1
 	}
-	m.BreathWeight = m.exitBreathWeight * m.Glow
-	m.Dim = targetDim + (m.exitDim-targetDim)*m.Glow
+	if m.Glow == 0 || (float32(m.Light) == float32(light) && m.BreathWeight == 0 && m.Dim == dim) {
+		m.Light, m.BreathWeight, m.Dim = light, 0, dim
+		m.Afterglow, m.Glow = WorkingAfterglow{}, 0
+		return
+	}
+	m.Light += (light - m.Light) * blend
+	m.BreathWeight -= m.BreathWeight * float32(blend)
+	m.Dim += (dim - m.Dim) * float32(blend)
 }
 
 // WorkingDotBreath maps a normalized cycle to a smooth, periodic light strength.
