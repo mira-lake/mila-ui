@@ -662,3 +662,46 @@ func TestNonfiniteIndent(t *testing.T) {
 		t.Fatal(child.LayoutBounds())
 	}
 }
+
+func TestRowActionReturnUsesTabModifiers(t *testing.T) {
+	for _, reverse := range []bool{true, false} {
+		ui.TakeTurn(t)
+		last := ui.NewSignal(true)
+		var c *ui.Context
+		tt := ui.NewTester(func() {
+			c = ui.Current()
+			theme.Adopt(ui.NewSignal(theme.AppearanceLight))
+			ui.Column().FocusGroup(ui.Vertical).Children(func() {
+				row := ui.Row().Label("Row").Focusable()
+				row.Children(func() {
+					RowAction(row, "Open", icons.AppWindow())
+					ui.Show(last, func() { RowAction(row, "New", icons.Plus()) })
+				})
+			})
+			ui.Button("After")
+		}, 320, 140)
+		for _, want := range []string{"Row", "Open", "New", "After"} {
+			tt.Key(0, ui.KeyTab)
+			if !tt.Focused(want) {
+				t.Fatalf("Tab missed %s", want)
+			}
+		}
+		last.Set(false)
+		tt.Frame()
+		// Change Shift after Tab has moved focus, before the row's posted redirect.
+		var mods ui.Modifiers
+		want := "Row"
+		if reverse {
+			mods, want = ui.Shift, "Open"
+			c.Post(func() { tt.CodeUp(0, ui.CodeShiftLeft) })
+		} else {
+			c.Post(func() { tt.CodeDown(ui.Shift, ui.CodeShiftLeft) })
+		}
+		tt.Key(mods, ui.KeyTab)
+		if !tt.Focused(want) {
+			t.Errorf("reverse=%v: expected focus on %s", reverse, want)
+		}
+		internaltest.AssertClean(t, tt)
+		tt.Close()
+	}
+}

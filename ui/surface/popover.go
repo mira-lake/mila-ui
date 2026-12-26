@@ -163,8 +163,10 @@ func PopoverWith(anchor ui.Element, open *ui.Signal[bool], o PopoverOptions, bod
 	// presentation gate checks ownerDis only while the popup is requested.
 	layout := overlay.WatchAnchorLayoutWith(anchorSrc, readers.FlagOf(nil))
 
-	initial, preopen := anchorSrc.Peek(), open.Peek()
+	first, preopen := true, open.Peek()
 	mountPopover := func(el ui.Element) {
+		initial := first
+		first = false
 		if !el.Valid() {
 			return
 		}
@@ -177,12 +179,12 @@ func PopoverWith(anchor ui.Element, open *ui.Signal[bool], o PopoverOptions, bod
 				el.Expanded(false)
 			}
 		})
-		// A new anchor can already have bounds while its first InView sample
-		// is pending. Finish the opening input batch before giving its key
-		// release to a newly focused panel.
-		rebound := el != initial && gate.Peek().BeforeLayout
-		blocked := ui.NewSignal(rebound).OwnedWrite()
-		if rebound {
+		// A rebound anchor may already have an InView sample but a fresh
+		// paint probe. Finish the opening input batch before its key release
+		// can reach a newly focused panel with an unpainted probe.
+		deferOpen := !initial && gate.Peek().Unpainted
+		blocked := ui.NewSignal(deferOpen).OwnedWrite()
+		if deferOpen {
 			c.Post(func() { blocked.Set(false) })
 		}
 		available := func() bool {
@@ -193,7 +195,7 @@ func PopoverWith(anchor ui.Element, open *ui.Signal[bool], o PopoverOptions, bod
 			if a.Hidden || a.Disabled || anchorSrc.Get() != el || mount.DisabledSync(el, probe) {
 				return false
 			}
-			return layout.Ready().Get() && (a.InView || rebound && a.BeforeLayout) || preopen && el == initial && a.BeforeLayout
+			return layout.Ready().Get() && a.InView || preopen && initial && a.BeforeLayout
 		}
 		presence := overlay.NewPresence(open, available, o.OnDismiss)
 		el.Expanded(presence.Signal())

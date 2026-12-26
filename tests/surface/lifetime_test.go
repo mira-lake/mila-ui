@@ -601,3 +601,84 @@ func TestSurfaceReservesBody(t *testing.T) {
 		t.Fatal("no room for body")
 	}
 }
+
+func TestPopoverKeyboardOpenWithObservedAnchor(t *testing.T) {
+	anchor := ui.NewSignal(ui.Element{})
+	open := ui.NewSignal(false)
+	builds := 0
+	h := testkit.New(t, func() {
+		trigger := ui.Button("Open").AutoFocus()
+		// The host already tracks visibility before it selects an anchor.
+		trigger.InView(ui.InViewOptions{})
+		trigger.OnKey(func(k ui.KeyEvent) bool {
+			if k.Mods != ui.Ctrl || k.Key != ui.KeyK {
+				return false
+			}
+			anchor.Set(trigger)
+			open.Set(true)
+			return true
+		})
+		surface.PopoverWith(ui.Element{}, open, surface.PopoverOptions{AnchorReader: anchor}, func() {
+			builds++
+			input := ui.TextInput(ui.NewSignal("")).Label("Comment")
+			if builds == 1 {
+				input.AutoFocus()
+				input.Focus()
+			}
+		})
+	})
+	h.SettleFrames(3)
+	h.Key(ui.Ctrl, ui.KeyK)
+	if builds != 1 || !h.Focused("Comment") {
+		t.Fatalf("builds=%d, comment focused=%v", builds, h.Focused("Comment"))
+	}
+	h.Key(0, ui.KeyEscape)
+	if open.Peek() {
+		t.Fatal("Escape did not close the popup")
+	}
+}
+
+func TestPopoverRebindWaitsForVisibleAnchor(t *testing.T) {
+	for _, kind := range []string{"hidden", "offscreen"} {
+		t.Run(kind, func(t *testing.T) {
+			var target ui.Element
+			anchor := ui.NewSignal(ui.Element{})
+			open := ui.NewSignal(false)
+			hide := ui.NewSignal(false)
+			builds := 0
+			h := testkit.New(t, func() {
+				ui.Button("Stay").AutoFocus()
+				ui.ScrollView().Style(s.Height(80)).Children(func() {
+					if kind == "offscreen" {
+						ui.Box().Style(s.Height(360), s.NoShrink(true))
+					}
+					target = ui.Button("Target").Hidden(hide)
+				})
+				surface.PopoverWith(ui.Element{}, open, surface.PopoverOptions{AnchorReader: anchor}, func() {
+					builds++
+					ui.Button("Inside").AutoFocus().Focus()
+				})
+			}, testkit.WithSize(360, 240))
+			h.SettleFrames(3)
+			if kind == "hidden" {
+				hide.Set(true)
+				h.Frame()
+			}
+			if target.Bounds().H <= 0 || !h.Focused("Stay") {
+				t.Fatal("expected a laid-out target and focus outside")
+			}
+			anchor.Set(target)
+			open.Set(true)
+			h.SettleFrames(3)
+			if builds != 0 || !h.Focused("Stay") {
+				t.Fatalf("invisible target mounted %d times, outside focused=%v", builds, h.Focused("Stay"))
+			}
+			hide.Set(false)
+			target.ScrollIntoView(ui.ScrollIntoViewOptions{})
+			h.SettleFrames(4)
+			if builds != 1 || !h.Focused("Inside") {
+				t.Fatalf("visible target mounted %d times, inside focused=%v", builds, h.Focused("Inside"))
+			}
+		})
+	}
+}

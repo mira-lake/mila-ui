@@ -535,3 +535,68 @@ func TestHelpTipFooterReleaseWithKeepOpen(t *testing.T) {
 		})
 	}
 }
+
+func TestHelpTipFooterKeyWhileAncestorDisabled(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		link   bool
+		key    ui.Key
+		retire bool
+	}{
+		{"button enter", false, ui.KeyEnter, true},
+		{"link enter", true, ui.KeyEnter, true},
+		{"button space", false, ui.KeySpace, true},
+		{"link space", true, ui.KeySpace, false},
+		{"escape", false, ui.KeyEscape, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			open, disabled := ui.NewSignal(false), ui.NewSignal(false)
+			var c *ui.Context
+			clicks, closes := 0, 0
+			act := &helptip.Action{Label: "Footer", KeepOpen: true}
+			if tc.link {
+				act.URL = "https://example.com/footer"
+			} else {
+				act.OnClick = func() { clicks++ }
+			}
+			tt := newEnTester(t, func() {
+				c = ui.Current()
+				ui.Column().Style(s.Size(s.Fill), s.Padding(24)).Disabled(disabled).Children(func() {
+					helptip.HelpTip(helptip.Options{
+						Label: prop.Str("Show help"), Title: prop.Str("Help"), Open: open, Footer: act,
+						OnOpenChange: func(next bool) {
+							if !next {
+								closes++
+							}
+						},
+					})
+				})
+			}, 520, 420, testkit.WithReduceMotion(true))
+			if err := tt.Click("Show help"); err != nil {
+				t.Fatal(err)
+			}
+			if err := tt.Focus("Footer"); err != nil || !tt.Focused("Footer") {
+				t.Fatalf("could not focus footer: %v", err)
+			}
+			if tc.key == ui.KeySpace {
+				tt.KeyPress(0, tc.key)
+			}
+			disabled.Set(true)
+			ui.Flush()
+			c.Post(func() { disabled.Set(false) })
+			if tc.key == ui.KeySpace {
+				tt.KeyRelease(0, tc.key)
+			} else {
+				tt.Key(0, tc.key)
+			}
+			tt.Frame()
+			want := 0
+			if tc.retire {
+				want = 1
+			}
+			if open.Peek() == tc.retire || closes != want || clicks != 0 || len(tt.OpenedURLs()) != 0 {
+				t.Fatalf("open=%v closes=%d clicks=%d urls=%v", open.Peek(), closes, clicks, tt.OpenedURLs())
+			}
+		})
+	}
+}

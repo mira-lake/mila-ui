@@ -47,9 +47,34 @@ func fallbackLabel(c *ui.Context, text prop.Text, key string) prop.Text {
 }
 
 type bodyHooks struct {
-	beginClose func() func()
-	sessionGen func() uint64
-	available  func(commit bool) bool
+	footer          ui.Element
+	link, spaceHeld bool
+	beginClose      func() func()
+	sessionGen      func() uint64
+	available       func(commit bool) bool
+}
+
+// Enter activates a focused link or button on press. Only a button
+// activates on Space, and only when the matching release arrives.
+func (h *bodyHooks) activation(ev ui.InputEvent) bool {
+	switch ev.Kind {
+	case ui.InputPointerUp:
+		return ev.Button == 0 && !ev.Canceled
+	case ui.InputKeyDown:
+		if ev.Repeat {
+			return false
+		}
+		if ev.Key == ui.KeySpace {
+			h.spaceHeld = ev.Mods == 0 && !h.link && h.footer.Focused()
+		}
+		return ev.Key == ui.KeyEnter && ev.Mods == 0 && h.footer.Focused()
+	case ui.InputKeyUp:
+		if ev.Key == ui.KeySpace && h.spaceHeld {
+			h.spaceHeld = false
+			return h.footer.Focused()
+		}
+	}
+	return false
 }
 
 type bodyConfig struct {
@@ -259,7 +284,7 @@ func HelpTip(o Options) ui.Element {
 					}
 				},
 			}, func() {
-				renderCardBody(bodyCfg, bodyHooks{}, nil, tokens)
+				renderCardBody(bodyCfg, &bodyHooks{}, nil, tokens)
 			})
 		})
 		return host
@@ -439,7 +464,7 @@ func HelpTip(o Options) ui.Element {
 
 		dlgLabel := fallbackLabel(c, o.Title, "helpTipDialogLabel")
 
-		hooks := bodyHooks{
+		hooks := &bodyHooks{
 			beginClose: beginClose,
 			sessionGen: func() uint64 { return openGen },
 			available:  checkAvailable,
@@ -461,7 +486,7 @@ func HelpTip(o Options) ui.Element {
 				// The surface can suppress the footer click during capture.
 				// Retire the session before a posted update re-enables the host.
 				mount.ObserveInput(panel, func(ev ui.InputEvent) {
-					if ev.Kind == ui.InputPointerUp && ev.Button == 0 && !ev.Canceled && isHostDisabledSync() {
+					if hooks.activation(ev) && isHostDisabledSync() {
 						emitOpen(false)
 					}
 				})
