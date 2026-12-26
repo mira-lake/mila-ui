@@ -8,9 +8,9 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/galleryfont"
-	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/toolcall"
 )
 
 func newQuestionStoryTester(t *testing.T, d *toolCallQuestionStoryDemo, prefs *toolCallIconSettings, locale string, width, height int, dark, reduceMotion bool) *ui.Tester {
@@ -699,7 +699,7 @@ func TestToolCallQuestionStoryFinishedElapsedStopsReadingClock(t *testing.T) {
 			reads++
 			return read()
 		}
-		card.ToolCall(ui.NewSignal(false), o)
+		toolcall.ToolCall(ui.NewSignal(false), o)
 	}, 460, 160, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	if !tt.HasText("0.2s") {
 		t.Fatal("missing initial elapsed time")

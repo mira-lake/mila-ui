@@ -49,7 +49,7 @@ local to that content. Native tooltips and toasts use dark text on a contrasting
 The Gallery toolbar offers three [appearance segments](segmented.md) with
 full labels on wide windows and icons with the same names in tooltips on
 compact windows. Click a segment, or Tab to the current choice and use the
-arrow keys to switch immediately. [Appearance Cards](radio-cards.md#appearance-composition)
+arrow keys to switch immediately. [Appearance Cards](appearance.md)
 shares the current window selection, which persists as you navigate. Each
 launch starts with the dark appearance, or light
 when the existing `-light` option is supplied. The host owns any saved

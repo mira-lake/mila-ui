@@ -14,8 +14,8 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/divider"
+	"github.com/mira-lake/mila-ui/ui/meter"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"github.com/mira-lake/mila-ui/x/meter"
 )
 
 type reading struct {

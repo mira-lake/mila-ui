@@ -44,7 +44,7 @@ func TestCompletionPopupClampsTopAndFlipsBelowNearViewportTop(t *testing.T) {
 
 	t.Run("FlipsBelowWhenNearTopHeader", func(t *testing.T) {
 		state := composer.NewState()
-		tt := newTester(t, func() {
+		tt := testkit.NewDeferred(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(130, 40, 0, 40)).Children(func() {
 				composer.Composer(state, composer.Options{
 					Completion: composer.CompletionOptions{Items: itemsVal(items)},
@@ -62,7 +62,7 @@ func TestCompletionPopupClampsTopAndFlipsBelowNearViewportTop(t *testing.T) {
 
 	t.Run("ClampsAboveToTopSafeInset", func(t *testing.T) {
 		state := composer.NewState()
-		tt := newTester(t, func() {
+		tt := testkit.NewDeferred(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(250, 40, 0, 40)).Children(func() {
 				composer.Composer(state, composer.Options{
 					Completion: composer.CompletionOptions{Items: itemsVal(items)},
@@ -88,7 +88,7 @@ func TestCompletionPopupClampsTopAndFlipsBelowNearViewportTop(t *testing.T) {
 			topPad := topSafe + gap + spaceAbove
 			state := composer.NewState()
 			state.Expanded = true
-			tt := newTester(t, func() {
+			tt := testkit.NewDeferred(t, func() {
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(topPad, 40, 12, 40)).Children(func() {
 					composer.Composer(state, composer.Options{
 						ExpandedHeight: float32Val(float32(winH) - topPad - 60),
@@ -121,7 +121,7 @@ func TestCompletionPopupClampsTopAndFlipsBelowNearViewportTop(t *testing.T) {
 			state := composer.NewState()
 			state.Expanded = true
 			var anchorY, anchorH float32
-			tt := newTester(t, func() {
+			tt := testkit.NewDeferred(t, func() {
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(topPad, 40, 0, 40)).Children(func() {
 					card := composer.Composer(state, composer.Options{
 						ExpandedHeight: float32Val(float32(winH) - topPad - edge - gap - spaceBelow - 76),

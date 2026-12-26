@@ -13,12 +13,12 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
-	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/markdown"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/toolcall"
 )
 
 // Source lines order items within a turn and identify the stages used for replay.
@@ -286,7 +286,7 @@ func (i *sessionItem) shellCommand() string {
 // Ignore plain shell environment assignments in the visual summary only.
 var sessionEnvPrefix = regexp.MustCompile(`^([A-Za-z_][A-Za-z_0-9]*=[^[:space:]"';|&()]+[[:blank:]]+)+`)
 
-func (entry *sessionEntry) header(locale string) card.ToolCallOptions {
+func (entry *sessionEntry) header(locale string) toolcall.Options {
 	i := &entry.Item
 	text := func(k string) string { return galleryText(locale, k) }
 	name := text("callCommand")
@@ -294,7 +294,7 @@ func (entry *sessionEntry) header(locale string) card.ToolCallOptions {
 	var summary, status, elapsedText string
 	var succeeded, busy, failed, hideStatusText bool
 	var statusIcon func() *ui.SVG
-	var diffStats *card.ToolCallDiffStats
+	var diffStats *toolcall.DiffStats
 
 	if i.Status == "completed" {
 		succeeded, status = true, text("callDone")
@@ -389,7 +389,7 @@ func (entry *sessionEntry) header(locale string) card.ToolCallOptions {
 			status = galleryText(locale, "callSessionExit", map[string]any{"code": *i.Exit})
 		}
 	}
-	o := card.ToolCallOptions{
+	o := toolcall.Options{
 		Name:           prop.Str(name),
 		Summary:        prop.Str(summary),
 		Status:         prop.Str(status),
@@ -402,7 +402,7 @@ func (entry *sessionEntry) header(locale string) card.ToolCallOptions {
 		HideStatusText: prop.Flag(hideStatusText),
 	}
 	if diffStats != nil {
-		o.DiffStats = func() *card.ToolCallDiffStats { return diffStats }
+		o.DiffStats = func() *toolcall.DiffStats { return diffStats }
 	}
 	return o
 }
@@ -640,7 +640,7 @@ func (row *sessionRowState) renderEntry(read func() sessionEntry, width float32,
 	c := ui.Current()
 	snapshot := readers.UntrackValue(read)
 	catID := snapshot.categoryID()
-	o := toolReceipt(func() card.ToolCallOptions {
+	o := toolReceipt(func() toolcall.Options {
 		e := read()
 		return e.header(c.Locale())
 	})
@@ -697,7 +697,7 @@ func (row *sessionRowState) renderEntry(read func() sessionEntry, width float32,
 					}
 				}
 				if diffBody != "" {
-					o.TrailingAction = func() *card.ToolCallAction {
+					o.TrailingAction = func() *toolcall.Action {
 						return makeFileDiffAction(c.Locale(), path, func() {
 							t := target
 							t.Mode = toolCallFileViewDiff
@@ -708,7 +708,7 @@ func (row *sessionRowState) renderEntry(read func() sessionEntry, width float32,
 			} else if len(paths) > 1 {
 				diffBody := combinedItemDiff(i)
 				if diffBody != "" {
-					o.TrailingAction = func() *card.ToolCallAction {
+					o.TrailingAction = func() *toolcall.Action {
 						locale := c.Locale()
 						title := prop.ReadText(o.Summary)
 						return makeFileDiffAction(locale, title, func() {
@@ -767,7 +767,7 @@ func (row *sessionRowState) renderEntry(read func() sessionEntry, width float32,
 			if hasReasoningDetail != nil && k.hasDetail {
 				cur.Detail = detail
 			}
-			card.ToolCall(open, cur)
+			toolcall.ToolCall(open, cur)
 		})
 	})
 	return box

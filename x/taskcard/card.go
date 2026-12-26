@@ -12,12 +12,12 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/button"
-	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/session"
+	"github.com/mira-lake/mila-ui/x/toolcall"
 )
 
 var footerButtonStyle = button.Style{Variant: button.Quiet, Size: button.Small}
@@ -160,8 +160,8 @@ type Options struct {
 	NameWidth float32
 	// IconColor optionally tints the leading icon on resting sent tool rows.
 	IconColor func() s.Color
-	// Style selects resting framing for sent tool rows ([card.ToolCallQuiet] default).
-	Style card.ToolCallStyle
+	// Style selects resting framing for sent tool rows ([toolcall.Quiet] default).
+	Style toolcall.Style
 }
 
 // Card renders a compact dispatch with independent disclosure and operation

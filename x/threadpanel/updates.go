@@ -1,25 +1,15 @@
 package threadpanel
 
 import (
-	"strings"
-	"time"
-
-	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/editor"
-	"github.com/mira-lake/mila-ui/internal/uikernel/threadcore"
-	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/internal/uishared/mount"
-	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/panelchrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 type panelUpdates struct {
-	revision         *ui.Signal[uint64]
-	cancelPreview    func()
-	cancelPreviewKey *int
+	updates panelchrome.Updates
 }
 
 // Refresh publishes direct edits to the panel's retained fields. Call Refresh
@@ -28,222 +18,59 @@ func (p *panelUpdates) Refresh() {
 	if p == nil {
 		return
 	}
-	p.cancelActivePreview()
-	if p.revision != nil {
-		p.revision.Set(p.revision.Peek() + 1)
-	}
-}
-
-func (p *panelUpdates) cancelActivePreview() {
-	if p != nil && p.cancelPreview != nil {
-		p.cancelPreview()
-	}
+	p.updates.Refresh()
 }
 
 func (p *panelUpdates) changes() uint64 {
-	if p.revision == nil {
-		p.revision = ui.NewSignal(uint64(0))
-	}
-	return p.revision.Get()
+	return p.updates.Changes()
 }
 
 func scrollState(slot **ui.ScrollState) *ui.ScrollState {
-	if *slot == nil {
-		*slot = ui.NewScrollState()
-	}
-	return *slot
+	return panelchrome.ScrollState(slot)
 }
 
-// fieldBool binds a boolean control signal to its owner's retained bool field
-// for this mount without firing on initial value.
 func fieldBool(field *bool, changed ...func()) *ui.Signal[bool] {
-	value := ui.NewSignal(*field)
-	readers.WatchBool(value.Get, func(v, _ bool) {
-		if *field == v {
-			return
-		}
-		*field = v
-		for _, notify := range changed {
-			notify()
-		}
-	})
-	return value
+	return panelchrome.FieldBool(field, changed...)
 }
 
-// fieldString binds a string control signal to its owner's retained string
-// field for this mount without firing on initial value.
-func fieldString(field *string, changed ...func()) *ui.Signal[string] {
-	value := ui.NewSignal(*field)
-	readers.WatchString(value.Get, func(v, _ string) {
-		if *field == v {
-			return
-		}
-		*field = v
-		for _, notify := range changed {
-			notify()
-		}
-	})
-	return value
-}
-
-// bindBool binds a boolean signal to a retained field and syncs external
-// mutations published via Refresh back into the signal.
 func (p *panelUpdates) bindBool(field *bool, changed ...func()) *ui.Signal[bool] {
-	value := fieldBool(field, changed...)
-	if p != nil {
-		readers.WatchUint64(func() uint64 { return p.changes() }, func(_, _ uint64) {
-			if value.Peek() != *field {
-				value.Set(*field)
-			}
-		})
+	if p == nil {
+		return panelchrome.FieldBool(field, changed...)
 	}
-	return value
+	return p.updates.BindBool(field, changed...)
 }
 
-// bindString binds a string signal to a retained field and syncs external
-// mutations published via Refresh back into the signal.
 func (p *panelUpdates) bindString(field *string, changed ...func()) *ui.Signal[string] {
-	value := fieldString(field, changed...)
-	if p != nil {
-		readers.WatchUint64(func() uint64 { return p.changes() }, func(_, _ uint64) {
-			if value.Peek() != *field {
-				value.Set(*field)
-			}
-		})
+	if p == nil {
+		return panelchrome.FieldString(field, changed...)
 	}
-	return value
+	return p.updates.BindString(field, changed...)
 }
 
 func panelRTL(c *ui.Context) bool {
-	if c == nil {
-		return false
-	}
-	return ui.Untrack(func() bool { return c.Direction() == ui.RightToLeft })
+	return panelchrome.RTL(c)
 }
 
-func panelFrame() ui.Element { return ui.Column().Style(s.Size(s.Fill), s.MinWidth(0), s.MinHeight(0)) }
+func panelFrame() ui.Element { return panelchrome.PanelFrame() }
 
 func hoverOf(el ui.Element) *ui.Signal[bool] {
-	over := ui.NewSignal(false).OwnedWrite()
-	el.OnHover(over.Set)
-	return over
+	return panelchrome.HoverOf(el)
 }
 
 func readPtr[T any](sig *ui.Signal[*T]) *T {
-	if sig == nil {
-		return nil
-	}
-	return sig.Get()
+	return panelchrome.ReadPtr(sig)
 }
 
 func peekPtr[T any](sig *ui.Signal[*T]) *T {
-	if sig == nil {
-		return nil
-	}
-	return sig.Peek()
-}
-
-func resolvePropText(t prop.Text, fallback string) string {
-	if t != nil {
-		if v := t(); v != "" {
-			return v
-		}
-	}
-	return fallback
+	return panelchrome.PeekPtr(sig)
 }
 
 func propTextOr(t prop.Text, fallback string) prop.Text {
-	if t == nil {
-		return prop.Str(fallback)
-	}
-	return func() string {
-		if v := t(); v != "" {
-			return v
-		}
-		return fallback
-	}
+	return panelchrome.PropTextOr(t, fallback)
 }
 
 func propTextOrI18n(c *ui.Context, t prop.Text, key string) prop.Text {
-	if t == nil {
-		return i18n.Live(c, key)
-	}
-	return func() string {
-		if v := strings.TrimSpace(t()); v != "" {
-			return v
-		}
-		return i18n.TextFor(i18n.ResolveLocaleIn(c), key, nil)
-	}
-}
-
-func panelWidth(explicit float32, measured ui.Element) float32 {
-	if threadcore.IsFinitePositive(explicit) {
-		return explicit
-	}
-	if measured.Valid() {
-		if w := measured.Size().Get().Width; threadcore.IsFinitePositive(w) {
-			return w
-		}
-	}
-	if c := ui.Current(); c != nil {
-		if w := c.Size().Get().Width; threadcore.IsFinitePositive(w) {
-			return w
-		}
-	}
-	return 0
-}
-
-func newDiffBuffers(oldText, newText string) (*editor.Buffer, *editor.Buffer) {
-	return editor.NewBuffer(oldText), editor.NewBuffer(newText)
-}
-
-type saveTimer struct {
-	cancel func()
-	paused bool
-	gen    uint64
-}
-
-func (t *saveTimer) stop() {
-	if t == nil {
-		return
-	}
-	if t.cancel != nil {
-		t.cancel()
-		t.cancel = nil
-	}
-	t.paused = false
-}
-
-func (t *saveTimer) invalidate() {
-	if t == nil {
-		return
-	}
-	t.gen++
-	t.stop()
-}
-
-func (t *saveTimer) schedule(c *ui.Context, delay time.Duration, fn func()) {
-	if t == nil || c == nil || fn == nil {
-		return
-	}
-	t.stop()
-	t.gen++
-	gen := t.gen
-	if c.WindowHidden().Peek() {
-		t.paused = true
-		return
-	}
-	t.cancel = c.After(delay, func() {
-		if t.gen != gen {
-			return
-		}
-		t.cancel = nil
-		fn()
-	})
-}
-
-func (t *saveTimer) pending() bool {
-	return t != nil && (t.cancel != nil || t.paused)
+	return panelchrome.PropTextOrI18n(c, t, key)
 }
 
 // A session outline includes independent, focusable actions on each row.
@@ -326,155 +153,12 @@ func (rows *sessionRows) row(index int, id string, depth int, open *bool, refres
 	return row
 }
 
-// bindPanelClick wires guarded click delivery onto an internal button or
-// interactive row container without clobbering el.ObserveInput (needed by
-// ScrollView overlays, HoverCard, ContextMenu, and double-click observers) and
-// without mounting a ZIndex(100) release leaf that would intercept pointer
-// input on interactive child controls (such as holdbutton inside collab rows).
-// It delegates synchronous disable checks to mount.DisabledSync and enforces
-// primary-press ownership, secondary-button hijack veto, and no-layout
-// double-Flush disable invalidation across pointer and Space presses.
 func bindPanelClick(el ui.Element, action func()) ui.Element {
-	return bindPanelClickCore(el, false, action)
+	return panelchrome.BindClick(el, action)
 }
 
-// bindPanelClickWithEnter installs bindPanelClick plus a guarded Enter key
-// handler when el itself is focused, for buttons nested inside ancestors such
-// as ui.ListElement whose own OnKey consumes Enter before native activation.
 func bindPanelClickWithEnter(el ui.Element, action func()) ui.Element {
-	return bindPanelClickCore(el, true, action)
-}
-
-func bindPanelClickCore(el ui.Element, focusedEnter bool, action func()) ui.Element {
-	if !el.Valid() || action == nil {
-		return el
-	}
-	c := ui.Current()
-	hidden := c.WindowHidden()
-	probe := paintutil.DisabledProbe(el)
-	alive := true
-	ui.OnCleanup(func() {
-		alive = false
-		if probe.Valid() {
-			probe.Remove()
-		}
-		el = ui.Element{}
-		probe = ui.Element{}
-	})
-
-	var primaryOwned, pressCanceled, spaceOwned, spaceCanceled, blockClick bool
-	var spaceGen, blockGen uint64
-	cancelActive := func() {
-		if primaryOwned {
-			pressCanceled, primaryOwned = true, false
-		}
-		if spaceOwned {
-			spaceCanceled, spaceOwned = true, false
-		}
-	}
-	pressLossCheck := ui.NewSignal(uint64(0))
-	readers.WatchUint64(pressLossCheck.Get, func(_, _ uint64) {
-		if alive && (primaryOwned || spaceOwned) && mount.DisabledSync(el, probe) {
-			cancelActive()
-		}
-	})
-	mount.ObservePress(el, func(down bool) {
-		if !alive {
-			return
-		}
-		if down {
-			blockGen++
-			blockClick = false
-			if !primaryOwned {
-				spaceGen++
-				spaceOwned = !mount.DisabledSync(el, probe)
-				spaceCanceled = !spaceOwned
-			}
-			return
-		}
-		if primaryOwned || spaceOwned {
-			if mount.DisabledSync(el, probe) {
-				cancelActive()
-			} else {
-				pressLossCheck.Set(pressLossCheck.Peek() + 1)
-			}
-		}
-		if spaceOwned {
-			spaceGen++
-			gen := spaceGen
-			c.Post(func() {
-				if alive && spaceGen == gen {
-					spaceOwned, spaceCanceled = false, false
-				}
-			})
-		}
-	})
-	readers.WatchBool(el.Focused, func(focused, _ bool) {
-		if !focused {
-			spaceGen++
-			spaceOwned, spaceCanceled = false, false
-		}
-	})
-	el.OnPointer(func(ev ui.PointerEvent) {
-		switch ev.Kind {
-		case ui.PointerPress:
-			blockGen++
-			spaceGen++
-			blockClick, spaceOwned, spaceCanceled = false, false, false
-			primaryOwned = ev.Button == 0 && !mount.DisabledSync(el, probe)
-			pressCanceled = !primaryOwned
-		case ui.PointerCancel:
-			blockGen++
-			primaryOwned, pressCanceled, blockClick = false, false, false
-		case ui.PointerRelease:
-			if ev.Button != 0 {
-				primaryOwned = false
-				return
-			}
-			ui.Flush()
-			wasOwned, wasCanceled := primaryOwned, pressCanceled
-			primaryOwned, pressCanceled = false, false
-			blockGen++
-			if !wasOwned || wasCanceled || mount.DisabledSync(el, probe) {
-				blockClick = true
-				gen := blockGen
-				c.Post(func() {
-					if alive && blockGen == gen {
-						blockClick = false
-					}
-				})
-			} else {
-				blockClick = false
-			}
-		}
-	})
-	invokeGuarded := func() {
-		ui.Flush()
-		if !alive || !el.Valid() || hidden.Peek() || mount.DisabledSync(el, probe) {
-			return
-		}
-		action()
-	}
-	if focusedEnter {
-		el.OnKey(func(k ui.KeyEvent) bool {
-			if k.Mods != 0 || k.Key != ui.KeyEnter || !el.Focused() {
-				return false
-			}
-			if !alive || hidden.Peek() {
-				return true
-			}
-			invokeGuarded()
-			return true
-		})
-	}
-	el.OnClick(func() {
-		if blockClick || spaceCanceled {
-			blockClick, spaceCanceled, spaceOwned = false, false, false
-			return
-		}
-		invokeGuarded()
-	})
-	return el
+	return panelchrome.BindClickWithEnter(el, action)
 }
 
 // bindGuardedPanelAction guards a leaf button (with optional Busy state and
@@ -519,74 +203,8 @@ func bindGuardedPanelAction(el ui.Element, busy func() bool, identity func() str
 	return el
 }
 
-// Drag previews are visible through the preferences pointer. A refresh or
-// unmount restores an unfinished preview before the next layout reads it.
-func (p *panelUpdates) paneWidth(width *float32) (*ui.Signal[float32], func(float32)) {
-	start := *width
-	preview := ui.NewSignal(start)
-	last := start
-	dragging := false
-	key := new(int)
-	cancel := func() {
-		if dragging {
-			dragging = false
-			if *width == last {
-				*width = start
-			}
-			last = *width
-			preview.Set(last)
-			return
-		}
-		if *width != last {
-			start = *width
-			last = *width
-			preview.Set(last)
-		}
-	}
-	p.cancelPreview = cancel
-	p.cancelPreviewKey = key
-	ui.OnCleanup(func() {
-		cancel()
-		if p.cancelPreviewKey == key {
-			p.cancelPreview = nil
-			p.cancelPreviewKey = nil
-		}
-	})
-	ui.Watch(preview.Get, func(v, _ float32) {
-		if v == last {
-			return
-		}
-		if !dragging {
-			start = *width
-			dragging = true
-		}
-		if *width == last {
-			*width = v
-			last = v
-		}
-	})
-	return preview, func(v float32) {
-		dragging = false
-		*width = v
-		start = v
-		last = v
-		preview.Set(v)
-	}
-}
-
 func focusWhenMounted(el ui.Element) {
-	mount.ScheduleAction(func() {
-		if el.Valid() {
-			el.Focus(ui.FocusOptions{PreventScroll: true})
-		}
-	})
-}
-
-func retireEditor(el ui.Element) {
-	if el.Valid() && ui.Untrack(el.FocusWithin) {
-		el.IgnoreInput(true)
-		el.IgnoreInput(false)
-	}
+	panelchrome.FocusWhenMounted(el)
 }
 
 // A nonempty search has its own Escape-to-clear shortcut. Only an empty,

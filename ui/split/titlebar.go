@@ -64,7 +64,7 @@ func ResolveChromeStyle(style ChromeStyle) ChromeStyle {
 }
 
 // TitleBarOptions configures a cross-platform desktop window title bar for
-// frameless windows and ShellLayout headers. The zero value is valid and
+// frameless windows and application shell headers. The zero value is valid and
 // resolves platform chrome automatically with a 34-DIP bar height and a 44-DIP
 // leading rail alignment width.
 type TitleBarOptions struct {
@@ -72,7 +72,7 @@ type TitleBarOptions struct {
 	// resolves via ResolveChromeStyle.
 	Chrome ChromeStyle
 	// Height overrides the bar height in DIPs. Non-positive or non-finite values
-	// default to 34 DIP, matching ShellLayout's default TitleBarHeight.
+	// default to 34 DIP, matching the default desktop shell title bar height.
 	Height float32
 	// RailWidth sets the leading alignment width in DIPs when macOS traffic-light
 	// clearance is not active. Non-positive or non-finite values default to

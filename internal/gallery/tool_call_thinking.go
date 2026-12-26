@@ -4,13 +4,13 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
-	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/markdown"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/toolcall"
 )
 
 const toolCallThinkingID = "tool-call-thinking"
@@ -25,9 +25,9 @@ type toolCallThinkingDemo struct {
 	expEdit     *ui.Signal[bool]
 	expPlan     *ui.Signal[bool]
 	expOriginal *ui.Signal[bool]
-	viewPending *ui.Signal[card.TranslationView]
-	viewReady   *ui.Signal[card.TranslationView]
-	viewOrig    *ui.Signal[card.TranslationView]
+	viewPending *ui.Signal[toolcall.TranslationView]
+	viewReady   *ui.Signal[toolcall.TranslationView]
+	viewOrig    *ui.Signal[toolcall.TranslationView]
 	readCode    *codeblock.State
 	editCode    *codeblock.State
 }
@@ -45,9 +45,9 @@ func (d *toolCallThinkingDemo) init() {
 	d.expEdit = ui.NewSignal(false)
 	d.expPlan = ui.NewSignal(false)
 	d.expOriginal = ui.NewSignal(false)
-	d.viewPending = ui.NewSignal(card.TranslationViewTranslated)
-	d.viewReady = ui.NewSignal(card.TranslationViewTranslated)
-	d.viewOrig = ui.NewSignal(card.TranslationViewOriginal)
+	d.viewPending = ui.NewSignal(toolcall.TranslationViewTranslated)
+	d.viewReady = ui.NewSignal(toolcall.TranslationViewTranslated)
+	d.viewOrig = ui.NewSignal(toolcall.TranslationViewOriginal)
 	d.readCode = &codeblock.State{}
 	d.readCode.SetLineNumbers(true)
 	d.editCode = &codeblock.State{}
@@ -56,9 +56,9 @@ func (d *toolCallThinkingDemo) init() {
 
 func (d *toolCallThinkingDemo) applyGlobal(mode string) {
 	d.globalView.Set(mode)
-	target := card.TranslationViewTranslated
+	target := toolcall.TranslationViewTranslated
 	if mode == "original" {
-		target = card.TranslationViewOriginal
+		target = toolcall.TranslationViewOriginal
 	}
 	d.viewPending.Set(target)
 	d.viewReady.Set(target)
@@ -71,22 +71,22 @@ func (d *toolCallThinkingDemo) render(preview bool) {
 
 	if preview {
 		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(320)).Children(func() {
-			card.ThinkingCard(nil, card.ThinkingCardOptions{
+			toolcall.Thinking(nil, toolcall.ThinkingOptions{
 				OriginalSummary:   liveGallery("thinkingDemoReadyOrigSummary"),
 				TranslatedSummary: liveGallery("thinkingDemoReadyTransSummary"),
 				Elapsed:           prop.Str("1m 24s"),
 				Succeeded:         prop.True,
 				TranslationReady:  prop.True,
-				Style:             card.ToolCallSoft,
+				Style:             toolcall.Soft,
 			})
 		})
 		return
 	}
 
-	const samplePath = "ui/card/tool_call_header.go"
+	const samplePath = "x/toolcall/header.go"
 	const sampleReadSource = "metadata.mount(&alive)\nlayout.mountElapsed(o.Elapsed, env.tokens)\nmountToolHeaderStatusSlot(state, statusLabel, split, anim.reveal, trailing, mark)"
 	const sampleEditDiff = "@@ -108,2 +108,2 @@\n-layout.mountElapsed(o.Elapsed, env.tokens)\n metadata.mount(&alive)\n+layout.mountElapsed(o.Elapsed, env.tokens)"
-	editStats := &card.ToolCallDiffStats{Added: 18, Deleted: 4}
+	editStats := &toolcall.DiffStats{Added: 18, Deleted: 4}
 
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(760), style.Gap(theme.SpaceGroup)).Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Align(style.Center), style.Gap(theme.SpaceControl)).Children(func() {
@@ -125,7 +125,7 @@ func (d *toolCallThinkingDemo) render(preview bool) {
 
 			ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceTight)).Children(func() {
 				// Card 1: Running thinking card (transitions to settled translated mark without shifting Elapsed).
-				card.ThinkingCard(d.expPending, card.ThinkingCardOptions{
+				toolcall.Thinking(d.expPending, toolcall.ThinkingOptions{
 					OriginalSummary:   prop.Str(galleryText(locale, "thinkingDemoWaitOrigSummary")),
 					TranslatedSummary: prop.Str(galleryText(locale, "thinkingDemoWaitTransSummary")),
 					Status: func() string {
@@ -142,10 +142,10 @@ func (d *toolCallThinkingDemo) render(preview bool) {
 					NameWidth:        nameWidth,
 					View:             d.viewPending.Get,
 					OnViewChange:     d.viewPending.Set,
-					Style:            card.ToolCallSoft,
-					Detail: func(v card.TranslationView) {
+					Style:            toolcall.Soft,
+					Detail: func(v toolcall.TranslationView) {
 						key := "thinkingDemoWaitOrigBody"
-						if v == card.TranslationViewTranslated {
+						if v == toolcall.TranslationViewTranslated {
 							key = "thinkingDemoWaitTransBody"
 						}
 						markdown.Reader(nil, galleryText(locale, key), markdown.MarkdownReaderOptions{
@@ -155,17 +155,17 @@ func (d *toolCallThinkingDemo) render(preview bool) {
 					},
 				}).Key("thinking-card-pending")
 
-				// Sibling Read card: aligns Name, Summary, Elapsed, status dot, and chevron with ThinkingCard.
-				card.ToolCall(d.expRead, card.ToolCallOptions{
+				// Sibling Read card: aligns Name, Summary, Elapsed, status dot, and chevron with Thinking.
+				toolcall.ToolCall(d.expRead, toolcall.Options{
 					Name:      prop.Str(galleryText(locale, "callTraceRead")),
 					NameWidth: nameWidth,
 					Icon:      icons.FileText(),
-					IconTone:  card.ToolIconInspect,
+					IconTone:  toolcall.IconInspect,
 					Summary:   prop.Str(samplePath),
 					Status:    prop.Str(galleryText(locale, "callDone")),
 					Elapsed:   prop.Str("0.4s"),
 					Succeeded: prop.True,
-					Style:     card.ToolCallSoft,
+					Style:     toolcall.Soft,
 					Detail: func() {
 						codeblock.CodeBlock(d.readCode, sampleReadSource, codeblock.Options{
 							Title: prop.Str(samplePath), Language: prop.Str("go"), Controls: true, Copy: true, Embedded: true,
@@ -174,7 +174,7 @@ func (d *toolCallThinkingDemo) render(preview bool) {
 				}).Key("thinking-sibling-read")
 
 				// Card 2: Settled thinking card with translation ready (expanded by default).
-				card.ThinkingCard(d.expReady, card.ThinkingCardOptions{
+				toolcall.Thinking(d.expReady, toolcall.ThinkingOptions{
 					OriginalSummary:   prop.Str(galleryText(locale, "thinkingDemoReadyOrigSummary")),
 					TranslatedSummary: prop.Str(galleryText(locale, "thinkingDemoReadyTransSummary")),
 					Status:            prop.Str(galleryText(locale, "thinkingDemoStatusDone")),
@@ -184,10 +184,10 @@ func (d *toolCallThinkingDemo) render(preview bool) {
 					NameWidth:         nameWidth,
 					View:              d.viewReady.Get,
 					OnViewChange:      d.viewReady.Set,
-					Style:             card.ToolCallSoft,
-					Detail: func(v card.TranslationView) {
+					Style:             toolcall.Soft,
+					Detail: func(v toolcall.TranslationView) {
 						key := "thinkingDemoReadyOrigBody"
-						if v == card.TranslationViewTranslated {
+						if v == toolcall.TranslationViewTranslated {
 							key = "thinkingDemoReadyTransBody"
 						}
 						markdown.Reader(nil, galleryText(locale, key), markdown.MarkdownReaderOptions{
@@ -201,18 +201,18 @@ func (d *toolCallThinkingDemo) render(preview bool) {
 				diffAction := makeFileDiffAction(locale, samplePath, func() {
 					d.expEdit.Set(!d.expEdit.Peek())
 				})
-				card.ToolCall(d.expEdit, card.ToolCallOptions{
+				toolcall.ToolCall(d.expEdit, toolcall.Options{
 					Name:           prop.Str(galleryText(locale, "callHeadEditName")),
 					NameWidth:      nameWidth,
 					Icon:           icons.FilePenLine(),
-					IconTone:       card.ToolIconMutate,
+					IconTone:       toolcall.IconMutate,
 					Summary:        prop.Str(samplePath),
-					DiffStats:      func() *card.ToolCallDiffStats { return editStats },
+					DiffStats:      func() *toolcall.DiffStats { return editStats },
 					Status:         prop.Str(galleryText(locale, "callDone")),
 					Elapsed:        prop.Str("1.2s"),
 					Succeeded:      prop.True,
-					TrailingAction: func() *card.ToolCallAction { return diffAction },
-					Style:          card.ToolCallSoft,
+					TrailingAction: func() *toolcall.Action { return diffAction },
+					Style:          toolcall.Soft,
 					Detail: func() {
 						codeblock.CodeBlock(d.editCode, sampleEditDiff, codeblock.Options{
 							Title: prop.Str(samplePath), Language: prop.Str("diff"), Controls: true, Copy: true, Embedded: true,
@@ -221,22 +221,22 @@ func (d *toolCallThinkingDemo) render(preview bool) {
 				}).Key("thinking-sibling-edit")
 
 				// Sibling Plan card: shares the same 16-DIP ResultMark slot at rest.
-				card.ToolCall(d.expPlan, card.ToolCallOptions{
+				toolcall.ToolCall(d.expPlan, toolcall.Options{
 					Name:       prop.Str(galleryText(locale, "callPlanName")),
 					NameWidth:  nameWidth,
 					Icon:       icons.ListTodo(),
-					IconTone:   card.ToolIconThink,
+					IconTone:   toolcall.IconThink,
 					Summary:    prop.Str(planSteps.summary(locale, nil)),
 					Status:     prop.Str(galleryText(locale, "callPlanRecorded")),
 					Elapsed:    prop.Str("0.3s"),
 					Succeeded:  prop.True,
 					ResultMark: toolCallPlanMark(planSteps.completed(), len(planSteps)),
-					Style:      card.ToolCallSoft,
+					Style:      toolcall.Soft,
 					Detail:     planSteps.render,
 				}).Key("thinking-sibling-plan")
 
 				// Card 3: Settled thinking card currently switched to original text.
-				card.ThinkingCard(d.expOriginal, card.ThinkingCardOptions{
+				toolcall.Thinking(d.expOriginal, toolcall.ThinkingOptions{
 					OriginalSummary:   prop.Str(galleryText(locale, "thinkingDemoOrigOrigSummary")),
 					TranslatedSummary: prop.Str(galleryText(locale, "thinkingDemoOrigTransSummary")),
 					Status:            prop.Str(galleryText(locale, "thinkingDemoStatusDone")),
@@ -246,10 +246,10 @@ func (d *toolCallThinkingDemo) render(preview bool) {
 					NameWidth:         nameWidth,
 					View:              d.viewOrig.Get,
 					OnViewChange:      d.viewOrig.Set,
-					Style:             card.ToolCallSoft,
-					Detail: func(v card.TranslationView) {
+					Style:             toolcall.Soft,
+					Detail: func(v toolcall.TranslationView) {
 						key := "thinkingDemoOrigOrigBody"
-						if v == card.TranslationViewTranslated {
+						if v == toolcall.TranslationViewTranslated {
 							key = "thinkingDemoOrigTransBody"
 						}
 						markdown.Reader(nil, galleryText(locale, key), markdown.MarkdownReaderOptions{

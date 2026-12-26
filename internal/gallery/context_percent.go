@@ -11,8 +11,9 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
+	"github.com/mira-lake/mila-ui/ui/meter"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"github.com/mira-lake/mila-ui/x/meter"
+	"github.com/mira-lake/mila-ui/x/contextmeter"
 )
 
 const contextPercentID = "context-percent-standard"
@@ -43,7 +44,7 @@ type contextPercentDemo struct {
 	compactFrom, compactTo    float64
 	compactSummaryAdd         float64
 	compactReleased           float64
-	capacity                  *meter.ContextCapacityState
+	capacity                  *contextmeter.ContextCapacityState
 }
 type contextPercentFamily struct{ Form, Preview, Module contextPercentDemo }
 
@@ -60,12 +61,12 @@ func (d *contextPercentDemo) init() {
 	d.lastFeedback = ui.NewSignal("")
 }
 
-func (d *contextPercentDemo) buffer() *meter.ContextAmount {
+func (d *contextPercentDemo) buffer() *contextmeter.ContextAmount {
 	d.init()
 	if d.Unknown.Get() || !d.Categories.Get() || d.Used.Get() > 92 {
 		return nil
 	}
-	return &meter.ContextAmount{Known: true, Amount: 16000, Text: "16k"}
+	return &contextmeter.ContextAmount{Known: true, Amount: 16000, Text: "16k"}
 }
 
 func (d *contextPercentDemo) categorySplit(usedTokens float64) (sys, files, tools, summary, hist float64) {
@@ -90,7 +91,7 @@ func (d *contextPercentDemo) startCompact(locale string) {
 	usedTokens := math.Round(d.Used.Get() * windowTokens / 100)
 	_, _, _, _, hist := d.categorySplit(usedTokens)
 	d.request++
-	var targets []meter.ContextCompactionTarget
+	var targets []contextmeter.ContextCompactionTarget
 	var summaryAdd, released float64
 	if d.Categories.Get() && hist > 12000 {
 		fold := math.Round((hist - 8000) * 0.82)
@@ -99,7 +100,7 @@ func (d *contextPercentDemo) startCompact(locale string) {
 		}
 		summaryAdd = math.Round(fold * 0.14)
 		released = max(0, fold-summaryAdd)
-		targets = []meter.ContextCompactionTarget{{CategoryID: "history", Amount: fold}}
+		targets = []contextmeter.ContextCompactionTarget{{CategoryID: "history", Amount: fold}}
 	} else {
 		nextUsed := math.Round(usedTokens * 0.42)
 		if nextUsed < 32000 && usedTokens > 32000 {
@@ -108,7 +109,7 @@ func (d *contextPercentDemo) startCompact(locale string) {
 		released = max(0, usedTokens-nextUsed)
 		if d.Categories.Get() && released > 0 {
 			summaryAdd = math.Round(released * 0.12)
-			targets = []meter.ContextCompactionTarget{{CategoryID: "history", Amount: min(hist, released+summaryAdd)}}
+			targets = []contextmeter.ContextCompactionTarget{{CategoryID: "history", Amount: min(hist, released+summaryAdd)}}
 		}
 	}
 	nextUsed := max(0, usedTokens-released)
@@ -116,9 +117,9 @@ func (d *contextPercentDemo) startCompact(locale string) {
 	d.compactTo = math.Round(nextUsed/windowTokens*1000) / 10
 	d.compactSummaryAdd = summaryAdd
 	d.compactReleased = released
-	d.Compaction.Set(&meter.ContextCompaction{
+	d.Compaction.Set(&contextmeter.ContextCompaction{
 		ID:                fmt.Sprintf("percent-compact-%d", d.request),
-		Phase:             meter.ContextCompactionRunning,
+		Phase:             contextmeter.ContextCompactionRunning,
 		Targets:           targets,
 		SummaryCategoryID: "summary",
 	})
@@ -128,18 +129,18 @@ func (d *contextPercentDemo) startCompact(locale string) {
 
 func (d *contextPercentDemo) finish(locale string) {
 	op := *d.Compaction.Peek()
-	if op.Phase != meter.ContextCompactionRunning {
+	if op.Phase != contextmeter.ContextCompactionRunning {
 		return
 	}
 	if d.Fail.Peek() {
-		op.Phase = meter.ContextCompactionFailed
+		op.Phase = contextmeter.ContextCompactionFailed
 		op.Detail = windowCopy(locale, "FailureDetail")
 		d.lastFeedback.Set(op.Detail)
 	} else {
 		d.Used.Set(d.compactTo)
 		d.summaryTokens.Set(d.summaryTokens.Peek() + d.compactSummaryAdd)
-		op.Phase = meter.ContextCompactionDone
-		op.Released = meter.ContextAmount{Known: true, Amount: d.compactReleased, Text: formatContextTokens(d.compactReleased)}
+		op.Phase = contextmeter.ContextCompactionDone
+		op.Released = contextmeter.ContextAmount{Known: true, Amount: d.compactReleased, Text: formatContextTokens(d.compactReleased)}
 		op.Detail = windowCopy(locale, "Retained")
 		d.lastFeedback.Set(galleryText(locale, "contextPercentCompacted", map[string]any{
 			"from": fmt.Sprintf("%.1f%%", d.compactFrom),
@@ -150,7 +151,7 @@ func (d *contextPercentDemo) finish(locale string) {
 	d.Compaction.Set(new(op))
 }
 
-func (d *contextPercentDemo) snapshot(locale, window string, native *ui.Theme) meter.ContextSnapshot {
+func (d *contextPercentDemo) snapshot(locale, window string, native *ui.Theme) contextmeter.ContextSnapshot {
 	d.init()
 	const windowTokens = 200000.0
 	usedTokens := math.Round(d.Used.Get() * windowTokens / 100)
@@ -160,30 +161,30 @@ func (d *contextPercentDemo) snapshot(locale, window string, native *ui.Theme) m
 		bufTokens = buf.Amount
 	}
 	remTokens := max(0, windowTokens-usedTokens-bufTokens)
-	v := meter.ContextSnapshot{
+	v := contextmeter.ContextSnapshot{
 		Readable:   !d.Unknown.Get(),
-		Ref:        meter.ContextRef{Program: "synthetic", Session: "reading-standard", Window: window, Snapshot: "demo", Source: "local-example"},
-		Used:       meter.ContextAmount{Known: !d.Unknown.Get(), Amount: usedTokens, Text: formatContextTokens(usedTokens)},
-		Window:     meter.ContextAmount{Known: true, Amount: windowTokens, Text: "200k"},
-		Remaining:  meter.ContextAmount{Known: !d.Unknown.Get(), Amount: remTokens, Text: formatContextTokens(remTokens)},
+		Ref:        contextmeter.ContextRef{Program: "synthetic", Session: "reading-standard", Window: window, Snapshot: "demo", Source: "local-example"},
+		Used:       contextmeter.ContextAmount{Known: !d.Unknown.Get(), Amount: usedTokens, Text: formatContextTokens(usedTokens)},
+		Window:     contextmeter.ContextAmount{Known: true, Amount: windowTokens, Text: "200k"},
+		Remaining:  contextmeter.ContextAmount{Known: !d.Unknown.Get(), Amount: remTokens, Text: formatContextTokens(remTokens)},
 		Buffer:     buf,
 		Compaction: *d.Compaction.Get(),
 	}
 	if d.Categories.Get() && !d.Unknown.Get() && usedTokens > 0 {
 		sys, files, tools, summary, hist := d.categorySplit(usedTokens)
 		v.CategoriesComparable = true
-		v.Categories = []meter.ContextCategory{
-			{ID: "system", Name: percentCopy(locale, "System"), Value: meter.ContextAmount{Known: true, Amount: sys, Text: formatContextTokens(sys)}, Color: meter.UsageColor(theme.TokensPtrFor(native), contextDemoColorSlot("system")), Readable: true},
-			{ID: "files", Name: percentCopy(locale, "Files"), Value: meter.ContextAmount{Known: true, Amount: files, Text: formatContextTokens(files)}, Color: meter.UsageColor(theme.TokensPtrFor(native), contextDemoColorSlot("files")), Readable: true},
-			{ID: "tools", Name: percentCopy(locale, "Tools"), Value: meter.ContextAmount{Known: true, Amount: tools, Text: formatContextTokens(tools)}, Color: meter.UsageColor(theme.TokensPtrFor(native), contextDemoColorSlot("tools")), Readable: true},
-			{ID: "summary", Name: windowCopy(locale, "Summary"), Value: meter.ContextAmount{Known: true, Amount: summary, Text: formatContextTokens(summary)}, Color: meter.UsageColor(theme.TokensPtrFor(native), contextDemoColorSlot("summary")), Readable: summary > 0},
-			{ID: "history", Name: percentCopy(locale, "History"), Value: meter.ContextAmount{Known: true, Amount: hist, Text: formatContextTokens(hist)}, Color: meter.UsageColor(theme.TokensPtrFor(native), contextDemoColorSlot("messages")), Readable: true},
+		v.Categories = []contextmeter.ContextCategory{
+			{ID: "system", Name: percentCopy(locale, "System"), Value: contextmeter.ContextAmount{Known: true, Amount: sys, Text: formatContextTokens(sys)}, Color: meter.UsageColor(theme.TokensPtrFor(native), contextDemoColorSlot("system")), Readable: true},
+			{ID: "files", Name: percentCopy(locale, "Files"), Value: contextmeter.ContextAmount{Known: true, Amount: files, Text: formatContextTokens(files)}, Color: meter.UsageColor(theme.TokensPtrFor(native), contextDemoColorSlot("files")), Readable: true},
+			{ID: "tools", Name: percentCopy(locale, "Tools"), Value: contextmeter.ContextAmount{Known: true, Amount: tools, Text: formatContextTokens(tools)}, Color: meter.UsageColor(theme.TokensPtrFor(native), contextDemoColorSlot("tools")), Readable: true},
+			{ID: "summary", Name: windowCopy(locale, "Summary"), Value: contextmeter.ContextAmount{Known: true, Amount: summary, Text: formatContextTokens(summary)}, Color: meter.UsageColor(theme.TokensPtrFor(native), contextDemoColorSlot("summary")), Readable: summary > 0},
+			{ID: "history", Name: percentCopy(locale, "History"), Value: contextmeter.ContextAmount{Known: true, Amount: hist, Text: formatContextTokens(hist)}, Color: meter.UsageColor(theme.TokensPtrFor(native), contextDemoColorSlot("messages")), Readable: true},
 		}
 	}
 	return v
 }
 
-func contextCompactionTargetsEqual(a, b []meter.ContextCompactionTarget) bool {
+func contextCompactionTargetsEqual(a, b []contextmeter.ContextCompactionTarget) bool {
 	if len(a) != len(b) {
 		return false
 	}
@@ -195,7 +196,7 @@ func contextCompactionTargetsEqual(a, b []meter.ContextCompactionTarget) bool {
 	return true
 }
 
-func contextPercentSnapshotsEqual(a, b meter.ContextSnapshot) bool {
+func contextPercentSnapshotsEqual(a, b contextmeter.ContextSnapshot) bool {
 	if a.Ref != b.Ref || a.Readable != b.Readable || a.CategoriesComparable != b.CategoriesComparable || a.Used != b.Used || a.Window != b.Window || a.Remaining != b.Remaining || len(a.Categories) != len(b.Categories) {
 		return false
 	}
@@ -220,7 +221,7 @@ func renderContextReadings(d *contextPercentDemo, window string, labels bool) {
 	c := ui.Current()
 	d.init()
 	watchReadingDeadline(d.due, func() { d.finish(c.Locale()) })
-	var curSnap meter.ContextSnapshot
+	var curSnap contextmeter.ContextSnapshot
 	var hasSnap bool
 	snapVer := memoVersion(func() bool {
 		next := d.snapshot(c.Locale(), window, c.Theme())
@@ -230,14 +231,14 @@ func renderContextReadings(d *contextPercentDemo, window string, labels bool) {
 		}
 		return false
 	})
-	getSnap := func() meter.ContextSnapshot { snapVer.Get(); return curSnap }
-	peekSnap := func() meter.ContextSnapshot { snapVer.Peek(); return curSnap }
+	getSnap := func() contextmeter.ContextSnapshot { snapVer.Get(); return curSnap }
+	peekSnap := func() contextmeter.ContextSnapshot { snapVer.Peek(); return curSnap }
 	if d.capacity == nil {
-		d.capacity = meter.NewContextCapacityState(peekSnap())
+		d.capacity = contextmeter.NewContextCapacityState(peekSnap())
 	}
 	readers.WatchUint64(snapVer.Get, func(_, _ uint64) {
 		v := curSnap
-		old := ui.Untrack(func() meter.ContextSnapshot { return d.capacity.Snapshot() })
+		old := ui.Untrack(func() contextmeter.ContextSnapshot { return d.capacity.Snapshot() })
 		if !contextPercentSnapshotsEqual(old, v) {
 			d.capacity.Update(old.Ref, v)
 		}
@@ -255,7 +256,7 @@ func renderContextReadings(d *contextPercentDemo, window string, labels bool) {
 			})
 		}
 		reading(func() string { return percentCopy(c.Locale(), "ReadoutLabel") }, func() {
-			meter.ContextPercent(getSnap).Style(theme.Style(func(tok *theme.Tokens) style.Attr { return style.FontSize(tok.Typography.Section) }), style.FontWeight(600))
+			contextmeter.ContextPercent(getSnap).Style(theme.Style(func(tok *theme.Tokens) style.Attr { return style.FontSize(tok.Typography.Section) }), style.FontWeight(600))
 		})
 		reading(func() string {
 			if d.Unknown.Get() {
@@ -263,10 +264,10 @@ func renderContextReadings(d *contextPercentDemo, window string, labels bool) {
 			}
 			return percentCopy(c.Locale(), "EntryLabel")
 		}, func() {
-			meter.ContextCapacity(d.capacity, meter.ContextCapacityOptions{
+			contextmeter.ContextCapacity(d.capacity, contextmeter.ContextCapacityOptions{
 				ReserveLabel:    liveText(windowCopy, "Reserve"),
 				CompactDisabled: d.Unknown.Get,
-				Read: func(r meter.ContextRead) {
+				Read: func(r contextmeter.ContextRead) {
 					locale := c.Locale()
 					if r.Category == "" {
 						d.lastFeedback.Set(percentCopy(locale, "ReadFull"))
@@ -311,7 +312,7 @@ func (s *State) contextPercentSections() documentDetail {
 						item := item
 						button.Button(liveText(percentCopy, item.name), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).OnClick(func() {
 							d.due.Set(time.Time{})
-							d.Compaction.Set(&meter.ContextCompaction{})
+							d.Compaction.Set(&contextmeter.ContextCompaction{})
 							d.summaryTokens.Set(0)
 							d.Used.Set(item.used)
 							d.Unknown.Set(false)

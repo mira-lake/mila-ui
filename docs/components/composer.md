@@ -38,10 +38,10 @@ group order and per-group readings, and the tools on the right. Drag a
 [Compact Reorderable List](reorderable-list.md) pattern. Narrow bars give
 up space in inline priority order, while **Details** follows its own display
 settings. In **State controls**, change the execution state and Goal state
-independently. Mount `composer.GoalPopover` with a retained `GoalState`
-and call `GoalState.Dismiss()` to close the popover. Supply live goal fields
+independently. Mount [`goal.Popover`](goal.md) with a retained `goal.State`
+and call `goal.State.Dismiss()` to close the popover. Supply live goal fields
 (`Status`, `Title`, `Summary`, `Elapsed`, `Rounds`, `Usage`, `BudgetRatio`) as
-getters on `GoalOptions` and handle pause, resume, cancel and
+getters on `goal.Options` and handle pause, resume, cancel and
 clear through its callbacks. The **Input Orchestration** example places
 the queue controls below the WorkingBar preview.
 
@@ -557,7 +557,7 @@ to include in the next submission. A lightweight image attachment can reuse a
 ready dropzone preview with the same ID. Removing a lightweight reference
 also removes its editor token when its ID and name match a single tracked
 reference. The trailing group holds
-`TrailingToolbar`, `ExecutionPicker`, context capacity, delivery mode, voice,
+`TrailingToolbar`, `modelpicker.Picker`, context capacity, delivery mode, voice,
 and Send. Configure optional controls through `Options.Toolbar`.
 Pass live getters directly on `Toolbar.Execution` (`ModelID`, `Effort`,
 `PermissionID`, etc.) so changing model, effort, speed, or permissions updates
@@ -572,13 +572,13 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/x/composer"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/x/meter"
-	"github.com/mira-lake/mila-ui/ui/slider"
+	"github.com/mira-lake/mila-ui/x/contextmeter"
+	"github.com/mira-lake/mila-ui/x/modelpicker"
 )
 
 type Model struct {
 	Composer composer.State
-	Context  meter.ContextCapacityState
+	Context  contextmeter.ContextCapacityState
 	Perm     *ui.Signal[string]
 	ModelID  *ui.Signal[string]
 	Effort   *ui.Signal[string]
@@ -602,14 +602,14 @@ func (m *Model) View() {
 		{ID: "references", Label: "References", Shortcut: "@", Icon: icons.AtSign(), Completion: composer.TriggerMention},
 		{ID: "plan", Label: "Plan mode", ShortLabel: "Plan", Shortcut: "Shift+Tab", Icon: icons.Compass(), Toggle: true, Pinnable: true, IsPlanMode: true},
 	}
-	models := []composer.ExecutionModel{
-		{ID: "general", Label: "General", SupportedEfforts: []slider.ReasoningLevel{
+	models := []modelpicker.Model{
+		{ID: "general", Label: "General", SupportedEfforts: []modelpicker.Level{
 			{ID: "medium", Label: "Medium"},
 			{ID: "high", Label: "High"},
 		}},
 		{ID: "quick", Label: "Quick"},
 	}
-	perms := []composer.ExecutionPermission{
+	perms := []modelpicker.Permission{
 		{ID: "ask", Label: "Ask before edits"},
 		{ID: "auto", Label: "Full access"},
 	}
@@ -619,13 +619,13 @@ func (m *Model) View() {
 		},
 		Toolbar: composer.ToolbarOptions{
 			Actions: func() []composer.ToolbarAction { return actions },
-			Execution: composer.ExecutionOptions{
-				Models:             func() []composer.ExecutionModel { return models },
+			Execution: modelpicker.Options{
+				Models:             func() []modelpicker.Model { return models },
 				ModelID:            m.ModelID.Get,
 				OnModelChange:      m.ModelID.Set,
 				Effort:             m.Effort.Get,
 				OnEffortChange:     m.Effort.Set,
-				Permissions:        func() []composer.ExecutionPermission { return perms },
+				Permissions:        func() []modelpicker.Permission { return perms },
 				PermissionID:       m.Perm.Get,
 				OnPermissionChange: m.Perm.Set,
 			},
@@ -652,183 +652,15 @@ func (m *Model) View() {
   menu, surfacing the action directly beside `+` in the inner toolbar. When a
   Plan action is pinned, it replaces the standalone active Plan pill so Plan
   never appears twice.
-- **Session execution controls**. Configure `Toolbar.Execution` to place a
-  28-DIP pill just before the context ring. For standalone use, mount
-  `composer.ExecutionPicker(state, options)` for the popover or
-  `composer.ExecutionPanel(state, options, width)` for an inline panel.
-  Both require a non-nil `*composer.ExecutionState` and panic on a nil
-  owner. Call `state.Dismiss()` to close the picker and clear its search
-  query and highlight while keeping the state reusable. A nonpositive panel width selects the desktop default
-  of 564 DIP with providers or 520 DIP without them. The panel stacks its
-  columns at narrow widths.
-
-  1. **Provider rail**. The optional 44-DIP column starts with a Favorites
-     shortcut. The scrollable provider buttons have tooltips and support
-     two-character account badges such as `"EU"`. On narrow screens the
-     column becomes a horizontally scrolling top bar.
-  2. **Search and model list**. The header shows the provider scope and
-     model count. Click the search icon, press `/` or start typing to
-     search across all providers. Use the arrow keys to move the highlight,
-     Enter to select and Escape to close search. The list scrolls to the
-     highlighted row. Each row shows the model icon and capacity, with the
-     provider name added to distinguish duplicate names. A gold dot marks
-     favorites. Supply `OnToggleFavorite` to let users toggle the star on
-     hover or with the keyboard.
-  3. **Level, speed and permissions**. The level slot uses the first
-     available renderer in this order — `ExecutionModel.RenderLevel`,
-     `ExecutionOptions.RenderLevel`, then
-     `slider.BasicReasoningSlider`. Set `RenderLevel` to
-     `composer.ReasoningLevelRenderer()` for the capsule-style
-     `slider.ReasoningSlider` with Ultra highlighting and Fast or Ultrafast
-     particles. Both sliders use a 24-DIP track, 36-DIP hit box, 6-DIP gap
-     and 18-DIP label row. The slot reserves 60 DIP under a 24-DIP header
-     even for the automatic-reasoning card, keeping permissions in place
-     across model changes.
-
-     The 24-DIP Fast and Ultrafast header buttons are mutually exclusive.
-     Ultrafast uses `composer.UltrafastIcon()`. An enabled Standard tier
-     lets the user toggle off the active booster. Models with an empty tier
-     list can offer a binary Fast switch through `SupportsFast`.
-     On desktop, up to three permission modes use a single
-     `segmented.Segmented` row. Four or more modes, or narrow layouts,
-     use a two-column `ui.RadioGroup` grid.
-
-The host owns `ModelID`, `Effort`, `Speed`, and `Fast`. `DefaultEffort` is an
-optional hint for the host when initializing effort or adopting a different
-model. A host can validate the hint against `SupportedEfforts` and choose its
-own fallback if it is empty or unknown. The built-in sliders show a small dot
-under the default label when both levels are valid and the selection differs
-from the default. Changing the default leaves the selection intact.
-Pass `ExecutionOptions.Effort`
-(`prop.Text`: `prop.Str(...)` for a fixed value or a `func() string` getter for
-a live selection). An empty or unknown effort leaves the slider unselected. An
-empty effort catalog shows the automatic-reasoning card. For a persistent
-custom control, `RenderLevel` (`ExecutionLevelRenderer`, i.e.,
-`func(ui.Reader[*ExecutionLevelContext])`) receives a live reader over the
-current `ExecutionLevelContext` and stays mounted across effort, speed, and
-fast updates.
-
-For a model with a non-empty `SupportedSpeeds` list, the picker and panel use
-the first applicable choice in this order:
-
-1. The enabled tier named by `ExecutionOptions.Speed`.
-2. The first enabled Fast tier if `Fast` is true.
-3. The enabled tier named by `ExecutionModel.DefaultSpeed`.
-4. The first enabled tier in catalog order.
-
-Empty, unknown, and disabled IDs cannot select a tier. If no tier is enabled,
-the trigger has no speed icon or accessible speed suffix, and custom level
-renderers receive Standard visuals, an empty `SpeedID`, and
-`HasActiveSpeed == false`. Disabled booster pills remain unchecked and
-unavailable. A resolved Standard tier also uses neutral visuals, with
-`HasActiveSpeed == true` and its ID available to the level renderer. An empty
-tier list uses the binary `SupportsFast` and `Fast` contract.
-
-`DefaultSpeed` supplies a display fallback, and a host may also adopt a valid
-default into its own state. Rendering and fallback selection leave host values
-and callbacks untouched. A user action on a tier pill sends `OnSpeedChange`
-with the requested tier ID and `OnFastChange` with its boosted state when
-provided. The binary switch sends only `OnFastChange`. The host can adopt or
-decline those requests.
-
-For a standalone picker or panel, pass live getters directly on
-`ExecutionOptions` (`Providers`, `Models`, `Permissions`, `ProviderID`,
-`ModelID`, `Effort`, `Speed`, `Fast`, `PermissionID`). Wrap in `ui.DynamicOn`
-to switch between non-nil `*ExecutionState` owners. Update exported
-`ExecutionState` fields either by calling `SetOpen` / `SetQuery` directly, or
-by mutating `Open`, `Query`, or `ActiveProvider` directly and calling
-`Refresh()` (never assign a field first and then call its setter, which
-early-returns on equality).
-
-```go
-package composerexecutionexample
-
-import (
-	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/x/composer"
-	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/slider"
-)
-
-type Model struct {
-	Exec       composer.ExecutionState
-	ProviderID *ui.Signal[string]
-	ModelID    *ui.Signal[string]
-	Effort     *ui.Signal[string]
-	Speed      *ui.Signal[string]
-	PermID     *ui.Signal[string]
-}
-
-func NewModel() *Model {
-	return &Model{
-		ProviderID: ui.NewSignal("local"),
-		ModelID:    ui.NewSignal("general"),
-		Effort:     ui.NewSignal("medium"),
-		Speed:      ui.NewSignal("standard"),
-		PermID:     ui.NewSignal("ask"),
-	}
-}
-
-func (m *Model) View() {
-	providers := []composer.ExecutionProvider{
-		{ID: "local", Label: "Local", Icon: icons.Laptop()},
-		{ID: "remote", Label: "Remote", Icon: icons.Server()},
-		{ID: "cloud", Label: "Cloud", Badge: "EU", Icon: icons.Cloud()},
-	}
-	models := []composer.ExecutionModel{
-		{
-			ID:          "general",
-			Label:       "General",
-			ProviderID:  "local",
-			Provider:    "Local",
-			Meta:        "1M ctx",
-			Icon:        icons.Laptop(),
-			Favorite:    true,
-			RenderLevel: composer.ReasoningLevelRenderer(),
-			SupportedSpeeds: []composer.ExecutionSpeedMode{
-				{ID: "standard", Label: "Standard", Speed: slider.ReasoningSpeedStandard},
-				{ID: "fast", Label: "Fast", Icon: icons.Zap(), Speed: slider.ReasoningSpeedFast},
-				{ID: "ultrafast", Label: "Ultrafast", Icon: composer.UltrafastIcon(), Speed: slider.ReasoningSpeedUltrafast},
-			},
-			SupportedEfforts: []slider.ReasoningLevel{
-				{ID: "low", Label: "low"},
-				{ID: "medium", Label: "medium", ShortLabel: "med"},
-				{ID: "high", Label: "high"},
-				{ID: "xhigh", Label: "xhigh"},
-				{ID: "max", Label: "max"},
-				{ID: "ultra", Label: "ultra", Ultra: true},
-			},
-		},
-	}
-	perms := []composer.ExecutionPermission{
-		{ID: "read-only", Label: "Read-only", Icon: icons.Eye(), Tone: composer.PermissionToneMuted},
-		{ID: "ask", Label: "Ask before edits", ShortLabel: "Ask", Icon: icons.Shield()},
-		{ID: "auto-review", Label: "Auto Review", Icon: icons.ShieldCheck()},
-		{ID: "full-access", Label: "Full Access", ShortLabel: "Full", Icon: icons.ShieldAlert(), Tone: composer.PermissionToneWarning},
-	}
-	composer.ExecutionPicker(&m.Exec, composer.ExecutionOptions{
-		Providers:          func() []composer.ExecutionProvider { return providers },
-		ProviderID:         m.ProviderID.Get,
-		OnProviderChange:   m.ProviderID.Set,
-		Models:             func() []composer.ExecutionModel { return models },
-		ModelID:            m.ModelID.Get,
-		OnModelChange:      m.ModelID.Set,
-		Effort:             m.Effort.Get,
-		OnEffortChange:     m.Effort.Set,
-		Speed:              m.Speed.Get,
-		OnSpeedChange:      m.Speed.Set,
-		Permissions:        func() []composer.ExecutionPermission { return perms },
-		PermissionID:       m.PermID.Get,
-		OnPermissionChange: m.PermID.Set,
-	}).Key("session-execution")
-}
-```
-
+- **Session execution controls**. Set `Toolbar.Execution` to a
+  `modelpicker.Options` value to place a 28-DIP trigger before the context
+  ring. See [Model selector](model-selector.md) for provider filtering,
+  reasoning levels, speed tiers, permissions, and standalone panels.
 - **Context capacity ring**. Pass `Toolbar.Context.State` to mount the
-  28×28 `meter.ContextCapacity` control. Its detail popover wires `Read` and
-  compaction callbacks through `meter.ContextCapacityOptions` (matching
+  28×28 `contextmeter.ContextCapacity` control. Its detail popover wires `Read` and
+  compaction callbacks through `contextmeter.ContextCapacityOptions` (matching
   `ContextWindow`'s compaction contract). At 420 DIP or less, the toolbar
-  uses a compact `ExecutionPicker` trigger to keep controls in view.
+  uses a compact `modelpicker.Picker` trigger to keep controls in view.
 
 ## Input orchestration, master pause toggle, and batch progress cards
 

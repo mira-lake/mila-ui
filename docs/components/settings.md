@@ -239,7 +239,7 @@ page built directly on `ui/settings`.
 ## Automatic save and preference receipts
 
 `AutoSaveSwitch` (entry 128, `SettingSwitch-01`) composes `toggle.SwitchRow`
-with `status.PreferenceField[bool]` and `status.SaveFeedback`. Initialize a
+with `settings.PreferenceField[bool]` and `status.SaveFeedback`. Initialize a
 field once from the real host snapshot, including its original
 target/window/scope/source, field ID, `Known`, value and stored value. A field
 is owned by exactly that setting and window; create a new field for a different
@@ -255,7 +255,7 @@ settings.AutoSaveSwitch(&model.Preference, settings.AutoSaveSwitchOptions{
 })
 ```
 
-Keep the original `status.PreferenceRequest` from `OnSave`. Deliver the
+Keep the original `settings.PreferenceRequest` from `OnSave`. Deliver the
 receipt on the original window’s UI thread via `Window.Update` or
 `Context.Post`. `PreferenceField` notifies mounted views automatically when
 its state updates, including after a late receipt (call `model.Preference.Refresh()`

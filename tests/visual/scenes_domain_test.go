@@ -13,11 +13,12 @@ import (
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
+	"github.com/mira-lake/mila-ui/ui/meter"
 	"github.com/mira-lake/mila-ui/ui/prop"
-	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/composer"
-	"github.com/mira-lake/mila-ui/x/meter"
+	"github.com/mira-lake/mila-ui/x/contextmeter"
+	"github.com/mira-lake/mila-ui/x/modelpicker"
 	"github.com/mira-lake/mila-ui/x/quotapool"
 	"github.com/mira-lake/mila-ui/x/session"
 	"github.com/mira-lake/mila-ui/x/sidebar"
@@ -37,16 +38,16 @@ func meterQuotaPoolScene() visualScene {
 		width:  620,
 		height: 240,
 		build: func(t *testing.T) (func(), func(*testing.T, *testkit.Harness)) {
-			reserve := meter.ContextAmount{Known: true, Amount: 16000, Text: "16k"}
-			ctxSnap := meter.ContextSnapshot{
+			reserve := contextmeter.ContextAmount{Known: true, Amount: 16000, Text: "16k"}
+			ctxSnap := contextmeter.ContextSnapshot{
 				Readable:  true,
-				Used:      meter.ContextAmount{Known: true, Amount: 134000, Text: "134k"},
-				Window:    meter.ContextAmount{Known: true, Amount: 200000, Text: "200k"},
-				Remaining: meter.ContextAmount{Known: true, Amount: 50000, Text: "50k"},
+				Used:      contextmeter.ContextAmount{Known: true, Amount: 134000, Text: "134k"},
+				Window:    contextmeter.ContextAmount{Known: true, Amount: 200000, Text: "200k"},
+				Remaining: contextmeter.ContextAmount{Known: true, Amount: 50000, Text: "50k"},
 				Buffer:    &reserve,
 				Threshold: 0.8,
 			}
-			capState := meter.NewContextCapacityState(ctxSnap)
+			capState := contextmeter.NewContextCapacityState(ctxSnap)
 			t.Cleanup(capState.Dismiss)
 
 			elapsed5h := 42.0
@@ -72,7 +73,7 @@ func meterQuotaPoolScene() visualScene {
 
 			return func() {
 				ui.Row().Style(s.Width(s.Fill), s.Gap(theme.SpaceGroup), s.Align(s.Start)).Children(func() {
-					// Left column: x/meter capacity bars, reading, and context ring.
+					// Left column: ui/meter capacity bars, reading, and context ring.
 					ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(theme.SpaceControl)).Children(func() {
 						meter.CapacityBar(62, 100, meter.CapacityBarOptions{
 							Label:     prop.Str("Storage usage"),
@@ -88,10 +89,10 @@ func meterQuotaPoolScene() visualScene {
 							Bar:        meter.CapacityBarOptions{Size: meter.CapacityBarCompact, Reference: func() *float64 { return &refMark }},
 						})
 						ui.Row().Style(s.Gap(theme.SpaceControl), s.Align(s.Center)).Children(func() {
-							meter.ContextRing(capState.Snapshot)
-							meter.ContextPercent(capState.Snapshot)
+							contextmeter.ContextRing(capState.Snapshot)
+							contextmeter.ContextPercent(capState.Snapshot)
 							ui.Box().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
-								meter.ContextCapacityTrack(capState.Snapshot)
+								contextmeter.ContextCapacityTrack(capState.Snapshot)
 							})
 						})
 						ui.Row().Style(s.Gap(theme.SpaceControl), s.Align(s.Center)).Children(func() {
@@ -166,10 +167,10 @@ func composerShellScene() visualScene {
 			}
 			t.Cleanup(files.Close)
 
-			ctxState := meter.NewContextCapacityState(meter.ContextSnapshot{
+			ctxState := contextmeter.NewContextCapacityState(contextmeter.ContextSnapshot{
 				Readable: true,
-				Used:     meter.ContextAmount{Known: true, Amount: 68000, Text: "68k"},
-				Window:   meter.ContextAmount{Known: true, Amount: 200000, Text: "200k"},
+				Used:     contextmeter.ContextAmount{Known: true, Amount: 68000, Text: "68k"},
+				Window:   contextmeter.ContextAmount{Known: true, Amount: 200000, Text: "200k"},
 			})
 			t.Cleanup(ctxState.Dismiss)
 
@@ -189,17 +190,17 @@ func composerShellScene() visualScene {
 			modelID := ui.NewSignal("balanced")
 			effortID := ui.NewSignal("high")
 			permID := ui.NewSignal("auto")
-			providers := []composer.ExecutionProvider{{ID: "local", Label: "Local", Icon: icons.Cpu()}}
-			models := []composer.ExecutionModel{{
+			providers := []modelpicker.Provider{{ID: "local", Label: "Local", Icon: icons.Cpu()}}
+			models := []modelpicker.Model{{
 				ID:         "balanced",
 				Label:      "Balanced",
 				ProviderID: "local",
-				SupportedEfforts: []slider.ReasoningLevel{
+				SupportedEfforts: []modelpicker.Level{
 					{ID: "low", Label: "Low", ShortLabel: "Low"},
 					{ID: "high", Label: "High", ShortLabel: "High"},
 				},
 			}}
-			perms := []composer.ExecutionPermission{{ID: "auto", Label: "Auto"}}
+			perms := []modelpicker.Permission{{ID: "auto", Label: "Auto"}}
 
 			return func() {
 				composer.Composer(state, composer.Options{
@@ -227,14 +228,14 @@ func composerShellScene() visualScene {
 								{ID: "plan", Label: "Plan mode", ShortLabel: "Plan", Toggle: true, Pinnable: true, IsPlanMode: true},
 							}
 						},
-						Execution: composer.ExecutionOptions{
-							Providers:          func() []composer.ExecutionProvider { return providers },
-							Models:             func() []composer.ExecutionModel { return models },
+						Execution: modelpicker.Options{
+							Providers:          func() []modelpicker.Provider { return providers },
+							Models:             func() []modelpicker.Model { return models },
 							ModelID:            modelID.Get,
 							OnModelChange:      modelID.Set,
 							Effort:             effortID.Get,
 							OnEffortChange:     effortID.Set,
-							Permissions:        func() []composer.ExecutionPermission { return perms },
+							Permissions:        func() []modelpicker.Permission { return perms },
 							PermissionID:       permID.Get,
 							OnPermissionChange: permID.Set,
 						},

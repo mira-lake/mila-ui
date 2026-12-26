@@ -2,8 +2,8 @@
 package meterexamples
 
 import (
+	"github.com/mira-lake/mila-ui/ui/meter"
 	"github.com/mira-lake/mila-ui/ui/prop"
-	"github.com/mira-lake/mila-ui/x/meter"
 )
 
 // UsageMeter01 demonstrates a basic workspace storage usage meter.

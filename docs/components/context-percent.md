@@ -1,6 +1,6 @@
 # Context occupancy reading standard
 
-`ContextPercent` (in the experimental `github.com/mira-lake/mila-ui/x/meter`
+`ContextPercent` (in the experimental `github.com/mira-lake/mila-ui/x/contextmeter`
 package) is the shared, unboxed percentage reading used by the basic
 context panel, the advanced context window and the existing capacity-ring
 entry. Packages under `x/*` are experimental, are not covered by the stable
@@ -13,40 +13,40 @@ Example imports for this page:
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/x/meter"
+	"github.com/mira-lake/mila-ui/x/contextmeter"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 ```
 
-In a view, start with a host-supplied `initial` of type `meter.ContextSnapshot`.
+In a view, start with a host-supplied `initial` of type `contextmeter.ContextSnapshot`.
 Publish new observations with `snapshot.Set(next)` on the UI thread. The two
 readings and the companion label follow the same data and appearance.
 
 ```go
 snapshot := ui.NewSignalFunc(initial, nil)
 tokens := theme.TokensOf()
-meter.ContextPercent(snapshot.Get)
+contextmeter.ContextPercent(snapshot.Get)
 
-meter.ContextPercent(snapshot.Get).Style(
+contextmeter.ContextPercent(snapshot.Get).Style(
 	s.FontSize(func() float32 { return tokens.Get().Typography.Section }),
 	s.FontWeight(s.Semibold),
 )
 
 ui.Text("Context").Style(s.TextColor(func() s.Color {
-	return meter.ContextPercentColor(tokens.Get(), snapshot.Get())
+	return contextmeter.ContextPercentColor(tokens.Get(), snapshot.Get())
 }))
 ```
 
-`meter.ContextPercent` takes a `func() meter.ContextSnapshot` reader (such as a
-signal getter). `meter.ContextPercentColor(tok *theme.Tokens, v meter.ContextSnapshot)`
+`contextmeter.ContextPercent` takes a `func() contextmeter.ContextSnapshot` reader (such as a
+signal getter). `contextmeter.ContextPercentColor(tok *theme.Tokens, v contextmeter.ContextSnapshot)`
 takes resolved tokens and a concrete snapshot; pass `tokens.Get()` from
 `theme.TokensOf()` inside reactive closures to track theme changes, or pass
 `nil` to sample a non-reactive fallback snapshot of the active window's scoped
 tokens (or default Light tokens outside a window).
 
-`meter.ContextRatio(v meter.ContextSnapshot) (float64, bool)` returns the
+`contextmeter.ContextRatio(v contextmeter.ContextSnapshot) (float64, bool)` returns the
 unclamped `Used.Amount / Window.Amount` ratio (or `false` for unknown,
-non-finite, or invalid amounts). `meter.ContextRing(read func() meter.ContextSnapshot)`
+non-finite, or invalid amounts). `contextmeter.ContextRing(read func() contextmeter.ContextSnapshot)`
 draws the companion decorative capacity ring with its fill clamped to one turn
 (dashed neutral track for unknown capacity, continuous unfilled track for a
 known zero); it owns no input or accessibility label, leaving semantics to the
@@ -93,8 +93,8 @@ from authoritative snapshot updates and business execution.
 `Context-01` also contains `ContextCapacity`, the quiet ring/readout trigger
 that opens the anchored capacity summary. Keep one `ContextCapacityState` on the
 original host object, even while hidden. Initialize it with
-`meter.NewContextCapacityState(initial)` before mounting
-`meter.ContextCapacity(state, options)`. Passing a nil state returns an empty
+`contextmeter.NewContextCapacityState(initial)` before mounting
+`contextmeter.ContextCapacity(state, options)`. Passing a nil state returns an empty
 `ui.Element{}`; wrap owner or structural option switches in `ui.DynamicOn`.
 
 Call `state.Update(expected, next)` on the owning UI thread to publish a new
@@ -167,7 +167,7 @@ a specific unavailable notice. Over-window usage has one concrete notice, never
 an ambiguous unknown fallback. Trustworthy comparable category estimates may
 still be shown when Used is unknown and Window is known. Their common
 denominator is Window; they are not stretched to the observed total. Invalid
-comparable compositions retain `status.CompositionTrack`'s (in `ui/status`) strict fallback, rather
+comparable compositions retain `meter.CompositionTrack`'s (in `ui/meter`) strict fallback, rather
 than being normalized to fit.
 
 Transparent category colors use the shared `UsageColor` sequence. Expanded
@@ -184,4 +184,4 @@ from native occupancy for the related ContextUsage/ContextWindow compositions.
 It never substitutes an estimated sum for this component's native Used/Window
 percentage. See [independent readable composition](context-window.md#independent-readable-composition).
 
-[Implementation](../../x/meter)
+[Implementation](../../x/contextmeter)

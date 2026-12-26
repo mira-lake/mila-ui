@@ -10,11 +10,11 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
-	"github.com/mira-lake/mila-ui/ui/checklist"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/progressring"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/todo"
 )
 
 func TestExpandableCardIndependentActionsKeysAndRetainedEditor(t *testing.T) {
@@ -251,17 +251,17 @@ func BenchmarkExpandableCardToggle(b *testing.B) {
 
 func TestExpandableCardFoldStopsHiddenBodySpinner(t *testing.T) {
 	open := ui.NewSignal(true)
-	items := []checklist.TodoItem{
-		{ID: "run", Title: "Running step", Status: checklist.TodoInProgress},
+	items := []todo.Item{
+		{ID: "run", Title: "Running step", Status: todo.InProgress},
 	}
 	h := testkit.New(t, func() {
 		card.ExpandableCard(open, card.ExpandableCardOptions{Title: prop.Str("Plan")}, func() {
-			checklist.TodoList(items, checklist.TodoOptions{Title: prop.Str("Steps")})
+			todo.List(items, todo.Options{Title: prop.Str("Steps")})
 		})
 	}, testkit.WithSize(360, 220), testkit.WithMode(theme.AppearanceDark))
 	tt := h.Tester
 	if !tt.FrameRequested() && tt.Timers() == 0 {
-		t.Fatal("open card with running TodoList did not schedule spinner frames")
+		t.Fatal("open card with running todo.List did not schedule spinner frames")
 	}
 	open.Set(false)
 	tt.Frame()
@@ -270,7 +270,7 @@ func TestExpandableCardFoldStopsHiddenBodySpinner(t *testing.T) {
 		t.Fatalf("folded card retained running body spinner while task stayed in progress: req=%v timers=%d", tt.FrameRequested(), tt.Timers())
 	}
 	if _, ok := tt.AccessByRole(ui.RoleList, "Steps"); ok {
-		t.Fatal("folded card still mounted TodoList rows")
+		t.Fatal("folded card still mounted todo.List rows")
 	}
 }
 

@@ -228,7 +228,7 @@ threadpanel.GitPanel(&state.Git, data, threadpanel.GitOptions{
 }).Key("thread-git").Style(style.Width(360))`, "examples/threadinfo/threadinfo.go", true
 	case "ThreadInfo-03":
 		return `// Retain state.Changes per panel and publish revision-stamped snapshots through data.
-threadpanel.ChangesPanel(&state.Changes, data, threadpanel.ChangesOptions{
+changespanel.Panel(&state.Changes, data, changespanel.Options{
 	Width:             360,
 	Prefs:             &prefs.Changes,
 	OnPrefsChange:     saveChangesPrefs,
@@ -245,7 +245,7 @@ threadpanel.ChangesPanel(&state.Changes, data, threadpanel.ChangesOptions{
 	OnSendNotes:       sendNotesToChat,
 	OnOpenInWorkspace: openFile,
 	OnOpenExternal:    revealFile,
-}).Key("thread-changes").Style(style.Width(360))`, "examples/threadinfo/threadinfo.go", true
+}).Key("thread-changes").Style(style.Width(360))`, "examples/changespanel/changespanel.go", true
 	case "ThreadInfo-04":
 		return `// Retain state.Artifacts per panel and call Reset on cleanup.
 ui.OnCleanup(state.Artifacts.Reset)
@@ -265,7 +265,7 @@ slot.Children(func() {
 	width := ui.NewMemo(func() float32 {
 		return min(float32(760), max(float32(380), size.Get().Width-24))
 	})
-	threadpanel.FilesPanel(&state.Files, data, threadpanel.FilesOptions{
+	filepanel.Panel(&state.Files, data, filepanel.Options{
 		Prefs:         &prefs.Files,
 		OnPrefsChange: saveFilesPrefs,
 		ReadOnly:      prop.False,
@@ -278,7 +278,7 @@ slot.Children(func() {
 		OnSave:        saveFile,
 		OnLink:        openLink,
 	}).Key("thread-files").Style(style.Width(width.Get))
-})`, "examples/threadinfo/threadinfo.go", true
+})`, "examples/filepanel/filepanel.go", true
 	case "ThreadInfo-06":
 		return `// Retain state.Collaboration per panel and call Reset on cleanup.
 ui.OnCleanup(state.Collaboration.Reset)
@@ -519,14 +519,14 @@ ui.Watch(func() schedule {
 	})
 })`, "examples/timer/controls.go", true
 	case "TodoList-01":
-		return `// Keep todoPopup (*checklist.TodoState) on the window model and call todoPopup.Dismiss() to close the popover.
-checklist.TodoPopover(todoPopup, []checklist.TodoItem{
-	{ID: "inspect", Title: "Inspect the current interface", ActiveTitle: "Inspecting the current interface", Status: checklist.TodoCompleted},
-	{ID: "layout", Title: "Adjust layout and spacing", ActiveTitle: "Adjusting layout and spacing", Status: checklist.TodoInProgress},
-	{ID: "keyboard", Title: "Verify keyboard interactions", ActiveTitle: "Verifying keyboard interactions", Status: checklist.TodoPending},
-	{ID: "verify", Title: "Run regression checks", ActiveTitle: "Running regression checks", Status: checklist.TodoPending},
-	{ID: "deliver", Title: "Prepare delivery notes", ActiveTitle: "Preparing delivery notes", Status: checklist.TodoPending},
-}, checklist.TodoOptions{Loading: prop.Flag(false)})`, "examples/todo/todo.go", true
+		return `// Keep todoPopup (*todo.State) on the window model and call todoPopup.Dismiss() to close the popover.
+todo.Popover(todoPopup, []todo.Item{
+	{ID: "inspect", Title: "Inspect the current interface", ActiveTitle: "Inspecting the current interface", Status: todo.Completed},
+	{ID: "layout", Title: "Adjust layout and spacing", ActiveTitle: "Adjusting layout and spacing", Status: todo.InProgress},
+	{ID: "keyboard", Title: "Verify keyboard interactions", ActiveTitle: "Verifying keyboard interactions", Status: todo.Pending},
+	{ID: "verify", Title: "Run regression checks", ActiveTitle: "Running regression checks", Status: todo.Pending},
+	{ID: "deliver", Title: "Prepare delivery notes", ActiveTitle: "Preparing delivery notes", Status: todo.Pending},
+}, todo.Options{Loading: prop.Flag(false)})`, "examples/todo/todo.go", true
 	case "ToggleGroup-01":
 		return `// Initialize each *ui.Signal[bool] field on the owning model with ui.NewSignal.
 items := []button.ToggleItem{
@@ -727,37 +727,37 @@ treetable.TreeTable(model, columns, renderResourceCell, treetable.Options{
 }).Style(style.Height(480))
 // Use model.CheckedLeafIDs() for known totals and model.PendingBranchIDs() to disclose unloaded branches.`, "examples/treetable/treetable.go", true
 	case "TurnChanges-01":
-		return `// Retain model.Summary (diffviewer.TurnChangesState; zero value starts collapsed)
+		return `// Retain model.Summary (turnchanges.State; zero value starts collapsed)
 // and model.InlineDiff (*editor.DiffState) per turn outside View.
-files := []diffviewer.FileChange{
+files := []turnchanges.FileChange{
 	{
-		ID:    "turn_changes.go",
-		Path:  "ui/diffviewer/turn_changes.go",
-		Kind:  diffviewer.FileAdded,
+		ID:    "card.go",
+		Path:  "x/turnchanges/card.go",
+		Kind:  turnchanges.FileAdded,
 		Stats: diffviewer.DiffCounts{Added: 12, Deleted: 0, Status: diffviewer.StatsComplete},
 		Diff:  model.InlineDiff,
 	},
 	{
 		ID:    "viewer.go",
 		Path:  "ui/diffviewer/viewer.go",
-		Kind:  diffviewer.FileModified,
+		Kind:  turnchanges.FileModified,
 		Stats: diffviewer.DiffCounts{Added: 3, Deleted: 1, Status: diffviewer.StatsComplete},
 	},
 	{
-		ID:    "turn_changes_path.go",
-		Path:  "ui/diffviewer/turn_changes_path.go",
-		Kind:  diffviewer.FileModified,
+		ID:    "row.go",
+		Path:  "x/turnchanges/row.go",
+		Kind:  turnchanges.FileModified,
 		Stats: diffviewer.DiffCounts{Added: 8, Deleted: 2, Status: diffviewer.StatsComplete},
 	},
 	{
-		ID:    "diff-viewer.md",
-		Path:  "docs/components/diff-viewer.md",
-		Kind:  diffviewer.FileModified,
+		ID:    "turn-changes.md",
+		Path:  "docs/components/turn-changes.md",
+		Kind:  turnchanges.FileModified,
 		Stats: diffviewer.DiffCounts{Added: 4, Deleted: 0, Status: diffviewer.StatsComplete},
 	},
 }
 
-diffviewer.TurnChanges(&model.Summary, files, diffviewer.TurnChangesOptions{
+turnchanges.Card(&model.Summary, files, turnchanges.Options{
 	VisibleLimit:  5,
 	HideFileIcons: false,
 	BadgeTint:     theme.Tint{},

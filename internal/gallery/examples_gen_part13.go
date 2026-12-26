@@ -303,7 +303,7 @@ ui.Column().Key("assistant-reply").Style(style.Width(style.Fill), style.MinWidth
 	})
 })`, "examples/speechbubble/speechbubble.go", true
 	case "SpeechBubble-05":
-		return `text := "/review Please run $visual-review on @ui/speechbubble/inlinetag.go and @internal/gallery/ to check baseline alignment and themes, compare line height against [Image #1], and verify edge cases in [Paste #1]."
+		return `text := "/review Please run $visual-review on @x/speechbubble/inlinetag.go and @internal/gallery/ to check baseline alignment and themes, compare line height against [Image #1], and verify edge cases in [Paste #1]."
 speechbubble.Bubble(speechbubble.Options{
 	Text:          prop.Str(text),
 	Metadata:      prop.Str("Turn 73"),
@@ -314,10 +314,10 @@ speechbubble.Bubble(speechbubble.Options{
 	InlineTags: []speechbubble.InlineTag{
 		{ID: "cmd-review", Start: 0, End: 7, Kind: speechbubble.TagCommand, Detail: "Slash command · start code and visual review"},
 		{ID: "skill-visual", Start: 19, End: 33, Kind: speechbubble.TagSkill, Detail: "Reusable skill · inspect layout hierarchy, contrast and baseline alignment"},
-		{ID: "ref-file", Start: 37, End: 66, Kind: speechbubble.TagReference, Detail: "Repository file · ui/speechbubble/inlinetag.go"},
-		{ID: "ref-dir", Start: 71, End: 89, Kind: speechbubble.TagReference, Detail: "Repository directory · internal/gallery/"},
-		{ID: "att-image", Start: 158, End: 168, Kind: speechbubble.TagAttachment, Detail: "Screenshot · 1440×900 · 184 KB PNG"},
-		{ID: "att-paste", Start: 195, End: 205, Kind: speechbubble.TagAttachment, Detail: "Pasted snippet · 42-line edge-case checklist"},
+		{ID: "ref-file", Start: 37, End: 65, Kind: speechbubble.TagReference, Detail: "Repository file · x/speechbubble/inlinetag.go"},
+		{ID: "ref-dir", Start: 70, End: 88, Kind: speechbubble.TagReference, Detail: "Repository directory · internal/gallery/"},
+		{ID: "att-image", Start: 157, End: 167, Kind: speechbubble.TagAttachment, Detail: "Screenshot · 1440×900 · 184 KB PNG"},
+		{ID: "att-paste", Start: 194, End: 204, Kind: speechbubble.TagAttachment, Detail: "Pasted snippet · 42-line edge-case checklist"},
 	},
 	OnInlineTagClick: func(tag speechbubble.InlineTag) {
 		handleInlineTag(tag)
@@ -449,18 +449,18 @@ spoiler.Text(&model.Value, "The unopened letter was written by her future self."
 	})
 })`, "examples/descriptions/descriptions.go", true
 	case "StatusBar-01":
-		return `// Retain one status.BarInspection per window or group to share legend spotlighting.
-counts := status.CountBarSegments(segments, nil)
-uptimePct := float64(counts[status.BarOperational]) / float64(max(1, len(segments))) * 100
+		return `// Retain one statusbar.Inspection per window or group to share legend spotlighting.
+counts := statusbar.CountSegments(segments, nil)
+uptimePct := float64(counts[statusbar.Operational]) / float64(max(1, len(segments))) * 100
 ui.Text(fmt.Sprintf("%.1f%% uptime", uptimePct)).Style(style.FontFeatures("tnum"))
-status.Bar(segments, status.BarOptions{
+statusbar.Bar(segments, statusbar.Options{
 	Label:      prop.Str("API Gateway"),
 	StartLabel: prop.Str("90d ago"),
 	EndLabel:   prop.Str("Today"),
 	ShowLegend: true,
 	ShowCounts: true,
 	Inspection: inspection,
-})`, "examples/status/status.go", true
+})`, "examples/statusbar/statusbar.go", true
 	case "StatusIndicator-01":
 		return `// Current task status
 status.Indicator(func() status.State { return status.Unknown }, status.StatusIndicatorOptions{

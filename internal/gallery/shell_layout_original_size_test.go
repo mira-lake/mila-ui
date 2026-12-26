@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/split"
+	"github.com/mira-lake/mila-ui/x/shell"
 )
 
 func TestShellLayoutOriginalSize(t *testing.T) {
@@ -106,23 +106,29 @@ func TestShellLayoutOriginalSize(t *testing.T) {
 		if hasRail != (width >= 760) || !tt.HasText(fmt.Sprintf("%d × 844 DIP", width)) {
 			t.Fatalf("divider or viewport readout at %v DIP: divider=%v", width, hasRail)
 		}
+		for _, label := range []string{"Minimize", "Maximize", "Close"} {
+			btn, ok := tt.AccessByRole(ui.RoleButton, label)
+			if !ok || btn.Offscreen || btn.Disabled || btn.Bounds.X+btn.Bounds.W > float32(width) {
+				t.Fatalf("caption button %q missing or clipped at %d DIP: ok=%v %+v", label, width, ok, btn)
+			}
+		}
 	}
 	clickOriginalSize(t, tt, layoutCopy("en", "ToggleA"))
-	if split.WorkbenchPane(d.NarrowPane.Peek()) != split.WorkbenchNavigation || !navVisible() {
+	if shell.Pane(d.NarrowPane.Peek()) != shell.PaneNavigation || !navVisible() {
 		t.Fatal("the compact navigation control did not open navigation")
 	}
 	clickOriginalSize(t, tt, toolTabs[1])
-	if split.WorkbenchPane(d.NarrowPane.Peek()) != split.WorkbenchTool || !tt.HasText(toolBodies[1]) {
+	if shell.Pane(d.NarrowPane.Peek()) != shell.PaneTool || !tt.HasText(toolBodies[1]) {
 		t.Fatal("the compact tool control did not open the second inspector panel")
 	}
 	clickOriginalSize(t, tt, layoutCopy("en", "ToggleCards"))
-	if split.WorkbenchPane(d.NarrowPane.Peek()) != split.WorkbenchConversation || !tt.HasText(overlayLabel) || !tt.HasText(convLabel) {
+	if shell.Pane(d.NarrowPane.Peek()) != shell.PaneConversation || !tt.HasText(overlayLabel) || !tt.HasText(convLabel) {
 		t.Fatal("the compact floating panel control did not show floating panel over conversation")
 	}
 	conv, okConv := tt.AccessByRole(ui.RoleText, convLabel)
 	overlay, okOverlay := tt.AccessByRole(ui.RoleText, overlayLabel)
-	if !okConv || !okOverlay || conv.Offscreen || overlay.Offscreen || conv.Bounds.Y < overlay.Bounds.Y+overlay.Bounds.H {
-		t.Fatalf("conversation should remain below the floating panel: %v %v", conv, overlay)
+	if !okConv || !okOverlay || conv.Offscreen || overlay.Offscreen || overlay.Bounds.Y < conv.Bounds.Y+conv.Bounds.H {
+		t.Fatalf("floating panel should clear the top-aligned conversation label: conv=%v overlay=%v", conv, overlay)
 	}
 	tt.Key(0, ui.KeyEscape)
 	if s.Browser.OriginalSizeOpen || !tt.Focused("Original-size preview") || !tt.HasText(overlayLabel) {

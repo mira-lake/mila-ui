@@ -15,7 +15,7 @@ import (
 const defaultWindowCaptionIconSize float32 = 13
 
 // WindowControlsOptions configures standard desktop window caption controls
-// (Minimize, Maximize/Restore, Close) for frameless ShellLayout headers.
+// (Minimize, Maximize/Restore, Close) for frameless window title bars.
 // Leaving a callback nil disables its corresponding button cleanly.
 type WindowControlsOptions struct {
 	// ButtonWidth overrides each caption button width in DIPs. Zero uses 46 DIP.

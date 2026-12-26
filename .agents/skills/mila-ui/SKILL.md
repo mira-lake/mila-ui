@@ -39,7 +39,7 @@ See [references/theme-and-tokens.md](references/theme-and-tokens.md) and the `ui
 | Content-sized modal task or form | `surface.Dialog` | Explicit submit/cancel; host validates |
 | Destructive or irreversible confirm | `surface.AlertDialog` | Backdrop stays open; cancel `AutoFocus` |
 | Window-edge inspector or multi-step sheet | `surface.Drawer` | Left/right edge (`DrawerLeft` / `DrawerRight`) |
-| Collapsible push or persistent edge overlay panel | `motion.PanelReveal` (`PanelReveal-01`) | Four physical edges, retained state, shared with `split.ShellLayout` |
+| Collapsible push or persistent edge overlay panel | `motion.PanelReveal` (`PanelReveal-01`) | Four physical edges, retained state, shared with `shell.Layout` (`x/shell`) |
 | Interactive hexagonal honeycomb surface backdrop | `backdrop.Hexagon` (`Backdrop-01`) | Zero idle frames, single-cell hover glow with 1s fade, optional perimeter falloff |
 
 ### Inputs & Choices ([patterns-forms.md](references/patterns-forms.md))
@@ -68,7 +68,7 @@ See [references/theme-and-tokens.md](references/theme-and-tokens.md) and the `ui
 | User-reordered short priority sequence | `reorderlist.List` / `Groups` | Grip drag + keyboard reorder; `MoveSlice` |
 | Drag across rows of tiles, or drag just a card header | `reorderlist.Grid` / `reorderlist.HandleHeader` | Bounded grid, stable IDs, host applies `MoveSlice` |
 | Full-width details under a sortable table row | `table.DetailTable` | Retain keys in `*ui.Set[string]`. Set `FitContent` for short lists in a scrolling page |
-| Observed vs forecast total, elapsed tick, reset time | `meter.CapacityBar` / `meter.ReadingRow` (`x/meter`) | Use `Projection` for totals, `Comparison` for an open shared scale, `Reference` for a tick, `Meta` for times |
+| Observed vs forecast total, elapsed tick, reset time | `meter.CapacityBar` / `meter.ReadingRow` (`ui/meter`) | Use `Projection` for totals, `Comparison` for an open shared scale, `Reference` for a tick, `Meta` for times |
 | Variable-length headings above aligned bars | `meter.ReadingRow` + `meter.CapacityLegend` | Set `Stacked` and share `ValueWidth` across rows |
 | One prominent value with a label and note | `descriptions.Statistic` | Supply formatted text. Use `ValueEnd` for trailing alignment |
 | Tinted icon or initials | `badge.PresenceAvatar` | Set `AvatarTile` and `TileTint`. Presence is optional |
@@ -83,28 +83,31 @@ See [references/theme-and-tokens.md](references/theme-and-tokens.md) and the `ui
 | --- | --- | --- |
 | Read-only syntax-highlighted snippet/log | `codeblock.CodeBlock` | Scoped `CodeStyle`; `FollowOutput` for tails |
 | Editable buffer, gutter, find, folding | `codeeditor.CodeEditor` | Host owns `editor.State` & `FileDocument` |
-| Side-by-side / unified code diff | `diffviewer.DiffViewer` / `DiffStats` | Host owns `editor.DiffState` and buffers |
+| Side-by-side / unified code diff | `diffviewer.DiffViewer` / `ReadOnlyPreview` / `DiffStats` | Host owns `editor.DiffState` and buffers |
+| End-of-turn file change summary | `turnchanges.Card` (`x/turnchanges`, `TurnChanges-01`) | Retain `turnchanges.State`; inline read-only diff previews |
 | Inline prose word/grapheme diff | `textdiff.Compare` + `textdiff.View` | Compare once; render immutable snapshot |
 | Streaming or long Markdown document | `markdown.Reader` | `Streaming` / `Paused` flags; no hidden I/O |
 | Hybrid rich-text & raw-source Markdown editor | `markdowneditor.MarkdownEditor` (`MarkdownEditor-01`–`02`) | Retain `markdowneditor.State`; call `State.Dismiss()`; byte-exact until edited |
 | Global scroll reading progress (bar, ring, or wrapped scroll) | `scrollprogress.Scroll` / `Bar` / `Ring` | Four-edge `Bar` (`Top`/`Bottom`/`Right`/`Left`, optional `Scrub`), compact `Ring`, and `HideScrollbar` wrapper |
 | Before/after viewport comparison or curtain-wipe switch | `compare.Compare` / `Wipe` | Bind a `*ui.Signal[float64]` in `[0,1]` for `Compare`. `SurfaceDrag` or `HandleOnly` controls dragging. `Wipe` switches `Before`/`After` with a pure sweep hairline |
-| Chat input, queue, attachments, model/goal | `composer.Composer` + `sendbutton.Button` (`x/composer`, `x/sendbutton`) | Retain `composer.State`; host runs requests |
-| Tool invocation or grouped execution stage | `card.ToolCall` / `card.ToolGroup` | Share `NameWidth` across sibling rows |
-| Live activity indicator or status bar | `working.Bar` / `Activity` (`x/working`) | Truthful host `ExecutionState`; no timers |
-| Token budget & compaction trigger | `meter.ContextPercent` / `ContextWindow` (`x/meter`) | Observed counts only; host runs compaction |
+| Chat input, queue, attachments | `composer.Composer` + `sendbutton.Button` (`x/composer`, `x/sendbutton`) | Retain `composer.State`; host runs requests |
+| Tool invocation or grouped execution stage | `toolcall.ToolCall` / `toolcall.Group` (`x/toolcall`) | Share `NameWidth` across sibling rows |
+| Session model and reasoning controls | `modelpicker.Picker` / `modelpicker.Panel` (`x/modelpicker`) | Retain one `modelpicker.State` per control |
+| Goal status and actions | `goal.Popover` (`x/goal`) | Retain `goal.State` and supply live status |
+| Live activity indicator or status bar | `working.Bar` / `Activity` (`x/working`) | Truthful host `working.ExecutionState`; no timers |
+| Token budget & compaction trigger | `contextmeter.ContextPercent` / `contextmeter.ContextWindow` (`x/contextmeter`) | Observed counts only; host runs compaction |
 | Multi-provider quota rail & detail card | `quotapool.Rail` / `Indicator` (`x/quotapool`) | Retain `RailState`; call `RailState.Dismiss()` or `RailState.Reset()` |
-| Discrete service uptime history bar & legend | `status.Bar` / `BarLegend` (`StatusBar-01`) | Share `*status.BarInspection` for bidirectional legend spotlighting; stable segment `ID` enables in-place color updates |
+| Discrete service uptime history bar & legend | `statusbar.Bar` / `Legend` (`ui/statusbar`, `StatusBar-01`) | Share `*statusbar.Inspection` for bidirectional legend spotlighting; stable segment `ID` enables in-place color updates |
 | Collapsible multi-machine service status overview | `machineview.View` (`x/machineview`, `MachineView-01`) | Retain `machineview.State`; collapsed rows synthesize worst-case rollup bars with affected-service tooltips |
-| Workspace & session inspector panels, canvas, and companion pane | `threadpanel.Overview` / `FilesPanel` / `ChangesPanel` / `GitPanel` / `ArtifactsPanel` / `CollaborationPanel` / `LaunchCanvas` (`x/threadpanel`, `ThreadInfo-01..06`) | Host owns per-panel `*State`; call `Reset()` to clear transient mount state on `FilesState`, `FileViewState`, `GitState`, `ArtifactsState`, `ArtifactViewState`, `CollaborationState`, and `LaunchState` |
+| Workspace & session inspector panels, diff/file editors, and session canvases | `threadpanel.Overview` / `GitPanel` / `ArtifactsPanel` / `CollaborationPanel` (`x/threadpanel`), `filepanel.Panel` / `View` (`x/filepanel`), `changespanel.Panel` / `DiffView` (`x/changespanel`), `sessioncanvas.Canvas` / `ListCanvas` / `LaunchCanvas` / `CompanionPane` (`x/sessioncanvas`) (`ThreadInfo-01..06`) | Host owns per-panel `*State`; call `Reset()` to clear transient mount state (`filepanel.State`, `filepanel.ViewState`, `threadpanel.GitState`, `threadpanel.ArtifactsState`, `threadpanel.ArtifactViewState`, `threadpanel.CollaborationState`, `sessioncanvas.LaunchState`) and `DismissTransient()` on `sessioncanvas.State`, `CompanionState`, `CachePolicyState` |
 
 ## 3. State, identity and appearance
 
 1. **Zero-value `Options` structs & `ui/prop` aliases**: Use keyed struct literals (`pkg.Options{...}`). Optional reactive fields use `ui/prop` aliases (`prop.Text`, `prop.Bool`, `prop.Int`, `prop.Float32`, `prop.Float64`) with static helpers (`prop.Str`, `prop.True`, `prop.False`, `prop.Flag`, `prop.IntVal`, `prop.Float32Val`, `prop.Float64Val`) or direct `sig.Get` readers. Omitted fields resolve to documented defaults or disable optional behavior.
 2. **Host-owned `State` & explicit lifecycle verbs (`Close()`, `Dismiss()`, `Reset()`)**: Store mutable `State` on the window/object model—never in build closures. All lifecycle methods are nil-safe and idempotent:
-   - **`Close()` (permanent disposal, not reusable)**: Call on retirement for every resource/terminal owner (`codeeditor.FileDocument`, `composer.State`, `dropzone.State`, `pathpicker.State`, `sidebar.ArchivedSessionsState`, `status.PreferenceField[T]`, `treetable.State`). Closed owners reject subsequent mounts and mutations.
-   - **`Dismiss()` (close transient UI, reusable)**: Call to close popovers, menus, panels, or lightboxes without retiring the owner (`card.ToolGroupState`, `checklist.TodoState`, `colorpicker.State`, `composer.ExecutionState`, `composer.GoalState`, `filter.State`, `floatingpanel.State`, `hovercard.Scope`, `iconpicker.State`, `imageviewer.State`, `markdown.ImagePreview`, `markdowneditor.State`, `menu.ActionMenuState`, `meter.ContextCapacityState`, `quotapool.RailState`, `taskmonitor.State`, `toolbar.State`).
-   - **`Reset()` (clear transient state/timers/caches, reusable)**: Call to detach mounts, stop transient timers/animations, or clear cached batches while keeping the state reusable (`imageviewer.State`, `keybindings.State`, `markdown.FocusRailState`, `markdown.State`, `quotapool.RailState`, `searchresults.State`, `shortcut.RecorderState`, `sidebar.WorkspaceFilterState`, `spoiler.State`, `tableofcontents.State`, `threadpanel.ArtifactViewState`, `threadpanel.ArtifactsState`, `threadpanel.CollaborationState`, `threadpanel.FileViewState`, `threadpanel.FilesState`, `threadpanel.GitState`, `threadpanel.LaunchState`, `undobutton.State`).
+   - **`Close()` (permanent disposal, not reusable)**: Call on retirement for every resource/terminal owner (`codeeditor.FileDocument`, `composer.State`, `dropzone.State`, `pathpicker.State`, `settings.PreferenceField[T]`, `sidebar.ArchivedSessionsState`, `treetable.State`). Closed owners reject subsequent mounts and mutations.
+   - **`Dismiss()` (close transient UI, reusable)**: Call to close popovers, menus, panels, or lightboxes without retiring the owner (`colorpicker.State`, `modelpicker.State`, `goal.State`, `filter.State`, `floatingpanel.State`, `hovercard.Scope`, `iconpicker.State`, `imageviewer.State`, `markdowneditor.State`, `menu.ActionMenuState`, `contextmeter.ContextCapacityState`, `quotapool.RailState`, `taskmonitor.State`, `todo.State`, `toolbar.State`, `toolcall.GroupState`).
+   - **`Reset()` (clear transient state/timers/caches, reusable)**: Call to detach mounts, stop transient timers/animations, or clear cached batches while keeping the state reusable (`filepanel.State`, `filepanel.ViewState`, `imageviewer.State`, `keybindings.State`, `markdown.FocusRailState`, `markdown.State`, `quotapool.RailState`, `searchresults.State`, `sessioncanvas.LaunchState`, `shortcut.RecorderState`, `sidebar.WorkspaceFilterState`, `spoiler.State`, `tableofcontents.State`, `threadpanel.ArtifactViewState`, `threadpanel.ArtifactsState`, `threadpanel.CollaborationState`, `threadpanel.GitState`, `undobutton.State`).
 3. Bind the window appearance with `theme.AdoptAppearance(app)`. Resolve the current scope in bindings with `theme.TokensOf().Get()` or use `theme.Style`, `theme.Color` and `theme.TextRoleStyle`.
 4. Use stable keys in keyed collections and keep input signals on the owning model. Read signals with `Get()` in reactive bindings and `Peek()` for a one-time sample in a handler. Assign updates with `Set(value)`.
 5. Keep I/O, persistence and cancellation in the host. Post asynchronous results with `Window.Update`. Check `ui.Element.Valid()` before using a retained element after a deferred boundary.

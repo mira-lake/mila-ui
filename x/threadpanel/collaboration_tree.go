@@ -212,7 +212,7 @@ func buildCollabListLive(
 		live.contextRows = make([]collabRowStructKey, 0, len(shown))
 		for _, item := range shown {
 			m := d.Members[item.Index]
-			isCurrent := CollabRelation(item.Relation) == CollabRelationCurrent || (filtered.CurrentID != "" && m.ID == filtered.CurrentID)
+			isCurrent := session.CollabRelation(item.Relation) == session.CollabRelationCurrent || (filtered.CurrentID != "" && m.ID == filtered.CurrentID)
 			st := ownCollabStatus(m)
 			sk := makeCollabRowStructKey(item, m.ID, collabLeadingNone, o)
 			live.contextRows = append(live.contextRows, sk)

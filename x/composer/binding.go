@@ -8,13 +8,13 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
+	"github.com/mira-lake/mila-ui/internal/uishared/composerface"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/imageviewer"
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/recorder"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -38,101 +38,6 @@ func (st *State) queueChanged() {
 		st.queueChanges.Set(st.queueChanges.Peek() + 1)
 	}
 	st.Refresh()
-}
-
-type hostGate struct {
-	host            ui.Element
-	probe           ui.Element
-	syncProbe       ui.Element
-	tokens          ui.Reader[*theme.Tokens]
-	dir             ui.Reader[ui.Direction]
-	rtl             ui.Reader[bool]
-	reduced         ui.Reader[bool]
-	visible, hidden ui.Reader[bool]
-	disabled        ui.Reader[bool]
-	unavailable     ui.Reader[bool]
-	seen, alive     bool
-}
-
-// observeHostGate tracks native theme overrides, scoped reduced motion,
-// visibility, and passive disabled state on host without touching host's own
-// Disabled binding. A newly mounted host can receive focus before the first
-// layout; once visible, collapsing it retires transient controls.
-func observeHostGate(host ui.Element) *hostGate {
-	g := observeElementGate(host, true)
-	g.reduced = motion.Reduced()
-	return g
-}
-
-func observeElementGate(host ui.Element, withEnv bool) *hostGate {
-	c := ui.Current()
-	g := &hostGate{
-		host:    host,
-		hidden:  c.WindowHidden(),
-		visible: host.InView(ui.InViewOptions{}),
-		alive:   true,
-	}
-	if withEnv {
-		dir := mount.WatchDirection(c, host)
-		g.dir = dir
-		g.rtl = ui.NewMemo(func() bool { return dir.Get() == ui.RightToLeft })
-		g.tokens = paintutil.ObserveTheme(host)
-	}
-	probe, ok := paintutil.PassiveLeaf(host, paintutil.WatchDisabledStyle)
-	g.probe = probe
-	g.syncProbe = paintutil.DisabledProbe(host)
-	if ok {
-		size := probe.Size()
-		g.disabled = ui.NewMemo(func() bool {
-			return size.Get().Width > 0
-		})
-	} else {
-		g.disabled = readers.FlagOf(prop.False)
-	}
-	ui.OnCleanup(func() {
-		g.alive = false
-		g.host = ui.Element{}
-		g.probe = ui.Element{}
-		g.syncProbe = ui.Element{}
-	})
-	g.unavailable = ui.NewMemo(func() bool {
-		vis := g.visible.Get()
-		h := host.Size().Get().Height
-		if vis && h > 0 {
-			g.seen = true
-		}
-		dis := g.disabled.Get()
-		// checkSizes can fire before checkInView in the same afterFrame pass;
-		// confirm host is actually clipped out before marking an unseen mount
-		// unavailable, so visible mounts do not rebuild toolbar/dock after layout.
-		return g.hidden.Get() || dis || (!vis && (g.seen || (h > 0 && host.Shown().Empty())))
-	})
-	return g
-}
-
-func (g *hostGate) disabledSync() bool {
-	if !g.alive || !g.host.Valid() {
-		return true
-	}
-	if !g.syncProbe.Valid() {
-		return g.disabled.Peek()
-	}
-	if _, _, ok := g.host.WindowToLocal(0, 0); ok {
-		return paintutil.DisabledNow(g.host, g.syncProbe)
-	}
-	return g.disabled.Peek()
-}
-
-func (g *hostGate) blocked() bool {
-	if !g.alive || !g.host.Valid() || g.hidden.Peek() || g.disabledSync() {
-		return true
-	}
-	return !g.visible.Peek() && (g.seen || g.host.LayoutBounds().H > 0)
-}
-
-func (g *hostGate) inputBlocked() bool {
-	ui.Flush()
-	return g.blocked()
 }
 
 type resolvedOptions struct {
@@ -245,7 +150,7 @@ type composerFrame struct {
 type composerBinding struct {
 	ctx           *ui.Context
 	state         *State
-	gate          *hostGate
+	gate          *composerface.HostGate
 	narrow        *ui.Memo[bool]
 	current       func() bool
 	o             Options
@@ -267,17 +172,17 @@ func (b *composerBinding) liveLineBounds() (int, int) {
 }
 
 func (b *composerBinding) enabled() bool {
-	return b.current() && !b.gate.blocked()
+	return b.current() && !b.gate.Blocked()
 }
 
 func (b *composerBinding) inputEnabled() bool {
-	return b.current() && !b.gate.inputBlocked()
+	return b.current() && !b.gate.InputBlocked()
 }
 
 func (b *composerBinding) peekOptions() resolvedOptions {
 	o := b.o
 	o.OnEditor = nil
-	dis := b.gate.blocked()
+	dis := b.gate.Blocked()
 	return resolvedOptions{
 		Options:             o,
 		disabled:            dis,
@@ -290,7 +195,7 @@ func (b *composerBinding) peekOptions() resolvedOptions {
 		planTint:            readers.UntrackValue(func() theme.Tint { return readPlanTint(o.PlanTint) }),
 		maxHeight:           readers.UntrackValue(func() float32 { return readMaxHeight(o.MaxHeight) }),
 		expandedHeight:      readers.UntrackValue(func() float32 { return readExpandedHeight(o.ExpandedHeight) }),
-		reduced:             b.gate.reduced.Peek() || !b.ctx.WindowActive().Peek() || dis,
+		reduced:             b.gate.Reduced.Peek() || !b.ctx.WindowActive().Peek() || dis,
 		disableShortRefs:    readers.PeekBool(o.Completion.DisableShortRefs),
 		attEnabled:          readers.PeekBool(o.Attachments.Enabled),
 		attDisableLongPaste: readers.PeekBool(o.Attachments.DisableLongPasteCollapse),
@@ -347,7 +252,7 @@ func Composer(state *State, o Options) ui.Element {
 			}))
 		}
 		shell := ui.Column().Key("composer-shell").Style(shellAttrs...).DimDisabled(false)
-		gate := observeHostGate(shell)
+		gate := composerface.ObserveHostGate(shell)
 
 		local := state == nil
 		st := state
@@ -440,11 +345,11 @@ func Composer(state *State, o Options) ui.Element {
 func (b *composerBinding) observe(shell ui.Element) {
 	st := b.state
 	c := b.ctx
-	tokens := b.gate.tokens
-	reduced := b.gate.reduced
+	tokens := b.gate.Tokens
+	reduced := b.gate.Reduced
 	// A popup invalidates window direction while moving focus. Only an
 	// actual direction change should re-evaluate the editor selection.
-	rtl := b.gate.rtl
+	rtl := b.gate.RTL
 	changes := st.changes
 	readers.WatchSnapshot(func() *composerFrame {
 		changes.Get()
@@ -453,7 +358,7 @@ func (b *composerBinding) observe(shell ui.Element) {
 		if o.Completion.OnMentionQuery != nil && prop.ReadBool(o.Completion.DisableMentionQuery) {
 			o.Completion.OnMentionQuery = nil
 		}
-		dis := b.gate.unavailable.Get() || st.closed
+		dis := b.gate.Unavailable.Get() || st.closed
 		ro := prop.ReadBool(o.ReadOnly)
 		status := readStatus(o.Status)
 		hasAtt := prop.ReadBool(o.HasAttachments)
@@ -672,7 +577,7 @@ func composerContent(shell ui.Element, b *composerBinding) {
 			if !inside {
 				x = 0
 			}
-			renderOrchestrationRail(st, f.o, b.gate.tokens, b.gate.dir, b.gate.rtl, *f.tok, inside, x, r.narrow, b.gate.reduced, r.paused, r.inFlight)
+			renderOrchestrationRail(st, f.o, b.gate.Tokens, b.gate.Dir, b.gate.RTL, *f.tok, inside, x, r.narrow, b.gate.Reduced, r.paused, r.inFlight)
 		})
 	}
 	mountRail(false)
@@ -771,7 +676,7 @@ func composerContent(shell ui.Element, b *composerBinding) {
 	hideDraftPreview := ui.NewMemo(func() bool {
 		f := view()
 		slots := resolveDraftBoxSlots(f.o.DraftBox)
-		return f.o.disabled || f.o.DraftBox.HidePreview || slots < 2 || f.checkout || b.gate.hidden.Get() || !b.gate.visible.Get()
+		return f.o.disabled || f.o.DraftBox.HidePreview || slots < 2 || f.checkout || b.gate.Hidden.Get() || !b.gate.Visible.Get()
 	})
 	ui.Watch(hideDraftPreview.Get, func(hide, _ bool) {
 		if hide {

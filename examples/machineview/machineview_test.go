@@ -7,15 +7,15 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	machineviewexamples "github.com/mira-lake/mila-ui/examples/machineview"
-	"github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/ui/statusbar"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/machineview"
 )
 
-func sampleSegments(n int, st status.BarStatusID) []status.BarSegment {
-	segs := make([]status.BarSegment, n)
+func sampleSegments(n int, st statusbar.StatusID) []statusbar.Segment {
+	segs := make([]statusbar.Segment, n)
 	for i := range segs {
-		segs[i] = status.BarSegment{
+		segs[i] = statusbar.Segment{
 			ID:     fmt.Sprintf("day-%02d", i),
 			Label:  fmt.Sprintf("Day %d", i+1),
 			Status: st,
@@ -35,8 +35,8 @@ func TestMachineView01Smoke(t *testing.T) {
 			Role:   "Primary",
 			Detail: "99.4%",
 			Services: []machineview.Service{
-				{ID: "coord", Name: "Coordinator", Role: "Orchestrator", Uptime: "100%", Segments: sampleSegments(30, status.BarOperational)},
-				{ID: "pool", Name: "Terminal Pool", Role: "Container", Uptime: "98.8%", Segments: sampleSegments(30, status.BarDegraded)},
+				{ID: "coord", Name: "Coordinator", Role: "Orchestrator", Uptime: "100%", Segments: sampleSegments(30, statusbar.Operational)},
+				{ID: "pool", Name: "Terminal Pool", Role: "Container", Uptime: "98.8%", Segments: sampleSegments(30, statusbar.Degraded)},
 			},
 		},
 	}

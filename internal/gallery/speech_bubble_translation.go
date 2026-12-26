@@ -8,13 +8,13 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
-	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/markdown"
 	"github.com/mira-lake/mila-ui/ui/prop"
-	"github.com/mira-lake/mila-ui/ui/speechbubble"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"github.com/mira-lake/mila-ui/x/threadpanel"
+	"github.com/mira-lake/mila-ui/x/sessioncanvas"
+	"github.com/mira-lake/mila-ui/x/speechbubble"
+	"github.com/mira-lake/mila-ui/x/toolcall"
 	"github.com/mira-lake/mila-ui/x/working"
 )
 
@@ -22,13 +22,13 @@ const speechBubbleTranslationID = "speech-bubble-translation"
 
 type speechBubbleTranslationDemo struct {
 	initialized    bool
-	cachePolicy    threadpanel.CachePolicyState
-	cacheMode      *ui.Signal[threadpanel.CachePolicyMode]
-	sessionView    *ui.Signal[threadpanel.TranslationView]
+	cachePolicy    sessioncanvas.CachePolicyState
+	cacheMode      *ui.Signal[sessioncanvas.CachePolicyMode]
+	sessionView    *ui.Signal[sessioncanvas.TranslationView]
 	userOriginal   *ui.Signal[bool]
-	thinkView      *ui.Signal[card.TranslationView]
+	thinkView      *ui.Signal[toolcall.TranslationView]
 	thinkExpanded  *ui.Signal[bool]
-	replyView      *ui.Signal[threadpanel.TranslationView]
+	replyView      *ui.Signal[sessioncanvas.TranslationView]
 	replyFlow      markdown.FlowLayout
 	clickedTagNote *ui.Signal[string]
 	forkCount      *ui.Signal[int]
@@ -39,12 +39,12 @@ func (d *speechBubbleTranslationDemo) init() {
 		return
 	}
 	d.initialized = true
-	d.cacheMode = ui.NewSignal(threadpanel.CachePolicyKeepWarm)
-	d.sessionView = ui.NewSignal(threadpanel.TranslationViewTranslated)
+	d.cacheMode = ui.NewSignal(sessioncanvas.CachePolicyKeepWarm)
+	d.sessionView = ui.NewSignal(sessioncanvas.TranslationViewTranslated)
 	d.userOriginal = ui.NewSignal(false)
-	d.thinkView = ui.NewSignal(card.TranslationViewTranslated)
+	d.thinkView = ui.NewSignal(toolcall.TranslationViewTranslated)
 	d.thinkExpanded = ui.NewSignal(false)
-	d.replyView = ui.NewSignal(threadpanel.TranslationViewTranslated)
+	d.replyView = ui.NewSignal(sessioncanvas.TranslationViewTranslated)
 	d.clickedTagNote = ui.NewSignal("")
 	d.forkCount = ui.NewSignal(0)
 }
@@ -76,14 +76,14 @@ func (d *speechBubbleTranslationDemo) roundSnapshot(locale string) working.Metri
 	}
 }
 
-func (d *speechBubbleTranslationDemo) setSessionView(v threadpanel.TranslationView) {
+func (d *speechBubbleTranslationDemo) setSessionView(v sessioncanvas.TranslationView) {
 	d.sessionView.Set(v)
-	orig := v == threadpanel.TranslationViewOriginal
+	orig := v == sessioncanvas.TranslationViewOriginal
 	d.userOriginal.Set(orig)
 	if orig {
-		d.thinkView.Set(card.TranslationViewOriginal)
+		d.thinkView.Set(toolcall.TranslationViewOriginal)
 	} else {
-		d.thinkView.Set(card.TranslationViewTranslated)
+		d.thinkView.Set(toolcall.TranslationViewTranslated)
 	}
 	d.replyView.Set(v)
 }
@@ -140,7 +140,7 @@ func (d *speechBubbleTranslationDemo) preview(_ float32) {
 		).Children(func() {
 			ui.Text(func() string {
 				locale := c.Locale()
-				if d.sessionView.Get() == threadpanel.TranslationViewOriginal {
+				if d.sessionView.Get() == sessioncanvas.TranslationViewOriginal {
 					return galleryText(locale, "translationDemoHeaderOriginal")
 				}
 				return galleryText(locale, "translationDemoHeaderTranslated")
@@ -150,11 +150,11 @@ func (d *speechBubbleTranslationDemo) preview(_ float32) {
 			}))
 
 			ui.Row().Style(style.Align(style.Center), style.Gap(6), style.NoShrink(true)).Children(func() {
-				threadpanel.CachePolicyControl(&d.cachePolicy, threadpanel.CachePolicyOptions{
+				sessioncanvas.CachePolicyControl(&d.cachePolicy, sessioncanvas.CachePolicyOptions{
 					Mode:     d.cacheMode.Get,
 					OnChange: d.cacheMode.Set,
 				}).Key("translation-demo-cache-policy")
-				threadpanel.TranslationToggle(threadpanel.TranslationToggleOptions{
+				sessioncanvas.TranslationToggle(sessioncanvas.TranslationToggleOptions{
 					View:     d.sessionView.Get,
 					OnChange: d.setSessionView,
 				}).Key("translation-demo-session-toggle")
@@ -206,7 +206,7 @@ func (d *speechBubbleTranslationDemo) preview(_ float32) {
 		}).Key("translation-demo-user-bubble")
 
 		// Translated thinking tool card inside the conversation timeline.
-		card.ThinkingCard(d.thinkExpanded, card.ThinkingCardOptions{
+		toolcall.Thinking(d.thinkExpanded, toolcall.ThinkingOptions{
 			OriginalSummary:   liveGallery("thinkingDemoReadyOrigSummary"),
 			TranslatedSummary: liveGallery("thinkingDemoReadyTransSummary"),
 			Status:            liveGallery("thinkingDemoStatusDone"),
@@ -215,10 +215,10 @@ func (d *speechBubbleTranslationDemo) preview(_ float32) {
 			TranslationReady:  prop.True,
 			View:              d.thinkView.Get,
 			OnViewChange:      d.thinkView.Set,
-			Style:             card.ToolCallSoft,
-			Detail: func(v card.TranslationView) {
+			Style:             toolcall.Soft,
+			Detail: func(v toolcall.TranslationView) {
 				key := "thinkingDemoReadyOrigBody"
-				if v == card.TranslationViewTranslated {
+				if v == toolcall.TranslationViewTranslated {
 					key = "thinkingDemoReadyTransBody"
 				}
 				markdown.Reader(nil, liveGallery(key), markdown.MarkdownReaderOptions{
@@ -230,13 +230,13 @@ func (d *speechBubbleTranslationDemo) preview(_ float32) {
 
 		// Assistant reply paired with RoundMetrics and hover-expanding turn actions.
 		activeReply := func() string {
-			if d.replyView.Get() == threadpanel.TranslationViewOriginal {
+			if d.replyView.Get() == sessioncanvas.TranslationViewOriginal {
 				return replyOrig()
 			}
 			return replyTrans()
 		}
 		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceControl)).Children(func() {
-			threadpanel.SessionReply(nil, replyOrig, threadpanel.SessionReplyOptions{
+			sessioncanvas.Reply(nil, replyOrig, sessioncanvas.ReplyOptions{
 				Flow:                    &d.replyFlow,
 				TranslatedSource:        replyTrans,
 				TranslationReady:        prop.True,
@@ -259,12 +259,12 @@ func (d *speechBubbleTranslationDemo) preview(_ float32) {
 							d.forkCount.Set(d.forkCount.Peek() + 1)
 						})
 						speechbubble.TranslationToggle(speechbubble.TranslationToggleOptions{
-							ShowingOriginal: func() bool { return d.replyView.Get() == threadpanel.TranslationViewOriginal },
+							ShowingOriginal: func() bool { return d.replyView.Get() == sessioncanvas.TranslationViewOriginal },
 							OnToggle: func() {
-								if d.replyView.Peek() == threadpanel.TranslationViewOriginal {
-									d.replyView.Set(threadpanel.TranslationViewTranslated)
+								if d.replyView.Peek() == sessioncanvas.TranslationViewOriginal {
+									d.replyView.Set(sessioncanvas.TranslationViewTranslated)
 								} else {
-									d.replyView.Set(threadpanel.TranslationViewOriginal)
+									d.replyView.Set(sessioncanvas.TranslationViewOriginal)
 								}
 							},
 						}).Key("translation-reply-toggle")

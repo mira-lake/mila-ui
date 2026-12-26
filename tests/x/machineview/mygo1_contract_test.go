@@ -10,7 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/prop"
-	"github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/ui/statusbar"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/machineview"
 )
@@ -81,10 +81,10 @@ func TestMachineViewConstantClosuresZeroStaticEffects(t *testing.T) {
 		machineview.View(&state, func() []machineview.Machine { return machines }, machineview.Options{
 			Title:      func() string { return "Static Closure Fleet" },
 			Subtitle:   func() string { return "Constant subtitle" },
-			Statuses:   func() []status.BarStatus { return nil },
+			Statuses:   func() []statusbar.Status { return nil },
 			StartLabel: func() string { return "Start" },
 			EndLabel:   func() string { return "End" },
-			BarStyle:   status.BarStyleBlock,
+			BarStyle:   statusbar.StyleBlock,
 		})
 	}, testkit.WithSize(760, 560), testkit.WithReduceMotion(true))
 	h.SetLocale("en")

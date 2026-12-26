@@ -10,7 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/prop"
-	"github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/ui/statusbar"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -28,9 +28,9 @@ type statusBarDemo struct {
 	initialized    bool
 	locale         string
 	cachedStep     int
-	cachedSegments []status.BarSegment
+	cachedSegments []statusbar.Segment
 	incidentSig    *ui.Signal[int]
-	inspection     status.BarInspection
+	inspection     statusbar.Inspection
 	BlockStyle     *ui.Signal[bool]
 	ShowLegend     *ui.Signal[bool]
 	ShowCounts     *ui.Signal[bool]
@@ -40,8 +40,8 @@ type statusBarDemo struct {
 	incidentStep   int
 	customKey      statusBarCustomCacheKey
 	customReady    bool
-	customSegs     []status.BarSegment
-	customStatuses []status.BarStatus
+	customSegs     []statusbar.Segment
+	customStatuses []statusbar.Status
 }
 
 type statusBarFamily struct {
@@ -66,7 +66,7 @@ func (d *statusBarDemo) ensure() {
 	d.initialized = true
 }
 
-func (d *statusBarDemo) segmentsFor(locale string, step int) []status.BarSegment {
+func (d *statusBarDemo) segmentsFor(locale string, step int) []statusbar.Segment {
 	if d.locale == locale && d.cachedStep == step && len(d.cachedSegments) > 0 {
 		return d.cachedSegments
 	}
@@ -76,8 +76,8 @@ func (d *statusBarDemo) segmentsFor(locale string, step int) []status.BarSegment
 	return d.cachedSegments
 }
 
-func (d *statusBarDemo) liveSegments(c *ui.Context) func() []status.BarSegment {
-	return func() []status.BarSegment {
+func (d *statusBarDemo) liveSegments(c *ui.Context) func() []statusbar.Segment {
+	return func() []statusbar.Segment {
 		return d.segmentsFor(c.Locale(), d.incidentSig.Get())
 	}
 }
@@ -89,32 +89,32 @@ func (d *statusBarDemo) init(locale string) {
 	}
 }
 
-func buildStatusBarFixture(locale string, incidentStep int) []status.BarSegment {
+func buildStatusBarFixture(locale string, incidentStep int) []statusbar.Segment {
 	const total = 90
 	startDay := time.Date(2026, time.September, 1, 0, 0, 0, 0, time.UTC)
-	segs := make([]status.BarSegment, total)
+	segs := make([]statusbar.Segment, total)
 	for i := 0; i < total; i++ {
 		lbl := startDay.AddDate(0, 0, i).Format("01-02")
-		st := status.BarOperational
+		st := statusbar.Operational
 		desc := ""
 		switch i {
 		case 14, 15:
-			st = status.BarMaintenance
+			st = statusbar.Maintenance
 			desc = statusBarCopy(locale, "DescMaintenance")
 		case 31:
-			st = status.BarUnknown
+			st = statusbar.Unknown
 			desc = statusBarCopy(locale, "DescUnknown")
 		case 49, 50, 72:
-			st = status.BarDegraded
+			st = statusbar.Degraded
 			desc = statusBarCopy(locale, "DescDegraded")
 		case 64:
-			st = status.BarOutage
+			st = statusbar.Outage
 			desc = statusBarCopy(locale, "DescOutage")
 		case 65:
-			st = status.BarDegraded
+			st = statusbar.Degraded
 			desc = statusBarCopy(locale, "DescRecovery")
 		}
-		segs[i] = status.BarSegment{
+		segs[i] = statusbar.Segment{
 			ID:          fmt.Sprintf("day-%02d", i),
 			Label:       lbl,
 			Status:      st,
@@ -122,15 +122,15 @@ func buildStatusBarFixture(locale string, incidentStep int) []status.BarSegment 
 		}
 	}
 	if incidentStep == 1 {
-		segs[87].Status = status.BarDegraded
+		segs[87].Status = statusbar.Degraded
 		segs[87].Description = statusBarCopy(locale, "DescLiveDegraded")
-		segs[88].Status = status.BarOutage
+		segs[88].Status = statusbar.Outage
 		segs[88].Description = statusBarCopy(locale, "DescLiveOutage")
-		segs[89].Status = status.BarOutage
+		segs[89].Status = statusbar.Outage
 		segs[89].Description = statusBarCopy(locale, "DescLiveOutage")
 	} else if incidentStep == 2 {
 		for i := range segs {
-			segs[i].Status = status.BarOperational
+			segs[i].Status = statusbar.Operational
 			segs[i].Description = ""
 		}
 	}
@@ -142,7 +142,7 @@ func renderStatusBarPreviewCard(d *statusBarDemo) {
 	d.ensure()
 	readSegs := d.liveSegments(c)
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceMicro)).Children(func() {
-		status.Bar(readSegs, status.BarOptions{
+		statusbar.Bar(readSegs, statusbar.Options{
 			Label:      liveText(statusBarCopy, "ServiceTitle"),
 			StartLabel: liveText(statusBarCopy, "StartLabel"),
 			EndLabel:   liveText(statusBarCopy, "EndLabel"),
@@ -151,11 +151,11 @@ func renderStatusBarPreviewCard(d *statusBarDemo) {
 	})
 }
 
-func demoBarStyle(block bool) status.BarStyle {
+func demoBarStyle(block bool) statusbar.Style {
 	if block {
-		return status.BarStyleBlock
+		return statusbar.StyleBlock
 	}
-	return status.BarStyleStrip
+	return statusbar.StyleStrip
 }
 
 func renderStatusBarShowcase(d *statusBarDemo) {
@@ -187,7 +187,7 @@ func renderStatusBarShowcase(d *statusBarDemo) {
 		}
 		galleryWithReduced(d.ReduceMotion, func() {
 			ui.DynamicOn(barKey, func(k uint64) {
-				status.Bar(readSegs, status.BarOptions{
+				statusbar.Bar(readSegs, statusbar.Options{
 					Label:      liveText(statusBarCopy, "ServiceTitle"),
 					StartLabel: liveText(statusBarCopy, "StartLabel"),
 					EndLabel:   liveText(statusBarCopy, "EndLabel"),
@@ -205,20 +205,20 @@ func renderStatusBarShowcase(d *statusBarDemo) {
 				ui.Text(liveText(statusBarCopy, "ServiceTitle")).Style(paintutil.BodySize(tok), style.FontWeight(600), paintutil.PrimaryText(tok))
 				ui.Text(liveText(statusBarCopy, "ServiceSubtitle")).Style(paintutil.Caption(tok))
 			})
-			var curCounts map[status.BarStatusID]int
+			var curCounts map[statusbar.StatusID]int
 			countsVer := memoVersion(func() bool {
-				curCounts = status.CountBarSegments(readSegs(), nil)
+				curCounts = statusbar.CountSegments(readSegs(), nil)
 				return true
 			})
-			counts := func() map[status.BarStatusID]int { countsVer.Get(); return curCounts }
+			counts := func() map[statusbar.StatusID]int { countsVer.Get(); return curCounts }
 			var curTone theme.Tone
 			var hasTone bool
 			toneVer := memoVersion(func() bool {
 				palette := tok.Get().Status
 				next := palette.Success
-				if counts()[status.BarOutage] > 0 {
+				if counts()[statusbar.Outage] > 0 {
 					next = palette.Danger
-				} else if counts()[status.BarDegraded] > 0 {
+				} else if counts()[statusbar.Degraded] > 0 {
 					next = palette.Warning
 				}
 				if !hasTone || next != curTone {
@@ -237,7 +237,7 @@ func renderStatusBarShowcase(d *statusBarDemo) {
 			).Children(func() {
 				ui.Box().Style(style.Width(6), style.Height(6), style.Radius(theme.RadiusPill), style.Background(func() style.Color { return badgeTone().Mark }), style.NoShrink(true)).AccessHidden(true)
 				ui.Text(func() string {
-					uptimePct := float64(counts()[status.BarOperational]) / float64(max(1, len(readSegs()))) * 100
+					uptimePct := float64(counts()[statusbar.Operational]) / float64(max(1, len(readSegs()))) * 100
 					return galleryText(c.Locale(), "statusBarDemoUptimeBadge", map[string]any{"pct": fmt.Sprintf("%.1f%%", uptimePct)})
 				}).Style(paintutil.CaptionSize(tok), style.FontWeight(600), style.FontFeatures("tnum"), style.TextColor(func() style.Color { return badgeTone().Text }), style.NoWrap(true))
 			})
@@ -245,21 +245,21 @@ func renderStatusBarShowcase(d *statusBarDemo) {
 	})
 }
 
-func (d *statusBarDemo) customFixture(locale string, canaryColor style.Color) ([]status.BarSegment, []status.BarStatus) {
+func (d *statusBarDemo) customFixture(locale string, canaryColor style.Color) ([]statusbar.Segment, []statusbar.Status) {
 	key := statusBarCustomCacheKey{locale: locale, canaryColor: canaryColor}
 	if d.customReady && d.customKey == key {
 		return d.customSegs, d.customStatuses
 	}
-	customStatuses := []status.BarStatus{
-		{ID: "stable", Label: statusBarCopy(locale, "CustomStable"), Tone: status.BarToneSuccess, Severity: 0},
+	customStatuses := []statusbar.Status{
+		{ID: "stable", Label: statusBarCopy(locale, "CustomStable"), Tone: statusbar.ToneSuccess, Severity: 0},
 		{ID: "canary", Label: statusBarCopy(locale, "CustomCanary"), Color: canaryColor, Severity: 15},
-		{ID: "rollback", Label: statusBarCopy(locale, "CustomRollback"), Tone: status.BarToneDanger, Severity: 35},
+		{ID: "rollback", Label: statusBarCopy(locale, "CustomRollback"), Tone: statusbar.ToneDanger, Severity: 35},
 	}
 	customSegs := d.customSegs
 	if !d.customReady || d.customKey.locale != locale {
-		customSegs = make([]status.BarSegment, 48)
+		customSegs = make([]statusbar.Segment, 48)
 		for i := range customSegs {
-			st := status.BarStatusID("stable")
+			st := statusbar.StatusID("stable")
 			desc := ""
 			switch i {
 			case 22, 23, 24:
@@ -269,7 +269,7 @@ func (d *statusBarDemo) customFixture(locale string, canaryColor style.Color) ([
 				st = "rollback"
 				desc = statusBarCopy(locale, "CustomRollbackDesc")
 			}
-			customSegs[i] = status.BarSegment{
+			customSegs[i] = statusbar.Segment{
 				ID:          fmt.Sprintf("rel-%02d", i),
 				Label:       fmt.Sprintf("v2.%d", i+1),
 				Status:      st,
@@ -289,11 +289,11 @@ func renderStatusBarCustomAndModes(d *statusBarDemo) {
 	tok := theme.TokensOf()
 	d.ensure()
 	readSegs := d.liveSegments(c)
-	customSegs := func() []status.BarSegment {
+	customSegs := func() []statusbar.Segment {
 		segs, _ := d.customFixture(c.Locale(), tok.Get().Accent.Purple.Mark)
 		return segs
 	}
-	customStatuses := func() []status.BarStatus {
+	customStatuses := func() []statusbar.Status {
 		_, labels := d.customFixture(c.Locale(), tok.Get().Accent.Purple.Mark)
 		return labels
 	}
@@ -304,20 +304,20 @@ func renderStatusBarCustomAndModes(d *statusBarDemo) {
 				ui.Text(liveText(statusBarCopy, "StyleCompareHeading")).Style(paintutil.BodySize(tok), style.FontWeight(600), paintutil.PrimaryText(tok))
 				ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceTight)).Children(func() {
 					ui.Text(liveText(statusBarCopy, "StyleStripLabel")).Style(paintutil.Caption(tok))
-					status.Bar(readSegs, status.BarOptions{
+					statusbar.Bar(readSegs, statusbar.Options{
 						Label:      liveText(statusBarCopy, "StyleStripLabel"),
 						StartLabel: liveText(statusBarCopy, "StartLabel"),
 						EndLabel:   liveText(statusBarCopy, "EndLabel"),
-						Style:      status.BarStyleStrip,
+						Style:      statusbar.StyleStrip,
 					})
 				})
 				ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceTight)).Children(func() {
 					ui.Text(liveText(statusBarCopy, "StyleBlockLabel")).Style(paintutil.Caption(tok))
-					status.Bar(readSegs, status.BarOptions{
+					statusbar.Bar(readSegs, statusbar.Options{
 						Label:      liveText(statusBarCopy, "StyleBlockLabel"),
 						StartLabel: liveText(statusBarCopy, "StartLabel"),
 						EndLabel:   liveText(statusBarCopy, "EndLabel"),
-						Style:      status.BarStyleBlock,
+						Style:      statusbar.StyleBlock,
 					})
 				})
 			})
@@ -325,7 +325,7 @@ func renderStatusBarCustomAndModes(d *statusBarDemo) {
 			panel := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(theme.SpaceGroup), style.Gap(theme.SpaceControl), paintutil.Panel(tok))
 			panel.Children(func() {
 				ui.Text(liveText(statusBarCopy, "CustomHeading")).Style(paintutil.BodySize(tok), style.FontWeight(600), paintutil.PrimaryText(tok))
-				status.Bar(customSegs, status.BarOptions{
+				statusbar.Bar(customSegs, statusbar.Options{
 					Label:      liveText(statusBarCopy, "CustomHeading"),
 					Statuses:   customStatuses,
 					StartLabel: prop.Str("v2.1"),

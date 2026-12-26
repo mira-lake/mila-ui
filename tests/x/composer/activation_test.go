@@ -18,7 +18,7 @@ func TestComposerActionAvailability(t *testing.T) {
 			submit, stop := ui.NewSignal(true), ui.NewSignal(true)
 			status := ui.NewSignal(composer.StatusIdle)
 			sends, stops := 0, 0
-			h := newTester(t, func() {
+			h := testkit.NewDeferred(t, func() {
 				composer.Composer(state, composer.Options{
 					Label: prop.Str("Prompt"), Status: status.Get, SubmitShortcut: mode,
 					SubmitDisabled: submit.Get, StopDisabled: stop.Get, AllowEmptySubmit: prop.True,
@@ -86,7 +86,7 @@ func TestPressKeepsPlanAndAttachments(t *testing.T) {
 	state.ReplaceDraft("draft")
 	has := ui.NewSignal(false)
 	var sent []composer.SubmitEvent
-	h := newTester(t, func() {
+	h := testkit.NewDeferred(t, func() {
 		composer.Composer(state, composer.Options{
 			Label: prop.Str("Prompt"), HasAttachments: has.Get,
 			Attachments: composer.AttachmentOptions{Enabled: prop.True, Files: files},

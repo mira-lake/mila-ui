@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/x/composer"
 )
 
@@ -90,7 +91,7 @@ func TestQueuePreviewUnmountDuringExit(t *testing.T) {
 	var state composer.State
 	state.EnqueueBlock("alpha", nil, []composer.QueuedAttachment{{ID: "a", Kind: "file", Name: "alpha.pdf"}})
 	mounted := ui.NewSignal(true)
-	tt := newComposerTester(t, 760, 480, false, func() {
+	tt := testkit.NewToolbar(t, 760, 480, false, func() {
 		ui.Show(mounted.Get, func() {
 			composer.Composer(&state, composer.Options{
 				Orchestration: composer.OrchestrationOptions{Enabled: true},

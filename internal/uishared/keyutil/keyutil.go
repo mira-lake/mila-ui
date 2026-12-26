@@ -67,6 +67,14 @@ func (seen Occurrences) Next(id string) Indexed {
 	return Indexed{ID: id, Index: n}
 }
 
+// OccurrenceKey produces an injective per-occurrence string key even when
+// caller IDs are empty, duplicated, or contain NUL bytes.
+func OccurrenceKey(counts map[string]int, id string) string {
+	n := counts[id]
+	counts[id] = n + 1
+	return strconv.Itoa(n) + "\x00" + id
+}
+
 // Label formats an occurrence without exposing the host's ID.
 func (k Indexed) Label(prefix string) string {
 	return HashKey(prefix, k.ID) + "-" + strconv.Itoa(k.Index)

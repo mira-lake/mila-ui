@@ -39,4 +39,4 @@ Noninteractive task/operation status readout (`status.Indicator`) and compact 16
 
 - Connected multi-step sequences: [stepper.md](stepper.md)
 - Arc-glow spinner primitive: [spinner.md](spinner.md)
-- Service history status bars in the same package: [status-bar.md](status-bar.md)
+- Service history status bars in `ui/statusbar`: [status-bar.md](status-bar.md)

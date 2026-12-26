@@ -11,12 +11,12 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
-	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/toolcall"
 )
 
 type imeTracker struct {
@@ -24,7 +24,7 @@ type imeTracker struct {
 }
 
 // Card renders an outlined desktop approval or question card built on
-// ui/card.ToolCall and native controls. State must be non-nil. Allocate a
+// x/toolcall.ToolCall and native controls. State must be non-nil. Allocate a
 // distinct State for each request to keep drafts and view state isolated.
 //
 // Disable the entire card by chaining native Element.Disabled on the returned
@@ -89,7 +89,7 @@ func Card(state *State, options Options) ui.Element {
 			options.Summary = func() string { return copyFileCount(c, count) }
 		}
 	}
-	heading := card.ToolCallOptions{
+	heading := toolcall.Options{
 		Name:            options.Name,
 		NameWidth:       nameWidth,
 		Icon:            resolveCardIcon(options),
@@ -104,7 +104,7 @@ func Card(state *State, options Options) ui.Element {
 		Attention:       isAttention,
 		Failed:          options.Failed,
 		Succeeded:       options.Succeeded,
-		Style:           card.ToolCallOutlined,
+		Style:           toolcall.Outlined,
 		Detail: func() {
 			mountCardDetail(c, state, options, tokens, ime, readOnly, isAttention, isFailed, missingDetail, navigation != nil)
 		},
@@ -116,8 +116,8 @@ func Card(state *State, options Options) ui.Element {
 		heading.OpenSummaryLabel = fileActionLabel(c, "turnChangesOpenFile", name)
 		if navigation.OnOpenDiff != nil {
 			label := fileActionLabel(c, "worktreeMenuViewDiff", name)
-			heading.TrailingAction = func() *card.ToolCallAction {
-				return &card.ToolCallAction{Icon: icons.FileDiff(), Label: label(), OnClick: navigation.OnOpenDiff}
+			heading.TrailingAction = func() *toolcall.Action {
+				return &toolcall.Action{Icon: icons.FileDiff(), Label: label(), OnClick: navigation.OnOpenDiff}
 			}
 		}
 	}
@@ -174,7 +174,7 @@ func Card(state *State, options Options) ui.Element {
 			}
 		})
 		imeHost.Children(func() {
-			card.ToolCall(state.openSignal(), heading).Key("approval-tool-call")
+			toolcall.ToolCall(state.openSignal(), heading).Key("approval-tool-call")
 		})
 	})
 
@@ -197,7 +197,7 @@ func resolveCardIcon(o Options) *ui.SVG {
 	}
 }
 
-func resolveDiffStats(o Options) func() *card.ToolCallDiffStats {
+func resolveDiffStats(o Options) func() *toolcall.DiffStats {
 	if o.DiffStats != nil {
 		return o.DiffStats
 	}
@@ -216,8 +216,8 @@ func resolveDiffStats(o Options) func() *card.ToolCallDiffStats {
 	if added == 0 && deleted == 0 {
 		return nil
 	}
-	stats := &card.ToolCallDiffStats{Added: added, Deleted: deleted}
-	return func() *card.ToolCallDiffStats { return stats }
+	stats := &toolcall.DiffStats{Added: added, Deleted: deleted}
+	return func() *toolcall.DiffStats { return stats }
 }
 
 func mountCardDetail(

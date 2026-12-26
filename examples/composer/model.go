@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/checklist"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/filetree"
 	"github.com/mira-lake/mila-ui/ui/imageviewer"
@@ -13,8 +12,11 @@ import (
 	"github.com/mira-lake/mila-ui/ui/shortcut"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/composer"
-	"github.com/mira-lake/mila-ui/x/meter"
+	"github.com/mira-lake/mila-ui/x/contextmeter"
+	"github.com/mira-lake/mila-ui/x/goal"
+	"github.com/mira-lake/mila-ui/x/modelpicker"
 	"github.com/mira-lake/mila-ui/x/taskmonitor"
+	"github.com/mira-lake/mila-ui/x/todo"
 	"github.com/mira-lake/mila-ui/x/working"
 )
 
@@ -79,14 +81,14 @@ func (m *AttachmentModel) Close() {
 type ToolbarModel struct {
 	Composer  composer.State
 	Files     *dropzone.State
-	Context   *meter.ContextCapacityState
+	Context   *contextmeter.ContextCapacityState
 	ModelID   *ui.Signal[string]
 	EffortID  *ui.Signal[string]
 	SpeedID   *ui.Signal[string]
 	PermID    *ui.Signal[string]
-	Providers func() []composer.ExecutionProvider
-	Models    func() []composer.ExecutionModel
-	PermList  func() []composer.ExecutionPermission
+	Providers func() []modelpicker.Provider
+	Models    func() []modelpicker.Model
+	PermList  func() []modelpicker.Permission
 	Items     func() []composer.CompletionItem
 	Remaining func(modelID string) float64
 }
@@ -108,16 +110,16 @@ func (m *ToolbarModel) Close() {
 // UtilityRailModel holds host-owned top-tray state for Composer05.
 type UtilityRailModel struct {
 	Composer     composer.State
-	Todo         checklist.TodoState
-	Todos        *ui.Signal[[]checklist.TodoItem]
-	Goal         composer.GoalState
-	GoalStatus   *ui.Signal[composer.GoalStatus]
+	Todo         todo.State
+	Todos        *ui.Signal[[]todo.Item]
+	Goal         goal.State
+	GoalStatus   *ui.Signal[goal.Status]
 	GoalTitle    *ui.Signal[string]
 	TasksPopover taskmonitor.State
 	Tasks        *ui.Signal[[]taskmonitor.Task]
-	Context      *meter.ContextCapacityState
+	Context      *contextmeter.ContextCapacityState
 	WorkingData  func() working.BarData
-	Execution    composer.ExecutionOptions
+	Execution    modelpicker.Options
 }
 
 // Close releases host-owned resources held by m.
@@ -138,11 +140,11 @@ func (m *UtilityRailModel) Close() {
 type OrchestrationModel struct {
 	Composer    composer.State
 	QueuePaused *ui.Signal[bool]
-	Context     *meter.ContextCapacityState
+	Context     *contextmeter.ContextCapacityState
 	Status      func() composer.Status
 	IsRunning   func() bool
 	TopTray     func()
-	Execution   composer.ExecutionOptions
+	Execution   modelpicker.Options
 }
 
 // Close releases host-owned resources held by m.

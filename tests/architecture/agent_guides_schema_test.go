@@ -41,9 +41,7 @@ var extendedAgentGuides = map[string]bool{
 // package shared across multiple guides (or consumed across packages) to its
 // canonical owning guide slug(s), independent of guide prose.
 var splitPackageCloseOwners = map[string][]string{
-	"x/composer.State":                {"composer"},
 	"x/sidebar.ArchivedSessionsState": {"project-navigation"},
-	"ui/status.PreferenceField":       {"settings"},
 }
 
 var (
@@ -156,7 +154,7 @@ func TestAgentGuidesSchemaAndSymbols(t *testing.T) {
 	ownership := buildCloseOwnership(t, typeIndex)
 
 	formsByGuide := map[string][]string{}
-	canonicalSlugs := map[string]bool{"surface": true}
+	canonicalSlugs := map[string]bool{"surface": true, "goal": true, "session-canvas": true}
 	for _, entry := range gallery.Catalog() {
 		if !catalogref.GuideSlugPattern.MatchString(entry.Guide) {
 			t.Errorf("catalog entry %s (%s) has invalid Guide slug %q", entry.Code, entry.ID, entry.Guide)
@@ -173,7 +171,7 @@ func TestAgentGuidesSchemaAndSymbols(t *testing.T) {
 	}
 	for slug, pkgs := range catalogref.CanonicalGuidePackages {
 		if !canonicalSlugs[slug] {
-			t.Errorf("canonical guide slug %q has no Gallery form and is not \"surface\"", slug)
+			t.Errorf("canonical guide slug %q has no Gallery form and is not a standalone form-less guide", slug)
 		}
 		for _, pkg := range pkgs {
 			if typeIndex.byPath[pkg] == nil {
@@ -725,8 +723,8 @@ Composable settings page architecture with grouped and flat sections.
 - Use ` + "`settings.SurfaceFlat`" + ` inside framed surfaces.
 `
 
-	// model-selector drops ui/slider from frontmatter while still citing slider symbols.
-	modelSelectorDroppedSlider := `---
+	// model-selector declares the wrong package for its controls.
+	modelSelectorWrongPackage := `---
 packages: ["x/composer"]
 ---
 
@@ -736,23 +734,23 @@ Session model and reasoning selector.
 
 ## Use / Do Not Use
 
-- Use ` + "`composer.ExecutionPicker`" + ` and ` + "`slider.ReasoningSlider`" + ` for model controls.
+- Use ` + "`modelpicker.Picker`" + ` and ` + "`modelpicker.ReasoningSlider`" + ` for model controls.
 - Do not use for plain dropdowns.
 
 ## Entry Points & Forms
 
-- Import ` + "`github.com/mira-lake/mila-ui/x/composer`" + `.
-- Call ` + "`composer.ExecutionPicker(c, state, o)`" + `.
+- Import ` + "`github.com/mira-lake/mila-ui/x/modelpicker`" + `.
+- Call ` + "`modelpicker.Picker(state, o)`" + `.
 - Forms: ` + "`ModelSelector-01..03`" + `.
 
 ## State, Identity & Host Ownership
 
-- Call ` + "`ExecutionState.Dismiss`" + ` to close the popup.
+- Call ` + "`State.Dismiss`" + ` to close the popup.
 
 ## Key Contracts & Pitfalls
 
 - Host owns model selection persistence.
-- Retain one ` + "`composer.ExecutionState`" + ` per window.
+- Retain one ` + "`modelpicker.State`" + ` per window.
 - Key triggers with ` + "`c.Key(...)`" + `.
 `
 
@@ -771,11 +769,11 @@ Session model and reasoning selector.
 			wantError: "must explicitly document PreferenceField.Close",
 		},
 		{
-			name:      "model-selector dropping ui/slider rejected",
+			name:      "model-selector with wrong package rejected",
 			slug:      "model-selector",
-			content:   modelSelectorDroppedSlider,
+			content:   modelSelectorWrongPackage,
 			forms:     []string{"ModelSelector-01", "ModelSelector-02", "ModelSelector-03"},
-			wantError: "do not match canonical packages [ui/slider x/composer]",
+			wantError: "do not match canonical packages [x/modelpicker]",
 		},
 		{
 			name:      "bare Close() does not satisfy State.Close",

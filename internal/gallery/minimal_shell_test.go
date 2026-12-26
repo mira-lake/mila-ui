@@ -134,13 +134,14 @@ func TestCatalogGuideTaxonomyAndCodeParity(t *testing.T) {
 		}
 	}
 
-	const expectedGuides = 111
+	const expectedGuides = 117
 	if len(agentGuideFallbackPackages) != expectedGuides {
 		t.Fatalf("canonical guide count = %d, want %d", len(agentGuideFallbackPackages), expectedGuides)
 	}
-	// The surface package has no standalone form.
-	if len(usedGuides) != expectedGuides-1 || usedGuides["surface"] {
-		t.Fatalf("direct guides = %d (surface=%v), want %d", len(usedGuides), usedGuides["surface"], expectedGuides-1)
+	// The surface, goal and session-canvas packages have no standalone Gallery form.
+	if len(usedGuides) != expectedGuides-3 || usedGuides["surface"] || usedGuides["goal"] || usedGuides["session-canvas"] {
+		t.Fatalf("direct guides = %d (surface=%v, goal=%v, session-canvas=%v), want %d",
+			len(usedGuides), usedGuides["surface"], usedGuides["goal"], usedGuides["session-canvas"], expectedGuides-3)
 	}
 }
 
@@ -368,11 +369,11 @@ func TestMinimalDetailZeroCodeAndStarterGuides(t *testing.T) {
 	}{
 		{"HelpTip-01", "helptip.HelpTip"},
 		{"Button-01", "undobutton.State.Reset"},
-		{"Composer-01", "ExecutionState.Dismiss"},
+		{"Composer-01", "State.Close"},
 		{"Badge-01", "badge.Badge"},
-		{"ModelSelector-01", "ExecutionState.Dismiss"},
+		{"ModelSelector-01", "State.Dismiss"},
 		{"PathPicker-01", "State.Close"},
-		{"ToolCall-01", "ToolGroupState.Dismiss"},
+		{"ToolCall-01", "GroupState.Dismiss"},
 	} {
 		entry, ok := LookupCatalogCode(tc.code)
 		if !ok {

@@ -10,19 +10,21 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
+	"github.com/mira-lake/mila-ui/ui/meter"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/toggle"
 	"github.com/mira-lake/mila-ui/x/composer"
-	"github.com/mira-lake/mila-ui/x/meter"
+	"github.com/mira-lake/mila-ui/x/contextmeter"
+	"github.com/mira-lake/mila-ui/x/modelpicker"
 )
 
 const composerToolbarID = "composer-toolbar"
 
 type composerToolbarDemo struct {
 	Composer composer.State
-	Context  *meter.ContextCapacityState
+	Context  *contextmeter.ContextCapacityState
 	Files    *dropzone.State
 
 	composerExecutionSettings
@@ -34,16 +36,16 @@ type composerToolbarDemo struct {
 	compactChanged, receipt *ui.Signal[int]
 	cancelCompaction        func()
 	closed                  bool
-	Compaction              meter.ContextCompaction
+	Compaction              contextmeter.ContextCompaction
 	CompactRequest          int
-	CompactStartRef         meter.ContextRef
+	CompactStartRef         contextmeter.ContextRef
 	CompactReqID            string
 	CompactDue              time.Time
 	compactClock            stageClock
 	CompactFrom             string
 	CompactTo               string
 	CompactReleased         float64
-	CompactNext             meter.ContextSnapshot
+	CompactNext             contextmeter.ContextSnapshot
 	LastAction              string
 	LastDetail              string
 	Seeded                  bool
@@ -83,9 +85,9 @@ func (d *composerToolbarDemo) seed(locale string) {
 	d.UsageBorderMode = ui.NewSignal("monochrome")
 	d.PlanCardTint = ui.NewSignal(false)
 	d.Files = dropzone.NewState()
-	d.Context = meter.NewContextCapacityState(meter.ContextSnapshot{
+	d.Context = contextmeter.NewContextCapacityState(contextmeter.ContextSnapshot{
 		Readable: true,
-		Ref: meter.ContextRef{
+		Ref: contextmeter.ContextRef{
 			Program:  "editor",
 			Session:  "sess-composer-toolbar",
 			Window:   "win-1",
@@ -94,17 +96,17 @@ func (d *composerToolbarDemo) seed(locale string) {
 			Source:   "observed",
 		},
 		Percent:              "78.0%",
-		Used:                 meter.ContextAmount{Known: true, Amount: 156000, Text: "156k"},
-		Window:               meter.ContextAmount{Known: true, Amount: 200000, Text: "200k"},
-		Remaining:            meter.ContextAmount{Known: true, Amount: 28000, Text: "28k"},
-		Buffer:               &meter.ContextAmount{Known: true, Amount: 16000, Text: "16k"},
+		Used:                 contextmeter.ContextAmount{Known: true, Amount: 156000, Text: "156k"},
+		Window:               contextmeter.ContextAmount{Known: true, Amount: 200000, Text: "200k"},
+		Remaining:            contextmeter.ContextAmount{Known: true, Amount: 28000, Text: "28k"},
+		Buffer:               &contextmeter.ContextAmount{Known: true, Amount: 16000, Text: "16k"},
 		CategoriesComparable: true,
-		Categories: []meter.ContextCategory{
-			{ID: "system", Name: composerToolbarCategoryName(locale, "system"), Value: meter.ContextAmount{Known: true, Amount: 18000, Text: "18k"}, Color: meter.UsageColor(nil, contextDemoColorSlot("system")), Readable: true},
-			{ID: "files", Name: composerToolbarCategoryName(locale, "files"), Value: meter.ContextAmount{Known: true, Amount: 28000, Text: "28k"}, Color: meter.UsageColor(nil, contextDemoColorSlot("files")), Readable: true},
-			{ID: "tools", Name: composerToolbarCategoryName(locale, "tools"), Value: meter.ContextAmount{Known: true, Amount: 16000, Text: "16k"}, Color: meter.UsageColor(nil, contextDemoColorSlot("tools")), Readable: true},
-			{ID: "summary", Name: composerToolbarCategoryName(locale, "summary"), Value: meter.ContextAmount{Known: true, Amount: 0, Text: "0"}, Color: meter.UsageColor(nil, contextDemoColorSlot("summary")), Readable: false},
-			{ID: "history", Name: composerToolbarCategoryName(locale, "history"), Value: meter.ContextAmount{Known: true, Amount: 94000, Text: "94k"}, Color: meter.UsageColor(nil, contextDemoColorSlot("messages")), Readable: true},
+		Categories: []contextmeter.ContextCategory{
+			{ID: "system", Name: composerToolbarCategoryName(locale, "system"), Value: contextmeter.ContextAmount{Known: true, Amount: 18000, Text: "18k"}, Color: meter.UsageColor(nil, contextDemoColorSlot("system")), Readable: true},
+			{ID: "files", Name: composerToolbarCategoryName(locale, "files"), Value: contextmeter.ContextAmount{Known: true, Amount: 28000, Text: "28k"}, Color: meter.UsageColor(nil, contextDemoColorSlot("files")), Readable: true},
+			{ID: "tools", Name: composerToolbarCategoryName(locale, "tools"), Value: contextmeter.ContextAmount{Known: true, Amount: 16000, Text: "16k"}, Color: meter.UsageColor(nil, contextDemoColorSlot("tools")), Readable: true},
+			{ID: "summary", Name: composerToolbarCategoryName(locale, "summary"), Value: contextmeter.ContextAmount{Known: true, Amount: 0, Text: "0"}, Color: meter.UsageColor(nil, contextDemoColorSlot("summary")), Readable: false},
+			{ID: "history", Name: composerToolbarCategoryName(locale, "history"), Value: contextmeter.ContextAmount{Known: true, Amount: 94000, Text: "94k"}, Color: meter.UsageColor(nil, contextDemoColorSlot("messages")), Readable: true},
 		},
 	})
 }
@@ -135,8 +137,8 @@ func (d *composerToolbarDemo) localizeContext(locale string) {
 		cat := &snapshot.Categories[i]
 		cat.Name = composerToolbarCategoryName(locale, cat.ID)
 	}
-	if d.Compaction.Phase == meter.ContextCompactionDone &&
-		snapshot.Compaction.Phase == meter.ContextCompactionDone && snapshot.Compaction.ID == d.Compaction.ID {
+	if d.Compaction.Phase == contextmeter.ContextCompactionDone &&
+		snapshot.Compaction.Phase == contextmeter.ContextCompactionDone && snapshot.Compaction.ID == d.Compaction.ID {
 		d.Compaction.Detail = windowCopy(locale, "Retained")
 		snapshot.Compaction = d.Compaction
 	}
@@ -147,7 +149,7 @@ func (d *composerToolbarDemo) localizeContext(locale string) {
 	}
 }
 
-func (d *composerToolbarDemo) executionOptions(localeFn func() string) composer.ExecutionOptions {
+func (d *composerToolbarDemo) executionOptions(localeFn func() string) modelpicker.Options {
 	return d.composerExecutionSettings.options(localeFn, func(field, label, value string) {
 		d.LastAction, d.LastDetail = field, executionChangeFeedback(localeFn(), label, value)
 		d.receipt.Notify()
@@ -187,7 +189,7 @@ func (d *composerToolbarDemo) pauseCompaction(now time.Time) {
 		d.cancelCompaction()
 		d.cancelCompaction = nil
 	}
-	if d.Compaction.Phase == meter.ContextCompactionRunning {
+	if d.Compaction.Phase == contextmeter.ContextCompactionRunning {
 		d.compactClock.now(now, false)
 	}
 }
@@ -199,7 +201,7 @@ func (d *composerToolbarDemo) bindCompaction(stage ui.Element, done func()) {
 	ui.OnCleanup(func() { d.pauseCompaction(c.Now()) })
 	ui.Watch(func() bool {
 		d.compactChanged.Get()
-		return d.Compaction.Phase == meter.ContextCompactionRunning && d.CompactReqID != "" && !d.CompactDue.IsZero() && visible.Get() && c.WindowActive().Get() && !c.WindowHidden().Get()
+		return d.Compaction.Phase == contextmeter.ContextCompactionRunning && d.CompactReqID != "" && !d.CompactDue.IsZero() && visible.Get() && c.WindowActive().Get() && !c.WindowHidden().Get()
 	}, func(active, _ bool) {
 		if !active || d.closed {
 			d.pauseCompaction(c.Now())
@@ -210,7 +212,7 @@ func (d *composerToolbarDemo) bindCompaction(stage ui.Element, done func()) {
 		d.cancelCompaction = c.After(max(0, d.CompactDue.Sub(now)), func() {
 			d.cancelCompaction = nil
 			if d.closed || c.WindowHidden().Peek() || !c.WindowActive().Peek() || !visible.Peek() ||
-				d.Compaction.Phase != meter.ContextCompactionRunning || d.CompactReqID != reqID {
+				d.Compaction.Phase != contextmeter.ContextCompactionRunning || d.CompactReqID != reqID {
 				return
 			}
 			d.finishCompaction(c.Locale())
@@ -230,25 +232,25 @@ func (d *composerToolbarDemo) finishCompaction(locale string) {
 	released := d.CompactReleased
 	d.CompactDue = time.Time{}
 	d.compactClock = stageClock{}
-	d.CompactStartRef = meter.ContextRef{}
+	d.CompactStartRef = contextmeter.ContextRef{}
 	d.CompactReqID = ""
-	d.CompactNext = meter.ContextSnapshot{}
+	d.CompactNext = contextmeter.ContextSnapshot{}
 	d.CompactReleased = 0
 
 	if d.Context == nil {
-		d.Compaction.Phase = meter.ContextCompactionCancelled
+		d.Compaction.Phase = contextmeter.ContextCompactionCancelled
 		return
 	}
 	cur := d.Context.Snapshot()
-	if cur.Ref != startRef || cur.Compaction.ID != reqID || cur.Compaction.Phase != meter.ContextCompactionRunning {
+	if cur.Ref != startRef || cur.Compaction.ID != reqID || cur.Compaction.Phase != contextmeter.ContextCompactionRunning {
 		d.Compaction = cur.Compaction
 		return
 	}
 
 	doneOp := d.Compaction
 	doneOp.ID = reqID
-	doneOp.Phase = meter.ContextCompactionDone
-	doneOp.Released = meter.ContextAmount{
+	doneOp.Phase = contextmeter.ContextCompactionDone
+	doneOp.Released = contextmeter.ContextAmount{
 		Known:  true,
 		Amount: released,
 		Text:   formatContextTokens(released),
@@ -275,7 +277,7 @@ func (d *composerToolbarDemo) finishCompaction(locale string) {
 
 func (d *composerToolbarDemo) startCompaction(locale string) {
 	c := ui.Current()
-	if d.Context == nil || d.Compaction.Phase == meter.ContextCompactionRunning {
+	if d.Context == nil || d.Compaction.Phase == contextmeter.ContextCompactionRunning {
 		return
 	}
 	snap := d.Context.Snapshot()
@@ -311,21 +313,21 @@ func (d *composerToolbarDemo) startCompaction(locale string) {
 	rem := max(0, snap.Window.Amount-nextUsed-16000)
 	next := snap
 	next.Percent = nextPct
-	next.Used = meter.ContextAmount{Known: true, Amount: nextUsed, Text: formatContextTokens(nextUsed)}
-	next.Remaining = meter.ContextAmount{Known: true, Amount: rem, Text: formatContextTokens(rem)}
-	next.Categories = []meter.ContextCategory{
-		{ID: "system", Name: composerToolbarCategoryName(locale, "system"), Value: meter.ContextAmount{Known: true, Amount: sys, Text: formatContextTokens(sys)}, Color: meter.UsageColor(nil, contextDemoColorSlot("system")), Readable: true},
-		{ID: "files", Name: composerToolbarCategoryName(locale, "files"), Value: meter.ContextAmount{Known: true, Amount: files, Text: formatContextTokens(files)}, Color: meter.UsageColor(nil, contextDemoColorSlot("files")), Readable: true},
-		{ID: "tools", Name: composerToolbarCategoryName(locale, "tools"), Value: meter.ContextAmount{Known: true, Amount: tools, Text: formatContextTokens(tools)}, Color: meter.UsageColor(nil, contextDemoColorSlot("tools")), Readable: true},
-		{ID: "summary", Name: composerToolbarCategoryName(locale, "summary"), Value: meter.ContextAmount{Known: true, Amount: nextSummary, Text: formatContextTokens(nextSummary)}, Color: meter.UsageColor(nil, contextDemoColorSlot("summary")), Readable: nextSummary > 0},
-		{ID: "history", Name: composerToolbarCategoryName(locale, "history"), Value: meter.ContextAmount{Known: true, Amount: nextHist, Text: formatContextTokens(nextHist)}, Color: meter.UsageColor(nil, contextDemoColorSlot("messages")), Readable: true},
+	next.Used = contextmeter.ContextAmount{Known: true, Amount: nextUsed, Text: formatContextTokens(nextUsed)}
+	next.Remaining = contextmeter.ContextAmount{Known: true, Amount: rem, Text: formatContextTokens(rem)}
+	next.Categories = []contextmeter.ContextCategory{
+		{ID: "system", Name: composerToolbarCategoryName(locale, "system"), Value: contextmeter.ContextAmount{Known: true, Amount: sys, Text: formatContextTokens(sys)}, Color: meter.UsageColor(nil, contextDemoColorSlot("system")), Readable: true},
+		{ID: "files", Name: composerToolbarCategoryName(locale, "files"), Value: contextmeter.ContextAmount{Known: true, Amount: files, Text: formatContextTokens(files)}, Color: meter.UsageColor(nil, contextDemoColorSlot("files")), Readable: true},
+		{ID: "tools", Name: composerToolbarCategoryName(locale, "tools"), Value: contextmeter.ContextAmount{Known: true, Amount: tools, Text: formatContextTokens(tools)}, Color: meter.UsageColor(nil, contextDemoColorSlot("tools")), Readable: true},
+		{ID: "summary", Name: composerToolbarCategoryName(locale, "summary"), Value: contextmeter.ContextAmount{Known: true, Amount: nextSummary, Text: formatContextTokens(nextSummary)}, Color: meter.UsageColor(nil, contextDemoColorSlot("summary")), Readable: nextSummary > 0},
+		{ID: "history", Name: composerToolbarCategoryName(locale, "history"), Value: contextmeter.ContextAmount{Known: true, Amount: nextHist, Text: formatContextTokens(nextHist)}, Color: meter.UsageColor(nil, contextDemoColorSlot("messages")), Readable: true},
 	}
 	d.CompactRequest++
 	reqID := fmt.Sprintf("composer-compact-%d", d.CompactRequest)
-	op := meter.ContextCompaction{
+	op := contextmeter.ContextCompaction{
 		ID:                reqID,
-		Phase:             meter.ContextCompactionRunning,
-		Targets:           []meter.ContextCompactionTarget{{CategoryID: "history", Amount: fold}},
+		Phase:             contextmeter.ContextCompactionRunning,
+		Targets:           []contextmeter.ContextCompactionTarget{{CategoryID: "history", Amount: fold}},
 		SummaryCategoryID: "summary",
 	}
 	cur := snap
@@ -438,7 +440,7 @@ func (s *State) renderComposerToolbar(d *composerToolbarDemo, compactPreview boo
 					Context: composer.ContextOptions{
 						State:        d.Context,
 						ReserveLabel: liveText(windowCopy, "Reserve"),
-						Read: func(r meter.ContextRead) {
+						Read: func(r contextmeter.ContextRead) {
 							defer d.receipt.Notify()
 							locale := c.Locale()
 							target := r.Category

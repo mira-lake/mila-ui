@@ -13,9 +13,8 @@ import (
 )
 
 // PanelFeedbackBarOptions configures a compact 26-DIP top-seamed feedback strip
-// docked at the bottom of an inspector panel (such as ChangesPanel or
-// FilesPanel). Configure reduced motion via theme.WithReducedMotion or
-// motion.Adopt.
+// docked at the bottom of an inspector panel. Configure reduced motion via
+// theme.WithReducedMotion or motion.Adopt.
 type PanelFeedbackBarOptions struct {
 	// DismissLabel optionally overrides the dismiss button accessible label.
 	DismissLabel prop.Text

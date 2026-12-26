@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
+	"github.com/mira-lake/mila-ui/internal/uishared/composerface"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 )
 
@@ -65,7 +66,7 @@ func stepOrchDrag(state *State, o resolvedOptions, track ui.Element, pills []ui.
 	}
 	c := ui.Current()
 	d := &state.orch.orchDrag
-	gate := observeElementGate(track, false)
+	gate := composerface.ObserveElementGate(track, false)
 	changes := d.changes
 	notify := func() { changes.Set(changes.Peek() + 1) }
 	var releaseEnabled bool
@@ -98,7 +99,7 @@ func stepOrchDrag(state *State, o resolvedOptions, track ui.Element, pills []ui.
 			}
 		}
 	})
-	ui.Watch(func() bool { return gate.unavailable.Get() || !c.WindowActive().Get() }, func(off, _ bool) {
+	ui.Watch(func() bool { return gate.Unavailable.Get() || !c.WindowActive().Get() }, func(off, _ bool) {
 		if off {
 			cancel()
 		}
@@ -139,7 +140,7 @@ func stepOrchDrag(state *State, o resolvedOptions, track ui.Element, pills []ui.
 				return
 			}
 			if ev.Kind == ui.PointerPress {
-				if gate.inputBlocked() {
+				if gate.InputBlocked() {
 					cancel()
 					return
 				}
@@ -159,7 +160,7 @@ func stepOrchDrag(state *State, o resolvedOptions, track ui.Element, pills []ui.
 			if ev.Kind == ui.PointerRelease {
 				wasReleased := releaseEnabled
 				drop := *d
-				blocked := gate.inputBlocked() || !c.WindowActive().Peek()
+				blocked := gate.InputBlocked() || !c.WindowActive().Peek()
 				cancel()
 				if !wasReleased || blocked {
 					return
@@ -174,8 +175,8 @@ func stepOrchDrag(state *State, o resolvedOptions, track ui.Element, pills []ui.
 				}
 				return
 			}
-			if ev.Kind != ui.PointerMove || gate.blocked() {
-				if gate.blocked() {
+			if ev.Kind != ui.PointerMove || gate.Blocked() {
+				if gate.Blocked() {
 					cancel()
 				}
 				return

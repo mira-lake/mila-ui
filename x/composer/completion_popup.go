@@ -208,7 +208,7 @@ func (b *composerBinding) renderPopup(card ui.Element) {
 				sess.popupAvailable = available
 				if sess.open {
 					w, _, lh, _, _, _ := computeCompletionGeometry(card, c, cur.o, sess.groupHeaders)
-					renderCompletionList(state, cur.o, sess, cur.palette, w, lh, tokens, b.gate.dir, measureCache)
+					renderCompletionList(state, cur.o, sess, cur.palette, w, lh, tokens, b.gate.Dir, measureCache)
 				}
 			})
 		})

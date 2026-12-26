@@ -21,8 +21,8 @@ Pass that signal to `toggle.Switch` and read its value in dependent bindings.
 - Keep long-lived drafts with the tab or document. Release transient resources
   on unmount and call `Close()` on permanent resource owners (or `Reset()` /
   `Dismiss()` on reusable states) when retiring them. For example,
-  `threadpanel.FileViewOptions.RetainOnUnmount` keeps the same document's
-  draft when inactive tabs are unmounted until `FileViewState.Reset()` discards it.
+  `filepanel.ViewOptions.RetainOnUnmount` keeps the same document's
+  draft when inactive tabs are unmounted until `filepanel.ViewState.Reset()` discards it.
 
 ## Updating component callers
 
@@ -33,7 +33,7 @@ Pass that signal to `toggle.Switch` and read its value in dependent bindings.
 | Dropzone `OnChange` receiving full items | Accept `[]dropzone.ItemSummary` and fetch bytes on demand with `state.ItemData(id)`. |
 | Embedded `DatePickerOptions` in `calendar.DateRangePickerOptions` | Set the range picker’s fields directly in keyed literals. |
 | `menu.ActionMenuState.Armed` and `Dispatched` | Read `ArmedID()` and `DispatchedID()`. The menu manages both values. |
-| `card.ToolCallOptions.PixelOutline` | Set `RetryField`. |
+| `ui/card` field `ToolCallOptions.PixelOutline` | Set `toolcall.Options.RetryField`. |
 
 ## Package-scoped public type names
 
@@ -96,9 +96,9 @@ Run your app's build and interaction tests after upgrading. The
 | `select*.go`, `selection.go` | `ui/picker/{picker.go, single.go, multi.go, search.go}` |
 | `panels.go`, `overlays.go` | `ui/surface/{surface.go, dialog.go, drawer.go}` |
 | Root action-menu composition | `ui/menu/action.go` (`ActionMenu*`, `ActionItem`) |
-| Root shell-layout composition | `ui/split/shell.go` (`ShellLayout*`) |
+| Root shell-layout composition | `x/shell/{shell.go, panes.go}` (`Layout`, `Options`, `Prefs`, `Slots`, `Pane`) |
 | `collections.go`, `table*.go` | `ui/table/{table.go, pagination.go}` |
-| `reading.go`, `markdown_reader*.go` | `ui/markdown/{reader.go, media.go, raw.go}` |
+| `reading.go`, `markdown_reader*.go` | `ui/markdown/{reader.go, raw.go}` |
 | `chart_parts.go`, `{line,area,bar,pie}_chart*.go` | `ui/chart/{axis.go, line.go, line_state.go, line_motion.go, area.go, bar.go, bar_state.go, pie.go, pie_state.go, pie_motion.go}` |
 
 ## v1.0 five-channel API and identifier unification
@@ -158,7 +158,7 @@ Terrain's MyGo rectangle adaptation is internal SDK integration in `internal/uis
 | Static radius and font-size constants, mutable Type styles and the TextStyle Apply method | Use the scoped radius ladder, typography role sizes, and typography's `Style`, `Apply` and `ApplyStyle` methods. |
 | `PanelAuto`, `OverlayOpacity` and appearance-level `ReduceTransparency` | Choose solid or translucent panel material. Window preferences can require opacity. |
 | `DefaultTagTintPercent`, `DefaultTagTintAmount`, explicit default argument to tint helpers | Use `theme.DefaultTintPercent` and `theme.DefaultTintAmount`. Call `tok.TintTone(base, local)` or `tok.TintColor(base, neutral, local)`. |
-| Icon helpers `DrawFileTypeTinted` and `DrawFolderTinted`, and the original boolean monochrome arguments | Use `icons.DrawFileType` and `icons.DrawFolder` with a `theme.Tint`. Use `card.ToolIconTint(tok, tone, tint)`, the sidebar’s `BadgeTint`, the status badges’ `Tint`, and the filetree and diffviewer options’ `IconTint`. Session status dots retain their saturation enum. |
+| Icon helpers `DrawFileTypeTinted` and `DrawFolderTinted`, and the original boolean monochrome arguments | Use `icons.DrawFileType` and `icons.DrawFolder` with a `theme.Tint`. Use `toolcall.IconTint(tok, tone, tint)`, the sidebar’s `BadgeTint`, the status badges’ `Tint`, and the filetree and diffviewer options’ `IconTint`. Session status dots retain their saturation enum. |
 | The appearance pointer returned by the codeblock state’s `Resolve` method | The first result is a shallow appearance snapshot. Pass its address to `theme.WithAppearance` when mounting the local code surface. |
 | Fixed default syntax palette and no-argument reading options | Use `codeblock.CodeStyleAuto` for preset pairing and `markdown.ReadingMarkdown()` for scoped typography. |
 | Reasoning level's `Warning` field | Remove the field from level declarations. `Ultra` identifies the highest effort treatment. |
@@ -180,21 +180,19 @@ For the current stable rules, see [Public API conventions](api-conventions.md).
 | Previous API | Replacement |
 | --- | --- |
 | Divider `Options.Action` | `divider.Options.Actions` |
-| Status `LocalFeedbackOptions.Action` | `status.LocalFeedbackOptions.OnAction` |
 | Code editor `Options.Save` | `codeeditor.Options.OnSave` |
 | Surface `PanelHeaderOptions` fields `Expand` and `Close` | `surface.PanelHeaderOptions.OnExpand`, `OnClose` |
 | Table `PageOptions` fields `Previous` and `Next` | `table.PageOptions.OnPrevious`, `OnNext` |
 | File tree `Options` fields `Open`, `OpenInTab`, `Activate`, `Action`, `Refresh` | `filetree.Options.OnOpen`, `OnOpenInTab`, `OnActivate`, `OnAction`, `OnRefresh` |
 | Checklist `TaskChecklistOptions.Action` | `checklist.TaskChecklistOptions.OnAction` |
 | Input `ActionInputOptions.Submit` | `input.ActionInputOptions.OnSubmit` |
-| Markdown `MediaItem.Download` | `markdown.MediaItem.OnDownload` |
 | Menu `ActionItem.Invoke` | `menu.ActionItem.OnInvoke` |
 | Working `MetricsOptions.Settings` | `working.MetricsOptions.OnSettings` |
 | Surface `PopoverPlacement` (`PopoverAuto`, `PopoverBelowStart`, `PopoverBelowEnd`, `PopoverAboveStart`, `PopoverAboveEnd`) | `surface.Placement` (`PlacementAuto`, `PlacementBelowStart`, `PlacementBelowEnd`, `PlacementAboveStart`, `PlacementAboveEnd`) |
 | `helptip.Placement`, `picker.SelectPlacement` (independent enums) | Type aliases for `surface.Placement` |
 | Badge `Options.AnchorSet` and zero-value top-end anchor | Removed `AnchorSet`; `badge.AnchorAuto` (`0`) is now the zero value (defaults to `badge.BottomEnd` for presence badges and `badge.TopEnd` for count, text, and icon badges), shifting `badge.TopEnd`..`badge.BottomStart` by `+1` |
 | `button.Size` and `timer.Size` (`uint8` in `ui/timer`) | Type aliases for `theme.ControlSize` (`int`) |
-| Composer `ExecutionLevelRenderer` (`func(*ui.Context, ExecutionLevelContext)`) and `CodexLevelRenderer(c, ctx)` | `composer.ExecutionLevelRenderer` (`func(ExecutionLevelContext)`) and `composer.ReasoningLevelRenderer()` |
+| Composer `ExecutionLevelRenderer` (`func(*ui.Context, ExecutionLevelContext)`) and `CodexLevelRenderer(c, ctx)` | `modelpicker.LevelRenderer` (`func(ui.Reader[*modelpicker.LevelContext])`) and `modelpicker.ReasoningLevelRenderer()` |
 | Sidebar `HoverPlacement` (`HoverPlacement*`) | `hovercard.Placement` (`PlacementAuto` = `0` shifts prior numeric enum values by `+1` and defaults to `hovercard.BottomStart` in `hovercard` and `hovercard.EndStart` in `sidebar`; migrate any persisted raw integers by enum semantics rather than numeric constants) |
 | Floating panel `PlacementRight` | `floatingpanel.PlacementEnd` |
 | Notification `NotificationPlacement` | `notification.Placement` |
@@ -213,28 +211,30 @@ For the current stable rules, see [Public API conventions](api-conventions.md).
 
 Public state lifecycle methods now separate permanent resource disposal from reusable dismissal and state resets. All three verbs are nil-receiver safe and idempotent:
 
-- **`Close()` (permanent disposal, not reusable)**: Permanently releases timers, channels, bitmaps, background preparation jobs, or terminal receipt guards. After `Close()`, subsequent mounts and mutations are ignored or rejected and never revive the state. Retained by seven public owners: `codeeditor.FileDocument.Close()`, `composer.State.Close()`, `dropzone.State.Close()`, `pathpicker.State.Close()`, `sidebar.ArchivedSessionsState.Close()`, `status.PreferenceField.Close()`, and `treetable.State.Close()`.
+- **`Close()` (permanent disposal, not reusable)**: Permanently releases timers, channels, bitmaps, background preparation jobs, or terminal receipt guards. After `Close()`, subsequent mounts and mutations are ignored or rejected and never revive the state. Retained by seven public owners: `codeeditor.FileDocument.Close()`, `composer.State.Close()`, `dropzone.State.Close()`, `pathpicker.State.Close()`, `settings.PreferenceField.Close()`, `sidebar.ArchivedSessionsState.Close()`, and `treetable.State.Close()`.
   - Behavioral tightening: `pathpicker.State` and `composer.State` now enforce terminal closed state permanently; do not call `SetPath`, `Navigate`, `Refresh`, or remount a closed `pathpicker.State`, and do not remount or mutate a closed `composer.State`.
 - **`Dismiss()` (reusable transient UI dismissal)**: Closes open popovers, menus, floating panels, hover cards, or image lightboxes so the same state can be opened again.
 - **`Reset()` (reusable state reset)**: Clears transient caches, active requests, mounted handles, or countdown/animation timers so the state stays reusable or remountable.
 
 | Package & type (previous `Close()`) | Replacement | Behavior summary |
 | --- | --- | --- |
-| `ui/card` `ToolGroupState` | `card.ToolGroupState.Dismiss()` | Dismisses the category overflow menu; preserves disclosure and filter. |
-| `ui/checklist` `TodoState` | `checklist.TodoState.Dismiss()` | Dismisses the to-do popover. |
+| `x/toolcall` `GroupState` | `toolcall.GroupState.Dismiss()` | Dismisses the category overflow menu; preserves disclosure and filter. |
+
+| `x/toolcall` `GroupState` | `toolcall.GroupState.Dismiss()` | Dismisses the category overflow menu; preserves disclosure and filter. |
+| `x/todo` `State` | `todo.State.Dismiss()` | Dismisses the to-do popover. |
 | `ui/colorpicker` `State` | `colorpicker.State.Dismiss()` | Dismisses the picker popover and clears clamped feedback. |
 | `ui/floatingpanel` `State` | `floatingpanel.State.Dismiss()` | Dismisses the floating panel and schedules focus return to its anchor. |
 | `ui/hovercard` `Scope` | `hovercard.Scope.Dismiss()` | Dismisses active previews, cancels pending hover, and clears warm handoff. |
 | `ui/iconpicker` `State` | `iconpicker.State.Dismiss()` | Removed redundant alias; use existing `Dismiss()`. |
 | `ui/imageviewer` `State` | `imageviewer.State.Dismiss()` | Dismisses the lightbox, advances request generation, and releases item/trigger refs. |
-| `ui/markdown` `ImagePreview` | `markdown.ImagePreview.Dismiss()` | Dismisses the preview modal, stops scroll inertia, and advances generation. |
 | `ui/markdowneditor` `State` | `markdowneditor.State.Dismiss()` | Dismisses open editor popovers/menus and releases editing focus. |
 | `ui/menu` `ActionMenuState` | `menu.ActionMenuState.Dismiss()` | Dismisses button/context popups and clears confirmation and dispatch guards. |
 | `ui/toolbar` `State` | `toolbar.State.Dismiss()` | Dismisses open overflow and inline dropdown menus. |
-| `x/composer` `ExecutionState` | `composer.ExecutionState.Dismiss()` | Dismisses the execution picker popover and clears transient search/highlight state. |
-| `x/composer` `GoalState` | `composer.GoalState.Dismiss()` | Dismisses the goal control popover. |
-| `x/meter` `ContextCapacityState` | `meter.ContextCapacityState.Dismiss()` | Dismisses the local capacity popover while preserving disclosure preferences. |
+| `x/modelpicker` `State` | `modelpicker.State.Dismiss()` | Dismisses the execution picker popover and clears transient search/highlight state. |
+| `x/goal` `State` | `goal.State.Dismiss()` | Dismisses the goal control popover. |
+| `x/contextmeter` `ContextCapacityState` | `contextmeter.ContextCapacityState.Dismiss()` | Dismisses the local capacity popover while preserving disclosure preferences. |
 | `x/taskmonitor` `State` | `taskmonitor.State.Dismiss()` | Dismisses the floating task monitor popover. |
+| `x/todo` `State` | `todo.State.Dismiss()` | Dismisses the to-do popover. |
 | `ui/keybindings` `State` | `keybindings.State.Reset()` | Resets `AddRecorder` and row recorders, clears caches/handles, and advances mount generation. |
 | `ui/markdown` `FocusRailState` | `markdown.FocusRailState.Reset()` | Stops focus-rail animation loops and clears tracked markers/caches. |
 | `ui/markdown` `State` | `markdown.State.Reset()` | Detaches mounted runtime refs, stops animation/jump timers, and resets transient find/outline/focus-rail state. |
@@ -246,9 +246,361 @@ Public state lifecycle methods now separate permanent resource disposal from reu
 | `x/threadpanel` `ArtifactViewState` | `threadpanel.ArtifactViewState.Reset()` | Resets the embedded Markdown reader state for reuse. |
 | `x/threadpanel` `ArtifactsState` | `threadpanel.ArtifactsState.Reset()` | Resets embedded Markdown preview state and clears prepared snapshot cache. |
 | `x/threadpanel` `CollaborationState` | `threadpanel.CollaborationState.Reset()` | Resets transient search, hover card, hold-to-stop, and order-hold state while preserving prefs. |
-| `x/threadpanel` `FileViewState` | `threadpanel.FileViewState.Reset()` | Cancels auto-save timers, dismisses embedded overlays, and clears retained draft/undo state. |
-| `x/threadpanel` `FilesState` | `threadpanel.FilesState.Reset()` | Cancels directory reads and auto-save timers, dismisses overlays, and clears view handles. |
+| `x/filepanel` `ViewState` | `filepanel.ViewState.Reset()` | Cancels auto-save timers, dismisses embedded overlays, and clears retained draft/undo state. |
+| `x/filepanel` `State` | `filepanel.State.Reset()` | Cancels directory reads and auto-save timers, dismisses overlays, and clears view handles. |
 | `x/threadpanel` `GitState` | `threadpanel.GitState.Reset()` | Dismisses the Git action menu and clears diff preview caches/handles. |
-| `x/threadpanel` `LaunchState` | `threadpanel.LaunchState.Reset()` | Removed redundant alias; use existing `Reset()`. |
+| `x/sessioncanvas` `LaunchState` | `sessioncanvas.LaunchState.Reset()` | Removed redundant alias; use existing `Reset()`. |
+
+## Package boundary cleanup and experimental moves
+
+Before v1.0, AI-specific conversation and editing packages moved out of the stable `ui/*` namespace into `x/*` and zero-caller legacy APIs were removed directly without compatibility shims or type aliases (keeping the `ui/*` packages strictly independent of `x/*`).
+
+For a package split, migrate one file at a time.
+
+1. Rewrite selectors first. The examples below use `view.go` and default
+   package names. Substitute your filename and repeat the rule for each
+   symbol you use from the tables. `gofmt -r` matches Go syntax and leaves
+   string literals and comment text alone. It cannot resolve names. Check
+   import aliases and shadowed package names before applying a rule. Edit
+   ambiguous uses and dot imports by hand.
+2. Update the imports separately with `goimports` or by hand. Use the paths
+   in the tables under `github.com/mira-lake/mila-ui/`. Keep the original
+   import if the file still uses that package. Verify the selected paths
+   when multiple packages share a name.
+3. Review the diff, then build and test the affected packages.
+
+### Moved packages (import path change only)
+
+Package names and all exported types, functions, constants, and methods remain identical; update only the import path:
+
+| Previous import path | New import path |
+| --- | --- |
+| `github.com/mira-lake/mila-ui/ui/inlineedit` | `github.com/mira-lake/mila-ui/x/inlineedit` |
+| `github.com/mira-lake/mila-ui/ui/messagenav` | `github.com/mira-lake/mila-ui/x/messagenav` |
+| `github.com/mira-lake/mila-ui/ui/speechbubble` | `github.com/mira-lake/mila-ui/x/speechbubble` |
+
+### Split packages (import path and symbol renames)
+
+Tool invocation rows, chronological execution groups, reasoning cards, and conversation recap cards moved out of `ui/card` into `x/toolcall` with package-scoped symbol names (`ui/card` retains `card.ExpandableCard`, `card.ExpandableCardOptions`, `card.OverviewStyle`, `card.OverviewInline`, and `card.OverviewStrip`).
+
+| Previous package | Previous symbol | New package and symbol |
+| --- | --- | --- |
+| `ui/card` | `ToolCall` | `x/toolcall` `toolcall.ToolCall` |
+| `ui/card` | `ToolCallOptions`, `ToolCallStyle` | `x/toolcall` `toolcall.Options`, `toolcall.Style` |
+| `ui/card` | `ToolCallQuiet`, `ToolCallSoft`, `ToolCallOutlined` | `x/toolcall` `toolcall.Quiet`, `toolcall.Soft`, `toolcall.Outlined` |
+| `ui/card` | `ToolCallAction`, `ToolCallDiffStats` | `x/toolcall` `toolcall.Action`, `toolcall.DiffStats` |
+| `ui/card` | `ToolIconTone`, `ToolIconTones`, `ToolIconTint` | `x/toolcall` `toolcall.IconTone`, `toolcall.IconTones`, `toolcall.IconTint` |
+| `ui/card` | `ToolIconNeutral`, `ToolIconInspect`, `ToolIconMutate`, `ToolIconExecute`, `ToolIconThink`, `ToolIconTeal`, `ToolIconSand`, `ToolIconIndigo`, `ToolIconMoss` | `x/toolcall` `toolcall.IconNeutral`, `toolcall.IconInspect`, `toolcall.IconMutate`, `toolcall.IconExecute`, `toolcall.IconThink`, `toolcall.IconTeal`, `toolcall.IconSand`, `toolcall.IconIndigo`, `toolcall.IconMoss` |
+| `ui/card` | `ToolGroup`, `ToolGroupState`, `NewToolGroupState`, `ToolGroupOptions`, `ToolGroupStyle` | `x/toolcall` `toolcall.Group`, `toolcall.GroupState`, `toolcall.NewGroupState`, `toolcall.GroupOptions`, `toolcall.GroupStyle` |
+| `ui/card` | `ToolGroupContained`, `ToolGroupSeparated` | `x/toolcall` `toolcall.GroupContained`, `toolcall.GroupSeparated` |
+| `ui/card` | `ToolGroupFilter`, `ToolGroupFilterPriority`, `ToolGroupFilterCompleted`, `ToolGroupFilterRunning`, `ToolGroupFilterFailed`, `ToolGroupFilterPending` | `x/toolcall` `toolcall.GroupFilter`, `toolcall.GroupFilterPriority`, `toolcall.GroupFilterCompleted`, `toolcall.GroupFilterRunning`, `toolcall.GroupFilterFailed`, `toolcall.GroupFilterPending` |
+| `ui/card` | `ThinkingCard`, `ThinkingCardOptions` | `x/toolcall` `toolcall.Thinking`, `toolcall.ThinkingOptions` |
+| `ui/card` | `TranslationView`, `TranslationViewTranslated`, `TranslationViewOriginal` | `x/toolcall` `toolcall.TranslationView`, `toolcall.TranslationViewTranslated`, `toolcall.TranslationViewOriginal` |
+| `ui/card` | `Recap`, `RecapState`, `NewRecapState` | `x/toolcall` `toolcall.Recap`, `toolcall.RecapState`, `toolcall.NewRecapState` |
+
+```sh
+gofmt -r 'card.ToolCall -> toolcall.ToolCall' -w view.go
+gofmt -r 'card.ToolCallOptions -> toolcall.Options' -w view.go
+```
+
+If the file still uses `card.ExpandableCard`, keep its `ui/card` import and add
+`github.com/mira-lake/mila-ui/x/toolcall` in a grouped import declaration.
+
+### Removed APIs and replacements
+
+| Package | Removed symbols | Replacement |
+| --- | --- | --- |
+| `ui/markdown` | `MediaCard`, `ImagePreviewSurface`, `ImagePreview`, `MediaItem`, `MediaRef`, `MediaRequest`, `MediaAvailability`, `MediaReady`, `MediaLoading`, `MediaMissing`, `MediaFailed`, `MediaDenied`, `MediaUnsupported`, `MediaPartial` | Use `ui/imageviewer` (`imageviewer.Thumbnail`, `imageviewer.Viewer`, `imageviewer.State`) for single-image zoom inspection and compose attachment cards in the host (or `speechbubble.Attachment` in `x/speechbubble`). `ImagePreview.Scroll()` has no equivalent. Replace `ImagePreview.Invalidate(ref)` with `imageviewer.State.Invalidate(origin)`, which takes an `imageviewer.Origin` and returns a `bool` indicating whether it closed the matching viewer. |
+| `ui/codeeditor` | `FileSnapshot` field `Media` | Manage image preview state on the host with `ui/imageviewer`. |
+| `ui/radiocard` | `AppearanceCards`, `AppearanceCardsOptions` | Use `appearance.ThemePicker` in `ui/appearance`. |
+| `ui/status` | `Kbd` | Use `shortcut.Kbd` in `ui/shortcut` (`shortcut.KbdOptions{Size: shortcut.CapSmall}`). |
+| `ui/status` | `StableValue`, `ValueOptions` | Use `descriptions.Statistic` in `ui/descriptions` or host-formatted `ui.Text` with tabular numerals (`tnum`). |
+| `ui/status` | `LocalFeedback`, `LocalFeedbackOptions` | Use `status.SaveFeedback` for persistence receipts, `notification.Viewport` (`ui/notification`) for transient notices, or a host inline status row with `button.Button`. |
+| `ui/status` | `CompositionBar` | Use `meter.UsageMeter` / `meter.CapacityBar` (`ui/meter`), or pair `meter.CompositionTrack` with caller-supplied legends. |
+
+### Workbench shell split (`ui/split` → `x/shell`)
+
+The multi-region workbench shell (`ShellLayout*` and `WorkbenchPane*`) moved out of `ui/split` into the experimental `x/shell` package with non-stuttering package-scoped names and zero compatibility aliases. Generic two-pane splits (`split.Layout`, `split.Options`, `split.SplitMode`) and frameless window chrome (`split.TitleBar`, `split.TitleBarOptions`, `split.ChromeStyle`, `split.ResolveChromeStyle`, `split.ChromeSurface`, `split.WindowControls`, `split.WindowControlsOptions`) remain in `ui/split`.
+
+| Previous symbol (`github.com/mira-lake/mila-ui/ui/split`) | New symbol (`github.com/mira-lake/mila-ui/x/shell`) |
+| --- | --- |
+| `ShellLayout` | `shell.Layout` |
+| `ShellLayoutOptions` | `shell.Options` |
+| `ShellLayoutPrefs` | `shell.Prefs` |
+| `ShellLayoutSlots` | `shell.Slots` |
+| `WorkbenchPane` | `shell.Pane` |
+| `WorkbenchAll` | `shell.PaneAll` |
+| `WorkbenchNavigation` | `shell.PaneNavigation` |
+| `WorkbenchConversation` | `shell.PaneConversation` |
+| `WorkbenchTool` | `shell.PaneTool` |
+
+```sh
+gofmt -r 'split.ShellLayout -> shell.Layout' -w view.go
+gofmt -r 'split.ShellLayoutOptions -> shell.Options' -w view.go
+gofmt -r 'split.ShellLayoutSlots -> shell.Slots' -w view.go
+```
+
+Replace the `ui/split` import with `x/shell` if only shell calls remain.
+Keep both imports when the file also uses `split.Layout` or window chrome.
+
+### Split `ui/status`: service status bars to `ui/statusbar` and `PreferenceField` to `ui/settings`
+
+Discrete service status history bars moved out of `ui/status` into their own
+stable package `github.com/mira-lake/mila-ui/ui/statusbar` with redundant `Bar`
+prefixes removed, and versioned preference field state (`PreferenceField`,
+`PreferenceRef`, `PreferenceRequest`, `PreferenceChange`) moved into
+`github.com/mira-lake/mila-ui/ui/settings` alongside `settings.AutoSaveSwitch`.
+Task indicators (`Indicator`, `TaskMarker`, `Symbol`, `State`) and `SaveFeedback`
+(`SaveState`) remain in `ui/status`. No compatibility
+shims or aliases are kept in `ui/status`.
+
+| Previous symbol (`ui/status`) | Current package & symbol |
+| --- | --- |
+| `Bar` | `statusbar.Bar` (`ui/statusbar`) |
+| `BarLegend` | `statusbar.Legend` (`ui/statusbar`) |
+| `BarOptions` | `statusbar.Options` (`ui/statusbar`) |
+| `BarLegendOptions` | `statusbar.LegendOptions` (`ui/statusbar`) |
+| `BarStatusID` | `statusbar.StatusID` (`ui/statusbar`) |
+| `BarOperational`, `BarDegraded`, `BarOutage`, `BarMaintenance`, `BarUnknown` | `statusbar.Operational`, `Degraded`, `Outage`, `Maintenance`, `Unknown` (`ui/statusbar`) |
+| `BarTone` | `statusbar.Tone` (`ui/statusbar`) |
+| `BarToneNeutral`, `BarToneSuccess`, `BarToneWarning`, `BarToneDanger`, `BarToneInfo` | `statusbar.ToneNeutral`, `ToneSuccess`, `ToneWarning`, `ToneDanger`, `ToneInfo` (`ui/statusbar`) |
+| `BarStyle` | `statusbar.Style` (`ui/statusbar`) |
+| `BarStyleStrip`, `BarStyleBlock` | `statusbar.StyleStrip`, `StyleBlock` (`ui/statusbar`) |
+| `BarStatus` | `statusbar.Status` (`ui/statusbar`) |
+| `BarSegment` | `statusbar.Segment` (`ui/statusbar`) |
+| `BarInspection` (`ActiveStatus`, `Pinned`, `SetPinned`, `Clear`) | `statusbar.Inspection` (`ActiveStatus`, `Pinned`, `SetPinned`, `Clear`) (`ui/statusbar`) |
+| `DefaultBarStatuses` | `statusbar.DefaultStatuses` (`ui/statusbar`) |
+| `ResolveBarTone` | `statusbar.ResolveTone` (`ui/statusbar`) |
+| `CountBarSegments` | `statusbar.CountSegments` (`ui/statusbar`) |
+| `PreferenceField[T]` (`Revision`, `Refresh`, `Edit`, `Begin`, `Receive`, `ReceiptDetail`, `Close`, `Closed`, `PendingRequest`) | `settings.PreferenceField[T]` (`ui/settings`) |
+| `PreferenceRef`, `PreferenceRequest`, `PreferenceChange` | `settings.PreferenceRef`, `settings.PreferenceRequest`, `settings.PreferenceChange` (`ui/settings`) |
+
+```sh
+gofmt -r 'status.Bar -> statusbar.Bar' -w view.go
+gofmt -r 'status.BarSegment -> statusbar.Segment' -w view.go
+gofmt -r 'status.BarOptions -> statusbar.Options' -w view.go
+gofmt -r 'status.PreferenceField -> settings.PreferenceField' -w view.go
+```
+
+### Split packages (path and identifier changes)
+
+#### `ui/checklist` Todo APIs → `x/todo`
+
+External AI plan controls moved out of `ui/checklist` into `x/todo`, removing package-name stuttering from every moved identifier. General finite checklists (`checklist.TaskChecklist`, `checklist.TaskChecklistItem`, `checklist.TaskChecklistOptions`) stay in `ui/checklist`.
+
+| Previous symbol in `ui/checklist` | New API in `x/todo` |
+| --- | --- |
+| `TodoList` | `todo.List` |
+| `TodoPopover` | `todo.Popover` |
+| `TodoRail` | `todo.Rail` |
+| `TodoStatus` | `todo.Status` |
+| `TodoPending` | `todo.Pending` |
+| `TodoInProgress` | `todo.InProgress` |
+| `TodoCompleted` | `todo.Completed` |
+| `TodoItem` | `todo.Item` |
+| `TodoState` | `todo.State` (`IsOpen()`, `SetOpen(open)`, `Dismiss()`) |
+| `NewTodoState` | `todo.NewState` |
+| `TodoOptions` | `todo.Options` |
+
+`sessioncanvas.CompanionPlanCard` (`x/sessioncanvas`) accepts `ui.ListValue[todo.Item]`.
+
+```sh
+gofmt -r 'checklist.TodoList -> todo.List' -w view.go
+gofmt -r 'checklist.TodoItem -> todo.Item' -w view.go
+gofmt -r 'checklist.TodoOptions -> todo.Options' -w view.go
+```
+
+#### `x/threadpanel` split into `x/filepanel`, `x/changespanel`, `x/sessioncanvas`, and `x/session`
+
+`x/threadpanel` was split into four focused experimental packages with non-stuttering package-scoped names and zero compatibility aliases:
+
+- `x/filepanel` (base layer, zero `x/*` dependencies): workspace file browser, multi-file editor tabs, and standalone single-file view.
+- `x/changespanel` (base layer, zero `x/*` dependencies): multi-file diff stream, revision-bound review tracking, inline review notes, and standalone diff view.
+- `x/sessioncanvas` (depends on `x/session`, `x/speechbubble`, `x/todo`): primary reading and virtualized canvases, inline replies, launch dissolve, floating companion panes and cards, environment footer, and cache policy control.
+- `x/session` (base layer): receives the four shared collaboration enums (`CollabRelation`, `CollabSubscription`, `CollabDeliveryMode`, `CollabOrigin`) so `x/sessioncanvas` and `x/threadpanel` share them without depending on each other.
+- `x/threadpanel` (depends on `x/session`): retains `Overview`, `GitPanel`, `ArtifactsPanel`, `ArtifactView`, `CollaborationPanel`, `PanelHeader`, `PanelFeedbackBar`, and `WideSplitThreshold`.
+
+##### File panel symbols (`x/threadpanel` → `x/filepanel`)
+
+| Previous symbol in `x/threadpanel` | New API in `x/filepanel` |
+| --- | --- |
+| `FilesPanel` | `filepanel.Panel` |
+| `FilesState` | `filepanel.State` |
+| `FilesOptions` | `filepanel.Options` |
+| `FilesData` | `filepanel.Data` |
+| `FilesPrefs` | `filepanel.Prefs` |
+| `FilesEditorPrefs` | `filepanel.EditorPrefs` |
+| `FilesTreePosition`, `FilesTreeRight`, `FilesTreeLeft` | `filepanel.TreePosition`, `filepanel.TreeRight`, `filepanel.TreeLeft` |
+| `FileView`, `FileViewState`, `FileViewOptions` | `filepanel.View`, `filepanel.ViewState`, `filepanel.ViewOptions` |
+| `FileDocument` | `filepanel.Document` |
+| `FileLocation` | `filepanel.Location` |
+| `FileKind`, `FileKindAuto`, `FileKindMarkdown`, `FileKindCode`, `FileKindImage`, `FileKindHTML`, `FileKindBinary` | `filepanel.Kind`, `filepanel.KindAuto`, `filepanel.KindMarkdown`, `filepanel.KindCode`, `filepanel.KindImage`, `filepanel.KindHTML`, `filepanel.KindBinary` |
+| `ResolveFileKind` | `filepanel.ResolveKind` |
+
+##### Changes panel symbols (`x/threadpanel` → `x/changespanel`)
+
+| Previous symbol in `x/threadpanel` | New API in `x/changespanel` |
+| --- | --- |
+| `ChangesPanel` | `changespanel.Panel` |
+| `ChangesState` | `changespanel.State` |
+| `ChangesOptions` | `changespanel.Options` |
+| `ChangesData` | `changespanel.Data` |
+| `ChangesPrefs` | `changespanel.Prefs` |
+| `FilesTreePosition`, `FilesTreeRight`, `FilesTreeLeft` (for `ChangesPrefs.IndexPosition` or the result of `ChangesPrefs.EffectiveIndexPosition()`) | `changespanel.IndexPosition`, `changespanel.IndexRight`, `changespanel.IndexLeft` |
+| `ChangeScope`, `ChangeScopeUncommitted`, `ChangeScopeBranch`, `ChangeScopeTurn`, `ChangeScopeCommit` | `changespanel.Scope`, `changespanel.ScopeUncommitted`, `changespanel.ScopeBranch`, `changespanel.ScopeTurn`, `changespanel.ScopeCommit` |
+| `ChangeFile` | `changespanel.File` |
+| `ChangeFileKind`, `ChangeFileModified`, `ChangeFileAdded`, `ChangeFileDeleted`, `ChangeFileRenamed`, `ChangeFileBinary` | `changespanel.FileKind`, `changespanel.FileModified`, `changespanel.FileAdded`, `changespanel.FileDeleted`, `changespanel.FileRenamed`, `changespanel.FileBinary` |
+| `ChangeSelectionRef` | `changespanel.SelectionRef` |
+| `ChangeReviewNote` | `changespanel.ReviewNote` |
+| `DiffSplitPreference`, `DiffSplitUnified`, `DiffSplitSideBySide` | `changespanel.DiffSplitPreference`, `changespanel.DiffSplitUnified`, `changespanel.DiffSplitSideBySide` |
+| `DiffView`, `DiffViewState`, `DiffViewOptions` | `changespanel.DiffView`, `changespanel.DiffViewState`, `changespanel.DiffViewOptions` |
+
+##### Session canvas, launch, and companion symbols (`x/threadpanel` → `x/sessioncanvas`)
+
+| Previous symbol in `x/threadpanel` | New API in `x/sessioncanvas` |
+| --- | --- |
+| `SessionCanvas`, `SessionCanvasState`, `SessionCanvasOptions` | `sessioncanvas.Canvas`, `sessioncanvas.State`, `sessioncanvas.Options` |
+| `SessionCanvasDefaultMaxWidth`, `SessionCanvasDefaultLeftRailTop`, `SessionCanvasDefaultLeftRailLeft`, `SessionCanvasDefaultLeftRailMinWidth`, `SessionCanvasDefaultLeftRailClearance` | `sessioncanvas.DefaultMaxWidth`, `sessioncanvas.DefaultLeftRailTop`, `sessioncanvas.DefaultLeftRailLeft`, `sessioncanvas.DefaultLeftRailMinWidth`, `sessioncanvas.DefaultLeftRailClearance` |
+| `SessionListCanvas` | `sessioncanvas.ListCanvas` |
+| `SessionReply`, `SessionReplyOptions` | `sessioncanvas.Reply`, `sessioncanvas.ReplyOptions` |
+| `TranslationToggle`, `TranslationToggleOptions`, `TranslationToggleLabels`, `TranslationView`, `TranslationViewTranslated`, `TranslationViewOriginal` | `sessioncanvas.TranslationToggle`, `sessioncanvas.TranslationToggleOptions`, `sessioncanvas.TranslationToggleLabels`, `sessioncanvas.TranslationView`, `sessioncanvas.TranslationViewTranslated`, `sessioncanvas.TranslationViewOriginal` |
+| `SessionEnvFooter`, `SessionEnvFooterOptions` | `sessioncanvas.EnvFooter`, `sessioncanvas.EnvFooterOptions` |
+| `SessionEnvRestoreButton`, `SessionEnvRestoreOptions` | `sessioncanvas.EnvRestoreButton`, `sessioncanvas.EnvRestoreOptions` |
+| `LaunchCanvas`, `LaunchState`, `LaunchCanvasOptions`, `LaunchMode`, `LaunchModeChat`, `LaunchModeCLI`, `LaunchCanvasDefaultMaxWidth` | `sessioncanvas.LaunchCanvas`, `sessioncanvas.LaunchState`, `sessioncanvas.LaunchCanvasOptions`, `sessioncanvas.LaunchMode`, `sessioncanvas.LaunchModeChat`, `sessioncanvas.LaunchModeCLI`, `sessioncanvas.LaunchCanvasDefaultMaxWidth` |
+| `CompanionPane`, `CompanionState`, `CompanionOptions`, `CompanionPrefs`, `CompanionCard`, `CompanionLabels`, `CompanionMetrics`, `ResolveCompanionMetrics`, `CompanionDefaultWidth`..`CompanionDefaultOverlayWidth` | `sessioncanvas.CompanionPane`, `sessioncanvas.CompanionState`, `sessioncanvas.CompanionOptions`, `sessioncanvas.CompanionPrefs`, `sessioncanvas.CompanionCard`, `sessioncanvas.CompanionLabels`, `sessioncanvas.CompanionMetrics`, `sessioncanvas.ResolveCompanionMetrics`, `sessioncanvas.CompanionDefaultWidth`..`sessioncanvas.CompanionDefaultOverlayWidth` |
+| `EnvironmentCard`, `EnvironmentCardOptions`, `EnvironmentCardLabels`, `CompanionCollabCard`, `CompanionCollabCardOptions`, `CompanionCollabCardLabels`, `WorkerItem`, `CompanionPlanCard`, `CompanionPlanCardOptions`, `CompanionPlanCardLabels` | `sessioncanvas.EnvironmentCard`, `sessioncanvas.EnvironmentCardOptions`, `sessioncanvas.EnvironmentCardLabels`, `sessioncanvas.CompanionCollabCard`, `sessioncanvas.CompanionCollabCardOptions`, `sessioncanvas.CompanionCollabCardLabels`, `sessioncanvas.WorkerItem`, `sessioncanvas.CompanionPlanCard`, `sessioncanvas.CompanionPlanCardOptions`, `sessioncanvas.CompanionPlanCardLabels` |
+| `CachePolicyControl`, `CachePolicyState`, `CachePolicyOptions`, `CachePolicyLabels`, `CachePolicyMode`, `CachePolicyOff`, `CachePolicyAutoCompact`, `CachePolicyKeepWarm` | `sessioncanvas.CachePolicyControl`, `sessioncanvas.CachePolicyState`, `sessioncanvas.CachePolicyOptions`, `sessioncanvas.CachePolicyLabels`, `sessioncanvas.CachePolicyMode`, `sessioncanvas.CachePolicyOff`, `sessioncanvas.CachePolicyAutoCompact`, `sessioncanvas.CachePolicyKeepWarm` |
+
+##### Shared collaboration enums (`x/threadpanel` → `x/session`)
+
+| Previous symbol in `x/threadpanel` | New API in `x/session` |
+| --- | --- |
+| `CollabRelation`, `CollabRelationParent`, `CollabRelationCurrent`, `CollabRelationSibling`, `CollabRelationChildSession`, `CollabRelationSubagent` | `session.CollabRelation`, `session.CollabRelationParent`, `session.CollabRelationCurrent`, `session.CollabRelationSibling`, `session.CollabRelationChildSession`, `session.CollabRelationSubagent` |
+| `CollabSubscription`, `CollabSubscriptionSubscribed`, `CollabSubscriptionUnwatched` | `session.CollabSubscription`, `session.CollabSubscriptionSubscribed`, `session.CollabSubscriptionUnwatched` |
+| `CollabDeliveryMode`, `CollabDeliveryQueued`, `CollabDeliveryImmediate` | `session.CollabDeliveryMode`, `session.CollabDeliveryQueued`, `session.CollabDeliveryImmediate` |
+| `CollabOrigin`, `CollabOriginFresh`, `CollabOriginFork`, `CollabOriginCrossModelFork` | `session.CollabOrigin`, `session.CollabOriginFresh`, `session.CollabOriginFork`, `session.CollabOriginCrossModelFork` |
+
+##### Manual changes (runtime defaults and split types)
+
+The following changes either do not produce compile errors or cannot be disambiguated mechanically and must be reviewed manually:
+
+| Old value or usage | New value or API | Affected host usage |
+| --- | --- | --- |
+| `"threadpanel-files"` | `"filepanel"` (`filepanel.DefaultSource`) | Dispatching on `filetree.FileRef.Source` (default `filepanel.State.Tree.Ref.Source`) and calling `imageviewer.State.Invalidate` with `imageviewer.Origin` for `filepanel.Panel` thumbnails |
+| `"threadpanel-file-view"` | `"filepanel-view"` (`filepanel.DefaultViewSource`) | Calling `imageviewer.State.Invalidate` with `imageviewer.Origin` or matching the default `filepanel.ViewOptions.OriginSource` on `filepanel.View` thumbnails |
+| `FilesTreePosition`, `FilesTreeRight`, `FilesTreeLeft` used with `ChangesPrefs.IndexPosition` or `ChangesPrefs.EffectiveIndexPosition()` | `changespanel.IndexPosition`, `changespanel.IndexRight`, `changespanel.IndexLeft` | Update assignments, return types, comparisons and switch cases. `changespanel.Prefs.EffectiveIndexPosition()` returns `changespanel.IndexPosition`. |
+
+Rewrite the unambiguous selectors first.
+
+```sh
+gofmt -r 'threadpanel.FilesPrefs -> filepanel.Prefs' -w view.go
+gofmt -r 'threadpanel.ChangesPrefs -> changespanel.Prefs' -w view.go
+gofmt -r 'threadpanel.SessionCanvas -> sessioncanvas.Canvas' -w view.go
+gofmt -r 'threadpanel.CollabRelation -> session.CollabRelation' -w view.go
+```
+
+Choose the position type by hand at each use. For a change index, set
+`prefs.IndexPosition = changespanel.IndexLeft` and compare
+`prefs.EffectiveIndexPosition() == changespanel.IndexLeft`. For a file tree,
+set `prefs.TreePosition = filepanel.TreeLeft` and compare
+`prefs.EffectiveTreePosition() == filepanel.TreeLeft`. The two methods return
+distinct types even when both panels are docked on the same side.
+
+#### Goal popover and model selection
+
+Use `github.com/mira-lake/mila-ui/x/goal` for [goal status](../components/goal.md)
+and `github.com/mira-lake/mila-ui/x/modelpicker` for [model selection and reasoning bars](../components/model-selector.md).
+The editor stays in `x/composer`. Its `ToolbarOptions.Execution` now takes
+`modelpicker.Options`. Numeric sliders stay in `ui/slider`.
+
+| Previous package | Previous symbols | Replacement |
+| --- | --- | --- |
+| `x/composer` | `GoalPopover`, `GoalStatus`, `GoalState`, `GoalOptions` | `goal.Popover`, `Status`, `State`, `Options` |
+| `x/composer` | `GoalInactive`, `GoalActive`, `GoalPaused`, `GoalCompleted`, `GoalStopped` | `goal.Inactive`, `Active`, `Paused`, `Completed`, `Stopped` |
+| `x/composer` | `ExecutionPicker`, `ExecutionPanel`, `ExecutionState`, `ExecutionOptions` | `modelpicker.Picker`, `Panel`, `State`, `Options` |
+| `x/composer` | `ExecutionModel`, `ExecutionProvider`, `ExecutionProviderFavorites` | `modelpicker.Model`, `Provider`, `ProviderFavorites` |
+| `x/composer` | `ExecutionSpeedMode`, `ExecutionLevelContext`, `ExecutionLevelRenderer` | `modelpicker.SpeedMode`, `LevelContext`, `LevelRenderer` |
+| `x/composer` | `ExecutionPermission`, `ExecutionPermissionTone` | `modelpicker.Permission`, `PermissionTone` |
+| `x/composer` | `PermissionToneDefault`, `PermissionToneMuted`, `PermissionToneWarning`, `PermissionToneDanger`, `ReasoningLevelRenderer`, `UltrafastIcon` | Same names under `modelpicker` |
+| `ui/slider` | `ReasoningSlider`, `ReasoningSliderOptions` | `modelpicker.ReasoningSlider`, `ReasoningSliderOptions` |
+| `ui/slider` | `BasicReasoningSlider`, `BasicReasoningSliderOptions`, `ReasoningLevel` | `modelpicker.BasicSlider`, `BasicSliderOptions`, `Level` |
+| `ui/slider` | `ReasoningSpeed`, `ReasoningSpeedStandard`, `ReasoningSpeedFast`, `ReasoningSpeedUltrafast` | `modelpicker.Speed`, `SpeedStandard`, `SpeedFast`, `SpeedUltrafast` |
+| `ui/slider` | `ReasoningBarControlHeight`, `ReasoningBarTrackHeight`, `ReasoningBarGap`, `ReasoningBarLabelHeight`, `ReasoningBarTotalHeight` | `modelpicker.BarControlHeight`, `BarTrackHeight`, `BarGap`, `BarLabelHeight`, `BarTotalHeight` |
+
+Keep each state at a stable address. Both states retain `SetOpen`, `Refresh`
+and `Dismiss`. The model picker state also retains `SetQuery`.
+`modelpicker.Options.HasChoices()` reports whether the catalog has entries.
+Replace `CompactTrigger: true` with `CompactTrigger: prop.True` or supply
+a live getter such as `narrow.Get`. Omit the field for the default width.
+The inline panel ignores this option.
+
+```sh
+gofmt -r 'composer.GoalPopover -> goal.Popover' -w view.go
+gofmt -r 'composer.GoalOptions -> goal.Options' -w view.go
+gofmt -r 'composer.ExecutionPicker -> modelpicker.Picker' -w view.go
+gofmt -r 'composer.ExecutionOptions -> modelpicker.Options' -w view.go
+gofmt -r 'slider.BasicReasoningSlider -> modelpicker.BasicSlider' -w view.go
+gofmt -r 'slider.BasicReasoningSliderOptions -> modelpicker.BasicSliderOptions' -w view.go
+gofmt -r 'slider.ReasoningLevel -> modelpicker.Level' -w view.go
+```
+
+#### Turn changes summary card split (`ui/diffviewer` → `x/turnchanges`)
+
+End-of-turn file-change summary cards moved out of `ui/diffviewer` into the experimental base-layer package `github.com/mira-lake/mila-ui/x/turnchanges` with non-stuttering package-scoped names and zero compatibility aliases. `ui/diffviewer` retains `DiffViewer`, `Options`, `DiffStats`, `DiffStatsOptions`, `DiffCounts`, `CountsValue`, `StatsStatus`, and `StatsVariant`, and adds `diffviewer.ReadOnlyPreview` with `diffviewer.PreviewOptions` for isolated read-only mirroring of a caller's `*editor.DiffState`.
+
+| Previous symbol (`github.com/mira-lake/mila-ui/ui/diffviewer`) | New symbol (`github.com/mira-lake/mila-ui/x/turnchanges`) |
+| --- | --- |
+| `TurnChanges` | `turnchanges.Card` |
+| `TurnChangesState` (`FileExpanded`, `SetFileExpanded`, `ToggleFile`, `CollapseFiles`, `Refresh`) | `turnchanges.State` (`FileExpanded`, `SetFileExpanded`, `ToggleFile`, `CollapseFiles`, `Refresh`) |
+| `TurnChangesOptions` | `turnchanges.Options` |
+| `FileChange` | `turnchanges.FileChange` |
+| `FileChangeKind` | `turnchanges.FileChangeKind` |
+| `FileModified`, `FileAdded`, `FileDeleted`, `FileRenamed` | `turnchanges.FileModified`, `turnchanges.FileAdded`, `turnchanges.FileDeleted`, `turnchanges.FileRenamed` |
+
+`turnchanges.FileChange.Stats` and `turnchanges.Options.Total` continue to use `diffviewer.DiffCounts` from `github.com/mira-lake/mila-ui/ui/diffviewer`.
+
+```sh
+gofmt -r 'diffviewer.TurnChanges -> turnchanges.Card' -w view.go
+gofmt -r 'diffviewer.TurnChangesState -> turnchanges.State' -w view.go
+gofmt -r 'diffviewer.TurnChangesOptions -> turnchanges.Options' -w view.go
+gofmt -r 'diffviewer.FileChange -> turnchanges.FileChange' -w view.go
+```
 
 See [Theming and display](theming-and-display.md) for host wiring.
+
+#### Usage and context meters
+
+The former `github.com/mira-lake/mila-ui/x/meter` package has split into
+stable resource meters and experimental context meters. Composition tracks
+moved alongside the other capacity bars. All names below keep their spelling.
+
+| Previous package | New package | Symbols |
+| --- | --- | --- |
+| `x/meter` | `ui/meter` | `UsageMeter`, `UsageMeterOptions`, `UsageSegment`, `UsageColor` |
+| `x/meter` | `ui/meter` | `CapacityBar`, `CapacityBarOptions`, `CapacityBarSize`, `CapacityBarDefault`, `CapacityBarCompact`, `CapacityBarRegular` |
+| `x/meter` | `ui/meter` | `CapacityReading`, `CapacityReadingOptions`, `ReadingRow`, `ReadingRowOptions`, `CapacityLegend`, `CapacityLegendOptions` |
+| `x/meter` | `ui/meter` | `BarStrip`, `BarStripOptions`, `BarStripItem` |
+| `x/meter` | `x/contextmeter` | `ContextCapacity`, `ContextCapacityOptions`, `ContextCapacityState`, `NewContextCapacityState`, `ContextCapacityTrack` |
+| `x/meter` | `x/contextmeter` | `ContextPercent`, `ContextPercentColor`, `ContextRatio`, `ContextRing`, `ContextUsage`, `ContextWindow`, `ContextWindowOptions` |
+| `x/meter` | `x/contextmeter` | `ContextSnapshot`, `ContextAmount`, `ContextCategory`, `ContextRead`, `ContextRef` |
+| `x/meter` | `x/contextmeter` | `ContextCompaction`, `ContextCompactionTarget`, `ContextCompactionPhase`, `ContextCompactionIdle`, `ContextCompactionRunning`, `ContextCompactionDone`, `ContextCompactionFailed`, `ContextCompactionCancelled` |
+| `ui/status` | `ui/meter` | `CompositionTrack`, `CompositionOptions`, `CompositionPart` |
+
+For example, `meter.UsageMeter` keeps its qualifier and the former `ContextWindow`
+becomes `contextmeter.ContextWindow`. All twelve methods on
+`ContextCapacityState` stay with the type. Composer toolbar state and read
+callbacks now use `contextmeter.ContextCapacityState` and `contextmeter.ContextRead`.
+
+For a file with both resource and context meters, change the context selectors first.
+
+```sh
+gofmt -r 'meter.ContextWindow -> contextmeter.ContextWindow' -w view.go
+gofmt -r 'meter.ContextWindowOptions -> contextmeter.ContextWindowOptions' -w view.go
+gofmt -r 'status.CompositionTrack -> meter.CompositionTrack' -w view.go
+gofmt -r 'status.CompositionOptions -> meter.CompositionOptions' -w view.go
+gofmt -r 'status.CompositionPart -> meter.CompositionPart' -w view.go
+```
+
+Replace the old meter import with `github.com/mira-lake/mila-ui/ui/meter` for
+resource meters and composition tracks. Add `github.com/mira-lake/mila-ui/x/contextmeter`
+for context controls. A file that uses only context controls needs only the latter.

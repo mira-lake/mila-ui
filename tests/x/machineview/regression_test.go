@@ -8,7 +8,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
-	"github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/ui/statusbar"
 	"github.com/mira-lake/mila-ui/x/machineview"
 )
 
@@ -20,8 +20,8 @@ func TestMachineViewCollapsedUnmountsUnderDisableAnimations(t *testing.T) {
 		ID:   "node-alpha",
 		Name: "Node Alpha",
 		Services: []machineview.Service{
-			{ID: "s1", Name: "Coord", Uptime: "100%", Segments: []status.BarSegment{{ID: "t1", Label: "10:00", Status: status.BarOperational}}},
-			{ID: "s2", Name: "PTY", Uptime: "100%", Segments: []status.BarSegment{{ID: "t1", Label: "10:00", Status: status.BarOperational}}},
+			{ID: "s1", Name: "Coord", Uptime: "100%", Segments: []statusbar.Segment{{ID: "t1", Label: "10:00", Status: statusbar.Operational}}},
+			{ID: "s2", Name: "PTY", Uptime: "100%", Segments: []statusbar.Segment{{ID: "t1", Label: "10:00", Status: statusbar.Operational}}},
 		},
 	}}
 
@@ -45,7 +45,7 @@ func TestMachineViewCollapsedUnmountsUnderDisableAnimations(t *testing.T) {
 	afterCollapse := h.Stats()
 
 	machines[0].Services = append(machines[0].Services,
-		machineview.Service{ID: "s3", Name: "Proxy", Uptime: "100%", Segments: []status.BarSegment{{ID: "t1", Label: "10:00", Status: status.BarOperational}}},
+		machineview.Service{ID: "s3", Name: "Proxy", Uptime: "100%", Segments: []statusbar.Segment{{ID: "t1", Label: "10:00", Status: statusbar.Operational}}},
 	)
 	ver.Set(1)
 	h.Frame()
@@ -77,18 +77,18 @@ func TestMachineViewSingleMachineUpdateIsolatesUnchangedMachines(t *testing.T) {
 						ID:     "svc-a",
 						Name:   "API",
 						Uptime: "100%",
-						Segments: []status.BarSegment{
-							{ID: "t1", Label: "10:00", Status: status.BarOperational},
-							{ID: "t2", Label: "11:00", Status: status.BarOperational},
+						Segments: []statusbar.Segment{
+							{ID: "t1", Label: "10:00", Status: statusbar.Operational},
+							{ID: "t2", Label: "11:00", Status: statusbar.Operational},
 						},
 					},
 					{
 						ID:     "svc-b",
 						Name:   "Worker",
 						Uptime: "100%",
-						Segments: []status.BarSegment{
-							{ID: "t1", Label: "10:00", Status: status.BarOperational},
-							{ID: "t2", Label: "11:00", Status: status.BarOperational},
+						Segments: []statusbar.Segment{
+							{ID: "t1", Label: "10:00", Status: statusbar.Operational},
+							{ID: "t2", Label: "11:00", Status: statusbar.Operational},
 						},
 					},
 				},

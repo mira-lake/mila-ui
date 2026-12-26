@@ -649,7 +649,7 @@ quotapool.Rail(&model.Rail, pools, quotapool.RailOptions{
 	OnDisplayModeChange: model.Mode.Set,
 })`, "examples/quotapool/quotapool.go", true
 	case "QuotaPool-04":
-		return `// Place the rail in the lower region of ShellLayout A1.
+		return `// Place the rail in the lower region of shell.Layout A1.
 // Retain one RailModel per window; initialize model.Mode with ui.NewSignal(quotapool.DisplayUsed).
 ui.OnCleanup(model.Rail.Reset)
 quotapool.Rail(&model.Rail, pools, quotapool.RailOptions{

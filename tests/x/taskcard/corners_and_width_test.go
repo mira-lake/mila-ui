@@ -10,11 +10,11 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
-	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/taskcard"
+	"github.com/mira-lake/mila-ui/x/toolcall"
 )
 
 func TestSentTaskCardNonFiniteMaxWidthFallback(t *testing.T) {
@@ -27,7 +27,7 @@ func TestSentTaskCardNonFiniteMaxWidthFallback(t *testing.T) {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
 				cardEl = taskcard.Card(state, taskcard.Options{
 					Side:        taskcard.Sent,
-					Style:       card.ToolCallOutlined,
+					Style:       toolcall.Outlined,
 					ToolName:    prop.Str("Dispatch"),
 					MaxWidth:    bad,
 					Attempt:     taskcard.Attempt{Title: "Implement fix", Instruction: "Run tests"},
@@ -56,7 +56,7 @@ func TestTaskCardConcentricInnerCorners(t *testing.T) {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(20)).Children(func() {
 				cardEl = taskcard.Card(state, taskcard.Options{
 					Side:        taskcard.Sent,
-					Style:       card.ToolCallOutlined,
+					Style:       toolcall.Outlined,
 					ToolName:    prop.Str("Dispatch"),
 					Attempt:     taskcard.Attempt{Title: "Concentric check", Instruction: "Body text"},
 					Observation: func() taskcard.Observation { return taskcard.Observation{Phase: taskcard.Returned} },
@@ -154,15 +154,15 @@ func checkSentColumns(t *testing.T, mode theme.AppearanceMode, dir ui.Direction)
 		}
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12), s.Gap(8)).Children(func() {
-				ref := card.ToolCallOptions{Name: prop.Str("Read"), Status: prop.Str("Done"), Succeeded: prop.True, Style: card.ToolCallOutlined, Detail: func() { ui.Text("File") }}
+				ref := toolcall.Options{Name: prop.Str("Read"), Status: prop.Str("Done"), Succeeded: prop.True, Style: toolcall.Outlined, Detail: func() { ui.Text("File") }}
 				if observation.Phase == taskcard.Dispatched {
 					ref.Succeeded = prop.False
 					ref.StatusIcon = icons.Circle
 				}
-				rowEls[0] = card.ToolCall(openSig, ref)
+				rowEls[0] = toolcall.ToolCall(openSig, ref)
 				rowEls[1] = taskcard.Card(state, taskcard.Options{
 					ToolName:    prop.Str("Dispatch task"),
-					Style:       card.ToolCallOutlined,
+					Style:       toolcall.Outlined,
 					Attempt:     taskcard.Attempt{ID: "attempt", TaskID: "task", TargetID: "target", Title: "Review"},
 					Observation: func() taskcard.Observation { return observation },
 					Actions:     taskcard.Actions{Session: prop.Str("Open session"), OnIntent: func(intent taskcard.Intent) { got = intent }},

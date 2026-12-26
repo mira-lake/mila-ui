@@ -10,7 +10,7 @@ Single-image zoom and pan modal stage with continuous shared-bounds flight from 
 
 - Use `imageviewer.Thumbnail` with `imageviewer.Viewer` for single-image inspection that expands from an inline card or trigger and flies back on dismissal.
 - Use `State.Open` and `State.Apply` when upgrading a preview image asynchronously to a higher-resolution decoded `*ui.Bitmap` or `*ui.SVG`.
-- Do not use `ui/imageviewer` for multi-image galleries, masonry grids, or Markdown attachment previews (`components/markdown.md` owns `markdown.MediaCard` and `markdown.ImagePreview`).
+- Do not use `ui/imageviewer` for multi-image galleries or masonry grids (arrange thumbnails in the host and open one image at a time with `imageviewer.Viewer`).
 - Do not share one `imageviewer.State` across multiple windows or store mounted `ui.Element` values inside it.
 
 ## Entry Points & Forms

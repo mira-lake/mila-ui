@@ -160,102 +160,6 @@ func TestArtifactsNowTickPreservesOpenVersionPicker(t *testing.T) {
 	}
 }
 
-func TestCompanionCollabCardUpdatePreservesRowFocusAndHoverCard(t *testing.T) {
-	clickedGen := 0
-	makeWorkers := func(gen int, dur string) []threadpanel.WorkerItem {
-		return []threadpanel.WorkerItem{{
-			ID:       "w1",
-			Title:    "Build worker",
-			Tone:     session.Running,
-			Duration: dur,
-			Summary:  "Compiling workspace",
-			OnClick:  func() { clickedGen = gen },
-		}}
-	}
-	workersSig := ui.NewSignalFunc(makeWorkers(1, "12s"), nil)
-	openSig := ui.NewSignal(true)
-	tt := panelTester(t, func() {
-		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		threadpanel.CompanionCollabCard(openSig, workersSig.Get, threadpanel.CompanionCollabCardOptions{})
-	}, 320, 260, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-	tt.SetLocale("en")
-	tt.Frame()
-
-	btn, ok := tt.AccessByRole(ui.RoleButton, "Build worker")
-	if !ok {
-		t.Fatal("missing worker row button")
-	}
-	if err := tt.Focus(btn.Name); err != nil {
-		t.Fatalf("focus worker row: %v", err)
-	}
-	tt.MoveTo(btn.Bounds.Center())
-	tt.Advance(hovercard.SlowOpenDelay + 100*time.Millisecond)
-	if !tt.HasText("Compiling workspace") {
-		t.Fatal("precondition failed: worker hovercard did not open")
-	}
-
-	before := tt.Stats()
-	workersSig.Set(makeWorkers(2, "13s"))
-	tt.Frame()
-	after := tt.Stats()
-
-	if made := after.Made - before.Made; made > 0 {
-		t.Fatalf("CompanionCollabCard remounted row on duration/OnClick refresh (created %d elements)", made)
-	}
-	if !tt.HasText("13s") {
-		t.Fatal("updated duration 13s did not render")
-	}
-	if !tt.HasText("Compiling workspace") {
-		t.Fatal("worker update dismissed open hovercard")
-	}
-	if !tt.Focused("Build worker") {
-		t.Fatal("worker update dropped keyboard focus from row")
-	}
-	tt.ClickAt(btn.Bounds.Center())
-	tt.Frame()
-	if clickedGen != 2 {
-		t.Fatalf("click invoked stale OnClick gen=%d, want 2", clickedGen)
-	}
-}
-
-func TestCompanionCollabCardAnonymousRemovalCancelsPress(t *testing.T) {
-	var clickedA, clickedB int
-	workerA := threadpanel.WorkerItem{
-		Title:   "Anonymous A",
-		Tone:    session.Running,
-		OnClick: func() { clickedA++ },
-	}
-	workerB := threadpanel.WorkerItem{
-		Title:   "Anonymous B",
-		Tone:    session.Running,
-		OnClick: func() { clickedB++ },
-	}
-	workersSig := ui.NewSignalFunc([]threadpanel.WorkerItem{workerA, workerB}, nil)
-	openSig := ui.NewSignal(true)
-	tt := panelTester(t, func() {
-		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		threadpanel.CompanionCollabCard(openSig, workersSig.Get, threadpanel.CompanionCollabCardOptions{})
-	}, 320, 260, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-	tt.SetLocale("en")
-	tt.Frame()
-
-	btnA, ok := tt.AccessByRole(ui.RoleButton, "Anonymous A")
-	if !ok {
-		t.Fatal("missing Anonymous A button")
-	}
-	pt := btnA.Bounds.Center()
-	tt.Press(pt, 0)
-	// Remove A while pressed so B shifts into index 0.
-	workersSig.Set([]threadpanel.WorkerItem{workerB})
-	tt.Frame()
-	tt.Release(pt)
-	tt.Frame()
-
-	if clickedA != 0 || clickedB != 0 {
-		t.Fatalf("releasing press after anonymous A removal triggered click: clickedA=%d clickedB=%d", clickedA, clickedB)
-	}
-}
-
 func TestCollaborationAndOverviewStructuralBinding(t *testing.T) {
 	t.Run("current-id-switch-cancels-active-stop-hold", func(t *testing.T) {
 		now := time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)
@@ -267,7 +171,7 @@ func TestCollaborationAndOverviewStructuralBinding(t *testing.T) {
 			Members: []threadpanel.CollabMember{{
 				ID:        "sub-1",
 				Title:     "Subagent worker",
-				Relation:  threadpanel.CollabRelationSubagent,
+				Relation:  session.CollabRelationSubagent,
 				Tone:      session.Running,
 				StartedAt: now.Add(-10 * time.Second),
 				CanStop:   true,
@@ -326,10 +230,10 @@ func TestCollaborationAndOverviewStructuralBinding(t *testing.T) {
 			CurrentID: "cur",
 			Now:       now,
 			Members: []threadpanel.CollabMember{
-				{ID: "cur", Title: "Current", Relation: threadpanel.CollabRelationCurrent, Tone: session.Running},
-				{ID: "child-a", ParentID: "cur", Title: "Child A", Relation: threadpanel.CollabRelationChildSession, Tone: session.Running},
-				{ID: "grand-1", ParentID: "child-a", Title: "Grandchild 1", Relation: threadpanel.CollabRelationSubagent, Tone: session.Running},
-				{ID: "done-1", ParentID: "cur", Title: "Done worker", Relation: threadpanel.CollabRelationSubagent, Completed: true, Tone: session.Idle},
+				{ID: "cur", Title: "Current", Relation: session.CollabRelationCurrent, Tone: session.Running},
+				{ID: "child-a", ParentID: "cur", Title: "Child A", Relation: session.CollabRelationChildSession, Tone: session.Running},
+				{ID: "grand-1", ParentID: "child-a", Title: "Grandchild 1", Relation: session.CollabRelationSubagent, Tone: session.Running},
+				{ID: "done-1", ParentID: "cur", Title: "Done worker", Relation: session.CollabRelationSubagent, Completed: true, Tone: session.Idle},
 			},
 		}
 		dataSig := ui.NewSignal(&data)
@@ -512,58 +416,4 @@ func TestOverviewLiveUpdatesPreserveOpenPopoversAndPickers(t *testing.T) {
 			t.Fatalf("collaborator duration update remounted Overview/popover subtree (created %d elements)", made)
 		}
 	})
-}
-
-func TestFilesRow2ActionUpdatePreservesButtonMountAndFocus(t *testing.T) {
-	state := &threadpanel.FilesState{}
-	defer state.Reset()
-	data := threadpanel.FilesData{
-		Tree:      sampleFilesTree(),
-		RootPath:  "/workspace/atlas",
-		OpenFiles: []string{"README.md"},
-		Document:  &threadpanel.FileDocument{Path: "README.md", Revision: "r1", Content: "# Title\n\nHello\n"},
-	}
-	opts := threadpanel.FilesOptions{Width: 760}
-	tt := newFilesTester(t, state, &data, &opts, theme.AppearanceLight, 760, 560, "en")
-
-	fmtBtn, ok := tt.AccessByRole(ui.RoleButton, "Format")
-	if !ok {
-		t.Fatalf("missing markdown formatting toggle button; access=%v", tt.Texts())
-	}
-	if err := tt.Focus(fmtBtn.Name); err != nil {
-		t.Fatalf("focus formatting button: %v", err)
-	}
-	tt.Frame()
-	if !tt.Focused(fmtBtn.Name) {
-		t.Fatalf("precondition failed: %q not focused", fmtBtn.Name)
-	}
-
-	// First edit flips dirty and canUndo; Row 2 action buttons must retain focus
-	// while only the dirty indicators mount.
-	state.Markdown.Document().InsertText("first ")
-	tt.Frame()
-	if !tt.Focused(fmtBtn.Name) {
-		t.Fatalf("first edit remounted Row 2 actions and dropped focus from %q", fmtBtn.Name)
-	}
-
-	// Second edit + Undo flips canRedo while dirty stays true; Row 2 must stay mounted with zero remount churn.
-	state.Markdown.Document().InsertText("second ")
-	tt.Frame()
-	if !tt.Focused(fmtBtn.Name) {
-		t.Fatalf("second edit dropped focus from %q", fmtBtn.Name)
-	}
-	undoBtn, ok := tt.AccessByRole(ui.RoleButton, "Undo")
-	if !ok {
-		t.Fatal("missing Undo button after edits")
-	}
-	beforeUndo := tt.Stats()
-	tt.ClickAt(undoBtn.Bounds.Center())
-	tt.Frame()
-	afterUndo := tt.Stats()
-	if made := afterUndo.Made - beforeUndo.Made; made > 4 {
-		t.Fatalf("Undo flipping canRedo remounted Row 2 action buttons (created %d new elements)", made)
-	}
-	if !tt.Focused(fmtBtn.Name) {
-		t.Fatalf("Undo dropped focus from %q", fmtBtn.Name)
-	}
 }

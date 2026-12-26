@@ -43,7 +43,7 @@ button.Button("Deploy", button.Options{
     OnClick(runDeploy)
 ```
 
-**Root-element purity rule**: Public components never call `.Disabled(...)` on their own returned element. Because MyGo stores one `.Disabled` slot per element, keeping that slot untouched guarantees that caller `.Disabled(...)` chaining and ancestor `.Disabled(...)` subtrees always compose cleanly without overwriting each other. Chain `.OnClick(...)` only on action controls that leave the click slot open for callers (such as `button.Button`); stateful triggers that bind internal toggle or popover handlers (such as `checklist.TodoPopover`) own their own click slot.
+**Root-element purity rule**: Public components never call `.Disabled(...)` on their own returned element. Because MyGo stores one `.Disabled` slot per element, keeping that slot untouched guarantees that caller `.Disabled(...)` chaining and ancestor `.Disabled(...)` subtrees always compose cleanly without overwriting each other. Chain `.OnClick(...)` only on action controls that leave the click slot open for callers (such as `button.Button`); stateful triggers that bind internal toggle or popover handlers (such as `todo.Popover`) own their own click slot.
 
 ## Channel 3 — `ui/prop` Type Aliases
 
@@ -77,7 +77,7 @@ Stateful components separate durable state from transient view rendering:
 - **Host owns `*State`**: Allocate and retain `*State` on your window or domain model—never inside a reactive view closure.
 - **Imperative commands live on `*State`**: Methods such as opening, focusing, resetting, or acknowledging async receipts run on the retained state handle.
 - **Distinct lifecycle verbs (nil-safe and idempotent)**:
-  - `Close()` permanently disposes resource owners (`composer.State`, `dropzone.State`, `pathpicker.State`, `treetable.State`, `codeeditor.FileDocument`, `status.PreferenceField[T]`, `sidebar.ArchivedSessionsState`); closed instances cannot be reused.
+  - `Close()` permanently disposes resource owners (`composer.State`, `dropzone.State`, `pathpicker.State`, `treetable.State`, `codeeditor.FileDocument`, `settings.PreferenceField[T]`, `sidebar.ArchivedSessionsState`); closed instances cannot be reused.
   - `Dismiss()` closes transient overlays, popovers, menus, or lightboxes (for example `floatingpanel.State.Dismiss()`, `hovercard.Scope.Dismiss()`, `imageviewer.State.Dismiss()`) while keeping the state reusable.
   - `Reset()` clears transient mount state, caches, active requests, or timers (for example `markdown.State.Reset()`, `searchresults.State.Reset()`, `undobutton.State.Reset()`) while keeping the state reusable.
 - **Wrap structural or owner swaps in `ui.DynamicOn`**: Keep keyed `Options` structs immutable per mount; when switching to a different document, session, or structural configuration, remount cleanly at the boundary with `ui.DynamicOn`.

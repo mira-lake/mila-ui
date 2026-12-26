@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
+	"github.com/mira-lake/mila-ui/internal/uishared/composerface"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
@@ -165,7 +166,7 @@ func (rows *completionRows) render(index int) {
 				} else if selectedVariant != "" {
 					ui.Row().Style(s.NoShrink(true), s.Padding(0, 4)).Children(func() {
 						ui.Text(selectedVariant).
-							Style(microStyle(rows.tokens), s.SingleLine(true))
+							Style(composerface.MicroStyle(rows.tokens), s.SingleLine(true))
 					})
 				}
 			})

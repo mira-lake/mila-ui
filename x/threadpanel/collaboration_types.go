@@ -10,68 +10,6 @@ import (
 	"github.com/mira-lake/mila-ui/x/session"
 )
 
-// CollabRelation classifies a session's lineage relationship to the focal
-// session inspected by CollaborationPanel.
-type CollabRelation string
-
-const (
-	// CollabRelationParent identifies the dispatching or parent session.
-	CollabRelationParent CollabRelation = "parent"
-	// CollabRelationCurrent identifies the active focal session.
-	CollabRelationCurrent CollabRelation = "current"
-	// CollabRelationSibling identifies a peer session sharing the same parent or
-	// worktree. Sibling rows stay flat in the Context section.
-	CollabRelationSibling CollabRelation = "sibling"
-	// CollabRelationChildSession identifies an independent child session or
-	// child worktree worker dispatched from the focal session.
-	CollabRelationChildSession CollabRelation = "child-session"
-	// CollabRelationSubagent identifies a lightweight subagent leaf terminator
-	// that never expands further descendants.
-	CollabRelationSubagent CollabRelation = "subagent"
-)
-
-// CollabSubscription is the strictly binary monitoring state for a session:
-// actively watched/subscribed versus detached/unwatched. It is orthogonal to
-// CollabOrigin (how the session was spawned).
-type CollabSubscription string
-
-const (
-	// CollabSubscriptionSubscribed marks a watched session with live notifications,
-	// collapsed status bubbling, and (for Layer-2 child sessions) expansion of
-	// direct Layer-3 children up to the three-layer depth ceiling.
-	CollabSubscriptionSubscribed CollabSubscription = "subscribed"
-	// CollabSubscriptionUnwatched marks a detached or notify-off session rendered
-	// as a single-line entry without status forwarding or descendant expansion.
-	CollabSubscriptionUnwatched CollabSubscription = "unwatched"
-)
-
-// CollabDeliveryMode selects how updates from a subscribed member are delivered
-// back to the focal session.
-type CollabDeliveryMode string
-
-const (
-	// CollabDeliveryQueued queues updates for delivery after the focal session's
-	// current turn completes. It is the default for subscribed child and sibling sessions.
-	CollabDeliveryQueued CollabDeliveryMode = "queued"
-	// CollabDeliveryImmediate injects updates directly into the focal session's
-	// active turn. It is the default for subagents.
-	CollabDeliveryImmediate CollabDeliveryMode = "immediate"
-)
-
-// CollabOrigin classifies how a session was spawned, orthogonally to its live
-// CollabSubscription state.
-type CollabOrigin string
-
-const (
-	// CollabOriginFresh indicates a session started with a clean context; it is
-	// the zero value and renders no origin badge.
-	CollabOriginFresh CollabOrigin = ""
-	// CollabOriginFork indicates a same-model context fork.
-	CollabOriginFork CollabOrigin = "fork"
-	// CollabOriginCrossModelFork indicates a cross-model summary or context fork.
-	CollabOriginCrossModelFork CollabOrigin = "cross-model-fork"
-)
-
 // CollabFilter selects whether CollaborationPanel hides settled items or shows
 // the collapsible completed section at the bottom.
 type CollabFilter string
@@ -101,22 +39,22 @@ type CollabMember struct {
 	// semantic fallback icon matching Relation and Runtime is rendered instead.
 	ProviderIcon *ui.SVG
 	// Relation selects the member's lineage role. When empty, a member matching
-	// CollaborationData.CurrentID defaults to CollabRelationCurrent and all other
-	// members default to CollabRelationChildSession.
-	Relation CollabRelation
+	// CollaborationData.CurrentID defaults to session.CollabRelationCurrent and all other
+	// members default to session.CollabRelationChildSession.
+	Relation session.CollabRelation
 	// Subscription selects the binary monitoring state (Subscribed vs Unwatched).
-	// Subagent rows are always CollabSubscriptionSubscribed. ChildSession rows
-	// default to CollabSubscriptionSubscribed and permit CollabSubscriptionUnwatched.
-	// Sibling rows default to CollabSubscriptionUnwatched and permit
-	// CollabSubscriptionSubscribed. Parent and Current rows stay unwatched.
-	Subscription CollabSubscription
+	// Subagent rows are always session.CollabSubscriptionSubscribed. ChildSession rows
+	// default to session.CollabSubscriptionSubscribed and permit session.CollabSubscriptionUnwatched.
+	// Sibling rows default to session.CollabSubscriptionUnwatched and permit
+	// session.CollabSubscriptionSubscribed. Parent and Current rows stay unwatched.
+	Subscription session.CollabSubscription
 	// DeliveryMode selects how updates from a subscribed member are delivered
 	// back to the focal session (Queued or Immediate). The zero value resolves to
-	// CollabDeliveryImmediate for Subagent rows and CollabDeliveryQueued otherwise.
-	DeliveryMode CollabDeliveryMode
+	// session.CollabDeliveryImmediate for Subagent rows and session.CollabDeliveryQueued otherwise.
+	DeliveryMode session.CollabDeliveryMode
 	// Origin describes how the session was spawned (Fresh, Fork, or CrossModelFork),
-	// independently of Subscription. Zero value (CollabOriginFresh) omits origin metadata.
-	Origin CollabOrigin
+	// independently of Subscription. Zero value (session.CollabOriginFresh) omits origin metadata.
+	Origin session.CollabOrigin
 	// Runtime selects the optional execution environment tag rendered via
 	// session.RuntimeTag when CollaborationPrefs.ShowRuntimeTags is enabled
 	// and shown in the row hover card. Native subagents and session.RuntimeShell
@@ -157,7 +95,7 @@ type CollabMember struct {
 	// CanStop declares explicit host permission to show the per-node Stop action.
 	// Stop is rendered only when CanStop is true, CollaborationOptions.OnStop is
 	// non-nil, Completed is false, the member is a dispatched ChildSession or
-	// Subagent, and its effective Subscription is CollabSubscriptionSubscribed.
+	// Subagent, and its effective Subscription is session.CollabSubscriptionSubscribed.
 	CanStop bool
 	// DefaultOpen sets the initial disclosure state for an expandable subscribed
 	// child session before the user toggles it.
@@ -376,7 +314,7 @@ type CollaborationOptions struct {
 	OnOpenInTab func(id string)
 	// OnToggleSubscription optionally enables a quiet trailing bell/bell-off
 	// toggle on active independent sessions (Sibling, ChildSession) to request
-	// switching their binary CollabSubscription state. Parent, Current, Subagent,
+	// switching their binary session.CollabSubscription state. Parent, Current, Subagent,
 	// and Completed rows never expose a subscription toggle.
 	OnToggleSubscription func(id string, subscribed bool)
 	// OnStop optionally enables the per-node hold-to-stop button strictly for
@@ -388,15 +326,7 @@ func normalizeCollabFilter(filter CollabFilter) CollabFilter {
 	return CollabFilter(threadcore.NormalizeCollabFilter(threadcore.CollabFilter(filter)))
 }
 
-func effectiveCollabSubscription(rel CollabRelation, sub CollabSubscription) CollabSubscription {
-	return CollabSubscription(threadcore.EffectiveCollabSubscription(threadcore.CollabRelation(rel), threadcore.CollabSubscription(sub)))
-}
-
-func effectiveCollabDeliveryMode(rel CollabRelation, mode CollabDeliveryMode) CollabDeliveryMode {
-	return CollabDeliveryMode(threadcore.EffectiveCollabDeliveryMode(threadcore.CollabRelation(rel), threadcore.CollabDeliveryMode(mode)))
-}
-
-func effectiveCollabRuntime(rel CollabRelation, rt session.RuntimeKind) session.RuntimeKind {
+func effectiveCollabRuntime(rel session.CollabRelation, rt session.RuntimeKind) session.RuntimeKind {
 	return session.RuntimeKind(threadcore.EffectiveCollabRuntime(threadcore.CollabRelation(rel), threadcore.RuntimeKind(rt)))
 }
 

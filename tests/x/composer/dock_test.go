@@ -8,6 +8,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/x/composer"
@@ -148,7 +149,7 @@ func TestCollapsedDockCountsBackingOnceAndScopeCountsIncludedCards(t *testing.T)
 		Attachments: composer.AttachmentOptions{Enabled: prop.True, Files: files, InlineAnchors: prop.True},
 	}
 	var svc *ui.Context
-	tt := newComposerTester(t, 860, 480, false, func() {
+	tt := testkit.NewToolbar(t, 860, 480, false, func() {
 		c := ui.Current()
 		svc = c
 		composer.Composer(&s, o)

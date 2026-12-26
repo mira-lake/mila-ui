@@ -49,11 +49,11 @@ type baseControlReuseBudget struct {
 var baseControlReuseBudgets = map[string]baseControlReuseBudget{
 	"actioncluster":      {buttonBase: 3},                  // bespoke spring-morphing action cluster pills
 	"calendar":           {buttonBase: 1},                  // date grid cells
-	"card":               {buttonBase: 1},                  // collapsible tool-call summary header target
 	"codeblock":          {rawChoice: 1},                   // KeepFocus compact reader checkbox helper
 	"colorpicker":        {buttonBase: 2},                  // swatch trigger and palette color tiles
 	"commandpalette":     {buttonBase: 1},                  // option list row container
-	"x/composer":         {buttonBase: 5, rawChoice: 3},    // structural rows/cards; permission radio tile, shared speed pill switch, and shared scope checkbox row
+	"x/composer":         {buttonBase: 3, rawChoice: 1},    // structural rows and scope checkbox
+	"x/modelpicker":      {buttonBase: 3, rawChoice: 2},    // model rows, scale anchor, permission tiles and speed switch
 	"dropzone":           {buttonBase: 1},                  // full-surface drag-and-drop prompt container
 	"editabletext":       {rawTextInput: 2},                // inline click-to-edit single/multiline host
 	"filter":             {buttonBase: 1},                  // click-menu option row container
@@ -61,8 +61,8 @@ var baseControlReuseBudgets = map[string]baseControlReuseBudget{
 	"iconpicker":         {buttonBase: 1},                  // icon grid cell
 	"imageviewer":        {buttonBase: 1},                  // image thumbnail tile
 	"list":               {buttonBase: 1},                  // selectable list row container
-	"messagenav":         {buttonBase: 2},                  // directory and rail row targets
-	"x/meter":            {buttonBase: 2, rawChoice: 1},    // category read row, disclosure and shared inspection toggle
+	"x/messagenav":       {buttonBase: 2},                  // directory and rail row targets
+	"x/contextmeter":     {buttonBase: 2},                  // category read row and disclosure
 	"notificationcenter": {buttonBase: 2},                  // animated vector bell trigger and disclosure row (StyleFace)
 	"numberinput":        {buttonBase: 1},                  // numeric scrubbing display slot inside NumberInput
 	"picker":             {buttonBase: 3},                  // popup search and tree dropdown triggers
@@ -71,7 +71,6 @@ var baseControlReuseBudgets = map[string]baseControlReuseBudget{
 	"reorderlist":        {buttonBase: 1},                  // drag-handle grip target
 	"scrollprogress":     {buttonBase: 1},                  // circular scroll-to-top ring control
 	"x/sidebar":          {buttonBase: 2},                  // action row and workspace tree row
-	"slider":             {buttonBase: 1},                  // reasoning scale tick anchor
 	"split":              {buttonBase: 1},                  // native window caption control buttons
 	"spoiler":            {buttonBase: 1},                  // click-to-reveal masked text span
 	"tableofcontents":    {buttonBase: 1},                  // outline navigation item row
@@ -81,6 +80,7 @@ var baseControlReuseBudgets = map[string]baseControlReuseBudget{
 	"terrain":            {buttonBase: 1},                  // interactive 3D terrain canvas surface
 	"toggle":             {buttonBase: 1},                  // busy switch hit-target overlay
 	"toolbar":            {buttonBase: 1, rawChoice: 2},    // roving inline action item and compact choiceface switch/toggle
+	"x/toolcall":         {buttonBase: 1},                  // collapsible tool-call summary header target
 }
 
 var (

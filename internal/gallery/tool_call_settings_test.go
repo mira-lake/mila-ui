@@ -7,8 +7,8 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/galleryfont"
-	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/toolcall"
 )
 
 func TestToolCallIconSettingsDefaultsAndInteractions(t *testing.T) {
@@ -28,11 +28,11 @@ func TestToolCallIconSettingsDefaultsAndInteractions(t *testing.T) {
 		t.Fatalf("expected 13 canonical categories, got %d", len(toolSemanticCategories))
 	}
 	if !s.isDefault() || !s.globalEnabled.Peek() || s.busyIconAccentEnabled() || s.tintedCount() != 8 || s.tint.Peek().IsSet() ||
-		s.selectedCardStyle() != card.ToolCallOutlined || s.selectedGroupStyle() != card.ToolGroupContained {
+		s.selectedCardStyle() != toolcall.Outlined || s.selectedGroupStyle() != toolcall.GroupContained {
 		t.Fatalf("unexpected initial state: default=%v global=%v tinted=%d tint=%v card=%v group=%v",
 			s.isDefault(), s.globalEnabled.Peek(), s.tintedCount(), s.tint.Peek(), s.cardStyle.Peek(), s.groupStyle.Peek())
 	}
-	if got, want := categoryColor(t, &s, dark, "read"), testIconTint(t, dark, card.ToolIconInspect, float32(defaultToolIconIntensity/100)); got != want {
+	if got, want := categoryColor(t, &s, dark, "read"), testIconTint(t, dark, toolcall.IconInspect, float32(defaultToolIconIntensity/100)); got != want {
 		t.Fatalf("read tint = %v, want %v", got, want)
 	}
 	for _, neutralID := range []string{"mcp", "media", "interaction", "system", "other"} {
@@ -57,12 +57,12 @@ func TestToolCallIconSettingsDefaultsAndInteractions(t *testing.T) {
 	}
 
 	tt.ClickAt(ui.Point{X: quiet.Bounds.X + quiet.Bounds.W/2, Y: quiet.Bounds.Y + quiet.Bounds.H/2})
-	if s.selectedCardStyle() != card.ToolCallQuiet || s.isDefault() {
+	if s.selectedCardStyle() != toolcall.Quiet || s.isDefault() {
 		t.Fatalf("expected Quiet style to activate and mark non-default, got %v (default=%v)", s.cardStyle.Peek(), s.isDefault())
 	}
 	separated, _ = tt.AccessByRole(ui.RoleRadio, "Separated")
 	tt.ClickAt(ui.Point{X: separated.Bounds.X + separated.Bounds.W/2, Y: separated.Bounds.Y + separated.Bounds.H/2})
-	if s.selectedGroupStyle() != card.ToolGroupSeparated {
+	if s.selectedGroupStyle() != toolcall.GroupSeparated {
 		t.Fatalf("expected Separated group style, got %v", s.groupStyle.Peek())
 	}
 
@@ -75,8 +75,8 @@ func TestToolCallIconSettingsDefaultsAndInteractions(t *testing.T) {
 	if !s.tint.Peek().IsSet() || s.tint.Peek().Percent(theme.DefaultTintAmount) != 100 {
 		t.Fatalf("clicking right end of intensity slider set %v, want 100%%", s.tint.Peek())
 	}
-	if got, want := categoryColor(t, &s, dark, "read"), testIconTint(t, dark, card.ToolIconInspect, 1); got != want {
-		t.Fatalf("100%% intensity should equal full ToolIconTint, got %v want %v", got, want)
+	if got, want := categoryColor(t, &s, dark, "read"), testIconTint(t, dark, toolcall.IconInspect, 1); got != want {
+		t.Fatalf("100%% intensity should equal full IconTint, got %v want %v", got, want)
 	}
 	if !tt.HasText("100%") {
 		t.Fatalf("100%% intensity should update readout: %v", tt.Texts())
@@ -85,7 +85,7 @@ func TestToolCallIconSettingsDefaultsAndInteractions(t *testing.T) {
 	if !s.tint.Peek().IsSet() || s.tint.Peek().Percent(theme.DefaultTintAmount) != minToolIconIntensity {
 		t.Fatalf("clicking left end of intensity slider set %v, want %v%%", s.tint.Peek(), minToolIconIntensity)
 	}
-	if got, want := categoryColor(t, &s, dark, "read"), testIconTint(t, dark, card.ToolIconInspect, float32(minToolIconIntensity/100)); got != want {
+	if got, want := categoryColor(t, &s, dark, "read"), testIconTint(t, dark, toolcall.IconInspect, float32(minToolIconIntensity/100)); got != want {
 		t.Fatalf("0%% intensity = %v, want %v", got, want)
 	}
 	s.tint.Set(theme.Tint{})
@@ -98,10 +98,10 @@ func TestToolCallIconSettingsDefaultsAndInteractions(t *testing.T) {
 	}
 	tt.ClickAt(ui.Point{X: moss.Bounds.X + moss.Bounds.W/2, Y: moss.Bounds.Y + moss.Bounds.H/2})
 	mcpIdx := toolSemanticCategoryIndex("mcp")
-	if card.ToolIconTone(s.tones[mcpIdx].Peek()) != card.ToolIconMoss {
-		t.Fatalf("mcp tone = %v, want ToolIconMoss", card.ToolIconTone(s.tones[mcpIdx].Peek()))
+	if toolcall.IconTone(s.tones[mcpIdx].Peek()) != toolcall.IconMoss {
+		t.Fatalf("mcp tone = %v, want IconMoss", toolcall.IconTone(s.tones[mcpIdx].Peek()))
 	}
-	if got, want := categoryColor(t, &s, light, "mcp"), testIconTint(t, light, card.ToolIconMoss, float32(defaultToolIconIntensity/100)); got != want {
+	if got, want := categoryColor(t, &s, light, "mcp"), testIconTint(t, light, toolcall.IconMoss, float32(defaultToolIconIntensity/100)); got != want {
 		t.Fatalf("mcp light tint after swatch = %v, want %v", got, want)
 	}
 	if s.tintedCount() != 9 || !tt.HasText("On · 9/13 tinted · 40%") {
@@ -127,8 +127,8 @@ func TestToolCallIconSettingsDefaultsAndInteractions(t *testing.T) {
 		t.Fatal("missing inline reset button for modified MCP / Extension row")
 	}
 	tt.ClickAt(ui.Point{X: mcpReset.Bounds.X + mcpReset.Bounds.W/2, Y: mcpReset.Bounds.Y + mcpReset.Bounds.H/2})
-	if card.ToolIconTone(s.tones[mcpIdx].Peek()) != card.ToolIconNeutral || s.sectionModifiedCount(toolSectionCore) != 1 {
-		t.Fatalf("inline MCP reset failed: tone=%v count=%d", card.ToolIconTone(s.tones[mcpIdx].Peek()), s.sectionModifiedCount(toolSectionCore))
+	if toolcall.IconTone(s.tones[mcpIdx].Peek()) != toolcall.IconNeutral || s.sectionModifiedCount(toolSectionCore) != 1 {
+		t.Fatalf("inline MCP reset failed: tone=%v count=%d", toolcall.IconTone(s.tones[mcpIdx].Peek()), s.sectionModifiedCount(toolSectionCore))
 	}
 	mustClick(t, tt, "Reset (1)")
 	if s.sectionModifiedCount(toolSectionCore) != 0 {
@@ -172,10 +172,10 @@ func TestToolCallIconSettingsDefaultsAndInteractions(t *testing.T) {
 	// Reset defaults restores outlined/contained styles, master toggle, unset (follow-global 40%) tint, and all 13 default tones.
 	mustClick(t, tt, "Reset defaults")
 	if !s.isDefault() || !s.globalEnabled.Peek() || s.tint.Peek().IsSet() ||
-		s.selectedCardStyle() != card.ToolCallOutlined || s.selectedGroupStyle() != card.ToolGroupContained ||
-		card.ToolIconTone(s.tones[mcpIdx].Peek()) != card.ToolIconNeutral || s.tintedCount() != 8 {
+		s.selectedCardStyle() != toolcall.Outlined || s.selectedGroupStyle() != toolcall.GroupContained ||
+		toolcall.IconTone(s.tones[mcpIdx].Peek()) != toolcall.IconNeutral || s.tintedCount() != 8 {
 		t.Fatalf("reset did not restore defaults: default=%v global=%v tint=%v card=%v group=%v mcp=%v tinted=%d",
-			s.isDefault(), s.globalEnabled.Peek(), s.tint.Peek(), s.cardStyle.Peek(), s.groupStyle.Peek(), card.ToolIconTone(s.tones[mcpIdx].Peek()), s.tintedCount())
+			s.isDefault(), s.globalEnabled.Peek(), s.tint.Peek(), s.cardStyle.Peek(), s.groupStyle.Peek(), toolcall.IconTone(s.tones[mcpIdx].Peek()), s.tintedCount())
 	}
 }
 
@@ -221,8 +221,8 @@ func TestToolCallIconSettingsBilingualAndNarrowLayouts(t *testing.T) {
 func TestToolCallPrefsSnapshotRoundTripAndValidation(t *testing.T) {
 	// Nil receiver falls back to defaults cleanly.
 	var nilPrefs *toolCallIconSettings
-	if nilPrefs.selectedCardStyle() != card.ToolCallOutlined ||
-		nilPrefs.selectedGroupStyle() != card.ToolGroupContained ||
+	if nilPrefs.selectedCardStyle() != toolcall.Outlined ||
+		nilPrefs.selectedGroupStyle() != toolcall.GroupContained ||
 		nilPrefs.effectiveIntensity() != float32(defaultToolIconIntensity/100) ||
 		categoryColor(t, nilPrefs, ui.DarkTheme(), "read") == (style.Color{}) ||
 		categoryColor(t, nilPrefs, ui.DarkTheme(), "system") != (style.Color{}) {
@@ -236,9 +236,9 @@ func TestToolCallPrefsSnapshotRoundTripAndValidation(t *testing.T) {
 	src.tint.Set(theme.TintPercent(85))
 	src.cardStyle.Set("quiet")
 	src.groupStyle.Set("separated")
-	src.tones[toolSemanticCategoryIndex("system")].Set(uint8(card.ToolIconIndigo))
-	src.tones[toolSemanticCategoryIndex("mcp")].Set(uint8(card.ToolIconTeal))
-	src.tones[toolSemanticCategoryIndex("read")].Set(uint8(card.ToolIconNeutral))
+	src.tones[toolSemanticCategoryIndex("system")].Set(uint8(toolcall.IconIndigo))
+	src.tones[toolSemanticCategoryIndex("mcp")].Set(uint8(toolcall.IconTeal))
+	src.tones[toolSemanticCategoryIndex("read")].Set(uint8(toolcall.IconNeutral))
 
 	raw, err := src.encodeSnapshot()
 	if err != nil {
@@ -250,11 +250,11 @@ func TestToolCallPrefsSnapshotRoundTripAndValidation(t *testing.T) {
 		t.Fatalf("applySnapshot rejected valid payload: %s", string(raw))
 	}
 	if dst.globalEnabled.Peek() != false || !dst.busyIconAccent.Peek() || !dst.tint.Peek().IsSet() || dst.tint.Peek().Percent(theme.DefaultTintAmount) != 85 ||
-		dst.selectedCardStyle() != card.ToolCallQuiet ||
-		dst.selectedGroupStyle() != card.ToolGroupSeparated ||
-		card.ToolIconTone(dst.tones[toolSemanticCategoryIndex("system")].Peek()) != card.ToolIconIndigo ||
-		card.ToolIconTone(dst.tones[toolSemanticCategoryIndex("mcp")].Peek()) != card.ToolIconTeal ||
-		card.ToolIconTone(dst.tones[toolSemanticCategoryIndex("read")].Peek()) != card.ToolIconNeutral {
+		dst.selectedCardStyle() != toolcall.Quiet ||
+		dst.selectedGroupStyle() != toolcall.GroupSeparated ||
+		toolcall.IconTone(dst.tones[toolSemanticCategoryIndex("system")].Peek()) != toolcall.IconIndigo ||
+		toolcall.IconTone(dst.tones[toolSemanticCategoryIndex("mcp")].Peek()) != toolcall.IconTeal ||
+		toolcall.IconTone(dst.tones[toolSemanticCategoryIndex("read")].Peek()) != toolcall.IconNeutral {
 		t.Fatalf("round-trip mismatch: %+v", &dst)
 	}
 
@@ -267,10 +267,10 @@ func TestToolCallPrefsSnapshotRoundTripAndValidation(t *testing.T) {
 		t.Fatal("applySnapshot failed on partial payload")
 	}
 	if !clamped.tint.Peek().IsSet() || clamped.tint.Peek().Percent(theme.DefaultTintAmount) != minToolIconIntensity ||
-		clamped.selectedCardStyle() != card.ToolCallOutlined ||
-		clamped.selectedGroupStyle() != card.ToolGroupContained ||
-		card.ToolIconTone(clamped.tones[toolSemanticCategoryIndex("system")].Peek()) != card.ToolIconMoss ||
-		card.ToolIconTone(clamped.tones[toolSemanticCategoryIndex("edit")].Peek()) != card.ToolIconMutate {
+		clamped.selectedCardStyle() != toolcall.Outlined ||
+		clamped.selectedGroupStyle() != toolcall.GroupContained ||
+		toolcall.IconTone(clamped.tones[toolSemanticCategoryIndex("system")].Peek()) != toolcall.IconMoss ||
+		toolcall.IconTone(clamped.tones[toolSemanticCategoryIndex("edit")].Peek()) != toolcall.IconMutate {
 		t.Fatalf("unexpected clamped state: %+v", &clamped)
 	}
 	if !clamped.applySnapshot([]byte(`{"intensity":180}`)) || clamped.tint.Peek().Percent(theme.DefaultTintAmount) != 100 {
@@ -356,7 +356,7 @@ func TestToolCallPrefsPropagateAcrossPages(t *testing.T) {
 
 	// Category tint propagation on Compaction ("system" category).
 	prefs.groupStyle.Set("contained")
-	prefs.tones[toolSemanticCategoryIndex("system")].Set(uint8(card.ToolIconIndigo))
+	prefs.tones[toolSemanticCategoryIndex("system")].Set(uint8(toolcall.IconIndigo))
 	if string(renderCompaction(&prefs)) == string(compactionDefault) {
 		t.Fatal("Compaction card did not update when tinting system category")
 	}
@@ -368,12 +368,12 @@ func categoryColor(t *testing.T, s *toolCallIconSettings, native *ui.Theme, id s
 	return ink
 }
 
-func testIconTint(t *testing.T, native *ui.Theme, tone card.ToolIconTone, amount float32) style.Color {
+func testIconTint(t *testing.T, native *ui.Theme, tone toolcall.IconTone, amount float32) style.Color {
 	var ink style.Color
 	newGalleryTester(t, func() {
 		c := ui.Current()
 		c.SetTheme(native)
-		ink = ui.Untrack(func() style.Color { return card.ToolIconTint(theme.TokensOf().Get(), tone, theme.TintAmount(amount)) })
+		ink = ui.Untrack(func() style.Color { return toolcall.IconTint(theme.TokensOf().Get(), tone, theme.TintAmount(amount)) })
 	}, 40, 40)
 	return ink
 }

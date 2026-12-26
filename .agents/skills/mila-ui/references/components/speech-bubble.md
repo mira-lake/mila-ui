@@ -1,8 +1,8 @@
 ---
-packages: ["ui/speechbubble"]
+packages: ["x/speechbubble"]
 ---
 
-# Speech Bubble (`ui/speechbubble`)
+# Speech Bubble (`x/speechbubble`)
 
 Softly elevated message container (`Bubble`) with configurable alignment, whole-message line-budget disclosure, inline reference tags, attachment cards (`Attachment`), metadata, and independent footer actions.
 
@@ -11,11 +11,11 @@ Softly elevated message container (`Bubble`) with configurable alignment, whole-
 - Use `speechbubble.Bubble` and `speechbubble.Attachment` for user messages, queued prompts, or structured message rows with shared text-plus-attachment disclosure.
 - Use `ui/markdown` (`MarkdownReader`) directly on the conversation canvas for ordinary assistant responses without bubble chrome.
 - Do not expect `speechbubble.Bubble` to render Markdown from `Options.Text`; `Text` is literal plain text—pass rich content via `Options.Content`.
-- Do not rely on `ui/speechbubble` to store conversation history, upload files, or open full-screen media; compose `ui/imageviewer` and uploads in the host.
+- Do not rely on `x/speechbubble` to store conversation history, upload files, or open full-screen media; compose `ui/imageviewer` and uploads in the host.
 
 ## Entry Points & Forms
 
-- Import `github.com/mira-lake/mila-ui/ui/speechbubble`.
+- Import `github.com/mira-lake/mila-ui/x/speechbubble`.
 - Primary calls: `speechbubble.Bubble(o)`, `speechbubble.Attachment(o)`, and `speechbubble.TranslationToggle(o)` with `speechbubble.Options` (`InlineTagsReader` for reactive byte offsets), `speechbubble.AttachmentOptions`, `speechbubble.TranslationToggleOptions`, and `speechbubble.InlineTag`.
 - `speechbubble.Alignment` & `speechbubble.InlineTagKind`: `speechbubble.End` (default), `speechbubble.Start`, `speechbubble.Center`; `speechbubble.TagCommand`, `speechbubble.TagSkill`, `speechbubble.TagReference`, `speechbubble.TagAttachment`, `speechbubble.TagVerbatim`.
 - Forms: `SpeechBubble-01..06` (user message with metadata and copy action, leading/centered/trailing alignments, long-text line disclosure, image and file attachment cards, inline tags with queued state, session and bubble translation toggle with `TagVerbatim`).
@@ -24,7 +24,7 @@ Softly elevated message container (`Bubble`) with configurable alignment, whole-
 
 - For reorderable conversations or attachment lists, key `ui.For` with stable message/attachment IDs (or chain `.Key(...)` on `Bubble`/`Attachment`) and pass reactive getters on `Options` and `AttachmentOptions` (`Text`, `Metadata`, `Queued`, `Name`, `Image`, `Unavailable`) so rows stay mounted and preserve disclosure.
 - `Options.Expanded` (`*ui.Signal[bool]`) optionally binds disclosure state to caller-owned per-message storage; leave `nil` to retain element-local disclosure state, and use `ui.DynamicOn` if switching the bound signal owner.
-- No public `Close()` method exists on `ui/speechbubble`; disclosure animations and state clean up automatically on unmount.
+- No public `Close()` method exists on `x/speechbubble`; disclosure animations and state clean up automatically on unmount.
 - The host owns message storage, copy actions, attachment decoding/opening (`AttachmentOptions.OnOpen`), and inline tag clicks (`Options.OnInlineTagClick`).
 - Use `Options.SideAction` for one compact icon button beside the body. Hover or keyboard focus reveals it without moving the message. Touch devices show it continuously. Use `Options.Actions` for persistent footer controls.
 

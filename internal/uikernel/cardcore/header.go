@@ -19,15 +19,15 @@ const (
 )
 
 // HeadMode identifies whether a header belongs to a standalone ToolCall, a
-// contained ToolGroup, or a separated ToolGroup.
+// contained toolcall.Group, or a separated toolcall.Group.
 type HeadMode uint8
 
 const (
 	// HeadCall marks a single ToolCall or standalone ToolCallHeader.
 	HeadCall HeadMode = iota
-	// HeadGroupContained marks the header of a contained ToolGroup.
+	// HeadGroupContained marks the header of a contained toolcall.Group.
 	HeadGroupContained
-	// HeadGroupSeparated marks the header of a separated ToolGroup.
+	// HeadGroupSeparated marks the header of a separated toolcall.Group.
 	HeadGroupSeparated
 )
 

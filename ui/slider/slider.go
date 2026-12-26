@@ -3,7 +3,6 @@ package slider
 import (
 	"math"
 	"slices"
-	"strconv"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -12,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/sliderface"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -85,14 +85,14 @@ func Slider(value *ui.Signal[float64], minVal, maxVal float64, o Options) ui.Ele
 			FocusRing(false).
 			DimDisabled(false)
 
-		bindPropLabel(control, o.Label)
+		sliderface.BindPropLabel(control, o.Label)
 		if o.OnChange != nil {
 			control.OnChange(o.OnChange)
 		}
 
 		baseTokens := theme.TokensOf()
 		tokens := paintutil.ObserveTheme(control)
-		disReader, isDisabled := observeControlDisabled(control)
+		disReader, isDisabled := sliderface.ObserveControlDisabled(control)
 		rtlReader := mount.WatchRTL(c, control, func(bool) {
 			control.Repaint()
 		})
@@ -188,7 +188,7 @@ func Slider(value *ui.Signal[float64], minVal, maxVal float64, o Options) ui.Ele
 				}
 				activeDrag = true
 				pressedSig.Set(true)
-				lx, _, _ := sliderPointerLocal(control, ev)
+				lx, _, _ := sliderface.PointerLocal(control, ev)
 				next := valueAtTrackX(lx, control.LayoutBounds().W, curInset(), rtlReader.Peek(), minVal, maxVal, o.Step)
 				applyUserValue(next)
 			case ui.PointerMove:
@@ -199,7 +199,7 @@ func Slider(value *ui.Signal[float64], minVal, maxVal float64, o Options) ui.Ele
 					retireDrag()
 					return
 				}
-				lx, _, _ := sliderPointerLocal(control, ev)
+				lx, _, _ := sliderface.PointerLocal(control, ev)
 				next := valueAtTrackX(lx, control.LayoutBounds().W, curInset(), rtlReader.Peek(), minVal, maxVal, o.Step)
 				applyUserValue(next)
 			case ui.PointerRelease:
@@ -208,7 +208,7 @@ func Slider(value *ui.Signal[float64], minVal, maxVal float64, o Options) ui.Ele
 					return
 				}
 				if !isDisabled() {
-					lx, _, _ := sliderPointerLocal(control, ev)
+					lx, _, _ := sliderface.PointerLocal(control, ev)
 					next := valueAtTrackX(lx, control.LayoutBounds().W, curInset(), rtlReader.Peek(), minVal, maxVal, o.Step)
 					applyUserValue(next)
 				}
@@ -222,7 +222,7 @@ func Slider(value *ui.Signal[float64], minVal, maxVal float64, o Options) ui.Ele
 			if ev.Mods != 0 || isDisabled() {
 				return false
 			}
-			action, ok := sliderKeyAction(ev.Key, rtlReader.Peek())
+			action, ok := sliderface.KeyAction(ev.Key, rtlReader.Peek())
 			if !ok {
 				return false
 			}
@@ -336,8 +336,8 @@ func Slider(value *ui.Signal[float64], minVal, maxVal float64, o Options) ui.Ele
 
 			h := uint64(14695981039346656037)
 			h = hashFloat64(h, val)
-			h = hashMix(h, hashBoolBits(dis, wa, pressed, hovered, focusVis, rtl))
-			h = hashMix(h, tokStamp)
+			h = sliderface.HashMix(h, sliderface.HashBoolBits(dis, wa, pressed, hovered, focusVis, rtl))
+			h = sliderface.HashMix(h, tokStamp)
 			return h
 		}, func(repaintKey, prevKey uint64) {
 			ksFired := pendingKeyStep
@@ -509,23 +509,6 @@ func sliderLayout(
 	return control
 }
 
-// Keep row positions stable while the number of items stays the same.
-// The row owns the bindings to its current snapshot.
-func forPositions(count func() int, build func(int)) {
-	n := ui.NewMemo(count)
-	var keys []string
-	mount.ForStrings(func() []string {
-		want := n.Get()
-		for len(keys) < want {
-			keys = append(keys, strconv.Itoa(len(keys)))
-		}
-		return keys[:want]
-	}, func(key string) {
-		idx, _ := strconv.Atoi(key)
-		build(idx)
-	})
-}
-
 func sliderMarks(
 	minVal, maxVal float64,
 	marks []SliderMark,
@@ -548,7 +531,7 @@ func sliderMarks(
 					s.SingleLine(true),
 					s.InsetStart(s.Percent(place.StartPercent)),
 					s.MarginStart(place.MarginStart),
-					s.TextAlign(toStyleAlign(place.Align)),
+					s.TextAlign(sliderface.ToStyleAlign(place.Align)),
 					paintutil.CaptionSize(tokens),
 				)
 				markEls = append(markEls, el)
@@ -556,14 +539,6 @@ func sliderMarks(
 		})
 	})
 	return markEls
-}
-
-func toCoreRect(r ui.Rect) slidercore.Rect {
-	return slidercore.Rect{X: r.X, Y: r.Y, W: r.W, H: r.H}
-}
-
-func fromCoreRect(r slidercore.Rect) ui.Rect {
-	return ui.Rect{X: r.X, Y: r.Y, W: r.W, H: r.H}
 }
 
 func checkSliderBoundsValues(minVal, maxVal, step float64, marks []SliderMark) {
@@ -590,13 +565,4 @@ func finiteRangeNow(val, minVal, maxVal float64) float64 {
 		return maxVal
 	}
 	return val
-}
-
-// paintSliderFocus follows the native outer ring geometry at the painted
-// thumb or track bounds rather than the enclosing slider hit box.
-func paintSliderFocus(p *ui.Painter, r ui.Rect, radius float32, focus theme.FocusTokens) {
-	ring, ringRadius, width, ok := slidercore.FocusRingGeometry(toCoreRect(r), radius, focus.Offset, focus.Width, theme.BorderWidthStrong)
-	if ok {
-		p.Border(fromCoreRect(ring), focus.Ring, width, ringRadius)
-	}
 }

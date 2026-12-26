@@ -13,8 +13,6 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
-	"github.com/mira-lake/mila-ui/ui/card"
-	"github.com/mira-lake/mila-ui/ui/checklist"
 	"github.com/mira-lake/mila-ui/ui/codeeditor"
 	"github.com/mira-lake/mila-ui/ui/colorpicker"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
@@ -30,6 +28,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/pathpicker"
 	"github.com/mira-lake/mila-ui/ui/searchresults"
+	"github.com/mira-lake/mila-ui/ui/settings"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
 	"github.com/mira-lake/mila-ui/ui/spoiler"
 	"github.com/mira-lake/mila-ui/ui/status"
@@ -38,11 +37,17 @@ import (
 	"github.com/mira-lake/mila-ui/ui/treetable"
 	"github.com/mira-lake/mila-ui/ui/undobutton"
 	"github.com/mira-lake/mila-ui/x/composer"
-	"github.com/mira-lake/mila-ui/x/meter"
+	"github.com/mira-lake/mila-ui/x/contextmeter"
+	"github.com/mira-lake/mila-ui/x/filepanel"
+	"github.com/mira-lake/mila-ui/x/goal"
+	"github.com/mira-lake/mila-ui/x/modelpicker"
 	"github.com/mira-lake/mila-ui/x/quotapool"
+	"github.com/mira-lake/mila-ui/x/sessioncanvas"
 	"github.com/mira-lake/mila-ui/x/sidebar"
 	"github.com/mira-lake/mila-ui/x/taskmonitor"
 	"github.com/mira-lake/mila-ui/x/threadpanel"
+	"github.com/mira-lake/mila-ui/x/todo"
+	"github.com/mira-lake/mila-ui/x/toolcall"
 )
 
 // TestPublicLifecycleNilSafeAndIdempotent verifies every public zero-argument
@@ -123,11 +128,11 @@ func TestPublicLifecycleNilSafeAndIdempotent(t *testing.T) {
 		}
 	})
 
-	run("status.PreferenceField.Close", func(t *testing.T) {
-		(*status.PreferenceField[bool])(nil).Close()
-		(*status.PreferenceField[bool])(nil).Close()
+	run("settings.PreferenceField.Close", func(t *testing.T) {
+		(*settings.PreferenceField[bool])(nil).Close()
+		(*settings.PreferenceField[bool])(nil).Close()
 
-		f := &status.PreferenceField[bool]{ID: "autosave", Known: true}
+		f := &settings.PreferenceField[bool]{ID: "autosave", Known: true}
 		ch := f.Begin("save")
 		if ch.Request == 0 || f.Closed() {
 			t.Fatalf("setup Begin failed: req=%d closed=%v", ch.Request, f.Closed())
@@ -198,11 +203,11 @@ func TestPublicLifecycleNilSafeAndIdempotent(t *testing.T) {
 
 	// --- Transient UI Dismiss() methods ---
 
-	run("card.ToolGroupState.Dismiss", func(t *testing.T) {
-		(*card.ToolGroupState)(nil).Dismiss()
-		(*card.ToolGroupState)(nil).Dismiss()
+	run("toolcall.GroupState.Dismiss", func(t *testing.T) {
+		(*toolcall.GroupState)(nil).Dismiss()
+		(*toolcall.GroupState)(nil).Dismiss()
 
-		s := card.NewToolGroupState()
+		s := toolcall.NewGroupState()
 		s.SetOpen(true)
 		s.Dismiss()
 		if !s.IsOpen() || s.Filter() != "" {
@@ -211,25 +216,6 @@ func TestPublicLifecycleNilSafeAndIdempotent(t *testing.T) {
 		s.Dismiss()
 		if !s.IsOpen() || s.Filter() != "" {
 			t.Fatalf("second Dismiss altered state: open=%v filter=%q", s.IsOpen(), s.Filter())
-		}
-	})
-
-	run("checklist.TodoState.Dismiss", func(t *testing.T) {
-		(*checklist.TodoState)(nil).Dismiss()
-		(*checklist.TodoState)(nil).Dismiss()
-
-		s := checklist.NewTodoState()
-		s.SetOpen(true)
-		if !s.IsOpen() {
-			t.Fatal("expected open before Dismiss")
-		}
-		s.Dismiss()
-		if s.IsOpen() {
-			t.Fatal("first Dismiss did not close TodoState")
-		}
-		s.Dismiss()
-		if s.IsOpen() {
-			t.Fatal("second Dismiss reopened TodoState")
 		}
 	})
 
@@ -375,29 +361,6 @@ func TestPublicLifecycleNilSafeAndIdempotent(t *testing.T) {
 		}
 	})
 
-	run("markdown.ImagePreview.Dismiss", func(t *testing.T) {
-		(*markdown.ImagePreview)(nil).Dismiss()
-		(*markdown.ImagePreview)(nil).Dismiss()
-
-		var p markdown.ImagePreview
-		openReq := p.Open(markdown.MediaItem{
-			Ref:  markdown.MediaRef{Window: "w", Target: "doc", Message: "m1", Position: "0"},
-			Name: "photo.png",
-		})
-		if !p.IsOpen() || p.Request() != openReq {
-			t.Fatalf("Open failed: open=%v req=%+v", p.IsOpen(), p.Request())
-		}
-		p.Dismiss()
-		after1 := p.Request()
-		if p.IsOpen() || after1.Ref != openReq.Ref || after1.Generation <= openReq.Generation {
-			t.Fatalf("first Dismiss did not preserve ref and advance generation: open=%v req=%+v (open=%+v)", p.IsOpen(), after1, openReq)
-		}
-		p.Dismiss()
-		if p.IsOpen() || p.Request() != after1 {
-			t.Fatalf("second Dismiss mutated Request: got %+v, want %+v", p.Request(), after1)
-		}
-	})
-
 	run("markdowneditor.State.Dismiss", func(t *testing.T) {
 		(*markdowneditor.State)(nil).Dismiss()
 		(*markdowneditor.State)(nil).Dismiss()
@@ -451,11 +414,11 @@ func TestPublicLifecycleNilSafeAndIdempotent(t *testing.T) {
 		}
 	})
 
-	run("composer.ExecutionState.Dismiss", func(t *testing.T) {
-		(*composer.ExecutionState)(nil).Dismiss()
-		(*composer.ExecutionState)(nil).Dismiss()
+	run("modelpicker.State.Dismiss", func(t *testing.T) {
+		(*modelpicker.State)(nil).Dismiss()
+		(*modelpicker.State)(nil).Dismiss()
 
-		var s composer.ExecutionState
+		var s modelpicker.State
 		s.SetOpen(true)
 		s.SetQuery("model")
 		s.Dismiss()
@@ -468,30 +431,30 @@ func TestPublicLifecycleNilSafeAndIdempotent(t *testing.T) {
 		}
 	})
 
-	run("composer.GoalState.Dismiss", func(t *testing.T) {
-		(*composer.GoalState)(nil).Dismiss()
-		(*composer.GoalState)(nil).Dismiss()
+	run("goal.State.Dismiss", func(t *testing.T) {
+		(*goal.State)(nil).Dismiss()
+		(*goal.State)(nil).Dismiss()
 
-		var s composer.GoalState
+		var s goal.State
 		s.SetOpen(true)
 		if !s.Open {
-			t.Fatal("expected GoalState open before Dismiss")
+			t.Fatal("expected goal.State open before Dismiss")
 		}
 		s.Dismiss()
 		if s.Open {
-			t.Fatal("first Dismiss did not close GoalState")
+			t.Fatal("first Dismiss did not close goal.State")
 		}
 		s.Dismiss()
 		if s.Open {
-			t.Fatal("second Dismiss reopened GoalState")
+			t.Fatal("second Dismiss reopened goal.State")
 		}
 	})
 
-	run("meter.ContextCapacityState.Dismiss", func(t *testing.T) {
-		(*meter.ContextCapacityState)(nil).Dismiss()
-		(*meter.ContextCapacityState)(nil).Dismiss()
+	run("contextmeter.ContextCapacityState.Dismiss", func(t *testing.T) {
+		(*contextmeter.ContextCapacityState)(nil).Dismiss()
+		(*contextmeter.ContextCapacityState)(nil).Dismiss()
 
-		var s meter.ContextCapacityState
+		var s contextmeter.ContextCapacityState
 		s.SetOpen(true)
 		if !s.Open() {
 			t.Fatal("expected ContextCapacityState open before Dismiss")
@@ -522,6 +485,25 @@ func TestPublicLifecycleNilSafeAndIdempotent(t *testing.T) {
 		s.Dismiss()
 		if s.Open() {
 			t.Fatal("second Dismiss reopened taskmonitor.State")
+		}
+	})
+
+	run("todo.State.Dismiss", func(t *testing.T) {
+		(*todo.State)(nil).Dismiss()
+		(*todo.State)(nil).Dismiss()
+
+		s := todo.NewState()
+		s.SetOpen(true)
+		if !s.IsOpen() {
+			t.Fatal("expected open before Dismiss")
+		}
+		s.Dismiss()
+		if s.IsOpen() {
+			t.Fatal("first Dismiss did not close todo.State")
+		}
+		s.Dismiss()
+		if s.IsOpen() {
+			t.Fatal("second Dismiss reopened todo.State")
 		}
 	})
 
@@ -863,11 +845,11 @@ func TestPublicLifecycleNilSafeAndIdempotent(t *testing.T) {
 		}
 	})
 
-	run("threadpanel.FileViewState.Reset", func(t *testing.T) {
-		(*threadpanel.FileViewState)(nil).Reset()
-		(*threadpanel.FileViewState)(nil).Reset()
+	run("filepanel.ViewState.Reset", func(t *testing.T) {
+		(*filepanel.ViewState)(nil).Reset()
+		(*filepanel.ViewState)(nil).Reset()
 
-		var s threadpanel.FileViewState
+		var s filepanel.ViewState
 		openReq := s.ImageViewer.Open(imageviewer.Item{Origin: imageviewer.Origin{Window: "w", Source: "f", Item: "i1"}})
 		s.Reset()
 		after1 := s.ImageViewer.Request()
@@ -876,15 +858,15 @@ func TestPublicLifecycleNilSafeAndIdempotent(t *testing.T) {
 		}
 		s.Reset()
 		if s.ImageViewer.IsOpen() || s.ImageViewer.Request() != after1 {
-			t.Fatalf("second Reset mutated FileViewState ImageViewer: req=%+v (want %+v)", s.ImageViewer.Request(), after1)
+			t.Fatalf("second Reset mutated ViewState ImageViewer: req=%+v (want %+v)", s.ImageViewer.Request(), after1)
 		}
 	})
 
-	run("threadpanel.FilesState.Reset", func(t *testing.T) {
-		(*threadpanel.FilesState)(nil).Reset()
-		(*threadpanel.FilesState)(nil).Reset()
+	run("filepanel.State.Reset", func(t *testing.T) {
+		(*filepanel.State)(nil).Reset()
+		(*filepanel.State)(nil).Reset()
 
-		var s threadpanel.FilesState
+		var s filepanel.State
 		openReq := s.ImageViewer.Open(imageviewer.Item{Origin: imageviewer.Origin{Window: "w", Source: "f", Item: "i2"}})
 		s.Reset()
 		after1 := s.ImageViewer.Request()
@@ -893,7 +875,7 @@ func TestPublicLifecycleNilSafeAndIdempotent(t *testing.T) {
 		}
 		s.Reset()
 		if s.ImageViewer.IsOpen() || s.ImageViewer.Request() != after1 {
-			t.Fatalf("second Reset mutated FilesState ImageViewer: req=%+v (want %+v)", s.ImageViewer.Request(), after1)
+			t.Fatalf("second Reset mutated State ImageViewer: req=%+v (want %+v)", s.ImageViewer.Request(), after1)
 		}
 	})
 
@@ -934,17 +916,17 @@ func TestPublicLifecycleNilSafeAndIdempotent(t *testing.T) {
 		}
 	})
 
-	run("threadpanel.LaunchState.Reset", func(t *testing.T) {
-		(*threadpanel.LaunchState)(nil).Reset()
-		(*threadpanel.LaunchState)(nil).Reset()
+	run("sessioncanvas.LaunchState.Reset", func(t *testing.T) {
+		(*sessioncanvas.LaunchState)(nil).Reset()
+		(*sessioncanvas.LaunchState)(nil).Reset()
 
 		// LaunchState holds mount-populated unexported transition hooks and
 		// measured geometry; mount LaunchCanvas so Reset executes live teardown
 		// and remains reusable across repeated Reset calls.
-		var s threadpanel.LaunchState
+		var s sessioncanvas.LaunchState
 		active := ui.NewSignal(false)
 		h := testkit.New(t, func() {
-			threadpanel.LaunchCanvas(&s, threadpanel.LaunchCanvasOptions{
+			sessioncanvas.LaunchCanvas(&s, sessioncanvas.LaunchCanvasOptions{
 				Active: active.Get,
 				Title:  func() { ui.Text("Launch Ready") },
 			})
@@ -1153,9 +1135,9 @@ func TestPermanentCloseRejectsReuse(t *testing.T) {
 		}
 	})
 
-	run("status.PreferenceField", func(t *testing.T) {
-		f := &status.PreferenceField[bool]{
-			Ref:   status.PreferenceRef{Target: "app", Window: "w1", Scope: "user", Source: "local"},
+	run("settings.PreferenceField", func(t *testing.T) {
+		f := &settings.PreferenceField[bool]{
+			Ref:   settings.PreferenceRef{Target: "app", Window: "w1", Scope: "user", Source: "local"},
 			ID:    "notify",
 			Known: true,
 		}

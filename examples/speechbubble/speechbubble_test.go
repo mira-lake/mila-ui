@@ -9,8 +9,8 @@ import (
 	"github.com/egoist/mygo/ui"
 	speechbubbleexamples "github.com/mira-lake/mila-ui/examples/speechbubble"
 	"github.com/mira-lake/mila-ui/ui/prop"
-	"github.com/mira-lake/mila-ui/ui/speechbubble"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/speechbubble"
 )
 
 func TestSpeechBubbleExamplesSmoke(t *testing.T) {

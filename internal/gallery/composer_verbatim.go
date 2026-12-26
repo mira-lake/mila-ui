@@ -10,9 +10,9 @@ import (
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
-	"github.com/mira-lake/mila-ui/ui/speechbubble"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/composer"
+	"github.com/mira-lake/mila-ui/x/speechbubble"
 )
 
 const composerVerbatimID = "composer-verbatim"
@@ -257,8 +257,8 @@ func renderComposerVerbatim(d *composerVerbatimDemo, preview bool) {
 							Trigger:    composer.TriggerMention,
 							Category:   "file",
 							Label:      "thinking.go",
-							ShortToken: "ui/card/thinking.go",
-							Subtitle:   "ui/card",
+							ShortToken: "x/toolcall/thinking.go",
+							Subtitle:   "x/toolcall",
 						},
 						{
 							ID:       "skill-verify",

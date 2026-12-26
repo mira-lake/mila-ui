@@ -147,16 +147,15 @@ func TestSteadyStateZeroAllocations(t *testing.T) {
 		allocs := testing.AllocsPerRun(100, func() {
 			res := gs.Sync(in)
 			buf = OrderFilters(buf, filters, gs.Filter())
-			hit := FilterStripHitTest(24, 12, 0, 0, 320, 30)
 			inc := gs.Includes("req-1", "approval")
 			rx, ry, rw, rh, ok := GroupRailRect(0, 0, 340, 120, true, false, false)
 			allocSinkSync = res
 			allocSinkOrdered = buf
-			allocSinkBool = hit || inc || ok
+			allocSinkBool = inc || ok
 			allocSinkFloat32 = rx + ry + rw + rh
 		})
 		if allocs != 0 {
-			t.Fatalf("ToolGroup hot path allocs = %v, want 0", allocs)
+			t.Fatalf("toolcall.Group hot path allocs = %v, want 0", allocs)
 		}
 	})
 

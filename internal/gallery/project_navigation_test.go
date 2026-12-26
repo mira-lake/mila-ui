@@ -15,7 +15,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/undobutton"
-	"github.com/mira-lake/mila-ui/x/composer"
+	"github.com/mira-lake/mila-ui/x/modelpicker"
 	"github.com/mira-lake/mila-ui/x/session"
 	"github.com/mira-lake/mila-ui/x/sidebar"
 )
@@ -34,7 +34,7 @@ func TestProjectNavigationMatchesModelSelectorProviderIcons(t *testing.T) {
 			case "conversation-notes", "conversation-docs":
 				providerID = "claudeAgent"
 			}
-			index := slices.IndexFunc(providers, func(p composer.ExecutionProvider) bool { return p.ID == providerID })
+			index := slices.IndexFunc(providers, func(p modelpicker.Provider) bool { return p.ID == providerID })
 			if index < 0 || conversation.Icon != providers[index].Icon {
 				t.Errorf("%s does not use the %s icon from ModelSelector", conversation.ID, providerID)
 			}

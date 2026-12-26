@@ -31,7 +31,7 @@ func TestCollaborationSessionListLayoutProviderIconAndRightStatusDot(t *testing.
 				ID:           "par",
 				Title:        "Parent coordinator",
 				ProviderIcon: brands.OpenAI(),
-				Relation:     threadpanel.CollabRelationParent,
+				Relation:     session.CollabRelationParent,
 				Runtime:      session.RuntimeAgent,
 				Tone:         session.Idle,
 			},
@@ -40,7 +40,7 @@ func TestCollaborationSessionListLayoutProviderIconAndRightStatusDot(t *testing.
 				ParentID:     "par",
 				Title:        "Focal thread",
 				ProviderIcon: brands.OpenAI(),
-				Relation:     threadpanel.CollabRelationCurrent,
+				Relation:     session.CollabRelationCurrent,
 				Runtime:      session.RuntimeAgent,
 				Tone:         session.Running,
 				StartedAt:    now.Add(-5 * time.Minute),
@@ -50,7 +50,7 @@ func TestCollaborationSessionListLayoutProviderIconAndRightStatusDot(t *testing.
 				ParentID:     "par",
 				Title:        "Sanitized sibling",
 				ProviderIcon: brands.OpenAI(),
-				Relation:     threadpanel.CollabRelationSibling,
+				Relation:     session.CollabRelationSibling,
 				Runtime:      session.RuntimeAgent,
 				Tone:         session.Unread, // must normalize to SessionIdle with zero green tint
 			},
@@ -59,7 +59,7 @@ func TestCollaborationSessionListLayoutProviderIconAndRightStatusDot(t *testing.
 				ParentID:     "cur",
 				Title:        "Paused worker",
 				ProviderIcon: brands.Gemini(),
-				Relation:     threadpanel.CollabRelationChildSession,
+				Relation:     session.CollabRelationChildSession,
 				Runtime:      session.RuntimeCLI,
 				Tone:         session.Waiting,
 				QueuePaused:  true,
@@ -69,7 +69,7 @@ func TestCollaborationSessionListLayoutProviderIconAndRightStatusDot(t *testing.
 				ID:         "done-ok",
 				ParentID:   "cur",
 				Title:      "Settled worker",
-				Relation:   threadpanel.CollabRelationSubagent,
+				Relation:   session.CollabRelationSubagent,
 				Tone:       session.Idle,
 				FinishedAt: now.Add(-6 * time.Minute),
 				Completed:  true,
@@ -78,7 +78,7 @@ func TestCollaborationSessionListLayoutProviderIconAndRightStatusDot(t *testing.
 				ID:         "done-err",
 				ParentID:   "cur",
 				Title:      "Failed worker",
-				Relation:   threadpanel.CollabRelationSubagent,
+				Relation:   session.CollabRelationSubagent,
 				Tone:       session.Error,
 				FinishedAt: now.Add(-4 * time.Minute),
 				Completed:  true,
@@ -197,15 +197,15 @@ func TestCollaborationHeaderCountsSiblingWatchAndRuntimeTagToggle(t *testing.T) 
 		CurrentID: "cur",
 		Now:       now,
 		Members: []threadpanel.CollabMember{
-			{ID: "par", Title: "Parent", Relation: threadpanel.CollabRelationParent, Tone: session.Idle},
-			{ID: "cur", ParentID: "par", Title: "Current", Relation: threadpanel.CollabRelationCurrent, Tone: session.Running},
+			{ID: "par", Title: "Parent", Relation: session.CollabRelationParent, Tone: session.Idle},
+			{ID: "cur", ParentID: "par", Title: "Current", Relation: session.CollabRelationCurrent, Tone: session.Running},
 			{
 				ID:           "sib-fork",
 				ParentID:     "par",
 				Title:        "Forked peer",
-				Relation:     threadpanel.CollabRelationSibling,
-				Subscription: threadpanel.CollabSubscriptionSubscribed,
-				Origin:       threadpanel.CollabOriginFork,
+				Relation:     session.CollabRelationSibling,
+				Subscription: session.CollabSubscriptionSubscribed,
+				Origin:       session.CollabOriginFork,
 				Runtime:      session.RuntimeAgent,
 				Tone:         session.Running,
 			},
@@ -213,8 +213,8 @@ func TestCollaborationHeaderCountsSiblingWatchAndRuntimeTagToggle(t *testing.T) 
 				ID:           "sib-plain",
 				ParentID:     "par",
 				Title:        "Quiet peer",
-				Relation:     threadpanel.CollabRelationSibling,
-				Subscription: threadpanel.CollabSubscriptionUnwatched,
+				Relation:     session.CollabRelationSibling,
+				Subscription: session.CollabSubscriptionUnwatched,
 				Runtime:      session.RuntimeCLI,
 				Tone:         session.Idle,
 			},
@@ -222,8 +222,8 @@ func TestCollaborationHeaderCountsSiblingWatchAndRuntimeTagToggle(t *testing.T) 
 				ID:           "child-watched",
 				ParentID:     "cur",
 				Title:        "Schema worker",
-				Relation:     threadpanel.CollabRelationChildSession,
-				Subscription: threadpanel.CollabSubscriptionSubscribed,
+				Relation:     session.CollabRelationChildSession,
+				Subscription: session.CollabSubscriptionSubscribed,
 				Runtime:      session.RuntimeExec,
 				Tone:         session.Running,
 			},
@@ -231,7 +231,7 @@ func TestCollaborationHeaderCountsSiblingWatchAndRuntimeTagToggle(t *testing.T) 
 				ID:        "done-item",
 				ParentID:  "cur",
 				Title:     "Done worker",
-				Relation:  threadpanel.CollabRelationSubagent,
+				Relation:  session.CollabRelationSubagent,
 				Runtime:   session.RuntimeExec,
 				Tone:      session.Idle,
 				Completed: true,
@@ -385,7 +385,7 @@ func TestCollaborationSlowHoverCardAndCloseDismissal(t *testing.T) {
 					{
 						ID:       "cur",
 						Title:    "Focal session",
-						Relation: threadpanel.CollabRelationCurrent,
+						Relation: session.CollabRelationCurrent,
 						Runtime:  session.RuntimeAgent,
 						Tone:     session.Running,
 					},
@@ -394,10 +394,10 @@ func TestCollaborationSlowHoverCardAndCloseDismissal(t *testing.T) {
 						ParentID:     "cur",
 						Title:        "API contract worker",
 						ProviderIcon: brands.OpenAI(),
-						Relation:     threadpanel.CollabRelationChildSession,
-						Subscription: threadpanel.CollabSubscriptionSubscribed,
-						DeliveryMode: threadpanel.CollabDeliveryQueued,
-						Origin:       threadpanel.CollabOriginFork,
+						Relation:     session.CollabRelationChildSession,
+						Subscription: session.CollabSubscriptionSubscribed,
+						DeliveryMode: session.CollabDeliveryQueued,
+						Origin:       session.CollabOriginFork,
 						Runtime:      session.RuntimeAgent,
 						Worktree:     "wt/api-contract",
 						Tone:         session.Running,
@@ -408,9 +408,9 @@ func TestCollaborationSlowHoverCardAndCloseDismissal(t *testing.T) {
 						ID:           "sub-forced",
 						ParentID:     "cur",
 						Title:        "Native lint subagent",
-						Relation:     threadpanel.CollabRelationSubagent,
-						Subscription: threadpanel.CollabSubscriptionUnwatched, // forced Subscribed
-						Runtime:      session.RuntimeExec,                     // stripped for Subagent
+						Relation:     session.CollabRelationSubagent,
+						Subscription: session.CollabSubscriptionUnwatched, // forced Subscribed
+						Runtime:      session.RuntimeExec,                 // stripped for Subagent
 						Tone:         session.Running,
 						StartedAt:    now.Add(-90 * time.Second),
 						Summary:      "Inspecting static rules",
@@ -420,9 +420,9 @@ func TestCollaborationSlowHoverCardAndCloseDismissal(t *testing.T) {
 						ParentID:     "cur",
 						Title:        "Headless vet sweep",
 						ProviderIcon: brands.Claude(),
-						Relation:     threadpanel.CollabRelationChildSession,
-						Subscription: threadpanel.CollabSubscriptionUnwatched,
-						Origin:       threadpanel.CollabOriginCrossModelFork,
+						Relation:     session.CollabRelationChildSession,
+						Subscription: session.CollabSubscriptionUnwatched,
+						Origin:       session.CollabOriginCrossModelFork,
 						Runtime:      session.RuntimeExec,
 						Tone:         session.Idle,
 						StartedAt:    now.Add(-10*time.Minute - 18*time.Second),
@@ -534,11 +534,11 @@ func TestCollaborationAndOverviewCollapseTransitions(t *testing.T) {
 		CurrentID: "cur",
 		Now:       now,
 		Members: []threadpanel.CollabMember{
-			{ID: "cur", Title: "Current", Relation: threadpanel.CollabRelationCurrent, Tone: session.Idle},
-			{ID: "parent-w", ParentID: "cur", Title: "Parent worker", Relation: threadpanel.CollabRelationChildSession, Tone: session.Idle, DefaultOpen: true},
-			{ID: "kid-1", ParentID: "parent-w", Title: "Child one", Relation: threadpanel.CollabRelationSubagent, Tone: session.Idle},
-			{ID: "kid-2", ParentID: "parent-w", Title: "Child two", Relation: threadpanel.CollabRelationSubagent, Tone: session.Idle},
-			{ID: "done-1", ParentID: "cur", Title: "Done one", Relation: threadpanel.CollabRelationSubagent, Tone: session.Idle, Completed: true},
+			{ID: "cur", Title: "Current", Relation: session.CollabRelationCurrent, Tone: session.Idle},
+			{ID: "parent-w", ParentID: "cur", Title: "Parent worker", Relation: session.CollabRelationChildSession, Tone: session.Idle, DefaultOpen: true},
+			{ID: "kid-1", ParentID: "parent-w", Title: "Child one", Relation: session.CollabRelationSubagent, Tone: session.Idle},
+			{ID: "kid-2", ParentID: "parent-w", Title: "Child two", Relation: session.CollabRelationSubagent, Tone: session.Idle},
+			{ID: "done-1", ParentID: "cur", Title: "Done one", Relation: session.CollabRelationSubagent, Tone: session.Idle, Completed: true},
 		},
 	}
 
@@ -587,15 +587,15 @@ func TestCollaborationAndOverviewCollapseTransitions(t *testing.T) {
 	// FitViewport balances Context, Child Sessions, and Subagents evenly within one screen.
 	var fitState threadpanel.CollaborationState
 	fitMembers := []threadpanel.CollabMember{
-		{ID: "p", Title: "Root parent", Relation: threadpanel.CollabRelationParent, Tone: session.Idle},
-		{ID: "cur", ParentID: "p", Title: "Current focal", Relation: threadpanel.CollabRelationCurrent, Tone: session.Running},
+		{ID: "p", Title: "Root parent", Relation: session.CollabRelationParent, Tone: session.Idle},
+		{ID: "cur", ParentID: "p", Title: "Current focal", Relation: session.CollabRelationCurrent, Tone: session.Running},
 	}
 	for i := 1; i <= 6; i++ {
 		fitMembers = append(fitMembers, threadpanel.CollabMember{
 			ID:       fmt.Sprintf("sib-%d", i),
 			ParentID: "p",
 			Title:    fmt.Sprintf("Sibling %d", i),
-			Relation: threadpanel.CollabRelationSibling,
+			Relation: session.CollabRelationSibling,
 			Tone:     session.Idle,
 		})
 	}
@@ -604,7 +604,7 @@ func TestCollaborationAndOverviewCollapseTransitions(t *testing.T) {
 			ID:       fmt.Sprintf("child-%d", i),
 			ParentID: "cur",
 			Title:    fmt.Sprintf("Child session %d", i),
-			Relation: threadpanel.CollabRelationChildSession,
+			Relation: session.CollabRelationChildSession,
 			Tone:     session.Running,
 		})
 	}
@@ -613,7 +613,7 @@ func TestCollaborationAndOverviewCollapseTransitions(t *testing.T) {
 			ID:       fmt.Sprintf("sub-%d", i),
 			ParentID: "cur",
 			Title:    fmt.Sprintf("Subagent %d", i),
-			Relation: threadpanel.CollabRelationSubagent,
+			Relation: session.CollabRelationSubagent,
 			Tone:     session.Idle,
 		})
 	}
@@ -660,14 +660,14 @@ func TestCollaborationAnonymousKeyNamespacesAndDuplicateTitles(t *testing.T) {
 
 	makeData := func() threadpanel.CollaborationData {
 		members := []threadpanel.CollabMember{
-			{ID: "cur", Title: "Focal session", Relation: threadpanel.CollabRelationCurrent, Tone: session.Running},
+			{ID: "cur", Title: "Focal session", Relation: session.CollabRelationCurrent, Tone: session.Running},
 		}
 		if includeLeading {
 			members = append(members, threadpanel.CollabMember{
 				ID:       "lead-dispatched",
 				ParentID: "cur",
 				Title:    "Leading child",
-				Relation: threadpanel.CollabRelationChildSession,
+				Relation: session.CollabRelationChildSession,
 				Tone:     session.Running,
 				Summary:  "Leading child summary",
 			})
@@ -677,7 +677,7 @@ func TestCollaborationAnonymousKeyNamespacesAndDuplicateTitles(t *testing.T) {
 				ID:       "",
 				ParentID: "cur",
 				Title:    "Anon child",
-				Relation: threadpanel.CollabRelationChildSession,
+				Relation: session.CollabRelationChildSession,
 				Tone:     session.Running,
 				Summary:  "Anonymous child summary",
 			},
@@ -685,7 +685,7 @@ func TestCollaborationAnonymousKeyNamespacesAndDuplicateTitles(t *testing.T) {
 				ID:       "anon-0",
 				ParentID: "cur",
 				Title:    "Real anon-0",
-				Relation: threadpanel.CollabRelationChildSession,
+				Relation: session.CollabRelationChildSession,
 				Tone:     session.Running,
 				Summary:  "Real anon-0 summary",
 			},
@@ -693,7 +693,7 @@ func TestCollaborationAnonymousKeyNamespacesAndDuplicateTitles(t *testing.T) {
 				ID:       "idx-0",
 				ParentID: "cur",
 				Title:    "Real idx-0",
-				Relation: threadpanel.CollabRelationChildSession,
+				Relation: session.CollabRelationChildSession,
 				Tone:     session.Running,
 				Summary:  "Real idx-0 summary",
 			},
@@ -701,7 +701,7 @@ func TestCollaborationAnonymousKeyNamespacesAndDuplicateTitles(t *testing.T) {
 				ID:       "dup-a",
 				ParentID: "cur",
 				Title:    "Shared title",
-				Relation: threadpanel.CollabRelationSubagent,
+				Relation: session.CollabRelationSubagent,
 				Tone:     session.Running,
 				Summary:  "Shared title A summary",
 			},
@@ -709,7 +709,7 @@ func TestCollaborationAnonymousKeyNamespacesAndDuplicateTitles(t *testing.T) {
 				ID:       "dup-b",
 				ParentID: "cur",
 				Title:    "Shared title",
-				Relation: threadpanel.CollabRelationSubagent,
+				Relation: session.CollabRelationSubagent,
 				Tone:     session.Waiting,
 				Summary:  "Shared title B summary",
 			},
@@ -729,9 +729,9 @@ func TestCollaborationAnonymousKeyNamespacesAndDuplicateTitles(t *testing.T) {
 			CurrentID: "cur",
 			Now:       now,
 			Members: []threadpanel.CollabMember{
-				{ID: "", ParentID: "cur", Title: "Anon zero", Relation: threadpanel.CollabRelationChildSession, Tone: session.Running},
-				{ID: "anon-0", ParentID: "cur", Title: "Real anon-0", Relation: threadpanel.CollabRelationChildSession, Tone: session.Running},
-				{ID: "cur", Title: "Focal session", Relation: threadpanel.CollabRelationCurrent, Tone: session.Idle},
+				{ID: "", ParentID: "cur", Title: "Anon zero", Relation: session.CollabRelationChildSession, Tone: session.Running},
+				{ID: "anon-0", ParentID: "cur", Title: "Real anon-0", Relation: session.CollabRelationChildSession, Tone: session.Running},
+				{ID: "cur", Title: "Focal session", Relation: session.CollabRelationCurrent, Tone: session.Idle},
 			},
 		}
 		ztt := panelTester(t, func() {
@@ -851,34 +851,34 @@ func TestCollaborationCurrentIDSwitchCancelsHoverCard(t *testing.T) {
 		CurrentID: "cur-a",
 		Now:       now,
 		Members: []threadpanel.CollabMember{
-			{ID: "cur-a", Title: "Focal A", Relation: threadpanel.CollabRelationCurrent, Tone: session.Running},
+			{ID: "cur-a", Title: "Focal A", Relation: session.CollabRelationCurrent, Tone: session.Running},
 			{
 				ID:       "collab-wt-files",
 				ParentID: "cur-a",
 				Title:    "Files worker",
-				Relation: threadpanel.CollabRelationChildSession,
+				Relation: session.CollabRelationChildSession,
 				Runtime:  session.RuntimeAgent,
 				Tone:     session.Running,
 				Summary:  "Summary from session A",
 			},
-			{ID: "sub-a", ParentID: "collab-wt-files", Title: "Nested A", Relation: threadpanel.CollabRelationSubagent, Tone: session.Idle},
+			{ID: "sub-a", ParentID: "collab-wt-files", Title: "Nested A", Relation: session.CollabRelationSubagent, Tone: session.Idle},
 		},
 	}
 	snapB := threadpanel.CollaborationData{
 		CurrentID: "cur-b",
 		Now:       now,
 		Members: []threadpanel.CollabMember{
-			{ID: "cur-b", Title: "Focal B", Relation: threadpanel.CollabRelationCurrent, Tone: session.Running},
+			{ID: "cur-b", Title: "Focal B", Relation: session.CollabRelationCurrent, Tone: session.Running},
 			{
 				ID:       "collab-wt-files",
 				ParentID: "cur-b",
 				Title:    "Files worker",
-				Relation: threadpanel.CollabRelationChildSession,
+				Relation: session.CollabRelationChildSession,
 				Runtime:  session.RuntimeAgent,
 				Tone:     session.Running,
 				Summary:  "Summary from session B",
 			},
-			{ID: "sub-b", ParentID: "collab-wt-files", Title: "Nested B", Relation: threadpanel.CollabRelationSubagent, Tone: session.Idle},
+			{ID: "sub-b", ParentID: "collab-wt-files", Title: "Nested B", Relation: session.CollabRelationSubagent, Tone: session.Idle},
 		},
 	}
 	activeData := snapA

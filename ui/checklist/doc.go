@@ -1,3 +1,4 @@
-// Package checklist presents caller-owned task lists and external AI plan
-// popovers with explicit completion counts. Task execution stays with the host.
+// Package checklist presents caller-owned finite task checklists with status
+// markers, explicit completion summaries, and per-row actions. Task execution
+// stays with the host.
 package checklist

@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -18,6 +17,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/toggle"
+	"github.com/mira-lake/mila-ui/x/toolcall"
 )
 
 type browserUsageToolCallRow struct {
@@ -42,7 +42,7 @@ func browserUsageFallbackSettings(autoSave *ui.Signal[bool]) {
 }
 
 func browserUsageFallbackToolCall(row *browserUsageToolCallRow, call browserUsageToolCallData) {
-	card.ToolCall(row.Open, card.ToolCallOptions{
+	toolcall.ToolCall(row.Open, toolcall.Options{
 		Name: prop.Str(call.Name), Summary: prop.Str(call.Summary), Status: prop.Str(call.Status),
 		Detail: func() {
 			codeblock.CodeBlock(&row.Input, call.Command, codeblock.Options{

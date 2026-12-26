@@ -228,7 +228,7 @@ func TestMotionPanelFilterKeepsFocusAndDraft(t *testing.T) {
 	mustClick(t, tt, panelRevealCopy("en", "FilterLabel"))
 	tt.Type("split")
 	tt.Type("/w")
-	if d.Filter.Peek() != "split/w" || !tt.HasText("ui/split/workbench.go") || tt.HasText("ui/split/shell.go") {
+	if d.Filter.Peek() != "split/w" || !tt.HasText("ui/split/workbench.go") || tt.HasText("x/shell/shell.go") {
 		t.Fatalf("filter lost focus or returned stale results: %v", tt.Texts())
 	}
 	d.Open.Set(false)
@@ -238,7 +238,7 @@ func TestMotionPanelFilterKeepsFocusAndDraft(t *testing.T) {
 	}
 	d.Open.Set(true)
 	tt.Frame()
-	if !tt.HasText("ui/split/workbench.go") || tt.HasText("ui/split/shell.go") {
+	if !tt.HasText("ui/split/workbench.go") || tt.HasText("x/shell/shell.go") {
 		t.Fatal("reopening reset the draft")
 	}
 }

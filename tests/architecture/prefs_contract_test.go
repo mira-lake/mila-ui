@@ -10,9 +10,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mira-lake/mila-ui/ui/messagenav"
-	"github.com/mira-lake/mila-ui/ui/split"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/changespanel"
+	"github.com/mira-lake/mila-ui/x/filepanel"
+	"github.com/mira-lake/mila-ui/x/messagenav"
+	"github.com/mira-lake/mila-ui/x/sessioncanvas"
+	"github.com/mira-lake/mila-ui/x/shell"
 	"github.com/mira-lake/mila-ui/x/sidebar"
 	"github.com/mira-lake/mila-ui/x/threadpanel"
 )
@@ -28,13 +31,13 @@ func TestPrefsPersistenceContract(t *testing.T) {
 
 	zeroValues := map[string]any{
 		"theme.AppearancePrefs":          theme.AppearancePrefs{},
-		"split.ShellLayoutPrefs":         split.ShellLayoutPrefs{},
+		"shell.Prefs":                    shell.Prefs{},
 		"messagenav.NavigatorPrefs":      messagenav.NavigatorPrefs{},
 		"sidebar.WorkspacePrefs":         sidebar.WorkspacePrefs{},
-		"threadpanel.CompanionPrefs":     threadpanel.CompanionPrefs{},
-		"threadpanel.FilesEditorPrefs":   threadpanel.FilesEditorPrefs{},
-		"threadpanel.FilesPrefs":         threadpanel.FilesPrefs{},
-		"threadpanel.ChangesPrefs":       threadpanel.ChangesPrefs{},
+		"changespanel.Prefs":             changespanel.Prefs{},
+		"filepanel.EditorPrefs":          filepanel.EditorPrefs{},
+		"filepanel.Prefs":                filepanel.Prefs{},
+		"sessioncanvas.CompanionPrefs":   sessioncanvas.CompanionPrefs{},
 		"threadpanel.CollaborationPrefs": threadpanel.CollaborationPrefs{},
 	}
 

@@ -34,7 +34,7 @@ func ResolveAvailableWidth(boxW, windowW float32) float32 {
 	return 0
 }
 
-// IsNarrowGroup reports whether a ToolGroup should use compact header padding
+// IsNarrowGroup reports whether a toolcall.Group should use compact header padding
 // and tightened child indentation at availW.
 func IsNarrowGroup(availW float32) bool {
 	return kernelbase.PosFinite32(availW) && availW < narrowGroupWidth

@@ -10,10 +10,10 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
-	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/taskcard"
+	"github.com/mira-lake/mila-ui/x/toolcall"
 )
 
 func fixedObs(obs taskcard.Observation) func() taskcard.Observation {
@@ -448,7 +448,7 @@ func TestSentDispatchTraceSettlesAndHonorsReducedMotion(t *testing.T) {
 }
 
 func TestSentToolRowStylesAndCompactRunningHeader(t *testing.T) {
-	renderStyle := func(opts theme.AppearanceOptions, style card.ToolCallStyle, phase taskcard.Phase) (*testkit.Harness, []byte) {
+	renderStyle := func(opts theme.AppearanceOptions, style toolcall.Style, phase taskcard.Phase) (*testkit.Harness, []byte) {
 		st := taskcard.NewState()
 		h := testkit.New(t, func() {
 			tok := theme.TokensOf()
@@ -470,15 +470,15 @@ func TestSentToolRowStylesAndCompactRunningHeader(t *testing.T) {
 		return h, bytes.Clone(h.Image().Pix)
 	}
 	darkOpts := theme.AppearanceOptions{Mode: theme.AppearanceDark}
-	_, quiet := renderStyle(darkOpts, card.ToolCallQuiet, taskcard.Dispatched)
-	_, soft := renderStyle(darkOpts, card.ToolCallSoft, taskcard.Dispatched)
-	_, outlined := renderStyle(darkOpts, card.ToolCallOutlined, taskcard.Dispatched)
+	_, quiet := renderStyle(darkOpts, toolcall.Quiet, taskcard.Dispatched)
+	_, soft := renderStyle(darkOpts, toolcall.Soft, taskcard.Dispatched)
+	_, outlined := renderStyle(darkOpts, toolcall.Outlined, taskcard.Dispatched)
 	if bytes.Equal(quiet, soft) || bytes.Equal(quiet, outlined) || bytes.Equal(soft, outlined) {
 		t.Fatal("sent task card styles should produce distinct resting appearances")
 	}
 
 	// Running sent card hides redundant status text while keeping it in the disclosure label.
-	runningH, _ := renderStyle(darkOpts, card.ToolCallOutlined, taskcard.Running)
+	runningH, _ := renderStyle(darkOpts, toolcall.Outlined, taskcard.Running)
 	if _, ok := runningH.AccessByRole(ui.RoleDisclosure, "Dispatch Audit styling 运行中"); !ok {
 		t.Fatal("running sent card lost accessible status in disclosure name")
 	}
@@ -494,7 +494,7 @@ func TestSentToolRowStylesAndCompactRunningHeader(t *testing.T) {
 		tok := app.Tokens()
 		t.Run(fmt.Sprintf("%s/contrast=%t", opts.Mode, opts.HighContrast), func(t *testing.T) {
 			for _, phase := range []taskcard.Phase{taskcard.Dispatched, taskcard.Failed} {
-				h, _ := renderStyle(opts, card.ToolCallSoft, phase)
+				h, _ := renderStyle(opts, toolcall.Soft, phase)
 				want := tok.Surface.Subtle
 				if phase == taskcard.Failed && opts.Mode != theme.AppearanceBlack {
 					want = theme.Composite(tok.Status.Danger.Surface, tok.Surface.Canvas)
@@ -524,7 +524,7 @@ func TestSentRunningHonorsReducedMotion(t *testing.T) {
 				theme.WithReducedMotion(ui.NewSignal(local), func() {
 					taskcard.Card(st, taskcard.Options{
 						ToolName:    prop.Str("Dispatch"),
-						Style:       card.ToolCallOutlined,
+						Style:       toolcall.Outlined,
 						Attempt:     taskcard.Attempt{TaskID: "t", ID: "a", Title: "Audit styling", Instruction: "Check alignment", Target: "Worker"},
 						Observation: fixedObs(taskcard.Observation{Phase: phase}),
 						Actions:     taskcard.Actions{Session: prop.Str("Open target"), OnIntent: func(taskcard.Intent) {}},
@@ -568,7 +568,7 @@ func TestSentRunningHonorsReducedMotion(t *testing.T) {
 			theme.WithReducedMotion(reducedSig, func() {
 				taskcard.Card(toggleSt, taskcard.Options{
 					ToolName:    prop.Str("Dispatch"),
-					Style:       card.ToolCallOutlined,
+					Style:       toolcall.Outlined,
 					Attempt:     taskcard.Attempt{TaskID: "t", ID: "a", Title: "Audit styling", Instruction: "Check alignment", Target: "Worker"},
 					Observation: fixedObs(taskcard.Observation{Phase: taskcard.Running}),
 					Actions:     taskcard.Actions{Session: prop.Str("Open target"), OnIntent: func(taskcard.Intent) {}},
@@ -617,7 +617,7 @@ func TestAttentionWarningFramingSentAndReceivedIncludingOLED(t *testing.T) {
 							cardEl = taskcard.Card(st, taskcard.Options{
 								Side:        tc.side,
 								ToolName:    prop.Str(tc.toolName),
-								Style:       card.ToolCallOutlined,
+								Style:       toolcall.Outlined,
 								Attempt:     taskcard.Attempt{TaskID: "t", ID: "a", Title: "Review task", Instruction: "Check details", Source: "Lead", Target: "Worker"},
 								Observation: fixedObs(taskcard.Observation{Phase: taskcard.Running, Attention: true}),
 							})
@@ -666,7 +666,7 @@ func TestAttentionWarningFramingSentAndReceivedIncludingOLED(t *testing.T) {
 						cardEl = taskcard.Card(st, taskcard.Options{
 							Side:        taskcard.Sent,
 							ToolName:    prop.Str(tc.toolName),
-							Style:       card.ToolCallOutlined,
+							Style:       toolcall.Outlined,
 							Attempt:     taskcard.Attempt{TaskID: "t", ID: "a", Title: "Broken build", Instruction: "Check logs", Target: "Worker"},
 							Observation: fixedObs(taskcard.Observation{Phase: taskcard.Failed, Attention: true}),
 						})

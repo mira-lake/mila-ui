@@ -11,7 +11,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
-	"github.com/mira-lake/mila-ui/ui/checklist"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/picker"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -20,7 +19,9 @@ import (
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/composer"
+	"github.com/mira-lake/mila-ui/x/goal"
 	"github.com/mira-lake/mila-ui/x/taskmonitor"
+	"github.com/mira-lake/mila-ui/x/todo"
 	"github.com/mira-lake/mila-ui/x/working"
 )
 
@@ -29,8 +30,8 @@ type composerTopTray struct {
 	cancelTurn    func()
 	closed        bool
 
-	Todo            checklist.TodoState
-	Goal            composer.GoalState
+	Todo            todo.State
+	Goal            goal.State
 	TasksPopover    taskmonitor.State
 	TasksSidebar    taskmonitor.State
 	Reorder         reorderlist.State
@@ -38,7 +39,7 @@ type composerTopTray struct {
 	WorkingExecKey  string
 	GoalStatusKey   string // "inactive", "active", "paused", "completed"
 	GoalTitle       string
-	Todos           []checklist.TodoItem
+	Todos           []todo.Item
 	Tasks           []taskmonitor.Task
 	Round           int
 	TurnFresh       bool
@@ -115,22 +116,22 @@ func (d *composerTopTray) reset(locale string) {
 		d.WorkingSettings = newComposerWorkingSettings()
 		d.RailItems = append([]composerUtilityRailEntry(nil), defaultComposerRailSnapshot[:]...)
 	}
-	d.Todos = []checklist.TodoItem{
+	d.Todos = []todo.Item{
 		{
 			ID:     "todo-1",
 			Title:  composerRailCopy(locale, "SeedTodo1"),
-			Status: checklist.TodoCompleted,
+			Status: todo.Completed,
 		},
 		{
 			ID:          "todo-2",
 			Title:       composerRailCopy(locale, "SeedTodo2"),
 			ActiveTitle: composerRailCopy(locale, "SeedTodo2Active"),
-			Status:      checklist.TodoInProgress,
+			Status:      todo.InProgress,
 		},
 		{
 			ID:     "todo-3",
 			Title:  composerRailCopy(locale, "SeedTodo3"),
-			Status: checklist.TodoPending,
+			Status: todo.Pending,
 		},
 	}
 	d.Tasks = []taskmonitor.Task{
@@ -170,16 +171,16 @@ func (d *composerTopTray) reset(locale string) {
 	d.LastDetail = ""
 }
 
-func (d *composerTopTray) goalStatus() composer.GoalStatus {
+func (d *composerTopTray) goalStatus() goal.Status {
 	switch d.GoalStatusKey {
 	case "active":
-		return composer.GoalActive
+		return goal.Active
 	case "paused":
-		return composer.GoalPaused
+		return goal.Paused
 	case "completed":
-		return composer.GoalCompleted
+		return goal.Completed
 	default:
-		return composer.GoalInactive
+		return goal.Inactive
 	}
 }
 
@@ -341,7 +342,7 @@ func (d *composerTopTray) hasVisibleUtility() bool {
 				return true
 			}
 		case "goal":
-			if item.Mode == "always" || d.goalStatus() != composer.GoalInactive {
+			if item.Mode == "always" || d.goalStatus() != goal.Inactive {
 				return true
 			}
 		case "tasks":
@@ -545,7 +546,7 @@ func (d *composerTopTray) renderTopTray(session string, compactPreview bool) {
 			d.changed.Get()
 			var ids strings.Builder
 			for _, item := range d.RailItems {
-				if item.Mode == "off" || item.Mode == "auto" && (item.ID == "todo" && len(d.Todos) == 0 || item.ID == "goal" && d.goalStatus() == composer.GoalInactive) {
+				if item.Mode == "off" || item.Mode == "auto" && (item.ID == "todo" && len(d.Todos) == 0 || item.ID == "goal" && d.goalStatus() == goal.Inactive) {
 					continue
 				}
 				ids.WriteString(item.ID + ":" + item.Mode + ",")
@@ -567,13 +568,13 @@ func (d *composerTopTray) renderTopTray(session string, compactPreview bool) {
 						continue
 					}
 					galleryWithReduced(func() bool { _, running := d.workingExecution(); return reduced() || !running }, func() {
-						checklist.TodoPopover(&d.Todo, func() []checklist.TodoItem { d.changed.Get(); return d.Todos }, checklist.TodoOptions{
+						todo.Popover(&d.Todo, func() []todo.Item { d.changed.Get(); return d.Todos }, todo.Options{
 							HideCount: true,
 						}).Key("rail-todo")
 					})
 				case "goal":
 					galleryWithReduced(reduced, func() {
-						composer.GoalPopover(&d.Goal, composer.GoalOptions{
+						goal.Popover(&d.Goal, goal.Options{
 							Status:           d.goalStatus,
 							ShowWhenInactive: item.Mode == "always",
 							Title:            func() string { d.changed.Get(); return d.GoalTitle },

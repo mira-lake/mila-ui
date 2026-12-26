@@ -56,7 +56,7 @@ outline glyphs or the generated source inventory.
 `AnimatedByName`, `AnimatedFor`, and `AnimatedNames` expose lightweight,
 data-driven MyGo vector motion recipes (`animated.go`, `animated_recipes.go`)
 aligned to the exact 24×24 Lucide stroke geometry. Consuming controls (such as
-`card.ToolCall`) render the static `*ui.SVG` at rest with zero animation cost
+`toolcall.ToolCall`) render the static `*ui.SVG` at rest with zero animation cost
 and invoke `Animated.Paint` / `Animated.PaintSettle` only while running,
 settling, or playing a single-shot hover pulse.
 

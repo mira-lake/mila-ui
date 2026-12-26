@@ -8,12 +8,12 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
-	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/taskcard"
+	"github.com/mira-lake/mila-ui/x/toolcall"
 )
 
 type executionEffectsDemo struct {
@@ -186,7 +186,7 @@ func (d *executionEffectsDemo) render(prefs *toolCallIconSettings, active bool) 
 	})
 	owner := ui.Column().Style(s.Width(s.Fill), s.MaxWidth(780), s.MinWidth(0), s.Gap(16))
 	dispatch := ui.NewSignal(taskcard.NewState())
-	group, transitionGroup, iconGroup := &card.ToolGroupState{}, &card.ToolGroupState{}, &card.ToolGroupState{}
+	group, transitionGroup, iconGroup := &toolcall.GroupState{}, &toolcall.GroupState{}, &toolcall.GroupState{}
 	marker := toolOpen(&d.markerOnly)
 	accent := toolOpen(&d.busyIconAccent)
 	if prefs != nil {
@@ -220,7 +220,7 @@ func (d *executionEffectsDemo) render(prefs *toolCallIconSettings, active bool) 
 						if effect.name == "callHeadTaskName" {
 							record := inventoryMaterials["callHeadTask"]
 							ui.DynamicOn(dispatch.Get, func(state *taskcard.State) {
-								ui.DynamicOn(prefs.readCardStyle, func(cardStyle card.ToolCallStyle) {
+								ui.DynamicOn(prefs.readCardStyle, func(cardStyle toolcall.Style) {
 									galleryWithReduced(func() bool { return !busy() }, func() {
 										taskcard.Card(state, taskcard.Options{
 											Attempt:     *record.Dispatch,
@@ -235,7 +235,7 @@ func (d *executionEffectsDemo) render(prefs *toolCallIconSettings, active bool) 
 							})
 							return
 						}
-						prefs.mountToolCall(effect.category, nil, card.ToolCallOptions{Name: name, Icon: effect.icon, BusyIconAccent: accent.Get, Summary: liveGallery(effect.caption),
+						prefs.mountToolCall(effect.category, nil, toolcall.Options{Name: name, Icon: effect.icon, BusyIconAccent: accent.Get, Summary: liveGallery(effect.caption),
 							Status: func() string { return galleryText(c.Locale(), ternaryStr(busy(), "callBusy", "callEffectIdle")) }, Busy: busy, HideStatusText: prop.True, CompactionField: prop.Flag(effect.name == "callHeadCompactName"),
 							RetryField: prop.Flag(effect.name == "callHeadRetryName"), RecapBeam: prop.Flag(effect.name == "callHeadRecapName")})
 					})
@@ -250,16 +250,16 @@ func (d *executionEffectsDemo) render(prefs *toolCallIconSettings, active bool) 
 				})
 			}
 		}
-		prefs.mountToolGroup("", group, card.ToolGroupOptions{
-			Header: card.ToolCallOptions{Name: liveGallery("callGroupName"), Icon: icons.Layers(), Succeeded: prop.True, HideStatusText: prop.True},
+		prefs.mountToolGroup("", group, toolcall.GroupOptions{
+			Header: toolcall.Options{Name: liveGallery("callGroupName"), Icon: icons.Layers(), Succeeded: prop.True, HideStatusText: prop.True},
 			Rows:   func() { renderRows(false) },
 		})
 		renderRows(true)
 
 		// 2. Running -> Settled status & summary roll transition workbench (default Arc spinner).
 		ui.Column().Key("handoff-section").Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(8)).Children(func() {
-			prefs.mountToolGroup("", transitionGroup, card.ToolGroupOptions{
-				Header: card.ToolCallOptions{
+			prefs.mountToolGroup("", transitionGroup, toolcall.GroupOptions{
+				Header: toolcall.Options{
 					Name:           liveGallery("callEffectTransitionGroup"),
 					Icon:           icons.CheckCheck(),
 					Busy:           func() bool { return handoffs.Get() > 0 },
@@ -292,10 +292,10 @@ func (d *executionEffectsDemo) render(prefs *toolCallIconSettings, active bool) 
 							return uint64(min(scenario.duration, now.Sub(d.handoffStarts[idx])))
 						})
 						scenarioName := liveGallery(scenario.toolKey)
-						o := toolReceipt(func() card.ToolCallOptions {
+						o := toolReceipt(func() toolcall.Options {
 							elapsed := time.Duration(elapsedTime.Get())
 							running := elapsed < scenario.duration
-							o := card.ToolCallOptions{
+							o := toolcall.Options{
 								Name:               prop.Str(scenarioName()),
 								Icon:               scenario.icon(),
 								BusyIconAccent:     accent.Get,
@@ -382,8 +382,8 @@ func (d *executionEffectsDemo) render(prefs *toolCallIconSettings, active bool) 
 				tokens := theme.TokensOf()
 				ui.Text(liveGallery("callEffectIconsHint")).Style(s.FontSize(12), paintutil.MutedText(tokens))
 			})
-			prefs.mountToolGroup("system", iconGroup, card.ToolGroupOptions{
-				Header: card.ToolCallOptions{
+			prefs.mountToolGroup("system", iconGroup, toolcall.GroupOptions{
+				Header: toolcall.Options{
 					Name:           liveGallery("callEffectIconGroup"),
 					Icon:           icons.Layers(),
 					BusyIconAccent: accent.Get,
@@ -399,7 +399,7 @@ func (d *executionEffectsDemo) render(prefs *toolCallIconSettings, active bool) 
 						name := liveGallery(row.toolKey)
 						ui.Row().Key(row.id).Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(6), s.Align(s.Center)).Children(func() {
 							ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
-								prefs.mountToolCall(row.category, nil, card.ToolCallOptions{
+								prefs.mountToolCall(row.category, nil, toolcall.Options{
 									Name:               name,
 									Icon:               row.icon(),
 									BusyIconAccent:     accent.Get,

@@ -2,17 +2,13 @@ package slider_test
 
 import (
 	"fmt"
-	"runtime"
-	"slices"
 	"testing"
-	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/slider"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestSliderAncestorAndDirectDisabledIndependent(t *testing.T) {
@@ -23,13 +19,6 @@ func TestSliderAncestorAndDirectDisabledIndependent(t *testing.T) {
 	lo := ui.NewSignal(20.0)
 	hi := ui.NewSignal(80.0)
 	vElast := ui.NewSignal(40.0)
-	selR := ui.NewSignal("low")
-	selB := ui.NewSignal("low")
-	levels := ui.NewSignalFunc([]slider.ReasoningLevel{
-		{ID: "low", Label: "Low"},
-		{ID: "mid", Label: "Mid"},
-		{ID: "high", Label: "High"},
-	}, slices.Equal)
 
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Padding(12), s.Gap(10)).Disabled(ancestorDis).Children(func() {
@@ -42,18 +31,12 @@ func TestSliderAncestorAndDirectDisabledIndependent(t *testing.T) {
 			slider.ElasticSlider(vElast, 0, 100, slider.ElasticSliderOptions{
 				Label: prop.Str("DynElastic"),
 			}).Disabled(callerDis)
-			slider.ReasoningSlider(selR, levels, slider.ReasoningSliderOptions{
-				Label: prop.Str("DynReason"),
-			}).Disabled(callerDis)
-			slider.BasicReasoningSlider(selB, levels, slider.BasicReasoningSliderOptions{
-				Label: prop.Str("DynBasic"),
-			}).Disabled(callerDis)
 		})
 	}, testkit.WithSize(380, 420), testkit.WithReduceMotion(true))
 
 	checkAllDisabled := func(want bool, phase string) {
 		t.Helper()
-		for _, name := range []string{"DynPrec", "DynElastic", "DynReason", "DynBasic"} {
+		for _, name := range []string{"DynPrec", "DynElastic"} {
 			if a := sliderAccess(t, h, ui.RoleSlider, name); a.Disabled != want {
 				t.Fatalf("%s: %s Disabled=%v, want %v", phase, name, a.Disabled, want)
 			}
@@ -64,7 +47,7 @@ func TestSliderAncestorAndDirectDisabledIndependent(t *testing.T) {
 	}
 
 	clickAllRight := func() {
-		for _, name := range []string{"DynPrec", "DynElastic", "DynReason", "DynBasic"} {
+		for _, name := range []string{"DynPrec", "DynElastic"} {
 			a := sliderAccess(t, h, ui.RoleSlider, name)
 			clickXY(h, a.Bounds.X+a.Bounds.W*0.85, a.Bounds.Y+a.Bounds.H/2)
 		}
@@ -81,9 +64,9 @@ func TestSliderAncestorAndDirectDisabledIndependent(t *testing.T) {
 	h.Frame()
 	checkAllDisabled(true, "only-caller-true")
 	clickAllRight()
-	if vPrec.Peek() != 40 || lo.Peek() != 20 || hi.Peek() != 80 || vElast.Peek() != 40 || selR.Peek() != "low" || selB.Peek() != "low" {
-		t.Fatalf("caller-disabled controls were edited after ancestor Disabled cleared: prec=%g range=[%g,%g] elast=%g r=%q b=%q",
-			vPrec.Peek(), lo.Peek(), hi.Peek(), vElast.Peek(), selR.Peek(), selB.Peek())
+	if vPrec.Peek() != 40 || lo.Peek() != 20 || hi.Peek() != 80 || vElast.Peek() != 40 {
+		t.Fatalf("caller-disabled controls were edited after ancestor Disabled cleared: prec=%g range=[%g,%g] elast=%g",
+			vPrec.Peek(), lo.Peek(), hi.Peek(), vElast.Peek())
 	}
 
 	// Now clear caller Disabled too: all controls become enabled and editable.
@@ -91,9 +74,9 @@ func TestSliderAncestorAndDirectDisabledIndependent(t *testing.T) {
 	h.Frame()
 	checkAllDisabled(false, "both-false")
 	clickAllRight()
-	if vPrec.Peek() <= 50 || hi.Peek() <= 80 || vElast.Peek() <= 50 || selR.Peek() != "high" || selB.Peek() != "high" {
-		t.Fatalf("controls did not become editable when both locks cleared: prec=%g range=[%g,%g] elast=%g r=%q b=%q",
-			vPrec.Peek(), lo.Peek(), hi.Peek(), vElast.Peek(), selR.Peek(), selB.Peek())
+	if vPrec.Peek() <= 50 || hi.Peek() <= 80 || vElast.Peek() <= 50 {
+		t.Fatalf("controls did not become editable when both locks cleared: prec=%g range=[%g,%g] elast=%g",
+			vPrec.Peek(), lo.Peek(), hi.Peek(), vElast.Peek())
 	}
 
 	// Re-enable ancestor Disabled alone: all controls become disabled again.
@@ -102,22 +85,15 @@ func TestSliderAncestorAndDirectDisabledIndependent(t *testing.T) {
 	checkAllDisabled(true, "only-ancestor-true")
 }
 
-func TestSliderZeroFrameAncestorDisableBlocksDragAndLabels(t *testing.T) {
+func TestSliderZeroFrameAncestorDisableBlocksDrag(t *testing.T) {
 	t.Run("zero-frame-ancestor-disable-mid-drag-with-keep-focus", func(t *testing.T) {
 		vPrec := ui.NewSignal(20.0)
 		lo := ui.NewSignal(20.0)
 		hi := ui.NewSignal(80.0)
 		vElast := ui.NewSignal(20.0)
-		selR := ui.NewSignal("low")
-		selB := ui.NewSignal("low")
-		levels := []slider.ReasoningLevel{
-			{ID: "low", Label: "Low"},
-			{ID: "mid", Label: "Mid"},
-			{ID: "high", Label: "High"},
-		}
 		var (
-			precCh, rangeCh, elastCommits, reasonCh, basicCh int
-			ancestor                                         ui.Element
+			precCh, rangeCh, elastCommits int
+			ancestor                      ui.Element
 		)
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Padding(12), s.Gap(10)).Children(func() {
@@ -135,14 +111,6 @@ func TestSliderZeroFrameAncestorDisableBlocksDragAndLabels(t *testing.T) {
 					slider.ElasticSlider(vElast, 0, 100, slider.ElasticSliderOptions{
 						Label:    prop.Str("ZF-Elastic"),
 						OnCommit: func() { elastCommits++ },
-					}).KeepFocus()
-					slider.ReasoningSlider(selR, levels, slider.ReasoningSliderOptions{
-						Label:    prop.Str("ZF-Reason"),
-						OnChange: func(string) { reasonCh++ },
-					}).KeepFocus()
-					slider.BasicReasoningSlider(selB, levels, slider.BasicReasoningSliderOptions{
-						Label:    prop.Str("ZF-Basic"),
-						OnChange: func(string) { basicCh++ },
 					}).KeepFocus()
 				})
 			})
@@ -229,94 +197,6 @@ func TestSliderZeroFrameAncestorDisableBlocksDragAndLabels(t *testing.T) {
 			t.Fatalf("ZF-Elastic release mutated or committed after zero-frame ancestor disable: val=%g (want 65), commits=%d (want 0)", vElast.Peek(), elastCommits)
 		}
 		resetAncestor()
-
-		// 4. ReasoningSlider: zero-frame ancestor disable before Move AND before Release.
-		ra := sliderAccess(t, h, ui.RoleSlider, "ZF-Reason")
-		ryPos := ra.Bounds.Y + ra.Bounds.H/2
-		pressXY(h, ra.Bounds.X+ra.Bounds.W*0.5, ryPos)
-		rsChBefore := reasonCh
-		ancestor.Disabled(true)
-		selR.Set("low")
-		moveXY(h, ra.Bounds.X+ra.Bounds.W-4, ryPos)
-		if selR.Peek() != "low" || reasonCh != rsChBefore {
-			t.Fatalf("ZF-Reason move mutated after zero-frame ancestor disable: sel=%q (want low), ch=%d (want %d)", selR.Peek(), reasonCh, rsChBefore)
-		}
-		releaseXY(h, ra.Bounds.X+ra.Bounds.W-4, ryPos)
-		resetAncestor()
-
-		pressXY(h, ra.Bounds.X+ra.Bounds.W*0.5, ryPos)
-		rsChBefore = reasonCh
-		ancestor.Disabled(true)
-		selR.Set("low")
-		releaseXY(h, ra.Bounds.X+ra.Bounds.W-4, ryPos)
-		if selR.Peek() != "low" || reasonCh != rsChBefore {
-			t.Fatalf("ZF-Reason release mutated after zero-frame ancestor disable: sel=%q (want low), ch=%d (want %d)", selR.Peek(), reasonCh, rsChBefore)
-		}
-		resetAncestor()
-
-		// 5. BasicReasoningSlider: zero-frame ancestor disable before Move AND before Release.
-		ba := sliderAccess(t, h, ui.RoleSlider, "ZF-Basic")
-		byPos := ba.Bounds.Y + ba.Bounds.H/2
-		pressXY(h, ba.Bounds.X+ba.Bounds.W*0.5, byPos)
-		bsChBefore := basicCh
-		ancestor.Disabled(true)
-		selB.Set("low")
-		moveXY(h, ba.Bounds.X+ba.Bounds.W-4, byPos)
-		if selB.Peek() != "low" || basicCh != bsChBefore {
-			t.Fatalf("ZF-Basic move mutated after zero-frame ancestor disable: sel=%q (want low), ch=%d (want %d)", selB.Peek(), basicCh, bsChBefore)
-		}
-		releaseXY(h, ba.Bounds.X+ba.Bounds.W-4, byPos)
-		resetAncestor()
-
-		pressXY(h, ba.Bounds.X+ba.Bounds.W*0.5, byPos)
-		bsChBefore = basicCh
-		ancestor.Disabled(true)
-		selB.Set("low")
-		releaseXY(h, ba.Bounds.X+ba.Bounds.W-4, byPos)
-		if selB.Peek() != "low" || basicCh != bsChBefore {
-			t.Fatalf("ZF-Basic release mutated after zero-frame ancestor disable: sel=%q (want low), ch=%d (want %d)", selB.Peek(), basicCh, bsChBefore)
-		}
-	})
-
-	t.Run("zero-frame-ancestor-disable-blocks-reasoning-label-clicks", func(t *testing.T) {
-		for _, kind := range []string{"capsule", "basic"} {
-			t.Run(kind, func(t *testing.T) {
-				sel := ui.NewSignal("low")
-				changes := 0
-				levels := []slider.ReasoningLevel{
-					{ID: "low", Label: "LowStop"},
-					{ID: "mid", Label: "MidStop"},
-					{ID: "high", Label: "HighStop"},
-				}
-				var ancestor ui.Element
-				h := testkit.New(t, func() {
-					ancestor = ui.Column().Style(s.Width(s.Fill), s.Padding(16))
-					ancestor.Children(func() {
-						if kind == "basic" {
-							slider.BasicReasoningSlider(sel, levels, slider.BasicReasoningSliderOptions{
-								Label:    prop.Str("Effort"),
-								OnChange: func(string) { changes++ },
-							})
-						} else {
-							slider.ReasoningSlider(sel, levels, slider.ReasoningSliderOptions{
-								Label:    prop.Str("Effort"),
-								OnChange: func(string) { changes++ },
-							})
-						}
-					})
-				}, testkit.WithSize(400, 140), testkit.WithReduceMotion(true))
-
-				highBtn := sliderAccess(t, h, ui.RoleButton, "HighStop")
-				pt := ui.Point{X: highBtn.Bounds.X + highBtn.Bounds.W/2, Y: highBtn.Bounds.Y + highBtn.Bounds.H/2}
-				h.Press(pt, 0)
-				// Disable ancestor with ZERO intervening Frame() before pointer release.
-				ancestor.Disabled(true)
-				h.Release(pt)
-				if sel.Peek() != "low" || changes != 0 {
-					t.Fatalf("%s label click applied after zero-frame ancestor disable: sel=%q changes=%d, want low/0", kind, sel.Peek(), changes)
-				}
-			})
-		}
 	})
 }
 
@@ -414,23 +294,13 @@ func TestSliderRemountNilSourceIsolatesFromPreviousOwner(t *testing.T) {
 		}
 	})
 
-	t.Run("range-sliderinput-and-reasoning", func(t *testing.T) {
+	t.Run("range-and-sliderinput", func(t *testing.T) {
 		loA := ui.NewSignal(20.0)
 		hiA := ui.NewSignal(80.0)
 		rangeBound := ui.NewSignal(true)
 
 		siA := ui.NewSignal(40.0)
 		siBound := ui.NewSignal(true)
-
-		rA := ui.NewSignal("low")
-		rBound := ui.NewSignal(true)
-		bA := ui.NewSignal("low")
-		bBound := ui.NewSignal(true)
-		levels := []slider.ReasoningLevel{
-			{ID: "low", Label: "Low"},
-			{ID: "mid", Label: "Mid"},
-			{ID: "high", Label: "High"},
-		}
 
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Padding(16), s.Gap(12)).Children(func() {
@@ -453,24 +323,6 @@ func TestSliderRemountNilSourceIsolatesFromPreviousOwner(t *testing.T) {
 							Label: prop.Str("NilSI"),
 						},
 						InputLabel: prop.Str("NilSIBox"),
-					})
-				})
-				ui.DynamicOn(rBound.Get, func(bound bool) {
-					var sig *ui.Signal[string]
-					if bound {
-						sig = rA
-					}
-					slider.ReasoningSlider(sig, levels, slider.ReasoningSliderOptions{
-						Label: prop.Str("NilReason"),
-					})
-				})
-				ui.DynamicOn(bBound.Get, func(bound bool) {
-					var sig *ui.Signal[string]
-					if bound {
-						sig = bA
-					}
-					slider.BasicReasoningSlider(sig, levels, slider.BasicReasoningSliderOptions{
-						Label: prop.Str("NilBasic"),
 					})
 				})
 			})
@@ -519,34 +371,6 @@ func TestSliderRemountNilSourceIsolatesFromPreviousOwner(t *testing.T) {
 		clickXY(h, sx2, sy)
 		if siA.Peek() <= heldSI {
 			t.Fatalf("SliderInput failed fresh gesture after nil -> A: got %g (was %g)", siA.Peek(), heldSI)
-		}
-
-		for _, tc := range []struct {
-			label string
-			sig   *ui.Signal[string]
-			bound *ui.Signal[bool]
-		}{
-			{"NilReason", rA, rBound},
-			{"NilBasic", bA, bBound},
-		} {
-			a := sliderAccess(t, h, ui.RoleSlider, tc.label)
-			y := a.Bounds.Y + a.Bounds.H/2
-			pressXY(h, a.Bounds.X+a.Bounds.W*0.5, y)
-			held := tc.sig.Peek()
-			tc.bound.Set(false)
-			h.Frame()
-			moveXY(h, a.Bounds.X+a.Bounds.W-4, y)
-			releaseXY(h, a.Bounds.X+a.Bounds.W-4, y)
-			clickXY(h, a.Bounds.X+a.Bounds.W-4, y)
-			if tc.sig.Peek() != held {
-				t.Fatalf("%s owner mutated during nil: got %q, want %q", tc.label, tc.sig.Peek(), held)
-			}
-			tc.bound.Set(true)
-			h.Frame()
-			clickXY(h, a.Bounds.X+a.Bounds.W-4, y)
-			if tc.sig.Peek() != "high" {
-				t.Fatalf("%s failed fresh gesture after nil -> A: got %q, want high", tc.label, tc.sig.Peek())
-			}
 		}
 	})
 }
@@ -644,104 +468,6 @@ func TestElasticSliderEscapeCancelAndRemountRollback(t *testing.T) {
 	if valA.Peek() != 25 || valB.Peek() != 40 || cancelA != 2 || cancelB != 0 {
 		t.Fatalf("owner remount mid-drag: valA=%g valB=%g A=%d B=%d, want 25/40/2/0", valA.Peek(), valB.Peek(), cancelA, cancelB)
 	}
-}
-
-func TestReasoningSlidersAmbientRepaintSteadyStateAllocsAndInPlaceNotify(t *testing.T) {
-	t.Run("steady-state-ambient-frames-avoid-per-frame-slice-clones", func(t *testing.T) {
-		const stopCount = 500
-		big := make([]slider.ReasoningLevel, stopCount)
-		for i := range big {
-			big[i] = slider.ReasoningLevel{
-				ID:    fmt.Sprintf("s%d", i),
-				Label: fmt.Sprintf("Stop %d", i),
-				Ultra: i == stopCount-1,
-			}
-		}
-		levelsSig := ui.NewSignalFunc(big, nil)
-		selCapsule := ui.NewSignal(big[stopCount-1].ID)
-		selBasic := ui.NewSignal(big[stopCount-1].ID)
-
-		h := testkit.New(t, func() {
-			ui.Column().Style(s.Width(s.Fill), s.Padding(12), s.Gap(12)).Children(func() {
-				slider.ReasoningSlider(selCapsule, levelsSig, slider.ReasoningSliderOptions{
-					Label: prop.Str("BigCapsule"),
-					Speed: func() slider.ReasoningSpeed { return slider.ReasoningSpeedUltrafast },
-				})
-				slider.BasicReasoningSlider(selBasic, levelsSig, slider.BasicReasoningSliderOptions{
-					Label: prop.Str("BigBasic"),
-				})
-			})
-		}, testkit.WithSize(420, 180), testkit.WithMode(theme.AppearanceDark))
-
-		// Warm up initial layout, text measurement, and scratch buffers.
-		for range 8 {
-			h.Advance(16 * time.Millisecond)
-		}
-
-		// Steady-state ambient frames must remain pure-paint and O(1) allocation
-		// (a single 500-stop ReasoningLevel slice clone alone would be ~28 KB/frame).
-		const frames = 100
-		h.AssertBudget("ambient-100-frames-pure-paint", testkit.Budget{
-			Made:     testkit.Zero,
-			Measured: testkit.Zero,
-		}, func() {
-			var m0, m1 runtime.MemStats
-			runtime.GC()
-			runtime.ReadMemStats(&m0)
-			for range frames {
-				h.Advance(16 * time.Millisecond)
-			}
-			runtime.ReadMemStats(&m1)
-			var delta uint64
-			if m1.TotalAlloc > m0.TotalAlloc {
-				delta = m1.TotalAlloc - m0.TotalAlloc
-			}
-			perFrame := delta / frames
-			// Two 500-element []ReasoningLevel clones per frame would allocate ~56 KB/frame.
-			if perFrame > 8192 {
-				t.Fatalf("steady-state ambient allocation too high: %d bytes/frame across %d frames (expected no per-frame O(N) slice clone)", perFrame, frames)
-			}
-		})
-	})
-
-	t.Run("in-place-slice-mutation-with-notify-updates-both-sliders", func(t *testing.T) {
-		levels := []slider.ReasoningLevel{
-			{ID: "low", Label: "InitialLow"},
-			{ID: "mid", Label: "InitialMid", Ultra: false},
-			{ID: "high", Label: "InitialHigh"},
-		}
-		levelsSig := ui.NewSignalFunc(levels, nil)
-		selR := ui.NewSignal("mid")
-		selB := ui.NewSignal("mid")
-
-		h := testkit.New(t, func() {
-			ui.Column().Style(s.Width(s.Fill), s.Padding(16), s.Gap(12)).Children(func() {
-				slider.ReasoningSlider(selR, levelsSig, slider.ReasoningSliderOptions{
-					Label: prop.Str("NotifyReason"),
-				})
-				slider.BasicReasoningSlider(selB, levelsSig, slider.BasicReasoningSliderOptions{
-					Label: prop.Str("NotifyBasic"),
-				})
-			})
-		}, testkit.WithSize(420, 180), testkit.WithReduceMotion(true))
-
-		if !h.HasText("InitialMid") {
-			t.Fatal("expected initial label InitialMid before in-place mutation")
-		}
-
-		// Mutate the backing slice in place and notify the signal.
-		levels[1].Label = "BoostedMid"
-		levels[1].Ultra = true
-		levelsSig.Notify()
-		h.Frame()
-
-		if !h.HasText("BoostedMid") {
-			t.Fatal("expected BoostedMid label after in-place slice mutation + Notify()")
-		}
-		if h.HasText("InitialMid") {
-			t.Fatal("stale InitialMid label remained after in-place slice mutation + Notify()")
-		}
-	})
 }
 
 func TestElasticSliderKeepFocusEscapeRespectsTextFocus(t *testing.T) {
@@ -842,97 +568,6 @@ func TestElasticSliderKeepFocusEscapeRespectsTextFocus(t *testing.T) {
 			t.Fatalf("release after text-editor Escape: commits=%d cancels=%d val=%g", commits, cancels, val.Peek())
 		}
 	})
-}
-
-func TestReasoningSlidersDynamicSingleStopAccessibilityDisabled(t *testing.T) {
-	for _, kind := range []string{"capsule", "basic"} {
-		t.Run(kind, func(t *testing.T) {
-			multi := []slider.ReasoningLevel{
-				{ID: "low", Label: "Low"},
-				{ID: "mid", Label: "Mid"},
-				{ID: "high", Label: "High"},
-			}
-			singleSelected := []slider.ReasoningLevel{
-				{ID: "low", Label: "Low"},
-			}
-			singleUnselected := []slider.ReasoningLevel{
-				{ID: "only", Label: "Only"},
-			}
-			expanded := []slider.ReasoningLevel{
-				{ID: "only", Label: "Only"},
-				{ID: "extra", Label: "Extra"},
-			}
-
-			levelsSig := ui.NewSignalFunc(multi, slices.Equal)
-			sel := ui.NewSignal("low")
-			callerDis := ui.NewSignal(false)
-
-			h := testkit.New(t, func() {
-				ui.Column().Style(s.Width(s.Fill), s.Padding(16)).Children(func() {
-					var el ui.Element
-					if kind == "basic" {
-						el = slider.BasicReasoningSlider(sel, levelsSig, slider.BasicReasoningSliderOptions{
-							Label: prop.Str("DynStop"),
-						})
-					} else {
-						el = slider.ReasoningSlider(sel, levelsSig, slider.ReasoningSliderOptions{
-							Label: prop.Str("DynStop"),
-						})
-					}
-					el.Disabled(callerDis)
-				})
-			}, testkit.WithSize(380, 140), testkit.WithReduceMotion(true))
-
-			assertDisabled := func(want bool, phase string) {
-				t.Helper()
-				if a := sliderAccess(t, h, ui.RoleSlider, "DynStop"); a.Disabled != want {
-					t.Fatalf("%s (%s): Disabled=%v, want %v", kind, phase, a.Disabled, want)
-				}
-			}
-
-			// 1. Multi-stop -> interactive (Disabled=false).
-			assertDisabled(false, "multi-initial")
-
-			// 2. Shrink to single already-selected stop -> Disabled=true.
-			levelsSig.Set(singleSelected)
-			h.Frame()
-			assertDisabled(true, "single-selected")
-
-			// 3. Switch to single unselected stop -> Disabled=false; clicking activates it -> Disabled=true.
-			levelsSig.Set(singleUnselected)
-			h.Frame()
-			assertDisabled(false, "single-unselected")
-			a := sliderAccess(t, h, ui.RoleSlider, "DynStop")
-			clickXY(h, a.Bounds.X+a.Bounds.W/2, a.Bounds.Y+a.Bounds.H/2)
-			h.Frame()
-			if sel.Peek() != "only" {
-				t.Fatalf("%s: clicking single unselected stop yielded %q, want only", kind, sel.Peek())
-			}
-			assertDisabled(true, "single-after-activation")
-
-			// 4. Expand back to multi-stop -> Disabled=false.
-			levelsSig.Set(expanded)
-			h.Frame()
-			assertDisabled(false, "re-expanded-multi")
-
-			// 5. Caller-chained Disabled(true) stays disabled across every transition.
-			callerDis.Set(true)
-			h.Frame()
-			for _, tc := range []struct {
-				name   string
-				levels []slider.ReasoningLevel
-			}{
-				{"caller-multi", multi},
-				{"caller-single-selected", []slider.ReasoningLevel{{ID: "only", Label: "Only"}}},
-				{"caller-single-unselected", singleSelected},
-				{"caller-expanded", expanded},
-			} {
-				levelsSig.Set(tc.levels)
-				h.Frame()
-				assertDisabled(true, tc.name)
-			}
-		})
-	}
 }
 
 func TestSlidersScaleRemountMidDragRetiresGestureAndBubble(t *testing.T) {

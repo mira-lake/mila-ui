@@ -8,6 +8,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
+	"github.com/mira-lake/mila-ui/internal/uishared/composerface"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
@@ -672,9 +673,9 @@ func renderDockScope(state *State, o resolvedOptions, tokens ui.Reader[*theme.To
 	} else {
 		btn = button.Button(count, opts)
 	}
-	open := popupFlag(&state.tray.dockScopeOpen)
+	open := composerface.PopupFlag(&state.tray.dockScopeOpen)
 	btn.Label(tip).Tooltip(tip).HasPopup(ui.PopupDialog).Expanded(open).KeepFocus()
-	bindOLEDFocus(tokens, btn)
+	composerface.BindOLEDFocus(tokens, btn)
 	btn.Style(s.FontFeatures("tnum"), s.Dynamic(func() s.Attr {
 		cur := tokens.Get()
 		active := open.Get()
@@ -865,6 +866,6 @@ func (b *composerBinding) dock() {
 	ui.Dynamic(func() {
 		key.Get()
 		f := b.frame.Peek()
-		renderCompactToolbarDock(st, f.files, f.viewer, f.o, b.gate.tokens, b.gate.dir, *f.tok, f.palette, f.armed, f.preparing, f.reduced)
+		renderCompactToolbarDock(st, f.files, f.viewer, f.o, b.gate.Tokens, b.gate.Dir, *f.tok, f.palette, f.armed, f.preparing, f.reduced)
 	})
 }

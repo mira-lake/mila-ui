@@ -2,7 +2,7 @@
 
 `github.com/mira-lake/mila-ui/x/quotapool` provides compact subscription quota
 pool indicators, a scrollable 52-DIP navigation rail, and anchored multi-window
-detail cards backed by `x/meter` compact capacity bars. Packages under `x/*`
+detail cards backed by `ui/meter` compact capacity bars. Packages under `x/*`
 are experimental, are not covered by the stable `ui/*` v1 compatibility
 commitment, and may change as domain patterns evolve.
 

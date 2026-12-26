@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
+	"github.com/mira-lake/mila-ui/internal/uishared/composerface"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
@@ -117,7 +118,7 @@ func renderPlusMenu(state *State, o resolvedOptions, tokens ui.Reader[*theme.Tok
 		state.tray.plusMenuOpen = false
 	}
 	label := func() string { return i18n.Text("composerPlusMenuLabel", nil) }
-	open := popupFlag(&state.tray.plusMenuOpen)
+	open := composerface.PopupFlag(&state.tray.plusMenuOpen)
 	ui.Watch(open.Get, func(isOpen, prev bool) {
 		if prev && !isOpen {
 			state.tray.focusPin = ""
@@ -142,7 +143,7 @@ func renderPlusMenu(state *State, o resolvedOptions, tokens ui.Reader[*theme.Tok
 		}
 		return tok.CompactControlStyle(false, false)
 	}))
-	bindOLEDFocus(tokens, plusBtn)
+	composerface.BindOLEDFocus(tokens, plusBtn)
 	if !disabled {
 		mount.BindGuardedClick(plusBtn, func() bool {
 			return state.canInteract != nil && state.canInteract()
@@ -212,7 +213,7 @@ func renderPlusMenuRow(state *State, o resolvedOptions, a ToolbarAction, hasPinn
 	row.Key(key)
 	hot := ui.NewSignal(false)
 	row.OnHover(hot.Set)
-	row.Style(tokensStyle(tokens, func(tok *theme.Tokens) s.Attr {
+	row.Style(composerface.TokensStyle(tokens, func(tok *theme.Tokens) s.Attr {
 		radius := s.Radius(tok.Radius.Control)
 		if rowDisabled {
 			return s.Of(radius, s.Background(tok.RestingSurface(s.Transparent)))

@@ -9,7 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/prop"
-	"github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/ui/statusbar"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/machineview"
 )
@@ -40,9 +40,9 @@ func TestRollupMachineEdgeCases(t *testing.T) {
 				{
 					ID:   "api",
 					Name: "API",
-					Segments: []status.BarSegment{
-						{ID: "bucket-1", Label: "09:00", Status: status.BarOperational, Description: "Steady traffic"},
-						{ID: "bucket-2", Label: "09:10", Status: status.BarDegraded, Description: "Elevated latency"},
+					Segments: []statusbar.Segment{
+						{ID: "bucket-1", Label: "09:00", Status: statusbar.Operational, Description: "Steady traffic"},
+						{ID: "bucket-2", Label: "09:10", Status: statusbar.Degraded, Description: "Elevated latency"},
 					},
 				},
 			},
@@ -66,17 +66,17 @@ func TestRollupMachineEdgeCases(t *testing.T) {
 				{
 					ID:   "a",
 					Name: "Alpha",
-					Segments: []status.BarSegment{
-						{ID: "a1", Label: "", Status: status.BarOperational},
-						{ID: "a2", Label: "10:10", Status: status.BarDegraded},
+					Segments: []statusbar.Segment{
+						{ID: "a1", Label: "", Status: statusbar.Operational},
+						{ID: "a2", Label: "10:10", Status: statusbar.Degraded},
 					},
 				},
 				{
 					ID:   "b",
 					Name: "Beta",
-					Segments: []status.BarSegment{
-						{ID: "b1", Label: "10:00", Status: status.BarOperational},
-						{ID: "b2", Label: "", Status: status.BarOperational},
+					Segments: []statusbar.Segment{
+						{ID: "b1", Label: "10:00", Status: statusbar.Operational},
+						{ID: "b2", Label: "", Status: statusbar.Operational},
 					},
 				},
 			},
@@ -98,8 +98,8 @@ func TestRollupMachineEdgeCases(t *testing.T) {
 		mismatched := machineview.Machine{
 			ID: "mismatch",
 			Services: []machineview.Service{
-				{ID: "a", Segments: []status.BarSegment{{Label: "10:00", Status: status.BarOperational}}},
-				{ID: "b", Segments: []status.BarSegment{{Label: "10:05", Status: status.BarOperational}}},
+				{ID: "a", Segments: []statusbar.Segment{{Label: "10:00", Status: statusbar.Operational}}},
+				{ID: "b", Segments: []statusbar.Segment{{Label: "10:05", Status: statusbar.Operational}}},
 			},
 		}
 		if bad := machineview.RollupMachine(mismatched, nil); bad.Aligned {
@@ -108,39 +108,39 @@ func TestRollupMachineEdgeCases(t *testing.T) {
 	})
 
 	t.Run("summary-segments-returns-defensive-copy", func(t *testing.T) {
-		orig := []status.BarSegment{{ID: "s0", Label: "Now", Status: status.BarOperational}}
+		orig := []statusbar.Segment{{ID: "s0", Label: "Now", Status: statusbar.Operational}}
 		m := machineview.Machine{ID: "copy", SummarySegments: orig}
 		res := machineview.RollupMachine(m, nil)
 		if !res.Aligned || len(res.Segments) != 1 {
 			t.Fatalf("summary override = %+v", res)
 		}
-		res.Segments[0].Status = status.BarOutage
-		if orig[0].Status != status.BarOperational {
+		res.Segments[0].Status = statusbar.Outage
+		if orig[0].Status != statusbar.Operational {
 			t.Fatal("mutating RollupResult.Segments mutated caller SummarySegments")
 		}
 	})
 
 	t.Run("custom-dictionary-deduplicates-and-fills-empty-labels", func(t *testing.T) {
-		custom := []status.BarStatus{
+		custom := []statusbar.Status{
 			{ID: "", Label: "Ignored", Severity: 0},
-			{ID: "ok", Label: "", Tone: status.BarToneSuccess, Severity: 1},
-			{ID: "ok", Label: "Duplicate", Tone: status.BarToneDanger, Severity: 99},
-			{ID: "warn", Label: "", Tone: status.BarToneWarning, Severity: 5},
-			{ID: status.BarUnknown, Label: "No Signal", Tone: status.BarToneNeutral, Severity: 2},
+			{ID: "ok", Label: "", Tone: statusbar.ToneSuccess, Severity: 1},
+			{ID: "ok", Label: "Duplicate", Tone: statusbar.ToneDanger, Severity: 99},
+			{ID: "warn", Label: "", Tone: statusbar.ToneWarning, Severity: 5},
+			{ID: statusbar.Unknown, Label: "No Signal", Tone: statusbar.ToneNeutral, Severity: 2},
 		}
 		m := machineview.Machine{
 			ID: "dedup",
 			Services: []machineview.Service{
 				{
 					Name: "First",
-					Segments: []status.BarSegment{
+					Segments: []statusbar.Segment{
 						{Label: "t1", Status: "ok"},
 						{Label: "t2", Status: "unlisted"},
 					},
 				},
 				{
 					ID: "second-id",
-					Segments: []status.BarSegment{
+					Segments: []statusbar.Segment{
 						{Label: "t1", Status: "warn"},
 						{Label: "t2", Status: "warn"},
 					},
@@ -173,16 +173,16 @@ func TestSummarizeMultiMachineAndCurrentOverride(t *testing.T) {
 				{
 					ID:      "api",
 					Name:    "API",
-					Current: status.BarOutage, // Overrides operational last segment.
-					Segments: []status.BarSegment{
-						{Status: status.BarOperational},
-						{Status: status.BarOperational},
+					Current: statusbar.Outage, // Overrides operational last segment.
+					Segments: []statusbar.Segment{
+						{Status: statusbar.Operational},
+						{Status: statusbar.Operational},
 					},
 				},
 				{
 					ID:   "worker",
 					Name: "Worker",
-					// Empty Current and empty Segments -> BarUnknown.
+					// Empty Current and empty Segments -> statusbar.Unknown.
 				},
 			},
 		},
@@ -193,9 +193,9 @@ func TestSummarizeMultiMachineAndCurrentOverride(t *testing.T) {
 				{
 					ID:   "db",
 					Name: "DB",
-					Segments: []status.BarSegment{
-						{Status: status.BarDegraded},
-						{Status: status.BarOperational},
+					Segments: []statusbar.Segment{
+						{Status: statusbar.Degraded},
+						{Status: statusbar.Operational},
 					},
 				},
 			},
@@ -207,7 +207,7 @@ func TestSummarizeMultiMachineAndCurrentOverride(t *testing.T) {
 				{
 					ID:   "proxy",
 					Name: "Proxy",
-					Segments: []status.BarSegment{
+					Segments: []statusbar.Segment{
 						{Status: "not-in-dict"},
 					},
 				},
@@ -222,10 +222,10 @@ func TestSummarizeMultiMachineAndCurrentOverride(t *testing.T) {
 	if sum.TotalServices != 4 || sum.AffectedServices != 3 {
 		t.Fatalf("service counts = %+v, want total=4 affected=3", sum)
 	}
-	if sum.WorstStatus != status.BarOutage {
-		t.Fatalf("WorstStatus = %q, want %q", sum.WorstStatus, status.BarOutage)
+	if sum.WorstStatus != statusbar.Outage {
+		t.Fatalf("WorstStatus = %q, want %q", sum.WorstStatus, statusbar.Outage)
 	}
-	if sum.SegmentCounts[status.BarOperational] != 3 || sum.SegmentCounts[status.BarDegraded] != 1 || sum.SegmentCounts[status.BarUnknown] != 1 {
+	if sum.SegmentCounts[statusbar.Operational] != 3 || sum.SegmentCounts[statusbar.Degraded] != 1 || sum.SegmentCounts[statusbar.Unknown] != 1 {
 		t.Fatalf("SegmentCounts = %+v", sum.SegmentCounts)
 	}
 }
@@ -379,20 +379,20 @@ func TestMachineViewResponsiveWidthsBarBlockAndServiceNameFallbacks(t *testing.T
 					Name:     "", // Falls back to "#1"
 					Role:     "Daemon",
 					Uptime:   "99.9%",
-					Segments: []status.BarSegment{{ID: "t1", Label: "10:00", Status: status.BarOperational}},
+					Segments: []statusbar.Segment{{ID: "t1", Label: "10:00", Status: statusbar.Operational}},
 				},
 				{
 					ID:       "worker-id-only",
 					Name:     "", // Falls back to ID
 					Uptime:   "91.0%",
-					Segments: []status.BarSegment{{ID: "t1", Label: "10:00", Status: status.BarMaintenance}},
+					Segments: []statusbar.Segment{{ID: "t1", Label: "10:00", Status: statusbar.Maintenance}},
 				},
 			},
 		},
 	}
 
 	for _, width := range []float32{280, 480, 820} {
-		for _, barStyle := range []status.BarStyle{status.BarStyleStrip, status.BarStyleBlock} {
+		for _, barStyle := range []statusbar.Style{statusbar.StyleStrip, statusbar.StyleBlock} {
 			var state machineview.State
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(s.Fill), s.Padding(12)).Children(func() {

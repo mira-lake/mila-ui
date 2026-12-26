@@ -13,11 +13,11 @@ import (
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
-	"github.com/mira-lake/mila-ui/ui/speechbubble"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/composer"
-	"github.com/mira-lake/mila-ui/x/meter"
+	"github.com/mira-lake/mila-ui/x/contextmeter"
+	"github.com/mira-lake/mila-ui/x/speechbubble"
 )
 
 func conversationColumnWidths(widthKey string) (readingMax, composerMax, userBubbleMax, padX float32) {
@@ -310,7 +310,7 @@ func (d *composerConversationDemo) renderTurnAction() {
 	ui.DynamicOn(func() string {
 		d.tray.changed.Get()
 		d.toolbar.compactChanged.Get()
-		if d.toolbar.Compaction.Phase == meter.ContextCompactionRunning {
+		if d.toolbar.Compaction.Phase == contextmeter.ContextCompactionRunning {
 			return ""
 		}
 		if _, running := d.tray.workingExecution(); running {

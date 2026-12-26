@@ -7,8 +7,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/segmented"
-	"github.com/mira-lake/mila-ui/ui/slider"
-	"github.com/mira-lake/mila-ui/x/composer"
+	"github.com/mira-lake/mila-ui/x/modelpicker"
 )
 
 const (
@@ -30,8 +29,8 @@ func (f *modelSelectorFamily) close() {
 }
 
 type modelSelectorSessionDemo struct {
-	Panel   composer.ExecutionState
-	Trigger composer.ExecutionState
+	Panel   modelpicker.State
+	Trigger modelpicker.State
 	composerExecutionSettings
 	ShowPermInTrigger bool
 	PanelWidthKey     *ui.Signal[string]
@@ -60,15 +59,15 @@ func modelSelectorCopy(language, key string) string {
 	return galleryText(language, "modelSelector"+key)
 }
 
-func gptExecutionSpeedModes() []composer.ExecutionSpeedMode {
-	return []composer.ExecutionSpeedMode{
-		{ID: "standard", Label: "Standard", Speed: slider.ReasoningSpeedStandard},
-		{ID: "fast", Label: "Fast", Icon: icons.Zap(), Speed: slider.ReasoningSpeedFast},
-		{ID: "ultrafast", Label: "Ultrafast", Icon: composer.UltrafastIcon(), Speed: slider.ReasoningSpeedUltrafast},
+func gptExecutionSpeedModes() []modelpicker.SpeedMode {
+	return []modelpicker.SpeedMode{
+		{ID: "standard", Label: "Standard", Speed: modelpicker.SpeedStandard},
+		{ID: "fast", Label: "Fast", Icon: icons.Zap(), Speed: modelpicker.SpeedFast},
+		{ID: "ultrafast", Label: "Ultrafast", Icon: modelpicker.UltrafastIcon(), Speed: modelpicker.SpeedUltrafast},
 	}
 }
 
-func (d *modelSelectorSessionDemo) executionOptions(locale func() string, customLevel, showPerm bool) composer.ExecutionOptions {
+func (d *modelSelectorSessionDemo) executionOptions(locale func() string, customLevel, showPerm bool) modelpicker.Options {
 	opts := d.composerExecutionSettings.options(locale, func(field, label, value string) {
 		d.LastAction, d.LastDetail = field, executionChangeFeedback(locale(), label, value)
 	})
@@ -78,11 +77,11 @@ func (d *modelSelectorSessionDemo) executionOptions(locale func() string, custom
 	}
 	if customLevel {
 		baseModels := opts.Models
-		opts.Models = func() []composer.ExecutionModel {
+		opts.Models = func() []modelpicker.Model {
 			src := baseModels()
-			var custom []composer.ExecutionModel
+			var custom []modelpicker.Model
 			if src != nil {
-				custom = make([]composer.ExecutionModel, len(src))
+				custom = make([]modelpicker.Model, len(src))
 				copy(custom, src)
 			}
 			for i := range custom {
@@ -139,7 +138,7 @@ func renderModelSelectorSession(d *modelSelectorSessionDemo, compactPreview bool
 						Style(style.Grow(1), style.MinWidth(0), style.FontSize(11.5), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 
 					ui.DynamicOn(readCfg, func(cfg selectorCfg) {
-						composer.ExecutionPicker(&d.Trigger, d.executionOptions(c.Locale, cfg.customLevel, cfg.showPerm)).Key("preview-trigger")
+						modelpicker.Picker(&d.Trigger, d.executionOptions(c.Locale, cfg.customLevel, cfg.showPerm)).Key("preview-trigger")
 					})
 				})
 
@@ -173,11 +172,11 @@ func renderModelSelectorSession(d *modelSelectorSessionDemo, compactPreview bool
 					Style(style.Grow(1), style.MinWidth(0), composerCaptionSize(), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 
 				ui.DynamicOn(readCfg, func(cfg selectorCfg) {
-					composer.ExecutionPicker(&d.Trigger, d.executionOptions(c.Locale, cfg.customLevel, cfg.showPerm)).Key("standalone-trigger")
+					modelpicker.Picker(&d.Trigger, d.executionOptions(c.Locale, cfg.customLevel, cfg.showPerm)).Key("standalone-trigger")
 				})
 			})
 
-		// Direct expanded standalone ExecutionPanel for immediate inspection & interaction.
+		// Direct expanded standalone modelpicker.Panel for immediate inspection & interaction.
 
 		type panelCfg struct {
 			selectorCfg
@@ -186,7 +185,7 @@ func renderModelSelectorSession(d *modelSelectorSessionDemo, compactPreview bool
 		ui.DynamicOn(func() panelCfg {
 			return panelCfg{selectorCfg: readCfg(), width: panelW()}
 		}, func(cfg panelCfg) {
-			composer.ExecutionPanel(&d.Panel, d.executionOptions(c.Locale, cfg.customLevel, cfg.showPerm), cfg.width).Key("standalone-panel")
+			modelpicker.Panel(&d.Panel, d.executionOptions(c.Locale, cfg.customLevel, cfg.showPerm), cfg.width).Key("standalone-panel")
 		})
 	})
 }
@@ -301,7 +300,7 @@ func modelSelectorSessionCatalogEntry() CatalogEntry {
 		NavigationGroup:  "AI 组件",
 		NavigationModule: "模型选择器",
 		Category:         "AI 输入",
-		Topic:            "composer",
+		Topic:            "model-selector",
 		Guide:            "model-selector",
 		sourceFile:       "model_selector.go",
 		Measure:          MeasureReading,
@@ -321,7 +320,7 @@ func modelSelectorBasicCatalogEntry() CatalogEntry {
 		NavigationGroup:  "AI 组件",
 		NavigationModule: "模型选择器",
 		Category:         "AI 输入",
-		Topic:            "slider",
+		Topic:            "model-selector",
 		Guide:            "model-selector",
 		sourceFile:       "model_selector.go",
 		Measure:          MeasureReading,
@@ -341,7 +340,7 @@ func modelSelectorCodexCatalogEntry() CatalogEntry {
 		NavigationGroup:  "AI 组件",
 		NavigationModule: "模型选择器",
 		Category:         "AI 输入",
-		Topic:            "slider",
+		Topic:            "model-selector",
 		Guide:            "model-selector",
 		sourceFile:       "model_selector.go",
 		Measure:          MeasureReading,

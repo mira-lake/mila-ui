@@ -7,11 +7,11 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/toolcall"
 )
 
 func galleryRegionsMatchArc(a, b []byte, maxChannelDiff int, maxDiffPixels int) (ok bool, diffPixels, maxDiff int) {
@@ -279,7 +279,7 @@ func TestToolCall02RunningReplayRespectsBusyIconAccent(t *testing.T) {
 	initPrefs := func(prefs *toolCallIconSettings, accent bool) {
 		prefs.ensureInit()
 		for i := range prefs.tones {
-			prefs.tones[i].Set(uint8(card.ToolIconExecute))
+			prefs.tones[i].Set(uint8(toolcall.IconExecute))
 		}
 		prefs.busyIconAccent.Set(accent)
 	}

@@ -1,7 +1,6 @@
 package composer_test
 
 import (
-	"bytes"
 	"image/color"
 	"strings"
 	"testing"
@@ -13,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/composer"
+	"github.com/mira-lake/mila-ui/x/modelpicker"
 )
 
 func TestComposerOnTextChangeFiresForUserMutations(t *testing.T) {
@@ -20,7 +20,7 @@ func TestComposerOnTextChangeFiresForUserMutations(t *testing.T) {
 		st := composer.NewState()
 		t.Cleanup(st.Close)
 		var seen []string
-		tt := newTester(t, func() {
+		tt := testkit.NewDeferred(t, func() {
 			ui.Column().Style(s.Size(s.Fill), s.Padding(theme.SpacePanel)).Children(func() {
 				composer.Composer(st, composer.Options{
 					Label:        prop.Str("Draft"),
@@ -77,7 +77,7 @@ func TestComposerOnTextChangeFiresForUserMutations(t *testing.T) {
 		t.Cleanup(st.Close)
 		st.AddPastedSnippet("line1\nline2\nline3")
 		var seen []string
-		tt := newTester(t, func() {
+		tt := testkit.NewDeferred(t, func() {
 			ui.Column().Style(s.Size(s.Fill), s.Padding(theme.SpacePanel)).Children(func() {
 				composer.Composer(st, composer.Options{
 					Label:        prop.Str("Draft"),
@@ -163,33 +163,33 @@ func TestComposerScopeCheckRowFocusBorderReactive(t *testing.T) {
 	tt.SettleFrames(2)
 	after := tt.Image().RGBAAt(int(b.X+b.W/2), int(b.Y))
 	tok := tt.Tokens().Peek()
-	if before == after || !composerColorNear(after, tok.Focus.Ring) {
+	if before == after || !testkit.ColorNear(after, tok.Focus.Ring) {
 		t.Fatalf("focusing scope check row did not paint Focus.Ring border: before=%v after=%v want=%v", before, after, tok.Focus.Ring)
 	}
 }
 
 func TestComposerSubtreeRTLNarrowProviderKeysAndOrchDrag(t *testing.T) {
 	t.Run("NarrowProviderBarRTLKeys", func(t *testing.T) {
-		var es composer.ExecutionState
+		var es modelpicker.State
 		t.Cleanup(es.Dismiss)
 		provID := ui.NewSignal("p2")
-		provs := []composer.ExecutionProvider{
+		provs := []modelpicker.Provider{
 			{ID: "p1", Label: "First"},
 			{ID: "p2", Label: "Second"},
 			{ID: "p3", Label: "Third"},
 		}
-		models := []composer.ExecutionModel{
+		models := []modelpicker.Model{
 			{ID: "m1", Label: "M1", ProviderID: "p1"},
 			{ID: "m2", Label: "M2", ProviderID: "p2"},
 			{ID: "m3", Label: "M3", ProviderID: "p3"},
 		}
-		tt := newTester(t, func() {
+		tt := testkit.NewDeferred(t, func() {
 			ui.Column().Direction(ui.RightToLeft).Style(s.Width(380), s.Padding(8)).Children(func() {
-				composer.ExecutionPanel(&es, composer.ExecutionOptions{
-					Providers:        func() []composer.ExecutionProvider { return provs },
+				modelpicker.Panel(&es, modelpicker.Options{
+					Providers:        func() []modelpicker.Provider { return provs },
 					ProviderID:       provID.Get,
 					OnProviderChange: func(id string) { provID.Set(id) },
-					Models:           func() []composer.ExecutionModel { return models },
+					Models:           func() []modelpicker.Model { return models },
 					ModelID:          prop.Str("m2"),
 				}, 380)
 			})
@@ -216,7 +216,7 @@ func TestComposerSubtreeRTLNarrowProviderKeysAndOrchDrag(t *testing.T) {
 		st.EnqueueBlock("First task", nil, nil)
 		st.EnqueueBlock("Second task", nil, nil)
 
-		tt := newTester(t, func() {
+		tt := testkit.NewDeferred(t, func() {
 			ui.Column().Direction(ui.RightToLeft).Style(s.Width(680), s.Padding(12)).Children(func() {
 				composer.Composer(st, composer.Options{
 					Label: prop.Str("Draft"),
@@ -271,7 +271,7 @@ func TestComposerSubtreeRTLNarrowProviderKeysAndOrchDrag(t *testing.T) {
 		st.EnqueueBlock("First task", nil, nil)
 		st.EnqueueBlock("Second task", nil, nil)
 
-		tt := newTester(t, func() {
+		tt := testkit.NewDeferred(t, func() {
 			ui.Column().Style(s.Width(680), s.Padding(12)).Children(func() {
 				composer.Composer(st, composer.Options{
 					Label: prop.Str("Draft"),
@@ -336,88 +336,12 @@ func TestComposerSubtreeRTLNarrowProviderKeysAndOrchDrag(t *testing.T) {
 	})
 }
 
-func TestComposerDynamicSubtreeThemeExecutionAndGoal(t *testing.T) {
-	lightTok := theme.Resolve(theme.AppearanceLight, false)
-	light := *lightTok.Native
-	darkTok := theme.Resolve(theme.AppearanceDark, false)
-	dark := *darkTok.Native
-	subTheme := ui.NewSignal(&light)
-	var es composer.ExecutionState
-	t.Cleanup(es.Dismiss)
-	var gs composer.GoalState
-	t.Cleanup(gs.Dismiss)
-
-	var panelEl ui.Element
-	tt := newTester(t, func() {
-		ui.Themed(subTheme).Style(s.Width(580), s.Padding(12), s.Gap(8)).Children(func() {
-			panelEl = composer.ExecutionPanel(&es, composer.ExecutionOptions{
-				Models:  modelsVal([]composer.ExecutionModel{{ID: "m1", Label: "Alpha"}}),
-				ModelID: prop.Str("m1"),
-				Permissions: func() []composer.ExecutionPermission {
-					return []composer.ExecutionPermission{
-						{ID: "p1", Label: "Ask"},
-						{ID: "p2", Label: "Auto"},
-					}
-				},
-				PermissionID: prop.Str("p1"),
-			}, 580)
-			composer.GoalPopover(&gs, composer.GoalOptions{
-				Status: func() composer.GoalStatus { return composer.GoalActive },
-				Title:  prop.Str("Ship fixes"),
-			})
-		})
-	}, 640, 560, testkit.WithReduceMotion(true))
-	tt.SettleFrames(3)
-
-	goalBtn := tt.MustAccessByRole(ui.RoleButton, "Goal")
-	goalBefore := testkit.CropRGBA(tt.Image(), goalBtn.Bounds).Pix
-	goalBeforeCopy := append([]byte(nil), goalBefore...)
-
-	subTheme.Set(&dark)
-	tt.SettleFrames(4)
-
-	pb := panelEl.Bounds()
-	bg := tt.Image().RGBAAt(int(pb.X+pb.W-8), int(pb.Y+8))
-	if !composerColorNear(bg, darkTok.Surface.Base) && !composerColorNear(bg, darkTok.Surface.Overlay) {
-		t.Fatalf("ExecutionPanel surface ignored dynamic ui.Themed dark switch: got %v, want dark surface (%v / %v)", bg, darkTok.Surface.Base, darkTok.Surface.Overlay)
-	}
-
-	goalBtn = tt.MustAccessByRole(ui.RoleButton, "Goal")
-	goalAfter := testkit.CropRGBA(tt.Image(), goalBtn.Bounds).Pix
-	if bytes.Equal(goalBeforeCopy, goalAfter) {
-		t.Fatal("GoalPopover trigger ignored dynamic ui.Themed dark switch (pixels unchanged)")
-	}
-	gb := goalBtn.Bounds
-	goalBg := tt.Image().RGBAAt(int(gb.X+3), int(gb.Y+3))
-	if lum := (int(goalBg.R) + int(goalBg.G) + int(goalBg.B)) / 3; lum > 140 {
-		t.Fatalf("GoalPopover trigger surface stayed light under dark ui.Themed switch: got %v (lum=%d, light surface=%v)", goalBg, lum, lightTok.Surface.Base)
-	}
-
-	tt.ClickAt(testkit.AccessCenter(goalBtn))
-	tt.SettleFrames(3)
-	dlg := tt.MustAccessByRole(ui.RoleDialog, "Goal")
-	db := dlg.Bounds
-	dlgBg := tt.Image().RGBAAt(int(db.X+db.W-6), int(db.Y+db.H-6))
-	if !composerColorNear(dlgBg, darkTok.Surface.Overlay) && !composerColorNear(dlgBg, darkTok.Surface.Base) {
-		t.Fatalf("GoalPopover dialog surface ignored dynamic ui.Themed dark switch: got %v, want dark surface (%v / %v)", dlgBg, darkTok.Surface.Overlay, darkTok.Surface.Base)
-	}
-
-	subTheme.Set(&light)
-	tt.SettleFrames(4)
-	dlg = tt.MustAccessByRole(ui.RoleDialog, "Goal")
-	db = dlg.Bounds
-	dlgLightBg := tt.Image().RGBAAt(int(db.X+db.W-6), int(db.Y+db.H-6))
-	if !composerColorNear(dlgLightBg, lightTok.Surface.Overlay) && !composerColorNear(dlgLightBg, lightTok.Surface.Base) {
-		t.Fatalf("open GoalPopover dialog ignored live ui.Themed light switch: got %v, want light surface (%v / %v)", dlgLightBg, lightTok.Surface.Overlay, lightTok.Surface.Base)
-	}
-}
-
 func TestComposerExpandButtonAndFixedFontLocaleSwitch(t *testing.T) {
 	t.Run("ExpandButtonUpdatesInPlaceOnLocaleSwitch", func(t *testing.T) {
 		st := composer.NewState()
 		t.Cleanup(st.Close)
 		mounts := 0
-		tt := newTester(t, func() {
+		tt := testkit.NewDeferred(t, func() {
 			mounts++
 			ui.Column().Style(s.Size(s.Fill), s.Padding(theme.SpacePanel)).Children(func() {
 				composer.Composer(st, composer.Options{Label: prop.Str("Draft")})
@@ -476,39 +400,10 @@ func TestComposerExpandButtonAndFixedFontLocaleSwitch(t *testing.T) {
 	})
 }
 
-func TestComposerExecutionPermissionsPreservesSegmentedOnChange(t *testing.T) {
-	var es composer.ExecutionState
-	t.Cleanup(es.Dismiss)
-	permID := ui.NewSignal("ask")
-	perms := []composer.ExecutionPermission{
-		{ID: "read", Label: "Read"},
-		{ID: "ask", Label: "Ask"},
-		{ID: "auto", Label: "Auto"},
-	}
-	tt := newTester(t, func() {
-		ui.Column().Style(s.Width(640), s.Padding(8)).Children(func() {
-			composer.ExecutionPanel(&es, composer.ExecutionOptions{
-				Permissions:        func() []composer.ExecutionPermission { return perms },
-				PermissionID:       permID.Get,
-				OnPermissionChange: func(id string) { permID.Set(id) },
-			}, 640)
-		})
-	}, 680, 320, testkit.WithReduceMotion(true))
-	tt.SettleFrames(2)
-
-	before := tt.Stats()
-	permID.Set("auto")
-	tt.Frame()
-	after := tt.Stats()
-	if made := after.Made - before.Made; made != 0 {
-		t.Fatalf("changing ExecutionPanel permission rebuilt %d nodes (want 0)", made)
-	}
-}
-
 func TestComposerCompletionPopupHoverMovesFolderDrillButton(t *testing.T) {
 	st := composer.NewState()
 	t.Cleanup(st.Close)
-	tt := newTester(t, func() {
+	tt := testkit.NewDeferred(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(theme.SpacePanel)).Children(func() {
 			composer.Composer(st, composer.Options{
 				Label: prop.Str("Draft"),
@@ -548,7 +443,7 @@ func TestComposerTransientStateCleanup(t *testing.T) {
 		st := composer.NewState()
 		t.Cleanup(st.Close)
 		disabled := ui.NewSignal(false)
-		tt := newTester(t, func() {
+		tt := testkit.NewDeferred(t, func() {
 			ui.Column().Style(s.Size(s.Fill), s.Justify(s.End), s.Padding(24)).Children(func() {
 				composer.Composer(st, composer.Options{
 					Label: prop.Str("Draft"),
@@ -584,7 +479,7 @@ func TestComposerTransientStateCleanup(t *testing.T) {
 		st := composer.NewState()
 		t.Cleanup(st.Close)
 		st.AddPastedSnippet("a\nb\nc")
-		tt := newTester(t, func() {
+		tt := testkit.NewDeferred(t, func() {
 			ui.Column().Style(s.Size(s.Fill), s.Padding(theme.SpacePanel)).Children(func() {
 				composer.Composer(st, composer.Options{
 					Label:       prop.Str("Draft"),
@@ -615,7 +510,7 @@ func TestComposerDraftSlotIndicatorRespectsDisablePlanMode(t *testing.T) {
 	st.SelectDraftSlot(1)
 	st.ReplaceDraft("slot 1")
 
-	tt := newTester(t, func() {
+	tt := testkit.NewDeferred(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(theme.SpacePanel)).Children(func() {
 			composer.Composer(st, composer.Options{
 				Label:           prop.Str("Draft"),

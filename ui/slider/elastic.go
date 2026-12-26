@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/sliderface"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -164,14 +165,14 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 		})
 	})
 
-	bindPropLabel(el, o.Label)
+	sliderface.BindPropLabel(el, o.Label)
 	if o.OnChange != nil {
 		el.OnChange(o.OnChange)
 	}
 
 	baseTokens := theme.TokensOf()
 	tokens := paintutil.ObserveTheme(el)
-	disReader, isDisabled := observeControlDisabled(el)
+	disReader, isDisabled := sliderface.ObserveControlDisabled(el)
 	pacer := mount.NewFramePacer(c, el)
 	var prepareWake func(userEdited, canceled bool)
 	rtlReader := mount.WatchRTL(c, el, func(bool) {
@@ -412,7 +413,7 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 			} else {
 				commitState.clear()
 			}
-			lx, _, _ := sliderPointerLocal(el, ev)
+			lx, _, _ := sliderface.PointerLocal(el, ev)
 			next := valueAtTrackX(lx, el.LayoutBounds().W, 0, rtlReader.Peek(), lo, hi, o.Step)
 			applyUserValue(next, true)
 			updatePointerCoords(lx, true)
@@ -423,7 +424,7 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 				// Non-primary drags must not edit or pull, and moving outside
 				// the bounds while holding a secondary button clears hover.
 				r := el.LayoutBounds()
-				lx, ly, ok := sliderPointerLocal(el, ev)
+				lx, ly, ok := sliderface.PointerLocal(el, ev)
 				inside := ok && lx >= 0 && lx <= r.W && ly >= 0 && ly <= r.H
 				if hoveredSig.Peek() != inside {
 					hoveredSig.Set(inside)
@@ -438,7 +439,7 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 				retireDrag(true)
 				return
 			}
-			lx, _, _ := sliderPointerLocal(el, ev)
+			lx, _, _ := sliderface.PointerLocal(el, ev)
 			next := valueAtTrackX(lx, el.LayoutBounds().W, 0, rtlReader.Peek(), lo, hi, o.Step)
 			applyUserValue(next, true)
 			updatePointerCoords(lx, true)
@@ -453,7 +454,7 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 			}
 			valid := !isDisabled()
 			if valid {
-				lx, _, _ := sliderPointerLocal(el, ev)
+				lx, _, _ := sliderface.PointerLocal(el, ev)
 				next := valueAtTrackX(lx, el.LayoutBounds().W, 0, rtlReader.Peek(), lo, hi, o.Step)
 				applyUserValue(next, true)
 				updatePointerCoords(lx, false)
@@ -492,7 +493,7 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 		if ev.Mods != 0 {
 			return false
 		}
-		action, ok := sliderKeyAction(ev.Key, rtlReader.Peek())
+		action, ok := sliderface.KeyAction(ev.Key, rtlReader.Peek())
 		if !ok {
 			return false
 		}
@@ -553,9 +554,9 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 		tokStamp := paintutil.TokenStamp(tokens.Get())
 
 		other := uint64(14695981039346656037)
-		other = hashMix(other, hashBoolBits(dis, wh, wa, red, rtl, fvis))
+		other = sliderface.HashMix(other, sliderface.HashBoolBits(dis, wh, wa, red, rtl, fvis))
 		other = hashColor(other, col)
-		other = hashMix(other, tokStamp)
+		other = sliderface.HashMix(other, tokStamp)
 
 		curDis = dis
 		curInView = iv
@@ -564,7 +565,7 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 		curReduced = red
 		curOtherHash = other
 
-		return hashMix(other, hashBoolBits(iv))
+		return sliderface.HashMix(other, sliderface.HashBoolBits(iv))
 	}, func(_, _ uint64) {
 		firstInView := envInit && !prevInView && curInView && !seenInView
 		if curInView {
@@ -632,7 +633,7 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 		var barBuf [slidercore.ElasticMaxSegments]slidercore.ElasticBar
 		frame, bars := slidercore.ComputeElasticFrame(slidercore.ElasticFrameInput{
 			Now:      p.Now(),
-			Rect:     toCoreRect(r),
+			Rect:     sliderface.ToCoreRect(r),
 			Segments: segments,
 			Metrics:  metrics,
 			At:       at,
@@ -663,11 +664,11 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 			if bar.Alpha < 1 {
 				ink = ink.Alpha(bar.Alpha)
 			}
-			p.Fill(fromCoreRect(bar.Rect), ink, bar.Rounding)
+			p.Fill(sliderface.FromCoreRect(bar.Rect), ink, bar.Rounding)
 		}
-		p.Fill(fromCoreRect(frame.MarkerRect), pal.active, frame.MarkerRadius)
+		p.Fill(sliderface.FromCoreRect(frame.MarkerRect), pal.active, frame.MarkerRadius)
 		if drawFocused {
-			paintSliderFocus(p, fromCoreRect(frame.FocusRect), 0, focus)
+			sliderface.PaintFocus(p, sliderface.FromCoreRect(frame.FocusRect), 0, focus)
 		}
 	})
 

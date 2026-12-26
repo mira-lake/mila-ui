@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
+	"github.com/mira-lake/mila-ui/internal/uishared/composerface"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -599,8 +600,8 @@ func (b *composerBinding) pills(wrap ui.Element, editor *ui.TextAreaElement, lin
 	readers.WatchChange(func() any {
 		sz := editor.Size().Get()
 		return pillLayoutWatch{
-			wBits: normFloat32(sz.Width),
-			hBits: normFloat32(sz.Height),
+			wBits: composerface.NormFloat32(sz.Width),
+			hBits: composerface.NormFloat32(sz.Height),
 			stamp: paintutil.TokenStamp(b.frame.Get().tok),
 		}
 	}, func() { clear(); wrap.Repaint() })
@@ -634,7 +635,7 @@ func (b *composerBinding) pills(wrap ui.Element, editor *ui.TextAreaElement, lin
 
 			Lang: c.Locale(),
 		}
-		dir := b.gate.dir.Peek()
+		dir := b.gate.Dir.Peek()
 		projRev := state.ed.pillProjRevision
 		disabled := o.disabled
 		hoveredRef := -1

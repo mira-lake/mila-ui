@@ -1,13 +1,9 @@
 // Package threadpanel provides experimental reusable desktop session inspector
-// panels and session canvas chrome composed from Mila UI controls: session
-// Overview, Git status and commit history (GitPanel), revision-bound Changes
-// review (ChangesPanel), multi-version deliverable browser (ArtifactsPanel),
-// responsive workspace file browsing and inline editing (FilesPanel),
-// three-layer session lineage and subscription trees (CollaborationPanel),
-// mechanism-agnostic primary session layout (SessionCanvas), streaming Markdown replies (SessionReply), launch-to-active
-// choreography container (LaunchCanvas), floating dual-mode companion stack
-// (CompanionPane), compact session cache policy toggle (CachePolicyControl),
-// and lightweight companion cards (EnvironmentCard and CompanionCollabCard).
+// panels composed from Mila UI controls: session Overview, Git status and
+// commit history (GitPanel), multi-version deliverable browser
+// (ArtifactsPanel and standalone ArtifactView), three-layer session lineage
+// and subscription trees (CollaborationPanel), and shared inspector panel
+// chrome (PanelHeader and PanelFeedbackBar).
 //
 // Experimental: packages under x/ are not covered by the stable ui/* v1
 // compatibility commitment and may change as domain patterns evolve.

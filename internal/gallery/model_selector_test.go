@@ -96,7 +96,7 @@ func TestModelSelectorSessionRegistrationAndIsolation(t *testing.T) {
 	}
 	shot(t, tt, "model_selector_01_dark_ultrafast")
 
-	// Switch to Claude provider -> generic BasicReasoningSlider on Claude Opus 5.5 -> auto card on Claude Haiku 5.5.
+	// Switch to Claude provider -> generic modelpicker.BasicSlider on Claude Opus 5.5 -> auto card on Claude Haiku 5.5.
 	if err := tt.Click("Claude"); err != nil {
 		t.Fatalf("switch provider rail to Claude in ModelSelector-01: %v", err)
 	}
@@ -107,7 +107,7 @@ func TestModelSelectorSessionRegistrationAndIsolation(t *testing.T) {
 	tt.Frame()
 	claudeSl, ok := tt.AccessByRole(ui.RoleSlider, "Reasoning effort")
 	if !ok || claudeSl.Max != 5 || claudeSl.Bounds.H != 36 {
-		t.Fatalf("expected 6-stop 36-DIP BasicReasoningSlider for Claude Opus 5.5, got %+v (ok=%v)", claudeSl, ok)
+		t.Fatalf("expected 6-stop 36-DIP modelpicker.BasicSlider for Claude Opus 5.5, got %+v (ok=%v)", claudeSl, ok)
 	}
 	claudePerm, ok := tt.AccessByRole(ui.RoleRadio, "Full Access")
 	if !ok {
@@ -228,7 +228,7 @@ func TestModelSelectorBasicReasoningBarRegistrationAndIsolation(t *testing.T) {
 	s.RestoreBrowserLocation("#components/ModelSelector-02")
 	tt.Frame()
 
-	// Click "low" stop on the default 4-stop BasicReasoningSlider without leaking to Module or Preview owners.
+	// Click "low" stop on the default 4-stop modelpicker.BasicSlider without leaking to Module or Preview owners.
 	if err := tt.Click("Low"); err != nil {
 		t.Fatalf("click Low stop in ModelSelector-02: %v", err)
 	}

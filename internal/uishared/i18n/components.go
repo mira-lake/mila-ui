@@ -63,7 +63,7 @@ func BadgeAccessibleSummaryIn(c *ui.Context, visible bool, label, displayText st
 	return ""
 }
 
-// StatusBarLabelFor returns the localized label for a built-in status.BarStatusID.
+// StatusBarLabelFor returns the localized label for a built-in statusbar.StatusID.
 func StatusBarLabelFor(loc, id string) string {
 	switch id {
 	case "operational":

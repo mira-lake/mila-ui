@@ -14,7 +14,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/markdown"
-	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -129,18 +128,36 @@ func (u *controls) sidebar(stacked ui.Reader[bool]) {
 }
 
 func (u *controls) sampleTools(st *ThemePickerState, v ui.Reader[*SettingsValue]) {
-	card.ToolCall(st.toolExpanded, card.ToolCallOptions{
-		Succeeded: prop.True, Icon: icons.FileSearch(), IconTone: card.ToolIconInspect,
-		Name: u.label("appearanceSandboxToolTitle"), Elapsed: prop.Str("18ms"),
-		Detail: func() {
-			ui.Text(u.label("appearanceSandboxToolDetail")).Style(theme.Style(func(t *theme.Tokens) s.Attr {
-				return s.Of(s.Font(t.Typography.MonoFont), s.FontSize(t.Typography.Caption), s.TextColor(t.Text.Secondary))
-			}))
+	tokens := theme.TokensOf()
+	card.ExpandableCard(st.toolExpanded, card.ExpandableCardOptions{
+		Title: u.label("appearanceSandboxToolTitle"),
+		Leading: func() {
+			ui.Icon(icons.FileSearch()).Style(
+				s.Width(theme.IconSmall),
+				s.Height(theme.IconSmall),
+				s.TextColor(func() s.Color {
+					tok := tokens.Get()
+					return tok.TintColor(tok.Accent.Blue.Mark, tok.Text.Tertiary, theme.Tint{})
+				}),
+			)
 		},
+		Summary: func() {
+			ui.Text("18ms").Style(
+				microFont(),
+				s.FontFeatures("tnum"),
+				s.SingleLine(true),
+				theme.Style(func(t *theme.Tokens) s.Attr {
+					return s.Of(s.Font(t.Typography.MonoFont), s.TextColor(t.Text.Muted))
+				}),
+			)
+		},
+	}, func() {
+		ui.Text(u.label("appearanceSandboxToolDetail")).Style(theme.Style(func(t *theme.Tokens) s.Attr {
+			return s.Of(s.Font(t.Typography.MonoFont), s.FontSize(t.Typography.Caption), s.TextColor(t.Text.Secondary))
+		}))
 	}).Style(s.Width(s.Fill), s.MinWidth(0))
 	row := s.Of(s.Width(s.Fill), s.MinWidth(0), s.Wrap(true), s.Gap(6), s.Align(s.Center))
 	ui.Row().Style(row).Children(func() {
-		tokens := theme.TokensOf()
 		badge.Count(2, badge.Options{
 			Subtle: true,
 			Color: func() s.Color {

@@ -1,8 +1,8 @@
 # Usage meters and context composition
 
-`UsageMeter` (in the experimental `github.com/mira-lake/mila-ui/x/meter`
+`UsageMeter` (in `github.com/mira-lake/mila-ui/ui/meter`
 package) shows capacity against a positive allowance. It is not task progress.
-`ContextUsage` composes an observed context total with independently scoped
+`ContextUsage` (in `x/contextmeter`) composes an observed context total with independently scoped
 readable estimates. Both compose native keyed toggles and transitions, with
 compact geometry and an independent three-column table for context. Packages
 under `x/*` are experimental, are not covered by the stable `ui/*` v1
@@ -18,7 +18,8 @@ Example imports for this page:
 ```go
 import (
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/x/meter"
+	"github.com/mira-lake/mila-ui/ui/meter"
+	"github.com/mira-lake/mila-ui/x/contextmeter"
 	"github.com/mira-lake/mila-ui/ui/prop"
 )
 ```
@@ -79,7 +80,7 @@ follow window theme changes. Supply explicit `Color` values when category
 colors must stay fixed across reordering. Colors identify categories, while text
 conveys quantities, labels and warning states. Native text wraps in narrow hosts.
 Numbers use tabular font features and compact `k` notation above 1,000; hosts that
-need exact formatted counts can use `meter.ContextAmount` or `status.StableValue` separately.
+need exact formatted counts can use `contextmeter.ContextAmount` or `descriptions.Statistic` separately.
 
 ## Inspection and motion
 
@@ -125,16 +126,16 @@ fabricating comparable geometry.
 
 ## Compact context panel
 
-Use `meter.ContextUsage(read, expanded)` with a `func() meter.ContextSnapshot`
+Use `contextmeter.ContextUsage(read, expanded)` with a `func() contextmeter.ContextSnapshot`
 reader (such as a signal getter). Include a confirmed capacity reservation in
 `ContextSnapshot.Buffer` when available.
 
 ```go
 expanded := ui.NewSignal(true)
-buffer := meter.ContextAmount{Known: true, Amount: 33000, Text: "33.0k"}
+buffer := contextmeter.ContextAmount{Known: true, Amount: 33000, Text: "33.0k"}
 initial.Buffer = &buffer
 snapshot := ui.NewSignalFunc(initial, nil)
-meter.ContextUsage(snapshot.Get, expanded)
+contextmeter.ContextUsage(snapshot.Get, expanded)
 ```
 
 The native title disclosure folds details while retaining the observed
@@ -241,7 +242,7 @@ keep their own caller-supplied WarnAt behavior.
 sixteen-DIP bare track, independent aligned rows and full-width cycle readings;
 `CapacityBar-02`, `ReadingRow-02` and `ReadingRow-04` pair them with explicit
 six-DIP slim-rail forms (`CapacityBarCompact`) for sidebars, lists and dense
-quota summaries. All six share `x/meter` track geometry and reference painting
+quota summaries. All six share `ui/meter` track geometry and reference painting
 with `UsageMeter`, while retaining distinct over-limit coordinate policies.
 Regular rails use sixteen-DIP height and a four-DIP outer radius; category seams
 stay square. `ContextUsage` retains its compact height and measured gutters.
@@ -432,4 +433,4 @@ zeros stay empty on the neutral rail. Unknown observations show an em dash
 without erasing an independent `Projection` cap. Disable individual tiles with
 `BarStripItem.Disabled` or disable the whole strip via native `Element.Disabled`.
 
-[Implementation](../../x/meter)
+[Implementation](../../ui/meter)

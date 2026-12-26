@@ -118,3 +118,14 @@ func TestHeaderDividerAndFloatingSurfaceAcrossModes(t *testing.T) {
 		}
 	}
 }
+
+func TestTaskTitleStyleStates(t *testing.T) {
+	tok := theme.Resolve(theme.AppearanceLight, false)
+	for _, state := range []uint8{0, 1, 2, 3, 4, 255} {
+		tt := ui.NewTester(func() {
+			ui.Text("Task").Style(paintutil.TaskTitleStyle(tok, state))
+		}, 120, 40)
+		tt.Frame()
+		tt.Close()
+	}
+}
