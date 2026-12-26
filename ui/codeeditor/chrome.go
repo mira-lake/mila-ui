@@ -110,15 +110,15 @@ func renderToolbar(v *view) {
 		Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(32), s.Padding(3, 8), s.Gap(2), s.Wrap(true), s.Align(s.Center)).
 		Disabled(v.inputDisabled.Get).
 		Children(func() {
-			v.tool("codeEditorUndo", icons.Undo2(), func() bool { return v.readOnly() || !v.version.Get().buffer.CanUndo() }, func() { v.run(editor.Undo) })
-			v.tool("codeEditorRedo", icons.Redo2(), func() bool { return v.readOnly() || !v.version.Get().buffer.CanRedo() }, func() { v.run(editor.Redo) })
+			v.tool("codeEditorUndo", icons.Undo2(), func() bool { return v.readOnly() || !v.source().buffer.CanUndo() }, func() { v.run(editor.Undo) })
+			v.tool("codeEditorRedo", icons.Redo2(), func() bool { return v.readOnly() || !v.source().buffer.CanRedo() }, func() { v.run(editor.Redo) })
 			v.panelTools()
 			toggle := func(key string, glyph *ui.SVG, active func() bool, change func()) {
 				on := func() bool { v.revision(); v.changed.Get(); return active() }
 				b := v.tool(key, glyph, nil, func() {
 					change()
 					st.Refresh()
-					v.changed.Set(v.changed.Peek() + 1)
+					v.refreshTools()
 				}).Checked(on)
 				codechrome.StyleActiveToolWhen(b, on, .1)
 			}
@@ -165,7 +165,7 @@ func renderCopyTool(v *view) {
 		return icons.Copy()
 	}
 	b := button.Button(label, button.Options{Style: style, Icon: glyph}).KeepFocus()
-	receipt := clipboard.Bind(b, func() string { return v.st.Buffer.String() }, clipboard.Options[*source]{
+	receipt := clipboard.Bind(b, func() string { return v.st.Buffer.String() }, clipboard.Options[uint64]{
 		Source:   v.version,
 		Duration: 2 * time.Second,
 		Allow:    v.allowTool(b),
@@ -176,7 +176,41 @@ func renderCopyTool(v *view) {
 	codechrome.StyleActiveToolWhen(b, func() bool { return status.Get() == clipboard.Succeeded }, .1)
 }
 
+// Keep the last caret as a checkpoint so moving along a long line only
+// visits the intervening chunks. Byte offsets belong to one snapshot.
+type columnCounter struct {
+	buffer              *editor.Buffer
+	version             uint64
+	line, offset, runes int
+}
+
+func (c *columnCounter) count(b *editor.Buffer, pos editor.Pos) int {
+	text := b.Snapshot()
+	start := text.LineStart(pos.Line)
+	if c.buffer != b || c.version != text.Version() || c.line != pos.Line {
+		*c = columnCounter{buffer: b, version: text.Version(), line: pos.Line, offset: start}
+	}
+	end := min(start+max(0, pos.Col), text.LineEnd(pos.Line))
+	from := c.offset
+	if end-start < from-end {
+		from = start
+		c.runes = 0
+	}
+	delta := 0
+	text.Chunks(min(from, end), max(from, end), func(chunk string) bool {
+		delta += utf8.RuneCountInString(chunk)
+		return true
+	})
+	if end < from {
+		delta = -delta
+	}
+	c.runes += delta
+	c.offset = end
+	return c.runes
+}
+
 func renderStatus(v *view) {
+	var column columnCounter
 	tok := theme.TokensOf()
 	caption := s.Of(paintutil.CaptionSize(tok), s.TextColor(s.Palette.TextMuted))
 	ui.Row().
@@ -196,9 +230,8 @@ func renderStatus(v *view) {
 			ui.Text(func() string {
 				v.revision()
 				pos := v.st.CursorPos()
-				line := v.st.Buffer.Line(pos.Line)
-				column := utf8.RuneCountInString(line[:min(max(0, pos.Col), len(line))])
-				return i18n.TextFor(i18n.ResolveLocaleIn(v.c), "codeEditorPosition", map[string]any{"line": pos.Line + 1, "column": column + 1})
+				col := column.count(v.st.Buffer, pos)
+				return i18n.TextFor(i18n.ResolveLocaleIn(v.c), "codeEditorPosition", map[string]any{"line": pos.Line + 1, "column": col + 1})
 			}).Style(caption, s.SingleLine(true))
 		})
 }

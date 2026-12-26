@@ -833,10 +833,16 @@ func TestBasicSliderHighContrastTickAndRimContrast(t *testing.T) {
 				HighContrast: true,
 			}).Tokens()
 			trackBg := theme.Composite(tok.Surface.Inset, tok.Surface.Canvas)
-			fillBg := theme.Composite(tok.Status.Neutral.SurfacePressed, trackBg)
+			fillColor := tok.Status.Neutral.SurfacePressed
+			tickFilledColor := tok.Text.Primary
+			if tc.mode == theme.AppearanceLight {
+				fillColor = tok.Border.Control
+				tickFilledColor = tok.Surface.Overlay
+			}
+			fillBg := theme.Composite(fillColor, trackBg)
 			rim := theme.Composite(tok.Border.Control, trackBg)
 			tickUnfilled := theme.Composite(tok.Text.Secondary, trackBg)
-			tickFilled := theme.Composite(tok.Text.Primary, fillBg)
+			tickFilled := theme.Composite(tickFilledColor, fillBg)
 
 			if cr := theme.ContrastRatio(rim, trackBg); cr < 3.0 {
 				t.Errorf("%s: track rim contrast %.2f < 3.0", tc.name, cr)
@@ -848,5 +854,31 @@ func TestBasicSliderHighContrastTickAndRimContrast(t *testing.T) {
 				t.Errorf("%s: filled tick contrast %.2f < 3.0", tc.name, cr)
 			}
 		})
+	}
+}
+
+func TestBasicSliderLightFillContrastMeetsNonTextFloor(t *testing.T) {
+	levels := sampleBasicReasoningLevels()
+	selected := ui.NewSignal("high")
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(288), s.Padding(16)).Children(func() {
+			modelpicker.BasicSlider(selected, levels, modelpicker.BasicSliderOptions{
+				Label: prop.Str("Reasoning effort"),
+			})
+		})
+	}, testkit.WithSize(340, 120), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+	h.Frame()
+
+	track := h.MustAccessByRole(ui.RoleSlider, "Reasoning effort")
+	img := h.Image()
+	cy := int(track.Bounds.Y + track.Bounds.H/2)
+	// Sample inside the filled segment (between stop 0 and stop 1) and inside
+	// the unfilled segment (between stop 2 and stop 3), avoiding tick dots.
+	filledPx := color.RGBAModel.Convert(img.At(int(track.Bounds.X+track.Bounds.W*0.22), cy)).(color.RGBA)
+	unfilledPx := color.RGBAModel.Convert(img.At(int(track.Bounds.X+track.Bounds.W*0.84), cy)).(color.RGBA)
+	filledCol := s.RGB(filledPx.R, filledPx.G, filledPx.B)
+	unfilledCol := s.RGB(unfilledPx.R, unfilledPx.G, unfilledPx.B)
+	if cr := theme.ContrastRatio(filledCol, unfilledCol); cr < 3.0 {
+		t.Fatalf("light basic slider filled (%v) vs unfilled (%v) contrast %.2f < 3.0", filledPx, unfilledPx, cr)
 	}
 }

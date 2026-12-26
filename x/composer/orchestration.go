@@ -34,6 +34,8 @@ const (
 	orchRemovalDuration = 150 * time.Millisecond
 )
 
+var orchRevealAnim = ui.Animation{Duration: theme.DurationFast, Ease: ui.EaseOut}
+
 type orchScrollAnchor struct {
 	offset, viewportWidth float32
 }
@@ -174,6 +176,8 @@ func renderOrchestrationRail(
 	if o.Orchestration.Enabled {
 		blocks = visibleOrchBlocks(state.orch.orchestration.Blocks, o.Orchestration.HideBatchCards)
 	}
+	revealID := state.orch.orchRevealID
+	state.orch.orchRevealID = ""
 	showPauseToggle := o.Orchestration.OnPausedChange != nil || paused
 	showEmptyRail := showPauseToggle && (paused || inFlight)
 	d := &state.orch.orchDrag
@@ -236,21 +240,21 @@ func renderOrchestrationRail(
 		if inCard {
 			// Edge-to-edge integrated top header shelf with a single full-width
 			// bottom hairline inside the card border.
-			rail.Style(style.Padding(4, inCardPadX, 5, inCardPadX)).Style(style.BorderWidth(0, 0, orchRailBorder, 0)).Style(style.BorderColor(tok.Border.Subtle))
+			rail.Style(style.Padding(4, inCardPadX, 5, inCardPadX), style.BorderWidth(0, 0, orchRailBorder, 0), style.BorderColor(tok.Border.Subtle))
 		} else if o.TopTray != nil {
-			rail.Style(style.Padding(0, 8, 0, 8)).Style(style.Radius(tok.Radius.Card))
+			rail.Style(style.Padding(0, 8, 0, 8), style.Radius(tok.Radius.Card))
 		} else {
-			rail.Style(style.Padding(0, 12, 0, 12)).Style(style.Margin(0, 0, orchRailOutsideGap, 0)).Style(style.Radius(tok.Radius.Card))
+			rail.Style(style.Padding(0, 12, 0, 12), style.Margin(0, 0, orchRailOutsideGap, 0), style.Radius(tok.Radius.Card))
 		}
 
 		hot := ui.NewSignal(false).OwnedWrite()
 		rail.OnHover(hot.Set)
 		if paused {
 			if inCard {
-				rail.Style(ui.LiveOpacity(1.0)).Style(style.BorderWidth(0, 0, orchRailBorder, 0)).Style(style.BorderColor(tok.Status.Warning.Border))
+				rail.Style(ui.LiveOpacity(1.0), style.BorderWidth(0, 0, orchRailBorder, 0), style.BorderColor(tok.Status.Warning.Border))
 			} else {
-				rail.Style(ui.LiveOpacity(1.0)).Style(style.BorderWidth(orchRailBorder), style.BorderColor(tok.Status.Warning.Border)).
-					Style(style.Background(neutralFace(tok, tok.Status.Warning.Surface)))
+				rail.Style(ui.LiveOpacity(1.0), style.BorderWidth(orchRailBorder), style.BorderColor(tok.Status.Warning.Border),
+					style.Background(neutralFace(tok, tok.Status.Warning.Surface)))
 			}
 		} else if !inCard {
 			awake := ui.NewAnimated(0, ui.Animation{Duration: 145 * time.Millisecond, Ease: ui.EaseOut})
@@ -301,17 +305,18 @@ func renderOrchestrationRail(
 
 				if len(blocks) > 0 {
 					batches := state.orch.orchestration.BatchCount()
-					var summary string
+					summaryKey, tipKey := "composerOrchSummary", "composerOrchSummaryTooltip"
+					args := map[string]any{"turns": state.orch.orchestration.TurnCount()}
 					if batches > 0 && !o.Orchestration.HideBatchCards {
-						summary = i18n.Text("composerOrchSummaryWithBatches", map[string]any{
-							"turns":   state.orch.orchestration.TurnCount(),
-							"batches": batches,
-						})
+						summaryKey, tipKey = "composerOrchSummaryWithBatches", "composerOrchSummaryWithBatchesTooltip"
+						args["batches"] = batches
 					} else {
-						summary = i18n.Text("composerOrchSummary", map[string]any{
-							"turns":    state.orch.orchestration.TurnCount(),
-							"messages": state.orch.orchestration.MessageCount(),
-						})
+						args["messages"] = state.orch.orchestration.MessageCount()
+					}
+					summary := i18n.Text(summaryKey, args)
+					summaryTip := i18n.Text(tipKey, args)
+					if !showLabelText {
+						summaryTip = labelText + " · " + summaryTip
 					}
 					pillBg := tok.Surface.Subtle
 					tagTone := tag.Neutral
@@ -330,11 +335,8 @@ func renderOrchestrationRail(
 					if narrow {
 						summaryW = orchSummaryWidthNarrow
 					}
-					pill := tag.Tag(summary, tagOpts).Style(style.Size(summaryW, 18)).Style(style.Padding(0, 5)).Style(style.Justify(style.Center)).
-						Style(style.Background(pillBg)).Style(style.FontFeatures("tnum"))
-					if !showLabelText {
-						pill.Tooltip(labelText)
-					}
+					pill := tag.Tag(summary, tagOpts).Style(style.Size(summaryW, 18), style.Padding(0, 5), style.Justify(style.Center),
+						style.Background(pillBg), style.FontFeatures("tnum")).Tooltip(summaryTip)
 					if paused {
 						pill.Style(style.BorderWidth(1), style.BorderColor(tok.Status.Warning.Border))
 					}
@@ -358,6 +360,7 @@ func renderOrchestrationRail(
 
 			// Horizontally scrollable single-row block track (strictly constant height!)
 			trackH := orchRailHeightGhost
+			var revealPill ui.Element
 			scrollView := ui.ScrollView().
 				Key("orch-scroll").
 				Style(style.Direction(style.Horizontal), style.Overflow(style.ScrollX), style.Grow(1), style.MinWidth(0),
@@ -366,7 +369,7 @@ func renderOrchestrationRail(
 			scrollView.Children(func() {
 				track := ui.Row().Key("orch-track").Style(style.Height(trackH), style.Align(style.Center), style.Gap(orchTrackGap), style.Padding(0, orchTrackInset)).Disabled(o.disabled)
 				trackEl = track
-				if o.disabled || o.readOnly {
+				if o.disabled || o.readOnly || revealID != "" {
 					state.orch.orchScrollAnchor = orchScrollAnchor{}
 				} else if state.orch.orchScrollAnchor.offset > 0 {
 					holdRemovalAnchor(state, scrollView, track)
@@ -390,6 +393,9 @@ func renderOrchestrationRail(
 						pill, actionHint := renderOrchBlockPill(state, o, blk, blocks, i, turnIdx, pillW, tokens, dir, reduced, settle, i == firstMoving, scrollView)
 						pills[i] = pill
 						previews[i] = actionHint
+						if blk.ID == revealID {
+							revealPill = pill
+						}
 					}
 					if moving > 0 {
 						// The unused tail slot folds away without reserving scroll space.
@@ -406,6 +412,13 @@ func renderOrchestrationRail(
 					}
 				})
 			})
+			if revealPill.Valid() {
+				var anim *ui.Animation
+				if !reduced {
+					anim = &orchRevealAnim
+				}
+				revealPill.ScrollIntoView(ui.ScrollIntoViewOptions{NearestContainer: true, Animation: anim})
+			}
 
 			// Trailing ··· batch range-merge / overview popover button
 			renderOrchMoreButton(state, o, tokens, tok, more)
@@ -482,18 +495,16 @@ func renderOrchPauseToggle(state *State, o resolvedOptions, tok theme.Tokens, pa
 	}
 	ink := tok.Text.Muted
 	if paused {
-		bg := tok.Status.Warning.Surface
-		btn.Style(style.Hover(style.Background(neutralFace(tok, tok.Status.Warning.SurfaceHover))))
-		btn.Style(style.Background(bg)).Style(style.BorderWidth(1), style.BorderColor(tok.Status.Warning.Border))
+		btn.Style(style.Hover(style.Background(neutralFace(tok, tok.Status.Warning.SurfaceHover))),
+			style.Background(tok.Status.Warning.Surface), style.BorderWidth(1), style.BorderColor(tok.Status.Warning.Border))
 		ink = tok.Status.Warning.Text
 		oledToneControl(tok, btn, tok.Status.Warning)
 	} else {
-		bg, edge := tok.Action.Secondary, tok.Border.Control
-		btn.Style(style.Hover(style.Background(neutralFace(tok, tok.Surface.Hover)), style.BorderColor(tok.Border.Strong), style.TextColor(tok.Text.Primary)))
-		btn.Style(style.Background(bg)).Style(style.BorderWidth(1), style.BorderColor(edge))
+		btn.Style(style.Hover(style.Background(neutralFace(tok, tok.Surface.Hover)), style.BorderColor(tok.Border.Strong), style.TextColor(tok.Text.Primary)),
+			style.Background(tok.Action.Secondary), style.BorderWidth(1), style.BorderColor(tok.Border.Control))
 		oledControl(tok, btn, true, false)
 	}
-	btn.Style(style.Cursor(style.CursorPointer)).Style(style.TextColor(ink))
+	btn.Style(style.Cursor(style.CursorPointer), style.TextColor(ink))
 	mount.BindGuardedClick(btn, func() bool {
 		return state.canInteract != nil && state.canInteract()
 	}, func() {
@@ -561,7 +572,7 @@ func renderCheckoutBanner(state *State, o resolvedOptions, tok theme.Tokens, nar
 					Tone: func() tag.Tone { return tag.Neutral },
 					Size: tag.Micro,
 					Pill: true,
-				}).Style(style.Height(18)).Style(style.Padding(0, 6)).Style(style.Background(surfaceBase)).Style(style.BorderWidth(1), style.BorderColor(selectionBorder))
+				}).Style(style.Height(18), style.Padding(0, 6), style.Background(surfaceBase), style.BorderWidth(1), style.BorderColor(selectionBorder))
 			}
 			ui.Spacer().Style(style.MinWidth(0))
 			ui.Row().Style(style.NoShrink(true), style.Align(style.Center), style.Gap(5)).Children(func() {
@@ -608,8 +619,8 @@ func renderCheckoutBanner(state *State, o resolvedOptions, tok theme.Tokens, nar
 				})
 			})
 		},
-	}).Style(style.Width(style.Fill)).Style(style.Height(26)).Style(style.Padding(0, 8)).Style(style.Radius(tok.Radius.Control)).Style(style.Gap(6)).
-		Style(style.Background(tok.Selection.Surface)).Style(style.BorderWidth(1), style.BorderColor(selectionBorder))
+	}).Style(style.Width(style.Fill), style.Height(26), style.Padding(0, 8), style.Radius(tok.Radius.Control), style.Gap(6),
+		style.Background(tok.Selection.Surface), style.BorderWidth(1), style.BorderColor(selectionBorder))
 	if narrow && state.HasStashedDraft() {
 		banner.Tooltip(title + " · " + stashedHint)
 	}

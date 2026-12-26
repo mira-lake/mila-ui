@@ -140,8 +140,9 @@ func IsDarkBackgroundInTheme(t *ui.Theme, bg s.Color) bool {
 // SolveDiffGutterTint computes the translucent tint in ink's own hue that lifts
 // the native diff gutter fill to match the adjacent code row fill without
 // altering ink-colored line numbers or gutter change bars. Projection operates
-// in extended sRGB matching style.Color.Over. Resolve symbolic theme colors
-// first via t.Resolve or SolveDiffGutterTintInTheme.
+// in extended sRGB matching style.Color.Over, accounting for translucent base
+// and ink colors while preserving wide-gamut RGB components. Resolve symbolic
+// theme colors first via t.Resolve or SolveDiffGutterTintInTheme.
 func SolveDiffGutterTint(bg, ink s.Color, dark bool) s.Color {
 	if bg.A == 0 || ink.A == 0 {
 		return s.Color{}
@@ -150,8 +151,21 @@ func SolveDiffGutterTint(bg, ink s.Color, dark bool) s.Color {
 	if dark {
 		lineT, gutterT = 0.20, 0.15
 	}
-	lineCol := bg.MixOklab(ink, lineT)
-	gutterCol := bg.MixOklab(ink, gutterT)
+	mixBg, mixInk := bg, ink
+	wide := bg.IsWide() || ink.IsWide()
+	if !wide {
+		mixBg = theme.WithAlpha8(bg, 255)
+		mixInk = theme.WithAlpha8(ink, 255)
+	}
+	lineCol := mixBg.MixOklab(mixInk, lineT)
+	gutterCol := mixBg.MixOklab(mixInk, gutterT)
+	gutterA := gutterCol.A
+	if !wide {
+		gutterA = uint8(float32(bg.A)*(1-gutterT) + float32(ink.A)*gutterT + 0.5)
+	}
+	if gutterA == 0 {
+		return s.Color{}
+	}
 	lr, lg, lb := extendedRGB(lineCol)
 	gr, gg, gb := extendedRGB(gutterCol)
 	ir, ig, ib := extendedRGB(ink)
@@ -163,11 +177,22 @@ func SolveDiffGutterTint(bg, ink s.Color, dark bool) s.Color {
 		return s.Color{}
 	}
 	num := (lr-gr)*dr + (lg-gg)*dg + (lb-gb)*db
-	alpha := float32(max(0.0, min(1.0, num/den)))
-	if alpha <= 0 {
+	w := max(0.0, min(1.0, num/den))
+	if w <= 0 {
 		return s.Color{}
 	}
-	return ink.Alpha(alpha)
+	// Invert source-over weight w = a / (a + ba*(1-a)) to obtain the absolute
+	// source alpha over the gutter fill's alpha ba.
+	ba := float64(gutterA) / 255
+	alpha := (w * ba) / (1 - w*(1-ba))
+	alpha8 := uint8(255)
+	if alpha < 1 {
+		alpha8 = uint8(alpha*255 + 0.5)
+	}
+	if alpha8 == 0 {
+		return s.Color{}
+	}
+	return theme.WithAlpha8(ink, alpha8)
 }
 
 // SolveDiffGutterTintInTheme resolves symbolic bg and ink colors against t

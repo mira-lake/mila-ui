@@ -386,6 +386,10 @@ func resolveBasicReasoningStyle(tok *theme.Tokens, native *ui.Theme, disabled bo
 	if tok.HighContrast {
 		st.tickUnfilled, st.tickFilled = res(tok.Text.Secondary), res(tok.Text.Primary)
 	}
+	if st.light {
+		st.fillColor = res(tok.Border.Control)
+		st.tickFilled = res(tok.Surface.Overlay)
+	}
 	if disabled {
 		st.trackSurface, st.trackRim = res(tok.Disabled.Surface), res(tok.Disabled.Border)
 		st.fillColor, st.handleColor = res(tok.Disabled.Border), res(tok.Disabled.Icon)

@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceface"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -50,11 +51,7 @@ func (p *popup) groupedGrid(empty ui.Reader[bool]) {
 	var current *ui.Selector[string]
 	p.list = ui.List[string, string](func() []string { return p.data.Get().rowKeys }, func(k string) string { return k }, func(k string, _ ui.ListRow) {
 		// The first icon can survive a change in column count or neighbors.
-		ui.DynamicOn(func() string { return p.data.Get().row(k).signature() }, func(sig string) {
-			if sig == "" {
-				return
-			}
-			row := p.data.Peek().row(k)
+		ui.DynamicOn(func() iconRow { return p.data.Get().row(k) }, func(row iconRow) {
 			if row == (iconRow{}) {
 				return
 			}
@@ -124,6 +121,14 @@ func (p *popup) groupedGrid(empty ui.Reader[bool]) {
 		}
 		p.list.ScrollTo(row, s.Start)
 	})
+	mount.WatchSize(p.list.Element, nil, func(_, height bool) {
+		if height && ui.Untrack(p.list.Focused) {
+			g, i := p.data.Peek(), p.cursor.Peek()
+			if i >= 0 && i < len(g.itemRows) {
+				p.list.ScrollTo(g.itemRows[i], 0)
+			}
+		}
+	})
 	p.list.Hidden(empty.Get)
 }
 
@@ -131,7 +136,7 @@ var cellSlot = s.Of(s.Grow(1), s.Basis(0), s.MinWidth(0))
 
 func (p *popup) tile(name string, selected, current *ui.Selector[string], pulse *choiceface.CellPulse) {
 	chosen := func() bool { return selected.Is(name) }
-	tile := ui.ButtonBase().TabStop(false).FocusRing(false).Label(name).AccessSelected(chosen).
+	tile := ui.ButtonBase().KeepFocus().TabStop(false).FocusRing(false).Label(name).AccessSelected(chosen).
 		Style(cellSlot, s.Height(gridCellSize)).
 		Tooltip(func() string {
 			if p.list.Focused() {
@@ -147,6 +152,11 @@ func (p *popup) tile(name string, selected, current *ui.Selector[string], pulse 
 	check := icons.Check()
 	tile.OnPress(func(down bool) {
 		if down {
+			if i := p.data.Peek().index(name); i >= 0 {
+				p.state.active = name
+				p.cursor.Set(i)
+				p.list.Focus()
+			}
 			pulse.Play(tile)
 		}
 	})
@@ -244,7 +254,7 @@ func (p *popup) gridKey(k ui.KeyEvent) bool {
 	case ui.KeyEnd:
 		i = len(g.names) - 1
 	case ui.KeyEnter:
-		if i >= 0 && i < len(g.names) {
+		if i >= 0 && i < len(g.names) && p.list.Bounds().H > gridHeaderHeight {
 			p.confirm(g.names[i])
 		}
 		return true

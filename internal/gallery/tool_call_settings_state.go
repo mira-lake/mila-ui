@@ -131,6 +131,7 @@ type toolCallIconSettings struct {
 	cardStyle      *ui.Signal[string] // "quiet" | "soft" | "outlined"
 	groupStyle     *ui.Signal[string] // "contained" | "separated"
 	previewGroup   toolcall.GroupState
+	previewOpen    map[string]*ui.Signal[bool]
 	fileDrawer     toolCallFileDrawer
 	tones          [len(toolSemanticCategories)]*ui.Signal[uint8]
 }
@@ -185,6 +186,18 @@ func (s *toolCallIconSettings) ensureInit() {
 		return
 	}
 	s.resetState()
+}
+
+func (s *toolCallIconSettings) previewExpandedSignal(catID string) *ui.Signal[bool] {
+	if s.previewOpen == nil {
+		s.previewOpen = make(map[string]*ui.Signal[bool])
+	}
+	if sig, ok := s.previewOpen[catID]; ok {
+		return sig
+	}
+	sig := ui.NewSignal(false)
+	s.previewOpen[catID] = sig
+	return sig
 }
 
 func (s *toolCallIconSettings) reset() {

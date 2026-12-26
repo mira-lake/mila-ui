@@ -1107,3 +1107,144 @@ func BenchmarkPrepareSearchBatch(b *testing.B) {
 		})
 	}
 }
+
+func TestBlankAndInvalidReceipts(t *testing.T) {
+	var st searchresults.State
+	rows := hits(t, searchresults.NewDocument("a", "1", "", "", "�"), "�")
+	for _, q := range []string{"", " \t"} {
+		st.Apply(st.Begin("�"), searchresults.Batch{Results: rows})
+		r := st.Begin(q)
+		if st.Loading() || len(st.Results()) != 0 || st.Apply(r, searchresults.Batch{}) || st.Loading() {
+			t.Errorf("partial revived blank search %q", q)
+		}
+		if !st.Apply(r, searchresults.Batch{Complete: true}) || st.Apply(r, searchresults.Batch{}) {
+			t.Errorf("blank completion %q", q)
+		}
+	}
+	r := st.Begin("\xff")
+	if st.Apply(r, searchresults.Batch{Results: rows}) || !st.Apply(r, searchresults.Batch{Error: "invalid"}) {
+		t.Error("invalid byte matched replacement character or prevented error delivery")
+	}
+	if !st.Apply(st.Begin("�"), searchresults.Batch{Results: rows}) {
+		t.Fatal("valid replacement character rejected")
+	}
+}
+
+func TestLeadingLineBreakExcerpt(t *testing.T) {
+	for _, q := range []string{"\nhit", "\n\n中文"} {
+		doc := searchresults.NewDocument("a", "1", "", "", q+" tail")
+		r := hits(t, doc, q)[0]
+		text, span := r.Snippet()
+		line, col := r.Position()
+		if line != 1 || col != 1 || r.Match().End != len(q) || span.End <= span.Start || strings.Contains(text, "\n") || !strings.Contains(text[span.Start:span.End], strings.TrimSpace(q)) {
+			t.Errorf("excerpt %q range %+v", text, span)
+		}
+	}
+}
+
+func TestRepeatedPartialReceipt(t *testing.T) {
+	var st searchresults.State
+	rows := hits(t, searchresults.NewDocument("a", "1", "hit", "hit", "hit hit"), "hit")
+	r := st.Begin("hit")
+	b := searchresults.Batch{Results: rows}
+	st.Apply(r, b)
+	st.Select(rows[1].ID())
+	if n := testing.AllocsPerRun(10, func() {
+		if !st.Apply(r, b) {
+			t.Fatal("repeat rejected")
+		}
+	}); n != 0 {
+		t.Errorf("unchanged partial allocated %g times", n)
+	}
+	b.Complete = true
+	if !st.Apply(r, b) || st.Loading() || st.Apply(r, b) {
+		t.Fatal("identical completion did not retire request")
+	}
+	if sel, ok := st.Selected(); !ok || sel.ID() != rows[1].ID() {
+		t.Error("lost selection")
+	}
+}
+
+func TestPendingInputAndRetry(t *testing.T) {
+	var st searchresults.State
+	var got string
+	h := testkit.New(t, func() {
+		searchresults.Panel(&st, searchresults.Options{OnSearch: func(r searchresults.Request) { got = r.Query() }})
+	}, testkit.WithSize(900, 500))
+	h.SetLocale("en")
+	st.SetQuery("xyz")
+	h.Frame()
+	if h.HasText("Input changed · Results for “”") {
+		t.Error("unsubmitted input describes stale results")
+	}
+	st.Apply(st.Begin("hit"), searchresults.Batch{Error: "fail"})
+	h.Frame()
+	st.SetQuery("xyz")
+	h.Frame()
+	if _, ok := h.AccessByRole(ui.RoleButton, "Retry search"); ok {
+		t.Error("retry offered for different input")
+	}
+	st.SetQuery("hit")
+	h.Frame()
+	if err := h.Click("Retry search"); err != nil || got != "hit" {
+		t.Fatalf("retry %q: %v", got, err)
+	}
+}
+
+func TestFocusHintsAndWidening(t *testing.T) {
+	var st searchresults.State
+	rows := hits(t, searchresults.NewDocument("a", "1", "", "", "hit hit hit"), "hit")
+	st.Apply(st.Begin("hit"), searchresults.Batch{Results: rows})
+	var searches, opens int
+	h := testkit.New(t, func() {
+		searchresults.Panel(&st, searchresults.Options{
+			OnSearch: func(searchresults.Request) { searches++ }, OnOpen: func(searchresults.Result) { opens++ },
+			Preview: func(searchresults.Preview) ui.Element {
+				return ui.Box().Style(style.Size(style.Fill)).Label("Reader").TabStop(true)
+			},
+		})
+	}, testkit.WithSize(430, 520), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	hint := func(label string, want bool) {
+		t.Helper()
+		if _, ok := h.AccessByRole(ui.RoleGroup, label); ok != want {
+			t.Errorf("hint %q present=%t", label, ok)
+		}
+	}
+	for range 2 {
+		if err := h.Click("Search files"); err != nil {
+			t.Fatal(err)
+		}
+		hint("Enter Search", true)
+		hint("↓ Results", true)
+		hint("Enter Preview", false)
+		hint("Alt+Enter Open", false)
+		hint("Esc Back to results", false)
+		h.Key(0, ui.KeyDown)
+		hint("Enter Preview", true)
+		h.Key(0, ui.KeyEnter)
+		hint("Esc Back to results", true)
+	}
+	h.Key(ui.Shift, ui.KeyTab)
+	h.Key(ui.Shift, ui.KeyTab)
+	h.Key(ui.Shift, ui.KeyTab)
+	if !h.Focused("← Search results") {
+		t.Fatal("back not focused")
+	}
+	h.Resize(900, 520)
+	h.Frame()
+	if !h.Focused("Reader") {
+		t.Error("reader lost focus on widening")
+	}
+	h.Key(0, ui.KeyEscape)
+	if !h.Focused("Text matches") {
+		t.Error("escape did not return to list")
+	}
+	st.FocusQuery()
+	h.Frame()
+	h.Key(ui.Alt, ui.KeyEnter)
+	h.Key(0, ui.KeyEnter)
+	if opens != 0 || searches != 1 || len(st.Results()) != 0 {
+		t.Error("incorrect query actions")
+	}
+}

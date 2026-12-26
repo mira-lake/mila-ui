@@ -1,6 +1,8 @@
 package composer
 
 import (
+	"math"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -115,30 +117,20 @@ func resolveUsageTrack(
 		}
 	}
 
-	if stroked {
-		switch {
-		case isFocus:
-			if depleted {
-				if hc {
-					return tok.Text.Primary, focusWidth
-				}
-				return tok.Border.Control, focusWidth
+	if stroked || theme.RelativeLuminance(tok.Surface.Canvas) < 0.5 {
+		if isFocus && depleted {
+			if stroked && hc {
+				return tok.Text.Primary, focusWidth
 			}
-			if hc {
-				return tok.Border.Strong, theme.BorderWidthBase
+			if stroked {
+				return tok.Border.Strong, focusWidth
 			}
-			return tok.Border.Subtle, theme.BorderWidthBase
-		case isHover:
-			if hc {
-				return tok.Border.Subtle, theme.BorderWidthBase
-			}
-			return tok.Border.Hairline, theme.BorderWidthBase
-		default:
-			if hc {
-				return tok.Border.Hairline, theme.BorderWidthBase
-			}
-			return tok.Border.Frame, theme.BorderWidthBase
+			return tok.Border.Control, focusWidth
 		}
+		if (isFocus || isHover) && (!stroked || hc) {
+			return tok.Border.Strong, theme.BorderWidthBase
+		}
+		return tok.Border.Control, theme.BorderWidthBase
 	}
 
 	switch {
@@ -188,6 +180,7 @@ func resolveUsageBorderSpec(
 
 	var activeColor s.Color
 	stroked := tok.Traits.StrokeElevation
+	darkCanvas := stroked || theme.RelativeLuminance(tok.Surface.Canvas) < 0.5
 	switch style {
 	case UsageBorderSemantic:
 		tone := tok.Status.Success
@@ -219,26 +212,20 @@ func resolveUsageBorderSpec(
 			}
 		}
 	default:
-		switch {
-		case stroked:
+		if darkCanvas {
+			hoverMix, restMix := float32(0.52), float32(0.25)
+			if stroked {
+				hoverMix, restMix = 0.58, 0.20
+			}
 			switch {
 			case isFocus:
 				activeColor = tok.Text.Primary
 			case isHover:
-				activeColor = tok.Border.Strong.Mix(tok.Text.Primary, 0.58)
+				activeColor = tok.Border.Strong.Mix(tok.Text.Primary, hoverMix)
 			default:
-				activeColor = tok.Border.Strong.Mix(tok.Text.Primary, 0.12)
+				activeColor = tok.Border.Strong.Mix(tok.Text.Primary, restMix)
 			}
-		case theme.RelativeLuminance(tok.Surface.Canvas) < 0.5:
-			switch {
-			case isFocus:
-				activeColor = tok.Border.Strong.Mix(tok.Text.Primary, 0.56)
-			case isHover:
-				activeColor = tok.Border.Strong.Mix(tok.Text.Primary, 0.28)
-			default:
-				activeColor = tok.Border.Control.Mix(tok.Border.Strong, 0.72)
-			}
-		default:
+		} else {
 			switch {
 			case isFocus:
 				activeColor = tok.Border.Strong.Mix(tok.Text.Primary, 0.36)
@@ -353,6 +340,10 @@ func styleCard(card ui.Element, view func() *composerFrame, hover *ui.Signal[boo
 		}
 		known := tier != usageUnknown
 		spec := resolveUsageBorderSpec(*tok, f.palette, u.Style, tier, known && v <= 0, resolvePlanTintAmount(f.plan, f.o.planTint), hover.Peek() && !p.Disabled(), f.focused, p.Disabled())
+		if theme.RelativeLuminance(tok.Surface.Canvas) < 0.5 {
+			x0, y0 := float32(math.Round(float64(r.X))), float32(math.Round(float64(r.Y)))
+			r = ui.Rect{X: x0, Y: y0, W: float32(math.Round(float64(r.X+r.W))) - x0, H: float32(math.Round(float64(r.Y+r.H))) - y0}
+		}
 		paintPerimeter(p, &path, r, tok.Radius.Panel, spec, known, v)
 	})
 }

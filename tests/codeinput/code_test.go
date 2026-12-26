@@ -293,12 +293,13 @@ func TestCodeFinalCellBatchedText(t *testing.T) {
 			var h *testkit.Harness
 			pending := false
 			h = testkit.New(t, func() {
-				codeinput.Input(state, codeinput.Options{Label: prop.Str("Code")})
-				// Deliver another text event before the posted normalization runs.
-				ui.Watch(func() string { return state.Cell(3) }, func(_, _ string) {
-					if pending {
+				// Deliver the second event before posted normalization, even
+				// when the first input leaves the accepted digit unchanged.
+				c := ui.Current()
+				codeinput.Input(state, codeinput.Options{Label: prop.Str("Code")}).ObserveInput(func(ev ui.InputEvent) {
+					if ev.Kind == ui.InputText && pending {
 						pending = false
-						h.Type(tc.second)
+						c.Post(func() { h.Type(tc.second) })
 					}
 				})
 			}, testkit.WithSize(300, 100))

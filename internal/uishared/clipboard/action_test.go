@@ -130,6 +130,25 @@ func TestBindZeroDurationReturnsIdleImmediately(t *testing.T) {
 	if status.Peek() != Idle || reads != 1 || len(copied) != 1 || copied[0] != "instant" {
 		t.Fatalf("zero duration: status=%d reads=%d copied=%v", status.Peek(), reads, copied)
 	}
+	if tt.Timers() != 0 {
+		t.Fatalf("zero duration left %d timers", tt.Timers())
+	}
+
+	tt.FailClipboard(errors.New("refused"))
+	if err := tt.Click("Copy"); err != nil {
+		t.Fatal(err)
+	}
+	if status.Peek() != Idle || reads != 2 || len(copied) != 1 || tt.Timers() != 0 {
+		t.Fatalf("zero duration failure: status=%d reads=%d copied=%v timers=%d", status.Peek(), reads, copied, tt.Timers())
+	}
+
+	tt.FailClipboard(nil)
+	if err := tt.Click("Copy"); err != nil {
+		t.Fatal(err)
+	}
+	if status.Peek() != Idle || reads != 3 || len(copied) != 2 || copied[1] != "instant" || tt.Timers() != 0 {
+		t.Fatalf("zero duration retry: status=%d reads=%d copied=%v timers=%d", status.Peek(), reads, copied, tt.Timers())
+	}
 	if len(tt.Untracked()) != 0 || len(tt.OwnedWrites()) != 0 || len(tt.StaticEffects()) != 0 {
 		t.Fatalf("reactivity issues: untracked=%v ownedWrites=%v static=%v",
 			tt.Untracked(), tt.OwnedWrites(), tt.StaticEffects())

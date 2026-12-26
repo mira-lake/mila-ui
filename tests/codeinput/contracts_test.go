@@ -581,13 +581,13 @@ func TestCodeInputDeferredPostRespectsHostWritesFocusMoveAndIME(t *testing.T) {
 		armFocusMove := false
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Gap(8)).Children(func() {
-				ui.Watch(func() string { return st.Cell(0) }, func(v, _ string) {
-					if armFocusMove && v != "" {
+				c := ui.Current()
+				codeinput.Input(st, codeinput.Options{Label: prop.Str("PIN")}).ObserveInput(func(ev ui.InputEvent) {
+					if ev.Kind == ui.InputText && armFocusMove {
 						armFocusMove = false
-						outsideBtn.Focus()
+						c.Post(func() { outsideBtn.Focus() })
 					}
 				})
-				codeinput.Input(st, codeinput.Options{Label: prop.Str("PIN")})
 				outsideBtn = ui.Button("Outside")
 			})
 		}, testkit.WithSize(320, 140))

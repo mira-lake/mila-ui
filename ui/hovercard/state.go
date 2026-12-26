@@ -32,7 +32,6 @@ type scopeCallbacks struct {
 	onEvict         func()
 	onKillExit      func()
 	onClose         func()
-	onPending       func()
 	onCancelPending func()
 }
 
@@ -47,7 +46,6 @@ type Scope struct {
 	activeID     string
 	activeY      float32
 	warmUntil    time.Time
-	lastNow      time.Time
 	lastClosed   uint64
 	pendingToken uint64
 	closeEpoch   uint64
@@ -126,7 +124,8 @@ func (s *Scope) Dismiss() {
 	s.activeCB = nil
 	s.pendingCB = nil
 	s.exitCB = nil
-	s.clearWarmth()
+	s.warmUntil = time.Time{}
+	s.lastClosed = 0
 	s.publish()
 
 	if exitCB != nil && exitCB.onKillExit != nil {
@@ -137,27 +136,6 @@ func (s *Scope) Dismiss() {
 	}
 	if activeCB != nil && activeCB.onClose != nil {
 		activeCB.onClose()
-	}
-}
-
-func (s *Scope) epoch() uint64 {
-	if s == nil {
-		return 0
-	}
-	return s.closeEpoch
-}
-
-func (s *Scope) isPending(token uint64, epoch uint64) bool {
-	if s == nil {
-		return true
-	}
-	return s.closeEpoch == epoch && s.pendingToken == token
-}
-
-func (s *Scope) clearWarmth() {
-	if s != nil {
-		s.warmUntil = time.Time{}
-		s.lastClosed = 0
 	}
 }
 
@@ -185,12 +163,8 @@ func (s *Scope) armPending(cb *scopeCallbacks) {
 	prevPending := s.pendingCB
 	s.pendingToken = cb.token
 	s.pendingCB = cb
-	s.publish()
 	if prevPending != nil && prevPending != cb && prevPending.onCancelPending != nil {
 		prevPending.onCancelPending()
-	}
-	if s.activeCB != nil && s.activeCB.token != cb.token && s.activeCB.onPending != nil {
-		s.activeCB.onPending()
 	}
 }
 
@@ -200,11 +174,6 @@ func (s *Scope) clearPending(token uint64) {
 	}
 	s.pendingToken = 0
 	s.pendingCB = nil
-	s.publish()
-}
-
-func (s *Scope) hasPendingOther(token uint64) bool {
-	return s != nil && s.pendingToken != 0 && s.pendingToken != token
 }
 
 func (s *Scope) markExiting(cb *scopeCallbacks) {
@@ -286,9 +255,6 @@ func (s *Scope) touch(token uint64, id string, anchorY float32, now time.Time, w
 	s.activeID = id
 	if anchorY > 0 {
 		s.activeY = anchorY
-	}
-	if !now.IsZero() {
-		s.lastNow = now
 	}
 	if warmWindow > 0 && !now.IsZero() {
 		s.warmUntil = now.Add(warmWindow)

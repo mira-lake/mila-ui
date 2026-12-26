@@ -1,7 +1,8 @@
 package annotation
 
 import (
-	"slices"
+	"errors"
+	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/annotationcore"
@@ -53,30 +54,50 @@ func docReader[D DocumentValue](doc D) func() *Document {
 // to 256 KiB and 512 paragraphs. It copies span slices. ID and revision must be
 // nonempty. Formatting changes alone do not invalidate textual annotation ranges.
 func NewDocument(id, revision string, paragraphs []Paragraph) (*Document, error) {
-	var specs []annotationcore.ParagraphSpec
-	var spans [][]ui.Span
-	if id != "" && revision != "" && len(paragraphs) > 0 && len(paragraphs) <= 512 {
-		totalSpans := 0
-		for _, p := range paragraphs {
-			totalSpans += len(p.Spans)
+	if id == "" || revision == "" || len(paragraphs) == 0 || len(paragraphs) > annotationcore.MaxParagraphs {
+		return nil, errors.New("annotation: document requires identity, revision and 1–512 paragraphs")
+	}
+	totalBytes := 0
+	totalSpans := 0
+	for _, p := range paragraphs {
+		if p.ID == "" || p.Heading < 0 || p.Heading > annotationcore.MaxHeading {
+			return nil, errors.New("annotation: paragraph identities must be unique and headings within 0–6")
 		}
-		specs = make([]annotationcore.ParagraphSpec, len(paragraphs))
-		spanSpecs := make([]annotationcore.SpanSpec, 0, totalSpans)
-		spans = make([][]ui.Span, len(paragraphs))
-		for i, p := range paragraphs {
-			start := len(spanSpecs)
-			for _, span := range p.Spans {
-				spanSpecs = append(spanSpecs, annotationcore.SpanSpec{
-					Text:      span.Text,
-					HasObject: span.ObjectWidth != 0,
-				})
+		for _, span := range p.Spans {
+			if span.ObjectWidth != 0 || !utf8.ValidString(span.Text) {
+				return nil, errors.New("annotation: paragraph spans must contain valid UTF-8 text without inline objects")
 			}
-			specs[i] = annotationcore.ParagraphSpec{
-				ID:      p.ID,
-				Heading: p.Heading,
-				Spans:   spanSpecs[start:len(spanSpecs):len(spanSpecs)],
+			if span.Text == "" {
+				continue
 			}
-			spans[i] = slices.Clone(p.Spans)
+			totalBytes += len(span.Text)
+			if totalBytes > annotationcore.MaxDocumentBytes {
+				return nil, errors.New("annotation: document text must be at most 256 KiB")
+			}
+			totalSpans++
+		}
+	}
+	specs := make([]annotationcore.ParagraphSpec, len(paragraphs))
+	spanSpecs := make([]annotationcore.SpanSpec, 0, totalSpans)
+	spanBuf := make([]ui.Span, 0, totalSpans)
+	spans := make([][]ui.Span, len(paragraphs))
+	for i, p := range paragraphs {
+		start := len(spanSpecs)
+		for _, span := range p.Spans {
+			if span.Text == "" {
+				continue
+			}
+			spanSpecs = append(spanSpecs, annotationcore.SpanSpec{Text: span.Text})
+			spanBuf = append(spanBuf, span)
+		}
+		end := len(spanSpecs)
+		specs[i] = annotationcore.ParagraphSpec{
+			ID:      p.ID,
+			Heading: p.Heading,
+			Spans:   spanSpecs[start:end:end],
+		}
+		if end > start {
+			spans[i] = spanBuf[start:end:end]
 		}
 	}
 	core, err := annotationcore.NewDocument(id, revision, specs)
@@ -84,6 +105,10 @@ func NewDocument(id, revision string, paragraphs []Paragraph) (*Document, error)
 		return nil, err
 	}
 	return &Document{core: core, spans: spans}, nil
+}
+
+func (d *Document) valid() bool {
+	return d != nil && d.core != nil
 }
 
 func (d *Document) coreDoc() *annotationcore.Document {
