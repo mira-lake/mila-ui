@@ -750,3 +750,18 @@ func TestElasticSliderBoundsValidationAndExtremeValues(t *testing.T) {
 		}
 	}
 }
+
+func TestElasticNeverVisibleKeyboard(t *testing.T) {
+	v := ui.NewSignal(40.0)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Padding(20)).Children(func() {
+			slider.ElasticSlider(v, 0, 100, slider.ElasticSliderOptions{Label: prop.Str("Level")})
+		})
+	}, testkit.WithSize(320, 5))
+	h.SettleFrames(3)
+	h.Key(0, ui.KeyTab)
+	h.Key(0, ui.KeyRight)
+	if v.Peek() != 40 {
+		t.Fatal(v.Peek())
+	}
+}

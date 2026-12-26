@@ -91,13 +91,12 @@ func styleRowAction(row, action ui.Element, readActive func() bool, opts ...RowA
 	// Track the whole row even when a button border or a nested control
 	// takes the pointer. A hit target that hides itself on leave can keep
 	// swapping hover with the row under a stationary pointer.
-	var markerInView, windowHidden ui.Reader[bool]
+	var markerGate *overlay.AvailabilityGate
 	if hoveredReader == nil {
 		if marker, ok := paintutil.PassiveCanvas(row, rowHoverMarkerStyle); ok {
 			row.Group()
 			ui.OnCleanup(marker.Remove)
-			markerInView = marker.InView(ui.InViewOptions{})
-			windowHidden = c.WindowHidden()
+			markerGate = overlay.TrackAvailability(marker, o.Disabled, nil)
 		}
 	}
 
@@ -109,17 +108,35 @@ func styleRowAction(row, action ui.Element, readActive func() bool, opts ...RowA
 		mount.BindAvailableRootClick(action, disabled, o.OnClick)
 	}
 
-	type visibility struct{ shown, marked bool }
-	state := ui.NewMemo(func() visibility {
-		marked := markerInView != nil && markerInView.Get() && !windowHidden.Get()
+	const (
+		visible = 1 << iota
+		hovered
+		focused
+	)
+	state := ui.NewMemo(func() int {
+		marked := false
+		if markerGate != nil {
+			a := markerGate.Get()
+			marked = a.InView && a.CanAnimate()
+		}
 		shown := marked || readActive() || hoveredReader != nil && hoveredReader.Get()
 		if !shown {
 			shown = action.Focused() || row.Valid() && (row.FocusVisible() || row.FocusWithin() && !row.Focused())
 		}
-		return visibility{shown: shown, marked: marked}
+		var flags int
+		if shown {
+			flags |= visible
+		}
+		if marked {
+			flags |= hovered
+		}
+		if row.Valid() && row.FocusVisible() && row.Focused() {
+			flags |= focused
+		}
+		return flags
 	})
 
-	inputEnabled := ui.NewSignal(state.Peek().shown)
+	inputEnabled := ui.NewSignal(state.Peek()&visible != 0)
 	returning := ui.NewSignal(false)
 	var group *rowActions
 	pending := false
@@ -128,19 +145,26 @@ func styleRowAction(row, action ui.Element, readActive func() bool, opts ...RowA
 		if !alive {
 			return
 		}
-		inputEnabled.Set(state.Peek().shown)
+		inputEnabled.Set(state.Peek()&visible != 0)
 		if inputEnabled.Peek() && returning.Peek() {
 			returning.Set(false)
 			group.resumeReverse()
 		}
 	}
-	ui.Watch(state.Get, func(now, was visibility) {
-		if !alive || pending || now.shown == inputEnabled.Peek() {
+	ui.Watch(state.Get, func(now, was int) {
+		if !alive || pending {
+			return
+		}
+		if now&focused != 0 && returning.Peek() {
+			syncInput()
+			return
+		}
+		if (now&visible != 0) == inputEnabled.Peek() {
 			return
 		}
 		// The marker reports after paint. Other changes can happen during
 		// a press or a focus transfer, which must finish before we retarget.
-		if now.marked != was.marked {
+		if now&hovered != was&hovered {
 			syncInput()
 			return
 		}
@@ -153,7 +177,7 @@ func styleRowAction(row, action ui.Element, readActive func() bool, opts ...RowA
 	})
 	action.PassThrough(func() bool { return !inputEnabled.Get() })
 	action.Style(s.Opacity(func() float32 {
-		if state.Get().shown {
+		if state.Get()&visible != 0 {
 			return 1
 		}
 		return 0

@@ -2,6 +2,8 @@ package menubar_test
 
 import (
 	"context"
+	"github.com/mira-lake/mila-ui/ui/badge"
+	"strconv"
 	"testing"
 	"testing/synctest"
 
@@ -167,5 +169,127 @@ func TestRemovingBindingRemovesLayoutSlot(t *testing.T) {
 	after, foundAfter := tt.Find("After")
 	if !foundBefore || !foundAfter || after.Y-before.Y-before.H != 10 {
 		t.Fatalf("unbound control occupies space between %+v and %+v", before, after)
+	}
+}
+
+func TestMenuBarInvalidID(t *testing.T) {
+	menus := barMenus(nil)
+	menus[0].ID = ""
+	h := testkit.New(t, func() { menubar.MenuBar(ui.NewSignal(""), menus, menubar.Options{OnAction: func(string) {}}) })
+	_ = h.Click("File")
+	h.Frame()
+	if h.HasText("New file") {
+		t.Fatal("uncontrolled popup")
+	}
+}
+
+func TestMenuBarSharedPrefix(t *testing.T) {
+	groups := []menu.MenuGroup{{ID: "a", Items: []menu.Entry{{ID: "a", Label: "A"}}}, {ID: "b", Items: []menu.Entry{{ID: "b", Label: "B"}}}}
+	groups[1].Items[0].Children = groups[:1]
+	h := testkit.New(t, func() {
+		menubar.MenuBar(ui.NewSignal(""), []menubar.MenuBarMenu{{ID: "file", Label: "File", Groups: groups}}, menubar.Options{OnAction: func(string) {}})
+	})
+	menuClick(t, h.Tester, "File")
+	if menuAccess(t, h.Tester, ui.RoleMenuItem, "B").Disabled {
+		t.Fatal("shared prefix rejected")
+	}
+}
+
+func TestMenuBarTriggerAfterResize(t *testing.T) {
+	open := ui.NewSignal("")
+	h := testkit.New(t, func() { menubar.MenuBar(open, barMenus(nil), menubar.Options{OnAction: func(string) {}}) }, testkit.WithSize(500, 320))
+	menuClick(t, h.Tester, "Edit")
+	h.Resize(120, 320)
+	h.SettleFrames(6)
+	h.Key(0, ui.KeyEscape)
+	h.SettleFrames(3)
+	r := menuAccess(t, h.Tester, ui.RoleMenuItem, "Edit").Bounds
+	if r.X >= 120 || r.W <= 0 {
+		t.Fatal(r)
+	}
+}
+
+func TestMenuBarPointerReturns(t *testing.T) {
+	open := ui.NewSignal("")
+	h := testkit.New(t, func() { menubar.MenuBar(open, barMenus(nil), menubar.Options{OnAction: func(string) {}}) }, testkit.WithSize(500, 320))
+	menuClick(t, h.Tester, "File")
+	r := menuAccess(t, h.Tester, ui.RoleMenuItem, "Edit").Bounds
+	p := ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}
+	h.MoveTo(p)
+	h.SettleFrames(3)
+	if open.Peek() != "edit" {
+		t.Fatal("first move")
+	}
+	h.Key(0, ui.KeyLeft)
+	h.SettleFrames(3)
+	if open.Peek() != "file" {
+		t.Fatal("peer")
+	}
+	h.MoveTo(ui.Point{X: 490, Y: 300})
+	h.MoveTo(p)
+	h.SettleFrames(3)
+	if open.Peek() != "edit" {
+		t.Fatal("re-entry")
+	}
+}
+
+type checkedCount struct{ reads int }
+
+func (c *checkedCount) Get() bool  { c.reads++; return false }
+func (c *checkedCount) Peek() bool { c.reads++; return false }
+
+func TestMenuBarUnrelatedChange(t *testing.T) {
+	for _, n := range []int{1, 20, 100, 300} {
+		c := &checkedCount{}
+		data := barMenus(nil)
+		items := make([]menu.Entry, n)
+		for i := range items {
+			label := strconv.Itoa(i)
+			items[i] = menu.Entry{ID: label, Label: label, Checked: c}
+		}
+		data[0].Groups[0].Items = items
+		menus := ui.NewSignalFunc(data, nil)
+		h := testkit.New(t, func() { menubar.MenuBar(ui.NewSignal(""), menus, menubar.Options{OnAction: func(string) {}}) })
+		menuClick(t, h.Tester, "File")
+		h.SettleFrames(4)
+		c.reads = 0
+		data[2].Badge = &badge.Item{Count: 2}
+		menus.Set(data)
+		h.Frame()
+		t.Logf("%d entries: %d reads", n, c.reads)
+		if c.reads != 0 {
+			t.Error("unrelated change re-read checks")
+		}
+	}
+}
+
+func TestMenuBarInitiallyOffscreen(t *testing.T) {
+	open := ui.NewSignal("")
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Position(s.Absolute), s.Top(400), s.Width(320)).Children(func() {
+			menubar.MenuBar(open, barMenus(nil), menubar.Options{OnAction: func(string) {}})
+		})
+	}, testkit.WithSize(320, 200))
+	h.SettleFrames(4)
+	open.Set("edit")
+	h.SettleFrames(4)
+	if open.Peek() != "" {
+		t.Fatal("opened offscreen")
+	}
+}
+
+func TestMenuBarIgnoredPeer(t *testing.T) {
+	ignored := ui.NewSignal(false)
+	open := ui.NewSignal("")
+	h := testkit.New(t, func() {
+		ui.Column().IgnoreInput(ignored).Children(func() {
+			menubar.MenuBar(open, barMenus(nil), menubar.Options{OnAction: func(string) {}})
+		})
+	})
+	menuClick(t, h.Tester, "Edit")
+	ignored.Set(true)
+	h.Key(0, ui.KeyLeft)
+	if open.Peek() != "" {
+		t.Fatal("ignored peer opened")
 	}
 }

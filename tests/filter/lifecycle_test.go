@@ -317,3 +317,20 @@ func TestDynamicRemountPreservesLiveEditorCore(t *testing.T) {
 		t.Fatal("external condition update did not close menu after dynamic remount")
 	}
 }
+
+func TestEditorNeverVisibleKeyboard(t *testing.T) {
+	var state filter.State
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Padding(20)).Children(func() {
+			filter.Editor(&state, []filter.Condition{}, fields(), filter.Options{OnChange: func([]filter.Condition) { t.Error("invisible edit") }})
+		})
+	}, testkit.WithSize(600, 5))
+	h.SetLocale("en")
+	h.SettleFrames(3)
+	h.Key(0, ui.KeyTab)
+	h.Key(0, ui.KeyEnter)
+	h.SettleFrames(4)
+	if h.HasText("Project") {
+		t.Fatal("offscreen menu")
+	}
+}

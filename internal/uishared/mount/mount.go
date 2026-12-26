@@ -318,6 +318,9 @@ func (r *rawBinding) set(owner any, hasOwner bool, retire func(any)) {
 	if r == nil || r.disposed {
 		return
 	}
+	if hasOwner && (!reflect.ValueOf(owner).Comparable() || owner != owner) {
+		return
+	}
 	if r.attached && hasOwner && r.owner == owner {
 		r.retire = retire
 		return
@@ -399,7 +402,8 @@ func newBinding[T comparable](c *ui.Context) *Binding[T] {
 // Bind attaches owner to the active reactive owner's lifetime in the current
 // window. On unmount, retire runs with owner unless a newer mount in the same
 // window has already superseded owner. A zero owner starts detached. Use one
-// active mount per owner in a window.
+// active mount per owner in a window. Keys that cannot be compared or do
+// not equal themselves are ignored.
 func Bind[T comparable](owner T, retire func(T)) *Binding[T] {
 	b := newBinding[T](ui.Current())
 	b.Set(owner, retire)

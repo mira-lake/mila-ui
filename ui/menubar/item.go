@@ -6,6 +6,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
 	menupkg "github.com/mira-lake/mila-ui/ui/menu"
@@ -14,8 +15,11 @@ import (
 
 func (b *menuBarState) mountTrigger(rowKey string) {
 	readMenu := ui.NewMemoFunc(func() *MenuBarMenu {
-		menu := b.snapMemo.Get().byKey[rowKey]
-		return &menu
+		sn := b.snapMemo.Get()
+		if i, ok := sn.byKey[rowKey]; ok {
+			return &sn.menus[i]
+		}
+		return &MenuBarMenu{Disabled: true}
 	}, nil)
 	menuID := readMenu.Peek().ID
 	itemDisabled := ui.NewMemo(func() bool {
@@ -25,10 +29,17 @@ func (b *menuBarState) mountTrigger(rowKey string) {
 		return itemDisabled.Get() || b.barDisabled.Get()
 	})
 
-	initOpen := menuID != "" && !b.syncUnavailable() && b.activeOpenID.Peek() == menuID && !itemDisabled.Peek()
+	initOpen := menuID != "" && !b.blockedSync() && b.activeOpenID.Peek() == menuID && !itemDisabled.Peek()
 	itemOpenSig := ui.NewSignal(initOpen).OwnedWrite()
 	parts := ui.MenuBase(itemOpenSig)
 	trigger := parts.Trigger
+	// A resize or a label edit can clip the native return target.
+	shown := trigger.InView(ui.InViewOptions{})
+	ui.Watch(func() bool { return (itemOpenSig.Get() || trigger.Focused()) && !shown.Get() }, func(clipped, _ bool) {
+		if clipped && b.gate.Peek().CanAct() {
+			trigger.ScrollIntoView(ui.ScrollIntoViewOptions{})
+		}
+	})
 
 	entry := &triggerEntry{parts: parts, openSig: itemOpenSig}
 	b.slots[rowKey] = entry
@@ -153,10 +164,9 @@ func (b *menuBarState) mountTrigger(rowKey string) {
 			b.hoverSwitchGen++
 			gen := b.hoverSwitchGen
 			srcMenu := cur
-			srcOpenGen := b.openGen
 			c.Post(func() {
 				if !b.alive || !trigger.Valid() || b.slots[rowKey] != entry || !hoveredSig.Peek() ||
-					gen != b.hoverSwitchGen || srcOpenGen != b.openGen || b.syncUnavailable() || itemDisabled.Peek() {
+					gen != b.hoverSwitchGen || b.syncUnavailable() || itemDisabled.Peek() {
 					return
 				}
 				if curNow := b.activeOpenID.Peek(); curNow != "" && curNow == srcMenu && curNow != menuID {
@@ -175,7 +185,7 @@ func (b *menuBarState) mountTrigger(rowKey string) {
 			return
 		}
 		if open {
-			if blockOpen || b.syncUnavailable() || itemDisabled.Peek() {
+			if blockOpen || b.blockedSync() || !b.gate.Peek().CanAnimate() || itemDisabled.Peek() {
 				blockOpen = false
 				b.syncing = true
 				itemOpenSig.Set(false)
@@ -193,7 +203,6 @@ func (b *menuBarState) mountTrigger(rowKey string) {
 				}
 			}
 			b.hoverSwitchGen++
-			b.openGen++
 			b.syncing = true
 			b.keyboardReturn.Set("")
 			b.slots.closeExcept(rowKey)
@@ -203,7 +212,6 @@ func (b *menuBarState) mountTrigger(rowKey string) {
 			return
 		}
 		b.hoverSwitchGen++
-		b.openGen++
 		b.quietPointer.Set(true)
 		if b.openID.Peek() == menuID {
 			b.syncing = true
@@ -241,22 +249,14 @@ func (b *menuBarState) mountTriggerPopup(
 
 	var secondarySteal, blockAction bool
 	hasAction := b.opts.OnAction != nil
-	readGroups := func() []menupkg.MenuGroup {
+	readGroups := readers.MemoFunc(func() []menupkg.MenuGroup {
 		m := readMenu.Get()
 		groups, _ := projectMenuLevel(m.Groups, hasAction, nil)
 		return groups
-	}
+	}, sameFlatGroups).Get
 	readChildren := func(group, row int) ([]menupkg.MenuGroup, overlay.SubmenuSource[menupkg.MenuGroup]) {
 		root := readMenu.Peek().Groups
-		if group < 0 || group >= len(root) || row < 0 || row >= len(root[group].Items) {
-			return nil, nil
-		}
-		child := root[group].Items[row].Children
-		anc := pushGroupAncestor(nil, root)
-		if len(child) == 0 || hasGroupAncestor(anc, child) {
-			return nil, nil
-		}
-		return projectMenuLevel(child, hasAction, anc)
+		return projectChild(root, group, row, hasAction, pushGroupAncestor(nil, root))
 	}
 
 	opts := menupkg.Options{
@@ -313,7 +313,6 @@ func (b *menuBarState) mountTriggerPopup(
 			}
 			if k.Key == ui.KeyEscape {
 				b.hoverSwitchGen++
-				b.openGen++
 				b.keyboardReturn.Set(menuID)
 				b.quietPointer.Set(true)
 				return false

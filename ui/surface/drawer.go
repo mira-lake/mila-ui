@@ -80,9 +80,8 @@ func Drawer(open *ui.Signal[bool], o DrawerOptions, body, actions func(), scroll
 
 	c := ui.Current()
 	winSize := c.Size()
-	winHidden := c.WindowHidden()
-	winActive := c.WindowActive()
 	tokens, ownerDis := observeOwner(owner)
+	gate := ownerDis.gate
 	dirReader := mount.WatchDirection(c, owner)
 	reduced := motion.Reduced()
 
@@ -96,7 +95,7 @@ func Drawer(open *ui.Signal[bool], o DrawerOptions, body, actions func(), scroll
 		return !disabledAtInput.Peek() && !ownerDis.Peek()
 	}
 	immediatePeek := func() bool {
-		return reduced.Peek() || winHidden.Peek() || !winActive.Peek() || !availablePeek()
+		return reduced.Peek() || !gate.Peek().CanAnimate() || !availablePeek()
 	}
 
 	initOpen := open.Peek() && availablePeek()
@@ -161,13 +160,11 @@ func Drawer(open *ui.Signal[bool], o DrawerOptions, body, actions func(), scroll
 		if reduced.Get() {
 			bits |= 2
 		}
-		if winHidden.Get() {
+		a := gate.Get()
+		if !a.CanAnimate() {
 			bits |= 4
 		}
-		if !winActive.Get() {
-			bits |= 8
-		}
-		if ownerDis.Get() {
+		if a.Disabled {
 			bits |= 16
 		}
 		return bits
@@ -181,7 +178,7 @@ func Drawer(open *ui.Signal[bool], o DrawerOptions, body, actions func(), scroll
 		}
 		wantOpen := next&1 != 0
 		ownerDisabled := next&16 != 0
-		immediate := next&(2|4|8|16) != 0
+		immediate := next&(2|4|16) != 0
 
 		if ownerDisabled {
 			paintutil.Snap(anim, 0)
@@ -237,24 +234,7 @@ func Drawer(open *ui.Signal[bool], o DrawerOptions, body, actions func(), scroll
 	}
 
 	ui.DialogBase(presence.Signal(), func(back, panel ui.Element) {
-		disabledAtInput.Set(false)
-		mount.ObserveInput(back, func(ev ui.InputEvent) {
-			switch ev.Kind {
-			case ui.InputKeyDown, ui.InputKeyUp, ui.InputPointerDown, ui.InputPointerUp:
-				if ownerDis.Peek() {
-					disabledAtInput.Set(true)
-					c.Post(func() {
-						if !*alive {
-							return
-						}
-						disabledAtInput.Set(false)
-						if open.Peek() && !ownerDis.Peek() {
-							presence.Set(true)
-						}
-					})
-				}
-			}
-		})
+		guardInput(back, open, disabledAtInput, alive, presence, func() bool { return ownerDis.Peek() })
 		mount.MirrorDirection(back, dirReader)
 		back.Style(s.Justify(s.Start), s.Align(backAlign))
 

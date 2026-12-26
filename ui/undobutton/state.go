@@ -38,7 +38,10 @@ const (
 	Succeeded
 	// Failed displays a failed receipt; activation starts a fresh window.
 	Failed
+	phaseCount
 )
+
+type undoLabels [phaseCount]string
 
 // State retains one button's state with its original object and window.
 // The zero value is ready. Do not copy an active state or share it between
@@ -114,6 +117,10 @@ func (st *State) Complete(ticket uint64, err error) bool {
 	if st == nil || st.phase != Committing || ticket == 0 || st.ticket != ticket {
 		return false
 	}
+	if st.mount == nil || !st.mount.button.Valid() {
+		st.detachMount()
+		return false
+	}
 	st.phase = Succeeded
 	if err != nil {
 		st.phase = Failed
@@ -155,6 +162,7 @@ func (st *State) detachMount() {
 }
 
 type undoButtonMount struct {
+	button            ui.Element
 	state             *State
 	announcedPhase    Phase
 	drain             hold.RetractTracker

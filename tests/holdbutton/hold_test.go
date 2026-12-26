@@ -505,3 +505,20 @@ func BenchmarkHoldButtonRefresh(b *testing.B) {
 		tt.Frame()
 	}
 }
+
+func TestHoldNeverVisibleKeyboard(t *testing.T) {
+	confirmed := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Padding(20)).Children(func() {
+			holdbutton.Button(confirmed, "Hold", holdbutton.Options{OnConfirm: func() { t.Error("offscreen hold") }})
+		})
+	}, testkit.WithSize(320, 5))
+	h.SettleFrames(3)
+	h.Key(0, ui.KeyTab)
+	h.KeyPress(0, ui.KeySpace)
+	h.Advance(2 * time.Second)
+	h.KeyRelease(0, ui.KeySpace)
+	if confirmed.Peek() {
+		t.Fatal("offscreen confirmation")
+	}
+}

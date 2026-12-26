@@ -17,7 +17,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// MenuBarMenu is a named top-level menu. IDs are stable and unique in the bar;
+// MenuBarMenu is a named top-level menu. IDs are nonempty, stable and unique in the bar;
 // Groups use the same entries, icons, checks and submenus as DropdownMenu.
 type MenuBarMenu struct {
 	// ID uniquely identifies this top-level menu in the bar and matches the openID signal value.
@@ -54,7 +54,7 @@ type Options struct {
 type menuSnapshot struct {
 	menus []MenuBarMenu
 	keys  []string
-	byKey map[string]MenuBarMenu
+	byKey map[string]int
 	byID  map[string]int
 }
 
@@ -112,33 +112,32 @@ func bindMenuBar(openID *ui.Signal[string], menus readers.List[MenuBarMenu], o O
 }
 
 type menuBarState struct {
-	c              weak.Pointer[ui.Context]
-	openID         *ui.Signal[string]
-	opts           Options
-	bar            ui.Element
-	disProbe       ui.Element
-	tokens         ui.Reader[*theme.Tokens]
-	barDisabled    ui.Reader[bool]
-	winHidden      ui.Reader[bool]
-	barInView      ui.Reader[bool]
+	c           weak.Pointer[ui.Context]
+	openID      *ui.Signal[string]
+	opts        Options
+	bar         ui.Element
+	disProbe    ui.Element
+	tokens      ui.Reader[*theme.Tokens]
+	barDisabled ui.Reader[bool]
+
+	gate           *overlay.AvailabilityGate
 	snapMemo       *ui.Memo[*menuSnapshot]
 	activeOpenID   *ui.Memo[string]
 	quietPointer   *ui.Signal[bool]
 	keyboardReturn *ui.Signal[string]
 	slots          triggerSlots
 
-	alive          bool
-	seenInView     bool
+	alive bool
+
 	syncing        bool
 	hasPtr         bool
 	lastPtrX       float32
 	lastPtrY       float32
 	hoverSwitchGen uint64
-	openGen        uint64
 }
 
 func (b *menuBarState) blockedSync() bool {
-	if !b.alive || !b.bar.Valid() || b.winHidden.Peek() {
+	if !b.alive || !b.bar.Valid() {
 		return true
 	}
 	ui.Flush()
@@ -149,7 +148,7 @@ func (b *menuBarState) blockedSync() bool {
 }
 
 func (b *menuBarState) syncUnavailable() bool {
-	return b.blockedSync() || (b.seenInView && !b.barInView.Peek())
+	return b.blockedSync() || !b.gate.Peek().CanAct()
 }
 
 func (b *menuBarState) recordPointerMove(wx, wy float32) bool {
@@ -191,14 +190,17 @@ func (b *menuBarState) switchToMenu(targetID string, quiet bool) {
 	defer func() { b.syncing = false }()
 
 	b.hoverSwitchGen++
-	b.openGen++
 	if quiet {
 		b.quietPointer.Set(true)
 	}
 	b.keyboardReturn.Set("")
 	b.slots.closeExcept(targetKey)
-	b.setHostOpen(targetID)
 	entry.focusAndReveal()
+	if !ui.Untrack(entry.parts.Trigger.Focused) {
+		b.retireOpen()
+		return
+	}
+	b.setHostOpen(targetID)
 	if !entry.openSig.Peek() {
 		entry.openSig.Set(true)
 	}
@@ -223,8 +225,7 @@ func mountMenuBar(c *ui.Context, openID *ui.Signal[string], readMenus func() []M
 		return disSize.Get().Width > 0
 	})
 
-	winHidden := c.WindowHidden()
-	barInView := bar.InView(ui.InViewOptions{})
+	gate := overlay.TrackAvailability(bar, barDisabled, nil)
 
 	b := &menuBarState{
 		c:              weak.Make(c),
@@ -234,8 +235,7 @@ func mountMenuBar(c *ui.Context, openID *ui.Signal[string], readMenus func() []M
 		disProbe:       disProbe,
 		tokens:         tokens,
 		barDisabled:    barDisabled,
-		winHidden:      winHidden,
-		barInView:      barInView,
+		gate:           gate,
 		quietPointer:   ui.NewSignal(false).OwnedWrite(),
 		keyboardReturn: ui.NewSignal("").OwnedWrite(),
 		slots:          triggerSlots{},
@@ -243,14 +243,8 @@ func mountMenuBar(c *ui.Context, openID *ui.Signal[string], readMenus func() []M
 	}
 
 	unavailable := ui.NewMemo(func() bool {
-		iv := barInView.Get()
-		if iv {
-			b.seenInView = true
-		}
-		if winHidden.Get() || barDisabled.Get() {
-			return true
-		}
-		return b.seenInView && !iv
+		// A controlled initial opening can mount before the first layout.
+		return !gate.Get().CanAnimate()
 	})
 
 	b.snapMemo = ui.NewMemoFunc(func() *menuSnapshot {
@@ -259,21 +253,19 @@ func mountMenuBar(c *ui.Context, openID *ui.Signal[string], readMenus func() []M
 			return &menuSnapshot{}
 		}
 		keys := make([]string, len(list))
-		byKey := make(map[string]MenuBarMenu, len(list))
+		byKey := make(map[string]int, len(list))
 		byID := make(map[string]int, len(list))
-		counts := make(map[string]int, len(list))
 		for i, m := range list {
-			n := counts[m.ID]
-			counts[m.ID] = n + 1
-			k := m.ID
-			if k == "" || n > 0 {
-				k = m.ID + "\x00" + strconv.Itoa(n)
-			}
-			keys[i] = k
-			byKey[k] = m
-			if _, exists := byID[m.ID]; !exists {
+			k := ":" + m.ID
+			if _, duplicate := byID[m.ID]; duplicate || m.ID == "" {
+				// Invalid rows stay visible but cannot own the controlled popup.
+				list[i].Disabled = true
+				k = "!" + strconv.Itoa(i) + ":" + m.ID
+			} else {
 				byID[m.ID] = i
 			}
+			keys[i] = k
+			byKey[k] = i
 		}
 		return &menuSnapshot{menus: list, keys: keys, byKey: byKey, byID: byID}
 	}, nil)
@@ -293,7 +285,6 @@ func mountMenuBar(c *ui.Context, openID *ui.Signal[string], readMenus func() []M
 		b.alive = false
 		b.c = weak.Pointer[ui.Context]{}
 		b.hoverSwitchGen++
-		b.openGen++
 		b.retireOpen()
 		b.bar = ui.Element{}
 		b.disProbe = ui.Element{}
@@ -316,9 +307,8 @@ func mountMenuBar(c *ui.Context, openID *ui.Signal[string], readMenus func() []M
 		if !b.alive || b.syncing {
 			return
 		}
-		if unavailable.Peek() && b.syncUnavailable() {
+		if unavailable.Peek() {
 			b.hoverSwitchGen++
-			b.openGen++
 			b.keyboardReturn.Set("")
 			b.syncing = true
 			b.slots.closeExcept("")
@@ -328,7 +318,7 @@ func mountMenuBar(c *ui.Context, openID *ui.Signal[string], readMenus func() []M
 		}
 		sn := b.snapMemo.Peek()
 		want, wantKey := "", ""
-		if !b.syncUnavailable() {
+		if !b.blockedSync() {
 			if id := openID.Peek(); id != "" {
 				wantKey = sn.enabledKey(id)
 				if wantKey != "" {
@@ -353,7 +343,6 @@ func mountMenuBar(c *ui.Context, openID *ui.Signal[string], readMenus func() []M
 		}
 		if changed {
 			b.hoverSwitchGen++
-			b.openGen++
 		}
 		b.syncing = false
 	})
@@ -365,6 +354,11 @@ func mountMenuBar(c *ui.Context, openID *ui.Signal[string], readMenus func() []M
 				b.hoverSwitchGen++
 				b.keyboardReturn.Set("")
 				b.quietPointer.Set(false)
+			}
+		})
+		itemsRow.OnHover(func(in bool) {
+			if !in {
+				b.hasPtr = false
 			}
 		})
 		itemsRow.OnPointerMove(func(lx, ly float32) {

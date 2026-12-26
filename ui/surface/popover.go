@@ -152,7 +152,8 @@ func PopoverWith(anchor ui.Element, open *ui.Signal[bool], o PopoverOptions, bod
 		anchorSrc = ui.NewSignal(anchor)
 	}
 
-	owner := paintutil.InertOwner()
+	// The declaration can share a scroller with an anchor far from its origin.
+	owner := paintutil.InertOwner().Style(paintutil.ProbeStyle, s.Size(s.Auto))
 	tokens, ownerDis := observeOwner(owner)
 	dirReader := mount.WatchDirection(c, owner)
 	// Pass ownerDis so leaf anchors (ui.Text/ui.Link) have a verified ancestor
@@ -160,60 +161,39 @@ func PopoverWith(anchor ui.Element, open *ui.Signal[bool], o PopoverOptions, bod
 	// disabled state as well.
 	layout := overlay.WatchAnchorLayoutWith(anchorSrc, ownerDis)
 
-	alive := mount.Alive()
-
-	anchorReady := ui.NewMemo(func() bool {
-		if ownerDis.Get() {
-			return false
-		}
-		el := anchorSrc.Get()
-		if !el.Valid() {
-			return false
-		}
-		if !layout.Ready().Get() {
-			return false
-		}
-		return el.InView(ui.InViewOptions{}).Get()
-	})
-
-	// Initial availability: if open is already true on Frame 1 before the first
-	// layout/InView cycle commits, mount immediately when anchor is valid so
-	// initial-open popovers appear on Frame 1 without waiting a frame. Verify
-	// availability after Frame 1 completes so initially disabled/hidden anchors
-	// close cleanly without mutating host open.
-	seenReadySig := ui.NewSignal(false).OwnedWrite()
-	readers.WatchBool(anchorReady.Get, func(rdy, _ bool) {
-		if *alive && rdy && !seenReadySig.Peek() {
-			seenReadySig.Set(true)
-		}
-	})
-
-	available := func() bool {
-		if ownerDis.Get() {
-			return false
-		}
-		el := anchorSrc.Get()
-		if !el.Valid() {
-			return false
-		}
-		rdy := anchorReady.Get()
-		return rdy || !seenReadySig.Get()
-	}
-
-	presence := overlay.NewPresence(open, available, o.OnDismiss)
-
+	// A reactive anchor can live outside the subtree that owns the popup.
+	ownerGate := ownerDis.gate
+	initial := anchorSrc.Peek()
+	preopen := open.Peek()
 	mountPopover := func(el ui.Element) {
 		if !el.Valid() {
 			return
 		}
-		ui.PopoverBase(el, presence.Signal(), func(panel ui.Element) {
-			if !seenReadySig.Peek() {
-				mount.AfterFirstLayout(func() {
-					if *alive && !seenReadySig.Peek() {
-						seenReadySig.Set(true)
-					}
-				})
+		alive := mount.Alive()
+		gate := overlay.TrackAvailability(el, ownerDis, nil)
+		probe := paintutil.DisabledProbe(el)
+		ui.OnCleanup(func() {
+			probe.Remove()
+			if hasAnchorReader && el.Valid() && anchorSrc.Peek() != el {
+				el.Expanded(false)
 			}
+		})
+		blocked := ui.NewSignal(false).OwnedWrite()
+		available := func() bool {
+			a := gate.Get()
+			if blocked.Get() || !ownerGate.Get().CanAnimate() || !a.CanAnimate() || anchorSrc.Get() != el || mount.DisabledSync(el, probe) {
+				return false
+			}
+			return layout.Ready().Get() && a.InView || preopen && el == initial && a.BeforeLayout
+		}
+		presence := overlay.NewPresence(open, available, o.OnDismiss)
+		if hasAnchorReader {
+			el.Expanded(presence.Signal())
+		}
+		buildPanel := func(panel ui.Element) {
+			guardInput(panel, open, blocked, alive, presence, func() bool {
+				return anchorSrc.Peek() != el || !ownerGate.Peek().CanAct() || !gate.Peek().CanAct() || mount.DisabledSync(el, probe)
+			})
 			mount.MirrorDirection(panel, dirReader)
 			if o.Role != 0 {
 				panel.Role(o.Role)
@@ -307,7 +287,9 @@ func PopoverWith(anchor ui.Element, open *ui.Signal[bool], o PopoverOptions, bod
 					body()
 				}
 			})
-		}, popoverNativePlacement(o.Placement))
+		}
+		// Hiding the native layer's origin mutes its input before layout.
+		el.Children(func() { ui.PopoverBase(el, presence.Signal(), buildPanel, popoverNativePlacement(o.Placement)) })
 	}
 
 	if hasAnchorReader {
@@ -333,18 +315,14 @@ type popoverGeom struct {
 }
 
 func popoverNativePlacement(placement Placement) ui.Placement {
-	switch placement {
-	case PlacementBelowStart:
-		return ui.Placement{Side: ui.SideBottom, Align: s.Start, Offset: popoverGap, EdgeMargin: popoverEdge}
-	case PlacementBelowEnd:
-		return ui.Placement{Side: ui.SideBottom, Align: s.End, Offset: popoverGap, EdgeMargin: popoverEdge}
-	case PlacementAboveStart:
-		return ui.Placement{Side: ui.SideTop, Align: s.Start, Offset: popoverAboveGap, EdgeMargin: popoverEdge}
-	case PlacementAboveEnd:
-		return ui.Placement{Side: ui.SideTop, Align: s.End, Offset: popoverAboveGap, EdgeMargin: popoverEdge}
-	default:
-		return ui.Placement{Side: ui.SideBottom, Align: s.Start, Offset: popoverGap, EdgeMargin: popoverEdge}
+	place := ui.Placement{Side: ui.SideBottom, Align: s.Start, Offset: popoverGap, EdgeMargin: popoverEdge}
+	if placement == PlacementAboveStart || placement == PlacementAboveEnd {
+		place.Side, place.Offset = ui.SideTop, popoverAboveGap
 	}
+	if placement == PlacementBelowEnd || placement == PlacementAboveEnd {
+		place.Align = s.End
+	}
+	return place
 }
 
 func popoverRoom(h float32, r ui.Rect, placement Placement, maxHeight, edge float32) float32 {

@@ -2,6 +2,7 @@ package navrow
 
 import (
 	"image/color"
+	"math"
 	"testing"
 
 	s "github.com/egoist/mygo/style"
@@ -392,6 +393,20 @@ func TestRowActionTabSkipsUnfocusableDisabledOrHiddenAction(t *testing.T) {
 	if !tt.Focused("NavItem") {
 		t.Fatal("Shift+Tab from InlineAct did not return to NavItem")
 	}
+	tt.Key(0, ui.KeyTab)
+	rowDis.Set(true)
+	if tt.Focused("InlineAct") {
+		t.Fatal("disabled action retained focus")
+	}
+	// Native disablement clears focus, so reverse traversal starts at the end.
+	tt.Key(ui.Shift, ui.KeyTab)
+	if !tt.Focused("After") {
+		t.Fatal("failed to resume traversal")
+	}
+	tt.Key(ui.Shift, ui.KeyTab)
+	if !tt.Focused("Before") {
+		t.Fatalf("disabled row focus: after=%v row=%v action=%v", tt.Focused("After"), tt.Focused("NavItem"), tt.Focused("InlineAct"))
+	}
 }
 
 func TestRowActionReleaseGuardAncestorDisabledAndFocusShift(t *testing.T) {
@@ -601,5 +616,49 @@ func TestRowRetainsScopedSelectionWhenDimmingChanges(t *testing.T) {
 	tt.Frame()
 	if got := tt.Image().RGBAAt(40, 16); got != base {
 		t.Fatalf("row lost selected color after dimming adjustment: %v -> %v", base, got)
+	}
+}
+
+func TestReverseTabAfterLastActionRemoved(t *testing.T) {
+	ui.TakeTurn(t)
+	show := ui.NewSignal(true)
+	tt := ui.NewTester(func() {
+		ui.Column().Children(func() {
+			ui.Button("Start")
+			ui.Column().FocusGroup(ui.Vertical).Children(func() {
+				row := ui.Row().Focusable().Label("Row")
+				row.Children(func() {
+					StyleRowAction(row, ui.Button("First"), true)
+					ui.Show(show, func() { StyleRowAction(row, ui.Button("Last"), true) })
+				})
+			})
+			ui.Button("After")
+		})
+	}, 320, 200)
+	defer tt.Close()
+	for _, label := range []string{"Start", "Row", "First", "Last", "After"} {
+		tt.Key(0, ui.KeyTab)
+		if !tt.Focused(label) {
+			t.Fatal(label)
+		}
+	}
+	show.Set(false)
+	tt.Frame()
+	tt.Key(ui.Shift, ui.KeyTab)
+	tt.Frame()
+	if !tt.Focused("First") {
+		t.Fatal("missed surviving action")
+	}
+}
+
+func TestNonfiniteIndent(t *testing.T) {
+	ui.TakeTurn(t)
+	var child ui.Element
+	tt := ui.NewTester(func() {
+		StyleIndented(ui.Row(), float32(math.NaN()), false).Children(func() { child = ui.Text("Item") })
+	}, 300, 80)
+	defer tt.Close()
+	if !(child.LayoutBounds().W > 0) {
+		t.Fatal(child.LayoutBounds())
 	}
 }

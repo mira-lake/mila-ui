@@ -108,6 +108,7 @@ type filterEnv struct {
 	rootSize       ui.Reader[ui.Size]
 	readNarrow     func() bool
 	readCascade    func() bool
+	gate           *overlay.AvailabilityGate
 	readHidden     func() bool
 
 	condsSnap      []Condition
@@ -218,7 +219,7 @@ func (env *filterEnv) handleDismiss() {
 		env.bumpData()
 	}
 	if wasOpen {
-		env.closeMenu(true, !env.isAddDisabledNow() && !ui.Untrack(env.readHidden))
+		env.closeMenu(true, !env.isAddDisabledNow() && env.gate.Peek().CanAct())
 	}
 }
 
@@ -240,7 +241,7 @@ func (env *filterEnv) closeMenu(discard, returnFocus bool) {
 		env.s.core.ReleaseMenuRows()
 	}
 	env.openSig.Set(false)
-	if returnFocus && !env.isAddDisabledNow() && !ui.Untrack(env.readHidden) {
+	if returnFocus && !env.isAddDisabledNow() && env.gate.Peek().CanAct() {
 		if add := env.addSlot.Peek(); add.Valid() {
 			add.Focus()
 		}
@@ -254,7 +255,7 @@ func (env *filterEnv) dismissToAdd() {
 	env.suppressExitSig.Set(false)
 	env.s.core.DismissToAdd()
 	env.openSig.Set(false)
-	if !env.isAddDisabledNow() && !ui.Untrack(env.readHidden) {
+	if !env.isAddDisabledNow() && env.gate.Peek().CanAct() {
 		if add := env.addSlot.Peek(); add.Valid() {
 			add.Focus()
 		}
@@ -262,7 +263,7 @@ func (env *filterEnv) dismissToAdd() {
 }
 
 func (env *filterEnv) openClickMenu(last bool) {
-	if env.isAddDisabledNow() || ui.Untrack(env.readHidden) {
+	if env.isAddDisabledNow() || !env.gate.Peek().CanAct() {
 		return
 	}
 	if !env.menuWasOpen {
@@ -283,11 +284,11 @@ func (env *filterEnv) emit(next []Condition, announcement string, focusRemove fi
 	if !env.sourceMatches(stamp) {
 		return
 	}
-	if env.onChange == nil || !env.s.core.CanEmit(stamp.epoch, env.isDisabledNow(), env.c.WindowHidden().Peek()) {
+	if env.onChange == nil || !env.s.core.CanEmit(stamp.epoch, env.isDisabledNow(), !env.gate.Peek().CanAct()) {
 		return
 	}
 	addFocusable := false
-	if !env.isAddDisabledNow() && !ui.Untrack(env.readHidden) {
+	if !env.isAddDisabledNow() && env.gate.Peek().CanAct() {
 		addEl := env.addSlot.Peek()
 		addFocusable = addEl.Valid()
 	}
@@ -308,7 +309,7 @@ func (env *filterEnv) emit(next []Condition, announcement string, focusRemove fi
 	env.onChange(next)
 	// After synchronous host adoption, apply FocusRemove if the surviving
 	// neighbor remove button is mounted; otherwise fall back to Add trigger.
-	if env.alive && !env.isDisabledNow() && !ui.Untrack(env.readHidden) {
+	if env.alive && !env.isDisabledNow() && env.gate.Peek().CanAct() {
 		if env.s.core.FocusRemove != (filtercore.ConditionKey{}) {
 			if btn, ok := env.removeBtns[env.s.core.FocusRemove]; ok && btn.Valid() {
 				btn.Focus()
@@ -377,7 +378,7 @@ func mountEditor(
 ) ui.Element {
 	c := ui.Current()
 	winSize := c.Size()
-	winHidden := c.WindowHidden()
+
 	reduced := motion.Reduced()
 
 	initCC := conditionCatalog(initConds)
@@ -434,17 +435,8 @@ func mountEditor(
 	})
 	env.readNarrow = narrowMemo.Get
 
-	// Track visibility / hidden state via WindowHidden + root InView.
-	rootInView := root.InView(ui.InViewOptions{})
-	seenInView := rootInView.Peek()
-	hiddenMemo := ui.NewMemo(func() bool {
-		iv := rootInView.Get()
-		if iv {
-			seenInView = true
-		}
-		return winHidden.Get() || (seenInView && !iv)
-	})
-	env.readHidden = hiddenMemo.Get
+	env.gate = overlay.TrackAvailability(root, env.effectiveDisabled, nil)
+	env.readHidden = func() bool { return !env.gate.Get().CanAct() }
 
 	// Effective menu style switches between CascadingMenu (>= 800 DIP) and ClickMenu (< 800 DIP).
 	cascadeMemo := ui.NewMemo(func() bool {
@@ -501,7 +493,7 @@ func mountEditor(
 				if !env.alive || env.menuSessionGen != sess || env.openSig.Peek() {
 					return
 				}
-				if !env.isAddDisabledNow() && !ui.Untrack(env.readHidden) {
+				if !env.isAddDisabledNow() && env.gate.Peek().CanAct() {
 					if addEl := env.addSlot.Peek(); addEl.Valid() && addEl != oldAdd {
 						addEl.Focus()
 					}
@@ -611,14 +603,14 @@ func mountEditor(
 			env.condsSnap = cloneConditions(nextConds)
 
 			if wasOpen {
-				env.closeMenu(true, sourceChanged && !env.isAddDisabledNow() && !ui.Untrack(env.readHidden))
+				env.closeMenu(true, sourceChanged && !env.isAddDisabledNow() && env.gate.Peek().CanAct())
 			}
 
 			env.bumpData()
 
 			// Focus recovery after chips/Clear update synchronously above.
 			addDisabled := env.isAddDisabledNow()
-			hidden := ui.Untrack(env.readHidden)
+			hidden := !env.gate.Peek().CanAct()
 			if sourceChanged || addDisabled || hidden {
 				env.s.core.FocusRemove = filtercore.ConditionKey{}
 				return
@@ -759,7 +751,7 @@ func mountEditor(
 					return func() bool { return env.sourceMatches(stamp) }
 				})
 				add.OnClick(func() {
-					if addBlocked() || len(env.fieldsSnap) == 0 || ui.Untrack(env.readHidden) {
+					if addBlocked() || len(env.fieldsSnap) == 0 || !env.gate.Peek().CanAct() {
 						return
 					}
 					if env.openSig.Peek() {
@@ -769,7 +761,7 @@ func mountEditor(
 					}
 				})
 				add.OnKey(func(ev ui.KeyEvent) bool {
-					if ev.Mods != 0 || !ui.Untrack(add.Focused) || len(env.fieldsSnap) == 0 || ui.Untrack(env.readHidden) {
+					if ev.Mods != 0 || !ui.Untrack(add.Focused) || len(env.fieldsSnap) == 0 || !env.gate.Peek().CanAct() {
 						return false
 					}
 					switch ev.Key {

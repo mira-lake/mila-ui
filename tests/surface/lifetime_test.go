@@ -215,36 +215,49 @@ func TestModalRejectsNaNWidth(t *testing.T) {
 }
 
 func TestPopoverTracksTransformWithoutMovingItsLeadingEdge(t *testing.T) {
-	open := ui.NewSignal(true)
-	scale := ui.NewSignal(float32(1))
-	tt := testkit.New(t, func() {
-		ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(24)).Children(func() {
-			anchor := ui.Button("Trigger").Style(
-				s.Width(90),
-				s.Dynamic(func() s.Attr {
-					return s.Pose(s.Transform{ScaleX: scale.Get(), ScaleY: 1, OriginX: s.Frac(0), OriginY: s.Frac(0)})
-				}),
-			)
-			surface.PopoverWith(anchor, open, surface.PopoverOptions{
-				Placement: surface.PlacementBelowStart, MatchAnchorWidth: true,
-			}, func() { ui.Button("Action") })
-		})
-	}, testkit.WithSize(600, 400))
+	for _, kind := range []string{"button", "text", "link"} {
+		t.Run(kind, func(t *testing.T) {
+			open := ui.NewSignal(true)
+			scale := ui.NewSignal(float32(1))
+			tt := testkit.New(t, func() {
+				ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(24)).Children(func() {
+					var anchor ui.Element
+					switch kind {
+					case "button":
+						anchor = ui.Button("Trigger")
+					case "text":
+						anchor = ui.Text("Trigger")
+					case "link":
+						anchor = ui.Link("Trigger", "")
+					}
+					anchor.Style(
+						s.Width(90),
+						s.Dynamic(func() s.Attr {
+							return s.Pose(s.Transform{ScaleX: scale.Get(), ScaleY: 1, OriginX: s.Frac(0), OriginY: s.Frac(0)})
+						}),
+					)
+					surface.PopoverWith(anchor, open, surface.PopoverOptions{
+						Placement: surface.PlacementBelowStart, MatchAnchorWidth: true,
+					}, func() { ui.Button("Action") })
+				})
+			}, testkit.WithSize(600, 400))
 
-	tt.SettleFrames(2)
-	before := tt.MustAccessByRole(ui.RolePopup, "")
-	if before.Bounds.W != 90 {
-		t.Fatalf("initial popover width: %+v", before.Bounds)
-	}
-	scale.Set(2)
-	tt.SettleFrames(2)
-	after := tt.MustAccessByRole(ui.RolePopup, "")
-	if after.Bounds.W != 180 || after.Bounds.X != before.Bounds.X {
-		t.Fatalf("popover did not match the scaled trigger: before=%+v after=%+v", before.Bounds, after.Bounds)
-	}
-	tt.Advance(time.Second)
-	if tt.FrameRequested() || tt.Animating() {
-		t.Fatal("stationary scaled anchor kept scheduling frames")
+			tt.SettleFrames(2)
+			before := tt.MustAccessByRole(ui.RolePopup, "")
+			if before.Bounds.W != 90 {
+				t.Fatalf("initial popover width: %+v", before.Bounds)
+			}
+			scale.Set(2)
+			tt.SettleFrames(2)
+			after := tt.MustAccessByRole(ui.RolePopup, "")
+			if after.Bounds.W != 180 || after.Bounds.X != before.Bounds.X {
+				t.Fatalf("popover did not match the scaled trigger: before=%+v after=%+v", before.Bounds, after.Bounds)
+			}
+			tt.Advance(time.Second)
+			if tt.FrameRequested() || tt.Animating() {
+				t.Fatal("stationary scaled anchor kept scheduling frames")
+			}
+		})
 	}
 }
 
@@ -329,4 +342,153 @@ func TestDrawerExitDoesNotFollowReplacementOpenState(t *testing.T) {
 	if tt.HasText("Settings") || !first.Peek() || second.Peek() {
 		t.Fatal("replacing the model kept the outgoing drawer active or changed host state")
 	}
+}
+
+func TestPopoverInputAfterAnchorLoss(t *testing.T) {
+	for _, mode := range []string{"owner", "disabled", "hidden"} {
+		for _, key := range []string{"press", "enter", "escape"} {
+			t.Run(mode+"/"+key, func(t *testing.T) {
+				open := ui.NewSignal(true)
+				block := ui.NewSignal(false)
+				clicks, dismiss := 0, 0
+				tt := testkit.New(t, func() {
+					owner := ui.Column()
+					if mode == "owner" {
+						owner.Disabled(block)
+					}
+					owner.Children(func() {
+						a := ui.Button("Trigger")
+						if mode == "disabled" {
+							a.Disabled(block)
+						}
+						if mode == "hidden" {
+							a.Hidden(block)
+						}
+						surface.PopoverWith(a, open, surface.PopoverOptions{NoScroll: key == "enter", OnDismiss: func() { dismiss++ }}, func() {
+							ui.Button("Action").AutoFocus().OnClick(func() { clicks++ })
+						})
+					})
+				}, testkit.WithSize(800, 500), testkit.WithReduceMotion(true))
+				tt.SettleFrames(4)
+				r := tt.MustFind("Action")
+				p := ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}
+				if key == "press" {
+					tt.Press(p, 0)
+				}
+				block.Set(true)
+				switch key {
+				case "press":
+					tt.Release(p)
+				case "enter":
+					tt.Key(0, ui.KeyEnter)
+				case "escape":
+					tt.Key(0, ui.KeyEscape)
+				}
+				tt.SettleFrames(4)
+				if clicks != 0 || dismiss != 0 || !open.Peek() || tt.HasText("Action") {
+					t.Fatalf("clicks=%d dismiss=%d open=%v", clicks, dismiss, open.Peek())
+				}
+				block.Set(false)
+				tt.SettleFrames(5)
+				tt.MustClick("Action")
+				if clicks != 1 {
+					t.Fatal("did not recover")
+				}
+			})
+		}
+	}
+}
+
+func TestPopoverHiddenBeforeOpen(t *testing.T) {
+	open, hide := ui.NewSignal(false), ui.NewSignal(true)
+	builds := 0
+	tt := testkit.New(t, func() {
+		surface.Popover(ui.Button("Trigger").Hidden(hide), open, func() { builds++; ui.Button("Action").AutoFocus() })
+	})
+	tt.SettleFrames(6)
+	open.Set(true)
+	tt.Frame()
+	if builds != 0 {
+		t.Fatal("built on hidden anchor")
+	}
+	hide.Set(false)
+	tt.SettleFrames(5)
+	tt.MustFind("Action")
+}
+
+func TestPopoverExpandedFollowsAnchor(t *testing.T) {
+	var a, b ui.Element
+	src := ui.NewSignal(ui.Element{})
+	tt := testkit.New(t, func() {
+		a = ui.Button("A")
+		b = ui.Button("B")
+		surface.PopoverWith(ui.Element{}, ui.NewSignal(true), surface.PopoverOptions{AnchorReader: src}, func() { ui.Text("Body") })
+	})
+	for _, el := range []ui.Element{a, b, {}, a} {
+		src.Set(el)
+		tt.SettleFrames(5)
+		if tt.MustAccessByRole(ui.RoleButton, "A").Expanded != (el == a) || tt.MustAccessByRole(ui.RoleButton, "B").Expanded != (el == b) {
+			t.Fatalf("target %d A %v B %v body %v", el.ID(), tt.MustAccessByRole(ui.RoleButton, "A").Expanded, tt.MustAccessByRole(ui.RoleButton, "B").Expanded, tt.HasText("Body"))
+		}
+	}
+}
+
+func TestSurfaceShortFooter(t *testing.T) {
+	tt := testkit.New(t, func() {
+		surface.Surface(ui.NewSignal(true), surface.Options{}, func() { surface.PanelHeader(surface.PanelHeaderOptions{Title: prop.Str("Settings")}) }, func() { ui.Text("Body") }, func() { ui.Button("Confirm").Style(s.Height(32)).OnClick(func() {}) }, nil)
+	}, testkit.WithSize(500, 120))
+	tt.MustClick("Confirm")
+	tt.Resize(500, 400)
+	tt.MustClick("Confirm")
+}
+
+func TestBannerNarrowActions(t *testing.T) {
+	const msg = "A longer message that wraps over multiple lines"
+	for _, bare := range []bool{true, false} {
+		tt := testkit.New(t, func() {
+			ui.Column().Style(s.Width(160)).Children(func() {
+				surface.Banner(surface.BannerOptions{Borderless: bare, Wrap: true, Message: prop.Str(msg), Actions: func() {
+					for _, name := range []string{"One", "Two"} {
+						ui.Button(name).Style(s.Width(100), s.NoShrink(true)).OnClick(func() {})
+					}
+				}})
+			})
+		}, testkit.WithSize(500, 500))
+		for _, name := range []string{msg, "One", "Two"} {
+			r := tt.MustFind(name)
+			if r.W <= 0 || r.X+r.W > 160 {
+				t.Errorf("bare=%v %s %v", bare, name, r)
+			}
+		}
+	}
+}
+
+func TestHeaderOmitsEmptyTitle(t *testing.T) {
+	tt := testkit.New(t, func() { surface.PanelHeader(surface.PanelHeaderOptions{OnClose: func() {}}) })
+	tt.SetLocale("en")
+	tt.Frame()
+	if _, ok := tt.Find("Show full title: "); ok {
+		t.Fatal("empty title button")
+	}
+}
+
+func TestPopoverWithSeparateHiddenOwner(t *testing.T) {
+	hidden := ui.NewSignal(false)
+	open := ui.NewSignal(true)
+	h := testkit.New(t, func() {
+		anchor := ui.Button("Trigger")
+		ui.Column().Hidden(hidden).Children(func() {
+			surface.Popover(anchor, open, func() { ui.Button("Action").OnClick(func() { t.Error("hidden owner action") }) })
+		})
+	})
+	h.SettleFrames(4)
+	h.MustFind("Action")
+	hidden.Set(true)
+	h.SettleFrames(4)
+	if h.HasText("Action") || !open.Peek() {
+		t.Fatal("popover escaped hidden owner")
+	}
+	hidden.Set(false)
+	h.SettleFrames(4)
+	h.MustFind("Action")
 }

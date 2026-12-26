@@ -57,6 +57,8 @@ func Keyed[K comparable](key func() K, build func(K)) {
 // Session mounts at most one keyed child. Unlike a positional replacement,
 // a different session starts without the retiring child's focus or editor.
 // A missing key removes the child. The key must be non-nil and comparable.
+// Use lightweight keys. The last identity is retained through absence until
+// the next distinct key or unmount so an exiting child can resume.
 func Session[K comparable](read func() (K, bool), build func(K)) {
 	var current, lastKey K
 	var active, hasLast bool
