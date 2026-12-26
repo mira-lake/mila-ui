@@ -2,6 +2,7 @@ package speechbubble_test
 
 import (
 	"fmt"
+	"image/color"
 	"strings"
 	"testing"
 	"time"
@@ -112,17 +113,24 @@ func TestBlackBubbleAndAttachmentFaces(t *testing.T) {
 		t.Fatal("missing attachment")
 	}
 	r := card.Bounds
+	tok := appearance.Tokens()
+	wantBlack := color.RGBA{0, 0, 0, 255}
+	wantHover := color.RGBA{tok.Action.SecondaryHover.R, tok.Action.SecondaryHover.G, tok.Action.SecondaryHover.B, 255}
 	for _, hover := range []bool{false, true} {
 		if hover {
 			tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 			tt.Advance(time.Second)
 		}
 		img := tt.Image()
-		for _, x := range []float32{r.X - 6, r.X + r.W - 8} {
-			p := img.RGBAAt(int(x), int(r.Y+r.H/2))
-			if p.R != 0 || p.G != 0 || p.B != 0 || p.A != 255 {
-				t.Errorf("face at x=%v, hover=%v: %v", x, hover, p)
-			}
+		if p := img.RGBAAt(int(r.X-6), int(r.Y+r.H/2)); p != wantBlack {
+			t.Errorf("bubble face hover=%v: %v, want pure black", hover, p)
+		}
+		wantCard := wantBlack
+		if hover {
+			wantCard = wantHover
+		}
+		if p := img.RGBAAt(int(r.X+r.W-8), int(r.Y+r.H/2)); p != wantCard {
+			t.Errorf("attachment face hover=%v: %v, want %v", hover, p, wantCard)
 		}
 	}
 }

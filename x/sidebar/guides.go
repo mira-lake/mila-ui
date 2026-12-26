@@ -84,28 +84,7 @@ func (v *navView) paintRow(r *navRow, item func() navItem, hover, press *ui.Sign
 			p.Fill(rect, bg, 0)
 		}
 		if tok.Traits.StrokeElevation {
-			// Keep the destination visible beneath either the row or focus outline.
-			if selected {
-				p.Fill(pr, navrow.Fill(*tok, true, hovered, pressed), tok.Radius.Control)
-			}
-			if !row.FocusVisible() {
-				var edge s.Color
-				switch {
-				case selected && pressed:
-					edge = tok.Text.Primary
-				case selected && hovered:
-					edge = tok.Text.Secondary
-				case selected:
-					edge = tok.Selection.Border
-				case pressed:
-					edge = tok.Border.Strong
-				case hovered:
-					edge = tok.Border.Subtle
-				}
-				if edge.IsSet() {
-					p.Border(pr, edge, 1, tok.Radius.Control)
-				}
-			}
+			p.Fill(pr, navrow.Fill(*tok, selected, hovered, pressed), tok.Radius.Control)
 			return
 		}
 		fill := s.Transparent
@@ -131,11 +110,15 @@ func (v *navView) paintRow(r *navRow, item func() navItem, hover, press *ui.Sign
 		tok := theme.TokensPtrFor(p.Theme())
 		if v.o.TreeGuides {
 			rect = connectedRowPillRect(rect, it.depth, v.rtl.Peek())
-		} else if tok.Traits.StrokeElevation {
+		}
+		if rect.W <= 0 {
+			return
+		}
+		if tok.Traits.StrokeElevation {
 			navrow.PaintBlack(p, rect, *tok, tok.Radius.Control, row.FocusVisible(), it.selected)
 			return
 		}
-		if row.FocusVisible() && rect.W > 0 {
+		if row.FocusVisible() {
 			navrow.PaintFocus(p, rect, *tok, tok.Radius.Control)
 		}
 	})
