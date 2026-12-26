@@ -9,6 +9,16 @@ type stageDrag struct {
 	lastX, lastY           float32
 }
 
+func (d *stageDrag) movedTo(x, y float32) bool {
+	dx, dy := x-d.startX, y-d.startY
+	return d.moved || dx*dx+dy*dy > dragMoveThresholdSq
+}
+
+func (d *stageDrag) track(x, y float32) {
+	d.moved = d.movedTo(x, y)
+	d.lastX, d.lastY = x, y
+}
+
 type stageGesture struct {
 	drag        stageDrag
 	backdropTap bool
@@ -84,12 +94,7 @@ func (s *State) DragMoveDelta(x, y float32) (dx, dy float32, panEligible bool) {
 		return 0, 0, false
 	}
 	drag := s.gesture.drag
-	moved := drag.moved
-	if !moved {
-		sx, sy := x-drag.startX, y-drag.startY
-		moved = sx*sx+sy*sy > dragMoveThresholdSq
-	}
-	if !drag.onImage && !moved {
+	if !drag.onImage && !drag.movedTo(x, y) {
 		return 0, 0, false
 	}
 	return x - drag.lastX, y - drag.lastY, true
@@ -102,13 +107,7 @@ func (s *State) TrackDragWithoutPan(x, y float32) {
 	if !s.open || !s.gesture.drag.active || !isFinite(x) || !isFinite(y) {
 		return
 	}
-	drag := &s.gesture.drag
-	dx, dy := x-drag.startX, y-drag.startY
-	if dx*dx+dy*dy > dragMoveThresholdSq {
-		drag.moved = true
-		drag.backdropEligible = false
-	}
-	drag.lastX, drag.lastY = x, y
+	s.gesture.drag.track(x, y)
 }
 
 // PointerMove advances an active drag gesture, marking movement past the tap
@@ -119,23 +118,17 @@ func (s *State) PointerMove(x, y, imgW, imgH float32, layout StageLayout) bool {
 		return false
 	}
 	drag := &s.gesture.drag
-	dx, dy := x-drag.startX, y-drag.startY
-	if dx*dx+dy*dy > dragMoveThresholdSq {
-		drag.moved = true
-		drag.backdropEligible = false
-	}
+	dx, dy := x-drag.lastX, y-drag.lastY
+	drag.track(x, y)
 	// Defer panning for presses that began on empty backdrop until movement
 	// exceeds the tap slop threshold so minor pointer jitter never pans and
 	// simultaneously dismisses the viewer.
 	if !drag.onImage && !drag.moved {
-		drag.lastX, drag.lastY = x, y
 		return false
 	}
 	// Another input can zoom or move the image while the button is held.
 	// Apply only this move to the live viewport.
-	panned := s.PanBy(x-drag.lastX, y-drag.lastY, imgW, imgH, layout, true)
-	drag.lastX, drag.lastY = x, y
-	return panned
+	return s.PanBy(dx, dy, imgW, imgH, layout, true)
 }
 
 // PointerUp finishes an active drag gesture and sets BackdropTap when the
@@ -145,15 +138,8 @@ func (s *State) PointerUp(x, y float32, canceled bool) bool {
 	if !s.gesture.drag.active {
 		return false
 	}
-	moved := s.gesture.drag.moved
-	canceled = canceled || !isFinite(x) || !isFinite(y)
-	if !moved && !canceled {
-		dx, dy := x-s.gesture.drag.startX, y-s.gesture.drag.startY
-		if dx*dx+dy*dy > dragMoveThresholdSq {
-			moved = true
-		}
-	}
-	s.gesture.backdropTap = !canceled && !moved && !s.gesture.drag.onImage && s.gesture.drag.backdropEligible
+	drag := s.gesture.drag
+	s.gesture.backdropTap = !canceled && isFinite(x) && isFinite(y) && drag.backdropEligible && !drag.movedTo(x, y)
 	s.gesture.drag = stageDrag{}
 	return true
 }

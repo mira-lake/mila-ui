@@ -2,9 +2,11 @@ package paintutil
 
 import (
 	"math"
+	"weak"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -36,12 +38,16 @@ func InitialThemeOverride(base *theme.Tokens) *ui.Theme {
 type ScopedTokens struct {
 	Base     ui.Reader[*theme.Tokens]
 	Override *ui.Signal[*ui.Theme]
+	window   weak.Pointer[ui.Context]
 }
 
 // Get subscribes to the active theme.
 func (r ScopedTokens) Get() *theme.Tokens {
 	if r.Override != nil {
 		if native := r.Override.Get(); native != nil {
+			if c := r.window.Value(); c != nil {
+				return NativeTokens(native, c.Preferences())
+			}
 			return theme.TokensPtrFor(native)
 		}
 	}
@@ -52,6 +58,11 @@ func (r ScopedTokens) Get() *theme.Tokens {
 func (r ScopedTokens) Peek() *theme.Tokens {
 	if r.Override != nil {
 		if native := r.Override.Peek(); native != nil {
+			if c := r.window.Value(); c != nil {
+				var prefs ui.Preferences
+				readers.Untrack(func() { prefs = c.Preferences() })
+				return NativeTokens(native, prefs)
+			}
 			return theme.TokensPtrFor(native)
 		}
 	}
@@ -78,16 +89,8 @@ func WindowTokens(p *ui.Painter, base *theme.Tokens, active bool) *theme.Tokens 
 // WithPreferences applies contrast and transparency preferences to native
 // overrides. The base palette already accounts for the host preferences.
 func (r ScopedTokens) WithPreferences(c *ui.Context) ui.Reader[*theme.Tokens] {
-	return ui.NewMemo(func() *theme.Tokens {
-		var nt *ui.Theme
-		if r.Override != nil {
-			nt = r.Override.Get()
-		}
-		if nt == nil {
-			return r.Base.Get()
-		}
-		return NativeTokens(nt, c.Preferences())
-	})
+	r.window = weak.Make(c)
+	return ui.NewMemo(func() *theme.Tokens { return r.Get() })
 }
 
 func stampMix(h, v uint64) uint64 {
@@ -206,6 +209,9 @@ func TokenStamp(tok *theme.Tokens) uint64 {
 	if tok.Traits.SuppressShadows {
 		flags |= 1 << 7
 	}
+	if tok.Traits.FocusHalo {
+		flags |= 1 << 8
+	}
 	h = stampMix(h, flags)
 	h = stampMix(h, uint64(tok.Radius.Style))
 	h = stampString(h, tok.Typography.UIFont)
@@ -260,16 +266,32 @@ func TokenStamp(tok *theme.Tokens) uint64 {
 	})
 	if n := tok.Native; n != nil {
 		h = stampMix(h, 1)
+		bar := n.ScrollbarStyle
+		var nativeFlags uint64
 		if n.Dark {
-			h = stampMix(h, 2)
+			nativeFlags |= 1
 		}
+		if n.DisableAutoDimming {
+			nativeFlags |= 2
+		}
+		if bar.Square {
+			nativeFlags |= 4
+		}
+		if bar.Flush {
+			nativeFlags |= 8
+		}
+		h = stampMix(h, nativeFlags)
 		h = stampColors(h, []s.Color{
 			n.Background, n.Surface, n.Text, n.TextMuted,
 			n.SurfaceHover, n.SurfacePressed, n.AccentHover, n.AccentPressed, n.AccentText,
 			n.Success, n.Warning, n.Danger, n.Selection, n.Scrollbar, n.Inverse, n.InverseText,
 			n.Border, n.BorderStrong, n.Accent, n.InactiveAccent, n.Focus,
+			bar.Track, bar.Thumb, bar.Hover, bar.Active,
 		})
-		h = stampFloats(h, []float32{n.FocusRingWidth, n.Radius, n.FontSize})
+		h = stampFloats(h, []float32{
+			n.FocusRingWidth, n.FocusRingOffset, n.Radius, n.FontSize, n.Spacing, n.DisabledOpacity, n.ScrollbarWidth,
+			bar.TrackWidth, bar.ThumbWidth, bar.Radius, bar.MinLength, bar.MaxLengthRatio,
+		})
 		h = stampString(h, n.Font)
 	}
 	return h | 1

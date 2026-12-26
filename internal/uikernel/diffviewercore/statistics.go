@@ -2,6 +2,7 @@ package diffviewercore
 
 import (
 	"math"
+	"math/bits"
 	"strconv"
 	"strings"
 
@@ -120,7 +121,17 @@ func StatsCells(added, deleted uint64) (green, red int) {
 	if added > 0 && deleted > 0 {
 		filled = max(2, filled)
 	}
-	green = int(math.Round(float64(added) / total * float64(filled)))
+	// Compare against the half-cell thresholds exactly. Both the sum
+	// and the scaled counts can exceed uint64.
+	for green < filled {
+		threshold := uint64(2*green + 1)
+		ah, al := bits.Mul64(added, uint64(2*filled)-threshold)
+		dh, dl := bits.Mul64(deleted, threshold)
+		if ah < dh || ah == dh && al < dl {
+			break
+		}
+		green++
+	}
 	// Preserve both signs even when a minority is too small to round to a cell.
 	if added > 0 && deleted > 0 && filled >= 2 {
 		green = min(filled-1, max(1, green))
@@ -139,6 +150,9 @@ func ClassifyBarCells(added, deleted uint64, status StatsStatus) [5]BarCellKind 
 				cells[i] = BarCellPendingBright
 			}
 		}
+		return cells
+	}
+	if !IsCountedStatus(status) {
 		return cells
 	}
 	green, red := StatsCells(added, deleted)
@@ -205,7 +219,7 @@ func FormatStatsValue(added, deleted uint64, status StatsStatus, statusText stri
 		Status:        status,
 		Value:         statusText,
 		PrefixedValue: statusText,
-		Counted:       status == StatsComplete || status == StatsPartial,
+		Counted:       IsCountedStatus(status),
 	}
 	if out.Counted {
 		// Share decimal strings within this build, never across caller updates.

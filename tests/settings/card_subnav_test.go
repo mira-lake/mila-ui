@@ -488,3 +488,140 @@ func TestCardSubNavAutoPreservesFocusAndLocalStateAcrossResize(t *testing.T) {
 		t.Fatalf("panel local state unmounted across resize back to narrow: mounts=%d", mounts)
 	}
 }
+
+func TestCardSelectionUsesFinalHostState(t *testing.T) {
+	for _, final := range []string{"A", "B", "C"} {
+		active := ui.NewSignal("A")
+		ready := false
+		mounts := 0
+		h := testkit.New(t, func() {
+			settings.SubNavLayout(active, []settings.SubNavItem{{ID: "A", Label: "A"}, {ID: "B", Label: "B"}, {ID: "C", Label: "C"}}, settings.SubNavOptions{Style: settings.SubNavStyleCard, OnChange: func(string) { ui.Flush(); active.Set(final); ready = true }}, func(id string) {
+				mounts++
+				if id != active.Peek() || id != "A" && !ready {
+					t.Errorf("built %s before decision, host=%s", id, active.Peek())
+				}
+				ui.Text("Body " + id)
+			})
+		}, testkit.WithSize(500, 400), testkit.WithReduceMotion(true))
+		h.SettleFrames(2)
+		clickNode(t, h, ui.RoleTab, "B")
+		h.SettleFrames(3)
+		if final == "A" && mounts != 1 {
+			t.Errorf("rejected change remounted body %d times", mounts)
+		}
+		if !ready || !h.HasText("Body "+final) || !h.MustAccessByRole(ui.RoleTab, final).Selected {
+			t.Errorf("final %s: %v", final, h.Texts())
+		}
+	}
+}
+
+func TestCardFallbackKeepsScroll(t *testing.T) {
+	active := ui.NewSignal("missing")
+	h := testkit.New(t, func() {
+		settings.SubNavLayout(active, []settings.SubNavItem{{ID: "A", Label: "A"}}, settings.SubNavOptions{Style: settings.SubNavStyleCard, ViewportHeight: 260}, func(string) {
+			ui.Box().Label("Long").Style(s.Height(800), s.Width(s.Fill))
+		})
+	}, testkit.WithSize(480, 400), testkit.WithReduceMotion(true))
+	h.SettleFrames(4)
+	h.Scroll(ui.Point{X: 200, Y: 150}, 0, 100)
+	h.SettleFrames(3)
+	y := h.MustFind("Long").Y
+	clickNode(t, h, ui.RoleTab, "A")
+	h.SettleFrames(3)
+	if active.Peek() != "A" || y >= 0 || h.MustFind("Long").Y != y {
+		t.Fatalf("fallback Y=%g -> %g", y, h.MustFind("Long").Y)
+	}
+}
+
+func TestCardStageFixedViewportSettles(t *testing.T) {
+	mounts := 0
+	h := testkit.New(t, func() {
+		settings.SubNavLayout(nil, []settings.SubNavItem{{ID: "A", Label: "A"}}, settings.SubNavOptions{Style: settings.SubNavStyleCard, PanelOwnsScroll: true, FillHeight: true}, func(string) {
+			settings.PinnedStage(ui.NewSignal(true), settings.PinnedStageOptions{Title: prop.Str("Preview"), ViewportHeight: 320, Gap: 4}, func() { ui.Box().Style(s.Height(80)) }, func() { mounts++; ui.Box().Style(s.Height(150)) })
+		})
+	}, testkit.WithSize(640, 480), testkit.WithReduceMotion(true))
+	h.SettleFrames(12)
+	if mounts != 1 || h.FrameRequested() {
+		t.Fatalf("mounts=%d pending=%v", mounts, h.FrameRequested())
+	}
+}
+
+func TestCardQuickResizeClamp(t *testing.T) {
+	var card ui.Element
+	h := testkit.New(t, func() {
+		card = settings.SubNavLayout(nil, []settings.SubNavItem{{ID: "A", Label: "A"}}, settings.SubNavOptions{Style: settings.SubNavStyleCard, FillHeight: true}, func(string) { ui.Box().Style(s.Height(900)) })
+	}, testkit.WithSize(640, 500), testkit.WithReduceMotion(true))
+	h.SettleFrames(5)
+	want := card.LayoutBounds().H
+	for _, height := range []float32{180, 480, 210, 500} {
+		h.Resize(640, height)
+		h.Frame()
+	}
+	h.SettleFrames(5)
+	if card.LayoutBounds().H != want || h.FrameRequested() {
+		t.Fatalf("height=%g want %g", card.LayoutBounds().H, want)
+	}
+}
+
+func TestCardStageDeferredInsets(t *testing.T) {
+	for _, tc := range []struct {
+		name            string
+		panelOwnsScroll bool
+		wantX           float32
+	}{
+		{"stage scroll", true, 21},
+		{"panel scroll", false, 41},
+	} {
+		for _, deferred := range []bool{false, true} {
+			name := tc.name + "/direct"
+			if deferred {
+				name = tc.name + "/deferred"
+			}
+			t.Run(name, func(t *testing.T) {
+				open := ui.NewSignal(false)
+				var card, stage, child ui.Element
+				mounts := 0
+				h := testkit.New(t, func() {
+					card = settings.SubNavLayout(nil, []settings.SubNavItem{{ID: "A", Label: "A"}}, settings.SubNavOptions{
+						Style: settings.SubNavStyleCard, PanelOwnsScroll: tc.panelOwnsScroll, FillHeight: true,
+					}, func(string) {
+						mount := func() {
+							stage = settings.PinnedStage(nil, settings.PinnedStageOptions{FillHeight: true}, func() {
+								ui.Text("Preview")
+							}, func() {
+								mounts++
+								child = ui.Text("Child")
+							})
+						}
+						if deferred {
+							ui.Show(open, mount)
+						} else {
+							mount()
+						}
+					})
+				}, testkit.WithSize(600, 500), testkit.WithReduceMotion(true))
+				if deferred {
+					h.Frame()
+					open.Set(true)
+				}
+				h.Frame()
+				check := func() {
+					t.Helper()
+					body, outer := child.LayoutBounds(), stage.LayoutBounds()
+					x := body.X - card.LayoutBounds().X
+					left := body.X - outer.X
+					bottom := outer.Y + outer.H - body.Y - body.H
+					if x != tc.wantX || left != 20 || bottom != 20 {
+						t.Errorf("child x=%g, left=%g, bottom=%g, want %g, 20, 20", x, left, bottom, tc.wantX)
+					}
+				}
+				check()
+				h.SettleFrames(5)
+				check()
+				if mounts != 1 || h.FrameRequested() {
+					t.Fatalf("mounts=%d pending=%v", mounts, h.FrameRequested())
+				}
+			})
+		}
+	}
+}

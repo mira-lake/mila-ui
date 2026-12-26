@@ -71,13 +71,13 @@ func PlanEmptyOldSideFiller(
 	clearY0 := max(localTop, float32(bandTop-scrollY))
 	clearY1 := min(localBottom, float32(clearEnd-scrollY))
 	var plan EmptyOldFillerPlan
-	if kernelbase.IsFinite32(clearY0) && kernelbase.IsFinite32(clearY1) && clearY1 > clearY0 {
+	if kernelbase.IsFinite32(r.Y+clearY0) && kernelbase.PosFinite32(clearY1-clearY0) {
 		plan.HasClear = true
 		plan.ClearRect = Rect{X: textX, Y: r.Y + clearY0, W: textW, H: clearY1 - clearY0}
 	}
 	fillY0 := max(localTop, float32(bandTop-scrollY))
 	fillY1 := min(localBottom, float32(bandBottom-scrollY))
-	if kernelbase.IsFinite32(fillY0) && kernelbase.IsFinite32(fillY1) && fillY1 > fillY0 {
+	if kernelbase.IsFinite32(r.Y+fillY0) && kernelbase.PosFinite32(fillY1-fillY0) {
 		plan.HasFill = true
 		plan.FillRect = Rect{X: textX, Y: r.Y + fillY0, W: textW, H: fillY1 - fillY0}
 		plan.Corner = [2]float64{float64(textX), float64(r.Y) + bandBottom - scrollY}
