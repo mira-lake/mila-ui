@@ -14,53 +14,49 @@ import (
 
 type windowOwners struct {
 	byType         map[reflect.Type]map[any]*rawBinding
-	inputObservers map[ui.Element]*inputObserverChain
-	pressObservers map[ui.Element]*pressObserverChain
+	inputObservers map[ui.Element]*observerChain
+	pressObservers map[ui.Element]*observerChain
 	releaseLeaves  map[ui.Element]ui.Element
 	cleanup        runtime.Cleanup
 }
 
-type observer[T any] struct {
-	active bool
-	fn     func(T)
+// Each chain owns one native event slot. Input and press listeners share
+// registration and cleanup, but keep their separate typed callbacks.
+type observer struct {
+	input func(ui.InputEvent)
+	press func(bool)
 }
 
-type observerChain[T any] struct {
-	entries []*observer[T]
+type observerChain struct {
+	entries     []*observer
+	owner       *windowOwners
+	releaseHost ui.Element
 }
 
-func (ch *observerChain[T]) add(fn func(T)) *observer[T] {
-	entry := &observer[T]{active: true, fn: fn}
-	ch.entries = append(ch.entries, entry)
-	return entry
-}
-
-func (ch *observerChain[T]) remove(entry *observer[T]) {
-	entry.active = false
+func (ch *observerChain) remove(entry *observer) {
+	*entry = observer{}
 	if i := slices.Index(ch.entries, entry); i >= 0 {
 		ch.entries = slices.Delete(ch.entries, i, i+1)
 	}
 }
 
-func (ch *observerChain[T]) dispatch(ev T) {
-	// Cleanup can retire a later listener during this dispatch.
-	var local [8]*observer[T]
+// Snapshot the list because cleanup can retire later listeners during dispatch.
+func (ch *observerChain) dispatchInput(ev ui.InputEvent) {
+	var local [8]*observer
 	for _, entry := range append(local[:0], ch.entries...) {
-		if entry.active {
-			entry.fn(ev)
+		if entry.input != nil {
+			entry.input(ev)
 		}
 	}
 }
 
-type pressObserverChain struct {
-	observerChain[bool]
-	owner *windowOwners
-}
-
-type inputObserverChain struct {
-	observerChain[ui.InputEvent]
-	owner       *windowOwners
-	releaseHost ui.Element
+func (ch *observerChain) dispatchPress(down bool) {
+	var local [8]*observer
+	for _, entry := range append(local[:0], ch.entries...) {
+		if entry.press != nil {
+			entry.press(down)
+		}
+	}
 }
 
 func lookupWindowOwnersLocked(wp weak.Pointer[ui.Context]) *windowOwners {
@@ -112,19 +108,42 @@ func ObserveInput(el ui.Element, fn func(ui.InputEvent)) {
 }
 
 func observeInputForHost(c *ui.Context, el, releaseHost ui.Element, fn func(ui.InputEvent)) {
-	if c == nil || !el.Valid() || fn == nil {
+	if fn != nil {
+		observe(c, el, releaseHost, &observer{input: fn})
+	}
+}
+
+// ObservePress chains an OnPress listener on el without overwriting earlier
+// listeners registered through ObservePress or mount click guards.
+func ObservePress(el ui.Element, fn func(bool)) {
+	observePress(ui.Current(), el, fn)
+}
+
+func observePress(c *ui.Context, el ui.Element, fn func(bool)) {
+	if fn != nil {
+		observe(c, el, ui.Element{}, &observer{press: fn})
+	}
+}
+
+func observe(c *ui.Context, el, releaseHost ui.Element, entry *observer) {
+	if c == nil || !el.Valid() {
 		return
 	}
 	wp := weak.Make(c)
 	windowsMu.Lock()
 	wo := getOrCreateWindowOwnersLocked(c, wp)
-	if wo.inputObservers == nil {
-		wo.inputObservers = make(map[ui.Element]*inputObserverChain)
+	chains := &wo.inputObservers
+	if entry.press != nil {
+		chains = &wo.pressObservers
 	}
-	ch := wo.inputObservers[el]
-	if ch == nil {
-		ch = &inputObserverChain{owner: wo, releaseHost: releaseHost}
-		wo.inputObservers[el] = ch
+	if *chains == nil {
+		*chains = make(map[ui.Element]*observerChain)
+	}
+	ch := (*chains)[el]
+	first := ch == nil
+	if first {
+		ch = &observerChain{owner: wo, releaseHost: releaseHost}
+		(*chains)[el] = ch
 	} else if !ch.releaseHost.Valid() && releaseHost.Valid() {
 		ch.releaseHost = releaseHost
 	}
@@ -134,22 +153,26 @@ func observeInputForHost(c *ui.Context, el, releaseHost ui.Element, fn func(ui.I
 		}
 		wo.releaseLeaves[releaseHost] = el
 	}
-	entry := ch.add(fn)
+	ch.entries = append(ch.entries, entry)
 	windowsMu.Unlock()
 
-	// ObserveInput replaces one handler but counts observers per owner.
-	// Each mount keeps the dispatcher live independently of earlier mounts.
-	el.ObserveInput(func(ev ui.InputEvent) { ch.dispatch(ev) })
+	if entry.input != nil {
+		// ObserveInput counts observers per owner. Each mount keeps the
+		// dispatcher live independently of earlier mounts.
+		el.ObserveInput(func(ev ui.InputEvent) { ch.dispatchInput(ev) })
+	} else if first {
+		el.OnPress(func(down bool) { ch.dispatchPress(down) })
+	}
 	ui.OnCleanup(func() {
 		var removeLeaf bool
 		var cleanup runtime.Cleanup
 		windowsMu.Lock()
 		if cur := lookupWindowOwnersLocked(wp); cur == wo {
-			if curCh := wo.inputObservers[el]; curCh == ch {
+			if curCh := (*chains)[el]; curCh == ch {
 				ch.remove(entry)
 				if len(ch.entries) == 0 {
 					ch.owner = nil
-					delete(wo.inputObservers, el)
+					delete(*chains, el)
 					// A detached host is still a map key. Match the leaf so
 					// an old cleanup cannot remove its replacement.
 					if wo.releaseLeaves[ch.releaseHost] == el {
@@ -166,52 +189,6 @@ func observeInputForHost(c *ui.Context, el, releaseHost ui.Element, fn func(ui.I
 		if removeLeaf && el.Valid() {
 			el.Remove()
 		}
-	})
-}
-
-// ObservePress chains an OnPress listener on el without overwriting earlier
-// listeners registered through ObservePress or mount click guards.
-func ObservePress(el ui.Element, fn func(bool)) {
-	observePress(ui.Current(), el, fn)
-}
-
-func observePress(c *ui.Context, el ui.Element, fn func(bool)) {
-	if c == nil || !el.Valid() || fn == nil {
-		return
-	}
-	wp := weak.Make(c)
-	windowsMu.Lock()
-	wo := getOrCreateWindowOwnersLocked(c, wp)
-	if wo.pressObservers == nil {
-		wo.pressObservers = make(map[ui.Element]*pressObserverChain)
-	}
-	ch := wo.pressObservers[el]
-	first := ch == nil
-	if first {
-		ch = &pressObserverChain{owner: wo}
-		wo.pressObservers[el] = ch
-	}
-	entry := ch.add(fn)
-	windowsMu.Unlock()
-
-	if first {
-		el.OnPress(func(down bool) { ch.dispatch(down) })
-	}
-	ui.OnCleanup(func() {
-		var cleanup runtime.Cleanup
-		windowsMu.Lock()
-		if cur := lookupWindowOwnersLocked(wp); cur == wo {
-			if curCh := wo.pressObservers[el]; curCh == ch {
-				ch.remove(entry)
-				if len(ch.entries) == 0 {
-					ch.owner = nil
-					delete(wo.pressObservers, el)
-				}
-			}
-			cleanup = pruneWindowOwnersLocked(wp, wo)
-		}
-		windowsMu.Unlock()
-		cleanup.Stop()
 	})
 }
 
@@ -318,6 +295,9 @@ func (r *rawBinding) set(owner any, hasOwner bool, retire func(any)) {
 	if r == nil || r.disposed {
 		return
 	}
+	if hasOwner && (!reflect.ValueOf(owner).Comparable() || owner != owner) {
+		return
+	}
 	if r.attached && hasOwner && r.owner == owner {
 		r.retire = retire
 		return
@@ -399,7 +379,8 @@ func newBinding[T comparable](c *ui.Context) *Binding[T] {
 // Bind attaches owner to the active reactive owner's lifetime in the current
 // window. On unmount, retire runs with owner unless a newer mount in the same
 // window has already superseded owner. A zero owner starts detached. Use one
-// active mount per owner in a window.
+// active mount per owner in a window. Keys that cannot be compared or do
+// not equal themselves are ignored.
 func Bind[T comparable](owner T, retire func(T)) *Binding[T] {
 	b := newBinding[T](ui.Current())
 	b.Set(owner, retire)

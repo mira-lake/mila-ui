@@ -37,12 +37,12 @@ func RenderContent(o Options) ui.Element {
 		markdown:      o.Markdown,
 		sections:      slices.Clone(o.Sections),
 		footer:        o.Footer,
-	}, bodyHooks{}, nil, nil)
+	}, &bodyHooks{}, nil, nil)
 }
 
 func renderCardBody(
 	cfg bodyConfig,
-	hooks bodyHooks,
+	hooks *bodyHooks,
 	maxContentHeight ui.Reader[float32],
 	tokens ui.Reader[*theme.Tokens],
 ) ui.Element {
@@ -55,10 +55,11 @@ func renderCardBody(
 
 	hasFooter := actionHasLabel(cfg.footer)
 	interactiveFooter := hasFooter && !cfg.readOnlyHover
-	isLinkFooter := interactiveFooter && cfg.footer.URL != "" && cfg.footer.OnClick == nil
+	hooks.link = interactiveFooter && cfg.footer.URL != "" && cfg.footer.OnClick == nil
+	hooks.spaceHeld = false
 
 	var rtl ui.Reader[bool]
-	if interactiveFooter && !isLinkFooter {
+	if interactiveFooter && !hooks.link {
 		rtl = mount.WatchRTL(c, host)
 	}
 
@@ -94,6 +95,10 @@ func renderCardBody(
 		}
 
 		isBodyAvailableCommit = func() bool { return checkBody(true) }
+	}
+
+	renderFooter := func() {
+		hooks.footer = renderFooterAction(c, tokens, rtl, cfg.footer, cfg.readOnlyHover, hooks.beginClose, captureFooterPress, isBodyAvailableCommit)
 	}
 
 	nonEmptySections := make([]Section, 0, len(cfg.sections))
@@ -215,7 +220,7 @@ func renderCardBody(
 					ui.Show(hasUpper, func() {
 						renderHairlineDivider(tokens)
 					})
-					renderFooterAction(c, tokens, rtl, cfg.footer, cfg.readOnlyHover, hooks.beginClose, captureFooterPress, isBodyAvailableCommit)
+					renderFooter()
 				}
 			})
 			return
@@ -274,7 +279,7 @@ func renderCardBody(
 				ui.Show(hasUpper, func() {
 					renderHairlineDivider(tokens)
 				})
-				renderFooterAction(c, tokens, rtl, cfg.footer, cfg.readOnlyHover, hooks.beginClose, captureFooterPress, isBodyAvailableCommit)
+				renderFooter()
 			})
 		})
 	})
@@ -409,7 +414,7 @@ func renderFooterAction(
 	beginClose func() func(),
 	capturePress func() func() bool,
 	commitAvailable func() bool,
-) {
+) ui.Element {
 	if readOnlyHover {
 		// HoverCard contract forbids interactive buttons/links inside hover cards;
 		// present footer text calmly as a read-only note in TriggerHover mode.
@@ -419,7 +424,7 @@ func renderFooterAction(
 			s.SingleLine(true),
 			paintutil.Caption(tokens),
 		)
-		return
+		return ui.Element{}
 	}
 
 	if act.URL != "" && act.OnClick == nil {
@@ -481,7 +486,7 @@ func renderFooterAction(
 		bindFooterClick(linkEl, act.KeepOpen, beginClose, capturePress, commitAvailable, func() {
 			c.OpenURL(targetURL)
 		})
-		return
+		return linkEl
 	}
 
 	btn := button.Button(act.Label, button.Options{
@@ -505,6 +510,7 @@ func renderFooterAction(
 	)
 
 	bindFooterClick(btn, act.KeepOpen, beginClose, capturePress, commitAvailable, act.OnClick)
+	return btn
 }
 
 func bindFooterClick(

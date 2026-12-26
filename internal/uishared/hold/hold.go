@@ -13,6 +13,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -242,6 +243,10 @@ type Options struct {
 	// Disabled optionally reports whether the target is explicitly disabled.
 	// Ancestor disabled states are also tracked automatically at paint time.
 	Disabled ui.Reader[bool]
+	// CanAct checks eligibility at press and confirmation. Supply together
+	// with TrackHold, which mounts a continuation predicate for each hold.
+	CanAct    func() bool
+	TrackHold func() func() bool
 	// OnConfirm runs once when a continuous hold reaches Duration.
 	OnConfirm func()
 }
@@ -275,30 +280,29 @@ func (c *timeCell) Set(v time.Time) {
 // Binding owns the mounted hold-to-confirm gesture state, deadline timer, and
 // reactive Start reader for one element.
 type Binding struct {
-	startSig      *timeCell
-	c             *ui.Context
-	hubs          *ctxHubs
-	b             ui.Element
-	kb            ui.Element
-	menuKeys      bool
-	activeFn      func() bool
-	durationFn    func() time.Duration
-	disabledSrc   ui.Reader[bool]
-	inViewSrc     ui.Reader[bool]
-	hiddenSrc     ui.Reader[bool]
-	onConfirm     func()
-	duration      time.Duration
-	key           ui.Key
-	pointer       bool
-	pointerDown   bool
-	blocked       *ui.Signal[bool]
-	interrupted   bool
-	paintDisabled bool
-	unmounted     bool
-	laidOut       bool
-	pointerAt     ui.Point
-	cancelTimer   func()
-	attempt       uint64
+	startSig    *timeCell
+	c           *ui.Context
+	hubs        *ctxHubs
+	b           ui.Element
+	kb          ui.Element
+	menuKeys    bool
+	activeFn    func() bool
+	durationFn  func() time.Duration
+	canAct      func() bool
+	disabled    ui.Reader[bool]
+	onConfirm   func()
+	duration    time.Duration
+	key         ui.Key
+	pointer     bool
+	pointerDown bool
+	blocked     *ui.Signal[bool]
+	interrupted bool
+
+	unmounted bool
+
+	pointerAt   ui.Point
+	cancelTimer func()
+	attempt     uint64
 }
 
 // Start returns a reactive reader of the active hold start timestamp, or zero
@@ -365,13 +369,7 @@ func (h *Binding) rearmIfReleased() {
 }
 
 func (h *Binding) isDisabledNow() bool {
-	if h.paintDisabled {
-		return true
-	}
-	if h.disabledSrc != nil && h.disabledSrc.Peek() {
-		return true
-	}
-	return false
+	return !h.canAct() || h.disabled != nil && h.disabled.Peek()
 }
 
 func (h *Binding) isActiveNow() bool {
@@ -405,7 +403,7 @@ func (h *Binding) begin(at time.Time, dur time.Duration, key ui.Key) {
 		if h.unmounted || myAttempt != h.attempt || h.startSig.Peek().IsZero() {
 			return
 		}
-		if h.isDisabledNow() || !h.isActiveNow() || h.hiddenSrc.Peek() || !h.inViewSrc.Peek() || (h.pointer && !h.pointerInside()) || h.readDurationNow() != dur {
+		if h.isDisabledNow() || !h.isActiveNow() || (h.pointer && !h.pointerInside()) || h.readDurationNow() != dur {
 			h.interrupt()
 			return
 		}
@@ -616,7 +614,7 @@ func (h *Binding) pointerInside() bool {
 }
 
 func (h *Binding) canStart() bool {
-	return !h.blocked.Peek() && h.startSig.Peek().IsZero() && !h.hiddenSrc.Peek() && (!h.laidOut || h.inViewSrc.Peek())
+	return !h.blocked.Peek() && h.startSig.Peek().IsZero()
 }
 
 func (h *Binding) handleKey(ev ui.KeyEvent) bool {
@@ -689,21 +687,27 @@ func Bind(b ui.Element, opts Options) *Binding {
 	if !kb.Valid() {
 		kb = b
 	}
-	hidden := c.WindowHidden()
-	inView := b.InView(ui.InViewOptions{})
+	canAct, trackHold := opts.CanAct, opts.TrackHold
+	if canAct == nil || trackHold == nil {
+		dis, disabledNow := mount.ObserveHostDisabled(b)
+		shown, hidden := b.InView(ui.InViewOptions{}), c.WindowHidden()
+		canAct = func() bool {
+			return b.Valid() && shown.Peek() && !hidden.Peek() && c.WindowActive().Peek() && !disabledNow()
+		}
+		trackHold = func() func() bool { return func() bool { return shown.Get() && !hidden.Get() && !dis.Get() } }
+	}
 	h := &Binding{
-		startSig:    startSig,
-		blocked:     ui.NewSignal(false),
-		c:           c,
-		b:           b,
-		kb:          kb,
-		menuKeys:    kb != b,
-		activeFn:    opts.Active,
-		durationFn:  opts.Duration,
-		disabledSrc: opts.Disabled,
-		inViewSrc:   inView,
-		hiddenSrc:   hidden,
-		onConfirm:   opts.OnConfirm,
+		startSig:   startSig,
+		blocked:    ui.NewSignal(false),
+		c:          c,
+		b:          b,
+		kb:         kb,
+		menuKeys:   kb != b,
+		activeFn:   opts.Active,
+		durationFn: opts.Duration,
+		canAct:     canAct,
+		disabled:   opts.Disabled,
+		onConfirm:  opts.OnConfirm,
 	}
 
 	ui.OnCleanup(func() {
@@ -715,8 +719,6 @@ func Bind(b ui.Element, opts Options) *Binding {
 	const (
 		envActive = 1 << iota
 		envDisabled
-		envHidden
-		envInView
 		envSpaceDown
 		envEnterDown
 		envDurBad
@@ -738,22 +740,13 @@ func Bind(b ui.Element, opts Options) *Binding {
 		if opts.Duration != nil {
 			dur = opts.Duration()
 		}
-		var dis bool
-		if opts.Disabled != nil {
-			dis = opts.Disabled.Get()
-		}
+		dis := opts.Disabled != nil && opts.Disabled.Get()
 		var mask int
 		if active {
 			mask |= envActive
 		}
 		if dis {
 			mask |= envDisabled
-		}
-		if hidden.Get() {
-			mask |= envHidden
-		}
-		if inView.Get() {
-			mask |= envInView
 		}
 		if slices.Contains(keys, ui.KeySpace) {
 			mask |= envSpaceDown
@@ -779,7 +772,7 @@ func Bind(b ui.Element, opts Options) *Binding {
 				h.rearmIfReleased()
 				return
 			}
-			if next&envDisabled != 0 || h.paintDisabled || (h.laidOut && next&envInView == 0) || next&envActive == 0 || next&envHidden != 0 || next&envDurBad != 0 {
+			if next&envDisabled != 0 || next&envActive == 0 || next&envDurBad != 0 {
 				h.interrupt()
 				return
 			}
@@ -788,61 +781,23 @@ func Bind(b ui.Element, opts Options) *Binding {
 		h.rearmIfReleased()
 	})
 
-	// Detect ancestor Disabled transitions via a zero-impact child probe so we
-	// never overwrite the caller's Draw or DrawOver callbacks on b.
-	var probe ui.Element
-	b.Children(func() {
-		probe = ui.Box().
-			Style(
-				s.Position(s.Absolute),
-				s.Insets(0),
-				s.MinWidth(1),
-				s.MinHeight(1),
-			).
-			IgnoreInput(true).
-			AccessHidden(true).
-			DimDisabled(false).
-			Draw(func(p *ui.Painter, _ ui.Rect) {
-				if h.unmounted {
-					return
-				}
-				d := p.Disabled()
-				if d == h.paintDisabled {
-					return
-				}
-				h.paintDisabled = d
-				if d && !h.startSig.Peek().IsZero() {
-					h.stopTimer()
-					c.Post(func() {
-						if !h.unmounted && h.paintDisabled {
-							h.interrupt()
-						}
-					})
-				}
-			})
-	})
-	ui.OnCleanup(probe.Remove)
-
-	registerHub(c, kb, h)
-
-	// InView can still be unknown at mount. A stationary pointer can leave
-	// the target on any subsequent layout, even without a pointer event.
-	ui.AfterFrame(func() {
-		first := !h.laidOut
-		h.laidOut = true
-		if h.unmounted || h.startSig.Peek().IsZero() {
+	// Keep the reactive paint listener scoped to an actual gesture. A
+	// disabled transition after release must not wake an idle button.
+	ui.Watch(func() bool { return !startSig.Get().IsZero() }, func(holding, _ bool) {
+		if !holding {
 			return
 		}
-		if h.pointer && !h.pointerInside() {
+		ui.Watch(trackHold(), func(ok, _ bool) {
+			if !ok && !h.startSig.Peek().IsZero() {
+				h.interrupt()
+			}
+		})
+	})
+	registerHub(c, kb, h)
+	// Layout can move the target away from a stationary pointer.
+	ui.AfterFrame(func() {
+		if !h.unmounted && h.pointer && !h.startSig.Peek().IsZero() && !h.pointerInside() {
 			h.interrupt()
-		} else if first && !inView.Peek() {
-			// The window's InView hook can follow this hook.
-			attempt := h.attempt
-			c.Post(func() {
-				if h.attempt == attempt && !inView.Peek() {
-					h.interrupt()
-				}
-			})
 		}
 	})
 
