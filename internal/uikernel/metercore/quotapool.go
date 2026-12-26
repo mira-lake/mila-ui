@@ -40,7 +40,8 @@ type WindowInput struct {
 }
 
 // WindowProjection holds the evaluated values, inversion math, elapsed marker,
-// and derived text fields for one quota detail window.
+// and derived text fields for one quota detail window. HealthUnknown marks
+// both Remaining and Used as zero placeholders.
 type WindowProjection struct {
 	Remaining            float64
 	Used                 float64
@@ -64,15 +65,15 @@ type WindowProjection struct {
 func ProjectWindow(w WindowInput, parentWarnAt, parentDangerAt float64, mode DisplayMode) WindowProjection {
 	warnAt, dangerAt := InheritQuotaThresholds(w.WarnAt, w.DangerAt, parentWarnAt, parentDangerAt)
 	rem, tier := ClassifyHealth(w.Remaining, w.Unknown, warnAt, dangerAt)
-	used := ClampPercent(100 - rem)
+	used := 0.0
+	if tier != HealthUnknown {
+		used = 100 - rem
+	}
 	isRemaining := mode == DisplayRemaining
 
 	barValue := used
 	if isRemaining {
 		barValue = rem
-	}
-	if tier == HealthUnknown {
-		barValue = 0
 	}
 
 	var elapsedPct float64
@@ -95,9 +96,13 @@ func ProjectWindow(w WindowInput, parentWarnAt, parentDangerAt float64, mode Dis
 			valText = "—"
 		}
 	} else {
-		activeStr = FormatWindowPercent(barValue)
-		usedStr = FormatWindowPercent(used)
+		// Derive both labels from rounded remaining quota so they add up to 100%.
 		remStr = FormatWindowPercent(rem)
+		usedStr = formatTenths(1000-windowTenths(rem), true)
+		activeStr = usedStr
+		if isRemaining {
+			activeStr = remStr
+		}
 		if valText == "" {
 			valText = activeStr
 		}
@@ -150,8 +155,10 @@ type OccurrenceKey struct {
 }
 
 // ResolveOccurrenceKeys assigns stable OccurrenceKey entries for ids into dst,
-// reusing seen when non-nil to avoid per-frame allocations.
+// borrowing dst until its next reuse and clearing seen when non-nil.
+// Pass the previous result at its original length to clear discarded entries.
 func ResolveOccurrenceKeys(dst []OccurrenceKey, seen map[string]int, ids []string) ([]OccurrenceKey, map[string]int) {
+	clearTail(dst, len(ids))
 	dst = dst[:0]
 	if cap(dst) < len(ids) {
 		dst = make([]OccurrenceKey, 0, len(ids))

@@ -1,7 +1,10 @@
 package metercore
 
 import (
+	"strconv"
+	"strings"
 	"testing"
+	"time"
 )
 
 func TestSteadyStateZeroAllocations(t *testing.T) {
@@ -144,5 +147,98 @@ func TestSteadyStateZeroAllocations(t *testing.T) {
 		if allocs != 0 {
 			t.Fatalf("rail/occurrence resolution steady-state allocs = %v, want 0", allocs)
 		}
+	})
+}
+
+func fallbackSnapshot(n int, comparable bool) ContextSnapshotInput {
+	v := ContextSnapshotInput{Used: Amount{Known: true, Amount: 50, Text: "50"}, Window: Amount{Known: true, Amount: 100}, CategoriesComparable: comparable, Categories: make([]ContextCategoryInput, n)}
+	for i := range v.Categories {
+		v.Categories[i] = ContextCategoryInput{ID: strconv.Itoa(i), Name: "Category", Percent: "10%", Value: Amount{Known: true, Amount: 12345}}
+	}
+	return v
+}
+
+func TestFallbackTrackCosts(t *testing.T) {
+	for _, comparable := range []bool{false, true} {
+		v := fallbackSnapshot(8, comparable)
+		var s ContextUsageScratch
+		if n := testing.AllocsPerRun(20, func() { PlanContextUsage(&s, v, nil, ContextUsageLabels{}) }); n != 0 {
+			t.Errorf("comparable=%v: discarded amounts cost %v allocations", comparable, n)
+		}
+		for _, items := range [][]TrackItem{s.Items, PlanContextCapacity(nil, v, nil, 0.5, true, CapacityLabels{}).Items} {
+			if len(items) != 1 || cap(items) > 3 {
+				t.Errorf("aggregate items len=%d cap=%d", len(items), cap(items))
+			}
+		}
+	}
+}
+
+func TestCompactLabelsAllocations(t *testing.T) {
+	long := "  " + strings.Repeat("x", 1<<20) + "  "
+	if n := testing.AllocsPerRun(5, func() {
+		if ShortBadgeText(long) != "xx" {
+			t.Fatal("wrong prefix")
+		}
+	}); n > 1 {
+		t.Errorf("long badge allocations = %v", n)
+	}
+	if n := testing.AllocsPerRun(10, func() { ProjectWindow(WindowInput{Remaining: 65}, 0, 0, DisplayUsed) }); n > 2 {
+		t.Errorf("window allocations = %v", n)
+	}
+}
+
+func BenchmarkProjection(b *testing.B) {
+	for _, comparable := range []bool{false, true} {
+		b.Run("UsageComparable="+strconv.FormatBool(comparable), func(b *testing.B) {
+			v := fallbackSnapshot(1000, comparable)
+			var s ContextUsageScratch
+			PlanContextUsage(&s, v, nil, ContextUsageLabels{})
+			for b.Loop() {
+				PlanContextUsage(&s, v, nil, ContextUsageLabels{})
+			}
+		})
+	}
+	b.Run("Capacity", func(b *testing.B) {
+		v := fallbackSnapshot(10000, false)
+		for i := range v.Categories {
+			v.Categories[i].Value.Text = "12345"
+		}
+		v.Remaining = Amount{Known: true, Amount: 40, Text: "40"}
+		buf := Amount{Known: true, Amount: 10, Text: "10"}
+		for b.Loop() {
+			PlanContextCapacity(nil, v, &buf, .5, true, CapacityLabels{})
+		}
+	})
+	b.Run("Window", func(b *testing.B) {
+		for b.Loop() {
+			ProjectWindow(WindowInput{Remaining: 65}, 0, 0, DisplayUsed)
+		}
+	})
+	b.Run("Badge", func(b *testing.B) {
+		long := strings.Repeat("x", 1<<20)
+		for b.Loop() {
+			ShortBadgeText(long)
+		}
+	})
+	b.Run("ReuseKeys", func(b *testing.B) {
+		ids := []string{"a", "b", "c", "d"}
+		keys, seen := ResolveOccurrenceKeys(nil, nil, ids)
+		for b.Loop() {
+			keys, seen = ResolveOccurrenceKeys(keys, seen, ids[:1])
+			keys, seen = ResolveOccurrenceKeys(keys, seen, ids)
+		}
+	})
+	b.Run("UnknownRipple", func(b *testing.B) {
+		now := time.Unix(1, 0)
+		var r RippleState
+		secondary := float32(.4)
+		frames := 0
+		for b.Loop() {
+			secondary = 1 - secondary
+			if _, _, active := r.Step(now, 720*time.Millisecond, 0, secondary, false, true); active {
+				frames++
+			}
+		}
+		b.ReportMetric(float64(frames)/float64(b.N), "requests/op")
 	})
 }

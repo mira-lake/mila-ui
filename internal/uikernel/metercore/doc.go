@@ -2,7 +2,5 @@
 // projections, threshold classification, and state machines for capacity
 // meters, context windows, and quota pools.
 //
-// This package belongs to Layer 0 (internal/uikernel) and depends solely on
-// the Go standard library so host applications and UI backends can compile and
-// reuse every algorithm without UI framework dependencies.
+// This internal package depends only on kernelbase and the standard library.
 package metercore

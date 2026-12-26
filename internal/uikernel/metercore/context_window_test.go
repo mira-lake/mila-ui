@@ -364,3 +364,108 @@ func TestThresholdMarkerRightBoundaryRowDivider(t *testing.T) {
 		t.Fatalf("right-edge rollover Y=%v mismatch exact 0.7 Y=%v", m.Y, exact.Y)
 	}
 }
+
+func TestWindowMetricsExactTarget(t *testing.T) {
+	target := Amount{Known: true, Amount: .1, Text: "one tenth"}
+	b := ExtractWindowMetrics(target, target, target, &target)
+	for _, start := range []float64{10, 1e18} {
+		v := Amount{Known: true, Amount: start}
+		a := ExtractWindowMetrics(v, v, v, &v)
+		for _, p := range []float32{1, float32(math.NaN()), float32(math.Inf(1))} {
+			got := LerpWindowMetrics(a, b, p)
+			used, window, clearPercent := InterpolatedSnapshotReading(target, target, got)
+			if got != b || used != target || window != target || clearPercent {
+				t.Errorf("start=%g p=%g: metrics=%v readings=%v %v clear=%v", start, p, got, used, window, clearPercent)
+			}
+		}
+	}
+}
+
+func TestGridBoundaryOwnership(t *testing.T) {
+	var out [WindowCells]WindowCellSlot
+	for _, tc := range []struct {
+		total, cut float64
+		index      int
+	}{{128000, 64320, 100}, {400, 29, 14}} {
+		for _, offset := range []float64{-1, 0, 1} {
+			for _, reserve := range []bool{false, true} {
+				items := []TrackItem{{Key: ItemKey{Kind: ItemFree}}}
+				want := ItemFree
+				if reserve {
+					items = append(items, TrackItem{Key: ItemKey{Kind: ItemReserve}, Value: tc.total - tc.cut - offset})
+					if offset <= 0 {
+						want = ItemReserve
+					}
+				} else {
+					items = append(items, TrackItem{Key: ItemKey{Kind: ItemUsed}, Value: tc.cut + offset})
+					if offset > 0 {
+						want = ItemUsed
+					}
+				}
+				ProjectWindowCells(Amount{Known: true, Amount: tc.total}, items, &out)
+				if got := out[tc.index].Key.Kind; got != want {
+					t.Errorf("cell %d offset=%v reserve=%v: got %v want %v", tc.index, offset, reserve, got, want)
+				}
+			}
+		}
+	}
+	tiny := Amount{Known: true, Amount: math.SmallestNonzeroFloat64}
+	ProjectWindowCells(tiny, []TrackItem{{Key: ItemKey{Kind: ItemUsed}, Value: tiny.Amount}, {Key: ItemKey{Kind: ItemFree}}}, &out)
+	if out[WindowCells-1].Key.Kind != ItemUsed {
+		t.Error("full window left a free cell")
+	}
+	bounds := Rect{W: 240, H: 120}
+	grid := ComputeWindowGridGeometry(bounds, 1)
+	if m := grid.ThresholdMarker(bounds, .29); m.Kind != ThresholdMarkerCellTick || m.Tick.X != grid.CellRect(58).X {
+		t.Errorf("tick=%+v want start of cell 58", m)
+	}
+}
+
+func TestRingCancelsStaleRipple(t *testing.T) {
+	now := time.Unix(1, 0)
+	for _, compacting := range []bool{false, true} {
+		var s RingState
+		s.Step(now, .8, true, false, false)
+		s.Step(now, .6, true, false, false)
+		if s.SettleAt.IsZero() {
+			t.Fatal("missing retraction")
+		}
+		s.Step(now.Add(50*time.Millisecond), .6, compacting, compacting, false)
+		if !s.SettleAt.IsZero() {
+			t.Errorf("old ripple survived transition: %+v", s)
+		}
+		if compacting && !s.Step(now.Add(time.Second), .59, true, false, false).TriggerSettle {
+			t.Error("missing fresh retraction")
+		}
+	}
+}
+
+func TestInvalidCapacityWindowStable(t *testing.T) {
+	invalid := Amount{Known: true, Amount: math.NaN()}
+	a := PlanContextCapacityTrack(Amount{}, invalid, true)
+	if a != PlanContextCapacityTrack(Amount{}, invalid, true) || a.Total != 0 || a.Mode != CapacityTrackUnknown {
+		t.Errorf("unstable plan: %+v", a)
+	}
+}
+
+func TestContextScratchDropsOldLabels(t *testing.T) {
+	v := fallbackSnapshot(4, true)
+	v.Used.Amount = 4 * 12345
+	v.Window.Amount = v.Used.Amount
+	var u ContextUsageScratch
+	var c CapacityScratch
+	PlanContextUsage(&u, v, nil, ContextUsageLabels{})
+	PlanContextCapacity(&c, v, nil, 1, true, CapacityLabels{})
+	oldRows, oldCats, oldItems, oldCapacity := u.Rows, c.CatRows, u.Items, c.Items
+	v.CategoriesComparable = false
+	PlanContextUsage(&u, v, nil, ContextUsageLabels{})
+	PlanContextCapacity(&c, v, nil, 1, true, CapacityLabels{})
+	if oldItems[3] != (TrackItem{}) || oldCapacity[3] != (TrackItem{}) {
+		t.Error("aggregate fallback retained category")
+	}
+	PlanContextUsage(&u, ContextSnapshotInput{}, nil, ContextUsageLabels{})
+	PlanContextCapacity(&c, ContextSnapshotInput{}, nil, 0, false, CapacityLabels{})
+	if oldRows[3] != (ContextUsageRow{}) || oldCats[3] != (CapacityCategoryRow{}) || oldItems[0] != (TrackItem{}) || oldCapacity[0] != (TrackItem{}) {
+		t.Error("empty snapshot retained labels")
+	}
+}
