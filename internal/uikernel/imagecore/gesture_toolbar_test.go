@@ -465,4 +465,21 @@ func TestSVGRasterSizeTierBoundaryAndTinyStability(t *testing.T) {
 	if changes != 0 {
 		t.Fatalf("tiny alternating SVG sizes oscillated %d times (last=%dx%d), want 0", changes, cw, ch)
 	}
+
+	// Sub-floor gesture targets (< 32 px) must clamp uniformly to the bottom
+	// 32 px tier regardless of any non-standard settled cache size.
+	for _, tc := range []struct {
+		cached int
+		target float32
+	}{
+		{16, 20},
+		{48, 8},
+		{32, 8},
+	} {
+		gw, gh := SVGRasterSize(tc.target, tc.target, 1, tc.cached, tc.cached, true)
+		if gw != minSVGQuantizePx || gh != minSVGQuantizePx {
+			t.Fatalf("sub-floor gesture target=%.1f cached=%d returned (%d,%d), want (%d,%d)",
+				tc.target, tc.cached, gw, gh, minSVGQuantizePx, minSVGQuantizePx)
+		}
+	}
 }

@@ -37,6 +37,12 @@ func (s *State) BackdropTap() bool { return s.gesture.backdropTap }
 
 func (s *State) resetGesture() {
 	s.gesture = stageGesture{}
+	s.ResetScrollGesture()
+}
+
+// ResetScrollGesture clears precise-touchpad scroll gesture tracking (for
+// example when window focus loss drops a trailing ScrollEnded event).
+func (s *State) ResetScrollGesture() {
 	s.scrollGestureZoom = false
 	s.scrollInProgress = false
 }

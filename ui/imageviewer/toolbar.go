@@ -27,7 +27,11 @@ func (vc *viewerController) runForOpening(gen uint64, fn func()) {
 
 func (vc *viewerController) zoomForOpening(gen uint64, cmd imagecore.Command) {
 	vc.runForOpening(gen, func() {
-		if vc.state.hasLiveImage() && vc.state.core.ApplyCommand(cmd) {
+		if !vc.state.hasLiveImage() {
+			return
+		}
+		reconciled := vc.state.reconcileLiveImageSize()
+		if vc.state.core.ApplyCommand(cmd) || reconciled {
 			vc.state.bump()
 		}
 	})
@@ -116,10 +120,11 @@ func (vc *viewerController) bindModalKeys(panel ui.Element) {
 				isArrow = false
 			}
 			if isArrow && vc.state.hasLiveImage() {
+				reconciled := vc.state.reconcileLiveImageSize()
 				layout := vc.peekLayout()
 				iw, ih := ui.ImageSize(vc.state.item.Image)
 				dx, dy := imagecore.PanStepDelta(dir, k.Mods == ui.Shift)
-				if vc.state.core.PanBy(dx, dy, iw, ih, layout, false) {
+				if vc.state.core.PanBy(dx, dy, iw, ih, layout, false) || reconciled {
 					vc.state.bump()
 					return true
 				}
@@ -154,8 +159,11 @@ func (vc *viewerController) bindModalKeys(panel ui.Element) {
 			return
 		}
 		cmd := imagecore.ResolveNumpadCommand(key, ev.Mods != 0, dup)
-		if cmd != imagecore.CommandNone && vc.state.core.ApplyCommand(cmd) {
-			vc.state.bump()
+		if cmd != imagecore.CommandNone {
+			reconciled := vc.state.reconcileLiveImageSize()
+			if vc.state.core.ApplyCommand(cmd) || reconciled {
+				vc.state.bump()
+			}
 		}
 	})
 }

@@ -733,3 +733,79 @@ func TestBitmapInPlaceResizeUpdatesGeometryAndPreservesUpgradeScale(t *testing.T
 		}
 	})
 }
+
+func TestBitmapInPlaceResizeBeforeLayoutDoesNotDoubleScaleCommands(t *testing.T) {
+	solidRGBA := func(w, h int, c color.RGBA) *image.RGBA {
+		img := image.NewRGBA(image.Rect(0, 0, w, h))
+		for i := 0; i < len(img.Pix); i += 4 {
+			img.Pix[i] = c.R
+			img.Pix[i+1] = c.G
+			img.Pix[i+2] = c.B
+			img.Pix[i+3] = c.A
+		}
+		return img
+	}
+	red := color.RGBA{R: 240, G: 20, B: 20, A: 255}
+	center := pt(400, 320)
+
+	for _, tc := range []struct {
+		name      string
+		run       func(h *testkit.Harness, state *imageviewer.State, req imageviewer.Request, origin imageviewer.Origin, bmp *ui.Bitmap)
+		wantScale float64
+	}{
+		{
+			name: "update-then-actual",
+			run: func(h *testkit.Harness, state *imageviewer.State, _ imageviewer.Request, _ imageviewer.Origin, bmp *ui.Bitmap) {
+				bmp.Update(solidRGBA(1600, 800, red))
+				state.ActualSize()
+				h.Frame()
+			},
+			wantScale: 1.0,
+		},
+		{
+			name: "update-actual-apply",
+			run: func(h *testkit.Harness, state *imageviewer.State, req imageviewer.Request, origin imageviewer.Origin, bmp *ui.Bitmap) {
+				bmp.Update(solidRGBA(1600, 800, red))
+				state.ActualSize()
+				state.Apply(req, imageviewer.Item{Origin: origin, Image: bmp})
+				h.Frame()
+			},
+			wantScale: 1.0,
+		},
+		{
+			name: "update-then-pinch",
+			run: func(h *testkit.Harness, _ *imageviewer.State, _ imageviewer.Request, _ imageviewer.Origin, bmp *ui.Bitmap) {
+				bmp.Update(solidRGBA(1600, 800, red))
+				h.Pinch(center, 1.2)
+				h.Frame()
+			},
+			wantScale: 0.564,
+		},
+		{
+			name: "update-apply-then-pinch",
+			run: func(h *testkit.Harness, state *imageviewer.State, req imageviewer.Request, origin imageviewer.Origin, bmp *ui.Bitmap) {
+				bmp.Update(solidRGBA(1600, 800, red))
+				state.Apply(req, imageviewer.Item{Origin: origin, Image: bmp})
+				h.Pinch(center, 1.2)
+				h.Frame()
+			},
+			wantScale: 0.564,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			bmp := ui.NewBitmap(solidRGBA(800, 400, red))
+			origin := imageviewer.Origin{Window: "w", Source: "pre-layout-resize", Item: tc.name}
+			var state imageviewer.State
+			req := state.Open(imageviewer.Item{Origin: origin, Image: bmp})
+			h := testkit.New(t, func() {
+				imageviewer.Viewer(&state, imageviewer.Options{})
+			}, testkit.WithSize(800, 600), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
+			h.Frame()
+
+			tc.run(h, &state, req, origin, bmp)
+			if math.Abs(float64(state.EffectiveScale())-tc.wantScale) > 1e-3 {
+				t.Fatalf("%s: EffectiveScale = %.4f, want %.4f", tc.name, state.EffectiveScale(), tc.wantScale)
+			}
+		})
+	}
+}

@@ -294,6 +294,7 @@ func (vc *viewerController) markSVGZoomGesture() {
 }
 
 func (vc *viewerController) adoptVisibleViewport(iw, ih float32, layout imagecore.StageLayout) bool {
+	vc.state.reconcileLiveImageSize()
 	fh := vc.activeFlight
 	if fh == nil || !fh.isViewportAnimating() || fh.item.Image != vc.state.item.Image || !imagecore.ValidImageSize(iw, ih) {
 		return false
@@ -377,12 +378,8 @@ func (vc *viewerController) sync(winSize ui.Size, hidden, winActive, inView, own
 	// PaintOpen
 	vc.clearExitState()
 	item := vc.state.item
+	vc.state.reconcileLiveImageSize()
 	iw, ih := ui.ImageSize(item.Image)
-	if iw != vc.state.committedW || ih != vc.state.committedH {
-		req := vc.state.core.Request()
-		vc.state.core.ApplyUpgrade(req, req.Origin, vc.state.committedW, vc.state.committedH, iw, ih)
-		vc.state.committedW, vc.state.committedH = iw, ih
-	}
 	layout := vc.state.core.ResolveStage(imagecore.StageInput{
 		WindowW:          winSize.Width,
 		WindowH:          winSize.Height,

@@ -238,14 +238,14 @@ func (s *State) Apply(req Request, item Item) bool {
 	return true
 }
 
-// syncCommittedImageSize reconciles an in-place Bitmap.Update dimension change
-// against the previously committed dimensions so layout recomputes cleanly and
-// manual zoom preserves on-screen DIP span without double-scaling on a later Apply.
-func (s *State) syncCommittedImageSize(src ui.ImageSource) bool {
-	if s == nil || !s.core.IsOpen() || s.item.Image != src {
+// reconcileLiveImageSize reconciles an in-place Bitmap.Update dimension change
+// against committedW/committedH before executing a viewport command or layout
+// pass so upgrade scaling runs once against the prior viewport state.
+func (s *State) reconcileLiveImageSize() bool {
+	if s == nil || !s.core.IsOpen() {
 		return false
 	}
-	newW, newH := ui.ImageSize(src)
+	newW, newH := ui.ImageSize(s.item.Image)
 	if newW == s.committedW && newH == s.committedH {
 		return false
 	}
@@ -255,6 +255,18 @@ func (s *State) syncCommittedImageSize(src ui.ImageSource) bool {
 	}
 	s.committedW, s.committedH = newW, newH
 	s.contentRev++
+	return true
+}
+
+// syncCommittedImageSize reconciles an in-place Bitmap.Update dimension change
+// detected during painting and publishes an update when dimensions changed.
+func (s *State) syncCommittedImageSize(src ui.ImageSource) bool {
+	if s == nil || !s.core.IsOpen() || s.item.Image != src {
+		return false
+	}
+	if !s.reconcileLiveImageSize() {
+		return false
+	}
 	s.bumpAll()
 	return true
 }
@@ -307,6 +319,7 @@ func (s *State) Fit() {
 	if s == nil {
 		return
 	}
+	s.reconcileLiveImageSize()
 	s.core.Fit()
 	s.bump()
 }
@@ -322,6 +335,7 @@ func (s *State) ActualSize() {
 	if s == nil {
 		return
 	}
+	s.reconcileLiveImageSize()
 	s.core.ActualSize()
 	s.bump()
 }
@@ -332,6 +346,7 @@ func (s *State) ZoomIn() {
 	if s == nil {
 		return
 	}
+	s.reconcileLiveImageSize()
 	s.core.ZoomIn()
 	s.bump()
 }
@@ -343,6 +358,7 @@ func (s *State) ZoomOut() {
 	if s == nil {
 		return
 	}
+	s.reconcileLiveImageSize()
 	s.core.ZoomOut()
 	s.bump()
 }

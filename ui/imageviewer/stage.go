@@ -140,29 +140,33 @@ func (vc *viewerController) mountStageGestures() {
 		stage = ui.Element{}
 	})
 
-	// Cancel any active drag gesture cleanly if the window hides/blurs, owner
-	// disables, or the active opening generation changes.
+	// Cancel any active drag/scroll gesture cleanly if the window hides/blurs,
+	// modal focus leaves the viewer, owner disables, or the opening changes.
 	type dragGuard struct {
-		generation uint64
-		hidden     bool
-		disabled   bool
-		inactive   bool
+		generation   uint64
+		hidden       bool
+		disabled     bool
+		inactive     bool
+		panelBlurred bool
 	}
 	var prevGuard, nextGuard dragGuard
 	hasGuard := false
 	readers.Watch(func() bool {
 		nextGuard = dragGuard{
-			generation: vc.flightGenSig.Get(),
-			hidden:     vc.winHidden.Get(),
-			disabled:   vc.effDis.Get(),
-			inactive:   !vc.winActive.Get(),
+			generation:   vc.flightGenSig.Get(),
+			hidden:       vc.winHidden.Get(),
+			disabled:     vc.effDis.Get(),
+			inactive:     !vc.winActive.Get(),
+			panelBlurred: vc.modalPanel.Valid() && !vc.modalPanel.FocusWithin(),
 		}
 		return hasGuard && nextGuard == prevGuard
 	}, func() {
 		if hasGuard {
-			if nextGuard.hidden || nextGuard.disabled || nextGuard.inactive ||
+			blurEdge := nextGuard.panelBlurred && !prevGuard.panelBlurred
+			if nextGuard.hidden || nextGuard.disabled || nextGuard.inactive || blurEdge ||
 				(prevGuard.generation != 0 && nextGuard.generation != prevGuard.generation) {
 				cancelDrag()
+				vc.state.core.ResetScrollGesture()
 			}
 		}
 		prevGuard = nextGuard
@@ -202,11 +206,12 @@ func (vc *viewerController) mountStageGestures() {
 				dragOwned = false
 				dragGen = 0
 				dragActiveSig.Set(false)
+				reconciled := vc.state.reconcileLiveImageSize()
 				layout := vc.peekLayout()
 				ax, ay := vc.toInnerPoint(lx, ly)
 				adopted := vc.adoptVisibleViewport(iw, ih, layout)
 				changed := vc.state.core.TogglePointZoom(ax, ay, iw, ih, layout)
-				if adopted || changed {
+				if reconciled || adopted || changed {
 					vc.state.bump()
 				}
 			case imagecore.PointerDownDrag:
@@ -237,6 +242,7 @@ func (vc *viewerController) mountStageGestures() {
 				cancelDrag()
 				return
 			}
+			reconciled := vc.state.reconcileLiveImageSize()
 			iw, ih := ui.ImageSize(vc.state.item.Image)
 			layout := vc.peekLayout()
 			adopted := false
@@ -245,12 +251,15 @@ func (vc *viewerController) mountStageGestures() {
 				dx, dy, panEligible := vc.state.core.DragMoveDelta(lx, ly)
 				if !panEligible || !layout.CanPanDelta(shownW, shownH, panX, panY, dx, dy) {
 					vc.state.core.TrackDragWithoutPan(lx, ly)
+					if reconciled {
+						vc.state.bump()
+					}
 					return
 				}
 				adopted = vc.adoptVisibleViewport(iw, ih, layout)
 			}
 			changed := vc.state.core.PointerMove(lx, ly, iw, ih, layout)
-			if adopted || changed {
+			if reconciled || adopted || changed {
 				vc.state.bump()
 			}
 
@@ -291,6 +300,7 @@ func (vc *viewerController) mountStageGestures() {
 		if !vc.state.core.IsCurrent(curGen) || !vc.ownerAvailableNow() {
 			return false
 		}
+		reconciled := vc.state.reconcileLiveImageSize()
 		iw, ih := ui.ImageSize(vc.state.item.Image)
 		layout := vc.peekLayout()
 		zoomMod := ev.Mods&(ui.Ctrl|ui.Super) != 0
@@ -299,14 +309,23 @@ func (vc *viewerController) mountStageGestures() {
 		// so suppressed momentum or modifier-released events never freeze a
 		// newly started zoom animation.
 		if vc.state.core.ObserveScrollGesture(zoomMod, ev.Precise, ev.Momentum, phase, ev.DX, ev.DY) {
+			if reconciled {
+				vc.state.bump()
+			}
 			return true
 		}
 		isZoomScroll := zoomMod || !ev.Precise
 		if isZoomScroll {
 			if ev.DY == 0 {
+				if reconciled {
+					vc.state.bump()
+				}
 				return true
 			}
 		} else if ev.DX == 0 && ev.DY == 0 {
+			if reconciled {
+				vc.state.bump()
+			}
 			return true
 		}
 		adopted := false
@@ -316,6 +335,9 @@ func (vc *viewerController) mountStageGestures() {
 			} else {
 				shownW, shownH, panX, panY := vc.activeFlight.currentShown()
 				if ev.Momentum || !layout.CanPanDelta(shownW, shownH, panX, panY, -ev.DX, -ev.DY) {
+					if reconciled {
+						vc.state.bump()
+					}
 					return true
 				}
 				adopted = vc.adoptVisibleViewport(iw, ih, layout)
@@ -333,7 +355,7 @@ func (vc *viewerController) mountStageGestures() {
 		if isZoomScroll && changed {
 			vc.markSVGZoomGesture()
 		}
-		if adopted || changed {
+		if reconciled || adopted || changed {
 			vc.state.bump()
 		}
 		return consumed
@@ -347,6 +369,7 @@ func (vc *viewerController) mountStageGestures() {
 		if !vc.state.core.IsCurrent(curGen) || !vc.ownerAvailableNow() {
 			return
 		}
+		reconciled := vc.state.reconcileLiveImageSize()
 		iw, ih := ui.ImageSize(vc.state.item.Image)
 		layout := vc.peekLayout()
 		adopted := false
@@ -358,7 +381,7 @@ func (vc *viewerController) mountStageGestures() {
 		if changed {
 			vc.markSVGZoomGesture()
 		}
-		if adopted || changed {
+		if reconciled || adopted || changed {
 			vc.state.bump()
 		}
 	})

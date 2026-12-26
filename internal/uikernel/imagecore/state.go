@@ -570,7 +570,9 @@ func (s *State) ObserveScrollGesture(zoomMod, precise, momentum bool, phase Scro
 	}
 	if momentum {
 		s.scrollInProgress = false
-		return s.scrollGestureZoom
+		// Momentum coast must never turn into zoom—neither trailing a zoom
+		// gesture nor when a modifier key is newly pressed mid-pan coast.
+		return s.scrollGestureZoom || zoomMod
 	}
 	switch phase {
 	case ScrollBegan:
@@ -578,12 +580,9 @@ func (s *State) ObserveScrollGesture(zoomMod, precise, momentum bool, phase Scro
 		s.scrollGestureZoom = zoomMod
 	case ScrollMoved:
 		if !s.scrollInProgress {
-			if zoomMod {
+			if dx != 0 || dy != 0 {
 				s.scrollInProgress = true
-				s.scrollGestureZoom = true
-			} else if dx != 0 || dy != 0 {
-				s.scrollInProgress = true
-				s.scrollGestureZoom = false
+				s.scrollGestureZoom = zoomMod
 			}
 		} else if zoomMod {
 			s.scrollGestureZoom = true

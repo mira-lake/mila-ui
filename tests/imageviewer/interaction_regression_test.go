@@ -1144,3 +1144,137 @@ func TestTrackpadNewPanWithoutScrollBeganDoesNotInheritZoomSuppression(t *testin
 		t.Fatalf("new pan gesture without ScrollBegan inherited stale zoom suppression: dx=%.2f (want -48)", panX1-panX0)
 	}
 }
+
+func TestPanMomentumWithNewlyPressedModifierDoesNotZoomOrInterruptAnimation(t *testing.T) {
+	t.Run("mid-zoom-animation", func(t *testing.T) {
+		var state imageviewer.State
+		state.Open(imageviewer.Item{
+			Origin: imageviewer.Origin{Window: "w", Source: "pan-mom-ctrl", Item: "anim"},
+			Image:  solidBitmap(2000, 1600),
+		})
+		h := testkit.New(t, func() {
+			imageviewer.Viewer(&state, imageviewer.Options{})
+		}, testkit.WithSize(800, 600), testkit.WithMode(theme.AppearanceDark))
+		h.Advance(time.Second)
+
+		state.ActualSize()
+		h.Advance(time.Second)
+
+		center := pt(400, 320)
+		h.SendScroll(center, ui.ScrollEvent{Precise: true, Phase: ui.ScrollBegan})
+		h.SendScroll(center, ui.ScrollEvent{Precise: true, Phase: ui.ScrollMoved, DX: 20})
+		h.SendScroll(center, ui.ScrollEvent{Precise: true, Phase: ui.ScrollEnded})
+		h.Frame()
+
+		state.ZoomIn()
+		h.Advance(32 * time.Millisecond)
+
+		// Trailing pan momentum while user newly holds Ctrl must not switch
+		// into zoom or interrupt the running ZoomIn animation.
+		h.SendScroll(center, ui.ScrollEvent{Precise: true, Momentum: true, Phase: ui.ScrollNoPhase, Mods: ui.Ctrl, DY: 60})
+		h.Advance(time.Second)
+
+		if math.Abs(float64(state.EffectiveScale()-1.5)) > 0.02 {
+			t.Fatalf("pan momentum with Ctrl interrupted ZoomIn animation: got scale %.4f, want 1.5000", state.EffectiveScale())
+		}
+	})
+
+	t.Run("settled-viewport", func(t *testing.T) {
+		var state imageviewer.State
+		state.Open(imageviewer.Item{
+			Origin: imageviewer.Origin{Window: "w", Source: "pan-mom-ctrl", Item: "settled"},
+			Image:  solidBitmap(2000, 1600),
+		})
+		h := testkit.New(t, func() {
+			imageviewer.Viewer(&state, imageviewer.Options{})
+		}, testkit.WithSize(800, 600), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
+		state.ActualSize()
+		h.Frame()
+
+		center := pt(400, 320)
+		h.SendScroll(center, ui.ScrollEvent{Precise: true, Phase: ui.ScrollBegan})
+		h.SendScroll(center, ui.ScrollEvent{Precise: true, Phase: ui.ScrollMoved, DX: 20})
+		h.SendScroll(center, ui.ScrollEvent{Precise: true, Phase: ui.ScrollEnded})
+		h.Frame()
+
+		h.SendScroll(center, ui.ScrollEvent{Precise: true, Momentum: true, Phase: ui.ScrollNoPhase, Mods: ui.Ctrl, DY: -60})
+		h.Frame()
+
+		if math.Abs(float64(state.EffectiveScale()-1.0)) > 1e-4 {
+			t.Fatalf("pan momentum with newly pressed Ctrl zoomed settled viewport to %.4f", state.EffectiveScale())
+		}
+	})
+}
+
+func TestMissingScrollBoundariesAfterCtrlZeroDeltaOrWindowBlurAllowPan(t *testing.T) {
+	t.Run("ctrl-zero-delta-moved-without-began", func(t *testing.T) {
+		var state imageviewer.State
+		state.Open(imageviewer.Item{
+			Origin: imageviewer.Origin{Window: "w", Source: "missing-bound", Item: "ctrl-zero"},
+			Image:  solidBitmap(2000, 1600),
+		})
+		h := testkit.New(t, func() {
+			imageviewer.Viewer(&state, imageviewer.Options{})
+		}, testkit.WithSize(800, 600), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
+		state.ActualSize()
+		h.Frame()
+
+		center := pt(400, 320)
+		h.SendScroll(center, ui.ScrollEvent{Precise: true, Phase: ui.ScrollBegan, Mods: ui.Ctrl})
+		h.SendScroll(center, ui.ScrollEvent{Precise: true, Phase: ui.ScrollMoved, Mods: ui.Ctrl, DY: -80})
+		h.SendScroll(center, ui.ScrollEvent{Precise: true, Phase: ui.ScrollEnded, Mods: 0})
+		h.Frame()
+
+		panX0, _ := state.Pan()
+		// Zero-delta ScrollMoved with Ctrl outside any active gesture must not
+		// establish a sticky zoom gesture that swallows subsequent pan moves.
+		h.SendScroll(center, ui.ScrollEvent{Precise: true, Phase: ui.ScrollMoved, Mods: ui.Ctrl, DX: 0, DY: 0})
+		h.SendScroll(center, ui.ScrollEvent{Precise: true, Phase: ui.ScrollMoved, Mods: 0, DX: 24, DY: 0})
+		h.SendScroll(center, ui.ScrollEvent{Precise: true, Phase: ui.ScrollMoved, Mods: 0, DX: 24, DY: 0})
+		h.Frame()
+
+		panX1, _ := state.Pan()
+		if math.Abs(float64((panX1-panX0)-(-48))) > 0.5 {
+			t.Fatalf("zero-delta Ctrl ScrollMoved without ScrollBegan swallowed subsequent pan: dx=%.2f (want -48)", panX1-panX0)
+		}
+	})
+
+	for _, blurKind := range []string{"focus-blur", "window-inactive"} {
+		t.Run("window-blur-drops-scroll-ended/"+blurKind, func(t *testing.T) {
+			var state imageviewer.State
+			state.Open(imageviewer.Item{
+				Origin: imageviewer.Origin{Window: "w", Source: "missing-bound", Item: blurKind},
+				Image:  solidBitmap(2000, 1600),
+			})
+			h := testkit.New(t, func() {
+				imageviewer.Viewer(&state, imageviewer.Options{})
+			}, testkit.WithSize(800, 600), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
+			state.ActualSize()
+			h.Frame()
+
+			center := pt(400, 320)
+			// Start Ctrl zoom and lose window focus without receiving ScrollEnded.
+			h.SendScroll(center, ui.ScrollEvent{Precise: true, Phase: ui.ScrollBegan, Mods: ui.Ctrl})
+			h.SendScroll(center, ui.ScrollEvent{Precise: true, Phase: ui.ScrollMoved, Mods: ui.Ctrl, DY: -80})
+			h.Frame()
+
+			if blurKind == "focus-blur" {
+				h.SetFocused(false)
+				h.SetFocused(true)
+			} else {
+				h.SetWindowActive(false)
+				h.SetWindowActive(true)
+			}
+
+			panX0, _ := state.Pan()
+			h.SendScroll(center, ui.ScrollEvent{Precise: true, Phase: ui.ScrollMoved, Mods: 0, DX: 24, DY: 0})
+			h.SendScroll(center, ui.ScrollEvent{Precise: true, Phase: ui.ScrollMoved, Mods: 0, DX: 24, DY: 0})
+			h.Frame()
+
+			panX1, _ := state.Pan()
+			if math.Abs(float64((panX1-panX0)-(-48))) > 0.5 {
+				t.Fatalf("%s without ScrollEnded left stale zoom suppression: dx=%.2f (want -48)", blurKind, panX1-panX0)
+			}
+		})
+	}
+}

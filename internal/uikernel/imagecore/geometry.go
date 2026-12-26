@@ -263,18 +263,22 @@ func SVGRasterSize(wantW, wantH, dpiScale float32, cachedW, cachedH int, gesture
 	if !gestureActive {
 		return exactW, exactH
 	}
-	targetMajor := maxDim
+	if maxDim < float64(minSVGQuantizePx) {
+		if cachedW > 0 && cachedH > 0 && max(cachedW, cachedH) == minSVGQuantizePx {
+			return cachedW, cachedH
+		}
+		ratio := float64(minSVGQuantizePx) / maxDim
+		qw := max(1, min(MaxSVGRasterPixels, int(math.Round(dw*ratio))))
+		qh := max(1, min(MaxSVGRasterPixels, int(math.Round(dh*ratio))))
+		return qw, qh
+	}
 	if cachedW > 0 && cachedH > 0 {
 		cachedMajor := float64(max(cachedW, cachedH))
-		checkMajor := targetMajor
-		if cachedMajor >= float64(minSVGQuantizePx) && checkMajor < float64(minSVGQuantizePx) {
-			checkMajor = float64(minSVGQuantizePx)
-		}
-		if checkMajor*svgHysteresisFactor >= cachedMajor && checkMajor <= cachedMajor*svgHysteresisFactor {
+		if maxDim*svgHysteresisFactor >= cachedMajor && maxDim <= cachedMajor*svgHysteresisFactor {
 			return cachedW, cachedH
 		}
 	}
-	tier := nearestSVGTier(max(targetMajor, float64(minSVGQuantizePx)))
+	tier := nearestSVGTier(maxDim)
 	// Scale from unrounded maxDim so the quantized major axis equals tier
 	// exactly without rounding drift at small sizes.
 	ratio := float64(tier) / maxDim
