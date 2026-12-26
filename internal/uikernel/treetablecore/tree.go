@@ -74,29 +74,27 @@ var ErrClosed = errors.New("tree table: state is closed")
 // Surviving nodes preserve pointer identity across snapshot updates while
 // removed nodes are zeroed so superseded backing storage can be reclaimed.
 type Node struct {
-	ID, Label string
-	Parent    string
-	Children  []string
-	Message   string
-	Request   uint64
-	Eligible  int
-	Depth     int
+	ID, Label       string
+	Parent          string
+	Children        []string
+	Message         string
+	Request         uint64
+	Eligible        int
+	eligibleLeaves  int
+	eligiblePending int
+	checkedLeaves   int
+	checkedPending  int
+	Depth           int
 	// siblingPos caches the 1-based position in the latest published sibling
 	// order (0 before publication).
 	siblingPos int
 	// UnknownChildren distinguishes unloaded branches from loaded branches
 	// undergoing a refresh whose existing children remain known.
 	UnknownChildren bool
-	// KnownEmptyChildren records that the caller supplied an explicit empty
-	// non-nil Children slice or completed a child load with zero rows.
-	KnownEmptyChildren bool
-	// ExplicitBranch preserves HasChildren=true on a known-empty branch when
-	// projecting an unfiltered snapshot.
-	ExplicitBranch bool
-	Status         LoadState
-	Check          CheckState
-	Disabled       bool
-	LabelDetached  bool
+	Status          LoadState
+	Check           CheckState
+	Disabled        bool
+	LabelDetached   bool
 }
 
 // DisplayLabel detaches and returns the node's label on first display so
@@ -230,24 +228,96 @@ func (s *KeySet) Clear() {
 // Tree retains a hierarchical tree table snapshot, lazy child-loading requests,
 // cascading three-state selection, and ordered sibling projection.
 type Tree struct {
-	nodes           map[string]*Node
-	nodesPeak       int
-	roots           []string
-	order           nodeOrder
-	rootOrder       []Key
-	sorted          SortOrder
-	revision        uint64
-	orderedRevision uint64
-	generation      uint64
-	sequence        uint64
-	eligibleTotal   int
-	leafIDs         []string
-	pendingIDs      []string
-	closed          bool
+	nodes                map[string]*Node
+	nodesPeak            int
+	roots                []string
+	order                nodeOrder
+	rootOrder            []Key
+	sorted               SortOrder
+	revision             uint64
+	orderedRevision      uint64
+	generation           uint64
+	sequence             uint64
+	orderAllDirty        bool
+	dirtyNoticeOnly      bool
+	dirtyParent          string
+	dirtyParents         map[string]struct{}
+	lastOrderIncremental bool
+	eligibleTotal        int
+	checkedLeafCount     int
+	pendingBranchCount   int
+	checkIDsDirty        bool
+	leafIDs              []string
+	pendingIDs           []string
+	closed               bool
 }
 
-// ReplaceRows adopts a full snapshot atomically from src. Surviving check
-// states are preserved; omitted IDs and in-flight loads are discarded.
+func (t *Tree) markOrderAllDirty() {
+	t.orderAllDirty = true
+	t.dirtyNoticeOnly = false
+	t.dirtyParent = ""
+	if t.dirtyParents != nil {
+		clear(t.dirtyParents)
+	}
+}
+
+func (t *Tree) markOrderDirty(id string, noticeOnly bool) {
+	if t.orderAllDirty || id == "" {
+		return
+	}
+	if !noticeOnly {
+		t.dirtyNoticeOnly = false
+	} else if t.dirtyParent == "" && len(t.dirtyParents) == 0 {
+		t.dirtyNoticeOnly = true
+	}
+	if t.dirtyParent == "" {
+		t.dirtyParent = strings.Clone(id)
+		return
+	}
+	if t.dirtyParent == id {
+		return
+	}
+	if t.dirtyParents == nil {
+		t.dirtyParents = make(map[string]struct{}, 4)
+	}
+	t.dirtyParents[t.dirtyParent] = struct{}{}
+	t.dirtyParents[strings.Clone(id)] = struct{}{}
+}
+
+func (t *Tree) clearDirtyOrder() {
+	t.orderAllDirty = false
+	t.dirtyNoticeOnly = false
+	t.dirtyParent = ""
+	if t.dirtyParents != nil {
+		clear(t.dirtyParents)
+	}
+}
+
+// OrderAllDirty reports whether the next PrepareOrder requires a full tree
+// order rebuild rather than an incremental per-parent update.
+func (t *Tree) OrderAllDirty() bool {
+	return t != nil && (t.order == nil || t.orderAllDirty)
+}
+
+// LastOrderIncremental reports whether the latest PrepareOrder updated only
+// dirty parents without rebuilding the entire tree order.
+func (t *Tree) LastOrderIncremental() bool {
+	return t != nil && t.lastOrderIncremental
+}
+
+// InvalidateOrder forces the next PrepareOrder to recompute sibling ordering
+// even when snapshot revision and SortOrder are unchanged.
+func (t *Tree) InvalidateOrder() {
+	if t == nil {
+		return
+	}
+	t.markOrderAllDirty()
+}
+
+// ReplaceRows adopts a full snapshot atomically from src. Surviving enabled
+// rows preserve their check state, enabled children newly appearing under a
+// previously checked branch inherit that checked state, and omitted IDs and
+// in-flight loads are discarded.
 func (t *Tree) ReplaceRows(src RowSource) error {
 	if t == nil || t.closed {
 		return ErrClosed
@@ -263,6 +333,7 @@ func (t *Tree) ReplaceRows(src RowSource) error {
 	}
 	t.roots = roots
 	t.replaceIndex(nodes)
+	t.markOrderAllDirty()
 	t.finishSnapshot()
 	return nil
 }
@@ -296,21 +367,25 @@ func indexRows(t *Tree, src RowSource, parent *Node, inheritCheck bool, nodes ma
 		if row.HasChildren && childSrc == nil {
 			n.UnknownChildren = true
 			n.Status = LoadUnloaded
-		} else if childSrc != nil && childSrc.Len() == 0 {
-			n.KnownEmptyChildren = true
-			n.ExplicitBranch = row.HasChildren
 		}
 		nodes[row.ID] = n
 		if childSrc != nil && childSrc.Len() > 0 {
-			children, err := indexRows(t, childSrc, n, inheritCheck, nodes, reserved)
+			childInherit := inheritCheck
+			if !childInherit {
+				if old := t.nodes[row.ID]; old != nil && old.Check == CheckOn {
+					childInherit = true
+				}
+			}
+			children, err := indexRows(t, childSrc, n, childInherit, nodes, reserved)
 			if err != nil {
 				return nil, err
 			}
 			n.Children = children
 		} else {
 			// The old snapshot remains readable until the new index is valid.
-			inherited := inheritCheck && !n.Disabled
-			wasChecked := t.CheckState(row.ID) == CheckOn
+			old := t.nodes[row.ID]
+			wasChecked := old != nil && old.Check == CheckOn
+			inherited := inheritCheck && !n.Disabled && (old == nil || old.Disabled)
 			n.Check = checkValue(inherited || wasChecked)
 		}
 		ids = append(ids, row.ID)
@@ -389,24 +464,6 @@ func (t *Tree) LoadError(id string) string {
 	return ""
 }
 
-// HasAncestor reports whether id equals ancestorID or descends from it.
-func (t *Tree) HasAncestor(id, ancestorID string) bool {
-	if t == nil || id == "" || ancestorID == "" {
-		return false
-	}
-	for cur := id; cur != ""; {
-		if cur == ancestorID {
-			return true
-		}
-		n := t.nodes[cur]
-		if n == nil {
-			return false
-		}
-		cur = n.Parent
-	}
-	return false
-}
-
 // ForEachLoadedBranch invokes fn for every indexed row with known children.
 func (t *Tree) ForEachLoadedBranch(fn func(id string)) {
 	if t == nil || t.closed || fn == nil {
@@ -433,6 +490,7 @@ func (t *Tree) RequestChildren(id string) (Request, bool) {
 	n.Request = t.sequence
 	n.Status = LoadLoading
 	n.Message = ""
+	t.markOrderDirty(id, true)
 	t.revision++
 	return Request{ID: id, Token: n.Request, owner: t}, true
 }
@@ -456,32 +514,39 @@ func (t *Tree) ReceiveChildren(req Request, src RowSource, loadErr error) (bool,
 	if loadErr != nil {
 		n.Status = LoadFailed
 		n.Message = loadErr.Error()
+		t.markOrderDirty(req.ID, true)
 		t.revision++
 		return false, nil
 	}
 	inherited := n.Check == CheckOn
-	ids, err := replaceChildIndex(t, n, src, inherited)
+	ids, rebuilt, err := replaceChildIndex(t, n, src, inherited)
 	if err != nil {
 		n.Status = LoadFailed
 		n.Message = err.Error()
+		t.markOrderDirty(req.ID, true)
 		t.revision++
 		return false, err
 	}
 	n.Children = ids
 	n.UnknownChildren = false
-	n.KnownEmptyChildren = len(ids) == 0
-	n.ExplicitBranch = false
 	n.Status = LoadReady
 	n.Message = ""
 	n.Request = 0
 	n.Check = checkValue(inherited)
-	t.finishSnapshot()
+	t.revision++
+	if rebuilt {
+		t.markOrderAllDirty()
+		t.resetChecks()
+	} else {
+		t.markOrderDirty(n.ID, false)
+		t.updateBranchChecks(n)
+	}
 	return true, nil
 }
 
 // Stage a reply before mutating any live node. For large branches index
 // the surviving rows directly into a fresh map.
-func replaceChildIndex(t *Tree, parent *Node, src RowSource, inheritCheck bool) ([]string, error) {
+func replaceChildIndex(t *Tree, parent *Node, src RowSource, inheritCheck bool) ([]string, bool, error) {
 	incoming := 0
 	if src != nil {
 		incoming = src.Len()
@@ -505,7 +570,7 @@ func replaceChildIndex(t *Tree, parent *Node, src RowSource, inheritCheck bool) 
 	}
 	ids, err := indexRows(t, src, parent, inheritCheck, next, reserved)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	// Nested replies can be large even with one immediate child. Rebuilding also
 	// releases spare map buckets after a series of small removals.
@@ -518,16 +583,22 @@ func replaceChildIndex(t *Tree, parent *Node, src RowSource, inheritCheck bool) 
 	} else {
 		// Equal IDs across snapshots can share different string backing storage.
 		// Remove old keys before installing the validated snapshot's IDs.
-		for id := range oldSubtree {
+		for id, old := range oldSubtree {
+			if len(old.Children) > 0 || old.Status != LoadReady || t.order[id] != nil {
+				t.markOrderDirty(id, false)
+			}
 			delete(t.nodes, id)
 		}
 		reuseNodes(oldSubtree, next)
 		for id, n := range next {
+			if len(n.Children) > 0 || n.Status != LoadReady {
+				t.markOrderDirty(id, false)
+			}
 			t.nodes[id] = n
 		}
 		t.nodesPeak = max(t.nodesPeak, len(t.nodes))
 	}
-	return ids, nil
+	return ids, rebuild, nil
 }
 
 func (t *Tree) copyRows(dst map[string]*Node, ids []string, skipChildrenOf *Node) {

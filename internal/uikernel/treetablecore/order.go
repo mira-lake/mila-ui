@@ -25,7 +25,7 @@ func (t *Tree) OrderDirty(sortOrder SortOrder) bool {
 	if t == nil {
 		return false
 	}
-	return t.order == nil || t.orderedRevision != t.revision || t.sorted != sortOrder
+	return t.order == nil || t.orderAllDirty || t.orderedRevision != t.revision || t.sorted != sortOrder
 }
 
 // ChildrenOrder returns the published ordered child keys (including any load
@@ -150,7 +150,150 @@ func (t *Tree) PrepareOrder(sortOrder SortOrder, currentSort func() SortOrder, c
 		return true, rootOrder, childOrder, activeSort, rev
 	}
 
+	buildIncremental := func(allowCompare bool) (ok bool, attempted bool, singleID string, singleKeys []Key, singlePresent bool, multi map[string][]Key, activeSort SortOrder, rev uint64) {
+		rev = t.revision
+		activeSort = readSort()
+		if t.order == nil || t.orderAllDirty || t.sorted != activeSort {
+			return false, false, "", nil, false, nil, SortOrder{}, 0
+		}
+		attempted = true
+		stale := func() bool {
+			return t.revision != rev || readSort() != activeSort || t.closed
+		}
+		useCompare := allowCompare && compare != nil && activeSort.Column != "" && !t.closed
+		orderKeys := func(ids []string) ([]Key, bool) {
+			keys := make([]Key, len(ids))
+			for i, id := range ids {
+				keys[i] = RowKey(id)
+			}
+			if useCompare && len(keys) > 1 {
+				sort.SliceStable(keys, func(i, j int) bool {
+					if stale() {
+						return false
+					}
+					n := compare(activeSort.Column, KeyRowID(keys[i]), KeyRowID(keys[j]))
+					if stale() {
+						return false
+					}
+					if activeSort.Descending {
+						return n > 0
+					}
+					return n < 0
+				})
+			}
+			return keys, !allowCompare || !stale()
+		}
+		buildForParent := func(pid string) ([]Key, bool, bool) {
+			n := t.nodes[pid]
+			if n == nil || (len(n.Children) == 0 && n.Status == LoadReady) {
+				return nil, false, true
+			}
+			// Notice-only status update: preserve existing sorted child order
+			// and only append or remove the trailing load notice when needed.
+			if t.dirtyNoticeOnly {
+				if existing, has := t.order[pid]; has {
+					notice := NoticeKey(n.ID)
+					hasNotice := len(existing) > 0 && existing[len(existing)-1] == notice
+					if n.Status != LoadReady {
+						if hasNotice {
+							return existing, true, true
+						}
+						next := make([]Key, len(existing)+1)
+						copy(next, existing)
+						next[len(existing)] = notice
+						return next, true, true
+					}
+					if hasNotice {
+						next := make([]Key, len(existing)-1)
+						copy(next, existing[:len(existing)-1])
+						return next, true, true
+					}
+					return existing, true, true
+				}
+			}
+			keys, valid := orderKeys(n.Children)
+			if !valid {
+				return nil, false, false
+			}
+			if n.Status != LoadReady {
+				keys = append(keys, NoticeKey(n.ID))
+			}
+			return keys, true, true
+		}
+
+		if len(t.dirtyParents) == 0 {
+			if t.dirtyParent == "" {
+				return true, true, "", nil, false, nil, activeSort, rev
+			}
+			keys, present, valid := buildForParent(t.dirtyParent)
+			if !valid || (allowCompare && stale()) {
+				return false, true, "", nil, false, nil, SortOrder{}, 0
+			}
+			return true, true, t.dirtyParent, keys, present, nil, activeSort, rev
+		}
+
+		multi = make(map[string][]Key, len(t.dirtyParents))
+		for pid := range t.dirtyParents {
+			if allowCompare && stale() {
+				return false, true, "", nil, false, nil, SortOrder{}, 0
+			}
+			keys, present, valid := buildForParent(pid)
+			if !valid {
+				return false, true, "", nil, false, nil, SortOrder{}, 0
+			}
+			if present {
+				multi[pid] = keys
+			} else {
+				multi[pid] = nil
+			}
+		}
+		if allowCompare && stale() {
+			return false, true, "", nil, false, nil, SortOrder{}, 0
+		}
+		return true, true, "", nil, false, multi, activeSort, rev
+	}
+
+	publishIncremental := func(singleID string, singleKeys []Key, singlePresent bool, multi map[string][]Key, sortOrder SortOrder, rev uint64) bool {
+		changed := false
+		apply := func(pid string, keys []Key, present bool) {
+			prev, hadPrev := t.order[pid]
+			if !present {
+				if hadPrev {
+					delete(t.order, pid)
+					changed = true
+				}
+				return
+			}
+			if !hadPrev || !keysEqual(prev, keys) {
+				changed = true
+				t.order[strings.Clone(pid)] = keys
+			}
+			t.indexSiblingPositions(keys)
+		}
+		if multi != nil {
+			for pid, keys := range multi {
+				apply(pid, keys, keys != nil)
+			}
+		} else if singleID != "" {
+			apply(singleID, singleKeys, singlePresent)
+		}
+		if changed {
+			t.generation = max(1, t.Generation()+1)
+		} else if t.generation == 0 {
+			t.generation = 1
+		}
+		t.sorted, t.orderedRevision = sortOrder, rev
+		t.clearDirtyOrder()
+		t.lastOrderIncremental = true
+		return changed
+	}
+
 	for range maxPrepareOrderAttempts {
+		if ok, attempted, singleID, singleKeys, singlePresent, multi, activeSort, rev := buildIncremental(true); ok {
+			return publishIncremental(singleID, singleKeys, singlePresent, multi, activeSort, rev)
+		} else if attempted {
+			continue
+		}
 		if ok, rootOrder, childOrder, activeSort, rev := buildOrder(true); ok {
 			return t.publishOrder(rootOrder, childOrder, activeSort, rev)
 		}
@@ -196,6 +339,8 @@ func (t *Tree) publishOrder(rootOrder []Key, childOrder nodeOrder, sortOrder Sor
 	}
 	t.rootOrder, t.order = rootOrder, childOrder
 	t.sorted, t.orderedRevision = sortOrder, rev
+	t.clearDirtyOrder()
+	t.lastOrderIncremental = false
 	t.indexSiblingPositions(rootOrder)
 	for _, keys := range childOrder {
 		t.indexSiblingPositions(keys)
@@ -240,9 +385,8 @@ func (t *Tree) VisibleIndex(target Key, open Set) int {
 	return -1
 }
 
-// AppendVisibleKeys appends the flattened visible preorder keys into dst so
-// callers can reuse backing storage across expand/collapse toggles.
-func (t *Tree) AppendVisibleKeys(dst []Key, open Set) []Key {
+// appendVisibleKeys appends the flattened visible preorder keys into dst.
+func (t *Tree) appendVisibleKeys(dst []Key, open Set) []Key {
 	if t == nil || len(t.rootOrder) == 0 {
 		return dst[:0]
 	}

@@ -2,7 +2,7 @@ package treetable
 
 import (
 	"runtime"
-	"strings"
+	"strconv"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -20,24 +20,86 @@ import (
 )
 
 const (
-	treeIndentDIP     float32 = 20
-	treeRowHeightDIP  float32 = 40
-	treeCheckboxWidth float32 = 28
-	treeBodyGap       float32 = 8
-	treeCellPadXDIP   float32 = 10
+	treeIndentDIP       float32 = 20
+	treeRowHeightDIP    float32 = 40
+	treeCheckboxWidth   float32 = 28
+	treeBodyGap         float32 = 8
+	treeCellPadXDIP     float32 = 10
+	treeMinContentWidth float32 = 60
 )
 
-// RowExpandMode selects how pointer clicks on a branch row toggle expansion.
-// Zero value is ExpandOnRowClick for compatibility.
+var (
+	treeRowContainerStyle = s.Of(
+		s.MinHeight(treeCheckboxWidth),
+		s.Height(s.Fill),
+		s.MinWidth(0),
+		s.Grow(1),
+		s.Align(s.Center),
+		s.HitSlopStart(treeCellPadXDIP),
+		s.HitSlopEnd(treeCellPadXDIP),
+	)
+	treeCol0BodyStyle = s.Of(
+		s.MinHeight(treeCheckboxWidth),
+		s.Height(s.Fill),
+		s.MinWidth(0),
+		s.Grow(1),
+		s.MarginStart(theme.SpaceInline),
+		s.Gap(treeBodyGap),
+		s.Align(s.Center),
+	)
+	treeColBodyStyle = s.Of(
+		s.MinHeight(treeCheckboxWidth),
+		s.Height(s.Fill),
+		s.MinWidth(0),
+		s.Grow(1),
+		s.Gap(treeBodyGap),
+		s.Align(s.Center),
+		s.HitSlopStart(treeCellPadXDIP),
+		s.HitSlopEnd(treeCellPadXDIP),
+	)
+)
+
+func maxTreeDepthForInnerWidth(innerW, arrowW float32, selectable bool) int {
+	if innerW <= 0 {
+		return 0
+	}
+	reserved := arrowW + theme.SpaceInline + treeMinContentWidth
+	if selectable {
+		reserved += treeCheckboxWidth + treeBodyGap
+	}
+	avail := innerW - reserved
+	if avail < treeIndentDIP {
+		return 0
+	}
+	return int(avail / treeIndentDIP)
+}
+
+func clampTreeDepth(depth, maxDepth int) int {
+	if depth <= 0 {
+		return 0
+	}
+	if maxDepth >= 0 && depth > maxDepth {
+		return maxDepth
+	}
+	return depth
+}
+
+// RowExpandMode selects how pointer single-clicks and double-clicks on a row
+// toggle branches and activate leaves. Zero value is ExpandOnRowClick for
+// compatibility.
 type RowExpandMode uint8
 
 const (
-	// ExpandOnRowClick toggles branch expansion when single-clicking anywhere on
-	// a branch row (in addition to the disclosure arrow, double-click, and keyboard).
+	// ExpandOnRowClick activates on the first click of a row (expanding or
+	// collapsing a branch, or calling Options.OnActivate on a leaf) and ignores
+	// follow-up clicks (clicks >= 2) within the same double-click gesture so a
+	// double-click does not toggle a branch back closed or fire OnActivate twice.
+	// Disclosure chevrons and keyboard (Enter / Left / Right) also toggle branches.
 	ExpandOnRowClick RowExpandMode = iota
-	// ExpandOnChevronOrDoubleClick restricts branch expansion to the disclosure
-	// arrow, double-click, and keyboard (Enter / Left / Right); single-clicking a
-	// row selects it without toggling expansion.
+	// ExpandOnChevronOrDoubleClick moves row selection on single-click without
+	// toggling branches or invoking Options.OnActivate; double-clicking a row
+	// toggles a branch or calls Options.OnActivate once on a leaf. Disclosure
+	// chevrons and keyboard (Enter / Left / Right) also toggle branches.
 	ExpandOnChevronOrDoubleClick
 )
 
@@ -61,14 +123,16 @@ type Options struct {
 	// HideSortColumnSurface omits the sorted column's vertical background tint
 	// while keeping the native sort indicator on the header.
 	HideSortColumnSurface bool
-	// ExpandMode controls whether single-clicking a branch row toggles expansion
-	// (ExpandOnRowClick, default) or only moves selection while chevron clicks,
-	// double-click, and keyboard toggle expansion (ExpandOnChevronOrDoubleClick).
+	// ExpandMode controls row pointer click and double-click behavior:
+	// ExpandOnRowClick (default) activates immediately on single-click and
+	// ignores follow-up clicks within the same double-click gesture;
+	// ExpandOnChevronOrDoubleClick selects on single-click and activates on
+	// double-click, disclosure chevron click, or keyboard.
 	ExpandMode RowExpandMode
 	// RetainCells keeps mounted data cells with surviving row IDs across
 	// ReplaceRows and successful ReceiveChildren calls. Enable it only when
 	// cells bind changing values and retire actions whose targets change.
-	// Retained controls inherit the row's disabled state.
+	// Controls inside disabled rows inherit the row's disabled state in both modes.
 	// Use a new State for a different source that reuses IDs. Rows leaving
 	// the virtual window can still unmount. By default each snapshot reruns
 	// cell builders so they can read external data directly.
@@ -82,7 +146,8 @@ type Options struct {
 	OnLoad func(TreeTableRequest)
 	// OnSelectionChange runs after checkbox selection changes via user input.
 	OnSelectionChange func()
-	// OnActivate runs when a leaf row is activated via pointer or keyboard.
+	// OnActivate runs when a leaf row is activated via pointer (single-click in
+	// ExpandOnRowClick, double-click in ExpandOnChevronOrDoubleClick) or Enter.
 	OnActivate func(id string)
 }
 
@@ -116,7 +181,7 @@ func TreeTable[V ui.ListValue[ui.TableColumn]](st *State, columns V, cell func(i
 		return ui.Element{}
 	}
 	readCols, liveCols, initCols := readers.InitialList[ui.TableColumn](columns)
-	return mountTreeTable(st, readCols, liveCols, initCols, cell, o)
+	return mountTreeTable(st, readCols, liveCols, initCols, cell, o, nil)
 }
 
 func mountTreeTable(
@@ -126,8 +191,12 @@ func mountTreeTable(
 	initCols []ui.TableColumn,
 	cell func(id string, col int),
 	o Options,
+	focusTarget *ui.Element,
 ) ui.Element {
 	if st == nil || st.tree.Closed() {
+		if focusTarget != nil {
+			*focusTarget = ui.Element{}
+		}
 		return ui.Element{}
 	}
 	// Keep the publicly returned root free of internal Disabled bindings so a
@@ -141,7 +210,7 @@ func mountTreeTable(
 
 	if !liveCols {
 		host.Children(func() {
-			buildTreeTable(st, initCols, cell, o, host, disProbe, effDis, tokens, reduced).Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0))
+			buildTreeTable(st, initCols, cell, o, host, disProbe, effDis, tokens, reduced, focusTarget).Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0))
 		})
 		return host
 	}
@@ -162,7 +231,7 @@ func mountTreeTable(
 			return colRev
 		}, func(uint64) {
 			cols := append([]ui.TableColumn(nil), curCols...)
-			buildTreeTable(st, cols, cell, o, host, disProbe, effDis, tokens, reduced).Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0))
+			buildTreeTable(st, cols, cell, o, host, disProbe, effDis, tokens, reduced, focusTarget).Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0))
 		})
 	})
 	return host
@@ -178,6 +247,7 @@ func buildTreeTable(
 	effDis ui.Reader[bool],
 	tokens ui.Reader[*theme.Tokens],
 	reducedReader ui.Reader[bool],
+	focusTarget *ui.Element,
 ) ui.Element {
 	c := ui.Current()
 	showSelectable := func(build func()) {
@@ -200,12 +270,17 @@ func buildTreeTable(
 	cursorSig := st.cursorSignal()
 	revealSig := st.revealSignal()
 
-	// Precompute initial visible row tokens synchronously so Frame 1 mounts populated.
+	// Precompute initial visible row keys synchronously so Frame 1 mounts populated.
 	initSort := sortSig.Peek()
-	initTokens := st.visibleTokens(initSort, o.Compare, o.RetainCells)
+	if initSort.Column != "" {
+		st.tree.InvalidateOrder()
+		st.markVisFullRebuild()
+	}
+	initKeys, _ := st.visibleKeys(initSort, o.Compare)
 	initStructVer := st.structSeq
 	initOpenVer := st.openSeq
-	itemsSig := ui.NewSignalFunc(initTokens, nil).OwnedWrite()
+	lastSnapSeq := st.snapshotSeq
+	itemsSig := ui.NewSignalFunc(initKeys, nil).OwnedWrite()
 
 	var tbl *ui.TableElement[string, string]
 	var tableInView ui.Reader[bool]
@@ -229,10 +304,24 @@ func buildTreeTable(
 		})
 	}
 
-	// Track mounted column-0 row containers so clicks in outer cell horizontal
-	// padding strips (outside cell content boxes) still support ExpandOnRowClick
-	// without intercepting child controls or double-clicking.
+	// Track mounted column-0 row slots for sibling accessibility position
+	// updates, mounted-row snapshot invalidation, and trailing bare-row hit mapping.
 	mountedRows := map[string]*mountedRowSlot{}
+	headers := make([]ui.Element, len(columns))
+	var col0Size ui.Reader[ui.Size]
+	var maxIndentDepth *ui.Memo[int]
+	readMaxDepth := func() int {
+		if maxIndentDepth == nil {
+			return -1
+		}
+		return maxIndentDepth.Get()
+	}
+	peekMaxDepth := func() int {
+		if maxIndentDepth == nil {
+			return -1
+		}
+		return maxIndentDepth.Peek()
+	}
 
 	isDisabledNow := func() bool {
 		return st.tree.Closed() || effDis.Peek() || paintutil.DisabledNow(host, disProbe)
@@ -251,6 +340,26 @@ func buildTreeTable(
 		}
 	}
 
+	walkEnabledBranches := func(rootID string, preorder, postorder func(id string, node *treetablecore.Node) bool) {
+		var walk func(id string)
+		walk = func(id string) {
+			node := st.tree.Node(id)
+			if node == nil || node.Disabled || !st.tree.Branch(id) {
+				return
+			}
+			if preorder != nil && !preorder(id, node) {
+				return
+			}
+			for _, childID := range node.Children {
+				walk(childID)
+			}
+			if postorder != nil {
+				postorder(id, node)
+			}
+		}
+		walk(rootID)
+	}
+
 	expandBranch := func(key string, open, recursive bool) {
 		if isDisabledNow() || key == "" || treetablecore.IsNoticeKey(key) {
 			return
@@ -262,22 +371,14 @@ func buildTreeTable(
 		}
 		if open {
 			if recursive {
-				var walk func(id string)
-				walk = func(id string) {
-					node := st.tree.Node(id)
-					if node == nil || node.Disabled || !st.tree.Branch(id) {
-						return
-					}
+				walkEnabledBranches(rowID, func(id string, node *treetablecore.Node) bool {
 					st.SetExpanded(id, true)
 					if node.Status == treetablecore.LoadUnloaded {
 						dispatchLoad(id)
-						return
+						return false
 					}
-					for _, childID := range node.Children {
-						walk(childID)
-					}
-				}
-				walk(rowID)
+					return true
+				}, nil)
 			} else {
 				st.SetExpanded(rowID, true)
 				if n.Status == treetablecore.LoadUnloaded {
@@ -289,18 +390,10 @@ func buildTreeTable(
 		}
 		st.clearRevealTarget(key)
 		if recursive {
-			var walk func(id string)
-			walk = func(id string) {
-				node := st.tree.Node(id)
-				if node == nil || node.Disabled || !st.tree.Branch(id) {
-					return
-				}
-				for _, childID := range node.Children {
-					walk(childID)
-				}
+			walkEnabledBranches(rowID, nil, func(id string, _ *treetablecore.Node) bool {
 				st.SetExpanded(id, false)
-			}
-			walk(rowID)
+				return true
+			})
 		} else {
 			st.SetExpanded(rowID, false)
 		}
@@ -347,7 +440,7 @@ func buildTreeTable(
 	}
 
 	renderCell := func(tok string, col int) {
-		key := rowKeyFromToken(tok)
+		key := treetablecore.StripTokenPrefix(tok)
 		rowID := treetablecore.KeyRowID(key)
 		n := st.tree.Node(rowID)
 		if n == nil {
@@ -358,14 +451,8 @@ func buildTreeTable(
 				return
 			}
 			depth := n.Depth + 1
-			container := ui.Row().Style(
-				s.MinHeight(treeCheckboxWidth),
-				s.Height(s.Fill),
-				s.MinWidth(0),
-				s.Grow(1),
-				s.Align(s.Center),
-			).Level(depth + 1)
-			slot := &mountedRowSlot{key: key, el: container}
+			container := ui.Row().Style(treeRowContainerStyle).Level(depth + 1)
+			slot := &mountedRowSlot{key: key, el: container, depth: depth}
 			slot.place(st)
 			mountedRows[key] = slot
 			ui.OnCleanup(func() {
@@ -373,13 +460,19 @@ func buildTreeTable(
 					delete(mountedRows, key)
 				}
 			})
-			attachGuides(container, st, key, tokens, rtlReader)
+			attachGuides(container, st, key, tokens, rtlReader, peekMaxDepth, o.Selectable)
 			attachRowClick(container, key, currentSyncRev, st, isDisabledNow, o.ExpandMode, submitKey)
 			container.Children(func() {
 				ui.Box().Style(
 					s.NoShrink(true),
 					s.Width(func() float32 {
-						return float32(depth)*treeIndentDIP + paintutil.NativeSpace(tokens.Get(), 4)
+						maxD := readMaxDepth()
+						visDepth := clampTreeDepth(depth, maxD)
+						w := float32(visDepth) * treeIndentDIP
+						if maxD < 0 || depth <= maxD {
+							w += paintutil.NativeSpace(tokens.Get(), 4)
+						}
+						return w
 					}),
 				).AccessHidden(true)
 
@@ -394,7 +487,12 @@ func buildTreeTable(
 				)
 				body.Children(func() {
 					showSelectable(func() {
-						ui.Box().Style(s.Width(treeCheckboxWidth), s.NoShrink(true))
+						ui.Show(func() bool {
+							maxD := readMaxDepth()
+							return maxD < 0 || depth <= maxD
+						}, func() {
+							ui.Box().Style(s.Width(treeCheckboxWidth), s.NoShrink(true))
+						})
 					})
 					mount.KeyedInt(func() int {
 						structSig.Get()
@@ -435,9 +533,9 @@ func buildTreeTable(
 			return
 		}
 
-		if o.RetainCells {
-			// A mounted callback can outlive the snapshot backing this ID.
-			rowID = strings.Clone(rowID)
+		align := s.Start
+		if col >= 0 && col < len(colAligns) {
+			align = colAligns[col]
 		}
 		bindRowDisabled := func(body ui.Element) {
 			if o.RetainCells {
@@ -446,21 +544,14 @@ func buildTreeTable(
 					cur := st.tree.Node(rowID)
 					return cur == nil || cur.Disabled
 				})
+				return
+			}
+			if n.Disabled {
+				body.Disabled(true)
 			}
 		}
-		align := s.Start
-		if col >= 0 && col < len(colAligns) {
-			align = colAligns[col]
-		}
 		if col == 0 {
-			container := ui.Row().Style(
-				s.MinHeight(treeCheckboxWidth),
-				s.Height(s.Fill),
-				s.MinWidth(0),
-				s.Grow(1),
-				s.Align(s.Center),
-				s.HitSlopStart(treeCellPadXDIP),
-			)
+			container := ui.Row().Style(treeRowContainerStyle)
 			slot := &mountedRowSlot{key: key, el: container}
 			mountedRows[key] = slot
 			ui.OnCleanup(func() {
@@ -469,25 +560,16 @@ func buildTreeTable(
 				}
 			})
 			if o.RetainCells || n.Depth > 0 {
-				attachGuides(container, st, key, tokens, rtlReader)
+				attachGuides(container, st, key, tokens, rtlReader, peekMaxDepth, o.Selectable)
 			}
 			attachRowClick(container, key, currentSyncRev, st, isDisabledNow, o.ExpandMode, submitKey)
 			container.Children(func() {
-				slot.mountPrefix(st, o.RetainCells, func(depth int) ui.Element {
+				slot.mountPrefix(st, o.RetainCells, readMaxDepth, peekMaxDepth, func(depth int) ui.Element {
 					return mountDisclosureChevron(
 						c, st, key, rowID, depth, tokens, rtlReader, effectiveReduced, isDisabledNow, currentSyncRev, expandBranch,
 					)
 				})
-				body := ui.Row().Style(
-					s.MinHeight(treeCheckboxWidth),
-					s.Height(s.Fill),
-					s.MinWidth(0),
-					s.Grow(1),
-					s.MarginStart(theme.SpaceInline),
-					s.Gap(treeBodyGap),
-					s.Justify(align),
-					s.Align(s.Center),
-				)
+				body := ui.Row().Style(treeCol0BodyStyle, s.Justify(align))
 				bindRowDisabled(body)
 				body.Children(func() {
 					showSelectable(func() {
@@ -508,15 +590,7 @@ func buildTreeTable(
 			return
 		}
 
-		body := ui.Row().Style(
-			s.MinHeight(treeCheckboxWidth),
-			s.Height(s.Fill),
-			s.MinWidth(0),
-			s.Grow(1),
-			s.Gap(treeBodyGap),
-			s.Justify(align),
-			s.Align(s.Center),
-		)
+		body := ui.Row().Style(treeColBodyStyle, s.Justify(align))
 		attachRowClick(body, key, currentSyncRev, st, isDisabledNow, o.ExpandMode, submitKey)
 		bindRowDisabled(body)
 		body.Children(func() {
@@ -535,7 +609,11 @@ func buildTreeTable(
 		Sort:                  sortSig,
 		Borderless:            o.Borderless,
 		HeaderCell: func(el ui.Element, col int) {
+			if col >= 0 && col < len(headers) {
+				headers[col] = el
+			}
 			if col == 0 {
+				col0Size = el.Size()
 				el.Style(s.PaddingStart(func() float32 {
 					tok := tokens.Get()
 					start := paintutil.NativeSpace(tok, 2.5) + paintutil.NativeSpace(tok, 4) + theme.SpaceInline
@@ -548,14 +626,52 @@ func buildTreeTable(
 		},
 	}
 
-	tbl = tablepkg.Table(itemsSig, rowKeyFromToken, columns, renderCell, tableOpts)
+	tbl = tablepkg.Table(itemsSig, treetablecore.StripTokenPrefix, columns, renderCell, tableOpts)
+	if len(columns) > 0 {
+		col0Spec := columns[0]
+		col0ID := col0Spec.ID
+		if col0ID == "" {
+			col0ID = col0Spec.Title
+		}
+		maxIndentDepth = ui.NewMemo(func() int {
+			colW := float32(0)
+			if col0Size != nil {
+				colW = col0Size.Get().Width
+			}
+			if colW <= 0 {
+				if layoutSig != nil && !col0Spec.Fixed {
+					if saved, ok := layoutSig.Get().Widths[col0ID]; ok && saved > 0 {
+						colW = saved
+					}
+				}
+				if colW <= 0 && col0Spec.Width > 0 {
+					colW = col0Spec.Width
+				}
+			}
+			if colW <= 0 {
+				return -1
+			}
+			tok := tokens.Get()
+			arrowW := paintutil.NativeSpace(tok, 4)
+			return maxTreeDepthForInnerWidth(colW-2*treeCellPadXDIP, arrowW, prop.ReadBool(o.Selectable))
+		})
+	}
+	if focusTarget != nil {
+		rowsEl := tbl.Rows.Element
+		*focusTarget = rowsEl
+		ui.OnCleanup(func() {
+			if *focusTarget == rowsEl {
+				*focusTarget = ui.Element{}
+			}
+		})
+	}
 	tbl.Element.Role(ui.RoleTreeGrid)
 	tbl.RowHeight(treeRowHeightDIP)
 	tbl.Rows.KeepOffset(true)
 	tbl.KeepScrollbars(true)
 	tbl.Rows.Select(cursorSig)
 	tbl.RowLabel(func(tok string) string {
-		key := rowKeyFromToken(tok)
+		key := treetablecore.StripTokenPrefix(tok)
 		n := st.tree.Node(treetablecore.KeyRowID(key))
 		if n == nil {
 			return ""
@@ -596,7 +712,6 @@ func buildTreeTable(
 		so ui.SortOrder
 	}
 	initSnap := syncSnap{sv: initStructVer, ov: initOpenVer, so: initSort}
-	renderedSort := initSort
 	readers.WatchAny(func() any {
 		return syncSnap{
 			sv: structSig.Get(),
@@ -613,16 +728,31 @@ func buildTreeTable(
 		}
 		generation := st.tree.Generation()
 		nextSort := sortSig.Peek()
-		items := st.visibleTokens(nextSort, o.Compare, o.RetainCells)
-		// PositionInSet takes concrete values. A sort or an insertion can
-		// move a surviving row without running its cell builder again.
-		if generation != st.tree.Generation() && (o.RetainCells || nextSort != renderedSort) {
+		var stampMounted func(yield func(treetablecore.Key) bool)
+		if st.snapshotSeq != lastSnapSeq && len(mountedRows) > 0 {
+			stampMounted = func(yield func(treetablecore.Key) bool) {
+				for k := range mountedRows {
+					if o.RetainCells && !treetablecore.IsNoticeKey(k) {
+						continue
+					}
+					if !yield(k) {
+						return
+					}
+				}
+			}
+		}
+		items, changed := st.visibleTokens(nextSort, o.Compare, stampMounted)
+		lastSnapSeq = st.snapshotSeq
+		if changed {
+			itemsSig.Set(items)
+		}
+		// PositionInSet takes concrete values. Any published sibling order or
+		// notice change updates surviving mounted rows regardless of RetainCells.
+		if generation != st.tree.Generation() {
 			for _, slot := range mountedRows {
 				slot.place(st)
 			}
 		}
-		renderedSort = nextSort
-		itemsSig.Set(items)
 		st.flushPrepared()
 	})
 
@@ -637,18 +767,130 @@ func buildTreeTable(
 		if key == "" || isDisabledNow() || !st.open.Has(key) {
 			return
 		}
-		if parentIdx := st.tree.VisibleIndex(key, &st.open); parentIdx >= 0 && len(st.tree.ChildrenOrder(key)) > 0 {
+		if parentIdx := st.visibleIndex(key); parentIdx >= 0 && len(st.tree.ChildrenOrder(key)) > 0 {
 			tbl.Rows.Reveal(parentIdx+1, 0, treeRowHeightDIP)
 		}
 	})
 
-	// Handle double-click activation on bare row padding (outside body).
-	// Ignore bubbled Enter from focused embedded controls inside a cell.
+	if maxIndentDepth != nil {
+		var indentStampSeq uint64
+		readers.WatchInt(maxIndentDepth.Get, func(next, prev int) {
+			if !alive || next == prev {
+				return
+			}
+			var restamp []string
+			for k, slot := range mountedRows {
+				if slot.depth <= 0 {
+					continue
+				}
+				if clampTreeDepth(slot.depth, next) != clampTreeDepth(slot.depth, prev) {
+					if slot.el.Valid() {
+						slot.el.Repaint()
+					}
+					if slot.staticIndent {
+						restamp = append(restamp, k)
+					}
+				}
+			}
+			if len(restamp) > 0 {
+				indentStampSeq++
+				prefix := "vi" + strconv.FormatUint(indentStampSeq, 36) + "\x00"
+				if items, changed := st.stampVisibleKeys(prefix, func(yield func(treetablecore.Key) bool) {
+					for _, k := range restamp {
+						if !yield(k) {
+							return
+						}
+					}
+				}); changed {
+					itemsSig.Set(items)
+				}
+			}
+		})
+	}
+
+	// Handle double-click activation on bare row padding (outside body) in
+	// ExpandOnChevronOrDoubleClick mode. ExpandOnRowClick and notice rows
+	// already activate on click 1; Enter is handled directly in tbl.Rows.OnKey.
 	tbl.Rows.OnActivate(func(tok string) {
 		if !ui.Untrack(tbl.Rows.Focused) {
 			return
 		}
-		submitKey(rowKeyFromToken(tok))
+		key := treetablecore.StripTokenPrefix(tok)
+		if o.ExpandMode == ExpandOnRowClick || treetablecore.IsNoticeKey(key) {
+			return
+		}
+		submitKey(key)
+	})
+
+	// Handle single-clicks on trailing bare row space past the last column
+	// without intercepting in-column controls, cell clicks, scrollbars, or
+	// header divider drags.
+	trailingRowAt := func(rowsX, rowsY float32) string {
+		rowsRect := tbl.Rows.Element.Bounds()
+		if rowsRect.W <= 0 || rowsRect.H <= 0 {
+			return ""
+		}
+		if tbl.Rows.ContentHeight() > rowsRect.H {
+			barW := paintutil.NativeSpace(tokens.Peek(), 3.5)
+			if rtlReader != nil && rtlReader.Peek() {
+				if rowsX < barW {
+					return ""
+				}
+			} else if rowsX > rowsRect.W-barW {
+				return ""
+			}
+		}
+		winX, winY := rowsRect.X+rowsX, rowsRect.Y+rowsY
+		for _, hdr := range headers {
+			if !hdr.Valid() {
+				continue
+			}
+			hb := hdr.Bounds()
+			if hb.W > 0 && winX >= hb.X && winX <= hb.X+hb.W {
+				return ""
+			}
+		}
+		for k, slot := range mountedRows {
+			if !slot.el.Valid() {
+				continue
+			}
+			rb := slot.el.Bounds()
+			if rb.H > 0 && winY >= rb.Y && winY < rb.Y+rb.H {
+				return k
+			}
+		}
+		return ""
+	}
+	var (
+		bareKey    string
+		bareClicks int
+		bareSync   uint64
+	)
+	mount.ObserveInput(tbl.Rows.Element, func(ev ui.InputEvent) {
+		switch ev.Kind {
+		case ui.InputPointerDown:
+			bareKey = ""
+			if ev.Button != 0 || isDisabledNow() {
+				return
+			}
+			if k := trailingRowAt(ev.X, ev.Y); k != "" {
+				bareKey = k
+				bareClicks = ev.Clicks
+				bareSync = currentSyncRev()
+			}
+		case ui.InputPointerUp:
+			k, clicks, sync := bareKey, bareClicks, bareSync
+			bareKey = ""
+			if k == "" || ev.Button != 0 || ev.Canceled || isDisabledNow() || sync != currentSyncRev() {
+				return
+			}
+			if trailingRowAt(ev.X, ev.Y) != k {
+				return
+			}
+			if clicks < 2 && (o.ExpandMode == ExpandOnRowClick || treetablecore.IsNoticeKey(k)) {
+				submitKey(k)
+			}
+		}
 	})
 
 	// Handle tree keyboard navigation and checkbox shortcuts when focus sits
@@ -658,6 +900,10 @@ func buildTreeTable(
 			return false
 		}
 		cur := st.currentKeyPeek()
+		if cur != "" && st.visibleKeyFor(cur) != cur {
+			st.reconcileCursor()
+			cur = st.currentKeyPeek()
+		}
 		switch ev.Key {
 		case ui.KeyEnter:
 			if ev.Mods == 0 && cur != "" {
@@ -708,7 +954,7 @@ func buildTreeTable(
 				}
 				if kids := st.tree.ChildrenOrder(cur); len(kids) > 0 {
 					st.setCursor(kids[0])
-					if idx := st.tree.VisibleIndex(kids[0], &st.open); idx >= 0 {
+					if idx := st.visibleIndex(kids[0]); idx >= 0 {
 						tbl.Rows.ScrollTo(idx, 0)
 					}
 					return true
@@ -716,10 +962,8 @@ func buildTreeTable(
 				return false
 			}
 			// Collapse key.
-			if !isNotice && st.tree.Branch(curID) && st.isExpandedPeek(curID) {
-				if !curNode.Disabled {
-					expandBranch(cur, false, recursive)
-				}
+			if !isNotice && !curNode.Disabled && st.tree.Branch(curID) && st.isExpandedPeek(curID) {
+				expandBranch(cur, false, recursive)
 				return true
 			}
 			var parentKey string
@@ -730,7 +974,7 @@ func buildTreeTable(
 			}
 			if parentKey != "" {
 				st.setCursor(parentKey)
-				if idx := st.tree.VisibleIndex(parentKey, &st.open); idx >= 0 {
+				if idx := st.visibleIndex(parentKey); idx >= 0 {
 					tbl.Rows.ScrollTo(idx, 0)
 				}
 				return true
