@@ -228,10 +228,19 @@ func (g *CompositionGuard) WatchComposition(st *editor.State, handle ui.Element,
 			return
 		}
 		if g.marked == nil || g.marked.buffer != st.Buffer {
-			g.marked = &editorComposition{buffer: st.Buffer, before: st.Buffer.Snapshot()}
+			m := &editorComposition{
+				buffer:  st.Buffer,
+				before:  st.Buffer.Snapshot(),
+				version: st.Buffer.Version(),
+			}
+			g.marked = m
 			if onStart != nil {
 				onStart()
 			}
+			if alive && owner.Owner() == g && g.marked == m && st.Buffer == m.buffer && !m.ending {
+				m.version = st.Buffer.Version()
+			}
+			return
 		}
 		g.marked.ending = false
 		g.marked.version = st.Buffer.Version()

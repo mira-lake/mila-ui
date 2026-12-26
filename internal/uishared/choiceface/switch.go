@@ -1,6 +1,8 @@
 package choiceface
 
 import (
+	"math"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
@@ -71,8 +73,8 @@ type SwitchTrackOptions struct {
 
 	// Colors resolves the track, thumb, border, content ink and optional press glow
 	// for the clamped normalized color transition progress pos in [0, 1] and effective
-	// disabled state. SwitchTrack drives pos with SwitchTrackColorSpring so high-contrast
-	// tracks transition smoothly without overshoot flicker.
+	// disabled state. SwitchTrack drives pos with a critically damped color spring so
+	// high-contrast tracks transition smoothly without overshoot flicker.
 	Colors func(pos float32, disabled bool) SwitchColors
 	// TrackContent optionally builds decorative text or icons beside the thumb.
 	// ink updates reactively as the thumb travels or the theme changes.
@@ -84,23 +86,6 @@ type SwitchTrackOptions struct {
 	// disabled snapshot committed by SwitchTrack so caller-owned DrawOver
 	// corrections stay aligned with both springs.
 	PaintState *SwitchPaintState
-}
-
-type switchEnv struct {
-	on       bool
-	dragging bool
-	dragPos  float32
-	busy     bool
-	disabled bool
-	reduced  bool
-	hidden   bool
-	active   bool
-	inView   bool
-}
-
-type switchLevitateGoal struct {
-	snap   bool
-	target float32
 }
 
 type switchPaintSnap struct {
@@ -207,7 +192,7 @@ func ResolveSwitchColors(tok *theme.Tokens, pos float32, disabled bool, o Switch
 		offThumb = switchOnThumbColor(*tok, inactive, offInk)
 	}
 	trackColor := inactive.Mix(active, pos)
-	backdrop := theme.Composite(trackColor, host)
+	backdrop := theme.Composite(trackColor, opaqueHost)
 	ink, thumb := switchInks(backdrop, offInk, offThumb, onInk, onThumb, pos)
 	edge := tok.Border.Control.Alpha(1 - pos)
 	if o.OffColor.A != 0 {
@@ -274,6 +259,44 @@ func switchInks(backdrop, offInk, offThumb, onInk, onThumb s.Color, pos float32)
 	}
 }
 
+const (
+	swBitOn uint64 = 1 << iota
+	swBitDragging
+	swBitBusy
+	swBitSnap
+	swBitDragSnapOK
+)
+
+func syncSwitchAnim(anim *ui.Animated, travelAnim ui.Animation, next, prev uint64, first bool) {
+	target := float32(0)
+	if next&swBitOn != 0 {
+		target = 1
+	}
+	dpos := math.Float32frombits(uint32(next >> 32))
+	if first || next&swBitSnap != 0 {
+		if next&swBitDragSnapOK != 0 {
+			paintutil.Snap(anim, dpos)
+		} else {
+			paintutil.Snap(anim, target)
+		}
+		return
+	}
+	busy := next&swBitBusy != 0
+	if next&swBitDragging != 0 && !busy {
+		anim.Animate(dpos, switchDragFollowSpring)
+		return
+	}
+	spring := travelAnim
+	if busy {
+		spring = fillEnterSpring
+	}
+	prevDragging := prev&swBitDragging != 0
+	prevBusy := prev&swBitBusy != 0
+	if anim.Target() != target || (prevDragging || prevBusy != busy) && !ui.Untrack(anim.Settled) || anim.Peek() != target && ui.Untrack(anim.Settled) {
+		anim.Animate(target, spring)
+	}
+}
+
 // SwitchTrack renders a shared pill switch track and thumb with underdamped spring
 // travel, press swell, directional pill stretch and live drag tracking. Callers keep
 // ownership of native input, focus and accessibility on owner. All spring travel,
@@ -303,41 +326,20 @@ func SwitchTrack(owner ui.Element, o SwitchTrackOptions) ui.Element {
 		return dis || (!busy && pDis)
 	})
 
-	initPos := ui.Untrack(func() float32 {
-		if readBool(o.On, o.OnReader) {
-			return 1
-		}
-		return 0
-	})
-	posAnim := ui.NewAnimated(initPos, SwitchThumbSpring)
-	colorAnim := ui.NewAnimated(initPos, SwitchTrackColorSpring)
-	swellAnim := ui.NewAnimated(0, SwitchLandSpring)
-
-	syncAnim := func(anim *ui.Animated, travelAnim ui.Animation, next, prev switchEnv, target float32, snap, first bool) {
-		if first || snap {
-			if next.dragging && !next.disabled && !next.busy && !next.hidden && next.active && next.inView {
-				paintutil.Snap(anim, next.dragPos)
-			} else {
-				paintutil.Snap(anim, target)
-			}
-			return
-		}
-		switch {
-		case next.dragging && !next.busy:
-			anim.Animate(next.dragPos, SwitchDragFollowSpring)
-		case next.busy:
-			if anim.Target() != target || (prev.dragging || !prev.busy) && !ui.Untrack(anim.Settled) || anim.Peek() != target && ui.Untrack(anim.Settled) {
-				anim.Animate(target, FillEnterSpring)
-			}
-		default:
-			if anim.Target() != target || (prev.dragging || prev.busy) && !ui.Untrack(anim.Settled) || anim.Peek() != target && ui.Untrack(anim.Settled) {
-				anim.Animate(target, travelAnim)
-			}
-		}
+	initOn := o.On
+	if !readers.IsNil(o.OnReader) {
+		initOn = o.OnReader.Peek()
 	}
+	initPos := float32(0)
+	if initOn {
+		initPos = 1
+	}
+	posAnim := ui.NewAnimated(initPos, switchThumbSpring)
+	colorAnim := ui.NewAnimated(initPos, switchTrackColorSpring)
+	swellAnim := ui.NewAnimated(0, switchLandSpring)
 
 	initialized := false
-	readers.WatchAny(func() any {
+	readers.WatchUint64(func() uint64 {
 		hid := hidden.Get()
 		act := active.Get()
 		red := reduced.Get()
@@ -345,34 +347,37 @@ func SwitchTrack(owner ui.Element, o SwitchTrackOptions) ui.Element {
 		dis := effectiveDisabled.Get()
 		on := readBool(o.On, o.OnReader)
 		drg := readBool(o.Dragging, o.DraggingReader)
-		dpos := clamp01(readFloat32(o.DragPos, o.DragPosReader))
+		rawDragPos := o.DragPos
+		if !readers.IsNil(o.DragPosReader) {
+			rawDragPos = o.DragPosReader.Get()
+		}
+		dpos := clamp01(rawDragPos)
 		busy := readBool(o.Busy, o.BusyReader)
-		return switchEnv{
-			on:       on,
-			dragging: drg,
-			dragPos:  dpos,
-			busy:     busy,
-			disabled: dis,
-			reduced:  red,
-			hidden:   hid,
-			active:   act,
-			inView:   iv,
+		bits := uint64(math.Float32bits(dpos)) << 32
+		if on {
+			bits |= swBitOn
 		}
-	}, func(nextRaw, prevRaw any) {
-		next := nextRaw.(switchEnv)
-		prev, _ := prevRaw.(switchEnv)
-		target := float32(0)
-		if next.on {
-			target = 1
+		if drg {
+			bits |= swBitDragging
 		}
-		snap := next.reduced || next.disabled || next.hidden || !next.active || !next.inView
+		if busy {
+			bits |= swBitBusy
+		}
+		if red || dis || hid || !act || !iv {
+			bits |= swBitSnap
+		}
+		if drg && !dis && !busy && !hid && act && iv {
+			bits |= swBitDragSnapOK
+		}
+		return bits
+	}, func(next, prev uint64) {
 		first := !initialized
 		initialized = true
-		syncAnim(posAnim, SwitchThumbSpring, next, prev, target, snap, first)
-		syncAnim(colorAnim, SwitchTrackColorSpring, next, prev, target, snap, first)
+		syncSwitchAnim(posAnim, switchThumbSpring, next, prev, first)
+		syncSwitchAnim(colorAnim, switchTrackColorSpring, next, prev, first)
 	})
 
-	readers.WatchAny(func() any {
+	readers.WatchInt(func() int {
 		hid := hidden.Get()
 		act := active.Get()
 		red := reduced.Get()
@@ -385,10 +390,10 @@ func SwitchTrack(owner ui.Element, o SwitchTrackOptions) ui.Element {
 		settled := posAnim.Settled()
 
 		if red || dis || busy || hid || !act || !iv {
-			return switchLevitateGoal{snap: true}
+			return 2
 		}
 		if prs || drg {
-			return switchLevitateGoal{target: 1}
+			return 1
 		}
 		if !settled {
 			target := float32(0)
@@ -400,20 +405,19 @@ func SwitchTrack(owner ui.Element, o SwitchTrackOptions) ui.Element {
 				d = -d
 			}
 			if d > switchTravelLevitateThreshold {
-				return switchLevitateGoal{target: 1}
+				return 1
 			}
 		}
-		return switchLevitateGoal{target: 0}
-	}, func(goalRaw, _ any) {
-		goal := goalRaw.(switchLevitateGoal)
-		if goal.snap {
+		return 0
+	}, func(goal, _ int) {
+		if goal == 2 {
 			paintutil.Snap(swellAnim, 0)
 			return
 		}
-		if goal.target > 0 {
-			swellAnim.Animate(1, SwitchLevitateSpring)
+		if goal == 1 {
+			swellAnim.Animate(1, switchLevitateSpring)
 		} else if swellAnim.Peek() != 0 || !ui.Untrack(swellAnim.Settled) || swellAnim.Velocity() != 0 {
-			swellAnim.Animate(0, SwitchLandSpring)
+			swellAnim.Animate(0, switchLandSpring)
 		}
 	})
 
@@ -446,15 +450,7 @@ func SwitchTrack(owner ui.Element, o SwitchTrackOptions) ui.Element {
 			AccessHidden(true).
 			DimDisabled(false)
 		trackFace.Draw(func(p *ui.Painter, r ui.Rect) {
-			if alive {
-				if d := p.Disabled(); d != paintDisabled.Peek() {
-					c.Post(func() {
-						if alive {
-							paintDisabled.Set(d)
-						}
-					})
-				}
-			}
+			syncPaintDisabled(c, &alive, paintDisabled, p.Disabled())
 			paintSwitchTrackFace(p, r, o.Height/2, snapState)
 		})
 
@@ -549,10 +545,8 @@ func switchThumbGeometry(pos, swell, thumbSize, travel, inset float32) (start, t
 }
 
 func switchThumbContentOffset(pos, swell, thumbSize, travel float32, rtl bool) float32 {
-	colorPos := clamp01(pos)
-	visualPos := max(-switchMaxPosOvershoot, min(1+switchMaxPosOvershoot, pos))
-	extraW := min(travel*switchMaxStretchTravel, thumbSize*switchThumbStretchRatio*max(float32(0), swell))
-	dx := visualPos*travel + (0.5-colorPos)*extraW
+	start, _, w, _ := switchThumbGeometry(pos, swell, thumbSize, travel, 0)
+	dx := start + (w-thumbSize)*0.5
 	if rtl {
 		return -dx
 	}

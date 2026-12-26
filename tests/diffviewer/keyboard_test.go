@@ -102,11 +102,11 @@ func TestStatisticsEnterOwnsActivationInsideNativeList(t *testing.T) {
 
 func TestDefaultToolPanelsFollowTheirAnchor(t *testing.T) {
 	for _, tool := range []struct {
-		name, field, query string
-		key                ui.Key
+		name, field, query, close string
+		key                       ui.Key
 	}{
-		{"Find in code", "Find text", "old", ui.KeyF},
-		{"Go to line", "Go to line", "2", ui.KeyG},
+		{"Find in code", "Find text", "old", "Close find", ui.KeyF},
+		{"Go to line", "Go to line", "2", "Close go to line", ui.KeyG},
 	} {
 		t.Run(tool.name, func(t *testing.T) {
 			d := editor.DiffState{Old: editor.NewBuffer("old\nend"), New: editor.NewBuffer("new\nend")}
@@ -133,7 +133,7 @@ func TestDefaultToolPanelsFollowTheirAnchor(t *testing.T) {
 				if cause == "scroll" {
 					scroll.ScrollTo(0, scroll.MaxY())
 				} else {
-					closeButton, ok := tt.AccessByRole(ui.RoleButton, "Close find")
+					closeButton, ok := tt.AccessByRole(ui.RoleButton, tool.close)
 					if !ok {
 						t.Fatal("missing panel close button")
 					}

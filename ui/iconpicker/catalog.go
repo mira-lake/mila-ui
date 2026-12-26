@@ -77,7 +77,8 @@ var embedded = sync.OnceValue(func() *Catalog {
 func DefaultCatalog() *Catalog { return embedded() }
 
 // NewCatalog copies and validates canonical names against the embedded inventory.
-// Duplicate names/category IDs and empty IDs are errors. Nil categories derive
+// Icon names and declared category IDs must be unique. IDs must be nonempty.
+// Entry categories may repeat but cannot start with "$". Nil categories derive
 // human-readable English labels; supplied categories must cover every entry ID.
 // An empty entries slice deliberately creates an empty candidate set.
 func NewCatalog(entries []Entry, categories []Category) (*Catalog, error) {

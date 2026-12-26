@@ -28,9 +28,6 @@ func innerRadiusFor(tok *theme.Tokens, sz theme.ControlSize, round bool) float32
 }
 
 func observeDisabled(host ui.Element) ui.Reader[bool] {
-	if !host.Valid() {
-		return paintutil.EffectiveDisabled(host)
-	}
 	leaf, ok := paintutil.PassiveLeaf(host, paintutil.WatchDisabledStyle)
 	if !ok {
 		return paintutil.EffectiveDisabled(host)
@@ -38,13 +35,8 @@ func observeDisabled(host ui.Element) ui.Reader[bool] {
 	alive := mount.Alive()
 	size := leaf.Size()
 	return readers.Pair[bool]{
-		Read: func() bool {
-			sz := size.Get()
-			return !*alive || !host.Valid() || !leaf.Valid() || sz.Width > 0
-		},
-		Sample: func() bool {
-			return !*alive || !host.Valid() || !leaf.Valid() || size.Peek().Width > 0
-		},
+		Read:   func() bool { return !*alive || !host.Valid() || !leaf.Valid() || size.Get().Width > 0 },
+		Sample: func() bool { return !*alive || !host.Valid() || !leaf.Valid() || size.Peek().Width > 0 },
 	}
 }
 
@@ -59,7 +51,7 @@ func attachOverlayCanvas(host ui.Element, tokens ui.Reader[*theme.Tokens], draw 
 	return canvas
 }
 
-func bindInsetFocusRing(el ui.Element, tokens ui.Reader[*theme.Tokens]) {
+func bindInsetFocusRing(el ui.Element, tokens ui.Reader[*theme.Tokens], tokStamp *ui.Memo[uint64]) {
 	if !el.Valid() || readers.IsNil(tokens) {
 		return
 	}
@@ -75,9 +67,7 @@ func bindInsetFocusRing(el ui.Element, tokens ui.Reader[*theme.Tokens]) {
 		}
 	}
 	apply()
-	readers.WatchUint64(func() uint64 {
-		return paintutil.TokenStamp(tokens.Get())
-	}, func(_, _ uint64) {
+	readers.WatchUint64(tokStamp.Get, func(_, _ uint64) {
 		if el.Valid() {
 			apply()
 		}

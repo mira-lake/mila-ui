@@ -13,11 +13,12 @@ import (
 func TestPanelLeavesHostShortcuts(t *testing.T) {
 	for _, tc := range []struct {
 		field string
+		close string
 		mods  ui.Modifiers
 		key   ui.Key
 	}{
-		{"Find text", ui.Cmd, ui.KeyF},
-		{"Go to line", ui.Ctrl, ui.KeyG},
+		{"Find text", "Close find", ui.Cmd, ui.KeyF},
+		{"Go to line", "Close go to line", ui.Ctrl, ui.KeyG},
 	} {
 		t.Run(tc.field, func(t *testing.T) {
 			host := []editor.Binding{{Key: ui.KeyF9, Command: editor.SelectAll}}
@@ -44,7 +45,7 @@ func TestPanelLeavesHostShortcuts(t *testing.T) {
 				t.Errorf("host calls %v, selection %v, want %v", calls, st.Selection(), before)
 			}
 			// A button leaves editing keys to the editor's native key handler.
-			if err := tt.Focus("Close find"); err != nil {
+			if err := tt.Focus(tc.close); err != nil {
 				t.Fatal(err)
 			}
 			st.Select(0, 5)
@@ -138,7 +139,7 @@ func TestToolActivationFollowsPress(t *testing.T) {
 }
 
 func TestReleaseInsideHiddenAncestor(t *testing.T) {
-	for _, label := range []string{"Save edited text", "Copy edited text", "Replace all", "Close find"} {
+	for _, label := range []string{"Save edited text", "Copy edited text", "Replace all", "Close go to line"} {
 		t.Run(label, func(t *testing.T) {
 			t.Run("focused", func(t *testing.T) { hiddenRelease(t, label, true, true, false) })
 			t.Run("focused before frame", func(t *testing.T) { hiddenRelease(t, label, true, false, false) })
@@ -148,14 +149,14 @@ func TestReleaseInsideHiddenAncestor(t *testing.T) {
 }
 
 func TestHiddenToolReleaseBeforeFrameWithoutFocus(t *testing.T) {
-	for _, label := range []string{"Save edited text", "Copy edited text", "Replace all", "Close find"} {
+	for _, label := range []string{"Save edited text", "Copy edited text", "Replace all", "Close go to line"} {
 		t.Run(label, func(t *testing.T) { hiddenRelease(t, label, false, false, false) })
 	}
 }
 
 // A host may publish its route state through both visibility and disabled bindings.
 func TestHiddenPanelDisabledBeforeFrameWithoutFocus(t *testing.T) {
-	for _, label := range []string{"Replace all", "Close find"} {
+	for _, label := range []string{"Replace all", "Close go to line"} {
 		t.Run(label, func(t *testing.T) { hiddenRelease(t, label, false, false, true) })
 	}
 }
@@ -187,7 +188,7 @@ func hiddenRelease(t *testing.T, label string, focus, frame, disable bool) {
 		tt.Type("cat")
 		tt.Key(0, ui.KeyTab)
 		tt.Type("dog")
-	case "Close find":
+	case "Close go to line":
 		tt.Key(ui.Ctrl, ui.KeyG)
 	}
 	if !focus {
@@ -211,7 +212,7 @@ func hiddenRelease(t *testing.T, label string, focus, frame, disable bool) {
 		t.Fatal("showing the editor moved focus")
 	}
 	_, open := tt.AccessByRole(ui.RoleDialog, "Go to line")
-	if saves != 0 || tt.Clipboard() != "untouched" || st.Buffer.String() != "cat cat" || label == "Close find" && !open {
+	if saves != 0 || tt.Clipboard() != "untouched" || st.Buffer.String() != "cat cat" || label == "Close go to line" && !open {
 		t.Fatalf("hidden release saved %d, copied %q, text %q, line open %t", saves, tt.Clipboard(), st.Buffer.String(), open)
 	}
 	tt.ClickAt(toolPoint(t, tt, label))
@@ -228,7 +229,7 @@ func hiddenRelease(t *testing.T, label string, focus, frame, disable bool) {
 		if st.Buffer.String() != "dog dog" {
 			t.Fatal("fresh replacement failed")
 		}
-	case "Close find":
+	case "Close go to line":
 		if _, ok := tt.AccessByRole(ui.RoleDialog, "Go to line"); ok {
 			t.Fatal("fresh close failed")
 		}
@@ -306,9 +307,9 @@ func TestLineButtonReleaseDuringHostUpdate(t *testing.T) {
 			})
 			tt.SetLocale("en")
 			tt.ClickAt(toolPoint(t, tt, "Go to line"))
-			closeAt := toolPoint(t, tt, "Close find")
+			closeAt := toolPoint(t, tt, "Close go to line")
 			if method == "space" {
-				if err := tt.Focus("Close find"); err != nil {
+				if err := tt.Focus("Close go to line"); err != nil {
 					t.Fatal(err)
 				}
 				tt.KeyPress(0, ui.KeySpace)
@@ -343,7 +344,7 @@ func TestLineButtonReleaseDuringHostUpdate(t *testing.T) {
 func TestPanelFieldSurvivesOutsideRelease(t *testing.T) {
 	for _, panel := range []struct{ open, field, button string }{
 		{"Find and replace", "Replacement text", "Replace all"},
-		{"Go to line", "Go to line", "Close find"},
+		{"Go to line", "Go to line", "Close go to line"},
 	} {
 		for _, target := range []string{panel.field, panel.button} {
 			for _, end := range []string{"release", "cancel"} {
