@@ -1,8 +1,8 @@
 package composercore
 
 import (
+	"slices"
 	"sort"
-	"strings"
 	"unicode"
 	"unicode/utf8"
 )
@@ -38,11 +38,6 @@ type HighlightSpan struct {
 	Kind      TriggerKind
 	Category  string
 	RefIndex  int
-}
-
-type byteRange struct {
-	start int
-	end   int
 }
 
 // CloneTrackedRefs returns a deep copy of refs (including Meta maps).
@@ -256,93 +251,6 @@ func refsUnchangedInPrefix(text string, beforeLimit int, refs []TrackedRef) bool
 	return true
 }
 
-// ReconcileRefs reconciles previously tracked references against the current
-// draft text when prior edit provenance is unavailable.
-//
-// Each TrackedRef whose exact Token still appears at a valid token boundary is
-// retained with updated byte and rune offsets. Any reference whose token was
-// edited, broken, or deleted is dropped so stale metadata never leaks into
-// submission payloads. If multiple references share an identical token and
-// fewer valid occurrences remain in text without edit provenance, those
-// ambiguous bindings are dropped rather than risking wrong-entity attribution.
-func ReconcileRefs(text string, prev []TrackedRef) []TrackedRef {
-	if text == "" || len(prev) == 0 {
-		return nil
-	}
-
-	type tokenKey struct {
-		trigger TriggerKind
-		token   string
-	}
-	tokenCounts := make(map[tokenKey]int, len(prev))
-	for _, r := range prev {
-		if r.Token != "" {
-			tokenCounts[tokenKey{trigger: r.Trigger, token: r.Token}]++
-		}
-	}
-
-	type orderedRef struct {
-		ref   TrackedRef
-		index int
-	}
-	ordered := make([]orderedRef, len(prev))
-	for i, r := range prev {
-		ordered[i] = orderedRef{ref: r, index: i}
-	}
-	sort.SliceStable(ordered, func(i, j int) bool {
-		if ordered[i].ref.ByteStart != ordered[j].ref.ByteStart {
-			return ordered[i].ref.ByteStart < ordered[j].ref.ByteStart
-		}
-		return ordered[i].index < ordered[j].index
-	})
-
-	claimed := make([]byteRange, 0, len(prev))
-	out := make([]TrackedRef, 0, len(prev))
-
-	for _, item := range ordered {
-		ref := item.ref
-		if ref.Token == "" {
-			continue
-		}
-		occ := findValidTokenOccurrences(text, ref.Token, ref.Trigger)
-		if count := tokenCounts[tokenKey{trigger: ref.Trigger, token: ref.Token}]; count > 1 && len(occ) < count {
-			continue
-		}
-		bestIdx := -1
-		bestDist := 0
-		for idx, span := range occ {
-			if overlapsAny(span, claimed) {
-				continue
-			}
-			dist := absInt(span.start - ref.ByteStart)
-			if bestIdx < 0 || dist < bestDist {
-				bestIdx = idx
-				bestDist = dist
-			}
-		}
-		if bestIdx < 0 {
-			continue
-		}
-		chosen := occ[bestIdx]
-		claimed = append(claimed, chosen)
-		updated := ref
-		updated.Meta = CloneMeta(ref.Meta)
-		updated.ByteStart = chosen.start
-		updated.ByteEnd = chosen.end
-		updated.RuneStart = byteToRuneOffset(text, chosen.start)
-		updated.RuneEnd = byteToRuneOffset(text, chosen.end)
-		out = append(out, updated)
-	}
-
-	sort.SliceStable(out, func(i, j int) bool {
-		if out[i].ByteStart != out[j].ByteStart {
-			return out[i].ByteStart < out[j].ByteStart
-		}
-		return out[i].ByteEnd < out[j].ByteEnd
-	})
-	return out
-}
-
 // ComputeHighlights returns sorted, non-overlapping HighlightSpans covering:
 //  1. Every valid TrackedRef present in text (preserving its index in refs).
 //  2. Any manually typed leading slash command recognized by knownCommand, when supplied.
@@ -374,7 +282,7 @@ func ComputeHighlightsWithOptions(text string, refs []TrackedRef, knownCommand f
 		if ref.Token == "" || ref.ByteStart < 0 || ref.ByteEnd > len(text) || ref.ByteStart >= ref.ByteEnd {
 			continue
 		}
-		if text[ref.ByteStart:ref.ByteEnd] != ref.Token {
+		if !isUTF8Boundary(text, ref.ByteStart) || !isUTF8Boundary(text, ref.ByteEnd) || text[ref.ByteStart:ref.ByteEnd] != ref.Token {
 			continue
 		}
 		// Reconciled refs arrive in order. For overlapping inputs the first
@@ -411,8 +319,19 @@ func ComputeHighlightsWithOptions(text string, refs []TrackedRef, knownCommand f
 
 	// 2b. Highlight paired [[...]] verbatim literal blocks when enabled.
 	if includeVerbatim {
-		for _, vsp := range ScanVerbatimSpans(text) {
-			if overlaps(vsp.RawByteStart, vsp.RawByteEnd) {
+		blocks := ScanVerbatimSpans(text)
+		spans = slices.Grow(spans, len(blocks))
+		protected := spans
+		if len(blocks) > 0 && len(protected) > 0 {
+			sortHighlights(protected)
+		}
+		// Blocks are already disjoint and ordered. Only earlier priority
+		// classes can claim their bytes.
+		for _, vsp := range blocks {
+			for len(protected) > 0 && protected[0].ByteEnd <= vsp.RawByteStart {
+				protected = protected[1:]
+			}
+			if len(protected) > 0 && protected[0].ByteStart < vsp.RawByteEnd {
 				continue
 			}
 			spans = append(spans, HighlightSpan{
@@ -427,20 +346,14 @@ func ComputeHighlightsWithOptions(text string, refs []TrackedRef, knownCommand f
 		}
 	}
 
-	sort.Slice(spans, func(i, j int) bool {
-		return spans[i].ByteStart < spans[j].ByteStart
-	})
+	sortHighlights(spans)
 	lastByte, lastRune := 0, 0
 	for i := range spans {
 		s := &spans[i]
-		if isUTF8Boundary(text, s.ByteStart) && isUTF8Boundary(text, s.ByteEnd) {
-			s.RuneStart = lastRune + utf8.RuneCountInString(text[lastByte:s.ByteStart])
-			s.RuneEnd = s.RuneStart + utf8.RuneCountInString(text[s.ByteStart:s.ByteEnd])
-			lastByte, lastRune = s.ByteEnd, s.RuneEnd
-		} else {
-			s.RuneStart = byteToRuneOffset(text, s.ByteStart)
-			s.RuneEnd = byteToRuneOffset(text, s.ByteEnd)
-		}
+		s.RuneStart = lastRune + utf8.RuneCountInString(text[lastByte:s.ByteStart])
+		s.RuneEnd = s.RuneStart + utf8.RuneCountInString(text[s.ByteStart:s.ByteEnd])
+		lastByte, lastRune = s.ByteEnd, s.RuneEnd
+
 	}
 
 	// 3. Highlight manually typed @mention and $skill tokens.
@@ -489,29 +402,13 @@ func ComputeHighlightsWithOptions(text string, refs []TrackedRef, knownCommand f
 	}
 
 	if nClaimed > 0 && len(spans) > nClaimed {
-		sort.Slice(spans, func(i, j int) bool {
-			return spans[i].ByteStart < spans[j].ByteStart
-		})
+		sortHighlights(spans)
 	}
 	return spans
 }
 
-func findValidTokenOccurrences(text, token string, kind TriggerKind) []byteRange {
-	var out []byteRange
-	offset := 0
-	for offset <= len(text)-len(token) {
-		idx := strings.Index(text[offset:], token)
-		if idx < 0 {
-			break
-		}
-		start := offset + idx
-		end := start + len(token)
-		if validRefBoundaries(text, start, end, kind) {
-			out = append(out, byteRange{start: start, end: end})
-		}
-		offset = start + 1
-	}
-	return out
+func sortHighlights(spans []HighlightSpan) {
+	sort.Slice(spans, func(i, j int) bool { return spans[i].ByteStart < spans[j].ByteStart })
 }
 
 func validRefBoundaries(text string, start, end int, kind TriggerKind) bool {
@@ -569,67 +466,28 @@ func scanManualTokenEnd(text string, bodyStart int, triggerRune rune) int {
 		return bodyStart
 	}
 	firstR, _ := utf8.DecodeRuneInString(text[bodyStart:])
-	if triggerRune == '$' {
-		// Prevent currency literals like "$100" or "$$math$$" from being
-		// highlighted as manual skill tokens.
-		if !unicode.IsLetter(firstR) {
-			return bodyStart
-		}
-	} else if triggerRune == '@' {
+	end := bodyStart
+	if triggerRune == '@' {
 		if firstR == '@' || unicode.IsSpace(firstR) || isSimpleTrailingPunct(firstR) {
 			return bodyStart
 		}
-	}
-
-	end := bodyStart
-	for end < len(text) {
-		r, size := utf8.DecodeRuneInString(text[end:])
-		if !isManualTokenBodyRune(r, triggerRune) {
-			break
+		end = defaultParser.mentionEnd(text, bodyStart)
+	} else {
+		// Exclude currency literals and doubled skill sigils.
+		if !unicode.IsLetter(firstR) {
+			return bodyStart
 		}
-		end += size
-	}
-	// Trim trailing sentence periods or colons (for example "@toolbar.go." or
-	// "$go-engineering:").
-	for end > bodyStart {
-		r, size := utf8.DecodeLastRuneInString(text[bodyStart:end])
-		if r == '.' || r == ':' {
-			end -= size
-			continue
+		for end < len(text) {
+			r, size := utf8.DecodeRuneInString(text[end:])
+			if !(unicode.IsLetter(r) || unicode.IsDigit(r) || r == '-' || r == '_' || r == '.' || r == '/') {
+				break
+			}
+			end += size
 		}
-		break
+	}
+	// A run of periods can leave a category colon without a body.
+	for end > bodyStart && (text[end-1] == '.' || text[end-1] == ':') {
+		end--
 	}
 	return end
-}
-
-func isManualTokenBodyRune(r rune, triggerRune rune) bool {
-	if unicode.IsSpace(r) || isSimpleTrailingPunct(r) {
-		return false
-	}
-	if triggerRune == '$' {
-		return unicode.IsLetter(r) || unicode.IsDigit(r) || r == '-' || r == '_' || r == '.' || r == '/'
-	}
-	// '@' path/symbol token body.
-	switch r {
-	case '(', '[', '{', '<', '>', '`', '（', '「', '『', '【', '《', '〈':
-		return false
-	default:
-		return true
-	}
-}
-
-func overlapsAny(r byteRange, existing []byteRange) bool {
-	for _, e := range existing {
-		if r.start < e.end && e.start < r.end {
-			return true
-		}
-	}
-	return false
-}
-
-func absInt(v int) int {
-	if v < 0 {
-		return -v
-	}
-	return v
 }

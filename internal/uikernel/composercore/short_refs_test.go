@@ -122,3 +122,11 @@ func TestRewriteRefTokensRoundTripAndSelectionMapping(t *testing.T) {
 		t.Fatalf("caret inside unchanged ref jumped: got [%d,%d], want %d", i0, i1, expandedRefs[1].RuneStart+3)
 	}
 }
+
+func TestUnchangedTokensReturnOriginalRefs(t *testing.T) {
+	refs := []TrackedRef{{Token: "@b", ByteStart: 3, ByteEnd: 5, Trigger: TriggerMention, Meta: map[string]string{"id": "b"}}, {Token: "bad"}, {Token: "@a", ByteEnd: 2, Trigger: TriggerMention}}
+	_, got, _, _, changed := RewriteRefTokens("@a @b", refs, false, 0, 1)
+	if changed || len(got) != len(refs) || &got[0] != &refs[0] {
+		t.Fatalf("unchanged refs = %+v", got)
+	}
+}
