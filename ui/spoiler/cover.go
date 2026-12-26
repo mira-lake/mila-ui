@@ -163,16 +163,17 @@ func (f coverFrame) paint(p *ui.Painter, r ui.Rect, amount float32, animating bo
 		if last <= first {
 			return
 		}
-		visibleArea := float32(0)
-		for line := first; line < last; line++ {
-			band := coverBand(r, line, lines, f.rtl)
-			visibleArea += band.W * band.H
-		}
-		if visibleArea <= 0 {
+		fullW := max(0, r.W-16)
+		if fullW <= 0 {
 			return
 		}
-		visibleLines := last - first
-		totalCount := min(800, max(72, int(visibleArea/4.2)))
+		// Allocate a scroll- and transition-stable per-line speck quota from the
+		// fixed viewport capacity (including throw margin) so shared full lines
+		// never drop specks across band boundaries or animation onset, while
+		// keeping total emitted specks bounded at 800.
+		extBands := int(math.Ceil(float64(visible.H+2*grainThrowMargin)/coverBandStep)) + 1
+		capBands := max(1, min(lines, extBands))
+		specksPerDIP := min(float32(coverBandHeight)/4.2, float32(800)/(float32(capBands)*fullW))
 		hoverBoost := float32(1)
 		if f.hovered {
 			hoverBoost = 1.18
@@ -180,12 +181,17 @@ func (f coverFrame) paint(p *ui.Painter, r ui.Rect, amount float32, animating bo
 		// During concealment, keep returning particles close to the bands
 		// instead of throwing the visible silhouette outside the clip.
 		spread := (1 - f.coverFloor) * (1 - f.coverFloor)
-		for line := first; line < last; line++ {
+		remaining := 800
+		for line := first; line < last && remaining > 0; line++ {
 			band := coverBand(r, line, lines, f.rtl)
-			lineCount := totalCount
-			if visibleLines > 1 {
-				lineCount = max(1, int(float32(totalCount)*(band.W*band.H)/visibleArea+0.5))
+			lineCount := max(1, int(band.W*specksPerDIP))
+			if lines == 1 {
+				lineCount = min(800, max(72, lineCount))
 			}
+			if lineCount > remaining {
+				lineCount = remaining
+			}
+			remaining -= lineCount
 			for k := range lineCount {
 				base := grainSeed(line, k)
 				tier := noise(base + 4)
@@ -315,24 +321,25 @@ func (f coverFrame) emitVeil(r, visible ui.Rect, lines int, origin ui.Point, far
 	}
 }
 
+var veilSheenLayers = []float32{1.0, .74, .48, .24}
+
 func (f coverFrame) paintVeil(p *ui.Painter, r, visible ui.Rect, lines int, origin ui.Point, far, amount, t float32) {
 	// Feathered layered fills approximate the soft sheen without per-band
 	// gradient stop slices or boxed gradient interface allocations.
-	sheenLayers := [4]float32{1.0, .74, .48, .24}
+	layerScale := float32(1) / float32(len(veilSheenLayers))
 	f.emitVeil(r, visible, lines, origin, far, amount, t, func(d veilBandDraw) {
 		p.Fill(d.band, d.fill, d.radius)
 		p.Border(d.band, d.border, .5, d.radius)
 		if d.sheenCenter.A == 0 || d.sheen.W <= 0 || d.sheen.X+d.sheen.W <= d.band.X || d.sheen.X >= d.band.X+d.band.W {
 			return
 		}
-		layerAlpha := float32(d.sheenCenter.A) / (255 * float32(len(sheenLayers)))
-		layerColor := f.ink.Alpha(layerAlpha)
+		layerColor := d.sheenCenter.Alpha(layerScale)
 		if layerColor.A == 0 {
 			return
 		}
 		p.Clip(d.band, d.radius, func() {
 			cx := d.sheen.X + d.sheen.W/2
-			for _, frac := range sheenLayers {
+			for _, frac := range veilSheenLayers {
 				w := d.sheen.W * frac
 				p.Fill(ui.Rect{X: cx - w/2, Y: d.sheen.Y, W: w, H: d.sheen.H}, layerColor, d.radius)
 			}

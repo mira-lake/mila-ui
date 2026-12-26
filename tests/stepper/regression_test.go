@@ -194,7 +194,9 @@ func TestStepperNoOpMutationsAndSingleDetailUpdateAllocs(t *testing.T) {
 			curCallsDelta := currentCalls - beforeCurCalls
 
 			replaceSame := testing.AllocsPerRun(5, func() {
-				_ = model.Replace(items, "step-000")
+				if err := model.Replace(items, "step-000"); err != nil {
+					t.Fatal(err)
+				}
 				h.Frame()
 			})
 
@@ -276,4 +278,91 @@ func TestStepperDisabledStepKeepsRunningAnimationConsistentAcrossLayouts(t *test
 			}
 		})
 	}
+}
+
+func TestStepperStateReplaceAtomicSnapshotAndNoOpSubscribers(t *testing.T) {
+	t.Run("step-items-observer-sees-consistent-current-and-survives-reentrancy", func(t *testing.T) {
+		var st stepper.State
+		if err := st.Replace([]stepper.StepItem{{ID: "a", Title: "A", State: status.Pending}}, "a"); err != nil {
+			t.Fatal(err)
+		}
+
+		type pair struct{ firstID, currentID string }
+		var seen []pair
+		reenter := false
+		h := testkit.New(t, func() {
+			ui.WatchFunc(st.StepItems, func(items, _ []stepper.StepItem) {
+				if len(items) == 0 {
+					return
+				}
+				cur := st.Current()
+				seen = append(seen, pair{items[0].ID, cur})
+				if reenter && items[0].ID == "b" {
+					reenter = false
+					if err := st.Replace([]stepper.StepItem{{ID: "c", Title: "C", State: status.Done}}, "c"); err != nil {
+						t.Errorf("reentrant Replace failed: %v", err)
+					}
+				}
+			}, nil)
+		}, testkit.WithSize(200, 100), testkit.WithReduceMotion(true))
+		h.SettleFrames(2)
+		seen = nil
+
+		// Direct Replace outside an event batch must update both fields before waking observers.
+		if err := st.Replace([]stepper.StepItem{{ID: "b", Title: "B", State: status.Running}}, "b"); err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range seen {
+			if p.firstID != p.currentID {
+				t.Fatalf("StepItems observer saw torn snapshot: %+v (all=%+v)", p, seen)
+			}
+		}
+
+		// Re-entrant Replace inside observer must not be overwritten by the outer Replace.
+		if err := st.Replace([]stepper.StepItem{{ID: "a", Title: "A", State: status.Pending}}, "a"); err != nil {
+			t.Fatal(err)
+		}
+		reenter = true
+		if err := st.Replace([]stepper.StepItem{{ID: "b", Title: "B", State: status.Running}}, "b"); err != nil {
+			t.Fatal(err)
+		}
+		if items := st.StepItems(); len(items) != 1 || items[0].ID != "c" || st.Current() != "c" {
+			t.Fatalf("outer Replace clobbered reentrant Replace: items=%+v current=%q", items, st.Current())
+		}
+	})
+
+	t.Run("identical-replace-does-not-notify-subscribers", func(t *testing.T) {
+		var st stepper.State
+		items := []stepper.StepItem{
+			{ID: "a", Title: "First", State: status.Done},
+			{ID: "b", Title: "Second", State: status.Pending},
+		}
+		if err := st.Replace(items, "a"); err != nil {
+			t.Fatal(err)
+		}
+
+		itemsReads := 0
+		currentReads := 0
+		h := testkit.New(t, func() {
+			ui.Effect(func() {
+				_ = st.StepItems()
+				itemsReads++
+			})
+			ui.Effect(func() {
+				_ = st.Current()
+				currentReads++
+			})
+		}, testkit.WithSize(200, 100), testkit.WithReduceMotion(true))
+		h.SettleFrames(2)
+
+		beforeItems, beforeCurrent := itemsReads, currentReads
+		if err := st.Replace(items, "a"); err != nil {
+			t.Fatal(err)
+		}
+		h.Frame()
+		if itemsReads != beforeItems || currentReads != beforeCurrent {
+			t.Fatalf("identical Replace notified subscribers: items %d->%d current %d->%d",
+				beforeItems, itemsReads, beforeCurrent, currentReads)
+		}
+	})
 }

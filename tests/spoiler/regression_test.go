@@ -147,6 +147,50 @@ func TestSpoilerSecondaryAndMiddleButtonCaptureTransferBlocked(t *testing.T) {
 }
 
 func TestSpoilerEscapeHostHideAndFocusLossCancelInFlightPress(t *testing.T) {
+	t.Run("concealed-space-then-escape-then-release", func(t *testing.T) {
+		state := spoiler.NewState()
+		escapes := 0
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Padding(12)).OnShortcut(0, ui.KeyEscape, func() { escapes++ }).Children(func() {
+				spoiler.Text(state, "secret-token", spoiler.Options{Label: prop.Str("Token")}).Key("tok")
+			})
+		}, testkit.WithSize(320, 120), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+		h.SetLocale("en")
+
+		h.Key(0, ui.KeyTab)
+		h.KeyPress(0, ui.KeySpace)
+		h.Key(0, ui.KeyEscape)
+		if escapes != 1 {
+			t.Fatalf("concealed Escape did not reach host shortcut: escapes=%d", escapes)
+		}
+		h.KeyRelease(0, ui.KeySpace)
+		if state.PeekRevealed() || accessContainsSecret(h, "secret-token") {
+			t.Fatal("releasing Space after Escape on concealed spoiler disclosed the secret")
+		}
+	})
+
+	t.Run("concealed-pointer-then-escape-then-release", func(t *testing.T) {
+		state := spoiler.NewState()
+		escapes := 0
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Padding(12)).OnShortcut(0, ui.KeyEscape, func() { escapes++ }).Children(func() {
+				spoiler.Text(state, "secret-token", spoiler.Options{Label: prop.Str("Token")}).Key("tok")
+			})
+		}, testkit.WithSize(320, 120), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+		h.SetLocale("en")
+
+		pt := testkit.AccessCenter(h.MustAccessByRole(ui.RoleButton, "Show Token"))
+		h.PressButton(pt, 0, 1)
+		h.Key(0, ui.KeyEscape)
+		if escapes != 1 {
+			t.Fatalf("concealed Escape did not reach host shortcut: escapes=%d", escapes)
+		}
+		h.ReleaseButton(pt, 0)
+		if state.PeekRevealed() || accessContainsSecret(h, "secret-token") {
+			t.Fatal("releasing pointer after Escape on concealed spoiler disclosed the secret")
+		}
+	})
+
 	t.Run("revealed-space-then-escape-then-release", func(t *testing.T) {
 		state := spoiler.NewState()
 		state.SetRevealed(true)
@@ -257,6 +301,69 @@ func TestSpoilerEscapeHostHideAndFocusLossCancelInFlightPress(t *testing.T) {
 	})
 }
 
+func TestSpoilerEnterRepeatDoesNotRevealAfterReplaceOrReset(t *testing.T) {
+	t.Run("after-value-replacement", func(t *testing.T) {
+		state := spoiler.NewState()
+		value := ui.NewSignal("initial-secret")
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Padding(12)).Children(func() {
+				spoiler.Text(state, value, spoiler.Options{Label: prop.Str("Field")}).Key("field")
+			})
+		}, testkit.WithSize(320, 120), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+		h.SetLocale("en")
+
+		h.Key(0, ui.KeyTab)
+		h.Key(0, ui.KeyEnter)
+		if !state.PeekRevealed() {
+			t.Fatal("initial Enter did not reveal")
+		}
+		value.Set("replacement-secret")
+		h.Frame()
+		if state.PeekRevealed() {
+			t.Fatal("value replacement did not conceal")
+		}
+		h.KeyRepeat(0, ui.KeyEnter)
+		if state.PeekRevealed() || accessContainsSecret(h, "replacement-secret") {
+			t.Fatal("repeated Enter disclosed replacement value")
+		}
+
+		h.Key(0, ui.KeyEnter)
+		if !state.PeekRevealed() || !accessContainsSecret(h, "replacement-secret") {
+			t.Fatal("fresh Enter after rejected repeat did not reveal")
+		}
+	})
+
+	t.Run("after-reset", func(t *testing.T) {
+		state := spoiler.NewState()
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Padding(12)).Children(func() {
+				spoiler.Text(state, "initial-secret", spoiler.Options{Label: prop.Str("Field")}).Key("field")
+			})
+		}, testkit.WithSize(320, 120), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+		h.SetLocale("en")
+
+		h.Key(0, ui.KeyTab)
+		h.Key(0, ui.KeyEnter)
+		if !state.PeekRevealed() {
+			t.Fatal("initial Enter did not reveal")
+		}
+		state.Reset()
+		h.Frame()
+		if state.PeekRevealed() {
+			t.Fatal("Reset did not conceal")
+		}
+		h.KeyRepeat(0, ui.KeyEnter)
+		if state.PeekRevealed() || accessContainsSecret(h, "initial-secret") {
+			t.Fatal("repeated Enter re-disclosed reset value")
+		}
+
+		h.Key(0, ui.KeyEnter)
+		if !state.PeekRevealed() || !accessContainsSecret(h, "initial-secret") {
+			t.Fatal("fresh Enter after rejected repeat did not reveal")
+		}
+	})
+}
+
 func TestSpoilerStateResetReleasesObservedTextReference(t *testing.T) {
 	const secret = "secret-14bytes"
 
@@ -339,6 +446,43 @@ func TestSpoilerStateResetReleasesObservedTextReference(t *testing.T) {
 		h.Frame()
 		if state.PeekRevealed() || accessContainsSecret(h, "secret-beta") {
 			t.Fatal("remount with different value kept prior revealed state")
+		}
+	})
+
+	t.Run("same-batch-toggle-then-remount-different-value", func(t *testing.T) {
+		state := spoiler.NewState()
+		mounted := ui.NewSignal(true)
+		value := ui.NewSignal("secret-alpha")
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Padding(12), s.Gap(8)).Children(func() {
+				ui.Show(mounted, func() {
+					spoiler.Text(state, value, spoiler.Options{Label: prop.Str("Token")})
+				})
+				ui.Button("Bounce").OnClick(func() {
+					state.SetRevealed(false)
+					state.SetRevealed(true)
+				})
+			})
+		}, testkit.WithSize(320, 140), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+		h.SetLocale("en")
+
+		h.MustClick("Show Token")
+		if !state.PeekRevealed() {
+			t.Fatal("spoiler did not reveal initially")
+		}
+		h.MustClick("Bounce")
+		h.Frame()
+
+		mounted.Set(false)
+		h.Frame()
+		value.Set("secret-beta")
+		mounted.Set(true)
+		h.Frame()
+
+		info := h.MustAccessByRole(ui.RoleButton, "Show Token")
+		if state.PeekRevealed() || info.Expanded || accessContainsSecret(h, "secret-beta") {
+			t.Fatalf("same-batch false/true toggle lost observed value identity across remount: revealed=%v info=%+v",
+				state.PeekRevealed(), info)
 		}
 	})
 }
@@ -486,28 +630,144 @@ func TestSpoilerPointerMoveSkipsRepaintWhenRevealedOrNonPointerVariant(t *testin
 }
 
 func TestGrainScrollStabilityAndEquality(t *testing.T) {
-	// Ensure concealed pixels at scrolled position do not depend on concealed text glyphs.
-	run := func(lineText string) []byte {
+	t.Run("glyph-independence-at-scrolled-tail", func(t *testing.T) {
+		// Ensure concealed pixels at scrolled position do not depend on concealed text glyphs.
+		run := func(lineText string) []byte {
+			state := spoiler.NewState()
+			secret := strings.Repeat(lineText+"\n", 950)
+			h := testkit.New(t, func() {
+				ui.ScrollView().Style(s.Width(260), s.Height(120)).Children(func() {
+					spoiler.Text(state, secret, spoiler.Options{
+						Label:   prop.Str("Long"),
+						Variant: spoiler.Grain,
+						Width:   240,
+					})
+				})
+			}, testkit.WithSize(260, 120), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			h.Scroll(ui.Point{X: 120, Y: 60}, 0, 18000)
+			h.MoveTo(ui.Point{X: 0, Y: 0})
+			h.SettleFrames(2)
+			out := bytes.Clone(h.Image().Pix)
+			h.Close()
+			return out
+		}
+		if !bytes.Equal(run("alpha-secret-token"), run("bravo-other-secret")) {
+			t.Fatal("scrolled Grain cover pixels depended on concealed glyphs")
+		}
+	})
+
+	t.Run("adjacent-scroll-offsets-keep-shared-full-bands-identical", func(t *testing.T) {
+		captureAt := func(scrollY float32) []byte {
+			state := spoiler.NewState()
+			secret := strings.Repeat("Secret line\n", 1000)
+			h := testkit.New(t, func() {
+				tok := theme.TokensOf()
+				ui.Box().Style(
+					s.Width(240), s.Height(120),
+					s.Background(func() s.Color { return tok.Get().Surface.Canvas }),
+					s.Overflow(s.ScrollBoth),
+				).Scrollbars(false).Children(func() {
+					ui.Column().Style(s.Width(240)).Children(func() {
+						spoiler.Text(state, secret, spoiler.Options{
+							Label:   prop.Str("Long"),
+							Variant: spoiler.Grain,
+							Width:   240,
+						})
+					})
+				})
+			}, testkit.WithSize(300, 160), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			h.Scroll(ui.Point{X: 120, Y: 60}, 0, scrollY)
+			h.MoveTo(ui.Point{X: 295, Y: 155})
+			h.SettleFrames(2)
+			// Crop the interior full bands (y=20..100 at scrollY=7 corresponds to y=19..99 at scrollY=8).
+			img := h.Image()
+			yStart := 20
+			if scrollY == 8 {
+				yStart = 19
+			}
+			var out []byte
+			for y := yStart; y < yStart+80; y++ {
+				for x := 8; x < 200; x++ {
+					p := img.RGBAAt(x, y)
+					out = append(out, p.R, p.G, p.B, p.A)
+				}
+			}
+			h.Close()
+			return out
+		}
+		at7 := captureAt(7)
+		at8 := captureAt(8)
+		if !bytes.Equal(at7, at8) {
+			t.Fatal("scrolling Grain by 1 DIP across a band boundary altered specks on shared full bands")
+		}
+	})
+}
+
+func TestSpoilerHostHoverAndPointerMoveDoNotBreakCover(t *testing.T) {
+	t.Run("host-on-hover-does-not-stick-cover-highlight", func(t *testing.T) {
 		state := spoiler.NewState()
-		secret := strings.Repeat(lineText+"\n", 950)
+		hostHovered := false
 		h := testkit.New(t, func() {
-			ui.ScrollView().Style(s.Width(260), s.Height(120)).Children(func() {
-				spoiler.Text(state, secret, spoiler.Options{
-					Label:   prop.Str("Long"),
+			tok := theme.TokensOf()
+			ui.Column().Style(
+				s.Width(s.Fill), s.Height(s.Fill),
+				s.Padding(16),
+				s.Background(func() s.Color { return tok.Get().Surface.Canvas }),
+			).Children(func() {
+				spoiler.Text(state, "secret-token", spoiler.Options{
+					Label:   prop.Str("Token"),
 					Variant: spoiler.Grain,
-					Width:   240,
+				}).OnHover(func(in bool) {
+					hostHovered = in
 				})
 			})
-		}, testkit.WithSize(260, 120), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+		}, testkit.WithSize(320, 120), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 		h.SetLocale("en")
-		h.Scroll(ui.Point{X: 120, Y: 60}, 0, 18000)
-		h.MoveTo(ui.Point{X: 0, Y: 0})
+
+		h.MoveTo(ui.Point{X: 310, Y: 110})
 		h.SettleFrames(2)
-		out := bytes.Clone(h.Image().Pix)
-		h.Close()
-		return out
-	}
-	if !bytes.Equal(run("alpha-secret-token"), run("bravo-other-secret")) {
-		t.Fatal("scrolled Grain cover pixels depended on concealed glyphs")
-	}
+		resting := bytes.Clone(h.Image().Pix)
+
+		pt := testkit.AccessCenter(h.MustAccessByRole(ui.RoleButton, "Show Token"))
+		h.MoveTo(pt)
+		h.SettleFrames(2)
+		if !hostHovered {
+			t.Fatal("caller OnHover(true) was not delivered")
+		}
+		h.MoveTo(ui.Point{X: 310, Y: 110})
+		h.SettleFrames(2)
+		if hostHovered {
+			t.Fatal("caller OnHover(false) was not delivered")
+		}
+		if !bytes.Equal(resting, h.Image().Pix) {
+			t.Fatal("cover stayed highlighted after pointer left when caller chained OnHover")
+		}
+	})
+
+	t.Run("host-on-pointer-move-does-not-break-pixel-tracking", func(t *testing.T) {
+		state := spoiler.NewState()
+		var el ui.Element
+		h := testkit.New(t, func() {
+			ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12)).Children(func() {
+				el = spoiler.Text(state, "Hidden pixel value", spoiler.Options{
+					Width:   240,
+					Variant: spoiler.Pixel,
+				}).OnPointerMove(func(float32, float32) {})
+			})
+		}, testkit.WithSize(280, 80), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+		h.SettleFrames(2)
+
+		box := el.Bounds()
+		y := int(box.Y + box.H/2)
+		h.MoveTo(ui.Point{X: box.X + 30, Y: float32(y)})
+		h.Frame()
+		before := bytes.Clone(h.Image().Pix)
+		h.MoveTo(ui.Point{X: box.X + 120, Y: float32(y)})
+		h.Frame()
+		if bytes.Equal(before, h.Image().Pix) {
+			t.Fatal("chaining OnPointerMove on returned element disabled Pixel pointer glow tracking")
+		}
+	})
 }

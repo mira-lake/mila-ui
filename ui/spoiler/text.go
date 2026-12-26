@@ -217,11 +217,7 @@ func mountText(state *State, readValue func() string, initValue string, o Option
 
 	inView := b.InView(ui.InViewOptions{})
 	alive := true
-	ui.OnCleanup(func() {
-		alive = false
-		pres.lastValue = ""
-		pres.hasValue = false
-	})
+	ui.OnCleanup(func() { alive = false })
 
 	var body, frost ui.Element
 	var actionGen uint64
@@ -282,171 +278,183 @@ func mountText(state *State, readValue func() string, initValue string, o Option
 		}, true
 	}
 
-	b.OnPointerMove(func(x, y float32) {
-		wasOver := pres.pointerOver
-		pres.pointerOver = true
-		if body.Valid() && b.Valid() {
-			bRect := b.LayoutBounds()
-			bodyRect := body.LayoutBounds()
-			pres.pointer = ui.Point{
-				X: x - (bodyRect.X - bRect.X),
-				Y: y - (bodyRect.Y - bRect.Y),
-			}
-		}
-		if body.Valid() && (!shownMemo.Peek() || reveal.Peek() < 1) && (!wasOver || variant == Pixel) {
-			body.Repaint()
-		}
-	})
-	b.OnHover(func(in bool) {
-		pres.pointerOver = in
-		if body.Valid() {
-			body.Repaint()
-		}
-	})
-
 	b.Children(func() {
-		body = ui.Box().Key("value").Style(
+		// Receive hover and pointer movement on an inner container spanning body
+		// and eye so caller-chained OnHover/OnPointerMove on the returned element
+		// cannot clobber the cover's hover highlight or Pixel pointer tracking.
+		content := ui.Row().Style(
 			s.Width(s.Fill),
 			s.MinWidth(0),
-			s.Shrink(1),
-			s.Padding(4, 8),
-			paintutil.ControlRadius(effectiveTokens),
-			s.Overflow(s.Clip),
-		).Unselectable()
+			s.Align(s.Start),
+			s.Justify(s.Start),
+			s.MinHeight(eyeSize),
+		)
+		content.OnPointerMove(func(x, y float32) {
+			wasOver := pres.pointerOver
+			pres.pointerOver = true
+			if body.Valid() && content.Valid() {
+				cRect := content.LayoutBounds()
+				bodyRect := body.LayoutBounds()
+				pres.pointer = ui.Point{
+					X: x - (bodyRect.X - cRect.X),
+					Y: y - (bodyRect.Y - cRect.Y),
+				}
+			}
+			if body.Valid() && (!shownMemo.Peek() || reveal.Peek() < 1) && (!wasOver || variant == Pixel) {
+				body.Repaint()
+			}
+		})
+		content.OnHover(func(in bool) {
+			pres.pointerOver = in
+			if body.Valid() {
+				body.Repaint()
+			}
+		})
 
-		paintutil.RepaintOnWindowState(body)
-
-		body.Children(func() {
-			ui.Text(readValue).Key("text").Style(
+		content.Children(func() {
+			body = ui.Box().Key("value").Style(
 				s.Width(s.Fill),
 				s.MinWidth(0),
-				paintutil.BodySize(effectiveTokens),
-				s.LineHeight(spoilerBodyLineH),
-				s.TextColor(func() s.Color { return primaryInkColor(effectiveTokens.Get()) }),
-				// Invisible preserves native shaping and wrapping while excluding
-				// glyph painting, input, accessible content and parent selection.
-				s.Invisible(func() bool { return !shownMemo.Get() }),
-				ui.LiveOpacity(func() float32 {
-					if !shownMemo.Get() {
-						return 0
-					}
-					return textFocusProgress(variant, reveal.Get())
-				}),
-				s.Blur(func() float32 {
-					if !shownMemo.Get() {
-						return 0
-					}
-					focus := textFocusProgress(variant, reveal.Get())
-					return quantizeBlur(4 * (1 - focus))
-				}),
-			).AccessHidden(true).Unselectable()
-
-			if variant != Veil {
-				return
-			}
-			frostVisible := ui.NewMemo(func() bool {
-				return !shownMemo.Get() || reveal.Get() < 1
-			})
-			// Clip the blurred frost layer vertically to the pill band envelope so
-			// Gaussian blur stays inside the pill bounds without bleeding above or below.
-			ui.Box().Key("frost-clip").Style(
-				s.Position(s.Absolute),
-				s.Top(coverBandTop), s.Left(8), s.Right(8), s.Bottom(coverBandTop),
-				s.Radius(theme.RadiusPill),
+				s.Shrink(1),
+				s.Padding(4, 8),
+				paintutil.ControlRadius(effectiveTokens),
 				s.Overflow(s.Clip),
-				s.Invisible(func() bool { return !frostVisible.Get() }),
-			).PassThrough(true).IgnoreInput(true).AccessHidden(true).Unselectable().Children(func() {
-				blur := ui.Box().Key("frost").Style(
-					s.Position(s.Absolute),
-					s.Top(-coverBandTop), s.Left(-8), s.Right(-8), s.Bottom(-coverBandTop),
-					s.Blur(func() float32 {
-						if !frostVisible.Get() {
+			).Unselectable()
+
+			paintutil.RepaintOnWindowState(body)
+
+			body.Children(func() {
+				ui.Text(readValue).Key("text").Style(
+					s.Width(s.Fill),
+					s.MinWidth(0),
+					paintutil.BodySize(effectiveTokens),
+					s.LineHeight(spoilerBodyLineH),
+					s.TextColor(func() s.Color { return primaryInkColor(effectiveTokens.Get()) }),
+					// Invisible preserves native shaping and wrapping while excluding
+					// glyph painting, input, accessible content and parent selection.
+					s.Invisible(func() bool { return !shownMemo.Get() }),
+					ui.LiveOpacity(func() float32 {
+						if !shownMemo.Get() {
 							return 0
 						}
-						return 6
+						return textFocusProgress(variant, reveal.Get())
 					}),
-				).PassThrough(true).IgnoreInput(true).AccessHidden(true).Unselectable()
-				// Repaint the content inside the blur. Repainting the effect
-				// itself would reuse its cached texture between ambient ticks.
-				blur.Children(func() {
-					frost = ui.Box().Style(
-						s.Position(s.Absolute), s.Top(0), s.Left(0), s.Bottom(0), s.Right(0),
-					).PassThrough(true).IgnoreInput(true).AccessHidden(true).Unselectable()
+					s.Blur(func() float32 {
+						if !shownMemo.Get() {
+							return 0
+						}
+						focus := textFocusProgress(variant, reveal.Get())
+						return quantizeBlur(4 * (1 - focus))
+					}),
+				).AccessHidden(true).Unselectable()
+
+				if variant != Veil {
+					return
+				}
+				frostVisible := ui.NewMemo(func() bool {
+					return !shownMemo.Get() || reveal.Get() < 1
 				})
-				paintutil.RepaintOnWindowState(frost)
-				frost.Draw(func(p *ui.Painter, r ui.Rect) {
-					if !frostVisible.Peek() {
-						return
-					}
-					amount := reveal.Peek()
-					frame, ok := buildCoverFrame(p, r, amount)
-					if !ok {
-						return
-					}
-					isAnim := animating
-					if isAnim && !frame.animate && (p.Disabled() || unavailableMemo.Peek() || reduced.Peek() || p.ReduceMotion() || c.Instant() || !paintutil.PaintActive(c, r, p.Visible())) {
-						amount = revealTarget(pres.shown)
-						isAnim = false
-					}
-					frame.paintFrost(p, r, amount, isAnim)
+				// Clip the blurred frost layer vertically to the pill band envelope so
+				// Gaussian blur stays inside the pill bounds without bleeding above or below.
+				ui.Box().Key("frost-clip").Style(
+					s.Position(s.Absolute),
+					s.Top(coverBandTop), s.Left(8), s.Right(8), s.Bottom(coverBandTop),
+					s.Radius(theme.RadiusPill),
+					s.Overflow(s.Clip),
+					s.Invisible(func() bool { return !frostVisible.Get() }),
+				).PassThrough(true).IgnoreInput(true).AccessHidden(true).Unselectable().Children(func() {
+					blur := ui.Box().Key("frost").Style(
+						s.Position(s.Absolute),
+						s.Top(-coverBandTop), s.Left(-8), s.Right(-8), s.Bottom(-coverBandTop),
+						s.Blur(func() float32 {
+							if !frostVisible.Get() {
+								return 0
+							}
+							return 6
+						}),
+					).PassThrough(true).IgnoreInput(true).AccessHidden(true).Unselectable()
+					// Repaint the content inside the blur. Repainting the effect
+					// itself would reuse its cached texture between ambient ticks.
+					blur.Children(func() {
+						frost = ui.Box().Style(
+							s.Position(s.Absolute), s.Top(0), s.Left(0), s.Bottom(0), s.Right(0),
+						).PassThrough(true).IgnoreInput(true).AccessHidden(true).Unselectable()
+					})
+					paintutil.RepaintOnWindowState(frost)
+					frost.Draw(func(p *ui.Painter, r ui.Rect) {
+						if !frostVisible.Peek() {
+							return
+						}
+						amount := reveal.Peek()
+						frame, ok := buildCoverFrame(p, r, amount)
+						if !ok {
+							return
+						}
+						isAnim := animating
+						if isAnim && !frame.animate && (p.Disabled() || unavailableMemo.Peek() || reduced.Peek() || p.ReduceMotion() || c.Instant() || !paintutil.PaintActive(c, r, p.Visible())) {
+							amount = revealTarget(pres.shown)
+							isAnim = false
+						}
+						frame.paintFrost(p, r, amount, isAnim)
+					})
 				})
 			})
-		})
 
-		body.DrawOver(func(p *ui.Painter, r ui.Rect) {
-			amount := reveal.Peek()
-			isAnim := animating
-			if amount >= 1 && !isAnim {
-				return
-			}
-			frame, ok := buildCoverFrame(p, r, amount)
-			if !ok {
-				return
-			}
-			if isAnim && !frame.animate && (p.Disabled() || unavailableMemo.Peek() || reduced.Peek() || p.ReduceMotion() || c.Instant() || !paintutil.PaintActive(c, r, p.Visible())) {
-				amount = revealTarget(pres.shown)
-				isAnim = false
-			}
-			frame.paint(p, r, amount, isAnim)
-		})
+			body.DrawOver(func(p *ui.Painter, r ui.Rect) {
+				amount := reveal.Peek()
+				isAnim := animating
+				if amount >= 1 && !isAnim {
+					return
+				}
+				frame, ok := buildCoverFrame(p, r, amount)
+				if !ok {
+					return
+				}
+				if isAnim && !frame.animate && (p.Disabled() || unavailableMemo.Peek() || reduced.Peek() || p.ReduceMotion() || c.Instant() || !paintutil.PaintActive(c, r, p.Visible())) {
+					amount = revealTarget(pres.shown)
+					isAnim = false
+				}
+				frame.paint(p, r, amount, isAnim)
+			})
 
-		eyeBox := ui.Box().Key("visibility").Style(
-			s.Width(eyeSize), s.Height(eyeSize),
-			s.NoShrink(true),
-			s.Align(s.Center), s.Justify(s.Center),
-			s.Dynamic(func() s.Attr {
-				t := effectiveTokens.Get()
-				if unavailableMemo.Get() {
-					return s.Of(s.Radius(t.Radius.Control), s.Background(s.Transparent))
-				}
-				return s.Of(
-					s.Radius(t.Radius.Control),
-					s.Background(s.Transparent),
-					s.GroupHover(s.Background(t.Action.GhostHover)),
-					s.GroupPressed(s.Background(t.Action.GhostPressed)),
-					s.Disabled(s.Background(s.Transparent)),
-				)
-			}),
-		).AccessHidden(true)
-		eyeBox.Children(func() {
-			ui.Icon(func() *ui.SVG {
-				if shownMemo.Get() {
-					return icons.EyeOff()
-				}
-				return icons.Eye()
-			}).Style(
-				s.Width(theme.IconSmall), s.Height(theme.IconSmall),
+			eyeBox := ui.Box().Key("visibility").Style(
+				s.Width(eyeSize), s.Height(eyeSize),
+				s.NoShrink(true),
+				s.Align(s.Center), s.Justify(s.Center),
 				s.Dynamic(func() s.Attr {
 					t := effectiveTokens.Get()
 					if unavailableMemo.Get() {
-						return s.TextColor(t.Disabled.Icon)
+						return s.Of(s.Radius(t.Radius.Control), s.Background(s.Transparent))
 					}
 					return s.Of(
-						s.TextColor(primaryInkColor(t)),
-						s.Disabled(s.TextColor(t.Disabled.Icon)),
+						s.Radius(t.Radius.Control),
+						s.Background(s.Transparent),
+						s.GroupHover(s.Background(t.Action.GhostHover)),
+						s.GroupPressed(s.Background(t.Action.GhostPressed)),
+						s.Disabled(s.Background(s.Transparent)),
 					)
 				}),
 			).AccessHidden(true)
+			eyeBox.Children(func() {
+				ui.Icon(func() *ui.SVG {
+					if shownMemo.Get() {
+						return icons.EyeOff()
+					}
+					return icons.Eye()
+				}).Style(
+					s.Width(theme.IconSmall), s.Height(theme.IconSmall),
+					s.Dynamic(func() s.Attr {
+						t := effectiveTokens.Get()
+						if unavailableMemo.Get() {
+							return s.TextColor(t.Disabled.Icon)
+						}
+						return s.Of(
+							s.TextColor(primaryInkColor(t)),
+							s.Disabled(s.TextColor(t.Disabled.Icon)),
+						)
+					}),
+				).AccessHidden(true)
+			})
 		})
 	})
 
@@ -490,6 +498,7 @@ func mountText(state *State, readValue func() string, initValue string, o Option
 	type spoilerSnap struct {
 		val       string
 		rev       bool
+		stateGen  uint64
 		unavail   bool
 		hostDis   bool
 		reduced   bool
@@ -504,12 +513,15 @@ func mountText(state *State, readValue func() string, initValue string, o Option
 	readers.WatchAny(func() any {
 		val := readValue()
 		rev := false
+		var stateGen uint64
 		if state != nil {
 			rev = state.Revealed()
+			stateGen = state.stateGen
 		}
 		return spoilerSnap{
 			val:       val,
 			rev:       rev,
+			stateGen:  stateGen,
 			unavail:   unavailableMemo.Get(),
 			hostDis:   hostDisabled.Get(),
 			reduced:   reduced.Get(),
@@ -531,7 +543,6 @@ func mountText(state *State, readValue func() string, initValue string, o Option
 			if tok := effectiveTokens.Peek(); tok != nil {
 				tok.ConfigureFocusRing(b, false)
 			}
-			pres.lastValue, pres.hasValue = val, true
 			if state != nil {
 				pres.lastResetGen = state.resetGen
 				valReplaced := state.seen && val != state.value
@@ -560,8 +571,7 @@ func mountText(state *State, readValue func() string, initValue string, o Option
 			}
 		}
 
-		valReplaced := pres.hasValue && val != pres.lastValue
-		pres.lastValue, pres.hasValue = val, true
+		valReplaced := val != prev.val
 		if valReplaced {
 			actionGen++
 		}
@@ -706,16 +716,22 @@ func mountText(state *State, readValue func() string, initValue string, o Option
 			return false
 		}
 		switch ev.Key {
-		case ui.KeyEnter, ui.KeySpace:
+		case ui.KeyEnter:
+			pres.release = activation{}
+			if ev.Repeat {
+				return true
+			}
+			return false
+		case ui.KeySpace:
 			pres.release = activation{}
 			return false
 		case ui.KeyEscape:
-			if state == nil || unavailableMemo.Peek() || !pres.shown {
-				return false
-			}
 			actionGen++
 			pres.release = activation{}
 			pres.clickTriggered = false
+			if state == nil || unavailableMemo.Peek() || !pres.shown {
+				return false
+			}
 			state.SetRevealed(false)
 			return true
 		}

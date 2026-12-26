@@ -102,10 +102,14 @@ func (s *State) Replace(items []StepItem, currentID string) error {
 	currentChanged := s.currentID != currentID
 	if itemsChanged {
 		s.items = slices.Clone(items)
-		s.bump()
 	}
 	if currentChanged {
 		s.currentID = currentID
+	}
+	if itemsChanged {
+		s.bump()
+	}
+	if currentChanged {
 		s.bumpCurrent()
 	}
 	return nil

@@ -93,8 +93,6 @@ type presentation struct {
 	pointer     ui.Point
 	pointerOver bool
 
-	lastValue      string
-	hasValue       bool
 	lastResetGen   uint64
 	clickTriggered bool
 	shown          bool
