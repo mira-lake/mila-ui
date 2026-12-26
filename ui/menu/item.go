@@ -143,19 +143,6 @@ func menuEntryContent(
 
 	item.Label(func() string { return snap.Get().entry.Label })
 
-	// Sync KeyShortcuts reactively when Shortcut changes.
-	readers.WatchUint64(func() uint64 {
-		if sc := snap.Get().entry.Shortcut; sc != nil && sc.Key != 0 {
-			return (uint64(sc.Modifiers) << 32) | uint64(sc.Key)
-		}
-		return 0
-	}, func(cur, prev uint64) {
-		if !item.Valid() || (cur == 0 && prev == 0) {
-			return
-		}
-		item.KeyShortcuts(ui.Modifiers(cur>>32), ui.Key(cur&0xffff))
-	})
-
 	descInfo := readers.MemoFunc(func() *entryDescInfo {
 		sn := snap.Get()
 		if sn.customDesc {
@@ -191,14 +178,7 @@ func menuEntryContent(
 	iconBadgePlaceReader := ui.NewMemo(func() int {
 		sn := snap.Get()
 		e := sn.entry
-		return int(menucore.ResolveIconBadgePlacement(
-			e.IconBadge != nil && badge.Visible(*e.IconBadge),
-			e.Avatar != nil,
-			e.Icon != nil,
-			false,
-			!readers.IsNil(e.Checked),
-			checkedValReader.Get(),
-		))
+		return int(iconBadgePlacement(e))
 	})
 
 	item.Children(func() {
@@ -259,12 +239,12 @@ func menuEntryContent(
 			).Children(func() {
 				ui.Show(func() bool { return snap.Get().entry.Prefix != "" }, func() {
 					ui.Row().Style(
-						s.NoShrink(true),
+						s.MinWidth(0), s.MaxWidth(s.Percent(60)),
 						s.Align(s.Center),
 						s.Width(func() float32 { return snap.Get().prefixWidth }),
 					).AccessHidden(true).Children(func() {
 						ui.Text(func() string { return snap.Get().entry.Prefix }).Style(
-							s.NoShrink(true),
+							s.MinWidth(0), s.Ellipsis("…"),
 							s.SingleLine(true),
 							s.Font(func() string { return tokens.Get().Typography.MonoFont }),
 							paintutil.CaptionSize(tokens),
@@ -344,7 +324,7 @@ func menuEntryContent(
 		ui.Show(func() bool { return snap.Get().entry.Value != "" }, func() {
 			ui.Text(func() string { return snap.Get().entry.Value }).Style(
 				s.FontFeatures("tnum"),
-				s.NoShrink(true),
+				s.MinWidth(0), s.MaxWidth(s.Percent(25)), s.Ellipsis("…"),
 				s.SingleLine(true),
 				paintutil.CaptionSize(tokens),
 				s.TextColor(secondaryColor),
@@ -362,7 +342,7 @@ func menuEntryContent(
 				}
 				return ""
 			}).Style(
-				s.NoShrink(true),
+				s.MinWidth(0), s.MaxWidth(s.Percent(25)), s.Ellipsis("…"),
 				s.SingleLine(true),
 				paintutil.CaptionSize(tokens),
 				s.TextColor(secondaryColor),
@@ -552,7 +532,7 @@ func renderEntryLeadingSlot(
 	})
 }
 
-func menuCommandWidth(c *ui.Context, tok *theme.Tokens, command string) float32 {
+func menuCommandWidth(c *menuMeasure, tok *theme.Tokens, command string) float32 {
 	w := measureTextIn(c, command, tok.Typography.MonoFont, tok.Typography.Caption, s.Regular, "")
 	return menucore.CommandPrefixWidth(w)
 }
@@ -642,7 +622,7 @@ func mountMenuBadge(read func() badge.Item, disabled ui.Reader[bool], target fun
 	})
 }
 
-func menuBadgeWidth(c *ui.Context, tok *theme.Tokens, o *badge.Item) float32 {
+func menuBadgeWidth(c *menuMeasure, tok *theme.Tokens, o *badge.Item) float32 {
 	if o == nil {
 		return 0
 	}
@@ -670,7 +650,7 @@ func menuBadgeWidth(c *ui.Context, tok *theme.Tokens, o *badge.Item) float32 {
 	})
 }
 
-func menuCategoryBadgeWidth(c *ui.Context, tok *theme.Tokens, category string) float32 {
+func menuCategoryBadgeWidth(c *menuMeasure, tok *theme.Tokens, category string) float32 {
 	if category == "" {
 		return 0
 	}
@@ -678,7 +658,26 @@ func menuCategoryBadgeWidth(c *ui.Context, tok *theme.Tokens, category string) f
 	return menucore.CategoryBadgeWidth(w)
 }
 
-func menuCommandRowWidth(c *ui.Context, tok *theme.Tokens, e Entry, prefixWidth float32, leadingSlot bool, trailingMode TrailingIconMode) float32 {
+func normalizeEntry(e Entry) Entry {
+	if len(e.Children) > 0 {
+		e.Control = ControlDefault
+		e.Checked = nil
+		e.Selected = nil
+	}
+	return e
+}
+
+func iconBadgePlacement(e Entry) menucore.IconBadgePlacement {
+	if e.IconBadge == nil || !badge.Visible(*e.IconBadge) {
+		return menucore.IconBadgeNone
+	}
+	check := menucore.EntryHasLeadingSlot(false, false, !readers.IsNil(e.Checked), toCoreControl(e.Control))
+	anchored := check && (e.Control == ControlCheckbox || readers.Flag(e.Checked))
+	return menucore.ResolveIconBadgePlacement(true, e.Avatar != nil, e.Icon != nil, false, check, anchored)
+}
+
+func menuCommandRowWidth(c *menuMeasure, tok *theme.Tokens, e Entry, prefixWidth float32, leadingSlot bool, trailingMode TrailingIconMode) float32 {
+	e = normalizeEntry(e)
 	labelW := measureTextIn(c, e.Label, tok.Typography.UIFont, tok.Typography.Body, s.Semibold, "")
 	var inlineDescW, valueW, shortcutW float32
 	if e.InlineDescription && e.Description != "" {
@@ -690,11 +689,18 @@ func menuCommandRowWidth(c *ui.Context, tok *theme.Tokens, e Entry, prefixWidth 
 	if e.Shortcut != nil && e.Shortcut.Hint != "" {
 		shortcutW = measureTextIn(c, e.Shortcut.Hint, tok.Typography.UIFont, tok.Typography.Caption, s.Regular, "")
 	}
+	badgeW := menuBadgeWidth(c, tok, e.Badge)
+	if iconBadgePlacement(e) == menucore.IconBadgeFallback {
+		if badgeW > 0 {
+			badgeW += menucore.ItemGap
+		}
+		badgeW += menuBadgeWidth(c, tok, e.IconBadge)
+	}
 	return menucore.CommandRowWidth(menucore.RowWidthInput{
 		MeasuredLabelW:      labelW,
 		PrefixWidth:         prefixWidth,
 		MeasuredInlineDescW: inlineDescW,
-		BadgeW:              menuBadgeWidth(c, tok, e.Badge),
+		BadgeW:              badgeW,
 		MeasuredValueW:      valueW,
 		MeasuredShortcutW:   shortcutW,
 		LeadingSlot:         leadingSlot,
@@ -712,7 +718,7 @@ func menuCommandRowWidth(c *ui.Context, tok *theme.Tokens, e Entry, prefixWidth 
 	})
 }
 
-func menuPrefixWidth(c *ui.Context, tok *theme.Tokens, groups []MenuGroup) float32 {
+func menuPrefixWidth(c *menuMeasure, tok *theme.Tokens, groups []MenuGroup) float32 {
 	var prefixWidth float32
 	for _, group := range groups {
 		for _, e := range group.Items {
@@ -724,7 +730,7 @@ func menuPrefixWidth(c *ui.Context, tok *theme.Tokens, groups []MenuGroup) float
 	return prefixWidth
 }
 
-func menuCommandLayout(c *ui.Context, tok *theme.Tokens, groups []MenuGroup, trailingMode TrailingIconMode) (prefixWidth, panelWidth float32) {
+func menuCommandLayout(c *menuMeasure, tok *theme.Tokens, groups []MenuGroup, trailingMode TrailingIconMode) (prefixWidth, panelWidth float32) {
 	measure := false
 	for _, group := range groups {
 		for _, e := range group.Items {
@@ -732,7 +738,7 @@ func menuCommandLayout(c *ui.Context, tok *theme.Tokens, groups []MenuGroup, tra
 				prefixWidth = max(prefixWidth, menuCommandWidth(c, tok, e.Prefix))
 				measure = true
 			}
-			if e.Value != "" || e.Control != ControlDefault || (e.InlineDescription && e.Description != "") || (e.Badge != nil && badge.Visible(*e.Badge)) {
+			if e.IconBadge != nil || e.Value != "" || e.Control != ControlDefault || (e.InlineDescription && e.Description != "") || (e.Badge != nil && badge.Visible(*e.Badge)) {
 				measure = true
 			}
 		}

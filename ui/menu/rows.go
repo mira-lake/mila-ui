@@ -1,6 +1,7 @@
 package menu
 
 import (
+	"slices"
 	"strconv"
 
 	"github.com/egoist/mygo/ui"
@@ -16,6 +17,7 @@ import (
 type rowSlot struct {
 	key                    menucore.IdentityKey
 	objectID               string
+	shortcut               uint64
 	section                int
 	kind                   menucore.EntryKind
 	action, hold, keepOpen bool
@@ -47,17 +49,21 @@ func (rows *menuRows[T]) add(sl rowSlot, value T) {
 }
 
 type rowOrder struct {
+	list  []rowSlot
 	keys  []string
 	slots map[string]rowSlot
 }
 
 // Keep the compact automation key while comparing full identities. A hash
 // collision must never transfer a mounted action to another target.
-func mountRows(order func() []rowSlot, build func(rowSlot)) {
+func mountRows(guard *kbRevealGuard, order func() []rowSlot, build func(rowSlot) ui.Element) {
 	var previous *rowOrder
-	rows := readers.MemoFunc(func() *rowOrder {
+	rows := readers.Memo(func() *rowOrder {
 		list := order()
-		next := &rowOrder{keys: make([]string, len(list)), slots: make(map[string]rowSlot, len(list))}
+		if previous != nil && slices.Equal(list, previous.list) {
+			return previous
+		}
+		next := &rowOrder{list: list, keys: make([]string, len(list)), slots: make(map[string]rowSlot, len(list))}
 		for i, sl := range list {
 			key := sl.String()
 			for {
@@ -72,27 +78,72 @@ func mountRows(order func() []rowSlot, build func(rowSlot)) {
 		}
 		previous = next
 		return next
-	}, func(a, b *rowOrder) bool { return sameStrings(a.keys, b.keys) })
-	ui.For(func() []string { return rows.Get().keys }, func(key string) string { return key }, func(key string) {
-		build(rows.Peek().slots[key])
 	})
-}
-
-func sameStrings(a, b []string) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i] != b[i] {
-			return false
+	c := ui.Current()
+	items := make(map[string]ui.Element)
+	readers.WatchSnapshot(rows.Get, func(next, old *rowOrder) {
+		if old == nil || old == next {
+			return
 		}
-	}
-	return true
+		for i, key := range old.keys {
+			if _, ok := next.slots[key]; ok || !items[key].Focused() {
+				continue
+			}
+			c.Post(func() {
+				if !guard.panel.Valid() || (!guard.panel.Focused() && (c.FocusInOverlay() || c.Root().FocusWithin())) {
+					return
+				}
+				list := rows.Peek().keys
+				for d := 0; d < len(list); d++ {
+					at := min(i, len(list)-1)
+					for _, idx := range []int{at + d, at - d} {
+						if idx < 0 || idx >= len(list) {
+							continue
+						}
+						el := items[list[idx]]
+						if el.Valid() {
+							el.Focus(ui.FocusOptions{FocusVisible: true})
+							if el.Focused() {
+								return
+							}
+						}
+					}
+				}
+				guard.panel.Focus()
+			})
+			break
+		}
+		// Newly mounted items already invalidate the native order.
+		if len(next.keys) > 1 {
+			for _, key := range next.keys {
+				if _, ok := old.slots[key]; !ok {
+					return
+				}
+			}
+			guard.order.Set(guard.order.Peek() + 1)
+		}
+	})
+	ui.For(func() []string { return rows.Get().keys }, func(key string) string { return key }, func(key string) {
+		sl := rows.Peek().slots[key]
+		item := build(sl)
+		if !item.Valid() {
+			return
+		}
+		items[key] = item
+		ui.OnCleanup(func() { delete(items, key) })
+	})
 }
 
 func (r *rowOrder) matches(key string, slot rowSlot) bool {
 	old, ok := r.slots[key]
 	return !ok || old == slot
+}
+
+func shortcutKey(sc *MenuShortcut) uint64 {
+	if sc == nil || sc.Key == 0 {
+		return 0
+	}
+	return uint64(sc.Modifiers)<<32 | uint64(sc.Key)
 }
 
 func (sl rowSlot) item(parts *ui.MenuParts, disabled *ui.Memo[bool]) (ui.Element, *ui.MenuParts) {
@@ -103,6 +154,9 @@ func (sl rowSlot) item(parts *ui.MenuParts, disabled *ui.Memo[bool]) (ui.Element
 		item = sub.Trigger
 	} else {
 		item = parts.Item()
+	}
+	if sl.shortcut != 0 {
+		item.KeyShortcuts(ui.Modifiers(sl.shortcut>>32), ui.Key(sl.shortcut))
 	}
 	if sl.keepOpen {
 		item.KeepOpen()
@@ -123,7 +177,17 @@ func mountSubmenu(sub *ui.MenuParts, parent ui.Element, disabled ui.Reader[bool]
 	sub.Popup(func(panel ui.Element) {
 		panel.FocusRing(false)
 		open.Set(true)
-		ui.OnCleanup(func() { open.Set(false) })
+		c := ui.Current()
+		ui.OnCleanup(func() {
+			open.Set(false)
+			if panel.FocusWithin() {
+				c.Post(func() {
+					if parent.Valid() && !sub.Trigger.Valid() && !c.FocusInOverlay() && !c.Root().FocusWithin() {
+						parent.Focus()
+					}
+				})
+			}
+		})
 		build(panel)
 	}, placement)
 }
@@ -198,13 +262,15 @@ func buildMenuLevel(gs []MenuGroup, source overlay.SubmenuSource[MenuGroup], scr
 			} else {
 				d.entry = group.Items[j]
 			}
+			d.entry = normalizeEntry(d.entry)
 			out.leadingSlot = out.leadingSlot || menuEntryHasLeadingSlot(d.entry)
 			e := &d.entry
 			checked := !readers.IsNil(e.Checked)
 			sl := rowSlot{
 				key:      items.Next(e.ID),
+				shortcut: shortcutKey(e.Shortcut),
 				kind:     menucore.ClassifyEntry(len(e.Children) > 0, checked, !readers.IsNil(e.Selected)),
-				keepOpen: menucore.EntryKeepOpen(e.KeepOpen, checked, toCoreControl(e.Control)),
+				keepOpen: len(e.Children) == 0 && menucore.EntryKeepOpen(e.KeepOpen, checked, toCoreControl(e.Control)),
 			}
 			// Search occurrences belong to the visible list. Dispatch still
 			// follows the original occurrence and any promoted ancestors.
