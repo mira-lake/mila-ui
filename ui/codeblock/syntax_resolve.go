@@ -240,16 +240,49 @@ func dualCodeContrast(ink, bg1, bg2 s.Color) float64 {
 	return min(theme.ContrastRatio(ink, bg1), theme.ContrastRatio(ink, bg2))
 }
 
+func bestCodeGrayDual(bg1, bg2, poleA, poleB s.Color) (s.Color, float64) {
+	darkBg, lightBg := bg1, bg2
+	if theme.RelativeLuminance(darkBg) > theme.RelativeLuminance(lightBg) {
+		darkBg, lightBg = lightBg, darkBg
+	}
+	blackPole, whitePole := poleA, poleB
+	if theme.RelativeLuminance(blackPole) > theme.RelativeLuminance(whitePole) {
+		blackPole, whitePole = whitePole, blackPole
+	}
+	bestC := blackPole
+	bestR := dualCodeContrast(blackPole, darkBg, lightBg)
+	if r := dualCodeContrast(whitePole, darkBg, lightBg); r > bestR {
+		bestC, bestR = whitePole, r
+	}
+	lo, hi := 0, 255
+	for lo <= hi {
+		mid := int(uint(lo+hi) >> 1)
+		c := blackPole.Mix(whitePole, float32(mid)/255)
+		rDark := theme.ContrastRatio(c, darkBg)
+		rLight := theme.ContrastRatio(c, lightBg)
+		if r := min(rDark, rLight); r > bestR {
+			bestC, bestR = c, r
+		}
+		if rDark < rLight {
+			lo = mid + 1
+		} else {
+			hi = mid - 1
+		}
+	}
+	return bestC, bestR
+}
+
 func fitCodeInkDual(preferred, bg1, bg2 s.Color, minContrast float64, fallback s.Color) s.Color {
 	if bg1 == bg2 {
 		return paintutil.FitInk(preferred, bg1, minContrast, fallback)
 	}
+	keepFloor := min(minContrast, theme.ContrastNormalText)
 	primaryBg, otherBg := bg1, bg2
 	if theme.ContrastRatio(preferred, bg2) < theme.ContrastRatio(preferred, bg1) {
 		primaryBg, otherBg = bg2, bg1
 	}
 	cand1 := paintutil.FitInk(preferred, primaryBg, minContrast, fallback)
-	if dualCodeContrast(cand1, bg1, bg2) >= minContrast {
+	if dualCodeContrast(cand1, bg1, bg2) >= keepFloor {
 		return cand1
 	}
 	cand2 := paintutil.FitInk(preferred, otherBg, minContrast, fallback)
@@ -263,11 +296,11 @@ func fitCodeInkDual(preferred, bg1, bg2 s.Color, minContrast float64, fallback s
 	if r := dualCodeContrast(poleB, bg1, bg2); r > bestPoleR {
 		bestPole, bestPoleR = poleB, r
 	}
+	opaque := theme.WithAlpha8(preferred, 255)
 	fitToward := func(target float64) (s.Color, bool) {
 		if bestPoleR < target {
 			return s.Color{}, false
 		}
-		opaque := theme.WithAlpha8(preferred, 255)
 		if dualCodeContrast(opaque, bg1, bg2) >= target {
 			return opaque, true
 		}
@@ -296,17 +329,30 @@ func fitCodeInkDual(preferred, bg1, bg2 s.Color, minContrast float64, fallback s
 	if c, ok := fitToward(minContrast); ok {
 		return c
 	}
+	if dualCodeContrast(cand2, bg1, bg2) >= keepFloor {
+		return cand2
+	}
+	if dualCodeContrast(opaque, bg1, bg2) >= keepFloor {
+		return opaque
+	}
 	if minContrast > theme.ContrastNormalText {
 		if c, ok := fitToward(theme.ContrastNormalText); ok {
 			return c
 		}
 	}
-	best, bestR := bestPole, bestPoleR
-	if r := dualCodeContrast(cand1, bg1, bg2); r > bestR {
-		best, bestR = cand1, r
+	if fallback.A == 255 && dualCodeContrast(fallback, bg1, bg2) >= keepFloor {
+		return fallback
 	}
-	if r := dualCodeContrast(cand2, bg1, bg2); r > bestR {
-		best, bestR = cand2, r
+	best, bestR := bestCodeGrayDual(bg1, bg2, poleA, poleB)
+	for _, c := range [...]s.Color{cand1, cand2, opaque} {
+		if r := dualCodeContrast(c, bg1, bg2); r > bestR {
+			best, bestR = c, r
+		}
+	}
+	if fallback.A == 255 {
+		if r := dualCodeContrast(fallback, bg1, bg2); r > bestR {
+			best = fallback
+		}
 	}
 	return best
 }

@@ -257,11 +257,8 @@ func applyCodeHighlights(
 		}
 	}
 
-	staticChanged := spansChanged || !st.highlightAppliedValid || st.highlightAppliedSeq != highlightsSeq || st.highlightLines != st.lines || st.highlightColor != shade || st.highlightMarks != markLines
+	staticChanged := spansChanged || st.highlightColor != shade || st.highlightMarks != markLines
 	if staticChanged {
-		st.highlightAppliedSeq = highlightsSeq
-		st.highlightAppliedValid = true
-		st.highlightLines = st.lines
 		st.highlightColor = shade
 		st.view.LineBackgrounds = st.view.LineBackgrounds[:0]
 		if markLines || st.highlightMarks {
@@ -347,9 +344,10 @@ type wrapMetricsCache struct {
 	firstVis int
 	tops     []float64
 
-	postGen uint64
-	posted  bool
-	postedK wrapMetricsKey
+	postGen       uint64
+	posted        bool
+	postedK       wrapMetricsKey
+	postedRepaint bool
 }
 
 func quantizeWidth(w float32) int32 {
@@ -384,22 +382,29 @@ func (wc *wrapMetricsCache) requestSample(
 	if wc.valid && wc.key == key && !st.pendingFollowEnd {
 		if wc.posted {
 			wc.posted = false
+			wc.postedRepaint = false
 			wc.postGen++
 		}
 		return
 	}
 	if wc.posted && wc.postedK == key {
+		if repaintOnChange {
+			wc.postedRepaint = true
+		}
 		return
 	}
 	wc.postGen++
 	gen := wc.postGen
 	wc.posted = true
 	wc.postedK = key
+	wc.postedRepaint = repaintOnChange
 	c.Post(func() {
 		if !*alive || gen != wc.postGen {
 			return
 		}
+		shouldRepaint := wc.postedRepaint
 		wc.posted = false
+		wc.postedRepaint = false
 		if !st.wrap || st.revision != key.sourceRev {
 			return
 		}
@@ -437,7 +442,7 @@ func (wc *wrapMetricsCache) requestSample(
 			wrappedBottomSig.Set(totalH)
 		}
 		st.reconcileFollowAfterLayout(totalH, st.view.ViewportHeight(), followEnabled, atEndSig, view)
-		if changed && repaintOnChange && view.Valid() {
+		if changed && shouldRepaint && view.Valid() {
 			view.Repaint()
 		}
 	})

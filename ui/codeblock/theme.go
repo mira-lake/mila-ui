@@ -185,6 +185,9 @@ func (st *AppearanceState) ResolveAppearance(outer theme.Appearance, style CodeS
 		return st.ResolveFor(nil, style, mode, custom)
 	}
 	opts := outer.Options
+	tok := outer.Tokens()
+	opts.LightPreset = tok.PairedPreset(theme.AppearanceLight)
+	opts.DarkPreset = tok.PairedPreset(theme.AppearanceDark)
 	opts.ReduceMotion = outer.ReduceMotion
 	return st.resolveWith(outer.Theme, opts, outer.Overlay, style, mode, custom)
 }
@@ -285,6 +288,7 @@ func (st *AppearanceState) resolveWith(
 		}
 		base := parent
 		cross := dark != parent.Dark
+		var crossScheme theme.SyntaxScheme
 		if cross {
 			options.Mode = theme.AppearanceLight
 			if dark {
@@ -294,16 +298,21 @@ func (st *AppearanceState) resolveWith(
 			base = other.Theme
 			inheritHostThemeMetrics(base, parent)
 			st.local.Overlay = other.Overlay
+			crossScheme = other.Tokens().SyntaxScheme
 		} else {
 			st.local.Overlay = parentOverlay
 		}
 		var scheme theme.SyntaxScheme
 		if theme.ModeOf(base) != theme.AppearanceBlack {
-			preset := options.LightPreset
-			if dark {
-				preset = options.DarkPreset
+			if cross {
+				scheme = crossScheme
+			} else {
+				preset := options.LightPreset
+				if dark {
+					preset = options.DarkPreset
+				}
+				scheme = theme.SyntaxSchemeFor(preset)
 			}
-			scheme = theme.SyntaxSchemeFor(preset)
 		}
 		effective := resolveStyleForScheme(style, scheme)
 		face := ApplyFace(base, effective, dark)

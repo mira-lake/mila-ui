@@ -350,6 +350,54 @@ func TestResolveSyntaxColorsDualBackdropReadability(t *testing.T) {
 		}
 	})
 
+	t.Run("preserves-passing-first-candidate-above-aa", func(t *testing.T) {
+		code := SyntaxColors{
+			Background:       rgb(0x32, 0x32, 0x32),
+			Text:             rgb(0x32, 0x32, 0x32),
+			LineNumber:       rgb(0x32, 0x32, 0x32),
+			ActiveLineNumber: whiteInk,
+			ActiveLine:       color.RGBA{R: 0xff, G: 0xff, B: 0xff, A: 6},
+			Cursor:           rgb(0x32, 0x32, 0x32),
+		}
+		code.Tokens[TokenKeyword] = rgb(0x32, 0x32, 0x32)
+		ResolveSyntaxColors(&code, styleMila, true, false, whiteInk, whiteInk, whiteInk)
+		want := rgb(0xa1, 0xa1, 0xa1)
+		if code.Text != want {
+			t.Fatalf("code.Text = %v, want preserved first candidate %v", code.Text, want)
+		}
+		if code.Tokens[TokenKeyword] != want {
+			t.Fatalf("code.Tokens[TokenKeyword] = %v, want preserved first candidate %v", code.Tokens[TokenKeyword], want)
+		}
+	})
+
+	t.Run("preserves-feasible-non-gray-ink-between-black-and-near-white", func(t *testing.T) {
+		code := SyntaxColors{
+			Background:       blackInk,
+			Text:             rgb(0x75, 0x74, 0x74),
+			LineNumber:       rgb(0x75, 0x74, 0x74),
+			ActiveLineNumber: whiteInk,
+			ActiveLine:       rgb(0xfb, 0xfb, 0xfb),
+			Cursor:           whiteInk,
+		}
+		code.Tokens[TokenKeyword] = rgb(0x75, 0x74, 0x74)
+		ResolveSyntaxColors(&code, styleMila, true, false, whiteInk, whiteInk, whiteInk)
+		activeBg := Composite(code.ActiveLine, code.Background)
+		for _, check := range []struct {
+			name string
+			ink  color.RGBA
+		}{
+			{"text", code.Text},
+			{"keyword", code.Tokens[TokenKeyword]},
+		} {
+			rBg := contrastRatio(check.ink, code.Background)
+			rAct := contrastRatio(check.ink, activeBg)
+			if rBg < contrastNormalText || rAct < contrastNormalText {
+				t.Fatalf("%s=%v contrast bg=%.5f activeBg=%.5f, want >= %.1f on both",
+					check.name, check.ink, rBg, rAct, contrastNormalText)
+			}
+		}
+	})
+
 	t.Run("opposite-extreme-backdrops-use-common-feasible-ink", func(t *testing.T) {
 		code := SyntaxColors{
 			Background:       blackInk,

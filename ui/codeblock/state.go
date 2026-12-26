@@ -69,9 +69,6 @@ type State struct {
 	highlightSpansSeq       uint64
 	highlightSpansLines     int
 	highlightSpansValid     bool
-	highlightAppliedSeq     uint64
-	highlightAppliedValid   bool
-	highlightLines          int
 	highlightCache          codeblockcore.HighlightCache
 	highlightNativePalette  highlightPaletteKey
 	highlightNativeValid    bool
@@ -86,7 +83,6 @@ type State struct {
 	staticBgCount           int
 	highlightPulseLine      int
 	highlightPulseColor     s.Color
-	readingScroll           float64
 	pendingScrollLine       int
 	pendingFollowEnd        bool
 	followLocked            bool
@@ -429,7 +425,6 @@ func (st *State) setSource(source string, detectPrefix, notify bool) codeblockco
 			targetScroll += st.view.LineTop(line)
 		}
 		st.view.SetScrollY(targetScroll)
-		st.readingScroll = ui.Untrack(st.view.ScrollY)
 	}
 	if notify && st.sourceRev != nil {
 		st.sourceRev.Set(st.revision)
@@ -504,10 +499,7 @@ func (st *State) reconcileFollowAfterLayout(
 	hasSel := st.hasSelection()
 	if st.pendingScrollLine > 0 || hasSel || !followOn {
 		st.pendingFollowEnd = false
-		st.followLocked = followOn && !hasSel && st.pendingScrollLine <= 0 && ae
-		if st.followLocked {
-			st.followScrollY = curScrollY
-		}
+		st.followLocked = false
 		if atEndSig != nil && atEndSig.Peek() != ae {
 			atEndSig.Set(ae)
 		}
@@ -528,7 +520,6 @@ func (st *State) reconcileFollowAfterLayout(
 		st.pendingFollowEnd = false
 		st.followLocked = true
 		st.followScrollY = ui.Untrack(st.view.ScrollY)
-		st.readingScroll = st.followScrollY
 		if atEndSig != nil && !atEndSig.Peek() {
 			atEndSig.Set(true)
 		}
@@ -635,7 +626,6 @@ func (st *State) ScrollTo(line int) {
 		st.applyUpperThirdScroll(idx, viewH)
 	} else {
 		st.view.ScrollTo(idx)
-		st.readingScroll = ui.Untrack(st.view.ScrollY)
 	}
 	st.locateSeq++
 	if st.locateRev != nil {
@@ -646,7 +636,6 @@ func (st *State) ScrollTo(line int) {
 func (st *State) applyUpperThirdScroll(idx int, viewH float64) {
 	target := codeblockcore.UpperThirdScrollY(st.view.LineTop(idx), st.view.LineTop(st.lines), viewH)
 	st.view.SetScrollY(target)
-	st.readingScroll = ui.Untrack(st.view.ScrollY)
 }
 
 func (st *State) scrollToEnd() {
@@ -661,9 +650,8 @@ func (st *State) scrollToEnd() {
 	} else {
 		st.view.ScrollTo(max(0, st.lines-1))
 	}
-	st.readingScroll = ui.Untrack(st.view.ScrollY)
 	st.followLocked = true
-	st.followScrollY = st.readingScroll
+	st.followScrollY = ui.Untrack(st.view.ScrollY)
 	st.locateSeq++
 	if st.locateRev != nil {
 		st.locateRev.Set(st.locateSeq)

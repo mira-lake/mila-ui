@@ -317,14 +317,148 @@ func TestCodeBlockWrapMetricsInvalidatesOnLineNumbersAndFontChange(t *testing.T)
 			tt.Frame()
 		}
 		hOff := st.Editor().ViewportHeight()
+		contentOff := st.Editor().LineTop(st.Editor().Buffer.LineCount())
 		st.SetLineNumbers(true)
 		for range 6 {
 			tt.Frame()
 		}
 		hOn := st.Editor().ViewportHeight()
 		contentH := st.Editor().LineTop(st.Editor().Buffer.LineCount())
-		if contentH > hOff && hOn < contentH {
+		if contentH <= contentOff {
+			t.Fatalf("precondition failed: toggling line numbers did not wrap line (content %.1f -> %.1f)", contentOff, contentH)
+		}
+		if hOn < contentH {
 			t.Fatalf("line numbers wrapped line to %.1f DIP, but viewport stayed %.1f DIP (was %.1f)", contentH, hOn, hOff)
+		}
+	})
+
+	t.Run("fixed-height-static-frame-repaints-gutter-after-line-numbers", func(t *testing.T) {
+		var st codeblock.State
+		st.SetWrap(true)
+		src := strings.Repeat("a", 28) + "\nsecond\n"
+		tt := testkit.New(t, func() {
+			codeblock.CodeBlock(&st, src, codeblock.Options{
+				HideHeader: true,
+				Height:     120,
+				Highlights: []codeblock.CodeLineRange{{First: 2, Last: 2}},
+			})
+		}, testkit.WithSize(260, 160), testkit.WithMode(themeui.AppearanceLight))
+		tt.SettleFrames(4)
+		ed := st.Editor()
+		beforeLine2 := ed.LineTop(1)
+		st.SetLineNumbers(true)
+		// Frame 1 lays out the newly enabled gutter and paints DrawOver, queuing
+		// wrapCache.requestSample. Frame 2 executes the posted sample callback:
+		// without repaint accumulation, view.Repaint() is never called and the
+		// cached display list stays frozen on the stale unwrapped gutter row.
+		tt.Frame()
+		afterLine2 := ed.LineTop(1)
+		if afterLine2 <= beforeLine2+1 {
+			t.Fatalf("precondition failed: line 1 did not wrap when line numbers enabled (line2 top %.1f -> %.1f)", beforeLine2, afterLine2)
+		}
+		tt.Frame()
+		img := tt.Image()
+		bg := ed.Theme.Background
+		wantBg := color.RGBA{R: bg.R, G: bg.G, B: bg.B, A: 255}
+		fill := ed.LineBackgrounds[0].Color.Over(bg)
+		wantRow := color.RGBA{R: fill.R, G: fill.G, B: fill.B, A: 255}
+		yOld := int(beforeLine2) + 8
+		yNew := int(afterLine2) + 8
+		if got := img.RGBAAt(12, yOld); got != wantBg {
+			t.Fatalf("stale gutter highlight stayed at old unwrapped row y=%d: got %v, want bg %v", yOld, got, wantBg)
+		}
+		if got := img.RGBAAt(12, yNew); got != wantRow {
+			t.Fatalf("gutter highlight missing at wrapped row y=%d on static frame: got %v, want %v", yNew, got, wantRow)
+		}
+	})
+
+	t.Run("fixed-height-static-frame-repaints-gutter-after-source-wrap", func(t *testing.T) {
+		// On a fixed-height wrapped block with LineNumbers already enabled,
+		// replacing line 1 with a wrapping line leaves editor backgroundKey
+		// unchanged. Frame 1 draws DrawOver with stale wrapCache and queues
+		// requestSample(false) before requestSample(true); coalescing must
+		// retain repaint intent so Frame 2 repaints the gutter at the wrapped row.
+		var st codeblock.State
+		st.SetWrap(true)
+		st.SetLineNumbers(true)
+		tt := testkit.New(t, func() {
+			codeblock.CodeBlock(&st, "short\nsecond\n", codeblock.Options{
+				HideHeader: true,
+				Height:     120,
+				Highlights: []codeblock.CodeLineRange{{First: 2, Last: 2}},
+			})
+		}, testkit.WithSize(260, 160), testkit.WithMode(themeui.AppearanceLight))
+		tt.SettleFrames(4)
+		ed := st.Editor()
+		beforeLine2 := ed.LineTop(1)
+
+		st.SetSource(strings.Repeat("a", 40) + "\nsecond\n")
+		tt.Frame()
+		tt.Frame()
+		tt.Frame()
+
+		afterLine2 := ed.LineTop(1)
+		if afterLine2 <= beforeLine2+1 {
+			t.Fatalf("precondition failed: line 1 did not wrap (line2 top %.1f -> %.1f)", beforeLine2, afterLine2)
+		}
+		img := tt.Image()
+		bg := ed.Theme.Background
+		wantBg := color.RGBA{R: bg.R, G: bg.G, B: bg.B, A: 255}
+		fill := ed.LineBackgrounds[0].Color.Over(bg)
+		wantRow := color.RGBA{R: fill.R, G: fill.G, B: fill.B, A: 255}
+		yOld := int(beforeLine2) + 8
+		yNew := int(afterLine2) + 8
+		if got := img.RGBAAt(12, yOld); got != wantBg {
+			t.Fatalf("stale gutter highlight stayed frozen at old row y=%d: got %v, want bg %v", yOld, got, wantBg)
+		}
+		if got := img.RGBAAt(12, yNew); got != wantRow {
+			t.Fatalf("gutter highlight missing at wrapped row y=%d after static settle: got %v, want %v", yNew, got, wantRow)
+		}
+	})
+
+	t.Run("font-change-invalidates-wrap-cache-on-fixed-height", func(t *testing.T) {
+		var st codeblock.State
+		st.SetWrap(true)
+		st.SetLineNumbers(true)
+		baseSize := ui.NewSignal[float32](11)
+		monoFont := ui.NewSignal("monospace")
+		src := strings.Repeat("m", 24) + "\nsecond\n"
+		tt := testkit.New(t, func() {
+			tok := ui.NewMemo(func() *themeui.Tokens {
+				return themeui.NewAppearance(themeui.AppearanceOptions{
+					Mode: themeui.AppearanceLight,
+					Typography: themeui.TypographyOptions{
+						MonoFont: monoFont.Get(),
+						BaseSize: baseSize.Get(),
+					},
+				}).TokensPtr()
+			})
+			themeui.WithTokens(tok, func() {
+				codeblock.CodeBlock(&st, src, codeblock.Options{
+					HideHeader: true,
+					Height:     120,
+					Highlights: []codeblock.CodeLineRange{{First: 2, Last: 2}},
+				})
+			})
+		}, testkit.WithSize(260, 160), testkit.WithMode(themeui.AppearanceLight))
+		tt.SettleFrames(4)
+		ed := st.Editor()
+		beforeLine2 := ed.LineTop(1)
+		monoFont.Set("DejaVu Sans Mono")
+		baseSize.Set(18)
+		tt.Frame()
+		tt.Frame()
+		afterLine2 := ed.LineTop(1)
+		if afterLine2 <= beforeLine2+10 {
+			t.Fatalf("precondition failed: font change did not wrap line 1 (line2 top %.1f -> %.1f)", beforeLine2, afterLine2)
+		}
+		img := tt.Image()
+		bg := ed.Theme.Background
+		fill := ed.LineBackgrounds[0].Color.Over(bg)
+		wantRow := color.RGBA{R: fill.R, G: fill.G, B: fill.B, A: 255}
+		yNew := int(afterLine2) + 8
+		if got := img.RGBAAt(12, yNew); got != wantRow {
+			t.Fatalf("gutter highlight misaligned after font change at y=%d: got %v, want %v", yNew, got, wantRow)
 		}
 	})
 
@@ -825,16 +959,21 @@ func BenchmarkCodeBlockCustomThemeResolve(b *testing.B) {
 }
 
 func TestCodeBlockCustomThemeSymbolicTransparentPreserved(t *testing.T) {
-	// An explicit symbolic transparent ActiveLine resolves to RGBA{0,0,0,0} and
+	// An explicit symbolic ActiveLine whose active-mode branch resolves to
+	// s.Transparent (RGBA{0,0,0,0}) must stay themed prior to resolution and
 	// must NOT be overwritten back to defaults.ActiveLine by a second zero-value
 	// inheritance pass during highlight contrast capping.
 	ink := s.RGB(0x8c, 0x8c, 0x8c) // ~4.84:1 on #202020, drops <4.5:1 if dark default ActiveLine is applied
+	symTransparent := s.LightDark(s.RGBA(0xff, 0xff, 0xff, 0.12), s.Transparent)
+	if !symTransparent.Themed() {
+		t.Fatal("precondition failed: LightDark with distinct branches must be symbolic/themed")
+	}
 	custom := &editor.Theme{
 		Background:       s.RGB(0x20, 0x20, 0x20),
 		Text:             ink,
 		LineNumber:       ink,
 		ActiveLineNumber: ink,
-		ActiveLine:       s.LightDark(s.Transparent, s.Transparent),
+		ActiveLine:       symTransparent,
 	}
 	for kind := range custom.Tokens {
 		custom.Tokens[kind].Color = ink
@@ -856,62 +995,192 @@ func TestCodeBlockCustomThemeSymbolicTransparentPreserved(t *testing.T) {
 	}
 
 	t.Run("zero-value-inheritance-and-translucent-bg", func(t *testing.T) {
-		// On AppearanceBlack (canvas #000000), a translucent #101010 background
-		// composites to #080808 while a zero-value Background inherits #000000.
-		// All omitted text/token fields inherit editor.DefaultTheme and keep >4.5:1.
-		translucent := &editor.Theme{
-			Background: s.RGBA(0x10, 0x10, 0x10, 0x80),
-			ActiveLine: s.RGBA(1, 0, 0, 0),
+		// On AppearanceBlack (canvas #000000), a 50%-alpha #202020 background
+		// composites to #101010, distinct from opaque #202020 and zero-value
+		// inherited #000000.
+		halfAlphaBg := s.RGBA(0x20, 0x20, 0x20, 0.5)
+		if halfAlphaBg.A != 128 {
+			t.Fatalf("precondition failed: expected 50%% alpha byte 128, got %d", halfAlphaBg.A)
 		}
-		var st2 codeblock.State
-		tt2 := testkit.New(t, func() {
-			codeblock.CodeBlock(&st2, "a\nb\nc\n", codeblock.Options{
-				Height:     120,
-				HideHeader: true,
-				Theme:      translucent,
-				Highlights: []codeblock.CodeLineRange{{First: 1, Last: 1}},
-			})
-		}, testkit.WithSize(400, 160), testkit.WithMode(themeui.AppearanceBlack))
-		tt2.Frame()
-		bgs2 := st2.Editor().LineBackgrounds
-		if len(bgs2) == 0 || bgs2[0].Color.A == 0 {
-			t.Fatalf("translucent custom bg highlight missing: %+v", bgs2)
+		readableInk := s.RGB(0xe6, 0xed, 0xf3)
+		makeTheme := func(bg s.Color) *editor.Theme {
+			ct := &editor.Theme{
+				Background:       bg,
+				Text:             readableInk,
+				LineNumber:       readableInk,
+				ActiveLineNumber: readableInk,
+				ActiveLine:       s.RGBA(1, 0, 0, 0),
+			}
+			for kind := range ct.Tokens {
+				ct.Tokens[kind].Color = readableInk
+			}
+			return ct
 		}
+		translucent := makeTheme(halfAlphaBg)
+		opaque := makeTheme(s.RGB(0x20, 0x20, 0x20))
 		zeroBg := &editor.Theme{
 			ActiveLine: s.RGBA(1, 0, 0, 0),
 		}
-		var st3 codeblock.State
-		tt3 := testkit.New(t, func() {
-			codeblock.CodeBlock(&st3, "a\nb\nc\n", codeblock.Options{
-				Height:     120,
-				HideHeader: true,
-				Theme:      zeroBg,
-				Highlights: []codeblock.CodeLineRange{{First: 1, Last: 1}},
-			})
-		}, testkit.WithSize(400, 160), testkit.WithMode(themeui.AppearanceBlack))
-		tt3.Frame()
-		bgs3 := st3.Editor().LineBackgrounds
-		if len(bgs3) == 0 || bgs3[0].Color.A == 0 {
-			t.Fatalf("zero-bg custom theme highlight missing: %+v", bgs3)
+		mountHighlightColor := func(ct *editor.Theme) s.Color {
+			var stx codeblock.State
+			ttx := testkit.New(t, func() {
+				codeblock.CodeBlock(&stx, "a\nb\nc\n", codeblock.Options{
+					Height:     120,
+					HideHeader: true,
+					Theme:      ct,
+					Highlights: []codeblock.CodeLineRange{{First: 1, Last: 1}},
+				})
+			}, testkit.WithSize(400, 160), testkit.WithMode(themeui.AppearanceBlack))
+			ttx.Frame()
+			if len(stx.Editor().LineBackgrounds) == 0 || stx.Editor().LineBackgrounds[0].Color.A == 0 {
+				t.Fatalf("highlight missing for custom theme: %+v", stx.Editor().LineBackgrounds)
+			}
+			return stx.Editor().LineBackgrounds[0].Color
 		}
-		if bgs3[0].Color == bgs2[0].Color {
-			t.Fatalf("translucent bg (%v) produced identical wash to zero-value default bg (%v)", bgs2[0].Color, bgs3[0].Color)
+		colHalf := mountHighlightColor(translucent)
+		colOpaque := mountHighlightColor(opaque)
+		colZero := mountHighlightColor(zeroBg)
+		if colHalf == colOpaque {
+			t.Fatalf("50%% translucent bg (%v) matched opaque #202020 (%v)", colHalf, colOpaque)
+		}
+		if colHalf == colZero {
+			t.Fatalf("50%% translucent bg (%v) matched zero-value #000000 (%v)", colHalf, colZero)
+		}
+		// Compositing halfAlphaBg (#202020 @ 0.5) over #000000 yields #101010.
+		wantComposited := themeui.Composite(halfAlphaBg, s.RGB(0, 0, 0))
+		colExplicitHalf := mountHighlightColor(makeTheme(wantComposited))
+		if colHalf != colExplicitHalf {
+			t.Fatalf("translucent highlight wash %v != explicit composited bg (%v) wash %v", colHalf, wantComposited, colExplicitHalf)
 		}
 	})
 
 	t.Run("wide-gamut-dual-backdrop-readability", func(t *testing.T) {
-		face := themeui.NewAppearance(themeui.AppearanceOptions{Mode: themeui.AppearanceDark}).Theme
-		wideFace := *face
-		wideFace.Background = s.P3(0.0, 0.25, 0.0)
-		wideFace.Text = s.P3(0.55, 1.0, 0.55)
-		wideFace.TextMuted = s.P3(0.35, 0.65, 0.35)
+		// Use a low-luminance out-of-sRGB Display P3 ink on a dark host surface
+		// so initial contrast is lower on Background than on the lighter
+		// ActiveLine composite (~4.5% white over Background), forcing single-
+		// backdrop fitting on Background alone to fall below 4.5:1 on activeBg.
+		base := themeui.NewAppearance(themeui.AppearanceOptions{Mode: themeui.AppearanceDark}).Theme
+		wideFace := *base
+		darkWideInk := s.P3(0.0, 0.08, 0.0)
+		if !darkWideInk.IsWide() {
+			t.Fatalf("precondition failed: expected wide P3 color, got %+v", darkWideInk)
+		}
+		wideFace.Text = darkWideInk
+		wideFace.TextMuted = darkWideInk
+
+		applied := codeblock.ApplyFace(&wideFace, codeblock.CodeStyleMila, true)
 		got := codeblock.CodeThemeFor(&wideFace, codeblock.CodeStyleMila)
 		activeBg := themeui.Composite(got.ActiveLine, got.Background)
-		if r1, r2 := themeui.ContrastRatio(got.Text, got.Background), themeui.ContrastRatio(got.Text, activeBg); r1 < themeui.ContrastNormalText || r2 < themeui.ContrastNormalText {
-			t.Fatalf("wide-gamut text contrast bg=%.3f activeBg=%.3f, want >= %.1f", r1, r2, themeui.ContrastNormalText)
+		if themeui.ContrastRatio(darkWideInk, applied.Background) >= themeui.ContrastRatio(darkWideInk, activeBg) {
+			t.Fatalf("precondition failed: expected lower initial contrast on bg (%v, cr=%.3f) than activeBg (%v, cr=%.3f)",
+				applied.Background, themeui.ContrastRatio(darkWideInk, applied.Background),
+				activeBg, themeui.ContrastRatio(darkWideInk, activeBg))
 		}
-		if r1, r2 := themeui.ContrastRatio(got.LineNumber, got.Background), themeui.ContrastRatio(got.LineNumber, activeBg); r1 < themeui.ContrastNormalText || r2 < themeui.ContrastNormalText {
-			t.Fatalf("wide-gamut lineNumber contrast bg=%.3f activeBg=%.3f, want >= %.1f", r1, r2, themeui.ContrastNormalText)
+		for _, check := range []struct {
+			name string
+			ink  s.Color
+		}{
+			{"text", got.Text},
+			{"lineNumber", got.LineNumber},
+		} {
+			r1 := themeui.ContrastRatio(check.ink, got.Background)
+			r2 := themeui.ContrastRatio(check.ink, activeBg)
+			if r1 < themeui.ContrastNormalText || r2 < themeui.ContrastNormalText {
+				t.Fatalf("wide-gamut %s contrast bg=%.3f activeBg=%.3f, want >= %.1f on both",
+					check.name, r1, r2, themeui.ContrastNormalText)
+			}
+		}
+		// Single-backdrop fitting on Background alone stops near 4.95 on bg
+		// (yielding <4.5 on the lighter activeBg); dual-backdrop fitting lifts
+		// Text above 5.0 on Background to satisfy activeBg as well.
+		if crBg := themeui.ContrastRatio(got.Text, got.Background); crBg < 5.05 {
+			t.Fatalf("expected dual-backdrop fitting to lift wide text above single-backdrop stop (~4.95 on bg), got crBg=%.3f", crBg)
+		}
+	})
+}
+
+func TestPairedPresetNormalizationAndEqualValues(t *testing.T) {
+	t.Run("invalid-dark-preset-normalizes-to-moon", func(t *testing.T) {
+		opts := themeui.AppearanceOptions{
+			Mode:        themeui.AppearanceLight,
+			LightPreset: themeui.PresetMistSlate,
+			DarkPreset:  themeui.PresetMistSlate, // invalid light preset in dark slot
+		}
+		outer := themeui.NewAppearance(opts)
+		if got := outer.Tokens().PairedPreset(themeui.AppearanceDark); got != themeui.PresetMoon {
+			t.Fatalf("PairedPreset(Dark) for light preset in dark slot = %q, want %q", got, themeui.PresetMoon)
+		}
+
+		// Both ResolveFor and ResolveAppearance forced dark must pick Moon dark
+		// Mila syntax rather than light GitHub syntax.
+		wantDark := themeui.NewAppearance(themeui.AppearanceOptions{Mode: themeui.AppearanceDark})
+		var apWant, apFor, apApp codeblock.AppearanceState
+		_, wantSyntax := apWant.ResolveAppearance(*wantDark, codeblock.CodeStyleAuto, codeblock.CodeColorDark, nil)
+		_, gotForSyntax := apFor.ResolveFor(outer.TokensPtr(), codeblock.CodeStyleAuto, codeblock.CodeColorDark, nil)
+		_, gotAppSyntax := apApp.ResolveAppearance(*outer, codeblock.CodeStyleAuto, codeblock.CodeColorDark, nil)
+		if gotForSyntax.Background != wantSyntax.Background || gotForSyntax.Tokens != wantSyntax.Tokens {
+			t.Fatalf("ResolveFor forced dark with invalid DarkPreset got bg=%v, want Moon dark bg=%v", gotForSyntax.Background, wantSyntax.Background)
+		}
+		if gotAppSyntax.Background != wantSyntax.Background || gotAppSyntax.Tokens != wantSyntax.Tokens {
+			t.Fatalf("ResolveAppearance forced dark with invalid DarkPreset got bg=%v, want Moon dark bg=%v", gotAppSyntax.Background, wantSyntax.Background)
+		}
+	})
+
+	t.Run("equal-values-tracks-effective-paired-preset", func(t *testing.T) {
+		tokMoon := themeui.NewAppearance(themeui.AppearanceOptions{
+			Mode:        themeui.AppearanceLight,
+			LightPreset: themeui.PresetMistSlate,
+			DarkPreset:  themeui.PresetMoon,
+		}).Tokens()
+		tokMidnight := themeui.NewAppearance(themeui.AppearanceOptions{
+			Mode:        themeui.AppearanceLight,
+			LightPreset: themeui.PresetMistSlate,
+			DarkPreset:  themeui.PresetMidnightSlate,
+		}).Tokens()
+		if tokMoon.EqualValues(tokMidnight) {
+			t.Fatal("EqualValues returned true when valid opposite-mode DarkPreset changed Moon -> MidnightSlate")
+		}
+		// Invalid DarkPreset normalizes to Moon and matches explicit Moon and empty default.
+		tokInvalid := themeui.NewAppearance(themeui.AppearanceOptions{
+			Mode:        themeui.AppearanceLight,
+			LightPreset: themeui.PresetMistSlate,
+			DarkPreset:  themeui.PresetMistSlate,
+		}).Tokens()
+		tokDefaultDark := themeui.NewAppearance(themeui.AppearanceOptions{
+			Mode:        themeui.AppearanceLight,
+			LightPreset: themeui.PresetMistSlate,
+		}).Tokens()
+		if !tokMoon.EqualValues(tokInvalid) {
+			t.Fatal("EqualValues returned false when invalid DarkPreset normalized to Moon")
+		}
+		if !tokMoon.EqualValues(tokDefaultDark) {
+			t.Fatal("EqualValues returned false when empty DarkPreset normalized to Moon")
+		}
+		// Dark mode switching its valid opposite-mode LightPreset must also be detected.
+		tokDarkMoon := themeui.NewAppearance(themeui.AppearanceOptions{
+			Mode:        themeui.AppearanceDark,
+			DarkPreset:  themeui.PresetMidnightSlate,
+			LightPreset: themeui.PresetMoon,
+		}).Tokens()
+		tokDarkMist := themeui.NewAppearance(themeui.AppearanceOptions{
+			Mode:        themeui.AppearanceDark,
+			DarkPreset:  themeui.PresetMidnightSlate,
+			LightPreset: themeui.PresetMistSlate,
+		}).Tokens()
+		if tokDarkMoon.EqualValues(tokDarkMist) {
+			t.Fatal("EqualValues returned true when valid opposite-mode LightPreset changed Moon -> MistSlate")
+		}
+		// TokensFor receives only the native theme (empty stored paired presets
+		// normalize to Preset for the active mode and Moon for the opposite mode),
+		// so EqualValues ignores the redundant current-mode preset.
+		appMist := themeui.NewAppearance(themeui.AppearanceOptions{
+			Mode:        themeui.AppearanceLight,
+			LightPreset: themeui.PresetMistSlate,
+		})
+		appMist.Editor = nil
+		tokNative := themeui.TokensFor(appMist.Theme)
+		if !appMist.Tokens().EqualValues(tokNative) {
+			t.Fatal("EqualValues failed to match MistSlate appearance tokens with TokensFor(app.Theme)")
 		}
 	})
 }

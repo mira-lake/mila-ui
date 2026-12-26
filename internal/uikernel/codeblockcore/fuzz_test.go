@@ -158,31 +158,40 @@ func FuzzSyntaxPaletteAndHighContrastWCAG(f *testing.F) {
 		for k := range syn.Tokens {
 			syn.Tokens[k] = rgbaFromBytes(raw, (k+2)%12)
 		}
+		origText := syn.Text
+		origTokens := syn.Tokens
 		ResolveSyntaxColors(&syn, style, dark, flatResting, face.Text, face.TextMuted, face.Focus)
 		activeBg := oracleComposite(syn.ActiveLine, syn.Background)
 		if r := oracleContrast(syn.Cursor, activeBg); r < 4.5-1e-9 {
 			t.Fatalf("syntax cursor contrast %.4f < 4.5 on activeBg %v", r, activeBg)
 		}
-		// Independent WCAG oracle: whenever black, white, or an opaque gray meets
-		// >= 4.5:1 on both resting and active-line backdrops, every fitted ink
+		// Independent WCAG oracle: whenever black, white, an opaque gray, the
+		// opaque fallback face text, or the opaque input ink itself meets
+		// >= 4.5:1 on both resting and active-line backdrops, the fitted ink
 		// must achieve >= 4.5:1 on both backdrops.
-		bestDual := max(
-			min(oracleContrast(whiteInk, syn.Background), oracleContrast(whiteInk, activeBg)),
-			min(oracleContrast(blackInk, syn.Background), oracleContrast(blackInk, activeBg)),
-		)
-		if bestDual < 4.5-1e-9 {
+		oracleDual := func(c color.RGBA) float64 {
+			return min(oracleContrast(c, syn.Background), oracleContrast(c, activeBg))
+		}
+		baseDual := max(oracleDual(whiteInk), oracleDual(blackInk))
+		if face.Text.A == 255 {
+			baseDual = max(baseDual, oracleDual(face.Text))
+		}
+		if baseDual < 4.5-1e-9 {
 			for g := 1; g < 255; g++ {
-				c := rgb(uint8(g), uint8(g), uint8(g))
-				if r := min(oracleContrast(c, syn.Background), oracleContrast(c, activeBg)); r > bestDual {
-					bestDual = r
+				if r := oracleDual(rgb(uint8(g), uint8(g), uint8(g))); r > baseDual {
+					baseDual = r
 				}
 			}
 		}
-		commonFeasible := bestDual >= 4.5-1e-9
-		checkDual := func(name string, ink color.RGBA) {
+		checkDual := func(name string, ink, orig color.RGBA, useOrig bool) {
+			bestDual := baseDual
+			if useOrig {
+				orig.A = 255
+				bestDual = max(bestDual, oracleDual(orig))
+			}
 			rBg := oracleContrast(ink, syn.Background)
 			rAct := oracleContrast(ink, activeBg)
-			if commonFeasible && (rBg < 4.5-1e-9 || rAct < 4.5-1e-9) {
+			if bestDual >= 4.5-1e-9 && (rBg < 4.5-1e-9 || rAct < 4.5-1e-9) {
 				t.Fatalf("syntax %s=%v contrast %.4f (bg=%v) and %.4f (activeBg=%v) with feasible dual=%.4f",
 					name, ink, rBg, syn.Background, rAct, activeBg, bestDual)
 			}
@@ -190,14 +199,19 @@ func FuzzSyntaxPaletteAndHighContrastWCAG(f *testing.F) {
 				t.Fatalf("syntax %s contrast %.4f < 4.5 with transparent activeLine", name, rBg)
 			}
 		}
-		checkDual("lineNumber", syn.LineNumber)
-		checkDual("text", syn.Text)
+		checkDual("lineNumber", syn.LineNumber, color.RGBA{}, false)
+		checkDual("text", syn.Text, origText, true)
+		seeded := origTokens
+		usedSeeds := SeedStyleTokens(&seeded, style, dark)
 		for k, tok := range syn.Tokens {
 			if tok.A == 0 {
 				continue
 			}
-			checkDual("token", tok)
-			_ = k
+			orig := origTokens[k]
+			if usedSeeds {
+				orig = seeded[k]
+			}
+			checkDual("token", tok, orig, true)
 		}
 
 		// 4. Verify DeriveDiffHunkInk and GutterNumberInk always meet 4.5:1.

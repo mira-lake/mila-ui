@@ -174,19 +174,21 @@ func bestGrayDual(bg1, bg2 color.RGBA) (color.RGBA, float64) {
 
 // fitInkDual fits preferred so it remains readable on both bg1 and bg2.
 // Existing passing results from the initially weaker backdrop are preserved
-// unchanged; if fitting crossed past the other backdrop's luminance, the other
-// backdrop, common feasible poles, and the optimal dual-contrast fallback are
-// evaluated in order.
+// unchanged whenever both backdrops already meet WCAG normal-text contrast
+// (4.5:1); only when the first candidate falls short on the other backdrop do
+// subsequent steps pursue full minContrast headroom, common feasible poles,
+// feasible preferred/fallback inks, and optimal dual-contrast gray fallback.
 func fitInkDual(preferred, bg1, bg2 color.RGBA, minContrast float64, fallback color.RGBA) color.RGBA {
 	if math.IsNaN(minContrast) || bg1 == bg2 {
 		return fitInk(preferred, bg1, minContrast, fallback)
 	}
+	keepFloor := min(minContrast, contrastNormalText)
 	primaryBg, otherBg := bg1, bg2
 	if contrastRatio(preferred, bg2) < contrastRatio(preferred, bg1) {
 		primaryBg, otherBg = bg2, bg1
 	}
 	cand1 := fitInk(preferred, primaryBg, minContrast, fallback)
-	if dualContrast(cand1, bg1, bg2) >= minContrast {
+	if dualContrast(cand1, bg1, bg2) >= keepFloor {
 		return cand1
 	}
 	cand2 := fitInk(preferred, otherBg, minContrast, fallback)
@@ -198,12 +200,12 @@ func fitInkDual(preferred, bg1, bg2 color.RGBA, minContrast float64, fallback co
 	if r := dualContrast(blackInk, bg1, bg2); r > bestPoleR || (r == bestPoleR && contrastInk(primaryBg) == blackInk) {
 		bestPole, bestPoleR = blackInk, r
 	}
+	opaque := preferred
+	opaque.A = 255
 	fitToward := func(target float64) (color.RGBA, bool) {
 		if bestPoleR < target {
 			return color.RGBA{}, false
 		}
-		opaque := preferred
-		opaque.A = 255
 		if dualContrast(opaque, bg1, bg2) >= target {
 			return opaque, true
 		}
@@ -232,17 +234,30 @@ func fitInkDual(preferred, bg1, bg2 color.RGBA, minContrast float64, fallback co
 	if c, ok := fitToward(minContrast); ok {
 		return c
 	}
+	if dualContrast(cand2, bg1, bg2) >= keepFloor {
+		return cand2
+	}
+	if dualContrast(opaque, bg1, bg2) >= keepFloor {
+		return opaque
+	}
 	if minContrast > contrastNormalText {
 		if c, ok := fitToward(contrastNormalText); ok {
 			return c
 		}
 	}
-	best, bestR := bestGrayDual(bg1, bg2)
-	if r := dualContrast(cand1, bg1, bg2); r > bestR {
-		best, bestR = cand1, r
+	if fallback.A == 255 && dualContrast(fallback, bg1, bg2) >= keepFloor {
+		return fallback
 	}
-	if r := dualContrast(cand2, bg1, bg2); r > bestR {
-		best, bestR = cand2, r
+	best, bestR := bestGrayDual(bg1, bg2)
+	for _, c := range [...]color.RGBA{cand1, cand2, opaque} {
+		if r := dualContrast(c, bg1, bg2); r > bestR {
+			best, bestR = c, r
+		}
+	}
+	if fallback.A == 255 {
+		if r := dualContrast(fallback, bg1, bg2); r > bestR {
+			best = fallback
+		}
 	}
 	return best
 }

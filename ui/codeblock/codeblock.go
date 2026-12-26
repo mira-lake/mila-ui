@@ -268,8 +268,7 @@ func mountBlockBody(d blockBodyDeps) {
 					st.pendingFollowEnd = false
 					st.view.SetScrollY(target)
 				}
-				st.readingScroll = ui.Untrack(st.view.ScrollY)
-				st.followScrollY = st.readingScroll
+				st.followScrollY = ui.Untrack(st.view.ScrollY)
 			} else {
 				st.pendingFollowEnd = true
 				st.view.ScrollTo(max(0, st.lines-1))
@@ -296,6 +295,7 @@ func mountBlockBody(d blockBodyDeps) {
 	// signals or mounting editor.View so Frame 1 layout and panels are ready
 	// without owned signal writes during mount.
 	initFollow := applySource(d.initSource, true)
+	d.initSource = ""
 	st.syncOptionHighlights(o.Highlights)
 
 	winHidden := c.WindowHidden()
@@ -447,14 +447,15 @@ func mountBlockBody(d blockBodyDeps) {
 	// static string sources skip source watching and direct st.SetSource calls
 	// are never overwritten.
 	if d.sourceReactive {
+		readSource := d.readSource
 		sourceWatchSeen := false
-		ui.Watch(d.readSource, func(nextSrc, _ string) {
+		ui.Watch(readSource, func(nextSrc, _ string) {
 			if !alive {
 				return
 			}
 			if !sourceWatchSeen {
 				sourceWatchSeen = true
-				if nextSrc == d.initSource && st.ready && st.source == nextSrc {
+				if st.ready && st.source == nextSrc {
 					return
 				}
 			}
