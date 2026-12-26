@@ -812,3 +812,101 @@ func TestUndoButtonSubpixelRefreshAndCancelDrain(t *testing.T) {
 		})
 	}
 }
+
+func TestUndoInitialOffscreen(t *testing.T) {
+	var st undobutton.State
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Padding(10)).Children(func() {
+			undobutton.Button(&st, "Archive", undobutton.Options{OnCommit: func(uint64) { t.Error("invisible commit") }})
+		})
+	}, testkit.WithSize(250, 5))
+	tt.SettleFrames(3)
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeyEnter)
+	tt.Advance(3 * time.Second)
+	tt.Resize(250, 100)
+	tt.SettleFrames(3)
+	if st.Phase() != undobutton.Idle {
+		t.Fatal(st.Phase())
+	}
+	tt.MustClick("Archive")
+	if st.Phase() != undobutton.Pending {
+		t.Fatal(st.Phase())
+	}
+}
+
+func TestUndoReceiptLifetime(t *testing.T) {
+	for _, mode := range []string{"removed", "removed-after", "hidden", "hidden-after", "failed"} {
+		t.Run(mode, func(t *testing.T) {
+			var st undobutton.State
+			var b ui.Element
+			var ticket uint64
+			hidden := ui.NewSignal(false)
+			tt := testkit.New(t, func() {
+				ui.Column().Hidden(hidden).Children(func() {
+					b = undobutton.Button(&st, "Archive", undobutton.Options{Duration: 200 * time.Millisecond, FeedbackDuration: 100 * time.Millisecond, OnCommit: func(v uint64) { ticket = v }})
+				})
+			}, testkit.WithSize(320, 100))
+			tt.MustClick("Archive")
+			tt.Advance(300 * time.Millisecond)
+			if ticket == 0 {
+				t.Fatal("no ticket")
+			}
+			if mode == "removed" {
+				b.Remove()
+				if st.Complete(ticket, nil) {
+					t.Fatal("accepted stale receipt")
+				}
+				return
+			}
+			if mode == "hidden" {
+				hidden.Set(true)
+				tt.SettleFrames(3)
+			}
+			var err error
+			if mode == "failed" {
+				err = errors.New("retry")
+			}
+			if !st.Complete(ticket, err) {
+				t.Fatal("receipt rejected")
+			}
+			tt.Frame()
+			if mode == "removed-after" {
+				b.Remove()
+			}
+			if mode == "hidden-after" {
+				hidden.Set(true)
+				tt.SettleFrames(3)
+			}
+			tt.Advance(time.Second)
+			switch mode {
+			case "removed-after":
+				if st.Settled() {
+					t.Fatal("removed button settled")
+				}
+			case "failed":
+				if st.Phase() != undobutton.Failed || st.Settled() {
+					t.Fatal("failure expired")
+				}
+			default:
+				if !st.Settled() || st.Phase() != undobutton.Succeeded {
+					t.Fatal("hidden success did not settle")
+				}
+			}
+		})
+	}
+}
+
+func TestUndoWidthFitsParent(t *testing.T) {
+	var st undobutton.State
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Padding(10)).Children(func() {
+			undobutton.Button(&st, "Archive", undobutton.Options{UndoLabel: prop.Str(string(bytes.Repeat([]byte("W"), 120))), OnCommit: func(uint64) {}})
+		})
+	}, testkit.WithSize(250, 100))
+	r := tt.MustFind("Archive")
+	if r.W > 230 {
+		t.Fatal(r)
+	}
+	tt.MustClick("Archive")
+}

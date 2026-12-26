@@ -164,7 +164,7 @@ func renderDraftSlotPreview(
 	}
 	slots := resolveDraftBoxSlots(o.DraftBox)
 	if o.disabled || o.DraftBox.HidePreview || slots < 2 ||
-		state.HasActiveCheckout() || c.WindowHidden().Get() || !card.InView(ui.InViewOptions{}).Get() {
+		state.HasActiveCheckout() {
 		state.clearDraftPreviewImmediate()
 		return
 	}

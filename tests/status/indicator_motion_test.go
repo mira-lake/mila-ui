@@ -126,13 +126,13 @@ func TestDisabledCompletionSkipsReveal(t *testing.T) {
 
 			disSig.Set(true)
 			stateSig.Set(status.Done)
-			tt.Frame()
+			tt.SettleFrames(2)
 			if tt.FrameRequested() || tt.Animating() || tt.Timers() != 0 {
 				t.Fatalf("%s: disabled completion requested a reveal", placement)
 			}
 
 			disSig.Set(false)
-			tt.Frame()
+			tt.SettleFrames(2)
 			if tt.FrameRequested() || tt.Animating() || tt.Timers() != 0 {
 				t.Fatalf("%s: enabling a completed marker replayed its reveal", placement)
 			}
@@ -194,7 +194,7 @@ func TestTransparentRunningSymbolKeepsItsSpace(t *testing.T) {
 
 	blank := bytes.Clone(tt.Image().Pix)
 	mountedSig.Set(true)
-	tt.Frame()
+	tt.SettleFrames(2)
 	if !bytes.Equal(blank, tt.Image().Pix) || tt.FrameRequested() || tt.Timers() != 0 {
 		t.Fatalf("transparent symbol changed the painted row or requested a frame (req=%t timers=%d)", tt.FrameRequested(), tt.Timers())
 	}

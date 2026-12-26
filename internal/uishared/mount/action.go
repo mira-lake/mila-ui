@@ -52,12 +52,12 @@ type SchedulerOptions struct {
 // Draw, DrawOver, or ObserveInput callbacks. Delivery never blocks on painting
 // so actions on offscreen elements still drain cleanly.
 type Scheduler struct {
-	c             *ui.Context
-	host          ui.Element
-	probe         ui.Element
-	hasHost       bool
-	disabledSrc   ui.Reader[bool]
-	paintDisabled bool
+	c           *ui.Context
+	host        ui.Element
+	probe       ui.Element
+	hasHost     bool
+	disabledSrc ui.Reader[bool]
+
 	disposed      bool
 	postScheduled bool
 	gen           uint64
@@ -69,9 +69,9 @@ type Scheduler struct {
 // gated on paint), checking live mount/host validity and live disabled state
 // right before each action executes. Pass SchedulerOptions{Disabled: reader}
 // for synchronous availability gating across offscreen, pre-paint, and
-// same-batch transitions. When Disabled is omitted and host is valid,
+// same-batch transitions. On a container host,
 // NewScheduler mounts a lightweight passive probe child to observe inherited
-// ancestor Disabled state once painted.
+// disabled state synchronously. For leaves, supply the full Disabled reader.
 func NewScheduler(host ui.Element, opts ...SchedulerOptions) *Scheduler {
 	if len(opts) > 1 {
 		panic("mount: NewScheduler takes at most one SchedulerOptions")
@@ -87,14 +87,7 @@ func NewScheduler(host ui.Element, opts ...SchedulerOptions) *Scheduler {
 	}
 	sc.host = host
 	sc.hasHost = true
-	sc.probe, _ = paintutil.PassiveCanvas(host, paintutil.ProbeStyle)
-	sc.probe.Draw(func(p *ui.Painter, _ ui.Rect) {
-		if sc.disposed {
-			return
-		}
-		hostDisabled := sc.disabledSrc != nil && sc.disabledSrc.Peek()
-		sc.paintDisabled = p.Disabled() && !hostDisabled
-	})
+	sc.probe = paintutil.DisabledProbe(host)
 	return sc
 }
 
@@ -102,7 +95,7 @@ func (sc *Scheduler) isDisabled() bool {
 	if sc.disabledSrc != nil && sc.disabledSrc.Peek() {
 		return true
 	}
-	return sc.paintDisabled
+	return sc.hasHost && DisabledSync(sc.host, sc.probe)
 }
 
 func (sc *Scheduler) drain() {
@@ -146,8 +139,8 @@ func (sc *Scheduler) Schedule(action func()) (cancel func()) {
 }
 
 // Disabled reports whether the scheduler currently observes a disabled host,
-// combining the live Disabled reader (if configured) with the most recently
-// painted inherited disabled state.
+// combining the live Disabled reader (if configured) with the inherited
+// disabled state of its container.
 func (sc *Scheduler) Disabled() bool {
 	if sc == nil {
 		return false

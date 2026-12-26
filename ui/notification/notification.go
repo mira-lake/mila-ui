@@ -31,7 +31,7 @@ const (
 // Duration defaults to 4.5 seconds (8 with an Action); negative means persistent.
 // Progress measures remaining display time, never business progress. Hovering
 // the stack pauses time unless NoPauseOnHover; keyboard focus and hidden windows
-// always pause it. The Action button calls OnAction and dismisses the notice.
+// always pause it. Activating Action dismisses the notice before calling OnAction.
 // OnClose runs on dismissal, timeout or capacity eviction, but not on an
 // in-place replacement.
 type Notice struct {
@@ -51,9 +51,10 @@ type Notice struct {
 	NoPauseOnHover bool
 	// Action optionally labels a single follow-up action button that invokes OnAction and dismisses the notice.
 	Action string
-	// OnAction runs when the user activates the Action button.
+	// OnAction runs after OnClose when the user activates the Action button.
 	OnAction func()
-	// OnClose runs when the notice closes via dismissal, timeout, or capacity eviction, but not on in-place replacement.
+	// OnClose runs on dismissal, timeout or eviction, including before OnAction
+	// on action activation. In-place replacement does not call OnClose.
 	OnClose func()
 }
 
@@ -72,6 +73,7 @@ type State struct {
 	clocks            []*notificationClock
 	keyboardFocusedID string
 	focusNext         string
+	focusGen          uint64
 }
 
 const notificationLimit = 3
@@ -88,7 +90,8 @@ type notificationClock struct {
 	noticeSig     *ui.Signal[*Notice]
 	life, left    time.Duration
 	at            time.Time
-	unmountedAt   time.Time
+	nativeDirty   bool
+	evicted       bool
 	paused        bool
 	active        bool
 	cancelTimer   func()
@@ -250,14 +253,16 @@ func (st *State) makeToastOnClose(clock *notificationClock) func() {
 			if focused || st.focusNext == clock.id {
 				st.focusNext = ""
 				if len(st.clocks) > 0 {
-					st.focusNext = st.clocks[min(i, len(st.clocks)-1)].id
+					next := st.clocks[min(i, len(st.clocks)-1)]
+					st.focusNext = next.id
+					st.focusGen = next.gen
 				}
 			}
 		}
 		if st.vp != nil {
 			st.vp.forgetSeq(clock.nativeID)
 			if oldSeq != 0 {
-				st.vp.unregisterCard(oldSeq)
+				st.vp.removeCard(oldSeq, clock.evicted)
 			}
 		}
 		if curNotice.OnClose != nil {
@@ -271,6 +276,7 @@ func (st *State) makeToastOnClose(clock *notificationClock) func() {
 }
 
 func (st *State) nativeToast(clock *notificationClock, n Notice) ui.Toast {
+	gen := clock.gen
 	return ui.Toast{
 		ID:          clock.nativeID,
 		Title:       n.Title,
@@ -278,8 +284,10 @@ func (st *State) nativeToast(clock *notificationClock, n Notice) ui.Toast {
 		Timeout:     -1,
 		Action:      n.Action,
 		OnAction: func() {
-			if fn := clock.noticeSig.Peek().OnAction; fn != nil {
-				fn()
+			if gen == clock.gen {
+				if fn := clock.noticeSig.Peek().OnAction; fn != nil {
+					fn()
+				}
 			}
 		},
 		OnClose: st.makeToastOnClose(clock),
@@ -315,8 +323,9 @@ func (st *State) Show(n Notice) string {
 			existing.life = life
 			existing.left = life
 			existing.at = now
-			existing.unmountedAt = time.Time{}
-			existing.paused = false
+			existing.stopBar()
+			existing.nativeDirty = false
+			existing.paused = st.vp == nil && c.WindowHidden().Peek()
 			cp := n
 			existing.noticeSig.Set(&cp)
 			if hadActionFocus && n.Action == "" {
@@ -325,6 +334,7 @@ func (st *State) Show(n Notice) string {
 					existing.closeEl.Focus()
 				} else {
 					st.focusNext = existing.id
+					st.focusGen = existing.gen
 					st.scheduleFocusNext()
 				}
 			}
@@ -334,6 +344,9 @@ func (st *State) Show(n Notice) string {
 				// the updated text and invoke the latest action/close callbacks.
 				c.AddToast(st.nativeToast(existing, n))
 			} else {
+				// Replacing the native entry remounts its row. Defer that until
+				// handoff so a live action keeps its focus and animation.
+				existing.nativeDirty = true
 				if st.vp.shrinking != nil {
 					st.vp.shrinking.Set(false)
 				}
@@ -351,8 +364,13 @@ func (st *State) Show(n Notice) string {
 
 	if n.ID == "" {
 		st.ensurePrefix()
-		st.nextID++
-		n.ID = fmt.Sprintf("mila-notice-%d-%d", st.idPrefix, st.nextID)
+		for {
+			st.nextID++
+			n.ID = fmt.Sprintf("mila-notice-%d-%d", st.idPrefix, st.nextID)
+			if st.clockByID(n.ID) == nil {
+				break
+			}
+		}
 	}
 
 	cp := n
@@ -365,12 +383,17 @@ func (st *State) Show(n Notice) string {
 		left:      life,
 		at:        now,
 		active:    true,
+		paused:    st.vp == nil && c.WindowHidden().Peek(),
 	}
 	st.clocks = append(st.clocks, clock)
 	if st.vp != nil {
 		st.vp.forgetSeq(clock.nativeID)
 	}
 
+	if len(st.clocks) > notificationLimit {
+		// Native insertion may unmount the displaced row synchronously.
+		st.clocks[0].evicted = true
+	}
 	clock.nativeID = c.AddToast(st.nativeToast(clock, n))
 
 	if len(st.clocks) > notificationLimit {
@@ -398,21 +421,25 @@ func (st *State) Dismiss(id string) {
 	st.context().CloseToast(clock.nativeID)
 }
 
+type snapEntry struct {
+	clock *notificationClock
+	gen   uint64
+}
+
 // DismissAll closes the original active notices. Notices opened or replaced
 // by dismissal callbacks remain active.
 func (st *State) DismissAll() {
 	if st == nil || len(st.clocks) == 0 {
 		return
 	}
-	type snapEntry struct {
-		clock *notificationClock
-		gen   uint64
-	}
 	snap := make([]snapEntry, len(st.clocks))
 	for i, cl := range st.clocks {
 		snap[i] = snapEntry{clock: cl, gen: cl.gen}
 	}
-	c := st.context()
+	closeSnapshot(st.context(), snap)
+}
+
+func closeSnapshot(c *ui.Context, snap []snapEntry) {
 	for _, entry := range snap {
 		if entry.clock.active && entry.clock.gen == entry.gen {
 			entry.clock.stopTimer()
@@ -444,8 +471,11 @@ func (st *State) scheduleFocusNext() {
 	if st.vp != nil {
 		st.vp.bumpFocusPending()
 	}
+	vp, id, gen := st.vp, st.focusNext, st.focusGen
 	c.Post(func() {
-		st.applyFocusNext()
+		if st.vp == vp && st.focusNext == id && st.focusGen == gen {
+			st.applyFocusNext()
+		}
 	})
 }
 
@@ -465,7 +495,8 @@ func (st *State) applyFocusNext() {
 	target := st.clockByID(id)
 	// Native toasts share the three visible slots. A handoff to a card
 	// outside that window must not keep the visible stack paused.
-	if target == nil || !st.vp.isCardMounted(target.nativeID) {
+	hostFocused := !st.vp.hasViewportFocus() && (st.vp.c.FocusInOverlay() || ui.Untrack(st.vp.c.Root().FocusWithin))
+	if hostFocused || target == nil || target.gen != st.focusGen || !st.vp.isCardMounted(target.nativeID) {
 		st.focusNext = ""
 		st.keyboardFocusedID = ""
 		st.vp.bumpFocusPending()
@@ -484,69 +515,40 @@ func (st *State) applyFocusNext() {
 	st.syncTimers()
 }
 
-func (st *State) pauseAllForUnmount() {
+func (st *State) detachTimers() {
 	if st == nil {
 		return
 	}
 	st.keyboardFocusedID = ""
 	st.focusNext = ""
-	c := st.currentContext()
-	if c == nil {
-		for _, cl := range st.clocks {
-			cl.stopTimer()
-			cl.stopBar()
-			cl.clearCardHandles()
-			cl.clearBarHandles()
-		}
-		return
-	}
-	now := c.Now()
 	for _, cl := range st.clocks {
 		cl.stopTimer()
 		cl.stopBar()
 		cl.clearCardHandles()
 		cl.clearBarHandles()
-		if !cl.active || cl.life < 0 {
-			continue
+	}
+	c := st.currentContext()
+	if c == nil {
+		return
+	}
+	st.accountUnmounted(c.Now(), c.WindowHidden().Peek())
+}
+
+// While detached, charge only visible time. Expiry waits for the next mount.
+func (st *State) accountUnmounted(now time.Time, hidden bool) {
+	for _, cl := range st.clocks {
+		if cl.life > 0 {
+			cl.advance(now)
+			cl.paused = hidden
 		}
-		if !cl.paused && !cl.at.IsZero() {
-			cl.left = max(0, cl.left-max(time.Duration(0), now.Sub(cl.at)))
-		}
-		cl.at = now
-		cl.unmountedAt = now
-		cl.paused = true
 	}
 }
 
-func (st *State) reconcileAfterMount() {
-	c := st.currentContext()
-	if st == nil || c == nil {
-		return
+func (cl *notificationClock) advance(now time.Time) {
+	if !cl.paused {
+		cl.left = max(0, cl.left-max(time.Duration(0), now.Sub(cl.at)))
 	}
-	now := c.Now()
-	var expired []*notificationClock
-	for _, cl := range st.clocks {
-		if !cl.active || cl.life < 0 {
-			continue
-		}
-		if !cl.unmountedAt.IsZero() {
-			elapsed := max(time.Duration(0), now.Sub(cl.unmountedAt))
-			cl.left = max(0, cl.left-elapsed)
-			cl.unmountedAt = time.Time{}
-			cl.at = now
-			cl.paused = false
-			if cl.left <= 0 {
-				expired = append(expired, cl)
-			}
-		}
-	}
-	for _, cl := range expired {
-		if cl.active {
-			cl.stopTimer()
-			c.CloseToast(cl.nativeID)
-		}
-	}
-	st.syncTimers()
+	cl.at = now
 }
 
 func clockNoticePeek(cl *notificationClock) Notice {
@@ -574,8 +576,8 @@ func (st *State) syncTimers() {
 	}
 
 	now := c.Now()
-	hidden := c.WindowHidden().Peek()
-	active := c.WindowActive().Peek()
+	available := vp.availability.Peek()
+	hidden, active := available.Hidden, !available.Inactive
 	hover := vp.hoveredSig.Peek()
 	vpFocus := vp.hasViewportFocus()
 	focused := active && (vpFocus || st.hasFocus())
@@ -583,7 +585,7 @@ func (st *State) syncTimers() {
 		st.keyboardFocusedID = ""
 	}
 
-	var expired []*notificationClock
+	var expired []snapEntry
 	for _, cl := range st.clocks {
 		if !cl.active || cl.life < 0 {
 			cl.stopTimer()
@@ -592,18 +594,14 @@ func (st *State) syncTimers() {
 		notice := clockNoticePeek(cl)
 		wantPaused := hidden || focused || (hover && !notice.NoPauseOnHover)
 
-		if !cl.paused {
-			elapsed := max(time.Duration(0), now.Sub(cl.at))
-			cl.left = max(0, cl.left-elapsed)
-		}
-		cl.at = now
+		cl.advance(now)
 		wasPaused := cl.paused
 		cl.paused = wantPaused
 
 		if cl.left <= 0 {
 			cl.stopTimer()
 			cl.stopBar()
-			expired = append(expired, cl)
+			expired = append(expired, snapEntry{cl, cl.gen})
 			continue
 		}
 
@@ -637,9 +635,5 @@ func (st *State) syncTimers() {
 		}
 	}
 
-	for _, cl := range expired {
-		if cl.active {
-			c.CloseToast(cl.nativeID)
-		}
-	}
+	closeSnapshot(c, expired)
 }

@@ -231,6 +231,8 @@ func TestElasticSliderCustomSegmentsAndClamping(t *testing.T) {
 					}).Style(s.Width(384))
 				})
 			}, testkit.WithSize(480, 120), testkit.WithMode(theme.AppearanceLight))
+			// The availability gate publishes inherited disablement after the first paint.
+			h.Frame()
 			r := sliderAccess(t, h, ui.RoleSlider, "Custom").Bounds
 			img := h.Image()
 			bg := img.RGBAAt(4, 4)
@@ -258,6 +260,8 @@ func TestElasticSliderCustomSegmentsAndClamping(t *testing.T) {
 	}, testkit.WithSize(420, 100))
 	for _, next := range []int{64, 16, 0, 36} {
 		segments.Set(next)
+		h.Frame()
+		// Remounting publishes the new gate's initial paint on the next turn.
 		h.Frame()
 		if value.Peek() != 42 || changes != 0 || h.MotionPending() {
 			t.Fatalf("segment remount to %d disrupted control: value=%g changes=%d pending=%t",
@@ -626,6 +630,8 @@ func TestElasticSliderNaNValueRendersDeterministicallyAndRecovers(t *testing.T) 
 			}).Style(s.Width(336))
 		})
 	}, testkit.WithSize(460, 140), testkit.WithMode(theme.AppearanceLight))
+	// The availability gate publishes inherited disablement after the first paint.
+	h.Frame()
 	acc := sliderAccess(t, h, ui.RoleSlider, "NaN")
 	if acc.Now != 0 {
 		t.Fatalf("NaN slider accessibility Now = %v, want finite lower bound 0", acc.Now)
@@ -748,5 +754,36 @@ func TestElasticSliderBoundsValidationAndExtremeValues(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestElasticNeverVisibleKeyboard(t *testing.T) {
+	v := ui.NewSignal(40.0)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Padding(20)).Children(func() {
+			slider.ElasticSlider(v, 0, 100, slider.ElasticSliderOptions{Label: prop.Str("Level")})
+		})
+	}, testkit.WithSize(320, 5))
+	h.SettleFrames(3)
+	h.Key(0, ui.KeyTab)
+	h.Key(0, ui.KeyRight)
+	if v.Peek() != 40 {
+		t.Fatal(v.Peek())
+	}
+}
+
+func TestElasticOffscreenTracksWindow(t *testing.T) {
+	calls := 0
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Position(s.Absolute), s.Top(400), s.Width(320)).Children(func() {
+			slider.ElasticSlider(ui.NewSignal(0.), 0, 100, slider.ElasticSliderOptions{Color: func() s.Color { calls++; return s.Color{} }})
+		})
+	}, testkit.WithSize(400, 120))
+	h.SettleFrames(4)
+	before := calls
+	h.SetWindowActive(false)
+	h.SettleFrames(2)
+	if calls == before {
+		t.Fatal("offscreen watcher missed window state")
 	}
 }

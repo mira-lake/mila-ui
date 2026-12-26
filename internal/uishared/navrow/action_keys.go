@@ -94,7 +94,7 @@ func bindActionKeys(row ui.Element, a *rowAction) *rowActions {
 // A native focus group falls back to the row when its remembered stop
 // disappears. Finish the reverse traversal for that row only.
 func (g *rowActions) resumeReverse() {
-	if !g.row.Valid() || !g.row.Focused() || !g.row.FocusVisible() || ui.Current().Modifiers() != ui.Shift {
+	if !g.row.Valid() || !g.row.Focused() || !g.row.FocusVisible() {
 		return
 	}
 	g.sortItems()

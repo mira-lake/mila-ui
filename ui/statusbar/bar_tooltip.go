@@ -13,22 +13,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func barSegmentIDAmbiguous(segments []Segment, id string) bool {
-	if id == "" {
-		return true
-	}
-	seen := 0
-	for _, seg := range segments {
-		if seg.ID == id {
-			seen++
-			if seen > 1 {
-				return true
-			}
-		}
-	}
-	return false
-}
-
 func barSegmentLabel(c *ui.Context, seg Segment, index int) string {
 	if seg.Label != "" {
 		return seg.Label
@@ -46,17 +30,11 @@ type barTooltipController struct {
 	graceSeg      Segment
 
 	graceActiveSig *ui.Signal[bool]
-	dismissed      barSegmentKey
-	hasDismiss     bool
-	dismissRevSig  *ui.Signal[uint64]
-	lastKey        barSegmentKey
-	hasLast        bool
-
-	showingSig *ui.Signal[bool]
-	mountedSig *ui.Signal[bool]
-	opAnim     *ui.Animated
-	exiting    bool
-	alive      bool
+	showingSig     *ui.Signal[bool]
+	mountedSig     *ui.Signal[bool]
+	opAnim         *ui.Animated
+	exiting        bool
+	alive          bool
 
 	// Last displayed segment snapshot so an opacity fade-out keeps valid copy
 	// while unmounting smoothly.
@@ -83,10 +61,10 @@ func newBarTooltipController(c *ui.Context) *barTooltipController {
 		leaveGrace:     overlay.NewLeaveGrace(),
 		graceIndex:     -1,
 		graceActiveSig: ui.NewSignal(false).OwnedWrite(),
-		dismissRevSig:  ui.NewSignal[uint64](0).OwnedWrite(),
-		showingSig:     ui.NewSignal(false).OwnedWrite(),
-		mountedSig:     ui.NewSignal(false).OwnedWrite(),
-		lastSnapSig:    ui.NewSignal(barTooltipSnap{}).OwnedWrite(),
+
+		showingSig:  ui.NewSignal(false).OwnedWrite(),
+		mountedSig:  ui.NewSignal(false).OwnedWrite(),
+		lastSnapSig: ui.NewSignal(barTooltipSnap{}).OwnedWrite(),
 		opAnim: ui.NewAnimated(0, ui.Animation{
 			Duration:  overlay.ExitDuration,
 			Ease:      ui.EaseIn,
@@ -101,6 +79,7 @@ func newBarTooltipController(c *ui.Context) *barTooltipController {
 		ctrl.exiting = false
 		if !ctrl.showingSig.Peek() {
 			ctrl.mountedSig.Set(false)
+			ctrl.lastSnapSig.Set(barTooltipSnap{})
 		}
 	})
 	ui.OnCleanup(func() {
@@ -133,28 +112,17 @@ func (ctrl *barTooltipController) resetImmediate() {
 	if ctrl.mountedSig.Peek() {
 		ctrl.mountedSig.Set(false)
 	}
+	ctrl.lastSnapSig.Set(barTooltipSnap{})
 }
 
-func (ctrl *barTooltipController) dismissCurrent(key barSegmentKey) {
-	ctrl.dismissed = key
-	ctrl.hasDismiss = true
-	ctrl.resetImmediate()
-	ctrl.dismissRevSig.Set(ctrl.dismissRevSig.Peek() + 1)
-}
-
-// resolve computes the active tooltip segment index from live hover, keyboard
-// focus, leave grace, and Escape dismissal state, returning -1 when hidden.
 func (ctrl *barTooltipController) resolve(
-	segments []Segment,
-	keys []barSegmentKey,
-	table barStatusTable,
+	prep *barPrepared,
 	hoverIdx, focusIdx int,
 	keyboardMode, available, reduced bool,
 	onGraceExpire func(),
 ) int {
+	segments, keys, table := prep.segments, prep.keys, prep.table
 	if !available || len(segments) == 0 {
-		ctrl.hasDismiss = false
-		ctrl.hasLast = false
 		ctrl.resetImmediate()
 		return -1
 	}
@@ -164,12 +132,8 @@ func (ctrl *barTooltipController) resolve(
 		ctrl.hasGrace = true
 		ctrl.graceIndex = active
 		ctrl.graceKey = keys[active]
-		ctrl.graceMatchSeg = barSegmentIDAmbiguous(segments, segments[active].ID)
-		if ctrl.graceMatchSeg {
-			ctrl.graceSeg = segments[active]
-		} else {
-			ctrl.graceSeg = Segment{}
-		}
+		ctrl.graceMatchSeg = prep.ambiguous[active]
+		ctrl.graceSeg = segments[active]
 		ctrl.leaveGrace.Reset()
 		if ctrl.graceActiveSig.Peek() {
 			ctrl.graceActiveSig.Set(false)
@@ -182,7 +146,7 @@ func (ctrl *barTooltipController) resolve(
 	} else if active < 0 && ctrl.hasGrace {
 		sameSource := ctrl.graceIndex >= 0 && ctrl.graceIndex < len(segments) && ctrl.graceIndex < len(keys) &&
 			keys[ctrl.graceIndex] == ctrl.graceKey &&
-			(!ctrl.graceMatchSeg || segments[ctrl.graceIndex] == ctrl.graceSeg)
+			(!(ctrl.graceMatchSeg || prep.ambiguous[ctrl.graceIndex]) || segments[ctrl.graceIndex] == ctrl.graceSeg)
 		if sameSource {
 			if !ctrl.leaveGrace.Active() {
 				ctrl.leaveGrace.Start(overlay.HoverPreviewCloseDelay, func() {
@@ -206,22 +170,7 @@ func (ctrl *barTooltipController) resolve(
 		ctrl.clearGrace()
 	}
 
-	var activeKey barSegmentKey
-	hasActive := active >= 0 && active < len(keys)
-	if hasActive {
-		activeKey = keys[active]
-	}
-	if !hasActive {
-		ctrl.hasLast = false
-		ctrl.hasDismiss = false
-	} else if !ctrl.hasLast || ctrl.lastKey != activeKey {
-		ctrl.hasDismiss = false
-		ctrl.lastKey = activeKey
-		ctrl.hasLast = true
-	}
-
-	show := hasActive && !(ctrl.hasDismiss && ctrl.dismissed == activeKey)
-	if show {
+	if active >= 0 && active < len(keys) {
 		seg := segments[active]
 		resolved := table.lookup(seg.Status)
 		snap := barTooltipSnap{
@@ -251,18 +200,19 @@ func (ctrl *barTooltipController) resolve(
 	if wasShowing {
 		ctrl.showingSig.Set(false)
 	}
-	if !reduced && wasShowing && !ctrl.hasDismiss && ctrl.mountedSig.Peek() {
+	if !reduced && wasShowing && ctrl.mountedSig.Peek() {
 		ctrl.exiting = true
 		ctrl.opAnim.Animate(0, ui.Animation{
 			Duration:  overlay.ExitDuration,
 			Ease:      ui.EaseIn,
 			NonMotion: true,
 		})
-	} else if reduced || ctrl.hasDismiss || !ctrl.exiting {
+	} else if reduced || !ctrl.exiting {
 		ctrl.exiting = false
 		paintutil.Snap(ctrl.opAnim, 0)
 		if ctrl.mountedSig.Peek() {
 			ctrl.mountedSig.Set(false)
+			ctrl.lastSnapSig.Set(barTooltipSnap{})
 		}
 	}
 	return -1
@@ -275,7 +225,7 @@ func (ctrl *barTooltipController) mountOverlay(
 	anchorLeftReader ui.Reader[float32],
 	reducedReader ui.Reader[bool],
 	avoidRects func() []statuscore.Rect,
-	onWidth func(float32),
+
 	onEscape func(),
 ) {
 	c := ctrl.ctx()
@@ -335,6 +285,9 @@ func (ctrl *barTooltipController) mountOverlay(
 						avoidRects(),
 					)
 
+					if winSz.Width > 0 {
+						placed.MaxWidth = min(placed.MaxWidth, max(0, winSz.Width-2*edge))
+					}
 					tr := ui.Animate(nil)
 					if !reducedReader.Get() {
 						tr = ui.Animate(&ui.Transition{
@@ -348,7 +301,7 @@ func (ctrl *barTooltipController) mountOverlay(
 					return s.Of(
 						s.Margin(placed.Top, 0, 0, placed.Left),
 						s.MinWidth(min(float32(136), placed.MaxWidth)),
-						s.MaxWidth(placed.MaxWidth),
+						s.MaxWidth(placed.MaxWidth), s.Overflow(s.Clip),
 						tr,
 					)
 				}),
@@ -360,16 +313,12 @@ func (ctrl *barTooltipController) mountOverlay(
 					if panelSizeSig.Peek() != panelSz {
 						panelSizeSig.Set(panelSz)
 					}
-					if onWidth != nil {
-						onWidth(panelSz.Width)
-					}
+
 				}
 			})
 
-			panel.OverlayShortcut(0, ui.KeyEscape, func() {
-				if onEscape != nil {
-					onEscape()
-				}
+			ui.Show(ctrl.showingSig, func() {
+				panel.OverlayShortcut(0, ui.KeyEscape, onEscape)
 			})
 
 			panel.Children(func() {

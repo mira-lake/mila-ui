@@ -342,7 +342,7 @@ func ToolCall(expanded *ui.Signal[bool], o Options) ui.Element {
 	tokens := paintutil.ObserveTheme(root)
 	hostDisabled, syncDisabled := mount.ObserveHostDisabled(root)
 	env := newToolActivity(c, root, tokens, hostDisabled, syncDisabled, reduced)
-	winHidden, winActive := env.winHidden, env.winActive
+	gate := env.gate
 
 	rootHovered := ui.NewSignal(false).OwnedWrite()
 	root.OnHover(func(in bool) {
@@ -430,7 +430,7 @@ func ToolCall(expanded *ui.Signal[bool], o Options) ui.Element {
 			if ev.Mods != 0 || ev.Key != ui.KeyEscape {
 				return false
 			}
-			if syncDisabled() || winHidden.Peek() {
+			if syncDisabled() || gate.Peek().Hidden {
 				return false
 			}
 			if !headerExpanded.Peek() {
@@ -486,9 +486,9 @@ func ToolCall(expanded *ui.Signal[bool], o Options) ui.Element {
 				ui.Show(func() bool { return showingDetail.Get() }, func() {
 					initP := float32(1)
 					pendingEnter := false
-					if mounted && !reduced.Peek() && !syncDisabled() && !winHidden.Peek() {
+					if a := gate.Peek(); mounted && !reduced.Peek() && !syncDisabled() && !a.Hidden {
 						initP = 0
-						if !winActive.Peek() {
+						if a.Inactive {
 							pendingEnter = true
 						}
 					}
@@ -501,10 +501,11 @@ func ToolCall(expanded *ui.Signal[bool], o Options) ui.Element {
 					}
 					readers.WatchUint64(func() uint64 {
 						var bits uint64
-						if reduced.Get() || hostDisabled.Get() || winHidden.Get() {
+						a := gate.Get()
+						if reduced.Get() || hostDisabled.Get() || a.Hidden {
 							bits |= 1 << 0
 						}
-						if winActive.Get() {
+						if !a.Inactive {
 							bits |= 1 << 1
 						}
 						return bits

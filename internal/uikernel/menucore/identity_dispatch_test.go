@@ -419,12 +419,11 @@ func TestHasConfirmableActionDeepTreesDAGAndCycles(t *testing.T) {
 			{id: "branch-a", section: 0, children: shared},
 			{id: "branch-b", section: 0, children: shared},
 		}
-		// Searching for a missing ID traverses both sibling references to the shared slice.
 		if HasConfirmableAction(root, "absent") {
 			t.Fatal("absent ID unexpectedly returned true")
 		}
-		if sharedVisits != 2 {
-			t.Fatalf("shared DAG subtree visited %d times, want 2", sharedVisits)
+		if sharedVisits > 1 {
+			t.Fatalf("shared subtree visited %d times, want at most one", sharedVisits)
 		}
 		// Disabling the first branch still allows the second branch to reach the shared leaf.
 		root[0].disabled = true
@@ -433,7 +432,7 @@ func TestHasConfirmableActionDeepTreesDAGAndCycles(t *testing.T) {
 		}
 	})
 
-	// True cycles (1-node, 2-node, and deep >16-level cycle exercising activeSet map)
+	// True cycles (1-node, 2-node, and deep cycle)
 	// must terminate cleanly without hiding non-cyclic sibling actions.
 	t.Run("true-cycles", func(t *testing.T) {
 		self := testActionList{{id: "self", section: 0}}
@@ -505,5 +504,62 @@ func TestHotIdentityAndDispatchZeroAllocs(t *testing.T) {
 		_, _ = CanDispatchEntry(false, false, false, true, true)
 	}); allocs != 0 {
 		t.Fatalf("FindOccurrenceIndex + CanDispatchEntry allocs = %v, want 0", allocs)
+	}
+}
+
+func TestActionSliceViews(t *testing.T) {
+	items := testActionList{{id: "parent"}, {id: "target", hasInvoke: true, hasConfirm: true}}
+	items[0].children = items
+	if !HasConfirmableAction(items[:1], "target") {
+		t.Fatal("longer child view lost its last action")
+	}
+}
+
+func BenchmarkSharedActions(b *testing.B) {
+	items := testActionList{{id: "leaf", hasInvoke: true, hasConfirm: true}}
+	for range 20 {
+		items = testActionList{{children: items}, {children: items}}
+	}
+	for b.Loop() {
+		HasConfirmableAction(items, "missing")
+	}
+}
+
+func TestActionConfirmationIdentity(t *testing.T) {
+	var s ActionState
+	meta := ActionItemMeta{HasOnInvoke: true, HasConfirm: true}
+	if !ActionItemDisabled(meta, "other") || ActionItemCanClick(meta, "other") || ActionItemIsConfirmable(meta) {
+		t.Error("empty ID bypassed confirmation guard")
+	}
+	if s.Activate("", ActionPath{}, true) == ActionInvoke {
+		t.Error("empty ID invoked without arming")
+	}
+	meta.HasHold = true
+	if ActionItemCanHold(meta, "other") {
+		t.Error("empty ID allowed hold")
+	}
+	path := ActionPath{Deep: []ActionStep{{Section: 1}}}
+	s.Activate("a", path, true)
+	path.Deep[0].Section = 2
+	if s.ArmedPath().Deep[0].Section != 1 {
+		t.Error("armed path aliases input")
+	}
+	if s.Activate("a", path, true) == ActionInvoke {
+		t.Error("distinct paths shared confirmation")
+	}
+	s.Close(nil, nil)
+	for _, id := range []string{"a", "b"} {
+		if s.Activate(id, path, true) != ActionArm || s.Activate(id, path, true) != ActionInvoke {
+			t.Fatalf("could not confirm %q", id)
+		}
+	}
+	for range 2 {
+		if s.Activate("a", path, true) != ActionIgnored || !s.Dispatched("a") || !s.Dispatched("b") {
+			t.Error("repeated dispatch within one opening")
+		}
+	}
+	s.Close(nil, nil)
+	if s.Activate("a", path, true) != ActionArm || s.Activate("a", path, true) != ActionInvoke {
+		t.Error("reopen retained dispatch guard")
 	}
 }

@@ -87,6 +87,7 @@ func renderOrchPreview(
 
 	state *State,
 	rail ui.Element,
+	hidden bool,
 	visibleBlocks []composercore.TurnBlock,
 	target orchPreviewTarget,
 	o resolvedOptions,
@@ -95,7 +96,7 @@ func renderOrchPreview(
 ) {
 	c := ui.Current()
 	pv := &state.orch.orchPreview
-	if o.disabled || c.WindowHidden().Get() || !rail.InView(ui.InViewOptions{}).Get() && rail.Size().Get().Height > 0 || state.orch.orchDrag.lifted || state.orch.orchMoreOpen {
+	if o.disabled || hidden || state.orch.orchDrag.lifted || state.orch.orchMoreOpen {
 		*pv = orchPreviewState{}
 		return
 	}

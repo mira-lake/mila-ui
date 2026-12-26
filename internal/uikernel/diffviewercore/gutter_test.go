@@ -324,4 +324,19 @@ func TestTabsAndSplitWordCacheAndProjection(t *testing.T) {
 	}
 	bigCache.Reset()
 	cache.Reset()
+
+	// Horizontal scroll shifts and clips per-pane word highlights.
+	scrolled := params
+	scrolled.NoLineNumbers = false
+	scrolled.OldScrollX = 0
+	scrolled.NewScrollX = 200
+	hlsScrolled := diffviewercore.ProjectSplitWordHighlights(nil, &cache, scrolled, hunks, lineTop, lineText, measure)
+	if len(hlsScrolled) != 1 || hlsScrolled[0].Side != diffviewercore.SideOld {
+		t.Fatalf("horizontally scrolled new pane should clip off-screen word highlight, got %+v", hlsScrolled)
+	}
+	scrolled.NewScrollX = 80
+	hlsPartial := diffviewercore.ProjectSplitWordHighlights(nil, &cache, scrolled, hunks, lineTop, lineText, measure)
+	if len(hlsPartial) != 2 || hlsPartial[1].Side != diffviewercore.SideNew || hlsPartial[1].Rect.X < scrolled.Pane.NewX+scrolled.GutterW {
+		t.Fatalf("partially scrolled highlight not shifted/clipped into new pane text area: %+v", hlsPartial)
+	}
 }

@@ -13,6 +13,7 @@ import (
 )
 
 type tableFitState struct {
+	ext        parser.Extensions
 	source     string
 	cols       []int
 	committedW float32
@@ -46,9 +47,9 @@ type State struct {
 	// Native retains host Markdown callbacks and parser/reveal configuration.
 	Native nativemd.Options
 
-	scroll           *ui.ScrollState
-	wrapSig          *ui.Signal[bool]
-	wrapInitialized  bool
+	scroll  *ui.ScrollState
+	wrapSig *ui.Signal[bool]
+
 	styleSig         *ui.Signal[codeblock.CodeStyle]
 	styleSet         bool
 	colorModeSig     *ui.Signal[codeblock.CodeColorMode]
@@ -79,14 +80,16 @@ type State struct {
 	effectiveTheme nativemd.Theme
 	tableFit       tableFitState
 
-	rawSource     string
-	parsed        *parser.Document
-	displaySource string
-	displayCached bool
+	rawSource            string
+	parsed, beforeBreaks *parser.Document
+	displayExt           parser.Extensions
+	preserveBreaks       bool
+	displaySource        string
+	displayCached        bool
 
-	streamingActive     bool
-	pendingAnchor       string
-	pendingAnchorSource string
+	streamingActive bool
+	anchorRev       uint64
+	pendingAnchor   string
 
 	outline   outlineState
 	focusRail focusRailState
@@ -97,28 +100,49 @@ type State struct {
 }
 
 func (st *State) renderSource(source string) string {
+	ext := st.extensions()
+	if st.displayExt != ext || st.preserveBreaks != st.Native.PreserveLineBreaks {
+		st.displayCached = false
+		st.displayExt, st.preserveBreaks = ext, st.Native.PreserveLineBreaks
+	}
 	if st.displayCached && st.rawSource == source {
 		return st.displaySource
 	}
 	if !strings.HasPrefix(source, st.rawSource) {
-		st.parsed = nil
+		st.parsed, st.beforeBreaks = nil, nil
 	}
 	st.rawSource = source
-	guarded := guardInlineDepth(source)
-	st.displaySource = st.collapseCJKSoftBreaks(guarded)
+	guarded := st.guardDepth(source)
+	st.displaySource = guarded
+	if !st.preserveBreaks {
+		st.displaySource = st.collapseCJKSoftBreaks(guarded)
+	}
 	st.displayCached = true
 	return st.displaySource
 }
 
-// CJK breaks, table fitting and section boundaries usually read exactly
-// the same document. Reuse its parsed prefix as new fragments arrive.
-func (st *State) document(source string) *parser.Document {
-	if st.parsed == nil || !strings.HasPrefix(source, st.parsed.Source()) {
-		st.parsed = parser.Parse(source)
-	} else {
-		st.parsed.Set(source)
+func (st *State) extensions() parser.Extensions {
+	if st.Native.Extensions == 0 {
+		return parser.Default
 	}
-	return st.parsed
+	return st.Native.Extensions
+}
+
+// Keep the guarded and displayed prefixes separate once a break was removed.
+func (st *State) document(source string) *parser.Document {
+	if d := st.beforeBreaks; d != nil && d.Extensions() == st.extensions() && d.Source() == source {
+		return d
+	}
+	return st.parsePrefix(&st.parsed, source)
+}
+
+func (st *State) parsePrefix(slot **parser.Document, source string) *parser.Document {
+	ext := st.extensions()
+	if *slot == nil || (*slot).Extensions() != ext || !strings.HasPrefix(source, (*slot).Source()) {
+		*slot = parser.New(ext)
+	}
+	(*slot).Set(source)
+	return *slot
 }
 
 func (st *State) copyRetireSignal() *ui.Signal[uint64] {
@@ -150,7 +174,7 @@ func (st *State) Scroll() *ui.ScrollState {
 func (st *State) wrapSignal() *ui.Signal[bool] {
 	if st.wrapSig == nil {
 		st.wrapSig = ui.NewSignal(st.Native.WrapCode)
-		st.wrapInitialized = true
+
 	}
 	return st.wrapSig
 }
@@ -330,7 +354,7 @@ func (st *State) Revealed() bool {
 // or if no matching anchor exists in the current document.
 //
 // While Streaming is active, an unmatched anchor is retried only as the same
-// document appends content; replacing the document, finishing the stream,
+// document appends content; replacing the document, finishing the final reveal,
 // pausing, hiding, or scrolling manually cancels any pending retry so an old
 // anchor cannot jump a later document.
 func (st *State) ScrollToAnchor(name string) bool {
@@ -342,16 +366,13 @@ func (st *State) ScrollToAnchor(name string) bool {
 		return false
 	}
 	st.stopHeadingJump()
+	st.clearPendingAnchor()
 	trimmed := strings.TrimPrefix(name, "#")
 	if trimmed == "" {
-		st.pendingAnchor = ""
-		st.pendingAnchorSource = ""
 		v.ScrollToAnchor("")
 		return false
 	}
 	if v.ScrollToAnchor(trimmed) {
-		st.pendingAnchor = ""
-		st.pendingAnchorSource = ""
 		return true
 	}
 	// Clear the native view's internal anchor so an unmatched name cannot
@@ -359,10 +380,6 @@ func (st *State) ScrollToAnchor(name string) bool {
 	v.ScrollToAnchor("")
 	if st.streamingActive {
 		st.pendingAnchor = trimmed
-		st.pendingAnchorSource = st.rawSource
-	} else {
-		st.pendingAnchor = ""
-		st.pendingAnchorSource = ""
 	}
 	return false
 }
@@ -371,8 +388,8 @@ func (st *State) clearPendingAnchor() {
 	if st == nil {
 		return
 	}
+	st.anchorRev++
 	st.pendingAnchor = ""
-	st.pendingAnchorSource = ""
 }
 
 func (st *State) resolvedThemeSignal() *ui.Signal[*ui.Theme] {
@@ -498,7 +515,7 @@ func (st *State) SetFindOpen(open bool) {
 	if sig.Peek() {
 		sig.Set(false)
 	}
-	st.find.pendingReturnFocus = false
+
 }
 
 // FindQuery returns the current literal search query.
@@ -563,6 +580,7 @@ func (st *State) Refresh() {
 		return
 	}
 	st.stopHeadingJump()
+	st.SetWrapCode(st.Native.WrapCode)
 	sig := st.nativeRevSignal()
 	sig.Set(sig.Peek() + 1)
 }
@@ -593,7 +611,7 @@ func (st *State) retire() {
 	st.focusRail.retire(st.focusBlockSig, st.focusRangeSig)
 	st.find.retire(st)
 	st.tableFit = tableFitState{}
-	st.parsed = nil
+	st.parsed, st.beforeBreaks = nil, nil
 	st.rawSource = ""
 	st.displaySource = ""
 	st.displayCached = false

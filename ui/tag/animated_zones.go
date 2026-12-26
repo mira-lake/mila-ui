@@ -1,6 +1,7 @@
 package tag
 
 import (
+	"slices"
 	"strconv"
 
 	s "github.com/egoist/mygo/style"
@@ -128,7 +129,7 @@ func clearTargetGeneration(rt *animatedTagsRuntime) func() uint64 {
 			return false
 		}
 		for i, id := range sel {
-			it, ok := p.byID[id]
+			it, ok := p.entry(id)
 			if snap[i] != (clearTargetEntry{id: id, present: ok, locked: ok && it.item.Disabled}) {
 				return false
 			}
@@ -142,12 +143,11 @@ func clearTargetGeneration(rt *animatedTagsRuntime) func() uint64 {
 		}
 		oldLen := len(snap)
 		if cap(snap) < len(sel) {
-			snap = make([]clearTargetEntry, len(sel))
-		} else {
-			snap = snap[:len(sel)]
+			snap = slices.Grow(snap, len(sel)-oldLen)
 		}
+		snap = snap[:len(sel)]
 		for i, id := range sel {
-			it, ok := p.byID[id]
+			it, ok := p.entry(id)
 			snap[i] = clearTargetEntry{id: id, present: ok, locked: ok && it.item.Disabled}
 		}
 		if len(sel) < oldLen {
@@ -172,7 +172,7 @@ func renderAnimatedClearButton(rt *animatedTagsRuntime) ui.Element {
 	}).Disabled(clearDisabled.Get)
 	btn.Style(s.Dynamic(func() s.Attr {
 		return s.Of(
-			s.Height(22),
+			s.Height(22), s.MinWidth(0), s.MaxWidth(s.Percent(50)), s.Shrink(1),
 			animatedMotionAttr(rt.readReduced(), animatedClearTransition, animatedClearEnterAttr, animatedClearExitAttr),
 		)
 	}))
@@ -189,7 +189,7 @@ func renderAnimatedClearButton(rt *animatedTagsRuntime) ui.Element {
 		next := make([]string, 0, len(cur))
 		changed := false
 		for _, id := range cur {
-			if it, ok := p.byID[id]; !ok || it.item.Disabled {
+			if it, ok := p.entry(id); !ok || it.item.Disabled {
 				next = append(next, id)
 			} else {
 				changed = true

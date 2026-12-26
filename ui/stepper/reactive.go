@@ -3,23 +3,38 @@ package stepper
 import (
 	"slices"
 
+	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
+	"github.com/mira-lake/mila-ui/ui/status"
 )
 
 type stepEntry struct {
-	item  StepItem
-	index int
-	total int
+	item     StepItem
+	index    int
+	total    int
+	previous status.State
 }
 
-type stepIndex struct {
-	index int
+// A row keeps its own copy of the entry and subscribes to changes by version.
+type stepBinding struct {
+	value   stepEntry
+	version *ui.Memo[uint64]
+}
+
+func (b *stepBinding) get() stepEntry {
+	b.version.Get()
+	return b.value
+}
+
+func (b *stepBinding) peek() stepEntry {
+	b.version.Peek()
+	return b.value
 }
 
 type stepSnapshot struct {
 	items []StepItem
 	keys  []string
-	byKey map[string]stepIndex
+	byKey map[string]int
 }
 
 func (s *stepSnapshot) entry(key string) stepEntry {
@@ -27,22 +42,14 @@ func (s *stepSnapshot) entry(key string) stepEntry {
 		return stepEntry{}
 	}
 	slot, ok := s.byKey[key]
-	if !ok || slot.index < 0 || slot.index >= len(s.items) {
+	if !ok || slot < 0 || slot >= len(s.items) {
 		return stepEntry{}
 	}
-	return stepEntry{item: s.items[slot.index], index: slot.index, total: len(s.items)}
-}
-
-func sameStepIDs(a, b []StepItem) bool {
-	if len(a) != len(b) {
-		return false
+	entry := stepEntry{item: s.items[slot], index: slot, total: len(s.items)}
+	if slot > 0 {
+		entry.previous = s.items[slot-1].State
 	}
-	for i := range a {
-		if a[i].ID != b[i].ID {
-			return false
-		}
-	}
-	return true
+	return entry
 }
 
 func buildStepSnapshot(raw []StepItem) *stepSnapshot {
@@ -52,37 +59,38 @@ func buildStepSnapshot(raw []StepItem) *stepSnapshot {
 		return &stepSnapshot{}
 	}
 	keys := make([]string, n)
-	byKey := make(map[string]stepIndex, n)
+	byKey := make(map[string]int, n)
 	counts := make(keyutil.Occurrences, n)
 	for i, it := range items {
 		key := counts.Next(it.ID).Label("stepper-step-")
 		keys[i] = key
-		byKey[key] = stepIndex{index: i}
+		byKey[key] = i
 	}
 	return &stepSnapshot{items: items, keys: keys, byKey: byKey}
 }
 
 func nextStepSnapshot(prev *stepSnapshot, raw []StepItem) *stepSnapshot {
-	if prev != nil {
-		if slices.Equal(prev.items, raw) {
-			return prev
+	if prev == nil || len(prev.items) != len(raw) {
+		return buildStepSnapshot(raw)
+	}
+	// Only the memo owns this buffer. Rows keep their entries by value.
+	changed := false
+	for i := range raw {
+		if raw[i].ID != prev.items[i].ID {
+			return buildStepSnapshot(raw)
 		}
-		if sameStepIDs(prev.items, raw) {
-			return &stepSnapshot{
-				items: slices.Clone(raw),
-				keys:  prev.keys,
-				byKey: prev.byKey,
-			}
+		if raw[i] != prev.items[i] {
+			prev.items[i] = raw[i]
+			changed = true
 		}
 	}
-	return buildStepSnapshot(raw)
+	if !changed {
+		return prev
+	}
+	return &stepSnapshot{items: prev.items, keys: prev.keys, byKey: prev.byKey}
 }
 
-func stepSnapshotsEqual(a, b *stepSnapshot) bool {
-	return a == b || slices.Equal(a.items, b.items)
-}
-
-func sameStringSliceHeader(a, b []string) bool {
+func sameKeys(a, b []string) bool {
 	if len(a) != len(b) {
 		return false
 	}
