@@ -10,7 +10,6 @@ import (
 type measurement struct {
 	primed     bool
 	overflow   bool
-	width      float32
 	preview    float32
 	fadeHeight float32
 	full       float32
@@ -19,7 +18,7 @@ type measurement struct {
 func measureText(c *ui.Context, value string, attr s.Attr, width float32, count int) measurement {
 	layout := c.ShapeText(value, attr, width)
 	lines := layout.Lines
-	m := measurement{primed: true, width: width, full: layout.Height, overflow: len(lines) > count}
+	m := measurement{primed: true, full: normFloat32(layout.Height), overflow: len(lines) > count}
 	if len(lines) == 0 {
 		return m
 	}
@@ -40,7 +39,7 @@ func measureText(c *ui.Context, value string, attr s.Attr, width float32, count 
 			}
 		}
 	}
-	m.fadeHeight = lines[last].Height
-	m.preview = lines[last].Y + m.fadeHeight
+	m.fadeHeight = normFloat32(lines[last].Height)
+	m.preview = normFloat32(lines[last].Y + lines[last].Height)
 	return m
 }

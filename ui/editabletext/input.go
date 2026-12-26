@@ -51,6 +51,132 @@ func (in *editorInput) clearPendingRelease() {
 	in.releaseBlocked = false
 }
 
+const readDragSlop = float32(3)
+
+func bindReadClick(c *ui.Context, el ui.Element, selectable bool, hasSelection func() bool, activate func()) {
+	var pressed, dragged, suppress bool
+	var start ui.Point
+	var seq uint64
+	el.OnPointer(func(ev ui.PointerEvent) {
+		switch ev.Kind {
+		case ui.PointerPress:
+			if ev.Button != 0 {
+				return
+			}
+			pressed = true
+			dragged = selectable && ev.Mods&ui.Shift != 0
+			suppress = false
+			start = ev.Window
+			seq++
+		case ui.PointerMove:
+			if !pressed || ev.Button != 0 || dragged {
+				return
+			}
+			dx, dy := ev.Window.X-start.X, ev.Window.Y-start.Y
+			if dx*dx+dy*dy >= readDragSlop*readDragSlop {
+				dragged = true
+			}
+		case ui.PointerRelease:
+			if ev.Button != 0 {
+				return
+			}
+			if pressed && !dragged {
+				dx, dy := ev.Window.X-start.X, ev.Window.Y-start.Y
+				if dx*dx+dy*dy >= readDragSlop*readDragSlop {
+					dragged = true
+				}
+			}
+			suppress = dragged
+			pressed = false
+			dragged = false
+			if suppress {
+				cur := seq
+				c.Post(func() {
+					if seq == cur {
+						suppress = false
+					}
+				})
+			}
+		case ui.PointerCancel:
+			pressed = false
+			dragged = false
+			suppress = false
+			seq++
+		}
+	})
+	el.OnClick(func() {
+		sup := suppress
+		suppress = false
+		if sup || (hasSelection != nil && hasSelection()) {
+			return
+		}
+		activate()
+	})
+}
+
+func guardActionRepeat(el ui.Element) {
+	el.OnKey(func(k ui.KeyEvent) bool {
+		return k.Repeat && (k.Key == ui.KeyEnter || k.Key == ui.KeySpace || k.Key == ui.KeyEscape)
+	})
+}
+
+func (in *editorInput) bindKeys(
+	el ui.Element,
+	onTextKey func(func(ui.TextKey) bool),
+	st *State,
+	multiline bool,
+	current func() bool,
+	cancel func(bool),
+	confirm func(string, bool),
+) {
+	el.OnKey(func(ke ui.KeyEvent) bool {
+		if !current() {
+			return false
+		}
+		if ke.Key == ui.KeyEscape {
+			return ke.Mods != 0 || in.markedNow() || ke.Repeat
+		}
+		if ke.Key == ui.KeyEnter {
+			if in.markedNow() {
+				return true
+			}
+			if !ke.Repeat {
+				st.suppressEnterRepeat = false
+				return false
+			}
+			if !multiline && ke.Mods == 0 {
+				return true
+			}
+			if multiline && (ke.Mods == ui.Ctrl || ke.Mods == ui.Super) {
+				return true
+			}
+			if multiline && ke.Mods == 0 && st.suppressEnterRepeat {
+				return true
+			}
+		}
+		return false
+	})
+	onTextKey(func(tk ui.TextKey) bool {
+		if !current() {
+			return false
+		}
+		if (tk.Key == ui.KeyEnter || tk.Key == ui.KeyEscape) && in.composing(tk) {
+			return true
+		}
+		if tk.Key == ui.KeyEscape && tk.Mods == 0 {
+			tk.SetText(st.source.Value)
+			cancel(true)
+			return true
+		}
+		confirmKey := (!multiline && tk.Mods == 0) || (multiline && (tk.Mods == ui.Ctrl || tk.Mods == ui.Super))
+		if tk.Key == ui.KeyEnter && confirmKey {
+			confirm(tk.Text(), true)
+			return true
+		}
+		return false
+	})
+}
+
 func (in *editorInput) bindConfirm(c *ui.Context, groupRow ui.Element, build func() ui.Element, confirm func()) ui.Element {
 	confirmHub := overlay.NewInputHub()
 	confirmHub.Observe(func(ev ui.InputEvent) {
@@ -77,7 +203,13 @@ func (in *editorInput) bindConfirm(c *ui.Context, groupRow ui.Element, build fun
 		var pointerActive, hadFocusWithin bool
 		btn.OnKey(func(k ui.KeyEvent) bool {
 			if k.Key == ui.KeyEnter || k.Key == ui.KeySpace {
+				if k.Repeat {
+					return true
+				}
 				in.clearPendingRelease()
+			}
+			if k.Key == ui.KeyEscape && k.Mods == 0 && k.Repeat {
+				return true
 			}
 			return false
 		})

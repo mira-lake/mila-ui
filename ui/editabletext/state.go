@@ -37,27 +37,28 @@ type SourceValue interface {
 // Keep it at a stable address; do not copy it after use or share it across views.
 // Its zero value is ready to use.
 type State struct {
-	source      Source
-	draft       string
-	editing     bool
-	sawFocus    bool
-	focus       bool
-	focusPend   bool
-	selectAll   bool
-	errorText   string
-	showFocus   bool
-	readEpoch   uint64
-	epoch       uint64
-	editorSlot  handlepool.Slot
-	draftSig    *ui.Signal[string]
-	editingSig  *ui.Signal[bool]
-	errorSig    *ui.Signal[string]
-	epochSig    *ui.Signal[uint64]
-	showFocusSg *ui.Signal[bool]
-	focusReqSig *ui.Signal[uint64]
-	syncing     bool
-	publishing  bool
-	inConfirm   bool
+	source              Source
+	draft               string
+	editing             bool
+	sawFocus            bool
+	focus               bool
+	focusPend           bool
+	selectAll           bool
+	errorText           string
+	showFocus           bool
+	readEpoch           uint64
+	epoch               uint64
+	editorSlot          handlepool.Slot
+	draftSig            *ui.Signal[string]
+	editingSig          *ui.Signal[bool]
+	errorSig            *ui.Signal[string]
+	epochSig            *ui.Signal[uint64]
+	showFocusSg         *ui.Signal[bool]
+	focusReqSig         *ui.Signal[uint64]
+	syncing             bool
+	publishing          bool
+	inConfirm           bool
+	suppressEnterRepeat bool
 }
 
 func (s *State) ensureSignals() {
@@ -170,7 +171,7 @@ func (s *State) ReplaceDraft(id, value string) bool {
 	s.ensureSignals()
 	s.draft, s.errorText = value, ""
 	s.epoch++
-	s.editing, s.focus, s.focusPend, s.selectAll, s.sawFocus, s.showFocus = true, true, false, true, false, false
+	s.editing, s.focus, s.focusPend, s.selectAll, s.sawFocus, s.showFocus, s.suppressEnterRepeat = true, true, false, true, false, false, false
 	s.publish()
 	return true
 }
@@ -183,7 +184,7 @@ func (s *State) Cancel() {
 	}
 	s.ensureSignals()
 	s.draft, s.errorText = s.source.Value, ""
-	s.editing, s.sawFocus, s.selectAll, s.focus, s.focusPend = false, false, false, false, false
+	s.editing, s.sawFocus, s.selectAll, s.focus, s.focusPend, s.suppressEnterRepeat = false, false, false, false, false, false
 	s.epoch++
 	s.publish()
 }
@@ -217,5 +218,6 @@ func (s *State) sync(source Source) {
 	s.focusPend = false
 	s.selectAll = same && s.editing
 	s.sawFocus = false
+	s.suppressEnterRepeat = false
 	s.publish()
 }

@@ -76,14 +76,52 @@ func Text[S ui.StringValue](expanded *ui.Signal[bool], value S, o Options) ui.El
 }
 
 func mountText(expanded *ui.Signal[bool], readValue func() string, dynamicValue bool, staticValue string, o Options) ui.Element {
+	lineHeight := positive(o.LineHeight, 1.6)
+	hasStaticSize := o.FontSize > 0 && !math.IsNaN(float64(o.FontSize)) && !math.IsInf(float64(o.FontSize), 0)
+
+	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(4))
+	tokens := paintutil.ObserveTheme(root)
+
+	fontAttr := s.Font(o.Font)
+	if o.Font == "" {
+		fontAttr = s.Font(func() string { return tokens.Get().Typography.UIFont })
+	}
+	sizeAttr := paintutil.BodySize(tokens)
+	if hasStaticSize {
+		sizeAttr = s.FontSize(o.FontSize)
+	}
+	bodyTextStyle := s.Of(
+		s.Width(s.Fill),
+		s.MinWidth(0),
+		s.NoShrink(true),
+		fontAttr,
+		sizeAttr,
+		s.FontWeight(s.Regular),
+		s.LineHeight(lineHeight),
+	)
+	buildBody := func() ui.Element {
+		var body ui.Element
+		if dynamicValue {
+			body = ui.Text(readValue)
+		} else {
+			body = ui.Text(staticValue)
+		}
+		return body.PreserveSpaces().Style(bodyTextStyle)
+	}
+
+	if expanded == nil {
+		root.Children(func() {
+			buildBody().Selectable()
+		})
+		return root
+	}
+
 	c := ui.Current()
 	reduced := motion.Reduced()
 	lines := o.Lines
 	if lines <= 0 {
 		lines = 3
 	}
-	lineHeight := positive(o.LineHeight, 1.6)
-	hasStaticSize := o.FontSize > 0 && !math.IsNaN(float64(o.FontSize)) && !math.IsInf(float64(o.FontSize), 0)
 	readFontSize := func(tok *theme.Tokens) float32 {
 		if hasStaticSize {
 			return o.FontSize
@@ -96,21 +134,40 @@ func mountText(expanded *ui.Signal[bool], readValue func() string, dynamicValue 
 		}
 		return tok.Typography.UIFont
 	}
-	readOpen := func() bool { return expanded == nil || expanded.Get() }
+	readOpen := expanded.Get
 
 	anim := ui.Animation{Duration: o.Duration, Ease: o.Ease}
 	if anim.Duration <= 0 {
 		anim.Duration = 240 * time.Millisecond
 	}
 
-	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(4))
 	inView := root.InView(ui.InViewOptions{})
-	tokens := paintutil.ObserveTheme(root)
 	disabled := paintutil.EffectiveDisabled(root)
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
 
 	root.Children(func() {
+		// Probe inherited LetterSpacing out of flow using the same font and size
+		// as the body text so ShapeText matches native line wrapping.
+		const spacingProbeText = "MMMMMMMMMM"
+		probe := ui.Text(spacingProbeText).
+			Style(
+				s.Position(s.Absolute),
+				s.Top(0),
+				s.InsetStart(0),
+				s.NoWrap(true),
+				s.Invisible(true),
+				fontAttr,
+				sizeAttr,
+				s.FontWeight(s.Regular),
+				s.LineHeight(lineHeight),
+				s.Italic(false),
+			).
+			AccessHidden(true).
+			IgnoreInput(true).
+			Unselectable()
+		probeSize := probe.Size()
+
 		clip := ui.Column().Style(
 			s.Width(s.Fill),
 			s.MinWidth(0),
@@ -119,12 +176,13 @@ func mountText(expanded *ui.Signal[bool], readValue func() string, dynamicValue 
 		)
 		clipSize := clip.Size()
 
-		// Suppress sub-0.5 DIP width jitter so small layout noise never triggers
-		// redundant text re-shaping or layout churn.
+		// Track width independently of clip height animations. Deduplication on
+		// real line-box geometry happens in measureMemo so even sub-0.5 DIP
+		// width changes across a wrap threshold update disclosure immediately.
 		widthMemo := ui.NewMemoFunc(func() float32 {
 			return clipSize.Get().Width
 		}, func(a, b float32) bool {
-			return a > 0 && b > 0 && math.Abs(float64(a-b)) <= 0.5
+			return a == b
 		})
 
 		measureMemo := ui.NewMemoFunc(func() *measurement {
@@ -132,15 +190,25 @@ func mountText(expanded *ui.Signal[bool], readValue func() string, dynamicValue 
 			tok := tokens.Get()
 			_ = c.Locale()
 			_ = c.Zoom()
+			pw := probeSize.Get().Width
 			val := readValue()
 			size := readFontSize(tok)
 			family := readFont(tok)
 			if w <= 0 {
 				return &measurement{}
 			}
-			attr := textShapeAttr(family, size, lineHeight)
+			var letterSpacing float32
+			if pw > 0 {
+				baseW := c.ShapeText(spacingProbeText, textShapeAttr(family, size, lineHeight, 0), 0).Width
+				if math.Abs(float64(pw-baseW)) > 1e-3 {
+					unitW := c.ShapeText(spacingProbeText, textShapeAttr(family, size, lineHeight, 1), 0).Width
+					if denom := unitW - baseW; denom != 0 {
+						letterSpacing = (pw - baseW) / denom
+					}
+				}
+			}
+			attr := textShapeAttr(family, size, lineHeight, letterSpacing)
 			m := measureText(c, val, attr, w, lines)
-			m.overflow = m.overflow && expanded != nil
 			return &m
 		}, func(a, b *measurement) bool { return *a == *b })
 
@@ -156,20 +224,29 @@ func mountText(expanded *ui.Signal[bool], readValue func() string, dynamicValue 
 			snap   bool
 			target float32
 		}
-		readers.WatchAny(func() any {
-			m := normMeasurement(*measureMemo.Get())
+		var (
+			animNext animSnap
+			animPrev animSnap
+			hasPrev  bool
+		)
+		readers.Watch(func() bool {
+			m := *measureMemo.Get()
 			open := readOpen()
 			snap := reduced.Get() || disabled.Get() || winHidden.Get() || !winActive.Get() || !inView.Get()
 			target := m.full
 			if m.overflow && !open {
 				target = m.preview
 			}
-			return animSnap{m: m, snap: snap, target: normFloat32(target)}
-		}, func(nextRaw, prevRaw any) {
-			next := nextRaw.(animSnap)
-			prev, hasPrev := prevRaw.(animSnap)
+			animNext = animSnap{m: m, snap: snap, target: normFloat32(target)}
+			return hasPrev && animNext == animPrev
+		}, func() {
+			next := animNext
+			prev := animPrev
+			prevSet := hasPrev
+			animPrev = next
+			hasPrev = true
 			switch {
-			case !next.m.primed || !hasPrev || next.m != prev.m:
+			case !next.m.primed || !prevSet || next.m != prev.m:
 				heightAnim.Jump(next.target)
 			case next.snap:
 				if !heightAnim.Settled() || heightAnim.Peek() != next.target {
@@ -186,7 +263,7 @@ func mountText(expanded *ui.Signal[bool], readValue func() string, dynamicValue 
 		readSelectable := func() bool {
 			m := *measureMemo.Get()
 			if !m.primed {
-				return expanded == nil
+				return false
 			}
 			return unclamped(m)
 		}
@@ -215,33 +292,9 @@ func mountText(expanded *ui.Signal[bool], readValue func() string, dynamicValue 
 			return s.Attr{}
 		}))
 
-		fontAttr := s.Font(o.Font)
-		if o.Font == "" {
-			fontAttr = s.Font(func() string { return tokens.Get().Typography.UIFont })
-		}
-		sizeAttr := paintutil.BodySize(tokens)
-		if hasStaticSize {
-			sizeAttr = s.FontSize(o.FontSize)
-		}
-		bodyTextStyle := s.Of(
-			s.Width(s.Fill),
-			s.MinWidth(0),
-			s.NoShrink(true),
-			fontAttr,
-			sizeAttr,
-			s.FontWeight(s.Regular),
-			s.LineHeight(lineHeight),
-		)
-
 		clip.Children(func() {
 			ui.DynamicOn(readSelectable, func(sel bool) {
-				var body ui.Element
-				if dynamicValue {
-					body = ui.Text(readValue)
-				} else {
-					body = ui.Text(staticValue)
-				}
-				body.PreserveSpaces().Style(bodyTextStyle)
+				body := buildBody()
 				if sel {
 					body.Selectable()
 				} else {
@@ -250,27 +303,35 @@ func mountText(expanded *ui.Signal[bool], readValue func() string, dynamicValue 
 			})
 		})
 
+		readFadeBG := func() s.Color { return s.Color{} }
+		if o.FadeBackground != nil {
+			fadeBGMemo := ui.NewMemo(func() s.Color {
+				tok := tokens.Get()
+				return paintutil.Color(tok.Native, o.FadeBackground())
+			})
+			readFadeBG = fadeBGMemo.Get
+		}
+
 		var (
 			paintState fadePaintState
 			prevMaskOn bool
+			fadeNext   fadeWatchState
+			fadePrev   fadeWatchState
+			fadeInit   bool
 		)
-		readers.WatchAny(func() any {
-			m := normMeasurement(*measureMemo.Get())
-			tok := tokens.Get()
-			var rawBG s.Color
-			if o.FadeBackground != nil {
-				rawBG = o.FadeBackground()
-			}
-			bg := paintutil.Color(tok.Native, rawBG)
+		readers.Watch(func() bool {
+			m := *measureMemo.Get()
 			var st fadeWatchState
 			if !unclamped(m) {
 				if h := heightAnim.Get(); h < m.full {
 					fade := normFloat32(min(float32(1), (m.full-h)/max(1, m.fadeHeight)))
+					bg := readFadeBG()
 					if bg.IsSet() && bg.A == 255 {
 						st.paint = fadePaintState{bg: bg, fade: fade, fadeHeight: m.fadeHeight}
 					} else {
 						// Alpha-only mask using opaque control border coverage even when the
 						// host overrides its canvas with a translucent color.
+						tok := tokens.Get()
 						start := normFloat32(max(float32(0), 1-m.fadeHeight/max(1, h)))
 						st = fadeWatchState{
 							maskOn:    true,
@@ -281,12 +342,15 @@ func mountText(expanded *ui.Signal[bool], readValue func() string, dynamicValue 
 					}
 				}
 			}
-			return st
-		}, func(nextRaw, _ any) {
+			fadeNext = st
+			return fadeInit && fadeNext == fadePrev
+		}, func() {
+			fadePrev = fadeNext
+			fadeInit = true
 			if !clip.Valid() {
 				return
 			}
-			next := nextRaw.(fadeWatchState)
+			next := fadeNext
 			if next.maskOn {
 				clip.Mask(ui.Mask{
 					Image: ui.LinearGradient{
@@ -467,11 +531,24 @@ func mountText(expanded *ui.Signal[bool], readValue func() string, dynamicValue 
 	return root
 }
 
-func textShapeAttr(family string, size, leading float32) s.Attr {
+func textShapeAttr(family string, size, leading, letterSpacing float32) s.Attr {
+	var attrs [5]s.Attr
+	n := 0
 	if family != "" {
-		return s.Of(s.Font(family), s.FontSize(size), s.FontWeight(s.Regular), s.LineHeight(leading))
+		attrs[n] = s.Font(family)
+		n++
 	}
-	return s.Of(s.FontSize(size), s.FontWeight(s.Regular), s.LineHeight(leading))
+	attrs[n] = s.FontSize(size)
+	n++
+	attrs[n] = s.FontWeight(s.Regular)
+	n++
+	attrs[n] = s.LineHeight(leading)
+	n++
+	if letterSpacing != 0 {
+		attrs[n] = s.LetterSpacing(letterSpacing)
+		n++
+	}
+	return s.Of(attrs[:n]...)
 }
 
 func positive(v, fallback float32) float32 {
@@ -486,12 +563,4 @@ func normFloat32(v float32) float32 {
 		return 0
 	}
 	return v
-}
-
-func normMeasurement(m measurement) measurement {
-	m.width = normFloat32(m.width)
-	m.preview = normFloat32(m.preview)
-	m.fadeHeight = normFloat32(m.fadeHeight)
-	m.full = normFloat32(m.full)
-	return m
 }
