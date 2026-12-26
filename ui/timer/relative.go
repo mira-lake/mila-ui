@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -25,6 +26,110 @@ type RelativeTimeOptions struct {
 	Label prop.Text
 }
 
+const (
+	relUnknownEvent uint64 = iota
+	relUnknownNow
+	relNow
+	relSoon
+	relMinutes
+	relHours
+	relDays
+	relWeeks
+	relDate
+	relYearDate
+)
+
+const relFutureBit uint64 = 1 << 4
+
+func relativeStateKey(event, now time.Time) uint64 {
+	if event.IsZero() {
+		return relUnknownEvent
+	}
+	if now.IsZero() {
+		return relUnknownNow
+	}
+	future := event.After(now)
+	var futureFlag uint64
+	// Sub saturates for extreme dates; subtract in the positive direction rather
+	// than negating a possibly minimum duration.
+	age := now.Sub(event)
+	if future {
+		futureFlag = relFutureBit
+		age = event.Sub(now)
+	}
+	switch {
+	case age < time.Minute:
+		if future {
+			return relSoon | futureFlag
+		}
+		return relNow
+	case age < time.Hour:
+		return relMinutes | futureFlag | (uint64(age/time.Minute) << 5)
+	case age < 24*time.Hour:
+		return relHours | futureFlag | (uint64(age/time.Hour) << 5)
+	case age < 7*24*time.Hour:
+		return relDays | futureFlag | (uint64(age/(24*time.Hour)) << 5)
+	case age < 35*24*time.Hour:
+		return relWeeks | futureFlag | (uint64(age/(7*24*time.Hour)) << 5)
+	default:
+		year, month, day := event.Date()
+		packed := (uint64(month) << 5) | (uint64(day) << 9)
+		if year != now.In(event.Location()).Year() {
+			return relYearDate | futureFlag | packed | (uint64(int64(year)) << 14)
+		}
+		return relDate | futureFlag | packed
+	}
+}
+
+func formatRelativeState(key uint64, language string) string {
+	kind := key & 0xF
+	if kind == relUnknownEvent || kind == relUnknownNow {
+		return "—"
+	}
+	language = i18n.NormalizeLocale(language)
+	format := func(k string, args map[string]any) string { return i18n.Catalog.Format(language, k, args) }
+	future := key&relFutureBit != 0
+	switch kind {
+	case relNow:
+		return format("inlineTimeNow", nil)
+	case relSoon:
+		return format("inlineTimeSoon", nil)
+	case relDate, relYearDate:
+		month := int((key >> 5) & 0xF)
+		day := int((key >> 9) & 0x1F)
+		k := "inlineTimeDate"
+		args := map[string]any{"month": strconv.Itoa(month), "day": strconv.Itoa(day)}
+		if kind == relYearDate {
+			k = "inlineTimeYearDate"
+			args["year"] = strconv.Itoa(int(int64(key) >> 14))
+		}
+		text := format(k, args)
+		if future {
+			return format("inlineTimeFutureDate", map[string]any{"date": text})
+		}
+		return text
+	}
+	var k string
+	switch kind {
+	case relMinutes:
+		k = "inlineTimeMinutes"
+	case relHours:
+		k = "inlineTimeHours"
+	case relDays:
+		k = "inlineTimeDays"
+	case relWeeks:
+		k = "inlineTimeWeeks"
+	default:
+		return "—"
+	}
+	n := int64((key >> 5) & 0x3F)
+	text := format(k, map[string]any{"n": strconv.FormatInt(n, 10)})
+	if future {
+		return format("inlineTimeFuture", map[string]any{"time": text})
+	}
+	return format("inlineTimePast", map[string]any{"time": text})
+}
+
 // FormatRelativeTime formats an event using the requested locale and host catalog.
 // Simplified Chinese is the library source language. An empty language selects
 // Chinese, consistently with RelativeTime's labels.
@@ -33,61 +138,18 @@ type RelativeTimeOptions struct {
 // different from Now in Time's location. Future times use the same thresholds
 // with explicit future wording, including below one minute. Zero inputs return —.
 func FormatRelativeTime(event, now time.Time, language string) string {
-	if event.IsZero() || now.IsZero() {
-		return "—"
-	}
-	language = i18n.NormalizeLocale(language)
-	format := func(key string, args map[string]any) string { return i18n.Catalog.Format(language, key, args) }
-	future := event.After(now)
-	// Sub saturates for extreme dates; subtract in the positive direction rather
-	// than negating a possibly minimum duration.
-	age := now.Sub(event)
-	if future {
-		age = event.Sub(now)
-	}
-	if age < time.Minute {
-		if future {
-			return format("inlineTimeSoon", nil)
-		}
-		return format("inlineTimeNow", nil)
-	}
-	key, n := "", int64(0)
-	switch {
-	case age < time.Hour:
-		key, n = "inlineTimeMinutes", int64(age/time.Minute)
-	case age < 24*time.Hour:
-		key, n = "inlineTimeHours", int64(age/time.Hour)
-	case age < 7*24*time.Hour:
-		key, n = "inlineTimeDays", int64(age/(24*time.Hour))
-	case age < 35*24*time.Hour:
-		key, n = "inlineTimeWeeks", int64(age/(7*24*time.Hour))
-	default:
-		year, month, day := event.Date()
-		key = "inlineTimeDate"
-		if year != now.In(event.Location()).Year() {
-			key = "inlineTimeYearDate"
-		}
-		text := format(key, map[string]any{"year": strconv.Itoa(year), "month": strconv.Itoa(int(month)), "day": strconv.Itoa(day)})
-		if future {
-			return format("inlineTimeFutureDate", map[string]any{"date": text})
-		}
-		return text
-	}
-	text := format(key, map[string]any{"n": strconv.FormatInt(n, 10)})
-	if future {
-		return format("inlineTimeFuture", map[string]any{"time": text})
-	}
-	return format("inlineTimePast", map[string]any{"time": text})
+	return formatRelativeState(relativeStateKey(event, now), language)
 }
 
-type relativeSnap struct {
-	value       string
-	label       string
-	detail      string
-	date        string
-	note        string
-	description string
-	timeZero    bool
+func formatFullDate(ev time.Time) string {
+	if ev.IsZero() {
+		return ""
+	}
+	_, offset := ev.Zone()
+	if offset%60 != 0 {
+		return ev.Format("2006-01-02 15:04:05 -07:00:00 MST")
+	}
+	return ev.Format("2006-01-02 15:04:05 -07:00 MST")
 }
 
 func readTime(fn func() time.Time) time.Time {
@@ -106,45 +168,75 @@ func readTime(fn func() time.Time) time.Time {
 // application owns now and refresh scheduling: this function never reads a
 // clock, schedules time refreshes or starts a ticker. Detail text is selectable;
 // its copy action writes the displayed full date without future/observation
-// annotations and is disabled for an unknown event.
+// annotations and is disabled for an unknown event. If the displayed event date
+// changes while the copy button is held by pointer or keyboard, releasing that
+// press cancels copying.
 func RelativeTime(event, now func() time.Time, o RelativeTimeOptions) ui.Element {
 	c := ui.Current()
 
-	snapMemo := ui.NewMemoFunc(func() *relativeSnap {
-		loc := i18n.ResolveLocaleIn(c)
+	relKeyMemo := ui.NewMemo(func() uint64 {
 		ev := readTime(event)
-		obs := readTime(now)
-		val := FormatRelativeTime(ev, obs, loc)
-		label := prop.ReadText(o.Label)
-		if label == "" {
-			label = i18n.TextFor(loc, "inlineTimeLabel", nil)
+		if ev.IsZero() {
+			return relUnknownEvent
 		}
-		detail := i18n.TextFor(loc, "inlineTimeUnknown", nil)
-		date := ""
-		note := ""
-		if !ev.IsZero() {
-			date = ev.Format("2006-01-02 15:04:05 -07:00 MST")
-			detail = date
-			if obs.IsZero() {
-				note = i18n.TextFor(loc, "inlineTimeUnknownNow", nil)
-			} else if ev.After(obs) {
-				note = i18n.TextFor(loc, "inlineTimeFutureDetail", nil)
-			}
+		return relativeStateKey(ev, readTime(now))
+	})
+	valueMemo := ui.NewMemo(func() string {
+		key := relKeyMemo.Get()
+		kind := key & 0xF
+		if kind == relUnknownEvent || kind == relUnknownNow {
+			return "—"
 		}
-		desc := detail
-		if note != "" {
-			desc += " · " + note
+		return formatRelativeState(key, i18n.ResolveLocaleIn(c))
+	})
+	labelMemo := ui.NewMemo(func() string {
+		if l := prop.ReadText(o.Label); l != "" {
+			return l
 		}
-		return &relativeSnap{
-			value:       val,
-			label:       label,
-			detail:      detail,
-			date:        date,
-			note:        note,
-			description: desc,
-			timeZero:    ev.IsZero(),
+		return i18n.TextFor(i18n.ResolveLocaleIn(c), "inlineTimeLabel", nil)
+	})
+	dateMemo := ui.NewMemo(func() string {
+		return formatFullDate(readTime(event))
+	})
+	detailMemo := ui.NewMemo(func() string {
+		if d := dateMemo.Get(); d != "" {
+			return d
 		}
-	}, func(a, b *relativeSnap) bool { return *a == *b })
+		return i18n.TextFor(i18n.ResolveLocaleIn(c), "inlineTimeUnknown", nil)
+	})
+	noteKindMemo := ui.NewMemo(func() int {
+		key := relKeyMemo.Get()
+		kind := key & 0xF
+		if kind == relUnknownEvent {
+			return 0
+		}
+		if kind == relUnknownNow {
+			return 1
+		}
+		if key&relFutureBit != 0 {
+			return 2
+		}
+		return 0
+	})
+	noteMemo := ui.NewMemo(func() string {
+		switch noteKindMemo.Get() {
+		case 1:
+			return i18n.TextFor(i18n.ResolveLocaleIn(c), "inlineTimeUnknownNow", nil)
+		case 2:
+			return i18n.TextFor(i18n.ResolveLocaleIn(c), "inlineTimeFutureDetail", nil)
+		default:
+			return ""
+		}
+	})
+	descMemo := ui.NewMemo(func() string {
+		d := detailMemo.Get()
+		if n := noteMemo.Get(); n != "" {
+			return d + " · " + n
+		}
+		return d
+	})
+	hasNoteMemo := ui.NewMemo(func() bool { return noteKindMemo.Get() != 0 })
+	copyDisabledMemo := ui.NewMemo(func() bool { return dateMemo.Get() == "" })
 
 	open := ui.NewSignal(false)
 	alive := true
@@ -152,10 +244,10 @@ func RelativeTime(event, now func() time.Time, o RelativeTimeOptions) ui.Element
 	btnStyle := button.Style{Variant: button.Quiet, Size: button.Compact}
 
 	var valText ui.Element
-	root := button.Button(func() string { return snapMemo.Get().label }, button.Options{
+	root := button.Button(labelMemo.Get, button.Options{
 		Style: btnStyle,
 		Content: func() {
-			valText = ui.Text(func() string { return snapMemo.Get().value }).Style(
+			valText = ui.Text(valueMemo.Get).Style(
 				s.FontFeatures("tnum"),
 				s.SingleLine(true),
 			).AccessHidden(true)
@@ -202,18 +294,18 @@ func RelativeTime(event, now func() time.Time, o RelativeTimeOptions) ui.Element
 			s.Disabled(s.TextColor(tok.Disabled.Text)),
 		)
 	})).
-		Value(func() string { return snapMemo.Get().value }).
+		Value(valueMemo.Get).
 		Description(func() string {
 			if !open.Get() {
 				return ""
 			}
-			return snapMemo.Get().description
+			return descMemo.Get()
 		}).
 		Tooltip(func() string {
 			if open.Get() {
 				return ""
 			}
-			return snapMemo.Get().description
+			return descMemo.Get()
 		}).
 		Expanded(open)
 
@@ -235,19 +327,13 @@ func RelativeTime(event, now func() time.Time, o RelativeTimeOptions) ui.Element
 		return false
 	})
 
-	dateMemo := ui.NewMemo(func() string { return snapMemo.Get().date })
-	noteMemo := ui.NewMemo(func() string { return snapMemo.Get().note })
-	hasNoteMemo := ui.NewMemo(func() bool { return noteMemo.Get() != "" })
-	copyDisabledMemo := ui.NewMemo(func() bool { return snapMemo.Get().timeZero })
-
 	popOpts := surface.PopoverOptions{
 		AutoWidth: true,
 		MaxWidth:  340,
 		Padding:   10,
 		Gap:       6,
-		NoScroll:  true,
 		Configure: func(panel ui.Element) {
-			panel.Style(s.Padding(10, 12), s.Margin(4, 0, 0, 0))
+			panel.Style(s.Margin(4, 0, 0, 0))
 			// Focused details take Escape before another open overlay can claim it.
 			panel.OnKey(func(ev ui.KeyEvent) bool {
 				if ev.Mods == 0 && ev.Key == ui.KeyEscape {
@@ -264,8 +350,8 @@ func RelativeTime(event, now func() time.Time, o RelativeTimeOptions) ui.Element
 
 	paintutil.InertOwner().Disabled(effDis.Get).Children(func() {
 		surface.PopoverWith(root, open, popOpts, func() {
-			ui.Text(func() string { return snapMemo.Get().label }).Style(paintutil.Caption(tokens))
-			ui.Text(func() string { return snapMemo.Get().detail }).Style(
+			ui.Text(labelMemo.Get).Style(paintutil.Caption(tokens))
+			ui.Text(detailMemo.Get).Style(
 				s.MinWidth(0),
 				paintutil.BodySize(tokens),
 				s.FontFeatures("tnum"),
@@ -282,8 +368,26 @@ func RelativeTime(event, now func() time.Time, o RelativeTimeOptions) ui.Element
 				Style: button.Style{Variant: button.Neutral, Size: button.Small},
 			}).Style(s.Margin(2, 0, 0, 0), s.AlignSelf(s.Start))
 
+			var dateGen uint64
+			var prevDate, nextDate string
+			readers.Watch(func() bool {
+				nextDate = dateMemo.Get()
+				return nextDate == prevDate
+			}, func() {
+				prevDate = nextDate
+				dateGen++
+			})
+			copyTargetBlocked := mount.GuardTargetRelease(copyBtn, func() func() bool {
+				startGen := dateGen
+				startDate := ui.Untrack(dateMemo.Get)
+				return func() bool {
+					return dateGen == startGen && ui.Untrack(dateMemo.Get) == startDate
+				}
+			})
+
 			allowCopy := func() bool {
-				if !alive {
+				blocked := copyTargetBlocked()
+				if !alive || blocked {
 					return false
 				}
 				ui.Flush()

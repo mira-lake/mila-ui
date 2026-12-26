@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -44,19 +45,40 @@ func controlButtonSize(sz Size) button.Size {
 	}
 }
 
+const (
+	controlActionNone int = iota
+	controlActionPause
+	controlActionResume
+	controlActionStart
+)
+
+func toggleControlAction(st Status) int {
+	switch {
+	case st >= Unknown:
+		return controlActionNone
+	case st == Running || st == Ending:
+		return controlActionPause
+	case st == Paused:
+		return controlActionResume
+	default:
+		return controlActionStart
+	}
+}
+
 // Controls composes a Timer with stable native start/pause and reset buttons.
 // Tab, Enter and Space retain native behavior. The timer itself is not focusable.
-// The row wraps on narrow hosts; each readout keeps its intrinsic width.
+// The row wraps on narrow hosts; each readout keeps its intrinsic width. If the
+// primary button's action (Start, Resume, or Pause) changes while a pointer or
+// keyboard press is held, releasing that press cancels activation.
 func Controls(duration func() time.Duration, o Options, actions ControlOptions) ui.Element {
 	c := ui.Current()
 	readStatus := statusReader(o.Status)
 
-	activeMemo := ui.NewMemo(func() bool {
-		st := readStatus()
-		return st == Running || st == Ending
+	actionMemo := ui.NewMemo(func() int {
+		return toggleControlAction(readStatus())
 	})
 	var phaseGen uint64
-	ui.Watch(activeMemo.Get, func(_, _ bool) {
+	readers.WatchInt(actionMemo.Get, func(_, _ int) {
 		phaseGen++
 	})
 
@@ -72,9 +94,9 @@ func Controls(duration func() time.Duration, o Options, actions ControlOptions) 
 		if checkPhase {
 			capture = func() func() bool {
 				startGen := phaseGen
-				startActive := ui.Untrack(activeMemo.Get)
+				startAction := ui.Untrack(actionMemo.Get)
 				return func() bool {
-					return phaseGen == startGen && ui.Untrack(activeMemo.Get) == startActive
+					return phaseGen == startGen && ui.Untrack(actionMemo.Get) == startAction
 				}
 			}
 		}
@@ -117,7 +139,7 @@ func Controls(duration func() time.Duration, o Options, actions ControlOptions) 
 			return i18n.TextFor(i18n.ResolveLocaleIn(c), "timerStart", nil)
 		}
 		toggleIcon := func() *ui.SVG {
-			if activeMemo.Get() {
+			if actionMemo.Get() == controlActionPause {
 				return icons.Pause()
 			}
 			return icons.Play()
@@ -131,11 +153,12 @@ func Controls(duration func() time.Duration, o Options, actions ControlOptions) 
 			},
 		}).Disabled(toggleDisabled)
 
-		// Keep focus on the same button across phase changes. A pointer release
-		// must not turn a press on Pause into Start if the countdown expired
-		// mid-press, nor fire after same-turn ancestor disable or capture theft.
+		// Keep focus on the same button across action changes. A release must
+		// not turn a press on Pause or Resume into a different action if the
+		// timer status changed mid-press, nor fire after same-turn ancestor
+		// disable or capture theft.
 		bindActionButton(toggle, true, toggleDisabled, func() {
-			if activeMemo.Peek() {
+			if actionMemo.Peek() == controlActionPause {
 				if actions.OnPause != nil {
 					actions.OnPause()
 				}

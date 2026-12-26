@@ -48,12 +48,17 @@ func resolveColorWithTheme(pt *ui.Theme, tok *theme.Tokens, col s.Color) s.Color
 	return col
 }
 
-func measureTextIn(c *ui.Context, text, font string, size float32) float32 {
+const (
+	switchThumbStretchRatio float32 = 0.42
+	switchMaxStretchTravel  float32 = 0.58
+	switchMaxPosOvershoot   float32 = 0.14
+)
+
+func measureTextIn(c *ui.Context, cache *textmeasure.Single, text, font string, size float32) float32 {
 	if text == "" {
 		return 0
 	}
-	var m textmeasure.Single
-	return m.MeasureIn(c, textmeasure.Key{
+	return cache.MeasureIn(c, textmeasure.Key{
 		Text: text,
 		Font: font,
 		Size: size,
@@ -122,6 +127,30 @@ func mountSwitchFace(core *switchCore, paintTrackFocusRing bool) {
 				)
 			},
 			TrackContent: func(ink ui.Reader[s.Color]) {
+				// Apply first-frame theme or disabled track correction before
+				// track decorations paint so text and icons stay visible.
+				ui.Box().
+					Style(s.Position(s.Absolute), s.Insets(0)).
+					PassThrough(true).
+					IgnoreInput(true).
+					AccessHidden(true).
+					DimDisabled(false).
+					Draw(func(p *ui.Painter, r ui.Rect) {
+						if r.W <= 0 || r.H <= 0 {
+							return
+						}
+						cols, dis, busy, ok := firstFrameSwitchColors(core, p, paintState)
+						if !ok {
+							return
+						}
+						trackOnly := choiceface.SwitchColors{
+							Track:     cols.Track,
+							Edge:      cols.Edge,
+							PressGlow: cols.PressGlow,
+						}
+						choiceface.PaintSwitchFace(p, r, switchThumbSize, paintState, trackOnly, dis, busy, isRTL)
+					})
+
 				ui.Show(func() bool {
 					if currentText.Get() != "" {
 						return true
@@ -167,6 +196,25 @@ func mountSwitchFace(core *switchCore, paintTrackFocusRing bool) {
 				})
 			},
 			ThumbContent: func(ink ui.Reader[s.Color]) {
+				// Apply first-frame theme or disabled thumb correction beneath
+				// thumb icons and busy indicators.
+				ui.Box().
+					Style(s.Position(s.Absolute), s.Insets(0)).
+					PassThrough(true).
+					IgnoreInput(true).
+					AccessHidden(true).
+					DimDisabled(false).
+					Draw(func(p *ui.Painter, r ui.Rect) {
+						if r.W <= 0 || r.H <= 0 {
+							return
+						}
+						cols, dis, busy, ok := firstFrameSwitchColors(core, p, paintState)
+						if !ok {
+							return
+						}
+						paintFirstFrameThumb(p, r, width, switchTrackHeight, switchThumbSize, paintState, cols, dis, busy, isRTL)
+					})
+
 				if core.o.Busy != nil {
 					ui.Show(core.o.Busy, func() {
 						ui.Show(core.reduced.Get, func() {
@@ -207,42 +255,6 @@ func mountSwitchFace(core *switchCore, paintTrackFocusRing bool) {
 			isRTL = ui.Direction(next) == ui.RightToLeft
 		})
 
-		// Resolve symbolic colors, dynamic ui.Themed updates, and first-frame
-		// disabled transitions against the live painter state before coalesced
-		// posts commit.
-		track.DrawOver(func(p *ui.Painter, r ui.Rect) {
-			if r.W <= 0 || r.H <= 0 {
-				return
-			}
-			pt := p.Theme()
-			themeMismatch := pt != nil && !paintutil.MatchesNativeTheme(pt, core.tokens.Peek())
-			wantDis := p.Disabled() || readers.PeekBool(core.o.Locked)
-			if !core.hasSignal {
-				wantDis = true
-			}
-			disMismatch := core.hasSignal && wantDis != paintState.Disabled
-			if !themeMismatch && !disMismatch {
-				return
-			}
-			liveTok := paintutil.PaintTokens(core.tokens.Peek(), pt)
-			dis := wantDis
-			inv := readers.PeekBool(core.readInvalid)
-			busy := readers.PeekBool(core.o.Busy)
-			cols := computeSwitchColors(
-				liveTok,
-				pt,
-				paintState.ColorPos,
-				dis,
-				inv,
-				peekColorProp(core.o.OnColor),
-				peekColorProp(core.o.OffColor),
-			)
-			choiceface.PaintSwitchFace(p, r, switchThumbSize, paintState, cols, dis, busy, isRTL)
-			if paintTrackFocusRing && !dis && !busy && core.el.Valid() && ui.Untrack(core.el.FocusVisible) {
-				liveTok.PaintFocusRing(p, r, switchTrackRadius, inv)
-			}
-		})
-
 		if paintTrackFocusRing {
 			var ringBox ui.Element
 			track.Children(func() {
@@ -253,7 +265,8 @@ func mountSwitchFace(core *switchCore, paintTrackFocusRing bool) {
 					AccessHidden(true).
 					DimDisabled(false).
 					Draw(func(p *ui.Painter, r ui.Rect) {
-						if p.Disabled() || !ui.Untrack(core.el.FocusVisible) || readers.PeekBool(core.o.Busy) || trackDisabled.Peek() {
+						wantDis := !core.hasSignal || p.Disabled() || readers.PeekBool(core.o.Locked)
+						if wantDis || !ui.Untrack(core.el.FocusVisible) || readers.PeekBool(core.o.Busy) {
 							return
 						}
 						tok := paintutil.PaintTokens(core.tokens.Peek(), p.Theme())
@@ -280,6 +293,87 @@ func mountSwitchFace(core *switchCore, paintTrackFocusRing bool) {
 	})
 }
 
+func firstFrameSwitchColors(
+	core *switchCore,
+	p *ui.Painter,
+	paintState choiceface.SwitchPaintState,
+) (cols choiceface.SwitchColors, dis, busy, ok bool) {
+	pt := p.Theme()
+	themeMismatch := pt != nil && !paintutil.MatchesNativeTheme(pt, core.tokens.Peek())
+	wantDis := p.Disabled() || readers.PeekBool(core.o.Locked)
+	if !core.hasSignal {
+		wantDis = true
+	}
+	disMismatch := core.hasSignal && wantDis != paintState.Disabled
+	if !themeMismatch && !disMismatch {
+		return choiceface.SwitchColors{}, false, false, false
+	}
+	liveTok := paintutil.PaintTokens(core.tokens.Peek(), pt)
+	inv := readers.PeekBool(core.readInvalid)
+	busy = readers.PeekBool(core.o.Busy)
+	cols = computeSwitchColors(
+		liveTok,
+		pt,
+		paintState.ColorPos,
+		wantDis,
+		inv,
+		peekColorProp(core.o.OnColor),
+		peekColorProp(core.o.OffColor),
+	)
+	return cols, wantDis, busy, true
+}
+
+func paintFirstFrameThumb(
+	p *ui.Painter,
+	r ui.Rect,
+	trackW, trackH, thumbSize float32,
+	state choiceface.SwitchPaintState,
+	cols choiceface.SwitchColors,
+	disabled, busy, rtl bool,
+) {
+	if thumbSize <= 0 {
+		return
+	}
+	inset := (trackH - thumbSize) / 2
+	travel := max(float32(0), trackW-thumbSize-2*inset)
+	boxDx := thumbContentOffset(state.TravelPos, state.Swell, thumbSize, travel, rtl)
+	trackOriginX := r.X - inset
+	if rtl {
+		trackOriginX = r.X - (trackW - inset - thumbSize)
+	}
+	trackRect := ui.Rect{
+		X: trackOriginX,
+		Y: r.Y - inset,
+		W: trackW,
+		H: trackH,
+	}
+	thumbOnly := choiceface.SwitchColors{
+		Thumb:       cols.Thumb,
+		ThumbEdge:   cols.ThumbEdge,
+		ThumbRim:    cols.ThumbRim,
+		ThumbShadow: cols.ThumbShadow,
+	}
+	paintThumb := func() {
+		choiceface.PaintSwitchFace(p, trackRect, thumbSize, state, thumbOnly, disabled, busy, rtl)
+	}
+	if boxDx != 0 {
+		p.Transform(ui.Translation(-boxDx, 0), paintThumb)
+	} else {
+		paintThumb()
+	}
+}
+
+func thumbContentOffset(pos, swell, thumbSize, travel float32, rtl bool) float32 {
+	colorPos := max(float32(0), min(float32(1), pos))
+	visualPos := max(-switchMaxPosOvershoot, min(1+switchMaxPosOvershoot, pos))
+	extraW := min(travel*switchMaxStretchTravel, thumbSize*switchThumbStretchRatio*max(float32(0), swell))
+	dx := visualPos*travel + (0.5-colorPos)*extraW
+	if rtl {
+		return -dx
+	}
+	return dx
+}
+
 func computeSwitchColors(
 	tok *theme.Tokens,
 	pt *ui.Theme,
@@ -294,17 +388,20 @@ func computeSwitchColors(
 	})
 }
 
-func switchWidth(c *ui.Context, font string, captionSize float32, onText, offText string, trackIcon bool, onIcon, offIcon *ui.SVG) float32 {
-	textWidth := float32(0)
-	for _, label := range [2]string{onText, offText} {
-		if label == "" {
-			continue
-		}
-		w := measureTextIn(c, label, font, captionSize)
-		textWidth = max(textWidth, w)
-	}
+func switchWidth(
+	c *ui.Context,
+	font string,
+	captionSize float32,
+	onText, offText string,
+	hasTrackIcon bool,
+	onCache, offCache *textmeasure.Single,
+) float32 {
+	textWidth := max(
+		measureTextIn(c, onCache, onText, font, captionSize),
+		measureTextIn(c, offCache, offText, font, captionSize),
+	)
 	contentWidth := textWidth
-	if trackIcon && (onIcon != nil || offIcon != nil) {
+	if hasTrackIcon {
 		contentWidth += 14
 		if textWidth > 0 {
 			contentWidth += 4
