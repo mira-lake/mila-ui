@@ -31,7 +31,7 @@ Native Markdown reader and streaming prose renderer built on MyGo `ui/markdown`,
 
 - Set `MarkdownReaderOptions.Paused` (`prop.True`, `prop.Flag`, or a `func() bool` getter) when hiding a retained reader so streaming animations flush without canceling host work; remember that native MyGo clears shared selection when hidden.
 - `MarkdownReaderOptions.CopySource` copies the exact supplied source string with a receipt badge, whereas `MarkdownReaderOptions.CopyCode` enables per-fence code copy once a fence closes.
-- Set `MarkdownReaderOptions.TrackHeadings: true` before reading `State.Headings()` or calling `State.ScrollToHeading(id, offset)`. Use `State.SetFindOpen` / `State.SetFindQuery` / `State.FindCurrent` / `State.FindCount` to drive or bind document find state.
+- Set `MarkdownReaderOptions.TrackHeadings: true` before reading `State.Headings()` or calling `State.ScrollToHeading(id, offset)`. In a bounded reader, host jumps while disabled or paused are immediate and still update `State.NavigationHeading()`. Use `State.SetFindOpen` / `State.SetFindQuery` / `State.FindCurrent` / `State.FindCount` to drive or bind document find state.
 - `MarkdownReaderOptions.FocusRail` (toggled live via `State.SetFocusRail`) tracks the active top-level reading block in the leading margin (`State.FocusRailBlock`, `State.FocusRailRange`) while preserving `TrackHeadings` and caller `State.Native.Block` hooks.
 - Chain native `.Disabled(...)` on the returned `ui.Element` to disable reader or rail interaction; configure reduced motion via `theme.WithReducedMotion` or `motion.Adopt` to snap reveal and focus-rail transitions immediately with zero idle frames.
 - Without explicit host renderers (`State.Native`), `LoadImage`, math, HTML, and `mermaid` blocks fall back cleanly to readable descriptions or source blocks without network I/O or execution.
@@ -40,7 +40,7 @@ Native Markdown reader and streaming prose renderer built on MyGo `ui/markdown`,
 
 - Set `MarkdownReaderOptions.FileLinks` with a pure `FileLabel(dest)` for the full path tooltip and `OnOpen(dest)` for navigation. Return an empty label to preserve ordinary links. Optionally map inline code through `CodeTarget`. Fenced examples and source text stay intact. Validate access when opening.
 - For long mixed replies use `markdown.Reader(nil, source, o)` with `MarkdownReaderOptions.HideHeader`, zero height and a per-message `*markdown.FlowLayout` in `MarkdownReaderOptions.Flow`. It keeps section heights across mounts. Select All can mount every section. A retained state, custom theme, find, heading tracking or focus rail keeps a single view.
-- Positive `MarkdownReaderOptions.Height` creates a bounded scrollable reader viewport; zero `Height` flows inline inside parent message lists.
+- Set `MarkdownReaderOptions.Height` or `FocusRailOptions.Height` above zero for a bounded scroll viewport. At zero, the content determines the height and the rail does not track an outer scroll view.
 - `MarkdownReaderOptions.BodySize` scales headings, code, and block spacing proportionally (`1.7` prose line height); `MarkdownReaderOptions.ColorMode` leaves automatic mode transparent over host surfaces.
 - Native tables automatically tighten column widths to fit the available reader width. A positive `MarkdownReaderOptions.Theme.TableMaxColumn` takes precedence over automatic fitting. During streaming, a mounted reader can defer a column-only layout change until the stream ends.
 

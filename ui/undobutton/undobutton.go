@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/buttonface"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -34,7 +35,8 @@ type Options struct {
 	Icon func() *ui.SVG
 	// Duration sets the reversible waiting window before OnCommit fires (defaults to 2.5s).
 	Duration time.Duration
-	// FeedbackDuration sets how long Succeeded or Failed receipts stay visible (defaults to 600ms).
+	// FeedbackDuration sets the delay from success to Settled (default 600ms).
+	// Success stays locked until removal or Reset. Failure waits for retry or Reset.
 	FeedbackDuration time.Duration
 	// UndoLabel overrides the localized label shown during the Pending undo window.
 	UndoLabel prop.Text
@@ -65,7 +67,7 @@ func Button[S ui.StringValue](state *State, label S, o Options) ui.Element {
 	return mountUndoButton(c, state, readLabel, o)
 }
 
-func sameUndoLabels(a, b *[5]string) bool {
+func sameUndoLabels(a, b *undoLabels) bool {
 	return a != nil && b != nil && *a == *b
 }
 
@@ -79,23 +81,23 @@ func mountUndoButton(c *ui.Context, state *State, readLabel func() string, o Opt
 		fbDur = 600 * time.Millisecond
 	}
 
-	labelsMemo := readers.MemoFunc(func() *[5]string {
+	labelsMemo := readers.MemoFunc(func() *undoLabels {
 		loc := i18n.ResolveLocaleIn(c)
 		lbl := readLabel()
-		out := [5]string{
-			lbl,
-			prop.ReadText(o.UndoLabel),
-			prop.ReadText(o.BusyLabel),
-			prop.ReadText(o.SuccessLabel),
-			prop.ReadText(o.FailureLabel),
+		out := undoLabels{
+			Idle:       lbl,
+			Pending:    prop.ReadText(o.UndoLabel),
+			Committing: prop.ReadText(o.BusyLabel),
+			Succeeded:  prop.ReadText(o.SuccessLabel),
+			Failed:     prop.ReadText(o.FailureLabel),
 		}
-		keys := [5]string{"", "undoAction", "undoBusy", "undoSuccess", "undoFailure"}
-		for i := 1; i < len(out); i++ {
+		keys := undoLabels{Pending: "undoAction", Committing: "undoBusy", Succeeded: "undoSuccess", Failed: "undoFailure"}
+		for i := int(Pending); i < len(out); i++ {
 			if out[i] != "" {
 				continue
 			}
 			var args map[string]any
-			if i == 1 {
+			if Phase(i) == Pending {
 				args = map[string]any{"action": lbl}
 			}
 			out[i] = i18n.TextFor(loc, keys[i], args)
@@ -134,8 +136,7 @@ func mountUndoButton(c *ui.Context, state *State, readLabel func() string, o Opt
 	}
 
 	pace := motion.PaceOf(motion.CadenceInteractive)
-	winHidden := c.WindowHidden()
-	winActive := c.WindowActive()
+
 	alive := mount.Alive()
 
 	b := ui.ButtonBase()
@@ -145,7 +146,7 @@ func mountUndoButton(c *ui.Context, state *State, readLabel func() string, o Opt
 	effDis := buttonface.ObserveDisabled(b)
 	reduced := motion.Reduced()
 
-	m := &undoButtonMount{}
+	m := &undoButtonMount{button: b}
 	state.ensureSignals()
 	if state.mount != nil && state.mount != m {
 		state.detachMount()
@@ -206,9 +207,7 @@ func mountUndoButton(c *ui.Context, state *State, readLabel func() string, o Opt
 	}
 	sched := mount.NewScheduler(b, mount.SchedulerOptions{Disabled: schedDis})
 
-	inView := b.InView(ui.InViewOptions{})
-	seenInView := inView.Peek()
-
+	gate := overlay.TrackAvailability(b, effDis, nil)
 	var canvas ui.Element
 	repaintCanvas := func() {
 		if canvas.Valid() {
@@ -223,7 +222,7 @@ func mountUndoButton(c *ui.Context, state *State, readLabel func() string, o Opt
 
 	readShown := func() string {
 		p := state.Phase()
-		if p < 0 || int(p) >= 5 {
+		if p < 0 || p >= phaseCount {
 			p = Idle
 		}
 		return labelsMemo.Get()[p]
@@ -276,7 +275,6 @@ func mountUndoButton(c *ui.Context, state *State, readLabel func() string, o Opt
 	})
 
 	cancelPending := func(clearDrain bool) {
-		m.stopTimers()
 		sched.CancelAll()
 		if clearDrain {
 			m.drain.Clear()
@@ -299,24 +297,24 @@ func mountUndoButton(c *ui.Context, state *State, readLabel func() string, o Opt
 	})
 
 	blocked := mount.GuardTargetRelease(b, func() func() bool {
-		if !*alive || m.state != state || effDis.Peek() || peekLocked() {
+		if !*alive || m.state != state || !gate.Peek().CanAct() || peekLocked() {
 			return func() bool { return false }
 		}
 		startRev := state.revSig.Peek()
 		return func() bool {
-			return *alive && m.state == state && !effDis.Peek() && !peekLocked() && state.revSig.Peek() == startRev
+			return *alive && m.state == state && gate.Peek().CanAct() && !peekLocked() && state.revSig.Peek() == startRev
 		}
 	})
 
 	b.OnClick(func() {
-		if blocked() || !*alive || m.state != state || effDis.Peek() || peekLocked() {
+		if blocked() || !*alive || m.state != state || !gate.Peek().CanAct() || peekLocked() {
 			return
 		}
 		switch state.phasePeek() {
 		case Idle, Failed:
-			m.stopTimers()
 			sched.CancelAll()
-			state.Reset()
+			state.settled = false
+			state.feedbackAt = time.Time{}
 			state.ticket = allocateUndoTicket()
 			state.phase = Pending
 			state.start = c.Now()
@@ -340,12 +338,7 @@ func mountUndoButton(c *ui.Context, state *State, readLabel func() string, o Opt
 			if !*alive || m.state != state || state.phasePeek() != Pending || state.ticket != ticket {
 				return
 			}
-			visOK := (!seenInView || inView.Peek()) && !winHidden.Peek()
-			if effDis.Peek() || readers.PeekBool(o.Style.Busy) || !visOK {
-				cancelPending(true)
-				return
-			}
-			if sched.Disabled() {
+			if !gate.Peek().CanAct() || sched.Disabled() {
 				cancelPending(true)
 				return
 			}
@@ -354,6 +347,9 @@ func mountUndoButton(c *ui.Context, state *State, readLabel func() string, o Opt
 			committed := false
 			sched.Schedule(func() {
 				if !*alive || m.state != state || state.phasePeek() != Pending || state.ticket != ticket {
+					return
+				}
+				if !gate.Peek().CanAct() {
 					return
 				}
 				committed = true
@@ -387,6 +383,10 @@ func mountUndoButton(c *ui.Context, state *State, readLabel func() string, o Opt
 			if !*alive || m.state != state || state.phasePeek() != Succeeded || state.settledPeek() {
 				return
 			}
+			if !b.Valid() {
+				m.detach()
+				return
+			}
 			state.settled = true
 			state.publish()
 		}
@@ -398,34 +398,29 @@ func mountUndoButton(c *ui.Context, state *State, readLabel func() string, o Opt
 	}
 
 	type undoWatchState struct {
-		tokStamp  uint64
-		phase     Phase
-		settled   bool
-		rev       uint64
-		busy      bool
-		effDis    bool
-		inView    bool
-		winHidden bool
-		winActive bool
-		reduced   bool
-		pace      motion.FramePace
-		hovered   bool
+		tokStamp     uint64
+		phase        Phase
+		settled      bool
+		rev          uint64
+		busy         bool
+		effDis       bool
+		availability overlay.Availability
+		reduced      bool
+		pace         motion.FramePace
+		hovered      bool
 	}
 	readers.WatchAny(func() any {
 		state.ensureSignals()
 		return undoWatchState{
-			tokStamp:  paintutil.TokenStamp(tokens.Get()),
-			phase:     state.Phase(),
-			settled:   state.Settled(),
-			rev:       state.revSig.Get(),
-			busy:      prop.ReadBool(o.Style.Busy),
-			effDis:    effDis.Get(),
-			inView:    inView.Get(),
-			winHidden: winHidden.Get(),
-			winActive: winActive.Get(),
-			reduced:   reduced.Get(),
-			pace:      pace.Get(),
-			hovered:   hoveredSig.Get(),
+			tokStamp:     paintutil.TokenStamp(tokens.Get()),
+			phase:        state.Phase(),
+			settled:      state.Settled(),
+			rev:          state.revSig.Get(),
+			busy:         prop.ReadBool(o.Style.Busy),
+			effDis:       effDis.Get(),
+			availability: gate.Get(),
+			reduced:      reduced.Get(), pace: pace.Get(),
+			hovered: hoveredSig.Get(),
 		}
 	}, func(nextRaw, prevRaw any) {
 		if !*alive {
@@ -437,8 +432,9 @@ func mountUndoButton(c *ui.Context, state *State, readLabel func() string, o Opt
 		if next.tokStamp != prev.tokStamp && prev.tokStamp != 0 {
 			repaintCanvas()
 		}
-		if next.inView {
-			seenInView = true
+		if !b.Valid() {
+			m.detach()
+			return
 		}
 		if m.state != state {
 			if state.mount != nil && state.mount != m {
@@ -459,9 +455,12 @@ func mountUndoButton(c *ui.Context, state *State, readLabel func() string, o Opt
 			return
 		}
 
-		visOK := (!seenInView || next.inView) && !next.winHidden
+		visOK := next.availability.CanAct()
 		if next.phase == Pending {
-			if next.busy || next.effDis || !visOK {
+			// Keep the countdown across temporary window inactivity.
+			eligibility := next.availability
+			eligibility.Inactive = false
+			if next.busy || !eligibility.CanAct() {
 				cancelPending(true)
 				return
 			}
@@ -474,7 +473,7 @@ func mountUndoButton(c *ui.Context, state *State, readLabel func() string, o Opt
 			m.deadlineScheduled = 0
 		}
 
-		if next.phase == Succeeded && !next.settled && visOK {
+		if next.phase == Succeeded && !next.settled {
 			scheduleFeedback()
 		} else if m.cancelFeedback != nil {
 			m.cancelFeedback()
@@ -497,7 +496,7 @@ func mountUndoButton(c *ui.Context, state *State, readLabel func() string, o Opt
 		case Committing, Succeeded:
 			m.drain.Clear()
 		case Idle:
-			allow := !next.reduced && !next.busy && !next.effDis && visOK && next.winActive
+			allow := !next.reduced && !next.busy && !next.effDis && visOK
 			m.drain.Sync(c.Now(), allow, false, undoDrainBaseDuration, undoDrainExtraDuration)
 		default:
 			m.drain.Clear()
@@ -513,8 +512,7 @@ func mountUndoButton(c *ui.Context, state *State, readLabel func() string, o Opt
 			style:       face,
 			tokens:      tokens,
 			reduced:     reduced,
-			winHidden:   winHidden,
-			winActive:   winActive,
+			gate:        gate,
 			hoveredSig:  hoveredSig,
 			pressedDown: &pressedDown,
 		})
@@ -523,7 +521,7 @@ func mountUndoButton(c *ui.Context, state *State, readLabel func() string, o Opt
 	return b
 }
 
-func bindUndoMinWidth(c *ui.Context, b ui.Element, tokens ui.Reader[*theme.Tokens], style buttonface.Style, labelsMemo ui.Reader[*[5]string]) {
+func bindUndoMinWidth(c *ui.Context, b ui.Element, tokens ui.Reader[*theme.Tokens], style buttonface.Style, labelsMemo ui.Reader[*undoLabels]) {
 	b.Style(s.Dynamic(func() s.Attr {
 		tok := tokens.Get()
 		padding, gap := buttonface.SizeSpacing(style.Size, tok)
@@ -533,6 +531,6 @@ func bindUndoMinWidth(c *ui.Context, b ui.Element, tokens ui.Reader[*theme.Token
 		for _, text := range *labels {
 			width = max(width, buttonface.MeasureLabelWidth(c, tok, text, fontSize))
 		}
-		return s.MinWidth(width + style.Size.IconSize() + gap + 2*padding + 2)
+		return s.Of(s.Width(width+style.Size.IconSize()+gap+2*padding+2), s.MinWidth(0), s.MaxWidth(s.Fill))
 	}))
 }

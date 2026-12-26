@@ -3,6 +3,7 @@ package choiceface
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -119,8 +120,6 @@ func CheckboxBox(owner ui.Element, o CheckboxBoxOptions) ui.Element {
 		size = defaultCheckboxSize
 	}
 	c := ui.Current()
-	hidden := c.WindowHidden()
-	active := c.WindowActive()
 	reduced := reduceReader(o.ReduceMotion, o.ReduceMotionReader)
 	paintDisabled := ui.NewSignal(false)
 
@@ -132,13 +131,13 @@ func CheckboxBox(owner ui.Element, o CheckboxBoxOptions) ui.Element {
 	if !inViewTarget.Valid() {
 		inViewTarget = mark
 	}
-	inView := inViewTarget.InView(ui.InViewOptions{})
+	gate := overlay.TrackAvailability(inViewTarget, nil, nil)
 
 	var tokenReader ui.Reader[uint8]
 	if !readers.IsNil(o.StateReader) {
 		tokenReader = readers.Memo(func() uint8 { return uint8(o.StateReader.Get()) })
 	}
-	swell := newPressSwell(inViewTarget, PressSwellOptions{
+	swell := newPressSwell(gate, PressSwellOptions{
 		Pressed:            o.Pressed,
 		PressedReader:      o.PressedReader,
 		Token:              uint8(o.State),
@@ -160,10 +159,8 @@ func CheckboxBox(owner ui.Element, o CheckboxBoxOptions) ui.Element {
 
 	initialized := false
 	readers.WatchInt(func() int {
-		hid := hidden.Get()
-		act := active.Get()
+		a := gate.Get()
 		red := reduced.Get()
-		iv := inView.Get()
 		pDis := paintDisabled.Get()
 		dis := readBool(o.Disabled, o.DisabledReader) || pDis
 		st := o.State
@@ -171,7 +168,7 @@ func CheckboxBox(owner ui.Element, o CheckboxBoxOptions) ui.Element {
 			st = o.StateReader.Get()
 		}
 		bits := int(st) << 1
-		if red || dis || hid || !act || !iv {
+		if red || dis || a.Hidden || a.Inactive || !a.InView {
 			bits |= 1
 		}
 		return bits

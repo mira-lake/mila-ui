@@ -18,7 +18,7 @@ const (
 	// ChromeWindows aligns Leading over RailWidth and renders optional
 	// right-edge window caption controls.
 	ChromeWindows
-	// ChromeMac clears macOS traffic-light insets and omits Windows caption
+	// ChromeMac reserves macOS traffic-light insets and omits Windows caption
 	// controls.
 	ChromeMac
 	// ChromeWeb represents a browser host with no native window title bar chrome.
@@ -53,6 +53,7 @@ type TitleBarInput struct {
 	RailWidth         float32
 	SystemLeftInset   float32
 	SystemRightInset  float32
+	SystemBottom      float32
 	HasLeading        bool
 	HasWindowControls bool
 }
@@ -73,9 +74,9 @@ type TitleBarPlan struct {
 
 // PlanTitleBar resolves 3-platform desktop window title bar geometry:
 //   - ChromeWeb produces Visible=false (zero footprint, no slots or caption controls).
-//   - ChromeMac reserves SystemLeftInset/SystemRightInset for traffic lights
-//     (falling back to RailWidth alignment when Left==0, e.g. macOS fullscreen)
-//     and omits Windows caption controls.
+//   - ChromeMac reserves SystemLeftInset and SystemRightInset for traffic lights
+//     and uses SystemBottom as the minimum height. It aligns Leading to RailWidth
+//     when SystemLeftInset is zero and omits Windows caption controls.
 //   - ChromeWindows aligns Leading over RailWidth and shows WindowControls when supplied.
 func PlanTitleBar(in TitleBarInput) TitleBarPlan {
 	chrome := ResolveChromeStyle(in.Chrome, in.GOOS)
@@ -96,6 +97,7 @@ func PlanTitleBar(in TitleBarInput) TitleBarPlan {
 
 	var macLeft, macRight float32
 	if chrome == ChromeMac {
+		height = max(height, kernelbase.ClampNonNeg32(in.SystemBottom))
 		macLeft = kernelbase.ClampNonNeg32(in.SystemLeftInset)
 		macRight = kernelbase.ClampNonNeg32(in.SystemRightInset)
 	}
@@ -115,10 +117,10 @@ func PlanTitleBar(in TitleBarInput) TitleBarPlan {
 }
 
 // WindowCaptionWidth returns the sanitized desktop window caption button width
-// in DIPs, defaulting non-positive or non-finite values to 46 DIP.
+// in DIPs, defaulting invalid or overflowing three-button widths to 46 DIP.
 func WindowCaptionWidth(proposed float32) float32 {
 	w := kernelbase.ClampNonNeg32(proposed)
-	if w == 0 {
+	if w == 0 || kernelbase.ClampNonNeg32(3*w) == 0 {
 		return defaultWindowCaptionWidth
 	}
 	return w

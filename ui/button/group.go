@@ -41,7 +41,7 @@ var (
 		s.Direction(s.Horizontal),
 		s.Align(s.Center),
 		s.Justify(s.Center),
-		s.NoShrink(true),
+		s.Shrink(1),
 	)
 	toggleRingOverlayStyle = s.Of(
 		s.Position(s.Absolute),
@@ -158,25 +158,19 @@ func readToggleReader(r ui.Reader[bool]) bool {
 	return r.Get()
 }
 
-func peekToggleReader(r ui.Reader[bool]) bool {
-	if buttonface.IsNilBoolReader(r) {
-		return false
-	}
-	return r.Peek()
-}
-
 // ToggleGroup builds a single-row bordered multiple-selection toggle strip.
-// Each enabled item binds to its caller-owned On signal through native toggle
-// semantics, allowing zero or multiple active items simultaneously. Adjacent
-// active items bridge their gap and square inner corners into one continuous
+// Each enabled item writes its caller-owned On signal before OnChange.
+// Labels shrink and show a tooltip when truncated. Icons and the minimum
+// hit width stay fixed. Adjacent active items bridge their gap and square
+// inner corners into one continuous
 // fill via paint-driven motion, splitting cleanly when separated without
 // layout passes. The strip is a single Tab stop using native FocusGroup
 // navigation: entering at the last focused enabled item, or the first enabled
 // item. Left/Right (mirrored in RTL) and Home/End move focus without toggling;
 // Space, Enter, or Click toggles.
 func ToggleGroup[V ui.ListValue[ToggleItem]](items V, o ToggleGroupOptions) ui.Element {
-	read, live, initial := readers.LiveList[ToggleItem](items)
-	return mountToggleGroup(read, live, initial, o)
+	list := readers.ListOf[ToggleItem](items)
+	return mountToggleGroup(list.Live, list.Live != nil, list.Static, o)
 }
 
 func mountToggleGroup(readItems func() []ToggleItem, itemsDyn bool, initItems []ToggleItem, o ToggleGroupOptions) ui.Element {

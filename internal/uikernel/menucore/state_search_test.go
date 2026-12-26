@@ -1,6 +1,7 @@
 package menucore
 
 import (
+	"math"
 	"reflect"
 	"strconv"
 	"strings"
@@ -353,8 +354,8 @@ func TestSubmenuSearchStateAndFilterGroups(t *testing.T) {
 	scratch.items = make([]FilteredEntry, maxSearchScratchCap+5)
 	scratch.deepSteps = make([]PathStep, maxSearchScratchCap+5)
 	scratch.pathStack = make([]PathStep, maxSearchScratchCap+5)
-	scratch.activePath = make([]any, maxSearchScratchCap+5)
-	scratch.activeSet = make(map[any]struct{}, 4)
+	scratch.activePath = make([]listKey, maxSearchScratchCap+5)
+	scratch.activeSet = make(map[listKey]struct{}, 4)
 	scratch.activePeak = maxSearchScratchCap + 5
 	scratch.groupTrackers = make([]OccurrenceTracker, maxSearchScratchCap+5)
 	scratch.itemTrackers = make([]OccurrenceTracker, maxSearchScratchCap+5)
@@ -584,7 +585,7 @@ func TestSearchScratchZeroesBackingSlotsAfterPopAndReset(t *testing.T) {
 		t.Fatalf("expected len=0, cap>0 activePath; got len=%d cap=%d", len(scratch.activePath), cap(scratch.activePath))
 	}
 	for i, key := range scratch.activePath[:cap(scratch.activePath)] {
-		if key != nil {
+		if key.head != nil {
 			t.Fatalf("popped activePath backing slot %d retained pointer: %v", i, key)
 		}
 	}
@@ -653,5 +654,79 @@ func TestSearchScratchDropsOversizedTrackerAcrossSubmenuRealloc(t *testing.T) {
 		if !ov.IsNil() {
 			t.Fatalf("depth %d oversized overflow map was not released by Reset", depth)
 		}
+	}
+}
+
+func TestSearchViews(t *testing.T) {
+	var s SearchScratch
+	tree := make([]searchTestGroup, 3)
+	for i := range tree {
+		tree[i].items = []searchTestEntry{{meta: SearchEntryMeta{Label: "hit", ID: strconv.Itoa(i)}}}
+	}
+	groups, _ := filterSearchTestTree(&s, tree, "hit")
+	if cap(groups) != len(groups) {
+		t.Error("group view exposes spare capacity")
+	}
+	_ = append(s.Items(groups[0]), FilteredEntry{})
+	if s.Items(groups[1])[0].Path.Root.Entry.ID != "1" {
+		t.Error("append overwrote sibling")
+	}
+	tree[0].items[0] = searchTestEntry{meta: SearchEntryMeta{HasChildren: true}, children: tree}
+	groups, _ = filterSearchTestTree(&s, tree[:1], "hit")
+	if len(groups) != 1 || groups[0].Count != 2 {
+		t.Errorf("longer view lost matches: %v", groups)
+	}
+}
+
+func TestSearchOverflow(t *testing.T) {
+	s := SearchScratch{items: make([]FilteredEntry, 1)}
+	if s.Items(FilteredGroup{Start: 1, Count: math.MaxInt}) != nil {
+		t.Fatal("overflow accepted")
+	}
+}
+
+func TestSearchIndexCycle(t *testing.T) {
+	for _, key := range []func(int) any{nil, func(int) any { return []int{1} }} {
+		visits := 0
+		FilterGroups(nil, "x",
+			func(int) int { return 1 },
+			func(int, int) (string, int) { return "", 1 },
+			func(int, int, int) SearchEntryMeta { return SearchEntryMeta{HasChildren: true} },
+			key,
+			func(int, int, int, PathStep) (int, bool) {
+				visits++
+				return 0, visits < 4
+			},
+		)
+		if visits != 1 {
+			t.Errorf("cycle revisited %d times", visits)
+		}
+	}
+}
+
+func searchUnicode(s *SearchScratch) []FilteredGroup {
+	return FilterGroups(s, "Δέ",
+		func(int) int { return 1 },
+		func(int, int) (string, int) { return "", 100 },
+		func(int, int, int) SearchEntryMeta {
+			return SearchEntryMeta{Label: "École", Value: "Übung", Description: "Δέλτα"}
+		}, nil, nil,
+	)
+}
+
+func TestUnicodeSearchAllocations(t *testing.T) {
+	var s SearchScratch
+	if groups := searchUnicode(&s); len(groups) != 1 || groups[0].Count != 100 {
+		t.Fatal(groups)
+	}
+	if n := testing.AllocsPerRun(10, func() { searchUnicode(&s) }); n > 6 {
+		t.Errorf("Unicode search allocated %.0f times", n)
+	}
+}
+
+func BenchmarkUnicodeSearch(b *testing.B) {
+	var s SearchScratch
+	for b.Loop() {
+		searchUnicode(&s)
 	}
 }

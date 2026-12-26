@@ -2,11 +2,13 @@ package markdown
 
 import (
 	"math"
+	"sort"
 	"strconv"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
@@ -122,7 +124,8 @@ func (st *FocusRailState) Range() (top, height float32, ok bool) {
 // native .Disabled(...) on the returned ui.Element, and configure reduced
 // motion via ui/motion.
 type FocusRailOptions struct {
-	// Height sets a fixed bounded scroll viewport height in DIPs. Zero flows with content.
+	// Height sets the scroll viewport height in DIPs. At zero, the content
+	// determines the height and the rail does not track an outer scroll view.
 	Height float32
 }
 
@@ -131,6 +134,7 @@ type FocusRailOptions struct {
 // remain visible in the flow but are skipped by the margin indicator.
 type FocusRailScope struct {
 	state    *FocusRailState
+	alive    *bool
 	onChange func()
 	nextOrd  int
 	liveKeys map[string]struct{}
@@ -168,7 +172,7 @@ func (sc *FocusRailScope) Track(key any, content func()) ui.Element {
 		ui.OnCleanup(releaseKey)
 	}
 	box := ui.Column().Key(elemKey).Style(s.Width(s.Fill), s.MinWidth(0))
-	if sc != nil && sc.state != nil {
+	if sc != nil && sc.state != nil && (sc.alive == nil || *sc.alive) {
 		ord := sc.nextOrd
 		sc.nextOrd++
 		sc.state.rail.registerElement(box, ord, sc.onChange)
@@ -177,6 +181,26 @@ func (sc *FocusRailScope) Track(key any, content func()) ui.Element {
 		box.Children(content)
 	}
 	return box
+}
+
+// Keyed rows can move without resizing or repainting their own children.
+// Compare only the viewport and its neighbors when the standalone body paints.
+func (f *focusRailState) tracksMoved(root ui.Rect, y, height float32) bool {
+	if !f.tracking || f.markersDirty {
+		return false
+	}
+	rows := f.sortedMarkers
+	start := sort.Search(len(rows), func(i int) bool { return rows[i].top >= y })
+	for _, m := range rows[max(0, start-1):] {
+		if math.Abs(float64(m.el.Bounds().Y-root.Y-m.top)) > 0.01 {
+			f.markersDirty = true
+			return true
+		}
+		if m.top >= y+height {
+			break
+		}
+	}
+	return false
 }
 
 // FocusRail renders a container with an optional leading margin rail that
@@ -195,7 +219,7 @@ func FocusRail(state *FocusRailState, o FocusRailOptions, content func(sc *Focus
 	dis := watchDisabled(frame)
 	dirReader := mount.WatchDirection(c, frame)
 	reducedReader := motion.Reduced()
-	inView := frame.InView(ui.InViewOptions{})
+	availability := overlay.TrackAvailability(frame, dis.eff, nil)
 
 	alive := true
 	scroll := st.Scroll()
@@ -204,12 +228,11 @@ func FocusRail(state *FocusRailState, o FocusRailOptions, content func(sc *Focus
 	disabledSig := st.disabledSignal()
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
-	seenInView := false
 
 	mount.Bind(st, func(s *FocusRailState) { s.Reset() })
 	if st.activeCleanup != nil {
-		st.rail.postGen++
-		st.rail.dirtyPost = false
+		st.activeCleanup()
+		st.rail.retire(nil, nil)
 	}
 
 	var (
@@ -229,7 +252,7 @@ func FocusRail(state *FocusRailState, o FocusRailOptions, content func(sc *Focus
 		if reducedReader.Peek() || c.Instant() || winHidden.Peek() || !winActive.Peek() || dis.peek() {
 			return true
 		}
-		if seenInView && !inView.Peek() {
+		if a := availability.Peek(); !a.BeforeLayout && !a.InView {
 			return true
 		}
 		return false
@@ -285,7 +308,7 @@ func FocusRail(state *FocusRailState, o FocusRailOptions, content func(sc *Focus
 	st.activeCleanup = detach
 	ui.OnCleanup(detach)
 
-	scope := &FocusRailScope{state: st, onChange: scheduleSync}
+	scope := &FocusRailScope{state: st, alive: &alive, onChange: scheduleSync}
 
 	buildBody := func() {
 		bodyEl = ui.Column().Style(
@@ -308,7 +331,8 @@ func FocusRail(state *FocusRailState, o FocusRailOptions, content func(sc *Focus
 			}
 			r := bodyEl.Bounds()
 			sy, my, vh := normalizeRailScroll(scroll, viewportEl, height)
-			if !hasSnap || r != lastRoot || sy != lastScrollY || my != lastMaxY || math.Abs(float64(vh-lastVpH)) > 0.5 || st.rail.geometryDrifted(r) {
+			moved := st.rail.tracksMoved(r, sy, vh)
+			if moved || !hasSnap || r != lastRoot || sy != lastScrollY || my != lastMaxY || math.Abs(float64(vh-lastVpH)) > 0.5 || st.rail.geometryDirty {
 				scheduleSync()
 			}
 		})
@@ -366,10 +390,11 @@ func FocusRail(state *FocusRailState, o FocusRailOptions, content func(sc *Focus
 		maxY     float32
 	}
 	readers.WatchAny(func() any {
-		iv := inView.Get()
-		if iv {
-			seenInView = true
+		a := availability.Get()
+		if disabledSig.Get() || a.Hidden {
+			return railWatchSnap{hidden: a.Hidden}
 		}
+		iv := a.BeforeLayout || a.InView
 		return railWatchSnap{
 			enabled:  !disabledSig.Get(),
 			hidden:   winHidden.Get(),
@@ -387,12 +412,12 @@ func FocusRail(state *FocusRailState, o FocusRailOptions, content func(sc *Focus
 		next := nextRaw.(railWatchSnap)
 		if !next.enabled || next.hidden {
 			st.rail.disable(blockSig, rangeSig)
-			if !next.hidden && !(seenInView && !next.inView) && st.rail.overlayEl.Valid() {
+			if !next.hidden && next.inView && st.rail.overlayEl.Valid() {
 				st.rail.overlayEl.Repaint()
 			}
 			return
 		}
-		if next.reduced || !next.active || next.disabled || (seenInView && !next.inView) {
+		if next.reduced || !next.active || next.disabled || (!next.inView) {
 			st.rail.snapIfStopped(blockSig, rangeSig)
 		}
 		syncNow()

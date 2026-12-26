@@ -173,7 +173,7 @@ func TestReadingValueInkFallbacks(t *testing.T) {
 			})
 		})
 	}, testkit.WithSize(480, 210))
-	for _, ink := range []s.Color{s.Transparent, {}, accent} {
+	for _, ink := range []s.Color{s.Transparent, {}, s.RGBA(244, 55, 80, 0), accent} {
 		color.Set(ink)
 		h.SettleFrames(3)
 		wantInline, wantStacked := primary, tertiary
@@ -186,6 +186,16 @@ func TestReadingValueInkFallbacks(t *testing.T) {
 		if !h.AreaHasColor(h.MustFind("88%"), wantStacked, 6) {
 			t.Errorf("stacked row with %v lost its ink", ink)
 		}
+	}
+
+	darkAccent := theme.Resolve(theme.AppearanceDark, false).Status.Warning.Text
+	color.Set(s.LightDark(s.Transparent, darkAccent))
+	h.SettleFrames(3)
+	if !h.AreaHasColor(h.MustFind("88 GB"), primary, 5) {
+		t.Errorf("inline row with LightDark(Transparent, dark) lost its light fallback ink")
+	}
+	if !h.AreaHasColor(h.MustFind("88%"), tertiary, 6) {
+		t.Errorf("stacked row with LightDark(Transparent, dark) lost its light fallback ink")
 	}
 }
 

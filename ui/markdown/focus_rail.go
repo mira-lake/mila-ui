@@ -66,26 +66,27 @@ type focusBlockMarker struct {
 	order    int
 	start    int
 	hasStart bool
+	top      float32
 	el       ui.Element
 }
 
 type focusRailState struct {
-	markers       map[uint64]*focusBlockMarker
-	sortedMarkers []*focusBlockMarker
-	markersDirty  bool
-	allHasStart   bool
-	nextMarkerID  uint64
-	measured      []FocusBlock
-	active        FocusBlock
-	hasActive     bool
-	animTop       float64
-	animBottom    float64
-	goalTop       float64
-	goalBottom    float64
-	initialized   bool
-	animating     bool
-	stamp         time.Time
-	tracking      bool
+	markers                              map[uint64]*focusBlockMarker
+	sortedMarkers                        []*focusBlockMarker
+	markersDirty, geometryDirty, overlap bool
+	measuredW, measuredH                 float32
+	nextMarkerID                         uint64
+	measured                             []FocusBlock
+	active                               FocusBlock
+	hasActive                            bool
+	animTop                              float64
+	animBottom                           float64
+	goalTop                              float64
+	goalBottom                           float64
+	initialized                          bool
+	animating                            bool
+	stamp                                time.Time
+	tracking                             bool
 
 	loop      *ui.FrameLoop
 	overlayEl ui.Element
@@ -158,6 +159,7 @@ func (f *focusRailState) bindLoop(
 		if f.overlayEl.Valid() {
 			f.overlayEl.Repaint()
 		}
+		f.publishSignals(blockSig, rangeSig)
 		return true
 	})
 	loop.Stop()
@@ -205,7 +207,6 @@ func (f *focusRailState) retire(blockSig *ui.Signal[*focusBlockSnap], rangeSig *
 	f.markers = nil
 	f.sortedMarkers = nil
 	f.markersDirty = false
-	f.allHasStart = false
 	f.overlayEl = ui.Element{}
 	if f.loop != nil {
 		f.loop.Stop()
@@ -265,23 +266,7 @@ func (f *focusRailState) registerMarkdownBlock(d *parser.Document, i int, onChan
 		hasStart: true,
 		el:       markerEl,
 	}
-	if f.markers == nil {
-		f.markers = make(map[uint64]*focusBlockMarker)
-	}
-	f.markers[id] = m
-	f.markersDirty = true
-	if onChange != nil {
-		onChange()
-	}
-	ui.OnCleanup(func() {
-		if _, ok := f.markers[id]; ok {
-			delete(f.markers, id)
-			f.markersDirty = true
-			if onChange != nil {
-				onChange()
-			}
-		}
-	})
+	f.addMarker(m, onChange)
 }
 
 func (f *focusRailState) registerElement(el ui.Element, order int, onChange func()) {
@@ -292,10 +277,25 @@ func (f *focusRailState) registerElement(el ui.Element, order int, onChange func
 		order: order,
 		el:    el,
 	}
+	f.addMarker(m, onChange)
+}
+
+func (f *focusRailState) addMarker(m *focusBlockMarker, onChange func()) {
+	id := m.id
 	if f.markers == nil {
 		f.markers = make(map[uint64]*focusBlockMarker)
 	}
 	f.markers[id] = m
+	size := m.el.Size()
+	ui.Watch(size.Get, func(next, prev ui.Size) {
+		if prev != (ui.Size{}) && next != prev && f.markers[id] == m {
+			f.geometryDirty = true
+			f.markersDirty = true
+			if onChange != nil {
+				onChange()
+			}
+		}
+	})
 	f.markersDirty = true
 	if onChange != nil {
 		onChange()
@@ -303,6 +303,8 @@ func (f *focusRailState) registerElement(el ui.Element, order int, onChange func
 	ui.OnCleanup(func() {
 		if _, ok := f.markers[id]; ok {
 			delete(f.markers, id)
+			clear(f.sortedMarkers)
+			f.sortedMarkers = f.sortedMarkers[:0]
 			f.markersDirty = true
 			if onChange != nil {
 				onChange()
@@ -312,41 +314,17 @@ func (f *focusRailState) registerElement(el ui.Element, order int, onChange func
 }
 
 func (f *focusRailState) ensureSortedMarkers() []*focusBlockMarker {
-	if !f.markersDirty && f.allHasStart {
+	if !f.markersDirty {
 		return f.sortedMarkers
-	}
-	if !f.markersDirty && !f.allHasStart {
-		// Standalone FocusRail elements may move vertically without mounting/unmounting.
-		// Verify monotonic Y order in O(N) before paying for a sort.
-		inOrder := true
-		prevY := float32(-math.MaxFloat32)
-		for _, m := range f.sortedMarkers {
-			if m == nil || !m.el.Valid() {
-				inOrder = false
-				break
-			}
-			y := m.el.Bounds().Y
-			if y < prevY {
-				inOrder = false
-				break
-			}
-			prevY = y
-		}
-		if inOrder {
-			return f.sortedMarkers
-		}
 	}
 	if cap(f.sortedMarkers) < len(f.markers) {
 		f.sortedMarkers = make([]*focusBlockMarker, 0, len(f.markers))
 	} else {
+		clear(f.sortedMarkers)
 		f.sortedMarkers = f.sortedMarkers[:0]
 	}
-	allStart := true
 	for _, m := range f.markers {
 		if m != nil && m.el.Valid() {
-			if !m.hasStart {
-				allStart = false
-			}
 			f.sortedMarkers = append(f.sortedMarkers, m)
 		}
 	}
@@ -367,12 +345,16 @@ func (f *focusRailState) ensureSortedMarkers() []*focusBlockMarker {
 		}
 		return a.id < b.id
 	})
-	f.allHasStart = allStart
 	f.markersDirty = false
 	return f.sortedMarkers
 }
 
 func (f *focusRailState) measure(root ui.Rect) bool {
+	if !f.geometryDirty && !f.markersDirty && len(f.measured) > 0 && root.W == f.measuredW && root.H == f.measuredH {
+		return true
+	}
+	f.measuredW, f.measuredH = root.W, root.H
+	f.geometryDirty, f.overlap = false, false
 	f.measured = f.measured[:0]
 	if !f.tracking || !isFiniteRect(root) || root.H <= 0 || len(f.markers) == 0 {
 		return false
@@ -383,13 +365,17 @@ func (f *focusRailState) measure(root ui.Rect) bool {
 			continue
 		}
 		mb := m.el.Bounds()
-		if !isFiniteRect(mb) || mb.H <= 0 {
+		if !isFiniteRect(mb) {
 			continue
 		}
 		top := mb.Y - root.Y
+		m.top = top
 		bottom := top + mb.H
 		if !uimath.IsFinite(top) || !uimath.IsFinite(bottom) || bottom <= top {
 			continue
+		}
+		if n := len(f.measured); n > 0 && f.measured[n-1].Bottom > top {
+			f.overlap = true
 		}
 		f.measured = append(f.measured, FocusBlock{
 			Index:  len(f.measured),
@@ -398,35 +384,6 @@ func (f *focusRailState) measure(root ui.Rect) bool {
 		})
 	}
 	return len(f.measured) > 0
-}
-
-func (f *focusRailState) geometryDrifted(root ui.Rect) bool {
-	if !f.tracking || !isFiniteRect(root) || root.H <= 0 {
-		return false
-	}
-	sorted := f.ensureSortedMarkers()
-	idx := 0
-	for _, m := range sorted {
-		if !m.el.Valid() {
-			continue
-		}
-		mb := m.el.Bounds()
-		if !isFiniteRect(mb) || mb.H <= 0 {
-			continue
-		}
-		top := mb.Y - root.Y
-		bottom := top + mb.H
-		if !uimath.IsFinite(top) || !uimath.IsFinite(bottom) || bottom <= top {
-			continue
-		}
-		if idx >= len(f.measured) ||
-			math.Abs(float64(f.measured[idx].Top-top)) > 0.5 ||
-			math.Abs(float64(f.measured[idx].Bottom-bottom)) > 0.5 {
-			return true
-		}
-		idx++
-	}
-	return idx != len(f.measured)
 }
 
 func (f *focusRailState) selectBlock(scrollY, maxY, vpH float32) int {
@@ -445,7 +402,12 @@ func (f *focusRailState) selectBlock(scrollY, maxY, vpH float32) int {
 	if anchor >= blocks[n-1].Bottom {
 		return n - 1
 	}
-	for i, b := range blocks {
+	first := 0
+	if !f.overlap {
+		first = sort.Search(n, func(i int) bool { return blocks[i].Bottom >= anchor })
+	}
+	for i := first; i < n; i++ {
+		b := blocks[i]
 		if anchor >= b.Top && anchor <= b.Bottom {
 			return i
 		}

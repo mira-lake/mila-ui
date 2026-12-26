@@ -242,6 +242,7 @@ func TestSplitDragRollbackPreservesNewerHostWritesAndKeyboardCommits(t *testing.
 		}, func() { ui.Text("Main") }, func() { ui.Text("Side") }).Style(s.Size(800, 260))
 	}, testkit.WithSize(800, 260), testkit.WithMode(theme.AppearanceDark))
 
+	h.SetLocale("en")
 	divRect := func() ui.Rect {
 		r, ok := h.Find("Divider")
 		if !ok {

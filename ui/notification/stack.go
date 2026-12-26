@@ -8,6 +8,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -63,7 +64,7 @@ type NotificationViewportOptions struct {
 const (
 	collapsiblePeekStep  = float32(12)
 	collapsibleScaleStep = float32(0.045)
-	collapsibleStackGap  = float32(12)
+	stackGap             = float32(12)
 	viewportOuterGutter  = float32(2)
 	scrollShadowPadding  = float32(14)
 	compactCardWidth     = float32(180)
@@ -121,7 +122,7 @@ type viewportController struct {
 	viewportEl               ui.Element
 	tokens                   ui.Reader[*theme.Tokens]
 	reduced                  ui.Reader[bool]
-	winSize                  ui.Reader[ui.Size]
+	availability             *overlay.AvailabilityGate
 	compact                  *ui.Memo[bool]
 	expanded                 *ui.Memo[bool]
 	mountedSig               *ui.Signal[bool]
@@ -210,7 +211,7 @@ func (vp *viewportController) trackAction(card mountedCard, clock *notificationC
 		present
 		instant
 	)
-	hidden := vp.c.WindowHidden()
+
 	space := card.actionSpace
 	readers.WatchUint64(func() uint64 {
 		if !vp.mountedSig.Get() || !clock.active || clock.cardSeq != card.seq {
@@ -221,7 +222,7 @@ func (vp *viewportController) trackAction(card mountedCard, clock *notificationC
 			flags |= present
 		}
 		depth, _ := vp.cardDepthAndCount(card.seq)
-		if (depth > 0 && !vp.expanded.Get()) || vp.reduced.Get() || hidden.Get() {
+		if (depth > 0 && !vp.expanded.Get()) || vp.reduced.Get() || vp.availability.Get().Hidden {
 			flags |= instant
 		}
 		return flags
@@ -277,7 +278,9 @@ func (vp *viewportController) registerCard(parts ui.ToastParts, clock *notificat
 			Duration: theme.DurationNormal, Ease: ui.EaseOut,
 		})
 	}
-	cur := slices.Clone(vp.cardsSig.Peek())
+	cards := vp.cardsSig.Peek()
+	cur := make([]mountedCard, len(cards), len(cards)+1)
+	copy(cur, cards)
 	if oldIdx := slices.IndexFunc(cur, func(c mountedCard) bool { return c.id == id }); oldIdx >= 0 {
 		// Same-ID replacement while the previous row is still registered:
 		// swap in place and carry over any held space without counting as a close.
@@ -307,8 +310,11 @@ func (vp *viewportController) registerCard(parts ui.ToastParts, clock *notificat
 			delete(vp.recentHolds, id)
 			vp.undoRecentHold(cur, card, rec)
 		}
-		cur = append(cur, card)
-		sort.SliceStable(cur, func(i, j int) bool { return cur[i].orderSeq < cur[j].orderSeq })
+		i := len(cur)
+		for i > 0 && cur[i-1].orderSeq > orderSeq {
+			i--
+		}
+		cur = slices.Insert(cur, i, card)
 	}
 	vp.pruneFirstSeen(cur)
 	if vp.shrinking != nil {
@@ -318,7 +324,9 @@ func (vp *viewportController) registerCard(parts ui.ToastParts, clock *notificat
 	return card
 }
 
-func (vp *viewportController) unregisterCard(seq uint64) {
+func (vp *viewportController) cleanupCard(seq uint64) { vp.removeCard(seq, vp.cardHasExit[seq]) }
+
+func (vp *viewportController) removeCard(seq uint64, quiet bool) {
 	if vp == nil || vp.unmounted {
 		return
 	}
@@ -362,14 +370,14 @@ func (vp *viewportController) unregisterCard(seq uint64) {
 	deferReflow := wasHovered && !vp.keyboardClosing
 	absorbed := false
 
-	if vp.keyboardClosing {
+	if !quiet && vp.keyboardClosing {
 		vp.collapseHeldSpaces(next)
 	}
 
-	if vp.stack == StackExpanded || wasExpanded {
+	if !quiet && (vp.stack == StackExpanded || wasExpanded) {
 		delta := removedHold
 		if removedHeight > 0 {
-			delta += removedHeight + collapsibleStackGap
+			delta += removedHeight + stackGap
 		}
 		if delta > 0 {
 			if neighborIdx, ok := vp.reflowNeighborIndex(idx, len(cur)); ok {
@@ -384,7 +392,7 @@ func (vp *viewportController) unregisterCard(seq uint64) {
 						paintutil.Snap(neighbor.holdSpace, total)
 						neighbor.sliding.Set(false)
 						absorbed = true
-					} else if !vp.reduced.Peek() && !vp.c.WindowHidden().Peek() {
+					} else if !vp.reduced.Peek() && !vp.availability.Peek().Hidden {
 						paintutil.Snap(neighbor.holdSpace, total)
 						neighbor.sliding.Set(true)
 						neighbor.holdSpace.Animate(0, reflowMoveAnimation)
@@ -414,7 +422,7 @@ func (vp *viewportController) unregisterCard(seq uint64) {
 		})
 	}
 
-	if vp.shrinking != nil && vp.stack == StackExpanded {
+	if !quiet && vp.shrinking != nil && vp.stack == StackExpanded {
 		vp.shrinking.Set(!absorbed && !vp.reduced.Peek())
 	}
 	vp.cardsSig.Set(next)
@@ -445,6 +453,18 @@ func (vp *viewportController) isCardMounted(id string) bool {
 	return slices.ContainsFunc(vp.cardsSig.Peek(), func(c mountedCard) bool { return c.id == id })
 }
 
+func (vp *viewportController) enterHover() {
+	vp.pendingRemovalHoverFlush = false
+	vp.hoverFlushGen++
+	vp.freezeHeldSpaces()
+	if !vp.hoveredSig.Peek() {
+		vp.hoveredSig.Set(true)
+		if vp.state != nil {
+			vp.state.syncTimers()
+		}
+	}
+}
+
 func (vp *viewportController) setCardHover(seq uint64, in bool) {
 	if vp == nil || vp.unmounted {
 		return
@@ -457,15 +477,7 @@ func (vp *viewportController) setCardHover(seq uint64, in bool) {
 			vp.cardHovered = make(map[uint64]bool, 4)
 		}
 		vp.cardHovered[seq] = true
-		vp.pendingRemovalHoverFlush = false
-		vp.hoverFlushGen++
-		vp.freezeHeldSpaces()
-		if !vp.hoveredSig.Peek() {
-			vp.hoveredSig.Set(true)
-		}
-		if vp.state != nil {
-			vp.state.syncTimers()
-		}
+		vp.enterHover()
 		return
 	}
 	if !vp.cardHovered[seq] {
@@ -481,15 +493,7 @@ func (vp *viewportController) setGapHover(in bool) {
 	}
 	if in {
 		vp.gapHovered = true
-		vp.pendingRemovalHoverFlush = false
-		vp.hoverFlushGen++
-		vp.freezeHeldSpaces()
-		if !vp.hoveredSig.Peek() {
-			vp.hoveredSig.Set(true)
-		}
-		if vp.state != nil {
-			vp.state.syncTimers()
-		}
+		vp.enterHover()
 		return
 	}
 	if !vp.gapHovered {
@@ -546,11 +550,37 @@ func viewportMaxHeight(winH float32, margin NotificationInsets) float32 {
 	return max(0, winH-2*viewportOuterGutter-margin.Top-margin.Bottom)
 }
 
+// ToastViewportBase disposes the previous native layer synchronously.
+// Its cleanup needs the incoming owner only during this handoff.
+// View construction is confined to the UI thread. Restore the enclosing
+// installation if a callback builds another window.
+var installing *ui.Context
+
+func (vp *viewportController) releaseLayer(c *ui.Context) {
+	st := vp.state
+	if installing == c {
+		// A same-state remount has already bound its new controller.
+		if st.vp == nil || st.vp == vp {
+			st.DismissAll()
+		}
+		return
+	}
+	// A native viewport will use its own copy of each notice.
+	for _, cl := range st.clocks {
+		if cl.nativeDirty {
+			cl.nativeDirty = false
+			c.AddToast(st.nativeToast(cl, *cl.noticeSig.Peek()))
+		}
+	}
+}
+
 // Viewport styles the window's one native toast viewport with the
 // selected stack presentation, placement and optional margin offsets.
 // Call once in the window's root view, outside conditional pages. It does not
 // steal focus or block the rest of the window. A nil state still renders native
 // toasts without host-managed timers or focus tracking.
+// Reusing a native toast ID in the same frame or while all three slots
+// stay occupied may preserve the previous toast's stack position.
 func Viewport(st *State, o NotificationViewportOptions) ui.Element {
 	c := ui.Current()
 	// The native toast layer has its own owner. Keep its bindings on the
@@ -567,7 +597,6 @@ func Viewport(st *State, o NotificationViewportOptions) ui.Element {
 		c:            c,
 		tokens:       tokens,
 		reduced:      reduced,
-		winSize:      winSize,
 		mountedSig:   ui.NewSignal(true).OwnedWrite(),
 		hoveredSig:   ui.NewSignal(false).OwnedWrite(),
 		shrinking:    ui.NewSignal(false).OwnedWrite(),
@@ -578,6 +607,9 @@ func Viewport(st *State, o NotificationViewportOptions) ui.Element {
 		margin:       margin,
 	}
 
+	previous := installing
+	installing = c
+	defer func() { installing = previous }()
 	if st != nil {
 		st.setContext(c)
 		st.vp = vp
@@ -588,6 +620,15 @@ func Viewport(st *State, o NotificationViewportOptions) ui.Element {
 	ui.ToastViewportBase(func(v ui.Element) {
 		viewportEl = v
 		vp.viewportEl = v
+		vp.availability = overlay.TrackAvailability(v, nil, nil)
+		if st != nil {
+			ui.OnCleanup(func() { vp.releaseLayer(c) })
+			readers.WatchBool(func() bool { return vp.availability.Get().Hidden }, func(hidden, _ bool) {
+				if vp.unmounted && st.vp == nil {
+					st.accountUnmounted(c.Now(), hidden)
+				}
+			})
+		}
 
 		vp.compact = ui.NewMemo(func() bool {
 			w := viewportWidth(winSize.Get().Width, vp.margin)
@@ -621,13 +662,27 @@ func Viewport(st *State, o NotificationViewportOptions) ui.Element {
 			}
 		})
 		ui.AfterFrame(func() {
-			if vp.unmounted || !vp.pendingRemovalHoverFlush {
+			if vp.unmounted {
+				return
+			}
+			// With fewer than three rows no native toast can be waiting offscreen.
+			// Forget closed IDs only once replacements in this batch have mounted.
+			if cards := vp.cardsSig.Peek(); len(cards) < notificationLimit && len(vp.firstSeen) > len(cards) {
+				for id := range vp.firstSeen {
+					if !vp.isCardMounted(id) {
+						vp.forgetSeq(id)
+					}
+				}
+			}
+			if !vp.pendingRemovalHoverFlush {
 				return
 			}
 			vp.pendingRemovalHoverFlush = false
 			vp.scheduleHoverFlush()
 		})
 
+		position := &ui.Transition{Position: true, Animation: collapsibleStackSpring}
+		shrink := &ui.Transition{Height: true, Animation: ui.Animation{Duration: theme.DurationNormal, Ease: ui.EaseIn}}
 		v.Style(s.Dynamic(func() s.Attr {
 			sz := winSize.Get()
 			bottom := vp.placement == BottomEnd
@@ -676,7 +731,7 @@ func Viewport(st *State, o NotificationViewportOptions) ui.Element {
 				revAttr = s.Reverse(!bottom)
 				if exp {
 					padAttr = s.Padding(scrollShadowPadding)
-					gapAttr = s.Gap(collapsibleStackGap)
+					gapAttr = s.Gap(stackGap)
 				} else {
 					peekSpace := float32(n-1) * collapsiblePeekStep
 					gapAttr = s.Gap(0)
@@ -687,22 +742,16 @@ func Viewport(st *State, o NotificationViewportOptions) ui.Element {
 					}
 				}
 				if bottom && !red && !vp.movingLayout() {
-					animAttr = ui.Animate(&ui.Transition{
-						Position:  true,
-						Animation: collapsibleStackSpring,
-					})
+					animAttr = ui.Animate(position)
 				}
 			} else {
 				padAttr = s.Padding(scrollShadowPadding)
-				gapAttr = s.Gap(12)
+				gapAttr = s.Gap(stackGap)
 				revAttr = s.Reverse(false)
 				// Ease-in height keeps the scroll clip ahead of ease-out reflow and
 				// exiting cards while a notice leaves, without clipping arriving cards.
 				if !red && vp.shrinking.Get() && !vp.movingHold() {
-					animAttr = ui.Animate(&ui.Transition{
-						Height:    true,
-						Animation: ui.Animation{Duration: theme.DurationNormal, Ease: ui.EaseIn},
-					})
+					animAttr = ui.Animate(shrink)
 				}
 			}
 
@@ -745,6 +794,12 @@ func Viewport(st *State, o NotificationViewportOptions) ui.Element {
 		}
 		card := vp.registerCard(parts, clock)
 		ui.OnCleanup(func() {
+			// Native rows can leave the visible three without a dismissal.
+			// Only explicit dismissals should hold their place under the pointer.
+			if (clock == nil && vp.hoveredSig.Peek()) || (clock != nil && clock.evicted) {
+				vp.removeCard(card.seq, true)
+				return
+			}
 			vp.cleanupCard(card.seq)
 		})
 		notificationCard(c, vp, curState, parts, clock, card)
@@ -754,30 +809,23 @@ func Viewport(st *State, o NotificationViewportOptions) ui.Element {
 		// Reconcile any elapsed time from a previous unmount once mounted.
 		c.Post(func() {
 			if !vp.unmounted && vp.state == st {
-				st.reconcileAfterMount()
+				st.syncTimers()
 			}
 		})
 	}
 
-	// Keep managed countdown timers synced with hover, focus, cards, and window state.
-	winHidden := c.WindowHidden()
-	winActive := c.WindowActive()
+	// Keep managed countdown timers synced with focus, cards, and window state.
 	readers.WatchUint64(func() uint64 {
 		var bits uint64
-		if vp.mountedSig.Get() {
+		available := vp.availability.Get()
+		if available.Hidden {
 			bits |= 1 << 0
 		}
-		if vp.hoveredSig.Get() {
+		if !available.Inactive {
 			bits |= 1 << 1
 		}
-		if winHidden.Get() {
-			bits |= 1 << 2
-		}
-		if winActive.Get() {
-			bits |= 1 << 3
-		}
 		if viewportEl.Valid() && viewportEl.FocusWithin() {
-			bits |= 1 << 4
+			bits |= 1 << 2
 		}
 		return bits | (uint64(len(vp.cardsSig.Get())) << 8)
 	}, func(_, _ uint64) {
@@ -808,7 +856,7 @@ func Viewport(st *State, o NotificationViewportOptions) ui.Element {
 		vp.holdBatchGen++
 		vp.hoveredSig.Set(false)
 		if vp.state != nil && vp.state.vp == vp {
-			vp.state.pauseAllForUnmount()
+			vp.state.detachTimers()
 			vp.state.vp = nil
 		}
 		vp.viewportEl = ui.Element{}

@@ -20,7 +20,8 @@ var busyShieldStyle = s.Of(
 // without installing a reactive el.Disabled binding. locked controls the input
 // shield, focus removal, TabStop suppression, key suppression, and release
 // guard; busy controls el.Busy when non-nil. When both are nil, zero bindings
-// are installed.
+// are installed. Pass a tabStop policy to restore keyboard traversal
+// on unlock. A nil policy leaves Tab disabled after a lock.
 func BindLockout(el ui.Element, locked, busy, tabStop prop.Bool, keys ...ui.Key) {
 	if !el.Valid() {
 		return
@@ -278,7 +279,9 @@ func RestoreDisclosureFocus(open *ui.Signal[bool], body, trigger ui.Element, dis
 			return
 		}
 		if prev && !next {
-			inBody := hadFocus || (body.Valid() && ui.Untrack(body.FocusWithin))
+			c := ui.Current()
+			lostFocus := hadFocus && !c.FocusInOverlay() && !ui.Untrack(c.Root().FocusWithin)
+			inBody := body.Valid() && ui.Untrack(body.FocusWithin) || lostFocus
 			hadFocus = false
 			if !inBody || !trigger.Valid() {
 				return

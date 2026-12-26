@@ -208,7 +208,7 @@ func TestStatusIndicatorMotionNeverCompletesTheHostTask(t *testing.T) {
 	tt.Advance(200 * time.Millisecond)
 	stateSig.Set(statusui.Done)
 	mountedSig.Set(true)
-	tt.Frame()
+	tt.SettleFrames(2)
 	if tt.FrameRequested() || tt.Animating() || !bytes.Equal(completed, tt.Image().Pix) {
 		t.Fatal("remounting an already completed task replayed the reveal")
 	}

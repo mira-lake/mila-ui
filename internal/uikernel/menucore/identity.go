@@ -3,8 +3,8 @@ package menucore
 import "github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 
 // IdentityKey uniquely identifies a menu group, entry, footer action, or row
-// action by caller ID and 1-based duplicate occurrence so live lookups remain
-// stable across in-place reorders and distinguish duplicate or empty IDs.
+// action by caller ID and 1-based duplicate occurrence within its scope. Unique IDs survive
+// reorders. Duplicate or empty IDs require stable relative occurrence order.
 type IdentityKey = kernelbase.IdentityKey
 
 // OccurrenceTracker assigns 1-based IdentityKeys in O(1) amortized time.
@@ -14,7 +14,9 @@ type IdentityKey = kernelbase.IdentityKey
 type OccurrenceTracker = kernelbase.OccurrenceTracker
 
 // GroupList provides read-only indexed access to one menu level's groups and
-// nested submenu groups without copying host slices.
+// nested submenu groups without copying host slices. SliceKey must be stable
+// and comparable (typically a pointer to the first group). Cyclic lists
+// require non-nil keys.
 type GroupList interface {
 	GroupCount() int
 	GroupID(gi int) string
@@ -23,6 +25,12 @@ type GroupList interface {
 	EntryDisabled(gi, ii int) bool
 	EntryChildren(gi, ii int) GroupList
 	SliceKey() any
+}
+
+// Slices with the same first element can expose different children.
+type listKey struct {
+	head  any
+	count int
 }
 
 // PathStep addresses one entry inside one group at a single menu level by
@@ -95,7 +103,8 @@ func findSectionActionIndex(list ActionList, section int, key IdentityKey) int {
 }
 
 // PrependEntryPath prepends ancestorSteps from the menu root onto path. When
-// ancestorSteps is empty, path is returned unchanged with zero allocations.
+// ancestorSteps is empty, path is returned unchanged and shares Deep. Use CloneEntryPath to
+// keep a path that SearchScratch lends beyond the next search.
 func PrependEntryPath(ancestorSteps []PathStep, path EntryPath) EntryPath {
 	if len(ancestorSteps) == 0 {
 		return path
@@ -105,6 +114,20 @@ func PrependEntryPath(ancestorSteps []PathStep, path EntryPath) EntryPath {
 	deep = append(deep, path.Root)
 	deep = append(deep, path.Deep...)
 	return EntryPath{Root: ancestorSteps[0], Deep: deep}
+}
+
+func resolveStep(gs GroupList, step PathStep) (int, int) {
+	gi := FindOccurrenceIndex(gs.GroupCount(), step.Group, gs.GroupID)
+	if gi < 0 {
+		return -1, -1
+	}
+	ii := FindOccurrenceIndex(gs.EntryCount(gi), step.Entry, func(i int) string {
+		return gs.EntryID(gi, i)
+	})
+	if ii < 0 {
+		return -1, -1
+	}
+	return gi, ii
 }
 
 // ResolveGroupPath walks ancestorSteps from root groups through live Children
@@ -117,13 +140,7 @@ func ResolveGroupPath(groups GroupList, ancestorSteps []PathStep, targetGroup Id
 	}
 	curGroups := groups
 	for _, step := range ancestorSteps {
-		gi := FindOccurrenceIndex(curGroups.GroupCount(), step.Group, curGroups.GroupID)
-		if gi < 0 {
-			return nil, -1
-		}
-		ii := FindOccurrenceIndex(curGroups.EntryCount(gi), step.Entry, func(i int) string {
-			return curGroups.EntryID(gi, i)
-		})
+		gi, ii := resolveStep(curGroups, step)
 		if ii < 0 || curGroups.EntryDisabled(gi, ii) {
 			return nil, -1
 		}
@@ -159,19 +176,6 @@ func AppendActionPath(parent []ActionStep, step ActionStep) ActionPath {
 func ResolveEntryPath(groups GroupList, path EntryPath) (level GroupList, groupIdx, entryIdx int, ancestorDisabled bool) {
 	if groups == nil {
 		return nil, -1, -1, false
-	}
-	resolveStep := func(gs GroupList, step PathStep) (int, int) {
-		gi := FindOccurrenceIndex(gs.GroupCount(), step.Group, gs.GroupID)
-		if gi < 0 {
-			return -1, -1
-		}
-		ii := FindOccurrenceIndex(gs.EntryCount(gi), step.Entry, func(i int) string {
-			return gs.EntryID(gi, i)
-		})
-		if ii < 0 {
-			return -1, -1
-		}
-		return gi, ii
 	}
 	cur := groups
 	gi, ii := resolveStep(cur, path.Root)
