@@ -8,20 +8,25 @@ import (
 
 // SpringParams defines the physical stiffness, damping, and rest precision of
 // a second-order damped harmonic oscillator with unit mass.
+// Stiffness values must lie in (0, 1e6] and Damping values in (0, 1e4]; values
+// outside these ranges fall back to the default opening spring preset.
 type SpringParams struct {
 	Stiffness float64
 	Damping   float64
 	Precision float64
 }
 
-var (
-	// OpenItemSpring produces an energetic liquid split with gentle overshoot.
-	OpenItemSpring = SpringParams{Stiffness: 340, Damping: 23.5, Precision: 0.0015}
-	// CloseItemSpring pulls droplets back cleanly without rebounding past center.
-	CloseItemSpring = SpringParams{Stiffness: 460, Damping: 38.0, Precision: 0.0015}
-	// TriggerSpring rotates the primary "+" glyph crisply into "x" and back.
-	TriggerSpring = SpringParams{Stiffness: 420, Damping: 29.0, Precision: 0.0015}
-)
+func openItemSpring() SpringParams {
+	return SpringParams{Stiffness: 340, Damping: 23.5, Precision: 0.0015}
+}
+
+func closeItemSpring() SpringParams {
+	return SpringParams{Stiffness: 460, Damping: 38.0, Precision: 0.0015}
+}
+
+func triggerSpring() SpringParams {
+	return SpringParams{Stiffness: 420, Damping: 29.0, Precision: 0.0015}
+}
 
 const (
 	// OpenStaggerSeconds is the per-item launch stagger when expanding.
@@ -29,7 +34,23 @@ const (
 	// CloseStaggerSeconds is the reverse per-item stagger when retracting.
 	CloseStaggerSeconds = 0.022
 	maxStepSeconds      = 0.1
+	maxSpringStiffness  = 1e6
+	maxSpringDamping    = 1e4
 )
+
+func sanitizeSpringParams(params SpringParams) SpringParams {
+	def := openItemSpring()
+	if !isFinite(params.Stiffness) || params.Stiffness <= 0 || params.Stiffness > maxSpringStiffness {
+		params.Stiffness = def.Stiffness
+	}
+	if !isFinite(params.Damping) || params.Damping <= 0 || params.Damping > maxSpringDamping {
+		params.Damping = def.Damping
+	}
+	if !isFinite(params.Precision) || params.Precision <= 0 {
+		params.Precision = def.Precision
+	}
+	return params
+}
 
 // SpringTrack stores the analytical motion state of a single scalar channel.
 type SpringTrack struct {
@@ -50,14 +71,12 @@ func (s *SpringTrack) SetTarget(target, delay float64, params SpringParams) {
 	if !isFinite(delay) || delay < 0 {
 		delay = 0
 	}
-	if !isFinite(params.Stiffness) || params.Stiffness <= 0 {
-		params = OpenItemSpring
+	params = sanitizeSpringParams(params)
+	if !isFinite(s.Value) {
+		s.Value = target
 	}
-	if !isFinite(params.Damping) || params.Damping <= 0 {
-		params.Damping = OpenItemSpring.Damping
-	}
-	if !isFinite(params.Precision) || params.Precision <= 0 {
-		params.Precision = OpenItemSpring.Precision
+	if !isFinite(s.Velocity) {
+		s.Velocity = 0
 	}
 	s.Target = target
 	s.Params = params
@@ -103,18 +122,19 @@ func (s *SpringTrack) Step(dt float64) bool {
 		dt -= s.DelayLeft
 		s.DelayLeft = 0
 	}
-
-	k := s.Params.Stiffness
-	c := s.Params.Damping
-	if !isFinite(k) || k <= 0 {
-		k = OpenItemSpring.Stiffness
-	}
-	if !isFinite(c) || c <= 0 {
-		c = OpenItemSpring.Damping
+	if !isFinite(s.Target) || !isFinite(s.Value) || !isFinite(s.Velocity) {
+		s.Snap(s.Target)
+		return false
 	}
 
-	x, v := solveSpring(s.Value-s.Target, s.Velocity, k, c, dt)
-	s.Value = s.Target + x
+	params := sanitizeSpringParams(s.Params)
+	x, v := solveSpring(s.Value-s.Target, s.Velocity, params.Stiffness, params.Damping, dt)
+	nextVal := s.Target + x
+	if !isFinite(nextVal) || !isFinite(v) {
+		s.Snap(s.Target)
+		return false
+	}
+	s.Value = nextVal
 	s.Velocity = v
 	if s.atRest() {
 		s.Value = s.Target
@@ -126,52 +146,61 @@ func (s *SpringTrack) Step(dt float64) bool {
 }
 
 func (s *SpringTrack) atRest() bool {
-	eps := s.Params.Precision
-	if !isFinite(eps) || eps <= 0 {
-		eps = OpenItemSpring.Precision
-	}
-	k := s.Params.Stiffness
-	if !isFinite(k) || k <= 0 {
-		k = OpenItemSpring.Stiffness
-	}
-	return math.Abs(s.Value-s.Target) <= eps && math.Abs(s.Velocity) <= eps*math.Sqrt(k)
+	params := sanitizeSpringParams(s.Params)
+	return math.Abs(s.Value-s.Target) <= params.Precision &&
+		math.Abs(s.Velocity) <= params.Precision*math.Sqrt(params.Stiffness)
 }
 
-// solveSpring solves x” + c*x' + k*x = 0 analytically for unit mass.
+// solveSpring solves x” + c*x' + k*x = 0 analytically for unit mass using
+// ratio-scaled discriminants to avoid intermediate squaring overflow.
 func solveSpring(x, v, k, c, dt float64) (float64, float64) {
 	if x == 0 && v == 0 {
 		return 0, 0
 	}
 	w := math.Sqrt(k)
 	a := c / 2
-	d := a*a - w*w
-	switch {
-	case math.Abs(d) < 1e-8*w*w:
-		b := v + a*x
-		decay := math.Exp(-a * dt)
-		return (x + b*dt) * decay, (v - a*b*dt) * decay
-	case d < 0:
-		f := math.Sqrt(-d)
-		sn, cs := math.Sincos(f * dt)
-		b := (v + a*x) / f
-		decay := math.Exp(-a * dt)
-		y := x*cs + b*sn
-		return y * decay, (f*(-x*sn+b*cs) - a*y) * decay
-	default:
-		f := math.Sqrt(d)
-		r1 := -w * w / (a + f)
-		r2 := -a - f
-		c1 := (v - r2*x) / (r1 - r2)
+	if a >= w {
+		q := w / a
+		disc := 1 - q*q
+		if disc < 1e-8 {
+			b := v + a*x
+			decay := math.Exp(-a * dt)
+			return (x + b*dt) * decay, (v - a*b*dt) * decay
+		}
+		s := math.Sqrt(disc)
+		r1 := -w * q / (1 + s)
+		r2 := -a * (1 + s)
+		c1 := (v/a + (1+s)*x) / (2 * s)
 		c2 := x - c1
 		e1 := math.Exp(r1 * dt)
 		e2 := math.Exp(r2 * dt)
-		return c1*e1 + c2*e2, c1*r1*e1 + c2*r2*e2
+		val := c1*e1 + c2*e2
+		vel := c1 * r1 * e1
+		if e2 != 0 {
+			vel += c2 * r2 * e2
+		}
+		return val, vel
 	}
+	q := a / w
+	disc := 1 - q*q
+	if disc < 1e-8 {
+		b := v + a*x
+		decay := math.Exp(-a * dt)
+		return (x + b*dt) * decay, (v - a*b*dt) * decay
+	}
+	f := w * math.Sqrt(disc)
+	sn, cs := math.Sincos(f * dt)
+	b := (v + a*x) / f
+	decay := math.Exp(-a * dt)
+	y := x*cs + b*sn
+	return y * decay, (f*(-x*sn+b*cs) - a*y) * decay
 }
 
 // ClusterMotion coordinates the trigger rotation track and staggered per-item
 // expansion/retraction tracks for one action cluster instance. Tracks are
-// preserved by stable item ID across insertions and reorders.
+// preserved by stable item ID across insertions and reorders. Because
+// ClusterMotion owns mutable slices, update each instance serially without
+// shallow copying.
 type ClusterMotion struct {
 	Initialized bool
 	Open        bool
@@ -185,16 +214,15 @@ type ClusterMotion struct {
 // true (for example under ReduceMotion or initial mount), all tracks snap
 // directly to their targets with zero animation.
 func (m *ClusterMotion) SyncIDs(open bool, ids []string, instant bool) {
+	if !m.Initialized || instant {
+		m.SnapIDs(open, ids)
+		return
+	}
+
 	count := len(ids)
 	target := 0.0
 	if open {
 		target = 1.0
-	}
-
-	if !m.Initialized {
-		m.Initialized = true
-		m.SnapIDs(open, ids)
-		return
 	}
 
 	if !kernelbase.StringsEqual(m.ItemIDs, ids) {
@@ -229,18 +257,31 @@ func (m *ClusterMotion) SyncIDs(open bool, ids []string, instant bool) {
 		m.Items = nextItems
 	}
 
-	if instant {
-		m.SnapIDs(open, ids)
-		return
-	}
-
 	if open == m.Open {
+		// When visible items shrink or reorder mid-flight, cap any inherited
+		// stagger delay to the current track index's maximum delay so surviving
+		// droplets do not stall behind dropped tail items.
+		for i := range m.Items {
+			if !m.Items[i].Moving || m.Items[i].DelayLeft <= 0 {
+				continue
+			}
+			var maxDelay float64
+			if m.Open {
+				maxDelay = float64(i) * OpenStaggerSeconds
+			} else {
+				maxDelay = float64(count-1-i) * CloseStaggerSeconds
+			}
+			if m.Items[i].DelayLeft > maxDelay {
+				m.Items[i].DelayLeft = maxDelay
+			}
+		}
 		return
 	}
 	m.Open = open
-	m.Trigger.SetTarget(target, 0, TriggerSpring)
+	m.Trigger.SetTarget(target, 0, triggerSpring())
 
 	if open {
+		openParams := openItemSpring()
 		for i := range m.Items {
 			// If reversing mid-retraction while still noticeably extended, omit
 			// launch delay so droplets respond immediately without freezing.
@@ -248,11 +289,12 @@ func (m *ClusterMotion) SyncIDs(open bool, ids []string, instant bool) {
 			if m.Items[i].Value > 0.08 {
 				delay = 0
 			}
-			m.Items[i].SetTarget(1, delay, OpenItemSpring)
+			m.Items[i].SetTarget(1, delay, openParams)
 		}
 		return
 	}
 
+	closeParams := closeItemSpring()
 	for i := range m.Items {
 		rev := count - 1 - i
 		delay := float64(rev) * CloseStaggerSeconds
@@ -260,12 +302,13 @@ func (m *ClusterMotion) SyncIDs(open bool, ids []string, instant bool) {
 		if m.Items[i].Value < 0.25 {
 			delay = 0
 		}
-		m.Items[i].SetTarget(0, delay, CloseItemSpring)
+		m.Items[i].SetTarget(0, delay, closeParams)
 	}
 }
 
 // SnapIDs immediately settles the trigger and every ID-keyed item onto open
-// without motion.
+// without motion. Settled tracks retain their prior Params until the next
+// animated SetTarget call overwrites them.
 func (m *ClusterMotion) SnapIDs(open bool, ids []string) {
 	count := len(ids)
 	target := 0.0
@@ -282,14 +325,16 @@ func (m *ClusterMotion) SnapIDs(open bool, ids []string) {
 	}
 	if cap(m.ItemIDs) < count {
 		m.ItemIDs = make([]string, count)
+		copy(m.ItemIDs, ids)
 	} else {
-		if count < cap(m.ItemIDs) {
-			clear(m.ItemIDs[count:cap(m.ItemIDs)])
-		}
+		prevCap := cap(m.ItemIDs)
 		m.ItemIDs = m.ItemIDs[:count]
+		copy(m.ItemIDs, ids)
+		if count < prevCap {
+			clear(m.ItemIDs[count:prevCap])
+		}
 	}
 	for i := range count {
-		m.ItemIDs[i] = ids[i]
 		m.Items[i].Snap(target)
 	}
 }

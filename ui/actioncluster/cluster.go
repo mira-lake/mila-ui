@@ -53,8 +53,8 @@ func mountCluster(open *ui.Signal[bool], items func() []Item, o Options) ui.Elem
 	}
 
 	look := ctrl.mountTrigger(c, o, transition.active)
-	ctrl.watchLifecycle(transition)
 	layout := newClusterLayout(ctrl, o)
+	ctrl.watchLifecycle(transition, layout)
 	ui.Show(transition.active, func() {
 		mountClusterOverlay(ctrl, transition, look, layout)
 	})
@@ -96,6 +96,7 @@ func eachClusterItem(list *ui.Memo[*preparedItems], row func(string)) {
 type clusterLifecycleSnap struct {
 	open       bool
 	items      *preparedItems
+	placed     int
 	reduced    bool
 	winHidden  bool
 	winActive  bool
@@ -113,7 +114,7 @@ type clusterTransition struct {
 	canvas               ui.Element
 }
 
-func (ctrl *clusterControl) watchLifecycle(tr *clusterTransition) {
+func (ctrl *clusterControl) watchLifecycle(tr *clusterTransition, layout *clusterLayout) {
 	c := ui.Current()
 	a := &ctrl.anchor
 	winHidden, winActive := c.WindowHidden(), c.WindowActive()
@@ -159,7 +160,7 @@ func (ctrl *clusterControl) watchLifecycle(tr *clusterTransition) {
 				}
 				ctrl.resetHover()
 				ctrl.st.returnFocus = false
-				ctrl.st.motion.SnapIDs(false, ctrl.items.Peek().ids)
+				ctrl.st.motion.SnapIDs(false, layout.placedIDsPeek())
 				tr.animating.Set(false)
 				tr.active.Set(false)
 			},
@@ -169,9 +170,17 @@ func (ctrl *clusterControl) watchLifecycle(tr *clusterTransition) {
 
 	readers.WatchAny(func() any {
 		_ = a.disabled.Get()
+		isOpen := ctrl.open.Get()
+		active := tr.active.Get()
+		items := ctrl.items.Get()
+		placed := 0
+		if isOpen || active {
+			placed = layout.snap.Get().placedCount()
+		}
 		return clusterLifecycleSnap{
-			open:       ctrl.open.Get(),
-			items:      ctrl.items.Get(),
+			open:       isOpen,
+			items:      items,
+			placed:     placed,
 			reduced:    tr.reduced.Get(),
 			winHidden:  winHidden.Get(),
 			winActive:  winActive.Get(),
@@ -240,7 +249,8 @@ func (ctrl *clusterControl) syncLifecycle(c *ui.Context, next clusterLifecycleSn
 	}
 
 	instant := next.reduced || !next.winActive || unavailable
-	st.syncMotion(isOpen, ctrl.items.Peek().ids, instant, c.Now())
+	visibleIDs := next.items.ids[:min(next.placed, len(next.items.ids))]
+	st.syncMotion(isOpen, visibleIDs, instant, c.Now())
 	st.stepTo(c.Now())
 	active := st.motion.Active() && st.lastAnchor.W > 0 && st.lastAnchor.H > 0
 	animating := active && st.motion.Animating()
@@ -256,7 +266,7 @@ func (ctrl *clusterControl) syncLifecycle(c *ui.Context, next clusterLifecycleSn
 			}
 			if st.focusFirst {
 				st.focusFirst = false
-				if idx := firstEnabledIndex(ctrl.items.Peek().items); idx >= 0 {
+				if idx := ctrl.firstSelectableIndex(ctrl.items.Peek().items); idx >= 0 {
 					ctrl.focusItemAt(idx)
 					return
 				}
@@ -268,7 +278,7 @@ func (ctrl *clusterControl) syncLifecycle(c *ui.Context, next clusterLifecycleSn
 					ctrl.closeBtn.Focus(ui.FocusOptions{PreventScroll: true})
 					return
 				}
-				if idx := firstEnabledIndex(ctrl.items.Peek().items); idx >= 0 {
+				if idx := ctrl.firstSelectableIndex(ctrl.items.Peek().items); idx >= 0 {
 					ctrl.focusItemAt(idx)
 				}
 			}
