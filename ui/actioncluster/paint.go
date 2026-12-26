@@ -124,6 +124,9 @@ func paintLiquidCluster(
 	customIcon, closeIcon *ui.SVG,
 	paintInFlight bool,
 ) {
+	if !isFiniteCircle(trigger) || trigger.R <= 0 {
+		return
+	}
 	scratch := pathPool.Get().(*ui.Path)
 	defer pathPool.Put(scratch)
 
@@ -278,16 +281,19 @@ func paintInFlightItems(
 }
 
 func paintTriggerGlyph(p *ui.Painter, scratch *ui.Path, cx, cy, iconSize float32, ink s.Color, progress float64, customIcon, closeIcon *ui.SVG) {
-	t := float32(progress)
-	if t < 0 {
-		t = 0
-	} else if t > 1 {
-		t = 1
+	t := float32(0)
+	if !math.IsNaN(progress) && !math.IsInf(progress, 0) {
+		t = float32(progress)
+		if t < 0 {
+			t = 0
+		} else if t > 1 {
+			t = 1
+		}
 	}
 
 	if customIcon == nil && closeIcon == nil {
 		// Built-in sharp vector "+" rotating 45 degrees smoothly into "x".
-		paintPlusCross(p, scratch, cx, cy, iconSize, ink, float32(progress)*(math.Pi/4))
+		paintPlusCross(p, scratch, cx, cy, iconSize, ink, t*(math.Pi/4))
 		return
 	}
 

@@ -22,20 +22,41 @@ type clusterAnchor struct {
 	focusProbe    ui.Element
 	disProbe      ui.Element
 	disLeaf       ui.Element
+	avail         *overlay.AvailabilityGate
 	guard         func() bool
 	bounds        *ui.Signal[*ui.Rect]
 	pressed       *ui.Signal[bool]
-	hidden        ui.Reader[bool]
 	disabled      ui.Reader[bool]
 	unavailable   *ui.Memo[bool]
 }
 
-func newClusterAnchor(hidden ui.Reader[bool]) clusterAnchor {
+func newClusterAnchor() clusterAnchor {
 	return clusterAnchor{
 		bounds:  ui.NewSignalFunc[*ui.Rect](nil, nil),
 		pressed: ui.NewSignal(false),
-		hidden:  hidden,
 	}
+}
+
+func (a *clusterAnchor) disabledNow() bool {
+	return paintutil.DisabledNow(a.trigger, a.disProbe)
+}
+
+func (a *clusterAnchor) disabledFrom(av overlay.Availability) bool {
+	return av.Disabled && (!a.disProbe.Valid() || a.disabledNow())
+}
+
+func (a *clusterAnchor) canAct() bool {
+	if a.avail == nil {
+		return false
+	}
+	av := a.avail.Peek()
+	if av.CanAct() {
+		return true
+	}
+	// A paint-time anchor probe can lag one frame behind an ancestor re-enable.
+	return av.Disabled && av.InView && !av.BeforeLayout && !av.Unpainted &&
+		!av.IgnoreInput && !av.Hidden && !av.Inactive &&
+		a.disProbe.Valid() && !mount.DisabledSync(a.trigger, a.disProbe)
 }
 
 func (a *clusterAnchor) readBounds() ui.Rect {
@@ -59,7 +80,7 @@ func (a *clusterAnchor) setBounds(b ui.Rect) {
 
 func (a *clusterAnchor) changedBounds() (ui.Rect, bool) {
 	b := a.trigger.Bounds()
-	return b, b.W > 0 && b.H > 0 && b != a.peekBounds()
+	return b, validRect(b) && b != a.peekBounds()
 }
 
 func observeDisabled(target ui.Element) (ui.Reader[bool], ui.Element) {
@@ -166,7 +187,20 @@ func (ctrl *clusterControl) mountTrigger(c *ui.Context, o Options, active *ui.Si
 		a.trigger = trigger
 		a.disProbe = paintutil.DisabledProbe(trigger)
 		a.disabled, a.disLeaf = observeDisabled(trigger)
-		a.unavailable = ui.NewMemo(func() bool { return a.hidden.Get() || a.disabled.Get() })
+		liveDisabled := readers.Pair[bool]{
+			Read: func() bool {
+				_ = a.disabled.Get()
+				return a.disabledNow()
+			},
+			Sample: func() bool {
+				return mount.DisabledSync(a.trigger, a.disProbe)
+			},
+		}
+		a.avail = overlay.TrackAvailability(a.host, liveDisabled, nil)
+		a.unavailable = ui.NewMemo(func() bool {
+			av := a.avail.Get()
+			return av.Hidden || av.Disabled
+		})
 		tokens := paintutil.ObserveTheme(trigger)
 		look = newClusterAppearance(c, o, tokens)
 
@@ -302,8 +336,12 @@ func clusterFace() ui.Element {
 }
 
 func attachClusterTooltip(anchor ui.Element, label func() string, tokens ui.Reader[*theme.Tokens]) {
-	ui.TooltipBase(anchor, label, func(tip ui.Element) {
+	tipText := ui.NewSignal("").OwnedWrite()
+	ui.Effect(func() {
+		tipText.Set(label())
+	})
+	ui.TooltipBase(anchor, tipText, func(tip ui.Element) {
 		tip.Style(paintutil.LabelTipStyle(tokens))
-		ui.Text(label)
+		ui.Text(tipText)
 	})
 }

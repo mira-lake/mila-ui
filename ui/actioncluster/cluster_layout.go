@@ -36,10 +36,59 @@ func (lay *clusterLayoutSnap) placedCount() int {
 	return min(lay.resolved.Placed, len(lay.resolved.Centers), len(lay.resolved.Offsets))
 }
 
+func isFinite32(v float32) bool {
+	f := float64(v)
+	return !math.IsNaN(f) && !math.IsInf(f, 0)
+}
+
+func isFinite64(v float64) bool {
+	return !math.IsNaN(v) && !math.IsInf(v, 0)
+}
+
+func isFiniteCircle(c clustercore.Circle) bool {
+	return isFinite64(c.CX) && isFinite64(c.CY) && isFinite64(c.R)
+}
+
+func validRect(r ui.Rect) bool {
+	return isFinite32(r.X) && isFinite32(r.Y) && isFinite32(r.W) && isFinite32(r.H) && r.W > 0 && r.H > 0
+}
+
+func axisSpan(view, radius, margin float64) float64 {
+	lo, hi := margin+radius, view-margin-radius
+	if !isFinite64(lo) || !isFinite64(hi) || hi <= lo {
+		return 0
+	}
+	return hi - lo
+}
+
+// viewportItemCap returns a conservative upper bound on the number of items
+// that can physically fit in winSize without overlapping (and preserving
+// directional layout selection), or 0 when viewport bounds are not active.
+func viewportItemCap(winSize ui.Reader[ui.Size], sz Size) *ui.Memo[int] {
+	itemR := float64(sz.ItemDiameter()) * 0.5
+	step := 2*itemR + sz.defaultGap()
+	return ui.NewMemo(func() int {
+		ws := winSize.Get()
+		vw, vh := float64(ws.Width), float64(ws.Height)
+		if !isFinite64(vw) || !isFinite64(vh) || vw <= 0 || vh <= 0 {
+			return 0
+		}
+		spanX := axisSpan(vw, itemR, clusterEdgeMargin)
+		spanY := axisSpan(vh, itemR, clusterEdgeMargin)
+		// Disjoint discs of diameter step inside the expanded rectangle
+		// (spanX+step) x (spanY+step) cannot exceed the rectangle-to-disc area ratio.
+		areaBound := int(math.Floor(((spanX+step)*(spanY+step))/(0.785*step*step))) + 4
+		dirBound := int(math.Ceil(3.5*max(vw, vh)/step)) + 4
+		return max(areaBound, dirBound)
+	})
+}
+
 type clusterLayout struct {
-	anchor *clusterAnchor
-	items  *ui.Memo[*preparedItems]
-	snap   *ui.Memo[*clusterLayoutSnap]
+	anchor            *clusterAnchor
+	items             *ui.Memo[*preparedItems]
+	snap              *ui.Memo[*clusterLayoutSnap]
+	placedIDs         *ui.Memo[[]string]
+	placedShortcutIDs *ui.Memo[[]string]
 }
 
 func newClusterLayout(ctrl *clusterControl, o Options) *clusterLayout {
@@ -62,16 +111,22 @@ func newClusterLayout(ctrl *clusterControl, o Options) *clusterLayout {
 	l.snap = ui.NewMemoFunc(func() *clusterLayoutSnap {
 		items := l.items.Get().items
 		bounds := l.anchor.readBounds()
-		if bounds.W <= 0 || bounds.H <= 0 {
+		if !validRect(bounds) {
 			bounds = st.lastAnchor
 		}
 		ws := winSize.Get()
 		winW, winH := ws.Width, ws.Height
-		if winW <= 0 {
+		if !isFinite32(winW) || winW <= 0 {
 			winW = bounds.X + bounds.W + 160
 		}
-		if winH <= 0 {
+		if !isFinite32(winH) || winH <= 0 {
 			winH = bounds.Y + bounds.H + 160
+		}
+		if !isFinite32(winW) || winW <= 0 {
+			winW = 0
+		}
+		if !isFinite32(winH) || winH <= 0 {
+			winH = 0
 		}
 
 		anchorCenter := clustercore.Point{
@@ -146,13 +201,26 @@ func newClusterLayout(ctrl *clusterControl, o Options) *clusterLayout {
 			a.resolved.Placed == b.resolved.Placed &&
 			slices.Equal(a.resolved.Centers, b.resolved.Centers)
 	})
+	l.placedIDs = ui.NewMemoFunc(func() []string {
+		ids := l.items.Get().ids
+		placed := l.snap.Get().placedCount()
+		return ids[:min(placed, len(ids))]
+	}, slices.Equal)
+	l.placedShortcutIDs = ui.NewMemoFunc(func() []string {
+		prepared := l.items.Get()
+		if !prepared.hasShortcuts {
+			return nil
+		}
+		placed := min(l.snap.Get().placedCount(), len(prepared.items))
+		var out []string
+		for i := range placed {
+			if prepared.items[i].hasShortcut {
+				out = append(out, prepared.items[i].key)
+			}
+		}
+		return out
+	}, slices.Equal)
 	return l
-}
-
-func (l *clusterLayout) itemPlaced(key string) bool {
-	lay := l.snap.Get()
-	i, ok := l.items.Get().index[key]
-	return ok && i < lay.placedCount()
 }
 
 func (l *clusterLayout) placedIDsPeek() []string {
@@ -176,7 +244,7 @@ func (l *clusterLayout) triggerCircle() s.Attr {
 func (l *clusterLayout) itemOrigin(key string) ui.Point {
 	lay := l.snap.Get()
 	i, ok := l.items.Get().index[key]
-	if !ok || i >= len(lay.resolved.Centers) {
+	if !ok || i >= lay.placedCount() {
 		return ui.Point{}
 	}
 	center := lay.resolved.Centers[i]

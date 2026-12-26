@@ -13,26 +13,48 @@ import (
 // One control belongs to one trigger mount. Only the currently open menu
 // contributes focus targets, removed by its row and branch cleanups.
 type clusterControl struct {
-	alive         bool
-	open          *ui.Signal[bool]
-	st            clusterState
-	anchor        clusterAnchor
-	items         *ui.Memo[*preparedItems]
-	closeBtn      ui.Element
-	buttons       map[string]ui.Element
-	hoverOpen     bool
-	openedByHover *ui.Signal[bool]
-	onSelect      func(string)
+	alive              bool
+	open               *ui.Signal[bool]
+	st                 clusterState
+	anchor             clusterAnchor
+	items              *ui.Memo[*preparedItems]
+	layout             *clusterLayout
+	closeBtn           ui.Element
+	buttons            map[string]ui.Element
+	hoverOpen          bool
+	openedByHover      *ui.Signal[bool]
+	suppressCloseTip   *ui.Signal[bool]
+	inKeepOpenCallback bool
+	onSelect           func(string)
+}
+
+func (ctrl *clusterControl) placedCountPeek() int {
+	if ctrl.layout == nil {
+		return 0
+	}
+	return ctrl.layout.snap.Peek().placedCount()
 }
 
 func (ctrl *clusterControl) triggerDisabled() bool {
 	a := &ctrl.anchor
-	return !ctrl.alive || !a.trigger.Valid() || a.hidden.Peek() || mount.DisabledSync(a.trigger, a.disProbe)
+	if !ctrl.alive || !a.trigger.Valid() || a.avail == nil {
+		return true
+	}
+	av := a.avail.Peek()
+	disabledNow := av.Disabled && (!a.disProbe.Valid() || mount.DisabledSync(a.trigger, a.disProbe))
+	return av.Hidden || disabledNow || av.IgnoreInput || (!av.InView && !av.BeforeLayout)
+}
+
+func (ctrl *clusterControl) triggerCanAct() bool {
+	return ctrl.alive && ctrl.anchor.canAct()
 }
 
 func (ctrl *clusterControl) paintDisabled() bool {
 	a := &ctrl.anchor
-	if !ctrl.alive || !a.trigger.Valid() || a.hidden.Peek() {
+	if !ctrl.alive || !a.trigger.Valid() || a.avail == nil {
+		return true
+	}
+	if a.avail.Peek().Hidden {
 		return true
 	}
 	if a.disLeaf.Valid() {
@@ -42,7 +64,6 @@ func (ctrl *clusterControl) paintDisabled() bool {
 }
 
 func (ctrl *clusterControl) setHoverOwner(on bool) {
-	ctrl.st.openedByHover = on
 	ctrl.openedByHover.Set(on)
 }
 
@@ -52,11 +73,7 @@ func (ctrl *clusterControl) resetHover() {
 }
 
 func (ctrl *clusterControl) hoverEnabledNow() bool {
-	if !ctrl.hoverOpen || ctrl.triggerDisabled() {
-		return false
-	}
-	host := ctrl.anchor.host
-	if ctrl.st.wasVisible && host.Valid() && !host.InView(ui.InViewOptions{}).Peek() {
+	if !ctrl.hoverOpen || !ctrl.triggerCanAct() {
 		return false
 	}
 	return ui.Untrack(func() bool { return ui.Current().Preferences().Hover() })
@@ -69,12 +86,12 @@ func (ctrl *clusterControl) armHoverSuppress() {
 
 func (ctrl *clusterControl) syncHoverLeave() {
 	st := &ctrl.st
-	if !ctrl.alive || !ctrl.open.Peek() || !st.openedByHover || !ctrl.hoverEnabledNow() || st.pointerInsideCluster() {
+	if !ctrl.alive || !ctrl.open.Peek() || !ctrl.openedByHover.Peek() || !ctrl.hoverEnabledNow() || st.pointerInsideCluster() {
 		st.leaveGrace.Reset()
 		return
 	}
 	st.leaveGrace.Start(overlay.HoverPanelCloseDelay, func() {
-		if !ctrl.alive || !ctrl.open.Peek() || !st.openedByHover || st.pointerInsideCluster() {
+		if !ctrl.alive || !ctrl.open.Peek() || !ctrl.openedByHover.Peek() || !ctrl.hoverEnabledNow() || st.pointerInsideCluster() {
 			return
 		}
 		ctrl.setHoverOwner(false)
@@ -119,7 +136,7 @@ func (ctrl *clusterControl) hoverTrigger(in bool) {
 }
 
 func (ctrl *clusterControl) toggle() {
-	if ctrl.triggerDisabled() {
+	if !ctrl.triggerCanAct() {
 		return
 	}
 	next := !ctrl.open.Peek()
@@ -189,7 +206,7 @@ func (ctrl *clusterControl) focusedItemIndex() int {
 }
 
 func (ctrl *clusterControl) triggerKey(k ui.KeyEvent) bool {
-	if k.Mods != 0 || ctrl.triggerDisabled() {
+	if k.Mods != 0 || !ctrl.triggerCanAct() {
 		return false
 	}
 	if ctrl.open.Peek() {
@@ -364,18 +381,21 @@ func (ctrl *clusterControl) hostAvailableNow(keepOpen bool, target ui.Element) b
 
 func (ctrl *clusterControl) activateItemByKey(key string) {
 	snapshot := ctrl.items.Peek()
-	_, ri, ok := snapshot.lookup(key)
-	if !ok || ri.item.Disabled {
+	idx, ri, ok := snapshot.lookup(key)
+	btn := ctrl.buttons[key]
+	if !ok || ri.item.Disabled || idx >= ctrl.placedCountPeek() || !btn.Valid() {
 		return
 	}
 	it := ri.item
 	// Focus handlers can replace the source or reopen the menu with
 	// identical keys. Dispatch only for the opening that took the input.
 	opening := ctrl.st.openGen
-	if !ctrl.hostAvailableNow(it.KeepOpen, ctrl.buttons[key]) ||
-		ctrl.st.openGen != opening || ctrl.items.Peek() != snapshot {
+	if !ctrl.hostAvailableNow(it.KeepOpen, btn) ||
+		ctrl.st.openGen != opening || ctrl.items.Peek() != snapshot ||
+		idx >= ctrl.placedCountPeek() || ctrl.buttons[key] != btn || !btn.Valid() {
 		return
 	}
+	focusedBefore := ctrl.focusedButton()
 	if !it.KeepOpen {
 		ctrl.setHoverOwner(false)
 		ctrl.st.leaveGrace.Reset()
@@ -383,6 +403,9 @@ func (ctrl *clusterControl) activateItemByKey(key string) {
 		// Queue focus before closing. A selection can reopen synchronously.
 		ctrl.st.returnFocus = true
 		ctrl.open.Set(false)
+	} else {
+		ctrl.inKeepOpenCallback = true
+		defer func() { ctrl.inKeepOpenCallback = false }()
 	}
 	if ctrl.onSelect != nil {
 		ctrl.onSelect(it.ID)
@@ -392,5 +415,12 @@ func (ctrl *clusterControl) activateItemByKey(key string) {
 	}
 	if ctrl.open.Peek() {
 		ctrl.st.returnFocus = false
+	} else if it.KeepOpen && ctrl.alive && focusedBefore.Valid() && ui.Untrack(focusedBefore.Focused) {
+		ctrl.setHoverOwner(false)
+		ctrl.st.leaveGrace.Reset()
+		ctrl.armHoverSuppress()
+		if !ctrl.triggerDisabled() && ctrl.anchor.trigger.Valid() {
+			ctrl.st.returnFocus = true
+		}
 	}
 }
