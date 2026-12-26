@@ -1,6 +1,8 @@
 package machineview
 
 import (
+	"slices"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
@@ -24,21 +26,18 @@ type groupMotion struct {
 	opacity *ui.Animated
 }
 
-func (v *viewEnv) newGroupMotion(openMemo *ui.Memo[bool]) groupMotion {
-	initOpen := openMemo.Peek()
-	initRTL := v.rtl.Peek()
-	initProgress := float32(0)
-	initAngle := float32(0)
-	initOpacity := float32(0.7)
-	if initOpen {
-		initProgress = 1
-		initOpacity = 1
-		if initRTL {
-			initAngle = -90
-		} else {
-			initAngle = 90
-		}
+func disclosureTargets(open, rtl bool) (progress, angle, opacity float32) {
+	if !open {
+		return 0, 0, 0.7
 	}
+	if rtl {
+		return 1, -90, 1
+	}
+	return 1, 90, 1
+}
+
+func (v *viewEnv) newGroupMotion(openMemo *ui.Memo[bool]) groupMotion {
+	initProgress, initAngle, initOpacity := disclosureTargets(openMemo.Peek(), v.rtl.Peek())
 	gm := groupMotion{
 		open: ui.NewAnimated(initProgress, ui.Animation{
 			Duration: theme.DurationNormal,
@@ -70,18 +69,7 @@ func (v *viewEnv) newGroupMotion(openMemo *ui.Memo[bool]) groupMotion {
 		nextOpen, prevOpen := next&1 != 0, prev&1 != 0
 		nextRTL, prevRTL := next&2 != 0, prev&2 != 0
 		nextReduced := next&4 != 0
-		target := float32(0)
-		angle := float32(0)
-		opacity := float32(0.7)
-		if nextOpen {
-			target = 1
-			opacity = 1
-			if nextRTL {
-				angle = -90
-			} else {
-				angle = 90
-			}
-		}
+		target, angle, opacity := disclosureTargets(nextOpen, nextRTL)
 		if nextReduced {
 			paintutil.Snap(gm.open, target)
 			paintutil.Snap(gm.chevron, angle)
@@ -99,6 +87,26 @@ func (v *viewEnv) newGroupMotion(openMemo *ui.Memo[bool]) groupMotion {
 	return gm
 }
 
+func (e *machineEntry) expanded(state *State, fallback bool) bool {
+	if e.machine.ID == "" {
+		return lookupOverride(state.positional, e.id, fallback)
+	}
+	return lookupOverride(state.expanded, e.id, fallback)
+}
+
+func (e *machineEntry) displayName() string {
+	return displayName(e.machine.Name, e.machine.ID, e.index)
+}
+
+// Register before the outgoing subtree can be disabled or unmounted.
+func (v *viewEnv) restoreDisclosureFocus(shown func() bool, region, trigger *ui.Element) {
+	readers.WatchBool(shown, func(next, previous bool) {
+		if previous && !next && ui.Untrack(region.FocusWithin) && !v.effDisabled.Peek() && !v.disabledNow() {
+			trigger.Focus()
+		}
+	})
+}
+
 func (v *viewEnv) renderMachineGroup(key string) {
 	entryMemo := readers.MemoFunc(func() *machineEntry {
 		value := v.tableMemo.Get().byKey[key]
@@ -107,7 +115,8 @@ func (v *viewEnv) renderMachineGroup(key string) {
 
 	openMemo := ui.NewMemo(func() bool {
 		entry := entryMemo.Get()
-		return v.state.Expanded(entry.id, !v.opts.DefaultCollapsed)
+		v.state.track()
+		return entry.expanded(v.state, !v.opts.DefaultCollapsed)
 	})
 
 	healthMemo := readers.MemoFunc(func() *machineHealthSnap {
@@ -126,12 +135,10 @@ func (v *viewEnv) renderMachineGroup(key string) {
 	var rollups rollupCache
 	rollupMemo := readers.MemoFunc(func() *RollupResult {
 		if openMemo.Get() {
+			rollups = rollupCache{}
 			return &RollupResult{}
 		}
-		entry := entryMemo.Get()
-		statuses := v.statuses()
-		dict := *v.dictMemo.Get()
-		value := rollups.get(v.c, entry.machine, statuses, dict)
+		value := rollups.get(v.c, entryMemo.Get().machine, v.dictMemo.Get())
 		return &value
 	}, sameRollupResult)
 
@@ -143,24 +150,14 @@ func (v *viewEnv) renderMachineGroup(key string) {
 		panelWrap  ui.Element
 	)
 	ui.OnCleanup(func() {
+		delete(v.groups, key)
 		triggerEl = ui.Element{}
 		rollupWrap = ui.Element{}
 		panelWrap = ui.Element{}
 	})
 
-	// Register focus transfer before mounting rollupWrap and panelWrap so
-	// programmatic expand/collapse moves focus cleanly to the disclosure
-	// trigger before the outgoing region is disabled or unmounted.
-	readers.WatchBool(openMemo.Get, func(nextOpen, prevOpen bool) {
-		if nextOpen == prevOpen || v.effDisabled.Peek() || v.disabledNow() || !triggerEl.Valid() {
-			return
-		}
-		if nextOpen && rollupWrap.Valid() && ui.Untrack(rollupWrap.FocusWithin) {
-			triggerEl.Focus()
-		} else if !nextOpen && panelWrap.Valid() && ui.Untrack(panelWrap.FocusWithin) {
-			triggerEl.Focus()
-		}
-	})
+	v.restoreDisclosureFocus(openMemo.Get, &panelWrap, &triggerEl)
+	v.restoreDisclosureFocus(func() bool { return rollupMemo.Get().Aligned }, &rollupWrap, &triggerEl)
 
 	cardBox := ui.Column().Style(
 		s.Width(s.Fill),
@@ -177,11 +174,12 @@ func (v *viewEnv) renderMachineGroup(key string) {
 			}
 			return s.Attr{}
 		}),
-	).Role(ui.RoleGroup).Label(func() string { return entryMemo.Get().machine.Name })
+	).Role(ui.RoleGroup).Label(func() string { return entryMemo.Get().displayName() })
 
 	cardBox.Children(func() {
 		v.renderMachineHeader(entryMemo, openMemo, healthMemo, toneMemo, rollupMemo, gm.chevron, &triggerEl, &rollupWrap)
-		v.renderMachineServices(entryMemo, openMemo, gm, &panelWrap)
+		v.groups[key] = groupElements{card: cardBox, trigger: triggerEl}
+		v.renderMachineServices(entryMemo, openMemo, gm, &panelWrap, triggerEl)
 	})
 }
 
@@ -202,7 +200,7 @@ func (v *viewEnv) renderMachineHeader(
 		s.Padding(theme.SpaceTight, v.padH),
 	).Children(func() {
 		disclosureLabelMemo := ui.NewMemo(func() string {
-			name := entryMemo.Get().machine.Name
+			name := entryMemo.Get().displayName()
 			locale := i18n.ResolveLocaleIn(v.c)
 			if openMemo.Get() {
 				return i18n.TextFor(locale, "machineViewCollapse", map[string]any{"name": name})
@@ -240,12 +238,14 @@ func (v *viewEnv) renderMachineHeader(
 				s.Justify(s.Start),
 			)
 
-		mount.BindGuardedClick(trigger, func() bool {
+		mount.BindFocusedClick(trigger, func() bool {
 			return !v.disabledNow()
 		}, func() {
 			entry := entryMemo.Peek()
-			nextOpen := !v.state.expandedPeek(entry.id, !v.opts.DefaultCollapsed)
-			v.state.SetExpanded(entry.id, nextOpen)
+			nextOpen := !entry.expanded(v.state, !v.opts.DefaultCollapsed)
+			if v.state.record(entry.id, entry.machine.ID == "", nextOpen) {
+				v.state.bump()
+			}
 		})
 
 		// When collapsed and services align (or SummarySegments was provided),
@@ -256,7 +256,7 @@ func (v *viewEnv) renderMachineHeader(
 			rollupH = 12
 		}
 		ui.Show(func() bool {
-			return !openMemo.Get() && rollupMemo.Get().Aligned
+			return rollupMemo.Get().Aligned
 		}, func() {
 			wrap := ui.Box().Style(
 				s.Width(s.Fill),
@@ -269,7 +269,7 @@ func (v *viewEnv) renderMachineHeader(
 			})
 			wrap.Children(func() {
 				statusbar.Bar(func() []statusbar.Segment { return rollupMemo.Get().Segments }, statusbar.Options{
-					Label:      func() string { return entryMemo.Get().machine.Name },
+					Label:      func() string { return entryMemo.Get().displayName() },
 					Statuses:   v.statuses,
 					Style:      v.opts.BarStyle,
 					Height:     rollupH,
@@ -295,7 +295,7 @@ func (v *viewEnv) renderMachineHeaderContent(
 		s.Background(func() s.Color { return toneMemo.Get().Mark }),
 	).AccessHidden(true)
 
-	ui.Text(func() string { return entryMemo.Get().machine.Name }).Style(
+	ui.Text(func() string { return entryMemo.Get().displayName() }).Style(
 		s.FontWeight(s.Semibold),
 		s.SingleLine(true),
 		s.Ellipsis("…"),
@@ -389,6 +389,7 @@ func (v *viewEnv) renderMachineServices(
 	openMemo *ui.Memo[bool],
 	gm groupMotion,
 	panelOut *ui.Element,
+	trigger ui.Element,
 ) {
 	ui.Show(func() bool {
 		if openMemo.Get() {
@@ -399,7 +400,7 @@ func (v *viewEnv) renderMachineServices(
 		svcTableMemo := readers.MemoFunc(func() *serviceTable {
 			value := buildServiceTable(entryMemo.Get().machine.Services)
 			return &value
-		}, sameServiceTable)
+		}, func(a, b *serviceTable) bool { return slices.EqualFunc(a.services, b.services, sameService) })
 		hasServicesMemo := ui.NewMemo(func() bool {
 			return len(svcTableMemo.Get().keys) > 0
 		})
@@ -411,6 +412,20 @@ func (v *viewEnv) renderMachineServices(
 		*panelOut = clip
 		ui.OnCleanup(func() {
 			*panelOut = ui.Element{}
+		})
+
+		rows := make(map[string]ui.Element)
+		readers.WatchChange(func() any { return svcTableMemo.Get() }, func() {
+			if !ui.Untrack(clip.FocusWithin) || v.effDisabled.Peek() || v.disabledNow() {
+				return
+			}
+			current := svcTableMemo.Peek().byKey
+			for key, row := range rows {
+				if _, ok := current[key]; !ok && ui.Untrack(row.FocusWithin) {
+					trigger.Focus()
+					break
+				}
+			}
 		})
 
 		var innerSize ui.Reader[ui.Size]
@@ -441,7 +456,8 @@ func (v *viewEnv) renderMachineServices(
 
 				ui.Show(hasServicesMemo.Get, func() {
 					mount.ForStrings(func() []string { return svcTableMemo.Get().keys }, func(sk string) {
-						v.renderServiceRow(sk, svcTableMemo)
+						rows[sk] = v.renderServiceRow(sk, svcTableMemo)
+						ui.OnCleanup(func() { delete(rows, sk) })
 					})
 				})
 			})
@@ -475,7 +491,7 @@ func (v *viewEnv) renderMachineServices(
 	})
 }
 
-func (v *viewEnv) renderServiceRow(svcKey string, svcTableMemo ui.Reader[*serviceTable]) {
+func (v *viewEnv) renderServiceRow(svcKey string, svcTableMemo ui.Reader[*serviceTable]) ui.Element {
 	entryMemo := readers.MemoFunc(func() *serviceEntry {
 		value := svcTableMemo.Get().byKey[svcKey]
 		return &value
@@ -483,7 +499,7 @@ func (v *viewEnv) renderServiceRow(svcKey string, svcTableMemo ui.Reader[*servic
 
 	nameMemo := ui.NewMemo(func() string {
 		e := entryMemo.Get()
-		return serviceDisplayName(e.service, e.index)
+		return displayName(e.service.Name, e.service.ID, e.index)
 	})
 
 	type svcStatusSnap struct {
@@ -508,7 +524,7 @@ func (v *viewEnv) renderServiceRow(svcKey string, svcTableMemo ui.Reader[*servic
 		barH = 10
 	}
 
-	ui.Column().Style(
+	return ui.Column().Style(
 		s.Width(s.Fill),
 		s.MinWidth(0),
 		s.Gap(theme.SpaceHairline),
