@@ -144,3 +144,18 @@ func TestBadgePrefix(t *testing.T) {
 		}
 	}
 }
+
+func TestBottomAlignAccumulatesSmallRangeChanges(t *testing.T) {
+	var s BottomAlignState
+	y := s.Step(400, 5, 0, 120).ScrollToY
+	for frame := 1; frame <= 6; frame++ {
+		bottom := 120 + float32(frame)*0.4
+		action := s.Step(400, 5, y, bottom)
+		if action.ShouldScroll {
+			y = action.ScrollToY
+		}
+		if !s.WasAtBottom || y > bottom || bottom-y > 0.5 {
+			t.Fatalf("frame %d: offset %g, bottom %g, state %+v", frame, y, bottom, s)
+		}
+	}
+}

@@ -150,8 +150,13 @@ func ProjectWindowCells(window Amount, items []TrackItem, out *[WindowCells]Wind
 			reserveStart = min(reserveStart, (winAmt-val)/winAmt)
 		default:
 			end += val
-			share := end / winAmt
-			for i < len(out) && center(i) < share {
+			// Category boundaries must round the same way as compaction
+			// prefixes, which sample each cell center in window units.
+			scale, boundary := 1.0, end/winAmt
+			if item.Key.Kind == ItemCategory {
+				scale, boundary = winAmt, end
+			}
+			for i < len(out) && center(i)*scale < boundary {
 				out[i] = WindowCellSlot{Key: item.Key, ItemIndex: idx}
 				i++
 			}

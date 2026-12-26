@@ -295,6 +295,7 @@ func FuzzQuotaPoolWindowAndGeometry(f *testing.F) {
 }
 
 func FuzzRailIdentityAndPopover(f *testing.F) {
+	f.Add(float32(12), float32(12), float32(2), float32(2), float32(8), float32(316), float32(400), []byte{1})
 	f.Add(float32(640), float32(480), float32(8), float32(100), float32(36), float32(316), float32(400), []byte{0, 1, 2, 3, 4, 5})
 	f.Add(float32(120), float32(100), float32(50), float32(40), float32(36), float32(316), float32(0), make([]byte, 80))
 
@@ -358,9 +359,18 @@ func FuzzRailIdentityAndPopover(f *testing.F) {
 			if !IsFinite32(layout.AbsLeft) || !IsFinite32(layout.AbsTop) {
 				t.Fatalf("non-finite fallback popover coords: %+v", layout)
 			}
-			if layout.AbsLeft < layout.EdgeMargin || layout.AbsTop < layout.EdgeMargin {
-				t.Fatalf("fallback popover violated edge margin: %+v", layout)
+			checkAxis := func(viewport, offset, size float32) {
+				t.Helper()
+				if !FinitePositive32(viewport) {
+					return
+				}
+				margin := min(layout.EdgeMargin, max(0, (viewport-size)/2))
+				if offset < margin || (viewport >= size && offset+size > viewport+1e-4) {
+					t.Fatalf("viewport %g, margin %g: offset %g, size %g", viewport, margin, offset, size)
+				}
 			}
+			checkAxis(vw, layout.AbsLeft, layout.EffWidth)
+			checkAxis(vh, layout.AbsTop, layout.EffMaxHeight)
 		}
 
 		// Exercise pool geometry with arbitrary float32 bit patterns.

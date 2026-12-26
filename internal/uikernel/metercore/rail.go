@@ -36,6 +36,7 @@ type ResolvedRailPool struct {
 // ResolveRailPools assigns collision-free public OpenIDs and stable RailSource
 // identities for pools, borrowing dst until its next reuse. The reserved map
 // is reusable, but anonymous and duplicate IDs may allocate new aliases.
+// Pass the previous result at its original length to clear discarded entries.
 func ResolveRailPools(dst []ResolvedRailPool, reserved map[string]int, pools []RailPoolInput) ([]ResolvedRailPool, map[string]int) {
 	if reserved == nil {
 		reserved = make(map[string]int, len(pools))
@@ -476,7 +477,9 @@ func (s *BottomAlignState) Step(viewportH float32, poolCount int, scrollY, scrol
 			act.ScrollToY = scrollMaxY
 			act.Invalidate = true
 		}
-		s.LastMaxY = scrollMaxY
+		if act.ShouldScroll || changed {
+			s.LastMaxY = scrollMaxY
+		}
 		s.WasAtBottom = act.ShouldScroll || scrollY >= scrollMaxY-2
 	} else {
 		s.LastMaxY = 0

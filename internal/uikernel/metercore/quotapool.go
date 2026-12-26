@@ -156,6 +156,7 @@ type OccurrenceKey struct {
 
 // ResolveOccurrenceKeys assigns stable OccurrenceKey entries for ids into dst,
 // borrowing dst until its next reuse and clearing seen when non-nil.
+// Pass the previous result at its original length to clear discarded entries.
 func ResolveOccurrenceKeys(dst []OccurrenceKey, seen map[string]int, ids []string) ([]OccurrenceKey, map[string]int) {
 	clearTail(dst, len(ids))
 	dst = dst[:0]
