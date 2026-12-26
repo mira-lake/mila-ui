@@ -12,8 +12,8 @@ import (
 	"github.com/mira-lake/mila-ui/ui/shortcut"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/composer"
+	"github.com/mira-lake/mila-ui/x/contextmeter"
 	"github.com/mira-lake/mila-ui/x/goal"
-	"github.com/mira-lake/mila-ui/x/meter"
 	"github.com/mira-lake/mila-ui/x/modelpicker"
 	"github.com/mira-lake/mila-ui/x/taskmonitor"
 	"github.com/mira-lake/mila-ui/x/todo"
@@ -81,7 +81,7 @@ func (m *AttachmentModel) Close() {
 type ToolbarModel struct {
 	Composer  composer.State
 	Files     *dropzone.State
-	Context   *meter.ContextCapacityState
+	Context   *contextmeter.ContextCapacityState
 	ModelID   *ui.Signal[string]
 	EffortID  *ui.Signal[string]
 	SpeedID   *ui.Signal[string]
@@ -117,7 +117,7 @@ type UtilityRailModel struct {
 	GoalTitle    *ui.Signal[string]
 	TasksPopover taskmonitor.State
 	Tasks        *ui.Signal[[]taskmonitor.Task]
-	Context      *meter.ContextCapacityState
+	Context      *contextmeter.ContextCapacityState
 	WorkingData  func() working.BarData
 	Execution    modelpicker.Options
 }
@@ -140,7 +140,7 @@ func (m *UtilityRailModel) Close() {
 type OrchestrationModel struct {
 	Composer    composer.State
 	QueuePaused *ui.Signal[bool]
-	Context     *meter.ContextCapacityState
+	Context     *contextmeter.ContextCapacityState
 	Status      func() composer.Status
 	IsRunning   func() bool
 	TopTray     func()

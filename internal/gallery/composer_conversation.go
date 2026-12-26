@@ -17,7 +17,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/shortcut"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/composer"
-	"github.com/mira-lake/mila-ui/x/meter"
+	"github.com/mira-lake/mila-ui/x/contextmeter"
 )
 
 const composerConversationID = "composer-conversation"
@@ -137,7 +137,7 @@ func (d *composerConversationDemo) submit(ev composer.SubmitEvent) {
 	}
 
 	_, running := d.tray.workingExecution()
-	compacting := d.toolbar.Compaction.Phase == meter.ContextCompactionRunning
+	compacting := d.toolbar.Compaction.Phase == contextmeter.ContextCompactionRunning
 	shouldQueue := compacting || (ev.Mode != composer.SendModeSteer && (running || d.hasQueuedWork() || (d.preferences.QueueEnabled.Get() && d.queuePaused)))
 	switch {
 	case shouldQueue:
@@ -206,7 +206,7 @@ func (d *composerConversationDemo) requestCompaction() {
 	defer d.tray.changed.Notify()
 	d.toolbar.Composer.EnqueueBarrier("/compact")
 	d.setQueueReceipt("add-barrier", ui.Current().Locale())
-	if _, running := d.tray.workingExecution(); !running && d.toolbar.Compaction.Phase != meter.ContextCompactionRunning {
+	if _, running := d.tray.workingExecution(); !running && d.toolbar.Compaction.Phase != contextmeter.ContextCompactionRunning {
 		d.dispatchNext(false)
 	}
 }
@@ -408,7 +408,7 @@ func (d *composerConversationDemo) options(locale string, compact bool, cfg comp
 		Status: func() composer.Status {
 			toolbar.compactChanged.Get()
 			d.tray.changed.Get()
-			if toolbar.Compaction.Phase == meter.ContextCompactionRunning {
+			if toolbar.Compaction.Phase == contextmeter.ContextCompactionRunning {
 				return composer.StatusSubmitting
 			}
 			if _, running := d.tray.workingExecution(); running {
@@ -467,7 +467,7 @@ func (d *composerConversationDemo) options(locale string, compact bool, cfg comp
 					return
 				}
 				_, running := d.tray.workingExecution()
-				if !running && d.toolbar.Compaction.Phase != meter.ContextCompactionRunning {
+				if !running && d.toolbar.Compaction.Phase != contextmeter.ContextCompactionRunning {
 					d.dispatchNext(false)
 				}
 			},

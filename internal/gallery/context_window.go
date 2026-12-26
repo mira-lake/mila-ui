@@ -11,9 +11,10 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
+	"github.com/mira-lake/mila-ui/ui/meter"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"github.com/mira-lake/mila-ui/x/meter"
+	"github.com/mira-lake/mila-ui/x/contextmeter"
 )
 
 const contextWindowID = "context-window-compaction"
@@ -61,18 +62,18 @@ func watchReadingDeadline(due ui.Reader[time.Time], finish func()) {
 }
 
 type contextDemoCompaction struct {
-	Compaction *ui.Signal[*meter.ContextCompaction]
+	Compaction *ui.Signal[*contextmeter.ContextCompaction]
 	due        *ui.Signal[time.Time]
 	request    int
 }
 
 func (d *contextDemoCompaction) init() {
-	d.Compaction = ui.NewSignal(&meter.ContextCompaction{})
+	d.Compaction = ui.NewSignal(&contextmeter.ContextCompaction{})
 	d.due = ui.NewSignal(time.Time{})
 }
 
 func (d *contextDemoCompaction) running() bool {
-	return d.Compaction.Get().Phase == meter.ContextCompactionRunning
+	return d.Compaction.Get().Phase == contextmeter.ContextCompactionRunning
 }
 
 func (d *contextDemoCompaction) cancel() {
@@ -80,7 +81,7 @@ func (d *contextDemoCompaction) cancel() {
 		return
 	}
 	op := *d.Compaction.Peek()
-	op.Phase = meter.ContextCompactionCancelled
+	op.Phase = contextmeter.ContextCompactionCancelled
 	d.due.Set(time.Time{})
 	d.Compaction.Set(new(op))
 }
@@ -125,17 +126,17 @@ func (d *contextWindowDemo) start() {
 		return
 	}
 	d.request++
-	d.Compaction.Set(&meter.ContextCompaction{ID: fmt.Sprintf("compact-%d", d.request), Phase: meter.ContextCompactionRunning, Targets: []meter.ContextCompactionTarget{{CategoryID: "messages", Amount: float64(target)}}, SummaryCategoryID: "summary"})
+	d.Compaction.Set(&contextmeter.ContextCompaction{ID: fmt.Sprintf("compact-%d", d.request), Phase: contextmeter.ContextCompactionRunning, Targets: []contextmeter.ContextCompactionTarget{{CategoryID: "messages", Amount: float64(target)}}, SummaryCategoryID: "summary"})
 	d.due.Set(ui.Current().Now().Add(8 * time.Second))
 }
 
 func (d *contextWindowDemo) finish(locale string) {
 	op := *d.Compaction.Peek()
-	if op.Phase != meter.ContextCompactionRunning {
+	if op.Phase != contextmeter.ContextCompactionRunning {
 		return
 	}
 	if d.Fail.Peek() {
-		op.Phase = meter.ContextCompactionFailed
+		op.Phase = contextmeter.ContextCompactionFailed
 		op.Detail = windowCopy(locale, "FailureDetail")
 	} else {
 		released := 196400
@@ -144,15 +145,15 @@ func (d *contextWindowDemo) finish(locale string) {
 			d.extraReleased.Set(d.extraReleased.Peek() + released)
 		}
 		d.Completed.Set(true)
-		op.Phase = meter.ContextCompactionDone
-		op.Released = meter.ContextAmount{Known: true, Amount: float64(released)}
+		op.Phase = contextmeter.ContextCompactionDone
+		op.Released = contextmeter.ContextAmount{Known: true, Amount: float64(released)}
 		op.Detail = windowCopy(locale, "Retained")
 	}
 	d.due.Set(time.Time{})
 	d.Compaction.Set(new(op))
 }
 
-func contextWindowSnapshot(d *contextWindowDemo, locale string, native *ui.Theme) meter.ContextSnapshot {
+func contextWindowSnapshot(d *contextWindowDemo, locale string, native *ui.Theme) contextmeter.ContextSnapshot {
 	used, summary, messages := 318400.0, 0.0, 257000.0
 	if d.Completed.Get() {
 		used, summary, messages = 122000-float64(d.extraReleased.Get()), 18600, 42000-float64(d.extraReleased.Get())
@@ -160,11 +161,11 @@ func contextWindowSnapshot(d *contextWindowDemo, locale string, native *ui.Theme
 	values := []float64{12000, 19000, 21200, 9200, summary, messages}
 	ids := []string{"system", "tools", "files", "skills", "summary", "messages"}
 	names := []string{"System", "Tools", "Files", "Skills", "Summary", "Messages"}
-	reserve := meter.ContextAmount{Known: true, Amount: 28000}
-	v := meter.ContextSnapshot{
-		Used:                 meter.ContextAmount{Known: !d.Unknown.Get(), Amount: used},
-		Window:               meter.ContextAmount{Known: true, Amount: 475000, Text: "475k"},
-		Remaining:            meter.ContextAmount{Known: !d.Unknown.Get(), Amount: 475000 - used - 28000},
+	reserve := contextmeter.ContextAmount{Known: true, Amount: 28000}
+	v := contextmeter.ContextSnapshot{
+		Used:                 contextmeter.ContextAmount{Known: !d.Unknown.Get(), Amount: used},
+		Window:               contextmeter.ContextAmount{Known: true, Amount: 475000, Text: "475k"},
+		Remaining:            contextmeter.ContextAmount{Known: !d.Unknown.Get(), Amount: 475000 - used - 28000},
 		CategoriesComparable: true,
 		Model:                "GPT-6.1",
 		ModelIcon:            brands.OpenAI(),
@@ -180,12 +181,12 @@ func contextWindowSnapshot(d *contextWindowDemo, locale string, native *ui.Theme
 			amount -= 500
 			quality = "≈"
 		}
-		v.Categories = append(v.Categories, meter.ContextCategory{ID: id, Name: windowCopy(locale, names[i]), Value: meter.ContextAmount{Known: true, Amount: amount, Quality: quality}, Color: meter.UsageColor(theme.TokensPtrFor(native), contextDemoColorSlot(id))})
+		v.Categories = append(v.Categories, contextmeter.ContextCategory{ID: id, Name: windowCopy(locale, names[i]), Value: contextmeter.ContextAmount{Known: true, Amount: amount, Quality: quality}, Color: meter.UsageColor(theme.TokensPtrFor(native), contextDemoColorSlot(id))})
 	}
 	return v
 }
 
-func contextWindowSnapshotsEqual(a, b meter.ContextSnapshot) bool {
+func contextWindowSnapshotsEqual(a, b contextmeter.ContextSnapshot) bool {
 	if a.Ref != b.Ref || a.Used != b.Used || a.Window != b.Window || a.Remaining != b.Remaining ||
 		a.CategoriesComparable != b.CategoriesComparable || a.Model != b.Model || a.ModelIcon != b.ModelIcon ||
 		a.Reasoning != b.Reasoning || a.Threshold != b.Threshold || len(a.Categories) != len(b.Categories) {
@@ -211,14 +212,14 @@ func renderContextWindow(d *contextWindowDemo) {
 	d.init()
 	locale := c.Locale()
 	watchReadingDeadline(d.due, func() { d.finish(locale) })
-	o := meter.ContextWindowOptions{
+	o := contextmeter.ContextWindowOptions{
 		ReserveLabel:    prop.Str(windowCopy(locale, "Reserve")),
 		OnCompact:       d.start,
 		CompactDisabled: func() bool { return d.Unknown.Get() || d.Mismatch.Get() || d.compactTarget() <= 0 },
 	}
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(380)).Children(func() {
 		ui.DynamicOn(d.generation.Get, func(_ int) {
-			var curSnap meter.ContextSnapshot
+			var curSnap contextmeter.ContextSnapshot
 			var hasSnap bool
 			snapVer := memoVersion(func() bool {
 				next := contextWindowSnapshot(d, locale, c.Theme())
@@ -229,7 +230,7 @@ func renderContextWindow(d *contextWindowDemo) {
 				return false
 			})
 			snapVer.Peek()
-			st := meter.NewContextCapacityState(curSnap)
+			st := contextmeter.NewContextCapacityState(curSnap)
 			st.SetWindowExpanded(d.Open.Peek())
 			st.SetCategoriesExpanded(d.CategoriesOpen.Peek())
 			ui.Watch(d.Open.Get, func(open, _ bool) { st.SetWindowExpanded(open) })
@@ -246,12 +247,12 @@ func renderContextWindow(d *contextWindowDemo) {
 			})
 			readers.WatchUint64(snapVer.Get, func(_, _ uint64) {
 				v := curSnap
-				old := ui.Untrack(func() meter.ContextSnapshot { return st.Snapshot() })
+				old := ui.Untrack(func() contextmeter.ContextSnapshot { return st.Snapshot() })
 				if !contextWindowSnapshotsEqual(old, v) {
 					st.Update(old.Ref, v)
 				}
 			})
-			meter.ContextWindow(st, o)
+			contextmeter.ContextWindow(st, o)
 		})
 	})
 }
@@ -284,7 +285,7 @@ func (s *State) contextWindowSections() documentDetail {
 						d.generation.Set(d.generation.Peek() + 1)
 						d.Completed.Set(false)
 						d.extraReleased.Set(0)
-						d.Compaction.Set(&meter.ContextCompaction{})
+						d.Compaction.Set(&contextmeter.ContextCompaction{})
 						d.due.Set(time.Time{})
 					})
 				})

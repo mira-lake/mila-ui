@@ -16,8 +16,8 @@ import (
 // composite.
 func TestAgentPackagesUseCleanElementKeys(t *testing.T) {
 	fset := token.NewFileSet()
-	for _, pkg := range []string{"composer", "goal", "modelpicker", "meter", "working", "quotapool"} {
-		dir := filepath.Join(repoRoot(t), "x", pkg)
+	for _, pkg := range []string{"x/composer", "x/goal", "x/modelpicker", "ui/meter", "x/contextmeter", "internal/uishared/metertrack", "x/working", "x/quotapool"} {
+		dir := filepath.Join(repoRoot(t), pkg)
 		entries, err := os.ReadDir(dir)
 		if err != nil {
 			t.Fatalf("read %s: %v", dir, err)

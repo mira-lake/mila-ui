@@ -32,10 +32,6 @@ func TestStatusDynamicThemedAndSymbolicColors(t *testing.T) {
 				status.Symbol(symHost, func() status.State { return status.Done }, status.SymbolOptions{
 					Color: func() s.Color { return s.Palette.Accent },
 				})
-				status.CompositionTrack(100.0, []status.CompositionPart{
-					{Amount: 40, Color: s.Palette.Accent, Text: "Used 40%"},
-					{Amount: 20, Color: s.Palette.Danger, Text: "Error 20%"},
-				}, status.CompositionOptions{Fallback: prop.Str("Invalid")})
 			})
 		})
 	}, testkit.WithSize(460, 360))
@@ -67,14 +63,10 @@ func TestStatusDynamicThemedAndSymbolicColors(t *testing.T) {
 
 func TestStatusStaticNilTypedNilAndConstantClosures(t *testing.T) {
 	var (
-		nilSaveFn   func() status.SaveState
-		nilStrSig   *ui.Signal[string]
-		nilFloatSig *ui.Signal[float64]
-		nilPartsSig *ui.Signal[[]status.CompositionPart]
-		nilStateFn  func() status.State
-		nilPartsFn  func() []status.CompositionPart
+		nilSaveFn  func() status.SaveState
+		nilStrSig  *ui.Signal[string]
+		nilStateFn func() status.State
 	)
-	staticParts := []status.CompositionPart{{Amount: 50, Color: s.Palette.Accent, Text: "Half"}}
 	reduced := ui.NewSignal(true)
 
 	h := testkit.New(t, func() {
@@ -82,8 +74,6 @@ func TestStatusStaticNilTypedNilAndConstantClosures(t *testing.T) {
 			ui.Column().Style(s.Width(s.Fill), s.Padding(8), s.Gap(4)).Children(func() {
 				// Typed-nil and nil generic sources must never panic or report StaticEffects.
 				status.SaveFeedback(nilSaveFn, nilStrSig)
-				status.CompositionTrack(nilFloatSig, nilPartsSig, status.CompositionOptions{})
-				status.CompositionTrack(100.0, nilPartsFn, status.CompositionOptions{Fallback: prop.Str("Fallback")})
 
 				markerHost := ui.Box().Style(s.Size(20, 20))
 				status.Symbol(markerHost, nilStateFn, status.SymbolOptions{Size: 16})
@@ -101,11 +91,6 @@ func TestStatusStaticNilTypedNilAndConstantClosures(t *testing.T) {
 				status.TaskMarker(func() status.State { return status.Done }, status.TaskMarkerOptions{
 					Text: prop.Str("2"),
 				})
-				status.CompositionTrack(
-					func() float64 { return 100 },
-					func() []status.CompositionPart { return staticParts },
-					status.CompositionOptions{Fallback: prop.Str("None")},
-				)
 			})
 		})
 	}, testkit.WithSize(460, 640))
@@ -114,33 +99,6 @@ func TestStatusStaticNilTypedNilAndConstantClosures(t *testing.T) {
 	tt.Frame()
 	if !tt.HasText("Constant indicator") {
 		t.Fatalf("expected constant-closure content rendered, got texts %v", tt.Texts())
-	}
-}
-
-func TestStatusInPlaceSliceMutation(t *testing.T) {
-	partsBacking := []status.CompositionPart{
-		{Amount: 30, Color: s.Palette.Accent, Text: "Initial 30%"},
-	}
-	partsSig := ui.NewSignalFunc(partsBacking, nil)
-
-	h := testkit.New(t, func() {
-		ui.Column().Style(s.Width(s.Fill), s.Padding(8), s.Gap(8)).Children(func() {
-			status.CompositionTrack(100.0, partsSig, status.CompositionOptions{Fallback: prop.Str("Invalid")})
-		})
-	}, testkit.WithSize(420, 340))
-	tt := h.Tester
-
-	if tt.HasText("Invalid") {
-		t.Fatalf("valid initial composition track rendered fallback: %v", tt.Texts())
-	}
-
-	// Mutate backing slice in-place and notify without changing slice header.
-	partsBacking[0].Amount = 150
-	partsSig.Set(partsBacking)
-	tt.Frame()
-
-	if !tt.HasText("Invalid") {
-		t.Fatalf("in-place composition slice mutation did not propagate to CompositionTrack: %v", tt.Texts())
 	}
 }
 

@@ -241,7 +241,7 @@ func TestMirrorImportFixtures(t *testing.T) {
 	for _, source := range []string{
 		`package session_test; import "github.com/mira-lake/mila-ui/ui/session"`,
 		`package session_test; import _ "github.com/mira-lake/mila-ui/x/session"`,
-		`package session_test; import "github.com/mira-lake/mila-ui/x/meter"`,
+		`package session_test; import "github.com/mira-lake/mila-ui/x/contextmeter"`,
 		`package session_test; import ("github.com/mira-lake/mila-ui/x/session"; "github.com/mira-lake/mila-ui/internal/uishared/i18n")`,
 	} {
 		if len(mirrorImportProblems(parseFixture(t, source), "x/session")) == 0 {
@@ -303,9 +303,11 @@ func TestXNamespaceDAGAndDomainTermFixtures(t *testing.T) {
 		{"ui/theme", modulePath + "/x"},
 		{"internal/uishared/paintutil", modulePath + "/x/session"},
 		{"internal/uikernel/statuscore", modulePath + "/x/session"},
-		{"x/session", modulePath + "/x/meter"},
+		{"x/session", modulePath + "/x/contextmeter"},
+		{"x/quotapool", modulePath + "/x/contextmeter"},
+		{"ui/meter", modulePath + "/x/contextmeter"},
 		{"x/composer", modulePath + "/x/sidebar"},
-		{"x/taskcard", modulePath + "/x/meter"},
+		{"x/taskcard", modulePath + "/x/contextmeter"},
 		{"x/unknown", modulePath + "/ui/button"},
 		{"x/composer", modulePath + "/x/unknown"},
 		{"x/composer", modulePath + "/internal/gallery"},
@@ -318,9 +320,9 @@ func TestXNamespaceDAGAndDomainTermFixtures(t *testing.T) {
 
 	// Declared x -> x, x -> ui, and x -> internal shared/kernel edges are allowed.
 	for _, edge := range [][2]string{
-		{"x/composer", modulePath + "/x/meter"},
+		{"x/composer", modulePath + "/x/contextmeter"},
 		{"x/composer", modulePath + "/x/sendbutton"},
-		{"x/quotapool", modulePath + "/x/meter"},
+		{"x/quotapool", modulePath + "/ui/meter"},
 		{"x/sidebar", modulePath + "/x/session"},
 		{"x/taskcard", modulePath + "/x/session"},
 		{"x/threadpanel", modulePath + "/x/session"},

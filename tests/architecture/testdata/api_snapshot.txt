@@ -4857,6 +4857,93 @@ pkg ui/menubar
     field MaxHeight float32
     field OnAction func(string)
 
+pkg ui/meter
+  const CapacityBarCompact CapacityBarSize = 1
+  const CapacityBarDefault CapacityBarSize = 0
+  const CapacityBarRegular CapacityBarSize = 2
+  func BarStrip[V ui.ListValue[BarStripItem]](items V, o BarStripOptions) ui.Element
+  func CapacityBar[V, C ui.FloatValue](value V, capacity C, o CapacityBarOptions) ui.Element
+  func CapacityLegend(o CapacityLegendOptions) ui.Element
+  func CapacityReading[V, C ui.FloatValue](value V, capacity C, o CapacityReadingOptions) ui.Element
+  func CompositionTrack[F ui.FloatValue, V ui.ListValue[CompositionPart]](total F, parts V, o CompositionOptions) ui.Element
+  func ReadingRow[V, C ui.FloatValue](value V, capacity C, o ReadingRowOptions) ui.Element
+  func UsageColor(tok *theme.Tokens, index int) style.Color
+  func UsageMeter[U, L ui.FloatValue](used U, limit L, o UsageMeterOptions) ui.Element
+  type BarStripItem struct
+    field ID string
+    field Label string
+    field ValueText string
+    field Value float64
+    field Projection float64
+    field Unknown bool
+    field Tooltip string
+    field AccessibleLabel string
+    field Color style.Color
+    field Disabled bool
+  type BarStripOptions struct
+    field Label prop.Text
+    field SelectedID prop.Text
+    field OnSelect func(id string)
+    field Scale prop.Float64
+    field BarHeight float32
+    field MinTileWidth float32
+    field MaxTileWidth float32
+  type CapacityBarOptions struct
+    field Unknown prop.Bool
+    field Reference func() *float64
+    field Projection func() *float64
+    field Label prop.Text
+    field Text prop.Text
+    field TextIncludesValue bool
+    field Color func() style.Color
+    field Size CapacityBarSize
+    field Comparison bool
+  type CapacityBarSize uint8
+  type CapacityLegendOptions struct
+    field Fill prop.Text
+    field Reference prop.Text
+    field Color func() style.Color
+  type CapacityReadingOptions struct
+    field Label prop.Text
+    field ValueText prop.Text
+    field ValueLabel prop.Text
+    field Detail prop.Text
+    field Meta prop.Text
+    field Bar CapacityBarOptions
+  type CompositionOptions struct
+    field Fallback prop.Text
+  type CompositionPart struct
+    field Text string
+    field Amount float64
+    field Color style.Color
+  type ReadingRowOptions struct
+    field Label prop.Text
+    field ValueText prop.Text
+    field ValueLabel prop.Text
+    field Bar CapacityBarOptions
+    field LabelWidth float32
+    field ValueWidth float32
+    field Meta prop.Text
+    field MetaWidth float32
+    field Stacked bool
+    field Status func()
+    field MetaTooltip prop.Text
+    field ValueColor func() style.Color
+    field UnknownText prop.Text
+  type UsageMeterOptions struct
+    field Label prop.Text
+    field Unit prop.Text
+    field Unknown prop.Bool
+    field Compact bool
+    field Segments func() []UsageSegment
+    field WarnAt prop.Float64
+    field Layout func(overview func(), breakdown func())
+  type UsageSegment struct
+    field ID string
+    field Label string
+    field Value float64
+    field Color style.Color
+
 pkg ui/motion
   const BlurOutUpGrapheme BlurOutUpMode = 2
   const BlurOutUpStaggered BlurOutUpMode = 0
@@ -6205,17 +6292,10 @@ pkg ui/status
   const Unchanged SaveState = 0
   const Unknown State = 0
   const Unsaved SaveState = 1
-  func CompositionTrack[F ui.FloatValue, V ui.ListValue[CompositionPart]](total F, parts V, o CompositionOptions) ui.Element
   func Indicator(state func() State, o StatusIndicatorOptions) ui.Element
   func SaveFeedback[S ui.StringValue](state func() SaveState, detail S) ui.Element
   func Symbol(marker ui.Element, state func() State, o SymbolOptions)
   func TaskMarker(state func() State, o TaskMarkerOptions) ui.Element
-  type CompositionOptions struct
-    field Fallback prop.Text
-  type CompositionPart struct
-    field Text string
-    field Amount float64
-    field Color style.Color
   type SaveState int
   type State uint8
     method (State) Color(tok *theme.Tokens) style.Color
@@ -7833,8 +7913,8 @@ pkg x/composer
     field OnCommand func(item CompletionItem, args string)
     field OnSelect func(ref Reference)
   type ContextOptions struct
-    field State *x/meter.ContextCapacityState
-    field Read func(x/meter.ContextRead)
+    field State *x/contextmeter.ContextCapacityState
+    field Read func(x/contextmeter.ContextRead)
     field OnCompact func()
     field CompactDisabled prop.Bool
     field ReserveLabel prop.Text
@@ -8103,6 +8183,101 @@ pkg x/composer
     field OnStart func()
     field OnConfirm func()
     field OnCancel func()
+
+pkg x/contextmeter
+  const ContextCompactionCancelled ContextCompactionPhase = 4
+  const ContextCompactionDone ContextCompactionPhase = 2
+  const ContextCompactionFailed ContextCompactionPhase = 3
+  const ContextCompactionIdle ContextCompactionPhase = 0
+  const ContextCompactionRunning ContextCompactionPhase = 1
+  func ContextCapacity(st *ContextCapacityState, o ContextCapacityOptions) ui.Element
+  func ContextCapacityTrack(read func() ContextSnapshot) ui.Element
+  func ContextPercent(read func() ContextSnapshot) ui.Element
+  func ContextPercentColor(tok *theme.Tokens, v ContextSnapshot) style.Color
+  func ContextRatio(v ContextSnapshot) (float64, bool)
+  func ContextRing(read func() ContextSnapshot) ui.Element
+  func ContextUsage(read func() ContextSnapshot, expanded *ui.Signal[bool]) ui.Element
+  func ContextWindow(st *ContextCapacityState, o ContextWindowOptions) ui.Element
+  func NewContextCapacityState(snapshot ContextSnapshot) *ContextCapacityState
+  type ContextAmount struct
+    field Known bool
+    field Amount float64
+    field Text string
+    field Quality string
+  type ContextCapacityOptions struct
+    field Read func(ContextRead)
+    field OnCompact func()
+    field CompactDisabled prop.Bool
+    field ReserveLabel prop.Text
+    field Compact bool
+    field Placement surface.Placement
+  type ContextCapacityState struct
+    method (*ContextCapacityState) AnchorFocused() bool
+    method (*ContextCapacityState) CategoriesExpanded() bool
+    method (*ContextCapacityState) Dismiss()
+    method (*ContextCapacityState) Expanded() bool
+    method (*ContextCapacityState) Open() bool
+    method (*ContextCapacityState) SetCategoriesExpanded(expanded bool)
+    method (*ContextCapacityState) SetExpanded(expanded bool)
+    method (*ContextCapacityState) SetOpen(open bool)
+    method (*ContextCapacityState) SetWindowExpanded(expanded bool)
+    method (*ContextCapacityState) Snapshot() ContextSnapshot
+    method (*ContextCapacityState) Update(expected ContextRef, next ContextSnapshot) bool
+    method (*ContextCapacityState) WindowExpanded() bool
+  type ContextCategory struct
+    field ID string
+    field Name string
+    field Percent string
+    field Value ContextAmount
+    field Color style.Color
+    field Readable bool
+  type ContextCompaction struct
+    field ID string
+    field Phase ContextCompactionPhase
+    field Targets []ContextCompactionTarget
+    field SummaryCategoryID string
+    field Released ContextAmount
+    field Detail string
+  type ContextCompactionPhase uint8
+  type ContextCompactionTarget struct
+    field CategoryID string
+    field Amount float64
+  type ContextRead struct
+    field Ref ContextRef
+    field Category string
+  type ContextRef struct
+    field Program string
+    field Session string
+    field Window string
+    field Snapshot string
+    field Request string
+    field Source string
+  type ContextSnapshot struct
+    field Readable bool
+    field Ref ContextRef
+    field Scope string
+    field Basis string
+    field At string
+    field Detail string
+    field Body string
+    field Percent string
+    field SourceLabel string
+    field Used ContextAmount
+    field Window ContextAmount
+    field Remaining ContextAmount
+    field Categories []ContextCategory
+    field CategoriesComparable bool
+    field CategoriesEstimated bool
+    field Model string
+    field Reasoning string
+    field ModelIcon *ui.SVG
+    field Threshold float64
+    field Buffer *ContextAmount
+    field Compaction ContextCompaction
+  type ContextWindowOptions struct
+    field ReserveLabel prop.Text
+    field OnCompact func()
+    field CompactDisabled prop.Bool
 
 pkg x/filepanel
   const DefaultSource untyped string = "filepanel"
@@ -8455,179 +8630,6 @@ pkg x/messagenav
     method (*State) Query() string
     method (*State) QuerySignal() *ui.Signal[string]
     method (*State) SetQuery(q string)
-
-pkg x/meter
-  const CapacityBarCompact CapacityBarSize = 1
-  const CapacityBarDefault CapacityBarSize = 0
-  const CapacityBarRegular CapacityBarSize = 2
-  const ContextCompactionCancelled ContextCompactionPhase = 4
-  const ContextCompactionDone ContextCompactionPhase = 2
-  const ContextCompactionFailed ContextCompactionPhase = 3
-  const ContextCompactionIdle ContextCompactionPhase = 0
-  const ContextCompactionRunning ContextCompactionPhase = 1
-  func BarStrip[V ui.ListValue[BarStripItem]](items V, o BarStripOptions) ui.Element
-  func CapacityBar[V, C ui.FloatValue](value V, capacity C, o CapacityBarOptions) ui.Element
-  func CapacityLegend(o CapacityLegendOptions) ui.Element
-  func CapacityReading[V, C ui.FloatValue](value V, capacity C, o CapacityReadingOptions) ui.Element
-  func ContextCapacity(st *ContextCapacityState, o ContextCapacityOptions) ui.Element
-  func ContextCapacityTrack(read func() ContextSnapshot) ui.Element
-  func ContextPercent(read func() ContextSnapshot) ui.Element
-  func ContextPercentColor(tok *theme.Tokens, v ContextSnapshot) style.Color
-  func ContextRatio(v ContextSnapshot) (float64, bool)
-  func ContextRing(read func() ContextSnapshot) ui.Element
-  func ContextUsage(read func() ContextSnapshot, expanded *ui.Signal[bool]) ui.Element
-  func ContextWindow(st *ContextCapacityState, o ContextWindowOptions) ui.Element
-  func NewContextCapacityState(snapshot ContextSnapshot) *ContextCapacityState
-  func ReadingRow[V, C ui.FloatValue](value V, capacity C, o ReadingRowOptions) ui.Element
-  func UsageColor(tok *theme.Tokens, index int) style.Color
-  func UsageMeter[U, L ui.FloatValue](used U, limit L, o UsageMeterOptions) ui.Element
-  type BarStripItem struct
-    field ID string
-    field Label string
-    field ValueText string
-    field Value float64
-    field Projection float64
-    field Unknown bool
-    field Tooltip string
-    field AccessibleLabel string
-    field Color style.Color
-    field Disabled bool
-  type BarStripOptions struct
-    field Label prop.Text
-    field SelectedID prop.Text
-    field OnSelect func(id string)
-    field Scale prop.Float64
-    field BarHeight float32
-    field MinTileWidth float32
-    field MaxTileWidth float32
-  type CapacityBarOptions struct
-    field Unknown prop.Bool
-    field Reference func() *float64
-    field Projection func() *float64
-    field Label prop.Text
-    field Text prop.Text
-    field TextIncludesValue bool
-    field Color func() style.Color
-    field Size CapacityBarSize
-    field Comparison bool
-  type CapacityBarSize uint8
-  type CapacityLegendOptions struct
-    field Fill prop.Text
-    field Reference prop.Text
-    field Color func() style.Color
-  type CapacityReadingOptions struct
-    field Label prop.Text
-    field ValueText prop.Text
-    field ValueLabel prop.Text
-    field Detail prop.Text
-    field Meta prop.Text
-    field Bar CapacityBarOptions
-  type ContextAmount struct
-    field Known bool
-    field Amount float64
-    field Text string
-    field Quality string
-  type ContextCapacityOptions struct
-    field Read func(ContextRead)
-    field OnCompact func()
-    field CompactDisabled prop.Bool
-    field ReserveLabel prop.Text
-    field Compact bool
-    field Placement surface.Placement
-  type ContextCapacityState struct
-    method (*ContextCapacityState) AnchorFocused() bool
-    method (*ContextCapacityState) CategoriesExpanded() bool
-    method (*ContextCapacityState) Dismiss()
-    method (*ContextCapacityState) Expanded() bool
-    method (*ContextCapacityState) Open() bool
-    method (*ContextCapacityState) SetCategoriesExpanded(expanded bool)
-    method (*ContextCapacityState) SetExpanded(expanded bool)
-    method (*ContextCapacityState) SetOpen(open bool)
-    method (*ContextCapacityState) SetWindowExpanded(expanded bool)
-    method (*ContextCapacityState) Snapshot() ContextSnapshot
-    method (*ContextCapacityState) Update(expected ContextRef, next ContextSnapshot) bool
-    method (*ContextCapacityState) WindowExpanded() bool
-  type ContextCategory struct
-    field ID string
-    field Name string
-    field Percent string
-    field Value ContextAmount
-    field Color style.Color
-    field Readable bool
-  type ContextCompaction struct
-    field ID string
-    field Phase ContextCompactionPhase
-    field Targets []ContextCompactionTarget
-    field SummaryCategoryID string
-    field Released ContextAmount
-    field Detail string
-  type ContextCompactionPhase uint8
-  type ContextCompactionTarget struct
-    field CategoryID string
-    field Amount float64
-  type ContextRead struct
-    field Ref ContextRef
-    field Category string
-  type ContextRef struct
-    field Program string
-    field Session string
-    field Window string
-    field Snapshot string
-    field Request string
-    field Source string
-  type ContextSnapshot struct
-    field Readable bool
-    field Ref ContextRef
-    field Scope string
-    field Basis string
-    field At string
-    field Detail string
-    field Body string
-    field Percent string
-    field SourceLabel string
-    field Used ContextAmount
-    field Window ContextAmount
-    field Remaining ContextAmount
-    field Categories []ContextCategory
-    field CategoriesComparable bool
-    field CategoriesEstimated bool
-    field Model string
-    field Reasoning string
-    field ModelIcon *ui.SVG
-    field Threshold float64
-    field Buffer *ContextAmount
-    field Compaction ContextCompaction
-  type ContextWindowOptions struct
-    field ReserveLabel prop.Text
-    field OnCompact func()
-    field CompactDisabled prop.Bool
-  type ReadingRowOptions struct
-    field Label prop.Text
-    field ValueText prop.Text
-    field ValueLabel prop.Text
-    field Bar CapacityBarOptions
-    field LabelWidth float32
-    field ValueWidth float32
-    field Meta prop.Text
-    field MetaWidth float32
-    field Stacked bool
-    field Status func()
-    field MetaTooltip prop.Text
-    field ValueColor func() style.Color
-    field UnknownText prop.Text
-  type UsageMeterOptions struct
-    field Label prop.Text
-    field Unit prop.Text
-    field Unknown prop.Bool
-    field Compact bool
-    field Segments func() []UsageSegment
-    field WarnAt prop.Float64
-    field Layout func(overview func(), breakdown func())
-  type UsageSegment struct
-    field ID string
-    field Label string
-    field Value float64
-    field Color style.Color
 
 pkg x/modelpicker
   const BarControlHeight float32 = 36

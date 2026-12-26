@@ -17,13 +17,14 @@ Packages under `github.com/mira-lake/mila-ui/x/<pkg>` are **experimental** and a
 ### Base Layer
 
 - `x/changespanel` — Multi-file diff stream, revision-bound review tracking, inline review notes, and standalone diff view.
+- `x/contextmeter` — Context capacity, usage breakdowns, and compaction controls.
 - `x/filepanel` — Workspace file browser, multi-file editor tabs, and standalone single-file view.
 - `x/goal` — Goal status and progress popovers with host-owned actions.
 - `x/inlineedit` — Selection-anchored AI rewrite controls with host-owned requests and acceptance.
 - `x/machineview` — Collapsible multi-machine service status overview panels and rollups.
 - `x/messagenav` — Conversation turn/chapter rails, search, and anchored source directory.
-- `x/meter` — Capacity bars, usage meters, and token context window breakdowns.
 - `x/modelpicker` — Model selection panels, popovers, and reasoning effort sliders.
+- `x/quotapool` — Subscription quota pool indicators, workbench rails, and detail cards.
 - `x/sendbutton` — Fixed-footprint send/submitting/stop action button.
 - `x/session` — Session status dots, program tags, runtime tags, worker/worktree badges, and shared collaboration enums.
 - `x/shell` — Multi-region workbench shell layout with optional full-width title bar, navigation rail, collapsible navigation and tool panes, and floating cards.
@@ -37,8 +38,7 @@ Packages under `github.com/mira-lake/mila-ui/x/<pkg>` are **experimental** and a
 ### Dependent Layer
 
 - `x/approval` (`x/toolcall`) — Review a request, inspect its details and send a choice to the host.
-- `x/composer` (`x/meter`, `x/modelpicker`, `x/sendbutton`) — Native AI message composer shell with completion, attachments, queueing, and toolbar controls.
-- `x/quotapool` (`x/meter`) — Subscription quota pool indicators, workbench rails, and detail cards.
+- `x/composer` (`x/contextmeter`, `x/modelpicker`, `x/sendbutton`) — Native AI message composer shell with completion, attachments, queueing, and toolbar controls.
 - `x/sessioncanvas` (`x/session`, `x/speechbubble`, `x/todo`) — Session reading and virtualized canvases, streaming replies, launch dissolve, floating companion panes, environment footer, and cache policy control.
 - `x/sidebar` (`x/session`) — Workspace navigation trees, collapsible rails, and archived session views.
 - `x/taskcard` (`x/session`, `x/toolcall`) — Delegated task attempt cards and dispatch trace indicators.

@@ -228,7 +228,7 @@ var CanonicalGuidePackages = map[string][]string{
 	"command-palette":      {"ui/commandpalette"},
 	"compare":              {"ui/compare"},
 	"composer":             {"x/composer"},
-	"context-meter":        {"x/meter"},
+	"context-meter":        {"x/contextmeter"},
 	"date-reel":            {"ui/calendar"},
 	"descriptions":         {"ui/descriptions"},
 	"design-foundation":    {"ui/theme"},
@@ -322,7 +322,7 @@ var CanonicalGuidePackages = map[string][]string{
 	"toolbar":              {"ui/toolbar"},
 	"tree-table":           {"ui/treetable"},
 	"turn-changes":         {"x/turnchanges"},
-	"usage-meter":          {"x/meter"},
+	"usage-meter":          {"ui/meter"},
 	"working":              {"x/working"},
 	"approval":             {"x/approval"},
 }

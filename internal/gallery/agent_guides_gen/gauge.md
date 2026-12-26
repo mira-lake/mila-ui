@@ -10,7 +10,7 @@ Clockwise radial ring gauge starting at twelve o'clock with semantic threshold b
 
 - Use `gauge.Gauge` for single bounded scalar measurements (CPU, latency budget, health score, completion ratio) in either full ring (`Size` 80..240 DIP, default 144) or inline `Options.Compact` (18 DIP) form.
 - Use `Options.Unknown` (`prop.Bool`, e.g. `prop.True`) whenever an observation is unavailable so missing data never masquerades as zero.
-- Do not use for linear multi-category capacity breakdowns or token budgets; use `x/meter` ([context-meter.md](context-meter.md)).
+- Do not use for linear multi-category capacity breakdowns or token budgets; use `ui/meter` or `x/contextmeter` ([context-meter.md](context-meter.md)).
 - Do not use `gauge.Gauge` to represent indeterminate waits; use `ui/spinner`.
 
 ## Entry Points & Forms

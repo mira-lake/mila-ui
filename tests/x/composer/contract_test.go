@@ -10,8 +10,8 @@ import (
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/x/composer"
+	"github.com/mira-lake/mila-ui/x/contextmeter"
 	"github.com/mira-lake/mila-ui/x/goal"
-	"github.com/mira-lake/mila-ui/x/meter"
 	"github.com/mira-lake/mila-ui/x/modelpicker"
 )
 
@@ -609,8 +609,8 @@ func TestExecutionUnifiedLevelRendererAndContextSnapshot(t *testing.T) {
 		reserveLabel := ui.NewSignal("Buffer")
 
 		snap := ctxState.Snapshot()
-		snap.Buffer = &meter.ContextAmount{Known: true, Amount: 24000, Text: "24k"}
-		snap.Compaction = meter.ContextCompaction{Phase: meter.ContextCompactionIdle}
+		snap.Buffer = &contextmeter.ContextAmount{Known: true, Amount: 24000, Text: "24k"}
+		snap.Compaction = contextmeter.ContextCompaction{Phase: contextmeter.ContextCompactionIdle}
 		if !ctxState.Update(snap.Ref, snap) {
 			t.Fatal("failed to update context snapshot")
 		}

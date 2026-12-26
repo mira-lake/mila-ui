@@ -1,2 +1,2 @@
-// Package status provides task status indicators, monochrome task markers, save feedback, and capacity composition tracks.
+// Package status provides task status indicators, monochrome task markers, and save feedback.
 package status

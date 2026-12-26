@@ -17,7 +17,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/recorder"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"github.com/mira-lake/mila-ui/x/meter"
+	"github.com/mira-lake/mila-ui/x/contextmeter"
 	"github.com/mira-lake/mila-ui/x/modelpicker"
 	"github.com/mira-lake/mila-ui/x/sendbutton"
 )
@@ -32,12 +32,12 @@ const (
 
 // ContextOptions configures the compact 28-DIP context-capacity ring in the
 // trailing inner toolbar. When State is nil, the ring is omitted. Compaction
-// state and reserved buffer come from meter.ContextSnapshot on State.
+// state and reserved buffer come from contextmeter.ContextSnapshot on State.
 type ContextOptions struct {
 	// State binds the host-owned context capacity state; nil omits the context ring from the toolbar.
-	State *meter.ContextCapacityState
+	State *contextmeter.ContextCapacityState
 	// Read forwards host read-inspection requests from the context capacity popover.
-	Read func(meter.ContextRead)
+	Read func(contextmeter.ContextRead)
 	// OnCompact forwards quick-compact actions from the context capacity popover.
 	OnCompact func()
 	// CompactDisabled disables the quick-compact action independently of host availability.
@@ -339,7 +339,7 @@ func renderContextCapacity(ctx ContextOptions) {
 	if ctx.State == nil {
 		return
 	}
-	meter.ContextCapacity(ctx.State, meter.ContextCapacityOptions{
+	contextmeter.ContextCapacity(ctx.State, contextmeter.ContextCapacityOptions{
 		Read:            ctx.Read,
 		OnCompact:       ctx.OnCompact,
 		CompactDisabled: ctx.CompactDisabled,

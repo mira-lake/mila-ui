@@ -160,7 +160,7 @@ Open a package below for its source. From a checkout, run `go doc -all ./ui/butt
 | | [ui/progressring](ui/progressring) | Discrete segmented progress rings with centered counts and continuous fallback above 8 steps |
 | | [ui/scrollprogress](ui/scrollprogress) | Minimal monochrome four-edge scroll progress hairlines (`Bar` with optional `Scrub`), compact hollow rings (`Ring`), and `Scroll` container wrapper with `HideScrollbar` |
 | | [ui/skeleton](ui/skeleton) | Composable loading blocks, circles and paragraphs with static, pulse and shimmer appearances |
-| | [ui/status](ui/status) | Task status indicators, monochrome task markers, save feedback, and capacity composition tracks |
+| | [ui/status](ui/status) | Task status indicators, monochrome task markers, and save feedback |
 | | [ui/statusbar](ui/statusbar) | Discrete service status history bars (`Bar`, `Legend`), gap-snapping tooltips, and shared inspection spotlighting |
 | | [ui/expandabletext](ui/expandabletext) | Measured plain-text preview with line clamping and inline expand/collapse toggle |
 | | [ui/shortcut](ui/shortcut) | Tactile keycaps, normalized chords, and capture-scoped shortcut recorder |
@@ -202,6 +202,7 @@ Open a package below for its source. From a checkout, run `go doc -all ./ui/butt
 | | [ui/selectionbar](ui/selectionbar) | Contextual bulk actions, rolling count and explicit clear over a host-owned selection; embedded or bounded floating |
 | | [ui/treetable](ui/treetable) | Hierarchical expandable tables with sibling sort and mixed selection |
 | | [ui/calendar](ui/calendar) | Month grids, date pickers, bounded date-range pickers, and cylindrical date-time and time-only reels (`DateReel`, `DateReelPicker`) |
+| | [ui/meter](ui/meter) | Capacity bars, composition tracks, full-width readings, aligned and stacked rows, shared legends, usage meters, and selectable bar strips |
 | | [ui/chart](ui/chart) | Compact sparklines, line, area, grouped/stacked/segmented/normalized bar, and pie/donut charts |
 | | [ui/gauge](ui/gauge) | Circular damped-motion gauges and threshold arcs |
 | | [ui/heatmap](ui/heatmap) | Yearly/range activity heatmaps with keyboard cell inspection and finite waves |
@@ -225,7 +226,7 @@ Open a package below for its source. From a checkout, run `go doc -all ./ui/butt
 | | [x/speechbubble](x/speechbubble) | Message surfaces with complete-content disclosure, aligned actions and image/file attachments |
 | | [x/sendbutton](x/sendbutton) | Fixed-footprint send, submitting, and stop action button |
 | | [x/shell](x/shell) | Multi-region desktop and web workbench shell layout (`Layout`, `Prefs`, `Slots`, `Pane`) with collapsible navigation/tool panes and floating cards |
-| | [x/meter](x/meter) | Capacity bars, full-width capacity readings, aligned and stacked reading rows, shared legends, usage meters, context percentage indicators, context window breakdowns |
+| | [x/contextmeter](x/contextmeter) | Context percentage indicators, capacity triggers, usage breakdowns, and context windows |
 | | [x/approval](x/approval) | [Review cards](docs/components/approval.md) for commands, file changes and non-secret questions |
 | | [x/working](x/working) | Execution bars, metrics, particle orb/ring and native activity animation |
 | | [x/taskmonitor](x/taskmonitor) | Background task monitoring popovers and live task status panels |

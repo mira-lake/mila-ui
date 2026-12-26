@@ -110,6 +110,15 @@ func publicUIDomainTermProblems(files map[string]*ast.File, allowlist map[string
 				return
 			}
 			term := forbiddenDomainTerm(ident)
+			// Context and token also name generic UI concepts in other packages.
+			if pkgDir == "ui/meter" && term == "" {
+				for _, word := range splitCamelWords(ident) {
+					switch word {
+					case "Context", "Contexts", "Token", "Tokens":
+						term = word
+					}
+				}
+			}
 			if term == "" {
 				return
 			}
@@ -253,6 +262,10 @@ func TestForbiddenDomainTerms(t *testing.T) {
 func DisclosureTurn() {}
 func DisclosureTurnSpring() {}
 `),
+		"ui/meter/domain.go": parse(`package meter
+func ContextUsage() {}
+type TokenBudget struct {}
+`),
 		"ui/sample/domain.go": parse(`package sample
 type CompactionsNotice struct {
 	Workbenches int
@@ -265,11 +278,11 @@ func TurnSummary() {}
 		"ui/motion.DisclosureTurnSpring": true,
 	}
 	problems := publicUIDomainTermProblems(files, allow)
-	if len(problems) != 3 {
-		t.Fatalf("got %d problems (%v), want 3", len(problems), problems)
+	if len(problems) != 5 {
+		t.Fatalf("got %d problems (%v), want 5", len(problems), problems)
 	}
 	joined := strings.Join(problems, "\n")
-	for _, want := range []string{`Compactions`, `Workbenches`, `Turn`} {
+	for _, want := range []string{`Compactions`, `Workbenches`, `Turn`, `Context`, `Token`} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("missing expected domain-term diagnostic for %q in:\n%s", want, joined)
 		}

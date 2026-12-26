@@ -412,30 +412,30 @@ composer.Composer(state, composer.Options{
 	},
 }).Key("verbatim-composer")`, "examples/composer/advanced.go", true
 	case "Context-01":
-		return `snapshot := meter.ContextSnapshot{
+		return `snapshot := contextmeter.ContextSnapshot{
 	Readable:  true,
-	Used:      meter.ContextAmount{Known: true, Amount: 134000, Text: "134k"},
-	Window:    meter.ContextAmount{Known: true, Amount: 200000, Text: "200k"},
-	Remaining: meter.ContextAmount{Known: true, Amount: 50000, Text: "50k"},
-	Buffer:    &meter.ContextAmount{Known: true, Amount: 16000, Text: "16k"},
+	Used:      contextmeter.ContextAmount{Known: true, Amount: 134000, Text: "134k"},
+	Window:    contextmeter.ContextAmount{Known: true, Amount: 200000, Text: "200k"},
+	Remaining: contextmeter.ContextAmount{Known: true, Amount: 50000, Text: "50k"},
+	Buffer:    &contextmeter.ContextAmount{Known: true, Amount: 16000, Text: "16k"},
 }
 snapshot.CategoriesComparable = true
-snapshot.Categories = []meter.ContextCategory{
-	{ID: "system", Name: "System prompt", Value: meter.ContextAmount{Known: true, Amount: 18760, Text: "18.8k"}, Readable: true},
-	{ID: "files", Name: "Referenced files", Value: meter.ContextAmount{Known: true, Amount: 29480, Text: "29.5k"}, Readable: true},
-	{ID: "tools", Name: "Tool outputs", Value: meter.ContextAmount{Known: true, Amount: 18760, Text: "18.8k"}, Readable: true},
-	{ID: "summary", Name: "History summary", Value: meter.ContextAmount{Known: true, Amount: 0, Text: "0"}, Readable: false},
-	{ID: "history", Name: "Conversation history", Value: meter.ContextAmount{Known: true, Amount: 67000, Text: "67k"}, Readable: true},
+snapshot.Categories = []contextmeter.ContextCategory{
+	{ID: "system", Name: "System prompt", Value: contextmeter.ContextAmount{Known: true, Amount: 18760, Text: "18.8k"}, Readable: true},
+	{ID: "files", Name: "Referenced files", Value: contextmeter.ContextAmount{Known: true, Amount: 29480, Text: "29.5k"}, Readable: true},
+	{ID: "tools", Name: "Tool outputs", Value: contextmeter.ContextAmount{Known: true, Amount: 18760, Text: "18.8k"}, Readable: true},
+	{ID: "summary", Name: "History summary", Value: contextmeter.ContextAmount{Known: true, Amount: 0, Text: "0"}, Readable: false},
+	{ID: "history", Name: "Conversation history", Value: contextmeter.ContextAmount{Known: true, Amount: 67000, Text: "67k"}, Readable: true},
 }
 
 // Retain capacity on the original host object, outside View.
 // Publish compaction phase updates on snapshot.Compaction via capacity.Update.
-capacity := meter.NewContextCapacityState(snapshot)
+capacity := contextmeter.NewContextCapacityState(snapshot)
 
 // In View, use the shared reading and ContextWindow-aligned capacity popover.
 ui.OnCleanup(capacity.Dismiss)
-meter.ContextPercent(capacity.Snapshot)
-meter.ContextCapacity(capacity, meter.ContextCapacityOptions{
+contextmeter.ContextPercent(capacity.Snapshot)
+contextmeter.ContextCapacity(capacity, contextmeter.ContextCapacityOptions{
 	ReserveLabel:    prop.Str("Reserved space"),
 	CompactDisabled: func() bool { return !capacity.Snapshot().Used.Known },
 	Read:            handleRead,
@@ -444,16 +444,16 @@ meter.ContextCapacity(capacity, meter.ContextCapacityOptions{
 
 // The same occupancy tone can be used by other native indicators.
 tokens := theme.TokensOf()
-tone := ui.NewMemo(func() style.Color { return meter.ContextPercentColor(tokens.Get(), capacity.Snapshot()) })
-_ = tone`, "examples/meter/context.go", true
+tone := ui.NewMemo(func() style.Color { return contextmeter.ContextPercentColor(tokens.Get(), capacity.Snapshot()) })
+_ = tone`, "examples/contextmeter/context.go", true
 	case "Context-02":
 		return `// Initialize model.Expanded with ui.NewSignal(true) on the owning model.
 tokens := theme.TokensOf()
-buffer := meter.ContextAmount{Known: true, Amount: 28000, Text: "28.0k"}
-snapshot := func() meter.ContextSnapshot {
+buffer := contextmeter.ContextAmount{Known: true, Amount: 28000, Text: "28.0k"}
+snapshot := func() contextmeter.ContextSnapshot {
 	tok := tokens.Get()
-	return meter.ContextSnapshot{
-		Ref: meter.ContextRef{
+	return contextmeter.ContextSnapshot{
+		Ref: contextmeter.ContextRef{
 			Program:  "editor",
 			Session:  "workspace",
 			Snapshot: "context-breakdown-1",
@@ -463,36 +463,36 @@ snapshot := func() meter.ContextSnapshot {
 		Basis:                "Captured request",
 		At:                   "2025-01-01 09:00 UTC",
 		SourceLabel:          "Request trace",
-		Used:                 meter.ContextAmount{Known: true, Amount: 320000, Text: "320.0k"},
-		Window:               meter.ContextAmount{Known: true, Amount: 500000, Text: "500.0k"},
-		Remaining:            meter.ContextAmount{Known: true, Amount: 152000, Text: "152.0k"},
+		Used:                 contextmeter.ContextAmount{Known: true, Amount: 320000, Text: "320.0k"},
+		Window:               contextmeter.ContextAmount{Known: true, Amount: 500000, Text: "500.0k"},
+		Remaining:            contextmeter.ContextAmount{Known: true, Amount: 152000, Text: "152.0k"},
 		Buffer:               &buffer,
 		CategoriesComparable: true,
-		Categories: []meter.ContextCategory{
-			{ID: "tools", Name: "Tool definitions", Color: meter.UsageColor(tok, 0), Value: meter.ContextAmount{Known: true, Amount: 16000, Text: "16.0k"}},
-			{ID: "instructions", Name: "Base instructions", Color: meter.UsageColor(tok, 1), Value: meter.ContextAmount{Known: true, Amount: 8000, Text: "8.0k"}},
-			{ID: "messages", Name: "Messages and tool results", Color: meter.UsageColor(tok, 2), Value: meter.ContextAmount{Known: true, Amount: 276000, Text: "276.0k"}},
-			{ID: "skills", Name: "Loaded skills", Color: meter.UsageColor(tok, 3), Value: meter.ContextAmount{Known: true, Amount: 10000, Text: "10.0k"}},
-			{ID: "files", Name: "Memory and instruction files", Color: meter.UsageColor(tok, 4), Value: meter.ContextAmount{Known: true, Amount: 8000, Text: "8.0k"}},
-			{ID: "environment", Name: "Environment", Color: meter.UsageColor(tok, 5), Value: meter.ContextAmount{Known: true, Amount: 1200, Text: "1.2k"}},
-			{ID: "other", Name: "Other content", Color: meter.UsageColor(tok, 6), Value: meter.ContextAmount{Known: true, Amount: 800, Text: "800"}},
+		Categories: []contextmeter.ContextCategory{
+			{ID: "tools", Name: "Tool definitions", Color: meter.UsageColor(tok, 0), Value: contextmeter.ContextAmount{Known: true, Amount: 16000, Text: "16.0k"}},
+			{ID: "instructions", Name: "Base instructions", Color: meter.UsageColor(tok, 1), Value: contextmeter.ContextAmount{Known: true, Amount: 8000, Text: "8.0k"}},
+			{ID: "messages", Name: "Messages and tool results", Color: meter.UsageColor(tok, 2), Value: contextmeter.ContextAmount{Known: true, Amount: 276000, Text: "276.0k"}},
+			{ID: "skills", Name: "Loaded skills", Color: meter.UsageColor(tok, 3), Value: contextmeter.ContextAmount{Known: true, Amount: 10000, Text: "10.0k"}},
+			{ID: "files", Name: "Memory and instruction files", Color: meter.UsageColor(tok, 4), Value: contextmeter.ContextAmount{Known: true, Amount: 8000, Text: "8.0k"}},
+			{ID: "environment", Name: "Environment", Color: meter.UsageColor(tok, 5), Value: contextmeter.ContextAmount{Known: true, Amount: 1200, Text: "1.2k"}},
+			{ID: "other", Name: "Other content", Color: meter.UsageColor(tok, 6), Value: contextmeter.ContextAmount{Known: true, Amount: 800, Text: "800"}},
 		},
 	}
 }
-meter.ContextUsage(snapshot, model.Expanded)`, "examples/meter/context.go", true
+contextmeter.ContextUsage(snapshot, model.Expanded)`, "examples/contextmeter/context.go", true
 	case "Context-03":
-		return `// Retain model.Capacity (*meter.ContextCapacityState) on the original window and call Dismiss() to close the popover.
+		return `// Retain model.Capacity (*contextmeter.ContextCapacityState) on the original window and call Dismiss() to close the popover.
 // A snapshot uses one common unit and source; unknown amounts remain unknown.
 // Populate Model, ModelIcon, Reasoning, Threshold, Buffer, and Compaction on
-// meter.ContextSnapshot and publish updates via model.Capacity.Update.
-// snapshot := meter.ContextSnapshot{
+// contextmeter.ContextSnapshot and publish updates via model.Capacity.Update.
+// snapshot := contextmeter.ContextSnapshot{
 //     Model: "GPT-6.1", ModelIcon: brands.OpenAI(), Reasoning: "xhigh",
 //     Threshold: 0.8, Buffer: &model.Reserve,
 //     Used: model.Used, Window: model.Window, Remaining: model.Remaining,
 //     CategoriesComparable: true, Categories: model.Categories,
 // }
-// model.Capacity = meter.NewContextCapacityState(snapshot)
-meter.ContextWindow(model.Capacity, meter.ContextWindowOptions{
+// model.Capacity = contextmeter.NewContextCapacityState(snapshot)
+contextmeter.ContextWindow(model.Capacity, contextmeter.ContextWindowOptions{
 	ReserveLabel: prop.Str("Reserved space"),
 	CompactDisabled: func() bool {
 		return model.Unknown.Get() || model.Mismatch.Get() || model.NoOlderMessages.Get()
@@ -506,7 +506,7 @@ meter.ContextWindow(model.Capacity, meter.ContextWindowOptions{
 // On success: replace Snapshot with Done + explicit Released via model.Capacity.Update.
 // Example receipt: 196400 released; SummaryCategoryID: "summary".
 // On failure/cancel: publish that phase without shrinking Snapshot.
-// No timer in this component changes an operation into success.`, "examples/meter/context.go", true
+// No timer in this component changes an operation into success.`, "examples/contextmeter/context.go", true
 	case "ContextMenu-01":
 		return `// Initialize model.Open and model.Checked with ui.NewSignal(false).
 // The target is focusable for the context-menu key and Shift+F10.

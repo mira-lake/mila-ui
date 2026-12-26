@@ -13,10 +13,11 @@ import (
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
+	"github.com/mira-lake/mila-ui/ui/meter"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/composer"
-	"github.com/mira-lake/mila-ui/x/meter"
+	"github.com/mira-lake/mila-ui/x/contextmeter"
 	"github.com/mira-lake/mila-ui/x/modelpicker"
 	"github.com/mira-lake/mila-ui/x/quotapool"
 	"github.com/mira-lake/mila-ui/x/session"
@@ -37,16 +38,16 @@ func meterQuotaPoolScene() visualScene {
 		width:  620,
 		height: 240,
 		build: func(t *testing.T) (func(), func(*testing.T, *testkit.Harness)) {
-			reserve := meter.ContextAmount{Known: true, Amount: 16000, Text: "16k"}
-			ctxSnap := meter.ContextSnapshot{
+			reserve := contextmeter.ContextAmount{Known: true, Amount: 16000, Text: "16k"}
+			ctxSnap := contextmeter.ContextSnapshot{
 				Readable:  true,
-				Used:      meter.ContextAmount{Known: true, Amount: 134000, Text: "134k"},
-				Window:    meter.ContextAmount{Known: true, Amount: 200000, Text: "200k"},
-				Remaining: meter.ContextAmount{Known: true, Amount: 50000, Text: "50k"},
+				Used:      contextmeter.ContextAmount{Known: true, Amount: 134000, Text: "134k"},
+				Window:    contextmeter.ContextAmount{Known: true, Amount: 200000, Text: "200k"},
+				Remaining: contextmeter.ContextAmount{Known: true, Amount: 50000, Text: "50k"},
 				Buffer:    &reserve,
 				Threshold: 0.8,
 			}
-			capState := meter.NewContextCapacityState(ctxSnap)
+			capState := contextmeter.NewContextCapacityState(ctxSnap)
 			t.Cleanup(capState.Dismiss)
 
 			elapsed5h := 42.0
@@ -72,7 +73,7 @@ func meterQuotaPoolScene() visualScene {
 
 			return func() {
 				ui.Row().Style(s.Width(s.Fill), s.Gap(theme.SpaceGroup), s.Align(s.Start)).Children(func() {
-					// Left column: x/meter capacity bars, reading, and context ring.
+					// Left column: ui/meter capacity bars, reading, and context ring.
 					ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(theme.SpaceControl)).Children(func() {
 						meter.CapacityBar(62, 100, meter.CapacityBarOptions{
 							Label:     prop.Str("Storage usage"),
@@ -88,10 +89,10 @@ func meterQuotaPoolScene() visualScene {
 							Bar:        meter.CapacityBarOptions{Size: meter.CapacityBarCompact, Reference: func() *float64 { return &refMark }},
 						})
 						ui.Row().Style(s.Gap(theme.SpaceControl), s.Align(s.Center)).Children(func() {
-							meter.ContextRing(capState.Snapshot)
-							meter.ContextPercent(capState.Snapshot)
+							contextmeter.ContextRing(capState.Snapshot)
+							contextmeter.ContextPercent(capState.Snapshot)
 							ui.Box().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
-								meter.ContextCapacityTrack(capState.Snapshot)
+								contextmeter.ContextCapacityTrack(capState.Snapshot)
 							})
 						})
 						ui.Row().Style(s.Gap(theme.SpaceControl), s.Align(s.Center)).Children(func() {
@@ -166,10 +167,10 @@ func composerShellScene() visualScene {
 			}
 			t.Cleanup(files.Close)
 
-			ctxState := meter.NewContextCapacityState(meter.ContextSnapshot{
+			ctxState := contextmeter.NewContextCapacityState(contextmeter.ContextSnapshot{
 				Readable: true,
-				Used:     meter.ContextAmount{Known: true, Amount: 68000, Text: "68k"},
-				Window:   meter.ContextAmount{Known: true, Amount: 200000, Text: "200k"},
+				Used:     contextmeter.ContextAmount{Known: true, Amount: 68000, Text: "68k"},
+				Window:   contextmeter.ContextAmount{Known: true, Amount: 200000, Text: "200k"},
 			})
 			t.Cleanup(ctxState.Dismiss)
 

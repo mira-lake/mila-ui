@@ -13,8 +13,8 @@ import (
 	"github.com/mira-lake/mila-ui/ui/recorder"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/composer"
+	"github.com/mira-lake/mila-ui/x/contextmeter"
 	"github.com/mira-lake/mila-ui/x/goal"
-	"github.com/mira-lake/mila-ui/x/meter"
 	"github.com/mira-lake/mila-ui/x/modelpicker"
 	"github.com/mira-lake/mila-ui/x/taskmonitor"
 	"github.com/mira-lake/mila-ui/x/todo"
@@ -42,9 +42,9 @@ func samplePickerCatalog() (
 		func() []modelpicker.Permission { return perms }
 }
 
-func sampleContextState() *meter.ContextCapacityState {
-	return meter.NewContextCapacityState(meter.ContextSnapshot{
-		Ref: meter.ContextRef{Session: "s", Window: "w"},
+func sampleContextState() *contextmeter.ContextCapacityState {
+	return contextmeter.NewContextCapacityState(contextmeter.ContextSnapshot{
+		Ref: contextmeter.ContextRef{Session: "s", Window: "w"},
 	})
 }
 
@@ -166,7 +166,7 @@ func TestComposerExamplesSmoke(t *testing.T) {
 					func(id string) { model.EffortID.Set(id) },
 					func(id string) { model.SpeedID.Set(id) },
 					func(id string) { model.PermID.Set(id) },
-					func(meter.ContextRead) {},
+					func(contextmeter.ContextRead) {},
 					func() {},
 					func(composer.SubmitEvent) {},
 				)

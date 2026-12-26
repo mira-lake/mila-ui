@@ -8,17 +8,18 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/meter"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/x/composer"
-	"github.com/mira-lake/mila-ui/x/meter"
+	"github.com/mira-lake/mila-ui/x/contextmeter"
 )
 
 const composerOrchestrationID = "composer-orchestration"
 
 type composerOrchestrationDemo struct {
 	Composer              composer.State
-	Context               *meter.ContextCapacityState
+	Context               *contextmeter.ContextCapacityState
 	PlacementKey          *ui.Signal[string] // "above" (default above TopTray) or "card" (inside top edge)
 	QueuePaused           *ui.Signal[bool]
 	suppressQueueFeedback bool
@@ -133,9 +134,9 @@ func (d *composerOrchestrationDemo) resetDemo(locale string) {
 	if d.Context != nil {
 		d.Context.Dismiss()
 	}
-	d.Context = meter.NewContextCapacityState(meter.ContextSnapshot{
+	d.Context = contextmeter.NewContextCapacityState(contextmeter.ContextSnapshot{
 		Readable: true,
-		Ref: meter.ContextRef{
+		Ref: contextmeter.ContextRef{
 			Program:  "editor",
 			Session:  "sess-composer-07",
 			Window:   "win-1",
@@ -144,16 +145,16 @@ func (d *composerOrchestrationDemo) resetDemo(locale string) {
 			Source:   "observed",
 		},
 		Percent:              "67.0%",
-		Used:                 meter.ContextAmount{Known: true, Amount: 134000, Text: "134k"},
-		Window:               meter.ContextAmount{Known: true, Amount: 200000, Text: "200k"},
-		Remaining:            meter.ContextAmount{Known: true, Amount: 50000, Text: "50k"},
-		Buffer:               &meter.ContextAmount{Known: true, Amount: 16000, Text: "16k"},
+		Used:                 contextmeter.ContextAmount{Known: true, Amount: 134000, Text: "134k"},
+		Window:               contextmeter.ContextAmount{Known: true, Amount: 200000, Text: "200k"},
+		Remaining:            contextmeter.ContextAmount{Known: true, Amount: 50000, Text: "50k"},
+		Buffer:               &contextmeter.ContextAmount{Known: true, Amount: 16000, Text: "16k"},
 		CategoriesComparable: true,
-		Categories: []meter.ContextCategory{
-			{ID: "system", Name: composerToolbarCopy(locale, "CatSystem"), Value: meter.ContextAmount{Known: true, Amount: 18000, Text: "18k"}, Color: meter.UsageColor(nil, contextDemoColorSlot("system")), Readable: true},
-			{ID: "files", Name: composerToolbarCopy(locale, "CatFiles"), Value: meter.ContextAmount{Known: true, Amount: 26000, Text: "26k"}, Color: meter.UsageColor(nil, contextDemoColorSlot("files")), Readable: true},
-			{ID: "tools", Name: composerToolbarCopy(locale, "CatTools"), Value: meter.ContextAmount{Known: true, Amount: 14000, Text: "14k"}, Color: meter.UsageColor(nil, contextDemoColorSlot("tools")), Readable: true},
-			{ID: "history", Name: composerToolbarCopy(locale, "CatHistory"), Value: meter.ContextAmount{Known: true, Amount: 76000, Text: "76k"}, Color: meter.UsageColor(nil, contextDemoColorSlot("messages")), Readable: true},
+		Categories: []contextmeter.ContextCategory{
+			{ID: "system", Name: composerToolbarCopy(locale, "CatSystem"), Value: contextmeter.ContextAmount{Known: true, Amount: 18000, Text: "18k"}, Color: meter.UsageColor(nil, contextDemoColorSlot("system")), Readable: true},
+			{ID: "files", Name: composerToolbarCopy(locale, "CatFiles"), Value: contextmeter.ContextAmount{Known: true, Amount: 26000, Text: "26k"}, Color: meter.UsageColor(nil, contextDemoColorSlot("files")), Readable: true},
+			{ID: "tools", Name: composerToolbarCopy(locale, "CatTools"), Value: contextmeter.ContextAmount{Known: true, Amount: 14000, Text: "14k"}, Color: meter.UsageColor(nil, contextDemoColorSlot("tools")), Readable: true},
+			{ID: "history", Name: composerToolbarCopy(locale, "CatHistory"), Value: contextmeter.ContextAmount{Known: true, Amount: 76000, Text: "76k"}, Color: meter.UsageColor(nil, contextDemoColorSlot("messages")), Readable: true},
 		},
 	})
 }

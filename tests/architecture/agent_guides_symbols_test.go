@@ -893,9 +893,9 @@ func TestAgentGuidesSymbolValidation(t *testing.T) {
 		},
 		{
 			name:      "bare Close after constructor in parenthesized list rejected",
-			packages:  []string{"x/meter"},
-			body:      "State: `meter.ContextCapacityState` (`meter.NewContextCapacityState`, `Snapshot`, `Close`, `Open`).",
-			wantError: `meter.ContextCapacityState has no exported method or field "Close"`,
+			packages:  []string{"x/contextmeter"},
+			body:      "State: `contextmeter.ContextCapacityState` (`contextmeter.NewContextCapacityState`, `Snapshot`, `Close`, `Open`).",
+			wantError: `contextmeter.ContextCapacityState has no exported method or field "Close"`,
 		},
 		{
 			name:      "bare Close() lead-in call note rejected when owner lacks Close",

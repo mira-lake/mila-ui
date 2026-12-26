@@ -16,7 +16,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/keybindings"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
-	"github.com/mira-lake/mila-ui/x/meter"
+	"github.com/mira-lake/mila-ui/x/contextmeter"
 )
 
 var reducedMotionTesterOptions = ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}}
@@ -168,7 +168,7 @@ func TestGalleryModuleOwners(t *testing.T) {
 			}
 			mustClick(t, tt, "压缩上下文")
 			return func() {
-				if !s.ContextWindows.Form.Unknown.Peek() || s.ContextWindows.Form.Compaction.Peek().Phase == meter.ContextCompactionRunning {
+				if !s.ContextWindows.Form.Unknown.Peek() || s.ContextWindows.Form.Compaction.Peek().Phase == contextmeter.ContextCompactionRunning {
 					t.Error("module compaction changed the original context window")
 				}
 			}
@@ -622,7 +622,7 @@ func TestGalleryCopiedImageOriginAndCaption(t *testing.T) {
 func TestGalleryCopiedStateConditions(t *testing.T) {
 	t.Run("context compaction", func(t *testing.T) {
 		src := compiledExample("Context-03")
-		expr := copiedFields(t, src, "meter", "ContextWindowOptions")[0]["CompactDisabled"]
+		expr := copiedFields(t, src, "contextmeter", "ContextWindowOptions")[0]["CompactDisabled"]
 		if expr == nil {
 			t.Fatal("copied context window is missing its compaction guard")
 		}

@@ -7,7 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/x/meter"
+	"github.com/mira-lake/mila-ui/x/contextmeter"
 )
 
 func TestComposerToolbarCompactionPreservesModelAndRejectsStaleRequest(t *testing.T) {
@@ -29,7 +29,7 @@ func TestComposerToolbarCompactionPreservesModelAndRejectsStaleRequest(t *testin
 		tt.SetLocale("en")
 		start.Set(true)
 		tt.Frame()
-		if d.Compaction.Phase != meter.ContextCompactionRunning {
+		if d.Compaction.Phase != contextmeter.ContextCompactionRunning {
 			t.Fatalf("compaction did not start: phase=%v", d.Compaction.Phase)
 		}
 
@@ -45,7 +45,7 @@ func TestComposerToolbarCompactionPreservesModelAndRejectsStaleRequest(t *testin
 		tt.Advance(contextPercentCompactDelay + 200*time.Millisecond)
 		tt.Frame()
 		after := d.Context.Snapshot()
-		if after.Compaction.Phase != meter.ContextCompactionDone {
+		if after.Compaction.Phase != contextmeter.ContextCompactionDone {
 			t.Fatalf("compaction did not finish: phase=%v", after.Compaction.Phase)
 		}
 		if after.Model != "Claude Opus 5.5" || after.ModelIcon != wantIcon {
@@ -73,7 +73,7 @@ func TestComposerToolbarCompactionPreservesModelAndRejectsStaleRequest(t *testin
 				tt.SetLocale("en")
 				start.Set(true)
 				tt.Frame()
-				if d.Compaction.Phase != meter.ContextCompactionRunning {
+				if d.Compaction.Phase != contextmeter.ContextCompactionRunning {
 					t.Fatalf("compaction did not start: phase=%v", d.Compaction.Phase)
 				}
 
@@ -82,11 +82,11 @@ func TestComposerToolbarCompactionPreservesModelAndRejectsStaleRequest(t *testin
 				origUsed := updated.Used.Amount
 				if mode == "newer-ref" {
 					updated.Ref.Snapshot = "snap-19"
-					updated.Compaction = meter.ContextCompaction{}
+					updated.Compaction = contextmeter.ContextCompaction{}
 				} else {
-					updated.Compaction = meter.ContextCompaction{
+					updated.Compaction = contextmeter.ContextCompaction{
 						ID:     "composer-compact-override",
-						Phase:  meter.ContextCompactionRunning,
+						Phase:  contextmeter.ContextCompactionRunning,
 						Detail: "override",
 					}
 				}
@@ -140,7 +140,7 @@ func TestComposerConversationCompactionNeverDispatchesWhileHidden(t *testing.T) 
 			tt.Type("Send after hidden")
 			tt.Key(0, ui.KeyEnter)
 			clickTarget("Complete Turn")
-			if d.toolbar.Compaction.Phase != meter.ContextCompactionRunning || len(d.messages) != 0 || state.OrchestrationTurnCount() != 1 {
+			if d.toolbar.Compaction.Phase != contextmeter.ContextCompactionRunning || len(d.messages) != 0 || state.OrchestrationTurnCount() != 1 {
 				t.Fatalf("barrier compaction did not start cleanly: phase=%v msgs=%d turns=%d", d.toolbar.Compaction.Phase, len(d.messages), state.OrchestrationTurnCount())
 			}
 
@@ -156,11 +156,11 @@ func TestComposerConversationCompactionNeverDispatchesWhileHidden(t *testing.T) 
 			if builds != before || tt.FrameRequested() || tt.Timers() != 0 {
 				t.Fatalf("hidden Composer-07 woke gallery: %d -> %d pending=%v", before, builds, tt.FrameRequested())
 			}
-			if d.toolbar.Compaction.Phase != meter.ContextCompactionRunning || len(d.messages) != 0 || state.OrchestrationTurnCount() != 1 {
+			if d.toolbar.Compaction.Phase != contextmeter.ContextCompactionRunning || len(d.messages) != 0 || state.OrchestrationTurnCount() != 1 {
 				t.Fatalf("hidden Composer-07 completed compaction or dispatched queued turn: phase=%v msgs=%+v turns=%d", d.toolbar.Compaction.Phase, d.messages, state.OrchestrationTurnCount())
 			}
 			tt.Frame()
-			if len(d.messages) != 0 || d.toolbar.Compaction.Phase != meter.ContextCompactionRunning {
+			if len(d.messages) != 0 || d.toolbar.Compaction.Phase != contextmeter.ContextCompactionRunning {
 				t.Fatalf("unrelated hidden rebuild dispatched queued turn: phase=%v msgs=%+v", d.toolbar.Compaction.Phase, d.messages)
 			}
 
@@ -170,12 +170,12 @@ func TestComposerConversationCompactionNeverDispatchesWhileHidden(t *testing.T) 
 				tt.SetWindowHidden(false)
 			}
 			tt.Frame()
-			if d.toolbar.Compaction.Phase != meter.ContextCompactionRunning || len(d.messages) != 0 {
+			if d.toolbar.Compaction.Phase != contextmeter.ContextCompactionRunning || len(d.messages) != 0 {
 				t.Fatalf("return immediately dispatched across hidden interval: phase=%v msgs=%+v", d.toolbar.Compaction.Phase, d.messages)
 			}
 			tt.Advance(contextPercentCompactDelay)
 			tt.Frame()
-			if d.toolbar.Compaction.Phase != meter.ContextCompactionDone || len(d.messages) != 1 || d.messages[0].text != "Send after hidden" || state.OrchestrationTurnCount() != 0 {
+			if d.toolbar.Compaction.Phase != contextmeter.ContextCompactionDone || len(d.messages) != 1 || d.messages[0].text != "Send after hidden" || state.OrchestrationTurnCount() != 0 {
 				t.Fatalf("visible return did not complete compaction and dispatch queued turn: phase=%v msgs=%+v turns=%d", d.toolbar.Compaction.Phase, d.messages, state.OrchestrationTurnCount())
 			}
 		})
