@@ -146,7 +146,8 @@ func (s *State) PointerUp(x, y float32, canceled bool) bool {
 		return false
 	}
 	moved := s.gesture.drag.moved
-	if !moved && isFinite(x) && isFinite(y) {
+	canceled = canceled || !isFinite(x) || !isFinite(y)
+	if !moved && !canceled {
 		dx, dy := x-s.gesture.drag.startX, y-s.gesture.drag.startY
 		if dx*dx+dy*dy > dragMoveThresholdSq {
 			moved = true

@@ -15,6 +15,7 @@ func TestMatchCompound(t *testing.T) {
 	}{
 		{"展开明细", true}, {"表格排序展开", true}, {"已用和剩余", true}, {"可展开", true},
 		{"节点选", true}, {"api表格展开", true}, {"表格展开api", true},
+		{"展开api明细", false}, {"展开明细api", true},
 		{"展开", false}, {"展开明", false}, {"展开明细图标", false}, {"展开与未知", false},
 		{"表格展开xyz", false}, {"xyz展开明细", false}, {"api", false}, {"的与和", false},
 	} {
