@@ -17,7 +17,6 @@ const (
 )
 
 type segmentedMinWidthItem struct {
-	id         string
 	label      string
 	hasIcon    bool
 	hasMenu    bool
@@ -43,18 +42,17 @@ func measureInputEqual(a, b *measureInput) bool {
 	return true
 }
 
-func buildMeasureInput(options []SegmentOption, vertical, block bool) *measureInput {
+func buildMeasureInput(options []SegmentOption, st *segmentedMeasureStyle) *measureInput {
 	if len(options) == 0 {
 		return &measureInput{}
 	}
 	items := make([]segmentedMinWidthItem, len(options))
 	for i, opt := range options {
 		items[i] = segmentedMinWidthItem{
-			id:         opt.ID,
 			label:      opt.Label,
 			hasIcon:    opt.Icon != nil,
 			hasMenu:    opt.hasMenu(),
-			fixedWidth: segmentedPinnedWidth(opt, vertical, block),
+			fixedWidth: segmentedEffectivePinnedWidth(opt, st),
 		}
 	}
 	return &measureInput{items: items}
@@ -70,6 +68,7 @@ type segmentedMeasureStyle struct {
 	font     segmentedFontKey
 	size     theme.ControlSize
 	padding  float32
+	padY     float32
 	iconSize float32
 	iconOnly bool
 	vertical bool
@@ -166,11 +165,34 @@ func segmentedMenuLeadPad(iconOnly bool, padding, padY float32) float32 {
 	return max(padding, 6)
 }
 
+func segmentedMenuMinWidth(st *segmentedMeasureStyle) float32 {
+	if st == nil {
+		return segmentedMenuContentGap + segmentedMenuTriggerWidth(theme.ControlMedium)
+	}
+	return segmentedMenuLeadPad(st.iconOnly, st.padding, st.padY) +
+		segmentedMenuContentGap +
+		segmentedMenuTriggerWidth(st.size)
+}
+
 func segmentedPinnedWidth(option SegmentOption, vertical, block bool) float32 {
 	if option.Width > 0 && !vertical && !block {
 		return option.Width
 	}
 	return 0
+}
+
+func segmentedEffectivePinnedWidth(option SegmentOption, st *segmentedMeasureStyle) float32 {
+	if st == nil {
+		return 0
+	}
+	w := segmentedPinnedWidth(option, st.vertical, st.block)
+	if w <= 0 {
+		return 0
+	}
+	if option.hasMenu() {
+		return max(w, segmentedMenuMinWidth(st))
+	}
+	return w
 }
 
 func computeSegmentedMetrics(c *ui.Context, style *segmentedMeasureStyle, input *measureInput) *segmentedMetrics {
@@ -183,13 +205,14 @@ func computeSegmentedMetrics(c *ui.Context, style *segmentedMeasureStyle, input 
 	naturalWidths := make([]float32, n)
 	pad := style.padding
 	if style.iconOnly {
-		pad = theme.SpaceMicro
+		pad = style.padY
 	}
 	fontAttr := s.Of(
 		s.Font(style.font.family),
 		s.FontSize(style.font.size),
 		s.FontWeight(segmentedFontWeight),
 	)
+	needNatural := !style.block
 	var maxW float32
 	for i, item := range items {
 		if style.vertical {
@@ -203,14 +226,15 @@ func computeSegmentedMetrics(c *ui.Context, style *segmentedMeasureStyle, input 
 		}
 		horizChrome := 2 * pad
 		if item.hasMenu {
-			lead := pad
-			if !style.iconOnly {
-				lead = max(pad, 6)
-			}
-			horizChrome = lead + segmentedMenuContentGap + segmentedMenuTriggerWidth(style.size)
+			horizChrome = segmentedMenuMinWidth(style)
 		}
 		if style.iconOnly && item.hasIcon {
-			naturalWidths[i] = style.iconSize + horizChrome
+			w := style.iconSize + horizChrome
+			naturalWidths[i] = w
+			if style.block {
+				wordWidths[i] = w
+				maxW = max(maxW, w)
+			}
 			continue
 		}
 		if item.label == "" {
@@ -219,24 +243,32 @@ func computeSegmentedMetrics(c *ui.Context, style *segmentedMeasureStyle, input 
 				natW += style.iconSize + theme.SpaceInline
 			}
 			naturalWidths[i] = natW
+			if style.block {
+				wordWidths[i] = natW
+				maxW = max(maxW, natW)
+			}
 			continue
 		}
-		fullW := c.ShapeText(item.label, fontAttr, 0).Width
-		natW := fullW + horizChrome
-		if item.hasIcon {
-			natW += style.iconSize + theme.SpaceInline
+		if needNatural {
+			fullW := c.ShapeText(item.label, fontAttr, 0).Width
+			natW := fullW + horizChrome
+			if item.hasIcon {
+				natW += style.iconSize + theme.SpaceInline
+			}
+			naturalWidths[i] = natW
 		}
-		naturalWidths[i] = natW
-		wordW := segmentedWidestUnit(c, fontAttr, item.label)
-		if wordW <= 0 {
-			continue
+		if style.block || (style.iconOnly && !item.hasIcon) {
+			wordW := segmentedWidestUnit(c, fontAttr, item.label)
+			if wordW <= 0 {
+				continue
+			}
+			minW := float32(math.Ceil(float64(wordW))) + 1 + horizChrome
+			if item.hasIcon {
+				minW += style.iconSize + theme.SpaceInline
+			}
+			wordWidths[i] = minW
+			maxW = max(maxW, minW)
 		}
-		minW := float32(math.Ceil(float64(wordW))) + 1 + horizChrome
-		if item.hasIcon {
-			minW += style.iconSize + theme.SpaceInline
-		}
-		wordWidths[i] = minW
-		maxW = max(maxW, minW)
 	}
 	return &segmentedMetrics{
 		items:         items,
@@ -307,6 +339,25 @@ func segmentedPlannedWidthAt(wordWidths []float32, maxWord float32, items []segm
 	if o.vertical {
 		return 0
 	}
+	if o.block {
+		if availW <= 0 {
+			return 0
+		}
+		floor := float32(0)
+		if o.iconOnly {
+			floor = o.size.Height()
+		} else if o.round {
+			floor = o.size.Height() + 8
+		} else if i < len(items) && items[i].label != "" {
+			floor = o.size.Height()
+		}
+		uniform := max(maxWord, floor)
+		equalW := (availW - float32(len(wordWidths)-1)*segmentedTrackGap) / float32(len(wordWidths))
+		if uniform <= equalW || uniform > availW {
+			return 0
+		}
+		return uniform
+	}
 	if o.iconOnly {
 		want := o.size.Height()
 		if i < len(items) && !items[i].hasIcon && wordWidths[i] > want {
@@ -320,19 +371,8 @@ func segmentedPlannedWidthAt(wordWidths []float32, maxWord float32, items []segm
 	floor := float32(0)
 	if o.round {
 		floor = o.size.Height() + 8
-	} else if !o.vertical && i < len(items) && items[i].label != "" {
+	} else if i < len(items) && items[i].label != "" {
 		floor = o.size.Height()
-	}
-	if o.block {
-		if availW <= 0 {
-			return 0
-		}
-		uniform := max(maxWord, floor)
-		equalW := (availW - float32(len(wordWidths)-1)*segmentedTrackGap) / float32(len(wordWidths))
-		if uniform <= equalW || uniform > availW {
-			return 0
-		}
-		return uniform
 	}
 	// Natural-width horizontal items use NoShrink so words stay intact on wide
 	// tracks without forcing an explicit MinWidth that would defeat
