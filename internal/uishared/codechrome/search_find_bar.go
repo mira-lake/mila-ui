@@ -87,7 +87,7 @@ func SearchFindBar(o SearchFindBarOptions) ui.Element {
 		return countFn() <= 0 || prop.ReadBool(o.Busy)
 	}
 
-	panel := FindSurface(ui.Column()).Style(s.Width(s.Fill))
+	panel := findSurface(ui.Column()).Style(s.Width(s.Fill))
 	panel.Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(4), s.Align(s.Center)).Children(func() {
 			querySlot := ui.Column().Style(s.Grow(1), s.MinWidth(0))

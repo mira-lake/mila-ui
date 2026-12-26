@@ -196,3 +196,64 @@ func TestDiffGutterTintSymbolicAndWideGamutOklch(t *testing.T) {
 		t.Fatalf("wide-gamut composited gutter (%.3f,%.3f,%.3f) differs from row (%.3f,%.3f,%.3f)", gr, gg, gb, wr, wg, wb)
 	}
 }
+
+func TestSolveDiffGutterTintTranslucentColors(t *testing.T) {
+	cases := []struct {
+		name string
+		bg   s.Color
+		ink  s.Color
+		dark bool
+	}{
+		{"white-bg-half-black-ink-light", s.RGB(255, 255, 255), s.RGBA(0, 0, 0, 128.0/255.0), false},
+		{"white-bg-quarter-red-ink-light", s.RGB(255, 255, 255), s.RGBA(220, 40, 40, 64.0/255.0), false},
+		{"dark-bg-half-green-ink-dark", s.RGB(24, 24, 28), s.RGBA(60, 210, 120, 128.0/255.0), true},
+		{"translucent-bg-opaque-ink-light", s.RGBA(255, 255, 255, 0.5), s.RGB(0, 160, 80), false},
+		{"translucent-bg-translucent-ink-dark", s.RGBA(30, 34, 42, 0.6), s.RGBA(240, 90, 90, 0.5), true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			lineT, gutterT := float32(0.12), float32(0.09)
+			if tc.dark {
+				lineT, gutterT = 0.20, 0.15
+			}
+			want := tc.bg.MixOklab(tc.ink, lineT)
+			base := tc.bg.MixOklab(tc.ink, gutterT)
+			tint := codechrome.SolveDiffGutterTint(tc.bg, tc.ink, tc.dark)
+			if tint.A == 0 {
+				t.Fatalf("SolveDiffGutterTint returned transparent for ink=%v on bg=%v", tc.ink, tc.bg)
+			}
+			got := tint.Over(base)
+			for _, diff := range []int{
+				int(got.R) - int(want.R),
+				int(got.G) - int(want.G),
+				int(got.B) - int(want.B),
+			} {
+				if math.Abs(float64(diff)) > 1 {
+					t.Errorf("composited gutter %v differs from row %v (base %v, tint %v)", got, want, base, tint)
+					break
+				}
+			}
+		})
+	}
+
+	// Translucent wide-gamut Oklch ink must preserve extended RGB while matching lineCol.
+	wideBg := s.Oklch(0.70, 0.34, 145)
+	wideInk := s.Oklch(0.86, 0.37, 145).Alpha(0.5)
+	dark := codechrome.IsDarkBackground(wideBg)
+	lineT, gutterT := float32(0.12), float32(0.09)
+	if dark {
+		lineT, gutterT = 0.20, 0.15
+	}
+	want := wideBg.MixOklab(wideInk, lineT)
+	base := wideBg.MixOklab(wideInk, gutterT)
+	tint := codechrome.SolveDiffGutterTint(wideBg, wideInk, dark)
+	if tint.A == 0 || !tint.IsWide() {
+		t.Fatalf("wide-gamut translucent ink returned tint=%v (IsWide=%t)", tint, tint.IsWide())
+	}
+	got := tint.Over(base)
+	wr, wg, wb, _ := want.Wide()
+	gr, gg, gb, _ := got.Wide()
+	if math.Abs(float64(gr-wr)) > 0.03 || math.Abs(float64(gg-wg)) > 0.03 || math.Abs(float64(gb-wb)) > 0.03 {
+		t.Fatalf("wide-gamut translucent composited gutter (%.3f,%.3f,%.3f) differs from row (%.3f,%.3f,%.3f)", gr, gg, gb, wr, wg, wb)
+	}
+}

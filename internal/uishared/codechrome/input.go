@@ -10,10 +10,10 @@ import (
 	"github.com/mira-lake/mila-ui/ui/input"
 )
 
-// BindPanelFocus gives a press on panel whitespace a focus target before the
+// bindPanelFocus gives a press on panel whitespace a focus target before the
 // enclosing editor. Tab skips the surface and Escape returns through the
 // native panel's close action.
-func BindPanelFocus(bar ui.Element, close func()) {
+func bindPanelFocus(bar ui.Element, close func()) {
 	if !bar.Valid() {
 		return
 	}
@@ -26,7 +26,7 @@ func BindPanelFocus(bar ui.Element, close func()) {
 func bindVisiblePanelFocus(bar ui.Element, close func()) {
 	c := ui.Current()
 	winHidden := c.WindowHidden()
-	BindPanelFocus(bar, func() {
+	bindPanelFocus(bar, func() {
 		if !winHidden.Peek() && close != nil {
 			close()
 		}

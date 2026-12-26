@@ -13,24 +13,21 @@ var quietIconStyle = button.Style{Variant: button.Quiet, Size: button.Compact, I
 // QuietTool builds a compact icon button that retains the current editor focus.
 // Checked state, active styling and activation belong to the caller.
 func QuietTool[S ui.StringValue](label S, glyph *ui.SVG) ui.Element {
-	b := quietIconBase()
-	renderQuietIcon(b, label, glyph)
-	return b
-}
-
-func quietIconBase() ui.Element {
-	return button.StyleButton(ui.ButtonBase(), quietIconStyle).KeepFocus()
-}
-
-func renderQuietIcon[S ui.StringValue](b ui.Element, label S, glyph *ui.SVG) {
 	readLabel, dyn, initLabel := readers.MemoString(label)
+	return buildQuietTool(readLabel, dyn, initLabel, glyph)
+}
+
+func buildQuietTool(readLabel func() string, dyn bool, initLabel string, glyph *ui.SVG) ui.Element {
+	b := button.StyleButton(ui.ButtonBase(), quietIconStyle).KeepFocus()
+	opts := button.Options{Style: quietIconStyle, Icon: func() *ui.SVG { return glyph }}
 	if dyn {
 		b.Label(readLabel).Tooltip(readLabel)
-		button.RenderContent(b, readLabel, button.Options{Style: quietIconStyle, Icon: func() *ui.SVG { return glyph }})
-		return
+		button.RenderContent(b, readLabel, opts)
+		return b
 	}
 	b.Label(initLabel).Tooltip(initLabel)
-	button.RenderContent(b, initLabel, button.Options{Style: quietIconStyle, Icon: func() *ui.SVG { return glyph }})
+	button.RenderContent(b, initLabel, opts)
+	return b
 }
 
 // StyleActiveToolWhen reactively marks a code tool as active while active holds.
