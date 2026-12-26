@@ -100,16 +100,16 @@ func TestReplaceCancelsOnlyUploadsFromPreviousSelection(t *testing.T) {
 		}
 		return func() {
 			canceled = append(canceled, item.Name)
+			if item.Name == "old.txt" {
+				s.AddCandidates([]dropzone.Candidate{{Name: "new.txt"}})
+			}
 			if attempt.Fail("stopped", true) {
 				t.Error("canceled upload was still active")
 			}
 		}
 	}})
 	s.AddCandidates([]dropzone.Candidate{{Name: "old.txt"}})
-	trigger := candidateWithDecoder(t, func() {
-		s.AddCandidates([]dropzone.Candidate{{Name: "new.txt"}})
-	})
-	s.Replace([]dropzone.Item{{Name: trigger.Name, Data: trigger.Data}})
+	s.Replace([]dropzone.Item{{Name: "cover.png"}})
 	if !slices.Equal(canceled, []string{"old.txt"}) || !fresh.Active() {
 		t.Fatalf("replacement canceled %q, new upload active = %t", canceled, fresh.Active())
 	}
@@ -257,5 +257,44 @@ func TestBatchUploadCanRestoreAndRestashInHandler(t *testing.T) {
 	slices.Sort(cancels)
 	if !slices.Equal(starts, []string{"one", "two"}) || !slices.Equal(starts, cancels) {
 		t.Fatalf("started %v canceled %v", starts, cancels)
+	}
+}
+
+func TestUploadReceiptsAfterAutoIDWrap(t *testing.T) {
+	st := dropzone.NewStateWithItems([]dropzone.Item{{ID: maxAutoID}, {ID: "dz-0", Name: "old", Status: dropzone.StatusFailed, Retryable: true}})
+	defer st.Close()
+	var latest dropzone.UploadAttempt
+	var canceled []string
+	st.Configure(dropzone.Rules{OnUpload: func(it dropzone.Item, a dropzone.UploadAttempt) func() {
+		latest = a
+		return func() { canceled = append(canceled, it.Name) }
+	}})
+	if !st.Retry("dz-0") {
+		t.Fatal("retry")
+	}
+	old := latest
+	st.Remove("dz-0")
+	st.AddCandidates([]dropzone.Candidate{{Name: "new"}})
+	if latest.ItemID() != old.ItemID() {
+		t.Fatal("expected reused ID")
+	}
+	if old.Active() {
+		t.Error("old token revived")
+	}
+	if old.SetProgress(75) {
+		t.Error("old progress accepted")
+	}
+	if old.Complete() {
+		t.Error("old completion accepted")
+	}
+	if old.Fail("late", true) {
+		t.Error("old failure accepted")
+	}
+	if !latest.Active() || st.Items()[1].Progress != 0 {
+		t.Error("new upload overwritten")
+	}
+	st.Clear()
+	if !slices.Equal(canceled, []string{"old", "new"}) {
+		t.Errorf("canceled %v", canceled)
 	}
 }

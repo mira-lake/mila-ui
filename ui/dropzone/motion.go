@@ -42,12 +42,14 @@ type animTargetKey struct {
 func newTrackedAnimated(init float32, anim ui.Animation, target func() float32, reduced func() bool) *ui.Animated {
 	x := ui.NewAnimated(init, anim)
 	initialized := false
-	readers.WatchAny(func() any {
+	var next, prev animTargetKey
+	readers.Watch(func() bool {
 		t := target()
 		r := reduced()
-		return animTargetKey{targetBits: math.Float32bits(t), reduced: r}
-	}, func(nextVal, _ any) {
-		next := nextVal.(animTargetKey)
+		next = animTargetKey{targetBits: math.Float32bits(t), reduced: r}
+		return next == prev
+	}, func() {
+		prev = next
 		val := math.Float32frombits(next.targetBits)
 		if !initialized {
 			initialized = true
@@ -76,13 +78,15 @@ func newRefusalNudge(seq func() uint64, reduced func() bool, rtl func() bool, pl
 	x := ui.NewAnimated(0, ui.Animation{})
 	var skipped uint64
 	initialized := false
-	readers.WatchAny(func() any {
+	var next, prev nudgeWatchKey
+	readers.Watch(func() bool {
 		sq := seq()
 		r := reduced()
 		d := rtl()
-		return nudgeWatchKey{seq: sq, reduced: r, rtl: d}
-	}, func(nextVal, _ any) {
-		next := nextVal.(nudgeWatchKey)
+		next = nudgeWatchKey{seq: sq, reduced: r, rtl: d}
+		return next == prev
+	}, func() {
+		prev = next
 		if !initialized {
 			initialized = true
 			if playInitial && !next.reduced && next.seq != 0 {

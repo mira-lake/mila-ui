@@ -1,10 +1,11 @@
 package dropzonecore
 
 type stashedSelection struct {
-	items   []Entry
-	aux     any
-	cancels map[string]func()
-	epoch   uint64
+	items     []Entry
+	positions itemIndex
+	aux       any
+	cancels   map[string]func()
+	epoch     uint64
 }
 
 // Stash moves live items, upload cancels, caller-supplied auxiliary state, and
@@ -23,12 +24,14 @@ func (s *Store) Stash(aux any, hasLiveAux bool) (uint64, bool) {
 		s.stashed = make(map[uint64]*stashedSelection)
 	}
 	s.stashed[id] = &stashedSelection{
-		items:   s.items,
-		aux:     aux,
-		cancels: s.cancels,
-		epoch:   s.epoch,
+		items:     s.items,
+		positions: s.positions,
+		aux:       aux,
+		cancels:   s.cancels,
+		epoch:     s.epoch,
 	}
 	s.items = nil
+	s.positions = nil
 	s.cancels = nil
 	s.advanceEpoch()
 	s.itemsGen++
@@ -51,8 +54,10 @@ func (s *Store) Restore(id uint64) (oldCancels map[string]func(), restoredAux an
 	delete(s.stashed, id)
 	oldCancels = s.cancels
 	s.items = st.items
+	s.positions = st.positions
 	s.cancels = st.cancels
 	s.epoch = st.epoch
+	s.announcement = ""
 	s.itemsGen++
 	s.errText = ""
 	s.clearPendingFocus()

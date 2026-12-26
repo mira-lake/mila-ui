@@ -35,6 +35,8 @@ type Entry struct {
 	Status     Status
 	Progress   float32
 	Error      string
+	ErrorKey   string // Empty for host-supplied failure text.
+	ErrorLimit int64
 	Retryable  bool
 	Preview    any
 	Category   FileCategory
@@ -53,9 +55,7 @@ func (e Entry) Clone() Entry {
 // NormalizeRestored canonicalizes MIME type, category, progress bounds, data
 // ownership, and arrival state for a host-restored entry.
 func (e *Entry) NormalizeRestored() {
-	if e.MIMEType == "" {
-		e.MIMEType = InferMIMEType(e.Name)
-	}
+	e.MIMEType = normalizeMIME(e.Name, e.MIMEType)
 	e.Category = ClassifyFile(e.Name, e.MIMEType)
 	e.Progress = kernelbase.Clamp32(e.Progress, 0, 100)
 	if e.Status == StatusUploaded {
@@ -88,6 +88,8 @@ type retiringBatch struct {
 type Store struct {
 	items        []Entry
 	itemsGen     uint64
+	positions    itemIndex
+	nextAttempt  uint64
 	cancels      map[string]func()
 	retiring     []retiringBatch
 	nextRetireID uint64
@@ -136,7 +138,7 @@ func (s *Store) Closed() bool {
 }
 
 // LiveItems returns the live selection slice for zero-allocation iteration.
-// Callers must not structurally resize the returned slice directly.
+// Callers must not change IDs, reorder entries or resize the returned slice.
 func (s *Store) LiveItems() []Entry {
 	if s == nil {
 		return nil
@@ -144,16 +146,40 @@ func (s *Store) LiveItems() []Entry {
 	return s.items
 }
 
-func (s *Store) indexOf(id string) int {
-	if s == nil || id == "" {
+// Index larger selections lazily. The index belongs to the item slice and
+// moves with it when stashed. Removal or replacement invalidates it.
+type itemIndex map[string]int
+
+func (idx *itemIndex) find(items []Entry, id string) int {
+	if id == "" {
 		return -1
 	}
-	for i := range s.items {
-		if s.items[i].ID == id {
-			return i
+	if len(items) <= 8 {
+		for i := range items {
+			if items[i].ID == id {
+				return i
+			}
 		}
+		return -1
+	}
+	if *idx == nil {
+		positions := make(itemIndex, len(items))
+		for i := range items {
+			positions[items[i].ID] = i
+		}
+		*idx = positions
+	}
+	if i, ok := (*idx)[id]; ok {
+		return i
 	}
 	return -1
+}
+
+func (s *Store) indexOf(id string) int {
+	if s == nil {
+		return -1
+	}
+	return s.positions.find(s.items, id)
 }
 
 // HasItem reports whether the live selection contains an item with id.
@@ -201,6 +227,13 @@ func (s *Store) SetError(message string) {
 	}
 }
 
+// TranslateError updates a visible refusal without replaying its cue.
+func (s *Store) TranslateError(text string) {
+	if s != nil && !s.closed && s.errText != "" {
+		s.errText = text
+	}
+}
+
 // ClearError clears any dropzone-level refusal message.
 func (s *Store) ClearError() {
 	if s != nil {
@@ -222,6 +255,10 @@ func (s *Store) SetItemError(id, reason, defaultReason string) bool {
 		msg = defaultReason
 	}
 	s.items[idx].Error = msg
+	s.items[idx].ErrorKey = ""
+	if strings.TrimSpace(reason) == "" {
+		s.items[idx].ErrorKey = "dropzoneFailedDefault"
+	}
 	return true
 }
 
@@ -284,6 +321,8 @@ func (s *Store) advanceEpoch() uint64 {
 	if s == nil {
 		return 0
 	}
+	s.announcement = ""
+	s.clearPendingFocus()
 	s.nextEpoch++
 	if s.nextEpoch <= s.epoch {
 		s.nextEpoch = s.epoch + 1
@@ -295,15 +334,7 @@ func (s *Store) advanceEpoch() uint64 {
 // AllocateID generates the next unique AutoIDPrefix ID that is neither reserved
 // by an active or retiring upload nor occupied by a live item.
 func (s *Store) AllocateID() string {
-	var buf [len(AutoIDPrefix) + 20]byte // A uint64 has at most 20 decimal digits.
-	copy(buf[:], AutoIDPrefix)
-	for {
-		s.nextID++
-		id := string(strconv.AppendUint(buf[:len(AutoIDPrefix)], s.nextID, 10))
-		if !s.uploadIDReserved(id) && !s.HasItem(id) {
-			return id
-		}
-	}
+	return s.allocateID(func(id string) bool { return s.HasItem(id) })
 }
 
 func (s *Store) allocateID(occupied func(string) bool) string {
@@ -323,6 +354,7 @@ func (s *Store) allocateID(occupied func(string) bool) string {
 func (s *Store) ResetLiveForReplace() uint64 {
 	clear(s.items)
 	s.items = s.items[:0]
+	s.positions = nil
 	s.itemsGen++
 	return s.itemsGen
 }
@@ -371,6 +403,9 @@ func (s *Store) AppendLive(entry Entry) {
 	if s == nil || s.closed {
 		return
 	}
+	if s.positions != nil {
+		s.positions[entry.ID] = len(s.items)
+	}
 	s.items = append(s.items, entry)
 }
 
@@ -390,7 +425,13 @@ func (s *Store) CommitAdded(added []Entry, singleFile bool, onReplacing func(Ent
 		}
 		clear(s.items)
 		s.items = append(s.items[:0], added...)
+		s.positions = nil
 	} else {
+		if s.positions != nil {
+			for i := range added {
+				s.positions[added[i].ID] = len(s.items) + i
+			}
+		}
 		s.items = append(s.items, added...)
 	}
 	s.itemsGen++
@@ -458,6 +499,7 @@ func (s *Store) Remove(id string) (removed Entry, cancel func(), ok bool) {
 	var zero Entry
 	s.items[len(s.items)-1] = zero
 	s.items = s.items[:len(s.items)-1]
+	s.positions = nil
 	s.itemsGen++
 	s.errText = ""
 	if neighborID != "" {
@@ -474,6 +516,7 @@ func (s *Store) ClearItems() {
 		return
 	}
 	s.items = nil
+	s.positions = nil
 	s.itemsGen++
 }
 

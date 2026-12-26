@@ -79,10 +79,14 @@ func (s *Store) StartUpload(epoch uint64, id string) (snapshot Entry, token Atte
 	if it == nil {
 		return snapshot, AttemptToken{}, false
 	}
-	it.AttemptSeq++
+	// Auto IDs can wrap and be reused within an epoch, even when the
+	// removed row and its replacement are both on their first attempt.
+	s.nextAttempt++
+	it.AttemptSeq = s.nextAttempt
 	it.Status = StatusUploading
 	it.Progress = 0
 	it.Error = ""
+	it.ErrorKey = ""
 	token = AttemptToken{ItemID: id, Epoch: epoch, Seq: it.AttemptSeq}
 	return it.Clone(), token, true
 }
@@ -112,14 +116,19 @@ func (s *Store) AttemptActive(token AttemptToken) bool {
 	return it != nil
 }
 
-// SetAttemptProgress monotonically updates progress in [0, 100] when token is active.
-func (s *Store) SetAttemptProgress(token AttemptToken, percent float32) bool {
-	it, _, _ := s.activeTarget(token)
+// SetAttemptProgress monotonically updates an active attempt and reports
+// a live change separately from accepting a receipt.
+func (s *Store) SetAttemptProgress(token AttemptToken, percent float32) (changed, ok bool) {
+	it, _, live := s.activeTarget(token)
 	if it == nil {
-		return false
+		return false, false
 	}
-	it.Progress = max(it.Progress, kernelbase.Clamp32(percent, 0, 100))
-	return true
+	next := kernelbase.Clamp32(percent, 0, 100)
+	if !(next > it.Progress) {
+		return false, true
+	}
+	it.Progress = next
+	return live, true
 }
 
 // CompleteAttempt marks an active attempt as StatusUploaded at 100% and removes
@@ -133,6 +142,7 @@ func (s *Store) CompleteAttempt(token AttemptToken) (name string, live bool, ok 
 	it.Status = StatusUploaded
 	it.Progress = 100
 	it.Error = ""
+	it.ErrorKey = ""
 	return it.Name, isLive, true
 }
 
@@ -144,9 +154,11 @@ func (s *Store) FailAttempt(token AttemptToken, reason, defaultReason string, re
 		return "", "", false, false
 	}
 	delete(*cancels, token.ItemID)
+	it.ErrorKey = ""
 	msg := strings.TrimSpace(reason)
 	if msg == "" {
 		msg = defaultReason
+		it.ErrorKey = "dropzoneFailedDefault"
 	}
 	it.Status = StatusFailed
 	it.Error = msg
@@ -180,10 +192,8 @@ func (s *Store) target(epoch uint64, itemID string) (*Entry, *map[string]func(),
 		if st.epoch != epoch {
 			continue
 		}
-		for i := range st.items {
-			if st.items[i].ID == itemID {
-				return &st.items[i], &st.cancels, false
-			}
+		if i := st.positions.find(st.items, itemID); i >= 0 {
+			return &st.items[i], &st.cancels, false
 		}
 		return nil, nil, false
 	}

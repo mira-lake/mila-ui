@@ -23,19 +23,13 @@ func (s *State) appendRestoredItem(item Item, previousThumbs thumbnailSelection,
 	entry.NormalizeRestored()
 	preview := entryPreview(entry.Preview)
 	owner := previousThumbs.uses[preview].owner
-	if preview == nil && dropzonecore.DecodableBitmapExtension(entry.Name, entry.MIMEType) {
-		bmp := decodeCandidateBytes(entry.Path, entry.Data)
-		if s.core.Closed() {
-			if bmp != nil {
-				bmp.ReleasePixels()
-			}
-			return
-		}
-		if bmp != nil {
-			preview = bmp
-			entry.Preview = previewValue(bmp)
-			owner = &candidatePreparation{}
-		}
+	// Restoring a snapshot must not open paths or decode images on the UI thread.
+	if entry.Status == dropzonecore.StatusUploading {
+		entry.Status = dropzonecore.StatusFailed
+		entry.Progress = 0
+		entry.Retryable = true
+		entry.ErrorKey = "dropzoneFailedDefault"
+		entry.Error = s.msg(entry.ErrorKey, nil)
 	}
 	entry.ID = s.core.ClaimReplaceID(plan, entry.ID)
 	s.thumbs.retain(preview)
