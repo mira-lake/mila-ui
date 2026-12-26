@@ -106,21 +106,85 @@ func SameWallMoment(a, b time.Time) bool {
 
 // NearestMinuteSlot rounds minutes to the nearest slot index within [0, count-1].
 func NearestMinuteSlot(minutes, step, count int) int {
-	if step <= 0 || count <= 0 {
+	if step <= 0 || count <= 0 || minutes <= 0 {
 		return 0
 	}
-	if minutes <= 0 {
-		return 0
+	if minutes >= (count-1)*step {
+		return count - 1
 	}
 	return min(count-1, (minutes+step/2)/step)
 }
 
+// wallSlot prefers the original offset when a local minute occurs twice.
+// A missing minute is rejected even when time.Date normalizes it on the same day.
+func wallSlot(y int, mo time.Month, d, h, m int, loc *time.Location, preferred time.Time) (time.Time, bool) {
+	cand := time.Date(y, mo, d, h, m, 0, 0, loc)
+	matches := func(t time.Time) bool {
+		yy, mm, dd := t.Date()
+		return yy == y && mm == mo && dd == d && t.Hour() == h && t.Minute() == m && t.Second() == 0
+	}
+	if !matches(cand) {
+		return time.Time{}, false
+	}
+	_, offset := cand.Zone()
+	_, want := preferred.Zone()
+	if offset != want {
+		if alt := cand.Add(time.Duration(offset-want) * time.Second); matches(alt) {
+			return alt, true
+		}
+	}
+	return cand, true
+}
+
+func momentOnCivilDay(day time.Time, hr, mn, step int, loc *time.Location) (time.Time, bool) {
+	if day.IsZero() {
+		return time.Time{}, false
+	}
+	if loc == nil {
+		loc = time.UTC
+	}
+	if step <= 0 {
+		step = 1
+	}
+	y, mo, dd := day.Date()
+	wantDate := DateNumber(day)
+	if cand, ok := wallSlot(y, mo, dd, hr, mn, loc, day); ok {
+		return cand, true
+	}
+	startMin := hr*60 + mn
+	for total := startMin + step; total < 24*60; total += step {
+		h, m := total/60, total%60
+		c := time.Date(y, mo, dd, h, m, 0, 0, loc)
+		if DateNumber(c) == wantDate && c.Hour() == h && c.Minute() == m {
+			return c, true
+		}
+	}
+	for total := startMin - step; total >= 0; total -= step {
+		h, m := total/60, total%60
+		c := time.Date(y, mo, dd, h, m, 0, 0, loc)
+		if DateNumber(c) == wantDate && c.Hour() == h && c.Minute() == m {
+			return c, true
+		}
+	}
+	if start := CivilDate(y, mo, dd, loc); DateNumber(start) == wantDate {
+		return start, true
+	}
+	return time.Time{}, false
+}
+
 // SnapMomentToStep rounds t's hour and minute to the nearest minute step and
-// clears seconds and nanoseconds while retaining t's civil date and location.
+// clears seconds and nanoseconds while retaining t's civil date, location, and
+// exact zone offset when the wall hour and minute are already aligned.
 func SnapMomentToStep(t time.Time, step int) time.Time {
 	step = NormalizeMinuteStep(step)
 	totalMin := t.Hour()*60 + t.Minute()
 	snapped := NearestMinuteSlot(totalMin, step, 24*60/step) * step
+	if snapped == totalMin {
+		return t.Add(-time.Duration(t.Second())*time.Second - time.Duration(t.Nanosecond()))
+	}
+	if cand, ok := momentOnCivilDay(t, snapped/60, snapped%60, step, t.Location()); ok {
+		return cand
+	}
 	return time.Date(t.Year(), t.Month(), t.Day(), snapped/60, snapped%60, 0, 0, t.Location())
 }
 
@@ -165,7 +229,9 @@ func DayAllowed(d, minDay, maxDay time.Time, cons Constraints) bool {
 
 // ClampMomentToValidDay clamps candidate's civil date into [minDay, maxDay]
 // and searches outward symmetrically within MaxReelDateSearchDays for the
-// nearest allowed day, preserving candidate's hour, minute, and location.
+// nearest allowed day, preserving candidate's hour, minute, location, and exact
+// fall-back offset when unchanged. Any returned moment with ok=true satisfies
+// DayAllowed under [minDay, maxDay] and cons.
 func ClampMomentToValidDay(candidate, minDay, maxDay time.Time, cons Constraints) (time.Time, bool) {
 	loc := candidate.Location()
 	hr, mn := candidate.Hour(), candidate.Minute()
@@ -176,19 +242,37 @@ func ClampMomentToValidDay(candidate, minDay, maxDay time.Time, cons Constraints
 	if DateNumber(d) > DateNumber(maxDay) {
 		d = maxDay
 	}
-	if DayAllowed(d, minDay, maxDay, cons) {
-		return time.Date(d.Year(), d.Month(), d.Day(), hr, mn, 0, 0, loc), true
+	tryDay := func(day time.Time) (time.Time, bool) {
+		if !DayAllowed(day, minDay, maxDay, cons) {
+			return time.Time{}, false
+		}
+		if SameDate(day, candidate) && day.Location() == loc {
+			return candidate, true
+		}
+		cand, ok := momentOnCivilDay(day, hr, mn, 1, loc)
+		if !ok || !DayAllowed(cand, minDay, maxDay, cons) {
+			return time.Time{}, false
+		}
+		return cand, true
+	}
+	if res, ok := tryDay(d); ok {
+		return res, true
 	}
 	totalSpan := min(max(0, DateDays(minDay, maxDay)), MaxReelDateSearchDays)
 	for offset := 1; offset <= totalSpan; offset++ {
-		fwd := AddCivilDays(d, offset)
-		if DateNumber(fwd) <= DateNumber(maxDay) && DayAllowed(fwd, minDay, maxDay, cons) {
-			return time.Date(fwd.Year(), fwd.Month(), fwd.Day(), hr, mn, 0, 0, loc), true
+		if fwd, exists := civilDateExact(d.Year(), d.Month(), d.Day()+offset, loc); exists && DateNumber(fwd) <= DateNumber(maxDay) {
+			if res, ok := tryDay(fwd); ok {
+				return res, true
+			}
 		}
-		back := AddCivilDays(d, -offset)
-		if DateNumber(back) >= DateNumber(minDay) && DayAllowed(back, minDay, maxDay, cons) {
-			return time.Date(back.Year(), back.Month(), back.Day(), hr, mn, 0, 0, loc), true
+		if back, exists := civilDateExact(d.Year(), d.Month(), d.Day()-offset, loc); exists && DateNumber(back) >= DateNumber(minDay) {
+			if res, ok := tryDay(back); ok {
+				return res, true
+			}
 		}
+	}
+	if cand, ok := momentOnCivilDay(d, hr, mn, 1, loc); ok {
+		return cand, false
 	}
 	return time.Date(d.Year(), d.Month(), d.Day(), hr, mn, 0, 0, loc), false
 }
@@ -197,11 +281,15 @@ func ClampMomentToValidDay(candidate, minDay, maxDay time.Time, cons Constraints
 // ReelTime retains draft's civil date and location while applying the preset's
 // wall-clock hour and minute.
 func ReelPresetTarget(presetTime, now, draft time.Time, layout ReelLayout, minuteStep int) time.Time {
-	target := presetTime.In(now.Location())
+	step := NormalizeMinuteStep(minuteStep)
 	if layout == ReelTime {
-		target = time.Date(draft.Year(), draft.Month(), draft.Day(), presetTime.Hour(), presetTime.Minute(), 0, 0, draft.Location())
+		snapped := NearestMinuteSlot(presetTime.Hour()*60+presetTime.Minute(), step, 24*60/step) * step
+		if cand, ok := momentOnCivilDay(draft, snapped/60, snapped%60, step, draft.Location()); ok {
+			return cand
+		}
+		return SnapMomentToStep(draft, step)
 	}
-	return SnapMomentToStep(target, minuteStep)
+	return SnapMomentToStep(presetTime.In(now.Location()), step)
 }
 
 // ReelDateColumnCount returns the number of date columns rendered for layout.

@@ -2,6 +2,7 @@ package calendar
 
 import (
 	"time"
+	"weak"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -13,8 +14,9 @@ import (
 type DateReelLayout uint8
 
 const (
-	// DateReelRelative displays a single continuous day drum ("Today",
-	// "Tomorrow", "Fri, Nov 13") paired with hour, minute, and optional AM/PM.
+	// DateReelRelative displays a single continuous day drum ("Today" for the
+	// current day and localized dates such as "Fri, Nov 13" for other days)
+	// paired with hour, minute, and optional AM/PM.
 	DateReelRelative DateReelLayout = iota
 	// DateReelCalendar displays independent month, day-of-month, and year
 	// drums paired with hour, minute, and optional AM/PM.
@@ -95,11 +97,13 @@ type DateReelOptions struct {
 // DateReelState retains uncommitted draft and per-column motion state for one
 // DateReel instance. The zero value is ready. Give each instance its own state.
 type DateReelState struct {
-	core     calendarcore.ReelState
-	metrics  reelMetricsCache
-	rev      *ui.Signal[uint64]
-	draftSig *ui.Signal[time.Time]
-	owner    *reelCardCtrl
+	core      calendarcore.ReelState
+	metrics   reelMetricsCache
+	rev       *ui.Signal[uint64]
+	draftSig  *ui.Signal[time.Time]
+	owner     *reelCardCtrl
+	boundSig  weak.Pointer[ui.Signal[time.Time]]
+	boundInit bool
 }
 
 // Draft returns the current uncommitted date-time candidate reactively, or zero
@@ -117,7 +121,11 @@ func (st *DateReelState) Draft() time.Time {
 // digits/letters, or choosing a quick-pick preset modifies only state.Draft();
 // value is written and OnConfirm is called only when Confirm is explicitly
 // activated. A nil state uses component-local fallback state scoped to the
-// mounted wheel card.
+// mounted wheel card. A nil value uses component-local committed state scoped
+// to the mounted wheel card so callback-only usage retains confirmed moments.
+// Columns step forward on KeyDown and backward on KeyUp to match the visual
+// cylinder order; assistive stepper increment and decrement currently map
+// directly onto KeyUp and KeyDown and follow those same key directions.
 func DateReel(state *DateReelState, value *ui.Signal[time.Time], o DateReelOptions) ui.Element {
 	return dateReelCard(state, value, o, nil, nil, nil)
 }
