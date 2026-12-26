@@ -115,7 +115,7 @@ func compositionTrack(peek func() (float64, []CompositionPart), version *ui.Memo
 				if right {
 					span.X = r.X + r.W - float32(offset)
 				}
-				p.Fill(span, meterInk(p, tok, part.Color, metertrack.UsageColor(tok.Accent, i)), 0)
+				p.Fill(span, metertrack.Ink(p, tok, part.Color, metertrack.UsageColor(tok.Accent, i)), 0)
 			}
 		})
 		paintutil.RepaintOn(func() any {

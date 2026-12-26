@@ -61,7 +61,7 @@ func paintProjection(p *ui.Painter, r ui.Rect, f projectionState, known bool, in
 	if r.W <= 0 || r.H <= 0 {
 		return
 	}
-	color := projectionTint(tok, meterInk(p, tok, ink, tok.Accent.Blue.Mark), paintutil.PainterColor(p, tok, paper))
+	color := projectionTint(tok, metertrack.Ink(p, tok, ink, tok.Accent.Blue.Mark), paintutil.PainterColor(p, tok, paper))
 	if rtl {
 		r.X += r.W * float32(1-f.share)
 	}

@@ -127,6 +127,7 @@ func mountUsageMeter(readUsed, readLimit func() float64, o UsageMeterOptions) ui
 		}
 		return true
 	})
+	var colors []s.Color
 	planMemo := readers.MemoFunc(func() *metercore.UsageMeterPlan {
 		segmentVersion.Get()
 		// Thresholds and localized labels do not affect geometry.
@@ -141,6 +142,12 @@ func mountUsageMeter(readUsed, readLimit func() float64, o UsageMeterOptions) ui
 			}
 			clear(plan.Items[len(visible):])
 			plan.Items = visible
+		}
+		colors = make([]s.Color, len(plan.Items))
+		for i, item := range plan.Items {
+			if item.Key.Kind == metercore.ItemCategory {
+				colors[i] = segments[item.SourceIndex].Color
+			}
 		}
 		return &plan
 	}, nil)
@@ -185,18 +192,11 @@ func mountUsageMeter(readUsed, readLimit func() float64, o UsageMeterOptions) ui
 		return true
 	})
 	readItems := func() []metercore.TrackItem { itemVersion.Get(); return items }
-	var colors []s.Color
-	colorVersion := readers.VersionMemo(func() bool {
-		plan := planMemo.Get()
-		colors = resolveUsageTrackColors(tokens.Get(), segments, plan.Items)
-		return true
-	})
 	trackDataMemo := readers.MemoFunc(func() *metertrack.Data {
 		plan := planMemo.Get()
 		if !plan.Classification.Valid {
 			return &metertrack.Data{}
 		}
-		colorVersion.Get()
 		return &metertrack.Data{
 			Items:       readItems(),
 			Colors:      colors,
@@ -227,10 +227,11 @@ func mountUsageMeter(readUsed, readLimit func() float64, o UsageMeterOptions) ui
 			})
 			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceInline)).Children(func() {
 				metertrack.Mount(c, &alive, trackDataMemo, ic, activeIdxMemo, tokens, avail, metertrack.Config{
-					Height:     theme.CapacityTrackHeight,
-					Gap:        usageTrackGap,
-					WatchWidth: true,
-					DimFade:    .72,
+					UsagePalette: true,
+					Height:       theme.CapacityTrackHeight,
+					Gap:          usageTrackGap,
+					WatchWidth:   true,
+					DimFade:      .72,
 				})
 				ui.Text(status.Get).Style(
 					paintutil.CaptionSize(tokens),
@@ -327,8 +328,6 @@ func mountUsageMeter(readUsed, readLimit func() float64, o UsageMeterOptions) ui
 				// Invalid estimates stay readable; they cannot select fabricated geometry.
 				ui.Dynamic(func() {
 					segmentVersion.Get()
-					tok := tokens.Get()
-					colors := metertrack.UsageColors(tok.Accent)
 					loc := i18n.ResolveLocaleIn(c)
 					unit := prop.ReadText(o.Unit)
 					for i, seg := range segments {
@@ -336,8 +335,7 @@ func mountUsageMeter(readUsed, readLimit func() float64, o UsageMeterOptions) ui
 						if metercore.IsFinite(seg.Value) && seg.Value >= 0 {
 							val = metercore.FormatUsageQuantity(seg.Value, unit)
 						}
-						col := meterInk(nil, tok, seg.Color, colors[i%len(colors)])
-						usageLegend(seg.Label, val, col, tokens)
+						usageLegend(seg.Label, val, metertrack.UsageInk{Raw: seg.Color, Kind: metercore.ItemCategory, Slot: i}, tokens)
 					}
 				})
 			})
@@ -356,35 +354,14 @@ func mountUsageMeter(readUsed, readLimit func() float64, o UsageMeterOptions) ui
 	return root
 }
 
-func resolveUsageTrackColors(tok *theme.Tokens, segments []UsageSegment, items []metercore.TrackItem) []s.Color {
-	dst := make([]s.Color, 0, len(items))
-	for i := range items {
-		item := items[i]
-		switch item.Key.Kind {
-		case metercore.ItemUsed:
-			dst = append(dst, tok.Accent.Blue.Mark)
-		case metercore.ItemFree:
-			dst = append(dst, metertrack.EmptyColor(*tok, false))
-		default:
-			color := s.Transparent
-			if item.SourceIndex >= 0 && item.SourceIndex < len(segments) {
-				color = segments[item.SourceIndex].Color
-			}
-			color = meterInk(nil, tok, color, metertrack.UsageColor(tok.Accent, item.ColorSlot))
-			dst = append(dst, color)
-		}
-	}
-	return dst
-}
-
-func usageLegend(label, value string, color s.Color, tokens ui.Reader[*theme.Tokens]) {
+func usageLegend(label, value string, ink metertrack.UsageInk, tokens ui.Reader[*theme.Tokens]) {
 	ui.Row().Style(
 		s.Width(s.Fill),
 		s.MinWidth(0),
 		s.Align(s.Center),
 		s.Gap(theme.SpaceInline),
 	).Children(func() {
-		paintutil.LegendMark(tokens, 7, 7, readers.Fixed(color))
+		metertrack.UsageMark(tokens, 7, 7, readers.Fixed(ink))
 		ui.Text(label).Style(
 			s.MinWidth(0),
 			s.Grow(1),

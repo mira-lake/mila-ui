@@ -78,7 +78,7 @@ func (h *comparisonPainter) paint(p *ui.Painter, area ui.Rect, geom metercore.Ca
 		x := area.X + area.W*float32(i)/intervals
 		p.Line(x, rail.Y-2, x, rail.Y+rail.H+2, theme.BorderWidthBase, guide)
 	}
-	ink := meterInk(p, tok, r.color, s.Color{})
+	ink := metertrack.Ink(p, tok, r.color, s.Color{})
 	fill, hatch := tok.Accent.Blue.Text, tok.Accent.Blue.Mark
 	if ink.IsSet() {
 		fill, hatch = ink, ink

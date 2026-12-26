@@ -116,19 +116,6 @@ func readColorOrZero(fn func() s.Color) s.Color {
 	return fn()
 }
 
-// Symbolic ink can resolve to a fully transparent color in just one theme.
-func meterInk(p *ui.Painter, tok *theme.Tokens, raw, fallback s.Color) s.Color {
-	ink := paintutil.PainterColor(p, tok, raw)
-	if !ink.IsSet() || ink.A == 0 {
-		return fallback
-	}
-	// Preserve palette references for native subtree changes between binding and paint.
-	if p == nil && raw.Token() != 0 {
-		return raw
-	}
-	return ink
-}
-
 // CapacityBar draws a standalone track, regular by default. Regular size uses
 // a sixteen-DIP track inside a twenty-eight-DIP marker lane. Compact size has
 // a fourteen-DIP lane. Reference marks extend above and below both track sizes.
@@ -427,7 +414,7 @@ func mountCapacityBar(
 					return
 				}
 				tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
-				col := meterInk(p, tok, peekInk(), tok.Accent.Blue.Mark)
+				col := metertrack.Ink(p, tok, peekInk(), tok.Accent.Blue.Mark)
 				rad := metercore.TrackRadius(r.H, tok.Radius.Control)
 				p.Fill(r, col, rad)
 			})
@@ -444,7 +431,7 @@ func mountCapacityBar(
 						return
 					}
 					tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
-					col := meterInk(p, tok, peekInk(), tok.Accent.Blue.Mark)
+					col := metertrack.Ink(p, tok, peekInk(), tok.Accent.Blue.Mark)
 					rad := metercore.TrackRadius(r.H, tok.Radius.Control)
 					p.Fill(r, col.Mix(tok.Text.Primary, .12), rad)
 				})
@@ -576,13 +563,6 @@ func mountReadingRow(readValue, readCapacity func() float64, o ReadingRowOptions
 	readReading := readingText(readValue, readCapacity, o.Bar.Unknown, o.ValueText, o.ValueLabel, o.UnknownText)
 	barOpts := readingBarOptions(o.Bar, o.Label, readReading)
 
-	var valueInk s.Attr
-	if !o.Stacked && o.ValueColor != nil {
-		valueInk = s.TextColor(func() s.Color {
-			tok := tokens.Get()
-			return meterInk(nil, tok, o.ValueColor(), tok.Text.Primary)
-		})
-	}
 	metaTip := o.MetaTooltip
 	if metaTip == nil {
 		metaTip = o.Meta
@@ -591,15 +571,9 @@ func mountReadingRow(readValue, readCapacity func() float64, o ReadingRowOptions
 		mountCapacityBar(readValue, readCapacity, barOpts, activeHover, &avail)
 	}
 	mountSingleValue := func() {
-		ui.Text(func() string { return readReading().text }).Style(
-			valueInk,
-			s.MinWidth(0),
+		inlineReadingValue(readReading, o.ValueColor, tokens, compact, false).Style(
 			s.Shrink(1),
-			s.SingleLine(true),
-			s.TextAlign(s.End),
 			s.LineHeight(theme.LineHeightCaption),
-			s.FontWeight(s.Medium),
-			s.FontFeatures("tnum"),
 			s.Width(valueW),
 			fontSizeAttr,
 		).Tooltip(func() string { return readReading().text })
@@ -656,15 +630,9 @@ func mountReadingRow(readValue, readCapacity func() float64, o ReadingRowOptions
 						paintutil.Caption(tokens),
 					)
 					mount.BindTooltip(vl, o.ValueLabel)
-					ui.Text(func() string { return readReading().text }).Style(
-						valueInk,
+					inlineReadingValue(readReading, o.ValueColor, tokens, compact, true).Style(
 						s.Grow(1),
 						s.Basis(0),
-						s.MinWidth(0),
-						s.SingleLine(true),
-						s.TextAlign(s.End),
-						s.FontWeight(s.Medium),
-						s.FontFeatures("tnum"),
 						paintutil.BodySize(tokens),
 						s.FixedLineHeight(func() float32 {
 							tok := tokens.Get()
@@ -688,4 +656,61 @@ func mountReadingRow(readValue, readCapacity func() float64, o ReadingRowOptions
 	})
 
 	return root
+}
+
+func inlineReadingValue(readReading func() resolvedReading, color func() s.Color, tokens ui.Reader[*theme.Tokens], compact, labeled bool) ui.Element {
+	var text string
+	value := ui.Text(func() string {
+		text = readReading().text
+		return text
+	})
+	typeStyle := s.Of(s.SingleLine(true), s.TextAlign(s.End), s.FontWeight(s.Medium), s.FontFeatures("tnum"))
+	value.Style(typeStyle, s.MinWidth(0))
+	if color == nil {
+		return value
+	}
+	var raw s.Color
+	value.Style(s.TextColor(func() s.Color {
+		raw = color()
+		if !raw.IsSet() {
+			return s.Transparent
+		}
+		return raw
+	}))
+	// Native text resolves the symbolic ink in the current subtree. Supply
+	// glyphs only when that branch would leave the reading invisible.
+	rtl := mount.WatchRTL(ui.Current(), value)
+	type layoutKey struct {
+		text, font           string
+		width, size, caption float32
+	}
+	var cached layoutKey
+	var layout *ui.TextLayout
+	return value.Draw(func(p *ui.Painter, r ui.Rect) {
+		tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
+		if r.W <= 0 || metertrack.Ink(p, tok, raw, s.Color{}).IsSet() {
+			return
+		}
+		key := layoutKey{text, p.Theme().Font, r.W, tok.Typography.Body, tok.Typography.Caption}
+		if cached != key {
+			size := key.size
+			if compact {
+				size = key.caption
+			}
+			height := s.LineHeight(theme.LineHeightCaption)
+			if labeled {
+				height = s.FixedLineHeight(size * theme.LineHeightCaption)
+				size = key.size
+			}
+			layout = p.ShapeText(text, s.Of(typeStyle, s.FontSize(size), height), r.W)
+			cached = key
+		}
+		if layout != nil {
+			x := r.X
+			if !rtl.Peek() {
+				x += max(0, r.W-layout.Width)
+			}
+			p.Text(layout, x, r.Y, tok.Text.Primary)
+		}
+	})
 }

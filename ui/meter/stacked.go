@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
+	"github.com/mira-lake/mila-ui/internal/uishared/metertrack"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -129,11 +130,9 @@ func CapacityLegend(o CapacityLegendOptions) ui.Element {
 	}
 	return root.Children(func() {
 		entry(o.Fill, func() {
-			paintutil.LegendMark(tokens, theme.SpaceGroup, theme.CapacityTrackCompactHeight,
-				func() s.Color {
-					tok := tokens.Get()
-					return meterInk(nil, tok, readColorOrZero(o.Color), tok.Accent.Blue.Mark)
-				})
+			metertrack.UsageMark(tokens, theme.SpaceGroup, theme.CapacityTrackCompactHeight, func() metertrack.UsageInk {
+				return metertrack.UsageInk{Raw: readColorOrZero(o.Color), Kind: metercore.ItemUsed}
+			})
 		})
 		entry(o.Reference, func() {
 			paintutil.LegendMark(nil, theme.BorderWidthBase*2, capacityGeometry(CapacityBarCompact).Mark,

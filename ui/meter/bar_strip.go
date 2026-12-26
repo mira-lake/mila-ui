@@ -349,7 +349,7 @@ func mountBarStripTile(
 					obsH, projH := metercore.BarStripFillHeights(share, r.H)
 					fillRad := metercore.TrackRadius(r.W, tok.Radius.Small)
 
-					custom := meterInk(p, tok, row.item.Color, s.Color{})
+					custom := metertrack.Ink(p, tok, row.item.Color, s.Color{})
 					hasCustom := custom.IsSet()
 
 					if projH > obsH {
