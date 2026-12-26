@@ -407,19 +407,27 @@ func Render(opts Options) ui.Reader[bool] {
 					rollback()
 					return
 				}
+				dx, ok := drag.delta(rail, ev.Window)
+				if !ok || (ev.Kind == ui.PointerRelease && dx == 0) {
+					rollback()
+					return
+				}
 				if ev.Kind == ui.PointerMove {
-					dx, ok := drag.delta(rail, ev.Window)
-					if !ok {
-						rollback()
-						return
-					}
 					if dx == drag.lastDelta {
 						return
 					}
 					drag.lastDelta = dx
 					raw := drag.shown + drag.sign*dx
 					next := clampFloat32(raw, sp.DragMin, sp.DragMax)
-					if commitResizeWidth(sp.Width, sp.Shown, next, sp.DragMin, sp.DragMax) {
+					// A sibling may have reclaimed the freed space and lowered
+					// DragMax. Returning to the origin restores the preference
+					// before applying any new bounds, keeping capture alive.
+					if dx == 0 {
+						if drag.changed {
+							drag.changed = false
+							drag.width.Set(drag.saved)
+						}
+					} else if commitResizeWidth(sp.Width, sp.Shown, next, sp.DragMin, sp.DragMax) {
 						drag.changed = true
 						drag.preview = next
 					}
@@ -439,11 +447,7 @@ func Render(opts Options) ui.Reader[bool] {
 				d := drag
 				endDrag()
 				if d.changed {
-					effectiveStart := d.saved
-					if sanitizePositive(effectiveStart) == 0 {
-						effectiveStart = d.shown
-					}
-					if d.preview == effectiveStart {
+					if d.preview == d.shown || d.preview == d.saved {
 						d.width.Set(d.saved)
 					} else if sp.OnCommit != nil {
 						sp.OnCommit(d.preview)
