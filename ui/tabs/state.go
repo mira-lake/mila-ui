@@ -27,6 +27,8 @@ type tabsState struct {
 	alive bool
 
 	fontGen         *ui.Signal[int]
+	seenTextGen     int
+	fontPostQueued  bool
 	stripRow        ui.Element
 	scrollEl        ui.Element
 	listEl          ui.Element
@@ -177,20 +179,31 @@ func (st *tabsState) markTabBlurred(id string) {
 		st.prevFocusedTabVis = st.focusedTabVis
 		st.focusedTabID = ""
 		st.focusedTabVis = false
-		if !st.clearTabFocPost {
-			st.clearTabFocPost = true
-			st.c.Post(func() {
-				st.clearTabFocPost = false
-				if st.alive {
-					st.prevFocusedTabID = ""
-					if st.stripState.CloseFocusID == id {
-						st.stripState.CloseFocusID = ""
-					}
-					st.prevFocusedTabVis = false
-				}
-			})
-		}
+		st.scheduleTabFocusCleanup()
 	}
+}
+
+func (st *tabsState) scheduleTabFocusCleanup() {
+	if st.clearTabFocPost {
+		return
+	}
+	st.clearTabFocPost = true
+	st.c.Post(func() {
+		st.clearTabFocPost = false
+		if !st.alive {
+			return
+		}
+		st.prevFocusedTabID = ""
+		st.prevFocusedTabVis = false
+		// Several focus changes can share this post. Keep an outstanding
+		// close only for a focused tab or a removal awaiting reconciliation.
+		id := st.stripState.CloseFocusID
+		if id != "" && st.focusedTabID != id && !st.tabFocused(id) {
+			if _, present := st.peekSnapshot().byID[id]; present {
+				st.stripState.CloseFocusID = ""
+			}
+		}
+	})
 }
 
 func (st *tabsState) markPanelBlurred(id string) {
@@ -263,6 +276,10 @@ func (st *tabsState) closeByID(id string) {
 	focused := st.focusedTabID == id || st.tabFocused(id)
 	st.stripState.RecordCloseFocus(id, focused)
 	st.onClose(id)
+	// A pointer close preserves external focus, so there may be no blur.
+	if st.alive && !focused && st.stripState.CloseFocusID == id {
+		st.scheduleTabFocusCleanup()
+	}
 }
 
 func (st *tabsState) reorderByID(id string, delta int) {

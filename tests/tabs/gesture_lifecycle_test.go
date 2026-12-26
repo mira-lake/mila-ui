@@ -311,3 +311,83 @@ func BenchmarkActivePanelSwitch(b *testing.B) {
 		h.Frame()
 	}
 }
+
+func TestRejectedCloseWithExternalFocus(t *testing.T) {
+	for _, via := range []string{"pointer", "keyboard"} {
+		t.Run(via, func(t *testing.T) {
+			items := ui.NewSignalFunc(gestureItems(), nil)
+			selected := ui.NewSignal("a")
+			var target ui.Element
+			var h *testkit.Harness
+			var closed string
+			h = testkit.New(t, func() {
+				ui.Column().Children(func() {
+					tabs.Tabs(selected, items, tabs.Options{
+						OnSelect: func(string) {
+							// Close before the previous tab's blur has drained.
+							h.Key(0, ui.KeyDelete)
+						},
+						OnClose: func(id string) {
+							closed = id
+							if via == "keyboard" {
+								target.Focus()
+							}
+						},
+					})
+					target = button.Button("Target", button.Options{})
+				})
+			}, testkit.WithSize(520, 200))
+			h.SetLocale("en")
+			t.Cleanup(func() { h.SetLocale("") })
+			h.Advance(time.Second)
+			if via == "pointer" {
+				h.MustClick("Target")
+				h.MustClick("Close Alpha")
+			} else {
+				if err := h.Focus("Bravo"); err != nil {
+					t.Fatal(err)
+				}
+				h.Key(0, ui.KeyLeft)
+			}
+			h.Advance(time.Second)
+			if closed != "a" || !h.Focused("Target") {
+				t.Fatalf("requested %q, target focused=%t", closed, h.Focused("Target"))
+			}
+			items.Set(gestureItems()[1:])
+			h.Frame()
+			if !h.Focused("Target") {
+				t.Fatal("unrelated removal moved focus away from Target")
+			}
+		})
+	}
+}
+
+func TestDragNeedsTwoLiveItems(t *testing.T) {
+	for _, stage := range []string{"press", "lifted"} {
+		t.Run(stage, func(t *testing.T) {
+			items := gestureItems()
+			selected := ui.NewSignal("a")
+			h := testkit.New(t, func() {
+				tabs.Tabs(selected, func() []tabs.Item { return items }, tabs.Options{
+					OnReorder: func(string, int) { t.Error("single tab reordered") },
+				})
+			}, testkit.WithSize(520, 200))
+			x, y, orig := tabCenter(t, h, "Alpha")
+			end, _, _ := tabCenter(t, h, "Charlie")
+			if stage == "press" {
+				items = items[:1]
+			}
+			h.Press(pt(x, y), 0)
+			if stage == "lifted" {
+				h.MoveTo(pt(end, y))
+				items = items[:1]
+			}
+			h.MoveTo(pt(end+2, y))
+			h.Advance(time.Second)
+			if _, _, got := tabCenter(t, h, "Alpha"); got.X != orig.X || got.Y != orig.Y {
+				t.Errorf("single live tab moved from %v to %v", orig, got)
+			}
+			h.Release(pt(end+2, y))
+		})
+	}
+}

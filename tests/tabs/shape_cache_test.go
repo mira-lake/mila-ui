@@ -85,7 +85,7 @@ func TestTabsNativeTruncationAndRepaint(t *testing.T) {
 	refreshLabels := func() {
 		t.Helper()
 		madeBefore := textSys.LayoutsMade()
-		tt.AssertBudget("refresh native labels", testkit.Budget{Made: testkit.AtMost(4 * len(items))}, func() {
+		tt.AssertBudget("refresh native labels", testkit.Budget{Made: testkit.AtMost(3 * len(items))}, func() {
 			tt.SetWindowActive(true)
 			tt.SettleFrames(3)
 		})
@@ -194,4 +194,109 @@ func TestTabsNativeTruncationAndRepaint(t *testing.T) {
 	tt.SetMode(theme.AppearanceDark)
 	tt.Frame()
 	testkit.AssertCleanUnmount(t, tt, mounted)
+}
+
+func TestTabLabelRefreshBudget(t *testing.T) {
+	for _, mode := range []tabs.TabOverflowMode{tabs.TabOverflowScroll, tabs.TabOverflowCompress} {
+		items := gestureItems()
+		for i := range items {
+			items[i].Attention = "notice"
+		}
+		var ctx *ui.Context
+		h := testkit.New(t, func() {
+			ctx = ui.Current()
+			tabs.Tabs(nil, items, tabs.Options{Overflow: mode})
+		}, testkit.WithReduceMotion(true))
+		t.Cleanup(func() { h.SetLocale("") })
+		h.SettleFrames(4)
+		h.AssertBudget("native locale refresh", testkit.Budget{Made: testkit.Zero}, func() {
+			h.SetLocale("ja")
+			h.SettleFrames(3)
+		})
+		maxNodes := 3
+		if mode == tabs.TabOverflowCompress {
+			maxNodes = 1
+		}
+		delta := h.AssertBudget("refresh labels without attention markers", testkit.Budget{Made: testkit.AtMost(maxNodes * len(items))}, func() {
+			ctx.TextSystem().SetLanguage("zh-Hans")
+			h.SetWindowActive(false)
+			h.SettleFrames(3)
+		})
+		if delta.Made == 0 {
+			t.Fatal("label did not refresh")
+		}
+	}
+}
+
+func TestTabTooltipAcrossFontChange(t *testing.T) {
+	const label = "An intentionally long and truncated tab label"
+	var ctx *ui.Context
+	items := ui.NewSignalFunc([]tabs.Item{{ID: "doc", Label: label}}, nil)
+	h := testkit.New(t, func() {
+		ctx = ui.Current()
+		tabs.Tabs(nil, items, tabs.Options{MaxTabWidth: 100})
+	}, testkit.WithReduceMotion(true))
+	h.MoveTo(h.MustAccessByRole(ui.RoleTab, label).Bounds.Center())
+	h.Advance(time.Second)
+	h.MustAccessByRole(ui.RoleTooltip, label)
+	sys := ctx.TextSystem()
+	gen := sys.Generation()
+	sys.Forget()
+	if sys.Generation() == gen {
+		sys.SetLanguage("ja")
+	}
+	before := h.Stats().Made
+	h.SetWindowActive(false)
+	r := h.MustAccessByRole(ui.RoleTooltip, label).Bounds
+	ref := testkit.CropRGBA(h.Image(), r)
+	for i := range 4 {
+		h.Frame()
+		h.MustAccessByRole(ui.RoleTooltip, label)
+		if !testkit.ImagesEqual(ref, testkit.CropRGBA(h.Image(), r)) {
+			t.Errorf("tooltip changed on frame %d", i)
+		}
+	}
+	if h.Stats().Made == before {
+		t.Fatal("label did not refresh")
+	}
+	items.Set([]tabs.Item{{ID: "doc", Label: "Short"}})
+	h.SettleFrames(3)
+	h.MoveTo(h.MustAccessByRole(ui.RoleTab, "Short").Bounds.Center())
+	h.Advance(time.Second)
+	if _, ok := h.AccessByRole(ui.RoleTooltip, "Short"); ok {
+		t.Fatal("unclipped label kept its tooltip")
+	}
+}
+
+func BenchmarkTabsLabelRefresh(b *testing.B) {
+	for _, mode := range []string{"locale", "font"} {
+		b.Run(mode, func(b *testing.B) {
+			items := gestureItems()
+			for i := range items {
+				items[i].Attention = "notice"
+			}
+			var ctx *ui.Context
+			h := testkit.New(b, func() {
+				ctx = ui.Current()
+				tabs.Tabs(nil, items, tabs.Options{})
+			}, testkit.WithReduceMotion(true))
+			b.Cleanup(func() { h.SetLocale("") })
+			h.SettleFrames(4)
+			next, prev := "ja", "en"
+			before := h.Stats()
+			b.ReportAllocs()
+			for b.Loop() {
+				if mode == "locale" {
+					h.SetLocale(next)
+				} else {
+					ctx.TextSystem().SetLanguage(next)
+					h.SetWindowActive(next == "en")
+					h.Frame()
+				}
+				h.SettleFrames(3)
+				next, prev = prev, next
+			}
+			b.ReportMetric(float64(h.Stats().Made-before.Made)/float64(b.N), "nodes/op")
+		})
+	}
 }

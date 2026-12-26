@@ -512,7 +512,7 @@ func (row *tabRowRuntime) mountContent(st *tabsState, clippedSig *ui.Signal[bool
 			})
 		})
 
-		// Full label + clipped-width tooltip probe + inline attention dot.
+		// Refresh only the native label and its width reservation.
 		ui.DynamicOn(func() int {
 			if !showLabelMemo.Get() {
 				return -1
@@ -555,23 +555,32 @@ func (row *tabRowRuntime) mountContent(st *tabsState, clippedSig *ui.Signal[bool
 				})
 			}
 			cut := labelEl.Truncated()
-			readers.WatchBool(cut.Get, func(next, _ bool) { clippedSig.Set(next) })
+			readCut := cut.Get
+			if clippedSig.Peek() {
+				// A replacement label reports false until its first layout.
+				// Keep a visible tooltip through that unmeasured frame.
+				size := labelEl.Size()
+				readCut = func() bool { return cut.Get() || size.Get() == (ui.Size{}) }
+			}
+			readers.WatchBool(readCut, func(next, _ bool) { clippedSig.Set(next) })
+		})
 
-			ui.Show(func() bool { return row.item.Get().Attention != "" }, func() {
-				ui.Text("\u2022").Style(
-					s.NoShrink(true),
-					s.Dynamic(func() s.Attr {
-						tok := st.tokens.Get()
-						if row.disabled.Get() {
-							return s.TextColor(tok.Disabled.Icon)
-						}
-						return s.Of(
-							s.TextColor(tabMarkColor(tok, paintutil.Color(tok.Native, st.accent))),
-							s.Disabled(s.TextColor(tok.Disabled.Icon)),
-						)
-					}),
-				).AccessHidden(true)
-			})
+		ui.Show(func() bool {
+			return showLabelMemo.Get() && row.item.Get().Attention != ""
+		}, func() {
+			ui.Text("\u2022").Style(
+				s.NoShrink(true),
+				s.Dynamic(func() s.Attr {
+					tok := st.tokens.Get()
+					if row.disabled.Get() {
+						return s.TextColor(tok.Disabled.Icon)
+					}
+					return s.Of(
+						s.TextColor(tabMarkColor(tok, paintutil.Color(tok.Native, st.accent))),
+						s.Disabled(s.TextColor(tok.Disabled.Icon)),
+					)
+				}),
+			).AccessHidden(true)
 		})
 
 		// Reserve exact horizontal space for the sibling close button so labels

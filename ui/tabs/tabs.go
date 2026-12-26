@@ -239,7 +239,11 @@ func (st *tabsState) bindInputs(selectedID *ui.Signal[string], o *Options) {
 
 func (st *tabsState) mount() ui.Element {
 	st.pace = motion.PaceOf(motion.CadenceInteractive)
-	st.fontGen = ui.NewSignal(st.textGeneration()).OwnedWrite()
+	st.fontGen = ui.NewSignal(0).OwnedWrite()
+	// A window locale change already invalidates all native text layouts.
+	readers.WatchString(st.c.Locale, func(_, _ string) {
+		st.seenTextGen = st.textGeneration()
+	})
 	st.scrollState = ui.NewScrollState()
 	st.overflowSig = ui.NewSignal(tabscore.OverflowState{}).OwnedWrite()
 	st.tabRows = make(map[string]*tabRowRuntime)

@@ -274,7 +274,7 @@ func (d *tabDragHost) onTabPointer(st *tabsState, id string, ev ui.PointerEvent)
 		}
 		items := st.liveItemsPeek()
 		cur := tabscore.IndexByID(tabItemList(items), id)
-		if cur < 0 || items[cur].Disabled {
+		if len(items) < 2 || cur < 0 || items[cur].Disabled {
 			return
 		}
 		row := st.rowByID(id)
@@ -311,7 +311,7 @@ func (d *tabDragHost) onTabPointer(st *tabsState, id string, ev ui.PointerEvent)
 		}
 		items := st.liveItemsPeek()
 		cur := tabscore.IndexByID(tabItemList(items), id)
-		if cur < 0 || items[cur].Disabled || !st.listEl.Valid() {
+		if len(items) < 2 || cur < 0 || items[cur].Disabled || !st.listEl.Valid() {
 			d.cancelByHostOrBlur(st, false)
 			return
 		}

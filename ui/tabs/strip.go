@@ -398,9 +398,15 @@ func (st *tabsState) drawStrip(p *ui.Painter, r ui.Rect) {
 	}
 	// Font registration can change glyph widths without invalidating
 	// existing native text nodes. Refresh just the labels on the next frame.
-	if gen := st.textGeneration(); gen != st.fontGen.Peek() {
+	if !st.fontPostQueued && st.textGeneration() != st.seenTextGen {
+		st.fontPostQueued = true
 		st.c.Post(func() {
-			if st.alive {
+			st.fontPostQueued = false
+			if !st.alive {
+				return
+			}
+			if gen := st.textGeneration(); gen != st.seenTextGen {
+				st.seenTextGen = gen
 				st.fontGen.Set(gen)
 			}
 		})
