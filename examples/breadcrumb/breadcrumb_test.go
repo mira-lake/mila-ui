@@ -31,6 +31,28 @@ func TestBreadcrumbExamplesSmoke(t *testing.T) {
 			defer tt.Close()
 			tt.SetLocale("en")
 
+			if tc.name == "Breadcrumb-01" {
+				if !tt.HasText("Current path: /components/breadcrumb") {
+					t.Fatalf("initial path text missing: %v", tt.Texts())
+				}
+				if err := tt.Click("Components"); err != nil {
+					t.Fatalf("click Components: %v", err)
+				}
+				if !tt.HasText("Current path: /components") {
+					t.Fatalf("after clicking Components, texts = %v", tt.Texts())
+				}
+				if err := tt.Click("Home"); err != nil {
+					t.Fatalf("click Home: %v", err)
+				}
+				if !tt.HasText("Current path: /") {
+					t.Fatalf("after clicking Home, texts = %v", tt.Texts())
+				}
+				if got := tt.OpenedURLs(); len(got) != 0 {
+					t.Fatalf("local router example opened external URLs = %v", got)
+				}
+				return
+			}
+
 			if err := tt.Click("Home"); err != nil {
 				t.Fatalf("click Home: %v", err)
 			}

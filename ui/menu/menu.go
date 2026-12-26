@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	buttonpkg "github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
@@ -231,13 +232,24 @@ func mountDropdown(open *ui.Signal[bool], source readers.List[MenuGroup], o Opti
 	}
 
 	root := ui.Row().Style(s.MinWidth(0), s.Align(s.Center))
+	rootDir := mount.WatchDirection(c, root)
 	var m *ui.MenuParts
 	root.Children(func() {
 		if o.TriggerIdentity == nil {
+			triggerOpts := o.Trigger
+			if !triggerOpts.Style.IconOnly && triggerOpts.EndIcon == nil && (o.Placement == After || o.Placement == Before) {
+				triggerOpts.EndIcon = func() *ui.SVG {
+					rtl := rootDir.Get() == ui.RightToLeft
+					if (o.Placement == After) != rtl {
+						return icons.ChevronRight()
+					}
+					return icons.ChevronLeft()
+				}
+			}
 			if o.Label != nil {
-				m = buttonpkg.MenuButton(popupOpen, func() string { return o.Label() }, o.Trigger)
+				m = buttonpkg.MenuButton(popupOpen, func() string { return o.Label() }, triggerOpts)
 			} else {
-				m = buttonpkg.MenuButton(popupOpen, "", o.Trigger)
+				m = buttonpkg.MenuButton(popupOpen, "", triggerOpts)
 			}
 		} else {
 			m = ui.MenuBase(popupOpen)

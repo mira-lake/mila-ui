@@ -1471,3 +1471,114 @@ func TestClusterShortcutBadgeAvoidsStatusDotOnSmallLineDown(t *testing.T) {
 			trigClearance, br, trigger.Bounds)
 	}
 }
+
+func TestClusterLineUpVerticalArrowsFollowVisualDirection(t *testing.T) {
+	items := []actioncluster.Item{
+		{ID: "bottom", Label: "Bottom guard", Icon: icons.ShieldCheck(), KeepOpen: true},
+		{ID: "locked", Label: "Disabled guard", Icon: icons.Lock(), Disabled: true},
+		{ID: "middle", Label: "Middle guard", Icon: icons.Activity(), KeepOpen: true},
+		{ID: "top", Label: "Top guard", Icon: icons.Bell(), KeepOpen: true},
+	}
+
+	t.Run("upward-stack", func(t *testing.T) {
+		open := ui.NewSignal(false)
+		h := testkit.New(t, func() {
+			ui.Box().Style(
+				s.Width(s.Fill),
+				s.Height(s.Fill),
+				s.Align(s.Center),
+				s.Justify(s.End),
+				s.Padding(24),
+			).Children(func() {
+				actioncluster.Cluster(open, items, actioncluster.Options{
+					Label:      prop.Str("Guards"),
+					CloseLabel: prop.Str("Close guards"),
+					Layout:     actioncluster.LayoutLineUp,
+					Size:       actioncluster.SizeSmall,
+				})
+			})
+		}, testkit.WithSize(360, 360), testkit.WithReduceMotion(true))
+
+		h.Key(0, ui.KeyTab)
+		h.Key(0, ui.KeyEnter)
+		if !open.Peek() {
+			t.Fatal("Enter did not open upward stack")
+		}
+		bottom, okB := findAccess(h, "Bottom guard")
+		middle, okM := findAccess(h, "Middle guard")
+		top, okT := findAccess(h, "Top guard")
+		if !okB || !okM || !okT {
+			t.Fatal("missing upward stack items")
+		}
+		if !(bottom.Bounds.Y > middle.Bounds.Y && middle.Bounds.Y > top.Bounds.Y) {
+			t.Fatalf("expected upward visual order Bottom > Middle > Top, got Y=(%g, %g, %g)",
+				bottom.Bounds.Y, middle.Bounds.Y, top.Bounds.Y)
+		}
+
+		// From bottom trigger, Up moves visually upward into the first item above it.
+		h.Key(0, ui.KeyUp)
+		if !h.Focused("Bottom guard") {
+			t.Fatal("Up from trigger did not focus Bottom guard immediately above trigger")
+		}
+		// Pressing Up continues visually upward, skipping the disabled item.
+		h.Key(0, ui.KeyUp)
+		if !h.Focused("Middle guard") {
+			t.Fatal("Up from Bottom guard did not move visually upward to Middle guard")
+		}
+		h.Key(0, ui.KeyUp)
+		if !h.Focused("Top guard") {
+			t.Fatal("Up from Middle guard did not move visually upward to Top guard")
+		}
+		// Pressing Down moves visually downward step by step.
+		h.Key(0, ui.KeyDown)
+		if !h.Focused("Middle guard") {
+			t.Fatal("Down from Top guard did not move visually downward to Middle guard")
+		}
+		h.Key(0, ui.KeyDown)
+		if !h.Focused("Bottom guard") {
+			t.Fatal("Down from Middle guard did not move visually downward to Bottom guard")
+		}
+	})
+
+	t.Run("flipped-downward-at-top-edge", func(t *testing.T) {
+		open := ui.NewSignal(false)
+		h := testkit.New(t, func() {
+			ui.Box().Style(
+				s.Width(s.Fill),
+				s.Height(s.Fill),
+				s.Align(s.Center),
+				s.Justify(s.Start),
+				s.Padding(24),
+			).Children(func() {
+				actioncluster.Cluster(open, items, actioncluster.Options{
+					Label:      prop.Str("Guards"),
+					CloseLabel: prop.Str("Close guards"),
+					Layout:     actioncluster.LayoutLineUp,
+					Size:       actioncluster.SizeSmall,
+				})
+			})
+		}, testkit.WithSize(360, 360), testkit.WithReduceMotion(true))
+
+		h.Key(0, ui.KeyTab)
+		h.Key(0, ui.KeyEnter)
+		bottom, _ := findAccess(h, "Bottom guard")
+		middle, _ := findAccess(h, "Middle guard")
+		top, _ := findAccess(h, "Top guard")
+		if !(bottom.Bounds.Y < middle.Bounds.Y && middle.Bounds.Y < top.Bounds.Y) {
+			t.Fatalf("expected top-edge flip to downward visual order, got Y=(%g, %g, %g)",
+				bottom.Bounds.Y, middle.Bounds.Y, top.Bounds.Y)
+		}
+		h.Key(0, ui.KeyDown)
+		if !h.Focused("Bottom guard") {
+			t.Fatal("Down on flipped stack did not focus top-most item below trigger")
+		}
+		h.Key(0, ui.KeyDown)
+		if !h.Focused("Middle guard") {
+			t.Fatal("Down on flipped stack did not move visually downward to Middle guard")
+		}
+		h.Key(0, ui.KeyUp)
+		if !h.Focused("Bottom guard") {
+			t.Fatal("Up on flipped stack did not move visually upward to Bottom guard")
+		}
+	})
+}
