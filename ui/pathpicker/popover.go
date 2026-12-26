@@ -113,14 +113,21 @@ func renderPathCompletionPopover(h *binding, anchor ui.Element) {
 						showHidden bool
 						autoDot    bool
 					}
-					dotKey := ui.NewMemo(func() popoverDotKey {
+					var dot popoverDotKey
+					dotKey := readers.VersionMemo(func() bool {
 						v := h.view.Get()
-						return popoverDotKey{
+						next := popoverDotKey{
 							showHidden: state.showHidden,
 							autoDot:    !state.showHidden && pathcore.ShouldRevealHidden(false, v.sess.parts.Query),
 						}
+						if next == dot {
+							return false
+						}
+						dot = next
+						return true
 					})
-					ui.DynamicOn(dotKey.Get, func(k popoverDotKey) {
+					mount.KeyedUint64(dotKey.Get, func(uint64) {
+						k := dot
 						dotBtn := renderDotfilesToggle(h, k.autoDot, nil, true)
 						h.click(dotBtn, func() {
 							if !popupAvailable() {
@@ -132,7 +139,7 @@ func renderPathCompletionPopover(h *binding, anchor ui.Element) {
 					})
 					h.completionHelp()
 				})
-				quickKey := ui.NewMemo(func() popoverQuickKey {
+				quickKey := func() popoverQuickKey {
 					v := h.view.Get()
 					if curH < headerAndPadding+rowHeight+quickHeight || v.sess.parts.Query != "" || (len(v.favorites) == 0 && len(v.recent) == 0) {
 						return popoverQuickKey{}
@@ -165,8 +172,18 @@ func renderPathCompletionPopover(h *binding, anchor ui.Element) {
 						return popoverQuickKey{}
 					}
 					return k
+				}
+				var quick popoverQuickKey
+				quickVersion := readers.VersionMemo(func() bool {
+					next := quickKey()
+					if quick == next {
+						return false
+					}
+					quick = next
+					return true
 				})
-				ui.DynamicOn(quickKey.Get, func(k popoverQuickKey) {
+				mount.KeyedUint64(quickVersion.Get, func(uint64) {
+					k := quick
 					if k.visible {
 						renderPopoverQuickPlaces(h, k, popupAvailable)
 					}

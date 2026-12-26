@@ -210,8 +210,8 @@ func (ctrl *reelCardCtrl) mountColumnMotion(colKey string) *reelColumnMotion {
 	return m
 }
 
-func (ctrl *reelCardCtrl) buildDrumMetaMemo(colKey string, colMotion *reelColumnMotion) *ui.Memo[reelDrumMeta] {
-	return ui.NewMemo(func() reelDrumMeta {
+func (ctrl *reelCardCtrl) buildDrumMetaMemo(colKey string, colMotion *reelColumnMotion) ui.Reader[reelDrumMeta] {
+	return readers.MemoFunc(func() reelDrumMeta {
 		sn := ctrl.snapMemo.Get()
 		tok := ctrl.tokens.Get()
 		c := ctrl.ctx.Value()
@@ -245,7 +245,7 @@ func (ctrl *reelCardCtrl) buildDrumMetaMemo(colKey string, colMotion *reelColumn
 			radius:   tok.Radius.Control,
 			hasCol:   true,
 		}
-	})
+	}, func(a, b reelDrumMeta) bool { return a == b })
 }
 
 func (ctrl *reelCardCtrl) renderColumnItem(colKey string) {
@@ -339,7 +339,7 @@ func (ctrl *reelCardCtrl) renderColumnItem(colKey string) {
 	ctrl.renderColumnColon(colKey)
 }
 
-func (ctrl *reelCardCtrl) watchDrumRepaint(drum ui.Element, metaMemo *ui.Memo[reelDrumMeta], colMotion *reelColumnMotion) {
+func (ctrl *reelCardCtrl) watchDrumRepaint(drum ui.Element, metaMemo ui.Reader[reelDrumMeta], colMotion *reelColumnMotion) {
 	// Split high-frequency animation position from lower-frequency metadata and
 	// theme state using typed watchers to keep animation frames allocation-free.
 	animReady := false

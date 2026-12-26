@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
 type dragPad struct {
@@ -43,7 +44,7 @@ func bindDragPad(
 	draggingSig := ui.NewSignal(false).OwnedWrite()
 	scaleAnim := ui.NewAnimated(1, thumbScaleAnimSpec)
 
-	ui.Watch(func() [2]bool {
+	readers.WatchFunc(func() [2]bool {
 		canAnim := !reduced.Get() && !winHidden.Get() && winActive.Get() && inView.Get() && !readDisabled()
 		return [2]bool{draggingSig.Get(), canAnim}
 	}, func(next, _ [2]bool) {
@@ -56,7 +57,7 @@ func bindDragPad(
 			return
 		}
 		scaleAnim.Set(target)
-	})
+	}, func(a, b [2]bool) bool { return a == b })
 
 	dragActive := false
 	cancelDrag := func() {

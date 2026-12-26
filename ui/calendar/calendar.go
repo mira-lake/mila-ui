@@ -536,8 +536,8 @@ func buildCalendarNavMemo(
 	readOnlyProp prop.Bool,
 	rtlReader ui.Reader[bool],
 	body ui.Element,
-) *ui.Memo[calendarViewSnap] {
-	return ui.NewMemoFunc(func() calendarViewSnap {
+) ui.Reader[calendarViewSnap] {
+	return readers.MemoFunc(func() calendarViewSnap {
 		g := gridMemo.Get()
 		_ = state.navVersion()
 		readOnly := prop.ReadBool(readOnlyProp)
@@ -561,8 +561,8 @@ func buildCalendarPreviewMemo(
 	calMemo ui.Reader[calendarViewSnap],
 	hoverSlotSig *ui.Signal[int],
 	focusedDaySlotSig *ui.Signal[int],
-) *ui.Memo[calendarcore.PreviewState] {
-	return ui.NewMemoFunc(func() calendarcore.PreviewState {
+) ui.Reader[calendarcore.PreviewState] {
+	return readers.MemoFunc(func() calendarcore.PreviewState {
 		sn := calMemo.Get()
 		g := sn.grid
 		if g == nil || g.state == nil || g.mode == Multiple {
@@ -695,7 +695,7 @@ func mountCalendarDayGrid(
 				for col := range 7 {
 					slot := monthIdx*calendarcore.SlotsPerMonth + row*7 + col
 					colIdx := col
-					cellSnapMemo := ui.NewMemo(func() calendarCellSnap {
+					cellSnapMemo := readers.MemoFunc(func() calendarCellSnap {
 						sn := calMemo.Get()
 						g := sn.grid
 						if g == nil || !g.dayGrid || monthIdx >= g.months || g.grid.Hidden[slot] {
@@ -725,7 +725,7 @@ func mountCalendarDayGrid(
 							col:          colIdx,
 							rtl:          sn.rtl,
 						}
-					})
+					}, func(a, b calendarCellSnap) bool { return a == b })
 
 					captureTarget := func() func() bool {
 						sn := calMemo.Peek()
