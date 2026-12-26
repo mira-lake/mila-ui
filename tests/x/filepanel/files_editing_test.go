@@ -465,20 +465,20 @@ func TestFilesPanelFullHeightSplitResizeAndPosition(t *testing.T) {
 		t.Fatalf("TreeWidth after double-click reset = %.1f, want 220", prefs.TreeWidth)
 	}
 
-	// Switching to FilesTreeLeft places tree at X=0 while keeping full-width Row 1 options on right edge.
+	// Switching to TreeLeft places tree at X=0 while keeping full-width Row 1 options on right edge.
 	prefs.TreePosition = filepanel.TreeLeft
 	state.Refresh()
 	tt.Frame()
 	treeAcc, ok := tt.AccessByRole(ui.RoleTree, "File tree")
 	if !ok {
-		t.Fatal("missing File tree after switching to FilesTreeLeft")
+		t.Fatal("missing File tree after switching to TreeLeft")
 	}
 	if treeAcc.Bounds.X > 1 {
-		t.Fatalf("expected tree docked at left edge under FilesTreeLeft, got %+v", treeAcc.Bounds)
+		t.Fatalf("expected tree docked at left edge under TreeLeft, got %+v", treeAcc.Bounds)
 	}
 	optsBtn, ok = tt.AccessByRole(ui.RoleMenuButton, "File view options")
 	if !ok || math.Abs(float64(optsBtn.Bounds.X+optsBtn.Bounds.W-(760-theme.SpaceTight))) > 0.5 {
-		t.Fatalf("expected options menu anchored to outer right edge under FilesTreeLeft, got ok=%v bounds=%+v", ok, optsBtn.Bounds)
+		t.Fatalf("expected options menu anchored to outer right edge under TreeLeft, got ok=%v bounds=%+v", ok, optsBtn.Bounds)
 	}
 }
 

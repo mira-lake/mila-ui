@@ -176,7 +176,7 @@ func TestChangesPanelContinuousStreamWidthsAndIndexLayout(t *testing.T) {
 
 	tt := newChangesTester(t, state, &data, &opts, 360, 760, theme.AppearanceDark, "en")
 
-	// Zero-value ChangesPrefs enables SeparateNoiseFiles by default.
+	// Zero-value Prefs enables SeparateNoiseFiles by default.
 	if !prefs.SeparateNoiseFiles() {
 		t.Fatal("expected zero-value Prefs SeparateNoiseFiles() == true")
 	}

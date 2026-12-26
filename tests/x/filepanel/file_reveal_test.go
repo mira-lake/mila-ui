@@ -689,7 +689,7 @@ func TestRevealMarkdownAndHTMLPreviewWithoutPollutingPrefs(t *testing.T) {
 				t.Fatal("out-of-bounds reveal left HTML preview mode")
 			}
 
-			// Valid reveal transiently switches to source code editor without mutating FilesPrefs.
+			// Valid reveal transiently switches to source code editor without mutating Prefs.
 			loc := &filepanel.Location{Line: 40}
 			setDoc(&filepanel.Document{
 				Path:          "web/index.html",
@@ -1062,7 +1062,7 @@ func TestRevealPreviewToggleReturnExplicitSourceNarrowTreeAndCancel(t *testing.T
 				t.Fatalf("expected active highlight on HTML source, got %+v", codeState.LineBackgrounds)
 			}
 
-			// Click Preview toggle to return to preview without mutating FilesPrefs.
+			// Click Preview toggle to return to preview without mutating Prefs.
 			var clicked bool
 			if entry == "files_panel" {
 				if el, ok := tt.AccessByRole(ui.RoleRadio, "Preview"); ok {

@@ -307,7 +307,7 @@ func TestChangesPanelDraggableIndexPositionAndNarrowCleanliness(t *testing.T) {
 		t.Fatalf("IndexWidth after double-click reset = %.1f, want 220", prefs.IndexWidth)
 	}
 
-	// Switch IndexPosition to FilesTreeLeft via ··· menu.
+	// Switch IndexPosition to IndexLeft via ··· menu.
 	openOptionsMenu(t, tt)
 	if err := tt.Click("Index position"); err != nil {
 		t.Fatalf("open Index position submenu: %v", err)
@@ -318,7 +318,7 @@ func TestChangesPanelDraggableIndexPositionAndNarrowCleanliness(t *testing.T) {
 	}
 	tt.Frame()
 	if prefs.IndexPosition != changespanel.IndexLeft {
-		t.Fatalf("IndexPosition = %v, want FilesTreeLeft", prefs.IndexPosition)
+		t.Fatalf("IndexPosition = %v, want IndexLeft", prefs.IndexPosition)
 	}
 	treeRow, ok := tt.AccessByRole(ui.RoleTreeItem, "engine.go · +18 −4")
 	if !ok {
@@ -329,7 +329,7 @@ func TestChangesPanelDraggableIndexPositionAndNarrowCleanliness(t *testing.T) {
 		t.Fatal("missing stream header")
 	}
 	if treeRow.Bounds.X+treeRow.Bounds.W > streamHdr.Bounds.X+1 {
-		t.Fatalf("expected index left of stream under FilesTreeLeft: tree=%+v stream=%+v", treeRow.Bounds, streamHdr.Bounds)
+		t.Fatalf("expected index left of stream under IndexLeft: tree=%+v stream=%+v", treeRow.Bounds, streamHdr.Bounds)
 	}
 
 	// Wide (open) -> narrow (480): hides docked index AND hides [☰] button; back wide restores open.

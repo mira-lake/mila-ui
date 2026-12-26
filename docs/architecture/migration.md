@@ -255,6 +255,20 @@ Public state lifecycle methods now separate permanent resource disposal from reu
 
 Before v1.0, AI-specific conversation and editing packages moved out of the stable `ui/*` namespace into `x/*` and zero-caller legacy APIs were removed directly without compatibility shims or type aliases (keeping the `ui/*` packages strictly independent of `x/*`).
 
+For a package split, migrate one file at a time.
+
+1. Rewrite selectors first. The examples below use `view.go` and default
+   package names. Substitute your filename and repeat the rule for each
+   symbol you use from the tables. `gofmt -r` matches Go syntax and leaves
+   string literals and comment text alone. It cannot resolve names. Check
+   import aliases and shadowed package names before applying a rule. Edit
+   ambiguous uses and dot imports by hand.
+2. Update the imports separately with `goimports` or by hand. Use the paths
+   in the tables under `github.com/mira-lake/mila-ui/`. Keep the original
+   import if the file still uses that package. Verify the selected paths
+   when multiple packages share a name.
+3. Review the diff, then build and test the affected packages.
+
 ### Moved packages (import path change only)
 
 Package names and all exported types, functions, constants, and methods remain identical; update only the import path:
@@ -264,14 +278,6 @@ Package names and all exported types, functions, constants, and methods remain i
 | `github.com/mira-lake/mila-ui/ui/inlineedit` | `github.com/mira-lake/mila-ui/x/inlineedit` |
 | `github.com/mira-lake/mila-ui/ui/messagenav` | `github.com/mira-lake/mila-ui/x/messagenav` |
 | `github.com/mira-lake/mila-ui/ui/speechbubble` | `github.com/mira-lake/mila-ui/x/speechbubble` |
-
-Run the following command from your module root to update imports across Go source files and re-sort import blocks:
-
-```sh
-git grep -lE '"github\.com/mira-lake/mila-ui/ui/(inlineedit|messagenav|speechbubble)"' -- '*.go' \
-  | xargs -r perl -pi -e 's#"github\.com/mira-lake/mila-ui/ui/(inlineedit|messagenav|speechbubble)"#"github.com/mira-lake/mila-ui/x/$1"#g' \
-  && gofmt -w .
-```
 
 ### Split packages (import path and symbol renames)
 
@@ -292,38 +298,19 @@ Tool invocation rows, chronological execution groups, reasoning cards, and conve
 | `ui/card` | `TranslationView`, `TranslationViewTranslated`, `TranslationViewOriginal` | `x/toolcall` `toolcall.TranslationView`, `toolcall.TranslationViewTranslated`, `toolcall.TranslationViewOriginal` |
 | `ui/card` | `Recap`, `RecapState`, `NewRecapState` | `x/toolcall` `toolcall.Recap`, `toolcall.RecapState`, `toolcall.NewRecapState` |
 
-Run the following command from your module root to update Go source files that call the migrated tool-call symbols (files that also use `card.ExpandableCard` automatically keep `"github.com/mira-lake/mila-ui/ui/card"` alongside `"github.com/mira-lake/mila-ui/x/toolcall"`):
-
 ```sh
-git grep -lE '\bcard\.(ToolCall|ToolGroup|NewToolGroupState|ToolIcon|Recap|NewRecapState|ThinkingCard|TranslationView)' -- '*.go' \
-  | xargs -r perl -0777 -pi -e '
-      if (/\bcard\.(?:ExpandableCard|Overview)/) {
-        s#("github\.com/mira-lake/mila-ui/ui/card")#$1\n\t"github.com/mira-lake/mila-ui/x/toolcall"#;
-      } else {
-        s#"github\.com/mira-lake/mila-ui/ui/card"#"github.com/mira-lake/mila-ui/x/toolcall"#g;
-      }
-      s#\bcard\.ToolGroupFilter(Completed|Running|Failed|Pending|Priority)\b#toolcall.GroupFilter$1#g;
-      s#\bcard\.ToolGroupFilter\b#toolcall.GroupFilter#g;
-      s#\bcard\.ToolGroup(Contained|Separated|Options|State|Style)\b#toolcall.Group$1#g;
-      s#\bcard\.NewToolGroupState\b#toolcall.NewGroupState#g;
-      s#\bcard\.ToolGroup\b#toolcall.Group#g;
-      s#\bcard\.ToolCall(DiffStats|Outlined|Options|Action|Quiet|Style|Soft)\b#toolcall.$1#g;
-      s#\bcard\.ToolCall\b#toolcall.ToolCall#g;
-      s#\bcard\.ToolIcon(Neutral|Inspect|Execute|Mutate|Indigo|Think|Tones|Teal|Sand|Moss|Tone|Tint)\b#toolcall.Icon$1#g;
-      s#\bcard\.NewRecapState\b#toolcall.NewRecapState#g;
-      s#\bcard\.RecapState\b#toolcall.RecapState#g;
-      s#\bcard\.ThinkingCard(Options)?\b#toolcall.Thinking$1#g;
-      s#\bcard\.TranslationView(Translated|Original)?\b#toolcall.TranslationView$1#g;
-      s#\bcard\.Recap\b#toolcall.Recap#g;
-    ' \
-  && gofmt -w .
+gofmt -r 'card.ToolCall -> toolcall.ToolCall' -w view.go
+gofmt -r 'card.ToolCallOptions -> toolcall.Options' -w view.go
 ```
+
+If the file still uses `card.ExpandableCard`, keep its `ui/card` import and add
+`github.com/mira-lake/mila-ui/x/toolcall` in a grouped import declaration.
 
 ### Removed APIs and replacements
 
 | Package | Removed symbols | Replacement |
 | --- | --- | --- |
-| `ui/markdown` | `MediaCard`, `ImagePreviewSurface`, `ImagePreview`, `MediaItem`, `MediaRef`, `MediaRequest`, `MediaAvailability`, `MediaReady`, `MediaLoading`, `MediaMissing`, `MediaFailed`, `MediaDenied`, `MediaUnsupported`, `MediaPartial` | Use `ui/imageviewer` (`imageviewer.Thumbnail`, `imageviewer.Viewer`, `imageviewer.State`) for single-image zoom inspection and compose attachment cards in the host (or `speechbubble.Attachment` in `x/speechbubble`). |
+| `ui/markdown` | `MediaCard`, `ImagePreviewSurface`, `ImagePreview`, `MediaItem`, `MediaRef`, `MediaRequest`, `MediaAvailability`, `MediaReady`, `MediaLoading`, `MediaMissing`, `MediaFailed`, `MediaDenied`, `MediaUnsupported`, `MediaPartial` | Use `ui/imageviewer` (`imageviewer.Thumbnail`, `imageviewer.Viewer`, `imageviewer.State`) for single-image zoom inspection and compose attachment cards in the host (or `speechbubble.Attachment` in `x/speechbubble`). `ImagePreview.Scroll()` has no equivalent. Replace `ImagePreview.Invalidate(ref)` with `imageviewer.State.Invalidate(origin)`, which takes an `imageviewer.Origin` and returns a `bool` indicating whether it closed the matching viewer. |
 | `ui/codeeditor` | `FileSnapshot` field `Media` | Manage image preview state on the host with `ui/imageviewer`. |
 | `ui/radiocard` | `AppearanceCards`, `AppearanceCardsOptions` | Use `appearance.ThemePicker` in `ui/appearance`. |
 | `ui/status` | `Kbd` | Use `shortcut.Kbd` in `ui/shortcut` (`shortcut.KbdOptions{Size: shortcut.CapSmall}`). |
@@ -347,28 +334,14 @@ The multi-region workbench shell (`ShellLayout*` and `WorkbenchPane*`) moved out
 | `WorkbenchConversation` | `shell.PaneConversation` |
 | `WorkbenchTool` | `shell.PaneTool` |
 
-Run the following command from your module root to update references and imports across Go source files (files that also call `split.Layout`, `split.TitleBar`, or `split.WindowControls` keep their `ui/split` import alongside `x/shell`):
-
 ```sh
-git grep -lE '\bsplit\.(ShellLayout(Options|Prefs|Slots)?|Workbench(Pane|All|Navigation|Conversation|Tool))\b' -- '*.go' \
-  | xargs -r perl -0777 -pi -e '
-    s#\bsplit\.ShellLayoutOptions\b#shell.Options#g;
-    s#\bsplit\.ShellLayoutPrefs\b#shell.Prefs#g;
-    s#\bsplit\.ShellLayoutSlots\b#shell.Slots#g;
-    s#\bsplit\.ShellLayout\b#shell.Layout#g;
-    s#\bsplit\.WorkbenchPane\b#shell.Pane#g;
-    s#\bsplit\.WorkbenchAll\b#shell.PaneAll#g;
-    s#\bsplit\.WorkbenchNavigation\b#shell.PaneNavigation#g;
-    s#\bsplit\.WorkbenchConversation\b#shell.PaneConversation#g;
-    s#\bsplit\.WorkbenchTool\b#shell.PaneTool#g;
-    my $has_shell = m#"github\.com/mira-lake/mila-ui/x/shell"#;
-    if (!/\bsplit\./) {
-      s#(?:\w+\s+)?"github\.com/mira-lake/mila-ui/ui/split"#($has_shell ? "" : "\"github.com/mira-lake/mila-ui/x/shell\"")#e;
-    } elsif (!$has_shell) {
-      s#("github\.com/mira-lake/mila-ui/ui/split")#$1\n\t"github.com/mira-lake/mila-ui/x/shell"#;
-    }
-  ' && gofmt -w .
+gofmt -r 'split.ShellLayout -> shell.Layout' -w view.go
+gofmt -r 'split.ShellLayoutOptions -> shell.Options' -w view.go
+gofmt -r 'split.ShellLayoutSlots -> shell.Slots' -w view.go
 ```
+
+Replace the `ui/split` import with `x/shell` if only shell calls remain.
+Keep both imports when the file also uses `split.Layout` or window chrome.
 
 ### Split `ui/status`: service status bars to `ui/statusbar` and `PreferenceField` to `ui/settings`
 
@@ -402,37 +375,11 @@ shims or aliases are kept in `ui/status`.
 | `PreferenceField[T]` (`Revision`, `Refresh`, `Edit`, `Begin`, `Receive`, `ReceiptDetail`, `Close`, `Closed`, `PendingRequest`) | `settings.PreferenceField[T]` (`ui/settings`) |
 | `PreferenceRef`, `PreferenceRequest`, `PreferenceChange` | `settings.PreferenceRef`, `settings.PreferenceRequest`, `settings.PreferenceChange` (`ui/settings`) |
 
-Run the following commands from your module root to migrate callers (then add
-`github.com/mira-lake/mila-ui/ui/statusbar` or `github.com/mira-lake/mila-ui/ui/settings`
-imports where needed—for example via `goimports -w .`—and remove unused `ui/status` imports):
-
 ```sh
-git grep -lE '\bstatus\.(Bar|DefaultBarStatuses|CountBarSegments|ResolveBarTone)' -- '*.go' \
-  | xargs -r perl -pi -e '
-    s#\bstatus\.DefaultBarStatuses\b#statusbar.DefaultStatuses#g;
-    s#\bstatus\.CountBarSegments\b#statusbar.CountSegments#g;
-    s#\bstatus\.ResolveBarTone\b#statusbar.ResolveTone#g;
-    s#\bstatus\.BarLegendOptions\b#statusbar.LegendOptions#g;
-    s#\bstatus\.BarLegend\b#statusbar.Legend#g;
-    s#\bstatus\.BarOptions\b#statusbar.Options#g;
-    s#\bstatus\.BarInspection\b#statusbar.Inspection#g;
-    s#\bstatus\.BarSegment\b#statusbar.Segment#g;
-    s#\bstatus\.BarStatusID\b#statusbar.StatusID#g;
-    s#\bstatus\.BarStatus\b#statusbar.Status#g;
-    s#\bstatus\.BarOperational\b#statusbar.Operational#g;
-    s#\bstatus\.BarDegraded\b#statusbar.Degraded#g;
-    s#\bstatus\.BarOutage\b#statusbar.Outage#g;
-    s#\bstatus\.BarMaintenance\b#statusbar.Maintenance#g;
-    s#\bstatus\.BarUnknown\b#statusbar.Unknown#g;
-    s#\bstatus\.BarTone(Neutral|Success|Warning|Danger|Info)\b#statusbar.Tone$1#g;
-    s#\bstatus\.BarTone\b#statusbar.Tone#g;
-    s#\bstatus\.BarStyle(Strip|Block)\b#statusbar.Style$1#g;
-    s#\bstatus\.BarStyle\b#statusbar.Style#g;
-    s#\bstatus\.Bar\b#statusbar.Bar#g;
-  ' \
-  && git grep -lE '\bstatus\.Preference(Field|Ref|Request|Change)\b' -- '*.go' \
-  | xargs -r perl -pi -e 's#\bstatus\.Preference(Field|Ref|Request|Change)\b#settings.Preference$1#g' \
-  && gofmt -w .
+gofmt -r 'status.Bar -> statusbar.Bar' -w view.go
+gofmt -r 'status.BarSegment -> statusbar.Segment' -w view.go
+gofmt -r 'status.BarOptions -> statusbar.Options' -w view.go
+gofmt -r 'status.PreferenceField -> settings.PreferenceField' -w view.go
 ```
 
 ### Split packages (path and identifier changes)
@@ -457,16 +404,10 @@ External AI plan controls moved out of `ui/checklist` into `x/todo`, removing pa
 
 `sessioncanvas.CompanionPlanCard` (`x/sessioncanvas`) accepts `ui.ListValue[todo.Item]`.
 
-Run the following command from your module root to rewrite moved `ui/checklist` Todo references and add the `x/todo` import (then remove unused `ui/checklist` imports from files that do not reference `checklist.TaskChecklist*`, for example with `goimports -w .`):
-
 ```sh
-git grep -lE '\bchecklist\.(NewTodoState|Todo(List|Popover|Rail|Status|Item|State|Options|Pending|InProgress|Completed))\b' -- '*.go' \
-  | xargs -r perl -pi -e '
-    s#\bchecklist\.NewTodoState\b#todo.NewState#g;
-    s#\bchecklist\.Todo(List|Popover|Rail|Status|Item|State|Options|Pending|InProgress|Completed)\b#todo.$1#g;
-    s#"github\.com/mira-lake/mila-ui/ui/checklist"#"github.com/mira-lake/mila-ui/ui/checklist"\n\t"github.com/mira-lake/mila-ui/x/todo"#g;
-  ' \
-  && gofmt -w .
+gofmt -r 'checklist.TodoList -> todo.List' -w view.go
+gofmt -r 'checklist.TodoItem -> todo.Item' -w view.go
+gofmt -r 'checklist.TodoOptions -> todo.Options' -w view.go
 ```
 
 #### `x/threadpanel` split into `x/filepanel`, `x/changespanel`, `x/sessioncanvas`, and `x/session`
@@ -505,7 +446,7 @@ git grep -lE '\bchecklist\.(NewTodoState|Todo(List|Popover|Rail|Status|Item|Stat
 | `ChangesOptions` | `changespanel.Options` |
 | `ChangesData` | `changespanel.Data` |
 | `ChangesPrefs` | `changespanel.Prefs` |
-| `FilesTreePosition`, `FilesTreeRight`, `FilesTreeLeft` (when used for `ChangesPrefs.IndexPosition`) | `changespanel.IndexPosition`, `changespanel.IndexRight`, `changespanel.IndexLeft` |
+| `FilesTreePosition`, `FilesTreeRight`, `FilesTreeLeft` (for `ChangesPrefs.IndexPosition` or the result of `ChangesPrefs.EffectiveIndexPosition()`) | `changespanel.IndexPosition`, `changespanel.IndexRight`, `changespanel.IndexLeft` |
 | `ChangeScope`, `ChangeScopeUncommitted`, `ChangeScopeBranch`, `ChangeScopeTurn`, `ChangeScopeCommit` | `changespanel.Scope`, `changespanel.ScopeUncommitted`, `changespanel.ScopeBranch`, `changespanel.ScopeTurn`, `changespanel.ScopeCommit` |
 | `ChangeFile` | `changespanel.File` |
 | `ChangeFileKind`, `ChangeFileModified`, `ChangeFileAdded`, `ChangeFileDeleted`, `ChangeFileRenamed`, `ChangeFileBinary` | `changespanel.FileKind`, `changespanel.FileModified`, `changespanel.FileAdded`, `changespanel.FileDeleted`, `changespanel.FileRenamed`, `changespanel.FileBinary` |
@@ -547,66 +488,23 @@ The following changes either do not produce compile errors or cannot be disambig
 | --- | --- | --- |
 | `"threadpanel-files"` | `"filepanel"` (`filepanel.DefaultSource`) | Dispatching on `filetree.FileRef.Source` (default `filepanel.State.Tree.Ref.Source`) and calling `imageviewer.State.Invalidate` with `imageviewer.Origin` for `filepanel.Panel` thumbnails |
 | `"threadpanel-file-view"` | `"filepanel-view"` (`filepanel.DefaultViewSource`) | Calling `imageviewer.State.Invalidate` with `imageviewer.Origin` or matching the default `filepanel.ViewOptions.OriginSource` on `filepanel.View` thumbnails |
-| `FilesTreePosition`, `FilesTreeRight`, `FilesTreeLeft` assigned to `ChangesPrefs.IndexPosition` | `changespanel.IndexPosition`, `changespanel.IndexRight`, `changespanel.IndexLeft` | The mechanical rewrite maps `FilesTree*` to `filepanel.Tree*`; manually update `changespanel.Prefs.IndexPosition` sites (and prune unused `x/filepanel` imports if `FilesTree*` was the only match) |
+| `FilesTreePosition`, `FilesTreeRight`, `FilesTreeLeft` used with `ChangesPrefs.IndexPosition` or `ChangesPrefs.EffectiveIndexPosition()` | `changespanel.IndexPosition`, `changespanel.IndexRight`, `changespanel.IndexLeft` | Update assignments, return types, comparisons and switch cases. `changespanel.Prefs.EffectiveIndexPosition()` returns `changespanel.IndexPosition`. |
 
-Run the following command from your module root to rewrite moved `x/threadpanel` references and imports (if a file passes `FilesTreePosition`/`FilesTreeRight`/`FilesTreeLeft` to `changespanel.Prefs.IndexPosition`, update those sites manually to `changespanel.IndexPosition`/`changespanel.IndexRight`/`changespanel.IndexLeft` as noted above):
+Rewrite the unambiguous selectors first.
 
 ```sh
-git grep -l '\bthreadpanel\.' -- '*.go' \
-  | xargs -r perl -0777 -pi -e '
-    my %need;
-    $need{session} = 1 if s#\bthreadpanel\.(Collab(?:Relation|Subscription|Delivery|Origin)\w*)\b#session.$1#g;
-    $need{filepanel} |= s#\bthreadpanel\.FilesPanel\b#filepanel.Panel#g;
-    $need{filepanel} |= s#\bthreadpanel\.FilesState\b#filepanel.State#g;
-    $need{filepanel} |= s#\bthreadpanel\.FilesOptions\b#filepanel.Options#g;
-    $need{filepanel} |= s#\bthreadpanel\.FilesData\b#filepanel.Data#g;
-    $need{filepanel} |= s#\bthreadpanel\.FilesPrefs\b#filepanel.Prefs#g;
-    $need{filepanel} |= s#\bthreadpanel\.FilesEditorPrefs\b#filepanel.EditorPrefs#g;
-    $need{filepanel} |= s#\bthreadpanel\.FilesTreePosition\b#filepanel.TreePosition#g;
-    $need{filepanel} |= s#\bthreadpanel\.FilesTreeRight\b#filepanel.TreeRight#g;
-    $need{filepanel} |= s#\bthreadpanel\.FilesTreeLeft\b#filepanel.TreeLeft#g;
-    $need{filepanel} |= s#\bthreadpanel\.FileViewState\b#filepanel.ViewState#g;
-    $need{filepanel} |= s#\bthreadpanel\.FileViewOptions\b#filepanel.ViewOptions#g;
-    $need{filepanel} |= s#\bthreadpanel\.FileView\b#filepanel.View#g;
-    $need{filepanel} |= s#\bthreadpanel\.FileDocument\b#filepanel.Document#g;
-    $need{filepanel} |= s#\bthreadpanel\.FileLocation\b#filepanel.Location#g;
-    $need{filepanel} |= s#\bthreadpanel\.ResolveFileKind\b#filepanel.ResolveKind#g;
-    $need{filepanel} |= s#\bthreadpanel\.FileKind(Auto|Markdown|Code|Image|HTML|Binary)?\b#filepanel.Kind$1#g;
-    $need{changespanel} |= s#\bthreadpanel\.ChangesPanel\b#changespanel.Panel#g;
-    $need{changespanel} |= s#\bthreadpanel\.ChangesState\b#changespanel.State#g;
-    $need{changespanel} |= s#\bthreadpanel\.ChangesOptions\b#changespanel.Options#g;
-    $need{changespanel} |= s#\bthreadpanel\.ChangesData\b#changespanel.Data#g;
-    $need{changespanel} |= s#\bthreadpanel\.ChangesPrefs\b#changespanel.Prefs#g;
-    $need{changespanel} |= s#\bthreadpanel\.ChangeScope(Uncommitted|Branch|Turn|Commit)?\b#changespanel.Scope$1#g;
-    $need{changespanel} |= s#\bthreadpanel\.ChangeFileKind\b#changespanel.FileKind#g;
-    $need{changespanel} |= s#\bthreadpanel\.ChangeFile(Modified|Added|Deleted|Renamed|Binary)?\b#changespanel.File$1#g;
-    $need{changespanel} |= s#\bthreadpanel\.ChangeSelectionRef\b#changespanel.SelectionRef#g;
-    $need{changespanel} |= s#\bthreadpanel\.ChangeReviewNote\b#changespanel.ReviewNote#g;
-    $need{changespanel} |= s#\bthreadpanel\.DiffSplit(Preference|Unified|SideBySide)\b#changespanel.DiffSplit$1#g;
-    $need{changespanel} |= s#\bthreadpanel\.DiffView(State|Options)?\b#changespanel.DiffView$1#g;
-    $need{sessioncanvas} |= s#\bthreadpanel\.SessionCanvasDefault(\w+)\b#sessioncanvas.Default$1#g;
-    $need{sessioncanvas} |= s#\bthreadpanel\.SessionCanvasState\b#sessioncanvas.State#g;
-    $need{sessioncanvas} |= s#\bthreadpanel\.SessionCanvasOptions\b#sessioncanvas.Options#g;
-    $need{sessioncanvas} |= s#\bthreadpanel\.SessionCanvas\b#sessioncanvas.Canvas#g;
-    $need{sessioncanvas} |= s#\bthreadpanel\.SessionListCanvas\b#sessioncanvas.ListCanvas#g;
-    $need{sessioncanvas} |= s#\bthreadpanel\.SessionReply(Options)?\b#sessioncanvas.Reply$1#g;
-    $need{sessioncanvas} |= s#\bthreadpanel\.SessionEnvFooter(Options)?\b#sessioncanvas.EnvFooter$1#g;
-    $need{sessioncanvas} |= s#\bthreadpanel\.SessionEnvRestore(Button|Options)\b#sessioncanvas.EnvRestore$1#g;
-    $need{sessioncanvas} |= s#\bthreadpanel\.(Launch\w+|Companion\w*|ResolveCompanionMetrics|EnvironmentCard\w*|WorkerItem|Translation\w+|CachePolicy\w+)\b#sessioncanvas.$1#g;
-    my @add;
-    for my $p (qw(filepanel changespanel sessioncanvas session)) {
-      push @add, "\t\"github.com/mira-lake/mila-ui/x/$p\"" if $need{$p} && !m#"github\.com/mira-lake/mila-ui/x/\Q$p\E"#;
-    }
-    if (@add) {
-      s#^import[ \t]+("github\.com/mira-lake/mila-ui/x/threadpanel")[ \t]*$#import (\n\t$1\n)#m;
-      my $ins = join("\n", @add);
-      s#("github\.com/mira-lake/mila-ui/x/threadpanel")#$1\n$ins#;
-    }
-    if (!/\bthreadpanel\./) {
-      s#^[ \t]*"github\.com/mira-lake/mila-ui/x/threadpanel"\n##m;
-    }
-  ' && gofmt -w .
+gofmt -r 'threadpanel.FilesPrefs -> filepanel.Prefs' -w view.go
+gofmt -r 'threadpanel.ChangesPrefs -> changespanel.Prefs' -w view.go
+gofmt -r 'threadpanel.SessionCanvas -> sessioncanvas.Canvas' -w view.go
+gofmt -r 'threadpanel.CollabRelation -> session.CollabRelation' -w view.go
 ```
+
+Choose the position type by hand at each use. For a change index, set
+`prefs.IndexPosition = changespanel.IndexLeft` and compare
+`prefs.EffectiveIndexPosition() == changespanel.IndexLeft`. For a file tree,
+set `prefs.TreePosition = filepanel.TreeLeft` and compare
+`prefs.EffectiveTreePosition() == filepanel.TreeLeft`. The two methods return
+distinct types even when both panels are docked on the same side.
 
 #### Goal popover and model selection
 
@@ -636,42 +534,15 @@ Replace `CompactTrigger: true` with `CompactTrigger: prop.True` or supply
 a live getter such as `narrow.Get`. Omit the field for the default width.
 The inline panel ignores this option.
 
-Run this from a consuming Git module with standard import names and one
-import path per line. Review aliases and local names that shadow packages
-separately. The command skips comments and string literals.
-
 ```sh
-git grep -lzE '\b(composer|slider)\.' -- '*.go' |
-  xargs -0 -r perl -0777 -pi -e '
-    my $root = "github.com/mira-lake/mila-ui";
-    my $import = qr{^([ \t]*(?:import[ \t]+)?)"\Q$root\E/(x/composer|ui/slider|x/goal|x/modelpicker)"[ \t]*(?://[^\n]*)?\n}m;
-    my $literal = qr{//[^\n]*|/\*.*?\*/| \x60[^\x60]*\x60 | "(?:\\.|[^"\\])*" | \x27(?:\\.|[^\x27\\])*\x27}sx;
-    my %have;
-    while (/$import|$literal/g) { $have{$2} = 1 if defined $2 }
-    my ($goal, $picker, $bar);
-    if ($have{"x/composer"}) {
-      $goal = s#$literal(*SKIP)(*F)|\bcomposer\.Goal(Popover|Status|State|Options|Inactive|Active|Paused|Completed|Stopped)\b#goal.$1#g;
-      $picker = s#$literal(*SKIP)(*F)|\bcomposer\.Execution(Picker|Panel|State|Options|Model|ProviderFavorites|Provider|PermissionTone|Permission|SpeedMode|LevelContext|LevelRenderer)\b#modelpicker.$1#g;
-      $picker += s#$literal(*SKIP)(*F)|\bcomposer\.(PermissionTone(?:Default|Muted|Warning|Danger)|ReasoningLevelRenderer|UltrafastIcon)\b#modelpicker.$1#g;
-    }
-    if ($have{"ui/slider"}) {
-      $bar = s#$literal(*SKIP)(*F)|\bslider\.(ReasoningSlider(?:Options)?)\b#modelpicker.$1#g;
-      $bar += s#$literal(*SKIP)(*F)|\bslider\.BasicReasoningSlider(Options)?\b#modelpicker.BasicSlider$1#g;
-      $bar += s#$literal(*SKIP)(*F)|\bslider\.Reasoning(Level|Speed(?:Standard|Fast|Ultrafast)?|Bar(?:ControlHeight|TrackHeight|Gap|LabelHeight|TotalHeight))\b#modelpicker.$1#g;
-    }
-    my $code = $_;
-    $code =~ s#$literal# #g;
-    my $update = sub {
-      my ($line, $prefix, $path) = @_;
-      my $composer = $path eq "x/composer";
-      return $line unless $composer ? ($goal || $picker) : ($path eq "ui/slider" && $bar);
-      my $out = "";
-      $out .= qq{$prefix"$root/x/goal"\n} if $composer && $goal && !$have{"x/goal"};
-      $out .= qq{$prefix"$root/x/modelpicker"\n} if ($composer ? $picker : $bar) && !$have{"x/modelpicker"}++;
-      my $name = $composer ? "composer" : "slider";
-      return $out . ($code =~ /\b$name\s*\./ ? $line : "");
-    };
-    s#$import|$literal#defined($2) ? $update->($&, $1, $2) : $&#ge;
+gofmt -r 'composer.GoalPopover -> goal.Popover' -w view.go
+gofmt -r 'composer.GoalOptions -> goal.Options' -w view.go
+gofmt -r 'composer.ExecutionPicker -> modelpicker.Picker' -w view.go
+gofmt -r 'composer.ExecutionOptions -> modelpicker.Options' -w view.go
+gofmt -r 'slider.BasicReasoningSlider -> modelpicker.BasicSlider' -w view.go
+gofmt -r 'slider.BasicReasoningSliderOptions -> modelpicker.BasicSliderOptions' -w view.go
+gofmt -r 'slider.ReasoningLevel -> modelpicker.Level' -w view.go
+```
 
 #### Turn changes summary card split (`ui/diffviewer` → `x/turnchanges`)
 
@@ -688,29 +559,11 @@ End-of-turn file-change summary cards moved out of `ui/diffviewer` into the expe
 
 `turnchanges.FileChange.Stats` and `turnchanges.Options.Total` continue to use `diffviewer.DiffCounts` from `github.com/mira-lake/mila-ui/ui/diffviewer`.
 
-Run the following command from your module root to update references and imports across Go source files (files that still reference `diffviewer.DiffCounts`, `diffviewer.Stats*`, `diffviewer.DiffViewer`, `diffviewer.ReadOnlyPreview`, or `diffviewer.DiffStats` keep `"github.com/mira-lake/mila-ui/ui/diffviewer"` alongside `"github.com/mira-lake/mila-ui/x/turnchanges"`):
-
 ```sh
-git grep -lE '\bdiffviewer\.(TurnChanges(State|Options)?|FileChange(Kind)?|File(Modified|Added|Deleted|Renamed))\b' -- '*.go' \
-  | xargs -r perl -0777 -pi -e '
-    s#\bdiffviewer\.TurnChangesState\b#turnchanges.State#g;
-    s#\bdiffviewer\.TurnChangesOptions\b#turnchanges.Options#g;
-    s#\bdiffviewer\.TurnChanges\b#turnchanges.Card#g;
-    s#\bdiffviewer\.FileChangeKind\b#turnchanges.FileChangeKind#g;
-    s#\bdiffviewer\.FileChange\b#turnchanges.FileChange#g;
-    s#\bdiffviewer\.File(Modified|Added|Deleted|Renamed)\b#turnchanges.File$1#g;
-    my $has_tc = m#"github\.com/mira-lake/mila-ui/x/turnchanges"#;
-    if (!/\bdiffviewer\./) {
-      if ($has_tc) {
-        s#^[ \t]*(?:import[ \t]+)?"github\.com/mira-lake/mila-ui/ui/diffviewer"\n##m;
-      } else {
-        s#"github\.com/mira-lake/mila-ui/ui/diffviewer"#"github.com/mira-lake/mila-ui/x/turnchanges"#;
-      }
-    } elsif (!$has_tc) {
-      s#^import[ \t]+("github\.com/mira-lake/mila-ui/ui/diffviewer")[ \t]*$#import (\n\t$1\n)#m;
-      s#("github\.com/mira-lake/mila-ui/ui/diffviewer")#$1\n\t"github.com/mira-lake/mila-ui/x/turnchanges"#;
-    }
-  ' && gofmt -w .
+gofmt -r 'diffviewer.TurnChanges -> turnchanges.Card' -w view.go
+gofmt -r 'diffviewer.TurnChangesState -> turnchanges.State' -w view.go
+gofmt -r 'diffviewer.TurnChangesOptions -> turnchanges.Options' -w view.go
+gofmt -r 'diffviewer.FileChange -> turnchanges.FileChange' -w view.go
 ```
 
 See [Theming and display](theming-and-display.md) for host wiring.
@@ -738,45 +591,16 @@ becomes `contextmeter.ContextWindow`. All twelve methods on
 `ContextCapacityState` stay with the type. Composer toolbar state and read
 callbacks now use `contextmeter.ContextCapacityState` and `contextmeter.ContextRead`.
 
-For files with default import names, run this in each affected directory.
-It handles single imports and grouped imports, including files that use both
-kinds of meter. Update aliases, dot imports and local name collisions manually.
+For a file with both resource and context meters, change the context selectors first.
 
 ```sh
-gofmt -w ./*.go &&
-perl -0777 -pi -e '
-  my $base = "github.com/mira-lake/mila-ui";
-  my $import = qr{^([ \t]*(?:import[ \t]+)?)"\Q$base\E/(x/meter|ui/status|ui/meter|x/contextmeter)"([ \t]*(?://[^\n]*|/\*[^\n]*?\*/[ \t]*)?)$}m;
-  my $literal = qr{//[^\n]*|/\*.*?\*/|\x60[^\x60]*\x60|"(?:\\.|[^"\\])*"|\x27(?:\\.|[^\x27\\])*\x27}sx;
-  my %have;
-  while (/$import|$literal/g) { $have{$2} = 1 if defined $2 }
-  my ($general, $context, $composition, $keep);
-  s#$literal(*SKIP)(*F)|(?<![.\w])(meter|status)\.([A-Z]\w*)#
-    my ($pkg, $name) = ($1, $2);
-    if ($pkg eq "meter" && $have{"x/meter"}) {
-      if ($name =~ /^(?:New)?Context/) { $context = 1; $pkg = "contextmeter" }
-      else { $general = 1 }
-    } elsif ($pkg eq "status" && $have{"ui/status"}) {
-      if ($name =~ /^Composition(?:Track|Options|Part)$/) { $composition = 1; $pkg = "meter" }
-      else { $keep = 1 }
-    }
-    "$pkg.$name"
-  #ge;
-  my $update = sub {
-    my ($line, $prefix, $path, $comment) = @_;
-    my @paths;
-    if ($path eq "x/meter") {
-      push @paths, "ui/meter" if $general && !$have{"ui/meter"}++;
-      push @paths, "x/contextmeter" if $context && !$have{"x/contextmeter"}++;
-    } elsif ($path eq "ui/status" && $composition) {
-      push @paths, "ui/status" if $keep;
-      push @paths, "ui/meter" unless $have{"ui/meter"}++;
-    } else { return $line }
-    return $comment unless @paths;
-    my @lines = map { qq{$prefix"$base/$_"} } @paths;
-    $lines[0] .= $comment;
-    return join "\n", @lines;
-  };
-  s#$import|$literal#defined($2) ? $update->($&, $1, $2, $3) : $&#ge;
-' ./*.go && gofmt -w ./*.go
+gofmt -r 'meter.ContextWindow -> contextmeter.ContextWindow' -w view.go
+gofmt -r 'meter.ContextWindowOptions -> contextmeter.ContextWindowOptions' -w view.go
+gofmt -r 'status.CompositionTrack -> meter.CompositionTrack' -w view.go
+gofmt -r 'status.CompositionOptions -> meter.CompositionOptions' -w view.go
+gofmt -r 'status.CompositionPart -> meter.CompositionPart' -w view.go
 ```
+
+Replace the old meter import with `github.com/mira-lake/mila-ui/ui/meter` for
+resource meters and composition tracks. Add `github.com/mira-lake/mila-ui/x/contextmeter`
+for context controls. A file that uses only context controls needs only the latter.
