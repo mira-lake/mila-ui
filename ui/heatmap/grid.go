@@ -29,15 +29,13 @@ func (m monthLabel) String() string {
 }
 
 type heatmapGeometry struct {
-	cellSize     float32
-	gap          float32
-	pitch        float32
-	offset       int
-	columns      int
-	firstDate    time.Time
-	hasFirstDate bool
-	rangeStart   string
-	rangeEnd     string
+	cellSize            float32
+	gap                 float32
+	pitch               float32
+	offset              int
+	columns             int
+	firstDate, lastDate time.Time
+	hasFirstDate        bool
 }
 
 func renderHeatmapGrid(ctrl *heatmapController) {
@@ -114,6 +112,12 @@ func renderHeatmapGrid(ctrl *heatmapController) {
 			TrackScroll(ctrl.scroll)
 		ctrl.viewportEl = viewport
 		vpSize := viewport.Size()
+		rtl := mount.WatchRTL(c, viewport)
+		readers.WatchFloat32(func() float32 { return vpSize.Get().Width }, func(width, previous float32) {
+			if width > 0 && previous > 0 && width != previous && ctrl.alive {
+				ctrl.revealFocus()
+			}
+		})
 
 		contentWidthMemo := ui.NewMemo(func() float32 {
 			g := geomMemo.Get()
@@ -132,25 +136,25 @@ func renderHeatmapGrid(ctrl *heatmapController) {
 			labels map[string]monthLabel
 		}
 		monthsMemo := ui.NewMemoFunc(func() *monthRows {
-			snap := ctrl.currentSnapshot()
-			if len(snap.days) == 0 {
+			g := geomMemo.Get()
+			if !g.hasFirstDate {
 				return &monthRows{}
 			}
-			g := geomMemo.Get()
 			tok := ctrl.tokens.Get()
 			locale := i18n.ResolveLocaleIn(c)
 			contentW := contentWidthMemo.Get()
 
 			var out []monthLabel
-			firstLabel, firstWidth := heatmapDateLabel(c, tok, snap.days[0].date, locale, "MMM")
+			firstLabel, firstWidth := heatmapDateLabel(c, tok, g.firstDate, locale, "MMM")
 			out = append(out, monthLabel{text: firstLabel, left: 0, width: firstWidth})
 			labelEnd := firstWidth
-			for i, day := range snap.days[1:] {
-				left := float32((g.offset+i+1)/7) * g.pitch
-				if day.date.Day() != 1 || left < labelEnd+theme.SpaceInline {
+			for date := g.firstDate.AddDate(0, 1, 1-g.firstDate.Day()); !date.After(g.lastDate); date = date.AddDate(0, 1, 0) {
+				i := int(date.Sub(g.firstDate) / (24 * time.Hour))
+				left := float32((g.offset+i)/7) * g.pitch
+				if left < labelEnd+theme.SpaceInline {
 					continue
 				}
-				label, labelW := heatmapDateLabel(c, tok, day.date, locale, "MMM")
+				label, labelW := heatmapDateLabel(c, tok, date, locale, "MMM")
 				if left+labelW <= contentW {
 					out = append(out, monthLabel{text: label, left: left, width: labelW})
 					labelEnd = left + labelW
@@ -201,6 +205,9 @@ func renderHeatmapGrid(ctrl *heatmapController) {
 									return false
 								}
 								scrollX := ctrl.scroll.X()
+								if rtl.Get() {
+									scrollX = ctrl.scroll.MaxX() - scrollX
+								}
 								leftCropped := label.left < scrollX && label.left+label.width > scrollX
 								rightCropped := label.left < scrollX+viewW && label.left+label.width > scrollX+viewW
 								return leftCropped || rightCropped
@@ -216,26 +223,13 @@ func renderHeatmapGrid(ctrl *heatmapController) {
 				})
 
 				// Calendar cell plot area keyed directly by canonical YYYY-MM-DD civil dates.
-				var (
-					lastRangeStart string
-					lastRangeEnd   string
-					cachedDates    []string
-				)
 				datesMemo := ui.NewMemoFunc(func() []string {
-					snap := ctrl.currentSnapshot()
-					if len(snap.days) == 0 {
-						lastRangeStart, lastRangeEnd, cachedDates = "", "", nil
-						return nil
-					}
-					start, end := snap.days[0].Date, snap.days[len(snap.days)-1].Date
-					if start == lastRangeStart && end == lastRangeEnd && len(cachedDates) == len(snap.days) {
-						return cachedDates
-					}
+					_ = geomMemo.Get()
+					snap := ctrl.st.current()
 					keys := make([]string, len(snap.days))
 					for i, d := range snap.days {
 						keys[i] = d.Date
 					}
-					lastRangeStart, lastRangeEnd, cachedDates = start, end, keys
 					return keys
 				}, slices.Equal)
 
@@ -264,12 +258,11 @@ func renderHeatmapCell(ctrl *heatmapController, geomMemo *ui.Memo[*heatmapGeomet
 	c := ctrl.c
 
 	mark := ui.Box().Style(s.Dynamic(func() s.Attr {
-		snap := ctrl.currentSnapshot()
-		idx, ok := snap.dayIndex(date)
+		g := geomMemo.Get()
+		idx, ok := ctrl.st.current().dayIndex(date)
 		if !ok {
 			return s.Attr{}
 		}
-		g := geomMemo.Get()
 		col, row := (g.offset+idx)/7, (g.offset+idx)%7
 		return s.Of(
 			// Weeks share the month labels' physical axis and arrow-key order.
@@ -283,17 +276,15 @@ func renderHeatmapCell(ctrl *heatmapController, geomMemo *ui.Memo[*heatmapGeomet
 	mark.Children(func() {
 		var hovered, pressed bool
 
+		snap := ctrl.st.current()
+		index, ok := snap.dayIndex(date)
+		if !ok {
+			return
+		}
 		cell := ui.ButtonBase().
-			Label(func() string {
-				snap := ctrl.currentSnapshot()
-				if idx, ok := snap.dayIndex(date); ok {
-					return snap.days[idx].Label
-				}
-				return date
-			}).
+			Label(snap.days[index].Label).
 			Description(func() string {
-				_ = ctrl.selSig.Get()
-				if ctrl.st.Selected == date {
+				if ctrl.selected.Is(date) {
 					return i18n.TextFor(i18n.ResolveLocaleIn(c), "heatmapSelected", nil)
 				}
 				return ""
@@ -406,8 +397,7 @@ func renderHeatmapCell(ctrl *heatmapController, geomMemo *ui.Memo[*heatmapGeomet
 				return
 			}
 			current := latest.days[idx].HeatmapDay
-			ctrl.st.Selected = current.Date
-			ctrl.st.notifySelected()
+			ctrl.st.Select(current.Date)
 			ctrl.dismissedSig.Set("")
 			if ctrl.o.OnSelect != nil {
 				ctrl.o.OnSelect(current)
@@ -476,10 +466,10 @@ func renderHeatmapCell(ctrl *heatmapController, geomMemo *ui.Memo[*heatmapGeomet
 				nativeOverride = true
 			}
 			day := snap.days[idx]
-			col := (ctrl.offset + idx) / 7
-			effDisabled := p.Disabled() || ctrl.peekOwnDisabled()
+			wave := &ctrl.waves[idx]
+			effDisabled := p.Disabled() || (ctrl.ownDisabledMemo != nil && ctrl.ownDisabledMemo.Peek())
 			effReduced := ctrl.reduced.Peek() || effDisabled || !ctrl.rootInView.Peek() || ctrl.winHidden.Peek() || !ctrl.winActive.Peek()
-			progress := heatmapProgress(p.Now(), ctrl.started, col, ctrl.columns, effReduced)
+			progress := wave.progress(p.Now(), effReduced)
 
 			colors := ctrl.colors
 			zeroOutline := ctrl.zeroOutline
@@ -496,9 +486,9 @@ func renderHeatmapCell(ctrl *heatmapController, geomMemo *ui.Memo[*heatmapGeomet
 			level := heatmapLevel(day.Value, thresholds)
 
 			var fromCol, toCol s.Color
-			if !nativeOverride && idx < len(ctrl.from) && ctrl.snapshot == snap {
-				fromCol = paintutil.Color(pt, ctrl.from[idx])
-				toCol = paintutil.Color(pt, ctrl.to[idx])
+			if !nativeOverride && ctrl.snapshot == snap {
+				fromCol = paintutil.Color(pt, wave.from)
+				toCol = paintutil.Color(pt, wave.to)
 			} else {
 				fromCol = paintutil.Color(pt, colors[level])
 				toCol = fromCol
@@ -520,7 +510,7 @@ func renderHeatmapCell(ctrl *heatmapController, geomMemo *ui.Memo[*heatmapGeomet
 			} else if hovered && !effDisabled {
 				fill = fill.Mix(focusColor, 0.2)
 			}
-			if ctrl.initial && !effReduced {
+			if wave.initial && !effReduced {
 				r.Y += (1 - progress) * 3
 			}
 

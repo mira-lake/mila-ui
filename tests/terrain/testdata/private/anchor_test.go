@@ -5,6 +5,7 @@ import (
 	"math"
 	"testing"
 
+	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/terraincore"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -81,7 +82,7 @@ func TestAnnotationCacheSeparatesTicksFromActiveReadout(t *testing.T) {
 
 	var cache terrainAnnotationCache
 	var opts ActivityTerrainOptions
-	_ = cache.layout(nil, tok, &st, opts, scene, -1, "sessions")
+	_ = cache.layout(nil, tok, &st, opts, scene, -1, "sessions", ui.Rect{})
 	tickKeyAfterInit := cache.tickKey
 	daySizesAfterInit := cache.daySize
 	hourSizesAfterInit := cache.hourSize
@@ -92,7 +93,7 @@ func TestAnnotationCacheSeparatesTicksFromActiveReadout(t *testing.T) {
 		t.Fatal(err)
 	}
 	allocs := testing.AllocsPerRun(50, func() {
-		_ = cache.layout(nil, tok, &st, opts, scene, -1, "sessions")
+		_ = cache.layout(nil, tok, &st, opts, scene, -1, "sessions", ui.Rect{})
 	})
 	if allocs != 0 {
 		t.Fatalf("idle annotation layout after hourly value change allocated %g allocs/op, want 0", allocs)
@@ -102,7 +103,7 @@ func TestAnnotationCacheSeparatesTicksFromActiveReadout(t *testing.T) {
 	}
 
 	// Activating cell 0 measures only the active readout and badges; updating an unrelated hour stays 0 allocs.
-	ann := cache.layout(nil, tok, &st, opts, scene, 0, "sessions")
+	ann := cache.layout(nil, tok, &st, opts, scene, 0, "sessions", ui.Rect{})
 	if ann.label != "Mon 00:00 · 99 sessions" {
 		t.Fatalf("active label = %q, want %q", ann.label, "Mon 00:00 · 99 sessions")
 	}
@@ -111,7 +112,7 @@ func TestAnnotationCacheSeparatesTicksFromActiveReadout(t *testing.T) {
 		t.Fatal(err)
 	}
 	allocs = testing.AllocsPerRun(50, func() {
-		_ = cache.layout(nil, tok, &st, opts, scene, 0, "sessions")
+		_ = cache.layout(nil, tok, &st, opts, scene, 0, "sessions", ui.Rect{})
 	})
 	if allocs != 0 {
 		t.Fatalf("unrelated hourly update with active cell allocated %g allocs/op, want 0", allocs)
@@ -122,7 +123,7 @@ func TestAnnotationCacheSeparatesTicksFromActiveReadout(t *testing.T) {
 	if err := st.Replace(days, hours); err != nil {
 		t.Fatal(err)
 	}
-	_ = cache.layout(nil, tok, &st, opts, scene, -1, "sessions")
+	_ = cache.layout(nil, tok, &st, opts, scene, -1, "sessions", ui.Rect{})
 	if cache.tickKey == tickKeyAfterInit || cache.dayText[0] != "Monday" {
 		t.Fatalf("day label change did not refresh tick cache: dayText[0]=%q", cache.dayText[0])
 	}
