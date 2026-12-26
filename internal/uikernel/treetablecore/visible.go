@@ -31,11 +31,13 @@ func tokensEqualKeys(tokens []string, keys []Key) bool {
 // VisibleProjection caches the flattened visible preorder keys for a Tree
 // alongside per-branch visible descendant counts so single-branch expand,
 // collapse, and refresh updates splice in place without traversing unrelated
-// expanded subtrees. Two alternating backing slices keep the previously
-// published slice untouched while building the next snapshot.
+// expanded subtrees. Three rotating backing slices keep the pinned previously
+// published slice untouched across arbitrarily many consecutive ApplyBranch
+// calls before the next publish.
 type VisibleProjection struct {
-	buf           [2][]Key
+	buf           [3][]Key
 	active        int
+	pinned        int
 	valid         bool
 	visDesc       map[string]int
 	openKids      map[string][]string
@@ -48,24 +50,42 @@ func (vp *VisibleProjection) Valid() bool {
 	return vp != nil && vp.valid
 }
 
+func (vp *VisibleProjection) nextSlot() int {
+	for i := range len(vp.buf) {
+		if i != vp.active && i != vp.pinned {
+			return i
+		}
+	}
+	return (vp.active + 1) % len(vp.buf)
+}
+
 // Keys returns the currently published flattened visible keys, or nil when empty.
+// The returned slice is borrowed and read-only. Calling Keys pins the current
+// buffer so any number of subsequent ApplyBranch calls before the next Keys or
+// Rebuild leave the returned slice untouched.
 func (vp *VisibleProjection) Keys() []Key {
-	if vp == nil || !vp.valid || len(vp.buf[vp.active]) == 0 {
+	if vp == nil || !vp.valid {
+		return nil
+	}
+	vp.pinned = vp.active
+	if len(vp.buf[vp.active]) == 0 {
 		return nil
 	}
 	return vp.buf[vp.active]
 }
 
-// Reset discards cached projections and clears both buffers so removed keys
+// Reset discards cached projections and clears all buffers so removed keys
 // cannot pin backing storage after Close or replacement.
 func (vp *VisibleProjection) Reset() {
 	if vp == nil {
 		return
 	}
-	clear(vp.buf[0])
-	vp.buf[0] = vp.buf[0][:0]
-	clear(vp.buf[1])
-	vp.buf[1] = vp.buf[1][:0]
+	for i := range vp.buf {
+		clear(vp.buf[i])
+		vp.buf[i] = vp.buf[i][:0]
+	}
+	vp.active = 0
+	vp.pinned = 0
 	clear(vp.visDesc)
 	clear(vp.openKids)
 	clear(vp.scratch)
@@ -161,7 +181,7 @@ func (vp *VisibleProjection) Rebuild(t *Tree, open Set) []Key {
 	clear(vp.openKids)
 	vp.fallbackIndex = nil
 
-	nextIdx := 1 - vp.active
+	nextIdx := vp.nextSlot()
 	prevLen := len(vp.buf[nextIdx])
 	dst := vp.buf[nextIdx][:0]
 	if t != nil && len(t.rootOrder) > 0 {
@@ -177,6 +197,7 @@ func (vp *VisibleProjection) Rebuild(t *Tree, open Set) []Key {
 	}
 	vp.buf[nextIdx] = dst
 	vp.active = nextIdx
+	vp.pinned = nextIdx
 	vp.valid = true
 	if len(dst) == 0 {
 		return nil
@@ -185,8 +206,9 @@ func (vp *VisibleProjection) Rebuild(t *Tree, open Set) []Key {
 }
 
 // ApplyBranch updates the flattened slice for a single branch whose disclosure
-// state, child order, or trailing load notice changed. It returns the active
-// slice and whether the visible sequence changed.
+// state, child order, or trailing load notice changed. It writes into a non-
+// pinned scratch buffer so any number of consecutive ApplyBranch calls after
+// Keys or Rebuild leave the previously published slice untouched.
 func (vp *VisibleProjection) ApplyBranch(t *Tree, open Set, id string) ([]Key, bool) {
 	if vp == nil || !vp.valid || t == nil || id == "" {
 		return vp.Rebuild(t, open), true
@@ -256,7 +278,7 @@ func (vp *VisibleProjection) ApplyBranch(t *Tree, open Set, id string) ([]Key, b
 	}
 
 	newLen := len(old) + delta
-	nextIdx := 1 - vp.active
+	nextIdx := vp.nextSlot()
 	prevNextLen := len(vp.buf[nextIdx])
 	next := vp.buf[nextIdx]
 	if cap(next) < newLen {
@@ -283,7 +305,7 @@ func (vp *VisibleProjection) ApplyBranch(t *Tree, open Set, id string) ([]Key, b
 }
 
 // StampKeys prefixes only the specified visible keys with prefix in the active
-// buffer, copying to the alternate buffer first when needsCopy is true so any
+// buffer, copying to a non-pinned buffer first when needsCopy is true so any
 // slice already held by the caller stays immutable. It returns the resulting
 // slice and whether any entry was updated.
 func (vp *VisibleProjection) StampKeys(t *Tree, prefix string, keys func(yield func(Key) bool), needsCopy bool) ([]Key, bool) {
@@ -302,7 +324,8 @@ func (vp *VisibleProjection) StampKeys(t *Tree, prefix string, keys func(yield f
 			continue
 		}
 		if !copied {
-			nextIdx := 1 - vp.active
+			vp.pinned = vp.active
+			nextIdx := vp.nextSlot()
 			prevNextLen := len(vp.buf[nextIdx])
 			next := vp.buf[nextIdx]
 			if cap(next) < len(active) {
@@ -322,7 +345,10 @@ func (vp *VisibleProjection) StampKeys(t *Tree, prefix string, keys func(yield f
 		active[idx] = prefix + k
 		stamped = true
 	}
-	return vp.Keys(), stamped
+	if len(active) == 0 {
+		return nil, stamped
+	}
+	return active, stamped
 }
 
 func (vp *VisibleProjection) buildAndLookupFallback(key Key) int {

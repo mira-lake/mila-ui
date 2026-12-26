@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/tablecolumns"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -195,7 +196,12 @@ type tablePresentation struct {
 	valueBarWidths valueBarWidthRegistry
 	columns        []ui.TableColumn
 	layout         *ui.Signal[ui.TableLayout]
+	table          ui.Element
+	disProbe       ui.Element
+	headers        []ui.Element
 	orderVersion   uint64
+	headerDragging bool
+	staleResize    bool
 	dropHeader     func(version uint64, order []string)
 	tint           func(string) bool
 	tokens         ui.Reader[*theme.Tokens]
@@ -203,13 +209,14 @@ type tablePresentation struct {
 
 func prepareTable(columns []ui.TableColumn, o Options) *tablePresentation {
 	p := &tablePresentation{}
+	var initial ui.TableLayout
 	if o.Layout != nil {
-		initial := tablecolumns.CloneLayout(o.Layout.Peek())
+		initial = tablecolumns.CloneLayout(o.Layout.Peek())
 		p.columns = tablecolumns.Sanitize(&initial, columns)
-		p.layout = ui.NewSignalFunc(initial, ui.TableLayout.Equal).OwnedWrite()
 	} else {
 		p.columns = tablecolumns.Sanitize(nil, columns)
 	}
+	p.layout = ui.NewSignalFunc(initial, ui.TableLayout.Equal).OwnedWrite()
 
 	sort, sortBy := o.Sort, o.SortBy
 	hideSort := o.HideSortColumnSurface
@@ -236,52 +243,128 @@ func (p *tablePresentation) cellSurface(id string, selected func() bool) {
 	)
 }
 
+func (p *tablePresentation) isDisabledNow() bool {
+	return p.table.Valid() && mount.DisabledSync(p.table, p.disProbe)
+}
+
+func (p *tablePresentation) headersMatchWidths(lay ui.TableLayout) bool {
+	for i := range p.columns {
+		if p.columns[i].Fixed || i >= len(p.headers) || !p.headers[i].Valid() {
+			continue
+		}
+		b := p.headers[i].LayoutBounds()
+		if !(b.W > 0) {
+			continue
+		}
+		w := lay.Widths[tableColumnID(&p.columns[i])]
+		if !(w > 0) {
+			w = p.columns[i].Width
+		}
+		if w > 0 {
+			if p.columns[i].MaxWidth > 0 {
+				w = min(w, p.columns[i].MaxWidth)
+			}
+			w = max(w, p.columns[i].MinWidth, 16)
+			if uimath.Abs32(b.W-w) > 0.5 {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 func (p *tablePresentation) syncLayout(source *ui.Signal[ui.TableLayout], table ui.Element) {
 	// The private snapshot never shares mutable collections with the host.
 	saved := p.layout.Peek()
-	var nextLayout ui.TableLayout
-	readers.Watch(func() bool {
-		nextLayout = source.Get()
-		return false
-	}, func() {
-		clean := tablecolumns.CloneLayout(nextLayout)
-		tablecolumns.Sanitize(&clean, p.columns)
-		if !slices.Equal(clean.Order, saved.Order) {
-			p.orderVersion++
-		}
-		saved = clean
-		p.layout.Set(clean)
-	})
+	p.table = table
+	p.disProbe = paintutil.DisabledProbe(table)
+
+	if source != nil {
+		// Any new press inside the table (including resize edges and headers)
+		// starts a fresh gesture, clearing any stale-resize guard from an
+		// earlier host layout replacement.
+		table.OnPressInside(func() { p.staleResize = false })
+
+		var nextLayout ui.TableLayout
+		readers.Watch(func() bool {
+			nextLayout = source.Get()
+			return false
+		}, func() {
+			clean := tablecolumns.CloneLayout(nextLayout)
+			tablecolumns.Sanitize(&clean, p.columns)
+			changedLayout := !clean.Equal(saved)
+			widthDiverged := changedLayout && !p.headerDragging && !p.headersMatchWidths(saved)
+			if !slices.Equal(clean.Order, saved.Order) {
+				p.orderVersion++
+			}
+			saved = clean
+			if widthDiverged && !p.isDisabledNow() {
+				// Synchronously cancel any in-flight native resize drag so its
+				// pointer capture cannot silently roll back or overwrite clean.
+				p.staleResize = true
+				table.Disabled(true).Disabled(false)
+				p.staleResize = false
+				p.layout.Set(clean)
+				p.layout.Notify()
+				return
+			}
+			if changedLayout && !p.headerDragging {
+				p.staleResize = true
+			}
+			p.layout.Set(clean)
+		})
+	}
 
 	// Stage only the notification. Publish the order in the same input
 	// batch as any width edits made by a header's pointer handler.
 	var pending, changed bool
 	p.dropHeader = func(version uint64, order []string) {
-		// The host may have replaced the order during the drag or in this
-		// very event, before the source watcher runs.
-		next := source.Peek()
-		changed = order != nil && version == p.orderVersion && slices.Equal(next.Order, saved.Order)
-		pending = true
-		p.layout.Notify()
-		if changed {
-			next.Order = order
-			source.Set(next)
+		changed = order != nil && version == p.orderVersion
+		if changed && source != nil {
+			changed = slices.Equal(source.Peek().Order, saved.Order)
 		}
+		pending = true
+		if !changed {
+			p.layout.Set(saved)
+			p.layout.Notify()
+			return
+		}
+		p.orderVersion++
+		if source != nil {
+			next := source.Peek()
+			next.Order = order
+			saved = tablecolumns.CloneLayout(next)
+			tablecolumns.Sanitize(&saved, p.columns)
+			p.layout.Notify()
+			source.Set(next)
+			return
+		}
+		saved.Order = order
+		p.layout.Set(saved)
+		p.layout.Notify()
 	}
 	finish := func() {
 		pending = false
 		p.layout.Set(saved)
 	}
 	table.OnChange(func() {
-		// A custom OnPress can replace the preview reset. Native commit
-		// already delivers the event then. Discard its intermediate order.
 		if pending {
 			finish()
 			return
 		}
+		if p.staleResize {
+			// Discard a commit from a resize gesture that began before the
+			// host replaced Layout, restoring the host's latest snapshot.
+			p.staleResize = false
+			p.layout.Set(saved)
+			p.layout.Notify()
+			return
+		}
 		if next := p.layout.Peek(); !next.Equal(saved) {
-			saved = next
-			source.Set(tablecolumns.CloneLayout(next))
+			saved = tablecolumns.CloneLayout(next)
+			if source != nil {
+				source.Set(tablecolumns.CloneLayout(next))
+			}
 		}
 	})
 	readers.Watch(func() bool {
@@ -377,11 +460,14 @@ func (p *tablePresentation) headerCell(c *ui.Context, table ui.Element, o Option
 		})
 	}
 	rtlReader := mount.WatchRTL(c, table)
+	p.headers = headers
 
 	return func(el ui.Element, col int) {
-		if headers != nil && col >= 0 && col < len(headers) && !p.columns[col].Fixed {
+		if headers != nil && col >= 0 && col < len(headers) {
 			headers[col] = el
-			p.bindHeaderDrop(table, headers, peekOrder, rtlReader, col)
+			if !p.columns[col].Fixed {
+				p.bindHeaderDrop(table, headers, peekOrder, rtlReader, col)
+			}
 		}
 		if custom != nil {
 			custom(el, col)

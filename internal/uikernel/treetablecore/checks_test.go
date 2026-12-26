@@ -158,3 +158,58 @@ func TestCheckTogglesReuseStorageWithoutAllocations(t *testing.T) {
 		t.Fatalf("toggling checks allocated %v times", allocs)
 	}
 }
+
+func TestCloseDropsDirtyCheckIDCache(t *testing.T) {
+	kids := make([]row, 256)
+	for i := range kids {
+		kids[i] = row{ID: string(rune('a'+i/26)) + string(rune('a'+i%26))}
+	}
+	tr, err := newTree([]row{
+		{ID: "root", Children: kids},
+		{ID: "pending", HasChildren: true},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr.SetAllChecked(true)
+	if got := tr.CheckedLeafIDs(); len(got) != 256 {
+		t.Fatalf("CheckedLeafIDs len = %d, want 256", len(got))
+	}
+	if got := tr.PendingBranchIDs(); len(got) != 1 {
+		t.Fatalf("PendingBranchIDs len = %d, want 1", len(got))
+	}
+	tr.SetAllChecked(false)
+	tr.Close()
+	if cap(tr.leafIDs) != 0 || cap(tr.pendingIDs) != 0 {
+		t.Fatalf("Close retained dirty check ID buffers: leafCap=%d pendingCap=%d", cap(tr.leafIDs), cap(tr.pendingIDs))
+	}
+	if got := tr.CheckedLeafIDs(); len(got) != 0 || tr.CheckedLeafCount() != 0 {
+		t.Fatalf("post-close CheckedLeafIDs = %v (count=%d), want empty", got, tr.CheckedLeafCount())
+	}
+	if got := tr.PendingBranchIDs(); len(got) != 0 || tr.PendingBranchCount() != 0 {
+		t.Fatalf("post-close PendingBranchIDs = %v (count=%d), want empty", got, tr.PendingBranchCount())
+	}
+	if cap(tr.leafIDs) != 0 || cap(tr.pendingIDs) != 0 {
+		t.Fatalf("post-close empty ensure retained buffers: leafCap=%d pendingCap=%d", cap(tr.leafIDs), cap(tr.pendingIDs))
+	}
+
+	// Partial dirty selection before Close still reads accurately with trimmed capacity.
+	tr2, err := newTree([]row{{ID: "root", Children: kids}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr2.SetAllChecked(true)
+	_ = tr2.CheckedLeafIDs()
+	tr2.SetAllChecked(false)
+	tr2.SetChecked(kids[0].ID, true)
+	tr2.Close()
+	if cap(tr2.leafIDs) != 0 {
+		t.Fatalf("Close did not discard dirty leaf cache: cap=%d", cap(tr2.leafIDs))
+	}
+	if got := tr2.CheckedLeafIDs(); !slices.Equal(got, []string{kids[0].ID}) {
+		t.Fatalf("post-close partial CheckedLeafIDs = %v, want [%s]", got, kids[0].ID)
+	}
+	if cap(tr2.leafIDs) > 4 {
+		t.Fatalf("post-close partial rebuild over-allocated: cap=%d", cap(tr2.leafIDs))
+	}
+}

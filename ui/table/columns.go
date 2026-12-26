@@ -73,6 +73,7 @@ func (p *tablePresentation) bindHeaderDrop(table ui.Element, headers []ui.Elemen
 			// Match the native four-DIP horizontal drag threshold.
 			if x, _, ok := table.WindowToLocal(ev.Window.X, ev.Window.Y); ok && uimath.Abs32(x-start) > 4 {
 				before, moving = p.layout.Peek(), true
+				p.headerDragging = true
 			}
 		case ui.PointerRelease, ui.PointerCancel:
 			valid = false
@@ -80,8 +81,9 @@ func (p *tablePresentation) bindHeaderDrop(table ui.Element, headers []ui.Elemen
 				return
 			}
 			before, moving = ui.TableLayout{}, false
+			p.headerDragging = false
 			var next []string
-			if x, _, ok := table.WindowToLocal(ev.Window.X, ev.Window.Y); ok && ev.Kind == ui.PointerRelease {
+			if x, _, ok := table.WindowToLocal(ev.Window.X, ev.Window.Y); ok && ev.Kind == ui.PointerRelease && !p.isDisabledNow() {
 				delta := x - start
 				if rtl.Peek() {
 					delta = -delta

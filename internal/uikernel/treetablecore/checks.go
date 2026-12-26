@@ -21,7 +21,7 @@ func (t *Tree) AllCheckState() CheckState {
 	if t == nil {
 		return CheckOff
 	}
-	return AggregateCheck(t.checkedLeafCount+t.pendingBranchCount, t.eligibleTotal)
+	return aggregateCheck(t.checkedLeafCount+t.pendingBranchCount, t.eligibleTotal)
 }
 
 // CheckedLeafIDs returns a copy of checked, enabled leaf IDs in snapshot order,
@@ -150,7 +150,7 @@ func (t *Tree) applyCheckDeltaToAncestors(parentID string, dL, dP int) {
 		if !pn.Disabled {
 			pn.checkedLeaves += dL
 			pn.checkedPending += dP
-			pn.Check = AggregateCheck(pn.checkedLeaves+pn.checkedPending, pn.Eligible)
+			pn.Check = aggregateCheck(pn.checkedLeaves+pn.checkedPending, pn.Eligible)
 		}
 		p = pn.Parent
 	}
@@ -191,7 +191,7 @@ func (t *Tree) updateBranchChecks(n *Node) {
 				pn.Eligible = pn.eligibleLeaves + pn.eligiblePending
 				pn.checkedLeaves += dCL
 				pn.checkedPending += dCP
-				pn.Check = AggregateCheck(pn.checkedLeaves+pn.checkedPending, pn.Eligible)
+				pn.Check = aggregateCheck(pn.checkedLeaves+pn.checkedPending, pn.Eligible)
 			}
 			p = pn.Parent
 		}
@@ -246,11 +246,10 @@ func (t *Tree) recomputeSubtreeChecks(id string) {
 	n.eligibleLeaves, n.eligiblePending = eL, eP
 	n.Eligible = eL + eP
 	n.checkedLeaves, n.checkedPending = cL, cP
-	n.Check = AggregateCheck(cL+cP, n.Eligible)
+	n.Check = aggregateCheck(cL+cP, n.Eligible)
 }
 
-// AggregateCheck maps a checked count and eligible total to CheckOff, CheckOn, or CheckMixed.
-func AggregateCheck(checked, eligible int) CheckState {
+func aggregateCheck(checked, eligible int) CheckState {
 	switch {
 	case checked == 0:
 		return CheckOff
@@ -288,6 +287,7 @@ func (t *Tree) ensureCheckIDs() {
 		}
 	}
 	t.checkIDsDirty = false
+	t.trimCheckIDs()
 }
 
 func (t *Tree) collectCheckedIDs(id string) {

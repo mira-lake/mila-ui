@@ -19,13 +19,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func readInt(fn func() int) int {
-	if fn == nil {
-		return 0
-	}
-	return fn()
-}
-
 func peekInt(fn func() int) int {
 	if fn == nil {
 		return 0
@@ -33,19 +26,17 @@ func peekInt(fn func() int) int {
 	return ui.Untrack(fn)
 }
 
-func zeroInt() int { return 0 }
-
-func intSource(value any) (func() int, bool, int) {
+func intSource(value any) func() int {
 	switch v := value.(type) {
 	case int:
-		return func() int { return v }, false, v
+		return prop.IntVal(v)
 	case func() int:
 		if v == nil {
-			return zeroInt, false, 0
+			return prop.IntVal(0)
 		}
-		return v, true, readers.UntrackValue(v)
+		return v
 	default:
-		return zeroInt, false, 0
+		return prop.IntVal(0)
 	}
 }
 
@@ -82,7 +73,7 @@ func CollectionNotice(o CollectionNoticeOptions) ui.Element {
 	resolveKind := func() (tablecore.NoticeKind, string) {
 		errText := prop.ReadText(o.Error)
 		kind := tablecore.ResolveCollectionNotice(
-			readInt(o.Count),
+			prop.ReadInt(o.Count),
 			prop.ReadBool(o.Unknown),
 			prop.ReadBool(o.Loading),
 			errText,
@@ -145,8 +136,9 @@ func CollectionNotice(o CollectionNoticeOptions) ui.Element {
 	return root
 }
 
-// PageOptions describes a caller-owned page (one-based). Total < 0 is unknown,
-// including when Loaded is positive; HasMore is authoritative in that case.
+// PageOptions describes a caller-owned page (one-based). Total < 0 selects the
+// unknown-total status copy; HasMore controls whether Next / Load more is
+// enabled for both known and unknown totals (nil is equivalent to false).
 // More shows a Load more action wired to OnNext and omits OnPrevious.
 // Callbacks are local intents; the consumer adopts actual results separately.
 // Disable the control using native Element.Disabled on the returned element or
@@ -158,9 +150,10 @@ type PageOptions struct {
 	PageSize prop.Int
 	// Loaded reads the number of items loaded in the current page or collection.
 	Loaded prop.Int
-	// Total reads the total item count; negative values mark the total as unknown.
+	// Total reads the total item count; negative values select the unknown-total status copy.
 	Total prop.Int
-	// HasMore reports whether additional pages are available when Total is unknown.
+	// HasMore reports whether additional pages are available for both known and
+	// unknown totals. Nil is treated as false.
 	HasMore prop.Bool
 	// Busy marks a page transition or load-more request in progress.
 	Busy prop.Bool
@@ -203,8 +196,8 @@ func Pagination(o PageOptions) ui.Element {
 			hasMore = readers.PeekBool(o.HasMore)
 			busy = readers.PeekBool(o.Busy)
 		} else {
-			page = readInt(o.Page)
-			total = readInt(o.Total)
+			page = prop.ReadInt(o.Page)
+			total = prop.ReadInt(o.Total)
 			hasMore = prop.ReadBool(o.HasMore)
 			busy = prop.ReadBool(o.Busy)
 		}
@@ -234,10 +227,10 @@ func Pagination(o PageOptions) ui.Element {
 					statusKey = "paginationStatusUnknown"
 				}
 				return i18n.TextFor(i18n.ResolveLocaleIn(c), statusKey, map[string]any{
-					"page":     readInt(o.Page),
-					"pageSize": readInt(o.PageSize),
-					"loaded":   readInt(o.Loaded),
-					"total":    readInt(o.Total),
+					"page":     prop.ReadInt(o.Page),
+					"pageSize": prop.ReadInt(o.PageSize),
+					"loaded":   prop.ReadInt(o.Loaded),
+					"total":    prop.ReadInt(o.Total),
 				})
 			}).Style(s.FontFeatures("tnum"), paintutil.MutedCaption(tokens))
 
@@ -328,9 +321,7 @@ var (
 // For collections whose total count is unknown, use Pagination with Total < 0
 // or More instead of inventing a synthetic pageCount.
 func PageNav[P prop.IntValue, C prop.IntValue](page P, pageCount C, o PageNavOptions) ui.Element {
-	readPage, _, _ := intSource(page)
-	readCount, _, _ := intSource(pageCount)
-	return mountPageNav(readPage, readCount, o)
+	return mountPageNav(intSource(page), intSource(pageCount), o)
 }
 
 func mountPageNav(readPage, readCount func() int, o PageNavOptions) ui.Element {
@@ -410,7 +401,6 @@ func mountPageNav(readPage, readCount func() int, o PageNavOptions) ui.Element {
 	}
 	updateMarkPosX(initPlan.MarkTargetX, rtlReader.Peek())
 
-	var seenInView bool
 	var prevPageCount = initPlan.PageCount
 	var prevWindowStart = initPlan.WindowStart
 	var prevStill = true
@@ -447,15 +437,11 @@ func mountPageNav(readPage, readCount func() int, o PageNavOptions) ui.Element {
 	}, func(raw, _ any) {
 		next := raw.(motionSnap)
 		if next.plan.Empty {
-			seenInView = false
 			prevStill = true
 			snapMotion(next.plan, next.rtl)
 			return
 		}
-		if next.inView {
-			seenInView = true
-		}
-		still := next.reduced || next.winHidden || next.disabled || (seenInView && !next.inView)
+		still := next.reduced || next.winHidden || next.disabled || !next.inView
 		if firstMotion {
 			firstMotion = false
 			prevStill = still
@@ -510,9 +496,9 @@ func mountPageNav(readPage, readCount func() int, o PageNavOptions) ui.Element {
 		window      [tablecore.PageNavMaxWindow]tablecore.PageNavWindowSlot
 		transitKeys [tablecore.PageNavMaxTransit]int
 	}
-	layoutMemo := ui.NewMemoFunc(func() *layoutSnap {
+	layoutMemo := ui.NewMemoFunc(func() layoutSnap {
 		plan := *planMemo.Get()
-		out := &layoutSnap{}
+		var out layoutSnap
 		if !plan.Empty {
 			dis := effDis.Get()
 			out.transitN, out.windowN = tablecore.LayoutPageNavSlots(plan, beltAnim.Get(), dis, &out.transit, &out.window)
@@ -521,7 +507,7 @@ func mountPageNav(readPage, readCount func() int, o PageNavOptions) ui.Element {
 			}
 		}
 		return out
-	}, func(a, b *layoutSnap) bool { return *a == *b })
+	}, func(a, b layoutSnap) bool { return a == b })
 
 	windowPages := readers.MemoFunc(func() []int {
 		plan := planMemo.Get()
@@ -535,9 +521,15 @@ func mountPageNav(readPage, readCount func() int, o PageNavOptions) ui.Element {
 		return pages
 	}, slices.Equal)
 
+	var prevTransit []int
 	transitPages := readers.MemoFunc(func() []int {
 		l := layoutMemo.Get()
-		return l.transitKeys[:l.transitN]
+		next := l.transitKeys[:l.transitN]
+		if slices.Equal(prevTransit, next) {
+			return prevTransit
+		}
+		prevTransit = slices.Clone(next)
+		return prevTransit
 	}, slices.Equal)
 
 	dispatchAction := func(kind tablecore.PageNavActionKind, target int) {
@@ -615,7 +607,7 @@ func mountPageNav(readPage, readCount func() int, o PageNavOptions) ui.Element {
 					s.Overflow(s.Clip),
 				).HitTest(pageNavNoHitTest).Children(func() {
 					ui.For(transitPages.Get, func(p int) int { return p }, func(page int) {
-						findTransit := func(l *layoutSnap) tablecore.PageNavTransitSlot {
+						findTransit := func(l layoutSnap) tablecore.PageNavTransitSlot {
 							for i := range l.transitN {
 								if l.transit[i].Page == page {
 									return l.transit[i]
@@ -632,7 +624,7 @@ func mountPageNav(readPage, readCount func() int, o PageNavOptions) ui.Element {
 							rtl    bool
 						}
 						readTransitPose := func(peek bool) transitPose {
-							var l *layoutSnap
+							var l layoutSnap
 							var rtl bool
 							if peek {
 								l = layoutMemo.Peek()
@@ -687,7 +679,7 @@ func mountPageNav(readPage, readCount func() int, o PageNavOptions) ui.Element {
 					})
 
 					ui.For(windowPages.Get, func(p int) int { return p }, func(page int) {
-						findWindow := func(l *layoutSnap) tablecore.PageNavWindowSlot {
+						findWindow := func(l layoutSnap) tablecore.PageNavWindowSlot {
 							for i := range l.windowN {
 								if l.window[i].Page == page {
 									return l.window[i]
@@ -720,7 +712,7 @@ func mountPageNav(readPage, readCount func() int, o PageNavOptions) ui.Element {
 							rtl        bool
 						}
 						readSlotPose := func(peek bool) slotPose {
-							var l *layoutSnap
+							var l layoutSnap
 							var rtl bool
 							if peek {
 								l = layoutMemo.Peek()

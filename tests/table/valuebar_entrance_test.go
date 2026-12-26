@@ -544,4 +544,390 @@ func TestValueBarChainedDisabledStopsEntranceAndRatioUpdate(t *testing.T) {
 		t.Fatalf("mid-update chained Disabled(true) failed to settle: active=%v timers=%d texts=%v",
 			tableFrameActive(h), h.Timers(), h.Texts())
 	}
+
+	// Re-enabling after mid-update disable must render the full target bar width,
+	// matching a non-animated reference cell at the same value/scale.
+	disabled.Set(false)
+	h.Frame()
+	h.Advance(time.Second)
+	h.Frame()
+
+	tok := theme.Resolve(theme.AppearanceLight, false)
+	cellRect := ui.Rect{X: 8, Y: 8, W: 200, H: 26}
+	gotPx := countTintedPixels(h, cellRect, tok.Surface.Canvas)
+
+	ref := testkit.New(t, func() {
+		ui.Box().Style(s.Width(200), s.Padding(8)).Children(func() {
+			table.ValueBarCell(90.0, table.ValueBarOptions{
+				Scale: func() float64 { return 100 },
+				Text:  prop.Str("90"),
+			})
+		})
+	}, testkit.WithSize(240, 80), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+	refPx := countTintedPixels(ref, cellRect, tok.Surface.Canvas)
+	if refPx <= 0 || gotPx != refPx {
+		t.Fatalf("re-enabled bar width mismatch: got=%d px, want reference=%d px", gotPx, refPx)
+	}
+}
+
+func TestValueBarCountUpHandoffNoBlankFrame(t *testing.T) {
+	tok := theme.Resolve(theme.AppearanceLight, false)
+	bg := tok.Surface.Canvas
+	h := testkit.New(t, func() {
+		ui.Box().Style(s.Width(160), s.Padding(8)).Children(func() {
+			table.ValueBarCell(888.0, table.ValueBarOptions{
+				Text:             prop.Str("888"),
+				EntranceDuration: 100 * time.Millisecond,
+			})
+		})
+	}, testkit.WithSize(200, 60), testkit.WithMode(theme.AppearanceLight))
+
+	countInk := func() int {
+		img := h.Image()
+		b := img.Bounds()
+		n := 0
+		for y := b.Min.Y; y < b.Max.Y; y++ {
+			for x := b.Min.X; x < b.Max.X; x++ {
+				px := img.RGBAAt(x, y)
+				dr := int(px.R) - int(bg.R)
+				dg := int(px.G) - int(bg.G)
+				db := int(px.B) - int(bg.B)
+				if dr < 0 {
+					dr = -dr
+				}
+				if dg < 0 {
+					dg = -dg
+				}
+				if db < 0 {
+					db = -db
+				}
+				if dr+dg+db > 20 {
+					n++
+				}
+			}
+		}
+		return n
+	}
+
+	if px := countInk(); px == 0 {
+		t.Fatal("frame 0 rendered blank readout")
+	}
+	for step := 1; step <= 14; step++ {
+		h.Advance(16 * time.Millisecond)
+		if px := countInk(); px == 0 {
+			t.Fatalf("step %d rendered blank readout frame during count-up handoff", step)
+		}
+	}
+}
+
+func TestValueBarHiddenScaleUpdateStaysIdle(t *testing.T) {
+	hidden := ui.NewSignal(true)
+	scale := ui.NewSignal(0.0)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill)).Hidden(hidden).Children(func() {
+			table.ValueBarCell(20.0, table.ValueBarOptions{
+				Scale:    scale.Get,
+				Text:     prop.Str("val"),
+				RowIndex: 5,
+			})
+		})
+	}, testkit.WithSize(240, 120), testkit.WithMode(theme.AppearanceLight))
+
+	scale.Set(100)
+	h.Frame()
+	if h.Timers() != 0 || tableFrameActive(h) {
+		t.Fatalf("hidden Scale 0->100 scheduled work: timers=%d active=%v", h.Timers(), tableFrameActive(h))
+	}
+	h.Advance(3 * time.Second)
+	scale.Set(50)
+	h.Frame()
+	h.Advance(time.Second)
+	scale.Set(25)
+	h.Frame()
+	beforeFrames := h.Stats().Frames
+	h.Advance(time.Second)
+	if h.Stats().Frames != beforeFrames || h.Timers() != 0 || tableFrameActive(h) {
+		t.Fatalf("hidden Scale updates ran %d extra frames (timers=%d active=%v)",
+			h.Stats().Frames-beforeFrames, h.Timers(), tableFrameActive(h))
+	}
+
+	// Revealing stays settled, then subsequent visible Scale change animates.
+	hidden.Set(false)
+	h.Frame()
+	if tableFrameActive(h) {
+		t.Fatal("revealing hidden cell replayed obsolete motion")
+	}
+	scale.Set(80)
+	h.Frame()
+	if !tableFrameActive(h) {
+		t.Fatal("visible Scale update after reveal did not animate")
+	}
+}
+
+func TestValueBarLongUnitPreservesValueAndClipsBoundary(t *testing.T) {
+	const longUnit = "very long unit suffix 1234567890123456789"
+	for _, rtl := range []bool{false, true} {
+		name := "LTR"
+		if rtl {
+			name = "RTL"
+		}
+		t.Run(name, func(t *testing.T) {
+			tok := theme.Resolve(theme.AppearanceLight, false)
+			bg := tok.Surface.Canvas
+			h := testkit.New(t, func() {
+				ui.Row().Style(s.Size(s.Fill)).Children(func() {
+					ui.Box().Style(s.Width(100), s.NoShrink(true)).Children(func() {
+						table.ValueBarCell(123.0, table.ValueBarOptions{
+							Text: prop.Str("123"),
+							Unit: prop.Str(longUnit),
+						})
+					})
+				})
+			}, testkit.WithSize(340, 60), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+			if rtl {
+				h.SetDirection(ui.RightToLeft)
+				h.Frame()
+			}
+
+			valInfo, ok := h.AccessNamed("123")
+			if !ok || valInfo.Bounds.W <= 0 || valInfo.Bounds.H <= 0 {
+				t.Fatalf("numeric value squeezed to empty bounds: ok=%v bounds=%+v", ok, valInfo.Bounds)
+			}
+			if _, ok := h.AccessNamed(longUnit); !ok {
+				t.Fatalf("full accessible unit text lost: texts=%v", h.Texts())
+			}
+
+			// Verify zero ink leaks outside the 100-DIP cell box.
+			img := h.Image()
+			b := img.Bounds()
+			leak := 0
+			for y := b.Min.Y; y < b.Max.Y; y++ {
+				for x := b.Min.X; x < b.Max.X; x++ {
+					if !rtl && x <= 101 {
+						continue
+					}
+					if rtl && x >= 239 {
+						continue
+					}
+					px := img.RGBAAt(x, y)
+					dr := int(px.R) - int(bg.R)
+					dg := int(px.G) - int(bg.G)
+					db := int(px.B) - int(bg.B)
+					if dr < 0 {
+						dr = -dr
+					}
+					if dg < 0 {
+						dg = -dg
+					}
+					if db < 0 {
+						db = -db
+					}
+					if dr+dg+db > 20 {
+						leak++
+					}
+				}
+			}
+			if leak > 0 {
+				t.Fatalf("%s long unit leaked %d ink pixels outside cell bounds", name, leak)
+			}
+		})
+	}
+}
+
+func TestValueBarEntranceStaticWithEntranceKeySamplesOnDemand(t *testing.T) {
+	keySig := ui.NewSignal("A")
+	var progNil, progConst, progDyn ui.Reader[float32]
+	h := testkit.New(t, func() {
+		ui.Column().Children(func() {
+			progNil = table.ValueBarEntranceProgress(ui.Box().Style(s.Size(40, 20)), table.ValueBarEntranceOptions{
+				Duration: time.Second,
+				Static:   true,
+			})
+			progConst = table.ValueBarEntranceProgress(ui.Box().Style(s.Size(40, 20)), table.ValueBarEntranceOptions{
+				Duration:    time.Second,
+				Static:      true,
+				EntranceKey: func() string { return "const" },
+			})
+			progDyn = table.ValueBarEntranceProgress(ui.Box().Style(s.Size(40, 20)), table.ValueBarEntranceOptions{
+				Duration:    time.Second,
+				Static:      true,
+				EntranceKey: keySig.Get,
+			})
+		})
+	}, testkit.WithSize(160, 120), testkit.WithMode(theme.AppearanceLight))
+
+	if tableFrameActive(h) || h.Timers() != 0 {
+		t.Fatalf("static readers scheduled frames/timers: active=%v timers=%d", tableFrameActive(h), h.Timers())
+	}
+	if progNil.Peek() != 0 || progConst.Peek() != 0 || progDyn.Peek() != 0 {
+		t.Fatalf("initial static progress = [%v %v %v], want [0 0 0]", progNil.Peek(), progConst.Peek(), progDyn.Peek())
+	}
+
+	beforeFrames := h.Stats().Frames
+	h.Advance(200 * time.Millisecond)
+	if h.Stats().Frames != beforeFrames {
+		t.Fatalf("static readers caused %d unsolicited frames", h.Stats().Frames-beforeFrames)
+	}
+	h.Frame()
+	if p := progConst.Peek(); !(p > 0 && p < 1) {
+		t.Fatalf("static const-key mid progress = %v, want in (0, 1)", p)
+	}
+	if p := progDyn.Peek(); !(p > 0 && p < 1) {
+		t.Fatalf("static dyn-key mid progress = %v, want in (0, 1)", p)
+	}
+
+	h.Advance(time.Second)
+	h.Frame()
+	if progNil.Peek() != 1 || progConst.Peek() != 1 || progDyn.Peek() != 1 {
+		t.Fatalf("settled static progress = [%v %v %v], want [1 1 1]", progNil.Peek(), progConst.Peek(), progDyn.Peek())
+	}
+
+	// Changing EntranceKey resets the static generation origin and advances on demand.
+	keySig.Set("B")
+	h.Frame()
+	if progDyn.Peek() != 0 || tableFrameActive(h) || h.Timers() != 0 {
+		t.Fatalf("after key switch: prog=%v active=%v timers=%d", progDyn.Peek(), tableFrameActive(h), h.Timers())
+	}
+	h.Advance(200 * time.Millisecond)
+	h.Frame()
+	if p := progDyn.Peek(); !(p > 0 && p < 1) {
+		t.Fatalf("after key switch mid progress = %v, want in (0, 1)", p)
+	}
+	h.Advance(time.Second)
+	h.Frame()
+	if progDyn.Peek() != 1 || tableFrameActive(h) {
+		t.Fatalf("after key switch settled: prog=%v active=%v", progDyn.Peek(), tableFrameActive(h))
+	}
+}
+
+func TestValueBarEntranceSameHostDistinctOptionsIndependent(t *testing.T) {
+	t.Run("long-then-short-and-static", func(t *testing.T) {
+		var rLong, rShort, rStatic, rSame ui.Reader[float32]
+		h := testkit.New(t, func() {
+			host := ui.Box().Style(s.Size(60, 24))
+			rLong = table.ValueBarEntranceProgress(host, table.ValueBarEntranceOptions{
+				Duration: time.Second,
+				Stagger:  -1,
+			})
+			rSame = table.ValueBarEntranceProgress(host, table.ValueBarEntranceOptions{
+				Duration: time.Second,
+				Stagger:  -1,
+			})
+			rShort = table.ValueBarEntranceProgress(host, table.ValueBarEntranceOptions{
+				Duration: 20 * time.Millisecond,
+				Stagger:  -1,
+			})
+			rStatic = table.ValueBarEntranceProgress(host, table.ValueBarEntranceOptions{
+				Duration: time.Second,
+				RowIndex: 6,
+				Static:   true,
+			})
+		}, testkit.WithSize(160, 80), testkit.WithMode(theme.AppearanceLight))
+
+		h.Advance(100 * time.Millisecond)
+		if rLong.Peek() != rSame.Peek() {
+			t.Fatalf("equivalent options diverged: %v vs %v", rLong.Peek(), rSame.Peek())
+		}
+		if rShort.Peek() != 1 {
+			t.Fatalf("20ms reader at 100ms = %v, want 1", rShort.Peek())
+		}
+		if !(rLong.Peek() > 0 && rLong.Peek() < 1) {
+			t.Fatalf("1s reader at 100ms = %v, want in (0, 1)", rLong.Peek())
+		}
+		// RowIndex 6 with default 200ms stagger waits 1200ms before advancing.
+		if rStatic.Peek() != 0 {
+			t.Fatalf("RowIndex 6 static reader at 100ms = %v, want 0", rStatic.Peek())
+		}
+	})
+
+	t.Run("static-then-animated-order-independent", func(t *testing.T) {
+		var rStatic, rAnim ui.Reader[float32]
+		h := testkit.New(t, func() {
+			host := ui.Box().Style(s.Size(60, 24))
+			rStatic = table.ValueBarEntranceProgress(host, table.ValueBarEntranceOptions{
+				Duration: time.Second,
+				RowIndex: 6,
+				Static:   true,
+			})
+			rAnim = table.ValueBarEntranceProgress(host, table.ValueBarEntranceOptions{
+				Duration: 20 * time.Millisecond,
+				Stagger:  -1,
+			})
+		}, testkit.WithSize(160, 80), testkit.WithMode(theme.AppearanceLight))
+
+		h.Advance(100 * time.Millisecond)
+		if rAnim.Peek() != 1 || rStatic.Peek() != 0 {
+			t.Fatalf("order-reversed readers: anim=%v (want 1) static=%v (want 0)", rAnim.Peek(), rStatic.Peek())
+		}
+	})
+}
+
+func TestValueBarEntranceBatchEnableAndKeyOrder(t *testing.T) {
+	for _, keyFirst := range []bool{true, false} {
+		name := "enable-then-key"
+		if keyFirst {
+			name = "key-then-enable"
+		}
+		t.Run(name, func(t *testing.T) {
+			disabled := ui.NewSignal(true)
+			key := ui.NewSignal("k1")
+			var prog ui.Reader[float32]
+			h := testkit.New(t, func() {
+				ui.Column().Children(func() {
+					ui.Box().Style(s.Size(40, 20)).OnClick(func() {
+						if keyFirst {
+							key.Set("k2")
+							disabled.Set(false)
+						} else {
+							disabled.Set(false)
+							key.Set("k2")
+						}
+					}).Label("trigger")
+					ui.Column().Disabled(disabled).Children(func() {
+						host := ui.Box().Style(s.Size(60, 24))
+						prog = table.ValueBarEntranceProgress(host, table.ValueBarEntranceOptions{
+							EntranceKey: key.Get,
+							Duration:    time.Second,
+							Stagger:     -1,
+						})
+					})
+				})
+			}, testkit.WithSize(160, 100), testkit.WithMode(theme.AppearanceLight))
+
+			if prog.Peek() != 1 {
+				t.Fatalf("disabled initial progress = %v, want 1", prog.Peek())
+			}
+			h.ClickAt(h.MustAccessNamed("trigger").Bounds.Center())
+			h.Advance(100 * time.Millisecond)
+			if p := prog.Peek(); !(p > 0 && p < 1) {
+				t.Fatalf("%s batched enable+key did not replay: progress=%v", name, p)
+			}
+		})
+	}
+}
+
+func TestValueBarFormatValueNotCalledWhenSettled(t *testing.T) {
+	calls := 0
+	val := ui.NewSignal(42.0)
+	h := testkit.New(t, func() {
+		ui.Box().Style(s.Width(200)).Children(func() {
+			table.ValueBarCell(val, table.ValueBarOptions{
+				Scale: func() float64 { return 100 },
+				Text:  prop.Str("42.0"),
+				FormatValue: func(v float64) string {
+					calls++
+					return fmt.Sprintf("%.1f", v)
+				},
+			})
+		})
+	}, testkit.WithSize(240, 80), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+
+	if calls != 0 {
+		t.Fatalf("reduced-motion settled cell called FormatValue %d times, want 0", calls)
+	}
+	val.Set(84)
+	h.Frame()
+	if calls != 0 {
+		t.Fatalf("settled value update called FormatValue %d times, want 0", calls)
+	}
 }

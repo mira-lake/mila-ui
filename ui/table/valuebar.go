@@ -182,11 +182,40 @@ func mountValueBarCell(readVal func() float64, valDyn bool, initVal float64, o V
 		})
 	}
 
-	textAnimatesFor := func(val float64, text string, plan tablecore.ValueBarPlan, entP float32) (string, bool) {
+	var (
+		cachedTplValid bool
+		cachedTplText  string
+		cachedTplBits  uint64
+		cachedTpl      tablecore.NumberTemplate
+		cachedTplOK    bool
+	)
+	ensureTemplate := func(val float64, text string) bool {
+		bits := canonicalFloat64Bits(val)
+		if !cachedTplValid || cachedTplText != text || cachedTplBits != bits {
+			cachedTpl, cachedTplOK = tablecore.ParseValueBarNumberTemplate(text, val)
+			cachedTplText = text
+			cachedTplBits = bits
+			cachedTplValid = true
+		}
+		return cachedTplOK
+	}
+	canAnimateTextFor := func(val float64, text string, plan tablecore.ValueBarPlan, entP float32) bool {
 		if plan.IsUnknown || plan.IsZero || entP >= 1 {
+			return false
+		}
+		if o.FormatValue != nil {
+			return true
+		}
+		return ensureTemplate(val, text)
+	}
+	formatEntranceTextFor := func(val float64, text string, plan tablecore.ValueBarPlan, entP float32) (string, bool) {
+		if !canAnimateTextFor(val, text, plan, entP) {
 			return text, false
 		}
-		return tablecore.FormatValueBarEntranceText(text, val, entP, o.FormatValue)
+		if o.FormatValue != nil {
+			return tablecore.FormatValueBarEntranceText(text, val, entP, o.FormatValue)
+		}
+		return cachedTpl.Format(text, val, entP), true
 	}
 
 	curVal := initVal
@@ -203,18 +232,31 @@ func mountValueBarCell(readVal func() float64, valDyn bool, initVal float64, o V
 	curInView := false
 	seenInView := false
 
+	makeMeasureKey := func(env valueBarMeasureEnv, plan tablecore.ValueBarPlan, val, scale float64, text, unit string) readoutMeasureKey {
+		if plan.IsUnknown {
+			return readoutMeasureKey{
+				env:       env,
+				isUnknown: true,
+				unkText:   plan.UnknownText,
+			}
+		}
+		var projScaleBits uint64
+		if scale > val {
+			projScaleBits = canonicalFloat64Bits(scale)
+		}
+		return readoutMeasureKey{
+			env:       env,
+			isZero:    plan.IsZero,
+			text:      text,
+			unit:      unit,
+			valBits:   canonicalFloat64Bits(val),
+			scaleBits: projScaleBits,
+		}
+	}
+
 	initTok := tokens.Peek()
 	initEnv := sampleValueBarMeasureEnv(c, initTok, ui.Untrack(c.Locale), ui.Untrack(c.Zoom))
-	lastMeasureKey := readoutMeasureKey{
-		env:       initEnv,
-		isUnknown: curPlan.IsUnknown,
-		isZero:    curPlan.IsZero,
-		unkText:   curPlan.UnknownText,
-		text:      curText,
-		unit:      curUnit,
-		valBits:   canonicalFloat64Bits(curVal),
-		scaleBits: canonicalFloat64Bits(curScale),
-	}
+	lastMeasureKey := makeMeasureKey(initEnv, curPlan, curVal, curScale, curText, curUnit)
 	curReadoutW := measureValueBarReadoutWidth(c, initEnv, curPlan, curVal, curScale, curText, curUnit)
 
 	var widthSlot valueBarWidthSlot
@@ -244,17 +286,21 @@ func mountValueBarCell(readVal func() float64, valDyn bool, initVal float64, o V
 	)
 	ratioAnim := ui.NewAnimated(initTarget, valueBarUpdateAnim)
 
-	_, initTextAnim := textAnimatesFor(curVal, curText, curPlan, initEntP)
+	initTextAnim := canAnimateTextFor(curVal, curText, curPlan, initEntP)
 	initNativeOp := float32(1)
 	if initTextAnim && !curWinInst && !curCellInst {
 		initNativeOp = 0
 	}
 	nativeTextOpacity := ui.NewAnimated(initNativeOp, ui.Animation{Duration: time.Nanosecond, NonMotion: true})
+	var opacityGen uint64
 
-	// Static cells that cannot animate on mount skip InView subscription so
+	// Cells that can never animate a bar or entrance skip InView subscription so
 	// Frame 1 finishes completely idle with zero follow-up frames.
+	canRatioChange := valDyn || (o.Scale != nil && !curPlan.IsUnknown && !curPlan.IsZero)
+	canTextChange := o.Text != nil && !curPlan.IsUnknown && !curPlan.IsZero
 	staticIdle := !valDyn && o.EntranceKey == nil && o.Unknown == nil &&
-		(curWinInst || curCellInst || curPlan.IsUnknown || curPlan.IsZero || initEntP >= 1 || (!curPlan.HasPositiveBar && !initTextAnim))
+		(curPlan.IsUnknown || curPlan.IsZero ||
+			(!canRatioChange && (curWinInst || curCellInst || initEntP >= 1 || (!curPlan.HasPositiveBar && !initTextAnim && !canTextChange))))
 
 	var inView ui.Reader[bool]
 	if !staticIdle {
@@ -290,10 +336,14 @@ func mountValueBarCell(readVal func() float64, valDyn bool, initVal float64, o V
 	})
 
 	setNativeOpacity := func(op float32) {
+		opacityGen++
 		if nativeTextOpacity.Peek() == op {
 			return
 		}
 		nativeTextOpacity.Jump(op)
+		if textOverlay.Valid() {
+			textOverlay.Repaint()
+		}
 	}
 
 	sampleLiveEntrance := func(now time.Time, disabled, fromDraw bool) (float32, time.Duration) {
@@ -408,7 +458,7 @@ func mountValueBarCell(readVal func() float64, valDyn bool, initVal float64, o V
 						c.Post(func() {
 							ratioStopPosted = false
 							if alive && disNow() && ratioAnimMoving {
-								ratioAnim.Stop()
+								paintutil.Snap(ratioAnim, curPlan.TargetRatio)
 								ratioAnimMoving = false
 							}
 						})
@@ -449,6 +499,7 @@ func mountValueBarCell(readVal func() float64, valDyn bool, initVal float64, o V
 			readoutCol := ui.Row().Style(
 				s.MinWidth(0),
 				s.MaxWidth(s.Percent(100)),
+				s.Overflow(s.Clip),
 				s.Grow(0),
 				s.Shrink(1),
 				s.Align(s.Center),
@@ -560,27 +611,27 @@ func mountValueBarCell(readVal func() float64, valDyn bool, initVal float64, o V
 								return
 							}
 							entP, delay := sampleLiveEntrance(p.Now(), paintDis, true)
-							displayText, animates := textAnimatesFor(curVal, curText, curPlan, entP)
+							displayText, animates := formatEntranceTextFor(curVal, curText, curPlan, entP)
 							if !animates {
 								if nativeTextOpacity.Peek() != 1 {
-									if paintDis {
-										// While disabled, paint the settled readout
-										// directly without posting a follow-up frame.
-										displayText = curText
-									} else {
+									// Paint curText on this handoff frame so native
+									// opacity=0 never flashes blank while Post restores it.
+									displayText = curText
+									if !paintDis {
+										gen := opacityGen
 										c.Post(func() {
-											if alive {
+											if alive && opacityGen == gen {
 												setNativeOpacity(1)
 											}
 										})
-										return
 									}
 								} else {
 									return
 								}
 							} else if nativeTextOpacity.Peek() != 0 {
+								gen := opacityGen
 								c.Post(func() {
-									if alive {
+									if alive && opacityGen == gen {
 										setNativeOpacity(0)
 									}
 								})
@@ -696,7 +747,9 @@ func mountValueBarCell(readVal func() float64, valDyn bool, initVal float64, o V
 									s.FontFeatures("tnum"),
 									s.TextColor(col),
 									s.SingleLine(true),
-									s.NoShrink(true),
+									s.Ellipsis("…"),
+									s.MinWidth(0),
+									s.Shrink(1000),
 								)
 							}))
 						})
@@ -712,7 +765,7 @@ func mountValueBarCell(readVal func() float64, valDyn bool, initVal float64, o V
 		if disNow() {
 			stopTimers()
 			if ratioAnimMoving {
-				ratioAnim.Stop()
+				paintutil.Snap(ratioAnim, curPlan.TargetRatio)
 				ratioAnimMoving = false
 			}
 			_, _ = sampleLiveEntrance(c.Now(), true, false)
@@ -791,16 +844,7 @@ func mountValueBarCell(readVal func() float64, valDyn bool, initVal float64, o V
 			seenInView = true
 		}
 
-		mKey := readoutMeasureKey{
-			env:       next.env,
-			isUnknown: curPlan.IsUnknown,
-			isZero:    curPlan.IsZero,
-			unkText:   curPlan.UnknownText,
-			text:      curText,
-			unit:      curUnit,
-			valBits:   next.valBits,
-			scaleBits: next.scaleBits,
-		}
+		mKey := makeMeasureKey(next.env, curPlan, curVal, curScale, curText, curUnit)
 		if mKey != lastMeasureKey {
 			lastMeasureKey = mKey
 			curReadoutW = measureValueBarReadoutWidth(c, next.env, curPlan, curVal, curScale, curText, curUnit)
@@ -809,6 +853,8 @@ func mountValueBarCell(readVal func() float64, valDyn bool, initVal float64, o V
 			} else if localReadoutW != nil && localReadoutW.Peek() != curReadoutW {
 				localReadoutW.Set(curReadoutW)
 			}
+		} else if colTrack != nil && (next.scaleBits != prev.scaleBits || next.env != prev.env) {
+			colTrack.update(&widthSlot, curReadoutW, curScale, next.env)
 		}
 		dis := disNow()
 		curWinInst = next.winRed || next.winHidden || !next.winActive || c.Instant()
@@ -840,7 +886,7 @@ func mountValueBarCell(readVal func() float64, valDyn bool, initVal float64, o V
 			ratioAnim.Stop()
 			ratioAnim.Jump(target)
 			ratioAnimMoving = false
-			_, textAnim := textAnimatesFor(curVal, curText, curPlan, 0)
+			textAnim := canAnimateTextFor(curVal, curText, curPlan, 0)
 			if textAnim {
 				setNativeOpacity(0)
 			} else {
@@ -868,9 +914,9 @@ func mountValueBarCell(readVal func() float64, valDyn bool, initVal float64, o V
 
 		op, target := ratioState.Step(
 			curPlan.HasPositiveBar, curPlan.TargetRatio, entP,
-			next.key, instant, next.inView || staticIdle,
+			next.key, instant, next.inView,
 		)
-		if op == tablecore.ValueBarRatioAnimate && (next.inView || staticIdle) && !instant {
+		if op == tablecore.ValueBarRatioAnimate && next.inView && !instant {
 			ratioAnimMoving = true
 			ratioAnim.Set(target)
 		} else {
@@ -879,7 +925,7 @@ func mountValueBarCell(readVal func() float64, valDyn bool, initVal float64, o V
 			ratioAnimMoving = false
 		}
 
-		_, textAnim := textAnimatesFor(curVal, curText, curPlan, entP)
+		textAnim := canAnimateTextFor(curVal, curText, curPlan, entP)
 		if textAnim && !instant {
 			setNativeOpacity(0)
 		} else {

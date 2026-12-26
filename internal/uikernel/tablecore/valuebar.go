@@ -268,7 +268,8 @@ const (
 )
 
 // ValueBarEase evaluates the cubic-bezier(0.22, 1, 0.36, 1) ease-out curve on
-// [0, 1]. Non-finite or non-positive inputs return 0; inputs >= 1 return 1.
+// [0, 1]. NaN, -Inf, and non-positive inputs return 0; +Inf and inputs >= 1
+// return 1.
 func ValueBarEase(x float32) float32 {
 	if !(x > 0) {
 		return 0

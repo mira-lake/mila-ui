@@ -11,8 +11,9 @@ const workingFadeDuration = 300 * time.Millisecond
 
 // WorkingAfterglow retains light after movement stops, without advancing it.
 type WorkingAfterglow struct {
-	active bool
-	stop   time.Time
+	active  bool
+	stop    time.Time
+	decayed float32
 }
 
 // Step fades a stopped activity over 300ms; denied motion clears the fade.
@@ -22,21 +23,22 @@ func (f *WorkingAfterglow) Step(now time.Time, active, animate bool) float32 {
 		return 0
 	}
 	if active {
-		f.active, f.stop = true, time.Time{}
+		f.active, f.stop, f.decayed = true, time.Time{}, 0
 		return 1
 	}
 	if f.active {
-		f.active, f.stop = false, now
+		f.active, f.stop, f.decayed = false, now, 0
 	}
 	if f.stop.IsZero() {
 		return 0
 	}
-	t := float32(now.Sub(f.stop)) / float32(workingFadeDuration)
+	t := max(float32(now.Sub(f.stop))/float32(workingFadeDuration), f.decayed)
 	if t >= 1 {
-		f.stop = time.Time{}
+		f.stop, f.decayed = time.Time{}, 0
 		return 0
 	}
-	return 1 - max(t, 0)
+	f.decayed = t
+	return 1 - t
 }
 
 // WorkingOrbPhase selects the material and rhythm of WorkingOrb. The host

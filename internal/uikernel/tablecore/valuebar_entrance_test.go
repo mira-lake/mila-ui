@@ -226,6 +226,12 @@ func TestValueBarEase(t *testing.T) {
 	if got := ValueBarEase(float32(math.NaN())); got != 0 {
 		t.Fatalf("NaN ease = %v", got)
 	}
+	if got := ValueBarEase(float32(math.Inf(-1))); got != 0 {
+		t.Fatalf("-Inf ease = %v", got)
+	}
+	if got := ValueBarEase(float32(math.Inf(1))); got != 1 {
+		t.Fatalf("+Inf ease = %v", got)
+	}
 	if got := ValueBarEase(-0.5); got != 0 {
 		t.Fatalf("negative ease = %v", got)
 	}
@@ -470,4 +476,125 @@ func TestFormatValueBarEntranceTextAndTemplates(t *testing.T) {
 	if _, ok := FormatValueBarScaleText("1.0", 1.0, 1e300); ok {
 		t.Fatal("scale projection should reject extreme scale >= 1e15")
 	}
+}
+
+func TestSampleEntranceSiblingReplayDoesNotStallPeer(t *testing.T) {
+	const dur = time.Second
+	base := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
+
+	var sharedClock, controlClock EntranceClock
+	var cellA, cellB, controlA EntranceCellState
+
+	inA := EntranceSampleInput{EntranceKey: "A", Duration: dur}
+	inB := EntranceSampleInput{EntranceKey: "B", Duration: dur}
+
+	// Start A and controlA together at t=0.
+	pA0, _ := SampleEntrance(&sharedClock, true, &cellA, base, inA)
+	pCtrl0, _ := SampleEntrance(&controlClock, true, &controlA, base, inA)
+	if pA0 != pCtrl0 {
+		t.Fatalf("t=0 mismatch: A=%v ctrl=%v", pA0, pCtrl0)
+	}
+
+	// Sample at 300ms, then sibling B replays with key B.
+	pA300, _ := SampleEntrance(&sharedClock, true, &cellA, base.Add(300*time.Millisecond), inA)
+	pCtrl300, _ := SampleEntrance(&controlClock, true, &controlA, base.Add(300*time.Millisecond), inA)
+	if pA300 != pCtrl300 {
+		t.Fatalf("t=300ms mismatch: A=%v ctrl=%v", pA300, pCtrl300)
+	}
+	pB300, _ := SampleEntrance(&sharedClock, true, &cellB, base.Add(300*time.Millisecond), inB)
+	if pB300 != 0 {
+		t.Fatalf("B fresh replay = %v, want 0", pB300)
+	}
+
+	// At 500ms, A must advance identically to controlA rather than stalling at pA300.
+	pA500, _ := SampleEntrance(&sharedClock, true, &cellA, base.Add(500*time.Millisecond), inA)
+	pCtrl500, _ := SampleEntrance(&controlClock, true, &controlA, base.Add(500*time.Millisecond), inA)
+	if pA500 != pCtrl500 || pA500 <= pA300 {
+		t.Fatalf("t=500ms stalled: A=%v ctrl=%v (was %v)", pA500, pCtrl500, pA300)
+	}
+
+	// At 1000ms, A finishes on its original schedule.
+	pA1000, _ := SampleEntrance(&sharedClock, true, &cellA, base.Add(time.Second), inA)
+	if pA1000 != 1 {
+		t.Fatalf("t=1000ms did not finish: A=%v, want 1", pA1000)
+	}
+	// B is at 700ms elapsed of its 1s duration.
+	pB1000, _ := SampleEntrance(&sharedClock, true, &cellB, base.Add(time.Second), inB)
+	if !(pB1000 > 0 && pB1000 < 1) {
+		t.Fatalf("B at 700ms = %v, want in (0, 1)", pB1000)
+	}
+
+	// WindowInstant still settles globally across active cells.
+	var cellC EntranceCellState
+	_, _ = SampleEntrance(&sharedClock, true, &cellC, base.Add(time.Second), EntranceSampleInput{
+		EntranceKey: "B", Duration: dur, WindowInstant: true,
+	})
+	if pBInst, d := SampleEntrance(&sharedClock, true, &cellB, base.Add(1100*time.Millisecond), inB); pBInst != 1 || d != 0 {
+		t.Fatalf("WindowInstant did not settle peer B: p=%v d=%v", pBInst, d)
+	}
+}
+
+func TestNumberTemplateToleranceAndSignBoundaries(t *testing.T) {
+	rejected := []struct {
+		text  string
+		value float64
+	}{
+		{"999999999100", 1e12},
+		{"999999999999", 1e12},
+		{"1.000000001", 1.0},
+		{"12.3", 12.351},
+		{"−1000000000000", 1e12},
+		{"1000000000000-", 1e12},
+		{"12.3−", 12.3},
+		{"12.3+", 12.3},
+		{"－12.3", 12.3},
+		{"＋12.3", 12.3},
+		{"±12.3", 12.3},
+		{"-$12.3", 12.3},
+		{"−$12.3", 12.3},
+	}
+	for _, tc := range rejected {
+		if got, anim := FormatValueBarEntranceText(tc.text, tc.value, 0.5, nil); anim || got != tc.text {
+			t.Fatalf("rejected template %q (v=%g) animated as (%q, %v)", tc.text, tc.value, got, anim)
+		}
+	}
+
+	accepted := []struct {
+		text  string
+		value float64
+		p     float32
+		want  string
+	}{
+		{"1000000000000", 1e12, 0.5, "500000000000"},
+		{"1.000000000", 1.0, 0.5, "0.500000000"},
+		{"12.3", 12.349, 0.5, "6.2"},
+		{"$12.30", 12.3, 0.5, "$6.15"},
+		{"¥1,234.50 元", 1234.5, 0.5, "¥617.25 元"},
+	}
+	for _, tc := range accepted {
+		if got, anim := FormatValueBarEntranceText(tc.text, tc.value, tc.p, nil); !anim || got != tc.want {
+			t.Fatalf("accepted template %q (v=%g) = (%q, %v), want (%q, true)", tc.text, tc.value, got, anim, tc.want)
+		}
+	}
+}
+
+func BenchmarkValueBarNumberTemplateFormat(b *testing.B) {
+	const text = "1,234.50 h"
+	const val = 1234.50
+	b.Run("reparse_per_frame", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			_, _ = FormatValueBarEntranceText(text, val, 0.5, nil)
+		}
+	})
+	b.Run("cached_template", func(b *testing.B) {
+		tpl, ok := ParseValueBarNumberTemplate(text, val)
+		if !ok {
+			b.Fatal("template rejected")
+		}
+		b.ReportAllocs()
+		for b.Loop() {
+			_ = tpl.Format(text, val, 0.5)
+		}
+	})
 }
