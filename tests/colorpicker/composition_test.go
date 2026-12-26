@@ -142,6 +142,7 @@ func TestQueuedDraftEscapeBelongsToEditor(t *testing.T) {
 			if change == "state" && (!first.Open() || first.Draft() != "first draft") {
 				t.Fatalf("retired binding mutated by in-flight Escape: open=%v draft=%q", first.Open(), first.Draft())
 			}
+			tt.Frame()
 			if err := tt.Click("Color value"); err != nil {
 				t.Fatal(err)
 			}

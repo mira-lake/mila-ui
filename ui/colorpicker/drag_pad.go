@@ -1,6 +1,8 @@
 package colorpicker
 
 import (
+	"math"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 )
@@ -8,6 +10,13 @@ import (
 type dragPad struct {
 	scaleAnim *ui.Animated
 	cancel    func()
+}
+
+func finiteRect32(r ui.Rect) bool {
+	return !math.IsNaN(float64(r.X)) && !math.IsInf(float64(r.X), 0) &&
+		!math.IsNaN(float64(r.Y)) && !math.IsInf(float64(r.Y), 0) &&
+		!math.IsNaN(float64(r.W)) && !math.IsInf(float64(r.W), 0) &&
+		!math.IsNaN(float64(r.H)) && !math.IsInf(float64(r.H), 0)
 }
 
 func bindDragPad(
@@ -68,9 +77,13 @@ func bindDragPad(
 		}
 		pt, ok := paintutil.PointerLocal(el, ev)
 		if !ok {
-			pt = ui.Point{X: ev.X, Y: ev.Y}
+			return
 		}
-		onPoint(pt, el.LayoutBounds())
+		b := el.LayoutBounds()
+		if !finiteRect32(b) {
+			return
+		}
+		onPoint(pt, b)
 	}
 
 	el.OnPointer(func(ev ui.PointerEvent) {
@@ -84,6 +97,16 @@ func bindDragPad(
 				cancelDrag()
 				return
 			}
+			pt, ok := paintutil.PointerLocal(el, ev)
+			if !ok {
+				cancelDrag()
+				return
+			}
+			b := el.LayoutBounds()
+			if !finiteRect32(b) {
+				cancelDrag()
+				return
+			}
 			dragActive = true
 			if onReset != nil {
 				onReset()
@@ -92,7 +115,7 @@ func bindDragPad(
 			if !ui.Untrack(el.Focused) {
 				el.Focus(ui.FocusOptions{PreventScroll: true})
 			}
-			applyEvent(ev)
+			onPoint(pt, b)
 		case ui.PointerMove:
 			if !dragActive {
 				return
