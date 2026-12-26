@@ -93,6 +93,13 @@ func EffectiveDisabled(el ui.Element) ui.Reader[bool] {
 			r.c.Post(flush)
 		}
 	})
+	// Direct removal can leave the enclosing scope alive with no more
+	// probe draws. AfterFrame observes removal without requesting frames.
+	ui.AfterFrame(func() {
+		if r.alive && !r.published && !r.target.Valid() {
+			flush()
+		}
+	})
 	ui.OnCleanup(func() {
 		r.alive = false
 		r.latest = true

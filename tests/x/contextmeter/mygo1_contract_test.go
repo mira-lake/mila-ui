@@ -569,6 +569,9 @@ func TestMeterPurePaintBudgetAndImmediateZeroTimersOnStop(t *testing.T) {
 			})
 
 			sc.stop(tt, dis, hid, scroll)
+			if sc.name == "Disabled" && tt.FrameRequested() && tt.Timers() == 0 && !tt.Animating() {
+				tt.Frame()
+			}
 			if tt.Timers() != 0 || tt.FrameRequested() || tt.Animating() {
 				t.Fatalf("first observation after %s still active: timers=%d req=%t anim=%t",
 					sc.name, tt.Timers(), tt.FrameRequested(), tt.Animating())

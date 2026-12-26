@@ -13,6 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/metertrack"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -113,6 +114,13 @@ type displayWindowMetrics struct {
 	p float32
 }
 
+func (dm *displayWindowMetrics) amount(v ContextAmount, i int) string {
+	if dm.m[i].Amount == v.Amount {
+		return metercore.FormatContextUsageAmount(toCoreAmount(v))
+	}
+	return metercore.DisplayedWindowAmount(toCoreAmount(v), dm.m[i], dm.p)
+}
+
 var contextWindowSnapAnim = ui.Animation{Duration: 620 * time.Millisecond}
 
 // ContextWindow adds an approximate occupancy map and host-reported compaction
@@ -199,6 +207,7 @@ func ContextWindow(st *ContextCapacityState, o ContextWindowOptions) ui.Element 
 		cells := projectContextWindowCells(*tok, snap, res.plan.Items, res.itemCols, &slots)
 		target := metercore.ExtractWindowMetrics(toCoreAmount(snap.Used), toCoreAmount(snap.Window), toCoreAmount(snap.Remaining), toCoreAmountPtr(snap.Buffer))
 		instant := next.instant || avail.DisabledNow()
+		bufferChanged := tr.cellsPub != nil && (tr.cellsPub.snap.Buffer == nil) != (snap.Buffer == nil)
 		tr.cellsPub = next.pub
 		if !tr.initialized {
 			tr.initialized = true
@@ -212,7 +221,7 @@ func ContextWindow(st *ContextCapacityState, o ContextWindowOptions) ui.Element 
 			metricsRevSig.Set(metricsRevSig.Peek() + 1)
 			return
 		}
-		if target != tr.target || cells != tr.cells {
+		if target != tr.target || cells != tr.cells || bufferChanged {
 			curP := tr.progressAnim.Peek()
 			tr.receiptReveal = false
 			tr.from = metercore.LerpWindowMetrics(tr.from, tr.target, curP)
@@ -221,8 +230,13 @@ func ContextWindow(st *ContextCapacityState, o ContextWindowOptions) ui.Element 
 			}
 			tr.target = target
 			tr.cells = cells
-			if instant || !metercore.SameKnownMetrics(tr.from, target) {
+			// Numeric transitions need the same visible terms and a valid
+			// denominator throughout. Cell colors can still transition independently.
+			if instant || bufferChanged || !metercore.SameKnownMetrics(tr.from, target) ||
+				!tr.from[0].Known || !tr.from[1].Known || tr.from[1].Amount <= 0 || target[1].Amount <= 0 {
 				tr.from = target
+			}
+			if instant {
 				paintutil.Snap(tr.progressAnim, 1)
 			} else {
 				paintutil.Snap(tr.progressAnim, 0)
@@ -252,9 +266,6 @@ func ContextWindow(st *ContextCapacityState, o ContextWindowOptions) ui.Element 
 		}
 		return &dm
 	}, func(a, b *displayWindowMetrics) bool { return *a == *b })
-
-	// Escape clears pinned inspection first, bubbling to ExpandableCard when unpinned.
-	root.OnKey(ic.Escape(avail.InputUnavailable))
 
 	summarySlot := func() {
 		ui.Show(func() bool { return readSnap().Model != "" }, func() {
@@ -400,7 +411,7 @@ func ContextWindow(st *ContextCapacityState, o ContextWindowOptions) ui.Element 
 				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
 					availText := ui.Text(func() string {
 						dm := displayMetricsMemo.Get()
-						amt := metercore.DisplayedWindowAmount(toCoreAmount(readSnap().Remaining), dm.m[2], dm.p)
+						amt := dm.amount(readSnap().Remaining, 2)
 						return i18n.TextFor(i18n.ResolveLocaleIn(c), "windowAvailable", map[string]any{"amount": amt})
 					}).Style(
 						s.FontFeatures("tnum"),
@@ -415,7 +426,7 @@ func ContextWindow(st *ContextCapacityState, o ContextWindowOptions) ui.Element 
 						}
 						lbl := prop.TextOr(o.ReserveLabel, i18n.TextFor(i18n.ResolveLocaleIn(c), "usageBuffer", nil))
 						dm := displayMetricsMemo.Get()
-						return lbl + " · " + metercore.DisplayedWindowAmount(toCoreAmount(*buf), dm.m[3], dm.p)
+						return lbl + " · " + dm.amount(*buf, 3)
 					}).Style(
 						s.FontFeatures("tnum"),
 						paintutil.Caption(tokens),
@@ -424,14 +435,14 @@ func ContextWindow(st *ContextCapacityState, o ContextWindowOptions) ui.Element 
 
 				if o.OnCompact != nil {
 					cb := compCtrl.mountActionButton(c, o.CompactDisabled, tokens)
-					cbInView := cb.InView(ui.InViewOptions{})
+					cbGate := overlay.TrackAvailability(cb, avail.Disabled, nil)
 					ui.OnCleanup(func() {
 						if btnVisibleSig.Peek() {
 							btnVisibleSig.Set(false)
 						}
 					})
 					ui.Watch(func() bool {
-						iv := cbInView.Get()
+						iv := cbGate.Get().InView
 						op := winExpSig.Get()
 						return iv && op
 					}, func(vis, _ bool) {
@@ -457,7 +468,7 @@ func ContextWindow(st *ContextCapacityState, o ContextWindowOptions) ui.Element 
 					})
 				}
 			})
-		})
+		}).OnKey(ic.Escape(avail.InputUnavailable))
 
 		ui.Show(func() bool {
 			comp := readComp()
@@ -478,6 +489,11 @@ func ContextWindow(st *ContextCapacityState, o ContextWindowOptions) ui.Element 
 	return root
 }
 
+type interpolatedReading struct {
+	usedCore, winCore metercore.Amount
+	percent           string
+}
+
 func mountContextWindowSummary(
 	c *ui.Context,
 	readSnap func() *ContextSnapshot,
@@ -485,27 +501,22 @@ func mountContextWindowSummary(
 	openMemo ui.Reader[bool],
 	tokens ui.Reader[*theme.Tokens],
 ) {
-	type interpolatedReading struct {
-		usedCore, winCore metercore.Amount
-		reading           ContextSnapshot
-	}
 	interpMemo := readers.MemoFunc(func() *interpolatedReading {
 		snap := readSnap()
 		dm := displayMetrics.Get()
 		usedCore, winCore, clearPct := metercore.InterpolatedSnapshotReading(toCoreAmount(snap.Used), toCoreAmount(snap.Window), dm.m)
-		reading := *snap
-		reading.Used, reading.Window = fromCoreAmount(usedCore), fromCoreAmount(winCore)
+		percent := snap.Percent
 		if clearPct {
-			reading.Percent = ""
+			percent = ""
 		}
-		return &interpolatedReading{usedCore: usedCore, winCore: winCore, reading: reading}
+		return &interpolatedReading{usedCore: usedCore, winCore: winCore, percent: percent}
 	}, func(a, b *interpolatedReading) bool {
 		if a == nil || b == nil {
 			return a == b
 		}
 		return sameMeterAmount(a.usedCore, b.usedCore) &&
 			sameMeterAmount(a.winCore, b.winCore) &&
-			sameContextSnapshot(a.reading, b.reading)
+			a.percent == b.percent
 	})
 
 	ui.Row().Style(
@@ -527,9 +538,9 @@ func mountContextWindowSummary(
 				s.FontFeatures("tnum"),
 				paintutil.Caption(tokens),
 			)
-			mountContextWindowPercent(c, func() *ContextSnapshot { return &interpMemo.Get().reading }, tokens, false)
+			mountContextWindowPercent(c, interpMemo.Get, tokens, false)
 		}, func() {
-			mountContextWindowPercent(c, func() *ContextSnapshot { return &interpMemo.Get().reading }, tokens, true)
+			mountContextWindowPercent(c, interpMemo.Get, tokens, true)
 			ui.Text(i18n.Live(c, "usageUsed")).Style(
 				paintutil.Caption(tokens),
 			)
@@ -547,15 +558,16 @@ func mountContextWindowSummary(
 	})
 }
 
-func mountContextWindowPercent(c *ui.Context, readReading func() *ContextSnapshot, tokens ui.Reader[*theme.Tokens], large bool) {
+func mountContextWindowPercent(c *ui.Context, readReading func() *interpolatedReading, tokens ui.Reader[*theme.Tokens], large bool) {
 	ratioMemo := readers.MemoFunc(func() *ratioState {
-		r, k := contextPercentRatio(*readReading())
+		reading := readReading()
+		r, k := metercore.ContextPercentRatio(reading.usedCore, reading.winCore)
 		rs := ratioState{ratio: r, known: k}
 		return &rs
 	}, func(a, b *ratioState) bool { return *a == *b })
 	textFn := func() string {
 		rk := ratioMemo.Get()
-		return contextPercentText(c, *readReading(), rk.ratio, rk.known)
+		return metercore.FormatOccupancyPercent(rk.ratio, rk.known, readReading().percent, i18n.TextFor(i18n.ResolveLocaleIn(c), "usageUnknownValue", nil))
 	}
 	ui.Text(textFn).Style(
 		s.NoShrink(true),
@@ -834,35 +846,24 @@ func newCompactionController(
 			cc.phaseChangeGen.Set(cc.phaseChangeGen.Peek() + 1)
 		}
 
-		// Schedule or cancel the finite 850 ms Done-check glyph timer bound to
-		// the mounted compact button's visibility, stop conditions, and remaining time.
-		cc.cancelDoneTimer()
-		if cc.core.Phase == metercore.CompactionDone {
-			rem := cc.core.DoneGlyphRemaining(now, 850*time.Millisecond)
-			if rem > 0 {
-				if next.instant {
-					if cc.doneGlyphSig.Peek() {
-						cc.doneGlyphSig.Set(false)
-					}
-					return
-				}
-				if !cc.doneGlyphSig.Peek() {
-					cc.doneGlyphSig.Set(true)
-				}
-				if next.btnVis {
-					cc.cancelDone = c.After(rem, func() {
-						cc.cancelDone = nil
-						if cc.alive && cc.doneGlyphSig.Peek() {
-							cc.doneGlyphSig.Set(false)
-						}
-					})
-				}
-				return
-			}
+		// Unrelated publications keep the original completion deadline.
+		rem := cc.core.DoneGlyphRemaining(now, 850*time.Millisecond)
+		show := rem > 0 && !next.instant
+		if changed || !show || !next.btnVis {
+			cc.cancelDoneTimer()
 		}
-		if cc.doneGlyphSig.Peek() {
-			cc.doneGlyphSig.Set(false)
+		if cc.doneGlyphSig.Peek() != show {
+			cc.doneGlyphSig.Set(show)
 		}
+		if show && next.btnVis && cc.cancelDone == nil {
+			cc.cancelDone = c.After(rem, func() {
+				cc.cancelDone = nil
+				if cc.alive {
+					cc.doneGlyphSig.Set(false)
+				}
+			})
+		}
+
 	})
 
 	return cc

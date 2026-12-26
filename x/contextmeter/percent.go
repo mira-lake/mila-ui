@@ -57,7 +57,7 @@ func contextPercentText(c *ui.Context, v ContextSnapshot, ratio float64, known b
 // adjusted on the returned native element to express local visual hierarchy.
 func ContextPercent(read func() ContextSnapshot) ui.Element {
 	c := ui.Current()
-	readSnap := snapshotReader(read)
+	readSnap := scalarReader(read)
 
 	root := ui.Box().Style(
 		s.FontWeight(s.Medium),

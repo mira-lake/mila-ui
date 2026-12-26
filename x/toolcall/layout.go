@@ -39,12 +39,27 @@ func makeRowPlanMemo(
 	readShowFailure func() bool,
 	failureText prop.Text,
 ) ui.Reader[*cardcore.RowPlan] {
+	// Match the environment used by textmeasure even on cache hits, when
+	// WidthIn cannot register those dependencies itself.
+	type measurementEnv struct {
+		zoom, fontSize float32
+		font           string
+	}
 	var (
-		cache cardcore.RowPlanCache
-		mt    textmeasure.Table
+		previous measurementEnv
+		cache    cardcore.RowPlanCache
+		mt       textmeasure.Table
 	)
 	return ui.NewMemoFunc(func() *cardcore.RowPlan {
 		tok := tokens.Get()
+		env := measurementEnv{zoom: c.Zoom()}
+		if th := c.Theme(); th != nil {
+			env.font, env.fontSize = th.Font, th.FontSize
+		}
+		if env != previous {
+			cache = cardcore.RowPlanCache{}
+			previous = env
+		}
 		key := cardcore.RowPlanKey{
 			AvailW:            availW(),
 			Font:              tok.Typography.UIFont,
