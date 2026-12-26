@@ -23,10 +23,10 @@ func FuzzDocumentAndQuote(f *testing.F) {
 			{ID: "p2", Heading: h2, Spans: []SpanSpec{{Text: s2}}},
 		}
 		valid := id != "" && rev != "" &&
-			h0 <= maxHeading && h2 <= maxHeading &&
+			h0 <= MaxHeading && h2 <= MaxHeading &&
 			!hasObj &&
 			utf8.ValidString(s1) && utf8.ValidString(s2) &&
-			len(s1) <= maxDocumentBytes && len(s2) <= maxDocumentBytes-len(s1)
+			len(s1) <= MaxDocumentBytes && len(s2) <= MaxDocumentBytes-len(s1)
 		doc, err := NewDocument(id, rev, specs)
 		if err != nil {
 			if valid {
@@ -235,7 +235,7 @@ func FuzzStateRunsAndSelection(f *testing.F) {
 			}
 			for pi := range doc.ParagraphCount() {
 				p := doc.Paragraph(pi)
-				runs := s.ParagraphRuns(pi)
+				runs := s.ParagraphRunsFor(s.document, pi)
 				var joined strings.Builder
 				prevEnd := 0
 				for _, run := range runs {
