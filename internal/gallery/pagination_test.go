@@ -208,6 +208,10 @@ func TestPaginationLoadMoreFormModesAndIdle(t *testing.T) {
 	assertStatus("Page 3 · 10 per page · 30 loaded · 30 total")
 	s.RestoreBrowserLocation("#components/Pagination-01")
 	tt.Frame()
+	if !tt.Animating() && tt.Timers() == 0 && tt.FrameRequested() {
+		// Mounted availability probes notify reactive subscribers once after first paint.
+		tt.Frame()
+	}
 	p, ok := tt.AccessByRole(ui.RoleButton, "Page 5")
 	if !ok || p.Current != ui.CurrentPage || tt.FrameRequested() {
 		t.Fatalf("return to PageNav did not restore the settled page: %+v", p)

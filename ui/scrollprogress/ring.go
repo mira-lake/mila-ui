@@ -5,8 +5,8 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -37,28 +37,13 @@ func Ring(o RingOptions) ui.Element {
 	tokens := theme.TokensOf()
 	reduced := motion.Reduced()
 	pace := motion.PaceOf(motion.CadenceInteractive)
-	winActive := c.WindowActive()
-	winHidden := c.WindowHidden()
 
-	type ringModel struct {
-		target     float32
-		scrollable bool
-		reduced    bool
-	}
-
-	modelMemo := ui.NewMemoFunc(func() *ringModel {
-		frac, scrollable := resolveSource(o.Scroll, o.Progress)
-		return &ringModel{
-			target:     frac,
-			scrollable: scrollable,
-			reduced:    reduced.Get(),
-		}
-	}, func(a, b *ringModel) bool { return *a == *b })
+	modelMemo := newProgressModelMemo(o.Scroll, o.Progress, reduced)
 
 	st := &springState{}
 	arrow := &scalarSpring{}
 	var root, canvas ui.Element
-	var pressed, seenInView bool
+	var pressed bool
 
 	if interactive {
 		root = ui.ButtonBase().Style(
@@ -78,7 +63,7 @@ func Ring(o RingOptions) ui.Element {
 			}),
 		).
 			Label(readLabel).
-			Value(func() string { return formatPercent(modelMemo.Get().target) })
+			Value(func() string { return formatPercent(modelMemo.get().target) })
 	} else {
 		root = ui.Box().Style(
 			s.Width(diameter),
@@ -89,16 +74,23 @@ func Ring(o RingOptions) ui.Element {
 			IgnoreInput(true).
 			Role(ui.RoleProgress).
 			Label(readLabel).
-			Range(0, 1, func() float64 { return float64(modelMemo.Get().target) }).
-			Value(func() string { return formatPercent(modelMemo.Get().target) })
+			Range(0, 1, func() float64 { return float64(modelMemo.get().target) }).
+			Value(func() string { return formatPercent(modelMemo.get().target) })
 	}
 
 	disabled := paintutil.EffectiveDisabled(root)
-	inView := root.InView(ui.InViewOptions{})
+	avail := overlay.TrackAvailability(root, disabled, nil)
 	alive := true
 	ui.OnCleanup(func() { alive = false })
 
 	var effectiveTokens ui.Reader[*theme.Tokens] = tokens
+	if observed := paintutil.ObserveTheme(root); observed != nil {
+		if sc, ok := observed.(paintutil.ScopedTokens); ok {
+			effectiveTokens = sc.WithPreferences(c)
+		} else {
+			effectiveTokens = observed
+		}
+	}
 
 	if interactive {
 		root.OnPress(func(down bool) {
@@ -108,7 +100,7 @@ func Ring(o RingOptions) ui.Element {
 			}
 		})
 		root.OnClick(func() {
-			if !alive || disabled.Peek() {
+			if !alive || !avail.Peek().CanAct() {
 				return
 			}
 			o.OnClick()
@@ -120,9 +112,8 @@ func Ring(o RingOptions) ui.Element {
 		if !interactive {
 			canvas.PassThrough(true).IgnoreInput(true)
 		}
-		paintutil.RepaintOnWindowState(canvas)
 
-		drawCanvas := func(p *ui.Painter, r ui.Rect, _ *theme.Tokens) {
+		canvas.Draw(func(p *ui.Painter, r ui.Rect) {
 			side := min(r.W, r.H)
 			radius := (side - stroke) / 2
 			if radius <= 0 || math.IsNaN(float64(side)) || math.IsInf(float64(side), 0) {
@@ -131,7 +122,7 @@ func Ring(o RingOptions) ui.Element {
 			cx, cy := r.X+r.W/2, r.Y+r.H/2
 			circle := ui.Rect{X: cx - side/2, Y: cy - side/2, W: side, H: side}
 
-			m := modelMemo.Peek()
+			m := modelMemo.peek()
 			disabledNow := p.Disabled()
 			paintActive := paintutil.PaintActive(c, r, p.Visible())
 			reducedNow := m.reduced || p.ReduceMotion()
@@ -156,7 +147,7 @@ func Ring(o RingOptions) ui.Element {
 				}
 			}
 
-			tok, _ := paintutil.LiveTokens(p, tokens.Peek(), nil, winActive.Peek())
+			tok, _ := paintutil.LiveTokens(p, effectiveTokens.Peek(), nil, !avail.Peek().Inactive)
 			t := p.Theme()
 
 			arcInk := tok.Text.Primary
@@ -205,78 +196,27 @@ func Ring(o RingOptions) ui.Element {
 					p.Icon(icons.ArrowUp(), arrowRect, theme.ScaleAlpha(arcInk, arrowAlpha*0.9))
 				}
 			}
-		}
-
-		if observed := paintutil.ObserveThemeOn(canvas, drawCanvas); observed != nil {
-			if sc, ok := observed.(paintutil.ScopedTokens); ok {
-				effectiveTokens = sc.WithPreferences(c)
-			} else {
-				effectiveTokens = observed
-			}
-		}
+		})
 	})
 
 	if interactive {
 		paintutil.BindFocusRing(root, effectiveTokens, nil)
 	}
 
-	type ringWatchKey struct {
-		model     *ringModel
-		disabled  bool
-		tokStamp  uint64
-		winActive bool
-		winHidden bool
-		inView    bool
-		pace      motion.FramePace
-	}
-
-	watchInit := false
-	dirtyWhileOffscreen := false
-	readers.WatchAny(func() any {
-		return ringWatchKey{
-			model:     modelMemo.Get(),
-			disabled:  disabled.Get(),
-			tokStamp:  paintutil.TokenStamp(effectiveTokens.Get()),
-			winActive: winActive.Get(),
-			winHidden: winHidden.Get(),
-			inView:    inView.Get(),
-			pace:      pace.Get(),
-		}
-	}, func(rawNext, rawPrev any) {
-		if !alive {
-			return
-		}
-		next := rawNext.(ringWatchKey)
-		if next.inView {
-			seenInView = true
-		}
-		offscreen := seenInView && !next.inView
-		snap := next.model.reduced || o.NoSpring || c.Instant() || next.winHidden || !next.winActive || next.disabled || !next.model.scrollable || offscreen
-		st.requestSnap(snap)
-		if !watchInit {
-			watchInit = true
-			return
-		}
-		prev := rawPrev.(ringWatchKey)
-
-		changedVisual := next.model != prev.model ||
-			next.disabled != prev.disabled ||
-			next.tokStamp != prev.tokStamp ||
-			next.winActive != prev.winActive ||
-			next.pace != prev.pace ||
-			(!next.winHidden && prev.winHidden)
-		visible := !next.winHidden && (!seenInView || next.inView)
-		if !visible {
-			if changedVisual {
-				dirtyWhileOffscreen = true
-			}
-			return
-		}
-		if (changedVisual || dirtyWhileOffscreen) && canvas.Valid() {
-			dirtyWhileOffscreen = false
-			canvas.Repaint()
-		}
-	})
+	tokStampMemo := newTokenStampMemo(effectiveTokens)
+	watchProgressSurface(
+		c,
+		&alive,
+		&canvas,
+		modelMemo,
+		tokStampMemo,
+		avail,
+		pace,
+		st,
+		o.NoSpring,
+		nil,
+		nil,
+	)
 
 	return root
 }

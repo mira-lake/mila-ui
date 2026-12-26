@@ -1,12 +1,11 @@
 package segmented
 
 import (
-	"slices"
-
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceinput"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -20,7 +19,9 @@ import (
 // Width pins this segment's horizontal width in DIPs when positive on a
 // non-Block horizontal track. Overlong labels clip to a single line with an
 // ellipsis and expose the full label as a tooltip so dynamic label updates
-// never resize or shift neighboring segments.
+// never resize or shift neighboring segments. Menu segments enforce a minimum
+// interactive fixed width covering their leading padding and dropdown chevron
+// (clamped to the parent width in narrower containers).
 //
 // MenuOpen, paired with RenderMenu, embeds a borderless integrated dropdown
 // chevron inside the segment without a divider line. Clicking an unselected
@@ -94,6 +95,9 @@ func (tbl *optionLookup) lookup(id string) (SegmentOption, int, bool) {
 	return tbl.list[idx], idx, true
 }
 
+// optionLookupEqual compares only comparable option metadata so equivalent
+// publications with non-nil RenderMenu closures do not invalidate layout,
+// styles, or in-flight selection motion.
 func optionLookupEqual(a, b *optionLookup) bool {
 	if a == nil || b == nil {
 		return a == b
@@ -110,14 +114,63 @@ func optionLookupEqual(a, b *optionLookup) bool {
 			a.list[i].Width != b.list[i].Width ||
 			a.list[i].MenuOpen != b.list[i].MenuOpen ||
 			a.list[i].MenuLabel != b.list[i].MenuLabel ||
-			(a.list[i].RenderMenu == nil) != (b.list[i].RenderMenu == nil) {
-			return false
-		}
-		if a.list[i].RenderMenu != nil {
+			a.list[i].hasMenu() != b.list[i].hasMenu() {
 			return false
 		}
 	}
 	return true
+}
+
+type segState struct {
+	raw        []SegmentOption
+	rawVer     *ui.Memo[uint64]
+	optGen     uint64
+	curTable   *optionLookup
+	tableVer   *ui.Memo[uint64]
+	curStyle   *segmentedMeasureStyle
+	styleVer   *ui.Memo[uint64]
+	curInput   *measureInput
+	curMetrics *segmentedMetrics
+	lastStyle  *segmentedMeasureStyle
+	metricsVer *ui.Memo[uint64]
+	curPlan    *segmentedLayoutPlan
+	planVer    *ui.Memo[uint64]
+}
+
+func (st *segState) table() *optionLookup {
+	st.tableVer.Get()
+	return st.curTable
+}
+
+func (st *segState) peekTable() *optionLookup {
+	st.tableVer.Peek()
+	return st.curTable
+}
+
+func (st *segState) order() []string {
+	return st.table().order
+}
+
+func (st *segState) style() *segmentedMeasureStyle {
+	st.styleVer.Get()
+	return st.curStyle
+}
+
+func (st *segState) plan() *segmentedLayoutPlan {
+	st.planVer.Get()
+	return st.curPlan
+}
+
+func (st *segState) renderMenuOf(id string) func(*ui.MenuParts) {
+	for _, opt := range st.raw {
+		if opt.ID == id {
+			if opt.hasMenu() {
+				return opt.RenderMenu
+			}
+			return nil
+		}
+	}
+	return nil
 }
 
 // Segmented selects an original ID using native radio primitives. Pass a
@@ -177,20 +230,25 @@ func mountSegmented(selection segmentSelection, options readers.List[SegmentOpti
 	writable := selection.set != nil
 	reducedReader := motion.Reduced()
 
-	var optGen uint64
-	optTable := readers.MemoFunc(func() *optionLookup {
-		list := options.Static
+	st := &segState{}
+	st.rawVer = readers.VersionMemo(func() bool {
 		if options.Live != nil {
-			list = options.Live()
+			st.raw = options.Live()
+		} else {
+			st.raw = options.Static
 		}
-		optGen++
-		return buildOptionTable(list, optGen)
-	}, optionLookupEqual)
-
-	optionOrder := readers.MemoFunc(func() []string { return optTable.Get().order }, slices.Equal)
-	measureInputMemo := readers.MemoFunc(func() *measureInput {
-		return buildMeasureInput(optTable.Get().list, o.Vertical, o.Block)
-	}, measureInputEqual)
+		return true
+	})
+	st.tableVer = readers.VersionMemo(func() bool {
+		st.rawVer.Get()
+		next := buildOptionTable(st.raw, st.optGen+1)
+		if st.curTable != nil && optionLookupEqual(st.curTable, next) {
+			return false
+		}
+		st.optGen++
+		st.curTable = next
+		return true
+	})
 
 	group := ui.Column().
 		Role(ui.RoleRadioGroup).
@@ -206,9 +264,9 @@ func mountSegmented(selection segmentSelection, options readers.List[SegmentOpti
 	group.FocusGroup(ori).Orientation(ori)
 
 	dirReader := mount.WatchDirection(c, group)
-	inView := group.InView(ui.InViewOptions{})
-	groupDisabled := observeDisabled(group)
+	avail := overlay.TrackAvailability(group, observeDisabled(group), nil)
 	tokens := paintutil.ObserveTheme(group)
+	tokStamp := ui.NewMemo(func() uint64 { return paintutil.TokenStamp(tokens.Get()) })
 
 	borderOverlay := attachOverlayCanvas(group, tokens, func(p *ui.Painter, r ui.Rect, tok *theme.Tokens) {
 		if tok.Selection.Outline.A == 0 {
@@ -240,16 +298,15 @@ func mountSegmented(selection segmentSelection, options readers.List[SegmentOpti
 	group.Style(groupAttrs...)
 
 	if borderOverlay.Valid() {
-		readers.WatchUint64(func() uint64 {
-			return paintutil.TokenStamp(tokens.Get())
-		}, func(next, prev uint64) {
+		readers.WatchUint64(tokStamp.Get, func(next, prev uint64) {
 			if prev != 0 && next != prev && borderOverlay.Valid() {
 				borderOverlay.Repaint()
 			}
 		})
 	}
 
-	measureStyleMemo := readers.MemoFunc(func() *segmentedMeasureStyle {
+	var styleGen uint64
+	st.styleVer = ui.NewMemo(func() uint64 {
 		tok := tokens.Get()
 		padding, fontSize := segmentedItemMetrics(*tok, o.Size)
 		family := ""
@@ -259,7 +316,7 @@ func mountSegmented(selection segmentSelection, options readers.List[SegmentOpti
 		if family == "" && tok.Native != nil {
 			family = tok.Native.Font
 		}
-		return &segmentedMeasureStyle{
+		next := &segmentedMeasureStyle{
 			font: segmentedFontKey{
 				family: family,
 				size:   fontSize,
@@ -267,16 +324,30 @@ func mountSegmented(selection segmentSelection, options readers.List[SegmentOpti
 			},
 			size:     o.Size,
 			padding:  padding,
+			padY:     segmentedItemPadY(o.Size),
 			iconSize: o.Size.IconSize(),
 			iconOnly: o.IconOnly,
 			vertical: o.Vertical,
 			block:    o.Block,
 		}
-	}, segmentedMeasureStyleEqual)
+		if st.curStyle == nil || !segmentedMeasureStyleEqual(st.curStyle, next) {
+			st.curStyle = next
+			styleGen++
+		}
+		return styleGen
+	})
 
-	metricsMemo := readers.MemoFunc(func() *segmentedMetrics {
-		return computeSegmentedMetrics(c, measureStyleMemo.Get(), measureInputMemo.Get())
-	}, func(a, b *segmentedMetrics) bool { return a == b })
+	st.metricsVer = readers.VersionMemo(func() bool {
+		ms := st.style()
+		nextIn := buildMeasureInput(st.table().list, ms)
+		if st.curMetrics != nil && ms == st.lastStyle && measureInputEqual(st.curInput, nextIn) {
+			return false
+		}
+		st.curInput = nextIn
+		st.lastStyle = ms
+		st.curMetrics = computeSegmentedMetrics(c, ms, nextIn)
+		return true
+	})
 
 	planOpts := segmentedPlanOptions{
 		size:     o.Size,
@@ -286,30 +357,40 @@ func mountSegmented(selection segmentSelection, options readers.List[SegmentOpti
 		iconOnly: o.IconOnly,
 	}
 	groupSize := group.Size()
-	layoutPlanMemo := readers.MemoFunc(func() *segmentedLayoutPlan {
+	st.planVer = readers.VersionMemo(func() bool {
 		gw := groupSize.Get().Width
 		availW := float32(0)
 		if gw > 0 {
 			availW = max(0, gw-2*theme.SpaceMicro)
 		}
-		return metricsMemo.Get().plan(availW, planOpts)
-	}, segmentedLayoutPlanEqual)
+		st.metricsVer.Get()
+		next := st.curMetrics.plan(availW, planOpts)
+		if st.curPlan != nil && segmentedLayoutPlanEqual(st.curPlan, next) {
+			return false
+		}
+		st.curPlan = next
+		return true
+	})
 
 	slots := make(map[string]ui.Element)
 	radios := make(map[string]ui.Element)
 	motionState := newThumbMotion(group, slots)
 
+	var pressCancelGen uint64
 	stillReader := ui.NewMemo(func() bool {
-		return reducedReader.Get() ||
-			!writable ||
-			groupDisabled.Get() ||
-			c.WindowHidden().Get() ||
-			!c.WindowActive().Get() ||
-			!inView.Get()
+		a := avail.Get()
+		if a.Hidden {
+			pressCancelGen++
+		}
+		return reducedReader.Get() || !writable || !a.CanAnimate()
 	})
 
 	group.OnKey(func(k ui.KeyEvent) bool {
-		return handleSegmentedKey(k, o, selection, optTable, radios, dirReader, groupDisabled)
+		handled := handleSegmentedKey(k, o, selection, st, radios, dirReader, avail)
+		if handled {
+			pressCancelGen++
+		}
+		return handled
 	})
 
 	thumbDimmed := ui.NewMemo(func() bool {
@@ -317,22 +398,21 @@ func mountSegmented(selection segmentSelection, options readers.List[SegmentOpti
 			return true
 		}
 		id := selection.read()
-		if opt, _, ok := optTable.Get().lookup(id); ok && opt.Disabled {
+		if opt, _, ok := st.table().lookup(id); ok && opt.Disabled {
 			return true
 		}
 		return false
 	})
 
 	optCtx := &optionContext{
-		c:             c,
-		o:             o,
-		selection:     selection,
-		optTable:      optTable,
-		measureStyle:  measureStyleMemo,
-		layoutPlan:    layoutPlanMemo,
-		tokens:        tokens,
-		dir:           dirReader,
-		groupDisabled: groupDisabled,
+		c:              c,
+		o:              o,
+		selection:      selection,
+		state:          st,
+		tokens:         tokens,
+		tokStamp:       tokStamp,
+		avail:          avail,
+		pressCancelGen: &pressCancelGen,
 	}
 
 	group.Children(func() {
@@ -353,7 +433,7 @@ func mountSegmented(selection segmentSelection, options readers.List[SegmentOpti
 
 		choices := ui.Row()
 		dirAttr := s.Direction(s.Horizontal)
-		wrapAttr := s.Wrap(func() bool { return layoutPlanMemo.Get().wrap })
+		wrapAttr := s.Wrap(func() bool { return st.plan().wrap })
 		if o.Vertical {
 			dirAttr = s.Direction(s.Vertical)
 			wrapAttr = s.Wrap(false)
@@ -368,9 +448,9 @@ func mountSegmented(selection segmentSelection, options readers.List[SegmentOpti
 		)
 
 		choices.Children(func() {
-			mount.ForStrings(optionOrder.Get, func(id string) {
+			mount.ForStrings(func() []string { return st.order() }, func(id string) {
 				mount.KeyedAny(func() any {
-					opt, _, ok := optTable.Get().lookup(id)
+					opt, _, ok := st.table().lookup(id)
 					if !ok || !opt.hasMenu() {
 						return (*ui.Signal[bool])(nil)
 					}
@@ -378,15 +458,15 @@ func mountSegmented(selection segmentSelection, options readers.List[SegmentOpti
 				}, func(key any) {
 					menuOpen, _ := key.(*ui.Signal[bool])
 					readOpt := func() SegmentOption {
-						opt, _, _ := optTable.Get().lookup(id)
+						opt, _, _ := st.table().lookup(id)
 						return opt
 					}
 					readMinWidth := func() float32 {
-						_, idx, ok := optTable.Get().lookup(id)
+						_, idx, ok := st.table().lookup(id)
 						if !ok {
 							return 0
 						}
-						plan := layoutPlanMemo.Get()
+						plan := st.plan()
 						if idx >= 0 && idx < len(plan.minWidths) {
 							return plan.minWidths[idx]
 						}
@@ -415,7 +495,7 @@ func mountSegmented(selection segmentSelection, options readers.List[SegmentOpti
 		})
 	})
 
-	motionState.watch(c, selection, stillReader, groupDisabled, groupSize, tokens, thumbDimmed, optTable, inView)
+	motionState.watch(selection, stillReader, groupSize, tokStamp, thumbDimmed, st, avail)
 	return group
 }
 
@@ -425,15 +505,15 @@ func handleSegmentedKey(
 	k ui.KeyEvent,
 	o Options,
 	selection segmentSelection,
-	optTable ui.Reader[*optionLookup],
+	st *segState,
 	radios map[string]ui.Element,
 	dirReader ui.Reader[ui.Direction],
-	groupDisabled ui.Reader[bool],
+	avail *overlay.AvailabilityGate,
 ) bool {
-	if k.Mods != 0 || selection.set == nil || groupDisabled.Peek() {
+	if k.Mods != 0 || selection.set == nil || avail.Peek().Disabled {
 		return false
 	}
-	tbl := optTable.Peek()
+	tbl := st.peekTable()
 	n := len(tbl.list)
 	if n == 0 {
 		return false
