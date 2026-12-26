@@ -99,9 +99,19 @@ func TestUsageBorderMonochromeGapHoverAndFocusAcrossAppearances(t *testing.T) {
 			topY := int(card.Y)
 			botY := int(card.Y + card.H - 1)
 
+			checkContrast := func(state string, arc, track color.RGBA) {
+				t.Helper()
+				ratio := theme.ContrastRatio(s.RGB(arc.R, arc.G, arc.B), s.RGB(track.R, track.G, track.B))
+				t.Logf("%s arc %v vs track %v = %.2f:1", state, arc, track, ratio)
+				if ratio < theme.ContrastNonText {
+					t.Errorf("%s arc %v vs track %v contrast = %.2f:1, want at least %.1f:1", state, arc, track, ratio, theme.ContrastNonText)
+				}
+			}
+
 			// At 75%, the depleted top-left segment stays quieter than the lit bottom arc.
 			restGapCR, restGapPx := sampleMaxEdgeContrast(tt.Image(), tok.Surface.Canvas, gapX0, topY-1, gapX1, topY+2)
 			restLitCR, restLitPx := sampleMaxEdgeContrast(tt.Image(), tok.Surface.Canvas, litX0, botY-2, litX1, botY+1)
+			checkContrast("rest", restLitPx, restGapPx)
 			if restLitCR <= restGapCR*1.12 {
 				t.Fatalf("at 75%% rest, lit bottom edge contrast %.2f (%v) did not exceed depleted top-left gap %.2f (%v)",
 					restLitCR, restLitPx, restGapCR, restGapPx)
@@ -117,6 +127,8 @@ func TestUsageBorderMonochromeGapHoverAndFocusAcrossAppearances(t *testing.T) {
 			tt.MoveTo(ui.Point{X: card.X + card.W - 20, Y: card.Y + card.H/2})
 			tt.Frame()
 			hoverLitCR, hoverLitPx := sampleMaxEdgeContrast(tt.Image(), tok.Surface.Canvas, litX0, botY-2, litX1, botY+1)
+			_, hoverGapPx := sampleMaxEdgeContrast(tt.Image(), tok.Surface.Canvas, gapX0, topY-1, gapX1, topY+2)
+			checkContrast("hover", hoverLitPx, hoverGapPx)
 			if hoverLitCR <= restLitCR {
 				t.Fatalf("hovered lit edge contrast %.2f (%v) did not lift above rest %.2f (%v)",
 					hoverLitCR, hoverLitPx, restLitCR, restLitPx)
@@ -128,6 +140,7 @@ func TestUsageBorderMonochromeGapHoverAndFocusAcrossAppearances(t *testing.T) {
 			tt.Frame()
 			focusGapCR, focusGapPx := sampleMaxEdgeContrast(tt.Image(), tok.Surface.Canvas, gapX0, topY-1, gapX1, topY+2)
 			focusLitCR, focusLitPx := sampleMaxEdgeContrast(tt.Image(), tok.Surface.Canvas, litX0, botY-2, litX1, botY+1)
+			checkContrast("focus", focusLitPx, focusGapPx)
 			if focusLitCR <= hoverLitCR {
 				t.Fatalf("focused lit edge contrast %.2f (%v) did not lift above hover %.2f (%v)",
 					focusLitCR, focusLitPx, hoverLitCR, hoverLitPx)

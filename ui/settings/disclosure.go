@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -87,7 +88,7 @@ func renderDisclosureRow(surface SectionSurface, nested bool, expanded *ui.Signa
 	hostDisabled := observeHostDisabled(root)
 	direction := mount.WatchDirection(c, root)
 
-	progress := bindDisclosureMotion(c, root, openSig, hostDisabled, reduced)
+	progress := bindDisclosureMotion(root, openSig, hostDisabled, reduced)
 	pv, phStart, phEnd := rowPadding(surface, nested)
 
 	var trigger, clip ui.Element
@@ -156,22 +157,17 @@ type disclosureLayout struct {
 }
 
 func bindDisclosureMotion(
-	c *ui.Context,
 	root ui.Element,
 	openSig *ui.Signal[bool],
 	hostDisabled *settingsDisabled,
 	reduced ui.Reader[bool],
 ) *ui.Animated {
-	rootInView := root.InView(ui.InViewOptions{})
-	winHidden := c.WindowHidden()
-	winActive := c.WindowActive()
+	gate := overlay.TrackAvailability(root, nil, nil)
 	canAnim := func() bool {
 		dis := hostDisabled.Get()
 		red := reduced.Get()
-		hid := winHidden.Get()
-		act := winActive.Get()
-		vis := rootInView.Get()
-		return !dis && !red && !hid && act && vis
+		a := gate.Get()
+		return !dis && !red && !a.Hidden && !a.Inactive && a.InView
 	}
 
 	initTarget := float32(0)
@@ -193,7 +189,8 @@ func bindDisclosureMotion(
 			paintutil.Snap(progress, target)
 			return
 		}
-		animNow := !hostDisabled.Peek() && !reduced.Peek() && !winHidden.Peek() && winActive.Peek() && rootInView.Peek()
+		a := gate.Peek()
+		animNow := !hostDisabled.Peek() && !reduced.Peek() && !a.Hidden && !a.Inactive && a.InView
 		if animNow {
 			progress.Set(target)
 		} else {

@@ -2,27 +2,24 @@ package gallery
 
 import (
 	"fmt"
-	"strconv"
 	"strings"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/catalogref"
+	nativechart "github.com/egoist/mygo/ui/chart"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/backdrop"
 	"github.com/mira-lake/mila-ui/ui/button"
-	"github.com/mira-lake/mila-ui/ui/checkbox"
+	"github.com/mira-lake/mila-ui/ui/chart"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/codeeditor"
 	"github.com/mira-lake/mila-ui/ui/compare"
-	"github.com/mira-lake/mila-ui/ui/descriptions"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/input"
-	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/surface"
-	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/ui/toggle"
 )
 
 const (
@@ -33,12 +30,12 @@ const (
 )
 
 var homeFeaturedCodes = [...]string{
-	"Button-13",
+	"Table-03",
+	"BarChart-04",
+	"Composer-01",
 	"Compare-01",
-	"ActivityTerrain-01",
 	"CodeEditor-01",
-	"Composer-07",
-	"QuotaPool-01",
+	"PieChart-03",
 }
 
 func homeLayoutMeasure(available float32) (outer, content, pad float32) {
@@ -140,33 +137,12 @@ func (s *State) homeHeroSection(size ui.Reader[ui.Size], tok ui.Reader[*theme.To
 	}).Style(style.Width(style.Fill))
 }
 
-// homeCompareSection presents the drag-to-compare live appearance stage
-// followed by a single row of runtime-computed catalog metrics.
 func (s *State) homeCompareSection(narrow func() bool, tok ui.Reader[*theme.Tokens]) {
 	pair := ui.NewSignal("light")
 	pos := ui.NewSignal(.5)
-	title := ui.NewSignal("Mila UI")
-	packages := []string{"ui/button", "ui/input", "ui/table", "x/composer"}
-	tags := []struct {
-		label string
-		tone  tag.Tone
-	}{
-		{"Button", tag.Brand},
-		{"Input", tag.Success},
-		{"Table", tag.Warning},
-		{"Composer", tag.Processing},
-	}
-	selected := []*ui.Signal[bool]{ui.NewSignal(true), ui.NewSignal(true), ui.NewSignal(false), ui.NewSignal(true)}
-	manifest := func() string {
-		var lines []string
-		for i, p := range packages {
-			if selected[i].Get() {
-				lines = append(lines, "github.com/mira-lake/mila-ui/"+p)
-			}
-		}
-		return strings.Join(lines, "\n")
-	}
-
+	period := ui.NewSignal("all")
+	points := ui.NewSignal(true)
+	var before, after chart.AreaChartState
 	light := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
 	dark := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
 	black := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
@@ -189,67 +165,25 @@ func (s *State) homeCompareSection(narrow func() bool, tok ui.Reader[*theme.Toke
 				ui.Column().Style(
 					style.Width(style.Fill), style.Height(style.Fill),
 					style.Background(func() style.Color { return t.Get().Surface.Canvas }),
-					style.Align(style.Center), style.Justify(style.Center),
+					style.Justify(style.Center),
 					style.Dynamic(func() style.Attr {
 						if narrow() {
-							return style.Padding(44, 0, 12, 0)
+							return style.Padding(40, 16, 8, 16)
 						}
-						return style.Attr{}
+						return style.Padding(44, 40, 12, 40)
 					}),
 				).Children(func() {
-					surface.Card(surface.CardMedia).Style(
-						style.Dynamic(func() style.Attr {
-							if narrow() {
-								return style.Of(style.Width(style.Percent(88)), style.Gap(4))
-							}
-							return style.Of(style.Width(style.Percent(78)), style.Gap(8))
-						}),
-						style.MaxWidth(880),
-					).Children(func() {
-						ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(12)).Children(func() {
-							input.Input(title, input.Options{
-								Label: browserLabel("homeProject"),
-								Icon:  icons.Boxes,
-							}).Style(style.Width(style.Percent(42)))
-							ui.Spacer()
-							button.CopyButton(browserLabel("homeCopy"), manifest, button.CopyButtonOptions{
-								Style: button.Style{Variant: button.Primary, Size: button.Small},
-							}).Style(style.MinWidth(148), style.NoShrink(true)).Disabled(func() bool { return manifest() == "" })
-						})
-						for i, p := range packages {
-							idx, pkg := i, p
-							modKey, _ := lookupBrowserModule(strings.Split(pkg, "/")[1])
-							rowTag := tags[idx]
-							ui.Row().Key(pkg).Style(
-								style.Gap(10),
-								style.Height(func() float32 {
-									if narrow() {
-										return 32
-									}
-									return 44
-								}),
-								style.Align(style.Center),
-								style.BorderWidth(1, 0, 0, 0),
-								paintutil.BorderHairline(t),
-							).Children(func() {
-								checkbox.Checkbox(selected[idx], checkbox.Options{Label: prop.Str(pkg)}).Style(style.Width(148))
-								ui.Text(browserLabel("exampleCount", map[string]any{"count": len(browserModuleEntries(modKey))})).Style(paintutil.SecondaryCaption(t))
-								ui.Spacer()
-								tag.Tag(rowTag.label, tag.Options{
-									Variant: tag.Subtle,
-									Tone:    func() tag.Tone { return rowTag.tone },
-								}).Style(style.NoShrink(true))
-								button.IconButton(browserLabel("shellOpen"), icons.ArrowUpRight(), button.Style{
-									Variant: button.Quiet, Size: button.Small,
-								}).OnClick(func() { s.showAllVariants(modKey) })
-							})
-						}
-					})
+					if leading {
+						homeActivity(period, points, &before, &after, narrow)
+					} else {
+						homeActivity(period, points, &after, &before, narrow)
+					}
 				})
 			}).Style(style.Width(style.Fill), style.Height(style.Fill))
 		}
 	}
 
+	// Fixed appearance names across translations.
 	sideLabel := func(leading bool) func() string {
 		return func() string {
 			key := "shellDark"
@@ -268,6 +202,7 @@ func (s *State) homeCompareSection(narrow func() bool, tok ui.Reader[*theme.Toke
 			ui.Text(browserLabel("homeDrag")).Style(theme.TextRoleStyle(theme.TextSubheading), paintutil.PrimaryText(tok))
 			segmented.Segmented(pair, func() []segmented.SegmentOption {
 				loc := s.currentLocale()
+				// Fixed appearance names across translations.
 				return []segmented.SegmentOption{
 					{ID: "light", Label: galleryText(loc, "homePairLight"), Icon: icons.Sun()},
 					{ID: "black", Label: galleryText(loc, "homePairBlack"), Icon: icons.Eclipse()},
@@ -295,26 +230,73 @@ func (s *State) homeCompareSection(narrow func() bool, tok ui.Reader[*theme.Toke
 				AfterLabel:  sideLabel(false),
 			}, pane(true), pane(false)).Key("theme-compare").Style(style.Width(style.Fill), style.Height(style.Fill))
 		})
+	})
+}
 
-		// Runtime-computed catalog statistics directly beneath the comparison stage.
-		ui.Row().Key("home-stats-row").Style(
-			style.Width(style.Fill), style.Justify(style.SpaceAround), style.Align(style.Center),
-			style.Wrap(true), style.Gap(20), style.Padding(8, 0),
-		).Children(func() {
-			for _, stat := range []struct {
-				key string
-				n   int
-			}{
-				{"homeStatPackages", galleryPackageCount()},
-				{"homeStatModules", len(catalogModules)},
-				{"homeStatForms", PageCount()},
-				{"homeStatGuides", len(catalogref.CanonicalGuidePackages)},
-			} {
-				descriptions.Statistic(strconv.Itoa(stat.n), descriptions.StatisticOptions{
-					Label:       browserLabel(stat.key),
-					InlineLabel: true,
-				}).Key(stat.key)
+// homeActivity shows the same inspection point on both sides of the divider.
+func homeActivity(period *ui.Signal[string], points *ui.Signal[bool], plot, peer *chart.AreaChartState, narrow func() bool) {
+	t := theme.TokensOf()
+	c := ui.Current()
+	type series struct {
+		label, period string
+		ink           style.Color
+	}
+	requests := browserLabel("homeRequests")
+	readers.WatchAny(func() any {
+		return series{requests(), period.Get(), t.Get().Selection.ControlFill}
+	}, func(value, _ any) {
+		next := value.(series)
+		values := []float64{51, 33, 28, 46, 32, 54, 45, 63, 38, 52, 84, 61, 76, 70}
+		if next.period == "week" {
+			values = values[len(values)-7:]
+		}
+		data := chart.AreaChartSnapshot{Series: []chart.AreaChartSeries{{
+			ID: "requests", Label: next.label, Values: values, Color: next.ink,
+		}}}
+		for i := range values {
+			label := fmt.Sprintf("11/%02d", 15-len(values)+i)
+			data.Points = append(data.Points, chart.AreaChartPoint{ID: label, Label: label, X: float64(i)})
+		}
+		if err := plot.Replace(data); err != nil {
+			panic(err)
+		}
+		plot.Inspect("11/13")
+	})
+	surface.Card(surface.CardMedia).Style(style.Width(style.Fill), style.Gap(theme.SpaceGroup)).Children(func() {
+		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Wrap(true), style.Gap(12)).Children(func() {
+			ui.Text(requests).Style(theme.TextRoleStyle(theme.TextHeading), paintutil.PrimaryText(t))
+			segmented.Segmented(period, func() []segmented.SegmentOption {
+				return []segmented.SegmentOption{
+					{ID: "week", Label: galleryText(c.Locale(), "homeWeek")},
+					{ID: "all", Label: galleryText(c.Locale(), "homePeriod")},
+				}
+			}, segmented.Options{Label: browserLabel("homeRange"), Size: button.Small})
+			ui.Spacer()
+			ui.Text(browserLabel("homePoints")).Style(paintutil.SecondaryCaption(t))
+			toggle.Switch(points, toggle.SwitchOptions{Label: browserLabel("homePoints")})
+		})
+		ui.DynamicOn(func() uint8 {
+			var flags uint8
+			if narrow() {
+				flags |= 1
 			}
+			if points.Get() {
+				flags |= 2
+			}
+			return flags
+		}, func(flags uint8) {
+			height := float32(204)
+			if flags&1 != 0 {
+				height = 144
+			}
+			chart.AreaChart(plot, chart.AreaChartOptions{
+				Gradient: true,
+				LineChartOptions: chart.LineChartOptions{
+					Height: height, HideLegend: true, ShowPoints: flags&2 != 0,
+					Curve:     nativechart.CurveMonotone,
+					OnInspect: func(id string) { peer.Inspect(id) },
+				},
+			})
 		})
 	})
 }
@@ -359,15 +341,7 @@ func (s *State) homePartitionsSection() {
 								theme.TextRoleStyle(theme.TextSubheading), paintutil.PrimaryText(tok), style.SingleLine(true),
 							)
 						})
-						tag.Tag(func() string {
-							return galleryText(s.currentLocale(), "homePartitionCount", map[string]any{
-								"forms": formCount,
-							})
-						}, tag.Options{
-							Tone:    func() tag.Tone { return tag.Neutral },
-							Variant: tag.Subtle,
-							Size:    tag.Micro,
-						}).Style(style.NoShrink(true))
+						ui.Text(browserLabel("homePartitionCount", map[string]any{"forms": formCount})).Style(paintutil.SecondaryCaption(tok), style.NoShrink(true))
 					})
 
 					if meta.descKey != "" {
@@ -381,7 +355,7 @@ func (s *State) homePartitionsSection() {
 							button.Button(func() string {
 								return fmt.Sprintf("%s (%d)", navigationText(s.currentLocale(), group), groupForms)
 							}, button.Options{
-								Style: button.Style{Variant: button.Neutral, Size: button.Compact},
+								Style: button.Style{Variant: button.Quiet, Size: button.Compact},
 							}).Key("home-group-" + group).OnClick(func() {
 								s.navigateBrowser(-1, group, true)
 							})
@@ -421,9 +395,9 @@ func (s *State) homeFeaturedSection(size ui.Reader[ui.Size]) {
 		cardWidth := func() float32 {
 			_, content, _ := homeLayoutMeasure(size.Get().Width)
 			cols := 3
-			if content < 660 {
+			if content < 780 {
 				cols = 1
-			} else if content < 1000 {
+			} else if content < 1184 {
 				cols = 2
 			}
 			return max(240, (content-float32(cols-1)*16)/float32(cols))
@@ -456,40 +430,18 @@ func (s *State) homeFeaturedCard(e CatalogEntry, cardWidth func() float32) {
 	locale := c.Locale
 	open := func() { s.browserNavigate(e.Index, "~") }
 
-	card := ui.Column().Key("home-feat-"+e.Code).Style(
-		style.Width(cardWidth), style.Overflow(style.Clip), style.BorderWidth(theme.BorderWidthBase),
-		theme.Style(func(t *theme.Tokens) style.Attr {
-			bg := browserCatalogSurface(*t)
-			hover := browserCatalogHoverSurface(*t)
-			if t.Traits.StrokeElevation {
-				hover = bg
-			}
-			return style.Of(
-				style.Radius(t.Radius.Panel),
-				style.Background(bg),
-				style.BorderColor(browserCatalogBorder(*t)),
-				style.Hover(style.BorderColor(browserCatalogHoverBorder(*t)), style.Background(hover)),
-			)
-		}),
-	)
-
-	card.Children(func() {
+	surface.Card(surface.CardMedia).Key("home-feat-"+e.Code).Style(
+		style.Width(cardWidth), style.Padding(0), style.Gap(0), style.Overflow(style.Clip),
+	).Children(func() {
 		ui.Column().Key("preview").Style(
-			style.Width(style.Fill), style.Height(184), style.Overflow(style.Clip),
-			style.Padding(catalogPreviewInset), style.Align(style.Center), style.Justify(style.Center),
+			style.Width(style.Fill), style.Height(216), style.Overflow(style.Clip),
+			style.Padding(catalogPreviewInset, 8), style.Align(style.Center), style.Justify(style.Center),
 			style.BorderWidth(0, 0, 1, 0), paintutil.BorderHairline(tok),
 		).Children(func() {
 			s.homeRenderPreview(e)
 		})
 
 		ui.Column().Style(style.Width(style.Fill), style.Grow(1), style.Padding(12, 16, 14, 16), style.Gap(4)).Children(func() {
-			if part, ok := catalogPartitionForGroup(navigationGroup(e)); ok {
-				tag.Tag(func() string { return navigationText(locale(), part.name) }, tag.Options{
-					Tone:    func() tag.Tone { return tag.Neutral },
-					Variant: tag.Subtle,
-					Size:    tag.Micro,
-				}).Style(style.AlignSelf(style.Start))
-			}
 			name := func() string {
 				language := locale()
 				if language == "en" || strings.HasPrefix(language, "en-") {
@@ -498,48 +450,48 @@ func (s *State) homeFeaturedCard(e CatalogEntry, cardWidth func() float32) {
 				return sidebarLabel(language, e)
 			}
 			button.Button(name, button.Options{
-				Style: button.Style{Variant: button.Quiet, Size: button.Small},
+				EndIcon: icons.ArrowRight,
+				Style:   button.Style{Variant: button.Quiet, Size: button.Small},
 			}).Key("home-feat-open-"+e.Code).Style(
 				style.Width(style.Fill), style.MinWidth(0), style.Justify(style.Start),
 				style.Padding(0), style.Height(26),
 				theme.TextRoleStyle(theme.TextSubheading), paintutil.PrimaryText(tok),
 			).OnClick(open)
 
-			ui.Text(e.EnglishName).Hidden(func() bool { return strings.HasPrefix(locale(), "en") }).Style(
-				theme.TextRoleStyle(theme.TextCaption), paintutil.SecondaryText(tok),
-			).Selectable()
 			ui.Text(func() string { return catalogSummary(locale(), e) }).Style(
 				theme.TextRoleStyle(theme.TextLabel), style.LineHeight(1.4), paintutil.SecondaryText(tok),
 			)
-			ui.Spacer()
-			ui.Row().Style(style.Width(style.Fill), style.Margin(6, 0, 0, 0), style.Align(style.Center), style.Gap(8)).Children(func() {
-				ui.Text(e.Code).Style(theme.TextRoleStyle(theme.TextMono), paintutil.SecondaryText(tok)).Selectable()
-				ui.Spacer()
-				button.Button(browserLabel("shellOpen"), button.Options{
-					EndIcon: icons.ArrowRight,
-					Style:   button.Style{Variant: button.Quiet, Size: button.Small},
-				}).Key("home-feat-btn-"+e.Code).Style(style.Height(26), style.Padding(0, 6)).OnClick(open)
-			})
 		})
 	})
 }
 
 func (s *State) homeRenderPreview(e CatalogEntry) {
-	if e.Code == "CodeEditor-01" {
+	switch e.Code {
+	case "PieChart-03":
+		var ring chart.PieChartState
+		if err := ring.Replace(pieFixture(0, false, false, false)); err != nil {
+			panic(err)
+		}
+		chart.PieChart(&ring, chart.PieChartOptions{
+			Height: 148, Donut: true, ShowTotal: true, HideReadout: true,
+			CenterLabel: liveText(pieCopy, "VisibleTotal"),
+		})
+	case "CodeEditor-01":
 		if s.Browser.homeCodeEditor == nil {
 			s.Browser.homeCodeEditor = newCodeEditorDemo(0)
+			s.Browser.homeCodeEditor.Views[0].Buffer.Reset("package main\n\nfunc main() {\n    println(\"Mila UI\")\n}")
 		}
 		d := s.Browser.homeCodeEditor
 		s.mountedCodeStyle(d.Style, true)
 		ui.DynamicOn(d.Style.Get, func(st string) {
 			o := d.options(0, codeblock.CodeStyle(st), codeblock.CodeColorAuto)
-			o.Height = 148
+			o.Height = 136
 			o.Controls = false
 			codeeditor.CodeEditor(d.Views[0], o).Ref(&d.Handles[0])
 		})
-		return
+	default:
+		s.browserPreview(e)
 	}
-	s.browserPreview(e)
 }
 
 func (s *State) homeForAIBanner(size ui.Reader[ui.Size]) {
@@ -564,38 +516,23 @@ func (s *State) homeForAIBanner(size ui.Reader[ui.Size]) {
 				})
 				ui.Text(browserLabel("homeForAIDesc")).Style(theme.TextRoleStyle(theme.TextBody), paintutil.SecondaryText(tok))
 
-				ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(8), style.Align(style.Center)).Children(func() {
-					tag.Tag(browserLabel("homeForAIPillSkill"), tag.Options{
-						Icon:    icons.BookOpen,
-						Tone:    func() tag.Tone { return tag.Neutral },
-						Variant: tag.Outline,
-					})
-					ui.Row().Style(
-						style.Align(style.Center), style.Gap(6), style.Padding(2, 4, 2, 10),
-						theme.Style(func(t *theme.Tokens) style.Attr {
-							return style.Of(
-								t.InsetStyle(),
-								style.Radius(t.Radius.Control),
-								style.BorderWidth(theme.BorderWidthBase),
-								style.BorderColor(t.Border.Subtle),
-							)
-						}),
-					).Children(func() {
-						ui.Text(homeMCPCommand).Style(theme.TextRoleStyle(theme.TextCode), paintutil.PrimaryText(tok)).Selectable()
-						button.CopyButton(browserLabel("homeCopyMCP"), homeMCPCommand, button.CopyButtonOptions{
-							Style: button.Style{Variant: button.Quiet, Size: button.Compact, IconOnly: true},
-						}).Key("home-copy-mcp")
-					})
-					tag.Tag(func() string {
-						return galleryText(s.currentLocale(), "homeForAIPillGuides", map[string]any{
-							"count": len(catalogref.CanonicalGuidePackages),
-						})
-					}, tag.Options{
-						Icon:    icons.FileText,
-						Tone:    func() tag.Tone { return tag.Neutral },
-						Variant: tag.Outline,
-					})
+				ui.Row().Style(
+					style.AlignSelf(style.Start), style.Align(style.Center), style.Gap(6), style.Padding(2, 4, 2, 10),
+					theme.Style(func(t *theme.Tokens) style.Attr {
+						return style.Of(
+							t.InsetStyle(),
+							style.Radius(t.Radius.Control),
+							style.BorderWidth(theme.BorderWidthBase),
+							style.BorderColor(t.Border.Subtle),
+						)
+					}),
+				).Children(func() {
+					ui.Text(homeMCPCommand).Style(theme.TextRoleStyle(theme.TextCode), paintutil.PrimaryText(tok)).Selectable()
+					button.CopyButton(browserLabel("homeCopyMCP"), homeMCPCommand, button.CopyButtonOptions{
+						Style: button.Style{Variant: button.Quiet, Size: button.Compact, IconOnly: true},
+					}).Key("home-copy-mcp")
 				})
+
 			})
 
 			button.Button(browserLabel("homeForAIButton"), button.Options{

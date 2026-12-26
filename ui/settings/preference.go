@@ -5,6 +5,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/statuscore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/status"
 )
@@ -71,6 +72,7 @@ type PreferenceField[T comparable] struct {
 	// Applied describes the effective value currently applied by the host when distinct from Stored.
 	Applied        string
 	saves          statuscore.Saves
+	pendingValue   T
 	earlierReceipt *preferenceReceipt
 	rev            *ui.Signal[uint64]
 	revNum         uint64
@@ -128,10 +130,19 @@ func (f *PreferenceField[T]) Revision() uint64 {
 // such as Known, Value, ReadOnly, or Detail. Calling Refresh on a nil receiver
 // is a no-op.
 func (f *PreferenceField[T]) Refresh() {
-	if f == nil {
+	if f == nil || f.Closed() {
 		return
 	}
+	f.checkDraft()
 	f.bump()
+}
+
+// Direct host writes bypass Edit. Advance at most once per pending version,
+// including when the host switches back before the receipt arrives.
+func (f *PreferenceField[T]) checkDraft() {
+	if r := f.saves.Pending(); r.Request != 0 && f.Version == r.Version && !readers.Same(f.Value, f.pendingValue) {
+		f.Version++
+	}
 }
 
 // Edit invalidates older receipts, including when the user returns to an old value.
@@ -157,6 +168,7 @@ func (f *PreferenceField[T]) Begin(op string) PreferenceChange {
 	if !ok {
 		return PreferenceChange{}
 	}
+	f.pendingValue = f.Value
 	f.State = status.Saving
 	f.bump()
 	return PreferenceChange{fromCoreRequest(r), f.Value}
@@ -168,9 +180,16 @@ func (f *PreferenceField[T]) Receive(r PreferenceRequest, state status.SaveState
 	if f == nil {
 		return false
 	}
+	if r == f.PendingRequest() {
+		f.checkDraft()
+	}
 	receipt, ok := f.saves.Receive(toCoreRequest(r), statuscore.PreferenceRef(f.Ref), f.ID, f.Version, statuscore.SaveState(state))
 	if !ok {
 		return false
+	}
+	if state != status.SaveUnknown {
+		var zero T
+		f.pendingValue = zero
 	}
 	f.State, f.Detail, f.Applied = status.SaveState(receipt.State), detail, applied
 	f.earlierReceipt = nil
@@ -226,8 +245,9 @@ func (f *PreferenceField[T]) Close() {
 	}
 	wasClosed := f.saves.Closed()
 	f.saves.Close()
+	var zero T
+	f.pendingValue = zero
 	if _, secret := any(f.Value).(input.SecretEdit); secret {
-		var zero T
 		f.Value = zero
 	}
 	if !wasClosed {
