@@ -21,11 +21,12 @@ func sampleMark(composing bool) compositionMark {
 }
 
 type editorInput struct {
-	preedit        *overlay.PreeditTracker
-	press, click   compositionMark
-	pressSeq       uint64
-	clickSeq       uint64
-	releaseBlocked bool
+	preedit         *overlay.PreeditTracker
+	press, click    compositionMark
+	pressSeq        uint64
+	clickSeq        uint64
+	releaseBlocked  bool
+	allowNewlineRep bool
 }
 
 func (in *editorInput) observePreedit(_ ui.InputEvent, isMarked bool) {
@@ -129,6 +130,11 @@ func (in *editorInput) bindKeys(
 	cancel func(bool),
 	confirm func(string, bool),
 ) {
+	el.OnFocus(func(on bool) {
+		if !on {
+			in.allowNewlineRep = false
+		}
+	})
 	el.OnKey(func(ke ui.KeyEvent) bool {
 		if !current() {
 			return false
@@ -138,21 +144,17 @@ func (in *editorInput) bindKeys(
 		}
 		if ke.Key == ui.KeyEnter {
 			if in.markedNow() {
+				in.allowNewlineRep = false
 				return true
 			}
 			if !ke.Repeat {
-				st.suppressEnterRepeat = false
+				in.allowNewlineRep = multiline && (ke.Mods&^ui.Shift) == 0
 				return false
 			}
-			if !multiline && ke.Mods == 0 {
-				return true
+			if multiline && (ke.Mods&^ui.Shift) == 0 && in.allowNewlineRep {
+				return false
 			}
-			if multiline && (ke.Mods == ui.Ctrl || ke.Mods == ui.Super) {
-				return true
-			}
-			if multiline && ke.Mods == 0 && st.suppressEnterRepeat {
-				return true
-			}
+			return true
 		}
 		return false
 	})
@@ -161,6 +163,7 @@ func (in *editorInput) bindKeys(
 			return false
 		}
 		if (tk.Key == ui.KeyEnter || tk.Key == ui.KeyEscape) && in.composing(tk) {
+			in.allowNewlineRep = false
 			return true
 		}
 		if tk.Key == ui.KeyEscape && tk.Mods == 0 {
@@ -192,6 +195,9 @@ func (in *editorInput) bindConfirm(c *ui.Context, groupRow ui.Element, build fun
 				in.clearPendingRelease()
 			}
 		case ui.InputKeyDown:
+			if ev.Key == ui.KeyEnter {
+				in.allowNewlineRep = false
+			}
 			if ev.Key == ui.KeyEnter || ev.Key == ui.KeySpace {
 				in.clearPendingRelease()
 			}
@@ -202,6 +208,9 @@ func (in *editorInput) bindConfirm(c *ui.Context, groupRow ui.Element, build fun
 		btn.KeepFocus()
 		var pointerActive, hadFocusWithin bool
 		btn.OnKey(func(k ui.KeyEvent) bool {
+			if k.Key == ui.KeyEnter {
+				in.allowNewlineRep = false
+			}
 			if k.Key == ui.KeyEnter || k.Key == ui.KeySpace {
 				if k.Repeat {
 					return true

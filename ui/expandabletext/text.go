@@ -76,15 +76,19 @@ func Text[S ui.StringValue](expanded *ui.Signal[bool], value S, o Options) ui.El
 }
 
 func mountText(expanded *ui.Signal[bool], readValue func() string, dynamicValue bool, staticValue string, o Options) ui.Element {
+	c := ui.Current()
 	lineHeight := positive(o.LineHeight, 1.6)
 	hasStaticSize := o.FontSize > 0 && !math.IsNaN(float64(o.FontSize)) && !math.IsInf(float64(o.FontSize), 0)
 
 	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(4))
 	tokens := paintutil.ObserveTheme(root)
 
+	readFont := func(tok *theme.Tokens) string {
+		return cmp.Or(o.Font, tok.Typography.UIFont, c.Theme().Font, "system-ui")
+	}
 	fontAttr := s.Font(o.Font)
 	if o.Font == "" {
-		fontAttr = s.Font(func() string { return tokens.Get().Typography.UIFont })
+		fontAttr = s.Font(func() string { return readFont(tokens.Get()) })
 	}
 	sizeAttr := paintutil.BodySize(tokens)
 	if hasStaticSize {
@@ -116,7 +120,6 @@ func mountText(expanded *ui.Signal[bool], readValue func() string, dynamicValue 
 		return root
 	}
 
-	c := ui.Current()
 	reduced := motion.Reduced()
 	lines := o.Lines
 	if lines <= 0 {
@@ -127,12 +130,6 @@ func mountText(expanded *ui.Signal[bool], readValue func() string, dynamicValue 
 			return o.FontSize
 		}
 		return tok.Typography.Body
-	}
-	readFont := func(tok *theme.Tokens) string {
-		if o.Font != "" {
-			return o.Font
-		}
-		return tok.Typography.UIFont
 	}
 	readOpen := expanded.Get
 

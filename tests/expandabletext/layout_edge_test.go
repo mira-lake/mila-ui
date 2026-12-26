@@ -278,3 +278,74 @@ func TestFadeBackgroundNotPolledDuringAnimation(t *testing.T) {
 		t.Fatal("dynamic FadeBackground signal change was not observed during animation")
 	}
 }
+
+func TestParentMonospaceFontZeroLetterSpacingClampsAtThreshold(t *testing.T) {
+	const body = "hello world hello world"
+	const lineH = float32(24)
+
+	// Measure the native wrap threshold of the actual body inside a parent with
+	// an explicit monospace font and zero letter spacing (using the default
+	// theme whose UIFont is empty).
+	colW := ui.NewSignal[float32](360)
+	open := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		ui.Column().Style(
+			s.Font("monospace"),
+			s.Dynamic(func() s.Attr { return s.Width(colW.Get()) }),
+		).Children(func() {
+			expandabletext.Text(open, body, expandabletext.Options{
+				Lines:      1,
+				FontSize:   16,
+				LineHeight: 1.5,
+				MoreLabel:  prop.Str("Read more"),
+				LessLabel:  prop.Str("Show less"),
+			})
+			ui.Box().Label("After").Style(s.Size(10, 10))
+		})
+	}, testkit.WithSize(600, 400), testkit.WithReduceMotion(true))
+	h.Frame()
+
+	// Binary search the exact wrap threshold of the rendered body text.
+	lo, hi := float32(80), float32(360)
+	for range 22 {
+		mid := (lo + hi) / 2
+		colW.Set(mid)
+		h.Frame()
+		h.Frame()
+		if h.MustFind(body).H > lineH*1.5 {
+			lo = mid
+		} else {
+			hi = mid
+		}
+	}
+
+	// Just below the rendered body's wrap threshold: body is 2 lines, so the
+	// folded preview MUST clamp to 1 line and show the disclosure toggle.
+	narrow := lo - 0.5
+	colW.Set(narrow)
+	h.Frame()
+	h.Frame()
+	if bodyH := h.MustFind(body).H; bodyH < lineH*1.8 {
+		t.Fatalf("narrow width %.2f: rendered body height = %.2f, expected 2 wrapped lines", narrow, bodyH)
+	}
+	btn, ok := h.AccessByRole(ui.RoleButton, "Read more")
+	if !ok {
+		t.Fatalf("narrow width %.2f under parent monospace font: missing disclosure toggle (after.Y=%.2f)", narrow, h.MustFind("After").Y)
+	}
+	if math.Abs(float64(btn.Bounds.Y-(lineH+4))) > 1.5 {
+		t.Fatalf("narrow width %.2f: toggle Y = %.2f, want ~%.2f", narrow, btn.Bounds.Y, lineH+4)
+	}
+
+	// Just above the rendered body's wrap threshold: body fits on 1 line, so
+	// no disclosure toggle may remain.
+	wide := hi + 0.5
+	colW.Set(wide)
+	h.Frame()
+	h.Frame()
+	if _, ok := h.AccessByRole(ui.RoleButton, "Read more"); ok {
+		t.Fatalf("wide width %.2f under parent monospace font: unexpected disclosure toggle", wide)
+	}
+	if y := h.MustFind("After").Y; math.Abs(float64(y-lineH)) > 1 {
+		t.Fatalf("wide width %.2f: sibling Y = %.2f, want %.2f", wide, y, lineH)
+	}
+}

@@ -221,6 +221,16 @@ func TestSameIDRevisionUpdateDoesNotStealExternalFocus(t *testing.T) {
 				h.Frame()
 			},
 		},
+		{
+			name:        "click-empty-canvas-outside",
+			changeValue: true,
+			leave: func(t *testing.T, h *testkit.Harness, _ ui.Point) {
+				b := h.MustAccessNamed("Outside").Bounds
+				h.ClickAt(ui.Point{X: b.X + b.W/2, Y: b.Y + b.H + 40})
+				h.Frame()
+				h.Frame()
+			},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f, h := setup(t)
@@ -237,10 +247,13 @@ func TestSameIDRevisionUpdateDoesNotStealExternalFocus(t *testing.T) {
 			f.source[0].Set(cur)
 			tc.leave(t, h, p)
 			if f.state[0].Editing() {
-				t.Fatalf("editor stayed open after leaving to Outside")
+				t.Fatalf("editor stayed open after leaving")
 			}
-			if !h.Focused("Outside") {
+			if tc.name != "click-empty-canvas-outside" && !h.Focused("Outside") {
 				t.Fatalf("editor stole focus from Outside")
+			}
+			if tc.name == "click-empty-canvas-outside" && h.Focused("First") {
+				t.Fatalf("editor stole focus back after clicking empty canvas")
 			}
 			if f.state[0].Draft() != wantVal {
 				t.Fatalf("draft = %q, want %q", f.state[0].Draft(), wantVal)
@@ -392,4 +405,131 @@ func TestSourceGetterReadsAvoidRedundantSampling(t *testing.T) {
 	if confirmReads > 8 {
 		t.Fatalf("Enter confirm called source getter %d times, want <= 8", confirmReads)
 	}
+}
+
+func TestSameBatchSourceSwitchAndNestedConfirmDoesNotCrossObjects(t *testing.T) {
+	f, h := setup(t)
+	h.MustClick("First")
+	h.Type("Old draft")
+	h.Key(0, ui.KeyTab)
+	if !h.Focused("Confirm text: First") {
+		t.Fatal("Tab did not focus confirm button")
+	}
+	triggered := false
+	f.root.OnKey(func(k ui.KeyEvent) bool {
+		if k.Key == ui.KeyF6 && !triggered {
+			triggered = true
+			// Inside an event handler batch, switch to a new object ID and
+			// immediately dispatch Enter to the still-focused confirm button.
+			f.source[0].Set(editabletext.Source{ID: "thread-9/title", Revision: 1, Value: "New object"})
+			h.KeyPress(0, ui.KeyEnter)
+			return true
+		}
+		return false
+	})
+	h.Key(0, ui.KeyF6)
+	if !triggered {
+		t.Fatal("outer batch handler did not run")
+	}
+	if len(f.changes) != 0 {
+		t.Fatalf("stale confirm leaked old draft into new source: %+v", f.changes)
+	}
+	if f.state[0].Editing() || f.state[0].Draft() != "New object" {
+		t.Fatalf("post-switch state: editing=%v draft=%q", f.state[0].Editing(), f.state[0].Draft())
+	}
+}
+
+func TestMultilineEnterRepeatBlockedAfterRejectRevisionReplaceAndShift(t *testing.T) {
+	t.Run("confirm-button-reject-then-hold-enter", func(t *testing.T) {
+		var st editabletext.State
+		src := ui.NewSignal(editabletext.Source{ID: "item/1", Revision: 1, Value: "Alpha"})
+		confirmCalls := 0
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(280)).Children(func() {
+				editabletext.Text(&st, src.Get, editabletext.Options{
+					Label:     prop.Str("First"),
+					Multiline: true,
+					OnConfirm: func(editabletext.Change) error {
+						confirmCalls++
+						return errors.New("rejected")
+					},
+				})
+			})
+		}, testkit.WithSize(340, 240))
+		h.SetLocale("en")
+
+		h.MustClick("First")
+		h.Type("Draft")
+		h.Key(0, ui.KeyTab)
+		if !h.Focused("Confirm text: First") {
+			t.Fatal("Tab did not focus confirm button")
+		}
+		h.KeyPress(0, ui.KeyEnter)
+		h.KeyRepeat(0, ui.KeyEnter)
+		h.KeyRepeat(0, ui.KeyEnter)
+		h.KeyRelease(0, ui.KeyEnter)
+		if confirmCalls != 1 {
+			t.Fatalf("OnConfirm called %d times, want 1", confirmCalls)
+		}
+		if got := st.Draft(); got != "Draft" {
+			t.Fatalf("held Enter after confirm rejection mutated draft: got %q, want %q", got, "Draft")
+		}
+	})
+
+	t.Run("activate-enter-then-revision-update-while-held", func(t *testing.T) {
+		f, h := setup(t)
+		f.multiline.Set(true)
+		h.Frame()
+		h.MustFocus("First")
+		h.KeyPress(0, ui.KeyEnter)
+		cur := f.source[0].Peek()
+		cur.Revision++
+		cur.Value = "Remote"
+		f.source[0].Set(cur)
+		h.Frame()
+		h.KeyRepeat(0, ui.KeyEnter)
+		h.KeyRepeat(0, ui.KeyEnter)
+		h.KeyRelease(0, ui.KeyEnter)
+		if got := f.state[0].Draft(); got != "Remote" {
+			t.Fatalf("held Enter after revision update overwrote draft: got %q, want %q", got, "Remote")
+		}
+	})
+
+	t.Run("activate-enter-then-replace-draft-while-held", func(t *testing.T) {
+		f, h := setup(t)
+		f.multiline.Set(true)
+		h.Frame()
+		h.MustFocus("First")
+		h.KeyPress(0, ui.KeyEnter)
+		f.state[0].ReplaceDraft(f.source[0].Peek().ID, "Replaced")
+		h.Frame()
+		h.KeyRepeat(0, ui.KeyEnter)
+		h.KeyRepeat(0, ui.KeyEnter)
+		h.KeyRelease(0, ui.KeyEnter)
+		if got := f.state[0].Draft(); got != "Replaced" {
+			t.Fatalf("held Enter after ReplaceDraft overwrote draft: got %q, want %q", got, "Replaced")
+		}
+	})
+
+	t.Run("activate-enter-then-shift-enter-repeat", func(t *testing.T) {
+		f, h := setup(t)
+		f.multiline.Set(true)
+		h.Frame()
+		h.MustFocus("First")
+		h.KeyPress(0, ui.KeyEnter)
+		h.KeyRepeat(ui.Shift, ui.KeyEnter)
+		h.KeyRepeat(ui.Shift, ui.KeyEnter)
+		h.KeyRelease(ui.Shift, ui.KeyEnter)
+		if got := f.state[0].Draft(); got != "First title" {
+			t.Fatalf("held Shift+Enter after activation overwrote draft: got %q, want %q", got, "First title")
+		}
+		// Fresh Shift+Enter press while editing still inserts repeated newlines.
+		h.Key(0, ui.KeyRight)
+		h.KeyPress(ui.Shift, ui.KeyEnter)
+		h.KeyRepeat(ui.Shift, ui.KeyEnter)
+		h.KeyRelease(ui.Shift, ui.KeyEnter)
+		if got := f.state[0].Draft(); got != "First title\n\n" {
+			t.Fatalf("fresh Shift+Enter repeat inside editor: got %q, want %q", got, "First title\\n\\n")
+		}
+	})
 }
