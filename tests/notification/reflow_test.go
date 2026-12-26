@@ -927,7 +927,88 @@ func TestNativeToastSameIDUpdateWhileHoveredCreatesNoPhantomGap(t *testing.T) {
 		}
 	}
 
-	t.Run("preserves_prior_held_space_without_doubling", func(t *testing.T) {
+	for _, reduced := range []bool{false, true} {
+		mode := "motion"
+		if reduced {
+			mode = "reduced"
+		}
+		t.Run("preserves_prior_held_space_without_doubling/"+mode, func(t *testing.T) {
+			var state notification.State
+			var ctx *ui.Context
+			h := testkit.New(t, func() {
+				ctx = ui.Current()
+				notification.Viewport(&state, notification.NotificationViewportOptions{
+					Stack:     notification.StackExpanded,
+					Placement: notification.TopEnd,
+				})
+			}, testkit.WithSize(720, 520), testkit.WithReduceMotion(reduced))
+			h.SetLocale("en")
+
+			ctx.AddToast(ui.Toast{ID: "n1", Title: "First card", Timeout: -1})
+			ctx.AddToast(ui.Toast{ID: "n2", Title: "Middle v1", Timeout: -1})
+			ctx.AddToast(ui.Toast{ID: "n3", Title: "Third card", Timeout: -1})
+			h.Frame()
+			away := ui.Point{X: 12, Y: 490}
+			h.MoveTo(away)
+			if !reduced {
+				h.Advance(500 * time.Millisecond)
+			} else {
+				h.Frame()
+			}
+
+			r1Before := cardBoundsByTitle(t, h, "First card")
+			rMidBefore := cardBoundsByTitle(t, h, "Middle v1")
+			r3Before := cardBoundsByTitle(t, h, "Third card")
+			btns := closeButtonsSortedByY(h)
+			if len(btns) != 3 {
+				t.Fatalf("expected 3 close buttons, got %d", len(btns))
+			}
+			// Close top card while hovered so n2 holds n1's slot.
+			topClose := btns[0].Center()
+			h.MoveTo(topClose)
+			h.Frame()
+			h.ClickAt(topClose)
+			h.Frame()
+
+			// Hover n2 and replace its content with the same ID: n2 must keep n1's held slot without doubling it.
+			h.MoveTo(rMidBefore.Center())
+			h.Frame()
+			ctx.AddToast(ui.Toast{ID: "n2", Title: "Middle v2", Timeout: -1})
+			h.Frame()
+
+			for _, dt := range []time.Duration{0, 50 * time.Millisecond, 150 * time.Millisecond, 300 * time.Millisecond} {
+				if dt > 0 {
+					h.Advance(dt)
+				}
+				r3Held := cardBoundsByTitle(t, h, "Third card")
+				if math.Abs(float64(r3Held.Y-r3Before.Y)) > 0.5 {
+					t.Fatalf("after %v: same-ID update broke held space for sibling n3: %.1f->%.1f", dt, r3Before.Y, r3Held.Y)
+				}
+				if reduced || dt >= 250*time.Millisecond {
+					rMidHeld := cardBoundsByTitle(t, h, "Middle v2")
+					if math.Abs(float64(rMidHeld.Y-rMidBefore.Y)) > 0.5 {
+						t.Fatalf("after %v: same-ID update lost or doubled held space: mid %.1f->%.1f", dt, rMidBefore.Y, rMidHeld.Y)
+					}
+				}
+			}
+
+			// Leaving collapses n2 up to n1's former anchor Y.
+			h.MoveTo(away)
+			if reduced {
+				h.Frame()
+				h.Frame()
+			} else {
+				h.Advance(600 * time.Millisecond)
+			}
+			rMidCollapsed := cardBoundsByTitle(t, h, "Middle v2")
+			if math.Abs(float64(rMidCollapsed.Y-r1Before.Y)) > 0.5 || h.Animating() || h.FrameRequested() {
+				t.Fatalf("replaced card did not collapse to top anchor %.1f: got %.1f anim=%v frame=%v",
+					r1Before.Y, rMidCollapsed.Y, h.Animating(), h.FrameRequested())
+			}
+		})
+	}
+
+	t.Run("preserves_prior_held_space_across_quiet_removal_and_remount", func(t *testing.T) {
 		var state notification.State
 		var ctx *ui.Context
 		h := testkit.New(t, func() {
@@ -936,48 +1017,51 @@ func TestNativeToastSameIDUpdateWhileHoveredCreatesNoPhantomGap(t *testing.T) {
 				Stack:     notification.StackExpanded,
 				Placement: notification.TopEnd,
 			})
-		}, testkit.WithSize(720, 520), testkit.WithReduceMotion(true))
+		}, testkit.WithSize(720, 520), testkit.WithReduceMotion(false))
 		h.SetLocale("en")
 
 		ctx.AddToast(ui.Toast{ID: "n1", Title: "First card", Timeout: -1})
-		ctx.AddToast(ui.Toast{ID: "n2", Title: "Middle v1", Timeout: -1})
-		ctx.AddToast(ui.Toast{ID: "n3", Title: "Third card", Timeout: -1})
+		ctx.AddToast(ui.Toast{ID: "n2", Title: "Second v1", Timeout: -1})
 		h.Frame()
+		away := ui.Point{X: 12, Y: 490}
+		h.MoveTo(away)
+		h.Advance(500 * time.Millisecond)
 
 		r1Before := cardBoundsByTitle(t, h, "First card")
-		rMidBefore := cardBoundsByTitle(t, h, "Middle v1")
-		r3Before := cardBoundsByTitle(t, h, "Third card")
+		r2Before := cardBoundsByTitle(t, h, "Second v1")
 		btns := closeButtonsSortedByY(h)
-		if len(btns) != 3 {
-			t.Fatalf("expected 3 close buttons, got %d", len(btns))
+		if len(btns) != 2 {
+			t.Fatalf("expected 2 close buttons, got %d", len(btns))
 		}
-		// Close top card while hovered so n2 holds n1's slot.
+		// Close n1 while hovered so n2 holds n1's vacated slot.
 		topClose := btns[0].Center()
 		h.MoveTo(topClose)
 		h.Frame()
 		h.ClickAt(topClose)
 		h.Frame()
 
-		// Hover n2 and replace its content with the same ID: n2 must keep n1's held slot without doubling it.
-		h.MoveTo(rMidBefore.Center())
+		// Update n2, then close and re-add the same ID before the new row lays out so
+		// cleanupCard runs removeCardQuietly (with cardHasExit=true) ahead of registerCard.
+		h.MoveTo(r2Before.Center())
 		h.Frame()
-		ctx.AddToast(ui.Toast{ID: "n2", Title: "Middle v2", Timeout: -1})
+		ctx.AddToast(ui.Toast{ID: "n2", Title: "Second v2", Timeout: -1})
+		ctx.CloseToast("n2")
+		ctx.AddToast(ui.Toast{ID: "n2", Title: "Second v3", Timeout: -1})
 		h.Frame()
+		h.Advance(300 * time.Millisecond)
 
-		rMidHeld := cardBoundsByTitle(t, h, "Middle v2")
-		r3Held := cardBoundsByTitle(t, h, "Third card")
-		if math.Abs(float64(rMidHeld.Y-rMidBefore.Y)) > 0.5 || math.Abs(float64(r3Held.Y-r3Before.Y)) > 0.5 {
-			t.Fatalf("same-ID update lost or doubled held space: mid %.1f->%.1f, n3 %.1f->%.1f",
-				rMidBefore.Y, rMidHeld.Y, r3Before.Y, r3Held.Y)
+		r2Held := cardBoundsByTitle(t, h, "Second v3")
+		if math.Abs(float64(r2Held.Y-r2Before.Y)) > 0.5 {
+			t.Fatalf("quiet removal before same-ID remount lost held space: want %.1f got %.1f", r2Before.Y, r2Held.Y)
 		}
 
-		// Leaving collapses n2 up to n1's former anchor Y.
-		h.MoveTo(ui.Point{X: 12, Y: 490})
-		h.Frame()
-		h.Frame()
-		rMidCollapsed := cardBoundsByTitle(t, h, "Middle v2")
-		if math.Abs(float64(rMidCollapsed.Y-r1Before.Y)) > 0.5 {
-			t.Fatalf("replaced card did not collapse to top anchor %.1f: got %.1f", r1Before.Y, rMidCollapsed.Y)
+		// Leaving collapses n2 smoothly to n1's former top anchor.
+		h.MoveTo(away)
+		h.Advance(600 * time.Millisecond)
+		r2Collapsed := cardBoundsByTitle(t, h, "Second v3")
+		if math.Abs(float64(r2Collapsed.Y-r1Before.Y)) > 0.5 || h.Animating() || h.FrameRequested() {
+			t.Fatalf("remounted card did not collapse cleanly to %.1f: got %.1f anim=%v frame=%v",
+				r1Before.Y, r2Collapsed.Y, h.Animating(), h.FrameRequested())
 		}
 	})
 

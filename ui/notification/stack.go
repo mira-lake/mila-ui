@@ -282,6 +282,7 @@ func (vp *viewportController) registerCard(parts ui.ToastParts, clock *notificat
 		// Same-ID replacement while the previous row is still registered:
 		// swap in place and carry over any held space without counting as a close.
 		old := cur[oldIdx]
+		delete(vp.recentHolds, id)
 		vp.transferHold(old, card)
 		old.stopAction()
 		old.stopHold()
@@ -341,6 +342,7 @@ func (vp *viewportController) unregisterCard(seq uint64) {
 	if removed.holdSpace != nil {
 		removedHold = max(0, removed.holdSpace.Peek())
 	}
+	removedSliding := removed.sliding != nil && removed.sliding.Peek()
 	removedHeight := vp.cardHeight(removed)
 	// The row can still paint its Exit after the notice closes.
 	removed.stopAction()
@@ -348,6 +350,13 @@ func (vp *viewportController) unregisterCard(seq uint64) {
 	next := slices.Delete(slices.Clone(cur), idx, idx+1)
 	if len(next) == 0 {
 		vp.clearEmptyViewport(next)
+		if removedHold > 0 && !vp.keyboardClosing {
+			vp.recordRecentHold(removed.id, recentHold{
+				removedHold:    removedHold,
+				removedSliding: removedSliding,
+				wasHovered:     wasHovered,
+			})
+		}
 		return
 	}
 
@@ -387,21 +396,26 @@ func (vp *viewportController) unregisterCard(seq uint64) {
 						neighbor.sliding.Set(false)
 					}
 					if absorbed {
-						if vp.recentHolds == nil {
-							vp.recentHolds = make(map[string]recentHold, 4)
-						}
-						vp.recentHolds[removed.id] = recentHold{
-							neighborSeq: neighbor.seq,
-							addedDelta:  delta,
-							prevSliding: prevSliding,
-							removedHold: removedHold,
-							hadNeighbor: true,
-						}
-						vp.scheduleRecentHoldClear()
+						vp.recordRecentHold(removed.id, recentHold{
+							neighborSeq:    neighbor.seq,
+							addedDelta:     delta,
+							prevSliding:    prevSliding,
+							removedHold:    removedHold,
+							removedSliding: removedSliding,
+							wasHovered:     wasHovered,
+							hadNeighbor:    true,
+						})
 					}
 				}
 			}
 		}
+	}
+	if !absorbed && removedHold > 0 && !vp.keyboardClosing {
+		vp.recordRecentHold(removed.id, recentHold{
+			removedHold:    removedHold,
+			removedSliding: removedSliding,
+			wasHovered:     wasHovered,
+		})
 	}
 
 	if vp.shrinking != nil && vp.stack == StackExpanded {
@@ -478,6 +492,9 @@ func (vp *viewportController) setGapHover(in bool) {
 		if vp.state != nil {
 			vp.state.syncTimers()
 		}
+		return
+	}
+	if !vp.gapHovered {
 		return
 	}
 	vp.gapHovered = false
