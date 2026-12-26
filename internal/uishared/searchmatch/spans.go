@@ -152,8 +152,9 @@ func validByteBoundary(text string, idx int) bool {
 }
 
 // SpansForRanges converts precomputed byte ranges within text into styled MyGo
-// text spans with OLED-safe contrast checking against rowFill. Out-of-bounds,
-// empty, overlapping, or mid-rune ranges are skipped safely.
+// text spans with OLED-safe contrast checking against rowFill. Pass ranges in
+// ascending Start order. Ranges starting before the previous accepted end
+// are skipped, as are empty, out-of-bounds and mid-rune ranges.
 func SpansForRanges(text string, ranges []SpanRange, tok theme.Tokens, baseInk, rowFill s.Color) []ui.Span {
 	if text == "" {
 		return nil
@@ -194,9 +195,6 @@ func SpansForRanges(text string, ranges []SpanRange, tok theme.Tokens, baseInk, 
 	}
 	if at < len(text) {
 		spans = append(spans, ui.Span{Text: text[at:], Style: baseStyle})
-	}
-	if len(spans) == 0 {
-		return []ui.Span{{Text: text, Style: baseStyle}}
 	}
 	return spans
 }
