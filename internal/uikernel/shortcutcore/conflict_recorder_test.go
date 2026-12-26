@@ -2,6 +2,7 @@ package shortcutcore
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 )
 
@@ -149,14 +150,14 @@ func TestRecorderLifecycleNilSafetyAndCaptureFlow(t *testing.T) {
 	nilRec.SyncReservedNotice(NewChord(ModCtrl, KeyW), PlatformStandard, stdEnv, false)
 	nilRec.ObserveInput(InputEvent{Kind: InputKeyDown, Key: keyK}, stdEnv)
 	nilRec.DeliverPresses(NewChord(ModCtrl, keyK), false, nil)
-	nilRec.RetireUndeliveredEscape(true, nil)
+	nilRec.RetireUndeliveredEscape(nil)
 	if nilRec.Recording() || nilRec.CanCompleteCapture() || nilRec.TakeFocusTrigger(false) ||
 		nilRec.EscapeHeld() || nilRec.UpdateEscapeHeld(true) || nilRec.HasConflict() ||
 		nilRec.HasPendingGen(1) || nilRec.PendingMatches("", "", Chord{}) ||
 		nilRec.DiscardPending(1) || nilRec.Notice() != NoticeNone ||
 		nilRec.HandleRawKey(InputEvent{Kind: InputKeyDown, Code: codeKeyK}) ||
-		nilRec.SyncHeldModifiers(ModCtrl, stdEnv) != 0 || nilRec.BeginEscapeCheck() ||
-		nilRec.HasPendingEscape() || nilRec.MarkPendingEscapeWaited() ||
+		nilRec.SyncHeldModifiers(ModCtrl, stdEnv) != 0 ||
+		nilRec.HasPendingEscape() ||
 		nilRec.EnterPendingConflict("a", "b", Chord{}, Chord{}, Conflict{}) != 0 {
 		t.Fatal("nil Recorder violated zero/false contract")
 	}
@@ -270,19 +271,13 @@ func TestRecorderLifecycleNilSafetyAndCaptureFlow(t *testing.T) {
 		t.Fatalf("raw key after composition = %+v", accepted)
 	}
 
-	// Native drag Escape waits one frame then retires and flushes trailing raw press.
+	// Native drag Escape retires and flushes trailing raw press.
 	r.ObserveInput(InputEvent{Kind: InputKeyDown, Key: KeyEscape}, stdEnv)
 	if !r.HandleRawKey(InputEvent{Kind: InputKeyDown, Mods: ModCtrl, Code: codeKeyP}) {
 		t.Fatal("trailing raw key rejected")
 	}
-	if !r.HasPendingEscape() || !r.MarkPendingEscapeWaited() || r.MarkPendingEscapeWaited() {
-		t.Fatal("MarkPendingEscapeWaited did not transition cleanly")
-	}
-	if !r.BeginEscapeCheck() || r.BeginEscapeCheck() {
-		t.Fatal("BeginEscapeCheck did not consume waited flag once")
-	}
 	accepted = accepted[:0]
-	r.RetireUndeliveredEscape(true, func(ch Chord) { accepted = append(accepted, ch) })
+	r.RetireUndeliveredEscape(func(ch Chord) { accepted = append(accepted, ch) })
 	if len(accepted) != 1 || accepted[0] != NewChord(ModCtrl, keyP) {
 		t.Fatalf("RetireUndeliveredEscape flushed = %+v, want [Ctrl+P]", accepted)
 	}
@@ -454,5 +449,92 @@ func BenchmarkBindingIndex1000(b *testing.B) {
 		target := bindings[i%n]
 		_, _ = idx.FirstConflict(target.Chord, "other", target.Scope)
 		_ = idx.AppendConflicts(scratch[:0], target.Chord, "other", target.Scope)
+	}
+}
+
+func TestZoomCommandGrant(t *testing.T) {
+	for cmd, key := range map[string]Key{"zoomIn": KeyEqual, "zoomOut": KeyMinus, "resetZoom": Key0} {
+		for _, composing := range []bool{false, true} {
+			var r Recorder
+			r.StartImmediate()
+			env := HostEnv{DarwinEditCommands: true, IsMac: true}
+			if composing {
+				r.ObserveInput(InputEvent{Kind: InputCompose, Text: "x"}, env)
+			}
+			r.ObserveInput(InputEvent{Kind: InputCommand, Text: cmd}, env)
+			want := NewChord(ModSuper, key)
+			count := 0
+			for range 2 {
+				r.DeliverPresses(want, false, func(ch Chord) {
+					if ch != want {
+						t.Error(ch)
+					}
+					count++
+				})
+			}
+			if composing && count != 0 || !composing && count != 1 {
+				t.Errorf("%s composing=%t accepted %d", cmd, composing, count)
+			}
+		}
+	}
+}
+
+func TestModifiedEscapeRetiresBeforeRaw(t *testing.T) {
+	var r Recorder
+	r.StartImmediate()
+	r.ObserveInput(InputEvent{Kind: InputKeyDown, Mods: ModShift, Key: KeyEscape}, HostEnv{})
+	if !r.HandleRawKey(InputEvent{Kind: InputKeyDown, Mods: ModCtrl, Code: codeKeyK}) {
+		t.Fatal("raw unclaimed")
+	}
+
+	var got Chord
+	r.RetireUndeliveredEscape(func(ch Chord) { got = ch })
+	if got != NewChord(ModCtrl, KeyA+('K'-'A')) {
+		t.Fatal(got)
+	}
+}
+
+var retainedParts []string
+
+func TestPartsAllocation(t *testing.T) {
+	ch := NewChord(knownModifiers, KeyC)
+	if n := testing.AllocsPerRun(100, func() { retainedParts = ch.Parts(PlatformStandard, HostEnv{}) }); n > 1 {
+		t.Errorf("Parts allocated %v times", n)
+	}
+}
+
+func BenchmarkScopedRows(b *testing.B) {
+	for _, n := range []int{100, 1000, 3000} {
+		rows := make([]Binding, n)
+		for i := range rows {
+			id := fmt.Sprintf("scope-%04d", i)
+			rows[i] = Binding{ID: id, Scope: id, Chord: NewChord(ModCtrl, KeyC)}
+		}
+		idx := IndexBindingsFunc(n, func(i int) Binding { return rows[i] }, nil)
+		b.Run(fmt.Sprint(n), func(b *testing.B) {
+			for b.Loop() {
+				for _, r := range rows {
+					if _, ok := idx.FirstConflict(r.Chord, r.ID, r.Scope); ok {
+						b.Fatal("unexpected conflict")
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestLargeScopedBucketPreservesFoldAndOrder(t *testing.T) {
+	ch := NewChord(ModCtrl, KeyC)
+	at := func(i int) Binding {
+		return Binding{Chord: ch, ID: fmt.Sprint(i), Scope: []string{"Σ", "Global", "ς", "σ", "K", "K", "*", "x"}[i%8]}
+	}
+	index := IndexBindingsFunc(64, at, nil)
+	scan := IndexBindingsFunc(64, at, ScopesCollide)
+	for _, scope := range []string{" σ ", "ς", "k", "K", "global", "*", "X", "none"} {
+		got := index.AppendConflicts(nil, ch, "1", scope)
+		want := scan.AppendConflicts(nil, ch, "1", scope)
+		if !slices.Equal(got, want) {
+			t.Fatalf("scope %q: got %v want %v", scope, got, want)
+		}
 	}
 }

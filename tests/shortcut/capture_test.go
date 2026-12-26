@@ -228,7 +228,7 @@ func TestRecorderEditMenuShortcut(t *testing.T) {
 }
 
 func TestRecorderAfterNativeDragEscape(t *testing.T) {
-	for _, key := range []string{"named", "raw"} {
+	for _, key := range []string{"named", "raw", "shift-raw", "shift-ime"} {
 		t.Run(key, func(t *testing.T) {
 			var state shortcut.RecorderState
 			bound := ui.NewSignal(shortcut.Chord{})
@@ -243,10 +243,22 @@ func TestRecorderAfterNativeDragEscape(t *testing.T) {
 			r := h.MustFind("Drag")
 			h.Press(pt(r.X+10, r.Y+10), 0)
 			h.MoveTo(pt(r.X+70, r.Y+10))
-			h.Key(0, ui.KeyEscape)
+			mods := ui.Modifiers(0)
+			if key == "shift-raw" || key == "shift-ime" {
+				mods = ui.Shift
+			}
+			h.Key(mods, ui.KeyEscape)
 			h.Release(pt(r.X+70, r.Y+10))
 			if !state.Recording() || h.Animating() || h.FrameRequested() {
 				t.Fatalf("after canceling drag: recording=%v animating=%v frameReq=%v", state.Recording(), h.Animating(), h.FrameRequested())
+			}
+			if key == "shift-ime" {
+				h.Compose("x", 1)
+				h.Key(ui.Shift, ui.KeyEscape)
+				if !state.Recording() {
+					t.Error("reused preedit state")
+				}
+				return
 			}
 			if key == "named" {
 				h.Key(ui.Ctrl, ui.KeyK)

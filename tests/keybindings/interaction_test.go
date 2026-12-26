@@ -1,0 +1,264 @@
+package keybindings_test
+
+import (
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/keybindings"
+	"github.com/mira-lake/mila-ui/ui/shortcut"
+)
+
+func panelHarness(t *testing.T, h *testHost) *testkit.Harness {
+	t.Helper()
+	tt := testkit.New(t, h.view(), testkit.WithSize(1000, 800), testkit.WithReduceMotion(true))
+	tt.SetLocale("en")
+	tt.SettleFrames(2)
+	return tt
+}
+
+func TestStableRowReset(t *testing.T) {
+	h := newTestHost()
+	h.items[0].Chord = shortcut.NewChord(ui.Cmd, ui.KeyU)
+	h.sync()
+	tt := panelHarness(t, h)
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Clear shortcut"); ok {
+		t.Error("hidden clear exposed")
+	}
+	p := tt.MustAccessByRole(ui.RoleButton, "Reset shortcut").Bounds.Center()
+	tt.MoveTo(p)
+	tt.Frame()
+	tt.ClickAt(p)
+	if h.items[0].Chord != h.items[0].Default {
+		t.Errorf("original reset location produced %v", h.items[0].Chord)
+	}
+	h.items[0].Chord = shortcut.Chord{}
+	h.sync()
+	tt.Resize(500, 800)
+	tt.SettleFrames(3)
+	tt.MustAccessByRole(ui.RoleButton, "Reset shortcut")
+}
+
+func TestAddConfirmationRequiresVisibleConflicts(t *testing.T) {
+	h := newTestHost()
+	tt := panelHarness(t, h)
+	clickControl(t, tt, ui.RoleButton, "Add keybinding")
+	h.state.SetAddTitle("Custom")
+	clickControl(t, tt, ui.RoleButton, "Shortcut: Record shortcut")
+	tt.Key(ui.Cmd, ui.KeyK)
+	tt.Frame()
+	p := tt.MustAccessByRole(ui.RoleButton, "Use anyway").Bounds.Center()
+	tt.Press(p, 0)
+	h.items[1].Chord = h.items[0].Chord
+	h.sync()
+	tt.Frame()
+	tt.Release(p)
+	tt.Frame()
+	if h.state.SubmitAdd(h.data(), h.options()) || h.addCalls != 0 {
+		t.Fatal("accepted unseen conflict")
+	}
+	if !h.state.AddRecorder.HasConflict() {
+		t.Fatal("updated confirmation missing")
+	}
+	c, _ := h.state.AddRecorder.Conflict()
+	if !strings.Contains(c.Label, h.items[0].Title) || !strings.Contains(c.Label, h.items[1].Title) {
+		t.Fatal(c)
+	}
+	clickControl(t, tt, ui.RoleButton, "Use anyway")
+	if !h.state.SubmitAdd(h.data(), h.options()) || !h.lastAddReq.ConfirmedConflict {
+		t.Fatal("displayed conflicts not confirmed")
+	}
+}
+
+func TestRejectedEditsFollowHost(t *testing.T) {
+	h := newTestHost()
+	o := h.options()
+	o.OnChordChange = func(string, shortcut.ChangeDetail) { h.sync() }
+	o.OnScopeChange = func(string, string) { h.sync() }
+	tt := testkit.New(t, func() { keybindings.Panel(&h.state, h.dataSig, o) }, testkit.WithSize(1000, 800), testkit.WithReduceMotion(true))
+	tt.SetLocale("en")
+	label := "Command Palette: " + h.items[0].Chord.Spoken(shortcut.PlatformAuto)
+	clickControl(t, tt, ui.RoleButton, label)
+	tt.Key(ui.Cmd, ui.KeyU)
+	tt.SettleFrames(2)
+	if _, ok := tt.AccessByRole(ui.RoleButton, label); !ok {
+		t.Error("rejected chord retained")
+	}
+	clickControl(t, tt, ui.RolePopUpButton, "Command Palette When")
+	clickControl(t, tt, ui.RoleListItem, "diffFocus")
+	tt.SettleFrames(3)
+	if tt.HasText("diffFocus") {
+		t.Error("rejected scope retained")
+	}
+}
+
+func TestDisabledDialogTitle(t *testing.T) {
+	h := newTestHost()
+	disabled := ui.NewSignal(false)
+	tt := testkit.New(t, func() { keybindings.Panel(&h.state, h.dataSig, h.options()).Disabled(disabled) }, testkit.WithSize(1000, 800), testkit.WithReduceMotion(true))
+	tt.SetLocale("en")
+	clickControl(t, tt, ui.RoleButton, "Add keybinding")
+	tt.Type("test")
+	tt.Frame()
+	h.state.SetAddError("error")
+	tt.Frame()
+	disabled.Set(true)
+	tt.Type("Q")
+	tt.Frame()
+	if h.state.AddTitle() != "test" || h.state.AddError() != "error" {
+		t.Errorf("title=%q error=%q", h.state.AddTitle(), h.state.AddError())
+	}
+}
+
+func TestScopeFocusAcrossResize(t *testing.T) {
+	h := newTestHost()
+	tt := panelHarness(t, h)
+	label := "Command Palette When"
+	clickControl(t, tt, ui.RolePopUpButton, label)
+	tt.Key(0, ui.KeyEscape)
+	tt.SettleFrames(3)
+	if !tt.MustAccessByRole(ui.RolePopUpButton, label).Focused {
+		t.Fatal("scope focus missing before resize")
+	}
+	tt.Resize(500, 800)
+	tt.SettleFrames(3)
+	if !tt.MustAccessByRole(ui.RolePopUpButton, label).Focused {
+		t.Fatal("scope focus lost")
+	}
+}
+
+func TestMountedResetKeepsRecorderConnected(t *testing.T) {
+	h := newTestHost()
+	tt := panelHarness(t, h)
+	h.state.Reset()
+	tt.Frame()
+	clickControl(t, tt, ui.RoleButton, "Command Palette: "+h.items[0].Chord.Spoken(shortcut.PlatformAuto))
+	if !h.state.Recorder(h.items[0].ID).Recording() {
+		t.Fatal("disconnected recorder")
+	}
+	h.state.CancelAll()
+	tt.Key(ui.Cmd, ui.KeyU)
+	if h.items[0].Chord != h.items[0].Default {
+		t.Fatal("cancel missed active capture")
+	}
+	h.state.OpenAddDialog("", "")
+	h.state.SetAddTitle("draft")
+	tt.Frame()
+	h.state.Reset()
+	tt.Frame()
+	if h.state.AddOpen() || h.state.AddTitle() != "" {
+		t.Error("draft survived reset")
+	}
+}
+
+func TestEmptyScopeSelection(t *testing.T) {
+	h := newTestHost()
+	h.scopes = append(h.scopes[:1:1], keybindings.ScopeOption{Label: "Global"})
+	h.sync()
+	tt := panelHarness(t, h)
+	clickControl(t, tt, ui.RolePopUpButton, "Command Palette When")
+	clickControl(t, tt, ui.RoleListItem, "Global")
+	if h.items[0].Scope != "" {
+		t.Fatal(h.items[0].Scope)
+	}
+	clickControl(t, tt, ui.RoleButton, "Add keybinding")
+	h.state.SetAddTitle("Custom")
+	clickControl(t, tt, ui.RolePopUpButton, "When")
+	clickControl(t, tt, ui.RoleListItem, "Global")
+	if !h.state.SubmitAdd(h.data(), h.options()) || h.lastAddReq.Scope != "" {
+		t.Fatal(h.lastAddReq)
+	}
+}
+
+func TestDraftErrorTracksLocale(t *testing.T) {
+	h := newTestHost()
+	tt := panelHarness(t, h)
+	clickControl(t, tt, ui.RoleButton, "Add keybinding")
+	h.state.SubmitAdd(h.data(), h.options())
+	tt.Frame()
+	old := h.state.AddError()
+	tt.SetLocale("zh-CN")
+	tt.SettleFrames(3)
+	if old == "" || tt.HasText(old) {
+		t.Errorf("stale error %q", old)
+	}
+}
+
+func BenchmarkPanelSearch(b *testing.B) {
+	for _, long := range []bool{false, true} {
+		name, n, q1, q2 := "equivalent", 100, "pa", "PA"
+		if long {
+			name, n, q1, q2 = "group", 1000, "missing1", "missing2"
+		}
+		b.Run(name, func(b *testing.B) {
+			h := newTestHost()
+			it := h.items[0]
+			h.items = nil
+			if long {
+				h.groups[0].Title = strings.Repeat("x", 65536)
+			}
+			for i := range n {
+				it.ID = strconv.Itoa(i)
+				it.Chord = shortcut.Chord{}
+				h.items = append(h.items, it)
+			}
+			h.sync()
+			h.state.SetQuery(q1)
+			tt := testkit.New(b, h.view(), testkit.WithSize(1000, 800), testkit.WithReduceMotion(true))
+			tt.SettleFrames(3)
+			for b.Loop() {
+				q1, q2 = q2, q1
+				h.state.SetQuery(q1)
+				tt.Frame()
+			}
+		})
+	}
+}
+
+func TestResetClosesDraftAcrossRemount(t *testing.T) {
+	host := newTestHost()
+	show := ui.NewSignal(true)
+	tt := testkit.New(t, func() {
+		ui.Show(show, func() { ui.OnCleanup(host.state.Reset); keybindings.Panel(&host.state, host.dataSig, host.options()) })
+	}, testkit.WithSize(1000, 800), testkit.WithReduceMotion(true))
+	host.state.OpenAddDialog("nav", "Always")
+	host.state.SetAddTitle("draft")
+	tt.Frame()
+	show.Set(false)
+	tt.Frame()
+	show.Set(true)
+	tt.Frame()
+	if host.state.AddOpen() || host.state.AddTitle() != "" {
+		t.Fatal("draft reopened after reset")
+	}
+}
+
+func TestRowResetRejectsHostReplacement(t *testing.T) {
+	host := newTestHost()
+	host.items[0].Chord = shortcut.NewChord(ui.Cmd, ui.KeyU)
+	host.sync()
+	tt := panelHarness(t, host)
+	tt.MoveTo(tt.MustAccessByRole(ui.RoleButton, "Reset shortcut").Bounds.Center())
+	tt.Frame()
+	p := tt.MustAccessByRole(ui.RoleButton, "Reset shortcut").Bounds.Center()
+	tt.Press(p, 0)
+	next := shortcut.NewChord(ui.Cmd, ui.KeyL)
+	host.items[0].Chord = next
+	host.sync()
+	tt.Frame()
+	tt.Release(p)
+	if host.items[0].Chord != next {
+		t.Fatal("reset overwrote replacement")
+	}
+}
+
+func BenchmarkChordSearchMiss(b *testing.B) {
+	it := keybindings.Item{Chord: shortcut.NewChord(ui.Ctrl|ui.Shift, ui.KeyP)}
+	for b.Loop() {
+		if keybindings.MatchesQuery(it, "", nil, shortcut.PlatformStandard, "missing") {
+			b.Fatal("unexpected match")
+		}
+	}
+}

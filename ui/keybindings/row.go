@@ -20,24 +20,22 @@ func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[*filteredSnapshot
 	c := env.c
 
 	entryMemo := ui.NewMemoFunc(func() *rowEntry {
-		value := filteredMemo.Get().byRowKey[rowKey]
-		return &value
-	}, nil)
+		if e := env.meta.Get().rows[rowKey]; e != nil {
+			return e
+		}
+		return &rowEntry{invalid: true, item: &Item{}}
+	}, func(a, b *rowEntry) bool { return a == b })
 
 	initEntry := entryMemo.Peek()
 	rec := st.rowRecorder(initEntry.slotKey)
-	scopeSig := ui.NewSignal(initEntry.item.Scope)
+	scopeSig := ui.NewSignal(scopePickerID(initEntry.item.Scope))
 
-	// Keep per-row chord and scope signals synced when host data changes.
-	readers.WatchUint64(func() uint64 {
-		return packChord(entryMemo.Get().item.Chord)
-	}, func(next, _ uint64) {
-		rec.chordSig.Set(unpackChord(next))
-	})
-	ui.Watch(func() string {
-		return entryMemo.Get().item.Scope
-	}, func(next, _ string) {
-		scopeSig.Set(next)
+	// Each published row is authoritative, including unchanged fields when
+	// the host rejected or normalized an optimistic edit.
+	readers.WatchChange(func() any { return entryMemo.Get() }, func() {
+		it := entryMemo.Peek().item
+		rec.chordSig.Set(it.Chord)
+		scopeSig.Set(scopePickerID(it.Scope))
 	})
 
 	chordReadOnlyMemo := ui.NewMemo(func() bool {
@@ -90,7 +88,7 @@ func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[*filteredSnapshot
 	handleScopeChange := func(nextScope string) {
 		curItem := entryMemo.Peek().item
 		if env.disabledNow() || scopeDisabledMemo.Peek() {
-			scopeSig.Set(curItem.Scope)
+			scopeSig.Set(scopePickerID(curItem.Scope))
 			return
 		}
 		if nextScope == curItem.Scope {
@@ -101,7 +99,7 @@ func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[*filteredSnapshot
 			other := items[i]
 			return other.ID, other.Scope, toCoreChord(other.Chord)
 		}); idx >= 0 {
-			scopeSig.Set(curItem.Scope)
+			scopeSig.Set(scopePickerID(curItem.Scope))
 			if env.o.OnConflict != nil {
 				env.o.OnConflict(curItem.ID, items[idx])
 			}
@@ -150,7 +148,7 @@ func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[*filteredSnapshot
 				s.Padding(padY, padX),
 				s.Gap(rowGap),
 			}
-			if entryMemo.Get().pos > 0 {
+			if !filteredMemo.Get().first[rowKey] {
 				attrs = append(attrs,
 					s.BorderWidth(theme.BorderWidthBase, 0, 0, 0),
 					s.BorderColor(tok.Border.Hairline),
@@ -197,7 +195,7 @@ func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[*filteredSnapshot
 				Variant: picker.SelectMinimal,
 				Label:   func() string { return entryMemo.Get().item.Title + " " + kbTextIn(c, "WhenLabel") },
 				OnChange: func() {
-					handleScopeChange(scopeSig.Peek())
+					handleScopeChange(pickerScope(scopeSig.Peek()))
 				},
 			}).Disabled(scopeDisabledMemo.Get)
 			sel.Tooltip(func() string {
@@ -276,7 +274,13 @@ func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[*filteredSnapshot
 			s.Height(size),
 			kbMutedActionStyle(),
 		)
-		bindButtonClick(btn, env, chordReadOnlyMemo.Peek, func() {
+		bindPanelAction(btn, env, chordReadOnlyMemo.Peek, func() func() bool {
+			prev := entryMemo.Peek().item
+			return func() bool {
+				next := entryMemo.Peek().item
+				return prev.ID == next.ID && prev.Scope == next.Scope && prev.Chord.Equal(next.Chord) && (reason != shortcut.ChangeReset || prev.Default.Equal(next.Default))
+			}
+		}, func() {
 			it := entryMemo.Peek().item
 			rec.state.Cancel()
 			detail := shortcut.ChangeDetail{
@@ -293,62 +297,61 @@ func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[*filteredSnapshot
 	}
 
 	row.Children(func() {
-		// Keep a single recorder mounted while the title, scope and actions
-		// move between lines. The recorder owns focus and any active capture.
-		ui.Row().Style(
-			s.Width(s.Fill),
-			s.MinWidth(0),
-			s.Justify(s.SpaceBetween),
-			s.Align(s.Center),
-			s.Dynamic(func() s.Attr {
+		// Reorder the same selector and recorder at the breakpoint so both
+		// retain keyboard focus and any open popup or active capture.
+		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Dynamic(func() s.Attr {
+			if env.isNarrow.Get() {
+				return s.Of(s.Columns(s.Tracks(s.Fr(1), s.FitContent())), s.Gap(8))
+			}
+			return s.Gap(12)
+		})).Children(func() {
+			ui.Row().Style(s.MinWidth(0), s.Align(s.Center), s.Gap(6), s.Wrap(true), s.Dynamic(func() s.Attr {
 				if env.isNarrow.Get() {
-					return s.Gap(8)
+					return s.Width(s.Fill)
 				}
-				return s.Gap(12)
-			}),
-		).Children(func() {
-			ui.Show(env.isNarrow, func() {
-				ui.Row().Style(
-					s.Grow(1), s.MinWidth(0), s.Wrap(true), s.Align(s.Center), s.Gap(6),
-				).Children(renderTitleContent)
-			}, func() {
-				ui.Row().Style(
-					s.Grow(1), s.Basis(0), s.MinWidth(0), s.Wrap(true), s.Align(s.Center), s.Gap(8),
-				).Children(func() {
-					ui.Row().Style(s.MinWidth(176), s.Align(s.Center), s.Gap(6)).Children(renderTitleContent)
-					renderWhenSelect()
-				})
-			})
-			ui.Row().Style(s.NoShrink(true), s.Align(s.Center), s.Gap(4)).Children(func() {
+				return s.MinWidth(176)
+			})).Children(renderTitleContent)
+			ui.Row().Style(s.MinWidth(0), s.Grow(1), s.Wrap(true), s.Align(s.Center), s.Dynamic(func() s.Attr {
+				if env.isNarrow.Get() {
+					return s.Of(s.ColumnStart(1), s.RowStart(2))
+				}
+				return s.Basis(0)
+			})).Children(renderWhenSelect)
+			ui.Row().Style(s.NoShrink(true), s.Align(s.Center), s.Justify(s.End), s.ColumnStart(2), s.RowStart(1), s.Gap(4)).Children(func() {
 				ui.Show(func() bool {
 					return !env.isNarrow.Get() && editable.Get() && showReset.Get()
 				}, func() {
 					renderAction(i18n.Live(c, "shortcutReset"), icons.RotateCcw(), 26, shortcut.ChangeReset)
 				})
 				ui.Show(func() bool {
-					return !env.isNarrow.Get() && editable.Get() && showClear.Get() && (rowHovered.Get() || row.FocusWithin())
+					return !env.isNarrow.Get() && editable.Get() && showClear.Get()
 				}, func() {
-					renderAction(i18n.Live(c, "shortcutClear"), icons.X(), 26, shortcut.ChangeCleared)
+					ui.Row().Style(s.NoShrink(true), s.Size(26, 26)).Children(func() {
+						ui.Show(func() bool { return rowHovered.Get() || row.FocusWithin() }, func() {
+							renderAction(i18n.Live(c, "shortcutClear"), icons.X(), 26, shortcut.ChangeCleared)
+						})
+					})
 				})
 				shortcut.Recorder(rec.chordSig, &rec.state, recOpts).Disabled(chordReadOnlyMemo.Get).Style(s.NoShrink(true))
 			})
-		})
-		ui.Show(env.isNarrow, func() {
-			ui.Row().Style(
-				s.Width(s.Fill), s.MinWidth(0), s.Justify(s.SpaceBetween), s.Align(s.Center), s.Gap(8),
-			).Children(func() {
-				ui.Row().Style(
-					s.Grow(1), s.MinWidth(0), s.Wrap(true), s.Align(s.Center), s.Gap(6),
-				).Children(renderWhenSelect)
-				ui.Show(func() bool {
-					return editable.Get() && (showReset.Get() || showClear.Get())
-				}, func() {
-					ui.Row().Style(s.NoShrink(true), s.Align(s.Center), s.Gap(2)).Children(func() {
-						ui.Show(showReset, func() {
-							renderAction(kbText(c, "ResetModified"), icons.RotateCcw(), 28, shortcut.ChangeReset)
-						})
-						ui.Show(showClear, func() {
-							renderAction(kbText(c, "ClearBinding"), icons.X(), 28, shortcut.ChangeCleared)
+			ui.Show(env.isNarrow, func() {
+				ui.Row().Style(s.ColumnStart(2), s.RowStart(2), s.Justify(s.End), s.Align(s.Center)).Children(func() {
+					ui.Show(func() bool {
+						return editable.Get() && (showReset.Get() || showClear.Get())
+					}, func() {
+						ui.Row().Style(s.NoShrink(true), s.Align(s.Center), s.Gap(2)).Children(func() {
+							ui.Show(showReset, func() {
+								// Keep the existing touch label in panels without a
+								// global reset. Otherwise distinguish the two actions.
+								label := kbText(c, "ResetModified")
+								if env.o.OnResetAll != nil {
+									label = i18n.Live(c, "shortcutReset")
+								}
+								renderAction(label, icons.RotateCcw(), 28, shortcut.ChangeReset)
+							})
+							ui.Show(showClear, func() {
+								renderAction(kbText(c, "ClearBinding"), icons.X(), 28, shortcut.ChangeCleared)
+							})
 						})
 					})
 				})

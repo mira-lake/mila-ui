@@ -3,6 +3,7 @@ package keybindings
 import (
 	"slices"
 	"strconv"
+	"strings"
 	"weak"
 
 	s "github.com/egoist/mygo/style"
@@ -28,7 +29,8 @@ const (
 type dataMeta struct {
 	data          Data
 	slotKeys      []rowSlotKey
-	invalidRow    []bool
+	rows          map[string]*rowEntry
+	rowKeys       []string
 	whenChoices   []picker.SelectOption
 	groupChoices  []picker.SelectOption
 	bindingIndex  *shortcut.BindingIndex
@@ -36,18 +38,16 @@ type dataMeta struct {
 }
 
 type rowEntry struct {
-	item    Item
+	item    *Item
 	slotKey rowSlotKey
 	invalid bool
-	itemIdx int
-	pos     int
 }
 
 type filteredSnapshot struct {
 	groupOrder   []string
 	groupMap     map[string]Group
 	groupRowKeys map[string][]string
-	byRowKey     map[string]rowEntry
+	first        map[string]bool
 	matchedTotal int
 }
 
@@ -75,6 +75,10 @@ func (env *panelEnv) disabledNow() bool {
 }
 
 func bindButtonClick(btn ui.Element, env *panelEnv, blocked func() bool, run func()) {
+	bindPanelAction(btn, env, blocked, nil, run)
+}
+
+func bindPanelAction(btn ui.Element, env *panelEnv, blocked func() bool, capture func() func() bool, run func()) {
 	isBlocked := func() bool {
 		if !btn.Valid() || env.disabledNow() {
 			return true
@@ -84,8 +88,12 @@ func bindButtonClick(btn ui.Element, env *panelEnv, blocked func() bool, run fun
 	rejected := mount.GuardTargetRelease(btn, func() func() bool {
 		atDisGen := env.disGen
 		atBlocked := isBlocked()
+		var valid func() bool
+		if capture != nil {
+			valid = capture()
+		}
 		return func() bool {
-			return !atBlocked && !isBlocked() && env.disGen == atDisGen
+			return !atBlocked && !isBlocked() && env.disGen == atDisGen && (valid == nil || valid())
 		}
 	})
 	btn.OnClick(func() {
@@ -138,8 +146,14 @@ func mountPanel(state *State, data any, o Options) ui.Element {
 		d := dataMemo.Get()
 		slotKeys, invalidRow := resolveRowSlots(d.Items)
 		bindings := make([]shortcut.Binding, len(d.Items))
+		rows := make(map[string]*rowEntry, len(d.Items))
+		keys := make([]string, len(d.Items))
+		entries := make([]rowEntry, len(d.Items))
 		for i := range d.Items {
 			it := d.Items[i]
+			keys[i] = rowKeyFor(it, i, invalidRow[i])
+			entries[i] = rowEntry{item: &d.Items[i], invalid: invalidRow[i], slotKey: slotKeys[i]}
+			rows[keys[i]] = &entries[i]
 			bindings[i] = shortcut.Binding{
 				ID:    it.ID,
 				Label: it.Title,
@@ -148,9 +162,9 @@ func mountPanel(state *State, data any, o Options) ui.Element {
 			}
 		}
 		return &dataMeta{
-			data:          *d,
-			slotKeys:      slotKeys,
-			invalidRow:    invalidRow,
+			data:     *d,
+			slotKeys: slotKeys,
+			rows:     rows, rowKeys: keys,
 			whenChoices:   buildScopeOptions(d.Scopes),
 			groupChoices:  buildGroupOptions(d.Groups),
 			bindingIndex:  shortcut.IndexBindings(bindings, o.ScopesOverlap),
@@ -233,10 +247,12 @@ func mountPanel(state *State, data any, o Options) ui.Element {
 		}
 	})
 
+	query := ui.NewMemo(func() string { return strings.ToLower(strings.TrimSpace(st.Query())) })
 	filteredMemo := ui.NewMemoFunc(func() *filteredSnapshot {
 		meta := env.meta.Get()
 		d := meta.data
-		q, compactQ := keybindingscore.NormalizeQuery(st.Query())
+		q, compactQ := keybindingscore.NormalizeQuery(query.Get())
+		groupHits := make(map[string]bool)
 
 		groupOrder, groupIndex, matchedTotal := st.grouped.GroupFiltered(
 			len(d.Groups),
@@ -247,7 +263,16 @@ func mountPanel(state *State, data any, o Options) ui.Element {
 			len(d.Items),
 			func(i int) string { return d.Items[i].Group },
 			func(i int, groupTitle string, groupTerms []string) bool {
-				return matchesQueryNormalized(d.Items[i], groupTitle, groupTerms, o.Platform, q, compactQ)
+				if q == "" {
+					return true
+				}
+				gid := d.Items[i].Group
+				hit, ok := groupHits[gid]
+				if !ok {
+					hit = keybindingscore.MatchesQueryNormalized("", "", "", groupTitle, nil, groupTerms, nil, q, compactQ)
+					groupHits[gid] = hit
+				}
+				return hit || matchesQueryNormalized(d.Items[i], "", nil, o.Platform, q, compactQ)
 			},
 		)
 		groupMap := make(map[string]Group, len(groupIndex))
@@ -256,7 +281,7 @@ func mountPanel(state *State, data any, o Options) ui.Element {
 		}
 
 		groupRowKeys := make(map[string][]string, len(groupOrder))
-		byRowKey := make(map[string]rowEntry, matchedTotal)
+		first := make(map[string]bool, len(groupOrder))
 		nonEmptyOrder := make([]string, 0, len(groupOrder))
 		for _, gid := range groupOrder {
 			indices := st.grouped.Indices(gid)
@@ -266,18 +291,9 @@ func mountPanel(state *State, data any, o Options) ui.Element {
 			nonEmptyOrder = append(nonEmptyOrder, gid)
 			keys := make([]string, len(indices))
 			for pos, idx := range indices {
-				item := d.Items[idx]
-				invalid := meta.invalidRow[idx]
-				rk := rowKeyFor(item, idx, invalid)
-				keys[pos] = rk
-				byRowKey[rk] = rowEntry{
-					item:    item,
-					slotKey: meta.slotKeys[idx],
-					invalid: invalid,
-					itemIdx: idx,
-					pos:     pos,
-				}
+				keys[pos] = meta.rowKeys[idx]
 			}
+			first[keys[0]] = true
 			groupRowKeys[gid] = keys
 		}
 
@@ -285,7 +301,7 @@ func mountPanel(state *State, data any, o Options) ui.Element {
 			groupOrder:   nonEmptyOrder,
 			groupMap:     groupMap,
 			groupRowKeys: groupRowKeys,
-			byRowKey:     byRowKey,
+			first:        first,
 			matchedTotal: matchedTotal,
 		}
 	}, nil)
@@ -306,6 +322,10 @@ func rowKeyFor(item Item, idx int, invalid bool) string {
 	return "id:" + item.ID
 }
 
+// Picker IDs must be nonempty even for the global empty expression.
+func scopePickerID(scope string) string { return ":" + scope }
+func pickerScope(id string) string      { return strings.TrimPrefix(id, ":") }
+
 func buildScopeOptions(scopes []ScopeOption) []picker.SelectOption {
 	if len(scopes) == 0 {
 		return nil
@@ -315,9 +335,12 @@ func buildScopeOptions(scopes []ScopeOption) []picker.SelectOption {
 		label := sc.Label
 		if label == "" {
 			label = sc.ID
+			if label == "" {
+				label = "*"
+			}
 		}
 		out[i] = picker.SelectOption{
-			ID:          sc.ID,
+			ID:          scopePickerID(sc.ID),
 			Label:       label,
 			Description: sc.Description,
 		}

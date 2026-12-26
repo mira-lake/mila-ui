@@ -152,15 +152,6 @@ func IsRecordableKey(key ui.Key) bool {
 	return shortcutcore.IsRecordableKey(toCoreKey(key))
 }
 
-var recordableChords = func() []Chord {
-	coreChords := shortcutcore.RecordableChords()
-	out := make([]Chord, len(coreChords))
-	for i, ch := range coreChords {
-		out[i] = fromCoreChord(ch)
-	}
-	return out
-}()
-
 // ResolveEventKey extracts the normalized non-modifier key from an InputKeyDown or InputKeyUp event,
 // falling back to Physical or Code when layout translation leaves Key unknown.
 func ResolveEventKey(ev ui.InputEvent) ui.Key {

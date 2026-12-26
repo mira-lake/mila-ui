@@ -1,6 +1,9 @@
 package shortcutcore
 
-import "strings"
+import (
+	"strings"
+	"unicode"
+)
 
 // Binding describes a caller-owned shortcut entry for scope-aware conflict checks.
 type Binding struct {
@@ -41,12 +44,14 @@ func IsGlobalScope(scope string) bool {
 // binding on each row.
 type BindingIndex struct {
 	byChord map[Chord][]Binding
+	scopes  map[Chord]*scopeIndex
 	overlap func(scopeA, scopeB string) bool
 }
 
 // IndexBindingsFunc builds a read-only BindingIndex over n bindings supplied by
 // at using scopesOverlap. When scopesOverlap is nil, ScopesCollide is used.
 func IndexBindingsFunc(n int, at func(i int) Binding, scopesOverlap func(scopeA, scopeB string) bool) *BindingIndex {
+	standard := scopesOverlap == nil
 	if scopesOverlap == nil {
 		scopesOverlap = ScopesCollide
 	}
@@ -54,7 +59,7 @@ func IndexBindingsFunc(n int, at func(i int) Binding, scopesOverlap func(scopeA,
 	if n <= 0 || at == nil {
 		return idx
 	}
-	idx.byChord = make(map[Chord][]Binding, n)
+	idx.byChord = make(map[Chord][]Binding, min(n, int(keyCount)*16))
 	for i := 0; i < n; i++ {
 		b := at(i)
 		norm := b.Chord.Normalized()
@@ -64,48 +69,102 @@ func IndexBindingsFunc(n int, at func(i int) Binding, scopesOverlap func(scopeA,
 		b.Chord = norm
 		idx.byChord[norm] = append(idx.byChord[norm], b)
 	}
+	if standard {
+		for ch, rows := range idx.byChord {
+			if len(rows) < 16 {
+				continue
+			}
+			if idx.scopes == nil {
+				idx.scopes = make(map[Chord]*scopeIndex)
+			}
+			si := &scopeIndex{local: make(map[uint64][]int)}
+			for i, b := range rows {
+				if IsGlobalScope(b.Scope) {
+					si.global = append(si.global, i)
+					continue
+				}
+				k := scopeHash(b.Scope)
+				si.local[k] = append(si.local[k], i)
+			}
+			idx.scopes[ch] = si
+		}
+	}
 	return idx
+}
+
+type scopeIndex struct {
+	global []int
+	local  map[uint64][]int
+}
+
+// Hash a representative from each EqualFold cycle without allocating a
+// folded string. A hash hit is always verified with the overlap predicate.
+func scopeHash(scope string) uint64 {
+	var h uint64
+	for _, r := range strings.TrimSpace(scope) {
+		if r < '\x80' {
+			if 'a' <= r && r <= 'z' {
+				r -= 'a' - 'A'
+			}
+		} else {
+			start := r
+			for next := unicode.SimpleFold(start); next != start; next = unicode.SimpleFold(next) {
+				r = min(r, next)
+			}
+		}
+		h = h*1099511628211 ^ uint64(r)
+	}
+	return h
+}
+
+// Merge local and global positions to preserve the caller's binding order.
+// Small buckets, global queries and custom predicates use the original scan.
+func (idx *BindingIndex) conflicts(dst []Conflict, ch Chord, id, scope string, first bool) []Conflict {
+	if idx == nil {
+		return dst
+	}
+	ch = ch.Normalized()
+	rows := idx.byChord[ch]
+	si := idx.scopes[ch]
+	var local, global []int
+	indexed := si != nil && !IsGlobalScope(scope)
+	count := len(rows)
+	if indexed {
+		local, global = si.local[scopeHash(scope)], si.global
+		count = len(local) + len(global)
+	}
+	for i := range count {
+		j := i
+		if indexed {
+			if len(global) == 0 || len(local) > 0 && local[0] < global[0] {
+				j, local = local[0], local[1:]
+			} else {
+				j, global = global[0], global[1:]
+			}
+		}
+		b := rows[j]
+		if id != "" && id == b.ID || !idx.overlap(scope, b.Scope) {
+			continue
+		}
+		dst = append(dst, Conflict{ID: b.ID, Label: b.Label, Scope: b.Scope})
+		if first {
+			break
+		}
+	}
+	return dst
 }
 
 // FirstConflict returns the first overlapping binding in idx for chord, or false.
 func (idx *BindingIndex) FirstConflict(chord Chord, selfID, selfScope string) (Conflict, bool) {
-	if idx == nil || len(idx.byChord) == 0 {
-		return Conflict{}, false
-	}
-	n := chord.Normalized()
-	if n.IsZero() {
-		return Conflict{}, false
-	}
-	for _, b := range idx.byChord[n] {
-		if selfID != "" && b.ID == selfID {
-			continue
-		}
-		if idx.overlap(selfScope, b.Scope) {
-			return Conflict{ID: b.ID, Label: b.Label, Scope: b.Scope}, true
-		}
-	}
-	return Conflict{}, false
+	var buf [1]Conflict
+	got := idx.conflicts(buf[:0], chord, selfID, selfScope, true)
+	return buf[0], len(got) > 0
 }
 
 // AppendConflicts appends all overlapping bindings in idx for chord in snapshot
 // order into dst without allocating when dst has enough capacity.
 func (idx *BindingIndex) AppendConflicts(dst []Conflict, chord Chord, selfID, selfScope string) []Conflict {
-	if idx == nil || len(idx.byChord) == 0 {
-		return dst
-	}
-	n := chord.Normalized()
-	if n.IsZero() {
-		return dst
-	}
-	for _, b := range idx.byChord[n] {
-		if selfID != "" && b.ID == selfID {
-			continue
-		}
-		if idx.overlap(selfScope, b.Scope) {
-			dst = append(dst, Conflict{ID: b.ID, Label: b.Label, Scope: b.Scope})
-		}
-	}
-	return dst
+	return idx.conflicts(dst, chord, selfID, selfScope, false)
 }
 
 // MatchBindingConflict reports whether binding overlaps candidate for

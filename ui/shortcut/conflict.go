@@ -18,7 +18,8 @@ import (
 )
 
 // ScopesCollide reports the default scope-overlap rule used when RecorderOptions.ScopesOverlap is nil.
-// Global scopes ("", "Always", "always", "global", "*") overlap all scopes, and identical scope strings overlap.
+// Scopes are trimmed and compared case-insensitively. Global scopes ("",
+// "Always", "global", "*") overlap every scope.
 func ScopesCollide(scopeA, scopeB string) bool {
 	return shortcutcore.ScopesCollide(scopeA, scopeB)
 }
@@ -230,31 +231,43 @@ func (st *recorderController) recordCandidate(candidate Chord) {
 	valSig := st.mountedValue
 	previous := boundChord(valSig)
 	lookup := st.snapshotLookup()
-	conflict, hasConflict := lookup.resolve(candidate, false)
-	if !state.core.CanCompleteCapture() {
-		return
-	}
-	if previous != boundChord(valSig) {
-		state.Cancel()
-		return
-	}
-	if !hasConflict || previous == candidate {
+	if lookup.conflictFunc == nil && lookup.bindings == nil && lookup.bindingIndex == nil {
 		st.commit(candidate, ChangeRecorded, nil, false)
 		return
 	}
-	gen := state.core.EnterPendingConflict(lookup.bindingID, lookup.scope, toCoreChord(previous), toCoreChord(candidate), conflict)
-	state.pendingUI = &pendingConflictUI{
-		gen:         gen,
-		value:       valSig,
-		lookup:      lookup,
-		platform:    st.o.Platform,
-		suppressRes: st.o.SuppressReservedWarning,
-		onChange:    st.o.OnChange,
-		ownerCtx:    st.c,
-		ownerCtrl:   st,
-	}
-	state.bump()
-	st.c.Announce(conflictText(st.c, conflict))
+	rev := state.ensureRev().Peek()
+	conflict, hasConflict := lookup.resolve(candidate, false)
+	// Let host writes (including Disabled bindings) settle before completing
+	// this capture. Cancellation or a new recording invalidates the revision.
+	st.c.Post(func() {
+		if state.ensureRev().Peek() != rev {
+			return
+		}
+		if !st.alive || st.mountedState != state || !state.core.CanCompleteCapture() {
+			return
+		}
+		if !st.identityMatchesLive() || !st.isInteractive() || previous != boundChord(valSig) {
+			state.Cancel()
+			return
+		}
+		if !hasConflict || previous == candidate {
+			st.commit(candidate, ChangeRecorded, nil, false)
+			return
+		}
+		gen := state.core.EnterPendingConflict(lookup.bindingID, lookup.scope, toCoreChord(previous), toCoreChord(candidate), conflict)
+		state.pendingUI = &pendingConflictUI{
+			gen:         gen,
+			value:       valSig,
+			lookup:      lookup,
+			platform:    st.o.Platform,
+			suppressRes: st.o.SuppressReservedWarning,
+			onChange:    st.o.OnChange,
+			ownerCtx:    st.c,
+			ownerCtrl:   st,
+		}
+		state.bump()
+		st.c.Announce(conflictText(st.c, conflict))
+	})
 }
 
 func (s *RecorderState) hasPendingGen(gen uint64) bool {
@@ -311,50 +324,76 @@ func (s *RecorderState) refreshPending(c *ui.Context) {
 	s.applyPendingState(c, gen, res, next)
 }
 
-func (s *RecorderState) refreshPendingWith(c *ui.Context, current shortcutcore.Conflict, hasCurrent bool) {
-	pending, ok := s.core.Pending()
-	if !ok || s.pendingUI == nil || s.pendingUI.gen != pending.Gen {
-		s.Cancel()
-		return
-	}
-	gen := pending.Gen
-	pui := s.pendingUI
-	res, next := s.core.RefreshPending(gen, toCoreChord(boundChord(pui.value)), current, hasCurrent)
-	s.applyPendingState(c, gen, res, next)
+// A lookup may reenter the recorder. Apply its result only to the
+// pending candidate that was sampled before the host callback.
+type conflictSample struct {
+	owner   *pendingConflictUI
+	gen     uint64
+	current shortcutcore.Conflict
+	found   bool
 }
 
-func (s *RecorderState) confirmPending(c *ui.Context, gen uint64, fallbackOpts RecorderOptions) {
+func (s *RecorderState) sampleConflict(lookup conflictLookup) conflictSample {
+	p, ok := s.core.Pending()
+	if !ok || s.pendingUI == nil {
+		return conflictSample{}
+	}
+	sample := conflictSample{owner: s.pendingUI, gen: p.Gen}
+	sample.current, sample.found = lookup.resolve(fromCoreChord(p.Candidate), true)
+	return sample
+}
+
+func (s *RecorderState) applySample(c *ui.Context, sample conflictSample) {
+	if s.pendingUI != sample.owner || !s.hasPendingGen(sample.gen) {
+		return
+	}
+	res, next := s.core.RefreshPending(sample.gen, toCoreChord(boundChord(sample.owner.value)), sample.current, sample.found)
+	s.applyPendingState(c, sample.gen, res, next)
+}
+
+func (s *RecorderState) confirmPending(c *ui.Context, gen uint64, fallbackOpts RecorderOptions, valid func(uint64) bool) {
 	pending, ok := s.core.Pending()
 	if !ok || pending.Gen != gen || s.pendingUI == nil || s.pendingUI.gen != gen {
 		return
 	}
 	pui := s.pendingUI
 	current, hasCurrent := pui.lookup.resolve(fromCoreChord(pending.Candidate), false)
-	res, next := s.core.ConfirmPending(gen, toCoreChord(boundChord(pui.value)), current, hasCurrent)
-	switch res {
-	case shortcutcore.PendingCanceled, shortcutcore.PendingReplaced:
-		s.applyPendingState(c, gen, res, next)
-	case shortcutcore.PendingConfirmRecorded, shortcutcore.PendingConfirmUseAnyway:
-		plat := fallbackOpts.Platform
-		if plat == PlatformAuto {
-			plat = pui.platform
+	// A host lookup can change a Disabled binding. Let the event's
+	// reactive writes settle before rechecking the live owner and banner.
+	c.Post(func() {
+		if s.pendingUI != pui || !s.hasPendingGen(gen) {
+			return
 		}
-		suppress := fallbackOpts.SuppressReservedWarning || pui.suppressRes
-		onChange := fallbackOpts.OnChange
-		if onChange == nil {
-			onChange = pui.onChange
+		if !valid(gen) {
+			s.discardPending(gen)
+			return
 		}
-		reason := ChangeRecorded
-		var conflict *Conflict
-		if res == shortcutcore.PendingConfirmUseAnyway {
-			reason = ChangeUseAnyway
-			conflict = new(fromCoreConflict(next.Conflict))
+		res, next := s.core.ConfirmPending(gen, toCoreChord(boundChord(pui.value)), current, hasCurrent)
+		switch res {
+		case shortcutcore.PendingCanceled, shortcutcore.PendingReplaced:
+			s.applyPendingState(c, gen, res, next)
+		case shortcutcore.PendingConfirmRecorded, shortcutcore.PendingConfirmUseAnyway:
+			plat := fallbackOpts.Platform
+			if plat == PlatformAuto {
+				plat = pui.platform
+			}
+			suppress := fallbackOpts.SuppressReservedWarning || pui.suppressRes
+			onChange := fallbackOpts.OnChange
+			if onChange == nil {
+				onChange = pui.onChange
+			}
+			reason := ChangeRecorded
+			var conflict *Conflict
+			if res == shortcutcore.PendingConfirmUseAnyway {
+				reason = ChangeUseAnyway
+				conflict = new(fromCoreConflict(next.Conflict))
+			}
+			commitRecorderChange(c, pui.value, s, pui.lookup.bindingID, pui.lookup.scope, plat, suppress, onChange, fromCoreChord(next.Candidate), reason, conflict, true)
+			if pui.ownerCtrl != nil {
+				pui.ownerCtrl.applyPendingFocus()
+			}
 		}
-		commitRecorderChange(c, pui.value, s, pui.lookup.bindingID, pui.lookup.scope, plat, suppress, onChange, fromCoreChord(next.Candidate), reason, conflict, true)
-		if pui.ownerCtrl != nil {
-			pui.ownerCtrl.applyPendingFocus()
-		}
-	}
+	})
 }
 
 // ConflictBanner renders the full-width inline confirmation alert when state.HasConflict() is true.
@@ -388,16 +427,16 @@ func ConflictBanner(value *ui.Signal[Chord], state *RecorderState, o RecorderOpt
 		})
 		return id, scope
 	}
-	identityKey := func() string {
+	identityKey := func() actionSnapshot {
 		id, scope := liveIdentity()
-		return id + "\x00" + scope
+		return actionSnapshot{id: id, scope: scope, value: boundChord(value)}
 	}
 	pendingMatches := func() bool {
 		id, scope := liveIdentity()
 		return state.hasConflictPeek() && state.ownsPending(value, id, scope)
 	}
 
-	reconcile := func() {
+	reconcile := func(sample conflictSample) {
 		if !alive || !state.hasConflictPeek() {
 			return
 		}
@@ -410,7 +449,7 @@ func ConflictBanner(value *ui.Signal[Chord], state *RecorderState, o RecorderOpt
 			return
 		}
 		if state.pendingUI != nil && state.pendingUI.ownerCtx != c {
-			state.refreshPending(c)
+			state.applySample(c, sample)
 		}
 	}
 
@@ -419,8 +458,7 @@ func ConflictBanner(value *ui.Signal[Chord], state *RecorderState, o RecorderOpt
 		val                 Chord
 		id, scope           string
 		dis, hidden, active bool
-		hasConf             bool
-		conf                shortcutcore.Conflict
+		sample              conflictSample
 	}
 	readers.WatchAny(func() any {
 		rev := state.ensureRev().Get()
@@ -434,37 +472,25 @@ func ConflictBanner(value *ui.Signal[Chord], state *RecorderState, o RecorderOpt
 		winHid := winHidden.Get()
 		winAct := winActive.Get()
 
-		var curConf shortcutcore.Conflict
-		var hasConf bool
-		if p, ok := state.core.Pending(); ok && state.pendingUI != nil && state.pendingUI.ownerCtx != c {
-			curConf, hasConf = state.pendingUI.lookup.resolve(fromCoreChord(p.Candidate), true)
+		var sample conflictSample
+		if pui := state.pendingUI; pui != nil && pui.ownerCtx != c {
+			sample = state.sampleConflict(pui.lookup)
 		}
 		return conflictSnap{
-			rev:     rev,
-			val:     cur,
-			id:      id,
-			scope:   scope,
-			dis:     effDis,
-			hidden:  winHid,
-			active:  winAct,
-			hasConf: hasConf,
-			conf:    curConf,
+			rev:    rev,
+			val:    cur,
+			id:     id,
+			scope:  scope,
+			dis:    effDis,
+			hidden: winHid,
+			active: winAct,
+			sample: sample,
 		}
 	}, func(nextRaw, prevRaw any) {
 		if !alive {
 			return
 		}
-		if prevRaw == nil {
-			if state.hasConflictPeek() {
-				reconcile()
-			}
-			return
-		}
-		next := nextRaw.(conflictSnap)
-		reconcile()
-		if state.hasConflictPeek() && state.pendingUI != nil && state.pendingUI.ownerCtx != c {
-			state.refreshPendingWith(c, next.conf, next.hasConf)
-		}
+		reconcile(nextRaw.(conflictSnap).sample)
 	})
 
 	host.Children(func() {
@@ -472,7 +498,8 @@ func ConflictBanner(value *ui.Signal[Chord], state *RecorderState, o RecorderOpt
 			if !state.HasConflict() {
 				return ""
 			}
-			return "1\x00" + prop.ReadText(o.BindingID) + "\x00" + prop.ReadText(o.Scope)
+			id := prop.ReadText(o.BindingID)
+			return strconv.Itoa(len(id)) + ":" + id + prop.ReadText(o.Scope)
 		}, func(k string) {
 			if k == "" {
 				return
@@ -492,7 +519,7 @@ func ConflictBanner(value *ui.Signal[Chord], state *RecorderState, o RecorderOpt
 type conflictBannerEnv struct {
 	tokReader     ui.Reader[*theme.Tokens]
 	isDisabledNow func() bool
-	identityKey   func() string
+	identityKey   func() actionSnapshot
 	matchesLive   func(*RecorderState) bool
 }
 
@@ -608,14 +635,14 @@ func renderConflictBanner(c *ui.Context, state *RecorderState, o RecorderOptions
 		return true
 	})
 
-	canActFor := func(gen uint64, releaseBlocked func() bool) bool {
-		if releaseBlocked != nil && releaseBlocked() {
+	canActFor := func(gen uint64) bool {
+		if !bannerAlive || state.pendingUI != mountedPUI || !state.hasPendingGen(gen) {
 			return false
 		}
 		if env.matchesLive != nil && !env.matchesLive(state) {
 			return false
 		}
-		if !state.hasPendingGen(gen) || (guard != nil && !guard()) {
+		if guard != nil && !guard() {
 			return false
 		}
 		if (env.isDisabledNow != nil && env.isDisabledNow()) || winHidden.Peek() || (!winActive.Peek() && !state.hasActivePeerWindow(c)) {
@@ -624,11 +651,11 @@ func renderConflictBanner(c *ui.Context, state *RecorderState, o RecorderOptions
 		}
 		if pui := state.pendingUI; pui != nil && pui.ownerCtrl != nil {
 			owner := pui.ownerCtrl
-			if !owner.alive || !owner.identityMatchesLive() {
+			if !owner.alive || owner.mountedState != state || !owner.identityMatchesLive() || !state.ownsPending(owner.mountedValue, owner.boundID, owner.boundScope) {
 				state.Cancel()
 				return false
 			}
-			if pui.ownerCtx == c && (owner.isUnavailable() || !owner.outer.Valid()) {
+			if owner.isUnavailable() || !owner.outer.Valid() {
 				state.Cancel()
 				return false
 			}
@@ -647,8 +674,8 @@ func renderConflictBanner(c *ui.Context, state *RecorderState, o RecorderOptions
 	warningTextColor := func() s.Color { return env.tokReader.Get().Status.Warning.Text }
 
 	banner.Children(func() {
-		ui.Column().Style(s.Grow(1), s.MinWidth(180), s.MaxWidth(s.Percent(100)), s.Gap(4)).Children(func() {
-			ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
+		ui.Column().Style(s.Grow(1), s.Basis(180), s.MinWidth(0), s.MaxWidth(s.Percent(100)), s.Gap(4)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(6)).Children(func() {
 				ui.Icon(icons.TriangleAlert()).Style(
 					s.Width(theme.IconSmall),
 					s.Height(theme.IconSmall),
@@ -664,7 +691,7 @@ func renderConflictBanner(c *ui.Context, state *RecorderState, o RecorderOptions
 				}, KeysOptions{
 					Platform: o.Platform,
 					Size:     CapSmall,
-				}, false, env.tokReader)
+				}, false, env.tokReader).Style(s.NoShrink(false), s.MinWidth(0), s.Wrap(true), s.Grow(1), s.Basis(0))
 			})
 			ui.Text(func() string {
 				snap := pendingMemo.Get()
@@ -687,7 +714,7 @@ func renderConflictBanner(c *ui.Context, state *RecorderState, o RecorderOptions
 				hadBannerFocus = true
 				mountedPUI.hadFocusBeforeReplace = false
 			}
-			actions := ui.Row().Style(s.NoShrink(true), s.Wrap(true), s.Align(s.Center), s.Gap(theme.SpaceMicro))
+			actions := ui.Row().Style(s.MaxWidth(s.Percent(100)), s.MinWidth(0), s.Wrap(true), s.Align(s.Center), s.Gap(theme.SpaceMicro))
 			var keepBtn ui.Element
 			actions.Children(func() {
 				useBtn := button.Button(func() string {
@@ -700,8 +727,8 @@ func renderConflictBanner(c *ui.Context, state *RecorderState, o RecorderOptions
 				}).Key("use-anyway")
 				useBlocked := bindActionGuard(useBtn, env.isDisabledNow, env.identityKey)
 				useBtn.OnClick(func() {
-					if canActFor(gen, useBlocked) {
-						state.confirmPending(c, gen, o)
+					if !useBlocked() && canActFor(gen) {
+						state.confirmPending(c, gen, o, canActFor)
 					}
 				})
 
@@ -715,7 +742,7 @@ func renderConflictBanner(c *ui.Context, state *RecorderState, o RecorderOptions
 				}).Key("cancel-conflict")
 				keepBlocked := bindActionGuard(keepBtn, env.isDisabledNow, env.identityKey)
 				keepBtn.OnClick(func() {
-					if canActFor(gen, keepBlocked) {
+					if !keepBlocked() && canActFor(gen) {
 						pui := state.pendingUI
 						state.cancelRestoreFocus()
 						if pui != nil && pui.ownerCtrl != nil {
@@ -748,13 +775,13 @@ func renderConflictBanner(c *ui.Context, state *RecorderState, o RecorderOptions
 	})
 }
 
-func appendActiveConflicts(dst []shortcutcore.Conflict, current Chord, bindingID, scope string, o RecorderOptions, activeConflicts []Conflict, idx *BindingIndex, bindings []Binding) []shortcutcore.Conflict {
+func appendActiveConflicts(dst []shortcutcore.Conflict, current Chord, bindingID, scope string, o RecorderOptions) []shortcutcore.Conflict {
 	cand := toCoreChord(current).Normalized()
 	if cand.IsZero() {
 		return dst
 	}
-	if activeConflicts != nil {
-		for _, conf := range activeConflicts {
+	if o.ActiveConflicts != nil {
+		for _, conf := range o.ActiveConflicts() {
 			dst = append(dst, toCoreConflict(conf))
 		}
 		return dst
@@ -763,10 +790,10 @@ func appendActiveConflicts(dst []shortcutcore.Conflict, current Chord, bindingID
 		// Respect custom host conflict rules instead of contradicting them with Bindings.
 		return dst
 	}
-	if idx != nil && idx.core != nil {
+	if idx := readBindingIndexPtr(o.BindingIndex); idx != nil && idx.core != nil {
 		return idx.core.AppendConflicts(dst, cand, bindingID, scope)
 	}
-	for _, b := range bindings {
+	for _, b := range readBindingsSlice(o.Bindings) {
 		if conf, ok := shortcutcore.MatchBindingConflict(cand, bindingID, scope, toCoreBinding(b), o.ScopesOverlap); ok {
 			dst = append(dst, conf)
 		}
@@ -774,9 +801,9 @@ func appendActiveConflicts(dst []shortcutcore.Conflict, current Chord, bindingID
 	return dst
 }
 
-func activeConflictsText(c *ui.Context, current Chord, bindingID, scope string, o RecorderOptions, activeConflicts []Conflict, idx *BindingIndex, bindings []Binding) string {
+func activeConflictsText(c *ui.Context, current Chord, bindingID, scope string, o RecorderOptions) string {
 	var buf [4]shortcutcore.Conflict
-	conflicts := appendActiveConflicts(buf[:0], current, bindingID, scope, o, activeConflicts, idx, bindings)
+	conflicts := appendActiveConflicts(buf[:0], current, bindingID, scope, o)
 	switch len(conflicts) {
 	case 0:
 		return ""
