@@ -1565,3 +1565,32 @@ func TestPageNavResponsiveWindow(t *testing.T) {
 		}
 	}
 }
+
+func TestPageNavCompactWindowAtZoom(t *testing.T) {
+	for _, zoom := range []float32{1.5, .5} {
+		t.Run(fmt.Sprint(zoom), func(t *testing.T) {
+			// Start with five slots, then zoom into 200 content DIPs.
+			width := 200 * zoom
+			h := testkit.New(t, func() {
+				table.PageNav(6, 12, table.PageNavOptions{OnPageChange: func(int) {}})
+			}, testkit.WithSize(width, 100), testkit.WithMode(theme.AppearanceLight))
+			h.SetLocale("zh-Hans")
+			h.SetZoom(zoom / 1.5)
+			h.SettleFrames(2)
+			if got := pageNumerals(h.Texts()); !slices.Equal(got, []string{"4", "5", "6", "7", "8"}) {
+				t.Fatalf("wide pages=%v", got)
+			}
+
+			h.SetZoom(zoom)
+			for frame := range 3 {
+				got := pageNumerals(h.Texts())
+				prev, next := h.MustAccessNamed("上一页").Bounds, h.MustAccessNamed("下一页").Bounds
+				if !slices.Equal(got, []string{"5", "6", "7"}) || prev.X < -.01 || next.X+next.W > width+.01 ||
+					pageNavTestAbs(prev.W-34*zoom) > .01 || pageNavTestAbs(next.W-34*zoom) > .01 {
+					t.Fatalf("frame=%d width=%g pages=%v previous=%+v next=%+v", frame, width, got, prev, next)
+				}
+				h.Frame()
+			}
+		})
+	}
+}

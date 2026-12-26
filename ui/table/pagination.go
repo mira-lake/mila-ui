@@ -409,9 +409,11 @@ func mountPageNav(readPage, readCount func() int, o PageNavOptions) ui.Element {
 	size, windowSize := root.Size(), c.Size()
 	planMemo := ui.NewMemoFunc(func() *tablecore.PageNavPlan {
 		limit := tablecore.PageNavMaxWindow
-		available := size.Get().Width
-		if available <= 0 {
-			available = windowSize.Get().Width
+		// Both sizes are in content DIPs. The root describes the last
+		// layout, but the window already reflects a zoom or resize.
+		available, window := size.Get().Width, windowSize.Get().Width
+		if available <= 0 || (window > 0 && window < available) {
+			available = window
 		}
 		if available > 0 {
 			pitch := slotWidth.Get() + tablecore.PageNavSlotGap

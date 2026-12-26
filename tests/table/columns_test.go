@@ -2,6 +2,7 @@ package table_test
 
 import (
 	"maps"
+	"math"
 	"slices"
 	"strconv"
 	"testing"
@@ -593,4 +594,82 @@ func TestTableHeaderDragCancelCustomOnPressAndDisabled(t *testing.T) {
 				center("A").X, center("B").X, center("C").X, a0, b0, c0)
 		}
 	})
+}
+
+func TestTableUnchangedNaNWidth(t *testing.T) {
+	for _, id := range []string{"Fixed", "Missing"} {
+		t.Run(id, func(t *testing.T) {
+			columns := []ui.TableColumn{{Title: "Fixed", Width: 70, Fixed: true}, {Title: "Name", Width: 120}}
+			layout := ui.NewSignalFunc(ui.TableLayout{Widths: map[string]float32{id: float32(math.NaN())}}, ui.TableLayout.Equal)
+			var view ui.Element
+			var publications int
+			h := testkit.New(t, func() {
+				view = table.Table([]int{1}, strconv.Itoa, columns, nil, table.Options{Layout: layout}).Element
+				view.Style(s.Size(s.Fill))
+				ui.Effect(func() {
+					layout.Get()
+					publications++
+				})
+			}, testkit.WithSize(400, 140))
+
+			// A native change notification need not include a column edit.
+			publications = 0
+			view.SetChanged()
+			h.Frame()
+			if publications != 0 {
+				t.Errorf("unchanged layout published %d times", publications)
+			}
+
+			// Restoring the same snapshot during a resize must not reset the preview.
+			header := func() ui.Rect { return h.MustAccessByRole(ui.RoleColumnHeader, "Name").Bounds }
+			r := header()
+			x, y := r.X+r.W-2, r.Y+r.H/2
+			h.Press(pt(x, y), 0)
+			h.MoveTo(pt(x+30, y))
+			layout.Notify()
+			h.Frame()
+			if got := header().W; got != r.W+30 {
+				t.Errorf("unchanged snapshot reset resize to %g, want %g", got, r.W+30)
+			}
+			h.Release(pt(x+30, y))
+			if widths := layout.Peek().Widths; widths["Name"] != r.W+30 || !math.IsNaN(float64(widths[id])) {
+				t.Fatalf("resize lost a saved width: %v", widths)
+			}
+		})
+	}
+}
+
+func TestTableFixedNaNWidthBecomesResizable(t *testing.T) {
+	nan := float32(math.NaN())
+	layout := ui.NewSignalFunc(ui.TableLayout{Widths: map[string]float32{"Name": nan, "Missing": nan}}, ui.TableLayout.Equal)
+	fixed := ui.NewSignal(true)
+	h := testkit.New(t, func() {
+		ui.DynamicOn(fixed.Get, func(isFixed bool) {
+			columns := []ui.TableColumn{{Title: "Name", Width: 120, Fixed: isFixed}, {Title: "Count", Width: 90}}
+			table.Table([]int{1}, strconv.Itoa, columns, nil, table.Options{Layout: layout}).Style(s.Size(s.Fill))
+		})
+	}, testkit.WithSize(400, 140))
+
+	resize := func(title string) {
+		r := h.MustAccessByRole(ui.RoleColumnHeader, title).Bounds
+		x, y := r.X+r.W-2, r.Y+r.H/2
+		h.Press(pt(x, y), 0)
+		h.MoveTo(pt(x+20, y))
+		h.Release(pt(x+20, y))
+	}
+	resize("Count")
+	if widths := layout.Peek().Widths; !math.IsNaN(float64(widths["Name"])) || widths["Count"] != 110 {
+		t.Fatalf("fixed width changed on resize: %v", widths)
+	}
+	fixed.Set(false)
+	h.Frame()
+	resize("Count")
+	widths := layout.Peek().Widths
+	if _, exists := widths["Name"]; exists || widths["Count"] != 130 || !math.IsNaN(float64(widths["Missing"])) {
+		t.Fatalf("resizable column kept an invalid width: %v", widths)
+	}
+	resize("Name")
+	if got := layout.Peek().Widths["Name"]; got != 140 {
+		t.Fatalf("resized width = %g, want 140", got)
+	}
 }
