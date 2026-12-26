@@ -2,7 +2,6 @@ package pathpicker
 
 import (
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -199,7 +198,6 @@ func bind(g *gate, state *State, value *ui.Signal[string], open *ui.Signal[bool]
 	})
 	readers.WatchFunc(func() *view {
 		state.version().Get()
-		i18n.ResolveLocaleIn(c)
 		c.Direction()
 
 		_ = g.tokens.Get()

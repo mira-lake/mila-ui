@@ -65,24 +65,26 @@ func renderInputDialog(h *binding, onDismiss func()) {
 			s.Background(func() s.Color { tok := tokens.Get(); return tok.RestingSurface(tok.Surface.Overlay) }),
 			s.BorderColor(func() s.Color { return tokens.Get().Border.Separator }),
 		).Children(func() {
-			ui.DynamicOn(nav.Get, func(v *view) { renderBrowserTitleRow(h, v, onDismiss, draftList, false) })
+			ui.DynamicOn(nav.Get, func(v *view) { renderBrowserTitleRow(h, v, onDismiss, draftList, nil) })
 			renderOmnibar(h, true, draftList, nav)
 			ui.DynamicOn(nav.Get, func(v *view) {
 				renderBreadcrumbBar(h, v, draftList)
 			})
 		})
-		ui.Dynamic(func() {
-			v := nav.Get()
-			if narrow.Get() && hasPlaces(v) {
-				renderPlacesStrip(h, v)
-			}
+		ui.Show(narrow, func() {
+			ui.DynamicOn(nav.Get, func(v *view) {
+				if hasPlaces(v) {
+					renderPlacesStrip(h, v)
+				}
+			})
 		})
 		ui.Row().Style(s.Width(s.Fill), s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Align(s.Stretch)).Children(func() {
-			ui.Dynamic(func() {
-				v := nav.Get()
-				if !narrow.Get() && hasPlaces(v) {
-					renderPlacesRail(h, v, draftList)
-				}
+			ui.Show(func() bool { return !narrow.Get() }, func() {
+				ui.DynamicOn(nav.Get, func(v *view) {
+					if hasPlaces(v) {
+						renderPlacesRail(h, v, draftList)
+					}
+				})
 			})
 			renderDirectoryViewport(h, false, nil)
 		})
@@ -95,11 +97,11 @@ func renderInputDialog(h *binding, onDismiss func()) {
 // mounted. The summary and footer follow the live target separately.
 func browserNavigation(h *binding) ui.Reader[*view] {
 	type navigation struct {
-		dir, home, title, subtitle, locale         string
+		dir, home                                  string
+		hasTitle, hasSubtitle                      bool
 		style                                      pathcore.Style
 		status                                     pathcore.LoadStatus
 		direction                                  ui.Direction
-		tokStamp                                   uint64
 		disabled, creating, hidden, filtered, auto bool
 	}
 	var last navigation
@@ -107,11 +109,12 @@ func browserNavigation(h *binding) ui.Reader[*view] {
 	return ui.NewMemo(func() *view {
 		v := h.view.Get()
 		next := navigation{
-			dir: v.sess.parts.Dir, home: v.homePath, title: v.title, subtitle: v.contextSubtitle, locale: i18n.ResolveLocaleIn(h.c),
+			dir: v.sess.parts.Dir, home: v.homePath,
+			hasTitle: v.title != "", hasSubtitle: v.contextSubtitle != "",
 			style: v.sess.style, status: h.state.dir.Status,
-			direction: h.c.Direction(), tokStamp: paintutil.TokenStamp(h.gate.tokens.Get()),
-			disabled: v.disabled,
-			creating: h.state.create.Open, hidden: h.state.showHidden, filtered: v.sess.parts.Query != "",
+			direction: h.c.Direction(),
+			disabled:  v.disabled,
+			creating:  h.state.create.Open, hidden: h.state.showHidden, filtered: v.sess.parts.Query != "",
 			auto: pathcore.ShouldRevealHidden(false, v.sess.parts.Query),
 		}
 		// Hosts may edit lists in place. Keep an independent copy, but
@@ -147,24 +150,24 @@ func mountBrowserSurface(h *binding, container ui.Element, onDismiss func()) {
 	})
 	container.Children(func() {
 		ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Padding(12, 16), s.Gap(10)).Children(func() {
-			ui.Dynamic(func() { renderBrowserTitleRow(h, nav.Get(), onDismiss, browserList, narrow.Get()) })
+			ui.DynamicOn(nav.Get, func(v *view) { renderBrowserTitleRow(h, v, onDismiss, browserList, narrow) })
 			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(8), s.Shrink(0)).Children(func() {
 				renderOmnibar(h, onDismiss != nil, browserList, nav)
-				ui.Dynamic(func() {
-					v := nav.Get()
+				ui.DynamicOn(nav.Get, func(v *view) {
 					if onDismiss != nil || v.title == "" && v.contextSubtitle == "" {
-						renderDirectoryTools(h, v, browserList, narrow.Get())
+						renderDirectoryTools(h, v, browserList, narrow)
 						if onDismiss == nil {
 							renderPathPickerHelpTip(h, 24)
 						}
 					}
 				})
 			})
-			ui.Dynamic(func() {
-				v := nav.Get()
-				if narrow.Get() && hasPlaces(v) {
-					renderPlacesStrip(h, v)
-				}
+			ui.Show(narrow, func() {
+				ui.DynamicOn(nav.Get, func(v *view) {
+					if hasPlaces(v) {
+						renderPlacesStrip(h, v)
+					}
+				})
 			})
 			ui.Column().Style(
 				s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.MinWidth(0), s.Overflow(s.Clip),
@@ -174,11 +177,12 @@ func mountBrowserSurface(h *binding, container ui.Element, onDismiss func()) {
 			).Children(func() {
 				ui.DynamicOn(nav.Get, func(v *view) { renderBreadcrumbBar(h, v, browserList) })
 				ui.Row().Style(s.Width(s.Fill), s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Align(s.Stretch)).Children(func() {
-					ui.Dynamic(func() {
-						v := nav.Get()
-						if !narrow.Get() && hasPlaces(v) {
-							renderPlacesRail(h, v, browserList)
-						}
+					ui.Show(func() bool { return !narrow.Get() }, func() {
+						ui.DynamicOn(nav.Get, func(v *view) {
+							if hasPlaces(v) {
+								renderPlacesRail(h, v, browserList)
+							}
+						})
 					})
 					renderListing(h, browserList, nil)
 				})
@@ -190,19 +194,13 @@ func mountBrowserSurface(h *binding, container ui.Element, onDismiss func()) {
 	})
 }
 
-func renderBrowserTitleRow(h *binding, v *view, onDismiss func(), kind listingKind, narrow bool) {
+func renderBrowserTitleRow(h *binding, v *view, onDismiss func(), kind listingKind, narrow ui.Reader[bool]) {
 	c := h.c
 	tokens := h.gate.tokens
 	inDialog := onDismiss != nil
-	title := v.title
-	if title == "" && inDialog {
-		if h.opts.Mode == ModeFile {
-			title = i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerTitleFile", nil)
-		} else {
-			title = i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerTitleDir", nil)
-		}
-	}
-	if title == "" && v.contextSubtitle == "" && !inDialog {
+	hasTitle := v.title != "" || inDialog
+	hasSubtitle := v.contextSubtitle != ""
+	if !hasTitle && !hasSubtitle && !inDialog {
 		return
 	}
 
@@ -214,25 +212,38 @@ func renderBrowserTitleRow(h *binding, v *view, onDismiss func(), kind listingKi
 				s.Shrink(0),
 			).AccessHidden(true)
 		}
-		if title != "" {
-			heading := ui.Text(title).Style(
+		if hasTitle {
+			titleText := func() string {
+				if t := h.view.Get().title; t != "" {
+					return t
+				}
+				if !inDialog {
+					return ""
+				}
+				if h.opts.Mode == ModeFile {
+					return i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerTitleFile", nil)
+				}
+				return i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerTitleDir", nil)
+			}
+			heading := ui.Text(titleText).Style(
 				s.FontSize(func() float32 { return tokens.Get().Typography.Subheading }),
 				s.FontWeight(600),
 				paintutil.PrimaryText(tokens),
 				s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…"),
 			)
-			if narrow {
-				heading.Style(s.Shrink(0), s.MaxWidth(s.Percent(48)))
+			if narrow != nil {
+				heading.Style(s.When(narrow.Get, s.Shrink(0), s.MaxWidth(s.Percent(48))))
 			}
 		}
-		if kind == browserList && v.contextSubtitle != "" {
-			ui.Text(v.contextSubtitle).Style(
+		subtitleText := func() string { return h.view.Get().contextSubtitle }
+		if kind == browserList && hasSubtitle {
+			ui.Text(subtitleText).Style(
 				paintutil.CaptionSize(tokens),
 				paintutil.MutedText(tokens),
 				s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…"),
 			)
-		} else if v.contextSubtitle != "" {
-			tag.Tag(v.contextSubtitle, tag.Options{
+		} else if hasSubtitle {
+			tag.Tag(subtitleText, tag.Options{
 				Size: tag.Micro,
 				Pill: true,
 			}).Style(

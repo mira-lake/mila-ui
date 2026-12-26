@@ -614,6 +614,13 @@ func contextHubsCount() int {
 	return n
 }
 
+func hasContextHub(wp weak.Pointer[ui.Context]) bool {
+	hubsMu.Lock()
+	_, ok := contextHubs[wp]
+	hubsMu.Unlock()
+	return ok
+}
+
 //go:noinline
 func armCleanupDrain() <-chan struct{} {
 	drained := make(chan struct{})
@@ -626,7 +633,7 @@ func waitForGC(cond func() bool) bool {
 	if cond() {
 		return true
 	}
-	deadline := time.NewTimer(2 * time.Second)
+	deadline := time.NewTimer(5 * time.Second)
 	defer deadline.Stop()
 	tick := time.NewTicker(5 * time.Millisecond)
 	defer tick.Stop()
@@ -653,27 +660,44 @@ func waitForGC(cond func() bool) bool {
 	}
 }
 
+//go:noinline
+func mountUnclosedHoldWindow(t *testing.T) weak.Pointer[ui.Context] {
+	t.Helper()
+	var winCtx *ui.Context
+	tt := ui.NewTester(func() {
+		winCtx = ui.Current()
+		b := ui.ButtonBase().Style(s.Width(80), s.Height(40))
+		Bind(b, Options{
+			Duration: func() time.Duration { return time.Second },
+		})
+	}, 120, 60)
+	tt.Frame()
+	wp := weak.Make(winCtx)
+	if lookupWindowHubs(winCtx) == nil || !hasContextHub(wp) || contextHubsCount() != 1 {
+		got := contextHubsCount()
+		tt.Close()
+		t.Fatalf("active hold window registration: hasHub=%t count=%d, want 1", hasContextHub(wp), got)
+	}
+	// Intentionally drop tt without Close() to verify GC release.
+	_ = tt
+	return wp
+}
+
 func TestHoldUnclosedWindowReleasedOnGC(t *testing.T) {
 	ui.TakeTurn(t)
-	before := contextHubsCount()
-	func() {
-		tt := ui.NewTester(func() {
-			b := ui.ButtonBase().Style(s.Width(80), s.Height(40))
-			Bind(b, Options{
-				Duration: func() time.Duration { return time.Second },
-			})
-		}, 120, 60)
-		tt.Frame()
-		if got := contextHubsCount(); got != before+1 {
-			tt.Close()
-			t.Fatalf("active contextHubsCount = %d, want %d", got, before+1)
-		}
-		// Intentionally drop tt without Close() to verify GC release.
-		_ = tt
-	}()
-
+	// Earlier tests end with Close(), which disposes cleanups while kb.Valid()
+	// is still true and relies on runtime.AddCleanup to remove stale entries.
+	// Drain those closed windows first so background cleanup cannot race with
+	// this test's active count assertion.
 	if !waitForGC(func() bool { return contextHubsCount() == 0 }) {
-		t.Fatalf("contextHubsCount after dropping unclosed window and GC = %d, want 0 (strong reference cycle)", contextHubsCount())
+		t.Fatalf("stale contextHubsCount before test = %d, want 0", contextHubsCount())
+	}
+
+	wp := mountUnclosedHoldWindow(t)
+
+	if !waitForGC(func() bool { return wp.Value() == nil && !hasContextHub(wp) && contextHubsCount() == 0 }) {
+		t.Fatalf("after dropping unclosed window and GC: ctxAlive=%t hasHub=%t contextHubsCount=%d, want all released",
+			wp.Value() != nil, hasContextHub(wp), contextHubsCount())
 	}
 }
 
