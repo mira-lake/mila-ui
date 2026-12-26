@@ -18,7 +18,7 @@ const (
 	// ChromeWindows aligns Leading over RailWidth and renders optional
 	// right-edge window caption controls.
 	ChromeWindows
-	// ChromeMac clears macOS traffic-light insets and omits Windows caption
+	// ChromeMac reserves macOS traffic-light insets and omits Windows caption
 	// controls.
 	ChromeMac
 	// ChromeWeb represents a browser host with no native window title bar chrome.
@@ -74,9 +74,9 @@ type TitleBarPlan struct {
 
 // PlanTitleBar resolves 3-platform desktop window title bar geometry:
 //   - ChromeWeb produces Visible=false (zero footprint, no slots or caption controls).
-//   - ChromeMac reserves SystemLeftInset/SystemRightInset for traffic lights
-//     (falling back to RailWidth alignment when Left==0, e.g. macOS fullscreen)
-//     and omits Windows caption controls.
+//   - ChromeMac reserves SystemLeftInset and SystemRightInset for traffic lights
+//     and uses SystemBottom as the minimum height. It aligns Leading to RailWidth
+//     when SystemLeftInset is zero and omits Windows caption controls.
 //   - ChromeWindows aligns Leading over RailWidth and shows WindowControls when supplied.
 func PlanTitleBar(in TitleBarInput) TitleBarPlan {
 	chrome := ResolveChromeStyle(in.Chrome, in.GOOS)

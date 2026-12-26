@@ -592,7 +592,7 @@ func mountCheckableTag(checked *ui.Signal[bool], readLabel func() string, o Opti
 		consumeBlocked = bindReleaseBlocked(cb, nil)
 		bindTagFocusRing(cb, tokens)
 	} else {
-		cb.AccessDisabled(true).TabStop(false).KeepFocus()
+		cb.KeepFocus()
 	}
 
 	showDot := func() bool {

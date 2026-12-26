@@ -82,9 +82,15 @@ func TestLongClearHeading(t *testing.T) {
 func TestNilCheckClickFocus(t *testing.T) {
 	h := testkit.New(t, func() { ui.Button("Before"); tag.CheckableTag(nil, "Missing", tag.Options{}) })
 	h.Key(0, ui.KeyTab)
+	if node := h.MustAccessByRole(ui.RoleCheckBox, "Missing"); !node.Disabled || node.Checked || node.Focusable || node.Focused {
+		t.Errorf("unbound checkbox accessibility = %+v", node)
+	}
 	h.MustClick("Missing")
 	if h.Focused("Missing") || !h.Focused("Before") {
 		t.Fatal("disabled checkbox took focus")
+	}
+	if h.Focus("Missing") == nil || !h.Focused("Before") {
+		t.Fatal("disabled checkbox accepted a focus request")
 	}
 }
 
