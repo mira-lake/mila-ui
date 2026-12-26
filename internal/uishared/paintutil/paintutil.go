@@ -92,13 +92,16 @@ func StrokeArc(p *ui.Painter, cx, cy, radius, stroke float32, startAngle, endAng
 	if !finite64(span) || span <= 0 {
 		return
 	}
+	// Additional turns cover the same circle. Normalize their origin too,
+	// since adding a small step to a large angle can lose the entire step.
+	if span > 2*math.Pi {
+		span = 2 * math.Pi
+		startAngle = 0
+	}
 	steps := max(3, int(math.Ceil(span/(2*math.Pi)*128)))
 	var buf [129][2]float32
-	if steps > len(buf)-1 {
-		steps = len(buf) - 1
-	}
 	for i := 0; i <= steps; i++ {
-		angle := startAngle + span*float64(i)/float64(steps)
+		angle := startAngle + span*(float64(i)/float64(steps))
 		buf[i] = [2]float32{cx + radius*float32(math.Cos(angle)), cy + radius*float32(math.Sin(angle))}
 	}
 	p.StrokePolyline(buf[:steps+1], stroke, color)

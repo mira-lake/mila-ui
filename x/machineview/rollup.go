@@ -12,7 +12,6 @@ import (
 )
 
 type rollupDict struct {
-	gen             uint64
 	entries         map[statusbar.StatusID]statusbar.Status
 	unknown         statusbar.Status
 	explicitUnknown bool
@@ -122,12 +121,12 @@ func machineIdentity(m Machine, index int) string {
 	return "machine#" + strconv.Itoa(index)
 }
 
-func serviceDisplayName(svc Service, index int) string {
-	if svc.Name != "" {
-		return svc.Name
+func displayName(name, id string, index int) string {
+	if name != "" {
+		return name
 	}
-	if svc.ID != "" {
-		return svc.ID
+	if id != "" {
+		return id
 	}
 	return "#" + strconv.Itoa(index+1)
 }
@@ -313,7 +312,7 @@ func rollupMachineWithDict(c *ui.Context, m Machine, dict rollupDict) RollupResu
 			if !dict.isHealthy(st) {
 				affectedCount++
 				insertTopAffected(dict, &top, &topLen, affectedEntry{
-					name:     serviceDisplayName(svc, sIdx),
+					name:     displayName(svc.Name, svc.ID, sIdx),
 					resolved: st,
 					detail:   seg.Description,
 				})

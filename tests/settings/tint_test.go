@@ -793,3 +793,45 @@ func TestTintRowIndivisibleStepFallsBackToDefault(t *testing.T) {
 		})
 	}
 }
+
+func TestTintEndpointAndFractionalStep(t *testing.T) {
+	for _, end := range []float32{0, 100} {
+		v := ui.NewSignal(theme.TintPercent(40.004))
+		var e settings.SliderEdit
+		commits := 0
+		h := testkit.New(t, func() {
+			settings.TintRow(&e, v, settings.TintRowOptions{Title: prop.Str("Tint"), Step: .001, OnCommit: func() { commits++ }})
+		}, testkit.WithSize(540, 200), testkit.WithReduceMotion(true))
+		for range 3 {
+			if h.MustAccessByRole(ui.RoleSlider, "Tint").Focused {
+				break
+			}
+			h.Key(0, ui.KeyTab)
+			h.Frame()
+		}
+		if !h.MustAccessByRole(ui.RoleSlider, "Tint").Focused {
+			t.Fatal("slider not focused")
+		}
+		h.Key(0, ui.KeyRight)
+		h.Frame()
+		if v.Peek() != theme.TintPercent(40.005) || !h.HasText("40.005%") {
+			t.Errorf("fractional step: %v %v", v.Peek(), h.Texts())
+		}
+		r := h.MustAccessByRole(ui.RoleSlider, "Tint").Bounds
+		p := ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}
+		h.Press(p, 0)
+		p.X = r.X + r.W*end/100
+		h.MoveTo(p)
+		h.Frame()
+		if end == 0 {
+			h.Key(0, ui.KeyHome)
+		} else {
+			h.Key(0, ui.KeyEnd)
+		}
+		h.Release(p)
+		h.Frame()
+		if v.Peek() != theme.TintPercent(end) || commits != 2 || e.PreviewTint(v.Peek()) != v.Peek() {
+			t.Errorf("end=%v committed=%v count=%d", end, v.Peek(), commits)
+		}
+	}
+}

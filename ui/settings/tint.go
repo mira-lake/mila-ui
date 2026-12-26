@@ -1,8 +1,8 @@
 package settings
 
 import (
-	"fmt"
 	"math"
+	"strconv"
 	"weak"
 
 	s "github.com/egoist/mygo/style"
@@ -67,7 +67,7 @@ func (sc *Scope) TintRow(edit *SliderEdit, tint *ui.Signal[theme.Tint], o TintRo
 }
 
 func tintPercentFloat64(t theme.Tint) float64 {
-	return math.Round(float64(t.Percent(theme.DefaultTintAmount))*100) / 100
+	return float64(t.Percent(theme.DefaultTintAmount))
 }
 
 func (s *SliderEdit) syncTint(sig *ui.Signal[theme.Tint], val theme.Tint, inheritedPct float64) {
@@ -119,43 +119,25 @@ func renderTintRow(surface SectionSurface, nested bool, edit *SliderEdit, tint *
 		return tintPercentFloat64(tokens.Get().DefaultTint)
 	})
 
-	type tintSyncSnap struct {
-		tint    theme.Tint
-		inhBits uint64
-	}
-	canonicalF64 := func(v float64) uint64 {
-		if math.IsNaN(v) {
-			return 0x7ff8000000000001
+	// Only inherited rows follow a change to the global default.
+	readers.WatchChange(func() any {
+		if value := tint.Get(); value.IsSet() {
+			return value
 		}
-		if v == 0 {
-			return 0
-		}
-		return math.Float64bits(v)
-	}
-	readers.WatchAny(func() any {
-		return tintSyncSnap{
-			tint:    tint.Get(),
-			inhBits: canonicalF64(inheritedPctMemo.Get()),
-		}
-	}, func(nextRaw, _ any) {
-		next := nextRaw.(tintSyncSnap)
-		activeEdit.syncTint(tint, next.tint, math.Float64frombits(next.inhBits))
-	})
+		return inheritedPctMemo.Get()
+	}, func() { activeEdit.syncTint(tint, tint.Peek(), inheritedPctMemo.Peek()) })
 
-	valueText := func() string {
-		curBase := tint.Get()
-		previewTint := activeEdit.PreviewTint(curBase)
-		shown := int(math.Round(activeEdit.currentDraft()))
-		loc := i18nui.ResolveLocaleIn(cWeak.Value())
-		switch {
-		case previewTint.IsSet():
-			return fmt.Sprintf("%d%%", shown)
-		case o.Global:
-			return i18nui.TextFor(loc, "settingsTintDefault", map[string]any{"pct": shown})
-		default:
-			return i18nui.TextFor(loc, "settingsTintFollowGlobal", map[string]any{"pct": shown})
+	valueText := ui.NewMemo(func() string {
+		shown := strconv.FormatFloat(activeEdit.currentDraft(), 'f', -1, 32)
+		if activeEdit.PreviewTint(tint.Get()).IsSet() {
+			return shown + "%"
 		}
-	}
+		loc := i18nui.ResolveLocaleIn(cWeak.Value())
+		if o.Global {
+			return i18nui.TextFor(loc, "settingsTintDefault", map[string]any{"pct": shown})
+		}
+		return i18nui.TextFor(loc, "settingsTintFollowGlobal", map[string]any{"pct": shown})
+	})
 
 	modified := func() bool {
 		return tint.Get().IsSet()
@@ -164,7 +146,7 @@ func renderTintRow(surface SectionSurface, nested bool, edit *SliderEdit, tint *
 	onReset := func() {
 		inh := inheritedPctMemo.Peek()
 		activeEdit.gen++
-		activeEdit.dragging = false
+		activeEdit.dirty = false
 		activeEdit.tintBase = theme.Tint{}
 		activeEdit.tintRef = inh
 		activeEdit.base = inh
@@ -190,7 +172,7 @@ func renderTintRow(surface SectionSurface, nested bool, edit *SliderEdit, tint *
 		Title:       titleMemo.Get,
 		Description: o.Description,
 		Leading:     o.Leading,
-		Value:       valueText,
+		Value:       valueText.Get,
 		Modified:    modified,
 		ResetLabel:  o.ResetLabel,
 		OnReset:     onReset,
