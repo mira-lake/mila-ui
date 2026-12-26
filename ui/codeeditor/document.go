@@ -321,7 +321,7 @@ func fileTextReason(s FileSnapshot) documentKey {
 		return docOutside
 	case !s.Writable:
 		return docReadOnly
-	case s.Encoding != "UTF-8" || !utf8.ValidString(s.Text) || strings.ContainsRune(s.Text, 0):
+	case s.Encoding != "UTF-8" || !validFileText(s.Text):
 		return docEncoding
 	}
 	lf := strings.ReplaceAll(s.Text, "\r\n", "")
@@ -333,7 +333,23 @@ func fileTextReason(s FileSnapshot) documentKey {
 
 var fileLineEndings = strings.NewReplacer("\r\n", "\n", "\r", "\n")
 
+func validFileText(text string) bool {
+	return utf8.ValidString(text) && !strings.ContainsRune(text, 0)
+}
+
+func (d *FileDocument) setDisk(s FileSnapshot) {
+	d.Disk = s
+	d.reasonMessage.set(&d.ReadOnlyReason, fileTextReason(s), "")
+	lang := editor.LanguageNamed(s.Language)
+	d.Editor.Buffer.SetLanguage(lang)
+	d.Code.Buffer.SetLanguage(lang)
+}
+
 func (d *FileDocument) adopt(s FileSnapshot) {
+	if v := mounted[&d.Editor]; v != nil {
+		v.endComposition(false)
+		v.closeCompletion()
+	}
 	d.detailMessage.set(&d.Detail, "", "")
 	// A refresh of our just-confirmed single-line text has no line ending
 	// to observe. Keep the convention used for that version's write.
@@ -341,8 +357,7 @@ func (d *FileDocument) adopt(s FileSnapshot) {
 		d.invalidateLocation()
 		d.crlf = strings.Contains(s.Text, "\r\n")
 	}
-	d.Disk = s
-	d.reasonMessage.set(&d.ReadOnlyReason, fileTextReason(s), "")
+	d.setDisk(s)
 	d.ReadError = ""
 	normalized := fileLineEndings.Replace(s.Text)
 	if !codechrome.BufferTextEquals(d.Editor.Buffer, normalized) {
@@ -353,8 +368,6 @@ func (d *FileDocument) adopt(s FileSnapshot) {
 	}
 	d.dirtyBuffer = nil
 	d.baseline = normalized
-	d.Editor.Buffer.SetLanguage(editor.LanguageNamed(s.Language))
-	d.Code.Buffer.SetLanguage(editor.LanguageNamed(s.Language))
 	d.Feedback = status.Unchanged
 	d.Conflict = nil
 }
@@ -377,8 +390,7 @@ func (d *FileDocument) ApplyRead(t FileRead, s FileSnapshot) bool {
 	d.ReadError = ""
 	if d.dirtyNow() || d.Feedback == status.Saving || d.Feedback == status.SaveUnknown {
 		if s.Version == d.Disk.Version && s.Text == d.Disk.Text && s.State == d.Disk.State {
-			d.Disk = s
-			d.reasonMessage.set(&d.ReadOnlyReason, fileTextReason(s), "")
+			d.setDisk(s)
 			if d.Conflict != nil {
 				d.Conflict = nil
 				d.detailMessage.set(&d.Detail, "", "")
@@ -395,13 +407,20 @@ func (d *FileDocument) ApplyRead(t FileRead, s FileSnapshot) bool {
 
 // BeginSave freezes the current draft and expected disk version, entering Saving.
 // It returns false for an uneditable or unchanged file, a pending/unknown save,
-// or an unresolved disk conflict. The host owns I/O; later typing stays local.
+// an unresolved disk conflict, active composition or invalid draft text.
+// The host owns I/O; later typing stays local.
 // Submitted bytes preserve the adopted file's CRLF convention when present.
 func (d *FileDocument) BeginSave() (FileSave, bool) {
-	if !d.editableNow() || !d.dirtyNow() || d.Feedback == status.Saving || d.Feedback == status.SaveUnknown || d.Conflict != nil {
+	if !d.editableNow() || ui.Untrack(d.Editor.Composing) || !d.dirtyNow() || d.Feedback == status.Saving || d.Feedback == status.SaveUnknown || d.Conflict != nil {
 		return FileSave{}, false
 	}
 	text := d.Editor.Buffer.String()
+	if !validFileText(text) {
+		d.Feedback = status.SaveFailed
+		d.detailMessage.set(&d.Detail, docEncoding, "")
+		d.Refresh()
+		return FileSave{}, false
+	}
 	if d.crlf {
 		text = strings.ReplaceAll(text, "\n", "\r\n")
 	}
@@ -431,6 +450,7 @@ func (d *FileDocument) ApplySave(t FileSave, r FileSaveReply) bool {
 	d.detailMessage = documentMessage{}
 	d.Detail = r.Detail
 	if r.Conflict != nil && r.Conflict.Ref == d.Ref {
+		d.CancelRead()
 		s := *r.Conflict
 		d.Conflict = &s
 	}
@@ -443,8 +463,7 @@ func (d *FileDocument) ApplySave(t FileSave, r FileSaveReply) bool {
 		// An explicit refresh may observe this exact write before its receipt.
 		// Adopt only that confirmed observation; a later external version stays.
 		if observed := d.Conflict; observed != nil && observed.Ref == d.Ref && observed.State == FileComplete && observed.Version == r.Version && observed.Text == t.Text {
-			d.Disk = *observed
-			d.reasonMessage.set(&d.ReadOnlyReason, fileTextReason(d.Disk), "")
+			d.setDisk(*observed)
 			d.Conflict = nil
 		}
 		d.Disk.Text = t.Text
