@@ -9,10 +9,10 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
-	"github.com/mira-lake/mila-ui/ui/checklist"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/progressring"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/todo"
 )
 
 var expandableCardIDs = []string{"expandable-card-compact", "expandable-card-description", "expandable-card-updates", "expandable-card-actions", "expandable-card-morph", "expandable-card-flat", "expandable-card-flat-stack", "expandable-card-summary-strip"}
@@ -50,15 +50,15 @@ func cardRows(index int, d *expandableCardDemo, locale string) [][2]string {
 	return [][2]string{{cardCopy(locale, "Model"), "gpt-6.1-sol"}, {cardCopy(locale, "Node"), "Codex node"}, {cardCopy(locale, "Directory"), path}}
 }
 
-func cardPlanItems(d *expandableCardDemo, locale string) []checklist.TodoItem {
-	fourth, fifth := checklist.TodoInProgress, checklist.TodoPending
+func cardPlanItems(d *expandableCardDemo, locale string) []todo.Item {
+	fourth, fifth := todo.InProgress, todo.Pending
 	if d.More.Get() {
-		fourth, fifth = checklist.TodoCompleted, checklist.TodoCompleted
+		fourth, fifth = todo.Completed, todo.Completed
 	}
-	items := []checklist.TodoItem{
-		{ID: "tokens", Title: cardCopy(locale, "TaskTokens"), Status: checklist.TodoCompleted},
-		{ID: "layout", Title: cardCopy(locale, "TaskLayout"), Status: checklist.TodoCompleted},
-		{ID: "states", Title: cardCopy(locale, "TaskStates"), Status: checklist.TodoCompleted},
+	items := []todo.Item{
+		{ID: "tokens", Title: cardCopy(locale, "TaskTokens"), Status: todo.Completed},
+		{ID: "layout", Title: cardCopy(locale, "TaskLayout"), Status: todo.Completed},
+		{ID: "states", Title: cardCopy(locale, "TaskStates"), Status: todo.Completed},
 		{ID: "motion", Title: cardCopy(locale, "TaskMotion"), ActiveTitle: cardCopy(locale, "TaskMotionActive"), Status: fourth},
 		{ID: "review", Title: cardCopy(locale, "TaskReview"), Status: fifth},
 	}
@@ -153,7 +153,7 @@ func renderExpandableCard(index int, d *expandableCardDemo) {
 	col.Children(func() {
 		card.ExpandableCard(d.Open, cardOptions(index, d), func() {
 			if index == 2 {
-				checklist.TodoList(func() []checklist.TodoItem { return cardPlanItems(d, c.Locale()) }, checklist.TodoOptions{Title: liveText(cardCopy, "Heading2")})
+				todo.List(func() []todo.Item { return cardPlanItems(d, c.Locale()) }, todo.Options{Title: liveText(cardCopy, "Heading2")})
 				return
 			}
 

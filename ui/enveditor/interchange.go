@@ -16,6 +16,67 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+type importProblemKind uint8
+
+const (
+	importProblemNone importProblemKind = iota
+	importProblemParse
+	importProblemEmpty
+	importProblemConflict
+	importProblemNotAdopted
+)
+
+type importProblem struct {
+	kind   importProblemKind
+	line   int
+	column int
+	index  int
+	code   string
+	key    string
+}
+
+func (e *editor) setImportProblem(p importProblem) {
+	if e.importDiag == p {
+		return
+	}
+	e.importDiag = p
+	e.importDiagRev.Set(e.importDiagRev.Peek() + 1)
+}
+
+func (e *editor) clearImportProblem() {
+	e.setImportProblem(importProblem{})
+}
+
+func (e *editor) importProblemActive() bool {
+	_ = e.importDiagRev.Get()
+	return e.importDiag.kind != importProblemNone
+}
+
+func (e *editor) importProblemText() string {
+	_ = e.importDiagRev.Get()
+	d := e.importDiag
+	switch d.kind {
+	case importProblemParse:
+		return e.text("Line") + " " + strconv.Itoa(d.line) + ":" + strconv.Itoa(d.column) + " · " + e.text(envcore.ProblemLabelKey(d.code))
+	case importProblemEmpty:
+		return e.text("EmptyImport")
+	case importProblemConflict:
+		return e.text("Assignment") + " " + strconv.Itoa(d.index) + " · " + d.key + ": " + e.text("ConflictError")
+	case importProblemNotAdopted:
+		return e.text("NotAdopted")
+	default:
+		return ""
+	}
+}
+
+func (e *editor) formatExport() string {
+	if !e.Environment || !e.valid.Peek() {
+		return ""
+	}
+	text, _ := e.state.store.FormatExport(&e.export)
+	return text
+}
+
 func (e *editor) header() {
 	ui.Row().Style(full, s.Wrap(true), s.Align(s.Center), s.Gap(12), s.Padding(12, 16)).Children(func() {
 		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(3)).Children(func() {
@@ -45,8 +106,8 @@ func (e *editor) copyActions() {
 	blocked := func() bool { return hint.Get() != "" }
 	ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Wrap(true), s.Shrink(0)).Children(func() {
 		ui.Show(blocked, func() { ui.Text(hint).Style(paintutil.MutedCaption(e.tokens)).Role(ui.RoleStatus) })
-		// Replacing the slot also retires the previous receipt when an empty
-		// export becomes invalid, even though both have empty clipboard text.
+		// Replacing the slot toggles KeepFocus cleanly between enabled and
+		// blocked states and retires any prior receipt across empty-to-invalid transitions.
 		ui.DynamicOn(blocked, func(keepFocus bool) {
 			slot := ui.Box().Style(s.Shrink(0)).Tooltip(hint)
 			if keepFocus {
@@ -59,8 +120,9 @@ func (e *editor) copyActions() {
 				}
 			})
 			slot.Children(func() {
-				button.CopyButton(e.message("Copy"), e.content, button.CopyButtonOptions{
-					RetainFocus: true,
+				button.CopyButton(e.message("Copy"), func() string { return e.formatExport() }, button.CopyButtonOptions{
+					RetainFocus:   true,
+					SourceVersion: e.exportRev.Get,
 					Style: button.Style{
 						Variant: button.Neutral,
 						Size:    button.Small,
@@ -75,14 +137,14 @@ func (e *editor) closeImport() {
 	e.state.store.CloseImport()
 	e.importing.Set(false)
 	e.pasteText.Set("")
-	e.problem.Set("")
+	e.clearImportProblem()
 	if e.writable() && e.Environment && e.paste.Valid() {
 		e.paste.Focus()
 	}
 }
 
-func (e *editor) importError(msg string) {
-	e.problem.Set(msg)
+func (e *editor) importError(p importProblem) {
+	e.setImportProblem(p)
 	if e.writable() && e.Environment && e.pasteInput.Valid() {
 		e.pasteInput.Focus()
 	}
@@ -92,7 +154,7 @@ func (e *editor) importPanel() {
 	ui.Column().Style(e.dividerAttr(), s.Gap(8), s.Padding(12, 16)).Children(func() {
 		ui.Text(e.message("PasteTitle")).Style(theme.TextRoleStyle(theme.TextBody), s.FontWeight(s.Medium))
 		ui.Text(e.message("PasteHelp")).Style(paintutil.MutedCaption(e.tokens))
-		invalid := func() bool { return e.problem.Get() != "" }
+		invalid := func() bool { return e.importProblemActive() }
 		area := textarea.TextArea(e.pasteText, textarea.Options{
 			Label:       e.message("PasteTitle"),
 			Placeholder: prop.Str("APP_URL=https://example.com\nREGION=eu-west"),
@@ -105,14 +167,16 @@ func (e *editor) importPanel() {
 				e.pasteInput = ui.Element{}
 			}
 		})
-		area.OnChange(func() { e.problem.Set("") })
+		area.OnChange(func() { e.clearImportProblem() })
 		e.pasteInput = area.Element.OnKey(func(k ui.KeyEvent) bool { return k.Key == ui.KeyEscape && k.Mods != 0 })
 		overlay.TrackPreedit(area, nil).OnShortcut(area.Element, 0, ui.KeyEscape, func() {
 			if e.writable() && e.Environment {
 				e.closeImport()
 			}
 		})
-		ui.Show(invalid, func() { ui.Text(e.problem).Style(paintutil.DangerCaption(e.tokens)).Role(ui.RoleAlert) })
+		ui.Show(invalid, func() {
+			ui.Text(func() string { return e.importProblemText() }).Style(paintutil.DangerCaption(e.tokens)).Role(ui.RoleAlert)
+		})
 		ui.Row().Style(s.Wrap(true), s.Gap(8), s.Justify(s.End)).Children(func() {
 			e.bindAction(
 				button.Button(e.message("Cancel"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}),
@@ -132,18 +196,17 @@ func (e *editor) confirm() {
 		return
 	}
 	store := &e.state.store
-	store.PasteText = e.pasteText.Peek()
 	n, at := coreVariablesAt(e.peekValues())
-	res := store.PrepareImport(n, at)
+	res := store.PrepareImport(e.pasteText.Peek(), n, at)
 	switch res.Status {
 	case envcore.ImportParseError:
 		if p := res.Problem; p != nil {
-			e.importError(e.text("Line") + " " + strconv.Itoa(p.Line) + ":" + strconv.Itoa(p.Column) + " · " + e.text(envcore.ProblemLabelKey(p.Code)))
+			e.importError(importProblem{kind: importProblemParse, line: p.Line, column: p.Column, code: p.Code})
 		}
 	case envcore.ImportEmpty:
-		e.importError(e.text("EmptyImport"))
+		e.importError(importProblem{kind: importProblemEmpty})
 	case envcore.ImportConflict:
-		e.importError(e.text("Assignment") + " " + strconv.Itoa(res.ConflictIndex) + " · " + res.ConflictKey + ": " + e.text("ConflictError"))
+		e.importError(importProblem{kind: importProblemConflict, index: res.ConflictIndex, key: res.ConflictKey})
 	case envcore.ImportOK:
 		e.emit(fromCoreVariables(res.Proposed))
 	}

@@ -169,9 +169,55 @@ func mountText(st *State, readSource func() Source, initSource Source, o Options
 		return winHidden.Get() || (disabled.Get() && disabledNow())
 	}
 	var rejectRelease bool
+	isWritableWith := func(src Source, unavail bool) bool {
+		return src.ID != "" && !readReadOnly() && !unavail && o.OnConfirm != nil
+	}
 	isWritable := func() bool {
-		src := readSource()
-		return src.ID != "" && !readReadOnly() && !isUnavailable() && o.OnConfirm != nil
+		return isWritableWith(readSource(), isUnavailable())
+	}
+
+	var outsidePressSeq uint64
+	watchOutsidePress := ui.NewSignal(false).OwnedWrite()
+	stopOutsidePressWatch := func() {
+		if watchOutsidePress.Peek() {
+			watchOutsidePress.Set(false)
+		}
+	}
+	winRoot := c.Root()
+	scheduleFocus := func() {
+		if !st.focus || !st.editorSlot.Valid() {
+			return
+		}
+		st.focus = false
+		st.focusPend = true
+		if !watchOutsidePress.Peek() {
+			watchOutsidePress.Set(true)
+		}
+		focusEpoch := st.epoch
+		queuedPressSeq := outsidePressSeq
+		hadExternalFocus := winRoot.Valid() && ui.Untrack(winRoot.FocusWithin) && !(groupRow.Valid() && ui.Untrack(groupRow.FocusWithin))
+		c.Post(func() {
+			if !alive || st.epoch != focusEpoch || !st.focusPend {
+				if alive && !st.focusPend {
+					stopOutsidePressWatch()
+				}
+				return
+			}
+			st.focusPend = false
+			stopOutsidePressWatch()
+			externalMoved := outsidePressSeq != queuedPressSeq ||
+				(!hadExternalFocus && winRoot.Valid() && ui.Untrack(winRoot.FocusWithin) && !(groupRow.Valid() && ui.Untrack(groupRow.FocusWithin)))
+			if externalMoved {
+				if st.editing {
+					st.Cancel()
+				} else {
+					st.setShowFocus(false)
+				}
+				return
+			}
+			st.editorSlot.Focus()
+			st.focusReqSig.Set(st.focusReqSig.Peek() + 1)
+		})
 	}
 
 	actions := func(epoch uint64) (func() bool, func(), func(bool), func(string, bool)) {
@@ -179,17 +225,20 @@ func mountText(st *State, readSource func() Source, initSource Source, o Options
 			return alive && st.epoch == epoch && st.source == peekSource()
 		}
 		begin := func() {
-			if !current() || rejectRelease || disabledNowSync() || !ui.Untrack(isWritable) || st.editing {
+			if !alive || rejectRelease || disabledNowSync() || st.epoch != epoch || st.editing {
 				return
 			}
 			src := peekSource()
+			if st.source != src || !ui.Untrack(func() bool { return isWritableWith(src, false) }) {
+				return
+			}
 			st.draft, st.errorText = src.Value, ""
 			st.epoch++
 			st.editing, st.focus, st.selectAll, st.sawFocus, st.showFocus = true, true, true, false, false
 			st.publish()
 		}
 		cancel := func(keyboard bool) {
-			if !current() || rejectRelease || disabledNowSync() || !st.editing {
+			if !alive || rejectRelease || disabledNowSync() || st.epoch != epoch || !st.editing || st.source != peekSource() {
 				return
 			}
 			st.Cancel()
@@ -198,12 +247,15 @@ func mountText(st *State, readSource func() Source, initSource Source, o Options
 			st.publish()
 		}
 		confirm := func(value string, keyboard bool) {
-			if !current() || rejectRelease || disabledNowSync() || !st.editing || !ui.Untrack(isWritable) {
+			if !alive || rejectRelease || disabledNowSync() || st.epoch != epoch || !st.editing {
+				return
+			}
+			src := peekSource()
+			if st.source != src || !ui.Untrack(func() bool { return isWritableWith(src, false) }) {
 				return
 			}
 			st.inConfirm = true
 			st.draft = value
-			src := st.source
 			if value != src.Value {
 				err := o.OnConfirm(Change{ID: src.ID, Revision: src.Revision, Value: value})
 				if !alive || st.epoch != epoch || st.source != src {
@@ -285,6 +337,10 @@ func mountText(st *State, readSource func() Source, initSource Source, o Options
 				}
 			case ui.InputKeyDown:
 				rejectRelease = false
+			case ui.InputKeyUp:
+				if ev.Key == ui.KeyEnter && activeInput != nil {
+					activeInput.allowNewlineRep = false
+				}
 			}
 		})
 
@@ -370,16 +426,27 @@ func mountText(st *State, readSource func() Source, initSource Source, o Options
 							FocusRing(false).
 							Label(readLabel).
 							Tooltip(func() string { return st.draftSig.Get() }).
-							Invalid(func() bool { return st.errorSig.Get() != "" }).
-							OnClick(begin)
+							Invalid(func() bool { return st.errorSig.Get() != "" })
 						if emptyRead {
 							el.Unselectable()
 						} else {
 							el.Selectable()
 						}
-						// Install shortcuts after Selectable, which replaces x.onKey.
-						el.OnShortcut(0, ui.KeyEnter, begin).
-							OnShortcut(0, ui.KeyF2, begin)
+						// Install pointer and key handlers after Selectable, which replaces x.onKey/x.onPointer.
+						bindReadClick(c, el, !emptyRead, nil, begin)
+						el.OnKey(func(ke ui.KeyEvent) bool {
+							if !current() {
+								return false
+							}
+							if ke.Mods == 0 && (ke.Key == ui.KeyEnter || ke.Key == ui.KeyF2) {
+								if ke.Repeat {
+									return true
+								}
+								begin()
+								return true
+							}
+							return false
+						})
 						editorEl = el
 					} else if multiline {
 						editorHub := overlay.NewInputHub()
@@ -395,44 +462,23 @@ func mountText(st *State, readSource func() Source, initSource Source, o Options
 								input.preedit = overlay.TrackPreeditOn(ta, editorHub, func(ev ui.InputEvent, isMarked bool) {
 									input.observePreedit(ev, isMarked)
 								})
-								ta.Element.OnKey(func(ke ui.KeyEvent) bool {
-									if !current() {
-										return false
-									}
-									if ke.Key == ui.KeyEscape && (ke.Mods != 0 || input.markedNow()) {
-										return true
-									}
-									if ke.Key == ui.KeyEnter && input.markedNow() {
-										return true
-									}
-									return false
-								})
-								ta.OnTextKey(func(tk ui.TextKey) bool {
-									if !current() {
-										return false
-									}
-									if (tk.Key == ui.KeyEnter || tk.Key == ui.KeyEscape) && input.composing(tk) {
-										return true
-									}
-									if tk.Key == ui.KeyEscape && tk.Mods == 0 {
-										tk.SetText(st.source.Value)
-										cancel(true)
-										return true
-									}
-									if tk.Key == ui.KeyEnter && (tk.Mods == ui.Ctrl || tk.Mods == ui.Super) {
-										confirm(tk.Text(), true)
-										return true
-									}
-									return false
-								})
+								input.bindKeys(ta.Element, func(fn func(ui.TextKey) bool) { ta.OnTextKey(fn) }, st, true, current, cancel, confirm)
 							} else {
+								bindReadClick(c, ta.Element, true, func() bool {
+									a, b := ta.TextSelection()
+									return a != b
+								}, begin)
 								ta.Element.OnKey(func(ke ui.KeyEvent) bool {
 									if !current() {
 										return false
 									}
 									if ke.Mods == 0 && (ke.Key == ui.KeyEnter || ke.Key == ui.KeyF2) {
+										writable := ui.Untrack(isWritable)
+										if ke.Repeat {
+											return writable
+										}
 										begin()
-										return ui.Untrack(isWritable)
+										return writable
 									}
 									return false
 								})
@@ -441,8 +487,7 @@ func mountText(st *State, readSource func() Source, initSource Source, o Options
 								Style(editorStyle).
 								Label(readLabel).
 								FocusRing(false).
-								Invalid(func() bool { return st.errorSig.Get() != "" }).
-								OnClick(begin)
+								Invalid(func() bool { return st.errorSig.Get() != "" })
 							if !editing && st.readEpoch != st.epoch {
 								ta.SetTextSelection(0, 0)
 								st.readEpoch = st.epoch
@@ -465,42 +510,12 @@ func mountText(st *State, readSource func() Source, initSource Source, o Options
 							input.preedit = overlay.TrackPreeditOn(in, editorHub, func(ev ui.InputEvent, isMarked bool) {
 								input.observePreedit(ev, isMarked)
 							})
-							in.Element.OnKey(func(ke ui.KeyEvent) bool {
-								if !current() {
-									return false
-								}
-								if ke.Key == ui.KeyEscape && (ke.Mods != 0 || input.markedNow()) {
-									return true
-								}
-								if ke.Key == ui.KeyEnter && input.markedNow() {
-									return true
-								}
-								return false
-							})
-							in.OnTextKey(func(tk ui.TextKey) bool {
-								if !current() {
-									return false
-								}
-								if (tk.Key == ui.KeyEnter || tk.Key == ui.KeyEscape) && input.composing(tk) {
-									return true
-								}
-								if tk.Key == ui.KeyEscape && tk.Mods == 0 {
-									tk.SetText(st.source.Value)
-									cancel(true)
-									return true
-								}
-								if tk.Key == ui.KeyEnter && tk.Mods == 0 {
-									confirm(tk.Text(), true)
-									return true
-								}
-								return false
-							})
+							input.bindKeys(in.Element, func(fn func(ui.TextKey) bool) { in.OnTextKey(fn) }, st, false, current, cancel, confirm)
 							in.Element.
 								Style(editorStyle).
 								Label(readLabel).
 								FocusRing(false).
 								Invalid(func() bool { return st.errorSig.Get() != "" }).
-								OnClick(begin).
 								DrawOver(func(p *ui.Painter, r ui.Rect) {
 									const inlineGutter = float32(5)
 									h := r.H - 2
@@ -530,19 +545,7 @@ func mountText(st *State, readSource func() Source, initSource Source, o Options
 						})
 					}
 					st.editorSlot.Bind(editorEl)
-					if st.focus {
-						st.focus = false
-						st.focusPend = true
-						focusEpoch := st.epoch
-						c.Post(func() {
-							if !alive || st.epoch != focusEpoch || !st.focusPend {
-								return
-							}
-							st.focusPend = false
-							st.editorSlot.Focus()
-							st.focusReqSig.Set(st.focusReqSig.Peek() + 1)
-						})
-					}
+					scheduleFocus()
 
 					// Watch draftSig directly so both typed input and native
 					// Ctrl+Z/Cmd+Z undo/redo updates stay synced with State.
@@ -621,7 +624,7 @@ func mountText(st *State, readSource func() Source, initSource Source, o Options
 						if st.editingSig.Get() {
 							k |= 2
 						}
-						if isWritable() {
+						if isWritableWith(st.source, isUnavailable()) {
 							k |= 1
 						}
 						return k
@@ -650,9 +653,10 @@ func mountText(st *State, readSource func() Source, initSource Source, o Options
 									confirm(st.draftPeek(), ui.Untrack(applyBtn.FocusVisible))
 								})
 							} else {
-								buildConfirm().KeepFocus().OnClick(func() {
+								btn := buildConfirm().KeepFocus().OnClick(func() {
 									confirm(st.draftPeek(), ui.Untrack(applyBtn.FocusVisible))
 								})
+								guardActionRepeat(btn)
 							}
 							cancelBtn := button.IconButton(
 								func() string { return actionLabel("editableTextCancel") },
@@ -662,12 +666,14 @@ func mountText(st *State, readSource func() Source, initSource Source, o Options
 							cancelBtn.OnClick(func() {
 								cancel(ui.Untrack(cancelBtn.FocusVisible))
 							}).OnShortcut(0, ui.KeyEscape, func() { cancel(true) })
+							guardActionRepeat(cancelBtn)
 						} else if writable {
-							button.IconButton(
+							editBtn := button.IconButton(
 								func() string { return actionLabel("editableTextEdit") },
 								icons.Pencil(),
 								style,
 							).Style(s.Width(28), s.Height(28)).OnClick(begin)
+							guardActionRepeat(editBtn)
 						}
 					})
 				})
@@ -681,6 +687,12 @@ func mountText(st *State, readSource func() Source, initSource Source, o Options
 			}).
 				Style(paintutil.DangerCaption(activeTok)).
 				Role(ui.RoleAlert)
+		})
+
+		ui.Show(watchOutsidePress.Get, func() {
+			groupRow.OnPressOutside(func() {
+				outsidePressSeq++
+			})
 		})
 
 		ui.Show(needHiddenCheck.Get, func() {
@@ -725,7 +737,7 @@ func mountText(st *State, readSource func() Source, initSource Source, o Options
 		nextSrc = readSource()
 		nextInView = inView.Get()
 		nextUnavail = isUnavailable()
-		nextWritable = isWritable()
+		nextWritable = isWritableWith(nextSrc, nextUnavail)
 		nextFocusWithin = groupRow.FocusWithin()
 		_ = st.editingSig.Get()
 		_ = st.epochSig.Get()
@@ -741,10 +753,14 @@ func mountText(st *State, readSource func() Source, initSource Source, o Options
 		if st.publishing || st.inConfirm {
 			return
 		}
+		if st.editing && !st.focus && !st.focusPend && st.sawFocus && !nextFocusWithin {
+			st.Cancel()
+		}
 		st.sync(nextSrc)
 
 		if st.editing && (!nextWritable || nextUnavail) {
 			stopHiddenCheck()
+			stopOutsidePressWatch()
 			st.retire()
 			return
 		}
@@ -756,6 +772,7 @@ func mountText(st *State, readSource func() Source, initSource Source, o Options
 				stopHiddenCheck()
 			} else if sawInView || c.Now() != mountTime {
 				stopHiddenCheck()
+				stopOutsidePressWatch()
 				st.retire()
 				return
 			} else if !needHiddenCheck.Peek() {
@@ -765,18 +782,9 @@ func mountText(st *State, readSource func() Source, initSource Source, o Options
 			stopHiddenCheck()
 		}
 
-		if st.focus && st.editorSlot.Valid() {
-			st.focus = false
-			st.focusPend = true
-			focusEpoch := st.epoch
-			c.Post(func() {
-				if !alive || st.epoch != focusEpoch || !st.focusPend {
-					return
-				}
-				st.focusPend = false
-				st.editorSlot.Focus()
-				st.focusReqSig.Set(st.focusReqSig.Peek() + 1)
-			})
+		scheduleFocus()
+		if !st.focusPend {
+			stopOutsidePressWatch()
 		}
 
 		if st.editing && !st.focus && !st.focusPend {

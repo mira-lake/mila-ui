@@ -108,9 +108,13 @@ func TransparentOf(color s.Color) s.Color {
 // value in Draw or DrawOver without subscribing there. The initial paint
 // already covers the first value. A change repaints only live targets.
 func Bind[T comparable](compute func() T, targets ...ui.Element) func() T {
-	var current T
+	var current, next T
+	targets = append([]ui.Element(nil), targets...)
 	ready := false
-	readers.WatchSnapshot(compute, func(next, _ T) {
+	readers.Watch(func() bool {
+		next = compute()
+		return ready && next == current
+	}, func() {
 		current = next
 		if !ready {
 			ready = true

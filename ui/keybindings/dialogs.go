@@ -1,10 +1,13 @@
 package keybindings
 
 import (
+	"strconv"
 	"strings"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/keybindingscore"
+	"github.com/mira-lake/mila-ui/internal/uikernel/shortcutcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -35,6 +38,11 @@ func renderAddDialog(env *panelEnv, st *State) {
 		return env.effDisabled.Get() || env.disabledNow()
 	}
 
+	ui.Watch(func() string { return i18n.ResolveLocaleIn(c) }, func(locale, _ string) {
+		if st.addError.Peek() == st.errorText {
+			st.localizeValidation(locale)
+		}
+	})
 	surface.Dialog(st.AddOpenSignal(), surface.DialogOptions{
 		Title:       kbText(c, "AddDialogTitle"),
 		Description: kbText(c, "AddDialogDesc"),
@@ -51,15 +59,17 @@ func renderAddDialog(env *panelEnv, st *State) {
 			return effectiveAddGroup(st.AddGroup(), env.data.Get().Groups)
 		})
 		effectiveScopeMemo := ui.NewMemo(func() string {
-			return effectiveAddScope(st.AddScope(), env.data.Get().Scopes)
+			return st.draftScope(env.data.Get().Scopes)
 		})
 
 		groupPickerSig := ui.NewSignal(effectiveGroupMemo.Peek())
 		ui.Watch(effectiveGroupMemo.Get, func(next, _ string) {
 			groupPickerSig.Set(next)
 		})
-		scopePickerSig := ui.NewSignal(effectiveScopeMemo.Peek())
-		ui.Watch(effectiveScopeMemo.Get, func(next, _ string) {
+		scopePickerSig := ui.NewSignal("")
+		ui.Watch(func() string {
+			return env.meta.Get().selectedScope(effectiveScopeMemo.Get())
+		}, func(next, _ string) {
 			scopePickerSig.Set(next)
 		})
 
@@ -81,7 +91,9 @@ func renderAddDialog(env *panelEnv, st *State) {
 
 		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(14)).Children(func() {
 			renderDialogField(env.tokens, kbText(c, "FieldCommand"), func() {
-				ed := input.Input(st.AddTitleSignal(), input.Options{
+				titleDraft := ui.NewSignal(st.AddTitleSignal().Peek())
+				ui.Watch(func() string { return st.AddTitle() }, func(next, _ string) { titleDraft.Set(next) })
+				ed := input.Input(titleDraft, input.Options{
 					Label:       kbText(c, "FieldCommand"),
 					Placeholder: kbText(c, "FieldCommandPlaceholder"),
 					Invalid:     titleInvalidMemo.Get,
@@ -92,6 +104,11 @@ func renderAddDialog(env *panelEnv, st *State) {
 					return ev.Key == ui.KeyEnter && ui.Untrack(ed.Composing)
 				})
 				ed.OnChange(func() {
+					if env.disabledNow() {
+						titleDraft.Set(st.AddTitleSignal().Peek())
+						return
+					}
+					st.SetAddTitle(titleDraft.Peek())
 					if st.AddErrorSignal().Peek() != "" {
 						st.SetAddError("")
 					}
@@ -126,14 +143,15 @@ func renderAddDialog(env *panelEnv, st *State) {
 			}, func() {
 				renderDialogField(env.tokens, kbText(c, "WhenLabel"), func() {
 					picker.Select(scopePickerSig, whenChoices, picker.SelectOptions{
-						Label: kbText(c, "WhenLabel"),
+						Label:         kbText(c, "WhenLabel"),
+						MissingLabels: missingScopeLabels(scopePickerSig),
 						OnChange: func() {
 							if env.disabledNow() {
-								scopePickerSig.Set(effectiveAddScope(st.AddScopeSignal().Peek(), env.data.Peek().Scopes))
+								scopePickerSig.Set(env.meta.Peek().selectedScope(effectiveScopeMemo.Peek()))
 								return
 							}
-							if !st.changeAddScopeIn(c, *env.data.Peek(), env.o, scopePickerSig.Peek()) {
-								scopePickerSig.Set(effectiveAddScope(st.AddScopeSignal().Peek(), env.data.Peek().Scopes))
+							if !st.changeAddScopeIn(c, *env.data.Peek(), env.o, pickerScope(scopePickerSig.Peek())) {
+								scopePickerSig.Set(env.meta.Peek().selectedScope(effectiveScopeMemo.Peek()))
 							}
 						},
 					}).Disabled(env.effDisabled.Get).Style(s.Width(s.Fill), s.MinWidth(0))
@@ -143,6 +161,8 @@ func renderAddDialog(env *panelEnv, st *State) {
 			renderDialogField(env.tokens, kbText(c, "FieldShortcut"), func() {
 				// Stage recorded chords in a dialog-local signal so zero-frame anchor
 				// disable can never mutate the public AddChordSignal before authorization succeeds.
+				var displayed []shortcut.Conflict
+				var banner *shortcut.Conflict
 				addChordDraft := ui.NewSignal(st.AddChordSignal().Peek())
 				readers.WatchUint64(func() uint64 {
 					return packChord(st.AddChordSignal().Get())
@@ -160,8 +180,15 @@ func renderAddDialog(env *panelEnv, st *State) {
 						Platform:          env.o.Platform,
 						Clearable:         true,
 						HideActionButtons: true,
-						BindingIndex:      func() *shortcut.BindingIndex { return env.meta.Get().bindingIndex },
-						ScopesOverlap:     env.o.ScopesOverlap,
+						ConflictFunc: func(ch shortcut.Chord, _, scope string) *shortcut.Conflict {
+							displayed = env.meta.Get().bindingIndex.Conflicts(ch, "", scope)
+							banner = addConflictBanner(displayed)
+							return banner
+						},
+						ActiveConflicts: func() []shortcut.Conflict {
+							return env.meta.Get().bindingIndex.Conflicts(addChordDraft.Get(), "", effectiveScopeMemo.Get())
+						},
+						ScopesOverlap: env.o.ScopesOverlap,
 						OnChange: func(detail shortcut.ChangeDetail) {
 							if env.disabledNow() {
 								addChordDraft.Set(st.AddChordSignal().Peek())
@@ -171,11 +198,12 @@ func renderAddDialog(env *panelEnv, st *State) {
 							}
 							st.SetAddChord(detail.Current)
 							st.clearAddConfirmation()
-							if detail.Reason == shortcut.ChangeUseAnyway {
-								d := env.data.Peek()
-								curScope := effectiveAddScope(st.AddScopeSignal().Peek(), d.Scopes)
-								conflicts := FindConflicts(d.Items, "", curScope, detail.Current, env.o.ScopesOverlap)
-								st.addConfirmation.Record(curScope, toCoreChord(detail.Current), conflictIdentities(conflicts))
+							if detail.Reason == shortcut.ChangeUseAnyway && banner != nil && detail.Conflict != nil && *detail.Conflict == *banner {
+								ids := make([]keybindingscore.ConflictIdentity, len(displayed))
+								for i, conflict := range displayed {
+									ids[i] = keybindingscore.ConflictIdentity{ID: conflict.ID, Scope: conflict.Scope}
+								}
+								st.addConfirmation.Record(detail.Scope, toCoreChord(detail.Current), ids)
 							}
 							st.SetAddError("")
 						},
@@ -338,4 +366,36 @@ func renderJSONDialog(env *panelEnv, st *State) {
 			st.SetJSONOpen(false)
 		})
 	}, st.JSONScroll())
+}
+
+// Include every affected binding in the displayed conflict. The recorder
+// compares the identity again on release, including changes to hidden IDs.
+func addConflictBanner(items []shortcut.Conflict) *shortcut.Conflict {
+	if len(items) == 0 {
+		return nil
+	}
+	if len(items) == 1 {
+		it := items[0]
+		// Escape the aggregate prefix so a literal ID can never identify a list.
+		id := it.ID
+		if strings.HasPrefix(id, "[") {
+			id = "[" + id
+		}
+		label := it.Label
+		if strings.TrimSpace(label) == "" {
+			label = it.ID
+		}
+		return &shortcut.Conflict{ID: id, Label: label, Scope: it.Scope}
+	}
+	var id strings.Builder
+	id.WriteByte('[')
+	labels := make([]shortcutcore.Conflict, len(items))
+	for i, it := range items {
+		id.WriteString(strconv.Quote(it.ID))
+		id.WriteString(strconv.Quote(it.Scope))
+		id.WriteString(strconv.Quote(it.Label))
+		labels[i] = shortcutcore.Conflict{ID: it.ID, Scope: it.Scope, Label: it.Label}
+	}
+	id.WriteByte(']')
+	return &shortcut.Conflict{ID: id.String(), Label: strconv.Itoa(len(items)) + " · " + shortcutcore.JoinConflictLabels(labels)}
 }

@@ -799,3 +799,38 @@ func TestTreeTableThemeProbeCoalescesBounceBeforePostDrain(t *testing.T) {
 	got := img.RGBAAt(int(row.Bounds.X+4), int(row.Bounds.Y+row.Bounds.H/2))
 	assertTreeSelectionPixel(t, "coalesced light canvas", got, lightApp.Tokens().Surface.Canvas)
 }
+
+func TestTreeTableColumnRefreshZeroAllocs(t *testing.T) {
+	st := treeState(t)
+	cols := ui.NewSignalFunc([]ui.TableColumn{{ID: "name", Title: "Name", Width: 200}}, nil)
+	reads, builds := 0, 0
+	h := testkit.New(t, func() {
+		treetable.TreeTable(st, func() []ui.TableColumn {
+			reads++
+			return cols.Get()
+		}, func(id string, _ int) {
+			builds++
+			ui.Text(func() string { return st.Label(id) })
+		}, treetable.Options{}).Style(s.Size(s.Fill))
+	}, testkit.WithSize(520, 320), testkit.WithReduceMotion(true))
+	testkit.Settle(t, h, 120)
+	if reads != 1 || builds == 0 || !h.HasText("Name") {
+		t.Fatalf("initial column reads = %d, cell builds = %d", reads, builds)
+	}
+	initial := builds
+	const runs = 32
+	if n := testing.AllocsPerRun(runs, func() {
+		cols.Notify()
+		h.Frame()
+	}); n != 0 {
+		t.Fatalf("unchanged columns allocated %v times per frame", n)
+	}
+	if reads != runs+2 || builds != initial {
+		t.Fatalf("expected one read per notification without remount, reads = %d, builds = %d (initial %d)", reads, builds, initial)
+	}
+	cols.Set([]ui.TableColumn{{ID: "name", Title: "Project", Width: 200}})
+	h.Frame()
+	if builds == initial || !h.HasText("Project") || h.HasText("Name") {
+		t.Fatal("changed column title did not replace the table")
+	}
+}

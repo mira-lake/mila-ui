@@ -14,12 +14,7 @@ func MatchesNativeTheme(pt *ui.Theme, tok *theme.Tokens) bool {
 	if pt == nil || tok == nil || tok.Native == nil {
 		return false
 	}
-	a, b := *pt, *tok.Native
-	a.DisableAutoDimming = b.DisableAutoDimming
-	if !a.BorderStrong.IsSet() {
-		a.BorderStrong = b.BorderStrong
-	}
-	return a == b
+	return SameNativeTheme(tok.Native, pt, true)
 }
 
 // subtreeTheme samples the current native scope without subscribing the caller.
@@ -74,13 +69,8 @@ func NativeSpace(tok *theme.Tokens, n float32) float32 {
 // WindowTokens preserves the active palette through window dimming.
 func WindowTokens(p *ui.Painter, base *theme.Tokens, active bool) *theme.Tokens {
 	native := p.Theme()
-	if !active && native != nil && base != nil && base.Native != nil {
-		b := base.Native
-		if native.Dark == b.Dark && native.Background == b.Background &&
-			native.Surface == b.Surface && native.Text == b.Text &&
-			native.Border == b.Border && native.InactiveAccent == b.InactiveAccent {
-			return base
-		}
+	if base != nil && SameNativeTheme(base.Native, native, active) {
+		return base
 	}
 	return PaintTokens(base, native)
 }
@@ -96,19 +86,7 @@ func (r ScopedTokens) WithPreferences(c *ui.Context) ui.Reader[*theme.Tokens] {
 		if nt == nil {
 			return r.Base.Get()
 		}
-		prefs := c.Preferences()
-		tok := theme.TokensFor(nt)
-		if prefs.HighContrast && !tok.HighContrast {
-			cp := *nt
-			hc := theme.NewAppearance(theme.AppearanceOptions{Mode: tok.Mode, HighContrast: true}).Theme
-			cp.Border = hc.Border
-			cp.Focus = hc.Focus
-			tok = theme.TokensFor(&cp)
-		}
-		if prefs.ReduceTransparency {
-			tok.ReduceTransparency = true
-		}
-		return &tok
+		return NativeTokens(nt, c.Preferences())
 	})
 }
 
@@ -122,7 +100,20 @@ func stampFloat(h uint64, f float32) uint64 {
 }
 
 func stampColor(h uint64, c s.Color) uint64 {
-	return stampMix(h, uint64(c.R)|uint64(c.G)<<8|uint64(c.B)<<16|uint64(c.A)<<24)
+	v := uint64(c.R) | uint64(c.G)<<8 | uint64(c.B)<<16 | uint64(c.A)<<24 | uint64(c.Token())<<32
+	if c.IsSet() {
+		v |= 1 << 40
+	}
+	h = stampMix(h, v)
+	if c.Themed() && c.Token() == 0 {
+		if light, dark, ok := c.Pair(); ok {
+			return stampColor(stampColor(h, light), dark)
+		}
+	}
+	if r, g, b, ok := c.Wide(); ok {
+		return stampFloat(stampFloat(stampFloat(h, r), g), b)
+	}
+	return h
 }
 
 func stampString(h uint64, str string) uint64 {
@@ -274,6 +265,8 @@ func TokenStamp(tok *theme.Tokens) uint64 {
 		}
 		h = stampColors(h, []s.Color{
 			n.Background, n.Surface, n.Text, n.TextMuted,
+			n.SurfaceHover, n.SurfacePressed, n.AccentHover, n.AccentPressed, n.AccentText,
+			n.Success, n.Warning, n.Danger, n.Selection, n.Scrollbar, n.Inverse, n.InverseText,
 			n.Border, n.BorderStrong, n.Accent, n.InactiveAccent, n.Focus,
 		})
 		h = stampFloats(h, []float32{n.FocusRingWidth, n.Radius, n.FontSize})

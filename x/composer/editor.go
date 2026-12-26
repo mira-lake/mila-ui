@@ -467,7 +467,7 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 		}
 	}
 	state.ed.applyLineBounds = applyLines
-	if state.ed.pendingFocusEditor && !b.gate.blocked() {
+	if state.ed.pendingFocusEditor && !b.gate.Blocked() {
 		editor.AutoFocus()
 	}
 	ui.Watch(display.Get, func(value, _ string) {

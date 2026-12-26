@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"runtime"
 	"sync"
+	"sync/atomic"
 	"weak"
 
 	s "github.com/egoist/mygo/style"
@@ -24,8 +25,10 @@ type submenuSlotKey struct {
 }
 
 type winTable struct {
+	frames     frameQueue
 	rowHovers  map[uint64]*ui.Signal[bool]
 	probes     map[uint64]*anchorProbe
+	nextSweep  int
 	keyHubs    map[uint64]weak.Pointer[scopeKeyHub]
 	lifecycles map[uint64]*anchorLifecycle
 	submenus   map[submenuSlotKey]any
@@ -41,8 +44,16 @@ func (t *winTable) sweepKeyHubsLocked() {
 }
 
 func (t *winTable) empty() bool {
-	t.sweepKeyHubsLocked()
-	return len(t.rowHovers) == 0 && len(t.probes) == 0 && len(t.keyHubs) == 0 && len(t.lifecycles) == 0 && len(t.submenus) == 0
+	if t.frames.done != nil || len(t.rowHovers)+len(t.probes)+len(t.lifecycles)+len(t.submenus) != 0 {
+		return false
+	}
+	for id, wp := range t.keyHubs {
+		if wp.Value() != nil {
+			return false
+		}
+		delete(t.keyHubs, id)
+	}
+	return true
 }
 
 type winCleanupKey struct {
@@ -100,7 +111,7 @@ func pruneWinTableLocked(wp weak.Pointer[ui.Context], tbl *winTable) runtime.Cle
 // --- Non-clobbering InputHub ---
 
 type inputObserverEntry struct {
-	active bool
+	closed atomic.Bool
 	fn     func(ui.InputEvent)
 }
 
@@ -143,7 +154,7 @@ func (h *InputHub) Dispatch(ev ui.InputEvent) {
 	var buf [8]*inputObserverEntry
 	entries := append(buf[:0], h.entries...)
 	for _, entry := range entries {
-		if entry != nil && entry.active && entry.fn != nil {
+		if entry != nil && entry.fn != nil {
 			entry.fn(ev)
 		}
 	}
@@ -155,26 +166,25 @@ func (h *InputHub) Observe(fn func(ui.InputEvent)) (unregister func()) {
 	if h == nil || fn == nil {
 		return func() {}
 	}
-	entry := &inputObserverEntry{active: true, fn: fn}
+	entry := &inputObserverEntry{fn: fn}
 	h.entries = append(h.entries, entry)
 
-	var once sync.Once
 	remove := func() {
-		once.Do(func() {
-			entry.active = false
-			entry.fn = nil
-			for i, cur := range h.entries {
-				if cur == entry {
-					copy(h.entries[i:], h.entries[i+1:])
-					h.entries[len(h.entries)-1] = nil
-					h.entries = h.entries[:len(h.entries)-1]
-					break
-				}
+		if entry.closed.Swap(true) {
+			return
+		}
+		entry.fn = nil
+		for i, cur := range h.entries {
+			if cur == entry {
+				copy(h.entries[i:], h.entries[i+1:])
+				h.entries[len(h.entries)-1] = nil
+				h.entries = h.entries[:len(h.entries)-1]
+				break
 			}
-			if len(h.entries) == 0 {
-				h.entries = nil
-			}
-		})
+		}
+		if len(h.entries) == 0 {
+			h.entries = nil
+		}
 	}
 	ui.OnCleanup(remove)
 	return remove
@@ -226,7 +236,7 @@ func RowHover(row ui.Element) ui.Reader[bool] {
 }
 
 type hoverObserverEntry struct {
-	active bool
+	closed atomic.Bool
 	fn     func(bool)
 }
 
@@ -252,17 +262,14 @@ func (h *HoverHub) Dispatch(in bool) {
 	if h == nil {
 		return
 	}
+	var buf [8]*hoverObserverEntry
+	entries := append(buf[:0], h.entries...)
 	h.hovered = in
 	if h.hoveredSig != nil && h.hoveredSig.Peek() != in {
 		h.hoveredSig.Set(in)
 	}
-	if len(h.entries) == 0 {
-		return
-	}
-	var buf [8]*hoverObserverEntry
-	entries := append(buf[:0], h.entries...)
 	for _, entry := range entries {
-		if entry != nil && entry.active && entry.fn != nil {
+		if entry != nil && entry.fn != nil {
 			entry.fn(in)
 		}
 	}
@@ -286,27 +293,26 @@ func (h *HoverHub) Subscribe(fn func(bool)) (initial bool, unregister func()) {
 	if h == nil || fn == nil {
 		return false, func() {}
 	}
-	entry := &hoverObserverEntry{active: true, fn: fn}
+	entry := &hoverObserverEntry{fn: fn}
 	h.entries = append(h.entries, entry)
 	initial = h.hovered
 
-	var once sync.Once
 	remove := func() {
-		once.Do(func() {
-			entry.active = false
-			entry.fn = nil
-			for i, cur := range h.entries {
-				if cur == entry {
-					copy(h.entries[i:], h.entries[i+1:])
-					h.entries[len(h.entries)-1] = nil
-					h.entries = h.entries[:len(h.entries)-1]
-					break
-				}
+		if entry.closed.Swap(true) {
+			return
+		}
+		entry.fn = nil
+		for i, cur := range h.entries {
+			if cur == entry {
+				copy(h.entries[i:], h.entries[i+1:])
+				h.entries[len(h.entries)-1] = nil
+				h.entries = h.entries[:len(h.entries)-1]
+				break
 			}
-			if len(h.entries) == 0 {
-				h.entries = nil
-			}
-		})
+		}
+		if len(h.entries) == 0 {
+			h.entries = nil
+		}
 	}
 	ui.OnCleanup(remove)
 	return initial, remove
@@ -315,11 +321,13 @@ func (h *HoverHub) Subscribe(fn func(bool)) (initial bool, unregister func()) {
 // --- Shared per-scope OnKey multiplexer (prevents beforeKey chain growth) ---
 
 type keyEntry struct {
-	active bool
+	closed atomic.Bool
 	fn     func(ui.KeyEvent) bool
 }
 
 type scopeKeyHub struct {
+	// The forwarding closure owns the table even between subscriptions.
+	table   *winTable
 	entries []*keyEntry
 }
 
@@ -332,7 +340,7 @@ func (h *scopeKeyHub) dispatch(k ui.KeyEvent) bool {
 	// Iterate LIFO to preserve native OnKey (beforeKey) precedence.
 	for i := len(entries) - 1; i >= 0; i-- {
 		entry := entries[i]
-		if entry != nil && entry.active && entry.fn != nil && entry.fn(k) {
+		if entry != nil && entry.fn != nil && entry.fn(k) {
 			return true
 		}
 	}
@@ -345,11 +353,15 @@ func registerScopeKey(c *ui.Context, scope ui.Element, fn func(ui.KeyEvent) bool
 	}
 	wp := weak.Make(c)
 	id := scope.ID()
-	entry := &keyEntry{active: true, fn: fn}
+	entry := &keyEntry{fn: fn}
 
 	winMu.Lock()
 	tbl := getOrCreateWinTableLocked(c, wp)
-	tbl.sweepKeyHubsLocked()
+	// Amortize weak-entry collection across growth of the live set.
+	if len(tbl.keyHubs) >= tbl.nextSweep {
+		tbl.sweepKeyHubsLocked()
+		tbl.nextSweep = max(32, 2*len(tbl.keyHubs))
+	}
 	if tbl.keyHubs == nil {
 		tbl.keyHubs = map[uint64]weak.Pointer[scopeKeyHub]{}
 	}
@@ -359,7 +371,7 @@ func registerScopeKey(c *ui.Context, scope ui.Element, fn func(ui.KeyEvent) bool
 	}
 	first := hub == nil
 	if first {
-		hub = &scopeKeyHub{}
+		hub = &scopeKeyHub{table: tbl}
 		tbl.keyHubs[id] = weak.Make(hub)
 	}
 	hub.entries = append(hub.entries, entry)
@@ -372,33 +384,32 @@ func registerScopeKey(c *ui.Context, scope ui.Element, fn func(ui.KeyEvent) bool
 		scope.OnKey(func(k ui.KeyEvent) bool { return hub.dispatch(k) })
 	}
 
-	var once sync.Once
 	remove := func() {
-		once.Do(func() {
-			entry.active = false
-			entry.fn = nil
-			var stop runtime.Cleanup
-			winMu.Lock()
-			for i, cur := range hub.entries {
-				if cur == entry {
-					copy(hub.entries[i:], hub.entries[i+1:])
-					hub.entries[len(hub.entries)-1] = nil
-					hub.entries = hub.entries[:len(hub.entries)-1]
-					break
+		if entry.closed.Swap(true) {
+			return
+		}
+		entry.fn = nil
+		var stop runtime.Cleanup
+		winMu.Lock()
+		for i, cur := range hub.entries {
+			if cur == entry {
+				copy(hub.entries[i:], hub.entries[i+1:])
+				hub.entries[len(hub.entries)-1] = nil
+				hub.entries = hub.entries[:len(hub.entries)-1]
+				break
+			}
+		}
+		if len(hub.entries) == 0 {
+			hub.entries = nil
+			if !scope.Valid() {
+				if curTbl := lookupWinTableLocked(wp); curTbl == tbl {
+					delete(curTbl.keyHubs, id)
+					stop = pruneWinTableLocked(wp, curTbl)
 				}
 			}
-			if len(hub.entries) == 0 {
-				hub.entries = nil
-				if !scope.Valid() {
-					if curTbl := lookupWinTableLocked(wp); curTbl == tbl {
-						delete(curTbl.keyHubs, id)
-						stop = pruneWinTableLocked(wp, curTbl)
-					}
-				}
-			}
-			winMu.Unlock()
-			stop.Stop()
-		})
+		}
+		winMu.Unlock()
+		stop.Stop()
 	}
 	ui.OnCleanup(remove)
 	return remove
@@ -447,7 +458,7 @@ func BindAnchorLifecycle(el ui.Element) ui.Element {
 		if curTbl := lookupWinTableLocked(wp); curTbl == tbl && curTbl.lifecycles[id] == life {
 			delete(curTbl.lifecycles, id)
 			if kh, ok := curTbl.keyHubs[id]; ok {
-				if hub := kh.Value(); hub == nil || len(hub.entries) == 0 {
+				if hub := kh.Value(); hub == nil || !el.Valid() && len(hub.entries) == 0 {
 					delete(curTbl.keyHubs, id)
 				}
 			}
@@ -486,9 +497,10 @@ func lookupAnchorLifecycle(c *ui.Context, el ui.Element) ui.Reader[bool] {
 // clears back to the zero ui.Element automatically so longer-lived WatchAnchor
 // and WatchAnchorLayout observers retire with zero manual guard calls.
 type AnchorSlot struct {
-	cur ui.Element
-	pub ui.Element
-	rev *ui.Signal[uint64]
+	generation uint64
+	cur        ui.Element
+	pub        ui.Element
+	rev        *ui.Signal[uint64]
 }
 
 // NewAnchorSlot creates an empty AnchorSlot ready to bind inside a view branch.
@@ -534,21 +546,23 @@ func (s *AnchorSlot) Bind(el ui.Element) ui.Element {
 	}
 	BindAnchorLifecycle(el)
 	c := ui.Current()
+	s.generation++
+	gen := s.generation
 	s.cur = el
 	if s.rev != nil && s.pub != el {
 		// Defer signal write off the mount body so OwnedWrites stays zero when
 		// an observer mounted before the anchor's branch.
 		c.Post(func() {
-			if s.cur == el && s.rev != nil && s.pub != el {
+			if s.generation == gen && s.cur == el && s.rev != nil && s.pub != el {
 				s.pub = el
 				s.rev.Set(s.rev.Peek() + 1)
 			}
 		})
 	}
 	ui.OnCleanup(func() {
-		if s.cur == el {
+		if s.generation == gen && s.cur == el {
 			s.cur = ui.Element{}
-			if s.rev != nil && s.pub == el {
+			if s.rev != nil && s.pub != (ui.Element{}) {
 				s.pub = ui.Element{}
 				s.rev.Set(s.rev.Peek() + 1)
 			}
@@ -564,7 +578,7 @@ type probeBox struct {
 }
 
 type probeListener struct {
-	active bool
+	closed atomic.Bool
 	fn     func(disabled bool)
 }
 
@@ -604,7 +618,7 @@ func (p *anchorProbe) notify(disabled bool) {
 	var buf [8]*probeListener
 	list := append(buf[:0], p.listeners...)
 	for _, l := range list {
-		if l != nil && l.active && l.fn != nil {
+		if l != nil && l.fn != nil {
 			l.fn(disabled)
 		}
 	}
@@ -639,38 +653,32 @@ func ensureAnchorProbe(c *ui.Context, anchor ui.Element) *anchorProbe {
 
 	var box *probeBox
 	probe := &anchorProbe{wp: wp, id: id}
-	mounted := false
-	func() {
-		defer func() {
-			// Leaf text elements reject child boxes; return nil so callers fail
-			// closed unless an explicit Disabled reader is supplied.
-			_ = recover()
-		}()
-		anchor.Children(func() {
-			// Keep the paint probe out of deep hit testing so nested controls
-			// still observe releases and context clicks. A hit predicate also
-			// avoids refreshing the anchor's tooltip while it is mounting.
-			el := ui.Box().
-				Style(
-					s.Position(s.Absolute),
-					s.Insets(0),
-					s.MinWidth(1),
-					s.MinHeight(1),
-				).
-				HitTest(func(float32, float32, ui.Rect) bool { return false }).
-				AccessHidden(true).
-				DimDisabled(false)
-			box = &probeBox{el: el}
-			el.Draw(func(p *ui.Painter, _ ui.Rect) {
-				if box == nil || !box.el.Valid() {
-					return
-				}
-				probe.notify(p.Disabled())
-			})
-			mounted = el.Valid()
+	anchor.Children(func() {
+		el := optionalBox()
+		if !el.Valid() {
+			return
+		}
+		// Keep the paint probe out of deep hit testing so nested controls
+		// still observe releases and context clicks. A hit predicate also
+		// avoids refreshing the anchor's tooltip while it is mounting.
+		el.Style(
+			s.Position(s.Absolute),
+			s.Insets(0),
+			s.MinWidth(1),
+			s.MinHeight(1),
+		).
+			HitTest(func(float32, float32, ui.Rect) bool { return false }).
+			AccessHidden(true).
+			DimDisabled(false)
+		box = &probeBox{el: el}
+		el.Draw(func(p *ui.Painter, _ ui.Rect) {
+			if box == nil || !box.el.Valid() {
+				return
+			}
+			probe.notify(p.Disabled())
 		})
-	}()
-	if !mounted || box == nil {
+	})
+	if box == nil {
 		return nil
 	}
 	probe.box = weak.Make(box)
@@ -687,53 +695,52 @@ func ensureAnchorProbe(c *ui.Context, anchor ui.Element) *anchorProbe {
 }
 
 func (p *anchorProbe) listen(c *ui.Context, fn func(disabled bool)) (unregister func()) {
-	if p == nil || fn == nil {
+	if p == nil {
 		return func() {}
 	}
-	l := &probeListener{active: true, fn: fn}
+	l := &probeListener{fn: fn}
 	p.listeners = append(p.listeners, l)
 	// Keep tbl strongly reachable through this active listener's cleanup (not globally).
 	tbl := p.tbl
-	var once sync.Once
 	return func() {
-		once.Do(func() {
-			l.active = false
-			l.fn = nil
-			for i, cur := range p.listeners {
-				if cur == l {
-					copy(p.listeners[i:], p.listeners[i+1:])
-					p.listeners[len(p.listeners)-1] = nil
-					p.listeners = p.listeners[:len(p.listeners)-1]
-					break
-				}
+		if l.closed.Swap(true) {
+			return
+		}
+		l.fn = nil
+		for i, cur := range p.listeners {
+			if cur == l {
+				copy(p.listeners[i:], p.listeners[i+1:])
+				p.listeners[len(p.listeners)-1] = nil
+				p.listeners = p.listeners[:len(p.listeners)-1]
+				break
 			}
-			if len(p.listeners) > 0 {
-				return
-			}
-			p.listeners = nil
-			var stop runtime.Cleanup
-			winMu.Lock()
-			if curTbl := lookupWinTableLocked(p.wp); curTbl == tbl && curTbl.probes[p.id] == p {
-				delete(curTbl.probes, p.id)
-				stop = pruneWinTableLocked(p.wp, curTbl)
-			}
-			winMu.Unlock()
-			stop.Stop()
+		}
+		if len(p.listeners) > 0 {
+			return
+		}
+		p.listeners = nil
+		var stop runtime.Cleanup
+		winMu.Lock()
+		if curTbl := lookupWinTableLocked(p.wp); curTbl == tbl && curTbl.probes[p.id] == p {
+			delete(curTbl.probes, p.id)
+			stop = pruneWinTableLocked(p.wp, curTbl)
+		}
+		winMu.Unlock()
+		stop.Stop()
 
-			// Remove the self-owned probe node immediately so long-lived hosts
-			// never accumulate inert probe children or stale map entries.
-			if b := p.box.Value(); b != nil && b.el.Valid() {
-				if p.dispatching && c != nil {
-					el := b.el
-					c.Post(func() {
-						if el.Valid() {
-							el.Remove()
-						}
-					})
-				} else {
-					b.el.Remove()
-				}
+		// Remove the self-owned probe node immediately so long-lived hosts
+		// never accumulate inert probe children or stale map entries.
+		if b := p.box.Value(); b != nil && b.el.Valid() {
+			if p.dispatching && c != nil {
+				el := b.el
+				c.Post(func() {
+					if el.Valid() {
+						el.Remove()
+					}
+				})
+			} else {
+				b.el.Remove()
 			}
-		})
+		}
 	}
 }

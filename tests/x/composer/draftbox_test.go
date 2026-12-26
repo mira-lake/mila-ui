@@ -46,7 +46,7 @@ func TestDraftBoxFullIsolationIndicatorAndPreviewLifecycle(t *testing.T) {
 	var slotChanges []int
 	opts.OnSlotChange = func(idx int) { slotChanges = append(slotChanges, idx) }
 
-	tt := newTester(t, func() {
+	tt := testkit.NewDeferred(t, func() {
 		composer.Composer(state, composer.Options{
 			Label:    prop.Str("Prompt"),
 			DraftBox: opts,
@@ -133,7 +133,7 @@ func TestDraftBoxCustomShortcutsDisableAndRingFallback(t *testing.T) {
 	}
 
 	rev := ui.NewSignal(0)
-	tt := newTester(t, func() {
+	tt := testkit.NewDeferred(t, func() {
 		ui.DynamicOn(rev.Get, func(_ int) {
 			composer.Composer(state, composer.Options{
 				Label:    prop.Str("Prompt"),
@@ -182,7 +182,7 @@ func TestDraftBoxReviewHardeningRegressions(t *testing.T) {
 	t.Run("isolated_undo_across_slots", func(t *testing.T) {
 		state := composer.NewState()
 		t.Cleanup(state.Close)
-		tt := newTester(t, func() {
+		tt := testkit.NewDeferred(t, func() {
 			composer.Composer(state, composer.Options{Label: prop.Str("Prompt")})
 		}, 640, 360)
 		tt.SetLocale("en")
@@ -214,7 +214,7 @@ func TestDraftBoxReviewHardeningRegressions(t *testing.T) {
 		}
 		t.Cleanup(thumb.ReleasePixels)
 
-		tt := newTester(t, func() {
+		tt := testkit.NewDeferred(t, func() {
 			composer.Composer(state, composer.Options{
 				Label: prop.Str("Prompt"),
 				Attachments: composer.AttachmentOptions{
@@ -274,7 +274,7 @@ func TestDraftBoxReviewHardeningRegressions(t *testing.T) {
 		activeState := stateA
 		attEnabled := true
 		rev := ui.NewSignal(0)
-		tt := newTester(t, func() {
+		tt := testkit.NewDeferred(t, func() {
 			ui.DynamicOn(rev.Get, func(_ int) {
 				composer.Composer(activeState, composer.Options{
 					Label: prop.Str("Prompt"),
@@ -328,7 +328,7 @@ func TestDraftBoxReviewHardeningRegressions(t *testing.T) {
 			state.Close()
 			files.Close()
 		})
-		tt := newTester(t, func() {
+		tt := testkit.NewDeferred(t, func() {
 			composer.Composer(state, composer.Options{
 				Label: prop.Str("Prompt"),
 				Attachments: composer.AttachmentOptions{
@@ -461,7 +461,7 @@ func TestDraftSlotSwapBoundaryContracts(t *testing.T) {
 	t.Run("round_trip_A_B_A_isolates_native_undo_history", func(t *testing.T) {
 		state := composer.NewState()
 		t.Cleanup(state.Close)
-		tt := newTester(t, func() {
+		tt := testkit.NewDeferred(t, func() {
 			composer.Composer(state, composer.Options{Label: prop.Str("Prompt")})
 		}, 640, 360, testkit.WithReduceMotion(true))
 		tt.SetLocale("en")
@@ -517,7 +517,7 @@ func TestDraftSlotSwapBoundaryContracts(t *testing.T) {
 			state.Close()
 			files.Close()
 		})
-		tt := newTester(t, func() {
+		tt := testkit.NewDeferred(t, func() {
 			composer.Composer(state, composer.Options{
 				Label:       prop.Str("Prompt"),
 				Attachments: composer.AttachmentOptions{Enabled: prop.True, Files: files},
@@ -564,7 +564,7 @@ func TestDraftSlotSwapBoundaryContracts(t *testing.T) {
 				})
 				cancels := 0
 				var observedSlots []int
-				tt := newTester(t, func() {
+				tt := testkit.NewDeferred(t, func() {
 					composer.Composer(state, composer.Options{
 						Label: prop.Str("Prompt"),
 						Attachments: composer.AttachmentOptions{
@@ -646,7 +646,7 @@ func TestDraftSlotSwapBoundaryContracts(t *testing.T) {
 				cancels := 0
 				armed := false
 				fired := false
-				tt := newTester(t, func() {
+				tt := testkit.NewDeferred(t, func() {
 					composer.Composer(state, composer.Options{
 						Label: prop.Str("Prompt"),
 						Attachments: composer.AttachmentOptions{
@@ -728,7 +728,7 @@ func TestDraftSlotSwapBoundaryContracts(t *testing.T) {
 			state.Close()
 			files.Close()
 		})
-		tt := newTester(t, func() {
+		tt := testkit.NewDeferred(t, func() {
 			composer.Composer(state, composer.Options{
 				Label: prop.Str("Prompt"),
 				Attachments: composer.AttachmentOptions{
@@ -855,7 +855,7 @@ func TestDraftSlotSwapBoundaryContracts(t *testing.T) {
 				}
 				t.Cleanup(thumb.ReleasePixels)
 
-				tt := newTester(t, func() {
+				tt := testkit.NewDeferred(t, func() {
 					composer.Composer(state, composer.Options{
 						Label: prop.Str("Prompt"),
 						Attachments: composer.AttachmentOptions{

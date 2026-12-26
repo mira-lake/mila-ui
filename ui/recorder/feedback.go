@@ -40,7 +40,12 @@ func processingLabel(
 	}
 	slot.Children(func() {
 		mount.KeyedUint64(func() uint64 {
-			return uint64(math.Float32bits(metricsFor(size, tokens.Get().Typography).busyFontSize))
+			typography := tokens.Get().Typography
+			fontSize := typography.Label
+			if size == SizeSmall {
+				fontSize = typography.Caption
+			}
+			return uint64(math.Float32bits(fontSize))
 		}, func(bits uint64) {
 			fontSize := math.Float32frombits(uint32(bits))
 			motion.TextShimmer(labelFn, motion.TextShimmerOptions{

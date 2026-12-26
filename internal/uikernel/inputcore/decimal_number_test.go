@@ -517,12 +517,8 @@ func TestNumberStateLimitsLifecycleScrubAndDecimal(t *testing.T) {
 	if ch, err := defSt.SyncLimits("", "", ""); err != nil || !ch || defSt.Scale() != 0 {
 		t.Fatalf("default step SyncLimits = (%v, %v, scale=%d)", ch, err, defSt.Scale())
 	}
-	if defSt.EditorGeneration() != 0 || defSt.wasEditorFocused || defSt.TakePendingFocusEditor() || defSt.TakePendingFocusDisplay() {
+	if defSt.EditorGeneration() != 0 || defSt.TakePendingFocusEditor() || defSt.TakePendingFocusDisplay() {
 		t.Fatal("fresh default state had unexpected flags")
-	}
-	defSt.SetWasEditorFocused(true)
-	if !defSt.wasEditorFocused {
-		t.Fatal("SetWasEditorFocused(true) did not stick")
 	}
 	if defSt.AcceptDisplayEvent(DisplayEvent{Kind: DisplayKeyEnd}) {
 		t.Fatal("DisplayKeyEnd without max should be rejected")
@@ -676,10 +672,8 @@ func TestNumberStateApplyAndStepAvoidDoubleParse(t *testing.T) {
 		t.Fatalf("NormalizeDecimalOnBlur draft = %q, want %q", st.Draft, maxBig)
 	}
 
-	// StepDecimal must not re-parse through parseExactDecimalInto (which would
-	// overwrite parseTmp). Verify with a sentinel in parseTmp.
-	const sentinel int64 = 987654321
-	st.parseTmp.SetInt64(sentinel)
+	// The step operand is parsed once. A second parse of the result would
+	// overwrite it on a non-clamped step.
 	gen1 := st.EditorGeneration()
 	gotStep, stepChanged := st.StepDecimal(maxBig, 1)
 	if gotStep != maxBig || stepChanged {
@@ -688,17 +682,15 @@ func TestNumberStateApplyAndStepAvoidDoubleParse(t *testing.T) {
 	if st.EditorGeneration() != gen1+1 {
 		t.Fatalf("EditorGeneration = %d, want %d", st.EditorGeneration(), gen1+1)
 	}
-	if !st.parseTmp.IsInt64() || st.parseTmp.Int64() != sentinel {
-		t.Fatalf("StepDecimal unexpectedly re-parsed formatted string (parseTmp=%s)", st.parseTmp.String())
-	}
 
 	// Stepping down from maxBig moves by exactly one 0.25 step without precision loss.
 	down, changed := st.StepDecimal(maxBig, -1)
 	if !changed || down != "12345678901234567890.00" || st.Canonical() != "12345678901234567890.00" || st.Draft != "12345678901234567890.00" {
 		t.Fatalf("StepDecimal(-1) = (%q, %v), canonical=%q draft=%q", down, changed, st.Canonical(), st.Draft)
 	}
-	if !st.parseTmp.IsInt64() || st.parseTmp.Int64() != sentinel {
-		t.Fatalf("StepDecimal(-1) unexpectedly re-parsed formatted string (parseTmp=%s)", st.parseTmp.String())
+
+	if got := st.parseTmp.String(); got != "1234567890123456789025" {
+		t.Fatalf("step operand was overwritten by result: %s", got)
 	}
 
 	// Steady-state StepDecimal and ApplyDecimalDraft on int64-range decimals
@@ -837,4 +829,21 @@ func BenchmarkNumberCoreHotPaths(b *testing.B) {
 			sinkNumFault = st.Fault()
 		}
 	})
+}
+
+func TestRollResumesAtLatestValue(t *testing.T) {
+	var s NumberState
+	s.AdoptHost("1")
+	s.SyncRollSeq()
+	s.AdoptHost("2")
+	before := s.SyncRollSeq()
+	s.ResetRollBaseline()
+	s.AdoptHost("0")
+	if got := s.SyncRollSeq(); got != before {
+		t.Fatalf("resuming moved sequence from %v to %v", before, got)
+	}
+	s.AdoptHost("-1")
+	if got := s.SyncRollSeq(); got != before-1 {
+		t.Fatalf("next step sequence=%v, want %v", got, before-1)
+	}
 }

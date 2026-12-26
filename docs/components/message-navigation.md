@@ -1,6 +1,6 @@
 # Conversation navigation
 
-`ui/messagenav` provides two forms under **AI Conversation → Turns & Chapters**:
+`x/messagenav` provides two forms under **AI Conversation → Turns & Chapters**:
 `MessageNavigation-01` (ordinary turns) and `02` (turns plus independent chapters).
 Both use `Navigator`: a compact rail with a directory button at the top. Opening
 it reveals one anchored, searchable source panel; it does not resize the reader.
@@ -80,8 +80,8 @@ is a string signal and `totalTurns` and `savedTurns` are integer signals. The ho
 ```go
 import (
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/messagenav"
 	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/x/messagenav"
 )
 ```
 
@@ -182,4 +182,4 @@ Current reading, keyboard inspection and pending navigation remain separate.
 Native accessibility metadata is provided; the Web backend's current bridge
 limitations are described in [Web publication](../architecture/publish-web.md#web-accessibility-support).
 
-[Implementation](../../ui/messagenav)
+[Implementation](../../x/messagenav)

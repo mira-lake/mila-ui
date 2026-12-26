@@ -23,8 +23,8 @@ const (
 	toolbarHeight          float32 = 36
 	compactModeToggleWidth float32 = 420
 	floatingFormatMaxW     float32 = 340
-	floatingFormatMinW     float32 = 120
-	floatingFormatChromeW  float32 = 32
+	floatingFormatMinW     float32 = 24
+	floatingFormatChromeW  float32 = 40
 )
 
 func shortcutHint(macHint, otherHint string) string {
@@ -68,13 +68,13 @@ func (v *view) header() {
 		OnKey(func(k ui.KeyEvent) bool { return v.key(k) })
 	size := bar.Size()
 	bar.Children(func() {
-		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Gap(theme.SpaceMicro), s.Align(s.Center)).Children(func() {
+		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Overflow(s.Clip), s.Gap(theme.SpaceMicro), s.Align(s.Center)).Children(func() {
 			if o.Leading != nil {
 				o.Leading()
 			} else {
-				v.editControls(false)
+				mount.KeyedBool(func() bool { w := size.Get().Width; return w > 0 && w < compactModeToggleWidth }, func(compact bool) { v.editControls(compact) })
 			}
-			ui.Show(func() bool { return v.Frontmatter() != "" }, func() { v.frontmatterButton() })
+			ui.Show(func() bool { v.metrics.Get(); return ui.Untrack(func() string { return v.Frontmatter() }) != "" }, func() { v.frontmatterButton() })
 			if o.LeadingActions != nil {
 				o.LeadingActions()
 			}
@@ -89,12 +89,12 @@ func (v *view) header() {
 			}
 			if o.OnSave != nil {
 				ui.Show(func() bool {
-					return !v.autoSave() && (!o.HideSaveWhenClean || v.Dirty())
+					return !v.autoSave() && (!o.HideSaveWhenClean || v.displayDirty())
 				}, func() { v.saveButton() })
 			}
 			mount.KeyedBool(func() bool {
 				w := size.Get().Width
-				return o.CompactModeToggle || o.Leading != nil && w > 0 && w < compactModeToggleWidth
+				return o.CompactModeToggle || w > 0 && w < compactModeToggleWidth
 			}, func(compact bool) { v.modeSwitch(compact) })
 			if o.TrailingActions != nil {
 				ui.Row().Style(s.NoShrink(true), s.Gap(theme.SpaceHairline), s.Align(s.Center)).Children(o.TrailingActions)
@@ -104,7 +104,7 @@ func (v *view) header() {
 }
 
 func (v *view) saveButton() {
-	canSave := func() bool { return !v.readOnly() && v.Dirty() }
+	canSave := func() bool { return v.canSave(v.displayDirty) }
 	label := v.label("Save")
 	tip := func() string { return label() + " (" + shortcutHint("⌘S", "Ctrl+S") + ")" }
 	mount.KeyedInt(func() int {
@@ -165,10 +165,8 @@ func (v *view) editControls(iconOnly bool) {
 
 func (v *view) frontmatterButton() {
 	label := func() string {
-		lines := v.Info().FrontmatterLines
-		if lines == 0 {
-			lines = strings.Count(strings.TrimSpace(v.Frontmatter()), "\n") + 1
-		}
+		v.metrics.Get()
+		lines := strings.Count(strings.TrimSpace(ui.Untrack(func() string { return v.Frontmatter() })), "\n") + 1
 		return i18n.TextFor(i18n.ResolveLocaleIn(v.ctx()), "markdownEditorFrontmatterPill", map[string]any{"count": lines})
 	}
 	// Keep the document identity on the wrapper via mount.ObserveInput so a
@@ -180,31 +178,9 @@ func (v *view) frontmatterButton() {
 			Variant: button.Quiet, Size: button.Compact,
 		}).KeepFocus().Style(s.NoShrink(true)).Tooltip("")
 	})
-	var pointer, space uint64
-	var primary, stale bool
-	mount.ObserveInput(wrapper, func(ev ui.InputEvent) {
-		switch ev.Kind {
-		case ui.InputPointerDown:
-			pointer, primary, stale = v.epoch, ev.Button == 0, false
-		case ui.InputPointerUp:
-			stale = ev.Button == 0 && (!primary || pointer != v.epoch)
-			primary = false
-		case ui.InputKeyDown:
-			stale = false
-			if ev.Key == ui.KeySpace && !ev.Repeat {
-				space = v.epoch
-			}
-		case ui.InputKeyUp:
-			stale = ev.Key == ui.KeySpace && space != v.epoch
-		}
-		if stale {
-			if ctx := v.ctx(); ctx != nil {
-				ctx.Post(func() { stale = false })
-			}
-		}
-	})
+	blocked := v.guardPress(wrapper)
 	mount.BindRootGuardedClick(b, func() bool {
-		return !stale && v.available()
+		return !blocked() && v.available()
 	}, func() {
 		v.changeMode(ModeSource)
 	})
@@ -268,7 +244,8 @@ func (v *view) modeSwitch(compact bool) {
 		readers.Untrack(func() { initMode = v.Mode() })
 		selected := ui.NewSignal(string(initMode))
 		readers.WatchString(func() string { return string(v.Mode()) }, func(m, _ string) { selected.Set(m) })
-		segmented.Segmented(selected, func() []segmented.SegmentOption {
+		var blocked func() bool
+		control := segmented.Segmented(selected, func() []segmented.SegmentOption {
 			return []segmented.SegmentOption{
 				{ID: string(ModeRich), Label: v.text("ModeRich")},
 				{ID: string(ModeSource), Label: v.text("ModeSource")},
@@ -276,11 +253,40 @@ func (v *view) modeSwitch(compact bool) {
 		}, segmented.Options{
 			Label: v.label("ModeLabel"), Size: button.Compact,
 			OnChange: func(id string) {
-				if owner == v.generation {
+				if owner == v.generation && !blocked() {
 					v.changeMode(normalizeMode(Mode(id)))
 				}
 				selected.Set(string(v.Mode()))
 			},
 		}).Style(s.NoShrink(true))
+		blocked = v.guardPress(control)
 	})
+}
+
+// guardPress rejects a release in a child control after the parent was dismissed.
+func (v *view) guardPress(wrapper ui.Element) func() bool {
+	var pointer, space uint64
+	var primary, stale bool
+	mount.ObserveInput(wrapper, func(ev ui.InputEvent) {
+		switch ev.Kind {
+		case ui.InputPointerDown:
+			pointer, primary, stale = v.epoch, ev.Button == 0, false
+		case ui.InputPointerUp:
+			stale = ev.Button == 0 && (!primary || pointer != v.epoch)
+			primary = false
+		case ui.InputKeyDown:
+			stale = false
+			if ev.Key == ui.KeySpace && !ev.Repeat {
+				space = v.epoch
+			}
+		case ui.InputKeyUp:
+			stale = ev.Key == ui.KeySpace && space != v.epoch
+		}
+		if stale {
+			if ctx := v.ctx(); ctx != nil {
+				ctx.Post(func() { stale = false })
+			}
+		}
+	})
+	return func() bool { return stale }
 }

@@ -8,21 +8,21 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
-	"github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/ui/statusbar"
 )
 
 type rollupDict struct {
 	gen             uint64
-	entries         map[status.BarStatusID]status.BarStatus
-	unknown         status.BarStatus
+	entries         map[statusbar.StatusID]statusbar.Status
+	unknown         statusbar.Status
 	explicitUnknown bool
 	minSeverity     int
 }
 
-func buildRollupDict(c *ui.Context, custom []status.BarStatus) rollupDict {
+func buildRollupDict(c *ui.Context, custom []statusbar.Status) rollupDict {
 	source := custom
 	if len(source) == 0 {
-		source = status.DefaultBarStatuses()
+		source = statusbar.DefaultStatuses()
 		if c != nil {
 			loc := i18n.ResolveLocaleIn(c)
 			for i := range source {
@@ -31,11 +31,11 @@ func buildRollupDict(c *ui.Context, custom []status.BarStatus) rollupDict {
 		}
 	}
 	d := rollupDict{
-		entries: make(map[status.BarStatusID]status.BarStatus, len(source)),
-		unknown: status.BarStatus{
-			ID:       status.BarUnknown,
+		entries: make(map[statusbar.StatusID]statusbar.Status, len(source)),
+		unknown: statusbar.Status{
+			ID:       statusbar.Unknown,
 			Label:    i18n.TextFor(i18n.ResolveLocaleIn(c), "statusBarUnknown", nil),
-			Tone:     status.BarToneNeutral,
+			Tone:     statusbar.ToneNeutral,
 			Severity: 10,
 		},
 	}
@@ -51,7 +51,7 @@ func buildRollupDict(c *ui.Context, custom []status.BarStatus) rollupDict {
 			st.Label = string(st.ID)
 		}
 		d.entries[st.ID] = st
-		if st.ID == status.BarUnknown {
+		if st.ID == statusbar.Unknown {
 			d.unknown = st
 			d.explicitUnknown = true
 		}
@@ -67,11 +67,11 @@ func buildRollupDict(c *ui.Context, custom []status.BarStatus) rollupDict {
 }
 
 type resolvedRollupStatus struct {
-	status            status.BarStatus
+	status            statusbar.Status
 	syntheticFallback bool
 }
 
-func (d rollupDict) lookup(id status.BarStatusID) resolvedRollupStatus {
+func (d rollupDict) lookup(id statusbar.StatusID) resolvedRollupStatus {
 	if st, ok := d.entries[id]; ok {
 		return resolvedRollupStatus{status: st}
 	}
@@ -132,14 +132,14 @@ func serviceDisplayName(svc Service, index int) string {
 	return "#" + strconv.Itoa(index+1)
 }
 
-func serviceCurrentStatus(svc Service) status.BarStatusID {
+func serviceCurrentStatus(svc Service) statusbar.StatusID {
 	if svc.Current != "" {
 		return svc.Current
 	}
 	if len(svc.Segments) > 0 {
 		return svc.Segments[len(svc.Segments)-1].Status
 	}
-	return status.BarUnknown
+	return statusbar.Unknown
 }
 
 func machineAllHealthy(m Machine, dict rollupDict) bool {
@@ -187,7 +187,7 @@ func machineLiveHealth(m Machine, dict rollupDict) (worst resolvedRollupStatus, 
 // Labels at each index (empty labels are tolerated). Unaligned service slices
 // return RollupResult{Aligned: false} rather than fabricating mismatched time
 // buckets.
-func RollupMachine(m Machine, statuses []status.BarStatus) RollupResult {
+func RollupMachine(m Machine, statuses []statusbar.Status) RollupResult {
 	c := mount.CurrentOrNil()
 	dict := buildRollupDict(c, statuses)
 	return rollupMachineWithDict(c, m, dict)
@@ -273,7 +273,7 @@ func formatRollupDescription(locale string, services []Service, segIdx int, top 
 func rollupMachineWithDict(c *ui.Context, m Machine, dict rollupDict) RollupResult {
 	if len(m.SummarySegments) > 0 {
 		return RollupResult{
-			Segments: append([]status.BarSegment(nil), m.SummarySegments...),
+			Segments: append([]statusbar.Segment(nil), m.SummarySegments...),
 			Aligned:  true,
 		}
 	}
@@ -282,7 +282,7 @@ func rollupMachineWithDict(c *ui.Context, m Machine, dict rollupDict) RollupResu
 		return RollupResult{}
 	}
 
-	out := make([]status.BarSegment, n)
+	out := make([]statusbar.Segment, n)
 	locale := i18n.ResolveLocaleIn(c)
 	machineKey := m.ID
 	if machineKey == "" {
@@ -324,7 +324,7 @@ func rollupMachineWithDict(c *ui.Context, m Machine, dict rollupDict) RollupResu
 		if !sameID {
 			segID = machineKey + "#" + strconv.Itoa(i)
 		}
-		out[i] = status.BarSegment{
+		out[i] = statusbar.Segment{
 			ID:          segID,
 			Label:       label,
 			Status:      worst.status.ID,
@@ -343,12 +343,12 @@ func rollupMachineWithDict(c *ui.Context, m Machine, dict rollupDict) RollupResu
 // window's locale (or the library default outside a window).
 //
 // Each service's live status uses Service.Current when non-empty, otherwise the
-// last entry of Service.Segments, or [status.BarUnknown] when empty. Machines
+// last entry of Service.Segments, or [statusbar.Unknown] when empty. Machines
 // with zero services count toward AffectedMachines and contribute
-// [status.BarUnknown] to WorstStatus. SegmentCounts aggregates every segment
+// [statusbar.Unknown] to WorstStatus. SegmentCounts aggregates every segment
 // across all services under its resolved status ID (unknown IDs map to
-// [status.BarUnknown]).
-func Summarize(machines []Machine, statuses []status.BarStatus) Summary {
+// [statusbar.Unknown]).
+func Summarize(machines []Machine, statuses []statusbar.Status) Summary {
 	dict := buildRollupDict(mount.CurrentOrNil(), statuses)
 	return summarizeWithDict(machines, dict, true)
 }
@@ -358,7 +358,7 @@ func summarizeWithDict(machines []Machine, dict rollupDict, countSegments bool) 
 		TotalMachines: len(machines),
 	}
 	if countSegments {
-		summary.SegmentCounts = make(map[status.BarStatusID]int, max(len(dict.entries), 5))
+		summary.SegmentCounts = make(map[statusbar.StatusID]int, max(len(dict.entries), 5))
 	}
 	worstSet := false
 	var worst resolvedRollupStatus

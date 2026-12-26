@@ -13,7 +13,7 @@ import (
 
 const (
 	treePopupEdge float32 = 4
-	treePopupGap  float32 = 5
+
 	treeIndent    float32 = 16
 	treeMaxIndent float32 = 64
 )
@@ -185,61 +185,93 @@ func TreeSelect[V ui.ListValue[TreeSelectNode]](
 	return mountTreeSelect(selected, nil, state, snapMemo, readRaw, &ro, false, selected != nil)
 }
 
-type treePopupSnap struct {
+type treeCatalog struct {
 	index       pickercore.TreeIndex
 	icons       []*ui.SVG
 	reserveIcon bool
-	visibleIDs  []string
-	visibleIdx  map[string]int
-	navigable   []string
-	parentOf    map[string]string
-	firstChild  map[string]string
 }
 
-func buildTreePopupSnap(nodes []TreeSelectNode, isExpanded func(string) bool) *treePopupSnap {
-	sn := &treePopupSnap{
-		visibleIdx: make(map[string]int),
-		parentOf:   make(map[string]string),
-		firstChild: make(map[string]string),
-	}
-	pickercore.BuildTreeIndex(&sn.index, nodes, inspectTreeSelectNode, func(_ int, n *TreeSelectNode) {
-		sn.icons = append(sn.icons, n.Icon)
-		if n.Icon != nil {
-			sn.reserveIcon = true
-		}
+type treePopupSnap struct {
+	*treeCatalog
+	visibleIDs []string
+	visibleIdx map[string]int
+	navigable  []string
+	navPos     map[string]int
+	firstChild map[string]string
+}
+
+func indexTree(nodes []TreeSelectNode) *treeCatalog {
+	catalog := new(treeCatalog)
+	pickercore.BuildTreeIndex(&catalog.index, nodes, inspectTreeSelectNode, func(_ int, n *TreeSelectNode) {
+		catalog.icons = append(catalog.icons, n.Icon)
+		catalog.reserveIcon = catalog.reserveIcon || n.Icon != nil
 	})
-	if len(sn.index.Nodes) == 0 {
-		return sn
+	return catalog
+}
+
+func (catalog *treeCatalog) visible(isExpanded func(string) bool) *treePopupSnap {
+	if catalog == nil {
+		return nil
 	}
-	var walk func(firstIdx int, parentID string)
-	walk = func(firstIdx int, parentID string) {
-		for idx := firstIdx; idx >= 0; idx = sn.index.Nodes[idx].NextSibling {
-			nd := &sn.index.Nodes[idx]
-			sn.visibleIDs = append(sn.visibleIDs, nd.ID)
-			sn.visibleIdx[nd.ID] = idx
-			if parentID != "" {
-				sn.parentOf[nd.ID] = parentID
-				if _, ok := sn.firstChild[parentID]; !ok && !nd.Blocked {
-					sn.firstChild[parentID] = nd.ID
+	sn := &treePopupSnap{treeCatalog: catalog, visibleIdx: make(map[string]int), navPos: make(map[string]int), firstChild: make(map[string]string)}
+	for i := 0; i < len(sn.index.Nodes); {
+		nd := &sn.index.Nodes[i]
+		sn.visibleIdx[nd.ID] = len(sn.visibleIDs)
+		sn.visibleIDs = append(sn.visibleIDs, nd.ID)
+		if !nd.Blocked {
+			sn.navPos[nd.ID] = len(sn.navigable)
+			sn.navigable = append(sn.navigable, nd.ID)
+			if nd.Parent >= 0 {
+				parent := sn.index.Nodes[nd.Parent].ID
+				if sn.firstChild[parent] == "" {
+					sn.firstChild[parent] = nd.ID
 				}
 			}
-			if !nd.Blocked {
-				sn.navigable = append(sn.navigable, nd.ID)
-			}
-			if nd.HasChildren && nd.FirstChild >= 0 && isExpanded(nd.ID) {
-				walk(nd.FirstChild, nd.ID)
-			}
+		}
+		if nd.HasChildren && !isExpanded(nd.ID) {
+			i = nd.SubtreeEnd
+		} else {
+			i++
 		}
 	}
-	walk(0, "")
 	return sn
+}
+
+func (sn *treePopupSnap) node(id string) (pickercore.IndexedTreeNode, *ui.SVG, int) {
+	if sn != nil {
+		if i, ok := sn.index.ByID[id]; ok {
+			return sn.index.Nodes[i], sn.icons[i], i
+		}
+	}
+	return pickercore.IndexedTreeNode{ID: id, Blocked: true}, nil, -1
+}
+
+func bindTreeRow(row ui.Element, id string, blocked bool, state *TreeSelectState, snap *ui.Memo[*treePopupSnap], rows map[string]ui.Element, active *ui.Signal[string]) *ui.Signal[bool] {
+	readers.WatchInt(func() int { nd, _, _ := snap.Get().node(id); return nd.Depth + 1 }, func(level, _ int) { row.Level(level) })
+	row.Expanded(func() bool { nd, _, _ := snap.Get().node(id); return nd.HasChildren && state.Expanded(id) })
+	hovered := ui.NewSignal(false).OwnedWrite()
+	if !blocked {
+		row.TabStop(active.Peek() == id)
+		rows[id] = row
+		ui.OnCleanup(func() {
+			if rows[id] == row {
+				delete(rows, id)
+			}
+		})
+		row.OnFocus(func(on bool) {
+			if on {
+				active.Set(id)
+			}
+		})
+		row.OnHover(hovered.Set)
+	}
+	return hovered
 }
 
 func mountSingleTreeRow(
 	nodeID string,
 	state *TreeSelectState,
 	popupSnapMemo *ui.Memo[*treePopupSnap],
-	readRaw func() []TreeSelectNode,
 	single *ui.Signal[string],
 	tokens ui.Reader[*theme.Tokens],
 	dis *pickerDisabled,
@@ -247,42 +279,14 @@ func mountSingleTreeRow(
 	rowEls map[string]ui.Element,
 	activeIDSig *ui.Signal[string],
 	keyHighlightSig *ui.Signal[bool],
-	available func() bool,
 	confirmID func(string),
 	toggleExpand func(id string, keepFocus bool),
 ) {
 	readNode := func() (pickercore.IndexedTreeNode, *ui.SVG, bool) {
 		sn := popupSnapMemo.Get()
-		if sn == nil {
-			return pickercore.IndexedTreeNode{ID: nodeID, Blocked: true}, nil, false
-		}
-		idx, ok := sn.visibleIdx[nodeID]
-		if !ok || idx < 0 || idx >= len(sn.index.Nodes) {
-			return pickercore.IndexedTreeNode{ID: nodeID, Blocked: true}, nil, false
-		}
-		var glyph *ui.SVG
-		if idx < len(sn.icons) {
-			glyph = sn.icons[idx]
-		}
-		return sn.index.Nodes[idx], glyph, sn.reserveIcon
+		nd, glyph, _ := sn.node(nodeID)
+		return nd, glyph, sn != nil && sn.reserveIcon
 	}
-
-	peekNode := func() (pickercore.IndexedTreeNode, *ui.SVG, bool) {
-		sn := popupSnapMemo.Peek()
-		if sn == nil {
-			return pickercore.IndexedTreeNode{ID: nodeID, Blocked: true}, nil, false
-		}
-		idx, ok := sn.visibleIdx[nodeID]
-		if !ok || idx < 0 || idx >= len(sn.index.Nodes) {
-			return pickercore.IndexedTreeNode{ID: nodeID, Blocked: true}, nil, false
-		}
-		var glyph *ui.SVG
-		if idx < len(sn.icons) {
-			glyph = sn.icons[idx]
-		}
-		return sn.index.Nodes[idx], glyph, sn.reserveIcon
-	}
-
 	ui.DynamicOn(func() bool {
 		nd, _, _ := readNode()
 		return nd.Blocked
@@ -294,36 +298,7 @@ func mountSingleTreeRow(
 			row = ui.ButtonBase().Role(ui.RoleTreeItem)
 		}
 
-		ndInit, _, _ := peekNode()
-		row.Level(ndInit.Depth + 1)
-		if ndInit.HasChildren {
-			row.Expanded(func() bool { return state.Expanded(nodeID) })
-		}
-
-		hoveredSig := ui.NewSignal(false).OwnedWrite()
-		if !blocked {
-			row.TabStop(activeIDSig.Peek() == nodeID)
-			ui.Watch(activeIDSig.Get, func(cur, _ string) {
-				if row.Valid() {
-					row.TabStop(cur == nodeID)
-				}
-			})
-			rowEls[nodeID] = row
-			ui.OnCleanup(func() {
-				if rowEls != nil && rowEls[nodeID] == row {
-					delete(rowEls, nodeID)
-				}
-			})
-			row.OnFocus(func(on bool) {
-				if on && activeIDSig.Peek() != nodeID {
-					activeIDSig.Set(nodeID)
-				}
-			})
-			row.OnHover(func(in bool) {
-				hoveredSig.Set(in)
-			})
-		}
-
+		hoveredSig := bindTreeRow(row, nodeID, blocked, state, popupSnapMemo, rowEls, activeIDSig)
 		readChoice := func() SelectOption {
 			nd, glyph, _ := readNode()
 			return SelectOption{
@@ -399,25 +374,8 @@ func mountSingleTreeRow(
 
 		if !blocked {
 			row.OnClick(func() {
-				if !allowClick() {
-					return
-				}
-				if dis.syncNow() {
+				if allowClick() {
 					confirmID(nodeID)
-					return
-				}
-				if available != nil && !available() {
-					return
-				}
-				nodes := readers.UntrackValue(readRaw)
-				info := pickercore.LookupLiveTreeNode(nodes, nodeID, inspectTreeSelectNode)
-				if !info.Found || info.Blocked {
-					return
-				}
-				if info.Selectable {
-					confirmID(nodeID)
-				} else if info.HasChildren {
-					toggleExpand(nodeID, true)
 				}
 			})
 		}

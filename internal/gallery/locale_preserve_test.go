@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/card"
-	"github.com/mira-lake/mila-ui/x/threadpanel"
+	"github.com/mira-lake/mila-ui/x/sessioncanvas"
+	"github.com/mira-lake/mila-ui/x/toolcall"
 )
 
 func TestLocaleSwitchPreservesMountedEditorsAfterCatalogVisit(t *testing.T) {
@@ -432,8 +432,8 @@ func TestLocaleSwitchPreservesTranslationAndThinkingCardState(t *testing.T) {
 		d := &s.speechBubbleTranslation
 		d.userOriginal.Set(true)
 		d.thinkExpanded.Set(true)
-		d.thinkView.Set(card.TranslationViewOriginal)
-		d.replyView.Set(threadpanel.TranslationViewOriginal)
+		d.thinkView.Set(toolcall.TranslationViewOriginal)
+		d.replyView.Set(sessioncanvas.TranslationViewOriginal)
 		d.forkCount.Set(2)
 		tt.Frame()
 
@@ -443,7 +443,7 @@ func TestLocaleSwitchPreservesTranslationAndThinkingCardState(t *testing.T) {
 		if builds != buildsBefore {
 			t.Fatalf("SpeechBubble-06 rebuilt root view on locale switch: %d -> %d", buildsBefore, builds)
 		}
-		if !d.userOriginal.Peek() || !d.thinkExpanded.Peek() || d.thinkView.Peek() != card.TranslationViewOriginal || d.replyView.Peek() != threadpanel.TranslationViewOriginal || d.forkCount.Peek() != 2 {
+		if !d.userOriginal.Peek() || !d.thinkExpanded.Peek() || d.thinkView.Peek() != toolcall.TranslationViewOriginal || d.replyView.Peek() != sessioncanvas.TranslationViewOriginal || d.forkCount.Peek() != 2 {
 			t.Fatalf("SpeechBubble-06 lost state across locale switch: userOrig=%v thinkExp=%v thinkView=%v replyView=%v forks=%d",
 				d.userOriginal.Peek(), d.thinkExpanded.Peek(), d.thinkView.Peek(), d.replyView.Peek(), d.forkCount.Peek())
 		}
@@ -477,8 +477,8 @@ func TestLocaleSwitchPreservesTranslationAndThinkingCardState(t *testing.T) {
 		d.simReady.Set(true)
 		d.expPending.Set(true)
 		d.expReady.Set(false)
-		d.viewPending.Set(card.TranslationViewOriginal)
-		d.viewOrig.Set(card.TranslationViewTranslated)
+		d.viewPending.Set(toolcall.TranslationViewOriginal)
+		d.viewOrig.Set(toolcall.TranslationViewTranslated)
 		tt.Frame()
 
 		buildsBefore := builds
@@ -487,7 +487,7 @@ func TestLocaleSwitchPreservesTranslationAndThinkingCardState(t *testing.T) {
 		if builds != buildsBefore {
 			t.Fatalf("ToolCall-08 rebuilt root view on locale switch: %d -> %d", buildsBefore, builds)
 		}
-		if !d.simReady.Peek() || !d.expPending.Peek() || d.expReady.Peek() || d.viewPending.Peek() != card.TranslationViewOriginal || d.viewOrig.Peek() != card.TranslationViewTranslated {
+		if !d.simReady.Peek() || !d.expPending.Peek() || d.expReady.Peek() || d.viewPending.Peek() != toolcall.TranslationViewOriginal || d.viewOrig.Peek() != toolcall.TranslationViewTranslated {
 			t.Fatalf("ToolCall-08 lost card state across locale switch: simReady=%v expPending=%v expReady=%v viewPending=%v viewOrig=%v",
 				d.simReady.Peek(), d.expPending.Peek(), d.expReady.Peek(), d.viewPending.Peek(), d.viewOrig.Peek())
 		}

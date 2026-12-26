@@ -10,10 +10,10 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
-	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/x/toolcall"
 )
 
 // Only public outcomes belong in the conversation. The original recorded
@@ -75,9 +75,9 @@ func signInventory(d *signingDraft) (*inventorySignature, string) {
 	return sig, ""
 }
 
-func (r *secretRequestReplay) render(width float32, m inventoryMaterial, prefs *toolCallIconSettings, group *card.ToolGroupState) {
+func (r *secretRequestReplay) render(width float32, m inventoryMaterial, prefs *toolCallIconSettings, group *toolcall.GroupState) {
 	c := ui.Current()
-	o := card.ToolCallOptions{
+	o := toolcall.Options{
 		Name:           liveGallery("callHeadSecretName"),
 		NameWidth:      width,
 		Icon:           icons.KeyRound(),
@@ -107,10 +107,10 @@ func (r *secretRequestReplay) render(width float32, m inventoryMaterial, prefs *
 	ui.For(func() []int { return rowIndices(attempts.Get()) }, intKey, func(i int) { r.attempts[i].render(width, prefs, pending, group) })
 }
 
-func (r *signingRequest) render(width float32, prefs *toolCallIconSettings, pending *ui.Signal[bool], group *card.ToolGroupState) {
+func (r *signingRequest) render(width float32, prefs *toolCallIconSettings, pending *ui.Signal[bool], group *toolcall.GroupState) {
 	phase := ui.NewSignal(r.phase)
 	c := ui.Current()
-	o := toolReceipt(func() card.ToolCallOptions {
+	o := toolReceipt(func() toolcall.Options {
 		_ = phase.Get()
 		locale := c.Locale()
 		status := "callNeedsInput"
@@ -119,7 +119,7 @@ func (r *signingRequest) render(width float32, prefs *toolCallIconSettings, pend
 		} else if r.phase == "denied" {
 			status = "callDenied"
 		}
-		o := card.ToolCallOptions{Name: prop.Str(galleryText(locale, "callHeadSecretName")), NameWidth: width, Icon: icons.KeyRound(), BusyIconAccent: prefs.readBusyAccent, Summary: prop.Str("inventory.json · Ed25519"), Status: prop.Str(galleryText(locale, status))}
+		o := toolcall.Options{Name: prop.Str(galleryText(locale, "callHeadSecretName")), NameWidth: width, Icon: icons.KeyRound(), BusyIconAccent: prefs.readBusyAccent, Summary: prop.Str("inventory.json · Ed25519"), Status: prop.Str(galleryText(locale, status))}
 		applyToolCallOutcome(&o, r.phase)
 		return o
 	})
@@ -153,7 +153,7 @@ func (r *signingRequest) render(width float32, prefs *toolCallIconSettings, pend
 	}
 	prefs.mountToolCall("interaction", toolOpen(&r.open), o)
 	ui.Show(textEquals(phase, "approved"), func() {
-		prefs.mountToolCall("command", toolOpen(&r.execution.open), card.ToolCallOptions{
+		prefs.mountToolCall("command", toolOpen(&r.execution.open), toolcall.Options{
 			Name: liveGallery("callSecretSign"), NameWidth: width, Summary: prop.Str(r.signature.File), Icon: icons.FileCheck(), Succeeded: prop.True, Status: liveGallery("callDone"),
 			Detail: func() {
 				r.execution.feedback("signature", "json", r.signature.formatted)

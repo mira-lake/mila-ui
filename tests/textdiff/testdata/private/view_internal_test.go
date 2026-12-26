@@ -98,7 +98,7 @@ func TestBatchedMarkerPlacerMatchesSelectionGeometry(t *testing.T) {
 				font = winCtx.Theme().Font
 			}
 			attr := paragraphAttr(font, tok.Typography.Body, 1.7)
-			spans, markers := diffspans.BuildSpans(cmp.coreSegs, toDiffSpansDisplay(Combined), tok, s.Attr{})
+			spans, markers := diffspans.BuildSpans(cmp.coreSegs, diffspans.Combined, tok, s.Attr{})
 			if len(markers) == 0 {
 				t.Fatal("expected markers")
 			}

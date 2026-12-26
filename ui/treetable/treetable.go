@@ -169,6 +169,30 @@ func tableColumnsEqual(a, b []ui.TableColumn) bool {
 	return true
 }
 
+// columnSource borrows static columns. For a live list the revision memo
+// takes the snapshot and compares it in one pass through the reactive graph.
+type columnSource struct {
+	columns  []ui.TableColumn
+	revision *ui.Memo[uint64]
+}
+
+func treeColumns(source readers.List[ui.TableColumn]) *columnSource {
+	cols := &columnSource{columns: source.Static}
+	if source.Live != nil {
+		cols.revision = readers.VersionMemo(func() bool {
+			next := source.Live()
+			if tableColumnsEqual(cols.columns, next) {
+				return false
+			}
+			cols.columns = append(cols.columns[:0], next...)
+			return true
+		})
+		// Sample once at mount without suspending on a pending source.
+		cols.revision.Peek()
+	}
+	return cols
+}
+
 // TreeTable builds a virtualized hierarchical tree grid on top of table.Table.
 // The first column is the tree: indentation and disclosure chevron precede an
 // optional checkbox and host-built cell content. The host cell callback receives
@@ -179,15 +203,13 @@ func TreeTable[V ui.ListValue[ui.TableColumn]](st *State, columns V, cell func(i
 	if st == nil || st.tree.Closed() {
 		return ui.Element{}
 	}
-	readCols, liveCols, initCols := readers.InitialList[ui.TableColumn](columns)
-	return mountTreeTable(st, readCols, liveCols, initCols, cell, o, nil)
+	cols := treeColumns(readers.SplitList[ui.TableColumn](columns))
+	return mountTreeTable(st, cols, cell, o, nil)
 }
 
 func mountTreeTable(
 	st *State,
-	readCols func() []ui.TableColumn,
-	liveCols bool,
-	initCols []ui.TableColumn,
+	source *columnSource,
 	cell func(id string, col int),
 	o Options,
 	focusTarget *ui.Element,
@@ -207,30 +229,17 @@ func mountTreeTable(
 	tokens := paintutil.ObserveTheme(host)
 	reduced := motion.Reduced()
 
-	if !liveCols {
-		host.Children(func() {
-			buildTreeTable(st, initCols, cell, o, host, disProbe, effDis, tokens, reduced, focusTarget).Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0))
-		})
-		return host
-	}
-
-	var (
-		colRev  uint64
-		curCols []ui.TableColumn
-		hasCols bool
-	)
 	host.Children(func() {
-		mount.KeyedUint64(func() uint64 {
-			next := readCols()
-			if !hasCols || !tableColumnsEqual(curCols, next) {
-				hasCols = true
-				curCols = append(curCols[:0], next...)
-				colRev++
-			}
-			return colRev
-		}, func(uint64) {
-			cols := append([]ui.TableColumn(nil), curCols...)
+		build := func(cols []ui.TableColumn) {
 			buildTreeTable(st, cols, cell, o, host, disProbe, effDis, tokens, reduced, focusTarget).Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0))
+		}
+		if source.revision == nil {
+			build(source.columns)
+			return
+		}
+		mount.KeyedUint64(source.revision.Get, func(uint64) {
+			// The mounted table keeps its own copy across source updates.
+			build(append([]ui.TableColumn(nil), source.columns...))
 		})
 	})
 	return host

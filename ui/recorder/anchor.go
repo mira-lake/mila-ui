@@ -43,7 +43,6 @@ type anchorDeps struct {
 func recorderAnchor(d anchorDeps) ui.Element {
 	ambientPace := motion.PaceOf(motion.CadenceAmbient)
 	winHidden := d.c.WindowHidden()
-	winActive := d.c.WindowActive()
 	m := d.metrics
 
 	readActionKind := func() recordercore.ActionKind {
@@ -82,12 +81,15 @@ func recorderAnchor(d anchorDeps) ui.Element {
 	b.Busy(func() bool { return d.activeTarget && d.readPhase() == recordercore.PhaseProcessing })
 	b.Label(readLabel).
 		Tooltip(func() string {
-			if d.showTooltip.Get() {
+			if d.showTooltip.Get() && d.readPhase() != recordercore.PhaseProcessing {
 				return readLabel()
 			}
 			return ""
 		}).
 		Description(func() string {
+			if d.readPhase() == recordercore.PhaseProcessing {
+				return recorderLabelFor(i18n.ResolveLocaleIn(d.c), prop.ReadText(d.o.BusyLabel), "recorderBusy")
+			}
 			if !d.showTooltip.Get() {
 				return readLabel()
 			}
@@ -276,9 +278,6 @@ func recorderAnchor(d anchorDeps) ui.Element {
 						if d.readPaused() {
 							bits |= 1 << 1
 						}
-						if d.readDisabled() {
-							bits |= 1 << 2
-						}
 						return bits
 					}, func(next, _ uint64) {
 						if next != 0 {
@@ -297,7 +296,9 @@ func recorderAnchor(d anchorDeps) ui.Element {
 						ink := paintutil.Color(p.Theme(), tok.Text.OnInverse)
 						track := paintutil.Color(p.Theme(), tok.Border.Control)
 						red := d.reduced.Peek() || p.ReduceMotion()
-						paused := d.readPaused() || ui.Untrack(d.readDisabled) || p.Disabled() || winHidden.Peek() || !winActive.Peek()
+						// The finish button is disabled during processing even when
+						// the recorder itself is active.
+						paused := d.readPaused()
 						var started time.Time
 						readers.Untrack(func() { started = d.readProcessingAt() })
 						if drawProcessingRing(p, r, ink, track, red, paused, started, m) {

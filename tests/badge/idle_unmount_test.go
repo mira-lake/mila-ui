@@ -71,3 +71,26 @@ func TestBadgeZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 	h.SettleFrames(2)
 	testkit.AssertCleanUnmount(t, h, mounted)
 }
+
+func TestBadgeUnchangedVisualRefreshZeroAllocs(t *testing.T) {
+	tone := ui.NewSignal(badge.Brand)
+	reads := 0
+	h := testkit.New(t, func() {
+		badge.Badge(badge.Options{Dot: true, Tone: func() badge.Tone {
+			reads++
+			return tone.Get()
+		}})
+	})
+	testkit.Settle(t, h, 120)
+	reads = 0
+	const runs = 32
+	if n := testing.AllocsPerRun(runs, func() {
+		tone.Notify()
+		h.Frame()
+	}); n != 0 {
+		t.Fatalf("unchanged badge visual allocated %v times per frame", n)
+	}
+	if reads != runs+1 {
+		t.Fatalf("tone sampled %d times, want one per notification including warmup", reads)
+	}
+}

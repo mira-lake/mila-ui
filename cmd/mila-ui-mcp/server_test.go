@@ -230,6 +230,9 @@ func TestSearchComponents(t *testing.T) {
 		{"ui/heatmap", "", "ActivityHeatmap-01", "ui/heatmap", "activity-heatmap", "heatmap"},
 		{"thread-info", "", "ThreadInfo-01", "x/threadpanel", "thread-info", "thread-info"},
 		{"Inspect thread context", "", "ThreadInfo-01", "x/threadpanel", "thread-info", "thread-info"},
+		{"ThreadInfo-03", "", "ThreadInfo-03", "x/changespanel", "changes-panel", "changes-panel"},
+		{"ModelSelector-01", "", "ModelSelector-01", "x/modelpicker", "model-selector", "model-selector"},
+		{"ThreadInfo-05", "", "ThreadInfo-05", "x/filepanel", "file-panel", "file-panel"},
 	} {
 		t.Run(tc.query, func(t *testing.T) {
 			hits := catalog.search(searchArguments{Query: tc.query, Group: tc.group, Limit: 1})

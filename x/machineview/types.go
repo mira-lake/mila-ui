@@ -3,7 +3,7 @@ package machineview
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/prop"
-	"github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/ui/statusbar"
 )
 
 // Service describes one monitored service, daemon, or worker pool belonging to
@@ -23,11 +23,11 @@ type Service struct {
 	Uptime string
 	// Current optionally sets the service's live status ID. When non-empty it
 	// takes precedence over Segments; when empty, live status falls back to the
-	// last entry of Segments, or [status.BarUnknown] if Segments is empty.
-	Current status.BarStatusID
-	// Segments holds the chronological status intervals rendered by [status.Bar]
+	// last entry of Segments, or [statusbar.Unknown] if Segments is empty.
+	Current statusbar.StatusID
+	// Segments holds the chronological status intervals rendered by [statusbar.Bar]
 	// and aggregated by [RollupMachine] and [Summarize].
-	Segments []status.BarSegment
+	Segments []statusbar.Segment
 }
 
 // Machine groups related monitored [Service] rows under one host or node.
@@ -51,12 +51,12 @@ type Machine struct {
 	// shown on the right side of the machine header.
 	Detail string
 	// Services lists the monitored services belonging to this machine. A machine
-	// with no services is treated as affected ([status.BarUnknown]) in
+	// with no services is treated as affected ([statusbar.Unknown]) in
 	// [Summarize] and [State.CollapseHealthy].
 	Services []Service
 	// SummarySegments optionally overrides the collapsed rollup bar with
 	// host-computed segments, taking precedence over [RollupMachine] synthesis.
-	SummarySegments []status.BarSegment
+	SummarySegments []statusbar.Segment
 }
 
 // RollupResult holds the synthesized collapsed history bar for one [Machine].
@@ -64,7 +64,7 @@ type Machine struct {
 // not share aligned period counts or labels.
 type RollupResult struct {
 	// Segments contains the collapsed bar segments when Aligned is true.
-	Segments []status.BarSegment
+	Segments []statusbar.Segment
 	// Aligned reports whether SummarySegments was provided or all services had
 	// matching non-zero segment counts and compatible non-empty period labels.
 	Aligned bool
@@ -87,14 +87,14 @@ type Summary struct {
 	AffectedServices int
 	// WorstStatus is the highest-severity live status ID across all machines, or
 	// empty when no machines were supplied.
-	WorstStatus status.BarStatusID
+	WorstStatus statusbar.StatusID
 	// SegmentCounts totals all service history segments per resolved status ID
-	// (with unknown IDs mapped to [status.BarUnknown]).
-	SegmentCounts map[status.BarStatusID]int
+	// (with unknown IDs mapped to [statusbar.Unknown]).
+	SegmentCounts map[statusbar.StatusID]int
 }
 
 // State retains per-machine disclosure overrides and the shared
-// [status.BarInspection] coordinating the fleet legend with every collapsed
+// [statusbar.Inspection] coordinating the fleet legend with every collapsed
 // and expanded status bar. Retain one State per independent view and window;
 // its zero value is ready to use and all methods are nil-safe and safe to call
 // outside a window.
@@ -107,7 +107,7 @@ type Summary struct {
 type State struct {
 	expanded   map[string]bool
 	rev        *ui.Signal[uint64]
-	inspection status.BarInspection
+	inspection statusbar.Inspection
 }
 
 func (s *State) ensureRev() *ui.Signal[uint64] {
@@ -222,7 +222,7 @@ func (s *State) CollapseAll(machines []Machine) {
 // in statuses, non-synthetic); machines with zero services or any non-healthy
 // service or historical segment are expanded. Calling CollapseHealthy on a nil
 // receiver is a no-op.
-func (s *State) CollapseHealthy(machines []Machine, statuses []status.BarStatus) {
+func (s *State) CollapseHealthy(machines []Machine, statuses []statusbar.Status) {
 	if s == nil {
 		return
 	}
@@ -244,10 +244,10 @@ func (s *State) CollapseHealthy(machines []Machine, statuses []status.BarStatus)
 	}
 }
 
-// Inspection returns the shared [status.BarInspection] coordinating the fleet
+// Inspection returns the shared [statusbar.Inspection] coordinating the fleet
 // legend and all machine status bars. It returns a valid pointer on a
 // zero-value State and nil when s is nil.
-func (s *State) Inspection() *status.BarInspection {
+func (s *State) Inspection() *statusbar.Inspection {
 	if s == nil {
 		return nil
 	}
@@ -263,28 +263,28 @@ type Options struct {
 	Subtitle prop.Text
 	// Statuses optionally supplies a custom status dictionary. The supplied
 	// slice order is preserved for legend display, while
-	// [status.BarStatus.Severity] is used for health evaluation and worst-case
+	// [statusbar.Status.Severity] is used for health evaluation and worst-case
 	// rollup comparisons (the lowest Severity among valid entries defines the
 	// healthy baseline; higher Severity values represent more severe states).
-	// If nil or empty, [status.DefaultBarStatuses] is used.
-	Statuses func() []status.BarStatus
+	// If nil or empty, [statusbar.DefaultStatuses] is used.
+	Statuses func() []statusbar.Status
 	// StartLabel optionally renders the leading time-range caption below the
 	// machine list.
 	StartLabel prop.Text
 	// EndLabel optionally renders the trailing time-range caption below the
 	// machine list.
 	EndLabel prop.Text
-	// BarStyle selects [status.BarStyleStrip] (default) or
-	// [status.BarStyleBlock] for the shared legend, collapsed rollups, and
+	// BarStyle selects [statusbar.StyleStrip] (default) or
+	// [statusbar.StyleBlock] for the shared legend, collapsed rollups, and
 	// expanded service rows.
-	BarStyle status.BarStyle
+	BarStyle statusbar.Style
 	// DefaultCollapsed sets the fallback disclosure state for machines without a
 	// sticky override in [State].
 	DefaultCollapsed bool
 	// HideHeader omits the fleet header row (title, subtitle, health pill, and
 	// HeaderActions).
 	HideHeader bool
-	// HideLegend omits the shared interactive [status.BarLegend].
+	// HideLegend omits the shared interactive [statusbar.Legend].
 	HideLegend bool
 	// Flat omits the surrounding panel frame and reduces horizontal row padding
 	// for embedding inside existing cards or tabbed layouts.

@@ -399,3 +399,15 @@ func TestAutoValueHoverTracksFrameState(t *testing.T) {
 		})
 	}
 }
+
+func TestAutoValueMaxLengthUTF16(t *testing.T) {
+	value := ui.NewSignal("")
+	h := testkit.New(t, func() {
+		numberinput.AutoValue(value, numberinput.AutoValueOptions{AutoValue: prop.Str("Automatic"), Label: prop.Str("Name"), MaxLength: 2})
+	}, testkit.WithSize(250, 90))
+	h.MustClick("Name")
+	h.Type("😀x")
+	if got := value.Peek(); got != "😀" {
+		t.Fatalf("two UTF-16 units accepted %q", got)
+	}
+}

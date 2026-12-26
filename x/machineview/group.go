@@ -9,7 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/ui/statusbar"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -119,7 +119,7 @@ func (v *viewEnv) renderMachineGroup(key string) {
 
 	toneMemo := readers.MemoFunc(func() *theme.Tone {
 		tok := v.tokens.Get()
-		value := status.ResolveBarTone(tok, healthMemo.Get().worst.status)
+		value := statusbar.ResolveTone(tok, healthMemo.Get().worst.status)
 		return &value
 	}, func(a, b *theme.Tone) bool { return *a == *b })
 
@@ -252,7 +252,7 @@ func (v *viewEnv) renderMachineHeader(
 		// render a full-width slim synthesized worst-case rollup bar directly
 		// beneath the header row so every time slot spans 100% width.
 		rollupH := float32(18)
-		if v.opts.BarStyle == status.BarStyleBlock {
+		if v.opts.BarStyle == statusbar.StyleBlock {
 			rollupH = 12
 		}
 		ui.Show(func() bool {
@@ -268,7 +268,7 @@ func (v *viewEnv) renderMachineHeader(
 				*rollupOut = ui.Element{}
 			})
 			wrap.Children(func() {
-				status.Bar(func() []status.BarSegment { return rollupMemo.Get().Segments }, status.BarOptions{
+				statusbar.Bar(func() []statusbar.Segment { return rollupMemo.Get().Segments }, statusbar.Options{
 					Label:      func() string { return entryMemo.Get().machine.Name },
 					Statuses:   v.statuses,
 					Style:      v.opts.BarStyle,
@@ -499,12 +499,12 @@ func (v *viewEnv) renderServiceRow(svcKey string, svcTableMemo ui.Reader[*servic
 
 	toneMemo := readers.MemoFunc(func() *theme.Tone {
 		tok := v.tokens.Get()
-		value := status.ResolveBarTone(tok, statusMemo.Get().resolved.status)
+		value := statusbar.ResolveTone(tok, statusMemo.Get().resolved.status)
 		return &value
 	}, func(a, b *theme.Tone) bool { return *a == *b })
 
 	barH := float32(16)
-	if v.opts.BarStyle == status.BarStyleBlock {
+	if v.opts.BarStyle == statusbar.StyleBlock {
 		barH = 10
 	}
 
@@ -576,7 +576,7 @@ func (v *viewEnv) renderServiceRow(svcKey string, svcTableMemo ui.Reader[*servic
 			s.MinWidth(0),
 			s.Padding(0, theme.SpaceMicro),
 		).Children(func() {
-			status.Bar(func() []status.BarSegment { return entryMemo.Get().service.Segments }, status.BarOptions{
+			statusbar.Bar(func() []statusbar.Segment { return entryMemo.Get().service.Segments }, statusbar.Options{
 				Label:      nameMemo.Get,
 				Statuses:   v.statuses,
 				Style:      v.opts.BarStyle,

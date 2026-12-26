@@ -1,6 +1,6 @@
 // Package markdown provides streaming and static Markdown readers, literal
 // visible-text find, heading outline tracking, focus-rail reading indicators,
-// media cards and image preview surfaces, and verbatim raw source blocks.
+// and verbatim raw source blocks.
 //
 // Reader bounds inline delimiter nesting at 64 concurrent active levels
 // before handing display text to the native Markdown parser so pathological

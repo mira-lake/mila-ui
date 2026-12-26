@@ -5,8 +5,8 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/x/toolcall"
 )
 
 // A stage owns virtual time. Its individual replays own their deadlines,
@@ -97,13 +97,13 @@ func toolOpen(open **ui.Signal[bool]) *ui.Signal[bool] {
 
 // Live receipts update the existing header. The caller owns the lifetime
 // of the reader, actions and any optional file targets.
-func toolReceipt(read func() card.ToolCallOptions) card.ToolCallOptions {
-	var cur card.ToolCallOptions
+func toolReceipt(read func() toolcall.Options) toolcall.Options {
+	var cur toolcall.Options
 	ver := memoVersion(func() bool {
 		cur = read()
 		return true
 	})
-	get := func() card.ToolCallOptions { ver.Get(); return cur }
+	get := func() toolcall.Options { ver.Get(); return cur }
 	ver.Peek()
 	o := cur
 	o.Name = func() string { return prop.ReadText(get().Name) }
@@ -132,13 +132,13 @@ func toolReceipt(read func() card.ToolCallOptions) card.ToolCallOptions {
 	o.Failed = func() bool { return prop.ReadBool(get().Failed) }
 	o.Succeeded = func() bool { return prop.ReadBool(get().Succeeded) }
 	o.HideStatusText = func() bool { return prop.ReadBool(get().HideStatusText) }
-	o.DiffStats = func() *card.ToolCallDiffStats {
+	o.DiffStats = func() *toolcall.DiffStats {
 		if fn := get().DiffStats; fn != nil {
 			return fn()
 		}
 		return nil
 	}
-	o.TrailingAction = func() *card.ToolCallAction {
+	o.TrailingAction = func() *toolcall.Action {
 		if fn := get().TrailingAction; fn != nil {
 			return fn()
 		}

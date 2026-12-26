@@ -429,7 +429,7 @@ func FuzzDurationFormatting(f *testing.F) {
 		if strip.elapsed.valid || strip.elapsed.text != "" {
 			t.Fatalf("strip retained elapsed cache after close: %+v", strip.elapsed)
 		}
-		inPlace.SyncPhase(PhaseIdle, InPlaceStart, time.Time{}, false, false)
+		inPlace.SyncPhase(PhaseIdle, time.Time{}, 200*time.Millisecond, false, false)
 		if inPlace.elapsed.valid || inPlace.elapsed.text != "" {
 			t.Fatalf("inPlace retained elapsed cache after Idle: %+v", inPlace.elapsed)
 		}
@@ -437,8 +437,7 @@ func FuzzDurationFormatting(f *testing.F) {
 }
 
 func FuzzRecorderStateAndFeedbackTransitions(f *testing.F) {
-	// Pairs of (stateByte, inputEventByte) covering press+release, cross-phase
-	// press+intermediate-build+release, canceled release, and key repeat.
+	// Each pair determines the recorder state and timing within a frame.
 	f.Add([]byte{0x70, 0x05, 0x70, 0x06, 0x71, 0x05, 0x72, 0x06, 0x70, 0x38})
 	f.Add([]byte{0x70, 0x05, 0x71, 0x86, 0x71, 0x07, 0x71, 0x06, 0x70, 0x28})
 	f.Add([]byte{0xff, 0x10, 0x25, 0x73, 0xaa, 0x01, 0x02, 0x00})
@@ -449,7 +448,7 @@ func FuzzRecorderStateAndFeedbackTransitions(f *testing.F) {
 		var slots ActionSlots
 		var inPlace InPlaceState
 
-		// Independent shadow model tracking strip phase and in-place key state.
+		// Independent shadow model tracking strip phase.
 		var prevStripPhase Phase
 
 		for step := 0; step+1 < len(script) && step < 128; step += 2 {
@@ -467,7 +466,7 @@ func FuzzRecorderStateAndFeedbackTransitions(f *testing.F) {
 			hasStart := (op>>5)&1 != 0
 			hasConfirm := (op>>6)&1 != 0
 			focusWithin := (op>>7)&1 != 0
-			now := t0.Add(time.Duration(step/2) * 40 * time.Millisecond)
+			now := t0.Add(time.Duration(step/2)*40*time.Millisecond + time.Duration(ev%40)*time.Millisecond)
 
 			// 1. Strip state, action slot refresh, and focus oracle.
 			sf := strip.BeginFrame(phase, now, disabled, hidden, false)
@@ -514,19 +513,11 @@ func FuzzRecorderStateAndFeedbackTransitions(f *testing.F) {
 			strip.CommitPhase(phase)
 			prevStripPhase = normPhase
 
-			// 2. In-place state & key-repeat shadow oracle.
-			plan := ResolveInPlaceAction(phase, disabled, hasStart, hasConfirm)
-			_ = inPlace.SyncPhase(phase, plan.Action, now, false, disabled || hidden)
-
-			// Independent key-down event.
-			if (ev>>3)&1 != 0 {
-				repeat := (ev>>4)&1 != 0
-				modsZero := (ev>>5)&1 != 0
-				gotConsume := inPlace.ObserveKeyDown(modsZero, true, repeat)
-				wantConsume := modsZero && repeat
-				if gotConsume != wantConsume {
-					t.Fatalf("step %d ObserveKeyDown(modsZero=%v, repeat=%v) = %v, want %v", step, modsZero, repeat, gotConsume, wantConsume)
-				}
+			// Interrupted transitions preserve a normalized set of glyph weights.
+			snap := inPlace.SyncPhase(phase, now, 200*time.Millisecond, false, disabled || hidden)
+			weights := snap.Transition(now, false, false).Alpha
+			if math.Abs(float64(weights[0]+weights[1]+weights[2])-1) > 1e-5 {
+				t.Fatalf("step %d: weights %v", step, weights)
 			}
 		}
 	})

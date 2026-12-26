@@ -15,10 +15,11 @@ Packages covered include `ui/button` ([button](components/button.md)), `ui/input
   - 2–5 short visible choices (exclusive): `segmented.Segmented` (`Segmented-01`..`08`).
   - Multi-select compact bordered strip: `button.ToggleGroup` (`ToggleGroup-01`..`03`).
   - Larger/searchable/grouped lists: `picker.Select`, `picker.MultiSelect`, `picker.SearchSelect`, `picker.TreeSelect`, `picker.TreeMultiSelect` (`Select-01`..`13`).
-  - Rich option descriptions or previews: `radiocard.RadioCards` / `AppearanceCards` (`RadioCards-01`..`06`) or `checkboxcard.CheckboxCards` (`CheckboxCards-01`..`03`).
-  - Binary switches & checks: `checkbox.Checkbox`, `checkbox.Group`, `toggle.Switch`, `toggle.SwitchRow`, `settings.AutoSaveSwitch` (bound to `*status.PreferenceField[bool]`; close on disposal).
+  - Rich option descriptions or previews: `radiocard.RadioCards` (`RadioCards-01`..`06`) or `checkboxcard.CheckboxCards` (`CheckboxCards-01`..`03`).
+  - Binary switches & checks: `checkbox.Checkbox`, `checkbox.Group`, `toggle.Switch`, `toggle.SwitchRow`, `settings.AutoSaveSwitch` (bound to `*settings.PreferenceField[bool]`; close on disposal).
 - **Specialized pickers & settings**:
-  - `slider.Slider`, `RangeSlider`, `SliderInput`, `ElasticSlider` (`ElasticSliderOptions.Segments` sets a positive target tick count clamped to `12..64`; narrow tracks reduce drawn ticks down to as few as `1`), `ReasoningSlider`, `BasicReasoningSlider` (`Slider-01`..`08`).
+  - `slider.Slider`, `RangeSlider`, `SliderInput`, `ElasticSlider` (`ElasticSliderOptions.Segments` sets a positive target tick count clamped to `12..64`; narrow tracks reduce drawn ticks down to as few as `1`) (`Slider-01`..`08`).
+  - For reasoning levels use `modelpicker.BasicSlider` and `modelpicker.ReasoningSlider` from `x/modelpicker` (`ModelSelector-02` and `ModelSelector-03`).
   - `calendar.Calendar`, `DatePicker`, `DateRangePicker` (civil dates) vs `DateReel` / `DateReelPicker` (local date-time drums).
   - `colorpicker.ColorPicker` (WCAG contrast readout + swatches), `iconpicker.Picker`, `dropzone.View`, `shortcut.Recorder` + `shortcut.IndexBindings` / `BindingIndex` / `ConflictBanner` (call `RecorderState.Reset()` to detach active capture), `filter.Editor`.
   - `settings.Page`, `PageHeader`, `Section`, `Row`, `StackedRow`, `TintRow`, `DisclosureRow`, `SubNavLayout`, `PinnedStage` (`Settings-01`, `Settings-02`).
@@ -56,7 +57,7 @@ terminal reply or a reply to that request after `state.Close()` is discarded.
 
 ### Loading a saved switch
 
-Retain `w.field` as a `status.PreferenceField[bool]` with its real owner and
+Retain `w.field` as a `settings.PreferenceField[bool]` with its real owner and
 field ID. Its initial `Known == false` shows the unloaded state. When the host
 reads the stored value, hydrate it once on the UI thread and call `w.field.Refresh()` after direct mutations to exported fields so mounted switches observe the new values.
 
@@ -66,7 +67,7 @@ w.field.Known, w.field.StoredKnown = true, true
 w.field.Refresh()
 ```
 
-Mount the switch with the host’s `func(status.PreferenceChange)` save handler.
+Mount the switch with the host’s `func(settings.PreferenceChange)` save handler.
 
 ```go
 settings.AutoSaveSwitch(&w.field, settings.AutoSaveSwitchOptions{
@@ -79,7 +80,7 @@ Return the original request to `w.field.Receive` on the owning window. Call `w.f
 
 ### Sliders and dynamic rows
 
-Retain one value signal per model parameter. Here `w.temperature` is a `*ui.Signal[float64]`. Bind two signals for `slider.RangeSlider` and a string signal for the selected level of `slider.ReasoningSlider`. For reorderable rows, let `ui.For` identify the row by its stable parameter ID.
+Retain one value signal per model parameter. Here `w.temperature` is a `*ui.Signal[float64]`. Bind two signals for `slider.RangeSlider` and a string signal for the selected level of `modelpicker.ReasoningSlider`. For reorderable rows, let `ui.For` identify the row by its stable parameter ID.
 
 ```go
 slider.Slider(w.temperature, 0, 2, slider.Options{
@@ -122,5 +123,5 @@ settings.Page(settings.PageOptions{}, func() {
 - Keep the value signal with its data owner. A signal created inside a row mount disappears when the row leaves the tree.
 - Writable signals passed to `checkbox.Checkbox`, `toggle.Switch`, and `button.ToggleItem.On` update before the change callback. Use the callback for persistence or other side effects.
 - **Never use `Segmented` for multi-select or > 5 long items**: Use `button.ToggleGroup` for multi-toggle strips and `picker.Select` when choices exceed compact horizontal width.
-- **Never render unloaded settings as `false`**: Use `settings.AutoSaveSwitch` with `*status.PreferenceField[bool]` so unloaded state stays `Unknown` until the host loads the preference.
+- **Never render unloaded settings as `false`**: Use `settings.AutoSaveSwitch` with `*settings.PreferenceField[bool]` so unloaded state stays `Unknown` until the host loads the preference.
 - **Never assume `Step` can be arbitrary on `slider.Slider`**: `Step` must be `0` or divide `max - min` evenly (`(max-min)/Step` integer); `RangeSlider` requires finite `min < max`.

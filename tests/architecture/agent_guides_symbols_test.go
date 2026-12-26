@@ -803,12 +803,12 @@ func TestAgentGuidesSymbolValidation(t *testing.T) {
 		{
 			name:     "qualified and plus-joined lifecycle methods in member lists",
 			packages: []string{"x/threadpanel"},
-			body:     "States: `GitState` (`GitAutoCommitLimit`, `GitState.Reset`, `Refresh`), `LaunchState` (`LaunchState.Reset`), and `LaunchState` + `Reset`.",
+			body:     "States: `GitState` (`GitAutoCommitLimit`, `GitState.Reset`, `Refresh`), `ArtifactsState` (`ArtifactsState.Reset`), and `ArtifactsState` + `Reset`.",
 		},
 		{
 			name:     "valid bare lifecycle method and struct field in member lists",
 			packages: []string{"ui/split"},
-			body:     "Use `split.Options` (`Width`, `SideWidth`, `Reset`, `Mode`), `checklist.TodoState` (`IsOpen()`, `Dismiss()`), and `undobutton.State` (`Reset()` to clear timers).",
+			body:     "Use `split.Options` (`Width`, `SideWidth`, `Reset`, `Mode`), `todo.State` (`IsOpen()`, `Dismiss()`), and `undobutton.State` (`Reset()` to clear timers).",
 		},
 		{
 			name:     "prose negation and unrelated parentheticals do not false-positive",
@@ -858,7 +858,7 @@ func TestAgentGuidesSymbolValidation(t *testing.T) {
 		{
 			name:      "unknown generic method",
 			packages:  []string{"ui/helptip"},
-			body:      "Call `status.PreferenceField[bool].NoSuchMethod`.",
+			body:      "Call `settings.PreferenceField[bool].NoSuchMethod`.",
 			wantError: `has no exported method or field "NoSuchMethod"`,
 		},
 		{
@@ -893,9 +893,9 @@ func TestAgentGuidesSymbolValidation(t *testing.T) {
 		},
 		{
 			name:      "bare Close after constructor in parenthesized list rejected",
-			packages:  []string{"x/meter"},
-			body:      "State: `meter.ContextCapacityState` (`meter.NewContextCapacityState`, `Snapshot`, `Close`, `Open`).",
-			wantError: `meter.ContextCapacityState has no exported method or field "Close"`,
+			packages:  []string{"x/contextmeter"},
+			body:      "State: `contextmeter.ContextCapacityState` (`contextmeter.NewContextCapacityState`, `Snapshot`, `Close`, `Open`).",
+			wantError: `contextmeter.ContextCapacityState has no exported method or field "Close"`,
 		},
 		{
 			name:      "bare Close() lead-in call note rejected when owner lacks Close",
@@ -926,13 +926,30 @@ func TestAgentGuidesSymbolValidation(t *testing.T) {
 	}
 
 	t.Run("reject/all_threadpanel_bare_close_lists", func(t *testing.T) {
-		body := "States: `GitState` (`PickFilesOpen`, `Close`, `Refresh`), `ArtifactsState` (`ActiveRevision`, `Close`, `Refresh`), `FilesState` (`RevealActive`, `Close`, `Refresh`), `CollaborationState` (`SectionExpanded`, `Close`, `Refresh`), and `threadpanel.LaunchCanvas(state, o)` (`LaunchState` + `Reset` + `Close`)."
+		body := "States: `GitState` (`PickFilesOpen`, `Close`, `Refresh`), `ArtifactsState` (`ActiveRevision`, `Close`, `Refresh`), and `CollaborationState` (`SectionExpanded`, `Close`, `Refresh`)."
 		errs := checkAgentGuideSymbols(body, []string{"x/threadpanel"}, idx)
-		for _, typ := range []string{"GitState", "ArtifactsState", "FilesState", "CollaborationState", "LaunchState"} {
+		for _, typ := range []string{"GitState", "ArtifactsState", "CollaborationState"} {
 			want := `threadpanel.` + typ + ` has no exported method or field "Close"`
 			if !slices.ContainsFunc(errs, func(e string) bool { return strings.Contains(e, want) }) {
 				t.Errorf("got errors %v, want substring %q", errs, want)
 			}
+		}
+	})
+
+	t.Run("reject/filepanel_and_sessioncanvas_bare_and_plus_joined_close", func(t *testing.T) {
+		fileBody := "States: `State` (`RevealActive`, `Close`, `Refresh`) and `ViewState` (`HasUnsavedChanges`, `Close`, `Refresh`)."
+		fileErrs := checkAgentGuideSymbols(fileBody, []string{"x/filepanel"}, idx)
+		for _, typ := range []string{"State", "ViewState"} {
+			want := `filepanel.` + typ + ` has no exported method or field "Close"`
+			if !slices.ContainsFunc(fileErrs, func(e string) bool { return strings.Contains(e, want) }) {
+				t.Errorf("got filepanel errors %v, want substring %q", fileErrs, want)
+			}
+		}
+		canvasBody := "Use `sessioncanvas.LaunchCanvas(state, o)` (`LaunchState` + `Reset` + `Close`)."
+		canvasErrs := checkAgentGuideSymbols(canvasBody, []string{"x/sessioncanvas"}, idx)
+		wantCanvas := `sessioncanvas.LaunchState has no exported method or field "Close"`
+		if !slices.ContainsFunc(canvasErrs, func(e string) bool { return strings.Contains(e, wantCanvas) }) {
+			t.Errorf("got sessioncanvas errors %v, want substring %q", canvasErrs, wantCanvas)
 		}
 	})
 }

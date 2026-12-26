@@ -31,6 +31,7 @@ Controlled flat AND facet-filter toolbar (`Editor`) with finite-choice add/repla
 - `Options.OnChange` must be adopted synchronously into `conditions` by the host; opening, menu navigation, dismissal (`Escape` / outside click), and external updates never emit `OnChange`.
 - Call `State.Dismiss()` whenever switching datasets or explicitly resetting `conditions` (even to equal values); external value changes also dismiss any open menu, and `State.Open()` reports whether a menu is currently open.
 - `filter.Editor` lets users add/replace `filter.Choice` facets using each field's `DefaultOperator` (or first operator); legacy `filter.Text`, `filter.Date`, and `filter.Multiple` conditions stay visible and removable without conversion.
+- Invalid conditions retain their host data and display an attention indicator; their chip tooltip and remove-button accessible description combine the `Labels.Invalid` prefix (defaulting to the localized needs-attention text) with the localized validation issue and raw diagnostic summary.
 - `filter.CascadingMenu` automatically falls back to `filter.ClickMenu` in windows narrower than 800 DIP, `Options.Stacked` forces the compact stacked layout, chain native `.Disabled(...)` on the returned `ui.Element` to disable the toolbar, and configure reduced motion via `theme.WithReducedMotion` or `motion.Adopt`.
 
 ## Related & Next Hop

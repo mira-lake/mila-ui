@@ -245,70 +245,10 @@ func FilterGroups(
 	if rootGroups <= 0 {
 		return nil
 	}
-	var rootKey any
-	if levelKey != nil {
-		rootKey = levelKey(0)
-		scratch.pushActiveKey(rootKey)
-		defer scratch.popActiveKey(rootKey)
-	}
-	gt, it := scratch.trackersAt(0)
-	for gi := range rootGroups {
-		gid, itemCount := groupInfo(0, gi)
-		gKey := gt.Next(gid)
-		it.Reset()
-		start := len(scratch.items)
-		for ii := range itemCount {
-			meta := entryMeta(0, gi, ii)
-			eKey := it.Next(meta.ID)
-			own := entryMatchesFold(meta, q)
-			step := PathStep{Group: gKey, Entry: eKey}
-			if meta.HasChildren {
-				if own {
-					scratch.items = append(scratch.items, FilteredEntry{
-						Path:      EntryPath{Root: step},
-						OrigGroup: gi,
-						OrigItem:  ii,
-						LevelIdx:  0,
-						GroupIdx:  gi,
-						ItemIdx:   ii,
-					})
-				}
-				if childrenOf != nil {
-					if childLevel, ok := childrenOf(0, gi, ii, step); ok {
-						scratch.pushPathStep(step)
-						collectMatchingLeaves(
-							scratch, childLevel, q, meta.Label, meta.Disabled,
-							gi, ii, 1, groupCount, groupInfo, entryMeta, levelKey, childrenOf,
-						)
-						scratch.popPathStep()
-						// Re-index trackers in case deeper recursion grew the backing slices.
-						gt, it = &scratch.groupTrackers[0], &scratch.itemTrackers[0]
-					}
-				}
-				continue
-			}
-			if own {
-				scratch.items = append(scratch.items, FilteredEntry{
-					Path:      EntryPath{Root: step},
-					OrigGroup: gi,
-					OrigItem:  ii,
-					LevelIdx:  0,
-					GroupIdx:  gi,
-					ItemIdx:   ii,
-				})
-			}
-		}
-		if count := len(scratch.items) - start; count > 0 {
-			scratch.groups = append(scratch.groups, FilteredGroup{
-				OrigGroup: gi,
-				GroupKey:  gKey,
-				Start:     start,
-				Count:     count,
-			})
-		}
-	}
+	search := menuSearch{scratch, q, groupCount, groupInfo, entryMeta, levelKey, childrenOf}
+	search.collect(0, rootGroups, "", false, 0, 0)
 	// Resolve Deep slice views after scratch.deepSteps has finished growing so
-	// appends inside collectMatchingLeaves cannot invalidate earlier slice headers.
+	// recursive appends cannot invalidate earlier slice headers.
 	for i := range scratch.items {
 		it := &scratch.items[i]
 		if it.deepLen > 0 {
@@ -318,79 +258,84 @@ func FilterGroups(
 	return scratch.groups
 }
 
-func collectMatchingLeaves(
-	scratch *SearchScratch,
-	levelIdx int,
-	q, category string,
-	ancestorDisabled bool,
-	origGroup, origItem, depth int,
-	groupCount func(levelIdx int) int,
-	groupInfo func(levelIdx, gi int) (id string, itemCount int),
-	entryMeta func(levelIdx, gi, ii int) SearchEntryMeta,
-	levelKey func(levelIdx int) any,
-	childrenOf func(levelIdx, gi, ii int, via PathStep) (childLevelIdx int, ok bool),
-) {
-	var key any
-	if levelKey != nil {
-		key = levelKey(levelIdx)
-		if scratch.isActiveKey(key) {
+type menuSearch struct {
+	*SearchScratch
+	query      string
+	groupCount func(int) int
+	groupInfo  func(int, int) (string, int)
+	entryMeta  func(int, int, int) SearchEntryMeta
+	levelKey   func(int) any
+	childrenOf func(int, int, int, PathStep) (int, bool)
+}
+
+// Root matches keep their own rows, including submenus. Only leaves from
+// deeper levels are promoted, under the group of their root ancestor.
+func (s *menuSearch) collect(level, count int, category string, disabled bool, rootGroup, rootItem int) {
+	depth := len(s.pathStack)
+	if s.levelKey != nil {
+		key := s.levelKey(level)
+		if s.isActiveKey(key) {
 			return
 		}
-		scratch.pushActiveKey(key)
-		defer scratch.popActiveKey(key)
+		s.pushActiveKey(key)
+		defer s.popActiveKey(key)
 	}
-	gCount := groupCount(levelIdx)
-	if gCount <= 0 {
-		return
+	if depth > 0 {
+		count = s.groupCount(level)
+		if count <= 0 {
+			return
+		}
 	}
-	gt, it := scratch.trackersAt(depth)
-	for gi := range gCount {
-		gid, itemCount := groupInfo(levelIdx, gi)
-		gKey := gt.Next(gid)
+	gt, it := s.trackersAt(depth)
+	for gi := range count {
+		gid, n := s.groupInfo(level, gi)
+		group := gt.Next(gid)
 		it.Reset()
-		for ii := range itemCount {
-			meta := entryMeta(levelIdx, gi, ii)
-			eKey := it.Next(meta.ID)
-			childDisabled := ancestorDisabled || meta.Disabled
-			step := PathStep{Group: gKey, Entry: eKey}
-			if meta.HasChildren {
-				if childrenOf != nil {
-					nextCategory := category
-					if meta.Label != "" {
-						nextCategory = meta.Label
-					}
-					if childLevel, ok := childrenOf(levelIdx, gi, ii, step); ok {
-						scratch.pushPathStep(step)
-						collectMatchingLeaves(
-							scratch, childLevel, q, nextCategory, childDisabled,
-							origGroup, origItem, depth+1, groupCount, groupInfo, entryMeta, levelKey, childrenOf,
-						)
-						scratch.popPathStep()
-						// Re-index trackers in case deeper recursion grew the backing slices.
-						gt, it = &scratch.groupTrackers[depth], &scratch.itemTrackers[depth]
-					}
+		start := len(s.items)
+		for ii := range n {
+			meta := s.entryMeta(level, gi, ii)
+			step := PathStep{Group: group, Entry: it.Next(meta.ID)}
+			if depth == 0 {
+				rootGroup, rootItem = gi, ii
+			}
+			if (depth == 0 || !meta.HasChildren) && entryMatchesFold(meta, s.query) {
+				match := FilteredEntry{
+					Path:      EntryPath{Root: step},
+					OrigGroup: rootGroup, OrigItem: rootItem,
+					LevelIdx: level, GroupIdx: gi, ItemIdx: ii,
 				}
+				if depth > 0 {
+					match.Promoted = true
+					match.Category = category
+					match.AncestorDisabled = disabled || meta.Disabled
+					match.Path.Root = s.pathStack[0]
+					match.deepStart = len(s.deepSteps)
+					match.deepLen = depth
+					s.deepSteps = append(s.deepSteps, s.pathStack[1:]...)
+					s.deepSteps = append(s.deepSteps, step)
+				}
+				s.items = append(s.items, match)
+			}
+			if !meta.HasChildren || s.childrenOf == nil {
 				continue
 			}
-			if !entryMatchesFold(meta, q) {
+			child, ok := s.childrenOf(level, gi, ii, step)
+			if !ok {
 				continue
 			}
-			deepStart := len(scratch.deepSteps)
-			scratch.deepSteps = append(scratch.deepSteps, scratch.pathStack[1:]...)
-			scratch.deepSteps = append(scratch.deepSteps, step)
-			deepLen := len(scratch.deepSteps) - deepStart
-			scratch.items = append(scratch.items, FilteredEntry{
-				Path:             EntryPath{Root: scratch.pathStack[0]},
-				OrigGroup:        origGroup,
-				OrigItem:         origItem,
-				LevelIdx:         levelIdx,
-				GroupIdx:         gi,
-				ItemIdx:          ii,
-				AncestorDisabled: childDisabled,
-				Category:         category,
-				Promoted:         true,
-				deepStart:        deepStart,
-				deepLen:          deepLen,
+			nextCategory := category
+			if meta.Label != "" {
+				nextCategory = meta.Label
+			}
+			s.pushPathStep(step)
+			s.collect(child, 0, nextCategory, disabled || meta.Disabled, rootGroup, rootItem)
+			s.popPathStep()
+			// Recursion may have grown both tracker slices.
+			gt, it = &s.groupTrackers[depth], &s.itemTrackers[depth]
+		}
+		if depth == 0 && len(s.items) > start {
+			s.groups = append(s.groups, FilteredGroup{
+				OrigGroup: gi, GroupKey: group, Start: start, Count: len(s.items) - start,
 			})
 		}
 	}

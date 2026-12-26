@@ -24,7 +24,7 @@ controls demonstrated under **Layout, Overlays & Settings → Appearance Setting
    `DarkPreset` are independent. In `theme.AppearanceBlack`, a single inset
    notice takes the place of the preset radios.
 3. **Live workbench preview** starts collapsed in a `card.ExpandableCard`.
-   It includes a compact sidebar, an interactive `card.ToolCall`, status
+   It includes a compact sidebar, an interactive `card.ExpandableCard`, status
    badges, buttons, a `markdown.Reader` excerpt and reading-width
    and FPS readouts. Set `ThemePickerOptions.HidePreview` to omit it.
 

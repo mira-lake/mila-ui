@@ -245,11 +245,12 @@ func PreviewOrdinal(index int, active bool, from, to int) int {
 }
 
 // UpdateLanding clamps DragVisualY for pointerY and resolves the target slot
-// and policy disallow state for moving from.
+// and policy disallow state for moving from, passing live slots and dragTop to
+// normalize when provided.
 func (d *DragState) UpdateLanding(
 	from int,
 	pointerY float32,
-	normalize func(from, rawSlot int) int,
+	normalize func(slots []RowSlot, from, rawSlot int, dragTop float32) int,
 	allow func(from, to int) bool,
 ) {
 	if d == nil || from < 0 || from >= len(d.Slots) {
@@ -268,27 +269,31 @@ func (d *DragState) UpdateLanding(
 // DragEnv carries the per-frame configuration and pure callbacks used by
 // StepDrag without binding to any UI toolkit.
 type DragEnv struct {
-	CanReorder      bool
-	RootDisabled    bool
-	Reduced         bool
-	AllowSurface    bool
-	ScrollChanged   bool
-	HasScroll       bool
-	TopPad          float32
-	Gap             float32
-	ListBounds      Rect
-	GestureIDs      []string
-	MovableAt       func(i int) bool
-	PollRow         func(i int, readSurface, readSurfaceClick bool) RowSample
-	PollActiveOnly  func(i int, fromSurface bool) SourceSample
-	RowBounds       func(i int) Rect
-	EscapePressed   func() bool
-	PointerY        func() float32
-	RootHasPointer  func() bool
-	AutoScroll      func()
-	NormalizeTarget func(from, rawSlot int) int
-	AllowMove       func(from, to int) bool
-	OnSelect        func(id string)
+	CanReorder        bool
+	RootDisabled      bool
+	Reduced           bool
+	AllowSurface      bool
+	ScrollChanged     bool
+	HasScroll         bool
+	DirectSource      bool
+	SourceIndex       int
+	SourceFromSurface bool
+	SourceSample      SourceSample
+	TopPad            float32
+	Gap               float32
+	ListBounds        Rect
+	GestureIDs        []string
+	MovableAt         func(i int) bool
+	PollRow           func(i int, readSurface, readSurfaceClick bool) RowSample
+	PollActiveOnly    func(i int, fromSurface bool) SourceSample
+	RowBounds         func(i int) Rect
+	EscapePressed     func() bool
+	PointerY          func() float32
+	RootHasPointer    func() bool
+	AutoScroll        func()
+	NormalizeTarget   func(slots []RowSlot, from, rawSlot int, dragTop float32) int
+	AllowMove         func(from, to int) bool
+	OnSelect          func(id string)
 }
 
 // DragStepResult summarizes the side-effect intents and visual pose inputs
@@ -325,9 +330,18 @@ func StepDrag(d *DragState, items ItemList, env DragEnv) DragStepResult {
 		if d.PressID != "" {
 			// Disabling or hiding the list does not necessarily release the
 			// host's pointer capture. Keep the canceled press until it ends.
-			cur := ItemIndexByID(items, d.PressID)
+			cur := -1
+			if env.DirectSource && env.SourceIndex >= 0 && env.SourceIndex < n && itemID(env.SourceIndex) == d.PressID {
+				cur = env.SourceIndex
+			} else {
+				cur = ItemIndexByID(items, d.PressID)
+			}
 			var sm SourceSample
-			if cur >= 0 && env.PollActiveOnly != nil {
+			if env.DirectSource {
+				if cur >= 0 && cur == env.SourceIndex && env.SourceFromSurface == d.FromSurface {
+					sm = env.SourceSample
+				}
+			} else if cur >= 0 && env.PollActiveOnly != nil {
 				sm = env.PollActiveOnly(cur, d.FromSurface)
 			}
 			if sm.Held() {
@@ -352,47 +366,78 @@ func StepDrag(d *DragState, items ItemList, env DragEnv) DragStepResult {
 		return res
 	}
 
+	normalizeAt := env.NormalizeTarget
+
 	prevLifted := d.Lifted && !d.Canceled
 	prevTo := d.ToIndex
 	prevDisallowed := d.DisallowedTarget
 	var res DragStepResult
 	res.ActiveIdx, res.TargetIdx = -1, -1
 
-	// Always poll every movable drag source once per frame so the UI backend
-	// keeps draggable markers active across idle and commit transition frames.
-	// Also poll the currently pressed item even if it became disabled mid-press
-	// so we keep tracking its release and prevent a canceled gesture from
-	// resurrecting.
-	cur := ItemIndexByID(items, d.PressID)
+	cur := -1
+	if d.PressID != "" {
+		if env.DirectSource && env.SourceIndex >= 0 && env.SourceIndex < n && itemID(env.SourceIndex) == d.PressID {
+			cur = env.SourceIndex
+		} else {
+			cur = ItemIndexByID(items, d.PressID)
+		}
+	}
 	pressedIndex := -1
 	fromSurface := false
+	unrelatedDirectSource := false
 	var sm SourceSample
-	for i := range n {
-		item := items.ItemMeta(i)
-		isActivePress := i == cur
-		movable := !item.Disabled && movableAt(i)
-		if !movable && !isActivePress {
-			continue
-		}
-		var rs RowSample
-		if env.PollRow != nil {
-			rs = env.PollRow(i, env.AllowSurface || (isActivePress && d.FromSurface), env.OnSelect != nil)
-		}
-		switch {
-		case isActivePress:
-			sm = rs.Grip
-			if d.FromSurface {
-				sm = rs.Surface
+	if env.DirectSource {
+		srcIdx := env.SourceIndex
+		if d.PressID != "" {
+			if cur >= 0 && srcIdx == cur && env.SourceFromSurface == d.FromSurface {
+				sm = env.SourceSample
+			} else if cur < 0 && srcIdx < 0 {
+				sm = env.SourceSample
+			} else if cur >= 0 {
+				unrelatedDirectSource = true
 			}
-		case d.PressID != "" || d.Commit != nil || pressedIndex >= 0:
-		case rs.Grip.Held():
-			pressedIndex, sm = i, rs.Grip
-		case rs.Surface.Held():
-			pressedIndex, sm, fromSurface = i, rs.Surface, true
-		case rs.Surface.Clicked:
-			// Same-frame press and release on the body without a drag.
-			if env.OnSelect != nil {
-				env.OnSelect(item.ID)
+		} else if d.Commit == nil && srcIdx >= 0 && srcIdx < n {
+			item := items.ItemMeta(srcIdx)
+			if !item.Disabled && movableAt(srcIdx) && (!env.SourceFromSurface || env.AllowSurface) {
+				if env.SourceSample.Held() {
+					pressedIndex, sm, fromSurface = srcIdx, env.SourceSample, env.SourceFromSurface
+				} else if env.SourceFromSurface && env.SourceSample.Clicked && env.OnSelect != nil {
+					env.OnSelect(item.ID)
+				}
+			}
+		}
+	} else {
+		// Poll every movable drag source once per frame for polling-based callers.
+		// Also poll the currently pressed item even if it became disabled mid-press
+		// so we keep tracking its release and prevent a canceled gesture from
+		// resurrecting.
+		for i := range n {
+			item := items.ItemMeta(i)
+			isActivePress := i == cur
+			movable := !item.Disabled && movableAt(i)
+			if !movable && !isActivePress {
+				continue
+			}
+			var rs RowSample
+			if env.PollRow != nil {
+				rs = env.PollRow(i, env.AllowSurface || (isActivePress && d.FromSurface), env.OnSelect != nil)
+			}
+			switch {
+			case isActivePress:
+				sm = rs.Grip
+				if d.FromSurface {
+					sm = rs.Surface
+				}
+			case d.PressID != "" || d.Commit != nil || pressedIndex >= 0:
+			case rs.Grip.Held():
+				pressedIndex, sm = i, rs.Grip
+			case rs.Surface.Held():
+				pressedIndex, sm, fromSurface = i, rs.Surface, true
+			case rs.Surface.Clicked:
+				// Same-frame press and release on the body without a drag.
+				if env.OnSelect != nil {
+					env.OnSelect(item.ID)
+				}
 			}
 		}
 	}
@@ -410,6 +455,8 @@ func StepDrag(d *DragState, items ItemList, env DragEnv) DragStepResult {
 				d.ResetActive()
 			}
 			res.ClearTrackedScroll = true
+		} else if unrelatedDirectSource {
+			// Ignore events from unrelated rows while the active source remains pressed.
 		} else {
 			sysCanceled := sm.SysCanceled
 			if sm.Held() && !sysCanceled {
@@ -460,7 +507,7 @@ func StepDrag(d *DragState, items ItemList, env DragEnv) DragStepResult {
 						if env.PointerY != nil {
 							ptrY = env.PointerY()
 						}
-						d.UpdateLanding(cur, ptrY, env.NormalizeTarget, env.AllowMove)
+						d.UpdateLanding(cur, ptrY, normalizeAt, env.AllowMove)
 					}
 				}
 			} else {
@@ -476,39 +523,66 @@ func StepDrag(d *DragState, items ItemList, env DragEnv) DragStepResult {
 				wasSurfaceTap := !priorLifted && !d.Canceled && !sysCanceled && d.FromSurface && sm.Clicked && d.MaxTravel < DragThreshold
 				releasedID := d.PressID
 				from := cur
-				to := d.ToIndex
+				prevTo := d.ToIndex
 				visY := d.DragVisualY
+				grabOff := d.GrabOffsetY
 				// Normalize non-finite release velocity before seeding settle springs:
 				// NaN settles from zero velocity, and ±Inf clamps to ±MaxReleaseVelocity.
 				relVY := ClampVelocity(sm.EndVelY, MaxReleaseVelocity)
 				slots := d.Slots
+				startSnap := d.StartSnapshot
 				d.Slots = nil
+				d.StartSnapshot = nil
 				d.ResetActive()
 				res.ClearTrackedScroll = true
 
+				committed := false
 				if wasSurfaceTap && env.OnSelect != nil {
 					env.OnSelect(releasedID)
 				} else if wasGenuineDrop && len(slots) == n {
-					if to != from && to >= 0 && to < n && (env.AllowMove == nil || env.AllowMove(from, to)) {
-						d.Commit = &MoveCommit{
-							Move:     Move{ID: releasedID, From: from, To: to},
-							Snapshot: kernelbase.StringsClone(env.GestureIDs),
-							VisualY:  visY,
-							Velocity: relVY,
-							Slots:    slots,
+					// Re-measure live row geometry and recompute landing from the final
+					// pointer position so height reflows or layout shifts while stationary
+					// never commit a stale target.
+					slots = CaptureRowSlots(slots, false, env.ListBounds, n, itemID, env.RowBounds, env.TopPad, env.Gap)
+					if len(slots) == n {
+						to := prevTo
+						if env.PointerY != nil {
+							ptrY := env.PointerY()
+							visY = ClampDragVisualY(slots, from, ptrY, grabOff)
+							to = NearestLandingSlotY(slots, from, prevTo, visY)
+							if normalizeAt != nil {
+								to = normalizeAt(slots, from, to, visY)
+							}
+							if to < 0 || to >= n {
+								to = from
+							}
 						}
-						if !env.Reduced {
-							d.Commit.VisualYs = CaptureRowVisualYs(env.ListBounds, n, itemID, env.RowBounds)
-						}
-					} else {
-						d.SettleDeclined = false
-						residual := visY - slots[from].Y
-						if !env.Reduced && kernelbase.IsFinite32(residual) && kernelbase.Abs32(residual) > .5 {
-							d.SetSettle(releasedID, SettlePose{
-								Residual: residual,
+						if to != from && to >= 0 && to < n && (env.AllowMove == nil || env.AllowMove(from, to)) {
+							if len(startSnap) != len(env.GestureIDs) {
+								startSnap = kernelbase.StringsClone(env.GestureIDs)
+							}
+							d.Commit = &MoveCommit{
+								Move:     Move{ID: releasedID, From: from, To: to},
+								RowCount: n,
+								Snapshot: startSnap,
+								VisualY:  visY,
 								Velocity: relVY,
-								Primary:  true,
-							})
+								Slots:    slots,
+							}
+							if !env.Reduced {
+								d.Commit.VisualYs = CaptureRowVisualYs(env.ListBounds, n, itemID, env.RowBounds)
+							}
+							committed = true
+						} else {
+							d.SettleDeclined = false
+							residual := visY - slots[from].Y
+							if !env.Reduced && kernelbase.IsFinite32(residual) && kernelbase.Abs32(residual) > .5 {
+								d.SetSettle(releasedID, SettlePose{
+									Residual: residual,
+									Velocity: relVY,
+									Primary:  true,
+								})
+							}
 						}
 					}
 				} else if priorLifted && len(slots) == n {
@@ -521,6 +595,10 @@ func StepDrag(d *DragState, items ItemList, env DragEnv) DragStepResult {
 							Primary:  true,
 						})
 					}
+				}
+				if !committed && d.Slots == nil && slots != nil {
+					clear(slots)
+					d.Slots = slots[:0]
 				}
 			}
 		}
@@ -555,7 +633,7 @@ func StepDrag(d *DragState, items ItemList, env DragEnv) DragStepResult {
 			d.GrabOffsetY = ComputeGrabOffsetY(ptrY, dy, visTop, d.Slots[i].H)
 			if sm.Dragging && kernelbase.Abs32(d.RawDY) >= DragThreshold {
 				d.Lift()
-				d.UpdateLanding(i, ptrY, env.NormalizeTarget, env.AllowMove)
+				d.UpdateLanding(i, ptrY, normalizeAt, env.AllowMove)
 			}
 		}
 	}

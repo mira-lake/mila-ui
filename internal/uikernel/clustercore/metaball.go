@@ -61,8 +61,13 @@ func ComputeBridge(a, b Circle, maxDist, spread, handleRate float64) Bridge {
 		handleRate = DefaultHandleLenRate
 	}
 	sumR := r1 + r2
-	if !isFinite(maxDist) || maxDist <= sumR {
+	if !isFinite(sumR) {
+		return Bridge{}
+	}
+	if !isFinite(maxDist) || maxDist <= 0 {
 		maxDist = sumR * 1.48
+	} else if maxDist <= sumR {
+		return Bridge{}
 	}
 
 	dx := b.CX - a.CX
@@ -95,10 +100,13 @@ func ComputeBridge(a, b Circle, maxDist, spread, handleRate float64) Bridge {
 	maxSpread := math.Acos(clamp((r1-r2)/d, -1, 1))
 	vEff := spread * tension
 
-	a1a := angleCenter + u1 + (maxSpread-u1)*vEff
-	a1b := angleCenter - u1 - (maxSpread-u1)*vEff
-	a2a := angleCenter + math.Pi - u2 - (math.Pi-u2-maxSpread)*vEff
-	a2b := angleCenter - math.Pi + u2 + (math.Pi-u2-maxSpread)*vEff
+	theta1 := u1 + (maxSpread-u1)*vEff
+	theta2 := u2 + (math.Pi-u2-maxSpread)*vEff
+
+	a1a := angleCenter + theta1
+	a1b := angleCenter - theta1
+	a2a := angleCenter + math.Pi - theta2
+	a2b := angleCenter - math.Pi + theta2
 
 	p1a := pointOnCircle(a, a1a)
 	p1b := pointOnCircle(a, a1b)
@@ -112,6 +120,15 @@ func ComputeBridge(a, b Circle, maxDist, spread, handleRate float64) Bridge {
 	maxHandle := chord * 0.48
 	len1 := math.Min(r1*d2, maxHandle)
 	len2 := math.Min(r2*d2, maxHandle)
+
+	// Bound inward-pointing tangent handles so each concave Bezier arc stays
+	// strictly on its own side of the center-to-center axis as the neck thins.
+	if sn1, cs1 := math.Sincos(theta1); cs1 > 0 {
+		len1 = math.Min(len1, (r1*sn1)/cs1)
+	}
+	if sn2, cs2 := math.Sincos(theta2); cs2 > 0 {
+		len2 = math.Min(len2, (r2*sn2)/cs2)
+	}
 
 	h1a := offsetPolar(p1a, a1a-math.Pi/2, len1)
 	h2a := offsetPolar(p2a, a2a+math.Pi/2, len2)
@@ -132,17 +149,45 @@ func ComputeBridge(a, b Circle, maxDist, spread, handleRate float64) Bridge {
 	}
 }
 
+const settledBridgeGapFactor = 0.70
+
+func pairBridgeLimit(baseLimit float64, settledA, settledB Circle) float64 {
+	sumR := settledA.R + settledB.R
+	d := distCircles(settledA, settledB)
+	if !isFinite(sumR) || !isFinite(d) || d <= sumR+1e-6 {
+		return 0
+	}
+	limit := sumR + (d-sumR)*settledBridgeGapFactor
+	if isFinite(baseLimit) && baseLimit > 0 && baseLimit < limit {
+		limit = baseLimit
+	}
+	if limit <= sumR+1e-6 {
+		return 0
+	}
+	return limit
+}
+
 // BridgePairsInto appends all active liquid bridges into dst[:0], reusing the
 // backing array to avoid per-frame allocations during animated paints.
+// When settledItems matches items in length and settledTrigger.R > 0, each
+// participating pair's detachment distance is capped against its settled
+// target circles so bridges thin and detach smoothly before items come to rest.
 // Fan and corner layouts bridge each item to the trigger and also allow brief
 // neighbor merging while circles emerge together; line layouts chain bridges
 // sequentially along the drop column (trigger -> item[0] -> item[1] -> ...).
-func BridgePairsInto(dst []Bridge, trigger Circle, items []Circle, isLine bool, maxDist float64) []Bridge {
+func BridgePairsInto(dst []Bridge, trigger Circle, items []Circle, settledTrigger Circle, settledItems []Circle, isLine bool, maxDist float64) []Bridge {
 	bridges := dst[:0]
 	if len(items) == 0 {
 		return bridges
 	}
-	add := func(a, b Circle, limit float64) {
+	hasSettled := len(settledItems) == len(items) && settledTrigger.R > 0
+	add := func(a, b Circle, targetA, targetB Circle, limit float64) {
+		if hasSettled {
+			limit = pairBridgeLimit(limit, targetA, targetB)
+			if limit <= 0 {
+				return
+			}
+		}
 		if br := ComputeBridge(a, b, limit, DefaultBridgeSpread, DefaultHandleLenRate); br.Valid {
 			bridges = append(bridges, br)
 		}
@@ -150,13 +195,21 @@ func BridgePairsInto(dst []Bridge, trigger Circle, items []Circle, isLine bool, 
 
 	if isLine {
 		for i, it := range items {
+			var curT Circle
+			if hasSettled {
+				curT = settledItems[i]
+			}
 			if i == 0 {
-				add(trigger, it, maxDist)
+				add(trigger, it, settledTrigger, curT, maxDist)
 				continue
 			}
-			add(items[i-1], it, maxDist)
+			var prevT Circle
+			if hasSettled {
+				prevT = settledItems[i-1]
+			}
+			add(items[i-1], it, prevT, curT, maxDist)
 			if distCircles(trigger, it) < distCircles(items[i-1], it) {
-				add(trigger, it, maxDist)
+				add(trigger, it, settledTrigger, curT, maxDist)
 			}
 		}
 		return bridges
@@ -164,9 +217,17 @@ func BridgePairsInto(dst []Bridge, trigger Circle, items []Circle, isLine bool, 
 
 	neighborMax := maxDist * 0.88
 	for i, it := range items {
-		add(trigger, it, maxDist)
+		var curT Circle
+		if hasSettled {
+			curT = settledItems[i]
+		}
+		add(trigger, it, settledTrigger, curT, maxDist)
 		if i > 0 {
-			add(items[i-1], it, neighborMax)
+			var prevT Circle
+			if hasSettled {
+				prevT = settledItems[i-1]
+			}
+			add(items[i-1], it, prevT, curT, neighborMax)
 		}
 	}
 	return bridges

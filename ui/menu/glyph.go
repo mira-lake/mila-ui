@@ -10,7 +10,8 @@ import (
 
 // menuGlyph keeps the sharp stroke above a small, decorative halo. Only the
 // highlighted native row mounts the blurred copy in light and dark. No
-// animation schedules frames.
+// animation schedules frames. icon must be static or deduplicated with
+// memoIcon, because it is read directly by the halo and both glyph nodes.
 func menuGlyph(
 	icon ui.Reader[*ui.SVG],
 	size float32,
@@ -18,9 +19,8 @@ func menuGlyph(
 	highlighted ui.Reader[bool],
 	tokens ui.Reader[*theme.Tokens],
 ) {
-	svgMemo := readers.MemoFunc(func() *ui.SVG { return icon.Get() }, func(a, b *ui.SVG) bool { return a == b })
 	haloOpacity := ui.NewMemo(func() float32 {
-		if svgMemo.Get() == nil {
+		if icon.Get() == nil {
 			return 0
 		}
 		tok := tokens.Get()
@@ -37,7 +37,7 @@ func menuGlyph(
 	ui.Box().Style(s.Width(size), s.Height(size), s.NoShrink(true)).AccessHidden(true).Children(func() {
 		ui.Show(func() bool { return haloOpacity.Get() > 0 }, func() {
 			ui.Dynamic(func() {
-				svg := svgMemo.Get()
+				svg := icon.Get()
 				if svg == nil {
 					return
 				}
@@ -55,7 +55,7 @@ func menuGlyph(
 			})
 		})
 		ui.Dynamic(func() {
-			svg := svgMemo.Get()
+			svg := icon.Get()
 			if svg == nil {
 				return
 			}
@@ -66,4 +66,8 @@ func menuGlyph(
 			).AccessHidden(true)
 		})
 	})
+}
+
+func memoIcon(read func() *ui.SVG) ui.Reader[*ui.SVG] {
+	return readers.MemoFunc(read, func(a, b *ui.SVG) bool { return a == b })
 }

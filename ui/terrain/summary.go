@@ -1,6 +1,7 @@
 package terrain
 
 import (
+	"fmt"
 	"math"
 	"time"
 
@@ -88,16 +89,30 @@ func terrainSummary(s *ActivityTerrainState, o ActivityTerrainOptions, m *terrai
 		peaksBlock := func() {
 			ui.Column().Style(mygostyle.Width(mygostyle.Fill), mygostyle.MaxWidth(260), mygostyle.MinWidth(0), mygostyle.Gap(4)).Children(func() {
 				ui.Text(i18n.Live(c, "terrainPeaks")).Style(paintutil.Caption(tokens), mygostyle.Margin(4, 0, 4, 0))
-				if s.summary.ActiveHours == 0 {
+				ui.Show(func() bool { revision.Get(); return s.summary.ActiveHours == 0 }, func() {
 					ui.Text(i18n.Live(c, "terrainNoPeak")).Style(paintutil.Caption(tokens))
-				}
-				for _, hour := range s.peaks[:min(len(s.peaks), s.summary.ActiveHours)] {
-					cell := hour.Day*24 + hour.Hour
-					hourID := hour.ID
-					on := ui.NewSignal(m.Fly == cell).OwnedWrite()
-					readers.WatchBool(func() bool { return m.fly.Get() == cell }, func(v, _ bool) { on.Set(v) })
-
-					label := func() string { return terrainHourLabel(s, cell, o, prop.ReadText(o.Unit)) }
+				})
+				// Keep focus and native button identity with the hour as ranks change.
+				mount.ForStrings(func() []string {
+					revision.Get()
+					ids := make([]string, min(len(s.peaks), s.summary.ActiveHours))
+					for i := range ids {
+						ids[i] = s.peaks[i].ID
+					}
+					return ids
+				}, func(hourID string) {
+					current := func() int {
+						revision.Get()
+						for _, hour := range s.peaks {
+							if hour.ID == hourID {
+								return hour.Day*24 + hour.Hour
+							}
+						}
+						return -1
+					}
+					on := ui.NewSignal(false).OwnedWrite()
+					readers.WatchBool(func() bool { cell := current(); return m.fly.Get() == cell && cell >= 0 }, func(v, _ bool) { on.Set(v) })
+					label := func() string { return terrainHourLabel(s, current(), o, prop.ReadText(o.Unit)) }
 					button.ToggleButton(on, label, button.Options{
 						Style: button.Style{
 							Size:    button.Small,
@@ -121,23 +136,36 @@ func terrainSummary(s *ActivityTerrainState, o ActivityTerrainOptions, m *terrai
 										return tok.Selection.Mark
 									}),
 								).AccessHidden(true)
-								ui.Textf("%s %02d:00", s.adopted.days[hour.Day], hour.Hour).Style(paintutil.CaptionSize(tokens), mygostyle.Grow(1), mygostyle.MinWidth(0))
-								ui.Text(terrainValue(o, hour.Value)).Style(paintutil.CaptionSize(tokens), mygostyle.FontWeight(500), mygostyle.NoWrap(true))
+								ui.Text(func() string {
+									cell := current()
+									if cell < 0 {
+										return ""
+									}
+									return fmt.Sprintf("%s %02d:00", s.adopted.days[cell/24], cell%24)
+								}).Style(paintutil.CaptionSize(tokens), mygostyle.Grow(1), mygostyle.MinWidth(0))
+								ui.Text(func() string {
+									cell := current()
+									if cell < 0 {
+										return ""
+									}
+									return terrainValue(o, s.adopted.hours[cell].Value)
+								}).Style(paintutil.CaptionSize(tokens), mygostyle.FontWeight(500), mygostyle.NoWrap(true))
 							})
 						},
 					}).Disabled(ownUnavailable).Style(mygostyle.Width(mygostyle.Fill), mygostyle.Padding(7, 6)).OnChange(func() {
-						if !unavailablePeek() && s.adopted.hours[cell].ID == hour.ID {
+						cell := ui.Untrack(current)
+						if !unavailablePeek() && cell >= 0 && s.adopted.hours[cell].ID == hourID {
 							m.keyboard = true
 							m.activate(s, cell, o)
 							m.refresh()
 						}
 					})
-				}
+				})
 			})
 		}
 		if wide {
 			totalBlock()
-			ui.Dynamic(func() { revision.Get(); peaksBlock() })
+			peaksBlock()
 			ui.Dynamic(func() { revision.Get(); busiestBlock() })
 		} else {
 			line := ui.Row().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Gap(24), mygostyle.Align(mygostyle.Start))
@@ -145,7 +173,7 @@ func terrainSummary(s *ActivityTerrainState, o ActivityTerrainOptions, m *terrai
 				line.Style(mygostyle.Direction(mygostyle.Vertical), mygostyle.Align(mygostyle.Stretch), mygostyle.Gap(16))
 			}
 			line.Children(func() { totalBlock(); ui.Dynamic(func() { revision.Get(); busiestBlock() }) })
-			ui.Dynamic(func() { revision.Get(); peaksBlock() })
+			peaksBlock()
 		}
 	})
 }

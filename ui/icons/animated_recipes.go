@@ -172,7 +172,7 @@ func animatedRegistry() []*Animated {
 			},
 		},
 
-		// 5. layers — Context compaction & ToolGroup stack.
+		// 5. layers — Context compaction & toolcall.Group stack.
 		{
 			name:          "layers",
 			loopPeriod:    1880 * time.Millisecond,

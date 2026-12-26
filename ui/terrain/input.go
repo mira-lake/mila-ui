@@ -10,12 +10,17 @@ import (
 	"github.com/mira-lake/mila-ui/ui/motion"
 )
 
+const dragThreshold = 4
+
 func finite(v float32) bool { return v >= -math.MaxFloat32 && v <= math.MaxFloat32 }
 
 func (m *terrainMotion) bindInput(stage ui.Element, s *ActivityTerrainState, o ActivityTerrainOptions, ready func() bool, reduced ui.Reader[bool]) {
 	c := ui.Current()
 	var last time.Time
-	var vx, vy float32
+	var vx, vy, startX, startY float32
+	var pressCell int
+	var pressID string
+	var pressSize ui.Size
 	cancel := func() {
 		if m.pressing {
 			m.cancelDrag()
@@ -41,6 +46,13 @@ func (m *terrainMotion) bindInput(stage ui.Element, s *ActivityTerrainState, o A
 		switch e.Kind {
 		case ui.PointerPress:
 			m.pressing = true
+			startX, startY = x, y
+			pressSize = ui.Size{Width: w, Height: h}
+			pressCell = terraincore.Pick(m.render.Faces, x, y)
+			pressID = ""
+			if pressCell >= 0 {
+				pressID = s.adopted.hours[pressCell].ID
+			}
 			m.dragX, m.dragY, m.dragTravel = x, y, 0
 			vx, vy, last = 0, 0, c.Now()
 		case ui.PointerMove:
@@ -53,7 +65,15 @@ func (m *terrainMotion) bindInput(stage ui.Element, s *ActivityTerrainState, o A
 				return
 			}
 			m.dragX, m.dragY = x, y
+			wasClick := m.dragTravel <= dragThreshold
 			m.dragTravel += float32(math.Hypot(float64(dx), float64(dy)))
+			if m.dragTravel <= dragThreshold {
+				return
+			}
+			if wasClick {
+				dx, dy = x-startX, y-startY
+			}
+			m.hovering = false
 			dt := max(.001, float32(c.Now().Sub(last).Seconds()))
 			vx, vy, last = dx/dt, dy/dt, c.Now()
 			m.orbit(s, -dx*.0045, dy*.0045)
@@ -63,9 +83,12 @@ func (m *terrainMotion) bindInput(stage ui.Element, s *ActivityTerrainState, o A
 				return
 			}
 			m.pressing = false
-			if m.dragTravel <= 4 && paintutil.Inside(x, y, w, h) {
-				m.keyboard = false
-				m.activate(s, terraincore.Pick(m.render.Faces, x, y), o)
+			if m.dragTravel <= dragThreshold {
+				if pressID != "" && w == pressSize.Width && h == pressSize.Height && paintutil.Inside(x, y, w, h) &&
+					terraincore.Pick(m.render.Faces, x, y) == pressCell && s.adopted.hours[pressCell].ID == pressID {
+					m.keyboard = false
+					m.activate(s, pressCell, o)
+				}
 			} else if !reduced.Peek() && c.Now().Sub(last) < motion.DragVelocityWindow {
 				m.Target.Yaw -= max(-.3, min(.3, vx*.0003))
 				m.Target.Pitch = max(.3, min(math.Pi/2, m.Target.Pitch+max(-.16, min(.16, vy*.0002))))
@@ -78,16 +101,18 @@ func (m *terrainMotion) bindInput(stage ui.Element, s *ActivityTerrainState, o A
 			return
 		}
 		wx, wy := stage.LocalToWindow(x, y)
-		if m.pointerKnown && m.pointerX == wx && m.pointerY == wy {
+		if m.pointerKnown && m.pointerX == wx && m.pointerY == wy && (!m.hovering || m.localX == x && m.localY == y) {
 			return
 		}
 		m.pointerX, m.pointerY, m.pointerKnown = wx, wy, true
+		m.localX, m.localY = x, y
 		lx, ly, _, _, ok := paintutil.LocalPoint(stage, wx, wy)
 		if !ok {
 			return
 		}
 		prevHighlight := m.Highlight
 		wasKeyboard := m.keyboard
+		m.hovering = true
 		m.keyboard = false
 		m.Highlight = terraincore.Pick(m.render.Faces, lx, ly)
 		if m.Highlight != prevHighlight || wasKeyboard {
@@ -95,6 +120,9 @@ func (m *terrainMotion) bindInput(stage ui.Element, s *ActivityTerrainState, o A
 		}
 	})
 	stage.OnHover(func(on bool) {
+		if !on {
+			m.pointerKnown, m.hovering = false, false
+		}
 		if !on && !m.keyboard && !m.pressing {
 			m.Highlight = -1
 			m.refresh()
@@ -102,6 +130,7 @@ func (m *terrainMotion) bindInput(stage ui.Element, s *ActivityTerrainState, o A
 	})
 	stage.OnPinch(func(e ui.Pinch) {
 		if ready() && e.Scale > 0 && finite(e.Scale) {
+			m.cancelDrag()
 			m.Target.Zoom = max(.7, min(3, m.Target.Zoom*e.Scale))
 			m.refresh()
 		}
@@ -110,6 +139,7 @@ func (m *terrainMotion) bindInput(stage ui.Element, s *ActivityTerrainState, o A
 		if !ready() || e.Precise && e.Mods&ui.Ctrl == 0 || !finite(e.DY) {
 			return false
 		}
+		m.cancelDrag()
 		m.Target.Zoom = max(.7, min(3, m.Target.Zoom*float32(math.Exp(float64(-e.DY)*.003))))
 		m.refresh()
 		return true
@@ -117,6 +147,7 @@ func (m *terrainMotion) bindInput(stage ui.Element, s *ActivityTerrainState, o A
 	shortcut := func(mod ui.Modifiers, key ui.Key, fn func()) {
 		stage.OnShortcut(mod, key, func() {
 			if ready() && stage.Focused() {
+				m.cancelDrag()
 				fn()
 				m.refresh()
 			}
@@ -125,6 +156,7 @@ func (m *terrainMotion) bindInput(stage ui.Element, s *ActivityTerrainState, o A
 	for _, key := range []ui.Key{ui.KeyLeft, ui.KeyRight, ui.KeyUp, ui.KeyDown, ui.KeyHome, ui.KeyEnd} {
 		shortcut(0, key, func() {
 			m.keyboard = true
+			m.hovering = false
 			if m.Highlight < 0 && m.Fly >= 0 {
 				m.Highlight = m.Fly
 			}
@@ -156,6 +188,7 @@ func (m *terrainMotion) bindInput(stage ui.Element, s *ActivityTerrainState, o A
 	for _, key := range []ui.Key{ui.KeyLeft, ui.KeyRight, ui.KeyUp, ui.KeyDown} {
 		shortcut(ui.Shift, key, func() {
 			m.keyboard = true
+			m.hovering = false
 			switch key {
 			case ui.KeyLeft:
 				m.orbit(s, .15, 0)
@@ -171,6 +204,7 @@ func (m *terrainMotion) bindInput(stage ui.Element, s *ActivityTerrainState, o A
 	for _, key := range []ui.Key{ui.KeyEnter, ui.KeySpace} {
 		shortcut(0, key, func() {
 			m.keyboard = true
+			m.hovering = false
 			m.activate(s, m.annotationCell(false), o)
 		})
 	}

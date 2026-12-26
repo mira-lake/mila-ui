@@ -524,14 +524,7 @@ func (p PanelRenderer) buildFindBar(panel ui.Element, f *editor.FindBar, layout 
 			s.SingleLine(true),
 			s.Ellipsis("…"),
 			s.FontFeatures("tnum"),
-			s.Dynamic(func() s.Attr {
-				tok := tokens.Get()
-				muted := tok.Text.Muted
-				if tok.Native != nil {
-					muted = tok.Native.TextMuted
-				}
-				return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(muted))
-			}),
+			panelCaption(tokens),
 		}
 		if layout.reader || layout.docked != nil {
 			statusStyle = append(statusStyle, s.TextAlign(s.End), s.Padding(0, 4))
@@ -613,16 +606,13 @@ func (p PanelRenderer) buildFindBar(panel ui.Element, f *editor.FindBar, layout 
 				}
 
 				ui.Row().Style(s.Gap(6)).Children(func() {
-					p.action(buttonpkg.Button(func() string {
-						return i18n.TextFor(i18n.ResolveLocaleIn(c), "codeEditorReplaceOne", nil)
-					}, buttonpkg.Options{
-						Style: buttonpkg.Style{Variant: buttonpkg.Quiet, Size: buttonpkg.Compact},
-					}).KeepFocus(), f.Replace)
-					p.action(buttonpkg.Button(func() string {
-						return i18n.TextFor(i18n.ResolveLocaleIn(c), "codeEditorReplaceAll", nil)
-					}, buttonpkg.Options{
-						Style: buttonpkg.Style{Variant: buttonpkg.Quiet, Size: buttonpkg.Compact},
-					}).KeepFocus(), f.ReplaceAll)
+					replaceButton := func(key string, action func()) {
+						p.action(buttonpkg.Button(i18n.Live(c, key), buttonpkg.Options{
+							Style: buttonpkg.Style{Variant: buttonpkg.Quiet, Size: buttonpkg.Compact},
+						}).KeepFocus(), action)
+					}
+					replaceButton("codeEditorReplaceOne", f.Replace)
+					replaceButton("codeEditorReplaceAll", f.ReplaceAll)
 				})
 			}
 			ui.Show(f.Replacing(), func() {
@@ -672,13 +662,30 @@ func FindSurface(bar ui.Element) ui.Element {
 	return bar
 }
 
+func panelCaption(tokens ui.Reader[*theme.Tokens]) s.Attr {
+	return s.Dynamic(func() s.Attr {
+		tok := tokens.Get()
+		muted := tok.Text.Muted
+		if tok.Native != nil {
+			muted = tok.Native.TextMuted
+		}
+		return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(muted))
+	})
+}
+
 func findSurfaceStyle(tok *theme.Tokens) s.Attr {
+	return s.Of(
+		s.Direction(s.Vertical), s.MinWidth(0), s.MaxWidth(500), s.Padding(6), s.Gap(4),
+		panelSurface(tok),
+	)
+}
+
+func panelSurface(tok *theme.Tokens) s.Attr {
 	surface, border, radius := tok.Surface.Raised, tok.Border.Base, tok.Radius.Control
 	if tok.Native != nil {
 		surface, border, radius = tok.Native.Surface, tok.Native.Border, max(tok.Native.Radius, 0)
 	}
 	return s.Of(
-		s.Direction(s.Vertical), s.MinWidth(0), s.MaxWidth(500), s.Padding(6), s.Gap(4),
 		s.Background(surface), s.BorderWidth(theme.BorderWidthBase), s.BorderColor(border), s.Radius(radius),
 	)
 }

@@ -27,9 +27,9 @@ type switchDemo struct {
 	Values                           [5]*ui.Signal[bool]
 	Disabled, Reduced, Fail, Unknown *ui.Signal[bool]
 	cancelReply                      func()
-	Field                            status.PreferenceField[bool]
-	pending                          status.PreferenceRequest
-	unacknowledged                   status.PreferenceRequest
+	Field                            settings.PreferenceField[bool]
+	pending                          settings.PreferenceRequest
+	unacknowledged                   settings.PreferenceRequest
 	due                              time.Time
 	outcome                          status.SaveState
 }
@@ -46,8 +46,8 @@ func newSwitchDemo(index int, window string) switchDemo {
 		Reduced:  ui.NewSignal(false),
 		Fail:     ui.NewSignal(false),
 		Unknown:  ui.NewSignal(false),
-		Field: status.PreferenceField[bool]{
-			Ref: status.PreferenceRef{Target: "demo-settings", Window: window, Scope: "memory", Source: "local-example"},
+		Field: settings.PreferenceField[bool]{
+			Ref: settings.PreferenceRef{Target: "demo-settings", Window: window, Scope: "memory", Source: "local-example"},
 			ID:  "notifications", Known: true, StoredKnown: true,
 		},
 	}
@@ -78,7 +78,7 @@ func (f *switchFamily) close() {
 			if d != nil {
 				d.stopReply()
 				d.Field.Close()
-				d.pending, d.unacknowledged = status.PreferenceRequest{}, status.PreferenceRequest{}
+				d.pending, d.unacknowledged = settings.PreferenceRequest{}, settings.PreferenceRequest{}
 			}
 		}
 	}
@@ -107,7 +107,7 @@ func renderAutoSaveSwitch(d *switchDemo) {
 				return
 			}
 			d.cancelReply = nil
-			d.pending = status.PreferenceRequest{}
+			d.pending = settings.PreferenceRequest{}
 			if d.Field.Receive(request, d.outcome, galleryText(c.Locale(), "switchMockReceipt"), "") && d.outcome == status.SaveUnknown {
 				// The write applied, but its acknowledgement was lost.
 				d.unacknowledged = request
@@ -119,7 +119,7 @@ func renderAutoSaveSwitch(d *switchDemo) {
 		row = settings.AutoSaveSwitch(&d.Field, settings.AutoSaveSwitchOptions{
 			Title: browserLabel("switchNotifications"), Description: browserLabel("switchAutoDescription"),
 			Card: true,
-			OnSave: func(change status.PreferenceChange) {
+			OnSave: func(change settings.PreferenceChange) {
 				d.pending = change.PreferenceRequest
 				d.due = c.Now().Add(700 * time.Millisecond)
 				d.outcome = status.Confirmed
@@ -133,12 +133,12 @@ func renderAutoSaveSwitch(d *switchDemo) {
 				d.Unknown.Set(false)
 				schedule()
 			},
-			OnCheck: func(request status.PreferenceRequest) {
+			OnCheck: func(request settings.PreferenceRequest) {
 				if request.Request == 0 || request != d.unacknowledged {
 					return
 				}
 				if d.Field.Receive(request, status.Confirmed, galleryText(c.Locale(), "switchMockChecked"), "") {
-					d.unacknowledged = status.PreferenceRequest{}
+					d.unacknowledged = settings.PreferenceRequest{}
 				}
 			},
 		}).Disabled(d.Disabled.Get)

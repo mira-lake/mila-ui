@@ -13,6 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/split"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/shell"
 )
 
 var resizableIDs = []string{"resizable-horizontal", "resizable-vertical", "resizable-percent", "resizable-three", "resizable-nested", "resizable-restore"}
@@ -65,7 +66,8 @@ func newCodeLayoutDemo() codeLayoutDemo {
 		Navigation: ui.NewSignal(float32(280)), Tool: ui.NewSignal(float32(340)),
 		NavigationClosed: ui.NewSignal(false), ToolClosed: ui.NewSignal(false),
 		CardsClosed: ui.NewSignal(false), CompactCards: ui.NewSignal(false),
-		DragCollapse: ui.NewSignal(false), NarrowPane: ui.NewSignal(uint8(split.WorkbenchConversation)), ToolID: ui.NewSignal(0),
+		DragCollapse: ui.NewSignal(false), Maximized: ui.NewSignal(false),
+		NarrowPane: ui.NewSignal(uint8(shell.PaneConversation)), ToolID: ui.NewSignal(0),
 	}
 }
 

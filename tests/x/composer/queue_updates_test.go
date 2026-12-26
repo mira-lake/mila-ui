@@ -8,6 +8,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/composer"
 )
@@ -16,8 +17,8 @@ func TestQueueOverviewResizesWhileOpen(t *testing.T) {
 	var state composer.State
 	t.Cleanup(state.Close)
 	state.EnqueueBlock("alpha", nil, nil)
-	tt := newComposerTester(t, 300, 540, false, func() {
-		withReducedMotion(func() {
+	tt := testkit.NewToolbar(t, 300, 540, false, func() {
+		testkit.WithReducedMotion(func() {
 			composer.Composer(&state, composer.Options{Orchestration: composer.OrchestrationOptions{Enabled: true}})
 		})
 	})
@@ -113,7 +114,7 @@ func TestQueueCheckboxFeedback(t *testing.T) {
 			t.Cleanup(state.Close)
 			state.EnqueueBlock("alpha", nil, nil)
 			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
-			tt := newTester(t, func() {
+			tt := testkit.NewDeferred(t, func() {
 				theme.AdoptAppearance(app)
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Justify(s.End), s.Padding(24)).Children(func() {
 					composer.Composer(&state, composer.Options{Orchestration: composer.OrchestrationOptions{Enabled: true}})
@@ -133,7 +134,7 @@ func TestQueueCheckboxFeedback(t *testing.T) {
 				bg := img.RGBAAt(int(at.X), y)
 				ink := theme.Composite(app.Tokens().Border.Strong, s.RGB(bg.R, bg.G, bg.B))
 				for x := int(r.X) + 4; x < int(r.X)+11; x++ {
-					if composerColorNear(img.RGBAAt(x, y), ink) {
+					if testkit.ColorNear(img.RGBAAt(x, y), ink) {
 						return true
 					}
 				}

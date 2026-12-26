@@ -17,6 +17,7 @@ const (
 	blurOutUpDefaultDuration  = 560 * time.Millisecond
 	blurOutUpDefaultStagger   = 28 * time.Millisecond
 	blurOutUpMaxStaggerSpan   = 240 * time.Millisecond
+	blurMaxSegments           = 64
 	blurOutUpDefaultDistance  = float32(10)
 	blurOutUpDefaultBlurSigma = float32(6)
 )
@@ -236,6 +237,14 @@ func buildBlurPlan(text string, mode BlurOutUpMode, dur, stagger time.Duration) 
 		segCount = ord + 1
 	}
 
+	// Group nearby onsets within the capped stagger window. Even at 120 Hz
+	// several adjacent groups start on the same frame. Never split a cluster.
+	if segCount > blurMaxSegments {
+		for i, ord := range orders {
+			orders[i] = int(int64(ord) * blurMaxSegments / int64(segCount))
+		}
+		segCount = blurMaxSegments
+	}
 	if segCount <= 0 {
 		segCount = 1
 	}
@@ -300,10 +309,10 @@ func blurSegmentEase(elapsed time.Duration, order int, step, dur time.Duration) 
 func BlurOutUp[S ui.StringValue](text S, o BlurOutUpOptions) ui.Element {
 	c := ui.Current()
 	readText, _, initText := readers.String(text)
-	return mountBlurOutUp(c, o, readText, initText, func() ui.Element { return ui.Text(text) })
+	return mountBlurOutUp(c, o, readText, initText)
 }
 
-func mountBlurOutUp(c *ui.Context, o BlurOutUpOptions, readText func() string, initText string, textLeaf func() ui.Element) ui.Element {
+func mountBlurOutUp(c *ui.Context, o BlurOutUpOptions, readText func() string, initText string) ui.Element {
 	dur := blurDuration(o)
 	stagger := blurStagger(o)
 	dist := blurDistance(o)
@@ -322,12 +331,16 @@ func mountBlurOutUp(c *ui.Context, o BlurOutUpOptions, readText func() string, i
 	pendingMount := ui.NewSignal(o.RevealOnMount && !initUnavail && initText != "").OwnedWrite()
 	textSig := ui.NewSignal(initText).OwnedWrite()
 
-	initPlan := buildBlurPlan(initText, o.Mode, dur, stagger)
+	var planMemo *ui.Memo[*blurPlan]
 	var progress *ui.Animated
 	if o.Mode == BlurOutUpWhole {
 		progress = ui.NewAnimated(1, wholeSpec)
 	} else {
-		progress = ui.NewAnimated(1, ui.Animation{Duration: initPlan.totalDur, Ease: ui.Linear})
+		planMemo = ui.NewMemo(func() *blurPlan {
+			pl := buildBlurPlan(textSig.Get(), o.Mode, dur, stagger)
+			return &pl
+		})
+		progress = ui.NewAnimated(1, ui.Animation{Duration: planMemo.Peek().totalDur, Ease: ui.Linear})
 	}
 
 	alive := true
@@ -354,7 +367,6 @@ func mountBlurOutUp(c *ui.Context, o BlurOutUpOptions, readText func() string, i
 		}
 	})
 
-	plan := initPlan
 	host.Children(func() {
 		leafAttrs := []s.Attr{s.MinWidth(0)}
 		if o.SingleLine {
@@ -391,14 +403,9 @@ func mountBlurOutUp(c *ui.Context, o BlurOutUpOptions, readText func() string, i
 					return quantizeBlurSigma(sigma * (1 - p))
 				}),
 			)
-			textLeaf().Style(leafAttrs...)
+			ui.Text(textSig).Style(leafAttrs...)
 			return
 		}
-
-		planMemo := ui.NewMemo(func() *blurPlan {
-			pl := buildBlurPlan(textSig.Get(), o.Mode, dur, stagger)
-			return &pl
-		})
 
 		leafAttrs = append(leafAttrs,
 			ui.LivePose(func() s.Transform {
@@ -448,17 +455,14 @@ func mountBlurOutUp(c *ui.Context, o BlurOutUpOptions, readText func() string, i
 		}).Style(leafAttrs...)
 	})
 
-	startReveal := func(txt string) {
+	startReveal := func() {
 		if o.Mode == BlurOutUpWhole {
 			progress.Jump(0)
 			progress.Animate(1, wholeSpec)
 			return
 		}
-		if plan.text != txt {
-			plan = buildBlurPlan(txt, o.Mode, dur, stagger)
-		}
 		progress.Jump(0)
-		progress.Animate(1, ui.Animation{Duration: plan.totalDur, Ease: ui.Linear})
+		progress.Animate(1, ui.Animation{Duration: planMemo.Peek().totalDur, Ease: ui.Linear})
 	}
 
 	initialized := false
@@ -484,11 +488,14 @@ func mountBlurOutUp(c *ui.Context, o BlurOutUpOptions, readText func() string, i
 			unavailable: reduced.Get() || winHidden.Get() || !winActive.Get() || disabledSig.Get(),
 		}
 	}, func(nextRaw, _ any) {
+		next := nextRaw.(blurWatchSnap)
 		if !initialized {
+			// An async source can first become readable after mount.
 			initialized = true
+			lastText, lastKey = next.text, next.key
+			textSig.Set(lastText)
 			return
 		}
-		next := nextRaw.(blurWatchSnap)
 		curInView := next.inView
 		unavailable := next.unavailable || lastDisabled
 		curText := next.text
@@ -500,7 +507,7 @@ func mountBlurOutUp(c *ui.Context, o BlurOutUpOptions, readText func() string, i
 			textSig.Set(curText)
 			pendingMount.Set(false)
 			if !unavailable && curInView && curText != "" {
-				startReveal(curText)
+				startReveal()
 				return
 			}
 			if !progress.Settled() || progress.Peek() < 1 {
@@ -519,7 +526,7 @@ func mountBlurOutUp(c *ui.Context, o BlurOutUpOptions, readText func() string, i
 			}
 			if curInView {
 				pendingMount.Set(false)
-				startReveal(curText)
+				startReveal()
 				return
 			}
 		}

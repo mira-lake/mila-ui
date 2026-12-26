@@ -11,7 +11,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/card"
+	"github.com/mira-lake/mila-ui/x/toolcall"
 )
 
 // The chart timeline shares the question, command approval and recap readers
@@ -329,7 +329,7 @@ type toolCallStoryDemo struct {
 	decision string // "" pending, "approved", "denied"
 
 	rows     map[string]*sessionRowState
-	groups   map[string]*card.ToolGroupState
+	groups   map[string]*toolcall.GroupState
 	approval commandApprovalReplay
 	question questionReplay
 
@@ -357,7 +357,7 @@ func (d *toolCallStoryDemo) ensureInit() {
 
 func (d *toolCallStoryDemo) resetPlaybackState() {
 	d.rows = make(map[string]*sessionRowState)
-	d.groups = make(map[string]*card.ToolGroupState)
+	d.groups = make(map[string]*toolcall.GroupState)
 	d.approval = commandApprovalReplay{}
 	d.question = questionReplay{}
 	d.answered = false
@@ -392,7 +392,7 @@ func (d *toolCallStoryDemo) skipToEnd() {
 		decision:    "approved",
 	}
 	d.rows = make(map[string]*sessionRowState)
-	d.groups = make(map[string]*card.ToolGroupState)
+	d.groups = make(map[string]*toolcall.GroupState)
 	d.approval = commandApprovalReplay{outcome: "approved"}
 	d.question = questionReplay{noReplay: true}
 }
@@ -704,13 +704,13 @@ func (d *toolCallStoryDemo) row(id string) *sessionRowState {
 	return row
 }
 
-func (d *toolCallStoryDemo) group(id string) *card.ToolGroupState {
+func (d *toolCallStoryDemo) group(id string) *toolcall.GroupState {
 	if d.groups == nil {
-		d.groups = make(map[string]*card.ToolGroupState)
+		d.groups = make(map[string]*toolcall.GroupState)
 	}
 	g := d.groups[id]
 	if g == nil {
-		g = &card.ToolGroupState{}
+		g = &toolcall.GroupState{}
 		d.groups[id] = g
 	}
 	return g

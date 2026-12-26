@@ -51,15 +51,6 @@ func FirstEnabledIndex(catalog OptionCatalog, indices []int) int {
 	return -1
 }
 
-// FirstEnabledID returns the ID of the first enabled option in indices, or ""
-// if none exists.
-func FirstEnabledID(catalog OptionCatalog, indices []int) string {
-	if i := FirstEnabledIndex(catalog, indices); i >= 0 {
-		return catalog.OptionAt(indices[i]).ID
-	}
-	return ""
-}
-
 // IndexByEnabledID returns the position within indices whose option matches id
 // and is enabled, or -1 if absent or disabled.
 func IndexByEnabledID(catalog OptionCatalog, indices []int, id string) int {
@@ -85,13 +76,13 @@ func InitialHighlightID(catalog OptionCatalog, unique []int, selectedID string, 
 	first := ""
 	for _, idx := range unique {
 		opt := catalog.OptionAt(idx)
-		if !q.MatchOption(opt) || opt.Disabled {
+		if opt.Disabled || !q.MatchOption(opt) {
 			continue
 		}
 		if first == "" {
 			first = opt.ID
 		}
-		if selectedID != "" && opt.ID == selectedID {
+		if selectedID == "" || opt.ID == selectedID {
 			return opt.ID
 		}
 	}
@@ -116,10 +107,14 @@ func StepHighlight(catalog OptionCatalog, indices []int, from, delta int) int {
 
 // NavigateHighlight applies action to the active position within indices,
 // skipping disabled options. pageSize controls the stride for NavPageDown and
-// NavPageUp (clamped to at least 1).
+// NavPageUp (clamped to at least 1). An out-of-range position starts
+// navigation without a current highlight.
 func NavigateHighlight(catalog OptionCatalog, indices []int, from int, action NavAction, pageSize int) int {
 	if catalog == nil || len(indices) == 0 {
 		return -1
+	}
+	if from >= len(indices) {
+		from = -1
 	}
 	if pageSize < 1 {
 		pageSize = 1
@@ -142,7 +137,7 @@ func NavigateHighlight(catalog OptionCatalog, indices []int, from int, action Na
 		if from < 0 {
 			return FirstEnabledIndex(catalog, indices)
 		}
-		target := min(len(indices)-1, from+pageSize)
+		target := from + min(pageSize, len(indices)-1-from)
 		for i := target; i > from; i-- {
 			if !catalog.OptionAt(indices[i]).Disabled {
 				return i

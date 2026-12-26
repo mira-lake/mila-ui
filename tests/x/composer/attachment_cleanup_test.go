@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
 
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/x/composer"
@@ -131,7 +132,7 @@ func TestSnippetCleanupBeforeAnchorInsertion(t *testing.T) {
 		t.Run(action, func(t *testing.T) {
 			s := composer.NewState()
 			t.Cleanup(s.Close)
-			tt := newTester(t, func() {
+			tt := testkit.NewDeferred(t, func() {
 				composer.Composer(s, composer.Options{
 					Attachments: composer.AttachmentOptions{Enabled: prop.True, InlineAnchors: prop.True},
 				})
@@ -166,7 +167,7 @@ func TestClearAttachmentsClearsOwnedAndSuppliedFiles(t *testing.T) {
 	files := dropzone.NewState()
 	t.Cleanup(s.Close)
 	t.Cleanup(files.Close)
-	tt := newTester(t, func() {
+	tt := testkit.NewDeferred(t, func() {
 		composer.Composer(s, composer.Options{
 			Attachments: composer.AttachmentOptions{Enabled: prop.True, InlineAnchors: prop.True},
 		})

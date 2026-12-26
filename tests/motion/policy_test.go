@@ -2,9 +2,11 @@ package motion_test
 
 import (
 	"math"
+	"runtime"
 	"testing"
 	"time"
 	"unsafe"
+	"weak"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -376,5 +378,21 @@ func TestWindowPolicyLateAdoptAndProviderRemount(t *testing.T) {
 	h.Close()
 	if got := motion.ActiveScopeCount(); got != 0 {
 		t.Fatalf("ActiveScopeCount() after close = %d, want 0", got)
+	}
+}
+
+func TestSupersededPolicySourceReleased(t *testing.T) {
+	var old weak.Pointer[ui.Signal[motion.Policy]]
+	h := testkit.New(t, func() {
+		p := ui.NewSignal(motion.Policy{MaxFPS: 30})
+		old = weak.Make(p)
+		motion.Adopt(p)
+		motion.Adopt(motion.Policy{MaxFPS: 60})
+		ui.Text("policy")
+	})
+	h.Frame()
+	runtime.GC()
+	if old.Value() != nil {
+		t.Error("superseded policy source still retained")
 	}
 }

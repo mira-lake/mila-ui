@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/composer"
 )
@@ -114,7 +115,7 @@ func TestLeadingCommandHighlightAndHintSources(t *testing.T) {
 		img := tt.Image()
 		for y := int(r.Y); y < int(r.Y+r.H); y++ {
 			for x := int(r.X); x < int(r.X+r.W); x++ {
-				if composerColorNear(img.RGBAAt(x, y), commandInk) {
+				if testkit.ColorNear(img.RGBAAt(x, y), commandInk) {
 					return true
 				}
 			}

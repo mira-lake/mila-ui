@@ -8,7 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/prop"
-	"github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/ui/statusbar"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/machineview"
 )
@@ -25,10 +25,10 @@ func sampleMachines() []machineview.Machine {
 					Name:   "Coordinator",
 					Role:   "Scheduler",
 					Uptime: "100%",
-					Segments: []status.BarSegment{
-						{ID: "t1", Label: "10:00", Status: status.BarOperational},
-						{ID: "t2", Label: "10:10", Status: status.BarOperational},
-						{ID: "t3", Label: "10:20", Status: status.BarOperational},
+					Segments: []statusbar.Segment{
+						{ID: "t1", Label: "10:00", Status: statusbar.Operational},
+						{ID: "t2", Label: "10:10", Status: statusbar.Operational},
+						{ID: "t3", Label: "10:20", Status: statusbar.Operational},
 					},
 				},
 				{
@@ -36,10 +36,10 @@ func sampleMachines() []machineview.Machine {
 					Name:   "Terminal Pool",
 					Role:   "Runtime",
 					Uptime: "96.4%",
-					Segments: []status.BarSegment{
-						{ID: "t1", Label: "10:00", Status: status.BarOperational},
-						{ID: "t2", Label: "10:10", Status: status.BarOutage, Description: "Socket reset"},
-						{ID: "t3", Label: "10:20", Status: status.BarDegraded, Description: "Slow attach"},
+					Segments: []statusbar.Segment{
+						{ID: "t1", Label: "10:00", Status: statusbar.Operational},
+						{ID: "t2", Label: "10:10", Status: statusbar.Outage, Description: "Socket reset"},
+						{ID: "t3", Label: "10:20", Status: statusbar.Degraded, Description: "Slow attach"},
 					},
 				},
 			},
@@ -54,10 +54,10 @@ func sampleMachines() []machineview.Machine {
 					Name:   "Worker Gateway",
 					Role:   "Ingress",
 					Uptime: "100%",
-					Segments: []status.BarSegment{
-						{ID: "t1", Label: "10:00", Status: status.BarOperational},
-						{ID: "t2", Label: "10:10", Status: status.BarOperational},
-						{ID: "t3", Label: "10:20", Status: status.BarOperational},
+					Segments: []statusbar.Segment{
+						{ID: "t1", Label: "10:00", Status: statusbar.Operational},
+						{ID: "t2", Label: "10:10", Status: statusbar.Operational},
+						{ID: "t3", Label: "10:20", Status: statusbar.Operational},
 					},
 				},
 			},
@@ -81,16 +81,16 @@ func TestRollupWorstSeverityAndAlignment(t *testing.T) {
 	if !rollup.Aligned || len(rollup.Segments) != 3 {
 		t.Fatalf("expected 3 aligned rollup segments, got aligned=%v len=%d", rollup.Aligned, len(rollup.Segments))
 	}
-	if rollup.Segments[0].Status != status.BarOperational {
+	if rollup.Segments[0].Status != statusbar.Operational {
 		t.Fatalf("slot 0 expected operational, got %q", rollup.Segments[0].Status)
 	}
-	if rollup.Segments[1].Status != status.BarOutage {
+	if rollup.Segments[1].Status != statusbar.Outage {
 		t.Fatalf("slot 1 expected outage to override operational, got %q", rollup.Segments[1].Status)
 	}
 	if !strings.Contains(rollup.Segments[1].Description, "Terminal Pool") || !strings.Contains(rollup.Segments[1].Description, "Socket reset") {
 		t.Fatalf("slot 1 rollup description missing affected service attribution: %q", rollup.Segments[1].Description)
 	}
-	if rollup.Segments[2].Status != status.BarDegraded {
+	if rollup.Segments[2].Status != statusbar.Degraded {
 		t.Fatalf("slot 2 expected degraded, got %q", rollup.Segments[2].Status)
 	}
 
@@ -99,12 +99,12 @@ func TestRollupWorstSeverityAndAlignment(t *testing.T) {
 		ID:   "node-u",
 		Name: "Node U",
 		Services: []machineview.Service{
-			{ID: "a", Name: "Svc A", Segments: []status.BarSegment{{ID: "t1", Label: "10:00", Status: status.BarOperational}}},
-			{ID: "b", Name: "Svc B", Segments: []status.BarSegment{{ID: "t1", Label: "10:00", Status: status.BarUnknown}}},
+			{ID: "a", Name: "Svc A", Segments: []statusbar.Segment{{ID: "t1", Label: "10:00", Status: statusbar.Operational}}},
+			{ID: "b", Name: "Svc B", Segments: []statusbar.Segment{{ID: "t1", Label: "10:00", Status: statusbar.Unknown}}},
 		},
 	}
 	uRollup := machineview.RollupMachine(unknownMachine, nil)
-	if !uRollup.Aligned || len(uRollup.Segments) != 1 || uRollup.Segments[0].Status != status.BarUnknown {
+	if !uRollup.Aligned || len(uRollup.Segments) != 1 || uRollup.Segments[0].Status != statusbar.Unknown {
 		t.Fatalf("expected unknown to bubble above operational, got %+v", uRollup)
 	}
 
@@ -113,8 +113,8 @@ func TestRollupWorstSeverityAndAlignment(t *testing.T) {
 		ID:   "node-mis",
 		Name: "Node Misaligned",
 		Services: []machineview.Service{
-			{ID: "a", Name: "Svc A", Segments: []status.BarSegment{{ID: "t1", Label: "10:00", Status: status.BarOperational}}},
-			{ID: "b", Name: "Svc B", Segments: []status.BarSegment{{ID: "t1", Label: "10:00", Status: status.BarOperational}, {ID: "t2", Label: "10:10", Status: status.BarOutage}}},
+			{ID: "a", Name: "Svc A", Segments: []statusbar.Segment{{ID: "t1", Label: "10:00", Status: statusbar.Operational}}},
+			{ID: "b", Name: "Svc B", Segments: []statusbar.Segment{{ID: "t1", Label: "10:00", Status: statusbar.Operational}, {ID: "t2", Label: "10:10", Status: statusbar.Outage}}},
 		},
 	}
 	if res := machineview.RollupMachine(unaligned, nil); res.Aligned {
@@ -122,8 +122,8 @@ func TestRollupWorstSeverityAndAlignment(t *testing.T) {
 	}
 
 	// Host-supplied SummarySegments take precedence even if services are unaligned.
-	unaligned.SummarySegments = []status.BarSegment{{ID: "custom", Label: "Now", Status: status.BarMaintenance}}
-	if res := machineview.RollupMachine(unaligned, nil); !res.Aligned || len(res.Segments) != 1 || res.Segments[0].Status != status.BarMaintenance {
+	unaligned.SummarySegments = []statusbar.Segment{{ID: "custom", Label: "Now", Status: statusbar.Maintenance}}
+	if res := machineview.RollupMachine(unaligned, nil); !res.Aligned || len(res.Segments) != 1 || res.Segments[0].Status != statusbar.Maintenance {
 		t.Fatalf("expected host SummarySegments override, got %+v", res)
 	}
 }
@@ -133,11 +133,11 @@ func TestRollupTopThreeStableSeverityOrdering(t *testing.T) {
 		ID:   "node-many",
 		Name: "Node Many",
 		Services: []machineview.Service{
-			{ID: "s1", Name: "Deg First", Segments: []status.BarSegment{{ID: "t1", Label: "10:00", Status: status.BarDegraded}}},
-			{ID: "s2", Name: "Out First", Segments: []status.BarSegment{{ID: "t1", Label: "10:00", Status: status.BarOutage}}},
-			{ID: "s3", Name: "Maint", Segments: []status.BarSegment{{ID: "t1", Label: "10:00", Status: status.BarMaintenance}}},
-			{ID: "s4", Name: "Out Second", Segments: []status.BarSegment{{ID: "t1", Label: "10:00", Status: status.BarOutage}}},
-			{ID: "s5", Name: "Deg Second", Segments: []status.BarSegment{{ID: "t1", Label: "10:00", Status: status.BarDegraded}}},
+			{ID: "s1", Name: "Deg First", Segments: []statusbar.Segment{{ID: "t1", Label: "10:00", Status: statusbar.Degraded}}},
+			{ID: "s2", Name: "Out First", Segments: []statusbar.Segment{{ID: "t1", Label: "10:00", Status: statusbar.Outage}}},
+			{ID: "s3", Name: "Maint", Segments: []statusbar.Segment{{ID: "t1", Label: "10:00", Status: statusbar.Maintenance}}},
+			{ID: "s4", Name: "Out Second", Segments: []statusbar.Segment{{ID: "t1", Label: "10:00", Status: statusbar.Outage}}},
+			{ID: "s5", Name: "Deg Second", Segments: []statusbar.Segment{{ID: "t1", Label: "10:00", Status: statusbar.Degraded}}},
 		},
 	}
 	var res machineview.RollupResult
@@ -168,12 +168,12 @@ func TestMachineViewRowKeyCollisionAndRollupCacheBoundary(t *testing.T) {
 	// literal fallback-looking IDs ("machine#0"), and empty IDs must all render
 	// as distinct machine groups without overwriting entries.
 	machines := []machineview.Machine{
-		{ID: "", Name: "Empty At Zero", Services: []machineview.Service{{ID: "s", Name: "Svc Zero", Segments: []status.BarSegment{{ID: "t1", Label: "10:00", Status: status.BarOperational}}}}},
-		{ID: "machine#0", Name: "Literal Fallback ID", Services: []machineview.Service{{ID: "s", Name: "Svc Literal", Segments: []status.BarSegment{{ID: "t1", Label: "10:00", Status: status.BarOperational}}}}},
-		{ID: "x", Name: "First X", Services: []machineview.Service{{ID: "s", Name: "Svc First X", Segments: []status.BarSegment{{ID: "t1", Label: "10:00", Status: status.BarOperational}}}}},
-		{ID: "x", Name: "Second X", Services: []machineview.Service{{ID: "s", Name: "Svc Second X", Segments: []status.BarSegment{{ID: "t1", Label: "10:00", Status: status.BarOperational}}}}},
-		{ID: "x\x001", Name: "Nul Ordinal X", Services: []machineview.Service{{ID: "s", Name: "Svc Nul X", Segments: []status.BarSegment{{ID: "t1", Label: "10:00", Status: status.BarOperational}}}}},
-		{ID: "bad\n{ctrl}", Name: "Control Bytes", Services: []machineview.Service{{ID: "s", Name: "Svc Ctrl", Segments: []status.BarSegment{{ID: "t1", Label: "10:00", Status: status.BarOperational}}}}},
+		{ID: "", Name: "Empty At Zero", Services: []machineview.Service{{ID: "s", Name: "Svc Zero", Segments: []statusbar.Segment{{ID: "t1", Label: "10:00", Status: statusbar.Operational}}}}},
+		{ID: "machine#0", Name: "Literal Fallback ID", Services: []machineview.Service{{ID: "s", Name: "Svc Literal", Segments: []statusbar.Segment{{ID: "t1", Label: "10:00", Status: statusbar.Operational}}}}},
+		{ID: "x", Name: "First X", Services: []machineview.Service{{ID: "s", Name: "Svc First X", Segments: []statusbar.Segment{{ID: "t1", Label: "10:00", Status: statusbar.Operational}}}}},
+		{ID: "x", Name: "Second X", Services: []machineview.Service{{ID: "s", Name: "Svc Second X", Segments: []statusbar.Segment{{ID: "t1", Label: "10:00", Status: statusbar.Operational}}}}},
+		{ID: "x\x001", Name: "Nul Ordinal X", Services: []machineview.Service{{ID: "s", Name: "Svc Nul X", Segments: []statusbar.Segment{{ID: "t1", Label: "10:00", Status: statusbar.Operational}}}}},
+		{ID: "bad\n{ctrl}", Name: "Control Bytes", Services: []machineview.Service{{ID: "s", Name: "Svc Ctrl", Segments: []statusbar.Segment{{ID: "t1", Label: "10:00", Status: statusbar.Operational}}}}},
 	}
 	var state machineview.State
 	h := testkit.New(t, func() {
@@ -208,7 +208,7 @@ func TestMachineViewRowKeyCollisionAndRollupCacheBoundary(t *testing.T) {
 		Services: []machineview.Service{{
 			ID:       "a\x00b",
 			Name:     "c",
-			Segments: []status.BarSegment{{ID: "t1", Label: "10:00", Status: status.BarOutage, Description: "Down"}},
+			Segments: []statusbar.Segment{{ID: "t1", Label: "10:00", Status: statusbar.Outage, Description: "Down"}},
 		}},
 	}}, nil)
 	var bState machineview.State
@@ -233,7 +233,7 @@ func TestMachineViewRowKeyCollisionAndRollupCacheBoundary(t *testing.T) {
 		Services: []machineview.Service{{
 			ID:       "a",
 			Name:     "b\x00c",
-			Segments: []status.BarSegment{{ID: "t1", Label: "10:00", Status: status.BarOutage, Description: "Down"}},
+			Segments: []statusbar.Segment{{ID: "t1", Label: "10:00", Status: statusbar.Outage, Description: "Down"}},
 		}},
 	}})
 	hb.Frame()
@@ -266,7 +266,7 @@ func TestMachineViewCollapseRollupAndSharedLegend(t *testing.T) {
 	// Pin Outage on the shared top legend.
 	h.MustClick("Outage 1")
 	h.Frame()
-	if state.Inspection().Pinned() != status.BarOutage {
+	if state.Inspection().Pinned() != statusbar.Outage {
 		t.Fatalf("expected shared inspection pinned to Outage, got %q", state.Inspection().Pinned())
 	}
 
@@ -297,8 +297,8 @@ func TestMachineViewCollapseRollupAndSharedLegend(t *testing.T) {
 
 func TestCollapsedMachineUsesCurrentSummaryOverride(t *testing.T) {
 	machines := sampleMachines()[:1]
-	machines[0].SummarySegments = []status.BarSegment{
-		{ID: "t3", Label: "10:20", Status: status.BarMaintenance, Description: "Planned maintenance"},
+	machines[0].SummarySegments = []statusbar.Segment{
+		{ID: "t3", Label: "10:20", Status: statusbar.Maintenance, Description: "Planned maintenance"},
 	}
 	machinesSig := ui.NewSignalFunc(machines, nil)
 	var state machineview.State
@@ -325,12 +325,12 @@ func TestCollapsedMachineUsesCurrentSummaryOverride(t *testing.T) {
 	checkDetail("Planned maintenance")
 
 	machines[0].Services[0].Segments[2].Description = "Unrelated history"
-	machines[0].Services[0].Segments[2].Status = status.BarOutage
+	machines[0].Services[0].Segments[2].Status = statusbar.Outage
 	machinesSig.Notify()
 	checkDetail("Planned maintenance")
 
 	machines[0].SummarySegments[0].Description = "Service restored"
-	machines[0].SummarySegments[0].Status = status.BarOperational
+	machines[0].SummarySegments[0].Status = statusbar.Operational
 	machinesSig.Notify()
 	checkDetail("Service restored")
 }
@@ -365,30 +365,30 @@ func TestMachineViewEmptyFlatAndOLEDAppearances(t *testing.T) {
 
 func TestSummarizeEmptyMachineAndCustomSeverityBases(t *testing.T) {
 	// 1. Empty-service machine alone and mixed with a healthy machine must report
-	// WorstStatus=BarUnknown (never healthy BarOperational).
+	// WorstStatus=statusbar.Unknown (never healthy statusbar.Operational).
 	emptyOnly := []machineview.Machine{{ID: "empty-1", Name: "Empty Node"}}
 	sumEmpty := machineview.Summarize(emptyOnly, nil)
-	if sumEmpty.TotalMachines != 1 || sumEmpty.HealthyMachines != 0 || sumEmpty.AffectedMachines != 1 || sumEmpty.WorstStatus != status.BarUnknown {
+	if sumEmpty.TotalMachines != 1 || sumEmpty.HealthyMachines != 0 || sumEmpty.AffectedMachines != 1 || sumEmpty.WorstStatus != statusbar.Unknown {
 		t.Fatalf("empty-only summary mismatch: %+v", sumEmpty)
 	}
 
 	healthy := sampleMachines()[1]
 	mixed := []machineview.Machine{healthy, {ID: "empty-2", Name: "Unconfigured Node"}}
 	sumMixed := machineview.Summarize(mixed, nil)
-	if sumMixed.TotalMachines != 2 || sumMixed.HealthyMachines != 1 || sumMixed.AffectedMachines != 1 || sumMixed.WorstStatus != status.BarUnknown {
-		t.Fatalf("healthy+empty summary should report WorstStatus=BarUnknown, got %+v", sumMixed)
+	if sumMixed.TotalMachines != 2 || sumMixed.HealthyMachines != 1 || sumMixed.AffectedMachines != 1 || sumMixed.WorstStatus != statusbar.Unknown {
+		t.Fatalf("healthy+empty summary should report WorstStatus=statusbar.Unknown, got %+v", sumMixed)
 	}
 
-	// 2. Non-zero custom severity bases without explicit BarUnknown must still treat
-	// fallback BarUnknown as worse than healthy and less severe than higher-severity faults.
-	customSets := [][]status.BarStatus{
+	// 2. Non-zero custom severity bases without explicit statusbar.Unknown must still treat
+	// fallback statusbar.Unknown as worse than healthy and less severe than higher-severity faults.
+	customSets := [][]statusbar.Status{
 		{
-			{ID: "ok", Label: "OK", Tone: status.BarToneSuccess, Severity: 100},
-			{ID: "fail", Label: "Fail", Tone: status.BarToneDanger, Severity: 200},
+			{ID: "ok", Label: "OK", Tone: statusbar.ToneSuccess, Severity: 100},
+			{ID: "fail", Label: "Fail", Tone: statusbar.ToneDanger, Severity: 200},
 		},
 		{
-			{ID: "ok", Label: "OK", Tone: status.BarToneSuccess, Severity: 100},
-			{ID: "fail", Label: "Fail", Tone: status.BarToneDanger, Severity: 101},
+			{ID: "ok", Label: "OK", Tone: statusbar.ToneSuccess, Severity: 100},
+			{ID: "fail", Label: "Fail", Tone: statusbar.ToneDanger, Severity: 101},
 		},
 	}
 	for idx, custom := range customSets {
@@ -398,39 +398,39 @@ func TestSummarizeEmptyMachineAndCustomSeverityBases(t *testing.T) {
 			Services: []machineview.Service{{
 				ID:       "s1",
 				Name:     "Svc 1",
-				Segments: []status.BarSegment{{ID: "t1", Label: "Now", Status: "ok"}},
+				Segments: []statusbar.Segment{{ID: "t1", Label: "Now", Status: "ok"}},
 			}},
 		}
 		mUnknown := machineview.Machine{
 			ID:   "m-unk",
 			Name: "Unknown Custom",
 			Services: []machineview.Service{
-				{ID: "s1", Name: "Svc 1", Segments: []status.BarSegment{{ID: "t1", Label: "Now", Status: "ok"}}},
-				{ID: "s2", Name: "Svc 2", Segments: []status.BarSegment{{ID: "t1", Label: "Now", Status: status.BarUnknown}}},
+				{ID: "s1", Name: "Svc 1", Segments: []statusbar.Segment{{ID: "t1", Label: "Now", Status: "ok"}}},
+				{ID: "s2", Name: "Svc 2", Segments: []statusbar.Segment{{ID: "t1", Label: "Now", Status: statusbar.Unknown}}},
 			},
 		}
 		mFail := machineview.Machine{
 			ID:   "m-fail",
 			Name: "Fail Custom",
 			Services: []machineview.Service{
-				{ID: "s1", Name: "Svc 1", Segments: []status.BarSegment{{ID: "t1", Label: "Now", Status: status.BarUnknown}}},
-				{ID: "s2", Name: "Svc 2", Segments: []status.BarSegment{{ID: "t1", Label: "Now", Status: "fail"}}},
+				{ID: "s1", Name: "Svc 1", Segments: []statusbar.Segment{{ID: "t1", Label: "Now", Status: statusbar.Unknown}}},
+				{ID: "s2", Name: "Svc 2", Segments: []statusbar.Segment{{ID: "t1", Label: "Now", Status: "fail"}}},
 			},
 		}
 
 		rUnk := machineview.RollupMachine(mUnknown, custom)
-		if !rUnk.Aligned || len(rUnk.Segments) != 1 || rUnk.Segments[0].Status != status.BarUnknown {
-			t.Fatalf("case %d: expected BarUnknown to bubble above ok(100), got %+v", idx, rUnk)
+		if !rUnk.Aligned || len(rUnk.Segments) != 1 || rUnk.Segments[0].Status != statusbar.Unknown {
+			t.Fatalf("case %d: expected statusbar.Unknown to bubble above ok(100), got %+v", idx, rUnk)
 		}
 		rFail := machineview.RollupMachine(mFail, custom)
 		if !rFail.Aligned || len(rFail.Segments) != 1 || rFail.Segments[0].Status != "fail" {
-			t.Fatalf("case %d: expected fail to override fallback BarUnknown, got %+v", idx, rFail)
+			t.Fatalf("case %d: expected fail to override fallback statusbar.Unknown, got %+v", idx, rFail)
 		}
 
 		fleet := []machineview.Machine{mHealthy, mUnknown}
 		sum := machineview.Summarize(fleet, custom)
-		if sum.HealthyMachines != 1 || sum.AffectedMachines != 1 || sum.WorstStatus != status.BarUnknown {
-			t.Fatalf("case %d: Summarize with ok(100)+BarUnknown mismatch: %+v", idx, sum)
+		if sum.HealthyMachines != 1 || sum.AffectedMachines != 1 || sum.WorstStatus != statusbar.Unknown {
+			t.Fatalf("case %d: Summarize with ok(100)+statusbar.Unknown mismatch: %+v", idx, sum)
 		}
 
 		var st machineview.State
@@ -439,7 +439,7 @@ func TestSummarizeEmptyMachineAndCustomSeverityBases(t *testing.T) {
 			t.Fatalf("case %d: CollapseHealthy should collapse all-ok machine", idx)
 		}
 		if !st.Expanded("m-unk", true) {
-			t.Fatalf("case %d: CollapseHealthy should keep machine with BarUnknown expanded", idx)
+			t.Fatalf("case %d: CollapseHealthy should keep machine with statusbar.Unknown expanded", idx)
 		}
 	}
 }
@@ -504,10 +504,10 @@ func TestMachineViewBidirectionalFocusTransferAndStableServiceKeys(t *testing.T)
 	prepended := machineview.Service{
 		ID:   "cache",
 		Name: "Cache Pool",
-		Segments: []status.BarSegment{
-			{ID: "t1", Label: "10:00", Status: status.BarOperational},
-			{ID: "t2", Label: "10:10", Status: status.BarMaintenance, Description: "Cache warmup"},
-			{ID: "t3", Label: "10:20", Status: status.BarOperational},
+		Segments: []statusbar.Segment{
+			{ID: "t1", Label: "10:00", Status: statusbar.Operational},
+			{ID: "t2", Label: "10:10", Status: statusbar.Maintenance, Description: "Cache warmup"},
+			{ID: "t3", Label: "10:20", Status: statusbar.Operational},
 		},
 	}
 	machines[0].Services = append([]machineview.Service{prepended}, machines[0].Services...)
@@ -555,8 +555,8 @@ func TestMachineViewSiblingEscapeIsolationAndHostPassthrough(t *testing.T) {
 	h.Frame()
 
 	// Pin Outage in both sibling fleets independently.
-	stateA.Inspection().SetPinned(status.BarOutage)
-	stateB.Inspection().SetPinned(status.BarOutage)
+	stateA.Inspection().SetPinned(statusbar.Outage)
+	stateB.Inspection().SetPinned(statusbar.Outage)
 	h.Frame()
 
 	// Focus inside Fleet A's disclosure trigger (first disclosure in tree).
@@ -577,7 +577,7 @@ func TestMachineViewSiblingEscapeIsolationAndHostPassthrough(t *testing.T) {
 	if stateA.Inspection().Pinned() != "" {
 		t.Fatalf("expected 1st Escape to clear Fleet A pin, got %q", stateA.Inspection().Pinned())
 	}
-	if stateB.Inspection().Pinned() != status.BarOutage {
+	if stateB.Inspection().Pinned() != statusbar.Outage {
 		t.Fatalf("Escape in Fleet A must not clear sibling Fleet B pin, got %q", stateB.Inspection().Pinned())
 	}
 	if hostEscapes != 0 {
@@ -590,7 +590,7 @@ func TestMachineViewSiblingEscapeIsolationAndHostPassthrough(t *testing.T) {
 	if hostEscapes != 1 {
 		t.Fatalf("2nd Escape should reach host container, got hostEscapes=%d", hostEscapes)
 	}
-	if stateB.Inspection().Pinned() != status.BarOutage {
+	if stateB.Inspection().Pinned() != statusbar.Outage {
 		t.Fatalf("2nd Escape in Fleet A must still preserve sibling Fleet B pin, got %q", stateB.Inspection().Pinned())
 	}
 }

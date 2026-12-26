@@ -8,8 +8,9 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
+	"github.com/mira-lake/mila-ui/ui/meter"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"github.com/mira-lake/mila-ui/x/meter"
+	"github.com/mira-lake/mila-ui/x/contextmeter"
 )
 
 var usageMeterIDs = []string{"usage-basic", "usage-segmented", "usage-compact", "usage-near-limit", "usage-over-limit", "usage-unknown", "context-usage", "capacity-bar", "reading-rows", "cycle-readings", "capacity-bar-slim", "reading-rows-slim", "cycle-readings-slim", "capacity-projection", "reading-reset", "reading-stacked", "bar-strip"}
@@ -121,7 +122,7 @@ const usageContextBuffer = 28000.0
 
 // Each snapshot supplies an exact breakdown whose categories sum to Used and
 // whose Used + Remaining + Buffer equals Window.
-func usageContext(d *usageDemo, locale string) meter.ContextSnapshot {
+func usageContext(d *usageDemo, locale string) contextmeter.ContextSnapshot {
 	d.init()
 	const window = 500000.0
 	values := []float64{16000, 8000, 276000, 10000, 8000, 1200, 800}
@@ -134,12 +135,12 @@ func usageContext(d *usageDemo, locale string) meter.ContextSnapshot {
 		at = "2025-01-01 09:15 UTC"
 		snapshotID = "context-breakdown-2"
 	}
-	amount := func(value float64) meter.ContextAmount {
-		return meter.ContextAmount{Known: true, Amount: value, Text: usageSampleNumber(value)}
+	amount := func(value float64) contextmeter.ContextAmount {
+		return contextmeter.ContextAmount{Known: true, Amount: value, Text: usageSampleNumber(value)}
 	}
-	buffer := meter.ContextAmount{Known: true, Amount: usageContextBuffer, Text: usageSampleNumber(usageContextBuffer)}
-	v := meter.ContextSnapshot{
-		Ref:   meter.ContextRef{Program: "editor", Session: "workspace", Snapshot: snapshotID, Request: snapshotID},
+	buffer := contextmeter.ContextAmount{Known: true, Amount: usageContextBuffer, Text: usageSampleNumber(usageContextBuffer)}
+	v := contextmeter.ContextSnapshot{
+		Ref:   contextmeter.ContextRef{Program: "editor", Session: "workspace", Snapshot: snapshotID, Request: snapshotID},
 		Scope: "Editor", Basis: usageCopy(locale, "Observed"), At: at,
 		SourceLabel: usageCopy(locale, "NativeSource"),
 		Used:        amount(used), Window: amount(window), Remaining: amount(window - used - usageContextBuffer),
@@ -149,7 +150,7 @@ func usageContext(d *usageDemo, locale string) meter.ContextSnapshot {
 	ids := []string{"tools", "instructions", "messages", "skills", "files", "environment", "other"}
 	names := []string{"ContextTools", "ContextInstructions", "ContextMessages", "ContextSkills", "ContextFiles", "ContextEnvironment", "ContextOther"}
 	for i, value := range values {
-		v.Categories = append(v.Categories, meter.ContextCategory{ID: ids[i], Name: usageCopy(locale, names[i]), Value: amount(value)})
+		v.Categories = append(v.Categories, contextmeter.ContextCategory{ID: ids[i], Name: usageCopy(locale, names[i]), Value: amount(value)})
 	}
 	v.Used.Known, v.Remaining.Known = !d.Unknown.Get(), !d.Unknown.Get()
 	return v
@@ -216,7 +217,7 @@ func renderUsageMeterAtWidth(index int, d *usageDemo, availW float32) {
 		case index >= 7:
 			renderCapacityReading(index, d, root.Size(), availW)
 		case index == 6:
-			meter.ContextUsage(func() meter.ContextSnapshot {
+			contextmeter.ContextUsage(func() contextmeter.ContextSnapshot {
 				return usageContext(d, c.Locale())
 			}, d.Expanded).Style(style.FontFeatures("tnum"))
 		default:

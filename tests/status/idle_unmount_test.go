@@ -29,8 +29,6 @@ func TestStatusZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 					}).Key("marker-idle")
 
 					statusui.SaveFeedback(saveState.Get, message).Key("save-feedback-idle")
-
-					statusui.LocalFeedback(message, statusui.LocalFeedbackOptions{}).Key("local-feedback-idle")
 				})
 			})
 		})

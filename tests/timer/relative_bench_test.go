@@ -1,9 +1,11 @@
 package timer_test
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/timer"
@@ -58,6 +60,34 @@ func BenchmarkRelativeTimeWarmFrame(b *testing.B) {
 			tt.Frame()
 			b.ReportAllocs()
 			for b.Loop() {
+				tt.Frame()
+			}
+		})
+	}
+}
+
+// BenchmarkRelativeTimeClockTick measures shared observation-clock ticks when
+// the displayed relative bucket does not change.
+func BenchmarkRelativeTimeClockTick(b *testing.B) {
+	for _, count := range []int{1, 64} {
+		b.Run(fmt.Sprintf("Count=%d", count), func(b *testing.B) {
+			event := time.Date(2032, 6, 18, 9, 0, 0, 0, time.UTC)
+			nowSig := ui.NewSignalFunc(event.Add(3*time.Hour), nil)
+			tt := testkit.New(b, func() {
+				ui.Column().Children(func() {
+					for range count {
+						timer.RelativeTime(constTime(event), nowSig.Get, timer.RelativeTimeOptions{
+							Label: prop.Str("Updated"),
+						})
+					}
+				})
+			}, testkit.WithSize(340, 240), testkit.WithReduceMotion(true))
+			tt.SetLocale("en")
+			tt.Frame()
+			step := time.Millisecond
+			b.ReportAllocs()
+			for b.Loop() {
+				nowSig.Set(nowSig.Peek().Add(step))
 				tt.Frame()
 			}
 		})

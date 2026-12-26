@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -79,7 +80,7 @@ func mountTaskChecklist(src readers.List[TaskChecklistItem], o TaskChecklistOpti
 		counts := make(map[string]int, len(items))
 		done := 0
 		for i, it := range items {
-			keys[i] = itemKey(counts, it.ID)
+			keys[i] = keyutil.OccurrenceKey(counts, it.ID)
 			byKey[keys[i]] = it
 			if it.State == statuspkg.Done {
 				done++
@@ -220,7 +221,7 @@ func mountChecklistItems(
 							s.MinWidth(0),
 							s.Grow(1),
 							s.Dynamic(func() s.Attr {
-								return taskTitleStyle(tokens.Get(), readItem.Get().State)
+								return paintutil.TaskTitleStyle(tokens.Get(), uint8(readItem.Get().State))
 							}),
 						).AccessHidden(true)
 					})

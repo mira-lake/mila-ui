@@ -12,8 +12,8 @@ func elapsedSeconds(elapsed time.Duration) int64 {
 	return int64(elapsed / time.Second)
 }
 
-// appendElapsed appends a "M:SS" elapsed-time reading to dst without allocating.
-// Negative durations clamp to "0:00".
+// appendElapsed appends a "M:SS" elapsed-time reading to dst.
+// It allocates only if dst lacks capacity. Negative durations clamp to "0:00".
 func appendElapsed(dst []byte, elapsed time.Duration) []byte {
 	secs := elapsedSeconds(elapsed)
 	mins := secs / 60

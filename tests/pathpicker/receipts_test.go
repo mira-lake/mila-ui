@@ -89,6 +89,11 @@ func TestCreateResultsStayWithRequestingPicker(t *testing.T) {
 	if a.ApplyCreateResult(resultB) {
 		t.Fatal("picker A accepted picker B's create result")
 	}
+	bad := resultA
+	bad.Entry = &pathpicker.Entry{Name: "archive", Path: "/other/archive"}
+	if a.ApplyCreateResult(bad) {
+		t.Fatal("accepted unrelated entry path")
+	}
 	if !a.ApplyCreateResult(resultA) || !b.ApplyCreateResult(resultB) {
 		t.Fatal("a picker rejected its own create result")
 	}
@@ -457,5 +462,30 @@ func TestRefreshAndRetryPreserveAutoRevealedHidden(t *testing.T) {
 				t.Fatalf("retry triggered duplicate load or dropped .env: loads=%+v", loads)
 			}
 		})
+	}
+}
+
+func TestMissingDirectoryDotQuery(t *testing.T) {
+	state := pathpicker.NewState("~/workspaces")
+	defer state.Close()
+	fs := newFakeFS()
+	var confirmed bool
+	tt := newEnTester(t, func() {
+		pathpicker.Browser(state, pathpicker.Options{
+			CreatePolicy:    pathpicker.CreateAuto,
+			OnLoadDirectory: fs.load(state),
+			OnConfirm:       func(pathpicker.ConfirmEvent) { confirmed = true },
+		})
+	}, 780, 540)
+	focusOmnibar(t, tt)
+	tt.Type("missing/..")
+	tt.Frame()
+	if state.CurrentPath() != "~/workspaces/missing" || !tt.HasText("Path does not exist") || tt.HasText("Path does not exist yet — confirming will create it") || tt.HasText("Create & Select") {
+		t.Errorf("dot query in %q: %v", state.CurrentPath(), tt.Texts())
+	}
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if confirmed {
+		t.Error("confirmed an unresolved dot segment")
 	}
 }

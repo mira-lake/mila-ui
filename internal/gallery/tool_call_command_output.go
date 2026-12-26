@@ -9,10 +9,10 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
-	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/x/toolcall"
 )
 
 //go:embed recordings/command-output-stream.json
@@ -107,7 +107,7 @@ func (r *commandOutputReplay) render(width float32, prefs *toolCallIconSettings,
 		running.Set(active)
 		return delay
 	})
-	o := toolReceipt(func() card.ToolCallOptions {
+	o := toolReceipt(func() toolcall.Options {
 		item := sessionItem{ID: commandStream.ItemID, Type: "CommandExecution", Status: "completed", Exit: &commandStream.ExitCode}
 		if running.Get() {
 			item.Status, item.Exit = "inProgress", nil

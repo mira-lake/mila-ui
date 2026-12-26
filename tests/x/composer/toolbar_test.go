@@ -14,13 +14,14 @@ import (
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/composer"
-	"github.com/mira-lake/mila-ui/x/meter"
+	"github.com/mira-lake/mila-ui/x/contextmeter"
+	"github.com/mira-lake/mila-ui/x/modelpicker"
 )
 
-func sampleComposerContextState() *meter.ContextCapacityState {
-	return meter.NewContextCapacityState(meter.ContextSnapshot{
+func sampleComposerContextState() *contextmeter.ContextCapacityState {
+	return contextmeter.NewContextCapacityState(contextmeter.ContextSnapshot{
 		Readable: true,
-		Ref: meter.ContextRef{
+		Ref: contextmeter.ContextRef{
 			Program:  "editor",
 			Session:  "sess-42",
 			Window:   "win-1",
@@ -31,29 +32,17 @@ func sampleComposerContextState() *meter.ContextCapacityState {
 		Scope:       "editor · sess-42",
 		Basis:       "Latest confirmed request",
 		Percent:     "64%",
-		Used:        meter.ContextAmount{Known: true, Amount: 128000, Text: "128k"},
-		Window:      meter.ContextAmount{Known: true, Amount: 200000, Text: "200k"},
-		Remaining:   meter.ContextAmount{Known: true, Amount: 72000, Text: "72k"},
+		Used:        contextmeter.ContextAmount{Known: true, Amount: 128000, Text: "128k"},
+		Window:      contextmeter.ContextAmount{Known: true, Amount: 200000, Text: "200k"},
+		Remaining:   contextmeter.ContextAmount{Known: true, Amount: 72000, Text: "72k"},
 		SourceLabel: "Observed usage",
 	})
-}
-
-func newComposerTester(t testing.TB, width, height int, dark bool, build func()) *testkit.Harness {
-	tt := newTester(t, func() {
-		c := ui.Current()
-		c.SetTheme(theme.Theme(dark))
-		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24), s.Justify(s.End)).Children(func() {
-			build()
-		})
-	}, float32(width), float32(height))
-	tt.Frame()
-	return tt
 }
 
 func TestComposerPlusMenuDisambiguatesHostActionIDs(t *testing.T) {
 	state := composer.NewState()
 	var selected []string
-	tt := newComposerTester(t, 680, 520, false, func() {
+	tt := testkit.NewToolbar(t, 680, 520, false, func() {
 		composer.Composer(state, composer.Options{Toolbar: composer.ToolbarOptions{
 			Actions: actionsVal([]composer.ToolbarAction{
 				{ID: "x", Label: "First"}, {ID: "x", Label: "Second"}, {ID: "x-2", Label: "Third"},
@@ -75,7 +64,7 @@ func TestComposerPlusMenuAndPinToToolbar(t *testing.T) {
 	var pinnedSnapshots [][]string
 	var planEvents []bool
 
-	tt := newComposerTester(t, 760, 520, false, func() {
+	tt := testkit.NewToolbar(t, 760, 520, false, func() {
 		composer.Composer(state, composer.Options{
 			Toolbar: composer.ToolbarOptions{
 				Actions: func() []composer.ToolbarAction {
@@ -217,15 +206,15 @@ func TestComposerPlusMenuAndPinToToolbar(t *testing.T) {
 func TestComposerToolbarContextCapacity(t *testing.T) {
 	state := composer.NewState()
 	ctxState := sampleComposerContextState()
-	var reads []meter.ContextRead
+	var reads []contextmeter.ContextRead
 
 	var compacts int
-	tt := newComposerTester(t, 820, 560, false, func() {
+	tt := testkit.NewToolbar(t, 820, 560, false, func() {
 		composer.Composer(state, composer.Options{
 			Toolbar: composer.ToolbarOptions{
 				Context: composer.ContextOptions{
 					State:     ctxState,
-					Read:      func(r meter.ContextRead) { reads = append(reads, r) },
+					Read:      func(r contextmeter.ContextRead) { reads = append(reads, r) },
 					OnCompact: func() { compacts++ },
 				},
 			},
@@ -259,7 +248,7 @@ func TestComposerToolbarReadOnlyAndDisabledStates(t *testing.T) {
 	disabled := ui.NewSignal(false)
 	ctxState := sampleComposerContextState()
 
-	tt := newComposerTester(t, 760, 520, false, func() {
+	tt := testkit.NewToolbar(t, 760, 520, false, func() {
 		composer.Composer(state, composer.Options{
 			ReadOnly: readOnly.Get,
 			Toolbar: composer.ToolbarOptions{
@@ -302,7 +291,7 @@ func TestComposerToolbarNarrowViewportAndZeroIdleFrames(t *testing.T) {
 	dark := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
 
 	for _, width := range []int{360, 300} {
-		tt := newTester(t, func() {
+		tt := testkit.NewDeferred(t, func() {
 			theme.AdoptAppearance(dark)
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(8), s.Justify(s.End)).Children(func() {
 				composer.Composer(state, composer.Options{
@@ -311,9 +300,9 @@ func TestComposerToolbarNarrowViewportAndZeroIdleFrames(t *testing.T) {
 							{ID: "plan", Label: "Plan mode", ShortLabel: "Plan", Icon: icons.Compass(), Toggle: true, Pinnable: true, IsPlanMode: true},
 							{ID: "web", Label: "Web search", ShortLabel: "Web", Icon: icons.Globe(), Toggle: true, Active: true, Pinnable: true},
 						}),
-						Execution: composer.ExecutionOptions{
+						Execution: modelpicker.Options{
 							ModelID: prop.Str("row"),
-							Models:  modelsVal([]composer.ExecutionModel{{ID: "row", Label: "Row long model name"}}),
+							Models:  testkit.Fixed([]modelpicker.Model{{ID: "row", Label: "Row long model name"}}),
 						},
 						Context: composer.ContextOptions{State: ctxState},
 					},
@@ -348,7 +337,7 @@ func TestComposerPinnedPlanSyncsWithShiftTabAndSanitizesIDs(t *testing.T) {
 	// Include duplicate and unknown pinned IDs to verify safe deduplication/filtering.
 	state.PinnedActions = []string{"plan", "plan", "nonexistent-id"}
 
-	tt := newComposerTester(t, 720, 480, false, func() {
+	tt := testkit.NewToolbar(t, 720, 480, false, func() {
 		composer.Composer(state, composer.Options{
 			Toolbar: composer.ToolbarOptions{
 				Actions: actionsVal([]composer.ToolbarAction{
@@ -381,8 +370,8 @@ func TestComposerPinnedPlanSyncsWithShiftTabAndSanitizesIDs(t *testing.T) {
 func TestComposerReducedMotionSettlesContextRing(t *testing.T) {
 	state := composer.NewState()
 	capacity := sampleComposerContextState()
-	tt := newComposerTester(t, 820, 560, false, func() {
-		withReducedMotion(func() {
+	tt := testkit.NewToolbar(t, 820, 560, false, func() {
+		testkit.WithReducedMotion(func() {
 			composer.Composer(state, composer.Options{Toolbar: composer.ToolbarOptions{Context: composer.ContextOptions{State: capacity}}})
 		})
 	})
@@ -410,11 +399,11 @@ func TestComposerToolbarContextSnapshotZeroOwnedWritesAndClear(t *testing.T) {
 			applySnapshot := func(active bool) {
 				snap := shared.Snapshot()
 				if active {
-					snap.Buffer = &meter.ContextAmount{Known: true, Amount: 16000, Text: "16k"}
-					snap.Compaction = meter.ContextCompaction{Phase: meter.ContextCompactionRunning}
+					snap.Buffer = &contextmeter.ContextAmount{Known: true, Amount: 16000, Text: "16k"}
+					snap.Compaction = contextmeter.ContextCompaction{Phase: contextmeter.ContextCompactionRunning}
 				} else {
 					snap.Buffer = nil
-					snap.Compaction = meter.ContextCompaction{}
+					snap.Compaction = contextmeter.ContextCompaction{}
 				}
 				if !shared.Update(snap.Ref, snap) {
 					t.Fatal("ContextCapacityState.Update rejected")
@@ -424,8 +413,8 @@ func TestComposerToolbarContextSnapshotZeroOwnedWritesAndClear(t *testing.T) {
 				applySnapshot(true)
 			}
 
-			tt := newComposerTester(t, 820, 560, false, func() {
-				withReducedMotion(func() {
+			tt := testkit.NewToolbar(t, 820, 560, false, func() {
+				testkit.WithReducedMotion(func() {
 					composer.Composer(state, composer.Options{
 						Toolbar: composer.ToolbarOptions{
 							Context: composer.ContextOptions{
@@ -475,16 +464,6 @@ func TestComposerToolbarContextSnapshotZeroOwnedWritesAndClear(t *testing.T) {
 	}
 }
 
-func newTester(t testing.TB, view func(), w, h float32, opts ...testkit.Option) *testkit.Harness {
-	t.Helper()
-	ready := ui.NewSignal(false)
-	tt := testkit.New(t, func() { ui.Show(ready.Get, view) }, append(opts, testkit.WithSize(w, h), testkit.WithoutTheme())...)
-	tt.SetLocale("en")
-	ready.Set(true)
-	tt.Frame()
-	return tt
-}
-
 func TestComposerSendArrowOnSubmit(t *testing.T) {
 	for _, trigger := range []string{"Enter", "Click"} {
 		t.Run(trigger, func(t *testing.T) {
@@ -493,7 +472,7 @@ func TestComposerSendArrowOnSubmit(t *testing.T) {
 			t.Cleanup(state.Close)
 			state.Text = draft
 			var submitted []string
-			h := newComposerTester(t, 640, 320, false, func() {
+			h := testkit.NewToolbar(t, 640, 320, false, func() {
 				composer.Composer(state, composer.Options{
 					SubmitShortcut: composer.SubmitEnter,
 					OnSubmit:       func(e composer.SubmitEvent) { submitted = append(submitted, e.Text) },
@@ -561,7 +540,7 @@ func TestComposerToolbarStableAcrossSubmissions(t *testing.T) {
 				state := composer.NewState()
 				t.Cleanup(state.Close)
 				state.PinAction("web")
-				model := sampleExecutionModels()[0]
+				model := toolbarModel()
 				model.Label = "Model Pro 6.3"
 				model.ShortLabel = ""
 				if width == 451 {
@@ -569,7 +548,7 @@ func TestComposerToolbarStableAcrossSubmissions(t *testing.T) {
 				}
 				status := ui.NewSignal(composer.StatusIdle)
 				var comp ui.Element
-				h := newComposerTester(t, width+48, 480, false, func() {
+				h := testkit.NewToolbar(t, width+48, 480, false, func() {
 					comp = composer.Composer(state, composer.Options{
 						Status:             status.Get,
 						SubmitShortcut:     composer.SubmitEnter,
@@ -579,12 +558,12 @@ func TestComposerToolbarStableAcrossSubmissions(t *testing.T) {
 						Voice:              composer.VoiceOptions{Enabled: true, OnStart: func() {}},
 						Toolbar: composer.ToolbarOptions{
 							Actions: actionsVal([]composer.ToolbarAction{{ID: "web", Label: "Web", Icon: icons.Globe(), Pinnable: true}}),
-							Execution: composer.ExecutionOptions{
+							Execution: modelpicker.Options{
 								ModelID:      prop.Str(model.ID),
-								Models:       modelsVal([]composer.ExecutionModel{model}),
+								Models:       testkit.Fixed([]modelpicker.Model{model}),
 								Effort:       prop.Str("high"),
 								PermissionID: prop.Str("readonly"),
-								Permissions:  permsVal(sampleExecutionPermissions()),
+								Permissions:  testkit.Fixed(toolbarPermissions()),
 							},
 							Context: composer.ContextOptions{State: sampleComposerContextState()},
 						},
@@ -682,5 +661,94 @@ func TestComposerToolbarStableAcrossSubmissions(t *testing.T) {
 				checkPosition(tc.send)
 			})
 		}
+	}
+}
+
+func TestComposerToolbarExecutionPlacement(t *testing.T) {
+	state := composer.NewState()
+	ctxState := sampleComposerContextState()
+	models := []modelpicker.Model{toolbarModel()}
+	perms := toolbarPermissions()
+	modelID := "row-5.4"
+	effort := "high"
+	fast := true
+	permID := "ask"
+	disabled := false
+
+	rev := ui.NewSignal(0)
+	tt := testkit.NewToolbar(t, 760, 560, false, func() {
+		composer.Composer(state, composer.Options{
+			Toolbar: composer.ToolbarOptions{
+				Actions: actionsVal([]composer.ToolbarAction{
+					{ID: "plan", Label: "Plan mode", ShortLabel: "Plan", Icon: icons.Compass(), IsPlanMode: true, Pinnable: true},
+				}),
+				Execution: modelpicker.Options{
+					Models:             testkit.Fixed(models),
+					ModelID:            func() string { rev.Get(); return modelID },
+					OnModelChange:      func(id string) { modelID = id; rev.Set(rev.Peek() + 1) },
+					Effort:             func() string { rev.Get(); return effort },
+					OnEffortChange:     func(id string) { effort = id; rev.Set(rev.Peek() + 1) },
+					Fast:               func() bool { rev.Get(); return fast },
+					OnFastChange:       func(v bool) { fast = v; rev.Set(rev.Peek() + 1) },
+					Permissions:        testkit.Fixed(perms),
+					PermissionID:       func() string { rev.Get(); return permID },
+					OnPermissionChange: func(id string) { permID = id; rev.Set(rev.Peek() + 1) },
+				},
+				Context: composer.ContextOptions{State: ctxState},
+			},
+			OnSubmit: func(composer.SubmitEvent) {},
+		}).Disabled(func() bool { rev.Get(); return disabled })
+	})
+
+	plusBtn, ok := tt.AccessByRole(ui.RoleButton, "More actions")
+	if !ok {
+		t.Fatalf("missing leading plus menu button")
+	}
+	execBtn, ok := tt.AccessByRole(ui.RoleButton, "Row-5.4 · High · Fast · Ask before edits")
+	if !ok {
+		t.Fatalf("missing toolbar modelpicker.Picker trigger")
+	}
+	ctxRect, ok := tt.Find("Context capacity 64%")
+	if !ok {
+		t.Fatalf("missing toolbar ContextCapacity ring")
+	}
+
+	// Execution picker leads the context capacity ring in the trailing group.
+	if execBtn.Bounds.X <= plusBtn.Bounds.X+plusBtn.Bounds.W+40 {
+		t.Fatalf("expected modelpicker.Picker on the right side, got exec=%+v plus=%+v", execBtn.Bounds, plusBtn.Bounds)
+	}
+	if execBtn.Bounds.X+execBtn.Bounds.W > ctxRect.X+1 {
+		t.Fatalf("expected ContextCapacity ring to the right of modelpicker.Picker, got exec=%+v ctx=%+v", execBtn.Bounds, ctxRect)
+	}
+
+	// Opening from the Composer toolbar reveals the unified popover.
+	tt.ClickAt(ui.Point{X: execBtn.Bounds.X + execBtn.Bounds.W/2, Y: execBtn.Bounds.Y + execBtn.Bounds.H/2})
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleSlider, "Reasoning effort"); !ok {
+		t.Fatalf("expected ReasoningSlider in opened toolbar modelpicker.Picker popover")
+	}
+
+	// Disabling Composer closes the popover and disables the trigger.
+	disabled = true
+	rev.Set(rev.Peek() + 1)
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleSlider, "Reasoning effort"); ok {
+		t.Fatalf("disabling Composer should close modelpicker.Picker popover")
+	}
+}
+
+func toolbarModel() modelpicker.Model {
+	return modelpicker.Model{
+		ID: "row-5.4", Label: "Row-5.4", ShortLabel: "Row-5.4", Provider: "Team01", Meta: "1M ctx", Icon: icons.Layers(),
+		SupportedEfforts: []modelpicker.Level{{ID: "low", Label: "Low"}, {ID: "medium", Label: "Medium"}, {ID: "high", Label: "High"}, {ID: "xhigh", Label: "Extra High", ShortLabel: "Max", Ultra: true}},
+		DefaultEffort:    "high", SupportsFast: true,
+	}
+}
+
+func toolbarPermissions() []modelpicker.Permission {
+	return []modelpicker.Permission{
+		{ID: "readonly", Label: "Read-only", ShortLabel: "Read-only", Icon: icons.Eye(), Tone: modelpicker.PermissionToneMuted},
+		{ID: "ask", Label: "Ask before edits", ShortLabel: "Ask", Icon: icons.Shield()},
+		{ID: "full", Label: "Full access", ShortLabel: "Full", Icon: icons.ShieldAlert(), Tone: modelpicker.PermissionToneWarning},
 	}
 }

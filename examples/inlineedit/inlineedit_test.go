@@ -7,8 +7,8 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	inlineeditexamples "github.com/mira-lake/mila-ui/examples/inlineedit"
-	"github.com/mira-lake/mila-ui/ui/inlineedit"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/inlineedit"
 )
 
 const sampleDocument = "Keep inline edits focused on the selected passage.\nPreserve surrounding context unchanged."

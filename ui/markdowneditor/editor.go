@@ -35,6 +35,9 @@ type view struct {
 	active, hidden    ui.Reader[bool]
 	root, body, input ui.Element
 	epoch             uint64
+	metrics           *ui.Signal[uint64]
+	displayDirty      func() bool
+	flushMetrics      func()
 
 	pill, toggle ui.Element
 	tools        toolbar.State
@@ -49,6 +52,7 @@ type view struct {
 	slashDismissed  bool
 	slashStart      int
 	slashIndex      *ui.Signal[int]
+	commands        ui.Reader[*slashList]
 }
 
 func (v *view) ctx() *ui.Context { return v.c.Value() }
@@ -148,6 +152,7 @@ func MarkdownEditor(state *State, o Options) ui.Element {
 		state.resumeSlash = false
 	})
 	state.view = v
+	v.watchMetrics()
 	ui.OnCleanup(func() {
 		if state.view == v {
 			// The native source editor reads the language in its body.
@@ -227,6 +232,7 @@ func (v *view) close() {
 		v.body.IgnoreInput(true)
 		v.body.IgnoreInput(false)
 	}
+	v.flushMetrics()
 }
 
 func (v *view) changeMode(mode Mode) {
@@ -245,8 +251,12 @@ func (v *view) changed() {
 	}
 }
 
+func (v *view) canSave(dirty func() bool) bool {
+	return !v.readOnly() && !v.Composing() && dirty()
+}
+
 func (v *view) save() {
-	if v.o.OnSave != nil && v.available() && !v.readOnlyPeek() && v.Dirty() {
+	if v.o.OnSave != nil && v.available() && v.canSave(func() bool { return v.Dirty() }) {
 		v.o.OnSave(v.Markdown())
 	}
 }
@@ -399,7 +409,7 @@ func (v *view) status() {
 				return "ReadOnly"
 			case v.autoSave():
 				return "AutoSave"
-			case v.Dirty():
+			case v.displayDirty():
 				return "Unsaved"
 			default:
 				return ""
@@ -422,8 +432,12 @@ func (v *view) status() {
 		})
 		ui.Box().Style(s.Grow(1))
 		ui.Text(func() string {
-			counts := i18n.TextFor(i18n.ResolveLocaleIn(v.ctx()), "markdownEditorCounts", map[string]any{"words": v.WordCount(), "chars": v.CharCount()})
-			if v.Mode() == ModeSource {
+			v.metrics.Get()
+			var words, chars int
+			var mode Mode
+			readers.Untrack(func() { words, chars, mode = v.WordCount(), v.CharCount(), v.Mode() })
+			counts := i18n.TextFor(i18n.ResolveLocaleIn(v.ctx()), "markdownEditorCounts", map[string]any{"words": words, "chars": chars})
+			if mode == ModeSource {
 				return v.text("ModeSource") + " · " + counts
 			}
 			return counts

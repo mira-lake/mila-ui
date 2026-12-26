@@ -79,7 +79,7 @@ func TestWaveformMotionScrollCadenceAndMorph(t *testing.T) {
 	raw[len(raw)-1] = 0.1
 	s1, n1 := NormalizeSamples(raw)
 	m.Update(s1, n1, t0.Add(70*time.Millisecond), defaultWaveformTiming)
-	if m.morph {
+	if !m.appended {
 		t.Fatal("overlapping append entered morph mode")
 	}
 	if m.scrollStart != 1 || m.duration != 90*time.Millisecond {
@@ -116,14 +116,14 @@ func TestWaveformMotionScrollCadenceAndMorph(t *testing.T) {
 	rep := []float32{0.9, 0.1, 0.9, 0.1}
 	sr, nr := NormalizeSamples(rep)
 	m.Update(sr, nr, t0.Add(300*time.Millisecond), defaultWaveformTiming)
-	if !m.morph || m.pastCount != 0 || m.period != 0 || m.duration != 90*time.Millisecond {
-		t.Fatalf("replacement did not enter morph cleanly: morph=%v past=%d period=%v dur=%v", m.morph, m.pastCount, m.period, m.duration)
+	if m.appended || m.pastCount != 0 || m.period != 0 || m.duration != 90*time.Millisecond {
+		t.Fatalf("replacement did not enter morph cleanly: morph=%v past=%d period=%v dur=%v", !m.appended, m.pastCount, m.period, m.duration)
 	}
-	midVals := m.values(t0.Add(345 * time.Millisecond))
+	mid := m.value(waveformSlots-1, m.morphAmount(t0.Add(345*time.Millisecond)))
 	// Quadratic ease-out at t=0.5 is 0.75.
-	wantLast := m.from[WaveformBars-1] + (m.target[WaveformBars-1]-m.from[WaveformBars-1])*0.75
-	if math.Abs(float64(midVals[WaveformBars-1]-wantLast)) > 1e-5 {
-		t.Fatalf("morph mid value = %v, want %v", midVals[WaveformBars-1], wantLast)
+	wantLast := m.from[waveformSlots-1] + (m.target[waveformSlots-1]-m.from[waveformSlots-1])*0.75
+	if math.Abs(float64(mid-wantLast)) > 1e-5 {
+		t.Fatalf("morph mid value = %v, want %v", mid, wantLast)
 	}
 	if m.progress(t0.Add(500*time.Millisecond)) != 1 {
 		t.Fatal("settled morph did not reach progress 1")

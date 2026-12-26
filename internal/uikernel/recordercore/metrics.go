@@ -238,7 +238,7 @@ type StripLayout struct {
 // and spring expansion amount.
 func ResolveStripLayout(active bool, visiblePhase Phase, signalWidth, amount float32, m Metrics) StripLayout {
 	a := kernelbase.Clamp01(amount)
-	showStrip := active || a > stripVisibleEps
+	showStrip := StripVisible(active, a)
 	sw := kernelbase.ClampNonNeg32(signalWidth)
 	hideSignal := kernelbase.ClampNonNeg32(m.HideSignalWidth)
 	hideTime := kernelbase.ClampNonNeg32(m.HideTimeWidth)
@@ -333,7 +333,7 @@ var processingArcs = [3][processingArcPts][2]float32{
 }
 
 // ProcessingArcPoints returns the precomputed polyline points for the
-// processing waiting arc at size, with zero allocations.
+// processing waiting arc at size. The shared array is read-only.
 func ProcessingArcPoints(size Size) *[processingArcPts][2]float32 {
 	return &processingArcs[normalizeSize(size)]
 }

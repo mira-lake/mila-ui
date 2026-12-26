@@ -237,7 +237,7 @@ func findDeduplicatedNode[T any](roots []T, id string, inspect func(*T) (TreeNod
 	}
 	var stackBuf [16]frame
 	stack := append(stackBuf[:0], frame{nodes: roots})
-	seen := make(map[string]struct{}, len(roots))
+	seen := make(map[string]struct{})
 
 	for len(stack) > 0 {
 		top := &stack[len(stack)-1]
@@ -254,6 +254,16 @@ func findDeduplicatedNode[T any](roots []T, id string, inspect func(*T) (TreeNod
 		}
 		if _, dup := seen[meta.ID]; dup {
 			continue
+		}
+		// Keep short lookups small. Reserve for a wide scan only after the
+		// first group fills, avoiding repeated growth on late matches.
+		const smallPrefix = 8
+		if len(seen) == smallPrefix && len(roots) > smallPrefix {
+			wide := make(map[string]struct{}, len(roots))
+			for key := range seen {
+				wide[key] = struct{}{}
+			}
+			seen = wide
 		}
 		seen[meta.ID] = struct{}{}
 		blocked := top.disabled || meta.Disabled
@@ -410,22 +420,16 @@ func (idx *TreeIndex) ResolveFocus(expanded func(id string) bool, active, select
 				chosen = n.ID
 			}
 		}
-		if n.ID == active {
-			visible = isVisible
-			if !n.Blocked {
-				target = n.ID
-				if ancestor != "" {
-					target = ancestor
-				}
+		if n.ID == active && !n.Blocked {
+			if ancestor != "" {
+				return ancestor, false
 			}
+			return n.ID, true
 		}
 		if collapsedID == "" && n.HasChildren && (expanded == nil || !expanded(n.ID)) {
 			collapsedID = n.ID
 			collapsedEnd = n.SubtreeEnd
 		}
-	}
-	if target != "" {
-		return target, visible
 	}
 	if chosen != "" {
 		return chosen, false

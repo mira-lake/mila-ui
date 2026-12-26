@@ -15,6 +15,7 @@ func RepaintOn(compute func() any, targets ...ui.Element) {
 	if compute == nil || len(targets) == 0 {
 		return
 	}
+	targets = append([]ui.Element(nil), targets...)
 	ready := false
 	readers.WatchChange(compute, func() {
 		if !ready {

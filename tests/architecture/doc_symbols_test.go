@@ -81,7 +81,6 @@ var otherDocumentAPIs = map[string][]string{
 		"`button.ButtonOptions{Style: button.ButtonStyle{}}`",
 		"`notification.State.Close(c, id)`",
 		"`menu.ActionMenuState.Armed`",
-		"`card.ToolCallOptions.PixelOutline`",
 	},
 }
 

@@ -9,9 +9,10 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/prop"
-	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/x/composer"
-	"github.com/mira-lake/mila-ui/x/meter"
+	"github.com/mira-lake/mila-ui/x/contextmeter"
+	"github.com/mira-lake/mila-ui/x/goal"
+	"github.com/mira-lake/mila-ui/x/modelpicker"
 )
 
 func TestDisabledContracts(t *testing.T) {
@@ -49,20 +50,20 @@ func TestDisabledContracts(t *testing.T) {
 		})
 	})
 
-	t.Run("ExecutionPicker", func(t *testing.T) {
-		var st *composer.ExecutionState
+	t.Run("ModelPicker", func(t *testing.T) {
+		var st *modelpicker.State
 		var modelID *ui.Signal[string]
-		models := []composer.ExecutionModel{
+		models := []modelpicker.Model{
 			{ID: "alpha", Label: "Alpha", SupportsFast: true},
 			{ID: "beta", Label: "Beta"},
 		}
 		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
 			Build: func() ui.Element {
-				st = &composer.ExecutionState{}
+				st = &modelpicker.State{}
 				t.Cleanup(st.Dismiss)
 				modelID = ui.NewSignal("alpha")
-				return composer.ExecutionPicker(st, composer.ExecutionOptions{
-					Models:  modelsVal(models),
+				return modelpicker.Picker(st, modelpicker.Options{
+					Models:  testkit.Fixed(models),
 					ModelID: modelID.Get,
 				})
 			},
@@ -85,22 +86,22 @@ func TestDisabledContracts(t *testing.T) {
 		})
 	})
 
-	t.Run("ExecutionPanel", func(t *testing.T) {
-		var st *composer.ExecutionState
+	t.Run("ModelPanel", func(t *testing.T) {
+		var st *modelpicker.State
 		var modelID *ui.Signal[string]
 		fires := 0
-		models := []composer.ExecutionModel{
+		models := []modelpicker.Model{
 			{ID: "alpha", Label: "Alpha"},
 			{ID: "beta", Label: "Beta"},
 		}
 		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
 			Build: func() ui.Element {
-				st = &composer.ExecutionState{}
+				st = &modelpicker.State{}
 				t.Cleanup(st.Dismiss)
 				modelID = ui.NewSignal("alpha")
 				fires = 0
-				return composer.ExecutionPanel(st, composer.ExecutionOptions{
-					Models:  modelsVal(models),
+				return modelpicker.Panel(st, modelpicker.Options{
+					Models:  testkit.Fixed(models),
 					ModelID: modelID.Get,
 					OnModelChange: func(id string) {
 						fires++
@@ -122,23 +123,23 @@ func TestDisabledContracts(t *testing.T) {
 		})
 	})
 
-	t.Run("GoalPopover", func(t *testing.T) {
-		var st *composer.GoalState
-		var goalStatus *ui.Signal[composer.GoalStatus]
+	t.Run("GoalControl", func(t *testing.T) {
+		var st *goal.State
+		var goalStatus *ui.Signal[goal.Status]
 		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
 			Build: func() ui.Element {
-				st = &composer.GoalState{}
+				st = &goal.State{}
 				t.Cleanup(st.Dismiss)
-				goalStatus = ui.NewSignal(composer.GoalActive)
-				return composer.GoalPopover(st, composer.GoalOptions{
+				goalStatus = ui.NewSignal(goal.Active)
+				return goal.Popover(st, goal.Options{
 					Status: goalStatus.Get,
 					Title:  prop.Str("Ship release"),
 				})
 			},
 			ChurnInternal: func(h *testkit.Harness) {
-				goalStatus.Set(composer.GoalCompleted)
+				goalStatus.Set(goal.Completed)
 				h.Frame()
-				goalStatus.Set(composer.GoalActive)
+				goalStatus.Set(goal.Active)
 			},
 			Trigger: func(h *testkit.Harness) {
 				for _, node := range h.AccessAll() {
@@ -165,8 +166,8 @@ func TestStateMutationsPublishSingleNotification(t *testing.T) {
 	t.Cleanup(files.Close)
 
 	evals := 0
-	tt := newComposerTester(t, 760, 480, false, func() {
-		withReducedMotion(func() {
+	tt := testkit.NewToolbar(t, 760, 480, false, func() {
+		testkit.WithReducedMotion(func() {
 			composer.Composer(state, composer.Options{
 				Status: func() composer.Status {
 					evals++
@@ -298,8 +299,8 @@ func TestEditorContextMenuStaleStateSafety(t *testing.T) {
 		state.ReplaceDraft("hello world")
 		readOnly := ui.NewSignal(false)
 
-		tt := newComposerTester(t, 640, 360, false, func() {
-			withReducedMotion(func() {
+		tt := testkit.NewToolbar(t, 640, 360, false, func() {
+			testkit.WithReducedMotion(func() {
 				composer.Composer(state, composer.Options{
 					ReadOnly: readOnly.Get,
 				})
@@ -343,8 +344,8 @@ func TestEditorContextMenuStaleStateSafety(t *testing.T) {
 		t.Cleanup(state.Close)
 		state.ReplaceDraft("original text")
 
-		tt := newComposerTester(t, 640, 360, false, func() {
-			withReducedMotion(func() {
+		tt := testkit.NewToolbar(t, 640, 360, false, func() {
+			testkit.WithReducedMotion(func() {
 				composer.Composer(state, composer.Options{
 					DraftBox: composer.DraftBoxOptions{Slots: 2},
 				})
@@ -400,8 +401,8 @@ func TestStateSettersIdempotentAndSilent(t *testing.T) {
 		evals := 0
 		var dockEvents, expandEvents, planEvents int
 		var sendModeEvents int
-		tt := newComposerTester(t, 760, 480, false, func() {
-			withReducedMotion(func() {
+		tt := testkit.NewToolbar(t, 760, 480, false, func() {
+			testkit.WithReducedMotion(func() {
 				composer.Composer(state, composer.Options{
 					Status: func() composer.Status {
 						evals++
@@ -468,25 +469,25 @@ func TestStateSettersIdempotentAndSilent(t *testing.T) {
 		}
 	})
 
-	t.Run("ExecutionStateAndGoalState", func(t *testing.T) {
-		execState := &composer.ExecutionState{}
+	t.Run("PickerStateAndGoalOwner", func(t *testing.T) {
+		execState := &modelpicker.State{}
 		t.Cleanup(execState.Dismiss)
-		goalState := &composer.GoalState{}
+		goalState := &goal.State{}
 		t.Cleanup(goalState.Dismiss)
 
-		models := []composer.ExecutionModel{
+		models := []modelpicker.Model{
 			{ID: "alpha", Label: "Alpha"},
 			{ID: "beta", Label: "Beta"},
 		}
-		tt := newComposerTester(t, 760, 560, false, func() {
-			withReducedMotion(func() {
+		tt := testkit.NewToolbar(t, 760, 560, false, func() {
+			testkit.WithReducedMotion(func() {
 				ui.Row().Style(s.Gap(12)).Children(func() {
-					composer.ExecutionPicker(execState, composer.ExecutionOptions{
-						Models:  modelsVal(models),
+					modelpicker.Picker(execState, modelpicker.Options{
+						Models:  testkit.Fixed(models),
 						ModelID: prop.Str("alpha"),
 					})
-					composer.GoalPopover(goalState, composer.GoalOptions{
-						Status: goalStatusVal(composer.GoalActive),
+					goal.Popover(goalState, goal.Options{
+						Status: testkit.Fixed(goal.Active),
 						Title:  prop.Str("Audit release"),
 					})
 				})
@@ -496,45 +497,45 @@ func TestStateSettersIdempotentAndSilent(t *testing.T) {
 		execState.SetOpen(true)
 		tt.Frame()
 		if !execState.Open || !tt.HasText("Beta") {
-			t.Fatal("ExecutionState.SetOpen(true) did not open popover")
+			t.Fatal("modelpicker.State.SetOpen(true) did not open popover")
 		}
 		execState.SetQuery("Beta")
 		tt.Frame()
 		if execState.Query != "Beta" || tt.HasText("Alpha") && !tt.HasText("Beta") {
-			t.Fatalf("ExecutionState.SetQuery did not filter models: query=%q", execState.Query)
+			t.Fatalf("modelpicker.State.SetQuery did not filter models: query=%q", execState.Query)
 		}
 		execState.SetQuery("Beta") // idempotent
 		execState.SetOpen(false)
 		tt.Frame()
 		if execState.Open || execState.Query != "" {
-			t.Fatalf("ExecutionState.SetOpen(false) did not reset transient state: open=%v query=%q", execState.Open, execState.Query)
+			t.Fatalf("modelpicker.State.SetOpen(false) did not reset transient state: open=%v query=%q", execState.Open, execState.Query)
 		}
 
 		goalState.SetOpen(true)
 		tt.Frame()
 		if !goalState.Open || !tt.HasText("Audit release") {
-			t.Fatal("GoalState.SetOpen(true) did not open popover")
+			t.Fatal("goal.State.SetOpen(true) did not open popover")
 		}
 		goalState.SetOpen(true) // idempotent
 		goalState.SetOpen(false)
 		tt.Frame()
 		if goalState.Open || tt.HasText("Audit release") {
-			t.Fatal("GoalState.SetOpen(false) did not close popover")
+			t.Fatal("goal.State.SetOpen(false) did not close popover")
 		}
 	})
 }
 
 func TestExecutionUnifiedLevelRendererAndContextSnapshot(t *testing.T) {
 	t.Run("CustomLevelRendererRemainsMountedAcrossLiveUpdates", func(t *testing.T) {
-		var execState composer.ExecutionState
+		var execState modelpicker.State
 		t.Cleanup(execState.Dismiss)
 
-		models := []composer.ExecutionModel{
+		models := []modelpicker.Model{
 			{
 				ID:           "m1",
 				Label:        "Model One",
 				SupportsFast: true,
-				SupportedEfforts: []slider.ReasoningLevel{
+				SupportedEfforts: []modelpicker.Level{
 					{ID: "low", Label: "Low"},
 					{ID: "high", Label: "High"},
 				},
@@ -543,7 +544,7 @@ func TestExecutionUnifiedLevelRendererAndContextSnapshot(t *testing.T) {
 				ID:           "m2",
 				Label:        "Model Two",
 				SupportsFast: true,
-				SupportedEfforts: []slider.ReasoningLevel{
+				SupportedEfforts: []modelpicker.Level{
 					{ID: "low", Label: "Low"},
 					{ID: "max", Label: "Max"},
 				},
@@ -555,15 +556,15 @@ func TestExecutionUnifiedLevelRendererAndContextSnapshot(t *testing.T) {
 		disabled := ui.NewSignal(false)
 
 		mounts := 0
-		var lastCtx composer.ExecutionLevelContext
-		tt := newComposerTester(t, 760, 480, false, func() {
-			withReducedMotion(func() {
-				composer.ExecutionPanel(&execState, composer.ExecutionOptions{
-					Models:  modelsVal(models),
+		var lastCtx modelpicker.LevelContext
+		tt := testkit.NewToolbar(t, 760, 480, false, func() {
+			testkit.WithReducedMotion(func() {
+				modelpicker.Panel(&execState, modelpicker.Options{
+					Models:  testkit.Fixed(models),
 					ModelID: modelID.Get,
 					Effort:  effort.Get,
 					Fast:    fast.Get,
-					RenderLevel: func(ctx ui.Reader[*composer.ExecutionLevelContext]) {
+					RenderLevel: func(ctx ui.Reader[*modelpicker.LevelContext]) {
 						mounts++
 						ui.Dynamic(func() {
 							cur := ctx.Get()
@@ -608,34 +609,34 @@ func TestExecutionUnifiedLevelRendererAndContextSnapshot(t *testing.T) {
 		reserveLabel := ui.NewSignal("Buffer")
 
 		snap := ctxState.Snapshot()
-		snap.Buffer = &meter.ContextAmount{Known: true, Amount: 24000, Text: "24k"}
-		snap.Compaction = meter.ContextCompaction{Phase: meter.ContextCompactionIdle}
+		snap.Buffer = &contextmeter.ContextAmount{Known: true, Amount: 24000, Text: "24k"}
+		snap.Compaction = contextmeter.ContextCompaction{Phase: contextmeter.ContextCompactionIdle}
 		if !ctxState.Update(snap.Ref, snap) {
 			t.Fatal("failed to update context snapshot")
 		}
 
 		effort := ui.NewSignal("low")
 		fast := ui.NewSignal(false)
-		models := []composer.ExecutionModel{{
+		models := []modelpicker.Model{{
 			ID:           "alpha",
 			Label:        "Alpha",
 			SupportsFast: true,
-			SupportedEfforts: []slider.ReasoningLevel{
+			SupportedEfforts: []modelpicker.Level{
 				{ID: "low", Label: "Low"},
 				{ID: "high", Label: "High"},
 			},
 		}}
 
-		tt := newComposerTester(t, 820, 560, false, func() {
-			withReducedMotion(func() {
+		tt := testkit.NewToolbar(t, 820, 560, false, func() {
+			testkit.WithReducedMotion(func() {
 				composer.Composer(compState, composer.Options{
 					Toolbar: composer.ToolbarOptions{
-						Execution: composer.ExecutionOptions{
-							Models:      modelsVal(models),
+						Execution: modelpicker.Options{
+							Models:      testkit.Fixed(models),
 							ModelID:     prop.Str("alpha"),
 							Effort:      effort.Get,
 							Fast:        fast.Get,
-							RenderLevel: composer.ReasoningLevelRenderer(),
+							RenderLevel: modelpicker.ReasoningLevelRenderer(),
 						},
 						Context: composer.ContextOptions{
 							State:           ctxState,

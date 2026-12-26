@@ -11,7 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/recorder"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/composer"
-	"github.com/mira-lake/mila-ui/x/meter"
+	"github.com/mira-lake/mila-ui/x/contextmeter"
 )
 
 func TestComposerHandoffTurnClockAndLocalizedReceipts(t *testing.T) {
@@ -545,7 +545,7 @@ func TestComposerConversationEditorSurvivesLiveSettingsAndQueueHandoff(t *testin
 	tt.Key(0, ui.KeyEnter)
 	click("Complete Turn")
 	tt.Advance(time.Second)
-	if d.toolbar.Compaction.Phase != meter.ContextCompactionRunning {
+	if d.toolbar.Compaction.Phase != contextmeter.ContextCompactionRunning {
 		t.Fatal("compaction did not start")
 	}
 	mounted.Set(false)
@@ -557,7 +557,7 @@ func TestComposerConversationEditorSurvivesLiveSettingsAndQueueHandoff(t *testin
 	mounted.Set(true)
 	tt.Frame()
 	tt.Advance(time.Second)
-	if d.toolbar.Compaction.Phase != meter.ContextCompactionRunning || len(d.messages) != 1 {
+	if d.toolbar.Compaction.Phase != contextmeter.ContextCompactionRunning || len(d.messages) != 1 {
 		t.Fatal("compaction counted detached time")
 	}
 	tt.Advance(contextPercentCompactDelay - time.Second*2)

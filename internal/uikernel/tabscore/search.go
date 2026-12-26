@@ -1,6 +1,7 @@
 package tabscore
 
 import (
+	"slices"
 	"strconv"
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
@@ -168,15 +169,19 @@ func (s *SearchState) TakeFocusSelectedID() string {
 	return id
 }
 
-// FilterOpenTabs filters items against the current search query into a reusable
-// index slice, preserving original tab order and reporting whether any matched
-// tab has an icon. Oversized scratch slices shrink when inputs drop sharply.
+// FilterOpenTabs returns matching tabs in source order by index and
+// reports whether any match has an icon. The read-only indices are valid
+// until the next FilterOpenTabs, reset or close.
 func FilterOpenTabs(s *SearchState, items TabList) (indices []int, hasIcon bool) {
-	if s == nil || items == nil {
+	if s == nil {
 		return nil, false
 	}
-	n := items.Len()
+	n := 0
+	if items != nil {
+		n = items.Len()
+	}
 	if n <= 0 {
+		s.discardStaleQuery()
 		s.openIndices = shrinkIntScratch(s.openIndices, 0)
 		return nil, false
 	}
@@ -199,16 +204,19 @@ func FilterOpenTabs(s *SearchState, items TabList) (indices []int, hasIcon bool)
 	return s.openIndices, hasIcon
 }
 
-// FilterRecentEntries filters recently closed entries against the current
-// search query into a reusable index slice, preserving entry order and
-// reporting whether any matched entry has an icon. Oversized scratch slices and
-// deduplication maps shrink when inputs drop sharply.
+// FilterRecentEntries returns matching recent entries in source order by index and
+// reports whether any match has an icon. The read-only indices are valid
+// until the next FilterRecentEntries, reset or close.
 func FilterRecentEntries(s *SearchState, entries SearchEntryList) (indices []int, hasIcon bool) {
-	if s == nil || entries == nil {
+	if s == nil {
 		return nil, false
 	}
-	n := entries.Len()
+	n := 0
+	if entries != nil {
+		n = entries.Len()
+	}
 	if n <= 0 {
+		s.discardStaleQuery()
 		s.recentIndices = shrinkIntScratch(s.recentIndices, 0)
 		s.releaseRecentSeen()
 		return nil, false
@@ -259,17 +267,15 @@ func (s *SearchState) PrepareRecentKeys(matchCount int) {
 	}
 }
 
-// RecentRowKey returns a collision-free element key for the matched recent
-// entry at position pos. First occurrences always use the "raw:" prefix so
-// their key stays stable across query filtering, while duplicate occurrences
-// use the disjoint "dup:<pos>:" prefix so raw IDs can never collide with
-// generated duplicate keys.
+// RecentRowKey assigns unique keys within one filtered list. Call
+// PrepareRecentKeys, visit every position once in order, then call
+// FinishRecentKeys. Duplicate IDs can change keys across filters.
 func RecentRowKey(s *SearchState, entries SearchEntryList, matchedIndices []int, pos int) string {
 	if entries == nil || pos < 0 || pos >= len(matchedIndices) {
 		return ""
 	}
 	id := entries.EntryAt(matchedIndices[pos]).ID
-	if len(matchedIndices) <= searchLinearDupThreshold {
+	if len(matchedIndices) <= searchLinearDupThreshold || s == nil || s.recentSeen == nil {
 		for prev := range pos {
 			if entries.EntryAt(matchedIndices[prev]).ID == id {
 				return "dup:" + strconv.Itoa(pos) + ":" + id
@@ -277,14 +283,12 @@ func RecentRowKey(s *SearchState, entries SearchEntryList, matchedIndices []int,
 		}
 		return "raw:" + id
 	}
-	if s != nil && s.recentSeen != nil {
-		if _, dup := s.recentSeen[id]; dup {
-			return "dup:" + strconv.Itoa(pos) + ":" + id
-		}
-		s.recentSeen[id] = struct{}{}
-		if len(s.recentSeen) > s.recentSeenCap {
-			s.recentSeenCap = len(s.recentSeen)
-		}
+	if _, dup := s.recentSeen[id]; dup {
+		return "dup:" + strconv.Itoa(pos) + ":" + id
+	}
+	s.recentSeen[id] = struct{}{}
+	if len(s.recentSeen) > s.recentSeenCap {
+		s.recentSeenCap = len(s.recentSeen)
 	}
 	return "raw:" + id
 }
@@ -399,11 +403,13 @@ func ReconcileSearchCloseFocus(s *SearchState, items TabList) (refocusInput bool
 	if s == nil || s.closedID == "" {
 		return false
 	}
-	removed := IndexByID(items, s.closedID) < 0
+	if IndexByID(items, s.closedID) >= 0 {
+		return false
+	}
 	refocus := s.refocusOnClose
 	s.closedID = ""
 	s.refocusOnClose = false
-	return removed && refocus
+	return refocus
 }
 
 func (s *SearchState) releaseRecentSeen() {
@@ -412,6 +418,12 @@ func (s *SearchState) releaseRecentSeen() {
 		s.recentSeen = nil
 	}
 	s.recentSeenCap = 0
+}
+
+func (s *SearchState) discardStaleQuery() {
+	if s.queryCacheRaw != s.Query {
+		s.clearQueryCache()
+	}
 }
 
 func (s *SearchState) clearQueryCache() {
@@ -453,10 +465,7 @@ func prepareIntScratch(buf []int, need int) []int {
 	if need <= 0 {
 		return shrinkIntScratch(buf, 0)
 	}
-	if cap(buf) < need || (cap(buf) > maxReusableSearchScratch && need <= cap(buf)/4) {
-		return make([]int, 0, need)
-	}
-	return buf[:0]
+	return slices.Grow(shrinkIntScratch(buf, need), need)
 }
 
 func shrinkIntScratch(buf []int, need int) []int {

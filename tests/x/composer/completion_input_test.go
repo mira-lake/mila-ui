@@ -43,7 +43,7 @@ func newCompletionInputTest(t *testing.T) *completionInputTest {
 	f.settings = ui.NewSignal(0)
 	f.structID = ui.NewSignal(0)
 	builds := 0
-	f.Harness = newTester(t, func() {
+	f.Harness = testkit.NewDeferred(t, func() {
 		c := ui.Current()
 		builds++
 		ui.Shortcut(0, ui.KeyEscape, func() { f.escapes++ })
@@ -266,7 +266,7 @@ func TestCategoryClickPreservesReplacedDraft(t *testing.T) {
 			var state composer.State
 			t.Cleanup(state.Close)
 
-			tt := newComposerTester(t, 680, 560, false, func() {
+			tt := testkit.NewToolbar(t, 680, 560, false, func() {
 				composer.Composer(&state, composer.Options{
 					Completion: composer.CompletionOptions{Items: itemsVal(folderCompletionItems())},
 				})

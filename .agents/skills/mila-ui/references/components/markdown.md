@@ -5,29 +5,27 @@ extended: true
 
 # Markdown Reader & Stream (`ui/markdown`)
 
-Native Markdown reader and streaming prose renderer built on MyGo `ui/markdown`, with continuous text selection, syntax-themed code fences, heading tracking, a reading focus margin rail, raw source view, and media preview support.
+Native Markdown reader and streaming prose renderer built on MyGo `ui/markdown`, with continuous text selection, syntax-themed code fences, heading tracking, a reading focus margin rail, and raw source view.
 
 ## Use / Do Not Use
 
 - Use `markdown.Reader` for formatted technical prose, tables, alerts, code fences, and incremental AI message streaming.
 - Use `markdown.FocusRail` and `FocusRailScope.Track` when coordinating a shared reading focus indicator across multi-message conversation containers.
-- Use `markdown.MediaCard` and `markdown.ImagePreviewSurface` for Markdown attachment cards and scrollable image preview dialogs, or `markdown.RawBlock` for raw Markdown source mode.
-- Do not use `ui/markdown` for editable documents or virtualized huge logs; use `ui/inlineedit` or `ui/codeeditor`.
+- Use `markdown.RawBlock` for raw Markdown source mode.
+- Do not use `ui/markdown` for editable documents or virtualized huge logs; use `x/inlineedit` or `ui/codeeditor`.
 - Do not interpret `github.com/egoist/mygo/ui/markdown` `Revealed` status as host stream completion; `MarkdownReaderOptions.Streaming` reflects host transport truth.
 
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/ui/markdown` (and `github.com/egoist/mygo/ui` for `ui.StringValue`, `ui.Signal`, and `ui.Element`, plus `github.com/mira-lake/mila-ui/ui/prop` for `prop.Text` and `prop.Bool`).
 - Reader & rails: `markdown.Reader(&state, source, o)` (`[S ui.StringValue]`, accepting static `string`, `func() string`, `*ui.Signal[string]`, `*ui.Memo[string]`, or `*ui.Async[string]`; for an interface `ui.Reader[string]`, pass its Get method as the getter), `markdown.FocusRail(&railState, railOpts, content)` (`content func(sc *FocusRailScope)`), `markdown.RawBlock(source, scroll, height)`, `markdown.ReadingMarkdown()`, `markdown.FormatJSON(source)`.
-- Media preview: `markdown.MediaCard(item)`, `markdown.ImagePreviewSurface(&preview, actions...)` with `markdown.ImagePreview`, `markdown.MediaItem`, `markdown.MediaRef`, `markdown.MediaRequest`, `markdown.MediaAvailability`.
 - Config & state types: `markdown.State` (with runtime `State.SetStyle`, `State.SetColorMode`, `State.SetFocusRail`, `State.SetWrapCode`, `State.SetFindOpen`, `State.SetFindQuery`), `markdown.MarkdownReaderOptions` (reactive `Title`, `Label` as `prop.Text`, `Streaming`, `Paused` as `prop.Bool`; mount-time static `Height`, `BodySize`, `Style`, `ColorMode`, `Theme`, `Controls`, `CopySource`, `CopyCode`, `HideHeader`, `TrackHeadings`, `FocusRail`, `Find`, `Actions`), `markdown.Heading`, `markdown.FocusRailState` (zero value enabled; toggle live via `FocusRailState.SetEnabled`), `markdown.FocusRailOptions` (`Height`), `markdown.FocusRailScope`, `markdown.FocusBlock`.
 - Forms: `MarkdownReader-01..MarkdownReader-14`, `MarkdownStream-01..MarkdownStream-04` (typography, inline text, lists/tasks, quotes/alerts, tables, links/anchors, code fences, wrapping, palettes/density, source mode, fallbacks, TOC headings, focus margin rail, streaming append/incomplete syntax/selection/follow).
 
 ## State, Identity & Host Ownership
 
 - No public `Close()` method exists on `ui/markdown`. Retain one zero-value `markdown.State` per document/message and window (passing `nil` uses an element-local fallback state; wrap in `ui.DynamicOn` to swap state owners or reconfigure static mount-time options). Chain `.Key(...)` on the returned `ui.Element` in lists, and use `FocusRailScope.Track(key, content)` with a stable sibling key inside `FocusRail`. Call `markdown.State.Reset()` and `markdown.FocusRailState.Reset()` to stop animation loops and clear transient mount state while keeping the states reusable.
-- Keep `markdown.ImagePreviewSurface` mounted alongside its `markdown.ImagePreview` state; call `ImagePreview.Dismiss()` (or `ImagePreview.Invalidate(ref)` on occurrence removal) to close the active modal overlay, stop scroll inertia, and drop stale async `ImagePreview.Apply` updates while keeping the preview reusable via `Open`.
-- Host owns source strings, streaming append/completion (`MarkdownReaderOptions.Streaming` via `prop.Flag` or a `func() bool` getter), link/image/custom-block callbacks on `State.Native` (call `State.Refresh()` after modifying `State.Native` on a mounted reader), and `MediaItem.Preview`/`MediaItem.OnDownload` actions.
+- Host owns source strings, streaming append/completion (`MarkdownReaderOptions.Streaming` via `prop.Flag` or a `func() bool` getter), and link/image/custom-block callbacks on `State.Native` (call `State.Refresh()` after modifying `State.Native` on a mounted reader).
 
 ## Key Contracts & Pitfalls
 

@@ -10,7 +10,7 @@ Clearing, replacing, checking out, or switching a draft slot applies its isolate
 
 ## Attachments and queued drafts
 
-[Attachment handling](../../x/composer/attachments.go) connects file preparation to the editor. The host decides how prepared files are stored or sent. [Queued drafts](../../x/composer/queuedraft.go) carry the message and attachment state that travels with each submitted draft. [Execution controls](../../x/composer/execution.go) report changes to the caller.
+[Attachment handling](../../x/composer/attachments.go) connects file preparation to the editor. The host decides how prepared files are stored or sent. [Queued drafts](../../x/composer/queuedraft.go) carry the message and attachment state that travels with each submitted draft. [Execution controls](../../x/modelpicker/execution.go) report changes to the caller.
 
 ## Composition
 

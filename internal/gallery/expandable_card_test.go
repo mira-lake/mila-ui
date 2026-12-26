@@ -13,10 +13,10 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/checklist"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"github.com/mira-lake/mila-ui/x/meter"
+	"github.com/mira-lake/mila-ui/x/contextmeter"
+	"github.com/mira-lake/mila-ui/x/todo"
 )
 
 func TestExpandableCardGalleryContracts(t *testing.T) {
@@ -66,7 +66,7 @@ func TestExpandableCardGalleryContracts(t *testing.T) {
 	tt.Frame()
 	mustClick(t, tt, cardCopy("zh-Hans", "Advance"))
 	s.ExpandableCards.Previews[2].init(2)
-	if !s.ExpandableCards.Forms[2].More.Peek() || s.ExpandableCards.Previews[2].More.Peek() || cardPlanItems(&s.ExpandableCards.Forms[2], "zh-Hans")[4].Status != checklist.TodoCompleted {
+	if !s.ExpandableCards.Forms[2].More.Peek() || s.ExpandableCards.Previews[2].More.Peek() || cardPlanItems(&s.ExpandableCards.Forms[2], "zh-Hans")[4].Status != todo.Completed {
 		t.Fatal("summary update disagreed with the plan or crossed instances")
 	}
 
@@ -149,7 +149,7 @@ func TestExpandableCardLayoutsAndEvidence(t *testing.T) {
 						ui.Column().Style(style.Width(style.Fill), style.MaxWidth(360), style.Gap(12)).Children(func() {
 							renderExpandableCard(1, &environment)
 
-							meter.ContextUsage(func() meter.ContextSnapshot { return usageContext(&usage, "zh-Hans") }, usage.Expanded)
+							contextmeter.ContextUsage(func() contextmeter.ContextSnapshot { return usageContext(&usage, "zh-Hans") }, usage.Expanded)
 
 							renderExpandableCard(2, &plan)
 						})
@@ -194,7 +194,7 @@ func TestExpandableCardIdleAndHidden(t *testing.T) {
 					t.Fatalf("folded %s triggered extra builds: nodes %d->%d", route, before, tt.Stats().Made)
 				}
 				if _, ok := tt.AccessByRole(ui.RoleList, ""); ok {
-					t.Fatalf("folded %s still mounted detail TodoList while in progress", route)
+					t.Fatalf("folded %s still mounted detail todo.List while in progress", route)
 				}
 				card.More.Set(true)
 				tt.Frame()

@@ -359,3 +359,138 @@ func TestShellLayoutUnmountDuringDrag(t *testing.T) {
 		t.Fatalf("reopening resumed a canceled drag: divider=%v width=%v", next.Bounds, d.Navigation.Peek())
 	}
 }
+
+func TestShellLayoutCompactWindowControlsAndConversationAlignment(t *testing.T) {
+	for _, tc := range []struct {
+		code          string
+		locale        string
+		hasWinButtons bool
+	}{
+		{"ShellLayout-01", "en", true},
+		{"ShellLayout-01", "zh-Hans", true},
+		{"ShellLayout-02", "en", false},
+		{"ShellLayout-03", "en", false},
+	} {
+		t.Run(tc.code+"/"+tc.locale, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/" + tc.code)
+			tt := newGalleryTester(t, s.View, 1100, 900)
+			tt.SetLocale(tc.locale)
+			tt.Frame()
+
+			if _, hasSplitter := tt.AccessByRole(ui.RoleSplitter, ""); hasSplitter {
+				t.Fatalf("%s at 1100x900 expected compact presentation without splitters", tc.code)
+			}
+
+			minLabel, maxLabel, restoreLabel, closeLabel := "Minimize", "Maximize", "Restore", "Close"
+			if tc.locale == "zh-Hans" {
+				minLabel, maxLabel, restoreLabel, closeLabel = "最小化", "最大化", "还原", "关闭"
+			}
+
+			if tc.hasWinButtons {
+				titleText, okTitle := tt.AccessByRole(ui.RoleText, shellCopy(tc.locale, "shellWorkbench"))
+				if !okTitle || titleText.Offscreen {
+					t.Fatalf("missing compact titlebar text: %+v", titleText)
+				}
+				var captionBounds [3]ui.Rect
+				for i, label := range []string{minLabel, maxLabel, closeLabel} {
+					btn, ok := tt.AccessByRole(ui.RoleButton, label)
+					if !ok || btn.Offscreen || btn.Disabled || btn.Bounds.W < 40 || btn.Bounds.H < 28 {
+						t.Fatalf("compact %s caption button %q not visible/enabled: ok=%v %+v", tc.code, label, ok, btn)
+					}
+					if btn.Bounds.X < titleText.Bounds.X+titleText.Bounds.W {
+						t.Fatalf("compact caption button %q overlapped title text: btn=%+v title=%+v", label, btn.Bounds, titleText.Bounds)
+					}
+					if btn.Bounds.X+btn.Bounds.W > 1100 {
+						t.Fatalf("compact caption button %q escaped viewport: %+v", label, btn.Bounds)
+					}
+					captionBounds[i] = btn.Bounds
+				}
+				if !(captionBounds[0].X+captionBounds[0].W <= captionBounds[1].X+0.5 &&
+					captionBounds[1].X+captionBounds[1].W <= captionBounds[2].X+0.5) {
+					t.Fatalf("caption buttons out of left-to-right order: %+v", captionBounds)
+				}
+
+				// Click Maximize off-center inside its hit area -> switches to Restore, then back via keyboard.
+				maxHit := ui.Point{X: captionBounds[1].X + 8, Y: captionBounds[1].Y + captionBounds[1].H - 6}
+				tt.ClickAt(maxHit)
+				tt.Frame()
+				restoreBtn, okRestore := tt.AccessByRole(ui.RoleButton, restoreLabel)
+				if !okRestore || restoreBtn.Offscreen || restoreBtn.Disabled {
+					t.Fatalf("clicking compact %q did not toggle to %q: ok=%v %+v", maxLabel, restoreLabel, okRestore, restoreBtn)
+				}
+				if !tt.Focused(restoreLabel) {
+					t.Fatalf("compact %q did not retain focus after click", restoreLabel)
+				}
+				tt.Key(0, ui.KeyEnter)
+				tt.Frame()
+				if btn, ok := tt.AccessByRole(ui.RoleButton, maxLabel); !ok || btn.Disabled {
+					t.Fatalf("pressing Enter on compact %q did not restore %q: ok=%v %+v", restoreLabel, maxLabel, ok, btn)
+				}
+
+				// Minimize and Close also respond to pointer clicks cleanly without hiding the shell.
+				minHit := ui.Point{X: captionBounds[0].X + captionBounds[0].W - 8, Y: captionBounds[0].Y + 6}
+				tt.ClickAt(minHit)
+				tt.Frame()
+				if !tt.Focused(minLabel) {
+					t.Fatalf("clicking compact %q did not focus button", minLabel)
+				}
+				closeHit := ui.Point{X: captionBounds[2].X + 10, Y: captionBounds[2].Y + 8}
+				tt.ClickAt(closeHit)
+				tt.Frame()
+				if !tt.Focused(closeLabel) {
+					t.Fatalf("clicking compact %q did not focus button", closeLabel)
+				}
+
+				// Toggling Maximize in compact mode survives resize to wide 1440x900 and resets via ResetLayout.
+				tt.ClickAt(maxHit)
+				tt.Frame()
+				if !s.Layouts.Code.Maximized.Peek() {
+					t.Fatal("compact Maximize click did not set Maximized state")
+				}
+				tt.Resize(1440, 900)
+				tt.Frame()
+				if btn, ok := tt.AccessByRole(ui.RoleButton, restoreLabel); !ok || btn.Offscreen || btn.Disabled {
+					t.Fatalf("wide mode did not preserve %q caption button: ok=%v %+v", restoreLabel, ok, btn)
+				}
+				tt.Resize(1100, 900)
+				tt.Frame()
+			} else {
+				for _, label := range []string{minLabel, maxLabel, closeLabel} {
+					if _, ok := tt.AccessByRole(ui.RoleButton, label); ok {
+						t.Fatalf("%s unexpectedly rendered Windows caption button %q", tc.code, label)
+					}
+				}
+			}
+
+			// Conversation label must sit top-aligned right below the Tools strip, not sunk to the bottom.
+			toolsHeader, okTools := tt.AccessByRole(ui.RoleText, shellCopy(tc.locale, "iconPickerCat_tools"))
+			convLabel := shellCopy(tc.locale, "pageTransitionConversation")
+			convText, okConv := tt.AccessByRole(ui.RoleText, convLabel)
+			if !okTools || !okConv || toolsHeader.Offscreen || convText.Offscreen {
+				t.Fatalf("missing compact tools/conversation text: tools=%+v conv=%+v", toolsHeader, convText)
+			}
+			gapBelowTools := convText.Bounds.Y - (toolsHeader.Bounds.Y + toolsHeader.Bounds.H)
+			if gapBelowTools < 0 || gapBelowTools > 48 {
+				t.Fatalf("%s compact %q is not top-aligned below Tools header: tools=%+v conv=%+v (gap=%.1f)",
+					tc.code, convLabel, toolsHeader.Bounds, convText.Bounds, gapBelowTools)
+			}
+
+			// Revealing the floating panel in compact mode must keep Conversation top-aligned and unoccluded.
+			mustClick(t, tt, layoutCopy(tc.locale, "ToggleCards"))
+			tt.Frame()
+			overlayLabel := shellCopy(tc.locale, "foundationSurfaceOverlay")
+			overlayText, okOverlay := tt.AccessByRole(ui.RoleText, overlayLabel)
+			convAfter, okConvAfter := tt.AccessByRole(ui.RoleText, convLabel)
+			if !okOverlay || !okConvAfter || overlayText.Offscreen || convAfter.Offscreen {
+				t.Fatalf("missing compact overlay/conversation after ToggleCards: overlay=%+v conv=%+v", overlayText, convAfter)
+			}
+			if overlayText.Bounds.Y < convAfter.Bounds.Y+convAfter.Bounds.H {
+				t.Fatalf("%s compact floating panel overlapped top-aligned %q: conv=%+v overlay=%+v",
+					tc.code, convLabel, convAfter.Bounds, overlayText.Bounds)
+			}
+		})
+	}
+}

@@ -229,7 +229,6 @@ var borrowedResourceFields = map[string]string{
 	"dropzone.Item.Thumbnail":            "*" + mygoUIImportPath + ".Bitmap",
 	"dropzone.ItemSummary.Thumbnail":     "*" + mygoUIImportPath + ".Bitmap",
 	"dropzone.UploadAttempt.state":       "*" + milaUIPrefix + "dropzone.State",
-	"markdown.MediaItem.Picture":         "*" + mygoUIImportPath + ".Bitmap",
 	"treetable.TreeTableRequest.owner":   "*" + milaUIPrefix + "treetable.State",
 }
 

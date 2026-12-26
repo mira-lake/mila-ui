@@ -7,8 +7,8 @@ data and running tasks.
 
 Each example creates its signals once in a MyGo view. Pass existing host
 signals if the values must survive unmounting. The host supplies
-`previewVolume` and `saveVolume` as `func(float64)`, `updateLocalFilter`
-as `func(float64, float64)` and `reportEffort` as `func(string)`.
+`previewVolume` and `saveVolume` as `func(float64)` and `updateLocalFilter`
+as `func(float64, float64)`.
 The examples use these imports.
 
 ```go
@@ -243,100 +243,6 @@ slider.ElasticSlider(volume, 0, 100, slider.ElasticSliderOptions{
 editable slim example. Standard, slim, and custom segment counts share one
 implementation. Wrap in `ui.DynamicOn` if `Slim` or `Segments` changes at runtime.
 
-## Unified reasoning bar height contract
-
-All reasoning bars in `ui/slider` (`BasicReasoningSlider`, `ReasoningSlider`,
-and any future model-family or custom `ExecutionPanel` `RenderLevel`) MUST share
-the exact same vertical geometry exported from `ui/slider` so switching models
-in `ModelSelector-01` never causes a vertical layout jump:
-
-- `slider.ReasoningBarTrackHeight` = **`24 DIP`** (visual bar / track height)
-- `slider.ReasoningBarControlHeight` = **`36 DIP`** (interactive slider hit box, matching the 36 DIP desktop slider row and giving protruding thumbs/focus rings breathing room)
-- `slider.ReasoningBarGap` = **`6 DIP`** (vertical gap between the hit box and the label/readout row)
-- `slider.ReasoningBarLabelHeight` = **`18 DIP`** (stop labels or compact single-line readout below the track)
-- `slider.ReasoningBarTotalHeight` = **`60 DIP`** (`36 + 6 + 18`; also matched by `ExecutionPanel`'s automatic-reasoning fallback card, below a fixed `24 DIP` header row)
-
-Both built-in reasoning sliders accept an optional `DefaultID` (`prop.Text`).
-A small dot appears below the default label when the selected and default IDs
-are valid and different. It disappears in the compact readout. Updating
-`DefaultID` preserves the selection and leaves `OnChange` untouched.
-
-## Basic reasoning bar
-
-`BasicReasoningSlider` selects one discrete reasoning effort stop from an
-ordered `[]ReasoningLevel` slice using neutral theme tokens: a 24 DIP rounded
-track inside a 36 DIP hit target (total height 60 DIP, matching
-`ReasoningSlider`), a flush tonal progress fill, subtle dot stop ticks, and a
-narrow vertical pill handle (4×15 DIP resting, 4×19 DIP while dragging). When
-maxed out at the final stop of a multi-stop scale, a neutral monochrome
-Button-18-style 3×3 pixel field launches an accelerating entry surge and
-sustains an accelerating chevron pixel stream toward the handle (with
-phosphorescent trails and subtle pointer wake), fading back to zero idle frames
-below max and freezing to a static snapshot under `ReduceMotion`, `Disabled`,
-or inactive/hidden windows. Dragging tracks the pointer continuously and snaps
-to the nearest stop on release (or jumps immediately when `ReduceMotion` is
-enabled); clicks, keyboard arrows, `Home`/`End`, and RTL mirroring share the
-same stops. Stop labels below the track automatically switch to a single-line
-compact readout (`<active label>` + `i/n`) when the available width, stop
-count, or label lengths would otherwise crowd or overlap.
-
-```go
-effort := ui.NewSignal("high")
-slider.BasicReasoningSlider(effort, []slider.ReasoningLevel{
-	{ID: "low", Label: "Low"},
-	{ID: "medium", Label: "Medium"},
-	{ID: "high", Label: "High"},
-	{ID: "xhigh", Label: "Extra High", ShortLabel: "xhigh"},
-}, slider.BasicReasoningSliderOptions{
-	Label:    prop.Str("Reasoning effort"),
-	OnChange: reportEffort,
-})
-```
-
-Both reasoning controls write the selected ID to `effort` before calling
-`reportEffort`. The callback can use the supplied ID directly.
-
-`ModelSelector-02` (`model-selector-basic-reasoning`, page 783) in **AI
-Conversation → Model Selector** demonstrates the universal neutral reasoning bar
-across 3-, 4-, 5-long-label, and 7-stop presets, narrow 220 DIP layouts, and
-reduced motion. `x/composer`'s `ExecutionPanel` uses `BasicReasoningSlider`
-as its default reasoning control whenever neither `ExecutionModel.RenderLevel`
-nor `ExecutionOptions.RenderLevel` is supplied.
-
-## Reasoning effort capsule slider
-
-`ReasoningSlider` selects one discrete reasoning effort stop from an ordered
-`[]ReasoningLevel` slice on a 24 DIP capsule track inside a 36 DIP hit target.
-Normal stops fill in semantic accent blue (`tok.Accent.Blue.Fill`), while stops marked `Ultra: true`
-shift to a blue-violet gradient with ambient glow pools and 14 fine particles.
-Set `Speed` (`ReasoningSpeedStandard`, `ReasoningSpeedFast`, or
-`ReasoningSpeedUltrafast`) to control particle velocity and
-tint independently of the chosen effort level: `ReasoningSpeedFast` streams
-14 particles right-to-left, and `ReasoningSpeedUltrafast` shifts the track into
-a luminous electric-cyan gradient (or cyan-to-violet plasma on `Ultra` stops)
-with `1.85×` warp-velocity particles and comet tails. Endpoint ticks and the
-white circular thumb share a 16 DIP horizontal inset so endpoints stay flush
-inside the capsule without clipping, and continuous animation frames pause
-automatically when `Speed == ReasoningSpeedStandard` and no `Ultra` stop is
-active (or when `ReduceMotion` is enabled).
-
-```go
-effort := ui.NewSignal("high")
-slider.ReasoningSlider(effort, []slider.ReasoningLevel{
-	{ID: "low", Label: "Low"},
-	{ID: "medium", Label: "Medium"},
-	{ID: "high", Label: "High"},
-	{ID: "xhigh", Label: "Extra High", ShortLabel: "Max", Ultra: true},
-}, slider.ReasoningSliderOptions{
-	Label:    prop.Str("Reasoning effort"),
-	Speed:    func() slider.ReasoningSpeed { return slider.ReasoningSpeedUltrafast },
-	OnChange: reportEffort,
-})
-```
-
-The standalone workbench on page 748 in **AI Conversation → Model Selector**
-shows four visual states and mutually exclusive Fast and Ultrafast toggles.
-To use the capsule in `ExecutionPanel`, set `ExecutionModel.RenderLevel` to
-`composer.ReasoningLevelRenderer()`.
+For discrete reasoning levels, see [Model selector](model-selector.md).
 
 [Implementation](../../ui/slider)

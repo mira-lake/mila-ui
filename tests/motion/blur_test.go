@@ -2,12 +2,15 @@ package motion_test
 
 import (
 	"bytes"
+	"context"
 	"image/png"
 	"math"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -750,4 +753,47 @@ func TestBlurOutUpStaggeredPhasesCustomStaggerAndCallerDraw(t *testing.T) {
 			t.Fatal("caller Draw clobbered BlurOutUp disabled probe")
 		}
 	})
+}
+
+func TestBlurOutUpWholeFirstLabel(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ready := make(chan struct{})
+		h := testkit.New(t, func() {
+			label := ui.NewAsync(func() int { return 1 }, func(ctx context.Context, _ int) (string, error) {
+				select {
+				case <-ready:
+					return "Ready", nil
+				case <-ctx.Done():
+					return "", ctx.Err()
+				}
+			})
+			o := motion.BlurOutUpOptions{Mode: motion.BlurOutUpWhole}
+			motion.BlurOutUp((*ui.Signal[string])(nil), o)
+			motion.BlurOutUp(label, o)
+		})
+		synctest.Wait()
+		h.Frame()
+		close(ready)
+		synctest.Wait()
+		h.Frame()
+		if !h.HasText("Ready") {
+			t.Fatal("first label missing")
+		}
+	})
+}
+
+func TestBlurOutUpLongGraphemes(t *testing.T) {
+	label := strings.Repeat("界e\u0301👩‍💻", 40)
+	text := ui.NewSignal("Ready")
+	h := testkit.New(t, func() { motion.BlurOutUp(text, motion.BlurOutUpOptions{Mode: motion.BlurOutUpGrapheme}) })
+	text.Set(label)
+	h.Frame()
+	h.Advance(140 * time.Millisecond)
+	if !h.Animating() || !h.HasText(label) {
+		t.Error("reveal lost text")
+	}
+	h.SettleMotion(time.Second)
+	if !h.HasText(label) {
+		t.Error("settled text differs")
+	}
 }

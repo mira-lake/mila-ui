@@ -67,7 +67,7 @@ func (t LabelTip) Mount(anchor ui.Element, hovered ui.Reader[bool]) {
 			dwell.Reset()
 			open.Set(true)
 		case !open.Peek():
-			dwell.Start(HoverDelay(HoldConfirmDuration, 0), showAfterHover)
+			dwell.Start(HoverDelay(defaultTooltipDelay, 0), showAfterHover)
 		}
 	})
 	dismiss := func() {

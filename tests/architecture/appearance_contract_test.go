@@ -235,7 +235,6 @@ var rawBlackModeAllowlist = map[string]int{
 	"ui/appearance/theme_picker.go": 2,
 	"ui/appearance/types.go":        2,
 	"ui/codeblock/theme.go":         1,
-	"ui/radiocard/appearance.go":    1,
 }
 
 func isBlackStringConst(tv types.TypeAndValue) bool {

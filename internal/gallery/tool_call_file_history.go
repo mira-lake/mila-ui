@@ -9,11 +9,11 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/picker"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/toolcall"
 )
 
 // Only structured reads and patches touching the menu's Go sources are
@@ -95,7 +95,7 @@ var menuFiles = func() fileHistoryIndex {
 
 type fileHistoryReader struct {
 	path, query *ui.Signal[string]
-	group       card.ToolGroupState
+	group       toolcall.GroupState
 	rows        map[string]*sessionRowState
 }
 
@@ -127,13 +127,13 @@ func (d *fileHistoryReader) render(prefs *toolCallIconSettings) {
 					edits++
 				}
 			}
-			filters := []card.ToolGroupFilter{{ID: "read", Label: text("callGroupFilter_read"), Count: len(indices) - edits}, {ID: "edit", Label: text("callGroupFilter_edit"), Count: edits}}
+			filters := []toolcall.GroupFilter{{ID: "read", Label: text("callGroupFilter_read"), Count: len(indices) - edits}, {ID: "edit", Label: text("callGroupFilter_edit"), Count: edits}}
 			head, failures := totals.header(locale, true, prefs)
 			head.Name, head.Icon = prop.Str(text("callFileTimeline")), icons.History()
-			prefs.mountToolGroup("read", &d.group, card.ToolGroupOptions{
+			prefs.mountToolGroup("read", &d.group, toolcall.GroupOptions{
 				Header:      head,
 				FailureText: prop.Str(failures),
-				Filters:     func() []card.ToolGroupFilter { return filters }, FilterLabel: prop.Str(text("callGroupCategories")), MoreLabel: prop.Str(text("callGroupMore")), Rows: func() {
+				Filters:     func() []toolcall.GroupFilter { return filters }, FilterLabel: prop.Str(text("callGroupCategories")), MoreLabel: prop.Str(text("callGroupMore")), Rows: func() {
 					width := sessionToolNameWidth(locale)
 					for _, n := range indices {
 						event := &menuFiles.events[n]

@@ -18,16 +18,22 @@ const (
 )
 
 type clusterLayoutSnap struct {
-	resolved      clustercore.ResolvedLayout
-	anchorCenter  clustercore.Point
-	trigDiam      float32
-	itemDiam      float32
-	iconSize      float32
-	trigR         float64
-	itemR         float64
-	isLine        bool
-	maxBridgeDist float64
-	winW, winH    float64
+	resolved       clustercore.ResolvedLayout
+	anchorCenter   clustercore.Point
+	settledTrigger clustercore.Circle
+	settledItems   []clustercore.Circle
+	trigDiam       float32
+	itemDiam       float32
+	iconSize       float32
+	trigR          float64
+	itemR          float64
+	isLine         bool
+	maxBridgeDist  float64
+	winW, winH     float64
+}
+
+func (lay *clusterLayoutSnap) placedCount() int {
+	return min(lay.resolved.Placed, len(lay.resolved.Centers), len(lay.resolved.Offsets))
 }
 
 type clusterLayout struct {
@@ -103,19 +109,28 @@ func newClusterLayout(ctrl *clusterControl, o Options) *clusterLayout {
 				maxBridgeDist = limit
 			}
 		}
-		st.updateCorridor(anchorCenter, trigR, itemR, resolved.Centers, isLine)
+		placed := min(resolved.Placed, len(resolved.Centers), len(resolved.Offsets))
+		settledTrigger := clustercore.Circle{CX: anchorCenter.X, CY: anchorCenter.Y, R: trigR}
+		settledItems := make([]clustercore.Circle, placed)
+		for i := range placed {
+			c := resolved.Centers[i]
+			settledItems[i] = clustercore.Circle{CX: c.X, CY: c.Y, R: itemR}
+		}
+		st.updateCorridor(anchorCenter, trigR, itemR, resolved.Centers[:placed], isLine)
 		return &clusterLayoutSnap{
-			resolved:      resolved,
-			anchorCenter:  anchorCenter,
-			trigDiam:      trigDiam,
-			itemDiam:      itemDiam,
-			iconSize:      iconSize,
-			trigR:         trigR,
-			itemR:         itemR,
-			isLine:        isLine,
-			maxBridgeDist: maxBridgeDist,
-			winW:          float64(winW),
-			winH:          float64(winH),
+			resolved:       resolved,
+			anchorCenter:   anchorCenter,
+			settledTrigger: settledTrigger,
+			settledItems:   settledItems,
+			trigDiam:       trigDiam,
+			itemDiam:       itemDiam,
+			iconSize:       iconSize,
+			trigR:          trigR,
+			itemR:          itemR,
+			isLine:         isLine,
+			maxBridgeDist:  maxBridgeDist,
+			winW:           float64(winW),
+			winH:           float64(winH),
 		}
 	}, func(a, b *clusterLayoutSnap) bool {
 		return a.anchorCenter == b.anchorCenter &&
@@ -128,9 +143,22 @@ func newClusterLayout(ctrl *clusterControl, o Options) *clusterLayout {
 			a.winH == b.winH &&
 			a.resolved.Kind == b.resolved.Kind &&
 			a.resolved.Orbit == b.resolved.Orbit &&
+			a.resolved.Placed == b.resolved.Placed &&
 			slices.Equal(a.resolved.Centers, b.resolved.Centers)
 	})
 	return l
+}
+
+func (l *clusterLayout) itemPlaced(key string) bool {
+	lay := l.snap.Get()
+	i, ok := l.items.Get().index[key]
+	return ok && i < lay.placedCount()
+}
+
+func (l *clusterLayout) placedIDsPeek() []string {
+	ids := l.items.Peek().ids
+	placed := l.snap.Peek().placedCount()
+	return ids[:min(placed, len(ids))]
 }
 
 // Shadows and hit targets use the same window coordinates. An item can
@@ -188,12 +216,13 @@ func (l *clusterLayout) shortcutBadgeOrigin(key string) ui.Point {
 		{X: center.X - ox, Y: center.Y + oy}, // bottom-left
 	}
 	const safeClearance = 6.0
+	placed := lay.placedCount()
 	clearanceOf := func(p clustercore.Point) (minGap float64, inView bool) {
 		inView = p.X-badgeR >= 0 && p.Y-badgeR >= 0 &&
 			(lay.winW <= 0 || p.X+badgeR <= lay.winW) &&
 			(lay.winH <= 0 || p.Y+badgeR <= lay.winH)
 		minGap = math.Hypot(p.X-lay.anchorCenter.X, p.Y-lay.anchorCenter.Y) - (badgeR + lay.trigR)
-		for j, other := range lay.resolved.Centers {
+		for j, other := range lay.resolved.Centers[:placed] {
 			if j == idx {
 				continue
 			}

@@ -454,7 +454,7 @@ All 556 active component forms use named families.
 | `Divider-04` | Divider with Controls | `divider-content` | 725 | [Usage](../components/divider.md) |
 | `Divider-05` | Event Divider | `divider-notice` | 726 | [Usage](../components/divider.md) |
 | `Divider-06` | Inset Action Divider | `divider-inset-action` | 727 | [Usage](../components/divider.md) |
-| `TodoList-01` | AI Checklist Popover | `ai-todo-popover` | 730 | [Usage](../components/task-checklist.md#external-ai-todo-popup) |
+| `TodoList-01` | AI Checklist Popover | `ai-todo-popover` | 730 | [Usage](../components/todo.md) |
 | `Spinner-01` | Arc Glow Spinner | `spinner-arc` | 731 | [Usage](../components/spinner.md) |
 | `Menu-11` | Descriptive Action Menu | `menu-descriptive` | 732 | [Usage](../components/menu.md) |
 | `Menu-09` | Workspace Identity Menu | `menu-team` | 733 | [Usage](../components/menu.md) |
@@ -471,8 +471,8 @@ All 556 active component forms use named families.
 | `Composer-02` | Completion and Mentions | `composer-completion` | 744 | [Usage](../components/composer.md) |
 | `Composer-03` | Attachments and Pasted Cards | `composer-attachments` | 745 | [Usage](../components/composer.md) |
 | `Composer-04` | Toolbar & Model Selector | `composer-toolbar` | 746 | [Usage](../components/composer.md) |
-| `ModelSelector-01` | Session Model Selector | `model-selector-session` | 747 | [Usage](../components/composer.md) |
-| `ModelSelector-03` | Codex Ultra Reasoning Bar | `model-selector-codex-ultra` | 748 | [Usage](../components/slider.md) |
+| `ModelSelector-01` | Session Model Selector | `model-selector-session` | 747 | [Usage](../components/model-selector.md) |
+| `ModelSelector-03` | Codex Ultra Reasoning Bar | `model-selector-codex-ultra` | 748 | [Usage](../components/model-selector.md) |
 | `Composer-08` | AI Composer Settings | `composer-settings` | 749 | [Usage](../components/composer.md) |
 | `ToolCall-02` | Tool Card Overview | `tool-call` | 750 | [Usage](../components/tool-call.md) |
 | `ToolCall-01` | Tool Card States | `tool-call-states` | 751 | [Usage](../components/tool-call.md) |
@@ -504,7 +504,7 @@ All 556 active component forms use named families.
 | `QuotaPool-03` | Quota Pool Rail & Popover | `quota-pool-rail` | 780 | [Usage](../components/quota-pool.md) |
 | `QuotaPool-04` | Workbench Quota Settings | `quota-pool-workbench` | 781 | [Usage](../components/quota-pool.md) |
 | `Recorder-03` | In-Place Voice Recorder | `recorder-inplace` | 782 | [Usage](../components/recorder.md) |
-| `ModelSelector-02` | Basic Reasoning Bar | `model-selector-basic-reasoning` | 783 | [Usage](../components/slider.md) |
+| `ModelSelector-02` | Basic Reasoning Bar | `model-selector-basic-reasoning` | 783 | [Usage](../components/model-selector.md) |
 | `Table-03` | Value Bar Ranking Table | `table-value-bars` | 784 | [Usage](../components/table.md#value-bar-ranking) |
 | `TextMotion-01` | Text Motion | `text-motion` | 785 | [Usage](../components/text-motion.md) |
 | `PathPicker-01` | Path Browser and Dialog | `path-picker-dialog` | 786 | [Usage](../components/path-picker.md) |
@@ -535,17 +535,17 @@ All 556 active component forms use named families.
 | `BarChart-08` | Segmented Stacked Bar Chart | `bar-segmented` | 815 | [Usage](../components/bar-chart.md#segmented-blocks-compact-chrome-and-breakdown-readouts) |
 | `BarChart-09` | Horizontal Segmented Bar Chart | `bar-segmented-horizontal` | 816 | [Usage](../components/bar-chart.md#segmented-blocks-compact-chrome-and-breakdown-readouts) |
 | `Tabs-04` | Plucked Underline Tabs | `tabs-plucked` | 817 | [Usage](../components/tabs.md) |
-| `TurnChanges-01` | File Change Summary | `turn-changes-card` | 818 | [Usage](../components/diff-viewer.md#turn-changes-summary-card) |
+| `TurnChanges-01` | File Change Summary | `turn-changes-card` | 818 | [Usage](../components/turn-changes.md) |
 | `Settings-03` | Appearance & Display Settings | `settings-appearance` | 819 | [Usage](../components/appearance.md) |
 | `ShellLayout-02` | Mac Shell Layout | `shell-layout-mac` | 820 | [Usage](../components/shell-layout.md) |
 | `ShellLayout-03` | Web Shell Layout | `shell-layout-web` | 821 | [Usage](../components/shell-layout.md) |
 | `Backdrop-01` | Hexagon Backdrop | `hexagon-backdrop` | 822 | [Usage](../components/backdrop.md) |
 | `ThreadInfo-02` | Git Panel | `thread-info-git` | 823 | [Usage](../components/thread-info.md) |
-| `ThreadInfo-03` | Changes Panel | `thread-info-changes` | 824 | [Usage](../components/thread-info.md) |
+| `ThreadInfo-03` | Changes Panel | `thread-info-changes` | 824 | [Usage](../components/changes-panel.md) |
 | `ThreadInfo-04` | Artifacts Panel | `thread-info-artifacts` | 825 | [Usage](../components/thread-info.md) |
 | `MarkdownEditor-01` | Rich Markdown Editor | `markdown-editor-rich` | 826 | [Usage](../components/markdown-editor.md) |
 | `MarkdownEditor-02` | Frameless Embedded Editor | `markdown-editor-frameless` | 827 | [Usage](../components/markdown-editor.md) |
-| `ThreadInfo-05` | Files Panel | `thread-info-files` | 828 | [Usage](../components/thread-info.md) |
+| `ThreadInfo-05` | Files Panel | `thread-info-files` | 828 | [Usage](../components/file-panel.md) |
 | `ThreadInfo-06` | Collaboration Panel | `thread-info-collaboration` | 829 | [Usage](../components/thread-info.md) |
 | `Segmented-08` | Integrated Menu Segmented | `segmented-menu` | 830 | [Usage](../components/segmented.md) |
 | `Input-11` | Auto Value Input | `input-autovalue` | 831 | [Usage](../components/input.md) |

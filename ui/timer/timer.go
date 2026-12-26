@@ -60,7 +60,9 @@ const (
 
 // Options describes one observed duration. Label names its purpose for
 // accessibility; Caption optionally shows a caller-localized inline label.
-// Countdown uses FormatCountdown so remaining time stays visible until expiry.
+// Countdown uses FormatCountdown so Clock, Hours, and Compact round positive
+// remaining time up to their display unit, while Decimal keeps FormatDuration's
+// hundredth-second truncation (readings below 10ms display 00.00).
 // Status is never inferred from Duration; nil defaults to Idle. Unknown and
 // invalid statuses show a dash. Disable the readout by chaining .Disabled(...)
 // on the returned element or an ancestor container; disabling dims the reading

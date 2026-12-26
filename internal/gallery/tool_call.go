@@ -9,11 +9,11 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
-	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
+	"github.com/mira-lake/mila-ui/x/toolcall"
 )
 
 type toolCallDemo struct {
@@ -22,7 +22,7 @@ type toolCallDemo struct {
 	route         *ui.Signal[string]
 	selectedCase  string
 	replay        map[string]*sessionRowState
-	groups        map[string]*card.ToolGroupState
+	groups        map[string]*toolcall.GroupState
 	fileDrawer    toolCallFileDrawer
 
 	dispatch        dispatchHost
@@ -31,7 +31,7 @@ type toolCallDemo struct {
 	secretRequest   secretRequestReplay
 	compaction      compactionReplay
 	recap           recapReplay
-	indexRecap      card.RecapState
+	indexRecap      toolcall.RecapState
 	retryReplay     capacityRetryReplay
 	group           executionGroupDemo
 	effects         executionEffectsDemo
@@ -248,27 +248,27 @@ func (d *toolCallDemo) renderCases(active bool) {
 	})
 }
 
-func (d *toolCallDemo) renderOverviewGroup(key string, head card.ToolCallOptions, failure string, rows func()) {
+func (d *toolCallDemo) renderOverviewGroup(key string, head toolcall.Options, failure string, rows func()) {
 	d.renderOverviewGroupWithCat(key, "", head, failure, rows)
 }
 
-func (d *toolCallDemo) renderOverviewGroupWithCat(key, headerCatID string, head card.ToolCallOptions, failure string, rows func()) {
+func (d *toolCallDemo) renderOverviewGroupWithCat(key, headerCatID string, head toolcall.Options, failure string, rows func()) {
 	if d.groups == nil {
-		d.groups = make(map[string]*card.ToolGroupState)
+		d.groups = make(map[string]*toolcall.GroupState)
 	}
 	group := d.groups[key]
 	if group == nil {
-		group = &card.ToolGroupState{}
+		group = &toolcall.GroupState{}
 		d.groups[key] = group
 	}
-	d.iconSettings.mountToolGroup(headerCatID, group, card.ToolGroupOptions{
+	d.iconSettings.mountToolGroup(headerCatID, group, toolcall.GroupOptions{
 		Header: head, FailureText: prop.Str(failure), Rows: rows,
 	})
 }
 
 func (d *toolCallDemo) renderCatalogGroup(key, title string, count int, rows func()) {
 	summary := liveGallery("callIndexCount", map[string]any{"count": count})
-	d.renderOverviewGroup(key, card.ToolCallOptions{
+	d.renderOverviewGroup(key, toolcall.Options{
 		Name: liveGallery(title), Icon: icons.Layers(), Summary: summary, ExpandedSummary: summary,
 		Succeeded: prop.True, HideStatusText: prop.True,
 	}, "", rows)
@@ -295,12 +295,12 @@ func (d *toolCallDemo) renderExercise(active bool) {
 			paragraph := func(k string) { ui.Text(text(k)).Style(style.FontSize(15), style.LineHeight(1.5)) }
 			exerciseGroup := func(key string, count int, rows func()) {
 				summary := galleryText(locale, "callGroupCount", map[string]any{"count": count})
-				d.renderOverviewGroup("practice/"+key, card.ToolCallOptions{
+				d.renderOverviewGroup("practice/"+key, toolcall.Options{
 					Name: prop.Str(text("callGroupName")), Icon: icons.Layers(), Summary: prop.Str(summary), ExpandedSummary: prop.Str(summary), Succeeded: prop.True, HideStatusText: prop.True,
 				}, "", rows)
 			}
 			history := func(index int, name, summary string, icon *ui.SVG, catID string, elapsed time.Duration, detail string) {
-				prefs.mountToolCall(catID, toolOpen(&d.history[index].open), card.ToolCallOptions{
+				prefs.mountToolCall(catID, toolOpen(&d.history[index].open), toolcall.Options{
 					NameWidth: nameWidth, Name: prop.Str(text(name)), Summary: prop.Str(summary), Icon: icon, Succeeded: prop.True, Status: prop.Str(text("callDone")), Elapsed: prop.Str(toolCallElapsed(elapsed)),
 					Detail: func() {
 						var language string
@@ -320,7 +320,7 @@ func (d *toolCallDemo) renderExercise(active bool) {
 				if index > 0 {
 					previous = exercisePlan(locale, done-1)
 				}
-				prefs.mountToolCall("plan", toolOpen(&d.planOpen[index]), card.ToolCallOptions{
+				prefs.mountToolCall("plan", toolOpen(&d.planOpen[index]), toolcall.Options{
 					NameWidth: nameWidth, Name: prop.Str(text("callPlanName")), Icon: icons.ListTodo(), Summary: prop.Str(steps.summary(locale, previous)),
 					Status: prop.Str(text("callPlanRecorded")), Succeeded: prop.True, ResultMark: toolCallPlanMark(steps.completed(), len(steps)),
 					Detail: func() { steps.render() },
@@ -351,13 +351,13 @@ func (d *toolCallDemo) renderExercise(active bool) {
 					})
 				}
 				type execution struct {
-					head            card.ToolCallOptions
+					head            toolcall.Options
 					preface, result string
 				}
 				view := ui.NewMemo(func() *execution {
 					elapsed := elapsedTime.Get()
 					running := elapsed < duration
-					o := card.ToolCallOptions{NameWidth: nameWidth, Name: prop.Str(text("callCommand")), Summary: prop.Str("go test ./tests/export"), Icon: icons.Terminal(), BusyIconAccent: prefs.readBusyAccent, Status: prop.Str(text("callDone")), Elapsed: prop.Str(toolCallElapsed(duration))}
+					o := toolcall.Options{NameWidth: nameWidth, Name: prop.Str(text("callCommand")), Summary: prop.Str("go test ./tests/export"), Icon: icons.Terminal(), BusyIconAccent: prefs.readBusyAccent, Status: prop.Str(text("callDone")), Elapsed: prop.Str(toolCallElapsed(duration))}
 					preface, result := "callCheckIntro", "callCheckOutput"
 					failed := false
 					switch record.kind {
@@ -389,7 +389,7 @@ func (d *toolCallDemo) renderExercise(active bool) {
 				if record.kind == callWrite {
 					catID = "edit"
 				}
-				o := toolReceipt(func() card.ToolCallOptions { return view.Get().head })
+				o := toolReceipt(func() toolcall.Options { return view.Get().head })
 				o.Detail = func() {
 					language := "sh"
 					if record.kind == callWrite {
@@ -431,13 +431,13 @@ func (d *toolCallDemo) renderExercise(active bool) {
 				ui.Text(text(view.Peek().preface)).Style(style.FontSize(15), style.LineHeight(1.5))
 				summary := galleryText(locale, "callGroupCount", map[string]any{"count": 1})
 				if d.groups == nil {
-					d.groups = make(map[string]*card.ToolGroupState)
+					d.groups = make(map[string]*toolcall.GroupState)
 				}
 				groupKey := "practice/" + key
 				if d.groups[groupKey] == nil {
-					d.groups[groupKey] = &card.ToolGroupState{}
+					d.groups[groupKey] = &toolcall.GroupState{}
 				}
-				prefs.mountToolGroup("", d.groups[groupKey], card.ToolGroupOptions{Header: card.ToolCallOptions{
+				prefs.mountToolGroup("", d.groups[groupKey], toolcall.GroupOptions{Header: toolcall.Options{
 					Name: prop.Str(text("callGroupName")), Icon: icons.Layers(), Summary: prop.Str(summary), ExpandedSummary: prop.Str(summary), Busy: o.Busy, Status: o.Status, HideStatusText: prop.True,
 				}, FailureText: func() string {
 					if o.Failed() {
@@ -459,7 +459,7 @@ func (d *toolCallDemo) renderExercise(active bool) {
 					case callPermission:
 						paragraph("callWriteIntro")
 						decision := ui.NewSignal(record.decision)
-						options := toolReceipt(func() card.ToolCallOptions {
+						options := toolReceipt(func() toolcall.Options {
 							_ = decision.Get()
 							pending := record.decision == ""
 							label, outcome := record.decision, "approved"
@@ -468,7 +468,7 @@ func (d *toolCallDemo) renderExercise(active bool) {
 							} else if record.decision == "callDenied" {
 								outcome = "denied"
 							}
-							options := card.ToolCallOptions{NameWidth: nameWidth, Name: prop.Str(text("callPermissionName")), Summary: prop.Str("notes/review.md"),
+							options := toolcall.Options{NameWidth: nameWidth, Name: prop.Str(text("callPermissionName")), Summary: prop.Str("notes/review.md"),
 								Icon: icons.Shield(), BusyIconAccent: prefs.readBusyAccent, Status: prop.Str(text(label)), CompactStatus: prop.Str(toolCallCompactStatus(locale, label)),
 								Detail: func() {
 									proposal := permissionProposal{
@@ -506,7 +506,7 @@ func (d *toolCallDemo) renderExercise(active bool) {
 							return remaining
 						})
 						ui.Watch(decision.Get, func(_, _ string) { tick() })
-						header := toolReceipt(func() card.ToolCallOptions {
+						header := toolReceipt(func() toolcall.Options {
 							label := decision.Get()
 							pending := label == ""
 							if pending {
@@ -523,7 +523,7 @@ func (d *toolCallDemo) renderExercise(active bool) {
 									label = "callBusy"
 								}
 							}
-							return card.ToolCallOptions{
+							return toolcall.Options{
 								Name: prop.Str(text("callPermissionName")), Icon: icons.Layers(), Summary: prop.Str(summary), ExpandedSummary: prop.Str(summary),
 								Status: prop.Str(text(label)), Attention: prop.Flag(pending), Busy: prop.Flag(writeRunning), Succeeded: prop.Flag(!pending && !writeRunning), HideStatusText: prop.True,
 							}

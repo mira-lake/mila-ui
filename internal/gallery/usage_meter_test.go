@@ -361,7 +361,7 @@ func TestContextUsagePanelDemoOptionsAndSource(t *testing.T) {
 	if detail.BuildCode != nil || detail.resolveCode() != wantCode {
 		t.Fatalf("Context-02 expected static compiled example, dynamic=%v", detail.BuildCode != nil)
 	}
-	if !strings.Contains(wantCode, "meter.ContextUsage(") || !strings.Contains(wantCode, "Remaining:") || !strings.Contains(wantCode, "SourceLabel:") || !strings.Contains(wantCode, "&buffer") || strings.Contains(wantCode, "CategoriesEstimated") || strings.Contains(wantCode, `Quality: "≈"`) || strings.Contains(wantCode, "Files:") {
+	if !strings.Contains(wantCode, "contextmeter.ContextUsage(") || !strings.Contains(wantCode, "Remaining:") || !strings.Contains(wantCode, "SourceLabel:") || !strings.Contains(wantCode, "&buffer") || strings.Contains(wantCode, "CategoriesEstimated") || strings.Contains(wantCode, `Quality: "≈"`) || strings.Contains(wantCode, "Files:") {
 		t.Fatalf("panel snippet omitted provenance/buffer or retained estimate metadata:\n%s", wantCode)
 	}
 	contextPanelEvidence(t, tt, "context-native")

@@ -10,7 +10,7 @@ Version-bound rich-paragraph reading and annotation collection paired with an ed
 
 - Use `annotation.Reader` and `annotation.Review` together on a shared `*annotation.State` when users highlight text passages, attach margin notes, and submit structured feedback against an immutable document revision.
 - Use `annotation.NewDocument` outside frame rendering to snapshot `[]annotation.Paragraph` with stable paragraph IDs and rich `[]ui.Span` styling.
-- Do not use for inline AI diff editing or direct source-buffer mutation; use `ui/inlineedit` or `ui/codeeditor`.
+- Do not use for inline AI diff editing or direct source-buffer mutation; use `x/inlineedit` or `ui/codeeditor`.
 - Do not use for plain prose diff comparison; use `ui/textdiff` or [compare.md](compare.md).
 
 ## Entry Points & Forms

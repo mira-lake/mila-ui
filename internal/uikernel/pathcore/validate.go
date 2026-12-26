@@ -39,13 +39,26 @@ func ShouldRevealHidden(showHiddenPref bool, query string) bool {
 // syntax rules and existing sibling names. On POSIX, non-blank names preserve
 // significant spaces so "log" and "log " remain distinct.
 func ValidateEntryName(raw string, existing []string, style Style) NameProblem {
-	if strings.TrimSpace(raw) == "" {
-		return NameEmpty
-	}
 	resolved := ResolveStyle(style)
-	name := raw
-	if resolved == StyleWindows {
-		name = strings.TrimSpace(raw)
+	name := CreationName(raw, resolved)
+	if problem := validateSegment(name, resolved); problem != NameOK {
+		return problem
+	}
+	if resolved == StyleWindows && strings.HasSuffix(raw, " ") {
+		return NameReserved
+	}
+	for _, ex := range existing {
+		if equalName(ex, name, resolved) {
+			return NameDuplicate
+		}
+	}
+	return NameOK
+}
+
+// validateSegment checks an already parsed leaf without applying draft trimming.
+func validateSegment(name string, resolved Style) NameProblem {
+	if strings.TrimSpace(name) == "" {
+		return NameEmpty
 	}
 	if name == "." || name == ".." {
 		return NameDotSegment
@@ -61,37 +74,8 @@ func ValidateEntryName(raw string, existing []string, style Style) NameProblem {
 			}
 		}
 	}
-	if resolved == StyleWindows {
-		if strings.HasSuffix(name, ".") || strings.HasSuffix(raw, " ") {
-			return NameReserved
-		}
-		base := name
-		if dot := strings.IndexByte(base, '.'); dot >= 0 {
-			base = base[:dot]
-		}
-		if isWindowsReservedDevice(base) {
-			return NameReserved
-		}
-	}
-	for _, ex := range existing {
-		if resolved == StyleWindows {
-			if strings.EqualFold(ex, name) {
-				return NameDuplicate
-			}
-		} else if ex == name {
-			return NameDuplicate
-		}
+	if resolved == StyleWindows && windowsReserved(name) {
+		return NameReserved
 	}
 	return NameOK
-}
-
-func isWindowsReservedDevice(base string) bool {
-	switch strings.ToUpper(base) {
-	case "CON", "PRN", "AUX", "NUL",
-		"COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
-		"LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9":
-		return true
-	default:
-		return false
-	}
 }

@@ -97,7 +97,8 @@ func TestSearchCompoundAndCapabilityRanking(t *testing.T) {
 		{"已用和剩余", "ReadingRow-06"}, {"表格排序展开", "Table-04"}, {"复制按钮划勾", "Button-13"},
 		{"明细与展开", "Table-04"}, {"表格可展开明细", "Table-04"}, {"剩余和已用", "ReadingRow-06"},
 		{"FitContent", "Table-04"}, {"Compact duration", "Timer-04"}, {"TextIncludesValue", "ReadingRow-06"},
-		{"Comparison x/meter", "CapacityBar-03"}, {"category inspection", "UsageMeter-01"},
+		{"Comparison ui/meter", "CapacityBar-03"}, {"category inspection", "UsageMeter-01"},
+		{"ContextWindow x/contextmeter", "Context-03"},
 	} {
 		hits := catalog.search(searchArguments{Query: tc.query, Limit: 1})
 		if len(hits) == 0 || hits[0].Code != tc.code {

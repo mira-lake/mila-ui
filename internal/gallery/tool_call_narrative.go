@@ -10,13 +10,13 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
-	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
-	"github.com/mira-lake/mila-ui/ui/speechbubble"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/speechbubble"
+	"github.com/mira-lake/mila-ui/x/toolcall"
 )
 
 type storyTransport struct {
@@ -324,7 +324,7 @@ func (s *State) showToolCallStory() {
 }
 
 func (d *toolCallStoryDemo) ensureOpenGroupForStyleComparison(script *narrativeScript) {
-	var first, firstMulti *card.ToolGroupState
+	var first, firstMulti *toolcall.GroupState
 	for _, node := range script.nodes {
 		if node.kind != narrativeNodeGroup || node.group == nil {
 			continue
@@ -490,17 +490,17 @@ func (d *toolCallStoryDemo) renderGroup(locale string, script *narrativeScript, 
 	ui.Show(func() bool { return progress().visible > 0 }, func() {
 		state := d.group(g.id)
 		type groupSnapshot struct {
-			header    card.ToolCallOptions
+			header    toolcall.Options
 			failure   string
 			revealIDs []string
-			filters   []card.ToolGroupFilter
+			filters   []toolcall.GroupFilter
 		}
 		var curSnapshot groupSnapshot
 		snapshotVer := memoVersion(func() bool {
 			at := progress()
 			running, failed, invocations, requests := 0, 0, 0, 0
 			counts := make(map[string]int)
-			priorities := make(map[string]card.ToolGroupFilterPriority)
+			priorities := make(map[string]toolcall.GroupFilterPriority)
 			var revealIDs []string
 			for _, i := range g.events {
 				if !d.arrived(script, i) {
@@ -509,10 +509,10 @@ func (d *toolCallStoryDemo) renderGroup(locale string, script *narrativeScript, 
 				e := &script.events[i]
 				cat := e.category()
 				isBusy := d.busy(script, i)
-				prio := card.ToolGroupFilterCompleted
+				prio := toolcall.GroupFilterCompleted
 				if isBusy {
 					running++
-					prio = card.ToolGroupFilterRunning
+					prio = toolcall.GroupFilterRunning
 				}
 				counts[cat]++
 				if e.Kind == "approval" {
@@ -524,13 +524,13 @@ func (d *toolCallStoryDemo) renderGroup(locale string, script *narrativeScript, 
 					stopped, _ := stoppedToolOutcome(e.Item.Status)
 					if e.Item.Status == "failed" || (e.Item.Exit != nil && *e.Item.Exit != 0 && stopped == "") {
 						failed++
-						prio = max(prio, card.ToolGroupFilterFailed)
+						prio = max(prio, toolcall.GroupFilterFailed)
 					}
 				}
 				if e.Kind == "approval" {
 					if d.decision == "" {
 						revealIDs = append(revealIDs, "command-approval")
-						prio = card.ToolGroupFilterPending
+						prio = toolcall.GroupFilterPending
 					}
 				}
 				if prio > priorities[cat] {
@@ -559,7 +559,7 @@ func (d *toolCallStoryDemo) renderGroup(locale string, script *narrativeScript, 
 				failureText = galleryText(locale, "callGroupFailures", map[string]any{"count": failed})
 			}
 
-			header := card.ToolCallOptions{
+			header := toolcall.Options{
 				Name:            prop.Str(galleryText(locale, "callGroupName")),
 				Icon:            icons.Layers(),
 				BusyIconAccent:  prefs.readBusyAccent,
@@ -580,13 +580,13 @@ func (d *toolCallStoryDemo) renderGroup(locale string, script *narrativeScript, 
 			return true
 		})
 		snapshot := func() groupSnapshot { snapshotVer.Get(); return curSnapshot }
-		header := toolReceipt(func() card.ToolCallOptions { return snapshot().header })
-		prefs.mountToolGroup("system", state, card.ToolGroupOptions{
+		header := toolReceipt(func() toolcall.Options { return snapshot().header })
+		prefs.mountToolGroup("system", state, toolcall.GroupOptions{
 			Header:        header,
 			FailureText:   func() string { return snapshot().failure },
 			FollowingText: func() bool { return progress().following },
 			RevealIDs:     func() []string { return snapshot().revealIDs },
-			Filters:       func() []card.ToolGroupFilter { return snapshot().filters },
+			Filters:       func() []toolcall.GroupFilter { return snapshot().filters },
 			FilterLabel:   prop.Str(galleryText(locale, "callGroupCategories")),
 			MoreLabel:     prop.Str(galleryText(locale, "callGroupMore")),
 			Reading: func() bool {
@@ -619,11 +619,11 @@ func (d *toolCallStoryDemo) renderGroup(locale string, script *narrativeScript, 
 	})
 }
 
-func narrativeFilters(locale string, counts map[string]int, priorities map[string]card.ToolGroupFilterPriority) []card.ToolGroupFilter {
-	var dst []card.ToolGroupFilter
+func narrativeFilters(locale string, counts map[string]int, priorities map[string]toolcall.GroupFilterPriority) []toolcall.GroupFilter {
+	var dst []toolcall.GroupFilter
 	for _, id := range narrativeCategoryOrder {
 		if n := counts[id]; n > 0 {
-			dst = append(dst, card.ToolGroupFilter{
+			dst = append(dst, toolcall.GroupFilter{
 				ID:       id,
 				Label:    galleryText(locale, "callGroupFilter_"+id),
 				Count:    n,
@@ -702,7 +702,7 @@ func (d *toolCallStoryDemo) renderWebRow(locale string, script *narrativeScript,
 	e := &script.events[idx]
 	text := func(key string) string { return galleryText(locale, key) }
 	row := d.row(narrativeRowID(script, idx))
-	o := card.ToolCallOptions{
+	o := toolcall.Options{
 		NameWidth:      nameWidth,
 		Name:           prop.Str(text("callHeadFetchName")),
 		Icon:           icons.Link(),
@@ -737,7 +737,7 @@ func (d *toolCallStoryDemo) renderPlanRow(locale string, script *narrativeScript
 	}
 	row := d.row(narrativeRowID(script, idx))
 	mark := toolCallPlanMark(steps.completed(), len(steps))
-	o := card.ToolCallOptions{
+	o := toolcall.Options{
 		NameWidth:      nameWidth,
 		Name:           prop.Str(text("callPlanName")),
 		Icon:           icons.ListTodo(),
@@ -781,7 +781,7 @@ func (d *toolCallStoryDemo) renderCompaction(script *narrativeScript, idx int, n
 	})
 	busy := ui.NewMemo(func() bool { _ = *pos.Get(); return d.busy(script, idx) || live.Get() })
 	duration := time.Duration(e.Real) * time.Millisecond
-	d.compactionReading.render(prefs, busy.Get, func(running bool) card.ToolCallOptions {
+	d.compactionReading.render(prefs, busy.Get, func(running bool) toolcall.Options {
 		return compactionOptions(nameWidth, e.Before, e.After, duration, running, prefs, func() { d.compactionRestart = true; tick() })
 	}, func() time.Duration { return duration })
 }

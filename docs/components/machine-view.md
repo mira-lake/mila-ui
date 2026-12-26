@@ -1,8 +1,8 @@
 # Machine status view
 
 `github.com/mira-lake/mila-ui/x/machineview` is a composite machine status panel that groups monitored
-services by machine on top of [status.Bar](status-bar.md) and a shared
-interactive [status.BarLegend](status-bar.md). Packages under `x/*` are
+services by machine on top of [statusbar.Bar](status-bar.md) and a shared
+interactive [statusbar.Legend](status-bar.md). Packages under `x/*` are
 experimental, are not covered by the stable `ui/*` v1 compatibility commitment,
 and may change as domain patterns evolve. The Gallery form is
 `MachineView-01` (Machine Status View, slug `machine-view`, page `807`) under
@@ -69,7 +69,7 @@ change the window theme.
   status and **all** of their historical segments are healthy (at or below the
   lowest severity in `statuses`, non-synthetic); machines with zero services or
   with any non-healthy service or historical segment are expanded.
-  `Inspection()` returns the embedded `*status.BarInspection` (ready on a
+  `Inspection()` returns the embedded `*statusbar.Inspection` (ready on a
   zero-value `State`, or `nil` on a `nil` `*State`).
 - **Stable IDs**: Provide unique, non-empty `Machine.ID` values across
   `machines` (used for element keying and `State` disclosure overrides;
@@ -78,14 +78,14 @@ change the window theme.
   keys).
 - **Live status precedence (`Service.Current` vs `Service.Segments`)**: A
   service's live status uses `Service.Current` when non-empty; otherwise it
-  falls back to the last entry of `Service.Segments`, or `status.BarUnknown`
+  falls back to the last entry of `Service.Segments`, or `statusbar.Unknown`
   when `Segments` is empty.
 - **Custom `Statuses`, display order, and severity comparison**: When
   `Options.Statuses` is supplied, the caller's slice order is preserved for
-  legend display, while `BarStatus.Severity` is used for health and worst-case
+  legend display, while `Status.Severity` is used for health and worst-case
   comparison: the lowest `Severity` among valid entries is the healthy baseline
   and higher values represent more severe faults. If a custom dictionary omits
-  `status.BarUnknown`, a synthetic fallback `BarUnknown` ranks strictly above
+  `statusbar.Unknown`, a synthetic fallback `Unknown` ranks strictly above
   the healthy baseline and strictly below any explicit higher-severity fault
   regardless of numeric spacing.
 
@@ -110,24 +110,24 @@ change the window theme.
   `AffectedMachines`, `TotalServices`, `AffectedServices`, `WorstStatus` (based
   on live service status; empty when `machines` is empty), and `SegmentCounts`
   (totalling every service history segment under its resolved status ID, with
-  unrecognized IDs counted under `status.BarUnknown`). Machines with zero
-  services count as affected and contribute `status.BarUnknown` to
+  unrecognized IDs counted under `statusbar.Unknown`). Machines with zero
+  services count as affected and contribute `statusbar.Unknown` to
   `WorstStatus`. `Summarize` and `RollupMachine` use the current
   window's locale when available and the library default outside a window.
   `SummarizeIn` and `RollupMachineIn` accept an explicit window context as
   their first argument. Pass nil there for the default locale.
 - **Expanded detail rows**: Expanding a machine hides the collapsed rollup bar
   to avoid duplication and reveals indented full-width service rows with each
-  service's own `status.Bar`, role, and uptime readout.
+  service's own `statusbar.Bar`, role, and uptime readout.
 - **Shared legend spotlight**: Hovering, focusing, or pinning a status in the
   shared fleet legend spotlights matching intervals across all collapsed and
   expanded machines simultaneously. Pressing `Escape` while a pin is active
   clears the pin within this view's scope; when keyboard focus is inside a
-  child `status.Bar`, the first `Escape` may dismiss that bar's active period
+  child `statusbar.Bar`, the first `Escape` may dismiss that bar's active period
   inspection before a subsequent `Escape` clears the pin.
 - **Segment style and embeddable layouts**: `BarStyle` forwards
-  `status.BarStyleStrip` (default slender vertical strips) or
-  `status.BarStyleBlock` (compact rounded blocks) to the fleet legend, collapsed
+  `statusbar.StyleStrip` (default slender vertical strips) or
+  `statusbar.StyleBlock` (compact rounded blocks) to the fleet legend, collapsed
   rollup bars, and expanded service rows. Use `Flat: true`, `HideHeader: true`,
   `HideLegend: true`, `DefaultCollapsed: true`, and `State.CollapseHealthy` to
   embed the view inside tabbed pages or multi-panel dashboards.

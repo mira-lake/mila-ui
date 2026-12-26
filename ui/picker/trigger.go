@@ -50,9 +50,12 @@ func selectTrigger(ro *resolvedSelectOpts, writable bool, open *ui.Signal[bool],
 	alive := true
 	ui.OnCleanup(func() { alive = false })
 	trigger.FocusRing(false)
-	readers.WatchUint64(func() uint64 {
-		return paintutil.TokenStamp(tokens.Get())
-	}, func(_, _ uint64) {
+	readers.WatchAny(func() any {
+		return tokens.Get()
+	}, func(_, prev any) {
+		if prev == nil {
+			return
+		}
 		if trigger.Valid() {
 			trigger.FocusRing(false)
 		}

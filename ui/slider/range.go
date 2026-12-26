@@ -14,6 +14,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/sliderface"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -50,14 +51,14 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 			Role(ui.RoleGroup).
 			DimDisabled(false)
 
-		bindPropLabel(group, o.Label)
+		sliderface.BindPropLabel(group, o.Label)
 		if o.OnChange != nil {
 			group.OnChange(o.OnChange)
 		}
 
 		baseTokens := theme.TokensOf()
 		tokens := paintutil.ObserveTheme(group)
-		disReader, isDisabled := observeControlDisabled(group)
+		disReader, isDisabled := sliderface.ObserveControlDisabled(group)
 		rtlReader := mount.WatchRTL(c, group, func(bool) {
 			group.Repaint()
 		})
@@ -180,7 +181,7 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 				drag.Reset()
 				activeDrag = true
 				dragHit = hit
-				lx, _, _ := sliderPointerLocal(group, ev)
+				lx, _, _ := sliderface.PointerLocal(group, ev)
 				pressLocalX = lx
 				res := drag.Update(slidercore.RangeDragInput{
 					Hit:    hit,
@@ -216,7 +217,7 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 					retireDrag()
 					return
 				}
-				lx, _, _ := sliderPointerLocal(group, ev)
+				lx, _, _ := sliderface.PointerLocal(group, ev)
 				res := drag.Update(slidercore.RangeDragInput{
 					Hit:    dragHit,
 					LocalX: lx,
@@ -244,7 +245,7 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 					return
 				}
 				if !drag.KeyClaimed() && !isDisabled() {
-					lx, _, _ := sliderPointerLocal(group, ev)
+					lx, _, _ := sliderface.PointerLocal(group, ev)
 					res := drag.Update(slidercore.RangeDragInput{
 						Hit:    dragHit,
 						LocalX: lx,
@@ -371,7 +372,7 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 						if ev.Mods != 0 || isDisabled() {
 							return false
 						}
-						action, ok := sliderKeyAction(ev.Key, rtlReader.Peek())
+						action, ok := sliderface.KeyAction(ev.Key, rtlReader.Peek())
 						if !ok {
 							return false
 						}
@@ -577,9 +578,9 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 			h := uint64(14695981039346656037)
 			h = hashFloat64(h, normLow)
 			h = hashFloat64(h, normHigh)
-			h = hashMix(h, uint64(dk+2))
-			h = hashMix(h, hashBoolBits(dis, wa, pressed, hov[0], hov[1], foc[0], foc[1], fvis[0], fvis[1], rtl))
-			h = hashMix(h, tokStamp)
+			h = sliderface.HashMix(h, uint64(dk+2))
+			h = sliderface.HashMix(h, sliderface.HashBoolBits(dis, wa, pressed, hov[0], hov[1], foc[0], foc[1], fvis[0], fvis[1], rtl))
+			h = sliderface.HashMix(h, tokStamp)
 			return h
 		}, func(repaintKey, prevKey uint64) {
 			ksFired := pendingKeyStep

@@ -70,13 +70,13 @@ type OverviewCollaborator struct {
 	// TotalDuration is an optional total execution duration surfaced in the hover card.
 	TotalDuration string
 	// Relation classifies this collaborator (child session, subagent, sibling, etc.).
-	Relation CollabRelation
+	Relation session.CollabRelation
 	// Subscription reports whether the host session subscribes to updates.
-	Subscription CollabSubscription
+	Subscription session.CollabSubscription
 	// DeliveryMode reports how subscribed updates are delivered.
-	DeliveryMode CollabDeliveryMode
+	DeliveryMode session.CollabDeliveryMode
 	// Origin records whether the session was freshly started or forked.
-	Origin CollabOrigin
+	Origin session.CollabOrigin
 	// Runtime records the underlying execution runtime for hover-card metadata.
 	Runtime session.RuntimeKind
 	// Worktree optionally shows a compact branch/worktree badge on the main row

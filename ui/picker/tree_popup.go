@@ -33,11 +33,16 @@ func mountTreeSelect(
 
 	openSig := ui.NewSignal(false).OwnedWrite()
 	activeIDSig := ui.NewSignal("").OwnedWrite()
+	scroll := newPopupScroll()
 	var triggerEl ui.Element
 	var panelEl ui.Element
 	var rowEls map[string]ui.Element
 
 	releasePopup := func() {
+		if alive {
+			scroll.reset()
+			activeIDSig.Set("")
+		}
 		rowEls = nil
 	}
 
@@ -97,17 +102,18 @@ func mountTreeSelect(
 
 		// Keep popup tree snapshot only while open so closed tree pickers retain
 		// zero catalog strings, icons, or tag label maps.
-		popupSnapMemo := ui.NewMemoFunc(func() *treePopupSnap {
+		catalogMemo := readers.Memo(func() *treeCatalog {
 			if !openSig.Get() {
 				return nil
 			}
-			if v := state.ensureVer(); v != nil {
-				_ = v.Get()
+			return indexTree(snapMemo.Get().nodes)
+		})
+		popupSnapMemo := ui.NewMemo(func() *treePopupSnap {
+			catalog := catalogMemo.Get()
+			if catalog != nil {
+				_ = state.ver.Get()
 			}
-			ts := snapMemo.Get()
-			return buildTreePopupSnap(ts.nodes, isExpandedPeek)
-		}, func(_, _ *treePopupSnap) bool {
-			return false
+			return catalog.visible(isExpandedPeek)
 		})
 
 		type treeSummarySnap struct {
@@ -124,7 +130,7 @@ func mountTreeSelect(
 			var lbl string
 			var glyph *ui.SVG
 			if openSig.Get() {
-				if sn := popupSnapMemo.Get(); sn != nil {
+				if sn := catalogMemo.Get(); sn != nil {
 					var flatIdx int
 					lbl, flatIdx = sn.index.FindLabel(first, missing)
 					if flatIdx >= 0 && flatIdx < len(sn.icons) {
@@ -132,6 +138,8 @@ func mountTreeSelect(
 					}
 				}
 			} else {
+				// Closed summaries search raw nodes, including descendants of
+				// invalid IDs that the open popup prunes during indexing.
 				var found *TreeSelectNode
 				lbl, found = pickercore.FindRawTreeLabel(ts.nodes, first, missing, inspectTreeSelectNode)
 				if found != nil {
@@ -174,7 +182,7 @@ func mountTreeSelect(
 			if openSig.Peek() {
 				closePopup(true)
 			} else {
-				openPopup(multi && !dis.pressedIn())
+				openPopup(!dis.pressedIn())
 			}
 		}
 
@@ -184,6 +192,47 @@ func mountTreeSelect(
 			if row := rowEls[id]; row.Valid() {
 				keyHighlightSig.Set(false)
 				row.Focus(ui.FocusOptions{PreventScroll: true, NoRing: true})
+			}
+		}
+
+		focusRow := func(id string, focusVisible bool) {
+			if id == "" || rowEls == nil {
+				return
+			}
+			if multi {
+				keyHighlightSig.Set(focusVisible)
+			}
+			activeIDSig.Set(id)
+			scroll.request(id)
+			if el := rowEls[id]; !el.Valid() {
+				panel := panelEl
+				mount.AfterFirstLayout(func() {
+					if alive && panel.Valid() && openSig.Peek() && activeIDSig.Peek() == id {
+						if row := rowEls[id]; row.Valid() {
+							row.Focus(ui.FocusOptions{FocusVisible: focusVisible, NoRing: multi && !focusVisible})
+						}
+					}
+				})
+				return
+			} else {
+				el.Focus(ui.FocusOptions{FocusVisible: focusVisible, NoRing: multi && !focusVisible})
+				el.ScrollIntoView(ui.ScrollIntoViewOptions{})
+			}
+		}
+
+		toggleLiveBranch := func(id string, keepFocus, focusVisible bool) {
+			// Move focus before folding a keyboard-focused descendant away.
+			if multi && keepFocus && !focusVisible {
+				focusAfterPointerEdit(id)
+				keepFocus = false
+			}
+			state.Toggle(id)
+			if keepFocus {
+				c.Post(func() {
+					if alive && openSig.Peek() {
+						focusRow(id, focusVisible)
+					}
+				})
 			}
 		}
 
@@ -213,27 +262,19 @@ func mountTreeSelect(
 				return
 			}
 			info := pickercore.LookupLiveTreeNode(nodes, id, inspectTreeSelectNode)
-			if !info.Found || info.Blocked || !info.Selectable {
+			if !info.Found || info.Blocked {
+				return
+			}
+			if !info.Selectable {
+				if info.HasChildren {
+					toggleLiveBranch(id, true, byKey)
+				}
 				return
 			}
 			closePopup(true)
 			if single != nil && single.Peek() != id {
 				single.Set(id)
 				ro.notifyChange()
-			}
-		}
-
-		focusRow := func(id string, focusVisible bool) {
-			if id == "" || rowEls == nil {
-				return
-			}
-			if el, ok := rowEls[id]; ok && el.Valid() {
-				activeIDSig.Set(id)
-				if multi {
-					keyHighlightSig.Set(focusVisible)
-				}
-				el.Focus(ui.FocusOptions{FocusVisible: focusVisible, NoRing: multi && !focusVisible})
-				el.ScrollIntoView(ui.ScrollIntoViewOptions{})
 			}
 		}
 
@@ -249,19 +290,7 @@ func mountTreeSelect(
 			if !info.Found || info.Blocked || !info.HasChildren {
 				return
 			}
-			// Move focus before folding a keyboard-focused descendant away.
-			if multi && keepFocus && !focusVisible {
-				focusAfterPointerEdit(id)
-				keepFocus = false
-			}
-			state.Toggle(id)
-			if keepFocus {
-				c.Post(func() {
-					if alive && openSig.Peek() {
-						focusRow(id, focusVisible)
-					}
-				})
-			}
+			toggleLiveBranch(id, keepFocus, focusVisible)
 		}
 		toggleExpand := func(id string, keepFocus bool) {
 			toggleExpandWith(id, keepFocus, false)
@@ -408,6 +437,7 @@ func mountTreeSelect(
 			}, func(panel ui.Element) {
 				panelEl = panel
 				rowEls = make(map[string]ui.Element)
+				trackRowTabStop(activeIDSig, rowEls)
 				ui.OnCleanup(func() {
 					if panelEl == panel {
 						panelEl = ui.Element{}
@@ -427,7 +457,7 @@ func mountTreeSelect(
 						if r.W == 0 && r.H == 0 && frame.Valid() {
 							r = frame.Bounds()
 						}
-						return pickercore.PopupWidth(sz.Width, r.W, ro.popupWidth, 160, selectPopupEdge)
+						return pickercore.PopupWidth(sz.Width, r.W, ro.popupWidth, 160, treePopupEdge)
 					}),
 				)
 
@@ -437,7 +467,7 @@ func mountTreeSelect(
 					if r.W == 0 && r.H == 0 && triggerEl.Valid() {
 						r = triggerEl.Bounds()
 					}
-					return pickercore.TreePopupRoom(sz.Height, r.Y, r.H, treePopupEdge, treePopupGap, selectPopupPadding, selectPopupBorder, selectPopupMaxHeight)
+					return pickercore.TreePopupRoom(sz.Height, r.Y, r.H, treePopupEdge, selectPopupGap, selectPopupPadding, selectPopupBorder, selectPopupMaxHeight)
 				})
 
 				panel.OverlayShortcut(0, ui.KeyEscape, func() {
@@ -473,7 +503,18 @@ func mountTreeSelect(
 				})
 
 				panel.OnFocusLeave(func() {
-					if !alive || !openSig.Peek() || dis.pressedIn() {
+					if !alive || !openSig.Peek() || dis.deferBlur(panel, func() {
+						if !alive || panelEl != panel || !openSig.Peek() {
+							return
+						}
+						if !triggerEl.Valid() || !ui.Untrack(triggerEl.Focused) || dis.Peek() {
+							closePopup(false)
+							return
+						}
+						if !ro.hasStatusPeek() {
+							focusRow(activeIDSig.Peek(), false)
+						}
+					}) {
 						return
 					}
 					// Keep popup open if focus moved to trigger while status/empty is shown.
@@ -492,20 +533,15 @@ func mountTreeSelect(
 				type treeFocusSnap struct {
 					showStatus bool
 					snap       *treePopupSnap
-					ver        uint64
 				}
+				var treeRoot ui.Element
 				focusInitialized := false
 				readers.WatchAny(func() any {
-					var ver uint64
-					if v := state.ensureVer(); v != nil {
-						ver = v.Get()
-					}
 					return treeFocusSnap{
 						showStatus: ro.hasStatus(),
 						snap:       popupSnapMemo.Get(),
-						ver:        ver,
 					}
-				}, func(nextRaw, _ any) {
+				}, func(nextRaw, prevRaw any) {
 					if !alive || !openSig.Peek() {
 						return
 					}
@@ -513,31 +549,62 @@ func mountTreeSelect(
 					wasInit := focusInitialized
 					focusInitialized = true
 					if cur.showStatus || cur.snap == nil || len(cur.snap.navigable) == 0 {
-						if multi {
-							focusInitialized = false
-						}
+						focusInitialized = false
 						// Keep popup readable while returning vanished row focus to trigger.
 						if wasInit && triggerEl.Valid() && !dis.Peek() {
 							c.Post(func() {
-								if alive && openSig.Peek() && triggerEl.Valid() {
+								if alive && panel.Valid() && openSig.Peek() && !focusInitialized && triggerEl.Valid() && !dis.Peek() {
 									triggerEl.Focus()
 								}
 							})
 						}
 						return
 					}
-					target, visible := cur.snap.index.ResolveFocus(isExpandedPeek, activeIDSig.Peek(), peekFirstSelected())
+					selected := peekFirstSelected()
+					// A keyboard-opened empty multi-select can start on an actionable
+					// choice even when the first visible row is a grouping label.
+					if multi && !wasInit && selected == "" && keyHighlightSig.Peek() {
+						for _, id := range cur.snap.navigable {
+							if cur.snap.index.Nodes[cur.snap.index.ByID[id]].Selectable {
+								selected = id
+								break
+							}
+						}
+					}
+					target, visible := cur.snap.index.ResolveFocus(isExpandedPeek, activeIDSig.Peek(), selected)
 					if target == "" {
 						return
 					}
-					if !wasInit || !visible {
-						activeIDSig.Set(target)
-						focusVisible := keyHighlightSig.Peek()
-						c.Post(func() {
-							if alive && openSig.Peek() {
-								focusRow(target, focusVisible)
-							}
-						})
+					// Changing the mounting strategy replaces even surviving rows.
+					// Restore a lost focus, but leave a focused tag alone.
+					replaced := wasInit && visible
+					if replaced {
+						prev := prevRaw.(treeFocusSnap)
+						if (len(prev.snap.visibleIDs) > multiVirtualThreshold) == (len(cur.snap.visibleIDs) > multiVirtualThreshold) {
+							return
+						}
+						if !treeRoot.Valid() || dis.pressedIn() || (ui.Untrack(panel.FocusWithin) && !ui.Untrack(treeRoot.FocusWithin)) {
+							return
+						}
+						// Keep focus inside the tree until the replacement row exists.
+						// Otherwise the window can focus a different row during layout.
+						treeRoot.Focus(ui.FocusOptions{PreventScroll: true, NoRing: true})
+					}
+					activeIDSig.Set(target)
+					restoreFocus := func() {
+						if !alive || !panel.Valid() || !openSig.Peek() || !focusInitialized || activeIDSig.Peek() != target {
+							return
+						}
+						if replaced && (dis.pressedIn() || !treeRoot.Valid() || !ui.Untrack(treeRoot.Focused)) {
+							return
+						}
+						focusRow(target, keyHighlightSig.Peek())
+					}
+					if replaced {
+						// A kept row first acquires its element during list layout.
+						mount.AfterFirstLayout(restoreFocus)
+					} else {
+						c.Post(restoreFocus)
 					}
 				})
 
@@ -545,18 +612,24 @@ func mountTreeSelect(
 					return ro.hasStatus()
 				}
 
-				treeBody := func(setMultiple func([]string)) {
+				treeBody := func(setMultiple func([]string), height func() float32) {
+					const padTop, padBottom = 2, 6
 					confirmID := func(id string) { confirmTreeID(id, setMultiple, false) }
-					treeRoot := ui.Column().
-						Role(ui.RoleTree).
+					treeRoot = ui.Column().
+						Role(ui.RoleTree).Focusable().TabStop(false).
 						Multiselectable(multi).
-						Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(2, 4, 6, 4))
+						Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(padTop, 4, padBottom, 4))
 					mount.BindLabel(treeRoot, ro.label)
 					if triggerEl.Valid() {
 						triggerEl.Controls(treeRoot)
 					}
 
 					treeRoot.OnKey(func(k ui.KeyEvent) bool {
+						switch k.Key {
+						case ui.KeyUp, ui.KeyDown, ui.KeyLeft, ui.KeyRight, ui.KeyHome, ui.KeyEnd, ui.KeyEnter, ui.KeySpace:
+						default:
+							return false
+						}
 						if !alive || !openSig.Peek() || k.Mods != 0 {
 							return false
 						}
@@ -568,17 +641,11 @@ func mountTreeSelect(
 						if sn == nil || len(sn.navigable) == 0 {
 							return false
 						}
-						curID := ""
-						for _, id := range sn.navigable {
-							if el, ok := rowEls[id]; ok && el.Valid() && ui.Untrack(el.Focused) {
-								curID = id
-								break
-							}
+						curID := activeIDSig.Peek()
+						at, ok := sn.navPos[curID]
+						if !ok {
+							at = -1
 						}
-						if curID == "" {
-							curID = activeIDSig.Peek()
-						}
-						at := slices.Index(sn.navigable, curID)
 						rtl := dirReader.Peek() == ui.RightToLeft
 						expandKey, collapseKey := ui.KeyRight, ui.KeyLeft
 						if rtl {
@@ -615,7 +682,7 @@ func mountTreeSelect(
 							if curID == "" {
 								return true
 							}
-							idx, ok := sn.visibleIdx[curID]
+							idx, ok := sn.index.ByID[curID]
 							if !ok {
 								return true
 							}
@@ -633,15 +700,15 @@ func mountTreeSelect(
 							if curID == "" {
 								return true
 							}
-							idx, ok := sn.visibleIdx[curID]
+							idx, ok := sn.index.ByID[curID]
 							if !ok {
 								return true
 							}
 							nd := &sn.index.Nodes[idx]
 							if nd.HasChildren && state.expandedPeek(curID) {
 								toggleExpandWith(curID, true, true)
-							} else if parentID := sn.parentOf[curID]; parentID != "" {
-								focusRow(parentID, true)
+							} else if nd.Parent >= 0 {
+								focusRow(sn.index.Nodes[nd.Parent].ID, true)
 							}
 							return true
 						case ui.KeyEnter, ui.KeySpace:
@@ -650,19 +717,8 @@ func mountTreeSelect(
 							}
 							if multi {
 								focusRow(curID, true)
-								confirmTreeID(curID, setMultiple, true)
-								return true
 							}
-							nodes := readers.UntrackValue(readRaw)
-							info := pickercore.LookupLiveTreeNode(nodes, curID, inspectTreeSelectNode)
-							if !info.Found || info.Blocked {
-								return true
-							}
-							if info.Selectable {
-								confirmID(curID)
-							} else if info.HasChildren {
-								toggleExpandWith(curID, true, true)
-							}
+							confirmTreeID(curID, setMultiple, true)
 							return true
 						}
 						return false
@@ -682,14 +738,14 @@ func mountTreeSelect(
 					if multi {
 						reduceChecks = treeCheckReduced(ro.reduced, snapMemo)
 						countsMemo = ui.NewMemoFunc(func() []pickercore.TreeCounts {
-							sn := popupSnapMemo.Get()
+							sn := catalogMemo.Get()
 							if sn == nil {
 								return nil
 							}
 							return slices.Clone(sn.index.ComputeCounts(multiple.Get(), cascade))
 						}, slices.Equal)
 						branchCheckboxMemo = ui.NewMemo(func() bool {
-							sn := popupSnapMemo.Get()
+							sn := catalogMemo.Get()
 							if sn == nil {
 								return false
 							}
@@ -698,13 +754,21 @@ func mountTreeSelect(
 					}
 
 					treeRoot.Children(func() {
-						mount.ForStrings(visibleIDsMemo.Get, func(nodeID string) {
+						mountPickerRows(visibleIDsMemo.Get, activeIDSig, scroll, func(id string) (int, bool) {
+							sn := popupSnapMemo.Peek()
+							if sn == nil {
+								return -1, false
+							}
+							idx, ok := sn.visibleIdx[id]
+							return idx, ok
+						}, func() float32 {
+							return max(selectRowMinHeight, height()-padTop-padBottom)
+						}, func(nodeID string) {
 							if !multi {
 								mountSingleTreeRow(
 									nodeID,
 									state,
 									popupSnapMemo,
-									readRaw,
 									single,
 									tokens,
 									dis,
@@ -712,7 +776,6 @@ func mountTreeSelect(
 									rowEls,
 									activeIDSig,
 									keyHighlightSig,
-									available,
 									confirmID,
 									toggleExpand,
 								)
@@ -726,7 +789,6 @@ func mountTreeSelect(
 								countsMemo,
 								branchCheckboxMemo,
 								reduceChecks,
-								readRaw,
 								tokens,
 								dis,
 								dirReader,
@@ -755,7 +817,7 @@ func mountTreeSelect(
 							return
 						}
 						if !multi {
-							treeBody(nil)
+							treeBody(nil, roomMemo.Get)
 							return
 						}
 						mountTreeMultiPopupBody(

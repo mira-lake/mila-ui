@@ -64,7 +64,7 @@ func FuzzIdentityAndGroupMoves(f *testing.F) {
 		// Exercise arbitrary (possibly out-of-range) indices as a panic guard.
 		for row := range n {
 			_ = layout.GroupTitle(row)
-			_ = layout.NormalizeTarget(row, int(toIdx))
+			_ = layout.NormalizeTarget(nil, row, int(toIdx), 0)
 			_, _ = layout.Position(row, true, int(fromIdx), int(toIdx))
 			_ = layout.Ordinal(row, true, int(fromIdx), int(toIdx))
 			_ = layout.GroupIDAt(row, true, int(fromIdx), int(toIdx))

@@ -189,6 +189,14 @@ func (s *RecorderState) Reset() {
 	s.Cancel()
 	s.handoff = nil
 	if s.mount != nil {
+		if owner := s.mount.owner; owner != nil {
+			owner.alive = false
+			owner.duplicateMount = true
+			owner.mountedValue = nil
+			owner.mountedState = &owner.defaultState
+			owner.stateSig.Set(owner.mountedState)
+			owner.dupSig.Set(true)
+		}
 		s.mount.state = nil
 		s.mount.owner = nil
 		s.mount = nil

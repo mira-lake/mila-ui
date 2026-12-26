@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/panelchrome"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/descriptions"
 	"github.com/mira-lake/mila-ui/ui/diffviewer"
@@ -354,7 +355,7 @@ func syncGitPreviewDiff(state *GitState, sha string, file GitCommitFile) {
 		language: file.Language,
 	}
 	if !state.previewSynced || state.previewKey != key {
-		syncReadOnlyDiffBuffers(&state.previewDiff, file.Path, file.Language, file.OldText, file.NewText)
+		panelchrome.SyncReadOnlyDiffBuffers(&state.previewDiff, file.Path, file.Language, file.OldText, file.NewText)
 		state.previewKey = key
 		state.previewSynced = true
 	}

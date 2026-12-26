@@ -162,22 +162,14 @@ func menuEntryContent(
 			return &entryDescInfo{}
 		}
 		e := sn.entry
-		var presenceStatus, iconBadgeSummary, badgeSummary string
+		var presenceStatus string
 		if e.Avatar != nil && e.Avatar.Presence != badge.PresenceNone && !e.Avatar.Invisible {
 			presenceStatus = e.Avatar.StatusLabel
 			if presenceStatus == "" {
 				presenceStatus = i18n.BadgePresenceTextIn(c, uint8(e.Avatar.Presence))
 			}
 		}
-		if e.IconBadge != nil {
-			b := *e.IconBadge
-			iconBadgeSummary = i18n.BadgeAccessibleSummaryIn(c, badge.Visible(b), b.Label, badge.DisplayText(b), uint8(b.Presence), b.Dot)
-		}
-		if e.Badge != nil {
-			b := *e.Badge
-			badgeSummary = i18n.BadgeAccessibleSummaryIn(c, badge.Visible(b), b.Label, badge.DisplayText(b), uint8(b.Presence), b.Dot)
-		}
-		badgeDesc := menucore.AccessibleMetaSummary(e.Value, presenceStatus, iconBadgeSummary, badgeSummary, sn.searchCategory)
+		badgeDesc := menucore.AccessibleMetaSummary(e.Value, presenceStatus, menuBadgeSummary(c, e.IconBadge), menuBadgeSummary(c, e.Badge), sn.searchCategory)
 		d, by := menucore.ResolveAccessibleDescription(e.Description, badgeDesc, e.InlineDescription)
 		return &entryDescInfo{itemDesc: d, useDescribedBy: by}
 	}, func(a, b *entryDescInfo) bool {
@@ -234,7 +226,7 @@ func menuEntryContent(
 				leading()
 				return
 			}
-			mountMenuBadgeBox(func() badge.Item {
+			mountMenuBadge(func() badge.Item {
 				sn := snap.Get()
 				if sn.entry.IconBadge == nil {
 					return badge.Item{}
@@ -327,17 +319,7 @@ func menuEntryContent(
 		ui.Show(func() bool {
 			return menucore.IconBadgePlacement(iconBadgePlaceReader.Get()) == menucore.IconBadgeFallback
 		}, func() {
-			mountMenuBadge(func() badge.Item {
-				sn := snap.Get()
-				if sn.entry.IconBadge == nil {
-					return badge.Item{}
-				}
-				bo := *sn.entry.IconBadge
-				bo.Size = badge.Small
-				bo.Decorative = true
-				bo.NoCutout = true
-				return bo
-			}, disabledReader)
+			mountMenuBadge(func() badge.Item { return inlineBadge(snap.Get().entry.IconBadge) }, disabledReader, nil)
 		})
 
 		// Promoted search category pill.
@@ -355,17 +337,7 @@ func menuEntryContent(
 			b := snap.Get().entry.Badge
 			return b != nil && badge.Visible(*b)
 		}, func() {
-			mountMenuBadge(func() badge.Item {
-				sn := snap.Get()
-				if sn.entry.Badge == nil {
-					return badge.Item{}
-				}
-				bo := *sn.entry.Badge
-				bo.Size = badge.Small
-				bo.Decorative = true
-				bo.NoCutout = true
-				return bo
-			}, disabledReader)
+			mountMenuBadge(func() badge.Item { return inlineBadge(snap.Get().entry.Badge) }, disabledReader, nil)
 		})
 
 		// Value readout.
@@ -456,12 +428,12 @@ func menuEntryContent(
 		}, func(raw int) {
 			switch menucore.TrailingPresentation(raw) {
 			case menucore.TrailingSubmenuChevron:
-				chevronMemo := readers.MemoFunc(func() *ui.SVG {
+				chevronMemo := memoIcon(func() *ui.SVG {
 					if dirReader.Get() == ui.RightToLeft {
 						return icons.ChevronLeft()
 					}
 					return icons.ChevronRight()
-				}, func(a, b *ui.SVG) bool { return a == b })
+				})
 				ui.Dynamic(func() {
 					ui.Icon(chevronMemo.Get()).Style(
 						s.Width(theme.IconSmall),
@@ -473,7 +445,7 @@ func menuEntryContent(
 			case menucore.TrailingReserveOnly:
 				ui.Box().Style(s.Width(theme.IconSmall), s.Height(theme.IconSmall), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).AccessHidden(true)
 			case menucore.TrailingGlyph:
-				trailIconReader := readers.MemoFunc(func() *ui.SVG { return snap.Get().entry.TrailingIcon }, func(a, b *ui.SVG) bool { return a == b })
+				trailIconReader := memoIcon(func() *ui.SVG { return snap.Get().entry.TrailingIcon })
 				var trailInk s.Color
 				var hasTrailInk bool
 				trailInkRev := readers.VersionMemo(func() bool {
@@ -572,7 +544,7 @@ func renderEntryLeadingSlot(
 				case 3:
 					menuGlyph(staticSVGReader{icons.Square()}, theme.IconDefault, iconColor, highlighted, tokens)
 				case 4:
-					svgReader := readers.MemoFunc(func() *ui.SVG { return snap.Get().entry.Icon }, func(a, b *ui.SVG) bool { return a == b })
+					svgReader := memoIcon(func() *ui.SVG { return snap.Get().entry.Icon })
 					menuGlyph(svgReader, theme.IconDefault, iconColor, highlighted, tokens)
 				}
 			})
@@ -636,18 +608,34 @@ func menuBadgeOptionsFrom(k menuBadgeStaticKey, read func() badge.Item) badge.Op
 	}
 }
 
-func mountMenuBadge(read func() badge.Item, disabled ui.Reader[bool]) {
-	mount.KeyedAny(func() any { return menuBadgeStaticKeyOf(read()) }, func(v any) {
-		el := badge.Count(func() int { return read().Count }, menuBadgeOptionsFrom(v.(menuBadgeStaticKey), read))
-		if !readers.IsNil(disabled) {
-			el.Disabled(disabled.Get)
-		}
-	})
+func menuBadgeSummary(c *ui.Context, b *badge.Item) string {
+	if b == nil {
+		return ""
+	}
+	return i18n.BadgeAccessibleSummaryIn(c, badge.Visible(*b), b.Label, badge.DisplayText(*b), uint8(b.Presence), b.Dot)
 }
 
-func mountMenuBadgeBox(read func() badge.Item, disabled ui.Reader[bool], target func()) {
+func inlineBadge(b *badge.Item) badge.Item {
+	if b == nil {
+		return badge.Item{}
+	}
+	item := *b
+	item.Size = badge.Small
+	item.Decorative = true
+	item.NoCutout = true
+	return item
+}
+
+func mountMenuBadge(read func() badge.Item, disabled ui.Reader[bool], target func()) {
 	mount.KeyedAny(func() any { return menuBadgeStaticKeyOf(read()) }, func(v any) {
-		el := badge.Box(func() int { return read().Count }, menuBadgeOptionsFrom(v.(menuBadgeStaticKey), read), target)
+		count := func() int { return read().Count }
+		opts := menuBadgeOptionsFrom(v.(menuBadgeStaticKey), read)
+		var el ui.Element
+		if target == nil {
+			el = badge.Count(count, opts)
+		} else {
+			el = badge.Box(count, opts, target)
+		}
 		if !readers.IsNil(disabled) {
 			el.Disabled(disabled.Get)
 		}

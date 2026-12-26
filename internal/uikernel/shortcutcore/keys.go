@@ -3,7 +3,7 @@ package shortcutcore
 import "strings"
 
 // HostEnv describes host runtime conventions that affect PlatformAuto
-// resolution, macOS web Ctrl/Super modifier mapping, and macOS Edit-menu
+// resolution, macOS web Ctrl/Super modifier mapping, and macOS menu
 // command capture.
 type HostEnv struct {
 	// IsMac reports whether the active host uses macOS shortcut conventions.
@@ -12,8 +12,8 @@ type HostEnv struct {
 	// Command/Super bits (as on macOS browser targets where DOM metaKey maps to
 	// runtime Ctrl and ctrlKey maps to runtime Super).
 	SwapCtrlSuper bool
-	// DarwinEditCommands reports whether native macOS Edit-menu commands
-	// (copy, cut, paste, selectAll, undo, redo) may arrive in place of key-down.
+	// DarwinEditCommands reports whether native macOS menu commands
+	// (copy, cut, paste, selectAll, undo, redo and zoom commands) may arrive in place of key-down.
 	DarwinEditCommands bool
 }
 
@@ -287,40 +287,39 @@ var (
 	functionNames = [12]string{"F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12"}
 )
 
-// A named key's storage token and cap are accepted by the parser. Keep
-// additional aliases here with their display and storage forms.
+// Additional parser aliases live in lookupKeyToken.
 var namedKeys = [keyCount]struct {
-	token, cap, macCap, spoken, aliases string
+	token, cap, macCap, spoken string
 }{
-	KeyEnter:        {"Enter", "↵", "", "", "return"},
-	KeyEscape:       {"Escape", "Esc", "⎋", "", ""},
-	KeyBackspace:    {"Backspace", "⌫", "", "", ""},
-	KeyTab:          {"Tab", "⇥", "", "", ""},
-	KeySpace:        {"Space", "", "", "", "spacebar"},
-	KeyDelete:       {"Delete", "Del", "⌦", "", ""},
-	KeyInsert:       {"Insert", "Ins", "", "", ""},
-	KeyHome:         {"Home", "", "", "", ""},
-	KeyEnd:          {"End", "", "", "", ""},
-	KeyPageUp:       {"PageUp", "PgUp", "", "Page Up", ""},
-	KeyPageDown:     {"PageDown", "PgDn", "", "Page Down", ""},
-	KeyLeft:         {"ArrowLeft", "←", "", "Left Arrow", "left"},
-	KeyRight:        {"ArrowRight", "→", "", "Right Arrow", "right"},
-	KeyUp:           {"ArrowUp", "↑", "", "Up Arrow", "up"},
-	KeyDown:         {"ArrowDown", "↓", "", "Down Arrow", "down"},
-	KeyMinus:        {"Minus", "-", "", "", "_"},
-	KeyEqual:        {"Equal", "=", "", "Equals", "+ plus"},
-	KeyComma:        {"Comma", ",", "", "", ""},
-	KeyPeriod:       {"Period", ".", "", "", "dot"},
-	KeySlash:        {"Slash", "/", "", "", "?"},
-	KeySemicolon:    {"Semicolon", ";", "", "", ":"},
-	KeyQuote:        {"Quote", "'", "", "", `" apostrophe`},
-	KeyBracketLeft:  {"BracketLeft", "[", "", "Left Bracket", "lbracket"},
-	KeyBracketRight: {"BracketRight", "]", "", "Right Bracket", "rbracket"},
-	KeyBackslash:    {"Backslash", `\`, "", "", ""},
-	KeyBackquote:    {"Backquote", "`", "", "", "~ grave backtick"},
-	KeyContextMenu:  {"ContextMenu", "Menu", "", "Context Menu", ""},
-	KeyBack:         {"BrowserBack", "Back", "", "Back", ""},
-	KeyForward:      {"BrowserForward", "Forward", "", "Forward", ""},
+	KeyEnter:        {"Enter", "↵", "", ""},
+	KeyEscape:       {"Escape", "Esc", "⎋", ""},
+	KeyBackspace:    {"Backspace", "⌫", "", ""},
+	KeyTab:          {"Tab", "⇥", "", ""},
+	KeySpace:        {"Space", "", "", ""},
+	KeyDelete:       {"Delete", "Del", "⌦", ""},
+	KeyInsert:       {"Insert", "Ins", "", ""},
+	KeyHome:         {"Home", "", "", ""},
+	KeyEnd:          {"End", "", "", ""},
+	KeyPageUp:       {"PageUp", "PgUp", "", "Page Up"},
+	KeyPageDown:     {"PageDown", "PgDn", "", "Page Down"},
+	KeyLeft:         {"ArrowLeft", "←", "", "Left Arrow"},
+	KeyRight:        {"ArrowRight", "→", "", "Right Arrow"},
+	KeyUp:           {"ArrowUp", "↑", "", "Up Arrow"},
+	KeyDown:         {"ArrowDown", "↓", "", "Down Arrow"},
+	KeyMinus:        {"Minus", "-", "", ""},
+	KeyEqual:        {"Equal", "=", "", "Equals"},
+	KeyComma:        {"Comma", ",", "", ""},
+	KeyPeriod:       {"Period", ".", "", ""},
+	KeySlash:        {"Slash", "/", "", ""},
+	KeySemicolon:    {"Semicolon", ";", "", ""},
+	KeyQuote:        {"Quote", "'", "", ""},
+	KeyBracketLeft:  {"BracketLeft", "[", "", "Left Bracket"},
+	KeyBracketRight: {"BracketRight", "]", "", "Right Bracket"},
+	KeyBackslash:    {"Backslash", `\`, "", ""},
+	KeyBackquote:    {"Backquote", "`", "", ""},
+	KeyContextMenu:  {"ContextMenu", "Menu", "", "Context Menu"},
+	KeyBack:         {"BrowserBack", "Back", "", "Back"},
+	KeyForward:      {"BrowserForward", "Forward", "", "Forward"},
 }
 
 func basicKeyName(key Key) string {
@@ -677,7 +676,7 @@ type KeyCapItem struct {
 }
 
 // AppendKeyCaps appends the ordered modifier and key cap descriptors for a
-// normalized chord into dst without allocating when cap(dst) >= 5.
+// normalized chord into dst without allocating when cap(dst)-len(dst) >= 5.
 func AppendKeyCaps(dst []KeyCapItem, chord Chord, heldMods Modifiers, keyHeld bool, platform Platform, env HostEnv) []KeyCapItem {
 	n := chord.Normalized()
 	if n.Key == KeyUnknown {

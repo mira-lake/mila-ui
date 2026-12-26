@@ -160,7 +160,8 @@ Open a package below for its source. From a checkout, run `go doc -all ./ui/butt
 | | [ui/progressring](ui/progressring) | Discrete segmented progress rings with centered counts and continuous fallback above 8 steps |
 | | [ui/scrollprogress](ui/scrollprogress) | Minimal monochrome four-edge scroll progress hairlines (`Bar` with optional `Scrub`), compact hollow rings (`Ring`), and `Scroll` container wrapper with `HideScrollbar` |
 | | [ui/skeleton](ui/skeleton) | Composable loading blocks, circles and paragraphs with static, pulse and shimmer appearances |
-| | [ui/status](ui/status) | Working states, session dots/program tags, discrete service status history bars (`Bar`, `BarLegend`), status indicators, inline feedback |
+| | [ui/status](ui/status) | Task status indicators, monochrome task markers, and save feedback |
+| | [ui/statusbar](ui/statusbar) | Discrete service status history bars (`Bar`, `Legend`), gap-snapping tooltips, and shared inspection spotlighting |
 | | [ui/expandabletext](ui/expandabletext) | Measured plain-text preview with line clamping and inline expand/collapse toggle |
 | | [ui/shortcut](ui/shortcut) | Tactile keycaps, normalized chords, and capture-scoped shortcut recorder |
 | **Navigation & Surfaces** | [ui/picker](ui/picker) | Native/custom select, searchable combobox, multi-select, removable tags, tree single and cascading multiple select |
@@ -185,23 +186,23 @@ Open a package below for its source. From a checkout, run `go doc -all ./ui/butt
 | | [ui/notificationcenter](ui/notificationcenter) | Host-owned notification inbox with unread filtering and batch intents |
 | | [ui/notification](ui/notification) | Actionable toast/inline notifications, severity banners, progress/countdown notices, window stacks with collapse, follow-up actions and same-ID updates |
 | | [ui/descriptions](ui/descriptions) | Standalone statistics, responsive key-value metadata grids, compact bordered lists (`Descriptions-04`), compact icon metadata, path-tail display, and interactive metadata values (`Descriptions-08`–`09`) |
-| | [ui/checklist](ui/checklist) | Finite task checklists and external three-state AI Todo popovers |
+| | [ui/checklist](ui/checklist) | Finite task checklists with status markers, explicit completion summaries, and per-row actions |
 | | [ui/reorderlist](ui/reorderlist) | Grip-initiated priority stacks, compact rows, finite grouped transfers and switch-driven visibility groups with spring neighbor displacement, keyboard moves, independent row actions, and bounded edge auto-scroll |
-| | [ui/speechbubble](ui/speechbubble) | Message surfaces with complete-content disclosure, aligned actions and image/file attachments |
 | | [ui/colorpicker](ui/colorpicker) | Anchored color well and floating HSV spectrum picker with format switching and swatches |
 | | [ui/iconpicker](ui/iconpicker) | Searchable, categorized picker over Mila's embedded vector icon library |
-| | [ui/settings](ui/settings) | Structured settings pages, grouped sections, rows, and sub-navigation |
+| | [ui/settings](ui/settings) | Structured settings pages, grouped sections, rows, sub-navigation, autosave switches, and versioned preference field state |
 | | [ui/appearance](ui/appearance) | Mode/preset theme pickers and full appearance settings panels (`ThemePicker`, `SettingsPanel`) |
 | **Composite Widgets** | [ui/enveditor](ui/enveditor) | Plaintext key/value rows, literal .env copy and atomic paste import |
 | | [ui/keybindings](ui/keybindings) | Searchable grouped keybindings settings panel, inline "When" scopes, conflict banners, custom binding creation, and JSON override export |
 | | [ui/recorder](ui/recorder) | Microphone-to-strip recording with centered or adaptive anchored reveal and caller-owned audio |
 | | [ui/dropzone](ui/dropzone) | File & screenshot dropzone with folding prompt, image previews, limits, and host-owned uploads |
 | | [ui/imageviewer](ui/imageviewer) | Standard single-image zoom viewer with shared-bounds slot flight, cursor zoom, clamped drag panning, and generation-checked updates |
-| | [ui/split](ui/split) | Horizontal resizable panes, three-pane `WorkbenchLayout`, and multi-slot `ShellLayout` |
+| | [ui/split](ui/split) | Horizontal resizable panes (`Layout`), cross-platform frameless window title bars (`TitleBar`), and desktop caption controls (`WindowControls`) |
 | | [ui/table](ui/table) | Sortable, selectable tables with expandable details, optional content height, column visibility, sticky headers, empty/loading states and pagination plus five-page sliding `PageNav` |
 | | [ui/selectionbar](ui/selectionbar) | Contextual bulk actions, rolling count and explicit clear over a host-owned selection; embedded or bounded floating |
 | | [ui/treetable](ui/treetable) | Hierarchical expandable tables with sibling sort and mixed selection |
 | | [ui/calendar](ui/calendar) | Month grids, date pickers, bounded date-range pickers, and cylindrical date-time and time-only reels (`DateReel`, `DateReelPicker`) |
+| | [ui/meter](ui/meter) | Capacity bars, composition tracks, full-width readings, aligned and stacked rows, shared legends, usage meters, and selectable bar strips |
 | | [ui/chart](ui/chart) | Compact sparklines, line, area, grouped/stacked/segmented/normalized bar, and pie/donut charts |
 | | [ui/gauge](ui/gauge) | Circular damped-motion gauges and threshold arcs |
 | | [ui/heatmap](ui/heatmap) | Yearly/range activity heatmaps with keyboard cell inspection and finite waves |
@@ -210,29 +211,39 @@ Open a package below for its source. From a checkout, run `go doc -all ./ui/butt
 | | [ui/timer](ui/timer) | Duration readouts, countdowns and caller-controlled timer actions |
 | | [ui/filetree](ui/filetree) | Explorer file trees with shared file type icons, search, inline rename/create drafts, and toolbar |
 | | [ui/pathpicker](ui/pathpicker) | Host-driven asynchronous directory and file picker (`Browser`, `PathPickerDialog`) plus inline `PathInput` with path completion popover |
-| | [ui/messagenav](ui/messagenav) | Turn/chapter rails, conversation search and chapter index |
 | | [ui/tableofcontents](ui/tableofcontents) | Measured hierarchical article navigation |
 | | [ui/markdown](ui/markdown) | Styled Markdown document & stream readers, code fences, raw/JSON viewers |
 | | [ui/markdowneditor](ui/markdowneditor) | Hybrid rich-text and raw-source Markdown editor with byte-exact round-trip fidelity |
 | | [ui/codeblock](ui/codeblock) | Syntax-highlighted read-only code blocks, line numbers, find, copy chrome |
 | | [ui/codeeditor](ui/codeeditor) | Editable multi-tab/single-file code views with find/replace, go-to-line, save receipts |
 | | [ui/annotation](ui/annotation) | Version-bound rich-text annotations and collected feedback |
-| | [ui/inlineedit](ui/inlineedit) | Selection-anchored AI rewrite controls with host-owned requests and acceptance |
 | | [ui/textdiff](ui/textdiff) | Selectable inline prose changes with Unicode-safe word/grapheme comparison |
-| | [ui/diffviewer](ui/diffviewer) | Unified & split patch viewers with hunk navigation and summary metrics |
+| | [ui/diffviewer](ui/diffviewer) | Unified & split patch viewers, isolated read-only diff previews (`ReadOnlyPreview`), hunk navigation and summary metrics |
 | | [ui/filter](ui/filter) | Host-owned flat AND condition builder through a finite-choice filter toolbar |
 | **Experimental Domain & Shells ([`x/*`](x/README.md))** | [x/session](x/session) | Session status dots, program tags, runtime tags, and worker/worktree badges |
+| | [x/inlineedit](x/inlineedit) | Selection-anchored AI rewrite controls with host-owned requests and acceptance |
+| | [x/messagenav](x/messagenav) | Turn/chapter rails, conversation search and chapter index |
+| | [x/speechbubble](x/speechbubble) | Message surfaces with complete-content disclosure, aligned actions and image/file attachments |
 | | [x/sendbutton](x/sendbutton) | Fixed-footprint send, submitting, and stop action button |
-| | [x/meter](x/meter) | Capacity bars, full-width capacity readings, aligned and stacked reading rows, shared legends, usage meters, context percentage indicators, context window breakdowns |
+| | [x/shell](x/shell) | Multi-region desktop and web workbench shell layout (`Layout`, `Prefs`, `Slots`, `Pane`) with collapsible navigation/tool panes and floating cards |
+| | [x/contextmeter](x/contextmeter) | Context percentage indicators, capacity triggers, usage breakdowns, and context windows |
 | | [x/approval](x/approval) | [Review cards](docs/components/approval.md) for commands, file changes and non-secret questions |
 | | [x/working](x/working) | Execution bars, metrics, particle orb/ring and native activity animation |
 | | [x/taskmonitor](x/taskmonitor) | Background task monitoring popovers and live task status panels |
+| | [x/todo](x/todo) | External three-state AI plan popovers, inline lists, and segmented status rails |
+| | [x/toolcall](x/toolcall) | Tool invocation rows, chronological execution groups with priority-ranked filters, reasoning cards, and conversation recap cards |
+| | [x/turnchanges](x/turnchanges) | Read-only end-of-turn file change summary cards with aggregated stats, kind badges, overflow folding, and inline read-only diff previews |
 | | [x/machineview](x/machineview) | Collapsible multi-machine service status overview panels with shared legend spotlighting and collapsed worst-case rollup bars |
 | | [x/taskcard](x/taskcard) | Delegated agent task cards showing execution status and raw dispatch details |
 | | [x/quotapool](x/quotapool) | Multi-provider subscription quota pool rails, indicators, and detail cards |
 | | [x/sidebar](x/sidebar) | Grouped, icon-rail, nested tree, accordion, and connected sidebars |
+| | [x/goal](x/goal) | Goal status popover with progress, budget and host actions |
+| | [x/modelpicker](x/modelpicker) | Model and provider picker, permission controls and reasoning sliders |
 | | [x/composer](x/composer) | Multiline AI input with references, attachments, execution controls and queue orchestration. Complete composition in Composer-07. |
-| | [x/threadpanel](x/threadpanel) | Session launch/conversation canvas, companion pane, and workspace inspectors (`Overview`, `Files`, `Changes`, `Git`, `Artifacts`, `Collaboration`) |
+| | [x/filepanel](x/filepanel) | Workspace file browser, multi-file editor tabs, and standalone single-file view (`Panel`, `View`) |
+| | [x/changespanel](x/changespanel) | Multi-file diff stream, revision-bound review tracking, inline review notes, and standalone diff view (`Panel`, `DiffView`) |
+| | [x/sessioncanvas](x/sessioncanvas) | Primary session reading and virtualized canvases, inline replies, launch dissolve, floating companion panes, environment footer, and cache policy control |
+| | [x/threadpanel](x/threadpanel) | Session overview, Git status/history, multi-version artifacts, and three-layer collaboration inspector panels (`Overview`, `GitPanel`, `ArtifactsPanel`, `CollaborationPanel`) |
 
 ## AI Agents: Skill & Local MCP
 

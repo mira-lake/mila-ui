@@ -5,7 +5,5 @@
 // machines, Unicode tab search filtering and submission, keyboard navigation,
 // and close-focus recovery.
 //
-// This package belongs to Layer 0 (internal/uikernel) and depends solely on
-// the Go standard library so host applications and UI backends can compile and
-// reuse every algorithm without UI toolkit dependencies.
+// The package depends only on the standard library and kernelbase.
 package tabscore

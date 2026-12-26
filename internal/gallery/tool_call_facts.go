@@ -7,10 +7,10 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
-	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/toolcall"
 )
 
 // Captures are embedded fixtures. A malformed payload is an authoring error.
@@ -88,7 +88,7 @@ type capacityRetryReplay struct {
 	until     time.Time
 }
 
-func (p *capacityRetryReplay) render(row *sessionRowState, catID string, o card.ToolCallOptions, m inventoryMaterial, prefs *toolCallIconSettings, frame toolReplayFrame) {
+func (p *capacityRetryReplay) render(row *sessionRowState, catID string, o toolcall.Options, m inventoryMaterial, prefs *toolCallIconSettings, frame toolReplayFrame) {
 	c := ui.Current()
 	waiting := ui.NewSignal(false)
 	tick := frame.drive(func(now time.Time, _ bool) time.Duration {
@@ -102,7 +102,7 @@ func (p *capacityRetryReplay) render(row *sessionRowState, catID string, o card.
 		}
 		return 0
 	})
-	header := toolReceipt(func() card.ToolCallOptions {
+	header := toolReceipt(func() toolcall.Options {
 		r := *m.retry
 		if waiting.Get() {
 			r.waiting, r.sent = true, false

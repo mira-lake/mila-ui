@@ -85,7 +85,7 @@ func threadInfoChangesCatalogEntry() CatalogEntry {
 		Name: threadInfoText("zh-Hans", "ChangesTitle"), ShortName: threadInfoText("zh-Hans", "ChangesTitle"),
 		Purpose:         threadInfoText("zh-Hans", "ChangesPurpose"),
 		NavigationGroup: "工作台与场景", NavigationModule: "会话面板", Category: "布局与容器",
-		Topic: "thread-info", Guide: "thread-info",
+		Topic: "changes-panel", Guide: "changes-panel",
 		sourceFile: "threadinfo_panels.go", Measure: MeasureWide, LivePreview: false, frame: scrollFrame,
 		sections: func(s *State) documentDetail { return s.threadInfoChangesDetail() },
 	}

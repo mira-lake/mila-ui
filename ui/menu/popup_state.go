@@ -1,0 +1,123 @@
+package menu
+
+import (
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+)
+
+// popupState distinguishes external open requests from native dismissals.
+// Dropdowns may own a hover session and context menus track keyboard entry.
+type popupState struct {
+	open, popup                    *ui.Signal[bool]
+	hover                          *menuHoverState
+	alive, desired, closedByAction bool
+}
+
+func newPopupState(open *ui.Signal[bool], hover *menuHoverState) *popupState {
+	return &popupState{open: open, popup: ui.NewSignal(false).OwnedWrite(), hover: hover, alive: true}
+}
+
+func (s *popupState) set(v bool) {
+	s.desired = v
+	if s.popup.Peek() != v {
+		s.popup.Set(v)
+	}
+}
+
+// The anchor watcher closes the native popup itself on discard.
+func (s *popupState) discard() {
+	if !s.alive {
+		return
+	}
+	s.desired = false
+	s.hover.reset()
+	if s.open.Peek() {
+		s.open.Set(false)
+	}
+}
+
+func (s *popupState) retire() {
+	if s.alive {
+		s.discard()
+		s.set(false)
+	}
+}
+
+func (s *popupState) close() {
+	s.alive = false
+	if s.open.Peek() {
+		s.open.Set(false)
+	}
+	if s.popup.Peek() {
+		s.popup.Set(false)
+	}
+}
+
+func (s *popupState) watch(unavailMemo ui.Reader[bool], byKey *ui.Signal[bool], anchorAvail func() bool, onDismiss func()) {
+	// An unavailable anchor cancels even a pending external request.
+	readers.WatchInt(func() int {
+		bits := 0
+		if s.open.Get() {
+			bits |= 1
+		}
+		if unavailMemo.Get() {
+			bits |= 2
+		}
+		return bits
+	}, func(next, _ int) {
+		if !s.alive {
+			return
+		}
+		if next&2 != 0 {
+			s.hover.reset()
+			if s.open.Peek() {
+				s.open.Set(false)
+			}
+			s.set(false)
+			return
+		}
+		s.set(next&1 != 0)
+	})
+
+	// Only native transitions can produce a dismissal callback.
+	ui.Watch(s.popup.Get, func(cur, prev bool) {
+		// A synchronous reopen must preserve keyboard placement.
+		wasKey := byKey != nil && byKey.Peek()
+		if byKey != nil && !cur {
+			byKey.Set(false)
+		}
+		if !s.alive || cur == s.desired {
+			return
+		}
+		if cur && !prev {
+			if !anchorAvail() {
+				s.set(false)
+				return
+			}
+			s.desired = true
+			if !s.open.Peek() {
+				s.open.Set(true)
+			}
+			return
+		}
+		if prev && !cur {
+			s.desired = false
+			wasAction := s.closedByAction
+			s.closedByAction = false
+			s.hover.clearSession()
+			if s.open.Peek() {
+				s.open.Set(false)
+			}
+			if !wasAction && onDismiss != nil && anchorAvail() {
+				onDismiss()
+			}
+			// Reconcile if OnDismiss or OnAction synchronously reopened the menu.
+			if s.open.Peek() && anchorAvail() {
+				if byKey != nil {
+					byKey.Set(wasKey)
+				}
+				s.set(true)
+			}
+		}
+	})
+}

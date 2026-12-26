@@ -46,6 +46,11 @@ func PaintIconSheen(p *ui.Painter, icon *ui.SVG, bounds ui.Rect, now time.Time, 
 		return false, 0
 	}
 
+	baseInk, highlightInk = Color(p.Theme(), baseInk), Color(p.Theme(), highlightInk)
+	if baseInk == highlightInk {
+		p.Icon(icon, bounds, baseInk)
+		return false, 0
+	}
 	phase := CyclePhase(now, IconSheenCycleDuration)
 	elapsed := time.Duration(phase * float64(IconSheenCycleDuration))
 	if elapsed < 0 {
@@ -68,7 +73,7 @@ func PaintIconSheen(p *ui.Painter, icon *ui.SVG, bounds ui.Rect, now time.Time, 
 	}
 	u := float32(t * t * (3 - 2*t))
 	env := float32(math.Sin(math.Pi * t))
-	if env <= 0.02 || baseInk == highlightInk {
+	if env <= 0.02 {
 		p.Icon(icon, bounds, baseInk)
 		return true, 0
 	}

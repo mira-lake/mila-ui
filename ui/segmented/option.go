@@ -321,12 +321,10 @@ func renderSegmentedPlainOption(
 		opt := readOpt()
 		st := ctx.measureStyle.Get()
 		minW := readMinWidth()
-		pinnedW := segmentedPinnedWidth(opt, ctx.o.Vertical, ctx.o.Block)
-		innerRadius := innerRadiusFor(tok, ctx.o.Size, ctx.o.Round)
 		isSelected := ctx.selection.read() == id
 		optDisabled := !writable || opt.Disabled
 
-		geom := segmentedSlotStyle(ctx.o.Size, st, innerRadius, minW, pinnedW, ctx.o.Block, ctx.o.Vertical)
+		geom := ctx.slotStyle(opt, st, tok, minW)
 		padAttr := s.Padding(padY, st.padding)
 		if ctx.o.IconOnly {
 			padAttr = s.Padding(padY)
@@ -573,6 +571,9 @@ func renderSegmentedMenuOption(
 			if !optDis {
 				cursorAttr = s.Cursor(s.CursorPointer)
 			}
+			clearFill := s.Background(s.Transparent)
+			clearBorder := s.BorderColor(s.Transparent)
+			scale := s.Scale(1)
 			return s.Of(
 				s.Width(trigW),
 				s.Height(ctx.o.Size.Height()),
@@ -581,19 +582,19 @@ func renderSegmentedMenuOption(
 				s.NoShrink(true),
 				s.Padding(0, 0),
 				s.PaddingEnd(trigPadEnd),
-				s.Background(s.Transparent),
+				clearFill,
 				s.BorderWidth(0),
-				s.BorderColor(s.Transparent),
+				clearBorder,
 				s.Radius(innerRadius),
-				s.Scale(1),
+				scale,
 				cursorAttr,
-				s.Hover(s.Background(s.Transparent), s.BorderColor(s.Transparent)),
-				s.Pressed(s.Background(s.Transparent), s.BorderColor(s.Transparent), s.Scale(1)),
-				s.FocusVisible(s.Background(s.Transparent), s.BorderColor(s.Transparent)),
+				s.Hover(clearFill, clearBorder),
+				s.Pressed(clearFill, clearBorder, scale),
+				s.FocusVisible(clearFill, clearBorder),
 				s.Disabled(
-					s.Background(s.Transparent),
-					s.BorderColor(s.Transparent),
-					s.Scale(1),
+					clearFill,
+					clearBorder,
+					scale,
 					s.Cursor(s.CursorDefault),
 				),
 			)
@@ -614,10 +615,8 @@ func renderSegmentedMenuOption(
 		opt := readOpt()
 		st := ctx.measureStyle.Get()
 		minW := readMinWidth()
-		pinnedW := segmentedPinnedWidth(opt, ctx.o.Vertical, ctx.o.Block)
-		innerRadius := innerRadiusFor(tok, ctx.o.Size, ctx.o.Round)
 
-		geom := segmentedSlotStyle(ctx.o.Size, st, innerRadius, minW, pinnedW, ctx.o.Block, ctx.o.Vertical)
+		geom := ctx.slotStyle(opt, st, tok, minW)
 		return s.Of(
 			geom,
 			s.Align(s.Stretch),
@@ -629,12 +628,10 @@ func renderSegmentedMenuOption(
 	return slot, radio
 }
 
-func segmentedSlotStyle(
-	sz theme.ControlSize,
-	st *segmentedMeasureStyle,
-	radius, minWidth, pinnedWidth float32,
-	block, vertical bool,
-) s.Attr {
+func (ctx *optionContext) slotStyle(opt SegmentOption, st *segmentedMeasureStyle, tok *theme.Tokens, minWidth float32) s.Attr {
+	o := ctx.o
+	pinnedWidth := segmentedPinnedWidth(opt, o.Vertical, o.Block)
+	radius := innerRadiusFor(tok, o.Size, o.Round)
 	var widthAttr s.Attr
 	if pinnedWidth > 0 {
 		widthAttr = s.Of(s.Width(pinnedWidth), s.MinWidth(0))
@@ -642,14 +639,14 @@ func segmentedSlotStyle(
 		widthAttr = s.MinWidth(minWidth)
 	}
 	var flexAttr s.Attr
-	if block && !vertical {
+	if o.Block && !o.Vertical {
 		flexAttr = s.Of(s.Basis(s.Px(0)), s.Grow(1), s.Shrink(1))
 	} else {
 		flexAttr = s.NoShrink(true)
 	}
 	return s.Of(
 		s.MaxWidth(s.Percent(100)),
-		s.MinHeight(sz.Height()),
+		s.MinHeight(o.Size.Height()),
 		s.Radius(radius),
 		s.Font(st.font.family),
 		s.FontSize(st.font.size),

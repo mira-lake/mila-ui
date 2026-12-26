@@ -17,14 +17,14 @@ func TestHighlightNavigation(t *testing.T) {
 	}
 	indices := []int{0, 1, 2, 3, 4, 5, 6}
 
-	if FirstEnabledIndex(nil, indices) != -1 || FirstEnabledID(nil, indices) != "" {
+	if FirstEnabledIndex(nil, indices) != -1 {
 		t.Fatal("nil catalog should return no enabled item")
 	}
 	if got := FirstEnabledIndex(opts, indices); got != 1 {
 		t.Fatalf("FirstEnabledIndex = %d, want 1", got)
 	}
-	if got := FirstEnabledID(opts, indices); got != "a" {
-		t.Fatalf("FirstEnabledID = %q, want a", got)
+	if got := InitialHighlightID(opts, indices, "", Query{}); got != "a" {
+		t.Fatalf("InitialHighlightID without selection = %q, want a", got)
 	}
 	if got := IndexByEnabledID(opts, indices, "d0"); got != -1 {
 		t.Fatalf("disabled option matched at %d", got)
@@ -50,7 +50,6 @@ func TestHighlightNavigation(t *testing.T) {
 		t.Fatalf("InitialHighlightID(filtered) = %q, want c", got)
 	}
 
-	// StepHighlight & StepHighlightRepeat.
 	if got := StepHighlight(opts, nil, -1, 1); got != -1 {
 		t.Fatalf("empty step = %d", got)
 	}
@@ -182,7 +181,7 @@ func TestPopupSearchStateLifecycle(t *testing.T) {
 		t.Fatalf("closed guards set activeID=%q", st.ActiveID())
 	}
 
-	if !st.Open(opts, unique, "b", "", true, 10, 20) || st.Open(opts, unique, "a", "", false, 0, 0) {
+	if !st.Open(opts, unique, "b", "") || st.Open(opts, unique, "a", "") {
 		t.Fatal("Open transition mismatch")
 	}
 	if !st.IsOpen() || st.ActiveID() != "b" {
@@ -224,8 +223,8 @@ func TestPopupSearchStateLifecycle(t *testing.T) {
 	if !st.Close() || st.IsOpen() || st.ActiveID() != "" {
 		t.Fatal("Close did not reset state")
 	}
-	if !st.Open(opts, unique, "", "", false, 0, 0) || st.ActiveID() != "a" {
-		t.Fatal("reopen without pointer failed")
+	if !st.Open(opts, unique, "", "") || st.ActiveID() != "a" {
+		t.Fatal("reopen failed")
 	}
 }
 

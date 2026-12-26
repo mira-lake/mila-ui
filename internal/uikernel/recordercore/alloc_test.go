@@ -142,19 +142,20 @@ func TestSteadyStateZeroAllocations(t *testing.T) {
 		bounds := Rect{X: 20, Y: 20, W: 36, H: 36}
 		glyphBounds := Rect{X: 28, Y: 28, W: 20, H: 20}
 		med := MetricsFor(SizeMedium)
-		_ = s.SyncPhase(PhaseRecording, InPlaceConfirm, t0, false, false)
+		s.SyncPhase(PhaseIdle, t0, 200*time.Millisecond, false, false)
+		crossfade := s.SyncPhase(PhaseRecording, t0, 220*time.Millisecond, false, false)
 		allocs := testing.AllocsPerRun(100, func() {
 			sig := RecentInPlaceSamples(samples)
 			plan := ResolveInPlaceAction(PhaseRecording, false, true, true)
 			hint := ResolveInPlaceHint(PhaseRecording, true)
-			snap := s.SyncPhase(PhaseRecording, plan.Action, t0.Add(450*time.Millisecond), false, false)
+			snap := s.SyncPhase(PhaseRecording, t0.Add(450*time.Millisecond), 200*time.Millisecond, false, false)
 			tip := s.SyncTooltip(snap.PhaseChanged, true, true)
 			pf := SampleInPlacePulse(bounds, t0.Add(620*time.Millisecond), snap.RecordingAt, 1500*time.Millisecond, sig, false, true)
-			tf := SampleInPlaceTransition(PhaseRecording, PhaseIdle, true, t0, t0.Add(95*time.Millisecond), 220*time.Millisecond, false, false)
+			tf := crossfade.Transition(t0.Add(95*time.Millisecond), false, false)
 			eq := SampleInPlaceEqualizer(glyphBounds, testInPlaceSpecs, sig, 0.8, false, false, t0.Add(620*time.Millisecond), snap.RecordingAt, med)
 			mic := InPlaceMicRect(glyphBounds, 16, 0.6, false)
 
-			allocSinkInt = int(hint)
+			allocSinkInt = int(hint) + int(plan.Action)
 			allocSinkBool = tip
 			allocSinkPulse = pf
 			allocSinkTrans = tf

@@ -367,8 +367,14 @@ func (ctrl *PanelRevealController) WatchDisabled(probe ui.Element) {
 // inertness to layer and returns layer for chaining. While Closing is true,
 // layer ignores pointer, scroll, and keyboard input, drops keyboard focus,
 // and hides descendants from assistive technology without overwriting caller
-// Disabled bindings. Opacity and blur update at paint time without layout
-// passes.
+// Disabled bindings. Bind Hidden to !Frame().Get().Visible when the layer
+// should stay inert after closing. For press cancellation, use a dedicated
+// wrapper outside the disabled probe's ancestry:
+//
+//	ctrl.ApplyContent(layer).
+//		Hidden(func() bool { return !ctrl.Frame().Get().Visible }).
+//		Disabled(func() bool { return !ctrl.Frame().Get().Open }).
+//		DimDisabled(false)
 func (ctrl *PanelRevealController) ApplyContent(layer ui.Element) ui.Element {
 	if ctrl == nil || !layer.Valid() {
 		return layer
@@ -432,9 +438,6 @@ func computePanelFrame(ph panelPhase, progress, maxBlur float32) PanelRevealFram
 		blend := uimath.Clamp01(uimath.Abs32(p-ph.rev.startP) / ph.rev.span)
 		opacity = ph.rev.startOpacity + (opacity-ph.rev.startOpacity)*blend
 		blur = ph.rev.startBlur + (blur-ph.rev.startBlur)*blend
-		if ph.open && p >= panelRevealOpenBlurClear {
-			blur = 0
-		}
 		if maxBlur <= 0 {
 			blur = 0
 		} else if blur > maxBlur {
@@ -614,7 +617,7 @@ func newPanelReveal(host ui.Element, readOpen func() bool, initOpen bool, cfg pa
 				startP:       curP,
 				startOpacity: prevFrame.Opacity,
 				startBlur:    prevFrame.Blur,
-				span:         max(dist*0.30, 0.08),
+				span:         min(dist, max(dist*0.30, 0.08)),
 			}
 		}
 

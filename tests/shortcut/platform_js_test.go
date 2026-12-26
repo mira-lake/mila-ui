@@ -4,6 +4,7 @@ package shortcut_test
 
 import (
 	"slices"
+	"strings"
 	"syscall/js"
 	"testing"
 
@@ -11,24 +12,16 @@ import (
 	"github.com/mira-lake/mila-ui/ui/shortcut"
 )
 
-func withNavigatorPlatform(t *testing.T, platform string, fn func()) {
-	t.Helper()
-	prev := js.Global().Get("navigator")
-	js.Global().Get("Object").Call("defineProperty", js.Global(), "navigator", js.ValueOf(map[string]any{
-		"value":        js.ValueOf(map[string]any{"platform": platform}),
-		"configurable": true,
-	}))
-	defer func() {
-		js.Global().Get("Object").Call("defineProperty", js.Global(), "navigator", js.ValueOf(map[string]any{
-			"value":        prev,
-			"configurable": true,
-		}))
-	}()
-	fn()
-}
-
-func TestWebMacModifierRoundTripAndPlatformConsistency(t *testing.T) {
-	withNavigatorPlatform(t, "MacIntel", func() {
+// MyGo and shortcut sample the platform at startup. Exercise each branch
+// in a separate runtime with its navigator installed before initialization.
+func TestWebModifierRoundTripAndPlatformConsistency(t *testing.T) {
+	var platform string
+	if nav := js.Global().Get("navigator"); !nav.IsNull() && !nav.IsUndefined() {
+		if v := nav.Get("platform"); v.Type() == js.TypeString {
+			platform = v.String()
+		}
+	}
+	if strings.HasPrefix(platform, "Mac") {
 		if shortcut.PlatformAuto.Effective() != shortcut.PlatformMac {
 			t.Fatal("expected MacIntel navigator.platform to resolve PlatformAuto as PlatformMac")
 		}
@@ -85,31 +78,17 @@ func TestWebMacModifierRoundTripAndPlatformConsistency(t *testing.T) {
 		if cmdQ.Reserved(shortcut.PlatformAuto) != shortcut.ReservedSystem || cmdQ.Reserved(shortcut.PlatformMac) != shortcut.ReservedSystem {
 			t.Fatalf("expected Cmd+Q to report ReservedSystem on macOS Web: auto=%v mac=%v", cmdQ.Reserved(shortcut.PlatformAuto), cmdQ.Reserved(shortcut.PlatformMac))
 		}
-	})
-
-	for _, nonMacPlatform := range []string{"Linux x86_64", "Win32", "iPhone"} {
-		withNavigatorPlatform(t, nonMacPlatform, func() {
-			if shortcut.PlatformAuto.Effective() == shortcut.PlatformMac {
-				t.Fatalf("did not expect navigator.platform=%q to resolve PlatformAuto as PlatformMac", nonMacPlatform)
-			}
-			modK, ok := shortcut.ParseChordFor("mod+k", shortcut.PlatformAuto)
-			if !ok || modK.Modifiers != ui.Ctrl || modK.String() != "Ctrl+K" || modK.Format(shortcut.PlatformAuto) != "Ctrl+K" {
-				t.Fatalf("unexpected non-Mac (%s) web mod+k: %+v str=%q fmt=%q", nonMacPlatform, modK, modK.String(), modK.Format(shortcut.PlatformAuto))
-			}
-			macPreview, ok := shortcut.ParseChordFor("mod+k", shortcut.PlatformMac)
-			if !ok || macPreview.Modifiers != ui.Super || macPreview.Format(shortcut.PlatformMac) != "⌘K" {
-				t.Fatalf("unexpected non-Mac (%s) web PlatformMac preview: %+v fmt=%q", nonMacPlatform, macPreview, macPreview.Format(shortcut.PlatformMac))
-			}
-		})
+		return
 	}
-}
-
-func TestWebModifierMappingMatchesMyGoPlatformPrefix(t *testing.T) {
-	withNavigatorPlatform(t, "macIntel", func() {
-		chord := shortcut.MustParseChord("Ctrl+K")
-		if shortcut.PlatformAuto.Effective() != shortcut.PlatformStandard || chord.Modifiers != ui.Ctrl {
-			t.Fatalf("unrecognized platform prefix swapped physical Control: platform=%v, runtime modifiers=%v",
-				shortcut.PlatformAuto.Effective(), chord.Modifiers)
-		}
-	})
+	if shortcut.PlatformAuto.Effective() == shortcut.PlatformMac {
+		t.Fatalf("did not expect navigator.platform=%q to resolve PlatformAuto as PlatformMac", platform)
+	}
+	modK, ok := shortcut.ParseChordFor("mod+k", shortcut.PlatformAuto)
+	if !ok || modK.Modifiers != ui.Ctrl || modK.String() != "Ctrl+K" || modK.Format(shortcut.PlatformAuto) != "Ctrl+K" {
+		t.Fatalf("unexpected non-Mac (%s) web mod+k: %+v str=%q fmt=%q", platform, modK, modK.String(), modK.Format(shortcut.PlatformAuto))
+	}
+	macPreview, ok := shortcut.ParseChordFor("mod+k", shortcut.PlatformMac)
+	if !ok || macPreview.Modifiers != ui.Super || macPreview.Format(shortcut.PlatformMac) != "⌘K" {
+		t.Fatalf("unexpected non-Mac (%s) web PlatformMac preview: %+v fmt=%q", platform, macPreview, macPreview.Format(shortcut.PlatformMac))
+	}
 }

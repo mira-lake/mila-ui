@@ -429,6 +429,14 @@ func selectPopupMaxHeightMemo(
 		if r.W == 0 && r.H == 0 && frame.Valid() {
 			r = frame.Bounds()
 		}
+		if ro.popupSearch && ro.query != nil {
+			limit := ro.popupMaxHeight
+			if limit <= 0 {
+				limit = selectPopupMaxHeight
+			}
+			room := selectPopupRoom(sz.Height, r, ro.variant, limit+popupSearchHeaderHeight, ro.placement)
+			return max(1, room-popupSearchHeaderHeight)
+		}
 		return selectPopupRoom(sz.Height, r, ro.variant, ro.popupMaxHeight, ro.placement)
 	})
 }
@@ -808,10 +816,11 @@ func styleSelectOptionRow(
 }
 
 type popupDisplayRow struct {
-	heading string
-	id      string
-	rowIdx  int
-	optPos  int
+	heading    string
+	id         string
+	rowIdx     int
+	optPos     int
+	enabledPos int
 }
 
 type popupSnapshot struct {
@@ -823,6 +832,18 @@ type popupSnapshot struct {
 	query       pickercore.Query
 	smQuery     searchmatch.Query
 	suppressed  bool
+}
+
+// enabledIndex excludes headings and disabled rows from the keyboard order.
+func (s *popupSnapshot) enabledIndex(id string) int {
+	if s == nil || id == "" {
+		return -1
+	}
+	row := s.byKey[pickerSafeKey("o:", id)]
+	if row.id != id {
+		return -1
+	}
+	return row.enabledPos - 1
 }
 
 func (s *popupSnapshot) rowIndex(id string) (int, bool) {
@@ -861,11 +882,13 @@ func buildPopupSnapshot(cat pickercore.OptionCatalog, indices []int, q pickercor
 		}
 		optPos++
 		key := pickerSafeKey("o:", opt.ID)
-		out.byKey[key] = popupDisplayRow{id: opt.ID, rowIdx: len(out.keys), optPos: optPos}
-		out.keys = append(out.keys, key)
+		row := popupDisplayRow{id: opt.ID, rowIdx: len(out.keys), optPos: optPos}
 		if !opt.Disabled {
 			out.enabledIDs = append(out.enabledIDs, opt.ID)
+			row.enabledPos = len(out.enabledIDs)
 		}
+		out.byKey[key] = row
+		out.keys = append(out.keys, key)
 	}
 	return out
 }

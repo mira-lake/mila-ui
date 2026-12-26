@@ -301,3 +301,147 @@ func TestComboKeyboardStepScrollsOffscreenOptionAfterReopen(t *testing.T) {
 		})
 	}
 }
+
+func TestInlineFilterRetainsActiveChoice(t *testing.T) {
+	for _, change := range []string{"append", "reorder"} {
+		t.Run(change, func(t *testing.T) {
+			nodes := ui.NewSignalFunc(itemChoices(40, false, false), nil)
+			h, ids, _ := mountMultiWindow(t, nodes, nil, multiTestModes[0], 360, 300, picker.MultiSelectOptions{})
+			pickerClickRole(t, h.Tester, ui.RoleComboBox, "Items")
+			h.Type("Item")
+			h.Key(0, ui.KeyDown)
+			h.Key(0, ui.KeyDown)
+			if row := focusedOption(t, h); row.Name != "Item 002" {
+				t.Fatalf("initial highlight %q", row.Name)
+			}
+			next := itemChoices(41, false, false)
+			if change == "reorder" {
+				next = next[:40]
+				next[2], next[3] = next[3], next[2]
+			}
+			nodes.Set(next)
+			h.Frame()
+			h.Key(0, ui.KeyEnter)
+			if len(ids.Peek()) != 1 || ids.Peek()[0] != "2" {
+				t.Errorf("confirmed %v, want [2]", ids.Peek())
+			}
+		})
+	}
+}
+
+func TestInlineClickFromUnavailableTag(t *testing.T) {
+	for _, n := range []int{40, 180} {
+		t.Run(strconv.Itoa(n), func(t *testing.T) {
+			nodes := ui.NewSignalFunc(itemChoices(n, false, false), nil)
+			h, ids, _ := mountMultiWindow(t, nodes, []string{"missing"}, multiTestModes[0], 360, 300, picker.MultiSelectOptions{})
+			pickerClickRole(t, h.Tester, ui.RoleComboBox, "Items")
+			h.Key(0, ui.KeyTab)
+			if !h.MustAccessByRole(ui.RoleButton, "Remove missing").Focused {
+				t.Fatal("remove button did not receive focus")
+			}
+			pickerClickRole(t, h.Tester, ui.RoleListItem, "Item 002")
+			if len(ids.Peek()) != 2 || ids.Peek()[1] != "2" || !h.MustAccessByRole(ui.RoleComboBox, "Items").Expanded {
+				t.Errorf("selection after click %v", ids.Peek())
+			}
+		})
+	}
+}
+
+func TestMultiFilterConfirmationShowsActive(t *testing.T) {
+	for _, mode := range multiTestModes {
+		t.Run(mode.name, func(t *testing.T) {
+			nodes := ui.NewSignalFunc(itemChoices(40, false, false), nil)
+			h, _, _ := mountMultiWindow(t, nodes, nil, mode, 360, 300, picker.MultiSelectOptions{})
+			pickerClickRole(t, h.Tester, mode.role, "Items")
+			h.Type("Item 039")
+			h.Key(0, ui.KeyEnter)
+			h.Frame()
+			if row := focusedOption(t, h); row.Name != "Item 039" || row.Offscreen || row.Bounds.H <= 0 {
+				t.Errorf("confirmed %q at %v", row.Name, row.Bounds)
+			}
+		})
+	}
+}
+
+func TestInlinePresetQuery(t *testing.T) {
+	nodes := ui.NewSignalFunc(itemChoices(40, false, false), nil)
+	h, ids, q := mountMultiWindow(t, nodes, nil, multiTestModes[0], 360, 300, picker.MultiSelectOptions{})
+	q.Set("Item 039")
+	h.Frame()
+	pickerClickRole(t, h.Tester, ui.RoleComboBox, "Items")
+	h.Key(0, ui.KeyDown)
+	h.Key(0, ui.KeyEnter)
+	if len(ids.Peek()) != 1 || ids.Peek()[0] != "39" {
+		t.Errorf("confirmed %v for prefilled query", ids.Peek())
+	}
+}
+
+func TestInlineVisibleReorder(t *testing.T) {
+	for _, n := range []int{40, 160} {
+		nodes := ui.NewSignalFunc(itemChoices(n, false, false), nil)
+		h, _, _ := mountMultiWindow(t, nodes, nil, multiTestModes[0], 360, 300, picker.MultiSelectOptions{})
+		pickerClickRole(t, h.Tester, ui.RoleComboBox, "Items")
+		h.Key(0, ui.KeyDown)
+		next := itemChoices(n, false, false)
+		next[0], next[n-1] = next[n-1], next[0]
+		nodes.Set(next)
+		h.Frame()
+		h.Frame()
+		h.Frame()
+		if row := focusedOption(t, h); row.Name != "Item 000" || row.Offscreen || row.Bounds.H <= 0 {
+			t.Errorf("%d items, focus %q at %v", n, row.Name, row.Bounds)
+		}
+	}
+}
+
+func TestEagerLoadingPosition(t *testing.T) {
+	for _, mode := range multiTestModes {
+		t.Run(mode.name, func(t *testing.T) {
+			nodes := ui.NewSignalFunc(itemChoices(80, false, false), nil)
+			loading := ui.NewSignal(false)
+			h, _, _ := mountMultiWindow(t, nodes, nil, mode, 360, 300, picker.MultiSelectOptions{SelectOptions: picker.SelectOptions{Loading: loading.Get}})
+			pickerClickRole(t, h.Tester, mode.role, "Items")
+			h.Scroll(h.MustAccessByRole(ui.RoleList, "Items").Bounds.Center(), 0, 960)
+			h.Frame()
+			top := topVisibleOption(t, h).Name
+			loading.Set(true)
+			h.Frame()
+			h.Frame()
+			loading.Set(false)
+			h.Frame()
+			h.Frame()
+			h.Frame()
+			if a := h.MustAccessByRole(ui.RoleListItem, top); a.Offscreen || a.Bounds.H <= 0 {
+				t.Errorf("lost anchor %q after loading", top)
+			}
+		})
+	}
+}
+
+func TestUnavailableChoicesWindow(t *testing.T) {
+	nodes := ui.NewSignalFunc(itemChoices(5000, false, false), nil)
+	missing := make([]string, 500)
+	for i := range missing {
+		missing[i] = "missing-" + strconv.Itoa(i)
+	}
+	h, ids, _ := mountMultiWindow(t, nodes, missing, multiTestModes[0], 520, 440, picker.MultiSelectOptions{})
+	before := h.Stats().Made
+	pickerClickRole(t, h.Tester, ui.RoleComboBox, "Items")
+	h.Frame()
+	h.Frame()
+	if made := h.Stats().Made - before; made > 1500 {
+		t.Errorf("mounted %d nodes for missing choices", made)
+	}
+	for _, id := range missing[:33] {
+		h.Key(0, ui.KeyTab)
+		h.Frame()
+		if !h.MustAccessByRole(ui.RoleButton, "Remove "+id).Focused {
+			t.Fatalf("Tab skipped %q", id)
+		}
+	}
+	h.Key(0, ui.KeyEnter)
+	h.Frame()
+	if slices.Contains(ids.Peek(), missing[32]) {
+		t.Fatal("focused removal did not update the selection")
+	}
+}

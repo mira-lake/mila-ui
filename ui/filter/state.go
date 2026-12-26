@@ -23,8 +23,10 @@ const (
 )
 
 // Option is a stable value with a caller-provided label; labels may repeat.
+// ID must be unique within a field; different fields may reuse the same ID.
 type Option struct {
 	// ID is the stable option value persisted in Condition.Values.
+	// Must be unique within its Field.Options slice.
 	ID string
 	// Label is the display text shown for this option.
 	Label string

@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/slidercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/sliderface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -90,17 +91,17 @@ func resolvePrecisionPalette(tok *theme.Tokens, native *ui.Theme, disabled bool)
 }
 
 func paintPrecisionTrack(p *ui.Painter, r ui.Rect, inset, cy float32, pal precisionPalette, ticks int, fillStartX, fillEndX float32) {
-	geom := slidercore.ComputePrecisionTrack(toCoreRect(r), inset, cy, fillStartX, fillEndX)
+	geom := slidercore.ComputePrecisionTrack(sliderface.ToCoreRect(r), inset, cy, fillStartX, fillEndX)
 	if !geom.Valid {
 		return
 	}
-	trackRect := fromCoreRect(geom.TrackRect)
+	trackRect := sliderface.FromCoreRect(geom.TrackRect)
 	p.Fill(trackRect, pal.trackBg, geom.TrackRadius)
 	if pal.trackBorder.A != 0 {
 		p.Border(trackRect, pal.trackBorder, theme.BorderWidthBase, geom.TrackRadius)
 	}
 	if geom.HasFill {
-		p.Fill(fromCoreRect(geom.FillRect), pal.fill, geom.TrackRadius)
+		p.Fill(sliderface.FromCoreRect(geom.FillRect), pal.fill, geom.TrackRadius)
 	}
 	if ticks > 1 {
 		var tickBuf [slidercore.PrecisionMaxTicks]slidercore.PrecisionTick
@@ -109,7 +110,7 @@ func paintPrecisionTrack(p *ui.Painter, r ui.Rect, inset, cy float32, pal precis
 			if tk.Filled {
 				ink = pal.tickFilled
 			}
-			p.Fill(fromCoreRect(tk.Rect), ink, tk.Radius)
+			p.Fill(sliderface.FromCoreRect(tk.Rect), ink, tk.Radius)
 		}
 	}
 }
@@ -121,12 +122,12 @@ func paintPrecisionThumb(p *ui.Painter, cx, cy, hover, active float32, focused b
 		pal.highContrast, focused, pal.focus.Halo.A != 0,
 	)
 	if geom.HasHalo {
-		p.Border(fromCoreRect(geom.HaloRect), pal.focus.Halo, theme.BorderWidthStrong, geom.HaloRadius)
+		p.Border(sliderface.FromCoreRect(geom.HaloRect), pal.focus.Halo, theme.BorderWidthStrong, geom.HaloRadius)
 	}
-	outerRect := fromCoreRect(geom.OuterRect)
-	p.Fill(fromCoreRect(geom.InnerRect), pal.thumbCore, geom.InnerR)
+	outerRect := sliderface.FromCoreRect(geom.OuterRect)
+	p.Fill(sliderface.FromCoreRect(geom.InnerRect), pal.thumbCore, geom.InnerR)
 	p.Border(outerRect, pal.thumbRing, geom.RingW, geom.OuterR)
 	if focused {
-		paintSliderFocus(p, outerRect, geom.OuterR, pal.focus)
+		sliderface.PaintFocus(p, outerRect, geom.OuterR, pal.focus)
 	}
 }

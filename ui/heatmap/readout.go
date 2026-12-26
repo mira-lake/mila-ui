@@ -3,14 +3,49 @@ package heatmap
 import (
 	"math"
 	"strconv"
+	"unicode/utf8"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/go-text/typesetting/segmenter"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+// Limit both shaping and segmentation work, including for a single long
+// combining sequence. Inspect one extra rune to find the last safe break.
+func readoutPreview(label string) string {
+	const limit = 128
+	n := 0
+	for i := range label {
+		if n == limit {
+			_, size := utf8.DecodeRuneInString(label[i:])
+			var seg segmenter.Segmenter
+			if seg.InitWithString(label[:i+size]) != nil {
+				// Preserve complete runes up to the first malformed byte.
+				end := 0
+				for end < i {
+					r, width := utf8.DecodeRuneInString(label[end:i])
+					if r == utf8.RuneError && width == 1 {
+						break
+					}
+					end += width
+				}
+				return label[:end] + "…"
+			}
+			it := seg.GraphemeIterator()
+			end := 0
+			for it.Next() {
+				end = it.Grapheme().OffsetInBytes
+			}
+			return label[:end] + "…"
+		}
+		n++
+	}
+	return label
+}
 
 func renderHeatmapReadout(ctrl *heatmapController) {
 	c := ctrl.c
@@ -71,7 +106,22 @@ func renderHeatmapReadout(ctrl *heatmapController) {
 				return ctrl.activeReadoutDate(snap) == ""
 			}
 
-			readout := ui.Text(readLabel).
+			preview := ui.NewMemo(func() string { return readoutPreview(readLabel()) })
+			// Position-only changes do not publish a new element size. Follow
+			// committed layout only while the readout is mounted.
+			bounds := func() [4]ui.Rect {
+				return [4]ui.Rect{ctrl.viewportEl.Bounds(), ctrl.areaEl.Bounds(), ctrl.headerTotalEl.Bounds(), ctrl.headerUnitEl.Bounds()}
+			}
+			lastBounds := bounds()
+			layout := ui.NewSignal(uint64(0))
+			ui.AfterFrame(func() {
+				if next := bounds(); next != lastBounds {
+					lastBounds = next
+					layout.Set(layout.Peek() + 1)
+				}
+			})
+			readout := ui.Text(preview).
+				Label(readLabel).
 				Role(ui.RoleTooltip).
 				AccessHidden(readHidden).
 				PassThrough(true).
@@ -105,12 +155,11 @@ func renderHeatmapReadout(ctrl *heatmapController) {
 					if date == "" {
 						date = ctrl.readoutLastDateSig.Get()
 					}
-					label := ""
+					label := preview.Get()
 					idx := -1
 					if date != "" {
 						if i, ok := snap.dayIndex(date); ok {
 							idx = i
-							label = snap.days[i].Label
 						}
 					}
 
@@ -122,7 +171,7 @@ func renderHeatmapReadout(ctrl *heatmapController) {
 
 					var vpRect, areaRect ui.Rect
 					if ctrl.viewportEl.Valid() {
-						_ = ctrl.viewportEl.Size().Get()
+						_ = layout.Get()
 						vpRect = ctrl.viewportEl.Bounds()
 					}
 					if ctrl.areaEl.Valid() {

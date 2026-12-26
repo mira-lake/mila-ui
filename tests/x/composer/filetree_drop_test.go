@@ -40,7 +40,7 @@ func TestFileTreeDropYieldsToAttachmentCallback(t *testing.T) {
 			OnSelect: func(ref composer.Reference) { selected = append(selected, ref.ID) },
 		},
 	}
-	tt := newComposerTester(t, 720, 360, false, func() {
+	tt := testkit.NewToolbar(t, 720, 360, false, func() {
 		ui.Row().Style(s.Width(s.Fill)).Children(func() {
 			ui.Column().Style(s.Width(200)).Children(func() {
 				filetree.FileTree(&tree, filetree.Options{Height: 180, ReadOnly: prop.True, AllowExternalDrag: prop.True})
@@ -104,7 +104,7 @@ func TestFileTreeDragToComposerStructuredMentions(t *testing.T) {
 	var selected []composer.Reference
 	readOnly := ui.NewSignal(true)
 
-	tt := newTester(t, func() {
+	tt := testkit.NewDeferred(t, func() {
 		ui.Row().Style(s.Width(s.Fill), s.Padding(12), s.Gap(16), s.Align(s.Start)).Children(func() {
 			ui.Box().Style(s.Width(240), s.NoShrink(true)).Children(func() {
 				var action func(filetree.FileTreeActionRequest)
@@ -256,7 +256,7 @@ func TestFileTreeDropPrunesOverwrittenAnchorAndChecksLiveSource(t *testing.T) {
 	t.Cleanup(comp.Close)
 
 	allowDrag := ui.NewSignal(true)
-	tt := newTester(t, func() {
+	tt := testkit.NewDeferred(t, func() {
 		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(12), s.Padding(12)).Children(func() {
 			ui.Column().Style(s.Width(240), s.Height(s.Fill)).Children(func() {
 				filetree.FileTree(tree, filetree.Options{
@@ -350,7 +350,7 @@ func TestFileTreeDropVeilClearsComposerCenter(t *testing.T) {
 	comp := composer.NewState()
 	t.Cleanup(comp.Close)
 	var cardEl ui.Element
-	tt := newTester(t, func() {
+	tt := testkit.NewDeferred(t, func() {
 		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(16), s.Padding(16), s.Align(s.Start)).Children(func() {
 			ui.Column().Style(s.Width(220)).Children(func() {
 				filetree.FileTree(tree, filetree.Options{

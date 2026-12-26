@@ -20,13 +20,14 @@ import (
 
 // ActivityHeatmapOptions controls a calendar chart. The host owns snapshots and
 // all selection effects. Label, Unit, and Error are reactive text props.
-// Color tints the four nonzero levels; nil or zero uses the theme surface.
+// Color tints the four nonzero levels; nil or zero uses the theme's success color.
 // Thresholds returns three increasing positive upper bounds; nil or an all-zero
-// or invalid array selects quarters of the peak. Legend emphasis changes no
+// or invalid array selects quarters of the peak. For subnormal peaks, rounded
+// bounds can coincide or reach zero. Legend emphasis changes no
 // underlying values. Chain Element.Disabled on the returned element to disable
 // the chart, and call ActivityHeatmapState.SetCellSize to zoom cells live.
 type ActivityHeatmapOptions struct {
-	// Label names the calendar heatmap in the header and accessibility tree.
+	// Label names the calendar heatmap in the accessibility tree.
 	Label prop.Text
 	// Unit appends a measurement unit to the summary total readout.
 	Unit prop.Text
@@ -110,7 +111,8 @@ type heatmapController struct {
 	o               ActivityHeatmapOptions
 	weekStartsOn    time.Weekday
 	snapSig         *ui.Signal[uint64]
-	selSig          *ui.Signal[uint64]
+	selected        *ui.Selector[string]
+	selection       *ui.Memo[string]
 	cellSizeSig     *ui.Signal[float32]
 	effDisabled     ui.Reader[bool]
 	tokens          ui.Reader[*theme.Tokens]
@@ -144,15 +146,11 @@ type heatmapController struct {
 	exitOpacity        *ui.Animated
 
 	snapshot     *calendarSnapshot
-	offset       int
-	columns      int
 	geometry     *ui.Memo[*heatmapGeometry]
 	colors       [5]s.Color
 	zeroOutline  bool
 	thresholds   [3]float64
-	started      time.Time
-	from, to     [366]s.Color
-	initial      bool
+	waves        [366]dayWave
 	cellEls      map[string]ui.Element
 	lastReadout  string
 	pointerKnown bool
@@ -237,43 +235,91 @@ func (ctrl *heatmapController) resetLegend() {
 	}
 }
 
-func (ctrl *heatmapController) adoptWave(snapshot *calendarSnapshot, offset, columns int, colors [5]s.Color, thresholds [3]float64, now time.Time, reduced bool) {
-	if ctrl.snapshot == snapshot && ctrl.offset == offset && ctrl.colors == colors && ctrl.thresholds == thresholds {
-		if reduced {
-			ctrl.started = now.Add(-heatmapSweep)
-			ctrl.wavePacer.Cancel()
-		}
-		return
+type dayWave struct {
+	from, to        s.Color
+	started         time.Time
+	column, columns int
+	initial         bool
+	running         bool
+}
+
+func (w *dayWave) progress(now time.Time, reduced bool) float32 {
+	if !w.running || now.Sub(w.started) >= heatmapSweep {
+		return 1
 	}
-	var from, to [366]s.Color
-	shift := 0
+	return heatmapProgress(now, w.started, w.column, w.columns, reduced)
+}
+
+func (ctrl *heatmapController) repaintWave() {
+	now := ctrl.c.Now()
+	for i, day := range ctrl.snapshot.days {
+		w := &ctrl.waves[i]
+		if w.running {
+			w.running = w.progress(now, false) < 1
+			if el := ctrl.cellEls[day.Date]; el.Valid() {
+				el.Repaint()
+			}
+		}
+	}
+}
+
+func (ctrl *heatmapController) adoptWave(snapshot *calendarSnapshot, offset, columns int, colors [5]s.Color, thresholds [3]float64, now time.Time, reduced bool) {
 	var previous []calendarDay
 	if ctrl.snapshot != nil {
 		previous = ctrl.snapshot.days
 	}
+	// Move the transition with its civil date when the range shifts.
+	shift := 0
 	if len(previous) > 0 && len(snapshot.days) > 0 {
-		shift = int(math.Round(snapshot.days[0].date.Sub(previous[0].date).Hours() / 24))
+		shift = int(snapshot.days[0].date.Sub(previous[0].date) / (24 * time.Hour))
+		if shift > 0 && shift < len(previous) {
+			copy(ctrl.waves[:], ctrl.waves[shift:len(previous)])
+		}
+		if shift < 0 && -shift < len(snapshot.days) {
+			copy(ctrl.waves[-shift:], ctrl.waves[:len(previous)])
+		}
 	}
 	for i, day := range snapshot.days {
-		from[i] = colors[0]
-		// Overlap is by civil date. Sample the old wave where that date was painted.
-		if old := i + shift; old >= 0 && old < len(previous) {
-			progress := heatmapProgress(now, ctrl.started, (ctrl.offset+old)/7, ctrl.columns, reduced)
-			from[i] = ctrl.from[old].Mix(ctrl.to[old], progress)
+		w := &ctrl.waves[i]
+		old := i + shift
+		target := colors[heatmapLevel(day.Value, thresholds)]
+		from := colors[0]
+		if old >= 0 && old < len(previous) {
+			labelChanged := day.Label != previous[old].Label
+			if labelChanged {
+				if el := ctrl.cellEls[day.Date]; el.Valid() {
+					el.Label(day.Label)
+				}
+			}
+			// A label-only update starts a transition on a settled cell, but must
+			// never postpone an in-flight color change.
+			if target == w.to && (!labelChanged || w.progress(now, false) < 1) {
+				if reduced {
+					w.running = false
+				}
+				continue
+			}
+			from = w.from.Mix(w.to, w.progress(now, reduced))
 		}
-		to[i] = colors[heatmapLevel(day.Value, thresholds)]
+		*w = dayWave{from: from, to: target, started: now, running: !reduced}
+		if len(previous) == 0 {
+			w.initial = true
+			w.column, w.columns = (offset+i)/7, columns
+		}
+		if el := ctrl.cellEls[day.Date]; el.Valid() {
+			el.Repaint()
+		}
 	}
-	ctrl.from, ctrl.to = from, to
-	ctrl.initial = len(previous) == 0
-	ctrl.snapshot, ctrl.offset, ctrl.columns = snapshot, offset, columns
+	ctrl.snapshot = snapshot
 	ctrl.colors, ctrl.thresholds = colors, thresholds
-	if reduced {
-		ctrl.started = now.Add(-heatmapSweep)
-		ctrl.wavePacer.Cancel()
-	} else {
-		ctrl.started = now
+}
+
+func (ctrl *heatmapController) revealFocus() {
+	if date := ctrl.focusedDateSig.Peek(); date != "" {
+		if el := ctrl.cellEls[date]; el.Valid() {
+			el.ScrollIntoView(ui.ScrollIntoViewOptions{})
+		}
 	}
-	ctrl.repaintCells()
 }
 
 func (ctrl *heatmapController) moveWeek(date string, delta int) {
@@ -383,13 +429,18 @@ func ActivityHeatmap(st *ActivityHeatmapState, o ActivityHeatmapOptions) ui.Elem
 	effDisabled := paintutil.EffectiveDisabled(root)
 	tokens := paintutil.ObserveTheme(root)
 
+	selection := ui.NewMemo(func() string {
+		_ = selSig.Get()
+		return st.Selected
+	})
 	ctrl := &heatmapController{
 		c:                  c,
 		st:                 st,
 		o:                  o,
 		weekStartsOn:       normalizeWeekStart(o.WeekStartsOn),
 		snapSig:            snapSig,
-		selSig:             selSig,
+		selected:           ui.NewSelector(selection),
+		selection:          selection,
 		cellSizeSig:        cellSizeSig,
 		effDisabled:        effDisabled,
 		tokens:             tokens,
@@ -415,8 +466,8 @@ func ActivityHeatmap(st *ActivityHeatmapState, o ActivityHeatmapOptions) ui.Elem
 		alive:              true,
 	}
 	ctrl.wavePacer = mount.NewFrameWake(c, func() {
-		if ctrl.alive && !ctrl.peekDisabled() && !ctrl.peekReduced() && !ctrl.winHidden.Peek() && ctrl.winActive.Peek() && ctrl.rootInView.Peek() {
-			ctrl.repaintCells()
+		if ctrl.alive && !ctrl.peekReduced() && !ctrl.winHidden.Peek() && ctrl.winActive.Peek() && ctrl.rootInView.Peek() {
+			ctrl.repaintWave()
 		}
 	})
 	if o.Loading != nil || o.Error != nil {
@@ -457,9 +508,8 @@ func ActivityHeatmap(st *ActivityHeatmapState, o ActivityHeatmapOptions) ui.Elem
 		}
 		if len(snap.days) > 0 {
 			g.firstDate = snap.days[0].date
+			g.lastDate = snap.days[len(snap.days)-1].date
 			g.hasFirstDate = true
-			g.rangeStart = snap.days[0].Date
-			g.rangeEnd = snap.days[len(snap.days)-1].Date
 			g.offset = (int(g.firstDate.Weekday()) - int(ctrl.weekStartsOn) + 7) % 7
 			g.columns = (g.offset + len(snap.days) + 6) / 7
 		}
@@ -491,12 +541,11 @@ func ActivityHeatmap(st *ActivityHeatmapState, o ActivityHeatmapOptions) ui.Elem
 
 	root.Children(func() {
 		body := inputHub.Wrap(func() {
-			renderHeatmapHeader(ctrl)
-
 			hasDays := ui.NewMemo(func() bool {
 				return len(ctrl.currentSnapshot().days) > 0
 			})
 
+			renderHeatmapHeader(ctrl, hasDays)
 			ui.Show(func() bool { return !hasDays.Get() }, func() {
 				ui.Text(i18n.Live(c, "heatmapEmpty")).Style(
 					paintutil.MutedBody(ctrl.tokens),
@@ -641,8 +690,6 @@ func bindHeatmapLifecycle(ctrl *heatmapController) {
 			ctrl.readoutBlockedSig.Set(false)
 			ctrl.resetLegend()
 			ctrl.snapshot = &emptySnapshot
-			ctrl.offset = 0
-			ctrl.columns = 1
 		}
 
 		// Preserve scroll anchor proportionally when CellSize changes while scrolled.
@@ -659,7 +706,7 @@ func bindHeatmapLifecycle(ctrl *heatmapController) {
 		}
 
 		layoutChanged := wasInit && prevGeom != nil &&
-			(prevGeom.pitch != curGeom.pitch || prevGeom.offset != curGeom.offset || prevGeom.rangeStart != curGeom.rangeStart || prevGeom.rangeEnd != curGeom.rangeEnd)
+			(prevGeom.pitch != curGeom.pitch || prevGeom.offset != curGeom.offset || prevGeom.firstDate != curGeom.firstDate || prevGeom.lastDate != curGeom.lastDate)
 
 		nextReduced := curFlags&flagReduced != 0
 		nextDisabled := curFlags&flagDisabled != 0
@@ -674,37 +721,35 @@ func bindHeatmapLifecycle(ctrl *heatmapController) {
 		ctrl.adoptWave(curSnap, curGeom.offset, curGeom.columns, next.colors, curThresholds, c.Now(), snapWave)
 		// An inherited disabled change has already painted every cell with the
 		// new native state by the time the passive probe posts it.
-		if wasInit && (curFlags&flagDisabled == prevFlags&flagDisabled) &&
-			(curFlags&flagReduced != prevFlags&flagReduced ||
-				curFlags&flagWinHidden != prevFlags&flagWinHidden ||
-				curFlags&flagWinActive != prevFlags&flagWinActive ||
-				curFlags&flagInView != prevFlags&flagInView) {
+		statusChanged := curFlags != prevFlags && curFlags&flagDisabled == prevFlags&flagDisabled
+		if wasInit && (statusChanged || next.zeroOutline != prev.zeroOutline || next.colors != prev.colors) {
 			ctrl.repaintCells()
 		}
 
 		if layoutChanged {
-			if foc := ctrl.focusedDateSig.Peek(); foc != "" {
-				if el, ok := ctrl.cellEls[foc]; ok && el.Valid() {
-					el.ScrollIntoView(ui.ScrollIntoViewOptions{})
-				}
-			}
+			ctrl.revealFocus()
 		}
 	})
 
-	// Repaint cells when legend highlight or selection changes.
-	paintInit := false
-	readers.WatchChange(func() any {
-		return [2]uint64{uint64(ctrl.highlightSig.Get()), ctrl.selSig.Get()}
-	}, func() {
-		if !paintInit {
-			paintInit = true
-			return
-		}
-		if ctrl.alive {
+	readers.WatchInt(ctrl.highlightSig.Get, func(next, prev int) {
+		if ctrl.alive && next != prev {
 			ctrl.repaintCells()
 		}
 	})
+	readers.WatchString(ctrl.selection.Get, func(next, prev string) {
+		if ctrl.alive {
+			if el := ctrl.cellEls[prev]; el.Valid() {
+				el.Repaint()
+			}
+			if el := ctrl.cellEls[next]; el.Valid() {
+				el.Repaint()
+			}
+		}
+	})
+	bindReadoutLifecycle(ctrl)
+}
 
+func bindReadoutLifecycle(ctrl *heatmapController) {
 	// Manage readout availability, leave-grace clearing, and exit-fade lifecycle.
 	type heatmapReadoutSnap struct {
 		avail       bool
@@ -785,12 +830,8 @@ func bindHeatmapLifecycle(ctrl *heatmapController) {
 	})
 }
 
-func renderHeatmapHeader(ctrl *heatmapController) {
+func renderHeatmapHeader(ctrl *heatmapController, hasDays *ui.Memo[bool]) {
 	c := ctrl.c
-	hasDays := ui.NewMemo(func() bool {
-		return len(ctrl.currentSnapshot().days) > 0
-	})
-
 	ui.Show(hasDays, func() {
 		ui.Row().Style(
 			s.Wrap(true),

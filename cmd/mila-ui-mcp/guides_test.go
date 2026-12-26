@@ -25,11 +25,22 @@ func TestGetComponentGuideFromCheckout(t *testing.T) {
 		{"ui/helptip", "helptip", []string{"ui/helptip"}, []string{"HelpTip-01", "HelpTip-02", "HelpTip-03"}, "# HelpTip (`ui/helptip`)"},
 		{"Button-19", "button", buttonPkgs, []string{"Button-01", "Button-19", "ReversibleAction-01"}, buttonHeading},
 		{"button-hold-archive", "button", buttonPkgs, []string{"Button-01", "Button-19", "ReversibleAction-01"}, buttonHeading},
+		// A combined guide must be indexed under secondary packages too.
+		{"ui/holdbutton", "button", buttonPkgs, []string{"Button-01", "Button-19", "ReversibleAction-01"}, buttonHeading},
+		{"pixelbutton", "button", buttonPkgs, []string{"Button-01", "Button-19", "ReversibleAction-01"}, buttonHeading},
 		{"button", "button", buttonPkgs, []string{"Button-01", "Button-19", "ReversibleAction-01"}, buttonHeading},
 		{"Composer-07", "composer", []string{"x/composer"}, []string{"Composer-01", "Composer-07", "Composer-08"}, "# Composer (`x/composer`)"},
 		{"composer", "composer", []string{"x/composer"}, []string{"Composer-01", "Composer-07", "Composer-08"}, "# Composer (`x/composer`)"},
 		{"Keybindings-01", "keybindings-settings", []string{"ui/keybindings"}, []string{"Keybindings-01"}, "# Keybindings Settings (`ui/keybindings`)"},
 		{"ui/keybindings", "keybindings-settings", []string{"ui/keybindings"}, []string{"Keybindings-01"}, "# Keybindings Settings (`ui/keybindings`)"},
+		{"ThreadInfo-03", "changes-panel", []string{"x/changespanel"}, []string{"ThreadInfo-03"}, "# Changes Panel (`x/changespanel`)"},
+		{"x/changespanel", "changes-panel", []string{"x/changespanel"}, []string{"ThreadInfo-03"}, "# Changes Panel (`x/changespanel`)"},
+		{"ThreadInfo-05", "file-panel", []string{"x/filepanel"}, []string{"ThreadInfo-05"}, "# File Panel (`x/filepanel`)"},
+		{"x/filepanel", "file-panel", []string{"x/filepanel"}, []string{"ThreadInfo-05"}, "# File Panel (`x/filepanel`)"},
+		{"x/goal", "goal", []string{"x/goal"}, nil, "# Goal (`x/goal`)"},
+		{"ModelSelector-01", "model-selector", []string{"x/modelpicker"}, []string{"ModelSelector-01", "ModelSelector-02", "ModelSelector-03"}, "# Model Selector (`x/modelpicker`)"},
+		{"x/sessioncanvas", "session-canvas", []string{"x/sessioncanvas"}, nil, "# Session Canvas (`x/sessioncanvas`)"},
+		{"ThreadInfo-01", "thread-info", []string{"x/threadpanel"}, []string{"ThreadInfo-01", "ThreadInfo-02", "ThreadInfo-04", "ThreadInfo-06"}, "# Session Panels (`x/threadpanel`)"},
 	} {
 		t.Run(tc.target, func(t *testing.T) {
 			var got componentGuideResult
@@ -64,7 +75,8 @@ func TestGetComponentGuideFromCheckout(t *testing.T) {
 		wantSlugs []string
 	}{
 		{"ui/button", []string{"button", "toggle-group"}},
-		{"x/composer", []string{"composer", "model-selector"}},
+		{"x/composer", []string{"composer"}},
+		{"ui/slider", []string{"slider"}},
 		{"ui/surface", []string{"dialog", "drawer", "surface"}},
 	} {
 		t.Run("split/"+tc.target, func(t *testing.T) {
@@ -116,8 +128,7 @@ func TestGetComponentGuideFromCheckout(t *testing.T) {
 func splitGuideFixture() fstest.MapFS {
 	return fstest.MapFS{
 		"ui/surface/doc.go":    {Data: []byte("// Package surface provides dialogs, drawers, and popovers.\npackage surface\n")},
-		"x/composer/doc.go":    {Data: []byte("// Package composer provides prompt inputs and model selectors.\npackage composer\n")},
-		"ui/slider/doc.go":     {Data: []byte("// Package slider provides numeric and reasoning sliders.\npackage slider\n")},
+		"x/modelpicker/doc.go": {Data: []byte("// Package modelpicker provides model selectors.\npackage modelpicker\n")},
 		"ui/unauthored/doc.go": {Data: []byte("// Package unauthored has no guide yet.\npackage unauthored\n")},
 		"internal/gallery/catalog.go": {Data: []byte(`package gallery
 import "strings"
@@ -152,7 +163,7 @@ var catalogModules = []catalogModule{
 			"---\npackages: [\"ui/surface\"]\n---\n\n# Drawer (`ui/surface`)\n\nWindow-edge drawers.\n",
 		)},
 		componentGuidesDir + "/model-selector.md": {Data: []byte(
-			"---\npackages: [\"x/composer\", \"ui/slider\"]\n---\n\n# Model Selector\n\nCross-package composition.\n",
+			"---\npackages: [\"x/modelpicker\"]\n---\n\n# Model Selector\n\nModel selection.\n",
 		)},
 	}
 }
@@ -213,11 +224,11 @@ func TestGetComponentGuideSplitPackagesCompositionsAndCache(t *testing.T) {
 		t.Fatalf("drawer-right guide = %+v", byID)
 	}
 
-	// Cross-package composition resolves by slug, form code, form ID, and each claimed package.
-	for _, target := range []string{"model-selector", "ModelSelector-01", "model-selector-panel", "x/composer", "composer", "ui/slider"} {
+	// Model selection resolves by slug, form code, form ID, and package.
+	for _, target := range []string{"model-selector", "ModelSelector-01", "model-selector-panel", "x/modelpicker", "modelpicker"} {
 		got := decodeGuide(target)
 		if len(got.Guides) != 1 || got.Guides[0].Slug != "model-selector" ||
-			!slices.Equal(got.Guides[0].Packages, []string{"x/composer", "ui/slider"}) ||
+			!slices.Equal(got.Guides[0].Packages, []string{"x/modelpicker"}) ||
 			!slices.Equal(got.Guides[0].Forms, []string{"ModelSelector-01"}) {
 			t.Errorf("target %q -> %+v", target, got)
 		}
@@ -239,15 +250,15 @@ func TestGetComponentGuideSplitPackagesCompositionsAndCache(t *testing.T) {
 	}
 
 	// Malformed frontmatter fails affected targets (dialog / Dialog-01 / ui/surface)
-	// without breaking unrelated packages (ui/slider / x/composer / model-selector).
+	// without breaking unrelated packages (x/modelpicker / model-selector).
 	source.MapFS[componentGuidesDir+"/dialog.md"].Data = []byte("missing frontmatter\n")
 	for _, target := range []string{"Dialog-01", "dialog", "ui/surface"} {
 		if res := call("get_component_guide", fmt.Sprintf(`{"target":%q}`, target)); !res.IsError {
 			t.Errorf("malformed guide should fail for %q, got %+v", target, res)
 		}
 	}
-	if unaffected := decodeGuide("ui/slider"); len(unaffected.Guides) != 1 || unaffected.Guides[0].Slug != "model-selector" {
-		t.Fatalf("unrelated package ui/slider should stay healthy when dialog.md is malformed: %+v", unaffected)
+	if unaffected := decodeGuide("x/modelpicker"); len(unaffected.Guides) != 1 || unaffected.Guides[0].Slug != "model-selector" {
+		t.Fatalf("unrelated package x/modelpicker should stay healthy when dialog.md is malformed: %+v", unaffected)
 	}
 	if unaffected := decodeGuide("Drawer-01"); len(unaffected.Guides) != 1 || unaffected.Guides[0].Slug != "drawer" {
 		t.Fatalf("unrelated form Drawer-01 should stay healthy when dialog.md is malformed: %+v", unaffected)
@@ -256,14 +267,14 @@ func TestGetComponentGuideSplitPackagesCompositionsAndCache(t *testing.T) {
 	// Registered guide claiming a non-canonical package fails its canonical targets
 	// and is not silently indexed under the mismatched package.
 	source.MapFS[componentGuidesDir+"/dialog.md"].Data = []byte(
-		"---\npackages: [\"x/composer\"]\n---\n\n# Dialog (`x/composer`)\n\nMismatched package claim.\n",
+		"---\npackages: [\"x/modelpicker\"]\n---\n\n# Dialog (`x/modelpicker`)\n\nMismatched package claim.\n",
 	)
 	for _, target := range []string{"Dialog-01", "dialog", "ui/surface"} {
 		if res := call("get_component_guide", fmt.Sprintf(`{"target":%q}`, target)); !res.IsError {
 			t.Errorf("mismatched canonical package should fail for %q, got %+v", target, res)
 		}
 	}
-	if composerGuides := decodeGuide("x/composer"); len(composerGuides.Guides) != 1 || composerGuides.Guides[0].Slug != "model-selector" {
-		t.Fatalf("x/composer should not absorb mismatched dialog guide: %+v", composerGuides)
+	if modelpickerGuides := decodeGuide("x/modelpicker"); len(modelpickerGuides.Guides) != 1 || modelpickerGuides.Guides[0].Slug != "model-selector" {
+		t.Fatalf("x/modelpicker should not absorb mismatched dialog guide: %+v", modelpickerGuides)
 	}
 }

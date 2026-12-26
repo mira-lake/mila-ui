@@ -8,50 +8,51 @@ import (
 
 const maxScopeRunes = 64
 
-// FindEnclosingScope performs a lightweight, zero-regex O(N) backward scan over
-// lines starting before the 0-based exclusive index beforeLine and returns the
-// nearest enclosing function, method, type, class, CSS rule, or Markdown
-// heading line, trimmed to at most 64 runes. It skips blank lines, comments,
-// and indented sibling blocks where a less-indented enclosing header exists.
-// It returns "" when no clear enclosing scope is found.
-func FindEnclosingScope(lines []string, beforeLine int) string {
-	if len(lines) == 0 || beforeLine <= 0 {
+// ScopeIndex shares the multiline comment and raw string scan between
+// lookups in the same immutable set of lines.
+type ScopeIndex struct {
+	lines   []string
+	skipped [][2]int
+}
+
+// IndexScopes scans lines once. Keep the input unchanged while querying.
+func IndexScopes(lines []string) ScopeIndex {
+	return ScopeIndex{lines, blockCommentLines(lines)}
+}
+
+// Enclosing returns the nearest function, type, CSS rule or Markdown heading
+// before the exclusive line index, trimmed to 64 runes. It returns an empty
+// string when no clear enclosing scope is found.
+func (index ScopeIndex) Enclosing(beforeLine int) string {
+	beforeLine = min(beforeLine, len(index.lines))
+	if beforeLine <= 0 {
 		return ""
 	}
-	if beforeLine > len(lines) {
-		beforeLine = len(lines)
+	// Gaps can be queried out of order, including inside a skipped range.
+	blocks := index.skipped
+	lo, hi := 0, len(blocks)
+	for lo < hi {
+		mid := (lo + hi) / 2
+		if blocks[mid][0] < beforeLine {
+			lo = mid + 1
+		} else {
+			hi = mid
+		}
 	}
-
+	blocks = blocks[:lo]
 	haveIndent := false
 	minIndent := 0
-	inBlockComment := false
 	mdFallback := ""
 
 	for i := beforeLine - 1; i >= 0; i-- {
-		raw := strings.TrimRight(lines[i], "\r\n")
+		if n := len(blocks); n > 0 && i < blocks[n-1][1] {
+			i = blocks[n-1][0]
+			blocks = blocks[:n-1]
+			continue
+		}
+		raw := index.lines[i]
 		trimmed := strings.TrimSpace(raw)
-		if trimmed == "" {
-			continue
-		}
-
-		if inBlockComment {
-			if strings.Contains(trimmed, "/*") {
-				inBlockComment = false
-			}
-			continue
-		}
-		if closeIdx := strings.LastIndex(trimmed, "*/"); closeIdx >= 0 {
-			openIdx := strings.Index(trimmed, "/*")
-			if openIdx < 0 || openIdx > closeIdx {
-				inBlockComment = true
-				continue
-			}
-			if openIdx == 0 && strings.TrimSpace(trimmed[closeIdx+2:]) == "" {
-				continue
-			}
-		}
-
-		if isCommentLine(trimmed) {
+		if trimmed == "" || isCommentLine(trimmed) {
 			continue
 		}
 
@@ -65,9 +66,6 @@ func FindEnclosingScope(lines []string, beforeLine int) string {
 			}
 			continue
 		}
-		if strings.HasPrefix(trimmed, "#") {
-			continue
-		}
 
 		// Multi-line signature tails and standalone opening braces belong to
 		// the header above them rather than closing a preceding scope.
@@ -79,11 +77,81 @@ func FindEnclosingScope(lines []string, beforeLine int) string {
 			if isCodeScopeHeader(trimmed) {
 				return trimScopeLine(trimmed)
 			}
+			if trimmed[0] == '#' || trimmed[0] == '*' {
+				continue
+			}
 			haveIndent = true
 			minIndent = indent
 		}
 	}
 	return mdFallback
+}
+
+// blockCommentLines records half-open ranges of lines that start inside
+// a block comment or raw string, including an unterminated one.
+func blockCommentLines(lines []string) [][2]int {
+	var blocks [][2]int
+	var open byte
+	start := 0
+	for i, line := range lines {
+		if open == 0 && strings.IndexByte(line, '/') < 0 && strings.IndexByte(line, '`') < 0 {
+			continue
+		}
+		for j := 0; j < len(line); j++ {
+			ch := line[j]
+			if open != 0 {
+				if open == '*' {
+					if ch != '*' || j+1 == len(line) || line[j+1] != '/' {
+						continue
+					}
+					j++
+				} else if ch != open {
+					if ch == '\\' && open != '`' {
+						j++
+					}
+					continue
+				}
+				if start <= i {
+					blocks = append(blocks, [2]int{start, i + 1})
+				}
+				open = 0
+				continue
+			}
+			switch ch {
+			case '/':
+				if j+1 == len(line) {
+					continue
+				}
+				if line[j+1] == '/' {
+					j = len(line)
+					continue
+				}
+				if line[j+1] == '*' {
+					open = '*'
+					start = i + 1
+					j++
+				}
+			case '#':
+				if j+1 == len(line) || line[j+1] == ' ' || line[j+1] == '\t' || line[j+1] == '!' {
+					j = len(line)
+				}
+			case '"', '\'', '`':
+				// A Rust lifetime has no closing quote.
+				if ch == '\'' && !strings.ContainsRune(line[j+1:], '\'') {
+					continue
+				}
+				open = ch
+				start = i + 1
+			}
+		}
+		if open == '"' || open == '\'' {
+			open = 0
+		}
+	}
+	if open != 0 && start < len(lines) {
+		blocks = append(blocks, [2]int{start, len(lines)})
+	}
+	return blocks
 }
 
 func indentWidth(line string) int {
@@ -102,14 +170,8 @@ func indentWidth(line string) int {
 }
 
 func isCommentLine(trimmed string) bool {
-	return strings.HasPrefix(trimmed, "//") ||
-		strings.HasPrefix(trimmed, "/*") ||
-		strings.HasPrefix(trimmed, "*/") ||
-		trimmed == "*" ||
-		strings.HasPrefix(trimmed, "* ") ||
-		strings.HasPrefix(trimmed, "*\t") ||
-		strings.HasPrefix(trimmed, "<!--") ||
-		strings.HasPrefix(trimmed, "#!")
+	_, ok := cutPrefixAny(trimmed, "//", "/*", "*/", "<!--", "#!")
+	return ok || trimmed == "*"
 }
 
 func isSignatureContinuation(trimmed string) bool {
@@ -148,7 +210,7 @@ func stripInlineComment(trimmed string) string {
 		s = s[:idx]
 	}
 	if idx := strings.Index(s, "/*"); idx >= 0 {
-		if end := strings.Index(s[idx+2:], "*/"); end >= 0 && strings.TrimSpace(s[idx+2+end+2:]) == "" {
+		if end := strings.Index(s[idx+2:], "*/"); end < 0 || strings.TrimSpace(s[idx+2+end+2:]) == "" {
 			s = s[:idx]
 		}
 	}
@@ -248,7 +310,7 @@ func isJSScopeHeader(code string) bool {
 	if after, ok := strings.CutPrefix(s, "async "); ok {
 		s = strings.TrimSpace(after)
 	}
-	if strings.HasPrefix(s, "function ") || strings.HasPrefix(s, "function* ") || (exported && strings.HasPrefix(s, "function(")) {
+	if _, ok := cutPrefixAny(s, "function ", "function* "); ok || (exported && strings.HasPrefix(s, "function(")) {
 		return true
 	}
 	if after, ok := cutPrefixAny(s, "abstract class ", "class "); ok {
@@ -320,16 +382,8 @@ func isRustScopeHeader(code string) bool {
 		}
 		s = strings.TrimSpace(next)
 	}
-	if strings.HasPrefix(s, "fn ") ||
-		strings.HasPrefix(s, "impl ") ||
-		strings.HasPrefix(s, "impl<") ||
-		strings.HasPrefix(s, "struct ") ||
-		strings.HasPrefix(s, "enum ") ||
-		strings.HasPrefix(s, "trait ") ||
-		strings.HasPrefix(s, "mod ") {
-		return true
-	}
-	return false
+	_, ok := cutPrefixAny(s, "fn ", "impl ", "impl<", "struct ", "enum ", "trait ", "mod ")
+	return ok
 }
 
 func stripRustVisibility(s string) string {
@@ -358,10 +412,17 @@ func isCSSScopeHeader(code string) bool {
 		return false
 	}
 	switch sel[0] {
+	case '#':
+		if len(sel) == 1 || sel[1] == ' ' || sel[1] == '\t' || sel[1] == '!' {
+			return false
+		}
 	case '{', '}', ')', ']', ',', ';', '"', '\'', '`', '$', '(', '!':
 		return false
 	}
-	for _, token := range [...]string{"[]", "map[", ":=", ": ", ":\t", "=>", "->", "&&", "||"} {
+	if sel[0] != '@' && (strings.Contains(sel, ": ") || strings.Contains(sel, ":\t")) {
+		return false
+	}
+	for _, token := range [...]string{"[]", "map[", ":=", "=>", "->", "&&", "||"} {
 		if strings.Contains(sel, token) {
 			return false
 		}
@@ -385,12 +446,11 @@ func isCSSScopeHeader(code string) bool {
 	if bracketDepth != 0 {
 		return false
 	}
+	if sel[0] == '@' {
+		return isIdentStart(sel[1:])
+	}
 	if isControlKeyword(firstWord(sel)) {
 		return false
-	}
-	// At-rules (@media, @supports, @keyframes, @layer) may contain parens.
-	if sel[0] == '@' {
-		return true
 	}
 	// Reject generic function/call headers such as "foo(bar) {" while keeping
 	// pseudo-class selectors like ":not(.disabled) {" or "a:is(.x, .y) {".
@@ -427,19 +487,23 @@ func firstWord(s string) string {
 }
 
 func isControlKeyword(word string) bool {
-	switch word {
-	case "if", "else", "for", "while", "switch", "case", "default",
+	for _, keyword := range [...]string{"if", "else", "for", "while", "switch", "case", "default",
 		"try", "catch", "finally", "do", "select", "match", "return",
 		"defer", "go", "with", "loop", "unsafe", "begin", "elif",
 		"except", "yield", "throw", "new", "package", "import",
 		"var", "val", "let", "const", "static", "mut", "struct",
 		"enum", "interface", "type", "func", "fn", "def", "class",
-		"impl", "trait", "mod", "pub", "export", "function", "async":
-		return true
+		"impl", "trait", "mod", "pub", "export", "function", "async"} {
+		if word == keyword {
+			return true
+		}
 	}
 	return false
 }
 
+// Keep one prefix loop for the different language-specific keyword sets.
+//
+//go:noinline
 func cutPrefixAny(s string, prefixes ...string) (string, bool) {
 	for _, p := range prefixes {
 		if after, ok := strings.CutPrefix(s, p); ok {

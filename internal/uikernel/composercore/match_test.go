@@ -1,6 +1,9 @@
 package composercore
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func rankCandidates(items []Candidate, query string, opts MatchOptions) []Match {
 	return RankCandidates(len(items), func(i int) Candidate { return items[i] }, query, opts)
@@ -67,5 +70,15 @@ func TestSegmentMatchAcrossDottedI(t *testing.T) {
 	matches := rankCandidates(items, "input", MatchOptions{})
 	if len(matches) != 1 || matches[0].Score != 758 {
 		t.Fatalf("segment matches = %+v", matches)
+	}
+}
+
+func TestLongMatchPrefersWordStartAfterSubstring(t *testing.T) {
+	for _, unit := range []string{"a", "界"} {
+		token := strings.Repeat(unit, 64)
+		got := rankCandidates([]Candidate{{Label: "x" + token + "/" + token}, {Label: "x" + token}}, token, MatchOptions{})
+		if len(got) != 2 || got[0].Score != 670 || got[1].Score != 568 {
+			t.Errorf("%q matches = %+v", unit, got)
+		}
 	}
 }

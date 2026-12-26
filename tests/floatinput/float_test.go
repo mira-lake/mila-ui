@@ -457,6 +457,8 @@ func TestFloatInputNotchIconSlideRTLAndCompactSizes(t *testing.T) {
 			size   button.Size
 			height float32
 		}{
+			{"mini", theme.ControlMini, 28},
+			{"compact", theme.ControlCompact, 28},
 			{"small", button.Small, 28},
 			{"medium", button.Medium, 36},
 			{"large", button.Large, 44},

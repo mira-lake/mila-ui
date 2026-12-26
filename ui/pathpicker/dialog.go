@@ -10,7 +10,9 @@ import (
 
 // PathPickerDialog presents a modal browser while open is true. Confirmation,
 // Cancel, Escape and backdrop dismissal close the signal. Programmatic
-// closure and loss of the anchor do not invoke OnCancel.
+// closure and loss of the anchor do not invoke OnCancel. While disabled,
+// the dialog rejects open requests by resetting open to false. Enabling
+// the dialog requires a fresh open request.
 // A nil open signal, nil state, or closed state returns an empty element.
 func PathPickerDialog(open *ui.Signal[bool], state *State, o DialogOptions) ui.Element {
 	if open == nil || state == nil || state.closed {
@@ -43,17 +45,29 @@ func mountPickerDialog(g *gate, state *State, open *ui.Signal[bool], guard func(
 		alive = false
 		shown.Set(false)
 	})
-	ui.Watch(func() bool {
+	// A rejected request must be observed even when the dialog was closed.
+	const (
+		closed = iota
+		rejected
+		visible
+	)
+	ui.Watch(func() int {
 		state.version().Get()
-		return open.Get() && !state.closed && !g.unavailable()
-	}, func(want, _ bool) {
+		if !open.Get() {
+			return closed
+		}
+		if state.closed || g.unavailable() {
+			return rejected
+		}
+		return visible
+	}, func(next, _ int) {
 		if !alive || (guard != nil && !guard()) {
 			return
 		}
-		if !want {
+		if next == rejected {
 			open.Set(false)
 		}
-		shown.Set(want)
+		shown.Set(next == visible)
 	})
 	ui.Watch(shown.Get, func(now, was bool) {
 		if was && !now && alive && (guard == nil || guard()) && open.Peek() {

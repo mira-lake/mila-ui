@@ -44,6 +44,26 @@ func bindNumeric(value *ui.Signal[string], limits numberLimits, clamp bool, onCh
 	return b
 }
 
+// bindRange writes only changed accessibility values. Empty and invalid
+// hosts restore the zero values of a text field with no range metadata.
+func (b *numberBinding) bindRange(field ui.Element) {
+	type bounds struct {
+		lo, hi, now float64
+		ok          bool
+	}
+	var next, prev bounds
+	readers.Watch(func() bool {
+		b.revision.Get()
+		next.lo, next.hi, next.now, next.ok = b.core.Range()
+		return next == prev
+	}, func() {
+		if field.Valid() && (next.ok || prev.ok) {
+			field.Range(next.lo, next.hi, next.now)
+		}
+		prev = next
+	})
+}
+
 func (b *numberBinding) publish() {
 	if !b.alive {
 		return
@@ -72,10 +92,10 @@ func (b *numberBinding) apply(next string, changed bool) bool {
 func (b *numberBinding) finish(draft string, restoreFocus bool) {
 	b.core.Draft = draft
 	next, changed := b.core.FinishEdit(b.sig.Peek(), restoreFocus, b.clamp)
-	b.apply(next, changed)
-	// Validation or editing state can change without a host write. Publish
-	// after the callback too, since it may replace the value synchronously.
-	b.publish()
+	if !b.apply(next, changed) {
+		// Validation or editing state can change without a host write.
+		b.publish()
+	}
 }
 
 // Native undo and redo update the draft without necessarily sending OnChange.
@@ -86,10 +106,12 @@ func watchNumericDraft(ed *ui.TextInputElement, draft *ui.Signal[string], core *
 		text string
 		comp bool
 	}
-	readers.WatchAny(func() any {
-		return draftSnap{text: draft.Get(), comp: ed.Composing()}
-	}, func(nextRaw, _ any) {
-		next := nextRaw.(draftSnap)
+	var next, prev draftSnap
+	readers.Watch(func() bool {
+		next = draftSnap{text: draft.Get(), comp: ed.Composing()}
+		return next == prev
+	}, func() {
+		prev = next
 		if !next.comp && next.text != core.Draft && ed.Valid() && ui.Untrack(ed.Element.Focused) {
 			apply(next.text)
 		}

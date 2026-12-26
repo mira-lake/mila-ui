@@ -84,8 +84,9 @@ type collabFilterSnap struct {
 // (Context + Child Sessions + Subagents) and across all sections including
 // Completed.
 //
-// Secondary details—role, binary CollabSubscription and CollabDeliveryMode
-// (Immediate vs Queued), spawn CollabOrigin (Fork / Relay), runtime kind,
+// Secondary details—role, binary session.CollabSubscription and
+// session.CollabDeliveryMode (Immediate vs Queued), spawn session.CollabOrigin
+// (Fork / Relay), runtime kind,
 // worktree branch, total execution duration, relative completion/update time,
 // and summary—open in a slow left-anchored hovercard.HoverCard (StartStart) on
 // pointer dwell or keyboard focus. The header tag button toggles

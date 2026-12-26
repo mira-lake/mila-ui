@@ -3,6 +3,7 @@ package heatmap
 import (
 	"fmt"
 	"math"
+	"math/big"
 	"slices"
 	"strconv"
 	"strings"
@@ -24,7 +25,7 @@ type HeatmapDay struct {
 
 // HeatmapSummary describes only the supplied range, including zero-filled days.
 type HeatmapSummary struct {
-	// Total is the exact cumulative sum of Value across all days in the adopted range.
+	// Total is the exact sum of all adopted values, rounded once to float64.
 	Total float64
 	// ActiveDays counts days in the adopted range with Value > 0.
 	ActiveDays int
@@ -39,6 +40,7 @@ type HeatmapSummary struct {
 // an activity fact. A hidden chart may retain this state; disposal releases it.
 type ActivityHeatmapState struct {
 	// Selected holds the currently selected civil date (YYYY-MM-DD), or empty when none is selected.
+	// Once mounted, use Select to change it so the chart receives the update.
 	Selected string
 	snapshot *calendarSnapshot
 
@@ -221,7 +223,7 @@ func (s *ActivityHeatmapState) Replace(start, end string, days []HeatmapDay) err
 	}
 	changed := false
 	if !s.current().matches(start, end, days) {
-		snapshot, err := newCalendarSnapshot(start, end, days)
+		snapshot, err := s.current().newCalendarSnapshot(start, end, days)
 		if err != nil {
 			return err
 		}
@@ -244,7 +246,7 @@ func (s *ActivityHeatmapState) Replace(start, end string, days []HeatmapDay) err
 	return nil
 }
 
-func newCalendarSnapshot(start, end string, days []HeatmapDay) (*calendarSnapshot, error) {
+func (old *calendarSnapshot) newCalendarSnapshot(start, end string, days []HeatmapDay) (*calendarSnapshot, error) {
 	first, err := time.Parse(time.DateOnly, start)
 	if err != nil {
 		return nil, fmt.Errorf("heatmap start: %w", err)
@@ -261,16 +263,20 @@ func newCalendarSnapshot(start, end string, days []HeatmapDay) (*calendarSnapsho
 		return nil, fmt.Errorf("heatmap has more entries than dates in its range")
 	}
 	// Each slot holds the input index plus one. A missing day keeps its zero slot.
+	sameRange := old.hasRange(start, end)
 	var slots [366]int
 	for i, day := range days {
-		date, err := time.Parse(time.DateOnly, day.Date)
-		if err != nil {
-			return nil, fmt.Errorf("heatmap date %q: %w", day.Date, err)
+		offset := i
+		if !sameRange || old.days[i].Date != day.Date {
+			date, err := time.Parse(time.DateOnly, day.Date)
+			if err != nil {
+				return nil, fmt.Errorf("heatmap date %q: %w", day.Date, err)
+			}
+			if date.Before(first) || date.After(last) {
+				return nil, fmt.Errorf("heatmap date %q is outside the range", day.Date)
+			}
+			offset = int(date.Sub(first) / (24 * time.Hour))
 		}
-		if date.Before(first) || date.After(last) {
-			return nil, fmt.Errorf("heatmap date %q is outside the range", day.Date)
-		}
-		offset := int(date.Sub(first) / (24 * time.Hour))
 		if slots[offset] != 0 {
 			return nil, fmt.Errorf("heatmap date %q is duplicated", day.Date)
 		}
@@ -283,13 +289,16 @@ func newCalendarSnapshot(start, end string, days []HeatmapDay) (*calendarSnapsho
 	var summary HeatmapSummary
 	streak := 0
 	for i := range snapshot {
-		date := first.AddDate(0, 0, i)
 		var day HeatmapDay
 		if slot := slots[i]; slot != 0 {
 			day = days[slot-1]
 		}
-		snapshot[i] = newCalendarDay(date, day)
-		summary.Total += day.Value
+		if sameRange && old.days[i].matches(day) {
+			snapshot[i] = old.days[i]
+		} else {
+			snapshot[i] = newCalendarDay(first.AddDate(0, 0, i), day)
+		}
+
 		if day.Value > 0 {
 			summary.ActiveDays++
 			streak++
@@ -301,6 +310,7 @@ func newCalendarSnapshot(start, end string, days []HeatmapDay) (*calendarSnapsho
 			summary.Peak = snapshot[i].HeatmapDay
 		}
 	}
+	summary.Total = calendarTotal(snapshot)
 	if math.IsInf(summary.Total, 0) {
 		return nil, fmt.Errorf("heatmap total exceeds the numeric range")
 	}
@@ -309,3 +319,30 @@ func newCalendarSnapshot(start, end string, days []HeatmapDay) (*calendarSnapsho
 
 // Summary returns exact data, independent of display animation.
 func (s *ActivityHeatmapState) Summary() HeatmapSummary { return s.current().summary }
+
+// calendarTotal keeps the common case of small integer counts allocation-free.
+// Other inputs can span every binary64 exponent. Include nine carry bits for
+// the sum of at most 366 nonnegative terms and check overflow before rounding.
+func calendarTotal(days []calendarDay) float64 {
+	var sum float64
+	for i, day := range days {
+		v := day.Value
+		if v <= 1<<53-sum && v == math.Trunc(v) {
+			sum += v
+			continue
+		}
+		var total, term big.Float
+		total.SetPrec(1024 + 1074 + 9).SetFloat64(sum)
+		for _, d := range days[i:] {
+			if d.Value != 0 {
+				total.Add(&total, term.SetFloat64(d.Value))
+			}
+		}
+		if total.Cmp(term.SetFloat64(math.MaxFloat64)) > 0 {
+			return math.Inf(1)
+		}
+		rounded, _ := total.Float64()
+		return rounded
+	}
+	return sum
+}

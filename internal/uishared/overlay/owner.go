@@ -25,16 +25,11 @@ func Owner(key any, build ...func(layer ui.Element)) ui.Element {
 	}
 	c := ui.Current()
 	sourceDir := ui.Untrack(c.Direction)
-	var sourceMarker ui.Element
-	func() {
-		defer func() { _ = recover() }()
-		sourceMarker = ui.Box().
-			Style(s.Position(s.Absolute), s.Width(0), s.Height(0)).
-			PassThrough(true).
-			IgnoreInput(true).
-			AccessHidden(true).
-			Hidden(true)
-	}()
+	sourceMarker := optionalBox()
+	if sourceMarker.Valid() {
+		sourceMarker.Style(s.Position(s.Absolute), s.Width(0), s.Height(0)).
+			PassThrough(true).IgnoreInput(true).AccessHidden(true).Hidden(true)
+	}
 
 	var layer ui.Element
 	ui.Overlay(func() {
@@ -67,4 +62,11 @@ func Owner(key any, build ...func(layer ui.Element)) ui.Element {
 		}
 	})
 	return layer
+}
+
+// optionalBox confines recovery to child creation. The current parent may
+// be a leaf or an overlay callback without a mount point.
+func optionalBox() (el ui.Element) {
+	defer func() { _ = recover() }()
+	return ui.Box()
 }

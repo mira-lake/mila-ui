@@ -16,7 +16,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/recorder"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/composer"
-	"github.com/mira-lake/mila-ui/x/meter"
+	"github.com/mira-lake/mila-ui/x/contextmeter"
 )
 
 func TestComposerConversationMergedQueueFeedback(t *testing.T) {
@@ -692,7 +692,7 @@ func TestComposerToolbarCompactionSuspendsOffRouteModuleAndWindowHidden(t *testi
 			}
 			start.Set(true)
 			tt.Frame()
-			if d.Compaction.Phase != meter.ContextCompactionRunning {
+			if d.Compaction.Phase != contextmeter.ContextCompactionRunning {
 				t.Fatalf("compaction did not start: phase=%v", d.Compaction.Phase)
 			}
 			tt.Advance(time.Second)
@@ -722,12 +722,12 @@ func TestComposerToolbarCompactionSuspendsOffRouteModuleAndWindowHidden(t *testi
 			if mode != "module-offscreen" && (builds != before || tt.FrameRequested() || tt.Timers() != 0) {
 				t.Fatalf("hidden compaction woke gallery: %d -> %d pending=%v", before, builds, tt.FrameRequested())
 			}
-			if d.Compaction.Phase != meter.ContextCompactionRunning {
+			if d.Compaction.Phase != contextmeter.ContextCompactionRunning {
 				t.Fatalf("hidden compaction advanced off-stage: phase=%v", d.Compaction.Phase)
 			}
 			// An unrelated rebuild while still hidden must keep compaction frozen.
 			tt.Frame()
-			if d.Compaction.Phase != meter.ContextCompactionRunning {
+			if d.Compaction.Phase != contextmeter.ContextCompactionRunning {
 				t.Fatalf("unrelated hidden frame advanced compaction: phase=%v", d.Compaction.Phase)
 			}
 
@@ -740,12 +740,12 @@ func TestComposerToolbarCompactionSuspendsOffRouteModuleAndWindowHidden(t *testi
 				s.activeContentsState().jump(composerToolbarID)
 			}
 			tt.Frame()
-			if d.Compaction.Phase != meter.ContextCompactionRunning {
+			if d.Compaction.Phase != contextmeter.ContextCompactionRunning {
 				t.Fatalf("compaction caught up across hidden interval: phase=%v", d.Compaction.Phase)
 			}
 			tt.Advance(contextPercentCompactDelay)
 			tt.Frame()
-			if d.Compaction.Phase != meter.ContextCompactionDone {
+			if d.Compaction.Phase != contextmeter.ContextCompactionDone {
 				t.Fatalf("compaction did not finish after returning visible: phase=%v", d.Compaction.Phase)
 			}
 		})

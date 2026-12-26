@@ -181,7 +181,7 @@ type SelectOptions struct {
 // ordered unique IDs; unavailable choices are preserved.
 type MultiSelectOptions struct {
 	SelectOptions
-	// Removable renders compact removable chips in the trigger instead of a comma-separated summary.
+	// Removable shows compact chips in the trigger. Add or remove individual choices in the popup.
 	Removable bool
 }
 

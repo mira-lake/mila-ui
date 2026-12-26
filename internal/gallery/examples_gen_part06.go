@@ -374,20 +374,20 @@ active := func() int {
 	}
 	return 1
 }
-planItems := func() []checklist.TodoItem {
-	fourth, fifth := checklist.TodoInProgress, checklist.TodoPending
+planItems := func() []todo.Item {
+	fourth, fifth := todo.InProgress, todo.Pending
 	if model.More.Get() {
-		fourth, fifth = checklist.TodoCompleted, checklist.TodoCompleted
+		fourth, fifth = todo.Completed, todo.Completed
 	}
-	return []checklist.TodoItem{
-		{ID: "tokens", Title: "Align monochrome markers and spacing", Status: checklist.TodoCompleted},
-		{ID: "layout", Title: "Organize component hierarchy and alignment", Status: checklist.TodoCompleted},
-		{ID: "states", Title: "Align folded state and summary counters", Status: checklist.TodoCompleted},
+	return []todo.Item{
+		{ID: "tokens", Title: "Align monochrome markers and spacing", Status: todo.Completed},
+		{ID: "layout", Title: "Organize component hierarchy and alignment", Status: todo.Completed},
+		{ID: "states", Title: "Align folded state and summary counters", Status: todo.Completed},
 		{ID: "motion", Title: "Verify expansion, folding and status updates", ActiveTitle: "Verifying expansion, folding and status updates", Status: fourth},
 		{ID: "review", Title: "Check light/dark appearance and long content", Status: fifth},
 	}
 }
-planOpts := checklist.TodoOptions{Title: prop.Str("Execution plan")}
+planOpts := todo.Options{Title: prop.Str("Execution plan")}
 card.ExpandableCard(model.Open, card.ExpandableCardOptions{
 	Title: prop.Str("Execution plan"),
 	Leading: func() {
@@ -404,7 +404,7 @@ card.ExpandableCard(model.Open, card.ExpandableCardOptions{
 		ui.Text("/ 5").Style(caption, style.FontFeatures("tnum"))
 	},
 }, func() {
-	checklist.TodoList(planItems, planOpts)
+	todo.List(planItems, planOpts)
 })`, "examples/expandablecard/cards.go", true
 	case "ExpandableCard-04":
 		return `// Keep model.Open = ui.NewSignal(false) and model.Version = ui.NewSignal(1) on the owning model.

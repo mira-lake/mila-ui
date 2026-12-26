@@ -10,11 +10,11 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
-	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/toolcall"
 )
 
 const dispatchTraceDuration = 740 * time.Millisecond
@@ -80,7 +80,7 @@ func mountSentTool(
 		nameWidth = 0
 	}
 
-	heading := card.ToolCallOptions{
+	heading := toolcall.Options{
 		Name:      o.ToolName,
 		NameWidth: nameWidth,
 		Summary:   prop.Str(o.Attempt.Title),
@@ -152,12 +152,12 @@ func mountSentTool(
 	}
 
 	if o.Attempt.TargetID != "" && o.Actions.Session != nil && o.Actions.OnIntent != nil {
-		heading.TrailingAction = func() *card.ToolCallAction {
+		heading.TrailingAction = func() *toolcall.Action {
 			label := o.Actions.Session()
 			if label == "" {
 				return nil
 			}
-			return &card.ToolCallAction{
+			return &toolcall.Action{
 				Icon:        icons.ArrowUpRight(),
 				Label:       label,
 				Description: o.Attempt.Target,
@@ -198,7 +198,7 @@ func mountSentTool(
 		})
 	}
 
-	card.ToolCall(expSig, heading)
+	toolcall.ToolCall(expSig, heading)
 }
 
 // mountDispatchTrace paints a single short trace away from the dispatch icon

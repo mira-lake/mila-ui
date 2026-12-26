@@ -192,3 +192,28 @@ func TestOrchestrationQueuePriorityAndAutoMerge(t *testing.T) {
 		}
 	})
 }
+
+func TestUserFirstOnlyPassesTrailingCallbacks(t *testing.T) {
+	var q OrchestrationQueue
+	for _, id := range []string{"first", "user", "last"} {
+		source := TurnSourceAgentCallback
+		if id == "user" {
+			source = TurnSourceUser
+		}
+		q.EnqueueMessageWithPolicy(QueuedMessage{ID: id}, source, QueuePriorityFIFO, false)
+	}
+	q.EnqueueMessageWithPolicy(QueuedMessage{ID: "new"}, TurnSourceUser, QueuePriorityUserFirst, false)
+	for i, want := range []string{"first", "user", "new", "last"} {
+		if got := q.Blocks[i].Messages[0].ID; got != want {
+			t.Errorf("position %d = %q, want %q", i, got, want)
+		}
+	}
+}
+
+func TestSplitSkipsReservedTurnIDs(t *testing.T) {
+	q := OrchestrationQueue{Blocks: []TurnBlock{{ID: "tb-1", Kind: TurnBlockMessage, Messages: []QueuedMessage{{ID: "tb-2"}, {ID: "tb-4"}, {ID: "other"}}}}}
+	got, ok := q.Split("tb-1")
+	if !ok || len(got) != 3 || got[1].ID != "tb-3" || got[2].ID != "tb-5" {
+		t.Fatalf("split = %+v", got)
+	}
+}

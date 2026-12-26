@@ -5,6 +5,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/composerface"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -16,7 +17,8 @@ import (
 	"github.com/mira-lake/mila-ui/ui/recorder"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"github.com/mira-lake/mila-ui/x/meter"
+	"github.com/mira-lake/mila-ui/x/contextmeter"
+	"github.com/mira-lake/mila-ui/x/modelpicker"
 	"github.com/mira-lake/mila-ui/x/sendbutton"
 )
 
@@ -30,12 +32,12 @@ const (
 
 // ContextOptions configures the compact 28-DIP context-capacity ring in the
 // trailing inner toolbar. When State is nil, the ring is omitted. Compaction
-// state and reserved buffer come from meter.ContextSnapshot on State.
+// state and reserved buffer come from contextmeter.ContextSnapshot on State.
 type ContextOptions struct {
 	// State binds the host-owned context capacity state; nil omits the context ring from the toolbar.
-	State *meter.ContextCapacityState
+	State *contextmeter.ContextCapacityState
 	// Read forwards host read-inspection requests from the context capacity popover.
-	Read func(meter.ContextRead)
+	Read func(contextmeter.ContextRead)
 	// OnCompact forwards quick-compact actions from the context capacity popover.
 	OnCompact func()
 	// CompactDisabled disables the quick-compact action independently of host availability.
@@ -54,15 +56,9 @@ type ToolbarOptions struct {
 	// OnPinnedChange reports the updated slice of pinned action IDs when the user pins or unpins an entry.
 	OnPinnedChange func(pinned []string)
 	// Execution configures the embedded session execution picker trigger in the inner toolbar.
-	Execution ExecutionOptions
+	Execution modelpicker.Options
 	// Context configures the embedded 28-DIP context-capacity ring in the trailing toolbar.
 	Context ContextOptions
-}
-
-func popupFlag(field *bool) *ui.Signal[bool] {
-	open := ui.NewSignal(*field)
-	ui.Watch(open.Get, func(v, _ bool) { *field = v })
-	return open
 }
 
 type toolbarActionSnap struct {
@@ -165,7 +161,7 @@ func toolbar(b *composerBinding) {
 			if b.narrow.Get() {
 				return 0
 			}
-			return b.ctx.ShapeText(sendModeLabelFor(i18n.ResolveLocaleIn(b.ctx), SendModeQueue), queueHintStyle(b.gate.tokens.Get()), 0).Width
+			return b.ctx.ShapeText(sendModeLabelFor(i18n.ResolveLocaleIn(b.ctx), SendModeQueue), queueHintStyle(b.gate.Tokens.Get()), 0).Width
 		})
 		// Use compact controls when the hint leaves a narrow toolbar.
 		// Let longer model names ellipsize before they displace pinned actions.
@@ -223,7 +219,7 @@ func toolbar(b *composerBinding) {
 		ui.Row().Key("leading-group").Style(leadingSize, s.Grow(1), s.Shrink(1), s.Align(s.Center), s.Gap(gap)).Children(func() {
 			mount.Keyed(controlKeyMemo.Get, func(k *toolbarControls) {
 				f := b.frame.Peek()
-				renderPlusMenu(f.state, f.o, b.gate.tokens, k.actions.items, k.reduced)
+				renderPlusMenu(f.state, f.o, b.gate.Tokens, k.actions.items, k.reduced)
 			})
 			mount.Keyed(keyMemo.Get, func(k *toolbarTools) {
 				f := b.frame.Peek()
@@ -250,15 +246,18 @@ func toolbar(b *composerBinding) {
 			if o.TrailingToolbar != nil {
 				o.TrailingToolbar()
 			}
-			ui.Show(func() bool { return o.Toolbar.Execution.hasChoices() }, func() {
-				mountExecution(&st.tray.execState, o.Toolbar.Execution, true, 0, compact).
+			ui.Show(func() bool { return o.Toolbar.Execution.HasChoices() }, func() {
+				opts := o.Toolbar.Execution
+				when := opts.CompactTrigger
+				opts.CompactTrigger = func() bool { return compact.Get() || prop.ReadBool(when) }
+				modelpicker.Picker(&st.tray.execState, opts).
 					Disabled(func() bool { return prop.ReadBool(o.ReadOnly) })
 			})
 			renderContextCapacity(o.Toolbar.Context)
 			mount.Keyed(keyMemo.Get, func(k *toolbarTools) {
 				f := b.frame.Peek()
 				if showSendModeSelector(f.o.SendModeVisibility, k.status) {
-					renderSendModeMenu(st, f.o, b.gate.tokens, k.mode, k.narrow, k.reduced, k.locale)
+					renderSendModeMenu(st, f.o, b.gate.Tokens, k.mode, k.narrow, k.reduced, k.locale)
 				}
 			})
 			if o.Voice.Enabled {
@@ -322,10 +321,10 @@ func (b *composerBinding) escapeStopHint(shell ui.Element) {
 			c := ui.Current()
 			left := max(time.Millisecond, escapeStopDoubleWindow+time.Nanosecond-c.Now().Sub(snap.armedAt))
 			ui.OnCleanup(c.After(left, func() { st.tray.lastEscapeStopAt = time.Time{}; st.Refresh() }))
-			mount.Keyed(b.gate.tokens.Get, func(tok *theme.Tokens) {
+			mount.Keyed(b.gate.Tokens.Get, func(tok *theme.Tokens) {
 				ui.AttachTo(shell, ui.Placement{Side: ui.SideTop, Align: s.End, Offset: 6}, func(panel ui.Element) {
 					panel.IgnoreInput(true).
-						MaterialFunc(func() ui.Material { return b.gate.tokens.Get().FloatingMaterial() }).
+						MaterialFunc(func() ui.Material { return b.gate.Tokens.Get().FloatingMaterial() }).
 						Style(tok.FloatingStyle(), s.Padding(6, 10))
 					ui.Text(func() string {
 						return i18n.Text("composerEscapeStopArmedHint", nil)
@@ -340,7 +339,7 @@ func renderContextCapacity(ctx ContextOptions) {
 	if ctx.State == nil {
 		return
 	}
-	meter.ContextCapacity(ctx.State, meter.ContextCapacityOptions{
+	contextmeter.ContextCapacity(ctx.State, contextmeter.ContextCapacityOptions{
 		Read:            ctx.Read,
 		OnCompact:       ctx.OnCompact,
 		CompactDisabled: ctx.CompactDisabled,
@@ -433,7 +432,7 @@ func renderSendModeMenu(state *State, o resolvedOptions, tokens ui.Reader[*theme
 	}}
 
 	activeLabel := sendModeLabelFor(locale, mode)
-	open := popupFlag(&state.tray.sendMenuOpen)
+	open := composerface.PopupFlag(&state.tray.sendMenuOpen)
 
 	trigger := menu.DropdownMenu(open, groups, menu.Options{
 		Label:     prop.Str(activeLabel),
@@ -461,7 +460,7 @@ func renderSendModeMenu(state *State, o resolvedOptions, tokens ui.Reader[*theme
 			}
 		},
 	}).Disabled(o.disabled || o.readOnly)
-	bindOLEDFocus(tokens, trigger)
+	composerface.BindOLEDFocus(tokens, trigger)
 	trigger.Style(s.Dynamic(func() s.Attr {
 		tok := tokens.Get()
 		isOpen := open.Get()
@@ -622,7 +621,7 @@ func (b *composerBinding) queueHint(width *ui.Memo[float32], face ui.Reader[*sen
 			}
 			return ""
 		}).AccessHidden(true).IgnoreInput(true).Style(s.SingleLine(true), s.Dynamic(func() s.Attr {
-			tok := b.gate.tokens.Get()
+			tok := b.gate.Tokens.Get()
 			return s.Of(queueHintStyle(tok), s.NoShrink(true), s.Width(width.Get()), s.TextColor(tok.Text.Muted))
 		}))
 	})

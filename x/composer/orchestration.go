@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
+	"github.com/mira-lake/mila-ui/internal/uishared/composerface"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
@@ -223,7 +224,7 @@ func renderOrchestrationRail(
 	var rail ui.Element
 	var trackEl ui.Element
 	pills := make([]ui.Element, len(blocks))
-	more := popupFlag(&state.orch.orchMoreOpen)
+	more := composerface.PopupFlag(&state.orch.orchMoreOpen)
 	previews := make([]func(*orchPreviewTarget), len(blocks))
 	pillW := orchPillWidth
 	if narrow {

@@ -1,2 +1,2 @@
-// Package radiocard provides single-choice card groups and theme appearance preset selectors.
+// Package radiocard provides single-choice card groups.
 package radiocard

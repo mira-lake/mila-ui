@@ -29,8 +29,20 @@ func mountClusterOverlay(ctrl *clusterControl, tr *clusterTransition, look *clus
 			scope.Children(func() {
 				shortcutHost := ctrl.mountShortcutHost()
 				ctrl.mountCloseButton(tr.animating, look, layout)
+				// Transfer focus away from any item that is about to unmount
+				// under viewport overflow before per-item Show branches retire it.
+				readers.WatchInt(func() int {
+					_ = ctrl.items.Get()
+					return layout.snap.Get().placedCount()
+				}, func(placed, _ int) {
+					if ctrl.alive && ctrl.open.Peek() {
+						ctrl.transferFocusBeforeOverflow(placed)
+					}
+				})
 				eachClusterItem(ctrl.items, func(key string) {
-					ctrl.mountItem(key, shortcutHost, tr, look, layout)
+					ui.Show(func() bool { return layout.itemPlaced(key) }, func() {
+						ctrl.mountItem(key, shortcutHost, tr, look, layout)
+					})
 				})
 			})
 		})
@@ -87,7 +99,11 @@ func mountClusterShadows(open, animating *ui.Signal[bool], look *clusterAppearan
 		ui.Show(func() bool {
 			return open.Get() && !animating.Get()
 		}, func() {
-			eachClusterItem(layout.items, func(key string) { shadow(layout.itemCircle(key)) })
+			eachClusterItem(layout.items, func(key string) {
+				ui.Show(func() bool { return layout.itemPlaced(key) }, func() {
+					shadow(layout.itemCircle(key))
+				})
+			})
 		})
 	})
 }

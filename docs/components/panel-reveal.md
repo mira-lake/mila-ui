@@ -15,7 +15,7 @@ supports two layout modes across all four physical edges (`PanelEdgeRight`,
 
 For multi-pane shells that compute explicit pane widths alongside draggable
 native dividers, `motion.PanelRevealController` exposes the same cadence and
-pose through its `Frame()` reader. `split.ShellLayout` uses
+pose through its `Frame()` reader. `shell.Layout` (`x/shell`) uses
 `motion.NewPanelReveal` for its navigation and tool sidebar toggles.
 
 Example imports for this page:

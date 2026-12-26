@@ -27,6 +27,10 @@ type swatchHost struct {
 }
 
 func newSwatchHost(t *testing.T, swatches []s.Color) *swatchHost {
+	return newSwatchHostWith(t, swatches, 420, 560, 0)
+}
+
+func newSwatchHostWith(t *testing.T, swatches []s.Color, width, height, padding float32) *swatchHost {
 	h := &swatchHost{
 		state:    colorpicker.NewState(true, colorpicker.FormatHex),
 		color:    ui.NewSignal(s.Hex("#123456")),
@@ -37,9 +41,14 @@ func newSwatchHost(t *testing.T, swatches []s.Color) *swatchHost {
 		hidden:   ui.NewSignal(false),
 	}
 	h.tt = testkit.New(t, func() {
-		ui.Column().Style(s.Width(s.Fill)).Disabled(h.disabled).Hidden(h.hidden).Children(func() {
+		col := ui.Column().Style(s.Width(s.Fill)).Disabled(h.disabled).Hidden(h.hidden)
+		if padding > 0 {
+			col.Style(s.Padding(padding))
+		}
+		col.Children(func() {
 			ui.DynamicOn(h.max.Get, func(maxN int) {
 				colorpicker.ColorPicker(h.state, h.color, colorpicker.Options{
+					Label:       prop.Str("Accent"),
 					ReadOnly:    h.readOnly.Get,
 					Swatches:    h.swatches.Get,
 					MaxSwatches: maxN,
@@ -58,8 +67,9 @@ func newSwatchHost(t *testing.T, swatches []s.Color) *swatchHost {
 				})
 			})
 		})
-	}, testkit.WithSize(420, 560), testkit.WithReduceMotion(true))
+	}, testkit.WithSize(width, height), testkit.WithReduceMotion(true))
 	h.tt.SetLocale("en")
+	h.tt.Frame()
 	return h
 }
 

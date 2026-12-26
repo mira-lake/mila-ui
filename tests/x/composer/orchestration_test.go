@@ -32,7 +32,7 @@ func setupOrchestration(t testing.TB, width, height int, configure func(*orchFix
 	if configure != nil {
 		configure(f)
 	}
-	tt := newTester(t, func() {
+	tt := testkit.NewDeferred(t, func() {
 		c := ui.Current()
 		rev := ui.NewSignal(0)
 		f.update = func() { rev.Set(rev.Peek() + 1) }
@@ -367,7 +367,7 @@ func TestOrchestrationCheckoutRespectsSubmitModEnterAndOverviewCheckboxes(t *tes
 	state.EnqueueBlock("second queued line", nil, nil)
 	blocks := state.OrchestrationBlocks()
 
-	tt := newTester(t, func() {
+	tt := testkit.NewDeferred(t, func() {
 		c := ui.Current()
 		c.SetTheme(theme.Theme(false))
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Justify(s.End)).Children(func() {
@@ -440,7 +440,7 @@ func TestCheckoutSurvivesQueueHide(t *testing.T) {
 	state := composer.NewState()
 	enabled := ui.NewSignal(true)
 	var sent []string
-	tt := newTester(t, func() {
+	tt := testkit.NewDeferred(t, func() {
 		ui.DynamicOn(enabled.Get, func(en bool) {
 			composer.Composer(state, composer.Options{
 				SubmitShortcut: composer.SubmitEnter,

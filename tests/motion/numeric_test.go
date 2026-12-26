@@ -614,3 +614,130 @@ func TestNumericTextMidRollWatchRerunPreservesFrameLoop(t *testing.T) {
 	}
 	h.AssertClean()
 }
+
+func TestNumericChangingDigitCount(t *testing.T) {
+	for _, pair := range [][2]string{{"19", "9"}, {"109", "9"}, {"1,000", "999"}, {"9", "19"}, {"9", "109"}, {"999", "1,000"}} {
+		t.Run(pair[0]+"-to-"+pair[1], func(t *testing.T) {
+			v := ui.NewSignal(0)
+			h := testkit.New(t, func() {
+				motion.NumericText(func() string { return pair[v.Get()] }, func() float64 { return float64(v.Get()) }, motion.NumericOptions{Animation: &ui.Animation{Duration: time.Second, Delay: time.Second}}).Style(s.Width(160), s.FontSize(22))
+			}, testkit.WithSize(160, 48))
+			before := h.SnapshotRGBA()
+			v.Set(1)
+			h.Advance(0)
+			if !testkit.ImagesEqual(before, h.SnapshotRGBA()) {
+				t.Fatal("first frame mixed old and new digits")
+			}
+		})
+	}
+}
+
+func TestApplyNumericSuppression(t *testing.T) {
+	for _, reason := range []string{"disabled", "disable-midway", "format", "repeat-format", "invalid", "invalid-label-first", "reduce-midway"} {
+		t.Run(reason, func(t *testing.T) {
+			txt := ui.NewSignal("1000")
+			val := ui.NewSignal(1000.0)
+			if reason == "invalid" || reason == "invalid-label-first" {
+				val.Set(math.NaN())
+				txt.Set("—")
+			}
+			dis := ui.NewSignal(reason == "disabled")
+			reduce := ui.NewSignal(false)
+			anim := ui.Animation{Duration: 500 * time.Millisecond, Ease: ui.Linear}
+			h := testkit.New(t, func() {
+				theme.WithReducedMotion(reduce, func() {
+					ui.Column().Disabled(dis).Children(func() {
+						motion.ApplyNumeric(ui.Text(txt), val, motion.NumericOptions{Animation: &anim})
+					})
+				})
+			}, testkit.WithSize(160, 48))
+			switch reason {
+			case "format", "repeat-format":
+				txt.Set("1,000")
+				if reason == "repeat-format" {
+					h.Frame()
+					h.Advance(60 * time.Millisecond)
+					txt.Set("1 000")
+				}
+			case "invalid-label-first":
+				txt.Set("2")
+				val.Set(2)
+			default:
+				val.Set(2)
+				txt.Set("2")
+			}
+			h.Frame()
+			if reason == "reduce-midway" || reason == "disable-midway" {
+				h.Advance(80 * time.Millisecond)
+				if !h.Animating() {
+					t.Fatal("no initial roll")
+				}
+				if reason == "reduce-midway" {
+					reduce.Set(true)
+				} else {
+					dis.Set(true)
+				}
+				h.Frame()
+			}
+			before := h.SnapshotRGBA()
+			h.Advance(16 * time.Millisecond)
+			if (reason == "disabled" || reason == "invalid" || reason == "invalid-label-first") && h.Animating() {
+				t.Error("suppressed update started a roll")
+			}
+			h.SettleMotion(time.Second)
+			if !testkit.ImagesEqual(before, h.SnapshotRGBA()) {
+				t.Error("suppressed text changed pixels")
+			}
+			dis.Set(false)
+			reduce.Set(false)
+			h.Frame()
+			val.Set(3)
+			txt.Set("3")
+			h.Frame()
+			h.Advance(80 * time.Millisecond)
+			mid := h.SnapshotRGBA()
+			h.SettleMotion(time.Second)
+			if testkit.ImagesEqual(mid, h.SnapshotRGBA()) {
+				t.Error("next numeric change did not roll")
+			}
+		})
+	}
+}
+
+func TestApplyNumericSharedSource(t *testing.T) {
+	value := ui.NewSignal(1.0)
+	h := testkit.New(t, func() {
+		motion.ApplyNumeric(ui.Text(func() string { return strconv.Itoa(int(value.Get())) }), value, motion.NumericOptions{})
+	}, testkit.WithSize(160, 48))
+	value.Set(2)
+	h.Frame()
+	if !h.Animating() {
+		t.Fatal("shared source did not roll")
+	}
+}
+
+func TestApplyNumericDeferredLabel(t *testing.T) {
+	for _, signedZero := range []bool{false, true} {
+		value := ui.NewSignalFunc(1., func(a, b float64) bool { return math.Float64bits(a) == math.Float64bits(b) })
+		label := ui.NewSignal("1")
+		var el ui.Element
+		h := testkit.New(t, func() {
+			el = motion.ApplyNumeric(ui.Text(label), value, motion.NumericOptions{Animation: &ui.Animation{Duration: 500 * time.Millisecond}})
+		}, testkit.WithSize(160, 48))
+		value.Set(0)
+		if signedZero {
+			value.Set(math.Copysign(0, -1))
+		} else {
+			el.Repaint()
+			h.Frame()
+		}
+		label.Set("0")
+		h.Frame()
+		h.Advance(80 * time.Millisecond)
+		mid := h.SnapshotRGBA()
+		h.SettleMotion(time.Second)
+		if testkit.ImagesEqual(mid, h.SnapshotRGBA()) {
+			t.Errorf("roll lost (signed zero=%v)", signedZero)
+		}
+	}
+}

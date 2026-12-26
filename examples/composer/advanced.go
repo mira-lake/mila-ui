@@ -1,11 +1,12 @@
 package composerexamples
 
 import (
-	"github.com/mira-lake/mila-ui/ui/checklist"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/composer"
+	"github.com/mira-lake/mila-ui/x/goal"
 	"github.com/mira-lake/mila-ui/x/taskmonitor"
+	"github.com/mira-lake/mila-ui/x/todo"
 	"github.com/mira-lake/mila-ui/x/working"
 )
 
@@ -25,8 +26,8 @@ func Composer05(
 			working.Bar(model.WorkingData, working.BarOptions{
 				Docked: true,
 				Trailing: func() {
-					checklist.TodoPopover(&model.Todo, model.Todos.Get, checklist.TodoOptions{})
-					composer.GoalPopover(&model.Goal, composer.GoalOptions{
+					todo.Popover(&model.Todo, model.Todos.Get, todo.Options{})
+					goal.Popover(&model.Goal, goal.Options{
 						Status:   model.GoalStatus.Get,
 						Title:    model.GoalTitle.Get,
 						OnPause:  pauseGoal,

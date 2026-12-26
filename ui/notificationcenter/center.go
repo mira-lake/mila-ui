@@ -175,7 +175,7 @@ func Center(state *State, o Options) ui.Element {
 			tokens:  theme.TokensOf(),
 			rows:    make(map[*rowState]*rowView),
 		}
-		v.render()
+		v.render(laidOut)
 	}, ui.Placement{Side: ui.SideBottom, Align: s.End, Offset: 6, EdgeMargin: 12})
 	return tr.anchor
 }
@@ -196,7 +196,7 @@ type inbox struct {
 	moving                   *ui.Signal[int]
 }
 
-func (v *inbox) render() {
+func (v *inbox) render(panelSize ui.Reader[ui.Size]) {
 	c := ui.Current()
 	st, l := v.state, v.labels
 	v.moving = ui.NewSignal(0).OwnedWrite()
@@ -210,12 +210,40 @@ func (v *inbox) render() {
 		v.reveal = nil
 		v.scroll.ScrollTo(0, 0)
 	})
+	// A centered anchor can leave much less room than the window height.
+	short := ui.NewMemo(func() bool {
+		h := c.Size().Get().Height
+		if h < 300 {
+			return true
+		}
+		if panelSize.Get().Height >= 240 {
+			return false
+		}
+		a := v.anchor.Bounds()
+		return max(a.Y, h-a.Y-a.H)-18 < 240
+	}).Get
+	compact := s.Dynamic(func() s.Attr {
+		if short() {
+			return s.Of(s.PaddingY(2), s.Gap(2))
+		}
+		return s.Attr{}
+	})
 	title := func() string { return l.Get().title }
 	caption := s.Of(paintutil.MutedCaption(v.tokens), s.SingleLine(true))
 	chrome := s.Of(s.Width(s.Fill), s.NoShrink(true), paintutil.BorderHairline(v.tokens))
-	ui.Column().Style(chrome, s.Padding(14, 16, 12, 16), s.Gap(10), s.BorderWidth(0, 0, 1, 0)).Children(func() {
-		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Start)).Children(func() {
-			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+	ui.Column().Style(chrome, s.Padding(14, 16, 12, 16), s.Gap(10), compact, s.BorderWidth(0, 0, 1, 0), s.Dynamic(func() s.Attr {
+		if short() {
+			return s.Of(s.Direction(s.Horizontal), s.PaddingX(8), s.Align(s.Center))
+		}
+		return s.Attr{}
+	})).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Start), s.Dynamic(func() s.Attr {
+			if short() {
+				return s.Width(26)
+			}
+			return s.Attr{}
+		})).Children(func() {
+			ui.Column().Hidden(short).Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
 				ui.Text(title).Style(s.FontWeight(600), s.SingleLine(true), theme.Style(func(t *theme.Tokens) s.Attr {
 					return s.Of(s.FontSize(t.Typography.Subheading), s.TextColor(t.Text.Primary))
 				}))
@@ -228,26 +256,26 @@ func (v *inbox) render() {
 			})
 			closeBtn := button.IconButton(func() string { return l.Get().close }, icons.X(), v.quiet()).
 				Style(s.Size(26), paintutil.ControlRadius(v.tokens), paintutil.MutedText(v.tokens))
-			bindActivate(closeBtn, false, v.live, func() { st.Open.Set(false); v.anchor.Focus() })
+			bindActivate(closeBtn, nil, v.live, func() { st.Open.Set(false); v.anchor.Focus() })
 		})
-		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
-			ui.Row().Style(s.NoShrink(true), s.Padding(2), s.Gap(2), paintutil.Inset(v.tokens)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Shrink(1), s.Gap(8), s.Align(s.Center)).Children(func() {
+			ui.Row().Style(s.MinWidth(126), s.Shrink(1), s.Padding(2), s.Gap(2), paintutil.Inset(v.tokens)).Children(func() {
 				v.filter = v.viewFilter(false)
 				v.viewFilter(true)
 			})
 			ui.Box().Style(s.Grow(1), s.MinWidth(0))
-			v.batch(false)
+			v.batch(false, short)
 		})
 	})
 	v.viewport = ui.ScrollView().Label(title).Scrollbars(true).KeepScrollbars(true).TrackScroll(v.scroll).Style(s.Width(s.Fill), s.MinHeight(0), s.MaxHeight(432), s.Shrink(1))
 	v.viewport.Children(func() {
 		ui.Column().Style(s.Width(s.Fill), s.Padding(8, 10), s.Gap(2)).Children(func() { v.renderRows() })
 	})
-	ui.Row().Style(chrome, s.Padding(8, 14, 8, 16), s.Align(s.Center), s.BorderWidth(1, 0, 0, 0)).Children(func() {
+	ui.Row().Style(chrome, s.Padding(8, 14, 8, 16), compact, s.Align(s.Center), s.BorderWidth(1, 0, 0, 0)).Children(func() {
 		ui.Text(func() string {
 			return countLabel(i18n.ResolveLocaleIn(c), l.Get().readCount, "notificationCenterReadCount", len(st.snapshot.Get().read))
-		}).Style(caption, s.Grow(1))
-		v.batch(true)
+		}).Style(caption, s.MinWidth(0), s.Shrink(1), s.Grow(1))
+		v.batch(true, short)
 	})
 	ui.OnCleanup(func() {
 		v.anchor = ui.Element{}
@@ -260,7 +288,7 @@ func (v *inbox) quiet() button.Style {
 	return button.Style{Variant: button.Quiet, Size: button.Small}
 }
 
-func (v *inbox) batch(clear bool) {
+func (v *inbox) batch(clear bool, short func() bool) {
 	st := v.state
 	ids := func() []string {
 		if clear {
@@ -271,8 +299,13 @@ func (v *inbox) batch(clear bool) {
 	disabled := func() bool { return len(ids()) == 0 || v.opts.OnIntent == nil }
 	face := v.quiet()
 	opts := button.Options{}
+	c := ui.Current()
+	iconOnly := func() bool { return c.Size().Get().Width < 370 || short() }
 	if !clear {
-		opts.Icon = icons.CheckCheck
+		opts.Content = func() {
+			ui.Icon(icons.CheckCheck()).Style(s.Size(theme.IconSmall), s.NoShrink(true)).AccessHidden(true)
+			ui.Text(func() string { return v.labels.Get().markAll }).Style(s.SingleLine(true), s.MinWidth(0), s.Shrink(1)).Hidden(iconOnly)
+		}
 	}
 	var b ui.Element
 	ui.OnCleanup(func() { b = ui.Element{} })
@@ -287,7 +320,7 @@ func (v *inbox) batch(clear bool) {
 			return v.labels.Get().clear
 		}
 		return v.labels.Get().markAll
-	}, opts).Disabled(disabled).Style(theme.Style(func(t *theme.Tokens) s.Attr {
+	}, opts).Disabled(disabled).Style(s.NoShrink(true), s.MaxWidth(154), theme.Style(func(t *theme.Tokens) s.Attr {
 		a := s.Of(s.FontSize(t.Typography.Caption), s.Radius(t.Radius.Control))
 		if disabled() {
 			return a
@@ -297,7 +330,15 @@ func (v *inbox) batch(clear bool) {
 		}
 		return s.Of(a, s.TextColor(t.Text.Secondary))
 	}))
-	bindActivate(b, false, v.live, func() {
+	if !clear {
+		b.Tooltip(func() string {
+			if iconOnly() {
+				return v.labels.Get().markAll
+			}
+			return ""
+		})
+	}
+	bindActivate(b, nil, v.live, func() {
 		if !disabled() {
 			v.opts.OnIntent(Intent{IDs: slices.Clone(ids()), Read: !clear, Remove: clear})
 		}
@@ -316,7 +357,7 @@ func (v *inbox) viewFilter(unread bool) ui.Element {
 		return v.labels.Get().all
 	}
 	b := button.Button(name, button.Options{Style: face, Content: func() {
-		ui.Text(name).Style(s.SingleLine(true), theme.Style(func(t *theme.Tokens) s.Attr {
+		ui.Text(name).Style(s.MinWidth(0), s.Shrink(1), s.SingleLine(true), theme.Style(func(t *theme.Tokens) s.Attr {
 			if selected() {
 				return s.Of(s.FontSize(t.Typography.Caption), s.FontWeight(600), s.TextColor(t.Selection.Text))
 			}
@@ -335,13 +376,13 @@ func (v *inbox) viewFilter(unread bool) ui.Element {
 				Decorative: true,
 			}).Style(s.NoShrink(true))
 		}
-	}}).Style(s.Height(26), s.MinWidth(52), s.Padding(0, 10), s.Gap(5), theme.Style(func(t *theme.Tokens) s.Attr {
+	}}).Style(s.Height(26), s.Shrink(1), s.MinWidth(52), s.Padding(0, 10), s.Gap(5), theme.Style(func(t *theme.Tokens) s.Attr {
 		if selected() {
 			return s.Of(s.Radius(t.Radius.Control), s.BorderColor(t.Selection.Border))
 		}
 		return s.Radius(t.Radius.Control)
 	})).AccessSelected(selected)
-	bindActivate(b, false, v.live, func() {
+	bindActivate(b, nil, v.live, func() {
 		v.reveal = nil
 		st.UnreadOnly.Set(unread)
 		v.scroll.ScrollTo(0, 0)
@@ -356,9 +397,15 @@ func (v *inbox) renderRows() {
 		rows     map[string]*rowState
 		headings map[*rowState]string
 	}
+	var cached *projection
+	var structure uint64
+	var filtered bool
 	visible := ui.NewMemo(func() *projection {
 		snap, unread := st.snapshot.Get(), st.UnreadOnly.Get()
-		p := &projection{rows: make(map[string]*rowState, len(snap.order)), headings: make(map[*rowState]string)}
+		if cached != nil && structure == snap.structure && filtered == unread {
+			return cached
+		}
+		p := &projection{keys: make([]string, 0, len(snap.order)), rows: make(map[string]*rowState, len(snap.order)), headings: make(map[*rowState]string)}
 		group := ""
 		for _, r := range snap.order {
 			it := snap.rows[r.id].item
@@ -373,6 +420,7 @@ func (v *inbox) renderRows() {
 			p.keys = append(p.keys, key)
 			p.rows[key] = r
 		}
+		cached, structure, filtered = p, snap.structure, unread
 		return p
 	})
 	// Focus is still committed to the old controls before the keyed diff.
@@ -392,6 +440,9 @@ func (v *inbox) renderRows() {
 			}
 		}
 	})
+	// InView is reported after layout. Tab can reach a neighbor sooner,
+	// including when the focused row is taller than the entire viewport.
+	before, after := ui.NewSignal(""), ui.NewSignal("")
 	mount.ForStrings(func() []string { return visible.Get().keys }, func(key string) {
 		r := visible.Peek().rows[key]
 		heading := func() string { return visible.Get().headings[r] }
@@ -406,7 +457,46 @@ func (v *inbox) renderRows() {
 				divider.Divider(divider.Options{Hairline: true, Decorative: true}).Style(s.Width(0), s.Grow(1))
 			})
 		})
-		v.renderRow(r)
+		render := func(enter bool) {
+			v.renderRow(r, enter)
+			root := v.rows[r].root
+			readers.WatchChange(func() any {
+				if root.FocusWithin() {
+					return visible.Get()
+				}
+				return nil
+			}, func() {
+				if !root.FocusWithin() {
+					return
+				}
+				keys := visible.Peek().keys
+				i := slices.Index(keys, key)
+				if i > 0 {
+					before.Set(keys[i-1])
+				}
+				if i >= 0 && i+1 < len(keys) {
+					after.Set(keys[i+1])
+				}
+			})
+		}
+		// Fill the first viewport immediately and keep reverse Tab entry
+		// through the last row. Recheck those edges when filters change.
+		edge := func(keys []string) bool {
+			return len(keys) <= 10 || key == keys[len(keys)-1] || slices.Contains(keys[:9], key)
+		}
+		if edge(visible.Peek().keys) || r.expanded.Peek() {
+			render(true)
+			return
+		}
+		slot := ui.Column().Style(s.Width(s.Fill), s.MinHeight(60))
+		near := slot.InView(ui.InViewOptions{Margin: s.Pad(160, 0)})
+		slot.Children(func() {
+			mounted := false
+			ui.Show(func() bool {
+				mounted = mounted || near.Get() || edge(visible.Get().keys) || before.Get() == key || after.Get() == key
+				return mounted
+			}, func() { render(false) })
+		})
 	})
 	ui.Show(func() bool { return len(visible.Get().rows) == 0 }, func() { v.empty() })
 }

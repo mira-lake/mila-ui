@@ -21,7 +21,6 @@ type autoDisplaySnap struct {
 
 func (a *autoCtrl) mountDisplay() {
 	o := a.o
-	a.core.SetWasEditorFocused(false)
 	dispMemo := ui.NewMemoFunc(func() *autoDisplaySnap {
 		txt, kind := inputcore.ResolveAutoDisplay(
 			a.value.Get(),
