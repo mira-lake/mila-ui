@@ -13,11 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-const (
-	maxGutterShapeCacheEntries = 2048
-	maxGutterWordCacheKeyBytes = 256
-	maxGutterWordCacheBytes    = 64 * 1024
-)
+const maxGutterShapeCacheEntries = 2048
 
 type gutterShapeEnv struct {
 	font    editor.Font
@@ -73,50 +69,48 @@ func (c *gutterWrapSideCache) wrappedRows(p *ui.Painter, buf *editor.Buffer, lin
 	return rows
 }
 
-type gutterWordWidthEntry struct {
-	key   string
-	width float32
-}
-
 type gutterTextCache struct {
-	env       gutterShapeEnv
-	widths    map[string]gutterWordWidthEntry
-	wordBytes int
-	lastText  string
-	lastWidth float32
-	hasLast   bool
-	oldWrap   gutterWrapSideCache
-	newWrap   gutterWrapSideCache
+	env              gutterShapeEnv
+	oldWrap, newWrap gutterWrapSideCache
+	layouts          map[string]*ui.TextLayout
+	lastText         string
+	lastLayout       *ui.TextLayout
+	bytes            int
 }
 
-func (c *gutterTextCache) wordWidth(p *ui.Painter, text string, fontStyle st.Attr) float32 {
-	if text == "" {
-		return 0
+func (c *gutterTextCache) layout(p *ui.Painter, text string, style st.Attr) *ui.TextLayout {
+	if c.lastLayout != nil && c.lastText == text {
+		return c.lastLayout
 	}
-	if c.hasLast && c.lastText == text {
-		return c.lastWidth
+	if len(text) > 256 {
+		return p.ShapeText(text, style, 0)
 	}
-	if len(text) <= maxGutterWordCacheKeyBytes {
-		if entry, ok := c.widths[text]; ok {
-			c.lastText, c.lastWidth, c.hasLast = entry.key, entry.width, true
-			return entry.width
-		}
+	if l := c.layouts[text]; l != nil {
+		return l
 	}
-	w := p.ShapeText(text, fontStyle, 0).Width
-	if len(text) > maxGutterWordCacheKeyBytes {
-		return w
+	if c.layouts == nil {
+		c.layouts = make(map[string]*ui.TextLayout)
+	} else if len(c.layouts) >= maxGutterShapeCacheEntries || c.bytes+len(text) > 16<<10 {
+		clear(c.layouts)
+		c.bytes = 0
 	}
 	key := strings.Clone(text)
-	if c.widths == nil {
-		c.widths = make(map[string]gutterWordWidthEntry)
-	} else if len(c.widths) >= maxGutterShapeCacheEntries || c.wordBytes+len(key) > maxGutterWordCacheBytes {
-		clear(c.widths)
-		c.wordBytes = 0
+	l := p.ShapeText(key, style, 0)
+	c.lastText, c.lastLayout = key, l
+	c.layouts[key] = l
+	c.bytes += len(key)
+	return l
+}
+
+type spanProjector = func([]diffviewercore.SplitWordSpan, int, int) []diffviewercore.SplitWordSpan
+
+func splitLineShape(l *ui.TextLayout) (float32, spanProjector) {
+	return l.Width, func(dst []diffviewercore.SplitWordSpan, start, end int) []diffviewercore.SplitWordSpan {
+		for _, r := range l.Selection(start, end) {
+			dst = append(dst, diffviewercore.SplitWordSpan{X0: r.X, X1: r.X + r.W})
+		}
+		return dst
 	}
-	c.widths[key] = gutterWordWidthEntry{key: key, width: w}
-	c.wordBytes += len(key)
-	c.lastText, c.lastWidth, c.hasLast = key, w, true
-	return w
 }
 
 func (local *viewer) paintGutter(input ui.Element) {
@@ -162,7 +156,7 @@ func (local *viewer) paintGutter(input ui.Element) {
 			s.New.Len(),
 		)
 		needGutter := flags.NeedGutter
-		needEmptyOldFiller := flags.NeedEmptyOldFiller
+		needEmptyOldFiller := flags.NeedEmptyOldFiller && !s.Connectors
 		needClassicSplitWords := flags.NeedClassicSplitWords
 		if local.stats.Comparing || len(local.stats.Hunks) == 0 || (!needGutter && !needEmptyOldFiller && !needClassicSplitWords) {
 			return
@@ -309,9 +303,9 @@ func (local *viewer) paintGutter(input ui.Element) {
 					}
 					return s.New.Line(line)
 				},
-				func(text string) float32 {
-					return textCache.wordWidth(p, text, fontStyle)
-				},
+				func(text string) (float32, spanProjector) {
+					return splitLineShape(textCache.layout(p, text, fontStyle))
+				}, s.IgnoreWhitespace,
 			)
 			for _, hl := range local.wordHighlights {
 				tint := wordAddTint

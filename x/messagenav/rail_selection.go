@@ -72,7 +72,6 @@ func (r *railSelection) inspect(activeID string) messagenavcore.ScrollCommand {
 	r.active.Set(idx)
 	r.cursor.Set(r.core.Cursor)
 	if r.lastSynced == 0 {
-		r.core.Preview = false
 		r.keyboard.Set(false)
 	}
 	return cmd
@@ -201,7 +200,6 @@ func (r *railSelection) bindKeys(list *entryList, isDisabledNow func() bool, poi
 	r.watchKeys(list, func() {
 		r.cursor.Set(r.core.Cursor)
 		restoreKeyboardFocus()
-		r.core.Preview = true
 		r.keyboard.Set(true)
 		if !isDisabledNow() {
 			r.chooseCursor()
