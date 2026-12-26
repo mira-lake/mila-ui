@@ -104,8 +104,7 @@ func focusRelay(parent ui.Element) (child ui.Element) {
 		}
 	}()
 	parent.Children(func() {
-		child = ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Size(1)).
-			AccessHidden(true).FocusRing(false).HitTest(func(float32, float32, ui.Rect) bool { return false })
+		child = ui.Box()
 	})
 	return child
 }
@@ -162,13 +161,8 @@ func (h *heldFocus) retireUnused(c *ui.Context, child ui.Element) {
 }
 
 func (h *heldFocus) deliver(c *ui.Context, el ui.Element, opts []ui.FocusOptions) bool {
-	el.Focus(opts...)
-	focused := ui.Untrack(el.Focused)
-	if focused || ui.Untrack(el.FocusWithin) {
-		// OnFocus may have handed focus to a nested editor synchronously.
-		clearWindowHeldFocus(c)
-		return focused
-	}
+	// A held Focus cannot be revoked without a relay. Check that the target
+	// accepts a child before the engine can queue an uncancellable request.
 	if c == nil || !el.Valid() {
 		return false
 	}
@@ -176,6 +170,19 @@ func (h *heldFocus) deliver(c *ui.Context, el ui.Element, opts []ui.FocusOptions
 	if !child.Valid() {
 		return false
 	}
+	el.Focus(opts...)
+	focused := ui.Untrack(el.Focused)
+	if focused || ui.Untrack(el.FocusWithin) {
+		// OnFocus may have handed focus to a nested editor synchronously.
+		child.Remove()
+		clearWindowHeldFocus(c)
+		return focused
+	}
+	if !child.Valid() {
+		return false
+	}
+	child.Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Size(1)).
+		AccessHidden(true).FocusRing(false).HitTest(func(float32, float32, ui.Rect) bool { return false })
 	*h = heldFocus{target: el, child: child}
 	options := cloneFocusOptions(opts, "Focus")
 	child.OnFocus(func(focused bool) {
@@ -237,7 +244,8 @@ type Slot struct {
 // el. On unmount, s drops its reference only if el is still the bound element,
 // so delayed exit cleanup cannot clear a replacement mount. Any pending
 // RequestFocus on s is delivered once after the current build settles unless
-// canceled or superseded.
+// canceled or superseded. For focus delivery, bind a container that accepts
+// children, wrapping plain text in a focusable container.
 func (s *Slot) Bind(el ui.Element) ui.Element {
 	if s == nil || !el.Valid() {
 		return el
@@ -433,7 +441,8 @@ func (s *Slots[K]) deliverFocus(key K, c *ui.Context, el ui.Element, opts []ui.F
 // Bind associates key with el for the active reactive owner's lifetime and
 // returns el. On unmount, key is removed only if el is still the bound element
 // for key. Any pending RequestFocus targeting key is delivered once after the
-// current build settles unless canceled or superseded.
+// current build settles unless canceled or superseded. Focus delivery
+// requires a target that accepts children, as for Slot.Bind.
 func (s *Slots[K]) Bind(key K, el ui.Element) ui.Element {
 	if s == nil || !el.Valid() {
 		return el

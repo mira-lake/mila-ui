@@ -95,3 +95,38 @@ func TestPaintFillReduceMotionDisablesFeather(t *testing.T) {
 		t.Fatalf("past hard step under ReduceMotion = %v, want solid black", got)
 	}
 }
+
+func BenchmarkHoldFill(b *testing.B) {
+	ui.TakeTurn(b)
+	var box ui.Element
+	var cache FillCache
+	var fraction float32
+	tt := ui.NewTester(func() {
+		box = ui.Box().Style(s.Size(120, 40)).Draw(func(p *ui.Painter, r ui.Rect) {
+			PaintFill(p, r, 6, fraction, s.RGB(255, 0, 0), s.Transparent, s.Transparent, true, true, &cache)
+		})
+	}, 120, 40)
+	defer tt.Close()
+	b.ReportAllocs()
+	for b.Loop() {
+		fraction += 0.01
+		if fraction >= 1 {
+			fraction = 0.01
+		}
+		box.Repaint()
+		tt.Frame()
+	}
+}
+
+func TestFeatherStopsReuse(t *testing.T) {
+	var cache FillCache
+	fill := s.RGB(255, 0, 0)
+	cache.featherStops(0.1, fill)
+	if got := testing.AllocsPerRun(50, func() { cache.featherStops(0.1, fill) }); got != 0 {
+		t.Errorf("stable stops allocated %v times", got)
+	}
+	fill = s.RGB(0, 255, 0)
+	if got := cache.featherStops(0.2, fill)[0]; got.Color != fill || got.At != 0.8 {
+		t.Fatalf("stale first stop: %v", got)
+	}
+}

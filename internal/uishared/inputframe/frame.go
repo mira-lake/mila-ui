@@ -69,7 +69,7 @@ func (state FieldState) Frame(frame ui.Element, notched bool, custom s.Color) Fi
 		FocusWithin: !disabled && frame.Valid() && frame.FocusWithin(),
 		Disabled:    disabled,
 		Invalid:     invalid,
-		Radius:      tok.Radius.Control,
+		Radius:      EffectiveControlRadius(tok, state.Size, app, false),
 		Background:  s.Transparent,
 		Edge:        tok.Border.Control,
 	}
@@ -78,10 +78,10 @@ func (state FieldState) Frame(frame ui.Element, notched bool, custom s.Color) Fi
 	}
 	switch app {
 	case Borderless:
-		f.Radius, f.Edge = 0, s.Transparent
+		f.Edge = s.Transparent
 		return f
 	case Underlined:
-		f.Radius = 0
+		// Only the bottom rule is painted.
 	case Filled:
 		f.Background = filledInputSurface(tok)
 		if !custom.IsSet() && !f.Invalid && !readOnly && !disabled {

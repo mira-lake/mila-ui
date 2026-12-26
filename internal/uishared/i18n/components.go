@@ -54,8 +54,8 @@ func BadgeAccessibleSummaryIn(c *ui.Context, visible bool, label, displayText st
 	if displayText != "" {
 		return displayText
 	}
-	if presence != 0 {
-		return BadgePresenceTextIn(c, presence)
+	if text := BadgePresenceTextIn(c, presence); text != "" {
+		return text
 	}
 	if dot {
 		return TextFor(ResolveLocaleIn(c), "badgeUnread", nil)

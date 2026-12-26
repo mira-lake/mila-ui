@@ -104,57 +104,70 @@ func holdOverrideFace(tok *theme.Tokens, style buttonface.Style, variant buttonf
 	return s.Attr{}, false
 }
 
-func resolveHoldColors(tok *theme.Tokens, native *ui.Theme, style buttonface.Style, selected, hovered bool) (base, fill, edge, strokeBorder s.Color) {
-	if native == nil {
-		native = tok.Native
-	}
-	base = buttonface.ResolveActionFace(tok, style.Variant, style.IconOnly, selected, false, hovered, false).Background
-	fill = tok.Selection.SurfacePressed
-	edge = s.Color{}
-	strokeBorder = s.Transparent
+func holdBase(tok *theme.Tokens, style buttonface.Style, selected, hovered bool) s.Color {
+	var base s.Color
 	switch style.Variant {
 	case buttonface.Danger:
 		base = tok.Action.DangerSurface
+	case buttonface.Primary:
+		base = tok.Action.Primary
+	default:
+		base = buttonface.ResolveActionFace(tok, style.Variant, style.IconOnly, selected, false, hovered, false).Background
+	}
+	return paintutil.Color(tok.Native, base)
+}
+
+func progressColors(tok *theme.Tokens, native *ui.Theme, variant buttonface.Variant) (fill, edge, strokeBorder s.Color) {
+	if native == nil {
+		native = tok.Native
+	}
+	fill = tok.Selection.SurfacePressed
+	strokeBorder = s.Transparent
+	switch variant {
+	case buttonface.Danger:
 		strokeBorder = tok.Action.DangerBorder
 		fill = tok.Action.DangerSurfaceHover
-		if base == tok.Surface.Canvas {
+		if tok.Action.DangerSurface == tok.Surface.Canvas {
 			fill = tok.Action.DangerSurfacePressed
 		}
 		edge = tok.Status.Danger.Mark
 	case buttonface.Primary:
-		base = tok.Action.Primary
 		fill = tok.Action.PrimaryPressed
 	}
-	return paintutil.Color(native, base), paintutil.Color(native, fill), paintutil.Color(native, edge), paintutil.Color(native, strokeBorder)
+	return paintutil.Color(native, fill), paintutil.Color(native, edge), paintutil.Color(native, strokeBorder)
 }
 
 type holdPaintCtx struct {
-	c                   *ui.Context
-	alive               *bool
-	m                   *holdButtonMotion
-	style               buttonface.Style
-	tokens              ui.Reader[*theme.Tokens]
-	reduced             ui.Reader[bool]
-	pace                ui.Reader[motion.FramePace]
-	winHidden           ui.Reader[bool]
-	winActive           ui.Reader[bool]
-	confirmed           *ui.Signal[bool]
-	hoveredSig          *ui.Signal[bool]
-	visualModeSig       *ui.Signal[holdVisualMode]
-	retractCrossfadeSig *ui.Signal[bool]
-	binding             *hold.Binding
-	peekBusy            func() bool
+	c             *ui.Context
+	alive         *bool
+	m             *holdButtonMotion
+	style         buttonface.Style
+	tokens        ui.Reader[*theme.Tokens]
+	reduced       ui.Reader[bool]
+	pace          ui.Reader[motion.FramePace]
+	winHidden     ui.Reader[bool]
+	winActive     ui.Reader[bool]
+	confirmed     *ui.Signal[bool]
+	hoveredSig    *ui.Signal[bool]
+	visualModeSig *ui.Signal[holdVisualMode]
+	resetVisual   func()
+	binding       *hold.Binding
+	peekBusy      func() bool
 }
 
 func drawHoldCanvas(p *ui.Painter, bounds ui.Rect, ctx holdPaintCtx) {
 	if !paintutil.VisibleOverlap(bounds, p.Visible()) {
 		return
 	}
+	m := ctx.m
+	start := ctx.binding.Start().Peek()
+	retractStart, retractDur, retractFrom := m.retract.RetractTiming()
+	if start.IsZero() && m.confirmStart.IsZero() && retractStart.IsZero() {
+		return
+	}
 	tok := paintutil.PaintTokens(ctx.tokens.Peek(), p.Theme())
-	selected := readers.PeekBool(ctx.style.Selected)
 	radius := buttonface.Radius(tok, ctx.style)
 
-	start := ctx.binding.Start().Peek()
 	if !start.IsZero() {
 		if p.Disabled() || ctx.confirmed.Peek() || ctx.peekBusy() {
 			return
@@ -163,9 +176,9 @@ func drawHoldCanvas(p *ui.Painter, bounds ui.Rect, ctx holdPaintCtx) {
 		if dur <= 0 {
 			return
 		}
-		_, fill, edge, strokeBorder := resolveHoldColors(tok, p.Theme(), ctx.style, selected, ctx.hoveredSig.Peek())
+		fill, edge, strokeBorder := progressColors(tok, p.Theme(), ctx.style.Variant)
 		fraction := min(max(float32(p.Now().Sub(start))/float32(dur), 0), 1)
-		hold.PaintFill(p, bounds, radius, fraction, fill, edge, s.Color{}, fraction < 1, !ctx.reduced.Peek())
+		hold.PaintFill(p, bounds, radius, fraction, fill, edge, s.Color{}, fraction < 1, !ctx.reduced.Peek(), &m.fillCache)
 		if strokeBorder.A > 0 {
 			p.Border(bounds, strokeBorder, theme.BorderWidthBase, radius)
 		}
@@ -175,7 +188,6 @@ func drawHoldCanvas(p *ui.Painter, bounds ui.Rect, ctx holdPaintCtx) {
 		return
 	}
 
-	m := ctx.m
 	if !m.confirmStart.IsZero() {
 		if !ctx.confirmed.Peek() || p.Disabled() || ctx.reduced.Peek() || !paintutil.PaintActive(ctx.c, bounds, p.Visible()) {
 			return
@@ -191,7 +203,7 @@ func drawHoldCanvas(p *ui.Painter, bounds ui.Rect, ctx holdPaintCtx) {
 			m.confirmStart = time.Time{}
 			ctx.c.Post(func() {
 				if *ctx.alive && m.confirmStart.IsZero() && ctx.visualModeSig.Peek() == holdVisualSettle {
-					ctx.visualModeSig.Set(holdVisualIdle)
+					ctx.resetVisual()
 				}
 			})
 			return
@@ -210,7 +222,6 @@ func drawHoldCanvas(p *ui.Painter, bounds ui.Rect, ctx holdPaintCtx) {
 		return
 	}
 
-	retractStart, retractDur, retractFrom := m.retract.RetractTiming()
 	if retractStart.IsZero() || retractDur <= 0 {
 		return
 	}
@@ -218,7 +229,7 @@ func drawHoldCanvas(p *ui.Painter, bounds ui.Rect, ctx holdPaintCtx) {
 		return
 	}
 	t := min(max(float32(p.Now().Sub(retractStart))/float32(retractDur), 0), 1)
-	target := buttonface.ResolveActionFace(tok, ctx.style.Variant, ctx.style.IconOnly, selected, false, ctx.hoveredSig.Peek(), false)
+	target := buttonface.ResolveActionFace(tok, ctx.style.Variant, ctx.style.IconOnly, readers.PeekBool(ctx.style.Selected), false, ctx.hoveredSig.Peek(), false)
 	targetBase := paintutil.Color(p.Theme(), target.Background)
 	targetEdge := paintutil.Color(p.Theme(), target.Border)
 	strokeBorder := s.Transparent
@@ -238,8 +249,7 @@ func drawHoldCanvas(p *ui.Painter, bounds ui.Rect, ctx holdPaintCtx) {
 		m.crossfadeBase = false
 		ctx.c.Post(func() {
 			if *ctx.alive && ctx.visualModeSig.Peek() == holdVisualRetract {
-				ctx.retractCrossfadeSig.Set(false)
-				ctx.visualModeSig.Set(holdVisualIdle)
+				ctx.resetVisual()
 			}
 		})
 		return

@@ -731,3 +731,131 @@ func TestBindEnvWatchRefreshZeroAllocs(t *testing.T) {
 		t.Fatalf("hold.Bind env watch refresh allocated %.0f times per frame, want 0", allocs)
 	}
 }
+
+func TestHoldPointerBounds(t *testing.T) {
+	ui.TakeTurn(t)
+	left, width := ui.NewSignal(float32(10)), ui.NewSignal(float32(80))
+	fired := 0
+	var h *Binding
+	tt := ui.NewTester(func() {
+		b := ui.ButtonBase().Style(s.Position(s.Absolute), s.Top(10), s.Height(40),
+			s.Dynamic(func() s.Attr { return s.Of(s.Left(left.Get()), s.Width(width.Get())) }))
+		h = Bind(b, Options{Duration: func() time.Duration { return time.Second }, OnConfirm: func() { fired++ }})
+	}, 200, 80)
+	defer tt.Close()
+	pt := ui.Point{X: 50, Y: 30}
+	for _, tc := range []struct {
+		name        string
+		move        ui.Point
+		width, left float32
+		want        int
+	}{
+		{"right", ui.Point{X: 90, Y: 30}, 80, 10, 0},
+		{"bottom", ui.Point{X: 50, Y: 50}, 80, 10, 0},
+		{"top left", ui.Point{X: 10, Y: 10}, 80, 10, 1},
+		{"inside", ui.Point{X: 89, Y: 49}, 80, 10, 1},
+		{"shrink", pt, 30, 10, 0},
+		{"empty", pt, 0, 10, 0},
+		{"shift", pt, 80, 60, 0},
+		{"still inside", pt, 60, 20, 1},
+		{"latest position", ui.Point{X: 25, Y: 30}, 30, 10, 1},
+	} {
+		fired = 0
+		tt.Press(pt, 0)
+		tt.MoveTo(tc.move)
+		width.Set(tc.width)
+		left.Set(tc.left)
+		tt.Frame()
+		if tc.want == 0 && !h.Start().Peek().IsZero() {
+			t.Errorf("%s: hold still active after leaving", tc.name)
+		}
+		width.Set(80)
+		left.Set(10)
+		tt.Frame()
+		tt.MoveTo(pt)
+		tt.Advance(time.Second)
+		tt.Release(pt)
+		if fired != tc.want {
+			t.Errorf("%s: fired %d times, want %d", tc.name, fired, tc.want)
+		}
+	}
+}
+
+func TestKeyboardHoldRequiresVisibleTarget(t *testing.T) {
+	ui.TakeTurn(t)
+	top := ui.NewSignal(float32(500))
+	var b ui.Element
+	var h *Binding
+	fired := 0
+	tt := ui.NewTester(func() {
+		b = ui.ButtonBase().Style(s.Position(s.Absolute), s.Size(80, 40), s.Dynamic(func() s.Attr { return s.Top(top.Get()) }))
+		h = Bind(b, Options{Duration: func() time.Duration { return time.Second }, OnConfirm: func() { fired++ }})
+	}, 120, 60)
+	defer tt.Close()
+	b.Focus(ui.FocusOptions{PreventScroll: true})
+	tt.Frame()
+	if !b.Focused() || h.inViewSrc.Peek() {
+		t.Fatal("expected focused target outside viewport")
+	}
+	tt.KeyPress(0, ui.KeySpace)
+	if !h.Start().Peek().IsZero() {
+		t.Error("offscreen target began hold")
+	}
+	tt.Advance(time.Second)
+	tt.KeyRelease(0, ui.KeySpace)
+	if fired != 0 {
+		t.Error("offscreen target confirmed")
+	}
+	top.Set(0)
+	tt.Frame()
+	tt.KeyPress(0, ui.KeySpace)
+	if h.Start().Peek().IsZero() {
+		t.Fatal("visible target failed to start")
+	}
+	top.Set(500)
+	tt.Frame()
+	top.Set(0)
+	tt.Frame()
+	tt.Advance(time.Second)
+	tt.KeyRelease(0, ui.KeySpace)
+	if fired != 0 {
+		t.Error("interrupted hold confirmed")
+	}
+	tt.KeyPress(0, ui.KeySpace)
+	tt.Advance(time.Second)
+	tt.KeyRelease(0, ui.KeySpace)
+	if fired != 1 {
+		t.Errorf("fresh visible hold: %d confirmations", fired)
+	}
+}
+
+func TestPanelRetiresAfterLastItem(t *testing.T) {
+	ui.TakeTurn(t)
+	panelVisible, itemVisible := ui.NewSignal(true), ui.NewSignal(true)
+	var c *ui.Context
+	tt := ui.NewTester(func() {
+		c = ui.Current()
+		Bind(ui.ButtonBase(), Options{})
+		ui.Show(panelVisible, func() {
+			panel := ui.Column().Focusable()
+			panel.Children(func() {
+				ui.Show(itemVisible, func() { Bind(ui.ButtonBase(), Options{KeyboardTarget: panel}) })
+			})
+		})
+	}, 120, 80)
+	defer tt.Close()
+	for range 5 {
+		itemVisible.Set(false)
+		tt.Frame()
+		tt.Frame()
+		panelVisible.Set(false)
+		tt.Frame()
+		tt.Frame()
+		panelVisible.Set(true)
+		itemVisible.Set(true)
+		tt.Frame()
+	}
+	if n := len(lookupWindowHubs(c).byID); n != 2 {
+		t.Errorf("retained %d targets, want 2", n)
+	}
+}

@@ -541,3 +541,40 @@ func TestRejectedFocusRetiresRelay(t *testing.T) {
 		}
 	}
 }
+
+func TestTextFocusCannotOutliveCancellation(t *testing.T) {
+	for _, how := range []string{"cancel", "release", "posted cancel", "posted release"} {
+		t.Run(how, func(t *testing.T) {
+			anim := ui.Animation{Duration: 120 * time.Millisecond, Ease: ui.Linear}
+			var slot Slot
+			var target ui.Element
+			show := ui.NewSignal(false)
+			tt := newTester(t, func() {
+				ui.Show(show, func() {
+					ui.Row().Style(ui.Animate(&ui.Transition{Animation: anim, AfterExits: true}), s.Enter(s.Opacity(0))).Children(func() {
+						target = slot.Bind(ui.Text("target").Focusable())
+					})
+				}, func() {
+					ui.Box().Style(s.Size(120, 30), ui.Animate(&ui.Transition{Animation: anim}), s.Exit(s.Opacity(0)))
+				})
+			}, 240, 120)
+			show.Set(true)
+			tt.Frame()
+			if how == "posted cancel" || how == "posted release" {
+				slot.RequestFocus()
+				tt.Frame()
+			} else if slot.Focus() {
+				t.Fatal("focused before exit")
+			}
+			if how == "cancel" || how == "posted cancel" {
+				slot.CancelFocus()
+			} else {
+				slot.Release()
+			}
+			tt.Advance(time.Second)
+			if target.Focused() {
+				t.Error("canceled text request took focus")
+			}
+		})
+	}
+}

@@ -26,8 +26,9 @@ func StopCaretOnCleanup(ed *ui.TextInputElement) {
 // subscribe to its EffectiveDisabled state without creating a static effect
 // or writing Disabled back onto any ancestor frame.
 type DisabledRelay struct {
-	sig *ui.Signal[bool]
-	src ui.Reader[bool]
+	sig        *ui.Signal[bool]
+	src        ui.Reader[bool]
+	generation uint64
 }
 
 // NewDisabledRelay allocates a DisabledRelay initialized to enabled (false).
@@ -36,14 +37,16 @@ func NewDisabledRelay() *DisabledRelay {
 }
 
 // Bind connects the relay to src and forwards updates while alive is nil or
-// points to true.
+// points to true. A new source supersedes any previous binding.
 func (r *DisabledRelay) Bind(src ui.Reader[bool], alive *bool) {
 	if r == nil || readers.IsNil(src) {
 		return
 	}
 	r.src = src
+	r.generation++
+	generation := r.generation
 	readers.WatchBool(src.Get, func(disabled, _ bool) {
-		if alive == nil || *alive {
+		if r.generation == generation && (alive == nil || *alive) {
 			r.sig.Set(disabled)
 		}
 	})
@@ -69,7 +72,7 @@ type BlurProbe struct {
 }
 
 // AttachBlurProbe mounts a passive paint probe inside host that invokes onPaint
-// with the painter's disabled state while alive is nil or points to true.
+// with the painter's disabled state while alive is nil or points to true. A new source supersedes any previous binding.
 func AttachBlurProbe(host ui.Element, alive *bool, onPaint func(disabled bool)) BlurProbe {
 	leaf, ok := paintutil.PassiveLeaf(host, paintutil.ProbeStyle)
 	if !ok {
