@@ -66,7 +66,7 @@ func roundReadings(c *ui.Context, t theme.TypographyTokens, snap MetricsSnapshot
 	widths := make([]float32, len(items))
 	keep := make([]bool, len(items))
 	for i, m := range items {
-		widths[i] = metricWidth(c, t, m, true)
+		widths[i] = metricWidth(c, t, m, true, false)
 	}
 	outcomeW := float32(0)
 	if snap.Outcome != "" {

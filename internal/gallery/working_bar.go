@@ -89,6 +89,8 @@ type workingBarSpec struct {
 	ReduceMotion bool
 }
 
+const workingSeedSeconds = 84
+
 func (d *workingBarDemo) options(index int, language string) workingBarSpec {
 	independent := index == 10 || index == 12
 	mode := d.Mode
@@ -104,21 +106,24 @@ func (d *workingBarDemo) options(index int, language string) workingBarSpec {
 			d.fixture.Terminal, d.fixture.Outcome = true, workCopy(language, []string{"Completed", "Stopped", "Failed"}[mode-3])
 		}
 		if workingHasReadings(index) {
-			values := [...]string{"Sol", "high", "1m 24s", "24,800", "≈ 42", "85.7", "0.8", "22,400", "19,200", "0", "2,400", "1,200"}
-			compact := [...]string{"", "", "1m 24s", "24.8k", "≈ 42", "85.7", "0.8", "22.4k", "19.2k", "", "2.4k", "1.2k"}
-			if d.Updated {
-				values[2], values[3], values[4], values[10] = "1m 25s", "24,900", "≈ 43", "2,500"
-				compact[2], compact[3], compact[4], compact[10] = "1m 25s", "24.9k", "≈ 43", "2.5k"
+			values := [...]string{"Sol", "high", "", "24,800", "≈ 42", "85.7", "0.8", "22,400", "19,200", "0", "2,400", "1,200"}
+			compact := [...]string{"", "", "", "24.8k", "≈ 42", "85.7", "0.8", "22.4k", "19.2k", "", "2.4k", "1.2k"}
+			seconds := d.Tick
+			if d.Round <= 4 {
+				seconds += workingSeedSeconds
 			}
+			if d.Updated {
+				seconds++
+				values[3], values[4], values[10] = "24,900", "≈ 43", "2,500"
+				compact[3], compact[4], compact[10] = "24.9k", "≈ 43", "2.5k"
+			}
+			values[2] = formatTurnElapsed(seconds)
+			compact[2] = values[2]
 			if d.Tick > 0 {
 				delta, speed := workingSimulatedOutput(d.Tick)
-				seconds := 84 + d.Tick
 				if d.Updated {
 					delta += 100
-					seconds++
 				}
-				elapsed := fmt.Sprintf("%dm %02ds", seconds/60, seconds%60)
-				values[2], compact[2] = elapsed, elapsed
 				for _, item := range []struct{ index, value int }{{3, 24800 + delta}, {10, 2400 + delta}, {11, 1200 + delta/2}} {
 					values[item.index], compact[item.index] = workingInteger(item.value), fmt.Sprintf("%.1fk", float64(item.value)/1000)
 				}

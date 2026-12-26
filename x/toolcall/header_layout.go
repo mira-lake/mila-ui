@@ -19,13 +19,14 @@ func styleToolHeader(
 	hoveredMemo ui.Reader[bool], radius func(bool) s.Attr,
 ) {
 	tokens := env.tokens
+	animateHover := ui.NewMemo(func() bool { return !env.reduced.Get() && !env.gate.Get().Hidden })
 	head.Style(s.Dynamic(func() s.Attr {
 		tok := tokens.Get()
 		hs := hsMemo.Get()
 		attrs := []s.Attr{radius(hs.ShowingDetail)}
 		if hs.Disclose {
 			attrs = append(attrs, s.Cursor(s.CursorPointer))
-			if !env.reduced.Get() && !env.winHidden.Get() {
+			if animateHover.Get() {
 				attrs = append(attrs, ui.Animate(&ui.Transition{Animation: toolCallHoverMotion, Colors: true}))
 			}
 		} else {

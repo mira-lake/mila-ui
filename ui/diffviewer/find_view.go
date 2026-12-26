@@ -3,10 +3,125 @@ package diffviewer
 import (
 	"regexp"
 	"sort"
+	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
+
+// Match the native cap for unfiltered regular expression results. Empty
+// matches and failed word boundaries can precede the first kept result.
+const maxFindResults = 100000
+
+type findMatcher struct {
+	caseSens bool
+	whole    bool
+	extra    string
+	re       *regexp.Regexp
+	literal  string
+	fallback []int
+}
+
+func (m *findMatcher) prepare(query string, regex, caseSens bool) bool {
+	m.caseSens = caseSens
+	if regex || !caseSens && !kernelbase.IsASCII(query) {
+		pattern := query
+		if !regex {
+			pattern = regexp.QuoteMeta(query)
+		}
+		if !caseSens {
+			pattern = "(?i)" + pattern
+		}
+		if regex {
+			pattern = "(?m)" + pattern
+		}
+		m.re, _ = regexp.Compile(pattern)
+		return m.re != nil
+	}
+
+	// Carry the matched prefix across rope chunks, even when a literal
+	// spans more than two chunks. No line-sized copy or folded buffer.
+	m.literal = query
+	if !caseSens {
+		m.literal = strings.ToLower(query)
+	}
+	m.fallback = make([]int, len(query))
+	for i, n := 1, 0; i < len(query); i++ {
+		n = m.advance(n, m.literal[i])
+		m.fallback[i] = n
+	}
+	return true
+}
+
+func (m *findMatcher) advance(n int, b byte) int {
+	if !m.caseSens && 'A' <= b && b <= 'Z' {
+		b += 'a' - 'A'
+	}
+	for n > 0 && m.literal[n] != b {
+		n = m.fallback[n-1]
+	}
+	if m.literal[n] == b {
+		n++
+	}
+	return n
+}
+
+func findWordRune(r rune, extra string) bool {
+	return r == '_' || unicode.IsLetter(r) || unicode.IsDigit(r) || strings.ContainsRune(extra, r)
+}
+
+// scan counts up to limit kept matches. For a regular expression it
+// also returns the start of the requested match when that rank is reached.
+func (m *findMatcher) scan(s *editor.Snapshot, start, end, limit int) (count, offset int) {
+	keep := func(a, b int) bool {
+		if m.whole {
+			if a > start {
+				r, _ := utf8.DecodeLastRuneInString(s.Slice(max(start, a-utf8.UTFMax), a))
+				if findWordRune(r, m.extra) {
+					return true
+				}
+			}
+			if b < end {
+				r, _ := utf8.DecodeRuneInString(s.Slice(b, min(end, b+utf8.UTFMax)))
+				if findWordRune(r, m.extra) {
+					return true
+				}
+			}
+		}
+		count++
+		return count < limit
+	}
+	if m.re != nil {
+		for _, loc := range m.re.FindAllStringIndex(s.Slice(start, end), maxFindResults) {
+			if loc[0] != loc[1] && !keep(start+loc[0], start+loc[1]) {
+				return count, start + loc[0]
+			}
+		}
+		return count, 0
+	}
+	if end-start < len(m.literal) {
+		return 0, 0
+	}
+	at, n := start, 0
+	s.Chunks(start, end, func(chunk string) bool {
+		for i := 0; i < len(chunk); i++ {
+			n = m.advance(n, chunk[i])
+			if n == len(m.literal) {
+				b := at + i + 1
+				if !keep(b-n, b) {
+					return false
+				}
+				n = 0
+			}
+		}
+		at += len(chunk)
+		return true
+	})
+	return count, 0
+}
 
 // The native search reveals a match on selection, but a taller toolbar
 // can subsequently shrink the viewport without changing the selection.
@@ -54,7 +169,7 @@ func (v *viewer) keepFindLine(strip ui.Element, f *editor.FindBar) {
 		if anchored || d.Layout == editor.DiffUnified {
 			top, bottom = v.rowBand(side, d.CursorPos().Line)
 		} else {
-			top, bottom = v.visibleFindBand(f, n, current, start, end)
+			top, bottom = v.visibleFindBand(f, q, n, current, start, end)
 		}
 		if top >= y && bottom <= y+previous && bottom > y+height && bottom-top <= height {
 			d.SetScrollY(bottom - height)
@@ -72,58 +187,92 @@ func (v *viewer) rowBand(side editor.DiffSide, line int) (float64, float64) {
 	return y, y + float64(v.panelLineHeight())
 }
 
+// shownEnd returns the next fold boundary. A run of hidden lines
+// shares one row top even after a separator has partly expanded.
+func (v *viewer) shownEnd(side editor.DiffSide, i, count int, y float64) int {
+	if v.d.ExpandUnchanged {
+		return count
+	}
+	for i < count {
+		next := v.d.LineTop(side, i+1)
+		if next == y {
+			break
+		}
+		y = next
+		i++
+	}
+	return i
+}
+
 // Matches counts the old side first, but exposes no peer selection.
-// Limit the possible rows by that rank within the previously visible
-// lines. Keep them together when unseen matches leave the rank ambiguous.
-// Walk only the viewport, skipping folded runs even in very large files.
-func (v *viewer) visibleFindBand(f *editor.FindBar, total, current int, start, end float64) (float64, float64) {
-	d := v.d
-	pattern := f.Query().Peek()
-	if !f.Regexp().Peek() {
-		pattern = regexp.QuoteMeta(pattern)
-	}
-	if !f.CaseSensitive().Peek() {
-		pattern = "(?i)" + pattern
-	}
-	re, err := regexp.Compile(pattern)
-	if err != nil {
+// For literals keep the possible rows in the original viewport together.
+// Regular expressions require the complete unfolded runs in search order.
+func (v *viewer) visibleFindBand(f *editor.FindBar, query string, total, current int, start, end float64) (float64, float64) {
+	var matcher findMatcher
+	if !matcher.prepare(query, f.Regexp().Peek(), f.CaseSensitive().Peek()) {
 		return 0, 0
 	}
+	matcher.whole = f.WholeWord().Peek()
+	d := v.d
 	type row struct {
 		top, bottom float64
 		first, last int
 	}
 	var rows []row
-	var seen int
+	seen := 0
 	for side, buf := range []*editor.Buffer{d.Old, d.New} {
 		side := editor.DiffSide(side)
-		count := buf.LineCount()
-		i := sort.Search(count, func(i int) bool { return d.LineTop(side, i) >= start })
-		for i < count {
+		// Only the new side is restricted to the native selection. Its
+		// extent is private, so use the known old-side ranks alone.
+		if seen == total || side == editor.DiffNew && f.InSelection().Peek() {
+			break
+		}
+		snapshot := buf.Snapshot()
+		matcher.extra = ""
+		if lang := buf.Language(); lang != nil {
+			matcher.extra = lang.WordChars
+		}
+		count := snapshot.LineCount()
+		i, limit := 0, min(current+1, seen+maxFindResults)
+		if matcher.re == nil {
+			i = sort.Search(count, func(i int) bool { return d.LineTop(side, i) >= start })
+			limit = total
+		}
+		for i < count && seen < limit {
 			y := d.LineTop(side, i)
-			if y >= end {
+			if matcher.re == nil && y >= end {
 				break
 			}
-			if d.LineTop(side, i+1) == y {
+			next := d.LineTop(side, i+1)
+			if next == y {
 				i += sort.Search(count-i, func(k int) bool { return d.LineTop(side, i+k) > y })
 				continue
 			}
-			n := len(re.FindAllStringIndex(buf.Line(i), total+1))
-			if n > 0 {
-				_, z := v.rowBand(side, i)
-				rows = append(rows, row{y, z, seen, seen + n - 1})
-				seen += n
-			}
+			first := i
 			i++
+			if matcher.re != nil {
+				i = v.shownEnd(side, i, count, next)
+			}
+			// The newline before a fold belongs to the shown run.
+			from, to := snapshot.LineStart(first), snapshot.LineStart(i)
+			n, at := matcher.scan(&snapshot, from, to, limit-seen)
+			if matcher.re != nil {
+				if seen+n > current {
+					return v.rowBand(side, snapshot.LineOf(at))
+				}
+			} else if n > 0 {
+				_, z := v.rowBand(side, first)
+				rows = append(rows, row{y, z, seen, seen + n - 1})
+			}
+			seen += n
 		}
 	}
 	lo, hi := end, start
 	for _, r := range rows {
-		if seen <= total && (r.first > current || r.last+total-seen < current) {
-			continue
+		if r.first <= current && r.last+total-seen >= current {
+			lo = min(lo, r.top)
+			hi = max(hi, r.bottom)
 		}
-		lo = min(lo, r.top)
-		hi = max(hi, r.bottom)
 	}
 	return lo, hi
 }

@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -221,6 +222,7 @@ func chartDataTone(t *theme.Tokens, color style.Color) theme.Tone {
 }
 
 type header struct {
+	keyboard    *ui.Signal[bool]
 	state       *chartcore.TrendState
 	updates     *changes
 	colors      func() []style.Color
@@ -236,6 +238,7 @@ func (h header) build() func() string {
 	c := ui.Current()
 	tokens := theme.TokensOf()
 	hover, focus := ui.NewSignal(""), ui.NewSignal("")
+	var pointer chartcore.PlotPointer
 	hasLegend := func() bool { h.updates.data.Get(); return !h.hide && len(h.state.Series()) > 0 }
 	hasTitle := func() bool { return prop.ReadText(h.label) != "" || prop.ReadText(h.unit) != "" }
 	ui.Show(func() bool { return hasLegend() || hasTitle() }, func() {
@@ -259,8 +262,9 @@ func (h header) build() func() string {
 						labels map[string]string
 						index  map[string]int
 					}
+					textRev := ui.NewMemo(func() uint64 { h.updates.data.Get(); return h.state.TextStructRev() })
 					items := ui.NewMemoFunc(func() *legend {
-						h.updates.data.Get()
+						textRev.Get()
 						series := h.state.Series()
 						next := &legend{make([]string, len(series)), make(map[string]string, len(series)), make(map[string]int, len(series))}
 						for i, v := range series {
@@ -299,11 +303,9 @@ func (h header) build() func() string {
 							}
 							return t.Recipes.ButtonQuiet
 						}))
-						// InView reports the last frame. Bind at mount so the tip
-						// can open immediately and becomes inert only offscreen.
-						visible := toggle.InView(ui.InViewOptions{})
+						gate := overlay.TrackAvailability(toggle, h.disabled, nil)
 						ui.TooltipBase(toggle, i18n.Live(c, "lineLegendHelp"), func(tip ui.Element) {
-							offscreen := func() bool { return !visible.Get() }
+							offscreen := func() bool { return !gate.Get().CanAct() }
 							tip.Hidden(offscreen).IgnoreInput(true).AccessHidden(offscreen)
 						})
 						set := func(sig *ui.Signal[string], yes bool) {
@@ -313,12 +315,26 @@ func (h header) build() func() string {
 								sig.Set("")
 							}
 						}
+						if h.keyboard != nil {
+							toggle.OnPointerMove(func(x, y float32) {
+								wx, wy := toggle.LocalToWindow(x, y)
+								b := toggle.Bounds()
+								if pointer.UpdatePosition(wx, wy, b.W, b.H) {
+									h.keyboard.Set(false)
+								}
+							})
+						}
 						toggle.OnHover(func(v bool) { set(hover, v) })
-						ui.Watch(toggle.FocusVisible, func(v, _ bool) { set(focus, v) })
+						ui.Watch(toggle.FocusVisible, func(v, _ bool) {
+							if v && h.keyboard != nil {
+								h.keyboard.Set(true)
+							}
+							set(focus, v)
+						})
 						ui.OnCleanup(func() { set(hover, false); set(focus, false) })
 						toggle.OnChange(func() {
 							v := on.Peek()
-							if !toggle.Valid() || h.disabled.Peek() || h.state.SeriesVisible(id) == v {
+							if !gate.Peek().CanAct() || h.state.SeriesVisible(id) == v {
 								return
 							}
 							if h.change(id, v) && h.onChange != nil {
@@ -328,7 +344,6 @@ func (h header) build() func() string {
 					})
 					if h.target != nil {
 						ui.Dynamic(func() {
-							h.updates.data.Get()
 							label := h.target()
 							if label == "" {
 								return
@@ -349,8 +364,10 @@ func (h header) build() func() string {
 			return ""
 		}
 		h.updates.data.Get()
-		if v := hover.Get(); v != "" && h.state.SeriesVisible(v) {
-			return v
+		if h.keyboard == nil || !h.keyboard.Get() {
+			if v := hover.Get(); v != "" && h.state.SeriesVisible(v) {
+				return v
+			}
 		}
 		if v := focus.Get(); v != "" && h.state.SeriesVisible(v) {
 			return v
@@ -387,46 +404,46 @@ func dashSpan(lo, hi, edge, span, period float32) (float32, float32, bool) {
 	return lo, hi, kernelbase.PosFinite32(hi - lo)
 }
 
-func drawDashedHLine(p *ui.Painter, x0, x1, y, width, dash, gap float32, c style.Color) {
+type axisGrid struct{ path ui.Path }
+
+func (g *axisGrid) drawDashedHLine(p *ui.Painter, x0, x1, y, width, dash, gap float32, c style.Color) {
 	v := p.Visible()
 	x0, x1, ok := dashSpan(x0, x1, v.X, v.W, dash+gap)
 	if !ok {
 		return
 	}
-	var path ui.Path
-	path.MoveTo(x0, y).LineTo(x1, y).Cap(ui.ButtCap).Dash(0, dash, gap)
-	p.StrokePath(&path, width, c)
+	g.path.Reset().MoveTo(x0, y).LineTo(x1, y).Cap(ui.ButtCap).Dash(0, dash, gap)
+	p.StrokePath(&g.path, width, c)
 }
 
-func drawDashedVLine(p *ui.Painter, x, y0, y1, width, dash, gap float32, c style.Color) {
+func (g *axisGrid) drawDashedVLine(p *ui.Painter, x, y0, y1, width, dash, gap float32, c style.Color) {
 	v := p.Visible()
 	y0, y1, ok := dashSpan(y0, y1, v.Y, v.H, dash+gap)
 	if !ok {
 		return
 	}
-	var path ui.Path
-	path.MoveTo(x, y0).LineTo(x, y1).Cap(ui.ButtCap).Dash(0, dash, gap)
-	p.StrokePath(&path, width, c)
+	g.path.Reset().MoveTo(x, y0).LineTo(x, y1).Cap(ui.ButtCap).Dash(0, dash, gap)
+	p.StrokePath(&g.path, width, c)
 }
 
-func drawAxisGridH(p *ui.Painter, r ui.Rect, ticks []chartcore.Tick, baseline, grid style.Color) {
+func (g *axisGrid) drawAxisGridH(p *ui.Painter, r ui.Rect, ticks []chartcore.Tick, baseline, grid style.Color) {
 	for _, tick := range ticks {
 		y := chart.Y(r, tick.At)
 		if tick.At <= 0.001 || tick.Value == 0 {
 			p.Line(r.X, y, r.X+r.W, y, 1, baseline)
 		} else {
-			drawDashedHLine(p, r.X, r.X+r.W, y, 1, 3, 3, grid)
+			g.drawDashedHLine(p, r.X, r.X+r.W, y, 1, 3, 3, grid)
 		}
 	}
 }
 
-func drawAxisGridV(p *ui.Painter, r ui.Rect, ticks []chartcore.Tick, baseline, grid style.Color) {
+func (g *axisGrid) drawAxisGridV(p *ui.Painter, r ui.Rect, ticks []chartcore.Tick, baseline, grid style.Color) {
 	for _, tick := range ticks {
 		x := chart.X(r, tick.At)
 		if tick.At <= 0.001 || tick.Value == 0 {
 			p.Line(x, r.Y, x, r.Y+r.H, 1, baseline)
 		} else {
-			drawDashedVLine(p, x, r.Y, r.Y+r.H, 1, 3, 3, grid)
+			g.drawDashedVLine(p, x, r.Y, r.Y+r.H, 1, 3, 3, grid)
 		}
 	}
 }
