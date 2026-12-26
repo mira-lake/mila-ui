@@ -254,7 +254,6 @@ var localeRebuildControlAllowlist = map[string]bool{
 
 	// Composer orchestration still reads locale inside its popup body.
 	"composer-orchestration": true,
-
 }
 
 func TestAllCatalogRoutesLocaleSwitchDoesNotRebuildWindow(t *testing.T) {
