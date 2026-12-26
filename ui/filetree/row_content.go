@@ -28,8 +28,8 @@ func (rt *treeRuntime) bindRowPointer(rowEl ui.Element, key string, rowAlive *bo
 	// swallows the next plain directory click.
 	var (
 		rowPrimaryPressed bool
-		rowPressModel     *fileTreeModel
-		rowPressRef       FileRef
+		rowPressModel     uint64
+		rowPressSeq       uint64
 	)
 	rowEl.OnPointer(func(ev ui.PointerEvent) {
 		if !*rowAlive || !rt.alive {
@@ -54,20 +54,18 @@ func (rt *treeRuntime) bindRowPointer(rowEl ui.Element, key string, rowAlive *bo
 		}
 		switch ev.Kind {
 		case ui.PointerPress:
-			m.enterSubmitted = false
 			rt.rejectNextTreeChange = false
 			fromInner := *innerDownSeq != 0 && *innerDownSeq == rt.pointerDownSeq
 			if !fromInner && rt.canActFor(st, m) {
 				rowPrimaryPressed = true
-				rowPressModel = m
-				rowPressRef = st.Ref
+				rowPressModel = m.instanceID
+				rowPressSeq = rt.gestureSeq
 			} else {
 				rowPrimaryPressed = false
 			}
 			if rt.o.Multiple && rt.chosenSet.PeekLen() > 1 && rt.chosenSet.PeekHas(key) && ev.Mods == 0 && ev.Clicks < 2 && rt.canActFor(st, m) {
 				rt.multiHeldKey = key
 				rt.multiHeldModel = m
-				rt.multiHeldRef = st.Ref
 			} else {
 				rt.multiHeldKey = ""
 				rt.multiHeldModel = nil
@@ -101,7 +99,6 @@ func (rt *treeRuntime) bindRowPointer(rowEl ui.Element, key string, rowAlive *bo
 		case ui.PointerRelease:
 			heldOK := rt.multiHeldKey == key &&
 				rt.multiHeldModel == m &&
-				st.Ref == rt.multiHeldRef &&
 				rt.canActFor(st, m)
 			rt.multiHeldKey = ""
 			rt.multiHeldModel = nil
@@ -122,8 +119,7 @@ func (rt *treeRuntime) bindRowPointer(rowEl ui.Element, key string, rowAlive *bo
 			rt.dragActiveSig.Set(false)
 
 			validPrimary := rowPrimaryPressed &&
-				rowPressModel == m &&
-				st.Ref == rowPressRef &&
+				rowPressModel == m.instanceID && rowPressSeq == rt.gestureSeq &&
 				!wasDragged &&
 				rt.canActFor(st, m)
 			rowPrimaryPressed = false
@@ -152,8 +148,7 @@ func (rt *treeRuntime) bindRowPointer(rowEl ui.Element, key string, rowAlive *bo
 func (rt *treeRuntime) bindDisclosureArrow(arrow ui.Element, key string, rowAlive *bool, innerDownSeq *uint64) {
 	var (
 		arrowPressed    bool
-		arrowPressModel *fileTreeModel
-		arrowPressRef   FileRef
+		arrowPressModel uint64
 		arrowPressMods  ui.Modifiers
 		arrowHasRelease bool
 		arrowAllowRel   bool
@@ -169,19 +164,16 @@ func (rt *treeRuntime) bindDisclosureArrow(arrow ui.Element, key string, rowAliv
 				if m := rt.boundModel; m != nil {
 					m.dirPress = nil
 				}
-				arrowPressed = rt.boundModel != nil && rt.st != nil
-				arrowPressModel = rt.boundModel
-				if rt.st != nil {
-					arrowPressRef = rt.st.Ref
-				} else {
-					arrowPressRef = FileRef{}
+				arrowPressed = rt.canActFor(rt.st, rt.boundModel)
+				if arrowPressed {
+					arrowPressModel = rt.boundModel.instanceID
 				}
 				arrowPressMods = ev.Mods
 				arrowHasRelease = false
 				arrowAllowRel = false
 			} else {
 				arrowPressed = false
-				arrowPressModel = nil
+				arrowPressModel = 0
 				arrowHasRelease = false
 				arrowAllowRel = false
 			}
@@ -190,15 +182,14 @@ func (rt *treeRuntime) bindDisclosureArrow(arrow ui.Element, key string, rowAliv
 				arrowHasRelease = true
 				arrowAllowRel = arrowPressed &&
 					!ev.Canceled &&
-					arrowPressModel != nil &&
-					rt.boundModel == arrowPressModel &&
-					rt.st != nil &&
-					rt.st.Ref == arrowPressRef
+					rt.boundModel != nil &&
+					rt.boundModel.instanceID == arrowPressModel &&
+					rt.canActFor(rt.st, rt.boundModel)
 				arrowPressed = false
-				arrowPressModel = nil
+				arrowPressModel = 0
 			} else {
 				arrowPressed = false
-				arrowPressModel = nil
+				arrowPressModel = 0
 			}
 		case ui.InputKeyDown:
 			arrowHasRelease = false
@@ -384,7 +375,7 @@ func (rt *treeRuntime) mountRowLabels(
 	})
 }
 
-func (rt *treeRuntime) mountRowAccessories(key string, supportingInk func() s.Color, onInnerPress func()) {
+func (rt *treeRuntime) mountRowAccessories(key string, mounted *mountedRow, supportingInk func() s.Color, onInnerPress func()) {
 	var (
 		accInited bool
 		accRev    uint64
@@ -442,7 +433,16 @@ func (rt *treeRuntime) mountRowAccessories(key string, supportingInk func() s.Co
 			ui.Box().Style(attrs...).Children(draw)
 		}
 
-		ui.Row().Style(s.NoShrink(true), s.Gap(0), s.Align(s.Center)).Children(func() {
+		group := ui.Row().Style(s.NoShrink(true), s.Gap(0), s.Align(s.Center))
+		if ak.linkTarget != "" || ak.loading || ak.retry || ak.unloaded || ak.partial || ak.readOnly {
+			mounted.protected = group
+			ui.OnCleanup(func() {
+				if mounted.protected == group {
+					mounted.protected = ui.Element{}
+				}
+			})
+		}
+		group.Children(func() {
 			if ak.linkTarget != "" {
 				slot(false, func() {
 					ui.Icon(icons.Link2()).Style(
@@ -519,11 +519,7 @@ func (rt *treeRuntime) mountRowAccessories(key string, supportingInk func() s.Co
 							Size:    button.Small,
 						},
 					).Disabled(func() bool { return rt.offscreenOrHidden() }).Style(s.Width(fileTreeSlot), s.Height(fileTreeSlot))
-					rt.bindToolbarButton(retryBtn, func(expected *fileTreeModel) {
-						if rt.boundModel == expected {
-							readAgain()
-						}
-					})
+					rt.bindToolbarButton(retryBtn, nil, readAgain)
 					retryBtn.OnKey(func(k ui.KeyEvent) bool {
 						if k.Mods == 0 && k.Key == ui.KeyEnter && rt.isAvailableNow() {
 							readAgain()

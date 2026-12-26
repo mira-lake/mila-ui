@@ -6,157 +6,72 @@ package filetree
 // bounded stack usage across recursive kernel and SDK passes.
 const maxFileTreeDepth = 256
 
-// walkFileNodes traverses roots iteratively in preorder up to maxFileTreeDepth
-// while breaking pointer cycles and skipping nil entries. Returning false from
-// visit stops traversal.
-func walkFileNodes(roots []*FileNode, children func(*FileNode) []*FileNode, visit func(*FileNode) bool) {
-	if len(roots) == 0 || visit == nil {
-		return
-	}
-	type frame struct {
-		node  *FileNode
-		depth int
-	}
+// Walk in preorder, reserving whole sibling groups before descending. The
+// projection needs the pruned slices; other callers may stop at any node.
+func walkFileNodes(roots []*FileNode, children func(*FileNode) []*FileNode, visit func(*FileNode) bool) (safeRoots []*FileNode, pruned map[*FileNode][]*FileNode) {
 	seen := make(map[*FileNode]struct{}, len(roots))
-	stack := make([]frame, 0, len(roots))
-	for i := len(roots) - 1; i >= 0; i-- {
-		if roots[i] != nil {
-			stack = append(stack, frame{node: roots[i], depth: 1})
-		}
-	}
-	for len(stack) > 0 {
-		cur := stack[len(stack)-1]
-		stack = stack[:len(stack)-1]
-		n := cur.node
-		if n == nil {
-			continue
-		}
-		if _, dup := seen[n]; dup {
-			continue
-		}
-		seen[n] = struct{}{}
-		if !visit(n) {
-			return
-		}
-		if children == nil || cur.depth >= maxFileTreeDepth {
-			continue
-		}
-		kids := children(n)
-		nextDepth := cur.depth + 1
-		for i := len(kids) - 1; i >= 0; i-- {
-			if kids[i] != nil {
-				stack = append(stack, frame{node: kids[i], depth: nextDepth})
-			}
-		}
-	}
-}
-
-// buildCycleGuard iteratively scans roots up to maxFileTreeDepth to filter nil
-// entries, break pointer cycles, and prune subtrees deeper than maxFileTreeDepth
-// without mutating caller-owned FileNode slices. In the common acyclic shallow
-// case, safeRoots aliases roots and pruned is nil.
-func buildCycleGuard(roots []*FileNode) (safeRoots []*FileNode, pruned map[*FileNode][]*FileNode) {
-	seen := make(map[*FileNode]struct{}, len(roots))
-	hasBadRoot := false
-	for _, r := range roots {
-		if r == nil {
-			hasBadRoot = true
-			continue
-		}
-		if _, dup := seen[r]; dup {
-			hasBadRoot = true
-			continue
-		}
-		seen[r] = struct{}{}
-	}
-	if hasBadRoot {
-		safeRoots = make([]*FileNode, 0, len(roots))
-		clear(seen)
-		for _, r := range roots {
-			if r == nil {
-				continue
-			}
-			if _, dup := seen[r]; dup {
-				continue
-			}
-			seen[r] = struct{}{}
-			safeRoots = append(safeRoots, r)
-		}
-	} else {
-		safeRoots = roots
-	}
+	safeRoots = uniqueSiblings(roots, seen)
 	type frame struct {
 		node  *FileNode
 		depth int
 	}
 	stack := make([]frame, 0, len(safeRoots))
 	for i := len(safeRoots) - 1; i >= 0; i-- {
-		stack = append(stack, frame{node: safeRoots[i], depth: 1})
+		stack = append(stack, frame{safeRoots[i], 1})
 	}
 	for len(stack) > 0 {
 		cur := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
 		n := cur.node
-		if len(n.Children) == 0 {
+		if visit != nil && !visit(n) {
+			break
+		}
+		kids := children(n)
+		if len(kids) == 0 {
 			continue
 		}
-		if cur.depth >= maxFileTreeDepth {
+		var filtered []*FileNode
+		if cur.depth < maxFileTreeDepth {
+			filtered = uniqueSiblings(kids, seen)
+		}
+		if visit == nil && len(filtered) != len(kids) {
 			if pruned == nil {
 				pruned = make(map[*FileNode][]*FileNode)
 			}
-			pruned[n] = nil
-			continue
+			pruned[n] = filtered
 		}
-		bad := false
-		for _, ch := range n.Children {
-			if ch == nil {
-				bad = true
-				break
-			}
-			if _, dup := seen[ch]; dup {
-				bad = true
-				break
-			}
-		}
-		if !bad {
-			for i, ch := range n.Children {
-				if _, dup := seen[ch]; dup {
-					bad = true
-					for j := 0; j < i; j++ {
-						delete(seen, n.Children[j])
-					}
-					break
-				}
-				seen[ch] = struct{}{}
-			}
-		}
-		nextDepth := cur.depth + 1
-		if !bad {
-			for i := len(n.Children) - 1; i >= 0; i-- {
-				stack = append(stack, frame{node: n.Children[i], depth: nextDepth})
-			}
-			continue
-		}
-		filtered := make([]*FileNode, 0, len(n.Children))
-		for _, ch := range n.Children {
-			if ch == nil {
-				continue
-			}
-			if _, dup := seen[ch]; dup {
-				continue
-			}
-			seen[ch] = struct{}{}
-			filtered = append(filtered, ch)
-		}
-		if pruned == nil {
-			pruned = make(map[*FileNode][]*FileNode)
-		}
-		pruned[n] = filtered
 		for i := len(filtered) - 1; i >= 0; i-- {
-			stack = append(stack, frame{node: filtered[i], depth: nextDepth})
+			stack = append(stack, frame{filtered[i], cur.depth + 1})
 		}
 	}
 	return safeRoots, pruned
+}
+
+// Reserve a sibling group before descending, copying only at the first
+// invalid entry so the caller's snapshot is never mutated.
+func uniqueSiblings(nodes []*FileNode, seen map[*FileNode]struct{}) []*FileNode {
+	var out []*FileNode
+	for i, n := range nodes {
+		if _, dup := seen[n]; dup || n == nil {
+			if out == nil {
+				out = make([]*FileNode, i, len(nodes)-1)
+				copy(out, nodes)
+			}
+			continue
+		}
+		seen[n] = struct{}{}
+		if out != nil {
+			out = append(out, n)
+		}
+	}
+	if out == nil {
+		return nodes
+	}
+	return out
+}
+
+func buildCycleGuard(roots []*FileNode) ([]*FileNode, map[*FileNode][]*FileNode) {
+	return walkFileNodes(roots, fileChildren, nil)
 }
 
 // retainFileNodes iteratively merges disclosure and read state from old into
