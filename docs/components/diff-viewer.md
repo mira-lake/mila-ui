@@ -135,11 +135,18 @@ model; this lower-level component does not replace it.
 
 ## Isolated read-only previews
 
-`diffviewer.ReadOnlyPreview` mounts an isolated read-only comparison mirroring
-a caller-retained `*editor.DiffState` without mutating it. Editing, hunk
-actions, custom key bindings, line selection, and gutter callbacks are
-suppressed, and hooks installed by a simultaneously mounted `DiffViewer` on the
-same source state are unwrapped before mirroring.
+`diffviewer.ReadOnlyPreview` mounts an isolated read-only comparison over a
+caller-retained `*editor.DiffState` without mutating it. It mirrors `Old`,
+`New`, `SplitPercent`, `Layout`, `Inline`, `Indicators`, `ContextLines`,
+`ExpansionLines`, `ExpandUnchanged`, `NoBackground`, `NoLineNumbers`, `Wrap`,
+`FitContent`, `ScrollPastEnd`, `KeepScrollbars`, `NoScrollbars`, `Font`,
+`LineHeight`, `TabSize`, `Annotations`, and unwrapped native part renderers
+(`RenderAnnotation`, `RenderSeparator`, `RenderFindBar`, `RenderGoToLine`).
+Editing, hunk actions, custom key bindings, line selection, and gutter
+callbacks are suppressed, and other `editor.DiffState` fields (such as
+`SideMin`, `Connectors`, `IgnoreWhitespace`, `NoCaretFind`, and
+`BracketColors`) are not mirrored. Hooks installed by a simultaneously mounted
+`DiffViewer` on the same source state are unwrapped before mirroring.
 
 ```go
 diffviewer.ReadOnlyPreview(&comparison, diffviewer.PreviewOptions{

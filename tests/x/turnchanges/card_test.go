@@ -1111,3 +1111,132 @@ func TestCardProposalsAndEquivalentSnapshots(t *testing.T) {
 		t.Fatalf("requests=%d builds=%d texts=%v", requests, builds, tt.Texts())
 	}
 }
+
+func TestCardSpaceRetiresOnSameBatchDisableAndOwnerChange(t *testing.T) {
+	t.Run("same-batch ancestor disable before Space release", func(t *testing.T) {
+		var state turnchanges.State
+		ancestorDisabled := ui.NewSignal(false)
+		armDisable := true
+		files := []turnchanges.FileChange{
+			{ID: "a", Path: "pkg/a.go", Stats: diffviewer.DiffCounts{Added: 2, Status: diffviewer.StatsComplete}},
+		}
+		tt := reducedTester(t, func() {
+			ui.Column().Style(st.Width(st.Fill)).Disabled(ancestorDisabled).ObserveInput(func(ev ui.InputEvent) {
+				if armDisable && ev.Kind == ui.InputKeyUp && ev.Key == ui.KeySpace {
+					ancestorDisabled.Set(true)
+				}
+			}).Children(func() {
+				turnchanges.Card(&state, files, turnchanges.Options{})
+			})
+		}, 520, 260)
+		tt.SetLocale("en")
+
+		tt.Key(0, ui.KeyTab)
+		if hdr, ok := tt.AccessByRole(ui.RoleButton, "1 changed file"); !ok || !hdr.Focused {
+			t.Fatalf("failed to focus header: %+v", hdr)
+		}
+		tt.KeyPress(0, ui.KeySpace)
+		tt.KeyRelease(0, ui.KeySpace)
+		if state.Expanded {
+			t.Fatal("same-batch ancestor disable before Space release did not block card expansion")
+		}
+		// Confirm a normal Space press/release expands when not disabled.
+		armDisable = false
+		ancestorDisabled.Set(false)
+		tt.Frame()
+		tt.Key(0, ui.KeyTab)
+		tt.KeyPress(0, ui.KeySpace)
+		tt.KeyRelease(0, ui.KeySpace)
+		if !state.Expanded {
+			t.Fatal("baseline Space release did not expand enabled card")
+		}
+	})
+
+	t.Run("direct ancestor disable without frame before Space release", func(t *testing.T) {
+		var state turnchanges.State
+		ancestorDisabled := ui.NewSignal(false)
+		files := []turnchanges.FileChange{
+			{ID: "a", Path: "pkg/a.go", Stats: diffviewer.DiffCounts{Added: 2, Status: diffviewer.StatsComplete}},
+		}
+		tt := reducedTester(t, func() {
+			ui.Column().Style(st.Width(st.Fill)).Disabled(ancestorDisabled).Children(func() {
+				turnchanges.Card(&state, files, turnchanges.Options{})
+			})
+		}, 520, 260)
+		tt.SetLocale("en")
+
+		tt.Key(0, ui.KeyTab)
+		tt.KeyPress(0, ui.KeySpace)
+		ancestorDisabled.Set(true)
+		tt.KeyRelease(0, ui.KeySpace)
+		if state.Expanded {
+			t.Fatal("ancestor disable without intermediate frame before Space release did not block card expansion")
+		}
+	})
+
+	t.Run("disable and re-enable during Space hold retires press", func(t *testing.T) {
+		var state turnchanges.State
+		ancestorDisabled := ui.NewSignal(false)
+		files := []turnchanges.FileChange{
+			{ID: "a", Path: "pkg/a.go", Stats: diffviewer.DiffCounts{Added: 2, Status: diffviewer.StatsComplete}},
+		}
+		tt := reducedTester(t, func() {
+			ui.Column().Style(st.Width(st.Fill)).Disabled(ancestorDisabled).Children(func() {
+				turnchanges.Card(&state, files, turnchanges.Options{})
+			})
+		}, 520, 260)
+		tt.SetLocale("en")
+
+		tt.Key(0, ui.KeyTab)
+		tt.KeyPress(0, ui.KeySpace)
+		ancestorDisabled.Set(true)
+		tt.Frame()
+		ancestorDisabled.Set(false)
+		tt.Frame()
+		tt.KeyRelease(0, ui.KeySpace)
+		if state.Expanded {
+			t.Fatal("disabled Space press survived ancestor re-enable")
+		}
+	})
+
+	t.Run("same-batch file reorder before Space release", func(t *testing.T) {
+		state := turnchanges.State{Expanded: true}
+		armSwap := true
+		files := []turnchanges.FileChange{
+			{ID: "a", Path: "pkg/a.go", Stats: diffviewer.DiffCounts{Added: 2, Status: diffviewer.StatsComplete}},
+			{ID: "b", Path: "pkg/b.go", Stats: diffviewer.DiffCounts{Added: 3, Status: diffviewer.StatsComplete}},
+		}
+		snapshot := ui.NewSignalFunc(files, nil)
+		tt := reducedTester(t, func() {
+			ui.Column().Style(st.Width(st.Fill)).ObserveInput(func(ev ui.InputEvent) {
+				if armSwap && ev.Kind == ui.InputKeyUp && ev.Key == ui.KeySpace {
+					snapshot.Set([]turnchanges.FileChange{files[1], files[0]})
+				}
+			}).Children(func() {
+				turnchanges.Card(&state, snapshot.Get, turnchanges.Options{
+					RenderPreview: func(f turnchanges.FileChange) { ui.Text("preview " + f.Path) },
+				})
+			})
+		}, 560, 320)
+		tt.SetLocale("en")
+
+		tt.Key(0, ui.KeyTab)
+		tt.Key(0, ui.KeyTab)
+		if row, ok := tt.AccessByRole(ui.RoleButton, "a.go"); !ok || !row.Focused {
+			t.Fatalf("failed to focus a.go row: %+v", row)
+		}
+		tt.KeyPress(0, ui.KeySpace)
+		tt.KeyRelease(0, ui.KeySpace)
+		if state.FileExpanded("a") || state.FileExpanded("b") {
+			t.Fatalf("same-batch file reorder before Space release toggled row: %v", state.ExpandedFile)
+		}
+		// Confirm a normal Space press/release on the focused row toggles its preview.
+		armSwap = false
+		tt.Frame()
+		tt.KeyPress(0, ui.KeySpace)
+		tt.KeyRelease(0, ui.KeySpace)
+		if !state.FileExpanded("a") {
+			t.Fatalf("baseline row Space release did not expand a.go: %v", state.ExpandedFile)
+		}
+	})
+}

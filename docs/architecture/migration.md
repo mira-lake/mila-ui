@@ -636,8 +636,13 @@ git grep -lE '\bdiffviewer\.(TurnChanges(State|Options)?|FileChange(Kind)?|File(
     s#\bdiffviewer\.File(Modified|Added|Deleted|Renamed)\b#turnchanges.File$1#g;
     my $has_tc = m#"github\.com/mira-lake/mila-ui/x/turnchanges"#;
     if (!/\bdiffviewer\./) {
-      s#(?:\w+\s+)?"github\.com/mira-lake/mila-ui/ui/diffviewer"#($has_tc ? "" : "\"github.com/mira-lake/mila-ui/x/turnchanges\"")#e;
+      if ($has_tc) {
+        s#^[ \t]*(?:import[ \t]+)?"github\.com/mira-lake/mila-ui/ui/diffviewer"\n##m;
+      } else {
+        s#"github\.com/mira-lake/mila-ui/ui/diffviewer"#"github.com/mira-lake/mila-ui/x/turnchanges"#;
+      }
     } elsif (!$has_tc) {
+      s#^import[ \t]+("github\.com/mira-lake/mila-ui/ui/diffviewer")[ \t]*$#import (\n\t$1\n)#m;
       s#("github\.com/mira-lake/mila-ui/ui/diffviewer")#$1\n\t"github.com/mira-lake/mila-ui/x/turnchanges"#;
     }
   ' && gofmt -w .

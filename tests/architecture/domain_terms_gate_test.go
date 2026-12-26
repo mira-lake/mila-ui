@@ -3,6 +3,7 @@ package architecture_test
 import (
 	"fmt"
 	"go/ast"
+	"go/parser"
 	"go/token"
 	"maps"
 	"path"
@@ -13,16 +14,24 @@ import (
 )
 
 var forbiddenPublicUIDomainTerms = map[string]bool{
-	"Session":  true,
-	"Sessions": true,
-	"Worktree": true, "Worktrees": true,
-	"Provider": true, "Providers": true,
-	"Quota": true, "Quotas": true,
-	"Agent": true, "Agents": true,
-	"Turn": true, "Turns": true,
-	"Compaction": true,
-	"Workbench":  true,
-	"Recap":      true, "Recaps": true,
+	"Session":     true,
+	"Sessions":    true,
+	"Worktree":    true,
+	"Worktrees":   true,
+	"Provider":    true,
+	"Providers":   true,
+	"Quota":       true,
+	"Quotas":      true,
+	"Agent":       true,
+	"Agents":      true,
+	"Turn":        true,
+	"Turns":       true,
+	"Compaction":  true,
+	"Compactions": true,
+	"Workbench":   true,
+	"Workbenches": true,
+	"Recap":       true,
+	"Recaps":      true,
 }
 
 var forbiddenPublicUIDomainCompoundTerms = map[string]bool{
@@ -184,5 +193,84 @@ func TestPublicUIForbidsDomainTerms(t *testing.T) {
 	})
 	for _, problem := range publicUIDomainTermProblems(files, legacyPublicUIDomainSymbolAllowlist) {
 		t.Error(problem)
+	}
+}
+
+func TestForbiddenDomainTerms(t *testing.T) {
+	cases := []struct {
+		ident string
+		want  string
+	}{
+		{"SessionCard", "Session"},
+		{"ArchivedSessions", "Sessions"},
+		{"WorktreeBadge", "Worktree"},
+		{"WorktreesList", "Worktrees"},
+		{"ProviderIcon", "Provider"},
+		{"ProvidersMenu", "Providers"},
+		{"QuotaBar", "Quota"},
+		{"QuotasPanel", "Quotas"},
+		{"AgentStatus", "Agent"},
+		{"AgentsView", "Agents"},
+		{"TurnChanges", "Turn"},
+		{"TurnsCounter", "Turns"},
+		{"CompactionBanner", "Compaction"},
+		{"CompactionsHistory", "Compactions"},
+		{"WorkbenchPane", "Workbench"},
+		{"WorkbenchesGrid", "Workbenches"},
+		{"RecapCard", "Recap"},
+		{"RecapsList", "Recaps"},
+		{"ToolCallRow", "ToolCall"},
+		{"ToolCallsGroup", "ToolCalls"},
+		{"ToolGroupState", "ToolGroup"},
+		{"ToolGroupsList", "ToolGroups"},
+		{"PenTool", ""},
+		{"ToolCase", ""},
+		{"Toolbar", ""},
+		{"Tooltip", ""},
+		{"ReturnValue", ""},
+		{"DiffViewer", ""},
+		{"ReadOnlyPreview", ""},
+		{"PreviewOptions", ""},
+	}
+	for _, tc := range cases {
+		if got := forbiddenDomainTerm(tc.ident); got != tc.want {
+			t.Errorf("forbiddenDomainTerm(%q) = %q, want %q", tc.ident, got, tc.want)
+		}
+	}
+
+	fset := token.NewFileSet()
+	parse := func(src string) *ast.File {
+		t.Helper()
+		f, err := parser.ParseFile(fset, "fixture.go", src, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return f
+	}
+	files := map[string]*ast.File{
+		"ui/motion/disclosure.go": parse(`package motion
+func DisclosureTurn() {}
+func DisclosureTurnSpring() {}
+`),
+		"ui/sample/domain.go": parse(`package sample
+type CompactionsNotice struct {
+	Workbenches int
+}
+func TurnSummary() {}
+`),
+	}
+	allow := map[string]bool{
+		"ui/motion.DisclosureTurn":       true,
+		"ui/motion.DisclosureTurnSpring": true,
+	}
+	problems := publicUIDomainTermProblems(files, allow)
+	if len(problems) != 3 {
+		t.Fatalf("got %d problems (%v), want 3", len(problems), problems)
+	}
+	joined := strings.Join(problems, "\n")
+	for _, want := range []string{`Compactions`, `Workbenches`, `Turn`} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("missing expected domain-term diagnostic for %q in:\n%s", want, joined)
+		}
 	}
 }

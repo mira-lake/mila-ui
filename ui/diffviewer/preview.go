@@ -32,14 +32,20 @@ type PreviewOptions struct {
 	Revision func() uint64
 }
 
-// ReadOnlyPreview mounts an isolated read-only comparison that mirrors d's Old
-// and New buffers and read-only display options without mutating d. Editing,
-// hunk actions, custom bindings, line selection, and gutter callbacks are
-// suppressed, and hooks installed by a simultaneously mounted DiffViewer on d
-// are unwrapped before mirroring. Advancing o.Revision rebinds visible native
-// part renderers (RenderSeparator, RenderFindBar, RenderGoToLine) in place
-// while preserving split divider position and open find or go-to-line bars
-// unless mirrored buffers or display fields changed. Panics if d is nil.
+// ReadOnlyPreview mounts an isolated read-only comparison over d without
+// mutating d. It mirrors d's Old and New buffers, SplitPercent, Layout,
+// Inline, Indicators, ContextLines, ExpansionLines, ExpandUnchanged,
+// NoBackground, NoLineNumbers, Wrap, FitContent, ScrollPastEnd,
+// KeepScrollbars, NoScrollbars, Font, LineHeight, TabSize, Annotations, and
+// native part renderers (RenderAnnotation, RenderSeparator, RenderFindBar,
+// RenderGoToLine); hooks installed by a simultaneously mounted DiffViewer on d
+// are unwrapped before mirroring. Editing, hunk actions, custom bindings, line
+// selection, and gutter callbacks are suppressed, and other editor.DiffState
+// fields (such as SideMin, Connectors, IgnoreWhitespace, NoCaretFind, and
+// BracketColors) are not mirrored. Advancing o.Revision rebinds visible native
+// part renderers in place while preserving split divider position and open
+// find or go-to-line bars unless mirrored buffers or fields changed. Panics if
+// d is nil.
 func ReadOnlyPreview(d *editor.DiffState, o PreviewOptions) ui.Element {
 	if d == nil {
 		panic("diffviewer: ReadOnlyPreview requires a non-nil *editor.DiffState")

@@ -220,6 +220,7 @@ func allowAction[T comparable](b ui.Element, dis *disabledTracker, owner func() 
 			atGen = dis.gen
 		}
 		return func() bool {
+			ui.Flush()
 			if dis != nil && (dis.gen != atGen || dis.isDisabled()) {
 				return false
 			}
