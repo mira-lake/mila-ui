@@ -220,21 +220,19 @@ func ComputeVisibleFileTabs(widths []float32, activeIdx int, availW, tabGap, ove
 	return dst, len(dst) < n
 }
 
-// PruneStringKeys calls prune with a membership predicate backed by liveKeys
-// (or nil when liveKeys is empty so callers can clear their map directly).
-// Small live key slices (<=16) stay stack-resident without heap allocation.
-func PruneStringKeys(liveKeys []string, prune func(isLive func(string) bool)) {
-	if prune == nil {
-		return
-	}
+// PruneStringKeys removes entries whose keys are absent from liveKeys.
+func PruneStringKeys[V any](liveKeys []string, entries map[string]V) {
 	if len(liveKeys) == 0 {
-		prune(nil)
+		clear(entries)
 		return
 	}
 	var live kernelbase.SmallStringSet
 	live.Reset(liveKeys)
-	prune(live.Contains)
-	live.Reset(nil)
+	for k := range entries {
+		if !live.Contains(k) {
+			delete(entries, k)
+		}
+	}
 }
 
 // FileTreeRef captures the comparable file-source reference identity for one
@@ -271,7 +269,7 @@ type FileTreeSig struct {
 
 // FileTreeView supplies zero-copy read access to caller-owned tree nodes
 // for MatchFileTreeSig and BuildFileTreeSigInto. RootAt and ChildAt must return
-// untyped nil for nil nodes so cycle detection and nil skipping work uniformly.
+// untyped nil for nil nodes and stable, comparable identities otherwise.
 type FileTreeView interface {
 	RootCount() int
 	RootAt(i int) any
@@ -282,8 +280,8 @@ type FileTreeView interface {
 
 // MatchFileTreeSig checks whether view matches prev in deduplicated preorder
 // (including effective parent indices for cycle/restructuring detection) and
-// returns the unique changed-file count. In steady state with a reusable
-// visited map it allocates zero heap memory.
+// returns the unique changed-file count only when matched is true.
+// Steady-state checks with a reusable visited map allocate no heap memory.
 func MatchFileTreeSig(
 	view FileTreeView,
 	prev []FileTreeSig,

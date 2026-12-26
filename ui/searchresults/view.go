@@ -9,6 +9,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -36,6 +37,7 @@ type Options struct {
 	// value uses theme.DefaultTintPercent.
 	IconTint theme.Tint
 	// OnSearch runs after Begin when the user submits or retries a query.
+	// Pass this request directly to Apply without calling Begin again.
 	OnSearch func(Request)
 	// SearchDisabled disables submitting or retrying searches while keeping results readable.
 	SearchDisabled prop.Bool
@@ -67,7 +69,7 @@ type panelView struct {
 	selSerial                     ui.Reader[uint64]
 	selDoc                        ui.Reader[*Document]
 	preview                       *ui.Signal[bool]
-	hidden, visible               ui.Reader[bool]
+	gate                          *overlay.AvailabilityGate
 	effDis                        ui.Reader[bool]
 	disProbe                      ui.Element
 	disFlips                      uint64
@@ -149,7 +151,6 @@ func Panel(st *State, o Options) ui.Element {
 		options:  o,
 		readGeo:  readGeo,
 		preview:  ui.NewSignal(false),
-		hidden:   c.WindowHidden(),
 		readers:  make(map[*Document]ui.Element),
 		text:     func(key string) string { return i18n.TextFor(locale.Get(), "searchResults"+key, nil) },
 		root:     root,
@@ -186,7 +187,7 @@ func Panel(st *State, o Options) ui.Element {
 		s.BorderColor(func() s.Color { return v.tokens.Get().Border.Quiet }),
 		paintutil.PanelRadius(v.tokens),
 	)
-	v.visible = root.InView(ui.InViewOptions{})
+	v.gate = overlay.TrackAvailability(root, v.effDis, nil)
 	root.Children(func() {
 		v.searchBar()
 		v.watchNavigation()
@@ -218,7 +219,7 @@ func Panel(st *State, o Options) ui.Element {
 			).Hidden(func() bool { return v.reading() })
 			FadePreview(left, func() uint64 {
 				batch := v.batch.Get()
-				if v.reading() || st.searchID == nil || !v.visible.Get() || v.hidden.Get() {
+				if v.reading() || st.searchID == nil || !v.gate.Get().CanAnimate() {
 					return 0
 				}
 				return batch
@@ -239,6 +240,8 @@ func (v *panelView) status() string {
 	st := v.state
 	st.track()
 	switch {
+	case st.searchID == nil:
+		return v.text("Ready")
 	case st.Query() != st.ran:
 		return fmt.Sprintf(v.text("Edited"), st.ran)
 	case st.failure != "":
@@ -283,8 +286,10 @@ func (v *panelView) hints() {
 		s.Padding(0, 12), s.GapX(14), s.GapY(4), s.Align(s.Center), s.AlignContent(s.Center), s.Wrap(true),
 		s.Background(func() s.Color { return v.listBackground() }), s.BorderWidth(1, 0, 0, 0), s.BorderColor(func() s.Color { return v.divider() }), s.Overflow(s.Clip),
 	).Children(func() {
-		ui.Show(func() bool { return !v.hasHit() && !v.searchDisabled() }, func() { v.hint("Search", "Enter") })
-		ui.Show(func() bool { return v.hasHit() }, func() {
+		query := v.state.input.Focused
+		ui.Show(func() bool { return (query() || !v.hasHit()) && !v.searchDisabled() }, func() { v.hint("Search", "Enter") })
+		ui.Show(func() bool { return query() && v.hasHit() }, func() { v.hint("HintResults", "↓") })
+		ui.Show(func() bool { return !query() && v.hasHit() }, func() {
 			reader := func() bool { return v.reading() || v.right.FocusWithin() }
 			ui.Show(reader, func() { v.hint("HintBack", "Esc") })
 			ui.Show(func() bool { return !reader() }, func() {
@@ -318,11 +323,8 @@ func FadePreview(e ui.Element, reveal func() uint64) {
 }
 
 func mountFadePreview(e ui.Element, opacity *ui.Animated, reveal func() uint64) {
-	c := ui.Current()
 	reduced := motion.Reduced()
-	winHidden := c.WindowHidden()
-	winActive := c.WindowActive()
-	inView := e.InView(ui.InViewOptions{})
+	gate := overlay.TrackAvailability(e, readers.FlagOf(nil), nil)
 	e.Style(ui.LiveOpacity(opacity))
 	type fadeSnap struct {
 		serial uint64
@@ -336,7 +338,7 @@ func mountFadePreview(e ui.Element, opacity *ui.Animated, reveal func() uint64) 
 		}
 		return fadeSnap{
 			serial: serial,
-			stop:   reduced.Get() || winHidden.Get() || !winActive.Get() || !inView.Get(),
+			stop:   reduced.Get() || !gate.Get().CanAnimate(),
 		}
 	}, func(nextRaw, _ any) {
 		next := nextRaw.(fadeSnap)

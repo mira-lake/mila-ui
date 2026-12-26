@@ -520,3 +520,77 @@ func TestReplacementUnderSameAutomationKeys(t *testing.T) {
 		t.Fatalf("stale hit or preview after replacement: mounts=%d text=%v", len(mounted), tt.Texts())
 	}
 }
+
+func TestWideningWithMissingReader(t *testing.T) {
+	var st searchresults.State
+	rows := hits(t, searchresults.NewDocument("a", "1", "", "", "hit hit"), "hit")
+	st.Apply(st.Begin("hit"), searchresults.Batch{Results: rows})
+	h := testkit.New(t, func() {
+		searchresults.Panel(&st, searchresults.Options{
+			Preview: func(searchresults.Preview) ui.Element { return ui.Element{} },
+		})
+	}, testkit.WithSize(430, 520), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	st.FocusQuery()
+	h.Key(0, ui.KeyDown)
+	h.Key(0, ui.KeyEnter)
+	if !h.Focused("← Search results") {
+		t.Fatal("back not focused")
+	}
+	h.Resize(900, 520)
+	h.Frame()
+	if !h.Focused("Text matches") {
+		t.Fatal("widening lost list focus without a reader")
+	}
+}
+
+func TestRevealWaitsForAvailablePanel(t *testing.T) {
+	for _, mode := range []string{"hidden", "disabled", "offscreen"} {
+		t.Run(mode, func(t *testing.T) {
+			var st searchresults.State
+			rows := hits(t, searchresults.NewDocument("a", "1", "", "", "hit hit"), "hit")
+			st.Apply(st.Begin("hit"), searchresults.Batch{Results: rows})
+			blocked := ui.NewSignal(true)
+			reveals := 0
+			h := testkit.New(t, func() {
+				panel := searchresults.Panel(&st, searchresults.Options{
+					Preview: func(p searchresults.Preview) ui.Element {
+						p.OnReveal(func(r searchresults.Result) { reveals++ })
+						return ui.Box().TabStop(true)
+					},
+				})
+				switch mode {
+				case "hidden":
+					panel.Hidden(blocked)
+				case "disabled":
+					panel.Disabled(blocked)
+				case "offscreen":
+					panel.Style(s.Position(s.Absolute), s.Width(860), s.Top(func() float32 {
+						if blocked.Get() {
+							return 600
+						}
+						return 0
+					}))
+				}
+			}, testkit.WithSize(900, 520), testkit.WithReduceMotion(true))
+			h.Frame()
+			if reveals != 0 {
+				t.Errorf("revealed %d times before availability", reveals)
+			}
+			blocked.Set(false)
+			h.Frame()
+			h.Frame()
+			if reveals != 1 {
+				t.Fatalf("reveals after becoming available = %d, want 1", reveals)
+			}
+			blocked.Set(true)
+			h.Frame()
+			blocked.Set(false)
+			h.Frame()
+			h.Frame()
+			if reveals != 1 {
+				t.Error("same selection was revealed again")
+			}
+		})
+	}
+}

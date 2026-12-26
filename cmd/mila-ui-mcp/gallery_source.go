@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"go/ast"
 	"go/token"
+	"iter"
 	"maps"
 	"slices"
 	"strconv"
@@ -17,6 +18,7 @@ import (
 type gallerySource struct {
 	fset        *token.FileSet
 	globals     map[string]ast.Expr
+	ordinals    map[string]int
 	funcs       map[string]*ast.FuncDecl
 	zh          map[string]string
 	en          map[string]string
@@ -36,10 +38,11 @@ func (in catalogInputs) parseGallery(packages publicPackages) (*gallerySource, e
 		return nil, err
 	}
 	g := &gallerySource{
-		fset:    fset,
-		globals: map[string]ast.Expr{},
-		funcs:   map[string]*ast.FuncDecl{},
-		imports: map[string]map[string]string{},
+		fset:     fset,
+		globals:  map[string]ast.Expr{},
+		ordinals: map[string]int{},
+		funcs:    map[string]*ast.FuncDecl{},
+		imports:  map[string]map[string]string{},
 	}
 	if g.zh, err = decodeMessages(in.zh, "zh-Hans"); err != nil {
 		return nil, err
@@ -56,11 +59,12 @@ func (in catalogInputs) parseGallery(packages publicPackages) (*gallerySource, e
 					g.funcs[node.Name.Name] = node
 				}
 			case *ast.GenDecl:
-				for _, spec := range node.Specs {
-					if value, ok := spec.(*ast.ValueSpec); ok {
-						for i, init := range value.Values {
-							if i < len(value.Names) {
-								g.globals[value.Names[i].Name] = init
+				for ordinal, spec := range valueSpecs(node) {
+					for i, name := range spec.Names {
+						if i < len(spec.Values) {
+							g.globals[name.Name] = spec.Values[i]
+							if node.Tok == token.CONST {
+								g.ordinals[name.Name] = ordinal
 							}
 						}
 					}
@@ -87,6 +91,34 @@ func (in catalogInputs) parseGallery(packages publicPackages) (*gallerySource, e
 		}
 	}
 	return g, nil
+}
+
+// In a const group, omitted initializers repeat at the new iota position.
+func valueSpecs(decl *ast.GenDecl) iter.Seq2[int, ast.ValueSpec] {
+	return func(yield func(int, ast.ValueSpec) bool) {
+		var previous []ast.Expr
+		for i, raw := range decl.Specs {
+			spec, ok := raw.(*ast.ValueSpec)
+			if !ok {
+				continue
+			}
+			v := *spec
+			if decl.Tok == token.CONST && len(v.Values) == 0 {
+				v.Values = previous
+			}
+			previous = v.Values
+			if !yield(i, v) {
+				return
+			}
+		}
+	}
+}
+
+func copyValue(v any) any {
+	if row, ok := v.(bindings); ok {
+		return maps.Clone(row)
+	}
+	return v
 }
 
 // purposes follows the Gallery's explicit, derived, then alternative key order.
@@ -151,7 +183,11 @@ func (g *gallerySource) eval(node ast.Expr, scope evalScope, depth int) any {
 		case "false":
 			return false
 		}
-		return g.eval(g.globals[node.Name], nil, depth+1)
+		var global evalScope
+		if i, ok := g.ordinals[node.Name]; ok {
+			global = evalScope{"iota": new(any(i))}
+		}
+		return g.eval(g.globals[node.Name], global, depth+1)
 	case *ast.ParenExpr:
 		return eval(node.X)
 	case *ast.UnaryExpr:
@@ -172,7 +208,7 @@ func (g *gallerySource) eval(node ast.Expr, scope evalScope, depth int) any {
 		}
 		return dataBinary(node.Op, x, eval(node.Y))
 	case *ast.IndexExpr:
-		if values, ok := eval(node.X).([]any); ok {
+		if values, ok := dataSlice(eval(node.X)); ok {
 			if i, ok := eval(node.Index).(int); ok && i >= 0 && i < len(values) {
 				return values[i]
 			}
@@ -199,6 +235,16 @@ func (g *gallerySource) eval(node ast.Expr, scope evalScope, depth int) any {
 		for i, arg := range node.Args {
 			args[i] = eval(arg)
 		}
+		if name == "append" && node.Ellipsis.IsValid() {
+			if len(args) != 2 {
+				return nil
+			}
+			extra, ok := dataSlice(args[1])
+			if !ok {
+				return nil
+			}
+			args = append(args[:1], extra...)
+		}
 		return g.call(name, args, depth+1)
 	case *ast.CompositeLit:
 		switch t := node.Type.(type) {
@@ -215,6 +261,20 @@ func (g *gallerySource) eval(node ast.Expr, scope evalScope, depth int) any {
 		}
 	}
 	return nil
+}
+
+func dataSlice(v any) ([]any, bool) {
+	switch x := v.(type) {
+	case []any:
+		return x, true
+	case []string:
+		values := make([]any, len(x))
+		for i, s := range x {
+			values[i] = s
+		}
+		return values, true
+	}
+	return nil, false
 }
 
 func dataBinary(op token.Token, x, y any) any {
@@ -295,13 +355,13 @@ func (g *gallerySource) call(name string, args []any, depth int) any {
 	switch name {
 	case "append":
 		if len(args) != 0 {
-			if values, ok := args[0].([]any); ok {
+			if values, ok := dataSlice(args[0]); ok {
 				return slices.Concat(values, args[1:])
 			}
 		}
 	case "len":
 		if len(args) == 1 {
-			if values, ok := args[0].([]any); ok {
+			if values, ok := dataSlice(args[0]); ok {
 				return len(values)
 			}
 		}
@@ -339,7 +399,7 @@ func (g *gallerySource) call(name string, args []any, depth int) any {
 		for _, field := range fn.Type.Params.List {
 			for _, param := range field.Names {
 				if i < len(args) {
-					scope[param.Name] = new(args[i])
+					scope[param.Name] = new(copyValue(args[i]))
 				}
 				i++
 			}
@@ -355,18 +415,39 @@ func isDataFunction(fn *ast.FuncDecl) bool {
 		return false
 	}
 	result, ok := fn.Type.Results.List[0].Type.(*ast.Ident)
-	return ok && (result.Name == "string" || result.Name == "CatalogEntry")
+	return ok && (result.Name == "int" || result.Name == "string" || result.Name == "CatalogEntry")
 }
 
 func (g *gallerySource) evalBlock(stmts []ast.Stmt, scope evalScope, depth int) (any, bool) {
 	eval := func(expr ast.Expr) any { return g.eval(expr, scope, depth+1) }
 	for _, node := range stmts {
 		switch node := node.(type) {
+		case *ast.DeclStmt:
+			decl, ok := node.Decl.(*ast.GenDecl)
+			if !ok {
+				continue
+			}
+			for ordinal, spec := range valueSpecs(decl) {
+				local := scope
+				if decl.Tok == token.CONST {
+					local = maps.Clone(scope)
+					local["iota"] = new(any(ordinal))
+				}
+				values := make([]any, len(spec.Names))
+				for i, expr := range spec.Values {
+					if i < len(values) {
+						values[i] = copyValue(g.eval(expr, local, depth+1))
+					}
+				}
+				for i, name := range spec.Names {
+					scope[name.Name] = &values[i]
+				}
+			}
 		case *ast.AssignStmt:
 			if len(node.Lhs) == len(node.Rhs) && (node.Tok == token.DEFINE || node.Tok == token.ASSIGN) {
 				values := make([]any, len(node.Rhs))
 				for i, expr := range node.Rhs {
-					values[i] = eval(expr)
+					values[i] = copyValue(eval(expr))
 				}
 				for i, expr := range node.Lhs {
 					switch expr := expr.(type) {
@@ -395,7 +476,7 @@ func (g *gallerySource) evalBlock(stmts []ast.Stmt, scope evalScope, depth int) 
 			}
 			condition, ok := g.eval(node.Cond, local, depth+1).(bool)
 			if !ok {
-				continue
+				return nil, true
 			}
 			if condition {
 				if value, returned := g.evalBlock(node.Body.List, local, depth); returned {
@@ -419,17 +500,25 @@ func (g *gallerySource) evalBlock(stmts []ast.Stmt, scope evalScope, depth int) 
 			if node.Tag == nil {
 				tag = true
 			}
+			if tag == nil {
+				return nil, true
+			}
 			var body []ast.Stmt
+		cases:
 			for _, item := range node.Body.List {
 				clause := item.(*ast.CaseClause)
 				if clause.List == nil {
 					body = clause.Body
 				}
-				if slices.ContainsFunc(clause.List, func(expr ast.Expr) bool {
-					return dataBinary(token.EQL, tag, g.eval(expr, local, depth+1)) == true
-				}) {
-					body = clause.Body
-					break
+				for _, expr := range clause.List {
+					equal, ok := dataBinary(token.EQL, tag, g.eval(expr, local, depth+1)).(bool)
+					if !ok {
+						return nil, true
+					}
+					if equal {
+						body = clause.Body
+						break cases
+					}
 				}
 			}
 			if value, returned := g.evalBlock(body, local, depth); returned {

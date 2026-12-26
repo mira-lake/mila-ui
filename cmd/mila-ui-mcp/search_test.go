@@ -165,3 +165,29 @@ func TestSearchWholePhraseOutranksCompound(t *testing.T) {
 		t.Errorf("unexpected phrase ranking %v", hits)
 	}
 }
+
+func TestSearchExampleIdentifiers(t *testing.T) {
+	packages := publicPackages{byPath: map[string]publicPackage{"ui/sample": {doc: "Sample", symbols: map[string]string{"layout": "Layout"}}}}
+	var forms []form
+	for i, code := range []string{`other.TextLayout() // Layout`, `print("Layout")`, `sample.Options{Layout: true}`} {
+		f := form{Code: []string{"Long", "Text", "Exact"}[i], Topic: "sample"}
+		f.readUsage(nil, nil, packages, galleryExamples{forms: map[string][]string{f.Code: {code}}})
+		forms = append(forms, f)
+	}
+	c := componentCatalog{modules: []catalogModule{{forms: forms}}, packages: packages}
+	hits := c.search(searchArguments{Query: "layout", Limit: 3})
+	if len(hits) != 3 || hits[0].Code != "Exact" {
+		t.Errorf("wrong symbol ranking: %v", hits)
+	}
+}
+
+func TestSearchRepeatedTermWeight(t *testing.T) {
+	c := componentCatalog{modules: []catalogModule{{forms: []form{
+		{Code: "First", searchCols: []string{"blue", "green"}},
+		{Code: "Second", searchCols: []string{"green", "blue"}},
+	}}}}
+	hits := c.search(searchArguments{Query: "green blue green", Limit: 1})
+	if len(hits) != 1 || hits[0].Code != "Second" {
+		t.Errorf("wrong weighted order: %v", hits)
+	}
+}

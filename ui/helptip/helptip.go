@@ -2,6 +2,7 @@ package helptip
 
 import (
 	"slices"
+	"strings"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -32,6 +33,24 @@ var disabledLayoutStyle = s.Of(
 	s.Size(0),
 	s.Disabled(s.Width(1)),
 )
+
+func fallbackLabel(c *ui.Context, text prop.Text, key string) prop.Text {
+	if text == nil {
+		return i18n.Live(c, key)
+	}
+	return func() string {
+		if v := text(); strings.TrimSpace(v) != "" {
+			return v
+		}
+		return i18n.TextFor(i18n.ResolveLocaleIn(c), key, nil)
+	}
+}
+
+type bodyHooks struct {
+	beginClose func() func()
+	sessionGen func() uint64
+	available  func(commit bool) bool
+}
 
 type bodyConfig struct {
 	readOnlyHover bool
@@ -97,17 +116,7 @@ func HelpTip(o Options) ui.Element {
 	} else {
 		defaultLabelKey = "helpTipHelpLabel"
 	}
-	var btnLabel prop.Text
-	if o.Label != nil {
-		btnLabel = func() string {
-			if l := o.Label(); l != "" {
-				return l
-			}
-			return i18n.TextFor(i18n.ResolveLocaleIn(c), defaultLabelKey, nil)
-		}
-	} else {
-		btnLabel = i18n.Live(c, defaultLabelKey)
-	}
+	btnLabel := fallbackLabel(c, o.Label, defaultLabelKey)
 
 	buildTrigger := func(popOpen *ui.Signal[bool]) ui.Element {
 		btn := button.Button("", button.Options{
@@ -250,7 +259,7 @@ func HelpTip(o Options) ui.Element {
 					}
 				},
 			}, func() {
-				renderCardBody(bodyCfg, nil, nil, nil, tokens)
+				renderCardBody(bodyCfg, bodyHooks{}, nil, tokens)
 			})
 		})
 		return host
@@ -258,18 +267,16 @@ func HelpTip(o Options) ui.Element {
 
 	// TriggerClick mode.
 	hostDisabled := paintutil.EffectiveDisabled(host)
+	avail := overlay.TrackAvailability(host, hostDisabled, nil)
 	activeSig := o.Open
 	if activeSig == nil {
 		activeSig = ui.NewSignal(false)
 	}
 	popOpen := ui.NewSignal(false)
-	winHidden := c.WindowHidden()
-	hostInView := host.InView(ui.InViewOptions{})
 
 	var (
 		reportedOpen bool
 		openGen      uint64 = 1
-		seenInView   bool
 		sessionInit  bool
 	)
 
@@ -297,7 +304,7 @@ func HelpTip(o Options) ui.Element {
 		if !alive {
 			return
 		}
-		actual := activeSig.Peek() && !isHostDisabledSync() && !winHidden.Peek()
+		actual := activeSig.Peek() && !isHostDisabledSync() && !avail.Peek().Hidden
 		if popOpen.Peek() != actual {
 			popOpen.Set(actual)
 		}
@@ -315,17 +322,18 @@ func HelpTip(o Options) ui.Element {
 	}
 
 	readers.WatchInt(func() int {
+		a := avail.Get()
 		bits := 0
 		if activeSig.Get() {
 			bits |= 1 << 0
 		}
-		if hostDisabled.Get() {
+		if a.Disabled {
 			bits |= 1 << 1
 		}
-		if winHidden.Get() {
+		if a.Hidden {
 			bits |= 1 << 2
 		}
-		if hostInView.Get() {
+		if !a.BeforeLayout && !a.InView {
 			bits |= 1 << 3
 		}
 		return bits
@@ -337,11 +345,8 @@ func HelpTip(o Options) ui.Element {
 		probeDis := next&(1<<1) != 0
 		prevProbeDis := prev&(1<<1) != 0
 		hid := next&(1<<2) != 0
-		iv := next&(1<<3) != 0
+		leftView := next&(1<<3) != 0
 
-		if iv {
-			seenInView = true
-		}
 		if curOpen && !reportedOpen {
 			openGen++
 		}
@@ -350,7 +355,6 @@ func HelpTip(o Options) ui.Element {
 
 		freshAncestorDisable := sessionInit && probeDis && !prevProbeDis
 		sessionInit = true
-		leftView := seenInView && !iv
 		if (hid || freshAncestorDisable || leftView) && curOpen {
 			emitOpen(false)
 			return
@@ -390,51 +394,56 @@ func HelpTip(o Options) ui.Element {
 
 	host.Children(func() {
 		btn := buildTrigger(popOpen)
-		mount.BindGuardedClick(btn, func() bool {
-			return alive && !isHostDisabledSync()
+		mount.BindAvailableClick(btn, func() bool {
+			if !alive || !host.Valid() || !btn.Valid() {
+				return true
+			}
+			if !avail.Get().CanAct() {
+				return true
+			}
+			return isHostDisabledSync()
 		}, func() {
 			emitOpen(!activeSig.Peek())
 		})
 
-		winSize := c.Size()
-		anchorLayout := overlay.WatchAnchorLayoutWith(ui.NewSignal(btn), hostDisabled)
-
-		checkAvailable := func() bool {
-			if !alive || !host.Valid() || !btn.Valid() || winHidden.Peek() || (seenInView && !hostInView.Peek()) {
+		checkAvailable := func(commit bool) bool {
+			if !alive || !host.Valid() || !btn.Valid() || !avail.Peek().CanAct() {
 				return false
 			}
 			if isHostDisabledSync() {
-				emitOpen(false)
+				if commit {
+					emitOpen(false)
+				}
 				return false
 			}
 			return true
 		}
 
-		contentMaxHMemo := ui.NewMemo(func() float32 {
-			sz := winSize.Get()
-			r := anchorLayout.Bounds().Get()
-			if r.W == 0 && r.H == 0 && btn.Valid() {
-				r = btn.Bounds()
-			}
-			clampedW := wantW
-			if sz.Width > 0 {
-				clampedW = min(clampedW, max(minBubbleWidth, sz.Width-24))
-			}
-			return popoverContentMaxHeight(sz.Width, sz.Height, r, o.Placement, clampedW, clickMaxH)
-		})
-
-		var dlgLabel prop.Text
-		if o.Title != nil {
-			dlgLabel = func() string {
-				if t := o.Title(); t != "" {
-					return t
+		var contentMaxHMemo ui.Reader[float32]
+		if actionHasLabel(footer) {
+			winSize := c.Size()
+			anchorLayout := overlay.WatchAnchorLayoutWith(ui.NewSignal(btn), hostDisabled)
+			contentMaxHMemo = ui.NewMemo(func() float32 {
+				sz := winSize.Get()
+				r := anchorLayout.Bounds().Get()
+				if r.W == 0 && r.H == 0 && btn.Valid() {
+					r = btn.Bounds()
 				}
-				return i18n.TextFor(i18n.ResolveLocaleIn(c), "helpTipDialogLabel", nil)
-			}
-		} else {
-			dlgLabel = i18n.Live(c, "helpTipDialogLabel")
+				clampedW := wantW
+				if sz.Width > 0 {
+					clampedW = min(clampedW, max(minBubbleWidth, sz.Width-24))
+				}
+				return popoverContentMaxHeight(sz.Width, sz.Height, r, o.Placement, clampedW, clickMaxH)
+			})
 		}
 
+		dlgLabel := fallbackLabel(c, o.Title, "helpTipDialogLabel")
+
+		hooks := bodyHooks{
+			beginClose: beginClose,
+			sessionGen: func() uint64 { return openGen },
+			available:  checkAvailable,
+		}
 		popOpts := surface.PopoverOptions{
 			Placement: o.Placement,
 			Width:     wantW,
@@ -452,7 +461,7 @@ func HelpTip(o Options) ui.Element {
 			},
 		}
 		surface.PopoverWith(btn, popOpen, popOpts, func() {
-			renderCardBody(bodyCfg, beginClose, checkAvailable, contentMaxHMemo, tokens)
+			renderCardBody(bodyCfg, hooks, contentMaxHMemo, tokens)
 		})
 	})
 

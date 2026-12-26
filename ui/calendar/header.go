@@ -318,7 +318,7 @@ func buildCalendarCurrentAction(
 		key      string
 		disabled bool
 	}
-	specMemo := ui.NewMemo(func() currentSpec {
+	specMemo := readers.MemoFunc(func() currentSpec {
 		sn := calMemo.Get()
 		g := sn.grid
 		if g == nil || g.state == nil {
@@ -336,7 +336,7 @@ func buildCalendarCurrentAction(
 			sn.readOnly,
 		)
 		return currentSpec{key: k, disabled: dis}
-	})
+	}, func(a, b currentSpec) bool { return a == b })
 
 	action := button.Button(
 		func() string { return calendarTextFor(ctx.Value(), specMemo.Get().key) },

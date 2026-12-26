@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -93,7 +94,7 @@ func swatchesStrip(
 			row = ui.Element{}
 		})
 
-		ui.Watch(func() [2]uint64 {
+		readers.WatchFunc(func() [2]uint64 {
 			return [2]uint64{
 				store.entriesMemo.Get().rev,
 				uint64(dirReader.Get()),
@@ -110,7 +111,7 @@ func swatchesStrip(
 					}
 				})
 			}
-		})
+		}, func(a, b [2]uint64) bool { return a == b })
 
 		ui.AfterFrame(func() {
 			if !alive || !store.row.Valid() {
@@ -156,9 +157,9 @@ func swatchesStrip(
 					hexNameFn func() string
 				)
 				if key.id.themed {
-					resolvedMemo := ui.NewMemo(func() colorcore.RGBA8 {
+					resolvedMemo := readers.MemoFunc(func() colorcore.RGBA8 {
 						return toCoreRGBAResolved(nativeTheme(tokens.Get()), key.id.raw)
-					})
+					}, func(a, b colorcore.RGBA8) bool { return a == b })
 					readRGBA = resolvedMemo.Get
 					hexNameFn = func() string {
 						return colorcore.FormatRGBA8(resolvedMemo.Get(), colorcore.FormatHex)
@@ -211,7 +212,7 @@ func swatchesStrip(
 				inView := btn.InView(ui.InViewOptions{})
 				scaleAnim := ui.NewAnimated(1, swatchHoverAnimSpec)
 
-				ui.Watch(func() [4]bool {
+				readers.WatchFunc(func() [4]bool {
 					canAnim := !reduced.Get() && !winHidden.Get() && winActive.Get() && inView.Get() && !readDisabled()
 					return [4]bool{hoveredSig.Get(), pressedSig.Get(), editableFn(), canAnim}
 				}, func(next, _ [4]bool) {
@@ -228,7 +229,7 @@ func swatchesStrip(
 						return
 					}
 					scaleAnim.Set(target)
-				})
+				}, func(a, b [4]bool) bool { return a == b })
 
 				btn.Style(
 					s.Width(swatchSize),
@@ -286,7 +287,7 @@ func swatchesStrip(
 					bindSwatchContextMenu(c, btn, key, tokens, dirReader, readSwatches, canMutateFn, canEdit, earlier, later, remove, onMenuState)
 				}
 
-				ui.Watch(func() [3]uint64 {
+				readers.WatchFunc(func() [3]uint64 {
 					var flags uint64
 					if selectedMemo.Get() {
 						flags |= 1
@@ -304,7 +305,7 @@ func swatchesStrip(
 					if btn.Valid() {
 						btn.Repaint()
 					}
-				})
+				}, func(a, b [3]uint64) bool { return a == b })
 
 				btn.Draw(func(p *ui.Painter, r ui.Rect) {
 					tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())

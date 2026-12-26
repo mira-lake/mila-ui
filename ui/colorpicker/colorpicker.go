@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -152,7 +153,7 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 			s.NoShrink(true),
 			paintutil.ControlRadius(tokens),
 		).AccessHidden(true)
-		ui.Watch(func() [2]uint64 {
+		readers.WatchFunc(func() [2]uint64 {
 			tok := tokens.Get()
 			return [2]uint64{
 				tokenStamp.Get(),
@@ -162,7 +163,7 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 			if well.Valid() {
 				well.Repaint()
 			}
-		})
+		}, func(a, b [2]uint64) bool { return a == b })
 		well.Draw(func(p *ui.Painter, r ui.Rect) {
 			tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
 			paintColorWell(p, r, tok.Radius.Control, colSig.Peek(), isDarkCanvas(tok), tok.Border.Subtle)
@@ -222,7 +223,7 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 	const anchorGap float32 = 6
 	const idealPanelH float32 = 376
 
-	geomMemo := ui.NewMemo(func() panelGeom {
+	geomMemo := readers.MemoFunc(func() panelGeom {
 		sz := winSize.Get()
 		w, h := sz.Width, sz.Height
 		pw := min(float32(292), max(float32(216), w-2*edgeMargin))
@@ -241,7 +242,7 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 			}
 		}
 		return panelGeom{width: pw, maxHeight: maxH}
-	})
+	}, func(a, b panelGeom) bool { return a == b })
 
 	ctrl := &pickerLifecycle{
 		c:            c,
@@ -297,7 +298,7 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 	})
 
 	// Tear down the exiting overlay once an ordinary exit animation finishes.
-	ui.Watch(func() [3]bool {
+	readers.WatchFunc(func() [3]bool {
 		ex := exiting.Get()
 		if !ex {
 			return [3]bool{}
@@ -314,7 +315,7 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 		if next[1] || !next[2] {
 			ctrl.abortMotion()
 		}
-	})
+	}, func(a, b [3]bool) bool { return a == b })
 
 	mount.BindRootGuardedClick(trigger, func() bool {
 		return ctrl.alive && hasColor && !ctrl.isDisabledNow() && !winHidden.Peek() && !ctrl.offscreenNow()
@@ -330,7 +331,7 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 	prevInView := false
 	prevLaidOut := false
 	prevOffscreenCheck := uint64(0)
-	ui.Watch(func() pickerSyncSnap {
+	readers.WatchFunc(func() pickerSyncSnap {
 		tok := tokens.Get()
 		col := colSig.Get()
 		return pickerSyncSnap{
@@ -408,7 +409,7 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 		if ctrl.reportedOpen || popOpen.Peek() {
 			ctrl.closePicker(false, false, false)
 		}
-	})
+	}, func(a, b pickerSyncSnap) bool { return a == b })
 
 	// Open state uses MyGo's anchored ui.AttachTo layer for native panel hit
 	// blocking, anchored bidirectional Tab order, auto-flip placement, and

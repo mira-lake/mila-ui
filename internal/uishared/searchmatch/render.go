@@ -20,9 +20,10 @@ const (
 )
 
 // Options configures inline search-match text rendering. Zero values inherit
-// semantic theme defaults (tok.Typography.Label, s.Regular, ModeTokens,
+// semantic theme defaults (tok.Typography.Label, s.Regular,
 // single-line ellipsis).
 type Options struct {
+	// Deprecated: Compile determines the match mode. This field has no effect.
 	Mode            MatchMode
 	Font            string
 	Size            float32
