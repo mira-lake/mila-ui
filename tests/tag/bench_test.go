@@ -2,6 +2,7 @@ package tag_test
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 
 	s "github.com/egoist/mygo/style"
@@ -42,4 +43,35 @@ func BenchmarkOutlineTagsFrame(b *testing.B) {
 			tt.Frame()
 		}
 	})
+}
+
+func BenchmarkAnimatedTagsSingleTransfer(b *testing.B) {
+	for _, n := range []int{100, 1000} {
+		b.Run(fmt.Sprintf("%d", n), func(b *testing.B) {
+			items := make([]tag.AnimatedItem, n)
+			for i := range n {
+				items[i] = tag.AnimatedItem{
+					ID:    fmt.Sprintf("item-%04d", i),
+					Label: fmt.Sprintf("Item %04d", i),
+				}
+			}
+			selected := ui.NewSignalFunc([]string{"item-0000"}, slices.Equal)
+			tt := testkit.New(b, func() {
+				tag.AnimatedTags(selected, items, tag.AnimatedTagsOptions{})
+			}, testkit.WithSize(720, 480), testkit.WithReduceMotion(true))
+			tt.Frame()
+			b.ReportAllocs()
+			b.ResetTimer()
+			toggle := false
+			for b.Loop() {
+				toggle = !toggle
+				if toggle {
+					selected.Set([]string{"item-0000", "item-0001"})
+				} else {
+					selected.Set([]string{"item-0000"})
+				}
+				tt.Frame()
+			}
+		})
+	}
 }

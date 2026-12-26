@@ -2,9 +2,12 @@ package taginput_test
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/taginput"
 )
 
@@ -121,5 +124,135 @@ func TestChipPressLosingFocusCancelsRemoval(t *testing.T) {
 			f.Key(0, ui.KeyDelete)
 			f.check(t, "", 1)
 		})
+	}
+}
+
+func TestChipCommaInputFollowsDynamicSuggestionsOnNewDraft(t *testing.T) {
+	t.Run("enables_completion_on_nonempty_draft", func(t *testing.T) {
+		state := taginput.NewState("")
+		values := ui.NewSignalFunc([]string{"alpha"}, slices.Equal)
+		changes := 0
+		h := testkit.New(t, func() {
+			taginput.Input(state, values, taginput.Options{
+				Label: prop.Str("Tags"),
+				Comma: true,
+				Suggestions: func() []string {
+					if state.Draft.Get() == "" {
+						return nil
+					}
+					return []string{}
+				},
+				OnChange: func([]string) { changes++ },
+			})
+		}, testkit.WithSize(420, 240), testkit.WithReduceMotion(true))
+		h.SetLocale("en")
+		h.MustClick("Tags")
+
+		// Control: typing "x," directly in the editor keeps the draft.
+		h.Type("x,")
+		if state.Draft.Peek() != "x," || changes != 0 || !slices.Equal(values.Peek(), []string{"alpha"}) {
+			t.Fatalf("editor control: draft=%q changes=%d values=%v", state.Draft.Peek(), changes, values.Peek())
+		}
+
+		// Reset draft, focus alpha chip, and type "x,".
+		state.Draft.Set("")
+		h.Frame()
+		h.Key(0, ui.KeyBackspace)
+		if !h.Focused("Remove alpha") {
+			t.Fatal("expected alpha chip focused")
+		}
+		h.Type("x,")
+		if state.Draft.Peek() != "x," || changes != 0 || !slices.Equal(values.Peek(), []string{"alpha"}) {
+			t.Fatalf("chip typing bypassed dynamic completion: draft=%q changes=%d values=%v", state.Draft.Peek(), changes, values.Peek())
+		}
+		if !h.Focused("Tags") {
+			t.Fatal("expected focus returned to editor")
+		}
+		h.Command("undo")
+		if state.Draft.Peek() != "" {
+			t.Fatalf("undo after chip typing = %q, want empty", state.Draft.Peek())
+		}
+
+		// Paste from focused chip follows the same path.
+		h.Key(0, ui.KeyBackspace)
+		if !h.Focused("Remove alpha") {
+			t.Fatal("expected alpha chip focused for paste")
+		}
+		h.SetClipboard("y,")
+		if !h.Command("paste") {
+			t.Fatal("chip paste command failed")
+		}
+		if state.Draft.Peek() != "y," || changes != 0 || !slices.Equal(values.Peek(), []string{"alpha"}) {
+			t.Fatalf("chip paste bypassed dynamic completion: draft=%q changes=%d values=%v", state.Draft.Peek(), changes, values.Peek())
+		}
+	})
+
+	t.Run("disables_completion_on_nonempty_draft_and_preserves_ime_guard", func(t *testing.T) {
+		state := taginput.NewState("")
+		values := ui.NewSignalFunc([]string{"alpha"}, slices.Equal)
+		changes := 0
+		h := testkit.New(t, func() {
+			taginput.Input(state, values, taginput.Options{
+				Label: prop.Str("Tags"),
+				Comma: true,
+				Suggestions: func() []string {
+					if state.Draft.Get() == "" {
+						return []string{"beta"}
+					}
+					return nil
+				},
+				OnChange: func([]string) { changes++ },
+			})
+		}, testkit.WithSize(420, 240), testkit.WithReduceMotion(true))
+		h.SetLocale("en")
+		h.MustClick("Tags")
+
+		// IME commit with trailing comma from chip must still suppress comma split.
+		h.Key(0, ui.KeyBackspace)
+		if !h.Focused("Remove alpha") {
+			t.Fatal("expected alpha chip focused")
+		}
+		h.Compose("bei", 3)
+		h.Type("北,")
+		if state.Draft.Peek() != "北," || changes != 0 || !slices.Equal(values.Peek(), []string{"alpha"}) {
+			t.Fatalf("IME commit from chip split on comma: draft=%q changes=%d values=%v", state.Draft.Peek(), changes, values.Peek())
+		}
+
+		// Plain typing from chip when dynamic directory turns nil commits once.
+		state.Draft.Set("")
+		h.Frame()
+		h.Key(0, ui.KeyBackspace)
+		if !h.Focused("Remove alpha") {
+			t.Fatal("expected alpha chip focused")
+		}
+		h.Type("z,")
+		if state.Draft.Peek() != "" || changes != 1 || !slices.Equal(values.Peek(), []string{"alpha", "z"}) {
+			t.Fatalf("plain chip comma commit failed: draft=%q changes=%d values=%v", state.Draft.Peek(), changes, values.Peek())
+		}
+	})
+}
+
+func TestSuggestionsTypingAvoidsPerCandidateLabelBindingChurn(t *testing.T) {
+	measure := func(n int) int {
+		options := make([]string, n)
+		for i := range n {
+			options[i] = fmt.Sprintf("Choice %04d", i)
+		}
+		f := newIMEField(t, taginput.Options{
+			Suggestions: func() []string { return options },
+		}, true)
+		f.Key(0, ui.KeyDown)
+		f.Frame()
+		before := f.Stats().Bindings
+		f.Type("C")
+		f.Frame()
+		return f.Stats().Bindings - before
+	}
+
+	b10 := measure(10)
+	b1000 := measure(1000)
+	t.Logf("suggestion typing binding delta: n=10 -> %d, n=1000 -> %d", b10, b1000)
+	if b1000 > b10+32 {
+		t.Fatalf("unchanged candidates triggered O(N) binding churn on typing: n=10=%d n=1000=%d", b10, b1000)
 	}
 }

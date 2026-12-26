@@ -625,3 +625,48 @@ func TestTagSwappingNonNilIconsRepaints(t *testing.T) {
 	}
 	tt.AssertClean()
 }
+
+func TestTagCloseKeyRepeatFiresOnce(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		key  ui.Key
+	}{
+		{"delete", ui.KeyDelete},
+		{"backspace", ui.KeyBackspace},
+		{"enter", ui.KeyEnter},
+		{"space", ui.KeySpace},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			closes := 0
+			tt := testkit.New(t, func() {
+				ui.Box().Style(s.Padding(12)).Children(func() {
+					tag.Tag("Keep", tag.Options{
+						OnClose: func() { closes++ },
+					})
+				})
+			}, testkit.WithSize(240, 80))
+			tt.SetLocale("en")
+
+			tt.Key(0, ui.KeyTab)
+			if !tt.Focused("Remove Keep") {
+				t.Fatal("Tab did not focus close button")
+			}
+
+			// Single hold with repeats must fire OnClose once.
+			tt.KeyPress(0, tc.key)
+			tt.KeyRepeat(0, tc.key)
+			tt.KeyRepeat(0, tc.key)
+			tt.KeyRelease(0, tc.key)
+			if closes != 1 {
+				t.Fatalf("%s press+2 repeats+release triggered %d OnClose calls, want 1", tc.name, closes)
+			}
+
+			// A second independent press must fire a second time (no time debounce).
+			tt.KeyPress(0, tc.key)
+			tt.KeyRelease(0, tc.key)
+			if closes != 2 {
+				t.Fatalf("second independent %s press resulted in %d OnClose calls, want 2", tc.name, closes)
+			}
+		})
+	}
+}

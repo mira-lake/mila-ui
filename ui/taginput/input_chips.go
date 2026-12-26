@@ -45,7 +45,8 @@ func mountChips(kb *tagKeyboard, edits *tagEdits, tokens ui.Reader[*theme.Tokens
 				s.Dynamic(func() s.Attr {
 					tok := tokens.Get()
 					foc := chip.Valid() && chip.Focused()
-					dup := edits.duplicate.Get() == key.ID
+					dupVal := edits.duplicate.Get()
+					dup := dupVal != "" && dupVal == key.ID
 					ed := editable.Get()
 					hov := ed && hovered.Get()
 					prs := ed && pressed.Get()
@@ -123,12 +124,13 @@ func (kb *tagKeyboard) bindChip(key tagKey, chip ui.Element, edits *tagEdits, ho
 
 	var blurGen uint64
 	blocked := mount.GuardTargetRelease(chip, func() func() bool {
-		if !edits.canEdit() {
+		if !edits.canEdit() || ime.chipComposing(id) {
 			return func() bool { return false }
 		}
 		startBlur := blurGen
+		startCompose := ime.chipComposeGen
 		return func() bool {
-			return edits.canEdit() && blurGen == startBlur
+			return edits.canEdit() && !ime.chipComposing(id) && blurGen == startBlur && ime.chipComposeGen == startCompose
 		}
 	})
 	chip.OnHover(hovered.Set).OnPress(pressed.Set)
@@ -140,7 +142,7 @@ func (kb *tagKeyboard) bindChip(key tagKey, chip ui.Element, edits *tagEdits, ho
 	})
 
 	remove := func() {
-		if !edits.canEdit() || !acceptsText(c, chip) {
+		if !edits.canEdit() || !acceptsText(c, chip) || ime.chipComposing(id) {
 			return
 		}
 		kb.focusEditor()

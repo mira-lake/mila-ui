@@ -28,6 +28,7 @@ Multiline plain-text editor (`textarea.TextArea`) backed by native MyGo multilin
 ## Key Contracts & Pitfalls
 
 - `MinLines` and `MaxLines` measure **wrapped visual lines** (not `\n` counts); nonpositive bounds default to `3` and `8`, and `MaxLines < MinLines` clamps upward to `MinLines`. Equal bounds fix height and scroll longer text internally without truncating the bound string.
+- `Options.MaxLength` caps user edits in 16-bit UTF code units (matching native `TextAreaElement.MaxLength` / HTML `maxlength`: newlines count as `1`, supplementary-plane characters count as `2`, nonpositive leaves length unbounded, and host `Signal.Set` assignments are not truncated).
 - Set `Options.Borderless: true` for composite frames (like composers) to remove built-in borders, padding, focus ring, and scroll spill masks while keeping `Lines`, `TextRanges`, `OnTextKey`, `OnPaste`, `OnChange`, and `Composing()`.
 - Set `Options.FillHeight: true` inside a height-bounded parent so the editor fills available space and scrolls internally (falling back to `MinLines`/`MaxLines` if the parent height is unbounded); set `Options.Size: theme.ControlSmall` on bordered editors for tighter padding, `1.4` line height, and a `28`-DIP minimum height when `FillHeight` is false.
 - `Options.Invalid` (`prop.Bool`) colors the border with danger ink on enabled standalone editors (native `.Disabled(...)` takes precedence); `Options.ReadOnly` (`prop.Bool`) still allows text selection and copying.

@@ -80,6 +80,7 @@ func (ime *imeTracker) composeChip(c *ui.Context, id uint64, text string) {
 		ime.chipOwner = id
 		ime.chipCandidate = awaitingText
 		ime.chipClearGen++
+		ime.chipComposeGen++
 	} else if ime.chipOwner == id && ime.chipCandidate == awaitingText {
 		// Replacement text can follow an empty preedit in the same event
 		// turn. An Enter-confirmed candidate can arrive in a later frame.
