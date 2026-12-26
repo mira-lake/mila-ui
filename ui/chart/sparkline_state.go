@@ -56,7 +56,7 @@ func (s *SparklineState) Replace(data SparklineSnapshot) error {
 	for i, p := range data.Points {
 		pts[i] = chartcore.SparklinePoint{ID: p.ID, Label: p.Label, Value: p.Value}
 	}
-	changed, err := s.core.Replace(pts)
+	changed, err := s.core.Replace(pts, true)
 	if changed {
 		notify(s.updates.data)
 	}

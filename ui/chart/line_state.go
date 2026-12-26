@@ -84,8 +84,8 @@ func cloneSeriesColors(src []LineChartSeries) []style.Color {
 	return colors
 }
 
-func (s *LineChartState) sameSnapshot(data LineChartSnapshot) bool {
-	if !sameSeriesColors(data.Series, s.seriesColors) || !sameTrendSeries(&s.core, data.Series) {
+func (s *LineChartState) sameCoreSnapshot(data LineChartSnapshot) bool {
+	if !sameTrendSeries(&s.core, data.Series) {
 		return false
 	}
 	return s.core.SamePoints(len(data.Points), func(i int) (string, string, float64) {
@@ -98,15 +98,15 @@ func (s *LineChartState) sameSnapshot(data LineChartSnapshot) bool {
 // data, selection and visibility. An empty snapshot clears the chart.
 // Repeating a snapshot preserves animation progress.
 func (s *LineChartState) Replace(data LineChartSnapshot) error {
-	if s.core.Revision() != 0 && s.sameSnapshot(data) {
+	sameColors := sameSeriesColors(data.Series, s.seriesColors)
+	if s.core.Revision() != 0 && sameColors && s.sameCoreSnapshot(data) {
 		return nil
 	}
-	sameColors := sameSeriesColors(data.Series, s.seriesColors)
 	points := make([]chartcore.TrendPoint, len(data.Points))
 	for i, p := range data.Points {
 		points[i] = chartcore.TrendPoint{ID: p.ID, Label: p.Label, X: p.X}
 	}
-	changed, err := s.core.Replace(chartcore.TrendSnapshot{Points: points, Series: trendSeries(data.Series)}, !sameColors)
+	changed, err := s.core.Replace(chartcore.TrendSnapshot{Points: points, Series: trendSeries(data.Series)}, true)
 	if err != nil {
 		return err
 	}
@@ -117,7 +117,7 @@ func (s *LineChartState) Replace(data LineChartSnapshot) error {
 	return nil
 }
 
-func (s *LineChartState) lineColor(t theme.Tokens, seriesIdx int) style.Color {
+func (s *LineChartState) lineColor(t *theme.Tokens, seriesIdx int) style.Color {
 	return seriesColorAt(&s.core, s.seriesColors, t, seriesIdx)
 }
 
