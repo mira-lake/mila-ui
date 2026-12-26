@@ -22,16 +22,16 @@ type ContextMenuOptions struct {
 	Detail prop.Text
 	// HeaderIcon optionally supplies a decorative SVG glyph beside Title.
 	HeaderIcon func() *ui.SVG
-	// Width sets an explicit popup width in DIP when positive; zero fits simple vertical menus to content while rich menus (with headers, descriptions, commands, or submenus) start at 280 DIP.
+	// Width sets an explicit popup width in DIP when positive and finite. Other values fit simple vertical menus to content while rich menus (with headers, descriptions, commands, or submenus) start at 280 DIP.
 	Width float32
-	// MaxHeight caps popup scroll height in DIP when positive; zero defaults to 360 DIP clamped to viewport.
+	// MaxHeight caps popup scroll height in DIP when positive and finite. Other values default to 360 DIP clamped to viewport.
 	MaxHeight float32
 	// Disabled suppresses opening the context menu without disabling the target element.
 	Disabled prop.Bool
 	// TrailingIconMode configures how Entry.TrailingIcon renders at rest and on highlight.
 	TrailingIconMode TrailingIconMode
 	// OnDismiss runs when user interaction dismisses an open context menu
-	// (Escape or outside press). Programmatic open.Set(false), unavailability
+	// (Escape, Tab or outside press). Programmatic open.Set(false), unavailability
 	// retirement, and leaf item activation do not invoke OnDismiss.
 	OnDismiss func()
 	// OnAction receives the activated Entry.ID after leaf confirmation.
@@ -43,8 +43,17 @@ type ContextMenuOptions struct {
 // open at the leading edge of target when it or a descendant has focus.
 // The enabled binding takes precedence over native context menus in the region.
 // Opening preserves host selection. The host owns open, check signals and actions.
+// The target must accept children. Wrap a text leaf in a container to attach a menu.
 func ContextMenu[V ui.ListValue[MenuGroup]](target ui.Element, open *ui.Signal[bool], groups V, o ContextMenuOptions) {
 	mountContextMenu(target, open, readers.SplitList[MenuGroup](groups), o)
+}
+
+func rejectOpen(open *ui.Signal[bool]) {
+	ui.Watch(open.Get, func(cur, _ bool) {
+		if cur {
+			open.Set(false)
+		}
+	})
 }
 
 func mountContextMenu(target ui.Element, open *ui.Signal[bool], source readers.List[MenuGroup], o ContextMenuOptions) {
@@ -52,17 +61,13 @@ func mountContextMenu(target ui.Element, open *ui.Signal[bool], source readers.L
 		return
 	}
 	if !target.Valid() {
-		ui.Watch(open.Get, func(cur, _ bool) {
-			if cur {
-				open.Set(false)
-			}
-		})
+		rejectOpen(open)
 		return
 	}
 
 	c := ui.Current()
 	winHidden := c.WindowHidden()
-	host := observeMenuTarget(target, true)
+	host := observeMenuTarget(target, false)
 	dirReader := mount.WatchDirection(c, target)
 
 	unavailMemo := ui.NewMemo(func() bool {
@@ -95,11 +100,7 @@ func mountContextMenu(target ui.Element, open *ui.Signal[bool], source readers.L
 
 	catcher, ok := tryMountDisposableCatcher(target, unavailMemo)
 	if !ok {
-		ui.Watch(open.Get, func(cur, _ bool) {
-			if cur {
-				open.Set(false)
-			}
-		})
+		rejectOpen(open)
 		return
 	}
 
@@ -146,9 +147,7 @@ func mountContextMenu(target ui.Element, open *ui.Signal[bool], source readers.L
 					return
 				}
 			}
-			buildPopupInternal(c, parts, source, opts, popupNavigation{focusFirst: keyboard}, nil, dirReader, func() {
-				state.closedByAction = true
-			}, anchorAvail, retireAnchor)
+			buildPopupInternal(c, parts, source, opts, popupNavigation{focusFirst: keyboard}, nil, dirReader, func() { state.actionClose() }, anchorAvail, retireAnchor)
 		})
 
 		overlay.WatchAnchorWith(target, overlay.WatchAnchorOptions{

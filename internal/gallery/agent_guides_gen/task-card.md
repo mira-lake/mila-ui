@@ -33,7 +33,7 @@ Experimental conversation dispatch card (`taskcard.Card`) rendering an immutable
 - `taskcard.Sent` cards compose `toolcall.ToolCall` directly (sharing `NameWidth`, `IconColor`, and `Options.Style` with adjacent `toolcall.ToolCall` rows), with `Options.ToolName` switching into compact tool-row presentation.
 - Leaving an action label (`Actions.Session`, `Actions.Origin`, `Actions.Details`) empty omits that button so only host-supported destinations are shown.
 - `Options.Content` renders synchronous rich instructions inside the `BodyHeight`-bounded viewport (default 224 DIPs), while copy actions always copy the full original `Attempt.Instruction`.
-- `Options.MaxWidth` defaults to 560 DIPs; `taskcard.Received` cards align to the trailing edge and cap at 90% of the conversation column width.
+- Plain cards default to 560 DIPs wide. `taskcard.Received` cards align to the trailing edge and also cap their width at 90% of the conversation column. A `taskcard.Sent` row with a non-empty `Options.ToolName` fills the column by default (`Fill`). Only an explicit, positive, finite `Options.MaxWidth` caps its width.
 
 ## Related & Next Hop
 

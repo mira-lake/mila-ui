@@ -136,7 +136,7 @@ func TestPlanShellAndPlacement(t *testing.T) {
 	if desktop.TitleBarHeight != 34 || desktop.HeaderHeight != 38 || desktop.CardsMaxWidth != 280 || desktop.CardsTopInset != 16 {
 		t.Fatalf("default metrics = %+v", desktop)
 	}
-	if desktop.NavDefault != 280 || desktop.ToolDefault != 340 || desktop.Target.AW != 280 || desktop.Target.CW != 340 {
+	if desktop.NavDefault != 280 || desktop.ToolDefault != 340 || desktop.Bounded.Alloc.AW != 280 || desktop.Bounded.Alloc.CW != 340 {
 		t.Fatalf("prefs defaults = %+v", desktop)
 	}
 	if desktop.A1BorderLeft != 0 || desktop.A1BorderRight != 1 {
@@ -170,28 +170,28 @@ func TestPlanShellAndPlacement(t *testing.T) {
 	}
 
 	// Placement in WorkbenchAll vs single-pane modes.
-	allPlace := splitcore.PlanShellPlacement(desktop.Target, desktop.HeaderHeight, splitcore.WorkbenchAll)
+	allPlace := splitcore.PlanShellPlacement(desktop.Bounded.Alloc, desktop.HeaderHeight, splitcore.WorkbenchAll)
 	if allPlace.C2Start != 281 || allPlace.NavTop != 0 || allPlace.NavHostWidth != 281 || allPlace.BCTop != 38 || allPlace.HideNavHost || allPlace.HideBC || allPlace.HideB {
 		t.Fatalf("all placement = %+v", allPlace)
 	}
 
-	navPlace := splitcore.PlanShellPlacement(desktop.Target, desktop.HeaderHeight, splitcore.WorkbenchNavigation)
+	navPlace := splitcore.PlanShellPlacement(desktop.Bounded.Alloc, desktop.HeaderHeight, splitcore.WorkbenchNavigation)
 	if navPlace.C2Start != 0 || navPlace.NavTop != 38 || navPlace.HideNavHost || !navPlace.HideBC || !navPlace.HideB {
 		t.Fatalf("nav single-pane placement = %+v", navPlace)
 	}
 
-	convPlace := splitcore.PlanShellPlacement(desktop.Target, desktop.HeaderHeight, splitcore.WorkbenchConversation)
+	convPlace := splitcore.PlanShellPlacement(desktop.Bounded.Alloc, desktop.HeaderHeight, splitcore.WorkbenchConversation)
 	if convPlace.C2Start != 0 || convPlace.NavTop != 38 || !convPlace.HideNavHost || convPlace.HideBC || convPlace.HideB {
 		t.Fatalf("conv single-pane placement = %+v", convPlace)
 	}
 
-	toolPlace := splitcore.PlanShellPlacement(desktop.Target, desktop.HeaderHeight, splitcore.WorkbenchTool)
+	toolPlace := splitcore.PlanShellPlacement(desktop.Bounded.Alloc, desktop.HeaderHeight, splitcore.WorkbenchTool)
 	if toolPlace.C2Start != 0 || toolPlace.NavTop != 38 || !toolPlace.HideNavHost || toolPlace.HideBC || !toolPlace.HideB {
 		t.Fatalf("tool single-pane placement = %+v", toolPlace)
 	}
 
 	// Unknown pane value (255) hides A2 and B1 while keeping C2 full-width reachable.
-	unknownPlace := splitcore.PlanShellPlacement(desktop.Target, desktop.HeaderHeight, splitcore.WorkbenchPane(255))
+	unknownPlace := splitcore.PlanShellPlacement(desktop.Bounded.Alloc, desktop.HeaderHeight, splitcore.WorkbenchPane(255))
 	if unknownPlace.C2Start != 0 || unknownPlace.NavTop != 38 || !unknownPlace.HideNavHost || unknownPlace.HideBC || !unknownPlace.HideB {
 		t.Fatalf("WorkbenchPane(255) placement = %+v", unknownPlace)
 	}

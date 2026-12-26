@@ -612,6 +612,9 @@ func TestToolCallStoryPlaybackControlsAndHiddenPause(t *testing.T) {
 	// Skip to end settles the recorded decisions without idle frames.
 	mustClick(t, tt, text("callStorySkipToEnd"))
 	tt.Frame() // apply the new groups’ initial disclosure measurements
+	if tt.FrameRequested() {
+		tt.Frame() // settle filter toolbar availability after its first paint
+	}
 	script := narrativePlayback()
 	if story.playing || story.elapsed < script.endAt-1 || story.decision != "approved" || !story.answered || tt.FrameRequested() || tt.Timers() != 0 {
 		t.Fatalf("skip to end failed: playing=%v elapsed=%v decision=%q answered=%v", story.playing, story.elapsed, story.decision, story.answered)

@@ -80,7 +80,7 @@ func TestSteadyStateZeroAllocations(t *testing.T) {
 		}
 		allocs := testing.AllocsPerRun(50, func() {
 			sp := PlanShell(shellIn)
-			_ = PlanShellPlacement(sp.Target, sp.HeaderHeight, WorkbenchAll)
+			_ = PlanShellPlacement(sp.Bounded.Alloc, sp.HeaderHeight, WorkbenchAll)
 			_ = PlanTitleBar(tbIn)
 			_ = WindowCaptionWidth(46)
 		})
@@ -88,4 +88,19 @@ func TestSteadyStateZeroAllocations(t *testing.T) {
 			t.Fatalf("PlanShell/PlanTitleBar allocs = %v, want 0", allocs)
 		}
 	})
+}
+
+func BenchmarkPlanShell(b *testing.B) {
+	in := ShellInput{Width: 854, MinPane: 40, HasPrefs: true, Bounds: WorkbenchBoundsInput{ConversationMin: 300, ToolMin: 220}}
+	for b.Loop() {
+		_ = PlanShell(in)
+	}
+}
+
+func BenchmarkSplitWithDivider(b *testing.B) {
+	in := SplitInput{Width: 1000, MinPane: 40, Gutter: 14, SideWidth: 320, HasSideWidth: true}
+	for b.Loop() {
+		p := ComputeSplitLayout(in)
+		_ = ComputeDividerGeometry(in.SideWidth, true, 240, in.MinPane, p.Width, 6, true)
+	}
 }

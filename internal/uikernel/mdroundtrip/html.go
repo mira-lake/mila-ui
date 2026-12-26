@@ -51,12 +51,10 @@ func isHTMLType6Tag(tag string) bool {
 }
 
 // matchHTMLBlockStart checks CommonMark §4.6 start conditions (types 1-7).
-func matchHTMLBlockStart(rest string, inParagraph bool) htmlBlockKind {
-	spaces := leadingSpaces(rest, 4)
-	if spaces > 3 || spaces >= len(rest) || rest[spaces] != '<' {
+func matchHTMLBlockStart(s string, inParagraph bool) htmlBlockKind {
+	if len(s) == 0 || s[0] != '<' {
 		return htmlNone
 	}
-	s := rest[spaces:]
 	if strings.HasPrefix(s, "<!--") {
 		return htmlType2
 	}
@@ -98,9 +96,9 @@ func matchHTMLBlockStart(rest string, inParagraph bool) htmlBlockKind {
 		}
 	}
 
-	// Type 7: complete standalone open or closing tag (excluding type 1 tags),
+	// Type 7: complete standalone open or closing tag (excluding type 1 openings),
 	// followed only by optional spaces/tabs. Cannot interrupt a paragraph.
-	if !inParagraph && !isHTMLType1Tag(tag) && isStandaloneCompleteTag(s, closing, i) {
+	if !inParagraph && (closing || !isHTMLType1Tag(tag)) && isStandaloneCompleteTag(s, closing, i) {
 		return htmlType7
 	}
 	return htmlNone
@@ -109,11 +107,20 @@ func matchHTMLBlockStart(rest string, inParagraph bool) htmlBlockKind {
 func htmlBlockClosesOnLine(kind htmlBlockKind, rest string) bool {
 	switch kind {
 	case htmlType1:
-		lower := strings.ToLower(rest)
-		return strings.Contains(lower, "</pre>") ||
-			strings.Contains(lower, "</script>") ||
-			strings.Contains(lower, "</style>") ||
-			strings.Contains(lower, "</textarea>")
+		for {
+			_, tail, found := strings.Cut(rest, "</")
+			if !found {
+				return false
+			}
+			for _, end := range [...]string{"pre>", "script>", "style>", "textarea>"} {
+				if len(tail) >= len(end) && strings.EqualFold(tail[:len(end)], end) {
+					return true
+				}
+			}
+			rest = tail
+		}
+	case htmlType6, htmlType7:
+		return isBlankLine(rest)
 	case htmlType2:
 		return strings.Contains(rest, "-->")
 	case htmlType3:
