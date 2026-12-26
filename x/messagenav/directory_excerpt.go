@@ -142,6 +142,10 @@ func highlightSpans(
 		var ranges []searchmatch.SpanRange
 		for _, sp := range hlSpans {
 			if sp.Matched {
+				if n := len(ranges); n > 0 && ranges[n-1].End == sp.Start {
+					ranges[n-1].End = sp.End
+					continue
+				}
 				ranges = append(ranges, searchmatch.SpanRange{Start: sp.Start, End: sp.End})
 			}
 		}
