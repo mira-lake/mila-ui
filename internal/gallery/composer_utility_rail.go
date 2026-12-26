@@ -8,7 +8,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/x/composer"
 	"github.com/mira-lake/mila-ui/x/meter"
@@ -100,56 +99,54 @@ func renderComposerUtilityRail(d *composerUtilityRailDemo, compactPreview bool) 
 
 	stage := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(720))
 	stage.Children(func() {
-		galleryWithReduced(prop.Flag(compactPreview), func() {
-			composer.Composer(&d.Composer, composer.Options{
-				Label:       liveText(composerRailCopy, "Label"),
-				Placeholder: liveText(composerRailCopy, "Placeholder"),
-				Status: func() composer.Status {
-					if streaming.Get() {
-						return composer.StatusStreaming
-					}
-					return composer.StatusIdle
+		composer.Composer(&d.Composer, composer.Options{
+			Label:       liveText(composerRailCopy, "Label"),
+			Placeholder: liveText(composerRailCopy, "Placeholder"),
+			Status: func() composer.Status {
+				if streaming.Get() {
+					return composer.StatusStreaming
+				}
+				return composer.StatusIdle
+			},
+			SendModeVisibility: composer.SendModeHidden,
+			SubmitShortcut:     composer.SubmitEnter,
+			MinLines:           minLines,
+			MaxLines:           maxLines,
+			TopTray: func() {
+				d.renderTopTray("composer-06", compactPreview)
+			},
+			Completion: composer.CompletionOptions{
+				Items: func() []composer.CompletionItem { return d.completionCommands(c.Locale()) },
+				OnCommand: func(item composer.CompletionItem, args string) {
+					d.runUtility(c.Locale(), item.ShortToken, args)
 				},
-				SendModeVisibility: composer.SendModeHidden,
-				SubmitShortcut:     composer.SubmitEnter,
-				MinLines:           minLines,
-				MaxLines:           maxLines,
-				TopTray: func() {
-					d.renderTopTray("composer-06", compactPreview)
+			},
+			Toolbar: composer.ToolbarOptions{
+				Execution: d.composerExecutionSettings.options(c.Locale, nil),
+				Context: composer.ContextOptions{
+					State: d.Context,
 				},
-				Completion: composer.CompletionOptions{
-					Items: func() []composer.CompletionItem { return d.completionCommands(c.Locale()) },
-					OnCommand: func(item composer.CompletionItem, args string) {
-						d.runUtility(c.Locale(), item.ShortToken, args)
-					},
-				},
-				Toolbar: composer.ToolbarOptions{
-					Execution: d.composerExecutionSettings.options(c.Locale, nil),
-					Context: composer.ContextOptions{
-						State: d.Context,
-					},
-				},
-				OnSubmit: func(ev composer.SubmitEvent) {
-					defer d.changed.Notify()
-					locale := c.Locale()
-					trimmed := strings.TrimSpace(ev.Text)
-					token, args := splitComposerCommand(trimmed)
-					if d.runUtility(locale, token, args) {
-						d.Composer.ClearDraft()
-						return
-					}
-					d.LastAction = "submit"
-					d.LastDetail = galleryText(locale, "composerRailFeedbackSubmit", map[string]any{"text": trimmed})
+			},
+			OnSubmit: func(ev composer.SubmitEvent) {
+				defer d.changed.Notify()
+				locale := c.Locale()
+				trimmed := strings.TrimSpace(ev.Text)
+				token, args := splitComposerCommand(trimmed)
+				if d.runUtility(locale, token, args) {
 					d.Composer.ClearDraft()
-				},
-				OnStop: func() {
-					defer d.changed.Notify()
-					d.WorkingExecKey = "stopped"
-					d.LastAction = "stop"
-					d.LastDetail = composerOrchCopy(c.Locale(), "FeedbackStopped")
-				},
-			}).Key("composer-utility-rail-live")
-		}, style.Width(style.Fill), style.MinWidth(0))
+					return
+				}
+				d.LastAction = "submit"
+				d.LastDetail = galleryText(locale, "composerRailFeedbackSubmit", map[string]any{"text": trimmed})
+				d.Composer.ClearDraft()
+			},
+			OnStop: func() {
+				defer d.changed.Notify()
+				d.WorkingExecKey = "stopped"
+				d.LastAction = "stop"
+				d.LastDetail = composerOrchCopy(c.Locale(), "FeedbackStopped")
+			},
+		}).Key("composer-utility-rail-live")
 	})
 }
 
