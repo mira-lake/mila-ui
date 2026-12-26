@@ -3,6 +3,7 @@
 package diffspans
 
 import (
+	"math"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -35,8 +36,11 @@ type Colors struct {
 	DeletedSurface s.Color
 }
 
-// Marker describes an accessible deletion or insertion range in rune offsets
-// of the rendered span text.
+// Marker describes an accessible deletion or insertion range as a half-open
+// rune offset interval [StartRune, EndRune) into the concatenated rendered span
+// text. BuildSpans and BuildSpansWith assign each Marker a unique ID within a
+// single result (its source segment index) and emit non-overlapping intervals
+// in increasing text order; PlaceMarkers passes ID through verbatim.
 type Marker struct {
 	ID        int
 	Role      ui.AccessRole
@@ -101,42 +105,60 @@ func usesLineBackground(text string) bool {
 	return false
 }
 
-// FormatWhitespace turns ASCII whitespace and line-break runs into visible
-// markers (· space, → tab, ⏎ line break). When inserted is true, line breaks
-// retain a trailing LF so subsequent text wraps to the next line.
-func FormatWhitespace(text string, inserted bool) string {
-	var b strings.Builder
-	b.Grow(len(text) * 4)
-	for i := 0; i < len(text); {
+func formatWhitespace(text string, inserted bool) (string, int) {
+	if text == "" {
+		return "", 0
+	}
+	breakStr, breakRunes := "⏎", 1
+	if inserted {
+		breakStr, breakRunes = "⏎\n", 2
+	}
+	var outBytes uint64
+	outRunes := 0
+	for i := 0; i < len(text); i++ {
 		switch text[i] {
 		case ' ':
-			b.WriteRune('·')
-			i++
+			outBytes += 2
+			outRunes++
 		case '\t':
-			b.WriteRune('→')
-			i++
+			outBytes += 3
+			outRunes++
 		case '\r':
 			if i+1 < len(text) && text[i+1] == '\n' {
-				i += 2
-			} else {
 				i++
 			}
-			b.WriteRune('⏎')
-			if inserted {
-				b.WriteByte('\n')
-			}
+			outBytes += uint64(len(breakStr))
+			outRunes += breakRunes
 		case '\n':
-			i++
-			b.WriteRune('⏎')
-			if inserted {
-				b.WriteByte('\n')
-			}
+			outBytes += uint64(len(breakStr))
+			outRunes += breakRunes
 		default:
-			b.WriteByte(text[i])
-			i++
+			outBytes++
+			outRunes++
 		}
 	}
-	return b.String()
+	var b strings.Builder
+	if outBytes <= uint64(math.MaxInt) {
+		b.Grow(int(outBytes))
+	}
+	for i := 0; i < len(text); i++ {
+		switch text[i] {
+		case ' ':
+			b.WriteString("·")
+		case '\t':
+			b.WriteString("→")
+		case '\r':
+			if i+1 < len(text) && text[i+1] == '\n' {
+				i++
+			}
+			b.WriteString(breakStr)
+		case '\n':
+			b.WriteString(breakStr)
+		default:
+			b.WriteByte(text[i])
+		}
+	}
+	return b.String(), outRunes
 }
 
 // BuildSpans converts diff segments into styled ui.Span runs and accessibility
@@ -208,13 +230,12 @@ func BuildSpansWith(
 		}
 		trimmedLeft := strings.TrimLeft(seg.Text, " \t\r\n")
 		if trimmedLeft == "" {
-			ws := FormatWhitespace(seg.Text, inserted)
+			ws, n := formatWhitespace(seg.Text, inserted)
 			attr := delWSAttr
 			if inserted {
 				attr = insAttr
 			}
 			spans = append(spans, ui.Span{Text: ws, Style: attr})
-			n := utf8.RuneCountInString(ws)
 			markers = append(markers, Marker{
 				ID:        i,
 				Role:      role,
@@ -356,7 +377,18 @@ func shapeRichLayout[L any](
 }
 
 // PlaceMarkers shapes spans at width using base and computes visual bounding
-// boxes for each ordered marker, handling LTR/RTL clusters and newline spans.
+// boxes for markers, handling LTR/RTL clusters and newline spans.
+//
+// Preconditions: markers must be half-open rune intervals [StartRune, EndRune)
+// into the concatenated span text that are non-overlapping and sorted in
+// increasing text order (both StartRune and EndRune non-decreasing, as returned
+// by BuildSpans and BuildSpansWith). Nested or out-of-order intervals are not
+// supported.
+//
+// When shaping succeeds, the returned slice has the same length and order as
+// markers, with each MarkerDraw.Marker (including its ID) copied verbatim from
+// the input. Empty markers or spans, non-positive width, or a nil text layout
+// return nil.
 func PlaceMarkers(
 	c *ui.Context,
 	spans []ui.Span,
