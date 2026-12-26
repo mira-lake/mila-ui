@@ -13,7 +13,8 @@ func TestSegmentAutomationKeys(t *testing.T) {
 	safe := regexp.MustCompile("^input-segment-h-[0-9a-f]{16}-[0-9]+$")
 	seen := make(map[string]bool)
 	for i, got := range a.keys {
-		if got != b.keys[i] || a.byKey[got].index != i || !safe.MatchString(got) || seen[got] {
+		entry := a.lookup(got)
+		if got != b.keys[i] || entry == nil || entry.index != i || !safe.MatchString(got) || seen[got] {
 			t.Errorf("unexpected segment key at %d: %q", i, got)
 		}
 		seen[got] = true

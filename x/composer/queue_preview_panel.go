@@ -167,13 +167,13 @@ func renderOrchPreviewContent(tok theme.Tokens, frame orchPreviewFrame, actionHi
 		for idx, msg := range blk.Messages {
 			if idx > 0 {
 				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6), s.Margin(2, 0)).Children(func() {
-					divider.Divider(divider.Options{Decorative: true}).Style(s.Width(0)).Style(s.Grow(1))
+					divider.Divider(divider.Options{Decorative: true}).Style(s.Width(0), s.Grow(1))
 					ui.Row().Style(s.Align(s.Center), s.Gap(3), s.NoShrink(true)).Children(func() {
 						ui.Icon(icons.Link2()).Style(s.Width(10), s.Height(10), s.TextColor(tok.Text.Muted)).AccessHidden(true)
 						ui.Text(i18n.Text("composerOrchMergedSeam", nil)).
 							Style(s.FontSize(tok.Typography.Micro), s.TextColor(tok.Text.Muted), s.SingleLine(true))
 					})
-					divider.Divider(divider.Options{Decorative: true}).Style(s.Width(0)).Style(s.Grow(1))
+					divider.Divider(divider.Options{Decorative: true}).Style(s.Width(0), s.Grow(1))
 				})
 			}
 			if strings.TrimSpace(msg.Text) != "" {
@@ -219,7 +219,7 @@ func renderOrchBadge(tok theme.Tokens, icon *ui.SVG, text string, tone theme.Ton
 		mark := tone.Mark
 		opts.Color = func() s.Color { return mark }
 	}
-	tag.Tag(text, opts).Style(s.Height(18)).Style(s.Padding(0, 7)).Style(s.Background(tone.Surface))
+	tag.Tag(text, opts).Style(s.Height(18), s.Padding(0, 7), s.Background(tone.Surface))
 }
 
 func renderOrchPreviewAttachmentPill(tok theme.Tokens, att composercore.QueuedAttachment) {
@@ -233,5 +233,5 @@ func renderOrchPreviewAttachmentPill(tok theme.Tokens, att composercore.QueuedAt
 		Tone: func() tag.Tone { return tag.Neutral },
 		Size: tag.Micro,
 		Icon: func() *ui.SVG { return icon },
-	}).Style(s.Height(20)).Style(s.Padding(0, 6)).Style(s.Background(neutralFace(tok, tok.Surface.Hover))).Style(s.BorderWidth(1), s.BorderColor(tok.Border.Subtle))
+	}).Style(s.Height(20), s.Padding(0, 6), s.Background(neutralFace(tok, tok.Surface.Hover)), s.BorderWidth(1), s.BorderColor(tok.Border.Subtle))
 }

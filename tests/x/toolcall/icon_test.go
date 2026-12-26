@@ -99,7 +99,7 @@ func TestToolCallAnimatedIconIdleRunningAndSmoothSettle(t *testing.T) {
 	}
 }
 
-func TestToolCallAnimatedIconHoverOneShotStopsCleanly(t *testing.T) {
+func TestToolCallStaticSettledCardHoverStaysStill(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(12)).Children(func() {
 			toolcall.ToolCall(nil, toolcall.Options{
@@ -111,6 +111,41 @@ func TestToolCallAnimatedIconHoverOneShotStopsCleanly(t *testing.T) {
 				Status:         prop.Str("Done"),
 				HideStatusText: prop.True,
 				Succeeded:      prop.True,
+			})
+		})
+	}, testkit.WithSize(460, 100), testkit.WithMode(theme.AppearanceDark))
+	tt := h.Tester
+
+	head, ok := tt.Find("Command go test ./x/toolcall Done")
+	if !ok {
+		t.Fatal("missing static settled ToolCall")
+	}
+	restPixels := toolIconRegion(tt, head)
+
+	tt.MoveTo(ui.Point{X: head.X + head.W/2, Y: head.Y + head.H/2})
+	if tt.FrameRequested() || tt.Timers() != 0 {
+		t.Fatalf("static settled non-interactive ToolCall animated on hover: req=%v timers=%d", tt.FrameRequested(), tt.Timers())
+	}
+	tt.Advance(120 * time.Millisecond)
+	if !bytes.Equal(restPixels, toolIconRegion(tt, head)) {
+		t.Fatal("static settled Terminal icon changed pixels on hover")
+	}
+}
+
+func TestToolCallAnimatedIconHoverOneShotStopsCleanly(t *testing.T) {
+	open := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(12)).Children(func() {
+			toolcall.ToolCall(open, toolcall.Options{
+				Style:          toolcall.Outlined,
+				Name:           prop.Str("Command"),
+				NameWidth:      84,
+				Icon:           icons.Terminal(),
+				Summary:        prop.Str("go test ./x/toolcall"),
+				Status:         prop.Str("Done"),
+				HideStatusText: prop.True,
+				Succeeded:      prop.True,
+				Detail:         func() { ui.Text("ok") },
 			})
 		})
 	}, testkit.WithSize(460, 100), testkit.WithMode(theme.AppearanceDark))
@@ -140,14 +175,18 @@ func TestToolCallAnimatedIconHoverOneShotStopsCleanly(t *testing.T) {
 		t.Fatalf("ToolCall kept scheduling work after hover one-shot finished: req=%v timers=%d", tt.FrameRequested(), tt.Timers())
 	}
 	afterHoverPixels := toolIconRegion(tt, head)
-	if !bytes.Equal(restPixels, afterHoverPixels) {
-		t.Fatal("Terminal icon did not return cleanly to rest after hover one-shot")
+	if bytes.Equal(midHoverPixels, afterHoverPixels) {
+		t.Fatal("Terminal icon stayed stuck at mid-pulse instead of settling after hover one-shot")
 	}
 
 	tt.MoveTo(ui.Point{X: 2, Y: 2})
+	tt.Advance(250 * time.Millisecond)
 	tt.Frame()
 	if tt.FrameRequested() || tt.Timers() != 0 {
 		t.Fatal("moving pointer away scheduled unexpected frames")
+	}
+	if !bytes.Equal(restPixels, toolIconRegion(tt, head)) {
+		t.Fatal("Terminal icon did not return cleanly to rest after leaving hover")
 	}
 	tt.MoveTo(ui.Point{X: head.X + head.W/2, Y: head.Y + head.H/2})
 	if !tt.FrameRequested() && tt.Timers() == 0 {

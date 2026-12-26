@@ -192,7 +192,7 @@ func TestStateLifecycleCRUDAndFeedback(t *testing.T) {
 		t.Fatalf("Reset reused serial: got %d, prev max %d", nAfter.ID, n1Tie.ID)
 	}
 	s.Reset(nil)
-	if s.SameDocument(d1) || s.ParagraphRuns(0) != nil {
+	if s.SameDocument(d1) || s.ParagraphRunsFor(d1, 0) != nil {
 		t.Fatal("Reset(nil) did not unbind")
 	}
 }

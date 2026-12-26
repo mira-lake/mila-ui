@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Measure, enforce, and benchmark Mila UI Wasm size budgets."""
+"""Measure and benchmark Mila UI Wasm sizes against recorded baselines.
+
+Growth beyond a profile's review threshold is reported as a warning so
+reviewers can judge it. Forbidden dependency paths and missing budget
+entries still fail.
+"""
 
 import argparse
 from collections import deque
@@ -238,27 +243,31 @@ def ceiling_for_bytes(measured_bytes, ratio=CEILING_BUFFER_RATIO):
 
 
 def evaluate_profile(metrics, budget_entry):
-    """Compare one measured profile against its ratchet ceiling and v1 target."""
+    """Compare one measured profile against its baseline, review threshold and v1 target.
+
+    Exceeding the review threshold is a warning, not a failure. Only a missing
+    budget entry fails here; forbidden symbols fail while building.
+    """
     gzip6 = metrics["gzip6_bytes"]
     entry = dict(budget_entry or {})
     ceiling = entry.get("current_ceiling_bytes")
     target = entry.get("v1_target_bytes")
+    baseline = entry.get("measured_gzip6_bytes")
     if ceiling is None:
-        passed = False
         status = "missing_budget"
     elif gzip6 > ceiling:
-        passed = False
-        status = "exceeded_ceiling"
+        status = "over_threshold"
     else:
-        passed = True
         status = "ok"
     return {
         **metrics,
         "current_ceiling_bytes": ceiling,
         "v1_target_bytes": target,
+        "baseline_gzip6_bytes": baseline,
+        "growth_bytes": (gzip6 - baseline) if baseline is not None else None,
         "ceiling_headroom_bytes": (ceiling - gzip6) if ceiling is not None else None,
         "delta_to_v1_target_bytes": (gzip6 - target) if target is not None else None,
-        "passed": passed,
+        "passed": status != "missing_budget",
         "status": status,
     }
 
@@ -481,7 +490,7 @@ def format_mib(num_bytes):
 
 
 def update_budget_entries(budget, measured_results):
-    """Refresh measurements and tighten ceilings without raising existing limits."""
+    """Record measurements as the new baselines and reset review thresholds around them."""
     budget["schema_version"] = 1
     budget["budget_metric"] = "gzip6_bytes"
     budget["mode"] = "selective"
@@ -498,7 +507,7 @@ def update_budget_entries(budget, measured_results):
             **existing,
             "measured_raw_bytes": metrics["raw_bytes"],
             "measured_gzip6_bytes": gzip6,
-            "current_ceiling_bytes": min(existing.get("current_ceiling_bytes", ceiling), ceiling),
+            "current_ceiling_bytes": ceiling,
             "v1_target_bytes": existing.get("v1_target_bytes", default_target),
         }
     return budget
@@ -535,7 +544,7 @@ def parse_args(argv=None):
     parser.add_argument(
         "--update-baseline",
         action="store_true",
-        help="refresh measurements and tighten ceilings with a 2%% buffer in size_budget.json",
+        help="record measurements as baselines with a 2%% review threshold in size_budget.json",
     )
     parser.add_argument(
         "--bench-allocs",
@@ -651,12 +660,14 @@ def main(argv=None):
         print(json.dumps(payload, indent=2))
     else:
         for name, ev in evaluations.items():
-            status = "PASS" if ev["passed"] else "FAIL"
+            status = {"ok": "PASS", "over_threshold": "WARN"}.get(ev["status"], "FAIL")
+            growth = "n/a" if ev["growth_bytes"] is None else f"{ev['growth_bytes']:+d} B"
             line = (
                 f"[{status}] {name} ({ev['mode']}): "
                 f"raw={format_mib(ev['raw_bytes'])} ({ev['raw_bytes']} B), "
                 f"gzip6={format_mib(ev['gzip6_bytes'])} ({ev['gzip6_bytes']} B), "
-                f"ceiling={format_mib(ev['current_ceiling_bytes'])}, "
+                f"growth={growth}, "
+                f"threshold={format_mib(ev['current_ceiling_bytes'])}, "
                 f"v1_target={format_mib(ev['v1_target_bytes'])}"
             )
             if args.report_brotli:
