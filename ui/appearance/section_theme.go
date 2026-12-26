@@ -16,7 +16,7 @@ import (
 const codeStyleAutoOptionID = "auto"
 
 func (m messages) codeStyleLabel(style codeblock.CodeStyle) string {
-	switch style {
+	switch effectiveCodeStyle(style) {
 	case codeblock.CodeStyleMila:
 		return "Mila"
 	case codeblock.CodeStyleClassic:
@@ -35,17 +35,18 @@ func (m messages) codeStyleLabel(style codeblock.CodeStyle) string {
 }
 
 func codeStyleOptionID(style codeblock.CodeStyle) string {
-	if style == codeblock.CodeStyleAuto {
+	eff := effectiveCodeStyle(style)
+	if eff == codeblock.CodeStyleAuto {
 		return codeStyleAutoOptionID
 	}
-	return string(style)
+	return string(eff)
 }
 
 func codeStyleFromOptionID(id string) codeblock.CodeStyle {
 	if id == "" || id == codeStyleAutoOptionID {
 		return codeblock.CodeStyleAuto
 	}
-	return codeblock.CodeStyle(id)
+	return effectiveCodeStyle(codeblock.CodeStyle(id))
 }
 
 func (m messages) codeStyleOptions() []picker.SelectOption {
@@ -63,16 +64,27 @@ func (m messages) codeStyleOptions() []picker.SelectOption {
 	return out
 }
 
+func resetThemeSectionFields(t *theme.AppearanceOptions) {
+	t.Mode = theme.AppearanceDark
+	t.LightPreset = theme.PresetMoon
+	t.DarkPreset = theme.PresetMoon
+	t.Accent = s.Color{}
+	t.Tint = theme.Tint{}
+	t.Radius = theme.RadiusCompact
+	t.PanelMaterial = theme.PanelSolid
+	t.HighContrast = false
+	t.HighContrastDiff = false
+}
+
 func (p *panel) themeSection() {
 	o := p.opts
 	p.section("appearanceSecTheme", ThemeModifiedCount, func() {
+		p.resetThemeDrafts()
 		if o.OnTintCommit != nil {
 			o.OnTintCommit(theme.Tint{})
 		}
 		p.resetCodeStyle()
-		p.updateTheme(func(t *theme.AppearanceOptions) {
-			*t = theme.AppearanceOptions{Mode: theme.AppearanceDark, Typography: t.Typography}
-		})
+		p.updateTheme(resetThemeSectionFields)
 	}, func(sc *settings.Scope) {
 		sc.Block(settings.BlockOptions{}, func() {
 			v := readers.Func[theme.AppearanceOptions](func() theme.AppearanceOptions { return p.value.Get().Theme })
@@ -80,12 +92,12 @@ func (p *panel) themeSection() {
 				p.themeCards(v, ThemePickerOptions{OnChange: o.OnThemeChange})
 			})
 		})
-		accent := p.row("appearanceAccent", func(v SettingsValue) bool { return v.Theme.Accent.A != 0 }, func() { p.setAccent(s.Color{}) })
+		accent := p.row("appearanceAccent", func(v SettingsValue) bool { return normalizeAccentColor(v.Theme.Accent).A != 0 }, func() { p.setAccentChecked(s.Color{}) })
 		accent.MinLabelWidth = 168
 		sc.Row(accent, func() { p.accentPicker() })
 		p.tintRow(sc)
-		radius := p.row("appearanceRadius", func(v SettingsValue) bool { return v.Theme.Radius != theme.RadiusCompact }, func() {
-			p.updateTheme(func(t *theme.AppearanceOptions) { t.Radius = theme.RadiusCompact })
+		radius := p.row("appearanceRadius", func(v SettingsValue) bool { return effectiveRadius(v.Theme.Radius) != theme.RadiusCompact }, func() {
+			p.applyTheme(func(t *theme.AppearanceOptions) { t.Radius = theme.RadiusCompact })
 		})
 		sc.Row(radius, func() {
 			p.segments(radius, nil, func() string { return radiusID(p.value.Get().Theme.Radius) }, func() []segmented.SegmentOption {
@@ -95,7 +107,7 @@ func (p *panel) themeSection() {
 					{ID: "compact", Label: m.text("appearanceRadiusCompact")},
 					{ID: "soft", Label: m.text("appearanceRadiusSoft")},
 				}
-			}, func(id string) { p.updateTheme(func(t *theme.AppearanceOptions) { t.Radius = radiusFromID(id) }) })
+			}, func(id string) { p.applyTheme(func(t *theme.AppearanceOptions) { t.Radius = radiusFromID(id) }) })
 		})
 		p.materialRow(sc)
 		p.contrastRow(sc)
@@ -113,9 +125,9 @@ func (p *panel) materialRow(sc *settings.Scope) {
 		}
 		return ""
 	})
-	mat := p.row("appearanceMaterial", func(v SettingsValue) bool { return v.Theme.PanelMaterial != theme.PanelSolid }, func() {
+	mat := p.row("appearanceMaterial", func(v SettingsValue) bool { return effectivePanelMaterial(v.Theme.PanelMaterial) != theme.PanelSolid }, func() {
 		if lock.Peek() == "" {
-			p.updateTheme(func(t *theme.AppearanceOptions) { t.PanelMaterial = theme.PanelSolid })
+			p.applyTheme(func(t *theme.AppearanceOptions) { t.PanelMaterial = theme.PanelSolid })
 		}
 	})
 	matDisabled := func() bool { return lock.Get() != "" }
@@ -127,7 +139,7 @@ func (p *panel) materialRow(sc *settings.Scope) {
 	}
 	sc.Row(mat, func() {
 		p.segments(mat, func() bool { return lock.Peek() == "" }, func() string {
-			if lock.Get() == "" && p.value.Get().Theme.PanelMaterial == theme.PanelTranslucent {
+			if lock.Get() == "" && effectivePanelMaterial(p.value.Get().Theme.PanelMaterial) == theme.PanelTranslucent {
 				return "translucent"
 			}
 			return "solid"
@@ -138,7 +150,7 @@ func (p *panel) materialRow(sc *settings.Scope) {
 				{ID: "translucent", Label: m.text("appearanceMaterialTranslucent")},
 			}
 		}, func(id string) {
-			p.updateTheme(func(t *theme.AppearanceOptions) {
+			p.applyTheme(func(t *theme.AppearanceOptions) {
 				t.PanelMaterial = theme.PanelSolid
 				if id == "translucent" {
 					t.PanelMaterial = theme.PanelTranslucent
@@ -157,7 +169,7 @@ func (p *panel) resetCodeStyle() {
 func (p *panel) contrastRow(sc *settings.Scope) {
 	hc := func(v SettingsValue) bool { return v.Theme.HighContrast }
 	diff := func(v SettingsValue) bool { return v.Theme.HighContrastDiff }
-	code := func(v SettingsValue) bool { return v.CodeStyle != codeblock.CodeStyleAuto }
+	code := func(v SettingsValue) bool { return effectiveCodeStyle(v.CodeStyle) != codeblock.CodeStyleAuto }
 	summary := func() string {
 		v, m := p.value.Get(), p.locale()
 		var parts []string
@@ -178,8 +190,8 @@ func (p *panel) contrastRow(sc *settings.Scope) {
 		p.resetCodeStyle()
 		p.updateTheme(func(t *theme.AppearanceOptions) { t.HighContrast = false; t.HighContrastDiff = false })
 	}, func(sub *settings.Scope) {
-		setHC := func(on bool) { p.updateTheme(func(t *theme.AppearanceOptions) { t.HighContrast = on }) }
-		setDiff := func(on bool) { p.updateTheme(func(t *theme.AppearanceOptions) { t.HighContrastDiff = on }) }
+		setHC := func(on bool) { p.applyTheme(func(t *theme.AppearanceOptions) { t.HighContrast = on }) }
+		setDiff := func(on bool) { p.applyTheme(func(t *theme.AppearanceOptions) { t.HighContrastDiff = on }) }
 		p.switchRow(sub, p.row("appearanceHCUI", hc, func() { setHC(false) }), hc, setHC)
 		p.switchRow(sub, p.row("appearanceHCDiff", diff, func() { setDiff(false) }), diff, setDiff)
 		row := p.row("appearanceCodeStyle", code, func() { p.resetCodeStyle() })

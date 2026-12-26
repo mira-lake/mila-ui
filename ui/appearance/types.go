@@ -26,7 +26,8 @@ const (
 
 // AccentChoice describes one selectable primary accent color swatch. Within
 // SettingsOptions.Accents, ID must be non-empty and unique and Color must be
-// unique; entries with an empty ID, duplicate ID, or duplicate Color are skipped.
+// non-transparent and unique after RGB normalization; invalid or duplicate
+// entries are skipped. Symbolic theme colors retain their dynamic semantics.
 type AccentChoice struct {
 	// ID is the unique, non-empty identifier for this accent swatch.
 	ID string
@@ -37,6 +38,8 @@ type AccentChoice struct {
 }
 
 // FontChoice describes one selectable font family entry for UI or code pickers.
+// An entry with an empty Family selects the system default regardless of its
+// position in the catalog.
 type FontChoice struct {
 	// ID is the unique option identifier stored in the font picker.
 	ID string
@@ -112,7 +115,9 @@ type SettingsValue struct {
 // The zero value starts collapsed with pinning enabled. Use NewSettingsState
 // to set initial preferences before mounting. Keep one state per view and window.
 type SettingsState struct {
-	// Theme retains disclosure state for the nested theme picker workbench.
+	// Theme retains internal disclosure state for the embedded workbench preview
+	// inside SettingsPanel; use PreviewExpanded below to expand or collapse the
+	// panel's live preview stage.
 	Theme ThemePickerState
 	// PreviewExpanded controls whether the live preview stage is currently expanded.
 	PreviewExpanded *ui.Signal[bool]
