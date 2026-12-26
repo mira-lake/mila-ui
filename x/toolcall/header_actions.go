@@ -27,7 +27,7 @@ func (p *toolCallHeaderParams) bindDisclosure(head ui.Element, env toolCallActiv
 		tok.ConfigureFocusRing(head, false).FocusRingOffset(-max(tok.Focus.Width, 2) - 2)
 	})
 	mount.BindGuardedClick(head, func() bool {
-		return !env.syncDisabled() && !env.winHidden.Peek()
+		return !env.syncDisabled() && !env.gate.Peek().Hidden
 	}, func() {
 		expanded.Set(!expanded.Peek())
 	})
@@ -114,7 +114,7 @@ func (a *toolHeaderActions) bindButton(
 		return action
 	}
 	mount.BindGuardedClick(el, func() bool {
-		return alive && !env.syncDisabled() && !env.winHidden.Peek() && actionNow() != nil
+		return alive && !env.syncDisabled() && !env.gate.Peek().Hidden && actionNow() != nil
 	}, func() {
 		if fn := actionNow(); fn != nil {
 			fn()

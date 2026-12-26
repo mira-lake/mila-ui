@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/cardcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -201,7 +202,7 @@ func (p *toolCallHeaderParams) mountLayers(split, canDisclose bool) (box, head, 
 	}
 	// A visible body should not keep a scrolled-off header running.
 	env = p.env
-	env.inView = box.InView(ui.InViewOptions{})
+	env.gate = overlay.TrackAvailability(box, env.disabled, nil)
 	if !split {
 		return box, box, box, env
 	}

@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 )
 
 // Close can precede unmount. Retire both live slots without changing the
@@ -29,38 +29,49 @@ func (d *workingBarDemo) simulating() bool {
 // Each visible stage owns its next deadline. A new round, a mode selection or
 // a reset starts a full second. Changing the presentation leaves it alone.
 func (d *workingBarDemo) bindSimulation(bar ui.Element, current func() bool) {
-	c := ui.Current()
-	visible := bar.InView(ui.InViewOptions{})
-	type run struct {
-		active bool
-		epoch  uint64
-	}
-	readers.WatchAny(func() any {
+	bindElapsedClock(bar, func() int {
 		d.edits().Get()
-		active := d.simulating() && visible.Get() && c.WindowActive().Get() && !c.WindowHidden().Get()
-		if !active {
-			return nil
+		if d.simulating() {
+			return int(d.clockEpoch) + 1
 		}
-		return run{active, d.clockEpoch}
-	}, func(raw, _ any) {
-		r, _ := raw.(run)
-		if !r.active || !current() {
+		return 0
+	}, current, func(steps int) {
+		d.Tick += steps
+		d.ticked.Notify()
+	})
+}
+
+// One deadline per visible stage. A positive run identifies an observation.
+// Changing it starts a full second, while hidden intervals never accumulate.
+func bindElapsedClock(stage ui.Element, run func() int, current func() bool, advance func(int)) {
+	c := ui.Current()
+	gate := overlay.TrackAvailability(stage, nil, nil)
+	active := ui.NewMemo(func() int {
+		a := gate.Get()
+		if !a.InView || a.Inactive || a.Hidden {
+			return 0
+		}
+		if run == nil {
+			return 1
+		}
+		return run()
+	})
+	ui.Watch(active.Get, func(epoch, _ int) {
+		if epoch == 0 || current != nil && !current() {
 			return
 		}
 		next := c.Now().Add(time.Second)
 		var cancel, step func()
 		step = func() {
 			// Timers due on the frame that changes route run before layout.
-			if !d.simulating() || r.epoch != d.clockEpoch || !current() ||
-				!bar.Valid() || !visible.Peek() || !c.WindowActive().Peek() || c.WindowHidden().Peek() {
+			if active.Peek() != epoch || current != nil && !current() {
 				return
 			}
 			now := c.Now()
 			steps := int(now.Sub(next)/time.Second) + 1
-			d.Tick += steps
 			next = next.Add(time.Duration(steps) * time.Second)
 			cancel = c.After(next.Sub(now), step)
-			d.ticked.Notify()
+			advance(steps)
 		}
 		cancel = c.After(time.Second, step)
 		ui.OnCleanup(func() { cancel() })
