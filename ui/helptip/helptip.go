@@ -458,6 +458,13 @@ func HelpTip(o Options) ui.Element {
 				if o.KeepFocus {
 					panel.KeepFocus()
 				}
+				// The surface can suppress the footer click during capture.
+				// Retire the session before a posted update re-enables the host.
+				mount.ObserveInput(panel, func(ev ui.InputEvent) {
+					if ev.Kind == ui.InputPointerUp && ev.Button == 0 && !ev.Canceled && isHostDisabledSync() {
+						emitOpen(false)
+					}
+				})
 			},
 		}
 		surface.PopoverWith(btn, popOpen, popOpts, func() {
