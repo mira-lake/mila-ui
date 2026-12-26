@@ -2,7 +2,6 @@ package dropzone
 
 import (
 	"bytes"
-	"fmt"
 	"path/filepath"
 	"strings"
 
@@ -53,7 +52,20 @@ func (s *State) AddPNGBytes(name string, pngData []byte) (Item, bool) {
 // assigns unique item identities, decodes bounded image thumbnails, and starts uploads when configured.
 // Call AddCandidates on the State's owning UI thread (or single-threaded headlessly).
 func (s *State) AddCandidates(incoming []Candidate) []Item {
-	out, _ := s.addCandidates(incoming, false)
+	if s == nil || s.core.Closed() || len(incoming) == 0 {
+		releasePreparedCandidates(incoming)
+		return nil
+	}
+	offered := make(map[*ui.Bitmap]*candidatePreparation)
+	batch := s.stageCandidates(incoming, offered)
+	added := s.commitCandidates(batch, offered)
+	if len(added) == 0 {
+		return nil
+	}
+	out := make([]Item, len(added))
+	for i := range added {
+		out[i] = itemFromEntry(added[i].Clone())
+	}
 	return out
 }
 
@@ -91,15 +103,10 @@ func (cand Candidate) validationInput() dropzonecore.CandidateInput {
 	}
 }
 
-type stagedCandidate struct {
-	Candidate
-	payload []byte // Owned bytes, also used by a decoded preview.
-}
-
 // A decoder can reenter the state. Finish decoding before final admission,
 // and keep the original offers even if a decoder edits the caller's slice.
-func (s *State) stageCandidates(incoming []Candidate, offered map[*ui.Bitmap]*candidatePreparation) []stagedCandidate {
-	batch := make([]stagedCandidate, len(incoming))
+func (s *State) stageCandidates(incoming []Candidate, offered map[*ui.Bitmap]*candidatePreparation) []Candidate {
+	batch := make([]Candidate, len(incoming))
 	needsDecode := false
 	for i, c := range incoming {
 		if len(c.Data) > 0 && c.Path != "" {
@@ -110,17 +117,20 @@ func (s *State) stageCandidates(incoming []Candidate, offered map[*ui.Bitmap]*ca
 		}
 		png := c.handoff(offered)
 		if bytes.Equal(c.Data, png) {
-			batch[i].payload = png
-		} else if c.hasPreparedThumbnail() {
-			c.Thumbnail = nil
-			c.thumbChecked = false
+			c.Data = png
+		} else {
+			c.borrowed = len(c.Data) > 0
+			if c.hasPreparedThumbnail() {
+				c.Thumbnail = nil
+				c.thumbChecked = false
+			}
 		}
-		batch[i].Candidate = c
+		batch[i] = c
 		if !c.thumbChecked && c.Thumbnail == nil && (c.Path != "" || len(c.Data) > 0) {
 			needsDecode = true
 		}
 	}
-	// Prepared paths and queued images already passed the preview checks.
+	// Prepared paths and images already passed the preview checks.
 	if !needsDecode {
 		return batch
 	}
@@ -137,8 +147,9 @@ func (s *State) stageCandidates(incoming []Candidate, offered map[*ui.Bitmap]*ca
 		if item.thumbChecked || item.Thumbnail != nil || info.Size > maxThumbnailDecodeBytes || !decodableBitmapExtension(info.Name, info.MIMEType) {
 			continue
 		}
-		item.payload = bytes.Clone(item.Data)
-		item.Thumbnail = decodeCandidateBytes(item.Path, item.payload)
+		item.Data = bytes.Clone(item.Data)
+		item.borrowed = false
+		item.Thumbnail = decodeCandidateBytes(item.Path, item.Data)
 		if item.Thumbnail != nil {
 			offered[item.Thumbnail] = &candidatePreparation{}
 		}
@@ -146,17 +157,13 @@ func (s *State) stageCandidates(incoming []Candidate, offered map[*ui.Bitmap]*ca
 	return batch
 }
 
-func (s *State) addCandidates(incoming []Candidate, fromPreparationQueue bool) ([]Item, int) {
-	if s == nil || s.core.Closed() || len(incoming) == 0 {
-		releasePreparedCandidates(incoming)
-		return nil, 0
-	}
-	offered := make(map[*ui.Bitmap]*candidatePreparation)
-	candidates := s.stageCandidates(incoming, offered)
+// Queued batches own their data and previews. Only public candidates
+// need staging to isolate caller edits and track replaced thumbnails.
+func (s *State) commitCandidates(candidates []Candidate, offered map[*ui.Bitmap]*candidatePreparation) []dropzonecore.Entry {
 	single := s.rules.SingleFile
 	upload := s.rules.OnUpload
 	admitter := s.batchAdmitter()
-	added := make([]dropzonecore.Entry, 0, min(len(incoming), admitter.Room()))
+	added := make([]dropzonecore.Entry, 0, min(len(candidates), admitter.Room()))
 	for _, cand := range candidates {
 		if s.core.Closed() {
 			break
@@ -165,8 +172,8 @@ func (s *State) addCandidates(incoming []Candidate, fromPreparationQueue bool) (
 		if decision != dropzonecore.AdmitOK {
 			continue
 		}
-		if cand.payload == nil && len(cand.Data) > 0 {
-			cand.payload = bytes.Clone(cand.Data)
+		if cand.borrowed {
+			cand.Data = bytes.Clone(cand.Data)
 		}
 		thumb := cand.Thumbnail
 		errorKey := ""
@@ -197,7 +204,7 @@ func (s *State) addCandidates(incoming []Candidate, fromPreparationQueue bool) (
 			MIMEType:   admitted.MIMEType,
 			Source:     admitted.Source,
 			Path:       cand.Path,
-			Data:       cand.payload,
+			Data:       cand.Data,
 			Status:     status,
 			Progress:   0,
 			Error:      errReason,
@@ -222,18 +229,27 @@ func (s *State) addCandidates(incoming []Candidate, fromPreparationQueue bool) (
 			s.thumbs.retain(entryPreview(it.Preview))
 		}
 	}
-	for bmp, owner := range offered {
-		if !s.adoptThumbnail(bmp, owner) {
-			owner.discard(bmp)
+	if offered == nil {
+		for i := range candidates {
+			c := &candidates[i]
+			if c.Thumbnail != nil && !s.thumbs.adopt(c.Thumbnail, c.prepared) {
+				c.prepared.discard(c.Thumbnail)
+			}
+		}
+	} else {
+		for bmp, owner := range offered {
+			if !s.adoptThumbnail(bmp, owner) {
+				owner.discard(bmp)
+			}
 		}
 	}
 	if s.core.Closed() {
-		return nil, 0
+		return nil
 	}
 
 	switch {
 	case admitter.RejectedCount() > 0:
-		if admitter.RejectedCount() == 1 && len(incoming) == 1 {
+		if admitter.RejectedCount() == 1 && len(candidates) == 1 {
 			s.setBuiltinError("dropzoneTypeRejectedSingle", map[string]any{"name": admitter.FirstRejectedName()})
 		} else {
 			s.setBuiltinError("dropzoneTypeRejectedMany", nil)
@@ -249,10 +265,10 @@ func (s *State) addCandidates(incoming []Candidate, fromPreparationQueue bool) (
 	}
 
 	if len(added) == 0 {
-		return nil, 0
+		return nil
 	}
 
-	if single && !fromPreparationQueue {
+	if single && offered != nil {
 		// Ordered preparation may still contain newer selections. An imperative
 		// replacement supersedes all preparation already queued by the view.
 		s.cancelPreparation()
@@ -265,21 +281,24 @@ func (s *State) addCandidates(incoming []Candidate, fromPreparationQueue bool) (
 		dropzonecore.CancelUploads(oldCancels)
 	}
 
-	var failedParts []string
-	for _, it := range added {
-		if it.Status == dropzonecore.StatusFailed && it.Error != "" {
-			failedParts = append(failedParts, fmt.Sprintf("%s: %s", it.Name, it.Error))
-		}
-	}
-	baseAnnounce := s.msg("dropzoneAnnounceAddedMany", map[string]any{"count": len(added)})
-	if len(added) == 1 {
-		baseAnnounce = s.msg("dropzoneAnnounceAddedSingle", nil)
-	}
-	if len(failedParts) > 0 {
-		baseAnnounce += " " + strings.Join(failedParts, ". ") + "."
-	}
 	if s.core.Epoch() == epoch {
-		s.setAnnouncement(baseAnnounce)
+		var message string
+		if len(added) == 1 {
+			message = s.msg("dropzoneAnnounceAddedSingle", nil)
+		} else {
+			message = s.msg("dropzoneAnnounceAddedMany", map[string]any{"count": len(added)})
+		}
+		var failed []string
+		for i := range added {
+			it := &added[i]
+			if it.Status == dropzonecore.StatusFailed && it.Error != "" {
+				failed = append(failed, it.Name+": "+it.Error)
+			}
+		}
+		if len(failed) > 0 {
+			message += " " + strings.Join(failed, ". ") + "."
+		}
+		s.setAnnouncement(message)
 		s.bump()
 		s.notifyChange()
 	}
@@ -289,13 +308,5 @@ func (s *State) addCandidates(incoming []Candidate, fromPreparationQueue bool) (
 			s.beginUpload(epoch, it.ID, upload, false)
 		}
 	}
-	if fromPreparationQueue {
-		return nil, len(added) // Report the accepted count without cloning payloads.
-	}
-
-	out := make([]Item, len(added))
-	for i := range added {
-		out[i] = itemFromEntry(added[i].Clone())
-	}
-	return out, len(added)
+	return added
 }

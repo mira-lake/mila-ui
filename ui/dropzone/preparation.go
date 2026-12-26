@@ -362,7 +362,7 @@ func (s *State) drainAsync() bool {
 		}
 		var count int
 		if len(batch.candidates) > 0 {
-			_, count = s.addCandidates(batch.candidates, true)
+			count = len(s.commitCandidates(batch.candidates, nil))
 			applied = true
 		} else if batch.errorKey != "" {
 			s.setBuiltinError(batch.errorKey, nil)

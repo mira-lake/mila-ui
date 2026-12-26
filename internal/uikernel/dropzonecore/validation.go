@@ -425,121 +425,80 @@ func matchesRules(rules []string, name, mimeType string) bool {
 	return false
 }
 
-// InferMIMEType returns a standard lowercase media type inferred from name's extension,
+// The extension controls the category when known. Audio and log files
+// still follow the supplied media type for their icon.
+var fileTypes = map[string]struct {
+	media    string
+	category FileCategory
+}{
+	"png":      {"image/png", CategoryImage},
+	"jpg":      {"image/jpeg", CategoryImage},
+	"jpeg":     {"image/jpeg", CategoryImage},
+	"gif":      {"image/gif", CategoryImage},
+	"webp":     {"image/webp", CategoryImage},
+	"svg":      {"image/svg+xml", CategoryImage},
+	"avif":     {"image/avif", CategoryImage},
+	"heic":     {"image/heic", CategoryImage},
+	"bmp":      {"image/bmp", CategoryImage},
+	"ico":      {"image/x-icon", CategoryImage},
+	"pdf":      {"application/pdf", CategoryDocument},
+	"txt":      {"text/plain", CategoryDocument},
+	"log":      {"text/plain", CategoryGeneric},
+	"md":       {"text/markdown", CategoryDocument},
+	"markdown": {"text/markdown", CategoryDocument},
+	"csv":      {"text/csv", CategoryDocument},
+	"json":     {"application/json", CategoryDocument},
+	"doc":      {"application/msword", CategoryDocument},
+	"docx":     {"application/vnd.openxmlformats-officedocument.wordprocessingml.document", CategoryDocument},
+	"rtf":      {"application/rtf", CategoryDocument},
+	"mov":      {"video/quicktime", CategoryVideo},
+	"mp4":      {"video/mp4", CategoryVideo},
+	"m4v":      {"video/mp4", CategoryVideo},
+	"webm":     {"video/webm", CategoryVideo},
+	"avi":      {"video/x-msvideo", CategoryVideo},
+	"mkv":      {"video/x-matroska", CategoryVideo},
+	"mp3":      {"audio/mpeg", CategoryGeneric},
+	"wav":      {"audio/wav", CategoryGeneric},
+	"zip":      {"application/zip", CategoryArchive},
+	"gz":       {"application/gzip", CategoryArchive},
+	"tgz":      {"application/gzip", CategoryArchive},
+	"tar":      {"application/x-tar", CategoryArchive},
+	"rar":      {"application/vnd.rar", CategoryArchive},
+	"7z":       {"application/x-7z-compressed", CategoryArchive},
+	"go":       {"text/x-go", CategoryCode},
+	"ts":       {"text/typescript", CategoryCode},
+	"tsx":      {"text/typescript", CategoryCode},
+	"js":       {"text/javascript", CategoryCode},
+	"jsx":      {"text/javascript", CategoryCode},
+	"py":       {"text/x-python", CategoryCode},
+	"rs":       {"text/x-rust", CategoryCode},
+	"yaml":     {"text/yaml", CategoryCode},
+	"yml":      {"text/yaml", CategoryCode},
+	"toml":     {"text/x-toml", CategoryCode},
+	"sh":       {"text/x-shellscript", CategoryCode},
+	"sql":      {"text/x-sql", CategoryCode},
+	"diff":     {"text/x-diff", CategoryCode},
+	"patch":    {"text/x-diff", CategoryCode},
+	"c":        {"text/x-c", CategoryCode},
+	"h":        {"text/x-c", CategoryCode},
+	"cpp":      {"text/x-c++", CategoryCode},
+	"java":     {"text/x-java", CategoryCode},
+	"rb":       {"text/x-ruby", CategoryCode},
+	"php":      {"text/x-php", CategoryCode},
+	"swift":    {"text/x-swift", CategoryCode},
+	"kt":       {"text/x-kotlin", CategoryCode},
+}
+
+// InferMIMEType returns a lowercase media type inferred from name's extension,
 // or an empty string when the extension is unknown.
 func InferMIMEType(name string) string {
-	switch fileExtension(name) {
-	case "png":
-		return "image/png"
-	case "jpg", "jpeg":
-		return "image/jpeg"
-	case "gif":
-		return "image/gif"
-	case "webp":
-		return "image/webp"
-	case "svg":
-		return "image/svg+xml"
-	case "avif":
-		return "image/avif"
-	case "heic":
-		return "image/heic"
-	case "bmp":
-		return "image/bmp"
-	case "ico":
-		return "image/x-icon"
-	case "pdf":
-		return "application/pdf"
-	case "txt", "log":
-		return "text/plain"
-	case "md", "markdown":
-		return "text/markdown"
-	case "csv":
-		return "text/csv"
-	case "json":
-		return "application/json"
-	case "doc":
-		return "application/msword"
-	case "docx":
-		return "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-	case "rtf":
-		return "application/rtf"
-	case "mov":
-		return "video/quicktime"
-	case "mp4", "m4v":
-		return "video/mp4"
-	case "webm":
-		return "video/webm"
-	case "avi":
-		return "video/x-msvideo"
-	case "mkv":
-		return "video/x-matroska"
-	case "mp3":
-		return "audio/mpeg"
-	case "wav":
-		return "audio/wav"
-	case "zip":
-		return "application/zip"
-	case "gz", "tgz":
-		return "application/gzip"
-	case "tar":
-		return "application/x-tar"
-	case "rar":
-		return "application/vnd.rar"
-	case "7z":
-		return "application/x-7z-compressed"
-	case "go":
-		return "text/x-go"
-	case "ts", "tsx":
-		return "text/typescript"
-	case "js", "jsx":
-		return "text/javascript"
-	case "py":
-		return "text/x-python"
-	case "rs":
-		return "text/x-rust"
-	case "yaml", "yml":
-		return "text/yaml"
-	case "toml":
-		return "text/x-toml"
-	case "sh":
-		return "text/x-shellscript"
-	case "sql":
-		return "text/x-sql"
-	case "diff", "patch":
-		return "text/x-diff"
-	case "c", "h":
-		return "text/x-c"
-	case "cpp":
-		return "text/x-c++"
-	case "java":
-		return "text/x-java"
-	case "rb":
-		return "text/x-ruby"
-	case "php":
-		return "text/x-php"
-	case "swift":
-		return "text/x-swift"
-	case "kt":
-		return "text/x-kotlin"
-	default:
-		return ""
-	}
+	return fileTypes[fileExtension(name)].media
 }
 
 // ClassifyFile categorizes a file by its extension or media type.
 func ClassifyFile(name, mimeType string) FileCategory {
-	ext := fileExtension(name)
-	switch ext {
-	case "png", "jpg", "jpeg", "gif", "webp", "svg", "avif", "heic", "bmp", "ico":
-		return CategoryImage
-	case "mov", "mp4", "webm", "m4v", "avi", "mkv":
-		return CategoryVideo
-	case "zip", "gz", "tgz", "tar", "rar", "7z":
-		return CategoryArchive
-	case "pdf", "md", "markdown", "txt", "doc", "docx", "rtf", "csv", "json":
-		return CategoryDocument
-	case "go", "ts", "tsx", "js", "jsx", "py", "rs", "yaml", "yml", "toml", "sh", "sql", "diff", "patch", "c", "h", "cpp", "java", "rb", "php", "swift", "kt":
-		return CategoryCode
+	if category := fileTypes[fileExtension(name)].category; category != CategoryGeneric {
+		return category
 	}
 	mimeLower := strings.ToLower(strings.TrimSpace(mimeType))
 	if semi := strings.IndexByte(mimeLower, ';'); semi >= 0 {

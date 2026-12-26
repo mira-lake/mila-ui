@@ -59,6 +59,7 @@ type Candidate struct {
 	prepared     *candidatePreparation
 	modNano      int64
 	thumbChecked bool
+	borrowed     bool // Only during staging, until admitted bytes are copied.
 }
 
 // Item represents one occurrence in the dropzone's current attachment selection.
