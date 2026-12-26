@@ -38,7 +38,7 @@ Native action buttons, icon and toggle actions, split and menu triggers, hold-to
 - For `ToggleButton` and `ModeButton`, observe `OnChange` instead of inverting the signal again inside `OnClick`.
 - `undobutton.Button` cancels a pending window on second activation, focused `Escape`, disabling, hiding, or unmount; `undobutton.State.Reset()` returns to `undobutton.Idle` without reversing already submitted host I/O.
 - `holdbutton.Button`, `slideconfirm.Confirm`, and `undobutton.Button` confirm only while mounted and enabled. Call `Set(false)` on the host signal to rearm Hold or Slide. A synchronous reset in `slideconfirm.Options.OnConfirm` returns the slider to rest.
-- `button.CopyButton` respects clipboard failures and updates receipt state only for the latest attempt (changing reactive `content` clears stale receipts).
+- `button.CopyButton` respects clipboard failures and updates receipt state only for the latest attempt (changing reactive `content` clears stale receipts; set `button.CopyButtonOptions.SourceVersion` (`prop.Int`) to retire receipts by revision so a `func() string` payload is evaluated lazily on activation).
 
 ## Layout & Sizing
 

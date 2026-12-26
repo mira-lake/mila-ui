@@ -344,3 +344,74 @@ func TestCopyButtonKeepsCallerTabOrder(t *testing.T) {
 	}
 	check()
 }
+
+func TestCopyButtonLazyContentWithSourceVersion(t *testing.T) {
+	version := ui.NewSignal(5)
+	payload := "v5"
+	reads := 0
+	tt := testkit.New(t, func() {
+		button.CopyButton("Copy", func() string {
+			reads++
+			return payload
+		}, button.CopyButtonOptions{
+			RetainFocus:   true,
+			SourceVersion: version.Get,
+		})
+	})
+	tt.SetLocale("en")
+	tt.Frame()
+	if reads != 0 {
+		t.Fatalf("lazy content evaluated %d times on mount, want 0", reads)
+	}
+
+	// Advancing and changing SourceVersion (including to zero) must not evaluate content eagerly.
+	payload = "v6"
+	version.Set(6)
+	tt.Frame()
+	payload = "v0"
+	version.Set(0)
+	tt.Frame()
+	if reads != 0 {
+		t.Fatalf("lazy content evaluated %d times on version changes, want 0", reads)
+	}
+
+	// Activating copy evaluates content exactly once and displays Copied.
+	tt.MustClick("Copy")
+	if reads != 1 || tt.Clipboard() != "v0" || !tt.HasText("Copied") {
+		t.Fatalf("first lazy copy: reads=%d clipboard=%q texts=%v", reads, tt.Clipboard(), tt.Texts())
+	}
+
+	// Re-notifying with the same version keeps the receipt alive.
+	version.Notify()
+	tt.Frame()
+	if reads != 1 || !tt.HasText("Copied") {
+		t.Fatalf("same-version notify disturbed receipt or read content: reads=%d texts=%v", reads, tt.Texts())
+	}
+
+	// Changing version retires the receipt without eagerly reading content.
+	payload = "v7"
+	version.Set(7)
+	tt.Frame()
+	if reads != 1 || tt.HasText("Copied") {
+		t.Fatalf("version change did not retire receipt cleanly: reads=%d texts=%v", reads, tt.Texts())
+	}
+
+	// Failed write shows Copy failed and retires when SourceVersion changes again.
+	tt.FailClipboard(errors.New("write refused"))
+	tt.MustClick("Copy")
+	if reads != 2 || !tt.HasText("Copy failed") {
+		t.Fatalf("failed lazy copy: reads=%d texts=%v", reads, tt.Texts())
+	}
+	tt.FailClipboard(nil)
+	payload = "v0-again"
+	version.Set(0)
+	tt.Frame()
+	if reads != 2 || tt.HasText("Copy failed") {
+		t.Fatalf("version reset to zero did not retire failed receipt: reads=%d texts=%v", reads, tt.Texts())
+	}
+
+	tt.MustClick("Copy")
+	if reads != 3 || tt.Clipboard() != "v0-again" || !tt.HasText("Copied") {
+		t.Fatalf("retry after version change: reads=%d clipboard=%q texts=%v", reads, tt.Clipboard(), tt.Texts())
+	}
+}
