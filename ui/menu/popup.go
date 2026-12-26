@@ -804,7 +804,7 @@ func menuHeader(
 	readDetail func() string,
 	readIcon func() *ui.SVG,
 ) {
-	iconMemo := readers.MemoFunc(readIcon, func(a, b *ui.SVG) bool { return a == b })
+	iconMemo := memoIcon(readIcon)
 	ui.Show(func() bool {
 		return readTitle() != "" || readDetail() != ""
 	}, func() {

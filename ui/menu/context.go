@@ -69,20 +69,10 @@ func mountContextMenu(target ui.Element, open *ui.Signal[bool], source readers.L
 		return !target.Valid() || prop.ReadBool(o.Disabled) || winHidden.Get() || host.disabled()
 	})
 
-	popupOpen := ui.NewSignal(false).OwnedWrite()
-	alive := true
-	desiredPopupOpen := false
-	closedByAction := false
-
-	setPopupOpen := func(v bool) {
-		desiredPopupOpen = v
-		if popupOpen.Peek() != v {
-			popupOpen.Set(v)
-		}
-	}
-
+	state := newPopupState(open, nil)
+	popupOpen := state.popup
 	anchorAvail := func() bool {
-		if !alive || !target.Valid() {
+		if !state.alive || !target.Valid() {
 			return false
 		}
 		if winHidden.Peek() || readers.PeekBool(o.Disabled) {
@@ -94,25 +84,10 @@ func mountContextMenu(target ui.Element, open *ui.Signal[bool], source readers.L
 		return true
 	}
 
-	retireAnchor := func() {
-		if !alive {
-			return
-		}
-		desiredPopupOpen = false
-		if open.Peek() {
-			open.Set(false)
-		}
-		setPopupOpen(false)
-	}
+	retireAnchor := func() { state.retire() }
 
 	ui.OnCleanup(func() {
-		alive = false
-		if open.Peek() {
-			open.Set(false)
-		}
-		if popupOpen.Peek() {
-			popupOpen.Set(false)
-		}
+		state.close()
 		target = ui.Element{}
 		host.host = ui.Element{}
 		host.syncProbe = ui.Element{}
@@ -145,7 +120,7 @@ func mountContextMenu(target ui.Element, open *ui.Signal[bool], source readers.L
 	}
 
 	ui.Show(func() bool {
-		return alive && target.Valid() && target.FocusWithin() && !unavailMemo.Get()
+		return state.alive && target.Valid() && target.FocusWithin() && !unavailMemo.Get()
 	}, func() {
 		openByKey := func() {
 			if !anchorAvail() {
@@ -172,83 +147,18 @@ func mountContextMenu(target ui.Element, open *ui.Signal[bool], source readers.L
 				}
 			}
 			buildPopupInternal(c, parts, source, opts, popupNavigation{focusFirst: keyboard}, nil, dirReader, func() {
-				closedByAction = true
+				state.closedByAction = true
 			}, anchorAvail, retireAnchor)
 		})
 
 		overlay.WatchAnchorWith(target, overlay.WatchAnchorOptions{
 			Open:     popupOpen,
 			Disabled: unavailMemo,
-			Discard: func() {
-				if !alive {
-					return
-				}
-				desiredPopupOpen = false
-				if open.Peek() {
-					open.Set(false)
-				}
-			},
+			Discard:  func() { state.discard() },
 		})
 	})
 
-	readers.WatchInt(func() int {
-		bits := 0
-		if open.Get() {
-			bits |= 1
-		}
-		if unavailMemo.Get() {
-			bits |= 2
-		}
-		return bits
-	}, func(next, _ int) {
-		if !alive {
-			return
-		}
-		if next&2 != 0 {
-			if open.Peek() {
-				open.Set(false)
-			}
-			setPopupOpen(false)
-			return
-		}
-		setPopupOpen(next&1 != 0)
-	})
-
-	ui.Watch(popupOpen.Get, func(cur, prev bool) {
-		wasKey := byKey.Peek()
-		if !cur {
-			byKey.Set(false)
-		}
-		if !alive || cur == desiredPopupOpen {
-			return
-		}
-		if cur && !prev {
-			if !anchorAvail() {
-				setPopupOpen(false)
-				return
-			}
-			desiredPopupOpen = true
-			if !open.Peek() {
-				open.Set(true)
-			}
-			return
-		}
-		if prev && !cur {
-			desiredPopupOpen = false
-			wasAction := closedByAction
-			closedByAction = false
-			if open.Peek() {
-				open.Set(false)
-			}
-			if !wasAction && o.OnDismiss != nil && anchorAvail() {
-				o.OnDismiss()
-			}
-			if open.Peek() && anchorAvail() {
-				byKey.Set(wasKey)
-				setPopupOpen(true)
-			}
-		}
-	})
+	state.watch(unavailMemo, byKey, anchorAvail, o.OnDismiss)
 }
 
 // The pointer catcher is a child of the host, so key events on the host

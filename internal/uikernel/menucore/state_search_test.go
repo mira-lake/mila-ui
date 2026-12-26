@@ -422,6 +422,20 @@ func TestSubmenuSearchStateAndFilterGroups(t *testing.T) {
 	if allocs := testing.AllocsPerRun(200, runZeroAllocFilter); allocs != 0 {
 		t.Fatalf("FilterGroups steady-state allocs = %v, want 0", allocs)
 	}
+
+	// A matching parent stays ahead of its promoted leaf in the same group.
+	asciiTree[0].items[0].meta.Label = "Core workspace"
+	runZeroAllocFilter()
+	if len(scratch.groups) != 1 || len(scratch.items) != 3 {
+		t.Fatalf("matching parent and leaf produced %d groups and %d rows", len(scratch.groups), len(scratch.items))
+	}
+	parent, child := scratch.items[0], scratch.items[1]
+	if parent.Promoted || !child.Promoted || child.Path.Root != parent.Path.Root || child.Category != "Core workspace" {
+		t.Fatalf("unexpected parent and leaf order: %+v, %+v", parent, child)
+	}
+	if allocs := testing.AllocsPerRun(200, runZeroAllocFilter); allocs != 0 {
+		t.Fatalf("matching parent and leaf allocated %v times per search", allocs)
+	}
 }
 
 func TestFilterGroupsDeepTreesDAGAndCycles(t *testing.T) {

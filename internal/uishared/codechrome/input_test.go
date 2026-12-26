@@ -760,3 +760,28 @@ func TestOverlayFindBarCapsToViewportWidthInLTRAndRTL(t *testing.T) {
 }
 
 func ptrF32(v float32) *float32 { return &v }
+
+func TestActiveToolUnchangedRefreshZeroAllocs(t *testing.T) {
+	active := ui.NewSignal(true)
+	reads := 0
+	tt := newChromeTester(t, 260, 80, theme.AppearanceLight, func() {
+		StyleActiveToolWhen(QuietTool("Toggle", icons.Search()), func() bool {
+			reads++
+			return active.Get()
+		}, .12)
+	})
+	for range 4 {
+		tt.Frame()
+	}
+	reads = 0
+	const runs = 32
+	if n := testing.AllocsPerRun(runs, func() {
+		active.Notify()
+		tt.Frame()
+	}); n != 0 {
+		t.Fatalf("unchanged active tool allocated %v times per frame", n)
+	}
+	if reads != runs+1 {
+		t.Fatalf("active sampled %d times, want once per notification including warmup", reads)
+	}
+}
