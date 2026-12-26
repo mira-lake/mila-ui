@@ -2,6 +2,7 @@ package annotation
 
 import (
 	"errors"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
@@ -402,9 +403,10 @@ func (s *State) Message() string {
 	return s.message
 }
 
-// SetMessage replaces the current overall feedback message.
+// SetMessage replaces the current overall feedback message. Each run of
+// invalid UTF-8 bytes is replaced with one U+FFFD replacement character.
 func (s *State) SetMessage(text string) {
-	s.applyMessage(text)
+	s.applyMessage(strings.ToValidUTF8(text, "\uFFFD"))
 }
 
 // SelectedID returns the currently selected note ID, or zero when none.

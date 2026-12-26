@@ -77,11 +77,12 @@ func RailHeight(optHeight float32, entryCount int, pitch float32) float32 {
 
 // FitRailHeight keeps partial ticks out of a changing viewport.
 func FitRailHeight(height, available, pitch float32) float32 {
-	limit := min(height, kernelbase.FiniteOrZero32(available))
+	pitch = kernelbase.FiniteOrZero32(pitch)
+	limit := min(kernelbase.FiniteOrZero32(height), kernelbase.FiniteOrZero32(available))
 	if limit <= 0 || pitch <= 0 {
 		return 0
 	}
-	return float32(math.Floor(float64(limit/pitch))) * pitch
+	return min(limit, float32(math.Floor(float64(limit)/float64(pitch))*float64(pitch)))
 }
 
 // ComputeTickMetrics evaluates the resting staircase taper and Gaussian wave
@@ -184,17 +185,37 @@ func TickDrawRect(rectX, rectY, rectW, rectH, baseW, animW, animH, inset float32
 	animH = kernelbase.FiniteOrZero32(animH)
 	inset = kernelbase.FiniteOrZero32(inset)
 
-	maxW := min(float32(28), max(baseW, rectW-inset-1))
+	rectW = max(0, rectW)
+	rectH = max(0, rectH)
+	inset = min(rectW, max(0, inset))
+	animH = min(rectH, max(0, animH))
+	maxW := min(float32(28), rectW-inset, max(0, baseW, rectW-inset-1))
 	drawW := min(maxW, max(float32(4), animW))
-	x = rectX + inset
+	offset := float64(inset)
 	if rtl {
-		x = rectX + rectW - inset - drawW
+		offset = max(0, float64(rectW)-offset-float64(drawW))
 	}
-	y = rectY + (rectH-animH)/2
+	left := float64(rectX) + offset
+	space := float64(rectH) - float64(animH)
+	top := float64(rectY) + space/2
 	if animH <= 1.05 {
-		y = float32(math.Floor(float64(rectY + rectH/2)))
+		center := float64(rectY) + float64(rectH)/2
+		if center > math.MaxFloat32 {
+			return rectX, rectY, 0, 0
+		}
+		// Snap at drawing precision so fractional rows keep their pixel alignment.
+		top = math.Floor(float64(float32(center)))
+		top = max(float64(rectY), min(top, float64(rectY)+space))
 	}
-	return x, y, drawW, animH
+	return rowPaintRect(rectX, rectY, left, top, drawW, animH)
+}
+
+// Keep an unrepresentable rectangle empty at the sanitized row origin.
+func rowPaintRect(rowX, rowY float32, left, top float64, w, h float32) (float32, float32, float32, float32) {
+	if left+float64(w) > math.MaxFloat32 || top+float64(h) > math.MaxFloat32 {
+		return rowX, rowY, 0, 0
+	}
+	return float32(left), float32(top), w, h
 }
 
 // PreviewGeometry computes the rail preview tooltip width, maximum height, and
