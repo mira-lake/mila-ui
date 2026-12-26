@@ -50,11 +50,12 @@ func FuzzUnicodeExcerptAndHighlightSpans(f *testing.F) {
 		} else {
 			cursor := 0
 			matchedAny := false
+			valid := utf8.ValidString(text)
 			for i, sp := range spSc {
 				if sp.Start != cursor || sp.End <= sp.Start || sp.End > len(text) {
 					t.Fatalf("invalid span[%d]=%+v for len=%d", i, sp, len(text))
 				}
-				if utf8.ValidString(text) && !utf8.ValidString(text[sp.Start:sp.End]) {
+				if valid && !utf8.ValidString(text[sp.Start:sp.End]) {
 					t.Fatalf("span[%d]=%+v broke valid UTF-8", i, sp)
 				}
 				segFolded := oracleFoldString(text[sp.Start:sp.End])
@@ -91,11 +92,12 @@ func FuzzUnicodeExcerptAndHighlightSpans(f *testing.F) {
 		}
 		if dispSc != "" {
 			cursor := 0
+			valid := utf8.ValidString(dispSc)
 			for i, sp := range exSpSc {
 				if sp.Start != cursor || sp.End <= sp.Start || sp.End > len(dispSc) {
 					t.Fatalf("invalid excerpt span[%d]=%+v for len=%d", i, sp, len(dispSc))
 				}
-				if utf8.ValidString(dispSc) && !utf8.ValidString(dispSc[sp.Start:sp.End]) {
+				if valid && !utf8.ValidString(dispSc[sp.Start:sp.End]) {
 					t.Fatalf("excerpt span[%d]=%+v broke valid UTF-8", i, sp)
 				}
 				if sp.Matched && oracleFoldString(dispSc[sp.Start:sp.End]) != foldedQuery {
@@ -285,8 +287,10 @@ func FuzzPreviewStateMachineAndRailGeometry(f *testing.F) {
 		// Geometry helpers must never emit NaN/Inf.
 		m := ComputeTickMetrics(1, 0, 1, KindChapter, false, false, true, false, false, winW, pitch)
 		x, y, w, h := TickDrawRect(0, 0, winW, pitch, m.BaseW, m.TargetW, m.TargetH, 8, false)
+		mx, my, mw, mh := ActiveMarkerRect(0, 0, winW, pitch, true)
+		fit := FitRailHeight(winW, winW, pitch)
 		pw, ph, _ := PreviewGeometry(winW, pitch, 10, 36, 12, 8)
-		for _, v := range []float32{m.BaseW, m.TargetW, m.BaseH, m.TargetH, m.Glow, x, y, w, h, pw, ph} {
+		for _, v := range []float32{m.BaseW, m.TargetW, m.BaseH, m.TargetH, m.Glow, x, y, w, h, pw, ph, mx, my, mw, mh, fit} {
 			if math.IsNaN(float64(v)) || math.IsInf(float64(v), 0) {
 				t.Fatalf("non-finite geometry output: %v", v)
 			}
