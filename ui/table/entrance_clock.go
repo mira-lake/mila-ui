@@ -108,8 +108,10 @@ func activeTableScope(c *ui.Context) (*tableEntranceClock, *valueBarColumnWidth,
 }
 
 func activeTableEntranceClock(c *ui.Context) (*tableEntranceClock, bool) {
-	clock, _, shared := activeTableScope(c)
-	return clock, shared
+	activeTableClocksMu.Lock()
+	clock := activeTableClocks[c].clock
+	activeTableClocksMu.Unlock()
+	return clock, clock != nil
 }
 
 func normalizeEntranceInput(rowIndex int, key string, dur, stagger time.Duration, cellInstant, windowInstant bool) tablecore.EntranceSampleInput {
