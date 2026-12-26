@@ -32,17 +32,17 @@ const (
 )
 
 // QueuePriority chooses where newly enqueued message turns are placed relative
-// to pending user turns and agent callbacks after the last barrier.
+// to pending user turns, callbacks, and barriers.
 type QueuePriority uint8
 
 const (
-	// QueuePriorityAgentFirst places agent callbacks ahead of pending user turns
-	// while preserving arrival order within each group.
+	// QueuePriorityAgentFirst places agent callbacks ahead of pending turns and
+	// queued barriers, behind a checked-out head and leading callbacks.
 	QueuePriorityAgentFirst QueuePriority = iota
 	// QueuePriorityFIFO appends every newly enqueued turn at the tail.
 	QueuePriorityFIFO
-	// QueuePriorityUserFirst places user turns ahead of pending agent callbacks
-	// while preserving arrival order within each group.
+	// QueuePriorityUserFirst places user turns ahead of trailing callbacks
+	// without passing a barrier or checked-out turn.
 	QueuePriorityUserFirst
 )
 
@@ -295,10 +295,14 @@ func barrierLabel(label string) string {
 }
 
 func (q *OrchestrationQueue) nextID(prefix, reserved string) string {
+	return q.nextAvailableID(prefix, reserved, q.hasID)
+}
+
+func (q *OrchestrationQueue) nextAvailableID(prefix, reserved string, used func(string) bool) string {
 	for {
 		q.nextSeq++
 		id := prefix + strconv.FormatUint(q.nextSeq, 10)
-		if id != reserved && !q.hasID(id) {
+		if id != reserved && !used(id) {
 			return id
 		}
 	}

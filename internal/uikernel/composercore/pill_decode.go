@@ -1,7 +1,7 @@
 package composercore
 
 import (
-	"strings"
+	"slices"
 	"unicode"
 	"unicode/utf8"
 )
@@ -71,7 +71,7 @@ func (p PillProjection) DecodeDisplayEdit(newDisplay string, newDisplaySelStart,
 			maxPrefix, maxSuffix = at, nOld-at
 		}
 	}
-	if p.HasPads && maxPrefix < nOld-maxSuffix && maxPrefix < nNew-maxSuffix {
+	if p.HasPads && maxPrefix < nOld-maxSuffix && maxPrefix < nNew-maxSuffix && !p.wholePillRange(maxPrefix, nOld-maxSuffix) {
 		// Only a replacement can reuse old padding as part of the new prose.
 		start, end := maxPrefix, nOld-maxSuffix
 		for start > 0 && p.isPad[start-1] {
@@ -90,62 +90,76 @@ func (p PillProjection) DecodeDisplayEdit(newDisplay string, newDisplaySelStart,
 	oldSuffixStart := nOld - maxSuffix
 
 	var midPadMask []bool
-	if p.HasPads && newMidEnd > prefixEnd && hasPadInRange(p.isPad, prefixEnd, oldSuffixStart) {
+	if p.HasPads && newMidEnd > prefixEnd && slices.Contains(p.isPad[prefixEnd:oldSuffixStart], true) {
 		midPadMask = p.alignMiddlePads(oldRunes, newRunes, prefixEnd, oldSuffixStart, newMidEnd)
 	}
 
-	var b strings.Builder
-	b.Grow(len(newDisplay))
-	canonOut := 0
-	cStart, cEnd := -1, -1
-	recordSel := func(dispIdx int) {
-		if dispIdx == newDisplaySelStart {
-			cStart = canonOut
+	// Compact the edited runes in place. The unchanged flanks still use
+	// their original pad flags, with the suffix shifted by the edit.
+	out := newRunes[:0]
+	cStart, cEnd, editEnd := -1, -1, 0
+	for i := 0; i <= nNew; i++ {
+		if i == newDisplaySelStart {
+			cStart = len(out)
 		}
-		if dispIdx == newDisplaySelEnd {
-			cEnd = canonOut
+		if i == newDisplaySelEnd {
+			cEnd = len(out)
+		}
+		if i == newMidEnd {
+			editEnd = len(out)
+		}
+		if i == nNew {
+			break
+		}
+		var pad bool
+		switch {
+		case i < prefixEnd:
+			pad = p.HasPads && p.isPad[i]
+		case i >= newMidEnd:
+			pad = p.HasPads && p.isPad[i+nOld-nNew]
+		case midPadMask != nil:
+			pad = midPadMask[i-prefixEnd]
+		}
+		if !pad {
+			out = append(out, newRunes[i])
 		}
 	}
-
-	for i := 0; i < prefixEnd; i++ {
-		recordSel(i)
-		if i < len(p.isPad) && p.isPad[i] {
-			continue
-		}
-		b.WriteRune(oldRunes[i])
-		canonOut++
-	}
-	for i := prefixEnd; i < newMidEnd; i++ {
-		recordSel(i)
-		if midPadMask != nil && midPadMask[i-prefixEnd] {
-			continue
-		}
-		b.WriteRune(newRunes[i])
-		canonOut++
-	}
-	editEndCanon := canonOut
-	for j := 0; j < maxSuffix; j++ {
-		newIdx := newMidEnd + j
-		oldIdx := oldSuffixStart + j
-		recordSel(newIdx)
-		if oldIdx < len(p.isPad) && p.isPad[oldIdx] {
-			continue
-		}
-		b.WriteRune(oldRunes[oldIdx])
-		canonOut++
-	}
-	recordSel(nNew)
-
 	if newDisplaySelStart < 0 && newDisplaySelEnd < 0 {
-		return b.String(), editEndCanon, editEndCanon
+		cStart, cEnd = editEnd, editEnd
 	}
-	if newDisplaySelStart >= 0 && cStart < 0 {
-		cStart = canonOut
+	if newDisplaySelStart > nNew {
+		cStart = len(out)
 	}
-	if newDisplaySelEnd >= 0 && cEnd < 0 {
-		cEnd = canonOut
+	if newDisplaySelEnd > nNew {
+		cEnd = len(out)
 	}
-	return b.String(), cStart, cEnd
+	// A full replacement often removes every pill. Reuse the input when
+	// no padding was stripped and decoding replaced no invalid bytes.
+	if len(out) == nNew && utf8.ValidString(newDisplay) {
+		return newDisplay, cStart, cEnd
+	}
+	return string(out), cStart, cEnd
+}
+
+// wholePillRange identifies replacements bounded by full wrappers. The matching outer
+// spaces remain in the unchanged flanks and keep their original pad flags.
+func (p PillProjection) wholePillRange(start, end int) bool {
+	if !p.isPad[start] || !p.isPad[end-1] {
+		return false
+	}
+	opened := false
+	for _, sp := range p.Spans {
+		if !sp.Padded {
+			continue
+		}
+		if sp.PillDisplayRuneStart == start {
+			opened = true
+		}
+		if sp.PillDisplayRuneEnd >= end {
+			return opened && sp.PillDisplayRuneEnd == end
+		}
+	}
+	return false
 }
 
 // plainEditEnd finds the caret after an edit to unpadded, valid UTF-8 text.
@@ -167,21 +181,6 @@ func plainEditEnd(old, next string) int {
 	return utf8.RuneCountInString(next[:j])
 }
 
-func hasPadInRange(isPad []bool, start, end int) bool {
-	if start < 0 {
-		start = 0
-	}
-	if end > len(isPad) {
-		end = len(isPad)
-	}
-	for i := start; i < end; i++ {
-		if isPad[i] {
-			return true
-		}
-	}
-	return false
-}
-
 // alignMiddlePads marks runes in newMid that correspond to synthetic pads in
 // oldMid (used only when an edit span encompasses synthetic pads, such as a
 // multi-event batch touching both sides of surviving pills). User-inserted
@@ -191,10 +190,14 @@ func (p PillProjection) alignMiddlePads(oldRunes, newRunes []rune, start, oldEnd
 	oldMid, oldPads := oldRunes[start:oldEnd], p.isPad[start:oldEnd]
 	newMid := newRunes[start:newEnd]
 	m, n := len(oldMid), len(newMid)
-	if m == 0 || n == 0 {
+	if m == 0 || n == 0 || !slices.Contains(newMid, PillInnerPad) {
 		return nil
 	}
 	var match func(int) int
+	var wrappers wrapperIndex
+	// Bound speculative flank searches across the entire edit. Exact wrapper
+	// lookup remains available even after ambiguous edits exhaust the budget.
+	budget := 8 * n
 	if n <= maxDecodeEditDPCells/m {
 		matches := matchEditRunes(oldMid, newMid, oldPads, start)
 		match = func(i int) int {
@@ -206,6 +209,8 @@ func (p PillProjection) alignMiddlePads(oldRunes, newRunes []rune, start, oldEnd
 			}
 			return matches[i-start] - 1
 		}
+	} else {
+		wrappers = indexWrappers(newMid, start)
 	}
 	mask := make([]bool, n)
 	mark := func(i int) {
@@ -255,12 +260,13 @@ func (p PillProjection) alignMiddlePads(oldRunes, newRunes []rune, start, oldEnd
 			// Above the alignment budget, use exact wrappers or paired flanks.
 			if left >= start && right < oldEnd {
 				pill := oldRunes[left : right+1]
-				if idx := indexRunes(newRunes[searchFrom:newEnd], pill); idx >= 0 {
-					newLeft = searchFrom + idx
+				if idx := wrappers.find(newRunes[:newEnd], pill, searchFrom, &budget); idx >= 0 {
+					newLeft = idx
 					newRight = newLeft + len(pill) - 1
 				}
 			}
-			if newLeft < 0 {
+			if newLeft < 0 && budget >= newEnd-searchFrom {
+				budget -= newEnd - searchFrom
 				newLeft, newRight = p.alignChangedPill(oldRunes, newRunes, left, right, searchFrom, start, oldEnd, newEnd)
 			}
 		}
@@ -477,24 +483,44 @@ func pillFlankGap(flank, context []rune, opening bool, maxGap int) int {
 	return -1
 }
 
-func indexRunes(haystack, needle []rune) int {
-	if len(needle) == 0 || len(needle) > len(haystack) {
-		return -1
-	}
-	limit := len(haystack) - len(needle)
-	for i := 0; i <= limit; i++ {
-		if haystack[i] != needle[0] {
+// wrapperIndex groups possible opening pads by the text up to the next
+// NBSP. Indexing consecutive pairs also allows literal NBSP in the payload.
+type wrapperIndex map[string][]int
+
+func indexWrappers(mid []rune, start int) wrapperIndex {
+	index := make(wrapperIndex)
+	prev := -1
+	for i, r := range mid {
+		if r != PillInnerPad {
 			continue
 		}
-		match := true
-		for j := 1; j < len(needle); j++ {
-			if haystack[i+j] != needle[j] {
-				match = false
-				break
-			}
+		if prev >= 0 {
+			key := string(mid[prev+1 : i])
+			index[key] = append(index[key], start+prev)
 		}
-		if match {
-			return i
+		prev = i
+	}
+	return index
+}
+
+func (index wrapperIndex) find(text, pill []rune, from int, budget *int) int {
+	keyEnd := 1 + slices.Index(pill[1:], PillInnerPad)
+	positions := index[string(pill[1:keyEnd])]
+	i, _ := slices.BinarySearch(positions, from)
+	for _, pos := range positions[i:] {
+		if pos+len(pill) > len(text) {
+			break
+		}
+		if keyEnd == len(pill)-1 {
+			return pos
+		}
+		// A payload with embedded NBSP needs a further comparison.
+		if *budget < len(pill) {
+			break
+		}
+		*budget -= len(pill)
+		if runesEqual(text[pos:pos+len(pill)], pill) {
+			return pos
 		}
 	}
 	return -1

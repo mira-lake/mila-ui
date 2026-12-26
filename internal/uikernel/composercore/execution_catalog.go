@@ -94,7 +94,7 @@ func (s ExecutionScope) StepProvider(providerCount int, providerAt func(int) Exe
 	if current < 0 {
 		current = 0
 	}
-	target := ((current+delta)%total + total) % total
+	target := cyclicIndex(current, delta, total)
 	idx := 0
 	if s.ShowFavorites {
 		if target == 0 {
@@ -277,8 +277,9 @@ func (c *ExecutionCatalog) SyncProviders(count int, idAt func(int) string) {
 }
 
 // SourceBadge resolves the provider badge or disambiguating label for model in
-// O(1) using c's synced provider index (falling back to linear scan when nil or
-// unsynced). Live provider labels and badges are always read from providerAt.
+// O(1) with a synced index. Call SyncProviders before lookup whenever IDs or
+// order change. A missing or differently sized index falls back to a scan.
+// Labels and badges are read live from providerAt.
 func (c *ExecutionCatalog) SourceBadge(
 	model ExecutionModelView,
 	providerCount int,
@@ -410,6 +411,7 @@ func resizeRowSources(buf []executionRowSource, size int) []executionRowSource {
 
 // Project filters models according to scope using the index callback modelAt
 // without copying the host's model slice, reusing internal cache buffers across frames.
+// Use a catalog serially. The rows borrow storage until the next Project call.
 func (c *ExecutionCatalog) Project(modelCount int, modelAt func(int) ExecutionModelView, scope ExecutionScope) ExecutionRows {
 	if c == nil {
 		return ExecutionRows{}
@@ -552,26 +554,53 @@ func (rows ExecutionRows) Step(modelAt func(int) ExecutionModelView, from string
 	if rows.count <= 0 || modelAt == nil || delta == 0 {
 		return "", false
 	}
-	current := -1
-	if from != "" {
-		for pos := range rows.count {
-			if modelAt(rows.ModelIndex(pos)).ID == from {
-				current = pos
-				break
+	current, total := -1, 0
+	for pos := range rows.count {
+		m := modelAt(rows.ModelIndex(pos))
+		if from != "" && m.ID == from {
+			current = total
+			// A disabled row sits between two enabled rows.
+			if m.Disabled && delta > 0 {
+				current--
 			}
 		}
-	}
-	if current < 0 && delta < 0 {
-		current = 0
-	}
-	for range rows.count {
-		current = ((current+delta)%rows.count + rows.count) % rows.count
-		m := modelAt(rows.ModelIndex(current))
 		if !m.Disabled {
-			return m.ID, true
+			total++
 		}
 	}
+	if total == 0 {
+		return "", false
+	}
+	if current < 0 {
+		current = 0
+		if delta > 0 {
+			current = total - 1
+		}
+	}
+	target := cyclicIndex(current, delta, total)
+	for pos := range rows.count {
+		m := modelAt(rows.ModelIndex(pos))
+		if m.Disabled {
+			continue
+		}
+		if target == 0 {
+			return m.ID, true
+		}
+		target--
+	}
 	return "", false
+}
+
+// cyclicIndex permits current == total for a gap after the final row.
+func cyclicIndex(current, delta, total int) int {
+	step := delta % total
+	if step < 0 {
+		step += total
+	}
+	if current >= total-step {
+		return current - (total - step)
+	}
+	return current + step
 }
 
 // FormatExecutionCompactMeta trims redundant " context" or " ctx" suffixes from

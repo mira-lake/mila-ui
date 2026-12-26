@@ -151,58 +151,28 @@ func ApplyVerbatimAutoPair(prevText, nextText string) (updated string, caretRune
 		return nextText, -1, false
 	}
 
-	if len(ins) == 1 {
-		r := ins[0]
-		if r == '[' && prefix > 0 && prevRunes[prefix-1] == '[' {
-			if prefix >= 2 && prevRunes[prefix-2] == '[' {
-				return nextText, -1, false
-			}
-			var b strings.Builder
-			b.Grow(len(nextText) + 2)
-			b.WriteString(string(nextRunes[:prefix+1]))
-			b.WriteString("]]")
-			b.WriteString(string(tail))
-			return b.String(), prefix + 1, true
-		}
-		if r == '【' && prefix > 0 && prevRunes[prefix-1] == '【' {
-			if prefix >= 2 && prevRunes[prefix-2] == '【' {
-				return nextText, -1, false
-			}
-			var b strings.Builder
-			b.Grow(len(nextText) + 2)
-			b.WriteString(string(prevRunes[:prefix-1]))
-			b.WriteString("[[]]")
-			b.WriteString(string(tail))
-			return b.String(), prefix + 1, true
-		}
+	// The pair can straddle the insertion boundary or arrive together
+	// in an IME commit. Normalize either opening pair to ASCII.
+	end := prefix + len(ins)
+	if end < 2 {
 		return nextText, -1, false
 	}
-
-	// Multi-rune forward insertion (such as an IME commit or batched typing) ending in "[[" or "【【".
+	open := nextRunes[end-1]
+	if (open != '[' && open != '【') || nextRunes[end-2] != open {
+		return nextText, -1, false
+	}
+	if end >= 3 {
+		before := nextRunes[end-3]
+		if before == open || len(ins) == 2 && (before == '[' || before == '【') {
+			return nextText, -1, false
+		}
+	}
 	for _, r := range ins {
 		if r == '\n' || r == '\r' || r == ']' || r == '】' {
 			return nextText, -1, false
 		}
 	}
-	nIns := len(ins)
-	last2ASCII := ins[nIns-2] == '[' && ins[nIns-1] == '['
-	last2CJK := ins[nIns-2] == '【' && ins[nIns-1] == '【'
-	if !last2ASCII && !last2CJK {
-		return nextText, -1, false
-	}
-	if nIns >= 3 {
-		if (last2ASCII && ins[nIns-3] == '[') || (last2CJK && ins[nIns-3] == '【') {
-			return nextText, -1, false
-		}
-	} else if prefix > 0 && (prevRunes[prefix-1] == '[' || prevRunes[prefix-1] == '【') {
-		return nextText, -1, false
-	}
-	var b strings.Builder
-	b.Grow(len(nextText) + 2)
-	b.WriteString(string(nextRunes[:prefix+nIns-2]))
-	b.WriteString("[[]]")
-	b.WriteString(string(tail))
-	return b.String(), prefix + nIns, true
+	return string(nextRunes[:end-2]) + "[[]]" + string(tail), end, true
 }
 
 func runeInsideVerbatimSpan(text string, runePos int) bool {

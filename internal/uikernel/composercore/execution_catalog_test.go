@@ -2,6 +2,7 @@ package composercore_test
 
 import (
 	"fmt"
+	"math"
 	"slices"
 	"testing"
 
@@ -338,5 +339,36 @@ func TestExecutionRowsStepNegativeFromEmptyStartsAtLast(t *testing.T) {
 	models[2].Disabled = true
 	if got, ok := rows.Step(mAt, "", -1); !ok || got != "m2" {
 		t.Fatalf("Step(\"\", -1) with disabled last = (%q, %v), want (m2, true)", got, ok)
+	}
+}
+
+func TestExecutionStepsOverDisabledRows(t *testing.T) {
+	models := []composercore.ExecutionModelView{{ID: "a"}, {ID: "b", Disabled: true}, {ID: "c"}, {ID: "d", Disabled: true}}
+	at := func(i int) composercore.ExecutionModelView { return models[i] }
+	var cat composercore.ExecutionCatalog
+	var scope composercore.ExecutionScope
+	rows := cat.Project(4, at, scope)
+	for _, tc := range []struct {
+		from  string
+		delta int
+		want  string
+	}{{"", 2, "c"}, {"", -2, "a"}, {"b", 2, "a"}, {"b", -2, "c"}, {"a", 2, "a"}} {
+		if got, ok := rows.Step(at, tc.from, tc.delta); !ok || got != tc.want {
+			t.Errorf("step(%q,%d) = %q, want %q", tc.from, tc.delta, got, tc.want)
+		}
+	}
+	models[1].Disabled = false
+	rows = cat.Project(3, at, scope)
+	provider := func(i int) composercore.ExecutionProviderView {
+		return composercore.ExecutionProviderView{ID: models[i].ID}
+	}
+	for _, delta := range []int{math.MaxInt, math.MinInt} {
+		want := models[(4+delta%3)%3].ID
+		if got, ok := rows.Step(at, "b", delta); !ok || got != want {
+			t.Errorf("model step %d = %q, want %q", delta, got, want)
+		}
+		if got := scope.StepProvider(3, provider, "b", delta); got != want {
+			t.Errorf("provider step %d = %q, want %q", delta, got, want)
+		}
 	}
 }

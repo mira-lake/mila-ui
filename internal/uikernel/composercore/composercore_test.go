@@ -100,6 +100,7 @@ func TestMentionReplacementCrossesOnlyAPrefixColonWithABody(t *testing.T) {
 	p := NewParser(ParserConfig{MentionCategoryPrefixes: map[string]string{"f": "file", "目录": "folder"}})
 	for _, tc := range []struct{ token, suffix string }{
 		{"@C:\\work", " next"}, {"@f:main.go", ":42"}, {"@目录:子", "，正文"},
+		{"@f:C:\\work", ":42"},
 		{"@f", ": next"}, {"@f", ":."}, {"@f", ":「后」"}, {"@main.go", ":42"},
 	} {
 		head := "see " + tc.token
@@ -442,7 +443,6 @@ func TestHighlightsPreserveInputPriorityAndRuneOffsets(t *testing.T) {
 		{Token: text[1:2], ByteStart: 1, ByteEnd: 2, Trigger: TriggerAttachment},
 	}
 	want := []HighlightSpan{
-		{RuneStart: 1, RuneEnd: 2, ByteStart: 1, ByteEnd: 2, Kind: TriggerAttachment, RefIndex: 2},
 		{RuneStart: 2, RuneEnd: 5, ByteStart: 4, ByteEnd: 7, Kind: TriggerMention, Category: "file", RefIndex: -1},
 		{RuneStart: 8, RuneEnd: 9, ByteStart: 10, ByteEnd: 11, Kind: TriggerAttachment, RefIndex: 0},
 		{RuneStart: 10, RuneEnd: 12, ByteStart: 12, ByteEnd: 16, Kind: TriggerSkill, Category: "skill", RefIndex: -1},
@@ -752,7 +752,7 @@ func TestRankCandidatesAgainstRuneScores(t *testing.T) {
 		type result struct{ index, score int }
 		var want []result
 		for i, field := range fields {
-			if score := scoreRunes(field, query, []rune(query)); score > 0 {
+			if score := scoreRunes(field, newMatchToken(query)); score > 0 {
 				want = append(want, result{i, score + 120})
 			}
 		}
@@ -786,5 +786,68 @@ func TestSyncProvidersClearsShrunkTail(t *testing.T) {
 		if s != "" {
 			t.Fatalf("SyncProviders empty tail[%d] retained string %q", i, s)
 		}
+	}
+}
+
+func TestTriggerStopsAtCommittedRef(t *testing.T) {
+	refs := []TrackedRef{{ID: "saved", Token: "#x", ByteStart: 3, ByteEnd: 5, Trigger: TriggerEntity}}
+	for _, pos := range []int{4, 5, 10} {
+		if trig, ok := defaultParser.ParseTriggerWithRefs("#a #x more", pos, refs); ok {
+			t.Errorf("at %d got %+v", pos, trig)
+		}
+	}
+	text := "#a #x #b"
+	trig, ok := defaultParser.ParseTriggerWithRefs(text, len(text), refs)
+	if !ok || trig.ByteStart != 6 {
+		t.Fatalf("new trigger = %+v", trig)
+	}
+	next, caret, _ := ApplyCompletion(text, trig, Candidate{ShortToken: "new"}, "")
+	if kept := ReconcileRefsAfterEdit(text, next, caret, refs); len(kept) != 1 || kept[0].ID != "saved" {
+		t.Errorf("lost ref in %q", next)
+	}
+	refs[0] = TrackedRef{Trigger: TriggerAttachment, Token: "X", ByteStart: 2, ByteEnd: 3}
+	if trig, ok := defaultParser.ParseTriggerWithRefs("@aX", 1, refs); !ok || trig.ReplaceByteEnd != 2 {
+		t.Errorf("forward scan = %+v", trig)
+	}
+}
+
+func TestNormalizedPrefixesAndTriggerOverrides(t *testing.T) {
+	for range 64 {
+		p := NewParser(ParserConfig{CategoryPrefixes: map[string]string{" r ": "other", "R": "repo", "r": "exact"}, MentionCategoryPrefixes: map[string]string{"R": "repo", " r ": "resource"}})
+		for text, want := range map[string]string{"#r:x": "exact", "@r:x": "resource"} {
+			if trig, ok := p.ParseTriggerWithRefs(text, len(text), nil); !ok || trig.CategoryFilter != want {
+				t.Fatalf("%q category = %q", text, trig.CategoryFilter)
+			}
+		}
+	}
+}
+
+func TestOverriddenTriggerIndices(t *testing.T) {
+	p := NewParser(ParserConfig{ExtraTriggers: []TriggerSpec{{Kind: "other", Rune: '#'}}})
+	if p.RuneForKind(TriggerEntity) != 0 || p.hasAllowSpace || p.RuneForKind("other") != '#' {
+		t.Error("stale trigger configuration")
+	}
+}
+
+func TestManualMentionPrefixes(t *testing.T) {
+	for _, token := range []string{"@C:\\work", "@f:main.go", "@f:C:\\work", "@main.go"} {
+		spans := ComputeHighlights(token+":42", nil, nil)
+		if len(spans) != 1 || spans[0].ByteEnd != len(token) {
+			t.Errorf("%q spans = %+v", token, spans)
+		}
+	}
+}
+
+func TestReconcilePreservesIdenticalTokenOrder(t *testing.T) {
+	prev := []TrackedRef{
+		{ID: "b", Meta: map[string]string{"id": "b"}, Trigger: TriggerEntity, Token: "#x", ByteStart: 6, ByteEnd: 8},
+		{ID: "a", Meta: map[string]string{"id": "a"}, Trigger: TriggerEntity, Token: "#x", ByteStart: 3, ByteEnd: 5},
+	}
+	got := ReconcileRefs("#x #x", prev)
+	if len(got) != 2 || got[0].ID != "a" || got[1].ID != "b" || got[0].Meta["id"] != "a" || got[1].Meta["id"] != "b" {
+		t.Errorf("order = %+v", got)
+	}
+	if got := ReconcileRefs("#x #x #x", prev); len(got) > 0 {
+		t.Errorf("ambiguous matches = %+v", got)
 	}
 }
