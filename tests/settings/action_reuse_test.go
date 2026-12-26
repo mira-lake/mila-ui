@@ -55,6 +55,8 @@ func TestCardSubNavRestoresEnclosingStageInsets(t *testing.T) {
 	open.Set(false)
 	h.Frame()
 	open.Set(true)
+	h.Frame()
+	check()
 	h.SettleFrames(5)
 	check()
 }

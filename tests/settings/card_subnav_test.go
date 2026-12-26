@@ -564,40 +564,64 @@ func TestCardQuickResizeClamp(t *testing.T) {
 }
 
 func TestCardStageDeferredInsets(t *testing.T) {
-	inset := func(deferMount bool) float32 {
-		open := ui.NewSignal(!deferMount)
-		var card, child ui.Element
-		mounts := 0
-		h := testkit.New(t, func() {
-			card = settings.SubNavLayout(nil, []settings.SubNavItem{{ID: "A", Label: "A"}}, settings.SubNavOptions{
-				Style: settings.SubNavStyleCard, PanelOwnsScroll: true, FillHeight: true,
-			}, func(string) {
-				stage := func() {
-					settings.PinnedStage(nil, settings.PinnedStageOptions{FillHeight: true}, func() {
-						ui.Text("Preview")
-					}, func() {
-						mounts++
-						child = ui.Text("Child")
+	for _, tc := range []struct {
+		name            string
+		panelOwnsScroll bool
+		wantX           float32
+	}{
+		{"stage scroll", true, 21},
+		{"panel scroll", false, 41},
+	} {
+		for _, deferred := range []bool{false, true} {
+			name := tc.name + "/direct"
+			if deferred {
+				name = tc.name + "/deferred"
+			}
+			t.Run(name, func(t *testing.T) {
+				open := ui.NewSignal(false)
+				var card, stage, child ui.Element
+				mounts := 0
+				h := testkit.New(t, func() {
+					card = settings.SubNavLayout(nil, []settings.SubNavItem{{ID: "A", Label: "A"}}, settings.SubNavOptions{
+						Style: settings.SubNavStyleCard, PanelOwnsScroll: tc.panelOwnsScroll, FillHeight: true,
+					}, func(string) {
+						mount := func() {
+							stage = settings.PinnedStage(nil, settings.PinnedStageOptions{FillHeight: true}, func() {
+								ui.Text("Preview")
+							}, func() {
+								mounts++
+								child = ui.Text("Child")
+							})
+						}
+						if deferred {
+							ui.Show(open, mount)
+						} else {
+							mount()
+						}
 					})
+				}, testkit.WithSize(600, 500), testkit.WithReduceMotion(true))
+				if deferred {
+					h.Frame()
+					open.Set(true)
 				}
-				if deferMount {
-					ui.Show(open, stage)
-				} else {
-					stage()
+				h.Frame()
+				check := func() {
+					t.Helper()
+					body, outer := child.LayoutBounds(), stage.LayoutBounds()
+					x := body.X - card.LayoutBounds().X
+					left := body.X - outer.X
+					bottom := outer.Y + outer.H - body.Y - body.H
+					if x != tc.wantX || left != 20 || bottom != 20 {
+						t.Errorf("child x=%g, left=%g, bottom=%g, want %g, 20, 20", x, left, bottom, tc.wantX)
+					}
+				}
+				check()
+				h.SettleFrames(5)
+				check()
+				if mounts != 1 || h.FrameRequested() {
+					t.Fatalf("mounts=%d pending=%v", mounts, h.FrameRequested())
 				}
 			})
-		}, testkit.WithSize(600, 500), testkit.WithReduceMotion(true))
-		h.Frame()
-		open.Set(true)
-		h.SettleFrames(2)
-		x := child.LayoutBounds().X - card.LayoutBounds().X
-		h.SettleFrames(5)
-		if mounts != 1 || h.FrameRequested() || child.LayoutBounds().X-card.LayoutBounds().X != x {
-			t.Fatalf("deferred=%v mounts=%d pending=%v initial inset=%g", deferMount, mounts, h.FrameRequested(), x)
 		}
-		return x
-	}
-	if a, b := inset(false), inset(true); a != 21 || a != b {
-		t.Errorf("direct %g deferred %g", a, b)
 	}
 }

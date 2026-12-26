@@ -314,7 +314,7 @@ func PinnedStage(pinned *ui.Signal[bool], o PinnedStageOptions, preview, body fu
 	panel := stagePanel(cWeak, root)
 	inBoundedCard := func() bool {
 		host := panel()
-		return host != nil && host.maxPanelH != nil
+		return host != nil && host.bounded
 	}
 	root.Style(s.Gap(0), stageRootBoundStyle(o, panel))
 
@@ -510,18 +510,20 @@ func stageRootBoundStyle(o PinnedStageOptions, panel func() *cardPanelHost) s.At
 	// the panel's top padding. Standalone stages fill their parent.
 	return s.Of(s.MinHeight(0), s.Shrink(1),
 		s.Height(func() s.Length {
-			if host := panel(); host != nil && host.maxPanelH != nil {
+			if host := panel(); host != nil && host.bounded {
 				return s.Auto
 			}
 			return s.Fill
 		}),
 		s.MaxHeight(func() s.Length {
 			host := panel()
-			if host == nil || host.maxPanelH == nil {
+			if host == nil || !host.bounded {
 				return s.Auto
 			}
-			if h := host.maxPanelH.Get(); h > 0 {
-				return s.Px(max(0, h-14))
+			if host.maxPanelH != nil {
+				if h := host.maxPanelH.Get(); h > 0 {
+					return s.Px(max(0, h-14))
+				}
 			}
 			return s.Percent(100)
 		}),

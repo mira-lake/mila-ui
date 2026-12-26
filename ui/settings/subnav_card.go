@@ -36,15 +36,48 @@ const (
 )
 
 type cardPanelHost struct {
+	frame     ui.Element
+	bounded   bool
 	maxPanelH ui.Reader[float32]
 	sheetBg   ui.Reader[s.Color]
 }
 
-// A panel's builder and its paint traversal both nest within one window.
-// The latter also reaches descendants mounted later by a caller's ui.Show.
+// Each window has its own stack of panels during construction and layout.
 type cardPanelScope struct {
-	panels             int
-	building, painting *cardPanelHost
+	panels int
+	active *cardPanelHost
+}
+
+// cardPanelLayout keeps the native column responsible for flex layout.
+// Restoring the scope around both passes also covers nested panels and
+// descendants added later by the caller's ui.Show.
+type cardPanelLayout struct {
+	scope  *cardPanelScope
+	host   *cardPanelHost
+	column ui.Element
+	height *ui.Signal[float32]
+	width  float32
+}
+
+// ContentSize measures the panel column at its last assigned width.
+func (p *cardPanelLayout) ContentSize() (float32, float32) {
+	prev := p.scope.active
+	p.scope.active = p.host
+	defer func() { p.scope.active = prev }()
+	return p.column.MeasureWithin(p.width, 1e30)
+}
+
+// Place lays out the native column inside the available panel bounds.
+func (p *cardPanelLayout) Place(w, h float32) {
+	prev := p.scope.active
+	p.scope.active = p.host
+	defer func() { p.scope.active = prev }()
+	p.width = w
+	// A change inside a Placer can rerun Place alone. Publish the measured
+	// height so the surrounding column can also shrink or expand.
+	_, natural := p.column.MeasureWithin(w, 1e30)
+	p.height.Set(natural)
+	p.column.Place(0, 0, w, h)
 }
 
 var (
@@ -61,8 +94,11 @@ func mountCardPanelContent(c weak.Pointer[ui.Context], col ui.Element, host *car
 	}
 	scope.panels++
 	cardHostMu.Unlock()
+	layout := &cardPanelLayout{scope: scope, host: host, width: 1e30, height: ui.NewSignal[float32](-1).OwnedWrite()}
 	ui.OnCleanup(func() {
 		col = ui.Element{}
+		layout.column = ui.Element{}
+		host.frame = ui.Element{}
 		cardHostMu.Lock()
 		scope.panels--
 		if scope.panels == 0 {
@@ -71,25 +107,50 @@ func mountCardPanelContent(c weak.Pointer[ui.Context], col ui.Element, host *car
 		cardHostMu.Unlock()
 	})
 
-	var enclosing *cardPanelHost
-	col.Draw(func(*ui.Painter, ui.Rect) {
-		enclosing, scope.painting = scope.painting, host
-	}).DrawOver(func(*ui.Painter, ui.Rect) {
-		scope.painting, enclosing = enclosing, nil
-		if observe != nil {
-			observe(col)
-		}
+	if observe != nil {
+		col.DrawOver(func(*ui.Painter, ui.Rect) { observe(col) })
+	}
+	prev := scope.active
+	scope.active = host
+	defer func() { scope.active = prev }()
+	col.Children(func() {
+		host.frame = ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Shrink(1),
+			s.Height(func() s.Length {
+				if h := layout.height.Get(); h >= 0 {
+					return s.Px(h)
+				}
+				return s.Auto
+			})).Placer(layout)
+		host.frame.Children(func() {
+			layout.column = ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(22))
+			layout.column.Children(content)
+		})
 	})
-
-	prev := scope.building
-	scope.building = host
-	defer func() { scope.building = prev }()
-	col.Children(content)
 }
 
-// stagePanel returns the synchronous layout scope when available. A delayed
-// mount samples the nearest panel on its first paint and applies the layout
-// after the frame, without replacing the stage or its body.
+// A deferred stage binds once during layout, before the first paint.
+// Clearing scope records completion even for standalone siblings.
+type stagePanelBinding struct {
+	scope *cardPanelScope
+	host  *ui.Signal[*cardPanelHost]
+}
+
+// ContentSize reserves no space for the layout binding.
+func (*stagePanelBinding) ContentSize() (float32, float32) { return 0, 0 }
+
+// Place binds the nearest enclosing panel once, including a nil panel.
+func (b *stagePanelBinding) Place(_, _ float32) {
+	if b.scope != nil {
+		host := b.scope.active
+		b.scope = nil
+		if host != nil {
+			b.host.Set(host)
+			// The new insets may change the column's height in this pass.
+			host.frame.Relayout()
+		}
+	}
+}
+
 func stagePanel(c weak.Pointer[ui.Context], root ui.Element) func() *cardPanelHost {
 	cardHostMu.Lock()
 	scope := cardHosts[c]
@@ -97,29 +158,13 @@ func stagePanel(c weak.Pointer[ui.Context], root ui.Element) func() *cardPanelHo
 	if scope == nil {
 		return func() *cardPanelHost { return nil }
 	}
-	if host := scope.building; host != nil {
+	if host := scope.active; host != nil {
 		return func() *cardPanelHost { return host }
 	}
-
-	var host *cardPanelHost
-	ready := ui.NewSignal(false).OwnedWrite()
-	probe, _ := paintutil.PassiveCanvas(root, paintutil.ProbeStyle)
-	probe.Draw(func(*ui.Painter, ui.Rect) {
-		host = scope.painting
-	})
-	ui.AfterFrame(func() {
-		if host != nil && !ready.Peek() {
-			ready.Set(true)
-			probe.Remove()
-			probe = ui.Element{}
-		}
-	})
-	return func() *cardPanelHost {
-		if ready.Get() {
-			return host
-		}
-		return nil
-	}
+	host := ui.NewSignal[*cardPanelHost](nil).OwnedWrite()
+	probe, _ := paintutil.PassiveLeaf(root, s.Of(s.Position(s.Absolute), s.Size(0)))
+	probe.Placer(&stagePanelBinding{scope: scope, host: host})
+	return host.Get
 }
 
 func renderCardSubNav(
@@ -263,7 +308,6 @@ func renderCardSubNavPanel(
 		col := ui.Column().Style(
 			s.Width(s.Fill),
 			s.MinWidth(0),
-			s.Gap(22),
 			s.Height(s.Auto),
 			s.Shrink(0),
 			s.MinHeight(s.Auto),
@@ -303,9 +347,8 @@ func renderCardSubNavPanel(
 				s.Width(s.Fill),
 				s.MinWidth(0),
 				s.Padding(14, cardSubNavInsetH, cardSubNavInsetH, cardSubNavInsetH),
-				s.Gap(22),
 			)
-			mountCardPanelContent(cWeak, col, &cardPanelHost{}, nil, mountContent)
+			mountCardPanelContent(cWeak, col, &cardPanelHost{bounded: true, sheetBg: sheetBg}, nil, mountContent)
 		})
 		return
 	}
@@ -317,7 +360,6 @@ func renderCardSubNavPanel(
 	col := ui.Column().Style(
 		s.Width(s.Fill),
 		s.MinWidth(0),
-		s.Gap(22),
 		s.Height(s.Auto),
 		s.Shrink(1),
 		s.MinHeight(0),
@@ -325,6 +367,7 @@ func renderCardSubNavPanel(
 		maxHeightAttr,
 	)
 	mountCardPanelContent(cWeak, col, &cardPanelHost{
+		bounded:   true,
 		maxPanelH: panelClampH,
 		sheetBg:   sheetBg,
 	}, observeOverflow, mountContent)
