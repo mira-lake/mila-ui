@@ -106,14 +106,24 @@ func (v *viewer) scopeHint(ds *editor.DiffSeparator) string {
 	v.expansion.Get()
 	v.config.Get()
 	d := v.d
+	if !d.Expanded() {
+		v.scope.ClearExpanded()
+	}
 	ob := v.observed.Get()
 	if ob.comparing {
 		return ""
 	}
+	if v.scopeIgnoreWS != ob.ignoreWhitespace {
+		v.scope.Reset()
+		v.scopeIgnoreWS = ob.ignoreWhitespace
+	}
 	ctx := diffviewercore.ContextLines(d.ContextLines)
 	if v.scope.NeedsRebuild(ob.oldVersion, ob.newVersion, ctx) {
-		v.scopeHunks = copyHunks(v.scopeHunks, d.Hunks())
-		v.scope.Rebuild(ob.oldVersion, ob.newVersion, ctx, v.scopeHunks, d.New.LineCount(), d.New.Line)
+		stats := v.statsNow()
+		snapshot := d.New.Snapshot()
+		v.scope.RebuildPrefix(ob.oldVersion, ob.newVersion, ctx, stats.Hunks, snapshot.LineCount(), func(maxLine int) string {
+			return snapshot.Slice(0, snapshot.LineStart(maxLine))
+		})
 		v.scope.BeginFrame()
 	}
 	return v.scope.HintForGap(ds.Lines, d.New.LineCount(), func(line int) float64 { return d.LineTop(editor.DiffNew, line) })
