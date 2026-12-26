@@ -93,12 +93,9 @@ type viewerController struct {
 
 	owner        ui.Element
 	ownerDis     ui.Element
-	ownerPainted bool
+	availability *overlay.AvailabilityGate
 	tokens       ui.Reader[*theme.Tokens]
-	effDis       ui.Reader[bool]
 	winSize      ui.Reader[ui.Size]
-	winHidden    ui.Reader[bool]
-	winActive    ui.Reader[bool]
 	dirSig       ui.Reader[ui.Direction]
 
 	paintSessionSig     *ui.Signal[uint64]
@@ -123,7 +120,6 @@ type viewerController struct {
 	exitGen       uint64
 	exitDur       time.Duration
 	exitDeadline  time.Time
-	seenInView    bool
 	scrimVisible  bool
 	alive         bool
 	wantModalOpen bool
@@ -208,10 +204,8 @@ func (vc *viewerController) armExitTimer(gen uint64, dur time.Duration) {
 // ownerAvailableNow synchronously verifies that owner is still live, enabled,
 // and in a visible window without moving focus.
 func (vc *viewerController) ownerAvailableNow() bool {
-	if !vc.alive || !vc.owner.Valid() || vc.effDis.Peek() || paintutil.DisabledNow(vc.owner, vc.ownerDis) || vc.winHidden.Peek() {
-		return false
-	}
-	return true
+	a := vc.availability.Peek()
+	return vc.alive && vc.owner.Valid() && !a.Disabled && !a.Hidden && !paintutil.DisabledNow(vc.owner, vc.ownerDis)
 }
 
 func (vc *viewerController) setModalOpen(open bool) {
@@ -316,7 +310,7 @@ func stageGeomEqual(a, b imagecore.StageLayout) bool {
 		a.FooterPadY == b.FooterPadY
 }
 
-func (vc *viewerController) sync(winSize ui.Size, hidden, winActive, inView, ownerDisabled, reduced bool, toolbarClearance float32) {
+func (vc *viewerController) sync(env viewerEnvSnap) {
 	if !vc.alive {
 		return
 	}
@@ -324,15 +318,11 @@ func (vc *viewerController) sync(winSize ui.Size, hidden, winActive, inView, own
 	if c == nil {
 		return
 	}
-	if inView {
-		vc.seenInView = true
-	}
-	hasLayout := inView || !vc.seenInView && !vc.ownerPainted
-
+	a := env.availability
 	now := c.Now()
 	exitDur := vc.resolveExitDuration()
 	if vc.state.core.NeedsPaintLayer(now, exitDur) {
-		if !hasLayout || ownerDisabled {
+		if (!a.InView && !a.BeforeLayout) || a.Disabled {
 			vc.clearExitState()
 			vc.scrimVisible = false
 			if vc.activeFlight != nil {
@@ -348,8 +338,8 @@ func (vc *viewerController) sync(winSize ui.Size, hidden, winActive, inView, own
 		}
 	}
 
-	effReduce := reduced || ownerDisabled || hidden || !winActive || ((vc.state.core.PaintedOpen() || vc.seenInView) && !inView)
-	step := vc.state.core.AdvancePaint(now, effReduce, hidden, exitDur)
+	effReduce := env.reduced || a.Disabled || a.Hidden || a.Inactive || (vc.state.core.PaintedOpen() && !a.InView)
+	step := vc.state.core.AdvancePaint(now, effReduce, a.Hidden, exitDur)
 	switch step.Action {
 	case imagecore.PaintNone:
 		vc.clearExitState()
@@ -381,8 +371,8 @@ func (vc *viewerController) sync(winSize ui.Size, hidden, winActive, inView, own
 	vc.state.reconcileLiveImageSize()
 	iw, ih := ui.ImageSize(item.Image)
 	in := item.stageInput(iw, ih)
-	in.WindowW, in.WindowH = winSize.Width, winSize.Height
-	in.ToolbarClearance = toolbarClearance
+	in.WindowW, in.WindowH = math.Float32frombits(env.wBits), math.Float32frombits(env.hBits)
+	in.ToolbarClearance = math.Float32frombits(env.clearanceBits)
 	in.HideCaption = vc.opts.HideCaption
 	layout := vc.state.core.ResolveStage(in)
 	panX, panY := vc.state.core.Pan()
@@ -440,25 +430,22 @@ type viewerEnvSnap struct {
 	hBits         uint32
 	clearanceBits uint32
 	exitDone      uint64
-	hidden        bool
-	active        bool
-	inView        bool
-	disabled      bool
+	availability  overlay.Availability
 	reduced       bool
 }
 
-func makeViewerEnvSnap(rev uint64, sz ui.Size, clearance float32, exitDone uint64, hidden, active, inView, disabled, reduced bool) viewerEnvSnap {
+func makeViewerEnvSnap(rev uint64, sz ui.Size, clearance float32, exitDone uint64, a overlay.Availability, reduced bool) viewerEnvSnap {
 	return viewerEnvSnap{
 		rev:           rev,
 		wBits:         canonF32Bits(sz.Width),
 		hBits:         canonF32Bits(sz.Height),
 		clearanceBits: canonF32Bits(clearance),
 		exitDone:      exitDone,
-		hidden:        hidden,
-		active:        active,
-		inView:        inView,
-		disabled:      disabled,
-		reduced:       reduced,
+		availability: overlay.Availability{
+			BeforeLayout: a.BeforeLayout, InView: a.InView, Disabled: a.Disabled,
+			Hidden: a.Hidden, Inactive: a.Inactive,
+		},
+		reduced: reduced,
 	}
 }
 
@@ -477,42 +464,24 @@ func Viewer(state *State, o Options) ui.Element {
 		AccessHidden(true).
 		DimDisabled(false)
 
-	var vc *viewerController
 	tokens := paintutil.ObserveTheme(owner)
-	effDis := paintutil.EffectiveDisabled(owner)
+	availability := overlay.TrackAvailability(owner, nil, nil)
 	ownerDis := paintutil.DisabledProbe(owner)
-	if paintObs, ok := paintutil.PassiveCanvas(owner, paintutil.ProbeStyle); ok {
-		paintObs.Draw(func(p *ui.Painter, _ ui.Rect) {
-			if vc == nil {
-				return
-			}
-			vc.ownerPainted = true
-			if vc.alive && p.Disabled() {
-				vc.cancelExitTimer()
-			}
-		})
-	}
 	dirSig := mount.WatchDirection(c, owner)
 
 	reduced := motion.Reduced()
 	winSize := c.Size()
-	winHidden := c.WindowHidden()
-	winActive := c.WindowActive()
-	inView := owner.InView(ui.InViewOptions{})
-
-	vc = &viewerController{
-		ctxWeak:  weak.Make(c),
-		state:    state,
-		stateRev: state.signal(),
-		opts:     o,
+	vc := &viewerController{
+		availability: availability,
+		ctxWeak:      weak.Make(c),
+		state:        state,
+		stateRev:     state.signal(),
+		opts:         o,
 
 		owner:               owner,
 		ownerDis:            ownerDis,
 		tokens:              tokens,
-		effDis:              effDis,
 		winSize:             winSize,
-		winHidden:           winHidden,
-		winActive:           winActive,
 		dirSig:              dirSig,
 		paintSessionSig:     ui.NewSignal[uint64](0).OwnedWrite(),
 		flightGenSig:        ui.NewSignal[uint64](0).OwnedWrite(),
@@ -556,21 +525,10 @@ func Viewer(state *State, o Options) ui.Element {
 		winSize.Peek(),
 		vc.toolbarClearanceSig.Peek(),
 		vc.exitDoneSig.Peek(),
-		winHidden.Peek(),
-		winActive.Peek(),
-		false,
-		false,
+		availability.Peek(),
 		reduced.Peek(),
 	)
-	vc.sync(
-		ui.Size{Width: math.Float32frombits(initEnv.wBits), Height: math.Float32frombits(initEnv.hBits)},
-		initEnv.hidden,
-		initEnv.active,
-		initEnv.inView,
-		initEnv.disabled,
-		initEnv.reduced,
-		math.Float32frombits(initEnv.clearanceBits),
-	)
+	vc.sync(initEnv)
 
 	// Reactive driver for state, viewport, visibility, disabled, clearance, and motion updates.
 	prevEnv := initEnv
@@ -582,10 +540,7 @@ func Viewer(state *State, o Options) ui.Element {
 			winSize.Get(),
 			vc.toolbarClearanceSig.Get(),
 			vc.exitDoneSig.Get(),
-			winHidden.Get(),
-			winActive.Get(),
-			inView.Get(),
-			effDis.Get(),
+			availability.Get(),
 			reduced.Get(),
 		)
 		return envInit && nextEnv == prevEnv
@@ -597,15 +552,7 @@ func Viewer(state *State, o Options) ui.Element {
 			}
 		}
 		prevEnv = nextEnv
-		vc.sync(
-			ui.Size{Width: math.Float32frombits(nextEnv.wBits), Height: math.Float32frombits(nextEnv.hBits)},
-			nextEnv.hidden,
-			nextEnv.active,
-			nextEnv.inView,
-			nextEnv.disabled,
-			nextEnv.reduced,
-			math.Float32frombits(nextEnv.clearanceBits),
-		)
+		vc.sync(nextEnv)
 	})
 
 	// Mount the scrim/image flight overlay and modal dialog inside one session
