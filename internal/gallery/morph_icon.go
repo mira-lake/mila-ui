@@ -9,7 +9,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -122,7 +121,7 @@ func renderMorphIconPreview(d *morphIconDemo) {
 }
 
 func renderMorphIcon(d *morphIconDemo, contentWidth func() float32) {
-	locale := ui.Current().Locale()
+	c := ui.Current()
 	activeCount := ui.NewMemo(func() int {
 		n := 0
 		for _, on := range d.Active {
@@ -144,8 +143,8 @@ func renderMorphIcon(d *morphIconDemo, contentWidth func() float32) {
 		ui.Column().Key("matrix-panel").Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(16, 18), style.Gap(12), theme.Style((*theme.Tokens).PanelStyle)).Children(func() {
 			ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(8), style.Align(style.Center), style.Justify(style.SpaceBetween)).Children(func() {
 				ui.Column().Style(style.Gap(2), style.MinWidth(0)).Children(func() {
-					ui.Text(morphIconCopy(locale, "MatrixTitle")).Style(theme.TextRoleStyle(theme.TextLabel), style.FontWeight(600), style.TextColor(style.Palette.Text))
-					ui.Text(morphIconCopy(locale, "MatrixHint")).Style(theme.TextRoleStyle(theme.TextCaption), style.TextColor(style.Palette.TextMuted))
+					ui.Text(liveText(morphIconCopy, "MatrixTitle")).Style(theme.TextRoleStyle(theme.TextLabel), style.FontWeight(600), style.TextColor(style.Palette.Text))
+					ui.Text(liveText(morphIconCopy, "MatrixHint")).Style(theme.TextRoleStyle(theme.TextCaption), style.TextColor(style.Palette.TextMuted))
 				})
 				ui.Row().Style(style.Wrap(true), style.Gap(8), style.Align(style.Center)).Children(func() {
 					ui.Textf("%d / %d", activeCount, len(d.Active)).
@@ -153,7 +152,7 @@ func renderMorphIcon(d *morphIconDemo, contentWidth func() float32) {
 							return style.Of(style.Font(tok.Typography.MonoFont), style.FontSize(tok.Typography.Caption), style.FontFeatures("tnum"), style.TextColor(tok.Text.Muted), style.NoShrink(true))
 						}))
 
-					button.Button(morphIconCopy(locale, "ToggleAll"), button.Options{
+					button.Button(liveText(morphIconCopy, "ToggleAll"), button.Options{
 						Style: button.Style{Variant: button.Neutral, Size: button.Small},
 					}).OnClick(func() {
 						next := activeCount.Peek() != len(d.Active)
@@ -162,7 +161,7 @@ func renderMorphIcon(d *morphIconDemo, contentWidth func() float32) {
 						}
 					})
 
-					button.Button(morphIconCopy(locale, "Reset"), button.Options{
+					button.Button(liveText(morphIconCopy, "Reset"), button.Options{
 						Style: button.Style{Variant: button.Quiet, Size: button.Small},
 					}).Disabled(func() bool { return activeCount.Get() == 0 }).OnClick(func() {
 						for _, on := range d.Active {
@@ -174,7 +173,7 @@ func renderMorphIcon(d *morphIconDemo, contentWidth func() float32) {
 
 			ui.Box().Key("morph-grid").Style(style.Columns(columns), style.Gap(10), style.Width(style.Fill)).Children(func() {
 				for i, item := range morphIconItems {
-					renderMorphTile(d, item, d.Active[i], locale)
+					renderMorphTile(d, item, d.Active[i])
 				}
 			})
 		})
@@ -182,8 +181,8 @@ func renderMorphIcon(d *morphIconDemo, contentWidth func() float32) {
 		// 2. Host button composition
 		ui.Column().Key("buttons-panel").Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(16, 18), style.Gap(12), theme.Style((*theme.Tokens).PanelStyle)).Children(func() {
 			ui.Column().Style(style.Gap(2), style.MinWidth(0)).Children(func() {
-				ui.Text(morphIconCopy(locale, "ButtonsTitle")).Style(theme.TextRoleStyle(theme.TextLabel), style.FontWeight(600), style.TextColor(style.Palette.Text))
-				ui.Text(morphIconCopy(locale, "ButtonsHint")).Style(theme.TextRoleStyle(theme.TextCaption), style.TextColor(style.Palette.TextMuted))
+				ui.Text(liveText(morphIconCopy, "ButtonsTitle")).Style(theme.TextRoleStyle(theme.TextLabel), style.FontWeight(600), style.TextColor(style.Palette.Text))
+				ui.Text(liveText(morphIconCopy, "ButtonsHint")).Style(theme.TextRoleStyle(theme.TextCaption), style.TextColor(style.Palette.TextMuted))
 			})
 
 			ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(10), style.Align(style.Center), style.Padding(14, 16), theme.Style(motionStageStyle)).Children(func() {
@@ -200,12 +199,13 @@ func renderMorphIcon(d *morphIconDemo, contentWidth func() float32) {
 					{d.BtnCheck, icons.MorphCheck, button.Neutral, "BtnCheckOff", "BtnCheckOn"},
 					{d.BtnPrimary, icons.MorphCheck, button.Primary, "BtnApproveOff", "BtnApproveOn"},
 				} {
-					off, on := morphIconCopy(locale, item.offKey), morphIconCopy(locale, item.onKey)
+					item := item
+					off, on := liveText(morphIconCopy, item.offKey), liveText(morphIconCopy, item.onKey)
 					label := func() string {
 						if item.on.Get() {
-							return on
+							return on()
 						}
-						return off
+						return off()
 					}
 					iconOnly := item.icon == icons.MorphSidebar
 					small := item.icon == icons.MorphCompact
@@ -241,12 +241,11 @@ func renderMorphIcon(d *morphIconDemo, contentWidth func() float32) {
 								if small {
 									role = theme.TextCaption
 								}
-								c := ui.Current()
 								ui.Text(label).Style(theme.Style(func(tok *theme.Tokens) style.Attr {
 									ts := tok.Typography.Style(role)
 									ts.Weight = style.Medium
 									attrs := style.Of(ts.Attr(), style.SingleLine(true), style.LetterSpacing(0))
-									w := max(c.ShapeText(off, attrs, 0).Width, c.ShapeText(on, attrs, 0).Width)
+									w := max(c.ShapeText(off(), attrs, 0).Width, c.ShapeText(on(), attrs, 0).Width)
 									return style.Of(attrs, style.MinWidth(float32(math.Ceil(float64(w)))), style.TextAlign(style.Center))
 								}))
 							}
@@ -258,12 +257,13 @@ func renderMorphIcon(d *morphIconDemo, contentWidth func() float32) {
 	})
 }
 
-func renderMorphTile(d *morphIconDemo, item morphIconMeta, on *ui.Signal[bool], locale string) {
+func renderMorphTile(d *morphIconDemo, item morphIconMeta, on *ui.Signal[bool]) {
+	c := ui.Current()
 	caption := func() string {
 		if on.Get() {
-			return morphIconCopy(locale, item.onKey)
+			return morphIconCopy(c.Locale(), item.onKey)
 		}
-		return morphIconCopy(locale, item.offKey)
+		return morphIconCopy(c.Locale(), item.offKey)
 	}
 	label := func() string { return fmt.Sprintf("%s: %s", item.title, caption()) }
 	button.ToggleButton(on, label, button.Options{
@@ -304,7 +304,6 @@ func (s *State) morphIconSections() documentDetail {
 				renderMorphIcon(d, s.previewWidth(width))
 			},
 			Settings: func() {
-				locale := ui.Current().Locale()
 				ui.Row().Style(style.Wrap(true), style.Gap(16), style.Align(style.Center)).Children(func() {
 					galleryWithReduced(d.Reduced.Get, func() {
 						segmented.Segmented(d.Size, []segmented.SegmentOption{
@@ -312,10 +311,10 @@ func (s *State) morphIconSections() documentDetail {
 							{ID: "16", Label: "16 DIP"},
 							{ID: "20", Label: "20 DIP"},
 							{ID: "24", Label: "24 DIP"},
-						}, segmented.Options{Label: prop.Str(morphIconCopy(locale, "SizeLabel")), Size: button.Small})
+						}, segmented.Options{Label: liveText(morphIconCopy, "SizeLabel"), Size: button.Small})
 					})
 
-					checkbox.Checkbox(d.Reduced, checkbox.Options{Label: prop.Str(morphIconCopy(locale, "ReduceMotion"))})
+					checkbox.Checkbox(d.Reduced, checkbox.Options{Label: liveText(morphIconCopy, "ReduceMotion")})
 				})
 			},
 		}},

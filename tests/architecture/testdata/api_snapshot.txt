@@ -7177,6 +7177,7 @@ pkg ui/terrain
     field Days [7]string
     field Hours [168]TerrainHour
     field Revision uint64
+    method (*ActivityTerrainState) Clear()
     method (*ActivityTerrainState) Hour(day int, hour int) (TerrainHour, bool)
     method (*ActivityTerrainState) Replace(days [7]string, hours []TerrainHour) error
     method (*ActivityTerrainState) SetSelected(id string)
@@ -7774,6 +7775,7 @@ pkg ui/theme
     method (Tokens) ToneInteractiveStateStyle(tone Tone, solid bool, hovered bool, pressed bool) style.Attr
     method (Tokens) ToneInteractiveStyle(tone Tone, solid bool) style.Attr
     method (Tokens) ToneSurfaceStyle(tone Tone, solid bool) style.Attr
+    method (Tokens) ValueScale() ValueScaleSpec
   type Tone struct
     field Text style.Color
     field Mark style.Color
@@ -7807,6 +7809,14 @@ pkg ui/theme
     field Display float32
     method (TypographyTokens) Attr(r TextRole) style.Attr
     method (TypographyTokens) Style(r TextRole) TextStyle
+  type ValueScaleSpec struct
+    field Base style.Color
+    field EmptyFacet style.Color
+    field ShadeTarget style.Color
+    field ShadeStrength float32
+    field FloorWeight float32
+    field ZeroOutline bool
+    field LegendZeroBorder style.Color
 
 pkg ui/timer
   const Clock Format = 0

@@ -68,13 +68,12 @@ type catalogWindow struct {
 func (s *State) browserCatalog(layout func() catalogMeasure, viewport ui.Reader[ui.Size]) {
 	b, w := &s.Browser, s.window
 	tok := theme.TokensOf()
-	showFilter := func() bool { return s.currentFilter() != (galleryFilter{}) }
+	showFilter := func() bool { return w.query.Get() != "" }
 	bar := ui.Row().Key("catalog-filter-bar").Hidden(func() bool { return !showFilter() }).Style(style.Width(style.Fill), style.Gap(8), style.Wrap(true), style.Align(style.Center))
 	bar.Children(func() {
 		ui.Text(func() string {
 			return galleryText(s.currentLocale(), "searchQuery", map[string]any{"query": w.query.Get()})
-		}).Hidden(textEquals(w.query, "")).Style(style.FontSize(14), paintutil.SecondaryText(tok))
-		button.Button(browserLabel("shellClear"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).Key("browser-reset").OnClick(func() { s.navigateBrowser(-1, "", true) })
+		}).Style(theme.TextRoleStyle(theme.TextBody), paintutil.SecondaryText(tok))
 	})
 	ui.Show(func() bool {
 		s.currentFilter()

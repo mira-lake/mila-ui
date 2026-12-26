@@ -13,7 +13,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/diffviewer"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
-	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -98,10 +97,10 @@ var dialogScrollClauses = []dialogScrollClause{
 	{titleKey: "foundationMotionScaleTitle", bodyKeys: []string{"foundationMotionScaleMeaning"}},
 }
 
-func dialogOptions(index int, language string, width float32) surface.DialogOptions {
-	title := dialogCopy(language, fmt.Sprintf("Heading%d", index))
-	desc := dialogCopy(language, fmt.Sprintf("Description%d", index))
-	o := surface.DialogOptions{Title: prop.Str(title), Description: prop.Str(desc), Width: width}
+func dialogOptions(index int, width float32) surface.DialogOptions {
+	title := liveText(dialogCopy, fmt.Sprintf("Heading%d", index))
+	desc := liveText(dialogCopy, fmt.Sprintf("Description%d", index))
+	o := surface.DialogOptions{Title: title, Description: desc, Width: width}
 	switch index {
 	case 1:
 		o.Icon = icons.Info()
@@ -113,7 +112,6 @@ func dialogOptions(index int, language string, width float32) surface.DialogOpti
 
 func renderDialog(index int, d *dialogDemo, compact bool) {
 	c := ui.Current()
-	language := c.Locale()
 	d.init()
 	var openBtn ui.Element
 	ui.OnCleanup(func() {
@@ -122,7 +120,7 @@ func renderDialog(index int, d *dialogDemo, compact bool) {
 	})
 	ui.Column().Style(style.MinWidth(0), style.MaxWidth(480), style.Align(style.Center), style.Gap(12)).Children(func() {
 		if !compact {
-			ui.Text(dialogCopy(language, "PreviewHint")).Style(paintutil.BodySize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted), style.LineHeight(1.55))
+			ui.Text(liveText(dialogCopy, "PreviewHint")).Style(paintutil.BodySize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted), style.LineHeight(1.55))
 		}
 		ui.Row().Children(func() {
 			onOpen := setFlag(d.Open, true)
@@ -133,24 +131,24 @@ func renderDialog(index int, d *dialogDemo, compact bool) {
 					d.Open.Set(true)
 				}
 			}
-			openBtn = button.StyleButton(ui.Button(dialogCopy(language, "Open")), button.Style{Variant: button.Neutral}).OnClick(onOpen)
+			openBtn = button.StyleButton(ui.Button(liveText(dialogCopy, "Open")), button.Style{Variant: button.Neutral}).OnClick(onOpen)
 		})
 		if !compact {
 			if index == 4 {
 				slot := ui.Row().Style(style.Justify(style.Center))
 				slot.Children(func() {
-					msg := ui.Text(dialogCopy(language, "DiscardReceipt")).Role(ui.RoleStatus).Hidden(inverted(d.Confirmed)).
+					msg := ui.Text(liveText(dialogCopy, "DiscardReceipt")).Role(ui.RoleStatus).Hidden(inverted(d.Confirmed)).
 						Style(style.TextColor(style.Palette.TextMuted), paintutil.CaptionSize(theme.TokensOf()))
 					slot.Measure(msg.MeasureWithin)
 				})
 			} else {
 				ui.Show(d.Confirmed, func() {
-					ui.Text(dialogCopy(language, "Receipt")).Role(ui.RoleStatus).Style(style.TextColor(style.Palette.TextMuted), paintutil.CaptionSize(theme.TokensOf()))
+					ui.Text(liveText(dialogCopy, "Receipt")).Role(ui.RoleStatus).Style(style.TextColor(style.Palette.TextMuted), paintutil.CaptionSize(theme.TokensOf()))
 				})
 			}
 		}
 	})
-	o := dialogOptions(index, language, 0)
+	o := dialogOptions(index, 0)
 	dialogFocusReturn(&o, openBtn)
 	show := surface.Dialog
 	if index == 4 {
@@ -161,13 +159,13 @@ func renderDialog(index int, d *dialogDemo, compact bool) {
 		case 2:
 			errorText := func() string {
 				if d.Attempted.Get() && strings.TrimSpace(d.Value.Get()) == "" {
-					return dialogCopy(language, "Required")
+					return dialogCopy(c.Locale(), "Required")
 				}
 				return ""
 			}
 			input.SettingRow(input.FieldOptions{
-				Label:   func() string { return dialogCopy(language, "Field") },
-				Help:    func() string { return dialogCopy(language, "FieldHelp") },
+				Label:   liveText(dialogCopy, "Field"),
+				Help:    liveText(dialogCopy, "FieldHelp"),
 				Error:   errorText,
 				Stacked: true,
 			}, func() ui.Element {
@@ -192,8 +190,8 @@ func renderDialog(index int, d *dialogDemo, compact bool) {
 					}
 				})
 				field = input.Input(d.Value, input.Options{
-					Label:       func() string { return dialogCopy(language, "Field") },
-					Placeholder: func() string { return dialogCopy(language, "Placeholder") },
+					Label:       liveText(dialogCopy, "Field"),
+					Placeholder: liveText(dialogCopy, "Placeholder"),
 					Invalid:     func() bool { return errorText() != "" },
 				})
 				field.Disabled(d.Busy.Get)
@@ -204,7 +202,9 @@ func renderDialog(index int, d *dialogDemo, compact bool) {
 			tok := theme.TokensOf()
 			for i, clause := range dialogScrollClauses {
 				ui.Column().Key(i).Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6)).Children(func() {
-					ui.Textf("%02d · %s", i+1, galleryText(language, clause.titleKey)).Style(style.FontWeight(500))
+					ui.Text(func() string {
+						return fmt.Sprintf("%02d · %s", i+1, galleryText(c.Locale(), clause.titleKey))
+					}).Style(style.FontWeight(500))
 					for j, key := range clause.bodyKeys {
 						if clause.bullets {
 							ui.Row().Key(j).Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(8), style.Align(style.Start)).Children(func() {
@@ -216,10 +216,10 @@ func renderDialog(index int, d *dialogDemo, compact bool) {
 									style.Radius(theme.RadiusPill),
 									style.Background(func() style.Color { return tok.Get().Text.Muted }),
 								).AccessHidden(true)
-								ui.Text(galleryText(language, key)).Style(style.Grow(1), style.MinWidth(0), paintutil.BodySize(tok), style.TextColor(style.Palette.TextMuted), style.LineHeight(theme.LineHeightBody))
+								ui.Text(liveGallery(key)).Style(style.Grow(1), style.MinWidth(0), paintutil.BodySize(tok), style.TextColor(style.Palette.TextMuted), style.LineHeight(theme.LineHeightBody))
 							})
 						} else {
-							ui.Text(galleryText(language, key)).Key(j).Style(paintutil.BodySize(tok), style.TextColor(style.Palette.TextMuted), style.LineHeight(theme.LineHeightBody))
+							ui.Text(liveGallery(key)).Key(j).Style(paintutil.BodySize(tok), style.TextColor(style.Palette.TextMuted), style.LineHeight(theme.LineHeightBody))
 						}
 					}
 				})
@@ -252,21 +252,21 @@ func renderDialog(index int, d *dialogDemo, compact bool) {
 						Status:  diffviewer.StatsComplete,
 					}, diffviewer.DiffStatsOptions{}).Style(style.NoShrink(true))
 				})
-				ui.Text(dialogCopy(language, "Body4")).Style(paintutil.BodySize(tok), style.LineHeight(theme.LineHeightBody))
+				ui.Text(liveText(dialogCopy, "Body4")).Style(paintutil.BodySize(tok), style.LineHeight(theme.LineHeightBody))
 			})
 		case 5:
-			ui.Text(dialogCopy(language, "NestedBody")).Style(style.LineHeight(1.6))
-			childBtn := button.StyleButton(ui.Button(dialogCopy(language, "OpenChild")), button.Style{}).Key("child-trigger").AutoFocus().OnClick(setFlag(d.Child, true))
-			childOptions := surface.DialogOptions{Title: prop.Str(dialogCopy(language, "ChildTitle")), Description: prop.Str(dialogCopy(language, "ChildDescription")), Width: 360}
+			ui.Text(liveText(dialogCopy, "NestedBody")).Style(style.LineHeight(1.6))
+			childBtn := button.StyleButton(ui.Button(liveText(dialogCopy, "OpenChild")), button.Style{}).Key("child-trigger").AutoFocus().OnClick(setFlag(d.Child, true))
+			childOptions := surface.DialogOptions{Title: liveText(dialogCopy, "ChildTitle"), Description: liveText(dialogCopy, "ChildDescription"), Width: 360}
 			dialogFocusReturn(&childOptions, childBtn)
 			ui.OnCleanup(setFlag(d.Child, false))
 			surface.Dialog(d.Child, childOptions, func() {
-				ui.Text(dialogCopy(language, "ChildBody")).Style(style.LineHeight(1.6))
+				ui.Text(liveText(dialogCopy, "ChildBody")).Style(style.LineHeight(1.6))
 			}, func() {
-				button.StyleButton(ui.Button(dialogCopy(language, "Back")), button.Style{Variant: button.Primary}).AutoFocus().OnClick(setFlag(d.Child, false))
+				button.StyleButton(ui.Button(liveText(dialogCopy, "Back")), button.Style{Variant: button.Primary}).AutoFocus().OnClick(setFlag(d.Child, false))
 			}, d.ChildScroll)
 		default:
-			ui.Text(dialogCopy(language, fmt.Sprintf("Body%d", index))).Style(paintutil.BodySize(theme.TokensOf()), style.LineHeight(1.6))
+			ui.Text(liveText(dialogCopy, fmt.Sprintf("Body%d", index))).Style(paintutil.BodySize(theme.TokensOf()), style.LineHeight(1.6))
 		}
 	}
 	actions := func() {
@@ -274,17 +274,18 @@ func renderDialog(index int, d *dialogDemo, compact bool) {
 		if index == 4 {
 			cancelKey = "KeepEditing"
 		}
-		cancel := button.StyleButton(ui.Button(dialogCopy(language, cancelKey)), button.Style{Variant: button.Quiet}).OnClick(setFlag(d.Open, false))
+		cancel := button.StyleButton(ui.Button(liveText(dialogCopy, cancelKey)), button.Style{Variant: button.Quiet}).OnClick(setFlag(d.Open, false))
 		if index == 4 {
 			cancel.AutoFocus()
 		}
-		label, variant := dialogCopy(language, "Continue"), button.Primary
+		labelKey, variant := "Continue", button.Primary
 		if index == 2 {
-			label = dialogCopy(language, "Submit")
+			labelKey = "Submit"
 		}
 		if index == 4 {
-			label, variant = dialogCopy(language, "Confirm"), button.Danger
+			labelKey, variant = "Confirm", button.Danger
 		}
+		label := liveText(dialogCopy, labelKey)
 		if index == 2 {
 			button.LoadingButton(label, button.Options{
 				Style: button.Style{Variant: variant, Busy: d.Busy.Get},
@@ -335,24 +336,23 @@ func (s *State) dialogSections(index int) documentDetail {
 			Title:   title,
 			Preview: func(_ float32) { renderDialog(index, d, false) },
 			Settings: func() {
-				c := ui.Current()
 				ui.Row().Style(style.Wrap(true), style.Gap(12), style.Align(style.End)).Children(func() {
 					ui.Column().Style(style.Gap(5), style.MinWidth(0)).Children(func() {
-						ui.Text(dialogCopy(c.Locale(), "Width")).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
+						ui.Text(liveText(dialogCopy, "Width")).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
 						segmented.Segmented(d.Width, []segmented.SegmentOption{
 							{ID: "360", Label: "360"},
 							{ID: "440", Label: "440"},
 							{ID: "640", Label: "640"},
 						}, segmented.Options{
-							Label: func() string { return dialogCopy(c.Locale(), "Width") },
+							Label: liveText(dialogCopy, "Width"),
 							Size:  button.Small,
 						})
 					})
 					if index == 0 {
-						checkbox.Checkbox(d.Footerless, checkbox.Options{Label: func() string { return dialogCopy(c.Locale(), "Footerless") }})
+						checkbox.Checkbox(d.Footerless, checkbox.Options{Label: liveText(dialogCopy, "Footerless")})
 					}
 					if index == 2 {
-						checkbox.Checkbox(d.Busy, checkbox.Options{Label: func() string { return dialogCopy(c.Locale(), "Busy") }})
+						checkbox.Checkbox(d.Busy, checkbox.Options{Label: liveText(dialogCopy, "Busy")})
 					}
 				})
 			},

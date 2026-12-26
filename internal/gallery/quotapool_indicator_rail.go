@@ -18,9 +18,14 @@ import (
 
 func renderQuotaPoolIndicatorShowcase(d *quotaPoolIndicatorDemo, variant quotapool.Variant, compactPreview bool) {
 	c := ui.Current()
-	locale := c.Locale()
-
 	d.seedVariant(variant)
+	ui.DynamicOn(c.Locale, func(locale string) {
+		renderQuotaPoolIndicatorShowcaseForLocale(d, variant, compactPreview, locale)
+	})
+}
+
+func renderQuotaPoolIndicatorShowcaseForLocale(d *quotaPoolIndicatorDemo, variant quotapool.Variant, compactPreview bool, locale string) {
+	c := ui.Current()
 
 	items := quotaPoolMatrixItems(locale)
 	if compactPreview {
@@ -177,7 +182,16 @@ func renderQuotaPoolIndicatorShowcase(d *quotaPoolIndicatorDemo, variant quotapo
 func renderQuotaPoolRailDemo(d *quotaPoolRailDemo, compactPreview bool) {
 	c := ui.Current()
 	d.dataset.start(c)
-	locale := c.Locale()
+	if !compactPreview {
+		d.seed()
+		watchReadingDeadline(d.Refresh.Until, d.Refresh.finish)
+	}
+	ui.DynamicOn(c.Locale, func(locale string) {
+		renderQuotaPoolRailDemoForLocale(d, compactPreview, locale)
+	})
+}
+
+func renderQuotaPoolRailDemoForLocale(d *quotaPoolRailDemo, compactPreview bool, locale string) {
 
 	key := quotaPoolDatasetKey{
 		locale:         locale,
@@ -213,9 +227,6 @@ func renderQuotaPoolRailDemo(d *quotaPoolRailDemo, compactPreview bool) {
 		})
 		return
 	}
-
-	d.seed()
-	watchReadingDeadline(d.Refresh.Until, d.Refresh.finish)
 
 	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(12)).Children(func() {
 		// Clean stage: one narrow 52-DIP rail frame + open canvas for the anchored detail popover.
@@ -288,7 +299,7 @@ func renderQuotaPoolRailHint(d *quotaPoolRailDemo) {
 }
 
 func renderQuotaPoolRailHintAligned(d *quotaPoolRailDemo, align s.Alignment) {
-	locale := ui.Current().Locale()
+	c := ui.Current()
 	caption := paintutil.CaptionSize(theme.TokensOf())
 	ui.Text(func() string {
 		key := "RailHintClosed"
@@ -298,7 +309,7 @@ func renderQuotaPoolRailHintAligned(d *quotaPoolRailDemo, align s.Alignment) {
 				key = "RailHintOpen"
 			}
 		}
-		return quotaPoolCopy(locale, key)
+		return quotaPoolCopy(c.Locale(), key)
 	}).Style(caption, s.TextColor(s.Palette.TextMuted), s.TextAlign(align))
 	ui.Show(textDiffers(d.LastAction, ""), func() {
 		ui.Text(d.LastAction).Style(caption, s.TextColor(s.Palette.TextMuted), s.TextAlign(align)).Role(ui.RoleStatus)

@@ -10,7 +10,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/compare"
-	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -149,7 +148,7 @@ func comparePaneValue(name string) compare.Pane {
 }
 
 func renderCompareSliderDemo(d *compareSliderDemo, compact bool) {
-	locale := ui.Current().Locale()
+	c := ui.Current()
 	tokens := theme.TokensOf()
 	height := float32(300)
 	if compact {
@@ -158,7 +157,7 @@ func renderCompareSliderDemo(d *compareSliderDemo, compact bool) {
 	label := func(key string) func() string {
 		return func() string {
 			if d.ShowLabels.Get() && !compact {
-				return compareCopy(locale, key)
+				return compareCopy(c.Locale(), key)
 			}
 			return ""
 		}
@@ -166,24 +165,27 @@ func renderCompareSliderDemo(d *compareSliderDemo, compact bool) {
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(10)).Children(func() {
 		if !compact {
 			ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(12), style.Align(style.End)).Children(func() {
-				pageTransitionLabel(compareCopy(locale, "SettingRadius"), func() {
+				pageTransitionLabel(liveText(compareCopy, "SettingRadius"), func() {
 					segmented.Segmented(d.Radius, func() []segmented.SegmentOption {
 						return []segmented.SegmentOption{
 							{ID: "none", Label: "0"},
 							{ID: "panel", Label: fmt.Sprintf("%.0f", tokens.Get().Radius.Panel)},
 							{ID: "large", Label: "14"},
 						}
-					}, segmented.Options{Label: prop.Str(compareCopy(locale, "SettingRadius")), Size: button.Small})
+					}, segmented.Options{Label: liveText(compareCopy, "SettingRadius"), Size: button.Small})
 				})
-				pageTransitionLabel(compareCopy(locale, "SettingEdge"), func() {
-					segmented.Segmented(d.Edge, []segmented.SegmentOption{
-						{ID: "peek", Label: compareCopy(locale, "EdgePeek")},
-						{ID: "hide", Label: compareCopy(locale, "EdgeHide")},
-					}, segmented.Options{Label: prop.Str(compareCopy(locale, "SettingEdge")), Size: button.Small})
+				pageTransitionLabel(liveText(compareCopy, "SettingEdge"), func() {
+					segmented.Segmented(d.Edge, func() []segmented.SegmentOption {
+						locale := c.Locale()
+						return []segmented.SegmentOption{
+							{ID: "peek", Label: compareCopy(locale, "EdgePeek")},
+							{ID: "hide", Label: compareCopy(locale, "EdgeHide")},
+						}
+					}, segmented.Options{Label: liveText(compareCopy, "SettingEdge"), Size: button.Small})
 				})
-				checkbox.Checkbox(d.ShowLabels, checkbox.Options{Label: prop.Str(compareCopy(locale, "OptLabels"))})
-				checkbox.Checkbox(d.DisableFlick, checkbox.Options{Label: prop.Str(compareCopy(locale, "OptDisableFlick"))})
-				checkbox.Checkbox(d.Reduced, checkbox.Options{Label: prop.Str(compareCopy(locale, "OptReduceMotion"))})
+				checkbox.Checkbox(d.ShowLabels, checkbox.Options{Label: liveText(compareCopy, "OptLabels")})
+				checkbox.Checkbox(d.DisableFlick, checkbox.Options{Label: liveText(compareCopy, "OptDisableFlick")})
+				checkbox.Checkbox(d.Reduced, checkbox.Options{Label: liveText(compareCopy, "OptReduceMotion")})
 			})
 		}
 
@@ -207,7 +209,7 @@ func renderCompareSliderDemo(d *compareSliderDemo, compact bool) {
 					}
 				}, func(cfg compareCfg) {
 					compare.Compare(d.Position, compare.Options{
-						Label:        prop.Str(compareCopy(locale, "SliderAria")),
+						Label:        liveText(compareCopy, "SliderAria"),
 						BeforeLabel:  label("LabelBefore"),
 						AfterLabel:   label("LabelAfter"),
 						Interaction:  compare.SurfaceDrag,
@@ -230,6 +232,7 @@ func renderCompareSliderDemo(d *compareSliderDemo, compact bool) {
 		if !compact {
 			ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Wrap(true), style.Gap(8)).Children(func() {
 				ui.Text(func() string {
+					locale := c.Locale()
 					return fmt.Sprintf("%s %d%% · %s %d%%",
 						compareCopy(locale, "LiveReadout"), int(math.Round(d.Position.Get()*100)),
 						compareCopy(locale, "CommitReadout"), int(math.Round(d.LastCommit.Get()*100)),
@@ -260,7 +263,7 @@ func renderCompareSliderDemo(d *compareSliderDemo, compact bool) {
 }
 
 func renderCompareLiveDemo(d *compareLiveDemo, compact bool) {
-	locale := ui.Current().Locale()
+	c := ui.Current()
 	tokens := theme.TokensOf()
 	height := float32(300)
 	if compact {
@@ -269,30 +272,27 @@ func renderCompareLiveDemo(d *compareLiveDemo, compact bool) {
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(10)).Children(func() {
 		if !compact {
 			ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(12), style.Align(style.End)).Children(func() {
-				pageTransitionLabel(compareCopy(locale, "SettingEdge"), func() {
-					segmented.Segmented(d.Edge, []segmented.SegmentOption{
-						{ID: "peek", Label: compareCopy(locale, "EdgePeek")},
-						{ID: "hide", Label: compareCopy(locale, "EdgeHide")},
-					}, segmented.Options{Label: prop.Str(compareCopy(locale, "SettingEdge")), Size: button.Small})
+				pageTransitionLabel(liveText(compareCopy, "SettingEdge"), func() {
+					segmented.Segmented(d.Edge, func() []segmented.SegmentOption {
+						locale := c.Locale()
+						return []segmented.SegmentOption{
+							{ID: "peek", Label: compareCopy(locale, "EdgePeek")},
+							{ID: "hide", Label: compareCopy(locale, "EdgeHide")},
+						}
+					}, segmented.Options{Label: liveText(compareCopy, "SettingEdge"), Size: button.Small})
 				})
-				checkbox.Checkbox(d.Reduced, checkbox.Options{Label: prop.Str(compareCopy(locale, "OptReduceMotion"))})
+				checkbox.Checkbox(d.Reduced, checkbox.Options{Label: liveText(compareCopy, "OptReduceMotion")})
 				ui.Box().Style(style.Grow(1))
 				ui.Row().Style(style.MinHeight(theme.ControlHeightMedium), style.Wrap(true), style.Align(style.Center), style.Gap(6)).Children(func() {
-					for _, preset := range []struct {
-						key   string
-						label string
-						val   float64
-					}{
-						{"l0", compareCopy(locale, "RevealConsole"), 0},
-						{"l50", "50%", 0.5},
-						{"l100", compareCopy(locale, "RevealStructured"), 1},
-					} {
-						button.Button(preset.label, button.Options{
-							Style: button.Style{Variant: button.Quiet, Size: button.Small},
-						}).Key(preset.key).OnClick(func() {
-							d.Position.Set(preset.val)
-						})
-					}
+					button.Button(liveText(compareCopy, "RevealConsole"), button.Options{
+						Style: button.Style{Variant: button.Quiet, Size: button.Small},
+					}).Key("l0").OnClick(func() { d.Position.Set(0) })
+					button.Button("50%", button.Options{
+						Style: button.Style{Variant: button.Quiet, Size: button.Small},
+					}).Key("l50").OnClick(func() { d.Position.Set(0.5) })
+					button.Button(liveText(compareCopy, "RevealStructured"), button.Options{
+						Style: button.Style{Variant: button.Quiet, Size: button.Small},
+					}).Key("l100").OnClick(func() { d.Position.Set(1) })
 				})
 			})
 		}
@@ -310,7 +310,7 @@ func renderCompareLiveDemo(d *compareLiveDemo, compact bool) {
 					return liveCfg{edge: compareEdgeValue(d.Edge.Get()), radius: tokens.Get().Radius.Panel}
 				}, func(cfg liveCfg) {
 					compare.Compare(d.Position, compare.Options{
-						Label:       prop.Str(compareCopy(locale, "LiveAria")),
+						Label:       liveText(compareCopy, "LiveAria"),
 						Interaction: compare.HandleOnly,
 						Edge:        cfg.edge,
 						Radius:      cfg.radius,
@@ -326,7 +326,7 @@ func renderCompareLiveDemo(d *compareLiveDemo, compact bool) {
 }
 
 func renderCompareWipeDemo(d *compareWipeDemo, compact bool) {
-	locale := ui.Current().Locale()
+	c := ui.Current()
 	tokens := theme.TokensOf()
 	height := float32(300)
 	if compact {
@@ -335,13 +335,16 @@ func renderCompareWipeDemo(d *compareWipeDemo, compact bool) {
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(10)).Children(func() {
 		if !compact {
 			ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(12), style.Align(style.End)).Children(func() {
-				pageTransitionLabel(compareCopy(locale, "SettingPane"), func() {
-					segmented.Segmented(d.Pane, []segmented.SegmentOption{
-						{ID: "before", Label: compareCopy(locale, "ShowStructured")},
-						{ID: "after", Label: compareCopy(locale, "ShowConsole")},
-					}, segmented.Options{Label: prop.Str(compareCopy(locale, "SettingPane")), Size: button.Small})
+				pageTransitionLabel(liveText(compareCopy, "SettingPane"), func() {
+					segmented.Segmented(d.Pane, func() []segmented.SegmentOption {
+						locale := c.Locale()
+						return []segmented.SegmentOption{
+							{ID: "before", Label: compareCopy(locale, "ShowStructured")},
+							{ID: "after", Label: compareCopy(locale, "ShowConsole")},
+						}
+					}, segmented.Options{Label: liveText(compareCopy, "SettingPane"), Size: button.Small})
 				})
-				button.Button(compareCopy(locale, "ToggleSweep"), button.Options{
+				button.Button(liveText(compareCopy, "ToggleSweep"), button.Options{
 					Style: button.Style{Variant: button.Primary, Size: button.Medium},
 				}).OnClick(func() {
 					if d.Pane.Peek() == "before" {
@@ -351,14 +354,17 @@ func renderCompareWipeDemo(d *compareWipeDemo, compact bool) {
 					}
 					d.Switches++
 				})
-				pageTransitionLabel(compareCopy(locale, "SettingTempo"), func() {
-					segmented.Segmented(d.Tempo, []segmented.SegmentOption{
-						{ID: "fast", Label: compareCopy(locale, "TempoFast")},
-						{ID: "standard", Label: compareCopy(locale, "TempoStandard")},
-						{ID: "deliberate", Label: compareCopy(locale, "TempoSlow")},
-					}, segmented.Options{Label: prop.Str(compareCopy(locale, "SettingTempo")), Size: button.Small})
+				pageTransitionLabel(liveText(compareCopy, "SettingTempo"), func() {
+					segmented.Segmented(d.Tempo, func() []segmented.SegmentOption {
+						locale := c.Locale()
+						return []segmented.SegmentOption{
+							{ID: "fast", Label: compareCopy(locale, "TempoFast")},
+							{ID: "standard", Label: compareCopy(locale, "TempoStandard")},
+							{ID: "deliberate", Label: compareCopy(locale, "TempoSlow")},
+						}
+					}, segmented.Options{Label: liveText(compareCopy, "SettingTempo"), Size: button.Small})
 				})
-				checkbox.Checkbox(d.Reduced, checkbox.Options{Label: prop.Str(compareCopy(locale, "OptReduceMotion"))})
+				checkbox.Checkbox(d.Reduced, checkbox.Options{Label: liveText(compareCopy, "OptReduceMotion")})
 			})
 		}
 

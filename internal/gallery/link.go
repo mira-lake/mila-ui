@@ -38,7 +38,6 @@ func newLinkFamily() linkFamily {
 func linkCopy(language, key string) string { return galleryText(language, "link"+key) }
 
 func renderLink(index int, d *linkDemo) {
-	c := ui.Current()
 	type linkCfg struct {
 		underline bool
 		external  bool
@@ -65,12 +64,12 @@ func renderLink(index int, d *linkDemo) {
 				href = ""
 			}
 			ui.RichText(func() {
-				ui.Text(linkCopy(c.Locale(), "Before"))
-				link.Link(linkCopy(c.Locale(), "InlineLabel"), href, o)
-				ui.Text(linkCopy(c.Locale(), "After"))
+				ui.Text(liveText(linkCopy, "Before"))
+				link.Link(liveText(linkCopy, "InlineLabel"), href, o)
+				ui.Text(liveText(linkCopy, "After"))
 			}).Style(style.Width(style.Fill), style.MinWidth(0), paintutil.BodySize(tokens), style.LineHeight(1.7))
 		} else {
-			link.Link(linkCopy(c.Locale(), "Label"), repositoryURL, o).Disabled(d.Disabled.Get)
+			link.Link(liveText(linkCopy, "Label"), repositoryURL, o).Disabled(d.Disabled.Get)
 		}
 	})
 }

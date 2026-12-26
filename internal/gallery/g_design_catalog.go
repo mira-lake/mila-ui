@@ -24,7 +24,6 @@ type foundationCopyTarget struct {
 	group   *foundationClipboard
 	receipt *ui.Signal[foundationCopyReceipt]
 	status  *ui.Signal[clipboard.Status]
-	locale  string
 }
 
 func (g *foundationClipboard) clear() {
@@ -72,9 +71,9 @@ func (t *foundationCopyTarget) copy(value string) {
 func (t *foundationCopyTarget) message() string {
 	switch t.status.Get() {
 	case clipboard.Succeeded:
-		return galleryText(t.locale, "documentCodeCopied")
+		return galleryText(ui.Current().Locale(), "documentCodeCopied")
 	case clipboard.Failed:
-		return galleryText(t.locale, "documentCodeCopyFailed")
+		return galleryText(ui.Current().Locale(), "documentCodeCopyFailed")
 	}
 	return ""
 }
@@ -97,10 +96,10 @@ func (t *foundationCopyTarget) mark() {
 
 type foundationCopyBinding func(ui.Reader[string]) *foundationCopyTarget
 
-func (g *foundationClipboard) section(locale string, catalog bool) (bind foundationCopyBinding, feedback func()) {
+func (g *foundationClipboard) section(catalog bool) (bind foundationCopyBinding, feedback func()) {
 	receipt := ui.NewSignal(foundationCopyReceipt{})
 	bind = func(hex ui.Reader[string]) *foundationCopyTarget {
-		t := &foundationCopyTarget{group: g, receipt: receipt, status: ui.NewSignal(clipboard.Idle), locale: locale}
+		t := &foundationCopyTarget{group: g, receipt: receipt, status: ui.NewSignal(clipboard.Idle)}
 		retire := func() {
 			if g.current == t {
 				g.clear()
@@ -111,7 +110,9 @@ func (g *foundationClipboard) section(locale string, catalog bool) (bind foundat
 		return t
 	}
 	feedback = func() {
+		c := ui.Current()
 		ui.Text(func() string {
+			locale := c.Locale()
 			r := receipt.Get()
 			if r.failed {
 				return foundationCopy(locale, "CopyFailed")
@@ -140,10 +141,10 @@ func (g *foundationClipboard) section(locale string, catalog bool) (bind foundat
 	return bind, feedback
 }
 
-func foundationContrastToggle(locale, key string, current func() bool, apply func(bool)) ui.Element {
+func foundationContrastToggle(key string, current func() bool, apply func(bool)) ui.Element {
 	on := ui.NewSignal(ui.Untrack(current))
 	ui.Watch(current, func(v, _ bool) { on.Set(v) })
-	return button.ToggleButton(on, foundationCopy(locale, key), button.Options{Style: button.Style{Size: button.Small}}).
+	return button.ToggleButton(on, liveFoundation(key), button.Options{Style: button.Style{Size: button.Small}}).
 		OnChange(func() { apply(on.Peek()) })
 }
 
@@ -151,7 +152,7 @@ type foundationCatalogSnapshot struct {
 	active, light, dark, black []uitheme.TokenSpec
 }
 
-func foundationCatalog(locale string, group *ui.Signal[string], options ui.Reader[uitheme.AppearanceOptions], setContrast, setDiff func(bool), bind foundationCopyBinding) {
+func foundationCatalog(group *ui.Signal[string], options ui.Reader[uitheme.AppearanceOptions], setContrast, setDiff func(bool), bind foundationCopyBinding) {
 	tokens := uitheme.TokensOf()
 	catalog := ui.NewMemo(func() *foundationCatalogSnapshot {
 		tok := tokens.Get()
@@ -188,7 +189,7 @@ func foundationCatalog(locale string, group *ui.Signal[string], options ui.Reade
 			for _, item := range groups {
 				selected := ui.NewSignal(group.Peek() == item.id)
 				ui.Watch(func() bool { return group.Get() == item.id }, func(on, _ bool) { selected.Set(on) })
-				button.ToggleButton(selected, foundationCopy(locale, item.key), button.Options{Style: button.Style{Size: button.Small}}).Key("grp-" + item.id).
+				button.ToggleButton(selected, liveFoundation(item.key), button.Options{Style: button.Style{Size: button.Small}}).Key("grp-" + item.id).
 					OnChange(func() {
 						group.Set(item.id)
 						selected.Set(true)
@@ -196,9 +197,9 @@ func foundationCatalog(locale string, group *ui.Signal[string], options ui.Reade
 			}
 		})
 		ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(uitheme.SpaceControl), style.Align(style.Center)).Children(func() {
-			foundationContrastToggle(locale, "HighContrast", func() bool { return options.Get().HighContrast }, setContrast).Key("catalog-hc")
-			foundationContrastToggle(locale, "HighContrastDiff", func() bool { return options.Get().HighContrastDiff }, setDiff).Key("catalog-hcd")
-			foundationText(foundationCopy(locale, "HighContrastHint"), uitheme.TextCaption, foundationTertiary)
+			foundationContrastToggle("HighContrast", func() bool { return options.Get().HighContrast }, setContrast).Key("catalog-hc")
+			foundationContrastToggle("HighContrastDiff", func() bool { return options.Get().HighContrastDiff }, setDiff).Key("catalog-hcd")
+			foundationLiveText(liveFoundation("HighContrastHint"), uitheme.TextCaption, foundationTertiary)
 		})
 		ui.Column().Style(style.Width(style.Fill), style.Gap(uitheme.SpaceInline)).Children(func() {
 			// Catalog order and membership are fixed. Only changing the filter

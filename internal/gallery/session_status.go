@@ -85,7 +85,7 @@ func renderSessionStatus(d *sessionStatusDemo) {
 	ui.Row().Style(style.Width(style.Fill), style.MaxWidth(420), style.MinWidth(0), style.Align(style.Center), style.Gap(theme.SpaceControl)).Children(func() {
 		session.ProgramTag("Codex", func() bool { return session.HasUnread(tone(), d.Unread.Get()) }).Style(style.Width(54), style.NoShrink(true))
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(theme.SpaceMicro)).Children(func() {
-			ui.Text(sessionStatusCopy(c.Locale(), "Sample")).Style(sessionBodySize(), style.FontWeight(500))
+			ui.Text(liveText(sessionStatusCopy, "Sample")).Style(sessionBodySize(), style.FontWeight(500))
 			ui.Text(func() string {
 				captionTone := tone()
 				if captionTone == session.Idle && d.Unread.Get() {
@@ -130,39 +130,40 @@ func (s *State) sessionStatusDetail() documentDetail {
 				Preview: func(_ float32) { renderSessionStatus(d) },
 				Settings: func() {
 					c := ui.Current()
-					locale := c.Locale()
-					setting := func(label string, control func(prop.Text)) {
+					setting := func(label prop.Text, control func(prop.Text)) {
 						ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceMicro)).Children(func() {
 							ui.Text(label).Style(sessionCaptionSize(), style.TextColor(style.Palette.TextMuted)).AccessHidden(true)
-							control(prop.Str(label))
+							control(label)
 						})
 					}
-					options := make([]picker.SelectOption, 0, len(sessionStatusTones))
-					for _, tone := range sessionStatusTones {
-						options = append(options, picker.SelectOption{ID: string(tone), Label: session.StatusText(tone)})
-					}
-					setting(sessionStatusCopy(locale, "State"), func(label prop.Text) {
-						picker.Select(d.Tone, options, picker.SelectOptions{Label: label, OnChange: func() {
+					setting(liveText(sessionStatusCopy, "State"), func(label prop.Text) {
+						picker.Select(d.Tone, func() []picker.SelectOption {
+							options := make([]picker.SelectOption, 0, len(sessionStatusTones))
+							for _, tone := range sessionStatusTones {
+								options = append(options, picker.SelectOption{ID: string(tone), Label: session.StatusText(tone)})
+							}
+							return options
+						}, picker.SelectOptions{Label: label, OnChange: func() {
 							if d.Tone.Peek() == string(session.Unread) {
 								d.Unread.Set(true)
 							}
 						}})
 					})
-					checkbox.Checkbox(d.Unread, checkbox.Options{Label: prop.Str(sessionStatusCopy(locale, "Unread"))}).OnChange(func() {
+					checkbox.Checkbox(d.Unread, checkbox.Options{Label: liveText(sessionStatusCopy, "Unread")}).OnChange(func() {
 						if !d.Unread.Peek() && d.Tone.Peek() == string(session.Unread) {
 							d.Tone.Set(string(session.Idle))
 						}
 					})
-					checkbox.Checkbox(d.QueuePaused, checkbox.Options{Label: prop.Str(sessionStatusCopy(locale, "QueuePaused"))})
+					checkbox.Checkbox(d.QueuePaused, checkbox.Options{Label: liveText(sessionStatusCopy, "QueuePaused")})
 
-					setting(navSettingsCopy(locale, "DotSemanticsTitle"), func(label prop.Text) {
-						segmented.Segmented(d.Semantics, navDotSemanticsOptions(locale), segmented.Options{Label: label, Size: button.Small, Block: true})
+					setting(liveText(navSettingsCopy, "DotSemanticsTitle"), func(label prop.Text) {
+						segmented.Segmented(d.Semantics, func() []segmented.SegmentOption { return navDotSemanticsOptions(c.Locale()) }, segmented.Options{Label: label, Size: button.Small, Block: true})
 					})
-					setting(navSettingsCopy(locale, "DotSaturationTitle"), func(label prop.Text) {
-						segmented.Segmented(d.Saturation, navDotSaturationOptions(locale), segmented.Options{Label: label, Size: button.Small, Block: true})
+					setting(liveText(navSettingsCopy, "DotSaturationTitle"), func(label prop.Text) {
+						segmented.Segmented(d.Saturation, func() []segmented.SegmentOption { return navDotSaturationOptions(c.Locale()) }, segmented.Options{Label: label, Size: button.Small, Block: true})
 					})
-					checkbox.Checkbox(d.Reduced, checkbox.Options{Label: prop.Str(sessionStatusCopy(locale, "Reduced"))})
-					ui.Text(sessionStatusCopy(locale, "ReadRule")).Style(sessionCaptionSize(), style.TextColor(style.Palette.TextMuted))
+					checkbox.Checkbox(d.Reduced, checkbox.Options{Label: liveText(sessionStatusCopy, "Reduced")})
+					ui.Text(liveText(sessionStatusCopy, "ReadRule")).Style(sessionCaptionSize(), style.TextColor(style.Palette.TextMuted))
 				},
 			},
 			{
