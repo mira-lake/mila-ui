@@ -41,7 +41,8 @@ type GridOptions struct {
 	Content func(GridItem)
 	// OnActivate opens a tile on click, Enter or Space.
 	OnActivate func(id string)
-	// CanMove optionally vetoes a move before delivery.
+	// CanMove optionally vetoes a move during drag preview, keyboard
+	// navigation, and final delivery. Keep it lightweight and side-effect free.
 	CanMove func(Move) bool
 	// OnReorder receives final indexes suitable for MoveSlice. Nil disables moves.
 	OnReorder func(Move)
@@ -51,6 +52,8 @@ type GridOptions struct {
 // height or grow on the returned element. Drag across rows or press Alt with
 // any arrow to move the chosen tile one slot in reading order. The host owns
 // order and persistence. Changing the key sequence invalidates a pending drop.
+// Under transformed clipped ancestors, drop-area bounds follow the
+// untransformed clip rectangle reported by the UI framework.
 func Grid[V ui.ListValue[GridItem]](items V, o GridOptions) ui.Element {
 	return mountGrid(readers.SplitList[GridItem](items).Getter(), o)
 }
@@ -81,6 +84,8 @@ func mountGrid(read func() []GridItem, o GridOptions) ui.Element {
 			if drag != nil {
 				drag.onOrderChanged()
 			}
+		} else if drag != nil && drag.lifted {
+			drag.syncFloatItem(items, positions)
 		}
 		previous = items
 		return items
@@ -127,6 +132,20 @@ func mountGrid(read func() []GridItem, o GridOptions) ui.Element {
 	}
 	rtl := mount.WatchRTL(c, grid.Element)
 	grid.OnKey(func(ev ui.KeyEvent) bool {
+		if drag != nil && (drag.pressing || drag.lifted) {
+			if ev.Mods == 0 && ev.Key == ui.KeyEscape {
+				drag.cancel(true)
+				return true
+			}
+			if (ev.Mods == 0 && (ev.Key == ui.KeyEnter || ev.Key == ui.KeySpace)) ||
+				(ev.Mods == ui.Alt && (ev.Key == ui.KeyUp || ev.Key == ui.KeyDown || ev.Key == ui.KeyLeft || ev.Key == ui.KeyRight)) {
+				return true
+			}
+			return false
+		}
+		if drag != nil && !drag.checkAvailableSync() {
+			return false
+		}
 		if ev.Mods == 0 && (ev.Key == ui.KeyEnter || ev.Key == ui.KeySpace) {
 			if ev.Repeat {
 				return true

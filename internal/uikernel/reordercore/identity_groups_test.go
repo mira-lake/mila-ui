@@ -507,13 +507,13 @@ func TestGroupsLayoutIdentitySnapshotsAndMoveRules(t *testing.T) {
 	}
 
 	// NormalizeTarget: upward onto slot 0 -> 1; upward onto collapsed/empty header -> header+1.
-	if got := layout.NormalizeTarget(4, 0); got != 1 {
+	if got := layout.NormalizeTarget(nil, 4, 0, 0); got != 1 {
 		t.Fatalf("NormalizeTarget(4, 0) = %d, want 1", got)
 	}
-	if got := layout.NormalizeTarget(7, 6); got != 7 {
+	if got := layout.NormalizeTarget(nil, 7, 6, 0); got != 7 {
 		t.Fatalf("NormalizeTarget upward onto collapsed header 6 = %d, want 7", got)
 	}
-	if got := layout.NormalizeTarget(1, 3); got != 3 {
+	if got := layout.NormalizeTarget(nil, 1, 3, 0); got != 3 {
 		t.Fatalf("NormalizeTarget downward onto expanded header 3 = %d, want 3", got)
 	}
 

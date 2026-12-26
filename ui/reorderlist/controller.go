@@ -93,11 +93,33 @@ func (ctrl *listController) checkAvailableSync() bool {
 	return true
 }
 
-func (ctrl *listController) refreshSnapshot(fromDelivery bool) {
-	ctrl.refreshSnapshotWith(fromDelivery, nil)
+func (ctrl *listController) usesRowSurface() bool {
+	return (ctrl.opts.DragHandle == HandleRow && ctrl.hasReorderHandler) ||
+		(ctrl.opts.DragHandle != HandleHeader && ctrl.opts.OnSelect != nil)
 }
 
-func (ctrl *listController) refreshSnapshotWith(fromDelivery bool, prebuilt *listSnapshot) {
+func (ctrl *listController) notifyDragState() {
+	st := ctrl.curState
+	if st == nil {
+		return
+	}
+	next := dragPubSnap{
+		dragging:   st.drag.Dragging(),
+		activeID:   st.drag.ActiveID(),
+		targetIdx:  st.drag.TargetIndex(),
+		disallowed: st.drag.TargetDisallowed(),
+	}
+	if next != ctrl.lastDragPub {
+		ctrl.lastDragPub = next
+		st.bumpDrag()
+	}
+}
+
+func (ctrl *listController) refreshSnapshot() {
+	ctrl.refreshSnapshotWith(nil)
+}
+
+func (ctrl *listController) refreshSnapshotWith(prebuilt *listSnapshot) {
 	if !ctrl.alive || ctrl.refreshing {
 		return
 	}
@@ -121,6 +143,7 @@ func (ctrl *listController) refreshSnapshotWith(fromDelivery bool, prebuilt *lis
 	ctrl.curSelectedID = readers.PeekText(ctrl.opts.SelectedID)
 
 	// Update unscaled container narrow-layout hysteresis.
+	prevNarrow := ctrl.curNarrow
 	rootW := ctrl.rootSize.Peek().Width
 	if rootW <= 0 && ctrl.rootEl.Valid() {
 		rootW = ctrl.rootEl.LayoutBounds().W
@@ -136,21 +159,60 @@ func (ctrl *listController) refreshSnapshotWith(fromDelivery bool, prebuilt *lis
 	}
 	ctrl.onToggleCollapse = snap.config.onToggleCollapse
 	ctrl.idsValid = st.syncItems(snap.items) && (!ctrl.grouped || snap.validGroupIDs)
-	ctrl.canReorder = ctrl.available && snap.onReorder != nil && len(snap.items) > 1 && ctrl.idsValid && snap.config.prepareMovable(st, snap.items)
+	hasReorder := snap.onReorder != nil
+	baseReorder := ctrl.available && hasReorder && len(snap.items) > 1 && ctrl.idsValid
+	stRev := uint64(0)
+	if st != nil && st.rev != nil {
+		stRev = st.rev.Peek()
+	}
+	if baseReorder {
+		needMovable := !ctrl.movableCached ||
+			ctrl.lastMovableGen != snap.sourceGen ||
+			ctrl.lastMovableAvail != ctrl.available ||
+			ctrl.lastMovableIDsValid != ctrl.idsValid ||
+			ctrl.lastMovableHasReorder != hasReorder ||
+			ctrl.lastMovableRev != stRev ||
+			ctrl.lastMovableSelectedID != ctrl.curSelectedID ||
+			(snap.config.canStart != nil && len(st.movableScratch) != len(snap.items))
+		if needMovable {
+			ctrl.cachedAnyMovable = snap.config.prepareMovable(st, snap.items)
+			ctrl.movableCached = true
+			ctrl.lastMovableGen = snap.sourceGen
+			ctrl.lastMovableAvail = ctrl.available
+			ctrl.lastMovableIDsValid = ctrl.idsValid
+			ctrl.lastMovableHasReorder = hasReorder
+			ctrl.lastMovableRev = stRev
+			ctrl.lastMovableSelectedID = ctrl.curSelectedID
+		} else if snap.config.canStart != nil || snap.config.movable != nil {
+			if len(st.movableScratch) == len(snap.items) {
+				snap.config.movable = st.movableScratch
+			}
+		}
+		ctrl.canReorder = ctrl.cachedAnyMovable
+	} else {
+		ctrl.canReorder = false
+		ctrl.movableCached = false
+	}
 	ctrl.snap = snap
 
 	ctrl.reconcileRowSlots(snap)
-	_ = fromDelivery
 
-	// Cancel in-flight gestures when unavailable or host mutated item/group IDs mid-drag.
-	if st.drag.PressID != "" && !st.drag.Canceled {
-		scrollTarget := ctrl.activeScrollTarget()
-		scrollChanged := st.pressScroll != scrollTarget
+	// Cancel in-flight gestures when unavailable, source disappeared, or host mutated item/group IDs mid-drag.
+	if st.drag.PressID != "" {
 		curIdx := reordercore.ItemIndexByID(itemSlice(snap.items), st.drag.PressID)
-		itemLocked := curIdx < 0 || snap.items[curIdx].Disabled || !snap.config.movableAt(curIdx)
-		snapshotChanged := !slices.Equal(st.drag.StartSnapshot, snap.config.gestureIDs(st))
-		if !ctrl.available || !ctrl.canReorder || scrollChanged || itemLocked || snapshotChanged {
-			ctrl.cancelPointerGesture(false)
+		if curIdx < 0 {
+			// Source item disappeared from the list: abort cleanly so stale
+			// PressID never blocks subsequent keyboard reordering.
+			ctrl.abortDetachedPointerGesture()
+		} else if !st.drag.Canceled {
+			scrollTarget := ctrl.activeScrollTarget()
+			scrollChanged := st.pressScroll != scrollTarget
+			itemLocked := snap.items[curIdx].Disabled || !snap.config.movableAt(curIdx)
+			snapshotChanged := !slices.Equal(st.drag.StartSnapshot, snap.config.gestureIDs(st))
+			widthSwitch := narrow != prevNarrow && st.drag.FromSurface
+			if !ctrl.available || !ctrl.canReorder || scrollChanged || itemLocked || snapshotChanged || widthSwitch {
+				ctrl.cancelPointerGesture(false)
+			}
 		}
 	}
 
@@ -199,6 +261,7 @@ func (ctrl *listController) refreshSnapshotWith(fromDelivery bool, prebuilt *lis
 		ctrl.stopSettleLoop()
 		ctrl.stopRevealLoop()
 		ctrl.rowKeys = nil
+		ctrl.rowKeysValid = false
 		if ctrl.isEmptySig.Peek() != true {
 			ctrl.isEmptySig.Set(true)
 		}
@@ -206,6 +269,7 @@ func (ctrl *listController) refreshSnapshotWith(fromDelivery bool, prebuilt *lis
 			ctrl.rowKeysSig.Set(nil)
 		}
 		ctrl.syncVisualState()
+		ctrl.notifyDragState()
 		return
 	}
 	if ctrl.isEmptySig.Peek() != false {
@@ -224,14 +288,16 @@ func (ctrl *listController) refreshSnapshotWith(fromDelivery bool, prebuilt *lis
 	ctrl.buildAndPushRowStates()
 	ctrl.recordIdleIfReady()
 	ctrl.consumePendingFocusAndReveal()
+	ctrl.notifyDragState()
 }
 
 func (ctrl *listController) reconcileRowSlots(snap listSnapshot) {
-	if ctrl.slotsInitialized && snap.sourceGen == ctrl.lastSrcGen {
+	if ctrl.slotsInitialized && snap.sourceGen == ctrl.lastSrcGen && ctrl.idsValid == ctrl.lastSlotsValid {
 		return
 	}
 	ctrl.slotsInitialized = true
 	ctrl.lastSrcGen = snap.sourceGen
+	ctrl.lastSlotsValid = ctrl.idsValid
 	if len(snap.items) == 0 {
 		clear(ctrl.rowSlots)
 		return
@@ -248,6 +314,8 @@ func (ctrl *listController) reconcileRowSlots(snap listSnapshot) {
 		prev, ok := ctrl.rowSlots[k]
 		if !ok {
 			ctrl.rowSlots[k] = rowSlotState{
+				idsValid:  ctrl.idsValid,
+				rawID:     it.ID,
 				revision:  it.Revision,
 				hasLead:   hasLead,
 				leadVer:   1,
@@ -262,7 +330,9 @@ func (ctrl *listController) reconcileRowSlots(snap listSnapshot) {
 			}
 			continue
 		}
-		preserve := it.Revision != 0 && prev.revision == it.Revision
+		preserve := ctrl.idsValid && prev.idsValid && prev.rawID == it.ID && it.Revision != 0 && prev.revision == it.Revision
+		prev.idsValid = ctrl.idsValid
+		prev.rawID = it.ID
 		prev.revision = it.Revision
 		if hasLead != prev.hasLead || (hasLead && !preserve) {
 			prev.hasLead = hasLead
@@ -302,10 +372,7 @@ func (ctrl *listController) rowKeyAt(i int) string {
 		return "group-idx:" + strconv.Itoa(i)
 	}
 	if ctrl.idsValid {
-		if snap.config.grouped {
-			return "item:" + reordercore.SanitizeRowKey(snap.items[i].ID)
-		}
-		return reordercore.SanitizeRowKey(snap.items[i].ID)
+		return "item:" + reordercore.SanitizeRowKey(snap.items[i].ID)
 	}
 	return "idx:" + strconv.Itoa(i)
 }
@@ -315,10 +382,15 @@ func (ctrl *listController) buildAndPushRowStates() {
 	snap := ctrl.snap
 	items := snap.items
 	n := len(items)
+	flatSurface := ctrl.opts.Surface == SurfaceInset || ctrl.opts.Surface == SurfaceFlush
 
 	visActive, visFrom, visTo := st.drag.PreviewVisualOrder(n)
+	groupVisActive, groupVisFrom, groupVisTo := visActive, visFrom, visTo
 	sourceGroupID, targetGroupID, disallowedGroupID := "", "", ""
 	if snap.config.grouped && snap.config.layout != nil {
+		if visActive {
+			groupVisActive, groupVisFrom, groupVisTo = st.drag.PreviewVisualOrderMatching(n, snap.config.layout.FullSnapshot)
+		}
 		sourceGroupID, targetGroupID, disallowedGroupID = snap.config.layout.ActiveGroupHighlights(
 			visActive, visFrom, visTo, st.drag.DisallowedTarget, st.drag.DisallowedSlot,
 		)
@@ -333,11 +405,19 @@ func (ctrl *listController) buildAndPushRowStates() {
 		dropGlowIdx = reordercore.ItemIndexByID(itemSlice(items), st.drag.DropGlowID)
 	}
 
-	keys := make([]string, n)
-	clear(ctrl.rowViewByKey)
+	rebuildKeys := !ctrl.rowKeysValid || len(ctrl.rowKeys) != n ||
+		ctrl.lastRowKeysGen != snap.sourceGen || ctrl.lastRowKeysValid != ctrl.idsValid
+	keys := ctrl.rowKeys
+	if rebuildKeys {
+		keys = make([]string, n)
+		for i := range n {
+			keys[i] = ctrl.rowKeyAt(i)
+		}
+		clear(ctrl.rowViewByKey)
+	}
+
 	for i := range n {
-		k := ctrl.rowKeyAt(i)
-		keys[i] = k
+		k := keys[i]
 		it := items[i]
 		var hdr groupHeaderMeta
 		isHdr := snap.config.grouped && i < len(snap.config.headers) && snap.config.headers[i] != nil
@@ -348,13 +428,13 @@ func (ctrl *listController) buildAndPushRowStates() {
 
 		ordPos := reordercore.PreviewOrdinal(i, visActive, visFrom, visTo)
 		if snap.config.ordinal != nil {
-			ordPos = snap.config.ordinal(i)
+			ordPos = snap.config.ordinal(i, groupVisActive, groupVisFrom, groupVisTo)
 		}
 		displayOrd := st.drag.DisplayOrdinal(it.ID, ordPos, ctrl.curReduced, visActive)
 
 		handlePos, handleTotal := ordPos, n
 		if snap.config.position != nil {
-			handlePos, handleTotal = snap.config.position(i)
+			handlePos, handleTotal = snap.config.position(i, groupVisActive, groupVisFrom, groupVisTo)
 		}
 		groupTitle := ""
 		if snap.config.grouped && snap.config.groupTitle != nil {
@@ -365,6 +445,8 @@ func (ctrl *listController) buildAndPushRowStates() {
 		isPressed := !visActive && i == pressIdx
 		isDisallowed := isLifted && st.drag.DisallowedTarget
 		isDropGlow := !visActive && i == dropGlowIdx
+		selectedRow := !isHdr && ctrl.curSelectedID != "" && it.ID == ctrl.curSelectedID
+		showTopDivider := flatSurface && !isHdr && reordercore.ShowFlatTopDivider(i, prevIsHdr, selectedRow, visActive, visFrom, visTo)
 		zIndex := 0
 		if isLifted {
 			zIndex = 20
@@ -377,26 +459,23 @@ func (ctrl *listController) buildAndPushRowStates() {
 		slotSt := ctrl.rowSlots[k]
 		rvs := rowViewState{
 			index:               i,
-			total:               n,
 			item:                it,
 			isHeader:            isHdr,
 			header:              hdr,
 			prevIsHeader:        prevIsHdr,
-			ordPos:              ordPos,
 			displayOrd:          displayOrd,
 			handlePos:           handlePos,
 			handleTotal:         handleTotal,
 			groupTitle:          groupTitle,
 			rowReorderable:      !isHdr && ctrl.canReorder && !it.Disabled && snap.config.movableAt(i),
 			pinnedRow:           !isHdr && it.Disabled && !ctrl.curDisabled,
-			selectedRow:         !isHdr && ctrl.curSelectedID != "" && it.ID == ctrl.curSelectedID,
+			selectedRow:         selectedRow,
 			disabled:            ctrl.curDisabled,
 			available:           ctrl.available,
 			reduced:             ctrl.curReduced,
 			narrow:              ctrl.curNarrow,
 			visActive:           visActive,
-			visFrom:             visFrom,
-			visTo:               visTo,
+			showTopDivider:      showTopDivider,
 			isLifted:            isLifted,
 			isPressed:           isPressed,
 			isDisallowed:        isDisallowed,
@@ -422,8 +501,13 @@ func (ctrl *listController) buildAndPushRowStates() {
 		}
 	}
 
-	ctrl.rowKeys = keys
-	ctrl.rowKeysSig.Set(keys)
+	if rebuildKeys {
+		ctrl.rowKeys = keys
+		ctrl.rowKeysValid = true
+		ctrl.lastRowKeysGen = snap.sourceGen
+		ctrl.lastRowKeysValid = ctrl.idsValid
+		ctrl.rowKeysSig.Set(keys)
+	}
 	ctrl.syncEscapeActive()
 }
 
@@ -462,6 +546,9 @@ func (ctrl *listController) initialRowViewState(key string) rowViewState {
 func (ctrl *listController) rowAt(i int) *rowRecord {
 	if i < 0 || i >= len(ctrl.snap.items) {
 		return nil
+	}
+	if ctrl.rowKeysValid && ctrl.lastRowKeysGen == ctrl.snap.sourceGen && ctrl.lastRowKeysValid == ctrl.idsValid && i < len(ctrl.rowKeys) {
+		return ctrl.rows[ctrl.rowKeys[i]]
 	}
 	return ctrl.rows[ctrl.rowKeyAt(i)]
 }
@@ -534,6 +621,9 @@ func (ctrl *listController) consumePendingFocusAndReveal() {
 		return false
 	})
 
+	if ctrl.pendingRevealRec != nil && ctrl.pendingRevealSeq != st.revealSeq {
+		ctrl.stopRevealLoop()
+	}
 	scrollTarget := ctrl.activeScrollTarget()
 	if st.focus.RevealID != "" {
 		idx := reordercore.ItemIndexByID(itemSlice(ctrl.snap.items), st.focus.RevealID)
@@ -546,13 +636,15 @@ func (ctrl *listController) consumePendingFocusAndReveal() {
 		}
 		if rIdx, ok := reordercore.ConsumeReveal(&st.focus, itemSlice(ctrl.snap.items), scrollTarget != nil); ok {
 			if rec := ctrl.rowAt(rIdx); rec != nil && rec.rowEl.Valid() {
-				ctrl.revealRow(rec, scrollTarget)
+				ctrl.revealRow(rec, scrollTarget, st.revealSeq)
 			}
+		} else {
+			ctrl.stopRevealLoop()
 		}
 	}
 }
 
-func (ctrl *listController) revealRow(rec *rowRecord, scrollTarget *ui.ScrollState) {
+func (ctrl *listController) revealRow(rec *rowRecord, scrollTarget *ui.ScrollState, seq uint64) {
 	if rec == nil || !rec.rowEl.Valid() || scrollTarget == nil {
 		return
 	}
@@ -572,6 +664,7 @@ func (ctrl *listController) revealRow(rec *rowRecord, scrollTarget *ui.ScrollSta
 	// scroll the container directly to reveal that destination slot.
 	ctrl.pendingRevealRec = rec
 	ctrl.pendingRevealScroll = scrollTarget
+	ctrl.pendingRevealSeq = seq
 	ctrl.revealWaited = false
 	if ctrl.revealLoop != nil {
 		ctrl.revealLoop.Start()
@@ -579,9 +672,11 @@ func (ctrl *listController) revealRow(rec *rowRecord, scrollTarget *ui.ScrollSta
 }
 
 func (ctrl *listController) stepRevealLoop(_ ui.Frame) bool {
+	st := ctrl.curState
 	rec := ctrl.pendingRevealRec
 	scrollTarget := ctrl.pendingRevealScroll
-	if !ctrl.alive || rec == nil || scrollTarget == nil || !rec.rowEl.Valid() || !ctrl.scrollEl.Valid() {
+	if !ctrl.alive || st == nil || ctrl.pendingRevealSeq != st.revealSeq ||
+		rec == nil || scrollTarget == nil || !rec.rowEl.Valid() || !ctrl.scrollEl.Valid() {
 		ctrl.clearRevealPending()
 		return false
 	}

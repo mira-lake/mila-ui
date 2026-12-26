@@ -269,7 +269,9 @@ func FormatOrdinal(pos int) string {
 }
 
 // SanitizeRowKey escapes percent and NUL bytes in s so arbitrary host IDs can
-// be safely embedded into keyed UI paths without collisions.
+// be safely embedded into keyed UI paths without collisions. Callers that mix
+// sanitized host IDs with synthetic fallback keys must isolate them with
+// disjoint prefixes.
 func SanitizeRowKey(s string) string {
 	if !strings.ContainsRune(s, 0) && !strings.ContainsRune(s, '%') {
 		return s
