@@ -230,7 +230,8 @@ func (idx OptionIndex) UnavailableSelected(ids []string, scratch *IndexScratch) 
 }
 
 // UniqueIndices lists the first rows of nonempty IDs in catalog order.
-// Popup storage is independent of the lifetime of the option snapshot.
+// With non-nil scratch the result is read-only and borrowed until the next
+// UniqueIndices or ReleasePopup call on that scratch. Clone it to retain it.
 func (idx OptionIndex) UniqueIndices(scratch *IndexScratch) []int {
 	if len(idx.first) == 0 {
 		return nil

@@ -6,7 +6,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
 // comboNav owns the shared popup open/filter/highlight state, keyboard
@@ -80,7 +79,8 @@ func (n *comboNav) initialHighlight(filtering bool, dir int) string {
 	if n.filtered == nil || dir == 0 {
 		return ""
 	}
-	enabled := n.filtered.Peek().enabledIDs
+	snap := n.filtered.Peek()
+	enabled := snap.enabledIDs
 	if len(enabled) == 0 {
 		return ""
 	}
@@ -89,7 +89,7 @@ func (n *comboNav) initialHighlight(filtering bool, dir int) string {
 	}
 	if !filtering && n.readSelected != nil {
 		cur := ui.Untrack(n.readSelected)
-		if cur != "" && slices.Contains(enabled, cur) {
+		if cur != "" && snap.enabledIndex(cur) >= 0 {
 			return cur
 		}
 	}
@@ -104,7 +104,7 @@ func (n *comboNav) open(filtering bool, dir int) {
 	n.openSig.Set(true)
 	id := n.initialHighlight(filtering, dir)
 	n.pinActive(id)
-	n.vscroll.request(id)
+	n.requestScroll(id)
 }
 
 func (n *comboNav) step(dir int) {
@@ -115,12 +115,13 @@ func (n *comboNav) step(dir int) {
 	if !n.alive || n.filtered == nil {
 		return
 	}
-	enabled := n.filtered.Peek().enabledIDs
+	snap := n.filtered.Peek()
+	enabled := snap.enabledIDs
 	if len(enabled) == 0 {
 		n.activeID.Set("")
 		return
 	}
-	at := slices.Index(enabled, n.activeID.Peek())
+	at := snap.enabledIndex(n.activeID.Peek())
 	var next int
 	switch {
 	case at < 0 && dir > 0:
@@ -132,35 +133,46 @@ func (n *comboNav) step(dir int) {
 	}
 	id := enabled[next]
 	n.pinActive(id)
-	n.vscroll.scrollRow(id, n.rowEls)
+	if !n.rowEls[id].Valid() {
+		n.requestScroll(id)
+	} else {
+		n.vscroll.scrollRow(id, n.rowEls)
+	}
 }
 
 // watchEnabled reconciles the active highlight whenever the filtered enabled
 // IDs change while the popup is open.
 func (n *comboNav) watchEnabled() {
-	readers.WatchFunc(func() []string {
-		if !n.alive || !n.openSig.Get() || n.filtered == nil {
-			return nil
-		}
-		return n.filtered.Get().enabledIDs
-	}, func(enabled, _ []string) {
+	ui.Watch(n.filtered.Get, func(next, prev *popupSnapshot) {
 		if !n.alive || !n.openSig.Peek() {
 			return
 		}
+		enabled := next.enabledIDs
 		cur := n.activeID.Peek()
 		if len(enabled) == 0 {
-			if cur != "" {
-				n.activeID.Set("")
-			}
+			n.activeID.Set("")
 			return
 		}
-		if n.filterActive.Peek() {
+		changed := prev == nil || !next.query.Equal(prev.query)
+		valid := next.enabledIndex(cur) >= 0
+		// A host query can update before the input edit callback runs.
+		editing := n.filterActive.Peek() || (prev != nil && len(prev.enabledIDs) > 0 && changed && !next.query.Empty())
+		resultsChanged := prev == nil || !slices.Equal(enabled, prev.enabledIDs)
+		if editing && resultsChanged && (!valid || changed) {
 			n.activeID.Set(enabled[0])
-			n.vscroll.request(enabled[0])
-		} else if cur != "" && !slices.Contains(enabled, cur) {
+			if changed || !prev.suppressed {
+				n.requestScroll(enabled[0])
+			}
+		} else if !valid {
 			n.activeID.Set("")
+		} else if prev != nil {
+			before, _ := prev.rowIndex(cur)
+			after, _ := next.rowIndex(cur)
+			if el := n.rowEls[cur]; before != after && el.Valid() && !el.Shown().Empty() {
+				n.requestScroll(cur)
+			}
 		}
-	}, slices.Equal)
+	})
 }
 
 func (n *comboNav) bindKeys(onEscape func(), onConfirm func(string)) {
@@ -306,6 +318,40 @@ func (n *comboNav) bindRow(id string, item ui.Element) {
 			if n.hoveredID == id {
 				n.hoveredID = ""
 			}
+		}
+	})
+}
+
+// requestScroll also handles opening before the eager rows have mounted.
+func (n *comboNav) requestScroll(id string) {
+	if id == "" {
+		return
+	}
+	n.vscroll.request(id)
+	if n.vscroll != nil && n.vscroll.active {
+		return
+	}
+	mount.AfterFirstLayout(func() {
+		if !n.alive || !n.openSig.Peek() || n.activeID.Peek() != id || (n.vscroll != nil && n.vscroll.active) {
+			return
+		}
+		n.vscroll.scrollRow(id, n.rowEls)
+	})
+}
+
+// A modifier change can replay the pointer over a newly opened popup.
+// That first sample only establishes a baseline. A real move still takes
+// effect on entry, even when the previous pointer was outside the panel.
+func bindPopupPointer(c *ui.Context, panel ui.Element, move func()) {
+	mods := ui.Untrack(c.Modifiers)
+	var last ui.Point
+	var sampled bool
+	panel.OnPointerMove(func(x, y float32) {
+		x, y = panel.LocalToWindow(x, y)
+		moved := !sampled && c.Modifiers() == mods || sampled && overlay.PointerMoved(x, y, last.X, last.Y, 0.001)
+		last, sampled = ui.Point{X: x, Y: y}, true
+		if moved {
+			move()
 		}
 	})
 }

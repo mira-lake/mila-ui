@@ -679,3 +679,47 @@ func TestTreeSelectCollapseKeyRestoresKeyboardHighlight(t *testing.T) {
 		t.Fatalf("collapseKey moved focus to parent without restoring keyboard highlight (%d pixel diffs)", d)
 	}
 }
+
+func TestTreeActivationReadsLiveNodesOnce(t *testing.T) {
+	for _, action := range []string{"single row", "single key", "multi row", "checkbox", "expand"} {
+		t.Run(action, func(t *testing.T) {
+			var state picker.TreeSelectState
+			nodes := treeChoices()
+			reads, changes := 0, 0
+			read := func() []picker.TreeSelectNode { reads++; return nodes }
+			opts := picker.TreeSelectOptions{Label: prop.Str("Choice"), OnChange: func() { changes++ }}
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(280)).Children(func() {
+					if action == "multi row" || action == "checkbox" {
+						picker.TreeMultiSelect(ui.NewSignalFunc([]string(nil), nil), &state, read, picker.TreeMultiSelectOptions{TreeSelectOptions: opts})
+					} else {
+						picker.TreeSelect(ui.NewSignal(""), &state, read, opts)
+					}
+				})
+			}, testkit.WithSize(320, 500))
+			pickerClickRole(t, h.Tester, ui.RolePopUpButton, "Choice")
+			h.Key(0, ui.KeyEnd)
+			reads = 0
+			switch action {
+			case "single key":
+				h.Key(0, ui.KeyEnter)
+			case "checkbox":
+				multiTreeCheckbox(t, h.Tester, "Last")
+			case "expand":
+				pickerClickRole(t, h.Tester, ui.RoleTreeItem, "Category")
+			default:
+				pickerClickRole(t, h.Tester, ui.RoleTreeItem, "Last")
+			}
+			if reads != 1 {
+				t.Errorf("live reads = %d, want 1", reads)
+			}
+			if action == "expand" {
+				if !state.Expanded("group") || changes != 0 {
+					t.Fatal("expected expansion only")
+				}
+			} else if changes != 1 {
+				t.Errorf("changes = %d, want 1", changes)
+			}
+		})
+	}
+}

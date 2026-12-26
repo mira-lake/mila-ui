@@ -304,7 +304,7 @@ func TestSelectionMutationsAndValidation(t *testing.T) {
 	}
 }
 
-func TestQueryMatchingCacheAndHighlightSpans(t *testing.T) {
+func TestQueryMatchingAndCache(t *testing.T) {
 	opt := Option{
 		ID:          "Catalog-X",
 		Label:       "中文搜索 İndex",

@@ -12,7 +12,11 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-const popupSearchHeaderHeight float32 = 41
+const (
+	popupSearchRowHeight     float32 = 32
+	popupSearchDividerMargin float32 = 4
+	popupSearchHeaderHeight          = popupSearchRowHeight + 2*popupSearchDividerMargin + 1
+)
 
 type popupSearchCtrl struct {
 	c            *ui.Context
@@ -40,10 +44,6 @@ type popupSearchCtrl struct {
 	anchorLay    *overlay.AnchorLayout
 	winSize      ui.Reader[ui.Size]
 	maxHeight    *ui.Memo[float32]
-	lastPtrX     float32
-	lastPtrY     float32
-	hasPtr       bool
-	ptrMoved     bool
 	hoveredOptID string
 	vscroll      *popupScroll
 }
@@ -69,48 +69,41 @@ func (st *popupSearchCtrl) openPopup() {
 	if st.ro.query != nil {
 		qText = st.ro.query.Peek()
 	}
-	st.ptrMoved = false
-	st.hasPtr = false
+
 	st.hoveredOptID = ""
-	if st.core.Open(cat, u, singleID, qText, false, 0, 0) {
+	if st.core.Open(cat, u, singleID, qText) {
 		st.activeID.Set(st.core.ActiveID())
 		st.openSig.Set(true)
 	}
 }
 
 func (st *popupSearchCtrl) closePopup(returnFocus bool) {
+	st.dismiss(returnFocus, false)
+}
+
+// A synchronous disable during activation preserves the host's pending query.
+func (st *popupSearchCtrl) closePopupKeepQuery() {
+	st.dismiss(false, true)
+}
+
+func (st *popupSearchCtrl) dismiss(returnFocus, keepQuery bool) {
 	st.hoveredOptID = ""
-	st.ptrMoved = false
-	st.hasPtr = false
 	if st.core.Close() {
 		st.openSig.Set(false)
 		st.activeID.Set("")
 		st.vscroll.reset()
-		st.clearQuery()
+		if !keepQuery {
+			st.clearQuery()
+		}
 		st.ps.releasePopup()
 		if !returnFocus {
-			retiringFrame := st.frame.Valid() && ui.Untrack(st.frame.FocusWithin) && (st.dis.Peek() || st.c.WindowHidden().Peek() || !st.frame.InView(ui.InViewOptions{}).Peek())
+			retiringFrame := st.frame.Valid() && ui.Untrack(st.frame.FocusWithin) && (st.dis.Peek() || (keepQuery && st.dis.syncNow()) || st.c.WindowHidden().Peek() || !st.frame.InView(ui.InViewOptions{}).Peek())
 			inPanel := st.panel.Valid() && ui.Untrack(st.panel.FocusWithin)
 			releasePopupFocus(st.c, inPanel || retiringFrame)
 		}
 	}
 	if returnFocus && st.trigger.Valid() && !st.dis.Peek() {
 		st.trigger.Focus()
-	}
-}
-
-func (st *popupSearchCtrl) closePopupKeepQuery() {
-	st.hoveredOptID = ""
-	st.ptrMoved = false
-	st.hasPtr = false
-	if st.core.Close() {
-		st.openSig.Set(false)
-		st.activeID.Set("")
-		st.vscroll.reset()
-		st.ps.releasePopup()
-		retiringFrame := st.frame.Valid() && ui.Untrack(st.frame.FocusWithin) && (st.dis.Peek() || st.dis.syncNow() || st.c.WindowHidden().Peek() || !st.frame.InView(ui.InViewOptions{}).Peek())
-		inPanel := st.panel.Valid() && ui.Untrack(st.panel.FocusWithin)
-		releasePopupFocus(st.c, inPanel || retiringFrame)
 	}
 }
 
@@ -123,7 +116,7 @@ func (st *popupSearchCtrl) togglePopup() {
 }
 
 func (st *popupSearchCtrl) confirmID(id string) {
-	if !st.alive || !st.writable || id == "" {
+	if !st.alive || !st.writable || id == "" || st.maxHeight.Peek() < selectRowMinHeight {
 		return
 	}
 	if st.dis.syncNow() {
@@ -145,14 +138,15 @@ func (st *popupSearchCtrl) confirmID(id string) {
 		return
 	}
 	if st.multi {
+		expandResults := st.ro.query.Peek() != ""
 		st.multiple.Set(pickercore.ToggleID(st.multiple.Peek(), id))
 		st.clearQuery()
 		st.ps.queryCache.Clear()
 		st.core.ConfirmMulti(id)
-		st.ptrMoved = false
-		st.hasPtr = false
 		st.activeID.Set(st.core.ActiveID())
-		st.vscroll.request(st.core.ActiveID())
+		if expandResults {
+			st.vscroll.request(st.core.ActiveID())
+		}
 		if st.searchIn != nil && st.searchIn.Valid() {
 			st.searchIn.Focus()
 		}
@@ -191,9 +185,7 @@ func selectPopupSearch(
 		alive:    true,
 		winSize:  c.Size(),
 	}
-	if ro.virtualList != nil {
-		st.vscroll = ro.virtualList.newScroll()
-	}
+	st.vscroll = newPopupScroll()
 
 	ui.OnCleanup(func() {
 		st.alive = false

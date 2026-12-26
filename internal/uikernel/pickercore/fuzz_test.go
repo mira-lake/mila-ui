@@ -144,7 +144,7 @@ func FuzzOptionIndexingAndSummary(f *testing.F) {
 	})
 }
 
-func FuzzUnicodeQueryMatchingAndSpans(f *testing.F) {
+func FuzzUnicodeQueryMatching(f *testing.F) {
 	f.Add("beta", "id-1", "Beta Pro", "Group", "Desc", "Large")
 	f.Add("İNDEX", "idx", "index", "", "Türkçe İ", "")
 	f.Add("中文", "zh-1", "中文搜索", "区域", "多语言", "v2")
@@ -322,13 +322,13 @@ func FuzzPopupSearchSyncAndNavigation(f *testing.F) {
 		query := ""
 
 		// Consume independent (op, flags) byte pairs so op selection and
-		// focus/press/action flags vary independently.
+		// selection and navigation flags vary independently.
 		for i := 0; i+1 < len(ops) && i < 256; i += 2 {
 			op := ops[i]
 			flags := ops[i+1]
 			switch op % 8 {
 			case 0:
-				st.Open(opts, unique, opts[int(flags)%len(opts)].ID, query, flags&1 != 0, float32(i), 0)
+				st.Open(opts, unique, opts[int(flags)%len(opts)].ID, query)
 			case 1:
 				st.Close()
 				query = ""

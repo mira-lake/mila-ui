@@ -339,3 +339,52 @@ func TestToggleTargetsAndLiveTreePreserveCallerBackingArray(t *testing.T) {
 		t.Fatalf("ToggleLiveTree mutated caller slice in place: got %q", liveOrig)
 	}
 }
+
+func TestTreeFocusStopsAtActive(t *testing.T) {
+	var idx TreeIndex
+	BuildTreeIndex(&idx, sampleTree(), inspectTestTree, nil)
+	target, visible := idx.ResolveFocus(func(id string) bool {
+		t.Fatalf("queried expansion of %q after finding active root", id)
+		return true
+	}, "group", "")
+	if target != "group" || !visible {
+		t.Fatalf("focus = %q, %t", target, visible)
+	}
+}
+
+func wideRoots(n int) []testTreeNode {
+	roots := make([]testTreeNode, n)
+	for i := range roots {
+		roots[i] = testTreeNode{ID: strconv.Itoa(i), Selectable: true}
+	}
+	return roots
+}
+
+func TestLiveTreeFirstMatchAllocations(t *testing.T) {
+	roots := wideRoots(10000)
+	allocs := func(nodes []testTreeNode) float64 {
+		return testing.AllocsPerRun(10, func() { LookupLiveTreeNode(nodes, "0", inspectTestTree) })
+	}
+	if small, large := allocs(roots[:1]), allocs(roots); large > small {
+		t.Errorf("first match allocations grew from %g to %g", small, large)
+	}
+}
+
+func BenchmarkLiveTree(b *testing.B) {
+	roots := wideRoots(10000)
+	for _, id := range []string{"0", "9999", "missing"} {
+		b.Run(id, func(b *testing.B) {
+			for b.Loop() {
+				ToggleLiveTree(roots, nil, id, true, inspectTestTree)
+			}
+		})
+	}
+}
+
+func BenchmarkTreeFocus(b *testing.B) {
+	var idx TreeIndex
+	BuildTreeIndex(&idx, wideRoots(10000), inspectTestTree, nil)
+	for b.Loop() {
+		idx.ResolveFocus(nil, "0", "")
+	}
+}
