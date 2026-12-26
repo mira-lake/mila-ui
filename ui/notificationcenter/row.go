@@ -41,10 +41,12 @@ type rowView struct {
 var rowTransition = &ui.Transition{Position: true, Animation: ui.Animation{Duration: theme.DurationNormal}, ExitDuration: 100 * time.Millisecond}
 
 func (v *inbox) renderRow(r *rowState) {
-	row := &rowView{item: ui.NewMemoFunc(func() *Item {
-		value := v.state.snapshot.Get().rows[r.id].item
-		return &value
-	}, func(a, b *Item) bool { return *a == *b })}
+	row := &rowView{item: ui.NewMemo(func() *Item {
+		if item := v.state.snapshot.Get().rows[r.id].item; item != nil {
+			return item
+		}
+		return &Item{}
+	})}
 	v.rows[r] = row
 	ui.OnCleanup(func() {
 		delete(v.rows, r)
@@ -83,12 +85,12 @@ func (v *inbox) renderRow(r *rowState) {
 				Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(38), s.Padding(0), s.Gap(12), s.Align(s.Center), s.Background(s.Transparent), s.BorderWidth(0)).
 				Label(title).Description(func() string {
 				if item().Read {
-					return v.labels.Get().markUnread
+					return ""
 				}
 				return v.labels.Get().unread
 			}).Expanded(r.expanded)
 			row.disclosure = b
-			bindActivate(b, false, available, func() {
+			bindActivate(b, nil, available, func() {
 				expand := !r.expanded.Peek()
 				v.reveal = nil
 				r.expanded.Set(expand)
@@ -104,11 +106,16 @@ func (v *inbox) renderRow(r *rowState) {
 					return 56
 				}
 				return 4
-			}), s.Top(s.Percent(50)), s.TranslatePercent(0, -50),
+			}), s.Dynamic(func() s.Attr {
+				if r.expanded.Get() {
+					return s.Top(4)
+				}
+				return s.Of(s.Top(s.Percent(50)), s.TranslatePercent(0, -50))
+			}),
 				s.Gap(2), s.Padding(2), s.Align(s.Center), theme.Style(func(t *theme.Tokens) s.Attr {
 					return s.Of(s.Radius(t.Radius.Control), s.Background(t.Surface.Raised), s.BorderWidth(1), s.BorderColor(t.Border.Subtle), t.Shadow.Card.Attr())
 				})).DimDisabled(false)
-			visible := overlay.ApplyActionReveal(root, toolbar, overlay.ActionRevealOptions{HoveredReader: hover, IgnoreInputWhenHidden: true, ReduceMotion: true})
+			visible := overlay.ApplyActionReveal(root, toolbar, overlay.ActionRevealOptions{HoveredReader: hover, ReduceMotion: true})
 			toolbar.AccessHidden(func() bool { return !visible.Get() })
 			toolbar.Children(func() { v.renderActions(r, row, func() bool { return visible.Peek() && available() }) })
 		})
@@ -153,7 +160,12 @@ func (v *inbox) renderHeader(item func() *Item, expanded ui.Reader[bool]) {
 	})
 	ui.Box().Style(s.Size(84, 24), s.NoShrink(true)).Hidden(func() bool { return !expanded.Get() }).AccessHidden(true)
 	ui.Text(func() string { return item().Time }).Hidden(func() bool { return item().Time == "" }).
-		Style(s.Width(48), s.NoShrink(true), s.SingleLine(true), s.TextAlign(s.End), paintutil.MicroSize(v.tokens), paintutil.MutedText(v.tokens))
+		Style(s.Width(48), s.NoShrink(true), s.SingleLine(true), s.TextAlign(s.End), s.Dynamic(func() s.Attr {
+			if expanded.Get() {
+				return s.Of(s.AlignSelf(s.Start), s.MarginTop(10))
+			}
+			return s.Attr{}
+		}), paintutil.MicroSize(v.tokens), paintutil.MutedText(v.tokens))
 }
 
 func (v *inbox) renderActions(r *rowState, row *rowView, available func() bool) {
@@ -173,39 +185,15 @@ func (v *inbox) renderActions(r *rowState, row *rowView, available func() bool) 
 		}
 		return v.labels.Get().markRead
 	}, func() *ui.SVG { return readIcon(item().Read) }, noIntent)
-	// Hold the requested direction across pointer and Space presses.
-	var armed, read bool
-	bindActivate(mark, false, available, func() {
-		current, _ := v.state.visible(r)
-		stale := armed && current.Read != read
-		armed = false
-		if !stale && !noIntent() {
+	bindActivate(mark, func() uint64 {
+		return v.state.snapshot.Peek().rows[r.id].readRevision
+	}, available, func() {
+		if current, ok := v.state.visible(r); ok && !noIntent() {
 			v.opts.OnIntent(Intent{IDs: []string{r.id}, Read: !current.Read})
 		}
 	})
-	mark.OnPointer(func(ev ui.PointerEvent) {
-		switch ev.Kind {
-		case ui.PointerPress:
-			if ev.Button == 0 {
-				armed = true
-				read = ui.Untrack(item).Read
-			}
-		case ui.PointerCancel:
-			armed = false
-		}
-	})
-	mark.OnKey(func(k ui.KeyEvent) bool {
-		if k.Key == ui.KeyEnter {
-			armed = false
-		} else if k.Key == ui.KeySpace {
-			armed = true
-			read = ui.Untrack(item).Read
-		}
-		return false
-	})
-	mark.OnFocusLeave(func() { armed = false })
 	dismiss := icon(func() string { return v.labels.Get().dismiss }, icons.X, noIntent)
-	bindActivate(dismiss, false, available, func() {
+	bindActivate(dismiss, nil, available, func() {
 		if !noIntent() {
 			v.opts.OnIntent(Intent{IDs: []string{r.id}, Remove: true})
 		}
@@ -216,7 +204,7 @@ func (v *inbox) renderActions(r *rowState, row *rowView, available func() bool) 
 		}
 		return v.labels.Get().view
 	}, icons.ArrowUpRight, func() bool { return v.opts.OnAction == nil || item().Action == "" })
-	bindActivate(row.view, false, available, func() {
+	bindActivate(row.view, nil, available, func() {
 		if it, ok := v.state.visible(r); ok && it.Action != "" && v.opts.OnAction != nil {
 			v.opts.OnAction(r.id)
 		}

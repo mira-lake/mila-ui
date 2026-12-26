@@ -210,10 +210,17 @@ func (v *inbox) render() {
 		v.reveal = nil
 		v.scroll.ScrollTo(0, 0)
 	})
+	short := func() bool { return c.Size().Get().Height < 300 }
+	compact := s.Dynamic(func() s.Attr {
+		if short() {
+			return s.Of(s.PaddingY(2), s.Gap(2))
+		}
+		return s.Attr{}
+	})
 	title := func() string { return l.Get().title }
 	caption := s.Of(paintutil.MutedCaption(v.tokens), s.SingleLine(true))
 	chrome := s.Of(s.Width(s.Fill), s.NoShrink(true), paintutil.BorderHairline(v.tokens))
-	ui.Column().Style(chrome, s.Padding(14, 16, 12, 16), s.Gap(10), s.BorderWidth(0, 0, 1, 0)).Children(func() {
+	ui.Column().Style(chrome, s.Padding(14, 16, 12, 16), s.Gap(10), compact, s.BorderWidth(0, 0, 1, 0)).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Start)).Children(func() {
 			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
 				ui.Text(title).Style(s.FontWeight(600), s.SingleLine(true), theme.Style(func(t *theme.Tokens) s.Attr {
@@ -224,14 +231,14 @@ func (v *inbox) render() {
 						return countLabel(i18n.ResolveLocaleIn(c), l.Get().summary, "notificationCenterSummary", n)
 					}
 					return l.Get().caughtUp
-				}).Style(caption)
+				}).Hidden(short).Style(caption)
 			})
 			closeBtn := button.IconButton(func() string { return l.Get().close }, icons.X(), v.quiet()).
 				Style(s.Size(26), paintutil.ControlRadius(v.tokens), paintutil.MutedText(v.tokens))
-			bindActivate(closeBtn, false, v.live, func() { st.Open.Set(false); v.anchor.Focus() })
+			bindActivate(closeBtn, nil, v.live, func() { st.Open.Set(false); v.anchor.Focus() })
 		})
 		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
-			ui.Row().Style(s.NoShrink(true), s.Padding(2), s.Gap(2), paintutil.Inset(v.tokens)).Children(func() {
+			ui.Row().Style(s.MinWidth(126), s.Shrink(1), s.Padding(2), s.Gap(2), paintutil.Inset(v.tokens)).Children(func() {
 				v.filter = v.viewFilter(false)
 				v.viewFilter(true)
 			})
@@ -243,10 +250,10 @@ func (v *inbox) render() {
 	v.viewport.Children(func() {
 		ui.Column().Style(s.Width(s.Fill), s.Padding(8, 10), s.Gap(2)).Children(func() { v.renderRows() })
 	})
-	ui.Row().Style(chrome, s.Padding(8, 14, 8, 16), s.Align(s.Center), s.BorderWidth(1, 0, 0, 0)).Children(func() {
+	ui.Row().Style(chrome, s.Padding(8, 14, 8, 16), compact, s.Align(s.Center), s.BorderWidth(1, 0, 0, 0)).Children(func() {
 		ui.Text(func() string {
 			return countLabel(i18n.ResolveLocaleIn(c), l.Get().readCount, "notificationCenterReadCount", len(st.snapshot.Get().read))
-		}).Style(caption, s.Grow(1))
+		}).Style(caption, s.MinWidth(0), s.Shrink(1), s.Grow(1))
 		v.batch(true)
 	})
 	ui.OnCleanup(func() {
@@ -272,7 +279,11 @@ func (v *inbox) batch(clear bool) {
 	face := v.quiet()
 	opts := button.Options{}
 	if !clear {
-		opts.Icon = icons.CheckCheck
+		c := ui.Current()
+		opts.Content = func() {
+			ui.Icon(icons.CheckCheck()).Style(s.Size(theme.IconSmall), s.NoShrink(true)).AccessHidden(true)
+			ui.Text(func() string { return v.labels.Get().markAll }).Style(s.SingleLine(true), s.MinWidth(0), s.Shrink(1)).Hidden(func() bool { return c.Size().Get().Width < 370 })
+		}
 	}
 	var b ui.Element
 	ui.OnCleanup(func() { b = ui.Element{} })
@@ -287,7 +298,7 @@ func (v *inbox) batch(clear bool) {
 			return v.labels.Get().clear
 		}
 		return v.labels.Get().markAll
-	}, opts).Disabled(disabled).Style(theme.Style(func(t *theme.Tokens) s.Attr {
+	}, opts).Disabled(disabled).Style(s.NoShrink(true), s.MaxWidth(154), theme.Style(func(t *theme.Tokens) s.Attr {
 		a := s.Of(s.FontSize(t.Typography.Caption), s.Radius(t.Radius.Control))
 		if disabled() {
 			return a
@@ -297,7 +308,7 @@ func (v *inbox) batch(clear bool) {
 		}
 		return s.Of(a, s.TextColor(t.Text.Secondary))
 	}))
-	bindActivate(b, false, v.live, func() {
+	bindActivate(b, nil, v.live, func() {
 		if !disabled() {
 			v.opts.OnIntent(Intent{IDs: slices.Clone(ids()), Read: !clear, Remove: clear})
 		}
@@ -316,7 +327,7 @@ func (v *inbox) viewFilter(unread bool) ui.Element {
 		return v.labels.Get().all
 	}
 	b := button.Button(name, button.Options{Style: face, Content: func() {
-		ui.Text(name).Style(s.SingleLine(true), theme.Style(func(t *theme.Tokens) s.Attr {
+		ui.Text(name).Style(s.MinWidth(0), s.Shrink(1), s.SingleLine(true), theme.Style(func(t *theme.Tokens) s.Attr {
 			if selected() {
 				return s.Of(s.FontSize(t.Typography.Caption), s.FontWeight(600), s.TextColor(t.Selection.Text))
 			}
@@ -335,13 +346,13 @@ func (v *inbox) viewFilter(unread bool) ui.Element {
 				Decorative: true,
 			}).Style(s.NoShrink(true))
 		}
-	}}).Style(s.Height(26), s.MinWidth(52), s.Padding(0, 10), s.Gap(5), theme.Style(func(t *theme.Tokens) s.Attr {
+	}}).Style(s.Height(26), s.Shrink(1), s.MinWidth(52), s.Padding(0, 10), s.Gap(5), theme.Style(func(t *theme.Tokens) s.Attr {
 		if selected() {
 			return s.Of(s.Radius(t.Radius.Control), s.BorderColor(t.Selection.Border))
 		}
 		return s.Radius(t.Radius.Control)
 	})).AccessSelected(selected)
-	bindActivate(b, false, v.live, func() {
+	bindActivate(b, nil, v.live, func() {
 		v.reveal = nil
 		st.UnreadOnly.Set(unread)
 		v.scroll.ScrollTo(0, 0)
@@ -356,9 +367,15 @@ func (v *inbox) renderRows() {
 		rows     map[string]*rowState
 		headings map[*rowState]string
 	}
+	var cached *projection
+	var structure uint64
+	var filtered bool
 	visible := ui.NewMemo(func() *projection {
 		snap, unread := st.snapshot.Get(), st.UnreadOnly.Get()
-		p := &projection{rows: make(map[string]*rowState, len(snap.order)), headings: make(map[*rowState]string)}
+		if cached != nil && structure == snap.structure && filtered == unread {
+			return cached
+		}
+		p := &projection{keys: make([]string, 0, len(snap.order)), rows: make(map[string]*rowState, len(snap.order)), headings: make(map[*rowState]string)}
 		group := ""
 		for _, r := range snap.order {
 			it := snap.rows[r.id].item
@@ -373,6 +390,7 @@ func (v *inbox) renderRows() {
 			p.keys = append(p.keys, key)
 			p.rows[key] = r
 		}
+		cached, structure, filtered = p, snap.structure, unread
 		return p
 	})
 	// Focus is still committed to the old controls before the keyed diff.
@@ -406,7 +424,24 @@ func (v *inbox) renderRows() {
 				divider.Divider(divider.Options{Hairline: true, Decorative: true}).Style(s.Width(0), s.Grow(1))
 			})
 		})
-		v.renderRow(r)
+		// Fill the first viewport immediately and keep reverse Tab entry
+		// through the last row. A visited row keeps its measured height and focus.
+		if len(visible.Peek().keys) <= 10 || r.expanded.Peek() {
+			v.renderRow(r)
+			return
+		}
+		slot := ui.Column().Style(s.Width(s.Fill), s.MinHeight(60))
+		near := slot.InView(ui.InViewOptions{Margin: s.Pad(160, 0)})
+		slot.Children(func() {
+			mounted := false
+			ui.Show(func() bool {
+				if !mounted {
+					keys := visible.Get().keys
+					mounted = near.Get() || len(keys) <= 10 || key == keys[len(keys)-1] || slices.Contains(keys[:9], key)
+				}
+				return mounted
+			}, func() { v.renderRow(r) })
+		})
 	})
 	ui.Show(func() bool { return len(visible.Get().rows) == 0 }, func() { v.empty() })
 }
