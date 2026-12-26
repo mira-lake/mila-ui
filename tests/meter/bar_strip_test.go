@@ -1,6 +1,7 @@
 package meter_test
 
 import (
+	"math"
 	"testing"
 
 	s "github.com/egoist/mygo/style"
@@ -251,4 +252,59 @@ func TestBarStripKeyCollisionInvalidIDsAndPressReleaseGuard(t *testing.T) {
 
 	testkit.AssertZeroIdleRepaints(t, h, 80)
 	testkit.AssertCleanUnmount(t, h, mounted)
+}
+
+func TestBarStripNaNItemStableOnSiblingUpdate(t *testing.T) {
+	measure := func(firstVal float64) int {
+		items := ui.NewSignalFunc([]meter.BarStripItem{
+			{ID: "first", Label: "Missing", ValueText: "—", Value: firstVal, Projection: firstVal, Unknown: true},
+			{ID: "ok", Label: "Active", ValueText: "10×", Value: 10},
+		}, nil)
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(300)).Children(func() {
+				meter.BarStrip(items, meter.BarStripOptions{Label: prop.Str("History")})
+			})
+		}, testkit.WithSize(340, 140), testkit.WithReduceMotion(true))
+		h.SettleFrames(2)
+		before := h.Stats().Bindings
+		items.Set([]meter.BarStripItem{
+			{ID: "first", Label: "Missing", ValueText: "—", Value: firstVal, Projection: firstVal, Unknown: true},
+			{ID: "ok", Label: "Active", ValueText: "20×", Value: 20},
+		})
+		h.Frame()
+		return h.Stats().Bindings - before
+	}
+	finiteBindings := measure(0)
+	nanBindings := measure(math.NaN())
+	if nanBindings > finiteBindings {
+		t.Fatalf("sibling update woke extra bindings for NaN row: nan=%d finite=%d", nanBindings, finiteBindings)
+	}
+}
+
+func BenchmarkBarStripDataUpdate(b *testing.B) {
+	mk := func(v float64) []meter.BarStripItem {
+		return []meter.BarStripItem{
+			{ID: "w1", Label: "11/24", ValueText: "18×", Value: 18},
+			{ID: "w2", Label: "12/01", ValueText: "29×", Value: 29},
+			{ID: "w3", Label: "12/08", ValueText: "12×", Value: v, Projection: v + 10},
+			{ID: "w4", Label: "Now", ValueText: "24×", Value: 24},
+		}
+	}
+	items := ui.NewSignalFunc(mk(12), nil)
+	h := testkit.New(b, func() {
+		ui.Column().Style(s.Width(400)).Children(func() {
+			meter.BarStrip(items, meter.BarStripOptions{
+				Label:      prop.Str("History"),
+				SelectedID: prop.Str("w4"),
+			})
+		})
+	}, testkit.WithSize(440, 160), testkit.WithReduceMotion(true))
+	h.Frame()
+	b.ReportAllocs()
+	var i int
+	for b.Loop() {
+		items.Set(mk(float64(10 + i%20)))
+		h.Frame()
+		i++
+	}
 }

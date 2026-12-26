@@ -87,6 +87,14 @@ func resolveReading(value, capacity float64, unknown bool, text, label string, u
 	return resolvedReading{text: val, spoken: reading}
 }
 
+func readingText(value, capacity func() float64, unknown prop.Bool, text, label, unknownText prop.Text) func() resolvedReading {
+	var reading resolvedReading
+	version := readers.VersionMemo(func() bool {
+		return updateReading(&reading, resolveReading(value(), capacity(), prop.ReadBool(unknown), prop.ReadText(text), prop.ReadText(label), unknownText))
+	})
+	return func() resolvedReading { version.Get(); return reading }
+}
+
 func readingBarOptions(bar CapacityBarOptions, label prop.Text, readReading func() resolvedReading) CapacityBarOptions {
 	bar.Label = label
 	if !bar.TextIncludesValue || bar.Comparison {
@@ -106,13 +114,6 @@ func readColorOrZero(fn func() s.Color) s.Color {
 		return s.Color{}
 	}
 	return fn()
-}
-
-func capacityInk(tokens ui.Reader[*theme.Tokens], color func() s.Color) s.Color {
-	if c := readColorOrZero(color); c.Themed() || (c.IsSet() && c != s.Transparent) {
-		return c
-	}
-	return tokens.Get().Accent.Blue.Mark
 }
 
 // CapacityBar draws a standalone track, regular by default. Regular size uses
@@ -146,6 +147,73 @@ type projectionState struct {
 	exceeded bool
 }
 
+// Keep the version memo shared across reading types.
+func updateReading[T comparable](current *T, next T) bool {
+	if *current == next {
+		return false
+	}
+	*current = next
+	return true
+}
+
+func capacityHover(root ui.Element, alive *bool, avail metertrack.HostAvailability, extHighlight ui.Reader[bool]) ui.Reader[bool] {
+	hoveredSig := ui.NewSignal(false).OwnedWrite()
+	root.OnHover(func(in bool) {
+		if *alive && hoveredSig.Peek() != in {
+			hoveredSig.Set(in)
+		}
+	})
+	return ui.NewMemo(func() bool {
+		if avail.Disabled.Get() {
+			return false
+		}
+		if hoveredSig.Get() {
+			return true
+		}
+		return extHighlight != nil && extHighlight.Get()
+	})
+}
+
+func capacityFade(alive *bool, avail metertrack.HostAvailability, highlightedMemo ui.Reader[bool]) *ui.Animated {
+	initFade := float32(1)
+	if highlightedMemo.Peek() {
+		initFade = 0
+	}
+	fadeAnim := ui.NewAnimated(initFade, capacityFadeAnim)
+	ui.OnCleanup(fadeAnim.Stop)
+
+	fadeInit := false
+	readers.WatchUint64(func() uint64 {
+		var bits uint64
+		if highlightedMemo.Get() {
+			bits |= 1 << 0
+		}
+		if avail.Instant.Get() {
+			bits |= 1 << 1
+		}
+		return bits
+	}, func(bits, _ uint64) {
+		if !*alive {
+			return
+		}
+		target := float32(1)
+		if bits&(1<<0) != 0 {
+			target = 0
+		}
+		instant := bits&(1<<1) != 0 || avail.DisabledNow()
+		if !fadeInit || instant {
+			fadeInit = true
+			paintutil.Snap(fadeAnim, target)
+			return
+		}
+		if fadeAnim.Target() != target || (ui.Untrack(fadeAnim.Settled) && fadeAnim.Peek() != target) {
+			fadeAnim.Animate(target, capacityFadeAnim)
+		}
+	})
+
+	return fadeAnim
+}
+
 func mountCapacityBar(
 	readValue, readCapacity func() float64,
 	o CapacityBarOptions,
@@ -166,6 +234,7 @@ func mountCapacityBar(
 		s.Height(s.Px(geom.Lane)),
 	)
 	tokens := paintutil.ObserveTheme(root)
+	rtl := mount.WatchRTL(c, root)
 	var avail metertrack.HostAvailability
 	if extAvail != nil {
 		avail = *extAvail
@@ -174,7 +243,6 @@ func mountCapacityBar(
 	}
 
 	var curState capacityBarState
-	var hasState bool
 	stateVer := readers.VersionMemo(func() bool {
 		v := readValue()
 		capVal := readCapacity()
@@ -185,13 +253,7 @@ func mountCapacityBar(
 			sh = float32(metercore.Clamp01(r))
 			hi = math.Max(capVal, v)
 		}
-		next := capacityBarState{ratio: r, known: k, share: sh, hi: hi, val: v}
-		if !hasState || next != curState {
-			curState = next
-			hasState = true
-			return true
-		}
-		return false
+		return updateReading(&curState, capacityBarState{ratio: r, known: k, share: sh, hi: hi, val: v})
 	})
 	readState := func() capacityBarState { stateVer.Get(); return curState }
 	peekState := func() capacityBarState { stateVer.Peek(); return curState }
@@ -202,54 +264,34 @@ func mountCapacityBar(
 	})
 	root.Tooltip(labelMemo.Get)
 
-	hoveredSig := ui.NewSignal(false).OwnedWrite()
-	root.OnHover(func(in bool) {
-		if alive && hoveredSig.Peek() != in {
-			hoveredSig.Set(in)
-		}
-	})
-	highlightedMemo := ui.NewMemo(func() bool {
-		if avail.Disabled.Get() {
-			return false
-		}
-		if hoveredSig.Get() {
-			return true
-		}
-		return extHighlight != nil && extHighlight.Get()
-	})
-
+	highlighted := capacityHover(root, &alive, avail, extHighlight)
+	fadeAnim := capacityFade(&alive, avail, highlighted)
 	initShare := peekState().share
 	shareAnim := ui.NewAnimated(initShare, capacityFillAnim)
 	ui.OnCleanup(shareAnim.Stop)
 
-	initFade := float32(1)
-	if highlightedMemo.Peek() {
-		initFade = 0
-	}
-	fadeAnim := ui.NewAnimated(initFade, capacityFadeAnim)
-	ui.OnCleanup(fadeAnim.Stop)
-
-	type shareSnap struct {
-		shareBits uint32
-		known     bool
-		instant   bool
-	}
+	const (
+		knownBit   uint64 = 1 << 32
+		instantBit uint64 = 1 << 33
+	)
 	shareInit := false
-	readers.WatchAny(func() any {
+	readers.WatchUint64(func() uint64 {
 		st := readState()
-		return shareSnap{
-			shareBits: metertrack.NormFloat32(st.share),
-			known:     st.known,
-			instant:   avail.Instant.Get(),
+		bits := uint64(metertrack.NormFloat32(st.share))
+		if st.known {
+			bits |= knownBit
 		}
-	}, func(nextRaw, _ any) {
+		if avail.Instant.Get() {
+			bits |= instantBit
+		}
+		return bits
+	}, func(bits, _ uint64) {
 		if !alive {
 			return
 		}
-		next := nextRaw.(shareSnap)
-		share := math.Float32frombits(next.shareBits)
-		instant := next.instant || avail.DisabledNow()
-		if !shareInit || instant || !next.known {
+		share := math.Float32frombits(uint32(bits))
+		instant := bits&instantBit != 0 || avail.DisabledNow()
+		if !shareInit || instant || bits&knownBit == 0 {
 			shareInit = true
 			paintutil.Snap(shareAnim, share)
 			return
@@ -259,58 +301,17 @@ func mountCapacityBar(
 		}
 	})
 
-	fadeInit := false
-	readers.WatchUint64(func() uint64 {
-		var bits uint64
-		if highlightedMemo.Get() {
-			bits |= 1 << 0
-		}
-		if avail.Instant.Get() {
-			bits |= 1 << 1
-		}
-		return bits
-	}, func(bits, _ uint64) {
-		if !alive {
-			return
-		}
-		target := float32(1)
-		if bits&(1<<0) != 0 {
-			target = 0
-		}
-		instant := bits&(1<<1) != 0 || avail.DisabledNow()
-		if !fadeInit || instant {
-			fadeInit = true
-			paintutil.Snap(fadeAnim, target)
-			return
-		}
-		if fadeAnim.Target() != target || (ui.Untrack(fadeAnim.Settled) && fadeAnim.Peek() != target) {
-			fadeAnim.Animate(target, capacityFadeAnim)
-		}
-	})
-
-	var curInk s.Color
-	var hasInk bool
-	inkVer := readers.VersionMemo(func() bool {
-		next := capacityInk(tokens, o.Color)
-		if !hasInk || next != curInk {
-			curInk = next
-			hasInk = true
-			return true
-		}
-		return false
-	})
-	readInk := func() s.Color { inkVer.Get(); return curInk }
-	peekInk := func() s.Color { inkVer.Peek(); return curInk }
+	var ink s.Color
+	inkVersion := readers.VersionMemo(func() bool { return updateReading(&ink, readColorOrZero(o.Color)) })
+	readInk := func() s.Color { inkVersion.Get(); return ink }
+	peekInk := func() s.Color { inkVersion.Peek(); return ink }
 
 	var (
-		hasRefMemo bool
-		readRef    func() capacityRefState
-		peekRef    func() capacityRefState
+		readRef func() capacityRefState
+		peekRef func() capacityRefState
 	)
 	if o.Reference != nil {
-		hasRefMemo = true
 		var curRef capacityRefState
-		var hasRef bool
 		refVer := readers.VersionMemo(func() bool {
 			var next capacityRefState
 			if p := o.Reference(); p != nil {
@@ -318,35 +319,22 @@ func mountCapacityBar(
 				r, ok := metercore.ReferenceRatio(&val, readCapacity())
 				next = capacityRefState{share: r, ok: ok}
 			}
-			if !hasRef || next != curRef {
-				curRef = next
-				hasRef = true
-				return true
-			}
-			return false
+			return updateReading(&curRef, next)
 		})
 		readRef = func() capacityRefState { refVer.Get(); return curRef }
 		peekRef = func() capacityRefState { refVer.Peek(); return curRef }
 	}
 
 	var (
-		hasForecast  bool
 		readForecast func() projectionState
 		peekForecast func() projectionState
 	)
 	if o.Projection != nil {
-		hasForecast = true
 		var curProj projectionState
-		var hasProj bool
 		projVer := readers.VersionMemo(func() bool {
 			st := readState()
 			next := resolveProjection(o.Projection(), readCapacity(), st.val, st.known)
-			if !hasProj || next != curProj {
-				curProj = next
-				hasProj = true
-				return true
-			}
-			return false
+			return updateReading(&curProj, next)
 		})
 		readForecast = func() projectionState { projVer.Get(); return curProj }
 		peekForecast = func() projectionState { projVer.Peek(); return curProj }
@@ -379,17 +367,17 @@ func mountCapacityBar(
 			s.Top(s.Px(trackTop)),
 		).AccessHidden(true)
 
-		if hasForecast {
-			bindProjection(track, readForecast, peekForecast, readInk, tokens)
+		if readForecast != nil {
+			bindProjection(track, readForecast, peekForecast, readInk, tokens, rtl)
 		}
 		track.Draw(func(p *ui.Painter, r ui.Rect) {
 			known := peekState().known
-			if known && !hasForecast {
+			if known && readForecast == nil {
 				return
 			}
 			tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
-			if hasForecast {
-				paintProjection(p, r, peekForecast(), known, peekInk(), tok)
+			if readForecast != nil {
+				paintProjection(p, r, peekForecast(), known, peekInk(), tok, rtl.Peek())
 			}
 			if known {
 				return
@@ -413,7 +401,11 @@ func mountCapacityBar(
 				s.Width(s.Fill),
 				s.Height(geom.Track),
 				ui.LivePose(func() s.Transform {
-					return s.Transform{XPercent: (shareAnim.Get() - 1) * 100}
+					x := (shareAnim.Get() - 1) * 100
+					if rtl.Get() {
+						x = -x
+					}
+					return s.Transform{XPercent: x}
 				}),
 			).Hidden(func() bool { return !readState().known })
 
@@ -422,12 +414,7 @@ func mountCapacityBar(
 					return
 				}
 				tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
-				var raw s.Color
-				readers.Untrack(func() { raw = readColorOrZero(o.Color) })
-				col := paintutil.PainterColor(p, tok, raw)
-				if col == s.Transparent || !col.IsSet() {
-					col = tok.Accent.Blue.Mark
-				}
+				col := metertrack.Ink(p, tok, peekInk(), tok.Accent.Blue.Mark)
 				rad := metercore.TrackRadius(r.H, tok.Radius.Control)
 				p.Fill(r, col, rad)
 			})
@@ -444,12 +431,7 @@ func mountCapacityBar(
 						return
 					}
 					tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
-					var raw s.Color
-					readers.Untrack(func() { raw = readColorOrZero(o.Color) })
-					col := paintutil.PainterColor(p, tok, raw)
-					if col == s.Transparent || !col.IsSet() {
-						col = tok.Accent.Blue.Mark
-					}
+					col := metertrack.Ink(p, tok, peekInk(), tok.Accent.Blue.Mark)
 					rad := metercore.TrackRadius(r.H, tok.Radius.Control)
 					p.Fill(r, col.Mix(tok.Text.Primary, .12), rad)
 				})
@@ -467,7 +449,7 @@ func mountCapacityBar(
 			}, fill, gloss)
 		})
 
-		if hasRefMemo {
+		if readRef != nil {
 			// Passive reference-mark overlay canvas keeps root.DrawOver free for callers.
 			refCanvas := ui.Box().Style(paintutil.OverlayStyle).PassThrough(true).IgnoreInput(true).AccessHidden(true).DimDisabled(false).
 				Hidden(func() bool { return !readRef().ok })
@@ -479,7 +461,7 @@ func mountCapacityBar(
 				tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
 				bg := paintutil.PainterColor(p, tok, tok.Surface.Canvas)
 				ink := paintutil.PainterColor(p, tok, tok.Text.Primary)
-				metertrack.CapacityReference(p, ui.Rect{X: r.X, Y: r.Y + trackTop, W: r.W, H: geom.Track}, rf.share, geom.Mark, bg, ink)
+				metertrack.CapacityReference(p, ui.Rect{X: r.X, Y: r.Y + trackTop, W: r.W, H: geom.Track}, physicalShare(rf.share, rtl.Peek()), geom.Mark, bg, ink)
 			})
 			type refSnap struct {
 				shareBits uint64
@@ -489,7 +471,7 @@ func mountCapacityBar(
 			paintutil.RepaintOn(func() any {
 				rf := readRef()
 				return refSnap{
-					shareBits: metertrack.NormFloat64(rf.share),
+					shareBits: metertrack.NormFloat64(physicalShare(rf.share, rtl.Get())),
 					ok:        rf.ok,
 					stamp:     paintutil.TokenStamp(tokens.Get()),
 				}
@@ -572,74 +554,15 @@ func mountReadingRow(readValue, readCapacity func() float64, o ReadingRowOptions
 	tokens := paintutil.ObserveTheme(root)
 	avail := metertrack.ObserveAvailability(root)
 
-	hoveredSig := ui.NewSignal(false).OwnedWrite()
-	root.OnHover(func(in bool) {
-		if alive && hoveredSig.Peek() != in {
-			hoveredSig.Set(in)
-		}
-	})
-	activeHover := ui.NewMemo(func() bool {
-		return !avail.Disabled.Get() && hoveredSig.Get()
-	})
-
-	fadeAnim := ui.NewAnimated(1, capacityFadeAnim)
-	ui.OnCleanup(fadeAnim.Stop)
-
-	fadeInit := false
-	readers.WatchUint64(func() uint64 {
-		var bits uint64
-		if activeHover.Get() {
-			bits |= 1 << 0
-		}
-		if avail.Instant.Get() {
-			bits |= 1 << 1
-		}
-		return bits
-	}, func(bits, _ uint64) {
-		if !alive {
-			return
-		}
-		target := float32(1)
-		if bits&(1<<0) != 0 {
-			target = 0
-		}
-		instant := bits&(1<<1) != 0 || avail.DisabledNow()
-		if !fadeInit || instant {
-			fadeInit = true
-			paintutil.Snap(fadeAnim, target)
-			return
-		}
-		if fadeAnim.Target() != target || (ui.Untrack(fadeAnim.Settled) && fadeAnim.Peek() != target) {
-			fadeAnim.Animate(target, capacityFadeAnim)
-		}
-	})
-
+	activeHover := capacityHover(root, &alive, avail, nil)
+	fadeAnim := capacityFade(&alive, avail, activeHover)
 	fontSizeAttr := paintutil.BodySize(tokens)
 	if compact {
 		fontSizeAttr = paintutil.CaptionSize(tokens)
 	}
-	var curReading resolvedReading
-	var hasReading bool
-	readingVer := readers.VersionMemo(func() bool {
-		next := resolveReading(
-			readValue(), readCapacity(), prop.ReadBool(o.Bar.Unknown),
-			prop.ReadText(o.ValueText), prop.ReadText(o.ValueLabel), o.UnknownText,
-		)
-		if !hasReading || next != curReading {
-			curReading = next
-			hasReading = true
-			return true
-		}
-		return false
-	})
-	readReading := func() resolvedReading { readingVer.Get(); return curReading }
-
+	readReading := readingText(readValue, readCapacity, o.Bar.Unknown, o.ValueText, o.ValueLabel, o.UnknownText)
 	barOpts := readingBarOptions(o.Bar, o.Label, readReading)
 
-	var valueInk s.Attr
-	if !o.Stacked && o.ValueColor != nil {
-		valueInk = paintutil.TextColorOrPrimary(tokens, o.ValueColor)
-	}
 	metaTip := o.MetaTooltip
 	if metaTip == nil {
 		metaTip = o.Meta
@@ -648,15 +571,9 @@ func mountReadingRow(readValue, readCapacity func() float64, o ReadingRowOptions
 		mountCapacityBar(readValue, readCapacity, barOpts, activeHover, &avail)
 	}
 	mountSingleValue := func() {
-		ui.Text(func() string { return readReading().text }).Style(
-			valueInk,
-			s.MinWidth(0),
+		inlineReadingValue(readReading, o.ValueColor, tokens, compact, false).Style(
 			s.Shrink(1),
-			s.SingleLine(true),
-			s.TextAlign(s.End),
 			s.LineHeight(theme.LineHeightCaption),
-			s.FontWeight(s.Medium),
-			s.FontFeatures("tnum"),
 			s.Width(valueW),
 			fontSizeAttr,
 		).Tooltip(func() string { return readReading().text })
@@ -699,7 +616,7 @@ func mountReadingRow(readValue, readCapacity func() float64, o ReadingRowOptions
 				ui.Row().Style(
 					s.MinWidth(0),
 					s.Shrink(1),
-					s.MarginStart(theme.SpaceInline),
+
 					s.Align(s.Baseline),
 					s.Gap(theme.SpaceInline),
 					s.Width(s.Px(valueW)),
@@ -713,15 +630,9 @@ func mountReadingRow(readValue, readCapacity func() float64, o ReadingRowOptions
 						paintutil.Caption(tokens),
 					)
 					mount.BindTooltip(vl, o.ValueLabel)
-					ui.Text(func() string { return readReading().text }).Style(
-						valueInk,
+					inlineReadingValue(readReading, o.ValueColor, tokens, compact, true).Style(
 						s.Grow(1),
 						s.Basis(0),
-						s.MinWidth(0),
-						s.SingleLine(true),
-						s.TextAlign(s.End),
-						s.FontWeight(s.Medium),
-						s.FontFeatures("tnum"),
 						paintutil.BodySize(tokens),
 						s.FixedLineHeight(func() float32 {
 							tok := tokens.Get()
@@ -745,4 +656,61 @@ func mountReadingRow(readValue, readCapacity func() float64, o ReadingRowOptions
 	})
 
 	return root
+}
+
+func inlineReadingValue(readReading func() resolvedReading, color func() s.Color, tokens ui.Reader[*theme.Tokens], compact, labeled bool) ui.Element {
+	var text string
+	value := ui.Text(func() string {
+		text = readReading().text
+		return text
+	})
+	typeStyle := s.Of(s.SingleLine(true), s.TextAlign(s.End), s.FontWeight(s.Medium), s.FontFeatures("tnum"))
+	value.Style(typeStyle, s.MinWidth(0))
+	if color == nil {
+		return value
+	}
+	var raw s.Color
+	value.Style(s.TextColor(func() s.Color {
+		raw = color()
+		if !raw.IsSet() {
+			return s.Transparent
+		}
+		return raw
+	}))
+	// Native text resolves the symbolic ink in the current subtree. Supply
+	// glyphs only when that branch would leave the reading invisible.
+	rtl := mount.WatchRTL(ui.Current(), value)
+	type layoutKey struct {
+		text, font           string
+		width, size, caption float32
+	}
+	var cached layoutKey
+	var layout *ui.TextLayout
+	return value.Draw(func(p *ui.Painter, r ui.Rect) {
+		tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
+		if r.W <= 0 || metertrack.Ink(p, tok, raw, s.Color{}).IsSet() {
+			return
+		}
+		key := layoutKey{text, p.Theme().Font, r.W, tok.Typography.Body, tok.Typography.Caption}
+		if cached != key {
+			size := key.size
+			if compact {
+				size = key.caption
+			}
+			height := s.LineHeight(theme.LineHeightCaption)
+			if labeled {
+				height = s.FixedLineHeight(size * theme.LineHeightCaption)
+				size = key.size
+			}
+			layout = p.ShapeText(text, s.Of(typeStyle, s.FontSize(size), height), r.W)
+			cached = key
+		}
+		if layout != nil {
+			x := r.X
+			if !rtl.Peek() {
+				x += max(0, r.W-layout.Width)
+			}
+			p.Text(layout, x, r.Y, tok.Text.Primary)
+		}
+	})
 }

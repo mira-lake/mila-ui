@@ -1249,3 +1249,64 @@ func TestToolCallSummaryPublishesOnlyRecordedChanges(t *testing.T) {
 		t.Fatal("next recorded summary part did not reach the reader")
 	}
 }
+
+func TestToolCall08RunningThinkingElapsedTicksAndStopsWhenSettled(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/ToolCall-08")
+	tt := newGalleryTester(t, s.View, 1280, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+
+	if !tt.HasText("18.0s") {
+		t.Fatalf("expected running thinking card initial elapsed 18.0s, texts=%v", tt.Texts())
+	}
+
+	tt.Advance(3100 * time.Millisecond)
+	tt.Frame()
+	if !tt.HasText("21.0s") {
+		t.Fatalf("running thinking card elapsed did not tick to 21.0s after 3s, texts=%v", tt.Texts())
+	}
+	// Settled sibling cards stay stationary.
+	for _, want := range []string{"0.4s", "1m 24s", "1.2s", "0.3s", "42.0s"} {
+		if !tt.HasText(want) {
+			t.Fatalf("settled card elapsed %q changed unexpectedly", want)
+		}
+	}
+
+	// Inactive window pauses the running thinking clock without catch-up.
+	tt.SetWindowActive(false)
+	tt.Frame()
+	tt.Advance(3 * time.Second)
+	tt.Frame()
+	if tt.Timers() != 0 || !tt.HasText("21.0s") {
+		t.Fatalf("inactive window kept running thinking clock active: timers=%d texts=%v", tt.Timers(), tt.Texts())
+	}
+	tt.SetWindowActive(true)
+	tt.Frame()
+	if !tt.HasText("21.0s") {
+		t.Fatalf("reactivating window caught up paused elapsed time: texts=%v", tt.Texts())
+	}
+
+	// Settling the thinking card freezes its elapsed readout and cancels timers.
+	mustClick(t, tt, galleryText("zh-Hans", "thinkingDemoFinishTranslation"))
+	tt.Frame()
+	tt.Advance(3 * time.Second)
+	tt.Frame()
+	if tt.Timers() != 0 || !tt.HasText("21.0s") {
+		t.Fatalf("settled thinking card kept ticking: timers=%d texts=%v", tt.Timers(), tt.Texts())
+	}
+
+	// Resetting back to waiting restarts from 18.0s and ticks again.
+	mustClick(t, tt, galleryText("zh-Hans", "thinkingDemoResetWaiting"))
+	tt.Frame()
+	if !tt.HasText("18.0s") {
+		t.Fatalf("reset waiting did not restore initial 18.0s: texts=%v", tt.Texts())
+	}
+	tt.Advance(2100 * time.Millisecond)
+	tt.Frame()
+	if !tt.HasText("20.0s") {
+		t.Fatalf("restarted running thinking card did not tick to 20.0s: texts=%v", tt.Texts())
+	}
+}

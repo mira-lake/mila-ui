@@ -100,11 +100,11 @@ func TestStatisticsFormattingAndCells(t *testing.T) {
 	if ValidCountWidth(0) || ValidCountWidth(-1) || ValidCountWidth(float32(math.NaN())) || ValidCountWidth(float32(math.Inf(1))) || !ValidCountWidth(32) {
 		t.Fatal("unexpected ValidCountWidth")
 	}
-	aLbl, dLbl := FormatCountLabels(1500, 20, "1500", "20", StatsCompact)
+	aLbl, dLbl := CountLabel(1500, "1500", true), CountLabel(20, "20", true)
 	if aLbl != "1k" || dLbl != "20" {
 		t.Fatalf("compact labels = (%q, %q)", aLbl, dLbl)
 	}
-	aLbl, dLbl = FormatCountLabels(1500, 20, "1500", "20", statsNumbers)
+	aLbl, dLbl = CountLabel(1500, "1500", false), CountLabel(20, "20", false)
 	if aLbl != "1500" || dLbl != "20" {
 		t.Fatalf("number labels = (%q, %q)", aLbl, dLbl)
 	}

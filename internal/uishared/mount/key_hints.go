@@ -48,10 +48,15 @@ func MountKeyHints(_ *ui.Context, hints []KeyHint) ui.Element {
 	)
 	row.Children(func() {
 		for _, item := range hints {
-			if len(item.Keys) == 0 && item.Caption == "" && item.CaptionText == nil {
+			keys := make([]string, 0, len(item.Keys))
+			for _, k := range item.Keys {
+				if k != "" {
+					keys = append(keys, k)
+				}
+			}
+			if len(keys) == 0 && item.Caption == "" && item.CaptionText == nil {
 				continue
 			}
-			keys := append([]string(nil), item.Keys...)
 			joinedKeys := strings.Join(keys, " ")
 			staticCaption := item.Caption
 			captionFn := item.CaptionText
@@ -82,9 +87,6 @@ func MountKeyHints(_ *ui.Context, hints []KeyHint) ui.Element {
 
 			group.Children(func() {
 				for _, k := range keys {
-					if k == "" {
-						continue
-					}
 					ui.Text(k).
 						Style(
 							s.MinWidth(18),
@@ -95,27 +97,15 @@ func MountKeyHints(_ *ui.Context, hints []KeyHint) ui.Element {
 						).
 						AccessHidden(true)
 				}
+				var caption ui.Element
 				if captionFn != nil {
-					ui.Text(captionFn).
-						Style(
-							s.MinWidth(0),
-							paintutil.CaptionSize(tokens),
-							paintutil.MutedText(tokens),
-							s.SingleLine(true),
-							s.Ellipsis("…"),
-						).
-						AccessHidden(true)
+					caption = ui.Text(captionFn)
 				} else if staticCaption != "" {
-					ui.Text(staticCaption).
-						Style(
-							s.MinWidth(0),
-							paintutil.CaptionSize(tokens),
-							paintutil.MutedText(tokens),
-							s.SingleLine(true),
-							s.Ellipsis("…"),
-						).
-						AccessHidden(true)
+					caption = ui.Text(staticCaption)
+				} else {
+					return
 				}
+				caption.Style(s.MinWidth(0), paintutil.CaptionSize(tokens), paintutil.MutedText(tokens), s.SingleLine(true), s.Ellipsis("…")).AccessHidden(true)
 			})
 		}
 	})

@@ -290,6 +290,8 @@ func TestRevealClearedAfterCommitDoesNotRestealScrollOnDataRevision(t *testing.T
 	}, testkit.WithSize(320, 100))
 
 	// Reveal far item and wait until it commits visibly.
+	st.Reveal("12")
+	ui.Flush()
 	st.Reveal("25")
 	h.Frame()
 	h.Frame()

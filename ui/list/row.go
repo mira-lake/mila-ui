@@ -97,7 +97,7 @@ type rowSharedEnv struct {
 	hostDisNow func() bool
 	rtl        ui.Reader[bool]
 	slotRev    func() uint64
-	rowMoved   func(id string) bool
+	store      *listStore
 }
 
 // Row builds a 28-DIP information row. The title has priority over auxiliary
@@ -218,7 +218,6 @@ func isHostDisabledSync(host, disProbe ui.Element, effDis ui.Reader[bool]) bool 
 
 func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared *rowSharedEnv) ui.Element {
 	c := ui.Current()
-	winHidden := c.WindowHidden()
 
 	readFirst := func() bool { return prop.ReadBool(o.First) }
 	readLast := func() bool { return prop.ReadBool(o.Last) }
@@ -268,6 +267,7 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 		rtlReader = shared.rtl
 	} else {
 		effDis := paintutil.EffectiveDisabled(row)
+		winHidden := c.WindowHidden()
 		disProbe := paintutil.DisabledProbe(row)
 		tokMemo = paintutil.ObserveTheme(row)
 		rtlReader = mount.WatchRTL(c, row)
@@ -311,16 +311,18 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 			pState chromeSnap
 			pReady bool
 		)
-		readers.WatchAny(func() any {
-			return chromeSnap{
+		var next chromeSnap
+		readers.Watch(func() bool {
+			next = chromeSnap{
 				sel:      readSelected(),
 				hov:      isHovered(),
 				inter:    isInteractive(),
 				rtl:      rtlReader.Get(),
 				tokStamp: paintutil.TokenStamp(tokMemo.Get()),
 			}
-		}, func(nextRaw, _ any) {
-			pState = nextRaw.(chromeSnap)
+			return next == pState
+		}, func() {
+			pState = next
 			if !pReady {
 				pReady = true
 				return
@@ -427,8 +429,9 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 					tlState timelineSnap
 					tlReady bool
 				)
-				readers.WatchAny(func() any {
-					return timelineSnap{
+				var next timelineSnap
+				readers.Watch(func() bool {
+					next = timelineSnap{
 						sel:      readSelected(),
 						first:    readFirst(),
 						last:     readLast(),
@@ -436,8 +439,9 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 						inter:    isInteractive(),
 						tokStamp: paintutil.TokenStamp(tokMemo.Get()),
 					}
-				}, func(nextRaw, _ any) {
-					tlState = nextRaw.(timelineSnap)
+					return next == tlState
+				}, func() {
+					tlState = next
 					if !tlReady {
 						tlReady = true
 						return
@@ -859,20 +863,25 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 			actions.Children(func() {
 				if shared != nil && shared.slotRev != nil {
 					actRevSig := ui.NewSignal(ui.Untrack(readSlotRev) + 1).OwnedWrite()
-					deferredSig := ui.NewSignal(false).OwnedWrite()
-					var (
-						lastID      string
-						deferredRev uint64
-					)
-					if it := readers.UntrackValue(readItem); it.ID != "" {
-						lastID = it.ID
-					}
+					deferredSig := ui.NewSignal(uint64(0)).OwnedWrite()
+
+					id := readers.UntrackValue(readItem).ID
+					focusedAt := -1
+					ui.Watch(actions.FocusWithin, func(focused, _ bool) {
+						focusedAt = -1
+						if focused {
+							focusedAt = shared.store.position(id)
+						}
+					})
 					actAlive := true
 					ui.OnCleanup(func() { actAlive = false })
 					// Short-lived post-layout probe mounts only when a focused
 					// Actions slot moved rows, deferring closure refresh until
 					// layout commits so focus stays on the retained ID.
-					ui.Show(deferredSig, func() {
+					ui.DynamicOn(deferredSig.Get, func(target uint64) {
+						if target == 0 {
+							return
+						}
 						actProbe := ui.Box().
 							Style(s.Position(s.Absolute), s.Width(1), s.Height(1)).
 							PassThrough(true).
@@ -880,15 +889,15 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 							AccessHidden(true).
 							DimDisabled(false)
 						actProbe.Draw(func(_ *ui.Painter, _ ui.Rect) {
-							if !actAlive || !deferredSig.Peek() {
+							if !actAlive || deferredSig.Peek() != target {
 								return
 							}
-							target := deferredRev
+
 							c.Post(func() {
-								if !actAlive {
+								if !actAlive || deferredSig.Peek() != target || ui.Untrack(readSlotRev)+1 != target {
 									return
 								}
-								deferredSig.Set(false)
+								deferredSig.Set(0)
 								if actRevSig.Peek() != target {
 									actRevSig.Set(target)
 								}
@@ -901,18 +910,22 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 						}
 						next := rev + 1
 						if actRevSig.Peek() == next {
-							if deferredSig.Peek() {
-								deferredSig.Set(false)
+							if deferredSig.Peek() != 0 {
+								deferredSig.Set(0)
 							}
 							return
 						}
-						if actions.Valid() && ui.Untrack(actions.FocusWithin) && shared.rowMoved != nil && shared.rowMoved(lastID) {
-							deferredRev = next
-							deferredSig.Set(true)
-							return
+						if focusedAt >= 0 && actions.Valid() && ui.Untrack(actions.FocusWithin) {
+							pos := shared.store.position(id)
+							moved := pos != focusedAt
+							focusedAt = pos
+							if moved || deferredSig.Peek() != 0 {
+								deferredSig.Set(next)
+								return
+							}
 						}
-						if deferredSig.Peek() {
-							deferredSig.Set(false)
+						if deferredSig.Peek() != 0 {
+							deferredSig.Set(0)
 						}
 						actRevSig.Set(next)
 					})
