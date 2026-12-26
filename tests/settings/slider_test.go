@@ -317,3 +317,65 @@ func TestSliderEditDragBackToStartDoesNotRemountOnExternalWrite(t *testing.T) {
 		t.Fatalf("arrow step after in-place external write: value=%v commits=%d, want 80/1", value.Peek(), commits)
 	}
 }
+
+func TestSliderIdleResetAndHeldBase(t *testing.T) {
+	v := ui.NewSignal(50.)
+	var e settings.SliderEdit
+	h := testkit.New(t, func() { e.ElasticSlider(v, 0, 100, slider.ElasticSliderOptions{Label: prop.Str("Level"), Step: 5}) }, testkit.WithSize(400, 100))
+	h.MustFocus("Level")
+	h.Frame()
+	before := h.Stats().Made
+	e.ResetDraft()
+	h.Frame()
+	r := h.MustAccessByRole(ui.RoleSlider, "Level")
+	if !r.Focused || before != h.Stats().Made {
+		t.Error("idle reset remounted slider")
+	}
+	p := ui.Point{X: r.Bounds.X + r.Bounds.W/2, Y: r.Bounds.Y + r.Bounds.H/2}
+	h.Press(p, 0)
+	e.ResetDraft()
+	h.Frame()
+	p.X += 80
+	h.Release(p)
+	h.Frame()
+	if v.Peek() != 50 {
+		t.Error("reset did not retire held pointer")
+	}
+}
+
+func BenchmarkSliderIdleReset(b *testing.B) {
+	v := ui.NewSignal(50.)
+	var e settings.SliderEdit
+	h := testkit.New(b, func() { e.ElasticSlider(v, 0, 100, slider.ElasticSliderOptions{Label: prop.Str("Level"), Step: 5}) }, testkit.WithSize(400, 100))
+	b.ReportAllocs()
+	for b.Loop() {
+		e.ResetDraft()
+		h.Frame()
+	}
+}
+
+func TestSliderResetDuringUnmount(t *testing.T) {
+	visible := ui.NewSignal(true)
+	v := ui.NewSignal(50.)
+	var e settings.SliderEdit
+	h := testkit.New(t, func() {
+		ui.Show(visible, func() { e.ElasticSlider(v, 0, 100, slider.ElasticSliderOptions{Label: prop.Str("Level"), Step: 5}) })
+	}, testkit.WithSize(400, 100))
+	r := h.MustAccessByRole(ui.RoleSlider, "Level").Bounds
+	p := ui.Point{X: r.X + r.W*.8, Y: r.Y + r.H/2}
+	h.Press(p, 0)
+	h.Frame()
+	visible.Set(false)
+	e.ResetDraft()
+	h.Frame()
+	h.Release(p)
+	v.Set(25)
+	visible.Set(true)
+	h.Frame()
+	h.MustFocus("Level")
+	h.Key(0, ui.KeyRight)
+	h.Frame()
+	if v.Peek() != 30 || e.Preview(v.Peek()) != 30 {
+		t.Error("stale draft after reset and unmount")
+	}
+}

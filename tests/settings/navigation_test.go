@@ -545,3 +545,103 @@ func TestSubNavPanelOwnsScrollWithPinnedStage(t *testing.T) {
 		})
 	}
 }
+
+func TestSubNavLiveLabelsRetargetSelection(t *testing.T) {
+	for _, bounded := range []bool{false, true} {
+		items := []settings.SubNavItem{{ID: "a", Label: "A"}, {ID: "b", Label: "B"}, {ID: "c", Label: "C"}, {ID: "d", Label: "D"}}
+		sig := ui.NewSignalFunc(slices.Clone(items), nil)
+		opts := settings.SubNavOptions{Orientation: settings.SubNavHorizontal}
+		if bounded {
+			opts.ViewportHeight = 130
+		}
+		h := testkit.New(t, func() {
+			settings.SubNavLayout(ui.NewSignal("d"), sig, opts, nil)
+		}, testkit.WithSize(480, 220), testkit.WithMode(theme.AppearanceBlack), testkit.WithReduceMotion(true))
+		h.SettleFrames(3)
+		items[0].Label = "A longer label for the first option"
+		if bounded {
+			items[1].Label = "Another option with a much longer label"
+			items[2].Label = "An equally long label for a third option"
+		}
+		sig.Set(items)
+		h.SettleFrames(5)
+		r := h.MustAccessByRole(ui.RoleTab, "D")
+		if r.Offscreen || r.Bounds.Y > 65 {
+			t.Errorf("selection not revealed: %v", r.Bounds)
+			continue
+		}
+		tok := theme.Resolve(theme.AppearanceBlack, false)
+		edge := tok.Selection.Border
+		if got := h.Image().RGBAAt(int(r.Bounds.X+r.Bounds.W/2), int(r.Bounds.Y)); got != (color.RGBA{edge.R, edge.G, edge.B, edge.A}) {
+			t.Errorf("bounded=%t: outline %v at %v", bounded, got, r.Bounds)
+		}
+	}
+}
+
+func TestSubNavCallbackRemovesTargets(t *testing.T) {
+	for _, mode := range []string{"items", "ancestor", "remove", "outside"} {
+		for _, mouse := range []bool{false, true} {
+			items := ui.NewSignalFunc([]settings.SubNavItem{{ID: "a", Label: "A"}, {ID: "b", Label: "B"}}, nil)
+			show, disabled := ui.NewSignal(true), ui.NewSignal(false)
+			h := testkit.New(t, func() {
+				ui.Column().Children(func() {
+					ui.Show(show, func() {
+						settings.SubNavLayout(ui.NewSignal("a"), items, settings.SubNavOptions{Orientation: settings.SubNavHorizontal, OnChange: func(string) {
+							switch mode {
+							case "items":
+								items.Set([]settings.SubNavItem{{ID: "a", Label: "A", Disabled: true}, {ID: "b", Label: "B", Disabled: true}})
+							case "ancestor":
+								disabled.Set(true)
+							case "remove":
+								show.Set(false)
+							}
+						}}, nil).Disabled(disabled)
+					})
+					ui.Button("Outside").OnClick(func() { items.Set([]settings.SubNavItem{{ID: "b", Label: "B"}}) })
+				})
+			}, testkit.WithSize(480, 280), testkit.WithReduceMotion(true))
+			h.MustFocus("A")
+			if mode == "outside" {
+				h.MustClick("Outside")
+			} else if mouse {
+				clickNode(t, h, ui.RoleTab, "B")
+			} else {
+				h.Key(0, ui.KeyRight)
+			}
+			h.SettleFrames(3)
+			if r, ok := h.AccessByRole(ui.RoleTab, "B"); ok && r.Focused {
+				t.Errorf("mode=%s mouse=%v focus returned to B", mode, mouse)
+			}
+		}
+	}
+}
+
+func BenchmarkSubNavUpdates(b *testing.B) {
+	items := make([]settings.SubNavItem, 24)
+	for i := range items {
+		id := fmt.Sprint(i)
+		items[i] = settings.SubNavItem{ID: id, Label: id}
+	}
+	for _, mode := range []string{"equal", "key", "badge"} {
+		b.Run(mode, func(b *testing.B) {
+			sig := ui.NewSignalFunc(slices.Clone(items), nil)
+			h := testkit.New(b, func() {
+				settings.SubNavLayout(nil, sig, settings.SubNavOptions{Orientation: settings.SubNavHorizontal}, nil)
+			}, testkit.WithSize(800, 300), testkit.WithReduceMotion(true))
+			h.MustFocus("0")
+			h.SettleFrames(3)
+			b.ReportAllocs()
+			for b.Loop() {
+				if mode == "key" {
+					h.Key(0, ui.KeyRight)
+				} else {
+					if mode == "badge" {
+						items[1].Modified = !items[1].Modified
+					}
+					sig.Set(items)
+				}
+				h.Frame()
+			}
+		})
+	}
+}

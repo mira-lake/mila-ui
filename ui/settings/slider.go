@@ -14,11 +14,12 @@ import (
 // Use the committed value for modified markers, reset counts and persistence,
 // and Preview or PreviewTint for numeric readouts or live effects.
 type SliderEdit struct {
-	draft    *ui.Signal[float64]
-	ver      *ui.Signal[uint64]
-	remount  *ui.Signal[uint64]
-	gen      uint64
-	dragging bool
+	draft   *ui.Signal[float64]
+	ver     *ui.Signal[uint64]
+	remount *ui.Signal[uint64]
+	gen     uint64
+	dirty   bool
+	held    bool
 
 	source   *ui.Signal[float64]
 	base     float64
@@ -93,9 +94,11 @@ func (s *SliderEdit) ResetDraft() {
 	if s == nil {
 		return
 	}
-	s.ensureSignals()
+	if !s.held && !s.dirty {
+		return
+	}
 	s.gen++
-	s.dragging = false
+	s.held, s.dirty = false, false
 	s.draft.Set(s.base)
 	s.remount.Set(s.gen)
 	s.bump()
@@ -104,9 +107,9 @@ func (s *SliderEdit) ResetDraft() {
 func (e *SliderEdit) applyExternalDraft(val float64) {
 	e.base = val
 	e.draft.Set(val)
-	if e.dragging {
+	if e.dirty || e.held {
 		e.gen++
-		e.dragging = false
+		e.dirty = false
 		e.remount.Set(e.gen)
 	} else if e.activeDraft != nil {
 		e.activeDraft.Set(val)
@@ -125,15 +128,16 @@ func (e *SliderEdit) mountSlider(
 	userCancel := o.OnCancel
 
 	mount.KeyedUint64(e.remount.Get, func(mountGen uint64) {
-		if e.activeDraft != nil && (e.dragging || e.draft.Peek() != e.base) {
-			e.dragging = false
+		if e.activeDraft != nil && (e.dirty || e.draft.Peek() != e.base) {
+			e.dirty = false
 			e.draft.Set(e.base)
 			e.bump()
 		}
 		sliderDraft := ui.NewSignal(e.draft.Peek())
 		e.activeDraft = sliderDraft
 		ui.OnCleanup(func() {
-			if e.activeDraft == sliderDraft && mountGen == e.gen {
+			if e.activeDraft == sliderDraft {
+				e.held = false
 				e.activeDraft = nil
 			}
 		})
@@ -148,7 +152,7 @@ func (e *SliderEdit) mountSlider(
 				return
 			}
 			dv := sliderDraft.Peek()
-			e.dragging = dv != e.base
+			e.dirty = dv != e.base
 			e.draft.Set(dv)
 			if userChange != nil {
 				userChange()
@@ -159,7 +163,7 @@ func (e *SliderEdit) mountSlider(
 				return
 			}
 			dv := sliderDraft.Peek()
-			e.dragging = false
+			e.dirty = false
 			onCommit(dv)
 			if userCommit != nil {
 				userCommit()
@@ -169,21 +173,33 @@ func (e *SliderEdit) mountSlider(
 			if !isActive() || !canSettle() {
 				return
 			}
-			e.dragging = false
+			e.dirty = false
 			e.draft.Set(e.base)
 			e.bump()
 			if userCancel != nil {
 				userCancel()
 			}
 		}
-		slider.ElasticSlider(sliderDraft, lo, hi, instOpts)
+		el := slider.ElasticSlider(sliderDraft, lo, hi, instOpts)
+		mount.ObserveInput(el, func(ev ui.InputEvent) {
+			if !isActive() || ev.Button != 0 {
+				return
+			}
+			switch ev.Kind {
+			case ui.InputPointerDown:
+				e.held = true
+			case ui.InputPointerUp:
+				e.held = false
+			}
+		})
 	})
 }
 
 // ElasticSlider builds a slider that writes to value only when the edit
 // commits. OnChange observes live edits through Preview, and OnCommit runs
-// after value has been updated. Apply resets directly to value, or call
-// ResetDraft to discard an uncommitted preview without modifying value.
+// after value has been updated. A changed value supersedes the preview.
+// Call ResetDraft for resets that may write the same committed value.
+// The returned element is the container. Set the slider label through o.Label.
 func (e *SliderEdit) ElasticSlider(value *ui.Signal[float64], lo, hi float64, o slider.ElasticSliderOptions) ui.Element {
 	if e == nil || value == nil {
 		return ui.Element{}

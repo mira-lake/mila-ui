@@ -495,11 +495,12 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 		if !ok {
 			return false
 		}
-		if activeDrag {
-			retireDrag(false)
-			commitState.clear()
-		}
 		if next, changed := singleApplyKey(valSig.Peek(), lo, hi, o.Step, action); changed {
+			// A key at the limit leaves the pointer responsible for release.
+			if activeDrag {
+				retireDrag(false)
+				commitState.clear()
+			}
 			applyUserValue(next, false)
 			prepareWake(true, false)
 			if o.OnCommit != nil {

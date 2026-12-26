@@ -94,7 +94,7 @@ func rowActivity(row ui.Element, disabled ui.Reader[bool]) func() bool {
 	if shared := overlay.RowHover(row); shared != nil {
 		return func() bool { return !disabled.Get() && (shared.Get() || (row.Valid() && row.FocusWithin())) }
 	}
-	var markerInView, windowHidden ui.Reader[bool]
+	var gate *overlay.AvailabilityGate
 	if marker, ok := paintutil.PassiveCanvas(row, rowHoverMarkerStyle); ok {
 		row.Group()
 		ui.OnCleanup(func() {
@@ -104,8 +104,7 @@ func rowActivity(row ui.Element, disabled ui.Reader[bool]) func() bool {
 			marker = ui.Element{}
 			row = ui.Element{}
 		})
-		markerInView = marker.InView(ui.InViewOptions{})
-		windowHidden = ui.Current().WindowHidden()
+		gate = overlay.TrackAvailability(marker, nil, nil)
 	} else {
 		ui.OnCleanup(func() {
 			row = ui.Element{}
@@ -115,8 +114,10 @@ func rowActivity(row ui.Element, disabled ui.Reader[bool]) func() bool {
 		if disabled.Get() {
 			return false
 		}
-		if markerInView != nil && markerInView.Get() && !windowHidden.Get() {
-			return true
+		if gate != nil {
+			if a := gate.Get(); a.InView && !a.Hidden {
+				return true
+			}
 		}
 		return row.Valid() && row.FocusWithin()
 	}
