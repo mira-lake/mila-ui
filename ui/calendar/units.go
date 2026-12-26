@@ -84,7 +84,7 @@ func buildCalendarUnits(
 				ui.Row().Style(s.Gap(theme.SpaceMicro)).Children(func() {
 					for col := range cols {
 						idx := row*cols + col
-						unitSnap := ui.NewMemo(func() calendarUnitSnap {
+						unitSnap := readers.MemoFunc(func() calendarUnitSnap {
 							sn := calMemo.Get()
 							g := sn.grid
 							if g == nil || g.dayGrid || idx >= g.unitGrid.Count {
@@ -107,7 +107,7 @@ func buildCalendarUnits(
 								keyNav:   sn.keyNav,
 								stop:     idx == sn.unitCursor,
 							}
-						})
+						}, func(a, b calendarUnitSnap) bool { return a == b })
 
 						b := mountCalendarUnitButton(tokens, unitSnap, calMemo, readOnlyProp, readOnlyEpoch, idx, cellW, pick, anchorPointer)
 						unitSlots[idx].Bind(b)

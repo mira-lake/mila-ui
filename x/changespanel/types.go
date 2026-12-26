@@ -177,6 +177,7 @@ type State struct {
 	// ActiveNoteIndex tracks the 0-based active review note for bottom tray navigation.
 	ActiveNoteIndex int
 	// ViewedRevisions maps each viewed file path to the revision token marked viewed.
+	// The token "*" is reserved for empty revisions. Do not use it as a revision ID.
 	ViewedRevisions map[string]string
 	// StagedOpen controls disclosure of the Staged index group; lazily initialized to true when nil.
 	StagedOpen *bool
@@ -346,6 +347,7 @@ func (s *State) Refresh() {
 // IsViewed reports whether path is marked viewed for revision.
 // When revision is non-empty, it returns true only when ViewedRevisions[path] equals revision.
 // When revision is empty, it returns true only when ViewedRevisions[path] equals the "*" sentinel.
+// The sentinel is reserved. Do not pass "*" as a literal revision ID.
 func (s *State) IsViewed(path, revision string) bool {
 	if s == nil {
 		return false
@@ -356,6 +358,7 @@ func (s *State) IsViewed(path, revision string) bool {
 // SetViewed updates the revision-bound viewed mark for path.
 // Passing viewed=false removes path from ViewedRevisions.
 // Passing viewed=true records revision, or "*" when revision is empty.
+// The token "*" is reserved. Do not pass it as a literal revision ID.
 func (s *State) SetViewed(path, revision string, viewed bool) {
 	if s == nil {
 		return

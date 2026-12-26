@@ -165,8 +165,8 @@ func TestCodeEditorFindReplaceAndGotoNarrow(t *testing.T) {
 }
 
 func TestCodeEditorToolbarPanelsToggleAndTrackNativeClose(t *testing.T) {
-	for _, panel := range []struct{ button, field string }{
-		{"查找代码", "查找内容"}, {"查找与替换", "替换内容"}, {"跳转到行", "共 3 行"},
+	for _, panel := range []struct{ button, field, close string }{
+		{"查找代码", "查找内容", "关闭查找"}, {"查找与替换", "替换内容", "关闭查找"}, {"跳转到行", "共 3 行", "关闭跳转到行"},
 	} {
 		t.Run(panel.button, func(t *testing.T) {
 			state := editor.State{Buffer: editor.NewBuffer("alpha alpha\nsecond\n")}
@@ -207,7 +207,7 @@ func TestCodeEditorToolbarPanelsToggleAndTrackNativeClose(t *testing.T) {
 			if !open() {
 				t.Fatal("toolbar disagreed with native Escape close")
 			}
-			if err := tt.Click("关闭查找"); err != nil {
+			if err := tt.Click(panel.close); err != nil {
 				t.Fatal(err)
 			}
 			click()

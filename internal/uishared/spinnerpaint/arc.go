@@ -100,12 +100,12 @@ func paintArc(p *ui.Painter, r ui.Rect, ink, track s.Color, head float64, insetT
 		visible = layers[2:]
 	}
 	for _, layer := range visible {
-		start := head - layer.lag - sweep
-		points[0] = [2]float32{float32(cx + radius*math.Cos(start)), float32(cy + radius*math.Sin(start))}
+		sin, cos := math.Sincos(head - layer.lag - sweep)
+		points[0] = [2]float32{float32(cx + radius*cos), float32(cy + radius*sin)}
 		for i := range pieces {
 			t := float64(i+1) / pieces
-			b := head - layer.lag - sweep*(1-t)
-			points[1] = [2]float32{float32(cx + radius*math.Cos(b)), float32(cy + radius*math.Sin(b))}
+			sin, cos := math.Sincos(head - layer.lag - sweep*(1-t))
+			points[1] = [2]float32{float32(cx + radius*cos), float32(cy + radius*sin)}
 			p.StrokePolyline(points[:], layer.width, ink.Alpha(layer.alpha*float32(t*t)))
 			points[0] = points[1]
 		}

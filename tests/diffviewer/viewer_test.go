@@ -336,11 +336,11 @@ func TestDiffViewerToolbarEnterInsideNativeList(t *testing.T) {
 
 func TestDiffViewerEscapeFromToolButton(t *testing.T) {
 	for _, tool := range []struct {
-		trigger, input, side string
-		key                  ui.Key
+		trigger, input, side, close string
+		key                         ui.Key
 	}{
-		{"Find in code", "Find text", "Old text", ui.KeyF},
-		{"Go to line", "Go to line", "New text", ui.KeyG},
+		{"Find in code", "Find text", "Old text", "Close find", ui.KeyF},
+		{"Go to line", "Go to line", "New text", "Close go to line", ui.KeyG},
 	} {
 		t.Run(tool.trigger, func(t *testing.T) {
 			d := editor.DiffState{Old: editor.NewBuffer("old\n"), New: editor.NewBuffer("new\n")}
@@ -355,7 +355,7 @@ func TestDiffViewerEscapeFromToolButton(t *testing.T) {
 				t.Fatalf("tool did not focus input: %+v", a)
 			}
 			tt.Key(0, ui.KeyTab)
-			closeButton, ok := tt.AccessByRole(ui.RoleButton, "Close find")
+			closeButton, ok := tt.AccessByRole(ui.RoleButton, tool.close)
 			if !ok || !closeButton.Focused {
 				t.Fatal("did not tab to close button")
 			}

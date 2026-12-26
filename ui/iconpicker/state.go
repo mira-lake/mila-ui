@@ -3,6 +3,7 @@ package iconpicker
 import (
 	"slices"
 	"strconv"
+	"weak"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
@@ -20,17 +21,24 @@ type State struct {
 	Query *ui.Signal[string]
 	// Category holds the optional stable category ID filter (empty shows all).
 	Category *ui.Signal[string]
+	owner    weak.Pointer[ui.Signal[string]]
 	active   string
 }
 
 // NewState returns a closed picker state with initialized signals.
 func NewState() *State {
 	st := &State{}
-	st.init()
+	st.bind(nil)
 	return st
 }
 
-func (st *State) init() {
+func (st *State) bind(value *ui.Signal[string]) {
+	// Retain browsing position across remounts without retaining the field.
+	if owner := weak.Make(value); st.owner != owner {
+		st.owner = owner
+		st.active = ""
+	}
+
 	if st.Open == nil {
 		st.Open = ui.NewSignal(false)
 	}
@@ -75,34 +83,24 @@ func (r iconRow) key() string {
 	return keyutil.HashKey("icon-row-", strconv.Itoa(r.group), r.names[0])
 }
 
-func (r iconRow) signature() string {
-	if r == (iconRow{}) {
-		return ""
-	}
-	if r.header() {
-		otherFlag := "0"
-		if r.other {
-			otherFlag = "1"
-		}
-		return keyutil.HashKey("icon-hdr-", strconv.Itoa(r.group), otherFlag, r.heading)
-	}
-	parts := make([]string, 0, r.columns+2)
-	parts = append(parts, "icon-cells-", strconv.Itoa(r.columns))
-	for _, name := range r.names[:r.columns] {
-		parts = append(parts, name)
-	}
-	return keyutil.HashKey("icon-sig-", parts...)
+type iconGroup struct {
+	index, start, end int
+}
+
+type candidates struct {
+	catalog   *Catalog
+	positions []int // One-based filtered positions by catalog index. Zero means absent.
+	names     []string
+	groups    []iconGroup
 }
 
 type gridData struct {
-	catalog   *Catalog
-	positions []int // One-based filtered positions by catalog index. Zero means absent.
-	rows      []iconRow
-	rowKeys   []string
-	byKey     map[string]int
-	names     []string
-	itemRows  []int
-	rowStart  []int
+	*candidates
+	rows     []iconRow
+	rowKeys  []string
+	byKey    map[string]int
+	itemRows []int
+	rowStart []int
 }
 
 func (g *gridData) index(name string) int {
@@ -113,11 +111,13 @@ func (g *gridData) index(name string) int {
 	return g.positions[i] - 1
 }
 
-func project(cat *Catalog, query, category string, columns int) *gridData {
-	g := &gridData{catalog: cat, positions: make([]int, len(cat.entries))}
-	q := searchmatch.Compile(query, searchmatch.ModeTokens)
+func filterIcons(cat *Catalog, q searchmatch.Query, category string) *candidates {
+	g := &candidates{catalog: cat, positions: make([]int, len(cat.entries))}
+	if category == "" && q.Empty() {
+		g.names = make([]string, 0, len(cat.entries))
+	}
 	for group, members := range cat.members {
-		count := 0
+		start := len(g.names)
 		for _, i := range members {
 			e := cat.entries[i]
 			if category != "" && !slices.Contains(e.Categories, category) &&
@@ -127,21 +127,39 @@ func project(cat *Catalog, query, category string, columns int) *gridData {
 			if !q.Empty() && !q.MatchAll(cat.search[i]) {
 				continue
 			}
-			if count == 0 {
-				h := cat.categories[group]
-				g.rows = append(g.rows, iconRow{group: group, heading: h.Label, other: cat.derivedOther && h.ID == otherCategoryID})
-				g.rowStart = append(g.rowStart, len(g.names))
-			}
-			if count%columns == 0 {
-				g.rows = append(g.rows, iconRow{columns: columns})
-				g.rowStart = append(g.rowStart, len(g.names))
-			}
-			row := len(g.rows) - 1
-			g.rows[row].names[count%columns] = e.Name
 			g.names = append(g.names, e.Name)
 			g.positions[i] = len(g.names)
-			g.itemRows = append(g.itemRows, row)
-			count++
+		}
+		if len(g.names) > start {
+			g.groups = append(g.groups, iconGroup{group, start, len(g.names)})
+		}
+	}
+	return g
+}
+
+func (c *candidates) layout(columns int) *gridData {
+	n := len(c.groups)
+	for _, group := range c.groups {
+		n += (group.end - group.start + columns - 1) / columns
+	}
+	g := &gridData{
+		candidates: c,
+		rows:       make([]iconRow, 0, n),
+		rowStart:   make([]int, 0, n),
+		itemRows:   make([]int, len(c.names)),
+	}
+	for _, group := range c.groups {
+		h := c.catalog.categories[group.index]
+		g.rows = append(g.rows, iconRow{group: group.index, heading: h.Label, other: c.catalog.derivedOther && h.ID == otherCategoryID})
+		g.rowStart = append(g.rowStart, group.start)
+		for start := group.start; start < group.end; start += columns {
+			row := iconRow{columns: columns}
+			for i := start; i < min(start+columns, group.end); i++ {
+				row.names[i-start] = c.names[i]
+				g.itemRows[i] = len(g.rows)
+			}
+			g.rows = append(g.rows, row)
+			g.rowStart = append(g.rowStart, start)
 		}
 	}
 	g.rowKeys = make([]string, len(g.rows))

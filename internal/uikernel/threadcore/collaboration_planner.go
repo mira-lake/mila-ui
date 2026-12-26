@@ -1,5 +1,7 @@
 package threadcore
 
+import "github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
+
 type collabChildSpan struct {
 	start int
 	end   int
@@ -28,7 +30,7 @@ func clearCollabKeys(old []CollabKey) []CollabKey {
 
 func ensureIntSlice(buf []int, n, fill int) []int {
 	if cap(buf) < n {
-		buf = make([]int, n)
+		buf = make([]int, n, max(n, cap(buf)+cap(buf)/2))
 	} else {
 		buf = buf[:n]
 	}
@@ -40,7 +42,7 @@ func ensureIntSlice(buf []int, n, fill int) []int {
 
 func ensureUint32Slice(buf []uint32, n int) []uint32 {
 	if cap(buf) < n {
-		return make([]uint32, n)
+		return make([]uint32, n, max(n, cap(buf)+cap(buf)/2))
 	}
 	return buf[:n]
 }
@@ -48,7 +50,7 @@ func ensureUint32Slice(buf []uint32, n int) []uint32 {
 func nextEpoch(gen *uint32, marks []uint32) uint32 {
 	*gen++
 	if *gen == 0 {
-		clear(marks)
+		clear(marks[:cap(marks)])
 		*gen = 1
 	}
 	return *gen
@@ -56,7 +58,8 @@ func nextEpoch(gen *uint32, marks []uint32) uint32 {
 
 // SplitCollabDispatchedInto partitions Layer-2 dispatched nodes into child
 // sessions and subagents using caller-provided scratch slices, clearing shrunk
-// tails to release references.
+// tails to release references. Destinations must be disjoint from each other
+// and the input. Child slices still alias nodes.
 func SplitCollabDispatchedInto(nodes, dstChild, dstSub []CollabTreeNode) (childSessions, subagents []CollabTreeNode) {
 	oldChildLen := len(dstChild)
 	oldSubLen := len(dstSub)
@@ -82,6 +85,8 @@ func SplitCollabDispatchedInto(nodes, dstChild, dstSub []CollabTreeNode) (childS
 // reusing internal scratch buffers for zero steady-state heap allocations. Its
 // zero value is ready to use; do not share across goroutines.
 type CollabPlanner struct {
+	filterText       string
+	filterQuery      kernelbase.LowerQuery
 	entries          []CollabEntry
 	byID             map[string]int
 	parents          []int
@@ -134,16 +139,6 @@ func (p *CollabPlanner) Build(count int, currentID string, metaAt func(int) Coll
 		var tmp CollabPlanner
 		return tmp.Build(count, currentID, metaAt)
 	}
-	if currentID == "" {
-		for i := range count {
-			m := metaAt(i)
-			if m.ID != "" && m.Relation == CollabRelationCurrent {
-				currentID = m.ID
-				break
-			}
-		}
-	}
-
 	oldEntriesLen := len(p.entries)
 	entries := p.entries[:0]
 	if p.byID == nil && count > 0 {
@@ -157,6 +152,9 @@ func (p *CollabPlanner) Build(count int, currentID string, metaAt func(int) Coll
 		if m.ID != "" {
 			if _, dup := p.byID[m.ID]; dup {
 				continue
+			}
+			if currentID == "" && m.Relation == CollabRelationCurrent {
+				currentID = m.ID
 			}
 			key = CollabKey{ID: m.ID}
 		} else {
@@ -395,7 +393,7 @@ func (p *CollabPlanner) Build(count int, currentID string, metaAt func(int) Coll
 				if child.Subscription == CollabSubscriptionSubscribed && child.Meta.ID != "" {
 					hGen := nextEpoch(&p.hiddenGen, p.hiddenAll)
 					if hGen == 1 {
-						clear(p.hiddenActive)
+						clear(p.hiddenActive[:cap(p.hiddenActive)])
 					}
 					p.hiddenAll[rootIdx] = hGen
 					p.hiddenAll[ch] = hGen
@@ -463,6 +461,8 @@ func (p *CollabPlanner) ClearFiltered() {
 	if p == nil {
 		return
 	}
+	p.filterText = ""
+	p.filterQuery = kernelbase.LowerQuery{}
 	p.filteredContext = clearCollabEntries(p.filteredContext)
 	p.filteredDispatched = clearCollabNodes(p.filteredDispatched)
 	p.filteredChildren = clearCollabNodes(p.filteredChildren)
@@ -481,25 +481,30 @@ func (p *CollabPlanner) ClearSplit() {
 }
 
 // Filter filters plan by case-insensitive substring query across Title,
-// Worktree, and Summary, reusing scratch slices on p for zero steady-state
-// allocations.
+// Worktree, and Summary. Repeated queries reuse compiled text and scratch.
+// Always pass the original plan. Results are read-only until the source
+// expires or the next Filter, ClearFiltered or Reset, whichever comes first.
 func (p *CollabPlanner) Filter(plan CollabPlan, query string) (CollabPlan, bool) {
-	needle := NormalizeQuery(query)
-	if needle == "" {
-		if p != nil {
-			p.ClearFiltered()
-		}
-		return plan, false
-	}
 	if p == nil {
 		var tmp CollabPlanner
 		return tmp.Filter(plan, query)
+	}
+	if query != p.filterText {
+		p.filterText = query
+		p.filterQuery = kernelbase.CompileLowerQuery(query)
+	}
+	if p.filterQuery.Empty() {
+		p.ClearFiltered()
+		return plan, false
+	}
+	matches := func(m *CollabMemberMeta) bool {
+		return p.filterQuery.Match(m.Title) || p.filterQuery.Match(m.Worktree) || p.filterQuery.Match(m.Summary)
 	}
 
 	oldCtxLen := len(p.filteredContext)
 	fCtx := p.filteredContext[:0]
 	for _, item := range plan.Context {
-		if MatchesCollabQuery(item.Meta, needle) {
+		if matches(&item.Meta) {
 			fCtx = append(fCtx, item)
 		}
 	}
@@ -515,10 +520,10 @@ func (p *CollabPlanner) Filter(plan CollabPlan, query string) (CollabPlan, bool)
 	fSpans := p.filteredSpans[:0]
 
 	for _, node := range plan.Dispatched {
-		parentMatch := MatchesCollabQuery(node.Entry.Meta, needle)
+		parentMatch := matches(&node.Entry.Meta)
 		spanStart := len(fKids)
 		for _, child := range node.Children {
-			if MatchesCollabQuery(child.Entry.Meta, needle) {
+			if matches(&child.Entry.Meta) {
 				fKids = append(fKids, child)
 			}
 		}
@@ -553,7 +558,7 @@ func (p *CollabPlanner) Filter(plan CollabPlan, query string) (CollabPlan, bool)
 	oldCompLen := len(p.filteredCompleted)
 	fComp := p.filteredCompleted[:0]
 	for _, item := range plan.Completed {
-		if MatchesCollabQuery(item.Meta, needle) {
+		if matches(&item.Meta) {
 			fComp = append(fComp, item)
 		}
 	}
@@ -573,7 +578,8 @@ func (p *CollabPlanner) Filter(plan CollabPlan, query string) (CollabPlan, bool)
 }
 
 // SplitDispatched partitions nodes into child sessions and subagents using p's
-// reusable scratch buffers.
+// reusable scratch buffers. Read-only results expire with nodes or on the
+// next SplitDispatched, ClearSplit or Reset. Do not feed them back into p.
 func (p *CollabPlanner) SplitDispatched(nodes []CollabTreeNode) (childSessions, subagents []CollabTreeNode) {
 	if p == nil {
 		return SplitCollabDispatchedInto(nodes, nil, nil)

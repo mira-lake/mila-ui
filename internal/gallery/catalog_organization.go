@@ -214,9 +214,14 @@ func organizedNavigationModules() map[string][]string {
 	return result
 }
 
-func organizeCatalog(entries []CatalogEntry) []CatalogEntry {
+func organizeCatalog(registrations []*CatalogEntry) []CatalogEntry {
+	// Keep large value copies out of each call site in the catalog initializer.
+	// Release the temporary pointers once the entries are contiguous.
+	entries := make([]CatalogEntry, len(registrations))
 	byCode := make(map[string]int, len(entries))
-	for i, entry := range entries {
+	for i, entry := range registrations {
+		entries[i] = *entry
+		registrations[i] = nil
 		if _, duplicate := byCode[entry.Code]; duplicate {
 			panic("duplicate catalog registration: " + entry.Code)
 		}
