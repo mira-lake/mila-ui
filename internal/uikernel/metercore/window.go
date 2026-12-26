@@ -71,8 +71,8 @@ func SameKnownMetrics(a, b WindowMetrics) bool {
 func LerpWindowMetrics(a, b WindowMetrics, p float32) WindowMetrics {
 	var out WindowMetrics
 	fp := float64(p)
-	if !IsFinite(fp) {
-		fp = 1
+	if fp == 1 || !IsFinite(fp) {
+		return b
 	}
 	for i := range a {
 		out[i] = b[i]
@@ -133,7 +133,7 @@ func ProjectWindowCells(window Amount, items []TrackItem, out *[WindowCells]Wind
 		return
 	}
 	winAmt := window.Amount
-	center := func(i int) float64 { return (float64(i) + 0.5) / WindowCells * winAmt }
+	center := func(i int) float64 { return (float64(i) + 0.5) / WindowCells }
 	free := false
 	reserveStart := math.Inf(1)
 	i, end := 0, 0.0
@@ -147,10 +147,16 @@ func ProjectWindowCells(window Amount, items []TrackItem, out *[WindowCells]Wind
 		case ItemFree:
 			free = true
 		case ItemReserve:
-			reserveStart = min(reserveStart, winAmt-val)
+			reserveStart = min(reserveStart, (winAmt-val)/winAmt)
 		default:
 			end += val
-			for i < len(out) && center(i) < end {
+			// Category boundaries must round the same way as compaction
+			// prefixes, which sample each cell center in window units.
+			scale, boundary := 1.0, end/winAmt
+			if item.Key.Kind == ItemCategory {
+				scale, boundary = winAmt, end
+			}
+			for i < len(out) && center(i)*scale < boundary {
 				out[i] = WindowCellSlot{Key: item.Key, ItemIndex: idx}
 				i++
 			}
@@ -268,12 +274,11 @@ func (g WindowGridGeometry) ThresholdMarker(bounds Rect, threshold float64) Wind
 		return WindowThresholdMarker{}
 	}
 	at := threshold * WindowCells
-	row, col := int(at)/WindowColumns, math.Mod(at, WindowColumns)
-	if WindowColumns-col < 1e-6 {
-		row++
-		col = 0
+	if nearest := math.Round(at); math.Abs(at-nearest) < 1e-6 {
+		at = nearest
 	}
-	if math.Abs(col) < 1e-6 && row > 0 {
+	row, col := int(at)/WindowColumns, math.Mod(at, WindowColumns)
+	if col == 0 && row > 0 {
 		last := g.CellRect(WindowCells - 1)
 		y := last.Y + last.H - 1
 		if row < WindowRows {
@@ -369,7 +374,9 @@ func (s *RingState) Step(now time.Time, ratio float64, known, compacting, reduce
 	if s.LastKnown != known {
 		res.JumpRatio = true
 	}
-	if known && !reduced && !compacting && ((s.LastKnown && clamped <= s.LastRatio-0.05) || (s.LastCompacting && clamped < s.LastRatio)) {
+	if !known || reduced || compacting {
+		s.SettleAt = time.Time{}
+	} else if (s.LastKnown && clamped <= s.LastRatio-0.05) || (s.LastCompacting && clamped < s.LastRatio) {
 		s.SettleAt = now
 		res.TriggerSettle = true
 	}
@@ -377,7 +384,6 @@ func (s *RingState) Step(now time.Time, ratio float64, known, compacting, reduce
 	s.LastRatio = clamped
 	s.LastCompacting = compacting
 	if reduced {
-		s.SettleAt = time.Time{}
 		res.JumpRatio = true
 	}
 	return res

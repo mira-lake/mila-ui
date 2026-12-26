@@ -360,7 +360,7 @@ func FormatContextPercent(v, window Amount) string {
 		return "—"
 	}
 	p := v.Amount / window.Amount * 100
-	if p > 0 && p < 0.05 {
+	if v.Amount > 0 && p < 0.05 {
 		return "<0.1%"
 	}
 	var buf [24]byte
@@ -392,14 +392,21 @@ func FormatThresholdPercent(threshold float64) string {
 	return strings.TrimSuffix(strconv.FormatFloat(threshold*100, 'f', 1, 64), ".0")
 }
 
-// FormatWindowPercent formats a clamped [0, 100] quota percentage, omitting a
-// trailing ".0".
+// FormatWindowPercent rounds a clamped [0, 100] quota percentage to the
+// nearest tenth, breaking ties to even and omitting a trailing ".0".
 func FormatWindowPercent(v float64) string {
-	v = ClampPercent(v)
-	var buf [24]byte
-	b := strconv.AppendFloat(buf[:0], v, 'f', 1, 64)
-	if len(b) >= 2 && b[len(b)-2] == '.' && b[len(b)-1] == '0' {
-		b = b[:len(b)-2]
+	return formatTenths(windowTenths(v), true)
+}
+
+func windowTenths(v float64) int {
+	return int(math.RoundToEven(ClampPercent(v) * 10))
+}
+
+func formatTenths(tenths int, compact bool) string {
+	var buf [6]byte
+	b := strconv.AppendInt(buf[:0], int64(tenths/10), 10)
+	if digit := tenths % 10; !compact || digit != 0 {
+		b = append(b, '.', '0'+byte(digit))
 	}
 	return string(append(b, '%'))
 }
@@ -425,9 +432,14 @@ func ShortBadgeText(badge string) string {
 	if s == "" {
 		return ""
 	}
-	runes := []rune(s)
-	if len(runes) > 2 {
-		return string(runes[:2])
+	var prefix [2]rune
+	n := 0
+	for _, r := range s {
+		if n == len(prefix) {
+			return string(prefix[:])
+		}
+		prefix[n] = r
+		n++
 	}
 	return s
 }
@@ -438,7 +450,15 @@ func FormatCapacityBarLabel(label string, ratio float64, known bool, text string
 		return kernelbase.JoinMiddleDot(label, text)
 	}
 	pct := "—"
-	if known && IsFinite(ratio*100) {
+	if known && ratio >= 0 && ratio <= 1 {
+		// Converting a percentage to a ratio and back can move a tie by
+		// one ULP. Restore the midpoint only if it gives the same ratio.
+		percent := ratio * 100
+		if midpoint := (math.Floor(percent*10) + 0.5) / 10; midpoint/100 == ratio {
+			percent = midpoint
+		}
+		pct = formatTenths(windowTenths(percent), false)
+	} else if known && IsFinite(ratio*100) {
 		var buf [24]byte
 		pct = string(append(strconv.AppendFloat(buf[:0], ratio*100, 'f', 1, 64), '%'))
 	}

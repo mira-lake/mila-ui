@@ -149,3 +149,25 @@ func TestClippedThresholdDashesBoundedAndExact(t *testing.T) {
 		}
 	}
 }
+
+func TestCompactionMatchesCellOwnershipAtCategoryBoundary(t *testing.T) {
+	for _, tc := range []struct{ total, cut float64 }{{128000, 64320}, {400, 29}} {
+		window := metercore.Amount{Known: true, Amount: tc.total}
+		items := []metercore.TrackItem{
+			{Key: metercore.ItemKey{Kind: metercore.ItemCategory, ID: "a"}, Value: tc.cut},
+			{Key: metercore.ItemKey{Kind: metercore.ItemCategory, ID: "b"}, Value: tc.total - tc.cut},
+		}
+		var slots [metercore.WindowCells]metercore.WindowCellSlot
+		metercore.ProjectWindowCells(window, items, &slots)
+		for _, item := range items {
+			targets := []ContextCompactionTarget{{CategoryID: item.Key.ID, Amount: item.Value}}
+			var affected [metercore.WindowCells]bool
+			projectCompactionAffectedLinear(window, items, buildCompactionTargetIndex(items, targets), &affected)
+			for i, slot := range slots {
+				if affected[i] != (slot.Key == item.Key) {
+					t.Errorf("window %g cell %d owned by %q, compacting %q: affected=%v", tc.total, i, slot.Key.ID, item.Key.ID, affected[i])
+				}
+			}
+		}
+	}
+}

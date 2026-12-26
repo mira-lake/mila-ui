@@ -214,3 +214,34 @@ func TestPlanUsageMeter(t *testing.T) {
 		t.Fatalf("unknown usage plan = %+v", unk)
 	}
 }
+
+func TestTrackRemainderPreservesRealNeighbors(t *testing.T) {
+	segments := []UsageSegmentInput{{ID: "a", Value: .01}, {ID: "b", Value: .06}, {ID: "c"}}
+	for _, limit := range []float64{.07, .07 + 1e-12} {
+		plan := PlanUsageMeter(nil, nil, .07, limit, 0, false, segments, "", "")
+		layouts := ProjectTrackLayout(nil, plan.Items, plan.Denominator, true, true)
+		if (layouts[1].RestAfter > 0) != (limit > .07) {
+			t.Errorf("limit=%v rest=%v", limit, layouts[1].RestAfter)
+		}
+	}
+}
+
+func TestUsageBuffersShrink(t *testing.T) {
+	seen := make(map[string]struct{})
+	p := PlanUsageMeter(nil, seen, 3, 4, 0, false, []UsageSegmentInput{{ID: "a", Value: 1}, {ID: "b", Value: 2}}, "", "free")
+	old := p.Items
+	p = PlanUsageMeter(p.Items, seen, 3, 4, 0, false, nil, "used", "free")
+	if len(seen) != 0 || old[2] != (TrackItem{}) {
+		t.Error("shorter plan retained labels or IDs")
+	}
+	seen["x"] = struct{}{}
+	PlanUsageMeter(p.Items, seen, 3, 4, 0, true, nil, "", "")
+	if len(seen) != 0 || old[0] != (TrackItem{}) {
+		t.Error("unknown plan retained labels or IDs")
+	}
+	seen["x"] = struct{}{}
+	ValidateUsageSegments(nil, math.NaN(), seen)
+	if len(seen) != 0 {
+		t.Error("invalid usage retained IDs")
+	}
+}

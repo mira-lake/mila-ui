@@ -294,8 +294,8 @@ type ContextUsageLabels struct {
 	Reserve string
 }
 
-// ContextUsageScratch holds reusable buffers for PlanContextUsage to avoid
-// steady-state heap allocations across frames.
+// ContextUsageScratch holds reusable containers for PlanContextUsage.
+// Formatting row percentages and amounts may still allocate.
 type ContextUsageScratch struct {
 	IDCounts map[string]int
 	Rows     []ContextUsageRow
@@ -315,6 +315,7 @@ type ContextUsagePlan struct {
 // PlanContextUsage builds breakdown rows, track items, notices, and the
 // aggregate track reading for ContextUsage and ContextWindow, reusing scratch
 // slices and maps when provided.
+// Returned slices are borrowed until scratch is reused.
 func PlanContextUsage(scratch *ContextUsageScratch, v ContextSnapshotInput, buffer *Amount, labels ContextUsageLabels) ContextUsagePlan {
 	var counts map[string]int
 	var rows []ContextUsageRow
@@ -328,10 +329,6 @@ func PlanContextUsage(scratch *ContextUsageScratch, v ContextSnapshotInput, buff
 	if cap(rows) < len(v.Categories)+2 {
 		rows = make([]ContextUsageRow, 0, len(v.Categories)+2)
 	}
-	if cap(parts) < len(v.Categories)+2 {
-		parts = make([]TrackItem, 0, len(v.Categories)+2)
-	}
-
 	sum := 0.0
 	comparable := v.CategoriesComparable && len(v.Categories) > 0
 	for i := range v.Categories {
@@ -362,14 +359,22 @@ func PlanContextUsage(scratch *ContextUsageScratch, v ContextSnapshotInput, buff
 			comparable = false
 		}
 		sum += val.Amount
-		parts = append(parts, TrackItem{
-			Key:         key,
-			Label:       cat.Name,
-			Value:       val.Amount,
-			AmountLabel: FormatContextUsageAmount(val),
-			ColorSlot:   i,
-			SourceIndex: i,
-		})
+	}
+
+	categoryItems := func(rows []ContextUsageRow) []TrackItem {
+		items := makeTrackBuffer(parts, len(rows)+2)
+		for i, row := range rows {
+			rows[i].TrackIndex = i
+			items = append(items, TrackItem{
+				Key:         row.Key,
+				Label:       row.Label,
+				Value:       row.Value.Amount,
+				AmountLabel: FormatContextUsageAmount(row.Value),
+				ColorSlot:   i,
+				SourceIndex: i,
+			})
+		}
+		return items
 	}
 
 	var notices ContextUsageNotices
@@ -377,6 +382,8 @@ func PlanContextUsage(scratch *ContextUsageScratch, v ContextSnapshotInput, buff
 		used, limit, known := ContextUsageTrackReading(v, finalItems)
 		if scratch != nil {
 			scratch.IDCounts = counts
+			clearTail(scratch.Rows, len(finalRows))
+			clearTail(scratch.Items, len(finalItems))
 			scratch.Rows = finalRows
 			scratch.Items = finalItems
 		}
@@ -402,10 +409,7 @@ func PlanContextUsage(scratch *ContextUsageScratch, v ContextSnapshotInput, buff
 		if !known {
 			notices.Detail = NoticeContextUnknown
 		}
-		for i := range rows {
-			rows[i].TrackIndex = i
-		}
-		return finalize(rows, parts)
+		return finalize(rows, categoryItems(rows))
 	}
 
 	rows = AppendContextBudgetRows(rows, v.Remaining, v.Window, buffer, labels)
@@ -413,26 +417,11 @@ func PlanContextUsage(scratch *ContextUsageScratch, v ContextSnapshotInput, buff
 		notices.Detail = NoticeContextUnknown
 		return finalize(rows, parts[:0])
 	}
-	if v.Used.Amount > v.Window.Amount {
-		notices.Overflow = NoticeOver
-		parts = append(parts[:0], TrackItem{
-			Key:         ItemKey{Kind: ItemUsed},
-			Label:       labels.Used,
-			Value:       v.Used.Amount,
-			AmountLabel: FormatContextUsageAmount(v.Used),
-			ColorSlot:   -1,
-			SourceIndex: -1,
-		})
-		return finalize(rows, parts)
-	}
-
-	aligned := comparable && UsageMatches(sum, v.Used.Amount)
-	if aligned {
-		for i := range len(v.Categories) {
-			rows[i].TrackIndex = i
-		}
+	over := v.Used.Amount > v.Window.Amount
+	if !over && comparable && UsageMatches(sum, v.Used.Amount) {
+		parts = categoryItems(rows[:len(v.Categories)])
 	} else {
-		parts = append(parts[:0], TrackItem{
+		parts = append(makeTrackBuffer(parts, 3), TrackItem{
 			Key:         ItemKey{Kind: ItemUsed},
 			Label:       labels.Used,
 			Value:       v.Used.Amount,
@@ -440,6 +429,10 @@ func PlanContextUsage(scratch *ContextUsageScratch, v ContextSnapshotInput, buff
 			ColorSlot:   -1,
 			SourceIndex: -1,
 		})
+		if over {
+			notices.Overflow = NoticeOver
+			return finalize(rows, parts)
+		}
 		if len(v.Categories) > 0 {
 			notices.Detail = NoticeMismatch
 		}
@@ -472,6 +465,13 @@ func PlanContextUsage(scratch *ContextUsageScratch, v ContextSnapshotInput, buff
 		notices.BudgetUnknown = true
 	}
 	return finalize(rows, parts)
+}
+
+func makeTrackBuffer(dst []TrackItem, size int) []TrackItem {
+	if cap(dst) < size {
+		return make([]TrackItem, 0, size)
+	}
+	return dst[:0]
 }
 
 // AppendContextBudgetRows appends free and optional reserve rows onto dst.
@@ -536,7 +536,6 @@ type CapacityBudgetRow struct {
 type CapacityScratch struct {
 	IDCounts map[string]int
 	CatRows  []CapacityCategoryRow
-	CatItems []TrackItem
 	Items    []TrackItem
 }
 
@@ -559,28 +558,20 @@ type CapacityLabels struct {
 
 // PlanContextCapacity projects the track items and detail rows for the context
 // capacity popover, reusing scratch slices and maps when provided.
+// Returned slices are borrowed until scratch is reused.
 func PlanContextCapacity(scratch *CapacityScratch, v ContextSnapshotInput, buffer *Amount, ratio float64, known bool, labels CapacityLabels) CapacityPlan {
 	var counts map[string]int
 	var catRows []CapacityCategoryRow
-	var catItems []TrackItem
 	var items []TrackItem
 	if scratch != nil {
 		counts = scratch.IDCounts
 		catRows = scratch.CatRows[:0]
-		catItems = scratch.CatItems[:0]
 		items = scratch.Items[:0]
 	}
 	counts = CountCategoryIDs(counts, v.Categories)
 	if cap(catRows) < len(v.Categories) {
 		catRows = make([]CapacityCategoryRow, 0, len(v.Categories))
 	}
-	if cap(catItems) < len(v.Categories) {
-		catItems = make([]TrackItem, 0, len(v.Categories))
-	}
-	if cap(items) < len(v.Categories)+2 {
-		items = make([]TrackItem, 0, len(v.Categories)+2)
-	}
-
 	catsValid := len(v.Categories) > 0 && v.CategoriesComparable
 	catSum := 0.0
 	for i := range v.Categories {
@@ -605,48 +596,40 @@ func PlanContextCapacity(scratch *CapacityScratch, v ContextSnapshotInput, buffe
 			catsValid = false
 		} else {
 			catSum += cat.Value.Amount
-			catItems = append(catItems, TrackItem{
-				Key:         key,
-				Label:       cat.Name,
-				Value:       cat.Value.Amount,
-				AmountLabel: amt,
-				ColorSlot:   i,
-				SourceIndex: i,
-			})
 		}
 	}
 
 	denominator := 0.0
 	if known {
 		denominator = v.Window.Amount
-		if ratio > 1 {
-			items = append(items, TrackItem{
-				Key:         ItemKey{Kind: ItemUsed},
-				Label:       labels.Used,
-				Value:       v.Window.Amount,
-				AmountLabel: FormatContextCapacityAmount(v.Used),
-				ColorSlot:   -1,
-				SourceIndex: -1,
-			})
-		} else {
-			useCatTrack := false
-			if catsValid && IsFinite(catSum) && catSum <= v.Window.Amount*(1+RelativeTolerance) {
-				if v.CategoriesEstimated {
-					useCatTrack = true
-				} else if UsageMatches(catSum, v.Used.Amount) {
-					useCatTrack = true
-				}
+		useCatTrack := ratio <= 1 && catsValid && IsFinite(catSum) &&
+			catSum <= v.Window.Amount*(1+RelativeTolerance) &&
+			(v.CategoriesEstimated || UsageMatches(catSum, v.Used.Amount))
+		if useCatTrack {
+			items = makeTrackBuffer(items, len(catRows)+2)
+			for i, row := range catRows {
+				catRows[i].TrackIndex = i
+				cat := v.Categories[i]
+				items = append(items, TrackItem{
+					Key:         row.Key,
+					Label:       cat.Name,
+					Value:       cat.Value.Amount,
+					AmountLabel: row.Amount,
+					ColorSlot:   i,
+					SourceIndex: i,
+				})
 			}
-			if useCatTrack {
-				for i := range catItems {
-					catRows[i].TrackIndex = len(items)
-					items = append(items, catItems[i])
+		} else {
+			items = makeTrackBuffer(items, 3)
+			if ratio > 1 || v.Used.Amount > 0 {
+				value := v.Used.Amount
+				if ratio > 1 {
+					value = v.Window.Amount
 				}
-			} else if v.Used.Amount > 0 {
 				items = append(items, TrackItem{
 					Key:         ItemKey{Kind: ItemUsed},
 					Label:       labels.Used,
-					Value:       v.Used.Amount,
+					Value:       value,
 					AmountLabel: FormatContextCapacityAmount(v.Used),
 					ColorSlot:   -1,
 					SourceIndex: -1,
@@ -723,8 +706,9 @@ func PlanContextCapacity(scratch *CapacityScratch, v ContextSnapshotInput, buffe
 
 	if scratch != nil {
 		scratch.IDCounts = counts
+		clearTail(scratch.CatRows, len(catRows))
+		clearTail(scratch.Items, len(items))
 		scratch.CatRows = catRows
-		scratch.CatItems = catItems
 		scratch.Items = items
 	}
 
@@ -767,6 +751,9 @@ func PlanContextCapacityTrack(used, window Amount, hasComparableCategories bool)
 	ratio, known := ContextPercentRatio(used, window)
 	total := window.Amount
 	unknown := !window.Known || !IsFinite(total) || total <= 0
+	if unknown {
+		total = 0
+	}
 	if !known && !hasComparableCategories {
 		unknown = true
 	}
