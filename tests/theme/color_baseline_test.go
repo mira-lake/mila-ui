@@ -61,20 +61,20 @@ func TestTokenColorBaseline(t *testing.T) {
 	// cataloged color roles plus elevation shadow specs and accent seed).
 	want := map[palette][2]string{
 		{theme.AppearanceLight, theme.PresetMoon}: {
-			"05a95fd1ab50cd779e2b92a2bb575b1a0c02c9590c9654db02fbfbf8322ce6d3",
-			"7f7acb80ecc4da9db57c08a7c4d190a3e2751bb02126d473be0c28249e4a33d9",
+			"e310ef2c7b11c1852c619807fe525c51a98f1b048b968295d23ca58f28dd9884",
+			"355c74582bb9c743e73655a6e37c6cf6ae77dce8ab8dda9415752d31af9d7d6e",
 		},
 		{theme.AppearanceLight, theme.PresetPaperSlate}: {
-			"eff8b708b46eb2d0d5aea8e08e9d716206427be191d24dc145043d31962f42fd",
-			"a963fa7f0149d9c2c6d21be32cabeff891e0be373536d912d7632ca7389669f5",
+			"fde872038114ac760dc81e5c8834672a5a8456893fdcf95accb64203da5fe0c9",
+			"fcf537a4045570da2ac91fd1ce246efedb219431fc743565d2a2fece9c19a2c7",
 		},
 		{theme.AppearanceLight, theme.PresetMistSlate}: {
 			"01a038dfa190cbbb2f4ae099c6694f0746dfc207f5fe8987c9b5c7959e4b1e10",
 			"f0c76052c46e5d2380b73ac2d5375298ef2d69130618881cadc0ebadb25f5683",
 		},
 		{theme.AppearanceLight, theme.PresetPaperInk}: {
-			"584d356b39effd80fc0f654ad2db2ebe42328831943dd4fdfbe75e3d27fbe99b",
-			"d8ce312b3e79e9b683d781dcbbf8837616e401448b94619ca5fad71ffb542a12",
+			"d93d439048981c6c5440968eba0f273ce8f14185af1749db32bdc9dab06f404a",
+			"238245374df6e57fbd72f8262ce75e939da1ada07eb1a4519574a0f00556857b",
 		},
 		{theme.AppearanceDark, theme.PresetMoon}: {
 			"1e13996769d66bdc3f168cee0ac2827cb345391857b85b6d79e676a181ad0d0b",
@@ -101,20 +101,20 @@ func TestTokenColorBaseline(t *testing.T) {
 	// specs, guaranteeing zero value drift across every pre-existing role.
 	wantCore := map[palette][2]string{
 		{theme.AppearanceLight, theme.PresetMoon}: {
-			"88470d784ab1e15f3b7834fb7e5a851aa4663b546620098619a1ea34ae4da487",
-			"4799b3ef8e2fff4c78b0bc333d9b099fb3961f82a81c26576724ee4dba4b3cb8",
+			"e76cdfe5679ff363e7be43653cd4cdc3c6a1d78d812bd3a41d9215c40f614120",
+			"1689dbfcda1cc894697ca7d8a682227384826667d480989c69c0ea63156084bf",
 		},
 		{theme.AppearanceLight, theme.PresetPaperSlate}: {
-			"148cb1441ace4c783ca3f7effb13f024c6295484337a7212e15985ebc715f3e7",
-			"e8eeb6db5ca554f5439cad1aa0d5ee0a5403278ea532257bc63130aeafa4c688",
+			"b6c550abd304600bfcb41fb1bed2fc02c811dbb767a1ec6f3de7a20421b45c7e",
+			"8d7c81d99afdf08ac1cde193ef28845920d277fdc3e225d952d6444cc990dc72",
 		},
 		{theme.AppearanceLight, theme.PresetMistSlate}: {
 			"48d5ee322d46d7ddc11e2a28adf2ed8f8360a63c224bc2284e42af0107ebc376",
 			"6b50ab73e7c691f31fb61785e05b87c0a3e85404a563be9ee64ef786c8921632",
 		},
 		{theme.AppearanceLight, theme.PresetPaperInk}: {
-			"aa5a4ad3c1648f14157d8e7d0f5a01dd18e4fdfd66484985449610507b32cac4",
-			"ea13b6462aecd79bc332e6b82b7b72b24ee88bdd9d6d211da116cbe85af26ef0",
+			"8fc192e09cfb4fcdcb399c418ef933929d4f0efe9868f4631e7b2147028bcb39",
+			"014ef25121c56ce542419436d8bf7b2de19532e56b715572fed8afe9868ebb7c",
 		},
 		{theme.AppearanceDark, theme.PresetMoon}: {
 			"15bb99a1ac7a6f7d4529c40f40796c4e088b8f6c8a3d05ebb39ec07d1ecad02a",

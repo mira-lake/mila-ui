@@ -149,3 +149,72 @@ func TestLineChartSettledCurveAllocationBudget(t *testing.T) {
 		t.Fatalf("settled smooth path allocates each repaint: linear=%g smooth=%g", linear, smooth)
 	}
 }
+
+func BenchmarkAreaChartAnimatingCurves(b *testing.B) {
+	for _, tc := range []struct {
+		name  string
+		curve native.Curve
+	}{
+		{"Linear", native.CurveLinear},
+		{"Monotone", native.CurveMonotone},
+		{"Step", native.CurveStep},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			data := areaPathData(4096)
+			var s chart.AreaChartState
+			if err := s.Replace(data); err != nil {
+				b.Fatal(err)
+			}
+			tt := newPlotTester(b, func() {
+				chart.AreaChart(&s, chart.AreaChartOptions{
+					Mode: chart.AreaOverlay,
+					LineChartOptions: chart.LineChartOptions{
+						Height:     180,
+						HideLegend: true,
+						Curve:      tc.curve,
+						Range:      staticRange(&chart.LineChartRange{Min: 0, Max: 100}),
+					},
+				})
+			}, 640, 260)
+			tt.Advance(time.Second)
+			b.ReportAllocs()
+			for b.Loop() {
+				data.Series[0].Values[4095] = 100 - data.Series[0].Values[4095]
+				if err := s.Replace(data); err != nil {
+					b.Fatal(err)
+				}
+				tt.Advance(16 * time.Millisecond)
+			}
+		})
+	}
+}
+
+func BenchmarkLineChartHoverScrub(b *testing.B) {
+	for _, n := range []int{36, 4096} {
+		b.Run(fmt.Sprint(n), func(b *testing.B) {
+			data := areaPathData(n)
+			for k := range data.Series {
+				data.Series[k].Label = fmt.Sprintf("Series %d", k)
+			}
+			var s chart.LineChartState
+			if err := s.Replace(data); err != nil {
+				b.Fatal(err)
+			}
+			tt := newReducedPlotTester(b, func() {
+				chart.LineChart(&s, chart.LineChartOptions{
+					Height:     180,
+					HideLegend: true,
+					Range:      staticRange(&chart.LineChartRange{Min: 0, Max: 100}),
+				})
+			}, 640, 260)
+			tt.Frame()
+			step := 0
+			b.ReportAllocs()
+			for b.Loop() {
+				s.Inspect(data.Points[step%n].ID)
+				step++
+				tt.Frame()
+			}
+		})
+	}
+}

@@ -129,17 +129,29 @@ func TestMarkerLayoutsKeepSourceWidthAndCopy(t *testing.T) {
 }
 
 func TestChangedSourceKeepsQuoteExpansionAndCommentEditing(t *testing.T) {
-	d1 := document(t, "v1")
+	const longFirst = "Start by documenting every rollout milestone, compatibility constraint, and rollback verification step so downstream teams can review the original wording."
+	const longSecond = "Keep the existing workflow intact while publishing clear release guidance across every team channel."
+	d1, err := annotation.NewDocument("document", "v1", []annotation.Paragraph{
+		{ID: "first", Spans: []ui.Span{{Text: longFirst}}},
+		{ID: "second", Spans: []ui.Span{{Text: longSecond}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	d2 := document(t, "v2")
 	docSig := ui.NewSignal(d1)
 	var st annotation.State
 	st.Reset(d1)
-	_, _ = st.Add(annotation.Range{Start: annotation.Position{Paragraph: "first", Offset: 0}, End: annotation.Position{Paragraph: "second", Offset: 14}}, "Still useful")
+	_, _ = st.Add(annotation.Range{
+		Start: annotation.Position{Paragraph: "first", Offset: 0},
+		End:   annotation.Position{Paragraph: "second", Offset: len([]rune(longSecond))},
+	}, "Still useful")
 	tt := testkit.New(t, func() {
 		annotation.Review(&st, docSig.Get, annotation.ReviewOptions{})
 	}, testkit.WithSize(390, 900), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	docSig.Set(d2)
+	tt.Frame()
 	tt.Frame()
 	if _, ok := tt.Find("Locate source for annotation 1"); ok {
 		t.Fatal("stale quote still exposed a source-location action")

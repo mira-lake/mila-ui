@@ -484,9 +484,9 @@ func buildSelectionTokens(t *ui.Theme, mode AppearanceMode, highContrast bool, s
 		selText = text.Primary
 		selTrack = primaryFill
 	default:
-		selRow = primaryFill.Alpha(.12)
-		selHover = primaryFill.Alpha(.19)
-		selPress = primaryFill.Alpha(.26)
+		selRow = primaryFill.Alpha(.21)
+		selHover = primaryFill.Alpha(.27)
+		selPress = primaryFill.Alpha(.33)
 		selBorder = adjustContrast(primaryFill, surface.Base, ContrastNonText+0.2, false)
 		if highContrast {
 			// The border also meets the selected face. Apply the same floor when

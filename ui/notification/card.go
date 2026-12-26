@@ -48,9 +48,10 @@ const (
 )
 
 func notificationCard(c *ui.Context, vp *viewportController, st *State, parts ui.ToastParts, clock *notificationClock, card mountedCard) ui.Element {
-	cardSeq, actionSpace := card.seq, card.actionSpace
+	cardSeq, actionSpace, holdSpace := card.seq, card.actionSpace, card.holdSpace
 	root := parts.Root
 	tokens := vp.tokens
+	vp.trackHold(card)
 
 	var lastTokenStamp uint64
 	hasPalette := false
@@ -118,9 +119,29 @@ func notificationCard(c *ui.Context, vp *viewportController, st *State, parts ui
 		vp.setCardHover(cardSeq, in)
 	})
 
+	nativeDismissed := false
+	dismissNative := func() bool {
+		if nativeDismissed {
+			return false
+		}
+		nativeDismissed = true
+		vp.unregisterCard(cardSeq)
+		parts.Dismiss()
+		return true
+	}
+
 	if clock != nil {
 		root.Label(func() string {
 			return clock.noticeSig.Get().Title
+		})
+	} else {
+		root.OnKey(func(k ui.KeyEvent) bool {
+			if k.Key == ui.KeyEscape && k.Mods == 0 {
+				vp.markKeyboardClose()
+				dismissNative()
+				return true
+			}
+			return false
 		})
 	}
 
@@ -133,6 +154,7 @@ func notificationCard(c *ui.Context, vp *viewportController, st *State, parts ui
 	root.Style(s.Dynamic(func() s.Attr {
 		tok := tokens.Get()
 		face := readFace()
+		vp.setCardHasExit(cardSeq, !face.reduced)
 		tokenStamp := paintutil.TokenStamp(tok)
 		interpolateMaterial := true
 		if !hasPalette {
@@ -196,7 +218,7 @@ func notificationCard(c *ui.Context, vp *viewportController, st *State, parts ui
 
 			var animAttr s.Attr
 			if !face.reduced {
-				reflow := !vp.movingAction()
+				reflow := !vp.movingLayout()
 				animAttr = s.Of(
 					ui.Animate(&ui.Transition{
 						Position:     reflow,
@@ -231,9 +253,10 @@ func notificationCard(c *ui.Context, vp *viewportController, st *State, parts ui
 		}
 		var animAttr s.Attr
 		if !face.reduced {
+			reflow := !vp.movingLayout()
 			animAttr = s.Of(
 				ui.Animate(&ui.Transition{
-					Position:     true,
+					Position:     reflow,
 					Pose:         true,
 					Opacity:      true,
 					Animation:    ui.Animation{Duration: theme.DurationNormal, Ease: overlay.EnterEase},
@@ -257,7 +280,7 @@ func notificationCard(c *ui.Context, vp *viewportController, st *State, parts ui
 			}
 		}
 		return padding
-	}))
+	}), holdMarginAttr(vp, cardSeq, holdSpace))
 
 	const closeSize, closeGap = float32(24), float32(8)
 
@@ -403,6 +426,12 @@ func notificationCard(c *ui.Context, vp *viewportController, st *State, parts ui
 						}
 					})
 					b.Hidden(func() bool { return !showAction() })
+				} else {
+					b.OnClick(func() {
+						if dismissNative() && parts.OnAction != nil {
+							parts.OnAction()
+						}
+					})
 				}
 				button.StyleButton(b, button.Style{
 					Size: button.Small,
@@ -442,6 +471,11 @@ func notificationCard(c *ui.Context, vp *viewportController, st *State, parts ui
 		})
 
 		cb := parts.CloseButton()
+		if clock == nil {
+			cb.OnClick(func() {
+				dismissNative()
+			})
+		}
 		button.StyleButton(cb, button.Style{
 			Variant:  button.Quiet,
 			Size:     button.Small,
@@ -550,6 +584,25 @@ func notificationCard(c *ui.Context, vp *viewportController, st *State, parts ui
 	}
 
 	return root
+}
+
+func holdMarginAttr(vp *viewportController, cardSeq uint64, holdSpace *ui.Animated) s.Attr {
+	if holdSpace == nil {
+		return s.Attr{}
+	}
+	readMargin := func() float32 {
+		if vp.stack == StackCollapsible && !vp.expanded.Get() {
+			depth, _ := vp.cardDepthAndCount(cardSeq)
+			if depth > 0 {
+				return 0
+			}
+		}
+		return max(0, holdSpace.Get())
+	}
+	if vp.placement == BottomEnd {
+		return s.MarginBottom(readMargin)
+	}
+	return s.MarginTop(readMargin)
 }
 
 func notificationSurfaceStyle(tok theme.Tokens, face cardFace) s.Attr {
