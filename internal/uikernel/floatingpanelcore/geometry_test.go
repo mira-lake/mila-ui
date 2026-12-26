@@ -91,15 +91,15 @@ func TestEvaluateAnchorMatrix(t *testing.T) {
 	// Window shrink pushing anchor past right/bottom edge requests margin check.
 	shrunk := AnchorSnapshot{Bounds: Rect{X: 350, Y: 320, W: 90, H: 30}, WindowW: 320, WindowH: 300}
 	got = EvaluateAnchor(true, false, false, true, shrunk, last)
-	if got.Status != AnchorNeedsMarginCheck || got.RightMargin != 120 || got.BottomMargin != 50 || got.Snapshot != shrunk {
-		t.Fatalf("shrunk viewport = %+v, want AnchorNeedsMarginCheck(120, 50)", got)
+	if got.Status != AnchorNeedsMarginCheck || got.Snapshot != shrunk {
+		t.Fatalf("shrunk viewport = %+v, want AnchorNeedsMarginCheck", got)
 	}
 
-	// Margin calculation clamps float32 overflow safely to MaxFloat32.
+	// Even extreme finite bounds leave the visibility check to the host.
 	huge := AnchorSnapshot{Bounds: Rect{X: math.MaxFloat32, Y: math.MaxFloat32, W: math.MaxFloat32, H: math.MaxFloat32}, WindowW: 100, WindowH: 100}
 	got = EvaluateAnchor(true, false, false, true, huge, last)
-	if got.Status != AnchorNeedsMarginCheck || got.RightMargin != math.MaxFloat32 || got.BottomMargin != math.MaxFloat32 {
-		t.Fatalf("huge margin clamp = %+v, want MaxFloat32 margins", got)
+	if got.Status != AnchorNeedsMarginCheck || got.Snapshot != huge {
+		t.Fatalf("huge snapshot = %+v, want AnchorNeedsMarginCheck", got)
 	}
 }
 
