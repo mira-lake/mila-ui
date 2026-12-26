@@ -800,7 +800,7 @@ func BenchmarkFlowExtent(b *testing.B) {
 func TestFindRenderedContent(t *testing.T) {
 	var st State
 	st.Native.CodeBlock = func(*nativemd.CodeBlockView) { ui.Text("diagram") }
-	src := ui.NewSignal("A <picture><source srcset=\"private\"><img src=\"hidden\" alt=\"B&amp;C\"></picture> D\n\nE <!-- comment --> F\n\n~~~\nhidden\n~~~")
+	src := ui.NewSignal("A <picture><source srcset=\"private\"><img src=\"hidden\" hidden alt=\"B&amp;C\"></picture> D\n\nE <!-- comment --> F\n\n~~~\nhidden\n~~~")
 	tt := ui.NewTester(func() { Reader(&st, src, MarkdownReaderOptions{Find: true, Height: 200}) }, 500, 350)
 	defer tt.Close()
 	tt.Frame()
@@ -874,4 +874,53 @@ func BenchmarkRailSelection(b *testing.B) {
 func guardInlineDepth(source string) string {
 	var st State
 	return st.guardDepth(source)
+}
+
+func TestGuardLiteralBracketsKeepEmphasis(t *testing.T) {
+	for _, batch := range []string{
+		"[ " + strings.Repeat("*a ", 64) + "] ",
+		"[ " + strings.Repeat("*a ", 32) + "[] ] ",
+		strings.Repeat("*a ", 64) + "[] ",
+	} {
+		src := strings.Repeat(batch, 5) + "middle " + strings.Repeat(" a*", 320)
+		in := parser.Parse(guardInlineDepth(src)).Inlines(1)
+		if depth := maxInlineDepth(in); depth > maxInlineNestingDepth || depth < 32 {
+			t.Errorf("batch %q: depth %d", batch, depth)
+		}
+	}
+}
+
+func TestGuardPreservesInlineAtoms(t *testing.T) {
+	many := strings.Repeat("[", 80)
+	for _, atom := range []string{
+		`<span title="` + many + `">x</span>`,
+		`<span hidden data-x='a>b` + many + `'>x</span>`,
+		`<https://example.org/` + many + `>`,
+		`<` + strings.Repeat("*a", 85) + `@example.org>`,
+		`<?x ` + many + `?>`,
+		`<![CDATA[` + many + `]]>`,
+		`\(` + many + `\)`,
+		`\[` + many + `\]`,
+		"$$" + many + "$$",
+		"$x" + many + "$",
+	} {
+		var st State
+		st.Native.Extensions = parser.Default | parser.ExtDollarMath
+		src := "before " + atom + " after"
+		if got := st.guardDepth(src); got != src {
+			t.Errorf("changed inline atom %q to %q", atom, got)
+		}
+	}
+	open := strings.Repeat("*a ", 80) + "middle" + strings.Repeat(" a*", 80)
+	for _, src := range []string{
+		"before <span " + open + ">",
+		"before <span title=\"" + open,
+		`before <span:title="` + open + `">`,
+		"before $$" + open,
+		"before $" + open + "$",
+	} {
+		if depth := maxInlineDepth(parser.Parse(guardInlineDepth(src)).Inlines(1)); depth > maxInlineNestingDepth {
+			t.Errorf("missed emphasis in %q: depth %d", src, depth)
+		}
+	}
 }

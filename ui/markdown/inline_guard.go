@@ -52,17 +52,19 @@ func (st *State) guardDepth(source string) string {
 		scanFrom, contentEnd := b.Start, b.End
 		stack = stack[:0]
 		depth := 0
-		commentEndMissing := false
+		var atoms inlineAtoms
 		scannedBackticks := false
 		for i := scanFrom; i < contentEnd; {
 			c := source[i]
 			switch c {
-			case '\\':
-				if i+1 < contentEnd {
+			case '\\', '$':
+				if n := atoms.math(source[i:contentEnd], doc.Extensions()); n > 0 {
+					i += n
+				} else if c == '\\' && i+1 < contentEnd {
 					i += 2
-					continue
+				} else {
+					i++
 				}
-				i++
 			case '`':
 				runStart := i
 				for i < contentEnd && source[i] == '`' {
@@ -73,14 +75,7 @@ func (st *State) guardDepth(source string) string {
 					i = closePos
 				}
 			case '<':
-				if !commentEndMissing && strings.HasPrefix(source[i:contentEnd], "<!--") {
-					if j := strings.Index(source[i+4:contentEnd], "-->"); j >= 0 {
-						i += 7 + j
-						continue
-					}
-					commentEndMissing = true
-				}
-				i++
+				i += max(1, atoms.angle(source[i:contentEnd]))
 			case '[':
 				if depth >= maxInlineNestingDepth {
 					escapeAt(i)
@@ -92,10 +87,10 @@ func (st *State) guardDepth(source string) string {
 			case ']':
 				for j := len(stack) - 1; j >= 0; j-- {
 					if stack[j].ch == '[' {
-						for k := j; k < len(stack); k++ {
-							depth -= (stack[k].n + 1) / 2
-						}
-						stack = stack[:j]
+						// A literal closing bracket does not finish any emphasis
+						// inside it. Only the inline parser can resolve references.
+						stack = append(stack[:j], stack[j+1:]...)
+						depth--
 						break
 					}
 				}
@@ -211,6 +206,6 @@ func findLineBackticks(source string, from, end, runLen int, backticks *[maxGuar
 	return 0
 }
 
-func isASCIIAlnum(b byte) bool {
-	return (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9')
-}
+func asciiDigit(c byte) bool   { return c >= '0' && c <= '9' }
+func asciiLetter(c byte) bool  { return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' }
+func isASCIIAlnum(c byte) bool { return asciiLetter(c) || asciiDigit(c) }

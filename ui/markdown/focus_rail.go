@@ -66,6 +66,7 @@ type focusBlockMarker struct {
 	order    int
 	start    int
 	hasStart bool
+	top      float32
 	el       ui.Element
 }
 
@@ -364,10 +365,11 @@ func (f *focusRailState) measure(root ui.Rect) bool {
 			continue
 		}
 		mb := m.el.Bounds()
-		if !isFiniteRect(mb) || mb.H <= 0 {
+		if !isFiniteRect(mb) {
 			continue
 		}
 		top := mb.Y - root.Y
+		m.top = top
 		bottom := top + mb.H
 		if !uimath.IsFinite(top) || !uimath.IsFinite(bottom) || bottom <= top {
 			continue

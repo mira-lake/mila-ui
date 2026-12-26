@@ -231,7 +231,8 @@ func (m *readerBodyMount) installBlockHook(viewOpts *nativemd.Options) {
 	gate, tracker, find := m.gate, m.tracker, m.find
 	readFocusRail := m.readFocusRail
 
-	needBlock := m.d.retained || o.TrackHeadings || o.Find || o.FocusRail
+	canTrackRail := m.d.retained || o.FocusRail
+	needBlock := canTrackRail || o.TrackHeadings || o.Find
 	if !needBlock {
 		return
 	}
@@ -280,7 +281,7 @@ func (m *readerBodyMount) installBlockHook(viewOpts *nativemd.Options) {
 		}
 		if o.TrackHeadings {
 			st.focusRail.registerMarkdownBlock(doc, i, scheduleRailSync)
-		} else if doc.Block(i).Parent == 0 {
+		} else if canTrackRail && doc.Block(i).Parent == 0 {
 			ui.Show(readFocusRail, func() {
 				if gate.alive {
 					st.focusRail.registerMarkdownBlock(doc, i, scheduleRailSync)

@@ -10,44 +10,11 @@ import (
 type inlineHTMLState struct{ open map[string]int }
 
 func imageAlt(tag string) string {
-	const ws = " \t\r\n"
-	for rest := tag; len(rest) > 0; {
-		i := strings.IndexAny(rest, ws)
-		if i < 0 {
-			break
-		}
-		rest = strings.TrimLeft(rest[i:], ws)
-		end := strings.IndexAny(rest, ws+"=/>")
-		if end <= 0 {
-			break
-		}
-		key := rest[:end]
-		tail := strings.TrimLeft(rest[end:], ws)
-		if !strings.HasPrefix(tail, "=") {
-			continue
-		}
-		rest = strings.TrimLeft(tail[1:], ws)
-		if rest == "" {
-			break
-		}
-		var value string
-		if q := rest[0]; q == '"' || q == '\'' {
-			value, rest, _ = strings.Cut(rest[1:], string(q))
-		} else {
-			end = strings.IndexAny(rest, ws+">")
-			if end < 0 {
-				break
-			}
-			value, rest = rest[:end], rest[end:]
-		}
-		if strings.EqualFold(key, "alt") {
-			if value != "" {
-				return html.UnescapeString(value)
-			}
-			break
-		}
+	_, alt := inlineTag(tag)
+	if alt == "" {
+		return "image"
 	}
-	return "image"
+	return html.UnescapeString(alt)
 }
 
 func (h *inlineHTMLState) apply(raw string) string {

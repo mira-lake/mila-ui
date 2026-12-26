@@ -504,3 +504,37 @@ func TestRailRangeSubscription(t *testing.T) {
 		t.Errorf("range subscription %g, rendered %g", top, x)
 	}
 }
+
+func TestStandaloneRailEqualHeightReorder(t *testing.T) {
+	var st markdownui.FocusRailState
+	order := ui.NewSignal([3]int{1, 0, 2})
+	shift := ui.NewSignal(float32(0))
+	h := testkit.New(t, func() {
+		markdownui.FocusRail(&st, markdownui.FocusRailOptions{Height: 120}, func(sc *markdownui.FocusRailScope) {
+			ui.For(func() []int { rows := order.Get(); return rows[:] }, func(i int) int { return i }, func(i int) {
+				if i == 0 {
+					ui.Box().Style(s.Height(40))
+					return
+				}
+				sc.Track(i, func() {
+					ui.Box().Style(s.Height(40))
+				}).Style(s.Dynamic(func() s.Attr { return s.Translate(0, shift.Get()) }))
+			})
+		})
+	}, testkit.WithSize(420, 240), testkit.WithReduceMotion(true))
+	check := func(top float32) {
+		t.Helper()
+		h.SettleFrames(3)
+		if b, ok := st.ActiveBlock(); !ok || b.Top != top || b.Bottom != top+40 || b.Index != 0 {
+			t.Errorf("active block %+v, want [%.1f, %.1f]", b, top, top+40)
+		}
+		if y, height, ok := st.Range(); !ok || y != top || height != 40 || h.FrameRequested() {
+			t.Errorf("rail at %g height %g, want %g height 40 and no extra frame", y, height, top)
+		}
+	}
+	check(0)
+	order.Set([3]int{0, 2, 1})
+	check(40)
+	shift.Set(-12)
+	check(28)
+}

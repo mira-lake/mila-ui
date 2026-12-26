@@ -2,6 +2,7 @@ package markdown
 
 import (
 	"math"
+	"sort"
 	"strconv"
 
 	s "github.com/egoist/mygo/style"
@@ -182,6 +183,26 @@ func (sc *FocusRailScope) Track(key any, content func()) ui.Element {
 	return box
 }
 
+// Keyed rows can move without resizing or repainting their own children.
+// Compare only the viewport and its neighbors when the standalone body paints.
+func (f *focusRailState) tracksMoved(root ui.Rect, y, height float32) bool {
+	if !f.tracking || f.markersDirty {
+		return false
+	}
+	rows := f.sortedMarkers
+	start := sort.Search(len(rows), func(i int) bool { return rows[i].top >= y })
+	for _, m := range rows[max(0, start-1):] {
+		if math.Abs(float64(m.el.Bounds().Y-root.Y-m.top)) > 0.01 {
+			f.markersDirty = true
+			return true
+		}
+		if m.top >= y+height {
+			break
+		}
+	}
+	return false
+}
+
 // FocusRail renders a container with an optional leading margin rail that
 // smoothly glides and resizes to frame the active tracked block while skipping
 // untracked rows. Passing a nil state uses an element-local fallback state.
@@ -310,7 +331,8 @@ func FocusRail(state *FocusRailState, o FocusRailOptions, content func(sc *Focus
 			}
 			r := bodyEl.Bounds()
 			sy, my, vh := normalizeRailScroll(scroll, viewportEl, height)
-			if !hasSnap || r != lastRoot || sy != lastScrollY || my != lastMaxY || math.Abs(float64(vh-lastVpH)) > 0.5 || st.rail.geometryDirty {
+			moved := st.rail.tracksMoved(r, sy, vh)
+			if moved || !hasSnap || r != lastRoot || sy != lastScrollY || my != lastMaxY || math.Abs(float64(vh-lastVpH)) > 0.5 || st.rail.geometryDirty {
 				scheduleSync()
 			}
 		})
