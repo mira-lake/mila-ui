@@ -353,10 +353,17 @@ func TestMenuOffscreenHold(t *testing.T) {
 		menu.ActionMenu(st, menu.ActionMenuOptions{MaxHeight: 100, TriggerLabel: prop.Str("Actions"), ObjectID: prop.Str("abc"), Actions: func() []menu.ActionItem { return list }}, ui.Element{})
 	}, testkit.WithSize(500, 360))
 	h.MustClick("Actions")
-	h.MustFocus("Command 24")
 	tt := h.Tester
-	if !menuAccess(t, tt, ui.RoleMenuItem, "Command 24").Offscreen {
-		t.Skip("focus revealed item")
+	const label = "Command 24"
+	if !menuAccess(t, tt, ui.RoleMenuItem, label).Offscreen {
+		t.Fatal("last action is already visible")
+	}
+	// Tester.Focus sets keyboard focus directly without requesting a reveal.
+	if err := tt.Focus(label); err != nil {
+		t.Fatal(err)
+	}
+	if row := menuAccess(t, tt, ui.RoleMenuItem, label); !row.Focused || !row.Offscreen {
+		t.Fatalf("expected keyboard focus outside the viewport: %+v", row)
 	}
 	tt.KeyPress(0, ui.KeySpace)
 	tt.Advance(time.Second)

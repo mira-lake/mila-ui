@@ -108,3 +108,30 @@ func BenchmarkMenuUpdates(b *testing.B) {
 		})
 	}
 }
+
+func BenchmarkActionMenuMeasurement(b *testing.B) {
+	list := placementActions(12)
+	for i := range list {
+		list[i].Command = fmt.Sprintf("/command-%d", i)
+		list[i].Reason = "This command requires confirmation before it can be applied."
+		list[i].Shortcut = &menu.MenuShortcut{Hint: "Ctrl+K"}
+	}
+	rev := ui.NewSignal(false)
+	st := menu.NewActionMenuState()
+	h := testkit.New(b, func() {
+		menu.ActionMenu(st, menu.ActionMenuOptions{
+			ObjectID: prop.Str("target"), TriggerLabel: prop.Str("Actions"),
+			Actions: func() []menu.ActionItem {
+				rev.Get()
+				return list
+			},
+		}, ui.Element{})
+	}, testkit.WithSize(900, 640), testkit.WithReduceMotion(true))
+	h.MustClick("Actions")
+	h.Frame()
+	b.ReportAllocs()
+	for b.Loop() {
+		rev.Set(!rev.Peek())
+		h.Frame()
+	}
+}

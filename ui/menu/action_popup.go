@@ -16,6 +16,7 @@ import (
 
 // The presentation readers are shared by both entry points for the row's lifetime.
 type actionPopup struct {
+	measure                             menuMeasure
 	session                             *actionSession
 	estimate                            ui.Reader[float32]
 	label                               prop.Text
@@ -37,6 +38,7 @@ func newActionPopup(session *actionSession, o ActionMenuOptions) *actionPopup {
 		}
 	}
 	p := &actionPopup{
+		measure:     menuMeasure{ctx: c},
 		session:     session,
 		label:       localized(o.TriggerLabel, "menuMoreActions"),
 		title:       func() string { return prop.ReadText(o.Title) },
@@ -66,7 +68,7 @@ func newActionPopup(session *actionSession, o ActionMenuOptions) *actionPopup {
 		if sum.ReasonCount == 0 {
 			return height
 		}
-		return height + p.reasonWrapHeight(c, tokens.Get(), viewport.Get().Width, list, sum)
+		return height + p.reasonWrapHeight(tokens.Get(), viewport.Get().Width, list, sum)
 	})
 	return p
 }
@@ -107,10 +109,9 @@ func (size *actionLevelLayout) width(viewportWidth float32, root bool) float32 {
 
 // The base estimate includes one line per reason. Count extra lines at
 // the width left after the leading slot and trailing controls.
-func (p *actionPopup) reasonWrapHeight(c *ui.Context, tok *theme.Tokens, viewportWidth float32, list []ActionItem, sum menucore.ActionSummary) float32 {
-	measure := &menuMeasure{ctx: c}
+func (p *actionPopup) reasonWrapHeight(tok *theme.Tokens, viewportWidth float32, list []ActionItem, sum menucore.ActionSummary) float32 {
 	size := actionLevelLayout{summary: sum}
-	size.prefixWidth, size.commandWidth = objectMenuCommandLayout(measure, tok, list, sum.LeadingSlot, p.trailing)
+	size.prefixWidth, size.commandWidth = objectMenuCommandLayout(&p.measure, tok, list, sum.LeadingSlot, p.trailing)
 	width := size.width(viewportWidth, true)
 	caption := s.Of(s.Font(tok.Typography.UIFont), s.FontSize(tok.Typography.Caption), s.FontWeight(s.Regular), s.LineHeight(1.5))
 	var extra float32
@@ -121,7 +122,7 @@ func (p *actionPopup) reasonWrapHeight(c *ui.Context, tok *theme.Tokens, viewpor
 		}
 		var hint float32
 		if a.Shortcut != nil {
-			hint = measureTextIn(measure, a.Shortcut.Hint, tok.Typography.UIFont, tok.Typography.Caption, s.Regular, "")
+			hint = measureTextIn(&p.measure, a.Shortcut.Hint, tok.Typography.UIFont, tok.Typography.Caption, s.Regular, "")
 		}
 		occupied := menucore.CommandRowWidth(menucore.RowWidthInput{
 			LeadingSlot:       sum.LeadingSlot,
@@ -131,7 +132,7 @@ func (p *actionPopup) reasonWrapHeight(c *ui.Context, tok *theme.Tokens, viewpor
 			HasTrailingIcon:   a.TrailingIcon != nil,
 			TrailingMode:      toCoreTrailingMode(p.trailing),
 		})
-		layout := c.ShapeText(a.Reason, caption, max(1, width-occupied))
+		layout := p.measure.ctx.ShapeText(a.Reason, caption, max(1, width-occupied))
 		if lines := len(layout.Lines); lines > 1 {
 			extra += layout.Height * float32(lines-1) / float32(lines)
 		}
@@ -158,11 +159,10 @@ func (o *actionOpening) panel(m *ui.MenuParts, panel ui.Element, actions func() 
 		subDir = o.dir
 	}
 	clampDX := attachSideClamp(c, panel, 12, m.Trigger, subDir, 4)
-	measure := &menuMeasure{ctx: c}
 	layout := ui.NewMemoFunc(func() *actionLevelLayout {
 		list := actions()
 		sum := summarizeActionList(list)
-		pw, cw := objectMenuCommandLayout(measure, tokens.Get(), list, sum.LeadingSlot, p.trailing)
+		pw, cw := objectMenuCommandLayout(&p.measure, tokens.Get(), list, sum.LeadingSlot, p.trailing)
 		return &actionLevelLayout{summary: sum, prefixWidth: pw, commandWidth: cw}
 	}, func(a, b *actionLevelLayout) bool {
 		return *a == *b

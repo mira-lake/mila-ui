@@ -31,7 +31,7 @@ func (sl rowSlot) String() string {
 	}
 	return keyutil.HashKey(prefix, sl.key.ID, strconv.Itoa(sl.key.Occurrence),
 		sl.objectID, strconv.Itoa(sl.section), strconv.Itoa(int(sl.kind)),
-		strconv.FormatBool(sl.hold), strconv.FormatBool(sl.keepOpen))
+		strconv.FormatBool(sl.hold), strconv.FormatBool(sl.keepOpen), strconv.FormatUint(sl.shortcut, 10))
 }
 
 type menuRows[T any] struct {
