@@ -18,6 +18,8 @@ const maxFindResults = 100000
 
 type findMatcher struct {
 	caseSens bool
+	whole    bool
+	extra    string
 	re       *regexp.Regexp
 	literal  string
 	fallback []int
@@ -71,20 +73,20 @@ func findWordRune(r rune, extra string) bool {
 	return r == '_' || unicode.IsLetter(r) || unicode.IsDigit(r) || strings.ContainsRune(extra, r)
 }
 
-func (m *findMatcher) countLine(s *editor.Snapshot, line int, whole bool, extra string, limit int) int {
-	start, end := s.LineStart(line), s.LineEnd(line)
-	count := 0
+// scan counts up to limit kept matches. For a regular expression it
+// also returns the start of the requested match when that rank is reached.
+func (m *findMatcher) scan(s *editor.Snapshot, start, end, limit int) (count, offset int) {
 	keep := func(a, b int) bool {
-		if whole {
+		if m.whole {
 			if a > start {
 				r, _ := utf8.DecodeLastRuneInString(s.Slice(max(start, a-utf8.UTFMax), a))
-				if findWordRune(r, extra) {
+				if findWordRune(r, m.extra) {
 					return true
 				}
 			}
 			if b < end {
 				r, _ := utf8.DecodeRuneInString(s.Slice(b, min(end, b+utf8.UTFMax)))
-				if findWordRune(r, extra) {
+				if findWordRune(r, m.extra) {
 					return true
 				}
 			}
@@ -95,13 +97,13 @@ func (m *findMatcher) countLine(s *editor.Snapshot, line int, whole bool, extra 
 	if m.re != nil {
 		for _, loc := range m.re.FindAllStringIndex(s.Slice(start, end), maxFindResults) {
 			if loc[0] != loc[1] && !keep(start+loc[0], start+loc[1]) {
-				break
+				return count, start + loc[0]
 			}
 		}
-		return count
+		return count, 0
 	}
 	if end-start < len(m.literal) {
-		return 0
+		return 0, 0
 	}
 	at, n := start, 0
 	s.Chunks(start, end, func(chunk string) bool {
@@ -118,7 +120,7 @@ func (m *findMatcher) countLine(s *editor.Snapshot, line int, whole bool, extra 
 		at += len(chunk)
 		return true
 	})
-	return count
+	return count, 0
 }
 
 // The native search reveals a match on selection, but a taller toolbar
@@ -185,23 +187,39 @@ func (v *viewer) rowBand(side editor.DiffSide, line int) (float64, float64) {
 	return y, y + float64(v.panelLineHeight())
 }
 
+// shownEnd returns the next fold boundary. A run of hidden lines
+// shares one row top even after a separator has partly expanded.
+func (v *viewer) shownEnd(side editor.DiffSide, i, count int, y float64) int {
+	if v.d.ExpandUnchanged {
+		return count
+	}
+	for i < count {
+		next := v.d.LineTop(side, i+1)
+		if next == y {
+			break
+		}
+		y = next
+		i++
+	}
+	return i
+}
+
 // Matches counts the old side first, but exposes no peer selection.
-// Limit the possible rows by that rank within the previously visible
-// lines. Keep them together when unseen matches leave the rank ambiguous.
-// Walk only the viewport, skipping folded runs even in very large files.
+// For literals keep the possible rows in the original viewport together.
+// Regular expressions require the complete unfolded runs in search order.
 func (v *viewer) visibleFindBand(f *editor.FindBar, query string, total, current int, start, end float64) (float64, float64) {
 	var matcher findMatcher
 	if !matcher.prepare(query, f.Regexp().Peek(), f.CaseSensitive().Peek()) {
 		return 0, 0
 	}
-	wholeWord := f.WholeWord().Peek()
+	matcher.whole = f.WholeWord().Peek()
 	d := v.d
 	type row struct {
 		top, bottom float64
 		first, last int
 	}
 	var rows []row
-	var seen int
+	seen := 0
 	for side, buf := range []*editor.Buffer{d.Old, d.New} {
 		side := editor.DiffSide(side)
 		// Only the new side is restricted to the native selection. Its
@@ -210,37 +228,51 @@ func (v *viewer) visibleFindBand(f *editor.FindBar, query string, total, current
 			break
 		}
 		snapshot := buf.Snapshot()
-		extra := ""
+		matcher.extra = ""
 		if lang := buf.Language(); lang != nil {
-			extra = lang.WordChars
+			matcher.extra = lang.WordChars
 		}
 		count := snapshot.LineCount()
-		i := sort.Search(count, func(i int) bool { return d.LineTop(side, i) >= start })
-		for i < count && seen < total {
+		i, limit := 0, min(current+1, seen+maxFindResults)
+		if matcher.re == nil {
+			i = sort.Search(count, func(i int) bool { return d.LineTop(side, i) >= start })
+			limit = total
+		}
+		for i < count && seen < limit {
 			y := d.LineTop(side, i)
-			if y >= end {
+			if matcher.re == nil && y >= end {
 				break
 			}
-			if d.LineTop(side, i+1) == y {
+			next := d.LineTop(side, i+1)
+			if next == y {
 				i += sort.Search(count-i, func(k int) bool { return d.LineTop(side, i+k) > y })
 				continue
 			}
-			n := matcher.countLine(&snapshot, i, wholeWord, extra, total-seen)
-			if n > 0 {
-				_, z := v.rowBand(side, i)
-				rows = append(rows, row{y, z, seen, seen + n - 1})
-				seen += n
-			}
+			first := i
 			i++
+			if matcher.re != nil {
+				i = v.shownEnd(side, i, count, next)
+			}
+			// The newline before a fold belongs to the shown run.
+			from, to := snapshot.LineStart(first), snapshot.LineStart(i)
+			n, at := matcher.scan(&snapshot, from, to, limit-seen)
+			if matcher.re != nil {
+				if seen+n > current {
+					return v.rowBand(side, snapshot.LineOf(at))
+				}
+			} else if n > 0 {
+				_, z := v.rowBand(side, first)
+				rows = append(rows, row{y, z, seen, seen + n - 1})
+			}
+			seen += n
 		}
 	}
 	lo, hi := end, start
 	for _, r := range rows {
-		if r.first > current || r.last+total-seen < current {
-			continue
+		if r.first <= current && r.last+total-seen >= current {
+			lo = min(lo, r.top)
+			hi = max(hi, r.bottom)
 		}
-		lo = min(lo, r.top)
-		hi = max(hi, r.bottom)
 	}
 	return lo, hi
 }

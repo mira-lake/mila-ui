@@ -509,6 +509,10 @@ func TestFindKeepsPeerMatchVisibleOnReplaceExpand(t *testing.T) {
 		{"language", "$needle", "needle", "needle", "Whole word"},
 		{"ascii", "K", "K", "k", ""},
 		{"anchor", "aa", "a", "^a", "Regular expression"},
+		{"multiline", "a", "a", `a\nb`, "Regular expression"},
+		{"end-of-text", "a", "a", `a\z`, "Regular expression"},
+		{"after-fold", "other", "a", `\Aa`, "Regular expression"},
+		{"before-fold", "a", "a", `a\n\z`, "Regular expression"},
 		{"empty", "other", "za", "^|a$", "Regular expression"},
 		{"selection", "other", "needle", "needle", "Find in selection"},
 		{"long", strings.Repeat("x", 300000), "needle", "needle", ""},
@@ -521,17 +525,40 @@ func TestFindKeepsPeerMatchVisibleOnReplaceExpand(t *testing.T) {
 				oldLines[i], newLines[i] = fmt.Sprintf("old %d", i), fmt.Sprintf("new %d", i)
 			}
 			oldLines[0], oldLines[9] = tc.first, tc.last
+			height := float32(241)
+			var status string
+			fold := false
+			switch tc.name {
+			case "dense":
+				status = "100,000 of 100,000"
+			case "multiline":
+				// Leave room for both lines before the replacement row opens.
+				height += 20
+				status = "2 of 2"
+				oldLines[1], oldLines[10] = "b", "b"
+			case "end-of-text":
+				status = "1 of 1"
+				oldLines, newLines = oldLines[:10], newLines[:10]
+			case "after-fold":
+				status, fold = "1 of 1", true
+				oldLines[3] = "a"
+				copy(newLines[7:9], oldLines[7:9])
+			case "before-fold":
+				status, fold = "1 of 1", true
+				copy(newLines[10:], oldLines[10:])
+			}
 			d := editor.DiffState{
-				Old:             editor.NewBuffer(strings.Join(oldLines, "\n") + "\n"),
-				New:             editor.NewBuffer(strings.Join(newLines, "\n") + "\n"),
+				Old:             editor.NewBuffer(strings.Join(oldLines, "\n")),
+				New:             editor.NewBuffer(strings.Join(newLines, "\n")),
 				Layout:          editor.DiffSplit,
 				Editable:        true,
-				ExpandUnchanged: true,
+				ExpandUnchanged: !fold,
+				ContextLines:    -1,
 				NoCaretFind:     true,
 			}
 			d.Old.SetLanguage(editor.LanguageNamed("javascript"))
 			tt := tester(t, func() {
-				diffviewer.DiffViewer(&d, diffviewer.Options{Height: 241})
+				diffviewer.DiffViewer(&d, diffviewer.Options{Height: height})
 			}, 640, 420)
 			tt.SetLocale("en")
 			tt.Frame()
@@ -551,12 +578,12 @@ func TestFindKeepsPeerMatchVisibleOnReplaceExpand(t *testing.T) {
 			tt.Key(ui.Shift, ui.KeyEnter)
 			tt.Frame()
 
-			if tc.name == "dense" && !tt.HasText("100,000 of 100,000") {
-				t.Fatalf("did not select the final native match: %v", tt.Texts())
+			if status != "" && !tt.HasText(status) {
+				t.Fatalf("missing native match status %q", status)
 			}
 			y0 := d.LineTop(editor.DiffOld, 9) - d.ScrollY()
 			y1 := d.LineTop(editor.DiffOld, 10) - d.ScrollY()
-			if y0 < 0 || y1 > d.ViewportHeight() {
+			if y0 < 0 || y1 > d.ViewportHeight() || tc.name == "multiline" && d.ScrollY() != 0 {
 				t.Fatalf("setup match not in viewport: %g..%g in %g", y0, y1, d.ViewportHeight())
 			}
 
