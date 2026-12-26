@@ -372,3 +372,61 @@ func TestRequestRejectsAnotherViewer(t *testing.T) {
 		t.Fatal("request crossed viewer ownership")
 	}
 }
+
+func TestApplyFooterBeforeLayout(t *testing.T) {
+	img := solidBitmap(1600, 1200)
+	for _, tc := range []struct {
+		name       string
+		old, next  imageviewer.Item
+		hidden     bool
+		sameHeight bool
+	}{
+		{"title", imageviewer.Item{}, imageviewer.Item{Title: "title"}, false, false},
+		{"two lines", imageviewer.Item{Title: "title"}, imageviewer.Item{Metadata: "info", Caption: "caption"}, false, false},
+		{"hidden caption", imageviewer.Item{}, imageviewer.Item{Caption: "caption"}, true, true},
+		{"loading", imageviewer.Item{}, imageviewer.Item{Loading: true}, true, false},
+		{"error cleared", imageviewer.Item{Error: "error"}, imageviewer.Item{}, false, false},
+		{"rename", imageviewer.Item{Title: "before"}, imageviewer.Item{Title: "after"}, false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tc.old.Image, tc.next.Image = img, img
+			run := func(layoutFirst bool) float32 {
+				var s imageviewer.State
+				req := s.Open(tc.old)
+				update := ui.NewSignal(false)
+				h := testkit.New(t, func() {
+					imageviewer.Viewer(&s, imageviewer.Options{HideCaption: tc.hidden})
+					ui.Watch(update.Get, func(active, _ bool) {
+						if !active {
+							return
+						}
+						fit := s.EffectiveScale()
+						if !s.Apply(req, tc.next) {
+							t.Fatal("apply rejected")
+						}
+						if !layoutFirst {
+							s.ZoomIn()
+							if tc.sameHeight && s.EffectiveScale() != fit*1.5 {
+								t.Fatalf("same-height update delayed zoom from %g", fit)
+							}
+						}
+					})
+				}, testkit.WithSize(800, 600), testkit.WithReduceMotion(true))
+				h.Frame()
+				update.Set(true)
+				h.Frame()
+				if layoutFirst {
+					s.ZoomIn()
+					h.Frame()
+				}
+				if s.IsFitted() {
+					t.Fatal("zoom did not run")
+				}
+				return s.EffectiveScale()
+			}
+			if got, want := run(false), run(true); got != want {
+				t.Fatalf("without layout %g, with layout %g", got, want)
+			}
+		})
+	}
+}

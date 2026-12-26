@@ -106,6 +106,19 @@ type Item struct {
 	Error string
 }
 
+func (item Item) stageInput(w, h float32) imagecore.StageInput {
+	return imagecore.StageInput{
+		ImageW:      w,
+		ImageH:      h,
+		HasImage:    imagecore.ValidImageSize(w, h),
+		HasTitle:    item.Title != "",
+		HasCaption:  item.Caption != "",
+		HasMetadata: item.Metadata != "",
+		Loading:     item.Loading,
+		HasError:    item.Error != "",
+	}
+}
+
 // State owns single-image viewer presentation and viewport state for one
 // window. Retain State on the caller's window model; never store Elements or
 // Contexts in it. Mutate on the UI thread.
@@ -228,6 +241,7 @@ func (s *State) Apply(req Request, item Item) bool {
 	if !s.core.ApplyUpgrade(toCoreRequest(req), toCoreOrigin(item.Origin), oldW, oldH, newW, newH) {
 		return false
 	}
+	s.core.UpdateFooter(item.stageInput(newW, newH))
 	if item.Trigger == nil {
 		item.Trigger = s.item.Trigger
 	}
@@ -253,6 +267,7 @@ func (s *State) reconcileLiveImageSize() bool {
 	if !s.core.ApplyUpgrade(req, req.Origin, s.committedW, s.committedH, newW, newH) {
 		return false
 	}
+	s.core.UpdateFooter(s.item.stageInput(newW, newH))
 	s.committedW, s.committedH = newW, newH
 	s.contentRev++
 	return true

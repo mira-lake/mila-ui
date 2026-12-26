@@ -110,6 +110,8 @@ type State struct {
 	immediate     bool
 	lastFitScale  float32
 	lastEffective float32
+	hideCaption   bool
+	footerH       float32
 
 	pending       [maxPendingActions]stageAction
 	pendingLen    uint8
@@ -374,6 +376,16 @@ func (s *State) exitFlightActive(now time.Time, exitDuration time.Duration) bool
 	return true
 }
 
+// UpdateFooter accounts for item changes between Apply and the next layout,
+// using the caption visibility of the mounted viewer.
+func (s *State) UpdateFooter(in StageInput) {
+	in.HideCaption = s.hideCaption
+	if h := in.footerHeight(); h != s.footerH {
+		s.footerH = h
+		s.lastFitScale = 0
+	}
+}
+
 // ResolveStage computes the stage and caption-clearance geometry, replays any
 // queued pre-layout zoom commands against the fresh fit scale, resolves the
 // effective scale, and clamps pan bounds for the current frame.
@@ -381,19 +393,15 @@ func (s *State) ResolveStage(in StageInput) StageLayout {
 	w := finitePositiveOr(in.WindowW, 1)
 	h := finitePositiveOr(in.WindowH, 1)
 
-	hasTitle := !in.HideCaption && in.HasTitle
-	hasCaption := !in.HideCaption && in.HasCaption
-	hasMetadata := !in.HideCaption && in.HasMetadata
-
 	hasImage := in.HasImage && ValidImageSize(in.ImageW, in.ImageH)
 	var iw, ih float32
 	if hasImage {
 		iw, ih = in.ImageW, in.ImageH
 	}
 
-	hasTopLine := hasTitle || hasMetadata
-	hasSubLine := hasCaption || (hasImage && (in.Loading || in.HasError))
-	hasFooter := hasTopLine || hasSubLine
+	in.HasImage = hasImage
+	s.hideCaption = in.HideCaption
+	s.footerH = in.footerHeight()
 
 	sidePad := float32(24)
 	if w < narrowStageSideWidth {
@@ -401,42 +409,13 @@ func (s *State) ResolveStage(in StageInput) StageLayout {
 	}
 	chromePadX, chromePadY := chromePadding(w)
 	topPad := max(stageTopPadding, finiteNonNegative(in.ToolbarClearance))
-	bottomPad := stageBottomPadding
-	if hasFooter {
-		footerH := footerSingleLineH
-		if hasTopLine && hasSubLine {
-			footerH = footerTwoLineH
-		}
-		bottomPad = chromePadY + footerH + footerClearanceGap
-	}
-
 	stageW := max(float32(1), w-2*sidePad)
-	stageH := max(float32(1), h-topPad-bottomPad)
+	stageH := stageHeight(h, topPad, chromePadY, s.footerH)
 	stage := Rect{X: sidePad, Y: topPad, W: stageW, H: stageH}
 	stageCX := stage.X + stageW*0.5
 	stageCY := stage.Y + stageH*0.5
 
-	fit := fittedScale(iw, ih, stageW, stageH)
-	s.lastFitScale = 0
-	if hasImage {
-		s.lastFitScale = fit
-		if s.pendingActual || s.pendingLen > 0 {
-			actual := s.pendingActual
-			queued := s.pending
-			count := int(s.pendingLen)
-			s.clearPending()
-			if actual {
-				s.zoom(actionSetActual)
-			}
-			for i := range count {
-				s.zoom(queued[i])
-			}
-		}
-	}
-
-	scale := s.currentScale(fit)
-	s.lastEffective = scale
-
+	fit, scale := s.resolveViewport(iw, ih, stage)
 	var fitW, fitH, targetW, targetH float32
 	if hasImage {
 		fitW = finiteNonNegative(iw * fit)
@@ -444,17 +423,14 @@ func (s *State) ResolveStage(in StageInput) StageLayout {
 		targetW = finiteNonNegative(iw * scale)
 		targetH = finiteNonNegative(ih * scale)
 	}
-	s.panX = clampPanAxis(s.panX, targetW, stageW)
-	s.panY = clampPanAxis(s.panY, targetH, stageH)
-
-	canPan := hasImage && (targetW > stageW+0.5 || targetH > stageH+0.5)
+	canPan := hasImage && stage.overflows(targetW, targetH)
 	return StageLayout{
 		WindowW:    w,
 		WindowH:    h,
 		ImageW:     iw,
 		ImageH:     ih,
 		HasImage:   hasImage,
-		HasFooter:  hasFooter,
+		HasFooter:  s.footerH > 0,
 		stage:      stage,
 		CenterX:    stageCX,
 		CenterY:    stageCY,
@@ -471,6 +447,51 @@ func (s *State) ResolveStage(in StageInput) StageLayout {
 	}
 }
 
+// resolveViewport runs queued commands once, before either a layout or live
+// input uses the new bounds. Start even the first zoom from a legal offset.
+func (s *State) resolveViewport(iw, ih float32, stage Rect) (fit, scale float32) {
+	fit = fittedScale(iw, ih, stage.W, stage.H)
+	s.lastFitScale = 0
+	if ValidImageSize(iw, ih) {
+		s.lastFitScale = fit
+		if s.pendingActual || s.pendingLen > 0 {
+			s.clampPan(iw, ih, s.currentScale(fit), stage)
+			if s.pendingActual {
+				s.zoom(actionSetActual)
+			}
+			for _, action := range s.pending[:s.pendingLen] {
+				s.zoom(action)
+			}
+			s.clearPending()
+		}
+	}
+	scale = s.currentScale(fit)
+	s.lastEffective = scale
+	s.clampPan(iw, ih, scale, stage)
+	return fit, scale
+}
+
+func (s *State) clampPan(iw, ih, scale float32, stage Rect) {
+	s.panX = clampPanAxis(s.panX, iw*scale, stage.W)
+	s.panY = clampPanAxis(s.panY, ih*scale, stage.H)
+}
+
+func (s *State) inputStage(l StageLayout) Rect {
+	stage := l.stage
+	stage.H = stageHeight(l.WindowH, stage.Y, l.FooterPadY, s.footerH)
+	return stage
+}
+
+func (s *State) inputViewport(iw, ih float32, l StageLayout) (stage Rect, fit, scale float32) {
+	stage = s.inputStage(l)
+	// Repeated moves within a frame can reuse the resolved bounds.
+	if stage.H == l.stage.H && iw == l.ImageW && ih == l.ImageH && s.lastFitScale == l.FitScale && s.currentScale(l.FitScale) == l.Scale {
+		return stage, l.FitScale, l.Scale
+	}
+	fit, scale = s.resolveViewport(iw, ih, stage)
+	return stage, fit, scale
+}
+
 // AdoptVisibleViewport synchronizes the logical viewport to the currently
 // displayed animated scale and pan so direct manipulation (wheel, pinch, or
 // drag) taking over mid-animation continues smoothly without jumping to an
@@ -479,12 +500,11 @@ func (s *State) AdoptVisibleViewport(scale, panX, panY, imgW, imgH float32, layo
 	if !s.open || !finitePositive(scale) || !ValidImageSize(imgW, imgH) || !layout.stage.valid() {
 		return false
 	}
-	nw := finiteNonNegative(imgW * scale)
-	nh := finiteNonNegative(imgH * scale)
+	stage := s.inputStage(layout)
 	s.mode = zoomCustom
 	s.scale = scale
-	s.panX = clampPanAxis(finiteOrZero(panX), nw, layout.stage.W)
-	s.panY = clampPanAxis(finiteOrZero(panY), nh, layout.stage.H)
+	s.panX, s.panY = finiteOrZero(panX), finiteOrZero(panY)
+	s.clampPan(imgW, imgH, scale, stage)
 	s.immediate = true
 	return true
 }
@@ -493,16 +513,15 @@ func (s *State) AdoptVisibleViewport(scale, panX, panY, imgW, imgH float32, layo
 // live image size and stage bounds, keeping the pixel under the pointer
 // anchored while clamping scale and pan bounds.
 func (s *State) ZoomAround(px, py, next float32, relative bool, imgW, imgH float32, layout StageLayout) bool {
-	// An Apply can replace the source before the next input-driven build.
-	// Resolve the scale and bounds together against the current source.
-	if !s.open || !ValidImageSize(imgW, imgH) || !isFinite(px) || !isFinite(py) || !layout.stage.valid() || !isFinite(layout.CenterX) || !isFinite(layout.CenterY) {
+	if !s.open || !ValidImageSize(imgW, imgH) || !isFinite(px) || !isFinite(py) || !finitePositive(next) || !layout.stage.valid() {
 		return false
 	}
-	cur := s.currentScale(fittedScale(imgW, imgH, layout.stage.W, layout.stage.H))
+	stage, _, cur := s.inputViewport(imgW, imgH, layout)
+	return s.zoomAt(px, py, cur, next, relative, imgW, imgH, stage)
+}
+
+func (s *State) zoomAt(px, py, cur, next float32, relative bool, imgW, imgH float32, stage Rect) bool {
 	if relative {
-		if !finitePositive(next) {
-			return false
-		}
 		next = float32(float64(next) * float64(cur))
 	}
 	if !finitePositive(next) {
@@ -513,10 +532,8 @@ func (s *State) ZoomAround(px, py, next float32, relative bool, imgW, imgH float
 		return false
 	}
 	// Direct wheel and pinch inputs track the device without easing.
-	s.setScale(cur, next, px-layout.CenterX, py-layout.CenterY, relative)
-	nw, nh := finiteNonNegative(imgW*next), finiteNonNegative(imgH*next)
-	s.panX = clampPanAxis(s.panX, nw, layout.stage.W)
-	s.panY = clampPanAxis(s.panY, nh, layout.stage.H)
+	s.setScale(cur, next, px-(stage.X+stage.W*0.5), py-(stage.Y+stage.H*0.5), relative)
+	s.clampPan(imgW, imgH, next, stage)
 	s.cancelBackdropTap()
 	return true
 }
@@ -527,28 +544,28 @@ func (s *State) TogglePointZoom(px, py, imgW, imgH float32, layout StageLayout) 
 	if !s.open || !ValidImageSize(imgW, imgH) || !isFinite(px) || !isFinite(py) || !layout.stage.valid() {
 		return false
 	}
-	fit := fittedScale(imgW, imgH, layout.stage.W, layout.stage.H)
-	cur := s.currentScale(fit)
+	stage, fit, cur := s.inputViewport(imgW, imgH, layout)
 	if math.Abs(float64(cur-fit)) > 0.01*float64(fit) || math.Abs(float64(s.panX)) > 1 || math.Abs(float64(s.panY)) > 1 {
 		s.Fit()
 		return true
 	}
-	return s.ZoomAround(px, py, max(float32(1), fit*2), false, imgW, imgH, layout)
+	return s.zoomAt(px, py, cur, max(float32(1), fit*2), false, imgW, imgH, stage)
 }
 
 // PanBy translates the viewport by (dx, dy) DIPs against the live image size
 // and clamps to legal stage pan bounds. It reports whether the clamped pan
 // offset changed.
 func (s *State) PanBy(dx, dy, imgW, imgH float32, layout StageLayout, immediate bool) bool {
-	if !s.open || !isFinite(dx) || !isFinite(dy) || !layout.stage.valid() {
+	if !s.open || !ValidImageSize(imgW, imgH) || !isFinite(dx) || !isFinite(dy) || !layout.stage.valid() {
 		return false
 	}
-	tw, th, panable := s.liveTargetSpan(imgW, imgH, layout.stage.W, layout.stage.H)
-	if !panable {
+	stage, _, cur := s.inputViewport(imgW, imgH, layout)
+	tw, th := imgW*cur, imgH*cur
+	if !ValidImageSize(tw, th) || !stage.overflows(tw, th) {
 		return false
 	}
-	nextX := clampPanAxis(s.panX+dx, tw, layout.stage.W)
-	nextY := clampPanAxis(s.panY+dy, th, layout.stage.H)
+	nextX := clampPanAxis(s.panX+dx, tw, stage.W)
+	nextY := clampPanAxis(s.panY+dy, th, stage.H)
 	if nextX == s.panX && nextY == s.panY {
 		return false
 	}
@@ -632,18 +649,6 @@ func (s *State) ApplyScroll(px, py, dx, dy float32, zoomMod, precise bool, imgW,
 		return true, false
 	}
 	return true, s.PanBy(-dx, -dy, imgW, imgH, layout, true)
-}
-
-func (s *State) liveTargetSpan(imgW, imgH, stageW, stageH float32) (float32, float32, bool) {
-	if !ValidImageSize(imgW, imgH) || !finitePositive(stageW) || !finitePositive(stageH) {
-		return 0, 0, false
-	}
-	cur := s.currentScale(fittedScale(imgW, imgH, stageW, stageH))
-	tw, th := imgW*cur, imgH*cur
-	if !finitePositive(tw) || !finitePositive(th) {
-		return 0, 0, false
-	}
-	return tw, th, tw > stageW+0.5 || th > stageH+0.5
 }
 
 func (s *State) zoom(action stageAction) {

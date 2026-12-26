@@ -76,6 +76,27 @@ type StageInput struct {
 	HideCaption      bool
 }
 
+func (in StageInput) footerHeight() float32 {
+	top := !in.HideCaption && (in.HasTitle || in.HasMetadata)
+	sub := (!in.HideCaption && in.HasCaption) || (in.HasImage && (in.Loading || in.HasError))
+	switch {
+	case top && sub:
+		return footerTwoLineH
+	case top || sub:
+		return footerSingleLineH
+	default:
+		return 0
+	}
+}
+
+func stageHeight(windowH, topPad, chromePadY, footerH float32) float32 {
+	bottomPad := stageBottomPadding
+	if footerH > 0 {
+		bottomPad = chromePadY + footerH + footerClearanceGap
+	}
+	return max(float32(1), windowH-topPad-bottomPad)
+}
+
 // StageLayout holds the computed stage bounds, caption-clearance geometry,
 // resolved zoom scale, and target image spans for one viewer build pass.
 type StageLayout struct {
@@ -210,12 +231,16 @@ func (l StageLayout) FlightToInnerPoint(px, py, flightX, flightY, flightScale fl
 }
 
 // ImageOverflows reports whether the shown image dimensions exceed the fitted
-// stage bounds on either axis.
+// stage bounds by more than half a DIP, allowing for fit rounding.
 func (l StageLayout) ImageOverflows(shownW, shownH float32) bool {
 	if !l.stage.valid() {
 		return false
 	}
-	return (isFinite(shownW) && shownW > l.stage.W) || (isFinite(shownH) && shownH > l.stage.H)
+	return l.stage.overflows(finiteOrZero(shownW), finiteOrZero(shownH))
+}
+
+func (stage Rect) overflows(w, h float32) bool {
+	return w > stage.W+0.5 || h > stage.H+0.5
 }
 
 // CanPanDelta reports whether applying pan delta (dx, dy) against the currently
@@ -224,7 +249,7 @@ func (l StageLayout) CanPanDelta(shownW, shownH, panX, panY, dx, dy float32) boo
 	if !l.stage.valid() || !finitePositive(shownW) || !finitePositive(shownH) || !isFinite(dx) || !isFinite(dy) {
 		return false
 	}
-	if shownW <= l.stage.W+0.5 && shownH <= l.stage.H+0.5 {
+	if !l.stage.overflows(shownW, shownH) {
 		return false
 	}
 	curX := clampPanAxis(finiteOrZero(panX), shownW, l.stage.W)

@@ -377,3 +377,49 @@ func TestHotStateAndActionPathsZeroAllocs(t *testing.T) {
 		t.Errorf("hot state/action loop allocated %.1f times/op, want 0", allocs)
 	}
 }
+
+func TestSelectBeforeFirstSource(t *testing.T) {
+	for _, selectAll := range []bool{false, true} {
+		var s State
+		s.BeginOpen()
+		if selectAll {
+			s.SelectDraft()
+		}
+		src := Source{ID: "a", Value: "a文c"}
+		s.SyncSource(src)
+		wantEnd := 3
+		if selectAll {
+			wantEnd = 0
+		}
+		if start, end, ok := s.ConsumeTextSelection(true); !ok || start != 3 || end != wantEnd {
+			t.Errorf("selectAll=%v got (%d,%d,%v)", selectAll, start, end, ok)
+		}
+		s.SelectDraft()
+		src.Revision++
+		s.SyncSource(src)
+		if start, end, ok := s.ConsumeTextSelection(true); !ok || start != 3 || end != 3 {
+			t.Errorf("new revision got (%d,%d,%v)", start, end, ok)
+		}
+	}
+}
+
+type confirmError func()
+
+func (f confirmError) Error() string { f(); return "old error" }
+
+func TestConfirmErrorChangesSession(t *testing.T) {
+	for _, reopen := range []bool{false, true} {
+		var s State
+		s.OpenDraft(Source{ID: "old"})
+		err := confirmError(func() {
+			s.Dismiss()
+			if reopen {
+				s.OpenDraft(Source{ID: "next"})
+				s.ConsumeFocusInput()
+			}
+		})
+		if s.FinishConfirm(s.OpenGeneration(), s.Epoch(), err) || s.Error() != "" || s.HasFocusInput() || s.IsOpen() != reopen {
+			t.Errorf("reopen=%v error=%q focus=%v open=%v", reopen, s.Error(), s.HasFocusInput(), s.IsOpen())
+		}
+	}
+}
