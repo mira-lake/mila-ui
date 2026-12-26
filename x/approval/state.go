@@ -76,6 +76,7 @@ type Question struct {
 // Option describes one selectable choice inside a Question.
 type Option struct {
 	// Label is the primary choice copy written to State.Answer when selected.
+	// Empty single-choice labels are disabled. SetAnswer restores the first match.
 	Label string
 	// Description is optional supporting detail shown beneath Label.
 	Description string
@@ -174,6 +175,7 @@ type Options struct {
 type State struct {
 	open          *ui.Signal[bool]
 	file          *ui.Signal[int]
+	fileLimit     int // Exclusive upper bound, zero until the first mount.
 	answers       map[int]*answer
 	wrap          *ui.Signal[bool]
 	mode          *ui.Signal[string]
@@ -215,15 +217,23 @@ func (st *State) File() int {
 	if st == nil {
 		return 0
 	}
-	return st.fileSignal().Get()
+	return st.boundFile(st.fileSignal().Get())
+}
+
+func (st *State) boundFile(index int) int {
+	if st.fileLimit > 0 {
+		return min(index, st.fileLimit-1)
+	}
+	return index
 }
 
 // SelectFile selects a zero-based index. Negative indices select the first file.
+// Once mounted, selections above the last index select the last file.
 func (st *State) SelectFile(index int) {
 	if st == nil {
 		return
 	}
-	index = max(0, index)
+	index = st.boundFile(max(0, index))
 	if st.file == nil {
 		st.file = ui.NewSignal(index)
 	} else {
@@ -261,7 +271,7 @@ func (st *State) SetAnswer(index int, value string) {
 		a.restoreChecks()
 	}
 	if a.selected != nil {
-		a.saved = ""
+		a.singleDraft = ""
 		a.selected.Set(a.selection())
 	}
 }

@@ -33,6 +33,10 @@ type OutcomeInput struct {
 	StoppedIcon   bool
 }
 
+func executionFailed(failed, hasFailure bool) bool {
+	return failed || hasFailure
+}
+
 // ClassifyOutcome determines whether the current tool-call state represents a
 // terminal completion receipt. Only explicit stopped terminal markers
 // (cancellation, permission denial, or interruption) count as OutcomeStopped;
@@ -42,7 +46,7 @@ func ClassifyOutcome(in OutcomeInput) Outcome {
 	if in.Busy || in.Attention || in.SoftAttention {
 		return OutcomeNone
 	}
-	if in.Failed || in.HasFailure {
+	if executionFailed(in.Failed, in.HasFailure) {
 		return OutcomeFailed
 	}
 	if in.Succeeded {

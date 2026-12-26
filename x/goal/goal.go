@@ -20,12 +20,11 @@ import (
 )
 
 // Status reports the host-owned lifecycle state of a long-running /goal
-// task. Inactive is the zero value and hides the trigger completely so
-// starting a goal remains driven by the standard /goal command.
+// task. Inactive is the zero value and hides the trigger by default.
 type Status uint8
 
 const (
-	// Inactive means no goal is currently active; Popover renders nothing.
+	// Inactive means no goal is currently active.
 	Inactive Status = iota
 	// Active means the host is actively pursuing the goal.
 	Active
@@ -85,7 +84,7 @@ func (s *State) Refresh() {
 type Options struct {
 	// Status supplies the current host-owned Status lifecycle stage.
 	Status func() Status
-	// ShowWhenInactive keeps the goal trigger rendered even while Status returns Inactive.
+	// ShowWhenInactive shows a disabled trigger while Status returns Inactive.
 	ShowWhenInactive bool
 	// Title is the concise goal heading displayed in the popover and trigger tooltip.
 	Title prop.Text
@@ -124,9 +123,9 @@ func readGoalBudget(fn func() float64) float64 {
 }
 
 // Popover renders a calm, non-spinning status pill and upward control
-// popover for an active, paused, completed, or stopped /goal run. When state is
-// nil or Status reports Inactive with ShowWhenInactive false, Popover
-// collapses Open and hides the trigger. To switch owners, wrap Popover in
+// popover for an active, paused, completed, or stopped /goal run. A nil state hides
+// the trigger. Inactive collapses Open and hides the trigger unless
+// ShowWhenInactive is set. To switch owners, wrap Popover in
 // ui.DynamicOn keyed by the active *State.
 func Popover(state *State, o Options) ui.Element {
 	host := ui.Column().Style(style.MinWidth(0))
@@ -145,7 +144,7 @@ func Popover(state *State, o Options) ui.Element {
 			}
 		})
 		ui.Watch(func() bool {
-			return gate.Unavailable.Get() || readGoalStatus(o.Status) == Inactive
+			return open.Get() && (gate.Unavailable.Get() || readGoalStatus(o.Status) == Inactive)
 		}, func(off, _ bool) {
 			if off {
 				state.Dismiss()
@@ -196,10 +195,12 @@ func renderGoal(state *State, o Options, status Status, tokens ui.Reader[*theme.
 		Variant: button.Quiet,
 		Size:    button.Compact,
 	}).Ref(&state.trigger).Style(style.Size(24, 24)).Style(style.MinHeight(24)).Style(style.Padding(0)).
-		Label(goalLabel).Description(desc).Tooltip(tooltip).Disabled(c.WindowHidden().Get)
+		Label(goalLabel).Description(desc).Tooltip(tooltip)
 
 	if status != Inactive {
-		trigger.HasPopup(ui.PopupDialog).Expanded(state.open)
+		trigger.Disabled(c.WindowHidden().Get).HasPopup(ui.PopupDialog).Expanded(state.open)
+	} else {
+		trigger.Disabled(true).TabStop(false)
 	}
 
 	trigger.Style(style.Dynamic(func() style.Attr {
@@ -233,10 +234,6 @@ func renderGoal(state *State, o Options, status Status, tokens ui.Reader[*theme.
 	})
 	available := composerface.WatchPickerAnchor(trigger, state.open, func() { state.Dismiss() })
 	guard := func() bool { return enabled() && available() }
-	if available == nil {
-		trigger.Expanded(false)
-		return
-	}
 
 	panelWidthFor := func(w float32) float32 {
 		return min(float32(344), max(float32(220), w-24))
@@ -287,11 +284,10 @@ func renderGoal(state *State, o Options, status Status, tokens ui.Reader[*theme.
 					)
 					ui.Spacer().Style(style.MinWidth(4))
 
-					closeLabel := func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "composerGoalClose", nil) }
-					closeBtn := button.IconButton(ui.Untrack(closeLabel), icons.X(), button.Style{
+					closeBtn := button.IconButton(i18n.Live(c, "composerGoalClose"), icons.X(), button.Style{
 						Variant: button.Quiet,
 						Size:    button.Small,
-					}).Label(closeLabel).Style(style.Size(24, 24))
+					}).Style(style.Size(24, 24))
 					mount.BindGuardedClick(closeBtn, guard, dismiss)
 				})
 
@@ -350,103 +346,59 @@ func renderGoal(state *State, o Options, status Status, tokens ui.Reader[*theme.
 				})
 			})
 
-			// Footer actions: Pause/Resume + Cancel or Clear
-			hasActions := (status == Active && (o.OnPause != nil || o.OnCancel != nil)) ||
-				(status == Paused && (o.OnResume != nil || o.OnCancel != nil)) ||
-				((status == Completed || status == Stopped) && o.OnClear != nil)
-			if hasActions {
-				ui.Row().
-					Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(8, 14, 10, 14), style.Gap(8),
-						style.Align(style.Center), style.Justify(style.End), border, style.BorderWidth(1, 0, 0, 0)).
-					Children(func() {
-						guardPhase := func(btn ui.Element, fn func()) {
-							blocked := mount.GuardTargetRelease(btn, func() func() bool {
-								startStatus := ui.Untrack(func() Status { return readGoalStatus(o.Status) })
-								startOK := guard()
-								return func() bool {
-									return startOK && guard() && ui.Untrack(func() Status { return readGoalStatus(o.Status) }) == startStatus
-								}
-							})
-							btn.OnClick(func() {
-								if !blocked() && guard() {
-									fn()
-								}
-							})
-						}
-						switch status {
-						case Active:
-							if o.OnPause != nil {
-								pauseBtn := button.Button(i18n.Live(c, "composerGoalPause"), button.Options{
-									Icon: icons.Pause,
-									Style: button.Style{
-										Variant: button.Neutral,
-										Size:    button.Small,
-									},
-								})
-								guardPhase(pauseBtn, o.OnPause)
-							}
-							if o.OnCancel != nil {
-								cancelBtn := button.Button(i18n.Live(c, "composerGoalCancel"), button.Options{
-									Icon: icons.Square,
-									Style: button.Style{
-										Variant: button.Danger,
-										Size:    button.Small,
-									},
-								})
-								guardPhase(cancelBtn, func() {
-									state.Dismiss()
-									o.OnCancel()
-								})
-							}
-						case Paused:
-							if o.OnResume != nil {
-								resumeBtn := button.Button(i18n.Live(c, "composerGoalResume"), button.Options{
-									Icon: icons.Play,
-									Style: button.Style{
-										Variant: button.Primary,
-										Size:    button.Small,
-									},
-								})
-								guardPhase(resumeBtn, o.OnResume)
-							}
-							if o.OnCancel != nil {
-								cancelBtn := button.Button(i18n.Live(c, "composerGoalCancel"), button.Options{
-									Icon: icons.Square,
-									Style: button.Style{
-										Variant: button.Danger,
-										Size:    button.Small,
-									},
-								})
-								guardPhase(cancelBtn, func() {
-									state.Dismiss()
-									o.OnCancel()
-								})
-							}
-						case Completed, Stopped:
-							if o.OnClear != nil {
-								clearBtn := button.Button(i18n.Live(c, "composerGoalClear"), button.Options{
-									Style: button.Style{
-										Variant: button.Quiet,
-										Size:    button.Small,
-									},
-								})
-								guardPhase(clearBtn, func() {
-									state.Dismiss()
-									o.OnClear()
-								})
-							}
-						}
-					})
-			}
+			renderGoalActions(state, o, status, guard, border)
 		})
 	})
 }
 
+func renderGoalActions(state *State, o Options, status Status, guard func() bool, border style.Attr) {
+	cancel := (status == Active || status == Paused) && o.OnCancel != nil
+	pause := status == Active && o.OnPause != nil
+	resume := status == Paused && o.OnResume != nil
+	clearGoal := (status == Completed || status == Stopped) && o.OnClear != nil
+	if !pause && !resume && !cancel && !clearGoal {
+		return
+	}
+
+	c := ui.Current()
+	ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Padding(8, 14, 10, 14), style.Gap(8),
+		style.Align(style.Center), style.Justify(style.End), border, style.BorderWidth(1, 0, 0, 0)).
+		Children(func() {
+			action := func(key string, icon func() *ui.SVG, variant button.Variant, fn func()) {
+				btn := button.Button(i18n.Live(c, key), button.Options{
+					Icon: icon, Style: button.Style{Variant: variant, Size: button.Small},
+				}).Style(style.MinWidth(0), style.MaxWidth(style.Percent(100)), style.Shrink(1)).TooltipTruncated()
+				blocked := mount.GuardTargetRelease(btn, func() func() bool {
+					// guard checks the phase captured when this panel was mounted.
+					startOK := guard()
+					return func() bool { return startOK && guard() }
+				})
+				btn.OnClick(func() {
+					if !blocked() && guard() {
+						fn()
+					}
+				})
+			}
+			if pause {
+				action("composerGoalPause", icons.Pause, button.Neutral, o.OnPause)
+			}
+			if resume {
+				action("composerGoalResume", icons.Play, button.Primary, o.OnResume)
+			}
+			if cancel {
+				action("composerGoalCancel", icons.Square, button.Danger, func() { state.Dismiss(); o.OnCancel() })
+			}
+			if clearGoal {
+				action("composerGoalClear", nil, button.Quiet, func() { state.Dismiss(); o.OnClear() })
+			}
+		})
+}
+
 func renderGoalMetric(tokens ui.Reader[*theme.Tokens], label, value func() string) {
 	ui.Show(func() bool { return value() != "" }, func() {
-		ui.Column().Style(style.Gap(2), style.NoShrink(true)).Children(func() {
+		ui.Column().Style(style.Gap(2), style.MinWidth(0), style.MaxWidth(style.Percent(100))).Children(func() {
 			ui.Text(label).Style(composerface.MicroStyle(tokens), style.SingleLine(true))
-			ui.Text(value).Style(paintutil.CaptionSize(tokens), style.FontWeight(500), style.FontFeatures("tnum"), paintutil.PrimaryText(tokens), style.SingleLine(true))
+			ui.Text(value).Style(paintutil.CaptionSize(tokens), style.FontWeight(500), style.FontFeatures("tnum"), paintutil.PrimaryText(tokens), style.SingleLine(true)).TooltipTruncated()
 		})
 	})
 }

@@ -659,6 +659,35 @@ func TestComposerAttachmentsDraftFeedbackAndLocale(t *testing.T) {
 	}
 }
 
+func TestComposerOrchestrationGoalPauseAndReopen(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Composer-06")
+	tt := newGalleryTester(t, s.View, 1280, 900)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	mustClick(t, tt, "Goal")
+	mustClick(t, tt, "Pause")
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Resume"); !ok {
+		t.Error("open goal panel did not switch to Resume after pause")
+	}
+	mustClick(t, tt, "Close goal panel")
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleDialog, "Goal"); ok {
+		t.Fatal("goal panel stayed open after clicking Close")
+	}
+	if trigger, ok := tt.AccessByRole(ui.RoleButton, "Goal"); !ok || !strings.Contains(trigger.Description, "Paused") {
+		t.Errorf("goal trigger after pause: %q", trigger.Description)
+	}
+	mustClick(t, tt, "Goal")
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Resume"); !ok {
+		t.Fatal("paused goal did not reopen with Resume")
+	}
+}
+
 func TestComposerOrchestrationThinkingPause(t *testing.T) {
 	s := New()
 	t.Cleanup(s.Close)

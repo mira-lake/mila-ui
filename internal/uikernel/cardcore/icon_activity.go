@@ -130,7 +130,7 @@ type IconSample struct {
 }
 
 // Sample evaluates the icon animation at paint timestamp pNow, retiring
-// completed settle or hover animations and clamping non-monotonic timestamps.
+// completed settle or hover animations and treating negative elapsed time as zero.
 func (m *IconMotion) Sample(pNow time.Time, loopPeriod, hoverDur time.Duration) IconSample {
 	if m == nil {
 		return IconSample{Phase: IconIdle}
@@ -140,7 +140,7 @@ func (m *IconMotion) Sample(pNow time.Time, loopPeriod, hoverDur time.Duration) 
 		return IconSample{
 			Phase:          IconRunning,
 			PhaseVal:       kernelbase.ElapsedLoopPhase(pNow, m.startAt, loopPeriod),
-			RequestAmbient: true,
+			RequestAmbient: loopPeriod > 0,
 		}
 	case IconSettling:
 		elapsed := pNow.Sub(m.startAt)
@@ -285,11 +285,14 @@ func SampleActivityOutline(rectX, rectY, rectW, rectH float32, expandedHeader bo
 		lo, hi := max(0, d-tail), min(part.Length, d)
 		if hi > lo {
 			part.From, part.To = lo/part.Length, hi/part.Length
+			// At large coordinates both ends can round to the same fraction.
+			if part.To > part.From {
+				frame.Valid = true
+			}
 			part.TrailFrom = max(0, 1-d/tail)
 			part.TrailTo = min(1, 1-(d-part.Length)/tail)
 		}
 	}
-	frame.Valid = true
 	return frame
 }
 

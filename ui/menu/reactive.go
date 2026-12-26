@@ -60,7 +60,7 @@ func tryMountChild(el ui.Element, build func()) (ok bool) {
 	}
 	defer func() {
 		if r := recover(); r != nil {
-			if msg, isStr := r.(string); isStr && strings.Contains(msg, "not a Text") {
+			if msg, isStr := r.(string); isStr && strings.HasPrefix(msg, "ui: elements go inside a RichText, not a Text:") {
 				ok = false
 				return
 			}
@@ -108,10 +108,10 @@ type menuHost struct {
 	syncProbe ui.Element
 }
 
-func observeMenuTarget(el ui.Element, trackDisabled bool) menuHost {
-	tokens := paintutil.ObserveTheme(el)
-	if !trackDisabled {
-		return menuHost{host: el, tokens: tokens}
+func observeMenuTarget(el ui.Element, withTheme bool) menuHost {
+	var tokens ui.Reader[*theme.Tokens]
+	if withTheme {
+		tokens = paintutil.ObserveTheme(el)
 	}
 	probe, ok := paintutil.PassiveLeaf(el, paintutil.WatchDisabledStyle)
 	if !ok {
@@ -163,12 +163,16 @@ func menuStickyHeaderStyle(tokens ui.Reader[*theme.Tokens]) s.Attr {
 	})
 }
 
-func measureTextIn(c *ui.Context, text, font string, size float32, weight s.Weight, features string) float32 {
+type menuMeasure struct {
+	ctx    *ui.Context
+	widths textmeasure.Table
+}
+
+func measureTextIn(c *menuMeasure, text, font string, size float32, weight s.Weight, features string) float32 {
 	if text == "" {
 		return 0
 	}
-	var m textmeasure.Single
-	return m.MeasureIn(c, textmeasure.Key{
+	return c.widths.MeasureIn(c.ctx, textmeasure.Key{
 		Text:     text,
 		Font:     font,
 		Size:     size,
@@ -183,7 +187,7 @@ func bindPropLabel(el ui.Element, label prop.Text) {
 	}
 }
 
-func attachSideClamp(c *ui.Context, panel ui.Element, edgeMargin float32) ui.Reader[float32] {
+func attachSideClamp(c *ui.Context, panel ui.Element, edgeMargin float32, anchor ui.Element, dir ui.Reader[ui.Direction], gap float32) ui.Reader[float32] {
 	dxSig := ui.NewSignal[float32](0).OwnedWrite()
 	if !panel.Valid() {
 		return dxSig
@@ -198,6 +202,9 @@ func attachSideClamp(c *ui.Context, panel ui.Element, edgeMargin float32) ui.Rea
 	})
 
 	canvas, _ := paintutil.PassiveCanvas(panel, paintutil.ProbeStyle)
+	if dir != nil {
+		readers.WatchInt(func() int { return int(dir.Get()) }, func(_, _ int) { canvas.Repaint() })
+	}
 	canvas.Draw(func(_ *ui.Painter, _ ui.Rect) {
 		ctx := wc.Value()
 		if !alive || ctx == nil || !panel.Valid() {
@@ -219,7 +226,19 @@ func attachSideClamp(c *ui.Context, panel ui.Element, edgeMargin float32) ui.Rea
 			margin = max(float32(0), (vw-lb.W)/2)
 		}
 		var dx float32
-		if lb.X+lb.W > vw-margin {
+		// Native submenu placement snapshots direction on open. Follow later
+		// direction changes without replacing the focused menu or its editor.
+		if dir != nil && anchor.Valid() {
+			r := anchor.Bounds()
+			left, right := r.X-gap-lb.W, r.X+r.W+gap
+			if dir.Peek() == ui.RightToLeft && left >= margin {
+				dx = left - lb.X
+			}
+			if dir.Peek() != ui.RightToLeft && right+lb.W <= vw-margin {
+				dx = right - lb.X
+			}
+		}
+		if lb.X+dx+lb.W > vw-margin {
 			dx = (vw - margin) - (lb.X + lb.W)
 		}
 		if lb.X+dx < margin {
@@ -246,29 +265,25 @@ func attachSideClamp(c *ui.Context, panel ui.Element, edgeMargin float32) ui.Rea
 // pre-paint rehover pass. The guard expires as soon as the frame paints so any
 // subsequent real pointer movement moves focus normally.
 type kbRevealGuard struct {
+	order    *ui.Signal[int]
 	panel    ui.Element
-	probe    ui.Element
 	armed    bool
 	kbTarget ui.Element
 }
 
-func attachKBRevealGuard(panel ui.Element) *kbRevealGuard {
-	g := &kbRevealGuard{panel: panel}
+func attachKBRevealGuard(panel ui.Element, parts *ui.MenuParts) *kbRevealGuard {
+	g := &kbRevealGuard{panel: panel, order: ui.NewSignal(0).OwnedWrite()}
 	if !panel.Valid() {
 		return g
 	}
-	panel.Children(func() {
-		g.probe = ui.Box().
-			Style(s.Position(s.Absolute), s.Width(1), s.Height(1)).
-			PassThrough(true).
-			IgnoreInput(true).
-			AccessHidden(true).
-			DimDisabled(false).
-			Draw(func(_ *ui.Painter, _ ui.Rect) {
-				g.armed = false
-				g.kbTarget = ui.Element{}
-			})
+	// The native popup sorts existing commands on the next key after a
+	// registration. Invalidate that order without unmounting live commands.
+	ui.Dynamic(func() {
+		if g.order.Get() != 0 {
+			parts.Item().Disabled(true).Hidden(true).AccessHidden(true)
+		}
 	})
+	ui.AfterFrame(func() { g.armed = false; g.kbTarget = ui.Element{} })
 	panel.OnPointerMove(func(_, _ float32) {
 		g.armed = false
 		g.kbTarget = ui.Element{}
@@ -277,7 +292,7 @@ func attachKBRevealGuard(panel ui.Element) *kbRevealGuard {
 		g.kbTarget = ui.Element{}
 		switch k.Key {
 		case ui.KeyUp, ui.KeyDown, ui.KeyHome, ui.KeyEnd, ui.KeyPageUp, ui.KeyPageDown:
-			g.armed = k.Mods == 0
+			g.armed = k.Mods&^ui.Shift == 0
 		default:
 			if k.Mods == 0 && ((k.Key >= ui.KeyA && k.Key <= ui.KeyZ) || (k.Key >= ui.Key0 && k.Key <= ui.Key9)) {
 				g.armed = true
@@ -317,9 +332,7 @@ func (g *kbRevealGuard) watchItem(item ui.Element) {
 		if cur == 3 && g.armed {
 			g.kbTarget = item
 			g.armed = false
-			if g.probe.Valid() {
-				g.probe.Repaint()
-			}
+
 			return
 		}
 		if prev == 3 && cur == 0 && g.kbTarget == item {
@@ -337,13 +350,21 @@ type entryPress struct {
 	active *ui.Signal[bool]
 }
 
-func (p *entryPress) bind(item ui.Element, pressed *ui.Signal[bool], click func()) {
+func (p *entryPress) bind(item ui.Element, pressed *ui.Signal[bool], disabled ui.Reader[bool], click func()) {
 	c := ui.Current()
 	ui.OnCleanup(func() {
 		if p.active == pressed {
 			p.active = nil
 		}
 	})
+	if disabled != nil {
+		ui.Watch(func() bool { return pressed.Get() && disabled.Get() }, func(off, _ bool) {
+			if off && p.active == pressed {
+				p.active = nil
+				pressed.Set(false)
+			}
+		})
+	}
 	suspended := false
 	restore := func() {
 		if suspended && item.Valid() {
