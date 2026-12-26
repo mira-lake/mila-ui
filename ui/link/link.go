@@ -167,18 +167,32 @@ func applyDecoratedStyle(el ui.Element, scoped paintutil.ScopedTokens, o Options
 	if o.Icon != nil {
 		iconFn := o.Icon
 		attrs = append(attrs, s.Dynamic(func() s.Attr {
-			base := buildLinkStyle(scoped.Get(), muted, o.Underline, emptyURL)
-			if iconFn() != nil {
-				if o.External {
-					return s.Of(base, s.PaddingStart(slot))
-				}
-				return s.Of(base, s.PaddingStart(slot), s.MinHeight(theme.IconSmall))
+			tok := scoped.Get()
+			base := buildLinkStyle(tok, muted, o.Underline, emptyURL)
+			hasIcon := iconFn() != nil
+			if !hasIcon && !o.External {
+				return base
 			}
-			return base
+			var radius s.Attr
+			if tok != nil {
+				radius = s.Radius(tok.Radius.Small)
+			}
+			if !hasIcon {
+				return s.Of(base, radius)
+			}
+			if o.External {
+				return s.Of(base, s.PaddingStart(slot), radius)
+			}
+			return s.Of(base, s.PaddingStart(slot), s.MinHeight(theme.IconSmall), radius)
 		}))
 	} else {
 		attrs = append(attrs, s.Dynamic(func() s.Attr {
-			return buildLinkStyle(scoped.Get(), muted, o.Underline, emptyURL)
+			tok := scoped.Get()
+			base := buildLinkStyle(tok, muted, o.Underline, emptyURL)
+			if o.External && tok != nil {
+				return s.Of(base, s.Radius(tok.Radius.Small))
+			}
+			return base
 		}))
 	}
 	el.Style(attrs...)

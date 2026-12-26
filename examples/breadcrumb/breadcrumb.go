@@ -2,23 +2,44 @@
 package breadcrumbexamples
 
 import (
+	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/breadcrumb"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
-// Breadcrumb01 demonstrates a basic three-level breadcrumb trail.
+// Breadcrumb01 demonstrates a basic three-level breadcrumb trail backed by a local router.
 //
 //mila:example Breadcrumb-01
 func Breadcrumb01() {
-	items := []breadcrumb.Item{
-		{ID: "home", Label: "Home", URL: "https://github.com/mira-lake/mila-ui"},
-		{ID: "components", Label: "Components", URL: "https://github.com/mira-lake/mila-ui/tree/main/ui"},
-		{ID: "current", Label: "Breadcrumb"},
+	router := ui.NewRouter("/components/breadcrumb")
+	router.Transition = ui.PageNone
+
+	items := func() []breadcrumb.Item {
+		switch router.Path() {
+		case "/":
+			return []breadcrumb.Item{
+				{ID: "home", Label: "Home"},
+			}
+		case "/components":
+			return []breadcrumb.Item{
+				{ID: "home", Label: "Home", URL: "/"},
+				{ID: "components", Label: "Components"},
+			}
+		default:
+			return []breadcrumb.Item{
+				{ID: "home", Label: "Home", URL: "/"},
+				{ID: "components", Label: "Components", URL: "/components"},
+				{ID: "current", Label: "Breadcrumb"},
+			}
+		}
 	}
+
 	breadcrumb.Breadcrumb(items, breadcrumb.Options{
-		Label: prop.Str("Page path"),
+		Label:  prop.Str("Page path"),
+		Router: router,
 	})
+	ui.Text(func() string { return "Current path: " + router.Path() }).Role(ui.RoleStatus)
 }
 
 // Breadcrumb02 demonstrates a breadcrumb trail with a custom separator string.

@@ -337,6 +337,61 @@ func BenchmarkChartStream(b *testing.B) {
 	}
 }
 
+func BenchmarkChartStreamSlidingWindow(b *testing.B) {
+	for _, n := range []int{36, 4096} {
+		for _, mode := range []string{"shiftX", "slide"} {
+			b.Run(fmt.Sprintf("%d/%s", n, mode), func(b *testing.B) {
+				makeData := func(offset int) chart.LineChartSnapshot {
+					d := chart.LineChartSnapshot{
+						Points: make([]chart.LineChartPoint, n),
+						Series: []chart.LineChartSeries{
+							{ID: "a", Label: "Alpha", Values: make([]float64, n)},
+							{ID: "b", Label: "Beta", Values: make([]float64, n)},
+							{ID: "c", Label: "Gamma", Values: make([]float64, n)},
+						},
+					}
+					for i := range n {
+						idx := i
+						if mode == "slide" {
+							idx = offset + i
+						}
+						d.Points[i] = chart.LineChartPoint{
+							ID:    fmt.Sprintf("p%d", idx),
+							Label: fmt.Sprintf("%02d:%02d", (idx/60)%24, idx%60),
+							X:     float64(offset + i),
+						}
+						for k := range d.Series {
+							d.Series[k].Values[i] = 40 + 20*math.Sin(float64(idx+k)*0.05)
+						}
+					}
+					return d
+				}
+				var state chart.LineChartState
+				if err := state.Replace(makeData(0)); err != nil {
+					b.Fatal(err)
+				}
+				view := newReducedPlotTester(b, func() {
+					chart.LineChart(&state, chart.LineChartOptions{
+						Height:     180,
+						HideLegend: true,
+						Range:      staticRange(&chart.LineChartRange{Min: 0, Max: 100}),
+					})
+				}, 640, 260)
+				view.Frame()
+				step := 0
+				b.ReportAllocs()
+				for b.Loop() {
+					step++
+					if err := state.Replace(makeData(step)); err != nil {
+						b.Fatal(err)
+					}
+					view.Frame()
+				}
+			})
+		}
+	}
+}
+
 func TestChartScopedPalette(t *testing.T) {
 	first, second := ui.LightTheme(), ui.LightTheme()
 	first.Accent = style.RGB(194, 43, 72)
