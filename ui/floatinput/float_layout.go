@@ -88,13 +88,14 @@ func (l floatLabel) inside() {
 	})
 }
 
-func (l floatLabel) notch(floating *ui.Memo[bool], current *ui.Element) {
+func (l floatLabel) notch(current *ui.Element) {
+	// Keep the narrower text lane in both directions until the label has
+	// cleared the icons. Only crossing the endpoint changes layout.
+	raised := ui.NewMemo(func() bool { return l.motion.lift.Get() >= 1 })
 	label := l.overlay(func() s.Attr {
 		m := l.metrics()
-		// Only the target changes layout. While resting, leave room for
-		// both the trailing row and the translation past the leading icon.
 		end := m.raisedInset
-		if !floating.Get() {
+		if !raised.Get() {
 			shift := m.restStart - m.raisedInset
 			end = max(float32(0), m.restEnd+shift)
 		}

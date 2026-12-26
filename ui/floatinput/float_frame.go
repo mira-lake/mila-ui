@@ -68,7 +68,11 @@ func floatBindPaint(frame ui.Element, chrome *ui.Memo[*inputframe.FieldFrame], r
 	}
 	readPaint := paintutil.Bind(func() floatPaintSnap {
 		snap := floatPaintSnap{FieldFrame: *chrome.Get()}
-		if !snap.HasNotch() {
+		if !snap.HasNotch() || readLabel == nil {
+			return snap
+		}
+		text := readLabel()
+		if text == "" {
 			return snap
 		}
 		snap.raisedInset = readMetrics().raisedInset
@@ -76,8 +80,8 @@ func floatBindPaint(frame ui.Element, chrome *ui.Memo[*inputframe.FieldFrame], r
 		snap.floatProg = lift.Get()
 		// Invalidate both strokes on a rename. Size publishes after the
 		// frame, but Draw can already read the new layout in this one.
-		if snap.floatProg > 0 && readLabel != nil {
-			snap.notchText = readLabel()
+		if snap.floatProg > 0 {
+			snap.notchText = text
 		}
 		return snap
 	}, canvas)

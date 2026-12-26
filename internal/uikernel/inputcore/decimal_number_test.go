@@ -830,3 +830,20 @@ func BenchmarkNumberCoreHotPaths(b *testing.B) {
 		}
 	})
 }
+
+func TestRollResumesAtLatestValue(t *testing.T) {
+	var s NumberState
+	s.AdoptHost("1")
+	s.SyncRollSeq()
+	s.AdoptHost("2")
+	before := s.SyncRollSeq()
+	s.ResetRollBaseline()
+	s.AdoptHost("0")
+	if got := s.SyncRollSeq(); got != before {
+		t.Fatalf("resuming moved sequence from %v to %v", before, got)
+	}
+	s.AdoptHost("-1")
+	if got := s.SyncRollSeq(); got != before-1 {
+		t.Fatalf("next step sequence=%v, want %v", got, before-1)
+	}
+}

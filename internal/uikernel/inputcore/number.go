@@ -341,6 +341,10 @@ func compareCanonical(a, b string) int {
 	return strings.Compare(a, b)
 }
 
+// ResetRollBaseline forgets the previous display when digit rolling stops.
+// The next active sample establishes a baseline without advancing the sequence.
+func (s *NumberState) ResetRollBaseline() { s.lastRollText = "" }
+
 // SyncRollSeq updates and returns the monotonic roll direction sequence used
 // by numeric digit-rolling displays. Returns NaN when no valid value is held.
 func (s *NumberState) SyncRollSeq() float64 {

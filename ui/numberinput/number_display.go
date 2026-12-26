@@ -9,8 +9,12 @@ import (
 func (a *numberActions) bindDisplay(slot ui.Element, scrub bool) {
 	b := a.binding
 	apply := func(event inputcore.DisplayEvent) {
+		editing, gen := b.core.Editing(), b.core.EditorGeneration()
 		next, changed := b.core.ApplyDisplayEvent(b.sig.Peek(), event, scrub)
-		b.apply(next, changed)
+		if !b.apply(next, changed) && (editing != b.core.Editing() || gen != b.core.EditorGeneration()) {
+			// Opening the editor or adopting a host override need not write a value.
+			b.publish()
+		}
 	}
 
 	slot.OnKey(func(ev ui.KeyEvent) bool {
@@ -31,7 +35,6 @@ func (a *numberActions) bindDisplay(slot ui.Element, scrub bool) {
 			a.feedback[0]()
 		}
 		apply(event)
-		b.publish()
 		return true
 	})
 
@@ -46,7 +49,6 @@ func (a *numberActions) bindDisplay(slot ui.Element, scrub bool) {
 			return
 		}
 		apply(inputcore.DisplayEvent{Kind: inputcore.DisplayPointerUp, Canceled: true})
-		b.publish()
 	}
 	// Native capture can end without an enabled pointer-up reaching the slot.
 	mount.ObserveInput(slot, func(ev ui.InputEvent) {
@@ -93,10 +95,6 @@ func (a *numberActions) bindDisplay(slot ui.Element, scrub bool) {
 		}
 		event.X = projectLocalX(slot, ev)
 		apply(event)
-		if ev.Kind == ui.PointerRelease {
-			// A click can open the editor without changing the value.
-			b.publish()
-		}
 	})
 }
 

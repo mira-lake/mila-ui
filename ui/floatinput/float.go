@@ -54,8 +54,8 @@ var (
 )
 
 // Options configures Input, a single-line native text editor whose
-// label rests centered inside an empty unfocused field and smoothly rises at a
-// reduced scale when focused, populated, or composing with an input method.
+// label rests centered inside an empty unfocused field and rises at a reduced
+// scale on focus. A value or IME preedit immediately raises the label.
 // Placeholders appear only after the label floats clear of the input line.
 // Style defaults to Notch (standard 28 / 36 / 44 DIP height with a notched
 // top border); Inside selects a taller contained field with zero overhang.
@@ -75,6 +75,7 @@ type Options struct {
 	// EndIcon renders an optional trailing icon inside the field frame.
 	EndIcon func() *ui.SVG
 	// Size selects the control height and typography density; zero defaults to theme.ControlMedium.
+	// ControlMini and ControlCompact use ControlSmall to leave room for both lines.
 	Size theme.ControlSize
 	// Appearance selects the resting field surface style; zero defaults to input.Outlined.
 	Appearance input.Appearance
@@ -92,7 +93,7 @@ type Options struct {
 	// Reveal optionally enables an inline visibility button for a local password.
 	// It affects presentation only and never alters the bound string.
 	Reveal *ui.Signal[bool]
-	// MaxLength caps the number of editable runes when positive; nonpositive leaves length unbounded.
+	// MaxLength caps the number of editable UTF-16 code units when positive; nonpositive leaves length unbounded.
 	MaxLength int
 }
 
@@ -106,6 +107,10 @@ func Input(value *ui.Signal[string], o Options) *ui.TextInputElement {
 	ui.OnCleanup(func() { alive = false })
 	if value == nil {
 		value = ui.NewSignal("")
+	}
+
+	if o.Size == theme.ControlMini || o.Size == theme.ControlCompact {
+		o.Size = theme.ControlSmall
 	}
 
 	reduced := motion.Reduced()
@@ -130,11 +135,15 @@ func Input(value *ui.Signal[string], o Options) *ui.TextInputElement {
 	hasReveal := o.Password && o.Reveal != nil
 	var hasLabel ui.Reader[bool]
 	if o.Label != nil {
+		o.Label = ui.NewMemo(o.Label).Get
 		hasLabel = ui.NewMemo(func() bool { return o.Label() != "" })
 	} else {
 		hasLabel = readers.FlagOf(nil)
 	}
 
+	if o.EndIcon != nil {
+		o.EndIcon = ui.NewMemo(o.EndIcon).Get
+	}
 	var readMetrics func() *floatMetrics
 	if o.Icon == nil && o.EndIcon == nil {
 		m := floatMeasure(o.Size, app, notched, nil, nil, hasReveal)
@@ -154,7 +163,8 @@ func Input(value *ui.Signal[string], o Options) *ui.TextInputElement {
 		readMetrics = metricsMemo.Get
 	}
 
-	fm := floatStartMotion(value.Peek() != "")
+	prev := floatTarget{floating: value.Peek() != ""}
+	fm := floatStartMotion(prev.floating)
 
 	var leadingDis *inputframe.DisabledRelay
 	if o.Icon != nil {
@@ -221,55 +231,43 @@ func Input(value *ui.Signal[string], o Options) *ui.TextInputElement {
 		focused := ui.NewMemo(func() bool {
 			return !edDisabled.Get() && editor.Valid() && editor.Element.Focused()
 		})
-		floating := ui.NewMemo(func() bool {
-			return value.Get() != "" || focused.Get() ||
-				(!edDisabled.Get() && !readOnly.Get() && editor.Valid() && editor.Composing())
+		content := ui.NewMemo(func() bool {
+			return value.Get() != "" || (!edDisabled.Get() && !readOnly.Get() && editor.Valid() && editor.Composing())
 		})
+		floating := ui.NewMemo(func() bool { return content.Get() || focused.Get() })
 
 		if notched && o.Label != nil {
 			labelOverlay := floatLabel{text: o.Label, metrics: readMetrics, rtl: rtl, state: state, motion: fm}
 			frame.Children(func() {
-				ui.Show(hasLabel.Get, func() { labelOverlay.notch(floating, &notchLabel) })
+				ui.Show(hasLabel.Get, func() { labelOverlay.notch(&notchLabel) })
 			})
 		}
 		floatStyleFrame(frame, chrome, readMetrics, floating, fm)
 
-		prevFloating := value.Peek() != ""
-		prevFocused := false
-		initialized := false
-		readers.WatchUint64(func() uint64 {
-			var bits uint64
-			if floating.Get() {
-				bits |= 1 << 0
+		var next floatTarget
+		readers.Watch(func() bool {
+			next = floatTarget{
+				floating: floating.Get(),
+				focused:  focused.Get(),
+				instant:  reduced.Get() || hidden.Get() || !active.Get() || !inView.Get() || edDisabled.Get(),
+				// Text appears immediately, even during an empty-field focus animation.
+				snapLift: !hasLabel.Get() || content.Get(),
 			}
-			if focused.Get() {
-				bits |= 1 << 1
+			return next == prev
+		}, func() {
+			if alive {
+				fm.update(next, prev)
+				prev = next
 			}
-			if reduced.Get() || hidden.Get() || !active.Get() || !inView.Get() || edDisabled.Get() {
-				bits |= 1 << 2
-			}
-			return bits
-		}, func(bits, _ uint64) {
-			if !alive {
-				return
-			}
-			fl := bits&(1<<0) != 0
-			foc := bits&(1<<1) != 0
-			inst := bits&(1<<2) != 0
-			if !initialized {
-				initialized = true
-				if inst || fl != prevFloating || foc != prevFocused {
-					fm.update(fl, foc, prevFloating, prevFocused, inst)
-				}
-				prevFloating, prevFocused = fl, foc
-				return
-			}
-			fm.update(fl, foc, prevFloating, prevFocused, inst)
-			prevFloating, prevFocused = fl, foc
 		})
 		floatCaptions(editor.Element, state, o.Error, o.Help)
 	})
 	return editor
+}
+
+type floatTarget struct {
+	floating, focused bool
+	instant, snapLift bool
 }
 
 type floatMotion struct {
@@ -289,8 +287,8 @@ func floatStartMotion(populated bool) floatMotion {
 	return m
 }
 
-func (m floatMotion) update(floating, focused, wasFloating, wasFocused, instant bool) {
-	move := func(anim *ui.Animated, on, wasOn bool) {
+func (m floatMotion) update(next, prev floatTarget) {
+	move := func(anim *ui.Animated, on, wasOn, instant bool) {
 		var target float32
 		if on {
 			target = 1
@@ -303,6 +301,6 @@ func (m floatMotion) update(floating, focused, wasFloating, wasFocused, instant 
 			anim.Animate(target, floatLabelAnim)
 		}
 	}
-	move(m.lift, floating, wasFloating)
-	move(m.focus, focused, wasFocused)
+	move(m.lift, next.floating, prev.floating, next.instant || next.snapLift)
+	move(m.focus, next.focused, prev.focused, next.instant)
 }

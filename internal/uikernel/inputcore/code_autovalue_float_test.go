@@ -613,3 +613,26 @@ func TestCodeAndFloatHotPathsZeroAllocs(t *testing.T) {
 		t.Fatalf("BuildNotchedRectPath sink = (%+v, %v)", sinkNotchPath, sinkNotchOK)
 	}
 }
+
+func TestCodeFinalCellEditModes(t *testing.T) {
+	for _, tc := range []struct {
+		mode      CodeEditMode
+		raw, want string
+	}{
+		{CodeEditAuto, "7123", "4821"},
+		{CodeEditAuto, "1237", "4821"},
+		{CodeEditReplace, "7123", "7123"},
+		{CodeEditReplace, "1237 ", "1237"},
+		{CodeEditPrepend, "123 7", "4821"},
+		{CodeEditPrepend, "71237", "7123"},
+		{CodeEditPrepend, "71234567", "7123"},
+		{CodeEditReplace, "71234567", "7123"},
+		{CodeEditAuto, "71234567", "1234"},
+	} {
+		cells := []string{"4", "8", "2", tc.raw}
+		result := ApplyCodeCellChange(cells, 3, "7", CodeOptions{}, true, tc.mode)
+		if got := strings.Join(cells, ""); got != tc.want || !result.Distributed || !result.Reselect || result.FocusTarget != 3 {
+			t.Errorf("mode %v raw %q got %q %+v, want %q with last slot selected", tc.mode, tc.raw, got, result, tc.want)
+		}
+	}
+}

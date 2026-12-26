@@ -131,8 +131,9 @@ func (a *numberActions) bindEditor(
 			b.finish(buf.String(), true)
 		} else {
 			next, changed := b.core.CancelEdit(b.sig.Peek())
-			b.apply(next, changed)
-			b.publish()
+			if !b.apply(next, changed) {
+				b.publish()
+			}
 		}
 		ui.Flush()
 		restoreFocus(submit)
@@ -191,10 +192,12 @@ func (a *numberActions) bindEditor(
 		ver  uint64
 		comp bool
 	}
-	readers.WatchAny(func() any {
-		return editSnap{ver: buf.Edits(), comp: ed.Composing()}
-	}, func(nextRaw, _ any) {
-		next := nextRaw.(editSnap)
+	var next, prev editSnap
+	readers.Watch(func() bool {
+		next = editSnap{ver: buf.Edits(), comp: ed.Composing()}
+		return next == prev
+	}, func() {
+		prev = next
 		if next.comp || !a.active() || !ed.Valid() || !ui.Untrack(ed.Element.Focused) {
 			return
 		}

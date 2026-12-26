@@ -19,9 +19,9 @@ import (
 // AutoValue alongside an optional quiet BadgeLabel (such as "Auto") without
 // mutating value. Clicking (or pressing Enter/Space while focused) switches
 // in-place to a focused native TextInputBase seeded with SeedText and the caret
-// placed at the end with no selection. Leaving the draft empty or unchanged
-// from SeedText reverts value to "" and returns to automatic mode on blur or
-// submit. When a custom value is set, a compact trailing button resets value
+// placed at the end with no selection. A blank draft or one matching SeedText after
+// trimming surrounding whitespace from both restores automatic mode on blur
+// or submit. When a custom value is set, a compact trailing button resets value
 // back to automatic mode.
 // Disable the control by chaining Disabled on the returned element or an ancestor.
 type AutoValueOptions struct {
@@ -45,7 +45,7 @@ type AutoValueOptions struct {
 	Appearance input.Appearance
 	// Monospace renders the display and editor values using the theme's monospace font.
 	Monospace bool
-	// MaxLength caps the number of editable runes when positive; nonpositive leaves length unbounded.
+	// MaxLength limits user input in UTF-16 code units. Nonpositive values leave it unbounded.
 	MaxLength int
 	// ReadOnly prevents entering edit mode and hides the reset button; the resting display does not mount a selectable native editor.
 	ReadOnly prop.Bool

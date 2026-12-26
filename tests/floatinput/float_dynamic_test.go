@@ -50,6 +50,13 @@ func TestFloatInputLiveTrailingSlots(t *testing.T) {
 			if withIcon.W >= initial.W {
 				t.Fatalf("end icon did not reserve space: before=%v after=%v", initial, withIcon)
 			}
+			globe := h.Image()
+			end.Set(icons.Mail())
+			h.Frame()
+			iconBand := ui.Rect{X: withIcon.X + withIcon.W, Y: withIcon.Y, W: revealBounds.X - withIcon.X - withIcon.W, H: withIcon.H}
+			if editor.Bounds() != withIcon || h.MustAccessByRole(ui.RoleButton, "Show password").Bounds != revealBounds || floatDiffPixels(globe, h.Image(), iconBand) == 0 {
+				t.Fatal("icon replacement did not update in place")
+			}
 			end.Set(nil)
 			h.Frame()
 			if editor.Bounds() != initial || !h.Focused("Secret") {

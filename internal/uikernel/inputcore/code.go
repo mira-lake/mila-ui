@@ -215,11 +215,22 @@ func EvaluateCodeTextKey(cells []string, index int, key CodeKeyKind, hasMods, co
 	}
 }
 
-// ApplyCodeCellChange normalizes an edited cell value, restores prevVal or
-// clears on invalid input, distributes multi-character commits and reports
-// focus advance. leadingBytes is the byte count inserted at the start of
-// the cell, or zero when the editor did not report a leading insertion.
-func ApplyCodeCellChange(cells []string, index int, prevVal string, o CodeOptions, editorFocused bool, leadingBytes int) CodeChangeResult {
+// CodeEditMode identifies which part of an occupied final slot survives a
+// native text edit.
+type CodeEditMode uint8
+
+const (
+	// CodeEditAuto infers the surviving character from the edited text.
+	CodeEditAuto CodeEditMode = iota
+	// CodeEditReplace keeps the entire commit after a full selection.
+	CodeEditReplace
+	// CodeEditPrepend checks only the suffix for the original character.
+	CodeEditPrepend
+)
+
+// ApplyCodeCellChange normalizes an edited cell, restores prevVal or clears
+// on invalid input, distributes multi-character commits and reports focus advance.
+func ApplyCodeCellChange(cells []string, index int, prevVal string, o CodeOptions, editorFocused bool, mode CodeEditMode) CodeChangeResult {
 	if index < 0 || index >= len(cells) {
 		return CodeChangeResult{FocusTarget: -1}
 	}
@@ -236,10 +247,8 @@ func ApplyCodeCellChange(cells []string, index int, prevVal string, o CodeOption
 	}
 	if total > 1 {
 		incoming := normalized
-		// An insertion at offset zero either replaced the entire cell or
-		// left its old character at the end, even if both ends match.
-		if leadingBytes != len(raw) && index == len(cells)-1 && prevVal != "" {
-			if leadingBytes == 0 && strings.HasPrefix(incoming, prevVal) {
+		if mode != CodeEditReplace && index == len(cells)-1 && prevVal != "" {
+			if mode == CodeEditAuto && strings.HasPrefix(incoming, prevVal) {
 				incoming = incoming[len(prevVal):]
 			} else if total <= limit && strings.HasSuffix(incoming, prevVal) {
 				incoming = incoming[:len(incoming)-len(prevVal)]

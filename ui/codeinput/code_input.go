@@ -1,6 +1,8 @@
 package codeinput
 
 import (
+	"unicode/utf8"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/inputcore"
@@ -64,7 +66,7 @@ func Input(state *State, o Options) ui.Element {
 		rtl:        mount.WatchRTL(c, root),
 		alive:      &alive,
 		cellInputs: map[int]*ui.TextInputElement{},
-		cellLast:   map[int]string{},
+		cellLast:   map[int]cellEdit{},
 		focusedIdx: -1,
 	}
 
@@ -88,6 +90,13 @@ func Input(state *State, o Options) ui.Element {
 	return root
 }
 
+// cellEdit keeps the last synchronized text and the selection that started
+// a batch of edits awaiting normalization. Synchronizing the cell ends the batch.
+type cellEdit struct {
+	text string
+	mode inputcore.CodeEditMode
+}
+
 type codeSession struct {
 	c        *ui.Context
 	st       *State
@@ -100,7 +109,7 @@ type codeSession struct {
 	alive    *bool
 
 	cellInputs map[int]*ui.TextInputElement
-	cellLast   map[int]string
+	cellLast   map[int]cellEdit
 	focusedIdx int
 }
 
@@ -127,12 +136,12 @@ func (cs *codeSession) syncLastVals() {
 	n := cs.st.peekLen()
 	for j := range n {
 		if sig := cs.st.cellSignal(j); sig != nil {
-			cs.cellLast[j] = sig.Peek()
+			cs.cellLast[j] = cellEdit{text: sig.Peek()}
 		}
 	}
 }
 
-func (cs *codeSession) distribute(code string, at int) {
+func (cs *codeSession) distribute(text string, at int) {
 	if !*cs.alive || cs.disabled.Peek() || cs.readOnly.Peek() {
 		return
 	}
@@ -140,7 +149,7 @@ func (cs *codeSession) distribute(code string, at int) {
 	if len(cells) == 0 {
 		return
 	}
-	target, reselect := inputcore.PasteCode(cells, code, at, cs.focusedIdx, cs.coreOpts)
+	target, reselect := inputcore.PasteCode(cells, text, at, cs.focusedIdx, cs.coreOpts)
 	if target < 0 {
 		return
 	}
@@ -154,7 +163,7 @@ func (cs *codeSession) mountCell(i int) {
 	if cellSig == nil {
 		return
 	}
-	cs.cellLast[i] = cellSig.Peek()
+	cs.cellLast[i] = cellEdit{text: cellSig.Peek()}
 
 	hub := overlay.NewInputHub()
 	var cellIn *ui.TextInputElement
@@ -269,9 +278,7 @@ func (cs *codeSession) bindCellEvents(i int, cellSig *ui.Signal[string], cellIn 
 	var lastUserEditVer uint64
 	var deferredVal string
 	var deferredVer uint64
-	// Capture text inserted at offset zero before the native edit moves
-	// the caret. Carry its length with the matching deferred edit.
-	var leadingBytes, deferredLeading int
+	var nextMode inputcore.CodeEditMode
 	hasDeferred := false
 
 	// Track external programmatic mutations to cellSig (including while
@@ -281,11 +288,11 @@ func (cs *codeSession) bindCellEvents(i int, cellSig *ui.Signal[string], cellIn 
 			return
 		}
 		if cs.st.getCellVer(i) != lastUserEditVer {
-			cs.cellLast[i] = v
+			cs.cellLast[i] = cellEdit{text: v}
 		}
 	})
 
-	applyCellEdit := func(expectedVer uint64, leading int) {
+	applyCellEdit := func(expectedVer uint64) {
 		if !*cs.alive || cs.disabled.Peek() || cs.readOnly.Peek() {
 			return
 		}
@@ -299,9 +306,9 @@ func (cs *codeSession) bindCellEvents(i int, cellSig *ui.Signal[string], cellIn 
 		if stillFocused && !mount.FocusedEnabled(cellIn.Element, cs.disabled) {
 			return
 		}
-		prevVal := cs.cellLast[i]
+		edit := cs.cellLast[i]
 		cells := cs.st.peekCells()
-		res := inputcore.ApplyCodeCellChange(cells, i, prevVal, cs.coreOpts, stillFocused, leading)
+		res := inputcore.ApplyCodeCellChange(cells, i, edit.text, cs.coreOpts, stillFocused, edit.mode)
 		cs.st.writeCells(cells)
 		cs.syncLastVals()
 		if stillFocused && res.FocusTarget >= 0 {
@@ -313,11 +320,23 @@ func (cs *codeSession) bindCellEvents(i int, cellSig *ui.Signal[string], cellIn 
 		if !*cs.alive {
 			return
 		}
-		leadingBytes = 0
+		nextMode = inputcore.CodeEditAuto
 		hadPreedit = hadPreedit || marked
 		if ev.Kind == ui.InputText {
-			if start, _ := cellIn.TextSelection(); start == 0 {
-				leadingBytes = len(ev.Text)
+			// The native editor can fold line breaks before OnChange. Inspect
+			// both ends of the selection while it still describes the old text.
+			if i == cs.st.peekLen()-1 && ev.Text != "" && !cs.disabled.Peek() && !cs.readOnly.Peek() {
+				start, end := cellIn.TextSelection()
+				before := cellSig.Peek()
+				switch {
+				case start == 0 && end == utf8.RuneCountInString(before):
+					// An equal replacement may coalesce without OnChange.
+					if ev.Text != before {
+						nextMode = inputcore.CodeEditReplace
+					}
+				case start == 0 && end == 0:
+					nextMode = inputcore.CodeEditPrepend
+				}
 			}
 			sameChar := hadPreedit && len(ev.Text) == 1 && ev.Text == cellSig.Peek()
 			hadPreedit = false
@@ -335,7 +354,7 @@ func (cs *codeSession) bindCellEvents(i int, cellSig *ui.Signal[string], cellIn 
 						return
 					}
 					if cellIn.Valid() && !ui.Untrack(cellIn.Composing) && cellSig.Peek() == val {
-						applyCellEdit(sameVer, 0)
+						applyCellEdit(sameVer)
 					}
 				})
 			}
@@ -355,7 +374,7 @@ func (cs *codeSession) bindCellEvents(i int, cellSig *ui.Signal[string], cellIn 
 			deferredVal = ""
 			deferredVer = 0
 			if cs.st.getCellVer(i) == wantVer && cellSig.Peek() == want && want != "" {
-				applyCellEdit(wantVer, deferredLeading)
+				applyCellEdit(wantVer)
 			}
 		}
 	})
@@ -437,11 +456,17 @@ func (cs *codeSession) bindCellEvents(i int, cellSig *ui.Signal[string], cellIn 
 		// Defer normalization and focus advance until the frame turn so an
 		// immediately following IME TextComposition in the same event batch
 		// keeps focus on this cell until preedit finishes.
+		// A later keystroke before Post belongs to the same edit. Only a
+		// full replacement can supersede its original insertion position.
+		edit := cs.cellLast[i]
+		if cs.st.getCellVer(i) != lastUserEditVer || edit.mode == inputcore.CodeEditAuto || nextMode == inputcore.CodeEditReplace {
+			edit.mode = nextMode
+		}
+		cs.cellLast[i] = edit
+		nextMode = inputcore.CodeEditAuto
 		editVer := cs.st.bumpCellVer(i)
 		lastUserEditVer = editVer
 		capturedVal := cellSig.Peek()
-		leading := leadingBytes
-		leadingBytes = 0
 		cs.c.Post(func() {
 			if !*cs.alive || cs.disabled.Peek() || cs.readOnly.Peek() {
 				return
@@ -457,13 +482,12 @@ func (cs *codeSession) bindCellEvents(i int, cellSig *ui.Signal[string], cellIn 
 					hasDeferred = true
 					deferredVal = capturedVal
 					deferredVer = editVer
-					deferredLeading = leading
 				} else {
-					cs.cellLast[i] = ""
+					cs.cellLast[i] = cellEdit{}
 				}
 				return
 			}
-			applyCellEdit(editVer, leading)
+			applyCellEdit(editVer)
 		})
 	})
 }
