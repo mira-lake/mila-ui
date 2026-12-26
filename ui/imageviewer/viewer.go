@@ -49,10 +49,41 @@ type ThumbnailOptions struct {
 	OnOpen func(Request)
 }
 
-var (
-	zeroStageLayout imagecore.StageLayout
-	zeroViewerItem  Item
+type toolbarAvail uint8
+
+const (
+	availCanZoomOut toolbarAvail = 1 << iota
+	availCanZoomIn
+	availFitSelected
+	availActualSelected
+	availHasImage
 )
+
+func (a toolbarAvail) canZoomOut() bool     { return a&availCanZoomOut != 0 }
+func (a toolbarAvail) canZoomIn() bool      { return a&availCanZoomIn != 0 }
+func (a toolbarAvail) fitSelected() bool    { return a&availFitSelected != 0 }
+func (a toolbarAvail) actualSelected() bool { return a&availActualSelected != 0 }
+func (a toolbarAvail) hasImage() bool       { return a&availHasImage != 0 }
+
+func packToolbarAvail(hasImg bool, a imagecore.ToolbarAvailability) toolbarAvail {
+	var bits toolbarAvail
+	if a.CanZoomOut {
+		bits |= availCanZoomOut
+	}
+	if a.CanZoomIn {
+		bits |= availCanZoomIn
+	}
+	if a.FitSelected {
+		bits |= availFitSelected
+	}
+	if a.ActualSelected {
+		bits |= availActualSelected
+	}
+	if hasImg {
+		bits |= availHasImage
+	}
+	return bits
+}
 
 type viewerController struct {
 	ctxWeak  weak.Pointer[ui.Context]
@@ -68,17 +99,24 @@ type viewerController struct {
 	winSize      ui.Reader[ui.Size]
 	winHidden    ui.Reader[bool]
 	winActive    ui.Reader[bool]
-	inView       ui.Reader[bool]
-	reduced      ui.Reader[bool]
 	dirSig       ui.Reader[ui.Direction]
 
 	paintSessionSig     *ui.Signal[uint64]
 	flightGenSig        *ui.Signal[uint64]
 	modalOpenSig        *ui.Signal[bool]
-	layoutSig           *ui.Signal[*imagecore.StageLayout]
-	itemSig             *ui.Signal[*Item]
+	geomRev             *ui.Signal[uint64]
+	itemRev             *ui.Signal[uint64]
+	toolbarAvailSig     *ui.Signal[toolbarAvail]
+	toolbarScaleRev     *ui.Signal[uint64]
+	canPanSig           *ui.Signal[bool]
+	toolbarClearanceSig *ui.Signal[float32]
 	effectiveReducedSig *ui.Signal[bool]
 	exitDoneSig         *ui.Signal[uint64]
+
+	layout            imagecore.StageLayout
+	item              Item
+	lastToolbarScale  float32
+	lastToolbarHasImg bool
 
 	activeFlight  *flightHandle
 	exitCancel    func()
@@ -100,32 +138,22 @@ func (vc *viewerController) ctx() *ui.Context {
 	return vc.ctxWeak.Value()
 }
 
-func (vc *viewerController) currentLayout() imagecore.StageLayout {
-	if l := vc.layoutSig.Get(); l != nil {
-		return *l
-	}
-	return zeroStageLayout
+func (vc *viewerController) currentGeomLayout() imagecore.StageLayout {
+	_ = vc.geomRev.Get()
+	return vc.layout
 }
 
 func (vc *viewerController) peekLayout() imagecore.StageLayout {
-	if l := vc.layoutSig.Peek(); l != nil {
-		return *l
-	}
-	return zeroStageLayout
+	return vc.layout
 }
 
 func (vc *viewerController) currentItem() Item {
-	if it := vc.itemSig.Get(); it != nil {
-		return *it
-	}
-	return zeroViewerItem
+	_ = vc.itemRev.Get()
+	return vc.item
 }
 
 func (vc *viewerController) peekItem() Item {
-	if it := vc.itemSig.Peek(); it != nil {
-		return *it
-	}
-	return zeroViewerItem
+	return vc.item
 }
 
 func (vc *viewerController) cancelExitTimer() {
@@ -161,6 +189,22 @@ func (vc *viewerController) scheduleExitTimer(dur time.Duration) {
 	})
 }
 
+func (vc *viewerController) armExitTimer(gen uint64, dur time.Duration) {
+	c := vc.ctx()
+	if c == nil {
+		return
+	}
+	now := c.Now()
+	if vc.exitGen != gen || vc.exitDeadline.IsZero() {
+		vc.exitGen = gen
+		vc.exitDur = dur
+		vc.exitDeadline = now.Add(dur)
+	}
+	if vc.exitCancel == nil {
+		vc.scheduleExitTimer(vc.exitDeadline.Sub(now))
+	}
+}
+
 // ownerAvailableNow synchronously verifies that owner is still live, enabled,
 // and in a visible window without moving focus.
 func (vc *viewerController) ownerAvailableNow() bool {
@@ -177,11 +221,31 @@ func (vc *viewerController) setModalOpen(open bool) {
 	}
 }
 
-func (vc *viewerController) clearClosedSnapshot() {
-	if !vc.state.IsOpen() {
-		vc.itemSig.Set(&zeroViewerItem)
-		vc.layoutSig.Set(&zeroStageLayout)
+func (vc *viewerController) restoreFocusIfModalFocused() {
+	if vc.modalOpenSig.Peek() && vc.modalPanel.Valid() && ui.Untrack(vc.modalPanel.FocusWithin) {
+		if trig := vc.item.Trigger; trig != nil {
+			trig.focusLive()
+		}
 	}
+}
+
+func (vc *viewerController) clearDisplaySnapshot() {
+	if vc.item != (Item{}) {
+		vc.item = Item{}
+		vc.itemRev.Set(vc.itemRev.Peek() + 1)
+	}
+	if vc.layout != (imagecore.StageLayout{}) {
+		vc.layout = imagecore.StageLayout{}
+		vc.geomRev.Set(vc.geomRev.Peek() + 1)
+	}
+	vc.toolbarAvailSig.Set(0)
+	if vc.lastToolbarScale != 0 || vc.lastToolbarHasImg {
+		vc.lastToolbarScale = 0
+		vc.lastToolbarHasImg = false
+		vc.toolbarScaleRev.Set(vc.toolbarScaleRev.Peek() + 1)
+	}
+	vc.canPanSig.Set(false)
+	vc.toolbarClearanceSig.Set(0)
 }
 
 func (vc *viewerController) resolveExitDuration() time.Duration {
@@ -194,19 +258,65 @@ func (vc *viewerController) resolveExitDuration() time.Duration {
 	return flightExitDuration
 }
 
+func (vc *viewerController) displayScale() float32 {
+	if c := vc.ctx(); c != nil {
+		if sc := c.Scale().Peek(); sc > 0 {
+			return sc
+		}
+	}
+	return 1
+}
+
 func (vc *viewerController) currentImageRect() imagecore.Rect {
+	dpiScale := vc.displayScale()
 	if vc.activeFlight != nil && vc.activeFlight.alive {
-		return vc.activeFlight.currentImageRect()
+		return vc.activeFlight.currentImageRect(dpiScale)
 	}
 	layout := vc.peekLayout()
 	if !layout.HasImage {
 		return imagecore.Rect{}
 	}
 	px, py := vc.state.core.Pan()
-	return layout.ImageRect(layout.TargetW, layout.TargetH, px, py)
+	return layout.PaintedImageRect(layout.TargetW, layout.TargetH, px, py, dpiScale)
 }
 
-func (vc *viewerController) sync(winSize ui.Size, hidden, winActive, inView, ownerDisabled, reduced bool) {
+func (vc *viewerController) toInnerPoint(px, py float32) (float32, float32) {
+	if vc.activeFlight != nil && vc.activeFlight.alive {
+		return vc.activeFlight.toInnerPoint(px, py)
+	}
+	return px, py
+}
+
+func (vc *viewerController) markSVGZoomGesture() {
+	if vc.activeFlight != nil && vc.activeFlight.alive {
+		vc.activeFlight.markSVGZoomGesture()
+	}
+}
+
+func (vc *viewerController) adoptVisibleViewport(iw, ih float32, layout imagecore.StageLayout) bool {
+	vc.state.reconcileLiveImageSize()
+	fh := vc.activeFlight
+	if fh == nil || !fh.isViewportAnimating() || fh.item.Image != vc.state.item.Image || !imagecore.ValidImageSize(iw, ih) {
+		return false
+	}
+	shownW, _, panX, panY := fh.freezeViewport()
+	if !(shownW > 0) {
+		return false
+	}
+	return vc.state.core.AdoptVisibleViewport(shownW/iw, panX, panY, iw, ih, layout)
+}
+
+func stageGeomEqual(a, b imagecore.StageLayout) bool {
+	return a.WindowW == b.WindowW &&
+		a.WindowH == b.WindowH &&
+		a.HasImage == b.HasImage &&
+		a.HasFooter == b.HasFooter &&
+		a.EmptyMaxW == b.EmptyMaxW &&
+		a.FooterMaxW == b.FooterMaxW &&
+		a.FooterPadY == b.FooterPadY
+}
+
+func (vc *viewerController) sync(winSize ui.Size, hidden, winActive, inView, ownerDisabled, reduced bool, toolbarClearance float32) {
 	if !vc.alive {
 		return
 	}
@@ -230,7 +340,7 @@ func (vc *viewerController) sync(winSize ui.Size, hidden, winActive, inView, own
 			}
 			vc.setModalOpen(false)
 			vc.paintSessionSig.Set(0)
-			vc.clearClosedSnapshot()
+			vc.clearDisplaySnapshot()
 			if vc.state.core.SuspendPaint() {
 				vc.state.bumpLifted()
 			}
@@ -244,12 +354,14 @@ func (vc *viewerController) sync(winSize ui.Size, hidden, winActive, inView, own
 	case imagecore.PaintNone:
 		vc.clearExitState()
 		vc.scrimVisible = false
+		vc.restoreFocusIfModalFocused()
 		vc.setModalOpen(false)
 		vc.paintSessionSig.Set(0)
-		vc.clearClosedSnapshot()
+		vc.clearDisplaySnapshot()
 		return
 
 	case imagecore.PaintExitFlight:
+		vc.restoreFocusIfModalFocused()
 		vc.setModalOpen(false)
 		vc.effectiveReducedSig.Set(step.ReduceMotion)
 		vc.flightGenSig.Set(step.Generation)
@@ -259,41 +371,54 @@ func (vc *viewerController) sync(winSize ui.Size, hidden, winActive, inView, own
 		if vc.activeFlight != nil && vc.activeFlight.gen == step.Generation {
 			exitDur = vc.activeFlight.startExit()
 		}
-		if vc.exitGen != step.Generation || vc.exitDeadline.IsZero() {
-			vc.exitGen = step.Generation
-			vc.exitDur = exitDur
-			vc.exitDeadline = now.Add(exitDur)
-		}
-		if vc.exitCancel == nil {
-			vc.scheduleExitTimer(vc.exitDeadline.Sub(now))
-		}
+		vc.armExitTimer(step.Generation, exitDur)
 		return
 	}
 
 	// PaintOpen
 	vc.clearExitState()
 	item := vc.state.item
+	vc.state.reconcileLiveImageSize()
 	iw, ih := ui.ImageSize(item.Image)
 	layout := vc.state.core.ResolveStage(imagecore.StageInput{
-		WindowW:     winSize.Width,
-		WindowH:     winSize.Height,
-		ImageW:      iw,
-		ImageH:      ih,
-		HasImage:    item.Image != nil,
-		HasTitle:    item.Title != "",
-		HasCaption:  item.Caption != "",
-		HasMetadata: item.Metadata != "",
-		Loading:     item.Loading,
-		HasError:    item.Error != "",
-		HideCaption: vc.opts.HideCaption,
+		WindowW:          winSize.Width,
+		WindowH:          winSize.Height,
+		ImageW:           iw,
+		ImageH:           ih,
+		ToolbarClearance: toolbarClearance,
+		HasImage:         hasValidImage(item.Image),
+		HasTitle:         item.Title != "",
+		HasCaption:       item.Caption != "",
+		HasMetadata:      item.Metadata != "",
+		Loading:          item.Loading,
+		HasError:         item.Error != "",
+		HideCaption:      vc.opts.HideCaption,
 	})
 	panX, panY := vc.state.core.Pan()
 	immediate := vc.state.core.Immediate()
 	vc.state.core.ClearImmediate()
 
+	prevLayout := vc.layout
+	prevItem := vc.item
+	vc.layout = layout
+	vc.item = item
+
 	vc.effectiveReducedSig.Set(step.ReduceMotion)
-	vc.layoutSig.Set(new(layout))
-	vc.itemSig.Set(new(item))
+	if !stageGeomEqual(prevLayout, layout) {
+		vc.geomRev.Set(vc.geomRev.Peek() + 1)
+	}
+	if item != prevItem {
+		vc.itemRev.Set(vc.itemRev.Peek() + 1)
+	}
+	avail := packToolbarAvail(layout.HasImage, vc.state.core.ToolbarAvailability(layout.HasImage, layout.Scale))
+	vc.toolbarAvailSig.Set(avail)
+	if layout.HasImage != vc.lastToolbarHasImg || layout.Scale != vc.lastToolbarScale {
+		vc.lastToolbarHasImg = layout.HasImage
+		vc.lastToolbarScale = layout.Scale
+		vc.toolbarScaleRev.Set(vc.toolbarScaleRev.Peek() + 1)
+	}
+	vc.canPanSig.Set(layout.CanPan)
+
 	vc.flightGenSig.Set(step.Generation)
 	wasModalOpen := vc.modalOpenSig.Peek()
 	vc.setModalOpen(true)
@@ -301,10 +426,48 @@ func (vc *viewerController) sync(winSize ui.Size, hidden, winActive, inView, own
 		vc.paintSessionSig.Set(step.Generation)
 	}
 	if vc.activeFlight != nil && vc.activeFlight.gen == step.Generation {
-		vc.activeFlight.updateOpen(layout, item, panX, panY, immediate, step.ReduceMotion)
+		vc.activeFlight.updateOpen(layout, item, vc.state.contentRev, panX, panY, immediate, step.ReduceMotion)
 	}
 	if step.NeedInvalidate {
 		vc.state.bumpLifted()
+	}
+}
+
+func canonF32Bits(v float32) uint32 {
+	if math.IsNaN(float64(v)) {
+		return math.Float32bits(float32(math.NaN()))
+	}
+	if v == 0 {
+		return 0
+	}
+	return math.Float32bits(v)
+}
+
+type viewerEnvSnap struct {
+	rev           uint64
+	wBits         uint32
+	hBits         uint32
+	clearanceBits uint32
+	exitDone      uint64
+	hidden        bool
+	active        bool
+	inView        bool
+	disabled      bool
+	reduced       bool
+}
+
+func makeViewerEnvSnap(rev uint64, sz ui.Size, clearance float32, exitDone uint64, hidden, active, inView, disabled, reduced bool) viewerEnvSnap {
+	return viewerEnvSnap{
+		rev:           rev,
+		wBits:         canonF32Bits(sz.Width),
+		hBits:         canonF32Bits(sz.Height),
+		clearanceBits: canonF32Bits(clearance),
+		exitDone:      exitDone,
+		hidden:        hidden,
+		active:        active,
+		inView:        inView,
+		disabled:      disabled,
+		reduced:       reduced,
 	}
 }
 
@@ -359,14 +522,16 @@ func Viewer(state *State, o Options) ui.Element {
 		winSize:             winSize,
 		winHidden:           winHidden,
 		winActive:           winActive,
-		inView:              inView,
-		reduced:             reduced,
 		dirSig:              dirSig,
 		paintSessionSig:     ui.NewSignal[uint64](0).OwnedWrite(),
 		flightGenSig:        ui.NewSignal[uint64](0).OwnedWrite(),
 		modalOpenSig:        ui.NewSignal(false).OwnedWrite(),
-		layoutSig:           ui.NewSignal(&zeroStageLayout).OwnedWrite(),
-		itemSig:             ui.NewSignal(&zeroViewerItem).OwnedWrite(),
+		geomRev:             ui.NewSignal[uint64](0).OwnedWrite(),
+		itemRev:             ui.NewSignal[uint64](0).OwnedWrite(),
+		toolbarAvailSig:     ui.NewSignal[toolbarAvail](0).OwnedWrite(),
+		toolbarScaleRev:     ui.NewSignal[uint64](0).OwnedWrite(),
+		canPanSig:           ui.NewSignal(false).OwnedWrite(),
+		toolbarClearanceSig: ui.NewSignal[float32](0).OwnedWrite(),
 		effectiveReducedSig: ui.NewSignal(false).OwnedWrite(),
 		exitDoneSig:         ui.NewSignal[uint64](0).OwnedWrite(),
 		alive:               true,
@@ -379,6 +544,8 @@ func Viewer(state *State, o Options) ui.Element {
 			vc.activeFlight.jumpAll()
 			vc.activeFlight = nil
 		}
+		vc.item = Item{}
+		vc.layout = imagecore.StageLayout{}
 		vc.inlineActionsSlot.Release()
 		vc.stackedActionsSlot.Release()
 		vc.cancelStageDrag = nil
@@ -386,94 +553,67 @@ func Viewer(state *State, o Options) ui.Element {
 		vc.ownerDis = ui.Element{}
 		vc.owner = ui.Element{}
 		if vc.state.core.SuspendPaint() {
-			vc.state.bump()
+			vc.state.bumpAll()
 		}
 	})
 
 	// Seed initial state synchronously before mounting overlays so callers that
 	// open state before mount observe resolved layout and modal chrome on
 	// Frame 1 without an extra pending frame.
-	initWinSize := winSize.Peek()
-	initWinHidden := winHidden.Peek()
-	initWinActive := winActive.Peek()
-	initReduced := reduced.Peek()
-	vc.sync(initWinSize, initWinHidden, initWinActive, false, false, initReduced)
+	initEnv := makeViewerEnvSnap(
+		vc.stateRev.Peek(),
+		winSize.Peek(),
+		vc.toolbarClearanceSig.Peek(),
+		vc.exitDoneSig.Peek(),
+		winHidden.Peek(),
+		winActive.Peek(),
+		false,
+		false,
+		reduced.Peek(),
+	)
+	vc.sync(
+		ui.Size{Width: math.Float32frombits(initEnv.wBits), Height: math.Float32frombits(initEnv.hBits)},
+		initEnv.hidden,
+		initEnv.active,
+		initEnv.inView,
+		initEnv.disabled,
+		initEnv.reduced,
+		math.Float32frombits(initEnv.clearanceBits),
+	)
 
-	// Reactive driver for state, viewport, visibility, disabled, and motion updates.
-	canonF32 := func(v float32) uint32 {
-		if math.IsNaN(float64(v)) {
-			return math.Float32bits(float32(math.NaN()))
-		}
-		if v == 0 {
-			return 0
-		}
-		return math.Float32bits(v)
-	}
-	type viewerEnvSnap struct {
-		rev      uint64
-		wBits    uint32
-		hBits    uint32
-		flags    uint8
-		exitDone uint64
-	}
-	var initFlags uint8
-	if initWinHidden {
-		initFlags |= 1 << 0
-	}
-	if initWinActive {
-		initFlags |= 1 << 1
-	}
-	if initReduced {
-		initFlags |= 1 << 4
-	}
-	initEnv := viewerEnvSnap{
-		rev:      vc.stateRev.Peek(),
-		wBits:    canonF32(initWinSize.Width),
-		hBits:    canonF32(initWinSize.Height),
-		flags:    initFlags,
-		exitDone: vc.exitDoneSig.Peek(),
-	}
+	// Reactive driver for state, viewport, visibility, disabled, clearance, and motion updates.
+	prevEnv := initEnv
+	var nextEnv viewerEnvSnap
 	envInit := false
-	readers.WatchAny(func() any {
-		sz := winSize.Get()
-		var flags uint8
-		if winHidden.Get() {
-			flags |= 1 << 0
-		}
-		if winActive.Get() {
-			flags |= 1 << 1
-		}
-		if inView.Get() {
-			flags |= 1 << 2
-		}
-		if effDis.Get() {
-			flags |= 1 << 3
-		}
-		if reduced.Get() {
-			flags |= 1 << 4
-		}
-		return viewerEnvSnap{
-			rev:      vc.stateRev.Get(),
-			wBits:    canonF32(sz.Width),
-			hBits:    canonF32(sz.Height),
-			flags:    flags,
-			exitDone: vc.exitDoneSig.Get(),
-		}
-	}, func(nextRaw, _ any) {
-		next := nextRaw.(viewerEnvSnap)
+	readers.Watch(func() bool {
+		nextEnv = makeViewerEnvSnap(
+			vc.stateRev.Get(),
+			winSize.Get(),
+			vc.toolbarClearanceSig.Get(),
+			vc.exitDoneSig.Get(),
+			winHidden.Get(),
+			winActive.Get(),
+			inView.Get(),
+			effDis.Get(),
+			reduced.Get(),
+		)
+		return envInit && nextEnv == prevEnv
+	}, func() {
 		if !envInit {
 			envInit = true
-			if next == initEnv {
+			if nextEnv == prevEnv {
 				return
 			}
 		}
+		prevEnv = nextEnv
 		vc.sync(
-			ui.Size{Width: math.Float32frombits(next.wBits), Height: math.Float32frombits(next.hBits)},
-			next.flags&(1<<0) != 0,
-			next.flags&(1<<1) != 0,
-			next.flags&(1<<2) != 0,
-			next.flags&(1<<3) != 0,
-			next.flags&(1<<4) != 0,
+			ui.Size{Width: math.Float32frombits(nextEnv.wBits), Height: math.Float32frombits(nextEnv.hBits)},
+			nextEnv.hidden,
+			nextEnv.active,
+			nextEnv.inView,
+			nextEnv.disabled,
+			nextEnv.reduced,
+			math.Float32frombits(nextEnv.clearanceBits),
 		)
 	})
 
@@ -537,7 +677,7 @@ func (vc *viewerController) mountModal(back, panel ui.Element) {
 	panel.Style(
 		s.MinWidth(0),
 		s.Dynamic(func() s.Attr {
-			l := vc.currentLayout()
+			l := vc.currentGeomLayout()
 			return s.Of(s.Width(l.WindowW), s.Height(l.WindowH))
 		}),
 	).Label(func() string {
@@ -560,7 +700,7 @@ func (vc *viewerController) mountModal(back, panel ui.Element) {
 
 	// Empty / loading / error center card when no valid image is present.
 	hasEmpty := ui.NewMemo(func() bool {
-		return !vc.currentLayout().HasImage
+		return !vc.currentGeomLayout().HasImage
 	})
 	ui.Show(hasEmpty, func() {
 		vc.mountEmptyCard()
@@ -574,7 +714,7 @@ func (vc *viewerController) mountModal(back, panel ui.Element) {
 
 	// Quiet bottom caption / metadata / status pill.
 	hasFooter := ui.NewMemo(func() bool {
-		return vc.currentLayout().HasFooter
+		return vc.currentGeomLayout().HasFooter
 	})
 	ui.Show(hasFooter, func() {
 		vc.mountViewerFooter()
@@ -585,7 +725,7 @@ func (vc *viewerController) mountEmptyCard() {
 	card := ui.Column().Key("viewer-empty").Style(
 		s.Position(s.Absolute),
 		s.Dynamic(func() s.Attr {
-			l := vc.currentLayout()
+			l := vc.currentGeomLayout()
 			return s.Of(
 				s.Left(l.WindowW*0.5),
 				s.Top(l.WindowH*0.5),

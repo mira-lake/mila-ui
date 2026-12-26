@@ -151,23 +151,23 @@ func TestSparklineStateGeomMotionBarsAndReadout(t *testing.T) {
 	for i := range many {
 		many[i] = SparklinePoint{ID: fmt.Sprintf("p%d", i), Label: fmt.Sprintf("T%d", i), Value: float64(i - 20)}
 	}
-	if changed, err := st.Replace(many); err != nil || !changed {
+	if changed, err := st.Replace(many, false); err != nil || !changed {
 		t.Fatalf("large SparklineState.Replace = (%v, %v)", changed, err)
 	}
-	if changed, err := st.Replace(many); err != nil || changed {
+	if changed, err := st.Replace(many, false); err != nil || changed {
 		t.Fatal("repeat sparkline Replace should be no-op")
 	}
 	many[65].ID = "p0"
-	if _, err := st.Replace(many); err == nil {
+	if _, err := st.Replace(many, false); err == nil {
 		t.Fatal("duplicate ID in >64 points should fail")
 	}
-	if _, err := st.Replace([]SparklinePoint{{ID: "", Value: 1}}); err == nil {
+	if _, err := st.Replace([]SparklinePoint{{ID: "", Value: 1}}, false); err == nil {
 		t.Fatal("empty ID should fail")
 	}
-	if _, err := st.Replace([]SparklinePoint{{ID: "a", Value: 1}, {ID: "a", Value: 2}}); err == nil {
+	if _, err := st.Replace([]SparklinePoint{{ID: "a", Value: 1}, {ID: "a", Value: 2}}, false); err == nil {
 		t.Fatal("duplicate ID in <=64 points should fail")
 	}
-	if _, err := st.Replace([]SparklinePoint{{ID: "a", Value: math.Inf(1)}}); err == nil {
+	if _, err := st.Replace([]SparklinePoint{{ID: "a", Value: math.Inf(1)}}, false); err == nil {
 		t.Fatal("Inf value should fail")
 	}
 	if !st.Inspect("p5") || st.SelectedID() != "p5" || st.SelectedIndex() != 5 {
@@ -221,7 +221,7 @@ func TestSparklineStateGeomMotionBarsAndReadout(t *testing.T) {
 	}
 	// Sparkline readout fallback branches: explicit Value, all-missing, empty, ShowValue dash.
 	var emptySp, nanSp SparklineState
-	_, _ = nanSp.Replace([]SparklinePoint{{ID: "n0", Value: math.NaN()}})
+	_, _ = nanSp.Replace([]SparklinePoint{{ID: "n0", Value: math.NaN()}}, false)
 	nanSp.SetSelectedIndex(0)
 	if p, _, _, miss, insp := SparklineReadoutStrings(&nanSp, cfg, FormatValue); !insp || !miss || p != "Missing" {
 		t.Fatalf("inspected NaN readout = (%q, %v, %v)", p, miss, insp)
@@ -261,7 +261,7 @@ func TestSparklineStateGeomMotionBarsAndReadout(t *testing.T) {
 		{{ID: "0", Value: math.NaN()}},
 	} {
 		var sTmp SparklineState
-		_, _ = sTmp.Replace(pts)
+		_, _ = sTmp.Replace(pts, false)
 		_, yTmp, _, _ := gCache.Compute(&sTmp, SparklineLine, true, Range{}, false)
 		if yTmp.Lo >= yTmp.Hi {
 			t.Fatalf("constant/nan Geom.Compute invalid scale %+v for %+v", yTmp, pts)
@@ -314,7 +314,7 @@ func TestSparklineStateGeomMotionBarsAndReadout(t *testing.T) {
 	var sSmall SparklineState
 	_, _ = sSmall.Replace([]SparklinePoint{
 		{ID: "a", Value: -10}, {ID: "b", Value: 0}, {ID: "c", Value: 25}, {ID: "d", Value: 15},
-	})
+	}, false)
 	t0 := time.Unix(4000, 0)
 	dur := 240 * time.Millisecond
 	xs, ySc, base, div := m.Geom.Compute(&sSmall, SparklineLine, true, Range{}, false)
@@ -331,7 +331,7 @@ func TestSparklineStateGeomMotionBarsAndReadout(t *testing.T) {
 	// Change point count -> SparklineMorphResample!
 	_, _ = sSmall.Replace([]SparklinePoint{
 		{ID: "a", Value: 5}, {ID: "b", Value: 15}, {ID: "c", Value: 30}, {ID: "d", Value: 20}, {ID: "e", Value: 35},
-	})
+	}, false)
 	xs, ySc, base, _ = m.Geom.Compute(&sSmall, SparklineLine, false, Range{}, false)
 	m.Prepare(t0.Add(100*time.Millisecond), dur, &sSmall, xs, ySc, base, SparklineLine, CurveStepAfter, false)
 	if m.Mode != SparklineMorphResample || len(m.GridXs) < 49 {
@@ -344,7 +344,7 @@ func TestSparklineStateGeomMotionBarsAndReadout(t *testing.T) {
 	// Introduce NaN -> SparklineMorphCrossfade!
 	_, _ = sSmall.Replace([]SparklinePoint{
 		{ID: "a", Value: 5}, {ID: "b", Value: math.NaN()}, {ID: "c", Value: 30},
-	})
+	}, false)
 	xs, ySc, base, _ = m.Geom.Compute(&sSmall, SparklineLine, false, Range{}, false)
 	m.Prepare(t0.Add(150*time.Millisecond), dur, &sSmall, xs, ySc, base, SparklineLine, CurveLinear, false)
 	if m.Mode != SparklineMorphCrossfade {
@@ -366,13 +366,13 @@ func TestSparklineStateGeomMotionBarsAndReadout(t *testing.T) {
 	m.MarkPainted(t0.Add(180 * time.Millisecond))
 	_, _ = sSmall.Replace([]SparklinePoint{
 		{ID: "a", Value: 10}, {ID: "b", Value: 20}, {ID: "c", Value: 25},
-	})
+	}, false)
 	xs, ySc, base, _ = m.Geom.Compute(&sSmall, SparklineLine, false, Range{}, false)
 	m.Prepare(t0.Add(200*time.Millisecond), dur, &sSmall, xs, ySc, base, SparklineLine, CurveMonotone, false)
 	// Same mask morph!
 	_, _ = sSmall.Replace([]SparklinePoint{
 		{ID: "a", Value: 12}, {ID: "b", Value: 18}, {ID: "c", Value: 28},
-	})
+	}, false)
 	xs, ySc, base, _ = m.Geom.Compute(&sSmall, SparklineLine, false, Range{}, false)
 	m.Prepare(t0.Add(220*time.Millisecond), dur, &sSmall, xs, ySc, base, SparklineLine, CurveMonotone, false)
 	m.SyncCursor(t0.Add(220*time.Millisecond), 120*time.Millisecond, 1, false)
@@ -383,7 +383,7 @@ func TestSparklineStateGeomMotionBarsAndReadout(t *testing.T) {
 	var sBar SparklineState
 	_, _ = sBar.Replace([]SparklinePoint{
 		{ID: "0", Value: -10}, {ID: "1", Value: 0}, {ID: "2", Value: 20}, {ID: "3", Value: math.NaN()},
-	})
+	}, false)
 	mBar := NewSparklineMotionState()
 	bxs, bySc, bBase, _ := mBar.Geom.Compute(&sBar, SparklineBar, true, Range{}, false)
 	mBar.Prepare(t0, dur, &sBar, bxs, bySc, bBase, SparklineBar, CurveLinear, true)
@@ -394,12 +394,12 @@ func TestSparklineStateGeomMotionBarsAndReadout(t *testing.T) {
 		t.Fatalf("ProjectSparklineBars = %+v", barLayout)
 	}
 	// Retarget bar sparkline with sliding window + single-bar + narrow slot + explicit window clip.
-	_, _ = sBar.Replace([]SparklinePoint{{ID: "2", Value: 0.001}, {ID: "4", Value: -0.001}})
+	_, _ = sBar.Replace([]SparklinePoint{{ID: "2", Value: 0.001}, {ID: "4", Value: -0.001}}, false)
 	bxs, bySc, bBase, _ = mBar.Geom.Compute(&sBar, SparklineBar, true, Range{}, false)
 	mBar.Prepare(t0.Add(50*time.Millisecond), dur, &sBar, bxs, bySc, bBase, SparklineBar, CurveLinear, false)
 	_ = ProjectSparklineBars(nil, &mBar, Rect{W: 4, H: 20}, Rect{W: 4, H: 20}, -1, 0.5)
 	var sOne SparklineState
-	_, _ = sOne.Replace([]SparklinePoint{{ID: "only", Value: 5}})
+	_, _ = sOne.Replace([]SparklinePoint{{ID: "only", Value: 5}}, false)
 	mOne := NewSparklineMotionState()
 	oxs, oySc, oBase, _ := mOne.Geom.Compute(&sOne, SparklineBar, true, Range{Min: 10, Max: 20}, true)
 	mOne.Prepare(t0, dur, &sOne, oxs, oySc, oBase, SparklineBar, CurveLinear, true)
@@ -740,7 +740,7 @@ func TestHotPathsZeroAllocations(t *testing.T) {
 	}
 
 	var sBar SparklineState
-	_, _ = sBar.Replace([]SparklinePoint{{ID: "0", Value: 10}, {ID: "1", Value: -5}, {ID: "2", Value: 0}})
+	_, _ = sBar.Replace([]SparklinePoint{{ID: "0", Value: 10}, {ID: "1", Value: -5}, {ID: "2", Value: 0}}, false)
 	mBar := NewSparklineMotionState()
 	bxs, bySc, bBase, _ := mBar.Geom.Compute(&sBar, SparklineBar, true, Range{}, false)
 	mBar.Prepare(t0, 240*time.Millisecond, &sBar, bxs, bySc, bBase, SparklineBar, CurveLinear, true)
@@ -776,7 +776,7 @@ func TestSparklineResampleGridBoundedOnLiveGrowth(t *testing.T) {
 	for i := range 2 {
 		pts = append(pts, SparklinePoint{ID: fmt.Sprintf("p%d", i), Value: math.Sin(float64(i)) * 10})
 	}
-	if _, err := state.Replace(pts); err != nil {
+	if _, err := state.Replace(pts, false); err != nil {
 		t.Fatal(err)
 	}
 	xs, y, base, _ := geom.Compute(&state, SparklineLine, false, Range{}, false)
@@ -786,7 +786,7 @@ func TestSparklineResampleGridBoundedOnLiveGrowth(t *testing.T) {
 	for n := 3; n <= 120; n++ {
 		now := baseTime.Add(time.Duration(n-2) * 50 * time.Millisecond)
 		pts = append(pts, SparklinePoint{ID: fmt.Sprintf("p%d", n-1), Value: math.Sin(float64(n)) * 10})
-		if _, err := state.Replace(pts); err != nil {
+		if _, err := state.Replace(pts, false); err != nil {
 			t.Fatal(err)
 		}
 		xs, y, base, _ = geom.Compute(&state, SparklineLine, false, Range{}, false)
@@ -825,7 +825,7 @@ func TestSparklineResampleBuffersShrinkOnDownsizeAndModeExit(t *testing.T) {
 		st.EnsureReady()
 
 		step := func(pts []SparklinePoint, now time.Time) {
-			if _, err := st.Replace(pts); err != nil {
+			if _, err := st.Replace(pts, false); err != nil {
 				t.Fatal(err)
 			}
 			xs, y, base, _ := geom.Compute(&st, SparklineLine, false, Range{}, false)
@@ -850,7 +850,7 @@ func TestSparklineResampleBuffersShrinkOnDownsizeAndModeExit(t *testing.T) {
 
 	// Case 1: Large -> small while staying in SparklineMorphResample must shrink Grid*, previous, and Samples.
 	st1, geom1, m1, t1 := growOversized()
-	if _, err := st1.Replace(makePts(8, "s")); err != nil {
+	if _, err := st1.Replace(makePts(8, "s"), false); err != nil {
 		t.Fatal(err)
 	}
 	xs, y, base, _ := geom1.Compute(&st1, SparklineLine, false, Range{}, false)
@@ -870,7 +870,7 @@ func TestSparklineResampleBuffersShrinkOnDownsizeAndModeExit(t *testing.T) {
 
 	// Case 2: Exiting SparklineMorphResample (switching to small bar series) must release Grid*, previous, and Samples.
 	st2, geom2, m2, t2 := growOversized()
-	if _, err := st2.Replace(makePts(10, "b")); err != nil {
+	if _, err := st2.Replace(makePts(10, "b"), false); err != nil {
 		t.Fatal(err)
 	}
 	xs, y, base, _ = geom2.Compute(&st2, SparklineBar, true, Range{}, false)
@@ -906,5 +906,46 @@ func TestStepPieSelectionDoesNotReannounceAtBoundary(t *testing.T) {
 		if res.Inspected != tc.start || res.Announce {
 			t.Fatalf("boundary StepPieSelection(%q, %v) = %+v, want unchanged with Announce=false", tc.start, tc.key, res)
 		}
+	}
+}
+
+func TestPieDonutCenterLayoutFitsAllRingSizes(t *testing.T) {
+	// Roomy donut (260x260) shows all three lines inside the inscribed circle.
+	roomy := PieDonutCenterLayout(260, 260, 0.63, 11)
+	if !roomy.Show || !roomy.ShowLabel || !roomy.ShowMeta || roomy.ValueSize < 20 {
+		t.Fatalf("roomy donut dropped content unexpectedly: %+v", roomy)
+	}
+	innerRoomy := PieOuterRadius(Rect{W: 260, H: 260}) * 0.63
+	if roomy.MaxWidth > 2*innerRoomy {
+		t.Fatalf("roomy maxWidth=%v exceeded inner diameter %v", roomy.MaxWidth, 2*innerRoomy)
+	}
+	// Compact donut (100x120) scales down and trims metadata to stay inside the inner ring.
+	compact := PieDonutCenterLayout(100, 120, 0.63, 11)
+	innerCompact := PieOuterRadius(Rect{W: 100, H: 120}) * 0.63
+	if !compact.Show || compact.ValueSize >= roomy.ValueSize {
+		t.Fatalf("compact donut did not adapt value size: compact=%+v roomy=%+v", compact, roomy)
+	}
+	if compact.MaxWidth <= 0 || compact.MaxWidth > 2*innerCompact {
+		t.Fatalf("compact donut maxWidth=%v exceeded inner diameter %v", compact.MaxWidth, 2*innerCompact)
+	}
+	// Tiny donut (60x60) hides center text cleanly rather than overflowing.
+	tiny := PieDonutCenterLayout(60, 60, 0.63, 11)
+	if tiny.Show || tiny.ShowLabel || tiny.ShowMeta {
+		t.Fatalf("tiny donut should hide center text: %+v", tiny)
+	}
+}
+
+func TestSparklineSamplesUpdateStats(t *testing.T) {
+	nan := float32(math.NaN())
+	s := SparklineSamples{
+		Xs: []float32{0, 0.25, 0.5, 0.75, 1.0},
+		Ys: []float32{0.5, nan, 0.4, 0.6, nan},
+	}
+	s.UpdateStats()
+	if s.LastValid != 3 {
+		t.Fatalf("LastValid=%d, want 3", s.LastValid)
+	}
+	if len(s.Isolated) != 1 || s.Isolated[0] != 0 {
+		t.Fatalf("Isolated=%v, want [0]", s.Isolated)
 	}
 }

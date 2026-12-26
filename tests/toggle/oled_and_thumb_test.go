@@ -118,15 +118,15 @@ func TestSwitchColoredTracksPreferWhiteThumbAndOLEDDefaultIsPureWhite(t *testing
 			if onThumbPx != rgba(tok.Border.Hairline) {
 				t.Fatalf("OLED ON thumb = %v, want %v", onThumbPx, rgba(tok.Border.Hairline))
 			}
-			wantEdge := rgba(tok.Selection.Surface)
+			wantEdge := rgba(tok.Surface.Hover)
 			edgeDelta := max(int(onThumbEdgePx.R)-int(wantEdge.R), int(wantEdge.R)-int(onThumbEdgePx.R)) +
 				max(int(onThumbEdgePx.G)-int(wantEdge.G), int(wantEdge.G)-int(onThumbEdgePx.G)) +
 				max(int(onThumbEdgePx.B)-int(wantEdge.B), int(wantEdge.B)-int(onThumbEdgePx.B))
 			if edgeDelta > 6 {
 				t.Fatalf("OLED ON thumb edge = %v, want within 2/channel of %v", onThumbEdgePx, wantEdge)
 			}
-			if offTrackPx != rgba(tok.Selection.Surface) {
-				t.Fatalf("OLED OFF track = %v, want %v", offTrackPx, rgba(tok.Selection.Surface))
+			if offTrackPx != rgba(tok.Surface.Hover) {
+				t.Fatalf("OLED OFF track = %v, want %v", offTrackPx, rgba(tok.Surface.Hover))
 			}
 			if offBorderPx != rgba(tok.Border.Control) {
 				t.Fatalf("OLED OFF border = %v, want %v", offBorderPx, rgba(tok.Border.Control))

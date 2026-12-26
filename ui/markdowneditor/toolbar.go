@@ -171,7 +171,8 @@ func (v *view) frontmatterButton() {
 		}
 		return i18n.TextFor(i18n.ResolveLocaleIn(v.ctx()), "markdownEditorFrontmatterPill", map[string]any{"count": lines})
 	}
-	// HoverCard owns the anchor's ObserveInput slot.
+	// Keep the document identity on the wrapper via mount.ObserveInput so a
+	// held key or button cannot switch modes in a replacement document.
 	var b ui.Element
 	wrapper := ui.Box().Style(s.NoShrink(true))
 	wrapper.Children(func() {
@@ -179,8 +180,6 @@ func (v *view) frontmatterButton() {
 			Variant: button.Quiet, Size: button.Compact,
 		}).KeepFocus().Style(s.NoShrink(true)).Tooltip("")
 	})
-	// Keep the document identity on the wrapper so a held key or button
-	// cannot switch modes in a replacement document.
 	var pointer, space uint64
 	var primary, stale bool
 	mount.ObserveInput(wrapper, func(ev ui.InputEvent) {

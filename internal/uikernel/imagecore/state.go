@@ -77,6 +77,18 @@ type PaintStep struct {
 	NeedInvalidate bool
 }
 
+// ScrollPhase mirrors touchpad gesture lifecycle stages so gesture intent
+// stays locked across modifier releases before finger lift and momentum tails.
+type ScrollPhase uint8
+
+const (
+	ScrollNoPhase ScrollPhase = iota
+	ScrollBegan
+	ScrollMoved
+	ScrollEnded
+	ScrollCanceled
+)
+
 // State owns toolkit-independent presentation, lifecycle, viewport zoom/pan,
 // paint exit timing, and pointer gesture state for one single-image viewer.
 // The zero value is closed and ready to use without a constructor.
@@ -99,14 +111,17 @@ type State struct {
 	lastFitScale  float32
 	lastEffective float32
 
-	pending    [maxPendingActions]stageAction
-	pendingLen uint8
+	pending       [maxPendingActions]stageAction
+	pendingLen    uint8
+	pendingActual bool
 
 	cachedPctValid bool
 	cachedPctScale float32
 	cachedPctText  string
 
-	gesture stageGesture
+	gesture           stageGesture
+	scrollGestureZoom bool
+	scrollInProgress  bool
 }
 
 // InstanceKey returns a stable per-state hexadecimal identifier used to scope
@@ -202,9 +217,16 @@ func (s *State) PaintedOpen() bool { return s.paintedOpen }
 
 // IsThumbnailLifted reports whether a thumbnail trigger's image is currently
 // lifted into the painted open viewer stage so the resting slot stays hidden.
+// When both the open request and candidate thumbnail carry non-empty origins,
+// origin identity takes precedence over trigger handle reuse.
 func (s *State) IsThumbnailLifted(hasActiveImage, sameTrigger bool, itemOrigin Origin) bool {
-	return s.open && s.paintedOpen && hasActiveImage &&
-		(sameTrigger || (itemOrigin != (Origin{}) && s.req.Origin == itemOrigin))
+	if !s.open || !s.paintedOpen || !hasActiveImage {
+		return false
+	}
+	if s.req.Origin != (Origin{}) && itemOrigin != (Origin{}) {
+		return s.req.Origin == itemOrigin
+	}
+	return sameTrigger
 }
 
 // IsFitted reports whether the viewer is resting in fit-to-stage mode with zero
@@ -242,6 +264,7 @@ func (s *State) Fit() {
 	if !s.open {
 		return
 	}
+	s.cancelBackdropTap()
 	s.resetViewport()
 }
 
@@ -270,10 +293,13 @@ func (s *State) NeedsPaintLayer(now time.Time, exitDuration time.Duration) bool 
 }
 
 // SuspendPaint suspends the open overlay while the retained owner has no usable
-// layout or is disabled. It resets gestures, cancels any exit flight timer, and
-// reports whether thumbnails outside the hidden route need an invalidation.
+// layout or is disabled. It resets gestures, invalidates cached fit scale so
+// resizes while suspended recompute fit bounds cleanly, cancels any exit flight
+// timer, and reports whether thumbnails outside the hidden route need an
+// invalidation.
 func (s *State) SuspendPaint() (needInvalidate bool) {
 	s.resetGesture()
+	s.lastFitScale = 0
 	s.exitActive = false
 	s.exitStart = time.Time{}
 	if s.paintedOpen {
@@ -374,7 +400,7 @@ func (s *State) ResolveStage(in StageInput) StageLayout {
 		sidePad = 12
 	}
 	chromePadX, chromePadY := chromePadding(w)
-	topPad := stageTopPadding
+	topPad := max(stageTopPadding, finiteNonNegative(in.ToolbarClearance))
 	bottomPad := stageBottomPadding
 	if hasFooter {
 		footerH := footerSingleLineH
@@ -394,10 +420,14 @@ func (s *State) ResolveStage(in StageInput) StageLayout {
 	s.lastFitScale = 0
 	if hasImage {
 		s.lastFitScale = fit
-		if s.pendingLen > 0 {
+		if s.pendingActual || s.pendingLen > 0 {
+			actual := s.pendingActual
 			queued := s.pending
 			count := int(s.pendingLen)
 			s.clearPending()
+			if actual {
+				s.zoom(actionSetActual)
+			}
 			for i := range count {
 				s.zoom(queued[i])
 			}
@@ -441,6 +471,24 @@ func (s *State) ResolveStage(in StageInput) StageLayout {
 	}
 }
 
+// AdoptVisibleViewport synchronizes the logical viewport to the currently
+// displayed animated scale and pan so direct manipulation (wheel, pinch, or
+// drag) taking over mid-animation continues smoothly without jumping to an
+// unfinished animation target.
+func (s *State) AdoptVisibleViewport(scale, panX, panY, imgW, imgH float32, layout StageLayout) bool {
+	if !s.open || !finitePositive(scale) || !ValidImageSize(imgW, imgH) || !layout.stage.valid() {
+		return false
+	}
+	nw := finiteNonNegative(imgW * scale)
+	nh := finiteNonNegative(imgH * scale)
+	s.mode = zoomCustom
+	s.scale = scale
+	s.panX = clampPanAxis(finiteOrZero(panX), nw, layout.stage.W)
+	s.panY = clampPanAxis(finiteOrZero(panY), nh, layout.stage.H)
+	s.immediate = true
+	return true
+}
+
 // ZoomAround magnifies or shrinks around the window point (px, py) against the
 // live image size and stage bounds, keeping the pixel under the pointer
 // anchored while clamping scale and pan bounds.
@@ -469,6 +517,7 @@ func (s *State) ZoomAround(px, py, next float32, relative bool, imgW, imgH float
 	nw, nh := finiteNonNegative(imgW*next), finiteNonNegative(imgH*next)
 	s.panX = clampPanAxis(s.panX, nw, layout.stage.W)
 	s.panY = clampPanAxis(s.panY, nh, layout.stage.H)
+	s.cancelBackdropTap()
 	return true
 }
 
@@ -479,7 +528,8 @@ func (s *State) TogglePointZoom(px, py, imgW, imgH float32, layout StageLayout) 
 		return false
 	}
 	fit := fittedScale(imgW, imgH, layout.stage.W, layout.stage.H)
-	if math.Abs(float64(s.currentScale(fit)-fit)) > 0.01 || math.Abs(float64(s.panX)) > 1 || math.Abs(float64(s.panY)) > 1 {
+	cur := s.currentScale(fit)
+	if math.Abs(float64(cur-fit)) > 0.01*float64(fit) || math.Abs(float64(s.panX)) > 1 || math.Abs(float64(s.panY)) > 1 {
 		s.Fit()
 		return true
 	}
@@ -487,7 +537,8 @@ func (s *State) TogglePointZoom(px, py, imgW, imgH float32, layout StageLayout) 
 }
 
 // PanBy translates the viewport by (dx, dy) DIPs against the live image size
-// and clamps to legal stage pan bounds.
+// and clamps to legal stage pan bounds. It reports whether the clamped pan
+// offset changed.
 func (s *State) PanBy(dx, dy, imgW, imgH float32, layout StageLayout, immediate bool) bool {
 	if !s.open || !isFinite(dx) || !isFinite(dy) || !layout.stage.valid() {
 		return false
@@ -496,22 +547,73 @@ func (s *State) PanBy(dx, dy, imgW, imgH float32, layout StageLayout, immediate 
 	if !panable {
 		return false
 	}
-	s.panX = clampPanAxis(s.panX+dx, tw, layout.stage.W)
-	s.panY = clampPanAxis(s.panY+dy, th, layout.stage.H)
+	nextX := clampPanAxis(s.panX+dx, tw, layout.stage.W)
+	nextY := clampPanAxis(s.panY+dy, th, layout.stage.H)
+	if nextX == s.panX && nextY == s.panY {
+		return false
+	}
+	s.panX = nextX
+	s.panY = nextY
 	s.immediate = immediate
+	s.cancelBackdropTap()
 	return true
 }
 
-// HandleScroll applies wheel zoom (discrete notch or modifier-held precise
-// scroll) or 2D precise trackpad panning against the live image dimensions.
-// It reports whether the scroll event was consumed.
-func (s *State) HandleScroll(px, py, dx, dy float32, zoomMod, precise bool, imgW, imgH float32, layout StageLayout) bool {
-	if !s.open || !ValidImageSize(imgW, imgH) || !layout.stage.valid() {
+// ObserveScrollGesture updates precise-touchpad gesture intent tracking across
+// gesture phases and reports whether a trailing momentum or modifier-released
+// event belongs to an active zoom gesture and must not flip into panning.
+func (s *State) ObserveScrollGesture(zoomMod, precise, momentum bool, phase ScrollPhase, dx, dy float32) (suppressPan bool) {
+	if !precise {
+		s.scrollGestureZoom = false
+		s.scrollInProgress = false
 		return false
+	}
+	if momentum {
+		s.scrollInProgress = false
+		// Momentum coast must never turn into zoom—neither trailing a zoom
+		// gesture nor when a modifier key is newly pressed mid-pan coast.
+		return s.scrollGestureZoom || zoomMod
+	}
+	switch phase {
+	case ScrollBegan:
+		s.scrollInProgress = true
+		s.scrollGestureZoom = zoomMod
+	case ScrollMoved:
+		if !s.scrollInProgress {
+			if dx != 0 || dy != 0 {
+				s.scrollInProgress = true
+				s.scrollGestureZoom = zoomMod
+			}
+		} else if zoomMod {
+			s.scrollGestureZoom = true
+		} else if s.scrollGestureZoom {
+			return true
+		}
+	case ScrollEnded, ScrollCanceled:
+		s.scrollInProgress = false
+		return s.scrollGestureZoom && !zoomMod
+	default:
+		s.scrollInProgress = false
+		if zoomMod {
+			s.scrollGestureZoom = true
+		} else if dx != 0 || dy != 0 {
+			s.scrollGestureZoom = false
+		}
+	}
+	return false
+}
+
+// ApplyScroll applies a previously observed (and unsuppressed) wheel zoom or
+// 2D precise trackpad pan against the live image dimensions. Callers that need
+// to guard animation adoption before applying scroll must call
+// ObserveScrollGesture once first and invoke ApplyScroll only when unsuppressed.
+func (s *State) ApplyScroll(px, py, dx, dy float32, zoomMod, precise bool, imgW, imgH float32, layout StageLayout) (consumed, changed bool) {
+	if !s.open || !ValidImageSize(imgW, imgH) || !layout.stage.valid() {
+		return false, false
 	}
 	if zoomMod || !precise {
 		if !isFinite(dy) || dy == 0 {
-			return true
+			return true, false
 		}
 		var factor float32
 		if !precise {
@@ -524,11 +626,12 @@ func (s *State) HandleScroll(px, py, dx, dy float32, zoomMod, precise bool, imgW
 			clampedDY := max(-maxPreciseScrollDY, min(maxPreciseScrollDY, float64(-dy)))
 			factor = float32(math.Pow(scrollPreciseBase, clampedDY))
 		}
-		s.ZoomAround(px, py, factor, true, imgW, imgH, layout)
-		return true
+		return true, s.ZoomAround(px, py, factor, true, imgW, imgH, layout)
 	}
-	s.PanBy(-dx, -dy, imgW, imgH, layout, true)
-	return true
+	if dx == 0 && dy == 0 {
+		return true, false
+	}
+	return true, s.PanBy(-dx, -dy, imgW, imgH, layout, true)
 }
 
 func (s *State) liveTargetSpan(imgW, imgH, stageW, stageH float32) (float32, float32, bool) {
@@ -562,24 +665,24 @@ func (s *State) zoom(action stageAction) {
 	// Choosing 1:1 is explicit even when the fitted image already has that scale.
 	if next != cur || action == actionSetActual {
 		s.setScale(cur, next, 0, 0, false)
+		s.cancelBackdropTap()
 	}
 }
 
 // enqueuePending records pre-layout zoom actions in a bounded FIFO buffer so
 // queued commands before the first stage pass never allocate or grow without
-// bound. Once full, ActualSize supersedes earlier zoom steps (because 1:1
-// resets scale regardless of prior relative steps), while relative steps use a
-// pure FIFO shift-and-append policy so nonlinear manual clamp saturation
-// preserves the final replay result.
+// bound. ActualSize sets an explicit 1:1 anchor and clears earlier steps;
+// subsequent relative steps queue in a bounded FIFO buffer so overflowing steps
+// truncate the oldest relative step while preserving the 1:1 anchor.
 func (s *State) enqueuePending(action stageAction) {
+	if action == actionSetActual {
+		s.clearPending()
+		s.pendingActual = true
+		return
+	}
 	if int(s.pendingLen) < len(s.pending) {
 		s.pending[s.pendingLen] = action
 		s.pendingLen++
-		return
-	}
-	if action == actionSetActual {
-		s.pending[0] = actionSetActual
-		s.pendingLen = 1
 		return
 	}
 	copy(s.pending[:], s.pending[1:])
@@ -597,6 +700,7 @@ func (s *State) clearPending() {
 		s.pending[i] = 0
 	}
 	s.pendingLen = 0
+	s.pendingActual = false
 }
 
 func (s *State) resetViewport() {

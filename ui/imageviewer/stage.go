@@ -13,7 +13,7 @@ func (vc *viewerController) mountViewerFooter() {
 	pill := ui.Column().Key("viewer-footer").Style(
 		s.Position(s.Absolute),
 		s.Dynamic(func() s.Attr {
-			l := vc.currentLayout()
+			l := vc.currentGeomLayout()
 			return s.Of(
 				s.Bottom(l.FooterPadY),
 				s.Left(l.WindowW*0.5),
@@ -34,7 +34,7 @@ func (vc *viewerController) mountViewerFooter() {
 	}
 	footerSnap := readers.MemoFunc(func() *footerInfo {
 		item := vc.currentItem()
-		layout := vc.currentLayout()
+		layout := vc.currentGeomLayout()
 		title, caption, metadata := item.Title, item.Caption, item.Metadata
 		if vc.opts.HideCaption {
 			title, caption, metadata = "", "", ""
@@ -107,15 +107,15 @@ func (vc *viewerController) mountViewerFooter() {
 }
 
 func (vc *viewerController) mountStageGestures() {
+	dragActiveSig := ui.NewSignal(false).OwnedWrite()
+
 	stage := ui.Box().Key("stage-surface").Style(
 		paintutil.CanvasStyle,
 		s.Cursor(func() s.CursorShape {
-			_ = vc.stateRev.Get()
-			l := vc.currentLayout()
-			if !l.CanPan {
+			if !vc.canPanSig.Get() {
 				return 0
 			}
-			if vc.state.core.DragActive() {
+			if dragActiveSig.Get() {
 				return s.CursorGrabbing
 			}
 			return s.CursorGrab
@@ -127,10 +127,10 @@ func (vc *viewerController) mountStageGestures() {
 	cancelDrag := func() {
 		if dragOwned && vc.state.core.DragActive() {
 			vc.state.core.PointerUp(0, 0, true)
-			vc.state.bump()
 		}
 		dragOwned = false
 		dragGen = 0
+		dragActiveSig.Set(false)
 	}
 
 	vc.cancelStageDrag = cancelDrag
@@ -140,42 +140,37 @@ func (vc *viewerController) mountStageGestures() {
 		stage = ui.Element{}
 	})
 
-	// Cancel any active drag gesture cleanly if the window hides/blurs, owner
-	// disables, or the active opening generation changes.
-	var (
-		lastGen uint64
-		guardID uint64
-	)
-	readers.WatchUint64(func() uint64 {
-		hidden := vc.winHidden.Get()
-		inactive := !vc.winActive.Get()
-		disabled := vc.effDis.Get()
-		gen := vc.flightGenSig.Get()
-		var bits uint64
-		if hidden {
-			bits |= 1 << 0
+	// Cancel any active drag/scroll gesture cleanly if the window hides/blurs,
+	// modal focus leaves the viewer, owner disables, or the opening changes.
+	type dragGuard struct {
+		generation   uint64
+		hidden       bool
+		disabled     bool
+		inactive     bool
+		panelBlurred bool
+	}
+	var prevGuard, nextGuard dragGuard
+	hasGuard := false
+	readers.Watch(func() bool {
+		nextGuard = dragGuard{
+			generation:   vc.flightGenSig.Get(),
+			hidden:       vc.winHidden.Get(),
+			disabled:     vc.effDis.Get(),
+			inactive:     !vc.winActive.Get(),
+			panelBlurred: vc.modalPanel.Valid() && !vc.modalPanel.FocusWithin(),
 		}
-		if disabled {
-			bits |= 1 << 1
+		return hasGuard && nextGuard == prevGuard
+	}, func() {
+		if hasGuard {
+			blurEdge := nextGuard.panelBlurred && !prevGuard.panelBlurred
+			if nextGuard.hidden || nextGuard.disabled || nextGuard.inactive || blurEdge ||
+				(prevGuard.generation != 0 && nextGuard.generation != prevGuard.generation) {
+				cancelDrag()
+				vc.state.core.ResetScrollGesture()
+			}
 		}
-		if inactive {
-			bits |= 1 << 2
-		}
-		next := bits | (gen << 3)
-		if next != guardID {
-			guardID = next
-		}
-		return next
-	}, func(next, prev uint64) {
-		gen := next >> 3
-		prevGen := prev >> 3
-		if lastGen == 0 {
-			lastGen = prevGen
-		}
-		if next&0x7 != 0 || (prevGen != 0 && gen != prevGen) {
-			cancelDrag()
-		}
-		lastGen = gen
+		prevGuard = nextGuard
+		hasGuard = true
 	})
 
 	stagePoint := func(ev ui.PointerEvent) (float32, float32) {
@@ -202,23 +197,40 @@ func (vc *viewerController) mountStageGestures() {
 				cancelDrag()
 				return
 			}
+			liveImg := vc.state.hasLiveImage()
 			iw, ih := ui.ImageSize(vc.state.item.Image)
 			imgRect := vc.currentImageRect()
-			onImage := vc.state.item.Image != nil && imagecore.ValidImageSize(iw, ih) && imgRect.Contains(lx, ly)
+			onImage := liveImg && imgRect.Contains(lx, ly)
 			switch vc.state.core.PointerDown(lx, ly, ev.Clicks, onImage) {
 			case imagecore.PointerDownToggleZoom:
 				dragOwned = false
 				dragGen = 0
-				if vc.state.core.TogglePointZoom(lx, ly, iw, ih, vc.peekLayout()) {
+				dragActiveSig.Set(false)
+				reconciled := vc.state.reconcileLiveImageSize()
+				layout := vc.peekLayout()
+				ax, ay := vc.toInnerPoint(lx, ly)
+				adopted := vc.adoptVisibleViewport(iw, ih, layout)
+				changed := vc.state.core.TogglePointZoom(ax, ay, iw, ih, layout)
+				if reconciled || adopted || changed {
 					vc.state.bump()
 				}
 			case imagecore.PointerDownDrag:
 				dragOwned = true
 				dragGen = curGen
-				vc.state.bump()
+				dragActiveSig.Set(true)
+				// Pressing directly on an already-overflowing image while a
+				// zoom/pan animation is running catches it under the pointer.
+				if onImage && vc.activeFlight != nil && vc.activeFlight.isViewportAnimating() {
+					layout := vc.peekLayout()
+					shownW, shownH, _, _ := vc.activeFlight.currentShown()
+					if layout.ImageOverflows(shownW, shownH) && vc.adoptVisibleViewport(iw, ih, layout) {
+						vc.state.bump()
+					}
+				}
 			default:
 				dragOwned = false
 				dragGen = 0
+				dragActiveSig.Set(false)
 			}
 
 		case ui.PointerMove:
@@ -230,8 +242,24 @@ func (vc *viewerController) mountStageGestures() {
 				cancelDrag()
 				return
 			}
+			reconciled := vc.state.reconcileLiveImageSize()
 			iw, ih := ui.ImageSize(vc.state.item.Image)
-			if vc.state.core.PointerMove(lx, ly, iw, ih, vc.peekLayout()) {
+			layout := vc.peekLayout()
+			adopted := false
+			if vc.activeFlight != nil && vc.activeFlight.isViewportAnimating() {
+				shownW, shownH, panX, panY := vc.activeFlight.currentShown()
+				dx, dy, panEligible := vc.state.core.DragMoveDelta(lx, ly)
+				if !panEligible || !layout.CanPanDelta(shownW, shownH, panX, panY, dx, dy) {
+					vc.state.core.TrackDragWithoutPan(lx, ly)
+					if reconciled {
+						vc.state.bump()
+					}
+					return
+				}
+				adopted = vc.adoptVisibleViewport(iw, ih, layout)
+			}
+			changed := vc.state.core.PointerMove(lx, ly, iw, ih, layout)
+			if reconciled || adopted || changed {
 				vc.state.bump()
 			}
 
@@ -246,11 +274,14 @@ func (vc *viewerController) mountStageGestures() {
 			}
 			dragOwned = false
 			dragGen = 0
+			dragActiveSig.Set(false)
 			if !vc.state.core.IsCurrent(curGen) {
 				return
 			}
-			if vc.state.core.PointerUp(lx, ly, false) {
-				vc.state.bump()
+			layout := vc.peekLayout()
+			outsideStage := lx < 0 || ly < 0 || lx >= layout.WindowW || ly >= layout.WindowH
+			releaseOnImage := vc.state.hasLiveImage() && vc.currentImageRect().Contains(lx, ly)
+			if vc.state.core.PointerUp(lx, ly, outsideStage || releaseOnImage) {
 				if vc.state.core.BackdropTap() && vc.ownerAvailableNow() {
 					vc.dismissOpening(curGen)
 				}
@@ -262,39 +293,111 @@ func (vc *viewerController) mountStageGestures() {
 	})
 
 	stage.OnScroll(func(ev ui.ScrollEvent) bool {
-		if !vc.alive || vc.winHidden.Peek() || vc.state.item.Image == nil {
+		if !vc.alive || vc.winHidden.Peek() || !vc.state.hasLiveImage() {
 			return false
 		}
 		curGen := vc.flightGenSig.Peek()
 		if !vc.state.core.IsCurrent(curGen) || !vc.ownerAvailableNow() {
 			return false
 		}
+		reconciled := vc.state.reconcileLiveImageSize()
 		iw, ih := ui.ImageSize(vc.state.item.Image)
-		if vc.state.core.HandleScroll(
-			ev.X, ev.Y, ev.DX, ev.DY,
-			ev.Mods&(ui.Ctrl|ui.Super) != 0, ev.Precise,
-			iw, ih, vc.peekLayout(),
-		) {
-			vc.state.bump()
+		layout := vc.peekLayout()
+		zoomMod := ev.Mods&(ui.Ctrl|ui.Super) != 0
+		phase := toCoreScrollPhase(ev.Phase)
+		// Run gesture intent classification once before any animation adoption
+		// so suppressed momentum or modifier-released events never freeze a
+		// newly started zoom animation.
+		if vc.state.core.ObserveScrollGesture(zoomMod, ev.Precise, ev.Momentum, phase, ev.DX, ev.DY) {
+			if reconciled {
+				vc.state.bump()
+			}
 			return true
 		}
-		return false
+		isZoomScroll := zoomMod || !ev.Precise
+		if isZoomScroll {
+			if ev.DY == 0 {
+				if reconciled {
+					vc.state.bump()
+				}
+				return true
+			}
+		} else if ev.DX == 0 && ev.DY == 0 {
+			if reconciled {
+				vc.state.bump()
+			}
+			return true
+		}
+		adopted := false
+		if vc.activeFlight != nil && vc.activeFlight.isViewportAnimating() {
+			if isZoomScroll {
+				adopted = vc.adoptVisibleViewport(iw, ih, layout)
+			} else {
+				shownW, shownH, panX, panY := vc.activeFlight.currentShown()
+				if ev.Momentum || !layout.CanPanDelta(shownW, shownH, panX, panY, -ev.DX, -ev.DY) {
+					if reconciled {
+						vc.state.bump()
+					}
+					return true
+				}
+				adopted = vc.adoptVisibleViewport(iw, ih, layout)
+			}
+		}
+		ax, ay := ev.X, ev.Y
+		if isZoomScroll {
+			ax, ay = vc.toInnerPoint(ev.X, ev.Y)
+		}
+		consumed, changed := vc.state.core.ApplyScroll(
+			ax, ay, ev.DX, ev.DY,
+			zoomMod, ev.Precise,
+			iw, ih, layout,
+		)
+		if isZoomScroll && changed {
+			vc.markSVGZoomGesture()
+		}
+		if reconciled || adopted || changed {
+			vc.state.bump()
+		}
+		return consumed
 	})
 
 	stage.OnPinch(func(p ui.Pinch) {
-		if !vc.alive || vc.winHidden.Peek() || vc.state.item.Image == nil || !(p.Scale > 0) {
+		if !vc.alive || vc.winHidden.Peek() || !vc.state.hasLiveImage() || !(p.Scale > 0) {
 			return
 		}
 		curGen := vc.flightGenSig.Peek()
 		if !vc.state.core.IsCurrent(curGen) || !vc.ownerAvailableNow() {
 			return
 		}
+		reconciled := vc.state.reconcileLiveImageSize()
 		iw, ih := ui.ImageSize(vc.state.item.Image)
-		if !imagecore.ValidImageSize(iw, ih) {
-			return
+		layout := vc.peekLayout()
+		adopted := false
+		if p.Scale != 1 {
+			adopted = vc.adoptVisibleViewport(iw, ih, layout)
 		}
-		if vc.state.core.ZoomAround(p.X, p.Y, p.Scale, true, iw, ih, vc.peekLayout()) {
+		ax, ay := vc.toInnerPoint(p.X, p.Y)
+		changed := vc.state.core.ZoomAround(ax, ay, p.Scale, true, iw, ih, layout)
+		if changed {
+			vc.markSVGZoomGesture()
+		}
+		if reconciled || adopted || changed {
 			vc.state.bump()
 		}
 	})
+}
+
+func toCoreScrollPhase(phase ui.ScrollPhase) imagecore.ScrollPhase {
+	switch phase {
+	case ui.ScrollBegan:
+		return imagecore.ScrollBegan
+	case ui.ScrollMoved:
+		return imagecore.ScrollMoved
+	case ui.ScrollEnded:
+		return imagecore.ScrollEnded
+	case ui.ScrollCanceled:
+		return imagecore.ScrollCanceled
+	default:
+		return imagecore.ScrollNoPhase
+	}
 }

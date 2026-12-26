@@ -1037,24 +1037,32 @@ func TestResolveSwitchColorsPreservesLightFlatDarkTrackBrightThumb(t *testing.T)
 	}
 
 	// Contrast case: pure-black flat theme with bright track and dark thumb blending
-	// into the black backdrop still applies Border.Hairline + Selection.Surface edge.
-	oledTok := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}).Tokens()
-	colsOLED := ResolveSwitchColors(&oledTok, 1, false, SwitchColorOptions{})
-	if colsOLED.Thumb != oledTok.Border.Hairline {
-		t.Fatalf("OLED bright-track ON thumb = %v, want %v", colsOLED.Thumb, oledTok.Border.Hairline)
-	}
-	if colsOLED.ThumbEdge != oledTok.Selection.Surface {
-		t.Fatalf("OLED bright-track ON ThumbEdge = %v, want %v", colsOLED.ThumbEdge, oledTok.Selection.Surface)
-	}
-	colsOLEDBright := ResolveSwitchColors(&oledTok, 1, false, SwitchColorOptions{OnColor: veryBright})
-	if colsOLEDBright.Thumb != oledTok.Border.Hairline || colsOLEDBright.ThumbEdge != oledTok.Selection.Surface {
-		t.Fatalf("OLED custom bright-track ON thumb=%v edge=%v, want hairline=%v edge=%v",
-			colsOLEDBright.Thumb, colsOLEDBright.ThumbEdge, oledTok.Border.Hairline, oledTok.Selection.Surface)
-	}
-	colsOLEDColored := ResolveSwitchColors(&oledTok, 1, false, SwitchColorOptions{OnColor: darkTrack})
-	if colsOLEDColored.Thumb != oledTok.Status.Neutral.OnFill || colsOLEDColored.ThumbEdge.A != 0 {
-		t.Fatalf("OLED custom dark-track ON thumb=%v edge=%v, want white=%v transparent edge",
-			colsOLEDColored.Thumb, colsOLEDColored.ThumbEdge, oledTok.Status.Neutral.OnFill)
+	// into the black backdrop still applies Border.Hairline + Surface.Hover edge,
+	// and keeps the exact same thumb and edge when hosted on a hovered OLED row.
+	for _, hc := range []bool{false, true} {
+		oledTok := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack, HighContrast: hc}).Tokens()
+		colsOLED := ResolveSwitchColors(&oledTok, 1, false, SwitchColorOptions{})
+		if colsOLED.Thumb != oledTok.Border.Hairline {
+			t.Fatalf("OLED (hc=%t) bright-track ON thumb = %v, want %v", hc, colsOLED.Thumb, oledTok.Border.Hairline)
+		}
+		if colsOLED.ThumbEdge != oledTok.Surface.Hover {
+			t.Fatalf("OLED (hc=%t) bright-track ON ThumbEdge = %v, want %v", hc, colsOLED.ThumbEdge, oledTok.Surface.Hover)
+		}
+		colsOLEDHover := ResolveSwitchColors(&oledTok, 1, false, SwitchColorOptions{Host: oledTok.Surface.Hover})
+		if colsOLEDHover.Thumb != colsOLED.Thumb || colsOLEDHover.ThumbEdge != colsOLED.ThumbEdge {
+			t.Fatalf("OLED (hc=%t) hovered-row ON thumb=%v edge=%v must match resting thumb=%v edge=%v",
+				hc, colsOLEDHover.Thumb, colsOLEDHover.ThumbEdge, colsOLED.Thumb, colsOLED.ThumbEdge)
+		}
+		colsOLEDBright := ResolveSwitchColors(&oledTok, 1, false, SwitchColorOptions{OnColor: veryBright})
+		if colsOLEDBright.Thumb != oledTok.Border.Hairline || colsOLEDBright.ThumbEdge != oledTok.Surface.Hover {
+			t.Fatalf("OLED (hc=%t) custom bright-track ON thumb=%v edge=%v, want hairline=%v edge=%v",
+				hc, colsOLEDBright.Thumb, colsOLEDBright.ThumbEdge, oledTok.Border.Hairline, oledTok.Surface.Hover)
+		}
+		colsOLEDColored := ResolveSwitchColors(&oledTok, 1, false, SwitchColorOptions{OnColor: darkTrack})
+		if colsOLEDColored.Thumb != oledTok.Status.Neutral.OnFill || colsOLEDColored.ThumbEdge.A != 0 {
+			t.Fatalf("OLED (hc=%t) custom dark-track ON thumb=%v edge=%v, want white=%v transparent edge",
+				hc, colsOLEDColored.Thumb, colsOLEDColored.ThumbEdge, oledTok.Status.Neutral.OnFill)
+		}
 	}
 }
 
@@ -1094,8 +1102,8 @@ func TestResolveSwitchColorsFitsLowContrastFlatHairlineReplacement(t *testing.T)
 			if cols.Thumb == tc.hairline {
 				t.Fatalf("low-contrast hairline %v was returned unadjusted", tc.hairline)
 			}
-			if cols.ThumbEdge != darkFlat.Selection.Surface {
-				t.Fatalf("fitted flat-surface ON ThumbEdge = %v, want %v", cols.ThumbEdge, darkFlat.Selection.Surface)
+			if cols.ThumbEdge != darkFlat.Surface.Hover {
+				t.Fatalf("fitted flat-surface ON ThumbEdge = %v, want %v", cols.ThumbEdge, darkFlat.Surface.Hover)
 			}
 		})
 	}

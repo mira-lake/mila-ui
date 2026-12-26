@@ -637,14 +637,34 @@ plotSlot.Children(func() {
 	OnSelect:   selected.Set,
 })`, "examples/meter/capacity.go", true
 	case "Breadcrumb-01":
-		return `items := []breadcrumb.Item{
-	{ID: "home", Label: "Home", URL: "https://github.com/mira-lake/mila-ui"},
-	{ID: "components", Label: "Components", URL: "https://github.com/mira-lake/mila-ui/tree/main/ui"},
-	{ID: "current", Label: "Breadcrumb"},
+		return `router := ui.NewRouter("/components/breadcrumb")
+router.Transition = ui.PageNone
+
+items := func() []breadcrumb.Item {
+	switch router.Path() {
+	case "/":
+		return []breadcrumb.Item{
+			{ID: "home", Label: "Home"},
+		}
+	case "/components":
+		return []breadcrumb.Item{
+			{ID: "home", Label: "Home", URL: "/"},
+			{ID: "components", Label: "Components"},
+		}
+	default:
+		return []breadcrumb.Item{
+			{ID: "home", Label: "Home", URL: "/"},
+			{ID: "components", Label: "Components", URL: "/components"},
+			{ID: "current", Label: "Breadcrumb"},
+		}
+	}
 }
+
 breadcrumb.Breadcrumb(items, breadcrumb.Options{
-	Label: prop.Str("Page path"),
-})`, "examples/breadcrumb/breadcrumb.go", true
+	Label:  prop.Str("Page path"),
+	Router: router,
+})
+ui.Text(func() string { return "Current path: " + router.Path() }).Role(ui.RoleStatus)`, "examples/breadcrumb/breadcrumb.go", true
 	case "Breadcrumb-02":
 		return `items := []breadcrumb.Item{
 	{ID: "home", Label: "Home", URL: "https://github.com/mira-lake/mila-ui"},

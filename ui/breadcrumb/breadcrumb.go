@@ -304,7 +304,7 @@ func applyBreadcrumbFace(el ui.Element, open ui.Reader[bool], disabled ui.Reader
 		isOpen := open != nil && open.Get() && !dis
 
 		bg := s.Transparent
-		fg := tok.Text.Muted
+		fg := tok.Text.Secondary
 		if isOpen {
 			bg = tok.Surface.Hover
 			fg = tok.Text.Primary
@@ -446,7 +446,7 @@ func breadcrumbNativeLink(
 					s.PaddingStart(padStart),
 					s.PaddingEnd(theme.SpaceInline),
 					s.Background(s.Transparent),
-					s.TextColor(tok.Text.Muted),
+					s.TextColor(tok.Text.Secondary),
 					s.FontSize(tok.Typography.Body),
 					s.FontWeight(400),
 					s.Radius(tok.Radius.Control),
@@ -529,7 +529,7 @@ func breadcrumbNativeLink(
 				return
 			}
 			tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
-			ink := tok.Text.Muted
+			ink := tok.Text.Secondary
 			if p.Disabled() {
 				ink = tok.Disabled.Text
 			} else if hovered.Peek() || pressed.Peek() || ui.Untrack(el.FocusVisible) {
@@ -572,11 +572,11 @@ func breadcrumbText(readEntry *ui.Memo[*visibleEntry], current bool, tokens ui.R
 				paintutil.PrimaryBody(tokens),
 			)
 		} else {
-			breadcrumbIcon(readEntry, paintutil.MutedText(tokens))
+			breadcrumbIcon(readEntry, paintutil.SecondaryText(tokens))
 			ui.Text(readItemLabel).Style(
 				s.MinWidth(0),
 				s.FontWeight(400),
-				paintutil.MutedBody(tokens),
+				paintutil.SecondaryBody(tokens),
 			)
 		}
 	})

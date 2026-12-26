@@ -7,6 +7,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -93,8 +94,12 @@ type mountedCard struct {
 	id          string
 	seq         uint64
 	orderSeq    uint64
+	root        ui.Element
+	size        ui.Reader[ui.Size]
 	actionSpace *ui.Animated
 	resizing    *ui.Signal[bool]
+	holdSpace   *ui.Animated
+	sliding     *ui.Signal[bool]
 }
 
 func (card mountedCard) stopAction() {
@@ -104,26 +109,39 @@ func (card mountedCard) stopAction() {
 	}
 }
 
+func (card mountedCard) stopHold() {
+	if card.holdSpace != nil {
+		card.holdSpace.Stop()
+		card.sliding.Set(false)
+	}
+}
+
 type viewportController struct {
-	c             *ui.Context
-	viewportEl    ui.Element
-	tokens        ui.Reader[*theme.Tokens]
-	reduced       ui.Reader[bool]
-	winSize       ui.Reader[ui.Size]
-	compact       *ui.Memo[bool]
-	expanded      *ui.Memo[bool]
-	mountedSig    *ui.Signal[bool]
-	hoveredSig    *ui.Signal[bool]
-	shrinking     *ui.Signal[bool]
-	cardsSig      *ui.Signal[[]mountedCard]
-	focusPendSig  *ui.Signal[uint64]
-	state         *State
-	unmounted     bool
-	nextSeq       uint64
-	firstSeen     map[string]uint64
-	cardHovered   map[uint64]bool
-	gapHovered    bool
-	hoverFlushGen uint64
+	c                        *ui.Context
+	viewportEl               ui.Element
+	tokens                   ui.Reader[*theme.Tokens]
+	reduced                  ui.Reader[bool]
+	winSize                  ui.Reader[ui.Size]
+	compact                  *ui.Memo[bool]
+	expanded                 *ui.Memo[bool]
+	mountedSig               *ui.Signal[bool]
+	hoveredSig               *ui.Signal[bool]
+	shrinking                *ui.Signal[bool]
+	cardsSig                 *ui.Signal[[]mountedCard]
+	focusPendSig             *ui.Signal[uint64]
+	state                    *State
+	unmounted                bool
+	nextSeq                  uint64
+	firstSeen                map[string]uint64
+	cardHovered              map[uint64]bool
+	cardHasExit              map[uint64]bool
+	recentHolds              map[string]recentHold
+	holdBatchGen             uint64
+	gapHovered               bool
+	hoverFlushGen            uint64
+	pendingRemovalHoverFlush bool
+	keyboardClosing          bool
+	keyCloseGen              uint64
 
 	stack     NotificationStackMode
 	placement Placement
@@ -164,7 +182,7 @@ func (vp *viewportController) pruneFirstSeen(mounted []mountedCard) {
 	}
 }
 
-// Action space already moves the cards and the bottom viewport each frame.
+// Action and reflow-hold spaces already move cards and the viewport each frame.
 // Applying their position and height springs again would lag behind the edge.
 func (vp *viewportController) movingAction() bool {
 	cards := vp.cardsSig.Get()
@@ -244,7 +262,15 @@ func (vp *viewportController) registerCard(parts ui.ToastParts, clock *notificat
 		vp.firstSeen[id] = orderSeq
 	}
 	// A new viewport can still share a clock with an exiting row.
-	card := mountedCard{id: id, seq: parts.Root.ID(), orderSeq: orderSeq}
+	card := mountedCard{
+		id:        id,
+		seq:       parts.Root.ID(),
+		orderSeq:  orderSeq,
+		root:      parts.Root,
+		size:      parts.Root.Size(),
+		sliding:   ui.NewSignal(false).OwnedWrite(),
+		holdSpace: ui.NewAnimated(0, reflowMoveAnimation),
+	}
 	if clock != nil && vp.stack == StackCollapsible {
 		card.resizing = ui.NewSignal(false).OwnedWrite()
 		card.actionSpace = ui.NewAnimated(actionHeight(clock.noticeSig.Peek().Action != ""), ui.Animation{
@@ -252,8 +278,38 @@ func (vp *viewportController) registerCard(parts ui.ToastParts, clock *notificat
 		})
 	}
 	cur := slices.Clone(vp.cardsSig.Peek())
-	cur = append(cur, card)
-	sort.SliceStable(cur, func(i, j int) bool { return cur[i].orderSeq < cur[j].orderSeq })
+	if oldIdx := slices.IndexFunc(cur, func(c mountedCard) bool { return c.id == id }); oldIdx >= 0 {
+		// Same-ID replacement while the previous row is still registered:
+		// swap in place and carry over any held space without counting as a close.
+		old := cur[oldIdx]
+		delete(vp.recentHolds, id)
+		vp.transferHold(old, card)
+		old.stopAction()
+		old.stopHold()
+		delete(vp.cardHasExit, old.seq)
+		if vp.cardHovered[old.seq] {
+			delete(vp.cardHovered, old.seq)
+			if !vp.gapHovered && len(vp.cardHovered) == 0 {
+				vp.pendingRemovalHoverFlush = true
+			}
+		}
+		for k, rec := range vp.recentHolds {
+			if rec.neighborSeq == old.seq {
+				rec.neighborSeq = card.seq
+				vp.recentHolds[k] = rec
+			}
+		}
+		cur[oldIdx] = card
+	} else {
+		// Same-ID re-mount after an unregister in the same update batch:
+		// cancel the placeholder hold space added for the outgoing row.
+		if rec, ok := vp.recentHolds[id]; ok {
+			delete(vp.recentHolds, id)
+			vp.undoRecentHold(cur, card, rec)
+		}
+		cur = append(cur, card)
+		sort.SliceStable(cur, func(i, j int) bool { return cur[i].orderSeq < cur[j].orderSeq })
+	}
 	vp.pruneFirstSeen(cur)
 	if vp.shrinking != nil {
 		vp.shrinking.Set(false)
@@ -263,35 +319,109 @@ func (vp *viewportController) registerCard(parts ui.ToastParts, clock *notificat
 }
 
 func (vp *viewportController) unregisterCard(seq uint64) {
-	if vp.cardHovered[seq] {
-		delete(vp.cardHovered, seq)
-		vp.scheduleHoverFlush()
+	if vp == nil || vp.unmounted {
+		return
 	}
+	wasCardHovered := vp.cardHovered[seq]
+	wasHovered := vp.hoveredSig.Peek()
+	wasExpanded := vp.expanded != nil && vp.expanded.Peek()
+	if wasCardHovered {
+		delete(vp.cardHovered, seq)
+	}
+	delete(vp.cardHasExit, seq)
 	cur := vp.cardsSig.Peek()
 	idx := slices.IndexFunc(cur, func(c mountedCard) bool { return c.seq == seq })
 	if idx < 0 {
+		if wasCardHovered {
+			vp.scheduleHoverFlush()
+		}
 		return
 	}
+	removed := cur[idx]
+	removedHold := float32(0)
+	if removed.holdSpace != nil {
+		removedHold = max(0, removed.holdSpace.Peek())
+	}
+	removedHeight := vp.cardHeight(removed)
 	// The row can still paint its Exit after the notice closes.
-	cur[idx].stopAction()
+	removed.stopAction()
+	removed.stopHold()
 	next := slices.Delete(slices.Clone(cur), idx, idx+1)
 	if len(next) == 0 {
-		clear(vp.firstSeen)
-		if vp.shrinking != nil {
-			vp.shrinking.Set(false)
+		vp.clearEmptyViewport(next)
+		if removedHold > 0 && !vp.keyboardClosing {
+			vp.recordRecentHold(removed.id, recentHold{
+				removedHold: removedHold,
+				wasHovered:  wasHovered,
+			})
 		}
-		if vp.gapHovered || len(vp.cardHovered) > 0 {
-			vp.gapHovered = false
-			clear(vp.cardHovered)
-			vp.hoveredSig.Set(false)
+		return
+	}
+
+	vp.pruneFirstSeen(next)
+	deferReflow := wasHovered && !vp.keyboardClosing
+	absorbed := false
+
+	if vp.keyboardClosing {
+		vp.collapseHeldSpaces(next)
+	}
+
+	if vp.stack == StackExpanded || wasExpanded {
+		delta := removedHold
+		if removedHeight > 0 {
+			delta += removedHeight + collapsibleStackGap
 		}
-	} else {
-		vp.pruneFirstSeen(next)
-		if vp.shrinking != nil && vp.stack == StackExpanded && !vp.reduced.Peek() {
-			vp.shrinking.Set(true)
+		if delta > 0 {
+			if neighborIdx, ok := vp.reflowNeighborIndex(idx, len(cur)); ok {
+				if neighborIdx > idx {
+					neighborIdx--
+				}
+				neighbor := next[neighborIdx]
+				if neighbor.holdSpace != nil {
+					prevSliding := neighbor.sliding.Peek()
+					total := max(0, neighbor.holdSpace.Peek()) + delta
+					if deferReflow {
+						paintutil.Snap(neighbor.holdSpace, total)
+						neighbor.sliding.Set(false)
+						absorbed = true
+					} else if !vp.reduced.Peek() && !vp.c.WindowHidden().Peek() {
+						paintutil.Snap(neighbor.holdSpace, total)
+						neighbor.sliding.Set(true)
+						neighbor.holdSpace.Animate(0, reflowMoveAnimation)
+						absorbed = true
+					} else {
+						paintutil.Snap(neighbor.holdSpace, 0)
+						neighbor.sliding.Set(false)
+					}
+					if absorbed {
+						vp.recordRecentHold(removed.id, recentHold{
+							neighborSeq: neighbor.seq,
+							addedDelta:  delta,
+							prevSliding: prevSliding,
+							removedHold: removedHold,
+							wasHovered:  wasHovered,
+							hadNeighbor: true,
+						})
+					}
+				}
+			}
 		}
 	}
+	if !absorbed && removedHold > 0 && !vp.keyboardClosing {
+		vp.recordRecentHold(removed.id, recentHold{
+			removedHold: removedHold,
+			wasHovered:  wasHovered,
+		})
+	}
+
+	if vp.shrinking != nil && vp.stack == StackExpanded {
+		vp.shrinking.Set(!absorbed && !vp.reduced.Peek())
+	}
 	vp.cardsSig.Set(next)
+
+	if wasCardHovered && !vp.gapHovered && len(vp.cardHovered) == 0 {
+		vp.pendingRemovalHoverFlush = true
+	}
 }
 
 func (vp *viewportController) cardDepthAndCount(seq uint64) (depth, count int) {
@@ -320,17 +450,25 @@ func (vp *viewportController) setCardHover(seq uint64, in bool) {
 		return
 	}
 	if in {
+		if !vp.isCardSeqMounted(seq) {
+			return
+		}
 		if vp.cardHovered == nil {
 			vp.cardHovered = make(map[uint64]bool, 4)
 		}
 		vp.cardHovered[seq] = true
+		vp.pendingRemovalHoverFlush = false
 		vp.hoverFlushGen++
+		vp.freezeHeldSpaces()
 		if !vp.hoveredSig.Peek() {
 			vp.hoveredSig.Set(true)
 		}
 		if vp.state != nil {
 			vp.state.syncTimers()
 		}
+		return
+	}
+	if !vp.cardHovered[seq] {
 		return
 	}
 	delete(vp.cardHovered, seq)
@@ -343,13 +481,18 @@ func (vp *viewportController) setGapHover(in bool) {
 	}
 	if in {
 		vp.gapHovered = true
+		vp.pendingRemovalHoverFlush = false
 		vp.hoverFlushGen++
+		vp.freezeHeldSpaces()
 		if !vp.hoveredSig.Peek() {
 			vp.hoveredSig.Set(true)
 		}
 		if vp.state != nil {
 			vp.state.syncTimers()
 		}
+		return
+	}
+	if !vp.gapHovered {
 		return
 	}
 	vp.gapHovered = false
@@ -375,6 +518,7 @@ func (vp *viewportController) scheduleHoverFlush() {
 		if vp.hoveredSig.Peek() {
 			vp.hoveredSig.Set(false)
 		}
+		vp.collapseHeldSpaces(vp.cardsSig.Peek())
 		if vp.state != nil {
 			vp.state.syncTimers()
 		}
@@ -462,6 +606,27 @@ func Viewport(st *State, o NotificationViewportOptions) ui.Element {
 		v.Hidden(func() bool { return !vp.mountedSig.Get() })
 		v.PassThrough(func() bool { return len(vp.cardsSig.Get()) == 0 })
 		v.IgnoreInput(func() bool { return len(vp.cardsSig.Get()) == 0 })
+		mount.ObserveInput(v, func(ev ui.InputEvent) {
+			switch ev.Kind {
+			case ui.InputKeyDown:
+				if ev.Mods == 0 && (ev.Key == ui.KeyEscape || ev.Key == ui.KeyEnter) {
+					vp.markKeyboardClose()
+				}
+			case ui.InputKeyUp:
+				if ev.Mods == 0 && ev.Key == ui.KeySpace {
+					vp.markKeyboardClose()
+				}
+			case ui.InputPointerDown, ui.InputPointerUp:
+				vp.clearKeyboardClose()
+			}
+		})
+		ui.AfterFrame(func() {
+			if vp.unmounted || !vp.pendingRemovalHoverFlush {
+				return
+			}
+			vp.pendingRemovalHoverFlush = false
+			vp.scheduleHoverFlush()
+		})
 
 		v.Style(s.Dynamic(func() s.Attr {
 			sz := winSize.Get()
@@ -521,7 +686,7 @@ func Viewport(st *State, o NotificationViewportOptions) ui.Element {
 						padAttr = s.Padding(scrollShadowPadding, scrollShadowPadding, scrollShadowPadding+peekSpace, scrollShadowPadding)
 					}
 				}
-				if bottom && !red && !vp.movingAction() {
+				if bottom && !red && !vp.movingLayout() {
 					animAttr = ui.Animate(&ui.Transition{
 						Position:  true,
 						Animation: collapsibleStackSpring,
@@ -533,7 +698,7 @@ func Viewport(st *State, o NotificationViewportOptions) ui.Element {
 				revAttr = s.Reverse(false)
 				// Ease-in height keeps the scroll clip ahead of ease-out reflow and
 				// exiting cards while a notice leaves, without clipping arriving cards.
-				if !red && vp.shrinking.Get() {
+				if !red && vp.shrinking.Get() && !vp.movingHold() {
 					animAttr = ui.Animate(&ui.Transition{
 						Height:    true,
 						Animation: ui.Animation{Duration: theme.DurationNormal, Ease: ui.EaseIn},
@@ -580,7 +745,7 @@ func Viewport(st *State, o NotificationViewportOptions) ui.Element {
 		}
 		card := vp.registerCard(parts, clock)
 		ui.OnCleanup(func() {
-			vp.unregisterCard(card.seq)
+			vp.cleanupCard(card.seq)
 		})
 		notificationCard(c, vp, curState, parts, clock, card)
 	})
@@ -629,11 +794,18 @@ func Viewport(st *State, o NotificationViewportOptions) ui.Element {
 		vp.unmounted = true
 		for _, card := range vp.cardsSig.Peek() {
 			card.stopAction()
+			card.stopHold()
 		}
+		vp.cardsSig.Set(nil)
 		vp.mountedSig.Set(false)
 		vp.shrinking.Set(false)
 		vp.gapHovered = false
+		vp.pendingRemovalHoverFlush = false
+		vp.keyboardClosing = false
 		clear(vp.cardHovered)
+		clear(vp.cardHasExit)
+		clear(vp.recentHolds)
+		vp.holdBatchGen++
 		vp.hoveredSig.Set(false)
 		if vp.state != nil && vp.state.vp == vp {
 			vp.state.pauseAllForUnmount()

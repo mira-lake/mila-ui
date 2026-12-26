@@ -184,6 +184,70 @@ func TestNavigationUsesCurrentThemeAndScopedTokens(t *testing.T) {
 	}
 }
 
+func TestDecoratedStandaloneLinkFocusRingUsesSmallRadiusAndInlineStaysUntouched(t *testing.T) {
+	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
+	tok := app.Tokens()
+	h := testkit.New(t, func() {
+		theme.AdoptAppearance(app)
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24), s.Gap(24), s.Background(tok.Surface.Canvas)).Children(func() {
+			link.Link("Decorated guide", "archive:guide", link.Options{Icon: icons.BookOpen})
+			link.Link("External docs", "archive:external", link.Options{External: true})
+			link.Link("Plain link", "archive:plain", link.Options{})
+		})
+	}, testkit.WithoutTheme(), testkit.WithSize(360, 220))
+
+	isFocusInk := func(img *image.RGBA, x, y int) bool {
+		p := img.RGBAAt(x, y)
+		ring := tok.Focus.Ring
+		dr := absDiffU8Link(p.R, ring.R)
+		dg := absDiffU8Link(p.G, ring.G)
+		db := absDiffU8Link(p.B, ring.B)
+		return dr+dg+db <= 30
+	}
+
+	outset := int(tok.Focus.Offset + tok.Focus.Width)
+	checkLink := func(name string, wantRounded bool) {
+		t.Helper()
+		h.Key(0, ui.KeyTab)
+		a := h.MustAccessByRole(ui.RoleLink, name)
+		if !a.Focused {
+			t.Fatalf("%q did not receive focus", name)
+		}
+		img := h.Image()
+		// Top straight edge of focus ring must be painted with focus ring ink.
+		midX := int(a.Bounds.X + a.Bounds.W/2)
+		topRingY := int(a.Bounds.Y) - outset
+		if !isFocusInk(img, midX, topRingY) && !isFocusInk(img, midX, topRingY+1) {
+			t.Fatalf("%q missing top focus ring stroke around (%d,%d)", name, midX, topRingY)
+		}
+		// Outer sharp corner vertex of the focus ring box (r.X-outset, r.Y-outset):
+		// rounded corners leave this vertex unpainted while sharp radius=0 rings paint into it.
+		cornerX := int(a.Bounds.X) - outset
+		cornerY := int(a.Bounds.Y) - outset
+		cornerPainted := isFocusInk(img, cornerX, cornerY)
+		if wantRounded && cornerPainted {
+			t.Fatalf("%q focus ring painted sharp corner at (%d,%d) instead of using small radius", name, cornerX, cornerY)
+		}
+		if !wantRounded && !cornerPainted {
+			t.Fatalf("%q plain link unexpectedly lost sharp corner focus ring at (%d,%d)", name, cornerX, cornerY)
+		}
+		if wantRounded && !isFocusInk(img, cornerX+2, cornerY+2) {
+			t.Fatalf("%q rounded focus ring missing corner arc pixel at (%d,%d)", name, cornerX+2, cornerY+2)
+		}
+	}
+
+	checkLink("Decorated guide", true)
+	checkLink("External docs", true)
+	checkLink("Plain link", false)
+}
+
+func absDiffU8Link(a, b uint8) int {
+	if a > b {
+		return int(a - b)
+	}
+	return int(b - a)
+}
+
 func containsLinkInk(img *image.RGBA, bounds ui.Rect, ink s.Color) bool {
 	for y := int(bounds.Y); y < int(bounds.Y+bounds.H); y++ {
 		for x := int(bounds.X); x < int(bounds.X+bounds.W); x++ {

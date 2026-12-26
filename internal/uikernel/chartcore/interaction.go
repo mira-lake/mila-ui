@@ -272,7 +272,7 @@ func StepBarSelection(
 		// Category additions/removals/reorders or orientation flips reassign
 		// coordinates, so an in-flight pointer capture must not activate a
 		// different category on release.
-		st.Canceled = st.Canceled || st.Held || in.Held
+		st.Canceled = st.Canceled || st.Held || (in.Held && !in.Pressed)
 	}
 	st.CategoriesRev = in.CategoriesRev
 	st.Horizontal = in.Horizontal
