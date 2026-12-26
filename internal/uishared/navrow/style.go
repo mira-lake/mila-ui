@@ -20,22 +20,6 @@ var navRowOverlayStyle = s.Of(
 
 // Fill returns the row background for its current interaction state.
 func Fill(tok theme.Tokens, selected, hovered, pressed bool) s.Color {
-	if tok.Traits.FlatRestingSurfaces {
-		switch {
-		case selected && pressed:
-			return tok.Selection.SurfacePressed
-		case selected && hovered:
-			return tok.Selection.SurfaceHover
-		case selected:
-			return tok.Selection.Surface
-		case pressed:
-			return tok.Selection.Surface.Mix(tok.Surface.Canvas, 0.25)
-		case hovered:
-			return tok.Selection.Surface.Mix(tok.Surface.Canvas, 0.50)
-		default:
-			return tok.Surface.Canvas
-		}
-	}
 	switch {
 	case selected && pressed:
 		return tok.Selection.SurfacePressed
@@ -47,6 +31,8 @@ func Fill(tok theme.Tokens, selected, hovered, pressed bool) s.Color {
 		return tok.Surface.Pressed
 	case hovered:
 		return tok.Surface.Hover
+	case tok.Traits.FlatRestingSurfaces:
+		return tok.Surface.Canvas
 	default:
 		return s.Transparent
 	}

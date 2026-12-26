@@ -479,13 +479,18 @@ func TestTokensOLEDBlackSurfaceContract(t *testing.T) {
 		if theme.ContrastRatio(tok.Focus.Ring, tok.Border.Base) < theme.ContrastNonText {
 			t.Errorf("OLED Black focus ring must stand out >= 3.0:1 from resting border")
 		}
-		// OLED Selection.Surface uses a restrained neutral lift above #000000
-		// and steps monotonically through hover and pressed states while
-		// preserving text and border contrast.
+		// OLED interactive surfaces use a neutral grayscale ladder over #000000:
+		// Rest < Surface.Hover < Selection.Surface < Selection.SurfaceHover < Selection.SurfacePressed,
+		// and Surface.Hover < Surface.Pressed, keeping every state clearly
+		// separated without borders or tinting while preserving text contrast.
+		surfHover := tok.Surface.Hover
+		surfPressed := tok.Surface.Pressed
 		selRest := tok.Selection.Surface
 		selHover := tok.Selection.SurfaceHover
 		selPressed := tok.Selection.SurfacePressed
 		for label, col := range map[string]s.Color{
+			"Surface.Hover":            surfHover,
+			"Surface.Pressed":          surfPressed,
 			"Selection.Surface":        selRest,
 			"Selection.SurfaceHover":   selHover,
 			"Selection.SurfacePressed": selPressed,
@@ -494,23 +499,66 @@ func TestTokensOLEDBlackSurfaceContract(t *testing.T) {
 				t.Errorf("OLED Black (hc=%t) %s = %v, want opaque neutral gray", hc, label, col)
 			}
 		}
-		if selRest != s.Hex("#202020") {
-			t.Errorf("OLED Black (hc=%t) Selection.Surface = %s, want #202020", hc, theme.FormatHex(selRest))
+		if surfHover != s.Hex("#242424") || surfPressed != s.Hex("#3c3c3c") {
+			t.Errorf("OLED Black (hc=%t) hover/pressed = %s/%s, want #242424/#3c3c3c",
+				hc, theme.FormatHex(surfHover), theme.FormatHex(surfPressed))
+		}
+		if selRest != s.Hex("#383838") || selHover != s.Hex("#464646") || selPressed != s.Hex("#525252") {
+			t.Errorf("OLED Black (hc=%t) selection ladder = %s/%s/%s, want #383838/#464646/#525252",
+				hc, theme.FormatHex(selRest), theme.FormatHex(selHover), theme.FormatHex(selPressed))
 		}
 		lCanvas := theme.RelativeLuminance(black)
+		lSurfHover := theme.RelativeLuminance(surfHover)
+		lSurfPressed := theme.RelativeLuminance(surfPressed)
 		lRest := theme.RelativeLuminance(selRest)
 		lHover := theme.RelativeLuminance(selHover)
 		lPressed := theme.RelativeLuminance(selPressed)
-		if !(lCanvas < lRest && lRest < lHover && lHover < lPressed) {
-			t.Errorf("OLED Black (hc=%t) selection surface ladder not strictly increasing: %.4f < %.4f < %.4f < %.4f",
-				hc, lCanvas, lRest, lHover, lPressed)
+		if !(lCanvas < lSurfHover && lSurfHover < lSurfPressed) {
+			t.Errorf("OLED Black (hc=%t) hover/press ladder not strictly increasing: %.4f < %.4f < %.4f",
+				hc, lCanvas, lSurfHover, lSurfPressed)
 		}
-		if lRest >= 0.02 {
+		if !(lSurfHover < lRest && lRest < lHover && lHover < lPressed) {
+			t.Errorf("OLED Black (hc=%t) selection surface must outrank hover and increase monotonically: %.4f < %.4f < %.4f < %.4f",
+				hc, lSurfHover, lRest, lHover, lPressed)
+		}
+		if ratio := theme.ContrastRatio(surfHover, black); ratio < 1.30 {
+			t.Errorf("OLED Black (hc=%t) Surface.Hover vs canvas contrast %.2f:1 < 1.30:1", hc, ratio)
+		}
+		if ratio := theme.ContrastRatio(surfPressed, surfHover); ratio < 1.35 {
+			t.Errorf("OLED Black (hc=%t) Surface.Pressed vs Surface.Hover contrast %.2f:1 < 1.35:1", hc, ratio)
+		}
+		if ratio := theme.ContrastRatio(selRest, surfHover); ratio < 1.30 {
+			t.Errorf("OLED Black (hc=%t) Selection.Surface vs Surface.Hover contrast %.2f:1 < 1.30:1", hc, ratio)
+		}
+		if lRest >= 0.05 {
 			t.Errorf("OLED Black (hc=%t) Selection.Surface luminance %.4f too bright for restrained OLED surface", hc, lRest)
 		}
 		if ratio := theme.ContrastRatio(tok.Selection.Border, selRest); ratio < theme.ContrastNonText {
 			t.Errorf("OLED Black (hc=%t) Selection.Border on Selection.Surface contrast %.2f:1 < 3.0:1", hc, ratio)
 		}
+		for _, bg := range []s.Color{surfHover, surfPressed} {
+			if ratio := theme.ContrastRatio(tok.Action.DangerText, bg); ratio < theme.ContrastNormalText {
+				t.Errorf("OLED Black (hc=%t) Action.DangerText on %s contrast %.2f:1 < 4.5:1", hc, theme.FormatHex(bg), ratio)
+			}
+		}
+	}
+
+	// Dark (Moon) neutral and quiet buttons maintain clear grayscale step separation
+	// across Rest < Hover < Pressed without altering Light appearance.
+	darkTok := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}).Tokens()
+	if darkTok.Action.SecondaryHover != s.Hex("#3c3c38") || darkTok.Action.SecondaryPressed != s.Hex("#4c4c47") {
+		t.Errorf("Dark Moon neutral button hover/pressed = %s/%s, want #3c3c38/#4c4c47",
+			theme.FormatHex(darkTok.Action.SecondaryHover), theme.FormatHex(darkTok.Action.SecondaryPressed))
+	}
+	if ratio := theme.ContrastRatio(darkTok.Action.SecondaryHover, darkTok.Action.Secondary); ratio < 1.30 {
+		t.Errorf("Dark Moon SecondaryHover vs Secondary contrast %.2f:1 < 1.30:1", ratio)
+	}
+	if ratio := theme.ContrastRatio(darkTok.Action.SecondaryPressed, darkTok.Action.SecondaryHover); ratio < 1.25 {
+		t.Errorf("Dark Moon SecondaryPressed vs SecondaryHover contrast %.2f:1 < 1.25:1", ratio)
+	}
+	if darkTok.Action.GhostHover != s.Hex("#363632") || darkTok.Action.GhostPressed != s.Hex("#464641") {
+		t.Errorf("Dark Moon quiet button hover/pressed = %s/%s, want #363632/#464641",
+			theme.FormatHex(darkTok.Action.GhostHover), theme.FormatHex(darkTok.Action.GhostPressed))
 	}
 
 	// Custom dark theme with Background == #000000 must still collapse all resting

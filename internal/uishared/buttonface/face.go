@@ -363,7 +363,7 @@ func ResolveActionFace(tok *theme.Tokens, variant Variant, iconOnly, selected, u
 		bg, ink, edge = s.Transparent, a.OnGhost, s.Transparent
 		hover, press = a.GhostHover, a.GhostPressed
 		hoverEdge, pressEdge = s.Transparent, s.Transparent
-		if tok.Traits.StrongBorders {
+		if tok.HighContrast {
 			hoverEdge, pressEdge = a.GhostBorderHover, a.GhostBorderPressed
 		}
 	case Danger:
@@ -375,15 +375,15 @@ func ResolveActionFace(tok *theme.Tokens, variant Variant, iconOnly, selected, u
 	if selectedFace {
 		bg, ink = tok.Selection.Surface, tok.Selection.Text
 		hover, press = tok.Selection.SurfaceHover, tok.Selection.SurfacePressed
-		edge = tok.Selection.Outline
+		edge = s.Transparent
+		if tok.HighContrast {
+			edge = tok.Selection.Outline
+		}
 		if variant == Neutral {
 			edge = tok.Selection.Border
 		}
 		hoverEdge, pressEdge = edge, edge
 	} else {
-		if tok.Traits.FlatRestingSurfaces && variant != Primary && variant != Danger {
-			hover, press = tok.Surface.Canvas, tok.Surface.Canvas
-		}
 		if iconOnly && variant != Primary {
 			bg, edge = s.Transparent, s.Transparent
 		}

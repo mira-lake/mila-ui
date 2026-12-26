@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/calendarcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -25,46 +26,45 @@ const (
 	reelFooterCompactOnly
 )
 
-func (ctrl *reelCardCtrl) footerFits(sn *reelCardSnap, tok *theme.Tokens, showReset bool) bool {
+func (ctrl *reelCardCtrl) footerFits(contentW float32, presets []DateReelPreset, tok *theme.Tokens, showReset bool) bool {
 	c := ctrl.ctx.Value()
 	if c == nil || tok == nil {
 		return true
 	}
 	font := reelFontFamily(tok)
-	confirmW := measureReelTextWidth(c, font, ctrl.confirmTextMemo.Get(), tok.Typography.Body, s.Medium, false)
+	confirmW := measureReelTextWidth(c, &ctrl.footerTextCache, font, ctrl.confirmTextMemo.Get(), tok.Typography.Body, s.Medium, false)
 	var cancelW float32
 	if showReset {
-		cancelW = measureReelTextWidth(c, font, ctrl.cancelTextMemo.Get(), tok.Typography.Body, s.Medium, false)
+		cancelW = measureReelTextWidth(c, &ctrl.footerTextCache, font, ctrl.cancelTextMemo.Get(), tok.Typography.Body, s.Medium, false)
 	}
-	remaining := calendarcore.ReelFooterRemainingWidth(sn.contentW, confirmW, cancelW, showReset, len(sn.presets))
-	for _, preset := range sn.presets {
+	remaining := calendarcore.ReelFooterRemainingWidth(contentW, confirmW, cancelW, showReset, len(presets))
+	for _, preset := range presets {
 		if remaining < 0 {
 			return false
 		}
-		remaining -= measureReelTextWidth(c, font, preset.Label, tok.Typography.Caption, s.Medium, false)
+		remaining -= measureReelTextWidth(c, &ctrl.footerTextCache, font, preset.Label, tok.Typography.Caption, s.Medium, false)
 	}
 	return remaining >= 0
 }
 
 func (ctrl *reelCardCtrl) renderFooter() {
-	type footerSpec struct {
-		kind       reelFooterLayoutKind
-		hasPresets bool
-		showReset  bool
-		stretch    bool
+	inPopover := ctrl.popupAction != nil
+
+	type footerBaseSpec struct {
+		contentW  float32
+		compact   bool
+		showReset bool
+		stretch   bool
 	}
-	footerMemo := ui.NewMemoFunc(func() *footerSpec {
+	footerBaseMemo := ui.NewMemo(func() footerBaseSpec {
 		sn := ctrl.snapMemo.Get()
-		tok := ctrl.tokens.Get()
 		if sn == nil {
-			return &footerSpec{}
+			return footerBaseSpec{}
 		}
-		inPopover := ctrl.popupAction != nil
-		hasPresets := len(sn.presets) > 0
 		_, showReset, stretch := calendarcore.ReelFooterFlags(
 			sn.draft,
 			sn.value,
-			sn.valueSig != nil,
+			true,
 			inPopover,
 			sn.showCancel,
 			ctrl.onCancel != nil,
@@ -73,36 +73,60 @@ func (ctrl *reelCardCtrl) renderFooter() {
 			sn.domain.Layout,
 			sn.domain.MinuteStep,
 		)
-		kind := reelFooterDefault
-		switch {
-		case hasPresets && (sn.compact || !ctrl.footerFits(sn, tok, showReset)):
-			kind = reelFooterStackedPresets
-		case sn.compact:
-			kind = reelFooterCompactOnly
+		return footerBaseSpec{
+			contentW:  sn.contentW,
+			compact:   sn.compact,
+			showReset: showReset,
+			stretch:   stretch,
 		}
-		return &footerSpec{
-			kind:       kind,
-			hasPresets: hasPresets,
-			showReset:  showReset,
-			stretch:    stretch,
-		}
-	}, func(a, b *footerSpec) bool { return *a == *b })
+	})
 
 	presetIdxMemo := ui.NewMemoFunc(func() *reelPresetIndex {
-		sn := ctrl.snapMemo.Get()
-		if sn == nil || len(sn.presets) == 0 {
+		if ctrl.presetsSource == nil {
 			return &reelPresetIndex{}
 		}
-		seen := make(presetOccurrences, len(sn.presets))
-		keys := make([]string, len(sn.presets))
-		byKey := make(map[string]DateReelPreset, len(sn.presets))
-		for i, p := range sn.presets {
+		ps := *ctrl.presetsSource.Get()
+		if len(ps) == 0 {
+			return &reelPresetIndex{}
+		}
+		seen := make(presetOccurrences, len(ps))
+		keys := make([]string, len(ps))
+		byKey := make(map[string]DateReelPreset, len(ps))
+		for i, p := range ps {
 			k := seen.key(p.ID, i)
 			keys[i] = k
 			byKey[k] = p
 		}
 		return &reelPresetIndex{keys: keys, byKey: byKey}
 	}, nil)
+
+	type footerSpec struct {
+		kind       reelFooterLayoutKind
+		hasPresets bool
+		showReset  bool
+		stretch    bool
+	}
+	footerMemo := ui.NewMemo(func() footerSpec {
+		base := footerBaseMemo.Get()
+		var presets []DateReelPreset
+		if ctrl.presetsSource != nil {
+			presets = *ctrl.presetsSource.Get()
+		}
+		hasPresets := len(presets) > 0
+		kind := reelFooterDefault
+		switch {
+		case hasPresets && (base.compact || !ctrl.footerFits(base.contentW, presets, ctrl.tokens.Get(), base.showReset)):
+			kind = reelFooterStackedPresets
+		case base.compact:
+			kind = reelFooterCompactOnly
+		}
+		return footerSpec{
+			kind:       kind,
+			hasPresets: hasPresets,
+			showReset:  base.showReset,
+			stretch:    base.stretch,
+		}
+	})
 
 	renderPresets := func() {
 		group := ui.Row().
@@ -131,16 +155,16 @@ func (ctrl *reelCardCtrl) renderFooter() {
 					disabled bool
 					accent   s.Color
 				}
-				chipMemo := ui.NewMemoFunc(func() *chipSnap {
+				chipMemo := ui.NewMemoFunc(func() chipSnap {
 					sn := ctrl.snapMemo.Get()
 					p, ok := presetIdxMemo.Get().byKey[key]
 					if sn == nil || !ok {
-						return &chipSnap{disabled: true}
+						return chipSnap{disabled: true}
 					}
 					target := calendarcore.ReelPresetTarget(p.Time, sn.now, sn.draft, sn.domain.Layout, sn.domain.MinuteStep)
 					allowed := sn.domain.Allowed(target)
 					active := calendarcore.SameWallMoment(sn.draft, target)
-					return &chipSnap{
+					return chipSnap{
 						label:    p.Label,
 						target:   target,
 						allowed:  allowed,
@@ -148,7 +172,7 @@ func (ctrl *reelCardCtrl) renderFooter() {
 						disabled: sn.disabled || sn.readOnly || !allowed,
 						accent:   sn.accent,
 					}
-				}, func(a, b *chipSnap) bool { return *a == *b })
+				}, func(a, b chipSnap) bool { return a == b })
 
 				chip := button.Button(
 					func() string { return chipMemo.Get().label },
@@ -193,7 +217,32 @@ func (ctrl *reelCardCtrl) renderFooter() {
 					)
 				}))
 
-				ctrl.bindFooterClick(chip, func(sn *reelCardSnap) {
+				ctrl.bindGuardedFooterClick(chip, func() func() bool {
+					sn := ctrl.snapMemo.Peek()
+					cm := chipMemo.Peek()
+					if sn == nil || sn.state != ctrl.state || cm.disabled || !cm.allowed || sn.readOnly || readers.PeekBool(ctrl.readOnlyProp) {
+						return func() bool { return false }
+					}
+					if ctrl.popupAction != nil && !ctrl.popupAction() {
+						return func() bool { return false }
+					}
+					label := cm.label
+					epoch := ctrl.readOnlyEpoch
+					return func() bool {
+						curSn := ctrl.snapMemo.Peek()
+						curCm := chipMemo.Peek()
+						if curSn == nil || curSn.state != ctrl.state || curCm.disabled || !curCm.allowed {
+							return false
+						}
+						if curSn.readOnly || readers.PeekBool(ctrl.readOnlyProp) || ctrl.readOnlyEpoch != epoch {
+							return false
+						}
+						if ctrl.popupAction != nil && !ctrl.popupAction() {
+							return false
+						}
+						return curCm.label == label
+					}
+				}, func(sn *reelCardSnap) {
 					cm := chipMemo.Peek()
 					if sn == nil || sn.state == nil || cm.disabled || !cm.allowed || ctrl.effDis.Peek() {
 						return
@@ -209,7 +258,6 @@ func (ctrl *reelCardCtrl) renderFooter() {
 	}
 
 	renderActions := func() {
-		inPopover := ctrl.popupAction != nil
 		showResetMemo := ui.NewMemo(func() bool { return footerMemo.Get().showReset })
 		row := ui.Row().Style(s.Dynamic(func() s.Attr {
 			base := s.Of(s.NoShrink(true), s.Gap(8), s.Align(s.Center))
@@ -231,7 +279,7 @@ func (ctrl *reelCardCtrl) renderFooter() {
 					},
 				).Disabled(func() bool {
 					sn := ctrl.snapMemo.Get()
-					return sn == nil || sn.disabled || (!inPopover && sn.readOnly && ctrl.onCancel == nil)
+					return sn == nil || sn.disabled || (!inPopover && sn.readOnly)
 				})
 				cancelBtn.Style(s.Dynamic(func() s.Attr {
 					if footerMemo.Get().stretch && !inPopover {
@@ -239,8 +287,28 @@ func (ctrl *reelCardCtrl) renderFooter() {
 					}
 					return s.Attr{}
 				}))
-				ctrl.bindFooterClick(cancelBtn, func(_ *reelCardSnap) {
-					ctrl.resetSession()
+				ctrl.bindGuardedFooterClick(cancelBtn, func() func() bool {
+					sn := ctrl.snapMemo.Peek()
+					if sn == nil || sn.state != ctrl.state || sn.disabled {
+						return func() bool { return false }
+					}
+					if inPopover {
+						if !ctrl.popupAction() {
+							return func() bool { return false }
+						}
+						return func() bool { return ctrl.popupAction() }
+					}
+					if sn.readOnly || readers.PeekBool(ctrl.readOnlyProp) {
+						return func() bool { return false }
+					}
+					epoch := ctrl.readOnlyEpoch
+					return func() bool {
+						curSn := ctrl.snapMemo.Peek()
+						return curSn != nil && curSn.state == ctrl.state && !curSn.disabled &&
+							!curSn.readOnly && !readers.PeekBool(ctrl.readOnlyProp) && ctrl.readOnlyEpoch == epoch
+					}
+				}, func(_ *reelCardSnap) {
+					ctrl.cancelOrReset()
 				})
 			})
 
@@ -259,7 +327,32 @@ func (ctrl *reelCardCtrl) renderFooter() {
 				}
 				return s.MinWidth(88)
 			}))
-			ctrl.bindFooterClick(confirmBtn, func(sn *reelCardSnap) {
+			ctrl.bindGuardedFooterClick(confirmBtn, func() func() bool {
+				sn := ctrl.snapMemo.Peek()
+				if sn == nil || sn.state != ctrl.state || !sn.canConfirm || sn.readOnly || readers.PeekBool(ctrl.readOnlyProp) {
+					return func() bool { return false }
+				}
+				if ctrl.popupAction != nil && !ctrl.popupAction() {
+					return func() bool { return false }
+				}
+				boundVal := ctrl.valueSig.Peek()
+				draft := sn.state.core.Draft
+				epoch := ctrl.readOnlyEpoch
+				return func() bool {
+					curSn := ctrl.snapMemo.Peek()
+					if curSn == nil || curSn.state != ctrl.state || !curSn.canConfirm {
+						return false
+					}
+					if curSn.readOnly || readers.PeekBool(ctrl.readOnlyProp) || ctrl.readOnlyEpoch != epoch {
+						return false
+					}
+					if ctrl.popupAction != nil && !ctrl.popupAction() {
+						return false
+					}
+					return ctrl.valueSig.Peek() == boundVal &&
+						curSn.state.core.Draft == draft
+				}
+			}, func(sn *reelCardSnap) {
 				ctrl.commit(sn.state.core.Draft)
 			})
 		})
@@ -289,10 +382,26 @@ func (ctrl *reelCardCtrl) renderFooter() {
 	})
 }
 
-func (ctrl *reelCardCtrl) bindFooterClick(btn ui.Element, run func(*reelCardSnap)) {
-	mount.BindGuardedClick(btn, func() bool {
-		return *ctrl.alive && ctrl.state.owner == ctrl && !ctrl.effDis.Peek()
-	}, func() {
+func (ctrl *reelCardCtrl) bindGuardedFooterClick(btn ui.Element, capture func() func() bool, run func(*reelCardSnap)) {
+	blocked := mount.GuardTargetRelease(btn, func() func() bool {
+		if !*ctrl.alive || ctrl.state.owner != ctrl || ctrl.effDis.Peek() {
+			return func() bool { return false }
+		}
+		var check func() bool
+		if capture != nil {
+			check = capture()
+		}
+		return func() bool {
+			if !*ctrl.alive || ctrl.state.owner != ctrl || ctrl.effDis.Peek() {
+				return false
+			}
+			return check == nil || check()
+		}
+	})
+	btn.OnClick(func() {
+		if blocked() || !*ctrl.alive || ctrl.state.owner != ctrl || ctrl.effDis.Peek() {
+			return
+		}
 		sn := ctrl.snapMemo.Peek()
 		if sn != nil && sn.state == ctrl.state {
 			run(sn)

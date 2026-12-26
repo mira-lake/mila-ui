@@ -32,17 +32,24 @@ type DateReelPickerOptions struct {
 // one DateReelPicker instance. The zero value is ready. Do not share across
 // instances or windows.
 type DateReelFieldState struct {
-	wasOpen bool
-	reel    DateReelState
-	openSig *ui.Signal[bool]
-	openSeq *ui.Signal[uint64]
-	owner   any
+	wasOpen    bool
+	reel       DateReelState
+	openSig    *ui.Signal[bool]
+	closeEpoch uint64
+	owner      any
 }
 
 func (st *DateReelFieldState) ensureSignals() {
 	if st.openSig == nil {
-		st.openSig = ui.NewSignal(false).OwnedWrite()
-		st.openSeq = ui.NewSignal(uint64(0)).OwnedWrite()
+		st.openSig = ui.NewSignalFunc(false, func(prev, next bool) bool {
+			if prev == next {
+				return true
+			}
+			if prev && !next {
+				st.closeEpoch++
+			}
+			return false
+		}).OwnedWrite()
 	}
 }
 
@@ -63,6 +70,8 @@ func (st *DateReelFieldState) openPeek() bool {
 }
 
 // OpenSignal returns the reactive signal backing the popover's open state.
+// Prefer SetOpen for imperative open and close operations; direct batched
+// close-then-reopen writes through OpenSignal also begin a fresh draft session.
 func (st *DateReelFieldState) OpenSignal() *ui.Signal[bool] {
 	if st == nil {
 		return nil
@@ -74,7 +83,8 @@ func (st *DateReelFieldState) OpenSignal() *ui.Signal[bool] {
 // SetOpen opens or closes the reel picker popover. Closing via SetOpen(false)
 // ends and detaches the active popover session without mutating value; Draft
 // retains the last edited moment until the next open re-seeds from value or
-// unavailability discards it to zero.
+// unavailability discards it to zero. Calling SetOpen(true) while already open
+// is a no-op.
 func (st *DateReelFieldState) SetOpen(open bool) {
 	if st == nil {
 		return
@@ -84,8 +94,10 @@ func (st *DateReelFieldState) SetOpen(open bool) {
 		return
 	}
 	st.ensureSignals()
+	if st.openSig.Peek() {
+		return
+	}
 	st.openSig.Set(true)
-	st.openSeq.Set(st.openSeq.Peek() + 1)
 }
 
 // Draft returns the candidate held by the popover reactively. It is zero before
@@ -133,11 +145,16 @@ var reelPickerTriggerBase = s.Of(
 // hosting DateReel. Opening seeds the draft from value; Cancel, Escape, and
 // outside clicks close without mutating value and restore focus to the trigger.
 // A nil state uses component-local fallback state scoped to the mounted picker.
+// A nil value uses component-local committed state scoped to the mounted picker
+// so callback-only usage retains confirmed moments.
 func DateReelPicker(state *DateReelFieldState, value *ui.Signal[time.Time], o DateReelPickerOptions) ui.Element {
 	c := ui.Current()
 	ctx := weak.Make(c)
 	if state == nil {
 		state = &DateReelFieldState{}
+	}
+	if value == nil {
+		value = ui.NewSignal(time.Time{}).OwnedWrite()
 	}
 	state.ensureSignals()
 
@@ -154,12 +171,7 @@ func DateReelPicker(state *DateReelFieldState, value *ui.Signal[time.Time], o Da
 	})
 
 	root := ui.Column().BaseStyle(dateFieldRootBase)
-	currentValue := func() time.Time {
-		if value != nil {
-			return value.Get()
-		}
-		return time.Time{}
-	}
+	currentValue := value.Get
 	groupLabel := func() string {
 		if l := prop.ReadText(o.Label); l != "" {
 			return l
@@ -175,10 +187,14 @@ func DateReelPicker(state *DateReelFieldState, value *ui.Signal[time.Time], o Da
 			return &fieldDisplay{}
 		}
 		cur := currentValue()
-		twentyFour := resolveTwentyFourHour(curCtx, o.Clock)
-		disp := formatReelFieldText(curCtx, cur, twentyFour)
-		if o.Layout == DateReelTime && !cur.IsZero() {
-			disp = formatReelTime(curCtx, cur, twentyFour)
+		var disp string
+		if !cur.IsZero() {
+			twentyFour := resolveTwentyFourHour(curCtx, o.Clock)
+			if o.Layout == DateReelTime {
+				disp = formatReelTime(curCtx, cur, twentyFour)
+			} else {
+				disp = formatReelFieldText(curCtx, cur, twentyFour)
+			}
 		}
 		isPh := disp == ""
 		if isPh {
@@ -198,6 +214,7 @@ func DateReelPicker(state *DateReelFieldState, value *ui.Signal[time.Time], o Da
 	trig := mountDateTrigger(
 		root,
 		triggerOptions{
+			session:      func() (bool, uint64) { return state.openPeek(), state.closeEpoch },
 			label:        o.Label,
 			buttonLabel:  groupLabel,
 			leadingIcon:  leadingIcon,
@@ -211,7 +228,17 @@ func DateReelPicker(state *DateReelFieldState, value *ui.Signal[time.Time], o Da
 			},
 			clearable: o.Clearable,
 			hasValue:  func() bool { return !currentValue().IsZero() },
-			readOnly:  o.ReadOnly,
+			captureClear: func() func() bool {
+				snap := value.Peek()
+				wasOpen := state.openPeek()
+				closed := state.closeEpoch
+				return func() bool {
+					return value.Peek() == snap &&
+						state.openPeek() == wasOpen &&
+						state.closeEpoch == closed
+				}
+			},
+			readOnly: o.ReadOnly,
 		},
 		displayMemo,
 		func() {
@@ -224,9 +251,7 @@ func DateReelPicker(state *DateReelFieldState, value *ui.Signal[time.Time], o Da
 		},
 		func() {
 			state.closePopup()
-			if value != nil {
-				value.Set(time.Time{})
-			}
+			value.Set(time.Time{})
 			if o.OnChange != nil {
 				o.OnChange(time.Time{})
 			}
@@ -235,7 +260,7 @@ func DateReelPicker(state *DateReelFieldState, value *ui.Signal[time.Time], o Da
 
 	pop := bindDatePopup(trig.anchor, trig.disabled, popupLifecycle{
 		openSig:     state.openSig,
-		openSeq:     state.openSeq,
+		closeEpoch:  func() uint64 { return state.closeEpoch },
 		isPresented: func() bool { return state.wasOpen },
 		onBegin: func() {
 			reqFocus := state.reel.core.RequestFocus
@@ -258,21 +283,21 @@ func DateReelPicker(state *DateReelFieldState, value *ui.Signal[time.Time], o Da
 
 	ui.PopoverBase(trig.anchor, pop.openSig, func(panel ui.Element) {
 		type reelPopMetrics struct {
-			panelW, edge, room float32
+			panelW, room float32
 		}
-		metricsMemo := ui.NewMemoFunc(func() *reelPopMetrics {
+		metricsMemo := ui.NewMemo(func() reelPopMetrics {
 			curCtx := ctx.Value()
 			if curCtx == nil {
-				return &reelPopMetrics{}
+				return reelPopMetrics{}
 			}
 			ws := curCtx.Size().Get()
 			aRect := pop.anchorLayout.Bounds().Get()
 			if aRect.W <= 0 && aRect.H <= 0 && trig.anchor.Valid() {
 				aRect = trig.anchor.Bounds()
 			}
-			panelW, edge, room := calendarcore.PickerPopoverMetrics(calendarcore.ReelLayout(o.Layout), ws.Width, ws.Height, toCoreRect(aRect))
-			return &reelPopMetrics{panelW: panelW, edge: edge, room: room}
-		}, func(a, b *reelPopMetrics) bool { return *a == *b })
+			panelW, _, room := calendarcore.PickerPopoverMetrics(calendarcore.ReelLayout(o.Layout), ws.Width, ws.Height, toCoreRect(aRect))
+			return reelPopMetrics{panelW: panelW, room: room}
+		})
 
 		panel.Label(groupLabel)
 		panel.MaterialFunc(func() ui.Material {
@@ -294,6 +319,7 @@ func DateReelPicker(state *DateReelFieldState, value *ui.Signal[time.Time], o Da
 			gen := pop.sessionSig.Get()
 			return gen, gen != 0
 		}, func(gen uint64) {
+			openedClosed := state.closeEpoch
 			innerOpts := o.DateReelOptions
 			innerOpts.ShowCancel = true
 			if innerOpts.CancelLabel == nil {
@@ -321,10 +347,14 @@ func DateReelPicker(state *DateReelFieldState, value *ui.Signal[time.Time], o Da
 					userCancel()
 				}
 			}
-			popupGuard := func() bool {
+			sameSession := func() bool {
 				return gen == pop.activeGen() &&
 					state.owner == ownerToken &&
-					state.openPeek() &&
+					state.closeEpoch == openedClosed &&
+					state.openPeek()
+			}
+			popupGuard := func() bool {
+				return sameSession() &&
 					pop.act() &&
 					!trig.disabled.Peek()
 			}
@@ -332,11 +362,15 @@ func DateReelPicker(state *DateReelFieldState, value *ui.Signal[time.Time], o Da
 				if !popupGuard() {
 					return false
 				}
-				if !verifyAnchorLiveForClose(trig.anchor) {
+				live := verifyAnchorLiveForClose(trig.anchor)
+				if !sameSession() {
+					return false
+				}
+				if !live {
 					state.discardPopup()
 					return false
 				}
-				return true
+				return popupGuard()
 			}
 			ui.ScrollView().Style(s.Dynamic(func() s.Attr {
 				pm := metricsMemo.Get()

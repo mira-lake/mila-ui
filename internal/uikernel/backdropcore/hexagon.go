@@ -305,7 +305,11 @@ func DecayIntensity(litAt, now time.Time, fadeDuration time.Duration) float32 {
 // fadeDuration) so trailing cells transition from lit tiles into soft glowing
 // hexagonal rings before disappearing.
 func CoreDecayIntensity(litAt, now time.Time, fadeDuration time.Duration) float32 {
-	coreDuration := fadeDuration * 9 / 20
+	if fadeDuration <= 0 {
+		return 0
+	}
+	// Compute floor(fadeDuration * 9 / 20) without intermediate int64 overflow.
+	coreDuration := (fadeDuration/20)*9 + (fadeDuration%20)*9/20
 	if coreDuration <= 0 {
 		return 0
 	}

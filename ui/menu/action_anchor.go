@@ -7,7 +7,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
-	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
@@ -143,7 +142,6 @@ func (sess *actionSession) mountButton(popup *actionPopup) ui.Element {
 		}))
 	}
 	bindPropLabel(trigger, popup.label)
-	styleBlackMenuTrigger(trigger, host.tokens, func() button.Variant { return button.Quiet }, a.open, a.unavailable, nil)
 	trigger.Children(func() { ui.Text("⋯") })
 	if sess.disabled != nil {
 		mount.BindLockout(trigger, sess.disabled, nil, prop.True, ui.KeyDown, ui.KeyUp)
