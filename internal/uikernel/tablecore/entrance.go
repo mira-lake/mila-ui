@@ -138,6 +138,22 @@ func FormatValueBarEntranceText(text string, value float64, progress float32, fo
 	return text, false
 }
 
+// FormatValueBarScaleText formats scale using the same unambiguous numeric
+// template detected in text when scale exceeds value and stays within bounded
+// decimal range, so trailing readout columns reserve stable width for the
+// column's maximum reading even across virtualized scrolling or standalone use.
+func FormatValueBarScaleText(text string, value, scale float64) (string, bool) {
+	const maxProjectedScale = 1e15
+	if !kernelbase.IsFinite64(value) || value < 0 || !kernelbase.IsFinite64(scale) || !(scale > value) || scale >= maxProjectedScale {
+		return "", false
+	}
+	spec, ok := parseNumberTemplateValue(text, value, true)
+	if !ok {
+		return "", false
+	}
+	return spec.format(text, scale), true
+}
+
 type numberTemplateSpec struct {
 	start    int
 	end      int
@@ -152,7 +168,11 @@ type numberTemplateSpec struct {
 // notation, multiple numeric spans, or excessive fractional precision) are
 // rejected so callers fall back to Text verbatim unless FormatValue is set.
 func parseNumberTemplate(template string, target float64) (numberTemplateSpec, bool) {
-	if template == "" || !kernelbase.IsFinite64(target) || target <= 0 {
+	return parseNumberTemplateValue(template, target, false)
+}
+
+func parseNumberTemplateValue(template string, target float64, allowZero bool) (numberTemplateSpec, bool) {
+	if template == "" || !kernelbase.IsFinite64(target) || target < 0 || (!allowZero && target == 0) {
 		return numberTemplateSpec{}, false
 	}
 	start := -1
