@@ -6,6 +6,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/buttonface"
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceinput"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -16,28 +17,20 @@ func buildToggleControl(on *ui.Signal[bool], busy prop.Bool) (ui.Element, bool) 
 	if on == nil {
 		return buttonface.DisabledBase(ui.RoleToggleButton).Checked(false), true
 	}
-	var (
-		effDis     ui.Reader[bool]
-		checkClick func() bool
-	)
+	var blocked func() bool
 	unavailable := readers.Pair[bool]{
-		Read: func() bool {
-			return prop.ReadBool(busy) || (effDis != nil && effDis.Get())
-		},
-		Sample: func() bool {
-			return readers.PeekBool(busy) || (effDis != nil && effDis.Peek()) || (checkClick != nil && !checkClick())
-		},
+		Read:   func() bool { return prop.ReadBool(busy) },
+		Sample: func() bool { return blocked() || readers.PeekBool(busy) },
 	}
 	b := choiceinput.Toggle(on, unavailable)
-	effDis = buttonface.ObserveDisabled(b)
-	checkClick = bindClickFocusCheck(b)
+	blocked = mount.GuardSelfRelease(b)
 	return b, false
 }
 
 // ToggleButton is a persistent on/off button using native toggle semantics.
 // Pass a writable *ui.Signal[bool] to allow user toggling; a nil signal renders
-// an unavailable non-focusable display. Observe OnChange; do not invert the
-// signal again in OnClick.
+// an unavailable non-focusable display. Use OnChange to observe edits. Calling OnClick
+// replaces the built-in toggle action.
 func ToggleButton[S ui.StringValue](on *ui.Signal[bool], label S, o Options) ui.Element {
 	return mountToggleButton(buttonface.Label(label), on, o)
 }
@@ -155,7 +148,8 @@ type ButtonMode struct {
 // pressing Space switches the caller-owned second signal. Native toggle
 // semantics expose the second mode as checked; the accessible name describes
 // both current and next modes. Width accommodates both modes to keep
-// neighboring controls still.
+// neighboring controls still. Use OnChange to observe edits. Calling OnClick
+// replaces the built-in mode switch.
 func ModeButton(second *ui.Signal[bool], modes [2]ButtonMode, style Style) ui.Element {
 	c := ui.Current()
 	first, alternate := modes[0], modes[1]
@@ -177,10 +171,7 @@ func ModeButton(second *ui.Signal[bool], modes [2]ButtonMode, style Style) ui.El
 		return buttonface.Variant(first.Variant)
 	}
 
-	o := Options{
-		Style:    style,
-		Progress: hasIcon,
-	}
+	o := Options{Style: style}
 	if hasIcon {
 		o.Icon = func() *ui.SVG {
 			if readSecond() {
@@ -235,7 +226,7 @@ func ModeButton(second *ui.Signal[bool], modes [2]ButtonMode, style Style) ui.El
 			}
 			width = max(width, w+2*padding+2)
 		}
-		return s.MinWidth(width)
+		return s.Width(width)
 	}))
 
 	readCurrentLabel := func() string {

@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/buttonface"
 	"github.com/mira-lake/mila-ui/internal/uishared/hold"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -145,8 +146,7 @@ type holdPaintCtx struct {
 	tokens        ui.Reader[*theme.Tokens]
 	reduced       ui.Reader[bool]
 	pace          ui.Reader[motion.FramePace]
-	winHidden     ui.Reader[bool]
-	winActive     ui.Reader[bool]
+	gate          *overlay.AvailabilityGate
 	confirmed     *ui.Signal[bool]
 	hoveredSig    *ui.Signal[bool]
 	visualModeSig *ui.Signal[holdVisualMode]
@@ -182,7 +182,7 @@ func drawHoldCanvas(p *ui.Painter, bounds ui.Rect, ctx holdPaintCtx) {
 		if strokeBorder.A > 0 {
 			p.Border(bounds, strokeBorder, theme.BorderWidthBase, radius)
 		}
-		if fraction < 1 && !ctx.winHidden.Peek() && ctx.winActive.Peek() {
+		if fraction < 1 && ctx.gate.Peek().CanAnimate() {
 			motion.RequestFrame(p, ctx.pace.Peek())
 		}
 		return

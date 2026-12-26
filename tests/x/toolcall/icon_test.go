@@ -47,7 +47,8 @@ func TestToolCallAnimatedIconIdleRunningAndSmoothSettle(t *testing.T) {
 	}, testkit.WithSize(460, 120), testkit.WithMode(theme.AppearanceDark))
 	tt := h.Tester
 
-	// 1. Resting state must request zero animation frames.
+	// Allow the first paint to publish inherited availability.
+	tt.Frame()
 	if tt.FrameRequested() || tt.Timers() != 0 {
 		t.Fatalf("resting ToolCall scheduled work on initial mount: req=%v timers=%d", tt.FrameRequested(), tt.Timers())
 	}
@@ -150,6 +151,7 @@ func TestToolCallAnimatedIconHoverOneShotStopsCleanly(t *testing.T) {
 		})
 	}, testkit.WithSize(460, 100), testkit.WithMode(theme.AppearanceDark))
 	tt := h.Tester
+	tt.Frame()
 
 	if tt.FrameRequested() || tt.Timers() != 0 {
 		t.Fatal("resting header-only ToolCall scheduled frames before hover")
@@ -348,6 +350,7 @@ func TestToolCallAnimatedIconStopsWhenHiddenInactiveOrOffscreen(t *testing.T) {
 			})
 		}, testkit.WithSize(460, 200), testkit.WithMode(theme.AppearanceDark))
 		tt := h.Tester
+		tt.Frame()
 		tt.Frame()
 		if tt.FrameRequested() || tt.Timers() != 0 {
 			t.Fatalf("offscreen running ToolCall below scroll fold scheduled work: req=%v timers=%d", tt.FrameRequested(), tt.Timers())

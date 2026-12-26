@@ -63,30 +63,33 @@ func (r *rootTokensReader) source(native *ui.Theme, hops int) ui.Reader[*Tokens]
 
 // Get reads the tokens for the current window and tracks dependencies.
 func (r *rootTokensReader) Get() *Tokens {
-	return r.read(false)
+	for hops := 0; ; hops++ {
+		native := r.c.Theme()
+		switch src := r.source(native, hops).(type) {
+		case *rootTokensReader:
+			r = src
+		case nil:
+			prefs := r.c.Preferences()
+			return nativeTokensPtr(native, prefs.HighContrast, prefs.ReduceTransparency)
+		default:
+			return src.Get()
+		}
+	}
 }
 
 // Peek reads the tokens for the current window without subscribing.
 func (r *rootTokensReader) Peek() *Tokens {
-	return ui.Untrack(func() *Tokens { return r.read(true) })
-}
-
-func (r *rootTokensReader) read(peek bool) *Tokens {
 	for hops := 0; ; hops++ {
-		native := r.c.Theme()
-		src := r.source(native, hops)
-		if src == nil {
-			prefs := r.c.Preferences()
+		native := ui.Untrack(r.c.Theme)
+		switch src := r.source(native, hops).(type) {
+		case *rootTokensReader:
+			r = src
+		case nil:
+			prefs := ui.Untrack(r.c.Preferences)
 			return nativeTokensPtr(native, prefs.HighContrast, prefs.ReduceTransparency)
-		}
-		if next, ok := src.(*rootTokensReader); ok {
-			r = next
-			continue
-		}
-		if peek {
+		default:
 			return src.Peek()
 		}
-		return src.Get()
 	}
 }
 

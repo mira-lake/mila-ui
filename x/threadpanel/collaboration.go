@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/threadcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -136,13 +137,6 @@ func CollaborationPanel(state *CollaborationState, data *ui.Signal[*Collaboratio
 		query.Set(state.Query)
 	})
 
-	readers.WatchBool(c.WindowHidden().Get, func(hidden, _ bool) {
-		if hidden && holdActive {
-			holdActive = false
-			holdReleaseRev.Set(holdReleaseRev.Peek() + 1)
-		}
-	})
-
 	planSnap := ui.NewMemo(func() *collabPlanSnap {
 		_ = state.changes()
 		var d CollaborationData
@@ -196,6 +190,14 @@ func CollaborationPanel(state *CollaborationState, data *ui.Signal[*Collaboratio
 		Style(s.Background(theme.Color(func(tok *theme.Tokens) s.Color { return tok.Surface.Canvas }))).
 		Role(ui.RoleRegion).
 		Label(propTextOrI18n(c, o.Label, "threadPanelCollabTitle"))
+
+	gate := overlay.TrackAvailability(root, nil, nil)
+	readers.WatchBool(func() bool { return gate.Get().Hidden }, func(hidden, _ bool) {
+		if hidden && holdActive {
+			holdActive = false
+			holdReleaseRev.Set(holdReleaseRev.Peek() + 1)
+		}
+	})
 
 	if o.FitViewport {
 		var lastSize ui.Size
@@ -260,7 +262,8 @@ func CollaborationPanel(state *CollaborationState, data *ui.Signal[*Collaboratio
 						if f.mode != 0 {
 							return &collabListLive{locale: f.locale, dir: c.Direction()}
 						}
-						return buildCollabListLive(c, state, f, showTags, &holdActive, o)
+						holdActive = state.overList && !gate.Peek().Hidden
+						return buildCollabListLive(c, state, f, showTags, holdActive, o)
 					}, nil)
 
 					structMemo := ui.NewMemoFunc(func() *collabListStruct {

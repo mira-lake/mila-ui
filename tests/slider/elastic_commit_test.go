@@ -167,6 +167,7 @@ func TestElasticSliderWindowInactivePreservesUnfinishedCommit(t *testing.T) {
 	// Losing active window appearance without releasing must not commit early
 	// and must stop pending animation frames.
 	h.SetWindowActive(false)
+	moveXY(h, x(20), y)
 	h.Frame()
 	if value.Peek() != 80 || len(commits) != 0 || h.MotionPending() {
 		t.Fatalf("window inactive committed early or kept animating: value=%g commits=%v pending=%t",

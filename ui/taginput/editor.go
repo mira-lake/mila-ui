@@ -102,15 +102,10 @@ func (tc *chipTextClient) TextInputState() ui.TextInputState {
 // while preserving printable characters, spaces, combining marks, variation
 // selectors and ZWJ format characters used by compound emoji.
 func singleLineText(str string) string {
-	if str == "" {
-		return ""
-	}
-	var b strings.Builder
-	for _, r := range str {
-		if r == '\r' || r == '\n' || r == '\t' || unicode.IsControl(r) {
-			continue
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
 		}
-		b.WriteRune(r)
-	}
-	return b.String()
+		return r
+	}, str)
 }

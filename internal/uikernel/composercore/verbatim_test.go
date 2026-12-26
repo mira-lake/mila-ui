@@ -143,7 +143,7 @@ func TestApplyVerbatimAutoPair(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, caret, paired := ApplyVerbatimAutoPair(tc.prev, tc.next)
+			got, caret, paired := ApplyVerbatimAutoPair(tc.prev, tc.next, -1)
 			if paired != tc.wantPair || got != tc.wantText || caret != tc.wantCaret {
 				t.Fatalf("ApplyVerbatimAutoPair(%q, %q) = (%q, %d, %v), want (%q, %d, %v)",
 					tc.prev, tc.next, got, caret, paired, tc.wantText, tc.wantCaret, tc.wantPair)
@@ -196,7 +196,7 @@ func TestProjectInlinePillsPadsVerbatimLikeTags(t *testing.T) {
 }
 
 func TestAutoPairRepeatedOpeningUsesLongestPrefix(t *testing.T) {
-	if got, caret, ok := ApplyVerbatimAutoPair("[abc]", "[[abc]"); !ok || got != "[[]]abc]" || caret != 2 {
+	if got, caret, ok := ApplyVerbatimAutoPair("[abc]", "[[abc]", -1); !ok || got != "[[]]abc]" || caret != 2 {
 		t.Errorf("pair = %q at %d", got, caret)
 	}
 }
@@ -215,4 +215,74 @@ func TestVerbatimHighlightsRespectEarlierClaims(t *testing.T) {
 			t.Errorf("span %d = %+v", i, spans[i])
 		}
 	}
+}
+
+func TestVerbatimOpenerBoundary(t *testing.T) {
+	for _, tc := range []struct{ prev, next string }{
+		{"[", "[【【"}, {"[【", "[【【"}, {"", "[【【"},
+		{"【", "【[["}, {"【[", "【[["}, {"", "【[["},
+	} {
+		prev, next := tc.prev, tc.next
+		if got, caret, ok := ApplyVerbatimAutoPair(prev, next, -1); ok || got != next || caret != -1 {
+			t.Errorf("%q -> %q paired as %q at %d", prev, next, got, caret)
+		}
+	}
+}
+
+func TestVerbatimAutoPairPreservesBytes(t *testing.T) {
+	got, caret, ok := ApplyVerbatimAutoPair("\xff[\xfe", "\xff[[\xfe", -1)
+	if !ok || got != "\xff[[]]\xfe" || caret != 3 {
+		t.Fatalf("got %q at %d, paired %v", got, caret, ok)
+	}
+}
+
+func TestVerbatimFirstClosingDelimiter(t *testing.T) {
+	plain, spans := ExtractVerbatimSpans("[[arr[0]]]")
+	if plain != "arr[0]" || len(spans) != 1 || spans[0].Content != "arr[0" || spans[0].RawByteEnd != 9 {
+		t.Fatalf("got %q, %+v", plain, spans)
+	}
+}
+
+func TestExtractVerbatimDropsEmptySpans(t *testing.T) {
+	if plain, spans := ExtractVerbatimSpans("[[]]文【【】】"); plain != "文" || spans != nil {
+		t.Fatalf("got %q, %#v, want text only", plain, spans)
+	}
+}
+
+func TestVerbatimOrdinaryInputAllocations(t *testing.T) {
+	prev := strings.Repeat("[[]]", 100)
+	next := prev + "x"
+	if n := testing.AllocsPerRun(10, func() { ApplyVerbatimAutoPair(prev, next, -1) }); n != 0 {
+		t.Fatalf("ordinary input allocated %v times", n)
+	}
+}
+
+func BenchmarkVerbatim(b *testing.B) {
+	for _, tc := range []struct{ name, text string }{
+		{"plain", strings.Repeat("a", 32000)},
+		{"single", "[[]]" + strings.Repeat("a", 31996)},
+		{"dense", strings.Repeat("[[]]", 8000)},
+	} {
+		b.Run("editor/"+tc.name, func(b *testing.B) {
+			next := tc.text + "x"
+			b.ReportAllocs()
+			for b.Loop() {
+				ApplyVerbatimAutoPair(tc.text, next, len(tc.text))
+			}
+		})
+		b.Run("type/"+tc.name, func(b *testing.B) {
+			next := tc.text + "x"
+			b.ReportAllocs()
+			for b.Loop() {
+				ApplyVerbatimAutoPair(tc.text, next, -1)
+			}
+		})
+	}
+	b.Run("extract", func(b *testing.B) {
+		raw := strings.Repeat("[[a]][[]]", 4000)
+		b.ReportAllocs()
+		for b.Loop() {
+			ExtractVerbatimSpans(raw)
+		}
+	})
 }

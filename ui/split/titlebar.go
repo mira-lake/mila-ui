@@ -22,7 +22,7 @@ const (
 	// ChromeWindows aligns Leading over RailWidth and renders optional
 	// right-edge WindowControls.
 	ChromeWindows
-	// ChromeMac clears Context.TitleBar().Left for macOS traffic lights and
+	// ChromeMac reserves Context.TitleBar().Left for macOS traffic lights and
 	// omits Windows caption controls.
 	ChromeMac
 	// ChromeWeb represents a browser host with no native window title bar chrome.
@@ -128,9 +128,9 @@ func effectiveTitleBarBackground(bg s.Color, tok *theme.Tokens) s.Color {
 //
 // Open bar regions act as native window drag handles (DragWindow) without
 // blocking interactive controls placed in Leading, Center, Trailing, or
-// WindowControls. On ChromeMac, TitleBar clears Context.TitleBar().Left before
-// Leading and omits Windows caption controls. When resolved chrome is
-// ChromeWeb, TitleBar returns a hidden zero-footprint element without invoking
+// WindowControls. On ChromeMac, TitleBar reserves the native left inset before
+// Leading, extends to Context.TitleBar().Bottom, and omits Windows caption controls.
+// When resolved chrome is ChromeWeb, TitleBar returns a hidden zero-footprint element without invoking
 // slot callbacks or rendering caption controls.
 func TitleBar(o TitleBarOptions) ui.Element {
 	if ResolveChromeStyle(o.Chrome) == ChromeWeb {
@@ -149,6 +149,7 @@ func TitleBar(o TitleBarOptions) ui.Element {
 			Height:            o.Height,
 			RailWidth:         o.RailWidth,
 			SystemLeftInset:   bar.Left,
+			SystemBottom:      bar.Bottom,
 			SystemRightInset:  bar.Right,
 			HasLeading:        o.Leading != nil && !prop.ReadBool(o.HideLeading),
 			HasWindowControls: o.WindowControls != nil,
@@ -201,39 +202,17 @@ func TitleBar(o TitleBarOptions) ui.Element {
 					}),
 				)
 			})
-			ui.Show(func() bool {
-				p := planMemo.Get()
-				return p.MacLeftInset > 0 && p.ShowLeading
-			}, func() {
-				ui.Row().Key("titlebar-mac-leading").Style(
-					s.Padding(0, theme.SpaceTight, 0, theme.SpaceTight),
-					s.Height(s.Fill),
-					s.Shrink(0),
-					s.Align(s.Center),
-					s.Justify(s.Center),
-				).Children(func() {
-					if o.Leading != nil {
-						o.Leading()
-					}
-				})
-			})
-			ui.Show(func() bool {
-				p := planMemo.Get()
-				return p.MacLeftInset <= 0 && p.LeadingAlignsToRail
-			}, func() {
-				ui.Row().Key("titlebar-rail-leading").Style(
-					s.Height(s.Fill),
-					s.Shrink(0),
-					s.Align(s.Center),
-					s.Justify(s.Center),
+			ui.Show(func() bool { return planMemo.Get().ShowLeading }, func() {
+				ui.Row().Key("titlebar-leading").Style(
+					s.Height(s.Fill), s.Shrink(0), s.Align(s.Center), s.Justify(s.Center),
 					s.Dynamic(func() s.Attr {
-						return s.Width(planMemo.Get().RailWidth)
+						p := planMemo.Get()
+						if p.LeadingAlignsToRail {
+							return s.Width(p.RailWidth)
+						}
+						return s.Padding(0, theme.SpaceTight)
 					}),
-				).Children(func() {
-					if o.Leading != nil {
-						o.Leading()
-					}
-				})
+				).Children(o.Leading)
 			})
 
 			center := ui.Row().Key("titlebar-center").Style(

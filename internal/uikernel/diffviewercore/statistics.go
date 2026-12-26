@@ -27,18 +27,6 @@ const (
 	StatsUncountable
 )
 
-// StatsVariant selects the presentation of standalone change statistics.
-type StatsVariant uint8
-
-const (
-	// statsNumbers shows exact addition and deletion counts.
-	statsNumbers StatsVariant = iota
-	// reserved overview bar variant slot.
-	_
-	// StatsCompact shows abbreviated figures.
-	StatsCompact
-)
-
 // BarCellKind classifies each of the five cells in a StatsBar overview.
 type BarCellKind uint8
 
@@ -190,13 +178,12 @@ func ValidCountWidth(w float32) bool {
 	return w > 0 && w <= math.MaxFloat32
 }
 
-// FormatCountLabels formats the visible added and deleted count labels (without
-// leading sign prefixes) for StatsNumbers or StatsCompact variants.
-func FormatCountLabels(added, deleted uint64, addedDec, deletedDec string, variant StatsVariant) (addText, delText string) {
-	if variant == StatsCompact {
-		return CompactCount(added), CompactCount(deleted)
+// CountLabel formats one visible count, reusing its decimal representation in exact mode.
+func CountLabel(n uint64, decimal string, compact bool) string {
+	if compact {
+		return CompactCount(n)
 	}
-	return addedDec, deletedDec
+	return decimal
 }
 
 // StatsValue holds the normalized status and formatted semantic value strings

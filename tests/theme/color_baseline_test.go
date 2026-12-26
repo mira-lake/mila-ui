@@ -77,23 +77,23 @@ func TestTokenColorBaseline(t *testing.T) {
 			"9c18fdbd064ebbe51cef7af38cf77c831b2863238304f5f847e048cce3e9a535",
 		},
 		{theme.AppearanceDark, theme.PresetMoon}: {
-			"fb2dcc24dcf7d86f5ce341f5be503248bd8b25ab78059f0b5ec43c126bb3bde0",
-			"a709e6335bd1abf10c090cbc574a46b9dde5af5c9e8d406ea1c2fbb97f859750",
+			"cec6d1a9b9a77add3afb470bb5d3e1e2beb9a8b4a7fc2d1af9c2c29a5dfb50aa",
+			"890cae31ca0a663a7e11f20388c648ac02b5f61b5894876e0403a9a99f3bb88d",
 		},
 		{theme.AppearanceDark, theme.PresetQuietNoir}: {
-			"75cdfea2fd62edd6119dc1ff4ff6ec2b20e7a814762547f0ae3c9d8f0c381bcf",
-			"d6a468c3100c09aa6d8433cb134c59bfdbdfb1f0d6b14fe91e756778e8c5eec7",
+			"d3cf892f004e65e9472aeab1e03e94ac8742bc505d65d722559b5225a13f6355",
+			"7ecce593eeb22dcdad6e5390af8c01dd91246f1eeddbb129eb1434ea67365761",
 		},
 		{theme.AppearanceDark, theme.PresetGraphiteEmber}: {
-			"9cbc731d614bffd7858b1135f42f922dc23ed90edc51309e7b2859dc5cf665dc",
-			"e2da1fcf9805cf96ffff6abe4c5746b38ba9f28ae04e099bb1683a0adc19e76c",
+			"402f351d22c33e13aae2568da478fcdab9d7c38fed8d43d73b29aee8618e10ae",
+			"d953797c7a118ca7f271979096f42b6be011c8105d1002d19bea491732f2fd40",
 		},
 		{theme.AppearanceDark, theme.PresetMidnightSlate}: {
-			"7f0c1582b1eb3439248b35507d04b8be921be7df9e5b452d6925bddeec444bd3",
-			"e0f8fcd3d5f9dab2b7cd207bfa2ffeac513af3ca42bb7053ebe544dc2260a8a3",
+			"a6b5f00c83c9b7250e5b3830d42ea89c91cb6921da07d6de306f4c1e3be53b5a",
+			"9050543e0c586c6a9d93db81135b181a940d45d34d5f30a3b029a95efbc9b5f2",
 		},
 		{theme.AppearanceBlack, theme.PresetMoon}: {
-			"134934a1a9008c4619dcfab9203ecb81e1efd82b024cf83a9b1d42158d9ab224",
+			"5aad56c9b292ec010dc4bb58f732d0468709e9789c23a436732698714fe3d9a9",
 			"4b7e25adc4d7366b35bebbc122a907fa8be4ae0edbbd18b00a7b4d15dc858734",
 		},
 	}
@@ -117,23 +117,23 @@ func TestTokenColorBaseline(t *testing.T) {
 			"e6e7c8576dfa9121c8fd8f78d1e74ca20fc7aa16523936e9e4e85c47380d3a1c",
 		},
 		{theme.AppearanceDark, theme.PresetMoon}: {
-			"bc8c12b532899b898d6d87dffeb3ea3e99183a15c72e86ccd69dbaac4b743d25",
-			"4df5d8bdc261db1dc80acbb8bb4056c44034ff089a1387d6c730ba8efc1a9992",
+			"b10ee1705607b89aec1bc9502b50841fcbd330db0a4fb1473213cad073b8d294",
+			"0ca0a036629775e67288fd2b9bdcbc0cb6d0546b3f013bbd052a475988c0c9c6",
 		},
 		{theme.AppearanceDark, theme.PresetQuietNoir}: {
-			"b4f89fcd4487fe664449b0028d4a35429fe1a5cbf47af56ba4dcf6a12a594dc4",
-			"fe09cb74186524c0b9fc4fae3cc4c26a28a112610909a0a779360151afe8734a",
+			"e2f1ea9967f014e64e9e47fa27efb38278ef13c053124d0780aba83d45da3a1a",
+			"4bd25f993415a60f0e51c19fee8eb5e5253a190f65e1df0bba3f442ae0dac244",
 		},
 		{theme.AppearanceDark, theme.PresetGraphiteEmber}: {
-			"cdf265e371d0b00d9ae594f572f5368abe2f46bd28537f7cdd652dca8785571d",
-			"90acee961f2278b53a633e4481b6586eb88cc79e2b3dae57546631b2e029378d",
+			"4d8e5bd0549ac494af53f88a1f48a070646952e9d58b8bddfa44d2a9a2c916b6",
+			"ae63f7ca85e1f1050635400682ff6bdc2d9ff9b34337c4f8266165bd148c6f93",
 		},
 		{theme.AppearanceDark, theme.PresetMidnightSlate}: {
-			"e522d0cf29a3792e11bb9cccf47991f8efe9fe28bd2f77527bdb9e6f92536003",
-			"4d01ebe7449c7de7ed33eb49c9437e87bfa5d18f72c0561642eea35a51898098",
+			"fa8e5ea76b27cbadffbdf475053ccf32aefdd6ba1f03be66b1ed079364d39219",
+			"0288332293370973c8a885369cf176f3b771f822b2779b1e1d9a74c64738a745",
 		},
 		{theme.AppearanceBlack, theme.PresetMoon}: {
-			"c51d2594c407efcf0701e6b34b00662b119500e3a46c854a66f44f99d24fb5d8",
+			"964d73d042f9dc49a6b634474e4e6c82eb4de211c7785bc19fb561713d166adc",
 			"394a8d4069da4d47fd6248a2b720cc949afed319ac7cacee01f48091fa15251e",
 		},
 	}

@@ -56,7 +56,7 @@ func ReadOnlyPreview(d *editor.DiffState, o PreviewOptions) ui.Element {
 		ui.Watch(o.Revision, func(n, _ uint64) { p.sync(d); rev.Set(n) })
 		p.diff.RenderSeparator = previewPart(&p, &p.renderers.separator, &p.sepGen, renderSeparator, true)
 		p.diff.RenderFindBar = func(bar ui.Element, f *editor.FindBar) {
-			p.mountPart(func() uint64 { return p.findGen }, false, func(v *viewer, slot ui.Element) {
+			p.mountPart(&p.findGen, false, func(v *viewer, slot ui.Element) {
 				if render := p.renderers.find; render != nil {
 					render(slot, f)
 				} else {
@@ -65,9 +65,17 @@ func ReadOnlyPreview(d *editor.DiffState, o PreviewOptions) ui.Element {
 			})
 		}
 		p.diff.RenderGoToLine = previewPart(&p, &p.renderers.line, &p.lineGen, renderLineBar, false)
+		p.diff.RenderAnnotation = func(a editor.DiffAnnotation) {
+			p.mountPart(&p.annGen, true, func(_ *viewer, _ ui.Element) {
+				if render := p.renderers.annotation; render != nil {
+					render(a)
+				}
+			})
+		}
 	} else {
 		p.sync(d)
 		p.diff.RenderSeparator, p.diff.RenderFindBar, p.diff.RenderGoToLine = p.renderers.separator, p.renderers.find, p.renderers.line
+		p.diff.RenderAnnotation = p.renderers.annotation
 	}
 	return mountViewer(&p.diff, Options{
 		Height:           diffviewercore.ResolvePreviewHeight(o.Height),
@@ -90,6 +98,7 @@ type readOnlyPreview struct {
 	findGen        uint64
 	lineGen        uint64
 	sepGen         uint64
+	annGen         uint64
 	dirty          bool
 }
 
@@ -98,7 +107,7 @@ type readOnlyPreview struct {
 // query and its scroll position. Isolate styles and handlers in a fresh box.
 func previewPart[T any](p *readOnlyPreview, read *func(ui.Element, *T), gen *uint64, fallback func(*viewer, ui.Element, *T), fill bool) func(ui.Element, *T) {
 	return func(_ ui.Element, part *T) {
-		p.mountPart(func() uint64 { return *gen }, fill, func(v *viewer, slot ui.Element) {
+		p.mountPart(gen, fill, func(v *viewer, slot ui.Element) {
 			if render := *read; render != nil {
 				render(slot, part)
 			} else {
@@ -108,14 +117,14 @@ func previewPart[T any](p *readOnlyPreview, read *func(ui.Element, *T), gen *uin
 	}
 }
 
-func (p *readOnlyPreview) mountPart(key func() uint64, fill bool, render func(*viewer, ui.Element)) {
+func (p *readOnlyPreview) mountPart(gen *uint64, fill bool, render func(*viewer, ui.Element)) {
 	v := mounted[&p.diff]
 	if v == nil {
 		return
 	}
 	mount.KeyedUint64(func() uint64 {
 		v.config.Get()
-		return key()
+		return *gen
 	}, func(uint64) {
 		slot := ui.Box()
 		if fill {
@@ -143,6 +152,9 @@ func (p *readOnlyPreview) sync(src *editor.DiffState) {
 	}
 	if !codechrome.SameFunc(next.separator, p.renderers.separator) {
 		p.sepGen++
+	}
+	if !codechrome.SameFunc(next.annotation, p.renderers.annotation) {
+		p.annGen++
 	}
 	p.renderers = next
 	if p.srcSplit != src.SplitPercent || p.srcOld != src.Old || p.srcNew != src.New {
@@ -183,8 +195,6 @@ func (p *readOnlyPreview) sync(src *editor.DiffState) {
 	// The host can edit the same annotation slice between revisions.
 	p.dirty = p.dirty || len(dst.Annotations) != 0 || len(src.Annotations) != 0
 	dst.Annotations = src.Annotations
-	dst.RenderAnnotation = next.annotation
-
 	dst.Editable = false
 	dst.HunkActions = false
 	dst.Bindings = nil
