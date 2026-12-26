@@ -26,19 +26,16 @@ func clampGutter(rawGutter float64, minPane float32) float32 {
 }
 
 func boundedWidth(proposed, fallback float32) float32 {
-	switch {
-	case !(proposed > 0):
-		return 0
-	case proposed+1 == proposed:
-		// The layout needs to distinguish a one-DIP divider. Use the
-		// viewport if the proposed width has lost that precision.
-		if !(fallback > 0) || fallback+1 == fallback {
-			return 0
-		}
-		return fallback
-	default:
+	// At 2^24 the float32 spacing reaches two DIPs. Adding one may
+	// round either up or down, so test the spacing boundary directly.
+	const limit = 1 << 24
+	if proposed >= limit {
+		proposed = fallback
+	}
+	if proposed > 0 && proposed < limit {
 		return proposed
 	}
+	return 0
 }
 
 func fittedWidth(saved float32, hasSaved bool, minPane, room float32) float32 {
