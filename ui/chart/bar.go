@@ -138,7 +138,7 @@ func BarChart(state *BarChartState, o BarChartOptions) ui.Element {
 		return ui.Element{}
 	}
 	c := ui.Current()
-	state.updates.bind(o.OnInspect)
+	state.updates.bind(state, o.OnInspect)
 	if state.targetLabels == nil {
 		state.targetLabels = ui.NewSignal(uint64(0))
 	}
@@ -317,6 +317,11 @@ func BarChart(state *BarChartState, o BarChartOptions) ui.Element {
 						}
 						next.transition(marks, now)
 					}
+					if marks != nil {
+						// The idle pool entry must not retain the previous snapshot.
+						marks.points = nil
+						marks.band = chartcore.Band{}
+					}
 					marks = next
 					return next
 				})
@@ -433,7 +438,8 @@ func BarChart(state *BarChartState, o BarChartOptions) ui.Element {
 					})
 				})
 				reading = state.bindBarReadout(area, model, data, hitSeries, o, format)
-				state.bindBarInput(area, effDisabled, o, &ptrPos, pointerOwned, recomputeHit, func() string {
+				var positions barPositions
+				state.bindBarInput(area, effDisabled, o, &positions, &ptrPos, pointerOwned, recomputeHit, func() string {
 					if r := reading.Get(); r != nil {
 						return r.panel.accessibleText()
 					}
@@ -447,7 +453,7 @@ func BarChart(state *BarChartState, o BarChartOptions) ui.Element {
 					d := data.Peek()
 					t := paintutil.PainterTokens(p.Theme(), tokens.Peek())
 					horizontal, hideValueAxis := o.Horizontal, o.HideValueAxis
-					ticks, value, band := d.ticks, d.value, state.core.Categories.Band
+					ticks, value := d.ticks, d.value
 					baselineColor, gridColor, hoverColor := t.Chart.Baseline, t.Chart.Grid, t.Surface.Hover
 					selected, numPoints := s.SelectedIndex(), len(s.Points())
 					p.Clip(r, 0, func() {
@@ -467,8 +473,15 @@ func BarChart(state *BarChartState, o BarChartOptions) ui.Element {
 								}
 							}
 						}
+						q := float32(1)
+						if active := guard.active(p, r); !active && wake != nil {
+							guard.deferSettle()
+						} else if active && !motionState.Settling.IsZero() {
+							q = m.progress(p.Now())
+						}
+						positions.sample(m, q, state.layoutRevision())
 						if selected >= 0 && selected < numPoints {
-							cat := band.Band(selected)
+							cat := m.bandAt(selected, q)
 							// Without a bar, a filled band can look like an observation.
 							if slices.ContainsFunc(m.byCat[selected], func(b barHitMark) bool { return b.numeric.Hi != b.numeric.Lo }) {
 								p.Fill(uiRect(chartcore.BarHighlightBand(coreRect(r), cat, horizontal)), hoverColor, 6)
@@ -477,12 +490,6 @@ func BarChart(state *BarChartState, o BarChartOptions) ui.Element {
 							} else {
 								grid.drawDashedVLine(p, chart.X(r, cat.Mid()), r.Y, r.Y+r.H, 1, 3, 3, t.Chart.Cursor)
 							}
-						}
-						q := float32(1)
-						if active := guard.active(p, r); !active && wake != nil {
-							guard.deferSettle()
-						} else if active && !motionState.Settling.IsZero() {
-							q = m.progress(p.Now())
 						}
 						m.draw(p, r, q, state, o, curHighlight, selected, t)
 						if q < 1 {
@@ -530,9 +537,9 @@ func barTargetLabel(t chartcore.BarTarget, fallback string) string {
 	return fallback
 }
 
-func (state *BarChartState) bindBarInput(area ui.Element, disabled ui.Reader[bool], o BarChartOptions, ptrPos *barPointerPos, pointerOwned *ui.Signal[bool], recomputeHit func(), reading func() string) {
+func (state *BarChartState) bindBarInput(area ui.Element, disabled ui.Reader[bool], o BarChartOptions, positions *barPositions, ptrPos *barPointerPos, pointerOwned *ui.Signal[bool], recomputeHit func(), reading func() string) {
 	var st chartcore.BarSelectState
-	in := plotInput{owner: state, pointer: &st.PlotPointer, updates: &state.updates, disabled: disabled, inspect: o.OnInspect, activate: o.OnActivate, reading: reading, navigation: func(k ui.Key) chartcore.KeyAction {
+	in := plotInput{owner: state, paintedLayout: &positions.layout, pointer: &st.PlotPointer, updates: &state.updates, disabled: disabled, inspect: o.OnInspect, activate: o.OnActivate, reading: reading, navigation: func(k ui.Key) chartcore.KeyAction {
 		if !o.Horizontal {
 			return horizontalKeys(k)
 		}
@@ -548,8 +555,12 @@ func (state *BarChartState) bindBarInput(area ui.Element, disabled ui.Reader[boo
 			return state.SelectedID(), false
 		}
 		s := &state.core.Trend
-		res := chartcore.StepBarSelection(&st, s.SelectedIndex(), state.core.Categories.Centers, func(i int) string { return s.Points()[i].ID }, chartcore.BarSelectInput{
-			CategoriesRev: state.core.CategoriesRev, Horizontal: o.Horizontal, Interactive: !e.off, Over: e.over, Moved: e.moved, Held: e.held, Pressed: e.press, PressedInside: e.over, Clicked: e.click, LocalX: e.x, LocalY: e.y, BoundsW: e.w, BoundsH: e.h, Key: e.key, Activatable: o.OnActivate != nil,
+		centers := state.core.Categories.Centers
+		if len(positions.moving) != 0 && e.pointerHit() {
+			centers = positions.moving
+		}
+		res := chartcore.StepBarSelection(&st, s.SelectedIndex(), centers, func(i int) string { return s.Points()[i].ID }, chartcore.BarSelectInput{
+			Unordered: len(positions.moving) != 0, CategoriesRev: state.layoutRevision(), Horizontal: o.Horizontal, Interactive: !e.off, Over: e.over, Moved: e.moved, Held: e.held, Pressed: e.press, PressedInside: e.over, Clicked: e.click, LocalX: e.x, LocalY: e.y, BoundsW: e.w, BoundsH: e.h, Key: e.key, Activatable: o.OnActivate != nil,
 		})
 		s.SetSelectedIndex(res.Selected)
 		*ptrPos = barPointerPos{owned: res.PointerOwned, x: e.x, y: e.y}

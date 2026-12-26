@@ -18,7 +18,7 @@ type changes struct {
 	inspecting    bool
 }
 
-func (v *changes) bind(inspect func(string)) {
+func (v *changes) bind(owner plotInspection, inspect func(string)) {
 	if v.data == nil {
 		v.data = ui.NewSignal(uint64(0))
 		v.cursor = ui.NewSignal(uint64(0))
@@ -30,7 +30,9 @@ func (v *changes) bind(inspect func(string)) {
 	ui.Watch(v.data.Get, func(_, _ uint64) {
 		if seen != v.removed {
 			seen = v.removed
-			v.call(inspect, "")
+			if owner.inspectionID() == "" {
+				v.call(inspect, "")
+			}
 		}
 	})
 }

@@ -69,6 +69,12 @@ func TestPlotCapture(t *testing.T) {
 			if len(activated) != 1 || activated[0] != "first" {
 				t.Errorf("navigation changed press target %v", activated)
 			}
+			activated = nil
+			tt.Press(p, 0)
+			tt.Release(plotPoint(t, tt, .94))
+			if len(activated) != 0 {
+				t.Error("released on another target", activated)
+			}
 			for _, k := range []ui.Key{ui.KeyEscape, ui.KeyEnter} {
 				activated = nil
 				tt.Press(p, 0)
@@ -343,4 +349,318 @@ func TestPlotPassiveSparkReading(t *testing.T) {
 		}
 	}
 	t.Fatal("image label ignored programmatic reading", tt.Texts())
+}
+
+func TestPlotMovingCategories(t *testing.T) {
+	for _, horizontal := range []bool{false, true} {
+		var s chart.BarChartState
+		d := barData()
+		d.Targets = nil
+		d.Categories = d.Categories[:2]
+		d.Series[0].Values = []float64{90, 10}
+		if err := s.Replace(d); err != nil {
+			t.Fatal(err)
+		}
+		var activated string
+		tt := newPlotTester(t, func() {
+			chart.BarChart(&s, chart.BarChartOptions{Label: prop.Str("Graph"), HideLegend: true, Horizontal: horizontal, HideValueAxis: true, Range: staticRange(&chart.LineChartRange{Max: 100}), OnActivate: func(id string) { activated = id }})
+		}, 540, 480)
+		tt.Advance(time.Second)
+		area, _ := tt.AccessByRole(ui.RoleGroup, "Graph")
+		r := area.Bounds
+		at := func(value float32) ui.Point {
+			x, y := float32(.25), 1-value
+			if horizontal {
+				x, y = value, .25
+			}
+			return ui.Point{X: r.X + x*r.W, Y: r.Y + y*r.H}
+		}
+		// Sample the clear strip beside the moving mark, below the readout.
+		left, right := at(.48), at(.48)
+		if horizontal {
+			left.Y, right.Y = r.Y+r.H*.14, r.Y+r.H*.64
+		} else {
+			left.X, right.X = r.X+r.W*.14, r.X+r.W*.64
+		}
+		base := tt.Image().RGBAAt(int(right.X), int(right.Y))
+		d.Categories[0], d.Categories[1] = d.Categories[1], d.Categories[0]
+		d.Series[0].Values = []float64{10, 90}
+		if err := s.Replace(d); err != nil {
+			t.Fatal(err)
+		}
+		s.Inspect("a")
+		tt.Frame()
+		img := tt.Image()
+		if img.RGBAAt(int(left.X), int(left.Y)) == base || img.RGBAAt(int(right.X), int(right.Y)) != base {
+			t.Errorf("horizontal=%v: missing highlight, base=%v left=%v right=%v", horizontal, base, img.RGBAAt(int(left.X), int(left.Y)), img.RGBAAt(int(right.X), int(right.Y)))
+		}
+		tt.ClickAt(at(.6))
+		if activated != "a" {
+			t.Errorf("horizontal=%v: moving a activated %q", horizontal, activated)
+		}
+	}
+}
+
+func TestPlotReleaseOnOriginalTarget(t *testing.T) {
+	for _, action := range []string{"hole", "other", "zero", "unknown", "value", "keyboard"} {
+		t.Run(action, func(t *testing.T) {
+			var s chart.PieChartState
+			d := pieData()
+			if err := s.Replace(d); err != nil {
+				t.Fatal(err)
+			}
+			var hit string
+			tt := newReducedPlotTester(t, func() {
+				chart.PieChart(&s, chart.PieChartOptions{Label: prop.Str("Graph"), Donut: true, HideLegend: true, OnActivate: func(id string) { hit = id }})
+			}, 500, 440)
+			c := plotPoint(t, tt, .5)
+			p := ui.Point{X: c.X + 70, Y: c.Y - 70}
+			tt.Press(p, 0)
+			if s.InspectedID() != "a" {
+				t.Fatal(s.InspectedID())
+			}
+			want := ""
+			switch action {
+			case "hole":
+				p = c
+			case "other":
+				p.Y = c.Y + 70
+			case "keyboard":
+				tt.Key(0, ui.KeyEnd)
+				want = "a"
+			default:
+				switch action {
+				case "zero":
+					d.Items[0].Value = 0
+				case "unknown":
+					d.Items[1].Value = math.NaN()
+				case "value":
+					d.Items[0].Value++
+					want = "a"
+				}
+				if err := s.Replace(d); err != nil {
+					t.Fatal(err)
+				}
+				tt.Frame()
+			}
+			tt.Release(p)
+			if hit != want {
+				t.Errorf("activated %q, want %q", hit, want)
+			}
+			if action == "keyboard" && s.InspectedID() != "z" {
+				t.Error("release displaced keyboard inspection", s.InspectedID())
+			}
+		})
+	}
+}
+
+func TestPlotSparkTouchDrag(t *testing.T) {
+	var s chart.SparklineState
+	if err := s.Replace(sparklineSample()); err != nil {
+		t.Fatal(err)
+	}
+	var hits []string
+	tt := newReducedPlotTester(t, func() {
+		chart.Sparkline(&s, chart.SparklineOptions{Label: prop.Str("Graph"), OnActivate: func(id string) { hits = append(hits, id) }, OnInspect: func(string) {}})
+	}, 480, 200)
+	tt.UsePointer(ui.PointerTouch, .5)
+	a, b := plotPoint(t, tt, .04), plotPoint(t, tt, .93)
+	tt.Press(a, 0)
+	tt.MoveTo(b)
+	if s.SelectedID() != "p3" {
+		t.Error("drag did not inspect last point", s.SelectedID())
+	}
+	tt.Release(b)
+	tt.Frame()
+	if len(hits) != 0 {
+		t.Error("drag activated", hits)
+	}
+	hits = nil
+	tt.Press(a, 0)
+	tt.Key(0, ui.KeyEnd)
+	tt.Key(0, ui.KeySpace)
+	tt.Release(a)
+	tt.Frame()
+	if len(hits) != 1 || hits[0] != "p3" {
+		t.Error("space activated", hits)
+	}
+}
+
+func TestPlotSparkBeforePaint(t *testing.T) {
+	for _, key := range []ui.Key{ui.KeyEnd, ui.KeyEnter, ui.KeySpace} {
+		var s chart.SparklineState
+		d := sparklineSample()
+		if err := s.Replace(d); err != nil {
+			t.Fatal(err)
+		}
+		var hit string
+		tt := newReducedPlotTester(t, func() {
+			chart.Sparkline(&s, chart.SparklineOptions{Label: prop.Str("Graph"), OnActivate: func(id string) { hit = id }})
+		}, 440, 200)
+		tt.Key(0, ui.KeyTab)
+		d.Points = d.Points[1:]
+		if err := s.Replace(d); err != nil {
+			t.Fatal(err)
+		}
+		s.Inspect("p2")
+		tt.Key(0, key)
+		if key == ui.KeyEnd {
+			if s.SelectedID() != "p3" {
+				t.Error("End selected", s.SelectedID())
+			}
+		} else if hit != "p2" || s.SelectedID() != "p2" {
+			t.Errorf("key %v activated %q with %q inspected", key, hit, s.SelectedID())
+		}
+	}
+}
+
+func TestPlotPieLegendFocus(t *testing.T) {
+	var s chart.PieChartState
+	if err := s.Replace(pieData()); err != nil {
+		t.Fatal(err)
+	}
+	tt := newReducedPlotTester(t, func() {
+		chart.PieChart(&s, chart.PieChartOptions{Label: prop.Str("Graph"), Donut: true, ShowTotal: true})
+	}, 500, 480)
+	for range 4 {
+		tt.Key(0, ui.KeyTab)
+	}
+	b, _ := tt.Find("Beta")
+	tt.MoveTo(b.Center())
+	tt.Key(0, ui.KeyHome)
+	check := func(want string) {
+		t.Helper()
+		p, _ := tt.AccessByRole(ui.RoleGroup, "Graph")
+		if !strings.Contains(p.Value, want) {
+			t.Errorf("want %s, got %s", want, p.Value)
+		}
+	}
+	tt.HoldModifiers(ui.Shift)
+	check("Alpha")
+	tt.HoldModifiers(0)
+	tt.Key(0, ui.KeyHome)
+	tt.Key(ui.Shift, ui.KeyTab)
+	check("Zero")
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeyHome)
+	tt.MoveTo(ui.Point{X: b.Center().X + 1, Y: b.Center().Y})
+	check("Beta")
+	tt.Key(ui.Shift, ui.KeyTab)
+	check("Zero")
+}
+
+func TestPlotReplaceAndInspectTogether(t *testing.T) {
+	var s chart.PieChartState
+	d := pieData()
+	if err := s.Replace(d); err != nil {
+		t.Fatal(err)
+	}
+	s.Inspect("a")
+	var events []string
+	var ctx *ui.Context
+	tt := newReducedPlotTester(t, func() {
+		ctx = ui.Current()
+		chart.PieChart(&s, chart.PieChartOptions{OnInspect: func(id string) { events = append(events, id) }})
+	}, 500, 440)
+	ctx.Post(func() {
+		d.Items = d.Items[1:]
+		if err := s.Replace(d); err != nil {
+			t.Fatal(err)
+		}
+		s.Inspect("b")
+	})
+	tt.Frame()
+	if len(events) > 0 || s.InspectedID() != "b" {
+		t.Errorf("inspection=%q events=%q", s.InspectedID(), events)
+	}
+	events = nil
+	s.SetItemVisible("b", false)
+	tt.Frame()
+	tt.Frame()
+	if len(events) != 1 || events[0] != "" {
+		t.Errorf("hide notifications=%q", events)
+	}
+}
+
+func TestPlotStationaryReleaseDuringReorder(t *testing.T) {
+	var s chart.BarChartState
+	d := barData()
+	d.Targets = nil
+	d.Series[0].Values = []float64{10, 15, 5}
+	if err := s.Replace(d); err != nil {
+		t.Fatal(err)
+	}
+	var hit string
+	tt := newPlotTester(t, func() {
+		chart.BarChart(&s, chart.BarChartOptions{Label: prop.Str("Graph"), HideLegend: true, HideValueAxis: true, OnActivate: func(id string) { hit = id }})
+	}, 520, 450)
+	tt.Advance(time.Second)
+	d.Categories[0], d.Categories[2] = d.Categories[2], d.Categories[0]
+	d.Series[0].Values = []float64{5, 15, 10}
+	if err := s.Replace(d); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	p := plotPoint(t, tt, .18)
+	tt.Press(p, 0)
+	first := s.SelectedID()
+	if first != "a" {
+		t.Fatal("press missed the moving category", first)
+	}
+	tt.Advance(time.Second)
+	tt.Release(p)
+	if hit != "" {
+		t.Fatalf("moving category %q activated %q after it left the pointer", first, hit)
+	}
+}
+
+func TestPlotMovingSparseCategory(t *testing.T) {
+	var s chart.BarChartState
+	d := barData()
+	d.Targets = nil
+	d.Categories = d.Categories[:2]
+	d.Series[0].Values = []float64{math.NaN(), 80}
+	if err := s.Replace(d); err != nil {
+		t.Fatal(err)
+	}
+	var hit string
+	tt := newPlotTester(t, func() {
+		chart.BarChart(&s, chart.BarChartOptions{Label: prop.Str("Graph"), HideLegend: true, OnActivate: func(id string) { hit = id }})
+	}, 480, 400)
+	tt.Advance(time.Second)
+	d.Categories[0], d.Categories[1] = d.Categories[1], d.Categories[0]
+	d.Series[0].Values = []float64{80, math.NaN()}
+	if err := s.Replace(d); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.ClickAt(plotPoint(t, tt, .75))
+	if hit != "b" {
+		t.Fatalf("empty category intercepted the moving bar, got %q", hit)
+	}
+}
+
+func TestPlotNewMarkDuringReorder(t *testing.T) {
+	var s chart.BarChartState
+	d := barData()
+	d.Targets = nil
+	d.Categories = d.Categories[:2]
+	d.Series[0].Values = []float64{80, math.NaN()}
+	if err := s.Replace(d); err != nil {
+		t.Fatal(err)
+	}
+	tt := newPlotTester(t, func() {
+		chart.BarChart(&s, chart.BarChartOptions{Label: prop.Str("Graph"), HideLegend: true, HideValueAxis: true})
+	}, 480, 400)
+	tt.Advance(time.Second)
+	p := plotPoint(t, tt, .75)
+	before := tt.Image().RGBAAt(int(p.X), int(p.Y))
+	d.Categories[0], d.Categories[1] = d.Categories[1], d.Categories[0]
+	if err := s.Replace(d); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if got := tt.Image().RGBAAt(int(p.X), int(p.Y)); got == before {
+		t.Error("new mark did not follow its moving category")
+	}
 }

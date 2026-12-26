@@ -28,9 +28,14 @@ type plotEvent struct {
 	key                                                              chartcore.KeyAction
 }
 
+func (e plotEvent) pointerHit() bool {
+	return e.over && e.key == chartcore.KeyNone && !e.enter && !e.off
+}
+
 type plotInput struct {
 	owner             plotInspection
 	pointer           *chartcore.PlotPointer
+	paintedLayout     *uint64
 	updates           *changes
 	disabled          ui.Reader[bool]
 	inspect, activate func(string)
@@ -101,22 +106,27 @@ func (in plotInput) bind(area ui.Element) {
 			host = in.updates.host
 			ptr.Clear("")
 		}
+		// Only pointer hits depend on the last paint. A new snapshot can
+		// already be navigated before its first frame reaches the screen.
+		if ev.pointerHit() && *in.paintedLayout != in.owner.layoutRevision() {
+			ptr.AllowPress(ev.held, !ev.off)
+			pressed = ""
+			return
+		}
 		before := in.owner.inspectionID()
-		// Navigation owns inspection, while a completed click belongs to
-		// the original press. Do not reselect at stationary release.
-		click := ev.click
-		validClick := click && layout == in.owner.layoutRevision() && bounds == area.Bounds()
-		ev.click = validClick && (ev.moved || ptr.Inspected != "")
+		// A stationary release must still hit the original target, even
+		// if keyboard navigation moved the inspection while held.
+		ev.click = ev.click && pressed != "" && layout == in.owner.layoutRevision() && bounds == area.Bounds()
 		id, announce := in.step(ev)
 		data := in.updates.data.Peek()
 		after := in.owner.inspectionID()
 		if ev.press {
 			pressed, layout, bounds = ptr.Inspected, in.owner.layoutRevision(), area.Bounds()
 		}
-		if click {
+		if ev.click && id != pressed {
 			id = ""
-			if validClick {
-				id = pressed
+			if in.activate != nil || ptr.Inspected != pressed {
+				ptr.Clicked = false
 			}
 		}
 		if before != after {
@@ -268,16 +278,13 @@ func (in plotInput) bind(area ui.Element) {
 
 func trendInput(area ui.Element, s *LineChartState, o LineChartOptions, disabled ui.Reader[bool], paint *lineChartPaint, reading func() string) {
 	var ptr chartcore.PlotPointer
-	in := plotInput{owner: s, updates: &s.updates, pointer: &ptr, disabled: disabled, inspect: o.OnInspect, activate: o.OnActivate, reading: reading, navigation: horizontalKeys}
+	in := plotInput{owner: s, updates: &s.updates, paintedLayout: &paint.layout, pointer: &ptr, disabled: disabled, inspect: o.OnInspect, activate: o.OnActivate, reading: reading, navigation: horizontalKeys}
 	in.step = func(e plotEvent) (string, bool) {
 		if e.enter {
 			return s.SelectedID(), false
 		}
 		xs, _ := s.core.XPositions()
-		if e.over && e.key == chartcore.KeyNone && !e.off {
-			if paint.layout != s.layoutRevision() {
-				return "", false
-			}
+		if e.pointerHit() {
 			xs = paint.painted
 		}
 		res := chartcore.StepTrendSelection(&ptr, s.core.SelectedIndex(), xs, func(i int) string { return s.core.Points()[i].ID }, chartcore.TrendSelectInput{

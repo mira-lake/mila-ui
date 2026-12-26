@@ -1,6 +1,9 @@
 package chartcore
 
-import "testing"
+import (
+	"math"
+	"testing"
+)
 
 func TestSparklineHighlightTracksMovingBar(t *testing.T) {
 	m := SparklineMotionState{From: []TrendPaintPoint{{X: .75, Y: 1}, {X: .25, Y: 1}}, To: []TrendPaintPoint{{X: .25, Y: 1}, {X: .75, Y: 1}}, Raw: []float64{1, 1}, Hi: 1}
@@ -46,6 +49,9 @@ func TestTrendMotionSkipsPresentationChanges(t *testing.T) {
 }
 
 func TestPaintedPositionOrder(t *testing.T) {
+	if got := nearestPainted([]float32{.8, .2}, float32(math.NaN()), true); got != -1 {
+		t.Error("invalid pointer hit", got)
+	}
 	if got := nearestPainted([]float32{.8, .2, .8}, .8, true); got != 2 {
 		t.Fatal("expected last painted point", got)
 	}

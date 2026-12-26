@@ -238,6 +238,7 @@ func (h header) build() func() string {
 	c := ui.Current()
 	tokens := theme.TokensOf()
 	hover, focus := ui.NewSignal(""), ui.NewSignal("")
+	var pointer chartcore.PlotPointer
 	hasLegend := func() bool { h.updates.data.Get(); return !h.hide && len(h.state.Series()) > 0 }
 	hasTitle := func() bool { return prop.ReadText(h.label) != "" || prop.ReadText(h.unit) != "" }
 	ui.Show(func() bool { return hasLegend() || hasTitle() }, func() {
@@ -315,10 +316,21 @@ func (h header) build() func() string {
 							}
 						}
 						if h.keyboard != nil {
-							toggle.OnPointerMove(func(x, y float32) { h.keyboard.Set(false) })
+							toggle.OnPointerMove(func(x, y float32) {
+								wx, wy := toggle.LocalToWindow(x, y)
+								b := toggle.Bounds()
+								if pointer.UpdatePosition(wx, wy, b.W, b.H) {
+									h.keyboard.Set(false)
+								}
+							})
 						}
 						toggle.OnHover(func(v bool) { set(hover, v) })
-						ui.Watch(toggle.FocusVisible, func(v, _ bool) { set(focus, v) })
+						ui.Watch(toggle.FocusVisible, func(v, _ bool) {
+							if v && h.keyboard != nil {
+								h.keyboard.Set(true)
+							}
+							set(focus, v)
+						})
 						ui.OnCleanup(func() { set(hover, false); set(focus, false) })
 						toggle.OnChange(func() {
 							v := on.Peek()
@@ -352,8 +364,10 @@ func (h header) build() func() string {
 			return ""
 		}
 		h.updates.data.Get()
-		if v := hover.Get(); v != "" && h.state.SeriesVisible(v) {
-			return v
+		if h.keyboard == nil || !h.keyboard.Get() {
+			if v := hover.Get(); v != "" && h.state.SeriesVisible(v) {
+				return v
+			}
 		}
 		if v := focus.Get(); v != "" && h.state.SeriesVisible(v) {
 			return v

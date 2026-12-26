@@ -88,7 +88,7 @@ const trendReadoutInset = 4
 func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOptions) ui.Element {
 	c := ui.Current()
 	s.core.EnsureReady()
-	s.updates.bind(o.OnInspect)
+	s.updates.bind(s, o.OnInspect)
 	height := o.Height
 	if !kernelbase.PosFinite32(height) {
 		height = 240
@@ -158,6 +158,7 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 		})
 
 		plotBody(height, o.Loading, o.Error, func() string { return data.Get().status }, func() {
+			ui.OnCleanup(func() { scratch = thresholdScratch{} })
 			fit := plotAxisFit{ctx: c, tokens: tokens}
 			var area ui.Element
 			var paint lineChartPaint

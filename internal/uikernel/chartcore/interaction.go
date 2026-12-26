@@ -1,12 +1,19 @@
 package chartcore
 
-import "github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
+import (
+	"math"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
+)
 
 // During a reorder the painted positions may cross. Break ties in
 // reverse draw order and retain binary search for ordered snapshots.
 func nearestPainted(xs []float32, x float32, unordered bool) int {
 	if !unordered {
 		return Nearest(xs, x)
+	}
+	if math.IsNaN(float64(x)) {
+		return -1
 	}
 	best := -1
 	for i, v := range xs {
@@ -215,23 +222,27 @@ func StepTrendSelection(
 
 	clicked := in.Clicked && allowPress
 	pressed := in.Pressed && in.PressedInside && allowPress
+	hit := -1
+	if allowPress && in.Over && in.Width > 0 && (in.Moved || pressed || clicked) {
+		hit = nearestPainted(xs, in.LocalX/in.Width, in.Unordered)
+	}
 	switch {
 	case keyboard:
 		ptr.Inspected = ""
-	case allowPress && in.Over && in.Width > 0 && (in.Moved || pressed || (in.SelectClick && clicked && in.PressedInside)):
-		selected = nearestPainted(xs, in.LocalX/in.Width, in.Unordered)
+	case hit >= 0 && (in.Moved || pressed || (in.SelectClick && clicked && in.PressedInside)):
+		selected = hit
 		ptr.Inspect(curID(selected))
 	case !in.Over:
 		if ptr.Clear(curID(selected)) {
 			selected = -1
 		}
 	}
-	if clicked {
-		ptr.Commit(curID(selected))
-	}
 	activated := ""
-	if in.Activatable && curID(selected) != "" && clicked {
-		activated = curID(selected)
+	if clicked {
+		ptr.Commit(curID(hit))
+		if in.Activatable {
+			activated = curID(hit)
+		}
 	}
 	return TrendSelectResult{
 		Selected:  selected,
@@ -250,6 +261,7 @@ type BarSelectState struct {
 
 // BarSelectInput collects frame input events for bar category inspection.
 type BarSelectInput struct {
+	Unordered     bool
 	Rebound       bool
 	CategoriesRev uint64
 	Horizontal    bool
@@ -335,7 +347,7 @@ func StepBarSelection(
 	clicked := in.Clicked && allowPress
 	pointerIdx := -1
 	if allowPress && in.Over && extent > 0 && (in.Moved || pressed || clicked) {
-		pointerIdx = Nearest(positions, pos/extent)
+		pointerIdx = nearestPainted(positions, pos/extent, in.Unordered)
 	}
 	switch {
 	case keyboard:
@@ -434,8 +446,10 @@ func StepPieSelection(
 		if id != "" && isVisible != nil && !isVisible(id) {
 			id = ""
 		}
-		inspected = id
-		ptr.Inspect(id)
+		if in.Moved {
+			inspected = id
+			ptr.Inspect(id)
+		}
 		if clicked {
 			ptr.Commit(id)
 			activated = id
@@ -559,7 +573,6 @@ func StepSparklineSelection(
 		st.Inspected = ""
 	}
 
-	tapTarget := ""
 	keyActivation := in.Activatable && in.KeyActivation
 	clicked := in.Clicked && allowPress && !keyActivation
 	canceled := in.PressCanceled || !allowPress
@@ -576,6 +589,12 @@ func StepSparklineSelection(
 		return nearestPainted(xs, frac, in.Unordered)
 	}
 
+	hit := -1
+	hover := in.Over && !in.IsTouch && !keyboardActed && !keyActivation &&
+		(in.Moved || !st.Waiting && !st.Hovering && !st.Keyboard)
+	if in.BoundsW > 0 && n > 0 && (clicked || hover || in.Pressed && in.IsTouch) {
+		hit = nearestAt(in.LocalX)
+	}
 	switch {
 	case canceled:
 		owned := st.Clear(curID(selected)) || st.TouchActive
@@ -587,22 +606,21 @@ func StepSparklineSelection(
 	case in.Pressed && in.IsTouch:
 		st.TouchActive = true
 		st.Keyboard = false
-		if in.BoundsW > 0 && n > 0 {
-			selected = nearestAt(in.LocalX)
+		if hit >= 0 {
+			selected = hit
 			st.Inspect(curID(selected))
 		}
 	case st.TouchActive && !in.Pressed:
 		st.TouchActive = false
 		st.Hovering = in.Over
-		tapTarget = curID(selected)
 		if !st.Keyboard {
 			selected = -1
 		}
 		st.Inspected = ""
 	default:
 		if in.Over && !in.IsTouch {
-			if in.BoundsW > 0 && n > 0 && !keyboardActed && (clicked || in.Moved || (!st.Waiting && !st.Hovering && !st.Keyboard)) {
-				selected = nearestAt(in.LocalX)
+			if hit >= 0 && hover && (!clicked || in.Moved) {
+				selected = hit
 				st.Inspect(curID(selected))
 				st.Keyboard = false
 			}
@@ -617,15 +635,13 @@ func StepSparklineSelection(
 
 	announce := keyboardActed && selected >= 0 && selected != st.Last
 	st.Last = selected
-	if clicked {
-		st.Commit(curID(selected))
-	}
 	activated := ""
-	if in.Activatable && (keyActivation || clicked) {
-		if id := curID(selected); id != "" {
-			activated = id
-		} else {
-			activated = tapTarget
+	if keyActivation {
+		activated = curID(selected)
+	} else if clicked {
+		st.Commit(curID(hit))
+		if in.Activatable {
+			activated = curID(hit)
 		}
 	}
 	return SparklineSelectResult{

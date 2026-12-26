@@ -1,6 +1,7 @@
 package chart_test
 
 import (
+	"bytes"
 	"fmt"
 	"math"
 	"runtime"
@@ -272,4 +273,73 @@ func BenchmarkPlotEntrance(b *testing.B) {
 	for b.Loop() {
 		tt.Frame()
 	}
+}
+
+func TestPlotResumeStream(t *testing.T) {
+	for _, kind := range []string{"pie", "spark"} {
+		t.Run(kind, func(t *testing.T) {
+			var p chart.PieChartState
+			var s chart.SparklineState
+			d, sp := pieData(), sparklineSample()
+			replace := func(value float64) {
+				d.Items[0].Value = value
+				sp.Points[0].Value = value
+				if err := p.Replace(d); err != nil {
+					t.Fatal(err)
+				}
+				if err := s.Replace(sp); err != nil {
+					t.Fatal(err)
+				}
+			}
+			replace(10)
+			tt := newPlotTester(t, func() {
+				if kind == "pie" {
+					chart.PieChart(&p, chart.PieChartOptions{HideLegend: true, HideReadout: true})
+				} else {
+					chart.Sparkline(&s, chart.SparklineOptions{Kind: chart.SparklineBar, Height: 100})
+				}
+			}, 500, 400)
+			tt.Advance(time.Second)
+			for _, v := range []float64{20, 30, 40} {
+				replace(v)
+				tt.Frame()
+			}
+			tt.SetWindowHidden(true)
+			tt.Advance(time.Second)
+			tt.SetWindowHidden(false)
+			replace(5)
+			tt.Frame()
+			first := append([]byte(nil), tt.Image().Pix...)
+			tt.Advance(time.Second)
+			if bytes.Equal(first, tt.Image().Pix) {
+				t.Error("first transition after resume was skipped")
+			}
+		})
+	}
+}
+
+func TestPlotRetiredThreshold(t *testing.T) {
+	var s chart.LineChartState
+	if err := s.Replace(areaPair(10)); err != nil {
+		t.Fatal(err)
+	}
+	backing := strings.Repeat("t", 1<<20)
+	w := weak.Make(unsafe.StringData(backing))
+	tt := newReducedPlotTester(t, func() {
+		chart.LineChart(&s, chart.LineChartOptions{HideLegend: true, Thresholds: func() []chart.LineChartThreshold { return []chart.LineChartThreshold{{Value: 5, Label: backing[:14]}} }})
+	}, 540, 400)
+	backing = strings.Repeat("s", 14)
+	if err := s.Replace(chart.LineChartSnapshot{}); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.Frame()
+	for range 5 {
+		runtime.GC()
+		if w.Value() == nil {
+			return
+		}
+	}
+	runtime.KeepAlive(tt)
+	t.Error("empty chart retained threshold label")
 }
