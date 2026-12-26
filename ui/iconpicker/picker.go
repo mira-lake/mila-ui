@@ -255,7 +255,7 @@ func (f *field) mountTrigger() ui.Element {
 	}
 
 	// Confirmation returns focus here before the held Enter is released.
-	b.OnKey(func(k ui.KeyEvent) bool { return k.Key == ui.KeyEnter && k.Repeat })
+	b.OnKey(func(k ui.KeyEvent) bool { return k.Mods == 0 && k.Key == ui.KeyEnter && k.Repeat })
 	f.bindButton(b, &f.revision, func() {
 		f.state.Open.Set(!f.state.Open.Peek())
 	})
@@ -289,36 +289,33 @@ func (f *field) releaseFocus() {
 // Only tab stops activate on Space. Check the gesture on release while
 // leaving direct accessibility activations independent of keyboard history.
 func (f *field) bindButton(el ui.Element, revision *uint64, action func()) {
-	var held, stale bool
+	suppress := f.bindClick(el, revision, action)
+	var held, eligible bool
 	var rev uint64
 	var value string
-	c := ui.Current()
 	mount.ObserveInput(el, func(ev ui.InputEvent) {
-		if ev.Key != ui.KeySpace || !ui.Untrack(el.Focused) {
+		if !ui.Untrack(el.Focused) {
 			return
 		}
 		switch ev.Kind {
 		case ui.InputKeyDown:
-			if !ev.Repeat {
-				held = f.enabled()
+			suppress(false)
+			if ev.Key == ui.KeySpace && ev.Mods == 0 && !ev.Repeat {
+				held, eligible = true, f.enabled()
 				rev, value = *revision, f.value.Peek()
 			}
 		case ui.InputKeyUp:
-			stale = !held || !f.enabled() || rev != *revision || value != f.value.Peek()
-			held, value = false, ""
-			if stale {
-				c.Post(func() { stale = false })
+			if ev.Key == ui.KeySpace && held {
+				suppress(!eligible || !f.enabled() || rev != *revision || value != f.value.Peek())
+				held, value = false, ""
 			}
-		}
-	})
-	f.bindClick(el, revision, func() {
-		if !stale {
-			action()
 		}
 	})
 }
 
-func (f *field) bindClick(el ui.Element, revision *uint64, action func()) {
+// Pointer and keyboard releases share one suppression flag. The click
+// consumes it immediately, or a posted cleanup expires it if no click follows.
+func (f *field) bindClick(el ui.Element, revision *uint64, action func()) func(bool) {
 	c := ui.Current()
 	var (
 		pressed       bool
@@ -326,7 +323,11 @@ func (f *field) bindClick(el ui.Element, revision *uint64, action func()) {
 		suppressClick bool
 		suppressSeq   uint64
 	)
-	clearSuppressSoon := func() {
+	suppress := func(blocked bool) {
+		suppressClick = blocked
+		if !blocked {
+			return
+		}
 		suppressSeq++
 		seq := suppressSeq
 		c.Post(func() {
@@ -357,10 +358,7 @@ func (f *field) bindClick(el ui.Element, revision *uint64, action func()) {
 			}
 			ok := pressed && !suppressClick && f.enabled() && pressRev == *revision
 			pressed = false
-			if !ok {
-				suppressClick = true
-				clearSuppressSoon()
-			}
+			suppress(!ok)
 		case ui.PointerCancel:
 			pressed = false
 			suppressClick = false
@@ -373,4 +371,5 @@ func (f *field) bindClick(el ui.Element, revision *uint64, action func()) {
 			action()
 		}
 	})
+	return suppress
 }

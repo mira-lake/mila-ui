@@ -120,7 +120,14 @@ func (v *panelView) watchNavigation() {
 			reader := v.readers[v.selDoc.Peek()]
 			reader.Focus()
 			if !reader.Focused() {
-				v.list.Focus()
+				// The list may still be hidden until the wide layout is applied.
+				// Leave any focus acquired in the meantime alone.
+				c := ui.Current()
+				c.Post(func() {
+					if v.current() && !v.narrow() && !c.Root().FocusWithin() {
+						v.list.Focus()
+					}
+				})
 			}
 		case nextNarrow && !prevNarrow:
 			v.preview.Set(focused)
@@ -276,7 +283,7 @@ func (v *panelView) previews() {
 			}
 			selected := func() bool { return v.selDoc.Get() == d }
 			active := func() bool {
-				return selected() && (!v.narrow() || v.preview.Get()) && v.gate.Get().CanAnimate()
+				return selected() && (!v.narrow() || v.preview.Get()) && v.gate.Get().CanAct()
 			}
 			reveal := func() uint64 {
 				if !active() {

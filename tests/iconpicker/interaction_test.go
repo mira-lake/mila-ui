@@ -597,3 +597,66 @@ func TestCompactNoticeAndAnchorCollapse(t *testing.T) {
 		t.Errorf("collapsed anchor open=%t timers=%d", st.Open.Peek(), h.Timers())
 	}
 }
+
+func TestRejectedSpaceDoesNotSuppressEnter(t *testing.T) {
+	var c *ui.Context
+	state := iconpicker.NewState()
+	value := ui.NewSignal("heart")
+	changes := 0
+	h := testkit.New(t, func() {
+		c = ui.Current()
+		iconpicker.Picker(value, state, iconpicker.Options{
+			Label: prop.Str("Icon"), Clearable: true, ClearLabel: prop.Str("Clear"),
+			OnChange: func(string) { changes++ },
+		})
+	})
+	click(t, h.Tester, ui.RolePopUpButton, "Icon")
+	h.Key(0, ui.KeyDown)
+	h.Key(0, ui.KeyTab)
+	if !h.Focused("Clear") {
+		t.Fatal("clear not focused")
+	}
+	h.KeyPress(0, ui.KeySpace)
+	value.Set("star")
+	h.Frame()
+	// Dispatch Enter after the release but before its posted cleanup.
+	check := sameFrame(t, h.Tester, c)
+	c.Post(func() {
+		check()
+		if value.Peek() != "star" || changes != 0 {
+			t.Fatal("stale Space cleared the replacement")
+		}
+		h.Key(0, ui.KeyEnter)
+	})
+	h.KeyRelease(0, ui.KeySpace)
+	if value.Peek() != "" || changes != 1 || state.Open.Peek() {
+		t.Fatal("fresh Enter was suppressed")
+	}
+}
+
+func TestModifiedEnterRepeatReachesHost(t *testing.T) {
+	state := iconpicker.NewState()
+	value := ui.NewSignal("heart")
+	var repeats int
+	h := testkit.New(t, func() {
+		ui.Column().OnKey(func(k ui.KeyEvent) bool {
+			if k.Mods == ui.Ctrl && k.Key == ui.KeyEnter && k.Repeat {
+				repeats++
+				return true
+			}
+			return false
+		}).Children(func() {
+			iconpicker.Picker(value, state, iconpicker.Options{Label: prop.Str("Icon")})
+		})
+	})
+	h.Key(0, ui.KeyTab)
+	if !h.Focused("Icon") {
+		t.Fatal("trigger not focused")
+	}
+	h.KeyPress(ui.Ctrl, ui.KeyEnter)
+	h.KeyRepeat(ui.Ctrl, ui.KeyEnter)
+	h.KeyRelease(ui.Ctrl, ui.KeyEnter)
+	if repeats != 1 || state.Open.Peek() {
+		t.Fatalf("host repeats=%d, open=%v", repeats, state.Open.Peek())
+	}
+}
