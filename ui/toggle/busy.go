@@ -30,7 +30,7 @@ func mountInertShield(inert prop.Bool) {
 		Hidden(func() bool { return !inert() })
 }
 
-func busyArc(ink ui.Reader[s.Color], disabled ui.Reader[bool], reduced ui.Reader[bool]) ui.Element {
+func busyArc(ink ui.Reader[s.Color], disabled ui.Reader[bool], reduced ui.Reader[bool], liveInk func(*ui.Painter) s.Color) ui.Element {
 	c := ui.Current()
 	pace := motion.PaceOf(motion.CadenceAmbient)
 	hidden := c.WindowHidden()
@@ -129,6 +129,11 @@ func busyArc(ink ui.Reader[s.Color], disabled ui.Reader[bool], reduced ui.Reader
 			cancelStep()
 		}
 		col := ink.Peek()
+		if liveInk != nil {
+			if live := liveInk(p); live.A != 0 {
+				col = live
+			}
+		}
 		if col.Themed() {
 			if nt := p.Theme(); nt != nil {
 				col = nt.Resolve(col)

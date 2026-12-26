@@ -345,12 +345,23 @@ type switchGesture struct {
 	suppressNextClick bool
 	suppressGen       uint64
 
+	valGen           uint64
 	pressStartVal    bool
+	pressStartValGen uint64
+	downObserved     bool
+	downStartVal     bool
+	downStartValGen  uint64
+
 	dragStartWindowX float32
+	dragStartWindowY float32
 	dragStartPos     float32
 	dragStartWidth   float32
 	dragStartDir     ui.Direction
 	pressStartBounds ui.Rect
+	dragInvXX        float32
+	dragInvXY        float32
+	dragInvYX        float32
+	dragInvYY        float32
 
 	spaceHeld     func() bool
 	spaceStarted  bool
@@ -365,6 +376,38 @@ func (g *switchGesture) bind() {
 	g.active = g.c.WindowActive()
 	g.spaceHeld = func() bool { return g.c.KeyDown(ui.KeySpace) }
 	ui.Untrack(g.c.KeysDown)
+
+	// Capture the bound value and its change generation at InputPointerDown,
+	// before focus shifts (which can commit edits on blur) or host-chained
+	// OnPointer press handlers run.
+	mount.ObserveRelease(g.e, func(ev ui.InputEvent) {
+		if !*g.alive || ev.Button != 0 {
+			return
+		}
+		switch ev.Kind {
+		case ui.InputPointerDown:
+			g.selfPressEvent = true
+			g.c.Post(func() {
+				if *g.alive {
+					g.selfPressEvent = false
+				}
+			})
+			g.downObserved = true
+			g.downStartVal = g.on.Peek()
+			g.downStartValGen = g.valGen
+		case ui.InputPointerUp:
+			// Child labels linked with LabelledBy forward clicks directly to the
+			// switch without invoking e.OnPointer; guard those releases here too.
+			if g.downObserved {
+				startVal := g.downStartVal
+				startGen := g.downStartValGen
+				g.downObserved = false
+				if ev.Canceled || g.isDisabledSync() || g.on.Peek() != startVal || g.valGen != startGen {
+					g.suppressClickOnce()
+				}
+			}
+		}
+	})
 
 	// Track focused Space presses independently from pointer state so host value
 	// or availability changes while Space is held cancel activation on release.
@@ -426,7 +469,8 @@ func (g *switchGesture) bind() {
 				g.selfPressEvent = false
 				return
 			}
-			if g.phase != gestureIdle || g.draggingSig.Peek() || g.pressedSig.Peek() {
+			if g.phase != gestureIdle || g.downObserved || g.draggingSig.Peek() || g.pressedSig.Peek() {
+				g.downObserved = false
 				g.reset()
 			}
 		})
@@ -447,6 +491,7 @@ func (g *switchGesture) bind() {
 	// visibility, direction, or track width changes mid-gesture.
 	var prevBits, nextBits int
 	var prevWidth, nextWidth float32
+	valInit := false
 	readers.Watch(func() bool {
 		bits := 0
 		if g.on.Get() {
@@ -474,7 +519,12 @@ func (g *switchGesture) bind() {
 		nextBits, nextWidth = bits, w
 		return bits == prevBits && w == prevWidth
 	}, func() {
+		oldBits := prevBits
 		prevBits, prevWidth = nextBits, nextWidth
+		if valInit && (nextBits^oldBits)&(1<<0) != 0 {
+			g.valGen++
+		}
+		valInit = true
 		val := nextBits&(1<<0) != 0
 		inert := nextBits&(1<<1) != 0
 		dis := nextBits&(1<<2) != 0
@@ -497,6 +547,9 @@ func (g *switchGesture) bind() {
 	g.e.OnKey(func(ev ui.KeyEvent) bool {
 		if readers.PeekBool(g.inert) {
 			return ev.Mods == 0 && (ev.Key == ui.KeySpace || ev.Key == ui.KeyEnter)
+		}
+		if g.phase == gestureIdle && ev.Mods == 0 && (ev.Key == ui.KeySpace || ev.Key == ui.KeyEnter) {
+			g.clearSuppressedClick()
 		}
 		return false
 	})
@@ -609,14 +662,38 @@ func (g *switchGesture) suppressClickOnce() {
 	})
 }
 
+func sampleLocalBasis(el ui.Element, wx, wy float32) (xx, xy, yx, yy float32, ok bool) {
+	const step float32 = 16
+	lx0, ly0, ok0 := el.WindowToLocal(wx, wy)
+	lxX, lyX, okX := el.WindowToLocal(wx+step, wy)
+	lxY, lyY, okY := el.WindowToLocal(wx, wy+step)
+	if !ok0 || !okX || !okY {
+		return 0, 0, 0, 0, false
+	}
+	return (lxX - lx0) / step, (lxY - lx0) / step, (lyX - ly0) / step, (lyY - ly0) / step, true
+}
+
+func (g *switchGesture) basisChanged(wx, wy float32) bool {
+	xx, xy, yx, yy, ok := sampleLocalBasis(g.e, wx, wy)
+	if !ok {
+		return true
+	}
+	const eps float32 = 1e-3
+	return abs32(xx-g.dragInvXX) > eps ||
+		abs32(xy-g.dragInvXY) > eps ||
+		abs32(yx-g.dragInvYX) > eps ||
+		abs32(yy-g.dragInvYY) > eps
+}
+
 func (g *switchGesture) consumeSuppressedClick() bool {
 	if g.spaceStarted && g.spaceHeld != nil && !ui.Untrack(g.spaceHeld) {
 		aborted := g.spaceAborted || g.on.Peek() != g.spaceStartVal
 		g.spaceStarted = false
 		g.spaceAborted = false
-		if aborted {
-			return true
+		if g.phase == gestureIdle {
+			g.clearSuppressedClick()
 		}
+		return aborted
 	}
 	if !g.suppressNextClick {
 		return false
@@ -626,6 +703,11 @@ func (g *switchGesture) consumeSuppressedClick() bool {
 }
 
 func (g *switchGesture) onPointerPress(ev ui.PointerEvent) {
+	observed := g.downObserved
+	obsVal := g.downStartVal
+	obsGen := g.downStartValGen
+	g.downObserved = false
+
 	g.selfPressEvent = true
 	g.c.Post(func() {
 		if *g.alive {
@@ -641,15 +723,33 @@ func (g *switchGesture) onPointerPress(ev ui.PointerEvent) {
 		g.reset()
 		return
 	}
+	curVal := g.on.Peek()
+	if observed {
+		if curVal != obsVal || g.valGen != obsGen {
+			g.phase = gestureAborted
+			g.dragEligible = false
+			g.pressStartVal = obsVal
+			g.pressStartValGen = obsGen
+			g.clearVisualPress()
+			return
+		}
+		g.pressStartVal = obsVal
+		g.pressStartValGen = obsGen
+	} else {
+		g.pressStartVal = curVal
+		g.pressStartValGen = g.valGen
+	}
+
 	g.phase = gesturePressed
-	g.pressStartVal = g.on.Peek()
 	g.dragStartWindowX = ev.Window.X
+	g.dragStartWindowY = ev.Window.Y
 	g.dragStartWidth = g.widthMemo.Peek()
 	g.dragStartDir = mount.Direction(g.c, g.e)
 	g.pressStartBounds = g.trackBounds()
+	xx, xy, yx, yy, ok := sampleLocalBasis(g.e, ev.Window.X, ev.Window.Y)
+	g.dragInvXX, g.dragInvXY, g.dragInvYX, g.dragInvYY = xx, xy, yx, yy
 	g.pressedSig.Set(true)
 
-	_, _, ok := g.e.WindowToLocal(ev.Window.X, ev.Window.Y)
 	if ok && g.visibleForDrag() && (g.allowDragEverywhere || g.pointerNearTrack(ev.Window.X, ev.Window.Y)) {
 		g.dragEligible = true
 		if g.pressStartVal {
@@ -669,62 +769,58 @@ func (g *switchGesture) onPointerMove(ev ui.PointerEvent) {
 		return
 	}
 	if !g.dragEligible {
-		if readers.PeekBool(g.inert) || g.isDisabledSync() || g.on.Peek() != g.pressStartVal || g.layoutChanged() {
+		if readers.PeekBool(g.inert) || g.isDisabledSync() || g.on.Peek() != g.pressStartVal || g.valGen != g.pressStartValGen || g.layoutChanged() {
 			g.abort()
 		}
 		return
 	}
-	if readers.PeekBool(g.inert) || g.isDisabledSync() || !g.visibleForDrag() || g.on.Peek() != g.pressStartVal || g.layoutChanged() {
+	if readers.PeekBool(g.inert) || g.isDisabledSync() || !g.visibleForDrag() || g.on.Peek() != g.pressStartVal || g.valGen != g.pressStartValGen || g.layoutChanged() {
 		g.abort()
 		return
 	}
-	if _, _, ok := g.e.WindowToLocal(ev.Window.X, ev.Window.Y); !ok {
-		g.abort()
-		return
-	}
-	dx := ev.Window.X - g.dragStartWindowX
+	localDX := g.dragInvXX*(ev.Window.X-g.dragStartWindowX) + g.dragInvXY*(ev.Window.Y-g.dragStartWindowY)
 	if g.phase != gestureDragging {
-		if dx < switchDragSlop && dx > -switchDragSlop {
+		if localDX < switchDragSlop && localDX > -switchDragSlop {
 			return
 		}
 		g.phase = gestureDragging
 		g.draggingSig.Set(true)
 	}
 	travel := max(float32(1), g.dragStartWidth-switchThumbSize-4)
-	if g.trackEl.Valid() && g.dragStartWidth > 0 && g.pressStartBounds.W > 0 {
-		travel *= g.pressStartBounds.W / g.dragStartWidth
-	}
 	dir := float32(1)
 	if g.dragStartDir == ui.RightToLeft {
 		dir = -1
 	}
-	p := g.dragStartPos + dir*dx/travel
+	p := g.dragStartPos + dir*localDX/travel
 	g.dragPosSig.Set(max(float32(0), min(float32(1), p)))
 }
 
 func (g *switchGesture) onPointerRelease(ev ui.PointerEvent) {
 	g.selfPressEvent = false
+	g.downObserved = false
 	if ev.Button != 0 {
 		return
 	}
 	prevPhase := g.phase
 	startVal := g.pressStartVal
+	startValGen := g.pressStartValGen
 	finalDragPos := g.dragPosSig.Peek()
-	layoutMoved := (prevPhase == gesturePressed || prevPhase == gestureDragging) && g.layoutChanged()
+	activePress := prevPhase == gesturePressed || prevPhase == gestureDragging
+	layoutMoved := activePress && (g.layoutChanged() || g.basisChanged(ev.Window.X, ev.Window.Y))
 
 	g.reset()
 
 	nowInert := readers.PeekBool(g.inert)
 	nowDis := g.isDisabledSync()
 
-	if (prevPhase != gesturePressed && prevPhase != gestureDragging) || layoutMoved || nowInert || nowDis || g.on.Peek() != startVal {
+	if !activePress || layoutMoved || nowInert || nowDis || g.on.Peek() != startVal || g.valGen != startValGen {
 		g.suppressClickOnce()
 		return
 	}
 
 	if prevPhase == gestureDragging {
 		g.suppressClickOnce()
-		if g.visibleForDrag() && g.on.Peek() == startVal {
+		if g.visibleForDrag() && g.on.Peek() == startVal && g.valGen == startValGen {
 			wantOn := finalDragPos >= 0.5
 			if wantOn != startVal {
 				g.on.Set(wantOn)
@@ -735,6 +831,7 @@ func (g *switchGesture) onPointerRelease(ev ui.PointerEvent) {
 }
 
 func (g *switchGesture) onPointerCancel() {
+	g.downObserved = false
 	g.reset()
 	g.clearSuppressedClick()
 }

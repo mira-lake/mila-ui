@@ -176,21 +176,13 @@ func mountSwitchFace(core *switchCore, paintTrackFocusRing bool) {
 									if g == nil {
 										return
 									}
-									ui.Icon(g).Style(
-										s.Width(14),
-										s.Height(14),
-										s.TextColor(ink.Get),
-									).AccessHidden(true)
+									mountSwitchIcon(core, &paintState, ink, false, g)
 								})
 							})
 						}
 
 						ui.Show(func() bool { return currentText.Get() != "" }, func() {
-							ui.Text(currentText.Get).Style(
-								s.SingleLine(true),
-								paintutil.CaptionSize(core.tokens),
-								s.TextColor(ink.Get),
-							).AccessHidden(true)
+							mountSwitchTrackText(core, &paintState, ink, currentText)
 						})
 					})
 				})
@@ -218,14 +210,15 @@ func mountSwitchFace(core *switchCore, paintTrackFocusRing bool) {
 				if core.o.Busy != nil {
 					ui.Show(core.o.Busy, func() {
 						ui.Show(core.reduced.Get, func() {
-							ui.Icon(icons.LoaderCircle()).Style(
-								s.Width(14),
-								s.Height(14),
-								s.TextColor(ink.Get),
-							).AccessHidden(true)
+							mountSwitchIcon(core, &paintState, ink, true, icons.LoaderCircle())
 						})
 						ui.Show(func() bool { return !core.reduced.Get() }, func() {
-							busyArc(ink, trackDisabled, core.reduced)
+							busyArc(ink, trackDisabled, core.reduced, func(p *ui.Painter) s.Color {
+								if cols, _, _, ok := firstFrameSwitchColors(core, p, paintState); ok {
+									return cols.ThumbContentInk
+								}
+								return s.Color{}
+							})
 						})
 					})
 				}
@@ -237,11 +230,7 @@ func mountSwitchFace(core *switchCore, paintTrackFocusRing bool) {
 							if g == nil {
 								return
 							}
-							ui.Icon(g).Style(
-								s.Width(14),
-								s.Height(14),
-								s.TextColor(ink.Get),
-							).AccessHidden(true)
+							mountSwitchIcon(core, &paintState, ink, true, g)
 						})
 					})
 				}
@@ -291,6 +280,95 @@ func mountSwitchFace(core *switchCore, paintTrackFocusRing bool) {
 			}, ringBox)
 		}
 	})
+}
+
+func packSwitchColor(c s.Color) uint64 {
+	return uint64(c.R) | uint64(c.G)<<8 | uint64(c.B)<<16 | uint64(c.A)<<24
+}
+
+func mountSwitchIcon(
+	core *switchCore,
+	paintState *choiceface.SwitchPaintState,
+	ink ui.Reader[s.Color],
+	thumb bool,
+	glyph *ui.SVG,
+) {
+	iconBox := ui.Box().
+		Style(s.Width(14), s.Height(14), s.NoShrink(true)).
+		AccessHidden(true).
+		DimDisabled(false)
+	iconBox.Draw(func(p *ui.Painter, r ui.Rect) {
+		if r.W <= 0 || r.H <= 0 || glyph == nil {
+			return
+		}
+		col := ink.Peek()
+		if cols, _, _, ok := firstFrameSwitchColors(core, p, *paintState); ok {
+			if thumb {
+				col = cols.ThumbContentInk
+			} else {
+				col = cols.ContentInk
+			}
+		}
+		p.Icon(glyph, r, paintutil.PainterColor(p, nil, col))
+	})
+	paintutil.RepaintOn(func() any { return ink.Get() }, iconBox)
+}
+
+func mountSwitchTrackText(
+	core *switchCore,
+	paintState *choiceface.SwitchPaintState,
+	ink ui.Reader[s.Color],
+	currentText *ui.Memo[string],
+) {
+	var (
+		cachedText   string
+		cachedFont   string
+		cachedSize   float32
+		cachedScale  float32
+		cachedLayout *ui.TextLayout
+	)
+	textEl := ui.Text(currentText.Get).Style(
+		s.SingleLine(true),
+		paintutil.CaptionSize(core.tokens),
+		s.TextColor(s.Transparent),
+	).AccessHidden(true).DimDisabled(false)
+	textEl.Draw(func(p *ui.Painter, r ui.Rect) {
+		if r.W <= 0 || r.H <= 0 {
+			return
+		}
+		txt := currentText.Peek()
+		if txt == "" {
+			return
+		}
+		tok := core.tokens.Peek()
+		col := ink.Peek()
+		if cols, _, _, ok := firstFrameSwitchColors(core, p, *paintState); ok {
+			tok = paintutil.PaintTokens(tok, p.Theme())
+			col = cols.ContentInk
+		}
+		font := ""
+		if pt := p.Theme(); pt != nil && pt.Font != "" {
+			font = pt.Font
+		} else if tok != nil && tok.Native != nil {
+			font = tok.Native.Font
+		}
+		size := tok.Typography.Caption
+		scale := p.Scale()
+		if cachedLayout == nil || cachedText != txt || cachedFont != font || cachedSize != size || cachedScale != scale {
+			attrs := s.Of(s.SingleLine(true), s.FontSize(size))
+			if font != "" {
+				attrs = s.Of(s.Font(font), attrs)
+			}
+			cachedLayout = p.ShapeText(txt, attrs, 0)
+			cachedText, cachedFont, cachedSize, cachedScale = txt, font, size, scale
+		}
+		if cachedLayout != nil {
+			p.Text(cachedLayout, r.X, r.Y+(r.H-cachedLayout.Height)/2, paintutil.PainterColor(p, nil, col))
+		}
+	})
+	paintutil.RepaintOn(func() any {
+		return [2]uint64{paintutil.TokenStamp(core.tokens.Get()), packSwitchColor(ink.Get())}
+	}, textEl)
 }
 
 func firstFrameSwitchColors(

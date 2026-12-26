@@ -341,3 +341,105 @@ func TestRelativeTimeCopyMidPressEventSwapCancelsCopy(t *testing.T) {
 		}
 	}
 }
+
+func TestRelativeTimeCopySubSecondSwapCancelsAndEquivalentReemitStillCopies(t *testing.T) {
+	base := time.Date(2032, 6, 18, 12, 0, 0, 100_000_000, time.UTC)
+	sameSecondOther := time.Date(2032, 6, 18, 12, 0, 0, 900_000_000, time.UTC)
+	const wantDate = "2032-06-18 12:00:00 +00:00 UTC"
+
+	for _, input := range []string{"mouse", "space"} {
+		for _, scenario := range []string{"subsecond-zero-frame", "subsecond-frame", "subsecond-roundtrip"} {
+			t.Run(input+"/"+scenario, func(t *testing.T) {
+				evSig := ui.NewSignalFunc(base, nil)
+				tt := testkit.New(t, func() {
+					ui.Column().Style(s.Padding(12)).Children(func() {
+						timer.RelativeTime(evSig.Get, constTime(base.Add(time.Hour)), timer.RelativeTimeOptions{
+							Label: prop.Str("Updated"),
+						})
+					})
+				}, testkit.WithSize(360, 220), testkit.WithReduceMotion(true))
+				tt.SetLocale("en")
+				tt.SetClipboard("before")
+				if err := tt.Click("Updated"); err != nil {
+					t.Fatal(err)
+				}
+				tt.Frame()
+
+				copyBtn := tt.MustAccessByRole(ui.RoleButton, "Copy full date")
+				pt := testkit.AccessCenter(copyBtn)
+				if input == "mouse" {
+					tt.Press(pt, 0)
+				} else {
+					if err := tt.Focus("Copy full date"); err != nil {
+						t.Fatal(err)
+					}
+					tt.KeyPress(0, ui.KeySpace)
+				}
+				switch scenario {
+				case "subsecond-zero-frame":
+					evSig.Set(sameSecondOther)
+				case "subsecond-frame":
+					evSig.Set(sameSecondOther)
+					tt.Frame()
+				case "subsecond-roundtrip":
+					evSig.Set(sameSecondOther)
+					tt.Frame()
+					evSig.Set(base)
+					tt.Frame()
+				}
+				if input == "mouse" {
+					tt.Release(pt)
+				} else {
+					tt.KeyRelease(0, ui.KeySpace)
+				}
+				if got := tt.Clipboard(); got != "before" {
+					t.Fatalf("%s/%s copied after subsecond event swap: clipboard=%q", input, scenario, got)
+				}
+			})
+		}
+
+		t.Run(input+"/equivalent-monotonic-reemit", func(t *testing.T) {
+			// Two time.Time values representing the exact same instant and zone
+			// with different monotonic clock readings must still allow copying.
+			first := time.Now().UTC()
+			sameInstantNoMono := first.Round(0)
+			want := sameInstantNoMono.Format("2006-01-02 15:04:05 -07:00 MST")
+			evSig := ui.NewSignalFunc(first, nil)
+			tt := testkit.New(t, func() {
+				ui.Column().Style(s.Padding(12)).Children(func() {
+					timer.RelativeTime(evSig.Get, constTime(sameInstantNoMono.Add(time.Hour)), timer.RelativeTimeOptions{
+						Label: prop.Str("Updated"),
+					})
+				})
+			}, testkit.WithSize(360, 220), testkit.WithReduceMotion(true))
+			tt.SetLocale("en")
+			tt.SetClipboard("before")
+			if err := tt.Click("Updated"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+
+			copyBtn := tt.MustAccessByRole(ui.RoleButton, "Copy full date")
+			pt := testkit.AccessCenter(copyBtn)
+			if input == "mouse" {
+				tt.Press(pt, 0)
+			} else {
+				if err := tt.Focus("Copy full date"); err != nil {
+					t.Fatal(err)
+				}
+				tt.KeyPress(0, ui.KeySpace)
+			}
+			evSig.Set(sameInstantNoMono)
+			tt.Frame()
+			if input == "mouse" {
+				tt.Release(pt)
+			} else {
+				tt.KeyRelease(0, ui.KeySpace)
+			}
+			if got := tt.Clipboard(); got != want {
+				t.Fatalf("%s equivalent event re-emit blocked copy: got %q want %q", input, got, want)
+			}
+		})
+	}
+	_ = wantDate
+}

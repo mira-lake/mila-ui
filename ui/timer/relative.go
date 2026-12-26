@@ -73,9 +73,9 @@ func relativeStateKey(event, now time.Time) uint64 {
 		return relWeeks | futureFlag | (uint64(age/(7*24*time.Hour)) << 5)
 	default:
 		year, month, day := event.Date()
-		packed := (uint64(month) << 5) | (uint64(day) << 9)
+		packed := (uint64(month) << 5) | (uint64(day) << 9) | (uint64(int64(year)) << 14)
 		if year != now.In(event.Location()).Year() {
-			return relYearDate | futureFlag | packed | (uint64(int64(year)) << 14)
+			return relYearDate | futureFlag | packed
 		}
 		return relDate | futureFlag | packed
 	}
@@ -97,13 +97,16 @@ func formatRelativeState(key uint64, language string) string {
 	case relDate, relYearDate:
 		month := int((key >> 5) & 0xF)
 		day := int((key >> 9) & 0x1F)
+		year := int(int64(key) >> 14)
 		k := "inlineTimeDate"
-		args := map[string]any{"month": strconv.Itoa(month), "day": strconv.Itoa(day)}
 		if kind == relYearDate {
 			k = "inlineTimeYearDate"
-			args["year"] = strconv.Itoa(int(int64(key) >> 14))
 		}
-		text := format(k, args)
+		text := format(k, map[string]any{
+			"year":  strconv.Itoa(year),
+			"month": strconv.Itoa(month),
+			"day":   strconv.Itoa(day),
+		})
 		if future {
 			return format("inlineTimeFutureDate", map[string]any{"date": text})
 		}
@@ -368,20 +371,34 @@ func RelativeTime(event, now func() time.Time, o RelativeTimeOptions) ui.Element
 				Style: button.Style{Variant: button.Neutral, Size: button.Small},
 			}).Style(s.Margin(2, 0, 0, 0), s.AlignSelf(s.Start))
 
-			var dateGen uint64
-			var prevDate, nextDate string
+			var (
+				copyTargetGen     uint64
+				prevTargetDate    string
+				prevTargetInstant time.Time
+				nextTargetDate    string
+				nextTargetInstant time.Time
+			)
+			sameCopyTarget := func(dA string, tA time.Time, dB string, tB time.Time) bool {
+				return dA == dB && tA.IsZero() == tB.IsZero() && tA.Equal(tB)
+			}
 			readers.Watch(func() bool {
-				nextDate = dateMemo.Get()
-				return nextDate == prevDate
+				nextTargetDate = dateMemo.Get()
+				nextTargetInstant = readTime(event).Round(0)
+				return sameCopyTarget(nextTargetDate, nextTargetInstant, prevTargetDate, prevTargetInstant)
 			}, func() {
-				prevDate = nextDate
-				dateGen++
+				prevTargetDate, prevTargetInstant = nextTargetDate, nextTargetInstant
+				copyTargetGen++
 			})
 			copyTargetBlocked := mount.GuardTargetRelease(copyBtn, func() func() bool {
-				startGen := dateGen
+				startGen := copyTargetGen
 				startDate := ui.Untrack(dateMemo.Get)
+				var startInstant time.Time
+				readers.Untrack(func() { startInstant = readTime(event).Round(0) })
 				return func() bool {
-					return dateGen == startGen && ui.Untrack(dateMemo.Get) == startDate
+					curDate := ui.Untrack(dateMemo.Get)
+					var curInstant time.Time
+					readers.Untrack(func() { curInstant = readTime(event).Round(0) })
+					return copyTargetGen == startGen && sameCopyTarget(curDate, curInstant, startDate, startInstant)
 				}
 			})
 
