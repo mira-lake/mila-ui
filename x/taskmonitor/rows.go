@@ -1,6 +1,7 @@
 package taskmonitor
 
 import (
+	"slices"
 	"strconv"
 
 	s "github.com/egoist/mygo/style"
@@ -73,7 +74,42 @@ func (k taskRowKey) String() string {
 
 type taskList struct {
 	order []string
-	rows  map[string]rowData
+	byKey map[string]int
+	rows  []*rowData
+}
+
+// update keeps immutable row snapshots in host order. A host can publish
+// the same backing slice after an edit, so never compare against that slice.
+func (l *taskList) update(tasks []Task) bool {
+	if len(tasks) == len(l.rows) {
+		changed := false
+		for i, t := range tasks {
+			old := l.rows[i]
+			if old.target.nonUnique || old.task.ID != t.ID || old.task.Status != t.Status {
+				l.rebuild(tasks)
+				return true
+			}
+			if old.task != t {
+				l.rows[i] = &rowData{t, old.target}
+				changed = true
+			}
+		}
+		return changed
+	}
+	l.rebuild(tasks)
+	return true
+}
+
+func (l *taskList) rebuild(tasks []Task) {
+	l.order = make([]string, 0, len(tasks))
+	l.byKey = make(map[string]int, len(tasks))
+	l.rows = make([]*rowData, len(tasks))
+	visitTaskRows(tasks, func(i int, key taskRowKey, target taskActionTarget) {
+		id := key.String()
+		l.order = append(l.order, id)
+		l.byKey[id] = i
+		l.rows[i] = &rowData{tasks[i], target}
+	})
 }
 
 func (m *monitor) list(pop bool, available func() bool) {
@@ -82,24 +118,20 @@ func (m *monitor) list(pop bool, available func() bool) {
 		list.Style(s.Padding(6, 8, 8, 8))
 	}
 	list.Children(func() {
-		data := ui.NewMemoFunc(func() *taskList {
-			tasks := m.tasks()
-			out := taskList{order: make([]string, 0, len(tasks)), rows: make(map[string]rowData, len(tasks))}
-			visitTaskRows(tasks, func(task Task, key taskRowKey, target taskActionTarget) {
-				id := key.String()
-				out.order = append(out.order, id)
-				out.rows[id] = rowData{task, target}
-			})
-			return &out
-		}, nil)
-		ui.Show(func() bool { return len(data.Get().order) == 0 }, func() {
+		var data taskList
+		version := readers.VersionMemo(func() bool { return data.update(m.tasks()) })
+		order := readers.MemoFunc(func() []string { version.Get(); return data.order }, slices.Equal[[]string])
+		ui.Show(func() bool { return len(order.Get()) == 0 }, func() {
 			ui.Text(func() string { return m.emptyLabel() }).Style(s.Padding(12, 6), paintutil.MutedCaption(m.tokens))
 		})
-		mount.ForStrings(func() []string { return data.Get().order }, func(k string) {
-			row := ui.NewMemoFunc(func() *rowData {
-				value := data.Get().rows[k]
-				return &value
-			}, func(a, b *rowData) bool { return *a == *b })
+		mount.ForStrings(order.Get, func(k string) {
+			row := readers.MemoFunc(func() *rowData {
+				version.Get()
+				if i, ok := data.byKey[k]; ok {
+					return data.rows[i]
+				}
+				return &rowData{}
+			}, func(a, b *rowData) bool { return a == b || *a == *b })
 			m.row(row, pop, available)
 		})
 	})
@@ -178,7 +210,7 @@ func (m *monitor) row(data ui.Reader[*rowData], pop bool, available func() bool)
 			}
 			return t.Elapsed
 		}
-		ui.Text(trailing).Hidden(func() bool { return trailing() == "" }).Style(s.FontFeatures("tnum"), s.NoShrink(true), s.SingleLine(true), paintutil.MutedCaption(m.tokens)).AccessHidden(true)
+		ui.Text(trailing).Tooltip(trailing).Hidden(func() bool { return trailing() == "" }).Style(s.FontFeatures("tnum"), s.MaxWidth(s.Percent(35)), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"), paintutil.MutedCaption(m.tokens)).AccessHidden(true)
 		mount.KeyedAny(func() any { return data.Get().target }, func(raw any) {
 			target := raw.(taskActionTarget)
 			if target.ambiguous {
@@ -214,9 +246,13 @@ func (m *monitor) rowActions(row ui.Element, hover ui.Reader[bool], pop bool, ta
 		paintRowActionFade(p, r, fadeW, paintutil.PainterColor(p, tok, theme.Composite(tok.Surface.Hover, bg)), rtl.Peek())
 	})
 	actions.Children(func() {
-		add := func(a taskAction, icon *ui.SVG) {
+		var buttons [3]ui.Element
+		add := func(i int, a taskAction, icon *ui.SVG) {
 			ui.Show(func() bool { return enabled(a) }, func() {
 				b := button.IconButton(func() string { return m.actionLabel(a, task().Title) }, icon, m.small()).Style(s.Size(22))
+				if !pop {
+					m.trackActionFocus(&buttons, i, b, available)
+				}
 				m.click(b, available, func() {
 					current, ok := target.lookup(readers.UntrackValue(m.rawTasks))
 					if ok {
@@ -227,11 +263,37 @@ func (m *monitor) rowActions(row ui.Element, hover ui.Reader[bool], pop bool, ta
 				})
 			})
 		}
-		add(openTask, icons.ExternalLink())
-		add(stopTask, icons.Square())
-		add(dismissTask, icons.X())
+		add(0, openTask, icons.ExternalLink())
+		add(1, stopTask, icons.Square())
+		add(2, dismissTask, icons.X())
 	})
 	overlay.ApplyActionReveal(row, actions, overlay.ActionRevealOptions{ReduceMotion: true, HoveredReader: hover})
+}
+
+func (m *monitor) trackActionFocus(buttons *[3]ui.Element, i int, b ui.Element, available func() bool) {
+	buttons[i] = b
+	c := ui.Current()
+	focused := false
+	b.OnFocus(func(on bool) { focused = on })
+	ui.OnCleanup(func() {
+		buttons[i] = ui.Element{}
+		if !focused {
+			return
+		}
+		// Wait for replacements to mount and respect any host focus change.
+		c.Post(func() {
+			if !m.disclosure.Valid() || !available() || c.FocusInOverlay() || c.Root().FocusWithin() {
+				return
+			}
+			for _, other := range buttons {
+				if other.Valid() {
+					other.Focus()
+					return
+				}
+			}
+			m.disclosure.Focus()
+		})
+	})
 }
 
 func (m *monitor) spinner() {
