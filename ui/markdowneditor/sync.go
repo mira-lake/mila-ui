@@ -48,9 +48,20 @@ func (s *State) ensureRichLoaded() {
 	s.loadRichBody(body, s.raw)
 }
 
-func (s *State) nextParagraphID() string {
-	s.nextParaSeq++
-	return "p" + strconv.FormatUint(s.nextParaSeq, 10)
+func (s *State) syncRich(cur string) {
+	if !s.richLoaded || s.exportRichMarkdown() != cur {
+		s.raw = cur
+		s.richLoaded = false
+		s.ensureRichLoaded()
+	}
+	s.recordSync()
+}
+
+type paragraphIDs uint64
+
+func (ids *paragraphIDs) next() string {
+	(*ids)++
+	return "p" + strconv.FormatUint(uint64(*ids), 10)
 }
 
 func (s *State) loadRichBody(body, snapshotRaw string) {
@@ -61,7 +72,11 @@ func (s *State) loadRichBody(body, snapshotRaw string) {
 	// serializer group adjacent lines by that info, even when a new
 	// untagged block is inserted next to a tagged one.
 	s.richLoaded = false
-	s.doc.IdentifyParagraphs(func() string { return s.nextParagraphID() })
+	if s.paragraphs == nil {
+		s.paragraphs = new(paragraphIDs)
+	}
+	ids := s.paragraphs
+	s.doc.IdentifyParagraphs(func() string { return ids.next() })
 	s.doc.SetText(richtext.ParseMarkdown(body))
 	s.doc.SetSelection(0, 0)
 	t := s.doc.Text()
@@ -149,14 +164,18 @@ func (s *State) flushPendingDocInSource() {
 	}
 	// Track the document before the first lazy parse as well. A host can
 	// obtain and edit it without changing either the mode or buffer version.
-	if s.doc == nil || s.doc.Version() == s.richSyncedFromSourceVer || !s.richLoaded {
+	if s.doc == nil || s.doc.Version() == s.syncedRichVer || !s.richLoaded {
 		return
 	}
 	// A retained document is stale once source editing has moved on.
-	if buf := s.sourceState.Buffer; buf == nil || buf != s.sourceDocSyncedBuf || buf.Version() != s.sourceDocSyncedVer {
+	if buf := s.sourceState.Buffer; buf == nil || buf != s.syncedSourceBuf || buf.Version() != s.syncedSourceVer {
 		return
 	}
 	cur := s.exportRichMarkdown()
+	if cur == s.sourceMarkdown() {
+		s.recordSync()
+		return
+	}
 	s.raw = cur
 	s.loadSource(cur)
 	s.recordSync()
@@ -184,19 +203,20 @@ func (s *State) activeVersion(mode Mode) uint64 {
 func (s *State) ensureReport() {
 	mode := normalizeMode(s.mode)
 	ver := s.activeVersion(mode)
-	if s.reportValid && s.reportMode == mode && s.reportVersion == ver {
+	if s.reportValid && s.reportMode == mode && s.reportVersion == ver && s.reportBuf == s.sourceState.Buffer {
 		return
 	}
 	s.report = mdroundtrip.Inspect(s.Markdown())
 	s.reportValid = true
 	s.reportMode = mode
 	s.reportVersion = ver
+	s.reportBuf = s.sourceState.Buffer
 }
 
 func (s *State) ensureCounts() {
 	mode := normalizeMode(s.mode)
 	ver := s.activeVersion(mode)
-	if s.countsValid && s.countsMode == mode && s.countsVersion == ver {
+	if s.countsValid && s.countsMode == mode && s.countsVersion == ver && s.countsBuf == s.sourceState.Buffer {
 		return
 	}
 	var text string
@@ -212,4 +232,5 @@ func (s *State) ensureCounts() {
 	s.countsValid = true
 	s.countsMode = mode
 	s.countsVersion = ver
+	s.countsBuf = s.sourceState.Buffer
 }
