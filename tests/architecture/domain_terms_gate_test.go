@@ -28,6 +28,7 @@ var forbiddenPublicUIDomainTerms = map[string]bool{
 	"Turns":       true,
 	"Compaction":  true,
 	"Compactions": true,
+	"Reasoning":   true,
 	"Workbench":   true,
 	"Workbenches": true,
 	"Recap":       true,
