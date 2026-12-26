@@ -289,3 +289,45 @@ func BenchmarkAnnotationEmbeddedMultiParagraphResize(b *testing.B) {
 		w1, w2 = w2, w1
 	}
 }
+
+// BenchmarkReaderSyncCoverage includes document adoption, paragraph memo
+// refresh, layout and paint for a fully annotated 32 KiB paragraph.
+func BenchmarkReaderSyncCoverage(b *testing.B) {
+	const size = 32 << 10
+	for _, count := range []int{1, size} {
+		b.Run(fmt.Sprintf("spans=%d", count), func(b *testing.B) {
+			spans := make([]ui.Span, count)
+			for i := range spans {
+				spans[i].Text = strings.Repeat("a", size/count)
+			}
+			snapshot := func() *annotation.Document {
+				doc, err := annotation.NewDocument("doc", "v1", []annotation.Paragraph{{ID: "p", Spans: spans}})
+				if err != nil {
+					b.Fatal(err)
+				}
+				return doc
+			}
+			a, next := snapshot(), snapshot()
+			shown := ui.NewSignal(a)
+			var st annotation.State
+			st.Reset(a)
+			for range 64 {
+				if _, err := st.Add(selected("p", 0, size), "Full paragraph"); err != nil {
+					b.Fatal(err)
+				}
+			}
+			tt := ui.NewTester(func() {
+				annotation.Reader(&st, shown.Get, annotation.ReaderOptions{Embedded: true}).Style(s.Width(640))
+			}, 680, 900)
+			defer tt.Close()
+			tt.Frame()
+			tt.Frame()
+			b.ReportAllocs()
+			for b.Loop() {
+				shown.Set(next)
+				tt.Frame()
+				a, next = next, a
+			}
+		})
+	}
+}
