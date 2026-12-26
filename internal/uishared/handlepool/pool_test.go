@@ -541,3 +541,179 @@ func TestRejectedFocusRetiresRelay(t *testing.T) {
 		}
 	}
 }
+
+func TestTextFocusAfterExit(t *testing.T) {
+	for _, how := range []string{"deliver", "cancel", "release", "posted cancel", "posted release"} {
+		t.Run(how, func(t *testing.T) {
+			anim := ui.Animation{Duration: 120 * time.Millisecond, Ease: ui.Linear}
+			var slot Slot
+			var target ui.Element
+			show := ui.NewSignal(false)
+			tt := newTester(t, func() {
+				ui.Show(show, func() {
+					ui.Row().Style(ui.Animate(&ui.Transition{Animation: anim, AfterExits: true}), s.Enter(s.Opacity(0))).Children(func() {
+						target = slot.Bind(ui.Text("target").Focusable())
+					})
+				}, func() {
+					ui.Box().Style(s.Size(120, 30), ui.Animate(&ui.Transition{Animation: anim}), s.Exit(s.Opacity(0)))
+				})
+			}, 240, 120)
+			show.Set(true)
+			tt.Frame()
+			if how == "posted cancel" || how == "posted release" {
+				slot.RequestFocus()
+				tt.Frame()
+			} else if slot.Focus() {
+				t.Fatal("focused before exit")
+			}
+			if how == "deliver" {
+				tt.Advance(time.Second)
+				if !target.Focused() {
+					t.Fatal("text did not receive focus after exit")
+				}
+				return
+			}
+			if how == "cancel" || how == "posted cancel" {
+				slot.CancelFocus()
+			} else {
+				slot.Release()
+			}
+			tt.Advance(time.Second)
+			if target.Focused() {
+				t.Error("canceled text request took focus")
+			}
+		})
+	}
+}
+
+func TestTextFocusDelivery(t *testing.T) {
+	var slot Slot
+	var slots Slots[int]
+	tt := newTester(t, func() {
+		ui.Row().Children(func() {
+			slot.Bind(ui.Text("first").Focusable())
+			slots.Bind(1, ui.Text("second").Focusable())
+		})
+	}, 160, 50)
+	if !slot.Focus() || !slots.Focus(1) {
+		t.Error("text did not receive direct focus")
+	}
+	slot.RequestFocus()
+	tt.Frame()
+	if !slot.Focused() {
+		t.Error("text did not receive posted focus")
+	}
+	slots.RequestFocus(1)
+	tt.Frame()
+	if !slots.Focused(1) {
+		t.Error("keyed text did not receive posted focus")
+	}
+}
+
+func TestFocusDeliveryReusesMountedTargets(t *testing.T) {
+	var slot Slot
+	var slots Slots[int]
+	tt := newTester(t, func() {
+		ui.Row().Children(func() {
+			slot.Bind(ui.Box().Focusable().Style(s.Size(30)))
+			slots.Bind(1, ui.Box().Focusable().Style(s.Size(30)))
+		})
+	}, 100, 50)
+	tt.Frame()
+	before := tt.Stats()
+	for range 3 {
+		if !slot.Focus() {
+			t.Fatal("slot focus failed")
+		}
+		tt.Frame()
+		if !slots.Focus(1) {
+			t.Fatal("keyed focus failed")
+		}
+		tt.Frame()
+		slot.RequestFocus()
+		tt.Frame()
+		if !slot.Focused() {
+			t.Fatal("posted focus failed")
+		}
+		slots.RequestFocus(1)
+		tt.Frame()
+		if !slots.Focused(1) {
+			t.Fatal("posted keyed focus failed")
+		}
+	}
+	after := tt.Stats()
+	if after.Made != before.Made || after.Measured != before.Measured || after.Arranged != before.Arranged {
+		t.Fatalf("repeated focus made %d nodes, measured %d and arranged %d, want zero", after.Made-before.Made, after.Measured-before.Measured, after.Arranged-before.Arranged)
+	}
+}
+
+func TestKeyedFocusRechecksReplacementAfterExit(t *testing.T) {
+	for _, how := range []string{"cancel", "clear", "posted cancel", "posted clear"} {
+		t.Run(how, func(t *testing.T) {
+			anim := ui.Animation{Duration: 120 * time.Millisecond, Ease: ui.Linear}
+			var slots Slots[int]
+			var target ui.Element
+			show := ui.NewSignal(false)
+			tt := newTester(t, func() {
+				ui.Show(show, func() {
+					ui.Row().Style(ui.Animate(&ui.Transition{Animation: anim, AfterExits: true}), s.Enter(s.Opacity(0))).Children(func() {
+						target = slots.Bind(1, ui.Text("target").Focusable())
+					})
+				}, func() {
+					slots.Bind(1, ui.Box().Focusable().Style(s.Size(120, 30), ui.Animate(&ui.Transition{Animation: anim}), s.Exit(s.Opacity(0))))
+				})
+			}, 240, 120)
+			if !slots.Focus(1) {
+				t.Fatal("initial target did not take focus")
+			}
+			show.Set(true)
+			tt.Frame()
+			if how == "posted cancel" || how == "posted clear" {
+				slots.RequestFocus(1)
+				tt.Frame()
+			} else if slots.Focus(1) {
+				t.Fatal("focused before exit")
+			}
+			if how == "cancel" || how == "posted cancel" {
+				slots.CancelFocus()
+			} else {
+				slots.Clear()
+			}
+			tt.Advance(time.Second)
+			if target.Focused() {
+				t.Error("canceled text request took focus")
+			}
+			show.Set(false)
+			tt.Advance(time.Second)
+			if !slots.Focus(1) {
+				t.Fatal("replacement container did not take focus")
+			}
+		})
+	}
+}
+
+func TestTextWithOwnTransitionDoesNotStealFocus(t *testing.T) {
+	anim := ui.Animation{Duration: 120 * time.Millisecond, Ease: ui.Linear}
+	var slot Slot
+	show := ui.NewSignal(false)
+	tt := newTester(t, func() {
+		ui.Show(show, func() {
+			slot.Bind(ui.Text("target").Focusable().Style(ui.Animate(&ui.Transition{Animation: anim, AfterExits: true}), s.Enter(s.Opacity(0))))
+		}, func() {
+			ui.Box().Style(s.Size(120, 30), ui.Animate(&ui.Transition{Animation: anim}), s.Exit(s.Opacity(0)))
+		})
+	}, 240, 120)
+	show.Set(true)
+	tt.Frame()
+	if slot.Focus() {
+		t.Fatal("focused before exit")
+	}
+	slot.CancelFocus()
+	tt.Advance(time.Second)
+	if slot.Focused() {
+		t.Fatal("canceled text request took focus")
+	}
+	if !slot.Focus() {
+		t.Fatal("settled text did not take focus")
+	}
+}

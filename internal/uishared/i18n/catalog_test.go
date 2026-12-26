@@ -135,3 +135,19 @@ func TestLiveTracksLocaleAndFenceCopyKeys(t *testing.T) {
 			tt.Untracked(), tt.OwnedWrites(), tt.StaticEffects())
 	}
 }
+
+func TestBadgeDotPresenceFallback(t *testing.T) {
+	for _, tc := range []struct {
+		visible  bool
+		presence uint8
+		want     string
+	}{
+		{true, 255, i18nui.TextFor(i18nui.ResolveLocaleIn(nil), "badgeUnread", nil)},
+		{true, 1, i18nui.BadgePresenceTextIn(nil, 1)},
+		{false, 255, ""},
+	} {
+		if got := i18nui.BadgeAccessibleSummaryIn(nil, tc.visible, "", "", tc.presence, true); got != tc.want {
+			t.Errorf("visible=%t presence=%d: got %q, want %q", tc.visible, tc.presence, got, tc.want)
+		}
+	}
+}

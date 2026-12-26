@@ -29,11 +29,14 @@ type Payload struct {
 	Owner    any
 	Internal any
 	Ref      SourceRef
-	Items    []Entry
-	Valid    func() bool
+	// Items is a borrowed, read-only snapshot. Clone it before reordering or editing.
+	Items []Entry
+	Valid func() bool
 }
 
-// IsValid reports whether the drag payload remains authorized by its source.
+// IsValid requires at least one item and, when Valid is provided, checks
+// source authorization. It does not validate individual entries or compare
+// them with the source snapshot.
 func (p Payload) IsValid() bool {
 	if len(p.Items) == 0 {
 		return false
