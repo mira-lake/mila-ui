@@ -104,6 +104,8 @@ func indexSummary(pkg, summary string) string {
 			summary = prefix[:comma] + "."
 		} else if space := strings.LastIndexByte(prefix, ' '); space >= 80 {
 			summary = prefix[:space] + "…"
+		} else {
+			summary = boundedText(prefix, 180-len("…")) + "…"
 		}
 	}
 	if summary == "" {

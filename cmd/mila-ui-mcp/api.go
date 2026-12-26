@@ -200,15 +200,19 @@ func (api *packageAPI) addDeclarations(fset *token.FileSet, node *ast.GenDecl, b
 			if len(spec.Values) != 0 {
 				initializer = spec
 			}
+			var shared declarationForm
 			for i, name := range spec.Names {
 				if !name.IsExported() {
 					continue
 				}
-				copy := *spec
-				copy.Doc, copy.Comment = nil, nil
-				d := declaration{Name: name.Name, declarationForm: declarationForm{
-					Signature: node.Tok.String() + " " + goText(fset, &copy), Doc: declarationDoc(spec.Doc, node.Doc), Build: build,
-				}}
+				if shared.Signature == "" {
+					copy := *spec
+					copy.Doc, copy.Comment = nil, nil
+					shared = declarationForm{
+						Signature: node.Tok.String() + " " + goText(fset, &copy), Doc: declarationDoc(spec.Doc, node.Doc), Build: build,
+					}
+				}
+				d := declaration{Name: name.Name, declarationForm: shared}
 				if node.Tok == token.CONST {
 					// A constant without an initializer repeats the preceding
 					// expression at this row's iota position.
