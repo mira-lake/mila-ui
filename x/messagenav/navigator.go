@@ -485,6 +485,7 @@ func mountNavigator(st *NavigatorState, project func(includeReverted bool) *entr
 		// change only when one of this panel's controls held it.
 		const (
 			editorFocus = iota
+			clearFocus
 			resultsFocus
 			refreshFocus
 			pinFocus
@@ -744,7 +745,8 @@ func mountNavigator(st *NavigatorState, project func(includeReverted bool) *entr
 							dynamic:  true,
 						},
 						fillHeight:    true,
-						onListMount:   func(el ui.Element) { controls[resultsFocus] = el },
+						listRef:       &controls[resultsFocus],
+						clearRef:      &controls[clearFocus],
 						onEditorMount: func(editor *ui.TextInputElement) { search = editor; controls[editorFocus] = editor.Element },
 						floating:      true,
 						extGuard:      checkAvailable,

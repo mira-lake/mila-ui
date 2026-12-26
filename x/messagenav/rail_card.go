@@ -104,7 +104,7 @@ func (p *railPreview) mount(root, anchor ui.Element, tokens ui.Reader[*theme.Tok
 						if fading() {
 							fade := p.fade.Get()
 							shiftX := float32(-4) * (1 - fade)
-							if rtlReader.Get() {
+							if k&rtl != 0 {
 								shiftX = -shiftX
 							}
 							attrs = append(attrs,

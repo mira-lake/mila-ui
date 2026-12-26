@@ -48,12 +48,12 @@ type DirectoryOptions struct {
 }
 
 type dirMountConfig struct {
-	src           entrySource
-	fillHeight    bool
-	onListMount   func(ui.Element)
-	floating      bool
-	extGuard      func() bool
-	onEditorMount func(*ui.TextInputElement)
+	src               entrySource
+	fillHeight        bool
+	listRef, clearRef *ui.Element
+	floating          bool
+	extGuard          func() bool
+	onEditorMount     func(*ui.TextInputElement)
 }
 
 type dirResults struct {
@@ -280,14 +280,7 @@ func mountDirectory(st *State, o DirectoryOptions, cfg dirMountConfig) ui.Elemen
 
 		// Summary or count/partial status header.
 		summary := ui.NewMemo(func() string { return prop.ReadText(o.Summary) })
-		hasSummaryHeader := ui.NewMemo(func() bool {
-			return summary.Get() != ""
-		})
-		hasCountHeader := ui.NewMemo(func() bool {
-			return summary.Get() == "" && (o.Search || prop.ReadBool(o.Incomplete))
-		})
-
-		ui.Show(hasSummaryHeader, func() {
+		ui.Show(func() bool { return summary.Get() != "" }, func() {
 			ui.Row().Style(
 				s.Width(s.Fill),
 				s.Height(28),
@@ -314,7 +307,9 @@ func mountDirectory(st *State, o DirectoryOptions, cfg dirMountConfig) ui.Elemen
 			})
 		})
 
-		ui.Show(hasCountHeader, func() {
+		ui.Show(func() bool {
+			return summary.Get() == "" && (o.Search || prop.ReadBool(o.Incomplete))
+		}, func() {
 			ui.Text(func() string {
 				key := "messageNavCount"
 				if prop.ReadBool(o.Incomplete) {
@@ -353,6 +348,9 @@ func mountDirectory(st *State, o DirectoryOptions, cfg dirMountConfig) ui.Elemen
 							Size:    button.Small,
 						},
 					}).Style(s.AlignSelf(s.Start))
+					if cfg.clearRef != nil {
+						clearBtn.Ref(cfg.clearRef)
+					}
 					mount.BindGuardedClick(clearBtn, allowAction, func() {
 						querySig.Set("")
 						if editorEl.Valid() {
@@ -504,8 +502,8 @@ func mountDirectory(st *State, o DirectoryOptions, cfg dirMountConfig) ui.Elemen
 			})
 		})
 
-		if cfg.onListMount != nil {
-			cfg.onListMount(list.Element)
+		if cfg.listRef != nil {
+			list.Element.Ref(cfg.listRef)
 		}
 		selectedSel = ui.NewSelector(ui.NewMemo(func() uint64 {
 			if normQuerySig.Get() != "" && searchFocusedSig.Get() {

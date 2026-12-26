@@ -367,3 +367,29 @@ func TestDirectoryExcerptReflows(t *testing.T) {
 		t.Errorf("excerpt did not reflow: %d to %d", small, wide)
 	}
 }
+
+func TestNavigatorClearSearchFocusAcrossPlacement(t *testing.T) {
+	var state messagenav.NavigatorState
+	h := testkit.New(t, func() {
+		messagenav.Navigator(&state, railTurns(8), messagenav.NavigatorOptions{})
+	}, testkit.WithSize(640, 740), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	state.SetOpen(true)
+	h.Frame()
+	h.Type("unmatched")
+	h.Key(0, ui.KeyTab)
+	if !h.Focused("Clear search") {
+		t.Fatal("Tab did not focus Clear search")
+	}
+	for _, w := range []float32{360, 640} {
+		h.Resize(w, 740)
+		h.SettleFrames(3)
+		if !h.Focused("Clear search") {
+			t.Fatalf("Clear search lost focus at width %v", w)
+		}
+	}
+	h.Key(0, ui.KeyEnter)
+	if state.Directory.Query() != "" || !h.Focused("Search conversation") {
+		t.Fatal("Enter did not clear the query and restore editor focus")
+	}
+}
