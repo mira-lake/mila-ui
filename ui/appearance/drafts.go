@@ -68,7 +68,7 @@ func (p *panel) resetLayoutDrafts() {
 func (p *panel) tintRow(sc *settings.Scope) {
 	var edit settings.SliderEdit
 	type tintSnap struct {
-		key        themeSnapshotKey
+		key        theme.AppearanceOptions
 		tint       theme.Tint
 		stateReset uint64
 		themeReset uint64
@@ -76,7 +76,7 @@ func (p *panel) tintRow(sc *settings.Scope) {
 	read := func() tintSnap {
 		t := p.value.Get().Theme
 		return tintSnap{
-			key:        canonicalThemeKey(t),
+			key:        canonicalTheme(t),
 			tint:       t.Tint,
 			stateReset: p.state.reset.Get(),
 			themeReset: p.themeReset.Get(),
@@ -90,6 +90,12 @@ func (p *panel) tintRow(sc *settings.Scope) {
 	base := peek()
 	source := ui.NewSignal(base.tint)
 	previewing := false
+	var (
+		syncGen        uint64
+		inCommit       bool
+		commitOrigBase tintSnap
+		commitExpected tintSnap
+	)
 
 	emitPreview := func(next theme.Tint) {
 		p.tint.Set(next)
@@ -105,29 +111,36 @@ func (p *panel) tintRow(sc *settings.Scope) {
 		return now.key == base.key && now.stateReset == base.stateReset && now.themeReset == base.themeReset
 	}
 
-	var next, prev tintSnap
-	var committed bool
+	var next tintSnap
+	var initialized bool
 	readers.Watch(func() bool {
 		next = read()
-		return committed && next == prev
+		return initialized && next == base
 	}, func() {
-		if next != base {
-			themeChanged := next.key != base.key
-			resetChanged := next.stateReset != base.stateReset || next.themeReset != base.themeReset
-			wasPreviewing := previewing
-			previewing = false
-			base = next
-			source.Set(next.tint)
-			edit.ResetDraft()
-			p.tint.Set(next.tint)
-			if wasPreviewing && !themeChanged && resetChanged {
-				emitPreview(next.tint)
-			}
-		} else {
-			p.tint.Set(next.tint)
+		initialized = true
+		if next == base {
+			return
 		}
-		prev = next
-		committed = true
+		if inCommit && next == commitExpected {
+			base = next
+			p.tint.Set(next.tint)
+			return
+		}
+		themeChanged := next.key != base.key
+		resetChanged := next.stateReset != base.stateReset || next.themeReset != base.themeReset
+		wasPreviewing := previewing
+		previewing = false
+		if !inCommit || themeWithoutTint(next.key) != themeWithoutTint(commitOrigBase.key) ||
+			next.stateReset != commitOrigBase.stateReset || next.themeReset != commitOrigBase.themeReset {
+			syncGen++
+		}
+		base = next
+		source.Set(next.tint)
+		edit.ResetDraft()
+		p.tint.Set(next.tint)
+		if wasPreviewing && !themeChanged && resetChanged {
+			emitPreview(next.tint)
+		}
 	})
 
 	commit := func() {
@@ -136,26 +149,43 @@ func (p *panel) tintRow(sc *settings.Scope) {
 		}
 		wasPreviewing := previewing
 		previewing = false
+		origBase := base
+		origGen := syncGen
 		submitted := source.Peek()
+		commitOrigBase = origBase
+		commitExpected = origBase
+		commitExpected.key.Tint = submitted
+		commitExpected.key = canonicalTheme(commitExpected.key)
+		commitExpected.tint = submitted
+		inCommit = true
 		if cb := p.opts.OnTintCommit; cb != nil {
 			cb(submitted)
 		}
+		stillEnabled := p.enabled()
+		inCommit = false
 		if !*p.alive {
 			return
 		}
 		now := peek()
-		expectedKey := base.key.withTint(submitted)
-		if now.key == expectedKey && now.stateReset == base.stateReset && now.themeReset == base.themeReset {
+		if now == commitExpected && syncGen == origGen {
 			base = now
 			p.tint.Set(now.tint)
 			return
 		}
-		nonTintChanged := now.key.withoutTint() != base.key.withoutTint()
-		base = now
-		source.Set(now.tint)
-		edit.ResetDraft()
-		p.tint.Set(now.tint)
-		if wasPreviewing && !nonTintChanged && now.tint != submitted {
+		sameTheme := syncGen == origGen &&
+			themeWithoutTint(now.key) == themeWithoutTint(origBase.key) &&
+			now.stateReset == origBase.stateReset &&
+			now.themeReset == origBase.themeReset
+		if now != base || now.tint != submitted {
+			if !sameTheme {
+				syncGen++
+			}
+			base = now
+			source.Set(now.tint)
+			edit.ResetDraft()
+			p.tint.Set(now.tint)
+		}
+		if wasPreviewing && sameTheme && now.tint != submitted && stillEnabled {
 			emitPreview(now.tint)
 		}
 	}
@@ -166,8 +196,9 @@ func (p *panel) tintRow(sc *settings.Scope) {
 		Global:      true,
 		OnChange: func() {
 			if valid() && p.enabled() {
-				previewing = true
-				emitPreview(edit.PreviewTint(base.tint))
+				next := edit.PreviewTint(base.tint)
+				previewing = next != base.tint
+				emitPreview(next)
 			}
 		},
 		OnCommit: commit,
@@ -187,7 +218,7 @@ func (p *panel) tintRow(sc *settings.Scope) {
 }
 
 type readingSnap struct {
-	key         themeSnapshotKey
+	key         theme.AppearanceOptions
 	stateReset  uint64
 	layoutReset uint64
 }
@@ -208,7 +239,7 @@ type readingSizeDraft struct {
 func (d *readingSizeDraft) read() (theme.AppearanceOptions, readingSnap) {
 	t := d.p.value.Get().Theme
 	return t, readingSnap{
-		key:         canonicalThemeKey(t),
+		key:         canonicalTheme(t),
 		stateReset:  d.p.state.reset.Get(),
 		layoutReset: d.p.layoutReset.Get(),
 	}
@@ -266,7 +297,8 @@ func (d *readingSizeDraft) applyPreview(sig *ui.Signal[float64], isActive func()
 		size = d.baseRaw.Typography.ReadingSize
 	}
 	expected := d.base
-	expected.key.readingSizeBits = canonicalFloat32Bits(size)
+	expected.key.Typography.ReadingSize = size
+	expected.key = canonicalTheme(expected.key)
 	d.last = expected
 	d.editing = true
 	d.p.applyTheme(func(t *theme.AppearanceOptions) { t.Typography.ReadingSize = size })
@@ -362,23 +394,24 @@ func (p *panel) readingSizeRow(sc *settings.Scope) {
 	d.displayVal = ui.NewSignal(readingSize(d.baseRaw))
 
 	var nextRaw theme.AppearanceOptions
-	var next, prev readingSnap
-	var committed bool
+	var next readingSnap
+	var initialized bool
 	readers.Watch(func() bool {
 		nextRaw, next = d.read()
-		return committed && next == prev
+		target := d.base
+		if d.editing {
+			target = d.last
+		}
+		return initialized && next == target
 	}, func() {
+		initialized = true
 		if d.editing && next == d.last {
-			prev = next
-			committed = true
 			return
 		}
 		if d.editing || next != d.base {
 			resetChanged := next.stateReset != d.base.stateReset || next.layoutReset != d.base.layoutReset
 			d.sync(nextRaw, next, resetChanged)
 		}
-		prev = next
-		committed = true
 	})
 
 	explicit := func() bool { return hasExplicitReadingSize(p.value.Get().Theme) }

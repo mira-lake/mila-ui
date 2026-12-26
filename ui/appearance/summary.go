@@ -35,73 +35,29 @@ func isFinite32(v float32) bool {
 	return !math.IsNaN(float64(v)) && !math.IsInf(float64(v), 0)
 }
 
-func canonicalFloat32Bits(v float32) uint32 {
-	if math.IsNaN(float64(v)) {
-		return 0x7fc00000
+func canonicalTheme(t theme.AppearanceOptions) theme.AppearanceOptions {
+	t.Mode = normalizeMode(t.Mode)
+	if math.IsNaN(float64(t.Typography.BaseSize)) {
+		t.Typography.BaseSize = -1
+	} else if t.Typography.BaseSize == 0 {
+		t.Typography.BaseSize = 0
 	}
-	if v == 0 {
-		return 0
+	if math.IsNaN(float64(t.Typography.ReadingSize)) {
+		t.Typography.ReadingSize = -1
+	} else if t.Typography.ReadingSize == 0 {
+		t.Typography.ReadingSize = 0
 	}
-	return math.Float32bits(v)
-}
-
-func tintBitsOf(t theme.Tint) uint32 {
-	if !t.IsSet() {
-		return 0
+	if !t.Tint.IsSet() {
+		t.Tint = theme.Tint{}
+	} else {
+		t.Tint = theme.TintAmount(t.Tint.Amount(theme.DefaultTintAmount))
 	}
-	return canonicalFloat32Bits(t.Amount(theme.DefaultTintAmount))
+	return t
 }
 
-type themeSnapshotKey struct {
-	mode             theme.AppearanceMode
-	lightPreset      theme.PresetID
-	darkPreset       theme.PresetID
-	accent           s.Color
-	radius           theme.RadiusStyle
-	tintSet          bool
-	tintBits         uint32
-	panelMaterial    theme.PanelMaterial
-	uiFont           string
-	monoFont         string
-	readingFont      string
-	baseSizeBits     uint32
-	readingSizeBits  uint32
-	highContrast     bool
-	highContrastDiff bool
-	reduceMotion     bool
-}
-
-func canonicalThemeKey(t theme.AppearanceOptions) themeSnapshotKey {
-	return themeSnapshotKey{
-		mode:             normalizeMode(t.Mode),
-		lightPreset:      t.LightPreset,
-		darkPreset:       t.DarkPreset,
-		accent:           t.Accent,
-		radius:           t.Radius,
-		tintSet:          t.Tint.IsSet(),
-		tintBits:         tintBitsOf(t.Tint),
-		panelMaterial:    t.PanelMaterial,
-		uiFont:           t.Typography.UIFont,
-		monoFont:         t.Typography.MonoFont,
-		readingFont:      t.Typography.ReadingFont,
-		baseSizeBits:     canonicalFloat32Bits(t.Typography.BaseSize),
-		readingSizeBits:  canonicalFloat32Bits(t.Typography.ReadingSize),
-		highContrast:     t.HighContrast,
-		highContrastDiff: t.HighContrastDiff,
-		reduceMotion:     t.ReduceMotion,
-	}
-}
-
-func (k themeSnapshotKey) withTint(t theme.Tint) themeSnapshotKey {
-	k.tintSet = t.IsSet()
-	k.tintBits = tintBitsOf(t)
-	return k
-}
-
-func (k themeSnapshotKey) withoutTint() themeSnapshotKey {
-	k.tintSet = false
-	k.tintBits = 0
-	return k
+func themeWithoutTint(t theme.AppearanceOptions) theme.AppearanceOptions {
+	t.Tint = theme.Tint{}
+	return t
 }
 
 func normalizeAccentColor(c s.Color) s.Color {
@@ -133,17 +89,10 @@ func effectivePanelMaterial(m theme.PanelMaterial) theme.PanelMaterial {
 }
 
 func effectiveCodeStyle(style codeblock.CodeStyle) codeblock.CodeStyle {
-	switch style {
-	case codeblock.CodeStyleMila,
-		codeblock.CodeStyleClassic,
-		codeblock.CodeStyleCatppuccin,
-		codeblock.CodeStyleGitHub,
-		codeblock.CodeStyleTokyoNight,
-		codeblock.CodeStyleDracula:
-		return style
-	default:
+	if style == codeblock.CodeStyleAuto {
 		return codeblock.CodeStyleAuto
 	}
+	return codeblock.ResolveStyle(style)
 }
 
 // ThemeModifiedCount counts how many Section 1 (theme, color, shape, contrast,

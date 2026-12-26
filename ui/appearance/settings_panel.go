@@ -83,7 +83,7 @@ func (p *panel) mountHeader(bounded bool, rootSize ui.Reader[ui.Size]) {
 		p.header()
 		return
 	}
-	maxHeaderH := ui.NewMemo(func() s.Length {
+	maxHeaderH := func() s.Length {
 		h := float32(0)
 		if rootSize != nil {
 			h = rootSize.Get().Height
@@ -96,8 +96,8 @@ func (p *panel) mountHeader(bounded bool, rootSize ui.Reader[ui.Size]) {
 		}
 		// Reserve a usable viewport for the stage below even when Description is very long.
 		return s.Px(max(72, min(h*0.45, h-204)))
-	})
-	ui.ScrollView().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), s.MaxHeight(maxHeaderH.Get)).Children(func() {
+	}
+	ui.ScrollView().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), s.MaxHeight(maxHeaderH)).Children(func() {
 		p.header()
 	})
 }

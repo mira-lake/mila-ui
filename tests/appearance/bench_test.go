@@ -3,6 +3,7 @@ package appearance_test
 import (
 	"fmt"
 	"testing"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -76,21 +77,36 @@ func BenchmarkAccentSwatchesUnrelatedUpdate(b *testing.B) {
 }
 
 func BenchmarkThemePickerTintOnlyUpdate(b *testing.B) {
-	for _, hidePreview := range []bool{true, false} {
-		name := "collapsed-preview"
-		if hidePreview {
-			name = "hide-preview"
-		}
-		b.Run(name, func(b *testing.B) {
+	cases := []struct {
+		name        string
+		hidePreview bool
+		recollapse  bool
+		preset      theme.PresetID
+	}{
+		{"hide-preview", true, false, theme.PresetMoon},
+		{"collapsed-preview", false, false, theme.PresetMoon},
+		{"recollapsed-preview", false, true, theme.PresetMoon},
+		{"hide-preview-quiet-noir", true, false, theme.PresetQuietNoir},
+		{"collapsed-preview-quiet-noir", false, false, theme.PresetQuietNoir},
+		{"recollapsed-preview-quiet-noir", false, true, theme.PresetQuietNoir},
+	}
+	for _, tc := range cases {
+		b.Run(tc.name, func(b *testing.B) {
 			var st appearance.ThemePickerState
-			sig := ui.NewSignal(theme.AppearanceOptions{Mode: theme.AppearanceDark})
+			sig := ui.NewSignal(theme.AppearanceOptions{Mode: theme.AppearanceDark, DarkPreset: tc.preset})
 			tt := testkit.New(b, func() {
 				appearance.ThemePicker(&st, sig, appearance.ThemePickerOptions{
-					HidePreview: hidePreview,
+					HidePreview: tc.hidePreview,
 				})
 			}, testkit.WithSize(840, 760), testkit.WithReduceMotion(true))
 			tt.SetLocale("en")
 			tt.Frame()
+			if tc.recollapse {
+				st.PreviewExpanded.Set(true)
+				tt.SettleMotion(time.Second)
+				st.PreviewExpanded.Set(false)
+				tt.SettleMotion(time.Second)
+			}
 
 			b.ReportAllocs()
 			b.ResetTimer()

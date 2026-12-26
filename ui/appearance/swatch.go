@@ -33,23 +33,41 @@ func (k swatchKey) options() theme.AppearanceOptions {
 	return o
 }
 
+type swatchReader struct {
+	cur swatchKey
+	gen uint64
+	m   *ui.Memo[uint64]
+}
+
+func (r *swatchReader) get() swatchKey  { r.m.Get(); return r.cur }
+func (r *swatchReader) peek() swatchKey { r.m.Peek(); return r.cur }
+
 // An empty option ID follows the mode's remembered preset. A tint drag
 // changes neither the candidate key nor the painted miniature.
-func candidateTokens(value ui.Reader[theme.AppearanceOptions], mode theme.AppearanceMode, optionID string) *ui.Memo[swatchKey] {
-	return ui.NewMemo(func() swatchKey {
+func candidateTokens(value ui.Reader[theme.AppearanceOptions], mode theme.AppearanceMode, optionID string) *swatchReader {
+	r := &swatchReader{}
+	hasCur := false
+	r.m = ui.NewMemo(func() uint64 {
 		v := value.Get()
 		id := effectivePresetID(mode, activePresetID(v, mode))
 		if optionID != "" {
 			id = effectivePresetID(mode, presetFromOptionID(optionID))
 		}
-		return swatchKey{
+		next := swatchKey{
 			mode:         mode,
 			preset:       id,
 			radius:       effectiveRadius(v.Radius),
 			accent:       normalizeAccentColor(v.Accent),
 			highContrast: v.HighContrast,
 		}
+		if !hasCur || next != r.cur {
+			r.cur = next
+			hasCur = true
+			r.gen++
+		}
+		return r.gen
 	})
+	return r
 }
 
 func resolveSymbolicAccent(cand swatchKey, hc bool, native *ui.Theme) s.Color {
@@ -59,10 +77,10 @@ func resolveSymbolicAccent(cand swatchKey, hc bool, native *ui.Theme) s.Color {
 	return native.Resolve(cand.accent)
 }
 
-func illustration(height float32, candidate *ui.Memo[swatchKey], paint func(*ui.Painter, ui.Rect, *theme.Tokens, bool)) {
+func illustration(height float32, candidate *swatchReader, paint func(*ui.Painter, ui.Rect, *theme.Tokens, bool)) {
 	var previewTokens ui.Reader[*theme.Tokens]
 	opts := readers.Func[theme.AppearanceOptions](func() theme.AppearanceOptions {
-		o := candidate.Get().options()
+		o := candidate.get().options()
 		if o.Accent.Themed() {
 			// Resolve symbolic accents against the live outer painter theme on draw.
 			o.Accent = s.Color{}
@@ -84,14 +102,14 @@ func illustration(height float32, candidate *ui.Memo[swatchKey], paint func(*ui.
 			cand swatchKey
 			tok  *theme.Tokens
 			dir  ui.Direction
-		}{candidate.Get(), previewTokens.Get(), dir.Get()}
+		}{candidate.get(), previewTokens.Get(), dir.Get()}
 	}, el)
 
 	el.Draw(func(p *ui.Painter, r ui.Rect) {
 		if r.W <= 0 || r.H <= 0 {
 			return
 		}
-		cand := candidate.Peek()
+		cand := candidate.peek()
 		tok := previewTokens.Peek()
 		if cand.accent.Themed() {
 			hc := cand.highContrast
@@ -114,7 +132,7 @@ func illustration(height float32, candidate *ui.Memo[swatchKey], paint func(*ui.
 
 // The miniature is a single noninteractive drawing. Mirror its internal
 // geometry as a unit so the sidebar stays on the reading-start edge.
-func renderModeMiniature(candidate *ui.Memo[swatchKey]) {
+func renderModeMiniature(candidate *swatchReader) {
 	illustration(92, candidate, func(p *ui.Painter, r ui.Rect, t *theme.Tokens, rtl bool) {
 		radius := min(t.Radius.Small, 4)
 		micro := t.Radius.Micro
@@ -162,7 +180,7 @@ func renderModeMiniature(candidate *ui.Memo[swatchKey]) {
 	})
 }
 
-func renderPresetSwatchTile(candidate *ui.Memo[swatchKey]) {
+func renderPresetSwatchTile(candidate *swatchReader) {
 	illustration(40, candidate, func(p *ui.Painter, r ui.Rect, t *theme.Tokens, rtl bool) {
 		rad := min(t.Radius.Small, 4)
 		p.Fill(r, t.Surface.Canvas, rad)

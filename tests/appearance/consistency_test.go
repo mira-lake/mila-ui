@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/appearance"
+	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -827,17 +828,140 @@ func TestNarrowWorkbenchComposerFooterFits(t *testing.T) {
 				})
 			})
 		}, testkit.WithSize(width, 1200), testkit.WithReduceMotion(true))
-		for _, loc := range []string{"en", "zh-Hans"} {
-			tt.SetLocale(loc)
+		for _, tc := range []struct {
+			loc   string
+			badge string
+		}{
+			{"en", "Reduced motion"},
+			{"zh-Hans", "减少动效"},
+		} {
+			tt.SetLocale(tc.loc)
 			tt.Frame()
-			for _, text := range []string{"Auto FPS", "Reduced", "自动帧率", "减少动效"} {
-				if r, ok := tt.Find(text); ok {
-					if r.X < 0 || r.X+r.W > width+0.5 {
-						t.Fatalf("width=%.0f locale=%s footer badge %q overflowed viewport: %+v", width, loc, text, r)
-					}
-				}
+			r := tt.MustFind(tc.badge)
+			if r.X < 0 || r.X+r.W > width+0.5 {
+				t.Fatalf("width=%.0f locale=%s footer badge %q overflowed viewport: %+v", width, tc.loc, tc.badge, r)
 			}
 		}
 		tt.Close()
+	}
+}
+
+func TestThemePickerCollapseAnimationKeepsWorkbenchVisibleMidFrame(t *testing.T) {
+	st := appearance.ThemePickerState{PreviewExpanded: ui.NewSignal(true)}
+	model := ui.NewSignal(theme.AppearanceOptions{Mode: theme.AppearanceDark})
+
+	tt := testkit.New(t, func() {
+		appearance.ThemePicker(&st, model, appearance.ThemePickerOptions{
+			OnChange: model.Set,
+		})
+	}, testkit.WithSize(840, 960))
+	tt.SetLocale("en")
+	tt.SettleMotion(time.Second)
+
+	if !tt.HasText("Scan") {
+		t.Fatal("expanded ThemePicker missing workbench content")
+	}
+	expandedScan := tt.MustFind("Scan")
+	if expandedScan.H <= 0 {
+		t.Fatalf("unexpected expanded Scan rect: %+v", expandedScan)
+	}
+
+	// Collapse with normal motion enabled and inspect mid-animation frame.
+	clickText(t, tt, "Live preview")
+	tt.Advance(50 * time.Millisecond)
+	tt.Frame()
+	if !tt.HasText("Scan") {
+		t.Fatal("workbench content vanished immediately during collapse animation")
+	}
+
+	tt.SettleMotion(time.Second)
+	// Update theme while collapsed, then re-expand and verify workbench resyncs.
+	model.Set(theme.AppearanceOptions{Mode: theme.AppearanceLight, Radius: theme.RadiusSoft})
+	tt.Frame()
+	clickText(t, tt, "Live preview")
+	tt.SettleMotion(time.Second)
+	if !tt.HasText("Soft") {
+		t.Fatalf("re-expanded workbench did not pick up updated radius: %v", tt.Texts())
+	}
+}
+
+func TestUnknownNonEmptyCodeStyleResolvesToMilaAndAllowsReset(t *testing.T) {
+	st := appearance.NewSettingsState()
+	st.ContrastOpen.Set(true)
+	val := appearance.SettingsValue{
+		Theme:     theme.AppearanceOptions{Mode: theme.AppearanceDark},
+		CodeStyle: codeblock.CodeStyle("unknown-palette"),
+		Zoom:      1,
+	}
+	model := ui.NewSignal(val)
+	resetCalls := 0
+
+	tt := testkit.New(t, func() {
+		appearance.SettingsPanel(&st, model, appearance.SettingsOptions{
+			HidePreview: true,
+			OnCodeStyleChange: func(cs codeblock.CodeStyle) {
+				resetCalls++
+				cur := model.Peek()
+				cur.CodeStyle = cs
+				model.Set(cur)
+			},
+		})
+	}, testkit.WithSize(900, 2600), testkit.WithReduceMotion(true))
+	tt.SetLocale("en")
+	tt.Frame()
+
+	if got := appearance.ThemeModifiedCount(val); got != 1 {
+		t.Fatalf("ThemeModifiedCount(unknown CodeStyle) = %d, want 1", got)
+	}
+	sel := tt.MustAccessByRole(ui.RolePopUpButton, "Code syntax theme")
+	if sel.Value != "Mila" {
+		t.Fatalf("unknown CodeStyle selector value = %q, want Mila", sel.Value)
+	}
+	clickRole(t, tt, ui.RoleButton, "Code syntax theme · Reset to default")
+	if resetCalls != 1 || model.Peek().CodeStyle != codeblock.CodeStyleAuto {
+		t.Fatalf("single-row reset failed: calls=%d style=%q", resetCalls, model.Peek().CodeStyle)
+	}
+}
+
+func TestTintDragBackToOriginDoesNotLeakPreviewOnIdleResetDrafts(t *testing.T) {
+	st := appearance.NewSettingsState()
+	initial := theme.TintPercent(25)
+	val := appearance.SettingsValue{
+		Theme: theme.AppearanceOptions{Mode: theme.AppearanceDark, Tint: initial},
+		Zoom:  1,
+	}
+	model := ui.NewSignal(val)
+	previews := 0
+
+	tt := testkit.New(t, func() {
+		appearance.SettingsPanel(&st, model, appearance.SettingsOptions{
+			HidePreview: true,
+			OnTintPreview: func(theme.Tint) {
+				previews++
+			},
+			OnTintCommit: func(ti theme.Tint) {
+				cur := model.Peek()
+				cur.Theme.Tint = ti
+				model.Set(cur)
+			},
+		})
+	}, testkit.WithSize(900, 2600), testkit.WithReduceMotion(true))
+	tt.SetLocale("en")
+	tt.Frame()
+
+	sl := tt.MustAccessByRole(ui.RoleSlider, "Interface color tint")
+	y := sl.Bounds.Y + sl.Bounds.H/2
+	originX := sl.Bounds.X + sl.Bounds.W*0.25
+	tt.Press(ui.Point{X: originX, Y: y}, 0)
+	tt.MoveTo(ui.Point{X: sl.Bounds.X + sl.Bounds.W*0.80, Y: y})
+	tt.MoveTo(ui.Point{X: originX, Y: y})
+	tt.Release(ui.Point{X: originX, Y: y})
+	tt.Frame()
+
+	previews = 0
+	st.ResetDrafts()
+	tt.Frame()
+	if previews != 0 {
+		t.Fatalf("idle ResetDrafts after drag-back-to-origin emitted %d OnTintPreview calls", previews)
 	}
 }

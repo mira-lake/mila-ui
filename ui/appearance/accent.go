@@ -87,41 +87,38 @@ func (p *panel) accentPicker() {
 	})
 }
 
-func (p *panel) accentDefaultButton(current ui.Reader[s.Color]) {
-	label := p.label("appearanceAccentDefault")
-	read := func() bool { return current.Get().A == 0 }
+func (p *panel) mountAccentToggle(read func() bool, target s.Color, text, label func() string, opts button.Options) (*ui.Signal[bool], ui.Element) {
 	selected := ui.NewSignal(ui.Untrack(read))
 	readers.WatchBool(read, func(next, _ bool) { selected.Set(next) })
-	btn := button.ToggleButton(selected, label, button.Options{
-		Icon:  func() *ui.SVG { return icons.Palette() },
-		Style: button.Style{Variant: button.Quiet, Size: button.Small},
-	}).Label(label).Style(s.Height(24), s.Padding(0, 8), microFont()).Tooltip(label)
+	btn := button.ToggleButton(selected, text, opts).Label(label)
 	btn.OnChange(func() {
 		if p.enabled() && selected.Peek() {
-			p.setAccentChecked(s.Color{})
+			p.setAccentChecked(target)
 		}
 		selected.Set(ui.Untrack(read))
 	})
+	return selected, btn
+}
+
+func (p *panel) accentDefaultButton(current ui.Reader[s.Color]) {
+	label := p.label("appearanceAccentDefault")
+	_, btn := p.mountAccentToggle(func() bool { return current.Get().A == 0 }, s.Color{}, label, label, button.Options{
+		Icon:  func() *ui.SVG { return icons.Palette() },
+		Style: button.Style{Variant: button.Quiet, Size: button.Small},
+	})
+	btn.Style(s.Height(24), s.Padding(0, 8), microFont()).Tooltip(label)
 }
 
 func (p *panel) accentSwatchButton(current ui.Reader[s.Color], color s.Color, name func() string) {
-	read := func() bool {
-		cur := current.Get()
-		return cur.A != 0 && cur == color
-	}
-	selected := ui.NewSignal(ui.Untrack(read))
-	readers.WatchBool(read, func(next, _ bool) { selected.Set(next) })
 	label := func() string { return p.locale().text("appearanceAccentTitle") + " · " + name() }
 	// Swatches have an accessible label but paint their own contents.
-	btn := button.ToggleButton(selected, func() string { return "" }, button.Options{
+	selected, btn := p.mountAccentToggle(func() bool {
+		cur := current.Get()
+		return cur.A != 0 && cur == color
+	}, color, func() string { return "" }, label, button.Options{
 		Style: button.Style{Variant: button.Quiet, Size: button.Small, Pill: true, IconOnly: true},
-	}).Label(label).Style(s.Width(24), s.Height(24), s.Padding(0)).Tooltip(name)
-	btn.OnChange(func() {
-		if p.enabled() && selected.Peek() {
-			p.setAccentChecked(color)
-		}
-		selected.Set(ui.Untrack(read))
 	})
+	btn.Style(s.Width(24), s.Height(24), s.Padding(0)).Tooltip(name)
 	btn.DrawOver(func(pt *ui.Painter, r ui.Rect) {
 		if r.W <= 0 || r.H <= 0 {
 			return
