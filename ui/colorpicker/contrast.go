@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -28,7 +29,7 @@ func contrastSection(
 	ui.Show(func() bool {
 		return showContrast || readBg().IsSet()
 	}, func() {
-		readingMemo := ui.NewMemo(func() ContrastReading {
+		readingMemo := readers.MemoFunc(func() ContrastReading {
 			bg := readBg()
 			if !bg.IsSet() {
 				return ContrastReading{}
@@ -40,7 +41,7 @@ func contrastSection(
 				fg = paintutil.Color(tok.Native, fg)
 			}
 			return Contrast(fg, bg)
-		})
+		}, func(a, b ContrastReading) bool { return a == b })
 
 		knownMemo := ui.NewMemo(func() bool {
 			return readingMemo.Get().Grade != ContrastUnknown && readBg().IsSet()

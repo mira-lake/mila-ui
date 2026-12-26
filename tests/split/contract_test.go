@@ -330,7 +330,7 @@ func TestSplitDisabledContract(t *testing.T) {
 		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
 			Build: func() ui.Element {
 				return split.Layout(split.Options{
-					Width:         600,
+					Width:         320, // Keep the divider visible in the 360-DIP test window so it can accept input.
 					SideWidth:     sideW,
 					Reset:         200,
 					Mode:          mode.Get,

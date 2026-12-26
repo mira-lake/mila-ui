@@ -626,6 +626,7 @@
   "codeBlockRegex": "正则表达式",
   "codeBlockWholeWord": "全词匹配",
   "codeBlockWrap": "自动换行",
+  "codeEditorCloseGoToLine": "关闭跳转到行",
   "codeEditorContent": "代码编辑",
   "codeEditorCopied": "已复制编辑内容",
   "codeEditorCopy": "复制编辑内容",

@@ -78,20 +78,24 @@ func mountPixelButton(label buttonface.TextLabel, o Options) ui.Element {
 	})
 	buttonface.BindTextLabel(b, label)
 
-	if o.SummaryGlyph {
+	if o.SummaryGlyph && o.Style.Busy != nil {
 		b.Children(func() {
-			hasIcon := o.Icon != nil || o.Style.IconOnly
-			if o.Style.Busy != nil {
-				ui.Show(o.Style.Busy, func() {
-					summaryGlyph(face, reduced)
-				}, func() {
-					if hasIcon {
-						buttonface.Icon(buttonface.ContentOptions{Style: face, Icon: o.Icon})
-					}
-				})
-			} else if hasIcon {
-				buttonface.Icon(buttonface.ContentOptions{Style: face, Icon: o.Icon})
-			}
+			// Always reserve the fixed leading icon slot so Busy toggles paint
+			// the summary glyph in place without changing button width or
+			// rebuilding children.
+			sz := face.Size.IconSize()
+			slot := ui.Box().Style(
+				s.Width(sz), s.Height(sz), s.NoShrink(true),
+				s.Align(s.Center), s.Justify(s.Center),
+			).AccessHidden(true)
+			slot.Children(func() {
+				if o.Icon != nil {
+					iconFn, busyFn := o.Icon, o.Style.Busy
+					ui.Icon(iconFn).Style(s.Width(sz), s.Height(sz)).AccessHidden(true).
+						Hidden(func() bool { return busyFn() || iconFn() == nil })
+				}
+				summaryGlyph(face, reduced, o.Style.Busy)
+			})
 			if !o.Style.IconOnly {
 				if label.Live {
 					ui.Text(label.Read).Style(s.SingleLine(true), s.MinWidth(0), s.Shrink(1))
@@ -113,7 +117,8 @@ func mountPixelButton(label buttonface.TextLabel, o Options) ui.Element {
 		buttonface.BindTextTooltip(b, label)
 	}
 
-	mountPixelField(b, face, o.Style.Busy, reduced, o.SummaryGlyph, o.Motion, true)
+	canvas, _ := paintutil.PassiveLeaf(b, paintutil.UnderlayStyle)
+	mountPixelField(b, canvas, true, buttonface.ObserveDisabled(b), nil, face, o.Style.Busy, reduced, o.SummaryGlyph, o.Motion, true)
 
 	// A reduced-motion Busy state keeps the family's static outline, since the
 	// field itself no longer moves.
@@ -144,217 +149,281 @@ func SummaryField[B ui.BoolValue](target ui.Element, running B) {
 	} else if initial {
 		busy = prop.True
 	}
-	mountPixelField(target, buttonface.Style{}, busy, motion.Reduced(), true, Ripple, false)
+	mountSummaryField(target, busy, motion.Reduced())
 }
 
-func mountPixelField(b ui.Element, style buttonface.Style, busy prop.Bool, reduced ui.Reader[bool], summary bool, motionKind Motion, activeInput bool) {
-	if !b.Valid() {
+func mountSummaryField(target ui.Element, busy prop.Bool, reduced ui.Reader[bool]) {
+	if !target.Valid() {
 		return
 	}
-	c := ui.Current()
-	tokens := theme.TokensOf()
-	pace := motion.PaceOf(motion.CadenceAmbient)
-	winHidden := c.WindowHidden()
-	winActive := c.WindowActive()
-	inView := b.InView(ui.InViewOptions{})
-	alive := mount.Alive()
-
-	canvas, attachedChild := paintutil.PassiveLeaf(b, paintutil.UnderlayStyle)
-	paintTarget := canvas
-	if !attachedChild {
-		paintTarget = b
-	}
-	paintutil.RepaintOnWindowState(paintTarget)
-
+	canvas, attachedChild := paintutil.PassiveLeaf(target, paintutil.UnderlayStyle)
+	var leafDis bool
 	var effDis ui.Reader[bool]
+	var onDis func(bool)
 	if attachedChild {
-		effDis = buttonface.ObserveDisabled(b)
-	}
-
-	repaint := func() {
-		if *alive && paintTarget.Valid() {
-			paintTarget.Repaint()
-		}
-	}
-
-	f := &pixelField{
-		summary: summary,
-		motion:  motionKind,
-	}
-	bindPixelSleep(c, f, alive, inView, winHidden, winActive, repaint)
-
-	isStillNow := func() bool {
-		dis := effDis != nil && effDis.Peek()
-		return reduced.Peek() || dis || winHidden.Peek() || !winActive.Peek()
-	}
-
-	attachPixelFieldInput(c, b, f, alive, attachedChild, activeInput, busy, isStillNow, repaint)
-
-	type pixelWatchEnv struct {
-		tokStamp uint64
-		busy     bool
-		dis      bool
-		still    bool
-		inView   bool
-		active   bool
-		hidden   bool
-	}
-	readers.WatchAny(func() any {
-		wh := winHidden.Get()
-		wa := winActive.Get()
-		iv := inView.Get()
-		dis := effDis != nil && effDis.Get()
-		return pixelWatchEnv{
-			tokStamp: paintutil.TokenStamp(tokens.Get()),
-			busy:     prop.ReadBool(busy),
-			dis:      dis,
-			still:    reduced.Get() || dis || wh || !wa,
-			inView:   iv,
-			active:   wa,
-			hidden:   wh,
-		}
-	}, func(nextRaw, prevRaw any) {
-		next := nextRaw.(pixelWatchEnv)
-		prev, hasPrev := prevRaw.(pixelWatchEnv)
-		f.syncState(c.Now(), next.busy, next.still)
-		if !next.inView || !next.busy || next.still {
-			f.cancelSleepTimer()
-		}
-		if hasPrev && next.inView {
-			otherChanged := next.tokStamp != prev.tokStamp || next.busy != prev.busy ||
-				next.inView != prev.inView || next.active != prev.active || next.hidden != prev.hidden ||
-				(next.still != prev.still && next.dis == prev.dis)
-			// Entering disabled already paints p.Disabled() in the current frame;
-			// skip queueing a redundant post-layout repaint after cancel.
-			if otherChanged || !next.dis {
-				repaint()
+		ui.OnCleanup(func() {
+			if canvas.Valid() {
+				canvas.Remove()
 			}
+		})
+		effDis = buttonface.ObserveDisabled(target)
+	} else {
+		canvas = target
+		effDis = readers.Pair[bool]{
+			Read:   func() bool { return leafDis },
+			Sample: func() bool { return leafDis },
 		}
-	})
-
-	paintTarget.Draw(func(p *ui.Painter, r ui.Rect) {
-		if !paintutil.VisibleOverlap(r, p.Visible()) {
-			f.cancelSleepTimer()
-			return
-		}
-		tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
-		baseCol, litCol := pixelFieldInk(tok, style)
-		f.base = paintutil.Color(p.Theme(), baseCol)
-		f.lit = paintutil.Color(p.Theme(), litCol)
-		f.radius = buttonface.Radius(tok, style)
-		dis := p.Disabled()
-		still := dis || reduced.Peek() || winHidden.Peek() || !winActive.Peek()
-		f.syncState(p.Now(), readers.PeekBool(busy), still)
-		f.paint(p, r, dis, pace.Peek().Cap(24))
-	})
-}
-
-func bindPixelSleep(
-	c *ui.Context,
-	f *pixelField,
-	alive *bool,
-	inView, winHidden, winActive ui.Reader[bool],
-	repaint func(),
-) {
-	f.scheduleSleep = func(delay time.Duration) {
-		f.cancelSleepTimer()
-		if !*alive || delay <= 0 {
-			return
-		}
-		f.sleepAt = c.Now().Add(delay)
-		f.cancelSleep = c.After(delay, func() {
-			f.cancelSleep = nil
-			f.sleepAt = time.Time{}
-			if !*alive || f.still || !f.busy || !inView.Peek() || winHidden.Peek() || !winActive.Peek() {
+		onDis = func(d bool) { leafDis = d }
+	}
+	m := mountPixelField(target, canvas, attachedChild, effDis, onDis, buttonface.Style{}, busy, reduced, true, Ripple, false)
+	if m != nil && m.hoverProbe.Valid() {
+		ui.OnCleanup(func() {
+			if m.hoverProbe.Valid() {
+				m.hoverProbe.Remove()
+			}
+		})
+		// Attachment mode: observe pointer presses passively without
+		// setting flagClickable on target so clickable parent rows still
+		// receive their native OnClick.
+		mount.ObserveInput(m.hoverProbe, func(ev ui.InputEvent) {
+			if !m.alive || m.f == nil || m.isStillNow() || readers.PeekBool(m.busy) {
 				return
 			}
-			repaint()
+			if ev.Kind == ui.InputPointerDown && ev.Button == 0 {
+				m.f.px, m.f.py = ev.X, ev.Y
+				m.f.addRipple(m.c.Now(), ev.X, ev.Y, 1)
+				m.repaint()
+			}
+		})
+	}
+}
+
+type pixelWatchEnv struct {
+	tokStamp uint64
+	busy     bool
+	still    bool
+	canAnim  bool
+}
+
+type pixelMount struct {
+	c             *ui.Context
+	paintTarget   ui.Element
+	hoverProbe    ui.Element
+	attachedChild bool
+	inView        ui.Reader[bool]
+	winHidden     ui.Reader[bool]
+	winActive     ui.Reader[bool]
+	effDis        ui.Reader[bool]
+	onDis         func(bool)
+	style         buttonface.Style
+	busy          prop.Bool
+	reduced       ui.Reader[bool]
+	tokens        ui.Reader[*theme.Tokens]
+	pace          ui.Reader[motion.FramePace]
+	f             *pixelField
+	alive         bool
+	curEnv        pixelWatchEnv
+	nextEnv       pixelWatchEnv
+	hasPrev       bool
+}
+
+func (m *pixelMount) repaint() {
+	if m.alive && m.paintTarget.Valid() {
+		m.paintTarget.Repaint()
+	}
+}
+
+func (m *pixelMount) isStillNow() bool {
+	dis := m.effDis != nil && m.effDis.Peek()
+	return m.reduced.Peek() || dis || m.winHidden.Peek() || !m.winActive.Peek()
+}
+
+func mountPixelField(
+	b, paintTarget ui.Element,
+	attachedChild bool,
+	effDis ui.Reader[bool],
+	onDis func(bool),
+	style buttonface.Style,
+	busy prop.Bool,
+	reduced ui.Reader[bool],
+	summary bool,
+	motionKind Motion,
+	activeInput bool,
+) *pixelMount {
+	if !b.Valid() || !paintTarget.Valid() {
+		return nil
+	}
+	c := ui.Current()
+	m := &pixelMount{
+		c:             c,
+		paintTarget:   paintTarget,
+		attachedChild: attachedChild,
+		inView:        b.InView(ui.InViewOptions{}),
+		winHidden:     c.WindowHidden(),
+		winActive:     c.WindowActive(),
+		effDis:        effDis,
+		onDis:         onDis,
+		style:         style,
+		busy:          busy,
+		reduced:       reduced,
+		tokens:        theme.TokensOf(),
+		pace:          motion.PaceOf(motion.CadenceAmbient),
+		f:             &pixelField{summary: summary, motion: motionKind},
+		alive:         true,
+	}
+	m.f.scheduleSleep = func(delay time.Duration) {
+		if m.f == nil {
+			return
+		}
+		m.f.cancelSleepTimer()
+		if !m.alive || delay <= 0 {
+			return
+		}
+		m.f.sleepAt = m.c.Now().Add(delay)
+		m.f.cancelSleep = m.c.After(delay, func() {
+			if m.f == nil {
+				return
+			}
+			m.f.cancelSleep = nil
+			m.f.sleepAt = time.Time{}
+			if !m.alive || m.f.still || !m.f.busy || !m.inView.Peek() || m.isStillNow() {
+				return
+			}
+			m.repaint()
 		})
 	}
 	ui.OnCleanup(func() {
-		f.cancelSleepTimer()
+		m.alive = false
+		if m.f != nil {
+			m.f.cancelSleepTimer()
+			m.f = nil
+		}
+		m.busy = nil
+		m.onDis = nil
+		if !m.attachedChild && m.paintTarget.Valid() {
+			m.paintTarget.Repaint()
+		}
 	})
-}
+	paintutil.RepaintOnWindowState(paintTarget)
 
-func attachPixelFieldInput(
-	c *ui.Context,
-	b ui.Element,
-	f *pixelField,
-	alive *bool,
-	attachedChild, activeInput bool,
-	busy prop.Bool,
-	isStillNow func() bool,
-	repaint func(),
-) {
 	if attachedChild {
-		hoverProbe := paintutil.HoverLayer(b, 0, func(over bool) {
-			if isStillNow() || readers.PeekBool(busy) {
-				f.hovering = false
+		m.hoverProbe = paintutil.HoverLayer(b, 0, func(over bool) {
+			if !m.alive || m.f == nil {
 				return
 			}
-			wasOver := f.hovering
-			f.hovering = over
-			if over && !wasOver {
-				f.addRipple(c.Now(), f.px, f.py, .55)
-				repaint()
+			m.f.pointerOver = over
+			if !over || m.isStillNow() || readers.PeekBool(m.busy) {
+				m.f.hovering = false
+				return
+			}
+			wasOver := m.f.hovering
+			m.f.hovering = true
+			if !wasOver {
+				m.f.addRipple(m.c.Now(), m.f.px, m.f.py, .55)
+				m.repaint()
 			}
 		}, func(x, y float32) {
-			f.px, f.py = x, y
-			if !isStillNow() && !readers.PeekBool(busy) && f.hovering {
-				repaint()
+			if !m.alive || m.f == nil {
+				return
+			}
+			m.f.px, m.f.py = x, y
+			if !m.isStillNow() && !readers.PeekBool(m.busy) {
+				if m.f.pointerOver && !m.f.hovering {
+					m.f.hovering = true
+				}
+				if m.f.hovering {
+					m.repaint()
+				}
 			}
 		})
-		if !activeInput && hoverProbe.Valid() {
-			// Attachment mode: observe pointer presses passively without
-			// setting flagClickable on target so clickable parent rows still
-			// receive their native OnClick.
-			mount.ObserveInput(hoverProbe, func(ev ui.InputEvent) {
-				if !*alive || isStillNow() || readers.PeekBool(busy) {
-					return
+	}
+	if activeInput {
+		b.OnPointer(func(ev ui.PointerEvent) {
+			if !m.alive || m.f == nil {
+				return
+			}
+			if m.isStillNow() || readers.PeekBool(m.busy) {
+				m.f.pointerPressed = false
+				return
+			}
+			switch ev.Kind {
+			case ui.PointerPress:
+				if ev.Button == 0 {
+					m.f.px, m.f.py = ev.X, ev.Y
+					if !m.f.pointerPressed {
+						m.f.addRipple(m.c.Now(), ev.X, ev.Y, 1)
+						m.repaint()
+					}
+					m.f.pointerPressed = true
 				}
-				if ev.Kind == ui.InputPointerDown && ev.Button == 0 {
-					f.px, f.py = ev.X, ev.Y
-					f.addRipple(c.Now(), ev.X, ev.Y, 1)
-					repaint()
+			case ui.PointerRelease, ui.PointerCancel:
+				if ev.Kind == ui.PointerCancel || ev.Button == 0 {
+					m.f.pointerPressed = false
 				}
-			})
-		}
+			}
+		})
+		b.OnKey(func(ev ui.KeyEvent) bool {
+			if m.alive && m.f != nil && !ev.Repeat && ev.Mods == 0 && (ev.Key == ui.KeyEnter || ev.Key == ui.KeySpace) {
+				if !m.isStillNow() && !readers.PeekBool(m.busy) && !m.f.pointerPressed {
+					m.f.addRipple(m.c.Now(), m.f.w/2, m.f.h/2, 1)
+					m.repaint()
+				}
+			}
+			return false
+		})
 	}
 
-	if !activeInput {
-		return
-	}
-	b.OnPointer(func(ev ui.PointerEvent) {
-		if isStillNow() || readers.PeekBool(busy) {
-			f.pointerPressed = false
+	readers.Watch(func() bool {
+		wh := m.winHidden.Get()
+		wa := m.winActive.Get()
+		iv := m.inView.Get()
+		dis := m.effDis != nil && m.effDis.Get()
+		canAnim := iv && wa && !wh && !dis
+		m.nextEnv = pixelWatchEnv{
+			tokStamp: paintutil.TokenStamp(m.tokens.Get()),
+			busy:     prop.ReadBool(m.busy),
+			still:    m.reduced.Get() || dis || wh || !wa,
+			canAnim:  canAnim,
+		}
+		return m.hasPrev && m.nextEnv == m.curEnv
+	}, func() {
+		next := m.nextEnv
+		m.curEnv = next
+		if !m.alive || m.f == nil {
 			return
 		}
-		switch ev.Kind {
-		case ui.PointerPress:
-			if ev.Button == 0 {
-				f.px, f.py = ev.X, ev.Y
-				if !f.pointerPressed {
-					f.addRipple(c.Now(), ev.X, ev.Y, 1)
-					repaint()
-				}
-				f.pointerPressed = true
-			}
-		case ui.PointerRelease, ui.PointerCancel:
-			if ev.Kind == ui.PointerCancel || ev.Button == 0 {
-				f.pointerPressed = false
-			}
+		m.f.syncState(m.c.Now(), next.busy, next.still)
+		if !next.canAnim || !next.busy || next.still {
+			m.f.cancelSleepTimer()
 		}
+		if m.hasPrev && next.canAnim {
+			m.repaint()
+		}
+		m.hasPrev = true
 	})
 
-	b.OnKey(func(ev ui.KeyEvent) bool {
-		if !ev.Repeat && ev.Mods == 0 && (ev.Key == ui.KeyEnter || ev.Key == ui.KeySpace) {
-			if !isStillNow() && !readers.PeekBool(busy) && !f.pointerPressed {
-				f.addRipple(c.Now(), f.w/2, f.h/2, 1)
-				repaint()
-			}
+	paintTarget.Draw(func(p *ui.Painter, r ui.Rect) {
+		if !m.alive || m.f == nil {
+			return
 		}
-		return false
+		if !paintutil.VisibleOverlap(r, p.Visible()) {
+			m.f.cancelSleepTimer()
+			return
+		}
+		tok := paintutil.PaintTokens(m.tokens.Peek(), p.Theme())
+		baseCol, litCol := pixelFieldInk(tok, m.style)
+		m.f.base = paintutil.Color(p.Theme(), baseCol)
+		m.f.lit = paintutil.Color(p.Theme(), litCol)
+		m.f.radius = buttonface.Radius(tok, m.style)
+		dis := p.Disabled()
+		if m.onDis != nil {
+			m.onDis(dis)
+		}
+		still := dis || m.reduced.Peek() || m.winHidden.Peek() || !m.winActive.Peek()
+		m.f.syncState(p.Now(), readers.PeekBool(m.busy), still)
+		m.f.paint(p, r, dis, m.pace.Peek().Cap(24))
 	})
+	return m
 }
 
 // pixelFieldInk keeps the rest texture an ink tint, while light neutral faces
@@ -373,28 +442,39 @@ func pixelFieldInk(tok *theme.Tokens, style buttonface.Style) (base, lit s.Color
 	}
 }
 
-func summaryGlyph(style buttonface.Style, reduced ui.Reader[bool]) {
+func summaryGlyph(style buttonface.Style, reduced ui.Reader[bool], busy prop.Bool) {
 	c := ui.Current()
 	tokens := theme.TokensOf()
 	pace := motion.PaceOf(motion.CadenceAmbient)
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
-	size := style.Size.IconSize()
 
-	glyph := ui.Box().Style(s.Width(size), s.Height(size), s.NoShrink(true)).AccessHidden(true)
+	glyph := ui.Box().Style(paintutil.CanvasStyle).PassThrough(true).IgnoreInput(true).AccessHidden(true)
 	paintutil.RepaintOnWindowState(glyph)
-	type summaryGlyphEnv struct {
-		tokStamp uint64
-		reduced  bool
-	}
-	paintutil.RepaintOn(func() any {
-		return summaryGlyphEnv{
-			tokStamp: paintutil.TokenStamp(tokens.Get()),
-			reduced:  reduced.Get(),
+	var curStamp, nextStamp uint64
+	ready := false
+	readers.Watch(func() bool {
+		flags := uint64(0)
+		if reduced.Get() {
+			flags |= 1
 		}
-	}, glyph)
+		if prop.ReadBool(busy) {
+			flags |= 2
+		}
+		nextStamp = paintutil.TokenStamp(tokens.Get())*4 + flags
+		return ready && nextStamp == curStamp
+	}, func() {
+		curStamp = nextStamp
+		if !ready {
+			ready = true
+			return
+		}
+		if glyph.Valid() {
+			glyph.Repaint()
+		}
+	})
 	glyph.Draw(func(p *ui.Painter, r ui.Rect) {
-		if !paintutil.VisibleOverlap(r, p.Visible()) {
+		if !readers.PeekBool(busy) || !paintutil.VisibleOverlap(r, p.Visible()) {
 			return
 		}
 		tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())

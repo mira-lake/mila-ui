@@ -2,6 +2,7 @@ package choiceface
 
 import (
 	"bytes"
+	"fmt"
 	"image/color"
 	"math"
 	"runtime"
@@ -1177,5 +1178,411 @@ func TestSwitchTrackPaintStateSeparatesTravelAndColorSprings(t *testing.T) {
 	tt.Advance(time.Second)
 	if state.TravelPos != 1 || state.ColorPos != 1 || state.Swell != 0 {
 		t.Fatalf("settled PaintState = %+v, want TravelPos=1 ColorPos=1 Swell=0", state)
+	}
+}
+
+func TestMountCardsArrowKeyAbortsWhenFocusInvalidatesTarget(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		mode string
+	}{
+		{name: "target-disabled-on-focus", mode: "disable-target"},
+		{name: "target-removed-on-focus", mode: "remove-target"},
+		{name: "group-disabled-func-on-focus", mode: "disable-group"},
+		{name: "ancestor-disabled-on-focus", mode: "disable-ancestor"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ui.TakeTurn(t)
+			selected := ui.NewSignal("a")
+			bDisabled := ui.NewSignal(false)
+			bPresent := ui.NewSignal(true)
+			groupDisabled := ui.NewSignal(false)
+			ancestorDisabled := ui.NewSignal(false)
+			chooses := 0
+			focusedB := 0
+
+			tt := ui.NewTester(func() {
+				theme.Adopt(ui.NewSignal(theme.AppearanceLight))
+				ui.Column().Disabled(ancestorDisabled).Children(func() {
+					group := ui.Column().Role(ui.RoleRadioGroup).FocusGroup(ui.Horizontal | ui.Vertical)
+					g := &CardGroup{
+						Radio:        true,
+						DisabledFunc: groupDisabled.Get,
+						Choose: func(id string, el ui.Element) {
+							chooses++
+							selected.Set(id)
+							el.SetChanged()
+						},
+					}
+					MountCards(group, g, readers.List[CardOption]{
+						Live: func() []CardOption {
+							opts := []CardOption{{ID: "a", Label: "Alpha"}}
+							if bPresent.Get() {
+								opts = append(opts, CardOption{ID: "b", Label: "Beta", Disabled: bDisabled.Get()})
+							}
+							return opts
+						},
+					}, func(o CardOption) CardOption { return o }, func(item *Card) {
+						id := item.ID
+						el := item.Input(func(blocked ui.Reader[bool]) ui.Element {
+							btn := ui.RadioBase(selected, id)
+							btn.OnClick(func() {
+								if blocked.Peek() || selected.Peek() == id {
+									return
+								}
+								selected.Set(id)
+								btn.SetChanged()
+							})
+							return btn
+						})
+						item.Configure(el, func() float32 {
+							if selected.Get() == id {
+								return 1
+							}
+							return 0
+						})
+						if id == "b" {
+							el.OnFocus(func(focused bool) {
+								if !focused {
+									return
+								}
+								focusedB++
+								switch tc.mode {
+								case "disable-target":
+									bDisabled.Set(true)
+								case "remove-target":
+									bPresent.Set(false)
+								case "disable-group":
+									groupDisabled.Set(true)
+								case "disable-ancestor":
+									ancestorDisabled.Set(true)
+								}
+							})
+						}
+					})
+				})
+			}, 260, 140)
+			t.Cleanup(func() {
+				internaltest.AssertClean(t, tt)
+				tt.Close()
+			})
+
+			if err := tt.Focus("Alpha"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Key(0, ui.KeyDown)
+			if focusedB != 1 {
+				t.Fatalf("%s: target OnFocus count = %d, want 1", tc.mode, focusedB)
+			}
+			if selected.Peek() != "a" || chooses != 0 {
+				t.Fatalf("%s: selection=%q chooses=%d, want %q and 0", tc.mode, selected.Peek(), chooses, "a")
+			}
+		})
+	}
+}
+
+func TestResolveSwitchColorsTranslucentHostAndTrack(t *testing.T) {
+	tok := *theme.Resolve(theme.AppearanceLight, false)
+	tok.Surface.Canvas = s.RGB(255, 255, 255)
+	tok.Surface.Inset = theme.SRGBA8(0, 0, 0, 64)
+	tok.Border.Control = s.RGB(180, 180, 180)
+	tok.Text.Primary = s.RGB(0, 0, 0)
+
+	host := theme.SRGBA8(0, 0, 0, 64)
+	opaqueHost := theme.Composite(host, tok.Surface.Canvas)
+	wantBackdrop := theme.Composite(tok.Surface.Inset, opaqueHost)
+
+	cols := ResolveSwitchColors(&tok, 0, false, SwitchColorOptions{Host: host})
+	if cols.ThumbContentInk != wantBackdrop {
+		t.Fatalf("translucent host ThumbContentInk = %v, want composited backdrop %v", cols.ThumbContentInk, wantBackdrop)
+	}
+	if cr := theme.ContrastRatio(cols.Thumb, wantBackdrop); cr < theme.ContrastNonText {
+		t.Fatalf("translucent host thumb %v vs real backdrop %v contrast = %.2f, want >= %.2f",
+			cols.Thumb, wantBackdrop, cr, theme.ContrastNonText)
+	}
+
+	// Control: opaque host equals direct composite.
+	opaqueOnly := s.RGB(40, 44, 52)
+	colsOpaque := ResolveSwitchColors(&tok, 0, false, SwitchColorOptions{Host: opaqueOnly})
+	wantOpaqueBackdrop := theme.Composite(tok.Surface.Inset, opaqueOnly)
+	if colsOpaque.ThumbContentInk != wantOpaqueBackdrop {
+		t.Fatalf("opaque host ThumbContentInk = %v, want %v", colsOpaque.ThumbContentInk, wantOpaqueBackdrop)
+	}
+}
+
+func TestCellPulseBlockedPlayAndViewportLifecycle(t *testing.T) {
+	t.Run("inactive-window-does-not-retain-target", func(t *testing.T) {
+		ui.TakeTurn(t)
+		var pulse *CellPulse
+		var cell ui.Element
+
+		tt := ui.NewTester(func() {
+			grid := ui.Column().Style(s.Width(100), s.Height(100))
+			pulse = NewCellPulse(grid)
+			grid.Children(func() {
+				cell = ui.Box().Style(s.Width(40), s.Height(40))
+			})
+		}, 120, 120)
+		t.Cleanup(func() {
+			internaltest.AssertClean(t, tt)
+			tt.Close()
+		})
+
+		tt.SetWindowActive(false)
+		tt.Frame()
+		pulse.Play(cell)
+		tt.Advance(time.Second)
+
+		if pulse.target.Peek().Valid() {
+			t.Fatal("blocked Play left target valid while window was inactive")
+		}
+		if got := pulse.Peek(cell); got != 0 {
+			t.Fatalf("blocked Play amount = %v, want 0", got)
+		}
+	})
+
+	t.Run("persistent-grid-and-scroll-out-stop", func(t *testing.T) {
+		ui.TakeTurn(t)
+		var pulse *CellPulse
+		scroll := ui.NewScrollState()
+		var cells []ui.Element
+
+		tt := ui.NewTester(func() {
+			sv := ui.ScrollView().TrackScroll(scroll).Style(s.Width(100), s.Height(60))
+			pulse = NewCellPulse(sv)
+			sv.Children(func() {
+				ui.Column().Children(func() {
+					for range 20 {
+						cells = append(cells, ui.Box().Style(s.Width(80), s.Height(30)))
+					}
+				})
+			})
+		}, 120, 80)
+		t.Cleanup(func() {
+			internaltest.AssertClean(t, tt)
+			tt.Close()
+		})
+
+		pulse.Play(cells[0])
+		tt.Frame()
+		tt.Advance(30 * time.Millisecond)
+		if pulse.Peek(cells[0]) <= 0 {
+			t.Fatal("visible cell pulse did not start")
+		}
+
+		// Scroll cell 0 out of the grid viewport mid-pulse.
+		scroll.ScrollTo(0, 400)
+		tt.Frame()
+		tt.Advance(40 * time.Millisecond)
+		if pulse.target.Peek().Valid() || pulse.Peek(cells[0]) != 0 {
+			t.Fatalf("scrolled-out cell did not stop pulse: targetValid=%v amount=%v",
+				pulse.target.Peek().Valid(), pulse.Peek(cells[0]))
+		}
+	})
+
+	t.Run("recycled-cell-stops-pulse", func(t *testing.T) {
+		ui.TakeTurn(t)
+		show := ui.NewSignal(true)
+		var pulse *CellPulse
+		var cell ui.Element
+
+		tt := ui.NewTester(func() {
+			grid := ui.Column().Style(s.Width(100), s.Height(100))
+			pulse = NewCellPulse(grid)
+			grid.Children(func() {
+				ui.Show(show, func() {
+					cell = ui.Box().Style(s.Width(40), s.Height(40))
+				})
+			})
+		}, 120, 120)
+		t.Cleanup(func() {
+			internaltest.AssertClean(t, tt)
+			tt.Close()
+		})
+
+		pulse.Play(cell)
+		tt.Frame()
+		tt.Advance(30 * time.Millisecond)
+		if pulse.Peek(cell) <= 0 {
+			t.Fatal("mounted cell pulse did not start")
+		}
+		show.Set(false)
+		tt.Frame()
+		tt.Advance(40 * time.Millisecond)
+		if pulse.target.Peek().Valid() || tt.Animating() || tt.FrameRequested() {
+			t.Fatalf("unmounted cell left pulse active: targetValid=%v anim=%v req=%v",
+				pulse.target.Peek().Valid(), tt.Animating(), tt.FrameRequested())
+		}
+	})
+
+	t.Run("inactive-before-first-frame-clears-target", func(t *testing.T) {
+		ui.TakeTurn(t)
+		var pulse *CellPulse
+		var cell ui.Element
+
+		tt := ui.NewTester(func() {
+			grid := ui.Column().Style(s.Width(100), s.Height(100))
+			pulse = NewCellPulse(grid)
+			grid.Children(func() {
+				cell = ui.Box().Style(s.Width(40), s.Height(40))
+			})
+		}, 120, 120)
+		t.Cleanup(func() {
+			internaltest.AssertClean(t, tt)
+			tt.Close()
+		})
+
+		pulse.Play(cell)
+		// Deactivate window before the spring advances off its initial x=1 jump.
+		tt.SetWindowActive(false)
+		tt.Frame()
+		tt.Advance(200 * time.Millisecond)
+		if pulse.target.Peek().Valid() {
+			t.Fatal("window deactivation before first spring tick left target retained")
+		}
+	})
+
+	t.Run("nested-scroll-under-panel-header-stops-clipped-cell", func(t *testing.T) {
+		ui.TakeTurn(t)
+		var pulse *CellPulse
+		scroll := ui.NewScrollState()
+		var cells []ui.Element
+
+		tt := ui.NewTester(func() {
+			// Outer panel hosts both a fixed header and a nested scroll view,
+			// matching a popup grid whose root is larger than its scroll viewport.
+			panel := ui.Column().Style(s.Width(120), s.Height(120))
+			pulse = NewCellPulse(panel)
+			panel.Children(func() {
+				ui.Box().Style(s.Width(120), s.Height(40), s.NoShrink(true))
+				ui.ScrollView().TrackScroll(scroll).Style(s.Width(120), s.Height(80)).Children(func() {
+					ui.Column().Children(func() {
+						for range 12 {
+							cells = append(cells, ui.Box().Style(s.Width(100), s.Height(30), s.NoShrink(true)))
+						}
+					})
+				})
+			})
+		}, 140, 140)
+		t.Cleanup(func() {
+			internaltest.AssertClean(t, tt)
+			tt.Close()
+		})
+
+		pulse.Play(cells[0])
+		tt.Frame()
+		tt.Advance(30 * time.Millisecond)
+		if pulse.Peek(cells[0]) <= 0 {
+			t.Fatal("visible nested cell pulse did not start")
+		}
+		// Scroll cell 0 up by 35px: now behind the 40px panel header (still inside
+		// panel.Bounds(), but completely clipped out of the nested ScrollView).
+		scroll.ScrollTo(0, 35)
+		tt.Frame()
+		tt.Advance(40 * time.Millisecond)
+		if pulse.target.Peek().Valid() || pulse.Peek(cells[0]) != 0 {
+			t.Fatalf("cell clipped under panel header kept pulsing: targetValid=%v amount=%v",
+				pulse.target.Peek().Valid(), pulse.Peek(cells[0]))
+		}
+	})
+}
+
+func TestMountCardsStaticDedupesAndNavigates(t *testing.T) {
+	ui.TakeTurn(t)
+	selected := ui.NewSignal("a")
+	var mountedOrder []string
+
+	tt := ui.NewTester(func() {
+		theme.Adopt(ui.NewSignal(theme.AppearanceLight))
+		group := ui.Column().Role(ui.RoleRadioGroup).FocusGroup(ui.Horizontal | ui.Vertical)
+		g := &CardGroup{
+			Radio: true,
+			Choose: func(id string, el ui.Element) {
+				selected.Set(id)
+				el.SetChanged()
+			},
+		}
+		MountCards(group, g, readers.List[CardOption]{
+			Static: []CardOption{
+				{ID: "a", Label: "First"},
+				{ID: "b", Label: "Second"},
+				{ID: "a", Label: "Duplicate"},
+				{ID: "c", Label: "Third"},
+			},
+		}, func(o CardOption) CardOption { return o }, func(item *Card) {
+			mountedOrder = append(mountedOrder, item.ID)
+			el := ui.RadioBase(selected, item.ID)
+			item.Configure(el, func() float32 { return 0 })
+		})
+	}, 260, 160)
+	t.Cleanup(func() {
+		internaltest.AssertClean(t, tt)
+		tt.Close()
+	})
+
+	if len(mountedOrder) != 3 || mountedOrder[0] != "a" || mountedOrder[1] != "b" || mountedOrder[2] != "c" {
+		t.Fatalf("mounted order = %v, want [a b c]", mountedOrder)
+	}
+	if err := tt.Focus("First"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyEnd)
+	if selected.Peek() != "c" {
+		t.Fatalf("KeyEnd selected %q, want %q", selected.Peek(), "c")
+	}
+	tt.Key(0, ui.KeyHome)
+	if selected.Peek() != "a" {
+		t.Fatalf("KeyHome selected %q, want %q", selected.Peek(), "a")
+	}
+	tt.Key(0, ui.KeyDown)
+	if selected.Peek() != "b" {
+		t.Fatalf("KeyDown selected %q, want %q", selected.Peek(), "b")
+	}
+}
+
+func BenchmarkMountCardsStatic(b *testing.B) {
+	opts := make([]CardOption, 32)
+	for i := range opts {
+		opts[i] = CardOption{ID: fmt.Sprintf("opt-%d", i), Label: fmt.Sprintf("Option %d", i)}
+	}
+	b.ReportAllocs()
+	for range b.N {
+		tt := ui.NewTester(func() {
+			theme.Adopt(ui.NewSignal(theme.AppearanceLight))
+			group := ui.Column()
+			MountCards(group, &CardGroup{Radio: true}, readers.List[CardOption]{Static: opts},
+				func(o CardOption) CardOption { return o },
+				func(item *Card) { ui.ButtonBase() })
+		}, 200, 120)
+		tt.Close()
+	}
+}
+
+func BenchmarkCellPulsePersistentGrid(b *testing.B) {
+	const count = 80
+	var pulse *CellPulse
+	var cells [count]ui.Element
+	offset := ui.NewSignal(float32(0))
+
+	tt := ui.NewTester(func() {
+		grid := ui.Column().Style(s.Width(200), s.Height(200), s.MarginTop(offset.Get))
+		pulse = NewCellPulse(grid)
+		grid.Children(func() {
+			for i := range count {
+				cells[i] = ui.Box().Style(s.Width(20), s.Height(2))
+			}
+		})
+	}, 240, 240)
+	b.Cleanup(tt.Close)
+
+	for i := range count {
+		pulse.Play(cells[i])
+	}
+	tt.Advance(time.Second)
+
+	b.ResetTimer()
+	for i := range b.N {
+		offset.Set(float32(i % 2))
+		tt.Frame()
 	}
 }

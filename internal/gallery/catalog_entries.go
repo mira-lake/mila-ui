@@ -2,7 +2,7 @@ package gallery
 
 // catalogEntries is the sole registration source. IDs and legacy indices are explicit;
 // physical row order never determines navigation, documentation, measure or rendering.
-var catalogEntries = organizeCatalog([]CatalogEntry{
+var catalogEntries = organizeCatalog([]*CatalogEntry{
 	catalogIdentity("EnvEditor-01", "Environment Editor", envEditorCatalogEntry()),
 	catalogIdentity("TaskCard-01", "Sent Task Card", taskcardCatalogEntry(0)),
 	catalogIdentity("TaskCard-02", "Received Task Card", taskcardCatalogEntry(1)),

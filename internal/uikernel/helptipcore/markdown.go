@@ -189,6 +189,7 @@ func ParseInline(s string) []InlineRun {
 
 	n := len(s)
 	plainStart := 0
+	nextTick := -2
 	flushPlain := func(end int) {
 		if end > plainStart {
 			pushText(s[plainStart:end])
@@ -218,11 +219,13 @@ func ParseInline(s string) []InlineRun {
 			}
 			runLen := j - i
 			if runLen == 1 {
-				end := findSingleClosingBacktick(s, j)
-				if end > j {
+				if nextTick != -1 && nextTick < j {
+					nextTick = findSingleClosingBacktick(s, j)
+				}
+				if nextTick > j {
 					flushPlain(i)
-					toks = append(toks, inlineTok{kind: tokCode, text: s[j:end]})
-					i = end + 1
+					toks = append(toks, inlineTok{kind: tokCode, text: s[j:nextTick]})
+					i = nextTick + 1
 					plainStart = i
 					continue
 				}

@@ -222,3 +222,43 @@ func TestByteMemoAndLayoutWatchRefreshAllocFree(t *testing.T) {
 		t.Fatalf("layout changed from %+v to %+v at step %d", prev, got, step)
 	}
 }
+
+func TestWatchFuncComparesOnlyCommittedValues(t *testing.T) {
+	ui.TakeTurn(t)
+	src := ui.NewSignal(1)
+	var attempts, comparisons int
+	tt := ui.NewTester(func() {
+		ui.Errored(func(error, func()) {}, func() {
+			WatchFunc(func() *int {
+				v := src.Get() / 2
+				return &v
+			}, func(next, prev *int) {
+				attempts++
+				if prev != nil {
+					t.Errorf("initial apply got previous %v", *prev)
+				}
+				if attempts == 1 {
+					panic("retry")
+				}
+			}, func(a, b *int) bool {
+				comparisons++
+				if a == nil {
+					t.Error("compared before first successful apply")
+					return false
+				}
+				return *a == *b
+			})
+		})
+	}, 80, 80)
+	defer tt.Close()
+	src.Set(2)
+	tt.Frame()
+	if attempts != 2 || comparisons != 0 {
+		t.Fatalf("after retry: attempts=%d comparisons=%d", attempts, comparisons)
+	}
+	src.Set(3)
+	tt.Frame()
+	if attempts != 2 || comparisons != 1 {
+		t.Fatalf("after equal publication: attempts=%d comparisons=%d", attempts, comparisons)
+	}
+}

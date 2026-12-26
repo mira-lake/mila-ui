@@ -1,11 +1,8 @@
 package actioncluster
 
 import (
-	"math"
-
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
-	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 )
@@ -34,16 +31,7 @@ func mountCluster(open *ui.Signal[bool], items func() []Item, o Options) ui.Elem
 		return ui.Element{}
 	}
 	c := ui.Current()
-	ctrl := &clusterControl{
-		alive:         true,
-		open:          open,
-		anchor:        newClusterAnchor(c.WindowHidden()),
-		hoverOpen:     o.HoverOpen,
-		openedByHover: ui.NewSignal(false),
-		onSelect:      o.OnSelect,
-		items:         newClusterItems(items),
-		buttons:       make(map[string]ui.Element),
-	}
+	capLimit := viewportItemCap(c.Size(), o.Size)
 	transition := &clusterTransition{
 		active:      ui.NewSignal(false),
 		animating:   ui.NewSignal(false),
@@ -51,16 +39,28 @@ func mountCluster(open *ui.Signal[bool], items func() []Item, o Options) ui.Elem
 		interactive: motion.PaceOf(motion.CadenceInteractive),
 		ambient:     motion.PaceOf(motion.CadenceAmbient),
 	}
+	ctrl := &clusterControl{
+		alive:            true,
+		open:             open,
+		anchor:           newClusterAnchor(),
+		hoverOpen:        o.HoverOpen,
+		openedByHover:    ui.NewSignal(false),
+		suppressCloseTip: ui.NewSignal(false),
+		onSelect:         o.OnSelect,
+		items:            newClusterItems(open, transition.active, items, capLimit),
+		buttons:          make(map[string]ui.Element),
+	}
 
 	look := ctrl.mountTrigger(c, o, transition.active)
 	layout := newClusterLayout(ctrl, o)
+	ctrl.layout = layout
 	ctrl.watchLifecycle(transition, layout)
 	ui.Show(transition.active, func() {
 		mountClusterOverlay(ctrl, transition, look, layout)
 	})
 	ui.OnCleanup(func() {
 		ctrl.alive = false
-		ctrl.st.resetHover()
+		ctrl.resetHover()
 		if open.Peek() {
 			open.Set(false)
 		}
@@ -69,9 +69,11 @@ func mountCluster(open *ui.Signal[bool], items func() []Item, o Options) ui.Elem
 }
 
 type preparedItems struct {
-	items []resolvedItem
-	ids   []string
-	index map[string]int
+	items        []resolvedItem
+	ids          []string
+	index        map[string]int
+	sourceRev    uint64
+	hasShortcuts bool
 }
 
 func (p *preparedItems) lookup(key string) (int, resolvedItem, bool) {
@@ -81,16 +83,55 @@ func (p *preparedItems) lookup(key string) (int, resolvedItem, bool) {
 	return -1, resolvedItem{key: key}, false
 }
 
-// Snapshot identity also covers callbacks that change under a stable key.
-func newClusterItems(source func() []Item) *ui.Memo[*preparedItems] {
-	return ui.NewMemoFunc(func() *preparedItems {
-		items, ids, index := prepareItems(source())
-		return &preparedItems{items: items, ids: ids, index: index}
-	}, nil)
+type rawItemsSnap struct {
+	items []Item
+	rev   uint64
 }
 
-func eachClusterItem(list *ui.Memo[*preparedItems], row func(string)) {
-	ui.For[string, string](func() []string { return list.Get().ids }, func(key string) string { return key }, row)
+// Snapshot identity also covers callbacks that change under a stable key.
+// Separates source revisions from viewport capacity changes and detaches from
+// source while the cluster is closed and settled.
+func newClusterItems(open, active *ui.Signal[bool], source func() []Item, capLimit *ui.Memo[int]) *ui.Memo[*preparedItems] {
+	var nextRev uint64
+	rawMemo := ui.NewMemoFunc(func() rawItemsSnap {
+		if !open.Get() && !active.Get() {
+			return rawItemsSnap{}
+		}
+		nextRev++
+		return rawItemsSnap{items: source(), rev: nextRev}
+	}, func(a, b rawItemsSnap) bool {
+		return a.rev == 0 && b.rev == 0
+	})
+
+	var lastPrepared *preparedItems
+	var lastRev uint64
+	var lastUsedLen int
+	return ui.NewMemoFunc(func() *preparedItems {
+		if !open.Get() && !active.Get() {
+			lastPrepared, lastRev, lastUsedLen = nil, 0, 0
+			return &emptyPreparedItems
+		}
+		snap := rawMemo.Get()
+		raw := snap.items
+		if limit := capLimit.Get(); limit > 0 && len(raw) > limit {
+			raw = raw[:limit]
+		}
+		if lastPrepared != nil && lastRev == snap.rev && lastUsedLen == len(raw) {
+			return lastPrepared
+		}
+		p := prepareItems(raw)
+		if p == &emptyPreparedItems {
+			p = &preparedItems{sourceRev: snap.rev}
+		} else {
+			p.sourceRev = snap.rev
+		}
+		lastPrepared, lastRev, lastUsedLen = p, snap.rev, len(raw)
+		return p
+	}, func(a, b *preparedItems) bool { return a == b })
+}
+
+func forKeys(list *ui.Memo[[]string], row func(string)) {
+	ui.For[string, string](list.Get, func(key string) string { return key }, row)
 }
 
 type clusterLifecycleSnap struct {
@@ -98,10 +139,7 @@ type clusterLifecycleSnap struct {
 	items      *preparedItems
 	placed     int
 	reduced    bool
-	winHidden  bool
-	winActive  bool
-	disabled   bool
-	inView     bool
+	avail      overlay.Availability
 	bounds     ui.Rect
 	hoverInput bool
 }
@@ -117,8 +155,6 @@ type clusterTransition struct {
 func (ctrl *clusterControl) watchLifecycle(tr *clusterTransition, layout *clusterLayout) {
 	c := ui.Current()
 	a := &ctrl.anchor
-	winHidden, winActive := c.WindowHidden(), c.WindowActive()
-	hostInView := a.host.InView(ui.InViewOptions{})
 	triggerSize := a.trigger.Size()
 	winSize := c.Size()
 
@@ -144,11 +180,12 @@ func (ctrl *clusterControl) watchLifecycle(tr *clusterTransition, layout *cluste
 	ui.Show(ctrl.open, func() {
 		liveUnavailable := readers.Pair[bool]{
 			Read: func() bool {
-				_ = a.disabled.Get()
-				return a.hidden.Get() || paintutil.DisabledNow(a.trigger, a.disProbe)
+				av := a.avail.Get()
+				return av.Hidden || a.disabledFrom(av)
 			},
 			Sample: func() bool {
-				return a.hidden.Peek() || paintutil.DisabledNow(a.trigger, a.disProbe)
+				av := a.avail.Peek()
+				return av.Hidden || a.disabledFrom(av)
 			},
 		}
 		a.guard = overlay.WatchAnchorWith(a.trigger, overlay.WatchAnchorOptions{
@@ -169,12 +206,12 @@ func (ctrl *clusterControl) watchLifecycle(tr *clusterTransition, layout *cluste
 	})
 
 	readers.WatchAny(func() any {
-		_ = a.disabled.Get()
 		isOpen := ctrl.open.Get()
 		active := tr.active.Get()
-		items := ctrl.items.Get()
+		var items *preparedItems
 		placed := 0
 		if isOpen || active {
+			items = ctrl.items.Get()
 			placed = layout.snap.Get().placedCount()
 		}
 		return clusterLifecycleSnap{
@@ -182,10 +219,7 @@ func (ctrl *clusterControl) watchLifecycle(tr *clusterTransition, layout *cluste
 			items:      items,
 			placed:     placed,
 			reduced:    tr.reduced.Get(),
-			winHidden:  winHidden.Get(),
-			winActive:  winActive.Get(),
-			disabled:   paintutil.DisabledNow(a.trigger, a.disProbe),
-			inView:     hostInView.Get(),
+			avail:      a.avail.Get(),
 			bounds:     normRect(a.readBounds()),
 			hoverInput: c.Preferences().Hover(),
 		}
@@ -197,7 +231,7 @@ func (ctrl *clusterControl) watchLifecycle(tr *clusterTransition, layout *cluste
 }
 
 func normFloat32(v float32) float32 {
-	if math.IsNaN(float64(v)) || v == 0 {
+	if !isFinite32(v) || v == 0 {
 		return 0
 	}
 	return v
@@ -213,12 +247,17 @@ func normRect(r ui.Rect) ui.Rect {
 
 func (ctrl *clusterControl) syncLifecycle(c *ui.Context, next clusterLifecycleSnap, tr *clusterTransition) {
 	st := &ctrl.st
-	st.wasVisible = st.wasVisible || next.inView
-	anchorLost := st.wasVisible && !next.inView
-	unavailable := next.disabled || next.winHidden || anchorLost
+	a := &ctrl.anchor
+	avail := next.avail
+	disabledNow := a.disabledFrom(avail)
+	if avail.Disabled && !disabledNow && a.host.Valid() {
+		a.host.Repaint()
+	}
+	anchorLost := !avail.InView && !avail.BeforeLayout
+	unavailable := disabledNow || avail.Hidden || avail.IgnoreInput || anchorLost
 	isOpen := next.open
 	if unavailable {
-		ctrl.anchor.pressed.Set(false)
+		a.pressed.Set(false)
 		st.focusFirst = false
 		st.returnFocus = false
 		if isOpen {
@@ -228,31 +267,46 @@ func (ctrl *clusterControl) syncLifecycle(c *ui.Context, next clusterLifecycleSn
 	}
 	if anchorLost {
 		st.lastAnchor = ui.Rect{}
-	} else if next.bounds.W > 0 && next.bounds.H > 0 {
+	} else if validRect(next.bounds) {
 		st.lastAnchor = next.bounds
 	}
 	if !ctrl.hoverOpen || !next.hoverInput || unavailable {
 		ctrl.resetHover()
 		st.hoverSuppress = false
-	} else if !isOpen && st.openedByHover {
+	} else if !isOpen && ctrl.openedByHover.Peek() {
 		// The host can close a hover opening without going through dismiss.
 		ctrl.resetHover()
+	} else if isOpen && ctrl.openedByHover.Peek() && !avail.Inactive && !st.pointerInsideCluster() {
+		ctrl.syncHoverLeave()
 	}
-	if ctrl.anchor.trigger.Valid() {
-		ctrl.anchor.trigger.TabStop(!isOpen)
+	if a.trigger.Valid() {
+		a.trigger.TabStop(!isOpen)
+	}
+	if !isOpen && !unavailable && ctrl.inKeepOpenCallback && ctrl.focusedButton().Valid() {
+		st.returnFocus = true
 	}
 	if st.returnFocus && !isOpen {
 		st.returnFocus = false
-		if ctrl.anchor.trigger.Valid() {
-			ctrl.anchor.trigger.Focus()
+		if a.trigger.Valid() {
+			a.trigger.Focus()
 		}
 	}
 
-	instant := next.reduced || !next.winActive || unavailable
-	visibleIDs := next.items.ids[:min(next.placed, len(next.items.ids))]
-	st.syncMotion(isOpen, visibleIDs, instant, c.Now())
+	canAnimate := avail.CanAnimate() || (avail.Disabled && !disabledNow && (avail.InView || avail.BeforeLayout) && !avail.IgnoreInput && !avail.Hidden && !avail.Inactive)
+	instant := next.reduced || !canAnimate
+	var visibleIDs []string
+	if next.items != nil {
+		visibleIDs = next.items.ids[:min(next.placed, len(next.items.ids))]
+	}
+	opened := st.syncMotion(isOpen, visibleIDs, instant, c.Now())
+	if !isOpen {
+		ctrl.suppressCloseTip.Set(false)
+	} else if opened {
+		triggerFocused := ctrl.anchor.trigger.Valid() && ui.Untrack(ctrl.anchor.trigger.Focused)
+		ctrl.suppressCloseTip.Set(st.hostHovered || (!st.focusFirst && triggerFocused))
+	}
 	st.stepTo(c.Now())
-	active := st.motion.Active() && st.lastAnchor.W > 0 && st.lastAnchor.H > 0
+	active := st.motion.Active() && validRect(st.lastAnchor)
 	animating := active && st.motion.Animating()
 	tr.active.Set(active)
 	tr.animating.Set(animating)

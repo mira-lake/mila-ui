@@ -108,3 +108,17 @@ func TestTableDetailsSortsMetricsAndRetainsIndependentPanels(t *testing.T) {
 		t.Fatal("known zero cache writes lost")
 	}
 }
+
+func TestTableDetailsRowLookupAllocFree(t *testing.T) {
+	var got modelUsage
+	if n := testing.AllocsPerRun(50, func() {
+		for _, id := range modelUsageIDs {
+			got = usageByID(id)
+			if got.id != id {
+				t.Fatalf("lookup %q returned %q", id, got.id)
+			}
+		}
+	}); n != 0 {
+		t.Fatalf("row lookup allocated %v times", n)
+	}
+}

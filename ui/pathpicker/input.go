@@ -47,15 +47,22 @@ func (h *binding) mountField(frame ui.Element, controlH float32) {
 		type fieldStatus struct {
 			disabled, willCreate, notFound bool
 		}
-		status := ui.NewMemo(func() fieldStatus {
+		var status fieldStatus
+		statusVersion := readers.VersionMemo(func() bool {
 			v := h.view.Get()
-			if v.disabled || v.sess.buildText == "" {
-				return fieldStatus{disabled: v.disabled}
+			next := fieldStatus{disabled: v.disabled}
+			if !v.disabled && v.sess.buildText != "" {
+				next.willCreate = v.sess.target.WillCreate
+				next.notFound = !next.willCreate && v.pathMissing()
 			}
-			t := v.sess.target
-			return fieldStatus{willCreate: t.WillCreate, notFound: !t.WillCreate && v.pathMissing()}
+			if next == status {
+				return false
+			}
+			status = next
+			return true
 		})
-		ui.DynamicOn(status.Get, func(v fieldStatus) {
+		mount.KeyedUint64(statusVersion.Get, func(uint64) {
+			v := status
 			leadIcon := icons.FolderOpen()
 			switch {
 			case v.willCreate:
@@ -82,7 +89,8 @@ func (h *binding) mountField(frame ui.Element, controlH float32) {
 			})
 		})
 		h.mountEditor(false)
-		ui.DynamicOn(status.Get, func(v fieldStatus) {
+		mount.KeyedUint64(statusVersion.Get, func(uint64) {
+			v := status
 			if v.willCreate {
 				plusIcon := icons.Plus()
 				tag.Tag(i18n.Live(c, "pathPickerCreateConfirm"), tag.Options{

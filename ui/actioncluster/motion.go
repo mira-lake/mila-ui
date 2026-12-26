@@ -9,20 +9,17 @@ import (
 )
 
 type clusterState struct {
-	layoutSpec       clustercore.LayoutSpec
-	layout           clustercore.ResolvedLayout
-	motion           clustercore.ClusterMotion
-	lastTick         time.Time
-	lastAnchor       ui.Rect
-	wasVisible       bool
-	openGen          uint64
-	openedByHover    bool
-	focusFirst       bool
-	returnFocus      bool
-	hoverDwell       overlay.HoverDwell
-	leaveGrace       overlay.LeaveGrace
-	hoverSuppress    bool
-	suppressCloseTip bool
+	layoutSpec    clustercore.LayoutSpec
+	layout        clustercore.ResolvedLayout
+	motion        clustercore.ClusterMotion
+	lastTick      time.Time
+	lastAnchor    ui.Rect
+	openGen       uint64
+	focusFirst    bool
+	returnFocus   bool
+	hoverDwell    overlay.HoverDwell
+	leaveGrace    overlay.LeaveGrace
+	hoverSuppress bool
 
 	hostHovered     bool
 	closeBtnHovered bool
@@ -58,23 +55,24 @@ func (s *clusterState) stepTo(now time.Time) bool {
 	return s.motion.Step(dt)
 }
 
-func (s *clusterState) syncMotion(open bool, ids []string, instant bool, now time.Time) {
+func (s *clusterState) syncMotion(open bool, ids []string, instant bool, now time.Time) bool {
 	prevOpen := s.motion.Open
 	prevInit := s.motion.Initialized
 	s.motion.SyncIDs(open, ids, instant)
+	opened := false
 	if !prevInit || open != prevOpen || instant {
 		s.lastTick = now
 		if open && !prevOpen {
 			s.openGen++
-			s.suppressCloseTip = true
+			opened = true
 		}
 	}
+	return opened
 }
 
 func (s *clusterState) resetHover() {
 	s.hoverDwell.Reset()
 	s.leaveGrace.Reset()
-	s.openedByHover = false
 	s.closeBtnHovered = false
 	s.corridorHovered = false
 	clear(s.itemHovered)

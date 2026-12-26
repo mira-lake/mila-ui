@@ -10,8 +10,8 @@ Persistent text and code search workspace pairing a query input, grouped literal
 
 - Use `searchresults.Panel` for persistent find-in-files or workspace search results where users browse matches alongside a live code or document preview.
 - Use `ui/commandpalette` ([command-palette.md](command-palette.md)) for transient modal command or quick-open pickers.
-- Do not call `State.Apply` with results from an older query or unnormalized disk byte offsets; match against `Document.Text()` and echo the exact `searchresults.Request` from `State.Begin`.
-- Do not launch search workers during rendering; initiate host searches only from `Options.OnSearch` (after calling `State.Begin(query)`).
+- Match against LF-normalized `Document.Text()` and use its byte offsets for every result.
+- Start host searches from an event handler or `Options.OnSearch`. Keep rendering free of search work.
 
 ## Entry Points & Forms
 
@@ -23,9 +23,12 @@ Persistent text and code search workspace pairing a query input, grouped literal
 
 ## State, Identity & Host Ownership
 
-- Retain one `*searchresults.State` per workspace and window (chain `.Key(...)` on the returned `ui.Element` when keying panels); call `State.Begin(query)` when submitting a search and deliver `Batch` results on the UI thread via `State.Apply(request, batch)` (for background work, capture `ui.Current()` before spawning and post via `Context.Post` or `Window.Update`).
+- Retain one `*searchresults.State` per workspace and window. Use `.Key(...)` on the returned `ui.Element` when keying panels.
+- When the user submits or retries, `searchresults.Panel` calls `State.Begin` before invoking `Options.OnSearch(request)`. Use `Request.Query()` to read the submitted text. Calling `Begin` again invalidates it, even for the same text.
+- For a programmatic search, call `State.Begin(query)` once and start retrieval with the returned `Request`. This does not invoke `Options.OnSearch`.
+- In both cases, pass the original request to `State.Apply(request, batch)` on the UI thread for every batch. For background work, capture `ui.Current()` before spawning and post via `Context.Post` or `Window.Update`.
 - No public `Close()` method exists on `ui/searchresults`. Call `State.Reset()` to invalidate pending request tokens, release retained document/result snapshots, and clear selection while keeping the state reusable via `Begin`; cancel corresponding host workers as well.
-- Host owns search execution (`Options.OnSearch`), document caching, preview reader state (`Options.Preview` returning the element for focus and registering `Preview.OnReveal` once at mount), and source navigation (`Options.OnOpen`).
+- The host owns search execution, document caching, preview reader state (`Options.Preview` returning the element for focus and registering `Preview.OnReveal` once at mount), and source navigation (`Options.OnOpen`).
 
 ## Key Contracts & Pitfalls
 

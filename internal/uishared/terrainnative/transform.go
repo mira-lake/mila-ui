@@ -77,13 +77,17 @@ func (m mat4) flat() ui.Matrix {
 		m[3] / k, m[7] / k,
 		m[12] / k, m[13] / k,
 	}
-	for _, n := range v {
+	if singular(&v) {
+		return ui.Matrix{}
+	}
+	for i, n := range v {
 		if math.IsNaN(n) || math.Abs(n) > math.MaxFloat32 {
 			return ui.Matrix{}
 		}
+		// Test the coefficients that the painter actually receives.
+		v[i] = float64(float32(n))
 	}
-	// Reject singular (edge-on) projections.
-	if det := v[0]*(v[3]-v[5]*v[7]) - v[2]*(v[1]-v[5]*v[6]) + v[4]*(v[1]*v[7]-v[3]*v[6]); det == 0 {
+	if singular(&v) {
 		return ui.Matrix{}
 	}
 	return ui.Matrix{
@@ -92,6 +96,11 @@ func (m mat4) flat() ui.Matrix {
 		X: float32(v[4]), Y: float32(v[5]),
 		G: float32(v[6]), H: float32(v[7]),
 	}
+}
+
+// A projection must retain rank both before and after conversion to float32.
+func singular(v *[8]float64) bool {
+	return v[0]*(v[3]-v[5]*v[7])-v[2]*(v[1]-v[5]*v[6])+v[4]*(v[1]*v[7]-v[3]*v[6]) == 0
 }
 
 // Axis rotations for the five visible box faces (four sides and top).

@@ -56,7 +56,7 @@ func (ctrl *reelCardCtrl) renderFooter() {
 		showReset bool
 		stretch   bool
 	}
-	footerBaseMemo := ui.NewMemo(func() footerBaseSpec {
+	footerBaseMemo := readers.MemoFunc(func() footerBaseSpec {
 		sn := ctrl.snapMemo.Get()
 		if sn == nil {
 			return footerBaseSpec{}
@@ -79,7 +79,7 @@ func (ctrl *reelCardCtrl) renderFooter() {
 			showReset: showReset,
 			stretch:   stretch,
 		}
-	})
+	}, func(a, b footerBaseSpec) bool { return a == b })
 
 	presetIdxMemo := ui.NewMemoFunc(func() *reelPresetIndex {
 		if ctrl.presetsSource == nil {
@@ -106,7 +106,7 @@ func (ctrl *reelCardCtrl) renderFooter() {
 		showReset  bool
 		stretch    bool
 	}
-	footerMemo := ui.NewMemo(func() footerSpec {
+	footerMemo := readers.MemoFunc(func() footerSpec {
 		base := footerBaseMemo.Get()
 		var presets []DateReelPreset
 		if ctrl.presetsSource != nil {
@@ -126,7 +126,7 @@ func (ctrl *reelCardCtrl) renderFooter() {
 			showReset:  base.showReset,
 			stretch:    base.stretch,
 		}
-	})
+	}, func(a, b footerSpec) bool { return a == b })
 
 	renderPresets := func() {
 		group := ui.Row().
@@ -155,7 +155,7 @@ func (ctrl *reelCardCtrl) renderFooter() {
 					disabled bool
 					accent   s.Color
 				}
-				chipMemo := ui.NewMemoFunc(func() chipSnap {
+				chipMemo := readers.MemoFunc(func() chipSnap {
 					sn := ctrl.snapMemo.Get()
 					p, ok := presetIdxMemo.Get().byKey[key]
 					if sn == nil || !ok {

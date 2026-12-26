@@ -143,13 +143,14 @@ func (packages publicPackages) publicCall(call *ast.CallExpr, imports map[string
 }
 
 type usageExample struct {
-	code     string
-	packages []string
+	code        string
+	packages    []string
+	identifiers []string
 }
 
 // Gallery publishes both complete programs and fragments with caller-owned
 // state. Parse them as Go so selectors inside strings and comments stay inert.
-func (packages publicPackages) exampleCalls(code string) (calls []controlCall, roots []string) {
+func (packages publicPackages) exampleCalls(code string) (calls []controlCall, roots, identifiers []string, parsed bool) {
 	parse := func(src string) (*ast.File, error) {
 		return parser.ParseFile(token.NewFileSet(), "", src, 0)
 	}
@@ -180,10 +181,13 @@ func (packages publicPackages) exampleCalls(code string) (calls []controlCall, r
 		}
 	}
 	if err != nil {
-		return nil, nil
+		return nil, nil, nil, false
 	}
 	imports := packages.sourceImports(file)
 	ast.Inspect(file, func(node ast.Node) bool {
+		if id, ok := node.(*ast.Ident); ok && id.IsExported() {
+			identifiers = append(identifiers, id.Name)
+		}
 		if call, ok := node.(*ast.CallExpr); ok {
 			if ctl, exists := packages.publicCall(call, imports, fragment); exists {
 				calls = append(calls, ctl)
@@ -191,7 +195,7 @@ func (packages publicPackages) exampleCalls(code string) (calls []controlCall, r
 		}
 		return true
 	})
-	return calls, roots
+	return calls, roots, identifiers, true
 }
 
 // For forms without copied code, follow named render functions from the
@@ -208,18 +212,17 @@ func (g *gallerySource) renderCalls(row bindings, packages publicPackages) []con
 		imports := g.imports[g.fset.File(call.Pos()).Name()]
 		if ctl, ok := packages.publicCall(call, imports, false); ok {
 			calls = append(calls, ctl)
-		} else if id, ok := call.Fun.(*ast.Ident); ok && strings.HasPrefix(id.Name, "render") && (id.Obj == nil || id.Obj.Kind == ast.Fun) {
-			if fn := g.funcs[id.Name]; fn != nil && fn.Body != nil && !seen[fn] {
-				seen[fn] = true
-				ast.Inspect(fn.Body, visit)
-			}
+		} else if fn := g.namedFunction(call.Fun); fn != nil && strings.HasPrefix(fn.Name.Name, "render") && !seen[fn] {
+			seen[fn] = true
+			ast.Inspect(fn.Body, visit)
 		}
 		return true
 	}
 	for _, field := range []string{"customRender", "render"} {
 		if render := fieldExpr(row, field); render != nil {
-			if id, ok := render.(*ast.Ident); ok && g.funcs[id.Name] != nil && g.funcs[id.Name].Body != nil {
-				ast.Inspect(g.funcs[id.Name].Body, visit)
+			if fn := g.namedFunction(render); fn != nil {
+				seen[fn] = true
+				ast.Inspect(fn.Body, visit)
 			} else {
 				ast.Inspect(render, visit)
 			}
@@ -244,19 +247,26 @@ func (f *form) readUsage(g *gallerySource, row bindings, packages publicPackages
 	if !exists && f.assetStatus == "" {
 		f.assetStatus = "stale"
 	}
+	if exists && fragments == nil {
+		f.assetStatus = "unreadable"
+	}
 	var calls []controlCall
 	var roots []string
 	for _, code := range fragments {
-		used, direct := packages.exampleCalls(code)
+		used, direct, identifiers, parsed := packages.exampleCalls(code)
+		if !parsed || strings.TrimSpace(code) == "" {
+			f.assetStatus = "unreadable"
+			continue
+		}
 		paths := map[string]bool{}
 		for _, call := range used {
 			paths[call.pkg] = true
 		}
-		f.examples = append(f.examples, usageExample{code, sortedKeys(paths)})
+		f.examples = append(f.examples, usageExample{code: code, packages: sortedKeys(paths), identifiers: identifiers})
 		calls = append(calls, used...)
 		roots = append(roots, direct...)
 	}
-	if len(fragments) == 0 {
+	if len(f.examples) == 0 || len(calls) == 0 && f.assetStatus == "unreadable" {
 		calls = g.renderCalls(row, packages)
 	}
 	named, rendered, controls := map[string]bool{}, map[string]bool{}, map[string]bool{}
@@ -286,7 +296,7 @@ func (f *form) readUsage(g *gallerySource, row bindings, packages publicPackages
 		f.Package = sortedKeys(named)[0]
 	case len(roots) == 1:
 		f.Package = roots[0]
-	case len(fragments) > 0 && len(rendered) == 1:
+	case len(f.examples) > 0 && len(rendered) == 1:
 		f.Package = sortedKeys(rendered)[0]
 	case stemPkg != "":
 		f.Package = stemPkg

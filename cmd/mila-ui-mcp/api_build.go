@@ -84,6 +84,9 @@ var filenameArch = strings.Fields("386 amd64 amd64p32 arm armbe arm64 arm64be lo
 func filenameConstraint(filename string) constraint.Expr {
 	stem, _, _ := strings.Cut(path.Base(filename), ".")
 	parts := strings.Split(stem, "_")
+	if parts[len(parts)-1] == "test" {
+		parts = parts[:len(parts)-1]
+	}
 	if len(parts) < 2 {
 		return nil
 	}

@@ -2,6 +2,7 @@ package segmented
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -124,15 +125,13 @@ func (m *thumbMotion) animateTo(from, to ui.Rect) {
 }
 
 func (m *thumbMotion) watch(
-	c *ui.Context,
 	selection segmentSelection,
 	stillReader ui.Reader[bool],
-	groupDisabled ui.Reader[bool],
 	groupSize ui.Reader[ui.Size],
-	tokens ui.Reader[*theme.Tokens],
+	tokStamp *ui.Memo[uint64],
 	thumbDimmed ui.Reader[bool],
-	optTable ui.Reader[*optionLookup],
-	inView ui.Reader[bool],
+	st *segState,
+	avail *overlay.AvailabilityGate,
 ) {
 	// Drive pure-paint thumb repaints ONLY while springs advance.
 	type thumbPose struct {
@@ -199,9 +198,9 @@ func (m *thumbMotion) watch(
 		nextState = thumbState{
 			selID:    selection.read(),
 			still:    stillReader.Get(),
-			tokStamp: paintutil.TokenStamp(tokens.Get()),
+			tokStamp: tokStamp.Get(),
 			dim:      thumbDimmed.Get(),
-			optGen:   optTable.Get().gen,
+			optGen:   st.table().gen,
 		}
 		return hasPrevState && nextState == prevState
 	}, func() {
@@ -214,11 +213,11 @@ func (m *thumbMotion) watch(
 		}
 		optChanged := next.optGen != prev.optGen
 		visualChanged := next.tokStamp != prev.tokStamp || next.dim != prev.dim || optChanged
-		m.reconcile(c, inView, next.selID, next.still || groupDisabled.Peek(), visualChanged, optChanged)
+		m.reconcile(avail, next.selID, next.still || avail.Peek().Disabled, visualChanged, optChanged)
 	})
 }
 
-func (m *thumbMotion) reconcile(c *ui.Context, inView ui.Reader[bool], selID string, stillNow, visualChanged, optChanged bool) {
+func (m *thumbMotion) reconcile(avail *overlay.AvailabilityGate, selID string, stillNow, visualChanged, optChanged bool) {
 	target, hasTarget := m.targetRect(selID)
 
 	if stillNow {
@@ -231,7 +230,7 @@ func (m *thumbMotion) reconcile(c *ui.Context, inView ui.Reader[bool], selID str
 				m.stopNow()
 			}
 			if !alreadyPainted {
-				m.repaintOrDefer(c, inView)
+				m.repaintOrDefer(avail)
 			}
 		} else if selID != m.lastID || visualChanged {
 			m.paintedSettled = false
@@ -239,7 +238,7 @@ func (m *thumbMotion) reconcile(c *ui.Context, inView ui.Reader[bool], selID str
 				m.lastRect = target
 			}
 			m.animsSynced = false
-			m.repaintOrDefer(c, inView)
+			m.repaintOrDefer(avail)
 		}
 		m.lastID = selID
 		return
@@ -306,8 +305,9 @@ func (m *thumbMotion) reconcile(c *ui.Context, inView ui.Reader[bool], selID str
 	}
 }
 
-func (m *thumbMotion) repaintOrDefer(c *ui.Context, inView ui.Reader[bool]) {
-	if inView.Peek() && !c.WindowHidden().Peek() {
+func (m *thumbMotion) repaintOrDefer(avail *overlay.AvailabilityGate) {
+	a := avail.Peek()
+	if !a.Hidden && (a.InView || a.BeforeLayout) {
 		if m.canvas.Valid() {
 			m.canvas.Repaint()
 		}

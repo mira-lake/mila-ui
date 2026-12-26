@@ -8,6 +8,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -57,12 +58,12 @@ type Options struct {
 }
 
 type seamDrag struct {
-	width        *ui.Signal[float32]
-	saved, shown float32
-	start        ui.Point
-	lastDelta    float32
-	preview      float32
-	changed      bool
+	width           *ui.Signal[float32]
+	saved, shown    float32
+	start           ui.Point
+	sign, lastDelta float32
+	preview         float32
+	changed         bool
 }
 
 // Only a preview still owned by this drag can be committed or restored.
@@ -73,6 +74,10 @@ func (d seamDrag) ownsWidth() bool {
 	}
 	got := d.width.Peek()
 	return got == want || math.IsNaN(float64(got)) && math.IsNaN(float64(want))
+}
+
+func (d seamDrag) matches(sp Spec) bool {
+	return d.width == sp.Width && d.sign == sp.Sign && d.ownsWidth()
 }
 
 // The rail moves with the preview. Map both points through the same current
@@ -184,9 +189,21 @@ func Render(opts Options) ui.Reader[bool] {
 	if readSpec == nil {
 		readSpec = func() Spec { return Spec{} }
 	}
+	var handle ui.Element
 	var curSpec Spec
 	specVer := readers.VersionMemo(func() bool {
 		curSpec = readSpec()
+		// Resolve logical motion in the handle's subtree. Keep the sign in
+		// the same snapshot as the target for both tracked and event reads.
+		if !curSpec.Physical {
+			dir := c.Direction()
+			if handle.Valid() {
+				handle.Children(func() { dir = ui.Untrack(c.Direction) })
+			}
+			if dir == ui.RightToLeft {
+				curSpec.Sign = -curSpec.Sign
+			}
+		}
 		return true
 	})
 	getSpec := func() Spec {
@@ -199,16 +216,7 @@ func Render(opts Options) ui.Reader[bool] {
 	}
 
 	var drag seamDrag
-	var rtl, focusVis, seenInView, unmounted bool
-	var handle ui.Element
-
-	effectiveSign := func(sp Spec) float32 {
-		sign := sp.Sign
-		if !sp.Physical && rtl {
-			sign = -sign
-		}
-		return sign
-	}
+	var focusVis, unmounted bool
 
 	endDrag := func() {
 		if drag.width == nil {
@@ -278,7 +286,7 @@ func Render(opts Options) ui.Reader[bool] {
 		return !sp.Visible || sp.Width == nil || hidden.Get()
 	})
 
-	inView := rail.InView(ui.InViewOptions{})
+	gate := overlay.TrackAvailability(rail, nil, nil)
 
 	rail.Children(func() {
 		handle = ui.Box().
@@ -308,7 +316,7 @@ func Render(opts Options) ui.Reader[bool] {
 		sentinel := ui.Box().Style(s.Position(s.Absolute), s.Size(0, 0),
 			s.Disabled(s.Skew(45, 45))).PassThrough(true).IgnoreInput(true).AccessHidden(true)
 		available := func(sp Spec) bool {
-			if unmounted || hidden.Peek() || !sp.Visible || sp.Width == nil {
+			if !sp.Visible || sp.Width == nil || !gate.Peek().CanAct() {
 				return false
 			}
 			_, _, ok := sentinel.WindowToLocal(0, 0)
@@ -326,12 +334,9 @@ func Render(opts Options) ui.Reader[bool] {
 				return false
 			}
 			sp := peekSpec()
-			if !available(sp) {
+			if !available(sp) || drag.width != nil && !drag.matches(sp) {
 				rollback()
 				return false
-			}
-			if drag.width != nil && sp.Width != drag.width {
-				rollback()
 			}
 			if ev.Key == ui.KeyEscape && drag.width != nil {
 				rollback()
@@ -345,20 +350,27 @@ func Render(opts Options) ui.Reader[bool] {
 				if ev.Key == ui.KeyLeft {
 					step = -step
 				}
-				next = clampFloat32(sp.Shown+effectiveSign(sp)*step, sp.DragMin, sp.DragMax)
+				next = clampFloat32(sp.Shown+sp.Sign*step, sp.DragMin, sp.DragMax)
 			case ui.KeyHome:
 				next = sp.DragMin
 			case ui.KeyEnd:
 				next = sp.DragMax
 			case ui.KeyEnter:
-				endDrag()
-				applyReset(sp)
-				return true
+				if sanitizePositive(sp.Reset) == 0 {
+					return true
+				}
 			default:
 				return false
 			}
-			endDrag()
-			if commitResizeWidth(sp.Width, sp.Shown, next, sp.DragMin, sp.DragMax) && sp.OnCommit != nil {
+			// Compute from the preview, then compare against the preference
+			// that preceded the drag, just as a pointer release would.
+			if drag.width != nil {
+				sp.Shown = drag.shown
+				rollback()
+			}
+			if ev.Key == ui.KeyEnter {
+				applyReset(sp)
+			} else if commitResizeWidth(sp.Width, sp.Shown, next, sp.DragMin, sp.DragMax) && sp.OnCommit != nil {
 				sp.OnCommit(sp.Width.Peek())
 			}
 			return true
@@ -382,7 +394,7 @@ func Render(opts Options) ui.Reader[bool] {
 					applyReset(sp)
 					return
 				}
-				drag = seamDrag{width: sp.Width, saved: sp.Width.Peek(), shown: sp.Shown, start: ev.Window}
+				drag = seamDrag{width: sp.Width, saved: sp.Width.Peek(), shown: sp.Shown, sign: sp.Sign, start: ev.Window}
 				handle.Repaint()
 			case ui.PointerCancel:
 				rollback()
@@ -391,7 +403,7 @@ func Render(opts Options) ui.Reader[bool] {
 					return
 				}
 				sp := peekSpec()
-				if ev.Button != 0 || !available(sp) || sp.Width != drag.width || !drag.ownsWidth() {
+				if ev.Button != 0 || !available(sp) || !drag.matches(sp) {
 					rollback()
 					return
 				}
@@ -405,7 +417,7 @@ func Render(opts Options) ui.Reader[bool] {
 						return
 					}
 					drag.lastDelta = dx
-					raw := drag.shown + effectiveSign(sp)*dx
+					raw := drag.shown + drag.sign*dx
 					next := clampFloat32(raw, sp.DragMin, sp.DragMax)
 					if commitResizeWidth(sp.Width, sp.Shown, next, sp.DragMin, sp.DragMax) {
 						drag.changed = true
@@ -440,22 +452,11 @@ func Render(opts Options) ui.Reader[bool] {
 			}
 		})
 
-		var cancelPending bool
 		handle.Draw(func(p *ui.Painter, r ui.Rect) {
 			if r.W <= 0 || r.H <= 0 {
 				return
 			}
 			disabled := p.Disabled()
-			if disabled && drag.width != nil && !cancelPending {
-				cancelPending = true
-				c.Post(func() {
-					cancelPending = false
-					if !unmounted && drag.width != nil && !available(peekSpec()) {
-						rollback()
-					}
-				})
-			}
-
 			sp := peekSpec()
 			if sp.HideVisual {
 				return
@@ -511,61 +512,28 @@ func Render(opts Options) ui.Reader[bool] {
 		})
 	})
 
-	// Subscribe to window and subtree direction changes while querying the
-	// handle's effective subtree direction so explicit Direction overrides stay honored.
-	readers.WatchInt(func() int {
-		dir := c.Direction()
-		if handle.Valid() {
-			handle.Children(func() {
-				dir = ui.Untrack(c.Direction)
-			})
-		}
-		return int(dir)
-	}, func(next, _ int) {
-		rtl = ui.Direction(next) == ui.RightToLeft
-	})
-
-	type seamWatchSnap struct {
-		vis     bool
-		hideVis bool
-		width   *ui.Signal[float32]
-		hover   s.Color
-		tok     uint64
-		hidden  bool
-		inView  bool
+	var next, previous struct {
+		hover               s.Color
+		tok                 uint64
+		visible, hideVisual bool
 	}
-	seeded := false
-	readers.WatchAny(func() any {
+	var cancel bool
+	readers.Watch(func() bool {
 		sp := getSpec()
-		return seamWatchSnap{
-			vis:     sp.Visible,
-			hideVis: sp.HideVisual,
-			width:   sp.Width,
-			hover:   sp.HoverColor,
-			tok:     paintutil.TokenStamp(tokens.Get()),
-			hidden:  hidden.Get(),
-			inView:  inView.Get(),
-		}
-	}, func(nextRaw, prevRaw any) {
-		next := nextRaw.(seamWatchSnap)
-		prev, _ := prevRaw.(seamWatchSnap)
-		if next.inView {
-			seenInView = true
-		}
-		lostView := seenInView && !next.inView
-		if drag.width != nil && (!next.vis || next.width != drag.width || next.hidden || lostView) {
+		availability := gate.Get()
+		cancel = drag.width != nil && (!sp.Visible || !availability.CanAct() ||
+			sp.Width != drag.width || sp.Sign != drag.sign)
+		next.visible = sp.Visible && !availability.Hidden
+		next.hideVisual = sp.HideVisual
+		next.hover = sp.HoverColor
+		next.tok = paintutil.TokenStamp(tokens.Get())
+		return !cancel && next == previous
+	}, func() {
+		if cancel {
 			rollback()
 		}
-		if !seeded {
-			seeded = true
-			return
-		}
-		visChanged := next.vis != prev.vis ||
-			next.hideVis != prev.hideVis ||
-			next.hover != prev.hover ||
-			next.tok != prev.tok ||
-			next.hidden != prev.hidden
-		if visChanged && handle.Valid() {
+		if next != previous {
+			previous = next
 			handle.Repaint()
 		}
 	})

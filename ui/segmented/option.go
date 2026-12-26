@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -12,38 +13,48 @@ import (
 )
 
 type optionContext struct {
-	c             *ui.Context
-	o             Options
-	selection     segmentSelection
-	optTable      ui.Reader[*optionLookup]
-	measureStyle  ui.Reader[*segmentedMeasureStyle]
-	layoutPlan    ui.Reader[*segmentedLayoutPlan]
-	tokens        ui.Reader[*theme.Tokens]
-	dir           ui.Reader[ui.Direction]
-	groupDisabled ui.Reader[bool]
+	c              *ui.Context
+	o              Options
+	selection      segmentSelection
+	state          *segState
+	tokens         ui.Reader[*theme.Tokens]
+	tokStamp       *ui.Memo[uint64]
+	avail          *overlay.AvailabilityGate
+	pressCancelGen *uint64
 }
 
 // bindPressCheck rejects pointer release activation if a non-primary button
-// stole capture or native press state was canceled mid-press (for example when
-// an ancestor became disabled before the next frame), while permitting
-// programmatic focus shifts on enabled controls and immediate keyboard
-// activation after an off-element release.
-func bindPressCheck(el ui.Element, onPointer func(ui.PointerEvent), onKey func(ui.KeyEvent) bool, onPress func(bool)) func() bool {
+// stole capture, native press state was canceled mid-press (for example when
+// an ancestor became disabled before the next frame), the window hid during
+// the press, or handled keyboard navigation/activation superseded the held
+// press, while permitting programmatic focus shifts on enabled controls and
+// immediate keyboard activation after an off-element release.
+func bindPressCheck(
+	el ui.Element,
+	pressCancelGen *uint64,
+	avail *overlay.AvailabilityGate,
+	onPointer func(ui.PointerEvent),
+	onKey func(ui.KeyEvent) bool,
+	onPress func(bool),
+) func() bool {
 	c := ui.Current()
 	alive := mount.Alive()
 	var (
-		pointerActive   bool
-		primaryDown     bool
-		awaitingRelease bool
-		clearGen        uint64
+		pointerDown      bool
+		primaryDown      bool
+		awaitingRelease  bool
+		pressGen         uint64
+		releasingPointer bool
+		releaseOK        bool
+		clearGen         uint64
 	)
 	scheduleClear := func() {
 		clearGen++
 		gen := clearGen
 		c.Post(func() {
 			if *alive && clearGen == gen && !awaitingRelease {
-				pointerActive = false
-				primaryDown = false
+				releasingPointer = false
+				releaseOK = false
 			}
 		})
 	}
@@ -71,17 +82,30 @@ func bindPressCheck(el ui.Element, onPointer func(ui.PointerEvent), onKey func(u
 		switch ev.Kind {
 		case ui.PointerPress:
 			clearGen++
-			pointerActive = true
+			releasingPointer = false
+			releaseOK = false
+			pointerDown = true
 			primaryDown = ev.Button == 0
+			if pressCancelGen != nil {
+				pressGen = *pressCancelGen
+			}
 		case ui.PointerCancel:
 			clearGen++
-			pointerActive = false
+			pointerDown = false
 			primaryDown = false
 			awaitingRelease = false
+			releasingPointer = false
+			releaseOK = false
 		case ui.PointerRelease:
 			if ev.Button != 0 {
 				primaryDown = false
 			}
+			canceled := pressCancelGen != nil && *pressCancelGen != pressGen
+			releaseOK = pointerDown && primaryDown && !canceled &&
+				(!obsMounted || !awaitingRelease) && !avail.Peek().Hidden
+			releasingPointer = pointerDown
+			pointerDown = false
+			primaryDown = false
 			scheduleClear()
 		}
 		if onPointer != nil {
@@ -90,20 +114,23 @@ func bindPressCheck(el ui.Element, onPointer func(ui.PointerEvent), onKey func(u
 	})
 	el.OnKey(func(ev ui.KeyEvent) bool {
 		clearGen++
-		pointerActive = false
-		primaryDown = false
+		releasingPointer = false
+		releaseOK = false
+		if ev.Mods == 0 && (ev.Key == ui.KeySpace || ev.Key == ui.KeyEnter) && pressCancelGen != nil {
+			*pressCancelGen++
+		}
 		if onKey != nil {
 			return onKey(ev)
 		}
 		return false
 	})
 	return func() bool {
-		if !pointerActive {
-			return true
+		if !releasingPointer {
+			return !avail.Peek().Hidden
 		}
-		pointerActive = false
-		ok := primaryDown && (!obsMounted || !awaitingRelease)
-		primaryDown = false
+		ok := releaseOK
+		releasingPointer = false
+		releaseOK = false
 		awaitingRelease = false
 		return ok
 	}
@@ -129,6 +156,25 @@ func segmentedOptionInk(tok *theme.Tokens, active, disabled bool) s.Color {
 		return tok.Text.Primary
 	}
 	return tok.Text.Secondary
+}
+
+func menuSlotChrome(st *segmentedMeasureStyle, slotW float32) (leadPad, endGap, trigW, trigPadEnd float32) {
+	leadPad = segmentedMenuLeadPad(st.iconOnly, st.padding, st.padY)
+	endGap = segmentedMenuContentGap
+	trigW = segmentedMenuTriggerWidth(st.size)
+	trigPadEnd = max(float32(2), st.padding-2)
+	if slotW > 0 {
+		if slotW < leadPad+endGap+trigW {
+			slack := max(float32(0), slotW-trigW)
+			endGap = min(endGap, slack)
+			leadPad = min(leadPad, max(float32(0), slack-endGap))
+		}
+		if slotW < trigW {
+			trigW = slotW
+			trigPadEnd = min(trigPadEnd, max(float32(0), slotW/4))
+		}
+	}
+	return leadPad, endGap, trigW, trigPadEnd
 }
 
 type menuFeedbackKind uint8
@@ -226,15 +272,21 @@ func attachMenuSlotFeedback(
 		open  bool
 		dis   bool
 	}
-	readers.WatchAny(func() any {
-		return feedbackSnap{
-			stamp: paintutil.TokenStamp(ctx.tokens.Get()),
+	var nextFB, prevFB feedbackSnap
+	hasPrevFB := false
+	readers.Watch(func() bool {
+		nextFB = feedbackSnap{
+			stamp: ctx.tokStamp.Get(),
 			sel:   ctx.selection.read() == id,
 			open:  menuOpen.Get(),
 			dis:   effDisabled.Get(),
 		}
-	}, func(_, prev any) {
-		if prev != nil {
+		return hasPrevFB && nextFB == prevFB
+	}, func() {
+		first := !hasPrevFB
+		prevFB = nextFB
+		hasPrevFB = true
+		if !first {
 			if effDisabled.Peek() {
 				pointerActive = false
 				pressed = false
@@ -290,10 +342,12 @@ func renderSegmentedPlainOption(
 	var checkPress func() bool
 	unavailable := readers.Pair[bool]{
 		Read: func() bool {
-			return !writable || ctx.groupDisabled.Get() || readOpt().Disabled
+			a := ctx.avail.Get()
+			return !writable || a.Disabled || a.Hidden || readOpt().Disabled
 		},
 		Sample: func() bool {
-			if !writable || ctx.groupDisabled.Peek() || readers.UntrackValue(readOpt).Disabled {
+			a := ctx.avail.Peek()
+			if !writable || a.Disabled || a.Hidden || readers.UntrackValue(readOpt).Disabled {
 				return true
 			}
 			return checkPress != nil && !checkPress()
@@ -301,7 +355,7 @@ func renderSegmentedPlainOption(
 	}
 
 	item := ctx.selection.radio(id, unavailable)
-	checkPress = bindPressCheck(item, nil, nil, nil)
+	checkPress = bindPressCheck(item, ctx.pressCancelGen, ctx.avail, nil, nil, nil)
 
 	item.Disabled(func() bool {
 		return !writable || readOpt().Disabled
@@ -313,23 +367,17 @@ func renderSegmentedPlainOption(
 			ctx.o.OnChange(ctx.selection.peek())
 		})
 	}
-	bindInsetFocusRing(item, ctx.tokens)
+	bindInsetFocusRing(item, ctx.tokens, ctx.tokStamp)
 
-	padY := segmentedItemPadY(ctx.o.Size)
 	item.Style(s.Dynamic(func() s.Attr {
 		tok := ctx.tokens.Get()
 		opt := readOpt()
-		st := ctx.measureStyle.Get()
+		st := ctx.state.style()
 		minW := readMinWidth()
 		isSelected := ctx.selection.read() == id
 		optDisabled := !writable || opt.Disabled
 
 		geom := ctx.slotStyle(opt, st, tok, minW)
-		padAttr := s.Padding(padY, st.padding)
-		if ctx.o.IconOnly {
-			padAttr = s.Padding(padY)
-		}
-
 		textCol := segmentedOptionInk(tok, isSelected, optDisabled)
 
 		var hoverAttr, pressAttr, cursorAttr s.Attr
@@ -343,7 +391,7 @@ func renderSegmentedPlainOption(
 
 		return s.Of(
 			geom,
-			padAttr,
+			s.Padding(0),
 			s.Align(s.Center),
 			s.Justify(s.Center),
 			s.Background(s.Transparent),
@@ -361,7 +409,7 @@ func renderSegmentedPlainOption(
 	}))
 
 	item.Children(func() {
-		segmentedContent(readOpt, ctx.o, ctx.measureStyle)
+		segmentedContent(readOpt, ctx.o, ctx.state, true)
 	})
 	return item
 }
@@ -378,11 +426,11 @@ func renderSegmentedMenuOption(
 		return !writable || readOpt().Disabled
 	})
 	effDisabled := ui.NewMemo(func() bool {
-		return ownDisabled.Get() || ctx.groupDisabled.Get()
+		return ownDisabled.Get() || ctx.avail.Get().Disabled
 	})
 
 	// Close menu when option/group becomes disabled or window hides.
-	ui.Watch(func() bool { return menuOpen.Get() && (effDisabled.Get() || ctx.c.WindowHidden().Get()) }, func(closeMenu, _ bool) {
+	ui.Watch(func() bool { return menuOpen.Get() && (effDisabled.Get() || ctx.avail.Get().Hidden) }, func(closeMenu, _ bool) {
 		if closeMenu {
 			menuOpen.Set(false)
 		}
@@ -409,6 +457,7 @@ func renderSegmentedMenuOption(
 	slot = ui.Row().
 		Disabled(ownDisabled).
 		DimDisabled(false)
+	slotSize := slot.Size()
 
 	var checkPress func() bool
 	var onSlotRadioPointer func(ui.PointerEvent)
@@ -428,10 +477,10 @@ func renderSegmentedMenuOption(
 	slot.Children(func() {
 		unavailable := readers.Pair[bool]{
 			Read: func() bool {
-				return effDisabled.Get()
+				return effDisabled.Get() || ctx.avail.Get().Hidden
 			},
 			Sample: func() bool {
-				if effDisabled.Peek() {
+				if effDisabled.Peek() || ctx.avail.Peek().Hidden {
 					return true
 				}
 				return checkPress != nil && !checkPress()
@@ -442,7 +491,7 @@ func renderSegmentedMenuOption(
 		radio.DimDisabled(false)
 		bindOptionMetadata(radio, readOpt, ctx.o)
 
-		checkPress = bindPressCheck(radio, func(ev ui.PointerEvent) {
+		checkPress = bindPressCheck(radio, ctx.pressCancelGen, ctx.avail, func(ev ui.PointerEvent) {
 			if onSlotRadioPointer != nil {
 				onSlotRadioPointer(ev)
 			}
@@ -484,31 +533,30 @@ func renderSegmentedMenuOption(
 				})
 			}
 			radio.OnClick(func() {
+				suppress := suppressNextRadioOpen
+				suppressNextRadioOpen = false
 				if unavailable.Peek() {
-					suppressNextRadioOpen = false
-					return
-				}
-				if suppressNextRadioOpen {
-					suppressNextRadioOpen = false
 					return
 				}
 				if ctx.selection.peek() == id {
-					if !ctx.c.WindowHidden().Peek() && !menuOpen.Peek() {
+					if !suppress && !ctx.avail.Peek().Hidden && !menuOpen.Peek() {
 						menuOpen.Set(true)
 					}
 					return
+				}
+				if menuOpen.Peek() {
+					menuOpen.Set(false)
 				}
 				ctx.selection.set(id)
 				radio.SetChanged()
 			})
 		}
-		bindInsetFocusRing(radio, ctx.tokens)
+		bindInsetFocusRing(radio, ctx.tokens, ctx.tokStamp)
 
-		padY := segmentedItemPadY(ctx.o.Size)
 		radio.Style(s.Dynamic(func() s.Attr {
 			tok := ctx.tokens.Get()
-			st := ctx.measureStyle.Get()
-			leadPad := segmentedMenuLeadPad(ctx.o.IconOnly, st.padding, padY)
+			st := ctx.state.style()
+			leadPad, endGap, _, _ := menuSlotChrome(st, slotSize.Get().Width)
 			innerRadius := innerRadiusFor(tok, ctx.o.Size, ctx.o.Round)
 			optDis := ownDisabled.Get()
 			var cursorAttr s.Attr
@@ -517,11 +565,12 @@ func renderSegmentedMenuOption(
 			}
 			return s.Of(
 				s.Grow(1),
+				s.Shrink(1),
 				s.MinWidth(0),
 				s.MinHeight(ctx.o.Size.Height()),
-				s.Padding(padY, 0),
+				s.Padding(st.padY, 0),
 				s.PaddingStart(leadPad),
-				s.PaddingEnd(segmentedMenuContentGap),
+				s.PaddingEnd(endGap),
 				s.Align(s.Center),
 				s.Justify(s.Center),
 				s.Radius(innerRadius),
@@ -539,7 +588,7 @@ func renderSegmentedMenuOption(
 		}), inkAttr)
 
 		radio.Children(func() {
-			segmentedContent(readOpt, ctx.o, ctx.measureStyle)
+			segmentedContent(readOpt, ctx.o, ctx.state, false)
 		})
 
 		menuLabelFn := func() string {
@@ -558,14 +607,13 @@ func renderSegmentedMenuOption(
 			Icon: icons.ChevronDown,
 		})
 		parts.Trigger.DimDisabled(false)
-		bindInsetFocusRing(parts.Trigger, ctx.tokens)
+		bindInsetFocusRing(parts.Trigger, ctx.tokens, ctx.tokStamp)
 
-		trigW := segmentedMenuTriggerWidth(ctx.o.Size)
 		parts.Trigger.Style(s.Dynamic(func() s.Attr {
 			tok := ctx.tokens.Get()
-			st := ctx.measureStyle.Get()
+			st := ctx.state.style()
 			innerRadius := innerRadiusFor(tok, ctx.o.Size, ctx.o.Round)
-			trigPadEnd := max(float32(2), st.padding-2)
+			_, _, trigW, trigPadEnd := menuSlotChrome(st, slotSize.Get().Width)
 			optDis := ownDisabled.Get()
 			var cursorAttr s.Attr
 			if !optDis {
@@ -576,6 +624,7 @@ func renderSegmentedMenuOption(
 			scale := s.Scale(1)
 			return s.Of(
 				s.Width(trigW),
+				s.MaxWidth(s.Percent(100)),
 				s.Height(ctx.o.Size.Height()),
 				s.MinWidth(0),
 				s.MinHeight(0),
@@ -600,12 +649,11 @@ func renderSegmentedMenuOption(
 			)
 		}), inkAttr)
 
-		readers.WatchFunc(ctx.optTable.Get, func(options, _ *optionLookup) {
-			opt, _, _ := options.lookup(id)
-			if opt.RenderMenu != nil {
-				opt.RenderMenu(parts)
+		readers.WatchUint64(ctx.state.rawVer.Get, func(_, _ uint64) {
+			if fn := ctx.state.renderMenuOf(id); fn != nil {
+				fn(parts)
 			}
-		}, func(a, b *optionLookup) bool { return a == b })
+		})
 	})
 
 	onSlotRadioPointer, onSlotRadioPress = attachMenuSlotFeedback(slot, radio, activeInk, ctx, id, menuOpen, effDisabled)
@@ -613,12 +661,13 @@ func renderSegmentedMenuOption(
 	slot.Style(s.Dynamic(func() s.Attr {
 		tok := ctx.tokens.Get()
 		opt := readOpt()
-		st := ctx.measureStyle.Get()
+		st := ctx.state.style()
 		minW := readMinWidth()
 
 		geom := ctx.slotStyle(opt, st, tok, minW)
 		return s.Of(
 			geom,
+			s.Overflow(s.Clip),
 			s.Align(s.Stretch),
 			s.Gap(0),
 			s.Background(s.Transparent),
@@ -630,7 +679,7 @@ func renderSegmentedMenuOption(
 
 func (ctx *optionContext) slotStyle(opt SegmentOption, st *segmentedMeasureStyle, tok *theme.Tokens, minWidth float32) s.Attr {
 	o := ctx.o
-	pinnedWidth := segmentedPinnedWidth(opt, o.Vertical, o.Block)
+	pinnedWidth := segmentedEffectivePinnedWidth(opt, st)
 	radius := innerRadiusFor(tok, o.Size, o.Round)
 	var widthAttr s.Attr
 	if pinnedWidth > 0 {
@@ -659,46 +708,69 @@ func (ctx *optionContext) slotStyle(opt SegmentOption, st *segmentedMeasureStyle
 func segmentedContent(
 	readOpt func() SegmentOption,
 	o Options,
-	measureStyle ui.Reader[*segmentedMeasureStyle],
+	state *segState,
+	withPad bool,
 ) {
-	iconMemo := readers.MemoFunc(func() *ui.SVG { return readOpt().Icon }, func(a, b *ui.SVG) bool { return a == b })
+	var curIcon *ui.SVG
+	hasIcon := false
+	iconVer := readers.VersionMemo(func() bool {
+		next := readOpt().Icon
+		if hasIcon && next == curIcon {
+			return false
+		}
+		curIcon = next
+		hasIcon = true
+		return true
+	})
+	getIcon := func() *ui.SVG {
+		iconVer.Get()
+		return curIcon
+	}
 	iconSize := o.Size.IconSize()
-	ui.Row().
-		AccessHidden(true).
-		Style(s.Of(
-			s.MinWidth(0),
-			s.MaxWidth(s.Percent(100)),
-			s.Gap(theme.SpaceInline),
-			s.Align(s.Center),
-			s.Justify(s.Center),
-		)).
-		Children(func() {
-			mount.KeyedAny(func() any { return iconMemo.Get() }, func(raw any) {
-				svg, _ := raw.(*ui.SVG)
-				if svg == nil {
-					return
-				}
-				ui.Icon(svg).Style(s.Size(s.Px(iconSize), s.Px(iconSize)), s.NoShrink(true))
-			})
-			ui.Show(func() bool { return iconMemo.Get() == nil || !o.IconOnly }, func() {
-				ui.Text(func() string { return readOpt().Label }).Style(s.Dynamic(func() s.Attr {
-					st := measureStyle.Get()
-					opt := readOpt()
-					clip := segmentedPinnedWidth(opt, o.Vertical, o.Block) > 0
-					var clipAttr s.Attr
-					if clip {
-						clipAttr = s.Of(s.SingleLine(true), s.Ellipsis("…"))
-					}
-					return s.Of(
-						s.Font(st.font.family),
-						s.FontSize(st.font.size),
-						s.FontWeight(segmentedFontWeight),
-						s.MinWidth(0),
-						s.Shrink(1),
-						s.TextAlign(s.Center),
-						clipAttr,
-					)
-				}))
-			})
+	padY := segmentedItemPadY(o.Size)
+	row := ui.Row().AccessHidden(true).Style(s.Of(
+		s.MinWidth(0),
+		s.MaxWidth(s.Percent(100)),
+		s.Gap(theme.SpaceInline),
+		s.Align(s.Center),
+		s.Justify(s.Center),
+	))
+	if withPad {
+		row.Style(s.Dynamic(func() s.Attr {
+			st := state.style()
+			if o.IconOnly {
+				return s.Padding(padY)
+			}
+			return s.Padding(padY, st.padding)
+		}))
+	}
+	row.Children(func() {
+		mount.KeyedAny(func() any { return getIcon() }, func(raw any) {
+			svg, _ := raw.(*ui.SVG)
+			if svg == nil {
+				return
+			}
+			ui.Icon(svg).Style(s.Size(s.Px(iconSize), s.Px(iconSize)), s.NoShrink(true))
 		})
+		ui.Show(func() bool { return getIcon() == nil || !o.IconOnly }, func() {
+			ui.Text(func() string { return readOpt().Label }).Style(s.Dynamic(func() s.Attr {
+				st := state.style()
+				opt := readOpt()
+				clip := segmentedPinnedWidth(opt, o.Vertical, o.Block) > 0
+				var clipAttr s.Attr
+				if clip {
+					clipAttr = s.Of(s.SingleLine(true), s.Ellipsis("…"))
+				}
+				return s.Of(
+					s.Font(st.font.family),
+					s.FontSize(st.font.size),
+					s.FontWeight(segmentedFontWeight),
+					s.MinWidth(0),
+					s.Shrink(1),
+					s.TextAlign(s.Center),
+					clipAttr,
+				)
+			}))
+		})
+	})
 }
