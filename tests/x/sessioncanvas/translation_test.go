@@ -1,11 +1,17 @@
 package sessioncanvas_test
 
 import (
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/x/sessioncanvas"
 )
@@ -92,4 +98,144 @@ func TestTranslationToggleAndReplySwitching(t *testing.T) {
 	if !tt.HasText("译文中文回复正文") {
 		t.Fatalf("expected translated reply after toggling session control back; texts=%q", tt.Texts())
 	}
+}
+
+func TestReplyTranslationReadiness(t *testing.T) {
+	ready := ui.NewSignal(false)
+	streaming := ui.NewSignal(false)
+	text := ui.NewSignal("Translated")
+	var plain, reply ui.Element
+	var reads int
+	tt := testkit.New(t, func() {
+		ui.Column().Style(style.Width(style.Fill)).Children(func() {
+			plain = sessioncanvas.Reply(nil, "Source", sessioncanvas.ReplyOptions{})
+			reply = sessioncanvas.Reply(nil, "Source", sessioncanvas.ReplyOptions{
+				Streaming:        streaming.Get,
+				TranslationReady: ready.Get,
+				TranslatedSource: func() string { reads++; return text.Get() },
+			})
+		})
+	}, testkit.WithSize(640, 400), testkit.WithReduceMotion(true))
+	tt.SetLocale("en")
+	check := func(visible bool, wantReads int) {
+		t.Helper()
+		tt.Frame()
+		tt.Frame()
+		if got, want := reply.Bounds().H, plain.Bounds().H; (!visible && got != want) || (visible && got <= want) {
+			t.Errorf("toggle visible=%t, reply height %v, plain height %v", visible, got, want)
+		}
+		if _, ok := tt.AccessByRole(ui.RoleToggleButton, "Show original"); ok != visible {
+			t.Errorf("toggle visible=%t, want %t", ok, visible)
+		}
+		if reads != wantReads {
+			t.Errorf("translated source read %d times, want %d", reads, wantReads)
+		}
+		reads = 0
+	}
+	check(false, 0)
+	ready.Set(true)
+	check(true, 1)
+	text.Set("Updated")
+	check(true, 1)
+	if !tt.HasText("Updated") {
+		t.Error("translated text did not refresh")
+	}
+	streaming.Set(true)
+	check(false, 0)
+	text.Set("")
+	streaming.Set(false)
+	check(false, 1)
+}
+
+func TestTranslationToggleActiveLabels(t *testing.T) {
+	view := ui.NewSignal(sessioncanvas.TranslationViewTranslated)
+	var original, translated int
+	tt := testkit.New(t, func() {
+		sessioncanvas.TranslationToggle(sessioncanvas.TranslationToggleOptions{
+			View: view.Get,
+			Labels: sessioncanvas.TranslationToggleLabels{
+				Control:        prop.Str("View"),
+				Translated:     prop.Str("Translated"),
+				Original:       prop.Str("Original"),
+				ShowOriginal:   func() string { original++; return "Read source" },
+				ShowTranslated: func() string { translated++; return "Read translation" },
+			},
+		})
+	}, testkit.WithReduceMotion(true))
+	check := func(name, tooltip string, unused *int) {
+		t.Helper()
+		tt.Frame()
+		tt.Frame()
+		b, ok := tt.AccessByRole(ui.RoleToggleButton, name)
+		if !ok || b.Description != tooltip {
+			t.Errorf("toggle %q found=%t, description %q, want %q", name, ok, b.Description, tooltip)
+		}
+		if b.Bounds.W != button.Compact.Height() || b.Bounds.H != button.Compact.Height() {
+			t.Errorf("toggle bounds %+v, want compact icon", b.Bounds)
+		}
+		if *unused != 0 {
+			t.Errorf("inactive label read %d times", *unused)
+		}
+	}
+	check("View: Translated", "Translated · Read source", &translated)
+	original = 0
+	view.Set(sessioncanvas.TranslationViewOriginal)
+	check("View: Original", "Original · Read translation", &original)
+}
+
+func TestReplyReaderAndToggleSizeContracts(t *testing.T) {
+	parse := func(name string) *ast.File {
+		t.Helper()
+		file, err := parser.ParseFile(token.NewFileSet(), filepath.Join("..", "..", "..", "x", "sessioncanvas", name), nil, parser.ParseComments)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return file
+	}
+	var readers int
+	ast.Inspect(parse("reply.go"), func(n ast.Node) bool {
+		if call, ok := n.(*ast.CallExpr); ok {
+			if sel, ok := call.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "Reader" {
+				readers++
+			}
+		}
+		return true
+	})
+	if readers != 1 {
+		t.Errorf("found %d Reader calls, want one shared by all reply views", readers)
+	}
+	for _, decl := range parse("translation_toggle.go").Decls {
+		if fn, ok := decl.(*ast.FuncDecl); ok && fn.Name.Name == "TranslationToggle" {
+			if !strings.Contains(fn.Doc.Text(), "button.Compact") {
+				t.Error("toggle documentation should refer to button.Compact for its size")
+			}
+		}
+	}
+}
+
+func BenchmarkReplyTranslationReadiness(b *testing.B) {
+	ready := ui.NewSignal(false)
+	reads := 0
+	tt := testkit.New(b, func() {
+		sessioncanvas.Reply(nil, "Source", sessioncanvas.ReplyOptions{
+			TranslationReady: ready.Get,
+			TranslatedSource: func() string {
+				reads++
+				return "Translated"
+			},
+		})
+	}, testkit.WithReduceMotion(true))
+	tt.Frame()
+	tt.Frame()
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		ready.Set(true)
+		tt.Frame()
+		tt.Frame()
+		ready.Set(false)
+		tt.Frame()
+		tt.Frame()
+	}
+	b.ReportMetric(float64(reads)/float64(b.N), "reads/op")
 }

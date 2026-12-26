@@ -182,8 +182,10 @@ func (d *toolCallThinkingDemo) render(preview bool) {
 				}).Key("thinking-sibling-read")
 
 				// Card 2: Settled thinking card with translation ready (expanded by default).
+				readySource := prop.Str(galleryText(locale, "thinkingDemoReadyOrigSummary"))
+				readyBody := thinkingBody("thinkingDemoReadyOrigBody", "thinkingDemoReadyTransBody")
 				toolcall.Thinking(d.expReady, toolcall.ThinkingOptions{
-					OriginalSummary:   prop.Str(galleryText(locale, "thinkingDemoReadyOrigSummary")),
+					OriginalSummary:   readySource,
 					TranslatedSummary: prop.Str(galleryText(locale, "thinkingDemoReadyTransSummary")),
 					Status:            prop.Str(galleryText(locale, "thinkingDemoStatusDone")),
 					Elapsed:           prop.Str("1m 24s"),
@@ -193,7 +195,7 @@ func (d *toolCallThinkingDemo) render(preview bool) {
 					View:              d.viewReady.Get,
 					OnViewChange:      d.viewReady.Set,
 					Style:             toolcall.Soft,
-					Detail:            thinkingBody("thinkingDemoReadyOrigBody", "thinkingDemoReadyTransBody"),
+					Detail:            readyBody,
 				}).Key("thinking-card-ready")
 
 				// The edit card retains its independent diff action.
@@ -250,13 +252,13 @@ func (d *toolCallThinkingDemo) render(preview bool) {
 				}).Key("thinking-card-original")
 
 				toolcall.Thinking(d.expFailed, toolcall.ThinkingOptions{
-					OriginalSummary:  liveGallery("thinkingDemoFailedSummary"),
-					Elapsed:          prop.Str("26.0s"),
-					Failed:           prop.True,
-					TranslationReady: prop.False,
-					NameWidth:        nameWidth,
-					Style:            toolcall.Soft,
-					Detail:           thinkingBody("thinkingDemoFailedBody", ""),
+					OriginalSummary:   readySource,
+					Elapsed:           prop.Str("26.0s"),
+					Succeeded:         prop.True,
+					TranslationFailed: prop.True,
+					NameWidth:         nameWidth,
+					Style:             toolcall.Soft,
+					Detail:            readyBody,
 				}).Key("thinking-card-failed")
 			})
 		})
@@ -267,7 +269,7 @@ func (d *toolCallThinkingDemo) render(preview bool) {
 func thinkingBody(original, translated string) func(toolcall.TranslationView) {
 	return func(view toolcall.TranslationView) {
 		key := original
-		if view == toolcall.TranslationViewTranslated && translated != "" {
+		if view == toolcall.TranslationViewTranslated {
 			key = translated
 		}
 		options := markdown.ReadingMarkdown()

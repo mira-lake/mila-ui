@@ -44,13 +44,17 @@ type ThinkingOptions struct {
 
 	// Busy reports whether reasoning or translation is still in progress.
 	Busy prop.Bool
-	// Failed reports failure of the invocation. With TranslationReady supplied,
-	// a failed translation keeps the source visible and disables view switching.
+	// Failed reports whether the reasoning invocation failed. It does not
+	// prevent viewing a translation when one is available.
 	Failed prop.Bool
 	// Succeeded reports whether the reasoning invocation completed normally.
 	Succeeded prop.Bool
 	// TranslationReady reports whether the translated summary and detail are ready to display.
 	TranslationReady prop.Bool
+	// TranslationFailed reports a translation failure independently of the
+	// invocation. It defaults to false. While true, the original text remains
+	// visible and the view switch is hidden even if TranslationReady is true.
+	TranslationFailed prop.Bool
 	// HideStatusText hides the visible status pill text while retaining hover and accessible copy.
 	HideStatusText prop.Bool
 
@@ -85,8 +89,8 @@ type ThinkingOptions struct {
 	Style Style
 
 	// Detail renders the expanded reasoning body for the active TranslationView.
-	// It receives TranslationViewTranslated once TranslationReady is true and
-	// the user has not switched to original, and TranslationViewOriginal otherwise.
+	// It receives TranslationViewTranslated when a translation is available
+	// and selected, and TranslationViewOriginal otherwise.
 	Detail func(TranslationView)
 	// Actions optionally renders host-owned footer controls below the card.
 	Actions func()
@@ -99,26 +103,18 @@ type ThinkingOptions struct {
 func Thinking(expanded *ui.Signal[bool], o ThinkingOptions) ui.Element {
 	c := ui.Current()
 	locale := func() string { return i18n.ResolveLocaleIn(c) }
-	localView := ui.NewSignal(TranslationViewTranslated)
-
-	readView := func() TranslationView {
-		if o.View != nil {
-			return o.View()
-		}
-		return localView.Get()
-	}
-	peekView := func() TranslationView {
-		if o.View != nil {
-			return ui.Untrack(o.View)
-		}
-		return localView.Peek()
+	readView := o.View
+	var localView *ui.Signal[TranslationView]
+	if readView == nil {
+		localView = ui.NewSignal(TranslationViewTranslated)
+		readView = localView.Get
 	}
 	toggleView := func() {
 		next := TranslationViewOriginal
-		if peekView() == TranslationViewOriginal {
+		if ui.Untrack(readView) == TranslationViewOriginal {
 			next = TranslationViewTranslated
 		}
-		if o.View == nil {
+		if localView != nil {
 			localView.Set(next)
 		}
 		if o.OnViewChange != nil {
@@ -127,7 +123,7 @@ func Thinking(expanded *ui.Signal[bool], o ThinkingOptions) ui.Element {
 	}
 
 	translationAvailable := func() bool {
-		return !prop.ReadBool(o.Busy) && !prop.ReadBool(o.Failed) && prop.ReadBool(o.TranslationReady)
+		return !prop.ReadBool(o.Busy) && !prop.ReadBool(o.TranslationFailed) && prop.ReadBool(o.TranslationReady)
 	}
 	showingTranslated := func() bool {
 		return translationAvailable() && readView() == TranslationViewTranslated
@@ -235,14 +231,14 @@ func Thinking(expanded *ui.Signal[bool], o ThinkingOptions) ui.Element {
 		}
 	}
 
-	hasTranslation := o.TranslationReady != nil
+	hasTranslation := o.TranslationReady != nil || o.TranslationFailed != nil
 	status := func() string {
 		text := prop.ReadText(o.Status)
 		if !hasTranslation {
 			return text
 		}
 		key := "thinkingCardTranslating"
-		if prop.ReadBool(o.Failed) {
+		if prop.ReadBool(o.TranslationFailed) {
 			key = "thinkingCardTranslationFailed"
 		} else if translationAvailable() {
 			key = "thinkingCardTranslatedBadge"
@@ -257,7 +253,7 @@ func Thinking(expanded *ui.Signal[bool], o ThinkingOptions) ui.Element {
 		if !hasTranslation {
 			return nil
 		}
-		if prop.ReadBool(o.Failed) {
+		if prop.ReadBool(o.TranslationFailed) {
 			return icons.TriangleAlert()
 		}
 		if translationAvailable() {
@@ -275,6 +271,9 @@ func Thinking(expanded *ui.Signal[bool], o ThinkingOptions) ui.Element {
 			s.Size(13),
 			s.TextColor(func() s.Color {
 				tok := tokens.Get()
+				if prop.ReadBool(o.TranslationFailed) {
+					return tok.Status.Danger.Mark
+				}
 				if translationAvailable() {
 					return tok.Accent.Purple.Mark
 				}

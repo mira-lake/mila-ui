@@ -11228,8 +11228,6 @@
   "thinkingDemoReadyTransBody": "**核对布局宽度预算**\n\n正在检查辅助面板展开时尾部翻译标记的换行表现，并在合入补丁前确认摘要列的最小宽度下限。",
   "thinkingDemoOrigOrigSummary": "Reviewing fallback behavior on narrow widths",
   "thinkingDemoOrigTransSummary": "复核窄宽视口下的回退表现",
-  "thinkingDemoFailedSummary": "Checking keyboard navigation",
-  "thinkingDemoFailedBody": "Verifying that Tab reaches the next available control after the panel closes.",
   "thinkingDemoOrigOrigBody": "**Reviewing narrow layout**\n\nVerifying header truncation priority so the trailing translation marker remains readable when side panels are open.",
   "thinkingDemoOrigTransBody": "**复核窄宽布局**\n\n确认标题栏的截断优先级，确保打开侧栏时尾部的翻译完成标记依然清晰可读。",
   "translationDemoStageTitle": "会话级与单条译原切换",
