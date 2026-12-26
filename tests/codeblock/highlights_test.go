@@ -66,14 +66,14 @@ func TestBlackCodeBlockHighlightsUseNativeGutter(t *testing.T) {
 	st.Select(0, len(source))
 	st.SetStyle(codeblock.CodeStyleClassic)
 	tt.Frame()
-	if len(e.GutterMarks) != 0 || len(e.LineBackgrounds) != 2 || st.SelectedSource() != source {
+	if len(e.GutterMarks) != 0 || len(e.LineBackgrounds) != 1 || e.LineBackgrounds[0].First != 1 || e.LineBackgrounds[0].Last != 3 || st.SelectedSource() != source {
 		t.Fatalf("named style: row fills %v, marks %v, selection %q", e.LineBackgrounds, e.GutterMarks, st.SelectedSource())
 	}
 	custom := &editor.Theme{Background: s.Hex("#121315")}
 	st.SetStyle(codeblock.CodeStyleMila)
 	themeSig.Set(custom)
 	tt.Frame()
-	if len(e.GutterMarks) != 0 || len(e.LineBackgrounds) != 2 || e.Theme != custom {
+	if len(e.GutterMarks) != 0 || len(e.LineBackgrounds) != 1 || e.LineBackgrounds[0].First != 1 || e.LineBackgrounds[0].Last != 3 || e.Theme != custom {
 		t.Fatalf("custom style: row fills %v, marks %v, theme %p", e.LineBackgrounds, e.GutterMarks, e.Theme)
 	}
 	themeSig.Set(nil)

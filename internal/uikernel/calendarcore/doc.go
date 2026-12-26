@@ -4,6 +4,6 @@
 // cylindrical date-time reel math and state transitions.
 //
 // This package belongs to Layer 0 (internal/uikernel) and depends solely on
-// the Go standard library so host applications and UI backends can compile and
-// reuse every algorithm without UI framework dependencies.
+// the Go standard library and sibling package kernelbase, with no UI framework
+// dependencies.
 package calendarcore
