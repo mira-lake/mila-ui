@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -220,38 +221,35 @@ func resolveTagMetrics(sz Size, leading, closable bool) tagMetrics {
 
 func tagLeadingIcon(
 	readGlyph func() *ui.SVG,
-	glyphDyn bool,
 	readSpin func() bool,
 	reduced ui.Reader[bool],
 	tokens ui.Reader[*theme.Tokens],
 	resolveInk func(tok *theme.Tokens, disabled bool) s.Color,
-	spinStaticFalse bool,
+	canRotate bool,
+	checked func() bool,
 	repaintSlot *func(),
 ) {
-	if !glyphDyn {
+	if readGlyph == nil {
 		return
 	}
-	if spinStaticFalse {
-		hasGlyph := ui.NewMemo(func() bool { return readGlyph() != nil })
-		ui.Show(hasGlyph, func() {
-			ui.Icon(readGlyph).
-				Style(s.Size(s.Px(tagIconSize), s.Px(tagIconSize)), s.NoShrink(true)).
-				AccessHidden(true)
-		})
+	hasGlyph := ui.NewMemo(func() bool { return readGlyph() != nil })
+	staticIcon := func() {
+		ui.Icon(readGlyph).Style(s.Size(s.Px(tagIconSize), s.Px(tagIconSize)), s.NoShrink(true)).AccessHidden(true)
+	}
+	if !canRotate {
+		ui.Show(hasGlyph, staticIcon)
 		return
 	}
 
 	c := ui.Current()
 	paceReader := motion.PaceOf(motion.CadenceAmbient)
-	activeReader := c.WindowActive()
-	hiddenReader := c.WindowHidden()
 
 	mountSpinBox := func() {
 		icon := ui.Box().
 			Style(s.Size(s.Px(tagIconSize), s.Px(tagIconSize)), s.NoShrink(true)).
 			AccessHidden(true).
 			DimDisabled(false)
-		inView := icon.InView(ui.InViewOptions{})
+		gate := overlay.TrackAvailability(icon, nil, nil)
 
 		alive := true
 		paintedVisibly := false
@@ -287,26 +285,21 @@ func tagLeadingIcon(
 			pace    motion.FramePace
 			stamp   uint64
 		}
-		readers.WatchAny(func() any {
-			return tagIconEnv{
-				glyph:   readGlyph(),
-				spin:    readSpin(),
-				reduced: reduced.Get(),
-				active:  activeReader.Get(),
-				hidden:  hiddenReader.Get(),
-				inView:  inView.Get(),
-				pace:    paceReader.Get(),
-				stamp:   paintutil.TokenStamp(tokens.Get()),
+		var env, pending tagIconEnv
+		readers.Watch(func() bool {
+			a := gate.Get()
+			pending = tagIconEnv{
+				glyph: readGlyph(), spin: readSpin(), reduced: reduced.Get(),
+				active: !a.Inactive, hidden: a.Hidden, inView: a.InView,
+				pace: paceReader.Get(), stamp: paintutil.TokenStamp(tokens.Get()),
 			}
-		}, func(nextRaw, prevRaw any) {
-			if !alive {
+			return pending == env
+		}, func() {
+			next, prev := pending, env
+			env = next
+			if !alive || prev.stamp == 0 {
 				return
 			}
-			prev, hasPrev := prevRaw.(tagIconEnv)
-			if !hasPrev {
-				return
-			}
-			next := nextRaw.(tagIconEnv)
 			// On Frame 1 settlement, inView transitions false -> true after
 			// Draw already painted visibly and scheduled its cadence timer.
 			onlyFirstInView := !prev.inView && next.inView && paintedVisibly &&
@@ -325,27 +318,37 @@ func tagLeadingIcon(
 			}
 		})
 
+		tick := func() {
+			cancelTimer = nil
+			if alive && icon.Valid() {
+				a := gate.Peek()
+				if a.InView && !a.Hidden && !a.Inactive && !a.Disabled {
+					icon.Repaint()
+				}
+			}
+		}
 		icon.Draw(func(p *ui.Painter, r ui.Rect) {
 			if !alive {
 				return
 			}
-			stopTimer()
-			var glyph *ui.SVG
-			readers.Untrack(func() { glyph = readGlyph() })
+			glyph := env.glyph
 			if glyph == nil {
+				stopTimer()
 				paintedVisibly = false
 				return
 			}
 			clip := p.Visible()
 			if !paintutil.VisibleOverlap(r, clip) {
+				stopTimer()
 				paintedVisibly = false
 				return
 			}
 			dis := p.Disabled()
 			tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
 			fg := p.Theme().Resolve(resolveInk(tok, dis))
-			canSpin := ui.Untrack(readSpin) && !dis && !reduced.Peek() && paintutil.PaintActive(c, r, clip)
+			canSpin := env.spin && !dis && !env.reduced && env.active && !env.hidden
 			if !canSpin {
+				stopTimer()
 				paintedVisibly = false
 				p.Icon(glyph, r, fg)
 				return
@@ -356,18 +359,18 @@ func tagLeadingIcon(
 			const step = turn / 24
 			now := p.Now()
 			sample := now.Truncate(step)
-			delay := sample.Add(step).Sub(now)
-			if fps := paceReader.Peek().EffectiveFPS(p.Accelerated()); fps > 0 && float64(fps) < 1/step.Seconds() {
-				if d, ok := motion.FrameInterval(float64(fps)); ok {
+			if cancelTimer == nil {
+				delay := sample.Add(step).Sub(now)
+				if fps := env.pace.EffectiveFPS(p.Accelerated()); fps > 0 && float64(fps) < 1/step.Seconds() {
+					d, ok := motion.FrameInterval(float64(fps))
+					if !ok {
+						p.Icon(glyph, r, fg)
+						return
+					}
 					delay = d
 				}
+				cancelTimer = c.After(motion.ClampFrameDelay(delay), tick)
 			}
-			cancelTimer = c.After(motion.ClampFrameDelay(delay), func() {
-				cancelTimer = nil
-				if alive && icon.Valid() {
-					icon.Repaint()
-				}
-			})
 
 			angle := float32(360 * paintutil.CyclePhase(sample, turn))
 			p.Transform(ui.Rotation(angle).Around(r.X+r.W/2, r.Y+r.H/2), func() {
@@ -376,8 +379,14 @@ func tagLeadingIcon(
 		})
 	}
 
-	hasGlyph := ui.NewMemo(func() bool { return readGlyph() != nil })
-	ui.Show(hasGlyph, mountSpinBox)
+	ui.Show(hasGlyph, func() {
+		if checked == nil {
+			mountSpinBox()
+			return
+		}
+		// An unchecked checkbox inherits its hover and press ink from the parent.
+		ui.Show(checked, mountSpinBox, staticIcon)
+	})
 }
 
 func bindTagFocusRing(el ui.Element, tokens ui.Reader[*theme.Tokens]) {

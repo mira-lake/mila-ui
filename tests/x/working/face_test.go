@@ -165,94 +165,90 @@ func TestWorkingStateToStateCrossfadeHasNoQuietLeakAndStaysContinuous(t *testing
 	}
 
 	for _, dark := range []bool{false, true} {
-		steady := func(exec working.ExecutionState, disconnected bool) (border, dot color.RGBA) {
-			d := working.BarData{
-				Visible: true, Execution: exec, Disconnected: disconnected,
-				AnimateActivity: false,
+		tok := theme.TokensFor(theme.Theme(dark))
+		// A translucent border and an opaque one mix in RGBA before the
+		// painter composites them. Interpolating the rendered endpoints
+		// would put the intermediate pixels on a different color path.
+		checkBorder := func(name string, got color.RGBA, from, to st.Color, elapsed time.Duration) st.Color {
+			t.Helper()
+			ink := from.Mix(to, ui.EaseOut(float32(elapsed)/float32(300*time.Millisecond)))
+			want := testkit.ColorFromStyle(theme.Composite(ink, tok.Surface.Subtle))
+			if !testkit.RGBANear(got, want, 1) {
+				t.Fatalf("dark=%v %s at %v: border %v, want %v", dark, name, elapsed, got, want)
 			}
-			tt := newWindow(t, func() { ui.Current().SetTheme(theme.Theme(dark)); working.Bar(barData(d), working.BarOptions{}) }, 390, 60, testkit.WithReduceMotion(true))
-			return tt.Image().RGBAAt(0, 18), sampleDot(tt.Image())
+			return ink
 		}
-		activeBorder, activeDot := steady(working.ExecutionWorking, false)
-		failedBorder, failedDot := steady(working.ExecutionFailed, false)
-		warnBorder, warnDot := steady(working.ExecutionWorking, true)
+		type state struct {
+			exec         working.ExecutionState
+			disconnected bool
+			ink          st.Color
+			border, dot  color.RGBA
+		}
+		steady := func(exec working.ExecutionState, disconnected bool, ink st.Color) state {
+			d := working.BarData{Visible: true, Execution: exec, Disconnected: disconnected}
+			tt := newWindow(t, func() { ui.Current().SetTheme(theme.Theme(dark)); working.Bar(barData(d), working.BarOptions{}) }, 390, 60, testkit.WithReduceMotion(true))
+			return state{exec, disconnected, ink, tt.Image().RGBAAt(0, 18), sampleDot(tt.Image())}
+		}
+		active := steady(working.ExecutionWorking, false, tok.Status.Info.Border)
+		failed := steady(working.ExecutionFailed, false, tok.Status.Danger.Border)
+		warn := steady(working.ExecutionWorking, true, tok.Status.Warning.Border)
 
 		pairs := []struct {
-			name        string
-			fromExec    working.ExecutionState
-			fromDisconn bool
-			toExec      working.ExecutionState
-			toDisconn   bool
-			fromBorder  color.RGBA
-			toBorder    color.RGBA
-			fromDot     color.RGBA
-			toDot       color.RGBA
+			name     string
+			from, to state
 		}{
-			{"WorkingToFailed", working.ExecutionWorking, false, working.ExecutionFailed, false, activeBorder, failedBorder, activeDot, failedDot},
-			{"FailedToWorking", working.ExecutionFailed, false, working.ExecutionWorking, false, failedBorder, activeBorder, failedDot, activeDot},
-			{"WorkingToDisconnected", working.ExecutionWorking, false, working.ExecutionWorking, true, activeBorder, warnBorder, activeDot, warnDot},
-			{"DisconnectedToWorking", working.ExecutionWorking, true, working.ExecutionWorking, false, warnBorder, activeBorder, warnDot, activeDot},
+			{"WorkingToFailed", active, failed},
+			{"FailedToWorking", failed, active},
+			{"WorkingToDisconnected", active, warn},
+			{"DisconnectedToWorking", warn, active},
 		}
 
-		var fwdMidBorder, revMidBorder color.RGBA
 		var fwdMidDot, revMidDot color.RGBA
 		for _, tc := range pairs {
 			d := working.BarData{
-				Visible: true, Execution: tc.fromExec, Disconnected: tc.fromDisconn,
+				Visible: true, Execution: tc.from.exec, Disconnected: tc.from.disconnected,
 				AnimateActivity: false,
 			}
 			data := ui.NewSignalFunc(d, nil)
 			tt := newWindow(t, func() { ui.Current().SetTheme(theme.Theme(dark)); working.Bar(data.Get, working.BarOptions{}) }, 390, 60)
 			startBorder := tt.Image().RGBAAt(0, 18)
-			if startBorder != tc.fromBorder {
-				t.Fatalf("dark=%v %s: start border %v != steady %v", dark, tc.name, startBorder, tc.fromBorder)
+			if startBorder != tc.from.border {
+				t.Fatalf("dark=%v %s: start border %v != steady %v", dark, tc.name, startBorder, tc.from.border)
 			}
-			d.Execution, d.Disconnected = tc.toExec, tc.toDisconn
+			d.Execution, d.Disconnected = tc.to.exec, tc.to.disconnected
 			data.Set(d)
 			tt.Frame()
-			if got := tt.Image().RGBAAt(0, 18); got != tc.fromBorder {
-				t.Fatalf("dark=%v %s: frame-0 border snapped to %v, want %v", dark, tc.name, got, tc.fromBorder)
+			if got := tt.Image().RGBAAt(0, 18); got != tc.from.border {
+				t.Fatalf("dark=%v %s: frame-0 border snapped to %v, want %v", dark, tc.name, got, tc.from.border)
 			}
-			tt.Advance(150*time.Millisecond - refresh)
-			midBorder := tt.Image().RGBAAt(0, 18)
+			const step = 50 * time.Millisecond
+			for elapsed := step; elapsed <= 150*time.Millisecond; elapsed += step {
+				tt.Advance(step - refresh)
+				checkBorder(tc.name, tt.Image().RGBAAt(0, 18), tc.from.ink, tc.to.ink, elapsed)
+			}
 			midDot := sampleDot(tt.Image())
-			uB, errB := segmentResidual(midBorder, tc.fromBorder, tc.toBorder)
-			if uB <= 0.1 || uB >= 0.9 || errB > 2.5 {
-				t.Fatalf("dark=%v %s: midpoint border %v strayed off [%v -> %v] (u=%.2f err=%.2f)", dark, tc.name, midBorder, tc.fromBorder, tc.toBorder, uB, errB)
-			}
-			uD, errD := segmentResidual(midDot, tc.fromDot, tc.toDot)
+			uD, errD := segmentResidual(midDot, tc.from.dot, tc.to.dot)
 			if uD <= 0.1 || uD >= 0.9 || errD > 3.5 {
-				t.Fatalf("dark=%v %s: midpoint status dot %v strayed off [%v -> %v] (u=%.2f err=%.2f)", dark, tc.name, midDot, tc.fromDot, tc.toDot, uD, errD)
+				t.Fatalf("dark=%v %s: midpoint status dot %v strayed off [%v -> %v] (u=%.2f err=%.2f)", dark, tc.name, midDot, tc.from.dot, tc.to.dot, uD, errD)
 			}
 			if tc.name == "WorkingToFailed" {
-				fwdMidBorder, fwdMidDot = midBorder, midDot
+				fwdMidDot = midDot
 			}
 			if tc.name == "FailedToWorking" {
-				revMidBorder, revMidDot = midBorder, midDot
+				revMidDot = midDot
 			}
 			tt.Advance(250*time.Millisecond - refresh)
-			if got := tt.Image().RGBAAt(0, 18); got != tc.toBorder || pending(tt) {
-				t.Fatalf("dark=%v %s: failed to settle to %v (got %v pending=%v)", dark, tc.name, tc.toBorder, got, pending(tt))
+			if got := tt.Image().RGBAAt(0, 18); got != tc.to.border || pending(tt) {
+				t.Fatalf("dark=%v %s: failed to settle to %v (got %v pending=%v)", dark, tc.name, tc.to.border, got, pending(tt))
 			}
 		}
-		// Forward + reverse midpoint sums must equal active + failed (zero quiet-ink bias).
-		for _, pair := range []struct {
-			label string
-			a, b  color.RGBA
-			f, r  color.RGBA
-		}{
-			{"border", activeBorder, failedBorder, fwdMidBorder, revMidBorder},
-			{"dot", activeDot, failedDot, fwdMidDot, revMidDot},
-		} {
-			for ch, diff := range []float64{
-				math.Abs(float64(pair.f.R) + float64(pair.r.R) - float64(pair.a.R) - float64(pair.b.R)),
-				math.Abs(float64(pair.f.G) + float64(pair.r.G) - float64(pair.a.G) - float64(pair.b.G)),
-				math.Abs(float64(pair.f.B) + float64(pair.r.B) - float64(pair.a.B) - float64(pair.b.B)),
-			} {
-				if diff > 4 {
-					t.Fatalf("dark=%v %s: forward+reverse midpoints biased toward quiet (ch=%d diff=%.1f fwd=%v rev=%v active=%v failed=%v)",
-						dark, pair.label, ch, diff, pair.f, pair.r, pair.a, pair.b)
-				}
+		// Opaque status dots still have complementary forward and reverse samples.
+		f, r := rgba(fwdMidDot), rgba(revMidDot)
+		a, b := rgba(active.dot), rgba(failed.dot)
+		for ch := range 3 {
+			if diff := math.Abs(f[ch] + r[ch] - a[ch] - b[ch]); diff > 4 {
+				t.Fatalf("dark=%v: status dot midpoint bias (ch=%d diff=%.1f fwd=%v rev=%v active=%v failed=%v)",
+					dark, ch, diff, fwdMidDot, revMidDot, active.dot, failed.dot)
 			}
 		}
 
@@ -265,6 +261,7 @@ func TestWorkingStateToStateCrossfadeHasNoQuietLeakAndStaysContinuous(t *testing
 		tt.Frame()
 		tt.Advance(100*time.Millisecond - refresh)
 		at100Border := tt.Image().RGBAAt(0, 18)
+		at100Ink := checkBorder("before retarget", at100Border, active.ink, failed.ink, 100*time.Millisecond)
 		at100Dot := sampleDot(tt.Image())
 		d.Disconnected = true
 		data.Set(d)
@@ -276,14 +273,10 @@ func TestWorkingStateToStateCrossfadeHasNoQuietLeakAndStaysContinuous(t *testing
 			t.Fatalf("dark=%v: rapid retarget dot snapped from %v to %v", dark, at100Dot, got)
 		}
 		tt.Advance(150*time.Millisecond - refresh)
-		midRetarget := tt.Image().RGBAAt(0, 18)
-		uR, errR := segmentResidual(midRetarget, at100Border, warnBorder)
-		if uR <= 0.1 || uR >= 0.9 || errR > 2.5 {
-			t.Fatalf("dark=%v: rapid retarget midpoint %v strayed off [%v -> %v] (u=%.2f err=%.2f)", dark, midRetarget, at100Border, warnBorder, uR, errR)
-		}
+		checkBorder("retarget", tt.Image().RGBAAt(0, 18), at100Ink, warn.ink, 150*time.Millisecond)
 		tt.Advance(250*time.Millisecond - refresh)
-		if got := tt.Image().RGBAAt(0, 18); got != warnBorder || pending(tt) {
-			t.Fatalf("dark=%v: rapid retarget did not settle to warnBorder %v (got %v pending=%v)", dark, warnBorder, got, pending(tt))
+		if got := tt.Image().RGBAAt(0, 18); got != warn.border || pending(tt) {
+			t.Fatalf("dark=%v: rapid retarget did not settle to warning border %v (got %v pending=%v)", dark, warn.border, got, pending(tt))
 		}
 
 		// Same-mode theme palette change mid-fade must also retarget continuously without snapping.

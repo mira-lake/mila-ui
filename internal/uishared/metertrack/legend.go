@@ -137,7 +137,10 @@ func (v LegendView) row(layout LegendLayout, entry ui.Reader[*LegendEntry]) {
 		if layout == QuantityLegend {
 			ui.Column().Style(s.Width(s.Fill), s.Padding(6, 8), s.Gap(theme.SpaceMicro), s.MinWidth(0), s.ZIndex(1)).Children(func() {
 				ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceInline)).Children(func() {
-					LegendMark(key, func() s.Color { return entry.Get().color }, v.Tokens)
+					UsageMark(v.Tokens, 7, 7, func() UsageInk {
+						e := entry.Get()
+						return UsageInk{Raw: e.color, Kind: e.Key.Kind, Slot: e.Index}
+					})
 					ui.Text(func() string { return entry.Get().Label }).Style(s.MinWidth(0), s.Grow(1), s.SingleLine(true), paintutil.Caption(v.Tokens))
 				})
 				ui.Text(func() string {
@@ -164,6 +167,29 @@ func (v LegendView) row(layout LegendLayout, entry ui.Reader[*LegendEntry]) {
 				s.Width(50), s.MinWidth(0), s.NoShrink(true), s.FontFeatures("tnum"), s.TextAlign(s.End), paintutil.CaptionSize(v.Tokens),
 			)
 		})
+	})
+}
+
+// UsageMark paints a legend sample with the same fallback as its track.
+func UsageMark(tokens ui.Reader[*theme.Tokens], w, h float32, read func() UsageInk) {
+	mark := paintutil.LegendMark(tokens, w, h, nil)
+	var ink UsageInk
+	var stamp uint64
+	ready := false
+	readers.Watch(func() bool {
+		next, nextStamp := read(), paintutil.TokenStamp(tokens.Get())
+		same := ink == next && stamp == nextStamp
+		ink, stamp = next, nextStamp
+		return same
+	}, func() {
+		if ready && mark.Valid() {
+			mark.Repaint()
+		}
+		ready = true
+	})
+	mark.Draw(func(p *ui.Painter, r ui.Rect) {
+		tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
+		p.Fill(r, ink.resolve(p, tok), tok.Radius.Micro)
 	})
 }
 

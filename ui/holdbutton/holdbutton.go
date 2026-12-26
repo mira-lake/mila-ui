@@ -96,8 +96,7 @@ func mountHoldButton(c *ui.Context, confirmed *ui.Signal[bool], readLabel func()
 	}
 
 	pace := motion.PaceOf(motion.CadenceInteractive)
-	winHidden := c.WindowHidden()
-	winActive := c.WindowActive()
+
 	alive := mount.Alive()
 
 	b := ui.ButtonBase()
@@ -114,7 +113,7 @@ func mountHoldButton(c *ui.Context, confirmed *ui.Signal[bool], readLabel func()
 	retractCrossfadeSig := ui.NewSignal(false).OwnedWrite()
 
 	m := &holdButtonMotion{}
-	inView := b.InView(ui.InViewOptions{})
+	gate := overlay.TrackAvailability(b, effDis, nil)
 	readBusy := func() bool { return prop.ReadBool(o.Style.Busy) }
 	peekBusy := func() bool { return readers.PeekBool(o.Style.Busy) }
 	readLocked := func() bool { return confirmed.Get() || readBusy() }
@@ -162,13 +161,23 @@ func mountHoldButton(c *ui.Context, confirmed *ui.Signal[bool], readLabel func()
 	binding := hold.Bind(b, hold.Options{
 		Duration: readDuration,
 		Disabled: schedDis,
+		CanAct:   func() bool { return gate.Peek().CanAct() },
+		TrackHold: func() func() bool {
+			env := overlay.TrackAvailability(b, effDis, nil)
+			return func() bool {
+				// Inactivity pauses paint but preserves an unfinished hold.
+				a := env.Get()
+				a.Inactive = false
+				return a.CanAct()
+			}
+		},
 		OnConfirm: func() {
 			now := c.Now()
-			animate := !reduced.Peek() && inView.Peek() && !winHidden.Peek() && winActive.Peek()
+			animate := !reduced.Peek() && gate.Peek().CanAct()
 			firedThisTurn = true
 			sched.Schedule(func() {
 				firedThisTurn = false
-				if !*alive || !b.Valid() || !ui.Untrack(b.Focused) || !inView.Peek() || confirmed.Peek() {
+				if !*alive || !b.Valid() || !ui.Untrack(b.Focused) || !gate.Peek().CanAct() || confirmed.Peek() {
 					return
 				}
 				confirmed.Set(true)
@@ -245,30 +254,31 @@ func mountHoldButton(c *ui.Context, confirmed *ui.Signal[bool], readLabel func()
 	paintutil.RepaintOnWindowState(canvas)
 
 	type holdWatchState struct {
-		tokStamp  uint64
-		done      bool
-		start     time.Time
-		reduced   bool
-		busy      bool
-		effDis    bool
-		inView    bool
-		winHidden bool
-		winActive bool
-		selected  bool
+		tokStamp               uint64
+		done                   bool
+		start                  time.Time
+		reduced                bool
+		busy                   bool
+		effDis                 bool
+		inView, hidden, active bool
+		selected               bool
 	}
+	shown := b.InView(ui.InViewOptions{})
+	hidden, active := c.WindowHidden(), c.WindowActive()
 	var next, previous holdWatchState
 	readers.Watch(func() bool {
 		next = holdWatchState{
-			tokStamp:  paintutil.TokenStamp(tokens.Get()),
-			done:      confirmed.Get(),
-			start:     binding.Start().Get(),
-			reduced:   reduced.Get(),
-			busy:      readBusy(),
-			effDis:    effDis.Get(),
-			inView:    inView.Get(),
-			winHidden: winHidden.Get(),
-			winActive: winActive.Get(),
-			selected:  prop.ReadBool(o.Style.Selected),
+			tokStamp: paintutil.TokenStamp(tokens.Get()),
+			done:     confirmed.Get(),
+			start:    binding.Start().Get(),
+			reduced:  reduced.Get(),
+			busy:     readBusy(),
+			effDis:   effDis.Get(),
+
+			// These dependencies only wake the visual state. Subscribing a
+			// second paint probe here would post a frame after disabled paint.
+			inView: shown.Get(), hidden: hidden.Get(), active: active.Get(),
+			selected: prop.ReadBool(o.Style.Selected),
 		}
 		return next == previous
 	}, func() {
@@ -293,7 +303,7 @@ func mountHoldButton(c *ui.Context, confirmed *ui.Signal[bool], readLabel func()
 			firedThisTurn = false
 		}
 
-		visOK := next.inView && !next.winHidden
+		visOK := gate.Peek().CanAct()
 
 		if !next.done && !m.confirmStart.IsZero() {
 			m.confirmStart = time.Time{}
@@ -316,7 +326,7 @@ func mountHoldButton(c *ui.Context, confirmed *ui.Signal[bool], readLabel func()
 		}
 
 		if !m.confirmStart.IsZero() {
-			if !next.done || next.reduced || next.effDis || !visOK || !next.winActive || c.Now().Sub(m.confirmStart) >= holdConfirmSettleDuration {
+			if !next.done || next.reduced || next.effDis || !visOK || c.Now().Sub(m.confirmStart) >= holdConfirmSettleDuration {
 				resetVisual()
 			} else {
 				visualModeSig.Set(holdVisualSettle)
@@ -325,7 +335,7 @@ func mountHoldButton(c *ui.Context, confirmed *ui.Signal[bool], readLabel func()
 			return
 		}
 
-		allowRetract := !next.reduced && !next.effDis && !next.busy && visOK && next.winActive
+		allowRetract := !next.reduced && !next.effDis && !next.busy && visOK
 		if m.retract.Sync(c.Now(), allowRetract, firedThisTurn || next.done, hold.DefaultRetractBase, hold.DefaultRetractExtra) {
 			tok := tokens.Peek()
 			target := buttonface.ResolveActionFace(tok, face.Variant, face.IconOnly, next.selected, false, hoveredSig.Peek(), false)
@@ -348,8 +358,7 @@ func mountHoldButton(c *ui.Context, confirmed *ui.Signal[bool], readLabel func()
 			tokens:        tokens,
 			reduced:       reduced,
 			pace:          pace,
-			winHidden:     winHidden,
-			winActive:     winActive,
+			gate:          gate,
 			confirmed:     confirmed,
 			hoveredSig:    hoveredSig,
 			visualModeSig: visualModeSig,

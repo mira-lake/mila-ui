@@ -135,3 +135,75 @@ func TestMeterExternalSliceCloningConstantFuncsAndRTL(t *testing.T) {
 		t.Fatalf("RTL ReadingRow did not mirror leading/trailing order: lbl=%+v val=%+v", lblRTL, valRTL)
 	}
 }
+
+func TestMeterFirstFrameScopedInk(t *testing.T) {
+	red := s.RGB(225, 39, 43)
+	for _, tc := range []struct {
+		name string
+		ink  s.Color
+	}{
+		{"pair", s.LightDark(s.Transparent, red)},
+		{"palette", s.Palette.Danger},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			light := *theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}).Theme
+			dark := *theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}).Theme
+			light.Danger = red
+			dark.Danger = s.RGBA(128, 44, 11, 0)
+			scope := ui.NewSignal(&light)
+			color := func() s.Color { return tc.ink }
+			var legend, invalid ui.Element
+			h := testkit.New(t, func() {
+				ui.Themed(scope).Children(func() {
+					ui.Column().Style(s.Width(450), s.Gap(12), s.Padding(8)).Children(func() {
+						meter.UsageMeter(6.0, 10.0, meter.UsageMeterOptions{Label: prop.Str("Quota"), Segments: func() []meter.UsageSegment {
+							return []meter.UsageSegment{{ID: "a", Label: "Alpha", Value: 6, Color: tc.ink}}
+						}})
+						meter.ReadingRow(88, 100, meter.ReadingRowOptions{Label: prop.Str("Inline"), ValueText: prop.Str("88 GB"), ValueColor: color})
+						legend = meter.CapacityLegend(meter.CapacityLegendOptions{Fill: prop.Str("Used"), Color: color})
+						meter.ReadingRow(99, 100, meter.ReadingRowOptions{Label: prop.Str("Labeled"), ValueLabel: prop.Str("Used"), ValueText: prop.Str("99 GB"), ValueColor: color})
+						invalid = meter.UsageMeter(6.0, 10.0, meter.UsageMeterOptions{
+							Layout: func(_, breakdown func()) { breakdown() },
+							Segments: func() []meter.UsageSegment {
+								return []meter.UsageSegment{{Label: "No ID", Value: 6, Color: tc.ink}}
+							},
+						})
+					})
+				})
+			}, testkit.WithSize(480, 330), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+			h.SettleFrames(2)
+			for _, native := range []*ui.Theme{&dark, &light} {
+				scope.Set(native)
+				h.Frame()
+				tok := theme.TokensPtrFor(native)
+				custom := native.Resolve(tc.ink)
+				usage, value, fill := custom, custom, custom
+				if !custom.IsSet() || custom.A == 0 {
+					usage = meter.UsageColor(tok, 0)
+					value = tok.Text.Primary
+					fill = tok.Accent.Blue.Mark
+				}
+				rail := h.MustAccessByRole(ui.RoleMeter, "").Bounds
+				mark := h.MustAccessByRole(ui.RoleToggleButton, "Alpha, 6.0").Bounds
+				mark.W = 20
+				swatch := legend.Bounds()
+				swatch.W = 12
+				static := invalid.Bounds()
+				static.W = 10
+				for _, check := range []struct {
+					name string
+					area ui.Rect
+					want s.Color
+				}{
+					{"track", rail, usage}, {"legend", mark, usage}, {"static legend", static, usage},
+					{"value", h.MustFind("88 GB"), value}, {"labeled value", h.MustFind("99 GB"), value}, {"capacity", swatch, fill},
+				} {
+					if !h.AreaHasColor(check.area, check.want, 6) {
+						t.Errorf("dark=%t first frame %s missing %v at %+v", native.Dark, check.name, check.want, check.area)
+					}
+				}
+				h.SettleFrames(2)
+			}
+		})
+	}
+}

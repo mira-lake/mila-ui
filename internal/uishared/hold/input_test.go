@@ -794,7 +794,7 @@ func TestKeyboardHoldRequiresVisibleTarget(t *testing.T) {
 	defer tt.Close()
 	b.Focus(ui.FocusOptions{PreventScroll: true})
 	tt.Frame()
-	if !b.Focused() || h.inViewSrc.Peek() {
+	if !b.Focused() || b.InView(ui.InViewOptions{}).Peek() {
 		t.Fatal("expected focused target outside viewport")
 	}
 	tt.KeyPress(0, ui.KeySpace)
