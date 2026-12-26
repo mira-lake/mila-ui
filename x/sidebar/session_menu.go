@@ -233,17 +233,12 @@ func SessionActionMenu(state *menu.ActionMenuState, o SessionMenuOptions, contex
 		return i18n.TextFor(loc, "sessionMenuTriggerFallback", nil)
 	}
 	return mountActionMenuHost(state, menu.ActionMenuOptions{
-		ObjectID:     prop.Str(o.ObjectID),
-		TriggerLabel: trigger,
-		Outcome:      o.Outcome,
-		ContextOnly:  o.ContextOnly,
-		MaxHeight:    o.MaxHeight,
-		Actions: func() []menu.ActionItem {
-			if !state.IsOpen() && !state.IsContextOpen() {
-				return nil
-			}
-			return sessionMenuItemsIn(c, o)
-		},
+		ObjectID:         prop.Str(o.ObjectID),
+		TriggerLabel:     trigger,
+		Outcome:          o.Outcome,
+		ContextOnly:      o.ContextOnly,
+		MaxHeight:        o.MaxHeight,
+		Actions:          func() []menu.ActionItem { return sessionMenuItemsIn(c, o) },
 		Title:            o.Title,
 		Detail:           detail,
 		HeaderIcon:       o.HeaderIcon,
