@@ -1,8 +1,6 @@
 package paintutil
 
 import (
-	"sync"
-
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -125,14 +123,12 @@ func NativeTokens(t *ui.Theme, prefs ui.Preferences) *theme.Tokens {
 // Keys are immutable native snapshots. Keep their opaque copies alive
 // across interleaved paints without retaining windows or caller themes.
 var opaqueCache struct {
-	sync.Mutex
 	entries [4]struct{ base, opaque *theme.Tokens }
 	next    int
 }
 
+// Precompiled styles are unavailable for this reduced-transparency snapshot.
 func opaqueTokens(base *theme.Tokens) *theme.Tokens {
-	opaqueCache.Lock()
-	defer opaqueCache.Unlock()
 	for _, entry := range opaqueCache.entries {
 		if entry.base == base {
 			return entry.opaque

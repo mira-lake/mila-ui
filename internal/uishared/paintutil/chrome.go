@@ -2,7 +2,6 @@ package paintutil
 
 import (
 	"math"
-	"sync/atomic"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -154,7 +153,7 @@ type edgeGradient struct {
 
 // Only the immutable gradient is shared. The caller can replace an
 // element's mask at any time, so always submit the requested layer.
-var lastGradient atomic.Pointer[edgeGradient]
+var lastGradient *edgeGradient
 
 // ScrollEdgeMask applies or clears an edge-fade alpha mask on el based on
 // scroll offset and scrollable limit, using a 2-DIP edge threshold.
@@ -171,7 +170,7 @@ func ScrollEdgeMask(el ui.Element, ink s.Color, offset, limit, start, end, angle
 		el.Mask()
 		return
 	}
-	if g := lastGradient.Load(); g != nil && g.ink == ink && g.start == start && g.end == end && g.angle == angle && g.hasStart == hasStart && g.hasEnd == hasEnd {
+	if g := lastGradient; g != nil && g.ink == ink && g.start == start && g.end == end && g.angle == angle && g.hasStart == hasStart && g.hasEnd == hasEnd {
 		el.Mask(g.mask)
 		return
 	}
@@ -193,7 +192,7 @@ func ScrollEdgeMask(el ui.Element, ink s.Color, offset, limit, start, end, angle
 		stops = append(stops, ui.GradientStop{Color: ink, At: 1})
 	}
 	mask := ui.Mask{Image: ui.LinearGradient{Angle: angle, Stops: stops}}
-	lastGradient.Store(&edgeGradient{ink, start, end, angle, hasStart, hasEnd, mask})
+	lastGradient = &edgeGradient{ink, start, end, angle, hasStart, hasEnd, mask}
 	el.Mask(mask)
 }
 
