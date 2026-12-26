@@ -3,7 +3,6 @@ package shortcut
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uikernel/shortcutcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -72,7 +71,7 @@ type RecorderOptions struct {
 	// ConflictFunc and BindingIndex are nil.
 	Bindings func() []Binding
 	// ScopesOverlap customizes whether two Scope strings can collide when checking Bindings.
-	// When nil, global scopes ("", "Always", "always", "global", "*") overlap every scope and identical non-empty scopes overlap.
+	// When nil, ScopesCollide applies.
 	ScopesOverlap func(scopeA, scopeB string) bool
 	// OnChange runs after a shortcut is recorded, confirmed over a conflict, cleared, or reset.
 	OnChange func(ChangeDetail)
@@ -95,13 +94,6 @@ func boundChordTracked(value *ui.Signal[Chord]) Chord {
 func readResetChord(fn func() Chord) Chord {
 	if fn == nil {
 		return Chord{}
-	}
-	return fn()
-}
-
-func readActiveConflictsSlice(fn func() []Conflict) []Conflict {
-	if fn == nil {
-		return nil
 	}
 	return fn()
 }
@@ -168,16 +160,22 @@ func commitRecorderChange(
 	}
 }
 
+type actionSnapshot struct {
+	id, scope    string
+	generation   uint64
+	value, reset Chord
+}
+
 // bindActionGuard detects late disable, non-primary button capture steals, or
 // binding-identity changes across primary pointer or Space press-to-release
 // without modifying the element's focus or pointer-capture slots.
-func bindActionGuard(el ui.Element, isDisabledNow func() bool, snapshotKey func() string) func() bool {
+func bindActionGuard(el ui.Element, isDisabledNow func() bool, snapshotKey func() actionSnapshot) func() bool {
 	if !el.Valid() {
 		return readers.False
 	}
 	capture := func() func() bool {
 		disAtPress := isDisabledNow != nil && isDisabledNow()
-		var pressSnap string
+		var pressSnap actionSnapshot
 		if snapshotKey != nil {
 			pressSnap = snapshotKey()
 		}
@@ -241,8 +239,9 @@ type recorderController struct {
 	seenVisible    bool
 	hiddenRoute    bool
 
-	trigger ui.Element
-	bar     ui.Element
+	trigger     ui.Element
+	identityGen uint64
+	settlingRev uint64
 
 	winHidden   ui.Reader[bool]
 	winActive   ui.Reader[bool]
@@ -268,7 +267,7 @@ func (st *recorderController) promoteOwner(s *RecorderState) {
 	st.duplicateMount = false
 	st.stateSig.Set(s)
 	st.dupSig.Set(false)
-	st.reconcileFocusAndCapture()
+	st.reconcileFocusAndCapture(nil)
 }
 
 func (st *recorderController) liveIdentity() (id, scope string) {
@@ -279,9 +278,9 @@ func (st *recorderController) liveIdentity() (id, scope string) {
 	return id, scope
 }
 
-func (st *recorderController) identityKey() string {
+func (st *recorderController) identityKey() actionSnapshot {
 	id, scope := st.liveIdentity()
-	return id + "\x00" + scope
+	return actionSnapshot{id: id, scope: scope, generation: st.identityGen, value: boundChord(st.mountedValue)}
 }
 
 func (st *recorderController) identityMatchesLive() bool {
@@ -328,13 +327,19 @@ func (st *recorderController) applyPendingFocus() {
 	}
 }
 
-func (st *recorderController) reconcileFocusAndCapture() {
+func (st *recorderController) reconcileFocusAndCapture(sample *conflictSample) {
 	if !st.alive || st.duplicateMount {
 		return
 	}
 	state := st.mountedState
 	if state == nil {
 		return
+	}
+	cur := boundChord(st.mountedValue)
+	prevNotice := state.noticePeek()
+	state.core.SyncReservedNotice(toCoreChord(cur), toCorePlatform(st.o.Platform), hostEnv(), st.o.SuppressReservedWarning)
+	if state.noticePeek() != prevNotice {
+		state.bump()
 	}
 	unavailable := st.isUnavailable()
 	interactive := !unavailable && st.winActive.Peek()
@@ -356,7 +361,11 @@ func (st *recorderController) reconcileFocusAndCapture() {
 			state.pendingUI.ownerCtrl = st
 			state.pendingUI.ownerCtx = st.c
 			state.pendingUI.onChange = st.o.OnChange
-			state.refreshPending(st.c)
+			if sample == nil {
+				state.refreshPending(st.c)
+			} else {
+				state.applySample(st.c, *sample)
+			}
 		} else {
 			state.Cancel()
 		}
@@ -376,13 +385,6 @@ func (st *recorderController) reconcileFocusAndCapture() {
 		}
 	} else {
 		st.applyPendingFocus()
-	}
-
-	cur := boundChord(st.mountedValue)
-	prevNotice := state.noticePeek()
-	state.core.SyncReservedNotice(toCoreChord(cur), toCorePlatform(st.o.Platform), hostEnv(), st.o.SuppressReservedWarning)
-	if state.noticePeek() != prevNotice {
-		state.bump()
 	}
 }
 
@@ -532,7 +534,7 @@ func Recorder(value *ui.Signal[Chord], state *RecorderState, o RecorderOptions) 
 
 	// Reconcile immediately after mount in case state.Start() was called before
 	// mount; validate post-Frame-1 layout visibility for initially hidden routes.
-	st.reconcileFocusAndCapture()
+	st.reconcileFocusAndCapture(nil)
 	c.Post(func() {
 		if !st.alive || !outer.Valid() {
 			return
@@ -541,10 +543,10 @@ func Recorder(value *ui.Signal[Chord], state *RecorderState, o RecorderOptions) 
 		if b.W > 0 && b.H > 0 {
 			st.seenVisible = true
 			st.hiddenRoute = false
-			st.reconcileFocusAndCapture()
+			st.reconcileFocusAndCapture(nil)
 		} else if st.mountedState != nil && (st.mountedState.recordingPeek() || st.mountedState.hasConflictPeek()) {
 			st.hiddenRoute = true
-			st.reconcileFocusAndCapture()
+			st.reconcileFocusAndCapture(nil)
 		}
 	})
 
@@ -555,8 +557,7 @@ func Recorder(value *ui.Signal[Chord], state *RecorderState, o RecorderOptions) 
 		chord                    Chord
 		id, scope                string
 		dis, hidden, active, inV bool
-		hasConf                  bool
-		conf                     shortcutcore.Conflict
+		sample                   conflictSample
 	}
 	readers.WatchAny(func() any {
 		curState := st.stateSig.Get()
@@ -575,25 +576,21 @@ func Recorder(value *ui.Signal[Chord], state *RecorderState, o RecorderOptions) 
 		winAct := st.winActive.Get()
 		inV := st.inView.Get()
 
-		var curConf shortcutcore.Conflict
-		var hasConf bool
-		if !st.duplicateMount && curState != nil {
-			if p, ok := curState.core.Pending(); ok && curState.pendingUI != nil {
-				curConf, hasConf = st.snapshotLookup().resolve(fromCoreChord(p.Candidate), true)
-			}
+		var sample conflictSample
+		if !st.duplicateMount && curState != nil && nextID == st.boundID && nextScope == st.boundScope {
+			sample = curState.sampleConflict(st.snapshotLookup())
 		}
 		return recorderSnap{
-			state:   curState,
-			rev:     rev,
-			chord:   cur,
-			id:      nextID,
-			scope:   nextScope,
-			dis:     effDis,
-			hidden:  winHid,
-			active:  winAct,
-			inV:     inV,
-			hasConf: hasConf,
-			conf:    curConf,
+			state:  curState,
+			rev:    rev,
+			chord:  cur,
+			id:     nextID,
+			scope:  nextScope,
+			dis:    effDis,
+			hidden: winHid,
+			active: winAct,
+			inV:    inV,
+			sample: sample,
 		}
 	}, func(nextRaw, prevRaw any) {
 		if !st.alive {
@@ -610,15 +607,15 @@ func Recorder(value *ui.Signal[Chord], state *RecorderState, o RecorderOptions) 
 			return
 		}
 		if next.id != st.boundID || next.scope != st.boundScope {
+			st.identityGen++
 			st.boundID = next.id
 			st.boundScope = next.scope
 			if !st.duplicateMount && next.state != nil && (next.state.recordingPeek() || next.state.hasConflictPeek()) {
 				next.state.Cancel()
 			}
 		}
-		st.reconcileFocusAndCapture()
-		if !st.duplicateMount && next.state != nil && next.state.hasConflictPeek() && next.state.pendingUI != nil {
-			next.state.refreshPendingWith(st.c, next.conf, next.hasConf)
+		if next.state == st.mountedState {
+			st.reconcileFocusAndCapture(&next.sample)
 		}
 	})
 

@@ -181,7 +181,8 @@ type AddRequest struct {
 	Title string
 	// Group is the target Group.ID; explicit values are preserved even when Data.Groups is empty, while an empty draft falls back to Data.Groups[0].ID (or empty).
 	Group string
-	// Scope is the target ScopeOption.ID; explicit values are preserved even when Data.Scopes is empty, while an empty draft falls back to Data.Scopes[0].ID (or empty).
+	// Scope is the selected expression, including an explicitly selected empty
+	// scope. An unselected draft uses the first available scope.
 	Scope string
 	// Chord is the recorded shortcut chord, or the zero Chord when left unassigned.
 	Chord shortcut.Chord
@@ -233,7 +234,8 @@ type Options struct {
 	ScopesOverlap func(a, b string) bool
 	// OnChordChange runs when a row chord is recorded, confirmed over a conflict,
 	// cleared, or reset. When nil, row shortcut recorders and touch clear/reset
-	// actions are rendered read-only.
+	// actions are rendered read-only. The next Data snapshot is authoritative
+	// for both chord and scope, even if the host rejects an edit.
 	OnChordChange func(id string, detail shortcut.ChangeDetail)
 	// OnScopeChange runs when a row "When" scope changes without creating a new overlap.
 	// When nil, row scope selectors are disabled.
@@ -257,8 +259,8 @@ type rowRecorder struct {
 
 // State retains transient search, scroll, dialog, and per-row shortcut recorder state
 // for one keybindings Panel in one window. Keep it at a stable address; its zero value
-// is ready to use and safe outside an active window. Call Reset to detach active
-// recorders and clear transient caches while keeping the state reusable.
+// is ready to use and safe outside an active window. Call Reset to cancel active
+// recorders and discard dialog drafts and transient caches.
 type State struct {
 	// AddRecorder holds transient capture and conflict state for the Add dialog recorder.
 	AddRecorder shortcut.RecorderState
@@ -268,6 +270,10 @@ type State struct {
 	addTitle           *ui.Signal[string]
 	addGroup           *ui.Signal[string]
 	addScope           *ui.Signal[string]
+	explicitScope      *ui.Signal[bool]
+	errorKey           string
+	errorTarget        string
+	errorText          string
 	addChord           *ui.Signal[shortcut.Chord]
 	addError           *ui.Signal[string]
 	addConflictBlocked *ui.Signal[bool]
@@ -282,6 +288,7 @@ type State struct {
 	jsonCloseEl     ui.Element
 	boundCtx        weak.Pointer[ui.Context]
 	mountGen        uint64
+	releaseOnDetach bool
 	addConfirmation keybindingscore.AddConfirmation
 	grouped         keybindingscore.GroupIndex
 }
@@ -308,6 +315,7 @@ func (s *State) ensureSignals() {
 	}
 	if s.addScope == nil {
 		s.addScope = ui.NewSignal("")
+		s.explicitScope = ui.NewSignal(false)
 	}
 	if s.addChord == nil {
 		s.addChord = ui.NewSignal(shortcut.Chord{})
@@ -440,12 +448,13 @@ func (s *State) AddScope() string {
 	return s.AddScopeSignal().Get()
 }
 
-// SetAddScope updates the Add dialog scope ID.
+// SetAddScope selects an expression, including the empty global scope.
 func (s *State) SetAddScope(scope string) {
 	if s == nil {
 		return
 	}
 	s.AddScopeSignal().Set(scope)
+	s.explicitScope.Set(true)
 }
 
 // AddChordSignal returns the reactive Add dialog shortcut chord signal.
@@ -495,7 +504,21 @@ func (s *State) SetAddError(msg string) {
 	if s == nil {
 		return
 	}
+	s.errorKey, s.errorTarget, s.errorText = "", "", ""
 	s.AddErrorSignal().Set(msg)
+}
+
+func (s *State) setValidation(locale, key, target string) {
+	s.errorKey, s.errorTarget = key, target
+	s.localizeValidation(locale)
+}
+
+func (s *State) localizeValidation(locale string) {
+	if s.errorKey == "" {
+		return
+	}
+	s.errorText = i18n.TextFor(locale, s.errorKey, map[string]any{"target": s.errorTarget})
+	s.addError.Set(s.errorText)
 }
 
 func (s *State) addConflictBlockedSignal() *ui.Signal[bool] {
@@ -615,6 +638,14 @@ func effectiveAddScope(raw string, scopes []ScopeOption) string {
 	return keybindingscore.EffectiveDefault(raw, first)
 }
 
+func (s *State) draftScope(scopes []ScopeOption) string {
+	raw := s.AddScope()
+	if s.explicitScope.Get() {
+		return raw
+	}
+	return effectiveAddScope(raw, scopes)
+}
+
 func conflictIdentities(items []Item) []keybindingscore.ConflictIdentity {
 	if len(items) == 0 {
 		return nil
@@ -649,29 +680,45 @@ func (s *State) CancelAll() {
 	}
 }
 
-// Reset ends active capture, resets AddRecorder and every retained row
-// recorder, clears grouped caches and mounted handles, and advances the mount
-// generation on the UI thread while keeping the state reusable on subsequent
-// mounts. Safe on a nil receiver and idempotent.
+// Reset cancels capture, closes dialogs and clears the add draft and caches.
+// Mounted rows keep their recorder identities until detached. Search and
+// scroll positions are retained. Reset is safe on a nil receiver.
 func (s *State) Reset() {
 	if s == nil {
 		return
 	}
+	s.CancelAll()
+	s.clearAddConfirmation()
+	s.grouped.Clear()
+	if s.addOpen != nil {
+		s.addOpen.Set(false)
+		s.jsonOpen.Set(false)
+		s.addTitle.Set("")
+		s.addGroup.Set("")
+		s.addScope.Set("")
+		s.explicitScope.Set(false)
+		s.addChord.Set(shortcut.Chord{})
+		s.addConflictBlocked.Set(false)
+		s.SetAddError("")
+	}
+	if s.boundCtx.Value() != nil {
+		// The caller's cleanup can run before the panel's own cleanup.
+		// Keep mounted recorders connected until this mount retires.
+		s.releaseOnDetach = true
+		return
+	}
+	s.releaseRecorders()
+	s.searchEl = ui.Element{}
+	s.jsonCloseEl = ui.Element{}
+}
+
+func (s *State) releaseRecorders() {
+	s.releaseOnDetach = false
 	s.AddRecorder.Reset()
 	for _, rec := range s.recorders {
 		rec.state.Reset()
 	}
-	clear(s.recorders)
 	s.recorders = nil
-	s.clearAddConfirmation()
-	if s.addConflictBlocked != nil {
-		s.addConflictBlocked.Set(false)
-	}
-	s.grouped.Clear()
-	s.mountGen++
-	s.boundCtx = weak.Pointer[ui.Context]{}
-	s.searchEl = ui.Element{}
-	s.jsonCloseEl = ui.Element{}
 }
 
 // OpenAddDialog resets the custom keybinding draft and opens the Add keybinding dialog.
@@ -685,10 +732,11 @@ func (s *State) OpenAddDialog(defaultGroup, defaultScope string) {
 	s.addTitle.Set("")
 	s.addGroup.Set(defaultGroup)
 	s.addScope.Set(defaultScope)
+	s.explicitScope.Set(defaultScope != "")
 	s.addChord.Set(shortcut.Chord{})
 	s.clearAddConfirmation()
 	s.addConflictBlocked.Set(false)
-	s.addError.Set("")
+	s.SetAddError("")
 	s.AddScroll().ScrollTo(0, 0)
 	s.addOpen.Set(true)
 }
@@ -721,7 +769,7 @@ func (s *State) submitAddIn(c *ui.Context, data Data, o Options) bool {
 	locale := i18n.ResolveLocaleIn(c)
 	title := strings.TrimSpace(s.addTitle.Peek())
 	if title == "" {
-		s.addError.Set(i18n.TextFor(locale, "keybindingsAddErrorTitleRequired", nil))
+		s.setValidation(locale, "keybindingsAddErrorTitleRequired", "")
 		return false
 	}
 	if s.AddRecorder.HasConflict() {
@@ -729,7 +777,7 @@ func (s *State) submitAddIn(c *ui.Context, data Data, o Options) bool {
 		return false
 	}
 	group := effectiveAddGroup(s.addGroup.Peek(), data.Groups)
-	scope := effectiveAddScope(s.addScope.Peek(), data.Scopes)
+	scope := s.draftScope(data.Scopes)
 	chord := s.addChord.Peek()
 	currentConflicts := FindConflicts(data.Items, "", scope, chord, o.ScopesOverlap)
 	confirmed := false
@@ -737,7 +785,7 @@ func (s *State) submitAddIn(c *ui.Context, data Data, o Options) bool {
 		covered, uncoveredIdx := s.addConfirmation.Covers(scope, toCoreChord(chord), conflictIdentities(currentConflicts))
 		if !covered {
 			s.clearAddConfirmation()
-			s.addError.Set(conflictRejectedTextFor(locale, currentConflicts[uncoveredIdx].Title))
+			s.setValidation(locale, "keybindingsConflictRejected", currentConflicts[uncoveredIdx].Title)
 			return false
 		}
 		confirmed = true
@@ -749,7 +797,7 @@ func (s *State) submitAddIn(c *ui.Context, data Data, o Options) bool {
 		Chord:             chord,
 		ConfirmedConflict: confirmed,
 	}); err != nil {
-		s.addError.Set(err.Error())
+		s.SetAddError(err.Error())
 		return false
 	}
 	s.AddRecorder.Cancel()
@@ -757,7 +805,7 @@ func (s *State) submitAddIn(c *ui.Context, data Data, o Options) bool {
 	s.clearAddConfirmation()
 	s.addConflictBlocked.Set(false)
 	s.addOpen.Set(false)
-	s.addError.Set("")
+	s.SetAddError("")
 	s.query.Set("")
 	return true
 }
@@ -765,20 +813,16 @@ func (s *State) submitAddIn(c *ui.Context, data Data, o Options) bool {
 func (s *State) changeAddScopeIn(c *ui.Context, data Data, o Options, scope string) bool {
 	s.ensureSignals()
 	locale := i18n.ResolveLocaleIn(c)
-	scope = effectiveAddScope(scope, data.Scopes)
+
 	if conflicts := FindConflicts(data.Items, "", scope, s.addChord.Peek(), o.ScopesOverlap); len(conflicts) > 0 {
-		s.addError.Set(conflictRejectedTextFor(locale, conflicts[0].Title))
+		s.setValidation(locale, "keybindingsConflictRejected", conflicts[0].Title)
 		return false
 	}
 	s.AddRecorder.Cancel()
-	s.addScope.Set(scope)
+	s.SetAddScope(scope)
 	s.clearAddConfirmation()
-	s.addError.Set("")
+	s.SetAddError("")
 	return true
-}
-
-func conflictRejectedTextFor(locale, target string) string {
-	return i18n.TextFor(locale, "keybindingsConflictRejected", map[string]any{"target": target})
 }
 
 // ModifiedCount returns the number of custom or modified bindings in items.
@@ -791,7 +835,7 @@ func matchesChordQuery(chord shortcut.Chord, platform shortcut.Platform, q, comp
 		return false
 	}
 	if keybindingscore.MatchesCandidate(chord.String(), q, compactQ) ||
-		keybindingscore.MatchesCandidate(chord.Format(platform), q, compactQ) ||
+
 		keybindingscore.MatchesCandidate(chord.Format(shortcut.PlatformStandard), q, compactQ) ||
 		keybindingscore.MatchesCandidate(chord.Format(shortcut.PlatformMac), q, compactQ) ||
 		keybindingscore.MatchesCandidate(chord.Spoken(platform), q, compactQ) {

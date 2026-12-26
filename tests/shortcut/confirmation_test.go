@@ -295,7 +295,7 @@ func TestConflictReplacementWhileConfirmButtonFocused(t *testing.T) {
 
 func TestConflictConfirmationRechecksHostAfterBuilding(t *testing.T) {
 	testConflictLayouts(t, func(t *testing.T, footer bool) {
-		for _, change := range []string{"conflict", "value", "cancel", "restart during lookup"} {
+		for _, change := range []string{"conflict", "value", "cancel", "restart during lookup", "id", "scope", "disable"} {
 			t.Run(change, func(t *testing.T) {
 				initial := shortcut.NewChord(ui.Ctrl, ui.KeyK)
 				cand := shortcut.NewChord(ui.Ctrl, ui.KeyP)
@@ -303,14 +303,18 @@ func TestConflictConfirmationRechecksHostAfterBuilding(t *testing.T) {
 				val := ui.NewSignal(initial)
 				other := shortcut.Conflict{ID: "print", Label: "Print"}
 				restart := false
+				id, scope, disabled := ui.NewSignal("open"), ui.NewSignal("editor"), ui.NewSignal(false)
+				var during func()
 				var changes []shortcut.ChangeDetail
 				opts := shortcut.RecorderOptions{
-					BindingID:          prop.Str("open"),
-					Scope:              prop.Str("editor"),
+					BindingID: id.Get, Scope: scope.Get,
 					Label:              prop.Str("Open"),
 					Platform:           shortcut.PlatformStandard,
 					HideConflictBanner: footer,
 					ConflictFunc: func(shortcut.Chord, string, string) *shortcut.Conflict {
+						if during != nil {
+							during()
+						}
 						if restart {
 							state.Start()
 						}
@@ -321,7 +325,7 @@ func TestConflictConfirmationRechecksHostAfterBuilding(t *testing.T) {
 				}
 				h := testkit.New(t, func() {
 					ui.Column().Style(s.Width(600)).Children(func() {
-						shortcut.Recorder(val, &state, opts).Key("recorder")
+						shortcut.Recorder(val, &state, opts).Disabled(disabled).Key("recorder")
 						if footer {
 							shortcut.ConflictBanner(val, &state, opts).Key("footer")
 						}
@@ -344,6 +348,12 @@ func TestConflictConfirmationRechecksHostAfterBuilding(t *testing.T) {
 					val.Set(want)
 				case "cancel":
 					state.Cancel()
+				case "id":
+					during = func() { id.Set("save") }
+				case "scope":
+					during = func() { scope.Set("terminal") }
+				case "disable":
+					during = func() { disabled.Set(true) }
 				case "restart during lookup":
 					restart = true
 				}
@@ -648,4 +658,277 @@ func TestClearSpaceHoldAcrossBindingIdentitySwapRejectsRelease(t *testing.T) {
 	if len(changes) != 0 || val.Peek().IsZero() {
 		t.Fatalf("Space release across BindingID swap cleared replacement binding: val=%v changes=%+v", val.Peek(), changes)
 	}
+}
+
+func TestActionReleaseRequiresOriginalBinding(t *testing.T) {
+	for _, change := range []string{"collision", "round trip", "reset", "external value", "external default", "trigger"} {
+		t.Run(change, func(t *testing.T) {
+			id, scope := ui.NewSignal("a"), ui.NewSignal("b\x00c")
+			val := ui.NewSignal(shortcut.NewChord(ui.Ctrl, ui.KeyK))
+			def := ui.NewSignal(shortcut.NewChord(ui.Ctrl, ui.KeyP))
+			var state shortcut.RecorderState
+			changes := 0
+			h := testkit.New(t, func() {
+				shortcut.Recorder(val, &state, shortcut.RecorderOptions{Label: prop.Str("Open"), BindingID: id.Get, Scope: scope.Get, Platform: shortcut.PlatformStandard, HasReset: prop.True, ResetValue: def.Get, Clearable: true, OnChange: func(shortcut.ChangeDetail) { changes++ }})
+			}, testkit.WithSize(500, 200))
+			h.SetLocale("en")
+			label := "Clear shortcut"
+			if change == "external default" {
+				label = "Reset shortcut"
+			}
+			if change == "trigger" {
+				label = "Open: Control + K"
+			}
+			p := h.MustAccessByRole(ui.RoleButton, label).Bounds.Center()
+			h.Press(p, 0)
+			switch change {
+			case "collision":
+				id.Set("a\x00b")
+				scope.Set("c")
+			case "round trip", "trigger":
+				id.Set("d")
+				h.Frame()
+				id.Set("a")
+			case "reset":
+				state.Reset()
+			case "external value":
+				val.Set(shortcut.NewChord(ui.Ctrl, ui.KeyU))
+			case "external default":
+				def.Set(shortcut.Chord{})
+			}
+			h.SettleFrames(3)
+			h.Release(p)
+			if changes != 0 || state.Recording() {
+				t.Fatalf("stale press committed: changes=%d recording=%v", changes, state.Recording())
+			}
+		})
+	}
+}
+
+func TestResetRetiresMountedTrigger(t *testing.T) {
+	var state shortcut.RecorderState
+	val := ui.NewSignal(shortcut.NewChord(ui.Ctrl, ui.KeyK))
+	show := ui.NewSignal(true)
+	h := testkit.New(t, func() {
+		ui.Show(show, func() {
+			shortcut.Recorder(val, &state, shortcut.RecorderOptions{Label: prop.Str("Open"), Platform: shortcut.PlatformStandard})
+		})
+	})
+	h.SetLocale("en")
+	p := h.MustAccessByRole(ui.RoleButton, "Open: Control + K").Bounds.Center()
+	state.Reset()
+	state.Reset()
+	h.Frame()
+	h.ClickAt(p)
+	if state.Recording() {
+		t.Error("retired trigger started capture")
+	}
+	show.Set(false)
+	h.Frame()
+	if state.Recording() {
+		t.Error("capture survived unmount")
+	}
+	show.Set(true)
+	h.Frame()
+	h.MustClick("Open: Control + K")
+	if !state.Recording() {
+		t.Error("remount could not capture")
+	}
+}
+
+func TestDisabledNoticeFollowsValue(t *testing.T) {
+	var state shortcut.RecorderState
+	val := ui.NewSignal(shortcut.Chord{})
+	dis := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		shortcut.Recorder(val, &state, shortcut.RecorderOptions{Platform: shortcut.PlatformStandard}).Disabled(dis)
+	})
+	state.Start()
+	h.Frame()
+	h.Key(0, ui.KeyF11)
+	if state.Notice() != shortcut.NoticeReservedBrowser {
+		t.Fatal(state.Notice())
+	}
+	dis.Set(true)
+	h.Frame()
+	val.Set(shortcut.NewChord(ui.Ctrl, ui.KeyK))
+	h.SettleFrames(3)
+	if state.Notice() != shortcut.NoticeNone {
+		t.Fatal(state.Notice())
+	}
+}
+
+func TestIdleSourcePriority(t *testing.T) {
+	for _, mode := range []string{"explicit", "custom", "index", "fallback"} {
+		t.Run(mode, func(t *testing.T) {
+			ch := shortcut.NewChord(ui.Ctrl, ui.KeyK)
+			reads := 0
+			opts := shortcut.RecorderOptions{Bindings: func() []shortcut.Binding {
+				reads++
+				return []shortcut.Binding{{ID: "print", Label: "Print", Chord: ch}}
+			}}
+			switch mode {
+			case "explicit":
+				opts.ActiveConflicts = func() []shortcut.Conflict { return nil }
+			case "custom":
+				opts.ConflictFunc = func(shortcut.Chord, string, string) *shortcut.Conflict { return nil }
+			case "index":
+				idx := shortcut.IndexBindings(nil, nil)
+				opts.BindingIndex = func() *shortcut.BindingIndex { return idx }
+			case "fallback":
+				opts.BindingIndex = func() *shortcut.BindingIndex { return nil }
+			}
+			h := testkit.New(t, func() { shortcut.Recorder(ui.NewSignal(ch), nil, opts) })
+			h.SetLocale("en")
+			_, badge := h.AccessByRole(ui.RoleStatus, "Already used by Print")
+			if badge != (mode == "fallback") || (reads > 0) != (mode == "fallback") {
+				t.Errorf("reads=%d badge=%t", reads, badge)
+			}
+		})
+	}
+}
+
+func TestTrackedConflictRefresh(t *testing.T) {
+	var state shortcut.RecorderState
+	label := ui.NewSignal("Print")
+	calls := 0
+	h := testkit.New(t, func() {
+		shortcut.Recorder(ui.NewSignal(shortcut.Chord{}), &state, shortcut.RecorderOptions{ConflictFunc: func(shortcut.Chord, string, string) *shortcut.Conflict {
+			calls++
+			return &shortcut.Conflict{ID: "print", Label: label.Get()}
+		}})
+	})
+	state.Start()
+	h.Frame()
+	h.Key(ui.Ctrl, ui.KeyP)
+	calls = 0
+	label.Set("Preview")
+	h.SettleFrames(3)
+	if c, ok := state.Conflict(); !ok || c.Label != "Preview" || calls > 2 {
+		t.Errorf("conflict=%+v calls=%d", c, calls)
+	}
+	calls = 0
+	h.SettleFrames(10)
+	if calls != 0 {
+		t.Error(calls)
+	}
+}
+
+func TestLiveNamedKey(t *testing.T) {
+	var el ui.Element
+	h := testkit.New(t, func() { el = shortcut.Keys(shortcut.NewChord(0, ui.KeyK), shortcut.KeysOptions{LivePressed: true}) })
+	r := el.Bounds()
+	x, y := int(r.X+4), int(r.Y+4)
+	idle := h.Image().RGBAAt(x, y)
+	h.KeyPress(0, ui.KeyK)
+	h.Frame()
+	if h.Image().RGBAAt(x, y) == idle {
+		t.Error("named key stayed idle")
+	}
+	h.KeyUp(0, ui.KeyK)
+	h.Frame()
+	if h.Image().RGBAAt(x, y) != idle {
+		t.Error("named release stayed pressed")
+	}
+}
+
+func TestNarrowConflictActions(t *testing.T) {
+	for _, width := range []float32{160, 200, 240} {
+		var state shortcut.RecorderState
+		v := ui.NewSignal(shortcut.Chord{})
+		o := shortcut.RecorderOptions{Platform: shortcut.PlatformStandard, HideConflictBanner: true, ConflictFunc: func(shortcut.Chord, string, string) *shortcut.Conflict { return &shortcut.Conflict{ID: "print"} }}
+		var footer ui.Element
+		h := testkit.New(t, func() {
+			ui.Column().Children(func() {
+				shortcut.Recorder(v, &state, o)
+				ui.Column().Style(s.Width(width)).Children(func() { footer = shortcut.ConflictBanner(v, &state, o) })
+			})
+		}, testkit.WithSize(600, 500))
+		h.SetLocale("en")
+		state.Start()
+		h.Frame()
+		h.Key(ui.Ctrl|ui.Super|ui.Shift|ui.Alt, ui.KeyContextMenu)
+		if r, f := h.MustFind("Menu"), footer.Bounds(); r.X+r.W > f.X+f.W {
+			t.Errorf("main key %v outside %v", r, f)
+		}
+		for _, name := range []string{"Use anyway", "Keep current"} {
+			r := h.MustAccessByRole(ui.RoleButton, name).Bounds
+			f := footer.Bounds()
+			if r.X+r.W > f.X+f.W {
+				t.Errorf("%s %v outside %v", name, r, f)
+			}
+		}
+		h.MustClick("Keep current")
+		if state.HasConflict() {
+			t.Error("keep failed")
+		}
+	}
+}
+
+func TestCaptureLookupDisablesOwner(t *testing.T) {
+	disabled := ui.NewSignal(false)
+	val := ui.NewSignal(shortcut.Chord{})
+	var state shortcut.RecorderState
+	h := testkit.New(t, func() {
+		shortcut.Recorder(val, &state, shortcut.RecorderOptions{ConflictFunc: func(shortcut.Chord, string, string) *shortcut.Conflict {
+			disabled.Set(true)
+			return nil
+		}}).Disabled(disabled)
+	})
+	state.Start()
+	h.Frame()
+	h.Key(ui.Ctrl, ui.KeyK)
+	if !val.Peek().IsZero() {
+		t.Fatalf("disabled recorder wrote %v", val.Peek())
+	}
+}
+
+func TestHostCanPreviewCodeOnlyKey(t *testing.T) {
+	var el ui.Element
+	held := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		ui.Column().ObserveInput(func(ev ui.InputEvent) {
+			if shortcut.ResolveEventKey(ev) == ui.KeyK && (ev.Kind == ui.InputKeyDown || ev.Kind == ui.InputKeyUp) {
+				held.Set(ev.Kind == ui.InputKeyDown)
+			}
+		}).Children(func() {
+			el = shortcut.Keys(shortcut.NewChord(0, ui.KeyK), shortcut.KeysOptions{LivePressed: true, Pressed: held.Get})
+			ui.ButtonBase().Label("Target").Style(s.Size(60, 28))
+		})
+	})
+	h.MustClick("Target")
+	r := el.Bounds()
+	x, y := int(r.X+4), int(r.Y+4)
+	idle := h.Image().RGBAAt(x, y)
+	h.CodeDown(0, ui.CodeKeyK)
+	if h.Image().RGBAAt(x, y) == idle {
+		t.Error("host press not shown")
+	}
+	h.CodeUp(0, ui.CodeKeyK)
+	if h.Image().RGBAAt(x, y) != idle {
+		t.Error("host release not shown")
+	}
+}
+
+func BenchmarkTrackedConflictLabel(b *testing.B) {
+	var state shortcut.RecorderState
+	label := ui.NewSignal("Print")
+	calls := 0
+	h := testkit.New(b, func() {
+		shortcut.Recorder(ui.NewSignal(shortcut.Chord{}), &state, shortcut.RecorderOptions{ConflictFunc: func(shortcut.Chord, string, string) *shortcut.Conflict {
+			calls++
+			return &shortcut.Conflict{ID: "print", Label: label.Get()}
+		}})
+	}, testkit.WithReduceMotion(true))
+	state.Start()
+	h.Frame()
+	h.Key(ui.Ctrl, ui.KeyP)
+	calls = 0
+	first, second := "Preview", "Print"
+	for b.Loop() {
+		label.Set(first)
+		first, second = second, first
+		h.Frame()
+	}
+	b.ReportMetric(float64(calls)/float64(b.N), "lookups/op")
 }
