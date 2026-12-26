@@ -133,3 +133,16 @@ func TestFirstGraphemeMatchesFullSegmentation(t *testing.T) {
 		}
 	}
 }
+
+func TestExhaustedBudgetSkipsDisjointEdges(t *testing.T) {
+	old, next := "A"+strings.Repeat(" ", 1023), "B"+strings.Repeat("\t", 1023)
+	var budget refinementBudget
+	if n := testing.AllocsPerRun(10, func() {
+		segs, coarse := budget.refineChangedPair(old, next)
+		if !coarse || len(segs) != 2 || segs[0].Text != old || segs[1].Text != next {
+			t.Fatal("lost coarse pair")
+		}
+	}); n > 1 {
+		t.Errorf("disjoint coarse pair allocated %.1f objects", n)
+	}
+}

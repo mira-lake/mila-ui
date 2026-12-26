@@ -273,3 +273,18 @@ func TestWordRewritesDoNotAnchorOnlyOnSpaces(t *testing.T) {
 	}
 	verify(t, "x"+strings.Repeat(" ", 50000)+"old", "x"+strings.Repeat(" ", 50000)+"new", true)
 }
+
+func TestWordGapRuns(t *testing.T) {
+	middle := strings.Repeat("界 ", 500) + "café"
+	old, next := " "+middle+" ", "\t"+middle+"\t"
+	got := verify(t, old, next, true)
+	for i := 1; i < len(got.Segments); i++ {
+		if got.Segments[i].Kind == got.Segments[i-1].Kind {
+			t.Errorf("adjacent runs at %d of %d", i, len(got.Segments))
+			break
+		}
+	}
+	if n := testing.AllocsPerRun(5, func() { Compare(old, next, true) }); n > 200 {
+		t.Errorf("word gaps allocated %.1f objects", n)
+	}
+}

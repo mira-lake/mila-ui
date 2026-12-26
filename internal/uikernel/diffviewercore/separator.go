@@ -234,8 +234,9 @@ func (c *ScopeHintCache) Rebuild(
 	if c.hints == nil {
 		c.hints = make(map[int]ScopeGapHint, len(c.matchScratch))
 	}
+	scopes := textdiffcore.IndexScopes(c.lineScratch)
 	for hidden, m := range c.matchScratch {
-		if scope := textdiffcore.FindEnclosingScope(c.lineScratch, m.beforeLine); scope != "" {
+		if scope := scopes.Enclosing(m.beforeLine); scope != "" {
 			c.hints[hidden] = ScopeGapHint{
 				Hint:        scope,
 				FirstHidden: m.firstHidden,

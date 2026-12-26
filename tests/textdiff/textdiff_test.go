@@ -594,7 +594,7 @@ func TestInheritedParentTypographyAlignsWashesWithRenderedInk(t *testing.T) {
 					if label == "insertion" {
 						marker = h.MustAccessByRole(ui.RoleInsertion, "NEW").Bounds
 					}
-					if math.Abs(float64(marker.X)-float64(wash.Min.X)) > padTol || math.Abs(float64(marker.X+marker.W)-float64(wash.Max.X)) > padTol {
+					if math.Abs(float64(marker.Y+marker.H/2)-float64(wash.Min.Y+wash.Max.Y)/2) > padTol || math.Abs(float64(marker.X)-float64(wash.Min.X)) > padTol || math.Abs(float64(marker.X+marker.W)-float64(wash.Max.X)) > padTol {
 						t.Errorf("%s marker %+v does not match wash %v", label, marker, wash)
 					}
 				}

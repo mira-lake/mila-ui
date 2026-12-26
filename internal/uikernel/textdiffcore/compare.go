@@ -87,10 +87,14 @@ func Compare(old, next string, words bool) (Result, error) {
 		result.Coarse = true
 		add(Delete, old[prefix:len(old)-suffix])
 		add(Insert, next[prefix:len(next)-suffix])
-	} else if words && sameWordSequence(a, b) {
-		alignWordGaps(a, b, old[prefix:len(old)-suffix], next[prefix:len(next)-suffix], add)
 	} else {
-		diffEncodedTokens(a, b, add)
+		// Discard tentative gaps if a later word differs.
+		n, at := len(result.Segments), oldAt
+		if !words || !alignWordGaps(a, b, old[prefix:len(old)-suffix], next[prefix:len(next)-suffix], add) {
+			result.Segments = result.Segments[:n]
+			oldAt, newAt = at, at
+			diffEncodedTokens(a, b, add)
+		}
 	}
 	add(Equal, old[len(old)-suffix:])
 	return result, nil
@@ -108,10 +112,13 @@ func exceedsFineBudget(a, b []string) bool {
 type wordCursor struct {
 	tokens   []string
 	trailing int
+	boundary segmenter.Segmenter
 }
 
 // advance skips complete whitespace tokens and detaches only spaces and
 // tabs added by tokenize. A space with a combining mark stays intact.
+//
+//go:noinline
 func (c *wordCursor) advance() (word string, gap int) {
 	gap = c.trailing
 	for len(c.tokens) > 0 {
@@ -122,9 +129,15 @@ func (c *wordCursor) advance() (word string, gap int) {
 			continue
 		}
 		word = strings.TrimRight(t, " \t")
-		// A Unicode prepend character can join a space to its cluster.
-		if len(word) < len(t) && t[len(word)-1] >= utf8.RuneSelf && t[len(word)] == ' ' {
-			word = tokenize(t[:len(word)+1], true, false)[0]
+		// Only the boundary after the final rune can join the first
+		// space to a Unicode prepend character. Reuse the two-rune buffer.
+		if len(word) < len(t) && t[len(word)] == ' ' && t[len(word)-1] >= utf8.RuneSelf {
+			_, n := utf8.DecodeLastRuneInString(word)
+			c.boundary.InitWithString(t[len(word)-n : len(word)+1])
+			it := c.boundary.GraphemeIterator()
+			if it.Next() && len(it.Grapheme().Text) == 2 {
+				word = t[:len(word)+1]
+			}
 		}
 		c.trailing = len(t) - len(word)
 		return word, gap
@@ -132,38 +145,29 @@ func (c *wordCursor) advance() (word string, gap int) {
 	return "", gap
 }
 
-func sameWordSequence(a, b []string) bool {
-	left, right := wordCursor{tokens: a}, wordCursor{tokens: b}
-	for {
-		x, _ := left.advance()
-		y, _ := right.advance()
-		if x != y {
-			return false
-		}
-		if x == "" {
-			return true
-		}
-	}
-}
-
 // Match repeated words by occurrence before attached whitespace can
-// shift an anchor. The refinement pass compares each changed gap.
-func alignWordGaps(a, b []string, old, next string, add func(Kind, string)) {
+// shift an anchor. Unchanged text stays in contiguous source slices.
+func alignWordGaps(a, b []string, old, next string, add func(Kind, string)) bool {
 	left, right := wordCursor{tokens: a}, wordCursor{tokens: b}
+	start, x, y := 0, 0, 0
 	for {
 		word, i := left.advance()
-		_, j := right.advance()
-		if old[:i] == next[:j] {
-			add(Equal, old[:i])
-		} else {
-			add(Delete, old[:i])
-			add(Insert, next[:j])
+		other, j := right.advance()
+		if word != other {
+			return false
 		}
+		if old[x:x+i] != next[y:y+j] {
+			add(Equal, old[start:x])
+			add(Delete, old[x:x+i])
+			add(Insert, next[y:y+j])
+			start = x + i
+		}
+		x += i + len(word)
+		y += j + len(word)
 		if word == "" {
-			return
+			add(Equal, old[start:x])
+			return true
 		}
-		add(Equal, word)
-		old, next = old[i+len(word):], next[j+len(word):]
 	}
 }
 

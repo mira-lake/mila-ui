@@ -99,6 +99,10 @@ func (budget *refinementBudget) spend(a, b int) bool {
 }
 
 func (budget *refinementBudget) refineChangedPair(delText, insText string) ([]Segment, bool) {
+	// Once the budget is exhausted only shared edges can refine the pair.
+	if (budget.tokens == 0 || budget.product == 0) && delText[0] != insText[0] && delText[len(delText)-1] != insText[len(insText)-1] {
+		return []Segment{{Kind: Delete, Text: delText}, {Kind: Insert, Text: insText}}, true
+	}
 	a := tokenize(delText, true, false)
 	b := tokenize(insText, true, false)
 

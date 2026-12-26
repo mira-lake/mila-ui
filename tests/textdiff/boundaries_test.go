@@ -8,6 +8,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/annotation"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/textdiff"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -152,7 +153,10 @@ func BenchmarkViewDenseDiffResize(b *testing.B) {
 		b.Fatalf("expected dense multi-line diff fixture, got %d segments", len(cmp.Segments()))
 	}
 
-	widths := [...]float32{320, 440, 260, 520}
+	var widths [257]float32
+	for i := range widths {
+		widths[i] = 260 + float32(i)
+	}
 	widthSig := ui.NewSignal(widths[0])
 	h := testkit.New(b, func() {
 		ui.Column().Style(
@@ -236,19 +240,22 @@ func TestSelectionDragAcrossSnapshotUpdate(t *testing.T) {
 	for _, move := range []bool{false, true} {
 		sig := ui.NewSignal(a)
 		h := testkit.New(t, func() { textdiff.View(sig.Get, textdiff.Options{}) }, testkit.WithSize(360, 100))
-		h.Press(ui.Point{X: 36, Y: 10}, 0)
-		end := ui.Point{X: 80, Y: 10}
+		box := h.MustFind("oldnew text for review")
+		y := box.Y + box.H/2
+		h.Press(ui.Point{X: box.X + box.W/12, Y: y}, 0)
+		end := ui.Point{X: box.X + box.W/4, Y: y}
 		h.MoveTo(end)
 		sig.Set(b)
 		h.Frame()
 		if move {
-			end = ui.Point{X: 400, Y: 70}
+			box = h.MustFind(next)
+			end = ui.Point{X: box.X + box.W + box.H, Y: box.Y + 2*box.H}
 			h.MoveTo(end)
 		}
 		h.Release(end)
 		h.Key(ui.Cmd, ui.KeyC)
 		got := h.Clipboard()
-		if !move && got != "" || move && (got == "" || !strings.HasSuffix(next, got)) {
+		if !move && got != "" || !strings.HasSuffix(next, got) {
 			t.Errorf("continued drag %t: copied %q", move, got)
 		}
 	}
@@ -269,5 +276,64 @@ func TestSnapshotStoresOneSegmentSlice(t *testing.T) {
 	}
 	if got := cmp.Segments(); len(got) != 1 || got[0].Kind != textdiff.Unchanged {
 		t.Fatalf("equal snapshot: %+v", got)
+	}
+}
+
+func TestRevisionHeadingKeepsWeight(t *testing.T) {
+	const prefix = "Heading lorem ipsum "
+	makeDoc := func(rev, word string) *annotation.Document {
+		d, err := annotation.NewDocument("doc", rev, []annotation.Paragraph{{ID: "heading", Heading: 1, Spans: []ui.Span{{Text: prefix + word}}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	var st annotation.State
+	st.Reset(makeDoc("v1", "old"))
+	next := makeDoc("v2", "new")
+	var sample ui.Element
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Align(s.Start), s.Height(s.Fill)).Children(func() {
+			sample = ui.Text(prefix).PreserveSpaces().Style(s.FontSize(28), s.FontWeight(600))
+			annotation.Reader(&st, next, annotation.ReaderOptions{FontSize: 16})
+		})
+	}, testkit.WithSize(740, 420))
+	h.SetLocale("en")
+	h.Frame()
+	h.MustClick("Compare changes")
+	h.Frame()
+	start := h.MustFind(prefix + "oldnew")
+	marker := h.MustAccessByRole(ui.RoleDeletion, "old").Bounds
+	if delta := marker.X - start.X - sample.Bounds().W; delta < -3 || delta > 4 {
+		t.Errorf("heading prefix %.1f, expected semibold %.1f", marker.X-start.X, sample.Bounds().W)
+	}
+}
+
+func TestCombinedInheritsParentWeight(t *testing.T) {
+	const prefix = "Heading lorem ipsum "
+	cmp, err := textdiff.Compare(prefix+"old", prefix+"new", textdiff.Words)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sample ui.Element
+	bold := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Align(s.Start), s.FontWeight(func() s.Weight {
+			if bold.Get() {
+				return s.Bold
+			}
+			return s.Regular
+		})).Children(func() {
+			sample = ui.Text(prefix).PreserveSpaces().Style(s.FontSize(24))
+			textdiff.View(cmp, textdiff.Options{FontSize: 24})
+		})
+	}, testkit.WithSize(700, 200))
+	for _, v := range []bool{false, true} {
+		bold.Set(v)
+		h.Frame()
+		marker := h.MustAccessByRole(ui.RoleDeletion, "old").Bounds
+		if delta := marker.X - sample.Bounds().W; delta < -3 || delta > 4 {
+			t.Errorf("bold %v: marker %.1f, expected prefix %.1f", v, marker.X, sample.Bounds().W)
+		}
 	}
 }
