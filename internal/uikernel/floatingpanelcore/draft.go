@@ -168,7 +168,12 @@ func (s *State) FinishConfirm(generation, epoch uint64, err error) bool {
 		return false
 	}
 	if err != nil {
-		s.errorText = err.Error()
+		message := err.Error()
+		// Error may run host code that closes or replaces this session.
+		if !s.MatchesSession(generation, epoch) {
+			return false
+		}
+		s.errorText = message
 		s.focusInput = true
 		return false
 	}

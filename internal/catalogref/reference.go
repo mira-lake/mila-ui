@@ -12,18 +12,16 @@ import (
 	"unicode/utf8"
 )
 
-const (
-	markdownLink = `\[[^\[\]\r\n]*\]\((?:<[^>\r\n]*>|[^<>\s()]*)(?:[ \t]+(?:"[^"\r\n]*"|'[^'\r\n]*'))?\)`
-	proseMarks   = ".,!?;:。，！？；：、"
+const proseMarks = ".,!?;:。，！？；：、"
+
+// Find links first. Searching each word's remaining suffix for a possible
+// path would repeatedly scan long runs of mixed Latin and Han text.
+var (
+	linkStart   = regexp.MustCompile(`\[[^\[\]\r\n]*\]\(|[A-Za-z][A-Za-z0-9+.-]*://|www\.|[\p{L}\p{M}\p{N}._~-]*[/=?#]`)
+	linkTail    = regexp.MustCompile(`^[^\s\p{Z}<>“”‘’「」『』【】《》〈〉（）［］｛｝＂＇，。！？；：、]*`)
+	quotedValue = regexp.MustCompile(`^(?:“[^“”\r\n]*”|‘[^‘’\r\n]*’|「[^「」\r\n]*」|『[^『』\r\n]*』|＂[^＂\r\n]*＂|＇[^＇\r\n]*＇)`)
+	codeWord    = regexp.MustCompile(`(?:[\p{Latin}\p{M}\p{N}_]+\.)*[\p{Latin}\p{M}\p{N}_]*-[\p{Latin}\p{M}\p{N}_-]*(?:\.[\p{Latin}\p{M}\p{N}_-]+)*`)
 )
-
-// Link and path alternatives come first so their labels, paths, and options
-// cannot leak apparent form codes into the surrounding text.
-var referenceTokens = regexp.MustCompile(markdownLink +
-	`|(?:[A-Za-z][A-Za-z0-9+.-]*://|www\.|[/?#=]|[\p{L}\p{M}\p{N}._~-]+[/=?#])[^\s\p{Z}<>“”‘’「」『』【】《》〈〉（）［］｛｝＂＇，。！？；：、]*` +
-	`|[\p{Latin}\p{M}\p{N}_-]+(?:\.[\p{Latin}\p{M}\p{N}_-]+)*`)
-
-var wholeMarkdownLink = regexp.MustCompile("^" + markdownLink + "$")
 
 // Read returns a direct target when the whole query names one form, and any
 // referenced forms in their first-occurrence order. The lookups return a
@@ -32,53 +30,174 @@ func Read(query string, lookupCode, lookupRoute func(string) string) (direct str
 	if !strings.ContainsAny(query, "-#") {
 		return "", nil
 	}
-	if direct := target(unwrap(query), lookupCode, lookupRoute); direct != "" {
+	// Wrappers may enclose just one reference or belong to separate links.
+	// Only strip them for the whole-query check.
+	value := unwrap(query)
+	whole := linkScanner{query: value}
+	if !strings.Contains(value, "#") {
+		direct = lookupCode(value)
+	} else if start, end, dest := whole.nextLink(0); start == 0 && end == len(value) {
+		if locator := formRoute(dest); locator != "" {
+			direct = lookupRoute(locator)
+		}
+	}
+	if direct != "" {
 		return direct, []string{direct}
 	}
+
 	seen := make(map[string]bool)
-	for offset := 0; offset < len(query); {
-		match := referenceTokens.FindStringIndex(query[offset:])
-		if match == nil {
-			break
-		}
-		start, end := offset+match[0], offset+match[1]
-		offset = end
-		token := query[start:end]
-		if !strings.ContainsAny(token, "-#") {
-			continue
-		}
-		var code string
-		if token[0] == '[' || strings.ContainsAny(token, "/?=#") {
-			code = target(trimLinkEnd(token), lookupCode, lookupRoute)
-		} else if wholeWord(query, start, end) {
-			code = lookupCode(token)
-		}
+	add := func(code string) {
 		if code != "" && !seen[code] {
 			seen[code] = true
 			references = append(references, code)
 		}
 	}
+	scanner := linkScanner{query: query}
+	for offset := 0; offset < len(query); {
+		start, end, destination := scanner.nextLink(offset)
+		for offset < start {
+			match := codeWord.FindStringIndex(query[offset:start])
+			if match == nil {
+				break
+			}
+			left, right := offset+match[0], offset+match[1]
+			if wholeWord(query, left, right) {
+				add(lookupCode(query[left:right]))
+			}
+			offset = right
+		}
+		if locator := formRoute(destination); locator != "" {
+			add(lookupRoute(locator))
+		}
+		offset = end
+	}
 	return "", references
 }
 
-func target(value string, lookupCode, lookupRoute func(string) string) string {
-	isLink := strings.HasPrefix(value, "[") && wholeMarkdownLink.MatchString(value)
-	if isLink {
-		_, destination, _ := strings.Cut(value, "](")
-		if inner, angle := strings.CutPrefix(destination, "<"); angle {
-			value, _, _ = strings.Cut(inner, ">")
-		} else {
-			value, _, _ = strings.Cut(strings.TrimSuffix(destination, ")"), " ")
-			value, _, _ = strings.Cut(value, "\t")
+type linkScanner struct {
+	query   string
+	closing map[int]int
+}
+
+// nextLink returns the span to exclude from prose and its destination.
+// Only complete Markdown links hide their labels.
+func (scan *linkScanner) nextLink(offset int) (start, end int, destination string) {
+	query := scan.query
+	for offset < len(query) {
+		match := linkStart.FindStringIndex(query[offset:])
+		if match == nil {
+			break
+		}
+		start, end = offset+match[0], offset+match[1]
+		if query[start] != '[' {
+			end, destination = bareLink(query, start, end)
+			return start, end, destination
+		}
+		if dest, n := scan.markdownDestination(end); n > 0 {
+			return start, end + n, dest
+		}
+		offset = start + 1
+	}
+	return len(query), len(query), ""
+}
+
+// Keep quoted option values out of the URL passed to formRoute. A value
+// can itself contain a fragment marker, spaces, or another reference.
+func bareLink(query string, start, end int) (int, string) {
+	var link strings.Builder
+	from := start
+	for {
+		end += len(linkTail.FindString(query[end:]))
+		if query[end-1] != '=' {
+			break
+		}
+		value := quotedValue.FindString(query[end:])
+		if value == "" {
+			break
+		}
+		link.WriteString(query[from:end])
+		end += len(value)
+		from = end
+		if end == len(query) || !strings.ContainsRune("&#?", rune(query[end])) {
+			break
 		}
 	}
-	if isLink || strings.Contains(value, "#") {
-		if locator := formRoute(value); locator != "" {
-			return lookupRoute(locator)
-		}
-		return ""
+	token := query[from:end]
+	if from != start {
+		link.WriteString(token)
+		token = link.String()
 	}
-	return lookupCode(value)
+	return end, trimLinkEnd(token, start > 0 && query[start-1] == '[')
+}
+
+var (
+	angleDestination = regexp.MustCompile(`^<(?:\\.|[^<>\\\r\n])*>`)
+	markdownEnd      = regexp.MustCompile(`^(?:[ \t]+(?:"(?:\\.|[^"\\\r\n])*"|'(?:\\.|[^'\\\r\n])*'))?[ \t]*\)`)
+)
+
+// markdownDestination reads the text after ]( through the closing parenthesis.
+func (scan *linkScanner) markdownDestination(start int) (string, int) {
+	s := scan.query[start:]
+	var dest string
+	end := 0
+	if strings.HasPrefix(s, "<") {
+		angle := angleDestination.FindString(s)
+		if angle == "" {
+			return "", 0
+		}
+		dest, end = angle[1:len(angle)-1], len(angle)
+	} else {
+		end = scan.destinationEnd(start) - start
+		dest = s[:end]
+	}
+	tail := markdownEnd.FindString(s[end:])
+	if tail == "" {
+		return "", 0
+	}
+	return dest, end + len(tail)
+}
+
+// A bare destination ends at whitespace, a new link opener or an unescaped
+// closing parenthesis outside any nested pair. Cache nested pairs so that
+// retries inside an incomplete outer link skip previously scanned groups.
+func (scan *linkScanner) destinationEnd(start int) int {
+	s := scan.query
+	var stack []int
+	for i := start; i < len(s); i++ {
+		switch s[i] {
+		case ' ', '\t', '\n', '\r', '<', '>':
+			if len(stack) != 0 {
+				return len(s)
+			}
+			return i
+		case '\\':
+			if i+1 < len(s) && strings.ContainsRune(`\()<>]`, rune(s[i+1])) {
+				i++
+			}
+		case '(':
+			if end, ok := scan.closing[i]; ok {
+				i = end
+				continue
+			}
+			if scan.closing == nil {
+				scan.closing = make(map[int]int)
+			}
+			stack = append(stack, i)
+			scan.closing[i] = len(s) // Unmatched until its closing parenthesis.
+		case ')':
+			if len(stack) == 0 {
+				return i
+			}
+			last := len(stack) - 1
+			scan.closing[stack[last]] = i
+			stack = stack[:last]
+		case ']':
+			if len(stack) == 0 && strings.HasPrefix(s[i:], "](") {
+				return i
+			}
+		}
+	}
+	return len(s)
 }
 
 func unwrap(query string) string {
@@ -98,11 +217,11 @@ func unwrap(query string) string {
 	}
 }
 
-func trimLinkEnd(token string) string {
-	if strings.HasPrefix(token, "[") {
-		return token // A complete Markdown atom already has its closing pair.
-	}
+func trimLinkEnd(token string, bracketed bool) string {
 	token = strings.TrimRight(token, proseMarks+"\"'\x60")
+	if bracketed && strings.Count(token, "]") > strings.Count(token, "[") {
+		token = strings.TrimSuffix(token, "]")
+	}
 	if strings.Count(token, ")") > strings.Count(token, "(") {
 		token = strings.TrimRight(token, ")")
 	}
