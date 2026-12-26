@@ -33,12 +33,14 @@ func channelSlider(
 	st *State,
 	colorSig *ui.Signal[s.Color],
 	tokens ui.Reader[*theme.Tokens],
+	tokenStamp ui.Reader[uint64],
 	dirReader ui.Reader[ui.Direction],
 	readDisabled func() bool,
 	readReadOnly func() bool,
 	reduced ui.Reader[bool],
 	onChange func(s.Color),
 	canEdit func() bool,
+	registerCancel func(func()),
 ) ui.Element {
 	editableFn := func() bool { return !readDisabled() && !readReadOnly() }
 
@@ -55,12 +57,12 @@ func channelSlider(
 			return i18n.TextFor(i18n.ResolveLocaleIn(c), labelKey, nil)
 		}).
 		Range(0, limit, func() float64 {
-			st.track()
+			st.trackHSV()
 			return ch.value(st.hsv)
 		}).
 		Step(1).
 		Value(func() string {
-			st.track()
+			st.trackHSV()
 			return strconv.Itoa(int(math.Round(ch.value(st.hsv)))) + unit
 		}).
 		Disabled(func() bool { return readDisabled() || readReadOnly() }).
@@ -85,6 +87,9 @@ func channelSlider(
 			return
 		}
 		val = max(0, min(limit, val))
+		if math.Abs(val-ch.value(st.hsv)) <= 1e-6 {
+			return
+		}
 		next := st.hsv
 		if ch == opacityChannel {
 			next.A = val / 100
@@ -112,11 +117,12 @@ func channelSlider(
 			}
 			hasLastVal = true
 			lastVal = val
-			if math.Abs(val-ch.value(st.hsv)) > 1e-6 {
-				commit(val)
-			}
+			commit(val)
 		},
 	)
+	if registerCancel != nil {
+		registerCancel(pad.cancel)
+	}
 
 	el.OnKey(func(ev ui.KeyEvent) bool {
 		if !ui.Untrack(editableFn) || !canEdit() {
@@ -175,32 +181,56 @@ func channelSlider(
 		return false
 	})
 
-	ui.Watch(func() [7]uint64 {
-		st.track()
-		tok := tokens.Get()
-		var fv uint64
-		if el.FocusVisible() {
-			fv = 1
-		}
-		var colBits uint64
-		if colorSig != nil {
-			colBits = packRGBA8(toCoreRGBAResolved(nativeTheme(tok), colorSig.Get()))
-		}
-		return [7]uint64{
-			paintutil.TokenStamp(tok),
-			math.Float64bits(st.hsv.H),
-			math.Float64bits(st.hsv.A),
-			colBits,
-			uint64(math.Float32bits(pad.scaleAnim.Get())),
-			fv,
-			uint64(dirReader.Get()),
-		}
-	}, func(_, _ [7]uint64) {
-		if el.Valid() {
-			el.Repaint()
-		}
-	})
+	if ch == hueChannel {
+		ui.Watch(func() [4]uint64 {
+			st.trackHSV()
+			var flags uint64
+			if el.FocusVisible() {
+				flags |= 1
+			}
+			flags |= uint64(dirReader.Get()) << 1
+			return [4]uint64{
+				tokenStamp.Get(),
+				math.Float64bits(st.hsv.H),
+				uint64(math.Float32bits(pad.scaleAnim.Get())),
+				flags,
+			}
+		}, func(_, _ [4]uint64) {
+			if el.Valid() {
+				el.Repaint()
+			}
+		})
+	} else {
+		ui.Watch(func() [6]uint64 {
+			st.trackHSV()
+			tok := tokens.Get()
+			var flags uint64
+			if el.FocusVisible() {
+				flags |= 1
+			}
+			flags |= uint64(dirReader.Get()) << 1
+			var colBits uint64
+			if colorSig != nil {
+				colBits = packRGBA8(toCoreRGBAResolved(nativeTheme(tok), colorSig.Get()))
+			}
+			opaque := st.hsv
+			opaque.A = 1
+			return [6]uint64{
+				tokenStamp.Get(),
+				packRGBA8(opaque.ToRGBA8()),
+				colBits,
+				math.Float64bits(st.hsv.A),
+				uint64(math.Float32bits(pad.scaleAnim.Get())),
+				flags,
+			}
+		}, func(_, _ [6]uint64) {
+			if el.Valid() {
+				el.Repaint()
+			}
+		})
+	}
 
+	var hueStops [len(hueGradientStops) + 2]ui.GradientStop
 	el.Draw(func(p *ui.Painter, r ui.Rect) {
 		tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
 		rtl := dirReader.Peek() == ui.RightToLeft
@@ -212,8 +242,16 @@ func channelSlider(
 			angle = 270
 		}
 
+		// Align the color ramp with the thumb-center travel interval
+		// [railThumbRadius, r.W-railThumbRadius], keeping solid endpoint caps.
+		inset := float32(0.5)
+		if r.W > 2*railThumbRadius {
+			inset = railThumbRadius / r.W
+		}
+		start, end := inset, 1-inset
+
 		checker := ch == opacityChannel
-		gradient := ui.LinearGradient{Angle: angle, Stops: hueGradientStops[:]}
+		var gradient ui.LinearGradient
 		var sample s.Color
 		if checker {
 			if colorSig != nil {
@@ -221,8 +259,21 @@ func channelSlider(
 			}
 			opaque := hsv
 			opaque.A = 1
-			gradient = ui.LinearGradient{From: spectrumTransparent, To: fromCoreRGBA(opaque.ToRGBA8()), Angle: angle}
+			gradient = ui.LinearGradient{
+				From:  spectrumTransparent,
+				To:    fromCoreRGBA(opaque.ToRGBA8()),
+				Angle: angle,
+				Start: start,
+				End:   end,
+			}
 		} else {
+			span := end - start
+			hueStops[0] = ui.GradientStop{Color: hueGradientStops[0].Color, At: 0}
+			for i, gs := range hueGradientStops {
+				hueStops[i+1] = ui.GradientStop{Color: gs.Color, At: start + gs.At*span}
+			}
+			hueStops[len(hueStops)-1] = ui.GradientStop{Color: hueGradientStops[len(hueGradientStops)-1].Color, At: 1}
+			gradient = ui.LinearGradient{Angle: angle, Stops: hueStops[:]}
 			sample = fromCoreRGBA((colorcore.HSVA{H: hsv.H, S: 1, V: 1, A: 1}).ToRGBA8())
 		}
 

@@ -63,12 +63,14 @@ func spectrumCanvas(
 	st *State,
 	colorSig *ui.Signal[s.Color],
 	tokens ui.Reader[*theme.Tokens],
+	tokenStamp ui.Reader[uint64],
 	dirReader ui.Reader[ui.Direction],
 	readDisabled func() bool,
 	readReadOnly func() bool,
 	reduced ui.Reader[bool],
 	onChange func(s.Color),
 	canEdit func() bool,
+	registerCancel func(func()),
 ) ui.Element {
 	editableFn := func() bool { return !readDisabled() && !readReadOnly() }
 
@@ -78,12 +80,12 @@ func spectrumCanvas(
 			return i18n.TextFor(i18n.ResolveLocaleIn(c), "colorPickerSVLabel", nil)
 		}).
 		Range(0, 100, func() float64 {
-			st.track()
+			st.trackHSV()
 			return math.Round(st.hsv.S * 100)
 		}).
 		Step(1).
 		Value(func() string {
-			st.track()
+			st.trackHSV()
 			return strconv.Itoa(int(math.Round(st.hsv.S*100))) + "%, " + strconv.Itoa(int(math.Round(st.hsv.V*100))) + "%"
 		}).
 		Disabled(func() bool { return readDisabled() || readReadOnly() }).
@@ -127,6 +129,16 @@ func spectrumCanvas(
 			}
 		},
 	)
+	if registerCancel != nil {
+		registerCancel(pad.cancel)
+	}
+
+	commitSV := func(next colorcore.HSVA) {
+		if math.Abs(next.S-st.hsv.S) <= 1e-6 && math.Abs(next.V-st.hsv.V) <= 1e-6 {
+			return
+		}
+		st.applyHSVResolved(next, colorSig, nativeTheme(tokens.Peek()), onChange)
+	}
 
 	sq.OnKey(func(ev ui.KeyEvent) bool {
 		if !ui.Untrack(editableFn) || !canEdit() {
@@ -149,7 +161,7 @@ func spectrumCanvas(
 			next := st.hsv
 			next.S = colorcore.Clamp01(next.S + ds)
 			next.V = colorcore.Clamp01(next.V + dv)
-			st.applyHSVResolved(next, colorSig, nativeTheme(tokens.Peek()), onChange)
+			commitSV(next)
 			return true
 		}
 		switch ev.Key {
@@ -168,7 +180,7 @@ func spectrumCanvas(
 			pad.cancel()
 			next := st.hsv
 			next.S = 0
-			st.applyHSVResolved(next, colorSig, nativeTheme(tokens.Peek()), onChange)
+			commitSV(next)
 			return true
 		case ui.KeyEnd:
 			if ev.Mods != 0 {
@@ -178,29 +190,29 @@ func spectrumCanvas(
 			next := st.hsv
 			next.S = 1
 			next.V = 1
-			st.applyHSVResolved(next, colorSig, nativeTheme(tokens.Peek()), onChange)
+			commitSV(next)
 			return true
 		}
 		return false
 	})
 
 	// Repaint when HSV, thumb scale, focus visibility, direction, or theme changes.
-	ui.Watch(func() [7]uint64 {
-		st.track()
-		var fv uint64
+	ui.Watch(func() [6]uint64 {
+		st.trackHSV()
+		var flags uint64
 		if sq.FocusVisible() {
-			fv = 1
+			flags |= 1
 		}
-		return [7]uint64{
-			paintutil.TokenStamp(tokens.Get()),
+		flags |= uint64(dirReader.Get()) << 1
+		return [6]uint64{
+			tokenStamp.Get(),
 			math.Float64bits(st.hsv.H),
 			math.Float64bits(st.hsv.S),
 			math.Float64bits(st.hsv.V),
 			uint64(math.Float32bits(pad.scaleAnim.Get())),
-			fv,
-			uint64(dirReader.Get()),
+			flags,
 		}
-	}, func(_, _ [7]uint64) {
+	}, func(_, _ [6]uint64) {
 		if sq.Valid() {
 			sq.Repaint()
 		}

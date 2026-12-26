@@ -1,6 +1,7 @@
 package colorpicker
 
 import (
+	"unicode/utf16"
 	"unicode/utf8"
 
 	s "github.com/egoist/mygo/style"
@@ -16,6 +17,24 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+// maxColorDraftUTF16 caps accepted CSS color draft length in UTF-16 code units.
+// The native editor allows two extra UTF-16 units (enough for one supplementary
+// rune) so any overlength paste, typing, or IME commit crosses the limit before
+// truncation and is rejected as invalid instead of committing a truncated prefix.
+const maxColorDraftUTF16 = 64
+
+func utf16Len(str string) int {
+	n := 0
+	for _, r := range str {
+		if utf16.RuneLen(r) == 2 {
+			n += 2
+		} else {
+			n++
+		}
+	}
+	return n
+}
+
 func formatAndInputSection(
 	c *ui.Context,
 	st *State,
@@ -27,6 +46,7 @@ func formatAndInputSection(
 	onFormatChange func(Format),
 	canAct func() bool,
 	canEdit func() bool,
+	onEscapeCancel func(),
 	onEscapeClose func(),
 ) *overlay.PreeditTracker {
 	editableFn := func() bool { return !readDisabled() && !readReadOnly() }
@@ -73,7 +93,7 @@ func formatAndInputSection(
 					},
 					ReadOnly:  readReadOnly,
 					Invalid:   func() bool { return st.Invalid() },
-					MaxLength: 64,
+					MaxLength: maxColorDraftUTF16 + 2,
 				})
 				ed.Disabled(readDisabled)
 				ed.Element.Style(
@@ -90,7 +110,7 @@ func formatAndInputSection(
 				)
 			}).Style(s.Grow(1), s.MinWidth(0))
 
-			preedit = bindDraftKeys(ed, hub, st, colorSig, tokens, canAct, onEscapeClose)
+			preedit = bindDraftKeys(ed, hub, st, colorSig, tokens, canAct, onEscapeCancel, onEscapeClose)
 
 			// Normalize valid manual draft on blur without clearing gamutClamped.
 			ui.Watch(ed.Element.Focused, func(focused, prev bool) {
@@ -107,6 +127,12 @@ func formatAndInputSection(
 				raw := st.draftSig.Peek()
 				st.draft = raw
 				st.manualDraft = true
+				if utf16Len(raw) > maxColorDraftUTF16 {
+					st.invalid = true
+					st.gamutClamped = false
+					st.bump()
+					return
+				}
 				parsed, err := colorcore.Parse(raw)
 				if err != nil {
 					st.invalid = true
@@ -129,7 +155,7 @@ func formatAndInputSection(
 					}
 					st.hsv = nextHSV
 				} else {
-					st.hsv = colorcore.FromRGBA8WithFallback(parsed.RGBA, st.hsv.H, st.hsv.S)
+					st.hsv = hsvFromRGBAWithWorkingFallback(parsed.RGBA, st.hsv.H, st.hsv.S)
 				}
 				st.adoptColorResolved(colorSig, fromCoreRGBA(parsed.RGBA), native, onChange)
 			})
@@ -182,16 +208,40 @@ func bindDraftKeys(
 	colorSig *ui.Signal[s.Color],
 	tokens ui.Reader[*theme.Tokens],
 	canAct func() bool,
+	onEscapeCancel func(),
 	onEscapeClose func(),
 ) *overlay.PreeditTracker {
 	preedit := overlay.TrackPreedit(ed, hub)
+	escapeRepeat := false
+	if hub != nil {
+		hub.Observe(func(ev ui.InputEvent) {
+			switch ev.Kind {
+			case ui.InputKeyDown:
+				if ev.Key == ui.KeyEscape {
+					escapeRepeat = ev.Repeat
+				} else {
+					escapeRepeat = false
+				}
+			case ui.InputKeyUp:
+				if ev.Key == ui.KeyEscape {
+					escapeRepeat = false
+				}
+			}
+		})
+	}
 	ed.OnTextKey(func(k ui.TextKey) bool {
 		if (k.Key == ui.KeyEscape || k.Key == ui.KeyEnter) && preedit.Composing(k) {
 			return true
 		}
 		if k.Key == ui.KeyEscape && k.Mods == 0 {
+			if escapeRepeat {
+				return true
+			}
 			if !canAct() {
 				return true
+			}
+			if onEscapeCancel != nil {
+				onEscapeCancel()
 			}
 			cur := s.Color{}
 			if colorSig != nil {

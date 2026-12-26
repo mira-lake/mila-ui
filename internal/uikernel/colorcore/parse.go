@@ -48,7 +48,13 @@ type ParsedColor struct {
 	ExplicitHue float64
 	Format      Format
 	HasHue      bool
-	Clamped     bool
+	// Clamped reports true when any numeric channel or alpha was clamped into
+	// its valid domain, or when GamutMapped is true.
+	Clamped bool
+	// GamutMapped reports true when OKLCH perceptual gamut mapping performed
+	// chroma reduction (clipped Oklab deltaE >= 0.02 JND) or when lightness or
+	// chroma lay outside [0, 1] / [0, maxChroma]. Sub-JND direct clipping does
+	// not set GamutMapped.
 	GamutMapped bool
 }
 
@@ -188,17 +194,20 @@ func Parse(input string) (ParsedColor, error) {
 	if !strings.HasSuffix(s, ")") {
 		return ParsedColor{}, ErrInvalidColor
 	}
-	fn := strings.ToLower(strings.TrimSpace(s[:open]))
+	fn := strings.TrimSpace(s[:open])
+	if len(fn) < 3 || len(fn) > 5 {
+		return ParsedColor{}, ErrInvalidColor
+	}
 	body := strings.TrimSpace(s[open+1 : len(s)-1])
 	if body == "" {
 		return ParsedColor{}, ErrInvalidColor
 	}
-	switch fn {
-	case "rgb", "rgba":
+	switch {
+	case strings.EqualFold(fn, "rgb"), strings.EqualFold(fn, "rgba"):
 		return parseRGBFunc(body)
-	case "hsl", "hsla":
+	case strings.EqualFold(fn, "hsl"), strings.EqualFold(fn, "hsla"):
 		return parseHSLFunc(body)
-	case "oklch":
+	case strings.EqualFold(fn, "oklch"):
 		return parseOKLCHFunc(body)
 	default:
 		return ParsedColor{}, ErrInvalidColor
@@ -321,9 +330,17 @@ func parseFiniteFloat(s string) (float64, bool) {
 	if s == "" {
 		return 0, false
 	}
-	// Reject Go-specific underscore separators or hex floats in CSS tokens.
-	if strings.ContainsAny(s, "_xXpP") {
-		return 0, false
+	// Reject Go-specific underscore separators or hex floats, and enforce CSS
+	// <number-token> syntax requiring an ASCII digit immediately after any '.'.
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '_', 'x', 'X', 'p', 'P':
+			return 0, false
+		case '.':
+			if i+1 >= len(s) || s[i+1] < '0' || s[i+1] > '9' {
+				return 0, false
+			}
+		}
 	}
 	v, err := strconv.ParseFloat(s, 64)
 	if err != nil || !kernelbase.IsFinite64(v) {
@@ -332,16 +349,19 @@ func parseFiniteFloat(s string) (float64, bool) {
 	return v, true
 }
 
+func hasSuffixFoldASCII(s, suffix string) bool {
+	return len(s) >= len(suffix) && strings.EqualFold(s[len(s)-len(suffix):], suffix)
+}
+
 func parseNumberOrPercent(token string) (val float64, isPercent bool, isNone bool, ok bool) {
-	lower := strings.ToLower(token)
-	if lower == "none" {
+	if len(token) == 4 && strings.EqualFold(token, "none") {
 		return 0, false, true, true
 	}
-	if strings.HasSuffix(lower, "%") {
-		v, ok := parseFiniteFloat(lower[:len(lower)-1])
+	if strings.HasSuffix(token, "%") {
+		v, ok := parseFiniteFloat(token[:len(token)-1])
 		return v, true, false, ok
 	}
-	v, ok := parseFiniteFloat(lower)
+	v, ok := parseFiniteFloat(token)
 	return v, false, false, ok
 }
 
@@ -363,36 +383,56 @@ func parseAlphaToken(token string, allowNone bool) (alpha float64, clamped bool,
 }
 
 func parseAngleDegrees(token string, allowNone bool) (deg float64, hasHue bool, ok bool) {
-	lower := strings.ToLower(token)
-	if lower == "none" {
+	if len(token) == 4 && strings.EqualFold(token, "none") {
 		if !allowNone {
 			return 0, false, false
 		}
 		return 0, false, true
 	}
-	scale := 1.0
-	numStr := lower
-	switch {
-	case strings.HasSuffix(lower, "grad"):
-		numStr = lower[:len(lower)-4]
-		scale = 0.9
-	case strings.HasSuffix(lower, "turn"):
-		numStr = lower[:len(lower)-4]
-		scale = 360
-	case strings.HasSuffix(lower, "rad"):
-		numStr = lower[:len(lower)-3]
-		scale = 180 / math.Pi
-	case strings.HasSuffix(lower, "deg"):
-		numStr = lower[:len(lower)-3]
-		scale = 1
-	case strings.HasSuffix(lower, "%"):
+	if strings.HasSuffix(token, "%") {
 		return 0, false, false
+	}
+	const (
+		unitDeg = iota
+		unitTurn
+		unitGrad
+		unitRad
+	)
+	unit := unitDeg
+	numStr := token
+	switch {
+	case hasSuffixFoldASCII(token, "grad"):
+		numStr = token[:len(token)-4]
+		unit = unitGrad
+	case hasSuffixFoldASCII(token, "turn"):
+		numStr = token[:len(token)-4]
+		unit = unitTurn
+	case hasSuffixFoldASCII(token, "rad"):
+		numStr = token[:len(token)-3]
+		unit = unitRad
+	case hasSuffixFoldASCII(token, "deg"):
+		numStr = token[:len(token)-3]
+		unit = unitDeg
 	}
 	v, ok := parseFiniteFloat(numStr)
 	if !ok {
 		return 0, false, false
 	}
-	return NormalizeHue(v * scale), true, true
+	// Reduce modulo one full cycle in the original unit before converting to
+	// degrees so exact large turn/grad integers do not lose precision or
+	// overflow when scaled. Huge radian multiples remain subject to float64
+	// representation of 2*pi.
+	switch unit {
+	case unitTurn:
+		deg = math.Mod(v, 1) * 360
+	case unitGrad:
+		deg = math.Mod(v, 400) * 0.9
+	case unitRad:
+		deg = math.Mod(v, 2*math.Pi) * (180 / math.Pi)
+	default:
+		deg = v
+	}
+	return NormalizeHue(deg), true, true
 }
 
 func parseRGBFunc(body string) (ParsedColor, error) {
@@ -553,8 +593,9 @@ func parseOKLCHFunc(body string) (ParsedColor, error) {
 	}
 
 	rgba, gamutMapped := OKLCHToRGBA8(OKLCH{L: l, C: cVal, H: hue, A: alpha})
+	achromatic := rgba.R == rgba.G && rgba.G == rgba.B
 	fallbackHue := 0.0
-	if hasHue {
+	if achromatic && hasHue {
 		probe, _ := OKLCHToRGBA8(OKLCH{L: 0.65, C: 0.08, H: hue, A: 1})
 		fallbackHue = FromRGBA8(probe).H
 	}
@@ -564,7 +605,7 @@ func parseOKLCHFunc(body string) (ParsedColor, error) {
 		HSV:         hsv,
 		ExplicitHue: hue,
 		Format:      FormatOKLCH,
-		HasHue:      hasHue || !(rgba.R == rgba.G && rgba.G == rgba.B),
+		HasHue:      hasHue || !achromatic,
 		Clamped:     clamped || gamutMapped,
 		GamutMapped: gamutMapped,
 	}, nil

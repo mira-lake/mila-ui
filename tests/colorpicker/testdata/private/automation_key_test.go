@@ -16,11 +16,15 @@ func TestSwatchAutomationKeys(t *testing.T) {
 	}
 	safe := regexp.MustCompile("^swatch-(h|pair)-[0-9a-f]{16}-[0-9]+$")
 	seen := make(map[string]bool)
-	for i, entry := range buildSwatchEntries(colors) {
-		key := entry.key
+	store := newSwatchStore(func() []s.Color { return colors })
+	snap := store.buildSnapshot(colors)
+	if len(snap.entries) != len(colors) || len(snap.keys) != len(colors) {
+		t.Fatalf("unexpected snapshot lengths: entries=%d keys=%d want=%d", len(snap.entries), len(snap.keys), len(colors))
+	}
+	for i, key := range snap.entries {
 		got := fmt.Sprint(key)
-		if key != swatchKeyAt(colors, i) || key.index(colors) != i || !safe.MatchString(got) || seen[got] {
-			t.Errorf("unexpected swatch key at %d: %q", i, got)
+		if key != swatchKeyAt(colors, i) || key.index(colors) != i || snap.keys[i] != got || !safe.MatchString(got) || seen[got] {
+			t.Errorf("unexpected swatch key at %d: %q (cached %q)", i, got, snap.keys[i])
 		}
 		seen[got] = true
 	}

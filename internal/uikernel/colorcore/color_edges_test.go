@@ -133,6 +133,7 @@ func TestOKLCHGamutMappingAndTransferCurves(t *testing.T) {
 	}
 
 	// Boundary L/C/H cases in OKLCHToRGBA8.
+	wantInf, _ := OKLCHToRGBA8(OKLCH{L: 0.7, C: oklchMapMaxChroma, H: 145, A: 1})
 	cases := []struct {
 		name        string
 		in          OKLCH
@@ -149,7 +150,7 @@ func TestOKLCHGamutMappingAndTransferCurves(t *testing.T) {
 		{"L_nan", OKLCH{L: math.NaN(), C: 0, H: 120, A: 1}, RGBA8{0, 0, 0, 255}, false, false},
 		{"C_negative", OKLCH{L: 0.5, C: -0.1, H: 120, A: 1}, RGBA8{99, 99, 99, 255}, true, true},
 		{"C_nan", OKLCH{L: 0.5, C: math.NaN(), H: 120, A: 1}, RGBA8{99, 99, 99, 255}, false, true},
-		{"C_inf", OKLCH{L: 0.7, C: math.Inf(1), H: 145, A: 1}, RGBA8{0, 200, 0, 255}, true, false},
+		{"C_inf", OKLCH{L: 0.7, C: math.Inf(1), H: 145, A: 1}, wantInf, true, false},
 	}
 	for _, tc := range cases {
 		got, mapped := OKLCHToRGBA8(tc.in)
@@ -160,7 +161,7 @@ func TestOKLCHGamutMappingAndTransferCurves(t *testing.T) {
 			if !approxRGBA8(got, tc.want, 2) {
 				t.Errorf("%s: got %+v, want ~%+v", tc.name, got, tc.want)
 			}
-		} else if tc.name != "C_inf" && got != tc.want {
+		} else if got != tc.want {
 			t.Errorf("%s: got %+v, want %+v", tc.name, got, tc.want)
 		}
 	}
@@ -223,9 +224,14 @@ func TestParseAnglesNoneKeywordAndMalformedInputs(t *testing.T) {
 		}
 	}
 
-	// Specifically check non-clamped ok for valid oklch percentage chroma.
-	if got, err := Parse("oklch(60% 25% 180deg / 50%)"); err != nil || got.Format != FormatOKLCH || !got.HasHue {
-		t.Fatalf("Parse oklch percent chroma = (%+v, %v)", got, err)
+	// Verify non-clamped percentage chroma matches equivalent 0.1 numeric chroma.
+	pctGot, err := Parse("oklch(60% 25% 180deg / 50%)")
+	if err != nil || pctGot.Format != FormatOKLCH || !pctGot.HasHue || pctGot.Clamped || pctGot.GamutMapped {
+		t.Fatalf("Parse oklch percent chroma = (%+v, %v)", pctGot, err)
+	}
+	numGot, err := Parse("oklch(60% 0.1 180deg / 50%)")
+	if err != nil || pctGot.RGBA != numGot.RGBA {
+		t.Fatalf("oklch 25%% chroma %+v != 0.1 chroma (%+v, %v)", pctGot.RGBA, numGot.RGBA, err)
 	}
 
 	invalid := []string{

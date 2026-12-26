@@ -1,12 +1,18 @@
 package colorpicker
 
 import (
+	"fmt"
+	"hash/maphash"
 	"slices"
+	"strconv"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/colorcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 )
+
+var swatchPairSeed = maphash.MakeSeed()
 
 type swatchIdentity struct {
 	themed bool
@@ -21,9 +27,32 @@ func swatchIDFor(color s.Color) swatchIdentity {
 	return swatchIdentity{rgba: toCoreRGBA(color)}
 }
 
+func (id swatchIdentity) paintColor() s.Color {
+	if id.themed {
+		return id.raw
+	}
+	return fromCoreRGBA(id.rgba)
+}
+
 type swatchItemKey struct {
 	id  swatchIdentity
 	ord int
+}
+
+// String returns the compact key shown in the automation tree.
+func (k swatchItemKey) String() string {
+	c := k.id.rgba
+	token := 0
+	if k.id.themed {
+		raw := k.id.raw
+		token = raw.Token()
+		if token == 0 {
+			// LightDark pairs have opaque, process-local identities.
+			return fmt.Sprintf("swatch-pair-%016x-%d", maphash.Comparable(swatchPairSeed, raw), k.ord)
+		}
+		c = toCoreRGBA(raw)
+	}
+	return keyutil.HashKey("swatch-", string([]byte{byte(token), c.R, c.G, c.B, c.A})) + "-" + strconv.Itoa(k.ord)
 }
 
 func swatchKeyAt(swatches []s.Color, index int) swatchItemKey {
@@ -83,10 +112,16 @@ func (a swatchAction) apply(
 	onSwatchesChange func([]s.Color),
 ) *swatchFocus {
 	if a.kind == swatchAdd {
-		if onSwatchesChange != nil && len(swatches) < limit && colorSig != nil {
-			onSwatchesChange(append(slices.Clone(swatches), colorSig.Peek()))
+		if onSwatchesChange == nil || len(swatches) >= limit || colorSig == nil {
+			return nil
 		}
-		return nil
+		next := append(slices.Clone(swatches), colorSig.Peek())
+		var focus *swatchFocus
+		if len(next) >= limit {
+			focus = &swatchFocus{order: slices.Clone(next), index: len(next) - 1}
+		}
+		onSwatchesChange(next)
+		return focus
 	}
 	src := a.source.index(swatches)
 	if src < 0 {
@@ -94,7 +129,7 @@ func (a swatchAction) apply(
 	}
 	if a.kind == swatchSelect {
 		rgba := toCoreRGBAResolved(native, swatches[src])
-		hsv := colorcore.FromRGBA8WithFallback(rgba, st.hsv.H, st.hsv.S)
+		hsv := hsvFromRGBAWithWorkingFallback(rgba, st.hsv.H, st.hsv.S)
 		st.applyHSVResolved(hsv, colorSig, native, onChange)
 		return nil
 	}
