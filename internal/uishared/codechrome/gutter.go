@@ -151,9 +151,19 @@ func SolveDiffGutterTint(bg, ink s.Color, dark bool) s.Color {
 	if dark {
 		lineT, gutterT = 0.20, 0.15
 	}
-	lineCol := bg.MixOklab(ink, lineT)
-	gutterCol := bg.MixOklab(ink, gutterT)
-	if gutterCol.A == 0 {
+	mixBg, mixInk := bg, ink
+	wide := bg.IsWide() || ink.IsWide()
+	if !wide {
+		mixBg = theme.WithAlpha8(bg, 255)
+		mixInk = theme.WithAlpha8(ink, 255)
+	}
+	lineCol := mixBg.MixOklab(mixInk, lineT)
+	gutterCol := mixBg.MixOklab(mixInk, gutterT)
+	gutterA := gutterCol.A
+	if !wide {
+		gutterA = uint8(float32(bg.A)*(1-gutterT) + float32(ink.A)*gutterT + 0.5)
+	}
+	if gutterA == 0 {
 		return s.Color{}
 	}
 	lr, lg, lb := extendedRGB(lineCol)
@@ -172,8 +182,8 @@ func SolveDiffGutterTint(bg, ink s.Color, dark bool) s.Color {
 		return s.Color{}
 	}
 	// Invert source-over weight w = a / (a + ba*(1-a)) to obtain the absolute
-	// source alpha over gutterCol's alpha ba.
-	ba := float64(gutterCol.A) / 255
+	// source alpha over the gutter fill's alpha ba.
+	ba := float64(gutterA) / 255
 	alpha := (w * ba) / (1 - w*(1-ba))
 	alpha8 := uint8(255)
 	if alpha < 1 {

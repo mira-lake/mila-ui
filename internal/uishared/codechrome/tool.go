@@ -39,13 +39,13 @@ func StyleActiveToolWhen[V ui.BoolValue](b ui.Element, active V, alpha float32) 
 		return b
 	}
 	readActive, activeDyn, initActive := readers.MemoBool(active)
-	if !activeDyn && !initActive {
-		return b
-	}
-	return styleActiveTool(b, readActive, alpha)
+	return styleActiveTool(b, readActive, activeDyn, initActive, alpha)
 }
 
-func styleActiveTool(b ui.Element, active func() bool, alpha float32) ui.Element {
+func styleActiveTool(b ui.Element, active func() bool, dyn, init bool, alpha float32) ui.Element {
+	if !dyn && !init {
+		return b
+	}
 	baseTokens := theme.TokensOf()
 	b.Style(s.Dynamic(func() s.Attr {
 		if !active() {

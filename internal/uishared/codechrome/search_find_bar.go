@@ -87,6 +87,14 @@ func SearchFindBar(o SearchFindBarOptions) ui.Element {
 		return countFn() <= 0 || prop.ReadBool(o.Busy)
 	}
 
+	smallIcon := func(key string, glyph *ui.SVG) ui.Element {
+		return button.IconButton(
+			i18n.Live(c, key),
+			glyph,
+			button.Style{Variant: button.Quiet, Size: button.Small},
+		).Style(s.Width(24), s.Height(24)).KeepFocus()
+	}
+
 	panel := findSurface(ui.Column()).Style(s.Width(s.Fill))
 	panel.Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(4), s.Align(s.Center)).Children(func() {
@@ -147,11 +155,7 @@ func SearchFindBar(o SearchFindBarOptions) ui.Element {
 				})
 			}
 
-			closeBtn := button.IconButton(
-				i18n.Live(c, "codeBlockCloseFind"),
-				icons.X(),
-				button.Style{Variant: button.Quiet, Size: button.Small},
-			).Style(s.Width(24), s.Height(24)).KeepFocus()
+			closeBtn := smallIcon("codeBlockCloseFind", icons.X())
 			mount.BindGuardedClick(closeBtn, func() bool { return alive }, func() {
 				if o.OnClose != nil {
 					o.OnClose()
@@ -177,11 +181,7 @@ func SearchFindBar(o SearchFindBarOptions) ui.Element {
 				)
 
 			stepButton := func(key string, glyph *ui.SVG, run func()) {
-				btn := button.IconButton(
-					i18n.Live(c, key),
-					glyph,
-					button.Style{Variant: button.Quiet, Size: button.Small},
-				).Style(s.Width(24), s.Height(24)).KeepFocus().Disabled(navDisabled)
+				btn := smallIcon(key, glyph).Disabled(navDisabled)
 				mount.BindGuardedClick(btn, func() bool { return alive && !ui.Untrack(navDisabled) }, func() {
 					if run != nil {
 						run()

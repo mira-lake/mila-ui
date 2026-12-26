@@ -385,8 +385,10 @@ func shapeRichLayout[L any](
 // by BuildSpans and BuildSpansWith). Nested or out-of-order intervals are not
 // supported.
 //
-// The returned slice has the same length and order as markers, with each
-// MarkerDraw.Marker (including its ID) copied verbatim from the input.
+// When shaping succeeds, the returned slice has the same length and order as
+// markers, with each MarkerDraw.Marker (including its ID) copied verbatim from
+// the input. Empty markers or spans, non-positive width, or a nil text layout
+// return nil.
 func PlaceMarkers(
 	c *ui.Context,
 	spans []ui.Span,
