@@ -34,8 +34,8 @@ type ResolvedRailPool struct {
 }
 
 // ResolveRailPools assigns collision-free public OpenIDs and stable RailSource
-// identities for pools into dst, reusing reserved when non-nil to avoid heap
-// allocations across frames.
+// identities for pools, borrowing dst until its next reuse. The reserved map
+// is reusable, but anonymous and duplicate IDs may allocate new aliases.
 func ResolveRailPools(dst []ResolvedRailPool, reserved map[string]int, pools []RailPoolInput) ([]ResolvedRailPool, map[string]int) {
 	if reserved == nil {
 		reserved = make(map[string]int, len(pools))
@@ -47,6 +47,7 @@ func ResolveRailPools(dst []ResolvedRailPool, reserved map[string]int, pools []R
 			reserved[id] = 0
 		}
 	}
+	clearTail(dst, len(pools))
 	dst = dst[:0]
 	if cap(dst) < len(pools) {
 		dst = make([]ResolvedRailPool, 0, len(pools))
@@ -89,7 +90,7 @@ func reserveRailAlias(reserved map[string]int, base string) string {
 type RailRefresh struct {
 	Key              RailSource
 	At               time.Time
-	WaitingForLayout bool
+	WaitingForLayout bool // Defers one timer turn without a layout completion signal.
 }
 
 // RailSelection owns the pure-Go open, pin, hover-suppression, focus-restore,
@@ -408,10 +409,12 @@ func ComputePopoverLayout(viewportW, viewportH float32, rootBounds, anchorBounds
 		if !IsFinite32(ax) {
 			ax = 0
 		}
-		absLeft = max(edgeMargin, min(vw-edgeMargin-effWidth, ax))
-		absTop = edgeMargin
+		marginX := min(edgeMargin, max(0, (vw-effWidth)/2))
+		marginY := min(edgeMargin, max(0, (vh-effMaxH)/2))
+		absLeft = max(marginX, min(vw-marginX-effWidth, ax))
+		absTop = marginY
 		if FinitePositive32(anchorBounds.H) && IsFinite32(anchorBounds.Y) {
-			absTop = max(edgeMargin, min(vh-edgeMargin-effMaxH, anchorBounds.Y))
+			absTop = max(marginY, min(vh-marginY-effMaxH, anchorBounds.Y))
 		}
 	}
 
@@ -465,23 +468,16 @@ func (s *BottomAlignState) Step(viewportH float32, poolCount int, scrollY, scrol
 		act.ScheduleImmediate = true
 	}
 	if FinitePositive32(scrollMaxY) && scrollMaxY > 0.5 {
-		if !s.DidInitialBottomScroll {
+		changed := math.Abs(float64(scrollMaxY-s.LastMaxY)) > 0.5
+		nearPrevious := math.Abs(float64(scrollY-min(s.LastMaxY, scrollMaxY))) <= 2
+		if !s.DidInitialBottomScroll || changed && s.WasAtBottom && nearPrevious {
 			s.DidInitialBottomScroll = true
-			s.WasAtBottom = true
-			s.LastMaxY = scrollMaxY
 			act.ShouldScroll = true
 			act.ScrollToY = scrollMaxY
 			act.Invalidate = true
-		} else if math.Abs(float64(scrollMaxY-s.LastMaxY)) > 0.5 {
-			if s.WasAtBottom {
-				act.ShouldScroll = true
-				act.ScrollToY = scrollMaxY
-				act.Invalidate = true
-			}
-			s.LastMaxY = scrollMaxY
-		} else {
-			s.WasAtBottom = scrollY >= scrollMaxY-2
 		}
+		s.LastMaxY = scrollMaxY
+		s.WasAtBottom = act.ShouldScroll || scrollY >= scrollMaxY-2
 	} else {
 		s.LastMaxY = 0
 		s.WasAtBottom = true

@@ -360,7 +360,7 @@ func FormatContextPercent(v, window Amount) string {
 		return "—"
 	}
 	p := v.Amount / window.Amount * 100
-	if p > 0 && p < 0.05 {
+	if v.Amount > 0 && p < 0.05 {
 		return "<0.1%"
 	}
 	var buf [24]byte
@@ -395,11 +395,18 @@ func FormatThresholdPercent(threshold float64) string {
 // FormatWindowPercent formats a clamped [0, 100] quota percentage, omitting a
 // trailing ".0".
 func FormatWindowPercent(v float64) string {
-	v = ClampPercent(v)
-	var buf [24]byte
-	b := strconv.AppendFloat(buf[:0], v, 'f', 1, 64)
-	if len(b) >= 2 && b[len(b)-2] == '.' && b[len(b)-1] == '0' {
-		b = b[:len(b)-2]
+	return formatTenths(windowTenths(v))
+}
+
+func windowTenths(v float64) int {
+	return int(math.Round(ClampPercent(v) * 10))
+}
+
+func formatTenths(tenths int) string {
+	var buf [6]byte
+	b := strconv.AppendInt(buf[:0], int64(tenths/10), 10)
+	if digit := tenths % 10; digit != 0 {
+		b = append(b, '.', '0'+byte(digit))
 	}
 	return string(append(b, '%'))
 }
@@ -425,9 +432,14 @@ func ShortBadgeText(badge string) string {
 	if s == "" {
 		return ""
 	}
-	runes := []rune(s)
-	if len(runes) > 2 {
-		return string(runes[:2])
+	var prefix [2]rune
+	n := 0
+	for _, r := range s {
+		if n == len(prefix) {
+			return string(prefix[:])
+		}
+		prefix[n] = r
+		n++
 	}
 	return s
 }

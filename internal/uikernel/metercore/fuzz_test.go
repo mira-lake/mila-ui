@@ -53,6 +53,7 @@ func FuzzScalarAndClassification(f *testing.F) {
 }
 
 func FuzzTrackLayoutAndSegmentGutter(f *testing.F) {
+	f.Add(float32(300), float32(8), float32(2), float32(1), 1e-40, []byte{1})
 	f.Add(float32(300), float32(8), float32(1.5), float32(2), 100.0, []byte{10, 20, 30, 40})
 	f.Add(float32(10), float32(6), float32(0), float32(1.25), 1e12, make([]byte, 140))
 	f.Add(float32(0), float32(8), float32(2), float32(1), 0.0, []byte{0, 255, 1})

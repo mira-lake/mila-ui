@@ -75,3 +75,10 @@ func TestBarStripScaleAndShare(t *testing.T) {
 		t.Fatalf("zero track height = (%v, %v), want 0, 0", o, p)
 	}
 }
+
+func TestBarStripProjectionAtVisibleFloor(t *testing.T) {
+	got := ComputeBarStripShare(BarStripSample{Value: 1, Projection: 7}, 100)
+	if got.Observed != MinBarStripPositiveShare || got.Projected != 0 {
+		t.Errorf("coincident heights: %+v", got)
+	}
+}

@@ -58,8 +58,8 @@ type BarStripShare struct {
 
 // BarStripScale resolves the shared positive denominator across samples.
 // When explicitScale is finite and strictly positive, it is returned directly.
-// Otherwise the largest finite positive Value or Projection across samples is
-// returned, or 0 when no positive finite data exists.
+// Otherwise it returns the largest finite positive known Value or any finite
+// positive Projection, including projections for unknown observations, or 0.
 func BarStripScale(samples []BarStripSample, explicitScale float64) float64 {
 	if FinitePositive(explicitScale) {
 		return explicitScale

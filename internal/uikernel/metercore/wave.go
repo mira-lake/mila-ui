@@ -209,14 +209,19 @@ func SampleArc(dst [][2]float32, cx, cy, radius float32, startAngle, endAngle fl
 	return dst
 }
 
+const (
+	emptyLiquidLevel = 0.001
+	fullLiquidLevel  = 0.985
+)
+
 // VisualLiquidFraction enforces the 9% minimum visible reserve floor for tiny
 // non-zero values and reports whether the liquid surface is partially open.
 func VisualLiquidFraction(frac float32) (visualFrac float32, partial bool) {
 	visualFrac = Clamp01Float32(frac)
-	if visualFrac > 0.001 && visualFrac < 0.09 {
+	if visualFrac > emptyLiquidLevel && visualFrac < 0.09 {
 		visualFrac = 0.09
 	}
-	return visualFrac, visualFrac < 0.985
+	return visualFrac, visualFrac < fullLiquidLevel
 }
 
 // WaveAmplitude computes the damped liquid wave amplitude from inner basin
@@ -275,13 +280,17 @@ func (s *RippleState) Settle(primary, secondary float32, hovered bool) {
 // Step advances the transient ripple at now over rippleDuration and returns the
 // phase increment, normalized wave energy [0, 1], and whether another frame is needed.
 func (s *RippleState) Step(now time.Time, rippleDuration time.Duration, primary, secondary float32, hovered, primaryUnknown bool) (phaseDelta float64, energy float32, active bool) {
-	if !s.Initialized {
+	if !s.Initialized || primaryUnknown {
 		s.Settle(primary, secondary, hovered)
 		return 0, 0, false
 	}
 	changed := math.Abs(float64(primary-s.LastPrimary)) > 0.002 || math.Abs(float64(secondary-s.LastSecondary)) > 0.002
-	entered := hovered && !s.WasHovered && !primaryUnknown && primary > 0.001 && primary < 0.99
-	if changed || entered {
+	// These are target levels. A transition across a visibility boundary
+	// can still show liquid while the displayed level catches up.
+	partial := primary < fullLiquidLevel
+	visible := primary > emptyLiquidLevel && partial
+	crossed := (primary > emptyLiquidLevel) != (s.LastPrimary > emptyLiquidLevel) || partial != (s.LastPrimary < fullLiquidLevel)
+	if visible && hovered && !s.WasHovered || changed && (visible || crossed) {
 		s.RippleStart = now
 	}
 	if changed {
@@ -298,5 +307,8 @@ func (s *RippleState) Step(now time.Time, rippleDuration time.Duration, primary,
 		return 0, 0, false
 	}
 	remain := 1 - elapsed.Seconds()/rippleDuration.Seconds()
-	return elapsed.Seconds() * 5.2, float32(remain * remain), true
+	// The resting surface has nonzero amplitude, so ease the phase back
+	// to its resting value along with the energy.
+	energy = float32(remain * remain)
+	return elapsed.Seconds() * 5.2 * remain * remain, energy, true
 }

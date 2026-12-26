@@ -231,6 +231,7 @@ func ProjectTrackLayout(dst []TrackSegmentLayout, items []TrackItem, denominator
 		return dst
 	}
 	end := 0.0
+	lastPositive := -1
 	for i := range items {
 		item := items[i]
 		val := item.Value
@@ -242,7 +243,10 @@ func ProjectTrackLayout(dst []TrackSegmentLayout, items []TrackItem, denominator
 		if item.Key.Kind == ItemReserve && end < denominator {
 			unclaimed = float32((denominator - end) / denominator * 100)
 		}
-		width := float32(val / denominator * 100)
+		if val > 0 {
+			lastPositive = i
+		}
+		width := float32(min(1, val/denominator) * 100)
 		actionable := val > 0 && (!watchWidth || railHasWidth && width > 0)
 		rest := math.Max(0, denominator-end)
 		if item.Key.Kind == ItemReserve {
@@ -254,6 +258,10 @@ func ProjectTrackLayout(dst []TrackSegmentLayout, items []TrackItem, denominator
 			Actionable:             actionable,
 			RestAfter:              rest,
 		})
+	}
+	// A rounding residue after the last segment must not cost a full gutter.
+	if lastPositive >= 0 && UsageMatches(end, denominator) {
+		dst[lastPositive].RestAfter = 0
 	}
 	return dst
 }
@@ -319,6 +327,7 @@ type UsageSegmentValidation struct {
 // and ID uniqueness. When seen is non-nil it is cleared and reused to avoid
 // heap allocations.
 func ValidateUsageSegments(segments []UsageSegmentInput, used float64, seen map[string]struct{}) UsageSegmentValidation {
+	clear(seen)
 	if !IsFinite(used) || used < 0 {
 		return UsageSegmentValidation{}
 	}
@@ -332,14 +341,12 @@ func ValidateUsageSegments(segments []UsageSegmentInput, used float64, seen map[
 		}
 		sum += v
 	}
-	aligned := valuesValid && IsFinite(sum) && math.Abs(sum-used) <= RelativeTolerance*used
+	aligned := valuesValid && UsageMatches(sum, used)
 
 	idsValid := true
 	if len(segments) > 0 {
 		if seen == nil {
 			seen = make(map[string]struct{}, len(segments))
-		} else {
-			clear(seen)
 		}
 		for i := range segments {
 			id := segments[i].ID
@@ -379,12 +386,22 @@ type UsageMeterPlan struct {
 	Items          []TrackItem
 }
 
+// clearTail releases strings in slots previously used by a longer result.
+func clearTail[T any](dst []T, n int) {
+	if n < len(dst) {
+		clear(dst[n:])
+	}
+}
+
 // PlanUsageMeter validates used/limit/segments and builds track items into dst.
 // usedLabel and freeLabel supply localized labels for synthetic aggregate items.
-// seen is an optional reusable scratch map for segment ID validation.
+// The result borrows dst until reuse. Pass the previous Items with its original
+// length so discarded entries can be cleared. The optional seen map is reused.
 func PlanUsageMeter(dst []TrackItem, seen map[string]struct{}, used, limit, warnAt float64, unknown bool, segments []UsageSegmentInput, usedLabel, freeLabel string) UsageMeterPlan {
 	cls := ClassifyUsage(used, limit, warnAt, unknown)
 	if !cls.Valid {
+		clear(seen)
+		clear(dst)
 		return UsageMeterPlan{Classification: cls, Items: dst[:0]}
 	}
 	val := ValidateUsageSegments(segments, used, seen)
@@ -394,6 +411,7 @@ func PlanUsageMeter(dst []TrackItem, seen map[string]struct{}, used, limit, warn
 	if len(segments) > 0 && val.Comparable {
 		need = len(segments) + 1
 	}
+	clearTail(dst, need)
 	items := dst[:0]
 	if cap(items) < need {
 		items = make([]TrackItem, 0, need)
@@ -420,7 +438,7 @@ func PlanUsageMeter(dst []TrackItem, seen map[string]struct{}, used, limit, warn
 	items = append(items, TrackItem{
 		Key:         ItemKey{Kind: ItemFree},
 		Label:       freeLabel,
-		Value:       math.Max(0, limit-used),
+		Value:       cls.Remaining,
 		ColorSlot:   -1,
 		SourceIndex: -1,
 	})
