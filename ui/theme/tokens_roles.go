@@ -240,8 +240,8 @@ func buildBorderTokens(t *ui.Theme, spec *paletteSpec, mode AppearanceMode, high
 	switch mode {
 	case AppearanceBlack:
 		border.Hairline = rgb3D3D3D
-		border.Subtle = rgb545454
-		border.Control = rgb6B6B6B
+		border.Subtle = rgb4A4A4A
+		border.Control = spec.control
 		border.Strong = rgb949494
 		if highContrast {
 			border.Hairline = rgb6B6B6B
@@ -357,9 +357,8 @@ func buildActionTokens(t *ui.Theme, spec *paletteSpec, mode AppearanceMode, high
 	ghostBorderHover := border.Subtle
 	ghostBorderPress := border.Control
 	if mode == AppearanceBlack {
-		secBorder = border.Base
-		secBorderHover = border.Base
-		secBorderPress = border.Base
+		secBorderHover = border.Control
+		secBorderPress = border.Control
 		ghostBorderHover = rgb6B6B6B
 		ghostBorderPress = rgbA8A8A8
 		if highContrast {

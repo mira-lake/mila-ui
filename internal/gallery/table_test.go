@@ -332,9 +332,11 @@ func TestSortableTableCheckboxCentersAlignAcrossStates(t *testing.T) {
 			paintedSquareCenterX := func(img *image.RGBA, bounds ui.Rect) float64 {
 				t.Helper()
 				y := int(bounds.Y + bounds.H/2)
-				x0 := max(0, int(bounds.X)-8)
-				x1 := min(img.Bounds().Max.X-1, int(bounds.X+bounds.W)+8)
-				bg := img.RGBAAt(x0, y)
+				// Keep the scan and background sample inside the checkbox cell,
+				// clear of the 3-DIP leading selection mark on the row edge.
+				x0 := max(0, int(bounds.X)-2)
+				x1 := min(img.Bounds().Max.X-1, int(bounds.X+bounds.W)+2)
+				bg := img.RGBAAt(x1, y)
 				diff := func(a, b uint8) int {
 					if a > b {
 						return int(a - b)
