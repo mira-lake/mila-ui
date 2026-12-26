@@ -218,20 +218,6 @@ func TestLocaleSwitchPreservesMountedEditorsAfterCatalogVisit(t *testing.T) {
 // locale during mount or layout rather than solely inside reactive bindings.
 // Keep this allowlist minimal and shrink it as controls adopt live locale reads.
 var localeRebuildControlAllowlist = map[string]bool{
-	// CodeBlock mounts editor.View without untracking the SDK mount locale read.
-	"request-review":              true,
-	"code-block-basic":            true,
-	"code-block-numbers":          true,
-	"code-block-wrap":             true,
-	"code-block-collapse":         true,
-	"code-block-languages":        true,
-	"code-block-toolbar":          true,
-	"code-block-highlight":        true,
-	"code-block-updates":          true,
-	"code-block-large":            true,
-	"code-block-themes":           true,
-	"code-block-theme-comparison": true,
-
 	// DiffView reads locale when building collapsed gap separators or hunk actions.
 	"file-change-approval":    true,
 	"file-change-result":      true,
