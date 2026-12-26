@@ -16,25 +16,46 @@ import (
 	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
+// Native undo and redo can write the signal without firing OnChange. Only
+// the focused input may forward that write from a shared draft to the model.
+func (rt *treeRuntime) bindTextEdits(input *ui.TextInputElement, value *ui.Signal[string], text *string, valid func() bool, apply func(string)) {
+	updating := false
+	change := func() {
+		if updating {
+			return
+		}
+		updating = true
+		if valid() {
+			apply(value.Peek())
+		} else {
+			if input.Valid() {
+				input.ReplaceText(0, math.MaxInt, *text)
+				input.SetTextSelection(0, 0)
+			}
+			value.Set(*text)
+		}
+		updating = false
+	}
+	input.OnChange(change)
+	ui.Watch(value.Get, func(next, _ string) {
+		if rt.alive && next != *text && input.Valid() && input.FocusWithin() {
+			change()
+		}
+	})
+}
+
 func (rt *treeRuntime) mountNameEditor(model *fileTreeModel, editGen uint64, target Item, action FileTreeAction) {
 	st := rt.st
 	if st == nil || model == nil || rt.boundModel != model || model.Edit != target || model.editGen != editGen {
 		return
 	}
-	initRef := st.Ref
 	if model.draft == nil {
 		model.draft = ui.NewSignal(model.Name).OwnedWrite()
 	}
 	draftSig := model.draft
 
 	isCurrent := func() bool {
-		return rt.alive &&
-			rt.boundModel == model &&
-			st.view == model &&
-			st.Ref == initRef &&
-			model.Edit == target &&
-			model.editGen == editGen &&
-			rt.isAvailableNow()
+		return model.Edit == target && model.editGen == editGen && rt.canActFor(st, model)
 	}
 
 	isReadOnly := func() bool {
@@ -49,7 +70,7 @@ func (rt *treeRuntime) mountNameEditor(model *fileTreeModel, editGen uint64, tar
 		if !isCurrent() {
 			return
 		}
-		if readers.PeekBool(rt.o.ReadOnly) || rt.o.OnAction == nil {
+		if !rt.canWrite() {
 			return
 		}
 		name := draftSig.Peek()
@@ -111,46 +132,14 @@ func (rt *treeRuntime) mountNameEditor(model *fileTreeModel, editGen uint64, tar
 			}
 		})
 
-		revertingDraft := false
-		handleDraftEdit := func() {
-			if revertingDraft {
-				return
-			}
-			if !isCurrent() || readers.PeekBool(rt.o.ReadOnly) || rt.o.OnAction == nil {
-				revertingDraft = true
-				if inputEl != nil && inputEl.Valid() {
-					inputEl.ReplaceText(0, math.MaxInt, model.Name)
-					inputEl.SetTextSelection(0, 0)
-				}
-				if draftSig.Peek() != model.Name {
-					draftSig.Set(model.Name)
-				}
-				revertingDraft = false
-				return
-			}
-			model.Name = draftSig.Peek()
+		rt.bindTextEdits(inputEl, draftSig, &model.Name, func() bool {
+			return isCurrent() && rt.canWrite()
+		}, func(name string) {
+			model.Name = name
 			if model.invalidName {
 				model.invalidName = false
 				st.bumpRev()
 			}
-		}
-		inDraftOnChange := false
-		inputEl.OnChange(func() {
-			inDraftOnChange = true
-			handleDraftEdit()
-			inDraftOnChange = false
-		})
-		// Forward signal updates from native undo/redo that bypass OnChange.
-		draftUndoInit := false
-		ui.Watch(draftSig.Get, func(next, _ string) {
-			if !draftUndoInit {
-				draftUndoInit = true
-				return
-			}
-			if !rt.alive || inDraftOnChange || revertingDraft || next == model.Name {
-				return
-			}
-			handleDraftEdit()
 		})
 
 		inputEl.OnTextKey(func(k ui.TextKey) bool {
@@ -180,7 +169,7 @@ func (rt *treeRuntime) mountNameEditor(model *fileTreeModel, editGen uint64, tar
 				Size:    button.Small,
 			},
 		).Disabled(isReadOnly)
-		bindNameAction(confirm, row, preedit, rt, model, st, initRef, commit)
+		bindNameAction(confirm, model, row, preedit, isCurrent, commit)
 
 		dismiss := button.IconButton(
 			func() string { return rt.text("Cancel") },
@@ -193,7 +182,7 @@ func (rt *treeRuntime) mountNameEditor(model *fileTreeModel, editGen uint64, tar
 			_ = rt.viewTick.Get()
 			return model.pending != nil
 		})
-		bindNameAction(dismiss, row, preedit, rt, model, st, initRef, cancel)
+		bindNameAction(dismiss, model, row, preedit, isCurrent, cancel)
 	})
 
 	rt.activeEditorInput = inputEl
@@ -263,105 +252,31 @@ func (rt *treeRuntime) mountNameEditor(model *fileTreeModel, editGen uint64, tar
 	})
 }
 
-func bindNameAction(b, editorRow ui.Element, preedit *overlay.PreeditTracker, rt *treeRuntime, model *fileTreeModel, st *State, initRef FileRef, action func()) {
-	var (
-		pressed         bool
-		markedAtPress   bool
-		hadFocusAtPress bool
-		hasRelease      bool
-		allowRelease    bool
-	)
-	sameOwner := func() bool {
-		return rt.alive &&
-			st != nil &&
-			rt.boundModel == model &&
-			st.view == model &&
-			st.Ref == initRef
-	}
+func bindNameAction(b ui.Element, model *fileTreeModel, row ui.Element, preedit *overlay.PreeditTracker, isCurrent func() bool, action func()) {
 	b.KeepFocus()
-	mount.ObserveInput(b, func(ev ui.InputEvent) {
-		if ev.Kind == ui.InputKeyDown {
-			hasRelease = false
-			allowRelease = false
+	blocked := mount.GuardTargetRelease(b, func() func() bool {
+		model.dirPress = nil
+		if !isCurrent() || preedit.Marked() {
+			return readers.False
+		}
+		focused := row.FocusWithin()
+		return func() bool {
+			return isCurrent() && !preedit.Marked() && (!focused || ui.Untrack(row.FocusWithin))
 		}
 	})
-	b.OnPointer(func(ev ui.PointerEvent) {
-		if m := rt.boundModel; m != nil {
-			m.dirPress = nil
-		}
-		if ev.Button != 0 {
-			if ev.Kind == ui.PointerPress {
-				pressed = false
-				hasRelease = false
-				allowRelease = false
-			}
-			return
-		}
-		switch ev.Kind {
-		case ui.PointerPress:
-			pressed = sameOwner()
-			markedAtPress = preedit != nil && preedit.Marked()
-			hadFocusAtPress = editorRow.Valid() && ui.Untrack(editorRow.FocusWithin)
-			hasRelease = false
-			allowRelease = false
-		case ui.PointerCancel:
-			pressed = false
-			hasRelease = false
-			allowRelease = false
-		case ui.PointerRelease:
-			// Every primary release records a pointer receipt so a release after
-			// secondary/middle capture steal never falls through to keyboard activation.
-			hasRelease = true
-			focusKept := !hadFocusAtPress || (editorRow.Valid() && ui.Untrack(editorRow.FocusWithin))
-			allowRelease = pressed &&
-				focusKept &&
-				!markedAtPress &&
-				(preedit == nil || !preedit.Marked()) &&
-				sameOwner()
-			pressed = false
-		}
-	}).OnClick(func() {
-		if !sameOwner() || !rt.isAvailableNow() {
-			hasRelease = false
-			allowRelease = false
-			return
-		}
-		if hasRelease {
-			ok := allowRelease
-			hasRelease = false
-			allowRelease = false
-			if !ok {
-				return
-			}
+	b.OnClick(func() {
+		if !blocked() && isCurrent() && !preedit.Marked() {
 			action()
-			return
 		}
-		if preedit != nil && preedit.Marked() {
-			return
-		}
-		action()
 	}).OnKey(func(k ui.KeyEvent) bool {
-		if k.Mods != 0 || k.Key != ui.KeyEnter {
+		if k.Mods != 0 || k.Key != ui.KeyEnter || !isCurrent() {
 			return false
 		}
-		if !sameOwner() || !rt.isAvailableNow() {
-			return false
+		if !preedit.Marked() {
+			action()
 		}
-		if preedit != nil && preedit.Marked() {
-			return true
-		}
-		action()
 		return true
 	})
-}
-
-func (m *fileTreeModel) hasEditor() bool {
-	for _, v := range m.views {
-		if v.alive && v.o.OnAction != nil && !readers.PeekBool(v.o.ReadOnly) {
-			return true
-		}
-	}
-	return false
 }
 
 func (rt *treeRuntime) issueText(m *fileTreeModel) string {

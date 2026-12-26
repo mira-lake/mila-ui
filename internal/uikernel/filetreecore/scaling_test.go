@@ -65,3 +65,12 @@ func BenchmarkSearchFiles(b *testing.B) {
 	}
 	b.ReportMetric(float64(open.Len()), "keys")
 }
+
+func BenchmarkSingleMove(b *testing.B) {
+	tr := indexed(file("src"), dir("root", dir("dst")))
+	for b.Loop() {
+		if !tr.CanMove([]string{"src"}, "dst", func(string, string) bool { return true }) {
+			b.Fatal("rejected")
+		}
+	}
+}

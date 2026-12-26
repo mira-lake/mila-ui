@@ -83,21 +83,20 @@ func (rt *treeRuntime) setDirectoryOpen(s *State, m *fileTreeModel, key string, 
 	s.bumpRev()
 }
 
-// An initially expanded compact head can expose an unopened lazy terminal.
-// Only handle this on first visibility. Locate must never initiate a read.
+// The first available reader consumes the shared projection's initial opens.
 func (rt *treeRuntime) readCompactTerminals(s *State, m *fileTreeModel) {
-	if !m.compact || m.query != "" || rt.o.Read == nil || !rt.canActFor(s, m) {
+	if len(m.initialCompact) == 0 || rt.o.Read == nil || !rt.canActFor(s, m) {
 		return
 	}
 	var reads []FileTreeRead
-	m.Visible(&m.open, func(key string) bool {
-		if m.open.Has(key) && len(m.Rows[key].Chain) > 1 {
+	for _, key := range m.initialCompact {
+		if m.open.Has(key) && len(m.Rows[key].Chain) > 1 && m.VisibleAncestor(key, &m.open) == key {
 			if r := rt.applyDirectoryOpen(s, m, key, true); r.Request != 0 {
 				reads = append(reads, r)
 			}
 		}
-		return true
-	})
+	}
+	m.initialCompact = nil
 	rt.dispatchReads(s, m, reads)
 }
 

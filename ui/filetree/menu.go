@@ -120,7 +120,7 @@ func (rt *treeRuntime) applyMenuActionForItem(expectedModel uint64, key string, 
 		rt.c.Clipboard().SetText(item.Ref.Path)
 		return
 	}
-	if readers.PeekBool(rt.o.ReadOnly) || rt.o.OnAction == nil {
+	if !rt.canWrite() {
 		return
 	}
 	if FileTreeAction(action) != FileTreeDelete {

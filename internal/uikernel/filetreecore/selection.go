@@ -86,11 +86,22 @@ func (t *Tree) CanMove(items []string, target string, sameSource func(string, st
 	if !dest.Directory || dest.ReadOnly || dest.Linked {
 		return false
 	}
-	sources := make(map[string]struct{}, len(items))
+	var sources map[string]struct{}
+	if len(items) > 1 {
+		sources = make(map[string]struct{}, len(items))
+	}
 	for _, item := range items {
 		n := t.Nodes[item]
 		if n == nil || t.source.Describe(n).ReadOnly || !sameSource(item, target) || t.Parent(item) == target {
 			return false
+		}
+		if len(items) == 1 {
+			for p := target; p != ""; p = t.Parent(p) {
+				if p == item {
+					return false
+				}
+			}
+			return true
 		}
 		sources[item] = struct{}{}
 	}

@@ -2,7 +2,6 @@ package filetree
 
 import (
 	"math"
-	"slices"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -108,6 +107,8 @@ type Options struct {
 }
 
 type mountedRow struct {
+	label     ui.Element
+	menu      *ui.Signal[bool]
 	protected ui.Element
 	el        ui.Element
 	row       ui.TreeRow
@@ -144,24 +145,23 @@ type treeRuntime struct {
 	availableMemo     *ui.Memo[bool]
 	cancelFirstLayout func()
 
-	hoverKey           string
-	hoverCancel        func()
-	revealSweep        paintutil.RevealSweep
-	revealSweepKey     string
-	revealSweepSeq     uint64
-	revealSweepArmed   bool
-	pendingLocateSeq   uint64
-	pendingScrollKey   string
-	resumeTopKey       string
-	visibleFirst       int
-	visibleLast        int
-	visibleTopKey      string
-	scrollRequested    bool
-	receivedViewport   bool
-	checkedInitialOpen bool
-	hasHandoff         bool
-	handoffIndex       int
-	handoffAlign       s.Alignment
+	hoverKey         string
+	hoverCancel      func()
+	revealSweep      paintutil.RevealSweep
+	revealSweepKey   string
+	revealSweepSeq   uint64
+	revealSweepArmed bool
+	pendingLocateSeq uint64
+	pendingScrollKey string
+	resumeTopKey     string
+	visibleFirst     int
+	visibleLast      int
+	visibleTopKey    string
+	scrollRequested  bool
+	receivedViewport bool
+	hasHandoff       bool
+	handoffIndex     int
+	handoffAlign     s.Alignment
 
 	boundModel     *fileTreeModel
 	modelIDSig     *ui.Signal[uint64]
@@ -171,7 +171,6 @@ type treeRuntime struct {
 	sweepTick      *ui.Signal[uint64]
 	scrollTick     *ui.Signal[uint64]
 
-	rootsSig    *ui.Signal[[]string]
 	openSet     *ui.Set[string]
 	cursorSig   *ui.Signal[string]
 	chosenSet   *ui.Set[string]
@@ -181,9 +180,7 @@ type treeRuntime struct {
 	actionsTargetSig *ui.Signal[string]
 	actionsOpenModel uint64
 
-	mountedRows      map[string]mountedRow
-	rowLabelSlots    map[string]ui.Element
-	rowMenuSigs      map[string]*ui.Signal[bool]
+	mountedRows      map[string]*mountedRow
 	labelSlotVer     *ui.Signal[uint64]
 	renameHostHeight *ui.Signal[float32]
 
@@ -200,7 +197,6 @@ type treeRuntime struct {
 	pointerDownSeq       uint64
 	multiHeldKey         string
 	multiHeldModel       *fileTreeModel
-	multiHeldRef         FileRef
 	rejectNextTreeChange bool
 
 	dragActiveSig    *ui.Signal[bool]
@@ -282,6 +278,11 @@ func (rt *treeRuntime) suspendSyncDisabled() {
 	rt.blurOwnedInputs()
 }
 
+// Event handlers can run before the view has synchronized ReadOnly.
+func (rt *treeRuntime) canWrite() bool {
+	return rt.o.OnAction != nil && !readers.PeekBool(rt.o.ReadOnly)
+}
+
 func (rt *treeRuntime) canActFor(st *State, m *fileTreeModel) bool {
 	if !rt.isAvailableNow() || st == nil || m == nil {
 		return false
@@ -313,9 +314,9 @@ func (rt *treeRuntime) closeAllMenus() {
 	if rt.actionsOpenSig.Peek() {
 		rt.actionsOpenSig.Set(false)
 	}
-	for _, sig := range rt.rowMenuSigs {
-		if sig != nil && sig.Peek() {
-			sig.Set(false)
+	for _, row := range rt.mountedRows {
+		if row.menu.Peek() {
+			row.menu.Set(false)
 		}
 	}
 }
@@ -381,13 +382,10 @@ func FileTree(st *State, o Options) ui.Element {
 		projectionTick:       ui.NewSignal[uint64](0).OwnedWrite(),
 		sweepTick:            ui.NewSignal[uint64](0).OwnedWrite(),
 		scrollTick:           ui.NewSignal[uint64](0).OwnedWrite(),
-		rootsSig:             ui.NewSignalFunc([]string(nil), slices.Equal[[]string]).OwnedWrite(),
 		cursorSig:            ui.NewSignal("").OwnedWrite(),
 		actionsOpenSig:       ui.NewSignal(false).OwnedWrite(),
 		actionsTargetSig:     ui.NewSignal("").OwnedWrite(),
-		mountedRows:          make(map[string]mountedRow),
-		rowLabelSlots:        make(map[string]ui.Element),
-		rowMenuSigs:          make(map[string]*ui.Signal[bool]),
+		mountedRows:          make(map[string]*mountedRow),
 		labelSlotVer:         ui.NewSignal[uint64](0).OwnedWrite(),
 		renameHostHeight:     ui.NewSignal[float32](0).OwnedWrite(),
 		hoveredRowSig:        ui.NewSignal("").OwnedWrite(),
@@ -493,10 +491,7 @@ func FileTree(st *State, o Options) ui.Element {
 			// Visibility has its own bindings. Publishing another model tick
 			// here would repaint every row ahead of the reveal's first tick.
 			rt.reconcileScrollAndSelection(st, m)
-			if !rt.checkedInitialOpen {
-				rt.checkedInitialOpen = true
-				rt.readCompactTerminals(st, m)
-			}
+			rt.readCompactTerminals(st, m)
 		}
 	})
 
@@ -567,9 +562,8 @@ func FileTree(st *State, o Options) ui.Element {
 
 		// A display-only sibling cannot revoke another editor's draft.
 		rt.editable = !readOnly && rt.o.OnAction != nil
-		if !rt.editable && m.Edit != (Item{}) && !m.hasEditor() {
-			m.clearEdit()
-			m.errorText = ""
+		if !rt.editable && m.discardOrphanDraft(rt) && len(m.views) > 1 {
+			st.bumpRev()
 		}
 
 		locatedKey, didLocate, highlight := st.prepareView()
@@ -632,11 +626,7 @@ func FileTree(st *State, o Options) ui.Element {
 			syncReactiveSet(rt.openSet, &m.open)
 			syncReactiveSet(rt.chosenSet, &m.chosen)
 		}
-		if initial || swapped || rt.projectionTick.Peek() != m.projectionRev {
-			// Project replaces the slice instead of mutating published roots.
-			rt.rootsSig.Set(m.Roots)
-			rt.projectionTick.Set(m.projectionRev)
-		}
+		rt.projectionTick.Set(m.projectionRev)
 		rt.cursorSig.Set(m.cursor)
 		rt.syncingTree = false
 
@@ -644,6 +634,7 @@ func FileTree(st *State, o Options) ui.Element {
 		rt.recheckActiveDragHover()
 
 		rt.viewTick.Set(rt.viewTick.Peek() + 1)
+		rt.readCompactTerminals(st, m)
 	}
 
 	// Perform initial preparation synchronously before mounting children so
@@ -897,16 +888,11 @@ func (rt *treeRuntime) mountSearchBar() {
 			ui.DynamicOn(rt.modelIDSig.Get, func(modelID uint64) {
 				st := rt.st
 				initQuery := st.Query
-				initRef := st.Ref
 				querySig := ui.NewSignal(initQuery).OwnedWrite()
-				syncingSearch := false
 
 				var ed *ui.TextInputElement
 				searchOwnerValid := func() bool {
-					return rt.alive &&
-						rt.modelIDSig.Peek() == modelID &&
-						st.Ref == initRef &&
-						rt.isAvailableNow()
+					return rt.modelIDSig.Peek() == modelID && rt.canActFor(st, rt.boundModel)
 				}
 
 				ed = inputpkg.SearchInput(querySig, inputpkg.SearchOptions{
@@ -927,42 +913,7 @@ func (rt *treeRuntime) mountSearchBar() {
 				ed.Disabled(func() bool { return rt.offscreenOrHidden() })
 				rt.activeSearchInput = ed
 
-				handleSearchEdit := func() {
-					if syncingSearch {
-						return
-					}
-					if !searchOwnerValid() {
-						syncingSearch = true
-						if ed != nil && ed.Valid() {
-							ed.ReplaceText(0, math.MaxInt, st.Query)
-							ed.SetTextSelection(0, 0)
-						}
-						if querySig.Peek() != st.Query {
-							querySig.Set(st.Query)
-						}
-						syncingSearch = false
-						return
-					}
-					st.SetQuery(querySig.Peek())
-				}
-				inSearchOnChange := false
-				ed.OnChange(func() {
-					inSearchOnChange = true
-					handleSearchEdit()
-					inSearchOnChange = false
-				})
-				// Forward signal updates from native undo/redo that bypass OnChange.
-				searchUndoInit := false
-				ui.Watch(querySig.Get, func(next, _ string) {
-					if !searchUndoInit {
-						searchUndoInit = true
-						return
-					}
-					if !rt.alive || inSearchOnChange || syncingSearch || next == st.Query {
-						return
-					}
-					handleSearchEdit()
-				})
+				rt.bindTextEdits(ed, querySig, &st.Query, searchOwnerValid, func(q string) { st.SetQuery(q) })
 
 				// Sync external s.Query changes (Reveal, CollapseAll, SetQuery) into querySig.
 				ui.Watch(func() string {
@@ -975,9 +926,7 @@ func (rt *treeRuntime) mountSearchBar() {
 					if !rt.alive || rt.modelIDSig.Peek() != modelID || querySig.Peek() == next {
 						return
 					}
-					syncingSearch = true
 					querySig.Set(next)
-					syncingSearch = false
 				})
 
 				ui.OnCleanup(func() {

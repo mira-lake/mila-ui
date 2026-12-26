@@ -95,9 +95,9 @@ func (rt *treeRuntime) mountFileRow(key string, r ui.TreeRow) {
 			}
 		})
 	})
-	rt.mountedRows[key] = mountedRow{el: rowEl, row: r}
 	rowMenuOpen := ui.NewSignal(false).OwnedWrite()
-	rt.rowMenuSigs[key] = rowMenuOpen
+	mounted := &mountedRow{el: rowEl, row: r, menu: rowMenuOpen}
+	rt.mountedRows[key] = mounted
 
 	rowAlive := true
 	rt.nextHoverInst++
@@ -113,11 +113,8 @@ func (rt *treeRuntime) mountFileRow(key string, r ui.TreeRow) {
 	ui.OnCleanup(func() {
 		rowAlive = false
 		stopSweepTimer()
-		if rt.mountedRows[key].el == rowEl {
+		if rt.mountedRows[key] == mounted {
 			delete(rt.mountedRows, key)
-		}
-		if rt.rowMenuSigs[key] == rowMenuOpen {
-			delete(rt.rowMenuSigs, key)
 		}
 		if rowMenuOpen.Peek() {
 			rowMenuOpen.Set(false)
@@ -523,12 +520,7 @@ func (rt *treeRuntime) mountFileRow(key string, r ui.TreeRow) {
 					return 0
 				}),
 			)
-			rt.rowLabelSlots[key] = labelSlot
-			ui.OnCleanup(func() {
-				if rt.rowLabelSlots[key] == labelSlot {
-					delete(rt.rowLabelSlots, key)
-				}
-			})
+			mounted.label = labelSlot
 			labelSlot.Children(func() {
 				ui.Show(func() bool { return !isRenaming() }, func() {
 					rt.mountRowLabels(key, rowSelected, rowFill, supportingInk)
@@ -536,7 +528,7 @@ func (rt *treeRuntime) mountFileRow(key string, r ui.TreeRow) {
 			})
 
 			// Built-in accessories (Link, Modified, ContainsChanges, Loading/Retry/Unloaded/Partial, ReadOnly, Status).
-			rt.mountRowAccessories(key, supportingInk, func() {
+			rt.mountRowAccessories(key, mounted, supportingInk, func() {
 				innerDownSeq = rt.pointerDownSeq
 				if m := rt.boundModel; m != nil {
 					m.dirPress = nil

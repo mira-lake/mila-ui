@@ -66,3 +66,46 @@ func TestRecursiveReadDisabledDuringDispatch(t *testing.T) {
 		t.Errorf("reads=%d loading=%t", reads, root.Children[1].Loading)
 	}
 }
+
+func TestCompactReadAfterMount(t *testing.T) {
+	for _, mode := range []string{"locate", "fill", "swap", "compact"} {
+		t.Run(mode, func(t *testing.T) {
+			st := outlineTestTree()
+			leaf := &filetree.FileNode{ID: "leaf", Name: "pkg", Directory: true}
+			nodes := st.Nodes
+			nodes[0].Children = []*filetree.FileNode{leaf}
+			st.SetCompact(mode != "compact")
+			switch mode {
+			case "locate":
+				nodes[0].Expanded = false
+				st.Locate(st.Item(leaf), false)
+			case "fill":
+				st.Nodes = nil
+			case "swap":
+				st.Nodes = nodes[1:]
+			}
+			var reads []string
+			h := testkit.New(t, func() {
+				filetree.FileTree(&st, filetree.Options{Read: func(r filetree.FileTreeRead) { reads = append(reads, r.Node) }})
+			}, testkit.WithSize(500, 430))
+			h.SettleFrames(3)
+			switch mode {
+			case "fill", "swap":
+				if mode == "swap" {
+					st.Ref.Source = "next"
+				}
+				st.Replace(nodes)
+			case "compact":
+				st.SetCompact(true)
+			}
+			h.SettleFrames(3)
+			if mode == "locate" {
+				if !nodes[0].Expanded || len(reads) != 0 {
+					t.Errorf("locate expanded=%v reads=%v", nodes[0].Expanded, reads)
+				}
+			} else if len(reads) != 1 || reads[0] != "leaf" {
+				t.Errorf("initial reads=%v", reads)
+			}
+		})
+	}
+}

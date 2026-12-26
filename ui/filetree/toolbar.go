@@ -24,19 +24,15 @@ func (s *State) fileRefreshRef() FileRef {
 	return ref
 }
 
-func (rt *treeRuntime) triggerRefresh(expectedModel *fileTreeModel, ref FileRef) {
-	st, m := rt.st, rt.boundModel
-	if !rt.alive || expectedModel == nil || m != expectedModel || !rt.canActFor(st, m) {
-		return
-	}
-	if rt.o.OnRefresh != nil && !st.refreshing && st.fileRefreshRef() == ref {
-		rt.o.OnRefresh(ref)
+func (rt *treeRuntime) triggerRefresh() {
+	if rt.o.OnRefresh != nil && !rt.st.refreshing {
+		rt.o.OnRefresh(rt.st.fileRefreshRef())
 	}
 }
 
-func (rt *treeRuntime) bindToolbarButton(b ui.Element, target func() Item, onActivate func(pressModel *fileTreeModel)) {
+func (rt *treeRuntime) bindToolbarButton(b ui.Element, target func() Item, onActivate func()) {
 	blocked := mount.GuardTargetRelease(b, func() func() bool {
-		if !rt.alive || !rt.isAvailableNow() || rt.boundModel == nil || rt.st == nil {
+		if !rt.canActFor(rt.st, rt.boundModel) {
 			return readers.False
 		}
 		pressModel := rt.boundModel.instanceID
@@ -45,20 +41,17 @@ func (rt *treeRuntime) bindToolbarButton(b ui.Element, target func() Item, onAct
 		if target != nil {
 			item = target()
 		}
-		pressRef := rt.st.Ref
 		return func() bool {
-			return rt.alive &&
-				rt.isAvailableNow() &&
-				rt.gestureSeq == seq && rt.winActive.Peek() && rt.boundModel != nil && rt.boundModel.instanceID == pressModel &&
-				rt.st != nil &&
-				rt.st.Ref == pressRef && (target == nil || target() == item)
+			return rt.gestureSeq == seq && rt.winActive.Peek() &&
+				rt.canActFor(rt.st, rt.boundModel) && rt.boundModel.instanceID == pressModel &&
+				(target == nil || target() == item)
 		}
 	})
 	b.OnClick(func() {
-		if blocked() || !rt.alive || !rt.isAvailableNow() {
+		if blocked() || !rt.canActFor(rt.st, rt.boundModel) {
 			return
 		}
-		onActivate(rt.boundModel)
+		onActivate()
 	})
 }
 
@@ -94,7 +87,7 @@ func (rt *treeRuntime) mountHeader() {
 			s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0), s.Grow(1),
 		)
 
-		makeBtn := func(nameKey string, glyph *ui.SVG, extraDisabled func() bool, busyFn func() bool, target func() Item, action func(*fileTreeModel)) {
+		makeBtn := func(nameKey string, glyph *ui.SVG, extraDisabled func() bool, busyFn func() bool, target func() Item, action func()) {
 			st := buttonpkg.Style{
 				Variant: buttonpkg.Quiet,
 				Size:    buttonpkg.Small,
@@ -121,13 +114,11 @@ func (rt *treeRuntime) mountHeader() {
 				n := m.nodeForItem(rt.createParent())
 				return n == nil || n.ReadOnly
 			}
-			createAction := func(act FileTreeAction) func(*fileTreeModel) {
-				return func(expected *fileTreeModel) {
-					st, m := rt.st, rt.boundModel
-					if m != expected || !rt.canActFor(st, m) || rt.o.OnAction == nil || readers.PeekBool(rt.o.ReadOnly) {
-						return
+			createAction := func(act FileTreeAction) func() {
+				return func() {
+					if rt.canWrite() {
+						rt.st.Edit(rt.createParent(), act)
 					}
-					st.Edit(rt.createParent(), act)
 				}
 			}
 			makeBtn("NewFile", icons.FilePlus(), createDisabled, nil, parentTarget, createAction(FileTreeNewFile))
@@ -135,11 +126,7 @@ func (rt *treeRuntime) mountHeader() {
 		}
 
 		if rt.o.OnRefresh != nil {
-			makeBtn("Refresh", icons.RefreshCw(), nil, func() bool { return rt.st.Refreshing() }, func() Item { return Item{Ref: rt.st.fileRefreshRef()} }, func(expected *fileTreeModel) {
-				if rt.st != nil {
-					rt.triggerRefresh(expected, rt.st.fileRefreshRef())
-				}
-			})
+			makeBtn("Refresh", icons.RefreshCw(), nil, func() bool { return rt.st.Refreshing() }, func() Item { return Item{Ref: rt.st.fileRefreshRef()} }, func() { rt.triggerRefresh() })
 		}
 
 		makeBtn("Reveal", icons.LocateFixed(), func() bool {
@@ -150,27 +137,13 @@ func (rt *treeRuntime) mountHeader() {
 			}
 			ak, ok := m.keys.lookup(rt.st.Active())
 			return !ok || !m.Revealable(ak)
-		}, nil, func() Item { return rt.st.active }, func(expected *fileTreeModel) {
-			st, m := rt.st, rt.boundModel
-			if m != expected || !rt.canActFor(st, m) {
-				return
-			}
-			if active := st.active; active != (Item{}) {
-				st.Reveal(active)
-			}
-		})
+		}, nil, func() Item { return rt.st.active }, func() { rt.st.Reveal(rt.st.active) })
 
 		makeBtn("CollapseAll", icons.ListCollapse(), func() bool {
 			_ = rt.viewTick.Get()
 			m := rt.boundModel
 			return m == nil || len(m.Roots) == 0
-		}, nil, nil, func(expected *fileTreeModel) {
-			st, m := rt.st, rt.boundModel
-			if m != expected || !rt.canActFor(st, m) {
-				return
-			}
-			st.CollapseAll()
-		})
+		}, nil, nil, func() { rt.st.CollapseAll() })
 
 		// Keep the menu trigger on the exact same 24x24 centerline as the other
 		// toolbar buttons and row accessories.

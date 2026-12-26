@@ -30,7 +30,6 @@ func (rt *treeRuntime) bindRowPointer(rowEl ui.Element, key string, rowAlive *bo
 		rowPrimaryPressed bool
 		rowPressModel     uint64
 		rowPressSeq       uint64
-		rowPressRef       FileRef
 	)
 	rowEl.OnPointer(func(ev ui.PointerEvent) {
 		if !*rowAlive || !rt.alive {
@@ -61,14 +60,12 @@ func (rt *treeRuntime) bindRowPointer(rowEl ui.Element, key string, rowAlive *bo
 				rowPrimaryPressed = true
 				rowPressModel = m.instanceID
 				rowPressSeq = rt.gestureSeq
-				rowPressRef = st.Ref
 			} else {
 				rowPrimaryPressed = false
 			}
 			if rt.o.Multiple && rt.chosenSet.PeekLen() > 1 && rt.chosenSet.PeekHas(key) && ev.Mods == 0 && ev.Clicks < 2 && rt.canActFor(st, m) {
 				rt.multiHeldKey = key
 				rt.multiHeldModel = m
-				rt.multiHeldRef = st.Ref
 			} else {
 				rt.multiHeldKey = ""
 				rt.multiHeldModel = nil
@@ -102,7 +99,6 @@ func (rt *treeRuntime) bindRowPointer(rowEl ui.Element, key string, rowAlive *bo
 		case ui.PointerRelease:
 			heldOK := rt.multiHeldKey == key &&
 				rt.multiHeldModel == m &&
-				st.Ref == rt.multiHeldRef &&
 				rt.canActFor(st, m)
 			rt.multiHeldKey = ""
 			rt.multiHeldModel = nil
@@ -124,7 +120,6 @@ func (rt *treeRuntime) bindRowPointer(rowEl ui.Element, key string, rowAlive *bo
 
 			validPrimary := rowPrimaryPressed &&
 				rowPressModel == m.instanceID && rowPressSeq == rt.gestureSeq &&
-				st.Ref == rowPressRef &&
 				!wasDragged &&
 				rt.canActFor(st, m)
 			rowPrimaryPressed = false
@@ -154,7 +149,6 @@ func (rt *treeRuntime) bindDisclosureArrow(arrow ui.Element, key string, rowAliv
 	var (
 		arrowPressed    bool
 		arrowPressModel uint64
-		arrowPressRef   FileRef
 		arrowPressMods  ui.Modifiers
 		arrowHasRelease bool
 		arrowAllowRel   bool
@@ -170,14 +164,9 @@ func (rt *treeRuntime) bindDisclosureArrow(arrow ui.Element, key string, rowAliv
 				if m := rt.boundModel; m != nil {
 					m.dirPress = nil
 				}
-				arrowPressed = rt.boundModel != nil && rt.st != nil
+				arrowPressed = rt.canActFor(rt.st, rt.boundModel)
 				if arrowPressed {
 					arrowPressModel = rt.boundModel.instanceID
-				}
-				if rt.st != nil {
-					arrowPressRef = rt.st.Ref
-				} else {
-					arrowPressRef = FileRef{}
 				}
 				arrowPressMods = ev.Mods
 				arrowHasRelease = false
@@ -195,8 +184,7 @@ func (rt *treeRuntime) bindDisclosureArrow(arrow ui.Element, key string, rowAliv
 					!ev.Canceled &&
 					rt.boundModel != nil &&
 					rt.boundModel.instanceID == arrowPressModel &&
-					rt.st != nil &&
-					rt.st.Ref == arrowPressRef
+					rt.canActFor(rt.st, rt.boundModel)
 				arrowPressed = false
 				arrowPressModel = 0
 			} else {
@@ -387,7 +375,7 @@ func (rt *treeRuntime) mountRowLabels(
 	})
 }
 
-func (rt *treeRuntime) mountRowAccessories(key string, supportingInk func() s.Color, onInnerPress func()) {
+func (rt *treeRuntime) mountRowAccessories(key string, mounted *mountedRow, supportingInk func() s.Color, onInnerPress func()) {
 	var (
 		accInited bool
 		accRev    uint64
@@ -447,13 +435,10 @@ func (rt *treeRuntime) mountRowAccessories(key string, supportingInk func() s.Co
 
 		group := ui.Row().Style(s.NoShrink(true), s.Gap(0), s.Align(s.Center))
 		if ak.linkTarget != "" || ak.loading || ak.retry || ak.unloaded || ak.partial || ak.readOnly {
-			row := rt.mountedRows[key]
-			row.protected = group
-			rt.mountedRows[key] = row
+			mounted.protected = group
 			ui.OnCleanup(func() {
-				if current := rt.mountedRows[key]; current.protected == group {
-					current.protected = ui.Element{}
-					rt.mountedRows[key] = current
+				if mounted.protected == group {
+					mounted.protected = ui.Element{}
 				}
 			})
 		}
@@ -534,11 +519,7 @@ func (rt *treeRuntime) mountRowAccessories(key string, supportingInk func() s.Co
 							Size:    button.Small,
 						},
 					).Disabled(func() bool { return rt.offscreenOrHidden() }).Style(s.Width(fileTreeSlot), s.Height(fileTreeSlot))
-					rt.bindToolbarButton(retryBtn, nil, func(expected *fileTreeModel) {
-						if rt.boundModel == expected {
-							readAgain()
-						}
-					})
+					rt.bindToolbarButton(retryBtn, nil, readAgain)
 					retryBtn.OnKey(func(k ui.KeyEvent) bool {
 						if k.Mods == 0 && k.Key == ui.KeyEnter && rt.isAvailableNow() {
 							readAgain()

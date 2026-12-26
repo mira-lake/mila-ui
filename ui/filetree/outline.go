@@ -92,7 +92,11 @@ func (rt *treeRuntime) mountOutlineHost() {
 
 func (rt *treeRuntime) mountTreeElement() {
 	tr := ui.TreeBase(
-		rt.rootsSig.Get,
+		func() []string {
+			_ = rt.projectionTick.Get()
+			_ = rt.modelIDSig.Get()
+			return rt.boundModel.Roots
+		},
 		func(key string) string { return key },
 		func(key string) []string {
 			_ = rt.projectionTick.Get()
@@ -254,7 +258,7 @@ func (rt *treeRuntime) mountTreeElement() {
 			}
 			return false
 		case k.Key == ui.KeyF2 && k.Mods == 0:
-			if !readers.PeekBool(rt.o.ReadOnly) && rt.o.OnAction != nil {
+			if rt.canWrite() {
 				key := visibleCursor()
 				if key != "" {
 					st.Edit(m.keys.item(key), FileTreeRename)
@@ -263,7 +267,7 @@ func (rt *treeRuntime) mountTreeElement() {
 			}
 			return false
 		case k.Key == ui.KeyF5 && k.Mods == 0:
-			rt.triggerRefresh(m, st.fileRefreshRef())
+			rt.triggerRefresh()
 			return true
 		case (k.Key == ui.KeyF10 && k.Mods == ui.Shift) || (k.Key == ui.KeyContextMenu && k.Mods == 0):
 			key := visibleCursor()
@@ -370,14 +374,15 @@ func (rt *treeRuntime) hoverPlacementFor(key string, endInset float32) hoverPlac
 		return hoverPlacement{}
 	}
 	hb := rt.outlineHost.LayoutBounds()
-	var rb ui.Rect
-	if cur := rt.mountedRows[key].el; cur.Valid() {
-		rb = cur.LayoutBounds()
+	row := rt.mountedRows[key]
+	if row == nil || !row.el.Valid() {
+		return hoverPlacement{}
 	}
+	rb := row.el.LayoutBounds()
 	if hb.W <= 0 || hb.H <= 0 || rb.W <= 0 || rb.H <= 0 || rb.Y+rb.H <= hb.Y || rb.Y >= hb.Y+hb.H {
 		return hoverPlacement{}
 	}
-	if fixed := rt.mountedRows[key].protected; fixed.Valid() {
+	if fixed := row.protected; fixed.Valid() {
 		b := fixed.LayoutBounds()
 		if b.W > 0 {
 			inset := rb.X + rb.W - b.X
@@ -622,8 +627,8 @@ func (rt *treeRuntime) mountRenameOverlayLayer(host ui.Element) {
 				return
 			}
 			var next ui.Rect
-			if slot := rt.rowLabelSlots[m.editKey()]; slot.Valid() {
-				next = slot.LayoutBounds()
+			if row := rt.mountedRows[m.editKey()]; row != nil && row.label.Valid() {
+				next = row.label.LayoutBounds()
 				hb := host.LayoutBounds()
 				next.X -= hb.X
 				next.Y -= hb.Y
@@ -654,10 +659,8 @@ func (rt *treeRuntime) mountRenameOverlayLayer(host ui.Element) {
 				}
 				hb := host.LayoutBounds()
 				var lb ui.Rect
-				if editKey := m.editKey(); editKey != "" {
-					if slot, ok := rt.rowLabelSlots[editKey]; ok && slot.Valid() {
-						lb = slot.LayoutBounds()
-					}
+				if row := rt.mountedRows[m.editKey()]; row != nil && row.label.Valid() {
+					lb = row.label.LayoutBounds()
 				}
 				if hb.W > 0 && lb.W > 0 && lb.H > 0 {
 					// Convert the committed slot to a logical inset. A direction

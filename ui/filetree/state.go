@@ -1,7 +1,6 @@
 package filetree
 
 import (
-	"slices"
 	"weak"
 
 	s "github.com/egoist/mygo/style"
@@ -80,6 +79,15 @@ type FileTreeActionRequest struct {
 	Name string
 }
 
+func copyItems(items []Item) []Item {
+	if items == nil {
+		return nil
+	}
+	out := make([]Item, len(items))
+	copy(out, items)
+	return out
+}
+
 type fileTreeRow = filetreecore.Row
 
 func fileTreeSource(ref FileRef) FileRef {
@@ -95,7 +103,7 @@ type fileTreeModel struct {
 	instanceID    uint64
 	ref           FileRef
 	rootsInput    []*FileNode
-	structure     []nodeStructure
+	structure     structureSnapshot
 	projectionRev uint64
 	dirty         bool
 	keys          itemKeyTable
@@ -104,6 +112,7 @@ type fileTreeModel struct {
 	query           string
 	compiledQuery   searchmatch.Query
 	compact         bool
+	initialCompact  []string
 	sort            FileTreeSort
 	hideIgnored     bool
 	hideDotFiles    bool
@@ -197,6 +206,9 @@ func (m *fileTreeModel) detachView(rt *treeRuntime) {
 	}
 	m.releaseGesture(rt)
 	rt.clearHover()
+	if rt.editable && m.discardOrphanDraft(rt) {
+		rt.st.bumpRev()
+	}
 
 	if rt.alive {
 		return
@@ -275,18 +287,27 @@ func (m *fileTreeModel) suspend(rt *treeRuntime, keepRename bool) bool {
 	m.releaseGesture(rt)
 	rt.clearHover()
 	rt.clearRevealSweep()
-	for _, other := range m.views {
-		if other != nil && other != rt && other.alive && other.availableMemo.Peek() {
-			return changed
+	if keepRename && len(m.views) == 1 {
+		m.focusEdit = false
+		return changed
+	}
+	return m.discardOrphanDraft(rt) || changed
+}
+
+// A sibling can take over the draft only while it can edit. A newly mounted
+// editor checks its own availability after its first layout.
+func (m *fileTreeModel) discardOrphanDraft(leaving *treeRuntime) bool {
+	if m.Edit == (Item{}) {
+		return false
+	}
+	for _, v := range m.views {
+		if v != leaving && v.alive && v.canWrite() && (v.availableMemo.Peek() || v.cancelFirstLayout != nil) {
+			return false
 		}
 	}
-	if !keepRename && m.Edit != (Item{}) {
-		m.clearEdit()
-		m.errorText = ""
-		changed = true
-	}
-	m.focusEdit = false
-	return changed
+	m.clearEdit()
+	m.errorText = ""
+	return true
 }
 
 // IsDirectory reports whether item refers to a directory in the current
@@ -466,9 +487,9 @@ func (s *State) Request(action FileTreeAction, target Item, items []Item, name s
 			return FileTreeActionRequest{}, false
 		}
 	}
-	q := FileTreeActionRequest{Ref: s.Ref, Request: fileTreeAttempts.Add(1), Action: action, Target: target, Items: slices.Clone(items), Name: name}
+	q := FileTreeActionRequest{Ref: s.Ref, Request: fileTreeAttempts.Add(1), Action: action, Target: target, Items: copyItems(items), Name: name}
 	retained := q
-	retained.Items = slices.Clone(q.Items)
+	retained.Items = copyItems(q.Items)
 	m.pending, m.errorText = &retained, ""
 	s.bumpRev()
 	return q, true
@@ -483,8 +504,13 @@ func (s *State) ResolveAction(q FileTreeActionRequest, detail string) bool {
 	}
 	m := s.model()
 	p := m.pending
-	if p == nil || q.Ref != s.Ref || q.Request != p.Request || q.Action != p.Action || q.Target != p.Target || q.Name != p.Name || !slices.Equal(q.Items, p.Items) {
+	if p == nil || q.Ref != s.Ref || q.Request != p.Request || q.Action != p.Action || q.Target != p.Target || q.Name != p.Name || len(q.Items) != len(p.Items) {
 		return false
+	}
+	for i := range q.Items {
+		if q.Items[i] != p.Items[i] {
+			return false
+		}
 	}
 	m.pending, m.errorText = nil, detail
 	matchesDraft := p.Target == m.Edit && p.Action == m.editAction

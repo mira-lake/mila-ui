@@ -117,7 +117,7 @@ func TestSharedDraftAuthority(t *testing.T) {
 			h.SettleFrames(3)
 			p := h.MustFind("名称").Center()
 			h.ClickAt(p)
-			h.Key(ui.Ctrl, ui.KeyA)
+			h.Key(ui.Cmd, ui.KeyA)
 			h.Type("changed.txt")
 			if mode == "writable" {
 				p.Y += 180
@@ -149,7 +149,7 @@ func TestDraftFocusAndValidation(t *testing.T) {
 	if !h.HasText("Enter a name without path separators.") {
 		t.Error("local error not translated")
 	}
-	h.Key(ui.Ctrl, ui.KeyA)
+	h.Key(ui.Cmd, ui.KeyA)
 	h.Type("ok")
 	h.Frame()
 	if h.HasText("名称不能为空，且不能包含路径分隔符。") || h.HasText("Enter a name without path separators.") {
