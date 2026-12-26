@@ -247,3 +247,20 @@ func TestDecayIntensityCurve(t *testing.T) {
 		t.Fatalf("at t=500ms core=%v, want 0 while rim still glows", core)
 	}
 }
+
+func TestCoreDecayIntensityHugeDurationNoOverflow(t *testing.T) {
+	t0 := time.Date(2026, 12, 6, 0, 0, 0, 0, time.UTC)
+	for _, dur := range []time.Duration{
+		time.Duration(math.MaxInt64 / 5), // dur * 9 overflows int64 to negative
+		time.Duration(math.MaxInt64 / 2), // dur * 9 overflows int64
+		time.Duration(math.MaxInt64),     // dur * 9 overflows int64
+	} {
+		if got := CoreDecayIntensity(t0, t0.Add(time.Second), dur); got <= 0.99 {
+			t.Fatalf("CoreDecayIntensity(dur=%d) = %v, want > 0.99", dur, got)
+		}
+		// At 40% of dur, core (45% of dur) must still be active and positive.
+		if got := CoreDecayIntensity(t0, t0.Add(dur/5*2), dur); got <= 0 {
+			t.Fatalf("CoreDecayIntensity at 40%% of huge dur=%d = %v, want > 0", dur, got)
+		}
+	}
+}

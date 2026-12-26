@@ -380,20 +380,11 @@ func (vc *viewerController) sync(winSize ui.Size, hidden, winActive, inView, own
 	item := vc.state.item
 	vc.state.reconcileLiveImageSize()
 	iw, ih := ui.ImageSize(item.Image)
-	layout := vc.state.core.ResolveStage(imagecore.StageInput{
-		WindowW:          winSize.Width,
-		WindowH:          winSize.Height,
-		ImageW:           iw,
-		ImageH:           ih,
-		ToolbarClearance: toolbarClearance,
-		HasImage:         hasValidImage(item.Image),
-		HasTitle:         item.Title != "",
-		HasCaption:       item.Caption != "",
-		HasMetadata:      item.Metadata != "",
-		Loading:          item.Loading,
-		HasError:         item.Error != "",
-		HideCaption:      vc.opts.HideCaption,
-	})
+	in := item.stageInput(iw, ih)
+	in.WindowW, in.WindowH = winSize.Width, winSize.Height
+	in.ToolbarClearance = toolbarClearance
+	in.HideCaption = vc.opts.HideCaption
+	layout := vc.state.core.ResolveStage(in)
 	panX, panY := vc.state.core.Pan()
 	immediate := vc.state.core.Immediate()
 	vc.state.core.ClearImmediate()

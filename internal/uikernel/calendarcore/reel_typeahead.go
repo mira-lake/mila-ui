@@ -33,6 +33,14 @@ type ReelTypeaheadLabels struct {
 	RelativeDayFormat func(day time.Time) string
 }
 
+// TypeaheadDraft keeps relative searches anchored across preview edits.
+func (c *ReelColumnState) TypeaheadDraft(draft time.Time) time.Time {
+	if c.typeOrigin.IsZero() {
+		c.typeOrigin = draft
+	}
+	return c.typeOrigin
+}
+
 // MatchTypeahead resolves a folded typeahead query to a discrete slot index
 // for column sp.
 func MatchTypeahead(sp ReelColSpec, query string, draft time.Time, p ReelDomain, labels ReelTypeaheadLabels) (int, bool) {
