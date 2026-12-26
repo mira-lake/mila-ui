@@ -77,11 +77,12 @@ func RailHeight(optHeight float32, entryCount int, pitch float32) float32 {
 
 // FitRailHeight keeps partial ticks out of a changing viewport.
 func FitRailHeight(height, available, pitch float32) float32 {
-	limit := min(height, kernelbase.FiniteOrZero32(available))
+	pitch = kernelbase.FiniteOrZero32(pitch)
+	limit := min(kernelbase.FiniteOrZero32(height), kernelbase.FiniteOrZero32(available))
 	if limit <= 0 || pitch <= 0 {
 		return 0
 	}
-	return float32(math.Floor(float64(limit/pitch))) * pitch
+	return min(limit, float32(math.Floor(float64(limit)/float64(pitch))*float64(pitch)))
 }
 
 // ComputeTickMetrics evaluates the resting staircase taper and Gaussian wave
@@ -184,7 +185,11 @@ func TickDrawRect(rectX, rectY, rectW, rectH, baseW, animW, animH, inset float32
 	animH = kernelbase.FiniteOrZero32(animH)
 	inset = kernelbase.FiniteOrZero32(inset)
 
-	maxW := min(float32(28), max(baseW, rectW-inset-1))
+	rectW = max(0, rectW)
+	rectH = max(0, rectH)
+	inset = min(rectW, max(0, inset))
+	animH = min(rectH, max(0, animH))
+	maxW := min(float32(28), rectW-inset, max(0, baseW, rectW-inset-1))
 	drawW := min(maxW, max(float32(4), animW))
 	x = rectX + inset
 	if rtl {
@@ -193,8 +198,9 @@ func TickDrawRect(rectX, rectY, rectW, rectH, baseW, animW, animH, inset float32
 	y = rectY + (rectH-animH)/2
 	if animH <= 1.05 {
 		y = float32(math.Floor(float64(rectY + rectH/2)))
+		y = max(rectY, min(y, rectY+(rectH-animH)))
 	}
-	return x, y, drawW, animH
+	return kernelbase.FiniteOrZero32(x), kernelbase.FiniteOrZero32(y), drawW, animH
 }
 
 // PreviewGeometry computes the rail preview tooltip width, maximum height, and
