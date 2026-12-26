@@ -116,6 +116,10 @@ func (e *tagEdits) commit(draft string, allowNew bool) {
 		}
 	}
 	if allowNew {
+		// Avoid retaining a large pasted buffer for a small tag.
+		if len(draft) >= 4096 && len(value) < len(draft)/4 {
+			value = strings.Clone(value)
+		}
 		next := make([]string, len(cur)+1)
 		copy(next, cur)
 		next[len(cur)] = value

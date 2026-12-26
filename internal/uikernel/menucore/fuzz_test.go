@@ -483,8 +483,14 @@ func FuzzStateAndHoldColorLifecycle(f *testing.F) {
 					}
 					continue
 				}
+				blocked := act.Dispatched(id)
+				samePath := act.ArmedPath().Root == path.Root
 				res := act.Activate(id, path, needsConfirm)
-				if needsConfirm && wasArmed != id {
+				if blocked {
+					if res != ActionIgnored || act.ArmedID() != wasArmed {
+						t.Fatal("repeated action changed confirmation")
+					}
+				} else if needsConfirm && (wasArmed != id || !samePath) {
 					if res != ActionArm || act.ArmedID() != id || act.ArmedPath().Root != path.Root {
 						t.Fatalf("unarmed confirmable item did not arm: res=%v armed=%q", res, act.ArmedID())
 					}

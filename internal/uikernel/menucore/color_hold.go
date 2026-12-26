@@ -49,9 +49,7 @@ func ResolveHoldColors(p *HoldPalette, spec HoldColorSpec, seedFillPressed func(
 			// both the grayscale pressed face and the danger hold fill.
 			fill := p.StatusDangerSurfacePressed
 			edge := p.StatusDangerMark
-			if rgbaContrastRatio(edge, unfilled) < contrastNonText ||
-				rgbaContrastRatio(edge, fill) < contrastNonText ||
-				edgeMatchesLabel(p.ActionDangerText, unfilled, fill, edge) {
+			if !validHoldEdge(p.ActionDangerText, unfilled, fill, edge) {
 				edge = holdEdgeColor(p, unfilled, fill, p.ActionDangerText, whitePole, darkPole, extremePole)
 			}
 			return HoldColors{Fill: fill, Edge: edge}
@@ -64,9 +62,7 @@ func ResolveHoldColors(p *HoldPalette, spec HoldColorSpec, seedFillPressed func(
 			// matching the white label ink.
 			edge = p.ActionInlineHover
 		}
-		if rgbaContrastRatio(edge, unfilled) < contrastNonText ||
-			rgbaContrastRatio(edge, fill) < contrastNonText ||
-			edgeMatchesLabel(p.TextPrimary, unfilled, fill, edge) {
+		if !validHoldEdge(p.TextPrimary, unfilled, fill, edge) {
 			edge = holdEdgeColor(p, unfilled, fill, p.TextPrimary, whitePole, darkPole, extremePole)
 		}
 		return HoldColors{Fill: fill, Edge: edge}
@@ -92,16 +88,13 @@ func ResolveHoldColors(p *HoldPalette, spec HoldColorSpec, seedFillPressed func(
 			// and guarantee >= 3:1 edge visibility over EVERY possible backdrop
 			// in [black..white], upgrading to a dual-tone edge when no single
 			// color clears the entire backdrop luminance interval.
-			unfilledDark := rgbaComposite(bg, rgbaComposite(p.SurfaceOverlay, extremePole))
-			unfilledLight := rgbaComposite(bg, rgbaComposite(p.SurfaceOverlay, whitePole))
-			edge, edgeBack := holdTranslucentEdge(p, unfilledDark, unfilledLight, fg, whitePole, darkPole, extremePole)
+			unfilledDark := rgbaComposite(bg, rgbaComposite(p.SurfaceOverlay, rgbaBlack))
+			unfilledLight := rgbaComposite(bg, rgbaComposite(p.SurfaceOverlay, rgbaWhite))
+			edge, edgeBack := holdTranslucentEdge(p, unfilledDark, unfilledLight, fg, rgbaWhite, darkPole, rgbaBlack)
 			return HoldColors{Fill: colorcore.RGBA8{}, Edge: edge, EdgeBack: edgeBack}
 		}
 		unfilled := rgbaComposite(bg, panelBg)
-		fill := customHoldFill(p, unfilled, fg, whitePole, darkPole, extremePole, bg.A == 255, seedFillPressed)
-		filledBg := rgbaComposite(fill, unfilled)
-		edge := holdEdgeColor(p, unfilled, filledBg, fg, whitePole, darkPole, extremePole)
-		return HoldColors{Fill: fill, Edge: edge}
+		return customHoldColors(p, unfilled, fg, whitePole, darkPole, extremePole, bg.A == 255, seedFillPressed)
 	}
 	if spec.Danger {
 		// Use the same backdrop-safe resolved danger surface as item rendering so
@@ -111,10 +104,7 @@ func ResolveHoldColors(p *HoldPalette, spec HoldColorSpec, seedFillPressed func(
 		fill := p.StatusDangerSurfaceHover
 		filledBg := rgbaComposite(fill, unfilled)
 		edge := p.StatusDangerMark
-		if rgbaContrastRatio(edge, unfilled) < contrastNonText ||
-			rgbaContrastRatio(edge, filledBg) < contrastNonText ||
-			edgeMatchesLabel(p.ActionDangerText, unfilled, filledBg, edge) ||
-			edgeLabelContrast(p.ActionDangerText, unfilled, filledBg, edge) < edgeLabelMinContrast {
+		if !validHoldEdge(p.ActionDangerText, unfilled, filledBg, edge) {
 			edge = holdEdgeColor(p, unfilled, filledBg, p.ActionDangerText, whitePole, darkPole, extremePole)
 		}
 		return HoldColors{Fill: fill, Edge: edge}
@@ -143,7 +133,7 @@ func holdTranslucentEdge(p *HoldPalette, unfilledDark, unfilledLight, fg, whiteP
 		lMin, lMax = lMax, lMin
 	}
 	for _, cand := range holdEdgeCandidates(p, whitePole, darkPole, pureBlack) {
-		if edgeMatchesLabel(fg, unfilledDark, unfilledLight, cand) {
+		if cand.A != 255 || edgeMatchesLabel(fg, unfilledDark, unfilledLight, cand) {
 			continue
 		}
 		lc := colorcore.RelativeLuminance(cand)
@@ -169,11 +159,11 @@ func holdTranslucentEdge(p *HoldPalette, unfilledDark, unfilledLight, fg, whiteP
 	bestLight, bestDark := whitePole, pureBlack
 	bestPairContrast := -1.0
 	for _, lc := range lightCands {
-		if rgbaComposite(fg, lc) == lc || rgbaContrastRatio(fg, lc) < edgeLabelMinContrast {
+		if lc.A != 255 || rgbaComposite(fg, lc) == lc || rgbaContrastRatio(fg, lc) < edgeLabelMinContrast {
 			continue
 		}
 		for _, dc := range darkCands {
-			if rgbaComposite(fg, dc) == dc || rgbaContrastRatio(fg, dc) < edgeLabelMinContrast {
+			if dc.A != 255 || rgbaComposite(fg, dc) == dc || rgbaContrastRatio(fg, dc) < edgeLabelMinContrast {
 				continue
 			}
 			if ratio := rgbaContrastRatio(lc, dc); ratio >= dualEdgeMinContrast && ratio > bestPairContrast {
@@ -181,50 +171,40 @@ func holdTranslucentEdge(p *HoldPalette, unfilledDark, unfilledLight, fg, whiteP
 			}
 		}
 	}
-	if bestPairContrast < 0 {
-		for _, lc := range lightCands {
-			if rgbaComposite(fg, lc) == lc {
-				continue
-			}
-			for _, dc := range darkCands {
-				if rgbaComposite(fg, dc) == dc {
-					continue
-				}
-				if ratio := rgbaContrastRatio(lc, dc); ratio > bestPairContrast {
-					bestLight, bestDark, bestPairContrast = lc, dc, ratio
-				}
-			}
-		}
-	}
+	// If no pair also clears label contrast, retain the black/white
+	// default so at least one stripe is visible on every host.
 	return bestLight, bestDark
 }
 
-// customHoldFill derives a filled-region color for host-supplied highlights
+// customHoldColors derives a filled-region color for host-supplied highlights
 // that stays visibly distinct from the composited unfilled surface, preserves
 // label legibility, and admits a >= 3:1 leading edge distinct from label ink.
 // When no fill shift can satisfy both constraints (e.g., #757575 on #ffffff),
 // it preserves unfilled so label readability never regresses and lets the
 // advancing edge carry progress.
-func customHoldFill(p *HoldPalette, unfilled, fg, whitePole, darkPole, pureBlack colorcore.RGBA8, opaqueHighlight bool, seedFillPressed func(colorcore.RGBA8) colorcore.RGBA8) colorcore.RGBA8 {
+func customHoldColors(p *HoldPalette, unfilled, fg, whitePole, darkPole, pureBlack colorcore.RGBA8, opaqueHighlight bool, seedFillPressed func(colorcore.RGBA8) colorcore.RGBA8) HoldColors {
 	orig := rgbaContrastRatio(fg, unfilled)
 	minText := min(orig, contrastNormalText)
+	var edge colorcore.RGBA8
 	acceptable := func(cand colorcore.RGBA8) bool {
-		if rgbaContrastRatio(fg, cand) < minText || rgbaContrastRatio(cand, unfilled) < 1.15 {
+		filled := rgbaComposite(cand, unfilled)
+		if rgbaContrastRatio(fg, filled) < minText || rgbaContrastRatio(filled, unfilled) < 1.15 {
 			return false
 		}
-		_, ok := strictHoldEdge(p, unfilled, cand, fg, whitePole, darkPole, pureBlack)
+		var ok bool
+		edge, ok = strictHoldEdge(p, unfilled, filled, fg, whitePole, darkPole, pureBlack)
 		return ok
 	}
 	if opaqueHighlight && seedFillPressed != nil {
 		if cand := seedFillPressed(unfilled); acceptable(cand) {
-			return cand
+			return HoldColors{Fill: cand, Edge: edge}
 		}
 	}
 	// Prefer subtle pressed darkening when it keeps label contrast and edge
 	// readability intact (e.g., translucent or light custom highlights).
 	for _, step := range [2]float32{0.18, 0.28} {
 		if cand := rgbaMix(unfilled, darkPole, step); acceptable(cand) {
-			return cand
+			return HoldColors{Fill: cand, Edge: edge}
 		}
 	}
 	// Shift away from fg to improve or preserve label contrast (e.g., mid-gray
@@ -232,7 +212,7 @@ func customHoldFill(p *HoldPalette, unfilled, fg, whitePole, darkPole, pureBlack
 	away := contrastInk(rgbaComposite(fg, unfilled), whitePole, darkPole)
 	for _, step := range [3]float32{0.20, 0.32, 0.50} {
 		if cand := rgbaMix(unfilled, away, step); acceptable(cand) {
-			return cand
+			return HoldColors{Fill: cand, Edge: edge}
 		}
 	}
 	// Try a gentle shift toward the opposite pole (e.g., pure black background
@@ -243,16 +223,17 @@ func customHoldFill(p *HoldPalette, unfilled, fg, whitePole, darkPole, pureBlack
 	}
 	for _, step := range [2]float32{0.18, 0.28} {
 		if cand := rgbaMix(unfilled, other, step); acceptable(cand) {
-			return cand
+			return HoldColors{Fill: cand, Edge: edge}
 		}
 	}
+	fill := unfilled
 	if orig < contrastNonText {
 		// Degenerate host highlight with already-unreadable fg/bg: produce a
 		// visible fill shift away from unfilled so progress remains observable.
 		awayBg := contrastInk(unfilled, whitePole, darkPole)
-		return rgbaMix(unfilled, awayBg, 0.24)
+		fill = rgbaMix(unfilled, awayBg, 0.24)
 	}
-	return unfilled
+	return HoldColors{Fill: fill, Edge: holdEdgeColor(p, unfilled, rgbaComposite(fill, unfilled), fg, whitePole, darkPole, pureBlack)}
 }
 
 func holdEdgeCandidates(p *HoldPalette, whitePole, darkPole, pureBlack colorcore.RGBA8) [14]colorcore.RGBA8 {
@@ -289,14 +270,13 @@ func edgeMatchesLabel(fg, unfilled, filled, cand colorcore.RGBA8) bool {
 		cand == rgbaComposite(fg, filled)
 }
 
+func validHoldEdge(fg, unfilled, filled, cand colorcore.RGBA8) bool {
+	return rgbaContrastRatio(cand, unfilled) >= contrastNonText && rgbaContrastRatio(cand, filled) >= contrastNonText && edgeLabelContrast(fg, unfilled, filled, cand) >= edgeLabelMinContrast
+}
+
 func strictHoldEdge(p *HoldPalette, unfilled, filled, fg, whitePole, darkPole, pureBlack colorcore.RGBA8) (colorcore.RGBA8, bool) {
 	for _, cand := range holdEdgeCandidates(p, whitePole, darkPole, pureBlack) {
-		if edgeMatchesLabel(fg, unfilled, filled, cand) {
-			continue
-		}
-		if rgbaContrastRatio(cand, unfilled) >= contrastNonText &&
-			rgbaContrastRatio(cand, filled) >= contrastNonText &&
-			edgeLabelContrast(fg, unfilled, filled, cand) >= edgeLabelMinContrast {
+		if validHoldEdge(fg, unfilled, filled, cand) {
 			return cand, true
 		}
 	}

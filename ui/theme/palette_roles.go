@@ -130,5 +130,15 @@ func (p *paletteSpec) makeRoles(t *ui.Theme, surf SurfaceTokens, hc bool) palett
 			disabled = quietDisabled
 		}
 	}
+	// Match the notification icon and destructive action outlines to their
+	// semantic marks after each palette has supplied its own hues.
+	if p.Mode == AppearanceDark {
+		for _, tone := range [...]*Tone{&status.Success, &status.Danger} {
+			tone.Border = tone.Mark
+			if hc {
+				tone.Border = tone.Mark.Mix(rgbFFFFFF, .2)
+			}
+		}
+	}
 	return paletteRoles{text: text, border: border, disabled: disabled, status: status, progress: progress, chart: chart}
 }

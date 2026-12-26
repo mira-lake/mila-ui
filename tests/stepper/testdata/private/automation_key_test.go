@@ -15,7 +15,7 @@ func TestStepAutomationKeys(t *testing.T) {
 	seen := make(map[string]bool)
 	for i, key := range snap.keys {
 		got := fmt.Sprint(key)
-		if snap.byKey[key].index != i || !safe.MatchString(got) || seen[got] {
+		if index, ok := snap.byKey[key]; !ok || index != i || !safe.MatchString(got) || seen[got] {
 			t.Errorf("unexpected step key at %d: %q", i, got)
 		}
 		seen[got] = true

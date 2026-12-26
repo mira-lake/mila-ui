@@ -31,21 +31,9 @@ func NewCellPulse(grid ui.Element) *CellPulse {
 	}
 	p.amount, p.fire = microPulse(combinedOff)
 
-	// Track whether the active cell has been laid out inside its clipping
-	// ancestors during this pulse so newly mounted cells survive the pre-layout
-	// frame while scrolled-out or hidden cells stop without registering per-cell
-	// InView observers.
-	seenInView := false
-	ui.Watch(target.Get, func(cell, prev ui.Element) {
+	ui.Watch(target.Get, func(_, prev ui.Element) {
 		if prev.Valid() {
 			prev.Repaint()
-		}
-		seenInView = false
-		if !cell.Valid() {
-			return
-		}
-		if _, inView := cellInViewport(cell); inView {
-			seenInView = true
 		}
 	})
 	// Combine gridOff with amount so blocking before the first spring tick
@@ -57,44 +45,22 @@ func NewCellPulse(grid ui.Element) *CellPulse {
 		return uint64(math.Float32bits(p.amount.Get())) << 1
 	}, func(next, _ uint64) {
 		cell := target.Peek()
-		if next&1 != 0 || math.Float32frombits(uint32(next>>1)) == 0 || !cell.Valid() {
+		// The grid gate covers the window. Sample nested clipping on the
+		// spring tick so switching cells never mounts a probe in a recycled row.
+		if next&1 != 0 || math.Float32frombits(uint32(next>>1)) == 0 || !cell.Valid() || cell.Shown().Empty() {
 			if cell != (ui.Element{}) {
 				target.Set(ui.Element{})
 			}
 			return
 		}
-		laid, inView := cellInViewport(cell)
-		if inView {
-			seenInView = true
-			cell.Repaint()
-		} else if laid || seenInView {
-			target.Set(ui.Element{})
-		} else {
-			cell.Repaint()
-		}
+		cell.Repaint()
 	})
 	return p
 }
 
-func cellInViewport(cell ui.Element) (laid, inView bool) {
-	if !cell.Valid() {
-		return true, false
-	}
-	if cell.Bounds().Empty() {
-		return false, false
-	}
-	return true, !cell.Shown().Empty()
-}
-
 // Play sends the next impulse to cell.
 func (p *CellPulse) Play(cell ui.Element) {
-	if !cell.Valid() || p.gridOff.Peek() {
-		if p.target.Peek() != (ui.Element{}) {
-			p.target.Set(ui.Element{})
-		}
-		return
-	}
-	if laid, inView := cellInViewport(cell); laid && !inView {
+	if !cell.Valid() || p.gridOff.Peek() || (!cell.Bounds().Empty() && cell.Shown().Empty()) {
 		if p.target.Peek() != (ui.Element{}) {
 			p.target.Set(ui.Element{})
 		}

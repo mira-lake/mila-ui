@@ -51,11 +51,12 @@ type Options struct {
 }
 
 type barPrepared struct {
-	segments []Segment
-	table    barStatusTable
-	targets  []s.Color
-	statuses []StatusID
-	keys     []barSegmentKey
+	segments  []Segment
+	table     barStatusTable
+	targets   []s.Color
+	statuses  []StatusID
+	keys      []barSegmentKey
+	ambiguous []bool
 }
 
 // Bar renders an ordered strip of discrete status segments with gap-snapping
@@ -81,8 +82,7 @@ func mountBar(segSource readers.List[Segment], o Options) ui.Element {
 	}
 
 	insp := o.Inspection
-	usesLocalInsp := insp == nil
-	if usesLocalInsp {
+	if insp == nil {
 		insp = &Inspection{}
 	}
 
@@ -99,34 +99,31 @@ func mountBar(segSource readers.List[Segment], o Options) ui.Element {
 		s.MinWidth(0),
 		s.Gap(gap),
 	)
-	tokens, effDisabled, availableMemo, reducedMemo := observeBar(c, root, reducedReader)
+	tokens, effDisabled, availability, reducedMemo := observeBar(c, root, reducedReader)
 	rtlReader := mount.WatchRTL(c, root)
 	ownerID := root.ID()
 	winTip := barWindowTooltipFor(c)
 
-	var statusCache barStatusCache
+	tableMemo := barTableMemo(c, tokens, readStatuses)
 	preparedMemo := ui.NewMemoFunc(func() *barPrepared {
-		tok := *tokens.Get()
-		table := statusCache.get(c, tok, readStatuses())
-		if usesLocalInsp {
-			insp.reconcile(table.index)
-		}
+		table := *tableMemo.Get()
 		segs := readSegments()
 		n := len(segs)
 		targets := make([]s.Color, n)
 		statuses := make([]StatusID, n)
-		keys := fillSegmentKeys(make([]barSegmentKey, 0, n), segs)
+		keys, ambiguous := segmentKeys(segs)
 		for i, seg := range segs {
 			resolved := table.lookup(seg.Status)
 			targets[i] = resolved.tone.Mark
 			statuses[i] = resolved.status.ID
 		}
 		return &barPrepared{
-			segments: segs,
-			table:    table,
-			targets:  targets,
-			statuses: statuses,
-			keys:     keys,
+			segments:  segs,
+			table:     table,
+			targets:   targets,
+			statuses:  statuses,
+			keys:      keys,
+			ambiguous: ambiguous,
 		}
 	}, nil)
 
@@ -135,7 +132,7 @@ func mountBar(segSource readers.List[Segment], o Options) ui.Element {
 		colors     barColorMotion
 		filter     barFilterMotion
 		plotCanvas ui.Element
-		plotDis    ui.Element
+		plotInView = ui.NewSignal(false).OwnedWrite()
 		alive      = true
 
 		// Pointer state on plot.
@@ -146,9 +143,9 @@ func mountBar(segSource readers.List[Segment], o Options) ui.Element {
 		hasWinPtr      bool
 
 		// Geometry state synced from Draw (via c.Post) & plot.Size().
-		plotRectSig   = ui.NewSignal(ui.Rect{}).OwnedWrite()
-		scaleSig      = ui.NewSignal[float32](1).OwnedWrite()
-		panelWidthSig = ui.NewSignal[float32](0).OwnedWrite()
+		plotRectSig = ui.NewSignal(ui.Rect{}).OwnedWrite()
+		scaleSig    = ui.NewSignal[float32](1).OwnedWrite()
+
 		anchorLeftSig = ui.NewSignal[float32](0).OwnedWrite()
 	)
 
@@ -165,14 +162,14 @@ func mountBar(segSource readers.List[Segment], o Options) ui.Element {
 	// Active resolved indices (for canvas Draw & accessibility).
 	activeIdxSig := ui.NewSignal(-1).OwnedWrite()
 	focusIdxSig := ui.NewSignal(-1).OwnedWrite()
-	activeTooltipIdxSig := ui.NewSignal(-1).OwnedWrite()
+	dismissedHover := ui.NewSignal(-1).OwnedWrite()
 
 	tooltip := newBarTooltipController(c)
 
 	ui.OnCleanup(func() {
 		alive = false
 		plotCanvas = ui.Element{}
-		plotDis = ui.Element{}
+
 		insp.releaseOwner(ownerID)
 		winTip.clearPreferIf(ownerID)
 	})
@@ -202,29 +199,32 @@ func mountBar(segSource readers.List[Segment], o Options) ui.Element {
 		return &snapshot
 	}, nil)
 
-	// Reconcile color/filter motion whenever segments, theme, filter, or reduced state changes.
 	ui.Effect(func() {
 		prep := preparedMemo.Get()
-		red := reducedMemo.Get()
-		filterID := insp.ActiveStatus()
-		now := c.Now()
-		if len(prep.segments) == 0 {
-			colors.adopt(nil, nil, now, true)
-			filter.set("", now, true)
-		} else {
-			colors.adopt(prep.segments, prep.targets, now, red)
-			filter.set(filterID, now, red)
+		colors.adopt(prep.keys, prep.targets, c.Now(), reducedMemo.Get())
+		if plotCanvas.Valid() {
+			plotCanvas.Repaint()
 		}
+	})
+	ui.Effect(func() {
+		id := insp.ActiveStatus()
+		empty := isEmptyMemo.Get()
+		if empty {
+			id = ""
+		}
+		filter.set(id, c.Now(), reducedMemo.Get() || empty)
 		if plotCanvas.Valid() {
 			plotCanvas.Repaint()
 		}
 	})
 
+	plotAvailable := ui.NewMemo(func() bool { return barAvailable(availability.Get()) && plotInView.Get() })
+
 	// Central reactive interaction & tooltip reconciliation.
 	reconcileInteraction := func() {
 		prep := preparedMemo.Get()
 		n := len(prep.segments)
-		avail := availableMemo.Get()
+		avail := plotAvailable.Get()
 		red := reducedMemo.Get()
 		geom := geomMemo.Get()
 		ptrOver := pointerOverSig.Get()
@@ -238,9 +238,9 @@ func mountBar(segSource readers.List[Segment], o Options) ui.Element {
 		focVis := focBits&2 != 0
 		prefer := winTip.prefer()
 		_ = tooltip.graceActiveSig.Get()
-		_ = tooltip.dismissRevSig.Get()
+		dismissed := dismissedHover.Get()
 		rtl := rtlReader.Get()
-		panelW := panelWidthSig.Get()
+
 		rect := plotRectSig.Get()
 
 		if n == 0 {
@@ -261,7 +261,7 @@ func mountBar(segSource readers.List[Segment], o Options) ui.Element {
 			insp.setBarFocus(ownerID, "")
 			activeIdxSig.Set(-1)
 			focusIdxSig.Set(-1)
-			activeTooltipIdxSig.Set(-1)
+
 			return
 		}
 
@@ -277,6 +277,14 @@ func mountBar(segSource readers.List[Segment], o Options) ui.Element {
 		hoverIdx := -1
 		if avail && ptrOver {
 			hoverIdx = geom.At(ptrPos.X, ptrPos.Y)
+		}
+
+		if dismissed >= 0 {
+			if dismissed == hoverIdx {
+				hoverIdx = -1
+			} else if avail {
+				dismissedHover.Set(-1)
+			}
 		}
 
 		focusIdx := -1
@@ -321,12 +329,12 @@ func mountBar(segSource readers.List[Segment], o Options) ui.Element {
 				kbMode = false
 				keyboardModeSig.Set(false)
 			}
-			if kbDism {
+			if !focNow && kbDism {
 				kbDism = false
 				keyboardDismissedSig.Set(false)
 			}
 		}
-		wasFocused = focusedActive
+		wasFocused = focNow && (wasFocused || focusedActive)
 		wasFocusVisible = focusVisActive
 
 		if avail && hoverIdx >= 0 && prefer == 0 {
@@ -343,7 +351,7 @@ func mountBar(segSource readers.List[Segment], o Options) ui.Element {
 			tooltip.resetImmediate()
 		}
 
-		if avail && hoverIdx >= 0 && hoverIdx < len(prep.statuses) {
+		if avail && !(kbMode && focusIdx >= 0) && hoverIdx >= 0 && hoverIdx < len(prep.statuses) {
 			insp.setBarHover(ownerID, prep.statuses[hoverIdx])
 		} else {
 			insp.setBarHover(ownerID, "")
@@ -355,7 +363,7 @@ func mountBar(segSource readers.List[Segment], o Options) ui.Element {
 		}
 
 		activeTooltipIdx := tooltip.resolve(
-			prep.segments, prep.keys, prep.table,
+			prep,
 			tipHoverIdx, tipFocusIdx, kbMode, avail, red,
 			func() {
 				// When hover leave-grace expires, release preferred owner so
@@ -365,25 +373,7 @@ func mountBar(segSource readers.List[Segment], o Options) ui.Element {
 		)
 
 		if activeTooltipIdx >= 0 {
-			maxPanelW := float32(260)
-			if rect.W > 0 {
-				maxPanelW = min(maxPanelW, rect.W)
-			}
-			w := panelW
-			if w <= 0 {
-				w = maxPanelW
-			}
-			w = min(w, maxPanelW)
-			anchorX := geom.AnchorX(rect.W, activeTooltipIdx, n, rtl)
-			var clamped float32
-			if rect.W <= w {
-				clamped = rect.W / 2
-			} else {
-				clamped = max(w/2, min(rect.W-w/2, anchorX))
-			}
-			if anchorLeftSig.Peek() != clamped {
-				anchorLeftSig.Set(clamped)
-			}
+			anchorLeftSig.Set(geom.AnchorX(rect.W, activeTooltipIdx, n, rtl))
 		}
 
 		if (!avail || (hoverIdx < 0 && focusIdx < 0 && activeTooltipIdx < 0 && !tooltip.showingSig.Peek())) && prefer == ownerID {
@@ -401,7 +391,7 @@ func mountBar(segSource readers.List[Segment], o Options) ui.Element {
 		changedPaint := activeIdxSig.Peek() != activeIdx || focusIdxSig.Peek() != focusIdx
 		activeIdxSig.Set(activeIdx)
 		focusIdxSig.Set(focusIdx)
-		activeTooltipIdxSig.Set(activeTooltipIdx)
+
 		if changedPaint && plotCanvas.Valid() {
 			plotCanvas.Repaint()
 		}
@@ -414,7 +404,7 @@ func mountBar(segSource readers.List[Segment], o Options) ui.Element {
 		ui.DynamicOn(isEmptyMemo.Get, func(empty bool) {
 			if empty {
 				plotCanvas = ui.Element{}
-				plotDis = ui.Element{}
+
 				root.Role(ui.RoleGroup)
 				ui.Row().Style(
 					s.Width(s.Fill),
@@ -459,9 +449,33 @@ func mountBar(segSource readers.List[Segment], o Options) ui.Element {
 				}).
 				Description(i18n.Live(c, "statusBarInspectHint"))
 
-			plotDis = paintutil.DisabledProbe(plot)
-			plotAvailableNow := func() bool {
-				return alive && availableMemo.Peek() && !paintutil.DisabledNow(plot, plotDis)
+			gate := overlay.TrackAvailability(plot, effDisabled, nil)
+			ui.Watch(func() bool { return gate.Get().InView }, func(in, _ bool) { plotInView.Set(in) })
+			ui.OnCleanup(func() {
+				plotInView.Set(false)
+				pointerOverSig.Set(false)
+				lastLocalPtr, lastWinPtr, hasWinPtr = ui.Point{}, ui.Point{}, false
+				plotFocusBitsSig.Set(0)
+				dismissedHover.Set(-1)
+				plotRectSig.Set(ui.Rect{})
+			})
+			plotAvailableNow := func() bool { return alive && barAvailable(gate.Peek()) }
+			dismissInspection := func() bool {
+				if !tooltip.showingSig.Peek() && !(plot.Focused() && keyboardModeSig.Peek() && !keyboardDismissedSig.Peek()) {
+					return false
+				}
+				if pointerOverSig.Peek() {
+					dismissedHover.Set(geomMemo.Peek().At(lastLocalPtr.X, lastLocalPtr.Y))
+				}
+				keyboardDismissedSig.Set(true)
+				keyboardModeSig.Set(false)
+				activeIdxSig.Set(-1)
+				focusIdxSig.Set(-1)
+				tooltip.resetImmediate()
+				if plotCanvas.Valid() {
+					plotCanvas.Repaint()
+				}
+				return true
 			}
 
 			// Configure native focus ring and tab-stop reactively.
@@ -520,11 +534,7 @@ func mountBar(segSource readers.List[Segment], o Options) ui.Element {
 				return nextIdx
 			}
 
-			plot.OnPointerMove(func(x, y float32) {
-				if !plotAvailableNow() {
-					return
-				}
-				wx, wy := plot.LocalToWindow(x, y)
+			movePointer := func(x, y, wx, wy float32) {
 				moved := !hasWinPtr || overlay.PointerMoved(wx, wy, lastWinPtr.X, lastWinPtr.Y, 1e-3)
 				lastWinPtr = ui.Point{X: wx, Y: wy}
 				hasWinPtr = true
@@ -536,6 +546,12 @@ func mountBar(segSource readers.List[Segment], o Options) ui.Element {
 				if nextIdx >= 0 {
 					winTip.setPrefer(ownerID)
 				}
+			}
+			plot.OnPointerMove(func(x, y float32) {
+				if plotAvailableNow() {
+					wx, wy := plot.LocalToWindow(x, y)
+					movePointer(x, y, wx, wy)
+				}
 			})
 
 			plot.OnPointer(func(ev ui.PointerEvent) {
@@ -544,18 +560,7 @@ func mountBar(segSource readers.List[Segment], o Options) ui.Element {
 				}
 				switch ev.Kind {
 				case ui.PointerMove:
-					wx, wy := ev.Window.X, ev.Window.Y
-					moved := !hasWinPtr || overlay.PointerMoved(wx, wy, lastWinPtr.X, lastWinPtr.Y, 1e-3)
-					lastWinPtr = ui.Point{X: wx, Y: wy}
-					hasWinPtr = true
-					nextIdx := updatePointerPos(ev.X, ev.Y)
-					pointerOverSig.Set(true)
-					if moved {
-						keyboardModeSig.Set(false)
-					}
-					if nextIdx >= 0 {
-						winTip.setPrefer(ownerID)
-					}
+					movePointer(ev.X, ev.Y, ev.Window.X, ev.Window.Y)
 				case ui.PointerPress:
 					// Clicking a read-only strip never activates the keyboard focus
 					// ring or locks a tooltip; remember the clicked segment only so
@@ -571,15 +576,19 @@ func mountBar(segSource readers.List[Segment], o Options) ui.Element {
 				}
 			})
 
+			startKeyboard := func() {
+				dismissedHover.Set(-1)
+				keyboardModeSig.Set(true)
+				keyboardDismissedSig.Set(false)
+				winTip.setPrefer(ownerID)
+			}
 			stepMove := func(delta int) bool {
 				prep := preparedMemo.Peek()
 				n := len(prep.segments)
 				if !plotAvailableNow() || n == 0 {
 					return false
 				}
-				keyboardModeSig.Set(true)
-				keyboardDismissedSig.Set(false)
-				winTip.setPrefer(ownerID)
+				startKeyboard()
 				cur := keyboardIndexSig.Peek()
 				if cur < 0 {
 					if delta < 0 {
@@ -611,22 +620,16 @@ func mountBar(segSource readers.List[Segment], o Options) ui.Element {
 					return stepMove(leftDelta)
 				case ui.KeyRight:
 					return stepMove(rightDelta)
-				case ui.KeyHome:
-					keyboardModeSig.Set(true)
-					keyboardDismissedSig.Set(false)
-					keyboardIndexSig.Set(0)
-					winTip.setPrefer(ownerID)
-					return true
-				case ui.KeyEnd:
-					keyboardModeSig.Set(true)
-					keyboardDismissedSig.Set(false)
-					keyboardIndexSig.Set(n - 1)
-					winTip.setPrefer(ownerID)
+				case ui.KeyHome, ui.KeyEnd:
+					startKeyboard()
+					if ev.Key == ui.KeyHome {
+						keyboardIndexSig.Set(0)
+					} else {
+						keyboardIndexSig.Set(n - 1)
+					}
 					return true
 				case ui.KeyEscape:
-					if focusIdxSig.Peek() >= 0 || activeTooltipIdxSig.Peek() >= 0 {
-						keyboardDismissedSig.Set(true)
-						tooltip.resetImmediate()
+					if dismissInspection() {
 						return true
 					}
 					if insp.dismissiblePeek() {
@@ -656,26 +659,9 @@ func mountBar(segSource readers.List[Segment], o Options) ui.Element {
 				func() []statuscore.Rect {
 					return winTip.legendRects(insp)
 				},
-				func(w float32) {
-					if panelWidthSig.Peek() != w {
-						panelWidthSig.Set(w)
-					}
-				},
 				func() {
-					if !plotAvailableNow() {
-						return
-					}
-					idx := activeTooltipIdxSig.Peek()
-					prep := preparedMemo.Peek()
-					if plotFocusBitsSig.Peek()&1 != 0 && focusIdxSig.Peek() >= 0 {
-						keyboardDismissedSig.Set(true)
-						tooltip.resetImmediate()
-						return
-					}
-					if idx >= 0 && idx < len(prep.keys) {
-						tooltip.dismissCurrent(prep.keys[idx])
-					} else {
-						tooltip.resetImmediate()
+					if plotAvailableNow() {
+						dismissInspection()
 					}
 				},
 			)
@@ -705,7 +691,7 @@ func mountBar(segSource readers.List[Segment], o Options) ui.Element {
 					rectPostQueued = true
 					c.Post(func() {
 						rectPostQueued = false
-						if !alive {
+						if !alive || !plot.Valid() {
 							return
 						}
 						if pendingScale > 0 && scaleSig.Peek() != pendingScale {
@@ -821,9 +807,6 @@ func mountBar(segSource readers.List[Segment], o Options) ui.Element {
 
 		// Optional built-in coordinated legend sharing this bar's status table.
 		if o.ShowLegend {
-			tableMemo := ui.NewMemoFunc(func() *barStatusTable {
-				return &preparedMemo.Get().table
-			}, nil)
 			var countsFn func() map[StatusID]int
 			if o.ShowCounts {
 				countsFn = func() map[StatusID]int {
@@ -838,12 +821,12 @@ func mountBar(segSource readers.List[Segment], o Options) ui.Element {
 					return counts
 				}
 			}
-			mountBarLegendWithTable(c, tableMemo, LegendOptions{
+			mountBarLegendWithTable(c, LegendOptions{
 				Counts:     countsFn,
 				Style:      o.Style,
 				ShowCounts: o.ShowCounts,
 				Inspection: insp,
-			}).Key("legend")
+			}, func(ui.Reader[*theme.Tokens]) ui.Reader[*barStatusTable] { return tableMemo }).Key("legend")
 		}
 	})
 
@@ -852,23 +835,14 @@ func mountBar(segSource readers.List[Segment], o Options) ui.Element {
 
 // observeBar binds shared theme, inherited disabled, visibility, and motion
 // readers for [Bar] and [Legend].
-func observeBar(c *ui.Context, root ui.Element, reducedReader ui.Reader[bool]) (ui.Reader[*theme.Tokens], ui.Reader[bool], ui.Reader[bool], ui.Reader[bool]) {
+func observeBar(_ *ui.Context, root ui.Element, reducedReader ui.Reader[bool]) (ui.Reader[*theme.Tokens], ui.Reader[bool], *overlay.AvailabilityGate, ui.Reader[bool]) {
 	tokens := paintutil.ObserveTheme(root)
 	effDisabled := paintutil.EffectiveDisabled(root)
-	inView := root.InView(ui.InViewOptions{})
+	gate := overlay.TrackAvailability(root, effDisabled, nil)
+	reducedMemo := ui.NewMemo(func() bool { return !barAvailable(gate.Get()) || reducedReader.Get() })
+	return tokens, effDisabled, gate, reducedMemo
+}
 
-	availableMemo := ui.NewMemo(func() bool {
-		dis := effDisabled.Get()
-		wh := c.WindowHidden().Get()
-		wa := c.WindowActive().Get()
-		iv := inView.Get()
-		return !dis && !wh && wa && iv
-	})
-	reducedMemo := ui.NewMemo(func() bool {
-		red := reducedReader.Get()
-		avail := availableMemo.Get()
-		return red || !avail
-	})
-
-	return tokens, effDisabled, availableMemo, reducedMemo
+func barAvailable(a overlay.Availability) bool {
+	return a.InView && !a.Hidden && !a.Inactive && !a.Disabled
 }

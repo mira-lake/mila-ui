@@ -341,6 +341,10 @@ func TestInPlaceTransitionInterruptionReductionAndRest(t *testing.T) {
 		return s.RGBA(p.R, p.G, p.B, float32(p.A)/255)
 	}
 	initialA, initialB := edge(first), edge(second)
+	// The availability probe publishes its first paint after the frame.
+	if h.FrameRequested() && !h.Animating() {
+		h.Frame()
+	}
 	if h.FrameRequested() {
 		t.Fatal("initial values animate on mount")
 	}

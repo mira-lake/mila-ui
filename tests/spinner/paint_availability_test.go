@@ -132,10 +132,7 @@ func TestSpinnerInstantDisableCancelsTimersWithoutDrain(t *testing.T) {
 				}
 			})
 		}, testkit.WithSize(80, 80))
-		if h.Timers() != 0 || h.Animating() || h.FrameRequested() {
-			t.Fatalf("mounted-disabled reduced=%t left pending scheduling: timers=%d animating=%t requested=%t",
-				reduced, h.Timers(), h.Animating(), h.FrameRequested())
-		}
+		assertSpinnerStopped(t, h)
 	}
 
 	// Active reduced-motion spinner cancels its discrete-step timer immediately
@@ -160,10 +157,7 @@ func TestSpinnerInstantDisableCancelsTimersWithoutDrain(t *testing.T) {
 		}
 		disabled.Set(true)
 		h.Frame()
-		if h.Timers() != 0 || h.Animating() || h.FrameRequested() {
-			t.Fatalf("ancestor=%t: disabling left pending timers without drain: timers=%d animating=%t requested=%t",
-				ancestor, h.Timers(), h.Animating(), h.FrameRequested())
-		}
+		assertSpinnerStopped(t, h)
 	}
 }
 
@@ -178,6 +172,11 @@ func TestSpinnerPaceChangesReplacePendingWakeup(t *testing.T) {
 	}, testkit.WithSize(80, 80))
 	checkTimer := func(want time.Duration) {
 		t.Helper()
+		if h.FrameRequested() {
+			start := h.Now()
+			h.Frame()
+			want -= h.Now().Sub(start)
+		}
 		if got, ok := h.NextTimer(); !ok || got != want || h.Timers() != 1 || h.FrameRequested() || h.Animating() {
 			t.Fatalf("got %d timers, next in %v, requested=%t, animating=%t, want one in %v",
 				h.Timers(), got, h.FrameRequested(), h.Animating(), want)
@@ -200,4 +199,45 @@ func TestSpinnerPaceChangesReplacePendingWakeup(t *testing.T) {
 	mounted.Set(true)
 	h.Frame()
 	checkTimer(time.Second / 2)
+}
+
+func TestTransparentArcStopsAndResumes(t *testing.T) {
+	for _, hide := range []bool{false, true} {
+		ink := ui.NewSignal(s.RGB(100, 100, 100))
+		h := testkit.New(t, func() {
+			motion.Adopt(motion.Policy{MaxFPS: 5})
+			spinner.Spinner(spinner.Options{Color: ink.Get, HideTrack: hide})
+		})
+		ink.Set(s.Transparent)
+		h.Frame()
+		assertSpinnerStopped(t, h)
+		ink.Set(s.RGB(100, 100, 100))
+		h.Frame()
+		if h.Timers() != 1 {
+			t.Fatal("opaque arc did not restart")
+		}
+	}
+}
+
+func TestSlowOrbitAdvancesAtTimerDeadlines(t *testing.T) {
+	for _, policy := range []motion.Policy{{MaxFPS: 5.0 / 6}, {MaxFPS: 1.0 / 6, ReduceMotion: true}} {
+		h := testkit.New(t, func() {
+			motion.Adopt(policy)
+			spinner.Spinner(spinner.Options{})
+		}, testkit.WithSize(48, 48))
+		last := h.Now()
+		seen := map[string]bool{}
+		for range 6 {
+			d, ok := h.NextTimer()
+			if !ok || h.Now().Add(d).Sub(last) < motion.BoundedFrameDelay(policy.MaxFPS, 0) {
+				t.Fatalf("policy %+v: next timer %v, present %t", policy, d, ok)
+			}
+			last = h.Now().Add(d)
+			h.Advance(d)
+			seen[string(h.Image().Pix)] = true
+		}
+		if len(seen) < 6 {
+			t.Errorf("policy %+v: only %d distinct positions", policy, len(seen))
+		}
+	}
 }
