@@ -56,7 +56,7 @@ func renderMotion(icon ui.Element, m bellMetrics, readCount func() int, variant 
 	var bell bellcore.BellMotion
 	var pulse bellcore.BadgeMotion
 	var body, clapper float32
-	var accelerated, pending bool
+	var accelerated, pending, prevOpen bool
 	var sampled time.Time
 	var loop *ui.FrameLoop
 	stop := func() {
@@ -75,7 +75,7 @@ func renderMotion(icon ui.Element, m bellMetrics, readCount func() int, variant 
 	icon.Draw(func(p *ui.Painter, r ui.Rect) {
 		accelerated = p.Accelerated()
 		t := paintutil.PaintTokens(tokens.Peek(), p.Theme())
-		ink := bellIconInk(t, variant, p.Disabled(), ui.Untrack(active), center)
+		ink := bellIconInk(t, variant, p.Disabled(), prevOpen, center)
 		angle, lag := body, clapper
 		if p.Disabled() {
 			angle, lag = bell.SettledTilt(), 0
@@ -103,10 +103,11 @@ func renderMotion(icon ui.Element, m bellMetrics, readCount func() int, variant 
 			scale, opacity, done := pulse.Sample(now, badgeMotionConfig)
 			if done {
 				pulse.Reset()
-				if ui.Untrack(count) == 0 {
+				current := ui.Untrack(count)
+				if current == 0 {
 					instant.Set(true)
 				}
-				displayed.Set(ui.Untrack(count))
+				displayed.Set(current)
 				scale, opacity = 1, 1
 			}
 			scaleSig.Set(scale)
@@ -133,7 +134,6 @@ func renderMotion(icon ui.Element, m bellMetrics, readCount func() int, variant 
 	var (
 		initialized bool
 		prevCount   int
-		prevOpen    bool
 		prevStill   bool
 		prevStamp   uint64
 		rev         uint64

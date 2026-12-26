@@ -76,13 +76,15 @@ type State struct {
 
 type snapshot struct {
 	rows         map[string]entry
+	structure    uint64
 	order        []*rowState
 	unread, read []string
 }
 
 type entry struct {
-	item Item
-	row  *rowState
+	item         *Item
+	readRevision uint64
+	row          *rowState
 }
 
 type rowState struct {
@@ -91,19 +93,9 @@ type rowState struct {
 	expanded *ui.Signal[bool]
 }
 
-type rowKey struct{ row *rowState }
-
 // Keep the automation token stable for the row's lifetime, even when
 // different centers use the same host ID.
 var rowKeySeed = maphash.MakeSeed()
-
-// String returns the compact key shown in the automation tree.
-func (k rowKey) String() string {
-	if k.row != nil && k.row.key != "" {
-		return k.row.key
-	}
-	return fmt.Sprintf("notification-%016x", maphash.Comparable(rowKeySeed, k.row))
-}
 
 // NewState initializes the signals for use before mount.
 func NewState() *State {
@@ -156,20 +148,41 @@ func (st *State) SetItems(items []Item) error {
 	}
 	st.init()
 	prev := st.snapshot.Peek()
-	next := &snapshot{rows: make(map[string]entry, len(items)), order: make([]*rowState, 0, len(items))}
-	for _, it := range items {
+	if prev.matches(items) {
+		return nil
+	}
+	sameStructure := len(prev.order) == len(items)
+	next := &snapshot{structure: prev.structure, rows: make(map[string]entry, len(items)), order: make([]*rowState, 0, len(items))}
+	for i, it := range items {
 		if it.ID == "" {
 			return fmt.Errorf("notificationcenter: empty ID")
 		}
 		if next.rows[it.ID].row != nil {
 			return fmt.Errorf("notificationcenter: duplicate ID %q", it.ID)
 		}
-		row := prev.rows[it.ID].row
+		e := prev.rows[it.ID]
+		row := e.row
+		if sameStructure && row != prev.order[i] {
+			sameStructure = false
+		}
 		if row == nil {
 			row = &rowState{id: it.ID, expanded: ui.NewSignal(false)}
 			row.key = fmt.Sprintf("notification-%016x", maphash.Comparable(rowKeySeed, row))
+			e.row = row
+		} else {
+			if e.item.Read != it.Read {
+				e.readRevision++
+			}
+			// Action withdrawal may need to move focus before the row updates.
+			if e.item.Read != it.Read || e.item.Group != it.Group || (e.item.Action == "") != (it.Action == "") {
+				sameStructure = false
+			}
 		}
-		next.rows[it.ID] = entry{it, row}
+		if e.item == nil || *e.item != it {
+			value := it
+			e.item = &value
+		}
+		next.rows[it.ID] = e
 		next.order = append(next.order, row)
 		if it.Read {
 			next.read = append(next.read, it.ID)
@@ -177,8 +190,23 @@ func (st *State) SetItems(items []Item) error {
 			next.unread = append(next.unread, it.ID)
 		}
 	}
+	if !sameStructure {
+		next.structure++
+	}
 	st.snapshot.Set(next)
 	return nil
+}
+
+func (s *snapshot) matches(items []Item) bool {
+	if len(s.order) != len(items) {
+		return false
+	}
+	for i, it := range items {
+		if s.order[i].id != it.ID || *s.rows[it.ID].item != it {
+			return false
+		}
+	}
+	return true
 }
 
 // UnreadCount reports the accepted unread total independently of panel visibility.
@@ -192,5 +220,8 @@ func (st *State) UnreadCount() int {
 
 func (st *State) visible(r *rowState) (Item, bool) {
 	e := st.snapshot.Peek().rows[r.id]
-	return e.item, e.row == r && !(st.UnreadOnly.Peek() && e.item.Read)
+	if e.row != r {
+		return Item{}, false
+	}
+	return *e.item, !(st.UnreadOnly.Peek() && e.item.Read)
 }
