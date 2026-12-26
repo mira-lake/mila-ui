@@ -93,6 +93,8 @@ type Section struct {
 	// Shortcuts renders aligned label + keycap rows inside this section.
 	Shortcuts []ShortcutItem
 	// Body optionally builds custom MyGo elements inside this section.
+	// Body stays mounted across dynamic Title and Markdown updates, so dynamic
+	// content inside Body should use reactive bindings.
 	// In read-only [TriggerHover] mode, custom Body slots must contain only
 	// static visuals (such as status legends or descriptions); interactive
 	// controls belong in [TriggerClick] mode.

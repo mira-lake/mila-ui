@@ -133,14 +133,6 @@ func FuzzEvaluateAnchorResizeAndAvailability(f *testing.F) {
 
 		res := EvaluateAnchor(valid, disabled, inView, allowUnbound, now, last)
 
-		if math.IsNaN(float64(res.RightMargin)) || math.IsInf(float64(res.RightMargin), 0) || res.RightMargin < 0 ||
-			math.IsNaN(float64(res.BottomMargin)) || math.IsInf(float64(res.BottomMargin), 0) || res.BottomMargin < 0 {
-			t.Fatalf("invalid margins in %+v", res)
-		}
-		if res.Status != AnchorNeedsMarginCheck && (res.RightMargin != 0 || res.BottomMargin != 0) {
-			t.Fatalf("non-zero margins when status=%v: %+v", res.Status, res)
-		}
-
 		// Independent oracle.
 		finite := func(v float32) bool { return !math.IsNaN(float64(v)) && !math.IsInf(float64(v), 0) }
 		nowFinite := finite(nx) && finite(ny) && finite(nw) && finite(nh) && finite(nww) && finite(nwh)

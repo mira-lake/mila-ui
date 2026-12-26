@@ -291,12 +291,25 @@ func TestPendingQueueBoundsAndCoalescing(t *testing.T) {
 		s2.ZoomIn()
 	}
 	s2.ActualSize()
-	if s2.pendingLen != 1 || s2.pending[0] != actionSetActual {
-		t.Fatalf("saturated ActualSize did not compact queue: len=%d first=%v", s2.pendingLen, s2.pending[0])
+	if !s2.pendingActual || s2.pendingLen != 0 {
+		t.Fatalf("saturated ActualSize did not compact queue: actual=%v len=%d", s2.pendingActual, s2.pendingLen)
 	}
 	layout = s2.ResolveStage(StageInput{WindowW: 800, WindowH: 600, ImageW: 1600, ImageH: 1000, HasImage: true})
-	if layout.Scale != 1 || s2.pendingLen != 0 {
-		t.Fatalf("after ResolveStage: scale=%v pendingLen=%d", layout.Scale, s2.pendingLen)
+	if layout.Scale != 1 || s2.pendingActual || s2.pendingLen != 0 {
+		t.Fatalf("after ResolveStage: scale=%v actual=%v pendingLen=%d", layout.Scale, s2.pendingActual, s2.pendingLen)
+	}
+
+	// Relative steps after ActualSize (including overflowing pairs) retain the initial 1:1 anchor.
+	var s3 State
+	s3.Open(Origin{Item: "actual-plus-pairs"})
+	s3.ActualSize()
+	for range maxPendingActions {
+		s3.ZoomIn()
+		s3.ZoomOut()
+	}
+	layout = s3.ResolveStage(StageInput{WindowW: 800, WindowH: 600, ImageW: 1600, ImageH: 1000, HasImage: true})
+	if !almostEqual32(layout.Scale, 1, 1e-4) {
+		t.Fatalf("ActualSize + %d zoom pairs yielded scale=%v, want 1", maxPendingActions, layout.Scale)
 	}
 }
 
@@ -365,6 +378,9 @@ func TestCaptionClearanceFlightAndThumbnailMetrics(t *testing.T) {
 	}
 	if bad := layout.FlightMotion(layout.FitW, layout.FitH, 0, 0, Rect{X: 3e38, Y: 0, W: 3e38, H: 100}); bad.HasTrigger {
 		t.Fatalf("overflow trigger produced non-finite flight: %+v", bad)
+	}
+	if bad := layout.FlightMotion(layout.FitW, layout.FitH, 0, 0, Rect{X: -400, Y: 100, W: 100, H: 60}); bad.HasTrigger {
+		t.Fatalf("offscreen trigger produced flight: %+v", bad)
 	}
 
 	// ThumbnailMetrics with valid and non-finite dimensions.

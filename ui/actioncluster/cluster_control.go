@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/clustercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -219,6 +220,9 @@ func (ctrl *clusterControl) navigate(key ui.Key, fromTrigger bool) bool {
 		}
 		if key == ui.KeyLeft || key == ui.KeyUp {
 			delta = -1
+		}
+		if ctrl.st.layout.Kind == clustercore.LayoutLineUp && (key == ui.KeyUp || key == ui.KeyDown) {
+			delta = -delta
 		}
 		ctrl.focusItemAt(stepEnabledIndex(items, current, delta))
 	default:

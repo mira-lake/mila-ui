@@ -61,80 +61,80 @@ func TestTokenColorBaseline(t *testing.T) {
 	// cataloged color roles plus elevation shadow specs and accent seed).
 	want := map[palette][2]string{
 		{theme.AppearanceLight, theme.PresetMoon}: {
-			"05a95fd1ab50cd779e2b92a2bb575b1a0c02c9590c9654db02fbfbf8322ce6d3",
-			"7f7acb80ecc4da9db57c08a7c4d190a3e2751bb02126d473be0c28249e4a33d9",
+			"e310ef2c7b11c1852c619807fe525c51a98f1b048b968295d23ca58f28dd9884",
+			"355c74582bb9c743e73655a6e37c6cf6ae77dce8ab8dda9415752d31af9d7d6e",
 		},
 		{theme.AppearanceLight, theme.PresetPaperSlate}: {
-			"eff8b708b46eb2d0d5aea8e08e9d716206427be191d24dc145043d31962f42fd",
-			"a963fa7f0149d9c2c6d21be32cabeff891e0be373536d912d7632ca7389669f5",
+			"fde872038114ac760dc81e5c8834672a5a8456893fdcf95accb64203da5fe0c9",
+			"fcf537a4045570da2ac91fd1ce246efedb219431fc743565d2a2fece9c19a2c7",
 		},
 		{theme.AppearanceLight, theme.PresetMistSlate}: {
 			"01a038dfa190cbbb2f4ae099c6694f0746dfc207f5fe8987c9b5c7959e4b1e10",
 			"f0c76052c46e5d2380b73ac2d5375298ef2d69130618881cadc0ebadb25f5683",
 		},
 		{theme.AppearanceLight, theme.PresetPaperInk}: {
-			"584d356b39effd80fc0f654ad2db2ebe42328831943dd4fdfbe75e3d27fbe99b",
-			"d8ce312b3e79e9b683d781dcbbf8837616e401448b94619ca5fad71ffb542a12",
+			"d93d439048981c6c5440968eba0f273ce8f14185af1749db32bdc9dab06f404a",
+			"238245374df6e57fbd72f8262ce75e939da1ada07eb1a4519574a0f00556857b",
 		},
 		{theme.AppearanceDark, theme.PresetMoon}: {
-			"aae6f944385cd31ae3e30efced129b1625c63eb8a8880305293c78f604c13d73",
-			"239cbdf945b39195a4a8ba0ae7ba7ed0392b9999d4799c4edf14e3fa8ac2320f",
+			"1e13996769d66bdc3f168cee0ac2827cb345391857b85b6d79e676a181ad0d0b",
+			"2fbea50cd7f66d9698572058f9ac13ade19b87017326eb5de0f29e9b0025e6ff",
 		},
 		{theme.AppearanceDark, theme.PresetQuietNoir}: {
-			"af5b3e00f285b3ea3b4817b2881bf9c9a10f426c7773bf6a6f99261fb245287d",
-			"ead32e6ee7b47bd3777bc2a6997f40cd745c8fc55fb9600c4f858df0bc4c1354",
+			"c524620e150c793c37b8d83d757fb1afbb150dab8a0319a9a11195049ffc7d7f",
+			"d6a468c3100c09aa6d8433cb134c59bfdbdfb1f0d6b14fe91e756778e8c5eec7",
 		},
 		{theme.AppearanceDark, theme.PresetGraphiteEmber}: {
-			"73da339d07e568c2c34a5d4fa01fe4b4d845aaaa6a6144348da074bdb8de2147",
-			"abf49e1a0db1225c60522d2af8db4badddc66820a83e12d0bc51ea71d9c4fab9",
+			"b2e41dc682b0e934d258043ad69c80a99781472631a14cd5b6833aff1a6ac378",
+			"fc6774121d9835ad7712062164cbaf1dd67d9b6b3eb3ea9569bd114641cd3c2a",
 		},
 		{theme.AppearanceDark, theme.PresetMidnightSlate}: {
-			"292c67392aedb8e869b12147a886bb1002c67cda8dc5b8b71f41cc7e38fdc499",
-			"f0f3453721475a95af746170cec5bb598e16c748fab60e197ec8c8a47d36b8a5",
+			"294fdf3c5e9c8155a1b4ed85f28b30bf50adacb3fba4ffd570670a2c6b24d9ec",
+			"e0f8fcd3d5f9dab2b7cd207bfa2ffeac513af3ca42bb7053ebe544dc2260a8a3",
 		},
 		{theme.AppearanceBlack, theme.PresetMoon}: {
-			"36f640613e9fddd57f47d57e8f2008e2c7c4e45054be598d46795b8f1107cce0",
-			"a9a727e228cabf04faf8609063e51c7ede0d4ddc93567e57733b1348774650af",
+			"134934a1a9008c4619dcfab9203ecb81e1efd82b024cf83a9b1d42158d9ab224",
+			"4b7e25adc4d7366b35bebbc122a907fa8be4ae0edbbd18b00a7b4d15dc858734",
 		},
 	}
 	// Pre-extension digests covering only the original 227 color roles + 5 shadow
 	// specs, guaranteeing zero value drift across every pre-existing role.
 	wantCore := map[palette][2]string{
 		{theme.AppearanceLight, theme.PresetMoon}: {
-			"88470d784ab1e15f3b7834fb7e5a851aa4663b546620098619a1ea34ae4da487",
-			"4799b3ef8e2fff4c78b0bc333d9b099fb3961f82a81c26576724ee4dba4b3cb8",
+			"e76cdfe5679ff363e7be43653cd4cdc3c6a1d78d812bd3a41d9215c40f614120",
+			"1689dbfcda1cc894697ca7d8a682227384826667d480989c69c0ea63156084bf",
 		},
 		{theme.AppearanceLight, theme.PresetPaperSlate}: {
-			"148cb1441ace4c783ca3f7effb13f024c6295484337a7212e15985ebc715f3e7",
-			"e8eeb6db5ca554f5439cad1aa0d5ee0a5403278ea532257bc63130aeafa4c688",
+			"b6c550abd304600bfcb41fb1bed2fc02c811dbb767a1ec6f3de7a20421b45c7e",
+			"8d7c81d99afdf08ac1cde193ef28845920d277fdc3e225d952d6444cc990dc72",
 		},
 		{theme.AppearanceLight, theme.PresetMistSlate}: {
 			"48d5ee322d46d7ddc11e2a28adf2ed8f8360a63c224bc2284e42af0107ebc376",
 			"6b50ab73e7c691f31fb61785e05b87c0a3e85404a563be9ee64ef786c8921632",
 		},
 		{theme.AppearanceLight, theme.PresetPaperInk}: {
-			"aa5a4ad3c1648f14157d8e7d0f5a01dd18e4fdfd66484985449610507b32cac4",
-			"ea13b6462aecd79bc332e6b82b7b72b24ee88bdd9d6d211da116cbe85af26ef0",
+			"8fc192e09cfb4fcdcb399c418ef933929d4f0efe9868f4631e7b2147028bcb39",
+			"014ef25121c56ce542419436d8bf7b2de19532e56b715572fed8afe9868ebb7c",
 		},
 		{theme.AppearanceDark, theme.PresetMoon}: {
-			"4d41deb90ec310a403808700701b344462ecff7a0308ee0b121151c6ed379d6c",
-			"f2c8832b1de1d8db24ee43216c65db92b43f3164aeabdf18fc2ed1de0d54bb67",
+			"15bb99a1ac7a6f7d4529c40f40796c4e088b8f6c8a3d05ebb39ec07d1ecad02a",
+			"e088ad25a37ac3dbf3214bc7b1eeebccd2e7f7dca71f61f165eb3c832644f6b6",
 		},
 		{theme.AppearanceDark, theme.PresetQuietNoir}: {
-			"aaf717d29862edc95d9d0bffdb5669f0acb6a144ba39da4af7077e0186a5984d",
-			"c7ad6e7dbfa2c4dc655e5903b4027ab0c002f3614df23f42d2b39eca45020253",
+			"cfe578120930fa6552300e4bb65a33cdc417b924d43b5fba0f7e635bc0fb8890",
+			"fe09cb74186524c0b9fc4fae3cc4c26a28a112610909a0a779360151afe8734a",
 		},
 		{theme.AppearanceDark, theme.PresetGraphiteEmber}: {
-			"a30fef50ad14aa83ff861e220219a4d5caeffb6a5373010e3c4fb67521a159a0",
-			"82efba597d61b42621cbf690f1ce9e9905faeac87964addca15a97e15d5bc007",
+			"88eec541eb1ecd63ad0e8b2bf448fab99ee0c1288ce7ff714ce4c4dc956029be",
+			"fe2f8ef326eaf54edc52d502e895ff2f2f812a628015b0b41fbc6c2655f744f2",
 		},
 		{theme.AppearanceDark, theme.PresetMidnightSlate}: {
-			"e4313f4449f6ac0aa67efb39197654b8a05a12bfd295cd0e9d1933e886362544",
-			"2e12210dc3db274e493ea714937aeb7f10c27b5784ca68f97e127e3d47fbe146",
+			"9e72a3f91bee40e1a40bc20a15de4478c2623476369bc08bbfe81cdae75de3c8",
+			"4d01ebe7449c7de7ed33eb49c9437e87bfa5d18f72c0561642eea35a51898098",
 		},
 		{theme.AppearanceBlack, theme.PresetMoon}: {
-			"eb741971b74d2870d588183b8aeea523f6bf060e1b410ea51fb06e0d74b3f030",
-			"6b0ba2ebe1694ed7ce0d58904a36ab60cb8068763bb822e56040e02dfeddf670",
+			"c51d2594c407efcf0701e6b34b00662b119500e3a46c854a66f44f99d24fb5d8",
+			"394a8d4069da4d47fd6248a2b720cc949afed319ac7cacee01f48091fa15251e",
 		},
 	}
 	extendedFields := map[string]bool{

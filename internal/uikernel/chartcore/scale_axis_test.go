@@ -1,9 +1,11 @@
 package chartcore
 
 import (
+	"fmt"
 	"math"
 	"slices"
 	"testing"
+	"time"
 )
 
 func TestScalarGuardsAndFormatting(t *testing.T) {
@@ -304,11 +306,11 @@ func TestAxisFitAndTickSelection(t *testing.T) {
 		t.Fatal("single numeric bottom fit failed")
 	}
 	// Trend X fit (regular, irregular, narrow, single, empty).
-	if !fit.NeedsTrendXMeasure(key, len(pts)) {
-		t.Fatal("initial FitTrendX should require measure")
+	if !fit.NeedsTrendXFit(key, len(pts), true, 160) {
+		t.Fatal("initial FitTrendX should require fit")
 	}
 	tx, tw, maxW := fit.FitTrendX(key, pts, xs, true, 160, measure)
-	if len(tx) < 2 || len(tw) != len(pts) || maxW != 30 || fit.NeedsTrendXMeasure(key, len(pts)) {
+	if len(tx) < 2 || len(tw) != len(pts) || maxW != 30 || fit.NeedsTrendXFit(key, len(pts), true, 160) {
 		t.Fatalf("FitTrendX regular = len %d maxW %g", len(tx), maxW)
 	}
 	genTrend := fit.FittedGen
@@ -331,5 +333,241 @@ func TestAxisFitAndTickSelection(t *testing.T) {
 	}
 	if emptyTx, _, _ := fit.FitTrendX(key, nil, nil, true, 100, measure); emptyTx != nil {
 		t.Fatal("empty FitTrendX should return nil")
+	}
+}
+
+func TestLinearScaleNiceAndTicksNextafterInvariants(t *testing.T) {
+	anchors := []float64{
+		0,
+		1e-300,
+		1e-12,
+		0.3,
+		1.0,
+		10.0,
+		1e6,
+		1e12,
+		1e149,
+		1e300,
+		-1.0,
+		-1e149,
+	}
+	steps := []int{1, 2, 3, 5, 10}
+	for _, base := range anchors {
+		for _, k := range steps {
+			hi := base
+			for range k {
+				hi = math.Nextafter(hi, math.Inf(1))
+			}
+			if !math.IsInf(hi, 0) && hi > base {
+				checkNiceAndTicks := func(lo, hi float64) {
+					t.Helper()
+					for _, count := range []int{2, 4, 5, 8} {
+						orig := NewLinear(lo, hi)
+						nice := orig.Nice(count)
+						if math.IsNaN(nice.Lo) || math.IsNaN(nice.Hi) || math.IsInf(nice.Lo, 0) || math.IsInf(nice.Hi, 0) {
+							t.Fatalf("Nice(%g, %g, %d) non-finite: %+v", lo, hi, count, nice)
+						}
+						if nice.Lo > lo || nice.Hi < hi {
+							t.Fatalf("Nice(%g, %g, %d) excluded data: got [%g, %g]", lo, hi, count, nice.Lo, nice.Hi)
+						}
+						if atLo := nice.At(lo); math.IsNaN(float64(atLo)) || atLo < 0 || atLo > 1 {
+							t.Fatalf("Nice(%g, %g, %d) At(lo)=%g out of [0,1]", lo, hi, count, atLo)
+						}
+						if atHi := nice.At(hi); math.IsNaN(float64(atHi)) || atHi < 0 || atHi > 1 {
+							t.Fatalf("Nice(%g, %g, %d) At(hi)=%g out of [0,1]", lo, hi, count, atHi)
+						}
+						ticks := nice.Ticks(count)
+						for i, tk := range ticks {
+							if math.IsNaN(tk.Value) || math.IsInf(tk.Value, 0) || math.IsNaN(float64(tk.At)) || math.IsInf(float64(tk.At), 0) {
+								t.Fatalf("Ticks(%g, %g, %d)[%d] non-finite: %+v", lo, hi, count, i, tk)
+							}
+							if tk.Value < nice.Lo || tk.Value > nice.Hi || tk.At < 0 || tk.At > 1 {
+								t.Fatalf("Ticks(%g, %g, %d)[%d] out of range [%g,%g]: %+v", lo, hi, count, i, nice.Lo, nice.Hi, tk)
+							}
+							if i > 0 {
+								if tk.Value <= ticks[i-1].Value {
+									t.Fatalf("Ticks(%g, %g, %d) not strictly increasing: %+v", lo, hi, count, ticks)
+								}
+								if tk.At <= ticks[i-1].At {
+									t.Fatalf("Ticks(%g, %g, %d) duplicate or non-monotonic At: %+v", lo, hi, count, ticks)
+								}
+							}
+						}
+					}
+					scale, fTicks := FinishLinearScale(lo, hi, Range{}, false, nil)
+					if scale.Lo > lo || scale.Hi < hi {
+						t.Fatalf("FinishLinearScale(%g, %g) excluded data: [%g, %g]", lo, hi, scale.Lo, scale.Hi)
+					}
+					if len(fTicks) < 2 {
+						t.Fatalf("FinishLinearScale(%g, %g) too few ticks: %+v", lo, hi, fTicks)
+					}
+					for i := 1; i < len(fTicks); i++ {
+						if fTicks[i].Value <= fTicks[i-1].Value || fTicks[i].At <= fTicks[i-1].At {
+							t.Fatalf("FinishLinearScale(%g, %g) duplicate/non-monotonic ticks: %+v", lo, hi, fTicks)
+						}
+					}
+				}
+				checkNiceAndTicks(base, hi)
+				// Verify LineScale directly for the extreme adjacent pair.
+				if math.Abs(base) <= MaxDrawableValue && math.Abs(hi) <= MaxDrawableValue {
+					var st TrendState
+					_, err := st.Replace(TrendSnapshot{
+						Points: []TrendPoint{{ID: "a", X: 0}, {ID: "b", X: 1}},
+						Series: []TrendSeries{{ID: "s", Values: []float64{base, hi}}},
+					}, false)
+					if err != nil {
+						t.Fatalf("Replace(%g, %g) failed: %v", base, hi, err)
+					}
+					ls, lTicks := st.LineScale(Range{}, false, nil, nil)
+					if ls.Lo > base || ls.Hi < hi {
+						t.Fatalf("LineScale(%g, %g) excluded data: [%g, %g]", base, hi, ls.Lo, ls.Hi)
+					}
+					if at0, at1 := ls.At(base), ls.At(hi); at0 < 0 || at0 > 1 || at1 < 0 || at1 > 1 {
+						t.Fatalf("LineScale(%g, %g) normalized points out of [0,1]: %g, %g", base, hi, at0, at1)
+					}
+					for i := 1; i < len(lTicks); i++ {
+						if lTicks[i].Value <= lTicks[i-1].Value || lTicks[i].At <= lTicks[i-1].At {
+							t.Fatalf("LineScale(%g, %g) duplicate/non-monotonic ticks: %+v", base, hi, lTicks)
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+func TestFitTrendXSlidingWindowMeasuresBoundedCandidates(t *testing.T) {
+	const n = 4096
+	makeWindow := func(offset int) []TrendPoint {
+		pts := make([]TrendPoint, n)
+		for i := range n {
+			pts[i] = TrendPoint{
+				ID:    fmt.Sprintf("p%d", offset+i),
+				Label: fmt.Sprintf("%02d:%02d", (offset+i)/60, (offset+i)%60),
+				X:     float64(offset + i),
+			}
+		}
+		return pts
+	}
+	var fit AxisFitState
+	calls := 0
+	measure := func(s string) float32 {
+		calls++
+		return float32(len(s) * 7)
+	}
+	pts0 := makeWindow(0)
+	xs0 := LineXPositions(pts0)
+	key0 := AxisMeasureKey{Owner: "stream", LabelRev: 1, Font: FontKey{Size: 11}}
+	t0, _, _ := fit.FitTrendX(key0, pts0, xs0, true, 640, measure)
+	if len(t0) < 2 || len(t0) > 12 {
+		t.Fatalf("unexpected tick count %d", len(t0))
+	}
+	if calls > 64 {
+		t.Fatalf("initial FitTrendX on %d regular points measured %d labels (want bounded candidates <= 64)", n, calls)
+	}
+	calls = 0
+	pts1 := makeWindow(1)
+	xs1 := LineXPositions(pts1)
+	key1 := AxisMeasureKey{Owner: "stream", LabelRev: 2, Font: FontKey{Size: 11}}
+	t1, _, _ := fit.FitTrendX(key1, pts1, xs1, true, 640, measure)
+	if len(t1) < 2 || len(t1) > 12 {
+		t.Fatalf("unexpected sliding tick count %d", len(t1))
+	}
+	if calls > 64 {
+		t.Fatalf("sliding FitTrendX on %d regular points measured %d labels (want <= 64)", n, calls)
+	}
+}
+
+func TestHitTestBarMarkNegativeSpan(t *testing.T) {
+	// Negative bar preserves baseline-to-value direction (Lo > Hi).
+	if !HitTestBarMark(0.5, 0.35, Span{Lo: 0.4, Hi: 0.6}, Span{Lo: 0.5, Hi: 0.2}, false) {
+		t.Fatal("HitTestBarMark rejected point inside negative bar span (Lo > Hi)")
+	}
+	if HitTestBarMark(0.5, 0.7, Span{Lo: 0.4, Hi: 0.6}, Span{Lo: 0.5, Hi: 0.2}, false) {
+		t.Fatal("HitTestBarMark accepted point outside negative bar span")
+	}
+}
+
+func TestStepBarSelectionFirstClickAfterReorder(t *testing.T) {
+	var st BarSelectState
+	pos := []float32{0.25, 0.75}
+	idsRev1 := []string{"a", "b"}
+	idsRev2 := []string{"b", "a"}
+	// Hover category A at rev 1 (not held).
+	res := StepBarSelection(&st, -1, pos, func(i int) string { return idsRev1[i] }, BarSelectInput{
+		CategoriesRev: 1, Interactive: true, Over: true, Moved: true, LocalX: 25, BoundsW: 100, BoundsH: 100, Activatable: true,
+	})
+	if res.Selected != 0 {
+		t.Fatalf("initial hover selected=%d, want 0", res.Selected)
+	}
+	// Host swaps A and B -> rev 2; user starts a fresh click at the same spot.
+	res = StepBarSelection(&st, 1, pos, func(i int) string { return idsRev2[i] }, BarSelectInput{
+		CategoriesRev: 2, Interactive: true, Over: true, Held: true, Pressed: true, PressedInside: true, LocalX: 25, BoundsW: 100, BoundsH: 100, Activatable: true,
+	})
+	res = StepBarSelection(&st, res.Selected, pos, func(i int) string { return idsRev2[i] }, BarSelectInput{
+		CategoriesRev: 2, Interactive: true, Over: true, Held: false, Clicked: true, LocalX: 25, BoundsW: 100, BoundsH: 100, Activatable: true,
+	})
+	if res.Activated != "b" {
+		t.Fatalf("first click after reorder activated=%q, want %q", res.Activated, "b")
+	}
+}
+
+func TestProjectSparklineBarsBoundaryRangeClipping(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		rng  Range
+		val  float64
+		want int
+	}{
+		{"negative-value-on-nonnegative-range", Range{Min: 0, Max: 10}, -5, 0},
+		{"positive-value-on-nonpositive-range", Range{Min: -10, Max: 0}, 5, 0},
+		{"true-zero-on-nonnegative-range", Range{Min: 0, Max: 10}, 0, 1},
+		{"true-zero-on-nonpositive-range", Range{Min: -10, Max: 0}, 0, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var s SparklineState
+			_, err := s.Replace([]SparklinePoint{{ID: "p0", Value: tc.val}}, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			m := NewSparklineMotionState()
+			xs, y, base, _ := m.Geom.Compute(&s, SparklineBar, true, tc.rng, true)
+			m.Prepare(time.Unix(100, 0), 240*time.Millisecond, &s, xs, y, base, SparklineBar, CurveLinear, true)
+			r := Rect{W: 200, H: 40}
+			plot := SparklinePlotRect(r, SparklineBar, false)
+			layout := ProjectSparklineBars(nil, &m, r, plot, -1, 1)
+			if len(layout.Marks) != tc.want {
+				t.Fatalf("%s: got %d marks (%+v), want %d", tc.name, len(layout.Marks), layout.Marks, tc.want)
+			}
+		})
+	}
+}
+
+func TestSelectVerticalCategoryTicksNonOverlapAndCaching(t *testing.T) {
+	const n = 40
+	ticks := make([]Tick, n)
+	for i := range n {
+		ticks[i] = Tick{At: (float32(i) + 0.5) / float32(n), Label: fmt.Sprintf("Row %02d", i)}
+	}
+	var fit AxisFitState
+	measures := 0
+	lineH := func() float32 {
+		measures++
+		return 14
+	}
+	key := AxisMeasureKey{Owner: "bars", LabelRev: 1, Font: FontKey{Size: 11}}
+	fitted, gen1 := fit.FitVerticalCategories(key, ticks, 200, lineH)
+	if len(fitted) == 0 || len(fitted) >= n {
+		t.Fatalf("expected thinned vertical ticks, got %d of %d", len(fitted), n)
+	}
+	for i := 1; i < len(fitted); i++ {
+		if (fitted[i].At-fitted[i-1].At)*200 < 14+4 {
+			t.Fatalf("vertical category ticks overlapped: prev=%+v cur=%+v", fitted[i-1], fitted[i])
+		}
+	}
+	// Repeating the same call must reuse cached result without re-measuring or bumping gen.
+	fitted2, gen2 := fit.FitVerticalCategories(key, ticks, 200, lineH)
+	if gen2 != gen1 || len(fitted2) != len(fitted) || measures != 1 {
+		t.Fatalf("expected vertical cache hit: gen=%d->%d measures=%d", gen1, gen2, measures)
 	}
 }

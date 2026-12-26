@@ -53,15 +53,40 @@ func calendarValueMemo(read func() CalendarValue) *ui.Memo[*CalendarValue] {
 	})
 }
 
+func stampInit() uint64 {
+	return 14695981039346656037
+}
+
+func stampUint64(h, v uint64) uint64 {
+	h ^= v
+	return h * 1099511628211
+}
+
+func stampBool(h uint64, b bool) uint64 {
+	if b {
+		return stampUint64(h, 1)
+	}
+	return stampUint64(h, 0)
+}
+
+func stampString(h uint64, str string) uint64 {
+	for i := 0; i < len(str); i++ {
+		h = stampUint64(h, uint64(str[i]))
+	}
+	return stampUint64(h, uint64(len(str)))
+}
+
 // verifyAnchorLiveForClose verifies synchronously at popup-commit time that
-// anchor is mounted, enabled across all ancestors, shown, and not inert.
-// Closing commits already return keyboard focus to the trigger, so focusing
-// with PreventScroll performs an exact zero-frame SDK disabledIn/shown/inert
-// check without side-effects when the commit succeeds.
+// anchor is mounted, enabled across all ancestors, shown, and not inert by
+// returning keyboard focus to anchor with PreventScroll and flushing any
+// synchronous updates triggered by focus callbacks. Callers must guard
+// in-flight drag state and re-validate session identity, editability, and
+// current constraints after this returns.
 func verifyAnchorLiveForClose(anchor ui.Element) bool {
 	if !anchor.Valid() {
 		return false
 	}
 	anchor.Focus(ui.FocusOptions{PreventScroll: true})
-	return ui.Untrack(anchor.Focused)
+	ui.Flush()
+	return anchor.Valid() && ui.Untrack(anchor.Focused)
 }

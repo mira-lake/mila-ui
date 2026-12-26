@@ -122,15 +122,19 @@ func (s *State) ToolbarAvailability(hasImage bool, scale float32) ToolbarAvailab
 }
 
 // ScalePercent formats a resolved DIP scale factor as a rounded integer
-// percentage string (or "—" when no valid image scale is active). It caches the
-// last formatted string on s so steady-state toolbar builds at arbitrary scales
-// perform zero heap allocations; the cache is cleared on Open and Close.
+// percentage string (or "<1%" below 1%, or "—" when no valid image scale is
+// active). It caches the last formatted string on s so steady-state toolbar
+// builds at arbitrary scales perform zero heap allocations; the cache is
+// cleared on Open and Close.
 func (s *State) ScalePercent(hasImage bool, scale float32) string {
 	if !hasImage || !finitePositive(scale) {
 		return "—"
 	}
 	if scale == 1 {
 		return "100%"
+	}
+	if scale < 0.01 {
+		return "<1%"
 	}
 	if s.cachedPctValid && s.cachedPctScale == scale {
 		return s.cachedPctText

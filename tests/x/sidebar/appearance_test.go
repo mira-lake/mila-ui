@@ -242,3 +242,167 @@ func TestBlackNestedSelectionSurfaceAndOutlinedStatusChip(t *testing.T) {
 		t.Fatalf("OLED status chip interior is not pure black: %v", got)
 	}
 }
+
+func sidebarLuminance(c color.RGBA) float64 {
+	linear := func(u uint8) float64 {
+		v := float64(u) / 255
+		if v <= 0.04045 {
+			return v / 12.92
+		}
+		return math.Pow((v+0.055)/1.055, 2.4)
+	}
+	return 0.2126*linear(c.R) + 0.7152*linear(c.G) + 0.0722*linear(c.B)
+}
+
+func TestLightSidebarSelectedSurfaceStrongerThanHover(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		guides bool
+	}{
+		{name: "plain", guides: false},
+		{name: "connected", guides: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
+			tok := app.Tokens()
+			nodes := []sidebar.SidebarNode{
+				{ID: "current", Label: "Current destination"},
+				{ID: "other", Label: "Other destination"},
+			}
+			tt := testkit.New(t, func() {
+				theme.AdoptAppearance(app)
+				ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas)).Children(func() {
+					sidebar.Sidebar(nil, nodes, sidebar.Options{
+						SelectedID: prop.Str("current"),
+						TreeGuides: tc.guides,
+					}).Style(s.Width(280), s.Height(180))
+				})
+			}, testkit.WithoutTheme(), testkit.WithSize(300, 200), testkit.WithReduceMotion(true)).Tester
+
+			selRow, okS := tt.AccessByRole(ui.RoleTreeItem, "Current destination")
+			othRow, okO := tt.AccessByRole(ui.RoleTreeItem, "Other destination")
+			if !okS || !okO || !selRow.Selected {
+				t.Fatal("missing sidebar rows")
+			}
+			tt.MoveTo(ui.Point{X: othRow.Bounds.X + othRow.Bounds.W/2, Y: othRow.Bounds.Y + othRow.Bounds.H/2})
+			tt.Frame()
+			img := tt.Image()
+			canvasPx := color.RGBA{R: tok.Surface.Canvas.R, G: tok.Surface.Canvas.G, B: tok.Surface.Canvas.B, A: 255}
+			selPx := img.RGBAAt(int(selRow.Bounds.X+selRow.Bounds.W-16), int(selRow.Bounds.Y+selRow.Bounds.H/2))
+			hovPx := img.RGBAAt(int(othRow.Bounds.X+othRow.Bounds.W-16), int(othRow.Bounds.Y+othRow.Bounds.H/2))
+			if hovPx == canvasPx {
+				t.Fatalf("light hover surface %v did not lift from canvas %v", hovPx, canvasPx)
+			}
+			if selPx == canvasPx || selPx == hovPx {
+				t.Fatalf("light selected surface %v matches canvas %v or hover %v", selPx, canvasPx, hovPx)
+			}
+			lumHov, lumSel := sidebarLuminance(hovPx), sidebarLuminance(selPx)
+			if lumHov-lumSel < 0.08 {
+				t.Fatalf("light selected surface %v (L=%.4f) is not clearly stronger than hover %v (L=%.4f); delta=%.4f < 0.08",
+					selPx, lumSel, hovPx, lumHov, lumHov-lumSel)
+			}
+		})
+	}
+}
+
+func TestCollapsedNonSectionParentShowsActiveDescendantMark(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		t.Run(string(mode), func(t *testing.T) {
+			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
+			tok := app.Tokens()
+			nodes := []sidebar.SidebarNode{
+				{
+					ID:       "active-parent",
+					Label:    "Buttons",
+					Expanded: false,
+					Children: []sidebar.SidebarNode{{ID: "primary", Label: "Primary button"}},
+				},
+				{
+					ID:       "idle-parent",
+					Label:    "Inputs",
+					Expanded: false,
+					Children: []sidebar.SidebarNode{{ID: "field", Label: "Text field"}},
+				},
+			}
+			tt := testkit.New(t, func() {
+				theme.AdoptAppearance(app)
+				ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas)).Children(func() {
+					sidebar.Sidebar(nil, nodes, sidebar.Options{
+						SelectedID: prop.Str("primary"),
+					}).Style(s.Width(280), s.Height(220))
+				})
+			}, testkit.WithoutTheme(), testkit.WithSize(300, 240), testkit.WithReduceMotion(true)).Tester
+
+			countMark := func(rowBounds ui.Rect) int {
+				img := tt.Image()
+				want := tok.Selection.Mark
+				hits := 0
+				// Trailing cue sits immediately before the chevron, clear of row text and chevron.
+				x0 := int(rowBounds.X + rowBounds.W - 44)
+				x1 := int(rowBounds.X + rowBounds.W - 26)
+				y0 := int(rowBounds.Y + 6)
+				y1 := int(rowBounds.Y + rowBounds.H - 6)
+				for y := y0; y <= y1; y++ {
+					for x := x0; x <= x1; x++ {
+						p := img.RGBAAt(x, y)
+						dr := absDiffU8Sidebar(p.R, want.R)
+						dg := absDiffU8Sidebar(p.G, want.G)
+						db := absDiffU8Sidebar(p.B, want.B)
+						if dr+dg+db <= 18 {
+							hits++
+						}
+					}
+				}
+				return hits
+			}
+
+			activeRow, okA := tt.AccessByRole(ui.RoleTreeItem, "Buttons")
+			idleRow, okI := tt.AccessByRole(ui.RoleTreeItem, "Inputs")
+			if !okA || !okI {
+				t.Fatal("missing collapsed parent rows")
+			}
+			// Row resting fill must remain quieter than selected state (transparent over canvas).
+			bgPx := tt.Image().RGBAAt(int(activeRow.Bounds.X+6), int(activeRow.Bounds.Y+activeRow.Bounds.H/2))
+			canvasPx := color.RGBA{R: tok.Surface.Canvas.R, G: tok.Surface.Canvas.G, B: tok.Surface.Canvas.B, A: 255}
+			if bgPx != canvasPx {
+				t.Fatalf("collapsed parent background %v must stay quieter than selected pill (want canvas %v)", bgPx, canvasPx)
+			}
+			if got := countMark(activeRow.Bounds); got < 6 {
+				t.Fatalf("collapsed non-section parent hiding selected child missing trailing mark: markPixels=%d", got)
+			}
+			if got := countMark(idleRow.Bounds); got != 0 {
+				t.Fatalf("inactive collapsed parent unexpectedly painted markPixels=%d", got)
+			}
+
+			// Expanding the parent reveals the selected child and removes the collapsed cue.
+			if err := tt.Click("Buttons"); err != nil {
+				t.Fatalf("expand Buttons: %v", err)
+			}
+			tt.Frame()
+			expandedRow, ok := tt.AccessByRole(ui.RoleTreeItem, "Buttons")
+			if !ok {
+				t.Fatal("missing expanded Buttons row")
+			}
+			if got := countMark(expandedRow.Bounds); got != 0 {
+				t.Fatalf("expanded parent retained collapsed-descendant mark: markPixels=%d", got)
+			}
+
+			// Collapsing it again restores the quiet cue.
+			if err := tt.Click("Buttons"); err != nil {
+				t.Fatalf("collapse Buttons: %v", err)
+			}
+			tt.Frame()
+			collapsedAgain, _ := tt.AccessByRole(ui.RoleTreeItem, "Buttons")
+			if got := countMark(collapsedAgain.Bounds); got < 6 {
+				t.Fatalf("re-collapsed parent did not restore trailing mark: markPixels=%d", got)
+			}
+		})
+	}
+}
+
+func absDiffU8Sidebar(a, b uint8) int {
+	if a > b {
+		return int(a - b)
+	}
+	return int(b - a)
+}

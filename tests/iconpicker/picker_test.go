@@ -906,23 +906,23 @@ func TestIconPickerOLEDHoverKeepsTileBoundsStableAndCoexistsWithFocus(t *testing
 			beforeTarget, afterTarget.Bounds, beforeNeighbor, afterNeighbor.Bounds)
 	}
 
-	// Hovering AND keyboard-focusing the same tile paints both inside hover stroke and outer focus ring.
+	// Hovering AND keyboard-focusing the same tile paints grayscale hover fill and outer focus ring.
 	tt.Key(0, ui.KeyDown)
 	tt.Key(0, ui.KeyRight)
 	img := tt.Image()
 	black := color.RGBA{0, 0, 0, 255}
 	midX := int(beforeTarget.X + beforeTarget.W/2)
-	insideHover := img.RGBAAt(midX, int(beforeTarget.Y))
+	insideHover := img.RGBAAt(midX, int(beforeTarget.Y)+2)
 	outerFocus := img.RGBAAt(midX, int(beforeTarget.Y)-int(tok.Focus.Offset+tok.Focus.Width/2))
 	if insideHover == black || outerFocus == black {
 		t.Fatalf("OLED hover+focus overwrote decoration: insideHover=%v outerFocus=%v", insideHover, outerFocus)
 	}
-	wantHoverBorder := testkit.ColorFromStyle(tok.Action.GhostBorderHover)
-	if !testkit.RGBANear(insideHover, wantHoverBorder, 1) {
-		t.Fatalf("OLED hover border = %v, want %v", insideHover, wantHoverBorder)
+	wantHoverFill := testkit.ColorFromStyle(tok.Surface.Hover)
+	if !testkit.RGBANear(insideHover, wantHoverFill, 1) {
+		t.Fatalf("OLED hover fill = %v, want Surface.Hover %v", insideHover, wantHoverFill)
 	}
-	if ratio := theme.ContrastRatio(st.RGB(insideHover.R, insideHover.G, insideHover.B), st.RGB(0, 0, 0)); ratio < theme.ContrastNonText {
-		t.Fatalf("OLED hover border contrast = %.2f (%v on black), want >= %.1f", ratio, insideHover, theme.ContrastNonText)
+	if ratio := theme.ContrastRatio(st.RGB(outerFocus.R, outerFocus.G, outerFocus.B), st.RGB(0, 0, 0)); ratio < theme.ContrastNonText {
+		t.Fatalf("OLED focus ring contrast = %.2f (%v on black), want >= %.1f", ratio, outerFocus, theme.ContrastNonText)
 	}
 }
 

@@ -3,6 +3,7 @@ package codeblockcore
 import (
 	"image/color"
 	"math"
+	"sort"
 	"time"
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
@@ -88,7 +89,7 @@ func (p *LocatePulse) Advance(now time.Time, lineCount int, hidden, reduced bool
 		p.Clear()
 		return PulseStep{Line: -1}
 	}
-	if p.pending || p.started.IsZero() {
+	if p.pending {
 		p.pending = false
 		p.started = now
 	}
@@ -121,35 +122,6 @@ func (p *LocatePulse) Advance(now time.Time, lineCount int, hidden, reduced bool
 	return PulseStep{Line: p.line, Strength: strength, NeedsFrame: true}
 }
 
-// ResolveHighlightPalette matches the editor's zero-value inheritance when
-// evaluating a caller-owned palette over hostBg. The editor still receives the
-// caller's original palette.
-func ResolveHighlightPalette(custom, defaults SyntaxColors, hostBg color.RGBA) SyntaxColors {
-	resolved := custom
-	if resolved.Background == (color.RGBA{}) {
-		resolved.Background = defaults.Background
-	}
-	resolved.Background = Composite(resolved.Background, hostBg)
-	if resolved.Text == (color.RGBA{}) {
-		resolved.Text = defaults.Text
-	}
-	if resolved.LineNumber == (color.RGBA{}) {
-		resolved.LineNumber = defaults.LineNumber
-	}
-	if resolved.ActiveLineNumber == (color.RGBA{}) {
-		resolved.ActiveLineNumber = defaults.ActiveLineNumber
-	}
-	if resolved.ActiveLine == (color.RGBA{}) {
-		resolved.ActiveLine = defaults.ActiveLine
-	}
-	for kind := range resolved.Tokens {
-		if resolved.Tokens[kind] == (color.RGBA{}) {
-			resolved.Tokens[kind] = defaults.Tokens[kind]
-		}
-	}
-	return resolved
-}
-
 // UseGutterMarks reports whether static line highlights should paint gutter
 // marks instead of row washes (flat resting Mila surfaces without explicit
 // light/dark overrides or custom themes).
@@ -167,10 +139,61 @@ func ClampLineRange(first, last, lineCount int) (zeroFirst, zeroLast int, ok boo
 	return first - 1, min(last, lineCount) - 1, true
 }
 
-// RangeContainsLine reports whether 0-based lineIdx falls inside the 1-based
-// inclusive range [first, last]. Invalid ranges return false.
-func RangeContainsLine(first, last, lineIdx int) bool {
-	return lineIdx >= 0 && first > 0 && last >= first && lineIdx >= first-1 && lineIdx <= last-1
+type lineSpanList [][2]int
+
+func (s lineSpanList) Len() int { return len(s) }
+func (s lineSpanList) Less(i, j int) bool {
+	return s[i][0] < s[j][0] || (s[i][0] == s[j][0] && s[i][1] < s[j][1])
+}
+func (s lineSpanList) Swap(i, j int) { s[i], s[j] = s[j], s[i] }
+
+// MergeLineSpans sorts 0-based inclusive line spans in place and coalesces
+// overlapping or adjacent intervals into canonical disjoint spans.
+func MergeLineSpans(spans [][2]int) [][2]int {
+	if len(spans) <= 1 {
+		return spans
+	}
+	canonical := true
+	for i := 1; i < len(spans); i++ {
+		if spans[i][0] <= spans[i-1][1]+1 {
+			canonical = false
+			break
+		}
+	}
+	if canonical {
+		return spans
+	}
+	sort.Sort(lineSpanList(spans))
+	out := spans[:1]
+	for _, sp := range spans[1:] {
+		last := &out[len(out)-1]
+		if sp[0] <= last[1]+1 {
+			if sp[1] > last[1] {
+				last[1] = sp[1]
+			}
+			continue
+		}
+		out = append(out, sp)
+	}
+	return out
+}
+
+// SpanListContains reports whether 0-based lineIdx falls inside any span in the
+// sorted disjoint slice merged, using binary search.
+func SpanListContains(merged [][2]int, lineIdx int) bool {
+	if lineIdx < 0 || len(merged) == 0 {
+		return false
+	}
+	lo, hi := 0, len(merged)
+	for lo < hi {
+		mid := int(uint(lo+hi) >> 1)
+		if merged[mid][1] < lineIdx {
+			lo = mid + 1
+		} else {
+			hi = mid
+		}
+	}
+	return lo < len(merged) && merged[lo][0] <= lineIdx
 }
 
 // ClampVisibleLines clamps a visible line interval to [0, lineCount-1].
@@ -198,7 +221,7 @@ func GutterClipStrips(viewX, viewY, viewH, clipW, panelX, panelY, panelW, panelH
 		return strips, 0
 	}
 	panelOverlap := kernelbase.IsFinite32(panelX) && kernelbase.IsFinite32(panelY) && kernelbase.IsFinite32(panelW) && kernelbase.IsFinite32(panelH) &&
-		panelH > 0 && panelX < viewX+clipW && panelX+panelW > viewX
+		panelW > 0 && panelH > 0 && panelX < viewX+clipW && panelX+panelW > viewX
 	if !panelOverlap {
 		strips[0] = [2]float32{0, viewH}
 		return strips, 1
@@ -243,7 +266,9 @@ func (t *locatePulseTable) rebuild(syntax *SyntaxColors, wash, base color.RGBA) 
 
 // HighlightCache memoizes contrast-capped static highlight washes and the
 // quantized locate-pulse lookup table so steady-state frames and pulse updates
-// perform zero heap allocations.
+// perform zero heap allocations. A HighlightCache is owned by a single serial
+// caller and should not be copied after first use; if a value copy occurs, its
+// pulse table detaches on write so the original cache is never corrupted.
 type HighlightCache struct {
 	palette        SyntaxColors
 	paletteValid   bool
@@ -252,6 +277,7 @@ type HighlightCache struct {
 	locateWash     color.RGBA
 	locateBackdrop color.RGBA
 	locateValid    bool
+	locateOwner    *HighlightCache
 	locatePulse    *locatePulseTable
 }
 
@@ -259,6 +285,11 @@ type HighlightCache struct {
 func (c *HighlightCache) SyncPalette(syntax *SyntaxColors) {
 	if syntax == nil {
 		return
+	}
+	if c.locateOwner != c {
+		c.locatePulse = nil
+		c.locateValid = false
+		c.locateOwner = c
 	}
 	if !c.paletteValid || c.palette != *syntax {
 		c.palette = *syntax
@@ -286,6 +317,11 @@ func (c *HighlightCache) ResolveStaticWash(shade color.RGBA) color.RGBA {
 func (c *HighlightCache) ResolvePulseColor(pulseBase color.RGBA, pulseWashAlpha uint8, base color.RGBA, strength float32) color.RGBA {
 	if math.IsNaN(float64(strength)) || strength <= 0 {
 		return color.RGBA{}
+	}
+	if c.locateOwner != c {
+		c.locatePulse = nil
+		c.locateValid = false
+		c.locateOwner = c
 	}
 	wash := color.RGBA{R: pulseBase.R, G: pulseBase.G, B: pulseBase.B, A: pulseWashAlpha}
 	if !c.locateValid || c.locatePulse == nil || c.locateWash != wash || c.locateBackdrop != base {

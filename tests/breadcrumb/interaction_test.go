@@ -162,3 +162,49 @@ func closeRGB(a, b color.RGBA, tol int) bool {
 	}
 	return diff(a.R, b.R) <= tol && diff(a.G, b.G) <= tol && diff(a.B, b.B) <= tol && a.A == b.A
 }
+
+func TestBreadcrumbAncestorAndDisabledContrastSeparation(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		t.Run(string(mode), func(t *testing.T) {
+			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
+			tok := app.Tokens()
+			h := testkit.New(t, func() {
+				theme.AdoptAppearance(app)
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Background(tok.Surface.Canvas)).Children(func() {
+					breadcrumb.Breadcrumb([]breadcrumb.Item{
+						{ID: "home", Label: "WWWMMM", URL: "https://example.com/home"},
+						{ID: "disabled", Label: "MMMNNN", URL: "https://example.com/disabled", Disabled: true},
+						{ID: "current", Label: "Current"},
+					}, breadcrumb.Options{})
+				})
+			}, testkit.WithoutTheme(), testkit.WithSize(480, 120))
+			h.MoveTo(ui.Point{X: 460, Y: 100})
+			h.Frame()
+
+			img := h.Image()
+			hasInk := func(r ui.Rect, want s.Color) bool {
+				for y := int(r.Y); y < int(r.Y+r.H); y++ {
+					for x := int(r.X); x < int(r.X+r.W); x++ {
+						if closeRGB(img.RGBAAt(x, y), color.RGBA{R: want.R, G: want.G, B: want.B, A: 255}, 2) {
+							return true
+						}
+					}
+				}
+				return false
+			}
+			ancRect := h.MustFind("WWWMMM")
+			disRect := h.MustFind("MMMNNN")
+			if !hasInk(ancRect, tok.Text.Secondary) {
+				t.Fatalf("%s: enabled ancestor did not use readable Text.Secondary ink %v", mode, tok.Text.Secondary)
+			}
+			if !hasInk(disRect, tok.Disabled.Text) {
+				t.Fatalf("%s: disabled ancestor did not use Disabled.Text ink %v", mode, tok.Disabled.Text)
+			}
+			ancCR := theme.ContrastRatio(tok.Text.Secondary, tok.Surface.Canvas)
+			disCR := theme.ContrastRatio(tok.Disabled.Text, tok.Surface.Canvas)
+			if ancCR-disCR < 4.0 {
+				t.Fatalf("%s: ancestor (%.2f:1) and disabled (%.2f:1) contrast separation too narrow", mode, ancCR, disCR)
+			}
+		})
+	}
+}

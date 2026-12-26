@@ -79,15 +79,37 @@ type DateConstraints struct {
 // With no Start, Today or the window clock supplies the navigation location.
 // A location change preserves browsed civil dates that exist in the new location.
 type State struct {
-	nav    calendarcore.CalendarNav
-	labels calendarLabels
-	rev    *ui.Signal[uint64]
+	nav     calendarcore.CalendarNav
+	labels  calendarLabels
+	gridRev *ui.Signal[uint64]
+	navRev  *ui.Signal[uint64]
+	zoomSig *ui.Signal[bool]
 }
 
 func (st *State) ensureSignals() {
-	if st.rev == nil {
-		st.rev = ui.NewSignal(uint64(0)).OwnedWrite()
+	if st.gridRev == nil {
+		st.gridRev = ui.NewSignal(uint64(0)).OwnedWrite()
+		st.navRev = ui.NewSignal(uint64(0)).OwnedWrite()
+		st.zoomSig = ui.NewSignal(st.nav.Zoom).OwnedWrite()
 	}
+}
+
+func (st *State) syncZoom() {
+	if st == nil {
+		return
+	}
+	st.ensureSignals()
+	if st.zoomSig.Peek() != st.nav.Zoom {
+		st.zoomSig.Set(st.nav.Zoom)
+	}
+}
+
+func (st *State) zoom() bool {
+	if st == nil {
+		return false
+	}
+	st.ensureSignals()
+	return st.zoomSig.Get()
 }
 
 func (st *State) bump() {
@@ -95,15 +117,33 @@ func (st *State) bump() {
 		return
 	}
 	st.ensureSignals()
-	st.rev.Set(st.rev.Peek() + 1)
+	st.syncZoom()
+	st.gridRev.Set(st.gridRev.Peek() + 1)
+	st.navRev.Set(st.navRev.Peek() + 1)
 }
 
-func (st *State) version() uint64 {
+func (st *State) bumpNav() {
+	if st == nil {
+		return
+	}
+	st.ensureSignals()
+	st.navRev.Set(st.navRev.Peek() + 1)
+}
+
+func (st *State) gridVersion() uint64 {
 	if st == nil {
 		return 0
 	}
 	st.ensureSignals()
-	return st.rev.Get()
+	return st.gridRev.Get()
+}
+
+func (st *State) navVersion() uint64 {
+	if st == nil {
+		return 0
+	}
+	st.ensureSignals()
+	return st.navRev.Get()
 }
 
 // DateFieldState retains a popup's open state and candidate separately from the
@@ -111,20 +151,30 @@ func (st *State) version() uint64 {
 // discards the candidate. Reopening starts from the current caller value. Do
 // not share across objects or windows.
 type DateFieldState struct {
-	presented bool
-	draft     CalendarValue
-	calendar  State
-	openSig   *ui.Signal[bool]
-	openSeq   *ui.Signal[uint64]
-	draftSig  *ui.Signal[CalendarValue]
-	owner     any
+	presented      bool
+	draft          CalendarValue
+	draftAnchor    time.Time
+	calendar       State
+	openSig        *ui.Signal[bool]
+	closeEpoch     uint64
+	draftSig       *ui.Signal[CalendarValue]
+	draftAnchorSig *ui.Signal[time.Time]
+	owner          any
 }
 
 func (st *DateFieldState) ensureSignals() {
 	if st.openSig == nil {
-		st.openSig = ui.NewSignal(false).OwnedWrite()
-		st.openSeq = ui.NewSignal(uint64(0)).OwnedWrite()
+		st.openSig = ui.NewSignalFunc(false, func(prev, next bool) bool {
+			if prev == next {
+				return true
+			}
+			if prev && !next {
+				st.closeEpoch++
+			}
+			return false
+		}).OwnedWrite()
 		st.draftSig = ui.NewSignalFunc(st.draft, calendarValueEqual).OwnedWrite()
+		st.draftAnchorSig = ui.NewSignal(st.draftAnchor).OwnedWrite()
 	}
 }
 
@@ -142,6 +192,8 @@ func (st *DateFieldState) openPeek() bool {
 }
 
 // OpenSignal returns the reactive signal backing the popover's open state.
+// Prefer SetOpen for imperative open and close operations; direct batched
+// close-then-reopen writes through OpenSignal also begin a fresh draft session.
 func (st *DateFieldState) OpenSignal() *ui.Signal[bool] {
 	if st == nil {
 		return nil
@@ -151,7 +203,8 @@ func (st *DateFieldState) OpenSignal() *ui.Signal[bool] {
 }
 
 // SetOpen opens or closes the picker popover. Closing discards any uncommitted
-// draft. Opening seeds a fresh draft from the caller's current value.
+// draft. Opening from a closed state seeds a fresh draft from the caller's
+// current value; calling SetOpen(true) while already open is a no-op.
 func (st *DateFieldState) SetOpen(open bool) {
 	if st == nil {
 		return
@@ -161,18 +214,44 @@ func (st *DateFieldState) SetOpen(open bool) {
 		return
 	}
 	st.ensureSignals()
+	if st.openSig.Peek() {
+		return
+	}
 	st.openSig.Set(true)
-	st.openSeq.Set(st.openSeq.Peek() + 1)
 }
 
 func (st *DateFieldState) setDraft(value CalendarValue) {
+	st.setDraftWithAnchor(value, value.Start)
+}
+
+func (st *DateFieldState) applyPresetRange(r DateRange) {
+	if st == nil {
+		return
+	}
+	st.setDraft(CalendarValue{DateRange: r})
+	if st.calendar.nav.Zoom {
+		st.calendar.nav.Zoom = false
+		if !r.Start.IsZero() {
+			d := calendarcore.Civil(r.Start)
+			st.calendar.nav.Cursor = d
+			st.calendar.nav.Month = calendarcore.MonthStart(d)
+		}
+		st.calendar.syncZoom()
+		st.calendar.bump()
+	}
+}
+
+func (st *DateFieldState) setDraftWithAnchor(value CalendarValue, anchor time.Time) {
 	if st == nil {
 		return
 	}
 	value = cloneCalendarValue(value)
+	anchor = calendarcore.Civil(anchor)
 	st.draft = value
+	st.draftAnchor = anchor
 	st.ensureSignals()
 	st.draftSig.Set(value)
+	st.draftAnchorSig.Set(anchor)
 }
 
 func (st *DateFieldState) draftGet() CalendarValue {
@@ -183,9 +262,17 @@ func (st *DateFieldState) draftGet() CalendarValue {
 	return st.draftSig.Get()
 }
 
-func (st *DateFieldState) beginDraft(value CalendarValue, today time.Time, mode CalendarMode) {
+func (st *DateFieldState) draftAnchorGet() time.Time {
+	if st == nil {
+		return time.Time{}
+	}
+	st.ensureSignals()
+	return st.draftAnchorSig.Get()
+}
+
+func (st *DateFieldState) beginDraft(value CalendarValue, anchor time.Time, today time.Time, mode CalendarMode) {
 	st.presented = true
-	st.setDraft(value)
+	st.setDraftWithAnchor(value, anchor)
 	st.calendar.nav.ResetForDraft(toCoreValue(value), today, calendarcore.Mode(mode))
 	st.calendar.bump()
 }
@@ -199,7 +286,7 @@ func (st *DateFieldState) dismiss() {
 	}
 	if st.presented {
 		st.presented = false
-		st.setDraft(CalendarValue{})
+		st.setDraftWithAnchor(CalendarValue{}, time.Time{})
 		st.calendar.nav.DismissDraft()
 		st.calendar.bump()
 	}

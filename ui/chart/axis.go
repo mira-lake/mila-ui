@@ -91,13 +91,15 @@ func trendLocale(c *ui.Context) chartcore.TrendLocale {
 }
 
 type plotAxisFit struct {
-	ctx         *ui.Context
-	tokens      ui.Reader[*theme.Tokens]
-	core        chartcore.AxisFitState
-	uiFittedGen uint64
-	uiFitted    []chart.Tick
-	leftSrc     []chartcore.Tick
-	uiLeft      []chart.Tick
+	ctx          *ui.Context
+	tokens       ui.Reader[*theme.Tokens]
+	core         chartcore.AxisFitState
+	uiFittedGen  uint64
+	uiFitted     []chart.Tick
+	uiVertGen    uint64
+	uiVertFitted []chart.Tick
+	leftSrc      []chartcore.Tick
+	uiLeft       []chart.Tick
 }
 
 func (f *plotAxisFit) syncUIFitted(fitted []chartcore.Tick) []chart.Tick {
@@ -120,12 +122,13 @@ func (f *plotAxisFit) cachedUITicks(src []chartcore.Tick) []chart.Tick {
 	return f.uiLeft
 }
 
-func (f *plotAxisFit) axisMeasureKey(owner any, labelRev uint64, horizontal bool) chartcore.AxisMeasureKey {
+func (f *plotAxisFit) axisMeasureKey(owner any, labelRev, geomRev uint64, horizontal bool) chartcore.AxisMeasureKey {
 	c := f.ctx
 	tok := f.tokens.Get()
 	return chartcore.AxisMeasureKey{
 		Owner:    owner,
 		LabelRev: labelRev,
+		GeomRev:  geomRev,
 		Font: chartcore.FontKey{
 			Family:   tok.Typography.UIFont,
 			Size:     tok.Typography.Micro,
@@ -145,8 +148,14 @@ func axisMeasureFunc(font chartcore.FontKey, needed bool) func(string) float32 {
 	}
 }
 
+func axisLineHeightFunc(font chartcore.FontKey) func() float32 {
+	return func() float32 {
+		return ui.ShapeText("Ag", style.Of(style.Font(font.Family), style.FontSize(font.Size), style.FontFeatures(font.Features)), 0).Height
+	}
+}
+
 func (f *plotAxisFit) fitCategories(owner any, labelRev uint64, ticks []chartcore.Tick, allUI []chart.Tick, plotW float32) ([]chartcore.Tick, []chart.Tick, []float32) {
-	key := f.axisMeasureKey(owner, labelRev, false)
+	key := f.axisMeasureKey(owner, labelRev, 0, false)
 	fitted, widths := f.core.FitCategories(key, ticks, plotW, axisMeasureFunc(key.Font, f.core.NeedsCategoriesMeasure(key, len(ticks))))
 	if len(allUI) == len(fitted) && len(fitted) == len(ticks) {
 		f.uiFitted = allUI
@@ -156,25 +165,40 @@ func (f *plotAxisFit) fitCategories(owner any, labelRev uint64, ticks []chartcor
 	return fitted, f.syncUIFitted(fitted), widths
 }
 
+func (f *plotAxisFit) fitVerticalCategories(owner any, labelRev uint64, ticks []chartcore.Tick, allUI []chart.Tick, plotH float32) []chart.Tick {
+	key := f.axisMeasureKey(owner, labelRev, 0, true)
+	fitted, gen := f.core.FitVerticalCategories(key, ticks, plotH, axisLineHeightFunc(key.Font))
+	if len(allUI) == len(fitted) && len(fitted) == len(ticks) {
+		f.uiVertFitted = allUI
+		f.uiVertGen = gen
+		return allUI
+	}
+	if f.uiVertGen != gen {
+		f.uiVertFitted = toUITicks(fitted)
+		f.uiVertGen = gen
+	}
+	return f.uiVertFitted
+}
+
 func (f *plotAxisFit) fitNumericBottom(owner any, ticks []chartcore.Tick, plotW float32) ([]chartcore.Tick, []chart.Tick, []float32) {
-	key := f.axisMeasureKey(owner, 0, true)
+	key := f.axisMeasureKey(owner, 0, 0, true)
 	fitted, widths := f.core.FitNumericBottom(key, ticks, plotW, axisMeasureFunc(key.Font, f.core.NeedsNumericBottomMeasure(key, ticks)))
 	return fitted, f.syncUIFitted(fitted), widths
 }
 
-func (f *plotAxisFit) fitTrendX(owner any, labelRev uint64, points []chartcore.TrendPoint, xs []float32, regular bool, plotW float32) ([]chartcore.Tick, []chart.Tick, []float32, float32) {
-	key := f.axisMeasureKey(owner, labelRev, false)
-	fitted, widths, maxW := f.core.FitTrendX(key, points, xs, regular, plotW, axisMeasureFunc(key.Font, f.core.NeedsTrendXMeasure(key, len(points))))
+func (f *plotAxisFit) fitTrendX(owner any, labelRev, geomRev uint64, points []chartcore.TrendPoint, xs []float32, regular bool, plotW float32) ([]chartcore.Tick, []chart.Tick, []float32, float32) {
+	key := f.axisMeasureKey(owner, labelRev, geomRev, false)
+	fitted, widths, maxW := f.core.FitTrendX(key, points, xs, regular, plotW, axisMeasureFunc(key.Font, f.core.NeedsTrendXFit(key, len(points), regular, plotW)))
 	return fitted, f.syncUIFitted(fitted), widths, maxW
 }
 
 // chartPaletteColor returns a perceptually balanced, theme-aware series color.
-func chartPaletteColor(t theme.Tokens, slot int) style.Color {
+func chartPaletteColor(t *theme.Tokens, slot int) style.Color {
 	palette := t.Chart.Series
 	return palette[chartcore.PaletteIndex(slot, len(palette))]
 }
 
-func seriesColorAt(s *chartcore.TrendState, explicit []style.Color, t theme.Tokens, idx int) style.Color {
+func seriesColorAt(s *chartcore.TrendState, explicit []style.Color, t *theme.Tokens, idx int) style.Color {
 	if idx >= 0 && idx < len(explicit) && explicit[idx] != (style.Color{}) {
 		return explicit[idx]
 	}
@@ -185,11 +209,13 @@ func seriesColorAt(s *chartcore.TrendState, explicit []style.Color, t theme.Toke
 	return chartPaletteColor(t, 0)
 }
 
-func chartDataTone(t theme.Tokens, color style.Color) theme.Tone {
+func chartDataTone(t *theme.Tokens, color style.Color) theme.Tone {
 	// Plot fills share the grid and may overlap. The dark tone keeps those
 	// data washes translucent over the OLED canvas.
 	if t.Traits.FlatRestingSurfaces {
-		t.Mode = theme.AppearanceDark
+		alt := *t
+		alt.Mode = theme.AppearanceDark
+		return alt.ToneFromSeed(color)
 	}
 	return t.ToneFromSeed(color)
 }
@@ -253,7 +279,7 @@ func (h header) build() func() string {
 									t := tokens.Get()
 									h.updates.data.Get()
 									if on.Get() {
-										return style.Background(seriesColorAt(h.state, h.colors(), *t, items.Get().index[id]))
+										return style.Background(seriesColorAt(h.state, h.colors(), t, items.Get().index[id]))
 									}
 									return style.Of(style.BorderWidth(1.5), style.BorderColor(t.Border.Control))
 								}))

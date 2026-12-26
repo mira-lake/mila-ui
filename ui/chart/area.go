@@ -75,9 +75,11 @@ type AreaGeometry struct {
 	Complete []bool
 	// Total holds the visible series sum at each point index.
 	Total []float64
-	// Low holds the lower Y boundary for each series and point index.
+	// Low holds the baseline-side Y boundary for each series and point index.
+	// For negative stacked or overlay values, Low is closer to zero than High so Low > High.
 	Low [][]float64
-	// High holds the upper Y boundary for each series and point index.
+	// High holds the outer (value-side) Y boundary for each series and point index.
+	// For negative values, High lies below Low so Low > High.
 	High [][]float64
 }
 

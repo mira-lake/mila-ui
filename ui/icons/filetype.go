@@ -162,7 +162,7 @@ func resolveFileIconColor(t *ui.Theme, base, neutral s.Color, amount float32) s.
 }
 
 const (
-	fileKindGeneric uint8 = iota
+	fileKindGeneric = iota
 	fileKindGo
 	fileKindGit
 	fileKindJS
@@ -184,7 +184,7 @@ const (
 	fileKindText
 )
 
-func classifyFileTypeKind(name string) uint8 {
+func classifyFileTypeKind(name string) int {
 	trimmed := strings.TrimSpace(name)
 	if strings.IndexByte(trimmed, '\\') >= 0 {
 		trimmed = strings.ReplaceAll(trimmed, "\\", "/")
@@ -239,7 +239,7 @@ func classifyFileTypeKind(name string) uint8 {
 	}
 }
 
-func fileTypeSpec(kind uint8) (glyph *ui.SVG, mark string, tone fileIconTone) {
+func fileTypeSpec(kind int) (glyph *ui.SVG, mark string, tone fileIconTone) {
 	switch kind {
 	case fileKindGo:
 		return nil, "Go", fileIconTeal
@@ -436,9 +436,9 @@ func mountFileType(readName func() string, dynamic bool, staticName string, size
 		s.Width(size), s.Height(size),
 		s.NoShrink(true),
 	).AccessHidden(true).Children(func() {
-		ui.DynamicOn(func() uint8 {
+		ui.DynamicOn(func() int {
 			return classifyFileTypeKind(readName())
-		}, func(kind uint8) {
+		}, func(kind int) {
 			glyph, mark, tone := fileTypeSpec(kind)
 			drawFileTypeReactive(glyph, mark, tone, size, tint, tokens)
 		})

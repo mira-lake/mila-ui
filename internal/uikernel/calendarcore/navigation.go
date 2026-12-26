@@ -108,9 +108,10 @@ func (n *CalendarNav) ConsumeUnitFocus(index int) bool {
 }
 
 // Sync aligns the browsed month, cursor, and location with caller value v,
-// fallback seed day, and active mode while preserving browsed dates across
-// location-only changes.
-func (n *CalendarNav) Sync(v Value, seed time.Time, mode Mode) {
+// fallback seed day, active mode, and visible month count while preserving
+// browsed dates across location-only changes and keeping multi-month windows
+// stable when the new day already falls inside the visible span.
+func (n *CalendarNav) Sync(v Value, seed time.Time, mode Mode, months int) {
 	day := DateNumber(v.Start)
 	d := v.Start
 	if d.IsZero() {
@@ -118,12 +119,23 @@ func (n *CalendarNav) Sync(v Value, seed time.Time, mode Mode) {
 	}
 	loc := d.Location()
 	if n.ObservedLocation == nil || n.ObservedDay != day || n.Mode != mode {
+		sameModeVisible := n.ObservedLocation != nil &&
+			n.Mode == mode &&
+			!n.Zoom &&
+			months > 1 &&
+			!n.Month.IsZero() &&
+			DateNumber(d) >= DateNumber(n.Month) &&
+			DateNumber(d) < DateNumber(ShiftMonth(n.Month, months))
 		if n.Mode != mode {
 			n.ClearTransient()
 		}
 		n.ObservedDay = day
 		n.Cursor = Civil(d)
-		n.Month = MonthStart(d)
+		if !sameModeVisible {
+			n.Month = MonthStart(d)
+		} else if loc != n.ObservedLocation {
+			n.Month = CivilIn(n.Month, loc)
+		}
 		n.Mode = mode
 		n.Zoom = false
 		n.UnitCursor = UnitIndex(d, mode)
@@ -138,7 +150,7 @@ func (n *CalendarNav) Sync(v Value, seed time.Time, mode Mode) {
 func (n *CalendarNav) ResetForDraft(v Value, today time.Time, mode Mode) {
 	n.ObservedLocation = nil
 	n.ClearTransient()
-	n.Sync(v, today, mode)
+	n.Sync(v, today, mode, 1)
 	n.UnitFocus = false
 	n.Focus = true
 }
@@ -159,11 +171,8 @@ func (n *CalendarNav) RecoverFocusCursor(mode Mode, val Value, cons Constraints,
 	}
 	var startSerial, maxDelta int64
 	hasRangeUpper := false
-	if mode == ModeRange && !val.Start.IsZero() && val.End.IsZero() {
+	if mode == ModeRange && HasActiveRangeStart(val, cons) {
 		start := Civil(val.Start)
-		if !cons.Allows(start) {
-			return false
-		}
 		if cons.MaxDays > 0 || cons.DisabledDate != nil {
 			maxSpan := MaxPredicateRangeDays
 			if cons.MaxDays > 0 && (cons.DisabledDate == nil || cons.MaxDays < maxSpan) {
@@ -175,12 +184,13 @@ func (n *CalendarNav) RecoverFocusCursor(mode Mode, val Value, cons Constraints,
 		}
 	}
 	d := n.Cursor
+	loc := d.Location()
 	dir := 1
 	if !cons.Min.IsZero() && DateNumber(d) < DateNumber(cons.Min) {
-		d = Civil(cons.Min)
+		d, _ = stepExistingCivilDate(cons.Min.Year(), cons.Min.Month(), cons.Min.Day(), 1, loc)
 	}
 	if !cons.Max.IsZero() && DateNumber(d) >= DateNumber(cons.Max) {
-		d = Civil(cons.Max)
+		d, _ = stepExistingCivilDate(cons.Max.Year(), cons.Max.Month(), cons.Max.Day(), -1, loc)
 		dir = -1
 	}
 	if target, found, handled := FindRangeStep(mode, val, cons, d, dir, MaxNavSearchDays); handled {
@@ -212,7 +222,11 @@ func (n *CalendarNav) RecoverFocusCursor(mode Mode, val Value, cons Constraints,
 			n.Month = MonthStart(d)
 			return true
 		}
-		d = AddCivilDays(d, dir)
+		next, ok := stepExistingCivilDate(d.Year(), d.Month(), d.Day()+dir, dir, loc)
+		if !ok || DateNumber(next) == DateNumber(d) {
+			break
+		}
+		d = next
 	}
 	return false
 }
@@ -267,36 +281,57 @@ const (
 )
 
 // DayKeyTarget computes the raw target civil day for a navigation key before
-// disabled-day skipping.
+// disabled-day skipping, stepping across omitted civil dates in day's location.
 func DayKeyTarget(day time.Time, key DayNavKey, first time.Weekday, rtl bool) time.Time {
 	right := 1
 	if rtl {
 		right = -1
 	}
+	y, m, dd := day.Date()
+	loc := day.Location()
 	switch key {
 	case NavLeft:
-		return AddCivilDays(day, -right)
+		d, _ := stepExistingCivilDate(y, m, dd-right, -right, loc)
+		return d
 	case NavRight:
-		return AddCivilDays(day, right)
+		d, _ := stepExistingCivilDate(y, m, dd+right, right, loc)
+		return d
 	case NavUp:
-		return AddCivilDays(day, -7)
+		d, _ := stepExistingCivilDate(y, m, dd-7, -1, loc)
+		return d
 	case NavDown:
-		return AddCivilDays(day, 7)
+		d, _ := stepExistingCivilDate(y, m, dd+7, 1, loc)
+		return d
 	case NavHome:
-		return AddCivilDays(day, -WeekOffset(day, first))
+		d, _ := stepExistingCivilDate(y, m, dd-WeekOffset(day, first), 1, loc)
+		return d
 	case NavEnd:
-		return AddCivilDays(day, 6-WeekOffset(day, first))
+		d, _ := stepExistingCivilDate(y, m, dd+6-WeekOffset(day, first), -1, loc)
+		return d
 	case NavPageUp:
-		return ShiftMonth(day, -1)
+		return shiftMonthExisting(day, -1)
 	case NavPageDown:
-		return ShiftMonth(day, 1)
+		return shiftMonthExisting(day, 1)
 	case NavYearUp:
-		return ShiftMonth(day, -12)
+		return shiftMonthExisting(day, -12)
 	case NavYearDown:
-		return ShiftMonth(day, 12)
+		return shiftMonthExisting(day, 12)
 	default:
 		return day
 	}
+}
+
+func shiftMonthExisting(day time.Time, months int) time.Time {
+	targetMon := day.Month() + time.Month(months)
+	clamped := min(day.Day(), DaysInMonth(day.Year(), targetMon))
+	if d, ok := civilDateExact(day.Year(), targetMon, clamped, day.Location()); ok {
+		return d
+	}
+	if d, ok := stepExistingCivilDate(day.Year(), targetMon, clamped-1, -1, day.Location()); ok {
+		return d
+	}
+	d, _ := stepExistingCivilDate(day.Year(), targetMon, clamped+1, 1, day.Location())
+	return d
 }
 
 // MoveDay resolves the nearest allowed day from target in the direction of
@@ -314,25 +349,63 @@ func MoveDay(origin, target time.Time, mode Mode, val Value, cons Constraints, f
 		}
 		return Civil(resolved), true
 	}
-	for tries := 0; !AllowsDay(mode, val, cons, first, d); tries++ {
-		if tries >= MaxNavSearchDays {
+	loc := d.Location()
+	for range MaxNavSearchDays {
+		if AllowsDay(mode, val, cons, first, d) {
+			return Civil(d), true
+		}
+		next, ok := stepExistingCivilDate(d.Year(), d.Month(), d.Day()+direction, direction, loc)
+		if !ok || DateNumber(next) == DateNumber(d) {
 			return time.Time{}, false
 		}
-		d = AddCivilDays(d, direction)
+		d = next
 	}
-	return Civil(d), true
+	return time.Time{}, false
 }
 
 // StepDayKey applies a day-grid keyboard command from day to n, skipping
-// disabled days in the direction of travel.
-func (n *CalendarNav) StepDayKey(day time.Time, key DayNavKey, first time.Weekday, rtl bool, mode Mode, val Value, cons Constraints) bool {
+// disabled days in the direction of travel. When grid is non-nil, cached slot
+// allow flags avoid redundant constraint scans and multi-month windows stay
+// stable while the destination remains visible.
+func (n *CalendarNav) StepDayKey(day time.Time, key DayNavKey, first time.Weekday, rtl bool, mode Mode, val Value, cons Constraints, grid *DayGrid) bool {
 	target := DayKeyTarget(day, key, first, rtl)
-	next, ok := MoveDay(day, target, mode, val, cons, first)
+	var next time.Time
+	var ok bool
+	if grid != nil && grid.Months > 0 {
+		total := min(grid.Months*SlotsPerMonth, MaxDaySlots)
+		for slot := range total {
+			if !grid.Hidden[slot] && SameDate(grid.Days[slot], target) {
+				if grid.Allowed[slot] {
+					next, ok = Civil(grid.Days[slot]), true
+				}
+				break
+			}
+		}
+	}
 	if !ok {
-		return false
+		next, ok = MoveDay(day, target, mode, val, cons, first)
+		if !ok {
+			return false
+		}
 	}
 	n.Cursor = next
-	n.Month = MonthStart(next)
+	months := 1
+	if grid != nil && grid.Months > 1 {
+		months = grid.Months
+	}
+	if months > 1 && !n.Month.IsZero() {
+		end := ShiftMonth(n.Month, months)
+		nn := DateNumber(next)
+		if nn >= DateNumber(n.Month) && nn < DateNumber(end) {
+			// Keep the multi-month window stable when next is already visible.
+		} else if nn >= DateNumber(end) && nn < DateNumber(ShiftMonth(n.Month, months+1)) {
+			n.Month = ShiftMonth(n.Month, 1)
+		} else {
+			n.Month = MonthStart(next)
+		}
+	} else {
+		n.Month = MonthStart(next)
+	}
 	n.Focus = true
 	n.EnterKeyNav()
 	return true
