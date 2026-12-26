@@ -105,11 +105,6 @@ func contrastInk(bg, light, dark colorcore.RGBA8) colorcore.RGBA8 {
 	return dark
 }
 
-func fitAnimatedInk(surface, offInk, onInk colorcore.RGBA8, minContrast float64) colorcore.RGBA8 {
-	preferred := contrastInk(surface, offInk, onInk)
-	return rgbaFitInk(preferred, surface, minContrast, colorcore.RGBA8{})
-}
-
 func fitSupportingInk(preferred, backdrop, selectionText colorcore.RGBA8, fitSupporting bool) colorcore.RGBA8 {
 	if fitSupporting {
 		return rgbaFitInk(preferred, backdrop, contrastNormalText, selectionText)
@@ -460,25 +455,6 @@ func ResolveVisibilityInk(textPrimary, textSecondary, textMuted, statusInfoText,
 		ink = disabledIcon
 	}
 	return fitSupportingInk(ink, backdrop, selectionText, fitSupporting)
-}
-
-// ResolveSwitchColors interpolates the inline switch track and thumb colors at
-// spring travel position pos, ensuring the thumb keeps >= 3:1 non-text contrast
-// across the entire transition on Light, Dark, and pure-black OLED themes.
-func ResolveSwitchColors(surfaceInset, surfaceCanvas, actionPrimary, textPrimary, textSecondary, textMuted, actionOnPrimary, host colorcore.RGBA8, flatResting bool, pos float32) (track, thumb colorcore.RGBA8) {
-	offTrack, onTrack := surfaceInset, actionPrimary
-	off, on := textSecondary, actionOnPrimary
-	if flatResting {
-		offTrack, onTrack = surfaceCanvas, textPrimary
-		off, on = textMuted, surfaceCanvas
-	}
-	track = rgbaMix(offTrack, onTrack, pos)
-	backdrop := rgbaComposite(track, host)
-	thumb = rgbaMix(off, on, pos)
-	if rgbaContrastRatio(thumb, backdrop) < contrastNonText {
-		thumb = fitAnimatedInk(backdrop, off, on, contrastNonText)
-	}
-	return track, thumb
 }
 
 // ResolveOLEDTriggerBorder decides whether a Neutral/Quiet menu trigger in
