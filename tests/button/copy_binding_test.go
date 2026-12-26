@@ -415,3 +415,42 @@ func TestCopyButtonLazyContentWithSourceVersion(t *testing.T) {
 		t.Fatalf("retry after version change: reads=%d clipboard=%q texts=%v", reads, tt.Clipboard(), tt.Texts())
 	}
 }
+
+func TestCopyButtonRejectsReplacedSource(t *testing.T) {
+	for _, versioned := range []bool{false, true} {
+		for _, key := range []bool{false, true} {
+			version := ui.NewSignal(1)
+			text := ui.NewSignal("old")
+			reads := 0
+			h := testkit.New(t, func() {
+				var o button.CopyButtonOptions
+				if versioned {
+					o.SourceVersion = version.Get
+				}
+				button.CopyButton("Copy", func() string { reads++; return text.Get() }, o)
+			})
+			p := h.MustFind("Copy").Center()
+			if key {
+				h.MustFocus("Copy")
+				h.KeyPress(0, ui.KeySpace)
+			} else {
+				h.Press(p, 0)
+			}
+			text.Set("new")
+			version.Set(2)
+			h.Frame()
+			if key {
+				h.KeyRelease(0, ui.KeySpace)
+			} else {
+				h.Release(p)
+			}
+			if h.Clipboard() != "" || versioned && reads != 0 {
+				t.Errorf("stale press copied %q with %d reads, versioned=%v key=%v", h.Clipboard(), reads, versioned, key)
+			}
+			h.ClickAt(p)
+			if h.Clipboard() != "new" {
+				t.Error("fresh click did not copy replacement")
+			}
+		}
+	}
+}
