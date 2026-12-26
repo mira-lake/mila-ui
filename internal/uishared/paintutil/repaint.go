@@ -10,7 +10,8 @@ import (
 // RepaintOn observes compute on the shared non-generic watcher and repaints
 // live targets whenever the comparable snapshot changes after the initial
 // sample. The initial paint already covers the first snapshot, so the initial
-// sample skips scheduling an extra repaint.
+// sample skips scheduling an extra repaint. Non-comparable dynamic values
+// can panic during comparison. Pointers compare by address, not contents.
 func RepaintOn(compute func() any, targets ...ui.Element) {
 	if compute == nil || len(targets) == 0 {
 		return

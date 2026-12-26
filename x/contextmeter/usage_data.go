@@ -27,7 +27,7 @@ func computeContextUsagePlan(
 	reserveLabel, mismatchKey, overKey string,
 ) contextUsagePlanResult {
 	loc := i18n.ResolveLocaleIn(c)
-	snap, _ := toCoreSnapshot(v, nil)
+	snap := toCoreSnapshot(v)
 	resLabel := reserveLabel
 	if resLabel == "" {
 		resLabel = i18n.TextFor(loc, "usageBuffer", nil)
@@ -38,8 +38,8 @@ func computeContextUsagePlan(
 		Free:    i18n.TextFor(loc, "usageFree", nil),
 		Reserve: resLabel,
 	})
-	itemCols := resolveContextItemColors(nil, tok, v.Categories, plan.Items, tok.Accent.Blue.Mark, false)
-	rowCols := resolveContextRowColors(nil, tok, v.Categories, plan.Rows)
+	itemCols := resolveContextItemColors(tok, v.Categories, plan.Items, tok.Accent.Blue.Mark, false)
+	rowCols := resolveContextRowColors(tok, v.Categories, plan.Rows)
 	return contextUsagePlanResult{
 		plan:     plan,
 		itemCols: itemCols,
@@ -48,42 +48,42 @@ func computeContextUsagePlan(
 	}
 }
 
-func resolveContextItemColors(dst []s.Color, tok theme.Tokens, cats []ContextCategory, items []metercore.TrackItem, usedColor s.Color, subtleEmpty bool) []s.Color {
-	dst = dst[:0]
+func resolveContextItemColors(tok theme.Tokens, cats []ContextCategory, items []metercore.TrackItem, usedColor s.Color, subtleEmpty bool) []s.Color {
+	dst := make([]s.Color, len(items))
 	for i := range items {
 		item := items[i]
 		switch item.Key.Kind {
 		case metercore.ItemUsed:
-			dst = append(dst, usedColor)
+			dst[i] = usedColor
 		case metercore.ItemFree:
-			dst = append(dst, metertrack.EmptyColor(tok, subtleEmpty))
+			dst[i] = metertrack.EmptyColor(tok, subtleEmpty)
 		case metercore.ItemReserve:
-			dst = append(dst, tok.Text.Tertiary)
+			dst[i] = tok.Text.Tertiary
 		default:
 			if item.SourceIndex >= 0 && item.SourceIndex < len(cats) {
-				dst = append(dst, contextCapacityCategoryColor(tok, item.ColorSlot, cats[item.SourceIndex]))
+				dst[i] = contextCapacityCategoryColor(tok, item.ColorSlot, cats[item.SourceIndex])
 			} else {
-				dst = append(dst, metertrack.UsageColor(tok.Accent, item.ColorSlot))
+				dst[i] = metertrack.UsageColor(tok.Accent, item.ColorSlot)
 			}
 		}
 	}
 	return dst
 }
 
-func resolveContextRowColors(dst []s.Color, tok theme.Tokens, cats []ContextCategory, rows []metercore.ContextUsageRow) []s.Color {
-	dst = dst[:0]
+func resolveContextRowColors(tok theme.Tokens, cats []ContextCategory, rows []metercore.ContextUsageRow) []s.Color {
+	dst := make([]s.Color, len(rows))
 	for i := range rows {
 		row := rows[i]
 		switch row.Key.Kind {
 		case metercore.ItemFree:
-			dst = append(dst, metertrack.EmptyColor(tok, false))
+			dst[i] = metertrack.EmptyColor(tok, false)
 		case metercore.ItemReserve:
-			dst = append(dst, tok.Text.Tertiary)
+			dst[i] = tok.Text.Tertiary
 		default:
 			if row.SourceIndex >= 0 && row.SourceIndex < len(cats) {
-				dst = append(dst, contextCapacityCategoryColor(tok, row.ColorSlot, cats[row.SourceIndex]))
+				dst[i] = contextCapacityCategoryColor(tok, row.ColorSlot, cats[row.SourceIndex])
 			} else {
-				dst = append(dst, metertrack.UsageColor(tok.Accent, row.ColorSlot))
+				dst[i] = metertrack.UsageColor(tok.Accent, row.ColorSlot)
 			}
 		}
 	}
