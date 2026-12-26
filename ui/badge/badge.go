@@ -3,6 +3,8 @@ package badge
 import (
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -34,12 +36,12 @@ const (
 
 // BadgeAnchor selects which corner of the target box Box overlays.
 // Start and End follow the current layout direction (LTR or RTL).
-// Zero (AnchorAuto) defaults to BottomEnd for presence badges and
-// TopEnd for count, text, and icon badges.
+// Zero (AnchorAuto) defaults to BottomEnd for presence dots and
+// TopEnd for count, text, icon, and plain unread dot badges.
 type BadgeAnchor uint8
 
 const (
-	// AnchorAuto selects BottomEnd for presence badges and TopEnd otherwise.
+	// AnchorAuto selects BottomEnd for presence dots and TopEnd otherwise.
 	AnchorAuto BadgeAnchor = iota
 	// TopEnd places the badge at the top inline-end corner.
 	TopEnd
@@ -150,7 +152,7 @@ type Item struct {
 	CutoutColor s.Color
 	// NoCutout suppresses the surrounding cutout ring on corner overlays.
 	NoCutout bool
-	// Label overrides the accessible name and icon-only tooltip text.
+	// Label overrides the accessible name and standalone inline icon-only tooltip text.
 	Label string
 	// Decorative hides the badge from the accessibility tree when enclosing copy describes it.
 	Decorative bool
@@ -181,7 +183,8 @@ type AvatarItem struct {
 	Invisible bool
 	// CutoutColor overrides the presence dot cutout ring color.
 	CutoutColor s.Color
-	// StatusLabel overrides the localized presence phrase in the accessible description.
+	// StatusLabel overrides the localized presence phrase in the accessible description
+	// when Presence is not PresenceNone and the indicator is visible.
 	StatusLabel string
 	// Decorative hides the avatar and its presence dot from the accessibility tree.
 	Decorative bool
@@ -197,12 +200,14 @@ type AvatarItem struct {
 //   - Invisible hides the badge immediately (or scales smoothly to 0 in Box)
 //     while leaving target layout dimensions completely unchanged.
 //   - Dot renders an unadorned circular indicator, ahead of Icon, Text, and Count.
-//   - Non-empty Text renders that exact short label ("NEW", "v2"), paired with
-//     Icon when provided.
+//   - Non-empty Text renders that exact short label ("NEW", "v2"), normalized to
+//     a single line and paired with Icon when provided.
 //   - Otherwise Count > 0 (or Count == 0 && ShowZero) formats Count capped by Max
 //     (99 when Max == 0, uncapped when Max < 0), paired with Icon when provided.
 //   - Non-nil Icon without Text or Count renders a circular icon badge, using
-//     Label as its accessible name and tooltip.
+//     Label as its accessible name and as a hover tooltip on standalone inline
+//     badges. Corner overlays in Box ignore pointer input so tooltips belong on
+//     the wrapped target.
 //   - Presence != PresenceNone supplies a dot when there is no icon, text, or count.
 //
 // Subtle switches pill badges from solid Fill/OnFill styling to quiet
@@ -244,7 +249,7 @@ type Options struct {
 	CutoutColor func() s.Color
 	// NoCutout suppresses the surrounding cutout ring on corner overlays.
 	NoCutout bool
-	// Label overrides the accessible name and icon-only tooltip text.
+	// Label overrides the accessible name and standalone inline icon-only tooltip text.
 	Label prop.Text
 	// Decorative hides the badge from the accessibility tree when enclosing copy describes it.
 	Decorative bool
@@ -277,7 +282,8 @@ type PresenceAvatarOptions struct {
 	Invisible prop.Bool
 	// CutoutColor overrides the presence dot cutout ring color.
 	CutoutColor func() s.Color
-	// StatusLabel overrides the localized presence phrase in the accessible description.
+	// StatusLabel overrides the localized presence phrase in the accessible description
+	// when Presence is not PresenceNone and the indicator is visible.
 	StatusLabel prop.Text
 	// Decorative hides the avatar and its presence dot from the accessibility tree.
 	Decorative bool
@@ -306,52 +312,80 @@ func optionsDynamic(countLive, textLive bool, o Options) bool {
 		o.CutoutColor != nil || o.Label != nil
 }
 
-func resolveItem(count int, textOverride func() string, o Options) Item {
-	text := prop.ReadText(o.Text)
-	if textOverride != nil {
-		text = textOverride()
+func overflowCapLabel(maxCap int) string {
+	if maxCap == 0 {
+		maxCap = DefaultMax
 	}
-	var icon *ui.SVG
-	if o.Icon != nil {
-		icon = o.Icon()
+	if maxCap <= 0 {
+		return ""
 	}
-	var presence BadgePresence
-	if o.Presence != nil {
-		presence = o.Presence()
+	switch maxCap {
+	case DefaultMax:
+		return "99+"
+	case 999:
+		return "999+"
+	default:
+		return strconv.Itoa(maxCap) + "+"
 	}
-	var tone Tone
-	if o.Tone != nil {
-		tone = o.Tone()
+}
+
+func resolveCountDisplay(count, maxCap int, overflowText string) (text string, clamped int) {
+	if maxCap == 0 {
+		maxCap = DefaultMax
 	}
-	var col s.Color
-	if o.Color != nil {
-		col = o.Color()
+	if maxCap > 0 && count > maxCap {
+		return overflowText, maxCap + 1
 	}
-	var cutout s.Color
-	if o.CutoutColor != nil {
-		cutout = o.CutoutColor()
+	return strconv.Itoa(count), count
+}
+
+func isLineBreakRune(r rune) bool {
+	switch r {
+	case '\n', '\r', '\v', '\f', '\u0085', '\u2028', '\u2029':
+		return true
+	default:
+		return false
 	}
-	return Item{
-		Count:       count,
-		Max:         o.Max,
-		ShowZero:    o.ShowZero,
-		Text:        text,
-		Icon:        icon,
-		Subtle:      o.Subtle,
-		Dot:         o.Dot,
-		Presence:    presence,
-		Invisible:   prop.ReadBool(o.Invisible),
-		Tone:        tone,
-		Color:       col,
-		Size:        o.Size,
-		Anchor:      o.Anchor,
-		Overlap:     o.Overlap,
-		Offset:      o.Offset,
-		CutoutColor: cutout,
-		NoCutout:    o.NoCutout,
-		Label:       prop.ReadText(o.Label),
-		Decorative:  o.Decorative,
+}
+
+func normalizeBadgeText(text string) string {
+	needsNorm := false
+	for i := 0; i < len(text); i++ {
+		b := text[i]
+		if b >= utf8.RuneSelf {
+			for _, r := range text[i:] {
+				if isLineBreakRune(r) {
+					needsNorm = true
+					break
+				}
+			}
+			break
+		}
+		if b == '\n' || b == '\r' || b == '\v' || b == '\f' {
+			needsNorm = true
+			break
+		}
 	}
+	if !needsNorm {
+		return text
+	}
+	var b strings.Builder
+	b.Grow(len(text))
+	for i := 0; i < len(text); {
+		r, sz := utf8.DecodeRuneInString(text[i:])
+		i += sz
+		if r == '\r' && i < len(text) && text[i] == '\n' {
+			i++
+			b.WriteByte(' ')
+			continue
+		}
+		if isLineBreakRune(r) {
+			b.WriteByte(' ')
+			continue
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
 }
 
 // PresenceBadge returns a corner Options preconfigured for circular avatars
@@ -388,7 +422,7 @@ func FormatBadgeCount(count, maxCap int) string {
 		maxCap = DefaultMax
 	}
 	if maxCap > 0 && count > maxCap {
-		return strconv.Itoa(maxCap) + "+"
+		return overflowCapLabel(maxCap)
 	}
 	return strconv.Itoa(count)
 }
@@ -397,14 +431,14 @@ func itemHasCount(v Item) bool {
 	return v.Count > 0 || (v.Count == 0 && v.ShowZero)
 }
 
-// DisplayText returns the visible text rendered inside a pill badge, or ""
-// when v renders as a dot or is currently hidden.
+// DisplayText returns the visible single-line text rendered inside a pill
+// badge, or "" when v renders as a dot or is currently hidden.
 func DisplayText(v Item) string {
 	if v.Invisible || v.Dot {
 		return ""
 	}
 	if v.Text != "" {
-		return v.Text
+		return normalizeBadgeText(v.Text)
 	}
 	if itemHasCount(v) {
 		return FormatBadgeCount(v.Count, v.Max)
@@ -442,6 +476,7 @@ func Count[N prop.IntValue](n N, o Options) ui.Element {
 // Text renders a standalone inline text badge. The positional text argument is
 // authoritative and overrides o.Text.
 func Text[S ui.StringValue](text S, o Options) ui.Element {
+	o.Text = nil
 	readText, textLive, _ := readers.String(text)
 	return mountBadge(noCount, false, readText, textLive, o)
 }
@@ -456,21 +491,52 @@ func Badge(o Options) ui.Element {
 func mountBadge(readCount func() int, countLive bool, readText func() string, textLive bool, o Options) ui.Element {
 	c := ui.Current()
 	dyn := optionsDynamic(countLive, textLive, o)
-	readEnv := func() indicatorEnv {
-		item := resolveItem(readCount(), readText, o)
-		ring := float32(0)
-		cut := item.CutoutColor
-		if cut.A != 0 && !item.NoCutout {
-			ring = 1.5
-		}
-		return indicatorEnv{
-			item:      item,
-			text:      DisplayText(item),
-			cutout:    cut,
-			ringWidth: ring,
-		}
+	overflowText := overflowCapLabel(o.Max)
+	resolveVisual := func() indicatorVisual {
+		v, _ := resolveIndicatorVisual(readCount, readText, o, overflowText, true)
+		return v
 	}
-	return renderIndicator(c, nil, nil, readEnv, dyn, captureCutoutColor(c), false)
+	if !dyn {
+		initVisual := readers.UntrackValue(resolveVisual)
+		src := indicatorSource{
+			visual:     func() indicatorVisual { return initVisual },
+			decorative: readers.Fixed(o.Decorative),
+		}
+		return renderIndicator(c, nil, nil, src, false, captureCutoutColor(c), false)
+	}
+	visualMemo := ui.NewMemo(resolveVisual)
+	src := indicatorSource{
+		visual:     visualMemo.Get,
+		icon:       o.Icon,
+		label:      o.Label,
+		decorative: readers.Fixed(o.Decorative),
+	}
+	return renderIndicator(c, nil, nil, src, true, captureCutoutColor(c), false)
+}
+
+func statusLabelIncludesPresence(label, status string) bool {
+	label = strings.TrimSpace(label)
+	status = strings.TrimSpace(status)
+	if status == "" {
+		return true
+	}
+	if strings.EqualFold(label, status) {
+		return true
+	}
+	if len(label) <= len(status) || !strings.HasSuffix(label, status) {
+		return false
+	}
+	prefix := strings.TrimRightFunc(label[:len(label)-len(status)], unicode.IsSpace)
+	if prefix == "" {
+		return true
+	}
+	r, _ := utf8.DecodeLastRuneInString(prefix)
+	switch r {
+	case '·', '•', ',', '，', ':', '：', '-', '–', '—', '/', '|':
+		return true
+	default:
+		return false
+	}
 }
 
 // StatusBadge renders an inline status dot paired with a text label (for
@@ -485,9 +551,6 @@ func StatusBadge[S ui.StringValue](label S, o Options) ui.Element {
 func mountStatusBadge(readLabel func() string, labelDyn bool, initLabel string, o Options) ui.Element {
 	c := ui.Current()
 	cutoutScope := captureCutoutColor(c)
-	optsDyn := optionsDynamic(false, false, o)
-	var initItem Item
-	readers.Untrack(func() { initItem = resolveItem(-1, nil, o) })
 
 	row := ui.Row().Style(
 		s.Direction(s.Horizontal),
@@ -505,42 +568,68 @@ func mountStatusBadge(readLabel func() string, labelDyn bool, initLabel string, 
 		if o.Decorative {
 			return ""
 		}
-		item := resolveItem(-1, nil, o)
+		if explicit := prop.ReadText(o.Label); explicit != "" {
+			return explicit
+		}
 		lbl := readLabel()
-		acc := lbl
-		if item.Label != "" {
-			acc = item.Label
-		} else if !item.Invisible && item.Presence != PresenceNone {
-			status := presenceTextIn(c, item.Presence)
-			if lbl == "" {
-				acc = status
-			} else if status != "" && !strings.Contains(lbl, status) {
-				acc = i18n.TextFor(i18n.ResolveLocaleIn(c), "presenceAccessible", map[string]any{"name": lbl, "status": status})
+		if !prop.ReadBool(o.Invisible) && o.Presence != nil {
+			if pres := o.Presence(); pres != PresenceNone {
+				status := presenceTextIn(c, pres)
+				if lbl == "" {
+					return status
+				}
+				if status != "" && !statusLabelIncludesPresence(lbl, status) {
+					return i18n.TextFor(i18n.ResolveLocaleIn(c), "presenceAccessible", map[string]any{"name": lbl, "status": status})
+				}
 			}
 		}
-		return acc
+		return lbl
 	}
 	if !o.Decorative {
-		if optsDyn || labelDyn || (!initItem.Invisible && initItem.Presence != PresenceNone && initItem.Label == "") {
+		if labelDyn || o.Label != nil || o.Presence != nil || o.Invisible != nil {
 			row.Label(computeAccLabel)
-		} else if acc := ui.Untrack(computeAccLabel); acc != "" {
-			row.Label(acc)
+		} else if initLabel != "" {
+			row.Label(initLabel)
 		}
 	}
 
-	row.Children(func() {
-		dotReadEnv := func() indicatorEnv {
-			item := resolveItem(-1, nil, o)
-			item.Dot = true
-			item.Decorative = true
-			return indicatorEnv{item: item}
+	dotOpts := Options{
+		Dot:        true,
+		Presence:   o.Presence,
+		Tone:       o.Tone,
+		Color:      o.Color,
+		Size:       o.Size,
+		NoCutout:   true,
+		Decorative: true,
+	}
+	dotDyn := dotOpts.Presence != nil || dotOpts.Tone != nil || dotOpts.Color != nil
+	mountDot := func() {
+		resolveDot := func() indicatorVisual {
+			v, _ := resolveIndicatorVisual(nil, nil, dotOpts, "", false)
+			return v
 		}
+		if !dotDyn {
+			initVisual := readers.UntrackValue(resolveDot)
+			src := indicatorSource{
+				visual:     func() indicatorVisual { return initVisual },
+				decorative: readers.Fixed(true),
+			}
+			renderIndicator(c, tokens, disabled, src, false, cutoutScope, false)
+			return
+		}
+		dotMemo := ui.NewMemo(resolveDot)
+		src := indicatorSource{
+			visual:     dotMemo.Get,
+			decorative: readers.Fixed(true),
+		}
+		renderIndicator(c, tokens, disabled, src, true, cutoutScope, false)
+	}
+
+	row.Children(func() {
 		if o.Invisible != nil {
-			ui.Show(func() bool { return !prop.ReadBool(o.Invisible) }, func() {
-				renderIndicator(c, tokens, disabled, dotReadEnv, optsDyn, cutoutScope, false)
-			})
+			ui.Show(func() bool { return !prop.ReadBool(o.Invisible) }, mountDot)
 		} else {
-			renderIndicator(c, tokens, disabled, dotReadEnv, optsDyn, cutoutScope, false)
+			mountDot()
 		}
 
 		var txt ui.Element

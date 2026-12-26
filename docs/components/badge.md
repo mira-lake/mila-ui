@@ -43,7 +43,11 @@ whenever the count changes. A zero `Max` defaults to 99 ("99+"). Use
 
 Single-character counts (`"4"`, `"8"`) form a true circle (`18×18` DIP at
 `Medium`, `15×15` DIP at `Small`), expanding into a capsule for
-multi-character labels (`"25"`, `"99+"`, `"999+"`). When a numeric `Count`
+multi-character labels (`"25"`, `"99+"`, `"999+"`). Explicit text labels are
+normalized to a single line (converting line breaks to spaces) before measuring
+and rendering, and badge pill typography isolates ancestor letter-spacing,
+italic, tab-size, break-all, and OpenType feature inheritance while using the
+active theme UI font. When a numeric `Count`
 changes while visible, both `Box` and standalone `Badge` roll only the
 changing digits in the direction of change via `motion.NumericText` (`tnum`
 tabular figures, clipped to the pill interior) and smoothly animate the capsule
@@ -79,7 +83,10 @@ Because `Box` places its indicator as an `Absolute` overlay on the target
 corner, toggling `Invisible` (or stepping `Count` down to `0` when `ShowZero` is
 false) animates scale smoothly around the corner anchor and omits the overlay
 node once settled at zero, keeping the target and sibling bounds completely
-unchanged.
+unchanged. Place flex or percentage sizing (such as `s.Grow(1)` or
+`s.Width(s.Percent(50))`) on the returned `Box` element rather than inside
+`target`; `Box` stretches a flexible child to fill its width and allows caller
+`s.Shrink(...)` to override its default non-shrinking base style.
 
 ## Semantic tones, icons, subtle style, and anchors
 
@@ -92,10 +99,12 @@ overrides `Tone` and automatically picks black (`#000000`) or white (`#ffffff`)
 ink for the solid fill by contrast ratio.
 
 `Options.Icon` pairs a leading glyph with `Text` or `Count`, or renders a
-standalone circular icon badge when neither `Text` nor `Count` is active (with
-`Label` supplying the accessible name and tooltip). `Options.Anchor` defaults to
-`AnchorAuto` (`0`), which resolves to `BottomEnd` for presence badges
-and `TopEnd` for count, text, and icon badges. `Options.Offset` (`[2]float32`,
+standalone circular icon badge when neither `Text` nor `Count` is active (`Label`
+supplies its accessible name and, on standalone inline icon badges, its hover
+tooltip even when `Decorative` is true; corner overlays in `Box` ignore pointer
+input so tooltips belong on the wrapped target). `Options.Anchor` defaults to
+`AnchorAuto` (`0`), which resolves to `BottomEnd` for presence dots
+and `TopEnd` for count, text, icon, and plain unread dot badges. `Options.Offset` (`[2]float32`,
 zero `[0, 0]`) shifts the anchored corner overlay in `badge.Box` by `(dx, dy)`
 in DIPs (non-finite values are treated as `0`). Set `Options.Decorative` (zero
 `false`) to hide a standalone badge, corner overlay, or `StatusBadge` from the
@@ -129,7 +138,10 @@ badge.StatusBadge("Regional Gateway", badge.Options{
 (`~14.64%`) so bottom-end presence dots sit directly on circular avatars, while
 `AvatarTile` pairs rounded-square CLI/server tiles with rectangular corner
 anchoring. `PresenceAvatar` and `StatusBadge` expose localized accessible status
-names (`"{name}, {status}"`) across `zh-Hans` and `en`; set
+names (`"{name}, {status}"`) across `zh-Hans` and `en`. In `PresenceAvatar`,
+`StatusLabel` overrides the presence phrase only when `Presence` is not
+`PresenceNone` and the indicator is visible; setting `Invisible` or
+`PresenceNone` suppresses both the dot and any status suffix. Set
 `PresenceAvatarOptions.Decorative` (zero `false`) to hide the avatar and its
 presence dot from the accessibility tree when adjacent visible text already
 names the collaborator or endpoint.

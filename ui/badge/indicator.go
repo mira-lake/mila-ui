@@ -1,26 +1,123 @@
 package badge
 
 import (
+	"math"
 	"unicode/utf8"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func badgeTone(tok *theme.Tokens, accent s.Color, v Item) theme.Tone {
-	seed := paintutil.TokenColor(tok, v.Color)
+type indicatorVisual struct {
+	visible     bool
+	dot         bool
+	isCount     bool
+	count       int
+	text        string
+	hasIcon     bool
+	presence    BadgePresence
+	tone        Tone
+	color       s.Color
+	cutout      s.Color
+	subtle      bool
+	size        Size
+	anchor      BadgeAnchor
+	overlap     BadgeOverlap
+	noCutout    bool
+	allowCutout bool
+}
+
+type indicatorSource struct {
+	visual     func() indicatorVisual
+	icon       func() *ui.SVG
+	label      func() string
+	decorative func() bool
+}
+
+func resolveIndicatorVisual(readCount func() int, readText func() string, o Options, overflowText string, allowCutout bool) (indicatorVisual, *ui.SVG) {
+	if prop.ReadBool(o.Invisible) {
+		return indicatorVisual{}, nil
+	}
+	var (
+		text    string
+		isCount bool
+		count   int
+		icon    *ui.SVG
+	)
+	if !o.Dot {
+		if readText != nil {
+			text = normalizeBadgeText(readText())
+		} else if o.Text != nil {
+			text = normalizeBadgeText(o.Text())
+		}
+		if text == "" && readCount != nil {
+			n := readCount()
+			if n > 0 || (n == 0 && o.ShowZero) {
+				text, count = resolveCountDisplay(n, o.Max, overflowText)
+				isCount = true
+			}
+		}
+		if o.Icon != nil {
+			icon = o.Icon()
+		}
+	}
+	var presence BadgePresence
+	if o.Presence != nil {
+		presence = o.Presence()
+	}
+	hasIcon := icon != nil
+	visible := o.Dot || presence != PresenceNone || hasIcon || text != ""
+	if !visible {
+		return indicatorVisual{}, nil
+	}
+	var tone Tone
+	if o.Tone != nil {
+		tone = o.Tone()
+	}
+	var col s.Color
+	if o.Color != nil {
+		col = o.Color()
+	}
+	var cutout s.Color
+	if allowCutout && !o.NoCutout && o.CutoutColor != nil {
+		cutout = o.CutoutColor()
+	}
+	return indicatorVisual{
+		visible:     true,
+		dot:         o.Dot,
+		isCount:     isCount,
+		count:       count,
+		text:        text,
+		hasIcon:     hasIcon,
+		presence:    presence,
+		tone:        tone,
+		color:       col,
+		cutout:      cutout,
+		subtle:      o.Subtle,
+		size:        o.Size,
+		anchor:      o.Anchor,
+		overlap:     o.Overlap,
+		noCutout:    o.NoCutout,
+		allowCutout: allowCutout,
+	}, icon
+}
+
+func badgeTone(tok *theme.Tokens, accent s.Color, v indicatorVisual) theme.Tone {
+	seed := paintutil.TokenColor(tok, v.color)
 	if seed.A != 0 {
 		return tok.ToneFromSeed(seed)
 	}
-	if v.Presence != PresenceNone {
-		switch v.Presence {
+	if v.presence != PresenceNone {
+		switch v.presence {
 		case PresenceOnline:
 			return tok.Status.Success
 		case PresenceOffline:
@@ -35,7 +132,7 @@ func badgeTone(tok *theme.Tokens, accent s.Color, v Item) theme.Tone {
 			return theme.Tone{}
 		}
 	}
-	switch v.Tone {
+	switch v.tone {
 	case Brand:
 		return tok.Accent.Brand
 	case Accent:
@@ -62,65 +159,137 @@ const (
 	shapeIcon
 	shapeText
 	shapeIconOnly
-	shapeLabel
 )
 
-func classifyIndicator(v Item, text string) int {
-	if !Visible(v) && text == "" {
+func classifyVisual(v indicatorVisual) int {
+	if !v.visible {
 		return 0
 	}
-	isDot := v.Dot || (text == "" && v.Icon == nil)
-	if isDot {
+	if v.dot || (v.text == "" && !v.hasIcon) {
 		return shapeVisible | shapeDot
 	}
-	hasIcon := v.Icon != nil
-	hasText := text != ""
-	isCount := hasText && v.Text == "" && itemHasCount(v)
+	hasText := v.text != ""
 	k := shapeVisible
-	if isCount {
+	if v.isCount {
 		k |= shapeCount
 	}
-	if hasIcon {
+	if v.hasIcon {
 		k |= shapeIcon
 	}
 	if hasText {
 		k |= shapeText
 	}
-	if hasIcon && !hasText {
+	if v.hasIcon && !hasText {
 		k |= shapeIconOnly
-	}
-	if v.Label != "" {
-		k |= shapeLabel
 	}
 	return k
 }
 
-type indicatorEnv struct {
-	item      Item
-	text      string
-	cutout    s.Color
-	ringWidth float32
+func resolveCutoutRing(tok *theme.Tokens, v indicatorVisual, cutoutScope func() s.Color, corner bool) (s.Color, float32) {
+	if v.noCutout || !v.allowCutout {
+		return s.Transparent, 0
+	}
+	cut := paintutil.TokenColor(tok, v.cutout)
+	if corner {
+		if cut.A == 0 && cutoutScope != nil {
+			cut = paintutil.TokenColor(tok, cutoutScope())
+		}
+		if cut.A == 0 {
+			cut = tok.Surface.Canvas
+		}
+		if cut.A == 0 {
+			return s.Transparent, 0
+		}
+		if v.size == Small {
+			return cut, 1.5
+		}
+		return cut, 2
+	}
+	if cut.A == 0 {
+		return s.Transparent, 0
+	}
+	return cut, 1.5
+}
+
+func resolvePillFont(tok *theme.Tokens) string {
+	if tok != nil {
+		if tok.Typography.UIFont != "" {
+			return tok.Typography.UIFont
+		}
+		if tok.Native != nil && tok.Native.Font != "" {
+			return tok.Native.Font
+		}
+	}
+	return "system-ui"
+}
+
+func pillTextKey(tok *theme.Tokens, sz Size, isCount bool, text string) textmeasure.Key {
+	fontSize := tok.Typography.Micro
+	if sz == Small {
+		fontSize = max(9, tok.Typography.Micro-1)
+	}
+	feat := ""
+	if isCount {
+		feat = "tnum"
+	}
+	return textmeasure.Key{
+		Text:     text,
+		Font:     resolvePillFont(tok),
+		Size:     fontSize,
+		Weight:   s.Semibold,
+		Italic:   false,
+		Features: feat,
+		Tracking: 0,
+	}
+}
+
+func pillTextStyle(k textmeasure.Key, fg s.Color) s.Attr {
+	feat := k.Features
+	if feat == "" {
+		feat = "normal"
+	}
+	return s.Of(
+		s.Font(k.Font),
+		s.FontSize(k.Size),
+		s.FontWeight(k.Weight),
+		s.Italic(k.Italic),
+		s.LetterSpacing(k.Tracking),
+		s.TabSize(0),
+		s.BreakAll(false),
+		s.FontFeatures(feat),
+		s.TextColor(fg),
+	)
+}
+
+func indicatorAccessibleSummary(c *ui.Context, v indicatorVisual, label string) string {
+	return i18n.BadgeAccessibleSummaryIn(c, v.visible, label, v.text, uint8(v.presence), v.dot)
 }
 
 func renderIndicator(
 	c *ui.Context,
 	tokens ui.Reader[*theme.Tokens],
 	disabled ui.Reader[bool],
-	readEnv func() indicatorEnv,
+	src indicatorSource,
 	envDyn bool,
 	cutoutScope func() s.Color,
 	corner bool,
 ) ui.Element {
 	if !envDyn {
-		initEnv := readers.UntrackValue(readEnv)
-		initKey := classifyIndicator(initEnv.item, initEnv.text)
+		initVisual := readers.UntrackValue(src.visual)
+		initKey := classifyVisual(initVisual)
 		if initKey&shapeVisible == 0 {
-			return ui.Box().Style(s.Width(0), s.Height(0), s.NoShrink(true)).AccessHidden(true)
+			return ui.Box().Hidden(true).AccessHidden(true)
 		}
-		return buildIndicatorNode(c, tokens, disabled, readEnv, false, initKey, cutoutScope, corner)
+		return buildIndicatorNode(c, tokens, disabled, src, false, initKey, cutoutScope, corner)
 	}
 
+	shapeKey := ui.NewMemo(func() int {
+		return classifyVisual(src.visual())
+	})
 	row := ui.Row().Style(s.Direction(s.Horizontal), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center))
+	if !corner {
+		row.Hidden(func() bool { return shapeKey.Get()&shapeVisible == 0 })
+	}
 	if tokens == nil {
 		tokens = paintutil.ObserveTheme(row)
 	}
@@ -128,27 +297,23 @@ func renderIndicator(
 		disabled = paintutil.EffectiveDisabled(row)
 	}
 	return row.Children(func() {
-		mount.KeyedInt(func() int {
-			env := readEnv()
-			return classifyIndicator(env.item, env.text)
-		}, func(k int) {
+		mount.KeyedInt(shapeKey.Get, func(k int) {
 			if k&shapeVisible == 0 {
-				ui.Box().Style(s.Width(0), s.Height(0), s.NoShrink(true)).AccessHidden(true)
 				return
 			}
-			buildIndicatorNode(c, tokens, disabled, readEnv, true, k, cutoutScope, corner)
+			buildIndicatorNode(c, tokens, disabled, src, true, k, cutoutScope, corner)
 		})
 	})
 }
 
 func outsideRing(float32, float32, ui.Rect) bool { return false }
 
-func indicatorInk(tok *theme.Tokens, v Item, isDisabled bool) s.Color {
+func indicatorInk(tok *theme.Tokens, v indicatorVisual, isDisabled bool) s.Color {
 	if isDisabled {
 		return tok.Text.Muted
 	}
 	tone := badgeTone(tok, tok.AccentSeed(), v)
-	if v.Subtle {
+	if v.subtle {
 		return tone.Text
 	}
 	return tone.OnFill
@@ -158,7 +323,7 @@ func buildIndicatorNode(
 	c *ui.Context,
 	tokens ui.Reader[*theme.Tokens],
 	disabled ui.Reader[bool],
-	readEnv func() indicatorEnv,
+	src indicatorSource,
 	envDyn bool,
 	key int,
 	cutoutScope func() s.Color,
@@ -198,22 +363,22 @@ func buildIndicatorNode(
 			s.Dynamic(func() s.Attr {
 				tok := tokens.Get()
 				isDis := disabled.Get()
-				env := readEnv()
-				v := env.item
+				v := src.visual()
 				tone := badgeTone(tok, tok.AccentSeed(), v)
 				dotD := float32(8)
-				if v.Size == Small {
+				if v.size == Small {
 					dotD = 7
-				} else if v.Overlap == Circular || v.Presence != PresenceNone {
+				} else if v.overlap == Circular || v.presence != PresenceNone {
 					dotD = 10
 				}
-				total := dotD + 2*env.ringWidth
+				cut, ringWidth := resolveCutoutRing(tok, v, cutoutScope, corner)
+				total := dotD + 2*ringWidth
 				bg, innerRing := tone.Mark, s.Transparent
-				seed := paintutil.TokenColor(tok, v.Color)
+				seed := paintutil.TokenColor(tok, v.color)
 				if seed.A != 0 && !isDis {
-					hostCol := paintutil.TokenColor(tok, env.cutout)
+					hostCol := cut
 					if hostCol.A == 0 {
-						hostCol = paintutil.TokenColor(tok, v.CutoutColor)
+						hostCol = paintutil.TokenColor(tok, v.cutout)
 					}
 					if hostCol.A == 0 && cutoutScope != nil {
 						hostCol = paintutil.TokenColor(tok, cutoutScope())
@@ -221,7 +386,7 @@ func buildIndicatorNode(
 					backdrop := theme.Composite(hostCol, tok.Surface.Canvas)
 					bg = paintutil.FitInk(bg, backdrop, theme.ContrastNonText, tok.Text.Primary)
 				}
-				if v.Presence == PresenceOffline && seed.A == 0 {
+				if v.presence == PresenceOffline && seed.A == 0 {
 					if tok.Surface.Base == tok.Surface.Canvas {
 						bg = tok.Text.Tertiary
 						innerRing = tone.Text
@@ -236,46 +401,44 @@ func buildIndicatorNode(
 					}
 				}
 				innerRingColor = innerRing
-				innerRingInset = env.ringWidth + 0.5
+				innerRingInset = ringWidth + 0.5
 				if alive && ringOverlay.Valid() {
 					ringOverlay.Repaint()
 				}
 
-				attrs := make([]s.Attr, 0, 5)
-				attrs = append(attrs, s.Width(total), s.Height(total), s.Background(bg))
-				cut := paintutil.TokenColor(tok, env.cutout)
-				if env.ringWidth > 0 && cut.A != 0 {
-					attrs = append(attrs, s.BorderWidth(env.ringWidth), s.BorderColor(cut))
+				var attrs [5]s.Attr
+				attrs[0] = s.Width(total)
+				attrs[1] = s.Height(total)
+				attrs[2] = s.Background(bg)
+				if ringWidth > 0 && cut.A != 0 {
+					attrs[3] = s.BorderWidth(ringWidth)
+					attrs[4] = s.BorderColor(cut)
 				} else {
-					attrs = append(attrs, s.BorderWidth(0), s.BorderColor(s.Transparent))
+					attrs[3] = s.BorderWidth(0)
+					attrs[4] = s.BorderColor(s.Transparent)
 				}
-				return s.Of(attrs...)
+				return s.Of(attrs[:]...)
 			}),
 		)
 		dot.Children(mountRing)
 
 		if envDyn {
 			dot.Role(ui.RoleStatus).
-				AccessHidden(func() bool { return readEnv().item.Decorative }).
+				AccessHidden(src.decorative).
 				Label(func() string {
-					item := readEnv().item
-					if item.Decorative {
+					if src.decorative() {
 						return ""
 					}
-					return accessibleSummaryIn(c, item)
+					return indicatorAccessibleSummary(c, src.visual(), prop.ReadText(src.label))
 				})
 		} else {
-			initV := readers.UntrackValue(readEnv).item
-			if initV.Decorative {
+			if src.decorative() {
 				dot.AccessHidden(true)
-			} else if initV.Label != "" {
-				dot.Role(ui.RoleStatus).Label(initV.Label)
-			} else if summary := ui.Untrack(func() string { return accessibleSummaryIn(c, initV) }); summary != "" {
-				dot.Role(ui.RoleStatus).Label(func() string {
-					return accessibleSummaryIn(c, initV)
-				})
 			} else {
-				dot.AccessHidden(true)
+				initV := readers.UntrackValue(src.visual)
+				dot.Role(ui.RoleStatus).Label(func() string {
+					return indicatorAccessibleSummary(c, initV, "")
+				})
 			}
 		}
 		return dot
@@ -289,19 +452,27 @@ func buildIndicatorNode(
 	if disabled == nil {
 		disabled = paintutil.EffectiveDisabled(pill)
 	}
-	inView := pill.InView(ui.InViewOptions{})
-	baseReduced := motion.Reduced()
-	winHidden := c.WindowHidden()
-	winActive := c.WindowActive()
-	still := func() bool {
-		red, isDis, hidden, active := baseReduced.Get(), disabled.Get(), winHidden.Get(), winActive.Get()
-		return red || isDis || hidden || !active
-	}
 
-	widthTrans := &ui.Transition{
-		Size:      true,
-		Position:  corner,
-		Animation: overlay.NumericPillTransition,
+	var (
+		inView      ui.Reader[bool]
+		still       func() bool
+		widthTrans  *ui.Transition
+		animateSize = envDyn && key&shapeCount != 0
+	)
+	if animateSize {
+		inView = pill.InView(ui.InViewOptions{})
+		baseReduced := motion.Reduced()
+		winHidden := c.WindowHidden()
+		winActive := c.WindowActive()
+		still = func() bool {
+			red, isDis, hidden, active := baseReduced.Get(), disabled.Get(), winHidden.Get(), winActive.Get()
+			return red || isDis || hidden || !active
+		}
+		widthTrans = &ui.Transition{
+			Size:      true,
+			Position:  corner,
+			Animation: overlay.NumericPillTransition,
+		}
 	}
 
 	pill.Style(
@@ -310,149 +481,148 @@ func buildIndicatorNode(
 		s.Align(s.Center),
 		s.Justify(s.Center),
 		s.Radius(theme.RadiusPill),
+		s.Overflow(s.Clip),
 		s.Dynamic(func() s.Attr {
 			tok := tokens.Get()
 			isDis := disabled.Get()
-			env := readEnv()
-			v := env.item
-			text := env.text
+			v := src.visual()
+			text := v.text
 			tone := badgeTone(tok, tok.AccentSeed(), v)
 			bg, edge := tone.Fill, s.Transparent
-			if v.Subtle {
+			if v.subtle {
 				bg, edge = tone.Surface, tone.Border
 			}
 			if isDis {
 				bg = tok.Disabled.Surface
-				if v.Subtle {
+				if v.subtle {
 					edge = tok.Disabled.Border
 				}
 			}
 
 			pillH := float32(18)
-			fontSize := tok.Typography.Micro
 			padX := float32(5)
 			iconSize := float32(11)
 			iconGap := float32(3)
-			if v.Size == Small {
+			if v.size == Small {
 				pillH = 15
-				fontSize = max(9, tok.Typography.Micro-1)
 				padX = 4
 				iconSize = 9
 				iconGap = 2
 			}
-			hasIcon := v.Icon != nil
+			hasIcon := v.hasIcon
 			iconOnly := hasIcon && text == ""
 			if iconOnly || (!hasIcon && utf8.RuneCountInString(text) <= 1) {
 				padX = 0
 			}
-			totalH := pillH + 2*env.ringWidth
-			cut := paintutil.TokenColor(tok, env.cutout)
-			hasCutout := env.ringWidth > 0 && cut.A != 0
+			cut, ringWidth := resolveCutoutRing(tok, v, cutoutScope, corner)
+			hasCutout := ringWidth > 0 && cut.A != 0
+			totalH := pillH + 2*ringWidth
 			borderPad := float32(0)
 			if edge.A != 0 && !hasCutout {
 				borderPad = 2 * theme.BorderWidthBase
 			}
 			var contentW float32
 			if text != "" {
-				feat := ""
-				if key&shapeCount != 0 {
-					feat = "tnum"
-				}
-				contentW = meas.MeasureIn(c, textmeasure.Key{
-					Text:     text,
-					Font:     tok.Typography.UIFont,
-					Size:     fontSize,
-					Weight:   s.Semibold,
-					Features: feat,
-				})
+				tk := pillTextKey(tok, v.size, key&shapeCount != 0, text)
+				contentW = float32(math.Ceil(float64(meas.MeasureIn(c, tk))))
 				if hasIcon {
 					contentW += iconSize + iconGap
 				}
 			} else if hasIcon {
 				contentW = iconSize
 			}
-			width := max(totalH, contentW+2*padX+2*env.ringWidth+borderPad)
+			width := max(totalH, contentW+2*padX+2*ringWidth+borderPad)
 
-			attrs := make([]s.Attr, 0, 10)
-			attrs = append(attrs,
-				s.Width(width),
-				s.Height(totalH),
-				s.PaddingX(padX),
-				s.Background(bg),
-			)
+			var attrs [8]s.Attr
+			n := 0
+			attrs[n] = s.Width(width)
+			n++
+			attrs[n] = s.Height(totalH)
+			n++
+			attrs[n] = s.PaddingX(padX)
+			n++
+			attrs[n] = s.Background(bg)
+			n++
 			if hasIcon && text != "" {
-				attrs = append(attrs, s.Gap(iconGap))
+				attrs[n] = s.Gap(iconGap)
+				n++
 			}
-			if key&shapeCount != 0 {
-				attrs = append(attrs, s.Overflow(s.Clip))
-				// Initial visibility settlement alone must not trigger layout.
+			if animateSize {
+				// Subscribe to InView only once a width transition is eligible so
+				// initial visibility settlement triggers no extra layout, while
+				// leaving the viewport or entering a hidden ancestor cancels motion.
 				if !still() && inView.Peek() {
-					attrs = append(attrs, ui.Animate(widthTrans))
+					_ = inView.Get()
+					attrs[n] = ui.Animate(widthTrans)
+					n++
 				}
 			}
 			if hasCutout {
-				attrs = append(attrs, s.BorderWidth(env.ringWidth), s.BorderColor(cut))
+				attrs[n] = s.BorderWidth(ringWidth)
+				n++
+				attrs[n] = s.BorderColor(cut)
+				n++
 				innerRingColor = edge
-				innerRingInset = env.ringWidth + theme.BorderWidthBase*0.5
+				innerRingInset = ringWidth + theme.BorderWidthBase*0.5
 			} else if edge.A != 0 {
-				attrs = append(attrs, s.BorderWidth(theme.BorderWidthBase), s.BorderColor(edge))
+				attrs[n] = s.BorderWidth(theme.BorderWidthBase)
+				n++
+				attrs[n] = s.BorderColor(edge)
+				n++
 				innerRingColor = s.Transparent
 			} else {
-				attrs = append(attrs, s.BorderWidth(0), s.BorderColor(s.Transparent))
+				attrs[n] = s.BorderWidth(0)
+				n++
+				attrs[n] = s.BorderColor(s.Transparent)
+				n++
 				innerRingColor = s.Transparent
 			}
 			if alive && ringOverlay.Valid() {
 				ringOverlay.Repaint()
 			}
-			return s.Of(attrs...)
+			return s.Of(attrs[:n]...)
 		}),
 	)
 
 	if envDyn {
-		pill.AccessHidden(func() bool { return readEnv().item.Decorative })
-		if key&shapeLabel != 0 {
-			label := func() string {
-				item := readEnv().item
-				if item.Decorative {
+		pill.AccessHidden(src.decorative)
+		if key&shapeIconOnly != 0 {
+			pill.Label(func() string {
+				if src.decorative() {
 					return ""
 				}
-				return item.Label
+				if lbl := prop.ReadText(src.label); lbl != "" {
+					return lbl
+				}
+				return indicatorAccessibleSummary(c, src.visual(), "")
+			})
+			if !corner && src.label != nil {
+				pill.Tooltip(src.label)
 			}
-			pill.Label(label)
-			if key&shapeIconOnly != 0 {
-				pill.Tooltip(label)
-			}
+		} else if src.label != nil {
+			pill.Label(func() string {
+				if src.decorative() {
+					return ""
+				}
+				return src.label()
+			})
 		}
-	} else {
-		initV := readers.UntrackValue(readEnv).item
-		if initV.Decorative {
-			pill.AccessHidden(true)
-		} else if key&shapeLabel != 0 {
-			pill.Label(initV.Label)
-			if key&shapeIconOnly != 0 {
-				pill.Tooltip(initV.Label)
-			}
-		}
+	} else if src.decorative() {
+		pill.AccessHidden(true)
 	}
 
 	pill.Children(func() {
 		mountRing()
 
-		if key&shapeIcon != 0 {
-			var ic ui.Element
-			if envDyn {
-				ic = ui.Icon(func() *ui.SVG { return readEnv().item.Icon })
-			} else {
-				ic = ui.Icon(readers.UntrackValue(readEnv).item.Icon)
-			}
-			ic.AccessHidden(true).Style(
+		if key&shapeIcon != 0 && src.icon != nil {
+			ui.Icon(src.icon).AccessHidden(true).Style(
 				s.NoShrink(true),
 				s.Dynamic(func() s.Attr {
 					tok := tokens.Get()
-					v := readEnv().item
+					v := src.visual()
 					fg := indicatorInk(tok, v, disabled.Get())
 					iconSize := float32(11)
-					if v.Size == Small {
+					if v.size == Small {
 						iconSize = 9
 					}
 					return s.Of(s.Width(iconSize), s.Height(iconSize), s.TextColor(fg))
@@ -463,14 +633,11 @@ func buildIndicatorNode(
 		if key&shapeText != 0 {
 			var lbl ui.Element
 			if !envDyn {
-				lbl = ui.Text(readers.UntrackValue(readEnv).text)
-				if key&shapeCount != 0 {
-					lbl.Style(s.FontFeatures("tnum"))
-				}
+				lbl = ui.Text(readers.UntrackValue(src.visual).text)
 			} else {
-				text := func() string { return readEnv().text }
+				text := func() string { return src.visual().text }
 				if key&shapeCount != 0 {
-					lbl = motion.NumericText(text, func() float64 { return float64(readEnv().item.Count) }, motion.NumericOptions{
+					lbl = motion.NumericText(text, func() float64 { return float64(src.visual().count) }, motion.NumericOptions{
 						Tempo: motion.NumericCompact,
 					})
 				} else {
@@ -478,26 +645,26 @@ func buildIndicatorNode(
 				}
 			}
 			lbl.Style(
-				s.FontWeight(s.Semibold),
 				s.LineHeight(1),
 				s.SingleLine(true),
 				s.NoShrink(true),
 				s.Dynamic(func() s.Attr {
 					tok := tokens.Get()
-					v := readEnv().item
+					v := src.visual()
+					tk := pillTextKey(tok, v.size, key&shapeCount != 0, "")
 					fg := indicatorInk(tok, v, disabled.Get())
-					fontSize := tok.Typography.Micro
-					if v.Size == Small {
-						fontSize = max(9, tok.Typography.Micro-1)
-					}
-					return s.Of(s.FontSize(fontSize), s.TextColor(fg))
+					return pillTextStyle(tk, fg)
 				}),
 			)
-			if key&shapeLabel != 0 {
-				lbl.AccessHidden(true)
-			} else if envDyn {
-				lbl.AccessHidden(func() bool { return readEnv().item.Decorative })
-			} else if readers.UntrackValue(readEnv).item.Decorative {
+			if envDyn {
+				if src.label != nil {
+					lbl.AccessHidden(func() bool {
+						return src.decorative() || src.label() != ""
+					})
+				} else {
+					lbl.AccessHidden(src.decorative)
+				}
+			} else if src.decorative() {
 				lbl.AccessHidden(true)
 			}
 		}
