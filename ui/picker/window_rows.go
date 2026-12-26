@@ -11,7 +11,7 @@ import (
 
 // mountPickerRows keeps the complete accessibility tree for small collections.
 // For large collections the active row stays mounted across wheel scrolling.
-func mountPickerRows(keys func() []string, active *ui.Signal[string], position func(string) (int, bool), maxHeight func() float32, build func(string)) {
+func mountPickerRows(keys func() []string, active *ui.Signal[string], scroll *popupScroll, position func(string) (int, bool), maxHeight func() float32, build func(string)) {
 	ui.DynamicOn(func() bool { return len(keys()) > multiVirtualThreshold }, func(windowed bool) {
 		if !windowed {
 			mount.ForStrings(keys, build)
@@ -34,9 +34,17 @@ func mountPickerRows(keys func() []string, active *ui.Signal[string], position f
 			kept[0] = i
 			return kept[:]
 		}
-		ui.Watch(active.Get, func(id, _ string) {
-			list.Keep(keep)
-			if i, ok := position(id); ok {
+		readers.WatchString(active.Get, func(string, string) { list.Keep(keep) })
+		// Pointer edits can focus a clipped row without moving the viewport.
+		// Only explicit navigation brings the entire row into view.
+		last := scroll.req.Peek().seq
+		ui.Effect(func() {
+			req := scroll.req.Get()
+			if req.seq == last {
+				return
+			}
+			last = req.seq
+			if i, ok := position(req.id); ok && req.id == active.Peek() {
 				list.ScrollTo(i, 0)
 			}
 		})
@@ -60,6 +68,7 @@ func mountFlatRows(read func() *popupSnapshot, active *ui.Signal[string], build 
 			}
 			return i / batch
 		})
+		selected := ui.NewSelector(current)
 		mount.ForStrings(func() []string {
 			keys := make([]string, (len(read().keys)+batch-1)/batch)
 			for i := range keys {
@@ -75,17 +84,35 @@ func mountFlatRows(read func() *popupSnapshot, active *ui.Signal[string], build 
 				return all[min(i*batch, len(all)):min((i+1)*batch, len(all))]
 			}
 			part.Children(func() {
-				ui.DynamicOn(func() bool {
-					return near.Get() || current.Get() == i
-				}, func(visible bool) {
-					if !visible {
+				// A negative count mounts the actual rows. Unmeasured sections
+				// only need an estimate when their row count changes.
+				shown := false
+				ui.DynamicOn(func() int {
+					if near.Get() || selected.Is(i) {
+						return -1
+					}
+					return len(keys())
+				}, func(count int) {
+					if count >= 0 {
+						box := ui.Box().AccessHidden(true)
+						estimate := float32(count) * selectRowMinHeight
 						height := part.LayoutBounds().H
-						if height <= 0 {
-							height = float32(len(ui.Untrack(keys))) * selectRowMinHeight
+						measured := shown && height > 0
+						shown = false
+						if !measured {
+							box.Style(s.Height(s.Px(estimate)))
+							return
 						}
-						ui.Box().Style(s.Height(s.Px(height))).AccessHidden(true)
+						query := ui.Untrack(read).query
+						box.Style(s.Height(func() float32 {
+							if read().query.Equal(query) {
+								return height
+							}
+							return estimate
+						}))
 						return
 					}
+					shown = true
 					mount.ForStrings(keys, func(key string) { build(ui.Untrack(read).byKey[key]) })
 				})
 			})

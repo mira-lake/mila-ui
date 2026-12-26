@@ -44,9 +44,6 @@ type popupSearchCtrl struct {
 	anchorLay    *overlay.AnchorLayout
 	winSize      ui.Reader[ui.Size]
 	maxHeight    *ui.Memo[float32]
-	lastPtrX     float32
-	lastPtrY     float32
-	hasPtr       bool
 	hoveredOptID string
 	vscroll      *popupScroll
 }
@@ -72,7 +69,7 @@ func (st *popupSearchCtrl) openPopup() {
 	if st.ro.query != nil {
 		qText = st.ro.query.Peek()
 	}
-	st.hasPtr = false
+
 	st.hoveredOptID = ""
 	if st.core.Open(cat, u, singleID, qText) {
 		st.activeID.Set(st.core.ActiveID())
@@ -91,7 +88,6 @@ func (st *popupSearchCtrl) closePopupKeepQuery() {
 
 func (st *popupSearchCtrl) dismiss(returnFocus, keepQuery bool) {
 	st.hoveredOptID = ""
-	st.hasPtr = false
 	if st.core.Close() {
 		st.openSig.Set(false)
 		st.activeID.Set("")

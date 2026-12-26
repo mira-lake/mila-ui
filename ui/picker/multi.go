@@ -111,8 +111,17 @@ func selectCombo(
 		summaryMemo, hasSelection := newSelectSummary(single, multiple, snapMemo, ro, removable, nil)
 
 		filteredMemo := ui.NewMemoFunc(func() *popupSnapshot {
-			if !nav.openSig.Get() || ro.hasStatus() {
+			if !nav.openSig.Get() {
 				return &popupSnapshot{}
+			}
+			if ro.hasStatus() {
+				// Preserve the query at suspension to distinguish restoration
+				// from a new query issued while the list was hidden.
+				out := &popupSnapshot{suppressed: true}
+				if ro.query != nil {
+					out.query = ps.queryCache.Compile(ro.query.Peek())
+				}
+				return out
 			}
 			snap := snapMemo.Get()
 			cat := snap.index.Catalog
@@ -144,9 +153,12 @@ func selectCombo(
 			}
 			return nav.alive && nav.openSig.Peek() && !c.WindowHidden().Peek() && !dis.Peek() && !ro.hasStatusPeek() && (available == nil || available()) && frame.Valid() && frame.InView(ui.InViewOptions{}).Peek()
 		}
-		confirmID := func(id string) {
+		confirmID := func(id string, source ui.Element) {
 			if id == "" || !canCommit() {
 				return
+			}
+			if source.Valid() && source == nav.panel && ui.Untrack(source.FocusWithin) && nav.in != nil && nav.in.Valid() {
+				nav.in.Focus()
 			}
 			if nav.in != nil && !mount.FocusedEnabled(nav.in.Element, dis) {
 				closeAndDiscard()
@@ -496,7 +508,7 @@ func selectCombo(
 					}
 				})
 
-				nav.bindKeys(closeAndDiscard, confirmID)
+				nav.bindKeys(closeAndDiscard, func(id string) { confirmID(id, ui.Element{}) })
 			})
 
 			mountSelectClear(c, frame, ro, writable, dis, tokens, hasSelection, func() {
@@ -608,10 +620,7 @@ func selectCombo(
 						if !nav.alive || readers.UntrackValue(readChoice).Disabled || !allowClick() {
 							return
 						}
-						if nav.in != nil && nav.in.Valid() && nav.panel == panel && ui.Untrack(panel.FocusWithin) {
-							nav.in.Focus()
-						}
-						confirmID(optID)
+						confirmID(optID, panel)
 					},
 					canActUnavail: canCommit,
 					onUnavailRemoved: func() {

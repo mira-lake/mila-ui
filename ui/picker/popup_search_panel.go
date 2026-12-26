@@ -41,18 +41,12 @@ func mountPopupSearchOverlay(st *popupSearchCtrl, pl SelectPlacement) {
 			panel.Role(ui.RolePopup).KeepFocus()
 			styleSelectPopupPanel(panel, st.frame, st.ro, st.tokens, st.dirReader, st.anchorLay, st.winSize)
 
-			panel.OnPointerMove(func(x, y float32) {
-				x, y = panel.LocalToWindow(x, y)
-				moved := !st.hasPtr || overlay.PointerMoved(x, y, st.lastPtrX, st.lastPtrY, 0.001)
-				st.lastPtrX, st.lastPtrY = x, y
-				st.hasPtr = true
-				if moved {
-					if id := st.hoveredOptID; id != "" && st.alive {
-						snap := st.snapMemo.Peek()
-						if idx, ok := snap.index.Position(id, true); ok && !snap.list[idx].Disabled {
-							if st.core.Hover(id) {
-								st.activeID.Set(id)
-							}
+			bindPopupPointer(c, panel, func() {
+				if id := st.hoveredOptID; id != "" && st.alive {
+					snap := st.snapMemo.Peek()
+					if idx, ok := snap.index.Position(id, true); ok && !snap.list[idx].Disabled {
+						if st.core.Hover(id) {
+							st.activeID.Set(id)
 						}
 					}
 				}
@@ -281,9 +275,6 @@ func mountPopupSearchOverlay(st *popupSearchCtrl, pl SelectPlacement) {
 					visuals:  st.tokens,
 					activeID: st.activeID,
 					bindRow: func(optID string, item ui.Element) {
-						if !st.multi {
-							bindOptionPosition(item, optID, readSnap)
-						}
 						st.rowEls[optID] = item
 						if st.activeID.Peek() == optID && st.searchIn != nil && st.searchIn.Valid() {
 							st.searchIn.ActiveDescendant(item)

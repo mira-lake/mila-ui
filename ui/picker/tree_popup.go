@@ -33,12 +33,14 @@ func mountTreeSelect(
 
 	openSig := ui.NewSignal(false).OwnedWrite()
 	activeIDSig := ui.NewSignal("").OwnedWrite()
+	scroll := newPopupScroll()
 	var triggerEl ui.Element
 	var panelEl ui.Element
 	var rowEls map[string]ui.Element
 
 	releasePopup := func() {
 		if alive {
+			scroll.reset()
 			activeIDSig.Set("")
 		}
 		rowEls = nil
@@ -128,7 +130,7 @@ func mountTreeSelect(
 			var lbl string
 			var glyph *ui.SVG
 			if openSig.Get() {
-				if sn := popupSnapMemo.Get(); sn != nil {
+				if sn := catalogMemo.Get(); sn != nil {
 					var flatIdx int
 					lbl, flatIdx = sn.index.FindLabel(first, missing)
 					if flatIdx >= 0 && flatIdx < len(sn.icons) {
@@ -197,7 +199,11 @@ func mountTreeSelect(
 			if id == "" || rowEls == nil {
 				return
 			}
+			if multi {
+				keyHighlightSig.Set(focusVisible)
+			}
 			activeIDSig.Set(id)
+			scroll.request(id)
 			if el := rowEls[id]; !el.Valid() {
 				panel := panelEl
 				mount.AfterFirstLayout(func() {
@@ -209,9 +215,6 @@ func mountTreeSelect(
 				})
 				return
 			} else {
-				if multi {
-					keyHighlightSig.Set(focusVisible)
-				}
 				el.Focus(ui.FocusOptions{FocusVisible: focusVisible, NoRing: multi && !focusVisible})
 				el.ScrollIntoView(ui.ScrollIntoViewOptions{})
 			}
@@ -531,13 +534,14 @@ func mountTreeSelect(
 					showStatus bool
 					snap       *treePopupSnap
 				}
+				var treeRoot ui.Element
 				focusInitialized := false
 				readers.WatchAny(func() any {
 					return treeFocusSnap{
 						showStatus: ro.hasStatus(),
 						snap:       popupSnapMemo.Get(),
 					}
-				}, func(nextRaw, _ any) {
+				}, func(nextRaw, prevRaw any) {
 					if !alive || !openSig.Peek() {
 						return
 					}
@@ -571,14 +575,36 @@ func mountTreeSelect(
 					if target == "" {
 						return
 					}
-					if !wasInit || !visible {
-						activeIDSig.Set(target)
-						focusVisible := keyHighlightSig.Peek()
-						c.Post(func() {
-							if alive && panel.Valid() && openSig.Peek() && focusInitialized && activeIDSig.Peek() == target {
-								focusRow(target, focusVisible)
-							}
-						})
+					// Changing the mounting strategy replaces even surviving rows.
+					// Restore a lost focus, but leave a focused tag alone.
+					replaced := wasInit && visible
+					if replaced {
+						prev := prevRaw.(treeFocusSnap)
+						if (len(prev.snap.visibleIDs) > multiVirtualThreshold) == (len(cur.snap.visibleIDs) > multiVirtualThreshold) {
+							return
+						}
+						if !treeRoot.Valid() || dis.pressedIn() || (ui.Untrack(panel.FocusWithin) && !ui.Untrack(treeRoot.FocusWithin)) {
+							return
+						}
+						// Keep focus inside the tree until the replacement row exists.
+						// Otherwise the window can focus a different row during layout.
+						treeRoot.Focus(ui.FocusOptions{PreventScroll: true, NoRing: true})
+					}
+					activeIDSig.Set(target)
+					restoreFocus := func() {
+						if !alive || !panel.Valid() || !openSig.Peek() || !focusInitialized || activeIDSig.Peek() != target {
+							return
+						}
+						if replaced && (dis.pressedIn() || !treeRoot.Valid() || !ui.Untrack(treeRoot.Focused)) {
+							return
+						}
+						focusRow(target, keyHighlightSig.Peek())
+					}
+					if replaced {
+						// A kept row first acquires its element during list layout.
+						mount.AfterFirstLayout(restoreFocus)
+					} else {
+						c.Post(restoreFocus)
 					}
 				})
 
@@ -589,8 +615,8 @@ func mountTreeSelect(
 				treeBody := func(setMultiple func([]string), height func() float32) {
 					const padTop, padBottom = 2, 6
 					confirmID := func(id string) { confirmTreeID(id, setMultiple, false) }
-					treeRoot := ui.Column().
-						Role(ui.RoleTree).
+					treeRoot = ui.Column().
+						Role(ui.RoleTree).Focusable().TabStop(false).
 						Multiselectable(multi).
 						Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(padTop, 4, padBottom, 4))
 					mount.BindLabel(treeRoot, ro.label)
@@ -728,7 +754,7 @@ func mountTreeSelect(
 					}
 
 					treeRoot.Children(func() {
-						mountPickerRows(visibleIDsMemo.Get, activeIDSig, func(id string) (int, bool) {
+						mountPickerRows(visibleIDsMemo.Get, activeIDSig, scroll, func(id string) (int, bool) {
 							sn := popupSnapMemo.Peek()
 							if sn == nil {
 								return -1, false

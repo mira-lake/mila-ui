@@ -136,6 +136,14 @@ func (sess *multiPopupSession) contentKind(
 	rowEls map[string]ui.Element,
 ) uint8 {
 	status := ro.hasStatus()
+	// Editing can keep the same ScrollView mounted across many queries.
+	// Associate its offset with the last results shown before suspension.
+	if !status && !sess.virtual {
+		query := readSnap().query
+		if sess.eagerSV.Valid() {
+			sess.eagerQuery = query
+		}
+	}
 	if ro.virtualList != nil {
 		return ro.virtualList.contentKind(sess, status, readSnap, activeID, rowEls)
 	}
@@ -305,6 +313,9 @@ func (h *popupListHost) wireOptionRow(item ui.Element, optID string, isSelected 
 	item.Role(ui.RoleOption).KeepFocus()
 	item.Checked(readSelected)
 	item.AccessSelected(readSelected)
+	if h.multiple == nil {
+		bindOptionPosition(item, optID, h.readSnap)
+	}
 	h.bindRow(optID, item)
 
 	allowClick := styleSelectOptionRow(

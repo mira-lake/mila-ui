@@ -79,7 +79,8 @@ func (n *comboNav) initialHighlight(filtering bool, dir int) string {
 	if n.filtered == nil || dir == 0 {
 		return ""
 	}
-	enabled := n.filtered.Peek().enabledIDs
+	snap := n.filtered.Peek()
+	enabled := snap.enabledIDs
 	if len(enabled) == 0 {
 		return ""
 	}
@@ -88,7 +89,7 @@ func (n *comboNav) initialHighlight(filtering bool, dir int) string {
 	}
 	if !filtering && n.readSelected != nil {
 		cur := ui.Untrack(n.readSelected)
-		if cur != "" && slices.Contains(enabled, cur) {
+		if cur != "" && snap.enabledIndex(cur) >= 0 {
 			return cur
 		}
 	}
@@ -114,12 +115,13 @@ func (n *comboNav) step(dir int) {
 	if !n.alive || n.filtered == nil {
 		return
 	}
-	enabled := n.filtered.Peek().enabledIDs
+	snap := n.filtered.Peek()
+	enabled := snap.enabledIDs
 	if len(enabled) == 0 {
 		n.activeID.Set("")
 		return
 	}
-	at := slices.Index(enabled, n.activeID.Peek())
+	at := snap.enabledIndex(n.activeID.Peek())
 	var next int
 	switch {
 	case at < 0 && dir > 0:
@@ -152,13 +154,15 @@ func (n *comboNav) watchEnabled() {
 			return
 		}
 		changed := prev == nil || !next.query.Equal(prev.query)
-		valid := slices.Contains(enabled, cur)
+		valid := next.enabledIndex(cur) >= 0
 		// A host query can update before the input edit callback runs.
 		editing := n.filterActive.Peek() || (prev != nil && len(prev.enabledIDs) > 0 && changed && !next.query.Empty())
 		resultsChanged := prev == nil || !slices.Equal(enabled, prev.enabledIDs)
 		if editing && resultsChanged && (!valid || changed) {
 			n.activeID.Set(enabled[0])
-			n.requestScroll(enabled[0])
+			if changed || !prev.suppressed {
+				n.requestScroll(enabled[0])
+			}
 		} else if !valid {
 			n.activeID.Set("")
 		} else if prev != nil {
@@ -332,5 +336,22 @@ func (n *comboNav) requestScroll(id string) {
 			return
 		}
 		n.vscroll.scrollRow(id, n.rowEls)
+	})
+}
+
+// A modifier change can replay the pointer over a newly opened popup.
+// That first sample only establishes a baseline. A real move still takes
+// effect on entry, even when the previous pointer was outside the panel.
+func bindPopupPointer(c *ui.Context, panel ui.Element, move func()) {
+	mods := ui.Untrack(c.Modifiers)
+	var last ui.Point
+	var sampled bool
+	panel.OnPointerMove(func(x, y float32) {
+		x, y = panel.LocalToWindow(x, y)
+		moved := !sampled && c.Modifiers() == mods || sampled && overlay.PointerMoved(x, y, last.X, last.Y, 0.001)
+		last, sampled = ui.Point{X: x, Y: y}, true
+		if moved {
+			move()
+		}
 	})
 }

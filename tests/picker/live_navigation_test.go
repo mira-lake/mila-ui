@@ -162,6 +162,9 @@ func openLargePicker(t testing.TB, kind string) *testkit.Harness {
 		switch kind {
 		case "native":
 			picker.Select(ui.NewSignal(""), choices, picker.SelectOptions{Label: label})
+		case "inline":
+			role = ui.RoleComboBox
+			picker.Select(ui.NewSignal(""), choices, picker.SelectOptions{Label: label, Query: ui.NewSignal("")})
 		case "search":
 			role = ui.RoleComboBox
 			picker.SearchSelect(ui.NewSignal(""), "", search, picker.SearchOptions{Label: label})
@@ -177,7 +180,7 @@ func openLargePicker(t testing.TB, kind string) *testkit.Harness {
 }
 
 func TestLiveLargePicker(t *testing.T) {
-	for _, kind := range []string{"native", "search", "tree", "multi"} {
+	for _, kind := range []string{"native", "inline", "search", "tree", "multi"} {
 		t.Run(kind, func(t *testing.T) {
 			h := openLargePicker(t, kind)
 			role := ui.RoleListItem
@@ -193,7 +196,7 @@ func TestLiveLargePicker(t *testing.T) {
 			if count == 0 || count > 128 {
 				t.Errorf("mounted %d options", count)
 			}
-			if kind == "search" {
+			if kind == "search" || kind == "inline" {
 				h.Key(0, ui.KeyEscape)
 				h.Key(0, ui.KeyUp)
 			} else {
@@ -219,11 +222,11 @@ func TestLiveLargePicker(t *testing.T) {
 }
 
 func BenchmarkLargePicker(b *testing.B) {
-	for _, kind := range []string{"native", "search", "tree", "multi"} {
+	for _, kind := range []string{"native", "inline", "search", "tree", "multi"} {
 		b.Run(kind, func(b *testing.B) {
 			h := openLargePicker(b, kind)
 			role := ui.RolePopUpButton
-			if kind == "search" {
+			if kind == "search" || kind == "inline" {
 				role = ui.RoleComboBox
 			}
 			p := h.MustAccessByRole(role, "Choices").Bounds.Center()
