@@ -45,7 +45,7 @@ func (c *Card) Content(progress func() float32, indicator func()) {
 	if g.Compact {
 		align = s.Center
 	}
-	ui.Row().Style(s.Width(s.Fill), s.Grow(1), s.MinWidth(0), s.Gap(g.gap), s.Align(align)).AccessHidden(true).Children(func() {
+	ui.Row().Style(s.Width(s.Fill), s.Grow(1), s.MinWidth(0), s.Gap(g.gap), s.Align(align), s.Wrap(g.List)).AccessHidden(true).Children(func() {
 		indicator()
 		support := s.Dynamic(func() s.Attr {
 			tok := g.Tokens.Get()
@@ -53,7 +53,12 @@ func (c *Card) Content(progress func() float32, indicator func()) {
 		})
 		caption := paintutil.CaptionSize(g.Tokens)
 		meta := func(o CardOption) string { return o.Meta }
-		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(theme.SpaceMicro)).Children(func() {
+		textColumn := ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(theme.SpaceMicro))
+		if g.List {
+			// Reserve room for the title before placing metadata on this line.
+			textColumn.Style(s.Basis(2*theme.IconDefault + theme.SpaceInline))
+		}
+		textColumn.Children(func() {
 			c.title(progress)
 			c.optional(func(o CardOption) string { return o.Description }, func(text func() ui.Element) {
 				size := caption
@@ -117,7 +122,10 @@ func (c *Card) title(progress func() float32) {
 			labelEl()
 			return
 		}
-		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceInline), s.Align(s.Center)).Children(func() {
+		if g.List {
+			attrs = append(attrs, s.Basis(theme.IconDefault), s.Grow(1))
+		}
+		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceInline), s.Align(s.Center), s.Wrap(g.List)).Children(func() {
 			ui.Icon(icon).Style(s.Size(theme.IconDefault), s.NoShrink(true), s.Dynamic(func() s.Attr {
 				tok := g.Tokens.Get()
 				ink := tok.Text.Muted.Mix(tok.Selection.Mark, progress())

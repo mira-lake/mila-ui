@@ -66,10 +66,14 @@ func bindBoolChoice(
 	return row.Checked(value.Get)
 }
 
-// Checkbox builds a native checkbox from a writable *ui.Signal[bool], or
-// presents a read-only checkbox when value is nil or read-only. When
-// unavailable reports true at activation time, writes and OnChange are blocked.
+// Checkbox builds a native checkbox from a writable *ui.Signal[bool].
+// A read-only reader tracks its value. A missing binding presents a disabled,
+// unchecked checkbox that cannot take focus. When unavailable reports true
+// at activation time, writes and OnChange are blocked.
 func Checkbox(value ui.Reader[bool], unavailable ui.Reader[bool]) ui.Element {
+	if readers.IsNil(value) {
+		return ui.Row().BaseStyle(choiceRowStyle).Role(ui.RoleCheckBox).Checked(false).AccessDisabled(true)
+	}
 	return bindBoolChoice(value, unavailable, ui.CheckboxBase, ui.RoleCheckBox, false)
 }
 

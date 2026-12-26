@@ -5,6 +5,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -112,7 +113,7 @@ func (rt *animatedTagsRuntime) rowOffset(y float32, selected bool) float32 {
 }
 
 // The first layout puts each button at its destination while its spring
-// still shows the old position. Check only the reindexed buttons once.
+// still shows the old position. Check affected buttons once.
 func (rt *animatedTagsRuntime) finishReflow() {
 	if len(rt.reflows) == 0 {
 		return
@@ -142,19 +143,31 @@ func softenTransfer(soft *ui.Animated) {
 func animateTransfer(rt *animatedTagsRuntime, btn ui.Element, id string) {
 	type slot struct {
 		index             int
+		catalog           *animatedCatalog
+		width             float32
+		tokens            *theme.Tokens
 		selected, reduced bool
 	}
+	size := rt.c.Size()
 	soft := ui.NewAnimated(0, ui.Animation{})
-	ui.Watch(func() slot {
+	var current, pending slot
+	readers.Watch(func() bool {
 		p := rt.part.Get()
-		entry, ok := p.byID[id]
+		entry, ok := p.entry(id)
 		index := entry.index
 		if !entry.selected {
 			index -= p.selected + 1
 		}
-		return slot{index: index, selected: entry.selected, reduced: !ok || rt.readReduced()}
-	}, func(next, prev slot) {
-		if next.reduced {
+		if !ok || rt.readReduced() {
+			pending = slot{reduced: true}
+		} else {
+			pending = slot{index: index, selected: entry.selected, catalog: p.animatedCatalog, width: size.Get().Width, tokens: rt.tokens.Get()}
+		}
+		return current == pending
+	}, func() {
+		next, prev := pending, current
+		current = next
+		if next.reduced || prev.reduced {
 			delete(rt.reflows, btn)
 			soft.Jump(0)
 			return
@@ -166,7 +179,7 @@ func animateTransfer(rt *animatedTagsRuntime, btn ui.Element, id string) {
 		if next.selected != prev.selected {
 			delete(rt.reflows, btn)
 			softenTransfer(soft)
-		} else if next.index != prev.index {
+		} else {
 			if rt.reflows == nil {
 				rt.reflows = make(map[ui.Element]animatedReflow)
 			}

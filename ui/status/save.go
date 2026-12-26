@@ -71,11 +71,17 @@ func SaveFeedback[S ui.StringValue](state func() SaveState, detail S) ui.Element
 
 func mountSaveFeedback(state func() SaveState, readDetail func() string, detailDyn bool, initDetail string) ui.Element {
 	c := ui.Current()
-	readState := state
-	if readState == nil {
-		readState = func() SaveState { return Unchanged }
+	readState := func() SaveState {
+		if state == nil {
+			return Unchanged
+		}
+		switch v := state(); v {
+		case Unchanged, Unsaved, Saving, Confirmed, SaveFailed, SaveUnknown:
+			return v
+		default:
+			return SaveUnknown
+		}
 	}
-
 	labelFn := func() string {
 		return saveStateLabel(i18n.ResolveLocaleIn(c), readState())
 	}

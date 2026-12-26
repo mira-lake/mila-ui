@@ -319,3 +319,72 @@ func TestComposerWrapSelectionVerbatimRejectsInvalidSelections(t *testing.T) {
 		}
 	})
 }
+
+func TestComposerVerbatimEditBoundaries(t *testing.T) {
+	for _, tc := range []struct {
+		name, draft string
+		lo, hi      int
+		input       string
+		paste       bool
+		want        string
+		caret       int
+	}{
+		{"paste replacement", "README", 0, 6, "[[README", true, "[[README", 8},
+		{"paste insertion", "README", 0, 0, "[[", true, "[[]]README", 2},
+		{"paste over padding", "[[x]]", 0, 1, "[[", true, "[[[[x]]", 2},
+		{"typed replacement", "README", 0, 6, "[[README", false, "[[README", 8},
+		{"partial replacement", "文AA", 1, 2, "A[[", true, "文A[[A", 4},
+		{"mixed openers", "[【", 2, 2, "【", false, "[【【", 3},
+		{"insert before existing opener", "[abc]", 0, 0, "[", false, "[[abc]", 1},
+		{"insert after existing opener", "[abc]", 1, 1, "[", false, "[[]]abc]", 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			st := composer.NewState()
+			defer st.Close()
+			st.Text = tc.draft
+			var editor *ui.TextAreaElement
+			tt := testkit.New(t, func() {
+				composer.Composer(st, composer.Options{
+					VerbatimWrap: prop.True,
+					OnEditor:     func(ed *ui.TextAreaElement) { editor = ed },
+				})
+			}, testkit.WithSize(720, 480)).Tester
+			editor.Focus()
+			tt.Frame()
+			editor.SetTextSelection(tc.lo, tc.hi)
+			if tc.paste {
+				tt.SetClipboard(tc.input)
+				tt.Key(ui.Ctrl, ui.KeyV)
+			} else {
+				tt.Type(tc.input)
+			}
+			tt.Frame()
+			lo, hi := st.TextSelection()
+			if st.Text != tc.want || lo != tc.caret || hi != tc.caret {
+				t.Fatalf("draft %q, selection (%d,%d), want %q at %d", st.Text, lo, hi, tc.want, tc.caret)
+			}
+		})
+	}
+}
+
+func TestVerbatimContextMenuPasteReplacement(t *testing.T) {
+	st := composer.NewState()
+	defer st.Close()
+	st.ReplaceDraft("README")
+	tt := testkit.NewToolbar(t, 640, 360, false, func() {
+		composer.Composer(st, composer.Options{VerbatimWrap: prop.True})
+	})
+	tt.SetClipboard("[[README")
+	click(t, tt, "Message composer")
+	tt.Key(ui.Cmd, ui.KeyA)
+	if err := tt.RightClick("Message composer"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.ChooseMenuItem("Paste"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if lo, hi := st.TextSelection(); st.Text != "[[README" || lo != 8 || hi != 8 {
+		t.Fatalf("paste produced %q with selection (%d,%d)", st.Text, lo, hi)
+	}
+}

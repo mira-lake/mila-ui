@@ -1,5 +1,7 @@
 package menucore
 
+import "slices"
+
 // NavKey abstracts keyboard keys relevant to menu hover-session handoff and
 // submenu search focus release.
 type NavKey uint8
@@ -150,7 +152,7 @@ func (s *HoverSession) ClearSession() {
 // ActionFramePlan carries the per-frame entry-point decisions for ActionMenu.
 type ActionFramePlan struct {
 	ShowTrigger    bool
-	ContextEnabled bool
+	ContextEnabled bool // The caller closes unavailable entry points before reconciliation.
 	ButtonWasOpen  bool
 	ContextWasOpen bool
 }
@@ -162,6 +164,7 @@ type ActionState struct {
 	armed      string
 	armedPath  ActionPath
 	dispatched string
+	earlier    map[string]struct{}
 }
 
 // ArmedID returns the action awaiting two-step confirmation, or "".
@@ -181,7 +184,7 @@ func (s *ActionState) ArmedPath() ActionPath {
 	return s.armedPath
 }
 
-// DispatchedID returns the action guarded against repeated dispatch in the
+// DispatchedID returns the most recent guarded action in the
 // current opening, or "".
 func (s *ActionState) DispatchedID() string {
 	if s == nil {
@@ -190,10 +193,30 @@ func (s *ActionState) DispatchedID() string {
 	return s.dispatched
 }
 
+// Dispatched reports whether id has already been confirmed in this opening.
+func (s *ActionState) Dispatched(id string) bool {
+	if s == nil || id == "" {
+		return false
+	}
+	_, ok := s.earlier[id]
+	return ok || s.dispatched == id
+}
+
+func (s *ActionState) recordDispatch(id string) {
+	if s.dispatched != "" {
+		if s.earlier == nil {
+			s.earlier = make(map[string]struct{})
+		}
+		s.earlier[s.dispatched] = struct{}{}
+	}
+	s.dispatched = id
+}
+
 func (s *ActionState) clearIntent() {
 	s.armed = ""
 	s.armedPath = ActionPath{}
 	s.dispatched = ""
+	s.earlier = nil
 }
 
 // Close closes both button and context openings and clears confirmation and
@@ -252,7 +275,7 @@ func (s *ActionState) CancelArmed() {
 func (s *ActionState) CompleteHold(open, contextOpen *bool, id string) {
 	s.armed = ""
 	s.armedPath = ActionPath{}
-	s.dispatched = id
+	s.recordDispatch(id)
 	if open != nil {
 		*open = false
 	}
@@ -267,7 +290,11 @@ func (s *ActionState) CompleteHold(open, contextOpen *bool, id string) {
 // check ConfirmRepeat before invoking Activate so OS double-clicks and keyboard
 // auto-repeats are suppressed before reaching state transitions.
 func (s *ActionState) Activate(id string, path ActionPath, needsConfirm bool) ActionActivation {
-	if needsConfirm && s.armed != id {
+	if id == "" || s.Dispatched(id) {
+		return ActionIgnored
+	}
+	if needsConfirm && (s.armed != id || s.armedPath.Root != path.Root || !slices.Equal(s.armedPath.Deep, path.Deep)) {
+		path.Deep = slices.Clone(path.Deep)
 		s.armed = id
 		s.armedPath = path
 		return ActionArm
@@ -275,7 +302,7 @@ func (s *ActionState) Activate(id string, path ActionPath, needsConfirm bool) Ac
 	s.armed = ""
 	s.armedPath = ActionPath{}
 	if needsConfirm {
-		s.dispatched = id
+		s.recordDispatch(id)
 	}
 	return ActionInvoke
 }
@@ -323,11 +350,11 @@ func (r *ConfirmRepeat) ConsumeRepeat(releasedRepeat bool) bool {
 	return false
 }
 
-// SubmenuSearchState owns per-anchor live search query and focus-handoff state
+// SubmenuSearchState owns per-anchor focus-handoff state
 // inside a searchable submenu panel.
 type SubmenuSearchState struct {
 	AnchorID       uint64
-	Query          string
+	Query          string // Optional caller snapshot. The input owns live text.
 	autoFocused    bool
 	releaseToPanel bool
 }

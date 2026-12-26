@@ -30,6 +30,7 @@ Compact categorization, semantic status, link, checkable filter, and dual-zone t
 
 ## Key Contracts & Pitfalls
 
+- Use `OnChange` to observe user changes to `tag.CheckableTag` because setting its single `OnClick` handler replaces the built-in toggle.
 - `Options.Color` overrides `Options.Tone` and automatically resolves accessible contrast ink across light, dark, and OLED appearances; `Borderless: true` suppresses borders on `Solid` tags and on `Subtle` base surfaces whose resolved fill is neither transparent nor equal to the canvas surface, while keeping `Outline` borders intact (unchecked `Solid` `CheckableTag` uses the `Subtle` base surface, and checked `Subtle` evaluates `Borderless` on its base surface before OLED wash).
 - `Options.Spin` (`prop.Bool`) rotates `Icon` at paint time in 24 steps per 1.2s without rebuilding the view, pausing automatically when disabled via `.Disabled(...)`, hidden, offscreen, or under reduced motion (`theme.WithReducedMotion`, `motion.Adopt`, or system preference).
 - In `tag.AnimatedTags`, clicking or pressing `Enter`/`Space` moves items between zones (`Delete`/`Backspace` also remove focused selected items), while exiting tag copies stay input-inert during transitions and `OnChange` receives a cloned snapshot of selected IDs.

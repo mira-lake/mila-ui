@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/spinnerpaint"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -31,7 +32,7 @@ const (
 )
 
 // Options configures one indeterminate loading circle. Color defaults to the
-// active theme's muted text when nil or zero; pass a getter returning the
+// active theme's muted text when nil or unset; pass a getter returning the
 // surrounding text color to match a status row. HideTrack removes the faint
 // full-circle track. Scoped reduced-motion settings (theme.WithReducedMotion,
 // motion.Adopt, and system preferences) slow the orbit into discrete steps
@@ -41,7 +42,8 @@ const (
 type Options struct {
 	// Size selects the loading circle's diameter in DIPs; zero defaults to Medium.
 	Size Size
-	// Color returns the active arc color; nil or zero defaults to the theme's muted text color.
+	// Color returns the active arc color; nil or !Color.IsSet() uses muted text.
+	// Use style.RGB or style.RGBA to set a color, or style.Transparent to pause the arc.
 	Color func() s.Color
 	// Label supplies the accessible name for the indeterminate progress role; empty defaults to localized "Loading".
 	Label prop.Text
@@ -78,25 +80,23 @@ func Spinner(o Options) ui.Element {
 		s.NoShrink(true),
 	).Role(ui.RoleProgress).Range(0, 1, -1)
 
-	if o.Label == nil {
-		box.Label(func() string {
-			return i18n.TextFor(i18n.ResolveLocaleIn(c), "spinnerLoading", nil)
-		})
-	} else {
-		box.Label(func() string {
-			if v := o.Label(); v != "" {
-				return v
-			}
-			return i18n.TextFor(i18n.ResolveLocaleIn(c), "spinnerLoading", nil)
-		})
-	}
+	box.Label(func() string {
+		if v := prop.ReadText(o.Label); v != "" {
+			return v
+		}
+		return i18n.TextFor(i18n.ResolveLocaleIn(c), "spinnerLoading", nil)
+	})
 
+	var canvas ui.Element
+	box.Children(func() {
+		canvas = ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).AccessHidden(true)
+	})
+	gate := overlay.TrackAvailability(canvas, nil, nil)
 	alive := true
 	var (
 		stepCancel  func()
 		stepFPS     float32
 		stepReduced bool
-		canvas      ui.Element
 	)
 	cancelStep := func() {
 		if stepCancel != nil {
@@ -104,9 +104,12 @@ func Spinner(o Options) ui.Element {
 			stepCancel = nil
 		}
 	}
+	const positions = 8
+	var stepIndex int
 	repaint := func() {
 		stepCancel = nil
-		if alive && canvas.Valid() {
+		if a := gate.Peek(); alive && a.InView && !a.Hidden && !a.Inactive && !a.Disabled {
+			stepIndex = (stepIndex + 1) % positions
 			canvas.Repaint()
 		}
 	}
@@ -135,17 +138,16 @@ func Spinner(o Options) ui.Element {
 		cancelStep()
 	})
 
-	box.Children(func() {
-		canvas = ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).AccessHidden(true)
-	})
-	paintutil.RepaintOnWindowState(canvas)
 	// A clipped or hidden canvas may not receive Draw at all.
-	inView := canvas.InView(ui.InViewOptions{})
 	ui.Watch(func() bool {
-		return inView.Get() && c.WindowActive().Get() && !c.WindowHidden().Get()
-	}, func(visible, _ bool) {
+		a := gate.Get()
+		return a.InView && !a.Inactive && !a.Hidden
+	}, func(visible, prev bool) {
 		if !visible {
 			cancelStep()
+		}
+		if visible != prev {
+			canvas.Repaint()
 		}
 	})
 
@@ -188,10 +190,20 @@ func Spinner(o Options) ui.Element {
 		}
 		head := -math.Pi / 2
 		isReduced := reduced.Peek() || p.ReduceMotion()
-		if alive && !disabled && paintutil.PaintActive(c, r, p.Visible()) {
+		if a := gate.Peek(); alive && ink.A != 0 && !disabled && !a.Hidden && !a.Inactive {
 			scheduleStep(p, isReduced)
 			// ArcHead holds the reduced phase even when a faster peer repaints.
-			head = spinnerpaint.ArcHead(p.Now(), isReduced)
+			period := spinnerpaint.ArcPeriod
+			if isReduced {
+				period = spinnerpaint.ArcReducedPeriod
+			}
+			// At very low rates a timer can span an entire revolution.
+			// Advance only on our own ticks, even if a sibling repaints.
+			if stepFPS > 0 && float64(stepFPS)*period.Seconds() < positions {
+				head += 2 * math.Pi * float64(stepIndex) / positions
+			} else {
+				head = spinnerpaint.ArcHead(p.Now(), isReduced)
+			}
 		} else {
 			cancelStep()
 		}
