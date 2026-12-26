@@ -155,6 +155,12 @@ func (l *clusterLayout) itemPlaced(key string) bool {
 	return ok && i < lay.placedCount()
 }
 
+func (l *clusterLayout) placedIDsPeek() []string {
+	ids := l.items.Peek().ids
+	placed := l.snap.Peek().placedCount()
+	return ids[:min(placed, len(ids))]
+}
+
 // Shadows and hit targets use the same window coordinates. An item can
 // move to a new index even if the resolved geometry hasn't changed.
 func (l *clusterLayout) triggerCircle() s.Attr {

@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"container/heap"
 	"math"
+	"math/bits"
 )
 
 type gridSlot struct {
@@ -252,25 +253,41 @@ func reflowGridInViewport(kind Layout, n int, r0, r1, gap float64, anchor Point,
 		}
 	}
 
-	placed := len(best)
-	if placed > 0 {
-		if bestX.step > 1+1e-6 && bestY.step > 1+1e-6 {
-			heapSortSlots(best, func(a, b gridSlot) bool {
-				return compareGridReadingOrder(kind, a, b) < 0
-			})
-			for _, s := range best {
-				out = append(out, s.pt)
+	var staggered []Point
+	if len(best) < n && totalCells <= 64 && (hiX-loX > 1e-6 || hiY-loY > 1e-6) {
+		itemClear := step * (1 - 1e-9)
+		if cand := selectStaggeredSafePoints(n, anchor, loX, hiX, loY, hiY, step, minTrig, trigClear, itemClear, cols, rows, prefX, prefY, alignScale); len(cand) > len(best) &&
+			verifySafePlacement(cand, anchor, loX, hiX, loY, hiY, trigClear, itemClear) {
+			staggered = cand
+		}
+	}
+
+	var placed int
+	if len(staggered) > 0 {
+		placed = len(staggered)
+		out = append(out, staggered...)
+		orderReflowedPoints(kind, out[:placed])
+	} else {
+		placed = len(best)
+		if placed > 0 {
+			if bestX.step > 1+1e-6 && bestY.step > 1+1e-6 {
+				heapSortSlots(best, func(a, b gridSlot) bool {
+					return compareGridReadingOrder(kind, a, b) < 0
+				})
+				for _, s := range best {
+					out = append(out, s.pt)
+				}
+			} else {
+				// Preserve the legacy subpixel reading-order tie-break when cell
+				// spacing is at or below the 1 DIP tolerance.
+				heapSortSlots(best, func(a, b gridSlot) bool {
+					return compareGridSlots(a, b) < 0
+				})
+				for _, s := range best {
+					out = append(out, s.pt)
+				}
+				orderReflowedPoints(kind, out[:placed])
 			}
-		} else {
-			// Preserve the legacy subpixel reading-order tie-break when cell
-			// spacing is at or below the 1 DIP tolerance.
-			heapSortSlots(best, func(a, b gridSlot) bool {
-				return compareGridSlots(a, b) < 0
-			})
-			for _, s := range best {
-				out = append(out, s.pt)
-			}
-			orderReflowedPoints(kind, out[:placed])
 		}
 	}
 
@@ -298,6 +315,241 @@ func reflowGridInViewport(kind Layout, n int, r0, r1, gap float64, anchor Point,
 	}
 
 	return out, placed
+}
+
+func appendUniqueCoord(dst []float64, v, lo, hi, tol float64, limit int) []float64 {
+	if len(dst) >= limit || !isFinite(v) || v < lo-tol || v > hi+tol {
+		return dst
+	}
+	v = clamp(v, lo, hi)
+	for _, existing := range dst {
+		if math.Abs(existing-v) <= tol {
+			return dst
+		}
+	}
+	return append(dst, v)
+}
+
+func collectStaggeredAxis(lo, hi, anchor, step, minTrig float64, count int) []float64 {
+	const maxCoords = 10
+	tol := max(1e-3, step*1e-4)
+	xs := make([]float64, 0, maxCoords)
+	xs = appendUniqueCoord(xs, lo, lo, hi, tol, maxCoords)
+	xs = appendUniqueCoord(xs, hi, lo, hi, tol, maxCoords)
+	for k := 1; k < count; k++ {
+		xs = appendUniqueCoord(xs, lo+float64(k)*step, lo, hi, tol, maxCoords)
+		xs = appendUniqueCoord(xs, hi-float64(k)*step, lo, hi, tol, maxCoords)
+	}
+	xs = appendUniqueCoord(xs, anchor+step, lo, hi, tol, maxCoords)
+	xs = appendUniqueCoord(xs, anchor-step, lo, hi, tol, maxCoords)
+	xs = appendUniqueCoord(xs, anchor+minTrig, lo, hi, tol, maxCoords)
+	xs = appendUniqueCoord(xs, anchor-minTrig, lo, hi, tol, maxCoords)
+	if count > 2 {
+		spanStep := (hi - lo) / float64(count-1)
+		for k := 1; k < count-1; k++ {
+			xs = appendUniqueCoord(xs, lo+float64(k)*spanStep, lo, hi, tol, maxCoords)
+		}
+	}
+	xs = appendUniqueCoord(xs, (lo+hi)*0.5, lo, hi, tol, maxCoords)
+	xs = appendUniqueCoord(xs, anchor, lo, hi, tol, maxCoords)
+	return xs
+}
+
+// selectStaggeredSafePoints searches a bounded pool mixing boundary, grid, and
+// trigger-tangent coordinates when rigid Cartesian grids fall short on a tight
+// viewport, returning up to n mutually separated points that clear the trigger.
+func selectStaggeredSafePoints(
+	n int,
+	anchor Point,
+	loX, hiX, loY, hiY, step, minTrig, trigClear, itemClear float64,
+	cols, rows int,
+	prefX, prefY, alignScale float64,
+) []Point {
+	xs := collectStaggeredAxis(loX, hiX, anchor.X, step, minTrig, cols)
+	ys := collectStaggeredAxis(loY, hiY, anchor.Y, step, minTrig, rows)
+
+	const maxPool = 64
+	tol := max(1e-3, step*1e-4)
+	pool := make([]gridSlot, 0, min(maxPool*2, len(xs)*len(ys)+8))
+	addPoint := func(x, y float64, onEdge bool) {
+		if !isFinite(x) || !isFinite(y) || x < loX-tol || x > hiX+tol || y < loY-tol || y > hiY+tol {
+			return
+		}
+		x = clamp(x, loX, hiX)
+		y = clamp(y, loY, hiY)
+		dx, dy := x-anchor.X, y-anchor.Y
+		dist := math.Hypot(dx, dy)
+		if dist < trigClear {
+			return
+		}
+		for _, existing := range pool {
+			if math.Abs(existing.pt.X-x) <= tol && math.Abs(existing.pt.Y-y) <= tol {
+				return
+			}
+		}
+		alignPenalty := 0.0
+		if dist > 1e-3 {
+			dot := (dx*prefX + dy*prefY) / dist
+			alignPenalty = (1.0 - dot) * alignScale
+		}
+		edgeRank := int32(1)
+		if onEdge {
+			edgeRank = 0
+		}
+		pool = append(pool, gridSlot{
+			pt:    Point{X: x, Y: y},
+			score: dist + alignPenalty,
+			row:   edgeRank,
+		})
+	}
+
+	// Exact trigger-clearance tangent points along the four legal boundaries.
+	for _, x := range [2]float64{loX, hiX} {
+		if dx := math.Abs(x - anchor.X); dx < minTrig {
+			dy := math.Sqrt(minTrig*minTrig - dx*dx)
+			addPoint(x, anchor.Y-dy, true)
+			addPoint(x, anchor.Y+dy, true)
+		}
+	}
+	for _, y := range [2]float64{loY, hiY} {
+		if dy := math.Abs(y - anchor.Y); dy < minTrig {
+			dx := math.Sqrt(minTrig*minTrig - dy*dy)
+			addPoint(anchor.X-dx, y, true)
+			addPoint(anchor.X+dx, y, true)
+		}
+	}
+	for _, y := range ys {
+		yEdge := math.Abs(y-loY) <= tol || math.Abs(y-hiY) <= tol
+		for _, x := range xs {
+			xEdge := math.Abs(x-loX) <= tol || math.Abs(x-hiX) <= tol
+			addPoint(x, y, xEdge || yEdge)
+		}
+	}
+	if len(pool) == 0 {
+		return nil
+	}
+
+	if len(pool) > maxPool {
+		// Prioritize boundary points before interior points when trimming to 64.
+		heapSortSlots(pool, func(a, b gridSlot) bool {
+			if a.row != b.row {
+				return a.row < b.row
+			}
+			return compareGridSlots(a, b) < 0
+		})
+		pool = pool[:maxPool]
+	}
+	heapSortSlots(pool, func(a, b gridSlot) bool {
+		return compareGridSlots(a, b) < 0
+	})
+
+	m := len(pool)
+	var compat [maxPool]uint64
+	for i := range m {
+		pi := pool[i].pt
+		for j := i + 1; j < m; j++ {
+			if math.Hypot(pi.X-pool[j].pt.X, pi.Y-pool[j].pt.Y) >= itemClear {
+				compat[i] |= uint64(1) << j
+				compat[j] |= uint64(1) << i
+			}
+		}
+	}
+
+	var allMask uint64
+	if m == 64 {
+		allMask = ^uint64(0)
+	} else {
+		allMask = (uint64(1) << m) - 1
+	}
+
+	// Minimum-conflict greedy pass gives a strong initial lower bound.
+	var bestMask uint64
+	bestCount := 0
+	{
+		avail := allMask
+		var mask uint64
+		count := 0
+		for avail != 0 && count < n {
+			pick := -1
+			bestDeg := -1
+			for rem := avail; rem != 0; rem &= rem - 1 {
+				idx := bits.TrailingZeros64(rem)
+				deg := bits.OnesCount64(avail & compat[idx])
+				if deg > bestDeg {
+					bestDeg = deg
+					pick = idx
+				}
+			}
+			mask |= uint64(1) << pick
+			avail &= compat[pick]
+			count++
+		}
+		bestMask, bestCount = mask, count
+	}
+
+	// Bounded branch-and-bound when greedy did not yet reach n.
+	if bestCount < n {
+		const maxVisits = 4096
+		visits := 0
+		var search func(curMask, avail uint64, curCount int)
+		search = func(curMask, avail uint64, curCount int) {
+			if curCount > bestCount {
+				bestCount = curCount
+				bestMask = curMask
+			}
+			if bestCount >= n || avail == 0 || visits >= maxVisits {
+				return
+			}
+			if curCount+bits.OnesCount64(avail) <= bestCount {
+				return
+			}
+			visits++
+			pick := -1
+			bestDeg := -1
+			for rem := avail; rem != 0; rem &= rem - 1 {
+				idx := bits.TrailingZeros64(rem)
+				deg := bits.OnesCount64(avail & compat[idx])
+				if deg > bestDeg {
+					bestDeg = deg
+					pick = idx
+				}
+			}
+			bit := uint64(1) << pick
+			search(curMask|bit, avail&compat[pick], curCount+1)
+			if bestCount >= n || visits >= maxVisits {
+				return
+			}
+			search(curMask, avail&^bit, curCount)
+		}
+		search(0, allMask, 0)
+	}
+
+	if bestCount == 0 {
+		return nil
+	}
+	res := make([]Point, 0, bestCount)
+	for mask := bestMask; mask != 0; mask &= mask - 1 {
+		res = append(res, pool[bits.TrailingZeros64(mask)].pt)
+	}
+	return res
+}
+
+func verifySafePlacement(pts []Point, anchor Point, loX, hiX, loY, hiY, trigClear, itemClear float64) bool {
+	tol := 1e-6
+	for i, c := range pts {
+		if !isFinite(c.X) || !isFinite(c.Y) || c.X < loX-tol || c.X > hiX+tol || c.Y < loY-tol || c.Y > hiY+tol {
+			return false
+		}
+		if math.Hypot(c.X-anchor.X, c.Y-anchor.Y) < trigClear {
+			return false
+		}
+		for j := i + 1; j < len(pts); j++ {
+			if math.Hypot(c.X-pts[j].X, c.Y-pts[j].Y) < itemClear {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 func layoutPreferredDir(kind Layout) (float64, float64) {

@@ -1091,6 +1091,205 @@ func TestBridgePairsSettledDetachesSmoothlyBeforeRest(t *testing.T) {
 	}
 }
 
+func TestResolveLayoutTightSquareOffCenterStaggersAllFour(t *testing.T) {
+	anchors := []Point{
+		{X: 55, Y: 55},
+		{X: 105, Y: 55},
+		{X: 55, Y: 105},
+		{X: 105, Y: 105},
+		{X: 40, Y: 40},
+	}
+	for _, anchor := range anchors {
+		t.Run(fmt.Sprintf("anchor=%.0f,%.0f", anchor.X, anchor.Y), func(t *testing.T) {
+			spec := LayoutSpec{
+				Requested:     LayoutLineRight,
+				Count:         4,
+				TriggerRadius: 22,
+				ItemRadius:    20,
+				Gap:           10,
+				AnchorCenter:  anchor,
+				ViewportW:     160,
+				ViewportH:     160,
+				EdgeMargin:    12,
+			}
+			res := ResolveLayout(spec)
+			if res.Placed != 4 {
+				t.Fatalf("Placed = %d, want 4 (centers=%+v)", res.Placed, res.Centers)
+			}
+			minTrig := spec.TriggerRadius + spec.ItemRadius + spec.Gap*0.5 - 1e-6
+			minItem := 2*spec.ItemRadius + spec.Gap - 1e-6
+			for i, c := range res.Centers {
+				if c.X < 32-1e-6 || c.X > 128+1e-6 || c.Y < 32-1e-6 || c.Y > 128+1e-6 {
+					t.Errorf("item %d out of margin bounds: %+v", i, c)
+				}
+				if d := math.Hypot(c.X-anchor.X, c.Y-anchor.Y); d < minTrig {
+					t.Errorf("item %d crowds trigger: dist=%.2f < %.2f", i, d, minTrig)
+				}
+				for j := i + 1; j < len(res.Centers); j++ {
+					if d := math.Hypot(c.X-res.Centers[j].X, c.Y-res.Centers[j].Y); d < minItem {
+						t.Errorf("items %d/%d overlap: dist=%.2f < %.2f", i, j, d, minItem)
+					}
+				}
+			}
+		})
+	}
+
+	// Corner anchor (40,40) in 160x160 leaves room along the opposite walls for
+	// five staggered items without violating trigger clearance or item gap.
+	t.Run("anchor=40,40/count=5", func(t *testing.T) {
+		anchor := Point{X: 40, Y: 40}
+		res := ResolveLayout(LayoutSpec{
+			Requested:     LayoutLineRight,
+			Count:         5,
+			TriggerRadius: 22,
+			ItemRadius:    20,
+			Gap:           10,
+			AnchorCenter:  anchor,
+			ViewportW:     160,
+			ViewportH:     160,
+			EdgeMargin:    12,
+		})
+		if res.Placed != 5 {
+			t.Fatalf("Placed = %d, want 5 (centers=%+v)", res.Placed, res.Centers)
+		}
+		for i, c := range res.Centers {
+			if c.X < 32-1e-6 || c.X > 128+1e-6 || c.Y < 32-1e-6 || c.Y > 128+1e-6 {
+				t.Errorf("item %d out of bounds: %+v", i, c)
+			}
+			if d := math.Hypot(c.X-anchor.X, c.Y-anchor.Y); d < 47-1e-6 {
+				t.Errorf("item %d crowds trigger: dist=%.2f", i, d)
+			}
+			for j := i + 1; j < len(res.Centers); j++ {
+				if d := math.Hypot(c.X-res.Centers[j].X, c.Y-res.Centers[j].Y); d < 50-1e-6 {
+					t.Errorf("items %d/%d overlap: dist=%.2f", i, j, d)
+				}
+			}
+		}
+	})
+}
+
+func TestResolveLayoutEdgeCornerArcTranslatesInsteadOfReflowing(t *testing.T) {
+	cases := []struct {
+		name      string
+		anchor    Point
+		wantKind  Layout
+		arcOrigin Point
+	}{
+		{"top-left", Point{X: 30, Y: 30}, LayoutCornerBottomRight, Point{X: 32, Y: 32}},
+		{"top-right", Point{X: 330, Y: 30}, LayoutCornerBottomLeft, Point{X: 328, Y: 32}},
+		{"bottom-left", Point{X: 30, Y: 250}, LayoutCornerTopRight, Point{X: 32, Y: 248}},
+		{"bottom-right", Point{X: 330, Y: 250}, LayoutCornerTopLeft, Point{X: 328, Y: 248}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			spec := LayoutSpec{
+				Requested:     LayoutAuto,
+				Count:         5,
+				TriggerRadius: 22,
+				ItemRadius:    20,
+				Gap:           10,
+				AnchorCenter:  tc.anchor,
+				ViewportW:     360,
+				ViewportH:     280,
+				EdgeMargin:    12,
+			}
+			res := ResolveLayout(spec)
+			if res.Kind != tc.wantKind {
+				t.Fatalf("Kind = %v, want %v", res.Kind, tc.wantKind)
+			}
+			if res.Placed != 5 {
+				t.Fatalf("Placed = %d, want 5", res.Placed)
+			}
+			for i, c := range res.Centers {
+				if c.X < 32-1e-6 || c.X > 328+1e-6 || c.Y < 32-1e-6 || c.Y > 248+1e-6 {
+					t.Fatalf("item %d out of margin bounds: %+v", i, c)
+				}
+				r := math.Hypot(c.X-tc.arcOrigin.X, c.Y-tc.arcOrigin.Y)
+				if math.Abs(r-res.Orbit) > 1e-3 {
+					t.Fatalf("item %d drifted off translated arc: radius=%.4f want=%.4f (centers=%+v)", i, r, res.Orbit, res.Centers)
+				}
+				if i > 0 {
+					chord := math.Hypot(c.X-res.Centers[i-1].X, c.Y-res.Centers[i-1].Y)
+					if math.Abs(chord-50) > 1e-3 {
+						t.Fatalf("chord %d-%d = %.4f, want 50.0 (centers=%+v)", i-1, i, chord, res.Centers)
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestCentersOverlapBucketedMatchesBruteForce(t *testing.T) {
+	const thresh = 50.0
+
+	// 65 well-spaced points on a 10x7 grid (spacing 60 > 50): zero collisions.
+	clean := make([]Point, 0, 65)
+	for row := range 7 {
+		for col := range 10 {
+			if len(clean) == 65 {
+				break
+			}
+			clean = append(clean, Point{X: float64(col) * 60, Y: float64(row) * 60})
+		}
+	}
+	if centersOverlapBucketed(clean, thresh) {
+		t.Fatal("expected clean 65-point grid to have no overlap")
+	}
+	if centersOverlap(Point{X: -200, Y: -200}, 22, clean, 20, 10) {
+		t.Fatal("centersOverlap falsely flagged clean 65-point set")
+	}
+
+	// Cross-bucket non-adjacent collision: item 0 at (49, 0) in cell (0,0) and
+	// item 64 at (51, 0) in cell (1,0), distance 2 < 50, while all adjacent pairs
+	// (i-1, i) remain far apart.
+	cross := slices.Clone(clean)
+	cross[0] = Point{X: 49, Y: -100}
+	cross[64] = Point{X: 51, Y: -100}
+	if !centersOverlapBucketed(cross, thresh) {
+		t.Fatal("bucketed check missed cross-bucket non-adjacent collision")
+	}
+	if !centersOverlap(Point{X: -300, Y: -300}, 22, cross, 20, 10) {
+		t.Fatal("centersOverlap missed cross-bucket non-adjacent collision")
+	}
+
+	// Randomized cross-check against brute force across negative coordinates,
+	// dense clusters (>4 points per cell), and sparse layouts.
+	rng := rand.New(rand.NewPCG(7, 13))
+	for trial := range 60 {
+		n := 65 + rng.IntN(40)
+		span := 600.0
+		if trial%3 == 0 {
+			span = 120.0 // dense collisions
+		} else if trial%3 == 1 {
+			span = 2500.0 // mostly sparse
+		}
+		pts := make([]Point, n)
+		for i := range n {
+			pts[i] = Point{
+				X: -span*0.5 + rng.Float64()*span,
+				Y: -span*0.5 + rng.Float64()*span,
+			}
+		}
+		// Match brute check over all non-adjacent pairs plus adjacent pairs.
+		wantBrute := false
+		for i := range n {
+			for j := i + 1; j < n; j++ {
+				if math.Hypot(pts[i].X-pts[j].X, pts[i].Y-pts[j].Y) < thresh {
+					wantBrute = true
+					break
+				}
+			}
+			if wantBrute {
+				break
+			}
+		}
+		got := centersOverlapBucketed(pts, thresh)
+		if got != wantBrute {
+			t.Fatalf("trial %d (n=%d, span=%.0f): bucketed=%v want=%v", trial, n, span, got, wantBrute)
+		}
+	}
+}
+
 func BenchmarkResolveLayoutDefaultViewport(b *testing.B) {
 	spec := LayoutSpec{
 		Requested:     LayoutFanUp,

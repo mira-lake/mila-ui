@@ -1,9 +1,11 @@
 package actioncluster_test
 
 import (
+	"bytes"
 	"fmt"
 	"math"
 	"testing"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -259,16 +261,17 @@ func TestClusterOverflowHidesUnplacedItemsAndRecoversOnResize(t *testing.T) {
 
 func TestClusterWindowEdgeAnchorsKeepHitTargetsInsideAndSeparate(t *testing.T) {
 	edges := []struct {
-		name   string
-		style  s.Attr
-		layout actioncluster.Layout
+		name      string
+		style     s.Attr
+		layout    actioncluster.Layout
+		cornerArc bool
 	}{
-		{"top-left-auto", s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Start), s.Justify(s.Start), s.Padding(8)), actioncluster.LayoutAuto},
-		{"top-right-auto", s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.End), s.Justify(s.Start), s.Padding(8)), actioncluster.LayoutAuto},
-		{"bottom-left-auto", s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Start), s.Justify(s.End), s.Padding(8)), actioncluster.LayoutAuto},
-		{"bottom-right-auto", s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.End), s.Justify(s.End), s.Padding(8)), actioncluster.LayoutAuto},
-		{"right-edge-fan-right", s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.End), s.Justify(s.Center), s.Padding(8)), actioncluster.LayoutFanRight},
-		{"bottom-edge-line-down", s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.End), s.Padding(8)), actioncluster.LayoutLineDown},
+		{"top-left-auto", s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Start), s.Justify(s.Start), s.Padding(8)), actioncluster.LayoutAuto, true},
+		{"top-right-auto", s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.End), s.Justify(s.Start), s.Padding(8)), actioncluster.LayoutAuto, true},
+		{"bottom-left-auto", s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Start), s.Justify(s.End), s.Padding(8)), actioncluster.LayoutAuto, true},
+		{"bottom-right-auto", s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.End), s.Justify(s.End), s.Padding(8)), actioncluster.LayoutAuto, true},
+		{"right-edge-fan-right", s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.End), s.Justify(s.Center), s.Padding(8)), actioncluster.LayoutFanRight, false},
+		{"bottom-edge-line-down", s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.End), s.Padding(8)), actioncluster.LayoutLineDown, false},
 	}
 
 	const winW, winH = float32(360), float32(280)
@@ -324,6 +327,240 @@ func TestClusterWindowEdgeAnchorsKeepHitTargetsInsideAndSeparate(t *testing.T) {
 			if len(hits) != len(items) {
 				t.Fatalf("window-edge hit %d/%d items (%v)", len(hits), len(items), hits)
 			}
+			if tc.cornerArc {
+				// Verify the corner layout kept its translated circular arc rather
+				// than falling back to a rectangular grid.
+				first := bounds[0].Center()
+				last := bounds[len(bounds)-1].Center()
+				// For a 90-degree quadrant arc, one endpoint shares the arc origin's X
+				// and the other shares its Y; check uniform adjacent chords and equal
+				// radii from the corner intersection of the two endpoint axes.
+				c0 := ui.Point{X: first.X, Y: last.Y}
+				c1 := ui.Point{X: last.X, Y: first.Y}
+				arcOrigin := c0
+				if math.Hypot(float64(c1.X-trigC.X), float64(c1.Y-trigC.Y)) < math.Hypot(float64(c0.X-trigC.X), float64(c0.Y-trigC.Y)) {
+					arcOrigin = c1
+				}
+				wantR := math.Hypot(float64(first.X-arcOrigin.X), float64(first.Y-arcOrigin.Y))
+				for i, b := range bounds {
+					c := b.Center()
+					r := math.Hypot(float64(c.X-arcOrigin.X), float64(c.Y-arcOrigin.Y))
+					if math.Abs(r-wantR) > 1.5 {
+						t.Fatalf("corner item %d broke circular arc shape: r=%.2f want=%.2f (bounds=%+v)", i, r, wantR, bounds)
+					}
+					if i > 0 {
+						prev := bounds[i-1].Center()
+						chord := math.Hypot(float64(c.X-prev.X), float64(c.Y-prev.Y))
+						if math.Abs(chord-50) > 1.5 {
+							t.Fatalf("corner adjacent chord %d-%d = %.2f, want ~50 (bounds=%+v)", i-1, i, chord, bounds)
+						}
+					}
+				}
+			}
 		})
+	}
+}
+
+func TestClusterTightSquareOffCenterAllFourHittable(t *testing.T) {
+	open := ui.NewSignal(true)
+	var hits []string
+	items := []actioncluster.Item{
+		{ID: "i1", Label: "Act 1", Icon: icons.FileText(), KeepOpen: true},
+		{ID: "i2", Label: "Act 2", Icon: icons.Terminal(), KeepOpen: true},
+		{ID: "i3", Label: "Act 3", Icon: icons.Bot(), KeepOpen: true},
+		{ID: "i4", Label: "Act 4", Icon: icons.Zap(), KeepOpen: true},
+	}
+
+	// Padding 33 with 44x44 medium trigger places anchor center at (55, 55).
+	h := testkit.New(t, func() {
+		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Start), s.Justify(s.Start), s.Padding(33)).Children(func() {
+			actioncluster.Cluster(open, items, actioncluster.Options{
+				Label:      prop.Str("Open"),
+				CloseLabel: prop.Str("Close"),
+				Layout:     actioncluster.LayoutLineRight,
+				OnSelect:   func(id string) { hits = append(hits, id) },
+			})
+		})
+	}, testkit.WithSize(160, 160), testkit.WithReduceMotion(true))
+	h.Frame()
+
+	closeBtn := h.MustAccessByRole(ui.RoleMenuButton, "Close")
+	trigC := closeBtn.Bounds.Center()
+	bounds := make([]ui.Rect, len(items))
+	for i, it := range items {
+		node, ok := findAccess(h, it.Label)
+		if !ok {
+			t.Fatalf("missing item %q; all four should mount in 160x160 at anchor (55,55)", it.Label)
+		}
+		bounds[i] = node.Bounds
+		if node.Bounds.X < 0 || node.Bounds.Y < 0 || node.Bounds.X+node.Bounds.W > 160 || node.Bounds.Y+node.Bounds.H > 160 {
+			t.Fatalf("item %q out of 160x160 bounds: %+v", it.Label, node.Bounds)
+		}
+		c := node.Bounds.Center()
+		if d := math.Hypot(float64(c.X-trigC.X), float64(c.Y-trigC.Y)); d < 46.5 {
+			t.Fatalf("item %q crowds trigger: dist=%.2f", it.Label, d)
+		}
+		for j := range i {
+			oc := bounds[j].Center()
+			if d := math.Hypot(float64(c.X-oc.X), float64(c.Y-oc.Y)); d < 49.5 {
+				t.Fatalf("items %d/%d overlap: dist=%.2f", j, i, d)
+			}
+		}
+		h.ClickAt(c)
+	}
+	if len(hits) != 4 {
+		t.Fatalf("hit %d/4 items (%v)", len(hits), hits)
+	}
+	h.ClickAt(trigC)
+	if open.Peek() {
+		t.Fatal("trigger close button did not close cluster")
+	}
+}
+
+func TestClusterShrinkTransfersFocusFromUnmountedItem(t *testing.T) {
+	open := ui.NewSignal(true)
+	var hits []string
+	items := []actioncluster.Item{
+		{ID: "i1", Label: "Act 1", Icon: icons.FileText(), Shortcut: "1", KeepOpen: true},
+		{ID: "i2", Label: "Act 2", Icon: icons.Terminal(), Shortcut: "2", KeepOpen: true},
+		{ID: "i3", Label: "Act 3", Icon: icons.Bot(), Shortcut: "3", KeepOpen: true},
+		{ID: "i4", Label: "Act 4", Icon: icons.Zap(), Shortcut: "4", KeepOpen: true},
+		{ID: "i5", Label: "Act 5", Icon: icons.Bell(), Shortcut: "5", KeepOpen: true},
+	}
+
+	h := testkit.New(t, func() {
+		ui.Box().Style(fillCenter()).Children(func() {
+			ui.Button("Outside").Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Size(4, 4))
+			actioncluster.Cluster(open, items, actioncluster.Options{
+				Label:      prop.Str("Open"),
+				CloseLabel: prop.Str("Close"),
+				Layout:     actioncluster.LayoutLineRight,
+				OnSelect:   func(id string) { hits = append(hits, id) },
+			})
+		})
+	}, testkit.WithSize(420, 320), testkit.WithReduceMotion(true))
+	h.Frame()
+
+	if err := h.Focus("Act 5"); err != nil {
+		t.Fatalf("focus Act 5: %v", err)
+	}
+	if !h.Focused("Act 5") {
+		t.Fatal("Act 5 did not take focus")
+	}
+
+	// Shrink to 64x180 where only 2 items fit: focus must transfer cleanly to a
+	// surviving cluster control instead of dropping to empty.
+	h.Resize(64, 180)
+	h.Frame()
+	if !h.Focused("Act 1") && !h.Focused("Act 2") && !h.Focused("Close") {
+		t.Fatalf("shrinking window dropped focus when Act 5 unmounted (Act1=%v Act2=%v Close=%v)",
+			h.Focused("Act 1"), h.Focused("Act 2"), h.Focused("Close"))
+	}
+
+	// Scope keyboard navigation (Home/End/Arrow) must remain active.
+	h.Key(0, ui.KeyHome)
+	if !h.Focused("Act 1") {
+		t.Fatal("Home after shrink did not focus Act 1")
+	}
+	h.Key(0, ui.KeyEnd)
+	if !h.Focused("Act 2") {
+		t.Fatal("End after shrink did not focus Act 2")
+	}
+	h.Key(0, ui.Key1)
+	h.Key(0, ui.Key5)
+	if len(hits) != 1 || hits[0] != "i1" {
+		t.Fatalf("shortcuts under overflow = %v, want [i1] only", hits)
+	}
+
+	// Shrinking further so zero items fit must transfer focus to the Close
+	// button inside the overlay scope rather than dropping focus.
+	h.Resize(44, 44)
+	h.Frame()
+	if !h.Focused("Close") {
+		t.Fatal("shrinking to zero placed items did not transfer focus to Close button")
+	}
+
+	// Expanding window back exposes Act 5 again; keyboard navigation and shortcut
+	// reach it immediately.
+	h.Resize(420, 320)
+	h.Frame()
+	h.Key(0, ui.KeyEnd)
+	if !h.Focused("Act 5") {
+		t.Fatal("End after expanding back did not focus Act 5")
+	}
+	h.Key(0, ui.Key5)
+	if len(hits) != 2 || hits[1] != "i5" {
+		t.Fatalf("shortcut 5 after expand = %v, want [i1 i5]", hits)
+	}
+
+	// Shrinking while focus is outside the cluster must not steal external focus.
+	if err := h.Focus("Outside"); err != nil {
+		t.Fatalf("focus Outside: %v", err)
+	}
+	h.Resize(64, 180)
+	h.Frame()
+	if !h.Focused("Outside") {
+		t.Fatal("shrinking cluster stole focus from external control")
+	}
+}
+
+func TestClusterOverflowMotionTracksOnlyVisibleItems(t *testing.T) {
+	open := ui.NewSignal(false)
+	items := make([]actioncluster.Item, 100)
+	for i := range items {
+		items[i] = actioncluster.Item{
+			ID:       fmt.Sprintf("item-%d", i),
+			Label:    fmt.Sprintf("Act %d", i+1),
+			Icon:     icons.FileText(),
+			KeepOpen: true,
+		}
+	}
+
+	h := testkit.New(t, func() {
+		ui.Box().Style(fillCenter(), s.Background(theme.Color(func(tok *theme.Tokens) s.Color { return tok.Surface.Canvas }))).Children(func() {
+			actioncluster.Cluster(open, items, actioncluster.Options{
+				Label:      prop.Str("Open"),
+				CloseLabel: prop.Str("Close"),
+				Layout:     actioncluster.LayoutLineRight,
+			})
+		})
+	}, testkit.WithSize(64, 180), testkit.WithMode(theme.AppearanceBlack))
+	h.Frame()
+
+	// Opening with only 2 placed items must settle in <1s rather than waiting
+	// 3.5s+ for 98 hidden overflow items.
+	open.Set(true)
+	h.Frame()
+	h.Advance(900 * time.Millisecond)
+	h.Frame()
+	if hasPendingWork(h) {
+		t.Fatalf("2-visible / 100-item cluster still animating after 900ms (req=%v timers=%d)", h.FrameRequested(), h.Timers())
+	}
+	openPixels := bytes.Clone(h.Image().Pix)
+
+	// Closing must move the visible items promptly rather than pausing >2s for
+	// hidden tail stagger, and settle cleanly within 900ms.
+	open.Set(false)
+	h.Frame()
+	h.Advance(140 * time.Millisecond)
+	if bytes.Equal(h.Image().Pix, openPixels) {
+		t.Fatal("visible items stalled 140ms into close animation due to hidden overflow stagger")
+	}
+	h.Advance(800 * time.Millisecond)
+	h.Frame()
+	if hasPendingWork(h) {
+		t.Fatalf("2-visible / 100-item cluster still retracting after 940ms (req=%v timers=%d)", h.FrameRequested(), h.Timers())
+	}
+
+	// Reopen in 64x180, settle, then expand window: newly visible items appear
+	// cleanly and stay open without breaking state.
+	open.Set(true)
+	h.Frame()
+	h.Advance(900 * time.Millisecond)
+	h.Frame()
+	h.Resize(420, 320)
+	h.Frame()
+	if _, ok := findAccess(h, "Act 5"); !ok {
+		t.Fatal("expanding viewport did not mount newly fitting items")
 	}
 }

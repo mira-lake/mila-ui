@@ -249,6 +249,32 @@ func (ctrl *clusterControl) stepSelectableIndex(items []resolvedItem, current, d
 	return -1
 }
 
+func (ctrl *clusterControl) focusFallbackInsideOverlay(items []resolvedItem, placed int) {
+	limit := min(placed, len(items))
+	for i := limit - 1; i >= 0; i-- {
+		if ctrl.itemSelectable(items[i]) {
+			ctrl.buttons[items[i].key].Focus(ui.FocusOptions{PreventScroll: true})
+			return
+		}
+	}
+	if ctrl.closeBtn.Valid() {
+		ctrl.closeBtn.Focus(ui.FocusOptions{PreventScroll: true})
+		return
+	}
+	if ctrl.anchor.trigger.Valid() {
+		ctrl.anchor.trigger.Focus(ui.FocusOptions{PreventScroll: true})
+	}
+}
+
+func (ctrl *clusterControl) transferFocusBeforeOverflow(placed int) {
+	items := ctrl.items.Peek().items
+	focusedIdx := ctrl.focusedItemIndex()
+	if focusedIdx < 0 || focusedIdx < placed {
+		return
+	}
+	ctrl.focusFallbackInsideOverlay(items, placed)
+}
+
 func (ctrl *clusterControl) navigate(key ui.Key, fromTrigger bool) bool {
 	items := ctrl.items.Peek().items
 	switch key {

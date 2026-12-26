@@ -196,20 +196,17 @@ func ResolveLayout(spec LayoutSpec) ResolvedLayout {
 	centers := offsetsToCenters(anchor, offsets)
 	placed := n
 
-	// When viewport clamping would push any circles into overlap or below the
-	// declared minimum gap (for example a tall vertical stack in a short
-	// window), reflow into a non-overlapping multi-lane grid anchored beside
-	// the trigger instead of stacking buttons onto the same point.
+	// When viewport bounds are active, try a rigid whole-shape translation first
+	// so minor edge clipping preserves circular arcs and lines; only clamp or
+	// reflow into a multi-lane grid when rigid translation cannot fit without
+	// colliding with the trigger or violating the declared minimum gap.
 	if n > 0 && vw > 0 && vh > 0 {
-		changed := clampCentersInPlace(centers, r1, vw, vh, margin)
 		exactGeom := orbitExact
 		if kind.IsLine() && n > 1 {
 			exactGeom = isFinite(r0 + r1 + gap + float64(n-1)*(2*r1+gap))
 		}
-		needOverlapCheck := changed || !exactGeom ||
-			math.Abs(anchor.X) >= 1e9 || math.Abs(anchor.Y) >= 1e9 ||
-			r0 >= 1e9 || r1 >= 1e9 || gap >= 1e9
-		if needOverlapCheck && centersOverlap(anchor, r0, centers, r1, gap) {
+		changed, ok := fitCentersInViewport(centers, anchor, r0, r1, gap, vw, vh, margin, exactGeom)
+		if !ok {
 			centers, placed = reflowGridInViewport(kind, n, r0, r1, gap, anchor, vw, vh, margin)
 			changed = true
 		}
@@ -256,19 +253,86 @@ func axisRange(view, radius, margin float64) (float64, float64) {
 	return lo, hi
 }
 
-func clampCentersInPlace(centers []Point, r1, vw, vh, margin float64) bool {
+func fitCentersInViewport(
+	centers []Point,
+	anchor Point,
+	r0, r1, gap, vw, vh, margin float64,
+	exactGeom bool,
+) (changed bool, ok bool) {
 	loX, hiX := axisRange(vw, r1, margin)
 	loY, hiY := axisRange(vh, r1, margin)
-	changed := false
-	for i, c := range centers {
-		cx := clamp(c.X, loX, hiX)
-		cy := clamp(c.Y, loY, hiY)
-		if cx != c.X || cy != c.Y {
-			centers[i] = Point{X: cx, Y: cy}
-			changed = true
+
+	minX, maxX := centers[0].X, centers[0].X
+	minY, maxY := centers[0].Y, centers[0].Y
+	for _, c := range centers[1:] {
+		minX = math.Min(minX, c.X)
+		maxX = math.Max(maxX, c.X)
+		minY = math.Min(minY, c.Y)
+		maxY = math.Max(maxY, c.Y)
+	}
+
+	safeCoords := exactGeom &&
+		math.Abs(anchor.X) < 1e9 && math.Abs(anchor.Y) < 1e9 &&
+		r0 < 1e9 && r1 < 1e9 && gap < 1e9
+
+	if minX >= loX && maxX <= hiX && minY >= loY && maxY <= hiY {
+		if safeCoords {
+			return false, true
+		}
+		return false, !centersOverlap(anchor, r0, centers, r1, gap)
+	}
+
+	// Try shifting the whole shape rigidly into [loX, hiX] x [loY, hiY] so
+	// minor edge clipping preserves circular arcs and straight lines intact.
+	if maxX-minX <= hiX-loX+1e-9 && maxY-minY <= hiY-loY+1e-9 {
+		var shiftX, shiftY float64
+		if minX < loX {
+			shiftX = loX - minX
+		} else if maxX > hiX {
+			shiftX = hiX - maxX
+		}
+		if minY < loY {
+			shiftY = loY - minY
+		} else if maxY > hiY {
+			shiftY = hiY - maxY
+		}
+		trigThresh := (r0 + r1 + gap) * (1 - 1e-9)
+		shiftClear := true
+		for _, c := range centers {
+			cx := clamp(c.X+shiftX, loX, hiX)
+			cy := clamp(c.Y+shiftY, loY, hiY)
+			if math.Hypot(cx-anchor.X, cy-anchor.Y) < trigThresh {
+				shiftClear = false
+				break
+			}
+		}
+		if shiftClear {
+			for i, c := range centers {
+				centers[i] = Point{
+					X: clamp(c.X+shiftX, loX, hiX),
+					Y: clamp(c.Y+shiftY, loY, hiY),
+				}
+			}
+			if safeCoords {
+				return true, true
+			}
+			return true, !centersOverlap(anchor, r0, centers, r1, gap)
 		}
 	}
-	return changed
+
+	clampCentersInPlace(centers, r1, vw, vh, margin)
+	return true, !centersOverlap(anchor, r0, centers, r1, gap)
+}
+
+func clampCentersInPlace(centers []Point, r1, vw, vh, margin float64) {
+	loX, hiX := axisRange(vw, r1, margin)
+	loY, hiY := axisRange(vh, r1, margin)
+	for i, c := range centers {
+		centers[i] = Point{
+			X: clamp(c.X, loX, hiX),
+			Y: clamp(c.Y, loY, hiY),
+		}
+	}
 }
 
 func centersOverlap(anchor Point, r0 float64, centers []Point, r1, gap float64) bool {

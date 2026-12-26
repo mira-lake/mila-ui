@@ -60,9 +60,10 @@ func (tr *clusterTransition) mountCanvas(ctrl *clusterControl, look *clusterAppe
 		disabledNow := ctrl.paintDisabled() || p.Disabled()
 		wasAnimating := st.motion.Animating()
 
+		visibleIDs := itemIDs[:min(lay.placedCount(), len(itemIDs))]
 		if disabledNow || reduced || !paintutil.PaintActive(c, r, clip) {
 			if wasAnimating {
-				st.motion.SnapIDs(st.motion.Open, itemIDs)
+				st.motion.SnapIDs(st.motion.Open, visibleIDs)
 				c.Post(syncSettledState)
 			}
 		} else if wasAnimating {
