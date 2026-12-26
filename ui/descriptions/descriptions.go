@@ -1,7 +1,6 @@
 package descriptions
 
 import (
-	"flag"
 	"reflect"
 	"slices"
 	"strconv"
@@ -17,11 +16,10 @@ import (
 )
 
 // DescriptionItem is one read-only field. ID must be stable, non-empty, and
-// unique within reactive lists (static lists may omit IDs). Under go test,
-// empty or duplicate IDs in reactive lists panic explicitly; in production
-// builds they fall back deterministically to collision-free internal keys so no
-// rows are silently dropped. Value is caller-formatted,
-// including units or missing-value wording; an empty string stays empty.
+// unique within reactive lists (static lists may omit IDs).
+// Missing and repeated IDs are disambiguated by occurrence.
+// Value includes caller-formatted units or missing-value wording. An empty
+// string stays empty.
 // Content, when set, replaces Value and builds immediately in the current
 // scope. Detail is optional supporting text. FullWidth starts a separate full
 // row in a flowing multicolumn list. Icon decorates the label; lists
@@ -42,8 +40,6 @@ import (
 // keeping reorder focus intact when ContentKey stays unchanged.
 type DescriptionItem struct {
 	// ID is a stable, non-empty, unique identifier within reactive item lists (optional for static lists).
-	// Under go test, empty or duplicate reactive IDs panic; in production builds
-	// deterministic internal disambiguation preserves all rows without dropping data.
 	ID string
 	// Label is the field name shown beside or above the value.
 	Label prop.Text
@@ -119,45 +115,16 @@ func buildReactiveSnapshot(raw []DescriptionItem) *itemsSnapshot {
 	items := slices.Clone(raw)
 	ids := make([]string, len(items))
 	byID := make(map[string]int, len(items))
-	strict := flag.Lookup("test.v") != nil
-	needsDisambig := false
-	for i, item := range items {
-		if item.ID == "" {
-			if strict {
-				panic("descriptions: reactive DescriptionItem.ID must be non-empty at index " + strconv.Itoa(i))
-			}
-			needsDisambig = true
-			continue
-		}
-		if _, dup := byID[item.ID]; dup {
-			if strict {
-				panic("descriptions: duplicate reactive DescriptionItem.ID " + strconv.Quote(item.ID) + " at index " + strconv.Itoa(i))
-			}
-			needsDisambig = true
-			continue
-		}
-		ids[i] = item.ID
-		byID[item.ID] = i
-	}
-	if !needsDisambig {
-		return &itemsSnapshot{items: items, ids: ids, byID: byID}
-	}
-	clear(byID)
 	counts := make(map[string]int, len(items))
-	emptyCount := 0
 	for i, item := range items {
-		var key string
-		if item.ID == "" {
-			key = "empty:" + strconv.Itoa(emptyCount)
-			emptyCount++
-		} else {
-			counts[item.ID]++
-			if counts[item.ID] == 1 {
-				key = "id:" + item.ID
-			} else {
-				key = "dup:" + strconv.Itoa(counts[item.ID]) + ":" + item.ID
-			}
+		n := counts[item.ID]
+		counts[item.ID] = n + 1
+		// Keep the host key on the first field only. The list identity
+		// includes the occurrence even when every ID is valid.
+		if n > 0 {
+			items[i].ID = ""
 		}
+		key := strconv.Itoa(n) + ":" + item.ID
 		ids[i] = key
 		byID[key] = i
 	}
@@ -197,9 +164,8 @@ func anyLiveIcon(items []DescriptionItem) bool {
 // actions. Text remains selectable; optional Content retains the native
 // behavior of its supplied controls. Reactive item lists require stable,
 // non-empty, unique DescriptionItem.ID values so reordering or updates preserve
-// Content identity and keyboard focus; under go test empty or duplicate
-// reactive IDs panic, while production builds assign deterministic
-// collision-free internal keys so no rows are dropped.
+// Content identity and keyboard focus. Empty and repeated IDs retain all rows,
+// with identity determined by occurrence within each ID.
 func Descriptions[V ui.ListValue[DescriptionItem]](items V, o Options) ui.Element {
 	list := readers.ListOf[DescriptionItem](items)
 	return mountDescriptions(list.Static, list.Live, o)
@@ -286,7 +252,7 @@ func mountDescriptions(staticItems []DescriptionItem, liveItems func() []Descrip
 						isLast: idx == len(snap.items)-1,
 					}
 				}, nil)
-				buildReactiveField(rowMemo, id, initial, withIconsMemo.Get, o, minColWidth, labelWidth, tokens)
+				buildReactiveField(rowMemo, initial, withIconsMemo.Get, o, minColWidth, labelWidth, tokens)
 			})
 		})
 	}
@@ -355,7 +321,7 @@ func buildStaticField(item DescriptionItem, isLast bool, readWithIcons func() bo
 	})
 }
 
-func buildReactiveField(rowMemo *ui.Memo[*rowSnapshot], rowKey string, initial DescriptionItem, readWithIcons func() bool, o Options, minColWidth, labelWidth float32, tokens ui.Reader[*theme.Tokens]) {
+func buildReactiveField(rowMemo *ui.Memo[*rowSnapshot], initial DescriptionItem, readWithIcons func() bool, o Options, minColWidth, labelWidth float32, tokens ui.Reader[*theme.Tokens]) {
 	readLabel := func() string { return prop.ReadText(rowMemo.Get().item.Label) }
 	readValue := func() string { return prop.ReadText(rowMemo.Get().item.Value) }
 	readDetail := func() string { return prop.ReadText(rowMemo.Get().item.Detail) }
@@ -367,7 +333,7 @@ func buildReactiveField(rowMemo *ui.Memo[*rowSnapshot], rowKey string, initial D
 	}
 	readSingleLine := func() bool { return rowMemo.Get().item.SingleLine }
 
-	field := newFieldContainer(rowKey, o, minColWidth, initial.FullWidth, func() bool { return rowMemo.Get().item.FullWidth }, func() bool { return rowMemo.Get().isLast }, tokens)
+	field := newFieldContainer(initial.ID, o, minColWidth, initial.FullWidth, func() bool { return rowMemo.Get().item.FullWidth }, func() bool { return rowMemo.Get().isLast }, tokens)
 	field.Label(readLabel)
 
 	field.Children(func() {

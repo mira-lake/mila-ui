@@ -127,7 +127,6 @@ func StyleButton(b ui.Element, o Style, cfg StyleOpts) ui.Element {
 	if !b.Valid() {
 		return b
 	}
-	mount.BindViewportClip(b)
 	b.DimDisabled(false)
 
 	tabStop := cfg.TabStop

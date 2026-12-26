@@ -668,3 +668,32 @@ func TestEdgeHideVisualAndHitConsistency(t *testing.T) {
 		}
 	}
 }
+
+func TestUnsettledEdgeHide(t *testing.T) {
+	st := initStateAt(0.5, comparecore.HandleOnly, comparecore.EdgeHide, false)
+	vis := st.FinishVisual(comparecore.VisualFinishInput{Target: 0, RawShown: .00051, Mode: comparecore.HandleOnly, Edge: comparecore.EdgeHide})
+	r := comparecore.Rect{W: 400, H: 200}
+	lay := comparecore.ComputeDividerLayout(comparecore.DividerLayoutInput{Bounds: r, Shown: vis.Shown, Edge: comparecore.EdgeHide, HandleOnly: true, RailHidden: vis.RailHidden})
+	if !lay.Line.Visible && st.HitTest(5, 50, r) {
+		t.Fatal("transparent rail still intercepts pointer")
+	}
+}
+
+func TestReleaseDiscardsVelocityFromOldCoordinates(t *testing.T) {
+	for _, rtl := range []bool{false, true} {
+		st := initStateAt(.5, comparecore.HandleOnly, comparecore.EdgePeek, false)
+		st.HandlePointerEvent(comparecore.PointerEvent{Kind: comparecore.PointerDown, X: 200})
+		st.HandlePointerEvent(comparecore.PointerEvent{Kind: comparecore.PointerMove, X: 280})
+		drag := st.ResolvePointer(comparecore.PointerStepInput{RawPos: .5, Current: .5, Width: 400, DragDX: 80, HeldPrimary: true, Interaction: comparecore.HandleOnly})
+		st.ApplyEdit(drag)
+		st.HandlePointerEvent(comparecore.PointerEvent{Kind: comparecore.PointerUp, X: 280})
+		width := float32(560)
+		if rtl {
+			width = 400
+		}
+		release := st.ResolvePointer(comparecore.PointerStepInput{RawPos: drag.NextPos, Current: drag.NextPos, Width: width, RTL: rtl, DragVX: 1800, DragEnded: true, Interaction: comparecore.HandleOnly})
+		if release.WriteValue || !release.FireCommit || release.NextPos != .7 {
+			t.Errorf("width=%v RTL=%v release=%+v", width, rtl, release)
+		}
+	}
+}

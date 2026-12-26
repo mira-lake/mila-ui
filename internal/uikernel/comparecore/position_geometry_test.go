@@ -329,17 +329,16 @@ func TestTruncateCornerLabel(t *testing.T) {
 		t.Fatalf("combining mark split: %q", truncMark)
 	}
 
-	// Dangling ZWJ at boundary is trimmed before ellipsis.
-	withZWJ := strings.Repeat("x", 95) + "👩\u200D🚀extra"
-	truncZWJ := comparecore.TruncateCornerLabel(withZWJ)
-	if strings.Contains(truncZWJ, "\u200D…") || !utf8.ValidString(truncZWJ) {
-		t.Fatalf("dangling ZWJ left before ellipsis: %q", truncZWJ)
+	prefix := strings.Repeat("x", 95)
+	for _, cluster := range []string{"👩‍🚀", "👍🏽", "🇫🇷", "e" + strings.Repeat("\u0301", 12)} {
+		if got := comparecore.TruncateCornerLabel(prefix + cluster + "tail"); got != prefix+cluster+"…" {
+			t.Errorf("split cluster %q: %q", cluster, got)
+		}
 	}
-
 	// Pathological combining-mark stream terminates in bounded bytes.
 	bomb := "a" + strings.Repeat("\u0301", 18000)
 	truncBomb := comparecore.TruncateCornerLabel(bomb)
-	if len(truncBomb) > 600 || !utf8.ValidString(truncBomb) {
+	if truncBomb != "…" || !utf8.ValidString(truncBomb) {
 		t.Fatalf("combining mark bomb not bounded: len=%d valid=%v", len(truncBomb), utf8.ValidString(truncBomb))
 	}
 }

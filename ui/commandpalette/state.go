@@ -40,8 +40,7 @@ type row struct {
 	id, heading string
 }
 
-// position links a rendered option to its host item. A negative row
-// reserves the first occurrence of an ID even when filtered out.
+// position links a rendered option to its host item.
 type position struct{ row, item int }
 
 type projection struct {
@@ -66,7 +65,15 @@ func project(items []Item, query, scope string, prepared bool) *projection {
 	if len(items) == 0 {
 		return p
 	}
-	seen := make(map[string]struct{}, len(items))
+	direct := prepared || scope == "" && p.match.Empty()
+	var seen map[string]struct{}
+	if direct {
+		p.items = items
+		p.byID = make(map[string]position, len(items))
+		p.rows = make([]row, 0, len(items))
+	} else {
+		seen = make(map[string]struct{}, len(items))
+	}
 	group := ""
 	for i := range items {
 		item := &items[i]
@@ -74,11 +81,16 @@ func project(items []Item, query, scope string, prepared bool) *projection {
 		if id == "" {
 			continue
 		}
-		if _, dup := seen[id]; dup {
-			continue
-		}
-		seen[id] = struct{}{}
-		if !prepared {
+		if direct {
+			if _, dup := p.byID[id]; dup {
+				continue
+			}
+		} else {
+			if _, dup := seen[id]; dup {
+				continue
+			}
+			seen[id] = struct{}{}
+
 			if scope != "" && item.Scope != scope {
 				continue
 			}
@@ -95,8 +107,11 @@ func project(items []Item, query, scope string, prepared bool) *projection {
 		if p.byID == nil {
 			p.byID = make(map[string]position)
 		}
-		itemIdx := len(p.items)
-		p.items = append(p.items, *item)
+		itemIdx := i
+		if !direct {
+			itemIdx = len(p.items)
+			p.items = append(p.items, *item)
+		}
 		p.byID[id] = position{row: len(p.rows), item: itemIdx}
 		p.rows = append(p.rows, row{id: id})
 		p.hasIcons = p.hasIcons || item.Icon != nil

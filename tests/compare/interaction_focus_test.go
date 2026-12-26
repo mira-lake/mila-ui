@@ -27,7 +27,7 @@ func beforePixelWidth(img *image.RGBA, beforeCol color.RGBA, y int) int {
 	return n
 }
 
-func TestCompareHandleOnlyClippedControlsExitFocusAndTransfer(t *testing.T) {
+func TestCompareHandleOnlyHiddenPaneExitFocusAndTransfer(t *testing.T) {
 	pos := ui.NewSignal(0.5)
 	beforeLeftClicks, beforeRightClicks := 0, 0
 	afterLeftClicks, afterRightClicks := 0, 0
@@ -57,48 +57,6 @@ func TestCompareHandleOnlyClippedControlsExitFocusAndTransfer(t *testing.T) {
 		}).Style(s.Size(400, 200))
 	}, testkit.WithSize(400, 200), testkit.WithReduceMotion(true))
 
-	// Forward Tab traversal at 0.5 must never focus completely clipped controls.
-	for step := range 8 {
-		h.Key(0, ui.KeyTab)
-		if h.Focused("Before Right") || h.Focused("After Left") || h.Focused("Before Check") {
-			t.Fatalf("Tab step %d landed on clipped control (BeforeRight=%v AfterLeft=%v BeforeCheck=%v)",
-				step, h.Focused("Before Right"), h.Focused("After Left"), h.Focused("Before Check"))
-		}
-	}
-	// Shift+Tab traversal at 0.5 must also skip completely clipped controls.
-	for step := range 8 {
-		h.Key(ui.Shift, ui.KeyTab)
-		if h.Focused("Before Right") || h.Focused("After Left") || h.Focused("Before Check") {
-			t.Fatalf("Shift+Tab step %d landed on clipped control", step)
-		}
-	}
-
-	// Reveal Before Right (pos=0.95), focus it via Tab, confirm activation, then clip it out at pos=0.5.
-	pos.Set(0.95)
-	h.Frame()
-	h.MustFocus("Before Right")
-	if !h.Focused("Before Right") {
-		t.Fatal("exposed Before Right could not take focus")
-	}
-	h.Key(0, ui.KeyEnter)
-	if beforeRightClicks != 1 {
-		t.Fatalf("visible Before Right Enter clicks = %d, want 1", beforeRightClicks)
-	}
-
-	pos.Set(0.5)
-	h.Frame()
-	if h.Focused("Before Right") {
-		t.Fatal("clipped Before Right retained focus after divider occluded it")
-	}
-	if !h.Focused("Split") {
-		t.Fatal("focus did not transfer to divider rail after focused control was clipped out")
-	}
-	h.Key(0, ui.KeyEnter)
-	h.Key(0, ui.KeySpace)
-	if beforeRightClicks != 1 {
-		t.Fatalf("clipped Before Right activated via keyboard: clicks=%d, want 1", beforeRightClicks)
-	}
-
 	// Fully occlude Before side (pos=0.0) while Before Left holds focus: focus must transfer to rail.
 	h.MustFocus("Before Left")
 	if !h.Focused("Before Left") {
@@ -114,13 +72,21 @@ func TestCompareHandleOnlyClippedControlsExitFocusAndTransfer(t *testing.T) {
 	}
 	h.Key(0, ui.KeyEnter)
 	h.Key(0, ui.KeySpace)
-	if beforeLeftClicks != 0 || afterLeftClicks != 0 || afterRightClicks != 0 || checkVal.Peek() {
-		t.Fatalf("unexpected activations after transfer: bl=%d al=%d ar=%d check=%v",
-			beforeLeftClicks, afterLeftClicks, afterRightClicks, checkVal.Peek())
+	for _, mods := range []ui.Modifiers{0, ui.Shift} {
+		for range 5 {
+			h.Key(mods, ui.KeyTab)
+			if h.Focused("Before Right") || h.Focused("Before Left") || h.Focused("Before Check") {
+				t.Fatal("hidden pane took Tab focus")
+			}
+		}
+	}
+	if beforeLeftClicks != 0 || beforeRightClicks != 0 || afterLeftClicks != 0 || afterRightClicks != 0 || checkVal.Peek() {
+		t.Fatalf("unexpected activations after transfer: bl=%d br=%d al=%d ar=%d check=%v",
+			beforeLeftClicks, beforeRightClicks, afterLeftClicks, afterRightClicks, checkVal.Peek())
 	}
 }
 
-func TestCompareHandleOnlyClippedControlsRTLAndEdgeHide(t *testing.T) {
+func TestCompareHandleOnlyHiddenPaneRTLAndEdgeHide(t *testing.T) {
 	pos := ui.NewSignal(0.25)
 	beforeRightClicks := 0
 	afterLeftClicks := 0
@@ -150,16 +116,6 @@ func TestCompareHandleOnlyClippedControlsRTLAndEdgeHide(t *testing.T) {
 	h.SetDirection(ui.RightToLeft)
 	h.Frame()
 
-	// In RTL at pos=0.25, divider is at X=300: Before=[300,400], After=[0,300].
-	// Only Before Right and After Left (plus rail) may receive focus.
-	for step := range 8 {
-		h.Key(0, ui.KeyTab)
-		if h.Focused("Before Left") || h.Focused("After Right") {
-			t.Fatalf("RTL Tab step %d landed on clipped control (BeforeLeft=%v AfterRight=%v)",
-				step, h.Focused("Before Left"), h.Focused("After Right"))
-		}
-	}
-
 	h.MustFocus("Before Right")
 	h.Key(0, ui.KeyEnter)
 	if beforeRightClicks != 1 {
@@ -180,7 +136,7 @@ func TestCompareHandleOnlyClippedControlsRTLAndEdgeHide(t *testing.T) {
 	}
 }
 
-func TestWipeMidSweepBlocksOccludedKeyboardActivation(t *testing.T) {
+func TestWipeMidSweepAllowsVisibleActions(t *testing.T) {
 	active := ui.NewSignal(compare.Before)
 	beforeClicks, afterClicks := 0, 0
 
@@ -190,12 +146,12 @@ func TestWipeMidSweepBlocksOccludedKeyboardActivation(t *testing.T) {
 		}, func() {
 			ui.Box().Style(s.Size(s.Fill, s.Fill)).Children(func() {
 				ui.Button("Before Action").OnClick(func() { beforeClicks++ }).
-					Style(s.Position(s.Absolute), s.Left(260), s.Top(20), s.Size(120, 36))
+					Style(s.Position(s.Absolute), s.Left(2), s.Top(20), s.Size(120, 36))
 			})
 		}, func() {
 			ui.Box().Style(s.Size(s.Fill, s.Fill)).Children(func() {
 				ui.Button("After Action").OnClick(func() { afterClicks++ }).
-					Style(s.Position(s.Absolute), s.Left(20), s.Top(20), s.Size(120, 36))
+					Style(s.Position(s.Absolute), s.Left(278), s.Top(20), s.Size(120, 36))
 			})
 		}).Style(s.Size(400, 160))
 	}, testkit.WithSize(400, 160))
@@ -206,33 +162,19 @@ func TestWipeMidSweepBlocksOccludedKeyboardActivation(t *testing.T) {
 		t.Fatalf("initial Before Action Enter clicks = %d, want 1", beforeClicks)
 	}
 
-	// Begin sweep Before -> After; outgoing Before Action must not keep focus or activate mid-sweep.
 	active.Set(compare.After)
 	h.Frame()
 	h.Advance(60 * time.Millisecond)
-	if h.Focused("Before Action") {
-		t.Fatal("outgoing Wipe pane retained focus mid-sweep")
+	h.ClickAt(pt(10, 40))
+	h.ClickAt(pt(390, 40))
+	if beforeClicks != 2 || afterClicks != 1 {
+		t.Fatalf("visible sweep clicks before=%d after=%d", beforeClicks, afterClicks)
 	}
-	h.Key(0, ui.KeyEnter)
-	h.Key(0, ui.KeySpace)
-	if beforeClicks != 1 {
-		t.Fatalf("outgoing Before Action activated mid-sweep: clicks=%d, want 1", beforeClicks)
-	}
-	h.Key(0, ui.KeyTab)
-	if h.Focused("Before Action") || h.Focused("After Action") {
-		t.Fatalf("Tab mid-sweep focused clipped control: before=%v after=%v",
-			h.Focused("Before Action"), h.Focused("After Action"))
-	}
-
-	// Once settled on After, After Action is focusable and activatable via keyboard.
 	h.SettleMotion(2 * time.Second)
-	h.Key(0, ui.KeyTab)
-	if !h.Focused("After Action") {
-		t.Fatal("settled After Action did not take Tab focus")
-	}
+	h.MustFocus("After Action")
 	h.Key(0, ui.KeyEnter)
-	if afterClicks != 1 || beforeClicks != 1 {
-		t.Fatalf("settled After Action clicks: after=%d before=%d, want 1 and 1", afterClicks, beforeClicks)
+	if afterClicks != 2 {
+		t.Fatalf("after clicks=%d", afterClicks)
 	}
 }
 
@@ -354,43 +296,52 @@ func TestWipeDisableReenableFrameContinuity(t *testing.T) {
 }
 
 func TestCompareUnmountAndSwapMidDragRestoresOrigin(t *testing.T) {
-	t.Run("signal-swap-restores-previous-signal", func(t *testing.T) {
-		sigA := ui.NewSignal(0.5)
-		sigB := ui.NewSignal(0.2)
-		useB := ui.NewSignal(false)
-		commits := 0
+	for _, name := range []string{"swap", "swap-exit"} {
+		t.Run(name, func(t *testing.T) {
+			changes := 0
+			sigA := ui.NewSignal(0.5)
+			sigB := ui.NewSignal(0.2)
+			useB := ui.NewSignal(false)
+			commits := 0
 
-		h := testkit.New(t, func() {
-			ui.DynamicOn(useB.Get, func(b bool) {
-				sig := sigA
-				if b {
-					sig = sigB
-				}
-				compare.Compare(sig, compare.Options{
-					DisableFlick: true,
-					OnCommit:     func() { commits++ },
-				}, nil, nil).Style(s.Size(400, 160))
-			})
-		}, testkit.WithSize(400, 160), testkit.WithReduceMotion(true))
+			h := testkit.New(t, func() {
+				ui.DynamicOn(useB.Get, func(b bool) {
+					sig := sigA
+					if b {
+						sig = sigB
+					}
+					root := compare.Compare(sig, compare.Options{
+						OnChange:     func() { changes++ },
+						DisableFlick: true,
+						OnCommit:     func() { commits++ },
+					}, nil, nil).Style(s.Size(400, 160))
+					if name == "swap-exit" {
+						root.Style(s.Exit(s.Opacity(0)), ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: time.Second}, Opacity: true}))
+					}
+				})
+			}, testkit.WithSize(400, 160))
 
-		h.Press(pt(200, 80), 0)
-		h.MoveTo(pt(300, 80))
-		if math.Abs(sigA.Peek()-0.75) > 0.02 {
-			t.Fatalf("preview on sigA = %.3f, want ~0.75", sigA.Peek())
-		}
-		useB.Set(true)
-		h.Frame()
-		h.Release(pt(300, 80))
-		h.Frame()
+			h.Press(pt(200, 80), 0)
+			h.MoveTo(pt(300, 80))
+			if math.Abs(sigA.Peek()-0.75) > 0.02 {
+				t.Fatalf("preview on sigA = %.3f, want ~0.75", sigA.Peek())
+			}
+			useB.Set(true)
+			h.Frame()
+			h.Release(pt(300, 80))
+			h.Frame()
 
-		if math.Abs(sigA.Peek()-0.5) > 0.001 {
-			t.Fatalf("swapped-out sigA retained uncommitted preview: got %.3f, want 0.5", sigA.Peek())
-		}
-		if math.Abs(sigB.Peek()-0.2) > 0.001 || commits != 0 {
-			t.Fatalf("sigB=%.3f commits=%d, want 0.2 and 0", sigB.Peek(), commits)
-		}
-	})
-
+			if changes != 1 {
+				t.Errorf("swap OnChange count=%d, want only preview", changes)
+			}
+			if math.Abs(sigA.Peek()-0.5) > 0.001 {
+				t.Fatalf("swapped-out sigA retained uncommitted preview: got %.3f, want 0.5", sigA.Peek())
+			}
+			if math.Abs(sigB.Peek()-0.2) > 0.001 || commits != 0 {
+				t.Fatalf("sigB=%.3f commits=%d, want 0.2 and 0", sigB.Peek(), commits)
+			}
+		})
+	}
 	t.Run("unmount-preserves-concurrent-host-write", func(t *testing.T) {
 		sig := ui.NewSignal(0.5)
 		mounted := ui.NewSignal(true)
@@ -805,5 +756,90 @@ func BenchmarkCompareGlideSteadyFrame(b *testing.B) {
 			pos.Set(0.25)
 		}
 		h.Frame()
+	}
+}
+
+func TestCompareHostIgnoreSurvivesReveal(t *testing.T) {
+	pos := ui.NewSignal(1.0)
+	clicks := 0
+	h := testkit.New(t, func() {
+		compare.Compare(pos, compare.Options{Interaction: compare.HandleOnly}, func() {
+			button.Button("Host", button.Options{}).OnClick(func() { clicks++ }).Style(s.Position(s.Absolute), s.Left(260), s.Top(20), s.Size(100, 40)).IgnoreInput(true)
+		}, nil).Style(s.Size(400, 160))
+	}, testkit.WithSize(400, 160), testkit.WithReduceMotion(true))
+	pos.Set(.5)
+	h.Frame()
+	pos.Set(1)
+	h.Frame()
+	h.ClickAt(pt(300, 40))
+	if clicks != 0 {
+		t.Fatal("host ignore lost")
+	}
+}
+
+func TestCompareReleaseAfterLayoutChange(t *testing.T) {
+	for _, change := range []string{"rtl", "resize", "return"} {
+		t.Run(change, func(t *testing.T) {
+			pos := ui.NewSignal(1.0 / 3)
+			width := ui.NewSignal(float32(400))
+			commits := 0
+			h := testkit.New(t, func() {
+				compare.Compare(pos, compare.Options{Interaction: compare.HandleOnly, DisableFlick: change == "return", OnCommit: func() { commits++ }}, nil, nil).Style(s.Width(width), s.Height(160))
+			}, testkit.WithSize(600, 160))
+			h.Press(pt(135, 80), 0)
+			h.MoveTo(pt(245, 80))
+			want := pos.Peek()
+			if want < .55 {
+				t.Fatal("no drag")
+			}
+			x := float32(245)
+			switch change {
+			case "rtl":
+				h.SetDirection(ui.RightToLeft)
+			case "resize":
+				width.Set(560)
+			case "return":
+				x = 135
+				want = 1.0 / 3
+			}
+			h.Frame()
+			h.Release(pt(x, 80))
+			if pos.Peek() != want || change == "return" && commits != 0 {
+				t.Fatalf("position %.16f want %.16f commits=%d", pos.Peek(), want, commits)
+			}
+		})
+	}
+}
+
+func TestComparePaneOutsideAncestorClip(t *testing.T) {
+	left := ui.NewSignal(float32(0))
+	var first, second ui.Element
+	h := testkit.New(t, func() {
+		ui.Box().Style(s.Size(180, 160), s.Overflow(s.Clip)).Children(func() {
+			compare.Compare(ui.NewSignal(.5), compare.Options{Interaction: compare.HandleOnly}, func() {
+				first = ui.Button("First").Style(s.Position(s.Absolute), s.Left(20), s.Size(100, 40))
+			}, func() {
+				second = ui.Button("Second").Style(s.Position(s.Absolute), s.Left(240), s.Size(100, 40))
+			}).Style(s.Position(s.Absolute), s.Left(left), s.Size(400, 160))
+		})
+	}, testkit.WithSize(400, 160), testkit.WithReduceMotion(true))
+	for _, x := range []float32{0, -220, 0} {
+		left.Set(x)
+		h.SettleFrames(2)
+		shown, hidden := first, second
+		if x != 0 {
+			shown, hidden = second, first
+		}
+		seen := false
+		for range 5 {
+			h.Key(0, ui.KeyTab)
+			if hidden.Focused() {
+				t.Fatalf("offscreen pane took focus at x=%v", x)
+			}
+			seen = seen || shown.Focused()
+		}
+		if !seen {
+			t.Fatalf("visible pane unreachable at x=%v", x)
+		}
 	}
 }

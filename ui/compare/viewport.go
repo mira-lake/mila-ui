@@ -34,13 +34,9 @@ func resolveTokens(tokReader ui.Reader[*theme.Tokens]) *theme.Tokens {
 }
 
 type dualViewportConfig struct {
-	root            ui.Element
-	rootSize        ui.Reader[ui.Size]
 	readShown       func() float32
 	rtl             ui.Reader[bool]
 	staticIgnore    bool
-	beforeIgnore    func(comparecore.ViewportLayer) bool
-	afterIgnore     func(comparecore.ViewportLayer) bool
 	onFocusTransfer func()
 }
 
@@ -54,59 +50,59 @@ func renderDualViewport(cfg dualViewportConfig, before, after func()) {
 	layoutMemo := ui.NewMemo(func() comparecore.DualViewportLayout {
 		return comparecore.ComputeDualViewport(cfg.readShown(), cfg.rtl.Get())
 	})
-	renderViewportLayer("after", false, cfg, func() comparecore.ViewportLayer { return layoutMemo.Get().After }, cfg.afterIgnore, after)
-	renderViewportLayer("before", true, cfg, func() comparecore.ViewportLayer { return layoutMemo.Get().Before }, cfg.beforeIgnore, before)
+	renderViewportLayer("after", cfg, func() comparecore.ViewportLayer { return layoutMemo.Get().After }, after)
+	renderViewportLayer("before", cfg, func() comparecore.ViewportLayer { return layoutMemo.Get().Before }, before)
 }
 
 func renderViewportLayer(
 	key string,
-	leading bool,
 	cfg dualViewportConfig,
 	readLayer func() comparecore.ViewportLayer,
-	extraIgnore func(comparecore.ViewportLayer) bool,
 	body func(),
 ) {
 	box := ui.Box().Key(key).Style(viewportLayerStyle)
+	// InView observes poses and ancestor overflow, but not ClipInset.
+	// Shift a passive sibling so its intersection with the root matches
+	// this pane. It stays measurable when the pane is invisible.
+	probe := ui.Box().IgnoreInput(true).AccessHidden(true).Style(viewportLayerStyle, ui.LivePose(func() s.Transform {
+		in := readLayer().Insets
+		return s.Transform{XPercent: in.Left - in.Right}
+	}))
+	visible := probe.InView(ui.InViewOptions{})
+	size := probe.Size()
+	hidden := ui.NewMemo(func() bool {
+		// Both observations start at zero until the first layout.
+		return readLayer().Invisible || !visible.Get() && size.Get().Width > 0
+	})
 	if cfg.staticIgnore {
 		box.IgnoreInput(true)
 		// Clear programmatic focus if a caller manually focuses inside a SurfaceDrag layer.
 		readers.WatchBool(box.FocusWithin, func(focused, _ bool) {
 			if focused && box.Valid() {
 				mount.Blur(box)
+				box.IgnoreInput(true)
 				if cfg.onFocusTransfer != nil {
 					cfg.onFocusTransfer()
 				}
 			}
 		})
 	} else {
-		layerIgnored := func() bool {
-			layer := readLayer()
-			if layer.Invisible {
-				return true
-			}
-			return extraIgnore != nil && extraIgnore(layer)
-		}
 		// Watch before binding s.Invisible so FocusWithin is sampled before
 		// MyGo drops focus on the invisible transition.
-		readers.WatchBool(layerIgnored, func(ignore, _ bool) {
+		readers.WatchBool(hidden.Get, func(ignore, _ bool) {
 			if !box.Valid() {
 				return
 			}
 			wasFocused := ignore && ui.Untrack(box.FocusWithin)
 			box.IgnoreInput(ignore)
-			if wasFocused {
-				mount.Blur(box)
-				if cfg.onFocusTransfer != nil {
-					cfg.onFocusTransfer()
-				}
+			if wasFocused && cfg.onFocusTransfer != nil {
+				cfg.onFocusTransfer()
 			}
 		})
 	}
 
-	box.Style(
-		s.Invisible(func() bool {
-			return readLayer().Invisible
-		}),
+	box.AccessHidden(hidden).Style(
+		s.Invisible(hidden),
 		s.ClipInset(func() s.Inset {
 			layer := readLayer()
 			if layer.Invisible || !layer.Clipped {
@@ -123,31 +119,9 @@ func renderViewportLayer(
 		}),
 	)
 
-	box.Children(func() {
-		if body == nil {
-			return
-		}
-		if cfg.staticIgnore {
-			body()
-			return
-		}
-		var occluded func() bool
-		if extraIgnore != nil {
-			occluded = func() bool {
-				layer := readLayer()
-				return layer.Invisible || extraIgnore(layer)
-			}
-		}
-		mount.WithViewportClip(&mount.ViewportClipRegion{
-			Root:          cfg.root,
-			RootSize:      cfg.rootSize,
-			ReadShown:     cfg.readShown,
-			RTL:           cfg.rtl,
-			Leading:       leading,
-			LayerOccluded: occluded,
-			OnFocusLost:   cfg.onFocusTransfer,
-		}, body)
-	})
+	if body != nil {
+		box.Children(body)
+	}
 }
 
 func renderCornerLabels(

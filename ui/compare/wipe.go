@@ -32,11 +32,11 @@ func readPaneValue[V PaneValue](active V) (func() Pane, Pane) {
 // fully interactive while the inactive viewport is marked Invisible so it
 // retains layout and local state without painting or taking input. Changing
 // active sweeps a restrained hairline painted on a passive overlay child across
-// the container without clobbering root Draw/DrawOver slots, keeping occluded
-// and clipped panes out of keyboard focus and activation during the sweep;
-// toggling active mid-sweep reverses smoothly from the current position.
-// Initial mounts, hidden windows or routes, disabled ancestors, and reduced
-// motion settle immediately without motion.
+// the container without blocking input or clobbering root Draw/DrawOver slots,
+// keeping each pane's exposed clipped region interactive mid-sweep; toggling
+// active mid-sweep reverses smoothly from the current position. Initial mounts,
+// hidden windows or routes, disabled ancestors, and reduced motion settle
+// immediately without motion.
 //
 // Both before and after may be nil. Because both viewport layers are absolutely
 // positioned, callers must size the returned root element explicitly with
@@ -59,7 +59,7 @@ func mountWipe(readActive func() Pane, initActive Pane, o WipeOptions, before, a
 	inView := root.InView(ui.InViewOptions{})
 	reduced := motion.Reduced()
 	rtl := mount.WatchRTL(c, root)
-	rootSize := root.Size()
+
 	tokReader := paintutil.ObserveTheme(root)
 	disabled := paintutil.EffectiveDisabled(root)
 	disSentinel := paintutil.DisabledProbe(root)
@@ -85,7 +85,7 @@ func mountWipe(readActive func() Pane, initActive Pane, o WipeOptions, before, a
 
 	wipeAnim := ui.NewAnimated(initShown, wipeSpring(theme.DurationRelease, 0))
 	settledSig := ui.NewSignal(true).OwnedWrite()
-	targetPaneSig := ui.NewSignal(initPane).OwnedWrite()
+
 	holdTargetSig := ui.NewSignal(initShown).OwnedWrite()
 	holdingSig := ui.NewSignal(false).OwnedWrite()
 	lastTarget := initPlan.Target
@@ -119,7 +119,7 @@ func mountWipe(readActive func() Pane, initActive Pane, o WipeOptions, before, a
 		visible := inView.Peek() && !winHidden.Peek()
 		disabledNow := currentDisabled()
 		nextPane := toCorePane(readers.UntrackValue(readActive))
-		targetPaneSig.Set(nextPane)
+
 		plan := core.BeginFrame(comparecore.WipeFrameInput{
 			Active:        nextPane,
 			Visible:       visible,
@@ -185,16 +185,8 @@ func mountWipe(readActive func() Pane, initActive Pane, o WipeOptions, before, a
 
 	root.Children(func() {
 		renderDualViewport(dualViewportConfig{
-			root:      root,
-			rootSize:  rootSize,
 			readShown: readShown,
 			rtl:       rtl,
-			beforeIgnore: func(layer comparecore.ViewportLayer) bool {
-				return layer.Clipped || targetPaneSig.Get() != comparecore.Before
-			},
-			afterIgnore: func(layer comparecore.ViewportLayer) bool {
-				return layer.Clipped || targetPaneSig.Get() != comparecore.After
-			},
 		}, before, after)
 
 		sweepBox = ui.Box().Key("wipe-sweep").

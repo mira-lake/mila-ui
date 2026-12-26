@@ -216,3 +216,10 @@ func TestContrastInk(t *testing.T) {
 		t.Fatal("ContrastInk on light surface should choose darkChoice")
 	}
 }
+
+func TestNarrowInkBand(t *testing.T) {
+	bases := AppendBackdrop(AppendBackdrop(nil, RGBA{}, gray(0)), RGBA{}, RGBA{251, 251, 249, 255})
+	if got := srgb.FitInk(gray(255), bases, true, 4.5); !MeetsContrast(got, bases, 4.5) {
+		t.Errorf("ink %v misses reachable contrast", got)
+	}
+}

@@ -113,20 +113,20 @@ func LabelVisibility(shown, width, badgeW float32, leading, rtl bool) float32 {
 // DividerLayoutInput supplies visual state and bounds for laying out the
 // comparison divider, handle, edge-peek tab, and focus ring.
 type DividerLayoutInput struct {
-	Bounds         Rect
-	Shown          float32
-	HasLogicalEdge bool
-	LogicalEdge    bool
-	Radius         float32
-	RTL            bool
-	Edge           EdgeBehavior
-	Hover          float32
-	Press          float32
-	Focused        bool
-	HighContrast   bool
-	FocusWidth     float32
-	FocusOffset    float32
-	FocusHasHalo   bool
+	Bounds       Rect
+	Shown        float32
+	HandleOnly   bool
+	RailHidden   bool
+	Radius       float32
+	RTL          bool
+	Edge         EdgeBehavior
+	Hover        float32
+	Press        float32
+	Focused      bool
+	HighContrast bool
+	FocusWidth   float32
+	FocusOffset  float32
+	FocusHasHalo bool
 }
 
 // DividerLineLayout describes the two-tone contrast casing and core rects for
@@ -212,11 +212,10 @@ func ComputeDividerLayout(in DividerLayoutInput) DividerLayout {
 
 	var out DividerLayout
 	if in.Edge == EdgeHide {
-		logicalEdge := exactEdge(float64(shown))
-		if in.HasLogicalEdge {
-			logicalEdge = in.LogicalEdge
+		if in.HandleOnly && in.RailHidden {
+			return out
 		}
-		vis := edgeHideVisibility(shown, logicalEdge)
+		vis := edgeHideVisibility(shown, !in.HandleOnly && ExactEdge(float64(shown)))
 		if vis <= 0 {
 			if in.Focused {
 				out.FrameFocus = computeFrameFocusRing(r, radius, focusWidth, in.HighContrast && in.FocusHasHalo)

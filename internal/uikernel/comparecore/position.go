@@ -3,9 +3,9 @@ package comparecore
 import (
 	"math"
 	"time"
-	"unicode"
 	"unicode/utf8"
 
+	"github.com/go-text/typesetting/segmenter"
 	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
@@ -67,7 +67,7 @@ const (
 	// ellipsize cleanly without widening past the viewport corner.
 	CornerLabelMaxWidthDIP float32 = 240
 
-	maxCornerLabelRunes = 96
+	maxCornerLabelClusters = 96
 
 	defaultPosition  float64 = 0.5
 	defaultKeyStep   float64 = 0.05
@@ -150,10 +150,6 @@ func ClampPosition(v float64) float64 {
 	return v
 }
 
-func clampPosition(v float64) float64 {
-	return ClampPosition(v)
-}
-
 func resolveKeyStep(step float64) (fine, coarse float64) {
 	fine = defaultKeyStep
 	if isFinite64(step) && step > 0 && step <= 1 {
@@ -169,10 +165,6 @@ func SameFloat(a, b float64) bool {
 	return a == b || (math.IsNaN(a) && math.IsNaN(b))
 }
 
-func sameFloat(a, b float64) bool {
-	return SameFloat(a, b)
-}
-
 // ExactEdge reports whether pos lies at or beyond either endpoint (0 or 1)
 // after normalizing NaN to the centered default.
 func ExactEdge(pos float64) bool {
@@ -180,66 +172,56 @@ func ExactEdge(pos float64) bool {
 	return c <= 0 || c >= 1
 }
 
-func exactEdge(pos float64) bool {
-	return ExactEdge(pos)
-}
-
-// TruncateCornerLabel bounds excessively long corner badge text in O(1) time
-// before text shaping while preserving UTF-8 rune and combining-mark
-// boundaries.
+// TruncateCornerLabel keeps up to 96 whole grapheme clusters. Limit the
+// segmenter's input as well, since a single cluster can span arbitrary text.
 func TruncateCornerLabel(text string) string {
-	if len(text) <= maxCornerLabelRunes {
+	if len(text) <= maxCornerLabelClusters {
 		return text
 	}
-	baseRunes := 0
-	totalRunes := 0
-	i := 0
-	const maxScannedRunes = maxCornerLabelRunes * 2
-	for i < len(text) && baseRunes < maxCornerLabelRunes && totalRunes < maxScannedRunes {
-		r, sz := utf8.DecodeRuneInString(text[i:])
-		if sz == 0 {
+	// A printable ASCII prefix has one grapheme per byte, provided the
+	// next byte also starts a separate printable ASCII character.
+	plain := true
+	for i := 0; i <= maxCornerLabelClusters; i++ {
+		if text[i] < ' ' || text[i] >= utf8.RuneSelf {
+			plain = false
 			break
 		}
-		i += sz
-		totalRunes++
-		if !isClusterContinuation(r) {
-			baseRunes++
-		}
 	}
-	if i >= len(text) {
-		return text
+	if plain {
+		return text[:maxCornerLabelClusters] + "…"
 	}
-	// Include trailing combining marks / variation selectors attached to the
-	// last kept base rune without unbounded scanning.
-	extra := 0
-	for i < len(text) && extra < 8 {
-		r, sz := utf8.DecodeRuneInString(text[i:])
-		if sz == 0 || !isClusterContinuation(r) {
+	const budget = 2 * maxCornerLabelClusters
+	end := 0
+	for range budget {
+		if end == len(text) {
 			break
 		}
-		i += sz
-		extra++
+		_, size := utf8.DecodeRuneInString(text[end:])
+		end += size
 	}
-	// Trim any dangling ZWJ so we do not emit a broken joiner before ellipsis.
-	for i > 0 {
-		r, sz := utf8.DecodeLastRuneInString(text[:i])
-		if r == '\u200D' {
-			i -= sz
-			continue
+	// One more rune tells whether the last cluster continues past the budget.
+	_, extra := utf8.DecodeRuneInString(text[end:])
+	var seg segmenter.Segmenter
+	if err := seg.InitWithString(text[:end+extra]); err != nil {
+		return "…"
+	}
+	it := seg.GraphemeIterator()
+	cut := 0
+	for range maxCornerLabelClusters {
+		if !it.Next() {
+			break
 		}
-		break
+		g := it.Grapheme()
+		next := g.OffsetInBytes + g.LengthInBytes
+		if next > end {
+			break
+		}
+		cut = next
 	}
-	if i >= len(text) {
+	if cut == len(text) {
 		return text
 	}
-	return text[:i] + "…"
-}
-
-func isClusterContinuation(r rune) bool {
-	if r == '\u200D' || (r >= 0xFE00 && r <= 0xFE0F) || (r >= 0xE0100 && r <= 0xE01EF) {
-		return true
-	}
-	return unicode.Is(unicode.Mn, r) || unicode.Is(unicode.Mc, r) || unicode.Is(unicode.Me, r)
+	return text[:cut] + "…"
 }
 
 func smoothstep64(edge0, edge1, x float64) float32 {
@@ -269,7 +251,7 @@ func positionFromX(x float64, width float32, rtl bool) float64 {
 	if rtl {
 		frac = 1 - frac
 	}
-	return clampPosition(frac)
+	return ClampPosition(frac)
 }
 
 // clampFlickVelocity bounds release velocity below the critically damped
@@ -309,11 +291,11 @@ func edgeProximity(shown float32) float32 {
 // [0, 1] and snapping residual IEEE-754 endpoint drift without truncating fine
 // caller step sizes or existing caller precision.
 func stepPosition(cur, delta float64) float64 {
-	c := clampPosition(cur)
+	c := ClampPosition(cur)
 	if math.IsNaN(delta) {
 		return c
 	}
-	next := clampPosition(c + delta)
+	next := ClampPosition(c + delta)
 	eps := min(1e-12, math.Abs(delta)*1e-3)
 	if next <= eps {
 		return 0

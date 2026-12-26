@@ -33,7 +33,7 @@ func TestDividerExtremeFiniteLength(t *testing.T) {
 			_ = h.Image()
 			b := el.Bounds()
 			t.Logf("horizontal %s bounds=%+v", tc.name, b)
-			if math.IsNaN(float64(b.W)) || math.IsInf(float64(b.W), 0) || b.W <= 0 || b.W > 1e6 {
+			if math.IsNaN(float64(b.W)) || math.IsInf(float64(b.W), 0) || b.W <= 0 || b.W > 16384 {
 				t.Fatalf("horizontal divider extreme length overflowed bounds: %+v", b)
 			}
 		})
@@ -49,7 +49,7 @@ func TestDividerExtremeFiniteLength(t *testing.T) {
 			_ = h.Image()
 			b := el.Bounds()
 			t.Logf("vertical %s bounds=%+v", tc.name, b)
-			if math.IsNaN(float64(b.H)) || math.IsInf(float64(b.H), 0) || b.H <= 0 || b.H > 1e6 {
+			if math.IsNaN(float64(b.H)) || math.IsInf(float64(b.H), 0) || b.H <= 0 || b.H > 16384 {
 				t.Fatalf("vertical divider extreme length overflowed bounds: %+v", b)
 			}
 		})
@@ -65,7 +65,7 @@ func TestDividerExtremeFiniteLength(t *testing.T) {
 			_ = h.Image()
 			b := el.Bounds()
 			t.Logf("dynamic-empty-text %s bounds=%+v", tc.name, b)
-			if math.IsNaN(float64(b.W)) || math.IsInf(float64(b.W), 0) || b.W <= 0 || b.W > 1e6 {
+			if math.IsNaN(float64(b.W)) || math.IsInf(float64(b.W), 0) || b.W <= 0 || b.W > 16384 {
 				t.Fatalf("dynamic-empty-text divider extreme length overflowed bounds: %+v", b)
 			}
 		})

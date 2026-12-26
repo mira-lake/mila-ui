@@ -1,6 +1,9 @@
 package designcore
 
-import "math"
+import (
+	"math"
+	"sort"
+)
 
 // Backdrop holds a painted surface and its precomputed relative luminance.
 type Backdrop struct {
@@ -137,48 +140,56 @@ func bestGrayInk(ink RGBA, backdrops []Backdrop, floor float64) RGBA {
 			best, bestV, bestRatio, bestDistance = gray(uint8(v)), v, ratio, distance
 		}
 	}
-	// If no pure gray reaches floor on a narrow mixed-polarity band, adopt a
-	// 1-step adjacent near-gray only when it actually satisfies floor; keep
-	// pure gray when floor is unreachable across all adjacent combinations.
 	if bestRatio < floor {
-		var nearBest RGBA
-		nearFound := false
-		nearDist := math.Inf(1)
-		considerCube := func(lo, hi int) {
-			for _, r := range [...]int{lo, hi} {
-				for _, g := range [...]int{lo, hi} {
-					for _, b := range [...]int{lo, hi} {
-						if r == g && g == b {
-							continue
-						}
+		if near, ok := nearGrayInk(bestV, backdrops, floor); ok {
+			return near
+		}
+	}
+	return best
+}
+
+// A feasible band between two backdrops starts just above a darker
+// backdrop's contrast threshold. Try RGB values nearest neutral first.
+func nearGrayInk(center int, bases []Backdrop, floor float64) (RGBA, bool) {
+	for _, base := range bases {
+		lo := (base.luminance+.05)*floor - .05
+		hi := 1.0
+		for _, other := range bases {
+			if other.luminance > base.luminance {
+				hi = min(hi, (other.luminance+.05)/floor-.05)
+			}
+		}
+		if lo > hi {
+			continue
+		}
+		// Visit expanding square perimeters in red and green, solving for
+		// the smallest blue channel that reaches the lower bound.
+		for radius := 0; radius <= max(center, 255-center); radius++ {
+			for r := max(0, center-radius); r <= min(255, center+radius); r++ {
+				step := 1
+				if r > center-radius && r < center+radius {
+					step = 2 * radius
+				}
+				for g := center - radius; g <= center+radius; g += step {
+					if g < 0 || g > 255 {
+						continue
+					}
+					rg := .2126*srgbLuminance[r] + .7152*srgbLuminance[g]
+					if rg > hi || rg+.0722 < lo {
+						continue
+					}
+					b := sort.Search(256, func(i int) bool { return rg+.0722*srgbLuminance[i] >= lo })
+					if b < 256 {
 						cand := RGBA{uint8(r), uint8(g), uint8(b), 255}
-						luminance := Luminance(cand)
-						ratio := floor
-						for _, bg := range backdrops {
-							ratio = min(ratio, luminanceContrast(luminance, bg.luminance))
-						}
-						if ratio < floor {
-							continue
-						}
-						distance := math.Abs(luminance - inkLuminance)
-						if !nearFound || distance < nearDist {
-							nearBest, nearFound, nearDist = cand, true, distance
+						if MeetsContrast(cand, bases, floor) {
+							return cand, true
 						}
 					}
 				}
 			}
 		}
-		if bestV > 0 {
-			considerCube(bestV-1, bestV)
-		}
-		if bestV < 255 {
-			considerCube(bestV, bestV+1)
-		}
-		if nearFound {
-			return nearBest
-		}
 	}
-	return best
+	return RGBA{}, false
 }
 
 // WashOpacity returns the greatest opacity multiplier that keeps ink legible

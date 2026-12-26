@@ -122,13 +122,12 @@ type VisualResult struct {
 }
 
 type hitTestSnapshot struct {
-	mode        Interaction
-	edge        EdgeBehavior
-	shown       float32
-	rtl         bool
-	disabled    bool
-	settled     bool
-	logicalEdge bool
+	mode       Interaction
+	edge       EdgeBehavior
+	shown      float32
+	rtl        bool
+	disabled   bool
+	railHidden bool
 }
 
 // State holds the pure, UI-independent state machine for a comparison slider,
@@ -145,7 +144,7 @@ type State struct {
 	useGrabOffset     bool
 	lastClickOnHandle bool
 	suppressUntilUp   bool
-	dragOrigin        float64
+	dragRebased       bool
 	rawDragOrigin     float64
 	dragNetDX         float32
 	dragWidth         float32
@@ -241,7 +240,7 @@ func (s *State) BeginFrame(in FrameInput) FramePlan {
 	reduced := in.Reduced || cut
 
 	if cut && !s.wasCut {
-		if s.uncommitted && sameFloat(rawPos, s.lastValue) {
+		if s.uncommitted && SameFloat(rawPos, s.lastValue) {
 			rawPos = s.rawDragOrigin
 			s.lastValue = rawPos
 			plan.RestorePos = true
@@ -264,7 +263,7 @@ func (s *State) BeginFrame(in FrameInput) FramePlan {
 
 	// An external host write supersedes any active pointer drag and glides
 	// smoothly to the new target (or jumps under ReduceMotion/cut).
-	externalWrite := !rebound && s.hasLast && !sameFloat(rawPos, s.lastValue)
+	externalWrite := !rebound && s.hasLast && !SameFloat(rawPos, s.lastValue)
 	if externalWrite {
 		if s.pressActive {
 			s.clearGesture()
@@ -280,7 +279,7 @@ func (s *State) BeginFrame(in FrameInput) FramePlan {
 	plan.Rebound = rebound
 	plan.Cut = cut
 	plan.Reduced = reduced
-	plan.Current = clampPosition(rawPos)
+	plan.Current = ClampPosition(rawPos)
 	plan.FineStep, plan.CoarseStep = resolveKeyStep(in.Step)
 	return plan
 }
@@ -354,7 +353,7 @@ func (s *State) HandlePointerEvent(ev PointerEvent) bool {
 // ResolvePointer evaluates pointer drag, flick inertia, click glide,
 // double-click reset, and press cancellation into a deferred Edit.
 func (s *State) ResolvePointer(in PointerStepInput) Edit {
-	current := clampPosition(in.Current)
+	current := ClampPosition(in.Current)
 	widthValid := isFinite32(in.Width) && in.Width > 0
 	dx := in.DragDX
 	if !isFinite32(dx) {
@@ -368,7 +367,7 @@ func (s *State) ResolvePointer(in PointerStepInput) Edit {
 	if in.PressCanceled {
 		var edit Edit
 		if s.uncommitted || (s.pressActive && s.dragMoved) {
-			if !sameFloat(in.RawPos, s.rawDragOrigin) {
+			if !SameFloat(in.RawPos, s.rawDragOrigin) {
 				edit = Edit{
 					Pending:    true,
 					WriteValue: true,
@@ -392,7 +391,7 @@ func (s *State) ResolvePointer(in PointerStepInput) Edit {
 		}
 		if !s.pressActive {
 			s.pressActive = true
-			s.dragOrigin = current
+			s.dragRebased = false
 			s.rawDragOrigin = in.RawPos
 			s.dragNetDX = 0
 			s.dragWidth = in.Width
@@ -416,7 +415,7 @@ func (s *State) ResolvePointer(in PointerStepInput) Edit {
 				s.lastClickOnHandle = s.pressOnHandle
 				s.suppressUntilUp = true
 				s.pressActive = false
-				if !sameFloat(in.RawPos, defaultPosition) {
+				if !SameFloat(in.RawPos, defaultPosition) {
 					return Edit{
 						Pending:    true,
 						WriteValue: true,
@@ -433,6 +432,7 @@ func (s *State) ResolvePointer(in PointerStepInput) Edit {
 		} else if widthValid && (in.RTL != s.dragRTL || (isFinite32(s.dragWidth) && s.dragWidth > 0 && in.Width != s.dragWidth)) {
 			// Re-anchor grab offset when layout direction or width changes mid-drag
 			// so the next small pointer move continues smoothly from the current split.
+			s.dragRebased = true
 			prevX := s.ptrX - dx
 			if isFinite32(prevX) {
 				newDivX := dividerX(s.lastShown, in.Width, in.RTL)
@@ -464,7 +464,7 @@ func (s *State) ResolvePointer(in PointerStepInput) Edit {
 				targetX -= float64(s.grabOffset)
 			}
 			next := positionFromX(targetX, in.Width, in.RTL)
-			if !sameFloat(next, current) || !sameFloat(in.RawPos, next) {
+			if !SameFloat(next, current) || !SameFloat(in.RawPos, next) {
 				return Edit{
 					Pending:    true,
 					WriteValue: true,
@@ -515,7 +515,8 @@ func (s *State) ResolvePointer(in PointerStepInput) Edit {
 		s.ptrDownClicks = 0
 
 		if wasMoved {
-			if in.DragEnded && !in.DisableFlick && !in.Reduced && widthValid && abs32(vx) >= flickMinSpeedDIP {
+			sameLayout := widthValid && in.Width == dragWidth && in.RTL == dragRTL
+			if in.DragEnded && !in.DisableFlick && !in.Reduced && sameLayout && abs32(vx) >= flickMinSpeedDIP {
 				vPos64 := float64(vx) / float64(in.Width)
 				if in.RTL {
 					vPos64 = -vPos64
@@ -527,8 +528,8 @@ func (s *State) ResolvePointer(in PointerStepInput) Edit {
 				dist := float32(math.Abs(target - current))
 				vPos := float32(max(-12.0, min(12.0, vPos64)))
 				vel := clampFlickVelocity(vPos, dist, in.SpringDuration)
-				changed := !sameFloat(in.RawPos, target)
-				committed := !sameFloat(target, rawOrigin)
+				changed := !SameFloat(in.RawPos, target)
+				committed := !SameFloat(target, rawOrigin)
 				if changed || committed {
 					return Edit{
 						Pending:    true,
@@ -547,16 +548,21 @@ func (s *State) ResolvePointer(in PointerStepInput) Edit {
 				return Edit{}
 			}
 			final := current
-			if widthValid && ptrClick && isFinite32(ptrClickX) &&
-				in.RTL == dragRTL && (!isFinite32(dragWidth) || dragWidth <= 0 || in.Width == dragWidth) {
-				targetX := float64(ptrClickX)
-				if useGrabOffset {
-					targetX -= float64(grabOffset)
+			if sameLayout && ptrClick && isFinite32(ptrClickX) {
+				if wasOnHandle && !s.dragRebased && ptrClickX == s.ptrDownX {
+					// The drawn handle uses float32 coordinates. Avoid rounding the
+					// original value through pixels when the grab returns to its start.
+					final = ClampPosition(rawOrigin)
+				} else {
+					targetX := float64(ptrClickX)
+					if useGrabOffset {
+						targetX -= float64(grabOffset)
+					}
+					final = positionFromX(targetX, in.Width, in.RTL)
 				}
-				final = positionFromX(targetX, in.Width, in.RTL)
 			}
-			changed := !sameFloat(in.RawPos, final)
-			committed := !sameFloat(final, rawOrigin)
+			changed := !SameFloat(in.RawPos, final)
+			committed := !SameFloat(final, rawOrigin)
 			if changed || committed {
 				return Edit{
 					Pending:    true,
@@ -614,7 +620,7 @@ func (s *State) resolvePointerClick(
 ) Edit {
 	if clicks >= 2 && (mode == HandleOnly || (onHandle && s.lastClickOnHandle)) {
 		s.lastClickOnHandle = onHandle
-		if !sameFloat(rawPos, defaultPosition) {
+		if !SameFloat(rawPos, defaultPosition) {
 			return Edit{
 				Pending:    true,
 				WriteValue: true,
@@ -631,7 +637,7 @@ func (s *State) resolvePointerClick(
 	s.lastClickOnHandle = onHandle
 	if mode == SurfaceDrag && widthValid {
 		next := positionFromX(float64(px), width, rtl)
-		if !sameFloat(next, current) || !sameFloat(rawPos, next) {
+		if !SameFloat(next, current) || !SameFloat(rawPos, next) {
 			return Edit{
 				Pending:    true,
 				WriteValue: true,
@@ -664,13 +670,13 @@ func (s *State) ApplyEdit(edit Edit) {
 // ApplyKeyStep computes a keyboard delta or Home/End jump from rawPos and
 // updates internal motion state when the position changes.
 func (s *State) ApplyKeyStep(rawPos, delta float64, absolute bool, target float64, reduced bool) (next float64, changed bool) {
-	cur := clampPosition(rawPos)
+	cur := ClampPosition(rawPos)
 	if absolute {
-		next = clampPosition(target)
+		next = ClampPosition(target)
 	} else {
 		next = stepPosition(cur, delta)
 	}
-	if sameFloat(next, cur) && sameFloat(rawPos, next) {
+	if SameFloat(next, cur) && SameFloat(rawPos, next) {
 		return next, false
 	}
 	s.lastValue = next
@@ -687,7 +693,7 @@ func (s *State) ApplyKeyStep(rawPos, delta float64, absolute bool, target float6
 // PlanMotion decides whether the visual divider channel should jump directly
 // to current or animate with the active glide, keyboard, or flick spring.
 func (s *State) PlanMotion(current float64, reduced bool) MotionPlan {
-	target := float32(clampPosition(current))
+	target := float32(ClampPosition(current))
 	if !s.initialized || s.immediate || reduced || (s.pressActive && s.dragMoved) {
 		s.immediate = false
 		s.useFlickVel = false
@@ -726,19 +732,18 @@ func (s *State) FinishVisual(in VisualFinishInput) VisualResult {
 	s.lastShown = shown
 	s.initialized = true
 
-	logicalEdge := exactEdge(float64(target))
+	logicalEdge := ExactEdge(float64(target))
 	if in.HasLogicalPos {
-		logicalEdge = exactEdge(in.LogicalPos)
+		logicalEdge = ExactEdge(in.LogicalPos)
 	}
 	railHidden := in.Mode == HandleOnly && in.Edge == EdgeHide && !s.pressActive && settled && logicalEdge
 	s.hit = hitTestSnapshot{
-		mode:        in.Mode,
-		edge:        in.Edge,
-		shown:       shown,
-		rtl:         in.RTL,
-		disabled:    in.Disabled,
-		settled:     settled,
-		logicalEdge: logicalEdge,
+		mode:       in.Mode,
+		edge:       in.Edge,
+		shown:      shown,
+		rtl:        in.RTL,
+		disabled:   in.Disabled,
+		railHidden: railHidden,
 	}
 	return VisualResult{
 		Shown:      shown,
@@ -757,7 +762,7 @@ func (s *State) HitTest(x, y float32, r Rect) bool {
 	}
 	// HandleOnly mode: when docked at 0 or 1 with EdgeHide, pass all
 	// pointer events through to the active full-screen viewport.
-	if s.hit.edge == EdgeHide && s.hit.settled && s.hit.logicalEdge {
+	if s.hit.railHidden {
 		return false
 	}
 	localX := float64(x) - float64(r.X)

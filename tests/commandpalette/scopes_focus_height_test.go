@@ -183,3 +183,82 @@ func BenchmarkPaletteLocalFilter(b *testing.B) {
 		tt.Frame()
 	}
 }
+
+func TestPaletteDetailUpdatesListHeightOnFirstFrame(t *testing.T) {
+	s := commandpalette.State{Open: ui.NewSignal(true)}
+	detail := strings.Repeat("wrapping detail segment ", 8)
+	items := make([]commandpalette.Item, 16)
+	for i := range items {
+		items[i] = commandpalette.Item{
+			ID:    fmt.Sprintf("item-%d", i),
+			Label: fmt.Sprintf("Command %d", i),
+		}
+	}
+
+	live := ui.NewSignalFunc(items, nil)
+	tt := tester(t, func() {
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		commandpalette.Palette(&s, live, commandpalette.Options{Title: prop.Str("Commands"), MaxHeight: 420})
+	}, 410, 640)
+	tt.Frame()
+	tt.Frame()
+
+	shortList, ok := tt.AccessByRole(ui.RoleList, "Commands")
+	if !ok {
+		t.Fatal("missing initial command list")
+	}
+
+	updated := append([]commandpalette.Item(nil), items...)
+	for i := range updated {
+		updated[i].Detail = detail
+	}
+	live.Set(updated)
+	tt.Frame()
+	firstFrameList, ok := tt.AccessByRole(ui.RoleList, "Commands")
+	if !ok {
+		t.Fatal("missing command list after detail update")
+	}
+	tt.Frame()
+	tt.Frame()
+	settledList, ok := tt.AccessByRole(ui.RoleList, "Commands")
+	if !ok {
+		t.Fatal("missing command list after settling")
+	}
+
+	t.Logf("list height: short=%.1f firstFrameLong=%.1f settledLong=%.1f",
+		shortList.Bounds.H, firstFrameList.Bounds.H, settledList.Bounds.H)
+	if math.Abs(float64(shortList.Bounds.H-settledList.Bounds.H)) < 8 {
+		t.Fatalf("test setup did not change snapped list height between short (%.1f) and long (%.1f)",
+			shortList.Bounds.H, settledList.Bounds.H)
+	}
+	if math.Abs(float64(firstFrameList.Bounds.H-settledList.Bounds.H)) > 2 {
+		t.Fatalf("first frame after detail update used stale cached row heights: first=%.1f settled=%.1f (short=%.1f)",
+			firstFrameList.Bounds.H, settledList.Bounds.H, shortList.Bounds.H)
+	}
+}
+
+func BenchmarkPaletteAllMatches(b *testing.B) {
+	items := make([]commandpalette.Item, 1000)
+	for i := range items {
+		items[i] = commandpalette.Item{ID: fmt.Sprint(i), Label: "Command"}
+	}
+	for _, host := range []bool{false, true} {
+		b.Run(fmt.Sprintf("host=%t", host), func(b *testing.B) {
+			rev := ui.NewSignal(0)
+			s := commandpalette.State{Open: ui.NewSignal(true)}
+			if host {
+				s.Query = ui.NewSignal("prepared")
+			}
+			tt := tester(b, func() {
+				commandpalette.Palette(&s, func() []commandpalette.Item { rev.Get(); return items }, commandpalette.Options{HostFiltered: prop.Flag(host)})
+			}, 800, 640)
+			tt.Frame()
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				rev.Set(i + 1)
+				tt.Frame()
+			}
+		})
+	}
+}

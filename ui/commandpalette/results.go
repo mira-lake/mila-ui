@@ -116,7 +116,7 @@ func (d *paletteDialog) renderResults(readGeo func() geometry, title func() stri
 	ui.OnCleanup(func() {
 		clear(cache.measured)
 		clear(cache.est)
-		cache.estProj = nil
+		cache.projection = nil
 	})
 	revision := ui.NewSignal(0).OwnedWrite()
 	list := ui.List[string, string](func() []string { return results.Get().rowKeys }, func(k string) string { return k }, func(k string, lr ui.ListRow) {
@@ -179,11 +179,11 @@ func (d *paletteDialog) renderResults(readGeo func() geometry, title func() stri
 }
 
 type rowHeightCache struct {
-	width    float32
-	stamp    uint64
-	estProj  *projection
-	measured map[string]float32
-	est      map[string]float32
+	width      float32
+	stamp      uint64
+	projection *projection
+	measured   map[string]float32
+	est        map[string]float32
 }
 
 const (
@@ -216,17 +216,12 @@ func typographyStamp(c *ui.Context, t *theme.Tokens) uint64 {
 }
 
 func (hc *rowHeightCache) sync(width float32, stamp uint64, p *projection) {
-	if hc.width != width || hc.stamp != stamp {
+	if hc.width != width || hc.stamp != stamp || hc.projection != p {
 		hc.width = width
 		hc.stamp = stamp
 		clear(hc.measured)
 		clear(hc.est)
-		hc.estProj = p
-		return
-	}
-	if hc.estProj != p {
-		clear(hc.est)
-		hc.estProj = p
+		hc.projection = p
 	}
 }
 

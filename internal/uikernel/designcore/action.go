@@ -61,11 +61,12 @@ func (f Fitter[C]) deriveSolidStates(fill C, dark bool, passes func(C) bool) (ho
 			passes(h) && passes(p) {
 			return h, p, true
 		}
-		// When the preferred percentage mix falls below the visible step threshold
-		// (e.g. near black or white), search a deeper mix toward the same pole
-		// while keeping all derived states within passes.
-		if amount == pressedMix && passes(fill.Mix(endpoint, 1)) {
-			lo, hi := amount, float32(1)
+	}
+	// Only deepen a mix when neither standard direction produced visible steps.
+	for _, direction := range [...]bool{lighten, !lighten} {
+		endpoint := f.endpoint(direction)
+		if passes(endpoint) && passes(fill.Mix(endpoint, pressedMix)) {
+			lo, hi := pressedMix, float32(1)
 			found := false
 			var bestH, bestP C
 			for range 12 {

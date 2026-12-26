@@ -1,7 +1,6 @@
 package descriptions_test
 
 import (
-	"flag"
 	"fmt"
 	"math"
 	"testing"
@@ -15,53 +14,24 @@ import (
 )
 
 func TestDescriptionsReactiveDuplicateAndEmptyIDs(t *testing.T) {
-	t.Run("test-mode-panics-on-duplicate-id", func(t *testing.T) {
-		items := ui.NewSignalFunc([]descriptions.DescriptionItem{
-			{ID: "dup", Label: prop.Str("First"), Value: prop.Str("One")},
-			{ID: "dup", Label: prop.Str("Second"), Value: prop.Str("Two")},
-		}, nil)
-		panicked := false
-		func() {
-			defer func() {
-				if recover() != nil {
-					panicked = true
-				}
-			}()
-			_ = testkit.New(t, func() {
-				descriptions.Descriptions(items, descriptions.Options{})
-			}, testkit.WithSize(320, 200))
-		}()
-		if !panicked {
-			t.Fatal("expected duplicate reactive DescriptionItem.ID to fail explicitly in tests")
+	t.Run("stable-sibling", func(t *testing.T) {
+		mounts := 0
+		stable := descriptions.DescriptionItem{ID: "empty:0", Label: prop.Str("Stable"), Content: func() { mounts++; ui.Button("Keep focus") }}
+		normal := []descriptions.DescriptionItem{stable, {ID: "a", Value: prop.Str("First")}}
+		items := ui.NewSignalFunc(normal, nil)
+		h := testkit.New(t, func() { descriptions.Descriptions(items, descriptions.Options{}) }, testkit.WithSize(360, 420))
+		h.MustFocus("Keep focus")
+		for _, rows := range [][]descriptions.DescriptionItem{
+			{{Value: prop.Str("Empty")}, normal[1], stable, {ID: "a", Value: prop.Str("Second")}}, normal,
+		} {
+			items.Set(rows)
+			h.Frame()
+			if mounts != 1 || !h.Focused("Keep focus") {
+				t.Fatalf("stable content mounts=%d focused=%v", mounts, h.Focused("Keep focus"))
+			}
 		}
 	})
-
-	t.Run("test-mode-panics-on-empty-id", func(t *testing.T) {
-		items := ui.NewSignalFunc([]descriptions.DescriptionItem{
-			{ID: "", Label: prop.Str("First"), Value: prop.Str("One")},
-			{ID: "ok", Label: prop.Str("Second"), Value: prop.Str("Two")},
-		}, nil)
-		panicked := false
-		func() {
-			defer func() {
-				if recover() != nil {
-					panicked = true
-				}
-			}()
-			_ = testkit.New(t, func() {
-				descriptions.Descriptions(items, descriptions.Options{})
-			}, testkit.WithSize(320, 200))
-		}()
-		if !panicked {
-			t.Fatal("expected empty reactive DescriptionItem.ID to fail explicitly in tests")
-		}
-	})
-
-	t.Run("runtime-fallback-preserves-all-rows-without-dropping", func(t *testing.T) {
-		origFlags := flag.CommandLine
-		flag.CommandLine = flag.NewFlagSet("runtime", flag.ContinueOnError)
-		t.Cleanup(func() { flag.CommandLine = origFlags })
-
+	t.Run("all-rows", func(t *testing.T) {
 		items := ui.NewSignalFunc([]descriptions.DescriptionItem{
 			{ID: "a", Label: prop.Str("Row 1"), Value: prop.Str("Val 1")},
 			{ID: "a", Label: prop.Str("Row 2"), Value: prop.Str("Val 2")},

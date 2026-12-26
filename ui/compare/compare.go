@@ -237,7 +237,7 @@ func (st *compareController) reconcile(shortcutRepeated bool) {
 	}
 	winActive := st.winActive.Peek()
 	if !winActive && (st.primaryDown || st.core.PressActive()) {
-		st.cancelActiveDrag(true)
+		st.cancelActiveDrag()
 		return
 	}
 
@@ -317,7 +317,11 @@ func (st *compareController) applyPointerEdit(edit comparecore.Edit) {
 	}
 }
 
-func (st *compareController) cancelActiveDrag(fireChange bool) {
+func (st *compareController) cancelActiveDrag() {
+	st.rollbackDrag(st.o.OnChange)
+}
+
+func (st *compareController) rollbackDrag(onChange func()) {
 	if !st.alive || (!st.primaryDown && !st.core.PressActive()) {
 		return
 	}
@@ -343,8 +347,8 @@ func (st *compareController) cancelActiveDrag(fireChange bool) {
 		if edit.WriteValue {
 			st.effSig.Set(edit.NextPos)
 		}
-		if fireChange && edit.FireChange && st.o.OnChange != nil {
-			st.o.OnChange()
+		if edit.FireChange && onChange != nil {
+			onChange()
 		}
 	}
 	st.reconcile(false)
@@ -359,7 +363,7 @@ func (st *compareController) handlePointer(ev ui.PointerEvent) {
 	case ui.PointerPress:
 		if ev.Button != 0 {
 			if st.primaryDown || st.core.PressActive() {
-				st.cancelActiveDrag(true)
+				st.cancelActiveDrag()
 			}
 			return
 		}
@@ -394,7 +398,7 @@ func (st *compareController) handlePointer(ev ui.PointerEvent) {
 			return
 		}
 		if st.currentDisabled() || st.winHidden.Peek() || st.core.Cut() {
-			st.cancelActiveDrag(true)
+			st.cancelActiveDrag()
 			return
 		}
 		lx, ly := st.projectLocalXY(ev)
@@ -428,7 +432,7 @@ func (st *compareController) handlePointer(ev ui.PointerEvent) {
 		// release; abort an active primary drag if another button releases.
 		if ev.Button != 0 {
 			if st.primaryDown {
-				st.cancelActiveDrag(true)
+				st.cancelActiveDrag()
 			}
 			return
 		}
@@ -436,7 +440,7 @@ func (st *compareController) handlePointer(ev ui.PointerEvent) {
 			return
 		}
 		if st.currentDisabled() || st.winHidden.Peek() || st.core.Cut() {
-			st.cancelActiveDrag(true)
+			st.cancelActiveDrag()
 			return
 		}
 		st.primaryDown = false
@@ -463,7 +467,7 @@ func (st *compareController) handlePointer(ev ui.PointerEvent) {
 		st.reconcile(false)
 
 	case ui.PointerCancel:
-		st.cancelActiveDrag(true)
+		st.cancelActiveDrag()
 	}
 }
 
@@ -650,7 +654,7 @@ func Compare(position *ui.Signal[float64], o Options, before, after func()) ui.E
 	rootSize := root.Size()
 	transferFocusToRail := func() {
 		if st.alive && st.rail.Valid() && !st.railHiddenSig.Peek() && !st.core.Cut() && !st.currentDisabled() {
-			st.rail.Focus(ui.FocusOptions{PreventScroll: true})
+			st.rail.Focus(ui.FocusOptions{PreventScroll: true, FocusVisible: true})
 		}
 	}
 
@@ -702,7 +706,7 @@ func Compare(position *ui.Signal[float64], o Options, before, after func()) ui.E
 		rail.OnPressOutside(func() {
 			st.selfPressHandled = false
 			if st.primaryDown || st.core.PressActive() {
-				st.cancelActiveDrag(true)
+				st.cancelActiveDrag()
 			}
 		})
 		rail.OnPressInside(func() {
@@ -711,7 +715,7 @@ func Compare(position *ui.Signal[float64], o Options, before, after func()) ui.E
 				return
 			}
 			if st.primaryDown || st.core.PressActive() {
-				st.cancelActiveDrag(true)
+				st.cancelActiveDrag()
 			}
 		})
 		rail.OnKey(func(ev ui.KeyEvent) bool { return st.handleKey(ev) })
@@ -727,9 +731,19 @@ func Compare(position *ui.Signal[float64], o Options, before, after func()) ui.E
 		})
 		rail.OnFocus(func(in bool) {
 			if !in && (st.primaryDown || st.core.PressActive()) {
-				// Focus loss during a drag rolls back uncommitted edits
-				// consistently without firing OnCommit or clobbering host writes.
-				st.cancelActiveDrag(true)
+				// Departure blurs the rail before cleanup. Restore immediately,
+				// then notify only if this binding survived and still owns the value.
+				st.rollbackDrag(func() {
+					if st.o.OnChange == nil {
+						return
+					}
+					restored := st.effSig.Peek()
+					st.c.Post(func() {
+						if st.alive && comparecore.SameFloat(st.effSig.Peek(), restored) {
+							st.o.OnChange()
+						}
+					})
+				})
 			}
 		})
 
@@ -749,7 +763,8 @@ func Compare(position *ui.Signal[float64], o Options, before, after func()) ui.E
 			}
 			paintCompareDivider(p, r, pal, dividerPaintParams{
 				shown:        st.posAnim.Peek(),
-				logicalEdge:  comparecore.ExactEdge(st.currentSig.Peek()),
+				railHidden:   st.railHiddenSig.Peek(),
+				handleOnly:   st.mode == comparecore.HandleOnly,
 				radius:       st.radius,
 				rtl:          st.rtl.Peek(),
 				edge:         st.edge,
@@ -762,8 +777,6 @@ func Compare(position *ui.Signal[float64], o Options, before, after func()) ui.E
 		})
 
 		renderDualViewport(dualViewportConfig{
-			root:            root,
-			rootSize:        rootSize,
 			readShown:       readShown,
 			rtl:             st.rtl,
 			staticIgnore:    o.Interaction == SurfaceDrag,
