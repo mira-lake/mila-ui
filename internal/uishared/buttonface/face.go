@@ -81,7 +81,8 @@ var pressTransition = &ui.Transition{
 	Pose:      true,
 }
 
-// PressTransition returns the shared spring pose transition for button presses.
+// PressTransition returns the shared, read-only spring pose transition for
+// button presses. Callers must not mutate the returned Transition.
 func PressTransition() *ui.Transition {
 	return pressTransition
 }
@@ -263,9 +264,10 @@ func BuildFaceAttr(tok *theme.Tokens, o Style, variant Variant, selected, busy, 
 		if busy {
 			return s.Of(recipe, s.Hover(), s.Pressed())
 		}
+		base := recipe
 		if forcePressed {
 			press := ResolveActionFace(tok, variant, o.IconOnly, selected, false, false, true)
-			base := s.Of(
+			base = s.Of(
 				recipe,
 				s.Background(press.Background),
 				s.BorderColor(press.Border),
@@ -273,15 +275,11 @@ func BuildFaceAttr(tok *theme.Tokens, o Style, variant Variant, selected, busy, 
 				s.Hover(),
 				s.Pressed(),
 			)
-			if !reduced && !noPressScale {
-				return s.Of(base, s.Pressed(s.Scale(0.975)), ui.Animate(pressTransition))
-			}
-			return base
 		}
 		if !reduced && !noPressScale {
-			return s.Of(recipe, s.Pressed(s.Scale(0.975)), ui.Animate(pressTransition))
+			return s.Of(base, s.Pressed(s.Scale(0.975)), ui.Animate(pressTransition))
 		}
-		return recipe
+		return base
 	}
 
 	rest := ResolveActionFace(tok, variant, o.IconOnly, selected, false, false, forcePressed)
@@ -295,22 +293,13 @@ func BuildFaceAttr(tok *theme.Tokens, o Style, variant Variant, selected, busy, 
 		s.TextColor(dis.Ink),
 		s.Scale(1),
 	)
-
-	if busy {
-		return s.Of(
-			s.Background(rest.Background),
-			s.BorderWidth(theme.BorderWidthBase),
-			s.BorderColor(rest.Border),
-			s.TextColor(rest.Ink),
-			s.Hover(s.Background(rest.Background), s.BorderColor(rest.Border)),
-			s.Pressed(s.Background(rest.Background), s.BorderColor(rest.Border), s.Scale(1)),
-			disabledState,
-		)
-	}
-
+	hoverAttr := s.Hover(s.Background(hover.Background), s.BorderColor(hover.Border))
 	pressAttr := s.Pressed(s.Background(press.Background), s.BorderColor(press.Border))
 	var animAttr s.Attr
-	if !reduced && !noPressScale {
+	if busy {
+		hoverAttr = s.Hover(s.Background(rest.Background), s.BorderColor(rest.Border))
+		pressAttr = s.Pressed(s.Background(rest.Background), s.BorderColor(rest.Border), s.Scale(1))
+	} else if !reduced && !noPressScale {
 		pressAttr = s.Pressed(s.Background(press.Background), s.BorderColor(press.Border), s.Scale(0.975))
 		animAttr = ui.Animate(pressTransition)
 	}
@@ -320,7 +309,7 @@ func BuildFaceAttr(tok *theme.Tokens, o Style, variant Variant, selected, busy, 
 		s.BorderWidth(theme.BorderWidthBase),
 		s.BorderColor(rest.Border),
 		s.TextColor(rest.Ink),
-		s.Hover(s.Background(hover.Background), s.BorderColor(hover.Border)),
+		hoverAttr,
 		pressAttr,
 		animAttr,
 		disabledState,

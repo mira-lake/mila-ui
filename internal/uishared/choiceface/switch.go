@@ -71,8 +71,8 @@ type SwitchTrackOptions struct {
 
 	// Colors resolves the track, thumb, border, content ink and optional press glow
 	// for the clamped normalized color transition progress pos in [0, 1] and effective
-	// disabled state. SwitchTrack drives pos with SwitchTrackColorSpring so high-contrast
-	// tracks transition smoothly without overshoot flicker.
+	// disabled state. SwitchTrack drives pos with a critically damped color spring so
+	// high-contrast tracks transition smoothly without overshoot flicker.
 	Colors func(pos float32, disabled bool) SwitchColors
 	// TrackContent optionally builds decorative text or icons beside the thumb.
 	// ink updates reactively as the thumb travels or the theme changes.
@@ -207,7 +207,7 @@ func ResolveSwitchColors(tok *theme.Tokens, pos float32, disabled bool, o Switch
 		offThumb = switchOnThumbColor(*tok, inactive, offInk)
 	}
 	trackColor := inactive.Mix(active, pos)
-	backdrop := theme.Composite(trackColor, host)
+	backdrop := theme.Composite(trackColor, opaqueHost)
 	ink, thumb := switchInks(backdrop, offInk, offThumb, onInk, onThumb, pos)
 	edge := tok.Border.Control.Alpha(1 - pos)
 	if o.OffColor.A != 0 {
@@ -309,9 +309,9 @@ func SwitchTrack(owner ui.Element, o SwitchTrackOptions) ui.Element {
 		}
 		return 0
 	})
-	posAnim := ui.NewAnimated(initPos, SwitchThumbSpring)
-	colorAnim := ui.NewAnimated(initPos, SwitchTrackColorSpring)
-	swellAnim := ui.NewAnimated(0, SwitchLandSpring)
+	posAnim := ui.NewAnimated(initPos, switchThumbSpring)
+	colorAnim := ui.NewAnimated(initPos, switchTrackColorSpring)
+	swellAnim := ui.NewAnimated(0, switchLandSpring)
 
 	syncAnim := func(anim *ui.Animated, travelAnim ui.Animation, next, prev switchEnv, target float32, snap, first bool) {
 		if first || snap {
@@ -324,10 +324,10 @@ func SwitchTrack(owner ui.Element, o SwitchTrackOptions) ui.Element {
 		}
 		switch {
 		case next.dragging && !next.busy:
-			anim.Animate(next.dragPos, SwitchDragFollowSpring)
+			anim.Animate(next.dragPos, switchDragFollowSpring)
 		case next.busy:
 			if anim.Target() != target || (prev.dragging || !prev.busy) && !ui.Untrack(anim.Settled) || anim.Peek() != target && ui.Untrack(anim.Settled) {
-				anim.Animate(target, FillEnterSpring)
+				anim.Animate(target, fillEnterSpring)
 			}
 		default:
 			if anim.Target() != target || (prev.dragging || prev.busy) && !ui.Untrack(anim.Settled) || anim.Peek() != target && ui.Untrack(anim.Settled) {
@@ -368,8 +368,8 @@ func SwitchTrack(owner ui.Element, o SwitchTrackOptions) ui.Element {
 		snap := next.reduced || next.disabled || next.hidden || !next.active || !next.inView
 		first := !initialized
 		initialized = true
-		syncAnim(posAnim, SwitchThumbSpring, next, prev, target, snap, first)
-		syncAnim(colorAnim, SwitchTrackColorSpring, next, prev, target, snap, first)
+		syncAnim(posAnim, switchThumbSpring, next, prev, target, snap, first)
+		syncAnim(colorAnim, switchTrackColorSpring, next, prev, target, snap, first)
 	})
 
 	readers.WatchAny(func() any {
@@ -411,9 +411,9 @@ func SwitchTrack(owner ui.Element, o SwitchTrackOptions) ui.Element {
 			return
 		}
 		if goal.target > 0 {
-			swellAnim.Animate(1, SwitchLevitateSpring)
+			swellAnim.Animate(1, switchLevitateSpring)
 		} else if swellAnim.Peek() != 0 || !ui.Untrack(swellAnim.Settled) || swellAnim.Velocity() != 0 {
-			swellAnim.Animate(0, SwitchLandSpring)
+			swellAnim.Animate(0, switchLandSpring)
 		}
 	})
 

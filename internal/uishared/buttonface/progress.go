@@ -110,30 +110,131 @@ func AttachProgress(b ui.Element, busy prop.Bool, style Style, variantRead func(
 			return false
 		}
 		// Keep the entire stroke on the existing edge, outside the content's layout.
-		inset := stroke / 2
-		r := ui.Rect{X: bounds.X + inset, Y: bounds.Y + inset, W: bounds.W - stroke, H: bounds.H - stroke}
-		if r.W <= 0 || r.H <= 0 {
-			return false
-		}
-		rad := clampedProgressRadii(r, radii, inset)
-		perimeter := 2*float64(r.W+r.H) + (math.Pi/2-2)*(rad[0]+rad[1]+rad[2]+rad[3])
-		if perimeter <= 0 {
+		r, rad, lengths, perim, ok := outlineInfo(bounds, radii, stroke)
+		if !ok {
 			return false
 		}
 		const period = 2600 * time.Millisecond
-		head := paintutil.CyclePhase(p.Now(), period) * perimeter
+		head := paintutil.CyclePhase(p.Now(), period) * perim
 		const segments = 40
-		tail := perimeter * .24
-		previous := outlinePoint(r, rad, head-tail, perimeter)
+		tail := perim * .24
+		var ptsBuf [40][2]float32
+		segStart := head - tail
 		for i := 1; i <= segments; i++ {
 			fraction := float64(i) / segments
-			next := outlinePoint(r, rad, head-tail+fraction*tail, perimeter)
-			points := [2][2]float32{previous, next}
-			p.StrokePolyline(points[:], stroke, color.Alpha(float32(fraction*fraction)))
-			previous = next
+			segEnd := head - tail + fraction*tail
+			if pts := appendOutlineSpan(ptsBuf[:0], r, rad, lengths, perim, segStart, segEnd); len(pts) >= 2 {
+				p.StrokePolyline(pts, stroke, color.Alpha(float32(fraction*fraction)))
+			}
+			segStart = segEnd
 		}
 		return true
 	})
+}
+
+func outlineInfo(bounds ui.Rect, radii [4]float32, stroke float32) (r ui.Rect, rad [4]float64, lengths [8]float64, perim float64, ok bool) {
+	inset := stroke / 2
+	r = ui.Rect{X: bounds.X + inset, Y: bounds.Y + inset, W: bounds.W - stroke, H: bounds.H - stroke}
+	w, h := float64(r.W), float64(r.H)
+	if !(w > 0 && h > 0) || (float64(r.X)+w)-(float64(r.X)+w) != 0 || (float64(r.Y)+h)-(float64(r.Y)+h) != 0 {
+		return
+	}
+	rad = clampedProgressRadii(r, radii, inset)
+	tl, tr, br, bl := rad[0], rad[1], rad[2], rad[3]
+	lengths = [8]float64{
+		max(w-tl-tr, 0), math.Pi * tr / 2,
+		max(h-tr-br, 0), math.Pi * br / 2,
+		max(w-br-bl, 0), math.Pi * bl / 2,
+		max(h-bl-tl, 0), math.Pi * tl / 2,
+	}
+	for _, l := range lengths {
+		perim += l
+	}
+	ok = perim > 0 && perim-perim == 0
+	return
+}
+
+func appendOutlineSpan(dst [][2]float32, r ui.Rect, rad [4]float64, lengths [8]float64, perim, d0, d1 float64) [][2]float32 {
+	rem := min(d1-d0, perim)
+	if !(rem > 0) || !(perim > 0) {
+		return dst
+	}
+	cur := math.Mod(d0, perim)
+	if cur < 0 {
+		cur += perim
+	}
+	x, y, w, h := float64(r.X), float64(r.Y), float64(r.W), float64(r.H)
+	for pass := 0; pass < 2 && rem > 1e-9; pass++ {
+		var s0 float64
+		for side, length := range lengths {
+			s1 := s0 + length
+			if length > 0 && cur < s1 {
+				cur = max(cur, s0)
+				local0 := cur - s0
+				take := min(rem, s1-cur)
+				if side%2 == 0 {
+					j0 := 0
+					if len(dst) > 0 {
+						j0 = 1
+					}
+					for j := j0; j < 2; j++ {
+						d := local0 + float64(j)*take
+						var px, py float64
+						switch side {
+						case 0:
+							px, py = x+rad[0]+d, y
+						case 2:
+							px, py = x+w, y+rad[1]+d
+						case 4:
+							px, py = x+w-rad[2]-d, y+h
+						default:
+							px, py = x, y+h-rad[3]-d
+						}
+						pt := [2]float32{float32(px), float32(py)}
+						if n := len(dst); n == 0 || dst[n-1] != pt {
+							dst = append(dst, pt)
+						}
+					}
+				} else {
+					var cr, cx, cy float64
+					switch side {
+					case 1:
+						cr, cx, cy = rad[1], x+w-rad[1], y+rad[1]
+					case 3:
+						cr, cx, cy = rad[2], x+w-rad[2], y+h-rad[2]
+					case 5:
+						cr, cx, cy = rad[3], x+rad[3], y+h-rad[3]
+					default:
+						cr, cx, cy = rad[0], x+rad[0], y+rad[0]
+					}
+					if cr > 0 {
+						a0 := float64(side-3)*math.Pi/4 + local0/cr
+						dTheta := take / cr
+						steps := max(1, min(32, int(take/math.Sqrt(1.6*cr))+1))
+						j0 := 0
+						if len(dst) > 0 {
+							j0 = 1
+						}
+						for j := j0; j <= steps; j++ {
+							a := a0 + dTheta*float64(j)/float64(steps)
+							pt := [2]float32{float32(cx + cr*math.Cos(a)), float32(cy + cr*math.Sin(a))}
+							if n := len(dst); n == 0 || dst[n-1] != pt {
+								dst = append(dst, pt)
+							}
+						}
+					}
+				}
+				cur += take
+				rem -= take
+				if rem <= 1e-9 {
+					break
+				}
+			}
+			s0 = s1
+		}
+		cur = 0
+	}
+	return dst
 }
 
 func strokeDashedOutlineRadii(p *ui.Painter, bounds ui.Rect, radii [4]float32, stroke float32, color s.Color) {
@@ -141,30 +242,7 @@ func strokeDashedOutlineRadii(p *ui.Painter, bounds ui.Rect, radii [4]float32, s
 		p.StrokeDashed(bounds, color, radii[0], stroke)
 		return
 	}
-	inset := stroke / 2
-	r := ui.Rect{X: bounds.X + inset, Y: bounds.Y + inset, W: bounds.W - stroke, H: bounds.H - stroke}
-	if r.W <= 0 || r.H <= 0 {
-		return
-	}
-	rad := clampedProgressRadii(r, radii, inset)
-	perimeter := 2*float64(r.W+r.H) + (math.Pi/2-2)*(rad[0]+rad[1]+rad[2]+rad[3])
-	if perimeter <= 0 {
-		return
-	}
-	const dashLen = 6.0
-	const gapLen = 4.0
-	step := dashLen + gapLen
-	for d := 0.0; d < perimeter; d += step {
-		end := min(d+dashLen, perimeter)
-		prev := outlinePoint(r, rad, d, perimeter)
-		const sub = 4
-		for i := 1; i <= sub; i++ {
-			next := outlinePoint(r, rad, d+(end-d)*float64(i)/sub, perimeter)
-			pts := [2][2]float32{prev, next}
-			p.StrokePolyline(pts[:], stroke, color)
-			prev = next
-		}
-	}
+	strokeOutlineRadiiPath(p, bounds, radii, stroke, color, true)
 }
 
 func clampedProgressRadii(r ui.Rect, radii [4]float32, inset float32) [4]float64 {
@@ -199,9 +277,17 @@ func strokeOutlineRadii(p *ui.Painter, bounds ui.Rect, radii [4]float32, stroke 
 		p.Border(bounds, color, stroke, radii[0])
 		return
 	}
+	strokeOutlineRadiiPath(p, bounds, radii, stroke, color, false)
+}
+
+func strokeOutlineRadiiPath(p *ui.Painter, bounds ui.Rect, radii [4]float32, stroke float32, color s.Color, dashed bool) {
 	inset := stroke / 2
 	r := ui.Rect{X: bounds.X + inset, Y: bounds.Y + inset, W: bounds.W - stroke, H: bounds.H - stroke}
-	if r.W <= 0 || r.H <= 0 {
+	if !(r.W > 0 && r.H > 0) || (float64(r.X)+float64(r.W))-(float64(r.X)+float64(r.W)) != 0 || (float64(r.Y)+float64(r.H))-(float64(r.Y)+float64(r.H)) != 0 {
+		return
+	}
+	const maxPathSpan = 1 << 20
+	if r.W > maxPathSpan || r.H > maxPathSpan {
 		return
 	}
 	rad := clampedProgressRadii(r, radii, inset)
@@ -227,62 +313,8 @@ func strokeOutlineRadii(p *ui.Painter, bounds ui.Rect, radii [4]float32, stroke 
 		path.CubeTo(x, y+tl-tl*k, x+tl-tl*k, y, x+tl, y)
 	}
 	path.Close()
+	if dashed {
+		path.Dash(0, 6, 4)
+	}
 	p.StrokePath(&path, stroke, color)
-}
-
-// outlinePoint follows the straight edges and circular corners at uniform speed.
-func outlinePoint(r ui.Rect, radii [4]float64, distance, perimeter float64) [2]float32 {
-	distance = math.Mod(distance, perimeter)
-	if distance < 0 {
-		distance += perimeter
-	}
-	x, y, w, h := float64(r.X), float64(r.Y), float64(r.W), float64(r.H)
-	tl, tr, br, bl := radii[0], radii[1], radii[2], radii[3]
-	lengths := [8]float64{
-		w - tl - tr,
-		math.Pi * tr / 2,
-		h - tr - br,
-		math.Pi * br / 2,
-		w - br - bl,
-		math.Pi * bl / 2,
-		h - bl - tl,
-		math.Pi * tl / 2,
-	}
-	for side, length := range lengths {
-		if length <= 0 {
-			continue
-		}
-		if distance > length {
-			distance -= length
-			continue
-		}
-		switch side {
-		case 0:
-			return [2]float32{float32(x + tl + distance), float32(y)}
-		case 2:
-			return [2]float32{float32(x + w), float32(y + tr + distance)}
-		case 4:
-			return [2]float32{float32(x + w - br - distance), float32(y + h)}
-		case 6:
-			return [2]float32{float32(x), float32(y + h - bl - distance)}
-		default:
-			var rad, cx, cy float64
-			switch side {
-			case 1:
-				rad, cx, cy = tr, x+w-tr, y+tr
-			case 3:
-				rad, cx, cy = br, x+w-br, y+h-br
-			case 5:
-				rad, cx, cy = bl, x+bl, y+h-bl
-			case 7:
-				rad, cx, cy = tl, x+tl, y+tl
-			}
-			if rad == 0 {
-				continue
-			}
-			angle := float64(side-3)*math.Pi/4 + distance/rad
-			return [2]float32{float32(cx + rad*math.Cos(angle)), float32(cy + rad*math.Sin(angle))}
-		}
-	}
-	return [2]float32{float32(x + tl), float32(y)}
 }

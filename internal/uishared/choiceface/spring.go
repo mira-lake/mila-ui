@@ -9,31 +9,6 @@ import (
 )
 
 var (
-	// PressSwellSpring drives the outward tactile cushion swell while pressed.
-	PressSwellSpring = ui.Animation{Spring: ui.SpringOptions{
-		Duration:  theme.DurationSlow,
-		Bounce:    0.34,
-		Precision: 0.004,
-	}}
-	// ReleaseSwellSpring returns an expanded face to rest with a crisp underdamped settle.
-	ReleaseSwellSpring = ui.Animation{Spring: ui.SpringOptions{
-		Duration:  theme.DurationSpring,
-		Bounce:    0.36,
-		Precision: 0.004,
-	}}
-	// FillEnterSpring blooms selection fill swiftly so the incoming stroke reads cleanly.
-	FillEnterSpring = ui.Animation{Spring: ui.SpringOptions{
-		Duration:  theme.DurationFast,
-		Bounce:    0,
-		Precision: 0.004,
-	}}
-	// FillExitSpring clears selection fill slightly behind the retracting glyph so
-	// the outgoing stroke stays high-contrast against the colored box.
-	FillExitSpring = ui.Animation{Spring: ui.SpringOptions{
-		Duration:  theme.DurationNormal,
-		Bounce:    0,
-		Precision: 0.004,
-	}}
 	// MarkStrokeEnterSpring traces check and mixed glyphs smoothly in along their paths.
 	MarkStrokeEnterSpring = ui.Animation{Spring: ui.SpringOptions{
 		Duration:  theme.DurationNormal,
@@ -46,33 +21,48 @@ var (
 		Bounce:    0,
 		Precision: 0.004,
 	}}
-	// SwitchThumbSpring slides a switch thumb across its track with a crisp visible bounce settle.
-	SwitchThumbSpring = ui.Animation{Spring: ui.SpringOptions{
+
+	pressSwellSpring = ui.Animation{Spring: ui.SpringOptions{
+		Duration:  theme.DurationSlow,
+		Bounce:    0.34,
+		Precision: 0.004,
+	}}
+	releaseSwellSpring = ui.Animation{Spring: ui.SpringOptions{
+		Duration:  theme.DurationSpring,
+		Bounce:    0.36,
+		Precision: 0.004,
+	}}
+	fillEnterSpring = ui.Animation{Spring: ui.SpringOptions{
+		Duration:  theme.DurationFast,
+		Bounce:    0,
+		Precision: 0.004,
+	}}
+	fillExitSpring = ui.Animation{Spring: ui.SpringOptions{
+		Duration:  theme.DurationNormal,
+		Bounce:    0,
+		Precision: 0.004,
+	}}
+	switchThumbSpring = ui.Animation{Spring: ui.SpringOptions{
 		Duration:  theme.DurationSpring,
 		Bounce:    0.44,
 		Precision: 0.003,
 	}}
-	// SwitchTrackColorSpring transitions switch track and thumb colors monotonically
-	// without overshoot flicker while the elastic thumb settles.
-	SwitchTrackColorSpring = ui.Animation{Spring: ui.SpringOptions{
+	switchTrackColorSpring = ui.Animation{Spring: ui.SpringOptions{
 		Duration:  theme.DurationSlow,
 		Bounce:    0,
 		Precision: 0.003,
 	}}
-	// SwitchLevitateSpring pops the switch thumb proud of its track immediately on press or launch.
-	SwitchLevitateSpring = ui.Animation{Spring: ui.SpringOptions{
+	switchLevitateSpring = ui.Animation{Spring: ui.SpringOptions{
 		Duration:  theme.DurationNormal,
 		Bounce:    0.36,
 		Precision: 0.004,
 	}}
-	// SwitchLandSpring settles a lifted switch thumb back into its resting circle with elastic bounce.
-	SwitchLandSpring = ui.Animation{Spring: ui.SpringOptions{
+	switchLandSpring = ui.Animation{Spring: ui.SpringOptions{
 		Duration:  theme.DurationSpring,
 		Bounce:    0.42,
 		Precision: 0.004,
 	}}
-	// SwitchDragFollowSpring tracks live pointer dragging tightly without overshoot.
-	SwitchDragFollowSpring = ui.Animation{Spring: ui.SpringOptions{
+	switchDragFollowSpring = ui.Animation{Spring: ui.SpringOptions{
 		Duration:  theme.DurationPress,
 		Bounce:    0,
 		Precision: 0.002,
@@ -143,7 +133,7 @@ func newPressSwell(inViewTarget ui.Element, o PressSwellOptions, paintDisabled *
 		inView = inViewTarget.InView(ui.InViewOptions{})
 	}
 
-	val := ui.NewAnimated(0, ReleaseSwellSpring)
+	val := ui.NewAnimated(0, releaseSwellSpring)
 	popRising := ui.NewSignal(false)
 	initialized := false
 	var lastToken uint8
@@ -198,13 +188,13 @@ func newPressSwell(inViewTarget ui.Element, o PressSwellOptions, paintDisabled *
 
 		if next.pressed {
 			popRising.Set(false)
-			val.Animate(1, PressSwellSpring)
+			val.Animate(1, pressSwellSpring)
 			return
 		}
 
 		if stateChanged && val.Peek() < popTriggerCeiling {
 			popRising.Set(true)
-			val.Animate(1, PressSwellSpring)
+			val.Animate(1, pressSwellSpring)
 			return
 		}
 		if popRising.Peek() {
@@ -213,7 +203,7 @@ func newPressSwell(inViewTarget ui.Element, o PressSwellOptions, paintDisabled *
 		if val.Peek() == 0 && ui.Untrack(val.Settled) && val.Velocity() == 0 {
 			return
 		}
-		val.Animate(0, ReleaseSwellSpring)
+		val.Animate(0, releaseSwellSpring)
 	})
 
 	ui.Watch(func() bool {
@@ -228,7 +218,7 @@ func newPressSwell(inViewTarget ui.Element, o PressSwellOptions, paintDisabled *
 		popRising.Set(false)
 		// Retarget immediately while preserving upward velocity so the face
 		// coasts over a smooth apex and settles back to rest.
-		val.Animate(0, ReleaseSwellSpring)
+		val.Animate(0, releaseSwellSpring)
 	})
 
 	return val

@@ -150,7 +150,7 @@ func CheckboxBox(owner ui.Element, o CheckboxBoxOptions) ui.Element {
 
 	initState := ui.Untrack(func() ui.CheckState { return readCheckState(o.State, o.StateReader) })
 	initFill, initCheck, initMinus := checkTargets(initState)
-	fillAnim := ui.NewAnimated(initFill, FillEnterSpring)
+	fillAnim := ui.NewAnimated(initFill, fillEnterSpring)
 	checkAnim := ui.NewAnimated(initCheck, MarkStrokeEnterSpring)
 	minusAnim := ui.NewAnimated(initMinus, MarkStrokeEnterSpring)
 
@@ -189,9 +189,9 @@ func CheckboxBox(owner ui.Element, o CheckboxBoxOptions) ui.Element {
 			return
 		}
 		if fillAnim.Target() != fillTarget || fillAnim.Peek() != fillTarget {
-			anim := FillExitSpring
+			anim := fillExitSpring
 			if fillTarget > 0 {
-				anim = FillEnterSpring
+				anim = fillEnterSpring
 			}
 			fillAnim.Animate(fillTarget, anim)
 		}

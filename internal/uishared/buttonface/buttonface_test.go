@@ -3,6 +3,7 @@ package buttonface
 import (
 	"bytes"
 	"math"
+	"strings"
 	"testing"
 	"time"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/internaltest"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -125,19 +127,32 @@ func TestResolveActionFaceStates(t *testing.T) {
 }
 
 func TestIsNilBoolReader(t *testing.T) {
-	if !IsNilBoolReader(nil) {
-		t.Error("IsNilBoolReader(nil) = false, want true")
-	}
 	var typedNil *ui.Signal[bool]
-	if !IsNilBoolReader(typedNil) {
-		t.Error("IsNilBoolReader(typedNil) = false, want true")
-	}
-	if !IsNilBoolReader(readers.Pair[bool]{Read: prop.True}) {
-		t.Error("IsNilBoolReader(half-pair) = false, want true")
-	}
+	var nilPair *readers.Pair[bool]
 	sig := ui.NewSignal(true)
-	if IsNilBoolReader(sig) {
-		t.Error("IsNilBoolReader(valid signal) = true, want false")
+
+	cases := []struct {
+		name string
+		r    ui.Reader[bool]
+		want bool
+	}{
+		{name: "untyped-nil", r: nil, want: true},
+		{name: "typed-nil-signal", r: typedNil, want: true},
+		{name: "typed-nil-pair-ptr", r: nilPair, want: true},
+		{name: "value-pair-missing-sample", r: readers.Pair[bool]{Read: prop.True}, want: true},
+		{name: "value-pair-missing-read", r: readers.Pair[bool]{Sample: prop.True}, want: true},
+		{name: "ptr-pair-missing-sample", r: &readers.Pair[bool]{Read: prop.True}, want: true},
+		{name: "ptr-pair-missing-read", r: &readers.Pair[bool]{Sample: prop.True}, want: true},
+		{name: "value-pair-complete", r: readers.Pair[bool]{Read: prop.True, Sample: prop.True}, want: false},
+		{name: "ptr-pair-complete", r: &readers.Pair[bool]{Read: prop.True, Sample: prop.True}, want: false},
+		{name: "valid-signal", r: sig, want: false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := IsNilBoolReader(tc.r); got != tc.want {
+				t.Errorf("IsNilBoolReader(%s) = %v, want %v", tc.name, got, tc.want)
+			}
+		})
 	}
 	if PressTransition() == nil {
 		t.Error("PressTransition() = nil")
@@ -177,15 +192,18 @@ func TestOutlineGeometryClampingAndWrap(t *testing.T) {
 		t.Errorf("clamped vertical radii sum = %v, exceeds height %v", sum, rect.H)
 	}
 
-	perim := 2*float64(rect.W+rect.H) + (math.Pi/2-2)*(rad[0]+rad[1]+rad[2]+rad[3])
-	p0 := outlinePoint(rect, rad, 0, perim)
-	pWrap := outlinePoint(rect, rad, perim, perim)
-	pNeg := outlinePoint(rect, rad, -perim, perim)
+	r, rad, lengths, perim, ok := outlineInfo(ui.Rect{X: rect.X - 1, Y: rect.Y - 1, W: rect.W + 2, H: rect.H + 2}, [4]float32{30, 30, 30, 30}, 2)
+	if !ok {
+		t.Fatal("outlineInfo returned !ok")
+	}
+	p0 := appendOutlineSpan(nil, r, rad, lengths, perim, 0, 1)[0]
+	pWrap := appendOutlineSpan(nil, r, rad, lengths, perim, perim, perim+1)[0]
+	pNeg := appendOutlineSpan(nil, r, rad, lengths, perim, -perim, -perim+1)[0]
 	if math.Abs(float64(p0[0]-pWrap[0])) > 1e-4 || math.Abs(float64(p0[1]-pWrap[1])) > 1e-4 {
-		t.Errorf("outlinePoint wrap mismatch: p0=%v pWrap=%v", p0, pWrap)
+		t.Errorf("outline span wrap mismatch: p0=%v pWrap=%v", p0, pWrap)
 	}
 	if math.Abs(float64(p0[0]-pNeg[0])) > 1e-4 || math.Abs(float64(p0[1]-pNeg[1])) > 1e-4 {
-		t.Errorf("outlinePoint negative wrap mismatch: p0=%v pNeg=%v", p0, pNeg)
+		t.Errorf("outline span negative wrap mismatch: p0=%v pNeg=%v", p0, pNeg)
 	}
 }
 
@@ -344,5 +362,314 @@ func TestDrawPacedCanvasStopsWhenIdle(t *testing.T) {
 	if draws != settledDraws || tt.Animating() || tt.FrameRequested() {
 		t.Fatalf("paced canvas did not stop after returning false: draws %d -> %d, anim=%v req=%v",
 			settledDraws, draws, tt.Animating(), tt.FrameRequested())
+	}
+}
+
+func TestMeasureLabelWidthSingleLine(t *testing.T) {
+	ui.TakeTurn(t)
+	mode := ui.NewSignal(theme.AppearanceLight)
+	var ctx *ui.Context
+	var tok *theme.Tokens
+
+	tt := ui.NewTester(func() {
+		toks := theme.Adopt(mode)
+		ctx = ui.Current()
+		tok = toks.Peek()
+		ui.Box().Style(s.Width(100), s.Height(40))
+	}, 120, 60)
+	t.Cleanup(func() {
+		internaltest.AssertClean(t, tt)
+		tt.Close()
+	})
+
+	fontSize := tok.Typography.Body
+	tokNoFont := *tok
+	tokNoFont.Native = nil
+
+	labels := []string{
+		"",
+		"A",
+		"A\n" + strings.Repeat("W", 100),
+		"Hello\nworld",
+		"First line…\nsecond longer line",
+	}
+	for _, tc := range []struct {
+		name string
+		tok  *theme.Tokens
+	}{
+		{name: "with-font", tok: tok},
+		{name: "without-font", tok: &tokNoFont},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, label := range labels {
+				got := MeasureLabelWidth(ctx, tc.tok, label, fontSize)
+				var want float32
+				if label != "" {
+					if tc.tok.Native != nil && tc.tok.Native.Font != "" {
+						want = ctx.ShapeText(label, s.Of(s.Font(tc.tok.Native.Font), s.FontSize(fontSize), s.FontWeight(s.Medium), s.SingleLine(true)), 0).Width
+					} else {
+						want = ctx.ShapeText(label, s.Of(s.FontSize(fontSize), s.FontWeight(s.Medium), s.SingleLine(true)), 0).Width
+					}
+				}
+				if got != want {
+					t.Errorf("MeasureLabelWidth(%q) = %v, want single-line width %v", label, got, want)
+				}
+			}
+		})
+	}
+}
+
+func TestDisabledBaseBusyProgressStaysStatic(t *testing.T) {
+	ui.TakeTurn(t)
+	mode := ui.NewSignal(theme.AppearanceLight)
+	var obsDisabledBase, obsNativeDisabled ui.Reader[bool]
+
+	tt := ui.NewTester(func() {
+		theme.Adopt(mode)
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12), s.Gap(8)).Children(func() {
+			st := Style{Variant: Primary, Size: theme.ControlMedium, Busy: prop.True}
+
+			db := DisabledBase(ui.RoleToggleButton)
+			obsDisabledBase = ObserveDisabled(db)
+			StyleButton(db, st, StyleOpts{
+				ApplySize:       true,
+				SkipBusyControl: true,
+				SkipFocusRing:   true,
+				OverrideFace:    DisabledFaceOverride(false),
+			})
+			lbl := Label("Semantic")
+			BindTextLabel(db, lbl)
+			RenderContent(db, lbl, ContentOptions{Style: st, Progress: true}, nil, nil)
+
+			nb := ui.ButtonBase().Disabled(true)
+			obsNativeDisabled = ObserveDisabled(nb)
+			StyleButton(nb, st, StyleOpts{ApplySize: true, TabStop: prop.True})
+			lbl2 := Label("Native")
+			BindTextLabel(nb, lbl2)
+			RenderContent(nb, lbl2, ContentOptions{Style: st, Progress: true}, nil, nil)
+		})
+	}, 220, 120)
+	t.Cleanup(func() {
+		internaltest.AssertClean(t, tt)
+		tt.Close()
+	})
+
+	if !obsDisabledBase.Peek() {
+		t.Errorf("ObserveDisabled(DisabledBase) = false, want true")
+	}
+	if !obsNativeDisabled.Peek() {
+		t.Errorf("ObserveDisabled(native disabled) = false, want true")
+	}
+
+	tt.Advance(time.Second)
+	frameA := bytes.Clone(tt.Image().Pix)
+	tt.Advance(400 * time.Millisecond)
+	if !bytes.Equal(frameA, tt.Image().Pix) {
+		t.Fatal("disabled busy button pixels changed over time")
+	}
+	if tt.Animating() || tt.FrameRequested() {
+		t.Fatalf("disabled busy button kept scheduling frames: anim=%v req=%v", tt.Animating(), tt.FrameRequested())
+	}
+}
+
+func TestProgressSweepFollowsCornersWithoutCutting(t *testing.T) {
+	distToRectPerimeter := func(r ui.Rect, pt [2]float32) float64 {
+		px, py := float64(pt[0]), float64(pt[1])
+		x0, y0 := float64(r.X), float64(r.Y)
+		x1, y1 := x0+float64(r.W), y0+float64(r.H)
+		// Distance to each of the 4 straight segments of the axis-aligned rect.
+		clampX := max(x0, min(x1, px))
+		clampY := max(y0, min(y1, py))
+		dTop := math.Hypot(px-clampX, py-y0)
+		dBot := math.Hypot(px-clampX, py-y1)
+		dLeft := math.Hypot(px-x0, py-clampY)
+		dRight := math.Hypot(px-x1, py-clampY)
+		return min(min(dTop, dBot), min(dLeft, dRight))
+	}
+
+	r, rad, lengths, perim, ok := outlineInfo(ui.Rect{X: 0, Y: 0, W: 1000, H: 36}, [4]float32{0, 0, 0, 0}, 1.5)
+	if !ok {
+		t.Fatal("outlineInfo returned !ok")
+	}
+
+	// Check every sweep segment across a full revolution including corners and wrap.
+	const segments = 40
+	tail := perim * 0.24
+	for step := range 20 {
+		head := perim * float64(step) / 20
+		for i := 1; i <= segments; i++ {
+			d0 := head - tail + float64(i-1)/segments*tail
+			d1 := head - tail + float64(i)/segments*tail
+			pts := appendOutlineSpan(nil, r, rad, lengths, perim, d0, d1)
+			if len(pts) < 2 {
+				t.Fatalf("segment %d returned %d points", i, len(pts))
+			}
+			for j := 1; j < len(pts); j++ {
+				mid := [2]float32{(pts[j-1][0] + pts[j][0]) / 2, (pts[j-1][1] + pts[j][1]) / 2}
+				if d := distToRectPerimeter(r, mid); d > 0.25 {
+					t.Fatalf("sweep chord cut corner at head=%.1f seg=%d: p0=%v p1=%v midDist=%.3f DIP",
+						head, i, pts[j-1], pts[j], d)
+				}
+			}
+		}
+	}
+
+	// Asymmetric split-button radii (rounded left, sharp right seam) also follow
+	// both arcs and sharp corners without cutting across the interior.
+	ar, arad, alen, aperim, ok := outlineInfo(ui.Rect{X: 0, Y: 0, W: 600, H: 36}, [4]float32{6, 0, 0, 6}, 1.5)
+	if !ok {
+		t.Fatal("outlineInfo(asymmetric) returned !ok")
+	}
+	// Span crossing the sharp top-right corner must include the exact corner vertex.
+	trDist := alen[0]
+	pts := appendOutlineSpan(nil, ar, arad, alen, aperim, trDist-5, trDist+5)
+	wantCorner := [2]float32{ar.X + ar.W, ar.Y}
+	foundCorner := false
+	for _, pt := range pts {
+		if pt == wantCorner {
+			foundCorner = true
+			break
+		}
+	}
+	if !foundCorner {
+		t.Fatalf("asymmetric span across sharp top-right corner missed vertex %v: pts=%v", wantCorner, pts)
+	}
+	// Span crossing a rounded corner stays close to the arc radius.
+	tlArcStart := aperim - alen[7]
+	arcPts := appendOutlineSpan(nil, ar, arad, alen, aperim, tlArcStart-2, aperim+2)
+	if len(arcPts) < 4 {
+		t.Fatalf("rounded corner span too coarse: len=%d", len(arcPts))
+	}
+}
+
+func TestStrokeDashedAsymmetricClippedPhaseAndOverflow(t *testing.T) {
+	ui.TakeTurn(t)
+	radii := [4]float32{6, 0, 0, 6}
+
+	// Render a 200x40 asymmetric button in a full viewport and in a narrow 60x40
+	// clipped viewport; the clipped 60x40 region must match pixels identically
+	// (dash phase preserved across the clip boundary).
+	render := func(clipW float32) []byte {
+		tt := ui.NewTester(func() {
+			ui.Box().Style(s.Width(clipW), s.Height(40), s.Overflow(s.Clip)).Children(func() {
+				canvas := ui.Box().Style(s.Width(200), s.Height(40))
+				canvas.Draw(func(p *ui.Painter, bounds ui.Rect) {
+					strokeDashedOutlineRadii(p, bounds, radii, 1.5, s.RGB(0, 120, 255))
+				})
+			})
+		}, 200, 40)
+		defer tt.Close()
+		img := tt.Image()
+		// Extract the left 58x40 crop (avoiding clip edge antialiasing at x=59).
+		crop := make([]byte, 0, 58*40*4)
+		for y := range 40 {
+			for x := range 58 {
+				c := img.RGBAAt(x, y)
+				crop = append(crop, c.R, c.G, c.B, c.A)
+			}
+		}
+		return crop
+	}
+
+	fullCrop := render(200)
+	clippedCrop := render(60)
+	if !bytes.Equal(fullCrop, clippedCrop) {
+		t.Fatal("clipped asymmetric dashed outline pixels differ from unclipped outline")
+	}
+
+	// Extreme finite float32 dimensions whose float32 sum overflows to +Inf must
+	// not hang or panic.
+	ttOverflow := ui.NewTester(func() {
+		canvas := ui.Box().Style(s.Width(60), s.Height(60))
+		canvas.Draw(func(p *ui.Painter, _ ui.Rect) {
+			huge := ui.Rect{X: 0, Y: 0, W: math.MaxFloat32 * 0.6, H: math.MaxFloat32 * 0.6}
+			strokeDashedOutlineRadii(p, huge, radii, 1.5, s.RGB(0, 120, 255))
+		})
+	}, 80, 80)
+	t.Cleanup(ttOverflow.Close)
+	ttOverflow.Frame()
+}
+
+func TestRenderContentLeadingIconReadCountAndToggle(t *testing.T) {
+	ui.TakeTurn(t)
+	mode := ui.NewSignal(theme.AppearanceLight)
+	showIcon := ui.NewSignal(true)
+	var leadReads int
+	var btn ui.Element
+
+	tt := ui.NewTester(func() {
+		theme.Adopt(mode)
+		ui.Row().Style(s.Padding(8)).Children(func() {
+			st := Style{Variant: Neutral, Size: theme.ControlMedium}
+			btn = ui.ButtonBase()
+			StyleButton(btn, st, StyleOpts{ApplySize: true, TabStop: prop.True})
+			lbl := Label("Save")
+			BindTextLabel(btn, lbl)
+			RenderContent(btn, lbl, ContentOptions{
+				Style: st,
+				Icon: func() *ui.SVG {
+					leadReads++
+					if showIcon.Get() {
+						return icons.Check()
+					}
+					return nil
+				},
+			}, nil, nil)
+		})
+	}, 240, 80)
+	t.Cleanup(func() {
+		internaltest.AssertClean(t, tt)
+		tt.Close()
+	})
+
+	wWithIcon := btn.Bounds().W
+	if leadReads > 2 {
+		t.Errorf("initial leading icon reads = %d, want <= 2", leadReads)
+	}
+
+	leadReads = 0
+	showIcon.Set(false)
+	tt.Frame()
+	wWithoutIcon := btn.Bounds().W
+	if leadReads > 2 {
+		t.Errorf("leading icon reads on toggle = %d, want <= 2", leadReads)
+	}
+	if wWithoutIcon >= wWithIcon {
+		t.Errorf("hiding leading icon did not collapse width: with=%v without=%v", wWithIcon, wWithoutIcon)
+	}
+
+	showIcon.Set(true)
+	tt.Frame()
+	if got := btn.Bounds().W; math.Abs(float64(got-wWithIcon)) > 0.5 {
+		t.Errorf("restoring leading icon width = %v, want %v", got, wWithIcon)
+	}
+}
+
+func BenchmarkStrokeDashedAsymmetricClipped(b *testing.B) {
+	radii := [4]float32{6, 0, 0, 6}
+	for _, width := range []float32{200, 2000, 20000, 200000} {
+		b.Run("w="+strings.TrimRight(strings.TrimRight(
+			func(v float32) string {
+				if v >= 1000 {
+					return string(rune('0'+int(v/100000)%10)) + string(rune('0'+int(v/10000)%10)) + string(rune('0'+int(v/1000)%10)) + "k"
+				}
+				return "200"
+			}(width), " "), " "), func(b *testing.B) {
+			var canvas ui.Element
+			drawRect := ui.Rect{X: 0, Y: 0, W: width, H: 60}
+			tt := ui.NewTester(func() {
+				canvas = ui.Box().Style(s.Width(60), s.Height(60))
+				canvas.Draw(func(p *ui.Painter, _ ui.Rect) {
+					strokeDashedOutlineRadii(p, drawRect, radii, 1.5, s.RGB(0, 120, 255))
+				})
+			}, 160, 80)
+			b.Cleanup(tt.Close)
+			tt.Frame()
+			b.ResetTimer()
+			for range b.N {
+				canvas.Repaint()
+				tt.Frame()
+			}
+		})
 	}
 }
