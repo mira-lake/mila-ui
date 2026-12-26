@@ -7,6 +7,14 @@ type SlotSpan struct {
 	Start, Extent float32
 }
 
+func (s SlotSpan) end() (float32, bool) {
+	if !IsFinite32(s.Start) || !IsFinite32(s.Extent) {
+		return 0, false
+	}
+	end := s.Start + max(0, s.Extent)
+	return end, IsFinite32(end)
+}
+
 // SlotsSpan returns the minimum start coordinate and maximum end coordinate
 // across count slots, skipping non-finite starts or ends and clamping negative
 // extents to zero.
@@ -17,12 +25,8 @@ func SlotsSpan(count int, at func(int) SlotSpan) (minStart, maxEnd float32) {
 	found := false
 	for i := range count {
 		s := at(i)
-		if !IsFinite32(s.Start) {
-			continue
-		}
-		ext := NonNegFinite32(s.Extent)
-		end := s.Start + ext
-		if !IsFinite32(end) {
+		end, ok := s.end()
+		if !ok {
 			continue
 		}
 		if !found {
@@ -43,20 +47,39 @@ func SlotLanding(count int, at func(int) SlotSpan, from, to int, reversed bool) 
 	if count <= 0 || at == nil || from < 0 || from >= count || to < 0 || to >= count {
 		return 0
 	}
-	target := at(to)
-	start := target.Start
-	if !IsFinite32(start) {
+	p, ok := slotLanding(at(to), at(from).Extent, from, to, reversed)
+	if !ok {
 		return 0
 	}
-	if (!reversed && to > from) || (reversed && to < from) {
-		extent := NonNegFinite32(target.Extent)
-		movingExtent := NonNegFinite32(at(from).Extent)
-		res := start + extent - movingExtent
-		if IsFinite32(res) {
-			return res
-		}
+	return p
+}
+
+func slotLanding(target SlotSpan, movingExtent float32, from, to int, reversed bool) (float32, bool) {
+	end, ok := target.end()
+	if !ok {
+		return 0, false
 	}
-	return start
+	if (!reversed && to > from) || (reversed && to < from) {
+		if !IsFinite32(movingExtent) {
+			return 0, false
+		}
+		p := end - max(0, movingExtent)
+		return p, IsFinite32(p)
+	}
+	return target.Start, true
+}
+
+// distanceDelta returns |pos-a| - |pos-b|. On the same side of the
+// pointer, cancel pos before subtracting so distant pointers (including
+// infinities) cannot turn distinct landings into ties.
+func distanceDelta(pos, a, b float64) float64 {
+	if pos >= a && pos >= b {
+		return b - a
+	}
+	if pos <= a && pos <= b {
+		return a - b
+	}
+	return math.Abs(pos-a) - math.Abs(pos-b)
 }
 
 // NearestSlot picks the closest landing slot index to pos for a moving item
@@ -73,45 +96,31 @@ func NearestSlot(count int, at func(int) SlotSpan, from, currentTo int, pos, hys
 	if math.IsNaN(float64(pos)) {
 		return from
 	}
-	if math.IsInf(float64(pos), -1) {
-		best, bestPos := from, SlotLanding(count, at, from, from, reversed)
-		for cand := range count {
-			if p := SlotLanding(count, at, from, cand, reversed); p < bestPos {
-				best, bestPos = cand, p
-			}
+	movingExtent := at(from).Extent
+	nearest := -1
+	var bestPos, currentPos float32
+	var currentExtent float32
+	currentValid := false
+	for i := range count {
+		slot := at(i)
+		p, ok := slotLanding(slot, movingExtent, from, i, reversed)
+		if !ok {
+			continue
 		}
-		return best
-	}
-	if math.IsInf(float64(pos), 1) {
-		best, bestPos := from, SlotLanding(count, at, from, from, reversed)
-		for cand := range count {
-			if p := SlotLanding(count, at, from, cand, reversed); p > bestPos {
-				best, bestPos = cand, p
-			}
+		if i == currentTo {
+			currentPos, currentExtent, currentValid = p, max(0, slot.Extent), true
 		}
-		return best
-	}
-
-	distTo := func(to int) float64 {
-		return math.Abs(float64(pos) - float64(SlotLanding(count, at, from, to, reversed)))
-	}
-	nearest := from
-	nearestDist := distTo(from)
-	for cand := range count {
-		if d := distTo(cand); d < nearestDist {
-			nearest, nearestDist = cand, d
+		delta := distanceDelta(float64(pos), float64(p), float64(bestPos))
+		if nearest < 0 || delta < 0 || (delta == 0 && i == from) {
+			nearest, bestPos = i, p
 		}
 	}
-
-	if currentTo >= 0 && currentTo < count && currentTo != nearest &&
-		PosFinite32(hysteresisFrac) && !math.IsNaN(float64(hysteresisCap)) && hysteresisCap > 0 {
-		curDist := distTo(currentTo)
-		ext := float64(NonNegFinite32(at(currentTo).Extent))
-		hysteresis := ext * float64(hysteresisFrac)
-		if IsFinite32(hysteresisCap) {
-			hysteresis = min(float64(hysteresisCap), hysteresis)
-		}
-		if nearestDist+hysteresis >= curDist {
+	if nearest < 0 {
+		return from
+	}
+	if currentValid && currentTo != nearest && IsFinite32(pos) && PosFinite32(hysteresisFrac) && hysteresisCap > 0 {
+		hysteresis := min(float64(hysteresisCap), float64(currentExtent)*float64(hysteresisFrac))
+		if distanceDelta(float64(pos), float64(currentPos), float64(bestPos)) <= hysteresis {
 			return currentTo
 		}
 	}

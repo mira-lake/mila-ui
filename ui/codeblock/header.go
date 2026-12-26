@@ -188,22 +188,17 @@ func buildCodeBlockHeader(hd headerDeps) (find ui.Element, allowFind func() bool
 
 		showLangMemo := ui.NewMemo(func() bool {
 			_ = hd.sourceSig.Get()
-			_ = readLanguage()
+			optLang := readLanguage()
 			if !o.Compact {
 				return true
 			}
-			return o.Controls && st.view.Buffer != nil && st.view.Buffer.Language() != nil
+			return o.Controls && resolvedLanguageName(st, optLang) != ""
 		})
 		ui.Show(showLangMemo, func() {
 			langLabel := func() string {
 				_ = hd.sourceSig.Get()
 				optLang := readLanguage()
-				var detected string
-				if st.view.Buffer != nil {
-					if l := st.view.Buffer.Language(); l != nil {
-						detected = l.Name
-					}
-				}
+				detected := resolvedLanguageName(st, optLang)
 				var plainFallback string
 				if detected == "" && optLang == "" {
 					plainFallback = i18n.TextFor(i18n.ResolveLocaleIn(c), "codeBlockPlain", nil)
@@ -287,8 +282,8 @@ func buildCodeBlockHeader(hd headerDeps) (find ui.Element, allowFind func() bool
 				findLabel := func() string {
 					return i18n.TextFor(i18n.ResolveLocaleIn(c), "codeBlockFind", nil)
 				}
-				// Isolate collapsed-disabled on find's own wrapper so external disabled
-				// flags stay independent from PanelParts.Bind.
+				// Disable the Find button while collapsed; PanelParts.Bind installs its
+				// own click handler and mountBlockBody re-installs our guarded click.
 				find = actionTool("find", findLabel, icons.Search(), nil, nil).Disabled(hd.collapsed.Get)
 				allowFind = installToolPressGuard(find, hd.isDisNow)
 			}
@@ -386,8 +381,18 @@ func buildCompactBlockTitle(hd headerDeps, readTitle func() string) {
 		)
 		return
 	}
+	disclosureLabel := func() string {
+		if title := readTitle(); title != "" {
+			return title
+		}
+		key := "codeBlockCollapse"
+		if hd.collapsedSig.Get() {
+			key = "codeBlockExpand"
+		}
+		return i18n.TextFor(i18n.ResolveLocaleIn(hd.c), key, nil)
+	}
 	var titleTxt ui.Element
-	b := button.Button(readTitle, button.Options{
+	b := button.Button(disclosureLabel, button.Options{
 		Style: button.Style{
 			Variant: button.Quiet,
 			Size:    button.Compact,
@@ -428,6 +433,10 @@ func buildCompactBlockTitle(hd headerDeps, readTitle func() string) {
 		Expanded(func() bool { return !hd.collapsedSig.Get() }).
 		Style(s.Grow(1), s.MinWidth(0), s.Padding(0, 3), s.Gap(4), s.Justify(s.Start))
 	cut := titleTxt.Truncated()
+	// TooltipBase on the focusable disclosure button serves keyboard focus
+	// tooltips (and stays inert when untruncated so Escape reaches dialogs);
+	// BindTruncatedTooltip mounts an AccessHidden hover overlay on cut changes
+	// so stationary pointer tooltips refresh when width or title changes.
 	ui.TooltipBase(b, func() string {
 		if cut.Get() {
 			return readTitle()

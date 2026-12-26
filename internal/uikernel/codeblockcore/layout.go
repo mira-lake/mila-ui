@@ -75,11 +75,13 @@ func DockedFindFits(height, maxHeight, fontSize, lineHeight, barH float32, compa
 	if autoHeight {
 		budget = max(restH, limit)
 	}
-	lh := kernelbase.NonNegFinite32(fontSize) * kernelbase.NonNegFinite32(lineHeight)
-	if !kernelbase.IsFinite32(lh) || lh <= 0 {
+	fs := kernelbase.NonNegFinite32(fontSize)
+	lhScale := kernelbase.NonNegFinite32(lineHeight)
+	if fs <= 0 || lhScale <= 0 {
 		return budget > barH
 	}
-	return budget >= barH+lh
+	lh := float64(fs) * float64(lhScale)
+	return float64(budget)-float64(barH) >= lh
 }
 
 // ClampLineIndex converts a 1-based logical line number to a 0-based index

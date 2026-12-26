@@ -37,6 +37,9 @@ func TestParseGuideFrontmatterForms(t *testing.T) {
 	for _, tc := range []struct {
 		name, raw, wantErr string
 	}{
+		{"missing space after packages", "---\npackages:[ui/card]\n---\nBody.", "invalid frontmatter line"},
+		{"missing space after extended", "---\npackages: [ui/card]\nextended:true\n---\nBody.", "invalid frontmatter line"},
+		{"indentation after comment", "---\npackages:\n  - ui/card\n  # details\n   - ui/list\n---\nBody.", "inconsistent packages list indentation"},
 		{"empty flow entry trailing comma", "---\npackages: [\"ui/button\", ]\n---\n\n# B\n", "empty list entry"},
 		{"empty flow entry quoted", "---\npackages: [\"\"]\n---\n\n# B\n", "empty list entry"},
 		{"empty block entry", "---\npackages:\n  -\n---\n\n# B\n", "empty list entry"},
@@ -88,5 +91,15 @@ func TestParseRegisteredGuide(t *testing.T) {
 	}
 	if _, _, err := ParseGuide("fixture", raw); err != nil {
 		t.Errorf("generic parser rejected valid fixture: %v", err)
+	}
+}
+
+func TestGuideBlockListSpacing(t *testing.T) {
+	for _, gap := range []string{"", "  # details"} {
+		raw := "---\npackages:\n  - ui/card\n" + gap + "\n  - ui/list\nextended:\ttrue\n---\nBody."
+		meta, _, err := ParseGuide("card", []byte(raw))
+		if err != nil || !meta.Extended || !slices.Equal(meta.Packages, []string{"ui/card", "ui/list"}) {
+			t.Errorf("list with %q separator = %+v, %v", gap, meta, err)
+		}
 	}
 }
