@@ -21,7 +21,7 @@ func (st *State) collapseCJKSoftBreaks(source string) string {
 	if !strings.ContainsAny(source, "\n\r") || !containsCJKBreakRune(source) {
 		return source
 	}
-	doc := st.document(source)
+	doc := st.parsePrefix(&st.beforeBreaks, source)
 	var cuts []byteSpan
 	for i := range doc.Len() {
 		if doc.Block(i).Kind != parser.Paragraph {
@@ -39,11 +39,14 @@ func (st *State) collapseCJKSoftBreaks(source string) string {
 			if !isSoftBreakSlice(source[start:end]) {
 				continue
 			}
-			if collidesMarkdownDelimiter(source[start-1], source[end]) {
+			// Joining punctuation to a delimiter can change its flanking,
+			// or turn two independent tokens into a link or image.
+			prev, lp := utf8.DecodeLastRuneInString(source[:start])
+			next, rp := utf8.DecodeRuneInString(source[end:])
+			okPrev, okNext := lp > 1 || isASCIIAlnum(byte(prev)), rp > 1 || isASCIIAlnum(byte(next))
+			if k == 0 || inlines[k-1].Kind != parser.Text || k+1 >= len(inlines) || inlines[k+1].Kind != parser.Text {
 				continue
 			}
-			prev, okPrev := prevInlineRune(inlines, k)
-			next, okNext := nextInlineRune(inlines, k)
 			if !okPrev || !okNext {
 				continue
 			}
@@ -87,43 +90,6 @@ func isSoftBreakSlice(seg string) bool {
 	return seenNL
 }
 
-func collidesMarkdownDelimiter(left, right byte) bool {
-	if left == right && (left == '*' || left == '_' || left == '~' || left == '`') {
-		return true
-	}
-	return left == ']' && (right == '(' || right == '[')
-}
-
-func prevInlineRune(inlines []parser.Inline, idx int) (rune, bool) {
-	for i := idx - 1; i >= 0; i-- {
-		switch inlines[i].Kind {
-		case parser.Text, parser.Code, parser.Mention, parser.Reference, parser.FootnoteRef:
-			if inlines[i].Text != "" {
-				r, _ := utf8.DecodeLastRuneInString(inlines[i].Text)
-				return r, r != utf8.RuneError
-			}
-		case parser.SoftBreak, parser.LineBreak:
-			return 0, false
-		}
-	}
-	return 0, false
-}
-
-func nextInlineRune(inlines []parser.Inline, idx int) (rune, bool) {
-	for i := idx + 1; i < len(inlines); i++ {
-		switch inlines[i].Kind {
-		case parser.Text, parser.Code, parser.Mention, parser.Reference, parser.FootnoteRef:
-			if inlines[i].Text != "" {
-				r, _ := utf8.DecodeRuneInString(inlines[i].Text)
-				return r, r != utf8.RuneError
-			}
-		case parser.SoftBreak, parser.LineBreak:
-			return 0, false
-		}
-	}
-	return 0, false
-}
-
 func containsCJKBreakRune(s string) bool {
 	for _, r := range s {
 		if r >= utf8.RuneSelf && isCJKNoSpaceRune(r) {
@@ -145,8 +111,8 @@ func isCJKNoSpaceRune(r rune) bool {
 }
 
 func isCJKFullwidthPunct(r rune) bool {
-	return (r >= 0x3000 && r <= 0x303F) ||
+	return unicode.IsPunct(r) && ((r >= 0x3000 && r <= 0x303F) ||
 		(r >= 0xFE30 && r <= 0xFE4F) ||
 		(r >= 0xFF01 && r <= 0xFF60) ||
-		(r >= 0xFFE0 && r <= 0xFFE6)
+		(r >= 0xFFE0 && r <= 0xFFE6))
 }

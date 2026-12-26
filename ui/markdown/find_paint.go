@@ -97,7 +97,7 @@ func (e *findBlockEntry) ensureLayout(width float32, th *nativemd.Theme, rtl, wr
 		e.cachedRTL == rtl &&
 		e.cachedPlain == e.plain &&
 		e.cachedSpansHash == e.spansHash &&
-		e.cachedWrapCode == wrapCode {
+		(e.kind != findBlockCode || e.cachedWrapCode == wrapCode) {
 		return e.cachedLayout
 	}
 	spans := e.spans
@@ -276,7 +276,7 @@ func (e *findBlockEntry) contentOriginY(rect ui.Rect, layoutH float32, th *nativ
 func (e *findBlockEntry) paintBlockMatches(
 	p *ui.Painter,
 	rect ui.Rect,
-	matches []findEntryMatch,
+	matches []findMatch,
 	currentOrdinal int,
 	colors findColorPair,
 	th *nativemd.Theme,
@@ -290,14 +290,14 @@ func (e *findBlockEntry) paintBlockMatches(
 	otherCol := paintutil.PainterColor(p, nil, colors.match)
 	curCol := paintutil.PainterColor(p, nil, colors.current)
 	for _, em := range matches {
-		if em.match.runeEnd <= em.match.runeStart {
+		if em.runeEnd <= em.runeStart {
 			continue
 		}
 		col := otherCol
 		if em.ordinal == currentOrdinal {
 			col = curCol
 		}
-		for _, rr := range lay.Selection(em.match.runeStart, em.match.runeEnd) {
+		for _, rr := range e.selectionRects(lay, em) {
 			if rr.W <= 0 || rr.H <= 0 {
 				continue
 			}
@@ -317,75 +317,53 @@ func clipRect(r, bounds ui.Rect) ui.Rect {
 	return ui.Rect{X: x0, Y: y0, W: x1 - x0, H: y1 - y0}
 }
 
-func (f *readerFind) codeMatchRects(e *findBlockEntry, m findMatch, th *nativemd.Theme, wrapCode bool) ([]ui.Rect, ui.Rect, bool) {
-	baseFS := thFontSize(th)
-	if bodyEl, ok := f.codeBodies[e.sourceLine]; ok && bodyEl.Valid() {
-		br := bodyEl.Bounds()
-		if isFiniteRect(br) && br.W > 0 && br.H > 0 {
-			pad := thCodeBlockPad(th)
-			padTop := baseFS * 0.25
-			contentW := max(float32(1), br.W-2*pad)
-			lay := e.ensureLayout(contentW, th, false, wrapCode)
-			if lay != nil && m.runeEnd > m.runeStart {
-				raw := lay.Selection(m.runeStart, m.runeEnd)
-				if len(raw) > 0 {
-					out := make([]ui.Rect, 0, len(raw))
-					for _, rr := range raw {
-						if rr.W <= 0 || rr.H <= 0 {
-							continue
-						}
-						cr := clipRect(ui.Rect{
-							X: br.X + pad + rr.X,
-							Y: br.Y + padTop + rr.Y,
-							W: rr.W,
-							H: rr.H,
-						}, br)
-						if cr.W > 0 && cr.H > 0 {
-							out = append(out, cr)
-						}
-					}
-					if len(out) > 0 {
-						return out, br, true
-					}
-				}
+func viewportBounds(el ui.Element, r ui.Rect) ui.Rect {
+	if el.Valid() {
+		return el.Bounds()
+	}
+	return r
+}
+
+// The layout's rectangle type is private. Keep its scratch slice alongside
+// the converted rectangles and consume each result before the next call.
+func (e *findBlockEntry) selectionRects(l *ui.TextLayout, m findMatch) []ui.Rect {
+	if e.selection == nil {
+		raw := l.Selection(0, 0)
+		var out []ui.Rect
+		e.selection = func(layout *ui.TextLayout, start, end int) []ui.Rect {
+			raw = layout.AppendSelection(raw[:0], start, end, false)
+			out = out[:0]
+			for _, r := range raw {
+				out = append(out, ui.Rect{X: r.X, Y: r.Y, W: r.W, H: r.H})
 			}
-			// Fallback to O(log L) line offset inside the code body.
-			totalLines := max(1, len(e.lineStarts))
-			lineIdx := lineIndexForByte(e.lineStarts, min(m.byteStart, len(e.plain)))
-			lineH := br.H / float32(totalLines)
-			band := ui.Rect{X: br.X + 4, Y: br.Y + float32(lineIdx)*lineH + 1, W: max(0, br.W-8), H: max(2, lineH-2)}
-			return []ui.Rect{band}, br, band.W > 0 && band.H > 0
+			return out
 		}
 	}
-	if !e.el.Valid() {
-		return nil, ui.Rect{}, false
+	return e.selection(l, m.runeStart, m.runeEnd)
+}
+
+func (f *readerFind) codeMatchRects(e *findBlockEntry, m findMatch, th *nativemd.Theme, wrapCode bool) ([]ui.Rect, bool) {
+	body := f.codeBodies[e.sourceLine]
+	if !body.el.Valid() {
+		return nil, false
 	}
-	r := e.el.Bounds()
-	if !isFiniteRect(r) || r.W <= 0 || r.H <= 0 {
-		return nil, ui.Rect{}, false
+	br := body.el.Bounds()
+	pad := thCodeBlockPad(th)
+	lay := e.ensureLayout(max(1, br.W-2*pad), th, false, wrapCode)
+	if lay == nil || !isFiniteRect(br) {
+		return nil, false
 	}
-	lay := e.ensureLayout(r.W, th, false, wrapCode)
-	if lay != nil && m.runeEnd > m.runeStart {
-		raw := lay.Selection(m.runeStart, m.runeEnd)
-		if len(raw) > 0 {
-			originY := e.contentOriginY(r, lay.Height, th)
-			out := make([]ui.Rect, 0, len(raw))
-			for _, rr := range raw {
-				cr := clipRect(ui.Rect{X: r.X + rr.X, Y: originY + rr.Y, W: rr.W, H: rr.H}, r)
-				if cr.W > 0 && cr.H > 0 {
-					out = append(out, cr)
-				}
-			}
-			if len(out) > 0 {
-				return out, r, true
-			}
+	x := br.X + pad - ui.Untrack(body.scroll.X)
+	raw := e.selectionRects(lay, m)
+	out := raw[:0]
+	for _, rr := range raw {
+		rr.X += x
+		rr.Y += br.Y + thFontSize(th)*0.25
+		if cr := clipRect(rr, br); cr.W > 0 {
+			out = append(out, cr)
 		}
 	}
-	totalLines := max(1, len(e.lineStarts))
-	lineIdx := lineIndexForByte(e.lineStarts, min(m.byteStart, len(e.plain)))
-	lineH := r.H / float32(totalLines)
-	band := ui.Rect{X: r.X + 4, Y: r.Y + float32(lineIdx)*lineH + 1, W: max(0, r.W-8), H: max(2, lineH-2)}
-	return []ui.Rect{band}, r, band.W > 0 && band.H > 0
+	return out, len(out) > 0
 }
 
 func (e *findBlockEntry) tableMatchRects(m findMatch, th *nativemd.Theme, rtl bool) ([]ui.Rect, bool) {
@@ -409,9 +387,9 @@ func (e *findBlockEntry) tableMatchRects(m findMatch, th *nativemd.Theme, rtl bo
 			cellY := gridY + geo.rowY[cell.row]
 			cg := geo.cells[m.cellIdx]
 			if cg != nil && m.runeEnd > m.runeStart {
-				raw := cg.Selection(m.runeStart, m.runeEnd)
+				raw := e.selectionRects(cg, m)
 				if len(raw) > 0 {
-					out := make([]ui.Rect, 0, len(raw))
+					out := raw[:0]
 					for _, rr := range raw {
 						cr := clipRect(ui.Rect{
 							X: cellX + geo.padX + rr.X,
@@ -423,9 +401,7 @@ func (e *findBlockEntry) tableMatchRects(m findMatch, th *nativemd.Theme, rtl bo
 							out = append(out, cr)
 						}
 					}
-					if len(out) > 0 {
-						return out, true
-					}
+					return out, len(out) > 0
 				}
 			}
 			band := clipRect(ui.Rect{
@@ -457,7 +433,7 @@ func (f *readerFind) matchTopY(e *findBlockEntry, m findMatch, viewTopY float32,
 		return rect.Y - viewTopY, rect.H, true
 	}
 	if e.kind == findBlockCode {
-		if rects, _, rok := f.codeMatchRects(e, m, th, wrapCode); rok && len(rects) > 0 {
+		if rects, rok := f.codeMatchRects(e, m, th, wrapCode); rok && len(rects) > 0 {
 			return rects[0].Y - viewTopY, rects[0].H, true
 		}
 		rect := e.el.Bounds()
@@ -480,11 +456,11 @@ func (f *readerFind) matchTopY(e *findBlockEntry, m findMatch, viewTopY float32,
 	return rect.Y - viewTopY, rect.H, true
 }
 
-func appendLiteralMatches(dst []findMatch, text, query string, entryIdx, cellIdx int) []findMatch {
-	if text == "" || query == "" {
+func appendLiteralMatches(dst []findMatch, text, query string, entryIdx, cellIdx, qRunes int) []findMatch {
+	if len(text) < len(query) || query == "" {
 		return dst
 	}
-	qRunes := utf8.RuneCountInString(query)
+
 	off := 0
 	runeOff := 0
 	for off < len(text) {
@@ -499,7 +475,7 @@ func appendLiteralMatches(dst []findMatch, text, query string, entryIdx, cellIdx
 			entryIdx:  entryIdx,
 			cellIdx:   cellIdx,
 			byteStart: matchStart,
-			byteEnd:   matchEnd,
+
 			runeStart: runeOff,
 			runeEnd:   runeOff + qRunes,
 		})
@@ -513,15 +489,16 @@ func computeFindMatches(entries []*findBlockEntry, query string) []findMatch {
 	if query == "" || len(entries) == 0 {
 		return nil
 	}
+	qRunes := utf8.RuneCountInString(query)
 	var matches []findMatch
 	for idx, e := range entries {
 		if e.kind == findBlockTable {
 			for ci := range e.tableCells {
-				matches = appendLiteralMatches(matches, e.tableCells[ci].plain, query, idx, ci)
+				matches = appendLiteralMatches(matches, e.tableCells[ci].plain, query, idx, ci, qRunes)
 			}
 			continue
 		}
-		matches = appendLiteralMatches(matches, e.plain, query, idx, -1)
+		matches = appendLiteralMatches(matches, e.plain, query, idx, -1, qRunes)
 	}
 	return matches
 }
@@ -540,7 +517,7 @@ func (f *readerFind) paintOverlayBlocks(
 	otherCol := paintutil.PainterColor(p, nil, colors.match)
 	curCol := paintutil.PainterColor(p, nil, colors.current)
 	for _, e := range f.overlayEntries {
-		if e == nil || !e.el.Valid() {
+		if e == nil || !e.el.Valid() || clipRect(e.el.Bounds(), viewRect).H <= 0 {
 			continue
 		}
 		blockMatches := f.matchesByEntry[e.id]
@@ -553,7 +530,7 @@ func (f *readerFind) paintOverlayBlocks(
 				if em.ordinal == currentOrdinal {
 					col = curCol
 				}
-				rects, ok := e.tableMatchRects(em.match, th, rtl)
+				rects, ok := e.tableMatchRects(em, th, rtl)
 				if !ok {
 					continue
 				}
@@ -567,7 +544,7 @@ func (f *readerFind) paintOverlayBlocks(
 				if em.ordinal == currentOrdinal {
 					col = curCol
 				}
-				rects, _, ok := f.codeMatchRects(e, em.match, th, wrapCode)
+				rects, ok := f.codeMatchRects(e, em, th, wrapCode)
 				if !ok {
 					continue
 				}
@@ -581,8 +558,8 @@ func (f *readerFind) paintOverlayBlocks(
 
 func (f *readerFind) repaintEntries(viewEl ui.Element) {
 	for _, e := range f.entries {
-		if e != nil && e.overlayEl.Valid() {
-			e.overlayEl.Repaint()
+		if e != nil && e.el.Valid() {
+			e.el.Repaint()
 		}
 	}
 	if viewEl.Valid() {
@@ -591,7 +568,6 @@ func (f *readerFind) repaintEntries(viewEl ui.Element) {
 }
 
 type findBarDeps struct {
-	st             *State
 	mountGen       uint64
 	sessionGen     uint64
 	querySig       *ui.Signal[string]
@@ -644,6 +620,7 @@ func buildReaderFindBar(d findBarDeps) {
 
 	c := ui.Current()
 	var slotHijacked bool
+	var gesture uint64
 	allowAction := func() bool {
 		if !barAlive || slotHijacked {
 			return false
@@ -660,12 +637,18 @@ func buildReaderFindBar(d findBarDeps) {
 	mount.ObserveInput(slot, func(ev ui.InputEvent) {
 		switch ev.Kind {
 		case ui.InputPointerDown:
+			gesture++
 			slotHijacked = ev.Button != 0
 		case ui.InputPointerUp:
 			if ev.Canceled {
 				slotHijacked = false
 			} else if ev.Button != 0 && slotHijacked {
-				c.Post(func() { slotHijacked = false })
+				g := gesture
+				c.Post(func() {
+					if g == gesture {
+						slotHijacked = false
+					}
+				})
 			}
 		case ui.InputKeyDown:
 			slotHijacked = false

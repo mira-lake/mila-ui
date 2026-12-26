@@ -3,6 +3,7 @@ package markdown
 import (
 	"math"
 	"slices"
+	"sort"
 	"strconv"
 
 	"github.com/egoist/mygo/transfer"
@@ -14,19 +15,21 @@ import (
 // flowWindow has no scroll of its own. Its parent sees one continuous
 // document, including the space occupied by sections outside the clip.
 type flowWindow struct {
-	el         ui.Element
-	sections   []flowSection
-	sizes      *flowSizes
-	active     []int
-	activeKeys []string
-	activeRev  *ui.Signal[uint64]
-	mounted    map[int]*nativemd.ViewElement
-	selected   flowRange
-	initial    ui.Rect
-	shownY     float32
-	targetY    float32
-	placed     bool
-	up         bool
+	el              ui.Element
+	sections        []flowSection
+	sizes           *flowSizes
+	active, scratch []int
+	prefix          []float32
+	mountedOrder    []int
+	activeKeys      []string
+	activeRev       *ui.Signal[uint64]
+	mounted         map[int]*nativemd.ViewElement
+	selected        flowRange
+	initial         ui.Rect
+	shownY          float32
+	targetY         float32
+	placed          bool
+	up              bool
 }
 
 // setActive takes ownership of next (which must be strictly ascending) and
@@ -73,11 +76,18 @@ func (f *flowWindow) height(i int) float32 {
 
 // ContentSize includes estimated heights for sections outside the window.
 func (f *flowWindow) ContentSize() (float32, float32) {
-	var total float32
-	for i := range f.sections {
-		total += f.height(i)
+	f.ensurePrefix()
+	return 0, f.prefix[len(f.sections)]
+}
+
+func (f *flowWindow) ensurePrefix() {
+	if len(f.prefix) == len(f.sections)+1 {
+		return
 	}
-	return 0, total
+	f.prefix = append(f.prefix[:0], 0)
+	for i := range f.sections {
+		f.prefix = append(f.prefix, f.prefix[i]+f.height(i))
+	}
 }
 
 // The first visible section may shrink enough to move past the top of
@@ -125,8 +135,44 @@ func (f *flowWindow) Place(w, h float32) {
 	// is measured, the old clip would mount sections that the reader
 	// following the end will never see.
 	pendingTail := tail >= 0 && f.sizes.heights[tail] == 0
-	active := make([]int, 0, len(f.mounted)+2)
-	for i := range f.sections {
+	f.ensurePrefix()
+	active := f.scratch[:0]
+	f.mountedOrder = f.mountedOrder[:0]
+	for i := range f.mounted {
+		f.mountedOrder = append(f.mountedOrder, i)
+	}
+	slices.Sort(f.mountedOrder)
+	mounted := f.mountedOrder
+	lo, hi := tail, tail
+	if vis.H > 0 && !pendingTail {
+		lo = sort.Search(len(f.sections), func(i int) bool { return f.prefix[i+1] >= vis.Y-vis.H })
+		hi = sort.Search(len(f.sections), func(i int) bool { return f.prefix[i] > vis.Y+2*vis.H })
+	}
+	changed := false
+	for i := 0; i <= tail; i++ {
+		// Skip runs outside the clip, preserving mounted and selected rows.
+		if i >= 2 && i < tail && estimate == f.sizes.estimate && f.initial.Y <= y {
+			for len(mounted) > 0 && mounted[0] < i {
+				mounted = mounted[1:]
+			}
+			next := tail
+			if len(mounted) > 0 {
+				next = min(next, mounted[0])
+			}
+			if i < hi {
+				next = min(next, max(i, lo))
+			}
+			if i < f.selected.end {
+				next = min(next, max(i, f.selected.first))
+			}
+			if next > i {
+				y += f.prefix[next] - before
+				before = f.prefix[next]
+				i = next - 1
+				continue
+			}
+		}
+
 		unmeasured := f.sizes.heights[i] == 0
 		old := f.height(i)
 		end := before + old
@@ -146,6 +192,7 @@ func (f *flowWindow) Place(w, h float32) {
 		if view != nil {
 			if _, measured := view.Element.MeasureWithin(w, 1e30); measured > 0 {
 				height = measured
+				changed = changed || height != old
 				f.sizes.heights[i] = measured
 				// Rewrapping the first sections would move every unmeasured
 				// section at once. That correction can exceed the parent's
@@ -170,9 +217,17 @@ func (f *flowWindow) Place(w, h float32) {
 		before = end
 		y += height
 	}
+	if changed || f.sizes.estimate != estimate {
+		f.prefix = f.prefix[:0]
+	}
 	f.sizes.estimate = estimate
-	f.setActive(active)
-	if pendingTail && f.sizes.heights[tail] > 0 && y == h {
+	if slices.Equal(f.active, active) {
+		f.scratch = active
+	} else {
+		f.scratch = f.active
+		f.setActive(active)
+	}
+	if pendingTail && f.sizes.heights[tail] > 0 && math.Abs(float64(y-h)) < 0.5 {
 		// A changed content height normally triggers the next placement.
 		f.el.Relayout()
 	}

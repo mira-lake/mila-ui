@@ -412,3 +412,81 @@ func TestOutlineNestedDuplicates(t *testing.T) {
 		h.Frame()
 	}
 }
+
+func TestOutlineJumpWithBalancedReflow(t *testing.T) {
+	var st markdownui.State
+	shift := ui.NewSignal(float32(0))
+	st.Native.Block = func(d *parser.Document, i int) bool {
+		if d.Block(i).Kind != parser.Paragraph {
+			return false
+		}
+		ui.Box().Style(s.Dynamic(func() s.Attr {
+			h := shift.Get()
+			if i > 3 {
+				h = -h
+			}
+			return s.Height(500 + h)
+		}))
+		return true
+	}
+	h := testkit.New(t, func() {
+		markdownui.Reader(&st, "# Start\n\nfirst\n\n# Goal\n\nlast", markdownui.MarkdownReaderOptions{Height: 180, TrackHeadings: true})
+	}, testkit.WithSize(400, 300))
+	h.SettleFrames(3)
+	dest := st.Headings()[1]
+	st.ScrollToHeading(dest.ID, 10)
+	h.Frame()
+	shift.Set(90)
+	h.SettleFrames(3)
+	h.Advance(time.Second)
+	h.SettleFrames(3)
+	if goal := st.Headings()[1]; math.Abs(float64(goal.Position-dest.Position-90)) > 1 || math.Abs(float64(st.Scroll().Y()-goal.Position+10)) > 1 {
+		t.Errorf("old=%g new=%g scroll=%g", dest.Position, goal.Position, st.Scroll().Y())
+	}
+}
+
+func TestOutlineHostJumpWhileDisabledOrPaused(t *testing.T) {
+	source := "# Start\n\n" + strings.Repeat("Body.\n\n", 20) +
+		"# Goal\n\n" + strings.Repeat("Tail.\n\n", 10)
+	for _, mode := range []string{"disabled", "paused"} {
+		t.Run(mode, func(t *testing.T) {
+			var st markdownui.State
+			h := testkit.New(t, func() {
+				markdownui.Reader(&st, source, markdownui.MarkdownReaderOptions{
+					Height:        180,
+					TrackHeadings: true,
+					Paused:        func() bool { return mode == "paused" },
+				}).Disabled(mode == "disabled")
+			}, testkit.WithSize(420, 260))
+			h.SettleFrames(3)
+			heads := st.Headings()
+			if len(heads) != 2 {
+				t.Fatalf("headings = %+v", heads)
+			}
+			goal := heads[1]
+			jump := func(reduced bool) float32 {
+				t.Helper()
+				h.SetReduceMotion(reduced)
+				st.Scroll().ScrollTo(0, 0)
+				h.Frame()
+				if !st.ScrollToHeading(goal.ID, 12) {
+					t.Fatalf("reduced=%t: host jump rejected", reduced)
+				}
+				h.Frame()
+				y := st.Scroll().Y()
+				if math.Abs(float64(y-(goal.Position-12))) > 0.5 || st.Scroll().Scrolling() || st.NavigationHeading() != goal.ID {
+					t.Errorf("reduced=%t: first frame y=%g, want %g, scrolling=%t, heading=%q, want %q",
+						reduced, y, goal.Position-12, st.Scroll().Scrolling(), st.NavigationHeading(), goal.ID)
+				}
+				h.Advance(time.Second)
+				if st.Scroll().Y() != y || st.NavigationHeading() != goal.ID || h.FrameRequested() {
+					t.Errorf("reduced=%t: jump did not settle at %g with heading %q", reduced, y, goal.ID)
+				}
+				return st.Scroll().Y()
+			}
+			if normal, reduced := jump(false), jump(true); normal != reduced {
+				t.Errorf("reduced motion changed destination from %g to %g", normal, reduced)
+			}
+		})
+	}
+}
