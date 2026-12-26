@@ -31,6 +31,7 @@ func ObserveHostDisabled(root ui.Element) (ui.Reader[bool], func() bool) {
 		return reactive.Peek()
 	}
 	ui.OnCleanup(func() {
+		probe.Remove()
 		root = ui.Element{}
 		probe = ui.Element{}
 	})

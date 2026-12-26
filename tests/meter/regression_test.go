@@ -147,6 +147,245 @@ func TestUsageMeterIdenticalUpdateSkipsRebinding(t *testing.T) {
 	}
 }
 
+func TestUsageMeterSplitCachesIsolateThemeAndThreshold(t *testing.T) {
+	warnAt := ui.NewSignal(0.9)
+	unit := ui.NewSignal("GB")
+	segCalls := 0
+	segs := []meter.UsageSegment{
+		{ID: "a", Label: "Alpha", Value: 25},
+		{ID: "b", Label: "Beta", Value: 35},
+	}
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(320), s.Padding(8)).Children(func() {
+			meter.UsageMeter(60.0, 100.0, meter.UsageMeterOptions{
+				Label:  prop.Str("Memory"),
+				Unit:   unit.Get,
+				WarnAt: warnAt.Get,
+				Segments: func() []meter.UsageSegment {
+					segCalls++
+					return segs
+				},
+			})
+		})
+	}, testkit.WithSize(360, 220), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+	h.SettleFrames(2)
+	segCalls = 0
+
+	h.SetMode(theme.AppearanceDark)
+	h.Frame()
+	warnAt.Set(0.5)
+	h.Frame()
+	unit.Set("GiB")
+	h.Frame()
+	if segCalls != 0 {
+		t.Fatalf("theme, WarnAt, or Unit changes re-invoked Segments callback %d times, want 0", segCalls)
+	}
+}
+
+func TestCapacityBarComparisonAndCompositionMirrorInRTL(t *testing.T) {
+	red := s.RGB(220, 40, 40)
+	blue := s.RGB(40, 100, 220)
+	ref := 25.0
+	proj := 75.0
+	var compTrack ui.Element
+	h := testkit.New(t, func() {
+		ui.Column().Direction(ui.RightToLeft).Style(s.Width(300), s.Padding(12), s.Gap(12)).Children(func() {
+			meter.CapacityBar(40.0, 100.0, meter.CapacityBarOptions{
+				Label:      prop.Str("Bar"),
+				Color:      func() s.Color { return red },
+				Reference:  func() *float64 { return &ref },
+				Projection: func() *float64 { return &proj },
+			})
+			meter.CapacityBar(40.0, 100.0, meter.CapacityBarOptions{
+				Label:      prop.Str("Cmp"),
+				Comparison: true,
+				Color:      func() s.Color { return red },
+				Reference:  func() *float64 { return &ref },
+				Projection: func() *float64 { return &proj },
+			})
+			compTrack = meter.CompositionTrack(100.0, []meter.CompositionPart{
+				{Amount: 40, Color: red},
+				{Amount: 20, Color: blue},
+			}, meter.CompositionOptions{Fallback: prop.Str("Invalid")})
+		})
+	}, testkit.WithSize(360, 240), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+	h.SettleFrames(2)
+	img := h.Image()
+	tok := theme.Resolve(theme.AppearanceLight, false)
+
+	// CapacityBar: 40% observed fill should be on the physical RIGHT (85%), empty on the LEFT (10%),
+	// projection around 40% (which is 60% from right), and 25% reference mark at 75% from left.
+	bar := h.MustAccessByRole(ui.RoleMeter, "Bar · 40.0%")
+	by := int(bar.Bounds.Y + bar.Bounds.H/2)
+	rightObs := img.RGBAAt(int(bar.Bounds.X+bar.Bounds.W*.85), by)
+	leftEmpty := img.RGBAAt(int(bar.Bounds.X+bar.Bounds.W*.10), by)
+	midProj := img.RGBAAt(int(bar.Bounds.X+bar.Bounds.W*.40), by)
+	if meterColorDist(rightObs, red) > 4 {
+		t.Fatalf("RTL CapacityBar observed fill missing on physical right: got %v want %v", rightObs, red)
+	}
+	if meterColorDist(leftEmpty, red) < 40 || leftEmpty == midProj {
+		t.Fatalf("RTL CapacityBar left side should be empty and distinct from projection: left=%v proj=%v", leftEmpty, midProj)
+	}
+	if midProj == rightObs || midProj == leftEmpty {
+		t.Fatalf("RTL CapacityBar projection missing at 40%% from left: proj=%v obs=%v empty=%v", midProj, rightObs, leftEmpty)
+	}
+	hasMarkAt := func(bounds ui.Rect, y int, frac float32) bool {
+		cx := int(bounds.X + bounds.W*frac)
+		for dx := -2; dx <= 2; dx++ {
+			if meterColorDist(img.RGBAAt(cx+dx, y), tok.Text.Primary) < 30 {
+				return true
+			}
+		}
+		return false
+	}
+	if !hasMarkAt(bar.Bounds, int(bar.Bounds.Y+3), 0.75) {
+		t.Fatalf("RTL CapacityBar 25%% reference mark missing at 75%% from physical left")
+	}
+
+	// Comparison: 40% observed on RIGHT (85%), projection on [25%, 60%] (40%), open on LEFT (10%), 25% ref at 75%.
+	cmp := h.MustAccessByRole(ui.RoleImage, "Cmp · 40")
+	cy := int(cmp.Bounds.Y + cmp.Bounds.H/2)
+	cmpRight := img.RGBAAt(int(cmp.Bounds.X+cmp.Bounds.W*.85), cy)
+	cmpLeft := img.RGBAAt(int(cmp.Bounds.X+cmp.Bounds.W*.10), cy)
+	if meterColorDist(cmpRight, red) > 4 {
+		t.Fatalf("RTL Comparison observed fill missing on physical right: got %v want %v", cmpRight, red)
+	}
+	if cmpLeft == cmpRight {
+		t.Fatalf("RTL Comparison left edge should be open background, got %v", cmpLeft)
+	}
+	if !hasMarkAt(cmp.Bounds, int(cmp.Bounds.Y+3), 0.75) {
+		t.Fatalf("RTL Comparison 25%% reference mark missing at 75%% from physical left")
+	}
+
+	// CompositionTrack: first 40% red segment should be flush to physical RIGHT.
+	cb := compTrack.Bounds()
+	compRight := img.RGBAAt(int(cb.X+cb.W*.85), int(cb.Y+cb.H/2))
+	if meterColorDist(compRight, red) > 4 {
+		t.Fatalf("RTL CompositionTrack first segment missing on physical right: got %v want %v", compRight, red)
+	}
+}
+
+func TestUsageMeterHeadlineStaysWithinBoundsForLongUnitAndLargeValue(t *testing.T) {
+	const unit = "requests per minute quota"
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(220)).Children(func() {
+			meter.UsageMeter(1e9, 2e9, meter.UsageMeterOptions{
+				Label: prop.Str("API"),
+				Unit:  prop.Str(unit),
+			})
+		})
+	}, testkit.WithSize(400, 200), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.SettleFrames(2)
+
+	uBox, okU := h.Find(unit)
+	capBox, okC := h.Find("of 2000000.0k " + unit + " · 50.0% used")
+	if !okU || !okC {
+		t.Fatalf("missing unit or caption: okU=%v okC=%v texts=%v", okU, okC, h.Texts())
+	}
+	if uBox.H > 24 {
+		t.Fatalf("long unit wrapped onto multiple lines: %+v", uBox)
+	}
+	if uBox.X+uBox.W > 221 || capBox.X+capBox.W > 221 || capBox.W < 10 {
+		t.Fatalf("headline overflowed or crushed caption in 220-DIP container: unit=%+v caption=%+v", uBox, capBox)
+	}
+}
+
+func BenchmarkUsageMeterIdenticalUpdate(b *testing.B) {
+	ver := ui.NewSignal(0)
+	h := testkit.New(b, func() {
+		ui.Column().Style(s.Width(360)).Children(func() {
+			meter.UsageMeter(
+				func() float64 { _ = ver.Get(); return 60 },
+				func() float64 { _ = ver.Get(); return 100 },
+				meter.UsageMeterOptions{
+					Label: prop.Str("Memory"),
+					Unit:  prop.Str("GB"),
+					Segments: func() []meter.UsageSegment {
+						_ = ver.Get()
+						return []meter.UsageSegment{
+							{ID: "a", Label: "A", Value: 10},
+							{ID: "b", Label: "B", Value: 10},
+							{ID: "c", Label: "C", Value: 10},
+							{ID: "d", Label: "D", Value: 10},
+							{ID: "e", Label: "E", Value: 10},
+							{ID: "f", Label: "F", Value: 10},
+						}
+					},
+				},
+			)
+		})
+	}, testkit.WithSize(400, 320), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+	h.Frame()
+	b.ReportAllocs()
+	var i int
+	for b.Loop() {
+		i++
+		ver.Set(i)
+		h.Frame()
+	}
+}
+
+func BenchmarkUsageMeterThemeSwitch(b *testing.B) {
+	segs := []meter.UsageSegment{
+		{ID: "a", Label: "A", Value: 10},
+		{ID: "b", Label: "B", Value: 10},
+		{ID: "c", Label: "C", Value: 10},
+		{ID: "d", Label: "D", Value: 10},
+		{ID: "e", Label: "E", Value: 10},
+		{ID: "f", Label: "F", Value: 10},
+	}
+	h := testkit.New(b, func() {
+		ui.Column().Style(s.Width(360)).Children(func() {
+			meter.UsageMeter(60.0, 100.0, meter.UsageMeterOptions{
+				Label:    prop.Str("Memory"),
+				Unit:     prop.Str("GB"),
+				Segments: func() []meter.UsageSegment { return segs },
+			})
+		})
+	}, testkit.WithSize(400, 320), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+	h.Frame()
+	b.ReportAllocs()
+	modes := [2]theme.AppearanceMode{theme.AppearanceDark, theme.AppearanceLight}
+	var i int
+	for b.Loop() {
+		h.SetMode(modes[i&1])
+		h.Frame()
+		i++
+	}
+}
+
+func BenchmarkUsageMeterWarnAtUpdate(b *testing.B) {
+	warnAt := ui.NewSignal(0.9)
+	segs := []meter.UsageSegment{
+		{ID: "a", Label: "A", Value: 10},
+		{ID: "b", Label: "B", Value: 10},
+		{ID: "c", Label: "C", Value: 10},
+		{ID: "d", Label: "D", Value: 10},
+		{ID: "e", Label: "E", Value: 10},
+		{ID: "f", Label: "F", Value: 10},
+	}
+	h := testkit.New(b, func() {
+		ui.Column().Style(s.Width(360)).Children(func() {
+			meter.UsageMeter(60.0, 100.0, meter.UsageMeterOptions{
+				Label:    prop.Str("Memory"),
+				Unit:     prop.Str("GB"),
+				WarnAt:   warnAt.Get,
+				Segments: func() []meter.UsageSegment { return segs },
+			})
+		})
+	}, testkit.WithSize(400, 320), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+	h.Frame()
+	b.ReportAllocs()
+	thresholds := [2]float64{0.5, 0.9}
+	var i int
+	for b.Loop() {
+		warnAt.Set(thresholds[i&1])
+		h.Frame()
+		i++
+	}
+}
+
 func meterColorDist(a color.RGBA, b s.Color) int {
 	d := func(x, y uint8) int {
 		if x > y {

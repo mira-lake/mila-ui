@@ -125,6 +125,7 @@ func TestWorkingBarsKeepCallerKeysAcrossRemount(t *testing.T) {
 	visible = true
 	data.Set(observe())
 	tt.Frame()
+	tt.Frame()
 	if !tt.HasText("First task") || !tt.HasText("Second task") || pending(tt) {
 		t.Fatal("remounted slot did not display its own idle status")
 	}

@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/buttonface"
 	"github.com/mira-lake/mila-ui/internal/uishared/hold"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -70,8 +71,7 @@ type undoPaintCtx struct {
 	style       buttonface.Style
 	tokens      ui.Reader[*theme.Tokens]
 	reduced     ui.Reader[bool]
-	winHidden   ui.Reader[bool]
-	winActive   ui.Reader[bool]
+	gate        *overlay.AvailabilityGate
 	hoveredSig  *ui.Signal[bool]
 	pressedDown *bool
 }
@@ -108,7 +108,7 @@ func drawUndoCanvas(p *ui.Painter, bounds ui.Rect, ctx undoPaintCtx) bool {
 		if strokeBorder.A > 0 {
 			p.Border(bounds, strokeBorder, theme.BorderWidthBase, radius)
 		}
-		return phase == Pending && fraction < 1 && !ctx.winHidden.Peek() && ctx.winActive.Peek()
+		return phase == Pending && fraction < 1 && ctx.gate.Peek().CanAnimate()
 
 	case Idle:
 		drainStart, drainDur, drainFrom := ctx.m.drain.RetractTiming()

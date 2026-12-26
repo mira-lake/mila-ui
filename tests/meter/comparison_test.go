@@ -124,3 +124,25 @@ func TestCompactComparisonReactsToScaleAndReference(t *testing.T) {
 		t.Fatal("invalid reference should clear the previous mark")
 	}
 }
+
+func BenchmarkComparisonProjectionUpdate(b *testing.B) {
+	proj := ui.NewSignal(150.0)
+	h := testkit.New(b, func() {
+		meter.CapacityBar(40.0, 200.0, meter.CapacityBarOptions{
+			Comparison: true,
+			Label:      prop.Str("Storage"),
+			Projection: func() *float64 {
+				v := proj.Get()
+				return &v
+			},
+		})
+	}, testkit.WithSize(960, 64))
+	h.Frame()
+	b.ReportAllocs()
+	var i int
+	for b.Loop() {
+		proj.Set(100 + float64(i%80))
+		h.Frame()
+		i++
+	}
+}

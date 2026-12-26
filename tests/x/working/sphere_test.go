@@ -34,7 +34,7 @@ func TestParticleSphereLightAcrossTurns(t *testing.T) {
 				for _, angle := range []float64{2 * math.Pi, 10 * math.Pi} {
 					turn := time.Duration((angle - .35) / speed * float64(time.Second))
 					sampleTurn := func(offset time.Duration) []byte {
-						tt := newWindow(t, view, size, size)
+						tt := testkit.New(t, view, testkit.WithSize(float32(size), float32(size)), testkit.WithoutTheme())
 						sampleAt(t, tt, tt.Now().Add(turn+offset))
 						return tt.Image().Pix
 					}

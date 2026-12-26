@@ -434,17 +434,24 @@ func renderOrchestrationRail(
 	state.orch.orchFocusID = ""
 
 	stepOrchDrag(state, o, trackEl, pills, blocks, reducedReader, rtl)
+	gate := overlay.TrackAvailability(rail, nil, nil)
+	previewHidden := ui.NewMemo(func() bool {
+		a := gate.Get()
+		return a.Hidden || !a.InView && rail.Size().Get().Height > 0
+	})
+	reducePreview := ui.NewMemo(func() bool {
+		return reducedReader.Get() || gate.Get().Inactive || o.disabled
+	})
 	timer := ui.NewSignal(0)
 	ui.Dynamic(func() {
 		timer.Get()
 		d.changes.Get()
 		more.Get()
-		redNow := reducedReader.Get() || !c.WindowActive().Get() || o.disabled
 		var target orchPreviewTarget
 		for _, consider := range previews {
 			consider(&target)
 		}
-		renderOrchPreview(state, rail, blocks, target, o, *tokens.Get(), redNow)
+		renderOrchPreview(state, rail, previewHidden.Get(), blocks, target, o, *tokens.Get(), reducePreview.Get())
 		pv := &state.orch.orchPreview
 		if pv.id != "" && (target.frame.block.ID == "" || pv.hint.label != "" && target.hint.label == "") {
 			delay := overlay.HoverPreviewCloseDelay

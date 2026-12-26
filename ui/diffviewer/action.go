@@ -46,11 +46,7 @@ func (t *disabledTracker) now() bool {
 
 // allowAction ties each primary pointer release and Space activation on child
 // button b to its original press owner and availability generation.
-func allowAction[T comparable](b ui.Element, dis *disabledTracker, owner func() T) func() bool {
-	return guardAction(b, dis, owner, func(a, b T) bool { return a == b })
-}
-
-func guardAction[T any](b ui.Element, dis *disabledTracker, owner func() T, same func(T, T) bool) func() bool {
+func allowAction(b ui.Element, dis *disabledTracker, owner func() any) func() bool {
 	hidden := ui.Current().WindowHidden()
 	blocked := mount.GuardTargetRelease(b, func() func() bool {
 		atPress := owner()
@@ -63,7 +59,7 @@ func guardAction[T any](b ui.Element, dis *disabledTracker, owner func() T, same
 			if dis != nil && (dis.gen != atGen || dis.now()) {
 				return false
 			}
-			return same(atPress, owner())
+			return atPress == owner()
 		}
 	})
 	return func() bool {
@@ -71,11 +67,8 @@ func guardAction[T any](b ui.Element, dis *disabledTracker, owner func() T, same
 	}
 }
 
-func bindAction[T comparable](b ui.Element, dis *disabledTracker, owner func() T, run func()) {
-	bindAllowed(b, allowAction(b, dis, owner), run)
-}
-
-func bindAllowed(b ui.Element, allow func() bool, run func()) {
+func bindAction(b ui.Element, dis *disabledTracker, owner func() any, run func()) {
+	allow := allowAction(b, dis, owner)
 	act := func() {
 		if allow() {
 			run()

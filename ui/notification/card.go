@@ -2,11 +2,11 @@ package notification
 
 import (
 	"time"
-	"unicode/utf8"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -16,18 +16,33 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func notificationSymbol(status *theme.StatusTokens, tone Tone) (*ui.SVG, theme.Tone) {
+func notificationIcon(tone Tone) *ui.SVG {
 	switch tone {
 	case Info:
-		return icons.Info(), status.Info
+		return icons.Info()
 	case Success:
-		return icons.CircleCheck(), status.Success
+		return icons.CircleCheck()
 	case Warning:
-		return icons.TriangleAlert(), status.Warning
+		return icons.TriangleAlert()
 	case Error:
-		return icons.CircleX(), status.Danger
+		return icons.CircleX()
 	default:
-		return nil, status.Neutral
+		return nil
+	}
+}
+
+func notificationTone(status *theme.StatusTokens, tone Tone) theme.Tone {
+	switch tone {
+	case Info:
+		return status.Info
+	case Success:
+		return status.Success
+	case Warning:
+		return status.Warning
+	case Error:
+		return status.Danger
+	default:
+		return status.Neutral
 	}
 }
 
@@ -35,7 +50,6 @@ type cardFace struct {
 	depth       int
 	tucked      bool
 	collapsible bool
-	compact     bool
 	reduced     bool
 	peekSpace   float32
 	bottom      bool
@@ -53,13 +67,12 @@ func notificationCard(c *ui.Context, vp *viewportController, st *State, parts ui
 	tokens := vp.tokens
 	vp.trackHold(card)
 
-	var lastTokenStamp uint64
-	hasPalette := false
+	// The viewport publishes token snapshots by pointer.
+	var lastPalette *theme.Tokens
 	readFace := func() cardFace {
 		collapsible := vp.stack == StackCollapsible
 		bottom := vp.placement == BottomEnd
 		reduced := vp.reduced.Get()
-		compact := vp.compact.Get()
 		depth, count := vp.cardDepthAndCount(cardSeq)
 		expanded := vp.expanded.Get()
 		tucked := collapsible && !expanded && depth > 0
@@ -71,7 +84,6 @@ func notificationCard(c *ui.Context, vp *viewportController, st *State, parts ui
 			depth:       depth,
 			tucked:      tucked,
 			collapsible: collapsible,
-			compact:     compact,
 			reduced:     reduced,
 			peekSpace:   peekSpace,
 			bottom:      bottom,
@@ -92,13 +104,20 @@ func notificationCard(c *ui.Context, vp *viewportController, st *State, parts ui
 		}
 	}
 
+	tucked := func() bool {
+		if vp.stack != StackCollapsible || vp.expanded.Get() {
+			return false
+		}
+		depth, _ := vp.cardDepthAndCount(cardSeq)
+		return depth > 0
+	}
 	hasProgress := func() bool {
 		if clock == nil {
 			return false
 		}
 		// A same-ID update can give a persistent notification a deadline.
 		notice := *clock.noticeSig.Get()
-		return notice.ShowProgress && clock.active && clock.life > 0 && !readFace().tucked
+		return notice.ShowProgress && clock.active && clock.life > 0 && !tucked()
 	}
 
 	// Reserve the action row in the bottom inset until the button fits.
@@ -125,7 +144,8 @@ func notificationCard(c *ui.Context, vp *viewportController, st *State, parts ui
 			return false
 		}
 		nativeDismissed = true
-		vp.unregisterCard(cardSeq)
+		vp.forgetSeq(parts.ID)
+		vp.removeCard(cardSeq, false)
 		parts.Dismiss()
 		return true
 	}
@@ -148,24 +168,17 @@ func notificationCard(c *ui.Context, vp *viewportController, st *State, parts ui
 	root.MaterialFunc(func() ui.Material {
 		tok := tokens.Get()
 		face := readFace()
-		return notificationSurfaceMaterial(*tok, face)
+		return notificationSurfaceMaterial(tok, face)
 	})
 
 	root.Style(s.Dynamic(func() s.Attr {
 		tok := tokens.Get()
 		face := readFace()
 		vp.setCardHasExit(cardSeq, !face.reduced)
-		tokenStamp := paintutil.TokenStamp(tok)
-		interpolateMaterial := true
-		if !hasPalette {
-			lastTokenStamp = tokenStamp
-			hasPalette = true
-		} else if lastTokenStamp != tokenStamp {
-			lastTokenStamp = tokenStamp
-			interpolateMaterial = false
-		}
+		interpolateMaterial := lastPalette == nil || lastPalette == tok
+		lastPalette = tok
 
-		surfaceAttr := notificationSurfaceStyle(*tok, face)
+		surfaceAttr := notificationSurfaceStyle(tok, face)
 
 		base := s.Of(
 			s.Direction(s.Vertical),
@@ -287,13 +300,13 @@ func notificationCard(c *ui.Context, vp *viewportController, st *State, parts ui
 	var actionBtn, closeBtn ui.Element
 
 	row := ui.Row().
-		IgnoreInput(func() bool { return readFace().tucked }).
-		AccessHidden(func() bool { return readFace().tucked }).
+		IgnoreInput(tucked).
+		AccessHidden(tucked).
 		Style(s.Dynamic(func() s.Attr {
 			face := readFace()
 			dir := s.Horizontal
 			gap := float32(12)
-			if face.compact {
+			if vp.compact.Get() {
 				dir = s.Vertical
 				gap = 6
 			}
@@ -327,12 +340,12 @@ func notificationCard(c *ui.Context, vp *viewportController, st *State, parts ui
 		iconWell := ui.Box().
 			AccessHidden(true).
 			Hidden(func() bool {
-				icon, _ := notificationSymbol(&tokens.Get().Status, readNotice().Tone)
+				icon := notificationIcon(readNotice().Tone)
 				return icon == nil
 			}).
 			Style(s.Dynamic(func() s.Attr {
 				tok := tokens.Get()
-				_, toneColors := notificationSymbol(&tok.Status, readNotice().Tone)
+				toneColors := notificationTone(&tok.Status, readNotice().Tone)
 				return s.Of(
 					s.Size(26, 26),
 					s.NoShrink(true),
@@ -344,11 +357,10 @@ func notificationCard(c *ui.Context, vp *viewportController, st *State, parts ui
 			}))
 		iconWell.Children(func() {
 			ui.Icon(func() *ui.SVG {
-				icon, _ := notificationSymbol(&tokens.Get().Status, readNotice().Tone)
-				return icon
+				return notificationIcon(readNotice().Tone)
 			}).Style(s.Dynamic(func() s.Attr {
 				tok := tokens.Get()
-				_, toneColors := notificationSymbol(&tok.Status, readNotice().Tone)
+				toneColors := notificationTone(&tok.Status, readNotice().Tone)
 				return s.Of(
 					s.Size(15, 15),
 					s.TextColor(toneColors.Mark),
@@ -361,17 +373,16 @@ func notificationCard(c *ui.Context, vp *viewportController, st *State, parts ui
 		ui.Box().
 			AccessHidden(true).
 			Hidden(func() bool {
-				face := readFace()
-				if !face.compact {
+				if !vp.compact.Get() {
 					return true
 				}
-				icon, _ := notificationSymbol(&tokens.Get().Status, readNotice().Tone)
+				icon := notificationIcon(readNotice().Tone)
 				return icon != nil
 			}).
 			Style(s.Height(closeSize), s.NoShrink(true))
 
 		content := ui.Column().Style(s.Dynamic(func() s.Attr {
-			if readFace().compact {
+			if vp.compact.Get() {
 				return s.Of(s.Grow(1), s.MinWidth(0), s.Gap(cardContentGap), s.Width(s.Fill))
 			}
 			return s.Of(s.Grow(1), s.MinWidth(0), s.Gap(cardContentGap))
@@ -380,13 +391,12 @@ func notificationCard(c *ui.Context, vp *viewportController, st *State, parts ui
 			// Reserve the close button's column for the title only. The close
 			// button stays after the action in native keyboard order.
 			heading := ui.Row().Style(s.Dynamic(func() s.Attr {
-				face := readFace()
-				icon, _ := notificationSymbol(&tokens.Get().Status, readNotice().Tone)
+				icon := notificationIcon(readNotice().Tone)
 				titleMinH := closeSize
 				if icon != nil {
 					titleMinH = 26
 				}
-				if face.compact {
+				if vp.compact.Get() {
 					return s.Of(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center))
 				}
 				return s.Of(
@@ -418,7 +428,19 @@ func notificationCard(c *ui.Context, vp *viewportController, st *State, parts ui
 			if clock != nil || parts.Action != "" {
 				b := parts.ActionButton()
 				if clock != nil {
+					var pressed uint64
+					mount.ObserveInput(b, func(ev ui.InputEvent) {
+						keyPress := ev.Kind == ui.InputKeyDown && !ev.Repeat && (ev.Key == ui.KeySpace || ev.Key == ui.KeyEnter)
+						if ev.Kind == ui.InputPointerDown || keyPress {
+							pressed = clock.gen
+						}
+					})
 					b.OnClick(func() {
+						gen := pressed
+						pressed = 0
+						if vp.unmounted || !clock.active || clock.cardSeq != cardSeq || (gen != 0 && gen != clock.gen) {
+							return
+						}
 						fn := clockNoticePeek(clock).OnAction
 						parts.Dismiss()
 						if fn != nil {
@@ -451,10 +473,10 @@ func notificationCard(c *ui.Context, vp *viewportController, st *State, parts ui
 					b.Style(ui.LiveOpacity(actionOpacity))
 				}
 				b.Label(func() string { return readNotice().Action })
+				cut := b.Truncated()
 				b.Tooltip(func() string {
-					a := readNotice().Action
-					if utf8.RuneCountInString(a) > 20 {
-						return a
+					if cut.Get() {
+						return readNotice().Action
 					}
 					return ""
 				})
@@ -483,7 +505,7 @@ func notificationCard(c *ui.Context, vp *viewportController, st *State, parts ui
 		})
 		cb.Style(s.Dynamic(func() s.Attr {
 			tok := tokens.Get()
-			icon, _ := notificationSymbol(&tok.Status, readNotice().Tone)
+			icon := notificationIcon(readNotice().Tone)
 			closeTop := float32(0)
 			if icon != nil {
 				closeTop = 1
@@ -580,7 +602,7 @@ func notificationCard(c *ui.Context, vp *viewportController, st *State, parts ui
 				s.Bottom(0),
 				s.Height(2.5),
 			)
-		attachNotificationCountdown(c, bar, clock, cardSeq, tokens, vp.reduced)
+		attachNotificationCountdown(c, bar, clock, cardSeq, tokens, vp.reduced, vp.availability)
 	}
 
 	return root
@@ -605,7 +627,7 @@ func holdMarginAttr(vp *viewportController, cardSeq uint64, holdSpace *ui.Animat
 	return s.MarginTop(readMargin)
 }
 
-func notificationSurfaceStyle(tok theme.Tokens, face cardFace) s.Attr {
+func notificationSurfaceStyle(tok *theme.Tokens, face cardFace) s.Attr {
 	if tok.Traits.StrokeElevation {
 		return tok.OLEDFrameStyle(tok.Radius.Panel, theme.OLEDFrameRest)
 	}
@@ -633,7 +655,7 @@ func notificationSurfaceStyle(tok theme.Tokens, face cardFace) s.Attr {
 	)
 }
 
-func notificationSurfaceMaterial(tok theme.Tokens, face cardFace) ui.Material {
+func notificationSurfaceMaterial(tok *theme.Tokens, face cardFace) ui.Material {
 	if face.tucked {
 		surface := tok.Surface.Base
 		if face.depth > 1 {
@@ -645,7 +667,7 @@ func notificationSurfaceMaterial(tok theme.Tokens, face cardFace) ui.Material {
 	return tok.FloatingMaterial()
 }
 
-func attachNotificationCountdown(c *ui.Context, bar ui.Element, clock *notificationClock, cardSeq uint64, tokens ui.Reader[*theme.Tokens], reduced ui.Reader[bool]) {
+func attachNotificationCountdown(c *ui.Context, bar ui.Element, clock *notificationClock, cardSeq uint64, tokens ui.Reader[*theme.Tokens], reduced ui.Reader[bool], availability *overlay.AvailabilityGate) {
 	pace := motion.PaceOf(motion.CadenceAmbient)
 	var cancelRepaint func()
 	var dueAt time.Time
@@ -677,15 +699,15 @@ func attachNotificationCountdown(c *ui.Context, bar ui.Element, clock *notificat
 
 	// Stop repainting immediately while window is hidden or inactive, and
 	// wake cleanly when window state, direction, or reduced motion changes.
-	activeSig := c.WindowActive()
-	hiddenSig := c.WindowHidden()
+
 	initialized := false
 	readers.WatchUint64(func() uint64 {
 		var bits uint64
-		if activeSig.Get() {
+		available := availability.Get()
+		if !available.Inactive {
 			bits |= 1 << 0
 		}
-		if hiddenSig.Get() {
+		if available.Hidden {
 			bits |= 1 << 1
 		}
 		if c.Direction() == ui.RightToLeft {
@@ -707,6 +729,11 @@ func attachNotificationCountdown(c *ui.Context, bar ui.Element, clock *notificat
 		repaint()
 	})
 
+	onRepaint := func() {
+		cancelRepaint = nil
+		dueAt = time.Time{}
+		repaint()
+	}
 	bar.DrawOver(func(p *ui.Painter, r ui.Rect) {
 		clip := p.Visible()
 		if !paintutil.VisibleOverlap(r, clip) {
@@ -726,7 +753,7 @@ func attachNotificationCountdown(c *ui.Context, bar ui.Element, clock *notificat
 
 		tok := tokens.Peek()
 		notice := clockNoticePeek(clock)
-		_, toneColors := notificationSymbol(&tok.Status, notice.Tone)
+		toneColors := notificationTone(&tok.Status, notice.Tone)
 		trackColor := p.Theme().Resolve(tok.Border.Hairline)
 		fillColor := p.Theme().Resolve(toneColors.Mark)
 
@@ -739,7 +766,8 @@ func attachNotificationCountdown(c *ui.Context, bar ui.Element, clock *notificat
 		}
 		p.Fill(fill, fillColor, 0)
 
-		if !alive || clock.paused || remaining <= 0 || !paintutil.PaintActive(c, r, clip) {
+		available := availability.Peek()
+		if !alive || clock.paused || remaining <= 0 || available.Hidden || available.Inactive {
 			stop()
 			return
 		}
@@ -762,13 +790,7 @@ func attachNotificationCountdown(c *ui.Context, bar ui.Element, clock *notificat
 		if cancelRepaint == nil || targetAt.Before(dueAt) {
 			stop()
 			dueAt = targetAt
-			cancelRepaint = c.After(delay, func() {
-				cancelRepaint = nil
-				dueAt = time.Time{}
-				if alive && bar.Valid() {
-					bar.Repaint()
-				}
-			})
+			cancelRepaint = c.After(delay, onRepaint)
 		}
 	})
 }

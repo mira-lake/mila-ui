@@ -166,9 +166,9 @@ func Group(state *GroupState, o GroupOptions) ui.Element {
 	tokens := paintutil.ObserveTheme(root)
 	hostDisabled, syncDisabled := mount.ObserveHostDisabled(root)
 	env := newToolActivity(c, root, tokens, hostDisabled, syncDisabled, reduced)
-	winHidden := env.winHidden
+	gate := env.gate
 	dirReader := mount.WatchDirection(c, root)
-	syncUnavailable := func() bool { return syncDisabled() || winHidden.Peek() }
+	syncUnavailable := func() bool { return syncDisabled() || gate.Peek().Hidden }
 
 	ui.OnCleanup(func() {
 		alive = false
@@ -201,7 +201,7 @@ func Group(state *GroupState, o GroupOptions) ui.Element {
 			reading:   prop.ReadBool(o.Reading),
 			reveal:    prop.ReadBool(o.Reveal),
 			moreOpen:  state.bar.IsMoreOpen(),
-			unavail:   hostDisabled.Get() || winHidden.Get(),
+			unavail:   hostDisabled.Get() || gate.Get().Hidden,
 			revealIDs: revealIDs,
 			filters:   filters,
 		}

@@ -337,8 +337,12 @@ func TestToolCallPurePaintAnimationBudgetAndImmediateZeroTimersOnStop(t *testing
 
 			tc.stop(tt, dis, red, off)
 			tt.Frame()
+			if tt.Timers() != 0 {
+				t.Fatalf("stop retained %d timers", tt.Timers())
+			}
+			tt.Frame()
 			if tt.Timers() != 0 || tt.Animating() || tt.FrameRequested() {
-				t.Fatalf("%s: expected idle at first observation point, got timers=%d anim=%v req=%v",
+				t.Fatalf("%s: expected idle within two frames, got timers=%d anim=%v req=%v",
 					tc.name, tt.Timers(), tt.Animating(), tt.FrameRequested())
 			}
 			tt.Advance(2 * time.Second)

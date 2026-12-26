@@ -108,7 +108,8 @@ type SparklineOptions struct {
 	Static bool
 	// FormatValue formats numeric values for readouts and accessible descriptions; nil uses the default formatter.
 	FormatValue func(float64) string
-	// OnInspect is invoked when the inspected point ID changes (empty string when cleared).
+	// OnInspect reports user inspection changes and clearing on data removal.
+	// Direct Inspect calls do not emit callbacks.
 	OnInspect func(pointID string)
 	// OnActivate is invoked on primary click, Enter, or Space while inspecting a point.
 	OnActivate func(pointID string)
@@ -125,7 +126,7 @@ func Sparkline(s *SparklineState, o SparklineOptions) ui.Element {
 		o.Static = true
 	}
 	s.core.EnsureReady()
-	s.updates.init()
+	s.updates.bind(s, o.OnInspect)
 	tokens := theme.TokensOf()
 	reduced := motion.Reduced()
 	format := o.FormatValue
@@ -161,11 +162,21 @@ func Sparkline(s *SparklineState, o SparklineOptions) ui.Element {
 		})
 		paint := newSparklinePaint()
 		var start motionStart
-		off := ui.NewMemo(func() bool {
+		var layout uint64
+		inactive := ui.NewMemo(func() bool {
 			s.updates.data.Get()
-			return effDisabled.Get() || invalid() || o.Static || len(s.core.Points()) == 0
+			return len(s.core.Points()) == 0 || invalid()
 		})
-		guard := bindPlotMotion(area, effDisabled, reduced, func() { paint.core.StopMotion() })
+		if !o.Static {
+			area.Disabled(inactive).DimDisabled(false)
+		}
+		off := ui.NewMemo(func() bool {
+			return effDisabled.Get() || o.Static || inactive.Get()
+		})
+		guard := bindPlotMotion(area, effDisabled, reduced, func() {
+			paint.core.StopMotion()
+			start.clear()
+		})
 		var (
 			xs        []float32
 			diverging bool
@@ -182,6 +193,7 @@ func Sparkline(s *SparklineState, o SparklineOptions) ui.Element {
 			}
 			if !chartcore.ValidRange(rng, has) {
 				isInvalid = true
+				paint = newSparklinePaint()
 				xs = nil
 				diverging = false
 				guard.settle()
@@ -192,10 +204,11 @@ func Sparkline(s *SparklineState, o SparklineOptions) ui.Element {
 			x, y, base, div := paint.geometry(s, o.Kind, o.IncludeZero, rng, has)
 			xs, diverging = x, div
 			still := guard.still()
-			before := paint.core.Started
-			paint.prepare(start.sample(c.Now()), s, x, y, base, o.Kind, curve, still)
-			start.prepare(before, paint.core.Started)
-			paint.syncCursor(c.Now(), s.core.SelectedIndex(), still)
+			changed := paint.prepare(start.sample(c.Now()), s, x, y, base, o.Kind, curve, still)
+			start.prepare(changed, paint.core.Started)
+			if o.Kind != SparklineBar {
+				paint.syncCursor(c.Now(), s.core.SelectedIndex(), still)
+			}
 			if len(xs) == 0 {
 				guard.clear()
 			}
@@ -217,6 +230,10 @@ func Sparkline(s *SparklineState, o SparklineOptions) ui.Element {
 		})
 		summary := func() string {
 			s.updates.data.Get()
+			s.updates.cursor.Get()
+			if i := s.core.SelectedIndex(); i >= 0 {
+				return chartcore.SparklinePointReading(s.core.Points()[i], format, prop.ReadText(o.Unit), i18n.TextFor(c.Locale(), "lineMissing", nil))
+			}
 			return chartcore.SparklineSummaryReading(s.core.Points(), readoutCfg(), format)
 		}
 		area.Label(func() string {
@@ -243,13 +260,8 @@ func Sparkline(s *SparklineState, o SparklineOptions) ui.Element {
 			}
 		})
 		reading := func() string {
-			s.updates.data.Get()
-			s.updates.cursor.Get()
 			if off.Get() {
 				return ""
-			}
-			if i := s.core.SelectedIndex(); i >= 0 {
-				return chartcore.SparklinePointReading(s.core.Points()[i], format, prop.ReadText(o.Unit), i18n.TextFor(c.Locale(), "lineMissing", nil))
 			}
 			return summary()
 		}
@@ -264,12 +276,15 @@ func Sparkline(s *SparklineState, o SparklineOptions) ui.Element {
 			})
 		}
 		if !o.Static {
-			bindSparklineInput(area, s, o, off, func() []float32 {
+			bindSparklineInput(area, s, o, off, &layout, func(pointer bool) []float32 {
 				if isInvalid {
 					return nil
 				}
+				if pointer && o.Kind == SparklineBar && paint.movingBars {
+					return paint.core.Samples.Xs
+				}
 				return xs
-			}, reading)
+			}, &paint.movingBars, reading)
 		}
 		if !o.Inline {
 			area.Style(style.Justify(style.Center), style.Align(style.Center)).Children(func() {
@@ -311,7 +326,10 @@ func Sparkline(s *SparklineState, o SparklineOptions) ui.Element {
 			active := guard.active(p, r)
 			if active {
 				start.align(&paint.core.Started, p.Now())
+			} else {
+				start.clear()
 			}
+			layout = s.layoutRevision()
 			paint.draw(p, guard, r, o, curve, primaryColor, negColor, lineWash, s.core.SelectedIndex(), diverging, !active, colors)
 		})
 	}
@@ -443,7 +461,9 @@ func sparklineRenderReadout(s *SparklineState, cfg func() chartcore.SparklineRea
 		s.updates.cursor.Get()
 		a, b, n, m, i := chartcore.SparklineReadoutStrings(&s.core, cfg(), format)
 		return &reading{a, b, n, m, i}
-	}, func(a, b *reading) bool { return *a == *b })
+	}, func(a, b *reading) bool {
+		return a.primary == b.primary && a.secondary == b.secondary && a.missing == b.missing && a.inspecting == b.inspecting && chartcore.SameValue(a.number, b.number)
+	})
 	ui.Show(func() bool { return data.Get().primary != "" }, func() {
 		motion.NumericText(func() string { return data.Get().primary }, func() float64 { return data.Get().number }, motion.NumericOptions{
 			Tempo: motion.NumericMetric,
@@ -481,10 +501,10 @@ func sparklineRenderReadout(s *SparklineState, cfg func() chartcore.SparklineRea
 	})
 }
 
-func bindSparklineInput(area ui.Element, s *SparklineState, o SparklineOptions, off ui.Reader[bool], currentXs func() []float32, reading func() string) {
+func bindSparklineInput(area ui.Element, s *SparklineState, o SparklineOptions, off ui.Reader[bool], layout *uint64, currentXs func(bool) []float32, moving *bool, reading func() string) {
 	st := chartcore.NewSparklineSelectState()
 	in := plotInput{
-		owner: s, pointer: &st.PlotPointer, updates: &s.updates, disabled: off, spark: true,
+		owner: s, paintedLayout: layout, pointer: &st.PlotPointer, updates: &s.updates, disabled: off, spark: true,
 		inspect: o.OnInspect, activate: o.OnActivate, reading: reading,
 		navigation: func(k ui.Key) chartcore.KeyAction {
 			switch k {
@@ -501,7 +521,7 @@ func bindSparklineInput(area ui.Element, s *SparklineState, o SparklineOptions, 
 		},
 		step: func(e plotEvent) (string, bool) {
 			pts := s.core.Points()
-			activeXs := currentXs()
+			activeXs := currentXs(e.pointerHit())
 			if len(activeXs) != len(pts) {
 				activeXs = nil
 			}
@@ -512,7 +532,7 @@ func bindSparklineInput(area ui.Element, s *SparklineState, o SparklineOptions, 
 				return ""
 			}
 			res := chartcore.StepSparklineSelection(&st, s.core.SelectedIndex(), activeXs, idAt, chartcore.SparklineSelectInput{
-				Interactive: !e.off && !off.Peek(), Disabled: off.Peek(), FocusLeft: e.blur, Over: e.over, Moved: e.moved, Pressed: e.held, IsTouch: e.touch, PressCanceled: e.cancel, Clicked: e.click, LocalX: e.x, BoundsW: e.w, BoundsH: e.h, Kind: chartcore.SparklineKind(o.Kind), Inline: o.Inline, Key: e.key, KeyActivation: e.enter, Activatable: o.OnActivate != nil,
+				Unordered: *moving, Interactive: !e.off && !off.Peek(), Disabled: off.Peek(), FocusLeft: e.blur, Over: e.over, Moved: e.moved, Pressed: e.held, IsTouch: e.touch, PressCanceled: e.cancel, Clicked: e.click, LocalX: e.x, BoundsW: e.w, BoundsH: e.h, Kind: chartcore.SparklineKind(o.Kind), Inline: o.Inline, Key: e.key, KeyActivation: e.enter, Activatable: o.OnActivate != nil,
 			})
 			s.core.SetSelectedIndex(res.Selected)
 			return res.Activated, res.Announce
