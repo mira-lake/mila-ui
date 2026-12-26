@@ -168,6 +168,9 @@ func BuildGroupLayout(dst *GroupLayout, groups GroupList) *GroupLayout {
 // namespaces. The caller may pass a reusable map for seen; ValidGroupIDs clears
 // it before returning.
 func ValidGroupIDs(groups GroupList, seen map[string]bool) bool {
+	if seen != nil {
+		clear(seen)
+	}
 	if groups == nil {
 		return true
 	}
@@ -178,8 +181,6 @@ func ValidGroupIDs(groups GroupList, seen map[string]bool) bool {
 			count = max(count, groups.GroupMeta(gi).ItemCount)
 		}
 		seen = make(map[string]bool, count)
-	} else {
-		clear(seen)
 	}
 	defer clear(seen)
 
@@ -241,9 +242,11 @@ func GroupsMatchSnapshot(groups GroupList, snapshot []string) bool {
 }
 
 // NormalizeTarget maps dragging upward onto the top header (slot 0) or onto
-// any collapsed/empty group header to entering that group (header+1) rather
-// than placing the item before the header into the preceding group.
-func (l *GroupLayout) NormalizeTarget(from, rawSlot int) int {
+// any collapsed/empty group header to entering that group (header+1), while
+// preserving an insertion band above a non-leading empty or collapsed header
+// so callers can still append to the preceding group when dragTop sits clearly
+// above that header. Passing nil slots unconditionally enters the header group.
+func (l *GroupLayout) NormalizeTarget(slots []RowSlot, from, rawSlot int, dragTop float32) int {
 	if l == nil || rawSlot < 0 || rawSlot >= len(l.Rows) || rawSlot == from {
 		return rawSlot
 	}
@@ -254,6 +257,17 @@ func (l *GroupLayout) NormalizeTarget(from, rawSlot int) int {
 		g := l.Groups[l.Rows[rawSlot].GroupIdx]
 		if g.Collapsed || g.ItemCount == 0 {
 			if rawSlot+1 < len(l.Rows) {
+				if len(slots) == len(l.Rows) && rawSlot > 0 && kernelbase.IsFinite32(dragTop) {
+					prevY := slots[rawSlot-1].Y
+					hdrY := slots[rawSlot].Y
+					if kernelbase.IsFinite32(prevY) && kernelbase.IsFinite32(hdrY) && hdrY > prevY {
+						midPrev := (prevY + hdrY) * 0.5
+						splitY := (midPrev + hdrY) * 0.5
+						if dragTop < splitY {
+							return rawSlot
+						}
+					}
+				}
 				return rawSlot + 1
 			}
 		}
@@ -375,6 +389,9 @@ func GroupIntentLive(l *GroupLayout, live GroupList, from, to int, canMove func(
 	}
 	src := live.GroupMeta(srcIdx)
 	dst := live.GroupMeta(dstIdx)
+	if src.ID != l.Groups[srcIdx].ID || dst.ID != l.Groups[dstIdx].ID || src.Collapsed {
+		return GroupMove{}, false
+	}
 	index := from - sourceHead - 1
 	if index < 0 || index >= src.ItemCount || (srcIdx != dstIdx && dst.RejectIncoming) {
 		return GroupMove{}, false
@@ -390,7 +407,11 @@ func GroupIntentLive(l *GroupLayout, live GroupList, from, to int, canMove func(
 	if srcIdx == dstIdx && index == dest {
 		return GroupMove{}, false
 	}
-	if dest < 0 {
+	limit := dst.ItemCount
+	if srcIdx == dstIdx {
+		limit--
+	}
+	if dest < 0 || dest > limit {
 		return GroupMove{}, false
 	}
 	m := GroupMove{ID: item.ID, FromGroup: src.ID, From: index, ToGroup: dst.ID, To: dest}

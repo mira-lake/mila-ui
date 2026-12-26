@@ -41,7 +41,8 @@ type GridOptions struct {
 	Content func(GridItem)
 	// OnActivate opens a tile on click, Enter or Space.
 	OnActivate func(id string)
-	// CanMove optionally vetoes a move before delivery.
+	// CanMove optionally vetoes a move during drag preview, keyboard
+	// navigation, and final delivery. Keep it lightweight and side-effect free.
 	CanMove func(Move) bool
 	// OnReorder receives final indexes suitable for MoveSlice. Nil disables moves.
 	OnReorder func(Move)
@@ -81,6 +82,8 @@ func mountGrid(read func() []GridItem, o GridOptions) ui.Element {
 			if drag != nil {
 				drag.onOrderChanged()
 			}
+		} else if drag != nil && drag.lifted {
+			drag.syncFloatItem(items, positions)
 		}
 		previous = items
 		return items
@@ -127,6 +130,20 @@ func mountGrid(read func() []GridItem, o GridOptions) ui.Element {
 	}
 	rtl := mount.WatchRTL(c, grid.Element)
 	grid.OnKey(func(ev ui.KeyEvent) bool {
+		if drag != nil && (drag.pressing || drag.lifted) {
+			if ev.Mods == 0 && ev.Key == ui.KeyEscape {
+				drag.cancel(true)
+				return true
+			}
+			if (ev.Mods == 0 && (ev.Key == ui.KeyEnter || ev.Key == ui.KeySpace)) ||
+				(ev.Mods == ui.Alt && (ev.Key == ui.KeyUp || ev.Key == ui.KeyDown || ev.Key == ui.KeyLeft || ev.Key == ui.KeyRight)) {
+				return true
+			}
+			return false
+		}
+		if drag != nil && !drag.checkAvailableSync() {
+			return false
+		}
 		if ev.Mods == 0 && (ev.Key == ui.KeyEnter || ev.Key == ui.KeySpace) {
 			if ev.Repeat {
 				return true

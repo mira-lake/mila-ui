@@ -310,14 +310,8 @@ func (ctrl *listController) mountCopySlot(rec *rowRecord) {
 	wrapText := opts.Wrap && !opts.Compact
 
 	copyCol := ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(3))
-	rec.copyEl = copyCol
-	ui.OnCleanup(func() {
-		if rec.copyEl == copyCol {
-			rec.copyEl = ui.Element{}
-		}
-	})
 
-	inSurface := (opts.DragHandle == HandleRow && opts.OnReorder != nil) || (opts.DragHandle != HandleHeader && opts.OnSelect != nil)
+	inSurface := ctrl.usesRowSurface()
 	passOnInactive := func() bool { return ctrl.surfacePassThrough(rec) }
 
 	mountTitle := func(selectable, onSurface bool) {
@@ -395,15 +389,8 @@ func (ctrl *listController) mountCopySlot(rec *rowRecord) {
 						}
 						col := tok.Text.Muted
 						if st.selectedRow {
-							selection := reorderSelection(tok, opts.Accent)
 							hovered := !st.visActive && rec.hoveredSig.Get()
-							fill := selection.Surface
-							if hovered && !st.disabled {
-								fill = selection.SurfaceHover
-							}
-							trayBg := resolveTrayBg(tok, opts.Surface)
-							selBg := theme.Composite(paintutil.Color(tok.Native, fill), paintutil.Color(tok.Native, trayBg))
-							col = selectionSupportingInk(tok, selection, col, selBg)
+							col = selectedSupportingInk(tok, opts.Accent, opts.Surface, hovered, st.disabled, col)
 						}
 						return col
 					}),
@@ -432,7 +419,7 @@ func (ctrl *listController) mountCopySlot(rec *rowRecord) {
 	})
 }
 
-func (ctrl *listController) mountTrailingSlot(rec *rowRecord, inlineDesktop bool) {
+func (ctrl *listController) mountTrailingSlot(rec *rowRecord, inlineDesktop func() bool) {
 	mount.KeyedUint64(func() uint64 {
 		st := rec.get()
 		if !st.hasTrail {
@@ -443,7 +430,7 @@ func (ctrl *listController) mountTrailingSlot(rec *rowRecord, inlineDesktop bool
 		if ver == 0 {
 			return
 		}
-		attrs := []s.Attr{
+		ui.Row().Style(
 			s.NoShrink(true),
 			s.Gap(theme.SpaceInline),
 			s.Align(s.Center),
@@ -453,16 +440,13 @@ func (ctrl *listController) mountTrailingSlot(rec *rowRecord, inlineDesktop bool
 				}
 				return 1
 			}),
-		}
-		if inlineDesktop {
-			attrs = append(attrs, s.PaddingEnd(func() float32 {
-				if rec.get().hasAct {
+			s.PaddingEnd(func() float32 {
+				if inlineDesktop() && rec.get().hasAct {
 					return 2
 				}
 				return 0
-			}))
-		}
-		ui.Row().Style(attrs...).Children(func() {
+			}),
+		).Children(func() {
 			if fn := rec.peek().item.Trailing; fn != nil {
 				fn()
 			}
@@ -486,12 +470,6 @@ func (ctrl *listController) mountActionsSlot(rec *rowRecord) {
 				return 1
 			}),
 		)
-		rec.actionsEl = actRow
-		ui.OnCleanup(func() {
-			if rec.actionsEl == actRow {
-				rec.actionsEl = ui.Element{}
-			}
-		})
 
 		initVer := uint64(0)
 		if st := rec.peek(); st.hasAct {
@@ -534,14 +512,14 @@ func (ctrl *listController) mountActionsSlot(rec *rowRecord) {
 	})
 }
 
-func (ctrl *listController) mountOrdinalSlot(rec *rowRecord, allowDivider bool) {
+func (ctrl *listController) mountOrdinalSlot(rec *rowRecord, isStacked func() bool) {
 	if ctrl.opts.HideNumbers {
 		return
 	}
 	tokens := ctrl.tokens
 	opts := ctrl.opts
 	showDivMemo := ui.NewMemo(func() bool {
-		if !allowDivider {
+		if isStacked() {
 			return false
 		}
 		st := rec.get()
@@ -551,6 +529,12 @@ func (ctrl *listController) mountOrdinalSlot(rec *rowRecord, allowDivider bool) 
 		s.NoShrink(true),
 		s.Align(s.Center),
 		s.Justify(s.End),
+		s.Order(func() int {
+			if isStacked() {
+				return 1
+			}
+			return 2
+		}),
 		s.Dynamic(func() s.Attr {
 			if showDivMemo.Get() {
 				return s.Of(s.Gap(10), s.MinWidth(34))
@@ -582,22 +566,15 @@ func (ctrl *listController) mountOrdinalSlot(rec *rowRecord, allowDivider bool) 
 				s.TextColor(func() s.Color {
 					st := rec.get()
 					tok := tokens.Get()
-					selection := reorderSelection(tok, opts.Accent)
 					ordCol := tok.Text.Muted
-					if st.visActive && st.index == st.visFrom {
-						ordCol = selection.Text
+					if st.isLifted {
+						ordCol = reorderSelection(tok, opts.Accent).Text
 					} else if st.pinnedRow {
 						ordCol = tok.Text.Tertiary
 					}
 					if st.selectedRow {
 						hovered := !st.visActive && rec.hoveredSig.Get()
-						fill := selection.Surface
-						if hovered && !st.disabled {
-							fill = selection.SurfaceHover
-						}
-						trayBg := resolveTrayBg(tok, opts.Surface)
-						selBg := theme.Composite(paintutil.Color(tok.Native, fill), paintutil.Color(tok.Native, trayBg))
-						ordCol = selectionSupportingInk(tok, selection, ordCol, selBg)
+						ordCol = selectedSupportingInk(tok, opts.Accent, opts.Surface, hovered, st.disabled, ordCol)
 					}
 					return ordCol
 				}),

@@ -218,8 +218,9 @@ func CaptureRowSlots(
 		clear(dst)
 		return dst[:0]
 	}
+	canPreserve := preserveExisting && len(dst) == count
 	if !kernelbase.IsFiniteRect(listBounds) || listBounds.W <= 0 {
-		if preserveExisting {
+		if canPreserve {
 			return dst
 		}
 		clear(dst)
@@ -228,10 +229,12 @@ func CaptureRowSlots(
 	topPad = kernelbase.FiniteOrZero32(topPad)
 	gap = kernelbase.FiniteOrZero32(gap)
 
-	if !preserveExisting || len(dst) != count {
+	if !canPreserve {
 		if cap(dst) < count {
+			clear(dst)
 			dst = make([]RowSlot, count)
 		} else {
+			clear(dst)
 			dst = dst[:count]
 			clear(dst)
 		}
@@ -239,6 +242,7 @@ func CaptureRowSlots(
 
 	cursor := topPad
 	for i := range count {
+		id := itemID(i)
 		b := rowBounds(i)
 		if kernelbase.IsFiniteRect(b) && b.W > 0 && b.H > 0 {
 			relX := b.X - listBounds.X
@@ -246,8 +250,8 @@ func CaptureRowSlots(
 				clear(dst)
 				return dst[:0]
 			}
-			dst[i] = RowSlot{ID: itemID(i), X: relX, W: b.W, H: b.H}
-		} else if !kernelbase.PosFinite32(dst[i].H) {
+			dst[i] = RowSlot{ID: id, X: relX, W: b.W, H: b.H}
+		} else if !canPreserve || !kernelbase.PosFinite32(dst[i].H) || dst[i].ID != id {
 			clear(dst)
 			return dst[:0]
 		}
@@ -301,19 +305,20 @@ func NearestLandingSlotY(slots []RowSlot, from, currentTo int, dragTop float32) 
 	}, from, currentTo, dragTop, 5, 0.12, false)
 }
 
-// AllowedLandingSlot resolves the raw landing slot for y, optionally normalizes
-// it (e.g., for grouped headers), and validates it against allow. When allow
-// rejects rawTarget, target falls back to from with disallowed=true.
+// AllowedLandingSlot resolves the raw landing slot for y, optionally
+// normalizes it using the current slot geometry and dragTop, and validates it
+// against allow. When allow rejects rawTarget, target falls back to from with
+// disallowed=true.
 func AllowedLandingSlot(
 	slots []RowSlot,
 	from, currentTo int,
 	y float32,
-	normalize func(from, rawSlot int) int,
+	normalize func(slots []RowSlot, from, rawSlot int, dragTop float32) int,
 	allow func(from, to int) bool,
 ) (target, rawTarget int, disallowed bool) {
 	rawTarget = NearestLandingSlotY(slots, from, currentTo, y)
 	if normalize != nil {
-		rawTarget = normalize(from, rawTarget)
+		rawTarget = normalize(slots, from, rawTarget, y)
 	}
 	if rawTarget < 0 || rawTarget >= len(slots) {
 		rawTarget = from

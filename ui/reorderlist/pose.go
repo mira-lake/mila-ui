@@ -23,6 +23,16 @@ func springForPose(kind reordercore.SpringKind, velocity float32) ui.Animation {
 	}
 }
 
+func applyAnimatedPose(poseY *ui.Animated, pose reordercore.RowPose, reduced bool) {
+	if reduced {
+		paintutil.Snap(poseY, pose.OffsetY)
+		return
+	}
+	if poseY.Target() != pose.OffsetY || (ui.Untrack(poseY.Settled) && poseY.Peek() != pose.OffsetY) {
+		poseY.Animate(pose.OffsetY, springForPose(pose.Spring, pose.Velocity))
+	}
+}
+
 // applyRowPoses translates reordercore.PlanRowPoses into pure-paint LivePose
 // updates on each row's persistent *ui.Animated and updates the landing well.
 func (ctrl *listController) applyRowPoses(
@@ -76,11 +86,7 @@ func (ctrl *listController) applyRowPoses(
 			case reordercore.PoseTranslate:
 				paintutil.Snap(rec.poseY, pose.OffsetY)
 			case reordercore.PoseAnimate:
-				if effectiveReduced {
-					paintutil.Snap(rec.poseY, pose.OffsetY)
-				} else if rec.poseY.Target() != pose.OffsetY || ui.Untrack(rec.poseY.Settled) && rec.poseY.Peek() != pose.OffsetY {
-					rec.poseY.Animate(pose.OffsetY, springForPose(pose.Spring, pose.Velocity))
-				}
+				applyAnimatedPose(rec.poseY, pose, effectiveReduced)
 			default:
 				paintutil.Snap(rec.poseY, 0)
 			}
@@ -108,11 +114,7 @@ func (ctrl *listController) applyRowPoses(
 		case reordercore.PoseTranslate:
 			rec.poseY.Jump(pose.OffsetY)
 		case reordercore.PoseAnimate:
-			if effectiveReduced {
-				paintutil.Snap(rec.poseY, pose.OffsetY)
-			} else if rec.poseY.Target() != pose.OffsetY || (ui.Untrack(rec.poseY.Settled) && rec.poseY.Peek() != pose.OffsetY) {
-				rec.poseY.Animate(pose.OffsetY, springForPose(pose.Spring, pose.Velocity))
-			}
+			applyAnimatedPose(rec.poseY, pose, effectiveReduced)
 		}
 	}
 }
@@ -163,16 +165,7 @@ func (ctrl *listController) launchSettleAnimationsDeferred(deferJump bool) {
 			}
 			continue
 		}
-		springKind := reordercore.SpringNeighbor
-		vel := float32(0)
-		if sp.Primary {
-			springKind = reordercore.SpringSettle
-			vel = sp.Velocity
-		}
-		if sp.Declined {
-			springKind = reordercore.SpringDecline
-			vel = 0
-		}
+		springKind, vel := reordercore.SettleSpringFor(sp)
 		if deferJump {
 			// Delivery ran after this frame's layout, so rows still hold their
 			// pre-move LayoutBounds. Freeze the current pose until stepSettleLoop
@@ -248,7 +241,6 @@ func (ctrl *listController) stepSettleLoop(_ ui.Frame) bool {
 	}
 	ctrl.clearSettlePending()
 	st.drag.ClearSettles()
-	ctrl.ordHoldRevSig.Set(ctrl.ordHoldRevSig.Peek() + 1)
 	ctrl.syncVisualState()
 	return false
 }

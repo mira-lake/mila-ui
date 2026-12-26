@@ -157,21 +157,52 @@ func mountGroups(state *State, readGroups func() *revision[Group], o GroupOption
 		}
 	}
 
+	var (
+		cachedGen           uint64
+		cachedValid         bool
+		cachedItems         []Item
+		cachedHeaders       []*groupHeaderMeta
+		cachedGroups        []Group
+		cachedStructMovable []bool
+		hasCache            bool
+	)
+
 	buildSource := func(st *State) listSnapshot {
 		vg := readGroups()
 		gs := vg.items
-		layout := reordercore.BuildGroupLayout(&st.groupLayout, groupSlice(gs))
-		items, headers := groupRenderRows(gs, layout)
-
-		previewing, from, to := st.drag.PreviewVisualOrderMatching(len(items), layout.FullSnapshot)
+		layout := &st.groupLayout
+		var items []Item
+		var headers []*groupHeaderMeta
+		var validGroupIDs bool
+		if hasCache && vg.gen == cachedGen {
+			items = cachedItems
+			headers = cachedHeaders
+			validGroupIDs = cachedValid
+			gs = cachedGroups
+		} else {
+			layout = reordercore.BuildGroupLayout(layout, groupSlice(gs))
+			items, headers = groupRenderRows(gs, layout)
+			validGroupIDs = st.validGroupIDs(gs, len(layout.FullSnapshot))
+			if o.OnMove != nil && validGroupIDs {
+				cachedStructMovable = layout.BuildStructuralMovable(cachedStructMovable)
+			} else {
+				cachedStructMovable = nil
+			}
+			cachedGen = vg.gen
+			cachedValid = validGroupIDs
+			cachedItems = items
+			cachedHeaders = headers
+			cachedGroups = gs
+			hasCache = true
+		}
 
 		cfg := listConfig{
 			grouped:          true,
 			layout:           layout,
 			headers:          headers,
 			onToggleCollapse: o.OnToggleCollapse,
-			normalizeTarget: func(from, raw int) int {
-				return layout.NormalizeTarget(from, raw)
+			normalizeTarget: func(slots []reordercore.RowSlot, from, raw int, dragTop float32) int {
+				return layout.NormalizeTarget(slots, from, raw, dragTop)
 			},
 			groupTitle: func(i int) string {
 				return layout.GroupTitle(i)
@@ -179,21 +210,25 @@ func mountGroups(state *State, readGroups func() *revision[Group], o GroupOption
 			matchSnapshot: func(snap []string) bool {
 				return reordercore.GroupsMatchSnapshot(groupSlice(gs), snap)
 			},
-			position: func(i int) (int, int) {
-				return layout.Position(i, previewing, from, to)
+			position: func(i int, preview bool, from, to int) (int, int) {
+				if preview {
+					preview, from, to = st.drag.PreviewVisualOrderMatching(len(items), layout.FullSnapshot)
+				}
+				return layout.Position(i, preview, from, to)
 			},
 		}
 		if o.ShowNumbers {
-			cfg.ordinal = func(i int) int {
-				return layout.Ordinal(i, previewing, from, to)
+			cfg.ordinal = func(i int, preview bool, from, to int) int {
+				if preview {
+					preview, from, to = st.drag.PreviewVisualOrderMatching(len(items), layout.FullSnapshot)
+				}
+				return layout.Ordinal(i, preview, from, to)
 			}
 		}
 
 		var onReorder func(Move)
-		validGroupIDs := st.validGroupIDs(gs, len(layout.FullSnapshot))
 		if onMove := o.OnMove; onMove != nil && validGroupIDs {
-			cfg.movable = layout.BuildStructuralMovable(st.movableScratch)
-			st.movableScratch = cfg.movable
+			cfg.movable = cachedStructMovable
 			allowMove := func(fromSlot, toSlot int) bool {
 				_, ok := reordercore.GroupIntentLive(layout, groupSlice(gs), fromSlot, toSlot, coreCanMove)
 				return ok
@@ -219,7 +254,7 @@ func mountGroups(state *State, readGroups func() *revision[Group], o GroupOption
 		}
 	}
 
-	return renderList(state, opts, buildSource, true)
+	return renderList(state, opts, buildSource, true, o.OnMove != nil)
 }
 
 // Reuse validation storage across snapshots. No policy result is retained.
@@ -282,8 +317,8 @@ func ApplyGroupMove(groups []Group, m GroupMove) []Group {
 // MoveToGroup returns a copied group/item slice with the item matching id moved
 // into targetGroupID at index toIndex. Passing a negative toIndex or an index
 // past the target group's end appends the item to the target group. Missing
-// IDs, disabled items, or RejectIncoming destinations return unchanged copied
-// slices.
+// IDs, disabled items, or cross-group moves into a RejectIncoming destination
+// return unchanged copied slices; intra-group reorders remain allowed.
 func MoveToGroup(groups []Group, id, targetGroupID string, toIndex int) []Group {
 	out := cloneGroups(groups)
 	count := 0

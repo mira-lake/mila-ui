@@ -81,7 +81,7 @@ func (ctrl *listController) tryDeliverPendingCommit(p *reordercore.MoveCommit) {
 	// Flush any pending reactive mutations (items, groups, disabled, hidden,
 	// CanMove policy state) before validating availability and snapshot.
 	ui.Flush()
-	ctrl.refreshSnapshot(false)
+	ctrl.refreshSnapshot()
 	if !ctrl.alive || st.drag.Commit != p {
 		return
 	}
@@ -93,7 +93,8 @@ func (ctrl *listController) tryDeliverPendingCommit(p *reordercore.MoveCommit) {
 	if !available || !valid || snap.onReorder == nil {
 		st.drag.Commit = nil
 		ctrl.clearDragVisualAndPoses(false)
-		st.bump()
+		ctrl.syncVisualState()
+		ctrl.notifyDragState()
 		return
 	}
 
@@ -105,25 +106,27 @@ func (ctrl *listController) tryDeliverPendingCommit(p *reordercore.MoveCommit) {
 			return ctrl.opts.CanMove(fromCoreMove(m))
 		}
 	}
-	delivered := st.drag.TryDeliverCommit(p, available, valid, canMove, func(m reordercore.Move) {
+	needsRefresh := st.drag.TryDeliverCommit(p, available, valid, canMove, func(m reordercore.Move) {
 		snap.onReorder(fromCoreMove(m))
 	})
-	if !delivered {
+	if !needsRefresh {
 		st.drag.Commit = nil
 		ctrl.clearDragVisualAndPoses(false)
-		st.bump()
+		ctrl.syncVisualState()
+		ctrl.notifyDragState()
 		return
 	}
 	// If the host policy canceled inside CanMove / DeliverGroupMove, clear cleanly.
 	if st.drag.Commit == nil {
 		ctrl.clearDragVisualAndPoses(false)
-		st.bump()
+		ctrl.syncVisualState()
+		ctrl.notifyDragState()
 		return
 	}
 	// Flush host state changes written inside OnReorder / OnMove so ReconcileCommit
 	// immediately observes adoption vs host decline on the launch frame.
 	ui.Flush()
-	ctrl.refreshSnapshot(true)
+	ctrl.refreshSnapshot()
 }
 
 func (ctrl *listController) reconcileAfterDelivery() {
@@ -168,7 +171,7 @@ func (ctrl *listController) reconcileAfterDelivery() {
 		if res.Outcome == reordercore.ReconcileAccepted {
 			position, total := res.MovedTo+1, len(snap.items)
 			if snap.config.position != nil {
-				position, total = snap.config.position(res.MovedTo)
+				position, total = snap.config.position(res.MovedTo, false, -1, -1)
 			}
 			title := snap.items[res.MovedTo].Title
 			if title == "" {
@@ -185,7 +188,7 @@ func (ctrl *listController) reconcileAfterDelivery() {
 	}
 	ctrl.syncVisualState()
 	ctrl.consumePendingFocusAndReveal()
-	st.bump()
+	ctrl.notifyDragState()
 }
 
 func (ctrl *listController) scheduleDropGlowTimer() {

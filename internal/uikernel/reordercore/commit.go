@@ -23,6 +23,7 @@ const (
 type MoveCommit struct {
 	Move     Move
 	Phase    MovePhase
+	RowCount int
 	Snapshot []string
 	Keyboard bool
 	Slots    []RowSlot
@@ -86,6 +87,7 @@ func BeginKeyboardMove(
 	}
 	commit := &MoveCommit{
 		Move:     Move{ID: itemID(keyFrom), From: keyFrom, To: to},
+		RowCount: n,
 		Snapshot: kernelbase.StringsClone(gestureIDs),
 		Keyboard: true,
 		Slots:    slots,
@@ -170,7 +172,11 @@ func ReconcileCommit(
 	}
 	id := p.Move.ID
 	movedTo := ItemIndexByID(items, id)
-	if movedTo < 0 || len(p.Slots) != items.Len() {
+	expectedCount := p.RowCount
+	if expectedCount <= 0 {
+		expectedCount = len(p.Slots)
+	}
+	if movedTo < 0 || expectedCount != items.Len() {
 		return ReconcileResult{Outcome: ReconcileDone, MovedTo: -1}
 	}
 
@@ -181,7 +187,7 @@ func ReconcileCommit(
 	}
 	if movedTo == p.Move.From {
 		res.Outcome = ReconcileDeclined
-		if !p.Keyboard && !reduced {
+		if !p.Keyboard && !reduced && len(p.Slots) == items.Len() {
 			clear(d.Settles)
 			d.SettleDeclined = true
 			if offset := p.VisualY - p.Slots[movedTo].Y; kernelbase.IsFinite32(offset) && kernelbase.Abs32(offset) > .5 {
@@ -197,8 +203,10 @@ func ReconcileCommit(
 	if !reduced {
 		d.DropGlowID = id
 		d.DropGlowUntil = now.Add(dropGlowHold)
-		d.SkipNeighborPose = true
-		SettleCommitRows(p, d, items, topPad, gap, compact, isHeader)
+		if len(p.Slots) == items.Len() || len(p.VisualYs) > 0 {
+			d.SkipNeighborPose = true
+			SettleCommitRows(p, d, items, topPad, gap, compact, isHeader)
+		}
 	}
 	return res
 }
@@ -244,6 +252,9 @@ func DeliverGroupMove(
 		return false
 	}
 	p := d.Commit
+	if p == nil || p.Move != m {
+		return false
+	}
 	intent, ok := GroupIntentLive(layout, live, m.From, m.To, canMove)
 	if d.Commit != p {
 		return false // Host policy canceled the move.
