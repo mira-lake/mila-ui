@@ -21,7 +21,7 @@ func (t *Tree) AllCheckState() CheckState {
 	if t == nil {
 		return CheckOff
 	}
-	return AggregateCheck(len(t.leafIDs)+len(t.pendingIDs), t.eligibleTotal)
+	return AggregateCheck(t.checkedLeafCount+t.pendingBranchCount, t.eligibleTotal)
 }
 
 // CheckedLeafIDs returns a copy of checked, enabled leaf IDs in snapshot order,
@@ -30,6 +30,7 @@ func (t *Tree) CheckedLeafIDs() []string {
 	if t == nil {
 		return nil
 	}
+	t.ensureCheckIDs()
 	return kernelbase.StringsClone(t.leafIDs)
 }
 
@@ -38,7 +39,7 @@ func (t *Tree) CheckedLeafCount() int {
 	if t == nil {
 		return 0
 	}
-	return len(t.leafIDs)
+	return t.checkedLeafCount
 }
 
 // PendingBranchCount counts checked, enabled branches whose children are still unknown.
@@ -46,7 +47,7 @@ func (t *Tree) PendingBranchCount() int {
 	if t == nil {
 		return 0
 	}
-	return len(t.pendingIDs)
+	return t.pendingBranchCount
 }
 
 // PendingBranchIDs returns a copy of checked, enabled branches whose children
@@ -55,6 +56,7 @@ func (t *Tree) PendingBranchIDs() []string {
 	if t == nil {
 		return nil
 	}
+	t.ensureCheckIDs()
 	return kernelbase.StringsClone(t.pendingIDs)
 }
 
@@ -84,10 +86,14 @@ func (t *Tree) SetChecked(id string, on bool) bool {
 	if t == nil || t.closed {
 		return false
 	}
-	if !t.setSubtree(id, checkValue(on)) {
+	dL, dP, changed := t.setSubtree(id, checkValue(on))
+	if !changed {
 		return false
 	}
-	t.recheck()
+	t.applyCheckDeltaToAncestors(t.nodes[id].Parent, dL, dP)
+	t.checkedLeafCount += dL
+	t.pendingBranchCount += dP
+	t.checkIDsDirty = true
 	return true
 }
 
@@ -102,9 +108,11 @@ func (t *Tree) SetAllChecked(on bool) bool {
 		return false
 	}
 	for _, id := range t.roots {
-		t.setSubtree(id, value)
+		dL, dP, _ := t.setSubtree(id, value)
+		t.checkedLeafCount += dL
+		t.pendingBranchCount += dP
 	}
-	t.recheck()
+	t.checkIDsDirty = true
 	return true
 }
 
@@ -115,42 +123,130 @@ func checkValue(on bool) CheckState {
 	return CheckOff
 }
 
-func (t *Tree) setSubtree(id string, value CheckState) bool {
+func (t *Tree) setSubtree(id string, value CheckState) (dL, dP int, changed bool) {
 	n := t.nodes[id]
 	if n == nil || n.Eligible == 0 || n.Check == value {
-		return false
+		return 0, 0, false
 	}
+	oldL, oldP := n.checkedLeaves, n.checkedPending
 	n.Check = value
 	for _, kid := range n.Children {
 		t.setSubtree(kid, value)
 	}
-	return true
+	if value == CheckOn {
+		n.checkedLeaves, n.checkedPending = n.eligibleLeaves, n.eligiblePending
+	} else {
+		n.checkedLeaves, n.checkedPending = 0, 0
+	}
+	return n.checkedLeaves - oldL, n.checkedPending - oldP, true
+}
+
+func (t *Tree) applyCheckDeltaToAncestors(parentID string, dL, dP int) {
+	for p := parentID; p != ""; {
+		pn := t.nodes[p]
+		if pn == nil {
+			break
+		}
+		if !pn.Disabled {
+			pn.checkedLeaves += dL
+			pn.checkedPending += dP
+			pn.Check = AggregateCheck(pn.checkedLeaves+pn.checkedPending, pn.Eligible)
+		}
+		p = pn.Parent
+	}
 }
 
 // Eligibility depends only on the adopted hierarchy and its disabled rows.
 func (t *Tree) resetChecks() {
 	t.eligibleTotal = 0
+	t.checkedLeafCount = 0
+	t.pendingBranchCount = 0
 	for _, id := range t.roots {
-		t.eligibleTotal += t.countEligible(id)
+		t.recomputeSubtreeChecks(id)
+		n := t.nodes[id]
+		t.eligibleTotal += n.Eligible
+		t.checkedLeafCount += n.checkedLeaves
+		t.pendingBranchCount += n.checkedPending
 	}
-	t.recheck()
-	t.trimCheckIDs()
+	t.clearCachedCheckIDs()
 }
 
-func (t *Tree) countEligible(id string) int {
-	n := t.nodes[id]
-	switch {
-	case n.Disabled:
-		n.Eligible = 0
-	case len(n.Children) == 0:
-		n.Eligible = 1
-	default:
-		n.Eligible = 0
-		for _, kid := range n.Children {
-			n.Eligible += t.countEligible(kid)
+func (t *Tree) updateBranchChecks(n *Node) {
+	oldEL, oldEP := n.eligibleLeaves, n.eligiblePending
+	oldCL, oldCP := n.checkedLeaves, n.checkedPending
+	t.recomputeSubtreeChecks(n.ID)
+	dEL := n.eligibleLeaves - oldEL
+	dEP := n.eligiblePending - oldEP
+	dCL := n.checkedLeaves - oldCL
+	dCP := n.checkedPending - oldCP
+	if dEL != 0 || dEP != 0 || dCL != 0 || dCP != 0 {
+		for p := n.Parent; p != ""; {
+			pn := t.nodes[p]
+			if pn == nil {
+				break
+			}
+			if !pn.Disabled {
+				pn.eligibleLeaves += dEL
+				pn.eligiblePending += dEP
+				pn.Eligible = pn.eligibleLeaves + pn.eligiblePending
+				pn.checkedLeaves += dCL
+				pn.checkedPending += dCP
+				pn.Check = AggregateCheck(pn.checkedLeaves+pn.checkedPending, pn.Eligible)
+			}
+			p = pn.Parent
 		}
+		t.eligibleTotal += dEL + dEP
+		t.checkedLeafCount += dCL
+		t.pendingBranchCount += dCP
 	}
-	return n.Eligible
+	t.clearCachedCheckIDs()
+}
+
+func (t *Tree) recomputeSubtreeChecks(id string) {
+	n := t.nodes[id]
+	if len(n.Children) == 0 {
+		if n.Disabled {
+			n.Eligible, n.eligibleLeaves, n.eligiblePending = 0, 0, 0
+			n.checkedLeaves, n.checkedPending = 0, 0
+			return
+		}
+		n.Eligible = 1
+		if n.UnknownChildren {
+			n.eligibleLeaves, n.eligiblePending = 0, 1
+			if n.Check == CheckOn {
+				n.checkedLeaves, n.checkedPending = 0, 1
+			} else {
+				n.checkedLeaves, n.checkedPending = 0, 0
+			}
+		} else {
+			n.eligibleLeaves, n.eligiblePending = 1, 0
+			if n.Check == CheckOn {
+				n.checkedLeaves, n.checkedPending = 1, 0
+			} else {
+				n.checkedLeaves, n.checkedPending = 0, 0
+			}
+		}
+		return
+	}
+	var eL, eP, cL, cP int
+	for _, kid := range n.Children {
+		t.recomputeSubtreeChecks(kid)
+		kn := t.nodes[kid]
+		eL += kn.eligibleLeaves
+		eP += kn.eligiblePending
+		cL += kn.checkedLeaves
+		cP += kn.checkedPending
+	}
+	if n.Disabled {
+		n.Eligible, n.eligibleLeaves, n.eligiblePending = 0, 0, 0
+		n.checkedLeaves, n.checkedPending = 0, 0
+		n.Check = CheckOff
+		return
+	}
+	n.eligibleLeaves, n.eligiblePending = eL, eP
+	n.Eligible = eL + eP
+	n.checkedLeaves, n.checkedPending = cL, cP
+	n.Check = AggregateCheck(cL+cP, n.Eligible)
 }
 
 // AggregateCheck maps a checked count and eligible total to CheckOff, CheckOn, or CheckMixed.
@@ -165,44 +261,70 @@ func AggregateCheck(checked, eligible int) CheckState {
 	}
 }
 
-func (t *Tree) recheck() {
+func (t *Tree) clearCachedCheckIDs() {
+	if len(t.leafIDs) > 0 {
+		clear(t.leafIDs)
+		t.leafIDs = t.leafIDs[:0]
+	}
+	if len(t.pendingIDs) > 0 {
+		clear(t.pendingIDs)
+		t.pendingIDs = t.pendingIDs[:0]
+	}
+	t.checkIDsDirty = true
+	t.trimCheckIDs()
+}
+
+func (t *Tree) ensureCheckIDs() {
+	if !t.checkIDsDirty {
+		return
+	}
 	clear(t.leafIDs)
 	t.leafIDs = t.leafIDs[:0]
 	clear(t.pendingIDs)
 	t.pendingIDs = t.pendingIDs[:0]
-	for _, id := range t.roots {
-		t.collectChecks(id)
+	if t.checkedLeafCount > 0 || t.pendingBranchCount > 0 {
+		for _, id := range t.roots {
+			t.collectCheckedIDs(id)
+		}
 	}
+	t.checkIDsDirty = false
 }
 
-func (t *Tree) collectChecks(id string) int {
+func (t *Tree) collectCheckedIDs(id string) {
 	n := t.nodes[id]
-	if len(n.Children) != 0 {
-		checked := 0
-		for _, kid := range n.Children {
-			checked += t.collectChecks(kid)
-		}
-		n.Check = AggregateCheck(checked, n.Eligible)
-		return checked
+	if n == nil || (n.checkedLeaves == 0 && n.checkedPending == 0) {
+		return
 	}
-	if n.Disabled || n.Check != CheckOn {
-		return 0
+	if len(n.Children) != 0 {
+		for _, kid := range n.Children {
+			t.collectCheckedIDs(kid)
+		}
+		return
 	}
 	if n.UnknownChildren {
 		t.pendingIDs = append(t.pendingIDs, id)
 	} else {
 		t.leafIDs = append(t.leafIDs, id)
 	}
-	return 1
 }
 
 // Reuse selection storage between toggles, bounding spare capacity on snapshot
 // replacement or close.
 func (t *Tree) trimCheckIDs() {
-	if cap(t.leafIDs) > 2*len(t.leafIDs) {
-		t.leafIDs = kernelbase.StringsClone(t.leafIDs)
+	leafTarget := max(len(t.leafIDs), t.checkedLeafCount)
+	if cap(t.leafIDs) > 2*leafTarget {
+		if len(t.leafIDs) == 0 {
+			t.leafIDs = nil
+		} else {
+			t.leafIDs = kernelbase.StringsClone(t.leafIDs)
+		}
 	}
-	if cap(t.pendingIDs) > 2*len(t.pendingIDs) {
-		t.pendingIDs = kernelbase.StringsClone(t.pendingIDs)
+	pendingTarget := max(len(t.pendingIDs), t.pendingBranchCount)
+	if cap(t.pendingIDs) > 2*pendingTarget {
+		if len(t.pendingIDs) == 0 {
+			t.pendingIDs = nil
+		} else {
+			t.pendingIDs = kernelbase.StringsClone(t.pendingIDs)
+		}
 	}
 }

@@ -1,25 +1,11 @@
 package keybindingscore
 
-import (
-	"strings"
-
-	"github.com/mira-lake/mila-ui/internal/uikernel/shortcutcore"
-)
+import "github.com/mira-lake/mila-ui/internal/uikernel/shortcutcore"
 
 // ConflictIdentity uniquely identifies one conflicting binding in a given scope.
 type ConflictIdentity struct {
 	ID    string
 	Scope string
-}
-
-// NormalizeWhenJSON normalizes a scope expression for JSON export, returning an
-// empty string for global scopes so the "when" property is omitted.
-func NormalizeWhenJSON(scope string) string {
-	s := strings.TrimSpace(scope)
-	if shortcutcore.IsGlobalScope(s) {
-		return ""
-	}
-	return s
 }
 
 // FindConflictIndices returns indices of overlapping bindings from an indexed

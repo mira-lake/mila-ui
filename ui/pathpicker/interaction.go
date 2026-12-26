@@ -2,7 +2,6 @@ package pathpicker
 
 import (
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -186,6 +185,7 @@ func bind(g *gate, state *State, value *ui.Signal[string], open *ui.Signal[bool]
 	}
 	ui.OnCleanup(func() {
 		h.alive = false
+		h.help.Set(false)
 		h.activePress = nil
 		h.pressOwner = 0
 		if h.editor != nil && h.editor.Valid() {
@@ -199,7 +199,6 @@ func bind(g *gate, state *State, value *ui.Signal[string], open *ui.Signal[bool]
 	})
 	readers.WatchFunc(func() *view {
 		state.version().Get()
-		i18n.ResolveLocaleIn(c)
 		c.Direction()
 
 		_ = g.tokens.Get()
@@ -339,6 +338,18 @@ func (h *binding) click(btn ui.Element, run func()) {
 	mount.BindGuardedClick(btn, func() bool {
 		return visible.Peek() && h.editable()
 	}, func() {
+		run()
+		h.commit()
+	})
+}
+
+func (h *binding) clickTarget(btn ui.Element, capture func() func() bool, run func()) {
+	visible := btn.InView(ui.InViewOptions{})
+	blocked := mount.GuardTargetRelease(btn, capture)
+	btn.OnClick(func() {
+		if blocked() || !visible.Peek() || !h.editable() {
+			return
+		}
 		run()
 		h.commit()
 	})

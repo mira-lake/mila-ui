@@ -249,9 +249,6 @@ func TestSessionMenuHoldFullRowFillAcrossThemes(t *testing.T) {
 				} else {
 					textInk = tok.Text.Primary
 					wantFill = theme.Composite(tok.Selection.SurfacePressed, unfilledColor)
-					if mode == theme.AppearanceBlack {
-						wantFill = theme.Composite(tok.Border.Hairline, unfilledColor)
-					}
 				}
 				diff := func(a, b uint8) int {
 					if a > b {

@@ -46,16 +46,14 @@ func (h *binding) mountField(frame ui.Element, controlH float32) {
 	frame.Children(func() {
 		type fieldStatus struct {
 			disabled, willCreate, notFound bool
-			locale                         string
 		}
 		status := ui.NewMemo(func() fieldStatus {
 			v := h.view.Get()
-			locale := i18n.ResolveLocaleIn(c)
 			if v.disabled || v.sess.buildText == "" {
-				return fieldStatus{disabled: v.disabled, locale: locale}
+				return fieldStatus{disabled: v.disabled}
 			}
 			t := v.sess.target
-			return fieldStatus{locale: locale, willCreate: t.WillCreate, notFound: !t.WillCreate && t.NotFound}
+			return fieldStatus{willCreate: t.WillCreate, notFound: !t.WillCreate && t.NotFound}
 		})
 		ui.DynamicOn(status.Get, func(v fieldStatus) {
 			leadIcon := icons.FolderOpen()
@@ -87,7 +85,7 @@ func (h *binding) mountField(frame ui.Element, controlH float32) {
 		ui.DynamicOn(status.Get, func(v fieldStatus) {
 			if v.willCreate {
 				plusIcon := icons.Plus()
-				tag.Tag(i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerCreateConfirm", nil), tag.Options{
+				tag.Tag(i18n.Live(c, "pathPickerCreateConfirm"), tag.Options{
 					Size:  tag.Micro,
 					Icon:  func() *ui.SVG { return plusIcon },
 					Color: func() s.Color { return tokens.Get().Status.Info.Mark },
@@ -96,10 +94,10 @@ func (h *binding) mountField(frame ui.Element, controlH float32) {
 					s.Background(func() s.Color { tok := tokens.Get(); return tok.RestingSurface(tok.Status.Info.Surface) }),
 					s.BorderWidth(theme.BorderWidthBase),
 					s.BorderColor(func() s.Color { return tokens.Get().Status.Info.Border }),
-				).Tooltip(i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerWillCreateHint", nil))
+				).Tooltip(i18n.Live(c, "pathPickerWillCreateHint"))
 			} else if v.notFound {
 				ui.Box().Style(s.Width(20), s.Height(20), s.MarginEnd(4), s.Shrink(0), s.Align(s.Center), s.Justify(s.Center)).
-					Tooltip(i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerNotFound", nil)).Children(func() {
+					Tooltip(i18n.Live(c, "pathPickerNotFound")).Children(func() {
 					ui.Icon(icons.TriangleAlert()).Style(
 						s.Width(13), s.Height(13),
 						s.TextColor(func() s.Color { return tokens.Get().Status.Warning.Mark }),

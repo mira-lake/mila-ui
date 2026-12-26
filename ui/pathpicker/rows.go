@@ -451,16 +451,16 @@ func renderLoadingSkeleton(h *binding, compact bool) {
 
 type statusCardSpec struct {
 	icon            *ui.SVG
-	tone            theme.Tone
-	title           string
-	detail          string
+	tone            func(*theme.Tokens) theme.Tone
+	title           prop.Text
+	detail          prop.Text
 	errorText       string
 	pathPreview     string
-	primaryLabel    string
+	primaryLabel    prop.Text
 	primaryAction   func()
 	primaryBusy     bool
 	primaryDisabled bool
-	secondLabel     string
+	secondLabel     prop.Text
 	secondAction    func()
 }
 
@@ -470,9 +470,10 @@ func renderStatusCard(h *binding, spec statusCardSpec, compact bool, available f
 	if compact {
 		padV = 14
 	}
-	mark := spec.tone.Mark
-	toneSurface := spec.tone.Surface
-	toneBorder := spec.tone.Border
+	toneOf := spec.tone
+	if toneOf == nil {
+		toneOf = func(tok *theme.Tokens) theme.Tone { return tok.Status.Neutral }
+	}
 
 	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(padV, 16), s.Gap(10), s.Align(s.Center), s.Justify(s.Center)).Role(ui.RoleStatus).Children(func() {
 		if spec.icon != nil {
@@ -485,30 +486,45 @@ func renderStatusCard(h *binding, spec statusCardSpec, compact bool, available f
 			well := ui.Box().Style(
 				s.Width(wellSize), s.Height(wellSize), s.Align(s.Center), s.Justify(s.Center),
 				paintutil.CardRadius(tokens),
-				paintutil.IconWell(tokens, mark),
+				s.Dynamic(func() s.Attr {
+					tok := tokens.Get()
+					if tok == nil {
+						return s.Attr{}
+					}
+					return tok.IconWellStyle(paintutil.TokenColor(tok, toneOf(tok).Mark))
+				}),
 			).AccessHidden(true)
 			well.Children(func() {
 				ui.Icon(spec.icon).Style(
 					s.Width(iconSize), s.Height(iconSize),
-					s.TextColor(func() s.Color { return tokens.Get().IconWellGlyph(mark) }),
+					s.TextColor(func() s.Color {
+						tok := tokens.Get()
+						return tok.IconWellGlyph(toneOf(tok).Mark)
+					}),
 				)
 			})
 		}
 
 		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(4), s.Align(s.Center)).Children(func() {
-			ui.Text(spec.title).Style(paintutil.LabelSize(tokens), s.FontWeight(600), paintutil.PrimaryText(tokens), s.TextAlign(s.Center))
-			if spec.detail != "" {
+			if spec.title != nil {
+				ui.Text(spec.title).Style(paintutil.LabelSize(tokens), s.FontWeight(600), paintutil.PrimaryText(tokens), s.TextAlign(s.Center))
+			}
+			if spec.detail != nil {
 				ui.Text(spec.detail).Style(paintutil.CaptionSize(tokens), paintutil.MutedText(tokens), s.LineHeight(theme.LineHeightCaption), s.TextAlign(s.Center))
 			}
 			if spec.pathPreview != "" {
 				tag.Tag(spec.pathPreview, tag.Options{
 					Size:      tag.Micro,
 					Monospace: true,
-					Color:     func() s.Color { return mark },
+					Color:     func() s.Color { return toneOf(tokens.Get()).Mark },
 				}).Style(
 					s.MaxWidth(s.Percent(96)), s.Padding(3, 8),
-					s.Background(func() s.Color { return tokens.Get().RestingSurface(toneSurface) }),
-					s.BorderWidth(theme.BorderWidthBase), s.BorderColor(toneBorder),
+					s.Background(func() s.Color {
+						tok := tokens.Get()
+						return tok.RestingSurface(toneOf(tok).Surface)
+					}),
+					s.BorderWidth(theme.BorderWidthBase),
+					s.BorderColor(func() s.Color { return toneOf(tokens.Get()).Border }),
 				)
 			}
 			if spec.errorText != "" {
@@ -518,7 +534,7 @@ func renderStatusCard(h *binding, spec statusCardSpec, compact bool, available f
 
 		if spec.primaryAction != nil || spec.secondAction != nil {
 			ui.Row().Style(s.Wrap(true), s.Gap(8), s.Justify(s.Center), s.Align(s.Center)).Children(func() {
-				action := func(label string, variant button.Variant, busy, disabled bool, run func()) {
+				action := func(label prop.Text, variant button.Variant, busy, disabled bool, run func()) {
 					if run == nil {
 						return
 					}

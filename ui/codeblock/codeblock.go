@@ -2,7 +2,6 @@ package codeblock
 
 import (
 	"math"
-	"slices"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -82,35 +81,16 @@ type Options struct {
 	Actions func()
 }
 
-type resolvedBlockAppearance struct {
-	app        *theme.Appearance
-	syntax     *editor.Theme
-	tok        theme.Tokens
-	tokPtr     *theme.Tokens
-	parentTok  *theme.Tokens
-	style      CodeStyle
-	colorMode  CodeColorMode
-	custom     *editor.Theme
-	hasCustom  bool
-	nativeSnap ui.Theme
-}
-
 // CodeBlock displays exact source through a retained, native read-only editor.
 // With a nil state, CodeBlock keeps local state until unmount.
 // Height is the body viewport; when zero it estimates short logical content up
 // to MaxHeight (320 by default). Wrapped extra rows scroll within that viewport.
 func CodeBlock[S ui.StringValue](state *State, source S, o Options) ui.Element {
-	var reactive bool
-	switch v := any(source).(type) {
-	case *ui.Signal[string]:
-		reactive = v != nil
-	case func() string:
-		reactive = v != nil
-	}
-	return mountCodeBlock(state, readers.StringGetter(source), reactive, o)
+	readSource, reactive, initSource := readers.MemoString(source)
+	return mountCodeBlock(state, readSource, reactive, initSource, o)
 }
 
-func mountCodeBlock(state *State, readSource func() string, sourceReactive bool, o Options) ui.Element {
+func mountCodeBlock(state *State, readSource func() string, sourceReactive bool, initSource string, o Options) ui.Element {
 	c := ui.Current()
 	st := state
 	if st == nil {
@@ -154,6 +134,7 @@ func mountCodeBlock(state *State, readSource func() string, sourceReactive bool,
 		isDisabledNow:     isDisabledNow,
 		readSource:        readSource,
 		sourceReactive:    sourceReactive,
+		initSource:        initSource,
 	})
 
 	return root
@@ -172,6 +153,7 @@ type blockBodyDeps struct {
 	isDisabledNow     func() bool
 	readSource        func() string
 	sourceReactive    bool
+	initSource        string
 }
 
 type blockEditorSyncSnap struct {
@@ -187,19 +169,51 @@ type blockEditorSyncSnap struct {
 }
 
 type blockHighlightSyncSnap struct {
-	app         *resolvedBlockAppearance
-	highlights  []CodeLineRange
-	lineNumbers bool
-	collapsed   bool
-	reduced     bool
-	disabled    bool
-	winHidden   bool
-	winActive   bool
-	inView      bool
-	focused     bool
+	app           *resolvedBlockAppearance
+	highlightsSeq uint64
+	lineNumbers   bool
+	collapsed     bool
+	reduced       bool
+	disabled      bool
+	winHidden     bool
+	winActive     bool
+	inView        bool
+	focused       bool
+	language      string
+	sourceRev     uint64
+	locateRev     uint64
+}
+
+type editorSyncFingerprint struct {
+	theme       *ui.Theme
+	syntax      *editor.Theme
+	monoFont    string
+	labelSize   float32
 	language    string
+	label       string
+	title       string
+	locale      string
+	wrap        bool
+	lineNumbers bool
+	focused     bool
 	sourceRev   uint64
-	locateRev   uint64
+}
+
+func editorSnapFingerprint(snap blockEditorSyncSnap) editorSyncFingerprint {
+	return editorSyncFingerprint{
+		theme:       snap.app.app.Theme,
+		syntax:      snap.app.syntax,
+		monoFont:    snap.app.tok.Typography.MonoFont,
+		labelSize:   snap.app.tok.Typography.Label,
+		language:    snap.language,
+		label:       snap.label,
+		title:       snap.title,
+		locale:      snap.locale,
+		wrap:        snap.wrap,
+		lineNumbers: snap.lineNumbers,
+		focused:     snap.focused,
+		sourceRev:   snap.sourceRev,
+	}
 }
 
 func mountBlockBody(d blockBodyDeps) {
@@ -208,22 +222,81 @@ func mountBlockBody(d blockBodyDeps) {
 	o := d.opts
 	alive := true
 
-	// Seed initial source and view configuration synchronously before creating
-	// sourceSig or mounting editor.View so first-frame layout, selection, and
-	// RenderFindBar are ready with zero owned signal writes.
-	initSource := ui.Untrack(d.readSource)
-	initFollowOpt := readers.PeekBool(o.FollowOutput)
-	initChanged := !st.ready || initSource != st.source
-	initFollow := initFollowOpt && initChanged && st.atEnd() && !st.hasSelection()
-	initPrefix := ""
-	if initFollowOpt && initChanged {
-		initPrefix = codeblockcore.RestoredPrefix(st.source, initSource)
+	followEnabled := func() bool {
+		return ui.Untrack(func() bool { return prop.ReadBool(o.FollowOutput) })
 	}
-	if initChanged {
-		st.setSource(initSource, len(initPrefix), false)
-	} else if !st.ready {
-		st.setSource("", 0, false)
+
+	var atEndSig *ui.Signal[bool]
+	applySource := func(nextSrc string, initial bool) bool {
+		followOpt := followEnabled()
+		if !initial && st.ready {
+			curScrollY := ui.Untrack(st.view.ScrollY)
+			if curScrollY < st.followScrollY-0.5 && !st.atEnd() {
+				st.followLocked = false
+				st.pendingFollowEnd = false
+			}
+		}
+		changed := !st.ready || nextSrc != st.source
+		follow := followOpt && changed && !st.hasSelection() && st.pendingScrollLine <= 0 && (st.followLocked || st.pendingFollowEnd || st.atEnd())
+		if changed {
+			st.setSource(nextSrc, followOpt, !initial)
+		}
+		if initial {
+			if follow {
+				st.followLocked = true
+				st.pendingFollowEnd = true
+			} else {
+				st.followLocked = followOpt && st.atEnd() && !st.hasSelection() && st.pendingScrollLine <= 0
+			}
+			st.followScrollY = ui.Untrack(st.view.ScrollY)
+			return follow
+		}
+		if changed {
+			st.view.Refresh()
+		}
+		if follow {
+			st.followLocked = true
+			if viewH := st.view.ViewportHeight(); viewH > 0 {
+				target := codeblockcore.EndScrollY(st.view.LineTop(st.lines), viewH)
+				if st.wrap {
+					// Keep pendingFollowEnd armed until wrapped rows finish layout.
+					st.pendingFollowEnd = true
+					if target > ui.Untrack(st.view.ScrollY) {
+						st.view.SetScrollY(target)
+					}
+				} else {
+					st.pendingFollowEnd = false
+					st.view.SetScrollY(target)
+				}
+				st.followScrollY = ui.Untrack(st.view.ScrollY)
+			} else {
+				st.pendingFollowEnd = true
+				st.view.ScrollTo(max(0, st.lines-1))
+				st.followScrollY = ui.Untrack(st.view.ScrollY)
+			}
+			if atEndSig != nil {
+				atEndSig.Set(true)
+			}
+			return true
+		}
+		st.pendingFollowEnd = false
+		ae := st.atEnd()
+		st.followLocked = followOpt && ae && !st.hasSelection() && st.pendingScrollLine <= 0
+		if st.followLocked {
+			st.followScrollY = ui.Untrack(st.view.ScrollY)
+		}
+		if atEndSig != nil {
+			atEndSig.Set(ae)
+		}
+		return false
 	}
+
+	// Seed initial source and option highlights synchronously before creating
+	// signals or mounting editor.View so Frame 1 layout and panels are ready
+	// without owned signal writes during mount.
+	initFollow := applySource(d.initSource, true)
+	d.initSource = ""
+	st.syncOptionHighlights(o.Highlights)
 
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
@@ -236,76 +309,19 @@ func mountBlockBody(d blockBodyDeps) {
 	sourceSig := st.sourceSignal()
 	locateSig := st.locateSignal()
 	wrappedBottomSig := ui.NewSignal[float64](0)
-	var cancelPulseTimer func()
-	var pulseLoop *ui.FrameLoop
-	stopPulse := func() {
-		if cancelPulseTimer != nil {
-			cancelPulseTimer()
-			cancelPulseTimer = nil
-		}
-		if pulseLoop != nil {
-			pulseLoop.Stop()
-		}
-	}
+	atEndSig = ui.NewSignal(initFollow || st.atEnd())
+
 	st.dockMounts++
 	ui.OnCleanup(func() {
 		alive = false
-		stopPulse()
 		st.dockMounts--
 	})
-	initAtEnd := initFollow || st.atEnd()
-	atEndSig := ui.NewSignal(initAtEnd)
 
-	appMemo := ui.NewMemoFunc(func() *resolvedBlockAppearance {
-		parentTok := d.parentTokens.Get()
-		_ = styleSig.Get()
-		_ = colorModeSig.Get()
-		style := st.styleOr(o.Style)
-		mode := st.colorModeOr(o.ColorMode)
-		custom := o.Theme
-		app, syntax := st.appearance.ResolveFor(parentTok, style, mode, custom)
-		localTok := app.Tokens()
-		effStyle := resolveStyleForScheme(style, localTok.SyntaxScheme)
-		if custom != nil || effStyle != CodeStyleMila {
-			localTok.Text.Muted = app.Theme.TextMuted
-		}
-		appCopy := app
-		var nativeSnap ui.Theme
-		if app.Theme != nil {
-			nativeSnap = *app.Theme
-		}
-		res := &resolvedBlockAppearance{
-			app:        &appCopy,
-			syntax:     syntax,
-			tok:        localTok,
-			parentTok:  parentTok,
-			style:      effStyle,
-			colorMode:  mode,
-			custom:     custom,
-			hasCustom:  custom != nil,
-			nativeSnap: nativeSnap,
-		}
-		res.tokPtr = &res.tok
-		return res
-	}, nil)
+	appMemo := newBlockAppearanceMemo(d.parentTokens, st, o, styleSig, colorModeSig)
 	localTokens := ui.NewMemoFunc(func() *theme.Tokens {
 		return appMemo.Get().tokPtr
 	}, nil)
-
-	// Style the outer root frame directly without a double inner wrapper shell.
-	if o.Embedded {
-		d.root.Style(
-			s.Background(func() s.Color { return appMemo.Get().app.Theme.Background }),
-			s.BorderWidth(theme.BorderWidthBase),
-			paintutil.BorderHairline(localTokens),
-			paintutil.PanelRadius(localTokens),
-		)
-	} else {
-		d.root.Style(
-			s.Background(func() s.Color { return appMemo.Get().app.Theme.Background }),
-			paintutil.CodeFrame(localTokens, false, o.Compact),
-		)
-	}
+	styleBlockRoot(d.root, o, appMemo, localTokens)
 
 	// Keep State's hostWidth synced with root's observed width for OverlayFindBar.
 	rootSize := d.root.Size()
@@ -315,24 +331,12 @@ func mountBlockBody(d blockBodyDeps) {
 		}
 	})
 
-	focusedMemo := ui.NewMemo(func() bool {
-		return d.root.FocusWithin()
-	})
-	hoveredMemo := ui.NewMemo(func() bool {
-		return d.hoverHub.Hovered().Get()
-	})
-	collapsedMemo := ui.NewMemo(func() bool {
-		return o.Collapsible && collapsedSig.Get()
-	})
-	quietToolbarMemo := ui.NewMemo(func() bool {
-		return o.Embedded && !hoveredMemo.Get() && !focusedMemo.Get()
-	})
-	showLatestMemo := ui.NewMemo(func() bool {
-		return prop.ReadBool(o.FollowOutput) && !atEndSig.Get()
-	})
+	focusedMemo := ui.NewMemo(func() bool { return d.root.FocusWithin() })
+	hoveredMemo := ui.NewMemo(func() bool { return d.hoverHub.Hovered().Get() })
+	collapsedMemo := ui.NewMemo(func() bool { return o.Collapsible && collapsedSig.Get() })
+	quietToolbarMemo := ui.NewMemo(func() bool { return o.Embedded && !hoveredMemo.Get() && !focusedMemo.Get() })
+	showLatestMemo := ui.NewMemo(func() bool { return prop.ReadBool(o.FollowOutput) && !atEndSig.Get() })
 
-	// Apply initial editor options before mounting editor.View so first layout
-	// uses the resolved font, syntax theme, wrap, line numbers, and language.
 	applyEditorOptions := func(snap blockEditorSyncSnap, refresh bool) {
 		tok := snap.app.tok
 		st.view.Font = editor.Font{Family: tok.Typography.MonoFont, Size: tok.Typography.Label}
@@ -357,18 +361,12 @@ func mountBlockBody(d blockBodyDeps) {
 		if refresh {
 			st.setResolvedTheme(snap.app.app.Theme)
 			st.view.Refresh()
-		} else if st.themeSig != nil && st.themeSig.Peek() != snap.app.app.Theme {
-			c.Post(func() {
-				if alive {
-					st.setResolvedTheme(st.appearance.local.Theme)
-				}
-			})
 		}
 	}
 
-	var initEditorSnap blockEditorSyncSnap
+	var initEditorKey editorSyncFingerprint
 	readers.Untrack(func() {
-		initEditorSnap = blockEditorSyncSnap{
+		initSnap := blockEditorSyncSnap{
 			app:         appMemo.Peek(),
 			language:    prop.ReadText(o.Language),
 			label:       prop.ReadText(o.Label),
@@ -377,10 +375,11 @@ func mountBlockBody(d blockBodyDeps) {
 			wrap:        wrapSig.Peek(),
 			lineNumbers: lineNumbersSig.Peek(),
 			focused:     false,
-			sourceRev:   st.revision,
+			sourceRev:   sourceSig.Peek(),
 		}
+		applyEditorOptions(initSnap, false)
+		initEditorKey = editorSnapFingerprint(initSnap)
 	})
-	applyEditorOptions(initEditorSnap, false)
 
 	var (
 		viewEl         ui.Element
@@ -388,45 +387,8 @@ func mountBlockBody(d blockBodyDeps) {
 		curFindBtn     ui.Element
 		allowFindClick func() bool
 		paintState     highlightPaintState
-		seenInView     bool
-		inViewSig      = ui.NewSignal(true)
+		inViewSig      = ui.NewSignal(false)
 	)
-	toggleFind := func() {
-		if !alive || collapsedMemo.Peek() || d.isDisabledNow() {
-			return
-		}
-		if f := st.activeFind; f != nil {
-			f.Close()
-			return
-		}
-		if g := st.activeGoToLine; g != nil {
-			g.Close()
-		}
-		st.view.Run(editor.Find)
-		st.view.Refresh()
-	}
-	bindPanelsToFind := func() {
-		if !alive || panels == nil {
-			return
-		}
-		if o.Controls && !o.HideHeader && curFindBtn.Valid() {
-			panels.Bind(&st.view, curFindBtn, ui.Element{}, ui.Element{})
-			// Re-install our guarded OnClick after panels.Bind so Find goes
-			// through the same primary-press capture and zero-frame ancestor
-			// disabled guard as the rest of the toolbar.
-			if allowFindClick != nil {
-				curFindBtn.OnClick(func() {
-					if allowFindClick() {
-						toggleFind()
-					}
-				})
-			}
-			return
-		}
-		panels.Bind(&st.view, ui.Element{}, ui.Element{}, ui.Element{})
-	}
-
-	var syncHighlights func(snap *blockHighlightSyncSnap, refresh bool)
 
 	d.root.Children(func() {
 		scoped := theme.WithAppearance(func() *theme.Appearance { return appMemo.Get().app }, func() {
@@ -454,257 +416,55 @@ func mountBlockBody(d blockBodyDeps) {
 				})
 			}
 
-			body := ui.Column().
-				Style(s.Width(s.Fill), s.MinWidth(0), s.Overflow(s.Clip)).
-				Hidden(collapsedMemo.Get)
-			body.Children(func() {
-				findSlot := ui.Box().Style(s.MinWidth(0), s.Shrink(0), s.ZIndex(1))
-				findSlot.OnKey(func(k ui.KeyEvent) bool {
-					if k.Key == ui.KeyG && k.Mods == ui.Ctrl && alive && !collapsedMemo.Peek() && !d.isDisabledNow() {
-						st.view.Run(editor.GoToLine)
-						st.view.Refresh()
-						return true
-					}
-					return false
-				})
-
-				viewEl, panels = codechrome.ViewWithPanels(&st.view)
-				viewEl.Key("cb-view").Direction(ui.LeftToRight)
-				inViewReader := viewEl.InView(ui.InViewOptions{})
-				ui.Watch(inViewReader.Get, func(iv, _ bool) {
-					if !alive {
-						return
-					}
-					if iv {
-						seenInView = true
-					}
-					if seenInView {
-						inViewSig.Set(iv)
-					}
-				})
-
-				barOpen := ui.NewMemo(func() bool {
-					f := panels.FindBar().Get()
-					return f != nil && st.activeFind == f
-				})
-				barHeightSig := ui.NewSignal[float32](0).OwnedWrite()
-				compactOrEmbedded := o.Compact || o.Embedded
-				overlayBar := ui.NewMemo(func() bool {
-					if !barOpen.Get() {
-						return false
-					}
-					h := barHeightSig.Get()
-					if h <= 0 {
-						return false
-					}
-					fontSize := localTokens.Get().Typography.Label
-					return !codeblockcore.DockedFindFits(o.Height, o.MaxHeight, fontSize, st.view.LineHeight, h, compactOrEmbedded)
-				})
-				dockedInFlow := ui.NewMemo(func() bool {
-					return barOpen.Get() && !overlayBar.Get()
-				})
-
-				findSlot.Style(s.Dynamic(func() s.Attr {
-					if overlayBar.Get() {
-						return s.Of(
-							s.Position(s.Absolute),
-							s.Top(0),
-							s.Left(0),
-							s.Right(0),
-							localTokens.Get().Shadow.Card.Attr(),
-						)
-					}
-					return s.Width(s.Fill)
-				}))
-
-				viewSize := viewEl.Size()
-				ui.Watch(func() float32 { return viewSize.Get().Height }, func(h, prev float32) {
-					if !alive || h <= 0 || prev <= 0 || h >= prev || !dockedInFlow.Peek() {
-						return
-					}
-					if n, _ := st.view.FindMatches(); n <= 0 {
-						return
-					}
-					sel := ui.Untrack(func() editor.Selection { return st.view.Selection() })
-					if sel.Anchor == sel.Head {
-						return
-					}
-					start, end := min(sel.Anchor, sel.Head), max(sel.Anchor, sel.Head)
-					r0, ok0 := st.view.Rect(start)
-					r1, ok1 := st.view.Rect(end)
-					if !ok0 || !ok1 {
-						return
-					}
-					top := min(r0.Y, r1.Y)
-					bottom := max(r0.Y+r0.H, r1.Y+r1.H)
-					if top < 0 {
-						st.view.SetScrollY(st.view.ScrollY() + float64(top))
-					} else if bottom > h {
-						st.view.SetScrollY(st.view.ScrollY() + float64(bottom-h))
-					}
-				})
-
-				findSlot.Children(func() {
-					ui.Show(barOpen, func() {
-						f := panels.FindBar().Peek()
-						if f == nil {
-							return
-						}
-						bar := codechrome.PanelRenderer{Generation: func() uint64 {
-							if !alive || collapsedMemo.Peek() || d.isDisabledNow() {
-								return 0
-							}
-							return 1
-						}}.DockedFindBar(f, !o.HideHeader && !o.Embedded)
-						barSize := bar.Size()
-						ui.Watch(func() float32 { return barSize.Get().Height }, func(h, _ float32) {
-							if alive && math.Abs(float64(h-barHeightSig.Peek())) > 0.5 {
-								barHeightSig.Set(h)
-							}
-						})
-						ui.OnCleanup(func() {
-							if barHeightSig.Peek() != 0 {
-								barHeightSig.Set(0)
-							}
-						})
-					})
-				})
-
-				type bodyLayout struct {
-					restH      float32
-					capH       float32
-					autoHeight bool
-				}
-				layoutMemo := ui.NewMemo(func() bodyLayout {
-					_ = sourceSig.Get()
-					wrap := wrapSig.Get()
-					fontSize := localTokens.Get().Typography.Label
-					wb := float64(0)
-					if codeblockcore.NeedsWrappedHeight(o.Height, compactOrEmbedded, wrap) {
-						wb = wrappedBottomSig.Get()
-					}
-					restH, limit, autoHeight := codeblockcore.ViewportHeight(
-						o.Height, o.MaxHeight, fontSize, st.view.LineHeight,
-						st.lines, compactOrEmbedded, wb,
-					)
-					capH := restH
-					if autoHeight {
-						capH = max(restH, limit)
-					}
-					return bodyLayout{restH: restH, capH: capH, autoHeight: autoHeight}
-				})
-				body.Style(s.Dynamic(func() s.Attr {
-					lay := layoutMemo.Get()
-					if !lay.autoHeight {
-						return s.Height(lay.restH)
-					}
-					if dockedInFlow.Get() {
-						return s.MaxHeight(lay.capH)
-					}
-					h := lay.restH
-					if compactOrEmbedded && panels.FindOpen().Get() {
-						h = codeblockcore.ExpandHeightForFind(h, lay.capH)
-					}
-					return s.Height(h)
-				}))
-				viewEl.Style(
-					s.Width(s.Fill),
-					s.MinWidth(0),
-					s.MinHeight(0),
-					s.Dynamic(func() s.Attr {
-						lay := layoutMemo.Get()
-						if lay.autoHeight && dockedInFlow.Get() {
-							return s.Of(s.Basis(lay.restH), s.Grow(1), s.Shrink(1))
-						}
-						return s.Of(s.Grow(1), s.Shrink(1))
-					}),
-				)
-
-				var wrapCache wrapMetricsCache
-				needsWB := func() bool {
-					return codeblockcore.NeedsWrappedHeight(o.Height, compactOrEmbedded, st.wrap)
-				}
-				attachGutterHighlightOverlay(c, viewEl, st, panels, &paintState, &wrapCache, needsWB, wrappedBottomSig, atEndSig, &alive)
+			viewEl, panels = mountBlockViewport(blockViewportDeps{
+				c:                c,
+				st:               st,
+				opts:             o,
+				wrapSig:          wrapSig,
+				sourceSig:        sourceSig,
+				wrappedBottomSig: wrappedBottomSig,
+				atEndSig:         atEndSig,
+				inViewSig:        inViewSig,
+				localTokens:      localTokens,
+				collapsedMemo:    collapsedMemo,
+				isDisabledNow:    d.isDisabledNow,
+				followEnabled:    followEnabled,
+				paintState:       &paintState,
+				alive:            &alive,
 			})
 		})
 		scoped.Key("cb-state").Style(s.Width(s.Fill), s.MinWidth(0))
 	})
 
-	// Bind initial header Find toggle to codechrome PanelParts.
-	bindPanelsToFind()
+	bindFindButton(st, o, panels, curFindBtn, allowFindClick, collapsedMemo, d.isDisabledNow, &alive)
 
-	// Apply initial scroll restore or follow-output after viewEl mounts.
-	if st.pendingScrollLine > 0 {
-		st.restoreReadingScroll = false
-	} else if st.restoreReadingScroll {
-		if initPrefix != "" {
-			line := st.view.Buffer.Snapshot().LineOf(st.viewOffset(len(initPrefix)))
-			st.readingScroll += st.view.LineTop(line)
-		}
-		st.view.SetScrollY(st.readingScroll)
-		st.restoreReadingScroll = false
-	}
 	if initFollow {
-		st.pendingFollowEnd = true
 		st.view.ScrollTo(max(0, st.lines-1))
+		st.followScrollY = ui.Untrack(st.view.ScrollY)
 	}
 
-	// Reactive source & FollowOutput watch. Installed only for dynamic source
-	// inputs so static string sources allocate zero effects and direct
-	// st.SetSource calls are never reverted.
+	// Install the reactive source watcher only for dynamic source inputs so
+	// static string sources skip source watching and direct st.SetSource calls
+	// are never overwritten.
 	if d.sourceReactive {
-		srcMemo := ui.NewMemo(d.readSource)
-		sourceWatchInit := false
-		ui.Watch(srcMemo.Get, func(nextSrc, _ string) {
+		readSource := d.readSource
+		sourceWatchSeen := false
+		ui.Watch(readSource, func(nextSrc, _ string) {
 			if !alive {
 				return
 			}
-			if !sourceWatchInit {
-				sourceWatchInit = true
-				return
-			}
-			followOpt := ui.Untrack(func() bool { return prop.ReadBool(o.FollowOutput) })
-			changed := !st.ready || nextSrc != st.source
-			follow := followOpt && changed && (st.pendingFollowEnd || st.atEnd()) && !st.hasSelection()
-			prefix := ""
-			if followOpt && changed {
-				prefix = codeblockcore.RestoredPrefix(st.source, nextSrc)
-			}
-			if changed {
-				st.setSource(nextSrc, len(prefix), true)
-				st.view.Refresh()
-			}
-			if st.pendingScrollLine > 0 {
-				st.restoreReadingScroll = false
-			} else if st.restoreReadingScroll {
-				if prefix != "" {
-					line := st.view.Buffer.Snapshot().LineOf(st.viewOffset(len(prefix)))
-					st.readingScroll += st.view.LineTop(line)
+			if !sourceWatchSeen {
+				sourceWatchSeen = true
+				if st.ready && st.source == nextSrc {
+					return
 				}
-				st.view.SetScrollY(st.readingScroll)
-				st.restoreReadingScroll = false
 			}
-			if follow {
-				if viewH := st.view.ViewportHeight(); viewH > 0 {
-					st.pendingFollowEnd = false
-					if target := codeblockcore.EndScrollY(st.view.LineTop(st.lines), viewH); target >= 0 {
-						st.view.SetScrollY(target)
-						st.readingScroll = st.view.ScrollY()
-					}
-				} else {
-					st.pendingFollowEnd = true
-					st.view.ScrollTo(max(0, st.lines-1))
-				}
-				atEndSig.Set(true)
-			} else {
-				st.pendingFollowEnd = false
-				atEndSig.Set(st.atEnd())
-			}
+			applySource(nextSrc, false)
 		})
 	}
 
 	// Reactive editor options watch (theme, font, wrap, line numbers, language, label, focus).
-	editorWatchInit := false
+	editorWatchSeen := false
 	readers.WatchFunc(func() blockEditorSyncSnap {
 		return blockEditorSyncSnap{
 			app:         appMemo.Get(),
@@ -721,30 +481,362 @@ func mountBlockBody(d blockBodyDeps) {
 		if !alive {
 			return
 		}
-		if !editorWatchInit {
-			editorWatchInit = true
-			return
+		if !editorWatchSeen {
+			editorWatchSeen = true
+			if editorSnapFingerprint(snap) == initEditorKey {
+				return
+			}
 		}
 		applyEditorOptions(snap, true)
 	}, nil)
 
-	// Reactive highlights and locate-pulse driver.
+	var stepPulse func() bool
+	pulseLoop := ui.OnFrame(func(_ ui.Frame) bool {
+		if stepPulse == nil {
+			return false
+		}
+		return stepPulse()
+	})
+	pulseLoop.Stop()
+
+	mountHighlightDriver(highlightDriverDeps{
+		c:             c,
+		st:            st,
+		opts:          o,
+		viewEl:        viewEl,
+		appMemo:       appMemo,
+		highlightsSig: highlightsSig,
+		lineNumbers:   lineNumbersSig,
+		collapsed:     collapsedMemo,
+		reduced:       d.reducedMotion,
+		disabled:      d.effectiveDisabled,
+		winHidden:     winHidden,
+		winActive:     winActive,
+		inView:        inViewSig,
+		focused:       focusedMemo,
+		sourceSig:     sourceSig,
+		locateSig:     locateSig,
+		isDisabledNow: d.isDisabledNow,
+		paintState:    &paintState,
+		alive:         &alive,
+		setStepPulse:  func(fn func() bool) { stepPulse = fn },
+		startPulse:    func() { pulseLoop.Start() },
+		stopPulseLoop: func() { pulseLoop.Stop() },
+	})
+
+	st.syncPublishedSignals(c, &alive)
+}
+
+func styleBlockRoot(root ui.Element, o Options, appMemo *ui.Memo[*resolvedBlockAppearance], localTokens ui.Reader[*theme.Tokens]) {
+	if o.Embedded {
+		root.Style(
+			s.Background(func() s.Color { return appMemo.Get().app.Theme.Background }),
+			s.BorderWidth(theme.BorderWidthBase),
+			paintutil.BorderHairline(localTokens),
+			paintutil.PanelRadius(localTokens),
+		)
+		return
+	}
+	root.Style(
+		s.Background(func() s.Color { return appMemo.Get().app.Theme.Background }),
+		paintutil.CodeFrame(localTokens, false, o.Compact),
+	)
+}
+
+func bindFindButton(
+	st *State,
+	o Options,
+	panels *codechrome.PanelParts,
+	findBtn ui.Element,
+	allowFindClick func() bool,
+	collapsedMemo *ui.Memo[bool],
+	isDisabledNow func() bool,
+	alive *bool,
+) {
+	if !*alive || panels == nil {
+		return
+	}
+	if !o.Controls || o.HideHeader || !findBtn.Valid() {
+		panels.Bind(&st.view, ui.Element{}, ui.Element{}, ui.Element{})
+		return
+	}
+	panels.Bind(&st.view, findBtn, ui.Element{}, ui.Element{})
+	if allowFindClick == nil {
+		return
+	}
+	// Re-install our guarded OnClick after panels.Bind so Find goes through the
+	// same primary-press capture and zero-frame ancestor disabled guard as the
+	// rest of the toolbar.
+	findBtn.OnClick(func() {
+		if !allowFindClick() || !*alive || collapsedMemo.Peek() || isDisabledNow() {
+			return
+		}
+		if f := st.activeFind; f != nil {
+			f.Close()
+			return
+		}
+		if g := st.activeGoToLine; g != nil {
+			g.Close()
+		}
+		st.view.Run(editor.Find)
+		st.view.Refresh()
+	})
+}
+
+type blockViewportDeps struct {
+	c                *ui.Context
+	st               *State
+	opts             Options
+	wrapSig          *ui.Signal[bool]
+	sourceSig        *ui.Signal[uint64]
+	wrappedBottomSig *ui.Signal[float64]
+	atEndSig         *ui.Signal[bool]
+	inViewSig        *ui.Signal[bool]
+	localTokens      ui.Reader[*theme.Tokens]
+	collapsedMemo    *ui.Memo[bool]
+	isDisabledNow    func() bool
+	followEnabled    func() bool
+	paintState       *highlightPaintState
+	alive            *bool
+}
+
+func mountBlockViewport(vd blockViewportDeps) (ui.Element, *codechrome.PanelParts) {
+	c := vd.c
+	st := vd.st
+	o := vd.opts
+	var (
+		viewEl ui.Element
+		panels *codechrome.PanelParts
+	)
+
+	body := ui.Column().
+		Style(s.Width(s.Fill), s.MinWidth(0), s.Overflow(s.Clip)).
+		Hidden(vd.collapsedMemo.Get)
+	body.Children(func() {
+		findSlot := ui.Box().Style(s.MinWidth(0), s.Shrink(0), s.ZIndex(1))
+		findSlot.OnKey(func(k ui.KeyEvent) bool {
+			if k.Key == ui.KeyG && k.Mods == ui.Ctrl && *vd.alive && !vd.collapsedMemo.Peek() && !vd.isDisabledNow() {
+				st.view.Run(editor.GoToLine)
+				st.view.Refresh()
+				return true
+			}
+			return false
+		})
+
+		viewEl, panels = codechrome.ViewWithPanels(&st.view)
+		viewEl.Key("cb-view").Direction(ui.LeftToRight)
+		inViewReader := viewEl.InView(ui.InViewOptions{})
+		ui.Watch(inViewReader.Get, func(iv, _ bool) {
+			if *vd.alive {
+				vd.inViewSig.Set(iv)
+			}
+		})
+
+		barOpen := ui.NewMemo(func() bool {
+			f := panels.FindBar().Get()
+			return f != nil && st.activeFind == f
+		})
+		barHeightSig := ui.NewSignal[float32](0).OwnedWrite()
+		compactOrEmbedded := o.Compact || o.Embedded
+		overlayBar := ui.NewMemo(func() bool {
+			if !barOpen.Get() {
+				return false
+			}
+			h := barHeightSig.Get()
+			if h <= 0 {
+				return false
+			}
+			fontSize := vd.localTokens.Get().Typography.Label
+			return !codeblockcore.DockedFindFits(o.Height, o.MaxHeight, fontSize, st.view.LineHeight, h, compactOrEmbedded)
+		})
+		dockedInFlow := ui.NewMemo(func() bool {
+			return barOpen.Get() && !overlayBar.Get()
+		})
+
+		findSlot.Style(s.Dynamic(func() s.Attr {
+			if overlayBar.Get() {
+				return s.Of(
+					s.Position(s.Absolute),
+					s.Top(0),
+					s.Left(0),
+					s.Right(0),
+					vd.localTokens.Get().Shadow.Card.Attr(),
+				)
+			}
+			return s.Width(s.Fill)
+		}))
+
+		viewSize := viewEl.Size()
+		ui.Watch(func() float32 { return viewSize.Get().Height }, func(h, prev float32) {
+			if !*vd.alive || h <= 0 || prev <= 0 || h >= prev || !dockedInFlow.Peek() {
+				return
+			}
+			if n, _ := st.view.FindMatches(); n <= 0 {
+				return
+			}
+			sel := ui.Untrack(func() editor.Selection { return st.view.Selection() })
+			if sel.Anchor == sel.Head {
+				return
+			}
+			start, end := min(sel.Anchor, sel.Head), max(sel.Anchor, sel.Head)
+			r0, ok0 := st.view.Rect(start)
+			r1, ok1 := st.view.Rect(end)
+			if !ok0 || !ok1 {
+				return
+			}
+			top := min(r0.Y, r1.Y)
+			bottom := max(r0.Y+r0.H, r1.Y+r1.H)
+			if top < 0 {
+				st.view.SetScrollY(ui.Untrack(st.view.ScrollY) + float64(top))
+			} else if bottom > h {
+				st.view.SetScrollY(ui.Untrack(st.view.ScrollY) + float64(bottom-h))
+			}
+		})
+
+		findSlot.Children(func() {
+			ui.Show(barOpen, func() {
+				f := panels.FindBar().Peek()
+				if f == nil {
+					return
+				}
+				bar := codechrome.PanelRenderer{Generation: func() uint64 {
+					if !*vd.alive || vd.collapsedMemo.Peek() || vd.isDisabledNow() {
+						return 0
+					}
+					return 1
+				}}.DockedFindBar(f, !o.HideHeader && !o.Embedded)
+				barSize := bar.Size()
+				ui.Watch(func() float32 { return barSize.Get().Height }, func(h, _ float32) {
+					if *vd.alive && math.Abs(float64(h-barHeightSig.Peek())) > 0.5 {
+						barHeightSig.Set(h)
+					}
+				})
+				ui.OnCleanup(func() {
+					if barHeightSig.Peek() != 0 {
+						barHeightSig.Set(0)
+					}
+				})
+			})
+		})
+
+		type bodyLayout struct {
+			restH      float32
+			capH       float32
+			autoHeight bool
+		}
+		layoutMemo := ui.NewMemo(func() bodyLayout {
+			_ = vd.sourceSig.Get()
+			wrap := vd.wrapSig.Get()
+			fontSize := vd.localTokens.Get().Typography.Label
+			wb := float64(0)
+			if codeblockcore.NeedsWrappedHeight(o.Height, compactOrEmbedded, wrap) {
+				wb = vd.wrappedBottomSig.Get()
+			}
+			restH, limit, autoHeight := codeblockcore.ViewportHeight(
+				o.Height, o.MaxHeight, fontSize, st.view.LineHeight,
+				st.lines, compactOrEmbedded, wb,
+			)
+			capH := restH
+			if autoHeight {
+				capH = max(restH, limit)
+			}
+			return bodyLayout{restH: restH, capH: capH, autoHeight: autoHeight}
+		})
+		body.Style(s.Dynamic(func() s.Attr {
+			lay := layoutMemo.Get()
+			if !lay.autoHeight {
+				return s.Height(lay.restH)
+			}
+			if dockedInFlow.Get() {
+				return s.MaxHeight(lay.capH)
+			}
+			h := lay.restH
+			if compactOrEmbedded && panels.FindOpen().Get() {
+				h = codeblockcore.ExpandHeightForFind(h, lay.capH)
+			}
+			return s.Height(h)
+		}))
+		viewEl.Style(
+			s.Width(s.Fill),
+			s.MinWidth(0),
+			s.MinHeight(0),
+			s.Dynamic(func() s.Attr {
+				lay := layoutMemo.Get()
+				if lay.autoHeight && dockedInFlow.Get() {
+					return s.Of(s.Basis(lay.restH), s.Grow(1), s.Shrink(1))
+				}
+				return s.Of(s.Grow(1), s.Shrink(1))
+			}),
+		)
+
+		var wrapCache wrapMetricsCache
+		needsWB := func() bool {
+			return codeblockcore.NeedsWrappedHeight(o.Height, compactOrEmbedded, st.wrap)
+		}
+		attachGutterHighlightOverlay(c, viewEl, st, panels, vd.paintState, &wrapCache, needsWB, vd.followEnabled, vd.wrappedBottomSig, vd.atEndSig, vd.alive)
+	})
+	return viewEl, panels
+}
+
+type highlightDriverDeps struct {
+	c             *ui.Context
+	st            *State
+	opts          Options
+	viewEl        ui.Element
+	appMemo       *ui.Memo[*resolvedBlockAppearance]
+	highlightsSig *ui.Signal[uint64]
+	lineNumbers   *ui.Signal[bool]
+	collapsed     *ui.Memo[bool]
+	reduced       ui.Reader[bool]
+	disabled      *ui.Memo[bool]
+	winHidden     ui.Reader[bool]
+	winActive     ui.Reader[bool]
+	inView        *ui.Signal[bool]
+	focused       *ui.Memo[bool]
+	sourceSig     *ui.Signal[uint64]
+	locateSig     *ui.Signal[uint64]
+	isDisabledNow func() bool
+	paintState    *highlightPaintState
+	alive         *bool
+	setStepPulse  func(func() bool)
+	startPulse    func()
+	stopPulseLoop func()
+}
+
+func mountHighlightDriver(hd highlightDriverDeps) {
+	c := hd.c
+	st := hd.st
+	o := hd.opts
+
+	var cancelPulseTimer func()
+	stopPulse := func() {
+		if cancelPulseTimer != nil {
+			cancelPulseTimer()
+			cancelPulseTimer = nil
+		}
+		if hd.stopPulseLoop != nil {
+			hd.stopPulseLoop()
+		}
+	}
+	ui.OnCleanup(stopPulse)
+
 	highlightSnapMemo := ui.NewMemoFunc(func() *blockHighlightSyncSnap {
-		_ = highlightsSig.Get()
+		_ = hd.highlightsSig.Get()
+		_, seq := st.activeHighlights()
 		return &blockHighlightSyncSnap{
-			app:         appMemo.Get(),
-			highlights:  slices.Clone(st.highlightsOr(o.Highlights)),
-			lineNumbers: lineNumbersSig.Get(),
-			collapsed:   collapsedMemo.Get(),
-			reduced:     d.reducedMotion.Get(),
-			disabled:    d.effectiveDisabled.Get(),
-			winHidden:   winHidden.Get(),
-			winActive:   winActive.Get(),
-			inView:      inViewSig.Get(),
-			focused:     focusedMemo.Get(),
-			language:    prop.ReadText(o.Language),
-			sourceRev:   sourceSig.Get(),
-			locateRev:   locateSig.Get(),
+			app:           hd.appMemo.Get(),
+			highlightsSeq: seq,
+			lineNumbers:   hd.lineNumbers.Get(),
+			collapsed:     hd.collapsed.Get(),
+			reduced:       hd.reduced.Get(),
+			disabled:      hd.disabled.Get(),
+			winHidden:     hd.winHidden.Get(),
+			winActive:     hd.winActive.Get(),
+			inView:        hd.inView.Get(),
+			focused:       hd.focused.Get(),
+			language:      prop.ReadText(o.Language),
+			sourceRev:     hd.sourceSig.Get(),
+			locateRev:     hd.locateSig.Get(),
 		}
 	}, func(a, b *blockHighlightSyncSnap) bool {
 		if a == b {
@@ -753,30 +845,20 @@ func mountBlockBody(d blockBodyDeps) {
 		if a == nil || b == nil {
 			return false
 		}
-		return a.app == b.app &&
-			slices.Equal(a.highlights, b.highlights) &&
-			a.lineNumbers == b.lineNumbers &&
-			a.collapsed == b.collapsed &&
-			a.reduced == b.reduced &&
-			a.disabled == b.disabled &&
-			a.winHidden == b.winHidden &&
-			a.winActive == b.winActive &&
-			a.inView == b.inView &&
-			a.focused == b.focused &&
-			a.language == b.language &&
-			a.sourceRev == b.sourceRev &&
-			a.locateRev == b.locateRev
+		return *a == *b
 	})
 
-	// Allocate one mount-scoped FrameLoop (initially stopped) so syncHighlights
-	// and c.After timers only start or stop the existing loop.
-	pulseLoop = ui.OnFrame(func(_ ui.Frame) bool {
-		if !alive {
+	var syncHighlights func(snap *blockHighlightSyncSnap, refresh bool)
+
+	// Bind the single mount-scoped FrameLoop callback so syncHighlights and
+	// c.After timers only start or stop the existing loop.
+	hd.setStepPulse(func() bool {
+		if !*hd.alive {
 			return false
 		}
 		curSnap := highlightSnapMemo.Peek()
-		if curSnap.collapsed || curSnap.winHidden || !curSnap.inView || !curSnap.winActive || curSnap.disabled || d.isDisabledNow() || !st.pulse.Active() {
-			if !d.isDisabledNow() {
+		if curSnap.collapsed || curSnap.winHidden || !curSnap.inView || !curSnap.winActive || curSnap.disabled || hd.isDisabledNow() || !st.pulse.Active() {
+			if !hd.isDisabledNow() {
 				syncHighlights(curSnap, true)
 			}
 			return false
@@ -787,15 +869,16 @@ func mountBlockBody(d blockBodyDeps) {
 			resolved := codeHighlightPalette(curSnap.app.app.Theme, eff, curSnap.app.parentTok.Surface.Canvas)
 			cs = &resolved
 		}
-		r := applyCodeHighlights(c.Now(), st, curSnap.highlights, curSnap.app.hasCustom, curSnap.app.colorMode, curSnap.app.tok, curSnap.app.style, cs, false, curSnap.reduced)
-		paintState.pulseBase = r.pulseBase
-		paintState.pulseLine = r.pulseLine
-		paintState.pulseStrength = r.pulseStrength
+		ranges, seq := st.activeHighlights()
+		r := applyCodeHighlights(c.Now(), st, ranges, seq, curSnap.app.hasCustom, curSnap.app.colorMode, curSnap.app.tok, curSnap.app.style, cs, false, false, curSnap.reduced)
+		hd.paintState.pulseBase = r.pulseBase
+		hd.paintState.pulseLine = r.pulseLine
+		hd.paintState.pulseStrength = r.pulseStrength
 		if r.changed {
 			st.view.Refresh()
 		}
-		if viewEl.Valid() {
-			viewEl.Repaint()
+		if hd.viewEl.Valid() {
+			hd.viewEl.Repaint()
 		}
 		if r.step.NeedsFrame {
 			return true
@@ -803,44 +886,35 @@ func mountBlockBody(d blockBodyDeps) {
 		if r.step.WakeAfter > 0 {
 			cancelPulseTimer = c.After(r.step.WakeAfter, func() {
 				cancelPulseTimer = nil
-				if alive {
+				if *hd.alive {
 					syncHighlights(highlightSnapMemo.Peek(), true)
 				}
 			})
 		}
 		return false
 	})
-	pulseLoop.Stop()
 
 	syncHighlights = func(snap *blockHighlightSyncSnap, refresh bool) {
 		stopPulse()
 		effectiveSyntax := resolveEffectiveSyntax(st, snap.app, snap.language, snap.focused)
 		contrastSyntax := effectiveSyntax
+		ranges, seq := st.activeHighlights()
 		maskTrailing := snap.lineNumbers && st.hasTrailingEmptyLine()
-		if snap.app.hasCustom && (len(snap.highlights) > 0 || st.pulse.Active() || st.pendingScrollLine > 0 || maskTrailing) {
+		if snap.app.hasCustom && (len(ranges) > 0 || st.pulse.Active() || st.pendingScrollLine > 0 || maskTrailing) {
 			resolved := codeHighlightPalette(snap.app.app.Theme, effectiveSyntax, snap.app.parentTok.Surface.Canvas)
 			contrastSyntax = &resolved
 		}
 
 		paused := !snap.inView || !snap.winActive || snap.disabled
 		hidden := snap.collapsed || snap.winHidden
-		var res highlightApplyResult
-		if paused && !hidden && st.pulse.Active() {
-			// Pause pulse without clearing it so no timers or frames remain while
-			// offscreen, unfocused window, or disabled.
-			res = applyCodeHighlights(c.Now(), st, snap.highlights, snap.app.hasCustom, snap.app.colorMode, snap.app.tok, snap.app.style, contrastSyntax, false, snap.reduced)
-			res.step.WakeAfter = 0
-			res.step.NeedsFrame = false
-		} else {
-			res = applyCodeHighlights(c.Now(), st, snap.highlights, snap.app.hasCustom, snap.app.colorMode, snap.app.tok, snap.app.style, contrastSyntax, hidden, snap.reduced)
-		}
+		res := applyCodeHighlights(c.Now(), st, ranges, seq, snap.app.hasCustom, snap.app.colorMode, snap.app.tok, snap.app.style, contrastSyntax, hidden, paused, snap.reduced)
 
 		numInk := contrastSyntax.LineNumber
 		if !snap.app.hasCustom && snap.app.style == CodeStyleMila {
 			numInk = snap.app.tok.Accent.Blue.Text
 		}
 		railColor := snap.app.tok.Accent.Blue.Mark
-		paintState = highlightPaintState{
+		*hd.paintState = highlightPaintState{
 			bg:            contrastSyntax.Background,
 			fallbackInk:   contrastSyntax.Text,
 			numInk:        numInk,
@@ -854,11 +928,11 @@ func mountBlockBody(d blockBodyDeps) {
 			if refresh && (!paused || res.staticChanged) {
 				st.view.Refresh()
 			}
-			if !hidden && (!paused || res.staticChanged) && viewEl.Valid() {
-				viewEl.Repaint()
+			if !hidden && (!paused || res.staticChanged) && hd.viewEl.Valid() {
+				hd.viewEl.Repaint()
 			}
-		} else if refresh && !hidden && !paused && viewEl.Valid() && (res.pulseLine >= 0 || maskTrailing) {
-			viewEl.Repaint()
+		} else if refresh && !hidden && !paused && hd.viewEl.Valid() && (res.pulseLine >= 0 || maskTrailing) {
+			hd.viewEl.Repaint()
 		}
 
 		if paused || hidden || !st.pulse.Active() {
@@ -867,69 +941,25 @@ func mountBlockBody(d blockBodyDeps) {
 		if res.step.WakeAfter > 0 {
 			cancelPulseTimer = c.After(res.step.WakeAfter, func() {
 				cancelPulseTimer = nil
-				if !alive {
+				if !*hd.alive {
 					return
 				}
 				syncHighlights(highlightSnapMemo.Peek(), true)
 			})
 		} else if res.step.NeedsFrame {
-			if pulseLoop != nil {
-				pulseLoop.Start()
+			if hd.startPulse != nil {
+				hd.startPulse()
 			}
 		}
 	}
 
 	highlightWatchInit := false
 	readers.WatchFunc(highlightSnapMemo.Get, func(snap, _ *blockHighlightSyncSnap) {
-		if !alive {
+		if !*hd.alive {
 			return
 		}
 		refresh := highlightWatchInit
 		highlightWatchInit = true
 		syncHighlights(snap, refresh)
 	}, nil)
-}
-
-func resolveEffectiveSyntax(st *State, app *resolvedBlockAppearance, language string, focused bool) *editor.Theme {
-	syntax := app.syntax
-	if app.hasCustom {
-		return syntax
-	}
-	var bufferLang string
-	if st.view.Buffer != nil {
-		if l := st.view.Buffer.Language(); l != nil {
-			bufferLang = l.Name
-		}
-	}
-	diffLang := codeblockcore.IsDiffLanguage(language, bufferLang)
-	if !diffLang && focused {
-		return syntax
-	}
-	hunkInk := app.tok.Accent.Blue.Text
-	if st.derivedSyntax == nil || st.derivedBase != syntax || st.derivedDiff != diffLang || st.derivedFocused != focused || st.derivedHunkInk != hunkInk {
-		cloned := *syntax
-		if diffLang {
-			// Keep diff @@ hunk headers in calm cool metadata ink so red stays
-			// reserved for deleted lines and failure semantics.
-			if isWideColor(hunkInk) || isWideColor(cloned.ActiveLine) || isWideColor(cloned.Background) || isWideColor(cloned.Text) {
-				cloned.Tokens[editor.TokenKeyword].Color = codeReadable(hunkInk, theme.Composite(cloned.ActiveLine, cloned.Background), cloned.Text)
-			} else {
-				cloned.Tokens[editor.TokenKeyword].Color = fromCoreRGBA(codeblockcore.DeriveDiffHunkInk(
-					toCoreRGBA(hunkInk), toCoreRGBA(cloned.ActiveLine), toCoreRGBA(cloned.Background), toCoreRGBA(cloned.Text),
-				))
-			}
-		}
-		if !focused {
-			// Suppress stray bracket-match outlines while the read-only block
-			// does not hold focus (non-zero color with zero alpha avoids
-			// editor.Theme's zero-value fallback).
-			cloned.MatchingBracket = transparentEditorInk()
-		}
-		st.derivedSyntax = &cloned
-		st.derivedBase = syntax
-		st.derivedDiff = diffLang
-		st.derivedFocused = focused
-		st.derivedHunkInk = hunkInk
-	}
-	return st.derivedSyntax
 }

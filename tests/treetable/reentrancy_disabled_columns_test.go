@@ -234,3 +234,58 @@ func TestTreeTableNonFiniteColumnWidthsSanitized(t *testing.T) {
 		}
 	}
 }
+
+func TestTreeTableDisabledRowControlsBlockedAcrossRetainModes(t *testing.T) {
+	for _, retain := range []bool{false, true} {
+		name := "default"
+		if retain {
+			name = "retain"
+		}
+		t.Run(name, func(t *testing.T) {
+			st, err := treetable.NewTreeTableState([]treetable.TreeTableRow{
+				{ID: "enabled", Label: "Enabled"},
+				{ID: "disabled", Label: "Disabled", Disabled: true},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(st.Close)
+
+			var clicks []string
+			cols := []ui.TableColumn{
+				{ID: "name", Title: "Name", Width: 240},
+				{ID: "action", Title: "Action", Width: 180},
+			}
+			h := testkit.New(t, func() {
+				treetable.TreeTable(st, cols, func(id string, col int) {
+					if col == 0 {
+						ui.Button("C0-" + id).OnClick(func() { clicks = append(clicks, "c0:"+id) })
+					} else {
+						ui.Button("C1-" + id).OnClick(func() { clicks = append(clicks, "c1:"+id) })
+					}
+				}, treetable.Options{RetainCells: retain}).Style(s.Size(s.Fill, s.Fill))
+			}, testkit.WithSize(460, 240), testkit.WithReduceMotion(true))
+
+			// Control: buttons on the enabled row work in both modes.
+			h.MustClick("C0-enabled")
+			h.MustClick("C1-enabled")
+			if len(clicks) != 2 {
+				t.Fatalf("enabled row buttons fired %v, want 2 clicks", clicks)
+			}
+			clicks = nil
+
+			// Disabled row buttons in both columns must be disabled and non-interactive.
+			for _, label := range []string{"C0-disabled", "C1-disabled"} {
+				btn := h.MustAccessByRole(ui.RoleButton, label)
+				if !btn.Disabled {
+					t.Fatalf("button %q on disabled row was not marked disabled (retain=%v)", label, retain)
+				}
+				h.ClickAt(btn.Bounds.Center())
+			}
+			h.Frame()
+			if len(clicks) != 0 {
+				t.Fatalf("disabled row buttons executed callbacks (retain=%v): %v", retain, clicks)
+			}
+		})
+	}
+}

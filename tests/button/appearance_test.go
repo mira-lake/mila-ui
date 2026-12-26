@@ -72,21 +72,26 @@ func TestOLEDButtonPointerEdgesStaySeparateFromFocus(t *testing.T) {
 				tok := tt.Tokens().Peek()
 				r := tt.MustFind("Continue")
 				x := r.X + r.W/2
-				checkFace := func(wantEdge s.Color) {
+				checkFace := func(wantFill, wantEdge s.Color) {
 					t.Helper()
 					img := tt.Image()
 					if edge := img.RGBAAt(int(x), int(r.Y)); edge != buttonPixel(wantEdge) {
 						t.Errorf("edge = %v, want %v", edge, wantEdge)
 					}
-					if fill := img.RGBAAt(int(x), int(r.Y+6)); fill != buttonPixel(tok.Surface.Canvas) {
-						t.Errorf("OLED face has a non-black fill: %v", fill)
+					if fill := img.RGBAAt(int(x), int(r.Y+6)); fill != buttonPixel(wantFill) {
+						t.Errorf("OLED face fill = %v, want %v", fill, wantFill)
 					}
 				}
-				rest, hover, press := tok.Border.Control, tok.Action.SecondaryBorderHover, tok.Action.SecondaryBorderPressed
+				restFill, hoverFill, pressFill := tok.Surface.Canvas, tok.Action.SecondaryHover, tok.Action.SecondaryPressed
+				restEdge, hoverEdge, pressEdge := tok.Border.Control, tok.Action.SecondaryBorderHover, tok.Action.SecondaryBorderPressed
 				if variant == button.Quiet {
-					rest, hover, press = tok.Surface.Canvas, tok.Action.GhostBorderHover, tok.Action.GhostBorderPressed
+					restFill, hoverFill, pressFill = tok.Surface.Canvas, tok.Action.GhostHover, tok.Action.GhostPressed
+					restEdge, hoverEdge, pressEdge = tok.Surface.Canvas, tok.Action.GhostHover, tok.Action.GhostPressed
+					if highContrast {
+						hoverEdge, pressEdge = tok.Action.GhostBorderHover, tok.Action.GhostBorderPressed
+					}
 				}
-				checkFace(rest)
+				checkFace(restFill, restEdge)
 				tt.Key(0, ui.KeyTab)
 				if !tt.Focused("Continue") {
 					t.Fatal("button did not take keyboard focus")
@@ -101,12 +106,12 @@ func TestOLEDButtonPointerEdgesStaySeparateFromFocus(t *testing.T) {
 				if matchingRingPixels != int(tok.Focus.Width) {
 					t.Fatalf("outer focus ring pixels = %d, want %g", matchingRingPixels, tok.Focus.Width)
 				}
-				checkFace(rest)
+				checkFace(restFill, restEdge)
 				pt := ui.Point{X: x, Y: r.Y + r.H/2}
 				tt.MoveTo(pt)
-				checkFace(hover)
+				checkFace(hoverFill, hoverEdge)
 				tt.Press(pt, 0)
-				checkFace(press)
+				checkFace(pressFill, pressEdge)
 				tt.Release(pt)
 			})
 		}
@@ -123,7 +128,7 @@ func TestOLEDFaceOwnsNativeButtonPointerPaint(t *testing.T) {
 					ui.Column().Style(
 						s.Width(s.Fill), s.Height(s.Fill),
 						s.Padding(20),
-						s.Dynamic(func() s.Attr { return s.Background(tokens.Get().Surface.Pressed) }),
+						s.Dynamic(func() s.Attr { return s.Background(tokens.Get().Selection.SurfacePressed) }),
 					).Children(func() {
 						var b ui.Element
 						if styled {
@@ -138,24 +143,26 @@ func TestOLEDFaceOwnsNativeButtonPointerPaint(t *testing.T) {
 				tok := tt.Tokens().Peek()
 				r := tt.MustFind("Action")
 				pt := ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}
-				check := func(state string, edge s.Color) {
+				check := func(state string, fill, edge s.Color) {
 					t.Helper()
 					img := tt.Image()
 					if got := img.RGBAAt(int(pt.X), int(r.Y)); got != buttonPixel(edge) {
 						t.Errorf("%s border = %v, want %v", state, got, edge)
 					}
-					if got := img.RGBAAt(int(pt.X), int(r.Y)+2); got != (color.RGBA{A: 255}) {
-						t.Errorf("%s face = %v, want opaque black", state, got)
+					if got := img.RGBAAt(int(pt.X), int(r.Y)+2); got != buttonPixel(fill) {
+						t.Errorf("%s face = %v, want %v", state, got, fill)
 					}
 				}
-				hover, pressed := tok.Action.SecondaryBorderHover, tok.Action.SecondaryBorderPressed
+				hoverFill, pressFill := tok.Action.SecondaryHover, tok.Action.SecondaryPressed
+				hoverEdge, pressEdge := tok.Action.SecondaryBorderHover, tok.Action.SecondaryBorderPressed
 				if variant == button.Quiet {
-					hover, pressed = tok.Action.GhostBorderHover, tok.Action.GhostBorderPressed
+					hoverFill, pressFill = tok.Action.GhostHover, tok.Action.GhostPressed
+					hoverEdge, pressEdge = tok.Action.GhostHover, tok.Action.GhostPressed
 				}
 				tt.MoveTo(pt)
-				check("hover", hover)
+				check("hover", hoverFill, hoverEdge)
 				tt.Press(pt, 0)
-				check("press", pressed)
+				check("press", pressFill, pressEdge)
 				tt.Release(pt)
 				if clicks != 1 {
 					t.Errorf("click count = %d, want 1", clicks)

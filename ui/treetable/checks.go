@@ -114,10 +114,16 @@ func (s *State) SetChecked(id string, on bool) {
 // of collapsed branches and branches with unknown children. It has no effect
 // after Close.
 func (s *State) SetAllChecked(on bool) {
+	s.setAllChecked(on)
+}
+
+func (s *State) setAllChecked(on bool) bool {
 	if s == nil {
-		return
+		return false
 	}
 	if s.tree.SetAllChecked(on) {
 		s.bumpChecks()
+		return true
 	}
+	return false
 }

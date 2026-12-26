@@ -49,7 +49,6 @@ type reelColumnMotion struct {
 	anim       *ui.Animated
 	settledSig *ui.Signal[bool]
 	lastTarget float32
-	hasTarget  bool
 }
 
 func newReelColumnMotion(initial float32, onSettle func(*reelColumnMotion)) *reelColumnMotion {
@@ -59,7 +58,6 @@ func newReelColumnMotion(initial float32, onSettle func(*reelColumnMotion)) *ree
 		anim:       anim,
 		settledSig: settledSig,
 		lastTarget: initial,
-		hasTarget:  true,
 	}
 	initialized := false
 	ui.Watch(anim.Settled, func(settled, _ bool) {
@@ -74,7 +72,6 @@ func newReelColumnMotion(initial float32, onSettle func(*reelColumnMotion)) *ree
 
 func (m *reelColumnMotion) jumpAtRest(v float32) {
 	m.lastTarget = v
-	m.hasTarget = true
 	m.anim.Jump(v)
 	m.anim.Stop()
 }
@@ -88,22 +85,24 @@ func (m *reelColumnMotion) sync(col *calendarcore.ReelColumnState, domain calend
 	case col.Dragging && col.DragMoved && !col.ForceJump && !unavailable:
 		vis := col.DragRaw
 		if reduced {
-			vis = float32(calendarcore.NearestReelSlot(vis, domain.IndexFor(draft, spec.Kind), spec))
+			vis = float32(calendarcore.NearestReelSlot(vis, domain.IndexFor(draft, spec.Kind)-col.SlotBase, spec))
 		} else if !spec.Cyclic {
 			_, hi := calendarcore.ColumnBoundsRange(spec, draft)
-			vis = ui.Rubberband(vis, 0, float32(hi), 2.1)
+			vis = ui.Rubberband(vis, -float32(col.SlotBase), float32(hi-col.SlotBase), 2.1)
 		}
 		col.Shown = vis
-		m.jumpAtRest(vis)
+		if m.lastTarget != vis || !m.settledSig.Peek() || m.anim.Peek() != vis {
+			m.jumpAtRest(vis)
+		}
 	case still || col.ForceJump:
 		col.ForceJump = false
 		col.UseFlingVel = false
 		col.Shown = col.Target
-		if !m.hasTarget || m.lastTarget != col.Target || !m.settledSig.Peek() || m.anim.Peek() != col.Target {
+		if m.lastTarget != col.Target || !m.settledSig.Peek() || m.anim.Peek() != col.Target {
 			m.jumpAtRest(col.Target)
 		}
 	default:
-		if !m.hasTarget || m.lastTarget != col.Target || col.UseFlingVel {
+		if m.lastTarget != col.Target || col.UseFlingVel {
 			anim := reelSnapSpring
 			useFling := col.UseFlingVel
 			if useFling {
@@ -111,7 +110,6 @@ func (m *reelColumnMotion) sync(col *calendarcore.ReelColumnState, domain calend
 				col.UseFlingVel = false
 			}
 			m.lastTarget = col.Target
-			m.hasTarget = true
 			if m.anim.Peek() != col.Target || useFling {
 				m.settledSig.Set(false)
 			}

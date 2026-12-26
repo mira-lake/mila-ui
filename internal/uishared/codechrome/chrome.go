@@ -231,7 +231,10 @@ func ViewWithPanels(st *editor.State) (ui.Element, *PanelParts) {
 		panelDispatchMu.Unlock()
 	})
 
-	el := editor.View(st)
+	var el ui.Element
+	readers.Untrack(func() {
+		el = editor.View(st)
+	})
 	return el, p
 }
 

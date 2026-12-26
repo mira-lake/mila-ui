@@ -94,11 +94,7 @@ func renderMenuGroupHeader(
 						active := btn.Focused() || pressedSig.Get()
 						attrs := []s.Attr{s.Radius(tok.Radius.Small)}
 						if active {
-							if tok.Traits.StrokeElevation {
-								attrs = append(attrs, s.BorderWidth(theme.BorderWidthBase), s.BorderColor(tok.Focus.Ring), s.Background(s.Transparent))
-							} else {
-								attrs = append(attrs, s.BorderWidth(0), s.BorderColor(s.Transparent), s.Background(tok.Selection.Surface))
-							}
+							attrs = append(attrs, s.BorderWidth(0), s.BorderColor(s.Transparent), s.Background(tok.Selection.Surface))
 						} else {
 							attrs = append(attrs, s.BorderWidth(0), s.BorderColor(s.Transparent), s.Background(s.Transparent))
 						}

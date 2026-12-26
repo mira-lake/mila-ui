@@ -1,6 +1,7 @@
 package treetable_test
 
 import (
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -306,6 +307,286 @@ func BenchmarkTreeTableExpandedDisabledBranches(b *testing.B) {
 			b.ReportAllocs()
 			for b.Loop() {
 				tt.Frame()
+			}
+		})
+	}
+}
+
+func benchmarkLargeAndSmallBranchRows(bigChildren int) []treetable.TreeTableRow {
+	big := make([]treetable.TreeTableRow, bigChildren)
+	for i := range big {
+		id := fmt.Sprintf("big-%06d", i)
+		big[i] = treetable.TreeTableRow{ID: id, Label: id}
+	}
+	return []treetable.TreeTableRow{
+		{ID: "small", Label: "Small", Children: []treetable.TreeTableRow{{ID: "small-0", Label: "Small 0"}}},
+		{ID: "big", Label: "Big", Children: big},
+	}
+}
+
+// BenchmarkTreeTableSmallBranchRefresh measures refreshing a single-child branch
+// beside a small or large sibling branch (both expanded and collapsed).
+func BenchmarkTreeTableSmallBranchRefresh(b *testing.B) {
+	columns := []ui.TableColumn{{ID: "name", Title: "Name"}}
+	reply := []treetable.TreeTableRow{{ID: "small-0", Label: "Small 0"}}
+	for _, tc := range []struct {
+		name      string
+		bigN      int
+		bigOpen   bool
+		smallOpen bool
+		retain    bool
+	}{
+		{name: "small-10/open", bigN: 10, bigOpen: true, smallOpen: true},
+		{name: "large-100000/big-open", bigN: 100000, bigOpen: true, smallOpen: true},
+		{name: "large-100000/big-closed", bigN: 100000, bigOpen: false, smallOpen: true},
+		{name: "large-100000/big-open-retain", bigN: 100000, bigOpen: true, smallOpen: true, retain: true},
+	} {
+		b.Run(tc.name+"/request", func(b *testing.B) {
+			st, err := treetable.NewTreeTableState(benchmarkLargeAndSmallBranchRows(tc.bigN))
+			if err != nil {
+				b.Fatal(err)
+			}
+			b.Cleanup(st.Close)
+			st.SetExpanded("big", tc.bigOpen)
+			st.SetExpanded("small", tc.smallOpen)
+			h := testkit.New(b, func() {
+				treetable.TreeTable(st, columns, nil, treetable.Options{RetainCells: tc.retain}).Style(s.Size(s.Fill, s.Fill))
+			}, testkit.WithSize(420, 210), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
+			h.Frame()
+			b.ReportAllocs()
+			for b.Loop() {
+				req, ok := st.RequestChildren("small")
+				if !ok {
+					b.Fatal("RequestChildren(small) failed")
+				}
+				h.Frame()
+				b.StopTimer()
+				if err := st.ReceiveChildren(req, reply, nil); err != nil {
+					b.Fatal(err)
+				}
+				h.Frame()
+				b.StartTimer()
+			}
+		})
+		b.Run(tc.name+"/receive", func(b *testing.B) {
+			st, err := treetable.NewTreeTableState(benchmarkLargeAndSmallBranchRows(tc.bigN))
+			if err != nil {
+				b.Fatal(err)
+			}
+			b.Cleanup(st.Close)
+			st.SetExpanded("big", tc.bigOpen)
+			st.SetExpanded("small", tc.smallOpen)
+			h := testkit.New(b, func() {
+				treetable.TreeTable(st, columns, nil, treetable.Options{RetainCells: tc.retain}).Style(s.Size(s.Fill, s.Fill))
+			}, testkit.WithSize(420, 210), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
+			h.Frame()
+			b.ReportAllocs()
+			for b.Loop() {
+				b.StopTimer()
+				req, ok := st.RequestChildren("small")
+				if !ok {
+					b.Fatal("RequestChildren(small) failed")
+				}
+				h.Frame()
+				b.StartTimer()
+				if err := st.ReceiveChildren(req, reply, nil); err != nil {
+					b.Fatal(err)
+				}
+				h.Frame()
+			}
+		})
+	}
+}
+
+// BenchmarkTreeTableSmallBranchRefreshCustomSort measures refreshing and
+// retrying a single-child branch beside a 100,000-row sibling branch while a
+// fixed custom comparator is active.
+func BenchmarkTreeTableSmallBranchRefreshCustomSort(b *testing.B) {
+	columns := []ui.TableColumn{{ID: "name", Title: "Name", Sortable: true}}
+	reply := []treetable.TreeTableRow{{ID: "small-0", Label: "Small 0"}}
+	failErr := errors.New("offline")
+	for _, tc := range []struct {
+		name    string
+		bigOpen bool
+	}{
+		{name: "big-closed", bigOpen: false},
+		{name: "big-open", bigOpen: true},
+	} {
+		b.Run(tc.name+"/retry-fail", func(b *testing.B) {
+			var compares int64
+			st, err := treetable.NewTreeTableState(benchmarkLargeAndSmallBranchRows(100000))
+			if err != nil {
+				b.Fatal(err)
+			}
+			b.Cleanup(st.Close)
+			st.SetSort(ui.SortOrder{Column: "name"})
+			st.SetExpanded("big", tc.bigOpen)
+			st.SetExpanded("small", true)
+			h := testkit.New(b, func() {
+				treetable.TreeTable(st, columns, nil, treetable.Options{
+					Compare: func(_, a, b string) int {
+						compares++
+						return strings.Compare(a, b)
+					},
+				}).Style(s.Size(s.Fill, s.Fill))
+			}, testkit.WithSize(420, 210), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
+			h.Frame()
+			compares = 0
+			b.ReportAllocs()
+			for b.Loop() {
+				req, ok := st.RequestChildren("small")
+				if !ok {
+					b.Fatal("RequestChildren(small) failed")
+				}
+				h.Frame()
+				if err := st.ReceiveChildren(req, nil, failErr); err != nil {
+					b.Fatal(err)
+				}
+				h.Frame()
+			}
+			b.ReportMetric(float64(compares)/float64(b.N), "compares/op")
+		})
+		b.Run(tc.name+"/receive", func(b *testing.B) {
+			var compares int64
+			st, err := treetable.NewTreeTableState(benchmarkLargeAndSmallBranchRows(100000))
+			if err != nil {
+				b.Fatal(err)
+			}
+			b.Cleanup(st.Close)
+			st.SetSort(ui.SortOrder{Column: "name"})
+			st.SetExpanded("big", tc.bigOpen)
+			st.SetExpanded("small", true)
+			h := testkit.New(b, func() {
+				treetable.TreeTable(st, columns, nil, treetable.Options{
+					Compare: func(_, a, b string) int {
+						compares++
+						return strings.Compare(a, b)
+					},
+				}).Style(s.Size(s.Fill, s.Fill))
+			}, testkit.WithSize(420, 210), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
+			h.Frame()
+			compares = 0
+			b.ReportAllocs()
+			for b.Loop() {
+				b.StopTimer()
+				req, ok := st.RequestChildren("small")
+				if !ok {
+					b.Fatal("RequestChildren(small) failed")
+				}
+				h.Frame()
+				before := compares
+				b.StartTimer()
+				if err := st.ReceiveChildren(req, reply, nil); err != nil {
+					b.Fatal(err)
+				}
+				h.Frame()
+				_ = before
+			}
+			b.ReportMetric(float64(compares)/float64(b.N), "compares/op")
+		})
+	}
+}
+
+// BenchmarkTreeTableSmallBranchToggleBesideExpanded measures toggling a
+// single-child branch while other expanded rows occupy the tree.
+func BenchmarkTreeTableSmallBranchToggleBesideExpanded(b *testing.B) {
+	columns := []ui.TableColumn{{ID: "name", Title: "Name"}}
+	for _, n := range []int{10, 1000, 10000, 100000} {
+		b.Run(fmt.Sprint(n), func(b *testing.B) {
+			st, err := treetable.NewTreeTableState(benchmarkLargeAndSmallBranchRows(n))
+			if err != nil {
+				b.Fatal(err)
+			}
+			b.Cleanup(st.Close)
+			st.SetExpanded("big", true)
+			h := testkit.New(b, func() {
+				treetable.TreeTable(st, columns, nil, treetable.Options{
+					ExpandMode: treetable.ExpandOnChevronOrDoubleClick,
+				}).Style(s.Size(s.Fill, s.Fill))
+			}, testkit.WithSize(420, 210), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
+			h.Frame()
+			open := false
+			b.ReportAllocs()
+			for b.Loop() {
+				open = !open
+				st.SetExpanded("small", open)
+				h.Frame()
+			}
+		})
+	}
+}
+
+// BenchmarkTreeTableParentChildKeyJump measures Left/Right parent-child jumps
+// near the head and tail of a large expanded branch.
+func BenchmarkTreeTableParentChildKeyJump(b *testing.B) {
+	const n = 100000
+	columns := []ui.TableColumn{{ID: "name", Title: "Name"}}
+	rows := benchmarkTreeRows(n)
+	rows[0].Children[0].Children = []treetable.TreeTableRow{{ID: "head-leaf", Label: "Head leaf"}}
+	rows[0].Children[n-1].Children = []treetable.TreeTableRow{{ID: "tail-leaf", Label: "Tail leaf"}}
+	for _, tc := range []struct {
+		name     string
+		branchID string
+		leafID   string
+		toEnd    bool
+	}{
+		{name: "head", branchID: rows[0].Children[0].ID, leafID: "head-leaf", toEnd: false},
+		{name: "tail", branchID: rows[0].Children[n-1].ID, leafID: "tail-leaf", toEnd: true},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			st, err := treetable.NewTreeTableState(rows)
+			if err != nil {
+				b.Fatal(err)
+			}
+			b.Cleanup(st.Close)
+			st.SetExpanded("root", true)
+			st.SetExpanded(tc.branchID, true)
+			h := testkit.New(b, func() {
+				treetable.TreeTable(st, columns, nil, treetable.Options{
+					ExpandMode: treetable.ExpandOnChevronOrDoubleClick,
+				}).Style(s.Size(s.Fill, s.Fill))
+			}, testkit.WithSize(420, 210), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
+			r, ok := h.Find("Resources")
+			if !ok {
+				b.Fatal("missing Resources row")
+			}
+			h.ClickAt(ui.Point{X: r.X + min(r.W/2, 120), Y: r.Y + r.H/2})
+			if tc.toEnd {
+				h.Key(0, ui.KeyEnd)
+			} else {
+				h.Key(0, ui.KeyDown)
+				h.Key(0, ui.KeyDown)
+			}
+			h.Frame()
+			if st.CurrentID() != tc.leafID {
+				b.Fatalf("expected cursor on %q, got %q", tc.leafID, st.CurrentID())
+			}
+			b.ReportAllocs()
+			for b.Loop() {
+				h.Key(0, ui.KeyLeft)
+				h.Key(0, ui.KeyRight)
+			}
+		})
+	}
+}
+
+// BenchmarkTreeTableSetCheckedScale measures single-leaf check toggling across
+// small to very large trees.
+func BenchmarkTreeTableSetCheckedScale(b *testing.B) {
+	for _, n := range []int{10, 1000, 10000, 100000} {
+		b.Run(fmt.Sprint(n), func(b *testing.B) {
+			rows := benchmarkTreeRows(n)
+			st, err := treetable.NewTreeTableState(rows)
+			if err != nil {
+				b.Fatal(err)
+			}
+			defer st.Close()
+			target := rows[0].Children[n/2].ID
+			on := false
+			b.ReportAllocs()
+			for b.Loop() {
+				on = !on
+				st.SetChecked(target, on)
 			}
 		})
 	}
