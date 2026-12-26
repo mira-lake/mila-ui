@@ -476,8 +476,22 @@ func getOrCreateCtxHubsLocked(c *ui.Context, wp weak.Pointer[ui.Context]) *ctxHu
 	return ch
 }
 
+// A panel may outlive its last item by arbitrarily many frames. Sweep only
+// empty panels when growing or pruning the registry, without an idle timer.
+func sweepEmptyHubsLocked(ch *ctxHubs) {
+	for target := range ch.empty {
+		if !target.Valid() {
+			delete(ch.empty, target)
+			id := target.ID()
+			ch.byID[id].owner = nil
+			delete(ch.byID, id)
+		}
+	}
+}
+
 func pruneCtxHubsLocked(wp weak.Pointer[ui.Context], ch *ctxHubs) runtime.Cleanup {
-	if ch == nil || len(ch.byID) != 0 {
+	sweepEmptyHubsLocked(ch)
+	if len(ch.byID) != 0 {
 		return runtime.Cleanup{}
 	}
 	if cur, ok := contextHubs[wp]; ok && cur.Value() == ch {
@@ -513,14 +527,7 @@ func registerHub(c *ui.Context, kb ui.Element, h *Binding) {
 
 	hubsMu.Lock()
 	ch := getOrCreateCtxHubsLocked(c, wp)
-	// A panel may outlive its last item by arbitrarily many frames. Sweep
-	// only empty panels before growing the registry, without an idle timer.
-	for target := range ch.empty {
-		if !target.Valid() {
-			delete(ch.empty, target)
-			delete(ch.byID, target.ID())
-		}
-	}
+	sweepEmptyHubsLocked(ch)
 	delete(ch.empty, kb)
 	hub = ch.byID[id]
 	if hub == nil {

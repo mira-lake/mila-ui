@@ -94,19 +94,28 @@ type heldFocus struct {
 	onDone        func()
 }
 
-func focusRelay(parent ui.Element) (child ui.Element) {
+// A plain Text rejects children. Bind it alongside its relay host so
+// both share the same AfterExits ancestor. Probe once while building:
+// MyGo exposes neither the element kind nor the pending focus target.
+func textRelayHost(el ui.Element) (host ui.Element) {
 	defer func() {
-		// Plain text has no child slot for a pending handoff.
 		if r := recover(); r != nil {
 			if msg, ok := r.(string); !ok || !strings.HasPrefix(msg, "ui: elements go inside a RichText, not a Text:") {
 				panic(r)
 			}
+			// Subscribe before the first frame so a transition on the
+			// text itself can be distinguished from one on its parent.
+			el.Transitioning()
+			host = relayBox()
 		}
 	}()
-	parent.Children(func() {
-		child = ui.Box()
-	})
-	return child
+	el.Children(func() { ui.Box().Remove() })
+	return ui.Element{}
+}
+
+func relayBox() ui.Element {
+	return ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Size(1)).
+		AccessHidden(true).FocusRing(false).HitTest(func(float32, float32, ui.Rect) bool { return false })
 }
 
 func (h *heldFocus) reset() {
@@ -160,29 +169,28 @@ func (h *heldFocus) retireUnused(c *ui.Context, child ui.Element) {
 	})
 }
 
-func (h *heldFocus) deliver(c *ui.Context, el ui.Element, opts []ui.FocusOptions) bool {
-	// A held Focus cannot be revoked without a relay. Check that the target
-	// accepts a child before the engine can queue an uncancellable request.
-	if c == nil || !el.Valid() {
-		return false
-	}
-	child := focusRelay(el)
-	if !child.Valid() {
+func (h *heldFocus) deliver(entry slotEntry, opts []ui.FocusOptions) bool {
+	c, el := entry.c, entry.el
+	if entry.textHost.Valid() && el.Transitioning().Peek() {
+		// A sibling cannot cancel a handoff held by the text itself.
 		return false
 	}
 	el.Focus(opts...)
 	focused := ui.Untrack(el.Focused)
 	if focused || ui.Untrack(el.FocusWithin) {
 		// OnFocus may have handed focus to a nested editor synchronously.
-		child.Remove()
 		clearWindowHeldFocus(c)
 		return focused
 	}
-	if !child.Valid() {
+	if c == nil || !el.Valid() {
 		return false
 	}
-	child.Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Size(1)).
-		AccessHidden(true).FocusRing(false).HitTest(func(float32, float32, ui.Rect) bool { return false })
+	host := el
+	if entry.textHost.Valid() {
+		host = entry.textHost
+	}
+	var child ui.Element
+	host.Children(func() { child = relayBox() })
 	*h = heldFocus{target: el, child: child}
 	options := cloneFocusOptions(opts, "Focus")
 	child.OnFocus(func(focused bool) {
@@ -232,8 +240,7 @@ func cloneFocusOptions(opts []ui.FocusOptions, name string) []ui.FocusOptions {
 // persistent desired-focus signals, prefer ui.Element.FocusBind. Its zero value
 // is ready to use on the UI thread.
 type Slot struct {
-	el           ui.Element
-	c            *ui.Context
+	slotEntry
 	held         heldFocus
 	focusGen     uint64
 	pendingFocus bool
@@ -244,8 +251,9 @@ type Slot struct {
 // el. On unmount, s drops its reference only if el is still the bound element,
 // so delayed exit cleanup cannot clear a replacement mount. Any pending
 // RequestFocus on s is delivered once after the current build settles unless
-// canceled or superseded. For focus delivery, bind a container that accepts
-// children, wrapping plain text in a focusable container.
+// canceled or superseded. Bind plain text in its parent’s build scope and
+// apply AfterExits to the container so the relay shares its transition.
+// Focus requests while the text itself is transitioning are rejected.
 func (s *Slot) Bind(el ui.Element) ui.Element {
 	if s == nil || !el.Valid() {
 		return el
@@ -253,12 +261,11 @@ func (s *Slot) Bind(el ui.Element) ui.Element {
 	c := ui.Current()
 	if s.el != el {
 		s.held.cancel()
-		s.el = el
-		s.c = c
+		s.textHost.Remove()
+		s.slotEntry = slotEntry{el: el, c: c, textHost: textRelayHost(el)}
 		ui.OnCleanup(func() {
 			if s.el == el {
-				s.el = ui.Element{}
-				s.c = nil
+				s.slotEntry = slotEntry{}
 			}
 			if s.held.target == el {
 				s.held.cancel()
@@ -274,9 +281,7 @@ func (s *Slot) Bind(el ui.Element) ui.Element {
 		s.pendingOpts = nil
 		c.Post(func() {
 			if s.focusGen == gen {
-				if cur := s.Element(); cur.Valid() {
-					s.held.deliver(s.c, cur, opts)
-				}
+				s.deliverFocus(opts)
 			}
 		})
 	}
@@ -294,8 +299,8 @@ func (s *Slot) Element() ui.Element {
 	}
 	if s.el != (ui.Element{}) || s.c != nil {
 		s.held.cancel()
-		s.el = ui.Element{}
-		s.c = nil
+		s.textHost.Remove()
+		s.slotEntry = slotEntry{}
 	}
 	return ui.Element{}
 }
@@ -331,11 +336,15 @@ func (s *Slot) Focus(opts ...ui.FocusOptions) bool {
 		return false
 	}
 	s.CancelFocus()
+	return s.deliverFocus(opts)
+}
+
+func (s *Slot) deliverFocus(opts []ui.FocusOptions) bool {
 	el := s.Element()
 	if !el.Valid() {
 		return false
 	}
-	return s.held.deliver(s.c, el, opts)
+	return s.held.deliver(s.slotEntry, opts)
 }
 
 // RequestFocus schedules keyboard focus for s once its current build or batch
@@ -356,9 +365,7 @@ func (s *Slot) RequestFocus(opts ...ui.FocusOptions) {
 		c := s.c
 		c.Post(func() {
 			if s.focusGen == gen {
-				if cur := s.Element(); cur.Valid() {
-					s.held.deliver(s.c, cur, copied)
-				}
+				s.deliverFocus(copied)
 			}
 		})
 		return
@@ -387,13 +394,14 @@ func (s *Slot) Release() {
 		return
 	}
 	s.CancelFocus()
-	s.el = ui.Element{}
-	s.c = nil
+	s.textHost.Remove()
+	s.slotEntry = slotEntry{}
 }
 
 type slotEntry struct {
-	el ui.Element
-	c  *ui.Context
+	el       ui.Element
+	c        *ui.Context
+	textHost ui.Element
 }
 
 // Slots tracks a keyed collection of retained ui.Element references with
@@ -424,8 +432,11 @@ func (s *Slots[K]) clearFocusTarget(gen uint64) {
 	s.pendingOpts = nil
 }
 
-func (s *Slots[K]) deliverFocus(key K, c *ui.Context, el ui.Element, opts []ui.FocusOptions) bool {
-	focused := s.held.deliver(c, el, opts)
+func (s *Slots[K]) deliverFocus(key K, opts []ui.FocusOptions) bool {
+	if _, ok := s.Get(key); !ok {
+		return false
+	}
+	focused := s.held.deliver(s.entries[key], opts)
 	if s.held.child.Valid() {
 		s.hasHeldKey = true
 		s.heldKey = key
@@ -441,8 +452,8 @@ func (s *Slots[K]) deliverFocus(key K, c *ui.Context, el ui.Element, opts []ui.F
 // Bind associates key with el for the active reactive owner's lifetime and
 // returns el. On unmount, key is removed only if el is still the bound element
 // for key. Any pending RequestFocus targeting key is delivered once after the
-// current build settles unless canceled or superseded. Focus delivery
-// requires a target that accepts children, as for Slot.Bind.
+// current build settles unless canceled or superseded. Bind plain text as
+// described by Slot.Bind.
 func (s *Slots[K]) Bind(key K, el ui.Element) ui.Element {
 	if s == nil || !el.Valid() {
 		return el
@@ -459,7 +470,8 @@ func (s *Slots[K]) Bind(key K, el ui.Element) ui.Element {
 		if s.hasHeldKey && s.heldKey == key {
 			s.held.cancel()
 		}
-		s.entries[key] = slotEntry{el: el, c: c}
+		prev.textHost.Remove()
+		s.entries[key] = slotEntry{el: el, c: c, textHost: textRelayHost(el)}
 		ui.OnCleanup(func() {
 			if cur, ok := s.entries[key]; ok && cur.el == el {
 				delete(s.entries, key)
@@ -488,10 +500,7 @@ func (s *Slots[K]) Bind(key K, el ui.Element) ui.Element {
 			if s.focusGen != gen {
 				return
 			}
-			if cur, ok := s.Get(key); ok {
-				entry := s.entries[key]
-				s.deliverFocus(key, entry.c, cur, opts)
-			}
+			s.deliverFocus(key, opts)
 			s.clearFocusTarget(gen)
 		})
 	}
@@ -509,6 +518,7 @@ func (s *Slots[K]) Get(key K) (ui.Element, bool) {
 		return ui.Element{}, false
 	}
 	if !entry.el.Valid() {
+		entry.textHost.Remove()
 		delete(s.entries, key)
 		if len(s.entries) == 0 {
 			s.entries = nil
@@ -542,12 +552,7 @@ func (s *Slots[K]) Focus(key K, opts ...ui.FocusOptions) bool {
 		return false
 	}
 	s.CancelFocus()
-	el, ok := s.Get(key)
-	if !ok {
-		return false
-	}
-	entry := s.entries[key]
-	return s.deliverFocus(key, entry.c, el, opts)
+	return s.deliverFocus(key, opts)
 }
 
 // RequestFocus schedules keyboard focus for key once the current build or
@@ -571,14 +576,12 @@ func (s *Slots[K]) RequestFocus(key K, opts ...ui.FocusOptions) {
 				if s.focusGen != gen {
 					return
 				}
-				if cur, ok := s.Get(key); ok {
-					curEntry := s.entries[key]
-					s.deliverFocus(key, curEntry.c, cur, copied)
-				}
+				s.deliverFocus(key, copied)
 				s.clearFocusTarget(gen)
 			})
 			return
 		}
+		entry.textHost.Remove()
 		delete(s.entries, key)
 		if len(s.entries) == 0 {
 			s.entries = nil
@@ -610,5 +613,8 @@ func (s *Slots[K]) Clear() {
 		return
 	}
 	s.CancelFocus()
+	for _, entry := range s.entries {
+		entry.textHost.Remove()
+	}
 	s.entries = nil
 }

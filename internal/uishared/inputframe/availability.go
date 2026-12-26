@@ -72,7 +72,7 @@ type BlurProbe struct {
 }
 
 // AttachBlurProbe mounts a passive paint probe inside host that invokes onPaint
-// with the painter's disabled state while alive is nil or points to true. A new source supersedes any previous binding.
+// with the painter's disabled state while alive is nil or points to true.
 func AttachBlurProbe(host ui.Element, alive *bool, onPaint func(disabled bool)) BlurProbe {
 	leaf, ok := paintutil.PassiveLeaf(host, paintutil.ProbeStyle)
 	if !ok {

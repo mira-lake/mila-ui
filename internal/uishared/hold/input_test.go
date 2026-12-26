@@ -832,10 +832,11 @@ func TestKeyboardHoldRequiresVisibleTarget(t *testing.T) {
 func TestPanelRetiresAfterLastItem(t *testing.T) {
 	ui.TakeTurn(t)
 	panelVisible, itemVisible := ui.NewSignal(true), ui.NewSignal(true)
+	resident := ui.NewSignal(true)
 	var c *ui.Context
 	tt := ui.NewTester(func() {
 		c = ui.Current()
-		Bind(ui.ButtonBase(), Options{})
+		ui.Show(resident, func() { Bind(ui.ButtonBase(), Options{}) })
 		ui.Show(panelVisible, func() {
 			panel := ui.Column().Focusable()
 			panel.Children(func() {
@@ -857,5 +858,18 @@ func TestPanelRetiresAfterLastItem(t *testing.T) {
 	}
 	if n := len(lookupWindowHubs(c).byID); n != 2 {
 		t.Errorf("retained %d targets, want 2", n)
+	}
+
+	itemVisible.Set(false)
+	tt.Frame()
+	tt.Frame()
+	panelVisible.Set(false)
+	tt.Frame()
+	tt.Frame()
+	resident.Set(false)
+	tt.Frame()
+	tt.Frame()
+	if ch := lookupWindowHubs(c); ch != nil {
+		t.Fatalf("after last binding retired, retained %d targets", len(ch.byID))
 	}
 }
