@@ -315,6 +315,8 @@ type SplitWordProjectParams struct {
 	LocalTop          float32
 	LocalBottom       float32
 	ScrollY           float64
+	OldScrollX        float32
+	NewScrollX        float32
 	LineHeight        float32
 	GutterW           float32
 	CharW             float32
@@ -352,6 +354,12 @@ func ProjectSplitWordHighlights(
 		p.GutterW, p.CharW, p.Pane.OldW, p.Pane.NewW, p.TrackW,
 		p.NoLineNumbers, p.ClassicIndicators,
 	)
+	oldScrollX := kernelbase.NonNegFinite32(p.OldScrollX)
+	newScrollX := kernelbase.NonNegFinite32(p.NewScrollX)
+	oldClipMin := p.Pane.OldX + textOffset
+	oldClipMax := p.Pane.OldX + p.Pane.OldW
+	newClipMin := p.Pane.NewX + textOffset
+	newClipMax := p.Pane.NewX + max(float32(0), p.Pane.NewW-p.TrackW)
 	visTop := p.ScrollY + float64(p.LocalTop)
 	visBottom := p.ScrollY + float64(p.LocalBottom)
 	if !kernelbase.IsFinite64(visTop) || !kernelbase.IsFinite64(visBottom) {
@@ -412,10 +420,14 @@ func ProjectSplitWordHighlights(
 				y := p.StageY + float32(oldTop-p.ScrollY)
 				if kernelbase.IsFinite32(y) {
 					for _, sp := range entry.OldSpans {
-						dst = append(dst, SplitWordHighlight{
-							Side: SideOld,
-							Rect: Rect{X: p.Pane.OldX + textOffset + sp.X0, Y: y, W: sp.X1 - sp.X0, H: p.LineHeight},
-						})
+						x0 := max(oldClipMin, p.Pane.OldX+textOffset+sp.X0-oldScrollX)
+						x1 := min(oldClipMax, p.Pane.OldX+textOffset+sp.X1-oldScrollX)
+						if x1 > x0 {
+							dst = append(dst, SplitWordHighlight{
+								Side: SideOld,
+								Rect: Rect{X: x0, Y: y, W: x1 - x0, H: p.LineHeight},
+							})
+						}
 					}
 				}
 			}
@@ -423,10 +435,14 @@ func ProjectSplitWordHighlights(
 				y := p.StageY + float32(newTop-p.ScrollY)
 				if kernelbase.IsFinite32(y) {
 					for _, sp := range entry.NewSpans {
-						dst = append(dst, SplitWordHighlight{
-							Side: SideNew,
-							Rect: Rect{X: p.Pane.NewX + textOffset + sp.X0, Y: y, W: sp.X1 - sp.X0, H: p.LineHeight},
-						})
+						x0 := max(newClipMin, p.Pane.NewX+textOffset+sp.X0-newScrollX)
+						x1 := min(newClipMax, p.Pane.NewX+textOffset+sp.X1-newScrollX)
+						if x1 > x0 {
+							dst = append(dst, SplitWordHighlight{
+								Side: SideNew,
+								Rect: Rect{X: x0, Y: y, W: x1 - x0, H: p.LineHeight},
+							})
+						}
 					}
 				}
 			}

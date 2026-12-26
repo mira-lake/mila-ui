@@ -53,6 +53,7 @@ func ReadOnlyPreview(d *editor.DiffState, o PreviewOptions) ui.Element {
 	var p readOnlyPreview
 	rev := ui.NewSignal(uint64(0))
 	if o.Revision != nil {
+		p.hasRev = true
 		ui.Watch(o.Revision, func(n, _ uint64) { p.sync(d); rev.Set(n) })
 		p.diff.RenderSeparator = previewPart(&p, &p.renderers.separator, &p.sepGen, renderSeparator, true)
 		p.diff.RenderFindBar = func(bar ui.Element, f *editor.FindBar) {
@@ -65,9 +66,17 @@ func ReadOnlyPreview(d *editor.DiffState, o PreviewOptions) ui.Element {
 			})
 		}
 		p.diff.RenderGoToLine = previewPart(&p, &p.renderers.line, &p.lineGen, renderLineBar, false)
+		p.diff.RenderAnnotation = func(a editor.DiffAnnotation) {
+			p.mountPart(func() uint64 { return p.annGen }, true, func(_ *viewer, _ ui.Element) {
+				if render := p.renderers.annotation; render != nil {
+					render(a)
+				}
+			})
+		}
 	} else {
 		p.sync(d)
 		p.diff.RenderSeparator, p.diff.RenderFindBar, p.diff.RenderGoToLine = p.renderers.separator, p.renderers.find, p.renderers.line
+		p.diff.RenderAnnotation = p.renderers.annotation
 	}
 	return mountViewer(&p.diff, Options{
 		Height:           diffviewercore.ResolvePreviewHeight(o.Height),
@@ -90,6 +99,8 @@ type readOnlyPreview struct {
 	findGen        uint64
 	lineGen        uint64
 	sepGen         uint64
+	annGen         uint64
+	hasRev         bool
 	dirty          bool
 }
 
@@ -144,6 +155,9 @@ func (p *readOnlyPreview) sync(src *editor.DiffState) {
 	if !codechrome.SameFunc(next.separator, p.renderers.separator) {
 		p.sepGen++
 	}
+	if !codechrome.SameFunc(next.annotation, p.renderers.annotation) {
+		p.annGen++
+	}
 	p.renderers = next
 	if p.srcSplit != src.SplitPercent || p.srcOld != src.Old || p.srcNew != src.New {
 		p.dirty = true
@@ -183,7 +197,9 @@ func (p *readOnlyPreview) sync(src *editor.DiffState) {
 	// The host can edit the same annotation slice between revisions.
 	p.dirty = p.dirty || len(dst.Annotations) != 0 || len(src.Annotations) != 0
 	dst.Annotations = src.Annotations
-	dst.RenderAnnotation = next.annotation
+	if !p.hasRev {
+		dst.RenderAnnotation = next.annotation
+	}
 
 	dst.Editable = false
 	dst.HunkActions = false

@@ -125,7 +125,7 @@ func TestSteadyStateZeroAllocations(t *testing.T) {
 			{OldStart: 20, OldEnd: 21, NewStart: 20, NewEnd: 21},
 		}
 		var cache ScopeHintCache
-		cache.Rebuild(1, 1, 3, hunks, len(lines), func(i int) string { return lines[i] })
+		rebuildScopeLines(&cache, 1, 1, 3, hunks, len(lines), func(i int) string { return lines[i] })
 		cache.BeginFrame()
 		lineTop := func(int) float64 { return 100 }
 		_ = cache.HintForGap(13, len(lines), lineTop)

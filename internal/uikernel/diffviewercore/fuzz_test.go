@@ -273,7 +273,7 @@ func FuzzScopeHintsAndSeparatorTransitions(f *testing.F) {
 				ver++
 				scope.BeginFrame()
 				if scope.NeedsRebuild(ver, ver, ctx) {
-					scope.Rebuild(ver, ver, ctx, hunks, len(lines), func(i int) string { return lines[i] })
+					rebuildScopeLines(&scope, ver, ver, ctx, hunks, len(lines), func(i int) string { return lines[i] })
 				}
 				_ = scope.HintForGap(int(op%40), len(lines), func(int) float64 { return 100 })
 			case 1:

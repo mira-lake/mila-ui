@@ -3,6 +3,7 @@ package diffviewercore
 import (
 	"fmt"
 	"math"
+	"strings"
 	"testing"
 )
 
@@ -256,6 +257,18 @@ func TestHunkBarStateAndGeometry(t *testing.T) {
 	}
 }
 
+func rebuildScopeLines(c *ScopeHintCache, oldVer, newVer uint64, ctx int, hunks []Hunk, newLineCount int, newLine func(int) string) {
+	if newLine == nil {
+		c.rebuildWith(oldVer, newVer, ctx, hunks, newLineCount, 0, nil)
+		return
+	}
+	c.rebuildWith(oldVer, newVer, ctx, hunks, newLineCount, 0, func(dst []string) {
+		for i := range dst {
+			dst[i] = newLine(i)
+		}
+	})
+}
+
 func TestSeparatorChevronsActionsAndScopeHints(t *testing.T) {
 	// Chevrons and actions
 	if got := ClassifySeparatorChevrons(true, false, 20, 10); got != SeparatorChevronUp {
@@ -296,7 +309,7 @@ func TestSeparatorChevronsActionsAndScopeHints(t *testing.T) {
 	if !cache.NeedsRebuild(1, 1, 3) {
 		t.Fatal("cold cache must need rebuild")
 	}
-	cache.Rebuild(1, 1, 3, hunks, len(lines), func(i int) string { return lines[i] })
+	rebuildScopeLines(&cache, 1, 1, 3, hunks, len(lines), func(i int) string { return lines[i] })
 	if cache.NeedsRebuild(1, 1, 3) {
 		t.Fatal("warm cache should not need rebuild")
 	}
@@ -336,7 +349,7 @@ func TestSeparatorChevronsActionsAndScopeHints(t *testing.T) {
 		{OldStart: 15, OldEnd: 16, NewStart: 15, NewEnd: 16}, // n=13, hidden=7
 		{OldStart: 29, OldEnd: 30, NewStart: 29, NewEnd: 30}, // n=13, hidden=7
 	}
-	cache.Rebuild(2, 2, 3, dupHunks, len(lines), func(i int) string { return lines[i] })
+	rebuildScopeLines(&cache, 2, 2, 3, dupHunks, len(lines), func(i int) string { return lines[i] })
 	if got := cache.HintForGap(7, len(lines), func(int) float64 { return 100 }); got != "" {
 		t.Fatalf("ambiguous duplicate gap size must omit hint, got %q", got)
 	}
@@ -345,11 +358,11 @@ func TestSeparatorChevronsActionsAndScopeHints(t *testing.T) {
 		{OldStart: 1, OldEnd: 2, NewStart: 1, NewEnd: 2},
 		{OldStart: 20, OldEnd: 21, NewStart: 20, NewEnd: 21},
 	}
-	cache.Rebuild(3, 3, -1, smallHunks, len(lines), func(i int) string { return lines[i] })
+	rebuildScopeLines(&cache, 3, 3, -1, smallHunks, len(lines), func(i int) string { return lines[i] })
 	if got := cache.HintForGap(18, len(lines), func(line int) float64 { return -1 }); got != "" {
 		t.Fatalf("negative lineTop must not return hint, got %q", got)
 	}
-	cache.Rebuild(4, 4, 3, smallHunks, len(lines), func(i int) string { return lines[i] })
+	rebuildScopeLines(&cache, 4, 4, 3, smallHunks, len(lines), func(i int) string { return lines[i] })
 	if got := cache.HintForGap(12, len(lines), func(line int) float64 { return float64(line) * 20 }); got != "" {
 		t.Fatalf("directly expanded gap must return empty hint, got %q", got)
 	}
@@ -394,7 +407,7 @@ func TestScopeHintCachePerBuildScanIsLinear(t *testing.T) {
 	totalLines := pos + 1
 
 	var cache ScopeHintCache
-	cache.Rebuild(1, 1, ctx, hunks, totalLines, func(i int) string {
+	rebuildScopeLines(&cache, 1, 1, ctx, hunks, totalLines, func(i int) string {
 		if s, ok := scopeLineAt[i]; ok {
 			return s
 		}
@@ -436,5 +449,58 @@ func TestScopeHintCachePerBuildScanIsLinear(t *testing.T) {
 	}
 	if lineTopCalls > 2*numGaps {
 		t.Fatalf("frame 2 made %d LineTop calls for %d gaps (want <= %d, O(G))", lineTopCalls, numGaps, 2*numGaps)
+	}
+}
+
+func TestScopeHintCacheClearExpandedAndPrefixBudget(t *testing.T) {
+	lines := []string{
+		"package demo",
+		"func outer() {",
+		"    old0()",
+		"    a()",
+		"    b()",
+		"    c()",
+		"    d()",
+		"    e()",
+		"    f()",
+		"    g()",
+		"    h()",
+		"    old1()",
+		"}",
+	}
+	hunks := []Hunk{
+		{OldStart: 2, OldEnd: 3, NewStart: 2, NewEnd: 3},
+		{OldStart: 11, OldEnd: 12, NewStart: 11, NewEnd: 12},
+	}
+	var cache ScopeHintCache
+	cache.RebuildPrefix(1, 1, 2, hunks, len(lines), func(maxLine int) string {
+		return strings.Join(lines[:maxLine], "\n")
+	})
+	cache.BeginFrame()
+	if got := cache.HintForGap(4, len(lines), func(int) float64 { return 40 }); got != "func outer() {" {
+		t.Fatalf("RebuildPrefix hint = %q, want func outer() {", got)
+	}
+	cache.MarkAnyGapExpanded()
+	if got := cache.HintForGap(4, len(lines), func(int) float64 { return 40 }); got != "" {
+		t.Fatalf("expected empty hint after MarkAnyGapExpanded, got %q", got)
+	}
+	cache.ClearExpanded()
+	cache.BeginFrame()
+	if got := cache.HintForGap(4, len(lines), func(int) float64 { return 40 }); got != "func outer() {" {
+		t.Fatalf("ClearExpanded did not restore hint: %q", got)
+	}
+
+	// Gaps beyond maxScopeScanLines are skipped without reading prefix text.
+	called := false
+	hugeHunks := []Hunk{
+		{OldStart: 0, OldEnd: 1, NewStart: 0, NewEnd: 1},
+		{OldStart: maxScopeScanLines + 50, OldEnd: maxScopeScanLines + 51, NewStart: maxScopeScanLines + 50, NewEnd: maxScopeScanLines + 51},
+	}
+	cache.RebuildPrefix(2, 2, 2, hugeHunks, maxScopeScanLines+60, func(int) string {
+		called = true
+		return ""
+	})
+	if called {
+		t.Fatal("RebuildPrefix read prefix text even though all gaps exceeded maxScopeScanLines")
 	}
 }

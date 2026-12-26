@@ -1,6 +1,8 @@
 package diffviewercore
 
 import (
+	"strings"
+
 	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 	"github.com/mira-lake/mila-ui/internal/uikernel/textdiffcore"
 )
@@ -129,22 +131,76 @@ func (c *ScopeHintCache) MarkAnyGapExpanded() {
 	c.allGapsCheckedAt = c.buildGen
 }
 
+// ClearExpanded clears the expanded-gap suppression flag so HintForGap
+// re-verifies interior gaps after all collapsed regions are restored.
+func (c *ScopeHintCache) ClearExpanded() {
+	if !c.anyGapExpanded {
+		return
+	}
+	c.anyGapExpanded = false
+	c.allGapsCheckedAt = 0
+	c.allGapsUnexp = false
+	c.checkedLineCount = 0
+}
+
 // NeedsRebuild reports whether the cached scope hints are stale for the given
 // buffer versions and normalized context-line count.
 func (c *ScopeHintCache) NeedsRebuild(oldVer, newVer uint64, ctx int) bool {
 	return !c.cached || c.oldVer != oldVer || c.newVer != newVer || c.ctx != ctx
 }
 
-// Rebuild recomputes the unique gap-size-to-scope-hint map for hunks and the
-// new buffer while reusing internal scratch containers.
-const maxRetainedScopeLines = 4096
+const (
+	maxRetainedScopeLines = 4096
+	// maxScopeScanLines bounds the prefix scanned for optional separator scope
+	// hints so very large files omit distant hints instead of rescanning the
+	// whole prefix on every edit.
+	maxScopeScanLines = 16384
+)
 
-func (c *ScopeHintCache) Rebuild(
+// RebuildPrefix recomputes the unique gap-size-to-scope-hint map from a single
+// prefix slice read up to the furthest gap within maxScopeScanLines, avoiding
+// per-line string allocations while leaving no reference to the prefix after
+// returning.
+func (c *ScopeHintCache) RebuildPrefix(
 	oldVer, newVer uint64,
 	ctx int,
 	hunks []Hunk,
 	newLineCount int,
-	newLine func(int) string,
+	readPrefix func(maxLine int) string,
+) {
+	if readPrefix == nil {
+		c.rebuildWith(oldVer, newVer, ctx, hunks, newLineCount, maxScopeScanLines, nil)
+		return
+	}
+	c.rebuildWith(oldVer, newVer, ctx, hunks, newLineCount, maxScopeScanLines, func(dst []string) {
+		prefix := readPrefix(len(dst))
+		for i := range dst {
+			if prefix == "" {
+				dst[i] = ""
+				continue
+			}
+			nl := strings.IndexByte(prefix, '\n')
+			var line string
+			if nl < 0 {
+				line, prefix = prefix, ""
+			} else {
+				line, prefix = prefix[:nl], prefix[nl+1:]
+			}
+			if n := len(line); n > 0 && line[n-1] == '\r' {
+				line = line[:n-1]
+			}
+			dst[i] = line
+		}
+	})
+}
+
+func (c *ScopeHintCache) rebuildWith(
+	oldVer, newVer uint64,
+	ctx int,
+	hunks []Hunk,
+	newLineCount int,
+	maxScanLines int,
+	fillLines func(dst []string),
 ) {
 	needed := 0
 	defer func() {
@@ -171,7 +227,7 @@ func (c *ScopeHintCache) Rebuild(
 		c.lineScratch = nil
 		return
 	}
-	if len(hunks) < 2 || newLine == nil {
+	if len(hunks) < 2 || fillLines == nil {
 		return
 	}
 	if c.matchScratch == nil {
@@ -215,7 +271,12 @@ func (c *ScopeHintCache) Rebuild(
 			delete(c.matchScratch, hidden)
 			continue
 		}
-		if bl := min(m.beforeLine, newLineCount); bl > maxLine {
+		bl := min(m.beforeLine, newLineCount)
+		if maxScanLines > 0 && bl > maxScanLines {
+			delete(c.matchScratch, hidden)
+			continue
+		}
+		if bl > maxLine {
 			maxLine = bl
 		}
 	}
@@ -228,9 +289,7 @@ func (c *ScopeHintCache) Rebuild(
 	} else {
 		c.lineScratch = c.lineScratch[:maxLine]
 	}
-	for i := range maxLine {
-		c.lineScratch[i] = newLine(i)
-	}
+	fillLines(c.lineScratch)
 	if c.hints == nil {
 		c.hints = make(map[int]ScopeGapHint, len(c.matchScratch))
 	}

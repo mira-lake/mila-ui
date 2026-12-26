@@ -3,10 +3,102 @@ package diffviewer
 import (
 	"regexp"
 	"sort"
+	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 )
+
+const maxFindScanBytes = 256 * 1024
+
+type findMatcher struct {
+	query    string
+	regex    bool
+	caseSens bool
+	re       *regexp.Regexp
+	ready    bool
+	invalid  bool
+}
+
+func (m *findMatcher) prepare(query string, regex, caseSens bool) bool {
+	if m.ready && m.query == query && m.regex == regex && m.caseSens == caseSens {
+		return !m.invalid
+	}
+	*m = findMatcher{query: query, regex: regex, caseSens: caseSens, ready: true}
+	if query == "" {
+		m.invalid = true
+		return false
+	}
+	if !regex && caseSens {
+		return true
+	}
+	pattern := query
+	if !regex {
+		pattern = regexp.QuoteMeta(pattern)
+	}
+	if !caseSens {
+		pattern = "(?i)" + pattern
+	}
+	if regex {
+		pattern = "(?m)" + pattern
+	}
+	re, err := regexp.Compile(pattern)
+	if err != nil {
+		m.invalid = true
+		return false
+	}
+	m.re = re
+	return true
+}
+
+func (m *findMatcher) countLine(line string, wholeWord bool, limit int) int {
+	n := 0
+	for at := 0; at <= len(line) && n < limit; {
+		var a, b int
+		if m.re == nil {
+			i := strings.Index(line[at:], m.query)
+			if i < 0 {
+				break
+			}
+			a, b = at+i, at+i+len(m.query)
+		} else {
+			loc := m.re.FindStringIndex(line[at:])
+			if loc == nil {
+				break
+			}
+			a, b = at+loc[0], at+loc[1]
+			if a == b {
+				if b >= len(line) {
+					break
+				}
+				_, sz := utf8.DecodeRuneInString(line[b:])
+				at = b + max(1, sz)
+				continue
+			}
+		}
+		if !wholeWord || isFindWholeWord(line, a, b) {
+			n++
+		}
+		at = b
+	}
+	return n
+}
+
+func isFindWholeWord(line string, a, b int) bool {
+	if a > 0 {
+		if r, _ := utf8.DecodeLastRuneInString(line[:a]); r == '_' || unicode.IsLetter(r) || unicode.IsDigit(r) {
+			return false
+		}
+	}
+	if b < len(line) {
+		if r, _ := utf8.DecodeRuneInString(line[b:]); r == '_' || unicode.IsLetter(r) || unicode.IsDigit(r) {
+			return false
+		}
+	}
+	return true
+}
 
 // The native search reveals a match on selection, but a taller toolbar
 // can subsequently shrink the viewport without changing the selection.
@@ -18,6 +110,7 @@ func (v *viewer) keepFindLine(strip ui.Element, f *editor.FindBar) {
 	var query, status string
 	var start, end float64
 	var anchored bool
+	var matcher findMatcher
 	ui.AfterFrame(func() {
 		if !strip.Valid() || v.panels.stripID != strip.ID() || mounted[d] != v {
 			return
@@ -54,7 +147,7 @@ func (v *viewer) keepFindLine(strip ui.Element, f *editor.FindBar) {
 		if anchored || d.Layout == editor.DiffUnified {
 			top, bottom = v.rowBand(side, d.CursorPos().Line)
 		} else {
-			top, bottom = v.visibleFindBand(f, n, current, start, end)
+			top, bottom = v.visibleFindBand(&matcher, f, n, current, start, end)
 		}
 		if top >= y && bottom <= y+previous && bottom > y+height && bottom-top <= height {
 			d.SetScrollY(bottom - height)
@@ -76,25 +169,18 @@ func (v *viewer) rowBand(side editor.DiffSide, line int) (float64, float64) {
 // Limit the possible rows by that rank within the previously visible
 // lines. Keep them together when unseen matches leave the rank ambiguous.
 // Walk only the viewport, skipping folded runs even in very large files.
-func (v *viewer) visibleFindBand(f *editor.FindBar, total, current int, start, end float64) (float64, float64) {
-	d := v.d
-	pattern := f.Query().Peek()
-	if !f.Regexp().Peek() {
-		pattern = regexp.QuoteMeta(pattern)
-	}
-	if !f.CaseSensitive().Peek() {
-		pattern = "(?i)" + pattern
-	}
-	re, err := regexp.Compile(pattern)
-	if err != nil {
+func (v *viewer) visibleFindBand(matcher *findMatcher, f *editor.FindBar, total, current int, start, end float64) (float64, float64) {
+	if f.InSelection().Peek() || !matcher.prepare(f.Query().Peek(), f.Regexp().Peek(), f.CaseSensitive().Peek()) {
 		return 0, 0
 	}
+	wholeWord := f.WholeWord().Peek()
+	d := v.d
 	type row struct {
 		top, bottom float64
 		first, last int
 	}
 	var rows []row
-	var seen int
+	var seen, scanned int
 	for side, buf := range []*editor.Buffer{d.Old, d.New} {
 		side := editor.DiffSide(side)
 		count := buf.LineCount()
@@ -108,7 +194,12 @@ func (v *viewer) visibleFindBand(f *editor.FindBar, total, current int, start, e
 				i += sort.Search(count-i, func(k int) bool { return d.LineTop(side, i+k) > y })
 				continue
 			}
-			n := len(re.FindAllStringIndex(buf.Line(i), total+1))
+			line := buf.Line(i)
+			scanned += len(line)
+			if scanned > maxFindScanBytes {
+				return 0, 0
+			}
+			n := matcher.countLine(line, wholeWord, total+1-seen)
 			if n > 0 {
 				_, z := v.rowBand(side, i)
 				rows = append(rows, row{y, z, seen, seen + n - 1})

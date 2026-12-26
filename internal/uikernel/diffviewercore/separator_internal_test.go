@@ -20,7 +20,7 @@ func TestScopeHintCacheLineScratchReleasesReferences(t *testing.T) {
 	}
 
 	var cache ScopeHintCache
-	cache.Rebuild(1, 1, 3, hunks, len(lines), func(i int) string { return lines[i] })
+	rebuildScopeLines(&cache, 1, 1, 3, hunks, len(lines), func(i int) string { return lines[i] })
 	if len(cache.lineScratch) != 0 {
 		t.Fatalf("after normal Rebuild len(lineScratch) = %d, want 0", len(cache.lineScratch))
 	}
@@ -35,7 +35,7 @@ func TestScopeHintCacheLineScratchReleasesReferences(t *testing.T) {
 	}
 
 	// Early return (same buffer, fewer than 2 hunks) must also leave zero string refs.
-	cache.Rebuild(2, 2, 3, hunks[:1], len(lines), func(i int) string { return lines[i] })
+	rebuildScopeLines(&cache, 2, 2, 3, hunks[:1], len(lines), func(i int) string { return lines[i] })
 	full = cache.lineScratch[:cap(cache.lineScratch)]
 	for i, s := range full {
 		if s != "" {
@@ -44,7 +44,7 @@ func TestScopeHintCacheLineScratchReleasesReferences(t *testing.T) {
 	}
 
 	// Empty buffer rebuild must release the backing array immediately.
-	cache.Rebuild(3, 3, 3, nil, 0, nil)
+	rebuildScopeLines(&cache, 3, 3, 3, nil, 0, nil)
 	if cache.lineScratch != nil || cap(cache.lineScratch) != 0 {
 		t.Fatalf("after empty Rebuild lineScratch = (len=%d cap=%d), want nil", len(cache.lineScratch), cap(cache.lineScratch))
 	}
@@ -64,14 +64,14 @@ func TestScopeHintCacheReleasesOversizedLineScratch(t *testing.T) {
 	}
 
 	var cache ScopeHintCache
-	cache.Rebuild(1, 1, 3, largeHunks, totalLines, largeLine)
+	rebuildScopeLines(&cache, 1, 1, 3, largeHunks, totalLines, largeLine)
 	if cap(cache.lineScratch) < 5497 {
 		t.Fatalf("first large Rebuild did not retain lineScratch for reuse: cap=%d", cap(cache.lineScratch))
 	}
 	firstBacking := &cache.lineScratch[:cap(cache.lineScratch)][0]
 
 	// Consecutive large-file Rebuild must reuse the exact same backing array.
-	cache.Rebuild(2, 2, 3, largeHunks, totalLines, largeLine)
+	rebuildScopeLines(&cache, 2, 2, 3, largeHunks, totalLines, largeLine)
 	if cap(cache.lineScratch) < 5497 {
 		t.Fatalf("second large Rebuild dropped lineScratch: cap=%d", cap(cache.lineScratch))
 	}
@@ -90,7 +90,7 @@ func TestScopeHintCacheReleasesOversizedLineScratch(t *testing.T) {
 		{OldStart: 1, OldEnd: 2, NewStart: 1, NewEnd: 2},
 		{OldStart: 25, OldEnd: 26, NewStart: 25, NewEnd: 26},
 	}
-	cache.Rebuild(3, 3, 3, smallHunks, 40, largeLine)
+	rebuildScopeLines(&cache, 3, 3, 3, smallHunks, 40, largeLine)
 	if cap(cache.lineScratch) > 4096 {
 		t.Fatalf("small Rebuild after large file retained oversized lineScratch cap=%d (want <= 4096)", cap(cache.lineScratch))
 	}
@@ -173,13 +173,13 @@ func BenchmarkScopeHintRebuild(b *testing.B) {
 					}
 					return "    call()"
 				}
-				cache.Rebuild(1, 1, 0, hunks, lines, read)
+				rebuildScopeLines(&cache, 1, 1, 0, hunks, lines, read)
 				if len(cache.hints) != gaps {
 					b.Fatalf("got %d hints for %d gaps", len(cache.hints), gaps)
 				}
 				b.ReportAllocs()
 				for b.Loop() {
-					cache.Rebuild(1, 1, 0, hunks, lines, read)
+					rebuildScopeLines(&cache, 1, 1, 0, hunks, lines, read)
 				}
 			})
 		}

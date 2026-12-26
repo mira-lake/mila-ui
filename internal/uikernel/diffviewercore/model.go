@@ -144,18 +144,20 @@ func EvaluateRenderFlags(
 }
 
 // StatsCache retains the last observed hunk list and line counts keyed by
-// buffer versions and editability so warm frames avoid recomputing diff stats.
+// buffer versions, editability, and whitespace comparison mode so warm frames
+// avoid recomputing diff stats.
 type StatsCache struct {
-	OldVersion uint64
-	NewVersion uint64
-	Editable   bool
-	Cached     bool
-	Attached   bool
-	Comparing  bool
-	Hunks      []Hunk
-	Count      int
-	Added      int
-	Deleted    int
+	OldVersion       uint64
+	NewVersion       uint64
+	Editable         bool
+	IgnoreWhitespace bool
+	Cached           bool
+	Attached         bool
+	Comparing        bool
+	Hunks            []Hunk
+	Count            int
+	Added            int
+	Deleted          int
 }
 
 // Reset clears cached statistics and attachment flags when the diff owner or

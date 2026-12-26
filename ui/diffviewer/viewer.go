@@ -1,11 +1,14 @@
 package diffviewer
 
 import (
+	"math"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uikernel/diffviewercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
@@ -67,12 +70,18 @@ type panes struct {
 	layout   editor.DiffLayout
 }
 
-type viewConfig struct {
+type viewInput struct {
 	panes
-	gen, paneGen                                           uint64
-	revision                                               uint64
-	editable, wrap, noNumbers, expanded, fit, noBackground bool
-	indicators                                             editor.DiffIndicators
+	revision                                                                 uint64
+	editable, wrap, noNumbers, expanded, fit, noBackground, ignoreWhitespace bool
+	sideMinBits                                                              uint32
+	fontFamily                                                               string
+	indicators                                                               editor.DiffIndicators
+}
+
+type viewConfig struct {
+	viewInput
+	gen, paneGen uint64
 }
 
 func sameViewConfig(a, b *viewConfig) bool {
@@ -84,20 +93,24 @@ func sameHunkNav(a, b *diffviewercore.HunkNav) bool {
 }
 
 type observation struct {
-	gen                        uint64
-	old, new                   *editor.Buffer
-	oldVersion, newVersion     uint64
-	comparing, editable, empty bool
+	gen                                          uint64
+	old, new                                     *editor.Buffer
+	oldVersion, newVersion                       uint64
+	comparing, editable, empty, ignoreWhitespace bool
 }
 
 type viewer struct {
 	c              *ui.Context
 	d              *editor.DiffState
 	o              Options
+	preview        *readOnlyPreview
 	root, stage    ui.Element
+	input          ui.Element
 	notes          ui.Element
 	tokens         ui.Reader[*theme.Tokens]
 	dis            *disabledTracker
+	avail          *overlay.AvailabilityGate
+	installedFont  string
 	config         *ui.Signal[*viewConfig]
 	cfgGen         uint64
 	paneGen        uint64
@@ -106,9 +119,10 @@ type viewer struct {
 	observed       *ui.Memo[*observation]
 	stats          diffviewercore.StatsCache
 	scope          diffviewercore.ScopeHintCache
-	scopeHunks     []diffviewercore.Hunk
+	scopeIgnoreWS  bool
 	expansion      *ui.Signal[uint64]
 	annHeights     map[diffviewercore.AnnotationKey]float64
+	annHeightsGen  uint64
 	splitWord      diffviewercore.SplitWordCache
 	textCache      *gutterTextCache
 	gutterBands    []diffviewercore.GutterBand
@@ -138,13 +152,37 @@ func (v *viewer) snapshot() viewConfig {
 	}
 	editable := prop.BoolOr(o.Editable, d.Editable)
 	return viewConfig{
-		panes: panes{d.Old, d.New, layout}, revision: rev,
-		editable: editable, wrap: d.Wrap, noNumbers: d.NoLineNumbers,
-		expanded: d.ExpandUnchanged, fit: d.FitContent, noBackground: d.NoBackground, indicators: d.Indicators,
+		viewInput: viewInput{
+			panes:            panes{d.Old, d.New, layout},
+			revision:         rev,
+			editable:         editable,
+			wrap:             d.Wrap,
+			noNumbers:        d.NoLineNumbers,
+			expanded:         d.ExpandUnchanged,
+			fit:              d.FitContent,
+			noBackground:     d.NoBackground,
+			ignoreWhitespace: d.IgnoreWhitespace,
+			sideMinBits:      math.Float32bits(d.SideMin),
+			fontFamily:       d.Font.Family,
+			indicators:       d.Indicators,
+		},
 	}
 }
 
 func (v *viewer) publish() { v.changes.Set(v.changes.Peek() + 1) }
+
+func (v *viewer) cancelNativeDrag(input ui.Element, refocus bool) {
+	if !input.Valid() || !v.d.DraggingLines() {
+		return
+	}
+	if refocus {
+		v.d.Focus()
+	}
+	input.Disabled(true)
+	if refocus {
+		input.Disabled(false)
+	}
+}
 
 func (v *viewer) configure(next viewConfig, refresh bool) {
 	d := v.d
@@ -155,12 +193,16 @@ func (v *viewer) configure(next viewConfig, refresh bool) {
 		next.new = editor.NewBuffer("")
 	}
 	d.Old, d.New, d.Layout, d.Editable = next.old, next.new, next.layout, next.editable
+	if v.app != nil {
+		v.syncFont(v.app.Peek().font)
+		next.fontFamily = d.Font.Family
+	}
 	prev := v.config.Peek()
 	if prev.old != next.old || prev.new != next.new {
 		v.stats.Reset()
 		v.splitWord.Reset()
 		v.scope = diffviewercore.ScopeHintCache{}
-		v.scopeHunks = nil
+		v.annHeightsGen = 0
 		if prev.old != nil {
 			// End the old input session before the native client can receive
 			// a late commit against its replacement buffer.
@@ -171,8 +213,15 @@ func (v *viewer) configure(next viewConfig, refresh bool) {
 			d.SetSelectedLines(editor.DiffLineRange{}, false)
 			d.SetScrollY(0)
 		}
+	} else if prev.old != nil && prev.ignoreWhitespace != next.ignoreWhitespace {
+		v.stats.Reset()
+		v.splitWord.Reset()
+		v.scope.Reset()
 	}
 	if prev.old == nil || prev.panes != next.panes {
+		if prev.old != nil {
+			v.cancelNativeDrag(v.input, false)
+		}
 		v.paneGen++
 	}
 	v.cfgGen++
@@ -193,7 +242,8 @@ func (v *viewer) observe() observation {
 		old: d.Old, new: d.New,
 		oldVersion: d.Old.Version(), newVersion: d.New.Version(),
 		comparing: comparing, editable: cfg.editable,
-		empty: d.Old.Len() == 0 && d.New.Len() == 0 && !comparing,
+		empty:            d.Old.Len() == 0 && d.New.Len() == 0 && !comparing,
+		ignoreWhitespace: d.IgnoreWhitespace,
 	}
 }
 
@@ -201,10 +251,17 @@ func (v *viewer) statsNow() diffviewercore.StatsCache {
 	ob := v.observed.Get()
 	if ob.comparing {
 		v.stats.MarkComparing()
-	} else if v.stats.NeedsUpdate(ob.oldVersion, ob.newVersion, ob.editable) {
-		hunks := copyHunks(v.stats.Hunks, v.d.Hunks())
-		added, deleted := v.d.Stats()
-		v.stats.Commit(ob.oldVersion, ob.newVersion, ob.editable, hunks, added, deleted)
+		v.stats.IgnoreWhitespace = ob.ignoreWhitespace
+	} else {
+		if v.stats.IgnoreWhitespace != ob.ignoreWhitespace {
+			v.stats.Reset()
+			v.stats.IgnoreWhitespace = ob.ignoreWhitespace
+		}
+		if v.stats.NeedsUpdate(ob.oldVersion, ob.newVersion, ob.editable) {
+			hunks := copyHunks(v.stats.Hunks, v.d.Hunks())
+			added, deleted := v.d.Stats()
+			v.stats.Commit(ob.oldVersion, ob.newVersion, ob.editable, hunks, added, deleted)
+		}
 	}
 	return v.stats
 }
@@ -225,7 +282,7 @@ func mountViewer(d *editor.DiffState, o Options, preview *readOnlyPreview) ui.El
 	}
 	c := ui.Current()
 	v := &viewer{
-		c: c, d: d, o: o,
+		c: c, d: d, o: o, preview: preview,
 		config:    ui.NewSignalFunc(&viewConfig{}, sameViewConfig),
 		changes:   ui.NewSignal(uint64(0)),
 		expansion: ui.NewSignal(uint64(0)),
@@ -259,11 +316,7 @@ func mountViewer(d *editor.DiffState, o Options, preview *readOnlyPreview) ui.El
 	readers.WatchUint64(func() uint64 {
 		next := v.snapshot()
 		cur := v.config.Peek()
-		if !snapInit || cur.old == nil || next.panes != cur.panes ||
-			next.revision != cur.revision || next.editable != cur.editable ||
-			next.wrap != cur.wrap || next.noNumbers != cur.noNumbers ||
-			next.expanded != cur.expanded || next.fit != cur.fit ||
-			next.noBackground != cur.noBackground || next.indicators != cur.indicators {
+		if !snapInit || cur.old == nil || next.viewInput != cur.viewInput {
 			snapInit = true
 			pending = next
 			snapGen++
@@ -291,7 +344,8 @@ func mountViewer(d *editor.DiffState, o Options, preview *readOnlyPreview) ui.El
 	}, func(a, b *observation) bool {
 		return a.old == b.old && a.new == b.new &&
 			a.oldVersion == b.oldVersion && a.newVersion == b.newVersion &&
-			a.comparing == b.comparing && a.editable == b.editable && a.empty == b.empty
+			a.comparing == b.comparing && a.editable == b.editable &&
+			a.empty == b.empty && a.ignoreWhitespace == b.ignoreWhitespace
 	})
 	v.app = v.appearance()
 	v.root.Children(func() {
@@ -315,6 +369,7 @@ func mountViewer(d *editor.DiffState, o Options, preview *readOnlyPreview) ui.El
 					}
 					return s.Height(v.height())
 				}))
+				v.avail = overlay.TrackAvailability(v.stage, v.dis.eff, nil)
 				// The stage sees a press before the native grip takes capture.
 				var auxiliary bool
 				v.stage.OnScroll(func(ui.ScrollEvent) bool {
@@ -336,7 +391,11 @@ func mountViewer(d *editor.DiffState, o Options, preview *readOnlyPreview) ui.El
 					mount.KeyedUint64(func() uint64 { return v.config.Get().paneGen }, func(uint64) {
 						ui.Dynamic(func() {
 							input := editor.DiffView(d)
+							v.input = input
 							readers.Untrack(func() {
+								if d.DraggingLines() {
+									v.cancelNativeDrag(input, true)
+								}
 								input.Style(s.Width(s.Fill), s.MinWidth(0), s.Dynamic(func() s.Attr {
 									if v.config.Get().fit {
 										return s.Attr{}
