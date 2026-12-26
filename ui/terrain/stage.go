@@ -10,7 +10,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -18,7 +17,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func (m *terrainMotion) stage(s *ActivityTerrainState, o ActivityTerrainOptions, narrow, narrowPeek func() bool, reduced, effDisabled ui.Reader[bool], ownUnavailable, unavailablePeek func() bool, change ui.Reader[int]) {
+func (m *terrainMotion) stage(s *ActivityTerrainState, o ActivityTerrainOptions, styleCache *terrainStyleCache, narrow, narrowPeek func() bool, reduced, effDisabled ui.Reader[bool], ownUnavailable, unavailablePeek func() bool, change ui.Reader[int]) ui.Element {
 	c := ui.Current()
 	tokens := theme.TokensOf()
 	pace := motion.PaceOf(motion.CadenceInteractive)
@@ -140,7 +139,6 @@ func (m *terrainMotion) stage(s *ActivityTerrainState, o ActivityTerrainOptions,
 	ui.Effect(func() {
 		change.Get()
 		wave.Get()
-		readColor(o.Color)
 		unit := prop.ReadText(o.Unit)
 		sampledUnit = unit
 		_ = c.Locale()
@@ -173,14 +171,23 @@ func (m *terrainMotion) stage(s *ActivityTerrainState, o ActivityTerrainOptions,
 	ui.OnCleanup(func() {
 		controls = ui.Element{}
 		m.tickCache = terrainTickCache{}
+		m.annotations = terrainAnnotationCache{}
+		m.currentAnn = terrainAnnotations{Cell: -1}
+		m.render.valid = false
+		m.Sized = false
+		m.cancelDrag()
+		m.returnToWeek()
+		m.Highlight = -1
+		m.selected = ""
+		m.from = [168]float32{}
+		m.To = [168]float32{}
 	})
 	stage.Draw(func(p *ui.Painter, r ui.Rect) {
 		accelerated = p.Accelerated()
 		if !paintutil.VisibleOverlap(r, p.Visible()) {
 			return
 		}
-		tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
-		style := terrainStyle(tok, paintutil.Color(p.Theme(), sampleColor(o.Color)))
+		style := styleCache.forPainter(p, tokens.Peek())
 		if controls.Valid() && stage.Valid() {
 			b, origin := controls.LayoutBounds(), stage.LayoutBounds()
 			b.X -= origin.X
@@ -191,9 +198,10 @@ func (m *terrainMotion) stage(s *ActivityTerrainState, o ActivityTerrainOptions,
 		snap := off || !c.WindowActive().Peek() || reduced.Peek()
 		a := m.currentAnn
 		if m.render.Width != r.W || m.render.Height != r.H {
+			tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
 			a = m.annotations.layout(c, tok, s, o, m.scene(r.W, r.H, p.Now(), snap), m.annotationCell(off), sampledUnit)
 		}
-		p.Clip(r, tok.Radius.Control, func() { paintTerrain(c, p, r, s, m, a, snap, off, style) })
+		p.Clip(r, style.controlRadius, func() { paintTerrain(c, p, r, s, m, a, snap, off, style) })
 	})
 	stage.Children(func() {
 		ui.Row().Ref(&controls).Style(st.Position(st.Absolute), st.InsetEnd(4), st.Top(4), st.Gap(2)).Children(func() {
@@ -266,6 +274,7 @@ func (m *terrainMotion) stage(s *ActivityTerrainState, o ActivityTerrainOptions,
 			})
 		})
 	})
+	return stage
 }
 
 func readColor(read func() st.Color) st.Color {
@@ -273,12 +282,4 @@ func readColor(read func() st.Color) st.Color {
 		return st.Color{}
 	}
 	return read()
-}
-
-func sampleColor(read func() st.Color) (color st.Color) {
-	if read == nil {
-		return st.Color{}
-	}
-	readers.Untrack(func() { color = read() })
-	return color
 }

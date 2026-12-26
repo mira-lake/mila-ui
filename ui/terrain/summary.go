@@ -81,7 +81,7 @@ func terrainSummary(s *ActivityTerrainState, o ActivityTerrainOptions, m *terrai
 				ui.Text(i18n.Live(c, "terrainBusiest")).Style(paintutil.Caption(tokens))
 				ui.Text(s.adopted.days[busiest]).Style(paintutil.BodySize(tokens), mygostyle.FontWeight(500))
 				ui.Text(func() string {
-					return terrainValue(o, s.summary.DayTotals[busiest]) + " " + prop.ReadText(o.Unit)
+					return terrainQuantityText(terrainValue(o, s.summary.DayTotals[busiest]), prop.ReadText(o.Unit))
 				}).Style(paintutil.Caption(tokens))
 			})
 		}
