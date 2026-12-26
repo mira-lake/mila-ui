@@ -269,6 +269,9 @@ func ComputeActiveHunkHighlight(top, bottom, scrollY float64, stage Rect, rtl bo
 	if rtl {
 		railX = stage.X + stage.W - 3
 	}
+	if !kernelbase.IsFinite32(railX) || !kernelbase.IsFinite32(stage.Y+cy0) || !kernelbase.IsFinite32(stage.Y+y0) || !kernelbase.IsFinite32(stage.Y+y1) {
+		return ActiveHunkHighlight{}, false
+	}
 	return ActiveHunkHighlight{
 		ShowTopEdge:    y0 >= 0 && y0 < stage.H,
 		TopEdgeY:       stage.Y + y0,

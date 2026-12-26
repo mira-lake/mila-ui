@@ -41,7 +41,7 @@ func VisibleLocalRange(rY, rH, visY, visH float32) (localTop, localBottom float3
 		return 0, 0, false
 	}
 	localTop = max(float32(0), visY-rY)
-	localBottom = min(rH, visY+visH-rY)
+	localBottom = min(rH, visY-rY+visH)
 	if !kernelbase.IsFinite32(localTop) || !kernelbase.IsFinite32(localBottom) || localBottom <= localTop {
 		return 0, 0, false
 	}
@@ -60,13 +60,13 @@ func TrackWidth(noScrollbars, fitContent bool, themeTrackW float32) float32 {
 // SplitLeftWidth computes the width of the left (old) pane in split layout,
 // respecting minimum column room and the configured split percentage.
 func SplitLeftWidth(
-	totalW, gutterW, charW, splitPercent, minBaseSpace, trackW float32,
+	totalW, gutterW, charW, splitPercent, minBaseSpace, trackW, gap float32,
 	classicIndicators bool,
 ) float32 {
-	if !kernelbase.PosFinite32(totalW) {
+	if !kernelbase.PosFinite32(totalW) || !kernelbase.PosFinite32(gap) {
 		return 0
 	}
-	room := max(totalW-1, float32(0))
+	room := max(totalW-gap, float32(0))
 	if !(splitPercent > 0) {
 		return room / 2
 	}
@@ -97,7 +97,7 @@ type PaneLayout struct {
 // ComputePaneLayout computes the old and new pane horizontal spans for unified
 // or split diff layouts.
 func ComputePaneLayout(
-	rX, rW, gutterW, charW, splitPercent, minBaseSpace, trackW float32,
+	rX, rW, gutterW, charW, splitPercent, minBaseSpace, trackW, gap float32,
 	unified, classicIndicators bool,
 ) PaneLayout {
 	if !kernelbase.IsFinite32(rX) || !kernelbase.PosFinite32(rW) {
@@ -107,12 +107,15 @@ func ComputePaneLayout(
 	if unified {
 		return PaneLayout{OldX: rX, OldW: rW, NewX: rX, NewW: rW}
 	}
-	leftW := SplitLeftWidth(rW, gutterW, charW, splitPercent, minBaseSpace, trackW, classicIndicators)
+	leftW := SplitLeftWidth(rW, gutterW, charW, splitPercent, minBaseSpace, trackW, gap, classicIndicators)
+	if !kernelbase.PosFinite32(gap) || !kernelbase.IsFinite32(rX+leftW+gap) {
+		return PaneLayout{}
+	}
 	return PaneLayout{
 		OldX: rX,
 		OldW: leftW,
-		NewX: rX + leftW + 1,
-		NewW: max(float32(0), rW-leftW-1),
+		NewX: rX + leftW + gap,
+		NewW: max(float32(0), rW-leftW-gap),
 	}
 }
 
@@ -128,7 +131,7 @@ func SideWrapWidth(paneW, gutterW, charW, trackW float32, classicIndicators bool
 		textX += 2 * cw
 	}
 	ww := pw - textX - tw - 4
-	return max(ww, cw*8)
+	return kernelbase.FiniteOrZero32(max(ww, cw*8))
 }
 
 // WrappedRowCount converts a measured wrapped text height and single-line
@@ -137,7 +140,7 @@ func WrappedRowCount(measuredH, oneLineH float32) int {
 	if !kernelbase.PosFinite32(oneLineH) || !kernelbase.PosFinite32(measuredH) {
 		return 1
 	}
-	rows := math.Round(float64(measuredH / oneLineH))
+	rows := math.Round(float64(measuredH) / float64(oneLineH))
 	if !kernelbase.IsFinite64(rows) || rows < 1 {
 		return 1
 	}
@@ -147,29 +150,33 @@ func WrappedRowCount(measuredH, oneLineH float32) int {
 	return max(1, int(rows))
 }
 
-// FirstVisibleHunk binary-searches hunks for the index near the first
-// potentially visible hunk at visTop, backing up by one predecessor so a
-// tall hunk whose top precedes visTop is never skipped.
-func FirstVisibleHunk(hunks []Hunk, layout Layout, visTop float64, lineTop func(Side, int) float64) int {
-	if len(hunks) == 0 || lineTop == nil || !kernelbase.IsFinite64(visTop) {
+// FirstVisibleHunk searches one pane and keeps a predecessor at the
+// viewport boundary. Hunks must be ordered and disjoint
+// on each side, including the insertion points of empty ranges. Only the
+// per-side end positions are monotone when the panes scroll without fillers.
+func FirstVisibleHunk(hunks []Hunk, side Side, visTop float64, lineTop func(Side, int) float64) int {
+	if lineTop == nil || !kernelbase.IsFinite64(visTop) {
 		return 0
 	}
-	// Jump near the first potentially visible hunk via binary search.
 	first := sort.Search(len(hunks), func(i int) bool {
-		_, bottom, ok := HunkVerticalBand(layout, hunks[i], lineTop)
-		return ok && bottom > visTop
+		_, end := hunks[i].lines(side)
+		return lineTop(side, end) > visTop
 	})
-	if first > 0 {
-		first--
+	return max(0, first-1)
+}
+
+func (h Hunk) lines(side Side) (int, int) {
+	if side == SideNew {
+		return h.NewStart, h.NewEnd
 	}
-	return first
+	return h.OldStart, h.OldEnd
 }
 
 // FirstVisibleLine binary-searches [start, end) for the first potentially
 // visible line at visTop, keeping one predecessor in case its wrapped rows
 // cross visTop.
 func FirstVisibleLine(start, end int, visTop float64, lineTop func(int) float64) int {
-	if end <= start || lineTop == nil || !kernelbase.IsFinite64(visTop) {
+	if start < 0 || end <= start || lineTop == nil || !kernelbase.IsFinite64(visTop) {
 		return start
 	}
 	// Binary-search the first potentially visible line inside large hunks,
