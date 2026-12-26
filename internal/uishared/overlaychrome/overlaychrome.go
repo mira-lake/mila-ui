@@ -9,15 +9,33 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+// Match the theme scope's fallback when a custom source has no value yet.
+type tokenSource struct{ src ui.Reader[*theme.Tokens] }
+
+func (r tokenSource) Get() *theme.Tokens {
+	if tok := r.src.Get(); tok != nil {
+		return tok
+	}
+	return theme.TokensPtrFor(nil)
+}
+
+func (r tokenSource) Peek() *theme.Tokens {
+	if tok := r.src.Peek(); tok != nil {
+		return tok
+	}
+	return theme.TokensPtrFor(nil)
+}
+
 func resolveTokensReader(tokens ui.Reader[*theme.Tokens]) ui.Reader[*theme.Tokens] {
 	if !readers.IsNil(tokens) {
-		return tokens
+		return tokenSource{tokens}
 	}
 	return theme.TokensOf()
 }
@@ -38,45 +56,34 @@ func CloseButton(c *ui.Context, labelKey string, onClick func()) ui.Element {
 	return btn
 }
 
-// ScrolledHairline mounts a passive paint-only bottom hairline inside host that
-// appears whenever scroll is scrolled past zero. It never alters host layout,
-// Draw callbacks, or hit testing, and updates reactively on scroll and theme
-// changes without capturing *theme.Tokens across frames.
+// ScrolledHairline uses the header's DrawOver slot to paint a separator
+// while the body is scrolled. Painting on the host keeps the line on the
+// viewport edge even when the header's own children scroll.
 func ScrolledHairline(host ui.Element, scroll *ui.ScrollState, tokens ui.Reader[*theme.Tokens]) {
 	if !host.Valid() || scroll == nil {
 		return
 	}
 	toks := resolveTokensReader(tokens)
-	layer, ok := paintutil.PassiveCanvas(host, paintutil.ProbeStyle)
-	if !ok {
-		return
-	}
-	active := ui.Current().WindowActive()
-	layer.Draw(func(p *ui.Painter, r ui.Rect) {
-		if r.W <= 0 || r.H <= 0 || ui.Untrack(scroll.Y) <= 0 {
+	c := ui.Current()
+	active := c.WindowActive()
+	visible := ui.NewMemo(func() bool { return scroll.Y() > 0 })
+	host.DrawOver(func(p *ui.Painter, r ui.Rect) {
+		if r.W <= 0 || r.H <= 0 || !visible.Peek() {
 			return
 		}
 		tok := paintutil.WindowTokens(p, toks.Peek(), active.Peek())
-		if tok == nil {
-			return
-		}
 		sep := paintutil.PainterColor(p, tok, tok.Border.Separator)
 		p.Line(r.X, r.Y+r.H-0.5, r.X+r.W, r.Y+r.H-0.5, 1, sep)
 	})
-
-	var next, previous [2]s.Color
-	readers.Watch(func() bool {
-		next = [2]s.Color{}
-		if scroll.Y() > 0 {
-			if tok := toks.Get(); tok != nil {
-				next[0] = tok.Border.Separator
-				next[1] = paintutil.TokenColor(tok, next[0])
-			}
+	// Only crossing the top changes visibility. While visible, either palette
+	// or window activation can change how the painter resolves the separator.
+	ui.Effect(func() {
+		if visible.Get() {
+			toks.Get()
+			c.Theme()
+			active.Get()
 		}
-		return next == previous
-	}, func() {
-		previous = next
-		layer.Repaint()
+		host.Repaint()
 	})
 }
 
@@ -98,7 +105,7 @@ func ActionFooter(tokens ui.Reader[*theme.Tokens], padH func() float32, actions 
 			tok := toks.Get()
 			pad := float32(16)
 			if padH != nil {
-				pad = max(0, padH())
+				pad = uimath.FiniteNonNegative(padH())
 			}
 			return s.Of(
 				s.Padding(10, pad),
@@ -114,12 +121,10 @@ func ActionFooter(tokens ui.Reader[*theme.Tokens], padH func() float32, actions 
 }
 
 // IconTile renders a decorative, accessibility-hidden icon container tile used
-// in overlay headers. When size <= 0, it defaults to 36 DIP.
+// in overlay headers. Nonpositive and non-finite sizes default to 36 DIP.
 func IconTile(tokens ui.Reader[*theme.Tokens], icon *ui.SVG, danger bool, size float32) ui.Element {
-	if size <= 0 {
-		size = 36
-	}
-	glyphSize := max(float32(14), size/2)
+	size = uimath.FinitePositiveOr(size, 36)
+	glyphSize := min(max(float32(14), size/2), max(0, size-2*theme.BorderWidthBase))
 	toks := resolveTokensReader(tokens)
 
 	tile := ui.Box().
@@ -157,7 +162,7 @@ func IconTile(tokens ui.Reader[*theme.Tokens], icon *ui.SVG, danger bool, size f
 		).
 		AccessHidden(true)
 
-	if icon != nil {
+	if icon != nil && glyphSize > 0 {
 		tile.Children(func() {
 			ui.Icon(icon).Style(
 				s.Width(glyphSize),
@@ -181,8 +186,9 @@ func TitleStack(title, subtitle prop.Text, tokens ui.Reader[*theme.Tokens]) ui.E
 	toks := resolveTokensReader(tokens)
 	return ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(4)).Children(func() {
 		if title != nil {
-			ui.Show(func() bool { return title() != "" }, func() {
-				ui.Text(title).Style(
+			text := ui.NewMemo(title)
+			ui.Show(func() bool { return text.Get() != "" }, func() {
+				ui.Text(text).Style(
 					s.FontWeight(s.Semibold),
 					s.LineHeight(1.35),
 					s.MinWidth(0),
@@ -192,8 +198,9 @@ func TitleStack(title, subtitle prop.Text, tokens ui.Reader[*theme.Tokens]) ui.E
 			})
 		}
 		if subtitle != nil {
-			ui.Show(func() bool { return subtitle() != "" }, func() {
-				ui.Text(subtitle).Style(
+			text := ui.NewMemo(subtitle)
+			ui.Show(func() bool { return text.Get() != "" }, func() {
+				ui.Text(text).Style(
 					s.LineHeight(1.45),
 					s.MinWidth(0),
 					paintutil.LabelSize(toks),
