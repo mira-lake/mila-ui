@@ -212,28 +212,21 @@ func resolveUsageBorderSpec(
 			}
 		}
 	default:
-		if darkCanvas {
-			hoverMix, restMix := float32(0.52), float32(0.25)
-			if stroked {
-				hoverMix, restMix = 0.58, 0.20
-			}
-			switch {
-			case isFocus:
-				activeColor = tok.Text.Primary
-			case isHover:
-				activeColor = tok.Border.Strong.Mix(tok.Text.Primary, hoverMix)
-			default:
-				activeColor = tok.Border.Strong.Mix(tok.Text.Primary, restMix)
-			}
-		} else {
-			switch {
-			case isFocus:
-				activeColor = tok.Border.Strong.Mix(tok.Text.Primary, 0.36)
-			case isHover:
-				activeColor = tok.Border.Strong
-			default:
-				activeColor = tok.Border.Control.Mix(tok.Border.Strong, 0.42)
-			}
+		// Keep the track at control contrast while the arc brightens on interaction.
+		if darkCanvas && !depleted && planTintAmount == 0 {
+			track = tok.Border.Control
+		}
+		switch {
+		case isFocus:
+			activeColor = tok.Text.Primary
+		case darkCanvas && isHover:
+			activeColor = tok.Border.Strong.Mix(tok.Text.Primary, 0.92)
+		case darkCanvas:
+			activeColor = tok.Border.Strong.Mix(tok.Text.Primary, 0.84)
+		case isHover:
+			activeColor = tok.Text.Secondary
+		default:
+			activeColor = tok.Text.Muted
 		}
 	}
 	// An explicit Plan tint owns the arc color in every style; the arc length
