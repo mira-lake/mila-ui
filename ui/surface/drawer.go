@@ -88,14 +88,14 @@ func Drawer(open *ui.Signal[bool], o DrawerOptions, body, actions func(), scroll
 	alive := mount.Alive()
 	disabledAtInput := ui.NewSignal(false).OwnedWrite()
 	available := func() bool {
-		dis := ownerDis.Get()
-		return !dis && !disabledAtInput.Get()
+		return !disabledAtInput.Get() && !ownerDis.Get()
 	}
 	availablePeek := func() bool {
 		return !disabledAtInput.Peek() && !ownerDis.Peek()
 	}
 	immediatePeek := func() bool {
-		return reduced.Peek() || !gate.Peek().CanAnimate() || !availablePeek()
+		a := gate.Peek()
+		return reduced.Peek() || a.Hidden || a.Inactive || !availablePeek()
 	}
 
 	initOpen := open.Peek() && availablePeek()
@@ -161,10 +161,10 @@ func Drawer(open *ui.Signal[bool], o DrawerOptions, body, actions func(), scroll
 			bits |= 2
 		}
 		a := gate.Get()
-		if !a.CanAnimate() {
+		if a.Hidden || a.Inactive {
 			bits |= 4
 		}
-		if a.Disabled {
+		if ownerDis.blocked(a) {
 			bits |= 16
 		}
 		return bits
@@ -234,7 +234,7 @@ func Drawer(open *ui.Signal[bool], o DrawerOptions, body, actions func(), scroll
 	}
 
 	ui.DialogBase(presence.Signal(), func(back, panel ui.Element) {
-		guardInput(back, open, disabledAtInput, alive, presence, func() bool { return ownerDis.Peek() })
+		guardInput(back, disabledAtInput, func() bool { return ownerDis.Peek() })
 		mount.MirrorDirection(back, dirReader)
 		back.Style(s.Justify(s.Start), s.Align(backAlign))
 

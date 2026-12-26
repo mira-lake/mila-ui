@@ -322,7 +322,7 @@ func (env *filterEnv) emit(next []Condition, announcement string, focusRemove fi
 }
 
 func (env *filterEnv) chooseValueByID(fieldID, optionID string, stamp sourceStamp) {
-	if !env.sourceMatches(stamp) {
+	if !env.gate.Peek().CanAct() || !env.sourceMatches(stamp) {
 		return
 	}
 	liveConds := conditionCatalog(readers.UntrackValue(env.readConditions))
@@ -436,7 +436,10 @@ func mountEditor(
 	env.readNarrow = narrowMemo.Get
 
 	env.gate = overlay.TrackAvailability(root, env.effectiveDisabled, nil)
-	env.readHidden = func() bool { return !env.gate.Get().CanAct() }
+	env.readHidden = func() bool {
+		a := env.gate.Get()
+		return a.Hidden || (!a.BeforeLayout && !a.InView)
+	}
 
 	// Effective menu style switches between CascadingMenu (>= 800 DIP) and ClickMenu (< 800 DIP).
 	cascadeMemo := ui.NewMemo(func() bool {
@@ -518,6 +521,11 @@ func mountEditor(
 	// Keep filtercore.State.Open synchronized when native MenuBase opens/closes openSig.
 	ui.Watch(env.openSig.Get, func(open, prev bool) {
 		if !env.alive {
+			return
+		}
+		// Native cascading menus can open independently of the click handler.
+		if open && !prev && !env.gate.Peek().CanAct() {
+			env.openSig.Set(false)
 			return
 		}
 		env.s.core.Open = open

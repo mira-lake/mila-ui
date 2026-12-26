@@ -154,7 +154,7 @@ func Banner(o BannerOptions) ui.Element {
 
 	if o.Borderless {
 		row.Style(s.Gap(theme.SpaceMicro), s.Wrap(o.Actions != nil))
-		row.Children(func() {
+		renderCopy := func() {
 			renderIcon()
 			combineText := func(title, msg string) string {
 				if title != "" && msg != "" {
@@ -192,9 +192,15 @@ func Banner(o BannerOptions) ui.Element {
 					}
 				})
 			}
-			if o.Actions != nil {
-				o.Actions()
+		}
+		row.Children(func() {
+			if o.Actions == nil {
+				renderCopy()
+				return
 			}
+			// Wrap actions as siblings of the whole caption, never the icon alone.
+			ui.Row().Style(s.Width(180), s.MinWidth(0), s.MaxWidth(s.Fill), s.Grow(1), s.Gap(theme.SpaceMicro), s.Align(s.Center)).Children(renderCopy)
+			o.Actions()
 		})
 		return row
 	}

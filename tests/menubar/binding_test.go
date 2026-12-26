@@ -293,3 +293,37 @@ func TestMenuBarIgnoredPeer(t *testing.T) {
 		t.Fatal("ignored peer opened")
 	}
 }
+
+func TestMenuBarInactiveRetainsPopup(t *testing.T) {
+	open := ui.NewSignal("")
+	h := testkit.New(t, func() { menubar.MenuBar(open, barMenus(nil), menubar.Options{OnAction: func(string) {}}) }, testkit.WithSize(500, 320))
+	menuClick(t, h.Tester, "Edit")
+	h.SetWindowActive(false)
+	h.Resize(120, 320)
+	h.SettleFrames(3)
+	if open.Peek() != "edit" {
+		t.Error("lost controlled popup")
+	}
+	h.SetWindowActive(true)
+	h.SettleFrames(4)
+	if r := menuAccess(t, h.Tester, ui.RoleMenuItem, "Edit").Bounds; r.W <= 0 || r.X >= 120 {
+		t.Fatal(r)
+	}
+}
+
+func TestMenuBarUnpaintedTrigger(t *testing.T) {
+	open := ui.NewSignal("")
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Opacity(0)).Children(func() {
+			menubar.MenuBar(open, barMenus(nil), menubar.Options{OnAction: func(string) {}})
+		})
+	})
+	h.Key(0, ui.KeyTab)
+	if !h.Focused("File") {
+		t.Fatal("unfocused trigger")
+	}
+	h.Key(0, ui.KeyEnter)
+	if open.Peek() != "" {
+		t.Fatal("unpainted menu opened")
+	}
+}

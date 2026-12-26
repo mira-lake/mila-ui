@@ -428,8 +428,13 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 			if !activeDrag {
 				return
 			}
-			if !canAct() {
+			a := gate.Peek()
+			if isDisabled() || a.Disabled || a.Hidden || !a.InView || a.Unpainted {
 				retireDrag(true)
+				return
+			}
+			// A window switch pauses the preview. Only its owner can end it.
+			if a.Inactive {
 				return
 			}
 			lx, _, _ := sliderface.PointerLocal(el, ev)
@@ -535,16 +540,8 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 		curReduced    bool
 		curOtherHash  uint64
 	)
-	// Subscribe after first visibility to avoid waking a stationary slider
-	// for the gate's initial paint.
-	firstView := el.InView(ui.InViewOptions{})
 	readers.WatchUint64(func() uint64 {
-		var a overlay.Availability
-		if firstView.Get() {
-			a = gate.Get()
-		} else {
-			a = gate.Peek()
-		}
+		a := gate.Get()
 		dis, iv, wh, wa := a.Disabled, a.InView, a.Hidden, !a.Inactive
 		red := reduced.Get()
 		rtl := rtlReader.Get()
@@ -558,8 +555,7 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 		other = sliderface.HashMix(other, tokStamp)
 
 		// Losing active appearance alone preserves the unfinished preview.
-		a.Inactive = false
-		cut = !a.CanAnimate()
+		cut = dis || wh || (!iv && !a.BeforeLayout)
 		before = a.BeforeLayout
 		curInView = iv
 		curWinActive = wa

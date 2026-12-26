@@ -492,3 +492,94 @@ func TestPopoverWithSeparateHiddenOwner(t *testing.T) {
 	h.SettleFrames(4)
 	h.MustFind("Action")
 }
+
+func TestDrawerAwayFromDeclaration(t *testing.T) {
+	open := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Position(s.Absolute), s.Top(-200), s.Height(600)).Children(func() {
+			surface.Drawer(open, surface.DrawerOptions{Title: prop.Str("Sheet")}, nil, nil, nil)
+		})
+	}, testkit.WithSize(800, 500), testkit.WithReduceMotion(false))
+	h.SettleFrames(4)
+	open.Set(true)
+	h.SettleMotion(time.Second)
+	h.MustAccessByRole(ui.RoleDialog, "Sheet")
+	open.Set(false)
+	h.Advance(40 * time.Millisecond)
+	if _, ok := h.AccessByRole(ui.RoleDialog, "Sheet"); !ok {
+		t.Fatal("exit snapped offscreen")
+	}
+	h.SettleMotion(time.Second)
+}
+
+func TestPopoverInactiveRetainsContents(t *testing.T) {
+	builds := 0
+	h := testkit.New(t, func() {
+		surface.Popover(ui.Button("Open"), ui.NewSignal(true), func() {
+			builds++
+			ui.Text("Draft")
+		})
+	})
+	h.SettleFrames(4)
+	h.SetWindowActive(false)
+	h.SettleFrames(3)
+	if !h.HasText("Draft") {
+		t.Error("discarded draft")
+	}
+	h.SetWindowActive(true)
+	h.SettleFrames(3)
+	if builds != 1 {
+		t.Fatal(builds)
+	}
+}
+
+func TestPopoverDeclarationUnmount(t *testing.T) {
+	src := ui.NewSignal(ui.Element{})
+	mode := ui.NewSignal(1)
+	var anchor ui.Element
+	h := testkit.New(t, func() {
+		anchor = ui.Button("Open")
+		ui.Show(func() bool { return mode.Get() == 1 }, func() {
+			surface.PopoverWith(ui.Element{}, ui.NewSignal(true), surface.PopoverOptions{AnchorReader: src}, func() { ui.Text("Reader") })
+		})
+		ui.Show(func() bool { return mode.Get() == 2 }, func() { surface.Popover(anchor, ui.NewSignal(true), func() { ui.Text("Direct") }) })
+	})
+	src.Set(anchor)
+	for _, next := range []int{1, 0, 2, 0} {
+		mode.Set(next)
+		h.SettleFrames(4)
+		if h.MustAccessByRole(ui.RoleButton, "Open").Expanded != (next != 0) {
+			t.Errorf("wrong expanded in mode %d", next)
+		}
+	}
+}
+
+func TestBorderlessBannerGroupsIconWithText(t *testing.T) {
+	const msg = "A very long description which will need far more width than the entire banner can provide"
+	for _, wrap := range []bool{false, true} {
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(280)).Children(func() {
+				surface.Banner(surface.BannerOptions{Borderless: true, Wrap: wrap, Message: prop.Str(msg), Actions: func() { ui.Button("More").Style(s.Width(70)) }})
+			})
+		}, testkit.WithSize(500, 300))
+		r := h.MustFind(msg)
+		if r.X <= 0 || r.W <= 0 || r.X+r.W > 280 {
+			t.Errorf("wrap=%t detached text %+v", wrap, r)
+		}
+		if !wrap && h.MustFind("More").Y >= r.Y+r.H {
+			t.Error("single line actions wrapped despite available room")
+		}
+	}
+}
+
+func TestSurfaceReservesBody(t *testing.T) {
+	var shown ui.Reader[bool]
+	h := testkit.New(t, func() {
+		tall := func() { ui.Text("Chrome").Style(s.Height(200)) }
+		surface.Surface(ui.NewSignal(true), surface.Options{}, tall, func() { shown = ui.Text("Body").InView(ui.InViewOptions{}) }, tall, nil)
+	}, testkit.WithSize(520, 150))
+	h.SettleFrames(4)
+	if !shown.Peek() {
+		t.Fatal("no room for body")
+	}
+}

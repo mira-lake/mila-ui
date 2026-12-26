@@ -113,7 +113,7 @@ func styleRowAction(row, action ui.Element, readActive func() bool, opts ...RowA
 		hovered
 		focused
 	)
-	state := ui.NewMemo(func() int {
+	state := readers.Memo(func() int {
 		marked := false
 		if markerGate != nil {
 			a := markerGate.Get()
@@ -151,7 +151,7 @@ func styleRowAction(row, action ui.Element, readActive func() bool, opts ...RowA
 			group.resumeReverse()
 		}
 	}
-	ui.Watch(state.Get, func(now, was int) {
+	readers.WatchInt(state.Get, func(now, was int) {
 		if !alive || pending {
 			return
 		}

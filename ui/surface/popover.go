@@ -133,6 +133,9 @@ func Popover(anchor ui.Element, open *ui.Signal[bool], body func()) {
 
 // PopoverWith builds interactive content in a native anchored popover
 // configured by o. Passing a nil open signal renders nothing safely.
+// When the declaration and anchor are in separate subtrees, hiding only
+// the declaration takes effect after layout. To suspend input immediately,
+// disable the declaration's container or close the popover as well.
 func PopoverWith(anchor ui.Element, open *ui.Signal[bool], o PopoverOptions, body func()) {
 	if open == nil {
 		return
@@ -145,54 +148,50 @@ func PopoverWith(anchor ui.Element, open *ui.Signal[bool], o PopoverOptions, bod
 	c := ui.Current()
 	winSize := c.Size()
 
-	var anchorSrc ui.Reader[ui.Element]
-	if hasAnchorReader {
-		anchorSrc = o.AnchorReader
-	} else {
+	anchorSrc := o.AnchorReader
+	if !hasAnchorReader {
 		anchorSrc = ui.NewSignal(anchor)
 	}
 
 	// The declaration can share a scroller with an anchor far from its origin.
 	owner := paintutil.InertOwner().Style(paintutil.ProbeStyle, s.Size(s.Auto))
 	tokens, ownerDis := observeOwner(owner)
+	// A popup follows both its anchor and the declaring subtree.
+	ownerDis.requireView = true
 	dirReader := mount.WatchDirection(c, owner)
 	// Pass ownerDis so leaf anchors (ui.Text/ui.Link) have a verified ancestor
 	// disabled source while container anchors continue probing their own
 	// disabled state as well.
 	layout := overlay.WatchAnchorLayoutWith(anchorSrc, ownerDis)
 
-	// A reactive anchor can live outside the subtree that owns the popup.
-	ownerGate := ownerDis.gate
 	initial := anchorSrc.Peek()
 	preopen := open.Peek()
 	mountPopover := func(el ui.Element) {
 		if !el.Valid() {
 			return
 		}
-		alive := mount.Alive()
+
 		gate := overlay.TrackAvailability(el, ownerDis, nil)
 		probe := paintutil.DisabledProbe(el)
 		ui.OnCleanup(func() {
 			probe.Remove()
-			if hasAnchorReader && el.Valid() && anchorSrc.Peek() != el {
+			if el.Valid() {
 				el.Expanded(false)
 			}
 		})
 		blocked := ui.NewSignal(false).OwnedWrite()
 		available := func() bool {
 			a := gate.Get()
-			if blocked.Get() || !ownerGate.Get().CanAnimate() || !a.CanAnimate() || anchorSrc.Get() != el || mount.DisabledSync(el, probe) {
+			if blocked.Get() || a.Hidden || a.Disabled || anchorSrc.Get() != el || mount.DisabledSync(el, probe) {
 				return false
 			}
 			return layout.Ready().Get() && a.InView || preopen && el == initial && a.BeforeLayout
 		}
 		presence := overlay.NewPresence(open, available, o.OnDismiss)
-		if hasAnchorReader {
-			el.Expanded(presence.Signal())
-		}
+		el.Expanded(presence.Signal())
 		buildPanel := func(panel ui.Element) {
-			guardInput(panel, open, blocked, alive, presence, func() bool {
-				return anchorSrc.Peek() != el || !ownerGate.Peek().CanAct() || !gate.Peek().CanAct() || mount.DisabledSync(el, probe)
+			guardInput(panel, blocked, func() bool {
+				return anchorSrc.Peek() != el || !gate.Peek().CanAct() || mount.DisabledSync(el, probe)
 			})
 			mount.MirrorDirection(panel, dirReader)
 			if o.Role != 0 {
@@ -204,7 +203,7 @@ func PopoverWith(anchor ui.Element, open *ui.Signal[bool], o PopoverOptions, bod
 				return tokens.Get().FloatingMaterial()
 			})
 
-			geom := ui.NewMemoFunc(func() *popoverGeom {
+			geom := readers.MemoFunc(func() *popoverGeom {
 				sz := winSize.Get()
 				w, h := sz.Width, sz.Height
 				r := layout.Bounds().Get()

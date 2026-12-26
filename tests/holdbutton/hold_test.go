@@ -513,9 +513,14 @@ func TestHoldNeverVisibleKeyboard(t *testing.T) {
 			holdbutton.Button(confirmed, "Hold", holdbutton.Options{OnConfirm: func() { t.Error("offscreen hold") }})
 		})
 	}, testkit.WithSize(320, 5))
-	h.SettleFrames(3)
 	h.Key(0, ui.KeyTab)
+	if !h.Focused("Hold") {
+		t.Fatal("hold button did not receive keyboard focus")
+	}
 	h.KeyPress(0, ui.KeySpace)
+	if h.Timers() != 0 {
+		t.Fatal("offscreen hold started timer")
+	}
 	h.Advance(2 * time.Second)
 	h.KeyRelease(0, ui.KeySpace)
 	if confirmed.Peek() {

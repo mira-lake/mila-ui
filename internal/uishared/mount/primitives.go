@@ -279,7 +279,9 @@ func RestoreDisclosureFocus(open *ui.Signal[bool], body, trigger ui.Element, dis
 			return
 		}
 		if prev && !next {
-			inBody := body.Valid() && ui.Untrack(body.FocusWithin) || hadFocus && !ui.Untrack(ui.Current().Root().FocusWithin)
+			c := ui.Current()
+			lostFocus := hadFocus && !c.FocusInOverlay() && !ui.Untrack(c.Root().FocusWithin)
+			inBody := body.Valid() && ui.Untrack(body.FocusWithin) || lostFocus
 			hadFocus = false
 			if !inBody || !trigger.Valid() {
 				return

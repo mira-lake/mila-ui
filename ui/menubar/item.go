@@ -34,9 +34,11 @@ func (b *menuBarState) mountTrigger(rowKey string) {
 	parts := ui.MenuBase(itemOpenSig)
 	trigger := parts.Trigger
 	// A resize or a label edit can clip the native return target.
-	shown := trigger.InView(ui.InViewOptions{})
-	ui.Watch(func() bool { return (itemOpenSig.Get() || trigger.Focused()) && !shown.Get() }, func(clipped, _ bool) {
-		if clipped && b.gate.Peek().CanAct() {
+	shown := trigger.InView(ui.InViewOptions{Amount: 1})
+	readers.WatchBool(func() bool {
+		return (itemOpenSig.Get() || trigger.Focused()) && !shown.Get() && b.gate.Get().CanAct()
+	}, func(clipped, _ bool) {
+		if clipped {
 			trigger.ScrollIntoView(ui.ScrollIntoViewOptions{})
 		}
 	})
@@ -185,7 +187,9 @@ func (b *menuBarState) mountTrigger(rowKey string) {
 			return
 		}
 		if open {
-			if blockOpen || b.blockedSync() || !b.gate.Peek().CanAnimate() || itemDisabled.Peek() {
+			// The host can replace its initial request before the first paint.
+			requested := b.activeOpenID.Peek() == menuID
+			if blockOpen || b.blockedSync() || (!requested && !b.gate.Peek().CanAct()) || itemDisabled.Peek() {
 				blockOpen = false
 				b.syncing = true
 				itemOpenSig.Set(false)

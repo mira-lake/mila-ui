@@ -468,3 +468,29 @@ func TestInvalidRegistrationPreservesOwner(t *testing.T) {
 		}
 	})
 }
+
+func TestDisclosurePreservesOverlayFocus(t *testing.T) {
+	open := ui.NewSignal(true)
+	var inside, outside ui.Element
+	var c *ui.Context
+	tt := newTester(t, func() {
+		c = ui.Current()
+		ui.DialogBase(ui.NewSignal(true), func(_, panel ui.Element) {
+			trigger := ui.Button("Expand")
+			body := ui.Column().Hidden(func() bool { return !open.Get() })
+			body.Children(func() { inside = ui.Button("Inside") })
+			outside = ui.Button("Outside")
+			RestoreDisclosureFocus(open, body, trigger, nil)
+		})
+	})
+	inside.Focus()
+	tt.Frame()
+	if !inside.Focused() {
+		t.Fatal("cannot focus body")
+	}
+	c.Post(func() { outside.Focus(); open.Set(false) })
+	tt.Frame()
+	if !outside.Focused() {
+		t.Fatal("collapse stole focus in dialog")
+	}
+}

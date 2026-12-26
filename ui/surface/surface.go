@@ -27,9 +27,10 @@ func namePanel(panel ui.Element, title, desc prop.Text) {
 }
 
 type ownerDisabledReader struct {
-	owner     ui.Element
-	gate      *overlay.AvailabilityGate
-	syncProbe ui.Element
+	owner       ui.Element
+	gate        *overlay.AvailabilityGate
+	syncProbe   ui.Element
+	requireView bool
 }
 
 func observeOwner(owner ui.Element) (ui.Reader[*theme.Tokens], *ownerDisabledReader) {
@@ -40,14 +41,20 @@ func observeOwner(owner ui.Element) (ui.Reader[*theme.Tokens], *ownerDisabledRea
 	}
 }
 
-// Get reports whether the surface owner is currently disabled.
+func (r *ownerDisabledReader) blocked(a overlay.Availability) bool {
+	return !r.owner.Valid() || a.Disabled || paintutil.DisabledNow(r.owner, r.syncProbe) ||
+		r.requireView && !a.InView && !a.BeforeLayout
+}
+
+// Get reports whether the surface owner is currently unavailable.
 func (r *ownerDisabledReader) Get() bool {
-	return !r.owner.Valid() || r.gate.Get().Disabled || paintutil.DisabledNow(r.owner, r.syncProbe)
+	return r.blocked(r.gate.Get())
 }
 
 // Peek reports whether the surface owner is currently disabled without subscribing.
 func (r *ownerDisabledReader) Peek() bool {
-	return !r.owner.Valid() || r.gate.Peek().Disabled || paintutil.DisabledNow(r.owner, r.syncProbe)
+	a := r.gate.Peek()
+	return r.blocked(a) || r.requireView && (a.Unpainted || a.BeforeLayout)
 }
 
 // PanelHeaderOptions supplies optional content and actions for PanelHeader.
@@ -171,22 +178,16 @@ type Options struct {
 
 // Suspend the layer during capture so the same input cannot reach a child
 // after its owner becomes unavailable. Keep the host's open intent intact.
-func guardInput(layer ui.Element, open, blocked *ui.Signal[bool], alive *bool, presence *overlay.Presence, unavailable func() bool) {
+func guardInput(layer ui.Element, blocked *ui.Signal[bool], unavailable func() bool) {
 	c := ui.Current()
+	// Presence observes this signal and rechecks the current owner on release.
+	release := func() { blocked.Set(false) }
 	mount.ObserveInput(layer, func(ev ui.InputEvent) {
 		switch ev.Kind {
 		case ui.InputKeyDown, ui.InputKeyUp, ui.InputPointerDown, ui.InputPointerUp:
 			if unavailable() {
 				blocked.Set(true)
-				c.Post(func() {
-					if !*alive {
-						return
-					}
-					blocked.Set(false)
-					if open.Peek() && !unavailable() {
-						presence.Set(true)
-					}
-				})
+				c.Post(release)
 			}
 		}
 	})
@@ -205,11 +206,9 @@ func ownedDialog(
 	tokens, ownerDis := observeOwner(owner)
 	dirReader := mount.WatchDirection(c, owner)
 
-	alive := mount.Alive()
 	disabledAtInput := ui.NewSignal(false).OwnedWrite()
 	available := func() bool {
-		dis := ownerDis.Get()
-		return !dis && !disabledAtInput.Get()
+		return !disabledAtInput.Get() && !ownerDis.Get()
 	}
 
 	presence := overlay.NewPresence(open, available, onDismiss)
@@ -218,7 +217,7 @@ func ownedDialog(
 	}
 
 	ui.DialogBase(presence.Signal(), func(back, panel ui.Element) {
-		guardInput(back, open, disabledAtInput, alive, presence, func() bool { return ownerDis.Peek() })
+		guardInput(back, disabledAtInput, func() bool { return ownerDis.Peek() })
 		mount.MirrorDirection(back, dirReader)
 		build(back, panel, tokens, dirReader, requestDismiss)
 	})
@@ -298,7 +297,10 @@ func Surface(open *ui.Signal[bool], o Options, header, body, footer func(), scro
 			return max(0, min(h-24, 620)-2)
 		}
 		if header != nil {
-			ui.ScrollView().Style(s.NoShrink(true), s.MaxHeight(func() float32 { return height() / 2 })).Children(header)
+			ui.ScrollView().Style(s.NoShrink(true), s.MaxHeight(func() float32 {
+				limit, _, _ := modalHeightBudget(height(), 0, body != nil, footer != nil)
+				return limit
+			})).Children(header)
 		}
 		bodyScroll := ui.ScrollView().
 			Style(s.Grow(1), s.MinHeight(0), s.Dynamic(func() s.Attr { return s.Padding(min(20, max(0, (height()-128)/2)), 20) }), s.Gap(theme.SpaceControl))
@@ -310,7 +312,10 @@ func Surface(open *ui.Signal[bool], o Options, header, body, footer func(), scro
 		}
 		if footer != nil {
 			ui.ScrollView().
-				Style(s.NoShrink(true), s.MaxHeight(func() float32 { return height() / 2 }),
+				Style(s.NoShrink(true), s.MaxHeight(func() float32 {
+					_, limit, _ := modalHeightBudget(height(), 0, body != nil, true)
+					return limit
+				}),
 					s.Dynamic(func() s.Attr { return s.Padding(min(12, max(0, (height()-112)/2)), 20) }),
 					s.BorderWidth(1, 0, 0, 0),
 					paintutil.BorderBase(tokens),

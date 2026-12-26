@@ -244,7 +244,8 @@ func mountMenuBar(c *ui.Context, openID *ui.Signal[string], readMenus func() []M
 
 	unavailable := ui.NewMemo(func() bool {
 		// A controlled initial opening can mount before the first layout.
-		return !gate.Get().CanAnimate()
+		a := gate.Get()
+		return a.Hidden || a.Disabled || (!a.BeforeLayout && !a.InView)
 	})
 
 	b.snapMemo = ui.NewMemoFunc(func() *menuSnapshot {
