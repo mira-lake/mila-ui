@@ -1,6 +1,7 @@
 package composer
 
 import (
+	"math"
 	"time"
 
 	"github.com/egoist/mygo/style"
@@ -301,17 +302,18 @@ func renderOrchestrationRail(
 
 				if len(blocks) > 0 {
 					batches := state.orch.orchestration.BatchCount()
-					var summary string
+					summaryKey, tipKey := "composerOrchSummary", "composerOrchSummaryTooltip"
+					args := map[string]any{"turns": state.orch.orchestration.TurnCount()}
 					if batches > 0 && !o.Orchestration.HideBatchCards {
-						summary = i18n.Text("composerOrchSummaryWithBatches", map[string]any{
-							"turns":   state.orch.orchestration.TurnCount(),
-							"batches": batches,
-						})
+						summaryKey, tipKey = "composerOrchSummaryWithBatches", "composerOrchSummaryWithBatchesTooltip"
+						args["batches"] = batches
 					} else {
-						summary = i18n.Text("composerOrchSummary", map[string]any{
-							"turns":    state.orch.orchestration.TurnCount(),
-							"messages": state.orch.orchestration.MessageCount(),
-						})
+						args["messages"] = state.orch.orchestration.MessageCount()
+					}
+					summary := i18n.Text(summaryKey, args)
+					summaryTip := i18n.Text(tipKey, args)
+					if !showLabelText {
+						summaryTip = labelText + " · " + summaryTip
 					}
 					pillBg := tok.Surface.Subtle
 					tagTone := tag.Neutral
@@ -331,10 +333,7 @@ func renderOrchestrationRail(
 						summaryW = orchSummaryWidthNarrow
 					}
 					pill := tag.Tag(summary, tagOpts).Style(style.Size(summaryW, 18)).Style(style.Padding(0, 5)).Style(style.Justify(style.Center)).
-						Style(style.Background(pillBg)).Style(style.FontFeatures("tnum"))
-					if !showLabelText {
-						pill.Tooltip(labelText)
-					}
+						Style(style.Background(pillBg)).Style(style.FontFeatures("tnum")).Tooltip(summaryTip)
 					if paused {
 						pill.Style(style.BorderWidth(1), style.BorderColor(tok.Status.Warning.Border))
 					}
@@ -362,6 +361,15 @@ func renderOrchestrationRail(
 				Key("orch-scroll").
 				Style(style.Direction(style.Horizontal), style.Overflow(style.ScrollX), style.Grow(1), style.MinWidth(0),
 					style.Height(trackH)).Scrollbars(false).TrackScroll(state.orch.orchScroll)
+			if state.orch.orchScrollToEnd {
+				state.orch.orchScrollToEnd = false
+				state.orch.orchScrollAnchor = orchScrollAnchor{}
+				var anim []ui.Animation
+				if !reduced {
+					anim = []ui.Animation{{Duration: theme.DurationFast, Ease: ui.EaseOut}}
+				}
+				state.orch.orchScroll.ScrollTo(math.MaxFloat32, 0, anim...)
+			}
 			bindDockEdges(scrollView, state.orch.orchScroll, tokens, dir)
 			scrollView.Children(func() {
 				track := ui.Row().Key("orch-track").Style(style.Height(trackH), style.Align(style.Center), style.Gap(orchTrackGap), style.Padding(0, orchTrackInset)).Disabled(o.disabled)

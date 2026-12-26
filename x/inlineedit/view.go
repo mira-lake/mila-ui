@@ -58,24 +58,25 @@ type Labels struct {
 }
 
 // BarPlacement chooses which side of the selected span anchors the floating bar.
-// The zero value places the bar below the selection.
+// The zero value is PlacementAuto.
 type BarPlacement int
 
 const (
+	// PlacementAuto anchors the floating bar below the selected span when room
+	// permits and flips above when space below is tighter (zero-value default).
+	PlacementAuto BarPlacement = iota
 	// PlacementBelow anchors the floating bar below the selected span.
-	PlacementBelow BarPlacement = iota
+	PlacementBelow
 	// PlacementAbove anchors the floating bar above the selected span.
 	PlacementAbove
-	// PlacementAuto anchors on whichever vertical side of the selection has more room.
-	PlacementAuto
 )
 
 // Options configures presentation and host-owned callbacks for View. OnRequest
 // must schedule work, never block the UI. OnCancel cancels the supplied attempt;
 // OnAccept applies Change to its original document, checking Change.Before.
 // Embedded places the same controls in flow instead of a floating popover.
-// Placement chooses whether the floating bar opens below, above or automatically
-// on the side with more room; zero defaults to PlacementBelow.
+// Placement chooses whether the floating bar opens automatically on the side
+// with more room (zero default), below, or above.
 // A nil Presets uses three localized actions; an empty slice hides them, and
 // State.SetPresets updates presets dynamically. Chain .Disabled(...) on the
 // returned element or an ancestor to disable editing, and configure reduced
@@ -88,7 +89,7 @@ type Options struct {
 	FontSize float32
 	// LineHeight overrides the prose line-height multiplier; nonpositive defaults to 1.7.
 	LineHeight float32
-	// Placement chooses which side of the selected span anchors the floating bar; zero defaults to PlacementBelow.
+	// Placement chooses which side of the selected span anchors the floating bar; zero defaults to PlacementAuto.
 	Placement BarPlacement
 	// Embedded renders the rewrite controls inline in layout flow rather than in a floating popover.
 	Embedded bool

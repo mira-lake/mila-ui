@@ -364,7 +364,9 @@ func Group(state *GroupState, o GroupOptions) ui.Element {
 			expanded:         openSig,
 			openness:         progressAnim,
 			mode:             headMode,
-			suppressBusy:     func() bool { return openSig.Get() && prop.ReadBool(o.Header.Busy) },
+			suppressBusy: func() bool {
+				return prop.ReadBool(o.Header.Busy) && (openSig.Get() || prop.ReadBool(o.Header.Failed) || prop.ReadText(o.FailureText) != "")
+			},
 			failureText:      o.FailureText,
 			hasFilters:       hasFilters,
 			hasActiveFilters: hasActiveFilters,

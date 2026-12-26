@@ -709,3 +709,92 @@ func TestOrchestrationSummaryThreeDigitFitsWithoutEllipsis(t *testing.T) {
 		})
 	}
 }
+
+func TestOrchestrationUserEnqueueRevealsTailAndSummaryTooltip(t *testing.T) {
+	for _, tc := range []struct {
+		locale      string
+		wantBatches string
+		wantMsgs    string
+	}{
+		{"en", "work batch", "messages"},
+		{"zh-Hans", "工作批次", "消息"},
+	} {
+		t.Run(tc.locale, func(t *testing.T) {
+			state := composer.NewState()
+			for i := 1; i <= 5; i++ {
+				state.EnqueueBlock("queued turn", nil, nil)
+			}
+			state.EnqueueBatch("Audit", composer.BatchProgress{Completed: 5, Total: 8, Status: composer.BatchSilent})
+			state.Text = "user submitted tail turn"
+
+			tt := testkit.NewDeferred(t, func() {
+				ui.Current().SetTheme(theme.Theme(true))
+				composer.Composer(state, composer.Options{
+					Status:         func() composer.Status { return composer.StatusStreaming },
+					SubmitShortcut: composer.SubmitEnter,
+					Orchestration: composer.OrchestrationOptions{
+						Enabled: true,
+					},
+					OnSubmit: func(ev composer.SubmitEvent) {
+						state.EnqueueSubmissionWithPolicy(ev, composer.TurnSourceUser, composer.QueuePriorityFIFO, false)
+						state.ClearDraft()
+					},
+				})
+			}, 560, 260, testkit.WithReduceMotion(true))
+			tt.SetLocale(tc.locale)
+			tt.Frame()
+			tt.Frame()
+
+			// Programmatic enqueues keep the first block anchored.
+			first, ok := tt.AccessByRole(ui.RoleGroup, "#1 queued turn")
+			if !ok || first.Offscreen {
+				t.Fatalf("%s: programmatic seed should keep #1 visible, got %+v", tc.locale, first)
+			}
+
+			// Summary pill exposes an explanatory tooltip at regular width.
+			summaryRect, ok := tt.Find("5t · 1b")
+			if !ok {
+				t.Fatalf("%s: missing 5t · 1b summary pill", tc.locale)
+			}
+			tt.MoveTo(summaryRect.Center())
+			tt.Advance(700 * time.Millisecond)
+			tip, ok := tt.AccessByRole(ui.RoleTooltip, "")
+			if !ok || !strings.Contains(tip.Name, tc.wantBatches) {
+				t.Fatalf("%s: summary pill tooltip = %q (ok=%v), want substring %q", tc.locale, tip.Name, ok, tc.wantBatches)
+			}
+
+			// User-initiated enqueue via Enter scrolls the newly appended tail block into view.
+			ed, ok := tt.AccessByRole(ui.RoleTextField, "")
+			if !ok {
+				t.Fatal("missing composer editor")
+			}
+			tt.ClickAt(ed.Bounds.Center())
+			tt.Key(0, ui.KeyEnter)
+			tt.Frame()
+			tt.Frame()
+
+			tail, ok := tt.AccessByRole(ui.RoleGroup, "#6 user submitted tail turn")
+			if !ok || tail.Offscreen {
+				t.Fatalf("%s: user-submitted tail block should be scrolled into viewport, got ok=%v offscreen=%v bounds=%v", tc.locale, ok, tail.Offscreen, tail.Bounds)
+			}
+
+			// Also verify non-batch summary tooltip copy.
+			state.ClearOrchestration()
+			state.EnqueueBlock("only turn", nil, nil)
+			tt.Frame()
+			tt.Frame()
+			msgRect, ok := tt.Find("1t · 1m")
+			if !ok {
+				t.Fatalf("%s: missing 1t · 1m summary pill", tc.locale)
+			}
+			tt.MoveTo(ui.Point{X: 2, Y: 2})
+			tt.Frame()
+			tt.MoveTo(msgRect.Center())
+			tt.Advance(700 * time.Millisecond)
+			tip2, ok := tt.AccessByRole(ui.RoleTooltip, "")
+			if !ok || !strings.Contains(tip2.Name, tc.wantMsgs) {
+				t.Fatalf("%s: non-batch summary tooltip = %q (ok=%v), want substring %q", tc.locale, tip2.Name, ok, tc.wantMsgs)
+			}
+		})
+	}
+}

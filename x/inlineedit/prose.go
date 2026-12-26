@@ -12,19 +12,91 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+type prosePassage struct {
+	before, selected, after string
+	cmp                     *textdiff.Comparison
+	dim                     bool
+}
+
 // Runs are part of one native paragraph. Mirror the selected run into an
 // inert layout box so clipping and layer placement follow that range.
 type rangeLayout struct {
 	c                  *ui.Context
+	v                  *documentView
 	layer, run, anchor ui.Element
 	markers            []ui.Element
+	part               *ui.Memo[*prosePassage]
 	diff               *ui.Memo[*inlineDiff]
 }
 
 // ContentSize leaves the intrinsic size to the underlying text.
 func (*rangeLayout) ContentSize() (float32, float32) { return 0, 0 }
 
-// Place positions the inline change markers within the text bounds.
+func (p *rangeLayout) firstLineStartX(w float32) (startX float32, rtl, ok bool) {
+	if p.c == nil || p.v == nil || p.part == nil || w <= 0 {
+		return 0, false, false
+	}
+	a := p.part.Peek()
+	if a == nil || a.selected == "" {
+		return 0, false, false
+	}
+	startRune := utf8.RuneCountInString(a.before)
+	var spans []ui.Span
+	var base st.Attr
+	if diff := p.diff.Peek(); diff != nil && len(diff.spans) > 0 {
+		spans, base, rtl = diff.spans, diff.style, diff.rtl
+	} else {
+		t := p.v.tokens.Peek()
+		base = readingStyleAttr(p.v.FontSize, p.v.LineHeight, t)
+		rtl = p.c.Direction() == ui.RightToLeft
+		spans = []ui.Span{{Text: a.before}, {Text: a.selected}, {Text: a.after}}
+	}
+	shapeW := max(w, 0.01)
+	var lay *ui.TextLayout
+	if !rtl {
+		lay = p.c.ShapeRichText(spans, base, shapeW)
+	} else {
+		lay = ui.ShapeRichTextWith(spans, base, ui.TextShape{Width: shapeW, RTL: true})
+	}
+	if lay == nil {
+		return 0, rtl, false
+	}
+	for li := range lay.Lines {
+		line := &lay.Lines[li]
+		if line.End < startRune {
+			continue
+		}
+		if line.End == startRune && li+1 < len(lay.Lines) && lay.Lines[li+1].Start == startRune {
+			continue
+		}
+		for _, g := range line.Glyphs {
+			if g.Runes <= 0 {
+				continue
+			}
+			if g.Cluster <= startRune && startRune < g.Cluster+g.Runes {
+				frac := float32(startRune-g.Cluster) / float32(g.Runes)
+				if g.RTL {
+					return g.X + g.Advance*(1-frac), rtl, true
+				}
+				return g.X + g.Advance*frac, rtl, true
+			}
+			if g.Cluster > startRune {
+				if g.RTL {
+					return g.X + g.Advance, rtl, true
+				}
+				return g.X, rtl, true
+			}
+		}
+		if rtl {
+			return line.X, rtl, true
+		}
+		return line.X + line.Width, rtl, true
+	}
+	return 0, rtl, false
+}
+
+// Place positions the inline change markers and keeps the floating bar anchor
+// pinned horizontally to the start of the selection's first line.
 func (p *rangeLayout) Place(w, h float32) {
 	if !p.layer.Valid() || !p.anchor.Valid() {
 		return
@@ -35,11 +107,23 @@ func (p *rangeLayout) Place(w, h float32) {
 		r = p.run.LayoutBounds()
 	}
 	x, y := r.X-b.X, r.Y-b.Y
+	anchorW, anchorH := max(1, r.W), max(1, r.H)
 	if r.H <= 0 {
 		x, y = 0, 0
-		r.W, r.H = w, h
+		anchorW, anchorH = max(1, w), max(1, h)
+	} else if startX, rtl, ok := p.firstLineStartX(w); ok {
+		if rtl {
+			clamped := max(float32(1), min(startX, w))
+			anchorX := min(x, clamped-1)
+			x = anchorX
+			anchorW = max(float32(1), clamped-anchorX)
+		} else {
+			clamped := max(float32(0), min(startX, max(float32(0), w-1)))
+			anchorW = max(float32(1), (x+r.W)-clamped)
+			x = clamped
+		}
 	}
-	p.anchor.Place(x, y, max(1, r.W), max(1, r.H))
+	p.anchor.Place(x, y, anchorW, anchorH)
 	if diff := p.diff.Peek(); diff != nil && w > 0 && len(diff.markers) > 0 {
 		draws := diffspans.PlaceMarkers(p.c, diff.spans, diff.style, w, diff.fontSize, diff.rtl, diff.markers)
 		for i, marker := range p.markers {
@@ -67,7 +151,7 @@ type inlineDiff struct {
 func (v *documentView) prose(reading st.Attr) *rangeLayout {
 	s := v.state
 	c := ui.Current()
-	p := &rangeLayout{c: c}
+	p := &rangeLayout{c: c, v: v}
 	ui.OnCleanup(func() {
 		p.markers = nil
 		p.layer = ui.Element{}
@@ -77,16 +161,11 @@ func (v *documentView) prose(reading st.Attr) *rangeLayout {
 	v.scope = ui.Column().Style(full).Selectable()
 	v.scope.Children(func() {
 		tokens := v.tokens
-		type passage struct {
-			before, selected, after string
-			cmp                     *textdiff.Comparison
-			dim                     bool
-		}
-		part := ui.NewMemoFunc(func() *passage {
+		part := ui.NewMemoFunc(func() *prosePassage {
 			if s.Phase() == Idle || s.source != v.text() {
-				return &passage{before: v.text()}
+				return &prosePassage{before: v.text()}
 			}
-			a := passage{before: s.before, selected: s.selected, after: s.after}
+			a := prosePassage{before: s.before, selected: s.selected, after: s.after}
 			if s.phase != Prompt && s.proposal != nil {
 				a.dim = s.phase == Generating
 				if s.proposal.Original() != s.proposal.Replacement() {
@@ -94,7 +173,8 @@ func (v *documentView) prose(reading st.Attr) *rangeLayout {
 				}
 			}
 			return &a
-		}, func(a, b *passage) bool { return *a == *b })
+		}, func(a, b *prosePassage) bool { return *a == *b })
+		p.part = part
 
 		p.diff = ui.NewMemo(func() *inlineDiff {
 			a := part.Get()

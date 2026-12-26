@@ -302,7 +302,9 @@ func TestBarPlacementBelowAboveAndAuto(t *testing.T) {
 		topPad    float32
 		wantAbove bool
 	}{
-		{"default below", inlineedit.PlacementBelow, 240, false},
+		{"zero default auto below near top", 0, 20, false},
+		{"zero default auto above near bottom", 0, 380, true},
+		{"explicit below", inlineedit.PlacementBelow, 240, false},
 		{"explicit above", inlineedit.PlacementAbove, 240, true},
 		{"auto chooses below near top", inlineedit.PlacementAuto, 20, false},
 		{"auto chooses above near bottom", inlineedit.PlacementAuto, 380, true},
@@ -340,6 +342,60 @@ func TestBarPlacementBelowAboveAndAuto(t *testing.T) {
 				t.Fatalf("expected bar below anchor: bar=%+v anchor=%+v", popup.Bounds, anchor)
 			}
 		})
+	}
+}
+
+func TestMultilineSelectionAnchorFixedToFirstLineStart(t *testing.T) {
+	const doc = "We are really excited to announce that the new reports will gradually become available to all teams next week."
+	start := strings.Index(doc, "the new reports")
+	singleEnd := start + len("the new reports")
+	multiEnd := start + len("the new reports will gradually become available to all teams")
+
+	openPopupX := func(sel inlineedit.Selection, resolveLonger bool) float32 {
+		t.Helper()
+		var s inlineedit.State
+		selectText(t, &s, doc, sel.Start, sel.End)
+		tt := testkit.New(t, func() {
+			ui.Column().Style(st.Width(520), st.Padding(20)).Children(func() {
+				inlineedit.View(&s, doc, inlineedit.Options{
+					Placement: inlineedit.PlacementBelow,
+					OnRequest: func(inlineedit.Request) {},
+				})
+			})
+		}, testkit.WithSize(720, 560), testkit.WithReduceMotion(true)).Tester
+		tt.SetLocale("en")
+		tt.Frame()
+		if resolveLonger {
+			s.SetInstruction("Expand")
+			req, err := s.Begin()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := s.Resolve(req, comparison(t, doc[sel.Start:sel.End], "the updated quarterly reports that wrap onto a second line")); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			tt.Frame()
+		}
+		popup, ok := tt.AccessByRole(ui.RolePopup, "")
+		if !ok {
+			t.Fatal("missing floating bar popup")
+		}
+		return popup.Bounds.X
+	}
+
+	singleX := openPopupX(inlineedit.Selection{Start: start, End: singleEnd}, false)
+	multiX := openPopupX(inlineedit.Selection{Start: start, End: multiEnd}, false)
+	diffWrapX := openPopupX(inlineedit.Selection{Start: start, End: singleEnd}, true)
+
+	if singleX <= 40 {
+		t.Fatalf("expected mid-line selection anchor well right of left margin, got x=%.1f", singleX)
+	}
+	if diff := multiX - singleX; diff < -2 || diff > 2 {
+		t.Fatalf("multiline selection anchor jumped horizontally from first-line start: singleX=%.1f multiX=%.1f", singleX, multiX)
+	}
+	if diff := diffWrapX - singleX; diff < -2 || diff > 2 {
+		t.Fatalf("wrapped review diff anchor jumped horizontally from first-line start: singleX=%.1f diffWrapX=%.1f", singleX, diffWrapX)
 	}
 }
 

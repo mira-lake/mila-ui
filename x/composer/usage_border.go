@@ -115,30 +115,20 @@ func resolveUsageTrack(
 		}
 	}
 
-	if stroked {
-		switch {
-		case isFocus:
-			if depleted {
-				if hc {
-					return tok.Text.Primary, focusWidth
-				}
-				return tok.Border.Control, focusWidth
+	if stroked || theme.RelativeLuminance(tok.Surface.Canvas) < 0.5 {
+		if isFocus && depleted {
+			if stroked && hc {
+				return tok.Text.Primary, focusWidth
 			}
-			if hc {
-				return tok.Border.Strong, theme.BorderWidthBase
+			if stroked {
+				return tok.Border.Strong, focusWidth
 			}
-			return tok.Border.Subtle, theme.BorderWidthBase
-		case isHover:
-			if hc {
-				return tok.Border.Subtle, theme.BorderWidthBase
-			}
-			return tok.Border.Hairline, theme.BorderWidthBase
-		default:
-			if hc {
-				return tok.Border.Hairline, theme.BorderWidthBase
-			}
-			return tok.Border.Frame, theme.BorderWidthBase
+			return tok.Border.Control, focusWidth
 		}
+		if (isFocus || isHover) && (!stroked || hc) {
+			return tok.Border.Strong, theme.BorderWidthBase
+		}
+		return tok.Border.Control, theme.BorderWidthBase
 	}
 
 	switch {
@@ -227,16 +217,16 @@ func resolveUsageBorderSpec(
 			case isHover:
 				activeColor = tok.Border.Strong.Mix(tok.Text.Primary, 0.58)
 			default:
-				activeColor = tok.Border.Strong.Mix(tok.Text.Primary, 0.12)
+				activeColor = tok.Border.Strong.Mix(tok.Text.Primary, 0.20)
 			}
 		case theme.RelativeLuminance(tok.Surface.Canvas) < 0.5:
 			switch {
 			case isFocus:
-				activeColor = tok.Border.Strong.Mix(tok.Text.Primary, 0.56)
+				activeColor = tok.Text.Primary
 			case isHover:
-				activeColor = tok.Border.Strong.Mix(tok.Text.Primary, 0.28)
+				activeColor = tok.Border.Strong.Mix(tok.Text.Primary, 0.52)
 			default:
-				activeColor = tok.Border.Control.Mix(tok.Border.Strong, 0.72)
+				activeColor = tok.Border.Strong.Mix(tok.Text.Primary, 0.25)
 			}
 		default:
 			switch {

@@ -18,7 +18,7 @@ Selection-anchored AI rewrite prompt and inline diff review inside selectable pr
 - Import `github.com/mira-lake/mila-ui/x/inlineedit` (and `github.com/mira-lake/mila-ui/ui/prop` for `prop.Text` and `prop.Bool`).
 - Primary call: `inlineedit.View(state, text, o)` (`func View[S ui.StringValue](state *State, text S, o Options) ui.Element`) with `*inlineedit.State`, `inlineedit.Options`, `inlineedit.Preset`, `inlineedit.Labels`, `inlineedit.Selection`, `inlineedit.Request`, and `inlineedit.Change`. `text` accepts `string`, `func() string`, `*ui.Signal[string]`, `*ui.Memo[string]`, or `*ui.Async[string]` (for an interface `ui.Reader[string]`, pass its Get method as the getter).
 - Options channels: `Options.Description` is `prop.Text` (`prop.Str` or `func() string`) and `Options.ReadOnly` is `prop.Bool` (`prop.True`, `prop.Flag`, or `func() bool`); `FontSize`, `LineHeight`, `Placement`, `Embedded`, `Labels`, initial `Presets`, `OnRequest`, `OnCancel`, and `OnAccept` are mount-time static options (update presets live via `State.SetPresets`).
-- Placement & phases: `inlineedit.PlacementBelow` (default), `inlineedit.PlacementAbove`, `inlineedit.PlacementAuto`; `inlineedit.Idle`, `inlineedit.Prompt`, `inlineedit.Generating`, `inlineedit.Review`, `inlineedit.Failed`; errors `inlineedit.ErrDocumentChanged`, `inlineedit.ErrStaleRequest`.
+- Placement & phases: `inlineedit.PlacementAuto` (default, flips above when space below is tighter), `inlineedit.PlacementBelow`, `inlineedit.PlacementAbove`; `inlineedit.Idle`, `inlineedit.Prompt`, `inlineedit.Generating`, `inlineedit.Review`, `inlineedit.Failed`; errors `inlineedit.ErrDocumentChanged`, `inlineedit.ErrStaleRequest`.
 - Forms: `AIInlineEdit-01..AIInlineEdit-06` (selection rewrite, embedded controls, streaming preview, review/accept, failure recovery, deletion).
 
 ## State, Identity & Host Ownership
@@ -33,7 +33,7 @@ Selection-anchored AI rewrite prompt and inline diff review inside selectable pr
 - `State.Select` uses half-open rune offsets (`inlineedit.Selection{Start, End}`), rejects documents above 256 KiB or invalid UTF-8, and requires exact source matching rather than substring search.
 - `State.Preview` displays partial results in the bar while keeping the prose reference stable; only `State.Resolve` installs a reviewable inline diff, and `State.Accept` rejects partial previews or changed source documents (`inlineedit.ErrDocumentChanged`).
 - `State.Stop` and `State.Discard` return `(Request, bool)` so the host cancels obsolete provider work; stale replies return `inlineedit.ErrStaleRequest` (or `false` from `State.Fail`).
-- Keyboard selection supports `Ctrl+K` / `Super+K` to open the prompt; `State.EditInstruction` returns to prompt editing without discarding an existing completed proposal.
+- Keyboard selection supports `Ctrl+K` / `Super+K` to open the prompt; `State.EditInstruction` returns to prompt editing without discarding an existing completed proposal. Multi-line selections and wrapped diffs keep the floating bar anchored horizontally to the start of the selection's first line.
 
 ## Related & Next Hop
 

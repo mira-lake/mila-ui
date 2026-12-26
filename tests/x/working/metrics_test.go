@@ -3,6 +3,7 @@ package working_test
 import (
 	"strings"
 	"testing"
+	"time"
 
 	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -520,8 +521,8 @@ func TestRoundMetricsStructuredPopoverHierarchyAndClose(t *testing.T) {
 	}
 }
 
-func TestRoundMetricsExpandingActionDoesNotShiftRightReadings(t *testing.T) {
-	ref := working.MetricsRef{Session: "s", Thread: "t", Round: "4", Window: "hover-stable"}
+func TestRoundMetricsExpandingActionPushesReadingsDownWithoutOverlap(t *testing.T) {
+	ref := working.MetricsRef{Session: "s", Thread: "t", Round: "4", Window: "hover-push"}
 	snap := working.MetricsSnapshot{
 		Ref:      ref,
 		Terminal: true,
@@ -533,66 +534,91 @@ func TestRoundMetricsExpandingActionDoesNotShiftRightReadings(t *testing.T) {
 			{ID: "hit", Label: "Cache hit", Value: "18.2", Unit: "%", Known: true, Tone: working.MetricToneWarning},
 		},
 	}
-	tt := newWindow(t, func() {
-		ui.Current().SetTheme(theme.Theme(false))
-		ui.Column().Style(st.Size(st.Fill)).Children(func() {
-			working.RoundMetrics(snapOf(snap), refOf(ref), working.MetricsOptions{
-				Actions: func() {
-					theme.WithReducedMotion(ui.NewSignal(true), func() {
-						ui.Row().Style(st.Gap(4)).Children(func() {
-							style := button.Style{Size: button.Small, Variant: button.Quiet}
-
-							button.ExpandingIconButton("Copy reply text", icons.Copy(), style)
-
-							button.ExpandingIconButton("Fork from round", icons.GitFork(), style)
+	for _, reduced := range []bool{true, false} {
+		name := "animated"
+		if reduced {
+			name = "reduced"
+		}
+		t.Run(name, func(t *testing.T) {
+			tt := newWindow(t, func() {
+				ui.Current().SetTheme(theme.Theme(false))
+				ui.Column().Style(st.Size(st.Fill)).Children(func() {
+					theme.WithReducedMotion(ui.NewSignal(reduced), func() {
+						working.RoundMetrics(snapOf(snap), refOf(ref), working.MetricsOptions{
+							Actions: func() {
+								ui.Row().Style(st.Gap(4)).Children(func() {
+									style := button.Style{Size: button.Small, Variant: button.Quiet}
+									button.ExpandingIconButton("Copy reply text", icons.Copy(), style)
+									button.ExpandingIconButton("Fork from round", icons.GitFork(), style)
+								})
+							},
 						})
 					})
-				},
-			})
+				})
+			}, 420, 160)
+			tt.SetLocale("en")
+			tt.Frame()
+			tt.Frame()
+
+			hitBefore, ok := tt.AccessByRole(ui.RoleGroup, "Cache hit 18.2 %")
+			if !ok {
+				t.Fatal("missing hit reading before hover")
+			}
+			detailBefore, ok := tt.AccessByRole(ui.RoleButton, "Details")
+			if !ok {
+				t.Fatal("missing Details button before hover")
+			}
+			copyBtn, ok := tt.AccessByRole(ui.RoleButton, "Copy reply text")
+			if !ok {
+				t.Fatal("missing Copy expanding button")
+			}
+			copyCenter := copyBtn.Bounds.Y + copyBtn.Bounds.H/2
+			detailCenter := detailBefore.Bounds.Y + detailBefore.Bounds.H/2
+			if diff := copyCenter - detailCenter; diff < -0.5 || diff > 0.5 {
+				t.Fatalf("expanding action not vertically centered with trailing detail: copy=%v detail=%v", copyBtn.Bounds, detailBefore.Bounds)
+			}
+
+			// Hover the expanding button so it widens; readings push downward without overlap.
+			tt.MoveTo(ui.Point{X: copyBtn.Bounds.X + copyBtn.Bounds.W/2, Y: copyBtn.Bounds.Y + copyBtn.Bounds.H/2})
+			if !reduced {
+				tt.Advance(400 * time.Millisecond)
+			}
+			tt.Frame()
+
+			copyExpanded, _ := tt.AccessByRole(ui.RoleButton, "Copy reply text")
+			if copyExpanded.Bounds.W <= copyBtn.Bounds.W {
+				t.Fatalf("expanding button did not widen on hover: before=%v after=%v", copyBtn.Bounds, copyExpanded.Bounds)
+			}
+			hitAfter, ok := tt.AccessByRole(ui.RoleGroup, "Cache hit 18.2 %")
+			if !ok {
+				t.Fatal("missing hit reading after hover push")
+			}
+			if hitAfter.Bounds.Y < copyExpanded.Bounds.Y+copyExpanded.Bounds.H {
+				t.Fatalf("readings did not push below expanded action without overlap: copy=%v hit=%v (before=%v)", copyExpanded.Bounds, hitAfter.Bounds, hitBefore.Bounds)
+			}
+			detailAfter, ok := tt.AccessByRole(ui.RoleButton, "Details")
+			if !ok || detailAfter.Bounds != detailBefore.Bounds {
+				t.Fatalf("hovering left action shifted Details button: before=%v after=%v", detailBefore.Bounds, detailAfter.Bounds)
+			}
+			// Details button stays clickable even while a leading action is expanded.
+			tt.ClickAt(ui.Point{X: detailAfter.Bounds.X + detailAfter.Bounds.W/2, Y: detailAfter.Bounds.Y + detailAfter.Bounds.H/2})
+			if !tt.HasText("Round 4") {
+				t.Fatal("Details button was blocked by expanded leading action")
+			}
+			tt.Key(0, ui.KeyEscape)
+			tt.Frame()
+
+			// Leaving hover collapses actions and returns readings to the single-line row.
+			tt.MoveTo(ui.Point{X: 410, Y: 150})
+			if !reduced {
+				tt.Advance(400 * time.Millisecond)
+			}
+			tt.Frame()
+			hitRestored, ok := tt.AccessByRole(ui.RoleGroup, "Cache hit 18.2 %")
+			if !ok || hitRestored.Bounds.Y != hitBefore.Bounds.Y {
+				t.Fatalf("readings did not return to resting row after hover exit: before=%v restored=%v", hitBefore.Bounds, hitRestored.Bounds)
+			}
 		})
-	}, 420, 120)
-	tt.SetLocale("en")
-	tt.Frame()
-	tt.Frame()
-
-	hitBefore, ok := tt.AccessByRole(ui.RoleGroup, "Cache hit 18.2 %")
-	if !ok {
-		t.Fatal("missing hit reading before hover")
-	}
-	detailBefore, ok := tt.AccessByRole(ui.RoleButton, "Details")
-	if !ok {
-		t.Fatal("missing Details button before hover")
-	}
-	copyBtn, ok := tt.AccessByRole(ui.RoleButton, "Copy reply text")
-	if !ok {
-		t.Fatal("missing Copy expanding button")
-	}
-	copyCenter := copyBtn.Bounds.Y + copyBtn.Bounds.H/2
-	detailCenter := detailBefore.Bounds.Y + detailBefore.Bounds.H/2
-	if diff := copyCenter - detailCenter; diff < -0.5 || diff > 0.5 {
-		t.Fatalf("expanding action not vertically centered with trailing detail: copy=%v detail=%v", copyBtn.Bounds, detailBefore.Bounds)
-	}
-
-	// Hover the expanding button so it widens; right readings must stay rock-solid.
-	tt.MoveTo(ui.Point{X: copyBtn.Bounds.X + copyBtn.Bounds.W/2, Y: copyBtn.Bounds.Y + copyBtn.Bounds.H/2})
-	tt.Frame()
-
-	copyExpanded, _ := tt.AccessByRole(ui.RoleButton, "Copy reply text")
-	if copyExpanded.Bounds.W <= copyBtn.Bounds.W {
-		t.Fatalf("expanding button did not widen on hover: before=%v after=%v", copyBtn.Bounds, copyExpanded.Bounds)
-	}
-	hitAfter, ok := tt.AccessByRole(ui.RoleGroup, "Cache hit 18.2 %")
-	if !ok || hitAfter.Bounds != hitBefore.Bounds {
-		t.Fatalf("hovering left action shifted or hid right reading: before=%v after=%v (ok=%t)", hitBefore.Bounds, hitAfter.Bounds, ok)
-	}
-	detailAfter, ok := tt.AccessByRole(ui.RoleButton, "Details")
-	if !ok || detailAfter.Bounds != detailBefore.Bounds {
-		t.Fatalf("hovering left action shifted Details button: before=%v after=%v", detailBefore.Bounds, detailAfter.Bounds)
-	}
-	// Details button stays clickable even while a leading action is expanded.
-	tt.ClickAt(ui.Point{X: detailAfter.Bounds.X + detailAfter.Bounds.W/2, Y: detailAfter.Bounds.Y + detailAfter.Bounds.H/2})
-	if !tt.HasText("Round 4") {
-		t.Fatal("Details button was blocked by expanded leading action")
 	}
 }
 

@@ -107,8 +107,9 @@ func TestUsageBorderMonochromeGapHoverAndFocusAcrossAppearances(t *testing.T) {
 					restLitCR, restLitPx, restGapCR, restGapPx)
 			}
 
-			// On standard OLED pure black, no bright artifact appears in the depleted top-left gap.
-			if tc.mode == theme.AppearanceBlack && !tc.highContrast && restGapPx.R >= 100 {
+			// On standard OLED pure black, no bright artifact appears in the depleted top-left gap
+			// (resting track matches tok.Border.Control #6B6B6B, well below the lit arc).
+			if tc.mode == theme.AppearanceBlack && !tc.highContrast && restGapPx.R >= 130 {
 				t.Fatalf("OLED depleted top-left gap painted bright corner artifact %v", restGapPx)
 			}
 
@@ -549,4 +550,50 @@ func absDiffU8(a, b uint8) uint8 {
 		return a - b
 	}
 	return b - a
+}
+
+func TestUsageBorderMonochromeDarkAndOLEDMatchControlBorderVisibility(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		mode theme.AppearanceMode
+	}{
+		{"Dark", theme.AppearanceDark},
+		{"OLED", theme.AppearanceBlack},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: tc.mode})
+			tok := appearance.Tokens()
+			state := composer.NewState()
+			var card ui.Rect
+			tt := testkit.NewDeferred(t, func() {
+				theme.AdoptAppearance(appearance)
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(16)).Children(func() {
+					el := composer.Composer(state, composer.Options{
+						UsageBorder: composer.UsageBorderOptions{
+							Enabled:   true,
+							Remaining: testkit.Fixed(58.0),
+							Style:     composer.UsageBorderMonochrome,
+						},
+						OnSubmit: func(composer.SubmitEvent) {},
+					})
+					ui.Watch(el.Size().Get, func(_, _ ui.Size) { card = el.Bounds() })
+				})
+			}, 640, 220, testkit.WithReduceMotion(true))
+			tt.SetLocale("en")
+			tt.Frame()
+			tt.Frame()
+			tt.MoveTo(ui.Point{X: 2, Y: 2})
+			tt.Frame()
+
+			wantControlCR := theme.ContrastRatio(tok.Border.Control, tok.Surface.Canvas)
+			gapCR, gapPx := sampleMaxEdgeContrast(tt.Image(), tok.Surface.Canvas, int(card.X+28), int(card.Y)-1, int(card.X+92), int(card.Y)+2)
+			litCR, litPx := sampleMaxEdgeContrast(tt.Image(), tok.Surface.Canvas, int(card.X+card.W/2-30), int(card.Y+card.H)-3, int(card.X+card.W/2+30), int(card.Y+card.H))
+			if gapCR < wantControlCR*0.92 {
+				t.Fatalf("%s depleted outer track contrast %.2f (%v) below input Border.Control %.2f", tc.name, gapCR, gapPx, wantControlCR)
+			}
+			if litCR <= gapCR*1.12 {
+				t.Fatalf("%s lit arc contrast %.2f (%v) did not stand above outer track %.2f (%v)", tc.name, litCR, litPx, gapCR, gapPx)
+			}
+		})
+	}
 }

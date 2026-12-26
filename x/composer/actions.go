@@ -103,7 +103,9 @@ func invokeToolbarAction(state *State, o resolvedOptions, a ToolbarAction) {
 		}
 	}
 	if o.Toolbar.OnAction != nil && a.ID != "" {
+		state.orch.orchUserEnqueue = true
 		o.Toolbar.OnAction(a.ID)
+		state.orch.orchUserEnqueue = false
 	}
 }
 
