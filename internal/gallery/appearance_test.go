@@ -252,7 +252,6 @@ func TestGalleryMenuHighlightFollowsKeyboardAndPointer(t *testing.T) {
 			s.ComponentsOnly = true
 			a := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
 			s.AdoptAppearance(a)
-			tok := a.Tokens()
 			s.RestoreBrowserLocation("#components/Menu-01")
 			tt := newGalleryTester(t, s.View, 1440, 900)
 			tt.SetLocale("en")
@@ -266,7 +265,7 @@ func TestGalleryMenuHighlightFollowsKeyboardAndPointer(t *testing.T) {
 				}
 				b := row.Bounds
 				want := a.Overlay
-				if pointed && !black {
+				if pointed {
 					want = a.Theme.SurfaceHover
 				}
 				img := tt.Image()
@@ -275,12 +274,9 @@ func TestGalleryMenuHighlightFollowsKeyboardAndPointer(t *testing.T) {
 					t.Errorf("%s row %q: painted %v, want %v", mode, label, pixel, want)
 				}
 				if black {
-					if pointed {
-						want = tok.Border.Strong
-					}
 					edge := img.RGBAAt(int(b.X+b.W/2), int(math.Round(float64(b.Y))))
 					if edge != (color.RGBA{want.R, want.G, want.B, want.A}) {
-						t.Errorf("OLED row %q at %v: edge = %v, want %v", label, b, edge, want)
+						t.Errorf("OLED row %q at %v: top edge = %v, want borderless %v", label, b, edge, want)
 					}
 				}
 				return row

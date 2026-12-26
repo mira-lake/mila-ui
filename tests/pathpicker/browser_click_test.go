@@ -8,6 +8,8 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/pathpicker"
+	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func browserPress(t *ui.Tester, p ui.Point, count int) {
@@ -351,6 +353,215 @@ func TestBrowserDisabledReenabledReleaseDoesNotSelectOrConfirm(t *testing.T) {
 		h.Frame()
 		if got := st.SelectedPath(); got != "~/workspaces/backend-api" {
 			t.Fatalf("fresh click selected %q, want ~/workspaces/backend-api", got)
+		}
+	})
+}
+
+func TestNavigationButtonsRejectStaleReleaseAndAllowLocaleOrThemeSwitch(t *testing.T) {
+	t.Run("up-rejects-directory-change", func(t *testing.T) {
+		st := pathpicker.NewState("~/workspaces/mila-ui/ui")
+		defer st.Close()
+		fs := newFakeFS()
+		h := newEnTester(t, func() {
+			pathpicker.Browser(st, pathpicker.Options{
+				HomePath:        prop.Str("~"),
+				OnLoadDirectory: fs.load(st),
+			})
+		}, 800, 600)
+
+		p := centerOf(t, h, ui.RoleButton, "Up to parent directory")
+		h.PressButton(p, 0, 1)
+		h.Frame()
+		st.Navigate("~/workspaces", fs.load(st))
+		h.Frame()
+		h.ReleaseButton(p, 0)
+		h.Frame()
+		if got := st.CurrentPath(); got != "~/workspaces" {
+			t.Fatalf("stale Up release navigated to %q, want ~/workspaces", got)
+		}
+	})
+
+	t.Run("home-rejects-home-path-change", func(t *testing.T) {
+		st := pathpicker.NewState("~/workspaces/mila-ui")
+		defer st.Close()
+		fs := newFakeFS()
+		home := ui.NewSignal("~")
+		h := newEnTester(t, func() {
+			pathpicker.Browser(st, pathpicker.Options{
+				HomePath:        home.Get,
+				OnLoadDirectory: fs.load(st),
+			})
+		}, 800, 600)
+
+		p := centerOf(t, h, ui.RoleButton, "Go to home directory")
+		h.PressButton(p, 0, 1)
+		h.Frame()
+		home.Set("~/workspaces")
+		h.Frame()
+		h.ReleaseButton(p, 0)
+		h.Frame()
+		if got := st.CurrentPath(); got != "~/workspaces/mila-ui" {
+			t.Fatalf("stale Home release navigated to %q, want ~/workspaces/mila-ui", got)
+		}
+	})
+
+	t.Run("refresh-rejects-directory-change", func(t *testing.T) {
+		st := pathpicker.NewState("~/workspaces/mila-ui")
+		defer st.Close()
+		fs := newFakeFS()
+		h := newEnTester(t, func() {
+			pathpicker.Browser(st, pathpicker.Options{
+				HomePath:        prop.Str("~"),
+				OnLoadDirectory: fs.load(st),
+			})
+		}, 800, 600)
+
+		p := centerOf(t, h, ui.RoleButton, "Refresh directory")
+		h.PressButton(p, 0, 1)
+		h.Frame()
+		st.Navigate("~/workspaces", fs.load(st))
+		h.Frame()
+		reqsBefore := len(fs.reqs)
+		h.ReleaseButton(p, 0)
+		h.Frame()
+		if len(fs.reqs) != reqsBefore {
+			t.Fatalf("stale Refresh release triggered extra load: %d -> %d (%+v)", reqsBefore, len(fs.reqs), fs.reqs[reqsBefore:])
+		}
+	})
+
+	t.Run("new-folder-rejects-begin-create-folder", func(t *testing.T) {
+		st := pathpicker.NewState("~/workspaces")
+		defer st.Close()
+		fs := newFakeFS()
+		h := newEnTester(t, func() {
+			pathpicker.Browser(st, pathpicker.Options{
+				HomePath:          prop.Str("~"),
+				OnLoadDirectory:   fs.load(st),
+				OnCreateDirectory: func(pathpicker.CreateRequest) {},
+			})
+		}, 800, 600)
+
+		p := centerOf(t, h, ui.RoleButton, "New Folder")
+		h.PressButton(p, 0, 1)
+		h.Frame()
+		st.BeginCreateFolder("preserve")
+		h.Frame()
+		if ed, ok := h.AccessByRole(ui.RoleTextField, "New Folder"); !ok || ed.Value != "preserve" {
+			t.Fatalf("BeginCreateFolder did not mount draft: ok=%t val=%q", ok, ed.Value)
+		}
+		h.ReleaseButton(p, 0)
+		h.Frame()
+		if ed, ok := h.AccessByRole(ui.RoleTextField, "New Folder"); !ok || ed.Value != "preserve" {
+			t.Fatalf("stale New Folder release cancelled draft: ok=%t val=%q", ok, ed.Value)
+		}
+	})
+
+	t.Run("new-folder-rejects-directory-change", func(t *testing.T) {
+		st := pathpicker.NewState("~/workspaces")
+		defer st.Close()
+		fs := newFakeFS()
+		h := newEnTester(t, func() {
+			pathpicker.Browser(st, pathpicker.Options{
+				HomePath:          prop.Str("~"),
+				OnLoadDirectory:   fs.load(st),
+				OnCreateDirectory: func(pathpicker.CreateRequest) {},
+			})
+		}, 800, 600)
+
+		p := centerOf(t, h, ui.RoleButton, "New Folder")
+		h.PressButton(p, 0, 1)
+		h.Frame()
+		st.Navigate("~/workspaces/mila-ui", fs.load(st))
+		h.Frame()
+		h.ReleaseButton(p, 0)
+		h.Frame()
+		if _, ok := h.AccessByRole(ui.RoleTextField, "New Folder"); ok {
+			t.Fatal("stale New Folder release opened create row in new directory")
+		}
+	})
+
+	t.Run("locale-and-theme-switch-mid-press-still-activates", func(t *testing.T) {
+		st := pathpicker.NewState("~/workspaces/mila-ui/ui")
+		defer st.Close()
+		fs := newFakeFS()
+		activeTheme := ui.NewSignal(theme.Theme(true))
+		h := newEnTester(t, func() {
+			ui.Themed(activeTheme).Style(s.Size(s.Fill)).Children(func() {
+				theme.WithReducedMotion(ui.NewSignal(true), func() {
+					pathpicker.Browser(st, pathpicker.Options{
+						HomePath:          prop.Str("~"),
+						Title:             prop.Str("Workspace"),
+						OnLoadDirectory:   fs.load(st),
+						OnCreateDirectory: func(pathpicker.CreateRequest) {},
+					})
+				})
+			})
+		}, 800, 600)
+
+		// 1. Up completes after locale + theme switch mid-press.
+		p := centerOf(t, h, ui.RoleButton, "Up to parent directory")
+		h.PressButton(p, 0, 1)
+		h.Frame()
+		h.SetLocale("zh-Hans")
+		activeTheme.Set(theme.Theme(false))
+		h.Frame()
+		h.Frame()
+		h.ReleaseButton(p, 0)
+		h.Frame()
+		if got := st.CurrentPath(); got != "~/workspaces/mila-ui" {
+			t.Fatalf("Up after mid-press locale/theme switch = %q, want ~/workspaces/mila-ui", got)
+		}
+
+		// 2. Refresh completes after locale + theme switch mid-press.
+		reqsBefore := len(fs.reqs)
+		p = centerOf(t, h, ui.RoleButton, "刷新目录")
+		h.PressButton(p, 0, 1)
+		h.Frame()
+		h.SetLocale("en")
+		activeTheme.Set(theme.Theme(true))
+		h.Frame()
+		h.Frame()
+		h.ReleaseButton(p, 0)
+		h.Frame()
+		if len(fs.reqs) != reqsBefore+1 || !fs.reqs[reqsBefore].Refresh {
+			t.Fatalf("Refresh after mid-press locale/theme switch: reqs=%+v", fs.reqs[reqsBefore:])
+		}
+
+		// 3. New Folder completes after locale + theme switch mid-press.
+		btn, ok := h.AccessByRole(ui.RoleButton, "New Folder")
+		if !ok {
+			t.Fatal("missing New Folder button")
+		}
+		p = ui.Point{X: btn.Bounds.X + 12, Y: btn.Bounds.Y + btn.Bounds.H/2}
+		h.PressButton(p, 0, 1)
+		h.Frame()
+		h.SetLocale("zh-Hans")
+		activeTheme.Set(theme.Theme(false))
+		h.Frame()
+		h.Frame()
+		// Re-locate after button width updated so release stays inside the same button.
+		btnAfter, ok := h.AccessByRole(ui.RoleButton, "新建文件夹")
+		if !ok {
+			t.Fatal("missing localized New Folder button")
+		}
+		h.ReleaseButton(btnAfter.Bounds.Center(), 0)
+		h.Frame()
+		if _, ok := h.AccessByRole(ui.RoleTextField, "新建文件夹"); !ok {
+			t.Fatal("New Folder did not open after mid-press locale/theme switch")
+		}
+
+		// 4. Home completes after locale + theme switch mid-press.
+		p = centerOf(t, h, ui.RoleButton, "前往主目录")
+		h.PressButton(p, 0, 1)
+		h.Frame()
+		h.SetLocale("en")
+		activeTheme.Set(theme.Theme(true))
+		h.Frame()
+		h.Frame()
+		h.ReleaseButton(p, 0)
+		h.Frame()
+		if got := st.CurrentPath(); got != "~" {
+			t.Fatalf("Home after mid-press locale/theme switch = %q, want ~", got)
 		}
 	})
 }

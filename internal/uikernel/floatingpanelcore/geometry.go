@@ -74,17 +74,14 @@ const (
 	AnchorVisible
 	// AnchorNeedsMarginCheck indicates the target fell past the right or bottom
 	// viewport edge after a resize and remains valid only if the UI layer
-	// confirms visibility within RightMargin and BottomMargin.
+	// confirms visibility with its expanded right and bottom margins.
 	AnchorNeedsMarginCheck
 )
 
-// AnchorCheckResult reports the availability outcome, updated snapshot, and
-// overflow margins required when Status is AnchorNeedsMarginCheck.
+// AnchorCheckResult reports availability and the updated anchor snapshot.
 type AnchorCheckResult struct {
-	Status       AnchorStatus
-	Snapshot     AnchorSnapshot
-	RightMargin  float32
-	BottomMargin float32
+	Status   AnchorStatus
+	Snapshot AnchorSnapshot
 }
 
 // EvaluateAnchor determines whether a tracked owner or anchor element remains
@@ -116,14 +113,7 @@ func EvaluateAnchor(valid, disabled, inView, allowUnbound bool, now, last Anchor
 	if !outside {
 		return AnchorCheckResult{Status: AnchorUnavailable, Snapshot: now}
 	}
-	rightMargin := kernelbase.ClampNonNeg32(kernelbase.Saturate32(float64(now.Bounds.X) + float64(now.Bounds.W) - float64(now.WindowW)))
-	bottomMargin := kernelbase.ClampNonNeg32(kernelbase.Saturate32(float64(now.Bounds.Y) + float64(now.Bounds.H) - float64(now.WindowH)))
-	return AnchorCheckResult{
-		Status:       AnchorNeedsMarginCheck,
-		Snapshot:     now,
-		RightMargin:  rightMargin,
-		BottomMargin: bottomMargin,
-	}
+	return AnchorCheckResult{Status: AnchorNeedsMarginCheck, Snapshot: now}
 }
 
 // LayoutInput supplies viewport bounds, requested width, last measured height,

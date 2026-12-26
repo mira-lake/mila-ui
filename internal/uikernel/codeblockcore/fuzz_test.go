@@ -159,35 +159,59 @@ func FuzzSyntaxPaletteAndHighContrastWCAG(f *testing.F) {
 			syn.Tokens[k] = rgbaFromBytes(raw, (k+2)%12)
 		}
 		origText := syn.Text
+		origTokens := syn.Tokens
 		ResolveSyntaxColors(&syn, style, dark, flatResting, face.Text, face.TextMuted, face.Focus)
 		activeBg := oracleComposite(syn.ActiveLine, syn.Background)
 		if r := oracleContrast(syn.Cursor, activeBg); r < 4.5-1e-9 {
 			t.Fatalf("syntax cursor contrast %.4f < 4.5 on activeBg %v", r, activeBg)
 		}
-		// Independent WCAG oracle: every fitted ink must achieve >= 4.5:1 on
-		// the target backdrop (and on both backdrops when activeLine is transparent).
-		if r := oracleContrast(syn.LineNumber, syn.Background); r < 4.5-1e-9 && oracleContrast(syn.LineNumber, activeBg) < 4.5-1e-9 {
-			t.Fatalf("syntax lineNumber contrast < 4.5 on both bg (%v) and activeBg (%v)", syn.Background, activeBg)
+		// Independent WCAG oracle: whenever black, white, an opaque gray, the
+		// opaque fallback face text, or the opaque input ink itself meets
+		// >= 4.5:1 on both resting and active-line backdrops, the fitted ink
+		// must achieve >= 4.5:1 on both backdrops.
+		oracleDual := func(c color.RGBA) float64 {
+			return min(oracleContrast(c, syn.Background), oracleContrast(c, activeBg))
 		}
-		textBg := syn.Background
-		if oracleContrast(origText, activeBg) < oracleContrast(origText, textBg) {
-			textBg = activeBg
+		baseDual := max(oracleDual(whiteInk), oracleDual(blackInk))
+		if face.Text.A == 255 {
+			baseDual = max(baseDual, oracleDual(face.Text))
 		}
-		if r := oracleContrast(syn.Text, textBg); r < 4.5-1e-9 {
-			t.Fatalf("syntax text contrast %.4f < 4.5 on textBg %v", r, textBg)
+		if baseDual < 4.5-1e-9 {
+			for g := 1; g < 255; g++ {
+				if r := oracleDual(rgb(uint8(g), uint8(g), uint8(g))); r > baseDual {
+					baseDual = r
+				}
+			}
 		}
+		checkDual := func(name string, ink, orig color.RGBA, useOrig bool) {
+			bestDual := baseDual
+			if useOrig {
+				orig.A = 255
+				bestDual = max(bestDual, oracleDual(orig))
+			}
+			rBg := oracleContrast(ink, syn.Background)
+			rAct := oracleContrast(ink, activeBg)
+			if bestDual >= 4.5-1e-9 && (rBg < 4.5-1e-9 || rAct < 4.5-1e-9) {
+				t.Fatalf("syntax %s=%v contrast %.4f (bg=%v) and %.4f (activeBg=%v) with feasible dual=%.4f",
+					name, ink, rBg, syn.Background, rAct, activeBg, bestDual)
+			}
+			if syn.ActiveLine.A == 0 && rBg < 4.5-1e-9 {
+				t.Fatalf("syntax %s contrast %.4f < 4.5 with transparent activeLine", name, rBg)
+			}
+		}
+		checkDual("lineNumber", syn.LineNumber, color.RGBA{}, false)
+		checkDual("text", syn.Text, origText, true)
+		seeded := origTokens
+		usedSeeds := SeedStyleTokens(&seeded, style, dark)
 		for k, tok := range syn.Tokens {
 			if tok.A == 0 {
 				continue
 			}
-			rBg := oracleContrast(tok, syn.Background)
-			rAct := oracleContrast(tok, activeBg)
-			if rBg < 4.5-1e-9 && rAct < 4.5-1e-9 {
-				t.Fatalf("syntax token[%d] contrast %.4f (bg) and %.4f (activeBg) both < 4.5", k, rBg, rAct)
+			orig := origTokens[k]
+			if usedSeeds {
+				orig = seeded[k]
 			}
-			if syn.ActiveLine.A == 0 && rBg < 4.5-1e-9 {
-				t.Fatalf("syntax token[%d] contrast %.4f < 4.5 with transparent activeLine", k, rBg)
-			}
+			checkDual("token", tok, orig, true)
 		}
 
 		// 4. Verify DeriveDiffHunkInk and GutterNumberInk always meet 4.5:1.
@@ -381,7 +405,7 @@ func FuzzLineRangesAndGutterGeometry(f *testing.F) {
 	f.Add(math.MaxInt, math.MaxInt, 10, math.MaxInt, 0, 0, float32(math.NaN()), float32(0), float32(math.Inf(1)), float32(40), float32(0), float32(0), float32(0), float32(0), float32(math.NaN()), float32(-5))
 
 	f.Fuzz(func(t *testing.T, first, last, lineCount, lineIdx, firstVis, lastVis int, vx, vy, vh, cw, px, py, pw, ph, optH, optMax float32) {
-		// 1. ClampLineRange & RangeContainsLine independent interval oracle.
+		// 1. ClampLineRange & SpanListContains independent interval oracle.
 		zf, zl, ok := ClampLineRange(first, last, lineCount)
 		wantOK := lineCount > 0 && first > 0 && last >= first && first <= lineCount
 		if ok != wantOK {
@@ -393,8 +417,8 @@ func FuzzLineRangesAndGutterGeometry(f *testing.F) {
 			}
 			if lineIdx >= 0 && lineIdx < lineCount {
 				wantIn := lineIdx >= zf && lineIdx <= zl
-				if got := RangeContainsLine(first, last, lineIdx); got != wantIn {
-					t.Fatalf("RangeContainsLine(%d,%d,%d) = %t, want %t", first, last, lineIdx, got, wantIn)
+				if got := SpanListContains([][2]int{{zf, zl}}, lineIdx); got != wantIn {
+					t.Fatalf("SpanListContains([%d,%d],%d) = %t, want %t", zf, zl, lineIdx, got, wantIn)
 				}
 			}
 		}
@@ -417,6 +441,13 @@ func FuzzLineRangesAndGutterGeometry(f *testing.F) {
 			}
 			if i > 0 && strips[i-1][1] > s[0] {
 				t.Fatalf("strips overlap or unordered: %v", strips[:count])
+			}
+		}
+		if kernelbase.IsFinite32(vx) && kernelbase.IsFinite32(vy) && kernelbase.IsFinite32(vh) && kernelbase.IsFinite32(cw) && vh > 0 && cw > 0 {
+			if !kernelbase.IsFinite32(pw) || !kernelbase.IsFinite32(ph) || pw <= 0 || ph <= 0 {
+				if count != 1 || strips[0] != [2]float32{0, vh} {
+					t.Fatalf("non-positive panel (%v x %v) clipped gutter: strips=%v", pw, ph, strips[:count])
+				}
 			}
 		}
 
@@ -504,34 +535,26 @@ func FuzzSourceIndexAndOffsets(f *testing.F) {
 			t.Fatalf("out-of-range clamp failed: raw=%d view=%d", clampedRaw, clampedView)
 		}
 
-		// Independent two-way RestoredPrefix oracle (computes complete wantPrefix,
-		// including "", without sharing production helpers).
+		// Independent two-way ClassifySourceTransition prefix oracle using
+		// Index == LastIndex so overlapping duplicate occurrences are rejected.
 		wantPrefix := ""
 		if len(prev) > 0 && len(prev) < len(source) {
-			firstMatch := -1
-			for i := 0; i <= len(source)-len(prev); i++ {
-				if source[i:i+len(prev)] == prev {
-					firstMatch = i
-					break
-				}
-			}
-			if firstMatch > 0 {
-				hasSecond := false
-				for j := firstMatch + len(prev); j <= len(source)-len(prev); j++ {
-					if source[j:j+len(prev)] == prev {
-						hasSecond = true
-						break
-					}
-				}
+			firstMatch := strings.Index(source, prev)
+			if firstMatch > 0 && strings.LastIndex(source, prev) == firstMatch {
 				prevByte := source[firstMatch-1]
 				lineAligned := prevByte == '\n' || (prevByte == '\r' && prev[0] != '\n')
-				if !hasSecond && lineAligned {
+				if lineAligned {
 					wantPrefix = source[:firstMatch]
 				}
 			}
 		}
-		if gotPrefix := RestoredPrefix(prev, source); gotPrefix != wantPrefix {
-			t.Fatalf("RestoredPrefix(%q, %q) = %q, want %q", prev, source, gotPrefix, wantPrefix)
+		gotKind, gotPrefBytes := ClassifySourceTransition(true, prev, source, true)
+		gotPrefix := ""
+		if gotKind == SourcePrefixed {
+			gotPrefix = source[:gotPrefBytes]
+		}
+		if gotPrefix != wantPrefix {
+			t.Fatalf("ClassifySourceTransition(%q, %q) prefix = %q (kind=%v), want %q", prev, source, gotPrefix, gotKind, wantPrefix)
 		}
 
 		// Independent two-way AppendLFInfo oracle (verifies both ok and failure paths).

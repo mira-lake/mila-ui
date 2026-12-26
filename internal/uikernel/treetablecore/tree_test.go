@@ -74,8 +74,7 @@ func TestNilTreeSafeQueriesAndErrors(t *testing.T) {
 		t.Fatal("nil tree returned unexpected state")
 	}
 	if tr.Generation() != 0 || tr.Branch("a") || tr.Label("a") != "" ||
-		tr.HasChildren("a") || tr.LoadState("a") != LoadReady || tr.LoadError("a") != "" ||
-		tr.HasAncestor("a", "b") {
+		tr.HasChildren("a") || tr.LoadState("a") != LoadReady || tr.LoadError("a") != "" {
 		t.Fatal("nil tree returned unexpected metadata")
 	}
 	if err := tr.ReplaceRows(nil); !errors.Is(err, ErrClosed) {
@@ -96,7 +95,7 @@ func TestNilTreeSafeQueriesAndErrors(t *testing.T) {
 	pos, size := tr.SiblingPlace(RowKey("a"))
 	if tr.OrderDirty(SortOrder{}) || tr.PrepareOrder(SortOrder{}, nil, nil) ||
 		pos != 0 || size != 0 || tr.ChildrenOrder("") != nil ||
-		tr.VisibleIndex("", nil) != -1 || tr.AppendVisibleKeys(nil, nil) != nil {
+		tr.VisibleIndex("", nil) != -1 || tr.appendVisibleKeys(nil, nil) != nil {
 		t.Fatal("nil tree order queries failed")
 	}
 	tr.ForEachLoadedBranch(func(string) { t.Fatal("unexpected callback on nil tree") })
@@ -132,9 +131,6 @@ func TestNewAndReplaceRowsValidationAndAtomicity(t *testing.T) {
 	}
 	if tr.LoadState("legacy") != LoadUnloaded || tr.LoadState("platform") != LoadReady {
 		t.Fatal("LoadState mismatch")
-	}
-	if !tr.HasAncestor("prod", "platform") || !tr.HasAncestor("prod", "prod") || tr.HasAncestor("legacy", "platform") || tr.HasAncestor("missing", "platform") {
-		t.Fatal("HasAncestor mismatch")
 	}
 
 	// Default label falls back to ID and DisplayLabel detaches once.

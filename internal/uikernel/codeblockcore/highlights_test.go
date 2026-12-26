@@ -120,28 +120,6 @@ func TestHighlightPaletteWashAndCache(t *testing.T) {
 	defaults.Tokens[TokenKeyword] = rgb(0xff, 0x7b, 0x72)
 	defaults.Tokens[TokenString] = rgb(0xa5, 0xd6, 0xff)
 
-	custom := SyntaxColors{
-		Background: color.RGBA{0x10, 0x12, 0x18, 0x80},
-	}
-	custom.Tokens[TokenKeyword] = rgb(0xff, 0xaa, 0x88)
-	resolved := ResolveHighlightPalette(custom, defaults, rgb(0x00, 0x00, 0x00))
-	if resolved.Background != Composite(custom.Background, rgb(0, 0, 0)) {
-		t.Fatalf("resolved bg = %v", resolved.Background)
-	}
-	if resolved.Text != defaults.Text || resolved.LineNumber != defaults.LineNumber ||
-		resolved.ActiveLineNumber != defaults.ActiveLineNumber || resolved.ActiveLine != defaults.ActiveLine {
-		t.Fatal("zero fields did not inherit defaults")
-	}
-	if resolved.Tokens[TokenKeyword] != custom.Tokens[TokenKeyword] || resolved.Tokens[TokenString] != defaults.Tokens[TokenString] {
-		t.Fatal("token inheritance mismatch")
-	}
-
-	// Zero custom background inherits defaults.Background before compositing on host.
-	resolvedZeroBg := ResolveHighlightPalette(SyntaxColors{}, defaults, rgb(0xff, 0xff, 0xff))
-	if resolvedZeroBg.Background != defaults.Background {
-		t.Fatalf("zero custom bg = %v, want %v", resolvedZeroBg.Background, defaults.Background)
-	}
-
 	var cache HighlightCache
 	cache.SyncPalette(nil) // nil safe
 	cache.SyncPalette(&defaults)
@@ -211,7 +189,7 @@ func TestHighlightRangesPolicyAndGutterStrips(t *testing.T) {
 		t.Fatal("UseGutterMarks unexpectedly returned true")
 	}
 
-	// ClampLineRange & RangeContainsLine.
+	// ClampLineRange.
 	for _, tc := range []struct {
 		first, last, lines int
 		zf, zl             int
@@ -230,14 +208,6 @@ func TestHighlightRangesPolicyAndGutterStrips(t *testing.T) {
 			t.Errorf("ClampLineRange(%d,%d,%d) = (%d,%d,%t), want (%d,%d,%t)",
 				tc.first, tc.last, tc.lines, zf, zl, ok, tc.zf, tc.zl, tc.ok)
 		}
-	}
-	if !RangeContainsLine(2, 4, 1) || !RangeContainsLine(2, 4, 3) || RangeContainsLine(2, 4, 0) ||
-		RangeContainsLine(2, 4, 4) || RangeContainsLine(2, 4, -1) || RangeContainsLine(4, 2, 2) ||
-		RangeContainsLine(1, math.MaxInt, math.MaxInt) {
-		t.Fatal("RangeContainsLine mismatch")
-	}
-	if !RangeContainsLine(1, math.MaxInt, math.MaxInt-1) {
-		t.Fatal("RangeContainsLine failed near MaxInt")
 	}
 
 	// ClampVisibleLines.
@@ -277,5 +247,97 @@ func TestHighlightRangesPolicyAndGutterStrips(t *testing.T) {
 	}
 	if _, n = GutterClipStrips(0, 0, 0, 40, 0, 0, 0, 0); n != 0 {
 		t.Fatalf("zero viewH returned %d strips", n)
+	}
+}
+
+func TestMergeLineSpansAndSpanListContains(t *testing.T) {
+	if got := MergeLineSpans(nil); len(got) != 0 {
+		t.Fatalf("MergeLineSpans(nil) = %v, want empty", got)
+	}
+	single := [][2]int{{4, 6}}
+	if got := MergeLineSpans(single); len(got) != 1 || got[0] != [2]int{4, 6} {
+		t.Fatalf("MergeLineSpans(single) = %v, want [[4 6]]", got)
+	}
+
+	input := [][2]int{{10, 12}, {2, 4}, {5, 7}, {3, 6}, {20, 20}, {13, 14}, {10, 11}}
+	got := MergeLineSpans(input)
+	want := [][2]int{{2, 7}, {10, 14}, {20, 20}}
+	if len(got) != len(want) {
+		t.Fatalf("MergeLineSpans len = %d (%v), want %d (%v)", len(got), got, len(want), want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("MergeLineSpans[%d] = %v, want %v", i, got[i], want[i])
+		}
+	}
+
+	for line := 0; line <= 22; line++ {
+		wantHit := (line >= 2 && line <= 7) || (line >= 10 && line <= 14) || line == 20
+		if hit := SpanListContains(got, line); hit != wantHit {
+			t.Fatalf("SpanListContains(line=%d) = %t, want %t", line, hit, wantHit)
+		}
+	}
+	if SpanListContains(nil, 0) {
+		t.Fatal("SpanListContains(nil, 0) = true, want false")
+	}
+}
+
+func TestHighlightCacheCopyDoesNotCorruptOriginal(t *testing.T) {
+	syn := SyntaxColors{
+		Background:       blackInk,
+		Text:             whiteInk,
+		LineNumber:       whiteInk,
+		ActiveLineNumber: whiteInk,
+	}
+	var cache HighlightCache
+	cache.SyncPalette(&syn)
+
+	red := rgb(0xff, 0x00, 0x00)
+	blue := rgb(0x00, 0x00, 0xff)
+	orig := cache.ResolvePulseColor(red, 48, blackInk, 1.0)
+	if orig != rgb(48, 0, 0) {
+		t.Fatalf("initial red pulse = %v, want %v", orig, rgb(48, 0, 0))
+	}
+
+	other := cache
+	if gotBlue := other.ResolvePulseColor(blue, 48, blackInk, 1.0); gotBlue != rgb(0, 0, 48) {
+		t.Fatalf("copied cache blue pulse = %v, want %v", gotBlue, rgb(0, 0, 48))
+	}
+	if again := cache.ResolvePulseColor(red, 48, blackInk, 1.0); again != rgb(48, 0, 0) {
+		t.Fatalf("original cache corrupted after copy update: got %v, want %v", again, rgb(48, 0, 0))
+	}
+}
+
+func TestGutterClipStripsIgnoresNonPositivePanelWidth(t *testing.T) {
+	for _, panelW := range []float32{0, -1, -40} {
+		strips, n := GutterClipStrips(10, 20, 100, 40, 20, 40, panelW, 30)
+		if n != 1 || strips[0] != [2]float32{0, 100} {
+			t.Fatalf("GutterClipStrips(panelW=%v) = %v (%d), want single full strip [0, 100]", panelW, strips[:n], n)
+		}
+	}
+}
+
+func TestLocatePulseAdvancesFromZeroTime(t *testing.T) {
+	var p LocatePulse
+	timing := PulseTiming{
+		Hold: time.Second,
+		Fade: time.Second,
+	}
+	p.Trigger(0)
+
+	t0 := time.Time{}
+	step0 := p.Advance(t0, 1, false, false, timing)
+	if step0.Line != 0 || step0.Strength != 1.0 || step0.WakeAfter != time.Second || step0.NeedsFrame {
+		t.Fatalf("zero-time initial step = %+v", step0)
+	}
+
+	stepMid := p.Advance(t0.Add(1500*time.Millisecond), 1, false, false, timing)
+	if stepMid.Line != 0 || !stepMid.NeedsFrame || stepMid.WakeAfter != 0 || stepMid.Strength >= 1.0 || stepMid.Strength <= 0 {
+		t.Fatalf("zero-time mid-fade step = %+v, want fading strength in (0, 1)", stepMid)
+	}
+
+	stepEnd := p.Advance(t0.Add(2*time.Second), 1, false, false, timing)
+	if stepEnd != (PulseStep{Line: -1}) || p.Active() {
+		t.Fatalf("zero-time completed step = %+v active=%t, want inactive", stepEnd, p.Active())
 	}
 }

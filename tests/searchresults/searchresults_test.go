@@ -793,14 +793,16 @@ func TestBlackAppearanceKeepsPureBlackRowInteriors(t *testing.T) {
 	tt.MoveTo(ui.Point{X: second.X + 20, Y: second.Y + 20})
 	tt.Advance(time.Second)
 	img := tt.Image()
-	// Selected row uses Selection.Surface while unselected hovered row remains pure OLED black.
+	// Selected row uses Selection.Surface while unselected hovered row uses Surface.Hover
+	// (distinct from both pure black Canvas and Selection.Surface).
 	tok := app.Tokens()
 	wantSel := color.RGBA{R: tok.Selection.Surface.R, G: tok.Selection.Surface.G, B: tok.Selection.Surface.B, A: 255}
+	wantHov := color.RGBA{R: tok.Surface.Hover.R, G: tok.Surface.Hover.G, B: tok.Surface.Hover.B, A: 255}
 	if px := img.RGBAAt(int(first.X+first.W-20), int(first.Y+32)); px != wantSel {
 		t.Fatalf("OLED selected row interior = %+v, want %+v", px, wantSel)
 	}
-	if px := img.RGBAAt(int(second.X+second.W-20), int(second.Y+32)); px.R != 0 || px.G != 0 || px.B != 0 {
-		t.Fatalf("OLED hovered row interior is not pure black: %+v", px)
+	if px := img.RGBAAt(int(second.X+second.W-20), int(second.Y+32)); px != wantHov {
+		t.Fatalf("OLED hovered row interior = %+v, want Surface.Hover %+v", px, wantHov)
 	}
 	// Selected row draws a visible leading indicator at X+4..X+5; hovered row does not.
 	selBar := img.RGBAAt(int(first.X+5), int(first.Y+20))

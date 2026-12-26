@@ -346,3 +346,58 @@ func TestOverlayChromeDynamicSystemHighContrastUnderAdoptAppearance(t *testing.T
 		})
 	}
 }
+
+func TestHelpShortcutRowsReactiveTextAndNotes(t *testing.T) {
+	ui.TakeTurn(t)
+	heading := ui.NewSignal("Navigation")
+	label := ui.NewSignal("Reveal dotfiles")
+	note := ui.NewSignal("Type leading `.`")
+
+	tt := ui.NewTester(func() {
+		ui.Current().SetTheme(theme.Theme(false))
+		tokens := theme.TokensOf()
+		ui.Column().Style(s.Width(280), s.Padding(8), s.Gap(6)).Children(func() {
+			overlaychrome.HelpSectionHeading(tokens, heading.Get)
+			overlaychrome.HelpShortcutRows(tokens, []overlaychrome.HelpShortcut{
+				{Label: label.Get, Keys: []string{"Tab"}, Note: note.Get},
+			}, func(k string) {
+				ui.Text(k)
+			})
+		})
+	}, 320, 160)
+	defer tt.Close()
+	tt.Frame()
+
+	if !tt.HasText("Navigation") || !tt.HasText("Reveal dotfiles") || !tt.HasText("Type leading ") || !tt.HasText(".") {
+		t.Fatalf("missing initial shortcut row text: %v", tt.Texts())
+	}
+	madeBefore := tt.Stats().Made
+
+	// Updating localized heading, label, and prose+code note makes zero new nodes.
+	heading.Set("浏览导航")
+	label.Set("临时显示隐藏项")
+	note.Set("输入前导 `.`")
+	tt.Frame()
+	if got := tt.Stats().Made; got != madeBefore {
+		t.Fatalf("in-place reactive shortcut update rebuilt nodes: made %d -> %d", madeBefore, got)
+	}
+	if !tt.HasText("浏览导航") || !tt.HasText("临时显示隐藏项") || !tt.HasText("输入前导 ") {
+		t.Fatalf("shortcut row did not update text reactively: %v", tt.Texts())
+	}
+
+	// Switching note to a lone inline code span switches cleanly to the pill form.
+	note.Set("`Ctrl+K`")
+	tt.Frame()
+	if !tt.HasText("Ctrl+K") {
+		t.Fatalf("missing single-code note pill text: %v", tt.Texts())
+	}
+	madePill := tt.Stats().Made
+	note.Set("`Cmd+K`")
+	tt.Frame()
+	if got := tt.Stats().Made; got != madePill {
+		t.Fatalf("updating single-code pill text rebuilt nodes: made %d -> %d", madePill, got)
+	}
+	if !tt.HasText("Cmd+K") {
+		t.Fatalf("single-code note pill did not update: %v", tt.Texts())
+	}
+}

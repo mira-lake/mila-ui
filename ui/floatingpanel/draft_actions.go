@@ -135,7 +135,7 @@ func (t *textPanelHooks) confirm(st *State, generation, epoch uint64, text func(
 	if closed && wasOpenAfter && !st.core.IsOpen() {
 		st.closeSeq++
 	}
-	if err != nil && st.core.HasFocusInput() {
+	if err != nil && st.core.MatchesSession(generation, epoch) && st.core.HasFocusInput() {
 		st.focusReqSeq++
 	}
 	st.syncSignals()

@@ -11,10 +11,19 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func attachGuides(container ui.Element, st *State, key string, tokens ui.Reader[*theme.Tokens], rtlReader ui.Reader[bool]) {
+func attachGuides(
+	container ui.Element,
+	st *State,
+	key string,
+	tokens ui.Reader[*theme.Tokens],
+	rtlReader ui.Reader[bool],
+	peekMaxDepth func() int,
+	selectable prop.Bool,
+) {
 	if !container.Valid() {
 		return
 	}
@@ -44,8 +53,15 @@ func attachGuides(container ui.Element, st *State, key string, tokens ui.Reader[
 		}
 		tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
 		arrowW := paintutil.NativeSpace(tok, 4)
+		visDepth := clampTreeDepth(depth, peekMaxDepth())
+		if rectMax := maxTreeDepthForInnerWidth(r.W, arrowW, readers.PeekBool(selectable)); visDepth > rectMax {
+			visDepth = rectMax
+		}
+		if visDepth <= 0 {
+			return
+		}
 		rtl := rtlReader != nil && rtlReader.Peek()
-		paintutil.PaintTreeGuides(p, r, depth, treeIndentDIP, arrowW/2, rtl, tok.Border.Hairline)
+		paintutil.PaintTreeGuides(p, r, visDepth, treeIndentDIP, arrowW/2, rtl, tok.Border.Hairline)
 	})
 }
 
@@ -204,8 +220,21 @@ func attachRowClick(
 		if n == nil || n.Disabled {
 			return
 		}
-		if isNotice || clicks >= 2 || expandMode == ExpandOnRowClick {
-			submitKey(key)
+		if isNotice {
+			if clicks < 2 {
+				submitKey(key)
+			}
+			return
+		}
+		switch expandMode {
+		case ExpandOnChevronOrDoubleClick:
+			if clicks >= 2 {
+				submitKey(key)
+			}
+		default:
+			if clicks < 2 {
+				submitKey(key)
+			}
 		}
 	})
 }
