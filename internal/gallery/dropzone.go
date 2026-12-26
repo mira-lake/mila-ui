@@ -112,6 +112,10 @@ func dropzoneCopy(language, key string, args ...map[string]any) string {
 	return galleryText(language, "dropzoneDemo"+key, args...)
 }
 
+func dropzoneText(key string) func() string {
+	return func() string { return dropzoneCopy(ui.Current().Locale(), key) }
+}
+
 func dropzoneFormCopy(language string, index int, key string) string {
 	if index == 1 {
 		key = "Fold" + key
@@ -468,15 +472,14 @@ func (d *dropzoneDemo) picker(pick HostFilePicker, publish func(func(), func()))
 
 func (d *dropzoneDemo) render(pick HostFilePicker, publish func(func(), func())) {
 	c := ui.Current()
-	locale := c.Locale()
 	ui.Watch(c.Locale, func(next, _ string) { d.syncLocale(next) })
 	stage := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(12))
 	d.bindUploads(stage)
 	stage.Children(func() {
 		if d.Folding && !d.PreviewCard {
 			input.Input(d.NoteDraft, input.Options{
-				Label:       func() string { return dropzoneCopy(locale, "CompanionNoteLabel") },
-				Placeholder: func() string { return dropzoneCopy(locale, "CompanionNotePlaceholder") },
+				Label:       dropzoneText("CompanionNoteLabel"),
+				Placeholder: dropzoneText("CompanionNotePlaceholder"),
 				Size:        button.Small,
 			}).Disabled(d.Disabled.Get).Key("dropzone-companion-note")
 		}
@@ -501,6 +504,7 @@ func (d *dropzoneDemo) render(pick HostFilePicker, publish func(func(), func()))
 				}
 				dropzone.View(d.State, dropzone.Options{
 					Note: func() string {
+						locale := c.Locale()
 						if !d.Folding {
 							return dropzoneCopy(locale, "UploadNote")
 						}
@@ -517,13 +521,13 @@ func (d *dropzoneDemo) render(pick HostFilePicker, publish func(func(), func()))
 					ListPlacement:            cfg.placement,
 					CompactAt:                cfg.compactAt,
 					OnPickFiles:              d.picker(pick, publish),
-					PickerUnavailableMessage: prop.Str(dropzoneCopy(locale, "WasmPickerBoundary")),
+					PickerUnavailableMessage: dropzoneText("WasmPickerBoundary"),
 					OnUpload:                 upload,
 					OnChange: func(items []dropzone.ItemSummary) {
-						d.LastSummary.Set(dropzoneCopy(locale, "SelectionCountReceipt", map[string]any{"count": len(items)}))
+						d.LastSummary.Set(dropzoneCopy(c.Locale(), "SelectionCountReceipt", map[string]any{"count": len(items)}))
 					},
 					OnRemove: func(item dropzone.Item) {
-						d.LastSummary.Set(dropzoneCopy(locale, "RemovedSelectionReceipt", map[string]any{"name": item.Name}))
+						d.LastSummary.Set(dropzoneCopy(c.Locale(), "RemovedSelectionReceipt", map[string]any{"name": item.Name}))
 					},
 				}).Disabled(d.Disabled.Get).Key("dropzone-control")
 			})
@@ -531,21 +535,22 @@ func (d *dropzoneDemo) render(pick HostFilePicker, publish func(func(), func()))
 	})
 }
 
-func (d *dropzoneDemo) sampleActions(locale string) {
+func (d *dropzoneDemo) sampleActions() {
+	c := ui.Current()
 	kitLabel := "ReplaceStarterKit"
 	if d.Folding {
 		kitLabel = "ReplaceTwoSamples"
 	}
 	ui.Row().Style(style.Wrap(true), style.Gap(8), style.Align(style.Center)).Children(func() {
-		button.Button(dropzoneCopy(locale, kitLabel), button.Options{
+		button.Button(dropzoneText(kitLabel), button.Options{
 			Style: button.Style{Variant: button.Quiet, Size: button.Small},
 		}).Key("dropzone-replace-kit").Disabled(d.Disabled).OnClick(func() {
-			d.replaceWithStarterKit(locale)
+			d.replaceWithStarterKit(c.Locale())
 		})
-		button.Button(dropzoneCopy(locale, "ClearSelection"), button.Options{
+		button.Button(dropzoneText("ClearSelection"), button.Options{
 			Style: button.Style{Variant: button.Quiet, Size: button.Small},
 		}).Key("dropzone-clear").Disabled(d.Disabled).OnClick(func() {
-			d.clearSelection(locale)
+			d.clearSelection(c.Locale())
 		})
 	})
 }
@@ -567,58 +572,66 @@ func (s *State) dropzoneSections(index int) documentDetail {
 					return
 				}
 				ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceControl)).Children(func() {
-					d.sampleActions(ui.Current().Locale())
+					d.sampleActions()
 					s.renderDropzone(d)
 				})
 			},
 			Settings: func() {
-				locale := ui.Current().Locale()
-				label := func(key string) string { return dropzoneCopy(locale, key) }
-				mediaChoice("placement", label("PlacementLabel"), d.Placement,
-					segmented.SegmentOption{ID: "below", Label: label("PlaceBelow")},
-					segmented.SegmentOption{ID: "inside", Label: label("PlaceInside")})
-				mediaChoice("delivery", label("DeliveryLabel"), d.Delivery,
-					segmented.SegmentOption{ID: "upload", Label: label("DeliverUpload")},
-					segmented.SegmentOption{ID: "fail", Label: label("DeliverFail")},
-					segmented.SegmentOption{ID: "local", Label: label("DeliverLocal")})
+				c := ui.Current()
+				mediaChoice("placement", dropzoneText("PlacementLabel"), d.Placement, func() []segmented.SegmentOption {
+					locale := c.Locale()
+					return []segmented.SegmentOption{
+						{ID: "below", Label: dropzoneCopy(locale, "PlaceBelow")},
+						{ID: "inside", Label: dropzoneCopy(locale, "PlaceInside")},
+					}
+				})
+				mediaChoice("delivery", dropzoneText("DeliveryLabel"), d.Delivery, func() []segmented.SegmentOption {
+					locale := c.Locale()
+					return []segmented.SegmentOption{
+						{ID: "upload", Label: dropzoneCopy(locale, "DeliverUpload")},
+						{ID: "fail", Label: dropzoneCopy(locale, "DeliverFail")},
+						{ID: "local", Label: dropzoneCopy(locale, "DeliverLocal")},
+					}
+				})
 				if d.Folding {
-					mediaChoice("compact-at", label("CompactAtLabel"), d.CompactAtChoice,
-						segmented.SegmentOption{ID: "1", Label: "1"},
-						segmented.SegmentOption{ID: "2", Label: "2"},
-						segmented.SegmentOption{ID: "3", Label: "3"})
-					mediaChoice("size-limit", label("SizeLimitLabel"), d.SizeLimitChoice,
-						segmented.SegmentOption{ID: "5mb", Label: "5 MB"},
-						segmented.SegmentOption{ID: "1mb", Label: "1 MB"})
+					mediaChoice("compact-at", dropzoneText("CompactAtLabel"), d.CompactAtChoice, []segmented.SegmentOption{
+						{ID: "1", Label: "1"},
+						{ID: "2", Label: "2"},
+						{ID: "3", Label: "3"},
+					})
+					mediaChoice("size-limit", dropzoneText("SizeLimitLabel"), d.SizeLimitChoice, []segmented.SegmentOption{
+						{ID: "5mb", Label: "5 MB"},
+						{ID: "1mb", Label: "1 MB"},
+					})
 				}
 				ui.Row().Style(style.Wrap(true), style.Gap(16), style.Align(style.Center)).Children(func() {
 					if !d.Folding {
-						checkbox.Checkbox(d.SingleFile, checkbox.Options{Label: prop.Str(label("SingleFile"))})
+						checkbox.Checkbox(d.SingleFile, checkbox.Options{Label: dropzoneText("SingleFile")})
 					}
-					checkbox.Checkbox(d.Reduced, checkbox.Options{Label: prop.Str(label("Reduced"))})
-					checkbox.Checkbox(d.Disabled, checkbox.Options{Label: prop.Str(label("Disabled"))})
+					checkbox.Checkbox(d.Reduced, checkbox.Options{Label: dropzoneText("Reduced")})
+					checkbox.Checkbox(d.Disabled, checkbox.Options{Label: dropzoneText("Disabled")})
 				})
 
 				if !d.Folding {
-					d.sampleActions(locale)
+					d.sampleActions()
 				}
 			},
 			Feedback: func() {
 				c := ui.Current()
-				locale := c.Locale()
 				ui.Column().Style(style.Width(style.Fill), style.Gap(4)).Children(func() {
 					ui.Text(func() string {
 						if summary := d.LastSummary.Get(); summary != "" {
 							return summary
 						}
-						return dropzoneCopy(locale, "SelectionCountReceipt", map[string]any{"count": d.State.Len()})
+						return dropzoneCopy(c.Locale(), "SelectionCountReceipt", map[string]any{"count": d.State.Len()})
 					}).Role(ui.RoleStatus).Style(mediaCaption())
 					if !d.Folding {
 						ui.Text(func() string {
 							names := d.HostStored.Get()
 							if len(names) == 0 {
-								return dropzoneCopy(locale, "HostStoredNone")
+								return dropzoneCopy(c.Locale(), "HostStoredNone")
 							}
-							return dropzoneCopy(locale, "HostStoredList", map[string]any{"files": strings.Join(names, ", ")})
+							return dropzoneCopy(c.Locale(), "HostStoredList", map[string]any{"files": strings.Join(names, ", ")})
 						}).Style(mediaCaption())
 					}
 				})

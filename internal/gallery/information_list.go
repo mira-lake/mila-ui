@@ -10,7 +10,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/list"
-	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -122,9 +121,8 @@ func (d *listDemo) items(index int, language string, compact bool) []list.Item {
 
 func renderInformationList(index int, d *listDemo, compact bool) {
 	c := ui.Current()
-	language := c.Locale()
 	d.ensure()
-	items := func() []list.Item { return d.items(index, language, compact) }
+	items := func() []list.Item { return d.items(index, c.Locale(), compact) }
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center)).Children(func() {
 		frame := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(8))
 		if !compact {
@@ -136,8 +134,8 @@ func renderInformationList(index int, d *listDemo, compact bool) {
 			}))
 		}
 		frame.Children(func() {
-			o := list.Options{Label: prop.Str(listCopy(language, fmt.Sprintf("Title%d", index))), SelectedID: d.Selected.Get, Bordered: index < 3, Timeline: index == 3,
-				EmptyMessage: prop.Str(listCopy(language, "Empty")), OnSelect: func(id string) { d.Selected.Set(id) }, OnActivate: func(id string) { d.Activated.Set(id) },
+			o := list.Options{Label: liveText(listCopy, fmt.Sprintf("Title%d", index)), SelectedID: d.Selected.Get, Bordered: index < 3, Timeline: index == 3,
+				EmptyMessage: liveText(listCopy, "Empty"), OnSelect: func(id string) { d.Selected.Set(id) }, OnActivate: func(id string) { d.Activated.Set(id) },
 				Expanded: d.Expanded.Get, OnExpandedChange: func(open bool) {
 					d.Expanded.Set(open)
 					if !open {
@@ -183,7 +181,6 @@ func (s *State) listSections(index int) documentDetail {
 	d.ensure()
 	feedback := func() {
 		c := ui.Current()
-		lang := c.Locale()
 		tok := theme.TokensOf()
 		entries := []struct {
 			key string
@@ -196,8 +193,12 @@ func (s *State) listSections(index int) documentDetail {
 			}{{"Selected", d.Selected}, {"Pinned", d.Pinned}}
 		}
 		for _, v := range entries {
+			v := v
 			ui.Show(textDiffers(v.id, ""), func() {
-				ui.Text(func() string { return listCopy(lang, v.key) + ": " + d.feedback(lang, v.id.Get()) }).Style(paintutil.CaptionSize(tok), style.TextColor(style.Palette.TextMuted))
+				ui.Text(func() string {
+					lang := c.Locale()
+					return listCopy(lang, v.key) + ": " + d.feedback(lang, v.id.Get())
+				}).Style(paintutil.CaptionSize(tok), style.TextColor(style.Palette.TextMuted))
 			})
 		}
 		if index == 2 {
@@ -229,7 +230,8 @@ func (s *State) listSections(index int) documentDetail {
 					})
 					button.ActionGroup().Children(func() {
 						for _, key := range []string{"Reverse", "Rename", "Remove", "Clear", "Reset"} {
-							btn := button.Button(listCopy(c.Locale(), key), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}})
+							key := key
+							btn := button.Button(liveText(listCopy, key), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}})
 							if key == "Remove" {
 								btn.Disabled(func() bool { return d.Selected.Get() == "" })
 							}
@@ -272,7 +274,7 @@ func (s *State) listSections(index int) documentDetail {
 							})
 						}
 						if index == 2 {
-							button.Button(listCopy(c.Locale(), "Locate"), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() {
+							button.Button(liveText(listCopy, "Locate"), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() {
 								if order := *d.Order.Peek(); len(order) > 0 {
 									wasExpanded := d.Expanded.Peek()
 									lastID := fmt.Sprintf("item-%d", order[len(order)-1])

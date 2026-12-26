@@ -86,8 +86,9 @@ func formatAreaValue(v float64) string {
 	return fmt.Sprintf("%.1f", v)
 }
 
-func (d *areaChartDemo) options(index int, language string) uichart.AreaChartOptions {
-	o := uichart.AreaChartOptions{LineChartOptions: uichart.LineChartOptions{Label: prop.Str(areaCopy(language, "ChartLabel")), Description: prop.Str(lineCopy(language, "InspectHelp")), Unit: prop.Str("kToken"), Height: 250, Curve: chart.CurveMonotone, Loading: d.loading, Error: func() string { return d.failure(language) }, FormatValue: formatAreaValue}, Gradient: index == 1}
+func (d *areaChartDemo) options(index int) uichart.AreaChartOptions {
+	c := ui.Current()
+	o := uichart.AreaChartOptions{LineChartOptions: uichart.LineChartOptions{Label: liveText(areaCopy, "ChartLabel"), Description: liveText(lineCopy, "InspectHelp"), Unit: prop.Str("kToken"), Height: 250, Curve: chart.CurveMonotone, Loading: d.loading, Error: func() string { return d.failure(c.Locale()) }, FormatValue: formatAreaValue}, Gradient: index == 1}
 	if index == 0 {
 		o.Curve = chart.CurveLinear
 	}
@@ -103,15 +104,15 @@ func (d *areaChartDemo) options(index int, language string) uichart.AreaChartOpt
 }
 
 func renderAreaChart(index int, d *areaChartDemo, compact bool) {
+	c := ui.Current()
 	d.init()
-	language := ui.Current().Locale()
-	readers.WatchAny(func() any { return d.fixtureKey(index, language) }, func(next, _ any) {
+	readers.WatchAny(func() any { return d.fixtureKey(index, c.Locale()) }, func(next, _ any) {
 		k := next.(areaDemoKey)
 		if err := d.Chart.Replace(k.snapshot()); err != nil {
 			panic(err)
 		}
 	})
-	o := d.options(index, language)
+	o := d.options(index)
 	if compact {
 		o.Label, o.Unit, o.Description = nil, nil, nil
 		o.Height = 96
@@ -161,16 +162,15 @@ func (s *State) areaChartSections(index int) documentDetail {
 				build:    func() { renderAreaChart(index, d, false) },
 			}),
 			Settings: func() {
-				lang := ui.Current().Locale()
 				d.controls(func() {
-					checkbox.Checkbox(d.Points, checkbox.Options{Label: prop.Str(lineCopy(lang, "Points"))})
-					checkbox.Checkbox(d.Missing, checkbox.Options{Label: prop.Str(lineCopy(lang, "Missing"))})
-					checkbox.Checkbox(d.Zero, checkbox.Options{Label: prop.Str(areaCopy(lang, "Zero"))})
-					checkbox.Checkbox(d.Negative, checkbox.Options{Label: prop.Str(areaCopy(lang, "Negative"))})
+					checkbox.Checkbox(d.Points, checkbox.Options{Label: liveText(lineCopy, "Points")})
+					checkbox.Checkbox(d.Missing, checkbox.Options{Label: liveText(lineCopy, "Missing")})
+					checkbox.Checkbox(d.Zero, checkbox.Options{Label: liveText(areaCopy, "Zero")})
+					checkbox.Checkbox(d.Negative, checkbox.Options{Label: liveText(areaCopy, "Negative")})
 				}, nil)
 				if index == 4 {
 					ui.Show(func() bool { return d.Mode.Get() == 0 && d.Negative.Get() && !d.Zero.Get() }, func() {
-						ui.Text(areaCopy(lang, "NormalizedNegativeHint")).Role(ui.RoleStatus).Style(paintutil.SecondaryCaption(theme.TokensOf()))
+						ui.Text(liveText(areaCopy, "NormalizedNegativeHint")).Role(ui.RoleStatus).Style(paintutil.SecondaryCaption(theme.TokensOf()))
 					})
 				}
 			},

@@ -96,6 +96,7 @@ func TestCatalogGuideTaxonomyAndCodeParity(t *testing.T) {
 		"ToolCall-05": true,
 		"ToolCall-06": true,
 		"ToolCall-07": true,
+		"ToolCall-08": true,
 	}
 
 	usedGuides := map[string]bool{}

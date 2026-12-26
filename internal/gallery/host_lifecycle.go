@@ -118,6 +118,9 @@ func (s *State) Close() {
 	if s.Browser.Palette.Open != nil && s.Browser.Palette.Open.Peek() {
 		s.Browser.Palette.Open.Set(false)
 	}
+	if s.Browser.componentsMenu != nil && s.Browser.componentsMenu.Peek() {
+		s.Browser.componentsMenu.Set(false)
+	}
 	s.Browser.AppearanceDrawerOpen = false
 	if s.window != nil {
 		s.window.drawer.Set(false)
@@ -156,6 +159,16 @@ func (s *State) Close() {
 	s.closeDocumentAndMarkdownStates()
 	s.Browser.Documents = nil
 	s.Browser.ModuleDocuments = nil
+	if s.Browser.forAIDoc != nil && s.Browser.forAIDoc.agentGuideReader != nil {
+		s.Browser.forAIDoc.agentGuideReader.Reset()
+	}
+	s.Browser.forAIDoc = nil
+	if s.Browser.homeCodeEditor != nil {
+		s.Browser.homeCodeEditor.close()
+		s.Browser.homeCodeEditor = nil
+	}
+	s.Browser.paletteQuery = ""
+	s.Browser.paletteScope = ""
 	s.Browser.detailBody = ui.Element{}
 	s.Browser.detailRetained = false
 	s.Browser.detailRetainedPage = 0

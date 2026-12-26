@@ -48,6 +48,9 @@ type ToolbarAction struct {
 	Pinnable bool
 	// IsPlanMode binds this action directly to State.PlanMode and Options.OnPlanModeChange.
 	IsPlanMode bool
+	// WrapVerbatim wraps the active selection in "[[...]]" or inserts an empty
+	// "[[]]" verbatim protection block with the caret placed inside.
+	WrapVerbatim bool
 	// Disabled prevents activating this action and applies disabled styling.
 	Disabled bool
 	// Group optionally groups related actions under a shared section separator in the "+" menu.
@@ -89,6 +92,13 @@ func invokeToolbarAction(state *State, o resolvedOptions, a ToolbarAction) {
 		state.PlanMode = !state.PlanMode
 		if o.OnPlanModeChange != nil {
 			o.OnPlanModeChange(state.PlanMode)
+		}
+	}
+	if a.WrapVerbatim {
+		prev := state.Text
+		state.WrapSelectionVerbatim()
+		if o.OnTextChange != nil && state.Text != prev {
+			o.OnTextChange(state.Text)
 		}
 	}
 	if o.Toolbar.OnAction != nil && a.ID != "" {

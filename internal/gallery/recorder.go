@@ -12,7 +12,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/recorder"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -244,7 +243,6 @@ func recorderDemoLevel(seconds float64) float32 {
 
 func renderRecorder(d *recorderDemo) {
 	d.seed()
-	locale := ui.Current().Locale()
 	galleryWithReduced(d.Reduced.Get, func() {
 		stage := ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Height(96), style.Align(style.Center), style.Justify(style.Center))
 		d.bindClock(stage)
@@ -255,15 +253,15 @@ func renderRecorder(d *recorderDemo) {
 				size, side = button.Small, 28
 			}
 			ui.Row().Key("toolbar-tools").Style(style.Gap(4), style.Align(style.Center), style.Shrink(0)).Children(func() {
-				button.IconButton(recorderCopy(locale, "ToolbarAdd"), icons.Plus(), button.Style{Variant: button.Quiet, Size: size}).Key("toolbar-add").Style(style.Size(side), style.Radius(side/2))
+				button.IconButton(liveText(recorderCopy, "ToolbarAdd"), icons.Plus(), button.Style{Variant: button.Quiet, Size: size}).Key("toolbar-add").Style(style.Size(side), style.Radius(side/2))
 				ui.Show(func() bool { return space.Get().Width >= 400 }, func() {
-					button.Button(recorderCopy(locale, "ToolbarModel"), button.Options{Style: button.Style{Variant: button.Quiet, Size: size}}).Key("toolbar-model")
+					button.Button(liveText(recorderCopy, "ToolbarModel"), button.Options{Style: button.Style{Variant: button.Quiet, Size: size}}).Key("toolbar-model")
 				})
 			})
 		}
 		stage.Children(func() {
 			if d.InPlace {
-				d.renderInPlace(locale, tools)
+				d.renderInPlace(tools)
 				return
 			}
 			if !d.Sliding {
@@ -285,13 +283,13 @@ func renderRecorder(d *recorderDemo) {
 					})
 				})
 				ui.Show(left, tools)
-				button.IconButton(recorderCopy(locale, "ToolbarSend"), icons.ArrowUp(), button.Style{Variant: button.Neutral}).Key("toolbar-send").Style(style.Size(40))
+				button.IconButton(liveText(recorderCopy, "ToolbarSend"), icons.ArrowUp(), button.Style{Variant: button.Neutral}).Key("toolbar-send").Style(style.Size(40))
 			})
 		})
 	}, style.Width(style.Fill), style.MinWidth(0))
 }
 
-func (d *recorderDemo) renderInPlace(locale string, tools func()) {
+func (d *recorderDemo) renderInPlace(tools func()) {
 	size := d.size
 	ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Height(func() float32 {
 		switch size() {
@@ -315,7 +313,7 @@ func (d *recorderDemo) renderInPlace(locale string, tools func()) {
 				sendSize = button.Medium
 			}
 			send := sendbutton.Button(sendbutton.Options{Status: func() sendbutton.Status { return sendbutton.Idle }, Size: sendSize, Shape: sendbutton.Round,
-				Labels: sendbutton.Labels{Send: func() string { return recorderCopy(locale, "ToolbarSend") }}, OnSend: func() {},
+				Labels: sendbutton.Labels{Send: liveText(recorderCopy, "ToolbarSend")}, OnSend: func() {},
 			}).Key("toolbar-send")
 			if size == recorder.SizeDefault {
 				send.Style(style.Size(40), style.Radius(20))
@@ -404,12 +402,12 @@ func (d *recorderDemo) renderStatus() {
 		ui.Text(statusText).Role(ui.RoleStatus).Style(mediaCaption())
 		if d.input != nil {
 			ui.Show(d.input.pending, func() {
-				button.Button(recorderCopy(c.Locale(), "MicCancelWait"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).OnClick(d.stopMicrophone)
+				button.Button(liveText(recorderCopy, "MicCancelWait"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).OnClick(d.stopMicrophone)
 			})
 		}
 		if d.InPlace {
 			ui.Show(func() bool { return recorder.Phase(d.Phase.Get()) != recorder.Idle && !d.pending() }, func() {
-				button.Button(recorderCopy(c.Locale(), "InPlaceCancel"), button.Options{
+				button.Button(liveText(recorderCopy, "InPlaceCancel"), button.Options{
 					Style: button.Style{Variant: button.Quiet, Size: button.Small},
 				}).Disabled(d.Disabled.Get).Key("inplace-demo-cancel").OnClick(d.cancel)
 			})
@@ -436,41 +434,56 @@ func (s *State) recorderSections(index int) documentDetail {
 				}
 			},
 			Settings: func() {
-				locale := ui.Current().Locale()
-				label := func(key string) string { return recorderCopy(locale, key) }
+				c := ui.Current()
 				if index == 1 {
-					mediaChoice("Placement", label("Placement"), d.Placement,
-						segmented.SegmentOption{ID: "left", Label: label("PlaceLeft")},
-						segmented.SegmentOption{ID: "center", Label: label("PlaceCenter")},
-						segmented.SegmentOption{ID: "right", Label: label("PlaceRight")})
-					mediaChoice("Direction", label("Direction"), d.Direction,
-						segmented.SegmentOption{ID: "auto", Label: label("Auto")},
-						segmented.SegmentOption{ID: "left", Label: label("ToLeft")},
-						segmented.SegmentOption{ID: "right", Label: label("ToRight")})
+					mediaChoice("Placement", liveText(recorderCopy, "Placement"), d.Placement, func() []segmented.SegmentOption {
+						locale := c.Locale()
+						return []segmented.SegmentOption{
+							{ID: "left", Label: recorderCopy(locale, "PlaceLeft")},
+							{ID: "center", Label: recorderCopy(locale, "PlaceCenter")},
+							{ID: "right", Label: recorderCopy(locale, "PlaceRight")},
+						}
+					})
+					mediaChoice("Direction", liveText(recorderCopy, "Direction"), d.Direction, func() []segmented.SegmentOption {
+						locale := c.Locale()
+						return []segmented.SegmentOption{
+							{ID: "auto", Label: recorderCopy(locale, "Auto")},
+							{ID: "left", Label: recorderCopy(locale, "ToLeft")},
+							{ID: "right", Label: recorderCopy(locale, "ToRight")},
+						}
+					})
 				} else if index == 2 {
-					mediaChoice("Appearance", label("Appearance"), d.AppearanceKey,
-						segmented.SegmentOption{ID: "quiet", Label: label("AppearanceQuiet")},
-						segmented.SegmentOption{ID: "outline", Label: label("AppearanceOutline")},
-						segmented.SegmentOption{ID: "soft", Label: label("AppearanceSoft")})
-					mediaChoice("Size", label("Size"), d.SizeKey,
-						segmented.SegmentOption{ID: "small", Label: label("SizeSmall")},
-						segmented.SegmentOption{ID: "medium", Label: label("SizeMedium")},
-						segmented.SegmentOption{ID: "default", Label: label("SizeDefault")})
+					mediaChoice("Appearance", liveText(recorderCopy, "Appearance"), d.AppearanceKey, func() []segmented.SegmentOption {
+						locale := c.Locale()
+						return []segmented.SegmentOption{
+							{ID: "quiet", Label: recorderCopy(locale, "AppearanceQuiet")},
+							{ID: "outline", Label: recorderCopy(locale, "AppearanceOutline")},
+							{ID: "soft", Label: recorderCopy(locale, "AppearanceSoft")},
+						}
+					})
+					mediaChoice("Size", liveText(recorderCopy, "Size"), d.SizeKey, func() []segmented.SegmentOption {
+						locale := c.Locale()
+						return []segmented.SegmentOption{
+							{ID: "small", Label: recorderCopy(locale, "SizeSmall")},
+							{ID: "medium", Label: recorderCopy(locale, "SizeMedium")},
+							{ID: "default", Label: recorderCopy(locale, "SizeDefault")},
+						}
+					})
 				}
 				ui.Row().Style(style.Wrap(true), style.Gap(16), style.Align(style.Center)).Children(func() {
 					if d.input != nil {
-						checkbox.Checkbox(d.Microphone, checkbox.Options{Label: prop.Str(label("Microphone"))}).OnChange(func() {
+						checkbox.Checkbox(d.Microphone, checkbox.Options{Label: liveText(recorderCopy, "Microphone")}).OnChange(func() {
 							d.stopMicrophone()
 							d.Phase.Set(uint8(recorder.Idle))
 							d.Last.Set("")
 						})
 					}
 					if !d.InPlace {
-						checkbox.Checkbox(d.Soft, checkbox.Options{Label: prop.Str(label("Soft"))})
-						checkbox.Checkbox(d.Muted, checkbox.Options{Label: prop.Str(label("Muted"))}).Disabled(d.Microphone.Get)
+						checkbox.Checkbox(d.Soft, checkbox.Options{Label: liveText(recorderCopy, "Soft")})
+						checkbox.Checkbox(d.Muted, checkbox.Options{Label: liveText(recorderCopy, "Muted")}).Disabled(d.Microphone.Get)
 					}
-					checkbox.Checkbox(d.Reduced, checkbox.Options{Label: prop.Str(label("Reduced"))})
-					checkbox.Checkbox(d.Disabled, checkbox.Options{Label: prop.Str(label("Disabled"))}).OnChange(func() {
+					checkbox.Checkbox(d.Reduced, checkbox.Options{Label: liveText(recorderCopy, "Reduced")})
+					checkbox.Checkbox(d.Disabled, checkbox.Options{Label: liveText(recorderCopy, "Disabled")}).OnChange(func() {
 						if d.Disabled.Peek() {
 							d.stopMicrophone()
 						}

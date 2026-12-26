@@ -10,7 +10,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/diffviewer"
 	"github.com/mira-lake/mila-ui/ui/divider"
-	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/timer"
@@ -149,7 +148,6 @@ func (d *inlineReadoutDemo) clock(root ui.Element, active bool) func() time.Time
 }
 
 func renderInlineReadout(index int, d *inlineReadoutDemo, compact, active bool) {
-	c := ui.Current()
 	d.init(index)
 	root := ui.Column().Style(style.Width(style.Fill), style.MaxWidth(340), style.MinWidth(0), style.Gap(14))
 	var now func() time.Time
@@ -183,16 +181,15 @@ func renderInlineReadout(index int, d *inlineReadoutDemo, compact, active bool) 
 		}
 		standalone.Children(func() {
 			if !compact {
-				ui.Text(inlineCopy(c.Locale(), "Standalone")).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted), style.Grow(1), style.MinWidth(0))
+				ui.Text(liveText(inlineCopy, "Standalone")).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted), style.Grow(1), style.MinWidth(0))
 			}
 			readout().Style(style.AlignSelf(style.Center))
 		})
 		if index == 1 && !compact {
-			ui.Text(inlineCopy(c.Locale(), "BarRule")).Style(paintutil.SecondaryCaption(theme.TokensOf()))
+			ui.Text(liveText(inlineCopy, "BarRule")).Style(paintutil.SecondaryCaption(theme.TokensOf()))
 		}
 		primary := func(key string) {
-			c := ui.Current()
-			inlineReadoutRow(inlineCopy(c.Locale(), key), func() { d.Inspected.Set(d.Inspected.Peek() + 1) }, func() { readout().Style(style.AlignSelf(style.Center)) })
+			inlineReadoutRow(liveText(inlineCopy, key), func() { d.Inspected.Set(d.Inspected.Peek() + 1) }, func() { readout().Style(style.AlignSelf(style.Center)) })
 		}
 		if compact {
 			primary("Item")
@@ -210,8 +207,8 @@ func renderInlineReadout(index int, d *inlineReadoutDemo, compact, active bool) 
 						name = "After"
 					}
 					delta := delta
-					label := prop.Str(inlineCopy(c.Locale(), "ReferenceTime"))
-					inlineReadoutRow(inlineCopy(c.Locale(), name), nil, func() {
+					label := liveText(inlineCopy, "ReferenceTime")
+					inlineReadoutRow(liveText(inlineCopy, name), nil, func() {
 						timer.RelativeTime(
 							func() time.Time { return d.eventTime().Add(delta) },
 							now,
@@ -225,11 +222,11 @@ func renderInlineReadout(index int, d *inlineReadoutDemo, compact, active bool) 
 			if index < 3 {
 				tok := theme.TokensOf()
 				divider.Divider(divider.Options{Hairline: true, Decorative: true}).Key("reference-divider").Style(style.Margin(theme.SpaceMicro, 0, 2, 0))
-				ui.Text(inlineCopy(c.Locale(), "ReferenceStats")).Style(paintutil.MutedCaption(tok))
+				ui.Text(liveText(inlineCopy, "ReferenceStats")).Style(paintutil.MutedCaption(tok))
 			}
 			for i, name := range []string{"notes/preview.go", "README.md", "assets/cover.png"} {
+				i := i
 				inlineReadoutRow(name, nil, func() {
-					c := ui.Current()
 					if index < 3 {
 						counts := diffviewer.DiffCounts{Added: 2480, Deleted: 1120, Status: diffviewer.StatsComplete}
 						if i == 1 {
@@ -240,7 +237,7 @@ func renderInlineReadout(index int, d *inlineReadoutDemo, compact, active bool) 
 						}
 						diffviewer.DiffStats(counts, diffviewer.DiffStatsOptions{
 							Variant: diffviewer.StatsVariant(index),
-							Label:   prop.Str(inlineCopy(c.Locale(), "ReferenceStats")),
+							Label:   liveText(inlineCopy, "ReferenceStats"),
 						}).Style(style.AlignSelf(style.Center))
 					} else {
 						ev := inlineEpoch().Add(-3 * time.Hour)
@@ -253,7 +250,7 @@ func renderInlineReadout(index int, d *inlineReadoutDemo, compact, active bool) 
 						timer.RelativeTime(
 							func() time.Time { return ev },
 							now,
-							timer.RelativeTimeOptions{Label: prop.Str(inlineCopy(c.Locale(), "ReferenceTime"))},
+							timer.RelativeTimeOptions{Label: liveText(inlineCopy, "ReferenceTime")},
 						).Style(style.AlignSelf(style.Center))
 					}
 				})
@@ -262,7 +259,7 @@ func renderInlineReadout(index int, d *inlineReadoutDemo, compact, active bool) 
 	})
 }
 
-func inlineReadoutRow(name string, action func(), trailing func()) {
+func inlineReadoutRow[S ui.StringValue](name S, action func(), trailing func()) {
 	ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.MinHeight(30), style.Gap(12), style.Align(style.Center)).Children(func() {
 		if action != nil {
 			button.Button(name, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}, Content: func() {
@@ -280,20 +277,20 @@ func renderInlineReadoutSettings(index int, d *inlineReadoutDemo) {
 	d.init(index)
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(10)).Children(func() {
 		if index < 3 {
-			ui.Text(inlineCopy(c.Locale(), "Data")).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
+			ui.Text(liveText(inlineCopy, "Data")).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
 			galleryReduced(true, func() {
-				segmented.Segmented(d.Sample, inlineStatsChoices(c.Locale()), segmented.Options{Label: func() string { return inlineCopy(c.Locale(), "Data") }, Size: button.Small})
+				segmented.Segmented(d.Sample, func() []segmented.SegmentOption { return inlineStatsChoices(c.Locale()) }, segmented.Options{Label: liveText(inlineCopy, "Data"), Size: button.Small})
 			})
 		} else {
-			ui.Text(inlineCopy(c.Locale(), "TimeData")).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
+			ui.Text(liveText(inlineCopy, "TimeData")).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
 			galleryReduced(true, func() {
-				segmented.Segmented(d.TimeSample, inlineTimeChoices(c.Locale(), index), segmented.Options{Label: func() string { return inlineCopy(c.Locale(), "TimeData") }, Size: button.Small})
+				segmented.Segmented(d.TimeSample, func() []segmented.SegmentOption { return inlineTimeChoices(c.Locale(), index) }, segmented.Options{Label: liveText(inlineCopy, "TimeData"), Size: button.Small})
 			})
 		}
 		if index == 3 {
 			ui.Row().Key("controls").Style(style.Wrap(true), style.Gap(4)).Children(func() {
 				o := button.Options{Style: button.Style{Size: button.Small}}
-				button.Button(inlineCopy(c.Locale(), "Advance"), o).OnClick(func() { d.Offset.Set(d.Offset.Peek() + time.Minute) })
+				button.Button(liveText(inlineCopy, "Advance"), o).OnClick(func() { d.Offset.Set(d.Offset.Peek() + time.Minute) })
 				button.Button(func() string {
 					if d.Live.Get() {
 						return inlineCopy(c.Locale(), "Pause")
@@ -308,7 +305,7 @@ func renderInlineReadoutSettings(index int, d *inlineReadoutDemo) {
 					}
 					d.Live.Set(!d.Live.Peek())
 				})
-				button.Button(inlineCopy(c.Locale(), "Reset"), o).OnClick(func() { d.Offset.Set(0); d.Live.Set(false) })
+				button.Button(liveText(inlineCopy, "Reset"), o).OnClick(func() { d.Offset.Set(0); d.Live.Set(false) })
 			})
 		}
 	})
@@ -330,7 +327,7 @@ func (s *State) inlineReadoutSections(index int) documentDetail {
 			Settings: func() { renderInlineReadoutSettings(index, d) },
 			Feedback: func() {
 				c := ui.Current()
-				ui.Textf(inlineCopy(c.Locale(), "Feedback"), d.Inspected).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
+				ui.Text(func() string { return fmt.Sprintf(inlineCopy(c.Locale(), "Feedback"), d.Inspected.Get()) }).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
 			},
 		}},
 		Code: compiledExample(inlineReadoutCodes[index]),

@@ -348,6 +348,12 @@ func ReconcileRefs(text string, prev []TrackedRef) []TrackedRef {
 //  2. Any manually typed leading slash command recognized by knownCommand, when supplied.
 //  3. Any manually typed '@path' or '$skill' tokens at valid word boundaries.
 func ComputeHighlights(text string, refs []TrackedRef, knownCommand func(string) bool) []HighlightSpan {
+	return ComputeHighlightsWithOptions(text, refs, knownCommand, false)
+}
+
+// ComputeHighlightsWithOptions extends ComputeHighlights with optional
+// detection of inline "[[...]]" (and fullwidth "【【...】】") verbatim spans.
+func ComputeHighlightsWithOptions(text string, refs []TrackedRef, knownCommand func(string) bool, includeVerbatim bool) []HighlightSpan {
 	if text == "" {
 		return nil
 	}
@@ -400,6 +406,24 @@ func ComputeHighlights(text string, refs []TrackedRef, knownCommand func(string)
 					RefIndex:  -1,
 				})
 			}
+		}
+	}
+
+	// 2b. Highlight paired [[...]] verbatim literal blocks when enabled.
+	if includeVerbatim {
+		for _, vsp := range ScanVerbatimSpans(text) {
+			if overlaps(vsp.RawByteStart, vsp.RawByteEnd) {
+				continue
+			}
+			spans = append(spans, HighlightSpan{
+				RuneStart: vsp.RawRuneStart,
+				RuneEnd:   vsp.RawRuneEnd,
+				ByteStart: vsp.RawByteStart,
+				ByteEnd:   vsp.RawByteEnd,
+				Kind:      TriggerVerbatim,
+				Category:  "verbatim",
+				RefIndex:  -1,
+			})
 		}
 	}
 

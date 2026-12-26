@@ -260,7 +260,11 @@ func TestMarkdownStreamCompletesIncompleteSyntaxOnDetailPage(t *testing.T) {
 	if !d.Done.Get() || !d.Reader.Revealed() || !strings.Contains(d.Source.Get(), "现在完成了") {
 		t.Fatalf("detail syntax completion did not reveal: done=%t revealed=%t", d.Done.Get(), d.Reader.Revealed())
 	}
-	mustClick(t, tt, markdownCopy("zh-Hans", "PartialInput"))
+	partialPicker, ok := tt.AccessByRole(ui.RolePopUpButton, markdownCopy("zh-Hans", "PartialInput"))
+	if !ok {
+		t.Fatal("missing partial-input picker")
+	}
+	tt.ClickAt(partialPicker.Bounds.Center())
 	mustClick(t, tt, markdownCopy("zh-Hans", "Partialtable"))
 	tt.Frame()
 	if d.Done.Get() || d.Source.Get() != "| 组件 | 状态 |\n" || tt.HasText("尚未写完") {
@@ -665,7 +669,7 @@ func TestMarkdownStreamFollowPillAndCodeBlockScrollbarClearance(t *testing.T) {
 
 	// Clicking the pill resumes bottom-follow and hides the pill.
 	tt.ClickAt(ui.Point{X: pill.Bounds.X + pill.Bounds.W/2, Y: pill.Bounds.Y + pill.Bounds.H/2})
-	tt.Advance(time.Second)
+	tt.Advance(1200 * time.Millisecond)
 	if !d.List.AtEnd() {
 		t.Fatalf("clicking follow pill did not return to end: y=%g maxY=%g", d.StreamScroll.Y(), d.StreamScroll.MaxY())
 	}
@@ -813,7 +817,7 @@ func TestMarkdownTablesLinkAndSource(t *testing.T) {
 			tt.SetLocale("en")
 			tt.Frame()
 			mustClick(t, tt, "Copy original Markdown")
-			if tt.Clipboard() != markdownTables+"\n"+markdownTablesNarrow {
+			if tt.Clipboard() != markdownSampleFor(4, "en")+"\n"+markdownTablesNarrowFor("en") {
 				t.Fatalf("incomplete table source: %q", tt.Clipboard())
 			}
 			link, ok := tt.AccessByRole(ui.RoleLink, target)
@@ -854,7 +858,7 @@ func TestMarkdownReaderTablesNarrowFrameAndWidthToggle(t *testing.T) {
 	if !ok || narrowURL.H <= 0 {
 		t.Fatalf("narrow table long URL missing: %+v", narrowURL)
 	}
-	narrowDesc, ok := tt.Find("与当前窗口持有的文档版本一同传给宿主，避免迟到结果套用到另一个对象。")
+	narrowDesc, ok := tt.Find("Sent to the host alongside the document version held by the current window so late results never apply to another document.")
 	if !ok || narrowDesc.H <= 0 {
 		t.Fatalf("narrow table description missing: %+v", narrowDesc)
 	}
@@ -986,7 +990,7 @@ func TestMarkdownReaderThemeControlsAboveCodeInSingleRow(t *testing.T) {
 		t.Fatal("code blocks not visible alongside style controls")
 	}
 
-	heading16, ok := tt.Find("声明语言的代码")
+	heading16, ok := tt.Find("Fenced Code Blocks")
 	if !ok || heading16.H <= 0 {
 		t.Fatalf("heading missing before body size switch: %+v", heading16)
 	}
@@ -996,7 +1000,7 @@ func TestMarkdownReaderThemeControlsAboveCodeInSingleRow(t *testing.T) {
 	}
 	tt.ClickAt(ui.Point{X: opt14.Bounds.X + opt14.Bounds.W/2, Y: opt14.Bounds.Y + opt14.Bounds.H/2})
 	tt.Frame()
-	heading14, ok := tt.Find("声明语言的代码")
+	heading14, ok := tt.Find("Fenced Code Blocks")
 	if d.Body.Get() != "14" || !ok || heading14.H >= heading16.H {
 		t.Fatalf("body size segmented switch failed: signal=%q h16=%g h14=%g", d.Body.Get(), heading16.H, heading14.H)
 	}
@@ -1069,7 +1073,7 @@ func TestMarkdownStream04DesktopWidthAvoidsOrphanWrapAndStillFollows(t *testing.
 			if stage.W < 490 || stage.W > 510 || math.Abs(float64(stage.H-380)) > 1 {
 				t.Fatalf("MarkdownStream-04 desktop stage bounds = %+v, want ~500x380", stage)
 			}
-			intro, ok := tt.Find("已经到达的内容可以先读，也可以选择和复制。")
+			intro, ok := tt.Find("Arrived content is readable and copyable right away.")
 			if !ok {
 				t.Fatal("MarkdownStream-04 initial reply prose missing")
 			}

@@ -171,7 +171,7 @@ func TestApprovalRoutesAndDiscovery(t *testing.T) {
 	}
 	s.RestoreBrowserLocation("#components/module/tool-calls")
 	entries := browserModuleEntries(s.Browser.Module)
-	want := []string{"ToolCall-01", "ToolCall-02", "ToolCall-03", "ToolCall-04", "ToolCall-05", "ToolCall-06", "ToolCall-07", "Approval-01", "Approval-02", "Approval-03", "Approval-04"}
+	want := []string{"ToolCall-01", "ToolCall-02", "ToolCall-03", "ToolCall-04", "ToolCall-05", "ToolCall-06", "ToolCall-07", "ToolCall-08", "Approval-01", "Approval-02", "Approval-03", "Approval-04"}
 	if len(entries) != len(want) {
 		t.Fatalf("tool calls has %d forms", len(entries))
 	}

@@ -61,6 +61,9 @@ func main() {
 		s.PreviewVersion, s.PreviewCommit = previewMetadata()
 	}
 	s.Mode = "catalog"
+	if s.ComponentsOnly {
+		s.Mode = "home"
+	}
 	mode := theme.AppearanceDark
 	if *light {
 		mode = theme.AppearanceLight

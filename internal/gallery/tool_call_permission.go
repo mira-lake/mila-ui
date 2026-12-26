@@ -50,7 +50,6 @@ func (r *commandApprovalReplay) render(width float32, m inventoryMaterial, origi
 
 func (r *commandApprovalReplay) renderRequest(width float32, m inventoryMaterial, original *sessionRowState, allowReplay bool, prefs *toolCallIconSettings) {
 	c := ui.Current()
-	text := func(key string) string { return galleryText(c.Locale(), key) }
 	row := original
 	status := r.status()
 	if status.Peek() != "" {
@@ -58,6 +57,7 @@ func (r *commandApprovalReplay) renderRequest(width float32, m inventoryMaterial
 	}
 	open := toolOpen(&row.open)
 	o := toolReceipt(func() card.ToolCallOptions {
+		locale := c.Locale()
 		outcome := status.Get()
 		if outcome == "" {
 			outcome = m.Status
@@ -66,21 +66,21 @@ func (r *commandApprovalReplay) renderRequest(width float32, m inventoryMaterial
 		view.Status = outcome
 		statusKey := inventoryStatus(view)
 		o := card.ToolCallOptions{
-			NameWidth: width, Name: prop.Str(text("callHeadPermissionName")), Icon: icons.Shield(), BusyIconAccent: prefs.readBusyAccent,
-			Summary: prop.Str(m.headerSummary(c.Locale())), Status: prop.Str(text(statusKey)), CompactStatus: prop.Str(toolCallCompactStatus(c.Locale(), statusKey)),
+			NameWidth: width, Name: prop.Str(galleryText(locale, "callHeadPermissionName")), Icon: icons.Shield(), BusyIconAccent: prefs.readBusyAccent,
+			Summary: prop.Str(m.headerSummary(locale)), Status: prop.Str(galleryText(locale, statusKey)), CompactStatus: prop.Str(toolCallCompactStatus(locale, statusKey)),
 		}
 		applyToolCallOutcome(&o, outcome)
 		return o
 	})
 	o.Detail = func() {
-		description := m.approval.Reason
+		var description prop.Text = prop.Str(m.approval.Reason)
 		recorded := inventoryMaterials["callHeadPermission"]
-		if description == "" || (m.Session == recorded.Session && m.Event == recorded.Event && description == recorded.approval.Reason) {
-			description = text("callApprovalDescription")
+		if m.approval.Reason == "" || (m.Session == recorded.Session && m.Event == recorded.Event && m.approval.Reason == recorded.approval.Reason) {
+			description = liveGallery("callApprovalDescription")
 		}
 		proposal := permissionProposal{
-			description: description, targetLabel: text("callApprovalDirectory"), target: m.Execution.Item.Cwd,
-			title: text("callApprovalCommandBlock"), language: "sh", body: m.approval.Prompt, wrap: true,
+			description: description, targetLabel: liveGallery("callApprovalDirectory"), target: m.Execution.Item.Cwd,
+			title: liveGallery("callApprovalCommandBlock"), language: "sh", body: m.approval.Prompt, wrap: true,
 		}
 		proposal.render(row)
 		ui.DynamicOn(status.Get, func(outcome string) {
@@ -100,7 +100,7 @@ func (r *commandApprovalReplay) renderRequest(width float32, m inventoryMaterial
 				return
 			}
 			toolCallFooter(func() {
-				button.Button(text("callApprovalReplay"), button.Options{Icon: icons.RotateCcw, Style: button.Style{Variant: button.Quiet, Size: button.Small}}).OnClick(func() {
+				button.Button(liveGallery("callApprovalReplay"), button.Options{Icon: icons.RotateCcw, Style: button.Style{Variant: button.Quiet, Size: button.Small}}).OnClick(func() {
 					if status == r.decision && status.Peek() == outcome {
 						r.requestApproval()
 					}
@@ -117,21 +117,23 @@ func (r *commandApprovalReplay) renderExecution(width float32, m inventoryMateri
 
 // Keep the proposal's batch summary while the receipt streams its own input and output.
 func (row *sessionRowState) renderApprovedCommand(width float32, m inventoryMaterial, prefs *toolCallIconSettings, read func() sessionEntry) ui.Element {
-	locale := ui.Current().Locale()
+	c := ui.Current()
 	exec := toolReceipt(func() card.ToolCallOptions {
 		entry := read()
-		return entry.header(locale)
+		return entry.header(c.Locale())
 	})
 	exec.BusyIconAccent = prefs.readBusyAccent
-	exec.NameWidth, exec.Summary = width, prop.Str(m.headerSummary(locale))
+	exec.NameWidth, exec.Summary = width, func() string { return m.headerSummary(c.Locale()) }
 	exec.Detail = func() { row.liveDetail(func() sessionItem { return read().Item }, nil) }
 	return prefs.mountToolCall(m.Execution.categoryID(), toolOpen(&row.open), exec)
 }
 
 type permissionProposal struct {
-	description, targetLabel, target string
-	title, language, body            string
-	wrap                             bool
+	description, targetLabel prop.Text
+	target                   string
+	title                    prop.Text
+	language, body           string
+	wrap                     bool
 }
 
 func (p permissionProposal) render(row *sessionRowState) {
@@ -142,7 +144,7 @@ func (p permissionProposal) render(row *sessionRowState) {
 			ui.Text(p.target).Style(s.Font(theme.TokensOf().Peek().Typography.MonoFont), s.FontSize(11.5), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
 		})
 	})
-	row.block("proposal", p.title, p.language, p.body, p.wrap)
+	row.blockText("proposal", p.title, p.language, p.body, p.wrap)
 }
 
 func toolCallFooter(body func()) {
@@ -150,9 +152,8 @@ func toolCallFooter(body func()) {
 }
 
 func permissionDecisions(choose func(bool)) {
-	c := ui.Current()
 	toolCallFooter(func() {
-		button.Button(galleryText(c.Locale(), "callDeny"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).OnClick(func() { choose(false) })
-		button.Button(galleryText(c.Locale(), "callApprovalOnce"), button.Options{Icon: icons.Check, Style: button.Style{Variant: button.Primary, Size: button.Small}}).OnClick(func() { choose(true) })
+		button.Button(liveGallery("callDeny"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).OnClick(func() { choose(false) })
+		button.Button(liveGallery("callApprovalOnce"), button.Options{Icon: icons.Check, Style: button.Style{Variant: button.Primary, Size: button.Small}}).OnClick(func() { choose(true) })
 	})
 }

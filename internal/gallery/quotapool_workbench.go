@@ -22,11 +22,14 @@ import (
 func renderQuotaPoolWorkbench(d *quotaPoolWorkbenchDemo, width, height float32, compactPreview bool) {
 	c := ui.Current()
 	d.dataset.start(c)
-	locale := c.Locale()
-
 	d.seed()
-
 	watchReadingDeadline(d.Refresh.Until, d.Refresh.finish)
+	ui.DynamicOn(c.Locale, func(locale string) {
+		renderQuotaPoolWorkbenchForLocale(d, width, height, compactPreview, locale)
+	})
+}
+
+func renderQuotaPoolWorkbenchForLocale(d *quotaPoolWorkbenchDemo, width, height float32, compactPreview bool, locale string) {
 	var curPools []quotapool.Pool
 	poolsVer := memoVersion(func() bool {
 		curPools = d.pools(quotaPoolDatasetKey{

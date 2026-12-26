@@ -29,9 +29,10 @@ func navSettingsLensOptions(locale string) []segmented.SegmentOption {
 	}
 }
 
-func renderNavSettingsLensBar(d *navWorkbenchDemo, locale string) {
-	segmented.Segmented(d.SettingsUI.lensGroup, navSettingsLensOptions(locale), segmented.Options{
-		Label: prop.Str(navSettingsCopy(locale, "LensLabel")),
+func renderNavSettingsLensBar(d *navWorkbenchDemo) {
+	c := ui.Current()
+	segmented.Segmented(d.SettingsUI.lensGroup, func() []segmented.SegmentOption { return navSettingsLensOptions(c.Locale()) }, segmented.Options{
+		Label: liveText(navSettingsCopy, "LensLabel"),
 		Size:  button.Small,
 		Block: true,
 		OnChange: func(id string) {
@@ -40,7 +41,7 @@ func renderNavSettingsLensBar(d *navWorkbenchDemo, locale string) {
 	}).Key("preview-lens-bar")
 }
 
-func renderNavSettingsSpecimenBody(d *navWorkbenchDemo, locale string, height style.Attr) {
+func renderNavSettingsSpecimenBody(d *navWorkbenchDemo, height style.Attr) {
 	card := ui.Column().Key("specimen-card").Style(
 		style.Width(style.Fill), style.MinWidth(0), style.NoShrink(true),
 		style.Padding(8, 10), style.Gap(6),
@@ -54,7 +55,7 @@ func renderNavSettingsSpecimenBody(d *navWorkbenchDemo, locale string, height st
 		}),
 	)
 	card.Style(height).Children(func() {
-		renderNavSettingsLensBar(d, locale)
+		renderNavSettingsLensBar(d)
 		ui.ScrollView().Key("specimen-scroll").TrackScroll(d.SettingsUI.specimenScroll).Style(
 			style.Width(style.Fill), style.MinWidth(0), style.Grow(1), style.MinHeight(0),
 		).Children(func() {
@@ -62,13 +63,13 @@ func renderNavSettingsSpecimenBody(d *navWorkbenchDemo, locale string, height st
 				d.SettingsUI.specimenScroll.ScrollTo(0, 0)
 				switch group {
 				case "hierarchy":
-					renderNavSpecimenHierarchy(d, locale)
+					renderNavSpecimenHierarchy(d)
 				case "badges":
-					renderNavSpecimenBadges(d, locale)
+					renderNavSpecimenBadges(d)
 				case "hover":
-					renderNavSpecimenHoverCard(d, locale)
+					renderNavSpecimenHoverCard(d)
 				case "spotlight":
-					renderNavSpecimenSpotlight(d, locale)
+					renderNavSpecimenSpotlight(d)
 				default:
 					renderNavSpecimenDots(d)
 				}
@@ -81,7 +82,8 @@ func renderNavSpecimenDots(d *navWorkbenchDemo) {
 	renderNavDotSampleGrid(d, false)
 }
 
-func renderNavSpecimenHierarchy(d *navWorkbenchDemo, locale string) {
+func renderNavSpecimenHierarchy(d *navWorkbenchDemo) {
+	c := ui.Current()
 	tokens := theme.TokensOf()
 	dotKey := func() uint64 {
 		return uint64(d.dotSemantics())<<2 | uint64(d.dotSaturation())
@@ -134,7 +136,7 @@ func renderNavSpecimenHierarchy(d *navWorkbenchDemo, locale string) {
 							ui.Icon(brands.OpenAI()).Style(style.Width(theme.IconSmall), style.Height(theme.IconSmall), style.NoShrink(true), style.TextColor(theme.Color(func(t *theme.Tokens) style.Color {
 								return session.UnreadInk(t, d.dotSaturation())
 							}))).AccessHidden(true)
-							ui.Text(navWorkbenchCopy(locale, "SessRouting")).Style(
+							ui.Text(liveText(navWorkbenchCopy, "SessRouting")).Style(
 								style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"),
 								paintutil.CaptionSize(tokens), paintutil.PrimaryText(tokens),
 							)
@@ -149,13 +151,13 @@ func renderNavSpecimenHierarchy(d *navWorkbenchDemo, locale string) {
 							return session.UnreadInk(t, d.dotSaturation())
 						}))).AccessHidden(true)
 						session.WorktreeBadge("feat/session-nav", session.WorktreeOptions{})
-						ui.Text(navWorkbenchCopy(locale, "SessRouting")).Style(
+						ui.Text(liveText(navWorkbenchCopy, "SessRouting")).Style(
 							style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"),
 							paintutil.CaptionSize(tokens), paintutil.PrimaryText(tokens),
 						)
 						renderLiveRunningDot()
 					})
-					ui.Text(navSettingsCopy(locale, "SpecimenFlattenedNote")).Style(
+					ui.Text(liveText(navSettingsCopy, "SpecimenFlattenedNote")).Style(
 						style.Padding(0, 6), paintutil.MicroSize(tokens), paintutil.TertiaryText(tokens),
 					)
 				})
@@ -163,8 +165,8 @@ func renderNavSpecimenHierarchy(d *navWorkbenchDemo, locale string) {
 
 			divider.Divider(divider.Options{Hairline: true, Decorative: true})
 			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(6)).Children(func() {
-				ui.Text(navSettingsCopy(locale, "SpecimenSortOrder")).Style(style.NoShrink(true), paintutil.MicroSize(tokens), paintutil.MutedText(tokens))
-				ui.Text(func() string { return d.currentSortPreviewOrder(locale) }).TooltipTruncated().Style(
+				ui.Text(liveText(navSettingsCopy, "SpecimenSortOrder")).Style(style.NoShrink(true), paintutil.MicroSize(tokens), paintutil.MutedText(tokens))
+				ui.Text(func() string { return d.currentSortPreviewOrder(c.Locale()) }).TooltipTruncated().Style(
 					style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"),
 					paintutil.MicroSize(tokens), paintutil.SecondaryText(tokens),
 				)
@@ -199,7 +201,7 @@ func (d *navWorkbenchDemo) currentSortPreviewOrder(locale string) string {
 	return strings.Join(titles, " → ")
 }
 
-func renderNavSpecimenBadges(d *navWorkbenchDemo, locale string) {
+func renderNavSpecimenBadges(d *navWorkbenchDemo) {
 	tokens := theme.TokensOf()
 	liveTint := func() theme.Tint {
 		return d.BadgeTintEdit.PreviewTint(d.BadgeTint.Get())
@@ -213,7 +215,7 @@ func renderNavSpecimenBadges(d *navWorkbenchDemo, locale string) {
 	}
 	renderSampleRow := func(labelKey string, hovered bool) {
 		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(8)).Children(func() {
-			ui.Text(navSettingsCopy(locale, labelKey)).Style(style.NoShrink(true), paintutil.MicroSize(tokens), paintutil.MutedText(tokens))
+			ui.Text(liveText(navSettingsCopy, labelKey)).Style(style.NoShrink(true), paintutil.MicroSize(tokens), paintutil.MutedText(tokens))
 			ui.Row().Style(style.NoShrink(true), style.Align(style.Center), style.Gap(6)).Children(func() {
 				ui.Show(func() bool {
 					mode := d.runtimeTagMode()
@@ -251,7 +253,7 @@ func renderNavSpecimenBadges(d *navWorkbenchDemo, locale string) {
 			renderSampleRow("SpecimenHovered", true)
 			divider.Divider(divider.Options{Hairline: true, Decorative: true})
 			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(8)).Children(func() {
-				ui.Text(navSettingsCopy(locale, "SpecimenWorktreeRollup")).Style(style.NoShrink(true), paintutil.MicroSize(tokens), paintutil.MutedText(tokens))
+				ui.Text(liveText(navSettingsCopy, "SpecimenWorktreeRollup")).Style(style.NoShrink(true), paintutil.MicroSize(tokens), paintutil.MutedText(tokens))
 				ui.Row().Style(style.NoShrink(true), style.Align(style.Center), style.Gap(6)).Children(func() {
 					session.ShellBadge(1, session.ShellBadgeOptions{Max: 9})
 					ui.Show(showWorkers, func() {
@@ -310,12 +312,14 @@ func (d *navWorkbenchDemo) hoverSpecimenData() (sidebar.WorkspaceSession, string
 	return first, branch, d.ensureSessionMeta(first, parent)
 }
 
-func renderNavSpecimenHoverCard(d *navWorkbenchDemo, locale string) {
+func renderNavSpecimenHoverCard(d *navWorkbenchDemo) {
+	c := ui.Current()
 	tokens := theme.TokensOf()
 	galleryWithReduced(d.Reduced, func() {
 		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6)).Children(func() {
 			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(6)).Children(func() {
 				timing := func() string {
+					locale := c.Locale()
 					if d.hoverDisabled() {
 						return navSettingsCopy(locale, "SpecimenHoverDisabled")
 					}
@@ -328,6 +332,7 @@ func renderNavSpecimenHoverCard(d *navWorkbenchDemo, locale string) {
 				ui.Text(timing).TooltipTruncated().Style(paintutil.MicroSize(tokens), paintutil.TertiaryText(tokens), style.SingleLine(true), style.Ellipsis("…"))
 			})
 			type hoverSnap struct {
+				locale     string
 				sess       sidebar.WorkspaceSession
 				branch     string
 				meta       *navWorkbenchSessionMeta
@@ -354,7 +359,8 @@ func renderNavSpecimenHoverCard(d *navWorkbenchDemo, locale string) {
 				ui.DynamicOn(func() hoverSnap {
 					sess, branch, meta := d.hoverSpecimenData()
 					return hoverSnap{
-						sess: sess, branch: branch, meta: meta,
+						locale: c.Locale(),
+						sess:   sess, branch: branch, meta: meta,
 						fields:     *d.HoverFields.Get(),
 						semantics:  d.dotSemantics(),
 						saturation: d.dotSaturation(),
@@ -363,7 +369,7 @@ func renderNavSpecimenHoverCard(d *navWorkbenchDemo, locale string) {
 				}, func(snap hoverSnap) {
 					sess, branch, meta := snap.sess, snap.branch, snap.meta
 					if meta == nil {
-						ui.Text(navSettingsCopy(locale, "SpecimenNoSession")).Style(paintutil.SecondaryText(tokens))
+						ui.Text(navSettingsCopy(snap.locale, "SpecimenNoSession")).Style(paintutil.SecondaryText(tokens))
 						return
 					}
 					dot := sess.Status
@@ -377,10 +383,12 @@ func renderNavSpecimenHoverCard(d *navWorkbenchDemo, locale string) {
 						Runtime:        func() session.RuntimeKind { return sess.Runtime },
 						Status:         func() sidebar.SessionStatus { return dot },
 						WorktreeBranch: prop.Str(branch),
-						Fields:         func() []sidebar.SessionHoverField { return buildSessionHoverFields(locale, snap.fields, meta.Values) },
-						Workers:        func() []sidebar.SessionHoverWorker { return meta.Workers },
-						ActiveWorkers:  func() int { return sess.ActiveWorkers },
-						FamilyWorkers:  func() int { return meta.FamilyWorkers },
+						Fields: func() []sidebar.SessionHoverField {
+							return buildSessionHoverFields(snap.locale, snap.fields, meta.Values)
+						},
+						Workers:       func() []sidebar.SessionHoverWorker { return meta.Workers },
+						ActiveWorkers: func() int { return sess.ActiveWorkers },
+						FamilyWorkers: func() int { return meta.FamilyWorkers },
 					})
 				})
 			})
@@ -388,9 +396,10 @@ func renderNavSpecimenHoverCard(d *navWorkbenchDemo, locale string) {
 	}, style.Width(style.Fill), style.MinWidth(0))
 }
 
-func renderNavSpecimenSpotlight(d *navWorkbenchDemo, locale string) {
+func renderNavSpecimenSpotlight(d *navWorkbenchDemo) {
+	c := ui.Current()
 	tokens := theme.TokensOf()
-	renderKeyRow := func(key string, modLabel func() string, suffix string, actionText string, active, enabled func() bool, stateText func() string) {
+	renderKeyRow := func(key string, modLabel func() string, suffix string, actionText func() string, active, enabled func() bool, stateText func() string) {
 		ui.Row().Key(key).Style(
 			style.Width(style.Fill), style.MinWidth(0), style.Wrap(true),
 			style.Padding(5, 8), style.Gap(8), style.Align(style.Center), style.Justify(style.SpaceBetween),
@@ -460,31 +469,31 @@ func renderNavSpecimenSpotlight(d *navWorkbenchDemo, locale string) {
 			"specimen-jump",
 			d.jumpModifierLabel,
 			"1–9",
-			navSettingsCopy(locale, "SpecimenJumpAction"),
+			liveText(navSettingsCopy, "SpecimenJumpAction"),
 			jumpFocused,
 			d.JumpEnabled.Get,
 			func() string {
 				if d.JumpEnabled.Get() {
-					return navSettingsCopy(locale, "StateOn")
+					return navSettingsCopy(c.Locale(), "StateOn")
 				}
-				return navSettingsCopy(locale, "StateOff")
+				return navSettingsCopy(c.Locale(), "StateOff")
 			},
 		)
 		renderKeyRow(
 			"specimen-peek",
 			d.worktreePeekModifierLabel,
 			"",
-			navSettingsCopy(locale, "SpecimenPeekAction"),
+			liveText(navSettingsCopy, "SpecimenPeekAction"),
 			peekFocused,
 			d.peekEnabled,
 			func() string {
 				if d.worktreesHidden() {
-					return navSettingsCopy(locale, "StateNeedsWorktrees")
+					return navSettingsCopy(c.Locale(), "StateNeedsWorktrees")
 				}
 				if d.WorktreePeekEnabled.Get() {
-					return navSettingsCopy(locale, "StateOn")
+					return navSettingsCopy(c.Locale(), "StateOn")
 				}
-				return navSettingsCopy(locale, "StateOff")
+				return navSettingsCopy(c.Locale(), "StateOff")
 			},
 		)
 	})

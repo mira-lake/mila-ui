@@ -7,7 +7,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
-	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/spoiler"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -30,23 +29,23 @@ func spoilerCopy(language, key string) string { return galleryText(language, "sp
 const spoilerAccount = "reader@example.com"
 const spoilerSubscription = "https://example.com/subscription/demo-only"
 
-func spoilerOptions(index int, language string) spoiler.Options {
-	o := spoiler.Options{Label: prop.Str(spoilerCopy(language, "Label")), Width: 320}
+func spoilerOptions(index int) spoiler.Options {
+	o := spoiler.Options{Label: liveText(spoilerCopy, "Label"), Width: 320}
 	switch index {
 	case 1:
 		o.Variant = spoiler.Veil
-		o.Label = prop.Str(spoilerCopy(language, "Account"))
+		o.Label = liveText(spoilerCopy, "Account")
 	case 2:
 		o.Variant = spoiler.Pixel
 	}
 	return o
 }
 
-func renderSpoilerField(state *spoiler.State, value, label, copyLabel string) {
+func renderSpoilerField(state *spoiler.State, value string, label, copyLabel func() string) {
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(8)).Children(func() {
 		ui.Text(label).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
 		ui.Row().Style(style.Width(style.Fill), style.MaxWidth(352), style.MinWidth(0), style.Gap(4), style.Align(style.Start)).Children(func() {
-			spoiler.Text(state, value, spoiler.Options{Label: prop.Str(label), Variant: spoiler.Veil, Width: 320})
+			spoiler.Text(state, value, spoiler.Options{Label: label, Variant: spoiler.Veil, Width: 320})
 
 			button.CopyButton(copyLabel, value, button.CopyButtonOptions{
 				Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true},
@@ -57,18 +56,18 @@ func renderSpoilerField(state *spoiler.State, value, label, copyLabel string) {
 
 func renderSpoiler(index int, d *spoilerDemo, preview bool) {
 	c := ui.Current()
-	language := c.Locale()
 	ui.Column().Style(style.MaxWidth(360), style.MinWidth(0), style.Gap(16)).Children(func() {
 		if index == 1 {
-			renderSpoilerField(&d.Value, spoilerAccount, spoilerCopy(language, "Account"), spoilerCopy(language, "Copy"))
+			renderSpoilerField(&d.Value, spoilerAccount, liveText(spoilerCopy, "Account"), liveText(spoilerCopy, "Copy"))
 			if !preview {
-				renderSpoilerField(&d.URL, spoilerSubscription, spoilerCopy(language, "Subscription"), spoilerCopy(language, "CopySubscription"))
+				renderSpoilerField(&d.URL, spoilerSubscription, liveText(spoilerCopy, "Subscription"), liveText(spoilerCopy, "CopySubscription"))
 			}
 		} else {
-			spoiler.Text(&d.Value, spoilerCopy(language, "Body"), spoilerOptions(index, language))
+			spoiler.Text(&d.Value, liveText(spoilerCopy, "Body"), spoilerOptions(index))
 		}
 		if !preview {
 			ui.Text(func() string {
+				language := c.Locale()
 				if index != 0 {
 					return spoilerCopy(language, "Hint")
 				}
