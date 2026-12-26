@@ -1,7 +1,9 @@
 package colorpicker_test
 
 import (
+	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -396,27 +398,36 @@ func TestRailGradientMatchesClickValue(t *testing.T) {
 				t.Fatalf("%s: clicking yellow point selected Hue=%.1f (color=%v), want 60°", tc.name, st.Hue(), col.Peek())
 			}
 
-			// Verify Opacity gradient caps and midpoint match click values.
+			// Verify Opacity gradient inside the active ramp near the 0% cap where
+			// a full-width gradient diverges sharply from the thumb-inset mapping.
 			col.Set(s.RGB(0, 0, 255))
 			tt.Frame()
 			opNode := pickerPart(t, tt, ui.RoleSlider, "Opacity")
 			opActiveW := opNode.Bounds.W - 2*thumbRadius
-			opMidX := opNode.Bounds.X + thumbRadius + opActiveW*0.5
 			opMidY := opNode.Bounds.Y + opNode.Bounds.H/2
 
-			// Cap at 0% end (left in LTR, right in RTL) must remain solid endpoint color (zero blue tint).
-			capX := opNode.Bounds.X + 2
+			// Cap right at the 0% thumb-center boundary (inset 9 DIP from outer edge):
+			// alpha at this exact point must be 0% (pure neutral checker, zero blue ramp),
+			// whereas an unaligned full-width gradient already blends ~5% blue (~12-15 delta).
+			capEdgeX := opNode.Bounds.X + thumbRadius
 			if tc.rtl {
-				capX = opNode.Bounds.X + opNode.Bounds.W - 2
+				capEdgeX = opNode.Bounds.X + opNode.Bounds.W - thumbRadius
 			}
-			capPx := tt.Image().RGBAAt(int(math.Round(float64(capX))), int(math.Round(float64(opMidY))))
-			if int(capPx.B)-int(capPx.R) > 15 {
-				t.Fatalf("%s: Opacity 0%% cap pixel = %v, expected transparent checker without blue ramp", tc.name, capPx)
+			capPx := tt.Image().RGBAAt(int(math.Round(float64(capEdgeX))), int(math.Round(float64(opMidY))))
+			if int(capPx.B)-int(capPx.R) > 3 {
+				t.Fatalf("%s: Opacity 0%% thumb-center pixel (x=%.1f, W=%.1f) = %v, expected pure neutral checker (B-R<=3)",
+					tc.name, capEdgeX-opNode.Bounds.X, opNode.Bounds.W, capPx)
 			}
 
-			tt.ClickAt(ui.Point{X: opMidX, Y: opMidY})
-			if got := pickerPart(t, tt, ui.RoleSlider, "Opacity").Value; got != "50%" {
-				t.Fatalf("%s: clicking Opacity midpoint selected %s, want 50%%", tc.name, got)
+			// Sample near 15% of active travel and compare click value with visual position.
+			opFrac := float32(0.15)
+			if tc.rtl {
+				opFrac = 1 - opFrac
+			}
+			opClickX := opNode.Bounds.X + thumbRadius + opActiveW*opFrac
+			tt.ClickAt(ui.Point{X: opClickX, Y: opMidY})
+			if got := pickerPart(t, tt, ui.RoleSlider, "Opacity").Value; got != "15%" {
+				t.Fatalf("%s: clicking Opacity 15%% travel point selected %s, want 15%%", tc.name, got)
 			}
 		})
 	}
@@ -474,31 +485,41 @@ func TestPopupClosePreservesContentDuringExitAndCancelsOnUnmount(t *testing.T) {
 
 	for _, mode := range []string{"set-open-false", "escape", "dismiss-then-unmount", "disable-during-exit", "reopen-during-exit"} {
 		t.Run(mode, func(t *testing.T) {
-			st := colorpicker.NewState(true, colorpicker.FormatHex)
+			st := colorpicker.NewState(false, colorpicker.FormatHex)
 			col := ui.NewSignal(s.Hex("#C53B3B"))
 			mounted := ui.NewSignal(true)
 			disabled := ui.NewSignal(false)
 			canvasColor := s.Hex("#CCDDEE")
 			changes := 0
+			underClicks := 0
 
 			tt := testkit.New(t, func() {
-				ui.Column().Style(s.Size(s.Fill), s.Padding(16), s.Background(canvasColor)).Children(func() {
-					ui.Show(mounted, func() {
-						colorpicker.ColorPicker(st, col, colorpicker.Options{
-							Label:    prop.Str("Accent"),
-							OnChange: func(s.Color) { changes++ },
-						}).Disabled(disabled)
+				ui.Column().Style(s.Size(s.Fill), s.Padding(16), s.Background(canvasColor), s.Gap(24)).Children(func() {
+					ui.Box().Style(s.Width(s.Fill), s.Height(44)).Children(func() {
+						ui.Show(mounted, func() {
+							colorpicker.ColorPicker(st, col, colorpicker.Options{
+								Label:    prop.Str("Accent"),
+								OnChange: func(s.Color) { changes++ },
+							}).Disabled(disabled)
+						})
+					})
+					ui.Button("Beneath").Style(s.Width(240), s.Height(120)).OnClick(func() {
+						underClicks++
 					})
 				})
 			}, testkit.WithSize(440, 560), testkit.WithMode(theme.AppearanceLight))
 			tt.SetLocale("en")
+			tt.Frame()
+			closedImg := tt.Image()
+
+			st.SetOpen(true)
 			tt.Frame()
 			tt.Advance(time.Second)
 
 			sv := pickerPart(t, tt, ui.RoleSlider, "Saturation and brightness")
 			sampleX := int(sv.Bounds.X + sv.Bounds.W*0.75)
 			sampleY := int(sv.Bounds.Y + sv.Bounds.H*0.25)
-			canvasPx := tt.Image().RGBAAt(439, sampleY)
+			beneathPx := closedImg.RGBAAt(sampleX, sampleY)
 			openPx := tt.Image().RGBAAt(sampleX, sampleY)
 			if !isReddish(openPx.R, openPx.G, openPx.B) {
 				t.Fatalf("%s: open spectrum sample %v is not reddish", mode, openPx)
@@ -523,21 +544,25 @@ func TestPopupClosePreservesContentDuringExitAndCancelsOnUnmount(t *testing.T) {
 			// First exit frame must still show the spectrum content, not an empty white shell.
 			midPx := tt.Image().RGBAAt(sampleX, sampleY)
 			if !isReddish(midPx.R, midPx.G, midPx.B) {
-				t.Fatalf("%s: popup content vanished on first exit frame: got %v (open=%v canvas=%v)", mode, midPx, openPx, canvasPx)
+				t.Fatalf("%s: popup content vanished on first exit frame: got %v (open=%v beneath=%v)", mode, midPx, openPx, beneathPx)
 			}
 
-			// Clicking the exiting spectrum must not edit the color.
+			// Clicking the area under the exiting spectrum must pass through to
+			// the underlying button without editing the exiting picker.
 			tt.ClickAt(ui.Point{X: float32(sampleX), Y: float32(sampleY)})
-			if col.Peek() != s.Hex("#C53B3B") || changes != 0 {
-				t.Fatalf("%s: exiting popup accepted input: color=%v changes=%d", mode, col.Peek(), changes)
+			if col.Peek() != s.Hex("#C53B3B") || changes != 0 || underClicks != 1 {
+				t.Fatalf("%s: exiting popup input/pass-through: color=%v changes=%d underClicks=%d", mode, col.Peek(), changes, underClicks)
 			}
+			// Move pointer off "Beneath" so resting pixel checks compare against
+			// the unhovered button surface rather than its hover state.
+			tt.MoveTo(ui.Point{X: 430, Y: 550})
 
 			switch mode {
 			case "dismiss-then-unmount":
 				mounted.Set(false)
 				tt.Frame()
-				if got := tt.Image().RGBAAt(sampleX, sampleY); got != canvasPx {
-					t.Fatalf("unmount during exit left popup painted: got %v, want %v", got, canvasPx)
+				if got := tt.Image().RGBAAt(sampleX, sampleY); got != beneathPx {
+					t.Fatalf("unmount during exit left popup painted: got %v, want %v", got, beneathPx)
 				}
 				if tt.Animating() || tt.FrameRequested() || tt.Timers() != 0 {
 					t.Fatalf("unmount during exit left animation active: anim=%v req=%v timers=%d", tt.Animating(), tt.FrameRequested(), tt.Timers())
@@ -547,8 +572,8 @@ func TestPopupClosePreservesContentDuringExitAndCancelsOnUnmount(t *testing.T) {
 				tt.Frame()
 				_ = tt.Image()
 				tt.Frame()
-				if got := tt.Image().RGBAAt(sampleX, sampleY); got != canvasPx {
-					t.Fatalf("disable during exit left popup painted: got %v, want %v", got, canvasPx)
+				if got := tt.Image().RGBAAt(sampleX, sampleY); got != beneathPx {
+					t.Fatalf("disable during exit left popup painted: got %v, want %v", got, beneathPx)
 				}
 				if tt.Animating() || tt.FrameRequested() {
 					t.Fatalf("disable during exit left animation active: anim=%v req=%v", tt.Animating(), tt.FrameRequested())
@@ -567,8 +592,8 @@ func TestPopupClosePreservesContentDuringExitAndCancelsOnUnmount(t *testing.T) {
 				}
 			default:
 				tt.Advance(time.Second)
-				if got := tt.Image().RGBAAt(sampleX, sampleY); got != canvasPx {
-					t.Fatalf("%s: exit did not finish to canvas: got %v, want %v", mode, got, canvasPx)
+				if got := tt.Image().RGBAAt(sampleX, sampleY); got != beneathPx {
+					t.Fatalf("%s: exit did not finish to beneath surface: got %v, want %v", mode, got, beneathPx)
 				}
 				if tt.Animating() || tt.FrameRequested() {
 					t.Fatalf("%s: settled exit still animating", mode)
@@ -855,4 +880,379 @@ func BenchmarkColorPickerOpacityDrag(b *testing.B) {
 	}
 	b.StopTimer()
 	tt.Release(left)
+}
+
+func TestWatchReopenOnOutsideDismissKeepsPanelEditable(t *testing.T) {
+	initial := s.Hex("#2F6BFF")
+	st := colorpicker.NewState(true, colorpicker.FormatHex)
+	col := ui.NewSignal(initial)
+	changes := 0
+
+	tt := testkit.New(t, func() {
+		ui.Watch(st.Open, func(open, prev bool) {
+			if prev && !open {
+				st.SetOpen(true)
+			}
+		})
+		ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
+			colorpicker.ColorPicker(st, col, colorpicker.Options{
+				Label:    prop.Str("Accent"),
+				OnChange: func(s.Color) { changes++ },
+			})
+		})
+	}, testkit.WithSize(440, 560), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+	tt.SetLocale("en")
+	tt.Frame()
+
+	popup := tt.MustAccessByRole(ui.RolePopup, "Accent")
+	tt.ClickOutside(popup.Bounds)
+	tt.Frame()
+	if !st.Open() {
+		t.Fatal("host Watch reopen did not keep picker open")
+	}
+
+	sv := pickerPart(t, tt, ui.RoleSlider, "Saturation and brightness")
+	tt.ClickAt(ui.Point{X: sv.Bounds.X + sv.Bounds.W*0.25, Y: sv.Bounds.Y + sv.Bounds.H*0.75})
+	if col.Peek() == initial || changes == 0 {
+		t.Fatalf("reopened panel via Watch(st.Open) refused edit: color=%v changes=%d", col.Peek(), changes)
+	}
+}
+
+func TestSyncReopenPreservesEscapeDragCancelAndSwatchesToggle(t *testing.T) {
+	t.Run("reopen-preserves-escape-drag-cancel", func(t *testing.T) {
+		st := colorpicker.NewState(true, colorpicker.FormatHex)
+		col := ui.NewSignal(s.Hex("#FF0000"))
+		changes := 0
+		reopenOnce := true
+
+		tt := testkit.New(t, func() {
+			colorpicker.ColorPicker(st, col, colorpicker.Options{
+				Label:    prop.Str("Accent"),
+				OnChange: func(s.Color) { changes++ },
+				OnOpenChange: func(open bool) {
+					if !open && reopenOnce {
+						reopenOnce = false
+						st.SetOpen(true)
+					}
+				},
+			})
+		}, testkit.WithSize(420, 560), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+		tt.SetLocale("en")
+		tt.Frame()
+
+		st.SetOpen(false)
+		tt.Frame()
+		if !st.Open() {
+			t.Fatal("OnOpenChange synchronous reopen did not keep picker open")
+		}
+
+		st.SetDraft("unfinished")
+		tt.Frame()
+		hue := pickerPart(t, tt, ui.RoleSlider, "Hue")
+		startPt := ui.Point{X: hue.Bounds.X + 4, Y: hue.Bounds.Y + hue.Bounds.H/2}
+		endPt := ui.Point{X: hue.Bounds.X + hue.Bounds.W*0.6, Y: hue.Bounds.Y + hue.Bounds.H/2}
+
+		tt.Press(startPt, 0)
+		tt.Key(0, ui.KeyEscape)
+		if !st.Open() || st.Invalid() {
+			t.Fatalf("expected step-1 Escape draft reset after reopen: open=%v invalid=%v", st.Open(), st.Invalid())
+		}
+		tt.MoveTo(endPt)
+		tt.Release(endPt)
+		if col.Peek() != s.Hex("#FF0000") || changes != 0 {
+			t.Fatalf("Hue drag survived Escape after synchronous reopen: color=%v changes=%d", col.Peek(), changes)
+		}
+	})
+
+	t.Run("swatches-empty-toggle-keeps-drag-cancel-clean", func(t *testing.T) {
+		st := colorpicker.NewState(true, colorpicker.FormatHex)
+		col := ui.NewSignal(s.Hex("#FF0000"))
+		sw := ui.NewSignalFunc([]s.Color{s.Hex("#FF0000"), s.Hex("#00FF00")}, slices.Equal)
+		changes := 0
+
+		tt := testkit.New(t, func() {
+			colorpicker.ColorPicker(st, col, colorpicker.Options{
+				Label:    prop.Str("Accent"),
+				Swatches: sw.Get,
+				OnChange: func(s.Color) { changes++ },
+			})
+		}, testkit.WithSize(420, 560), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+		tt.SetLocale("en")
+		tt.Frame()
+
+		for range 8 {
+			sw.Set(nil)
+			tt.Frame()
+			sw.Set([]s.Color{s.Hex("#FF0000"), s.Hex("#00FF00")})
+			tt.Frame()
+		}
+		if err := tt.Click("Select swatch #00FF00"); err != nil {
+			t.Fatal(err)
+		}
+		if col.Peek() != s.Hex("#00FF00") || changes != 1 {
+			t.Fatalf("swatch selection after empty toggles failed: color=%v changes=%d", col.Peek(), changes)
+		}
+	})
+}
+
+func TestEnterExitMotionContinuityAndRetireStopsEnterSpring(t *testing.T) {
+	t.Run("retire-during-enter-stops-spring", func(t *testing.T) {
+		for _, mode := range []string{"disable", "window-hidden"} {
+			t.Run(mode, func(t *testing.T) {
+				st := colorpicker.NewState(false, colorpicker.FormatHex)
+				col := ui.NewSignal(s.Hex("#C53B3B"))
+				disabled := ui.NewSignal(false)
+
+				tt := testkit.New(t, func() {
+					ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
+						colorpicker.ColorPicker(st, col, colorpicker.Options{
+							Label: prop.Str("Accent"),
+						}).Disabled(disabled)
+					})
+				}, testkit.WithSize(440, 560), testkit.WithMode(theme.AppearanceLight))
+				tt.SetLocale("en")
+				tt.Frame()
+
+				if err := tt.Click("Accent"); err != nil {
+					t.Fatal(err)
+				}
+				tt.Advance(20 * time.Millisecond)
+				if !tt.Animating() {
+					t.Fatal("expected enter spring to be animating at 20ms")
+				}
+
+				if mode == "disable" {
+					disabled.Set(true)
+					tt.Frame()
+					_ = tt.Image()
+					tt.Frame()
+				} else {
+					tt.SetWindowHidden(true)
+					tt.Frame()
+				}
+				if st.Open() {
+					t.Fatalf("%s during enter kept picker open", mode)
+				}
+				if tt.Animating() || tt.FrameRequested() {
+					t.Fatalf("%s during enter left enter spring running: anim=%v req=%v", mode, tt.Animating(), tt.FrameRequested())
+				}
+			})
+		}
+	})
+
+	t.Run("fast-close-during-enter-continues-without-opacity-jump", func(t *testing.T) {
+		st := colorpicker.NewState(false, colorpicker.FormatHex)
+		col := ui.NewSignal(s.Hex("#C53B3B"))
+		canvas := s.Hex("#CCDDEE")
+
+		tt := testkit.New(t, func() {
+			ui.Column().Style(s.Size(s.Fill), s.Padding(16), s.Background(canvas)).Children(func() {
+				colorpicker.ColorPicker(st, col, colorpicker.Options{
+					Label: prop.Str("Accent"),
+				})
+			})
+		}, testkit.WithSize(440, 560), testkit.WithMode(theme.AppearanceLight))
+		tt.SetLocale("en")
+		tt.Frame()
+
+		if err := tt.Click("Accent"); err != nil {
+			t.Fatal(err)
+		}
+		// Sample mid-enter (first animation step ~16ms, opacity well below 1).
+		tt.Advance(16 * time.Millisecond)
+		sv := pickerPart(t, tt, ui.RoleSlider, "Saturation and brightness")
+		sx := int(sv.Bounds.X + sv.Bounds.W*0.75)
+		sy := int(sv.Bounds.Y + sv.Bounds.H*0.25)
+		enterPx := tt.Image().RGBAAt(sx, sy)
+		enterRedness := int(enterPx.R) - int(enterPx.B)
+
+		// Close immediately while entering: opacity must continue downward from
+		// current value and never jump upward toward full opacity.
+		st.SetOpen(false)
+		tt.Advance(16 * time.Millisecond)
+		exitPx := tt.Image().RGBAAt(sx, sy)
+		exitRedness := int(exitPx.R) - int(exitPx.B)
+		if exitRedness > enterRedness+4 {
+			t.Fatalf("fast close during enter jumped opacity upward: enterPx=%v (R-B=%d) -> exitPx=%v (R-B=%d)",
+				enterPx, enterRedness, exitPx, exitRedness)
+		}
+		tt.Advance(time.Second)
+		if tt.Animating() || tt.FrameRequested() {
+			t.Fatalf("fast close did not settle cleanly: anim=%v req=%v", tt.Animating(), tt.FrameRequested())
+		}
+	})
+
+	t.Run("reverse-reopen-during-exit-does-not-flash-to-zero", func(t *testing.T) {
+		st := colorpicker.NewState(false, colorpicker.FormatHex)
+		col := ui.NewSignal(s.Hex("#C53B3B"))
+		canvas := s.Hex("#CCDDEE")
+
+		tt := testkit.New(t, func() {
+			ui.Column().Style(s.Size(s.Fill), s.Padding(16), s.Background(canvas)).Children(func() {
+				colorpicker.ColorPicker(st, col, colorpicker.Options{
+					Label: prop.Str("Accent"),
+				})
+			})
+		}, testkit.WithSize(440, 560), testkit.WithMode(theme.AppearanceLight))
+		tt.SetLocale("en")
+		tt.Frame()
+
+		if err := tt.Click("Accent"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Advance(time.Second)
+		sv := pickerPart(t, tt, ui.RoleSlider, "Saturation and brightness")
+		sx := int(sv.Bounds.X + sv.Bounds.W*0.75)
+		sy := int(sv.Bounds.Y + sv.Bounds.H*0.25)
+
+		st.SetOpen(false)
+		tt.Advance(32 * time.Millisecond)
+		midExitPx := tt.Image().RGBAAt(sx, sy)
+		midExitRedness := int(midExitPx.R) - int(midExitPx.B)
+		if midExitRedness <= 25 {
+			t.Fatalf("expected visible spectrum mid-exit, got %v", midExitPx)
+		}
+
+		// Reverse reopen mid-exit: must animate upward from current opacity, not reset to 0.
+		st.SetOpen(true)
+		tt.Frame()
+		reopenPx := tt.Image().RGBAAt(sx, sy)
+		reopenRedness := int(reopenPx.R) - int(reopenPx.B)
+		if reopenRedness < midExitRedness-10 {
+			t.Fatalf("reopen during exit flashed toward zero opacity: midExit=%v (R-B=%d) -> reopen=%v (R-B=%d)",
+				midExitPx, midExitRedness, reopenPx, reopenRedness)
+		}
+	})
+}
+
+func TestInitiallyOffscreenTriggerDoesNotPaintPopupOnFirstFrame(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		inScroll bool
+		winH     float32
+	}{
+		{name: "scrollview-below-fold", inScroll: true, winH: 480},
+		{name: "beyond-window-height", inScroll: false, winH: 200},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			st := colorpicker.NewState(true, colorpicker.FormatHex)
+			col := ui.NewSignal(s.Hex("#E02020"))
+			canvas := s.Hex("#DDEEFF")
+
+			tt := testkit.New(t, func() {
+				content := func() {
+					ui.Column().Style(s.Width(s.Fill), s.Padding(8)).Children(func() {
+						ui.Box().Style(s.Width(10), s.Height(260))
+						colorpicker.ColorPicker(st, col, colorpicker.Options{
+							Label: prop.Str("Offscreen"),
+						})
+					})
+				}
+				ui.Box().Style(s.Size(s.Fill), s.Background(canvas)).Children(func() {
+					if tc.inScroll {
+						ui.ScrollView().Style(s.Width(s.Fill), s.Height(210)).Children(content)
+					} else {
+						content()
+					}
+				})
+			}, testkit.WithSize(420, tc.winH), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+
+			// Inspect the very first presented frame before any extra Frame().
+			img := tt.Image()
+			for y := 0; y < img.Bounds().Dy(); y += 4 {
+				for x := 0; x < img.Bounds().Dx(); x += 4 {
+					px := img.RGBAAt(x, y)
+					if int(px.R)-int(px.B) > 20 {
+						t.Fatalf("%s: offscreen picker painted popup pixel %v at (%d,%d) on first frame", tc.name, px, x, y)
+					}
+				}
+			}
+			if st.Open() {
+				t.Fatalf("%s: offscreen picker remained open after first layout", tc.name)
+			}
+		})
+	}
+}
+
+func TestPopupCloseReusesContentAndFreezesVisualsDuringExit(t *testing.T) {
+	st := colorpicker.NewState(true, colorpicker.FormatHex)
+	col := ui.NewSignal(s.Hex("#C53B3B"))
+	canvas := s.Hex("#CCDDEE")
+	underClicks := 0
+
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill), s.Padding(16), s.Background(canvas), s.Gap(24)).Children(func() {
+			colorpicker.ColorPicker(st, col, colorpicker.Options{
+				Label: prop.Str("Accent"),
+			})
+			ui.Button("Backfill blue").Style(s.Width(260), s.Height(140)).OnClick(func() {
+				underClicks++
+				col.Set(s.Hex("#1144EE"))
+			})
+		})
+	}, testkit.WithSize(440, 560), testkit.WithMode(theme.AppearanceLight))
+	tt.SetLocale("en")
+	tt.Frame()
+	tt.Advance(time.Second)
+
+	sv := pickerPart(t, tt, ui.RoleSlider, "Saturation and brightness")
+	sx := int(sv.Bounds.X + sv.Bounds.W*0.75)
+	sy := int(sv.Bounds.Y + sv.Bounds.H*0.25)
+
+	// Close with exit animation, then immediately click the underlying button
+	// which mutates bound color from red to blue.
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	tt.ClickAt(ui.Point{X: float32(sx), Y: float32(sy)})
+	tt.Frame()
+	if underClicks != 1 || col.Peek() != s.Hex("#1144EE") {
+		t.Fatalf("underlying button click during exit failed: clicks=%d color=%v", underClicks, col.Peek())
+	}
+
+	// The fading-out spectrum must stay frozen on red rather than flashing blue mid-exit.
+	px := tt.Image().RGBAAt(sx, sy)
+	if int(px.R) <= int(px.B) {
+		t.Fatalf("exiting popup mutated visually to blue after underlying host color change: px=%v", px)
+	}
+	tt.Advance(time.Second)
+	if tt.Animating() || tt.FrameRequested() {
+		t.Fatalf("exit did not settle cleanly: anim=%v req=%v", tt.Animating(), tt.FrameRequested())
+	}
+}
+
+func BenchmarkColorPickerClose(b *testing.B) {
+	for _, count := range []int{7, 1024} {
+		b.Run(fmt.Sprint(count), func(b *testing.B) {
+			st := colorpicker.NewState(false, colorpicker.FormatHex)
+			col := ui.NewSignal(s.Hex("#2F6BFF"))
+			palette := make([]s.Color, count)
+			for i := range palette {
+				palette[i] = s.RGB(uint8(i), uint8(i>>8), 80)
+			}
+			tt := testkit.New(b, func() {
+				ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
+					colorpicker.ColorPicker(st, col, colorpicker.Options{
+						Label:       prop.Str("Accent"),
+						Swatches:    func() []s.Color { return palette },
+						MaxSwatches: count + 1,
+					})
+				})
+			}, testkit.WithSize(440, 560), testkit.WithMode(theme.AppearanceLight))
+			tt.SetLocale("en")
+			tt.Frame()
+
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				b.StopTimer()
+				st.SetOpen(true)
+				tt.Advance(time.Second)
+				b.StartTimer()
+				st.SetOpen(false)
+				tt.Frame()
+				b.StopTimer()
+				tt.Advance(time.Second)
+			}
+		})
+	}
 }

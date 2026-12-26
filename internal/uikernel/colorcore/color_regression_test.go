@@ -120,6 +120,20 @@ func TestParseRejectsIncompleteDecimalNumbers(t *testing.T) {
 	}
 }
 
+func TestParseRejectsNonASCIIFoldedNames(t *testing.T) {
+	bad := []string{
+		"h\u017fl(120 100% 50%)",
+		"h\u017fla(120 100% 50% / 1)",
+		"o\u212alch(60% 0.1 120)",
+		"tran\u017fparent",
+	}
+	for _, in := range bad {
+		if got, err := Parse(in); err == nil {
+			t.Errorf("Parse(%q) succeeded with %+v, want error", in, got)
+		}
+	}
+}
+
 func TestParseOKLCHChromaticAndAchromaticFallbackHue(t *testing.T) {
 	// Chromatic OKLCH uses quantized RGB hue directly and sets HasHue=true.
 	chrom, err := Parse("oklch(60% 0.15 145)")

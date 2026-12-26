@@ -32,6 +32,7 @@ func channelSlider(
 	ch sliderChannel,
 	st *State,
 	colorSig *ui.Signal[s.Color],
+	freeze *panelFreeze,
 	tokens ui.Reader[*theme.Tokens],
 	tokenStamp ui.Reader[uint64],
 	dirReader ui.Reader[ui.Direction],
@@ -40,7 +41,7 @@ func channelSlider(
 	reduced ui.Reader[bool],
 	onChange func(s.Color),
 	canEdit func() bool,
-	registerCancel func(func()),
+	registerCancel func(func()) func(),
 ) ui.Element {
 	editableFn := func() bool { return !readDisabled() && !readReadOnly() }
 
@@ -121,7 +122,8 @@ func channelSlider(
 		},
 	)
 	if registerCancel != nil {
-		registerCancel(pad.cancel)
+		unreg := registerCancel(pad.cancel)
+		ui.OnCleanup(unreg)
 	}
 
 	el.OnKey(func(ev ui.KeyEvent) bool {
@@ -183,7 +185,7 @@ func channelSlider(
 
 	if ch == hueChannel {
 		ui.Watch(func() [4]uint64 {
-			st.trackHSV()
+			hsv := freeze.readHSV(st)
 			var flags uint64
 			if el.FocusVisible() {
 				flags |= 1
@@ -191,40 +193,37 @@ func channelSlider(
 			flags |= uint64(dirReader.Get()) << 1
 			return [4]uint64{
 				tokenStamp.Get(),
-				math.Float64bits(st.hsv.H),
+				math.Float64bits(hsv.H),
 				uint64(math.Float32bits(pad.scaleAnim.Get())),
 				flags,
 			}
 		}, func(_, _ [4]uint64) {
-			if el.Valid() {
+			if el.Valid() && !freeze.isExitingPeek() {
 				el.Repaint()
 			}
 		})
 	} else {
 		ui.Watch(func() [6]uint64 {
-			st.trackHSV()
+			hsv := freeze.readHSV(st)
 			tok := tokens.Get()
 			var flags uint64
 			if el.FocusVisible() {
 				flags |= 1
 			}
 			flags |= uint64(dirReader.Get()) << 1
-			var colBits uint64
-			if colorSig != nil {
-				colBits = packRGBA8(toCoreRGBAResolved(nativeTheme(tok), colorSig.Get()))
-			}
-			opaque := st.hsv
+			colBits := packRGBA8(toCoreRGBAResolved(nativeTheme(tok), freeze.viewCol.Get()))
+			opaque := hsv
 			opaque.A = 1
 			return [6]uint64{
 				tokenStamp.Get(),
 				packRGBA8(opaque.ToRGBA8()),
 				colBits,
-				math.Float64bits(st.hsv.A),
+				math.Float64bits(hsv.A),
 				uint64(math.Float32bits(pad.scaleAnim.Get())),
 				flags,
 			}
 		}, func(_, _ [6]uint64) {
-			if el.Valid() {
+			if el.Valid() && !freeze.isExitingPeek() {
 				el.Repaint()
 			}
 		})
@@ -234,7 +233,7 @@ func channelSlider(
 	el.Draw(func(p *ui.Painter, r ui.Rect) {
 		tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
 		rtl := dirReader.Peek() == ui.RightToLeft
-		hsv := st.hsv
+		hsv := freeze.peekHSV(st)
 		frac := float32(colorcore.Clamp01(ch.value(hsv) / limit))
 		angle := float32(90)
 		if rtl {
@@ -254,9 +253,7 @@ func channelSlider(
 		var gradient ui.LinearGradient
 		var sample s.Color
 		if checker {
-			if colorSig != nil {
-				sample = paintutil.Color(p.Theme(), colorSig.Peek()).SRGB()
-			}
+			sample = paintutil.Color(p.Theme(), freeze.viewCol.Peek()).SRGB()
 			opaque := hsv
 			opaque.A = 1
 			gradient = ui.LinearGradient{

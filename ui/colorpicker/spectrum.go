@@ -62,6 +62,7 @@ func spectrumCanvas(
 	c *ui.Context,
 	st *State,
 	colorSig *ui.Signal[s.Color],
+	freeze *panelFreeze,
 	tokens ui.Reader[*theme.Tokens],
 	tokenStamp ui.Reader[uint64],
 	dirReader ui.Reader[ui.Direction],
@@ -70,7 +71,8 @@ func spectrumCanvas(
 	reduced ui.Reader[bool],
 	onChange func(s.Color),
 	canEdit func() bool,
-	registerCancel func(func()),
+	registerCancel func(func()) func(),
+	onShiftTab func(),
 ) ui.Element {
 	editableFn := func() bool { return !readDisabled() && !readReadOnly() }
 
@@ -130,7 +132,8 @@ func spectrumCanvas(
 		},
 	)
 	if registerCancel != nil {
-		registerCancel(pad.cancel)
+		unreg := registerCancel(pad.cancel)
+		ui.OnCleanup(unreg)
 	}
 
 	commitSV := func(next colorcore.HSVA) {
@@ -141,6 +144,10 @@ func spectrumCanvas(
 	}
 
 	sq.OnKey(func(ev ui.KeyEvent) bool {
+		if ev.Key == ui.KeyTab && ev.Mods == ui.Shift && onShiftTab != nil {
+			onShiftTab()
+			return true
+		}
 		if !ui.Untrack(editableFn) || !canEdit() {
 			return false
 		}
@@ -198,7 +205,7 @@ func spectrumCanvas(
 
 	// Repaint when HSV, thumb scale, focus visibility, direction, or theme changes.
 	ui.Watch(func() [6]uint64 {
-		st.trackHSV()
+		hsv := freeze.readHSV(st)
 		var flags uint64
 		if sq.FocusVisible() {
 			flags |= 1
@@ -206,14 +213,14 @@ func spectrumCanvas(
 		flags |= uint64(dirReader.Get()) << 1
 		return [6]uint64{
 			tokenStamp.Get(),
-			math.Float64bits(st.hsv.H),
-			math.Float64bits(st.hsv.S),
-			math.Float64bits(st.hsv.V),
+			math.Float64bits(hsv.H),
+			math.Float64bits(hsv.S),
+			math.Float64bits(hsv.V),
 			uint64(math.Float32bits(pad.scaleAnim.Get())),
 			flags,
 		}
 	}, func(_, _ [6]uint64) {
-		if sq.Valid() {
+		if sq.Valid() && !freeze.isExitingPeek() {
 			sq.Repaint()
 		}
 	})
@@ -221,7 +228,7 @@ func spectrumCanvas(
 	sq.Draw(func(p *ui.Painter, r ui.Rect) {
 		tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
 		rtl := dirReader.Peek() == ui.RightToLeft
-		hsv := st.hsv
+		hsv := freeze.peekHSV(st)
 		spectrumRadius := tok.Radius.Card
 		pureHue := fromCoreRGBA((colorcore.HSVA{H: hsv.H, S: 1, V: 1, A: 1}).ToRGBA8())
 		opaqueSample := fromCoreRGBA((colorcore.HSVA{H: hsv.H, S: hsv.S, V: hsv.V, A: 1}).ToRGBA8())

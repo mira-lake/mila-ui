@@ -9,42 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/colorpicker"
-	"github.com/mira-lake/mila-ui/ui/prop"
 )
-
-func newSizedSwatchHost(t *testing.T, width, height float32, swatches []s.Color) *swatchHost {
-	h := &swatchHost{
-		state:    colorpicker.NewState(true, colorpicker.FormatHex),
-		color:    ui.NewSignal(s.Hex("#123456")),
-		swatches: ui.NewSignalFunc(slices.Clone(swatches), slices.Equal),
-		max:      ui.NewSignal(0),
-		readOnly: ui.NewSignal(false),
-		disabled: ui.NewSignal(false),
-		hidden:   ui.NewSignal(false),
-	}
-	h.tt = testkit.New(t, func() {
-		ui.Column().Style(s.Width(s.Fill), s.Padding(8)).Disabled(h.disabled).Hidden(h.hidden).Children(func() {
-			ui.DynamicOn(h.max.Get, func(maxN int) {
-				colorpicker.ColorPicker(h.state, h.color, colorpicker.Options{
-					Label:       prop.Str("Accent"),
-					ReadOnly:    h.readOnly.Get,
-					Swatches:    h.swatches.Get,
-					MaxSwatches: maxN,
-					OnChange:    func(s.Color) { h.changes++ },
-					OnSwatchesChange: func(next []s.Color) {
-						h.proposals++
-						if !h.reject {
-							h.swatches.Set(next)
-						}
-					},
-				})
-			})
-		})
-	}, testkit.WithSize(width, height), testkit.WithReduceMotion(true))
-	h.tt.SetLocale("en")
-	h.tt.Frame()
-	return h
-}
 
 func TestWrappedSwatchGrid2DDragAndVerticalBounds(t *testing.T) {
 	palette := []s.Color{
@@ -58,7 +23,7 @@ func TestWrappedSwatchGrid2DDragAndVerticalBounds(t *testing.T) {
 	}
 
 	t.Run("row0-to-row1-col0", func(t *testing.T) {
-		h := newSizedSwatchHost(t, 240, 560, palette)
+		h := newSwatchHostWith(t, palette, 240, 560, 8)
 		p0 := swatchCenter(t, h.tt, palette[0], 0)
 		p5 := swatchCenter(t, h.tt, palette[5], 0)
 		if p5.Y <= p0.Y+20 {
@@ -74,7 +39,7 @@ func TestWrappedSwatchGrid2DDragAndVerticalBounds(t *testing.T) {
 	})
 
 	t.Run("row0-to-row1-col1", func(t *testing.T) {
-		h := newSizedSwatchHost(t, 240, 560, palette)
+		h := newSwatchHostWith(t, palette, 240, 560, 8)
 		p0 := swatchCenter(t, h.tt, palette[0], 0)
 		p6 := swatchCenter(t, h.tt, palette[6], 0)
 		if p6.Y <= p0.Y+20 {
@@ -90,7 +55,7 @@ func TestWrappedSwatchGrid2DDragAndVerticalBounds(t *testing.T) {
 	})
 
 	t.Run("rtl-wrapped", func(t *testing.T) {
-		h := newSizedSwatchHost(t, 240, 560, palette)
+		h := newSwatchHostWith(t, palette, 240, 560, 8)
 		h.tt.SetDirection(ui.RightToLeft)
 		h.tt.Frame()
 		p0 := swatchCenter(t, h.tt, palette[0], 0)
@@ -109,7 +74,7 @@ func TestWrappedSwatchGrid2DDragAndVerticalBounds(t *testing.T) {
 	})
 
 	t.Run("vertical-escape-no-reorder", func(t *testing.T) {
-		h := newSizedSwatchHost(t, 240, 560, palette)
+		h := newSwatchHostWith(t, palette, 240, 560, 8)
 		p0 := swatchCenter(t, h.tt, palette[0], 0)
 		farAbove := ui.Point{X: p0.X + 58, Y: p0.Y - 190}
 		h.tt.Press(p0, 0)
@@ -117,6 +82,32 @@ func TestWrappedSwatchGrid2DDragAndVerticalBounds(t *testing.T) {
 		h.tt.Release(farAbove)
 		if h.proposals != 0 || !slices.Equal(h.swatches.Peek(), palette) || h.changes != 0 {
 			t.Fatalf("vertical escape triggered mutation: proposals=%d changes=%d order=%v", h.proposals, h.changes, h.swatches.Peek())
+		}
+	})
+
+	t.Run("resize-420-to-240-wrap-first-move", func(t *testing.T) {
+		h := newSwatchHostWith(t, palette, 420, 560, 8)
+		before0 := swatchCenter(t, h.tt, palette[0], 0)
+		before5 := swatchCenter(t, h.tt, palette[5], 0)
+		if before5.Y > before0.Y+5 {
+			t.Fatalf("expected single row at 420 DIP width: p0=%+v p5=%+v", before0, before5)
+		}
+
+		// Begin pressing tile 0, shrink window so swatches wrap into 5+2 rows,
+		// then immediately send the very first MoveTo row 2 slot 0 with no extra
+		// frame in between.
+		h.tt.Press(before0, 0)
+		h.tt.Resize(240, 560)
+		p0 := swatchCenter(t, h.tt, palette[0], 0)
+		p5 := swatchCenter(t, h.tt, palette[5], 0)
+		if p5.Y <= p0.Y+20 {
+			t.Fatalf("expected wrapped 2nd row after resize to 240 DIP: p0=%+v p5=%+v", p0, p5)
+		}
+		h.tt.MoveTo(p5)
+		h.tt.Release(p5)
+		want := []s.Color{palette[1], palette[2], palette[3], palette[4], palette[5], palette[0], palette[6]}
+		if !slices.Equal(h.swatches.Peek(), want) {
+			t.Fatalf("first Move after resize wrap got %v, want %v", h.swatches.Peek(), want)
 		}
 	})
 

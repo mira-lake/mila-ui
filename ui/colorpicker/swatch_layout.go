@@ -91,6 +91,7 @@ type swatchStore struct {
 	addBtnEl              ui.Element
 	row                   ui.Element
 	layout                swatchLayoutSnapshot
+	lastRowSize           ui.Size
 	layoutDirty           bool
 	pendingFocus          *swatchFocus
 	transferringDragFocus bool
@@ -228,6 +229,7 @@ func (s *swatchStore) refreshLayout(liveSwatches []s.Color, drag *swatchDrag) {
 	} else {
 		s.layout.bounds = ui.Rect{}
 	}
+	s.lastRowSize = ui.Size{Width: rowRect.W, Height: rowRect.H}
 	s.layoutDirty = false
 
 	if drag != nil && drag.active && orderChanged {

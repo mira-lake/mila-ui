@@ -176,7 +176,7 @@ func Parse(input string) (ParsedColor, error) {
 	if s == "" {
 		return ParsedColor{}, ErrInvalidColor
 	}
-	if strings.EqualFold(s, "transparent") {
+	if equalFoldASCII(s, "transparent") {
 		return ParsedColor{
 			RGBA:   RGBA8{R: 0, G: 0, B: 0, A: 0},
 			HSV:    HSVA{H: 0, S: 0, V: 0, A: 0},
@@ -203,11 +203,11 @@ func Parse(input string) (ParsedColor, error) {
 		return ParsedColor{}, ErrInvalidColor
 	}
 	switch {
-	case strings.EqualFold(fn, "rgb"), strings.EqualFold(fn, "rgba"):
+	case equalFoldASCII(fn, "rgb"), equalFoldASCII(fn, "rgba"):
 		return parseRGBFunc(body)
-	case strings.EqualFold(fn, "hsl"), strings.EqualFold(fn, "hsla"):
+	case equalFoldASCII(fn, "hsl"), equalFoldASCII(fn, "hsla"):
 		return parseHSLFunc(body)
-	case strings.EqualFold(fn, "oklch"):
+	case equalFoldASCII(fn, "oklch"):
 		return parseOKLCHFunc(body)
 	default:
 		return ParsedColor{}, ErrInvalidColor
@@ -349,12 +349,34 @@ func parseFiniteFloat(s string) (float64, bool) {
 	return v, true
 }
 
+func equalFoldASCII(a, b string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := 0; i < len(a); i++ {
+		ca, cb := a[i], b[i]
+		if ca == cb {
+			continue
+		}
+		if 'A' <= ca && ca <= 'Z' {
+			ca += 'a' - 'A'
+		}
+		if 'A' <= cb && cb <= 'Z' {
+			cb += 'a' - 'A'
+		}
+		if ca != cb {
+			return false
+		}
+	}
+	return true
+}
+
 func hasSuffixFoldASCII(s, suffix string) bool {
-	return len(s) >= len(suffix) && strings.EqualFold(s[len(s)-len(suffix):], suffix)
+	return len(s) >= len(suffix) && equalFoldASCII(s[len(s)-len(suffix):], suffix)
 }
 
 func parseNumberOrPercent(token string) (val float64, isPercent bool, isNone bool, ok bool) {
-	if len(token) == 4 && strings.EqualFold(token, "none") {
+	if equalFoldASCII(token, "none") {
 		return 0, false, true, true
 	}
 	if strings.HasSuffix(token, "%") {
@@ -383,7 +405,7 @@ func parseAlphaToken(token string, allowNone bool) (alpha float64, clamped bool,
 }
 
 func parseAngleDegrees(token string, allowNone bool) (deg float64, hasHue bool, ok bool) {
-	if len(token) == 4 && strings.EqualFold(token, "none") {
+	if equalFoldASCII(token, "none") {
 		if !allowNone {
 			return 0, false, false
 		}

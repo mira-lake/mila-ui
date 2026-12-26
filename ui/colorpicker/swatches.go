@@ -33,6 +33,7 @@ func swatchesStrip(
 	c *ui.Context,
 	st *State,
 	colorSig *ui.Signal[s.Color],
+	viewColor *ui.Signal[s.Color],
 	tokens ui.Reader[*theme.Tokens],
 	tokenStamp ui.Reader[uint64],
 	dirReader ui.Reader[ui.Direction],
@@ -44,7 +45,8 @@ func swatchesStrip(
 	onChange func(s.Color),
 	onSwatchesChange func([]s.Color),
 	canEdit func() bool,
-	registerCancel func(func()),
+	registerCancel func(func()) func(),
+	onMenuOpen func(bool),
 ) {
 	maxLimit := maxSwatches
 	if maxLimit <= 0 {
@@ -82,7 +84,8 @@ func swatchesStrip(
 		store.row = row
 		drag := &swatchDrag{}
 		if registerCancel != nil {
-			registerCancel(func() { drag.cancel(true) })
+			unreg := registerCancel(func() { drag.cancel(true) })
+			ui.OnCleanup(unreg)
 		}
 
 		ui.OnCleanup(func() {
@@ -115,7 +118,12 @@ func swatchesStrip(
 		})
 
 		ui.AfterFrame(func() {
-			if alive && store.layoutDirty {
+			if !alive || !store.row.Valid() {
+				return
+			}
+			rb := store.row.LayoutBounds()
+			resized := finiteRect32(rb) && (rb.W != store.lastRowSize.Width || rb.H != store.lastRowSize.Height)
+			if store.layoutDirty || resized {
 				store.refreshLayout(peekSwatches(), drag)
 			}
 		})
@@ -168,10 +176,10 @@ func swatchesStrip(
 				}
 
 				selectedMemo := ui.NewMemo(func() bool {
-					if colorSig == nil {
+					if viewColor == nil {
 						return false
 					}
-					return toCoreRGBAResolved(nativeTheme(tokens.Get()), colorSig.Get()) == readRGBA()
+					return toCoreRGBAResolved(nativeTheme(tokens.Get()), viewColor.Get()) == readRGBA()
 				})
 
 				hoveredSig := ui.NewSignal(false).OwnedWrite()
@@ -283,7 +291,7 @@ func swatchesStrip(
 				})
 
 				if onSwatchesChange != nil {
-					bindSwatchContextMenu(c, btn, key, tokens, dirReader, readSwatches, canMutateFn, canEdit, earlier, later, remove)
+					bindSwatchContextMenu(c, btn, key, tokens, dirReader, readSwatches, canMutateFn, canEdit, earlier, later, remove, onMenuOpen)
 				}
 
 				ui.Watch(func() [3]uint64 {

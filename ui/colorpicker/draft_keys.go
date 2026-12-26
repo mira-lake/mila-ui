@@ -39,6 +39,7 @@ func formatAndInputSection(
 	c *ui.Context,
 	st *State,
 	colorSig *ui.Signal[s.Color],
+	freeze *panelFreeze,
 	tokens ui.Reader[*theme.Tokens],
 	readDisabled func() bool,
 	readReadOnly func() bool,
@@ -57,7 +58,7 @@ func formatAndInputSection(
 
 		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(6), s.Align(s.Center)).Children(func() {
 			fmtNameFn := func() string {
-				return st.Format().String()
+				return freeze.readFormat(st).String()
 			}
 			fmtBtn := button.Button(fmtNameFn, button.Options{
 				Style: button.Style{
@@ -86,13 +87,13 @@ func formatAndInputSection(
 
 			hub := overlay.NewInputHub()
 			hub.Wrap(func() {
-				ed = input.Input(st.draftSig, input.Options{
+				ed = input.Input(freeze.viewDraft, input.Options{
 					Size: theme.ControlSmall,
 					Label: func() string {
 						return i18n.TextFor(i18n.ResolveLocaleIn(c), "colorPickerInputLabel", nil)
 					},
 					ReadOnly:  readReadOnly,
-					Invalid:   func() bool { return st.Invalid() },
+					Invalid:   func() bool { return freeze.readInvalid(st) },
 					MaxLength: maxColorDraftUTF16 + 2,
 				})
 				ed.Disabled(readDisabled)
@@ -102,7 +103,7 @@ func formatAndInputSection(
 					s.Dynamic(func() s.Attr {
 						tok := tokens.Get()
 						fs := tok.Typography.Caption
-						if st.Format() == FormatOKLCH {
+						if freeze.readFormat(st) == FormatOKLCH {
 							fs = 11.5
 						}
 						return s.FontSize(fs)
@@ -124,7 +125,10 @@ func formatAndInputSection(
 				if !ui.Untrack(editableFn) || !canEdit() {
 					return
 				}
-				raw := st.draftSig.Peek()
+				raw := freeze.viewDraft.Peek()
+				if st.draftSig.Peek() != raw {
+					st.draftSig.Set(raw)
+				}
 				st.draft = raw
 				st.manualDraft = true
 				if utf16Len(raw) > maxColorDraftUTF16 {
@@ -174,8 +178,8 @@ func formatAndInputSection(
 			})
 		})
 
-		invalidMemo := ui.NewMemo(func() bool { return st.Invalid() })
-		clampedMemo := ui.NewMemo(func() bool { return !st.Invalid() && st.Clamped() })
+		invalidMemo := ui.NewMemo(func() bool { return freeze.readInvalid(st) })
+		clampedMemo := ui.NewMemo(func() bool { return !freeze.readInvalid(st) && freeze.readClamped(st) })
 
 		errNode := ui.Text(func() string {
 			return i18n.TextFor(i18n.ResolveLocaleIn(c), "colorPickerInvalid", nil)

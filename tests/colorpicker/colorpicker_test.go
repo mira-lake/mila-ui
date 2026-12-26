@@ -127,6 +127,7 @@ func TestColorPickerPanelAcrossAppearances(t *testing.T) {
 						})
 					})
 				}, testkit.WithSize(420, 560), testkit.WithAppearanceOptions(options), testkit.WithReduceMotion(true))
+				tt.Frame()
 				tok := tt.Tokens().Peek()
 				popup, ok := tt.AccessByRole(ui.RolePopup, "Accent")
 				if !ok {
@@ -1141,6 +1142,7 @@ func TestGamutClampedHintSurvivesSubmitBlurAndFormatCycleAndClearsOnNewEdit(t *t
 	if state.Clamped() || tt.HasText("Mapped into sRGB gamut.") {
 		t.Fatalf("same-value signal rebind did not clear clamped hint: clamped=%v texts=%q", state.Clamped(), tt.Texts())
 	}
+	tt.Frame()
 
 	// 6. ResetDraft clears the clamped hint while staying open.
 	typeOutOfGamut()

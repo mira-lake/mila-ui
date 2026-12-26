@@ -23,8 +23,25 @@ func bindSwatchContextMenu(
 	earlier func(),
 	later func(),
 	remove func(),
+	onMenuOpen func(bool),
 ) {
 	menuOpen := ui.NewSignal(false)
+	if onMenuOpen != nil {
+		reported := false
+		ui.Watch(menuOpen.Get, func(open, _ bool) {
+			if open == reported {
+				return
+			}
+			reported = open
+			onMenuOpen(open)
+		})
+		ui.OnCleanup(func() {
+			if reported {
+				reported = false
+				onMenuOpen(false)
+			}
+		})
+	}
 	cm := ui.ContextMenuBase(btn, menuOpen)
 	cm.Popup(func(panel ui.Element) {
 		paintutil.FloatingSurface(panel, tokens).Style(
