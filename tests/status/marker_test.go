@@ -88,7 +88,7 @@ func TestTaskMarkerCompletionUnderLateDisabledAncestor(t *testing.T) {
 		row.Disabled(func() bool { return stateSig.Get() == status.Done })
 	}, testkit.WithSize(60, 40))
 	stateSig.Set(status.Done)
-	tt.Frame()
+	tt.SettleFrames(2)
 	if tt.FrameRequested() || tt.Animating() {
 		t.Fatal("late disabled ancestor left the check reveal active")
 	}
