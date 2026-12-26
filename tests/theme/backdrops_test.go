@@ -23,6 +23,24 @@ func TestEditorBackdropContrast(t *testing.T) {
 	}
 }
 
+func checkTrackAndSeries(t *testing.T, tok *theme.Tokens, bg s.Color) {
+	t.Helper()
+	if ratio := theme.ContrastRatio(tok.Selection.Track, bg); ratio < theme.ContrastNonText {
+		t.Errorf("%s Selection.Track %s on %s = %.4f", tok.Preset, theme.FormatHex(tok.Selection.Track), theme.FormatHex(bg), ratio)
+	}
+	for i, ink := range tok.Chart.Series {
+		if ratio := theme.ContrastRatio(ink, bg); ratio < theme.ContrastNonText {
+			t.Errorf("%s Chart.Series[%d] %s on %s = %.4f", tok.Preset, i, theme.FormatHex(ink), theme.FormatHex(bg), ratio)
+		}
+	}
+}
+
+func TestHostTrackAndSeriesContrast(t *testing.T) {
+	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
+	app.Theme.Surface = s.Hex("#484848")
+	checkTrackAndSeries(t, app.TokensPtr(), app.Theme.Surface)
+}
+
 func TestHostSurfaceContrast(t *testing.T) {
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
 	bg := s.Hex("#404040")
@@ -100,6 +118,7 @@ func TestGlassContrastAcrossPalettes(t *testing.T) {
 		tok := theme.ResolveOptions(opts, false)
 		for _, host := range []s.Color{s.Hex("#000000"), s.Hex("#ffffff")} {
 			overlay := theme.Composite(tok.Surface.Overlay, host)
+			checkTrackAndSeries(t, tok, overlay)
 			for _, role := range tok.Catalog() {
 				face := overlay
 				switch role.Name {

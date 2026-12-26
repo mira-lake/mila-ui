@@ -45,18 +45,16 @@ type rootTokensReader struct {
 // palette immediately, until the next publication restores the adopted one.
 // A token palette can be copied by value. An Appearance belongs to its
 // native window and may carry a different overlay despite equal colors.
-func (r *rootTokensReader) source(native *ui.Theme) ui.Reader[*Tokens] {
+func (r *rootTokensReader) source(native *ui.Theme, hops int) ui.Reader[*Tokens] {
 	scopesMu.Lock()
 	sc := scopes[r.c]
-	if sc == nil {
+	// Each root in a valid chain belongs to a distinct registered window.
+	if sc == nil || hops >= len(scopes) {
 		scopesMu.Unlock()
 		return nil
 	}
 	src, adopted, matchPalette := sc.root, sc.rootNative, sc.matchPalette
 	scopesMu.Unlock()
-	if root, ok := src.(*rootTokensReader); ok && root.c == r.c {
-		return nil
-	}
 	if native != nil && adopted != nil && native != adopted && (!matchPalette || *native != *adopted) {
 		return nil
 	}
@@ -65,24 +63,31 @@ func (r *rootTokensReader) source(native *ui.Theme) ui.Reader[*Tokens] {
 
 // Get reads the tokens for the current window and tracks dependencies.
 func (r *rootTokensReader) Get() *Tokens {
-	native := r.c.Theme()
-	if src := r.source(native); src != nil {
-		return src.Get()
-	}
-	prefs := r.c.Preferences()
-	return nativeTokensPtr(native, prefs.HighContrast, prefs.ReduceTransparency)
+	return r.read(false)
 }
 
 // Peek reads the tokens for the current window without subscribing.
 func (r *rootTokensReader) Peek() *Tokens {
-	var native *ui.Theme
-	readers.Untrack(func() { native = r.c.Theme() })
-	if src := r.source(native); src != nil {
-		return src.Peek()
+	return ui.Untrack(func() *Tokens { return r.read(true) })
+}
+
+func (r *rootTokensReader) read(peek bool) *Tokens {
+	for hops := 0; ; hops++ {
+		native := r.c.Theme()
+		src := r.source(native, hops)
+		if src == nil {
+			prefs := r.c.Preferences()
+			return nativeTokensPtr(native, prefs.HighContrast, prefs.ReduceTransparency)
+		}
+		if next, ok := src.(*rootTokensReader); ok {
+			r = next
+			continue
+		}
+		if peek {
+			return src.Peek()
+		}
+		return src.Get()
 	}
-	var prefs ui.Preferences
-	readers.Untrack(func() { prefs = r.c.Preferences() })
-	return nativeTokensPtr(native, prefs.HighContrast, prefs.ReduceTransparency)
 }
 
 type normalizedTokensReader struct {
@@ -132,9 +137,7 @@ func lookupScope(c *ui.Context) *windowScope {
 	return sc
 }
 
-func getOrCreateScope(c *ui.Context) *windowScope {
-	scopesMu.Lock()
-	defer scopesMu.Unlock()
+func getOrCreateScopeLocked(c *ui.Context) *windowScope {
 	sc := scopes[c]
 	if sc == nil {
 		sc = &windowScope{}
@@ -157,7 +160,7 @@ func normalizeTokensReader(r ui.Reader[*Tokens]) ui.Reader[*Tokens] {
 }
 
 func unwrapReader(r ui.Reader[*Tokens], mounted *ui.Theme) ui.Reader[*Tokens] {
-	for {
+	for hops := 0; ; hops++ {
 		switch x := r.(type) {
 		case *normalizedTokensReader:
 			r = x.src
@@ -165,7 +168,7 @@ func unwrapReader(r ui.Reader[*Tokens], mounted *ui.Theme) ui.Reader[*Tokens] {
 			if mounted == nil {
 				return r
 			}
-			src := x.source(mounted)
+			src := x.source(mounted, hops)
 			if src == nil {
 				return r
 			}
@@ -284,9 +287,28 @@ func mountAppearance(app any) *ui.Memo[*Tokens] {
 // restores the window's native theme to system-appearance following, and
 // releases the window registry entry when no scoped subtrees remain.
 // Replacing the native palette with an equal copy preserves this reader's
-// semantic colors.
+// semantic colors. A window may follow another window's root reader. An
+// adoption that would close a cycle leaves the existing binding intact.
 func AdoptTokens(tokens ui.Reader[*Tokens]) {
 	adoptTokens(tokens, true)
+}
+
+// Check registered links under scopesMu, including those temporarily hidden
+// by a native theme override. Restoring the override can reactivate them.
+func cyclesToWindowLocked(c *ui.Context, root *rootTokensReader) bool {
+	seen := map[*ui.Context]bool{c: true}
+	for root != nil {
+		if seen[root.c] {
+			return true
+		}
+		seen[root.c] = true
+		sc := scopes[root.c]
+		if sc == nil {
+			break
+		}
+		root, _ = sc.root.(*rootTokensReader)
+	}
+	return false
 }
 
 func adoptTokens(tokens ui.Reader[*Tokens], matchPalette bool) {
@@ -313,23 +335,21 @@ func adoptTokens(tokens ui.Reader[*Tokens], matchPalette bool) {
 	}
 
 	// Reinstalling TokensOf would make the root reader its own source.
-	if root, ok := norm.(*rootTokensReader); ok && root.c == c {
+	root, _ := norm.(*rootTokensReader)
+	if root != nil && root.c == c {
 		return
 	}
 	initial := norm.Peek()
-	sc := getOrCreateScope(c)
 	cp := *nativeOf(initial)
 	rootNative := &cp
+	captureInitial := ui.Untrack(c.Theme)
 
-	var captureInitial *ui.Theme
 	scopesMu.Lock()
-	needInitial := !sc.hasInitial
-	scopesMu.Unlock()
-	if needInitial {
-		readers.Untrack(func() { captureInitial = c.Theme() })
+	if root != nil && cyclesToWindowLocked(c, root) {
+		scopesMu.Unlock()
+		return
 	}
-
-	scopesMu.Lock()
+	sc := getOrCreateScopeLocked(c)
 	if !sc.hasInitial {
 		sc.initialNative = captureInitial
 		sc.hasInitial = true
@@ -437,12 +457,12 @@ func WithTokens(tokens ui.Reader[*Tokens], build func()) ui.Element {
 		if lastClone != nil && *lastClone == *native {
 			return lastClone
 		}
-		if sc == nil {
-			sc = getOrCreateScope(c)
-		}
 		cp := *native
 		next := &cp
 		scopesMu.Lock()
+		if sc == nil {
+			sc = getOrCreateScopeLocked(c)
+		}
 		if lastClone != nil {
 			delete(sc.byNative, lastClone)
 		}

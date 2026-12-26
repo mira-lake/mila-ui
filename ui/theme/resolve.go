@@ -133,17 +133,24 @@ func buildTokens(t *ui.Theme, spec *paletteSpec, mode AppearanceMode, highContra
 		Shadow:             spec.shadow,
 		Diff:               diff,
 		Progress:           roles.progress,
+		Chart:              roles.chart,
 	}
 	hotMuted, selectedMuted := tokens.adjustNeutralText(customSurface)
 	if customSurface {
 		tokens.Focus.InvalidRing = adjustContrast(tokens.Focus.InvalidRing, ref, ContrastNonText, t.Dark)
 	}
 	if customSurface || surface.Overlay.A < 255 {
+		var face [1]designcore.Backdrop
+		bases := appendTextBackdrops(face[:0], ref, ref)
+		tokens.Selection.Track = nativeFitter.FitInk(tokens.Selection.Track, bases, t.Dark, ContrastNonText)
+		for i := range tokens.Chart.Series {
+			ink := &tokens.Chart.Series[i]
+			*ink = nativeFitter.FitInk(*ink, bases, t.Dark, ContrastNonText)
+		}
 		for _, ink := range [...]*s.Color{&tokens.Progress.Active, &tokens.Progress.ActiveDim, &tokens.Progress.Complete} {
 			*ink = adjustContrast(*ink, ref, ContrastNonText, t.Dark)
 		}
 	}
-	tokens.Chart = roles.chart
 	tokens.Chart.Axis, tokens.Chart.Live, tokens.Chart.Threshold = tokens.Text.Tertiary, tokens.Status.Success.Mark, tokens.Status.Warning.Mark
 	populateDerivedRoles(&tokens)
 	nativeCopy := *t

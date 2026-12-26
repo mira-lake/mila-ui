@@ -5,6 +5,7 @@ import (
 	"math"
 	"testing"
 
+	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -76,4 +77,35 @@ func BenchmarkThemeLookups(b *testing.B) {
 			tok.ToneFromSeed(tok.Status.Danger.Mark)
 		}
 	})
+}
+
+func TestScrollbarSnapshotInputs(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		field func(*ui.ScrollbarStyle) *float32
+	}{
+		{"TrackWidth", func(s *ui.ScrollbarStyle) *float32 { return &s.TrackWidth }},
+		{"ThumbWidth", func(s *ui.ScrollbarStyle) *float32 { return &s.ThumbWidth }},
+		{"Radius", func(s *ui.ScrollbarStyle) *float32 { return &s.Radius }},
+		{"MinLength", func(s *ui.ScrollbarStyle) *float32 { return &s.MinLength }},
+		{"MaxLengthRatio", func(s *ui.ScrollbarStyle) *float32 { return &s.MaxLengthRatio }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := theme.NewAppearance(theme.AppearanceOptions{})
+			field := tc.field(&app.Theme.ScrollbarStyle)
+			*field = 0
+			want := theme.TokensPtrFor(app.Theme)
+			for _, v := range []float32{float32(math.NaN()), float32(math.Inf(1)), float32(math.Inf(-1))} {
+				*field = v
+				got := theme.TokensPtrFor(app.Theme)
+				if got != want || got != theme.TokensPtrFor(app.Theme) || *tc.field(&got.Native.ScrollbarStyle) != 0 {
+					t.Errorf("unstable native snapshot for %v", v)
+				}
+				snap := app.TokensPtr()
+				if snap != app.TokensPtr() || *tc.field(&snap.Native.ScrollbarStyle) != 0 {
+					t.Errorf("invalid appearance snapshot for %v", v)
+				}
+			}
+		})
+	}
 }

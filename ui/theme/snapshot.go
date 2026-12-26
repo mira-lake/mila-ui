@@ -61,7 +61,12 @@ func (c *snapshotCache[K]) snapshot(key *K, resolve func(*K) Tokens) *tokenSnaps
 // Non-finite values are invalid layout metrics, and NaN cannot match a cache key.
 func nativeSnapshotKey(t *ui.Theme) ui.Theme {
 	key := *t
-	for _, v := range [...]*float32{&key.Radius, &key.FontSize, &key.Spacing, &key.ScrollbarWidth, &key.DisabledOpacity, &key.FocusRingWidth, &key.FocusRingOffset} {
+	bar := &key.ScrollbarStyle
+	for _, v := range [...]*float32{
+		&key.Radius, &key.FontSize, &key.Spacing, &key.ScrollbarWidth,
+		&key.DisabledOpacity, &key.FocusRingWidth, &key.FocusRingOffset,
+		&bar.TrackWidth, &bar.ThumbWidth, &bar.Radius, &bar.MinLength, &bar.MaxLengthRatio,
+	} {
 		if !uimath.IsFinite(*v) {
 			*v = 0
 		}

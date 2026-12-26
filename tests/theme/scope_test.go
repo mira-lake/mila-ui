@@ -927,3 +927,61 @@ func TestSemanticUpdateKeepsNativeScope(t *testing.T) {
 		t.Error("semantic change replaced the native boundary or lost the subscription")
 	}
 }
+
+func TestCrossWindowAdoptionRejectsCycle(t *testing.T) {
+	source := ui.NewSignal(theme.Resolve(theme.AppearanceDark, false))
+	adoptBack := ui.NewSignal(false)
+	var first, second ui.Reader[*theme.Tokens]
+	a := testkit.New(t, func() {
+		theme.AdoptTokens(source)
+		first = theme.TokensOf()
+		ui.Show(adoptBack, func() { theme.AdoptTokens(second) })
+	}, testkit.WithoutTheme())
+	b := testkit.New(t, func() {
+		theme.AdoptTokens(first)
+		second = theme.TokensOf()
+		theme.WithTokens(first, func() {
+			if theme.TokensOf() != second {
+				t.Error("equivalent cross-window reader remounted")
+			}
+		})
+	}, testkit.WithoutTheme())
+	if second.Peek() != source.Peek() {
+		t.Fatal("one-way adoption lost the source")
+	}
+	adoptBack.Set(true)
+	a.Frame()
+	source.Set(theme.Resolve(theme.AppearanceLight, false))
+	a.Frame()
+	b.Frame()
+	for _, reader := range []ui.Reader[*theme.Tokens]{first, second} {
+		if reader.Peek() != source.Peek() || reader.Get() != source.Peek() {
+			t.Fatal("cyclic adoption replaced the original binding")
+		}
+	}
+}
+
+func TestCrossWindowCycleAfterRootCleanup(t *testing.T) {
+	active, reinstall := ui.NewSignal(true), ui.NewSignal(false)
+	var first, second ui.Reader[*theme.Tokens]
+	a := testkit.New(t, func() {
+		ui.Show(active, func() {
+			theme.AdoptTokens(ui.NewSignal(theme.Resolve(theme.AppearanceDark, false)))
+			first = theme.TokensOf()
+		})
+		ui.Show(reinstall, func() {
+			theme.AdoptTokens(second)
+			if theme.HasScope() {
+				t.Error("rejected cycle left a window registration")
+			}
+		})
+	}, testkit.WithoutTheme())
+	testkit.New(t, func() {
+		theme.AdoptTokens(first)
+		second = theme.TokensOf()
+	}, testkit.WithoutTheme())
+	active.Set(false)
+	a.Frame()
+	reinstall.Set(true)
+	a.Frame()
+}
