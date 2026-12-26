@@ -19,12 +19,13 @@ const (
 // WipeFrameInput summarizes the active pane, visibility, disabled state,
 // reduced-motion preference, and spring duration for one Wipe build pass.
 type WipeFrameInput struct {
-	Active      Pane
-	Visible     bool
-	DisabledNow bool
-	Reduced     bool
-	Duration    time.Duration
-	DefaultDur  time.Duration
+	Active        Pane
+	Visible       bool
+	DisabledNow   bool
+	DisabledKnown bool
+	Reduced       bool
+	Duration      time.Duration
+	DefaultDur    time.Duration
 }
 
 // WipePlan carries the curtain-wipe channel update resolved by
@@ -41,14 +42,16 @@ type WipePlan struct {
 // WipeState holds the pure, UI-independent state machine for programmatic
 // curtain-wipe transitions, including late-ancestor disable recovery.
 type WipeState struct {
-	// PaintDisabled mirrors the latest paint-time disabled observation and is
-	// updated by the UI disabled watcher.
-	PaintDisabled bool
+	paintDisabled bool
+	initialized   bool
+	resumed       bool
+	paintedShown  float32
+	channelVal    float32
+}
 
-	initialized  bool
-	resumed      bool
-	paintedShown float32
-	channelVal   float32
+// PaintDisabled reports the latest observed disabled state held by WipeState.
+func (w *WipeState) PaintDisabled() bool {
+	return w.paintDisabled
 }
 
 // BeginFrame resolves whether the current Wipe pass should jump immediately,
@@ -56,8 +59,11 @@ type WipeState struct {
 // on same-frame re-enable).
 func (w *WipeState) BeginFrame(in WipeFrameInput) WipePlan {
 	if in.DisabledNow {
-		w.PaintDisabled = true
+		w.paintDisabled = true
 		w.resumed = false
+	} else if in.DisabledKnown && w.paintDisabled {
+		w.paintDisabled = false
+		w.resumed = true
 	}
 
 	target := float32(1)
@@ -75,7 +81,7 @@ func (w *WipeState) BeginFrame(in WipeFrameInput) WipePlan {
 			Action: WipeJump,
 			Target: target,
 		}
-	case w.PaintDisabled:
+	case w.paintDisabled:
 		// Previous frame saw a late ancestor Disabled(true) after Children
 		// returned. Jump shown to target for this pass; if DrawOver observes
 		// that the ancestor re-enabled on this same frame, it keeps
@@ -141,7 +147,9 @@ func (w *WipeState) FinishAnimate(rawShown, target float32, settled bool) (shown
 // ObservePaint updates late-ancestor disable recovery state during DrawOver.
 // When an ancestor re-enables, it preserves paintedShown and marks resumed so
 // the rebuild sweeps smoothly from the last painted edge.
-func (w *WipeState) ObservePaint(shown float32, paintDisabled, changed bool) {
+func (w *WipeState) ObservePaint(shown float32, paintDisabled bool) {
+	changed := paintDisabled != w.paintDisabled
+	w.paintDisabled = paintDisabled
 	if !paintDisabled && changed {
 		w.resumed = true
 		return

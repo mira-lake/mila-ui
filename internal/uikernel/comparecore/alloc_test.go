@@ -138,12 +138,12 @@ func TestSteadyStateZeroAllocations(t *testing.T) {
 				Active: comparecore.After, Visible: true, DefaultDur: 260 * time.Millisecond,
 			})
 			shown, _ = w.FinishAnimate(0.35, p.Target, false)
-			w.ObservePaint(shown, false, false)
+			w.ObservePaint(shown, false)
 			p = w.BeginFrame(comparecore.WipeFrameInput{
 				Active: comparecore.Before, Visible: true, DefaultDur: 260 * time.Millisecond,
 			})
 			shown, _ = w.FinishAnimate(1, p.Target, true)
-			w.ObservePaint(shown, false, false)
+			w.ObservePaint(shown, false)
 		})
 		if allocs != 0 || shown != 1 {
 			t.Fatalf("WipeState steady-state loop allocs = %v, want 0", allocs)

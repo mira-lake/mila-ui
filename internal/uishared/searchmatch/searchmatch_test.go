@@ -422,3 +422,26 @@ func TestSpansMultibyteWorkspace(t *testing.T) {
 		t.Fatalf("%d runes allocated %d bytes", count, n)
 	}
 }
+
+func TestMatchAllFieldsZeroAlloc(t *testing.T) {
+	q := Compile("ops deploy Kelvin", ModeTokens)
+	if !q.MatchAllFields("Run task", "Deploy pipeline", "cmd-1", "OPS-100", "kelvin") {
+		t.Fatal("MatchAllFields missed multi-field match")
+	}
+	if q.MatchAllFields("Run task", "Build pipeline", "cmd-1", "OPS-100", "kelvin") {
+		t.Fatal("MatchAllFields matched despite missing token")
+	}
+	if !Compile("", ModeTokens).MatchAllFields("", "") {
+		t.Fatal("empty query should match any fields")
+	}
+	if Compile("abc", ModeTokens).MatchAllFields() {
+		t.Fatal("non-empty query should not match zero fields")
+	}
+	if n := testing.AllocsPerRun(100, func() {
+		if !q.MatchAllFields("Run task", "Deploy pipeline", "cmd-1", "OPS-100", "kelvin") {
+			t.Fatal("missing match")
+		}
+	}); n != 0 {
+		t.Fatalf("MatchAllFields allocated %g times", n)
+	}
+}

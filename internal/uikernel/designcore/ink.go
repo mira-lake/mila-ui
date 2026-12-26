@@ -125,6 +125,7 @@ func (f Fitter[C]) BlendAmount(ink C, limit float64, lightInk bool) float32 {
 func bestGrayInk(ink RGBA, backdrops []Backdrop, floor float64) RGBA {
 	inkLuminance := Luminance(ink)
 	var best RGBA
+	bestV := 0
 	bestRatio, bestDistance := 0.0, math.Inf(1)
 	for v, luminance := range srgbLuminance {
 		ratio := floor
@@ -133,10 +134,43 @@ func bestGrayInk(ink RGBA, backdrops []Backdrop, floor float64) RGBA {
 		}
 		distance := math.Abs(luminance - inkLuminance)
 		if ratio > bestRatio || (ratio == bestRatio && distance < bestDistance) {
-			best, bestRatio, bestDistance = gray(uint8(v)), ratio, distance
+			best, bestV, bestRatio, bestDistance = gray(uint8(v)), v, ratio, distance
+		}
+	}
+	if bestRatio < floor {
+		if near, ok := nearGrayInk(bestV, backdrops, floor); ok {
+			return near
 		}
 	}
 	return best
+}
+
+// nearGrayInk searches a small cube around the best gray, preferring
+// the least channel spread. Test contrast directly: inverting its ratio
+// can round a passing boundary color out of a narrow luminance band.
+func nearGrayInk(center int, bases []Backdrop, floor float64) (RGBA, bool) {
+	const radius, maxSpread = 5, 8
+	lo, hi := max(0, center-radius), min(255, center+radius)
+	var best RGBA
+	bestSpread := maxSpread + 1
+	for r := lo; r <= hi; r++ {
+		for g := lo; g <= hi; g++ {
+			for b := lo; b <= hi; b++ {
+				spread := max(r, g, b) - min(r, g, b)
+				if spread == 0 || spread >= bestSpread {
+					continue
+				}
+				candidate := RGBA{uint8(r), uint8(g), uint8(b), 255}
+				if MeetsContrast(candidate, bases, floor) {
+					best, bestSpread = candidate, spread
+					if spread == 1 {
+						return best, true
+					}
+				}
+			}
+		}
+	}
+	return best, bestSpread <= maxSpread
 }
 
 // WashOpacity returns the greatest opacity multiplier that keeps ink legible

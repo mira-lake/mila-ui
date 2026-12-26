@@ -38,11 +38,8 @@ func (p *State) init() {
 
 type row struct {
 	id, heading string
+	item        int
 }
-
-// position links a rendered option to its host item. A negative row
-// reserves the first occurrence of an ID even when filtered out.
-type position struct{ row, item int }
 
 type projection struct {
 	query, scope string
@@ -50,7 +47,7 @@ type projection struct {
 	rows         []row
 	rowKeys      []string
 	byKey        map[string]int
-	byID         map[string]position
+	byID         map[string]int
 	match        searchmatch.Query
 	hasIcons     bool
 }
@@ -61,8 +58,20 @@ func (r row) String() string {
 }
 
 func project(items []Item, query, scope string, prepared bool) *projection {
-	p := &projection{items: items, query: query, scope: scope, byID: make(map[string]position, len(items))}
+	p := &projection{query: query, scope: scope}
 	p.match = searchmatch.Compile(query, searchmatch.ModeTokens)
+	if len(items) == 0 {
+		return p
+	}
+	direct := prepared || scope == "" && p.match.Empty()
+	var seen map[string]struct{}
+	if direct {
+		p.items = items
+		p.byID = make(map[string]int, len(items))
+		p.rows = make([]row, 0, len(items))
+	} else {
+		seen = make(map[string]struct{}, len(items))
+	}
 	group := ""
 	for i := range items {
 		item := &items[i]
@@ -70,15 +79,20 @@ func project(items []Item, query, scope string, prepared bool) *projection {
 		if id == "" {
 			continue
 		}
-		if _, seen := p.byID[id]; seen {
-			continue
-		}
-		p.byID[id] = position{row: -1}
-		if !prepared {
+		if direct {
+			if _, dup := p.byID[id]; dup {
+				continue
+			}
+		} else {
+			if _, dup := seen[id]; dup {
+				continue
+			}
+			seen[id] = struct{}{}
+
 			if scope != "" && item.Scope != scope {
 				continue
 			}
-			if !p.match.Empty() && !p.match.MatchAll(item.Label+" "+id+" "+item.Detail+" "+item.Keywords+" "+item.Meta) {
+			if !p.match.Empty() && !p.match.MatchAllFields(item.Label, id, item.Detail, item.Keywords, item.Meta) {
 				continue
 			}
 		}
@@ -88,9 +102,20 @@ func project(items []Item, query, scope string, prepared bool) *projection {
 				p.rows = append(p.rows, row{id: id, heading: group})
 			}
 		}
-		p.byID[id] = position{row: len(p.rows), item: i}
-		p.rows = append(p.rows, row{id: id})
+		if p.byID == nil {
+			p.byID = make(map[string]int)
+		}
+		itemIdx := i
+		if !direct {
+			itemIdx = len(p.items)
+			p.items = append(p.items, *item)
+		}
+		p.byID[id] = len(p.rows)
+		p.rows = append(p.rows, row{id: id, item: itemIdx})
 		p.hasIcons = p.hasIcons || item.Icon != nil
+	}
+	if len(p.rows) == 0 {
+		return p
 	}
 	p.rowKeys = make([]string, len(p.rows))
 	p.byKey = make(map[string]int, len(p.rows))
@@ -102,21 +127,20 @@ func project(items []Item, query, scope string, prepared bool) *projection {
 }
 
 func (p *projection) selectable(id string) bool {
-	return !p.item(id).Disabled
+	i, ok := p.byID[id]
+	return ok && !p.items[p.rows[i].item].Disabled
 }
 
 func (p *projection) item(id string) Item {
-	pos, ok := p.byID[id]
-	if !ok || pos.row < 0 {
-		return Item{Disabled: true}
+	if i, ok := p.byID[id]; ok {
+		return p.items[p.rows[i].item]
 	}
-	return p.items[pos.item]
+	return Item{Disabled: true}
 }
 
 func (p *projection) next(id string, delta int) string {
-	pos, ok := p.byID[id]
-	i := pos.row
-	if !ok || i < 0 {
+	i, ok := p.byID[id]
+	if !ok {
 		i = -1
 		if delta < 0 {
 			i = 0
@@ -125,7 +149,7 @@ func (p *projection) next(id string, delta int) string {
 	for range p.rows {
 		i = (i + delta + len(p.rows)) % len(p.rows)
 		r := p.rows[i]
-		if r.heading == "" && p.selectable(r.id) {
+		if r.heading == "" && !p.items[r.item].Disabled {
 			return r.id
 		}
 	}

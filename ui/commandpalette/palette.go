@@ -55,8 +55,9 @@ type Item struct {
 // Scopes optionally renders a bottom category filter strip in the palette footer.
 // OnScopeChange optionally runs when the user selects a different scope pill.
 // OnChoose receives a stable ID once after explicit activation and dismissal.
-// OnSearch optionally receives the current query on Tab, after dismissal; the host
-// owns that separate search workflow. Nil OnSearch leaves normal native Tab focus.
+// OnSearch optionally receives the current query on Tab from the search input,
+// after dismissal; the host owns that separate search workflow. Nil OnSearch
+// leaves normal native Tab focus.
 // Copy defaults follow the window locale and may be overridden individually.
 type Options struct {
 	// Configure runs on the dialog panel at each opening.
@@ -85,7 +86,7 @@ type Options struct {
 	OnScopeChange func(string)
 	// OnChoose receives the confirmed Item.ID once after dismissal; nil leaves confirmation inert.
 	OnChoose func(string)
-	// OnSearch receives the current query on Tab after dismissal; nil preserves normal native Tab focus.
+	// OnSearch receives the current query on Tab from the search input after dismissal; nil preserves normal native Tab focus.
 	OnSearch func(string)
 }
 
@@ -155,7 +156,7 @@ type geometry struct {
 func buildDialog(p *State, readItems func() []Item, o Options, back, panel ui.Element, live func() bool) {
 	c := ui.Current()
 	tok := paintutil.ObserveTheme(panel)
-	scopes := ui.NewMemo(func() *scopeSnapshot {
+	scopes := readers.Memo(func() *scopeSnapshot {
 		if o.Scopes == nil {
 			return resolveScopes(nil)
 		}
@@ -227,7 +228,7 @@ func buildDialog(p *State, readItems func() []Item, o Options, back, panel ui.El
 		keycap("Esc")
 	})
 
-	results := ui.NewMemo(func() *projection {
+	results := readers.Memo(func() *projection {
 		if loading() || failure() != "" {
 			return &projection{}
 		}
@@ -240,22 +241,25 @@ func buildDialog(p *State, readItems func() []Item, o Options, back, panel ui.El
 			active.Set(cur.next("", 1))
 		}
 	}
-	ui.Watch(results.Get, reconcile)
-	ui.Watch(active.Get, func(id, _ string) {
+	readers.WatchSnapshot(results.Get, reconcile)
+	readers.WatchString(active.Get, func(id, _ string) {
 		if id == "" {
 			editor.ActiveDescendant(ui.Element{})
 		}
 	})
 	dialog := paletteDialog{results: results, active: active, editor: editor.Element, tok: tok}
+	dismiss := func(notify func(string), value string) {
+		p.Open.Set(false)
+		notify(value)
+		if p.Open.Peek() {
+			reconcile(results.Peek(), nil)
+		}
+	}
 	choose := func(id string) {
 		if live() && o.OnChoose != nil && results.Peek().selectable(id) {
 			dialog.generation++
 			active.Set("")
-			p.Open.Set(false)
-			o.OnChoose(id)
-			if p.Open.Peek() {
-				reconcile(results.Peek(), nil)
-			}
+			dismiss(o.OnChoose, id)
 		}
 	}
 	handle := func(key ui.Key, mods ui.Modifiers) bool {
@@ -281,16 +285,12 @@ func buildDialog(p *State, readItems func() []Item, o Options, back, panel ui.El
 			}
 			choose(active.Peek())
 		case ui.KeyTab:
-			if o.OnSearch == nil {
+			if o.OnSearch == nil || !editor.Focused() {
 				return false
 			}
 			query := p.Query.Peek()
 			dialog.generation++
-			p.Open.Set(false)
-			o.OnSearch(query)
-			if p.Open.Peek() {
-				reconcile(results.Peek(), nil)
-			}
+			dismiss(o.OnSearch, query)
 		default:
 			return false
 		}

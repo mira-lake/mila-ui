@@ -60,21 +60,32 @@ func mountWipe(readActive func() Pane, initActive Pane, o WipeOptions, before, a
 	reduced := motion.Reduced()
 	rtl := mount.WatchRTL(c, root)
 
+	tokReader := paintutil.ObserveTheme(root)
+	disabled := paintutil.EffectiveDisabled(root)
+	disSentinel := paintutil.DisabledProbe(root)
+
+	currentDisabled := func() bool {
+		return probeDisabledNow(root, disSentinel, disabled)
+	}
+
 	var core comparecore.WipeState
 	alive := true
 
+	initPane := toCorePane(initActive)
 	initPlan := core.BeginFrame(comparecore.WipeFrameInput{
-		Active:      toCorePane(initActive),
-		Visible:     !winHidden.Peek(),
-		DisabledNow: false,
-		Reduced:     reduced.Peek() || c.Instant(),
-		Duration:    duration,
-		DefaultDur:  theme.DurationRelease,
+		Active:        initPane,
+		Visible:       !winHidden.Peek(),
+		DisabledNow:   currentDisabled(),
+		DisabledKnown: disSentinel.Valid(),
+		Reduced:       reduced.Peek() || c.Instant(),
+		Duration:      duration,
+		DefaultDur:    theme.DurationRelease,
 	})
 	initShown := core.FinishJump(initPlan.Target)
 
 	wipeAnim := ui.NewAnimated(initShown, wipeSpring(theme.DurationRelease, 0))
 	settledSig := ui.NewSignal(true).OwnedWrite()
+
 	holdTargetSig := ui.NewSignal(initShown).OwnedWrite()
 	holdingSig := ui.NewSignal(false).OwnedWrite()
 	lastTarget := initPlan.Target
@@ -100,21 +111,23 @@ func mountWipe(readActive func() Pane, initActive Pane, o WipeOptions, before, a
 	}
 
 	var sweepBox ui.Element
-	tokReader := paintutil.ObserveTheme(root)
-	disabled := paintutil.EffectiveDisabled(root)
 
 	reconcile := func() {
 		if !alive {
 			return
 		}
 		visible := inView.Peek() && !winHidden.Peek()
+		disabledNow := currentDisabled()
+		nextPane := toCorePane(readers.UntrackValue(readActive))
+
 		plan := core.BeginFrame(comparecore.WipeFrameInput{
-			Active:      toCorePane(readers.UntrackValue(readActive)),
-			Visible:     visible,
-			DisabledNow: false,
-			Reduced:     reduced.Peek() || c.Instant(),
-			Duration:    duration,
-			DefaultDur:  theme.DurationRelease,
+			Active:        nextPane,
+			Visible:       visible,
+			DisabledNow:   disabledNow,
+			DisabledKnown: disSentinel.Valid(),
+			Reduced:       reduced.Peek() || c.Instant(),
+			Duration:      duration,
+			DefaultDur:    theme.DurationRelease,
 		})
 		switch plan.Action {
 		case comparecore.WipeJump:
@@ -130,10 +143,12 @@ func mountWipe(readActive func() Pane, initActive Pane, o WipeOptions, before, a
 		case comparecore.WipeHoldDisabled:
 			animating = false
 			lastTarget = plan.Target
-			if !ui.Untrack(wipeAnim.Settled) {
+			if wipeAnim.Peek() != plan.Target || !ui.Untrack(wipeAnim.Settled) {
+				wipeAnim.Jump(plan.Target)
 				wipeAnim.Stop()
 			}
 			settledSig.Set(true)
+			core.FinishJump(plan.Target)
 			prevHold := holdTargetSig.Peek()
 			wasHolding := holdingSig.Peek()
 			holdTargetSig.Set(plan.Target)
@@ -146,6 +161,13 @@ func mountWipe(readActive func() Pane, initActive Pane, o WipeOptions, before, a
 			if plan.PreJump {
 				wipeAnim.Jump(plan.PreJumpValue)
 				wipeAnim.Stop()
+			}
+			if wipeAnim.Peek() == plan.Target && ui.Untrack(wipeAnim.Settled) {
+				animating = false
+				lastTarget = plan.Target
+				settledSig.Set(true)
+				core.FinishAnimate(wipeAnim.Peek(), plan.Target, true)
+				return
 			}
 			if !animating || lastTarget != plan.Target || plan.PreJump {
 				lastTarget = plan.Target
@@ -162,7 +184,10 @@ func mountWipe(readActive func() Pane, initActive Pane, o WipeOptions, before, a
 	}
 
 	root.Children(func() {
-		renderDualViewport(readShown, rtl, false, before, after)
+		renderDualViewport(dualViewportConfig{
+			readShown: readShown,
+			rtl:       rtl,
+		}, before, after)
 
 		sweepBox = ui.Box().Key("wipe-sweep").
 			Style(paintutil.OverlayStyle).
@@ -176,8 +201,7 @@ func mountWipe(readActive func() Pane, initActive Pane, o WipeOptions, before, a
 					shown = holdTargetSig.Peek()
 				}
 				paintDis := p.Disabled()
-				core.ObservePaint(shown, paintDis, paintDis != core.PaintDisabled)
-				core.PaintDisabled = paintDis
+				core.ObservePaint(shown, paintDis)
 				if holdingSig.Peek() || settledSig.Peek() || shown <= 0 || shown >= 1 || paintDis || winHidden.Peek() || !paintutil.VisibleOverlap(r, p.Visible()) {
 					return
 				}
@@ -215,6 +239,9 @@ func mountWipe(readActive func() Pane, initActive Pane, o WipeOptions, before, a
 		if !sweepInit {
 			sweepInit = true
 			return
+		}
+		if currentDisabled() != core.PaintDisabled() {
+			reconcile()
 		}
 		if !holdingSig.Peek() {
 			core.FinishAnimate(wipeAnim.Peek(), lastTarget, settledSig.Peek())

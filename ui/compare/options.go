@@ -85,12 +85,17 @@ type Options struct {
 	// pointer drag stops exactly where released.
 	DisableFlick bool
 	// OnChange runs when user interaction changes position (or local fallback
-	// state when position is nil). For flicks, OnChange compares the target
-	// edge against position, while OnCommit compares the target edge against
-	// the drag origin, so either callback may fire without the other.
+	// state when position is nil), and when an active drag rolls back to its
+	// origin while mounted. Unmount or signal-rebind rollbacks restore the
+	// previous signal silently without invoking callbacks. Pass a caller-owned
+	// position signal when callbacks need to inspect the updated value. For
+	// flicks, OnChange compares the target edge against position, while
+	// OnCommit compares the target edge against the drag origin, so either
+	// callback may fire without the other.
 	OnChange func()
 	// OnCommit runs once when an edit finishes with a changed value (before any
-	// visual spring glide settles). Also runs when position is nil.
+	// visual spring glide settles). Also runs when position is nil; pass a
+	// caller-owned position signal to read the committed value.
 	OnCommit func()
 }
 
