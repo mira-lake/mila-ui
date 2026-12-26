@@ -139,12 +139,11 @@ func SearchInput(value *ui.Signal[string], o SearchOptions) *ui.TextInputElement
 			})
 		},
 		after: func(ctx *inputSlotCtx) {
-			visible := func() bool { return canClear(ctx) }
-			retiring := func() bool { return !visible() }
+			retiring := func() bool { return !canClear(ctx) }
 			locked := func() bool { return ctx.Disabled.Get() || ctx.ReadOnly.Get() }
 			enter := ui.Animation{Spring: ui.SpringOptions{Duration: theme.DurationNormal, Bounce: 0.22, Precision: 0.004}}
-			progress := choiceface.MarkProgress(ctx.editor.Element, visible, locked, enter, choiceface.MarkStrokeExitSpring)
-			ui.Show(func() bool { return visible() || !progress.Settled() }, func() {
+			progress := choiceface.MarkProgress(ctx.editor.Element, func() bool { return canClear(ctx) }, locked, enter, choiceface.MarkStrokeExitSpring)
+			ui.Show(func() bool { return canClear(ctx) || !progress.Settled() }, func() {
 				clearBtn := button.IconButton(clearLabelFn, icons.X(), button.Style{
 					Variant: button.Quiet,
 					Size:    button.Mini,

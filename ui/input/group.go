@@ -676,10 +676,15 @@ func SelectInput(selected, value *ui.Signal[string], o SelectInputOptions) *ui.T
 				}),
 			)
 
-			// Keep trigger value in sync with host changes, and validate every
-			// user selection against the live enabled state and current choices.
-			readers.WatchString(selected.Get, func(v, _ string) {
-				pending.Set(v)
+			// Keep trigger value in sync with every host publication (including
+			// synchronous rejections that restore the prior value), and validate
+			// every user selection against the live enabled state and current choices.
+			var hostSelected string
+			readers.Watch(func() bool {
+				hostSelected = selected.Get()
+				return false
+			}, func() {
+				pending.Set(hostSelected)
 			})
 			readers.WatchString(pending.Get, func(next, _ string) {
 				cur := selected.Peek()
@@ -691,6 +696,9 @@ func SelectInput(selected, value *ui.Signal[string], o SelectInputOptions) *ui.T
 					return
 				}
 				selected.Set(next)
+				if actual := selected.Peek(); actual != next {
+					pending.Set(actual)
+				}
 			})
 
 			sel.Popup(func(panel ui.Element) {
@@ -698,34 +706,18 @@ func SelectInput(selected, value *ui.Signal[string], o SelectInputOptions) *ui.T
 					c.Post(sel.Close)
 					return
 				}
-				var curChoices []string
-				var hasChoices bool
-				choicesVer := readers.VersionMemo(func() bool {
-					if !open.Get() || o.Choices == nil {
-						if !hasChoices || len(curChoices) != 0 {
-							curChoices, hasChoices = nil, true
-							return true
-						}
-						return false
-					}
-					next := slices.Clone(o.Choices())
-					if !hasChoices || !slices.Equal(curChoices, next) {
-						curChoices, hasChoices = next, true
-						return true
-					}
-					return false
-				})
-				choicesVer.Peek()
-				items := curChoices
+				var items []string
+				if o.Choices != nil {
+					items = slices.Clone(ui.Untrack(o.Choices))
+				}
 				if len(items) == 0 {
 					c.Post(sel.Close)
 					return
 				}
-				readers.Watch(func() bool {
-					choicesVer.Get()
-					return slices.Equal(curChoices, items)
-				}, func() {
-					if !slices.Equal(curChoices, items) {
+				readers.WatchBool(func() bool {
+					return open.Get() && (o.Choices == nil || !slices.Equal(o.Choices(), items))
+				}, func(stale, _ bool) {
+					if stale {
 						sel.Close()
 					}
 				})

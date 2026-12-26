@@ -13,17 +13,22 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+type fieldRowEntry struct {
+	editor ui.Element
+	attach func(*ui.Memo[bool])
+	next   *fieldRowEntry
+}
+
 type fieldRowScope struct {
-	c          *ui.Context
-	errInvalid ui.Reader[bool]
-	editor     ui.Element
-	prev       *fieldRowScope
+	c       *ui.Context
+	entries *fieldRowEntry
+	prev    *fieldRowScope
 }
 
 var (
-	mergeFieldRowInvalid func(*ui.Context, ui.Reader[bool], bool) (ui.Reader[bool], *fieldRowScope)
-	fieldRowMu           sync.Mutex
-	fieldRowHead         *fieldRowScope
+	bindFieldRowEntry func(*ui.Context, ui.Reader[bool], bool) (ui.Reader[bool], func(ui.Element))
+	fieldRowMu        sync.Mutex
+	fieldRowHead      *fieldRowScope
 )
 
 func pushFieldRowScope(sc *fieldRowScope) func() {
@@ -31,7 +36,7 @@ func pushFieldRowScope(sc *fieldRowScope) func() {
 		return func() {}
 	}
 	fieldRowMu.Lock()
-	mergeFieldRowInvalid = resolveFieldRowInvalid
+	bindFieldRowEntry = resolveFieldRowEntry
 	sc.prev = fieldRowHead
 	fieldRowHead = sc
 	fieldRowMu.Unlock()
@@ -48,7 +53,7 @@ func pushFieldRowScope(sc *fieldRowScope) func() {
 	}
 }
 
-func resolveFieldRowInvalid(c *ui.Context, own ui.Reader[bool], hasOwn bool) (ui.Reader[bool], *fieldRowScope) {
+func resolveFieldRowEntry(c *ui.Context, own ui.Reader[bool], hasOwn bool) (ui.Reader[bool], func(ui.Element)) {
 	if c == nil {
 		return own, nil
 	}
@@ -61,14 +66,31 @@ func resolveFieldRowInvalid(c *ui.Context, own ui.Reader[bool], hasOwn bool) (ui
 		}
 	}
 	fieldRowMu.Unlock()
-	if sc == nil || sc.errInvalid == nil {
+	if sc == nil {
 		return own, nil
 	}
-	if !hasOwn {
-		return sc.errInvalid, sc
+	var rowSrc *ui.Memo[bool]
+	rowAttached := ui.NewSignal(false).OwnedWrite()
+	merged := ui.NewMemo(func() bool {
+		if hasOwn && own.Get() {
+			return true
+		}
+		return rowAttached.Get() && rowSrc != nil && rowSrc.Get()
+	})
+	register := func(ed ui.Element) {
+		sc.entries = &fieldRowEntry{
+			editor: ed,
+			attach: func(src *ui.Memo[bool]) {
+				rowSrc = src
+				rowAttached.Set(true)
+				if !hasOwn && ed.Valid() {
+					ed.Invalid(merged.Get)
+				}
+			},
+			next: sc.entries,
+		}
 	}
-	rowInv := sc.errInvalid
-	return ui.NewMemo(func() bool { return own.Get() || rowInv.Get() }), sc
+	return merged, register
 }
 
 // FieldOptions describes one labelled control. Stacked and FullWidth always
@@ -122,15 +144,9 @@ func SettingRow(o FieldOptions, build func() ui.Element) ui.Element {
 			pick(s.Attr{}, s.Of(s.Basis(controlBasis), s.MaxWidth(s.Percent(100)))))
 
 		field.Children(func() {
-			var (
-				errFn    func() string
-				hasErr   *ui.Memo[bool]
-				rowScope *fieldRowScope
-			)
+			var rowScope *fieldRowScope
 			if o.Error != nil {
-				errFn, _, _ = readers.InitialString("", o.Error)
-				hasErr = ui.NewMemo(func() bool { return errFn() != "" })
-				rowScope = &fieldRowScope{c: ui.Current(), errInvalid: hasErr}
+				rowScope = &fieldRowScope{c: ui.Current()}
 			}
 			var control ui.Element
 			if build != nil {
@@ -145,11 +161,23 @@ func SettingRow(o FieldOptions, build func() ui.Element) ui.Element {
 			}
 
 			if o.Error != nil {
+				errFn, _, _ := readers.InitialString("", o.Error)
+				hasErr := ui.NewMemo(func() bool { return errFn() != "" })
 				errText := ui.Text(errFn).Hidden(func() bool { return !hasErr.Get() }).
 					Style(paintutil.DangerCaption(tokens), s.LineHeight(1.55))
 				if control.Valid() {
 					control.ErrorMessage(errText)
-					if rowScope == nil || rowScope.editor != control {
+					matched := false
+					if rowScope != nil {
+						for entry := rowScope.entries; entry != nil; entry = entry.next {
+							if entry.editor == control {
+								entry.attach(hasErr)
+								matched = true
+								break
+							}
+						}
+					}
+					if !matched {
 						control.Invalid(hasErr.Get)
 						control.Style(s.Dynamic(func() s.Attr {
 							if !hasErr.Get() {

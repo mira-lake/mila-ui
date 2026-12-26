@@ -658,10 +658,19 @@ func TestAffixAndSettingRowAvoidRedundantReactiveReads(t *testing.T) {
 		}, testkit.WithSize(700, 100))
 		h.Frame()
 
+		seg0Before := h.MustAccessByRole(ui.RoleTextField, "Seg 0").Bounds
+		seg1Before := h.MustAccessByRole(ui.RoleTextField, "Seg 1").Bounds
+
 		prefixCalls = 0
 		segs[0].Width = 60
 		segSig.Notify()
 		h.Frame()
+		seg0After := h.MustAccessByRole(ui.RoleTextField, "Seg 0").Bounds
+		seg1After := h.MustAccessByRole(ui.RoleTextField, "Seg 1").Bounds
+		if seg0After.W < seg0Before.W+15 || seg1After.X < seg1Before.X+15 {
+			t.Fatalf("width update did not resize segment 0 or shift segment 1: seg0 %+v->%+v seg1 %+v->%+v",
+				seg0Before, seg0After, seg1Before, seg1After)
+		}
 		if prefixCalls > n {
 			t.Fatalf("single-segment Width update evaluated Prefix %d times across %d segments, want <= %d", prefixCalls, n, n)
 		}
@@ -829,5 +838,247 @@ func BenchmarkDynamicGroupSingleWidthUpdate(b *testing.B) {
 		}
 		segSig.Notify()
 		h.Frame()
+	}
+}
+
+func TestSelectInputHostRejectionAllowsReselect(t *testing.T) {
+	selected := ui.NewSignal("one")
+	draft := ui.NewSignal("keep")
+	show := ui.NewSignal(true)
+	rejectTwo := true
+
+	h := testkit.New(t, func() {
+		// Outer watch registered before the SelectInput subtree rejects "two"
+		// synchronously back to "one".
+		ui.Watch(selected.Get, func(next, _ string) {
+			if rejectTwo && next == "two" {
+				selected.Set("one")
+			}
+		})
+		ui.Column().Style(s.Width(300), s.Padding(12)).Children(func() {
+			ui.Show(show.Get, func() {
+				input.SelectInput(selected, draft, input.SelectInputOptions{
+					SelectLabel: prop.Str("Kind"),
+					Choices:     func() []string { return []string{"one", "two"} },
+					Input:       input.Options{Label: prop.Str("Value")},
+				})
+			})
+		})
+	}, testkit.WithSize(360, 220), testkit.WithReduceMotion(true))
+
+	// First attempt: host rejects "two" back to "one".
+	h.MustClick("Kind")
+	h.MustClick("two")
+	h.Frame()
+	if selected.Peek() != "one" {
+		t.Fatalf("expected host rejection to keep %q, got %q", "one", selected.Peek())
+	}
+
+	// Once host allows "two", re-selecting "two" must commit.
+	rejectTwo = false
+	h.MustClick("Kind")
+	h.MustClick("two")
+	h.Frame()
+	if selected.Peek() != "two" {
+		t.Fatalf("re-selecting previously rejected option left selected=%q, want %q", selected.Peek(), "two")
+	}
+}
+
+func TestSettingRowDefersErrorUntilAfterBuildAndScopesToReturnedControl(t *testing.T) {
+	t.Run("Error closure may read editor assigned during build", func(t *testing.T) {
+		draft := ui.NewSignal("abc")
+		errSig := ui.NewSignal("")
+		var ed *ui.TextInputElement
+
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(320), s.Padding(12)).Children(func() {
+				input.SettingRow(input.FieldOptions{
+					Label:   prop.Str("Name"),
+					Stacked: true,
+					Error: func() string {
+						if ed.Focused() {
+							return "Editing error"
+						}
+						return errSig.Get()
+					},
+				}, func() ui.Element {
+					ed = input.Input(draft, input.Options{})
+					return ed.Element
+				})
+			})
+		}, testkit.WithSize(360, 180))
+
+		if h.MustAccessByRole(ui.RoleTextField, "Name").Invalid {
+			t.Fatal("unexpected Invalid before focus or error")
+		}
+		h.MustClick("Name")
+		h.Frame()
+		if !h.MustAccessByRole(ui.RoleTextField, "Name").Invalid {
+			t.Fatal("expected Invalid=true when Error reads ed.Focused()")
+		}
+	})
+
+	t.Run("Only returned control receives row error when build mounts multiple inputs", func(t *testing.T) {
+		draftA := ui.NewSignal("a")
+		draftB := ui.NewSignal("b")
+		failure := ui.NewSignal("")
+
+		h := testkit.New(t, func() {
+			toks := theme.TokensOf()
+			ui.Column().Style(
+				s.Size(s.Fill),
+				s.Padding(20),
+				s.Dynamic(func() s.Attr { return s.Background(toks.Get().Surface.Canvas) }),
+			).Children(func() {
+				input.SettingRow(input.FieldOptions{
+					Label:   prop.Str("Primary"),
+					Error:   failure.Get,
+					Stacked: true,
+				}, func() ui.Element {
+					var primary *ui.TextInputElement
+					ui.Row().Style(s.Gap(8)).Children(func() {
+						primary = input.Input(draftA, input.Options{})
+						input.Input(draftB, input.Options{Label: prop.Str("Aux")})
+					})
+					return primary.Element
+				})
+			})
+		}, testkit.WithSize(400, 180), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+
+		tok := h.Tokens().Peek()
+		failure.Set("Required")
+		h.Frame()
+
+		primaryInfo := h.MustAccessByRole(ui.RoleTextField, "Primary")
+		auxInfo := h.MustAccessByRole(ui.RoleTextField, "Aux")
+		if !primaryInfo.Invalid {
+			t.Fatal("returned Primary input did not become Invalid")
+		}
+		if auxInfo.Invalid {
+			t.Fatal("non-returned Aux input unexpectedly inherited row Invalid")
+		}
+		px, py := int(primaryInfo.Bounds.X+primaryInfo.Bounds.W/2), int(primaryInfo.Bounds.Y)-1
+		if got := h.Image().RGBAAt(px, py); got != inputColor(tok.Status.Danger.Mark) {
+			t.Fatalf("Primary outer frame border = %v, want danger %v", got, tok.Status.Danger.Mark)
+		}
+		ax, ay := int(auxInfo.Bounds.X+auxInfo.Bounds.W/2), int(auxInfo.Bounds.Y)-1
+		if got := h.Image().RGBAAt(ax, ay); got == inputColor(tok.Status.Danger.Mark) {
+			t.Fatalf("Aux outer frame border unexpectedly switched to danger %v", got)
+		}
+	})
+}
+
+func TestDynamicGroupIconOnlyMatchesStaticWidthAndPreservesIconWithText(t *testing.T) {
+	t.Run("dynamic icon-only segment matches static Group geometry", func(t *testing.T) {
+		staticVal := ui.NewSignal("")
+		dynVal := ui.NewSignal("")
+		dynSegs := ui.NewSignalFunc([]input.InputSegment{
+			{ID: "a", Value: dynVal, Width: 80, Options: input.Options{Label: prop.Str("Dynamic"), Icon: icons.Search}},
+		}, func(_, _ []input.InputSegment) bool { return false })
+		var staticRow, dynRow ui.Element
+
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(200), s.Gap(8)).Children(func() {
+				staticRow = input.Group("StaticGroup", []input.InputSegment{
+					{ID: "a", Value: staticVal, Width: 80, Options: input.Options{Label: prop.Str("Static"), Icon: icons.Search}},
+				})
+				dynRow = input.Group("DynamicGroup", dynSegs)
+			})
+		}, testkit.WithSize(240, 140))
+
+		stEd := h.MustAccessByRole(ui.RoleTextField, "Static").Bounds
+		dyEd := h.MustAccessByRole(ui.RoleTextField, "Dynamic").Bounds
+		stOffset := stEd.X - staticRow.Bounds().X
+		dyOffset := dyEd.X - dynRow.Bounds().X
+		if stOffset < 35 {
+			t.Fatalf("static icon leading offset = %.1f, want >= 35", stOffset)
+		}
+		if diff := stOffset - dyOffset; diff < -0.5 || diff > 0.5 {
+			t.Fatalf("dynamic icon-only leading offset %.1f != static %.1f (static=%+v dynamic=%+v)", dyOffset, stOffset, stEd, dyEd)
+		}
+		if diff := stEd.W - dyEd.W; diff < -0.5 || diff > 0.5 {
+			t.Fatalf("dynamic icon-only editor width %.1f != static %.1f", dyEd.W, stEd.W)
+		}
+	})
+
+	t.Run("narrow input with icon and dynamic text preserves icon space", func(t *testing.T) {
+		val := ui.NewSignal("")
+		pfx := ui.NewSignal(strings.Repeat("W", 45))
+		var row ui.Element
+
+		h := testkit.New(t, func() {
+			row = ui.Column().Style(s.Width(80))
+			row.Children(func() {
+				input.Input(val, input.Options{
+					Label:  prop.Str("Narrow"),
+					Icon:   icons.Search,
+					Prefix: pfx.Get,
+				})
+			})
+		}, testkit.WithSize(160, 100))
+
+		rb := row.Bounds()
+		withText := h.MustAccessByRole(ui.RoleTextField, "Narrow").Bounds
+		if withText.X-rb.X < 44 {
+			t.Fatalf("icon area clipped when long prefix present: offset=%.1f row=%+v ed=%+v", withText.X-rb.X, rb, withText)
+		}
+		if withText.W < 30 || withText.X+withText.W > rb.X+rb.W+0.5 {
+			t.Fatalf("editor pushed out of narrow frame: row=%+v ed=%+v", rb, withText)
+		}
+
+		// Clearing prefix returns leading affix row to exact icon-only width (36 DIP + 1 DIP border).
+		pfx.Set("")
+		h.Frame()
+		iconOnly := h.MustAccessByRole(ui.RoleTextField, "Narrow").Bounds
+		if got := iconOnly.X - rb.X; got < 36 || got > 38 {
+			t.Fatalf("clearing prefix did not restore icon-only offset: got %.1f, want ~37", got)
+		}
+	})
+}
+
+func TestSelectInputOpenPopupEqualChoicesNotifyZeroClone(t *testing.T) {
+	items := make([]string, 1024)
+	for i := range items {
+		items[i] = fmt.Sprintf("opt-%d", i)
+	}
+	selected := ui.NewSignal("opt-0")
+	draft := ui.NewSignal("")
+	choices := ui.NewSignalFunc(items, func(_, _ []string) bool { return false })
+
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(300), s.Padding(12)).Children(func() {
+			input.SelectInput(selected, draft, input.SelectInputOptions{
+				SelectLabel: prop.Str("Kind"),
+				Choices:     choices.Get,
+				Input:       input.Options{Label: prop.Str("Value")},
+			})
+		})
+	}, testkit.WithSize(360, 260), testkit.WithReduceMotion(true))
+
+	h.MustClick("Kind")
+	if _, open := h.AccessByRole(ui.RoleListItem, "opt-0"); !open {
+		t.Fatal("popup did not open")
+	}
+
+	// Warm up once, then verify equal Notify does not clone the choices slice.
+	choices.Notify()
+	ui.Flush()
+	allocs := testing.AllocsPerRun(20, func() {
+		choices.Notify()
+		ui.Flush()
+	})
+	if allocs > 0 {
+		t.Fatalf("equal Choices Notify while open allocated %.1f times/op, want 0", allocs)
+	}
+	if _, stillOpen := h.AccessByRole(ui.RoleListItem, "opt-0"); !stillOpen {
+		t.Fatal("equal Choices Notify unexpectedly closed popup")
+	}
+
+	// In-place mutation followed by Notify must still close the popup.
+	items[1] = "opt-changed"
+	choices.Notify()
+	h.SettleFrames(2)
+	if _, stillOpen := h.AccessByRole(ui.RoleListItem, "opt-0"); stillOpen {
+		t.Fatal("mutated Choices Notify did not close popup")
 	}
 }

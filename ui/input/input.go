@@ -119,7 +119,21 @@ type inputControlCfg struct {
 	after            func(ctx *inputSlotCtx)
 }
 
-func mountAffixRow(state inputframe.FieldState, leading bool, capPct float32, icon func() *ui.SVG, text prop.Text) {
+func affixVisible(icon func() *ui.SVG, text prop.Text) func() bool {
+	if icon == nil && text == nil {
+		return nil
+	}
+	return ui.NewMemo(func() bool {
+		return (icon != nil && icon() != nil) || (text != nil && text() != "")
+	}).Get
+}
+
+func mountAffixRow(
+	state inputframe.FieldState,
+	leading, hasBefore bool,
+	icon func() *ui.SVG,
+	text, otherText prop.Text,
+) {
 	outer, gap := inputframe.FieldPadding(state.Size, state.Appearance)
 	start, end := outer, gap
 	if !leading {
@@ -127,8 +141,38 @@ func mountAffixRow(state inputframe.FieldState, leading bool, capPct float32, ic
 	}
 	limit := s.NoShrink(true)
 	if text != nil {
-		limit = s.Of(s.MinWidth(0), s.Overflow(s.ClipX), s.MaxWidth(s.Percent(capPct)))
+		iconMin := int(outer + 2*gap + state.Size.IconSize() + 0.5)
+		singleCap, bothCap := float32(40), float32(30)
+		if hasBefore {
+			singleCap, bothCap = 25, 20
+		}
+		var caps [5]s.Attr
+		caps[0] = limit
+		for i := 1; i <= 4; i++ {
+			minW, capPct := 0, singleCap
+			if i&1 == 0 {
+				capPct = bothCap
+			}
+			if i > 2 {
+				minW = iconMin
+			}
+			caps[i] = s.Of(s.MinWidth(minW), s.Overflow(s.ClipX), s.MaxWidth(s.Percent(capPct)))
+		}
+		limit = s.Dynamic(func() s.Attr {
+			if text() == "" {
+				return caps[0]
+			}
+			idx := 1
+			if otherText != nil && otherText() != "" {
+				idx = 2
+			}
+			if icon != nil && icon() != nil {
+				idx += 2
+			}
+			return caps[idx]
+		})
 	}
+	textLayout := s.Of(s.MinWidth(0), s.Overflow(s.ClipX), s.Shrink(10000))
 	ui.Row().Style(
 		limit,
 		s.Align(s.Center),
@@ -137,9 +181,9 @@ func mountAffixRow(state inputframe.FieldState, leading bool, capPct float32, ic
 	).Children(func() {
 		if leading {
 			state.AffixIcon(icon)
-			state.AffixText(text, s.MinWidth(0))
+			state.AffixText(text, textLayout)
 		} else {
-			state.AffixText(text, s.MinWidth(0))
+			state.AffixText(text, textLayout)
 			state.AffixIcon(icon)
 		}
 	})
@@ -155,9 +199,9 @@ func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.
 	}
 	readOnly := inputframe.PropBoolReader(o.ReadOnly)
 	invalid := inputframe.PropBoolReader(o.Invalid)
-	var rowScope *fieldRowScope
-	if mergeFieldRowInvalid != nil {
-		invalid, rowScope = mergeFieldRowInvalid(c, invalid, o.Invalid != nil)
+	var registerRowEntry func(ui.Element)
+	if bindFieldRowEntry != nil {
+		invalid, registerRowEntry = bindFieldRowEntry(c, invalid, o.Invalid != nil)
 	}
 	app := inputframe.Appearance(o.Appearance)
 
@@ -176,38 +220,15 @@ func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.
 		suffixFn, _, _ = readers.InitialString("", o.Suffix)
 	}
 
-	needLeading := o.Icon != nil || prefixFn != nil
-	var hasLeading func() bool
-	if needLeading {
-		hasLeading = ui.NewMemo(func() bool {
-			return (o.Icon != nil && o.Icon() != nil) || (prefixFn != nil && prefixFn() != "")
-		}).Get
-	}
-	needTrailing := suffixFn != nil || o.EndIcon != nil
-	var hasTrailing func() bool
-	if needTrailing {
-		hasTrailing = ui.NewMemo(func() bool {
-			return (suffixFn != nil && suffixFn() != "") || (o.EndIcon != nil && o.EndIcon() != nil)
-		}).Get
-	}
-
-	affixCapPct := float32(40)
-	bothAffixText := prefixFn != nil && suffixFn != nil
-	if cfg.before != nil {
-		if bothAffixText {
-			affixCapPct = 20
-		} else {
-			affixCapPct = 25
-		}
-	} else if bothAffixText {
-		affixCapPct = 30
-	}
+	hasLeading := affixVisible(o.Icon, prefixFn)
+	hasTrailing := affixVisible(o.EndIcon, suffixFn)
 
 	var leadingDis *inputframe.DisabledRelay
-	if needLeading {
+	if hasLeading != nil {
 		leadingDis = inputframe.NewDisabledRelay()
 	}
 
+	hasBefore := cfg.before != nil
 	var editor *ui.TextInputElement
 	var edDisabled ui.Reader[bool]
 	var edDisProbe ui.Element
@@ -217,14 +238,14 @@ func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.
 		if cfg.before != nil {
 			cfg.before()
 		}
-		if needLeading {
+		if hasLeading != nil {
 			leadState := inputframe.FieldState{
 				Size: o.Size, Appearance: app,
 				Tokens: tokens, Disabled: leadingDis,
 				ReadOnly: readOnly, Invalid: invalid,
 			}
 			ui.Show(hasLeading, func() {
-				mountAffixRow(leadState, true, affixCapPct, o.Icon, prefixFn)
+				mountAffixRow(leadState, true, hasBefore, o.Icon, prefixFn, suffixFn)
 			})
 		}
 
@@ -238,11 +259,11 @@ func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.
 			if o.ReadOnly != nil {
 				editor.ReadOnly(readOnly.Get)
 			}
-			if o.Invalid != nil || rowScope != nil {
+			if o.Invalid != nil {
 				editor.Element.Invalid(invalid.Get)
 			}
-			if rowScope != nil {
-				rowScope.editor = editor.Element
+			if registerRowEntry != nil {
+				registerRowEntry(editor.Element)
 			}
 			if o.Password {
 				if o.Reveal != nil {
@@ -288,9 +309,9 @@ func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.
 			cfg.onEditor(editor, slotCtx)
 		}
 
-		if needTrailing {
+		if hasTrailing != nil {
 			ui.Show(hasTrailing, func() {
-				mountAffixRow(state, false, affixCapPct, o.EndIcon, suffixFn)
+				mountAffixRow(state, false, hasBefore, o.EndIcon, suffixFn, prefixFn)
 			})
 		}
 		if o.Password && o.Reveal != nil {
