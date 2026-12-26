@@ -456,3 +456,51 @@ func TestFocusRailSubHalfDipViewportDoesNotLoopInvalidate(t *testing.T) {
 		t.Fatal("sub-0.5 DIP height delta caused an infinite invalidate loop")
 	}
 }
+
+func TestRailLiveEnableKeepsView(t *testing.T) {
+	for _, opts := range []markdownui.MarkdownReaderOptions{{Height: 140}, {Find: true, Height: 140}, {TrackHeadings: true, Height: 140}, {FocusRail: true, Height: 140}} {
+		var st markdownui.State
+		h := testkit.New(t, func() { markdownui.Reader(&st, "# Head\n\n"+strings.Repeat("paragraph.\n\n", 20), opts) }, testkit.WithSize(440, 320))
+		h.SettleFrames(3)
+		if st.FocusRail() != opts.FocusRail {
+			t.Error("rail option missing")
+		}
+		old := st.View()
+		st.SetFocusRail(true)
+		h.SettleFrames(3)
+		if _, ok := st.FocusRailBlock(); !ok || old != st.View() {
+			t.Errorf("missing rail or lost view, find=%v outline=%v", opts.Find, opts.TrackHeadings)
+		}
+	}
+}
+func TestStandaloneRailHandoff(t *testing.T) {
+	var st markdownui.FocusRailState
+	page := ui.NewSignal(40)
+	exit := &ui.Transition{Animation: ui.Animation{Duration: 250 * time.Millisecond}, Opacity: true}
+	h := testkit.New(t, func() {
+		ui.For(func() []int { return []int{page.Get()} }, func(i int) int { return i }, func(i int) {
+			markdownui.FocusRail(&st, markdownui.FocusRailOptions{Height: 120}, func(sc *markdownui.FocusRailScope) { sc.Track("row", func() { ui.Box().Style(s.Height(float32(i))) }) }).Style(ui.Animate(exit), s.Exit(s.Opacity(0)))
+		})
+	}, testkit.WithSize(440, 320))
+	h.SettleFrames(3)
+	page.Set(90)
+	h.SettleFrames(3)
+	if b, ok := st.ActiveBlock(); !ok || b.Bottom-b.Top != 90 {
+		t.Fatalf("wrong page %v", b)
+	}
+}
+func TestRailRangeSubscription(t *testing.T) {
+	var st markdownui.State
+	var top float32
+	h := testkit.New(t, func() {
+		markdownui.Reader(&st, focusRailTestDoc, markdownui.MarkdownReaderOptions{Height: 180, FocusRail: true})
+		ui.Effect(func() { top, _, _ = st.FocusRailRange() })
+	}, testkit.WithSize(440, 320))
+	h.SettleFrames(3)
+	st.Scroll().ScrollTo(0, st.Scroll().MaxY())
+	h.Frame()
+	h.Advance(50 * time.Millisecond)
+	if x, _, _ := st.FocusRailRange(); x != top || x == 0 {
+		t.Errorf("range subscription %g, rendered %g", top, x)
+	}
+}

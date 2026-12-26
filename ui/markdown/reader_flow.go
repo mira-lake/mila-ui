@@ -145,7 +145,7 @@ func splitFlow(d *parser.Document, th *nativemd.Theme) *flowDocument {
 
 func (m *readerBodyMount) mountSections(doc ui.Reader[*flowDocument], source *ui.Memo[string], opts *nativemd.Options, initial ui.Rect) {
 	layout := m.d.o.Flow
-	sizes := &flowSizes{estimate: opts.Theme.FontSize * opts.Theme.LineHeight * 36, edge: -1}
+	sizes := &flowSizes{estimate: thFontSize(opts.Theme) * thLineHeight(opts.Theme) * 36, edge: -1}
 	if prev := layout.sizes; prev != nil && initial.Y == 0 {
 		// A retiring view can still lay out during its exit.
 		*sizes = *prev
@@ -170,6 +170,7 @@ func (m *readerBodyMount) mountSections(doc ui.Reader[*flowDocument], source *ui
 			return
 		}
 		f.sections = p.sections
+		f.prefix = f.prefix[:0]
 		heights := f.sizes.heights
 		if n := len(f.sections) - len(heights); n > 0 {
 			// A previous tail may still have been growing when its

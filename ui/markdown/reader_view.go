@@ -28,7 +28,6 @@ func (m *readerBodyMount) mountMarkdownView() {
 	mount.KeyedUint64(func() uint64 {
 		cur := readerMountKey{
 			ext:              st.Native.Extensions,
-			blockEpoch:       m.blockEpoch.Get(),
 			themeEpoch:       m.themeEpoch.Get(),
 			revealStopEpoch:  m.revealStopEpoch.Get(),
 			nativeRev:        nativeRevSig.Get(),
@@ -62,9 +61,9 @@ func (m *readerBodyMount) mountNativeView() {
 	m.installBlockHook(viewOpts)
 	if st.Native.CodeBlock == nil {
 		c, gate, guards := m.d.c, m.gate, m.guards
-		presMemo, hostInactive, copyCode := m.presMemo, m.hostInactive, m.d.o.CopyCode
+		presMemo, hostInactive, copyCode, trackFind := m.presMemo, m.hostInactive, m.d.o.CopyCode, m.d.o.Find
 		viewOpts.CodeBlock = func(b *nativemd.CodeBlockView) {
-			buildDefaultCodeFence(c, st, gate, guards, presMemo, hostInactive, reducedMotion, copyCode, viewOpts, b)
+			buildDefaultCodeFence(c, st, gate, guards, presMemo, hostInactive, reducedMotion, copyCode, trackFind, viewOpts, b)
 		}
 	}
 
@@ -99,6 +98,13 @@ func (m *readerBodyMount) mountSingleView(streamSrc *ui.Memo[string], viewOpts *
 	v := nativemd.Stream(streamSrc.Get, doneFn, viewOpts)
 
 	viewSig.Set(v)
+	if m.d.o.Streaming != nil {
+		ui.Watch(v.Revealed().Get, func(done, _ bool) {
+			if done {
+				m.retryAnchor()
+			}
+		})
+	}
 	m.bindViewInput(v.Element)
 	ui.OnCleanup(func() {
 		if viewSig.Peek() == v {
@@ -143,12 +149,14 @@ func (m *readerBodyMount) prepareNativeViewOptions() (*nativemd.Options, func())
 	viewOpts.WrapCode = st.wrapSignal().Peek()
 
 	readPaused, winHidden, reducedMotion := m.readPaused, m.winHidden, m.d.reducedMotion
+	var soft nativemd.Reveal
 	updateReveal := func() {
 		if ui.Untrack(readPaused) || winHidden.Peek() || reducedMotion.Peek() {
 			viewOpts.Reveal = &markdownStillReveal
 			return
 		}
-		soft := defaultReaderReveal(st.Native.Reveal)
+
+		soft = defaultReaderReveal(st.Native.Reveal)
 		viewOpts.Reveal = &soft
 	}
 	updateReveal()
@@ -223,18 +231,18 @@ func (m *readerBodyMount) installBlockHook(viewOpts *nativemd.Options) {
 	gate, tracker, find := m.gate, m.tracker, m.find
 	readFocusRail := m.readFocusRail
 
-	needBlock := st.Native.Block != nil ||
-		o.TrackHeadings ||
-		o.Find ||
-		ui.Untrack(readFocusRail) ||
-		st.focusRailSet
-	m.prevNeedBlock = needBlock
+	needBlock := m.d.retained || o.TrackHeadings || o.Find || o.FocusRail
 	if !needBlock {
 		return
 	}
 
 	hostBlock := st.Native.Block
-	scheduleRailSync := func() { tracker.scheduleRailSync() }
+	scheduleRailSync := func() {
+		tracker.scheduleRailSync()
+		if o.TrackHeadings {
+			tracker.scheduleOutlineSync()
+		}
+	}
 	var (
 		scheduleFindSync  func()
 		isFindActive      func() bool
@@ -250,7 +258,7 @@ func (m *readerBodyMount) installBlockHook(viewOpts *nativemd.Options) {
 		wrapSig := st.wrapSignal()
 		dirReader, winActive, presMemo := m.d.dirReader, m.winActive, m.presMemo
 		scheduleFindSync = func() { find.schedule(c) }
-		isFindActive = func() bool { return find.active() }
+		isFindActive = func() bool { return find.paintActive() }
 		getCurrentOrdinal = func() int { return findCurrentSig.Peek() }
 		getTheme = func() *nativemd.Theme { return st.Native.Theme }
 		getRTL = func() bool { return dirReader.Peek() == ui.RightToLeft }
@@ -260,6 +268,9 @@ func (m *readerBodyMount) installBlockHook(viewOpts *nativemd.Options) {
 	}
 
 	viewOpts.Block = func(doc *parser.Document, i int) bool {
+		if !gate.alive {
+			return false
+		}
 		handled := false
 		if hostBlock != nil {
 			handled = hostBlock(doc, i)
@@ -267,15 +278,28 @@ func (m *readerBodyMount) installBlockHook(viewOpts *nativemd.Options) {
 		if !gate.alive {
 			return handled
 		}
-		if ui.Untrack(readFocusRail) || st.focusRailSet {
+		if o.TrackHeadings {
 			st.focusRail.registerMarkdownBlock(doc, i, scheduleRailSync)
+		} else if doc.Block(i).Parent == 0 {
+			ui.Show(readFocusRail, func() {
+				if gate.alive {
+					st.focusRail.registerMarkdownBlock(doc, i, scheduleRailSync)
+				}
+			})
 		}
 		if !handled && o.TrackHeadings {
 			tracker.registerHeading(doc, i)
 		}
 		if !handled && o.Find {
+			b := doc.Block(i)
+			// Host renderers may replace the entire block with unrelated content.
+			if b.Kind == parser.CodeBlock && (st.Native.CodeBlock != nil || viewOpts.Code[b.Language()] != nil) ||
+				b.Kind == parser.HTMLBlock && viewOpts.HTML != nil ||
+				b.Kind == parser.MathBlock && viewOpts.Math != nil {
+				return false
+			}
 			st.find.registerBlock(
-				doc, i, st.Native.Theme,
+				doc, i, viewOpts.PreserveLineBreaks,
 				isFindActive,
 				getCurrentOrdinal,
 				getTheme,
@@ -298,13 +322,16 @@ func buildDefaultCodeFence(
 	presMemo ui.Reader[*resolvedReaderPresentation],
 	hostInactive *ui.Memo[bool],
 	reducedMotion ui.Reader[bool],
-	copyCode bool,
+	copyCode, trackFind bool,
 	viewOpts *nativemd.Options,
 	b *nativemd.CodeBlockView,
 ) {
 	wrapSig := st.wrapSignal()
 	lang := b.Language
-	srcLine := b.SourceLine()
+	srcLine := 0
+	if trackFind {
+		srcLine = b.SourceLine()
+	}
 	box := ui.Column().
 		Role(ui.RoleGroup).
 		Label(func() string {
@@ -371,7 +398,7 @@ func buildDefaultCodeFence(
 		ui.DynamicOn(wrapSig.Get, func(wrap bool) {
 			viewOpts.WrapCode = wrap
 			bodyEl := b.Body()
-			if gate.alive {
+			if gate.alive && trackFind {
 				st.find.registerCodeBody(srcLine, bodyEl)
 			}
 		})
@@ -434,11 +461,11 @@ func (m *readerBodyMount) bindNativeViewElement(v *nativemd.ViewElement) {
 				tracker.scheduleRailSync()
 			}
 		}
-		if find.active() && len(st.find.overlayEntries) > 0 {
+		if find.paintActive() && len(st.find.overlayEntries) > 0 {
 			ptok := presMemo.Peek().tok
 			tok := paintutil.WindowTokens(p, &ptok, winActive.Peek())
 			st.find.paintOverlayBlocks(
-				p, rect, findCurrentSig.Peek(), findColorsFor(tok),
+				p, clipRect(rect, viewportBounds(st.outline.viewportEl, rect)), findCurrentSig.Peek(), findColorsFor(tok),
 				st.Native.Theme, dirReader.Peek() == ui.RightToLeft, wrapSig.Peek(),
 			)
 		}

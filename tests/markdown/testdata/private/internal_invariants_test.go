@@ -250,7 +250,7 @@ func TestStateCloseReleasesInternalReferencesAndRemounts(t *testing.T) {
 	tt.Frame()
 	tt.Frame()
 
-	if st.rawSource == "" || st.displaySource == "" || st.outline.ctx.Value() == nil || st.outline.reducedPeek == nil {
+	if st.rawSource == "" || st.displaySource == "" || st.outline.instantPeek == nil {
 		t.Fatal("expected mounted reader state to hold active runtime references")
 	}
 
@@ -261,8 +261,8 @@ func TestStateCloseReleasesInternalReferencesAndRemounts(t *testing.T) {
 		t.Fatalf("unmounted State retained source strings: rawLen=%d dispLen=%d cached=%v",
 			len(st.rawSource), len(st.displaySource), st.displayCached)
 	}
-	if st.outline.ctx.Value() != nil || st.outline.reducedPeek != nil || len(st.outline.markers) != 0 {
-		t.Fatal("unmounted State retained outline context, closure, or markers")
+	if st.outline.instantPeek != nil || len(st.outline.markers) != 0 {
+		t.Fatal("unmounted State retained outline closure or markers")
 	}
 	if len(st.find.entries) != 0 || len(st.find.codeBodies) != 0 || len(st.focusRail.markers) != 0 {
 		t.Fatal("unmounted State retained find or focus-rail entries")
@@ -723,4 +723,155 @@ func TestHasNativeFrontmatterBuilderDefensive(t *testing.T) {
 	if !hasNativeFrontmatterBuilder(cloned) {
 		t.Fatal("cloneNativeOptions dropped frontmatter builder")
 	}
+}
+
+func TestDisplaySyntaxAndParserOptions(t *testing.T) {
+	var st State
+	for _, s := range []string{"甲\n_乙_", "_甲_\n乙", "注意!\n[「图」](page)", "alphaＡ\nbeta", "甲\n![乙](x)", "甲\n<em>乙</em>"} {
+		if got := st.renderSource(s); got != s {
+			t.Errorf("%q changed to %q", s, got)
+		}
+	}
+	if got := st.renderSource("甲 \n乙"); !strings.Contains(got, " ") {
+		t.Error("lost explicit space")
+	}
+	s := "+++\ntitle = \"\"\"甲\n乙\"\"\"\n+++"
+	st.renderSource(s)
+	st.Native.EnableFrontmatter()
+	if st.renderSource(s) != s || st.document(s).Extensions() != st.Native.Extensions {
+		t.Error("frontmatter changed")
+	}
+	st.Native.Menu = func(*ui.Menu, string) {}
+	st.Native.PreserveLineBreaks = true
+	opts := cloneNativeOptions(&st.Native)
+	if !opts.PreserveLineBreaks || opts.Menu == nil || st.renderSource("甲\n乙") != "甲\n乙" {
+		t.Error("lost native settings")
+	}
+}
+func TestGuardInlineBoundaries(t *testing.T) {
+	for _, s := range []string{"see `array\n" + strings.Repeat("[", 68) + "` here", strings.Repeat("**a ", 35) + "x" + strings.Repeat(" a**", 35)} {
+		if guardInlineDepth(s) != s {
+			t.Errorf("modified %q", s[:10])
+		}
+	}
+	for _, s := range []string{strings.Repeat("(*a ", 75) + "x" + strings.Repeat(" a*)", 75), strings.Repeat("![<!-- ] -->", 80) + "core" + strings.Repeat("](x)", 80)} {
+		if d := maxInlineDepth(parser.Parse(guardInlineDepth(s)).Inlines(1)); d > 64 {
+			t.Errorf("depth %d", d)
+		}
+	}
+}
+func TestReaderDimensionBounds(t *testing.T) {
+	th := finiteMarkdownTheme(nativemd.Theme{LineHeight: -1, BlockSpacing: -2, InlineCodeMargin: -1})
+	if th.LineHeight < 0 || th.BlockSpacing < 0 || th.InlineCodeMargin != -1 {
+		t.Error("invalid theme")
+	}
+	cols := []int{2, 3}
+	th.FontSize = 16
+	if computeTableMaxColumn(398, &th, cols) > computeTableMaxColumn(399, &th, cols) {
+		t.Error("columns grew on shrink")
+	}
+}
+func BenchmarkDisplayTables(b *testing.B) {
+	base := strings.Repeat("甲\n乙\n\n|a|b|\n|-|-|\n|1|2|\n\n", 80)
+	for b.Loop() {
+		var st State
+		for i := range 8 {
+			st.syncTableColumns(st.renderSource(base + strings.Repeat("x", i)))
+		}
+	}
+}
+func BenchmarkQueryScan(b *testing.B) {
+	entries := make([]*findBlockEntry, 1000)
+	for i := range entries {
+		entries[i] = &findBlockEntry{plain: "one"}
+	}
+	q := strings.Repeat("字", 1000)
+	for b.Loop() {
+		computeFindMatches(entries, q)
+	}
+}
+func BenchmarkFlowExtent(b *testing.B) {
+	f := flowWindow{sections: make([]flowSection, 10000), sizes: &flowSizes{heights: make([]float32, 10000), estimate: 700}}
+	for b.Loop() {
+		f.ContentSize()
+	}
+}
+
+func TestFindRenderedContent(t *testing.T) {
+	var st State
+	st.Native.CodeBlock = func(*nativemd.CodeBlockView) { ui.Text("diagram") }
+	src := ui.NewSignal("A <picture><source srcset=\"private\"><img src=\"hidden\" alt=\"B&amp;C\"></picture> D\n\nE <!-- comment --> F\n\n~~~\nhidden\n~~~")
+	tt := ui.NewTester(func() { Reader(&st, src, MarkdownReaderOptions{Find: true, Height: 200}) }, 500, 350)
+	defer tt.Close()
+	tt.Frame()
+	for _, e := range st.find.entries {
+		if e.plain != "" {
+			t.Error("indexed before search")
+			break
+		}
+	}
+	st.SetFindOpen(true)
+	for q, want := range map[string]int{"hidden": 0, "[B&C]": 1, "private": 0, "comment": 1} {
+		st.SetFindQuery(q)
+		tt.Frame()
+		tt.Frame()
+		if got := ui.Untrack(st.FindCount); got != want {
+			t.Errorf("query %q: %d", q, got)
+		}
+	}
+	src.Set("short")
+	tt.Frame()
+	tt.Frame()
+	for _, e := range st.find.sorted[len(st.find.sorted):cap(st.find.sorted)] {
+		if e != nil {
+			t.Fatal("retained obsolete entry")
+		}
+	}
+}
+func TestFindScrolledCode(t *testing.T) {
+	var st State
+	src := "~~~\rFIRST" + strings.Repeat("a", 200) + "LAST\r~~~\r\r~~~\rother\r~~~"
+	tt := ui.NewTester(func() { Reader(&st, src, MarkdownReaderOptions{Find: true, Height: 200}) }, 400, 350)
+	defer tt.Close()
+	tt.Frame()
+	st.SetFindOpen(true)
+	st.SetFindQuery("FIRST")
+	tt.Frame()
+	tt.Frame()
+	if len(st.find.sorted) != 2 || st.find.sorted[1].sourceLine != 5 {
+		t.Error("wrong source line")
+	}
+	if len(st.find.matches) == 0 {
+		t.Fatal("missing match")
+	}
+	e := st.find.sorted[0]
+	m := st.find.matches[0]
+	r := e.el.Bounds()
+	tt.Scroll(r.Center(), 2000, 0)
+	tt.Frame()
+	tt.Frame()
+	if rects, _ := st.find.codeMatchRects(e, m, st.Native.Theme, false); len(rects) != 0 {
+		t.Errorf("offscreen highlight %v", rects)
+	}
+}
+func BenchmarkFindHTML(b *testing.B) {
+	d := parser.Parse("a " + strings.Repeat("<b>x", 2000))
+	for b.Loop() {
+		extractInlineVisible(d, 1, nil, 0)
+	}
+}
+
+func BenchmarkRailSelection(b *testing.B) {
+	f := focusRailState{measured: make([]FocusBlock, 10000)}
+	for i := range f.measured {
+		f.measured[i] = FocusBlock{Index: i, Top: float32(i * 10), Bottom: float32(i*10 + 9)}
+	}
+	for b.Loop() {
+		f.selectBlock(90000, 99000, 300)
+	}
+}
+
+func guardInlineDepth(source string) string {
+	var st State
+	return st.guardDepth(source)
 }

@@ -220,3 +220,31 @@ func TestFindReplacementDoesNotCommitPreedit(t *testing.T) {
 		t.Fatalf("query updates=%q, committed query=%q, results=%v", changes, state.FindQuery(), h.Texts())
 	}
 }
+
+func TestFindCompositionRetirement(t *testing.T) {
+	for _, unmount := range []bool{false, true} {
+		var st markdown.State
+		mounted, disabled := ui.NewSignal(true), ui.NewSignal(false)
+		h := testkit.New(t, func() {
+			ui.Show(mounted.Get, func() {
+				ui.Column().Disabled(disabled).Style(s.Width(s.Fill)).Children(func() {
+					markdown.Reader(&st, compositionDocument, markdown.MarkdownReaderOptions{Find: true, Height: 120})
+				})
+			})
+		}, testkit.WithSize(440, 280))
+		h.SetLocale("en")
+		h.Frame()
+		h.MustClick("Find in document")
+		h.Type("a")
+		h.Compose("pending", 3)
+		if unmount {
+			mounted.Set(false)
+		} else {
+			disabled.Set(true)
+		}
+		h.SettleFrames(2)
+		if st.FindQuery() != "a" {
+			t.Errorf("committed %q", st.FindQuery())
+		}
+	}
+}
