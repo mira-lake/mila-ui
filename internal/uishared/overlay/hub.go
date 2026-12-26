@@ -24,6 +24,7 @@ type submenuSlotKey struct {
 }
 
 type winTable struct {
+	frames     frameQueue
 	rowHovers  map[uint64]*ui.Signal[bool]
 	probes     map[uint64]*anchorProbe
 	nextSweep  int
@@ -42,7 +43,7 @@ func (t *winTable) sweepKeyHubsLocked() {
 }
 
 func (t *winTable) empty() bool {
-	if len(t.rowHovers)+len(t.probes)+len(t.lifecycles)+len(t.submenus) != 0 {
+	if t.frames.first != nil || len(t.rowHovers)+len(t.probes)+len(t.lifecycles)+len(t.submenus) != 0 {
 		return false
 	}
 	for id, wp := range t.keyHubs {

@@ -9,14 +9,19 @@ import (
 // actions and animation. An element that has never entered the viewport
 // loses the animation grace period after its first layout pass.
 type Availability struct {
-	BeforeLayout, InView  bool
+	BeforeLayout, InView bool
+	// Unpainted means a container has yet to report inherited Disabled.
+	// A transparent entrance may need animation before its first paint.
+	Unpainted             bool
 	Disabled, IgnoreInput bool
 	Hidden, Inactive      bool
 }
 
 // CanAct requires positive visibility. Check it at press and again before
 // confirmation, opening or submission, including after a timer fires.
-func (a Availability) CanAct() bool { return a.InView && !a.BeforeLayout && a.CanAnimate() }
+func (a Availability) CanAct() bool {
+	return a.InView && !a.BeforeLayout && !a.Unpainted && a.CanAnimate()
+}
 
 // CanAnimate also admits the first layout pass for purely visual work.
 func (a Availability) CanAnimate() bool {
@@ -46,20 +51,24 @@ func TrackAvailability(el ui.Element, disabled, ignoreInput ui.Reader[bool]) fun
 	if probe != nil {
 		ui.OnCleanup(probe.listen(c, nil))
 	}
-	before, alive := true, true
-	ui.AfterFrame(func() { before = false })
+	before, alive := !shown.Peek(), true
+	if before {
+		afterLayout(c, true, func() { before = false })
+	}
 	ui.OnCleanup(func() { alive = false })
 	return func() Availability {
 		if !alive || !el.Valid() {
 			return Availability{}
 		}
-		blocked := peekBlocked(disabled) || probe.blocks(disabled)
-		if !before && probe != nil && !probe.painted {
-			blocked = true
-		}
+		inView := shown.Peek()
 		return Availability{
-			BeforeLayout: before, InView: shown.Peek(), Disabled: blocked,
-			IgnoreInput: peekBlocked(ignoreInput), Hidden: hidden.Peek(), Inactive: !active.Peek(),
+			BeforeLayout: before && !inView,
+			InView:       inView,
+			Unpainted:    probe != nil && !probe.painted,
+			Disabled:     peekBlocked(disabled) || probe.blocks(disabled),
+			IgnoreInput:  peekBlocked(ignoreInput),
+			Hidden:       hidden.Peek(),
+			Inactive:     !active.Peek(),
 		}
 	}
 }

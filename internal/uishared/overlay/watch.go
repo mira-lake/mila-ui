@@ -81,6 +81,9 @@ func WatchAnchorWith(anchor ui.Element, opts WatchAnchorOptions) func() bool {
 		if opts.Discard != nil {
 			opts.Discard()
 		}
+		// A bound signal can reopen in this same batch, before its watcher
+		// observes the closed value. Only an unbound watch retires for good.
+		retired = opts.Open == nil
 	}
 
 	// Use one live check for deferred actions and the initial visibility
@@ -90,7 +93,9 @@ func WatchAnchorWith(anchor ui.Element, opts WatchAnchorOptions) func() bool {
 			return false
 		}
 		if !el.Valid() {
-			retire()
+			if deadline || seenValid || !dynamic {
+				retire()
+			}
 			return false
 		}
 		if life := lookupAnchorLifecycle(c, el); life != nil && !life.Peek() {
@@ -98,6 +103,7 @@ func WatchAnchorWith(anchor ui.Element, opts WatchAnchorOptions) func() bool {
 			return false
 		}
 		state := Availability{
+			Unpainted:   probe != nil && !probe.painted,
 			InView:      el.InView(ui.InViewOptions{}).Peek(),
 			Disabled:    peekBlocked(opts.Disabled) || probe.blocks(opts.Disabled),
 			IgnoreInput: peekBlocked(opts.IgnoreInput),
@@ -108,7 +114,7 @@ func WatchAnchorWith(anchor ui.Element, opts WatchAnchorOptions) func() bool {
 			retire()
 			return false
 		}
-		return state.CanAct() && (probe == nil || probe.painted)
+		return state.CanAct()
 	}
 	loop = ui.OnFrame(func(ui.Frame) bool {
 		if waiting && !stepped {
@@ -176,7 +182,6 @@ func WatchAnchorWith(anchor ui.Element, opts WatchAnchorOptions) func() bool {
 		seenValid = seenValid || el.Valid()
 		seenInView = seenInView || inView
 		if !open {
-			retired = false
 			stop()
 			return
 		}
@@ -348,10 +353,6 @@ func WatchAnchorLayoutWith(source ui.Reader[ui.Element], disabled ui.Reader[bool
 	})
 	// Size and InView stay unchanged during pure translations. Sampling
 	// committed geometry does not request another frame.
-	ui.AfterFrame(func() {
-		if alive {
-			publish()
-		}
-	})
+	afterLayout(c, false, publish)
 	return &AnchorLayout{ready: readySig, bounds: boundsSig}
 }

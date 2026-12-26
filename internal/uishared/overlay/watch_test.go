@@ -944,3 +944,71 @@ func TestAvailabilityBeforeLayoutAndWhileIgnored(t *testing.T) {
 		t.Fatal("inactive window accepted")
 	}
 }
+
+func TestGuardDuringSlotPublication(t *testing.T) {
+	ui.TakeTurn(t)
+	slot := NewAnchorSlot()
+	open := ui.NewSignal(true)
+	var guard func() bool
+	discarded := 0
+	tt := ui.NewTester(func() {
+		guard = WatchAnchorWith(ui.Element{}, WatchAnchorOptions{Open: open, Source: slot, Discard: func() { discarded++ }})
+		slot.Bind(ui.Box().Style(s.Size(40)))
+		if guard() || !open.Peek() || discarded != 0 {
+			t.Error("pending slot acted or retired")
+		}
+	}, 100, 100)
+	defer tt.Close()
+	tt.Frame()
+	tt.Frame()
+	if !guard() || discarded != 0 {
+		t.Fatal("published slot unavailable")
+	}
+}
+
+func TestGuardReopensInSameBatch(t *testing.T) {
+	ui.TakeTurn(t)
+	open := ui.NewSignal(true)
+	blocked := ui.NewSignal(false)
+	var c *ui.Context
+	var next ui.Element
+	var src *ui.Signal[ui.Element]
+	var guard func() bool
+	discarded := 0
+	tt := ui.NewTester(func() {
+		c = ui.Current()
+		ui.Column().Children(func() {
+			src = ui.NewSignal(ui.Box().Style(s.Size(30)))
+			next = ui.Box().Style(s.Size(30))
+			guard = WatchAnchorWith(ui.Element{}, WatchAnchorOptions{Open: open, Source: src, Disabled: blocked, Discard: func() {
+				discarded++
+				if guard() {
+					t.Error("action during retirement")
+				}
+			}})
+		})
+	}, 120, 120)
+	defer tt.Close()
+	if !guard() {
+		t.Fatal("initial anchor unavailable")
+	}
+	c.Post(func() {
+		blocked.Set(true)
+		if guard() || open.Peek() {
+			t.Error("disabled source remained open")
+		}
+		blocked.Set(false)
+		src.Set(next)
+		open.Set(true)
+	})
+	tt.Frame()
+	tt.Frame()
+	if !guard() || discarded != 1 {
+		t.Fatalf("reopened guard unavailable, discards=%d", discarded)
+	}
+	blocked.Set(true)
+	tt.Frame()
+	if open.Peek() || discarded != 2 {
+		t.Fatalf("second retirement, open=%v discards=%d", open.Peek(), discarded)
+	}
+}
