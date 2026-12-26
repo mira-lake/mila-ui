@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/annotationcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -72,7 +73,7 @@ func mountReader(state *State, readDoc func() *Document, o ReaderOptions) ui.Ele
 	c := ui.Current()
 	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(12))
 	tokens := observePreferredTokens(c, root)
-	effectiveDis := paintutil.EffectiveDisabled(root)
+	gate := overlay.TrackAvailability(root, nil, nil)
 	disSentinel := paintutil.DisabledProbe(root)
 	disabledNow := func() bool {
 		return !root.Valid() || paintutil.DisabledNow(root, disSentinel)
@@ -82,20 +83,15 @@ func mountReader(state *State, readDoc func() *Document, o ReaderOptions) ui.Ele
 		root = ui.Element{}
 	})
 
-	rootInView := root.InView(ui.InViewOptions{})
-	rootShown := root.InView(ui.InViewOptions{
-		Margin: s.Edges{Top: 1e6, Right: 1e6, Bottom: 1e6, Left: 1e6},
-	})
 	rootSize := root.Size()
 	winSize := c.Size()
-	winHidden := c.WindowHidden()
 
 	dirReader := mount.WatchDirection(c, root)
 	docMemo := ui.NewMemo(readDoc)
 	fontSize, lineHeight := annotationcore.NormalizeTypography(o.FontSize, o.LineHeight)
 
 	readerWidth := func(fallbackMargin float32) float32 {
-		if w := rootSize.Peek().Width; w > 0 {
+		if w := rootSize.Get().Width; w > 0 {
 			return w
 		}
 		if root.Valid() {
@@ -103,7 +99,7 @@ func mountReader(state *State, readDoc func() *Document, o ReaderOptions) ui.Ele
 				return w
 			}
 		}
-		return max(0, winSize.Peek().Width-fallbackMargin)
+		return max(0, winSize.Get().Width-fallbackMargin)
 	}
 	compactMemo := ui.NewMemo(func() bool {
 		w := rootSize.Get().Width
@@ -115,24 +111,21 @@ func mountReader(state *State, readDoc func() *Document, o ReaderOptions) ui.Ele
 
 	root.Children(func() {
 		mountReaderState(readerStateDeps{
-			c:            c,
-			rootInView:   rootInView,
-			rootShown:    rootShown,
-			winHidden:    winHidden,
-			tokens:       tokens,
-			dirReader:    dirReader,
-			effectiveDis: effectiveDis,
-			disabledNow:  disabledNow,
-			st:           state,
-			docMemo:      docMemo,
-			fontSize:     fontSize,
-			lineHeight:   lineHeight,
-			compactMemo:  compactMemo,
-			readerWidth:  readerWidth,
-			label:        o.Label,
-			embedded:     o.Embedded,
-			readOnly:     o.ReadOnly,
-			onLocate:     o.OnLocate,
+			c:           c,
+			gate:        gate,
+			tokens:      tokens,
+			dirReader:   dirReader,
+			disabledNow: disabledNow,
+			st:          state,
+			docMemo:     docMemo,
+			fontSize:    fontSize,
+			lineHeight:  lineHeight,
+			compactMemo: compactMemo,
+			readerWidth: readerWidth,
+			label:       o.Label,
+			embedded:    o.Embedded,
+			readOnly:    o.ReadOnly,
+			onLocate:    o.OnLocate,
 		})
 	})
 
@@ -140,24 +133,21 @@ func mountReader(state *State, readDoc func() *Document, o ReaderOptions) ui.Ele
 }
 
 type readerStateDeps struct {
-	c            *ui.Context
-	rootInView   ui.Reader[bool]
-	rootShown    ui.Reader[bool]
-	winHidden    ui.Reader[bool]
-	tokens       ui.Reader[*theme.Tokens]
-	dirReader    ui.Reader[ui.Direction]
-	effectiveDis ui.Reader[bool]
-	disabledNow  func() bool
-	st           *State
-	docMemo      *ui.Memo[*Document]
-	fontSize     float32
-	lineHeight   float32
-	compactMemo  *ui.Memo[bool]
-	readerWidth  func(fallbackMargin float32) float32
-	label        prop.Text
-	embedded     bool
-	readOnly     prop.Bool
-	onLocate     func(Note)
+	c           *ui.Context
+	gate        *overlay.AvailabilityGate
+	tokens      ui.Reader[*theme.Tokens]
+	dirReader   ui.Reader[ui.Direction]
+	disabledNow func() bool
+	st          *State
+	docMemo     *ui.Memo[*Document]
+	fontSize    float32
+	lineHeight  float32
+	compactMemo *ui.Memo[bool]
+	readerWidth func(fallbackMargin float32) float32
+	label       prop.Text
+	embedded    bool
+	readOnly    prop.Bool
+	onLocate    func(Note)
 }
 
 type paragraphIndex struct {
@@ -179,28 +169,39 @@ type readerParagraphs struct {
 	doc *Document
 }
 
+type draftAnchorEntry struct {
+	el     ui.Element
+	inView ui.Reader[bool]
+}
+
+type pointerGesture struct {
+	active     bool
+	doc        *Document
+	draftGen   uint64
+	canCapture bool
+	mountID    uint64
+}
+
 func mountReaderState(d readerStateDeps) {
 	c := d.c
 	st := d.st
 	alive := true
 
 	// Synchronize initial document before capturing signals so runs and
-	// current-document status are immediately ready on Frame 1.
-	if initDoc := d.docMemo.Peek(); initDoc != nil {
-		cur := st.core.SyncDocument(initDoc.coreDoc())
-		if cur && st.doc != initDoc {
-			st.doc = initDoc
-		}
-		if cur || (!st.core.IsDiffView() && st.diff.to != initDoc) {
-			st.diff = revisionDiff{}
-		}
-	} else {
-		st.core.UnmountReader()
-		st.diff = revisionDiff{}
+	// current-document status are immediately ready on Frame 1. If first mount
+	// bound a previously unbound State or adopted a replacement snapshot,
+	// notify already-mounted subscribers (such as Review) via Post.
+	if changed := st.syncReaderDocument(d.docMemo.Peek()); changed {
+		c.Post(func() {
+			if alive {
+				st.bumpVersion()
+			}
+		})
 	}
 
 	versionSig := st.versionSignal()
 	locSeqSig := st.locSeqSignal()
+	draftGenSig := st.draftGenSignal()
 
 	st.readerMount++
 	mountID := st.readerMount
@@ -210,11 +211,13 @@ func mountReaderState(d readerStateDeps) {
 		releasePostGen uint64
 		scope          ui.Element
 		embeddedBox    ui.Element
+		gesture        pointerGesture
 	)
 	ui.OnCleanup(func() {
 		alive = false
 		releasePending = false
 		releasePostGen++
+		gesture = pointerGesture{}
 		scope = ui.Element{}
 		embeddedBox = ui.Element{}
 		if st.readerMount == mountID {
@@ -232,71 +235,54 @@ func mountReaderState(d readerStateDeps) {
 			docInit = true
 			return
 		}
-		if next == nil {
+		gesture = pointerGesture{}
+		if !next.valid() {
 			st.unmountReader()
 			return
 		}
-		cur := st.core.SyncDocument(next.coreDoc())
-		if cur && st.doc != next {
-			st.doc = next
-		}
-		if cur || (!st.core.IsDiffView() && st.diff.to != next) {
-			st.diff = revisionDiff{}
-		}
+		st.syncReaderDocument(next)
 		st.bumpVersion()
 	})
 
+	hasDocMemo := ui.NewMemo(func() bool {
+		return d.docMemo.Get().valid()
+	})
 	currentMemo := ui.NewMemo(func() bool {
 		_ = versionSig.Get()
 		doc := d.docMemo.Get()
-		return doc != nil && st.core.SameDocument(doc.coreDoc())
+		return doc.valid() && st.core.SameDocument(doc.coreDoc())
 	})
-	hasDocMemo := ui.NewMemo(func() bool {
-		return d.docMemo.Get() != nil
-	})
-	showRevisionBarMemo := ui.NewMemo(func() bool {
-		return hasDocMemo.Get() && !currentMemo.Get()
+	conflictMemo := ui.NewMemo(func() bool {
+		_ = versionSig.Get()
+		doc := d.docMemo.Get()
+		return doc.valid() && st.core.HasDocument() && !st.core.SameDocument(doc.coreDoc())
 	})
 	isDiffViewMemo := ui.NewMemo(func() bool {
 		_ = versionSig.Get()
-		return hasDocMemo.Get() && !currentMemo.Get() && st.core.IsDiffView()
+		return conflictMemo.Get() && st.core.IsDiffView()
 	})
 
 	// Keep merged source-change notice ownership synchronized with Review.
 	var lastNoticeVis bool
 	readers.WatchBool(func() bool {
-		return hasDocMemo.Get() && !currentMemo.Get() && !d.winHidden.Get() && d.rootInView.Get()
+		return conflictMemo.Get() && d.gate.Get().CanAct()
 	}, func(vis, _ bool) {
 		if !alive || vis == lastNoticeVis {
 			return
 		}
 		lastNoticeVis = vis
-		became := st.core.SetReaderNoticeVisible(vis)
-		if became || !vis {
-			// Notify Review whenever notice visibility flips so duplicate notices
-			// stay suppressed while Reader is visible and reappear when hidden.
-			st.bumpVersion()
-		}
+		st.setReaderNoticeVisible(vis)
 	})
 
-	seenShown := d.rootShown.Peek()
-	routeHiddenMemo := ui.NewMemo(func() bool {
-		shown := d.rootShown.Get()
-		if shown {
-			seenShown = true
-			return false
-		}
-		return seenShown
-	})
 	availableMemo := ui.NewMemo(func() bool {
-		return hasDocMemo.Get() && currentMemo.Get() && !prop.ReadBool(d.readOnly) && !d.effectiveDis.Get() && !d.winHidden.Get() && !routeHiddenMemo.Get()
+		return hasDocMemo.Get() && currentMemo.Get() && !prop.ReadBool(d.readOnly) && d.gate.Get().CanAnimate()
 	})
 	availableNow := func() bool {
 		if !alive {
 			return false
 		}
 		doc := d.docMemo.Peek()
-		return doc != nil && st.core.SameDocument(doc.coreDoc()) && !peekBool(d.readOnly) && !d.disabledNow() && !d.winHidden.Peek() && !(seenShown && !d.rootShown.Peek())
+		return doc.valid() && st.core.SameDocument(doc.coreDoc()) && !peekBool(d.readOnly) && !d.disabledNow() && d.gate.Peek().CanAct()
 	}
 
 	hasOpenSelMemo := ui.NewMemo(func() bool {
@@ -304,26 +290,22 @@ func mountReaderState(d readerStateDeps) {
 		return st.core.HasOpenSelection()
 	})
 
-	// Clear pending one-shot editor focus whenever the reader becomes unavailable
-	// (e.g. ReadOnly, Disabled, changed source, or hidden window) so returning
-	// later restores the draft without unexpectedly stealing focus.
-	availInit := false
-	ui.Watch(availableMemo.Get, func(avail, _ bool) {
-		if !alive {
+	// Clear pending one-shot editor focus whenever the reader is unavailable
+	// (including new selections created while unavailable) so returning later
+	// restores the draft without unexpectedly stealing focus.
+	readers.WatchUint64(func() uint64 {
+		var bit uint64
+		if availableMemo.Get() {
+			bit = 1
+		}
+		return (draftGenSig.Get() << 1) | bit
+	}, func(v, _ uint64) {
+		if !alive || v&1 != 0 {
 			return
 		}
-		if !availInit {
-			availInit = true
-			if !avail {
-				st.editorSlot.CancelFocus()
-				st.core.ClearFocusInput()
-			}
-			return
-		}
-		if !avail {
-			st.editorSlot.CancelFocus()
-			st.core.ClearFocusInput()
-		}
+		gesture = pointerGesture{}
+		st.editorSlot.CancelFocus()
+		st.core.ClearFocusInput()
 	})
 
 	readerIDs := make(map[uint64]string)
@@ -356,42 +338,41 @@ func mountReaderState(d readerStateDeps) {
 		return false
 	}
 
-	draftAnchors := make(map[int]ui.Element)
-	registerAnchor := func(paraIdx int, el ui.Element) {
-		if el.Valid() {
-			draftAnchors[paraIdx] = el
-		} else {
-			delete(draftAnchors, paraIdx)
+	var draftAnchors map[int]draftAnchorEntry
+	var registerAnchor func(paraIdx int, el ui.Element, inView ui.Reader[bool])
+	var unregisterAnchor func(paraIdx int, el ui.Element)
+	if !d.embedded {
+		draftAnchors = make(map[int]draftAnchorEntry)
+		registerAnchor = func(paraIdx int, el ui.Element, inView ui.Reader[bool]) {
+			if el.Valid() {
+				draftAnchors[paraIdx] = draftAnchorEntry{el: el, inView: inView}
+			} else {
+				delete(draftAnchors, paraIdx)
+			}
+		}
+		unregisterAnchor = func(paraIdx int, el ui.Element) {
+			if cur, ok := draftAnchors[paraIdx]; ok && cur.el == el {
+				delete(draftAnchors, paraIdx)
+			}
 		}
 	}
-	unregisterAnchor := func(paraIdx int, el ui.Element) {
-		if cur, ok := draftAnchors[paraIdx]; ok && cur == el {
-			delete(draftAnchors, paraIdx)
-		}
-	}
-	pickDraftAnchor := func() ui.Element {
-		if !st.core.HasOpenSelection() {
-			return ui.Element{}
+	pickDraftAnchorEntry := func() draftAnchorEntry {
+		if d.embedded || !st.core.HasOpenSelection() {
+			return draftAnchorEntry{}
 		}
 		doc := d.docMemo.Peek()
-		if doc == nil || !st.core.SameDocument(doc.coreDoc()) {
-			return ui.Element{}
+		if !doc.valid() || !st.core.SameDocument(doc.coreDoc()) {
+			return draftAnchorEntry{}
 		}
-		n := doc.coreDoc().ParagraphCount()
-		for i := n - 1; i >= 0; i-- {
-			for _, run := range st.core.ParagraphRuns(i) {
-				if run.Draft {
-					if el := draftAnchors[i]; el.Valid() {
-						return el
-					}
-					break
-				}
+		if idx := st.core.DraftAnchorParagraph(); idx >= 0 {
+			if entry, ok := draftAnchors[idx]; ok && entry.el.Valid() {
+				return entry
 			}
 		}
 		if scope.Valid() {
-			return scope
+			return draftAnchorEntry{el: scope}
 		}
-		return ui.Element{}
+		return draftAnchorEntry{}
 	}
 
 	selectedTexts := func() (parts []ui.SelectedText) {
@@ -427,7 +408,7 @@ func mountReaderState(d readerStateDeps) {
 			return false
 		}
 		doc := d.docMemo.Peek()
-		if doc == nil {
+		if !doc.valid() {
 			return false
 		}
 		return selectParts(doc, selectedTexts())
@@ -446,7 +427,7 @@ func mountReaderState(d readerStateDeps) {
 			return
 		}
 		doc := d.docMemo.Peek()
-		if doc == nil {
+		if !doc.valid() {
 			return
 		}
 		parts := selectedTexts()
@@ -457,7 +438,7 @@ func mountReaderState(d readerStateDeps) {
 			return
 		}
 		if len(clickNotes) > 0 && len(parts) == 0 && !embeddedPress && !inCommentInputFocus() &&
-			st.core.SameDocument(doc.coreDoc()) && !d.disabledNow() && !d.winHidden.Peek() {
+			st.core.SameDocument(doc.coreDoc()) && !d.disabledNow() && d.gate.Peek().CanAct() {
 			if id := st.core.PickNoteClick(clickNotes); id != 0 {
 				if note, ok := st.core.NoteByID(id); ok && st.LocateNote(id) {
 					if d.onLocate != nil {
@@ -485,7 +466,7 @@ func mountReaderState(d readerStateDeps) {
 	}
 
 	ui.Show(hasDocMemo, func() {
-		ui.Show(showRevisionBarMemo, func() {
+		ui.Show(conflictMemo, func() {
 			renderRevisionBar(c, st)
 		})
 
@@ -520,17 +501,21 @@ func mountReaderState(d readerStateDeps) {
 			if d.embedded {
 				return true
 			}
-			a := pickDraftAnchor()
-			return a.Valid() && ui.Untrack(a.InView(ui.InViewOptions{}).Get)
+			entry := pickDraftAnchorEntry()
+			if !entry.el.Valid() {
+				return false
+			}
+			if entry.inView != nil {
+				return entry.inView.Peek()
+			}
+			return d.gate.Peek().CanAct()
 		}
 
-		enterInput := func() {
-			if availableNow() && st.core.HasOpenSelection() {
-				st.editorSlot.Focus()
+		enterInput := func() bool {
+			if !editorAvailableNow() || !st.core.HasOpenSelection() {
+				return false
 			}
-		}
-		onTabAvailable := func() bool {
-			return availableNow() && st.core.HasOpenSelection()
+			return st.editorSlot.Focus()
 		}
 
 		// Scoped keyboard shortcuts on the reader container. When unavailable
@@ -549,8 +534,7 @@ func mountReaderState(d readerStateDeps) {
 			}
 			if st.core.HasOpenSelection() {
 				if k.Key == ui.KeyTab && k.Mods == 0 && ui.Untrack(scope.Focused) {
-					enterInput()
-					return true
+					return enterInput()
 				}
 				if k.Key == ui.KeyEscape && k.Mods == 0 {
 					st.Cancel()
@@ -570,9 +554,24 @@ func mountReaderState(d readerStateDeps) {
 				embeddedPress = false
 				if ev.Button == 0 {
 					st.core.ClearClick()
+					gesture = pointerGesture{
+						active:     true,
+						doc:        d.docMemo.Peek(),
+						draftGen:   st.draftGen,
+						canCapture: availableNow(),
+						mountID:    mountID,
+					}
+				} else {
+					gesture = pointerGesture{}
 				}
+				return
 			}
-			if ev.Kind != ui.InputPointerUp || ev.Button != 0 || ev.Canceled {
+			if ev.Kind != ui.InputPointerUp || ev.Button != 0 {
+				return
+			}
+			g := gesture
+			gesture = pointerGesture{}
+			if ev.Canceled || !g.active || !g.canCapture || g.mountID != mountID {
 				return
 			}
 			if !availableNow() || embeddedPress || inCommentInputFocus() {
@@ -581,15 +580,19 @@ func mountReaderState(d readerStateDeps) {
 			if !ui.Untrack(scope.FocusWithin) || ui.Untrack(scope.Focused) || markerFocused() {
 				return
 			}
-			captureDoc = d.docMemo.Peek()
-			captureDraftGen = st.draftGen
+			curDoc := d.docMemo.Peek()
+			if g.doc != curDoc || g.draftGen != st.draftGen {
+				return
+			}
+			captureDoc = g.doc
+			captureDraftGen = g.draftGen
 			st.core.RequestCapture()
 			scheduleRelease()
 		})
 
 		paragraphs := ui.NewMemoFunc(func() *readerParagraphs {
 			doc := d.docMemo.Get()
-			if isDiffViewMemo.Get() || doc == nil {
+			if isDiffViewMemo.Get() || !doc.valid() {
 				return &readerParagraphs{}
 			}
 			core := doc.coreDoc()
@@ -607,13 +610,12 @@ func mountReaderState(d readerStateDeps) {
 			compactMemo:      d.compactMemo,
 			fontSize:         d.fontSize,
 			lineHeight:       d.lineHeight,
+			embedded:         d.embedded,
 			tokens:           d.tokens,
 			dirReader:        d.dirReader,
-			effectiveDis:     d.effectiveDis,
-			winHidden:        d.winHidden,
+			gate:             d.gate,
 			disabledNow:      d.disabledNow,
 			onLocate:         d.onLocate,
-			onTabAvailable:   onTabAvailable,
 			onTab:            enterInput,
 			onPointerUp:      scheduleRelease,
 			readerIDs:        readerIDs,
@@ -623,7 +625,7 @@ func mountReaderState(d readerStateDeps) {
 
 		scope.Children(func() {
 			ui.Show(isDiffViewMemo, func() {
-				renderRevisionDiff(st, d.docMemo, versionSig, d.fontSize, d.lineHeight, d.tokens)
+				renderRevisionDiff(scope, st, d.docMemo, versionSig, d.fontSize, d.lineHeight, d.tokens)
 			})
 			ui.For(func() []string { return paragraphs.Get().keys }, func(k string) string { return k }, func(key string) {
 				rows := paragraphs.Peek()
@@ -676,7 +678,7 @@ func mountReaderState(d readerStateDeps) {
 				if !hasOpenSelMemo.Get() || !currentMemo.Get() {
 					return ui.Element{}
 				}
-				return pickDraftAnchor()
+				return pickDraftAnchorEntry().el
 			})
 			floatingOpenMemo := ui.NewMemo(func() bool {
 				return availableMemo.Get() && hasOpenSelMemo.Get()
