@@ -256,9 +256,19 @@ func reflowGridInViewport(kind Layout, n int, r0, r1, gap float64, anchor Point,
 	var staggered []Point
 	if len(best) < n && totalCells <= 64 && (hiX-loX > 1e-6 || hiY-loY > 1e-6) {
 		itemClear := step * (1 - 1e-9)
-		if cand := selectStaggeredSafePoints(n, anchor, loX, hiX, loY, hiY, step, minTrig, trigClear, itemClear, cols, rows, prefX, prefY, alignScale); len(cand) > len(best) &&
+		bestAlt := len(best)
+		if cand := selectStaggeredSafePoints(n, anchor, loX, hiX, loY, hiY, step, minTrig, trigClear, itemClear, cols, rows, prefX, prefY, alignScale); len(cand) > bestAlt &&
 			verifySafePlacement(cand, anchor, loX, hiX, loY, hiY, trigClear, itemClear) {
 			staggered = cand
+			bestAlt = len(cand)
+		}
+		// Bounded search cannot prove physical impossibility; verify with
+		// deterministic monotone strip and staggered sweeps before shrinking Placed.
+		if bestAlt < n {
+			if cand := packMonotoneSafePoints(n, bestAlt, anchor, loX, hiX, loY, hiY, step, minTrig, trigClear, itemClear); len(cand) > bestAlt &&
+				verifySafePlacement(cand, anchor, loX, hiX, loY, hiY, trigClear, itemClear) {
+				staggered = cand
+			}
 		}
 	}
 
@@ -418,6 +428,61 @@ func selectStaggeredSafePoints(
 			addPoint(anchor.X+dx, y, true)
 		}
 	}
+	// Single-column or single-row strips can pack tighter by alternating along
+	// opposite parallel boundaries at pitch sqrt(step^2 - shortSpan^2).
+	addStripAlternating := func(vertical bool) {
+		var shortLo, shortHi, longLo, longHi, anchorShort, anchorLong float64
+		if vertical {
+			shortLo, shortHi, longLo, longHi = loX, hiX, loY, hiY
+			anchorShort, anchorLong = anchor.X, anchor.Y
+		} else {
+			shortLo, shortHi, longLo, longHi = loY, hiY, loX, hiX
+			anchorShort, anchorLong = anchor.Y, anchor.X
+		}
+		shortSpan := shortHi - shortLo
+		if shortSpan <= tol || shortSpan >= step-tol || longHi-longLo <= tol {
+			return
+		}
+		longStep := math.Sqrt(step*step - shortSpan*shortSpan)
+		if !isFinite(longStep) || longStep <= tol {
+			return
+		}
+		rails := [2]float64{shortLo, shortHi}
+		emit := func(shortVal, longVal float64) {
+			if vertical {
+				addPoint(shortVal, longVal, true)
+			} else {
+				addPoint(longVal, shortVal, true)
+			}
+		}
+		walk := func(startLong, delta float64, startSide int) {
+			side := startSide
+			for k := range n + 2 {
+				lv := startLong + float64(k)*delta
+				if lv < longLo-tol || lv > longHi+tol {
+					break
+				}
+				emit(rails[side], lv)
+				side = 1 - side
+			}
+		}
+		for side := range 2 {
+			walk(longLo, longStep, side)
+			walk(longHi, -longStep, side)
+			if dShort := math.Abs(rails[side] - anchorShort); dShort < minTrig {
+				dLong := math.Sqrt(minTrig*minTrig - dShort*dShort)
+				eps := max(1e-6, minTrig*1e-6)
+				walk(anchorLong+dLong+eps, longStep, side)
+				walk(anchorLong-dLong-eps, -longStep, side)
+			}
+		}
+	}
+	if cols == 1 {
+		addStripAlternating(true)
+	}
+	if rows == 1 {
+		addStripAlternating(false)
+	}
 	for _, y := range ys {
 		yEdge := math.Abs(y-loY) <= tol || math.Abs(y-hiY) <= tol
 		for _, x := range xs {
@@ -550,6 +615,213 @@ func verifySafePlacement(pts []Point, anchor Point, loX, hiX, loY, hiY, trigClea
 		}
 	}
 	return true
+}
+
+// packMonotoneSafePoints runs deterministic monotone strip and staggered-row
+// sweeps as an independent fallback when bounded candidate search stops short
+// of n, ensuring search limits are not mistaken for physical impossibility.
+func packMonotoneSafePoints(
+	n, minBeat int,
+	anchor Point,
+	loX, hiX, loY, hiY, step, minTrig, trigClear, itemClear float64,
+) []Point {
+	var best []Point
+	bestCount := minBeat
+	var stackBuf [64]Point
+	pts := stackBuf[:0]
+	consider := func(cand []Point) {
+		if len(cand) > bestCount && verifySafePlacement(cand, anchor, loX, hiX, loY, hiY, trigClear, itemClear) {
+			best = append(best[:0], cand...)
+			bestCount = len(best)
+		}
+	}
+
+	// Parallel-rail monotone zigzag sweeps along both orientations.
+	sweepStrip := func(vertical bool) {
+		var shortLo, shortHi, longLo, longHi, anchorShort, anchorLong float64
+		if vertical {
+			shortLo, shortHi, longLo, longHi = loX, hiX, loY, hiY
+			anchorShort, anchorLong = anchor.X, anchor.Y
+		} else {
+			shortLo, shortHi, longLo, longHi = loY, hiY, loX, hiX
+			anchorShort, anchorLong = anchor.Y, anchor.X
+		}
+		shortSpan := shortHi - shortLo
+		longSpan := longHi - longLo
+		if shortSpan <= 1e-6 && longSpan <= 1e-6 {
+			return
+		}
+		longStep := step
+		numSides := 2
+		if shortSpan <= 1e-6 {
+			numSides = 1
+		} else if shortSpan < step {
+			longStep = math.Sqrt(step*step - shortSpan*shortSpan)
+		} else {
+			longStep = 0
+		}
+		rails := [2]float64{shortLo, shortHi}
+		var exclLo, exclHi [2]float64
+		var hasExcl [2]bool
+		eps := max(1e-6, minTrig*1e-6)
+		for side := range numSides {
+			if d := math.Abs(rails[side] - anchorShort); d < minTrig {
+				dLong := math.Sqrt(minTrig*minTrig-d*d) + eps
+				exclLo[side] = anchorLong - dLong
+				exclHi[side] = anchorLong + dLong
+				hasExcl[side] = true
+			}
+		}
+		makePt := func(side int, lv float64) Point {
+			if vertical {
+				return Point{X: rails[side], Y: lv}
+			}
+			return Point{X: lv, Y: rails[side]}
+		}
+
+		for _, reverse := range [2]bool{false, true} {
+			for startSide := range numSides {
+				pts = pts[:0]
+				var hasLast [2]bool
+				var lastLong [2]float64
+				nextValid := func(side int) (float64, bool) {
+					var cand float64
+					if !reverse {
+						cand = longLo
+						if hasLast[side] {
+							cand = math.Max(cand, lastLong[side]+step)
+						}
+						if hasLast[1-side] {
+							cand = math.Max(cand, lastLong[1-side]+longStep)
+						}
+						if hasExcl[side] && cand > exclLo[side] && cand < exclHi[side] {
+							cand = exclHi[side]
+						}
+						if cand > longHi+1e-6 {
+							return 0, false
+						}
+					} else {
+						cand = longHi
+						if hasLast[side] {
+							cand = math.Min(cand, lastLong[side]-step)
+						}
+						if hasLast[1-side] {
+							cand = math.Min(cand, lastLong[1-side]-longStep)
+						}
+						if hasExcl[side] && cand > exclLo[side] && cand < exclHi[side] {
+							cand = exclLo[side]
+						}
+						if cand < longLo-1e-6 {
+							return 0, false
+						}
+					}
+					cand = clamp(cand, longLo, longHi)
+					p := makePt(side, cand)
+					if math.Hypot(p.X-anchor.X, p.Y-anchor.Y) < trigClear {
+						return 0, false
+					}
+					if hasLast[side] && math.Abs(cand-lastLong[side]) < itemClear {
+						return 0, false
+					}
+					if hasLast[1-side] && math.Hypot(shortSpan, cand-lastLong[1-side]) < itemClear {
+						return 0, false
+					}
+					return cand, true
+				}
+
+				for len(pts) < n {
+					chosenSide := -1
+					var chosenLong float64
+					for k := range numSides {
+						side := (startSide + k) & 1
+						if len(pts) == 0 && k > 0 {
+							break
+						}
+						lv, ok := nextValid(side)
+						if !ok {
+							continue
+						}
+						if chosenSide < 0 || (!reverse && lv < chosenLong) || (reverse && lv > chosenLong) {
+							chosenSide = side
+							chosenLong = lv
+						}
+					}
+					if chosenSide < 0 {
+						break
+					}
+					pts = append(pts, makePt(chosenSide, chosenLong))
+					hasLast[chosenSide] = true
+					lastLong[chosenSide] = chosenLong
+				}
+				consider(pts)
+				if bestCount >= n {
+					return
+				}
+			}
+		}
+	}
+
+	sweepStrip(true)
+	if bestCount >= n {
+		return best
+	}
+	sweepStrip(false)
+	if bestCount >= n {
+		return best
+	}
+
+	// Hexagonal staggered sweep for tight 2D rectangles where alternating half-
+	// step rows fit more circles than an axis-aligned grid.
+	if hiX-loX >= step-1e-6 && hiY-loY >= step-1e-6 {
+		hexPitch := step * math.Sqrt(3) * 0.5
+		for _, transposed := range [2]bool{false, true} {
+			for _, shiftOdd := range [2]bool{true, false} {
+				pts = pts[:0]
+				var majLo, majHi, minLo, minHi float64
+				if !transposed {
+					majLo, majHi, minLo, minHi = loY, hiY, loX, hiX
+				} else {
+					majLo, majHi, minLo, minHi = loX, hiX, loY, hiY
+				}
+				rowIdx := 0
+				for maj := majLo; maj <= majHi+1e-6 && len(pts) < n; maj += hexPitch {
+					mv := clamp(maj, majLo, majHi)
+					offset := 0.0
+					if (rowIdx%2 == 1) == shiftOdd {
+						offset = step * 0.5
+					}
+					for mn := minLo + offset; mn <= minHi+1e-6 && len(pts) < n; mn += step {
+						var p Point
+						if !transposed {
+							p = Point{X: clamp(mn, minLo, minHi), Y: mv}
+						} else {
+							p = Point{X: mv, Y: clamp(mn, minLo, minHi)}
+						}
+						if math.Hypot(p.X-anchor.X, p.Y-anchor.Y) < trigClear {
+							continue
+						}
+						clear := true
+						for _, prev := range pts {
+							if math.Hypot(p.X-prev.X, p.Y-prev.Y) < itemClear {
+								clear = false
+								break
+							}
+						}
+						if clear {
+							pts = append(pts, p)
+						}
+					}
+					rowIdx++
+				}
+				consider(pts)
+				if bestCount >= n {
+					return best
+				}
+			}
+		}
+	}
+
+	return best
 }
 
 func layoutPreferredDir(kind Layout) (float64, float64) {

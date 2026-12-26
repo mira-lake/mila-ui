@@ -258,6 +258,23 @@ func (m *ClusterMotion) SyncIDs(open bool, ids []string, instant bool) {
 	}
 
 	if open == m.Open {
+		// When visible items shrink or reorder mid-flight, cap any inherited
+		// stagger delay to the current track index's maximum delay so surviving
+		// droplets do not stall behind dropped tail items.
+		for i := range m.Items {
+			if !m.Items[i].Moving || m.Items[i].DelayLeft <= 0 {
+				continue
+			}
+			var maxDelay float64
+			if m.Open {
+				maxDelay = float64(i) * OpenStaggerSeconds
+			} else {
+				maxDelay = float64(count-1-i) * CloseStaggerSeconds
+			}
+			if m.Items[i].DelayLeft > maxDelay {
+				m.Items[i].DelayLeft = maxDelay
+			}
+		}
 		return
 	}
 	m.Open = open

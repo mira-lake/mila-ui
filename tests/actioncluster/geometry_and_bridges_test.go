@@ -3,6 +3,7 @@ package actioncluster_test
 import (
 	"bytes"
 	"fmt"
+	"image"
 	"math"
 	"testing"
 	"time"
@@ -504,8 +505,24 @@ func TestClusterShrinkTransfersFocusFromUnmountedItem(t *testing.T) {
 	}
 }
 
+func snapshotRectPixels(img *image.RGBA, r ui.Rect) []byte {
+	b := img.Bounds()
+	x0 := max(b.Min.X, int(math.Floor(float64(r.X))))
+	y0 := max(b.Min.Y, int(math.Floor(float64(r.Y))))
+	x1 := min(b.Max.X, int(math.Ceil(float64(r.X+r.W))))
+	y1 := min(b.Max.Y, int(math.Ceil(float64(r.Y+r.H))))
+	if x0 >= x1 || y0 >= y1 {
+		return nil
+	}
+	out := make([]byte, 0, (x1-x0)*(y1-y0)*4)
+	for y := y0; y < y1; y++ {
+		off := img.PixOffset(x0, y)
+		out = append(out, img.Pix[off:off+(x1-x0)*4]...)
+	}
+	return out
+}
+
 func TestClusterOverflowMotionTracksOnlyVisibleItems(t *testing.T) {
-	open := ui.NewSignal(false)
 	items := make([]actioncluster.Item, 100)
 	for i := range items {
 		items[i] = actioncluster.Item{
@@ -516,51 +533,230 @@ func TestClusterOverflowMotionTracksOnlyVisibleItems(t *testing.T) {
 		}
 	}
 
+	t.Run("narrow-open-and-close", func(t *testing.T) {
+		open := ui.NewSignal(false)
+		h := testkit.New(t, func() {
+			ui.Box().Style(fillCenter(), s.Background(theme.Color(func(tok *theme.Tokens) s.Color { return tok.Surface.Canvas }))).Children(func() {
+				actioncluster.Cluster(open, items, actioncluster.Options{
+					Label:      prop.Str("Open"),
+					CloseLabel: prop.Str("Close"),
+					Layout:     actioncluster.LayoutLineRight,
+				})
+			})
+		}, testkit.WithSize(64, 180), testkit.WithMode(theme.AppearanceBlack))
+		h.Frame()
+
+		// Opening with only 2 placed items must settle in <1s rather than waiting
+		// 3.5s+ for 98 hidden overflow items.
+		open.Set(true)
+		h.Frame()
+		h.Advance(900 * time.Millisecond)
+		h.Frame()
+		if hasPendingWork(h) {
+			t.Fatalf("2-visible / 100-item cluster still animating after 900ms (req=%v timers=%d)", h.FrameRequested(), h.Timers())
+		}
+		item0, ok0 := findAccess(h, "Act 1")
+		item1, ok1 := findAccess(h, "Act 2")
+		if !ok0 || !ok1 {
+			t.Fatal("missing settled visible items in 64x180")
+		}
+		openImg := h.Image()
+		openItem0 := snapshotRectPixels(openImg, item0.Bounds)
+		openItem1 := snapshotRectPixels(openImg, item1.Bounds)
+
+		// Closing must move the visible action circles themselves (not just the
+		// trigger rotation) promptly and settle cleanly within 900ms.
+		open.Set(false)
+		h.Frame()
+		h.Advance(140 * time.Millisecond)
+		midImg := h.Image()
+		if bytes.Equal(snapshotRectPixels(midImg, item0.Bounds), openItem0) &&
+			bytes.Equal(snapshotRectPixels(midImg, item1.Bounds), openItem1) {
+			t.Fatal("visible action items stalled 140ms into close animation")
+		}
+		h.Advance(760 * time.Millisecond)
+		h.Frame()
+		if hasPendingWork(h) {
+			t.Fatalf("2-visible / 100-item cluster still retracting after 900ms (req=%v timers=%d)", h.FrameRequested(), h.Timers())
+		}
+
+		// Reopen in 64x180, settle, then expand window: newly visible items appear
+		// cleanly and stay open without breaking state.
+		open.Set(true)
+		h.Frame()
+		h.Advance(900 * time.Millisecond)
+		h.Frame()
+		h.Resize(420, 320)
+		h.Frame()
+		if _, ok := findAccess(h, "Act 5"); !ok {
+			t.Fatal("expanding viewport did not mount newly fitting items")
+		}
+	})
+
+	t.Run("close-in-large-viewport-then-shrink", func(t *testing.T) {
+		open := ui.NewSignal(true)
+		h := testkit.New(t, func() {
+			ui.Box().Style(fillCenter(), s.Background(theme.Color(func(tok *theme.Tokens) s.Color { return tok.Surface.Canvas }))).Children(func() {
+				actioncluster.Cluster(open, items, actioncluster.Options{
+					Label:      prop.Str("Open"),
+					CloseLabel: prop.Str("Close"),
+					Layout:     actioncluster.LayoutLineRight,
+				})
+			})
+		}, testkit.WithSize(800, 600), testkit.WithMode(theme.AppearanceBlack))
+		h.Frame()
+
+		// Start closing while 100 items are placed (giving items 0/1 >2s reverse
+		// stagger), then immediately shrink to 64x180 where only 2 items remain.
+		open.Set(false)
+		h.Frame()
+		h.Resize(64, 180)
+		h.Frame()
+		h.Advance(900 * time.Millisecond)
+		h.Frame()
+		if hasPendingWork(h) {
+			t.Fatalf("close-then-shrink still retracting after 900ms (req=%v timers=%d)", h.FrameRequested(), h.Timers())
+		}
+	})
+}
+
+func TestClusterNarrowStripAlternatesAllThreeHittable(t *testing.T) {
+	open := ui.NewSignal(true)
+	var hits []string
+	items := []actioncluster.Item{
+		{ID: "i1", Label: "Strip 1", Icon: icons.FileText(), KeepOpen: true},
+		{ID: "i2", Label: "Strip 2", Icon: icons.Terminal(), KeepOpen: true},
+		{ID: "i3", Label: "Strip 3", Icon: icons.Bot(), KeepOpen: true},
+	}
+
+	// 104x174 with top padding 10 centers 44x44 trigger at (52, 32).
 	h := testkit.New(t, func() {
-		ui.Box().Style(fillCenter(), s.Background(theme.Color(func(tok *theme.Tokens) s.Color { return tok.Surface.Canvas }))).Children(func() {
+		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Start), s.Padding(10, 0, 0, 0)).Children(func() {
+			actioncluster.Cluster(open, items, actioncluster.Options{
+				Label:      prop.Str("Open"),
+				CloseLabel: prop.Str("Close"),
+				Layout:     actioncluster.LayoutLineDown,
+				OnSelect:   func(id string) { hits = append(hits, id) },
+			})
+		})
+	}, testkit.WithSize(104, 174), testkit.WithReduceMotion(true))
+	h.Frame()
+
+	closeBtn := h.MustAccessByRole(ui.RoleMenuButton, "Close")
+	trigC := closeBtn.Bounds.Center()
+	bounds := make([]ui.Rect, len(items))
+	for i, it := range items {
+		node, ok := findAccess(h, it.Label)
+		if !ok {
+			t.Fatalf("missing item %q; all 3 should alternate along opposite strip edges", it.Label)
+		}
+		bounds[i] = node.Bounds
+		if node.Bounds.X < -0.5 || node.Bounds.Y < -0.5 || node.Bounds.X+node.Bounds.W > 104.5 || node.Bounds.Y+node.Bounds.H > 174.5 {
+			t.Fatalf("item %q out of 104x174 bounds: %+v", it.Label, node.Bounds)
+		}
+		c := node.Bounds.Center()
+		if d := math.Hypot(float64(c.X-trigC.X), float64(c.Y-trigC.Y)); d < 46.5 {
+			t.Fatalf("item %q crowds trigger: dist=%.2f", it.Label, d)
+		}
+		for j := range i {
+			oc := bounds[j].Center()
+			if d := math.Hypot(float64(c.X-oc.X), float64(c.Y-oc.Y)); d < 49.5 {
+				t.Fatalf("items %d/%d overlap: dist=%.2f", j, i, d)
+			}
+		}
+		h.ClickAt(c)
+	}
+	if len(hits) != 3 {
+		t.Fatalf("narrow strip hit %d/3 items (%v)", len(hits), hits)
+	}
+	h.ClickAt(trigC)
+	if open.Peek() {
+		t.Fatal("trigger close button did not close strip cluster")
+	}
+}
+
+func TestClusterReentrantBlurRedirectDoesNotStealFocusOnShrink(t *testing.T) {
+	open := ui.NewSignal(true)
+	items := []actioncluster.Item{
+		{ID: "i1", Label: "Act 1", Icon: icons.FileText(), KeepOpen: true},
+		{ID: "i2", Label: "Act 2", Icon: icons.Terminal(), KeepOpen: true},
+		{ID: "i3", Label: "Act 3", Icon: icons.Bot(), KeepOpen: true},
+		{ID: "i4", Label: "Act 4", Icon: icons.Zap(), KeepOpen: true},
+		{ID: "i5", Label: "Act 5", Icon: icons.Bell(), KeepOpen: true},
+	}
+
+	var btnB ui.Element
+	h := testkit.New(t, func() {
+		ui.Box().Style(fillCenter()).Children(func() {
+			ui.Button("Outside A").
+				Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Size(4, 4)).
+				OnFocus(func(in bool) {
+					if !in && btnB.Valid() {
+						btnB.Focus()
+					}
+				})
+			btnB = ui.Button("Outside B").
+				Style(s.Position(s.Absolute), s.Left(8), s.Top(0), s.Size(4, 4))
 			actioncluster.Cluster(open, items, actioncluster.Options{
 				Label:      prop.Str("Open"),
 				CloseLabel: prop.Str("Close"),
 				Layout:     actioncluster.LayoutLineRight,
 			})
 		})
-	}, testkit.WithSize(64, 180), testkit.WithMode(theme.AppearanceBlack))
+	}, testkit.WithSize(420, 320), testkit.WithReduceMotion(true))
 	h.Frame()
 
-	// Opening with only 2 placed items must settle in <1s rather than waiting
-	// 3.5s+ for 98 hidden overflow items.
-	open.Set(true)
-	h.Frame()
-	h.Advance(900 * time.Millisecond)
-	h.Frame()
-	if hasPendingWork(h) {
-		t.Fatalf("2-visible / 100-item cluster still animating after 900ms (req=%v timers=%d)", h.FrameRequested(), h.Timers())
+	if err := h.Focus("Outside A"); err != nil {
+		t.Fatalf("focus Outside A: %v", err)
 	}
-	openPixels := bytes.Clone(h.Image().Pix)
-
-	// Closing must move the visible items promptly rather than pausing >2s for
-	// hidden tail stagger, and settle cleanly within 900ms.
-	open.Set(false)
-	h.Frame()
-	h.Advance(140 * time.Millisecond)
-	if bytes.Equal(h.Image().Pix, openPixels) {
-		t.Fatal("visible items stalled 140ms into close animation due to hidden overflow stagger")
-	}
-	h.Advance(800 * time.Millisecond)
-	h.Frame()
-	if hasPendingWork(h) {
-		t.Fatalf("2-visible / 100-item cluster still retracting after 940ms (req=%v timers=%d)", h.FrameRequested(), h.Timers())
+	if !h.Focused("Outside A") {
+		t.Fatal("Outside A did not take initial focus")
 	}
 
-	// Reopen in 64x180, settle, then expand window: newly visible items appear
-	// cleanly and stay open without breaking state.
-	open.Set(true)
+	// Attempt to focus Act 5: Outside A's blur handler synchronously redirects
+	// focus to Outside B before Act 5's OnFocus(true) callback finishes.
+	_ = h.Focus("Act 5")
 	h.Frame()
-	h.Advance(900 * time.Millisecond)
+	if !h.Focused("Outside B") {
+		t.Fatalf("expected Outside B to hold redirected focus (Act5=%v)", h.Focused("Act 5"))
+	}
+
+	// Shrinking to 64x180 unmounts Act 5; it must NOT steal focus from Outside B.
+	h.Resize(64, 180)
 	h.Frame()
-	h.Resize(420, 320)
+	if !h.Focused("Outside B") {
+		t.Fatalf("unmounting Act 5 stole focus from Outside B (Act1=%v Act2=%v Close=%v)",
+			h.Focused("Act 1"), h.Focused("Act 2"), h.Focused("Close"))
+	}
+}
+
+func BenchmarkClusterClosedResize(b *testing.B) {
+	open := ui.NewSignal(false)
+	items := make([]actioncluster.Item, 100)
+	for i := range items {
+		items[i] = actioncluster.Item{
+			ID:    fmt.Sprintf("item-%d", i),
+			Label: fmt.Sprintf("Act %d", i+1),
+		}
+	}
+	h := testkit.New(b, func() {
+		ui.Box().Style(fillCenter()).Children(func() {
+			actioncluster.Cluster(open, items, actioncluster.Options{
+				Layout: actioncluster.LayoutLineRight,
+			})
+		})
+	}, testkit.WithSize(160, 160))
 	h.Frame()
-	if _, ok := findAccess(h, "Act 5"); !ok {
-		t.Fatal("expanding viewport did not mount newly fitting items")
+	flip := false
+	b.ReportAllocs()
+	b.ResetTimer()
+	for b.Loop() {
+		flip = !flip
+		if flip {
+			h.Resize(104, 174)
+		} else {
+			h.Resize(160, 160)
+		}
+		h.Frame()
 	}
 }

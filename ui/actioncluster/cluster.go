@@ -170,10 +170,17 @@ func (ctrl *clusterControl) watchLifecycle(tr *clusterTransition, layout *cluste
 
 	readers.WatchAny(func() any {
 		_ = a.disabled.Get()
+		isOpen := ctrl.open.Get()
+		active := tr.active.Get()
+		items := ctrl.items.Get()
+		placed := 0
+		if isOpen || active {
+			placed = layout.snap.Get().placedCount()
+		}
 		return clusterLifecycleSnap{
-			open:       ctrl.open.Get(),
-			items:      ctrl.items.Get(),
-			placed:     layout.snap.Get().placedCount(),
+			open:       isOpen,
+			items:      items,
+			placed:     placed,
 			reduced:    tr.reduced.Get(),
 			winHidden:  winHidden.Get(),
 			winActive:  winActive.Get(),

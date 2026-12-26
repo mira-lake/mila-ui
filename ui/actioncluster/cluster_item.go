@@ -28,7 +28,7 @@ func (ctrl *clusterControl) mountItem(key string, shortcutHost ui.Element, tr *c
 		Label(label).
 		Disabled(func() bool { return read().item.Disabled })
 	hadFocus := false
-	btn.OnFocus(func(in bool) { hadFocus = in })
+	btn.OnFocus(func(in bool) { hadFocus = in && ui.Untrack(btn.Focused) })
 	ctrl.buttons[key] = btn
 	ui.OnCleanup(func() {
 		if ctrl.buttons[key] == btn {

@@ -1290,6 +1290,147 @@ func TestCentersOverlapBucketedMatchesBruteForce(t *testing.T) {
 	}
 }
 
+func TestResolveLayoutNarrowStripAlternatesOppositeEdges(t *testing.T) {
+	cases := []struct {
+		name      string
+		requested Layout
+		anchor    Point
+		vw, vh    float64
+		count     int
+		wantMin   int
+	}{
+		{"vertical-top-3", LayoutLineDown, Point{X: 52, Y: 32}, 104, 174, 3, 3},
+		{"vertical-bottom-3", LayoutLineUp, Point{X: 52, Y: 142}, 104, 174, 3, 3},
+		{"horizontal-left-3", LayoutLineRight, Point{X: 32, Y: 52}, 174, 104, 3, 3},
+		{"horizontal-right-3", LayoutLineLeft, Point{X: 142, Y: 52}, 174, 104, 3, 3},
+		{"vertical-center-6", LayoutLineDown, Point{X: 52, Y: 135}, 104, 270, 6, 6},
+		{"vertical-long-15", LayoutLineDown, Point{X: 52, Y: 32}, 104, 600, 15, 15},
+		{"horizontal-long-15", LayoutLineRight, Point{X: 32, Y: 52}, 600, 104, 15, 15},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			spec := LayoutSpec{
+				Requested:     tc.requested,
+				Count:         tc.count,
+				TriggerRadius: 22,
+				ItemRadius:    20,
+				Gap:           10,
+				AnchorCenter:  tc.anchor,
+				ViewportW:     tc.vw,
+				ViewportH:     tc.vh,
+				EdgeMargin:    12,
+			}
+			res := ResolveLayout(spec)
+			if res.Placed < tc.wantMin {
+				t.Fatalf("Placed = %d, want >= %d (centers=%+v)", res.Placed, tc.wantMin, res.Centers)
+			}
+			loX, hiX := axisRange(tc.vw, spec.ItemRadius, spec.EdgeMargin)
+			loY, hiY := axisRange(tc.vh, spec.ItemRadius, spec.EdgeMargin)
+			for i := range res.Placed {
+				c := res.Centers[i]
+				if c.X < loX-1e-6 || c.X > hiX+1e-6 || c.Y < loY-1e-6 || c.Y > hiY+1e-6 {
+					t.Errorf("placed[%d]=%+v out of [%g..%g, %g..%g]", i, c, loX, hiX, loY, hiY)
+				}
+				if d := math.Hypot(c.X-tc.anchor.X, c.Y-tc.anchor.Y); d < 47-1e-6 {
+					t.Errorf("placed[%d]=%+v crowds trigger: dist=%.2f", i, c, d)
+				}
+				for j := i + 1; j < res.Placed; j++ {
+					if d := math.Hypot(c.X-res.Centers[j].X, c.Y-res.Centers[j].Y); d < 50-1e-6 {
+						t.Errorf("placed[%d]/[%d] overlap: dist=%.2f", i, j, d)
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestClusterMotionCapsStaleDelayOnMidFlightShrink(t *testing.T) {
+	ids := make([]string, 100)
+	for i := range ids {
+		ids[i] = fmt.Sprintf("item-%d", i)
+	}
+
+	t.Run("mid-close-shrink", func(t *testing.T) {
+		var m ClusterMotion
+		m.SyncIDs(true, ids, true)
+		m.SyncIDs(false, ids, false)
+		if m.Items[0].DelayLeft < 2.0 {
+			t.Fatalf("expected large initial reverse stagger, got %.3fs", m.Items[0].DelayLeft)
+		}
+		// Immediately shrink visible prefix to 2 items while closing.
+		m.SyncIDs(false, ids[:2], false)
+		if m.Items[0].DelayLeft > CloseStaggerSeconds+1e-9 || m.Items[1].DelayLeft > 1e-9 {
+			t.Fatalf("stale close delays not capped: [%.3f, %.3f]", m.Items[0].DelayLeft, m.Items[1].DelayLeft)
+		}
+		settled := false
+		for range 54 { // 900ms at 60fps
+			if !m.Step(1.0 / 60.0) {
+				settled = true
+				break
+			}
+		}
+		if !settled || m.Animating() || m.Active() {
+			t.Fatalf("shrunk closing motion did not settle within 900ms: settled=%v anim=%v active=%v",
+				settled, m.Animating(), m.Active())
+		}
+	})
+
+	t.Run("mid-open-promote-tail", func(t *testing.T) {
+		var m ClusterMotion
+		m.SyncIDs(false, ids, true)
+		m.SyncIDs(true, ids, false)
+		if m.Items[98].DelayLeft < 3.0 {
+			t.Fatalf("expected large initial open stagger, got %.3fs", m.Items[98].DelayLeft)
+		}
+		// Promote tail items to the visible front while expanding.
+		m.SyncIDs(true, ids[98:100], false)
+		if m.Items[0].DelayLeft > 1e-9 || m.Items[1].DelayLeft > OpenStaggerSeconds+1e-9 {
+			t.Fatalf("stale open delays not capped: [%.3f, %.3f]", m.Items[0].DelayLeft, m.Items[1].DelayLeft)
+		}
+	})
+}
+
+func BenchmarkResolveLayoutTightOverflow(b *testing.B) {
+	cases := []struct {
+		name string
+		spec LayoutSpec
+	}{
+		{
+			name: "160x160/offcenter-4",
+			spec: LayoutSpec{
+				Requested: LayoutLineRight, Count: 4,
+				TriggerRadius: 22, ItemRadius: 20, Gap: 10,
+				AnchorCenter: Point{X: 55, Y: 55}, ViewportW: 160, ViewportH: 160, EdgeMargin: 12,
+			},
+		},
+		{
+			name: "104x174/strip-3",
+			spec: LayoutSpec{
+				Requested: LayoutLineDown, Count: 3,
+				TriggerRadius: 22, ItemRadius: 20, Gap: 10,
+				AnchorCenter: Point{X: 52, Y: 32}, ViewportW: 104, ViewportH: 174, EdgeMargin: 12,
+			},
+		},
+		{
+			name: "64x180/overflow-100",
+			spec: LayoutSpec{
+				Requested: LayoutLineRight, Count: 100,
+				TriggerRadius: 22, ItemRadius: 20, Gap: 10,
+				AnchorCenter: Point{X: 32, Y: 90}, ViewportW: 64, ViewportH: 180, EdgeMargin: 12,
+			},
+		},
+	}
+	for _, tc := range cases {
+		b.Run(tc.name, func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				_ = ResolveLayout(tc.spec)
+			}
+		})
+	}
+}
+
 func BenchmarkResolveLayoutDefaultViewport(b *testing.B) {
 	spec := LayoutSpec{
 		Requested:     LayoutFanUp,
