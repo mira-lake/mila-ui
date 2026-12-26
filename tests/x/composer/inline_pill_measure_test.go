@@ -25,7 +25,7 @@ func TestInlinePillUpdatesGeometryWhenFontSizeChanges(t *testing.T) {
 			ID: "example", Trigger: composer.TriggerMention, Category: "file",
 			Label: "example.go", Token: token, FullToken: "@src/example.go", RuneEnd: len(token),
 		}})
-		tt := newTester(t, func() {
+		tt := testkit.NewDeferred(t, func() {
 			theme.AdoptAppearance(app)
 			composer.Composer(state, composer.Options{})
 		}, 720, 300, testkit.WithReduceMotion(true))
@@ -75,8 +75,8 @@ func TestInlinePillViewportFollowsNativeParagraphs(t *testing.T) {
 			}
 			s.ReplaceDraftWithReferences(strings.TrimSuffix(strings.Repeat("@x\n", count), "\n"), refs)
 			var lines ui.TextLines
-			tt := newComposerTester(t, 420, 320, false, func() {
-				withReducedMotion(func() {
+			tt := testkit.NewToolbar(t, 420, 320, false, func() {
+				testkit.WithReducedMotion(func() {
 					composer.Composer(&s, composer.Options{MaxLines: 3, OnEditor: func(e *ui.TextAreaElement) {
 						lineSource := e.TrackLines()
 						ui.WatchFunc(lineSource.Get, func(v, _ ui.TextLines) { lines = v }, nil)
@@ -146,8 +146,8 @@ func TestWrappedAndMarkedInlinePill(t *testing.T) {
 		{ID: "next", Label: "Second reference", Token: "@next", Trigger: composer.TriggerMention, RuneStart: len(prefix) + 6, RuneEnd: len(text)},
 	})
 	var lines ui.TextLines
-	tt := newComposerTester(t, 380, 320, false, func() {
-		withReducedMotion(func() {
+	tt := testkit.NewToolbar(t, 380, 320, false, func() {
+		testkit.WithReducedMotion(func() {
 			composer.Composer(&s, composer.Options{MaxLines: 3, OnEditor: func(e *ui.TextAreaElement) {
 				lineSource := e.TrackLines()
 				ui.WatchFunc(lineSource.Get, func(v, _ ui.TextLines) { lines = v }, nil)
@@ -203,8 +203,8 @@ func TestInlinePillSingleLongWrappedParagraphScroll(t *testing.T) {
 	s.ReplaceDraftWithReferences(b.String(), refs)
 
 	var lines ui.TextLines
-	tt := newComposerTester(t, 380, 320, false, func() {
-		withReducedMotion(func() {
+	tt := testkit.NewToolbar(t, 380, 320, false, func() {
+		testkit.WithReducedMotion(func() {
 			composer.Composer(&s, composer.Options{
 				MaxLines: 3,
 				OnEditor: func(e *ui.TextAreaElement) {
@@ -287,8 +287,8 @@ func TestInlinePillMixedRTLEmojiCrossWrapWidthAndIME(t *testing.T) {
 			{ID: "a", Trigger: composer.TriggerMention, Token: "@alpha", Label: "Alpha RTL", RuneStart: alphaStart, RuneEnd: alphaStart + 6},
 			{ID: "b", Trigger: composer.TriggerMention, Token: "@beta", Label: "Beta RTL", RuneStart: betaStart, RuneEnd: betaStart + 5},
 		})
-		tt := newComposerTester(t, 420, 260, false, func() {
-			withReducedMotion(func() {
+		tt := testkit.NewToolbar(t, 420, 260, false, func() {
+			testkit.WithReducedMotion(func() {
 				composer.Composer(&s, composer.Options{MaxLines: 4})
 			})
 		})
@@ -318,8 +318,8 @@ func TestInlinePillMixedRTLEmojiCrossWrapWidthAndIME(t *testing.T) {
 		maxW := float32(680)
 		var lines ui.TextLines
 		rev := ui.NewSignal(0)
-		tt := newComposerTester(t, 720, 300, false, func() {
-			withReducedMotion(func() {
+		tt := testkit.NewToolbar(t, 720, 300, false, func() {
+			testkit.WithReducedMotion(func() {
 				ui.DynamicOn(rev.Get, func(_ int) {
 					composer.Composer(&s, composer.Options{
 						MaxLines: 4,
@@ -383,8 +383,8 @@ func TestInlinePillMixedRTLEmojiCrossWrapWidthAndIME(t *testing.T) {
 		var maxW float32 = 340
 		var lines ui.TextLines
 		rev := ui.NewSignal(0)
-		tt := newComposerTester(t, 400, 260, false, func() {
-			withReducedMotion(func() {
+		tt := testkit.NewToolbar(t, 400, 260, false, func() {
+			testkit.WithReducedMotion(func() {
 				ui.DynamicOn(rev.Get, func(_ int) {
 					composer.Composer(&s, composer.Options{
 						MaxLines: 4,
@@ -452,7 +452,7 @@ func TestInlinePillMixedRTLEmojiCrossWrapWidthAndIME(t *testing.T) {
 			ID: "a", Trigger: composer.TriggerMention, Token: tok, Label: "Alpha Font Ref",
 			RuneStart: 5, RuneEnd: 5 + len(tok),
 		}})
-		tt := newTester(t, func() {
+		tt := testkit.NewDeferred(t, func() {
 			theme.AdoptAppearance(app)
 			composer.Composer(&s, composer.Options{MaxLines: 4})
 		}, 480, 260, testkit.WithReduceMotion(true))
@@ -491,8 +491,8 @@ func TestInlinePillMixedRTLEmojiCrossWrapWidthAndIME(t *testing.T) {
 		s.ReplaceDraftWithReferences(strings.TrimSuffix(strings.Repeat("@x\n", count), "\n"), refs)
 		var lines ui.TextLines
 		var edElem *ui.TextAreaElement
-		tt := newComposerTester(t, 420, 340, false, func() {
-			withReducedMotion(func() {
+		tt := testkit.NewToolbar(t, 420, 340, false, func() {
+			testkit.WithReducedMotion(func() {
 				composer.Composer(&s, composer.Options{
 					MaxLines: 6,
 					OnEditor: func(e *ui.TextAreaElement) {

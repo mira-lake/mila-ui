@@ -23,6 +23,8 @@ import (
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/composer"
+	"github.com/mira-lake/mila-ui/x/goal"
+	"github.com/mira-lake/mila-ui/x/modelpicker"
 )
 
 var composerRecipeNames = map[string]bool{
@@ -245,7 +247,7 @@ func TestComposerChooserFilterInputUsesThemeControlRadius(t *testing.T) {
 			state := composer.NewState()
 
 			var refControlBounds, refLegacyBounds ui.Rect
-			tt := newTester(t, func() {
+			tt := testkit.NewDeferred(t, func() {
 				theme.AdoptAppearance(app)
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(16), s.Justify(s.SpaceBetween)).Children(func() {
 					// Reference swatches rendered on the exact same popover overlay
@@ -306,7 +308,7 @@ func TestComposerChooserFilterInputUsesThemeControlRadius(t *testing.T) {
 			midX := int(inpBounds.X + inpBounds.W/2)
 			topY := -1
 			for y := int(inpBounds.Y); y >= max(0, int(inpBounds.Y)-10); y-- {
-				if composerColorNear(img.RGBAAt(midX, y), wantBorder) {
+				if testkit.ColorNear(img.RGBAAt(midX, y), wantBorder) {
 					topY = y
 					break
 				}
@@ -317,7 +319,7 @@ func TestComposerChooserFilterInputUsesThemeControlRadius(t *testing.T) {
 			midY := int(inpBounds.Y + inpBounds.H/2)
 			rightX := -1
 			for x := int(inpBounds.X + inpBounds.W); x <= min(img.Bounds().Max.X-1, int(inpBounds.X+inpBounds.W)+16); x++ {
-				if composerColorNear(img.RGBAAt(x, midY), wantBorder) {
+				if testkit.ColorNear(img.RGBAAt(x, midY), wantBorder) {
 					rightX = x
 				}
 			}
@@ -429,7 +431,7 @@ func TestComposerAdoptedHighContrastAppearancePropagation(t *testing.T) {
 	t.Run("dock-chip-and-icon-button", func(t *testing.T) {
 		state := composer.NewState()
 		state.AddDraftAttachment(composer.QueuedAttachment{ID: "doc", Kind: "file", Name: "draft.md"})
-		tt := newTester(t, func() {
+		tt := testkit.NewDeferred(t, func() {
 			theme.AdoptAppearance(&hc)
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(hcTok.Surface.Canvas), s.Padding(16), s.Justify(s.End)).Children(func() {
 				composer.Composer(state, composer.Options{})
@@ -483,7 +485,7 @@ func TestComposerAdoptedHighContrastAppearancePropagation(t *testing.T) {
 			files.Close()
 		}()
 		var svc *ui.Context
-		tt := newTester(t, func() {
+		tt := testkit.NewDeferred(t, func() {
 			c := ui.Current()
 			svc = c
 			theme.AdoptAppearance(&hc)
@@ -522,7 +524,7 @@ func TestComposerAdoptedHighContrastAppearancePropagation(t *testing.T) {
 		state.EnqueueBlock("check queue preview", nil, []composer.QueuedAttachment{
 			{ID: "att1", Kind: "file", Name: "spec.md"},
 		})
-		tt := newTester(t, func() {
+		tt := testkit.NewDeferred(t, func() {
 			theme.AdoptAppearance(&hc)
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(hcTok.Surface.Canvas), s.Padding(16), s.Justify(s.End)).Children(func() {
 				composer.Composer(state, composer.Options{
@@ -550,7 +552,7 @@ func TestComposerAdoptedHighContrastAppearancePropagation(t *testing.T) {
 			t.Fatal("missing spec.md attachment pill inside queue hover preview")
 		}
 		edge, found := scanVerticalForBorder(tt.Image(), int(attRect.X+attRect.W/2), int(attRect.Y)-1, int(attRect.Y)-10)
-		if !found || !composerColorNear(edge, hcTok.Border.Subtle) {
+		if !found || !testkit.ColorNear(edge, hcTok.Border.Subtle) {
 			t.Errorf("queue preview attachment pill top border = %v (found=%v), want adopted HC Border.Subtle (%v) rather than base (%v)",
 				edge, found, hcTok.Border.Subtle, baseTok.Border.Subtle)
 		}
@@ -587,17 +589,17 @@ func TestComposerAdoptedHighContrastAppearancePropagation(t *testing.T) {
 			{"group", true},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
-				execState := &composer.ExecutionState{}
-				tt := newTester(t, func() {
+				execState := &modelpicker.State{}
+				tt := testkit.NewDeferred(t, func() {
 					theme.AdoptAppearance(&hc)
-					var renderer composer.ExecutionLevelRenderer
+					var renderer modelpicker.LevelRenderer
 					if tc.group {
-						renderer = composer.ReasoningLevelRenderer()
+						renderer = modelpicker.ReasoningLevelRenderer()
 					}
 					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(hcTok.Surface.Canvas), s.Padding(16)).Children(func() {
-						composer.ExecutionPanel(execState, composer.ExecutionOptions{
+						modelpicker.Panel(execState, modelpicker.Options{
 							RenderLevel: renderer,
-							Models: modelsVal([]composer.ExecutionModel{
+							Models: testkit.Fixed([]modelpicker.Model{
 								{ID: "auto", Label: "Auto Model"},
 							}),
 							ModelID: prop.Str("auto"),
@@ -613,7 +615,7 @@ func TestComposerAdoptedHighContrastAppearancePropagation(t *testing.T) {
 					t.Fatal("missing automatic reasoning fallback label")
 				}
 				edge, found := scanVerticalForBorder(tt.Image(), int(lbl.X+lbl.W/2), int(lbl.Y)-2, int(lbl.Y)-34)
-				if !found || !composerColorNear(edge, hcTok.Border.Subtle) {
+				if !found || !testkit.ColorNear(edge, hcTok.Border.Subtle) {
 					t.Errorf("%s automatic reasoning card top border = %v (found=%v), want adopted HC Border.Subtle (%v) rather than base (%v)",
 						tc.name, edge, found, hcTok.Border.Subtle, baseTok.Border.Subtle)
 				}
@@ -622,13 +624,13 @@ func TestComposerAdoptedHighContrastAppearancePropagation(t *testing.T) {
 	})
 
 	t.Run("goal-metrics", func(t *testing.T) {
-		goalState := composer.GoalState{Open: true}
-		tt := newTester(t, func() {
+		goalState := goal.State{Open: true}
+		tt := testkit.NewDeferred(t, func() {
 			theme.AdoptAppearance(&hc)
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(hcTok.Surface.Canvas), s.Padding(24), s.Justify(s.End)).Children(func() {
 				ui.Row().Style(s.Width(s.Fill), s.Justify(s.End)).Children(func() {
-					composer.GoalPopover(&goalState, composer.GoalOptions{
-						Status:  goalStatusVal(composer.GoalActive),
+					goal.Popover(&goalState, goal.Options{
+						Status:  testkit.Fixed(goal.Active),
 						Title:   prop.Str("HC Metric Check"),
 						Elapsed: prop.Str("4m 18s"),
 					})
@@ -641,7 +643,7 @@ func TestComposerAdoptedHighContrastAppearancePropagation(t *testing.T) {
 
 		lbl, ok := tt.Find("Elapsed")
 		if !ok {
-			t.Fatal("missing Elapsed metric label in open GoalPopover")
+			t.Fatal("missing Elapsed metric label in open goal.Popover")
 		}
 		brightest := maxGrayInRect(tt.Image(), lbl)
 		if brightest < hcTok.Text.Muted.R-8 {
@@ -652,7 +654,7 @@ func TestComposerAdoptedHighContrastAppearancePropagation(t *testing.T) {
 
 	t.Run("armed-escape-hint", func(t *testing.T) {
 		state := composer.NewState()
-		tt := newTester(t, func() {
+		tt := testkit.NewDeferred(t, func() {
 			theme.AdoptAppearance(&hc)
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(hcTok.Surface.Canvas), s.Padding(16), s.Justify(s.End)).Children(func() {
 				composer.Composer(state, composer.Options{

@@ -6,8 +6,8 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	modelselectorexamples "github.com/mira-lake/mila-ui/examples/modelselector"
-	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/modelpicker"
 )
 
 func TestModelSelectorExamplesSmoke(t *testing.T) {
@@ -77,7 +77,7 @@ func TestModelSelectorExamplesSmoke(t *testing.T) {
 
 	t.Run("ModelSelector-03", func(t *testing.T) {
 		effort := ui.NewSignal("high")
-		speed := ui.NewSignal(slider.ReasoningSpeedFast)
+		speed := ui.NewSignal(modelpicker.SpeedFast)
 		changed := ""
 		tt := ui.NewTester(func() {
 			theme.AdoptAppearance(app)

@@ -8,6 +8,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/composer"
 )
@@ -99,7 +100,7 @@ func TestQueueRemovalSettlesInInactiveWindow(t *testing.T) {
 	var state composer.State
 	state.EnqueueBlock("first", nil, nil)
 	builds := 0
-	tt := newComposerTester(t, 760, 480, false, func() {
+	tt := testkit.NewToolbar(t, 760, 480, false, func() {
 		builds++
 		composer.Composer(&state, composer.Options{Orchestration: composer.OrchestrationOptions{Enabled: true}})
 	})
@@ -146,7 +147,7 @@ func TestQueueKeyboardReorderRechecksCheckout(t *testing.T) {
 	a := state.EnqueueBlock("first", nil, nil)
 	state.EnqueueBlock("next", nil, nil)
 	checkout, changes := false, 0
-	tt := newComposerTester(t, 900, 480, false, func() {
+	tt := testkit.NewToolbar(t, 900, 480, false, func() {
 		composer.Composer(&state, composer.Options{
 			Orchestration: composer.OrchestrationOptions{Enabled: true, OnChange: func() { changes++ }},
 		})
@@ -203,8 +204,8 @@ func TestQueueDragFeedbackClearsOnRetirement(t *testing.T) {
 			state.EnqueueBarrier("/compact")
 			changes := 0
 			readOnly := ui.NewSignal(false)
-			tt := newComposerTester(t, 900, 480, false, func() {
-				withReducedMotion(func() {
+			tt := testkit.NewToolbar(t, 900, 480, false, func() {
+				testkit.WithReducedMotion(func() {
 					composer.Composer(&state, composer.Options{
 						ReadOnly:      readOnly.Get,
 						Orchestration: composer.OrchestrationOptions{Enabled: true, OnChange: func() { changes++ }},
@@ -228,7 +229,7 @@ func TestQueueDragFeedbackClearsOnRetirement(t *testing.T) {
 					img := tt.Image()
 					ink := theme.Resolve(theme.AppearanceLight, false).Action.InlineText
 					for x := int(b.X + b.W); x <= int(b.X+b.W)+3; x++ {
-						if composerColorNear(img.RGBAAt(x, int(y)), ink) {
+						if testkit.ColorNear(img.RGBAAt(x, int(y)), ink) {
 							return true
 						}
 					}
@@ -277,9 +278,9 @@ func TestQueueDragCanceledBySiblingPointerPress(t *testing.T) {
 			first := state.EnqueueBlock("first", nil, nil)
 			state.EnqueueBlock("second", nil, nil)
 			changes := 0
-			tt := newComposerTester(t, 900, 460, false, func() {
+			tt := testkit.NewToolbar(t, 900, 460, false, func() {
 				ui.ButtonBase().Label("Sibling").Style(s.Width(60), s.Height(30)).OnPointer(func(ui.PointerEvent) {})
-				withReducedMotion(func() {
+				testkit.WithReducedMotion(func() {
 					composer.Composer(&state, composer.Options{Orchestration: composer.OrchestrationOptions{Enabled: true, OnChange: func() { changes++ }}})
 				})
 			})

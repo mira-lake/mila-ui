@@ -65,7 +65,7 @@ func setupAttachments(t *testing.T, width, height int, configure func(*attachmen
 	if configure != nil {
 		configure(f)
 	}
-	tt := newTester(t, func() {
+	tt := testkit.NewDeferred(t, func() {
 		c := ui.Current()
 		f.svc = c
 		rev := ui.NewSignal(0)

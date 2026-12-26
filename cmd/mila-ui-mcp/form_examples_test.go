@@ -22,6 +22,8 @@ func TestFormExamplesComeFromGalleryDetails(t *testing.T) {
 		{"Drawer-01", "Drawer-01", "ui/surface", "surface.DrawerRight", "surface.DrawerLeft"},
 		{"Drawer-02", "Drawer-02", "ui/surface", "surface.DrawerLeft", "surface.DrawerRight"},
 		{"DateRangePicker-02", "DateRangePicker-02", "ui/calendar", "calendar.DateRangePreset", "calendar.DatePicker("},
+		{"ModelSelector-01", "ModelSelector-01", "x/modelpicker", "modelpicker.Picker(", ""},
+		{"ModelSelector-02", "ModelSelector-02", "x/modelpicker", "modelpicker.BasicSlider(", ""},
 		{"Composer-08", "Composer-08", "x/composer", "composer.Composer(", ""},
 		{"CodeBlock-11", "CodeBlock-11", "ui/codeblock", "[3]codeblock.State", ""},
 		{"ProjectNavigation-01", "ProjectNavigation-01", "x/sidebar", "sidebar.Sidebar(", ""},

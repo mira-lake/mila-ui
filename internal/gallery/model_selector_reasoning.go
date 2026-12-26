@@ -12,9 +12,8 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
-	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"github.com/mira-lake/mila-ui/x/composer"
+	"github.com/mira-lake/mila-ui/x/modelpicker"
 )
 
 // ---------------------------------------------------------------------------
@@ -44,16 +43,16 @@ func (d *basicReasoningBarDemo) seed() {
 	d.WidthKey = ui.NewSignal("regular")
 }
 
-func basicReasoningLevels(preset string) []slider.ReasoningLevel {
+func basicReasoningLevels(preset string) []modelpicker.Level {
 	switch preset {
 	case "std3":
-		return []slider.ReasoningLevel{
+		return []modelpicker.Level{
 			{ID: "low", Label: "Low", ShortLabel: "low"},
 			{ID: "medium", Label: "Medium", ShortLabel: "med"},
 			{ID: "high", Label: "High", ShortLabel: "high"},
 		}
 	case "long":
-		return []slider.ReasoningLevel{
+		return []modelpicker.Level{
 			{ID: "minimal", Label: "Minimal"},
 			{ID: "balanced", Label: "Balanced"},
 			{ID: "deep", Label: "Deep Thinking"},
@@ -61,7 +60,7 @@ func basicReasoningLevels(preset string) []slider.ReasoningLevel {
 			{ID: "max", Label: "Maximum Budget"},
 		}
 	case "dense7":
-		return []slider.ReasoningLevel{
+		return []modelpicker.Level{
 			{ID: "off", Label: "Off", ShortLabel: "off"},
 			{ID: "minimal", Label: "Minimal", ShortLabel: "min"},
 			{ID: "low", Label: "Low", ShortLabel: "low"},
@@ -71,7 +70,7 @@ func basicReasoningLevels(preset string) []slider.ReasoningLevel {
 			{ID: "max", Label: "Max", ShortLabel: "max"},
 		}
 	default:
-		return []slider.ReasoningLevel{
+		return []modelpicker.Level{
 			{ID: "low", Label: "Low", ShortLabel: "low"},
 			{ID: "medium", Label: "Medium", ShortLabel: "med"},
 			{ID: "high", Label: "High", ShortLabel: "high"},
@@ -80,8 +79,8 @@ func basicReasoningLevels(preset string) []slider.ReasoningLevel {
 	}
 }
 
-func memoReasoningLevels(fn func() []slider.ReasoningLevel) func() []slider.ReasoningLevel {
-	var cur []slider.ReasoningLevel
+func memoReasoningLevels(fn func() []modelpicker.Level) func() []modelpicker.Level {
+	var cur []modelpicker.Level
 	var has bool
 	ver := memoVersion(func() bool {
 		next := fn()
@@ -91,15 +90,15 @@ func memoReasoningLevels(fn func() []slider.ReasoningLevel) func() []slider.Reas
 		}
 		return false
 	})
-	return func() []slider.ReasoningLevel { ver.Get(); return cur }
+	return func() []modelpicker.Level { ver.Get(); return cur }
 }
 
-func reasoningSelection(levels func() []slider.ReasoningLevel, effort *ui.Signal[string], last bool) func() slider.ReasoningLevel {
-	var cur slider.ReasoningLevel
+func reasoningSelection(levels func() []modelpicker.Level, effort *ui.Signal[string], last bool) func() modelpicker.Level {
+	var cur modelpicker.Level
 	var has bool
 	ver := memoVersion(func() bool {
 		options, id := levels(), effort.Get()
-		var next slider.ReasoningLevel
+		var next modelpicker.Level
 		found := false
 		for _, level := range options {
 			if level.ID == id {
@@ -120,12 +119,12 @@ func reasoningSelection(levels func() []slider.ReasoningLevel, effort *ui.Signal
 		}
 		return false
 	})
-	active := func() slider.ReasoningLevel { ver.Get(); return cur }
+	active := func() modelpicker.Level { ver.Get(); return cur }
 	readers.WatchString(func() string { return active().ID }, func(id, _ string) { effort.Set(id) })
 	return active
 }
 
-func reasoningLevelsEqual(a, b []slider.ReasoningLevel) bool {
+func reasoningLevelsEqual(a, b []modelpicker.Level) bool {
 	if len(a) != len(b) {
 		return false
 	}
@@ -141,7 +140,7 @@ func renderBasicReasoningBar(d *basicReasoningBarDemo, compactPreview bool) {
 	c := ui.Current()
 	locale := c.Locale()
 	d.seed()
-	levels := memoReasoningLevels(func() []slider.ReasoningLevel { return basicReasoningLevels(d.PresetKey.Get()) })
+	levels := memoReasoningLevels(func() []modelpicker.Level { return basicReasoningLevels(d.PresetKey.Get()) })
 	active := reasoningSelection(levels, d.Effort, false)
 	activeLabel := func() string {
 		lvl := active()
@@ -169,7 +168,7 @@ func renderBasicReasoningBar(d *basicReasoningBarDemo, compactPreview bool) {
 			})
 
 			galleryWithReduced(d.ReduceMotion.Get, func() {
-				slider.BasicReasoningSlider(d.Effort, levels, slider.BasicReasoningSliderOptions{
+				modelpicker.BasicSlider(d.Effort, levels, modelpicker.BasicSliderOptions{
 					Label: prop.Str(modelSelectorCopy(locale, "BasicTitle")),
 				}).Key("preview-basic-slider")
 			})
@@ -215,7 +214,7 @@ func renderBasicReasoningBar(d *basicReasoningBarDemo, compactPreview bool) {
 					Style(style.FontSize(12), style.FontWeight(500), paintutil.MutedText(theme.TokensOf()), style.SingleLine(true))
 
 				galleryWithReduced(d.ReduceMotion.Get, func() {
-					slider.BasicReasoningSlider(d.Effort, levels, slider.BasicReasoningSliderOptions{
+					modelpicker.BasicSlider(d.Effort, levels, modelpicker.BasicSliderOptions{
 						Label: prop.Str(modelSelectorCopy(locale, "BasicTitle")),
 						OnChange: func(id string) {
 							d.LastAction = id
@@ -273,7 +272,7 @@ func renderBasicReasoningMatrixWithEfforts(locale string, reduceMotion func() bo
 						}
 						slot.Children(func() {
 							galleryWithReduced(reduceMotion, func() {
-								slider.BasicReasoningSlider(effort, levels, slider.BasicReasoningSliderOptions{
+								modelpicker.BasicSlider(effort, levels, modelpicker.BasicSliderOptions{
 									Label: prop.Str(card.title),
 								}).Key("slider")
 							})
@@ -414,17 +413,17 @@ func (d *codexUltraBarDemo) seed() {
 	d.PresetKey = ui.NewSignal("codex6")
 }
 
-func codexReasoningLevels(preset string) []slider.ReasoningLevel {
+func codexReasoningLevels(preset string) []modelpicker.Level {
 	switch preset {
 	case "compact4":
-		return []slider.ReasoningLevel{
+		return []modelpicker.Level{
 			{ID: "low", Label: "low", ShortLabel: "low"},
 			{ID: "medium", Label: "medium", ShortLabel: "med"},
 			{ID: "high", Label: "high", ShortLabel: "high"},
 			{ID: "xhigh", Label: "xhigh", ShortLabel: "xhigh", Ultra: true},
 		}
 	case "flex6":
-		return []slider.ReasoningLevel{
+		return []modelpicker.Level{
 			{ID: "none", Label: "none", ShortLabel: "none"},
 			{ID: "low", Label: "low", ShortLabel: "low"},
 			{ID: "medium", Label: "medium", ShortLabel: "med"},
@@ -433,7 +432,7 @@ func codexReasoningLevels(preset string) []slider.ReasoningLevel {
 			{ID: "max", Label: "max", ShortLabel: "max"},
 		}
 	default:
-		return []slider.ReasoningLevel{
+		return []modelpicker.Level{
 			{ID: "low", Label: "low", ShortLabel: "low"},
 			{ID: "medium", Label: "medium", ShortLabel: "med"},
 			{ID: "high", Label: "high", ShortLabel: "high"},
@@ -444,14 +443,14 @@ func codexReasoningLevels(preset string) []slider.ReasoningLevel {
 	}
 }
 
-func speedStringToReasoningSpeed(id string) slider.ReasoningSpeed {
+func speedStringToReasoningSpeed(id string) modelpicker.Speed {
 	switch id {
 	case "ultrafast":
-		return slider.ReasoningSpeedUltrafast
+		return modelpicker.SpeedUltrafast
 	case "fast":
-		return slider.ReasoningSpeedFast
+		return modelpicker.SpeedFast
 	default:
-		return slider.ReasoningSpeedStandard
+		return modelpicker.SpeedStandard
 	}
 }
 
@@ -460,9 +459,9 @@ func renderCodexSpeedToggles(speedID func() string, isUltra, disabled func() boo
 	modes := gptExecutionSpeedModes()
 
 	standardID := "standard"
-	boosters := make([]composer.ExecutionSpeedMode, 0, len(modes))
+	boosters := make([]modelpicker.SpeedMode, 0, len(modes))
 	for _, m := range modes {
-		if m.Speed == slider.ReasoningSpeedStandard {
+		if m.Speed == modelpicker.SpeedStandard {
 			standardID = m.ID
 			continue
 		}
@@ -486,7 +485,7 @@ func renderCodexSpeedToggles(speedID func() string, isUltra, disabled func() boo
 
 				if active() && !disabled() {
 					switch mode.Speed {
-					case slider.ReasoningSpeedUltrafast:
+					case modelpicker.SpeedUltrafast:
 						if isUltra {
 							bg = style.RGB(152, 89, 239).Alpha(0.18)
 							border = style.RGB(0, 194, 255).Alpha(0.55)
@@ -553,7 +552,7 @@ func renderCodexSpeedToggles(speedID func() string, isUltra, disabled func() boo
 			btn.Children(func() {
 				if mode.Icon != nil {
 					icSize := float32(12)
-					if mode.Speed == slider.ReasoningSpeedUltrafast {
+					if mode.Speed == modelpicker.SpeedUltrafast {
 						icSize = 13.5
 					}
 					ui.Icon(mode.Icon).Style(style.Width(icSize), style.Height(icSize), style.TextColor(fg), style.NoShrink(true)).AccessHidden(true)
@@ -574,10 +573,10 @@ func renderCodexUltraBar(d *codexUltraBarDemo, compactPreview bool) {
 	c := ui.Current()
 	locale := c.Locale()
 	d.seed()
-	levels := memoReasoningLevels(func() []slider.ReasoningLevel { return codexReasoningLevels(d.PresetKey.Get()) })
+	levels := memoReasoningLevels(func() []modelpicker.Level { return codexReasoningLevels(d.PresetKey.Get()) })
 	active := reasoningSelection(levels, d.Effort, true)
 	isUltra := func() bool { return active().Ultra }
-	speed := func() slider.ReasoningSpeed { return speedStringToReasoningSpeed(d.Speed.Get()) }
+	speed := func() modelpicker.Speed { return speedStringToReasoningSpeed(d.Speed.Get()) }
 	if compactPreview {
 		ui.Column().Key("codex-ultra-preview").Style(style.Width(style.Fill), style.MaxWidth(340), style.Gap(8)).Children(func() {
 			ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(8)).Children(func() {
@@ -586,7 +585,7 @@ func renderCodexUltraBar(d *codexUltraBarDemo, compactPreview bool) {
 			})
 
 			galleryWithReduced(d.ReduceMotion.Get, func() {
-				slider.ReasoningSlider(d.Effort, levels, slider.ReasoningSliderOptions{
+				modelpicker.ReasoningSlider(d.Effort, levels, modelpicker.ReasoningSliderOptions{
 					Label:     prop.Str(modelSelectorCopy(locale, "CodexTitle")),
 					DefaultID: prop.Str("xhigh"),
 					Speed:     speed,
@@ -619,7 +618,7 @@ func renderCodexUltraBar(d *codexUltraBarDemo, compactPreview bool) {
 							if dark {
 								badgeFg = style.RGB(189, 164, 255)
 							}
-						} else if speed() == slider.ReasoningSpeedUltrafast {
+						} else if speed() == modelpicker.SpeedUltrafast {
 							badgeBg = style.RGB(0, 194, 255).Alpha(0.16)
 							badgeFg = style.RGB(0, 132, 199)
 							if dark {
@@ -651,7 +650,7 @@ func renderCodexUltraBar(d *codexUltraBarDemo, compactPreview bool) {
 				})
 
 				galleryWithReduced(d.ReduceMotion.Get, func() {
-					slider.ReasoningSlider(d.Effort, levels, slider.ReasoningSliderOptions{
+					modelpicker.ReasoningSlider(d.Effort, levels, modelpicker.ReasoningSliderOptions{
 						Label:     prop.Str(modelSelectorCopy(locale, "CodexTitle")),
 						DefaultID: prop.Str("xhigh"),
 						Speed:     speed,
@@ -674,13 +673,13 @@ func renderCodexStateMatrixWithEfforts(locale string, reduceMotion func() bool, 
 		key    string
 		title  string
 		effort string
-		speed  slider.ReasoningSpeed
+		speed  modelpicker.Speed
 	}
 	cards := []presetCard{
-		{key: "std", title: "Standard · high", effort: "high", speed: slider.ReasoningSpeedStandard},
-		{key: "fast", title: "Fast · high", effort: "high", speed: slider.ReasoningSpeedFast},
-		{key: "ultrafast", title: "Ultrafast · high", effort: "high", speed: slider.ReasoningSpeedUltrafast},
-		{key: "ultra-warp", title: "Ultra + Ultrafast", effort: "ultra", speed: slider.ReasoningSpeedUltrafast},
+		{key: "std", title: "Standard · high", effort: "high", speed: modelpicker.SpeedStandard},
+		{key: "fast", title: "Fast · high", effort: "high", speed: modelpicker.SpeedFast},
+		{key: "ultrafast", title: "Ultrafast · high", effort: "high", speed: modelpicker.SpeedUltrafast},
+		{key: "ultra-warp", title: "Ultra + Ultrafast", effort: "ultra", speed: modelpicker.SpeedUltrafast},
 	}
 
 	ui.Column().Style(style.Width(style.Fill), style.Gap(10)).Children(func() {
@@ -713,9 +712,9 @@ func renderCodexStateMatrixWithEfforts(locale string, reduceMotion func() bool, 
 						}).Style(style.FontSize(12), style.FontWeight(600), style.TextColor(style.Palette.Text), style.SingleLine(true))
 
 						galleryWithReduced(reduceMotion, func() {
-							slider.ReasoningSlider(effort, levels, slider.ReasoningSliderOptions{
+							modelpicker.ReasoningSlider(effort, levels, modelpicker.ReasoningSliderOptions{
 								Label: prop.Str(card.title),
-								Speed: func() slider.ReasoningSpeed { return card.speed },
+								Speed: func() modelpicker.Speed { return card.speed },
 							}).Key("slider")
 						})
 					})

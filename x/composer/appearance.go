@@ -1,26 +1,13 @@
 package composer
 
 import (
-	"math"
-
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceface"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
-
-func normFloat32(v float32) uint32 {
-	if math.IsNaN(float64(v)) {
-		return math.Float32bits(float32(math.NaN()))
-	}
-	if v == 0 {
-		return 0
-	}
-	return math.Float32bits(v)
-}
 
 const (
 	composerCardGap                float32 = 8
@@ -195,36 +182,8 @@ func renderComposerScopeCheckBox(owner ui.Element, tok theme.Tokens, checked, di
 	})
 }
 
-func tagMark(tok *theme.Tokens, tone theme.Tone) s.Color {
-	if tone == tok.Status.Neutral || tone.Mark.A == 0 {
-		return s.Color{}
-	}
-	return tone.Mark
-}
-
-func modelLabelStyle(tokens ui.Reader[*theme.Tokens], disabled bool) s.Attr {
-	if disabled {
-		return s.Of(paintutil.LabelSize(tokens), paintutil.MutedText(tokens))
-	}
-	return paintutil.PrimaryLabel(tokens)
-}
-
-func microStyle(tokens ui.Reader[*theme.Tokens]) s.Attr {
-	return s.Of(paintutil.MicroSize(tokens), paintutil.MutedText(tokens))
-}
-
 func captionStyle(tokens ui.Reader[*theme.Tokens]) s.Attr {
 	return paintutil.MutedCaption(tokens)
-}
-
-func tokensStyle(tokens ui.Reader[*theme.Tokens], fn func(*theme.Tokens) s.Attr) s.Attr {
-	return s.Dynamic(func() s.Attr {
-		return fn(tokens.Get())
-	})
-}
-
-func captionMuted(tok *theme.Tokens) s.Attr {
-	return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
 }
 
 func neutralFace(tok theme.Tokens, color s.Color) s.Color {
@@ -245,12 +204,6 @@ func oledControl(tok theme.Tokens, e ui.Element, framed, active bool) {
 	if tok.Traits.StrokeElevation {
 		e.FocusRing(false)
 	}
-}
-
-func bindOLEDFocus(tokens ui.Reader[*theme.Tokens], e ui.Element) {
-	readers.WatchSnapshot(tokens.Get, func(tok, _ *theme.Tokens) {
-		e.FocusRing(!tok.Traits.StrokeElevation)
-	})
 }
 
 func oledToneControl(tok theme.Tokens, e ui.Element, tone theme.Tone) {

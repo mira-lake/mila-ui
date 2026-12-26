@@ -19,6 +19,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/composer"
+	"github.com/mira-lake/mila-ui/x/goal"
 	"github.com/mira-lake/mila-ui/x/taskmonitor"
 	"github.com/mira-lake/mila-ui/x/todo"
 	"github.com/mira-lake/mila-ui/x/working"
@@ -30,7 +31,7 @@ type composerTopTray struct {
 	closed        bool
 
 	Todo            todo.State
-	Goal            composer.GoalState
+	Goal            goal.State
 	TasksPopover    taskmonitor.State
 	TasksSidebar    taskmonitor.State
 	Reorder         reorderlist.State
@@ -170,16 +171,16 @@ func (d *composerTopTray) reset(locale string) {
 	d.LastDetail = ""
 }
 
-func (d *composerTopTray) goalStatus() composer.GoalStatus {
+func (d *composerTopTray) goalStatus() goal.Status {
 	switch d.GoalStatusKey {
 	case "active":
-		return composer.GoalActive
+		return goal.Active
 	case "paused":
-		return composer.GoalPaused
+		return goal.Paused
 	case "completed":
-		return composer.GoalCompleted
+		return goal.Completed
 	default:
-		return composer.GoalInactive
+		return goal.Inactive
 	}
 }
 
@@ -340,7 +341,7 @@ func (d *composerTopTray) hasVisibleUtility() bool {
 				return true
 			}
 		case "goal":
-			if item.Mode == "always" || d.goalStatus() != composer.GoalInactive {
+			if item.Mode == "always" || d.goalStatus() != goal.Inactive {
 				return true
 			}
 		case "tasks":
@@ -537,7 +538,7 @@ func (d *composerTopTray) renderTopTray(locale, session string, compactPreview b
 			d.changed.Get()
 			var ids strings.Builder
 			for _, item := range d.RailItems {
-				if item.Mode == "off" || item.Mode == "auto" && (item.ID == "todo" && len(d.Todos) == 0 || item.ID == "goal" && d.goalStatus() == composer.GoalInactive) {
+				if item.Mode == "off" || item.Mode == "auto" && (item.ID == "todo" && len(d.Todos) == 0 || item.ID == "goal" && d.goalStatus() == goal.Inactive) {
 					continue
 				}
 				ids.WriteString(item.ID + ":" + item.Mode + ",")
@@ -565,7 +566,7 @@ func (d *composerTopTray) renderTopTray(locale, session string, compactPreview b
 					})
 				case "goal":
 					galleryWithReduced(reduced, func() {
-						composer.GoalPopover(&d.Goal, composer.GoalOptions{
+						goal.Popover(&d.Goal, goal.Options{
 							Status:           d.goalStatus,
 							ShowWhenInactive: item.Mode == "always",
 							Title:            func() string { d.changed.Get(); return d.GoalTitle },

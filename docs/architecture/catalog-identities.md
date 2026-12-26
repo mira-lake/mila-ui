@@ -471,8 +471,8 @@ All 556 active component forms use named families.
 | `Composer-02` | Completion and Mentions | `composer-completion` | 744 | [Usage](../components/composer.md) |
 | `Composer-03` | Attachments and Pasted Cards | `composer-attachments` | 745 | [Usage](../components/composer.md) |
 | `Composer-04` | Toolbar & Model Selector | `composer-toolbar` | 746 | [Usage](../components/composer.md) |
-| `ModelSelector-01` | Session Model Selector | `model-selector-session` | 747 | [Usage](../components/composer.md) |
-| `ModelSelector-03` | Codex Ultra Reasoning Bar | `model-selector-codex-ultra` | 748 | [Usage](../components/slider.md) |
+| `ModelSelector-01` | Session Model Selector | `model-selector-session` | 747 | [Usage](../components/model-selector.md) |
+| `ModelSelector-03` | Codex Ultra Reasoning Bar | `model-selector-codex-ultra` | 748 | [Usage](../components/model-selector.md) |
 | `Composer-08` | AI Composer Settings | `composer-settings` | 749 | [Usage](../components/composer.md) |
 | `ToolCall-02` | Tool Card Overview | `tool-call` | 750 | [Usage](../components/tool-call.md) |
 | `ToolCall-01` | Tool Card States | `tool-call-states` | 751 | [Usage](../components/tool-call.md) |
@@ -504,7 +504,7 @@ All 556 active component forms use named families.
 | `QuotaPool-03` | Quota Pool Rail & Popover | `quota-pool-rail` | 780 | [Usage](../components/quota-pool.md) |
 | `QuotaPool-04` | Workbench Quota Settings | `quota-pool-workbench` | 781 | [Usage](../components/quota-pool.md) |
 | `Recorder-03` | In-Place Voice Recorder | `recorder-inplace` | 782 | [Usage](../components/recorder.md) |
-| `ModelSelector-02` | Basic Reasoning Bar | `model-selector-basic-reasoning` | 783 | [Usage](../components/slider.md) |
+| `ModelSelector-02` | Basic Reasoning Bar | `model-selector-basic-reasoning` | 783 | [Usage](../components/model-selector.md) |
 | `Table-03` | Value Bar Ranking Table | `table-value-bars` | 784 | [Usage](../components/table.md#value-bar-ranking) |
 | `TextMotion-01` | Text Motion | `text-motion` | 785 | [Usage](../components/text-motion.md) |
 | `PathPicker-01` | Path Browser and Dialog | `path-picker-dialog` | 786 | [Usage](../components/path-picker.md) |

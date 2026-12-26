@@ -298,7 +298,7 @@ func TestQueuePresentationEndsWhenRailBecomesUnavailable(t *testing.T) {
 			state := composer.NewState()
 			state.EnqueueBlock("alpha", nil, []composer.QueuedAttachment{{ID: "a", Kind: "file", Name: "alpha.pdf"}})
 			unavailable := ui.NewSignal(false)
-			tt := newTester(t, func() {
+			tt := testkit.NewDeferred(t, func() {
 				ui.Column().Hidden(func() bool { return unavailable.Get() && mode == "hidden route" }).
 					Disabled(func() bool { return unavailable.Get() && mode == "disabled ancestor" }).Children(func() {
 					ui.DynamicOn(func() bool {
@@ -373,7 +373,7 @@ func TestQueueOverviewClosesWhenMutationBecomesUnavailable(t *testing.T) {
 			state.EnqueueBlock("beta", nil, nil)
 			unavailable := ui.NewSignal(false)
 			changes, rejects := 0, 0
-			tt := newComposerTester(t, 760, 480, false, func() {
+			tt := testkit.NewToolbar(t, 760, 480, false, func() {
 				parent := ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Justify(s.End)).
 					Disabled(func() bool { return unavailable.Get() && mode == "disabled ancestor" })
 				parent.Children(func() {
@@ -462,9 +462,9 @@ func TestQueueReorderRTL(t *testing.T) {
 				state.EnqueueBlock(name, nil, nil)
 			}
 			changes := 0
-			tt := newComposerTester(t, 850, 480, false, func() {
+			tt := testkit.NewToolbar(t, 850, 480, false, func() {
 				ui.Column().Style(s.Width(s.Fill)).Style(s.Pose(s.Transform{ScaleX: .9, ScaleY: .9})).Children(func() {
-					withReducedMotion(func() {
+					testkit.WithReducedMotion(func() {
 						composer.Composer(&state, composer.Options{
 							Orchestration: composer.OrchestrationOptions{
 								Enabled: true, OnChange: func() { changes++ },
@@ -533,10 +533,10 @@ func TestQueueDragRetiresWhenComposerBecomesUnavailable(t *testing.T) {
 			beta := state.EnqueueBlock("beta", nil, nil)
 			unavailable := ui.NewSignal(false)
 			changes, rejects := 0, 0
-			tt := newComposerTester(t, 760, 480, false, func() {
+			tt := testkit.NewToolbar(t, 760, 480, false, func() {
 				ui.Column().Style(s.Width(s.Fill)).Disabled(func() bool { return unavailable.Get() && mode == "disabled ancestor" }).
 					Hidden(func() bool { return unavailable.Get() && mode == "hidden route" }).Children(func() {
-					withReducedMotion(func() {
+					testkit.WithReducedMotion(func() {
 						ui.DynamicOn(func() bool {
 							return !(unavailable.Get() && mode == "rail disabled")
 						}, func(en bool) {
@@ -602,7 +602,7 @@ func TestInstanceReducedQueueTracksPointer(t *testing.T) {
 	var state composer.State
 	state.EnqueueBlock("alpha", nil, nil)
 	state.EnqueueBlock("beta", nil, nil)
-	tt := newComposerTester(t, 760, 480, false, func() {
+	tt := testkit.NewToolbar(t, 760, 480, false, func() {
 		theme.WithReducedMotion(reduced, func() {
 			composer.Composer(&state, composer.Options{Orchestration: composer.OrchestrationOptions{Enabled: true}})
 		})
@@ -658,7 +658,7 @@ func TestOrchestrationSummaryThreeDigitFitsWithoutEllipsis(t *testing.T) {
 			state := composer.NewState()
 			b1 := state.EnqueueBlock("first turn", nil, nil)
 			var measured float32
-			tt := newTester(t, func() {
+			tt := testkit.NewDeferred(t, func() {
 				c := ui.Current()
 				c.SetTheme(theme.Theme(false))
 				measured = ui.ShapeRichText([]ui.Span{{Text: tc.want}}, s.Of(s.FontSize(theme.TokensOf().Peek().Typography.Micro),

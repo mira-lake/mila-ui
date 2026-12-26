@@ -6,6 +6,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/composer"
@@ -181,7 +182,7 @@ func TestPopoverActionsCheckComposerOnRelease(t *testing.T) {
 			state.AddDraftAttachment(composer.QueuedAttachment{ID: "file", Kind: "file", Name: "notes.txt"})
 			state.AddPastedSnippet("first line\nsecond line")
 			disabled, calls := ui.NewSignal(false), 0
-			tt := newComposerTester(t, 760, 620, false, func() {
+			tt := testkit.NewToolbar(t, 760, 620, false, func() {
 				parent := ui.Column().Style(s.Width(s.Fill))
 				parent.Children(func() {
 					composer.Composer(state, composer.Options{
@@ -280,7 +281,7 @@ func TestAtomicReferenceTwoStepDeletion(t *testing.T) {
 	items := defaultCompletionItems()
 	var native *ui.TextAreaElement
 
-	tt := newTester(t, func() {
+	tt := testkit.NewDeferred(t, func() {
 		c := ui.Current()
 		c.SetTheme(theme.Theme(true))
 		ui.Column().Style(s.Width(s.Fill), s.Padding(16)).Children(func() {
@@ -416,7 +417,7 @@ func TestCompletionChooserLiveFilterAndCtrlTabCategorySwitch(t *testing.T) {
 		{ID: "session", Label: "Sessions", Trigger: composer.TriggerEntity},
 	}
 
-	tt := newTester(t, func() {
+	tt := testkit.NewDeferred(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Justify(s.End)).Children(func() {
 
 			composer.Composer(state, composer.Options{
@@ -486,7 +487,7 @@ func TestCompletionChooserLiveFilterAndCtrlTabCategorySwitch(t *testing.T) {
 func TestExplicitFolderDrillKeepsTypingInFilter(t *testing.T) {
 	state := composer.NewState()
 	state.ReplaceDraft("draft")
-	tt := newTester(t, func() {
+	tt := testkit.NewDeferred(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Justify(s.End)).Children(func() {
 			composer.Composer(state, composer.Options{
 				Completion: composer.CompletionOptions{Items: itemsVal(folderCompletionItems())},
@@ -534,7 +535,7 @@ func TestCompletionVariantStackingUsesMeasuredWidth(t *testing.T) {
 		},
 	}
 
-	tt := newTester(t, func() {
+	tt := testkit.NewDeferred(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Justify(s.End)).Children(func() {
 			composer.Composer(state, composer.Options{
 				Completion: composer.CompletionOptions{Items: itemsVal(items)},
@@ -613,7 +614,7 @@ func TestCompletionArgHintDoesNotOverlapVariants(t *testing.T) {
 				},
 			}
 
-			tt := newTester(t, func() {
+			tt := testkit.NewDeferred(t, func() {
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Justify(s.End)).Children(func() {
 					composer.Composer(state, composer.Options{
 						Completion: composer.CompletionOptions{Items: itemsVal(items)},

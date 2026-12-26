@@ -69,7 +69,7 @@ func TestUsageBorderMonochromeGapHoverAndFocusAcrossAppearances(t *testing.T) {
 			const pad = 16
 			const winW, winH = 640, 220
 
-			tt := newTester(t, func() {
+			tt := testkit.NewDeferred(t, func() {
 				theme.AdoptAppearance(appearance)
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(pad)).Children(func() {
 					el := composer.Composer(state, composer.Options{
@@ -176,7 +176,7 @@ func TestUsageBorderSemanticThresholdsAndNoZeroRedFlash(t *testing.T) {
 	const pad = 16
 	const winW, winH = 640, 220
 
-	tt := newTester(t, func() {
+	tt := testkit.NewDeferred(t, func() {
 		theme.AdoptAppearance(appearance)
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(pad)).Children(func() {
 			ui.DynamicOn(thresholds.Get, func(th [2]float64) {
@@ -271,17 +271,17 @@ func TestUsageBorderUnknownAndNonFiniteStayNeutralEvenInPlanMode(t *testing.T) {
 		planMode bool
 		opts     composer.UsageBorderOptions
 	}{
-		{"Unknown", false, composer.UsageBorderOptions{Enabled: true, Unknown: prop.True, Remaining: floatVal(10)}},
-		{"UnknownPlanMode", true, composer.UsageBorderOptions{Enabled: true, Unknown: prop.True, Remaining: floatVal(10), Style: composer.UsageBorderSemantic}},
-		{"NaNPlanMode", true, composer.UsageBorderOptions{Enabled: true, Remaining: floatVal(math.NaN())}},
-		{"PosInf", false, composer.UsageBorderOptions{Enabled: true, Remaining: floatVal(math.Inf(1))}},
-		{"NegInf", false, composer.UsageBorderOptions{Enabled: true, Remaining: floatVal(math.Inf(-1))}},
+		{"Unknown", false, composer.UsageBorderOptions{Enabled: true, Unknown: prop.True, Remaining: testkit.Fixed(10.0)}},
+		{"UnknownPlanMode", true, composer.UsageBorderOptions{Enabled: true, Unknown: prop.True, Remaining: testkit.Fixed(10.0), Style: composer.UsageBorderSemantic}},
+		{"NaNPlanMode", true, composer.UsageBorderOptions{Enabled: true, Remaining: testkit.Fixed(math.NaN())}},
+		{"PosInf", false, composer.UsageBorderOptions{Enabled: true, Remaining: testkit.Fixed(math.Inf(1))}},
+		{"NegInf", false, composer.UsageBorderOptions{Enabled: true, Remaining: testkit.Fixed(math.Inf(-1))}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			state := composer.NewState()
 			state.PlanMode = tc.planMode
 			var card ui.Rect
-			tt := newTester(t, func() {
+			tt := testkit.NewDeferred(t, func() {
 				theme.AdoptAppearance(appearance)
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(pad)).Children(func() {
 					el := composer.Composer(state, composer.Options{
@@ -339,7 +339,7 @@ func TestUsageBorderCornerContinuity99vs100AndSharpRadius(t *testing.T) {
 			const pad = 16
 			const winW, winH = 640, 220
 
-			tt := newTester(t, func() {
+			tt := testkit.NewDeferred(t, func() {
 				theme.AdoptAppearance(appearance)
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(pad)).Children(func() {
 					el := composer.Composer(state, composer.Options{
@@ -382,13 +382,13 @@ func TestUsageBorderWithOrchestrationInsideCardTop(t *testing.T) {
 	const pad = 16
 	const winW, winH = 640, 260
 
-	tt := newTester(t, func() {
+	tt := testkit.NewDeferred(t, func() {
 		theme.AdoptAppearance(appearance)
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(pad)).Children(func() {
 			el := composer.Composer(state, composer.Options{
 				UsageBorder: composer.UsageBorderOptions{
 					Enabled:   true,
-					Remaining: floatVal(70),
+					Remaining: testkit.Fixed(70.0),
 					Style:     composer.UsageBorderMonochrome,
 				},
 				Orchestration: composer.OrchestrationOptions{
@@ -431,14 +431,14 @@ func TestPlanTintZeroKeepsPillWithoutCardGreenWash(t *testing.T) {
 			const pad = 16
 			const winW, winH = 640, 220
 
-			tt := newTester(t, func() {
+			tt := testkit.NewDeferred(t, func() {
 				theme.AdoptAppearance(appearance)
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(pad)).Children(func() {
 					el := composer.Composer(state, composer.Options{
 						PlanTint: tintVal(theme.TintPercent(0)),
 						UsageBorder: composer.UsageBorderOptions{
 							Enabled:   true,
-							Remaining: floatVal(80),
+							Remaining: testkit.Fixed(80.0),
 							Style:     composer.UsageBorderMonochrome,
 						},
 						OnSubmit: func(composer.SubmitEvent) {},
@@ -483,7 +483,7 @@ func TestUsageBorderAnimatesAndSettlesWithZeroIdleFrames(t *testing.T) {
 	const pad = 16
 	const winW, winH = 640, 220
 
-	tt := newTester(t, func() {
+	tt := testkit.NewDeferred(t, func() {
 		theme.AdoptAppearance(appearance)
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(pad)).Children(func() {
 			ui.DynamicOn(state.Get, func(st *composer.State) {

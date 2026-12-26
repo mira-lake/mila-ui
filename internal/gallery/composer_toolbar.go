@@ -16,6 +16,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/toggle"
 	"github.com/mira-lake/mila-ui/x/composer"
 	"github.com/mira-lake/mila-ui/x/meter"
+	"github.com/mira-lake/mila-ui/x/modelpicker"
 )
 
 const composerToolbarID = "composer-toolbar"
@@ -147,7 +148,7 @@ func (d *composerToolbarDemo) localizeContext(locale string) {
 	}
 }
 
-func (d *composerToolbarDemo) executionOptions(locale string) composer.ExecutionOptions {
+func (d *composerToolbarDemo) executionOptions(locale string) modelpicker.Options {
 	return d.composerExecutionSettings.options(locale, func(field, label, value string) {
 		d.LastAction, d.LastDetail = field, executionChangeFeedback(locale, label, value)
 		d.receipt.Notify()

@@ -12,8 +12,9 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/prop"
-	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/x/composer"
+	"github.com/mira-lake/mila-ui/x/goal"
+	"github.com/mira-lake/mila-ui/x/modelpicker"
 )
 
 func pointCenter(r ui.Rect) ui.Point {
@@ -49,15 +50,15 @@ func assertDoubleFlushAncestorDisableBlocked(t *testing.T, tt *testkit.Harness, 
 }
 
 func TestGuardedComposerButtonsBlockHijackAndDoubleFlushDisable(t *testing.T) {
-	t.Run("ExecutionPanelButtons", func(t *testing.T) {
-		var state composer.ExecutionState
+	t.Run("ModelPanelButtons", func(t *testing.T) {
+		var state modelpicker.State
 		t.Cleanup(state.Dismiss)
 		ancDis := ui.NewSignal(false)
-		models := []composer.ExecutionModel{
+		models := []modelpicker.Model{
 			{ID: "alpha", Label: "Alpha", ProviderID: "p1"},
 			{ID: "beta", Label: "Beta", ProviderID: "p2"},
 		}
-		providers := []composer.ExecutionProvider{
+		providers := []modelpicker.Provider{
 			{ID: "p1", Label: "Provider One"},
 			{ID: "p2", Label: "Provider Two"},
 		}
@@ -65,14 +66,14 @@ func TestGuardedComposerButtonsBlockHijackAndDoubleFlushDisable(t *testing.T) {
 		provID := ui.NewSignal("p1")
 		var modelClicks, starClicks, provClicks int
 
-		tt := newComposerTester(t, 760, 560, false, func() {
-			withReducedMotion(func() {
+		tt := testkit.NewToolbar(t, 760, 560, false, func() {
+			testkit.WithReducedMotion(func() {
 				ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
 					ui.ButtonBase().Label("Other").Style(s.Width(80), s.Height(28)).OnClick(func() {})
 					ui.Box().Disabled(ancDis.Get).Style(s.Width(s.Fill)).Children(func() {
-						composer.ExecutionPanel(&state, composer.ExecutionOptions{
-							Providers:        providersVal(providers),
-							Models:           modelsVal(models),
+						modelpicker.Panel(&state, modelpicker.Options{
+							Providers:        testkit.Fixed(providers),
+							Models:           testkit.Fixed(models),
 							ProviderID:       provID.Get,
 							ModelID:          modelID.Get,
 							OnProviderChange: func(id string) { provClicks++; provID.Set(id) },
@@ -85,8 +86,8 @@ func TestGuardedComposerButtonsBlockHijackAndDoubleFlushDisable(t *testing.T) {
 		})
 		tt.SettleFrames(2)
 
-		otherPt := pointCenter(executionBounds(t, tt, ui.RoleButton, "Other"))
-		provPt := pointCenter(executionBounds(t, tt, ui.RoleButton, "Provider Two"))
+		otherPt := pointCenter(testkit.Bounds(t, tt, ui.RoleButton, "Other"))
+		provPt := pointCenter(testkit.Bounds(t, tt, ui.RoleButton, "Provider Two"))
 		assertCrossButtonHijackBlocked(t, tt, otherPt, provPt, func() int { return provClicks }, "provider button")
 		assertDoubleFlushAncestorDisableBlocked(t, tt, ancDis, provPt, func() int { return provClicks }, "provider button")
 
@@ -96,13 +97,13 @@ func TestGuardedComposerButtonsBlockHijackAndDoubleFlushDisable(t *testing.T) {
 			t.Fatalf("genuine provider click failed: clicks=%d prov=%q", provClicks, provID.Peek())
 		}
 
-		rowPt := pointCenter(executionBounds(t, tt, ui.RoleListItem, "Beta"))
+		rowPt := pointCenter(testkit.Bounds(t, tt, ui.RoleListItem, "Beta"))
 		assertCrossButtonHijackBlocked(t, tt, otherPt, rowPt, func() int { return modelClicks }, "model row")
 		assertDoubleFlushAncestorDisableBlocked(t, tt, ancDis, rowPt, func() int { return modelClicks }, "model row")
 
 		tt.MoveTo(rowPt)
 		tt.Frame()
-		starPt := pointCenter(executionBounds(t, tt, ui.RoleButton, "Favorite Beta"))
+		starPt := pointCenter(testkit.Bounds(t, tt, ui.RoleButton, "Favorite Beta"))
 		assertCrossButtonHijackBlocked(t, tt, otherPt, starPt, func() int { return starClicks }, "star button")
 		assertDoubleFlushAncestorDisableBlocked(t, tt, ancDis, starPt, func() int { return starClicks }, "star button")
 
@@ -129,8 +130,8 @@ func TestGuardedComposerButtonsBlockHijackAndDoubleFlushDisable(t *testing.T) {
 
 		var actionClicks, planClicks, retryClicks, removeClicks int
 		failUpload := true
-		tt := newComposerTester(t, 760, 480, false, func() {
-			withReducedMotion(func() {
+		tt := testkit.NewToolbar(t, 760, 480, false, func() {
+			testkit.WithReducedMotion(func() {
 				ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
 					ui.ButtonBase().Label("Other").Style(s.Width(80), s.Height(28)).OnClick(func() {})
 					ui.Box().Disabled(ancDis.Get).Style(s.Width(s.Fill)).Children(func() {
@@ -240,16 +241,16 @@ func TestGuardedComposerButtonsBlockHijackAndDoubleFlushDisable(t *testing.T) {
 		t.Cleanup(state.Close)
 		blk1 := state.EnqueueBlock("first task", nil, nil)
 		state.EnqueueBlock("second task", nil, nil)
-		var goalState composer.GoalState
+		var goalState goal.State
 		t.Cleanup(goalState.Dismiss)
 		goalState.Open = true
 
 		ancDis := ui.NewSignal(false)
-		goalPhase := ui.NewSignal(composer.GoalActive)
+		goalPhase := ui.NewSignal(goal.Active)
 		var cancelClicks, pauseClicks, orchChanges int
 
-		tt := newComposerTester(t, 820, 560, false, func() {
-			withReducedMotion(func() {
+		tt := testkit.NewToolbar(t, 820, 560, false, func() {
+			testkit.WithReducedMotion(func() {
 				ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
 					ui.ButtonBase().Label("Other").Style(s.Width(80), s.Height(28)).OnClick(func() {})
 					ui.Box().Disabled(ancDis.Get).Style(s.Width(s.Fill)).Children(func() {
@@ -259,7 +260,7 @@ func TestGuardedComposerButtonsBlockHijackAndDoubleFlushDisable(t *testing.T) {
 								OnChange: func() { orchChanges++ },
 							},
 							TopTray: func() {
-								composer.GoalPopover(&goalState, composer.GoalOptions{
+								goal.Popover(&goalState, goal.Options{
 									Title:    prop.Str("Ship release"),
 									Status:   goalPhase.Get,
 									OnPause:  func() { pauseClicks++ },
@@ -318,24 +319,24 @@ func TestGuardedComposerButtonsBlockHijackAndDoubleFlushDisable(t *testing.T) {
 		assertCrossButtonHijackBlocked(t, tt, otherPt, pausePt, func() int { return pauseClicks }, "goal pause")
 
 		tt.Press(pausePt, 0)
-		goalPhase.Set(composer.GoalPaused)
+		goalPhase.Set(goal.Paused)
 		ui.Flush()
 		tt.Release(pausePt)
 		tt.Frame()
 		if pauseClicks != 0 {
 			t.Fatalf("goal pause fired across phase mutation: pauseClicks=%d", pauseClicks)
 		}
-		goalPhase.Set(composer.GoalActive)
+		goalPhase.Set(goal.Active)
 		tt.Frame()
 		tt.Press(cancelPt, 0)
-		goalPhase.Set(composer.GoalPaused)
+		goalPhase.Set(goal.Paused)
 		ui.Flush()
 		tt.Release(cancelPt)
 		tt.Frame()
 		if cancelClicks != 0 {
 			t.Fatalf("goal cancel fired across phase mutation: cancelClicks=%d", cancelClicks)
 		}
-		goalPhase.Set(composer.GoalActive)
+		goalPhase.Set(goal.Active)
 		tt.Frame()
 		tt.Press(cancelPt, 0)
 		ancDis.Set(true)
@@ -381,8 +382,8 @@ func TestOrchestrationDragDisableReenableNeverCommitsStaleDrop(t *testing.T) {
 	ancDis := ui.NewSignal(false)
 	changes := 0
 
-	tt := newComposerTester(t, 860, 460, false, func() {
-		withReducedMotion(func() {
+	tt := testkit.NewToolbar(t, 860, 460, false, func() {
+		testkit.WithReducedMotion(func() {
 			ui.Box().Disabled(ancDis.Get).Style(s.Width(s.Fill)).Children(func() {
 				composer.Composer(state, composer.Options{
 					Orchestration: composer.OrchestrationOptions{
@@ -434,8 +435,8 @@ func TestStaleContextMenuPasteAndSelectAllBlockedAfterSameSlotReplace(t *testing
 	state.ReplaceDraft("alpha beta")
 	var editor *ui.TextAreaElement
 
-	tt := newComposerTester(t, 680, 360, false, func() {
-		withReducedMotion(func() {
+	tt := testkit.NewToolbar(t, 680, 360, false, func() {
+		testkit.WithReducedMotion(func() {
 			composer.Composer(state, composer.Options{
 				Attachments: composer.AttachmentOptions{
 					Enabled: prop.True,
@@ -528,10 +529,10 @@ func TestQueuedAnchorsSurviveStateRemountBeforePost(t *testing.T) {
 	mountRev := ui.NewSignal(0)
 	var post func(func())
 
-	tt := newComposerTester(t, 680, 360, false, func() {
+	tt := testkit.NewToolbar(t, 680, 360, false, func() {
 		c := ui.Current()
 		post = c.Post
-		withReducedMotion(func() {
+		testkit.WithReducedMotion(func() {
 			ui.DynamicOn(mountRev.Get, func(_ int) {
 				composer.Composer(state, composer.Options{
 					Attachments: composer.AttachmentOptions{
@@ -578,8 +579,8 @@ func TestComposerStateSinglePublishAndNoSpuriousNotifications(t *testing.T) {
 
 	var publishes int
 	var seenSnapshots []string
-	tt := newComposerTester(t, 760, 420, false, func() {
-		withReducedMotion(func() {
+	tt := testkit.NewToolbar(t, 760, 420, false, func() {
+		testkit.WithReducedMotion(func() {
 			composer.Composer(state, composer.Options{
 				Status: func() composer.Status {
 					publishes++
@@ -697,299 +698,4 @@ func TestComposerStateSinglePublishAndNoSpuriousNotifications(t *testing.T) {
 			t.Fatal("UpdateBatch failed")
 		}
 	})
-}
-
-func TestExecutionLevelRendererKeyAndStaleCallbacks(t *testing.T) {
-	t.Run("ClosureRenderersDistinctAndParamsPreserveMount", func(t *testing.T) {
-		var state composer.ExecutionState
-		t.Cleanup(state.Dismiss)
-		mounts := map[string]int{}
-		makeRenderer := func(tag string) composer.ExecutionLevelRenderer {
-			return func(ctx ui.Reader[*composer.ExecutionLevelContext]) {
-				mounts[tag]++
-				ui.Text(func() string {
-					c := ctx.Get()
-					return tag + ":" + c.SelectedID + ":" + c.SpeedID
-				})
-			}
-		}
-
-		modelID := ui.NewSignal("a")
-		effort := ui.NewSignal("low")
-		speed := ui.NewSignal("std")
-		fast := ui.NewSignal(false)
-		bKey := ui.NewSignal("v1")
-		bTag := ui.NewSignal("beta-v1")
-
-		tt := newComposerTester(t, 760, 520, false, func() {
-			withReducedMotion(func() {
-				composer.ExecutionPanel(&state, composer.ExecutionOptions{
-					Models: func() []composer.ExecutionModel {
-						return []composer.ExecutionModel{
-							{
-								ID: "a", Label: "Alpha",
-								SupportedEfforts: []slider.ReasoningLevel{{ID: "low", Label: "Low"}, {ID: "high", Label: "High"}},
-								SupportedSpeeds: []composer.ExecutionSpeedMode{
-									{ID: "std", Label: "Standard", Speed: slider.ReasoningSpeedStandard},
-									{ID: "fast", Label: "Fast", Speed: slider.ReasoningSpeedFast},
-								},
-								RenderLevel: makeRenderer("alpha"),
-							},
-							{
-								ID: "b", Label: "Beta",
-								SupportedEfforts: []slider.ReasoningLevel{{ID: "low", Label: "Low"}},
-								RenderLevel:      makeRenderer(bTag.Get()),
-								RenderLevelKey:   bKey.Get(),
-							},
-						}
-					},
-					ModelID: modelID.Get,
-					Effort:  effort.Get,
-					Speed:   speed.Get,
-					Fast:    fast.Get,
-				}, 0)
-			})
-		})
-		tt.SettleFrames(2)
-
-		if !tt.HasText("alpha:low:std") || mounts["alpha"] != 1 {
-			t.Fatalf("alpha renderer did not mount cleanly: mounts=%v", mounts)
-		}
-		// Effort, speed, and fast changes must NOT remount the level renderer.
-		effort.Set("high")
-		speed.Set("fast")
-		fast.Set(true)
-		tt.Frame()
-		if !tt.HasText("alpha:high:fast") || mounts["alpha"] != 1 {
-			t.Fatalf("parameter update remounted level renderer: mounts=%v", mounts)
-		}
-
-		// Switching to model b with same closure function body must mount beta-v1 (no PC collision).
-		modelID.Set("b")
-		tt.Frame()
-		if !tt.HasText("beta-v1:high:") || mounts["beta-v1"] != 1 {
-			t.Fatalf("closure renderer collided across models: mounts=%v", mounts)
-		}
-
-		// Swapping RenderLevelKey on the same model remounts cleanly.
-		bTag.Set("beta-v2")
-		bKey.Set("v2")
-		tt.Frame()
-		if !tt.HasText("beta-v2:high:") || mounts["beta-v2"] != 1 {
-			t.Fatalf("RenderLevelKey swap did not remount renderer: mounts=%v", mounts)
-		}
-	})
-
-	t.Run("StaleContextCallbacksAndSpeedToggleReverify", func(t *testing.T) {
-		var state composer.ExecutionState
-		t.Cleanup(state.Dismiss)
-		modelID := ui.NewSignal("a")
-		modelsRev := ui.NewSignal(0)
-		models := []composer.ExecutionModel{
-			{
-				ID: "a", Label: "Alpha",
-				SupportedEfforts: []slider.ReasoningLevel{{ID: "low", Label: "Low"}, {ID: "high", Label: "High"}},
-				SupportedSpeeds: []composer.ExecutionSpeedMode{
-					{ID: "std", Label: "Standard", Speed: slider.ReasoningSpeedStandard},
-					{ID: "fast", Label: "Fast", Speed: slider.ReasoningSpeedFast},
-				},
-			},
-			{
-				ID: "b", Label: "Beta",
-				SupportedEfforts: []slider.ReasoningLevel{{ID: "low", Label: "Low"}},
-			},
-		}
-		var captured *composer.ExecutionLevelContext
-		var efforts, speeds []string
-		var fasts []bool
-		switchOnSpeed := false
-
-		tt := newComposerTester(t, 760, 520, false, func() {
-			withReducedMotion(func() {
-				composer.ExecutionPanel(&state, composer.ExecutionOptions{
-					Models:  func() []composer.ExecutionModel { modelsRev.Get(); return models },
-					ModelID: modelID.Get,
-					Effort:  prop.Str("low"),
-					Speed:   prop.Str("std"),
-					RenderLevel: func(ctx ui.Reader[*composer.ExecutionLevelContext]) {
-						ui.Dynamic(func() {
-							captured = ctx.Get()
-							ui.Text(captured.Model.ID)
-						})
-					},
-					OnEffortChange: func(id string) { efforts = append(efforts, id) },
-					OnSpeedChange: func(id string) {
-						speeds = append(speeds, id)
-						if switchOnSpeed {
-							modelID.Set("b")
-							ui.Flush()
-						}
-					},
-					OnFastChange: func(on bool) { fasts = append(fasts, on) },
-				}, 0)
-			})
-		})
-		tt.SettleFrames(2)
-
-		staleA := captured
-		if staleA == nil || staleA.Model.ID != "a" {
-			t.Fatalf("unexpected captured context: %+v", staleA)
-		}
-
-		// Switch a -> b -> a: generation changed, so staleA callbacks must all be rejected.
-		modelID.Set("b")
-		tt.Frame()
-		modelID.Set("a")
-		tt.Frame()
-
-		staleA.OnSelect("high")
-		staleA.OnSpeedChange("fast")
-		staleA.OnFastChange(true)
-		if len(efforts) != 0 || len(speeds) != 0 || len(fasts) != 0 {
-			t.Fatalf("stale generation callbacks fired: efforts=%v speeds=%v fasts=%v", efforts, speeds, fasts)
-		}
-
-		// Current generation context rejects removed effort / speed options.
-		freshA := captured
-		models = []composer.ExecutionModel{
-			{
-				ID: "a", Label: "Alpha",
-				SupportedEfforts: []slider.ReasoningLevel{{ID: "low", Label: "Low"}},
-			},
-			{ID: "b", Label: "Beta"},
-		}
-		modelsRev.Set(modelsRev.Peek() + 1)
-		tt.Frame()
-		freshA.OnSelect("high")
-		freshA.OnSpeedChange("fast")
-		freshA.OnFastChange(true)
-		if len(efforts) != 0 || len(speeds) != 0 || len(fasts) != 0 {
-			t.Fatalf("removed capabilities still fired: efforts=%v speeds=%v fasts=%v", efforts, speeds, fasts)
-		}
-
-		// Restore speeds on model a; clicking Fast toggle when OnSpeedChange switches model to b
-		// must NOT call OnFastChange for b.
-		models = []composer.ExecutionModel{
-			{
-				ID: "a", Label: "Alpha",
-				SupportedEfforts: []slider.ReasoningLevel{{ID: "low", Label: "Low"}},
-				SupportedSpeeds: []composer.ExecutionSpeedMode{
-					{ID: "std", Label: "Standard", Speed: slider.ReasoningSpeedStandard},
-					{ID: "fast", Label: "Fast", Speed: slider.ReasoningSpeedFast},
-				},
-			},
-			{ID: "b", Label: "Beta"},
-		}
-		modelsRev.Set(modelsRev.Peek() + 1)
-		tt.Frame()
-		switchOnSpeed = true
-		click(t, tt, "Fast")
-		if !slices.Equal(speeds, []string{"fast"}) || len(fasts) != 0 {
-			t.Fatalf("speed toggle fired OnFastChange after model switch: speeds=%v fasts=%v", speeds, fasts)
-		}
-	})
-}
-
-func TestExecutionPanelRemountStalePostDoesNotStealPendingSubmit(t *testing.T) {
-	var state composer.ExecutionState
-	t.Cleanup(state.Dismiss)
-	state.Query = "al"
-	mountRev := ui.NewSignal(0)
-	var picks []string
-	var post func(func())
-	var curInput *ui.TextInputElement
-
-	models := []composer.ExecutionModel{
-		{ID: "alpha", Label: "Alpha"},
-		{ID: "beta", Label: "Beta"},
-	}
-	tt := newComposerTester(t, 760, 520, false, func() {
-		c := ui.Current()
-		post = c.Post
-		withReducedMotion(func() {
-			ui.DynamicOn(mountRev.Get, func(rev int) {
-				tag := "m1"
-				if rev > 0 {
-					tag = "m2"
-				}
-				composer.ExecutionPanel(&state, composer.ExecutionOptions{
-					Models:            modelsVal(models),
-					ModelID:           prop.Str("beta"),
-					SearchPlaceholder: prop.Str("Filter models"),
-					OnSearchInput:     func(inp *ui.TextInputElement) { curInput = inp },
-					OnModelChange: func(id string) {
-						picks = append(picks, tag+":"+id)
-					},
-				}, 0)
-			})
-		})
-	})
-	tt.SettleFrames(2)
-	click(t, tt, "Filter models")
-
-	// Schedule mount 1 submit, remount mount 2 before mount 1's Post runs, and schedule mount 2 submit.
-	post(func() {
-		tt.Key(0, ui.KeyEnter)
-		ui.Flush()
-		mountRev.Set(1)
-		ui.Flush()
-		if curInput != nil {
-			curInput.Focus()
-		}
-		tt.Key(0, ui.KeyEnter)
-		ui.Flush()
-	})
-	tt.SettleFrames(3)
-
-	if !slices.Equal(picks, []string{"m2:alpha"}) {
-		t.Fatalf("stale mount Post stole or leaked pendingSubmit: picks=%v", picks)
-	}
-}
-
-func TestInlineExecutionPanelCloseNotifiesQueryClear(t *testing.T) {
-	var state composer.ExecutionState
-	t.Cleanup(state.Dismiss)
-	state.Query = "alpha"
-	mounted := ui.NewSignal(true)
-	models := []composer.ExecutionModel{
-		{ID: "alpha", Label: "Alpha"},
-		{ID: "beta", Label: "Beta"},
-	}
-
-	tt := newComposerTester(t, 760, 520, false, func() {
-		withReducedMotion(func() {
-			ui.Show(mounted.Get, func() {
-				composer.ExecutionPanel(&state, composer.ExecutionOptions{
-					Models:  modelsVal(models),
-					ModelID: prop.Str("alpha"),
-				}, 0)
-			})
-		})
-	})
-	tt.SettleFrames(2)
-	checkExecutionOptions(t, tt, "Alpha")
-
-	// Close() on mounted inline panel clears Query and notifies live so full list reappears.
-	state.Dismiss()
-	tt.Frame()
-	if state.Query != "" {
-		t.Fatalf("Close() did not clear Query: %q", state.Query)
-	}
-	checkExecutionOptions(t, tt, "Alpha", "Beta")
-
-	// Repeated Close() is a silent no-op.
-	state.Dismiss()
-	tt.Frame()
-	checkExecutionOptions(t, tt, "Alpha", "Beta")
-
-	// Unmounting inline panel with active Query clears Query silently during cleanup.
-	state.Query = "beta"
-	state.Refresh()
-	tt.Frame()
-	checkExecutionOptions(t, tt, "Beta")
-	mounted.Set(false)
-	tt.Frame()
-	if state.Query != "" {
-		t.Fatalf("unmount cleanup did not clear Query: %q", state.Query)
-	}
 }

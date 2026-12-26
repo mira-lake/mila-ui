@@ -8,6 +8,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -125,7 +126,7 @@ func TestDockHidesCompletionReferencesByDefaultAndSupportsInlineCollapse(t *test
 		{ID: "beta-cfg", Trigger: composer.TriggerMention, Category: "file", Label: "config.go", ShortToken: "pkg/beta/config.go", Keywords: []string{"beta"}},
 	}
 
-	tt := newTester(t, func() {
+	tt := testkit.NewDeferred(t, func() {
 		c := ui.Current()
 		c.SetTheme(theme.Theme(false))
 		ui.Show(hiddenRoute.Get, func() {
@@ -298,7 +299,7 @@ func TestInlinePillHoverTooltipAppearancesAndScroll(t *testing.T) {
 				{ID: "model-row", Trigger: composer.TriggerEntity, Category: "model", Label: "row-5.4", ShortToken: "row-5.4", DefaultVariant: "high", Subtitle: "group-pro"},
 				{ID: "skill-go", Trigger: composer.TriggerSkill, Category: "skill", Label: "go-engineering", ShortToken: "skills/go-engineering"},
 			}
-			tt := newTester(t, func() {
+			tt := testkit.NewDeferred(t, func() {
 				theme.AdoptAppearance(app)
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Justify(s.End), s.Padding(16)).Children(func() {
 					composer.Composer(state, composer.Options{

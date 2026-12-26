@@ -9,6 +9,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/x/composer"
 )
@@ -26,7 +27,7 @@ func TestRetiringComposerReleasesNativeEditor(t *testing.T) {
 				onEditor := func(e *ui.TextAreaElement) {
 					e.OnTextKey(func(ui.TextKey) bool { runtime.KeepAlive(marker); return false })
 				}
-				tt := newComposerTester(t, 640, 480, false, func() {
+				tt := testkit.NewToolbar(t, 640, 480, false, func() {
 					ui.DynamicOn(owner.Get, func(owner *composer.State) {
 						if owner != nil {
 							composer.Composer(owner, composer.Options{OnEditor: onEditor})
@@ -47,7 +48,7 @@ func TestRetiringComposerReleasesNativeEditor(t *testing.T) {
 			if object.Value() != nil {
 				t.Fatal("retired state retained an editor input callback")
 			}
-			tt := newComposerTester(t, 640, 480, false, func() { composer.Composer(old, composer.Options{}) })
+			tt := testkit.NewToolbar(t, 640, 480, false, func() { composer.Composer(old, composer.Options{}) })
 			click(t, tt, "Message composer")
 			tt.Key(ui.Cmd, ui.KeyEnd)
 			if old.EditorScroll().MaxY <= 0 {
@@ -64,7 +65,7 @@ func TestCloseReleasesRememberedVariantsAndDraftText(t *testing.T) {
 		identity := strings.Repeat("item", 1024)
 		rows := []composer.CompletionItem{{ID: identity, Label: "Row", Variants: []string{"one", "two"}}}
 		mounted := ui.NewSignal(true)
-		tt := newComposerTester(t, 640, 480, false, func() {
+		tt := testkit.NewToolbar(t, 640, 480, false, func() {
 			ui.Show(mounted.Get, func() {
 				composer.Composer(s, composer.Options{Completion: composer.CompletionOptions{Query: func(composer.TriggerKind, string) []composer.CompletionItem { return rows }}})
 			})
@@ -107,7 +108,7 @@ func TestWithdrawingStaticCatalogReleasesMetadata(t *testing.T) {
 	t.Cleanup(s.Close)
 	rows, metadata := staticCatalogWithMetadata()
 	rev := ui.NewSignal(0)
-	tt := newComposerTester(t, 640, 480, false, func() {
+	tt := testkit.NewToolbar(t, 640, 480, false, func() {
 		composer.Composer(s, composer.Options{
 			Completion: composer.CompletionOptions{Items: func() []composer.CompletionItem { rev.Get(); return rows }},
 		})
@@ -153,7 +154,7 @@ func TestClosedCompletionReleasesReplacedStaticCatalog(t *testing.T) {
 			rows, metadata := staticCatalogWithMetadata()
 			rev := ui.NewSignal(0)
 			opts := composer.CompletionOptions{Items: itemsVal(rows)}
-			tt := newComposerTester(t, 640, 480, false, func() {
+			tt := testkit.NewToolbar(t, 640, 480, false, func() {
 				ui.DynamicOn(rev.Get, func(_ int) {
 					composer.Composer(s, composer.Options{Completion: opts})
 				})

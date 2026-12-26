@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/imageviewer"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -240,7 +241,7 @@ func TestHiddenQueueCheckoutWaitsForFilePreparation(t *testing.T) {
 	enabled := true
 	var svc *ui.Context
 	var submits int
-	tt := newTester(t, func() {
+	tt := testkit.NewDeferred(t, func() {
 		c := ui.Current()
 		svc = c
 		composer.Composer(state, composer.Options{
@@ -296,7 +297,7 @@ func TestCheckoutRestoresFileOnlyDraft(t *testing.T) {
 			t.Cleanup(files.Close)
 			state := composer.NewState()
 			t.Cleanup(state.Close)
-			tt := newTester(t, func() {
+			tt := testkit.NewDeferred(t, func() {
 				composer.Composer(state, composer.Options{
 					Orchestration: composer.OrchestrationOptions{Enabled: true},
 					Attachments:   composer.AttachmentOptions{Enabled: prop.True, Files: files},
@@ -349,7 +350,7 @@ func TestCheckoutReleasesFileOnlyStashWhenClearedOrClosed(t *testing.T) {
 			t.Cleanup(files.Close)
 			state := composer.NewState()
 			t.Cleanup(state.Close)
-			tt := newTester(t, func() {
+			tt := testkit.NewDeferred(t, func() {
 				composer.Composer(state, composer.Options{
 					Orchestration: composer.OrchestrationOptions{Enabled: true},
 					Attachments:   composer.AttachmentOptions{Enabled: prop.True, Files: files},
@@ -392,7 +393,7 @@ func TestCheckoutAttachmentCallbackSeesRestoredDraft(t *testing.T) {
 			files := dropzone.NewState()
 			t.Cleanup(files.Close)
 			var onChange func()
-			tt := newTester(t, func() {
+			tt := testkit.NewDeferred(t, func() {
 				composer.Composer(state, composer.Options{
 					Orchestration: composer.OrchestrationOptions{Enabled: true},
 					Attachments: composer.AttachmentOptions{
@@ -453,7 +454,7 @@ func TestAttachmentNoticeDismissRequiresAvailableComposer(t *testing.T) {
 			t.Cleanup(files.Close)
 			files.SetError("Unsupported attachment")
 			disabled := ui.NewSignal(true)
-			tt := newComposerTester(t, 760, 480, false, func() {
+			tt := testkit.NewToolbar(t, 760, 480, false, func() {
 				ui.Column().Style(style.Width(style.Fill)).Disabled(func() bool { return disabled.Get() && ancestor }).Children(func() {
 					composer.Composer(&state, composer.Options{
 						Attachments: composer.AttachmentOptions{Enabled: prop.True, Files: files},
@@ -492,8 +493,8 @@ func TestComposerUnavailableRetiresAttachmentPresentations(t *testing.T) {
 			files.AddCandidates([]dropzone.Candidate{{Name: "preview.png", MIMEType: "image/png", Data: png}})
 			var viewer imageviewer.State
 			unavailable := ui.NewSignal(false)
-			tt := newComposerTester(t, 880, 620, false, func() {
-				withReducedMotion(func() {
+			tt := testkit.NewToolbar(t, 880, 620, false, func() {
+				testkit.WithReducedMotion(func() {
 					ui.Column().Style(style.Width(style.Fill)).Disabled(func() bool { return unavailable.Get() && mode == "disabled ancestor" }).
 						Hidden(func() bool { return unavailable.Get() && mode == "hidden route" }).Children(func() {
 						composer.Composer(&state, composer.Options{
@@ -557,8 +558,8 @@ func TestSharedAttachmentViewerRespectsComposerOwnership(t *testing.T) {
 			secondFiles.Replace([]dropzone.Item{b})
 
 			secondEnabled, secondDisabled := ui.NewSignal(true), ui.NewSignal(false)
-			tt := newComposerTester(t, 880, 620, false, func() {
-				withReducedMotion(func() {
+			tt := testkit.NewToolbar(t, 880, 620, false, func() {
+				testkit.WithReducedMotion(func() {
 					composer.Composer(&first, composer.Options{
 						Attachments: composer.AttachmentOptions{Enabled: prop.True, Files: firstFiles, ImageViewer: &viewer},
 					})
@@ -613,7 +614,7 @@ func TestComposerRetiresCallbacksForReplacedFileSource(t *testing.T) {
 	mounted := ui.NewSignal(true)
 	var attempts []dropzone.UploadAttempt
 	var notifications, edits int
-	tt := newComposerTester(t, 740, 460, false, func() {
+	tt := testkit.NewToolbar(t, 740, 460, false, func() {
 		ui.Show(mounted.Get, func() {
 			ui.DynamicOn(source.Get, func(files *dropzone.State) {
 				composer.Composer(state, composer.Options{Attachments: composer.AttachmentOptions{

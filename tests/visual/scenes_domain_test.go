@@ -14,10 +14,10 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
 	"github.com/mira-lake/mila-ui/ui/prop"
-	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/composer"
 	"github.com/mira-lake/mila-ui/x/meter"
+	"github.com/mira-lake/mila-ui/x/modelpicker"
 	"github.com/mira-lake/mila-ui/x/quotapool"
 	"github.com/mira-lake/mila-ui/x/session"
 	"github.com/mira-lake/mila-ui/x/sidebar"
@@ -189,17 +189,17 @@ func composerShellScene() visualScene {
 			modelID := ui.NewSignal("balanced")
 			effortID := ui.NewSignal("high")
 			permID := ui.NewSignal("auto")
-			providers := []composer.ExecutionProvider{{ID: "local", Label: "Local", Icon: icons.Cpu()}}
-			models := []composer.ExecutionModel{{
+			providers := []modelpicker.Provider{{ID: "local", Label: "Local", Icon: icons.Cpu()}}
+			models := []modelpicker.Model{{
 				ID:         "balanced",
 				Label:      "Balanced",
 				ProviderID: "local",
-				SupportedEfforts: []slider.ReasoningLevel{
+				SupportedEfforts: []modelpicker.Level{
 					{ID: "low", Label: "Low", ShortLabel: "Low"},
 					{ID: "high", Label: "High", ShortLabel: "High"},
 				},
 			}}
-			perms := []composer.ExecutionPermission{{ID: "auto", Label: "Auto"}}
+			perms := []modelpicker.Permission{{ID: "auto", Label: "Auto"}}
 
 			return func() {
 				composer.Composer(state, composer.Options{
@@ -227,14 +227,14 @@ func composerShellScene() visualScene {
 								{ID: "plan", Label: "Plan mode", ShortLabel: "Plan", Toggle: true, Pinnable: true, IsPlanMode: true},
 							}
 						},
-						Execution: composer.ExecutionOptions{
-							Providers:          func() []composer.ExecutionProvider { return providers },
-							Models:             func() []composer.ExecutionModel { return models },
+						Execution: modelpicker.Options{
+							Providers:          func() []modelpicker.Provider { return providers },
+							Models:             func() []modelpicker.Model { return models },
 							ModelID:            modelID.Get,
 							OnModelChange:      modelID.Set,
 							Effort:             effortID.Get,
 							OnEffortChange:     effortID.Set,
-							Permissions:        func() []composer.ExecutionPermission { return perms },
+							Permissions:        func() []modelpicker.Permission { return perms },
 							PermissionID:       permID.Get,
 							OnPermissionChange: permID.Set,
 						},

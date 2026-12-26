@@ -4,27 +4,28 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/composerface"
 )
 
 func TestElementGateWithoutThemeOmitsDirectionWatch(t *testing.T) {
 	ui.TakeTurn(t)
-	var hostGateObs, elemGateObs *hostGate
+	var hostGateObs, elemGateObs *composerface.HostGate
 	tt := ui.NewTester(func() {
 		host := ui.Column()
-		hostGateObs = observeHostGate(host)
+		hostGateObs = composerface.ObserveHostGate(host)
 		track := ui.Row()
-		elemGateObs = observeElementGate(track, false)
+		elemGateObs = composerface.ObserveElementGate(track, false)
 	}, 320, 120)
 	defer tt.Close()
 	tt.Frame()
 
-	if hostGateObs == nil || hostGateObs.dir == nil || hostGateObs.rtl == nil {
-		t.Fatalf("observeHostGate must populate dir and rtl readers: %+v", hostGateObs)
+	if hostGateObs == nil || hostGateObs.Dir == nil || hostGateObs.RTL == nil {
+		t.Fatalf("composerface.ObserveHostGate must populate dir and rtl readers: %+v", hostGateObs)
 	}
 	if elemGateObs == nil {
-		t.Fatal("observeElementGate returned nil")
+		t.Fatal("composerface.ObserveElementGate returned nil")
 	}
-	if elemGateObs.dir != nil || elemGateObs.rtl != nil {
-		t.Fatalf("observeElementGate(track, false) registered duplicate WatchDirection/rtl observers (dir=%v rtl=%v)", elemGateObs.dir, elemGateObs.rtl)
+	if elemGateObs.Dir != nil || elemGateObs.RTL != nil {
+		t.Fatalf("composerface.ObserveElementGate(track, false) registered duplicate WatchDirection/rtl observers (dir=%v rtl=%v)", elemGateObs.Dir, elemGateObs.RTL)
 	}
 }

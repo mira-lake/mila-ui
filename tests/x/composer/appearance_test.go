@@ -12,9 +12,9 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/recorder"
-	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/composer"
+	"github.com/mira-lake/mila-ui/x/modelpicker"
 )
 
 // Count bright, neutral pixels across the top edge, away from text and corners.
@@ -34,7 +34,7 @@ func TestBlackAppearancePopupRows(t *testing.T) {
 	appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
 	active := ui.NewSignal(appearance)
 	state := composer.NewState()
-	tt := newTester(t, func() {
+	tt := testkit.NewDeferred(t, func() {
 		theme.AdoptAppearance(active)
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Justify(s.End), s.Padding(16)).Children(func() {
 			composer.Composer(state, composer.Options{
@@ -153,44 +153,11 @@ func TestBlackAppearancePopupRows(t *testing.T) {
 	}
 }
 
-func TestBlackExecutionChoices(t *testing.T) {
-	a := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
-	state := &composer.ExecutionState{}
-	tt := newTester(t, func() {
-		theme.AdoptAppearance(a)
-		composer.ExecutionPanel(state, composer.ExecutionOptions{
-			Providers:    providersVal([]composer.ExecutionProvider{{ID: "local", Label: "Local"}}),
-			Models:       modelsVal([]composer.ExecutionModel{{ID: "model", Label: "Standard", ProviderID: "local"}}),
-			ProviderID:   prop.Str("local"),
-			ModelID:      prop.Str("model"),
-			Permissions:  permsVal(append(sampleExecutionPermissions(), composer.ExecutionPermission{ID: "custom", Label: "Custom"})),
-			PermissionID: prop.Str("ask"),
-		}, 560)
-	}, 640, 480)
-	for _, item := range []struct {
-		role  ui.AccessRole
-		label string
-	}{
-		{ui.RoleButton, "Local"}, {ui.RoleListItem, "Standard"}, {ui.RoleRadio, "Ask before edits"},
-	} {
-		node, ok := tt.AccessByRole(item.role, item.label)
-		if !ok {
-			t.Fatalf("missing %q", item.label)
-		}
-		r := node.Bounds
-		tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
-		p := tt.Image().RGBAAt(int(r.X+4), int(r.Y+r.H/2))
-		if p.R != 0 || p.G != 0 || p.B != 0 || p.A != 255 {
-			t.Errorf("%q hover face = %v", item.label, p)
-		}
-	}
-}
-
 func TestBlackAttachmentScope(t *testing.T) {
 	a := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
 	state := composer.NewState()
 	state.AddDraftAttachment(composer.QueuedAttachment{ID: "doc", Kind: "file", Name: "draft.md"})
-	tt := newTester(t, func() {
+	tt := testkit.NewDeferred(t, func() {
 		theme.AdoptAppearance(a)
 		composer.Composer(state, composer.Options{})
 	}, 760, 480)
@@ -235,7 +202,7 @@ func TestComposerSemanticSurfaces(t *testing.T) {
 			tok := appearance.Tokens()
 			state := composer.NewState()
 			var editorBounds ui.Rect
-			tt := newTester(t, func() {
+			tt := testkit.NewDeferred(t, func() {
 				theme.AdoptAppearance(appearance)
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
 					composer.Composer(state, composer.Options{
@@ -325,17 +292,17 @@ func TestComposerPlanModeDistinctFromUltraAcrossAppearances(t *testing.T) {
 			state.PlanMode = true
 			state.Text = "Plan this change carefully"
 
-			tt := newTester(t, func() {
+			tt := testkit.NewDeferred(t, func() {
 				theme.AdoptAppearance(appearance)
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(16)).Children(func() {
 					composer.Composer(state, composer.Options{
 						PlanTint: tintVal(theme.TintPercent(100)),
 						OnSubmit: func(composer.SubmitEvent) {},
 						Toolbar: composer.ToolbarOptions{
-							Execution: composer.ExecutionOptions{
-								Models: modelsVal([]composer.ExecutionModel{{
+							Execution: modelpicker.Options{
+								Models: testkit.Fixed([]modelpicker.Model{{
 									ID: "row-6.2-sol", Label: "Row-6.2 Sol", ShortLabel: "Row-6.2 Sol",
-									SupportedEfforts: []slider.ReasoningLevel{{ID: "ultra", Label: "ultra", ShortLabel: "ultra", Ultra: true}},
+									SupportedEfforts: []modelpicker.Level{{ID: "ultra", Label: "ultra", ShortLabel: "ultra", Ultra: true}},
 									DefaultEffort:    "ultra",
 								}}),
 								ModelID: prop.Str("row-6.2-sol"),
@@ -456,7 +423,7 @@ func TestComposerOLEDPlanControlsHoverFocusAndUltraPixelDistinction(t *testing.T
 			if pinned {
 				state.PinnedActions = []string{"plan"}
 			}
-			tt := newTester(t, func() {
+			tt := testkit.NewDeferred(t, func() {
 				theme.AdoptAppearance(appearance)
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(16)).Children(func() {
 					composer.Composer(state, composer.Options{
@@ -467,10 +434,10 @@ func TestComposerOLEDPlanControlsHoverFocusAndUltraPixelDistinction(t *testing.T
 								ID: "plan", Label: "Plan mode", ShortLabel: "Plan",
 								Icon: icons.Compass(), Toggle: true, Pinnable: true, IsPlanMode: true,
 							}}),
-							Execution: composer.ExecutionOptions{
-								Models: modelsVal([]composer.ExecutionModel{{
+							Execution: modelpicker.Options{
+								Models: testkit.Fixed([]modelpicker.Model{{
 									ID: "row-6.2-sol", Label: "Row-6.2 Sol", ShortLabel: "Row-6.2 Sol",
-									SupportedEfforts: []slider.ReasoningLevel{{ID: "ultra", Label: "ultra", ShortLabel: "ultra", Ultra: true}},
+									SupportedEfforts: []modelpicker.Level{{ID: "ultra", Label: "ultra", ShortLabel: "ultra", Ultra: true}},
 									DefaultEffort:    "ultra",
 								}}),
 								ModelID: prop.Str("row-6.2-sol"),
@@ -597,7 +564,7 @@ func TestOrchestrationMergedPillSilhouette(t *testing.T) {
 			})
 			tok := appearance.Tokens()
 			state := newMergedState()
-			tt := newTester(t, func() {
+			tt := testkit.NewDeferred(t, func() {
 				theme.AdoptAppearance(appearance)
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Justify(s.End), s.Padding(16)).Children(func() {
 					composer.Composer(state, composer.Options{
@@ -670,7 +637,7 @@ func TestOrchestrationMergedPillSilhouette(t *testing.T) {
 		appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
 		tok := appearance.Tokens()
 		state := newMergedState()
-		tt := newTester(t, func() {
+		tt := testkit.NewDeferred(t, func() {
 			theme.AdoptAppearance(appearance)
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Justify(s.End), s.Padding(16)).Children(func() {
 				composer.Composer(state, composer.Options{
@@ -721,7 +688,7 @@ func TestOrchestrationMergedPillSilhouette(t *testing.T) {
 		appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
 		tok := appearance.Tokens()
 		state := newMergedState()
-		tt := newTester(t, func() {
+		tt := testkit.NewDeferred(t, func() {
 			theme.AdoptAppearance(appearance)
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Justify(s.End), s.Padding(16)).Children(func() {
 				composer.Composer(state, composer.Options{
@@ -786,7 +753,7 @@ func TestOrchestrationMergedPillSilhouette(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: tc.mode})
 			state := newMergedState()
-			tt := newTester(t, func() {
+			tt := testkit.NewDeferred(t, func() {
 				theme.AdoptAppearance(appearance)
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Justify(s.End), s.Padding(16)).Children(func() {
 					composer.Composer(state, composer.Options{

@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/recorder"
 	"github.com/mira-lake/mila-ui/x/composer"
+	"github.com/mira-lake/mila-ui/x/modelpicker"
 )
 
 func TestComposerReplacementIsolatesEditorAndPreservesOutsideFocus(t *testing.T) {
@@ -20,7 +21,7 @@ func TestComposerReplacementIsolatesEditorAndPreservesOutsideFocus(t *testing.T)
 			t.Cleanup(next.Close)
 			owner := ui.NewSignal(old)
 			outside := ui.NewSignal("")
-			tt := newComposerTester(t, 720, 460, false, func() {
+			tt := testkit.NewToolbar(t, 720, 460, false, func() {
 				ui.TextInput(outside).Label("Outside")
 				ui.DynamicOn(owner.Get, func(st *composer.State) {
 					composer.Composer(st, composer.Options{})
@@ -58,7 +59,7 @@ func TestHeldSendAndPermissionRetireWithOwner(t *testing.T) {
 	b.ReplaceDraft("second")
 	owner := ui.NewSignal(a)
 	var sent []string
-	tt := newComposerTester(t, 720, 480, false, func() {
+	tt := testkit.NewToolbar(t, 720, 480, false, func() {
 		ui.DynamicOn(owner.Get, func(st *composer.State) {
 			composer.Composer(st, composer.Options{OnSubmit: func(ev composer.SubmitEvent) {
 				sent = append(sent, ev.Text)
@@ -86,15 +87,15 @@ func TestHeldSendAndPermissionRetireWithOwner(t *testing.T) {
 		t.Fatalf("fresh Send delivered %q", sent)
 	}
 
-	var first, second composer.ExecutionState
+	var first, second modelpicker.State
 	t.Cleanup(first.Dismiss)
 	t.Cleanup(second.Dismiss)
 	panel := ui.NewSignal(&first)
 	var permissions []string
-	pp := newComposerTester(t, 800, 640, false, func() {
-		ui.DynamicOn(panel.Get, func(st *composer.ExecutionState) {
-			composer.ExecutionPanel(st, composer.ExecutionOptions{
-				Permissions: permsVal(sampleExecutionPermissions()), PermissionID: prop.Str("readonly"),
+	pp := testkit.NewToolbar(t, 800, 640, false, func() {
+		ui.DynamicOn(panel.Get, func(st *modelpicker.State) {
+			modelpicker.Panel(st, modelpicker.Options{
+				Permissions: testkit.Fixed(toolbarPermissions()), PermissionID: prop.Str("readonly"),
 				OnPermissionChange: func(id string) { permissions = append(permissions, id) },
 			}, 600)
 		})
@@ -132,8 +133,8 @@ func TestHeldEscapeAfterDismissalDoesNotStopStream(t *testing.T) {
 						t.Fatal("checkout failed")
 					}
 				}
-				tt := newComposerTester(t, 720, 480, false, func() {
-					withReducedMotion(func() {
+				tt := testkit.NewToolbar(t, 720, 480, false, func() {
+					testkit.WithReducedMotion(func() {
 						composer.Composer(state, opts)
 					})
 				})
@@ -167,7 +168,7 @@ func TestComposerRemountSameStateKeepsEditorAndDraftBinding(t *testing.T) {
 	t.Cleanup(state.Close)
 	tick := ui.NewSignal(0)
 	var editor *ui.TextAreaElement
-	tt := newComposerTester(t, 720, 460, false, func() {
+	tt := testkit.NewToolbar(t, 720, 460, false, func() {
 		ui.DynamicOn(tick.Get, func(int) {
 			composer.Composer(state, composer.Options{OnEditor: func(e *ui.TextAreaElement) { editor = e }})
 		})

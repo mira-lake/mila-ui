@@ -28,7 +28,7 @@ const (
 	ReasoningParticleCount         = 14
 )
 
-// Reasoning speed tier constants matching ui/slider.ReasoningSpeed values.
+// Reasoning speed tier constants matching modelpicker.Speed values.
 const (
 	ReasoningSpeedStandard  = 0
 	ReasoningSpeedFast      = 1
@@ -276,7 +276,7 @@ func ReasoningCompactReadout(index, count int, fullText string) (activeText, ste
 }
 
 // BasicReasoningDragFraction maps a local pointer X during continuous drag on a
-// BasicReasoningSlider into a clamped logical [0, 1] fraction.
+// BasicSlider into a clamped logical [0, 1] fraction.
 func BasicReasoningDragFraction(pointerX, layoutW, inset float32, rtl bool) float32 {
 	if !IsFinite32(pointerX) || !IsFinite32(layoutW) || !IsFinite32(inset) || layoutW <= 2*inset {
 		return 0
@@ -305,7 +305,7 @@ type ReasoningTrackGeometry struct {
 
 // ComputeReasoningTrack computes track, thumb center, and fill geometry for
 // either ReasoningSlider (flushFill=false, trackMargin=2) or
-// BasicReasoningSlider (flushFill=true, trackMargin=0).
+// BasicSlider (flushFill=true, trackMargin=0).
 func ComputeReasoningTrack(
 	r Rect,
 	trackHeight, trackMargin, inset, frac float32,

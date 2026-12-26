@@ -2464,6 +2464,8 @@ var publicPackageTriadMap = map[string]packageTriadEntry{
 	"ui/undobutton":         {docsSlug: "button", skillSlug: "button", examplesDir: "button"},
 	"x/approval":            {docsSlug: "approval", skillSlug: "approval", examplesDir: "approval"},
 	"x/changespanel":        {docsSlug: "changes-panel", skillSlug: "changes-panel", examplesDir: "changespanel"},
+	"x/goal":                {docsSlug: "goal", skillSlug: "goal", examplesDir: "goal"},
+	"x/modelpicker":         {docsSlug: "model-selector", skillSlug: "model-selector", examplesDir: "modelselector"},
 	"x/composer":            {docsSlug: "composer", skillSlug: "composer", examplesDir: "composer"},
 	"x/filepanel":           {docsSlug: "file-panel", skillSlug: "file-panel", examplesDir: "filepanel"},
 	"x/inlineedit":          {docsSlug: "inline-edit", skillSlug: "inline-edit", examplesDir: "inlineedit"},

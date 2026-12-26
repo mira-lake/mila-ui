@@ -25,7 +25,7 @@ func setupAllowEmptySubmit(t *testing.T, allowEmpty bool, status composer.Status
 	submits = &subList
 	stops = &stopCount
 
-	tt = newTester(t, func() {
+	tt = testkit.NewDeferred(t, func() {
 		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
 
 		composer.Composer(state, composer.Options{

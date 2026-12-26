@@ -37,7 +37,7 @@ func TestPreviewPanelAppearanceFollowsWindow(t *testing.T) {
 			host := theme.Theme(false)
 			tint := s.RGB(38, 154, 103)
 			app := ui.NewSignal(&theme.Appearance{Theme: host, Overlay: tint})
-			tt := newTester(t, func() {
+			tt := testkit.NewDeferred(t, func() {
 				// Only adopt appearances bound to this window. A detached or
 				// foreign source leaves its native surface colors in effect.
 				native := theme.TokensFor(host)
@@ -70,7 +70,7 @@ func TestPreviewPanelAppearanceFollowsWindow(t *testing.T) {
 				tt.SettleFrames(2)
 				r := previewContaining(t, tt, tc.role, tc.marker)
 				got := tt.Image().RGBAAt(int(r.X+r.W/2), int(r.Y+5))
-				if !composerColorNear(got, sample.want) {
+				if !testkit.ColorNear(got, sample.want) {
 					t.Errorf("%s: panel pixel = %v, want %v", sample.name, got, sample.want)
 				}
 			}
@@ -110,7 +110,7 @@ func TestCompletionVariantMeasurementFollowsWindowFont(t *testing.T) {
 			}
 			item := composer.CompletionItem{ID: "mode", Label: "Mode", Trigger: composer.TriggerEntity,
 				Variants: []string{strings.Repeat("i", 22), strings.Repeat("l", 22)}}
-			tt := newTester(t, func() {
+			tt := testkit.NewDeferred(t, func() {
 				c := ui.Current()
 				ui.Watch(font.Get, func(v, _ *ui.Theme) { c.SetTheme(v) })
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Justify(s.End)).Children(func() {

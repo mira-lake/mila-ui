@@ -6115,24 +6115,10 @@ pkg ui/slideconfirm
   type Variant uint8
 
 pkg ui/slider
-  const ReasoningBarControlHeight float32 = 36
-  const ReasoningBarGap float32 = 6
-  const ReasoningBarLabelHeight float32 = 18
-  const ReasoningBarTotalHeight float32 = 60
-  const ReasoningBarTrackHeight float32 = 24
-  const ReasoningSpeedFast ReasoningSpeed = 1
-  const ReasoningSpeedStandard ReasoningSpeed = 0
-  const ReasoningSpeedUltrafast ReasoningSpeed = 2
-  func BasicReasoningSlider[V ui.ListValue[ReasoningLevel]](selected *ui.Signal[string], levels V, o BasicReasoningSliderOptions) ui.Element
   func ElasticSlider(value *ui.Signal[float64], lo float64, hi float64, o ElasticSliderOptions) ui.Element
   func Input(value *ui.Signal[float64], minVal float64, maxVal float64, o SliderInputOptions) ui.Element
   func RangeSlider(low *ui.Signal[float64], high *ui.Signal[float64], minVal float64, maxVal float64, o Options) ui.Element
-  func ReasoningSlider[V ui.ListValue[ReasoningLevel]](selected *ui.Signal[string], levels V, o ReasoningSliderOptions) ui.Element
   func Slider(value *ui.Signal[float64], minVal float64, maxVal float64, o Options) ui.Element
-  type BasicReasoningSliderOptions struct
-    field Label prop.Text
-    field DefaultID prop.Text
-    field OnChange func(id string)
   type ElasticSliderOptions struct
     field Label prop.Text
     field Step float64
@@ -6151,17 +6137,6 @@ pkg ui/slider
     field OnChange func()
     field FormatBubble func(float64) string
     field HideBubble bool
-  type ReasoningLevel struct
-    field ID string
-    field Label string
-    field ShortLabel string
-    field Ultra bool
-  type ReasoningSliderOptions struct
-    field Label prop.Text
-    field DefaultID prop.Text
-    field Speed func() ReasoningSpeed
-    field OnChange func(id string)
-  type ReasoningSpeed int
   type SliderInputOptions struct
     embedded Options Options
     field InputLabel prop.Text
@@ -7790,18 +7765,8 @@ pkg x/composer
   const EscapeStopDouble EscapeStopMode = 1
   const EscapeStopOff EscapeStopMode = 0
   const EscapeStopSingle EscapeStopMode = 2
-  const ExecutionProviderFavorites untyped string = "__favorites__"
-  const GoalActive GoalStatus = 1
-  const GoalCompleted GoalStatus = 3
-  const GoalInactive GoalStatus = 0
-  const GoalPaused GoalStatus = 2
-  const GoalStopped GoalStatus = 4
   const OrchestrationAboveTopTray OrchestrationPlacement = 0
   const OrchestrationInsideCardTop OrchestrationPlacement = 1
-  const PermissionToneDanger ExecutionPermissionTone = 3
-  const PermissionToneDefault ExecutionPermissionTone = 0
-  const PermissionToneMuted ExecutionPermissionTone = 1
-  const PermissionToneWarning ExecutionPermissionTone = 2
   const QueuePriorityAgentFirst QueuePriority = 0
   const QueuePriorityFIFO QueuePriority = 1
   const QueuePriorityUserFirst QueuePriority = 2
@@ -7833,15 +7798,10 @@ pkg x/composer
   func DefaultDraftNextShortcut() shortcut.Chord
   func DefaultDraftPrevShortcut() shortcut.Chord
   func DraftBoxShortcutRows(opts DraftBoxOptions) []ShortcutRow
-  func ExecutionPanel(state *ExecutionState, o ExecutionOptions, width float32) ui.Element
-  func ExecutionPicker(state *ExecutionState, o ExecutionOptions) ui.Element
   func ExtractVerbatimSpans(text string) (string, []VerbatimSpan)
-  func GoalPopover(state *GoalState, o GoalOptions) ui.Element
   func KeepVerbatimAction(group string) ToolbarAction
   func NewState() *State
-  func ReasoningLevelRenderer() ExecutionLevelRenderer
   func ShortcutGuide(shortcut SubmitShortcut, defaultMode SendMode, orchestration bool, escapeStop EscapeStopMode) []ShortcutRow
-  func UltrafastIcon() *ui.SVG
   type AttachmentOptions struct
     field Enabled prop.Bool
     field Files *dropzone.State
@@ -7932,116 +7892,6 @@ pkg x/composer
     field Y float32
     field MaxY float32
   type EscapeStopMode uint8
-  type ExecutionLevelContext struct
-    field Label string
-    field Model ExecutionModel
-    field Levels []slider.ReasoningLevel
-    field SelectedID string
-    field ActiveLevel slider.ReasoningLevel
-    field HasActiveLevel bool
-    field SpeedID string
-    field Speed slider.ReasoningSpeed
-    field ActiveSpeed ExecutionSpeedMode
-    field HasActiveSpeed bool
-    field SupportedSpeeds []ExecutionSpeedMode
-    field Fast bool
-    field SupportsFast bool
-    field Disabled bool
-    field OnSelect func(id string)
-    field OnSpeedChange func(id string)
-    field OnFastChange func(fast bool)
-  type ExecutionLevelRenderer func(ctx ui.Reader[*ExecutionLevelContext])
-  type ExecutionModel struct
-    field ID string
-    field Label string
-    field ShortLabel string
-    field ProviderID string
-    field Provider string
-    field Meta string
-    field Icon *ui.SVG
-    field Favorite bool
-    field SupportedEfforts []slider.ReasoningLevel
-    field DefaultEffort string
-    field SupportedSpeeds []ExecutionSpeedMode
-    field DefaultSpeed string
-    field SupportsFast bool
-    field Disabled bool
-    field RenderLevel ExecutionLevelRenderer
-    field RenderLevelKey string
-  type ExecutionOptions struct
-    field OnSearchInput func(*ui.TextInputElement)
-    field Providers func() []ExecutionProvider
-    field ProviderID prop.Text
-    field OnProviderChange func(id string)
-    field Models func() []ExecutionModel
-    field ModelID prop.Text
-    field OnModelChange func(id string)
-    field OnToggleFavorite func(modelID string)
-    field OnOpenModelSettings func()
-    field LevelTitle prop.Text
-    field Effort prop.Text
-    field OnEffortChange func(id string)
-    field RenderLevel ExecutionLevelRenderer
-    field Speed prop.Text
-    field OnSpeedChange func(id string)
-    field Fast prop.Bool
-    field FastLabel prop.Text
-    field OnFastChange func(fast bool)
-    field Permissions func() []ExecutionPermission
-    field PermissionID prop.Text
-    field OnPermissionChange func(id string)
-    field SearchPlaceholder prop.Text
-    field ShowPermissionInTrigger bool
-    field CompactTrigger bool
-    field Placement surface.Placement
-  type ExecutionPermission struct
-    field ID string
-    field Label string
-    field ShortLabel string
-    field Description string
-    field Icon *ui.SVG
-    field Tone ExecutionPermissionTone
-    field Disabled bool
-  type ExecutionPermissionTone int
-  type ExecutionProvider struct
-    field ID string
-    field Label string
-    field Badge string
-    field Icon *ui.SVG
-    field Disabled bool
-  type ExecutionSpeedMode struct
-    field ID string
-    field Label string
-    field Icon *ui.SVG
-    field Speed slider.ReasoningSpeed
-    field Disabled bool
-  type ExecutionState struct
-    field Open bool
-    field Query string
-    field ActiveProvider string
-    method (*ExecutionState) Dismiss()
-    method (*ExecutionState) Refresh()
-    method (*ExecutionState) SetOpen(open bool)
-    method (*ExecutionState) SetQuery(query string)
-  type GoalOptions struct
-    field Status func() GoalStatus
-    field ShowWhenInactive bool
-    field Title prop.Text
-    field Summary prop.Text
-    field Elapsed prop.Text
-    field Rounds prop.Text
-    field Usage prop.Text
-    field BudgetRatio prop.Float64
-    field OnPause func()
-    field OnResume func()
-    field OnCancel func()
-    field OnClear func()
-  type GoalState struct
-    field Open bool
-    method (*GoalState) Dismiss()
-    method (*GoalState) Refresh()
-    method (*GoalState) SetOpen(open bool)
-  type GoalStatus uint8
   type Options struct
     field Label prop.Text
     field Placeholder prop.Text
@@ -8246,7 +8096,7 @@ pkg x/composer
     field Actions func() []ToolbarAction
     field OnAction func(id string)
     field OnPinnedChange func(pinned []string)
-    field Execution ExecutionOptions
+    field Execution x/modelpicker.Options
     field Context ContextOptions
   type TriggerKind string
   type TurnBlock struct
@@ -8412,6 +8262,33 @@ pkg x/filepanel
     method (*ViewState) HasUnsavedChanges() bool
     method (*ViewState) Refresh()
     method (*ViewState) Reset()
+
+pkg x/goal
+  const Active Status = 1
+  const Completed Status = 3
+  const Inactive Status = 0
+  const Paused Status = 2
+  const Stopped Status = 4
+  func Popover(state *State, o Options) ui.Element
+  type Options struct
+    field Status func() Status
+    field ShowWhenInactive bool
+    field Title prop.Text
+    field Summary prop.Text
+    field Elapsed prop.Text
+    field Rounds prop.Text
+    field Usage prop.Text
+    field BudgetRatio prop.Float64
+    field OnPause func()
+    field OnResume func()
+    field OnCancel func()
+    field OnClear func()
+  type State struct
+    field Open bool
+    method (*State) Dismiss()
+    method (*State) Refresh()
+    method (*State) SetOpen(open bool)
+  type Status uint8
 
 pkg x/inlineedit
   const Failed Phase = 4
@@ -8782,6 +8659,134 @@ pkg x/meter
     field Label string
     field Value float64
     field Color style.Color
+
+pkg x/modelpicker
+  const BarControlHeight float32 = 36
+  const BarGap float32 = 6
+  const BarLabelHeight float32 = 18
+  const BarTotalHeight float32 = 60
+  const BarTrackHeight float32 = 24
+  const PermissionToneDanger PermissionTone = 3
+  const PermissionToneDefault PermissionTone = 0
+  const PermissionToneMuted PermissionTone = 1
+  const PermissionToneWarning PermissionTone = 2
+  const ProviderFavorites untyped string = "__favorites__"
+  const SpeedFast Speed = 1
+  const SpeedStandard Speed = 0
+  const SpeedUltrafast Speed = 2
+  func BasicSlider[V ui.ListValue[Level]](selected *ui.Signal[string], levels V, o BasicSliderOptions) ui.Element
+  func Panel(state *State, o Options, width float32) ui.Element
+  func Picker(state *State, o Options) ui.Element
+  func ReasoningLevelRenderer() LevelRenderer
+  func ReasoningSlider[V ui.ListValue[Level]](selected *ui.Signal[string], levels V, o ReasoningSliderOptions) ui.Element
+  func UltrafastIcon() *ui.SVG
+  type BasicSliderOptions struct
+    field Label prop.Text
+    field DefaultID prop.Text
+    field OnChange func(id string)
+  type Level struct
+    field ID string
+    field Label string
+    field ShortLabel string
+    field Ultra bool
+  type LevelContext struct
+    field Label string
+    field Model Model
+    field Levels []Level
+    field SelectedID string
+    field ActiveLevel Level
+    field HasActiveLevel bool
+    field SpeedID string
+    field Speed Speed
+    field ActiveSpeed SpeedMode
+    field HasActiveSpeed bool
+    field SupportedSpeeds []SpeedMode
+    field Fast bool
+    field SupportsFast bool
+    field Disabled bool
+    field OnSelect func(id string)
+    field OnSpeedChange func(id string)
+    field OnFastChange func(fast bool)
+  type LevelRenderer func(ctx ui.Reader[*LevelContext])
+  type Model struct
+    field ID string
+    field Label string
+    field ShortLabel string
+    field ProviderID string
+    field Provider string
+    field Meta string
+    field Icon *ui.SVG
+    field Favorite bool
+    field SupportedEfforts []Level
+    field DefaultEffort string
+    field SupportedSpeeds []SpeedMode
+    field DefaultSpeed string
+    field SupportsFast bool
+    field Disabled bool
+    field RenderLevel LevelRenderer
+    field RenderLevelKey string
+  type Options struct
+    field OnSearchInput func(*ui.TextInputElement)
+    field Providers func() []Provider
+    field ProviderID prop.Text
+    field OnProviderChange func(id string)
+    field Models func() []Model
+    field ModelID prop.Text
+    field OnModelChange func(id string)
+    field OnToggleFavorite func(modelID string)
+    field OnOpenModelSettings func()
+    field LevelTitle prop.Text
+    field Effort prop.Text
+    field OnEffortChange func(id string)
+    field RenderLevel LevelRenderer
+    field Speed prop.Text
+    field OnSpeedChange func(id string)
+    field Fast prop.Bool
+    field FastLabel prop.Text
+    field OnFastChange func(fast bool)
+    field Permissions func() []Permission
+    field PermissionID prop.Text
+    field OnPermissionChange func(id string)
+    field SearchPlaceholder prop.Text
+    field ShowPermissionInTrigger bool
+    field CompactTrigger prop.Bool
+    field Placement surface.Placement
+    method (Options) HasChoices() bool
+  type Permission struct
+    field ID string
+    field Label string
+    field ShortLabel string
+    field Description string
+    field Icon *ui.SVG
+    field Tone PermissionTone
+    field Disabled bool
+  type PermissionTone int
+  type Provider struct
+    field ID string
+    field Label string
+    field Badge string
+    field Icon *ui.SVG
+    field Disabled bool
+  type ReasoningSliderOptions struct
+    field Label prop.Text
+    field DefaultID prop.Text
+    field Speed func() Speed
+    field OnChange func(id string)
+  type Speed int
+  type SpeedMode struct
+    field ID string
+    field Label string
+    field Icon *ui.SVG
+    field Speed Speed
+    field Disabled bool
+  type State struct
+    field Open bool
+    field Query string
+    field ActiveProvider string
+    method (*State) Dismiss()
+    method (*State) Refresh()
+    method (*State) SetOpen(open bool)
+    method (*State) SetQuery(query string)
 
 pkg x/quotapool
   const DefaultDangerAt float64 = 10

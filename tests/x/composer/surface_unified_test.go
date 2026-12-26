@@ -1,7 +1,6 @@
 package composer_test
 
 import (
-	"image/color"
 	"math"
 	"strings"
 	"testing"
@@ -14,13 +13,6 @@ import (
 	"github.com/mira-lake/mila-ui/x/composer"
 )
 
-func composerColorNear(got color.RGBA, want style.Color) bool {
-	return got.A == want.A &&
-		math.Abs(float64(got.R)-float64(want.R)) <= 2 &&
-		math.Abs(float64(got.G)-float64(want.G)) <= 2 &&
-		math.Abs(float64(got.B)-float64(want.B)) <= 2
-}
-
 func countNonSurfacePixels(t *testing.T, tt *testkit.Harness, bounds ui.Rect, surface style.Color) int {
 	t.Helper()
 	img := tt.Image()
@@ -29,7 +21,7 @@ func countNonSurfacePixels(t *testing.T, tt *testkit.Harness, bounds ui.Rect, su
 	count := 0
 	for y := y0; y < y1; y++ {
 		for x := x0; x < x1; x++ {
-			if !composerColorNear(img.RGBAAt(x, y), surface) {
+			if !testkit.ColorNear(img.RGBAAt(x, y), surface) {
 				count++
 			}
 		}
@@ -57,7 +49,7 @@ func TestComposerUnifiedSurfaceAcrossModesAndPlanMode(t *testing.T) {
 			state.PlanMode = tc.planMode
 			var editorBounds ui.Rect
 
-			tt := newTester(t, func() {
+			tt := testkit.NewDeferred(t, func() {
 				theme.AdoptAppearance(appearance)
 				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(tok.Surface.Canvas), style.Padding(16)).Children(func() {
 					var planTint theme.Tint
@@ -98,7 +90,7 @@ func TestComposerUnifiedSurfaceAcrossModesAndPlanMode(t *testing.T) {
 			}
 			for _, s := range samples {
 				got := img.RGBAAt(s.x, s.y)
-				if !composerColorNear(got, wantFace) {
+				if !testkit.ColorNear(got, wantFace) {
 					t.Errorf("%s at (%d,%d) = #%02x%02x%02x, want unified face #%02x%02x%02x",
 						s.name, s.x, s.y, got.R, got.G, got.B, wantFace.R, wantFace.G, wantFace.B)
 				}
@@ -114,7 +106,7 @@ func TestComposerFullWidthEditorAndHoverRevealExpandBadge(t *testing.T) {
 	disableExpand := ui.NewSignal(false)
 	var editorBounds ui.Rect
 
-	tt := newTester(t, func() {
+	tt := testkit.NewDeferred(t, func() {
 		theme.AdoptAppearance(appearance)
 		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(tok.Surface.Canvas), style.Padding(16)).Children(func() {
 			ui.DynamicOn(disableExpand.Get, func(disabled bool) {
@@ -228,7 +220,7 @@ func TestCompactComposerReservesSpaceAboveToolbar(t *testing.T) {
 	defer state.Close()
 	state.ReplaceDraft("Ready to send")
 	sent := 0
-	tt := newComposerTester(t, 680, 500, false, func() {
+	tt := testkit.NewToolbar(t, 680, 500, false, func() {
 		composer.Composer(&state, composer.Options{OnSubmit: func(composer.SubmitEvent) { sent++ }})
 	})
 	checkCompact := func() ui.Rect {
@@ -269,8 +261,8 @@ func TestExpandedComposerKeepsToolbarInsideHeightBudget(t *testing.T) {
 			state.ReplaceDraft(tc.text)
 			var root ui.Element
 			sent := 0
-			tt := newComposerTester(t, 680, 720, false, func() {
-				withReducedMotion(func() {
+			tt := testkit.NewToolbar(t, 680, 720, false, func() {
+				testkit.WithReducedMotion(func() {
 					root = composer.Composer(&state, composer.Options{
 						MaxHeight: float32Val(budget), ExpandedHeight: float32Val(360),
 						OnSubmit: func(composer.SubmitEvent) { sent++ },

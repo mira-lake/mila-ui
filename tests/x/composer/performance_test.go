@@ -8,6 +8,7 @@ import (
 	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/x/composer"
@@ -80,8 +81,8 @@ func BenchmarkDraftSlotSwitchSizes(b *testing.B) {
 			files.Close()
 		}()
 		changes := 0
-		tt := newComposerTester(b, 640, 360, false, func() {
-			withReducedMotion(func() {
+		tt := testkit.NewToolbar(b, 640, 360, false, func() {
+			testkit.WithReducedMotion(func() {
 				composer.Composer(&s, composer.Options{
 					Attachments: composer.AttachmentOptions{
 						Enabled: prop.True,
@@ -158,7 +159,7 @@ func BenchmarkHiddenCollections(b *testing.B) {
 					s.EnqueueBlock(fmt.Sprint(i), nil, nil)
 				}
 			}
-			tt := newComposerTester(b, 680, 500, false, func() { withReducedMotion(func() { composer.Composer(&s, o) }) })
+			tt := testkit.NewToolbar(b, 680, 500, false, func() { testkit.WithReducedMotion(func() { composer.Composer(&s, o) }) })
 			b.ReportAllocs()
 			for b.Loop() {
 				tt.Frame()
@@ -177,8 +178,8 @@ func BenchmarkInlinePillViewportResize(b *testing.B) {
 	}
 	s.ReplaceDraftWithReferences(strings.TrimSuffix(strings.Repeat("@x\n", count), "\n"), refs)
 	width := ui.NewSignal(float32(560))
-	tt := newComposerTester(b, 680, 500, false, func() {
-		withReducedMotion(func() {
+	tt := testkit.NewToolbar(b, 680, 500, false, func() {
+		testkit.WithReducedMotion(func() {
 			composer.Composer(&s, composer.Options{MaxLines: 3}).Style(st.MaxWidth(width.Get))
 		})
 	})
@@ -213,8 +214,8 @@ func BenchmarkStaticDirectoryRefresh(b *testing.B) {
 				rev.Get()
 				return items
 			}
-			tt := newComposerTester(b, 680, 500, false, func() {
-				withReducedMotion(func() {
+			tt := testkit.NewToolbar(b, 680, 500, false, func() {
+				testkit.WithReducedMotion(func() {
 					composer.Composer(&s, o)
 				})
 			})
@@ -258,8 +259,8 @@ func TestComposerWrapsEditedParagraphAtFinalWidth(t *testing.T) {
 	var s composer.State
 	defer s.Close()
 	base := attachmentDraft(&s, count)
-	tt := newComposerTester(t, 680, 500, false, func() {
-		withReducedMotion(func() {
+	tt := testkit.NewToolbar(t, 680, 500, false, func() {
+		testkit.WithReducedMotion(func() {
 			composer.Composer(&s, composer.Options{})
 		})
 	})
@@ -298,7 +299,7 @@ func BenchmarkSurvivingAttachmentAnchors(b *testing.B) {
 	var s composer.State
 	defer s.Close()
 	base := attachmentDraft(&s, count)
-	tt := newComposerTester(b, 680, 500, false, func() { withReducedMotion(func() { composer.Composer(&s, composer.Options{}) }) })
+	tt := testkit.NewToolbar(b, 680, 500, false, func() { testkit.WithReducedMotion(func() { composer.Composer(&s, composer.Options{}) }) })
 	forms := [2]string{base + "a", base + "b"}
 	i := 0
 	b.ReportAllocs()
@@ -334,7 +335,7 @@ func BenchmarkInlinePillPureScroll(b *testing.B) {
 			}
 			s.ReplaceDraftWithReferences(strings.Repeat("@x ", count), refs)
 			o := composer.Options{MaxLines: 4, MaxWidth: 420}
-			tt := newComposerTester(b, 680, 500, false, func() { withReducedMotion(func() { composer.Composer(&s, o) }) })
+			tt := testkit.NewToolbar(b, 680, 500, false, func() { testkit.WithReducedMotion(func() { composer.Composer(&s, o) }) })
 			ed, ok := tt.Find("Message composer")
 			if !ok {
 				b.Fatal("missing editor")

@@ -13,6 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/recorder"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/modelpicker"
 )
 
 // Status describes the caller-reported lifecycle phase of an active session.
@@ -296,7 +297,7 @@ type trayState struct {
 	sendMenuOpen         bool
 	plusMenuOpen         bool
 	focusPin             string
-	execState            ExecutionState
+	execState            modelpicker.State
 	dockDefaultApplied   bool
 	lastDefaultCollapsed bool
 	dockScopeOpen        bool

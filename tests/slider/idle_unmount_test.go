@@ -16,13 +16,6 @@ func TestSliderZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 	low := ui.NewSignal(20.0)
 	high := ui.NewSignal(75.0)
 	elasticVal := ui.NewSignal(50.0)
-	effort := ui.NewSignal("medium")
-	levels := []slider.ReasoningLevel{
-		{ID: "low", Label: "Low"},
-		{ID: "medium", Label: "Medium"},
-		{ID: "high", Label: "High"},
-		{ID: "max", Label: "Max", Ultra: true},
-	}
 
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(360), s.Padding(16), s.Gap(16)).Children(func() {
@@ -41,11 +34,6 @@ func TestSliderZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 					slider.ElasticSlider(elasticVal, 0, 100, slider.ElasticSliderOptions{
 						Label: prop.Str("Intensity"),
 					}).Key("elastic-idle")
-
-					slider.ReasoningSlider(effort, levels, slider.ReasoningSliderOptions{
-						Label: prop.Str("Effort"),
-						Speed: func() slider.ReasoningSpeed { return slider.ReasoningSpeedStandard },
-					}).Key("reasoning-idle")
 				})
 			})
 		})
@@ -54,39 +42,14 @@ func TestSliderZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 	testkit.Settle(t, h, 120)
 	testkit.AssertZeroIdleRepaints(t, h, 100)
 
-	// Trigger value updates via keyboard and signal change, settle, and re-verify idle stability.
+	// Trigger value updates via keyboard, settle, and re-verify idle stability.
 	h.MustFocus("Volume")
 	h.Key(0, ui.KeyRight)
-	effort.Set("high")
 	h.Frame()
 	testkit.Settle(t, h, 120)
-	if val.Peek() <= 40.0 || effort.Peek() != "high" {
-		t.Fatalf("slider interaction did not take effect: val=%v effort=%q", val.Peek(), effort.Peek())
+	if val.Peek() <= 40.0 {
+		t.Fatalf("slider interaction did not take effect: val=%v", val.Peek())
 	}
 	testkit.AssertZeroIdleRepaints(t, h, 100)
-	testkit.AssertCleanUnmount(t, h, mounted)
-}
-
-func TestReasoningSliderContinuousMotionCleanUnmount(t *testing.T) {
-	mounted := ui.NewSignal(true)
-	effort := ui.NewSignal("max")
-	levels := []slider.ReasoningLevel{
-		{ID: "low", Label: "Low"},
-		{ID: "max", Label: "Max", Ultra: true},
-	}
-
-	h := testkit.New(t, func() {
-		ui.Column().Style(s.Width(360), s.Padding(16)).Children(func() {
-			ui.Show(mounted, func() {
-				slider.ReasoningSlider(effort, levels, slider.ReasoningSliderOptions{
-					Label: prop.Str("Peak effort"),
-					Speed: func() slider.ReasoningSpeed { return slider.ReasoningSpeedFast },
-				}).Key("reasoning-active")
-			})
-		})
-	}, testkit.WithSize(420, 180))
-
-	// Step several frames so the continuous ultra/fast particle stream ticks, then unmount cleanly.
-	h.SettleFrames(10)
 	testkit.AssertCleanUnmount(t, h, mounted)
 }

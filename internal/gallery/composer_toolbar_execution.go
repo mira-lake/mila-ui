@@ -9,9 +9,8 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
-	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"github.com/mira-lake/mila-ui/x/composer"
+	"github.com/mira-lake/mila-ui/x/modelpicker"
 )
 
 type composerExecutionSettings struct {
@@ -25,14 +24,14 @@ type composerExecutionSettings struct {
 	Favorites               map[string]bool
 }
 
-func composerToolbarExecutionProviders(locale string) []composer.ExecutionProvider {
+func composerToolbarExecutionProviders(locale string) []modelpicker.Provider {
 	gpLabel := "Gemini Pro (Personal)"
 	guLabel := "Gemini Ultra (Team)"
 	if strings.HasPrefix(locale, "zh") {
 		gpLabel = "Gemini Pro（个人）"
 		guLabel = "Gemini Ultra（团队）"
 	}
-	return []composer.ExecutionProvider{
+	return []modelpicker.Provider{
 		{ID: "codex", Label: "Codex", Icon: brands.OpenAI()},
 		{ID: "claudeAgent", Label: "Claude", Icon: brands.Claude()},
 		{ID: "opencode", Label: "OpenCode", Icon: brands.OpenCode()},
@@ -57,10 +56,10 @@ var (
 	composerBaseExecutionModels = sync.OnceValue(buildBaseExecutionModels)
 
 	composerExecutionModelsMu    sync.RWMutex
-	composerExecutionModelsCache = map[executionModelsCacheKey][]composer.ExecutionModel{}
+	composerExecutionModelsCache = map[executionModelsCacheKey][]modelpicker.Model{}
 )
 
-func executionModelsKey(locale string, base []composer.ExecutionModel, favs map[string]bool) executionModelsCacheKey {
+func executionModelsKey(locale string, base []modelpicker.Model, favs map[string]bool) executionModelsCacheKey {
 	key := executionModelsCacheKey{locale: locale}
 	if len(favs) == 0 {
 		return key
@@ -86,7 +85,7 @@ func executionModelsKey(locale string, base []composer.ExecutionModel, favs map[
 // composerToolbarExecutionModels returns a memoized read-only model list keyed
 // by locale and active favorite flags. Callers that modify returned entries
 // must clone the slice first.
-func composerToolbarExecutionModels(locale string, favs map[string]bool) []composer.ExecutionModel {
+func composerToolbarExecutionModels(locale string, favs map[string]bool) []modelpicker.Model {
 	base := composerBaseExecutionModels()
 	key := executionModelsKey(locale, base, favs)
 
@@ -97,7 +96,7 @@ func composerToolbarExecutionModels(locale string, favs map[string]bool) []compo
 	}
 	composerExecutionModelsMu.RUnlock()
 
-	models := make([]composer.ExecutionModel, len(base))
+	models := make([]modelpicker.Model, len(base))
 	copy(models, base)
 	if len(favs) > 0 {
 		for i := range models {
@@ -120,10 +119,10 @@ func composerToolbarExecutionModels(locale string, favs map[string]bool) []compo
 	return models
 }
 
-func buildBaseExecutionModels() []composer.ExecutionModel {
+func buildBaseExecutionModels() []modelpicker.Model {
 	// Vendor effort levels matching the configured providers' supported stops.
 	// Only genuine ultra / ultrathink stops set Ultra: true.
-	codexLevels := []slider.ReasoningLevel{
+	codexLevels := []modelpicker.Level{
 		{ID: "low", Label: "low", ShortLabel: "low"},
 		{ID: "medium", Label: "medium", ShortLabel: "med"},
 		{ID: "high", Label: "high", ShortLabel: "high"},
@@ -131,7 +130,7 @@ func buildBaseExecutionModels() []composer.ExecutionModel {
 		{ID: "max", Label: "max", ShortLabel: "max"},
 		{ID: "ultra", Label: "ultra", ShortLabel: "ultra", Ultra: true},
 	}
-	claudeLevels := []slider.ReasoningLevel{
+	claudeLevels := []modelpicker.Level{
 		{ID: "low", Label: "low", ShortLabel: "low"},
 		{ID: "medium", Label: "medium", ShortLabel: "med"},
 		{ID: "high", Label: "high", ShortLabel: "high"},
@@ -139,7 +138,7 @@ func buildBaseExecutionModels() []composer.ExecutionModel {
 		{ID: "max", Label: "max", ShortLabel: "max"},
 		{ID: "ultrathink", Label: "ultrathink", ShortLabel: "ultra", Ultra: true},
 	}
-	flexLevels := []slider.ReasoningLevel{
+	flexLevels := []modelpicker.Level{
 		{ID: "none", Label: "none", ShortLabel: "none"},
 		{ID: "low", Label: "low", ShortLabel: "low"},
 		{ID: "medium", Label: "medium", ShortLabel: "med"},
@@ -147,25 +146,25 @@ func buildBaseExecutionModels() []composer.ExecutionModel {
 		{ID: "xhigh", Label: "xhigh", ShortLabel: "xhigh"},
 		{ID: "max", Label: "max", ShortLabel: "max"},
 	}
-	geminiUltraLevels := []slider.ReasoningLevel{
+	geminiUltraLevels := []modelpicker.Level{
 		{ID: "low", Label: "low", ShortLabel: "low"},
 		{ID: "medium", Label: "medium", ShortLabel: "med"},
 		{ID: "high", Label: "high", ShortLabel: "high"},
 		{ID: "xhigh", Label: "xhigh", ShortLabel: "xhigh"},
 	}
-	stdLevels := []slider.ReasoningLevel{
+	stdLevels := []modelpicker.Level{
 		{ID: "low", Label: "low", ShortLabel: "low"},
 		{ID: "medium", Label: "medium", ShortLabel: "med"},
 		{ID: "high", Label: "high", ShortLabel: "high"},
 	}
-	kimiLevels := []slider.ReasoningLevel{
+	kimiLevels := []modelpicker.Level{
 		{ID: "low", Label: "low", ShortLabel: "low"},
 		{ID: "high", Label: "high", ShortLabel: "high"},
 		{ID: "ultra", Label: "ultra", ShortLabel: "ultra", Ultra: true},
 	}
 	gptSpeeds := gptExecutionSpeedModes()
 
-	models := []composer.ExecutionModel{
+	models := []modelpicker.Model{
 		// Codex (OpenAI) — 3-tier speed toggle pills (Fast / Ultrafast)
 		{
 			ID: "gpt-6.2-sol", Label: "GPT-6.2 Sol", ShortLabel: "GPT-6.2 Sol",
@@ -409,7 +408,7 @@ func buildBaseExecutionModels() []composer.ExecutionModel {
 		},
 	}
 	// The renderer receives the live level context from each picker.
-	renderLevel := composer.ReasoningLevelRenderer()
+	renderLevel := modelpicker.ReasoningLevelRenderer()
 	for i := range models {
 		if len(models[i].SupportedSpeeds) > 0 {
 			models[i].RenderLevel = renderLevel
@@ -418,47 +417,47 @@ func buildBaseExecutionModels() []composer.ExecutionModel {
 	return models
 }
 
-func composerToolbarExecutionPermissions(locale string) []composer.ExecutionPermission {
-	return []composer.ExecutionPermission{
+func composerToolbarExecutionPermissions(locale string) []modelpicker.Permission {
+	return []modelpicker.Permission{
 		{
 			ID:         "read-only",
 			Label:      composerToolbarCopy(locale, "PermReadOnly"),
 			ShortLabel: composerToolbarCopy(locale, "PermReadOnlyShort"),
 			Icon:       icons.Eye(),
-			Tone:       composer.PermissionToneMuted,
+			Tone:       modelpicker.PermissionToneMuted,
 		},
 		{
 			ID:         "ask",
 			Label:      composerToolbarCopy(locale, "PermAsk"),
 			ShortLabel: composerToolbarCopy(locale, "PermAskShort"),
 			Icon:       icons.Shield(),
-			Tone:       composer.PermissionToneDefault,
+			Tone:       modelpicker.PermissionToneDefault,
 		},
 		{
 			ID:         "auto-review",
 			Label:      composerToolbarCopy(locale, "PermAuto"),
 			ShortLabel: composerToolbarCopy(locale, "PermAutoShort"),
 			Icon:       icons.ShieldCheck(),
-			Tone:       composer.PermissionToneDefault,
+			Tone:       modelpicker.PermissionToneDefault,
 		},
 		{
 			ID:         "full-access",
 			Label:      composerToolbarCopy(locale, "PermFull"),
 			ShortLabel: composerToolbarCopy(locale, "PermFullShort"),
 			Icon:       icons.ShieldAlert(),
-			Tone:       composer.PermissionToneWarning,
+			Tone:       modelpicker.PermissionToneWarning,
 		},
 	}
 }
 
 // renderDemoCustomLevelSlot demonstrates replacing the default neutral
-// BasicReasoningSlider with a custom stepped energy-block control via RenderLevel.
-func renderDemoCustomLevelSlot(locale string) composer.ExecutionLevelRenderer {
-	return func(read ui.Reader[*composer.ExecutionLevelContext]) {
+// modelpicker.BasicSlider with a custom stepped energy-block control via RenderLevel.
+func renderDemoCustomLevelSlot(locale string) modelpicker.LevelRenderer {
+	return func(read ui.Reader[*modelpicker.LevelContext]) {
 		ui.DynamicOn(func() string { return read.Get().Model.ID }, func(model string) {
 			ctx := read.Peek()
 			if len(ctx.Levels) == 0 {
-				ui.Row().Style(style.Width(style.Fill), style.Height(slider.ReasoningBarTotalHeight), style.Padding(0, 12), style.Gap(8), theme.Style(func(tok *theme.Tokens) style.Attr { return style.Radius(tok.Radius.Card) }), style.Align(style.Center), style.Justify(style.Center), style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border.Alpha(0.45))).
+				ui.Row().Style(style.Width(style.Fill), style.Height(modelpicker.BarTotalHeight), style.Padding(0, 12), style.Gap(8), theme.Style(func(tok *theme.Tokens) style.Attr { return style.Radius(tok.Radius.Card) }), style.Align(style.Center), style.Justify(style.Center), style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border.Alpha(0.45))).
 					Children(func() {
 						ui.Icon(icons.Sparkles()).Style(style.Width(14), style.Height(14), style.TextColor(style.Palette.TextMuted), style.NoShrink(true)).AccessHidden(true)
 						ui.Text(composerToolbarCopy(locale, "EffortHidden")).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
@@ -478,7 +477,7 @@ func renderDemoCustomLevelSlot(locale string) composer.ExecutionLevelRenderer {
 			// Each step stacks a bottom-aligned bar lane over a fixed label lane, so
 			// rising bars share one baseline and every label sits on one line.
 			ui.Column().Style(style.Width(style.Fill)).Children(func() {
-				ui.Row().Style(style.Width(style.Fill), style.Gap(4), style.Align(style.Start), style.Height(slider.ReasoningBarTotalHeight)).Children(func() {
+				ui.Row().Style(style.Width(style.Fill), style.Gap(4), style.Align(style.Start), style.Height(modelpicker.BarTotalHeight)).Children(func() {
 					n := len(ctx.Levels)
 					for i, lvl := range ctx.Levels {
 						item := lvl
@@ -486,7 +485,7 @@ func renderDemoCustomLevelSlot(locale string) composer.ExecutionLevelRenderer {
 						barH := float32(12) + float32(i)*float32(18)/float32(max(1, n-1))
 
 						btn := button.StyleButton(ui.Button(""), button.Style{Variant: button.Quiet, Size: button.Small}).Key("custom-step-"+item.ID).
-							Style(style.Grow(1), style.MinWidth(0), style.Height(slider.ReasoningBarTotalHeight), style.Direction(style.Vertical), style.Align(style.Center), style.Justify(style.Start), style.Gap(slider.ReasoningBarGap), style.Radius(6), style.Background(style.Transparent)).Disabled(func() bool { return read.Get().Disabled }).AccessSelected(selected).
+							Style(style.Grow(1), style.MinWidth(0), style.Height(modelpicker.BarTotalHeight), style.Direction(style.Vertical), style.Align(style.Center), style.Justify(style.Start), style.Gap(modelpicker.BarGap), style.Radius(6), style.Background(style.Transparent)).Disabled(func() bool { return read.Get().Disabled }).AccessSelected(selected).
 							Label(item.Label)
 						btn.Style(style.Cursor(style.CursorPointer), style.Hover(style.Background(style.Palette.SurfaceHover)))
 						composerAction(btn, func() {
@@ -512,7 +511,7 @@ func renderDemoCustomLevelSlot(locale string) composer.ExecutionLevelRenderer {
 								}
 								return barColor
 							}
-							ui.Column().Style(style.Width(style.Fill), style.Height(slider.ReasoningBarControlHeight), style.Padding(0, 4, 3, 4), style.Justify(style.End)).Children(func() {
+							ui.Column().Style(style.Width(style.Fill), style.Height(modelpicker.BarControlHeight), style.Padding(0, 4, 3, 4), style.Justify(style.End)).Children(func() {
 								ui.Box().Style(style.Width(style.Fill), style.Height(barH), style.Radius(4), style.Background(bar)).AccessHidden(true)
 							})
 							lbl := item.ShortLabel
@@ -528,7 +527,7 @@ func renderDemoCustomLevelSlot(locale string) composer.ExecutionLevelRenderer {
 								}
 								return style.Palette.Text
 							}
-							ui.Row().Style(style.Height(slider.ReasoningBarLabelHeight), style.Align(style.Center)).Children(func() {
+							ui.Row().Style(style.Height(modelpicker.BarLabelHeight), style.Align(style.Center)).Children(func() {
 								ui.Text(lbl).Style(style.FontSize(10), style.FontWeight(func() style.Weight {
 									if selected() {
 										return 600
@@ -564,7 +563,7 @@ func (d *composerExecutionSettings) reset() {
 	}
 }
 
-func (d *composerExecutionSettings) selectModel(model composer.ExecutionModel) {
+func (d *composerExecutionSettings) selectModel(model modelpicker.Model) {
 	if len(model.SupportedEfforts) == 0 {
 		d.Effort = ""
 	} else {
@@ -592,11 +591,11 @@ func (d *composerExecutionSettings) selectModel(model composer.ExecutionModel) {
 	}
 }
 
-func (d *composerExecutionSettings) selectSpeed(model composer.ExecutionModel, id string) bool {
+func (d *composerExecutionSettings) selectSpeed(model modelpicker.Model, id string) bool {
 	for _, mode := range model.SupportedSpeeds {
 		if mode.ID == id {
 			d.Speed = id
-			d.Fast = mode.Speed != slider.ReasoningSpeedStandard
+			d.Fast = mode.Speed != modelpicker.SpeedStandard
 			return true
 		}
 	}
@@ -607,14 +606,14 @@ func executionChangeFeedback(locale, label, value string) string {
 	return galleryText(locale, "composerToolbarFeedbackSelector", map[string]any{"field": label, "value": value})
 }
 
-func (d *composerExecutionSettings) options(locale string, onChange func(string, string, string)) composer.ExecutionOptions {
-	model := func(id string) composer.ExecutionModel {
+func (d *composerExecutionSettings) options(locale string, onChange func(string, string, string)) modelpicker.Options {
+	model := func(id string) modelpicker.Model {
 		for _, m := range composerBaseExecutionModels() {
 			if m.ID == id {
 				return m
 			}
 		}
-		return composer.ExecutionModel{}
+		return modelpicker.Model{}
 	}
 	changed := func(field, label, value string) {
 		if field != "effort" {
@@ -627,14 +626,14 @@ func (d *composerExecutionSettings) options(locale string, onChange func(string,
 			onChange(field, label, value)
 		}
 	}
-	return composer.ExecutionOptions{
-		Providers:  func() []composer.ExecutionProvider { return composerToolbarExecutionProviders(locale) },
+	return modelpicker.Options{
+		Providers:  func() []modelpicker.Provider { return composerToolbarExecutionProviders(locale) },
 		ProviderID: func() string { d.selection.Get(); return d.Provider },
 		OnProviderChange: func(id string) {
 			d.Provider = id
 			changed("provider", composerToolbarCopy(locale, "FieldProvider"), id)
 		},
-		Models: func() []composer.ExecutionModel {
+		Models: func() []modelpicker.Model {
 			d.selection.Get()
 			return composerToolbarExecutionModels(locale, d.Favorites)
 		},
@@ -672,7 +671,7 @@ func (d *composerExecutionSettings) options(locale string, onChange func(string,
 			}
 			changed("fast", composerToolbarCopy(locale, "FieldFast"), value)
 		},
-		Permissions:  func() []composer.ExecutionPermission { return composerToolbarExecutionPermissions(locale) },
+		Permissions:  func() []modelpicker.Permission { return composerToolbarExecutionPermissions(locale) },
 		PermissionID: func() string { d.selection.Get(); return d.Permission },
 		OnPermissionChange: func(id string) {
 			d.Permission = id

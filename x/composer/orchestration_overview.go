@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
+	"github.com/mira-lake/mila-ui/internal/uishared/composerface"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
@@ -32,7 +33,7 @@ func renderOrchMoreButton(state *State, o resolvedOptions, tokens ui.Reader[*the
 		Variant: button.Neutral,
 	}).Disabled(o.disabled || o.readOnly).HasPopup(ui.PopupDialog).Expanded(open).KeepFocus()
 	if !o.disabled && !o.readOnly {
-		bindOLEDFocus(tokens, btn)
+		composerface.BindOLEDFocus(tokens, btn)
 		btn.Style(s.BorderWidth(1), s.Dynamic(func() s.Attr {
 			cur := tokens.Get()
 			isOpen := open.Get()

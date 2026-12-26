@@ -11,34 +11,35 @@ import (
 	"github.com/mira-lake/mila-ui/ui/filetree"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/recorder"
-	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/composer"
+	"github.com/mira-lake/mila-ui/x/goal"
 	"github.com/mira-lake/mila-ui/x/meter"
+	"github.com/mira-lake/mila-ui/x/modelpicker"
 	"github.com/mira-lake/mila-ui/x/taskmonitor"
 	"github.com/mira-lake/mila-ui/x/todo"
 	"github.com/mira-lake/mila-ui/x/working"
 )
 
-func sampleExecutionOptions() (
-	func() []composer.ExecutionProvider,
-	func() []composer.ExecutionModel,
-	func() []composer.ExecutionPermission,
+func samplePickerCatalog() (
+	func() []modelpicker.Provider,
+	func() []modelpicker.Model,
+	func() []modelpicker.Permission,
 ) {
-	providers := []composer.ExecutionProvider{{ID: "local", Label: "Local", Icon: icons.Cpu()}}
-	models := []composer.ExecutionModel{{
+	providers := []modelpicker.Provider{{ID: "local", Label: "Local", Icon: icons.Cpu()}}
+	models := []modelpicker.Model{{
 		ID:         "balanced",
 		Label:      "Balanced",
 		ProviderID: "local",
-		SupportedEfforts: []slider.ReasoningLevel{
+		SupportedEfforts: []modelpicker.Level{
 			{ID: "low", Label: "low", ShortLabel: "low"},
 			{ID: "high", Label: "high", ShortLabel: "high"},
 		},
 	}}
-	perms := []composer.ExecutionPermission{{ID: "auto", Label: "Auto"}}
-	return func() []composer.ExecutionProvider { return providers },
-		func() []composer.ExecutionModel { return models },
-		func() []composer.ExecutionPermission { return perms }
+	perms := []modelpicker.Permission{{ID: "auto", Label: "Auto"}}
+	return func() []modelpicker.Provider { return providers },
+		func() []modelpicker.Model { return models },
+		func() []modelpicker.Permission { return perms }
 }
 
 func sampleContextState() *meter.ContextCapacityState {
@@ -137,7 +138,7 @@ func TestComposerExamplesSmoke(t *testing.T) {
 	t.Run("Composer-04", func(t *testing.T) {
 		files := dropzone.NewState()
 		ctxState := sampleContextState()
-		providers, models, perms := sampleExecutionOptions()
+		providers, models, perms := samplePickerCatalog()
 		model := &composerexamples.ToolbarModel{
 			Files:     files,
 			Context:   ctxState,
@@ -181,12 +182,12 @@ func TestComposerExamplesSmoke(t *testing.T) {
 
 	t.Run("Composer-05", func(t *testing.T) {
 		ctxState := sampleContextState()
-		providers, models, perms := sampleExecutionOptions()
+		providers, models, perms := samplePickerCatalog()
 		model := &composerexamples.UtilityRailModel{
 			Todos: ui.NewSignalFunc([]todo.Item{
 				{ID: "t1", Title: "Verify top tray", Status: todo.InProgress},
 			}, nil),
-			GoalStatus: ui.NewSignal(composer.GoalActive),
+			GoalStatus: ui.NewSignal(goal.Active),
 			GoalTitle:  ui.NewSignal("Ship canonical examples"),
 			Tasks: ui.NewSignalFunc([]taskmonitor.Task{
 				{ID: "job-1", Title: "go test ./examples/...", Status: taskmonitor.TaskRunning},
@@ -195,7 +196,7 @@ func TestComposerExamplesSmoke(t *testing.T) {
 			WorkingData: func() working.BarData {
 				return working.BarData{Visible: true, Status: "Working", Execution: working.ExecutionWorking}
 			},
-			Execution: composer.ExecutionOptions{
+			Execution: modelpicker.Options{
 				Providers: providers, Models: models, ModelID: func() string { return "balanced" },
 				Permissions: perms, PermissionID: func() string { return "auto" },
 			},
@@ -218,13 +219,13 @@ func TestComposerExamplesSmoke(t *testing.T) {
 
 	t.Run("Composer-06", func(t *testing.T) {
 		ctxState := sampleContextState()
-		providers, models, perms := sampleExecutionOptions()
+		providers, models, perms := samplePickerCatalog()
 		model := &composerexamples.OrchestrationModel{
 			QueuePaused: ui.NewSignal(false),
 			Context:     ctxState,
 			Status:      func() composer.Status { return composer.StatusStreaming },
 			IsRunning:   func() bool { return true },
-			Execution: composer.ExecutionOptions{
+			Execution: modelpicker.Options{
 				Providers: providers, Models: models, ModelID: func() string { return "balanced" },
 				Permissions: perms, PermissionID: func() string { return "auto" },
 			},

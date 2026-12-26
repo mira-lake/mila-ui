@@ -50,7 +50,7 @@ func setup(t testing.TB, width, height int, configure func(*fixture)) (*fixture,
 	if configure != nil {
 		configure(f)
 	}
-	tt := newTester(t, func() {
+	tt := testkit.NewDeferred(t, func() {
 		c := ui.Current()
 		rev := ui.NewSignal(0)
 		f.update = func() { rev.Set(rev.Peek() + 1) }
@@ -769,7 +769,7 @@ func TestVoicePressDoesNotCrossHostPhaseChange(t *testing.T) {
 func TestComposerDoubleEscapeUsesWindowClock(t *testing.T) {
 	var state composer.State
 	stops := 0
-	tt := newComposerTester(t, 760, 480, false, func() {
+	tt := testkit.NewToolbar(t, 760, 480, false, func() {
 		composer.Composer(&state, composer.Options{
 			Status: statusVal(composer.StatusStreaming), EscapeStop: composer.EscapeStopDouble,
 			OnStop: func() { stops++ },
@@ -795,9 +795,9 @@ func TestComposerUnavailableRetiresArmedEscapeWithoutIdleFrames(t *testing.T) {
 			state.EnqueueBlock("queued", nil, nil)
 			unavailable := ui.NewSignal(false)
 			builds, stops := 0, 0
-			tt := newComposerTester(t, 760, 480, false, func() {
+			tt := testkit.NewToolbar(t, 760, 480, false, func() {
 				builds++
-				withReducedMotion(func() {
+				testkit.WithReducedMotion(func() {
 					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Disabled(func() bool { return unavailable.Get() && mode == "disabled ancestor" }).
 						Hidden(func() bool { return unavailable.Get() && mode == "hidden route" }).Children(func() {
 						composer.Composer(&state, composer.Options{
@@ -847,7 +847,7 @@ func TestComposerInvalidMaxWidthUsesUnconstrainedWidth(t *testing.T) {
 	amount := ui.NewSignal(width)
 	var state composer.State
 	var bounds ui.Rect
-	tt := newComposerTester(t, 760, 480, false, func() {
+	tt := testkit.NewToolbar(t, 760, 480, false, func() {
 		ui.DynamicOn(amount.Get, func(w float32) {
 			e := composer.Composer(&state, composer.Options{MaxWidth: w})
 			ui.Watch(e.Size().Get, func(_, _ ui.Size) { bounds = e.Bounds() })
@@ -874,7 +874,7 @@ func TestDoubleEscapeHintAndStopAtDeadline(t *testing.T) {
 			state := composer.NewState()
 			t.Cleanup(state.Close)
 			stops := 0
-			tt := newComposerTester(t, 760, 480, false, func() {
+			tt := testkit.NewToolbar(t, 760, 480, false, func() {
 				composer.Composer(state, composer.Options{
 					Status: statusVal(composer.StatusStreaming), EscapeStop: composer.EscapeStopDouble,
 					OnStop: func() { stops++ },
@@ -932,7 +932,7 @@ func TestComposerVisibleMountAfterSizeWatcherKeepsFirstFrameToolbarLayout(t *tes
 	var state composer.State
 	t.Cleanup(state.Close)
 	show := ui.NewSignal(false)
-	tt := newComposerTester(t, 760, 480, false, func() {
+	tt := testkit.NewToolbar(t, 760, 480, false, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Gap(8)).Children(func() {
 			// Register a Size watcher before any InView watcher so checkSizes runs
 			// before checkInView during the afterFrame pass when Composer mounts.
