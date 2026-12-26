@@ -88,6 +88,8 @@ func ExpandableCard(expanded *ui.Signal[bool], o ExpandableCardOptions, content 
 
 	hasContent := content != nil
 	reduced := motion.Reduced()
+	winHidden := c.WindowHidden()
+	winActive := c.WindowActive()
 
 	planMemo := ui.NewMemoFunc(func() *cardcore.ExpandablePlan {
 		isExp := expanded != nil && expanded.Get()
@@ -117,16 +119,9 @@ func ExpandableCard(expanded *ui.Signal[bool], o ExpandableCardOptions, content 
 	tokens := paintutil.ObserveTheme(root)
 	hostDisabled, syncDisabled := mount.ObserveHostDisabled(root)
 	dirReader := mount.WatchDirection(c, root)
-	// The layout probe already reports inherited Disabled before paint.
-	// Track the card's bounds on a passive leaf so a second, paint-time
-	// notification won't request another frame on disable or re-enable.
-	var gate *overlay.AvailabilityGate
-	root.Children(func() {
-		bounds := ui.Text("").Style(paintutil.CanvasStyle).HitTest(paintutil.NoHit).AccessHidden(true)
-		gate = overlay.TrackAvailability(bounds, hostDisabled, nil)
-	})
+	inView := root.InView(ui.InViewOptions{})
 	syncUnavailable := func() bool {
-		return syncDisabled() || gate.Peek().Hidden
+		return syncDisabled() || winHidden.Peek()
 	}
 
 	// Give the parent the current width so it can align the card and its
@@ -187,8 +182,7 @@ func ExpandableCard(expanded *ui.Signal[bool], o ExpandableCardOptions, content 
 		}
 		readers.WatchAny(func() any {
 			plan := planMemo.Get()
-			a := gate.Get()
-			instant := reduced.Get() || a.Disabled || a.Hidden || a.Inactive || !a.InView
+			instant := reduced.Get() || hostDisabled.Get() || winHidden.Get() || !winActive.Get() || !inView.Get()
 			return target{plan.TargetWidth, plan.ReducedProgress, instant}
 		}, func(nextRaw, prevRaw any) {
 			if !alive {
