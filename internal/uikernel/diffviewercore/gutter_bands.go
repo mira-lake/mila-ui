@@ -65,7 +65,10 @@ func ProjectGutterBands(
 		if !(clipW > 0) {
 			return
 		}
-		wrapW := SideWrapWidth(paneW, p.GutterW, p.CharW, p.TrackW, p.ClassicIndicators)
+		var wrapW float32
+		if p.Wrap {
+			wrapW = SideWrapWidth(paneW, p.GutterW, p.CharW, p.TrackW, p.ClassicIndicators)
+		}
 		firstLine := FirstVisibleLine(start, end, visTop, func(line int) float64 {
 			return lineTop(side, line)
 		})
@@ -106,7 +109,7 @@ func ProjectGutterBands(
 			}
 			cy0 := max(p.LocalTop, float32(top-p.ScrollY))
 			cy1 := min(p.LocalBottom, float32(bottom-p.ScrollY))
-			if !kernelbase.IsFinite32(cy0) || !kernelbase.IsFinite32(cy1) || cy1 <= cy0 {
+			if !kernelbase.IsFinite32(p.StageRect.Y+cy0) || !kernelbase.PosFinite32(cy1-cy0) {
 				continue
 			}
 			dst = append(dst, GutterBand{
@@ -116,29 +119,32 @@ func ProjectGutterBands(
 		}
 	}
 
-	first := FirstVisibleHunk(hunks, p.Layout, visTop, lineTop)
-	for i := first; i < len(hunks); i++ {
-		h := hunks[i]
-		bandTop, bandBottom, ok := HunkVerticalBand(p.Layout, h, lineTop)
-		if !ok {
+	for _, side := range [...]Side{SideOld, SideNew} {
+		if side == SideOld && !p.WantOld || side == SideNew && !p.WantNew {
 			continue
 		}
-		if bandTop >= visBottom {
-			break
+		x, w := p.Pane.OldX, p.Pane.OldW
+		if side == SideNew {
+			x, w = p.Pane.NewX, p.Pane.NewW
 		}
-		if bandBottom <= visTop {
-			continue
-		}
-		if p.WantOld && h.OldStart >= 0 && h.OldEnd > h.OldStart {
-			stopY := lineTop(SideOld, h.OldEnd)
-			if unified {
-				stopY = lineTop(SideNew, max(0, h.NewStart))
+		first := FirstVisibleHunk(hunks, side, visTop, lineTop)
+		for _, h := range hunks[first:] {
+			start, end := h.lines(side)
+			if lineTop(side, start) >= visBottom {
+				break
 			}
-			projectLines(SideOld, p.Pane.OldX, p.Pane.OldW, h.OldStart, h.OldEnd, stopY)
-		}
-		if p.WantNew && h.NewStart >= 0 && h.NewEnd > h.NewStart {
-			stopY := lineTop(SideNew, h.NewEnd)
-			projectLines(SideNew, p.Pane.NewX, p.Pane.NewW, h.NewStart, h.NewEnd, stopY)
+			if end <= start {
+				continue
+			}
+			var stopY float64
+			if p.Wrap {
+				if unified && side == SideOld {
+					stopY = lineTop(SideNew, max(0, h.NewStart))
+				} else {
+					stopY = lineTop(side, end)
+				}
+			}
+			projectLines(side, x, w, start, end, stopY)
 		}
 	}
 	return dst

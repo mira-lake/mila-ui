@@ -1,6 +1,10 @@
 package annotationcore
 
-import "sort"
+import (
+	"cmp"
+	"slices"
+	"sort"
+)
 
 // RunEmphasis classifies the highest-priority highlight layer for a text run.
 type RunEmphasis uint8
@@ -20,6 +24,7 @@ const (
 
 // TextRun describes one styled text slice within a paragraph together with its
 // source span index, covering note IDs (shortest note first), and draft state.
+// Notes is shared, read-only, and safe to retain across State mutations.
 type TextRun struct {
 	SpanIndex int
 	End       int
@@ -67,7 +72,7 @@ func (p *paragraphRuns) text() []TextRun {
 
 func (p *paragraphRuns) clearDraft() {
 	if p.hasDraft || len(p.draft) > 0 {
-		clear(p.draft[:cap(p.draft)])
+		clear(p.draft)
 		p.draft = p.draft[:0]
 		p.hasDraft = false
 	}
@@ -79,27 +84,15 @@ type noteCoverage struct {
 }
 
 func compareCoveragePriority(a, b noteCoverage) int {
-	if a.runeLen < b.runeLen {
-		return -1
+	if c := cmp.Compare(a.runeLen, b.runeLen); c != 0 {
+		return c
 	}
-	if a.runeLen > b.runeLen {
-		return 1
-	}
-	if a.docOrder < b.docOrder {
-		return -1
-	}
-	if a.docOrder > b.docOrder {
-		return 1
-	}
-	return 0
+	return cmp.Compare(a.docOrder, b.docOrder)
 }
 
 func compareCoverageStart(a, b noteCoverage) int {
-	if a.start < b.start {
-		return -1
-	}
-	if a.start > b.start {
-		return 1
+	if c := cmp.Compare(a.start, b.start); c != 0 {
+		return c
 	}
 	return compareCoveragePriority(a, b)
 }
@@ -107,6 +100,10 @@ func compareCoverageStart(a, b noteCoverage) int {
 // sortNoteCoverageByStart sorts noteCoverage in place without reflect.Swapper
 // allocations using insertion sort for small slices and heapsort otherwise.
 func sortNoteCoverageByStart(a []noteCoverage) {
+	// Paragraphs with distinct note starts already follow document order.
+	if slices.IsSortedFunc(a, compareCoverageStart) {
+		return
+	}
 	n := len(a)
 	if n <= 16 {
 		for i := 1; i < n; i++ {
@@ -168,32 +165,19 @@ func mergeCoverage(dst, left, right []noteCoverage) []noteCoverage {
 	return out
 }
 
-func compactSortedInts(s []int) []int {
-	if len(s) < 2 {
-		return s
-	}
-	k := 1
-	for i := 1; i < len(s); i++ {
-		if s[i] != s[k-1] {
-			s[k] = s[i]
-			k++
-		}
-	}
-	return s[:k]
-}
-
 // ParagraphRunsFor returns the active display runs for paragraph index aligned
 // to doc's span boundaries. When doc is the currently bound document pointer it
 // returns the precomputed slice directly; when doc is a formatting-equivalent
 // snapshot with different span boundaries it projects the active runs onto doc's
-// spans so every run's SpanIndex stays valid for doc.
+// spans so every run's SpanIndex stays valid for doc. Borrow bound runs
+// read-only until the next mutation. Projected runs have their own storage.
 func (s *State) ParagraphRunsFor(doc *Document, index int) []TextRun {
 	if doc == nil || s.document == nil || index < 0 || index >= len(s.runs) {
 		return nil
 	}
 	base := s.runs[index].text()
 	if doc == s.document {
-		return base
+		return base[:len(base):len(base)]
 	}
 	if !s.document.Same(doc) || index >= len(doc.paragraphs) {
 		return nil
@@ -236,7 +220,7 @@ func (s *State) ParagraphRunsFor(doc *Document, index int) []TextRun {
 // DraftAnchorParagraph returns the last paragraph index containing active draft
 // runes, or -1 when no open selection covers any non-empty paragraph range.
 func (s *State) DraftAnchorParagraph() int {
-	if !s.hasSelection || !s.open || s.document == nil {
+	if !s.hasSelection || s.document == nil {
 		return -1
 	}
 	w, ok := s.document.bounds(s.selection)
@@ -253,170 +237,192 @@ func (s *State) DraftAnchorParagraph() int {
 }
 
 // ParagraphMarkers returns the ordered indices into NoteRecords whose starting
-// paragraph is index.
+// paragraph is index. Borrow the indices read-only until the next mutation.
 func (s *State) ParagraphMarkers(index int) []int {
 	if index < 0 || index >= len(s.runs) {
 		return nil
 	}
-	return s.runs[index].markers
+	m := s.runs[index].markers
+	return m[:len(m):len(m)]
 }
 
-// rebuild prepares styled runs and ordered note IDs for a new document or note
-// collection. A formatting-only replacement also needs fresh source spans.
+// rebuild adopts new style boundaries across the entire document.
 func (s *State) rebuild() {
 	if s.document == nil {
-		clear(s.runs)
-		s.runs = nil
 		return
 	}
-	nPara := len(s.document.paragraphs)
-	if cap(s.runs) < nPara {
-		s.runs = make([]paragraphRuns, nPara)
-	} else {
-		if len(s.runs) > nPara {
-			clear(s.runs[nPara:])
-		}
-		s.runs = s.runs[:nPara]
-		for i := range s.runs {
-			clear(s.runs[i].base)
-			s.runs[i].base = s.runs[i].base[:0]
-			s.runs[i].clearDraft()
-			s.runs[i].markers = s.runs[i].markers[:0]
-		}
+	if s.runs == nil {
+		s.runs = make([]paragraphRuns, len(s.document.paragraphs))
 	}
+	s.rebuildRange(rangeWindow{last: len(s.runs) - 1})
+	maxPoints := 0
+	for i := range s.runs {
+		maxPoints = max(maxPoints, len(s.runs[i].base)+1)
+	}
+	if cap(s.pointScratch) > max(256, 4*maxPoints+2*len(s.notes)) {
+		s.pointScratch = nil
+	}
+}
 
-	if cap(s.windowScratch) < len(s.notes) {
-		s.windowScratch = make([]rangeWindow, len(s.notes))
-	} else {
-		s.windowScratch = s.windowScratch[:len(s.notes)]
+// Marker indices can shift anywhere after an edit. Only the edited paragraphs
+// need fresh coverage, including notes crossing in from earlier paragraphs.
+func (s *State) rebuildRange(w rangeWindow) {
+	for i := range s.runs {
+		s.runs[i].markers = s.runs[i].markers[:0]
 	}
-	windows := s.windowScratch
-	for n := range s.notes {
-		// Add/Select validate ranges against this immutable source. A styled
-		// equivalent Document keeps the same paragraph identities and order.
-		windows[n], _ = s.document.bounds(s.notes[n].Range)
-		first := windows[n].first
-		s.runs[first].markers = append(s.runs[first].markers, n)
-		length := 0
-		for pIdx := windows[n].first; pIdx <= windows[n].last; pIdx++ {
-			start, end := windows[n].paragraph(pIdx, s.document.paragraphs[pIdx].runeCount)
-			length += end - start
+	crossing := s.crossingScratch[:0]
+	for i, rec := range s.notes {
+		p := &s.runs[rec.window.first]
+		p.markers = append(p.markers, i)
+		if rec.window.first < w.first && rec.window.last >= w.first {
+			crossing = append(crossing, i)
 		}
-		s.notes[n].runeLen = length
 	}
-
-	// Allocate a fresh backing slab per rebuild so previously published
-	// TextRun.Notes slices captured by click handlers remain immutable.
-	var noteIDSlab []uint64
-	if len(s.notes) > 0 {
-		noteIDSlab = make([]uint64, 0, len(s.notes)*2)
-	}
-
-	starts := s.activeScratch
-	endPoints := s.endScratch
-	covering := s.coverScratch
-	merged := s.mergeScratch
-	points := s.pointScratch
-	for i := range s.document.paragraphs {
+	sel := s.selectionWindow(s.hasSelection, s.selection)
+	for i := w.first; i <= w.last; i++ {
 		p := &s.document.paragraphs[i]
-		points = append(points[:0], 0)
-		points = append(points, p.spanEnds...)
-		starts = starts[:0]
-		endPoints = endPoints[:0]
-		for n, window := range windows {
-			start, end := window.paragraph(i, p.runeCount)
+		r := &s.runs[i]
+		crossing = append(crossing, r.markers...)
+		starts := s.activeScratch[:0]
+		remaining := crossing[:0]
+		for _, n := range crossing {
+			rec := s.notes[n]
+			if rec.window.last > i {
+				remaining = append(remaining, n)
+			}
+			start, end := rec.window.paragraph(i, p.runeCount)
 			if start < end {
-				points = append(points, start, end)
-				starts = append(starts, noteCoverage{
-					start:    start,
-					end:      end,
-					runeLen:  s.notes[n].runeLen,
-					docOrder: n,
-					id:       s.notes[n].ID,
-				})
-				endPoints = append(endPoints, end)
+				starts = append(starts, noteCoverage{start: start, end: end, runeLen: rec.runeLen, docOrder: n, id: rec.ID})
 			}
 		}
-		if len(starts) > 1 {
-			sortNoteCoverageByStart(starts)
-			sort.Ints(endPoints)
+		crossing = remaining
+		s.rebuildParagraph(r, p, starts)
+		if start, end := sel.paragraph(i, p.runeCount); start < end {
+			r.selectRunes(p, start, end)
 		}
-		sort.Ints(points)
-		points = compactSortedInts(points)
-
-		runs := s.runs[i].base[:0]
-		if need := max(0, len(points)-1); cap(runs) < need {
-			runs = make([]TextRun, 0, need)
-		}
-		covering = covering[:0]
-		spanIndex, startIdx, endIdx := 0, 0, 0
-		for n := 0; n+1 < len(points); n++ {
-			from, to := points[n], points[n+1]
-			for spanIndex+1 < len(p.spanEnds) && from >= p.spanEnds[spanIndex] {
-				spanIndex++
-			}
-			// Expire notes whose coverage ended at or before from.
-			if endIdx < len(endPoints) && endPoints[endIdx] <= from {
-				for endIdx < len(endPoints) && endPoints[endIdx] <= from {
-					endIdx++
-				}
-				kept := 0
-				for _, cover := range covering {
-					if cover.end > from {
-						covering[kept] = cover
-						kept++
-					}
-				}
-				covering = covering[:kept]
-			}
-			// Activate notes starting at from while preserving (runeLen, docOrder) order.
-			if startIdx < len(starts) && starts[startIdx].start == from {
-				batchStart := startIdx
-				for startIdx < len(starts) && starts[startIdx].start == from {
-					startIdx++
-				}
-				added := starts[batchStart:startIdx]
-				switch {
-				case len(covering) == 0:
-					// starts is already ordered by compareCoveragePriority within equal start.
-					covering = append(covering, added...)
-				case len(added) == 1:
-					item := added[0]
-					pos := sort.Search(len(covering), func(k int) bool {
-						return compareCoveragePriority(covering[k], item) >= 0
-					})
-					covering = append(covering, noteCoverage{})
-					copy(covering[pos+1:], covering[pos:])
-					covering[pos] = item
-				default:
-					merged = mergeCoverage(merged, covering, added)
-					covering, merged = merged, covering[:0]
-				}
-			}
-
-			run := TextRun{
-				SpanIndex: spanIndex,
-				End:       to,
-				Text:      p.sliceText(from, to),
-			}
-			if len(covering) > 0 {
-				lo := len(noteIDSlab)
-				for _, cover := range covering {
-					noteIDSlab = append(noteIDSlab, cover.id)
-				}
-				hi := len(noteIDSlab)
-				run.Notes = noteIDSlab[lo:hi:hi]
-			}
-			runs = append(runs, run)
-		}
-		s.runs[i].base = runs
 	}
+	s.crossingScratch = crossing[:0]
+}
+
+// coverageSize counts IDs once per distinct coverage interval. At each
+// boundary the difference between starts and ends is the active count.
+func coverageSize(starts []noteCoverage, ends []int) int {
+	total := 0
+	for i, j := 0, 0; j < len(ends); {
+		at := ends[j]
+		if i < len(starts) {
+			at = min(at, starts[i].start)
+		}
+		for i < len(starts) && starts[i].start == at {
+			i++
+		}
+		for j < len(ends) && ends[j] == at {
+			j++
+		}
+		total += i - j
+	}
+	return total
+}
+
+func (s *State) rebuildParagraph(r *paragraphRuns, p *Paragraph, starts []noteCoverage) {
+	points := append(s.pointScratch[:0], 0)
+	points = append(points, p.spanEnds...)
+	endPoints := s.endScratch[:0]
+	for _, c := range starts {
+		points = append(points, c.start, c.end)
+		endPoints = append(endPoints, c.end)
+	}
+	if len(starts) > 1 {
+		sortNoteCoverageByStart(starts)
+		slices.Sort(endPoints)
+	}
+	if len(starts) > 0 {
+		slices.Sort(points)
+	}
+	points = slices.Compact(points)
+	need := len(points) - 1
+	// Keep room for incremental edits, release outsized style buffers.
+	if cap(r.base) < need {
+		r.base = make([]TextRun, 0, max(need, 2*cap(r.base)))
+	} else if cap(r.base) > max(64, 4*need) {
+		r.base = make([]TextRun, 0, need)
+	} else if len(r.base) > need {
+		clear(r.base[need:])
+	}
+	if cap(r.draft) > max(64, 4*(need+2)) {
+		r.draft = nil
+	}
+	r.clearDraft()
+	runs := r.base[:0]
+	covering := s.coverScratch[:0]
+	merged := s.mergeScratch[:0]
+	slab := make([]uint64, coverageSize(starts, endPoints))
+	var ids []uint64
+	spanIndex, startIdx, endIdx := 0, 0, 0
+	for n := 0; n+1 < len(points); n++ {
+		from, to := points[n], points[n+1]
+		for spanIndex+1 < len(p.spanEnds) && from >= p.spanEnds[spanIndex] {
+			spanIndex++
+		}
+		changed := false
+		// Expire notes whose coverage ended at or before from.
+		if endIdx < len(endPoints) && endPoints[endIdx] <= from {
+			for endIdx < len(endPoints) && endPoints[endIdx] <= from {
+				endIdx++
+			}
+			changed = true
+			kept := 0
+			for _, cover := range covering {
+				if cover.end > from {
+					covering[kept] = cover
+					kept++
+				}
+			}
+			covering = covering[:kept]
+		}
+		// Activate notes starting at from while preserving (runeLen, docOrder) order.
+		if startIdx < len(starts) && starts[startIdx].start == from {
+			changed = true
+			batchStart := startIdx
+			for startIdx < len(starts) && starts[startIdx].start == from {
+				startIdx++
+			}
+			added := starts[batchStart:startIdx]
+			switch {
+			case len(covering) == 0:
+				// starts is already ordered by compareCoveragePriority within equal start.
+				covering = append(covering, added...)
+			case len(added) == 1:
+				item := added[0]
+				pos := sort.Search(len(covering), func(k int) bool {
+					return compareCoveragePriority(covering[k], item) >= 0
+				})
+				covering = append(covering, noteCoverage{})
+				copy(covering[pos+1:], covering[pos:])
+				covering[pos] = item
+			default:
+				merged = mergeCoverage(merged, covering, added)
+				covering, merged = merged, covering[:0]
+			}
+		}
+
+		if changed {
+			ids = nil
+			if n := len(covering); n > 0 {
+				ids, slab = slab[:n:n], slab[n:]
+				for j, c := range covering {
+					ids[j] = c.id
+				}
+			}
+		}
+		runs = append(runs, TextRun{SpanIndex: spanIndex, End: to, Text: p.sliceText(from, to), Notes: ids})
+	}
+	r.base = runs
 	s.activeScratch = starts[:0]
 	s.endScratch = endPoints[:0]
 	s.coverScratch = covering[:0]
 	s.mergeScratch = merged[:0]
 	s.pointScratch = points[:0]
-	s.refreshSelection(false, Range{})
 }
 
 func (s *State) selectionWindow(has bool, r Range) rangeWindow {
@@ -480,8 +486,8 @@ func (p *paragraphRuns) selectRunes(para *Paragraph, start, end int) {
 			from = part.End
 		}
 	}
-	if len(draft) < cap(draft) {
-		clear(draft[len(draft):cap(draft)])
+	if len(draft) < len(p.draft) {
+		clear(p.draft[len(draft):])
 	}
 	p.draft = draft
 	p.hasDraft = true

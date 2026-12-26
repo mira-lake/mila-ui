@@ -102,7 +102,9 @@ func (s *NavigatorState) BeginOpen() (opening bool) {
 
 // FilterSources excludes reverted entries unless includeReverted is true, and
 // counts non-reverted Turn entries as indexedTurns. When filtered is false,
-// callers can use entries directly without copying.
+// callers can use entries directly without copying. Returned indices are
+// borrowed until the next call on this state. Use slices.Clone to keep them.
+// A state must not be shared between concurrent callers.
 func (s *NavigatorState) FilterSources(entries EntryCatalog, includeReverted bool) (indices []int, filtered bool, indexedTurns int) {
 	if entries == nil || entries.EntryCount() == 0 {
 		s.historyIndices = nil
@@ -114,7 +116,7 @@ func (s *NavigatorState) FilterSources(entries EntryCatalog, includeReverted boo
 		e := entries.EntryAt(i)
 		if e.Reverted {
 			if !includeReverted && out == nil {
-				out = resizeInts(s.historyIndices, n)[:i]
+				out = resize(s.historyIndices, n)[:i]
 				for j := range i {
 					out[j] = j
 				}
@@ -192,12 +194,16 @@ func ActiveMarkerRect(rowX, rowY, rowW, rowH float32, rtl bool) (x, y, w, h floa
 	rowY = kernelbase.FiniteOrZero32(rowY)
 	rowW = kernelbase.FiniteOrZero32(rowW)
 	rowH = kernelbase.FiniteOrZero32(rowH)
-	h = min(float32(16), max(float32(12), rowH-20))
-	w = 2.5
-	x = rowX + 3
+	rowW = max(0, rowW)
+	rowH = max(0, rowH)
+	h = min(rowH, 16, max(12, rowH-20))
+	w = min(rowW, 2.5)
+	space := float64(rowW) - float64(w)
+	offset := min(3, space)
 	if rtl {
-		x = rowX + rowW - 3 - w
+		offset = space - offset
 	}
-	y = rowY + (rowH-h)/2
-	return x, y, w, h
+	left := float64(rowX) + offset
+	top := float64(rowY) + (float64(rowH)-float64(h))/2
+	return rowPaintRect(rowX, rowY, left, top, w, h)
 }
