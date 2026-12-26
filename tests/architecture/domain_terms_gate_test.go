@@ -19,6 +19,17 @@ var forbiddenPublicUIDomainTerms = map[string]bool{
 	"Provider": true, "Providers": true,
 	"Quota": true, "Quotas": true,
 	"Agent": true, "Agents": true,
+	"Turn": true, "Turns": true,
+	"Compaction": true,
+	"Workbench":  true,
+	"Recap":      true, "Recaps": true,
+}
+
+var forbiddenPublicUIDomainCompoundTerms = map[string]bool{
+	"ToolCall":   true,
+	"ToolCalls":  true,
+	"ToolGroup":  true,
+	"ToolGroups": true,
 }
 
 func splitCamelWords(ident string) []string {
@@ -52,18 +63,27 @@ func splitCamelWords(ident string) []string {
 }
 
 func forbiddenDomainTerm(ident string) string {
-	for _, w := range splitCamelWords(ident) {
+	words := splitCamelWords(ident)
+	for i, w := range words {
 		if forbiddenPublicUIDomainTerms[w] {
 			return w
+		}
+		if i+1 < len(words) {
+			pair := w + words[i+1]
+			if forbiddenPublicUIDomainCompoundTerms[pair] {
+				return pair
+			}
 		}
 	}
 	return ""
 }
 
-// legacyPublicUIDomainSymbolAllowlist pins pre-existing generic identity fields
+// legacyPublicUIDomainSymbolAllowlist pins pre-existing generic identifiers
 // whose names overlap forbidden domain words; entries are exact pkg.Symbol keys.
 var legacyPublicUIDomainSymbolAllowlist = map[string]bool{
-	"ui/filetree.FileRef.Session": true,
+	"ui/filetree.FileRef.Session":    true,
+	"ui/motion.DisclosureTurn":       true, // Rotational angular turn for a disclosure indicator, not a conversation turn.
+	"ui/motion.DisclosureTurnSpring": true, // Rotational angular turn for a disclosure indicator, not a conversation turn.
 }
 
 func publicUIDomainTermProblems(files map[string]*ast.File, allowlist map[string]bool) []string {
@@ -153,7 +173,8 @@ func publicUIDomainTermProblems(files map[string]*ast.File, allowlist map[string
 
 // TestPublicUIForbidsDomainTerms ensures stable ui/* packages do not introduce
 // domain-specific exported identifiers, struct fields, or interface methods
-// (Session, Worktree, Provider, Quota, Agent) that belong in experimental x/*.
+// (Session, Worktree, Provider, Quota, Agent, Turn, Compaction, Workbench,
+// Recap, ToolCall, ToolGroup) that belong in experimental x/*.
 func TestPublicUIForbidsDomainTerms(t *testing.T) {
 	files := map[string]*ast.File{}
 	walkPublicUIPackages(t, func(rel string, _ *token.FileSet, src uiSource) {

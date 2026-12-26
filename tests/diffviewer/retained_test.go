@@ -2,7 +2,6 @@ package diffviewer_test
 
 import (
 	"runtime"
-	"slices"
 	"testing"
 	"time"
 	"weak"
@@ -65,48 +64,6 @@ func TestControlledLayoutAndReentrantReplacement(t *testing.T) {
 	}
 	if b, _ := tt.AccessNamed("Unified view"); !b.Checked || d.Layout != editor.DiffUnified || requests != 2 || initialBuilds == 0 || builds != initialBuilds || !tt.HasText("replacement") || !tt.HasText("+2") {
 		t.Fatalf("layout=%v requests=%d builds=%d texts=%v", d.Layout, requests, builds, tt.Texts())
-	}
-}
-
-func TestTurnChangesProposalsAndEquivalentSnapshots(t *testing.T) {
-	d := sampleUnifiedDiff("before", "after")
-	files := []diffviewer.FileChange{{ID: "src", Path: "source.go", Diff: d}}
-	snapshots := ui.NewSignalFunc(files, nil)
-	state := diffviewer.TurnChangesState{Expanded: true, ExpandedFile: map[string]bool{"other": true}}
-	requests, builds := 0, 0
-	tt := tester(t, func() {
-		motion.Adopt(motion.Policy{ReduceMotion: true})
-		diffviewer.TurnChanges(&state, snapshots.Get, diffviewer.TurnChangesOptions{RenderPreview: func(f diffviewer.FileChange) { builds++; ui.Text("preview " + f.Path) },
-			OnStateChange: func(next diffviewer.TurnChangesState) {
-				requests++
-				if state.FileExpanded("src") || !next.FileExpanded("src") {
-					t.Fatal("proposal mutated the original map")
-				}
-				if requests == 1 {
-					next.CollapseFiles()
-					return
-				}
-				state = next
-				state.Refresh()
-				ui.Flush()
-				snapshots.Set(slices.Clone(files))
-			}})
-	}, 600, 420)
-	if err := tt.Click("source.go"); err != nil {
-		t.Fatal(err)
-	}
-	if !state.FileExpanded("other") || builds != 0 {
-		t.Fatal("rejected proposal changed a disclosure")
-	}
-	if err := tt.Click("source.go"); err != nil {
-		t.Fatal(err)
-	}
-	for range 3 {
-		snapshots.Set(slices.Clone(files))
-		tt.Frame()
-	}
-	if requests != 2 || builds != 1 || !tt.HasText("preview source.go") {
-		t.Fatalf("requests=%d builds=%d texts=%v", requests, builds, tt.Texts())
 	}
 }
 

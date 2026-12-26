@@ -5,26 +5,26 @@ extended: true
 
 # DiffViewer (`ui/diffviewer`)
 
-Split and unified native diff viewer around a caller-retained `*editor.DiffState` with intraline highlights, collapsible context, hunk revert/adopt actions, line selection, and review annotations.
+Split and unified native diff viewer and isolated read-only diff preview around a caller-retained `*editor.DiffState` with intraline highlights, collapsible context, hunk revert/adopt actions, line selection, and review annotations.
 
 ## Use / Do Not Use
 
 - Use `diffviewer.DiffViewer` when comparing two text buffers (`Old` and `New`) in split or unified layouts, optionally editable, with find, go-to-line, hunk navigation, hunk actions, and inline annotations.
-- Use `diffviewer.TurnChanges` with `*diffviewer.TurnChangesState` for compact end-of-turn multi-file change cards that expand inline read-only quick previews or call `TurnChangesOptions.OnOpenDiff` / `OnOpenFile`.
+- Use `diffviewer.ReadOnlyPreview` with `diffviewer.PreviewOptions` to mount an isolated read-only mirror of a caller's `*editor.DiffState` (even when simultaneously mounted in a full `DiffViewer`) without mutating the source state.
+- Use `turnchanges.Card` (`x/turnchanges`, [turn-changes.md](turn-changes.md)) for compact end-of-turn multi-file change summary cards.
 - Do not use for standalone `+N / -M` readouts without diff buffers; use `diffviewer.DiffStats` ([diff-stats.md](diff-stats.md)).
 - Do not use for inline AI prose diffs or single-file editing; use `ui/textdiff` or `ui/codeeditor` ([code-editor.md](code-editor.md)).
 
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/ui/diffviewer` (and `github.com/egoist/mygo/ui/editor` for `*editor.DiffState` and `*editor.Buffer`, plus `github.com/mira-lake/mila-ui/ui/prop` for `prop.Text` and `prop.Bool`).
-- Primary calls: `diffviewer.DiffViewer(d, o)` (`ui.Element`, panics if `d` is nil) with `diffviewer.Options`, plus `diffviewer.TurnChanges(state, files, o)` (`func TurnChanges[L ui.ListValue[FileChange]](state *TurnChangesState, files L, o TurnChangesOptions) ui.Element`) with `diffviewer.TurnChangesState`, `diffviewer.TurnChangesOptions`, `diffviewer.FileChange` (using `DiffCounts` for `Stats`), and `diffviewer.FileChangeKind` (`diffviewer.FileModified`, `diffviewer.FileAdded`, `diffviewer.FileDeleted`, `diffviewer.FileRenamed`).
+- Primary calls: `diffviewer.DiffViewer(d, o)` (`ui.Element`, panics if `d` is nil) with `diffviewer.Options`, plus `diffviewer.ReadOnlyPreview(d, o)` (`ui.Element`, panics if `d` is nil) with `diffviewer.PreviewOptions` (`Height`, `Style`, `ColorMode`, `Theme`, `Frameless`, `ShowScopeContext`, `Revision`).
 - Reactive vs static channels in `diffviewer.Options`: reactive fields are `Title`, `OldTitle`, `NewTitle` (`prop.Text`, accepting `prop.Str` or `func() string`), `Editable` (`prop.Bool`, accepting `prop.True`/`prop.Flag` or `func() bool`), `Layout` (`func() editor.DiffLayout`, paired with `OnLayoutChange`), and `Revision` (`func() uint64`). Mount-time static fields are `Height`, `Style`, `ColorMode`, `Theme`, `Controls`, `CopyNew`, `HideHeader`, `HideStatus`, `Frameless`, `ShowScopeContext`, and `Actions` (wrap in `ui.DynamicOn` if they must change dynamically).
 - Forms: `DiffViewer-01..16` (split, unified, intraline highlights, collapsible context, soft wrap, editable diff, hunk revert/adopt, line selection, review annotations, hunk review requests, shared diff document, syntax themes, partial patch, added/deleted files, equal/empty diff, large virtualized diff).
 
 ## State, Identity & Host Ownership
 
 - Retain one non-nil `*editor.DiffState` (and its `Old`/`New` `*editor.Buffer` values) per mounted comparison and window outside rendering; never recreate buffers during `View`. Switch `*editor.DiffState` instances with `ui.DynamicOn` keyed by the state pointer (and chain `.Key(...)` on the returned `ui.Element` in lists).
-- Retain one `*diffviewer.TurnChangesState` per turn and window for `diffviewer.TurnChanges` (a nil `TurnChangesState` renders all rows open with no collapse toggle; see [turn-changes.md](turn-changes.md)).
 - No public `Close()` method exists on `ui/diffviewer`; unmount cleanup runs automatically, while the host owns buffer lifecycles, file writes, patch export, and Git staging.
 - Configure native diff callbacks (`RenderHunkActions`, `RenderAnnotation`, `Editable`, `Layout`) on `*editor.DiffState` before mounting; `DiffViewer` installs library find, go-to-line, and hunk action bars only when those callbacks are nil.
 
@@ -32,16 +32,17 @@ Split and unified native diff viewer around a caller-retained `*editor.DiffState
 
 - `DiffViewer` returns the enclosing viewer frame `ui.Element`, which is not a focusable text input; call `Focus()` on `*editor.DiffState` to focus the native diff. Chain native `.Disabled(...)` on the returned `ui.Element` (or an ancestor) to disable viewer interaction.
 - Ordinary edits through either `Buffer` are observed directly, while replacing buffer pointers, annotations, or native fields requires advancing `Options.Revision` after the change (replacing a buffer resets viewport and line selection). With `Options.Layout` set, the toolbar proposes changes to `OnLayoutChange` and reads back the host's decision; without it, the toolbar writes the native diff state's `Layout` before notifying the host.
+- `ReadOnlyPreview` strictly suppresses editing, hunk actions, bindings, line selection, and gutter callbacks without mutating `d`; advancing `PreviewOptions.Revision` rebinds visible native part renderers (`RenderSeparator`, `RenderFindBar`, `RenderGoToLine`) in place while preserving split position and open find/go-to-line bars unless mirrored buffers or display fields changed.
 - `Options.CopyNew` exports the current `New` buffer with normalized LF line endings, not raw disk bytes or a unified patch; `Options.Actions` (`func()`) builds host toolbar controls synchronously in the header.
-- When `Options.Theme` is nil, `DiffViewer` resolves appearance via `Options.Style`, `Options.ColorMode`, and `theme.DiffTokensFor` (honoring `HighContrastDiff` when active); supply an explicit `*editor.Theme` to override both syntax and diff inks.
+- When `Options.Theme` is nil, `DiffViewer` and `ReadOnlyPreview` resolve appearance via `Style`, `ColorMode`, and `theme.DiffTokensFor` (honoring `HighContrastDiff` when active); supply an explicit `*editor.Theme` to override both syntax and diff inks.
 - Calling `LineTop` or `SetScrollY` outside layout right after replacing old or new buffers can use the native default font until layout applies `theme.TokensOf().Typography.MonoFont`. `Options.Frameless` omits the outer frame border and radius for seamless embedding; `Options.ShowScopeContext` appends the enclosing symbol heading to collapsed-context dividers; reduced motion is configured ambiently via `theme.WithReducedMotion` or `motion.Adopt`; `DiffStatsOptions.OmitZero` drops zero halves when only one side is nonzero ([diff-stats.md](diff-stats.md)).
-- In `diffviewer.TurnChanges`, pass `files` as any `ui.ListValue[FileChange]` (typed `[]FileChange(nil)` when passing a nil literal); setting `TurnChangesOptions.VisibleLimit > 0` shows a show-more toggle only when `state` is non-nil, and custom `TurnChangesOptions.RenderPreview` (`func(FileChange)`) closures must stay read-only.
 
 ## Layout & Sizing
 
-- `DiffViewer` fills its parent width and sizes the diff stage to `Options.Height` (340 DIP default) unless `s.FitContent` is enabled on `*editor.DiffState`.
+- `DiffViewer` fills its parent width and sizes the diff stage to `Options.Height` (340 DIP default; `ReadOnlyPreview` defaults to 220 DIP) unless `s.FitContent` is enabled on `*editor.DiffState`.
 
 ## Related & Next Hop
 
 - Standalone diff counts: [diff-stats.md](diff-stats.md)
+- End-of-turn file change summaries: [turn-changes.md](turn-changes.md)
 - Code and diff workbench patterns: [patterns-code-and-ai.md](../patterns-code-and-ai.md)

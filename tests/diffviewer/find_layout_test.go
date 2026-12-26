@@ -142,13 +142,12 @@ func TestDiffViewerFindBarFitRevision(t *testing.T) {
 	}
 }
 
-func TestTurnPreviewDefaultFindBarHost(t *testing.T) {
+func TestReadOnlyPreviewDefaultFindBarHost(t *testing.T) {
 	text := strings.Repeat("word\n", 20)
 	d := &editor.DiffState{Old: editor.NewBuffer(text), New: editor.NewBuffer(text)}
 	rev := ui.NewSignal(uint64(0))
-	state := diffviewer.TurnChangesState{Expanded: true, ExpandedFile: map[string]bool{"f": true}}
 	tt := reducedTester(t, func() {
-		diffviewer.TurnChanges(&state, []diffviewer.FileChange{{ID: "f", Path: "file", Diff: d}}, diffviewer.TurnChangesOptions{Revision: rev.Get, PreviewHeight: 220})
+		diffviewer.ReadOnlyPreview(d, diffviewer.PreviewOptions{Revision: rev.Get, Height: 220})
 	}, 800, 510)
 	tt.SetLocale("en")
 	base, _ := tt.AccessByRole(ui.RoleTextField, "New text")

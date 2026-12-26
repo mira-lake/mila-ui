@@ -217,7 +217,7 @@ Open a package below for its source. From a checkout, run `go doc -all ./ui/butt
 | | [ui/codeeditor](ui/codeeditor) | Editable multi-tab/single-file code views with find/replace, go-to-line, save receipts |
 | | [ui/annotation](ui/annotation) | Version-bound rich-text annotations and collected feedback |
 | | [ui/textdiff](ui/textdiff) | Selectable inline prose changes with Unicode-safe word/grapheme comparison |
-| | [ui/diffviewer](ui/diffviewer) | Unified & split patch viewers with hunk navigation and summary metrics |
+| | [ui/diffviewer](ui/diffviewer) | Unified & split patch viewers, isolated read-only diff previews (`ReadOnlyPreview`), hunk navigation and summary metrics |
 | | [ui/filter](ui/filter) | Host-owned flat AND condition builder through a finite-choice filter toolbar |
 | **Experimental Domain & Shells ([`x/*`](x/README.md))** | [x/session](x/session) | Session status dots, program tags, runtime tags, and worker/worktree badges |
 | | [x/inlineedit](x/inlineedit) | Selection-anchored AI rewrite controls with host-owned requests and acceptance |
@@ -231,6 +231,7 @@ Open a package below for its source. From a checkout, run `go doc -all ./ui/butt
 | | [x/taskmonitor](x/taskmonitor) | Background task monitoring popovers and live task status panels |
 | | [x/todo](x/todo) | External three-state AI plan popovers, inline lists, and segmented status rails |
 | | [x/toolcall](x/toolcall) | Tool invocation rows, chronological execution groups with priority-ranked filters, reasoning cards, and conversation recap cards |
+| | [x/turnchanges](x/turnchanges) | Read-only end-of-turn file change summary cards with aggregated stats, kind badges, overflow folding, and inline read-only diff previews |
 | | [x/machineview](x/machineview) | Collapsible multi-machine service status overview panels with shared legend spotlighting and collapsed worst-case rollup bars |
 | | [x/taskcard](x/taskcard) | Delegated agent task cards showing execution status and raw dispatch details |
 | | [x/quotapool](x/quotapool) | Multi-provider subscription quota pool rails, indicators, and detail cards |

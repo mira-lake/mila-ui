@@ -1117,10 +1117,6 @@ pkg ui/descriptions
     field InlineLabel bool
 
 pkg ui/diffviewer
-  const FileAdded FileChangeKind = 1
-  const FileDeleted FileChangeKind = 2
-  const FileModified FileChangeKind = 0
-  const FileRenamed FileChangeKind = 3
   const StatsBar StatsVariant = 1
   const StatsBinary StatsStatus = 4
   const StatsCompact StatsVariant = 2
@@ -1132,7 +1128,7 @@ pkg ui/diffviewer
   const StatsUnknown StatsStatus = 0
   func DiffStats[V CountsValue](counts V, o DiffStatsOptions) ui.Element
   func DiffViewer(d *ui/editor.DiffState, o Options) ui.Element
-  func TurnChanges[L ui.ListValue[FileChange]](state *TurnChangesState, files L, o TurnChangesOptions) ui.Element
+  func ReadOnlyPreview(d *ui/editor.DiffState, o PreviewOptions) ui.Element
   type CountsValue interface
     embed DiffCounts | func() DiffCounts
   type DiffCounts struct
@@ -1144,14 +1140,6 @@ pkg ui/diffviewer
     field Label prop.Text
     field CountWidth float32
     field OmitZero bool
-  type FileChange struct
-    field ID string
-    field Path string
-    field PreviousPath string
-    field Kind FileChangeKind
-    field Stats DiffCounts
-    field Diff *ui/editor.DiffState
-  type FileChangeKind uint8
   type Options struct
     field Title prop.Text
     field OldTitle prop.Text
@@ -1171,35 +1159,16 @@ pkg ui/diffviewer
     field Layout func() ui/editor.DiffLayout
     field OnLayoutChange func(ui/editor.DiffLayout)
     field Editable prop.Bool
-  type StatsStatus uint8
-  type StatsVariant uint8
-  type TurnChangesOptions struct
-    field Title prop.Text
-    field Total func() *DiffCounts
-    field VisibleLimit int
-    field HideFileIcons bool
-    field IconTint theme.Tint
-    field HideKindBadges bool
-    field BadgeTint theme.Tint
-    field PreviewHeight float32
+  type PreviewOptions struct
+    field Height float32
     field Style codeblock.CodeStyle
     field ColorMode codeblock.CodeColorMode
     field Theme *ui/editor.Theme
-    field OnOpenDiff func(FileChange)
-    field OnOpenFile func(FileChange)
-    field OnOpenAll func()
-    field RenderPreview func(FileChange)
+    field Frameless bool
+    field ShowScopeContext bool
     field Revision func() uint64
-    field OnStateChange func(TurnChangesState)
-  type TurnChangesState struct
-    field Expanded bool
-    field ShowAll bool
-    field ExpandedFile map[string]bool
-    method (*TurnChangesState) CollapseFiles()
-    method (*TurnChangesState) FileExpanded(id string) bool
-    method (*TurnChangesState) Refresh()
-    method (*TurnChangesState) SetFileExpanded(id string, open bool)
-    method (*TurnChangesState) ToggleFile(id string)
+  type StatsStatus uint8
+  type StatsVariant uint8
 
 pkg ui/divider
   const Center Alignment = 0
@@ -10424,6 +10393,48 @@ pkg x/toolcall
     field Detail func(TranslationView)
     field Actions func()
   type TranslationView uint8
+
+pkg x/turnchanges
+  const FileAdded FileChangeKind = 1
+  const FileDeleted FileChangeKind = 2
+  const FileModified FileChangeKind = 0
+  const FileRenamed FileChangeKind = 3
+  func Card[L ui.ListValue[FileChange]](state *State, files L, o Options) ui.Element
+  type FileChange struct
+    field ID string
+    field Path string
+    field PreviousPath string
+    field Kind FileChangeKind
+    field Stats diffviewer.DiffCounts
+    field Diff *ui/editor.DiffState
+  type FileChangeKind uint8
+  type Options struct
+    field Title prop.Text
+    field Total func() *diffviewer.DiffCounts
+    field VisibleLimit int
+    field HideFileIcons bool
+    field IconTint theme.Tint
+    field HideKindBadges bool
+    field BadgeTint theme.Tint
+    field PreviewHeight float32
+    field Style codeblock.CodeStyle
+    field ColorMode codeblock.CodeColorMode
+    field Theme *ui/editor.Theme
+    field OnOpenDiff func(FileChange)
+    field OnOpenFile func(FileChange)
+    field OnOpenAll func()
+    field RenderPreview func(FileChange)
+    field Revision func() uint64
+    field OnStateChange func(State)
+  type State struct
+    field Expanded bool
+    field ShowAll bool
+    field ExpandedFile map[string]bool
+    method (*State) CollapseFiles()
+    method (*State) FileExpanded(id string) bool
+    method (*State) Refresh()
+    method (*State) SetFileExpanded(id string, open bool)
+    method (*State) ToggleFile(id string)
 
 pkg x/working
   const ActivityClaude ActivityVariant = 2

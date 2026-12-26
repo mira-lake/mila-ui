@@ -10,7 +10,7 @@ Experimental desktop session inspector panels (`ThreadInfo-01`, `ThreadInfo-02`,
 
 - Use `x/threadpanel` to inspect session overview, Git status/history, artifacts, and three-layer session collaboration trees.
 - Use `x/filepanel` ([file-panel.md](file-panel.md)) for workspace file browsing/editing (`ThreadInfo-05`), `x/changespanel` ([changes-panel.md](changes-panel.md)) for diff streams (`ThreadInfo-03`), and `x/sessioncanvas` ([session-canvas.md](session-canvas.md)) for reading/launch canvases and companion panes.
-- Use `x/taskcard` for single dispatch cards, or `ui/diffviewer.TurnChanges` for inline per-turn summaries.
+- Use `x/taskcard` for single dispatch cards, or `x/turnchanges.Card` for inline per-turn summaries.
 - Hosts own snapshots, intents, Git, I/O, and persistence; never retain `*ui.Context` or `ui.Element` in callbacks or share state across windows.
 
 ## Entry Points & Forms

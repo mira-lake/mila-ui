@@ -130,7 +130,7 @@ type IdentityInput struct {
 const maxRetainedIdentityEntries = 256
 
 // IdentityCache assigns and caches unified, collision-free row keys for both
-// UI element identity and TurnChangesState.ExpandedFile storage, reusing
+// UI element identity and turn-changes ExpandedFile storage, reusing
 // internal slices and maps across updates while bounding peak retained memory.
 type IdentityCache struct {
 	sigs            []IdentityInput
@@ -343,7 +343,7 @@ func ResolveShowMoreKey(showingAll bool, hiddenCount int) string {
 }
 
 // TurnVisibility holds the derived card disclosure, overflow slice bounds, and
-// body animation opacity for one TurnChanges build frame.
+// body animation opacity for one turn-changes card build frame.
 type TurnVisibility struct {
 	Disclosable  bool
 	Expanded     bool
@@ -439,7 +439,7 @@ func ResolveTurnFocusRecovery(
 }
 
 // FontKey identifies the UI typography parameters that invalidate cached text
-// width measurements in TurnChanges.
+// width measurements in a turn-changes summary card.
 type FontKey struct {
 	Font     string
 	FontSize float32

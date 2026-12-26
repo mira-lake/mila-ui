@@ -202,6 +202,7 @@ var xDependencies = map[string][]string{
 	"taskmonitor":  nil,
 	"todo":         nil,
 	"toolcall":     nil,
+	"turnchanges":  nil,
 	"working":      nil,
 	// Dependent layer.
 	"approval":      {"toolcall"},

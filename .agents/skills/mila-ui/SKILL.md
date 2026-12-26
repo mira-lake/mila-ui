@@ -83,7 +83,8 @@ See [references/theme-and-tokens.md](references/theme-and-tokens.md) and the `ui
 | --- | --- | --- |
 | Read-only syntax-highlighted snippet/log | `codeblock.CodeBlock` | Scoped `CodeStyle`; `FollowOutput` for tails |
 | Editable buffer, gutter, find, folding | `codeeditor.CodeEditor` | Host owns `editor.State` & `FileDocument` |
-| Side-by-side / unified code diff | `diffviewer.DiffViewer` / `DiffStats` | Host owns `editor.DiffState` and buffers |
+| Side-by-side / unified code diff | `diffviewer.DiffViewer` / `ReadOnlyPreview` / `DiffStats` | Host owns `editor.DiffState` and buffers |
+| End-of-turn file change summary | `turnchanges.Card` (`x/turnchanges`, `TurnChanges-01`) | Retain `turnchanges.State`; inline read-only diff previews |
 | Inline prose word/grapheme diff | `textdiff.Compare` + `textdiff.View` | Compare once; render immutable snapshot |
 | Streaming or long Markdown document | `markdown.Reader` | `Streaming` / `Paused` flags; no hidden I/O |
 | Hybrid rich-text & raw-source Markdown editor | `markdowneditor.MarkdownEditor` (`MarkdownEditor-01`–`02`) | Retain `markdowneditor.State`; call `State.Dismiss()`; byte-exact until edited |

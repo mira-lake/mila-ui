@@ -10,7 +10,7 @@ Standalone inline change-statistics readouts (`StatsNumbers`, `StatsBar` five-ce
 
 - Use `diffviewer.DiffStats` inside file lists, commit rows, and headers when showing `+added / -deleted` line counts or non-text states (`StatsPending`, `StatsBinary`, `StatsUncountable`, `StatsUnknown`) without allocating an `editor.DiffState`.
 - Use `DiffStatsOptions.CountWidth` measured across sibling rows so numeric columns align vertically.
-- Do not use when full side-by-side/unified hunks or turn-level multi-file cards are needed; use `diffviewer.DiffViewer` ([diff-viewer.md](diff-viewer.md)) or `diffviewer.TurnChanges`.
+- Do not use when full side-by-side/unified hunks or turn-level multi-file cards are needed; use `diffviewer.DiffViewer` ([diff-viewer.md](diff-viewer.md)) or `turnchanges.Card` ([turn-changes.md](turn-changes.md)).
 - Do not pass guessed totals into `Added`/`Deleted`; use `diffviewer.StatsPartial` for lower-bound counts or `diffviewer.StatsUnknown`/`diffviewer.StatsPending` when incomplete.
 
 ## Entry Points & Forms

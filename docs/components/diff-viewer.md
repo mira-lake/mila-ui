@@ -133,90 +133,42 @@ text diff is not an error state. Repository observations, original scope/file id
 and complete/partial patch authority already belong to the caller's repository
 model; this lower-level component does not replace it.
 
-## Turn changes summary card
+## Isolated read-only previews
 
-`diffviewer.TurnChanges` renders a read-only turn-end file changes summary card
-(`TurnChanges-01`) composed from `diffviewer.DiffStats`, optional embedded
-`diffviewer.DiffViewer` previews, and `ui/theme` panel surfaces across Moon
-Light, Moon Dark, and OLED Pure Black appearances.
+`diffviewer.ReadOnlyPreview` mounts an isolated read-only comparison mirroring
+a caller-retained `*editor.DiffState` without mutating it. Editing, hunk
+actions, custom key bindings, line selection, and gutter callbacks are
+suppressed, and hooks installed by a simultaneously mounted `DiffViewer` on the
+same source state are unwrapped before mirroring.
 
 ```go
-// Retain one disclosure state per turn and window.
-var summaryState diffviewer.TurnChangesState
-files := []diffviewer.FileChange{
-	{
-		ID: "turn_changes.go", Path: "ui/diffviewer/turn_changes.go",
-		Kind:  diffviewer.FileAdded,
-		Stats: diffviewer.DiffCounts{Added: 42, Deleted: 0, Status: diffviewer.StatsComplete},
-		Diff:  &comparison,
-	},
-}
-
-diffviewer.TurnChanges(&summaryState, files, diffviewer.TurnChangesOptions{
-	VisibleLimit: 5,
-	OnOpenDiff:   func(diffviewer.FileChange) {},
-	OnOpenFile:   func(diffviewer.FileChange) {},
+diffviewer.ReadOnlyPreview(&comparison, diffviewer.PreviewOptions{
+	Height:    200,
+	Style:     codeblock.CodeStyleMila,
+	ColorMode: codeblock.CodeColorAuto,
 })
 ```
 
-Pass a reactive list (`*ui.Signal[[]diffviewer.FileChange]` or `func() []diffviewer.FileChange`)
-as the second argument for replacement snapshots and use stable file IDs to preserve
-disclosure across reordering. Advance `Revision` (`func() uint64`) after replacing a
-preview's buffers or changing its presentation. With `OnStateChange`, assign
-the accepted proposal to the shared state and call `summaryState.Refresh()`.
-
-- **Default collapsed state**: zero-value `TurnChangesState` starts collapsed as
-  a single-line summary bar showing the file count and aggregated `+N −M`
-  statistics. A `nil` state renders all files open without card-level collapse
-  or overflow toggles (so entries are never hidden without a toggle).
-- **Honest aggregate statistics**: when `Total` is `nil`, line counts sum with
-  uint64 saturation across `StatsComplete` and `StatsPartial` entries; if any
-  entry is `StatsPartial`, `StatsPending`, `StatsUncountable`, or
-  `StatsUnknown`, or if the sum saturates `math.MaxUint64`, the combined header
-  renders as `StatsPartial` (`≥`) rather than claiming complete coverage.
-- **Caller order and folding**: files render in caller order (hosts may place
-  the most recently updated files first). When `state` is non-nil,
-  `VisibleLimit > 0` folds additional rows behind an inline show-more/show-less
-  toggle.
-- **Row layout, icons, and tint concentration**: each row shows a disclosure
-  chevron slot, an optional file-type icon (`HideFileIcons` hides it;
-  `IconTint: theme.TintPercent(0)` mutes it), bold filename, narrow-safe muted directory path,
-  right-aligned tabular `DiffStats`, a fixed 18-DIP borderless single-letter
-  status column (`A` for `FileAdded`, `D` for `FileDeleted`, `R` for
-  `FileRenamed`, with hover tooltips carrying full localized semantics and
-  previous path for renames; `FileModified` leaves the cell blank, and the
-  column collapses to zero width when all visible rows are `FileModified` or
-  `HideKindBadges` is set; `BadgeTint` scales semantic color concentration via
-  `theme.Tint` defaulting to `40%`), and view-only trailing icon actions behind
-  a subtle hairline divider.
-- **Read-only inline preview and layered Escape**: clicking a row toggles its
-  inline compact read-only `DiffViewer` (or custom `RenderPreview`) when
-  supplied, with bottom view actions to open the source file or full diff. The
-  built-in inline diff mirrors `FileChange.Diff.Old`/`New` and read-only display
-  options into an isolated read-only state without mutating the caller's
-  `DiffState` (suppressing editing, hunk actions, bindings, line selection, and
-  gutter callbacks); callers providing a custom `RenderPreview` are responsible
-  for keeping it read-only. When no inline preview is supplied, clicking the row
-  falls back to `OnOpenDiff` (or `OnOpenFile`). Pressing `Escape` inside an open
-  inline preview closes that preview and restores focus to its row; pressing
-  `Escape` inside the list collapses the card and restores focus to the card
-  header; externally removing or folding a focused row recovers focus to the
-  overflow toggle or card header without stealing external focus.
+`PreviewOptions` exposes only the read-only preview controls (`Height`,
+defaulting to 220 DIP; `Style`, `ColorMode`, `Theme`, `Frameless`,
+`ShowScopeContext`, and `Revision`). Advancing `Revision` rebinds visible
+native part renderers (`RenderSeparator`, `RenderFindBar`, `RenderGoToLine`) in
+place while preserving split divider position and open find or go-to-line bars
+unless mirrored buffers or display fields changed.
 
 ## Discoverable forms
 
 `DiffViewer-01` through `16` cover split, unified, intraline, context, wrapping,
 editing, memory hunk actions, line selection, annotation drafts, host review
 intents, shared editing, palettes, partial patches, added/deleted files,
-equal/empty text and a 10,000-line fixture. `TurnChanges-01` demonstrates the
-read-only turn changes summary card paired with a round metrics footer. Each
-uses the same public package, independent mounted state and matching usage. The
-host review and unavailable patch choices explicitly simulate results. There is
-no three-way merge, real Git/file/comment service or patch generation in this
-component.
+equal/empty text and a 10,000-line fixture. Each uses the same public package,
+independent mounted state and matching usage. The host review and unavailable
+patch choices explicitly simulate results. There is no three-way merge, real
+Git/file/comment service or patch generation in this component.
 
 For line-count readouts without mounting a diff, see
-[Change statistics](diff-statistics.md).
+[Change statistics](diff-statistics.md). For end-of-turn multi-file change
+summary cards, see [Turn changes](turn-changes.md) (`x/turnchanges`).
 
 `DiffViewer-07` is 变更块还原与采用 / Diff Hunk Actions. `DiffViewer-10` is 变更块审核请求 / Diff Hunk Review Requests; its host intent contract is unchanged.
 
