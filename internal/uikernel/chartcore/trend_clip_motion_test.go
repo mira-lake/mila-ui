@@ -603,3 +603,298 @@ func TestBuildAreaAndLinePathsMatchesSeparateCalls(t *testing.T) {
 		}
 	}
 }
+
+func TestBuildAreaAndLinePathsGoldenGeometry(t *testing.T) {
+	// Rect (0,0,100,100): px = 100*x, py = 100*(1-y).
+	r := Rect{W: 100, H: 100}
+	xs := []float32{0, 0.5, 1}
+	hi := []float32{0.2, 0.8, 0.4}
+	lo := []float32{0.1, 0.3, 0.2}
+
+	cases := []struct {
+		name       string
+		curve      Curve
+		wantStroke []string
+		wantFill   []string
+	}{
+		{
+			name:       "Linear",
+			curve:      CurveLinear,
+			wantStroke: []string{"M0.000,80.000", "L50.000,20.000", "L100.000,60.000"},
+			wantFill:   []string{"M0.000,80.000", "L50.000,20.000", "L100.000,60.000", "L100.000,80.000", "L50.000,70.000", "L0.000,90.000", "Z"},
+		},
+		{
+			name:  "StepAfter",
+			curve: CurveStepAfter,
+			wantStroke: []string{
+				"M0.000,80.000", "L50.000,80.000", "L50.000,20.000", "L100.000,20.000", "L100.000,60.000",
+			},
+			wantFill: []string{
+				"M0.000,80.000", "L50.000,80.000", "L50.000,20.000", "L100.000,20.000", "L100.000,60.000",
+				"L100.000,80.000", "L100.000,70.000", "L50.000,70.000", "L50.000,90.000", "L0.000,90.000", "Z",
+			},
+		},
+		{
+			name:  "StepBefore",
+			curve: CurveStepBefore,
+			wantStroke: []string{
+				"M0.000,80.000", "L0.000,20.000", "L50.000,20.000", "L50.000,60.000", "L100.000,60.000",
+			},
+			wantFill: []string{
+				"M0.000,80.000", "L0.000,20.000", "L50.000,20.000", "L50.000,60.000", "L100.000,60.000",
+				"L100.000,80.000", "L50.000,80.000", "L50.000,70.000", "L0.000,70.000", "L0.000,90.000", "Z",
+			},
+		},
+		{
+			name:  "Step",
+			curve: CurveStep,
+			wantStroke: []string{
+				"M0.000,80.000", "L25.000,80.000", "L25.000,20.000", "L50.000,20.000",
+				"L75.000,20.000", "L75.000,60.000", "L100.000,60.000",
+			},
+			wantFill: []string{
+				"M0.000,80.000", "L25.000,80.000", "L25.000,20.000", "L50.000,20.000",
+				"L75.000,20.000", "L75.000,60.000", "L100.000,60.000",
+				"L100.000,80.000", "L75.000,80.000", "L75.000,70.000", "L50.000,70.000",
+				"L25.000,70.000", "L25.000,90.000", "L0.000,90.000", "Z",
+			},
+		},
+		{
+			// For hi=(0,80)->(50,20)->(100,60): turning point at x=50 => m1=0, m0=-1.8, m2=1.2.
+			// For lo=(0,90)->(50,70)->(100,80): turning point at x=50 => m1=0, m0=-0.6, m2=0.3.
+			name:  "Monotone",
+			curve: CurveMonotone,
+			wantStroke: []string{
+				"M0.000,80.000",
+				"C16.667,50.000,33.333,20.000,50.000,20.000",
+				"C66.667,20.000,83.333,40.000,100.000,60.000",
+			},
+			wantFill: []string{
+				"M0.000,80.000",
+				"C16.667,50.000,33.333,20.000,50.000,20.000",
+				"C66.667,20.000,83.333,40.000,100.000,60.000",
+				"L100.000,80.000",
+				"C83.333,75.000,66.667,70.000,50.000,70.000",
+				"C33.333,70.000,16.667,80.000,0.000,90.000",
+				"Z",
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var fillSink, strokeSink recordPathSink
+			BuildAreaAndLinePaths(&fillSink, &strokeSink, r, xs, lo, hi, tc.curve)
+			if fmt.Sprint(strokeSink.ops) != fmt.Sprint(tc.wantStroke) {
+				t.Fatalf("stroke ops = %v, want %v", strokeSink.ops, tc.wantStroke)
+			}
+			if fmt.Sprint(fillSink.ops) != fmt.Sprint(tc.wantFill) {
+				t.Fatalf("fill ops = %v, want %v", fillSink.ops, tc.wantFill)
+			}
+		})
+	}
+}
+
+func TestTrendMotionSelectedXDecoupledFromMissingFirstSeries(t *testing.T) {
+	var st TrendState
+	makeSnap := func(midX float64) TrendSnapshot {
+		return TrendSnapshot{
+			Points: []TrendPoint{
+				{ID: "a", Label: "A", X: 0},
+				{ID: "b", Label: "B", X: midX},
+				{ID: "c", Label: "C", X: 10},
+			},
+			Series: []TrendSeries{
+				{ID: "s0", Label: "Sparse", Values: []float64{25, math.NaN(), 25}},
+				{ID: "s1", Label: "Solid", Values: []float64{50, 50, 50}},
+			},
+		}
+	}
+	if _, err := st.Replace(makeSnap(1), false); err != nil {
+		t.Fatal(err)
+	}
+	y := NewLinear(0, 100)
+	t0 := time.Unix(100, 0)
+	dur := 280 * time.Millisecond
+	var m TrendMotionState
+	xs0, _ := st.XPositions()
+	m.Prepare(t0, dur, &st, &st, xs0, y, false, nil)
+
+	// Move point "b" from X=1 to X=9 while Series 0 is NaN at "b".
+	if _, err := st.Replace(makeSnap(9), false); err != nil {
+		t.Fatal(err)
+	}
+	xs1, _ := st.XPositions()
+	m.Prepare(t0.Add(time.Second), dur, &st, &st, xs1, y, false, nil)
+
+	if !m.AnimatesSelected(1) || !m.animatesX(1) {
+		t.Fatal("AnimatesSelected/animatesX(1) = false when first visible series is NaN at selected point")
+	}
+	m.Series[1].Sample(0.5, 200, 1)
+	selX, ok := m.SelectedX(1, 0.5)
+	if !ok {
+		t.Fatal("SelectedX(1, 0.5) returned ok=false")
+	}
+	if math.Abs(float64(selX-m.Series[1].Xs[1])) > 1e-4 {
+		t.Fatalf("SelectedX=%.5f diverged from valid series sampled X=%.5f", selX, m.Series[1].Xs[1])
+	}
+}
+
+func TestTrendReadoutIndexMostlyHiddenParity(t *testing.T) {
+	const n = 256
+	pts := make([]TrendPoint, n)
+	vals := make([]float64, n)
+	for i := range n {
+		pts[i] = TrendPoint{ID: fmt.Sprintf("p%d", i), Label: fmt.Sprintf("T%d", i), X: float64(i)}
+		vals[i] = 50 + 30*math.Sin(float64(i)*0.05)
+	}
+	// State A: 1 visible series. State B: 64 series with 63 hidden and only the last matching State A.
+	var stOne, stMany TrendState
+	if _, err := stOne.Replace(TrendSnapshot{
+		Points: pts,
+		Series: []TrendSeries{{ID: "vis", Label: "Vis", Values: vals}},
+	}, false); err != nil {
+		t.Fatal(err)
+	}
+	manySeries := make([]TrendSeries, 64)
+	for k := range 63 {
+		v := make([]float64, n)
+		for i := range n {
+			v[i] = float64((k*17 + i) % 100)
+		}
+		manySeries[k] = TrendSeries{ID: fmt.Sprintf("h%d", k), Label: fmt.Sprintf("H%d", k), Values: v}
+	}
+	manySeries[63] = TrendSeries{ID: "vis", Label: "Vis", Values: vals}
+	if _, err := stMany.Replace(TrendSnapshot{Points: pts, Series: manySeries}, false); err != nil {
+		t.Fatal(err)
+	}
+	for k := range 63 {
+		stMany.SetSeriesVisible(fmt.Sprintf("h%d", k), false)
+	}
+	xs, _ := stOne.XPositions()
+	y := NewLinear(0, 100)
+	avail := Rect{X: 4, Y: 4, W: 632, H: 232}
+	var idxOne, idxMany TrendReadoutIndex
+	for _, sel := range []int{0, 64, 128, 255} {
+		a := idxOne.Place(&stOne, &stOne, nil, xs, y, sel, 640, 240, avail, 160, 84, xs[sel]*640, nil)
+		b := idxMany.Place(&stMany, &stMany, nil, xs, y, sel, 640, 240, avail, 160, 84, xs[sel]*640, nil)
+		if a != b {
+			t.Fatalf("sel=%d placement mismatch: 1-series=%+v vs 64-series(63 hidden)=%+v", sel, a, b)
+		}
+	}
+}
+
+func TestClipAreaPathsWideOutlierPositionBoundedAllocs(t *testing.T) {
+	const n = 4096
+	y := NewLinear(0, 1)
+	r := Rect{W: 640, H: 240}
+	buildSeries := func(outlierIdx int) ([]float32, []float32, []float32, []*WideOrdinates) {
+		xs := make([]float32, n)
+		ys := make([]float32, n)
+		lows := make([]float32, n)
+		wide := make([]*WideOrdinates, n)
+		base := 0.0
+		for i := range n {
+			xs[i] = float32(i) / float32(n-1)
+			val := 0.7
+			if i == outlierIdx {
+				val = 1e40
+			}
+			pt := ProjectTrendPoint(xs[i], val, &base, y)
+			ys[i], lows[i], wide[i] = pt.Y, pt.Base, pt.Outside
+		}
+		return xs, ys, lows, wide
+	}
+
+	xsFirst, ysFirst, lowsFirst, wideFirst := buildSeries(0)
+	xsLast, ysLast, lowsLast, wideLast := buildSeries(n - 1)
+	var fillSink, strokeSink noopPathSink
+	// Verify gradient bounds match regardless of outlier position.
+	gTopFirst, gBotFirst := ClipAreaPaths(&fillSink, &strokeSink, r, xsFirst, ysFirst, lowsFirst, wideFirst, CurveLinear, 2)
+	gTopLast, gBotLast := ClipAreaPaths(&fillSink, &strokeSink, r, xsLast, ysLast, lowsLast, wideLast, CurveLinear, 2)
+	if gTopFirst != gTopLast || gBotFirst != gBotLast {
+		t.Fatalf("gradient mismatch: first=(%v,%v) last=(%v,%v)", gTopFirst, gBotFirst, gTopLast, gBotLast)
+	}
+	allocsFirst := testing.AllocsPerRun(5, func() {
+		ClipAreaPaths(&fillSink, &strokeSink, r, xsFirst, ysFirst, lowsFirst, wideFirst, CurveLinear, 2)
+	})
+	if allocsFirst > 128 {
+		t.Fatalf("single wide outlier at index 0 allocated %.0f objects (want <= 128)", allocsFirst)
+	}
+}
+
+func BenchmarkTrendReadoutRebuildMostlyHidden(b *testing.B) {
+	run := func(b *testing.B, nPts, nSeries, hiddenCount int) {
+		var st TrendState
+		pts := make([]TrendPoint, nPts)
+		series := make([]TrendSeries, nSeries)
+		for k := range nSeries {
+			vals := make([]float64, nPts)
+			for i := range nPts {
+				vals[i] = 50 + 30*math.Sin(float64(i)*0.02+float64(k))
+			}
+			series[k] = TrendSeries{ID: fmt.Sprintf("s%d", k), Label: fmt.Sprintf("S%d", k), Values: vals}
+		}
+		for i := range nPts {
+			pts[i] = TrendPoint{ID: fmt.Sprintf("p%d", i), Label: fmt.Sprintf("T%d", i), X: float64(i)}
+		}
+		if _, err := st.Replace(TrendSnapshot{Points: pts, Series: series}, false); err != nil {
+			b.Fatal(err)
+		}
+		for k := range hiddenCount {
+			st.SetSeriesVisible(fmt.Sprintf("s%d", k), false)
+		}
+		xs, _ := st.XPositions()
+		y := NewLinear(0, 100)
+		avail := Rect{X: 4, Y: 4, W: 632, H: 232}
+		var index TrendReadoutIndex
+		b.ReportAllocs()
+		step := 0
+		for b.Loop() {
+			step++
+			// Vary plotW slightly to force cold rebuild without reallocating snapshot data.
+			w := float32(640 + step%2)
+			_ = index.Place(&st, &st, nil, xs, y, nPts/2, w, 240, avail, 184, 96, xs[nPts/2]*w, nil)
+		}
+	}
+	b.Run("8x1_rebuild", func(b *testing.B) { run(b, 8, 1, 0) })
+	b.Run("36x3_rebuild", func(b *testing.B) { run(b, 36, 3, 0) })
+	b.Run("32768x1_visible", func(b *testing.B) { run(b, 32768, 1, 0) })
+	b.Run("32768x64_hidden63", func(b *testing.B) { run(b, 32768, 64, 63) })
+}
+
+func BenchmarkClipAreaWideOutlier4096(b *testing.B) {
+	const n = 4096
+	y := NewLinear(0, 1)
+	r := Rect{W: 640, H: 240}
+	for _, tc := range []struct {
+		name string
+		idx  int
+	}{
+		{"First", 0},
+		{"Middle", n / 2},
+		{"Last", n - 1},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			xs := make([]float32, n)
+			ys := make([]float32, n)
+			lows := make([]float32, n)
+			wide := make([]*WideOrdinates, n)
+			base := 0.0
+			for i := range n {
+				xs[i] = float32(i) / float32(n-1)
+				val := 0.7
+				if i == tc.idx {
+					val = 1e40
+				}
+				pt := ProjectTrendPoint(xs[i], val, &base, y)
+				ys[i], lows[i], wide[i] = pt.Y, pt.Base, pt.Outside
+			}
+			var fillSink, strokeSink noopPathSink
+			b.ReportAllocs()
+			for b.Loop() {
+				ClipAreaPaths(&fillSink, &strokeSink, r, xs, ys, lows, wide, CurveLinear, 2)
+			}
+		})
+	}
+}

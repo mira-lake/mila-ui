@@ -660,3 +660,246 @@ func TestBarChartMultiSeriesNegativeColorAppliesToAllNegativeValues(t *testing.T
 		}
 	}
 }
+
+func TestLineChartAnimationMissingFirstSeriesKeepsCrosshairAligned(t *testing.T) {
+	var s chart.LineChartState
+	makeSnap := func(midX float64) chart.LineChartSnapshot {
+		return chart.LineChartSnapshot{
+			Points: []chart.LineChartPoint{
+				{ID: "a", Label: "A", X: 0},
+				{ID: "b", Label: "B", X: midX},
+				{ID: "c", Label: "C", X: 10},
+			},
+			Series: []chart.LineChartSeries{
+				{ID: "s0", Label: "Sparse", Color: style.RGB(40, 120, 220), Values: []float64{25, math.NaN(), 25}},
+				{ID: "s1", Label: "Metric", Color: style.RGB(230, 30, 50), Values: []float64{50, 50, 50}},
+			},
+		}
+	}
+	if err := s.Replace(makeSnap(1)); err != nil {
+		t.Fatal(err)
+	}
+	s.Inspect("b")
+	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
+	tt := newPlotTester(t, func() {
+		theme.AdoptAppearance(app)
+		chart.LineChart(&s, chart.LineChartOptions{
+			Label:      prop.Str("MotionSparse"),
+			HideLegend: true,
+			Height:     200,
+			Range:      staticRange(&chart.LineChartRange{Min: 0, Max: 100}),
+		})
+	}, 800, 320)
+	tt.Advance(time.Second)
+
+	plot, ok := tt.AccessByRole(ui.RoleGroup, "MotionSparse")
+	if !ok {
+		t.Fatal("missing plot")
+	}
+	if err := s.Replace(makeSnap(9)); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.Advance(55 * time.Millisecond)
+	tt.Frame()
+
+	img := tt.Image()
+	r := plot.Bounds
+	markerInk := style.RGB(230, 30, 50)
+	midY := int(r.Y + r.H*0.5)
+	var markerSum, markerCount float64
+	for x := int(r.X + 40); x < int(r.X+r.W-40); x++ {
+		if colorDiff(img.RGBAAt(x, midY), markerInk) < 35 {
+			thick := 0
+			for dy := -3; dy <= 3; dy++ {
+				if colorDiff(img.RGBAAt(x, midY+dy), markerInk) < 35 {
+					thick++
+				}
+			}
+			if thick >= 5 {
+				markerSum += float64(x)
+				markerCount++
+			}
+		}
+	}
+	if markerCount == 0 {
+		t.Fatal("could not locate animated selected marker")
+	}
+	markerX := markerSum / markerCount
+	if markerX <= float64(r.X+r.W*0.25) || markerX >= float64(r.X+r.W*0.75) {
+		t.Fatalf("expected marker in flight, got markerX=%.1f (plot X=[%.1f, %.1f])", markerX, r.X, r.X+r.W)
+	}
+
+	var panelBounds ui.Rect
+	panel, hasPanel := tt.AccessByRole(ui.RoleScroll, "")
+	if hasPanel {
+		panelBounds = panel.Bounds
+	}
+	inPanel := func(x, y int) bool {
+		if !hasPanel {
+			return false
+		}
+		return float32(x) >= panelBounds.X-2 && float32(x) <= panelBounds.X+panelBounds.W+2 &&
+			float32(y) >= panelBounds.Y-2 && float32(y) <= panelBounds.Y+panelBounds.H+2
+	}
+	bgSample := img.RGBAAt(int(r.X+12), int(r.Y+r.H-20))
+	bgColor := style.RGBA(bgSample.R, bgSample.G, bgSample.B, float32(bgSample.A)/255)
+	var crossSum, crossCount float64
+	for y := int(r.Y + r.H - 30); y < int(r.Y+r.H-10); y++ {
+		for x := int(r.X + 40); x < int(r.X+r.W-40); x++ {
+			if inPanel(x, y) {
+				continue
+			}
+			px := img.RGBAAt(x, y)
+			if px != bgSample && colorDiff(px, bgColor) > 8 {
+				crossSum += float64(x)
+				crossCount++
+			}
+		}
+	}
+	if crossCount == 0 {
+		t.Fatal("could not locate crosshair during animation")
+	}
+	crossX := crossSum / crossCount
+	if math.Abs(markerX-crossX) > 4 {
+		t.Fatalf("missing first series caused marker X (%.1f) to separate from crosshair X (%.1f)", markerX, crossX)
+	}
+}
+
+func TestLineChartVerticalOnlyAnimationRepositionsReadoutAtEnd(t *testing.T) {
+	var s chart.LineChartState
+	makeSnap := func(midY float64) chart.LineChartSnapshot {
+		return chart.LineChartSnapshot{
+			Points: []chart.LineChartPoint{
+				{ID: "a", Label: "A", X: 0},
+				{ID: "b", Label: "B", X: 5},
+				{ID: "c", Label: "C", X: 10},
+			},
+			Series: []chart.LineChartSeries{
+				{ID: "s0", Label: "Metric", Values: []float64{50, midY, 50}},
+			},
+		}
+	}
+	if err := s.Replace(makeSnap(99)); err != nil {
+		t.Fatal(err)
+	}
+	formatCalls := 0
+	tt := newPlotTester(t, func() {
+		chart.LineChart(&s, chart.LineChartOptions{
+			Label:      prop.Str("VertMotion"),
+			HideLegend: true,
+			Height:     122,
+			Range:      staticRange(&chart.LineChartRange{Min: 0, Max: 100}),
+			FormatValue: func(v float64) string {
+				if v == 18 {
+					formatCalls++
+				}
+				return fmt.Sprintf("%g", v)
+			},
+		})
+	}, 340, 220)
+	tt.Advance(time.Second)
+
+	plot, ok := tt.AccessByRole(ui.RoleGroup, "VertMotion")
+	if !ok {
+		t.Fatal("missing plot")
+	}
+	// Start vertical-only animation from 99 down to 18, then inspect mid-flight at 15ms.
+	if err := s.Replace(makeSnap(18)); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.Advance(15 * time.Millisecond)
+	s.Inspect("b")
+	tt.Frame()
+	formatsAfterInspect := formatCalls
+
+	// Let animation finish completely.
+	tt.Advance(time.Second)
+	tt.Frame()
+
+	settledPanel, ok := tt.AccessByRole(ui.RoleScroll, "")
+	if !ok {
+		t.Fatal("missing readout panel after animation settled")
+	}
+	// Re-inspecting at rest gives the reference settled readout placement.
+	s.Inspect("")
+	tt.Frame()
+	s.Inspect("b")
+	tt.Frame()
+	freshPanel, ok := tt.AccessByRole(ui.RoleScroll, "")
+	if !ok {
+		t.Fatal("missing fresh readout panel")
+	}
+
+	r := plot.Bounds
+	markerX := r.X + r.W*0.5
+	markerY := r.Y + r.H*(1-0.18)
+	sb := settledPanel.Bounds
+	if markerX >= sb.X-1 && markerX <= sb.X+sb.W+1 && markerY >= sb.Y-1 && markerY <= sb.Y+sb.H+1 {
+		t.Fatalf("readout %+v remained stuck covering settled marker (%.1f, %.1f); fresh=%+v", sb, markerX, markerY, freshPanel.Bounds)
+	}
+	if math.Abs(float64(sb.Y-freshPanel.Bounds.Y)) > 2 || math.Abs(float64(sb.X-freshPanel.Bounds.X)) > 2 {
+		t.Fatalf("settled readout %+v differed from fresh settled readout %+v", sb, freshPanel.Bounds)
+	}
+	// Repositioning during vertical animation must not re-format readout values every frame.
+	if formatCalls-formatsAfterInspect > 2 {
+		t.Fatalf("vertical animation re-formatted readout %d extra times", formatCalls-formatsAfterInspect)
+	}
+}
+
+func TestBarChartMultiSeriesDoubleBufferRetainsCapacity(t *testing.T) {
+	const (
+		nCats   = 64
+		nSeries = 24
+	)
+	cats := make([]chart.BarChartCategory, nCats)
+	for i := range nCats {
+		cats[i] = chart.BarChartCategory{ID: fmt.Sprintf("c%d", i), Label: fmt.Sprintf("C%d", i)}
+	}
+	series := make([]chart.BarChartSeries, nSeries)
+	for k := range nSeries {
+		vals := make([]float64, nCats)
+		for i := range nCats {
+			vals[i] = float64(10 + (i+k)%40)
+		}
+		series[k] = chart.BarChartSeries{ID: fmt.Sprintf("s%d", k), Label: fmt.Sprintf("S%d", k), Values: vals}
+	}
+	snap := chart.BarChartSnapshot{Categories: cats, Series: series}
+	var s chart.BarChartState
+	if err := s.Replace(snap); err != nil {
+		t.Fatal(err)
+	}
+	tt := newReducedPlotTester(t, func() {
+		chart.BarChart(&s, chart.BarChartOptions{
+			Mode:       chart.BarStacked,
+			HideLegend: true,
+			Range:      staticRange(&chart.LineChartRange{Min: 0, Max: 1500}),
+		})
+	}, 640, 320)
+	// Warm both double buffers.
+	for step := range 4 {
+		snap.Series[0].Values[nCats-1] = float64(20 + step%2)
+		if err := s.Replace(snap); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+	}
+	var memBefore, memAfter runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&memBefore)
+	const iters = 10
+	for step := range iters {
+		snap.Series[0].Values[nCats-1] = float64(25 + step%2)
+		if err := s.Replace(snap); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+	}
+	runtime.ReadMemStats(&memAfter)
+	bytesPerUpdate := (memAfter.TotalAlloc - memBefore.TotalAlloc) / iters
+	// Without releasing the 1,536-mark double buffers, a single-value update allocates well under 250 KB.
+	if bytesPerUpdate > 300_000 {
+		t.Fatalf("multi-series bar single-value update allocated %d B/op (want <= 300000 B/op)", bytesPerUpdate)
+	}
+}

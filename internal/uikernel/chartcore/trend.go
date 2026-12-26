@@ -75,7 +75,6 @@ func (a TrendSnapshot) Equal(b TrendSnapshot) bool {
 type TrendState struct {
 	data          TrendSnapshot
 	revision      uint64
-	pointsRev     uint64
 	labelsRev     uint64
 	xGeomRev      uint64
 	structRev     uint64
@@ -111,7 +110,6 @@ func (s *TrendState) Replace(data TrendSnapshot, forceChange bool) (bool, error)
 	oldPts := s.data.Points
 	nPts := len(data.Points)
 	sameLenPts := nPts == len(oldPts)
-	samePoints := sameLenPts
 	sameLabels := sameLenPts
 	samePointIDs := sameLenPts
 	sameXLayout := sameLenPts
@@ -129,14 +127,9 @@ func (s *TrendState) Replace(data TrendSnapshot, forceChange bool) (bool, error)
 			prev := oldPts[i]
 			if p.ID != prev.ID {
 				samePointIDs = false
-				samePoints = false
 			}
 			if p.Label != prev.Label {
 				sameLabels = false
-				samePoints = false
-			}
-			if samePoints && !SameValue(p.X, prev.X) {
-				samePoints = false
 			}
 			if sameXLayout && nPts >= 2 {
 				if (p.X-loNew) != (prev.X-loOld) || (i > 0 && (p.X-data.Points[i-1].X) != (prev.X-oldPts[i-1].X)) {
@@ -199,9 +192,6 @@ func (s *TrendState) Replace(data TrendSnapshot, forceChange bool) (bool, error)
 		colors[v.ID], hidden[v.ID] = color, s.hidden[v.ID]
 	}
 	s.data, s.colors, s.hidden = next, colors, hidden
-	if !samePoints || s.pointsRev == 0 {
-		s.pointsRev++
-	}
 	if !sameLabels || s.labelsRev == 0 {
 		s.labelsRev++
 	}

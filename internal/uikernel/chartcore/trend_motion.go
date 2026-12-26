@@ -84,7 +84,11 @@ func (v *TrendMotionSeries) Sample(q, plotH, scale float32) bool {
 	clip := false
 	for i := range v.To {
 		point := MixTrendPoint(v.From[i], v.To[i], q)
-		v.Xs[i], v.Ys[i] = point.X, point.Y
+		px := v.To[i].X
+		if q < 1 {
+			px = v.From[i].X + (v.To[i].X-v.From[i].X)*q
+		}
+		v.Xs[i], v.Ys[i] = px, point.Y
 		if v.Lows != nil {
 			v.Lows[i] = point.Base
 		}
@@ -116,11 +120,13 @@ type TrendMotionState struct {
 	Lo, Hi     float64
 	Started    time.Time
 	Enter      bool
+	FromX, ToX []float32
 	Series     []*TrendMotionSeries
 
 	pointIndex map[string]int
 	oldSeries  map[string]*TrendMotionSeries
 	previous   []TrendPaintPoint
+	prevX      []float32
 }
 
 // Progress returns cubic ease-out transition progress in [0, 1].
@@ -133,51 +139,40 @@ func (m *TrendMotionState) StopMotion() {
 	m.Started = time.Time{}
 }
 
-// SelectedX returns the interpolated normalized X coordinate for selected at
-// progress q, preferring the first visible series so crosshair, markers, and
-// floating readout stay aligned during horizontal transitions.
+// SelectedX returns the shared interpolated normalized X coordinate for point
+// index selected at progress q, independent of per-series missing Y values.
 func (m *TrendMotionState) SelectedX(selected int, q float32) (float32, bool) {
-	if selected < 0 {
+	if selected < 0 || selected >= len(m.ToX) {
 		return 0, false
 	}
-	var fallback *TrendMotionSeries
-	for _, v := range m.Series {
-		if selected >= len(v.To) {
-			continue
-		}
-		if fallback == nil {
-			fallback = v
-		}
-		if v.Hidden {
-			continue
-		}
-		if selected < len(v.From) {
-			return MixTrendPoint(v.From[selected], v.To[selected], q).X, true
-		}
-		return v.To[selected].X, true
+	if q < 1 && selected < len(m.FromX) {
+		return m.FromX[selected] + (m.ToX[selected]-m.FromX[selected])*q, true
 	}
-	if fallback != nil {
-		if selected < len(fallback.From) {
-			return MixTrendPoint(fallback.From[selected], fallback.To[selected], q).X, true
-		}
-		return fallback.To[selected].X, true
-	}
-	return 0, false
+	return m.ToX[selected], true
 }
 
-// AnimatesX reports whether selected currently has a horizontal X transition in flight.
-func (m *TrendMotionState) AnimatesX(selected int) bool {
+func (m *TrendMotionState) animatesX(selected int) bool {
+	return selected >= 0 && selected < len(m.FromX) && selected < len(m.ToX) && m.FromX[selected] != m.ToX[selected]
+}
+
+// AnimatesSelected reports whether selected currently has an in-flight
+// horizontal X transition or a visible vertical Y transition.
+func (m *TrendMotionState) AnimatesSelected(selected int) bool {
 	if selected < 0 || m.Started.IsZero() {
 		return false
+	}
+	if m.animatesX(selected) {
+		return true
 	}
 	for _, v := range m.Series {
 		if v.Hidden || selected >= len(v.To) || selected >= len(v.From) {
 			continue
 		}
-		return v.From[selected].X != v.To[selected].X
-	}
-	if len(m.Series) > 0 && selected < len(m.Series[0].To) && selected < len(m.Series[0].From) {
-		return m.Series[0].From[selected].X != m.Series[0].To[selected].X
+		fromY, toY := v.From[selected].Y, v.To[selected].Y
+		if !math.IsNaN(float64(fromY)) && !math.IsNaN(float64(toY)) &&
+			(fromY != toY || v.From[selected].Outside != nil || v.To[selected].Outside != nil) {
+			return true
+		}
 	}
 	return false
 }
@@ -237,6 +232,25 @@ func (m *TrendMotionState) retarget(data TrendSnapshot, xs []float32, y Linear, 
 		m.oldSeries = make(map[string]*TrendMotionSeries, len(data.Series))
 		m.pointIndex = make(map[string]int, len(xs))
 	}
+	var prevX []float32
+	if !reduced && len(m.ToX) > 0 {
+		m.prevX = ResizeSlice(m.prevX, len(m.ToX))
+		prevX = m.prevX
+		for i := range m.ToX {
+			prevX[i] = m.FromX[i] + (m.ToX[i]-m.FromX[i])*q
+		}
+	}
+	m.FromX = ResizeSlice(m.FromX, len(xs))
+	m.ToX = ResizeSlice(m.ToX, len(xs))
+	for i := range xs {
+		fromX := xs[i]
+		if len(prevX) != 0 {
+			if j, ok := m.pointIndex[data.Points[i].ID]; ok && j < len(prevX) {
+				fromX = prevX[j]
+			}
+		}
+		m.FromX[i], m.ToX[i] = fromX, xs[i]
+	}
 	for _, v := range m.Series {
 		m.oldSeries[v.ID] = v
 	}
@@ -261,13 +275,14 @@ func (m *TrendMotionState) retarget(data TrendSnapshot, xs []float32, y Linear, 
 			if geometry != nil {
 				value, base = geometry.High[k][i], &geometry.Low[k][i]
 			}
-			target := ProjectTrendPoint(xs[i], value, base, y)
+			target := ProjectTrendPoint(m.ToX[i], value, base, y)
 			from := target
 			if len(previous) != 0 {
 				if j, ok := m.pointIndex[data.Points[i].ID]; ok {
 					from = previous[j]
 				}
 			}
+			from.X = m.FromX[i]
 			v.From[i], v.To[i] = from, target
 			wide = wide || from.Outside != nil || target.Outside != nil
 		}
@@ -280,6 +295,7 @@ func (m *TrendMotionState) retarget(data TrendSnapshot, xs []float32, y Linear, 
 	}
 	clear(m.previous)
 	m.previous = m.previous[:0]
+	m.prevX = m.prevX[:0]
 	clear(m.oldSeries)
 	clear(m.pointIndex)
 	for i, point := range data.Points {

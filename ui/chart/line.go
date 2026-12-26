@@ -193,20 +193,25 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 				})
 				ui.OnCleanup(func() { area = ui.Element{} })
 				readoutTick := ui.NewSignal(uint64(0)).OwnedWrite()
-				var animatingReadoutX bool
+				var animatingReadout bool
 				guard := bindPlotMotion(area, effDisabled, reduced, func() {
 					paint.core.StopMotion()
-					if animatingReadoutX {
-						animatingReadoutX = false
+					if animatingReadout {
+						animatingReadout = false
 						readoutTick.Set(readoutTick.Peek() + 1)
 					}
 				})
 				guard.onWake = func() {
-					if sel := s.core.SelectedIndex(); sel >= 0 && paint.core.AnimatesX(sel) {
-						animatingReadoutX = true
+					sel := s.core.SelectedIndex()
+					if sel >= 0 && paint.core.AnimatesSelected(sel) {
+						q := paint.core.Progress(c.Now(), lineMotionDuration)
+						if start.pending {
+							q = 0
+						}
+						animatingReadout = q < 1
 						readoutTick.Set(readoutTick.Peek() + 1)
-					} else if animatingReadoutX {
-						animatingReadoutX = false
+					} else if animatingReadout {
+						animatingReadout = false
 						readoutTick.Set(readoutTick.Peek() + 1)
 					}
 				}
@@ -243,8 +248,11 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 					if !d.marks {
 						guard.clear()
 					}
-					if sel := s.core.SelectedIndex(); sel >= 0 && paint.core.AnimatesX(sel) {
-						animatingReadoutX = true
+					if sel := s.core.SelectedIndex(); sel >= 0 && paint.core.AnimatesSelected(sel) {
+						animatingReadout = true
+						readoutTick.Set(readoutTick.Peek() + 1)
+					} else if animatingReadout {
+						animatingReadout = false
 						readoutTick.Set(readoutTick.Peek() + 1)
 					}
 					area.Repaint()
@@ -338,67 +346,120 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 					paint.drawMarkers(p, q, r, o, highlighted, selected, t.Surface.Canvas, t.Traits.FlatRestingSurfaces)
 					if q < 1 {
 						guard.next(p)
+					} else if animatingReadout {
+						animatingReadout = false
+						c.Post(func() {
+							if area.Valid() {
+								readoutTick.Set(readoutTick.Peek() + 1)
+							}
+						})
 					}
 				})
 				var readoutCache readoutMeasureCache
-				ui.Dynamic(func() {
+				type lineReadoutModel struct {
+					selected int
+					readout  chartReadout
+				}
+				type lineReadoutBox struct {
+					visible   bool
+					pos       chartcore.Rect
+					maxHeight float32
+				}
+				// Stage 1: format and measure readout content only when inspected point, data, or theme change.
+				readoutModel := ui.NewMemo(func() *lineReadoutModel {
 					s.updates.cursor.Get()
-					readoutTick.Get()
 					d := data.Get()
 					selected := s.core.SelectedIndex()
 					if selected < 0 || d.status != "" {
-						return
+						return nil
 					}
-					areaGeometry, y := d.geometry, d.y
-					xs, _ := s.core.XPositions()
-					t := tokens.Get()
+					areaGeometry := d.geometry
 					reverseStack := areaGeometry != nil && areaGeometry.Mode != chartcore.AreaOverlay
 					readout := newChartReadout(c, tokens, s, areaGeometry, selected, format, reverseStack, &readoutCache)
+					return &lineReadoutModel{selected: selected, readout: readout}
+				})
+				// Stage 2: compute floating readout placement independently of content formatting/shaping.
+				readoutPos := ui.NewMemo(func() lineReadoutBox {
+					rm := readoutModel.Get()
+					if rm == nil {
+						return lineReadoutBox{}
+					}
+					readoutTick.Get()
+					d := data.Get()
+					t := tokens.Get()
 					size := area.Size().Get()
 					plotBounds := ui.Rect{W: size.Width, H: size.Height}
-
-					if plotBounds.W > 0 && plotBounds.H > 0 {
-						strip := float32(0)
-						if placement != nil {
-							strip = placement.Get().strip
-						}
-						avail := chartcore.Rect{
-							X: trendReadoutInset,
-							Y: trendReadoutInset,
-							W: max(0, plotBounds.W-2*trendReadoutInset-strip),
-							H: max(0, plotBounds.H-2*trendReadoutInset),
-						}
-						panelW := min(readout.preferredWidth, avail.W)
-						panelH := min(readout.heightForWidth(panelW, t.Typography), avail.H)
-						anchorFrac := xs[selected]
-						var customAnchors []float32
-						if !guard.still() && !paint.core.Started.IsZero() {
-							q := paint.core.Progress(c.Now(), lineMotionDuration)
-							if start.pending {
-								q = 0
-							}
-							if q < 1 {
-								if sx, ok := paint.core.SelectedX(selected, q); ok {
-									anchorFrac = sx
-								}
-								paint.sampledAnchors = paint.core.CollectSampledAnchors(paint.sampledAnchors, selected, q, plotBounds.H)
-								customAnchors = paint.sampledAnchors
-							}
-						}
-						anchorX := anchorFrac * plotBounds.W
-						pos := paint.readoutIdx.Place(s, &s.core, areaGeometry, xs, y, selected, plotBounds.W, plotBounds.H, avail, panelW, panelH, anchorX, customAnchors)
-						layer := ui.Box().Style(style.Position(style.Absolute), style.Width(style.Fill), style.Height(style.Fill), style.Overflow(style.Clip), style.ZIndex(2))
-						layer.Children(func() {
-							// The plot and its reserved threshold strip use physical coordinates.
-							panel := ui.ScrollView().Style(
-								style.Attach(style.AnchorTopLeft, style.AnchorTopLeft),
-								style.Margin(pos.Y, 0, 0, pos.X),
-								style.Width(pos.W), style.MaxHeight(avail.H), style.MinWidth(0),
-							)
-							readout.render(panel)
-							panel.Style(style.Overflow(style.Scroll))
-						})
+					if plotBounds.W <= 0 || plotBounds.H <= 0 {
+						return lineReadoutBox{}
 					}
+					strip := float32(0)
+					if placement != nil {
+						strip = placement.Get().strip
+					}
+					avail := chartcore.Rect{
+						X: trendReadoutInset,
+						Y: trendReadoutInset,
+						W: max(0, plotBounds.W-2*trendReadoutInset-strip),
+						H: max(0, plotBounds.H-2*trendReadoutInset),
+					}
+					panelW := min(rm.readout.preferredWidth, avail.W)
+					panelH := min(rm.readout.heightForWidth(panelW, t.Typography), avail.H)
+					xs, _ := s.core.XPositions()
+					anchorFrac := xs[rm.selected]
+					var customAnchors []float32
+					if !guard.still() && !paint.core.Started.IsZero() {
+						q := paint.core.Progress(c.Now(), lineMotionDuration)
+						if start.pending {
+							q = 0
+						}
+						if q < 1 {
+							if paint.core.AnimatesSelected(rm.selected) {
+								animatingReadout = true
+							}
+							if sx, ok := paint.core.SelectedX(rm.selected, q); ok {
+								anchorFrac = sx
+							}
+							paint.sampledAnchors = paint.core.CollectSampledAnchors(paint.sampledAnchors, rm.selected, q, plotBounds.H)
+							customAnchors = paint.sampledAnchors
+						}
+					}
+					anchorX := anchorFrac * plotBounds.W
+					pos := paint.readoutIdx.Place(s, &s.core, d.geometry, xs, d.y, rm.selected, plotBounds.W, plotBounds.H, avail, panelW, panelH, anchorX, customAnchors)
+					return lineReadoutBox{visible: true, pos: pos, maxHeight: avail.H}
+				})
+				readoutVisible := ui.NewMemo(func() bool {
+					return readoutPos.Get().visible
+				})
+				ui.Show(readoutVisible.Get, func() {
+					layer := ui.Box().Style(style.Position(style.Absolute), style.Width(style.Fill), style.Height(style.Fill), style.Overflow(style.Clip), style.ZIndex(2))
+					layer.Children(func() {
+						// The plot and its reserved threshold strip use physical coordinates.
+						panel := ui.ScrollView().Style(
+							style.Attach(style.AnchorTopLeft, style.AnchorTopLeft),
+							theme.Style(func(t *theme.Tokens) style.Attr {
+								st := (chartReadout{}).style(t.Typography)
+								return style.Of(t.FloatingStyle(), style.Padding(st.PadY, st.PadX), style.Gap(st.Gap), style.Overflow(style.Scroll))
+							}),
+							style.MinWidth(0),
+							style.Dynamic(func() style.Attr {
+								box := readoutPos.Get()
+								return style.Of(
+									style.Margin(box.pos.Y, 0, 0, box.pos.X),
+									style.Width(box.pos.W),
+									style.MaxHeight(box.maxHeight),
+								)
+							}),
+						)
+						panel.Children(func() {
+							ui.Dynamic(func() {
+								rm := readoutModel.Get()
+								if rm == nil {
+									return
+								}
+								rm.readout.renderBody(tokens.Get(), false)
+							})
+						})
+					})
 				})
 			}).Style(style.Height(height), style.Width(style.Fill), style.MinWidth(0), style.Padding(8, 14, 6, 4))
 			if placement != nil {

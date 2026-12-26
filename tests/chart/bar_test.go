@@ -753,3 +753,53 @@ func TestBarChartLazyCacheSparseHiddenCustomFormatAndClear(t *testing.T) {
 		}
 	})
 }
+
+func BenchmarkBarChartMultiSeriesUpdate(b *testing.B) {
+	const nCats = 64
+	for _, nSeries := range []int{8, 16, 24, 32} {
+		b.Run(fmt.Sprintf("64x%d", nSeries), func(b *testing.B) {
+			cats := make([]chart.BarChartCategory, nCats)
+			for i := range nCats {
+				cats[i] = chart.BarChartCategory{ID: fmt.Sprintf("c%d", i), Label: fmt.Sprintf("C%d", i)}
+			}
+			series := make([]chart.BarChartSeries, nSeries)
+			for k := range nSeries {
+				vals := make([]float64, nCats)
+				for i := range nCats {
+					vals[i] = float64(10 + (i+k)%40)
+				}
+				series[k] = chart.BarChartSeries{ID: fmt.Sprintf("s%d", k), Label: fmt.Sprintf("S%d", k), Values: vals}
+			}
+			snap := chart.BarChartSnapshot{Categories: cats, Series: series}
+			var s chart.BarChartState
+			if err := s.Replace(snap); err != nil {
+				b.Fatal(err)
+			}
+			tt := newReducedPlotTester(b, func() {
+				chart.BarChart(&s, chart.BarChartOptions{
+					Mode:       chart.BarStacked,
+					HideLegend: true,
+					Range:      staticRange(&chart.LineChartRange{Min: 0, Max: 2000}),
+				})
+			}, 640, 320)
+			// Warm both double buffers.
+			for step := range 4 {
+				snap.Series[0].Values[nCats-1] = float64(20 + step%2)
+				if err := s.Replace(snap); err != nil {
+					b.Fatal(err)
+				}
+				tt.Frame()
+			}
+			step := 0
+			b.ReportAllocs()
+			for b.Loop() {
+				step++
+				snap.Series[0].Values[nCats-1] = float64(25 + step%2)
+				if err := s.Replace(snap); err != nil {
+					b.Fatal(err)
+				}
+				tt.Frame()
+			}
+		})
+	}
+}

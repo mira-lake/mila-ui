@@ -548,7 +548,7 @@ func ClipLinePath(sink PathSink, r Rect, xs, ys []float32, wide []*WideOrdinates
 func ClipAreaPaths(fillSink, strokeSink PathSink, r Rect, xs, ys, lows []float32, wide []*WideOrdinates, curve Curve, scale float32) (gradientTop, gradientBottom float32) {
 	w := newTrendWindow(r, scale)
 	var (
-		hasAny    bool
+		hasFast   bool
 		hasWide   bool
 		bottom64  float64
 		top64     float64
@@ -556,32 +556,28 @@ func ClipAreaPaths(fillSink, strokeSink PathSink, r Rect, xs, ys, lows []float32
 		topBig    *big.Float
 	)
 	includeBig := func(v *big.Float) {
-		if bottomBig == nil || v.Cmp(bottomBig) < 0 {
+		if !hasWide {
+			bottomBig, topBig, hasWide = v, v, true
+			return
+		}
+		if v.Cmp(bottomBig) < 0 {
 			bottomBig = v
 		}
-		if topBig == nil || v.Cmp(topBig) > 0 {
+		if v.Cmp(topBig) > 0 {
 			topBig = v
 		}
 	}
 	includeSeries := func(s clipSeries, i int) {
-		if !hasWide && s.isFast(i) {
+		if s.isFast(i) {
 			v := s.yRaw(i)
-			if !hasAny {
-				bottom64, top64, hasAny = v, v, true
+			if !hasFast {
+				bottom64, top64, hasFast = v, v, true
 			} else {
 				bottom64 = min(bottom64, v)
 				top64 = max(top64, v)
 			}
 			return
 		}
-		if !hasWide {
-			hasWide = true
-			if hasAny {
-				bottomBig = big.NewFloat(bottom64)
-				topBig = big.NewFloat(top64)
-			}
-		}
-		hasAny = true
 		includeBig(s.bigAt(i))
 	}
 
@@ -612,7 +608,7 @@ func ClipAreaPaths(fillSink, strokeSink PathSink, r Rect, xs, ys, lows []float32
 	// Gradients span the path's bounds. Cropping the path keeps the
 	// corresponding interval of the original top-to-bottom ramp.
 	gradientTop, gradientBottom = 0, 1
-	if !hasAny {
+	if !hasFast && !hasWide {
 		return gradientTop, gradientBottom
 	}
 	if !hasWide {
@@ -622,6 +618,10 @@ func ClipAreaPaths(fillSink, strokeSink PathSink, r Rect, xs, ys, lows []float32
 			gradientBottom = float32((w.clamp64(bottom64) - top64) / den)
 		}
 		return gradientTop, gradientBottom
+	}
+	if hasFast {
+		includeBig(big.NewFloat(bottom64))
+		includeBig(big.NewFloat(top64))
 	}
 	if topBig != nil && topBig.Cmp(bottomBig) != 0 {
 		gradientTop = float32(CutFraction(topBig, bottomBig, w.clamp(topBig)))

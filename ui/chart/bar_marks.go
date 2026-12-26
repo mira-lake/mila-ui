@@ -73,8 +73,8 @@ func (m *barMarks) release() {
 	m.tops = nil
 }
 
-func (m *barMarks) resetFor(numPoints int) {
-	if numPoints == 0 || (cap(m.keys) > 512 && numPoints*4 < cap(m.keys)/4) {
+func (m *barMarks) resetFor(numPoints, expectedMarks int) {
+	if numPoints == 0 || expectedMarks == 0 || (cap(m.keys) > 512 && expectedMarks < cap(m.keys)/4) {
 		m.release()
 	} else {
 		clear(m.keys)
@@ -83,9 +83,19 @@ func (m *barMarks) resetFor(numPoints int) {
 		m.items = m.items[:0]
 		clear(m.byKey)
 		m.hitScratch = m.hitScratch[:0]
+		if cap(m.catCounts) > 512 && numPoints < cap(m.catCounts)/4 {
+			m.catCounts = nil
+			m.catOffsets = nil
+			m.byCat = nil
+		}
+	}
+	if m.keys == nil && expectedMarks > 0 {
+		m.keys = make([]string, 0, expectedMarks)
+		m.items = make([]barMark, 0, expectedMarks)
+		m.hitScratch = make([]barHitItem, 0, expectedMarks)
 	}
 	if m.byKey == nil {
-		m.byKey = make(map[string]int, max(8, numPoints))
+		m.byKey = make(map[string]int, max(8, expectedMarks))
 	}
 	m.catCounts = chartcore.ResizeSlice(m.catCounts, numPoints)
 	clear(m.catCounts)
@@ -172,7 +182,11 @@ func (state *BarChartState) makeMarksInto(result *barMarks, d *barModel, o BarCh
 	}
 	state.syncBarCacheRevision()
 	useCachedLabels := o.FormatValue == nil
-	result.resetFor(len(points))
+	expectedMarks := len(points)*visible + len(state.core.Targets)
+	if segmentedStacked {
+		expectedMarks += len(points)
+	}
+	result.resetFor(len(points), expectedMarks)
 	trackFootprints := !o.Horizontal
 	if trackFootprints {
 		result.tops = state.core.ResetBarTops()

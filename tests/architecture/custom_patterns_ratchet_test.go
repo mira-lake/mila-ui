@@ -19,7 +19,6 @@ type customPatternBudget struct {
 // customPatternBudgets records the per-package ceilings for bespoke shadows
 // and numeric font sizes. Raw timing references have a declaration budget.
 var customPatternBudgets = map[string]customPatternBudget{
-	"chart":        {directShadow: 0, numericFontSize: 0},
 	"x/composer":   {directShadow: 0, numericFontSize: 1}, // numericFontSize: execution_providers.go 16x16 emblem corner badge
 	"reorderlist":  {directShadow: 1, numericFontSize: 0}, // directShadow: row.go 1px dark-mode top hairline divider
 	"speechbubble": {directShadow: 0, numericFontSize: 1}, // numericFontSize: attachment.go format label inside fixed 40x40 thumbnail tile

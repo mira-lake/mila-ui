@@ -227,25 +227,30 @@ func (r chartReadout) renderLayout(panel ui.Element, twoColumns bool) {
 	t := theme.TokensOf().Get()
 	st := r.style(t.Typography)
 	panel.Style(t.FloatingStyle(), style.Overflow(style.Clip), style.Padding(st.PadY, st.PadX), style.Gap(st.Gap)).Children(func() {
-		ui.Text(r.title).Style(style.FontSize(st.TitleSize), style.FontWeight(600), style.TextColor(t.Text.Primary), style.SingleLine(!r.wrapText))
-		chartReadoutDivider()
-		rows := func() {
-			for i, row := range r.metrics {
-				if !twoColumns && row.Total && i > 0 {
-					chartReadoutDivider()
-				}
-				var color style.Color
-				if i < len(r.colors) {
-					color = r.colors[i]
-				}
-				renderReadoutRow(row, color, t, st, r.hasEmphasis, r.wrapText)
-			}
-		}
-		if twoColumns {
-			ui.Box().Style(style.Width(style.Fill), style.Columns(style.Repeat(2, style.Fr(1))),
-				style.GapX(theme.SpaceGroup), style.GapY(st.Gap)).Children(rows)
-		} else {
-			rows()
-		}
+		r.renderBody(t, twoColumns)
 	})
+}
+
+func (r chartReadout) renderBody(t *theme.Tokens, twoColumns bool) {
+	st := r.style(t.Typography)
+	ui.Text(r.title).Style(style.FontSize(st.TitleSize), style.FontWeight(600), style.TextColor(t.Text.Primary), style.SingleLine(!r.wrapText))
+	chartReadoutDivider()
+	rows := func() {
+		for i, row := range r.metrics {
+			if !twoColumns && row.Total && i > 0 {
+				chartReadoutDivider()
+			}
+			var color style.Color
+			if i < len(r.colors) {
+				color = r.colors[i]
+			}
+			renderReadoutRow(row, color, t, st, r.hasEmphasis, r.wrapText)
+		}
+	}
+	if twoColumns {
+		ui.Box().Style(style.Width(style.Fill), style.Columns(style.Repeat(2, style.Fr(1))),
+			style.GapX(theme.SpaceGroup), style.GapY(st.Gap)).Children(rows)
+	} else {
+		rows()
+	}
 }

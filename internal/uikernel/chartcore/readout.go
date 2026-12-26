@@ -267,17 +267,18 @@ const (
 // stay on direct point scanning, medium plots binary-search X-sorted points,
 // and large plots query an O(1) 2D summed-area occupancy table.
 type TrendReadoutIndex struct {
-	valid   bool
-	key     trendReadoutCacheKey
-	mode    uint8 // 0: direct, 1: sorted, 2: grid SAT
-	points  []Point2D
-	gapXs   []float32
-	cols    int
-	rows    int
-	cellW   float32
-	cellH   float32
-	sat     []int32
-	anchors []float32
+	valid       bool
+	key         trendReadoutCacheKey
+	mode        uint8 // 0: direct, 1: sorted, 2: grid SAT
+	points      []Point2D
+	gapXs       []float32
+	cols        int
+	rows        int
+	cellW       float32
+	cellH       float32
+	sat         []int32
+	anchors     []float32
+	visibleVals [][]float64
 }
 
 // Place caches curve occupancy for (owner, s, g, xs, y, plotW, plotH) and
@@ -365,6 +366,14 @@ func (idx *TrendReadoutIndex) rebuild(key trendReadoutCacheKey, s *TrendState, g
 	nPts := len(xs)
 	total := visibleSeries * nPts
 
+	if visibleSeries == 0 || nPts == 0 {
+		idx.mode = 0
+		idx.points = idx.points[:0]
+		idx.gapXs = idx.gapXs[:0]
+		idx.sat = nil
+		return
+	}
+
 	if total <= trendReadoutDirectLimit {
 		idx.mode = 0
 		idx.gapXs = idx.gapXs[:0]
@@ -373,22 +382,33 @@ func (idx *TrendReadoutIndex) rebuild(key trendReadoutCacheKey, s *TrendState, g
 		return
 	}
 
+	// Pre-collect visible series slices once so the inner point loop never queries s.hidden.
+	idx.visibleVals = idx.visibleVals[:0]
+	for k, series := range s.data.Series {
+		if s.hidden[series.ID] {
+			continue
+		}
+		values := series.Values
+		if g != nil && k < len(g.High) && len(g.High[k]) == len(values) {
+			values = g.High[k]
+		}
+		if len(values) > 0 {
+			idx.visibleVals = append(idx.visibleVals, values)
+		}
+	}
+	defer func() {
+		clear(idx.visibleVals)
+		idx.visibleVals = idx.visibleVals[:0]
+	}()
+
 	if total <= trendReadoutSortedLimit {
 		idx.mode = 1
 		idx.points = idx.points[:0]
 		idx.gapXs = idx.gapXs[:0]
 		idx.sat = nil
-		seriesList := s.data.Series
 		for i := range nPts {
 			px := xs[i] * plotW
-			for k, series := range seriesList {
-				if s.hidden[series.ID] {
-					continue
-				}
-				values := series.Values
-				if g != nil && k < len(g.High) && len(g.High[k]) == len(values) {
-					values = g.High[k]
-				}
+			for _, values := range idx.visibleVals {
 				if i >= len(values) {
 					continue
 				}
@@ -426,18 +446,10 @@ func (idx *TrendReadoutIndex) rebuild(key trendReadoutCacheKey, s *TrendState, g
 		clear(idx.sat)
 	}
 	invW, invH := float32(cols)/plotW, float32(rows)/plotH
-	seriesList := s.data.Series
 	for i := range nPts {
 		px := xs[i] * plotW
 		col := max(0, min(cols-1, int(px*invW)))
-		for k, series := range seriesList {
-			if s.hidden[series.ID] {
-				continue
-			}
-			values := series.Values
-			if g != nil && k < len(g.High) && len(g.High[k]) == len(values) {
-				values = g.High[k]
-			}
+		for _, values := range idx.visibleVals {
 			if i >= len(values) {
 				continue
 			}
