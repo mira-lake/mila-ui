@@ -122,10 +122,47 @@ func TestHeaderDividerAndFloatingSurfaceAcrossModes(t *testing.T) {
 func TestTaskTitleStyleStates(t *testing.T) {
 	tok := theme.Resolve(theme.AppearanceLight, false)
 	for _, state := range []uint8{0, 1, 2, 3, 4, 255} {
+		got := s.Resolve(paintutil.TaskTitleStyle(tok, state))
+		ink, weight := tok.Text.Muted, s.Weight(400)
+		if state == 2 {
+			ink, weight = tok.Text.Primary, 500
+		}
+		if state == 4 {
+			ink = tok.Status.Danger.Text
+		}
+		if got.TextColor() != ink || got.FontWeight() != weight || got.Strikethrough() != (state == 3) || got.FontSize() != tok.Typography.Body {
+			t.Errorf("incorrect task title style for state %d", state)
+		}
+	}
+}
+
+func TestTransparentSymbolUsesPrimaryInk(t *testing.T) {
+	ui.TakeTurn(t)
+	tok := theme.TokensFor(ui.LightTheme())
+	tok.Text.Primary = s.RGB(255, 0, 0)
+	render := func(col s.Color) []byte {
 		tt := ui.NewTester(func() {
-			ui.Text("Task").Style(paintutil.TaskTitleStyle(tok, state))
-		}, 120, 40)
-		tt.Frame()
-		tt.Close()
+			ui.Text("123").Style(paintutil.TextColorOrPrimary(ui.NewSignal(&tok), func() s.Color { return col }))
+		}, 100, 40)
+		defer tt.Close()
+		return tt.Image().Pix
+	}
+	expected := render(tok.Text.Primary)
+	for _, col := range []s.Color{s.Palette.Accent.Alpha(0), s.LightDark(s.Transparent, s.Palette.Text)} {
+		if !bytes.Equal(expected, render(col)) {
+			t.Errorf("transparent symbol %v did not use primary ink", col)
+		}
+	}
+}
+
+func TestSupportingInkResolvesSymbolicColors(t *testing.T) {
+	tok := theme.TokensFor(ui.DarkTheme())
+	white := s.RGB(255, 255, 255)
+	tok.Native.Text = white
+	tok.Text.Muted = s.Palette.Text
+	tok.Selection.Text = s.Palette.Accent
+	got := paintutil.SupportingInk(&tok, s.Transparent, white)
+	if ratio := theme.ContrastRatio(paintutil.TokenColor(&tok, got), white); ratio < theme.ContrastNormalText {
+		t.Fatalf("contrast = %v", ratio)
 	}
 }

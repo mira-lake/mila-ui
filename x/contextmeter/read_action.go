@@ -6,6 +6,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/metertrack"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -69,24 +70,7 @@ func mountContextCategoryReadButton(
 			onReadFocus(in)
 		}
 	})
-	metertrack.BindAction(btn, alive, metertrack.ActionOptions{
-		Unavailable: popoverUnavailable,
-		Token: func() uint64 {
-			if read == nil || st.currentRefGen() != mountedRefGen || !st.canRead(target) {
-				return 0
-			}
-			return mountedRefGen + 1
-		},
-		Stale: restoreTriggerFocus,
-	}, func() {
-		if read == nil || st.currentRefGen() != mountedRefGen || !st.canRead(target) {
-			if restoreTriggerFocus != nil {
-				restoreTriggerFocus()
-			}
-			return
-		}
-		read(target)
-	})
+	bindContextRead(btn, alive, st, mountedRefGen, target, read, popoverUnavailable, restoreTriggerFocus, nil)
 	return btn
 }
 
@@ -108,7 +92,6 @@ func mountContextFullReadButton(
 	btnHovered := ui.NewSignal(false).OwnedWrite()
 	btnFocused := ui.NewSignal(false).OwnedWrite()
 	btnPressed := ui.NewSignal(false).OwnedWrite()
-	winHidden := c.WindowHidden()
 
 	ui.OnCleanup(func() {
 		if btnFocused.Peek() {
@@ -148,6 +131,16 @@ func mountContextFullReadButton(
 		return s.Of(attrs...)
 	}))
 
+	gate := overlay.TrackAvailability(b, effectiveDisabled, nil)
+	// A pointer capture stolen by another control can end without an
+	// OnPress edge. Only the focused owner of Space keeps its feedback.
+	space := false
+	b.OnKey(func(ev ui.KeyEvent) bool {
+		if ev.Key == ui.KeySpace && !ev.Repeat {
+			space = true
+		}
+		return false
+	})
 	b.OnHover(func(in bool) {
 		if !*alive {
 			return
@@ -155,7 +148,7 @@ func mountContextFullReadButton(
 		if btnHovered.Peek() != in {
 			btnHovered.Set(in)
 		}
-		if !in && btnPressed.Peek() {
+		if !in && btnPressed.Peek() && !(space && c.KeyDown(ui.KeySpace)) {
 			btnPressed.Set(false)
 		}
 	})
@@ -163,6 +156,9 @@ func mountContextFullReadButton(
 		if *alive {
 			if btnFocused.Peek() != in {
 				btnFocused.Set(in)
+			}
+			if !in {
+				space = false
 			}
 			if !in && btnPressed.Peek() {
 				btnPressed.Set(false)
@@ -174,7 +170,7 @@ func mountContextFullReadButton(
 	})
 	ui.Watch(func() bool {
 		dis := effectiveDisabled.Get()
-		hid := winHidden.Get()
+		hid := gate.Get().Hidden
 		return dis || hid
 	}, func(unavail, _ bool) {
 		if *alive && unavail && btnPressed.Peek() {
@@ -182,27 +178,28 @@ func mountContextFullReadButton(
 		}
 	})
 
+	bindContextRead(b, alive, st, mountedRefGen, target, read, popoverUnavailable, restoreTriggerFocus, func(on bool) {
+		if !on {
+			space = false
+		}
+		if *alive && btnPressed.Peek() != on {
+			btnPressed.Set(on)
+		}
+	})
+}
+
+// BindAction samples the mounted target at press, release and activation.
+// Hover never changes ownership of an active keyboard or captured press.
+func bindContextRead(b ui.Element, alive *bool, st *ContextCapacityState, gen uint64, target ContextRead, read func(ContextRead), unavailable func() bool, restore func(), pressed func(bool)) {
 	metertrack.BindAction(b, alive, metertrack.ActionOptions{
-		Unavailable: popoverUnavailable,
+		Unavailable: unavailable,
+		Stale:       restore,
+		Pressed:     pressed,
 		Token: func() uint64 {
-			if read == nil || st.currentRefGen() != mountedRefGen || !st.canRead(target) {
+			if read == nil || st.currentRefGen() != gen || !st.canRead(target) {
 				return 0
 			}
-			return mountedRefGen + 1
+			return gen + 1
 		},
-		Stale: restoreTriggerFocus,
-		Pressed: func(on bool) {
-			if *alive && btnPressed.Peek() != on {
-				btnPressed.Set(on)
-			}
-		},
-	}, func() {
-		if read == nil || st.currentRefGen() != mountedRefGen || !st.canRead(target) {
-			if restoreTriggerFocus != nil {
-				restoreTriggerFocus()
-			}
-			return
-		}
-		read(target)
-	})
+	}, func() { read(target) })
 }
