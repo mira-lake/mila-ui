@@ -142,7 +142,8 @@ func containsLowerRunes(candidate, lowerNeedle string, skipCompact bool) bool {
 }
 
 // MatchesCandidate reports whether candidate contains q directly or after
-// stripping spaces and "+" separators.
+// stripping spaces and "+" separators. Callers must pass the lowercase
+// query forms q and compactQ returned by [NormalizeQuery].
 func MatchesCandidate(candidate, q, compactQ string) bool {
 	if candidate == "" {
 		return false
@@ -260,9 +261,9 @@ func (g *GroupIndex) GroupFiltered(
 			matchedTotal++
 		}
 	}
-	// Share one extra itemCount of spare capacity across groups so rotating
-	// large groups cannot each retain a full snapshot. Keep small buckets.
-	spare := itemCount
+	// Allow for slice growth so a search with no matches can reuse the
+	// full snapshot's buckets. Share the budget to bound rotating groups.
+	spare := 2 * itemCount
 	for k, indices := range g.grouped {
 		if _, keep := seen[k]; !keep {
 			delete(g.grouped, k)

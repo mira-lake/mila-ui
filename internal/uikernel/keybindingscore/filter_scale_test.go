@@ -38,6 +38,41 @@ func TestIndicesBorrowedCapacity(t *testing.T) {
 	}
 }
 
+func TestGroupIndexReusesBucketsAfterNoMatches(t *testing.T) {
+	const perGroup = 17
+	var ids [10]string
+	for i := range ids {
+		ids[i] = strconv.Itoa(i)
+	}
+	var g GroupIndex
+	filter := func(all bool) {
+		g.GroupFiltered(len(ids),
+			func(i int) (string, string, []string) { return ids[i], "", nil },
+			len(ids)*perGroup,
+			func(i int) string { return ids[i/perGroup] },
+			func(int, string, []string) bool { return all },
+		)
+	}
+
+	filter(true)
+	var first [len(ids)]*int
+	for i, id := range ids {
+		first[i] = &g.Indices(id)[0]
+	}
+	filter(false)
+	for _, id := range ids {
+		if got := len(g.Indices(id)); got != 0 {
+			t.Fatalf("group %q has %d matches, want 0", id, got)
+		}
+	}
+	filter(true)
+	for i, id := range ids {
+		if got := g.Indices(id); len(got) != perGroup || &got[0] != first[i] {
+			t.Errorf("group %q did not restore %d indices in its original bucket", id, perGroup)
+		}
+	}
+}
+
 func rotateGroups() int {
 	var g GroupIndex
 	var ids [100]string
