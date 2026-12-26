@@ -7,7 +7,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/buttonface"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
-	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -55,10 +54,12 @@ func RetryField(target ui.Element) {
 			Sample: func() bool { return leafDisabled },
 		}
 	}
-	avail := overlay.TrackAvailability(target, effDis, nil)
+	inView := target.InView(ui.InViewOptions{})
+	winHidden := c.WindowHidden()
+	winActive := c.WindowActive()
 
 	pacer := mount.NewFrameWake(c, func() {
-		if *alive && paintTarget.Valid() && avail.Peek().CanAnimate() {
+		if *alive && paintTarget.Valid() && inView.Peek() && winActive.Peek() && !winHidden.Peek() && !effDis.Peek() {
 			paintTarget.Repaint()
 		}
 	})
@@ -71,11 +72,11 @@ func RetryField(target ui.Element) {
 	var curEnv, nextEnv retryEnv
 	hasPrev := false
 	readers.Watch(func() bool {
-		a := avail.Get()
+		canAnim := inView.Get() && winActive.Get() && !winHidden.Get() && !effDis.Get()
 		nextEnv = retryEnv{
 			tokStamp: paintutil.TokenStamp(tokens.Get()),
 			reduced:  reduced.Get(),
-			canAnim:  a.CanAnimate(),
+			canAnim:  canAnim,
 		}
 		return hasPrev && nextEnv == curEnv
 	}, func() {
@@ -94,15 +95,16 @@ func RetryField(target ui.Element) {
 	})
 
 	type retryDrawState struct {
-		f       *pixelField
-		tokens  ui.Reader[*theme.Tokens]
-		reduced ui.Reader[bool]
-		pace    ui.Reader[motion.FramePace]
-		avail   *overlay.AvailabilityGate
-		pacer   *mount.FramePacer
+		f         *pixelField
+		tokens    ui.Reader[*theme.Tokens]
+		reduced   ui.Reader[bool]
+		pace      ui.Reader[motion.FramePace]
+		winHidden ui.Reader[bool]
+		winActive ui.Reader[bool]
+		pacer     *mount.FramePacer
 	}
 	drawState := &retryDrawState{
-		f: f, tokens: tokens, reduced: reduced, pace: pace, avail: avail, pacer: pacer,
+		f: f, tokens: tokens, reduced: reduced, pace: pace, winHidden: winHidden, winActive: winActive, pacer: pacer,
 	}
 	ui.OnCleanup(func() {
 		drawState = nil
@@ -138,7 +140,7 @@ func RetryField(target ui.Element) {
 		if !attachedChild {
 			leafDisabled = dis
 		}
-		moving := !st.reduced.Peek() && !dis && st.avail.Peek().CanAnimate()
+		moving := !st.reduced.Peek() && !dis && !st.winHidden.Peek() && st.winActive.Peek()
 		phase := float32(.35)
 		if moving {
 			phase = float32(paintutil.CyclePhase(p.Now(), lap))

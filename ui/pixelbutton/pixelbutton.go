@@ -8,7 +8,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/buttonface"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
-	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -78,7 +77,6 @@ func mountPixelButton(label buttonface.TextLabel, o Options) ui.Element {
 		TabStop:   prop.True,
 	})
 	buttonface.BindTextLabel(b, label)
-	avail := overlay.TrackAvailability(b, buttonface.ObserveDisabled(b), nil)
 
 	if o.SummaryGlyph && o.Style.Busy != nil {
 		b.Children(func() {
@@ -96,7 +94,7 @@ func mountPixelButton(label buttonface.TextLabel, o Options) ui.Element {
 					ui.Icon(iconFn).Style(s.Width(sz), s.Height(sz)).AccessHidden(true).
 						Hidden(func() bool { return busyFn() || iconFn() == nil })
 				}
-				summaryGlyph(face, reduced, o.Style.Busy, avail)
+				summaryGlyph(face, reduced, o.Style.Busy)
 			})
 			if !o.Style.IconOnly {
 				if label.Live {
@@ -120,7 +118,7 @@ func mountPixelButton(label buttonface.TextLabel, o Options) ui.Element {
 	}
 
 	canvas, _ := paintutil.PassiveLeaf(b, paintutil.UnderlayStyle)
-	mountPixelField(b, canvas, true, avail, nil, face, o.Style.Busy, reduced, o.SummaryGlyph, o.Motion, true)
+	mountPixelField(b, canvas, true, buttonface.ObserveDisabled(b), nil, face, o.Style.Busy, reduced, o.SummaryGlyph, o.Motion, true)
 
 	// A reduced-motion Busy state keeps the family's static outline, since the
 	// field itself no longer moves.
@@ -177,8 +175,7 @@ func mountSummaryField(target ui.Element, busy prop.Bool, reduced ui.Reader[bool
 		}
 		onDis = func(d bool) { leafDis = d }
 	}
-	avail := overlay.TrackAvailability(target, effDis, nil)
-	m := mountPixelField(target, canvas, attachedChild, avail, onDis, buttonface.Style{}, busy, reduced, true, Ripple, false)
+	m := mountPixelField(target, canvas, attachedChild, effDis, onDis, buttonface.Style{}, busy, reduced, true, Ripple, false)
 	if m != nil && m.hoverProbe.Valid() {
 		ui.OnCleanup(func() {
 			if m.hoverProbe.Valid() {
@@ -213,7 +210,10 @@ type pixelMount struct {
 	paintTarget   ui.Element
 	hoverProbe    ui.Element
 	attachedChild bool
-	avail         *overlay.AvailabilityGate
+	inView        ui.Reader[bool]
+	winHidden     ui.Reader[bool]
+	winActive     ui.Reader[bool]
+	effDis        ui.Reader[bool]
 	onDis         func(bool)
 	style         buttonface.Style
 	busy          prop.Bool
@@ -234,13 +234,14 @@ func (m *pixelMount) repaint() {
 }
 
 func (m *pixelMount) isStillNow() bool {
-	return m.reduced.Peek() || !m.avail.Peek().CanAnimate()
+	dis := m.effDis != nil && m.effDis.Peek()
+	return m.reduced.Peek() || dis || m.winHidden.Peek() || !m.winActive.Peek()
 }
 
 func mountPixelField(
 	b, paintTarget ui.Element,
 	attachedChild bool,
-	avail *overlay.AvailabilityGate,
+	effDis ui.Reader[bool],
 	onDis func(bool),
 	style buttonface.Style,
 	busy prop.Bool,
@@ -252,11 +253,15 @@ func mountPixelField(
 	if !b.Valid() || !paintTarget.Valid() {
 		return nil
 	}
+	c := ui.Current()
 	m := &pixelMount{
-		c:             ui.Current(),
+		c:             c,
 		paintTarget:   paintTarget,
 		attachedChild: attachedChild,
-		avail:         avail,
+		inView:        b.InView(ui.InViewOptions{}),
+		winHidden:     c.WindowHidden(),
+		winActive:     c.WindowActive(),
+		effDis:        effDis,
 		onDis:         onDis,
 		style:         style,
 		busy:          busy,
@@ -281,7 +286,7 @@ func mountPixelField(
 			}
 			m.f.cancelSleep = nil
 			m.f.sleepAt = time.Time{}
-			if !m.alive || m.f.still || !m.f.busy || !m.avail.Peek().CanAnimate() {
+			if !m.alive || m.f.still || !m.f.busy || !m.inView.Peek() || m.isStillNow() {
 				return
 			}
 			m.repaint()
@@ -369,12 +374,15 @@ func mountPixelField(
 	}
 
 	readers.Watch(func() bool {
-		a := m.avail.Get()
-		canAnim := a.CanAnimate()
+		wh := m.winHidden.Get()
+		wa := m.winActive.Get()
+		iv := m.inView.Get()
+		dis := m.effDis != nil && m.effDis.Get()
+		canAnim := iv && wa && !wh && !dis
 		m.nextEnv = pixelWatchEnv{
 			tokStamp: paintutil.TokenStamp(m.tokens.Get()),
 			busy:     prop.ReadBool(m.busy),
-			still:    m.reduced.Get() || !canAnim,
+			still:    m.reduced.Get() || dis || wh || !wa,
 			canAnim:  canAnim,
 		}
 		return m.hasPrev && m.nextEnv == m.curEnv
@@ -411,7 +419,7 @@ func mountPixelField(
 		if m.onDis != nil {
 			m.onDis(dis)
 		}
-		still := dis || m.reduced.Peek() || !m.avail.Peek().CanAnimate()
+		still := dis || m.reduced.Peek() || m.winHidden.Peek() || !m.winActive.Peek()
 		m.f.syncState(p.Now(), readers.PeekBool(m.busy), still)
 		m.f.paint(p, r, dis, m.pace.Peek().Cap(24))
 	})
@@ -434,11 +442,15 @@ func pixelFieldInk(tok *theme.Tokens, style buttonface.Style) (base, lit s.Color
 	}
 }
 
-func summaryGlyph(style buttonface.Style, reduced ui.Reader[bool], busy prop.Bool, avail *overlay.AvailabilityGate) {
+func summaryGlyph(style buttonface.Style, reduced ui.Reader[bool], busy prop.Bool) {
+	c := ui.Current()
 	tokens := theme.TokensOf()
 	pace := motion.PaceOf(motion.CadenceAmbient)
+	winHidden := c.WindowHidden()
+	winActive := c.WindowActive()
 
 	glyph := ui.Box().Style(paintutil.CanvasStyle).PassThrough(true).IgnoreInput(true).AccessHidden(true)
+	paintutil.RepaintOnWindowState(glyph)
 	var curStamp, nextStamp uint64
 	ready := false
 	readers.Watch(func() bool {
@@ -449,10 +461,7 @@ func summaryGlyph(style buttonface.Style, reduced ui.Reader[bool], busy prop.Boo
 		if prop.ReadBool(busy) {
 			flags |= 2
 		}
-		if avail.Get().CanAnimate() {
-			flags |= 4
-		}
-		nextStamp = paintutil.TokenStamp(tokens.Get())*8 + flags
+		nextStamp = paintutil.TokenStamp(tokens.Get())*4 + flags
 		return ready && nextStamp == curStamp
 	}, func() {
 		curStamp = nextStamp
@@ -470,7 +479,7 @@ func summaryGlyph(style buttonface.Style, reduced ui.Reader[bool], busy prop.Boo
 		}
 		tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
 		ink, lit := pixelFieldInk(tok, style)
-		moving := !reduced.Peek() && !p.Disabled() && avail.Peek().CanAnimate()
+		moving := !reduced.Peek() && !p.Disabled() && !winHidden.Peek() && winActive.Peek()
 		const beat = 700 * time.Millisecond
 		phase := 3 * paintutil.CyclePhase(p.Now(), 3*beat)
 		unit := r.W / 16
