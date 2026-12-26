@@ -132,12 +132,18 @@ func (v *TrendMotionSeries) samplePoint(i int, q float32, w *wideBlend) TrendPai
 	return p
 }
 
+// All consumers of a motion frame settle at the target for invalid progress.
+func trendProgress(q float32) float32 {
+	if q >= 0 && q <= 1 {
+		return q
+	}
+	return 1
+}
+
 // Sample interpolates series coordinates at progress q in place, returning whether
 // any point exceeds the safe unclipped render radius for plotH and scale.
 func (v *TrendMotionSeries) Sample(q, plotH, scale float32) bool {
-	if !(q >= 0 && q <= 1) {
-		q = 1
-	}
+	q = trendProgress(q)
 	// Path masks snap to quarter pixels and accept spans up to 2^22 device pixels.
 	// A radius of 2^20 retains sub-quarter-pixel precision and leaves room for
 	// both tails and the boundary stroke.
@@ -210,6 +216,7 @@ func (m *TrendMotionState) SelectedX(selected int, q float32) (float32, bool) {
 	if selected < 0 || selected >= len(m.ToX) {
 		return 0, false
 	}
+	q = trendProgress(q)
 	if q < 1 && selected < len(m.FromX) {
 		return m.FromX[selected] + (m.ToX[selected]-m.FromX[selected])*q, true
 	}
@@ -252,6 +259,7 @@ func (m *TrendMotionState) CollectSampledAnchors(dst []float32, selected int, q,
 	if selected < 0 || plotH <= 0 {
 		return dst
 	}
+	q = trendProgress(q)
 	for _, v := range m.Series {
 		if v.Hidden || selected >= len(v.To) {
 			continue

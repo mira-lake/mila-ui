@@ -99,6 +99,7 @@ type PlotPointer struct {
 
 // Rebind switches pointer tracking to owner, canceling any in-flight press owned
 // by a previous chart state. Returns true when owner changed.
+// Both owner and p.Owner must be comparable values, typically chart state pointers.
 func (p *PlotPointer) Rebind(owner any) bool {
 	if p.Owner == owner {
 		return false
@@ -110,6 +111,7 @@ func (p *PlotPointer) Rebind(owner any) bool {
 
 // Retire clears hover-owned inspection when an unmounted owner matches p.Owner.
 // Returns true if the caller should clear inspection on the retired owner.
+// Both retired and p.Owner must be comparable values, as in [PlotPointer.Rebind].
 func (p *PlotPointer) Retire(retired any, currentID string) bool {
 	if retired == p.Owner && !p.Clicked && p.Clear(currentID) {
 		return true

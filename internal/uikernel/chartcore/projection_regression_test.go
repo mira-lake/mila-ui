@@ -234,15 +234,6 @@ func TestMotionInputs(t *testing.T) {
 		var sink recordingSink
 		ClipAreaPaths(&sink, &sink, Rect{W: 10, H: 10}, []float32{0, 1}, []float32{1, 1}, nil, nil, CurveLinear, 1)
 	})
-	t.Run("progress", func(t *testing.T) {
-		defer check(t)
-		var v TrendMotionSeries
-		v.reset(1, false)
-		v.Sample(float32(math.NaN()), 1, 1)
-		if math.IsNaN(float64(v.Ys[0])) {
-			t.Error("invalid sample")
-		}
-	})
 	t.Run("infinite", func(t *testing.T) {
 		defer check(t)
 		var sink recordingSink
@@ -251,6 +242,32 @@ func TestMotionInputs(t *testing.T) {
 			t.Error("infinite path")
 		}
 	})
+}
+
+func TestTrendMotionInvalidProgressSettles(t *testing.T) {
+	const plotH = 100
+	var v TrendMotionSeries
+	v.reset(1, false)
+	v.From[0] = TrendPaintPoint{X: .25, Y: .25}
+	v.To[0] = TrendPaintPoint{X: .75, Y: .75}
+	m := TrendMotionState{
+		FromX:  []float32{v.From[0].X},
+		ToX:    []float32{v.To[0].X},
+		Series: []*TrendMotionSeries{&v},
+	}
+	for _, q := range []float32{float32(math.NaN()), -1, float32(math.Inf(-1)), 2, float32(math.Inf(1))} {
+		v.Sample(q, plotH, 1)
+		if v.Xs[0] != v.To[0].X || v.Ys[0] != v.To[0].Y {
+			t.Errorf("Sample(%v) = (%v, %v), want target (%v, %v)", q, v.Xs[0], v.Ys[0], v.To[0].X, v.To[0].Y)
+		}
+		if x, ok := m.SelectedX(0, q); !ok || x != v.Xs[0] {
+			t.Errorf("SelectedX(0, %v) = (%v, %v), want (%v, true)", q, x, ok, v.Xs[0])
+		}
+		want := (1 - v.Ys[0]) * plotH
+		if ys := m.CollectSampledAnchors(nil, 0, q, plotH); len(ys) != 1 || ys[0] != want {
+			t.Errorf("anchors at %v = %v, want [%v]", q, ys, want)
+		}
+	}
 }
 
 func TestSeriesReentry(t *testing.T) {
