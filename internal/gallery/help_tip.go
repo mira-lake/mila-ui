@@ -97,23 +97,22 @@ func helpTipCopy(language, key string) string { return galleryText(language, "he
 func renderHelpTipBasicShowcase(d *helpTipBasicDemo, compact bool) {
 	c := ui.Current()
 	d.seed()
-	locale := c.Locale()
 	tok := theme.TokensOf()
 
 	if compact {
 		card := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(300), style.Padding(12), style.Gap(8), paintutil.Panel(tok))
 		card.Children(func() {
 			ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(6)).Children(func() {
-				ui.Text(helpTipCopy(locale, "FieldQuota")).Style(paintutil.PrimaryLabel(tok), style.FontWeight(600))
+				ui.Text(liveText(helpTipCopy, "FieldQuota")).Style(paintutil.PrimaryLabel(tok), style.FontWeight(600))
 
 				helptip.HelpTip(helptip.Options{
 					Variant:  helptip.VariantHelp,
-					Title:    prop.Str(helpTipCopy(locale, "QuotaHelpTitle")),
-					Markdown: prop.Str(helpTipCopy(locale, "QuotaHelpMarkdown")),
+					Title:    liveText(helpTipCopy, "QuotaHelpTitle"),
+					Markdown: liveText(helpTipCopy, "QuotaHelpMarkdown"),
 				})
 			})
 
-			ui.Text(helpTipCopy(locale, "PreviewCaption")).Style(cardCaption(), paintutil.MutedText(tok))
+			ui.Text(liveText(helpTipCopy, "PreviewCaption")).Style(cardCaption(), paintutil.MutedText(tok))
 		})
 		return
 	}
@@ -121,9 +120,10 @@ func renderHelpTipBasicShowcase(d *helpTipBasicDemo, compact bool) {
 	type helpCfg struct {
 		trigger   helptip.TriggerMode
 		placement helptip.Placement
+		locale    string
 	}
 	readCfg := func() helpCfg {
-		return helpCfg{trigger: d.triggerMode(), placement: d.placement()}
+		return helpCfg{trigger: d.triggerMode(), placement: d.placement(), locale: c.Locale()}
 	}
 	card := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(520), style.Padding(16), style.Gap(14), paintutil.Panel(tok))
 	card.Children(func() {
@@ -131,7 +131,7 @@ func renderHelpTipBasicShowcase(d *helpTipBasicDemo, compact bool) {
 		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(10)).Children(func() {
 			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
 				ui.Row().Style(style.Align(style.Center), style.Gap(6)).Children(func() {
-					ui.Text(helpTipCopy(locale, "FieldQuota")).Style(paintutil.PrimaryLabel(tok), style.FontWeight(600))
+					ui.Text(liveText(helpTipCopy, "FieldQuota")).Style(paintutil.PrimaryLabel(tok), style.FontWeight(600))
 
 					galleryWithReduced(d.ReduceMotion, func() {
 						ui.DynamicOn(readCfg, func(cfg helpCfg) {
@@ -139,15 +139,15 @@ func renderHelpTipBasicShowcase(d *helpTipBasicDemo, compact bool) {
 								Variant:   helptip.VariantHelp,
 								Trigger:   cfg.trigger,
 								Placement: cfg.placement,
-								Label:     prop.Str(helpTipCopy(locale, "QuotaHelpTitle")),
-								Tooltip:   prop.Str(helpTipCopy(locale, "QuotaHelpTitle")),
-								Title:     prop.Str(helpTipCopy(locale, "QuotaHelpTitle")),
-								Markdown:  prop.Str(helpTipCopy(locale, "QuotaHelpMarkdown")),
+								Label:     liveText(helpTipCopy, "QuotaHelpTitle"),
+								Tooltip:   liveText(helpTipCopy, "QuotaHelpTitle"),
+								Title:     liveText(helpTipCopy, "QuotaHelpTitle"),
+								Markdown:  liveText(helpTipCopy, "QuotaHelpMarkdown"),
 								Scope:     &d.HoverScope,
 								Footer: &helptip.Action{
-									Label: helpTipCopy(locale, "OpenPolicyAction"),
+									Label: helpTipCopy(cfg.locale, "OpenPolicyAction"),
 									OnClick: func() {
-										d.Receipt.Set(helpTipCopy(locale, "PolicyReceipt"))
+										d.Receipt.Set(helpTipCopy(c.Locale(), "PolicyReceipt"))
 									},
 								},
 							}).Disabled(d.Disabled.Get)
@@ -155,7 +155,7 @@ func renderHelpTipBasicShowcase(d *helpTipBasicDemo, compact bool) {
 					})
 				})
 
-				ui.Text(helpTipCopy(locale, "FieldQuotaDesc")).Style(cardCaption(), paintutil.MutedText(tok))
+				ui.Text(liveText(helpTipCopy, "FieldQuotaDesc")).Style(cardCaption(), paintutil.MutedText(tok))
 			})
 
 			ui.Text("72%").Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.Font(t.Typography.MonoFont) }), paintutil.PrimaryLabel(tok), style.FontWeight(600), style.NoShrink(true))
@@ -167,7 +167,7 @@ func renderHelpTipBasicShowcase(d *helpTipBasicDemo, compact bool) {
 		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(10)).Children(func() {
 			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
 				ui.Row().Style(style.Align(style.Center), style.Gap(6)).Children(func() {
-					ui.Text(helpTipCopy(locale, "FieldCreatePolicy")).Style(paintutil.PrimaryLabel(tok), style.FontWeight(600))
+					ui.Text(liveText(helpTipCopy, "FieldCreatePolicy")).Style(paintutil.PrimaryLabel(tok), style.FontWeight(600))
 
 					galleryWithReduced(d.ReduceMotion, func() {
 						ui.DynamicOn(readCfg, func(cfg helpCfg) {
@@ -175,17 +175,17 @@ func renderHelpTipBasicShowcase(d *helpTipBasicDemo, compact bool) {
 								Variant:   helptip.VariantInfo,
 								Trigger:   cfg.trigger,
 								Placement: cfg.placement,
-								Label:     prop.Str(helpTipCopy(locale, "PolicyInfoTitle")),
-								Tooltip:   prop.Str(helpTipCopy(locale, "PolicyInfoTitle")),
-								Title:     prop.Str(helpTipCopy(locale, "PolicyInfoTitle")),
-								Markdown:  prop.Str(helpTipCopy(locale, "PolicyInfoMarkdown")),
+								Label:     liveText(helpTipCopy, "PolicyInfoTitle"),
+								Tooltip:   liveText(helpTipCopy, "PolicyInfoTitle"),
+								Title:     liveText(helpTipCopy, "PolicyInfoTitle"),
+								Markdown:  liveText(helpTipCopy, "PolicyInfoMarkdown"),
 								Scope:     &d.HoverScope,
 							}).Disabled(d.Disabled.Get)
 						})
 					})
 				})
 
-				ui.Text(helpTipCopy(locale, "FieldCreatePolicyDesc")).Style(cardCaption(), paintutil.MutedText(theme.TokensOf()))
+				ui.Text(liveText(helpTipCopy, "FieldCreatePolicyDesc")).Style(cardCaption(), paintutil.MutedText(theme.TokensOf()))
 			})
 
 			ui.Text("CreateExplicit").Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.Font(t.Typography.MonoFont) }), cardCaption(), paintutil.SecondaryText(theme.TokensOf()), style.NoShrink(true))
@@ -233,14 +233,14 @@ func buildPathShortcutHelpOptions(locale string) helptip.Options {
 func renderHelpTipShortcutsShowcase(d *helpTipShortcutsDemo, compact bool) {
 	c := ui.Current()
 	d.seed()
-	locale := c.Locale()
 	tok := theme.TokensOf()
-	helpOpts := buildPathShortcutHelpOptions(locale)
 
 	if compact {
 		card := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(300), paintutil.Panel(tok))
 		card.Children(func() {
-			helptip.RenderContent(helpOpts)
+			ui.DynamicOn(c.Locale, func(locale string) {
+				helptip.RenderContent(buildPathShortcutHelpOptions(locale))
+			})
 		})
 		return
 	}
@@ -269,11 +269,11 @@ func renderHelpTipShortcutsShowcase(d *helpTipShortcutsDemo, compact bool) {
 				ui.Row().Style(style.Grow(1), style.MinWidth(140), style.Align(style.Center), style.Gap(8)).Children(func() {
 					ui.Icon(icons.FolderOpen()).Style(style.Width(15), style.Height(15), paintutil.MutedText(tok), style.NoShrink(true)).AccessHidden(true)
 
-					ui.Text(helpTipCopy(locale, "PanelHeaderTitle")).Style(paintutil.PrimaryLabel(tok), style.FontWeight(600), style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
+					ui.Text(liveText(helpTipCopy, "PanelHeaderTitle")).Style(paintutil.PrimaryLabel(tok), style.FontWeight(600), style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
 				})
 
 				ui.Row().Style(style.NoShrink(true), style.Align(style.Center), style.Gap(8)).Children(func() {
-					button.Button(helpTipCopy(locale, "OptShowInline"), button.Options{
+					button.Button(liveText(helpTipCopy, "OptShowInline"), button.Options{
 						Style: button.Style{
 							Variant:  button.Quiet,
 							Size:     button.Small,
@@ -284,13 +284,15 @@ func renderHelpTipShortcutsShowcase(d *helpTipShortcutsDemo, compact bool) {
 					})
 
 					galleryWithReduced(d.ReduceMotion, func() {
-						helptip.HelpTip(helpOpts).Disabled(d.Disabled.Get)
+						ui.DynamicOn(c.Locale, func(locale string) {
+							helptip.HelpTip(buildPathShortcutHelpOptions(locale)).Disabled(d.Disabled.Get)
+						})
 					})
 				})
 			})
 			ui.Show(d.ShowInline, func() {
 				ui.Row().Style(style.Width(style.Fill), style.Padding(12, 14), style.Align(style.Center)).Children(func() {
-					ui.Text(helpTipCopy(locale, "PanelHeaderHint")).Style(cardCaption(), paintutil.MutedText(tok))
+					ui.Text(liveText(helpTipCopy, "PanelHeaderHint")).Style(cardCaption(), paintutil.MutedText(tok))
 				})
 			})
 		})
@@ -301,7 +303,9 @@ func renderHelpTipShortcutsShowcase(d *helpTipShortcutsDemo, compact bool) {
 			specimen := ui.Column().Style(style.Width(280), style.MaxWidth(style.Percent(100)), style.Overflow(style.Clip), paintutil.Panel(tok))
 			specimen.Children(func() {
 				galleryWithReduced(d.ReduceMotion, func() {
-					helptip.RenderContent(helpOpts).Disabled(d.Disabled.Get)
+					ui.DynamicOn(c.Locale, func(locale string) {
+						helptip.RenderContent(buildPathShortcutHelpOptions(locale)).Disabled(d.Disabled.Get)
+					})
 				}, style.Width(style.Fill), style.MinWidth(0))
 			})
 		})
@@ -311,25 +315,24 @@ func renderHelpTipShortcutsShowcase(d *helpTipShortcutsDemo, compact bool) {
 func renderHelpTipSectionsShowcase(d *helpTipSectionsDemo, compact bool) {
 	d.seed()
 	c := ui.Current()
-	locale := c.Locale()
 	tok := theme.TokensOf()
 
 	renderLegend := func() {
 		legendTok := theme.TokensOf()
 		items := []struct {
-			dot   func() style.Color
-			label string
+			dot func() style.Color
+			key string
 		}{
-			{func() style.Color { return legendTok.Get().Status.Success.Mark }, helpTipCopy(locale, "LegendSynced")},
-			{func() style.Color { return legendTok.Get().Status.Warning.Mark }, helpTipCopy(locale, "LegendStale")},
-			{func() style.Color { return legendTok.Get().Status.Danger.Mark }, helpTipCopy(locale, "LegendDenied")},
+			{func() style.Color { return legendTok.Get().Status.Success.Mark }, "LegendSynced"},
+			{func() style.Color { return legendTok.Get().Status.Warning.Mark }, "LegendStale"},
+			{func() style.Color { return legendTok.Get().Status.Danger.Mark }, "LegendDenied"},
 		}
 		ui.Column().Style(style.Width(style.Fill), style.Gap(5)).Children(func() {
 			for _, it := range items {
 				ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(7)).Children(func() {
 					ui.Box().Style(style.Width(7), style.Height(7), style.Radius(theme.RadiusPill), style.Background(it.dot), style.NoShrink(true)).AccessHidden(true)
 
-					ui.Text(it.label).Style(cardCaption(), paintutil.SecondaryText(legendTok), style.Grow(1), style.MinWidth(0))
+					ui.Text(liveText(helpTipCopy, it.key)).Style(cardCaption(), paintutil.SecondaryText(legendTok), style.Grow(1), style.MinWidth(0))
 				})
 			}
 		})
@@ -339,13 +342,15 @@ func renderHelpTipSectionsShowcase(d *helpTipSectionsDemo, compact bool) {
 		card := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(300), style.Padding(12), style.Gap(8), paintutil.Panel(tok))
 		card.Children(func() {
 			ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Justify(style.SpaceBetween)).Children(func() {
-				ui.Text(helpTipCopy(locale, "LegendCardTitle")).Style(paintutil.PrimaryLabel(tok), style.FontWeight(600))
+				ui.Text(liveText(helpTipCopy, "LegendCardTitle")).Style(paintutil.PrimaryLabel(tok), style.FontWeight(600))
 
-				helptip.HelpTip(helptip.Options{
-					Variant:  helptip.VariantInfo,
-					Title:    prop.Str(helpTipCopy(locale, "LegendCardTitle")),
-					Markdown: prop.Str(helpTipCopy(locale, "LegendSummary")),
-					Sections: []helptip.Section{{Heading: helpTipCopy(locale, "LegendHeading"), Body: renderLegend}},
+				ui.DynamicOn(c.Locale, func(locale string) {
+					helptip.HelpTip(helptip.Options{
+						Variant:  helptip.VariantInfo,
+						Title:    liveText(helpTipCopy, "LegendCardTitle"),
+						Markdown: liveText(helpTipCopy, "LegendSummary"),
+						Sections: []helptip.Section{{Heading: helpTipCopy(locale, "LegendHeading"), Body: renderLegend}},
+					})
 				})
 			})
 		})
@@ -354,51 +359,53 @@ func renderHelpTipSectionsShowcase(d *helpTipSectionsDemo, compact bool) {
 
 	card := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(540), style.Padding(16), style.Gap(12), paintutil.Panel(tok))
 	card.Children(func() {
-		ui.Text(helpTipCopy(locale, "SectionsIntro")).Style(cardCaption(), paintutil.MutedText(tok))
+		ui.Text(liveText(helpTipCopy, "SectionsIntro")).Style(cardCaption(), paintutil.MutedText(tok))
 
 		ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Align(style.Center), style.Gap(16)).Children(func() {
 			// Sibling 1: Click popover with Markdown + custom status legend + action.
 			ui.Row().Style(style.Align(style.Center), style.Gap(6)).Children(func() {
-				ui.Text(helpTipCopy(locale, "LegendCardTitle")).Style(paintutil.PrimaryLabel(tok), style.FontWeight(600))
+				ui.Text(liveText(helpTipCopy, "LegendCardTitle")).Style(paintutil.PrimaryLabel(tok), style.FontWeight(600))
 
 				galleryWithReduced(d.ReduceMotion, func() {
-					helptip.HelpTip(helptip.Options{
-						Variant:   helptip.VariantInfo,
-						Placement: helptip.PlacementBelowStart,
-						Label:     prop.Str(helpTipCopy(locale, "LegendCardTitle")),
-						Tooltip:   prop.Str(helpTipCopy(locale, "LegendCardTitle")),
-						Title:     prop.Str(helpTipCopy(locale, "LegendCardTitle")),
-						Markdown:  prop.Str(helpTipCopy(locale, "LegendSummary")),
-						Width:     280,
-						Sections: []helptip.Section{
-							{Heading: helpTipCopy(locale, "LegendHeading"), Body: renderLegend},
-							{
-								Heading:  helpTipCopy(locale, "LegendTipsHeading"),
-								Markdown: helpTipCopy(locale, "LegendTipsMarkdown"),
+					ui.DynamicOn(c.Locale, func(locale string) {
+						helptip.HelpTip(helptip.Options{
+							Variant:   helptip.VariantInfo,
+							Placement: helptip.PlacementBelowStart,
+							Label:     liveText(helpTipCopy, "LegendCardTitle"),
+							Tooltip:   liveText(helpTipCopy, "LegendCardTitle"),
+							Title:     liveText(helpTipCopy, "LegendCardTitle"),
+							Markdown:  liveText(helpTipCopy, "LegendSummary"),
+							Width:     280,
+							Sections: []helptip.Section{
+								{Heading: helpTipCopy(locale, "LegendHeading"), Body: renderLegend},
+								{
+									Heading:  helpTipCopy(locale, "LegendTipsHeading"),
+									Markdown: helpTipCopy(locale, "LegendTipsMarkdown"),
+								},
 							},
-						},
-						Footer: &helptip.Action{
-							Label: helpTipCopy(locale, "RefreshCheckAction"),
-							OnClick: func() {
-								d.Receipt.Set(helpTipCopy(locale, "RefreshCheckReceipt"))
+							Footer: &helptip.Action{
+								Label: helpTipCopy(locale, "RefreshCheckAction"),
+								OnClick: func() {
+									d.Receipt.Set(helpTipCopy(c.Locale(), "RefreshCheckReceipt"))
+								},
 							},
-						},
-					}).Disabled(d.Disabled.Get)
+						}).Disabled(d.Disabled.Get)
+					})
 				})
 			})
 
 			// Sibling 2: Hover-triggered read-only help card sharing Scope.
 			ui.Row().Style(style.Align(style.Center), style.Gap(6)).Children(func() {
-				ui.Text(helpTipCopy(locale, "HoverSiblingTitle")).Style(paintutil.PrimaryLabel(tok), style.FontWeight(600))
+				ui.Text(liveText(helpTipCopy, "HoverSiblingTitle")).Style(paintutil.PrimaryLabel(tok), style.FontWeight(600))
 
 				galleryWithReduced(d.ReduceMotion, func() {
 					helptip.HelpTip(helptip.Options{
 						Variant:   helptip.VariantHelp,
 						Trigger:   helptip.TriggerHover,
 						Placement: helptip.PlacementBelowStart,
-						Label:     prop.Str(helpTipCopy(locale, "HoverSiblingTitle")),
-						Title:     prop.Str(helpTipCopy(locale, "HoverSiblingTitle")),
-						Markdown:  prop.Str(helpTipCopy(locale, "HoverSiblingMarkdown")),
+						Label:     liveText(helpTipCopy, "HoverSiblingTitle"),
+						Title:     liveText(helpTipCopy, "HoverSiblingTitle"),
+						Markdown:  liveText(helpTipCopy, "HoverSiblingMarkdown"),
 						Scope:     &d.HoverScope,
 					}).Disabled(d.Disabled.Get)
 				})
@@ -406,16 +413,16 @@ func renderHelpTipSectionsShowcase(d *helpTipSectionsDemo, compact bool) {
 
 			// Sibling 3: Second hover-triggered card sharing the same Scope for instant handoff.
 			ui.Row().Style(style.Align(style.Center), style.Gap(6)).Children(func() {
-				ui.Text(helpTipCopy(locale, "HoverSibling2Title")).Style(paintutil.PrimaryLabel(tok), style.FontWeight(600))
+				ui.Text(liveText(helpTipCopy, "HoverSibling2Title")).Style(paintutil.PrimaryLabel(tok), style.FontWeight(600))
 
 				galleryWithReduced(d.ReduceMotion, func() {
 					helptip.HelpTip(helptip.Options{
 						Variant:   helptip.VariantInfo,
 						Trigger:   helptip.TriggerHover,
 						Placement: helptip.PlacementBelowStart,
-						Label:     prop.Str(helpTipCopy(locale, "HoverSibling2Title")),
-						Title:     prop.Str(helpTipCopy(locale, "HoverSibling2Title")),
-						Markdown:  prop.Str(helpTipCopy(locale, "HoverSibling2Markdown")),
+						Label:     liveText(helpTipCopy, "HoverSibling2Title"),
+						Title:     liveText(helpTipCopy, "HoverSibling2Title"),
+						Markdown:  liveText(helpTipCopy, "HoverSibling2Markdown"),
 						Scope:     &d.HoverScope,
 					}).Disabled(d.Disabled.Get)
 				})
@@ -443,28 +450,33 @@ func (s *State) helpTipSections(variant int) documentDetail {
 				Preview: func(_ float32) { renderHelpTipBasicShowcase(d, false) },
 				Settings: func() {
 					c := ui.Current()
-					locale := c.Locale()
 					ui.Column().Style(style.Gap(10)).Children(func() {
 						ui.Row().Style(style.Wrap(true), style.Align(style.Center), style.Gap(12)).Children(func() {
-							ui.Text(helpTipCopy(locale, "SettingTrigger")).Style(cardCaption(), style.TextColor(theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Muted })))
+							ui.Text(liveText(helpTipCopy, "SettingTrigger")).Style(cardCaption(), style.TextColor(theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Muted })))
 
-							segmented.Segmented(d.TriggerKey, []segmented.SegmentOption{
-								{ID: "click", Label: helpTipCopy(locale, "TriggerClick")},
-								{ID: "hover", Label: helpTipCopy(locale, "TriggerHover")},
-							}, segmented.Options{Label: prop.Str(helpTipCopy(locale, "SettingTrigger")), Size: button.Small})
+							segmented.Segmented(d.TriggerKey, func() []segmented.SegmentOption {
+								locale := c.Locale()
+								return []segmented.SegmentOption{
+									{ID: "click", Label: helpTipCopy(locale, "TriggerClick")},
+									{ID: "hover", Label: helpTipCopy(locale, "TriggerHover")},
+								}
+							}, segmented.Options{Label: liveText(helpTipCopy, "SettingTrigger"), Size: button.Small})
 						})
 						ui.Row().Style(style.Wrap(true), style.Align(style.Center), style.Gap(12)).Children(func() {
-							ui.Text(helpTipCopy(locale, "SettingPlacement")).Style(cardCaption(), style.TextColor(theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Muted })))
+							ui.Text(liveText(helpTipCopy, "SettingPlacement")).Style(cardCaption(), style.TextColor(theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Muted })))
 
-							segmented.Segmented(d.PlacementKey, []segmented.SegmentOption{
-								{ID: "below-end", Label: helpTipCopy(locale, "PlaceBelowEnd")},
-								{ID: "below-start", Label: helpTipCopy(locale, "PlaceBelowStart")},
-								{ID: "above-end", Label: helpTipCopy(locale, "PlaceAboveEnd")},
-							}, segmented.Options{Label: prop.Str(helpTipCopy(locale, "SettingPlacement")), Size: button.Small})
+							segmented.Segmented(d.PlacementKey, func() []segmented.SegmentOption {
+								locale := c.Locale()
+								return []segmented.SegmentOption{
+									{ID: "below-end", Label: helpTipCopy(locale, "PlaceBelowEnd")},
+									{ID: "below-start", Label: helpTipCopy(locale, "PlaceBelowStart")},
+									{ID: "above-end", Label: helpTipCopy(locale, "PlaceAboveEnd")},
+								}
+							}, segmented.Options{Label: liveText(helpTipCopy, "SettingPlacement"), Size: button.Small})
 						})
 						ui.Row().Style(style.Wrap(true), style.Gap(16)).Children(func() {
-							checkbox.Checkbox(d.Disabled, checkbox.Options{Label: prop.Str(helpTipCopy(locale, "OptDisabled"))})
-							checkbox.Checkbox(d.ReduceMotion, checkbox.Options{Label: prop.Str(helpTipCopy(locale, "OptReduceMotion"))})
+							checkbox.Checkbox(d.Disabled, checkbox.Options{Label: liveText(helpTipCopy, "OptDisabled")})
+							checkbox.Checkbox(d.ReduceMotion, checkbox.Options{Label: liveText(helpTipCopy, "OptReduceMotion")})
 						})
 					})
 				},
@@ -483,11 +495,9 @@ func (s *State) helpTipSections(variant int) documentDetail {
 				Title:   helpTipCopy(s.locale, "ShortcutsSectionTitle"),
 				Preview: func(_ float32) { renderHelpTipShortcutsShowcase(d, false) },
 				Settings: func() {
-					c := ui.Current()
-					locale := c.Locale()
 					ui.Row().Style(style.Wrap(true), style.Gap(16)).Children(func() {
-						checkbox.Checkbox(d.Disabled, checkbox.Options{Label: prop.Str(helpTipCopy(locale, "OptDisabled"))})
-						checkbox.Checkbox(d.ReduceMotion, checkbox.Options{Label: prop.Str(helpTipCopy(locale, "OptReduceMotion"))})
+						checkbox.Checkbox(d.Disabled, checkbox.Options{Label: liveText(helpTipCopy, "OptDisabled")})
+						checkbox.Checkbox(d.ReduceMotion, checkbox.Options{Label: liveText(helpTipCopy, "OptReduceMotion")})
 					})
 				},
 			}},
@@ -505,11 +515,9 @@ func (s *State) helpTipSections(variant int) documentDetail {
 				Title:   helpTipCopy(s.locale, "SectionsSectionTitle"),
 				Preview: func(_ float32) { renderHelpTipSectionsShowcase(d, false) },
 				Settings: func() {
-					c := ui.Current()
-					locale := c.Locale()
 					ui.Row().Style(style.Wrap(true), style.Gap(16)).Children(func() {
-						checkbox.Checkbox(d.Disabled, checkbox.Options{Label: prop.Str(helpTipCopy(locale, "OptDisabled"))})
-						checkbox.Checkbox(d.ReduceMotion, checkbox.Options{Label: prop.Str(helpTipCopy(locale, "OptReduceMotion"))})
+						checkbox.Checkbox(d.Disabled, checkbox.Options{Label: liveText(helpTipCopy, "OptDisabled")})
+						checkbox.Checkbox(d.ReduceMotion, checkbox.Options{Label: liveText(helpTipCopy, "OptReduceMotion")})
 					})
 				},
 			}},

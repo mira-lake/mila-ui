@@ -1,6 +1,8 @@
 package gallery
 
 import (
+	"strings"
+
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/appearance"
@@ -68,12 +70,22 @@ func (s *State) browserAppearanceDrawer(viewportWidth float32) {
 		return max(0, w-40)
 	}
 	surface.Drawer(open, surface.DrawerOptions{
-		Title:       browserLabel("shellAppearanceSettings"),
-		Description: func() string { return appearance.ContextSummary(value.Get()) },
-		Side:        surface.DrawerRight,
-		Scrim:       surface.DrawerScrimSubtle,
-		Width:       appearanceDrawerWidth,
-		Configure:   func(panel ui.Element) { panel.Key("browser-appearance-drawer") },
+		Title: browserLabel("shellAppearanceSettings"),
+		Description: func() string {
+			summary := appearance.ContextSummary(value.Get())
+			if s.PreviewVersion == "" {
+				return summary
+			}
+			ver := strings.Replace(s.PreviewVersion, "build-", "build ", 1)
+			if summary == "" {
+				return ver
+			}
+			return summary + " · " + ver
+		},
+		Side:      surface.DrawerRight,
+		Scrim:     surface.DrawerScrimSubtle,
+		Width:     appearanceDrawerWidth,
+		Configure: func(panel ui.Element) { panel.Key("browser-appearance-drawer") },
 		OnDismiss: func() {
 			b.AppearanceDrawerOpen = false
 			s.drawerChanged()

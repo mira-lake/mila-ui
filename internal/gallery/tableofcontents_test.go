@@ -22,7 +22,7 @@ func TestContentsGalleryArticleNavigation(t *testing.T) {
 			}, float32(width), 720)
 			tt.SetLocale("en")
 			directory := galleryText("en", "tocLabel")
-			const first, last = "消费者服务条款", "回到官方原文"
+			const first, last = "Consumer Terms", "Official Sources"
 			button := func(label string) ui.AccessInfo {
 				t.Helper()
 				row, ok := tt.AccessByRole(ui.RoleButton, label)
@@ -91,7 +91,7 @@ func TestContentsReadingPositionsBelongToEachPresentation(t *testing.T) {
 	current := ui.NewSignal(first)
 	tt := newGalleryTester(t, func() {
 		ui.DynamicOn(current.Get, func(d *contentsDemo) {
-			contentsViewWithDemo(920, codeblock.CodeStyleAuto, d, nil)
+			contentsViewWithDemo(920, codeblock.CodeStyleAuto, nil, d, nil)
 		})
 	}, 920, 720)
 	tt.Advance(time.Second)
@@ -151,7 +151,7 @@ func TestTableOfContentsDetailOmitsDuplicateHeadingAndExpandsViewport(t *testing
 		t.Fatalf("desktop TOC landmark bounds = %+v, want height >= 480 and inside 900px viewport", landmark.Bounds)
 	}
 	// Extra reclaimed height should reveal later sections on first view.
-	for _, label := range []string{"费用与暂停", "终止与争议"} {
+	for _, label := range []string{"Fees & Suspension", "Terms & Disputes"} {
 		row, ok := tt.AccessByRole(ui.RoleButton, label)
 		if !ok || row.Offscreen || row.Bounds.Y+row.Bounds.H > landmark.Bounds.Y+landmark.Bounds.H {
 			t.Fatalf("expected %q to be visible in expanded TOC viewport (row=%+v landmark=%+v)", label, row, landmark.Bounds)
@@ -165,7 +165,7 @@ func TestTableOfContentsDetailOmitsDuplicateHeadingAndExpandsViewport(t *testing
 	if clip := s.contentsDemo().reader.View().Shown().Y; clip <= 20 {
 		t.Fatalf("test requires the page to clip the reader above its reading line, got %g", clip)
 	}
-	const target = "费用与暂停"
+	const target = "Fees & Suspension"
 	row, ok := tt.AccessByRole(ui.RoleButton, target)
 	if !ok || row.Offscreen {
 		t.Fatalf("missing directory entry %q after scrolling the page", target)
@@ -215,16 +215,16 @@ func TestTableOfContentsReadingLineFollowsPage(t *testing.T) {
 	for _, h := range d.reader.Headings() {
 		positions[h.Label] = h.Position
 	}
-	clip := positions["使用边界"] - positions["适用对象"] - 15
-	scroll.ScrollTo(0, positions["适用对象"]+10)
+	clip := positions["Acceptable Use"] - positions["Eligibility"] - 15
+	scroll.ScrollTo(0, positions["Eligibility"]+10)
 	tt.Frame()
 	tt.Advance(time.Second)
-	current("适用对象")
+	current("Eligibility")
 	movePage(start + clip)
-	current("使用边界")
+	current("Acceptable Use")
 	s.selectAppearance(theme.AppearanceLight)
 	tt.Advance(time.Second)
-	current("使用边界")
+	current("Acceptable Use")
 	tt.Resize(640, 900)
 	tt.Advance(time.Second)
 	if y := d.reader.View().LayoutBounds().Y + scroll.Y(); y <= page.viewport.LayoutBounds().Y {
@@ -232,18 +232,18 @@ func TestTableOfContentsReadingLineFollowsPage(t *testing.T) {
 	}
 	tt.Resize(1440, 900)
 	tt.Advance(time.Second)
-	current("使用边界")
+	current("Acceptable Use")
 	movePage(0)
-	tt.ClickAt(current("适用对象").Bounds.Center())
+	tt.ClickAt(current("Eligibility").Bounds.Center())
 	tt.Advance(time.Second)
 	movePage(start + clip)
-	current("账户与访问")
+	current("Accounts & Access")
 	movePage(0)
-	current("适用对象")
+	current("Eligibility")
 	scroll.ScrollTo(0, 0)
 	tt.Advance(time.Second)
-	movePage(start + positions["适用对象"])
-	current("适用对象")
+	movePage(start + positions["Eligibility"])
+	current("Eligibility")
 	movePage(0)
 
 	// At the end of the article the page can hide every text block while
@@ -251,10 +251,10 @@ func TestTableOfContentsReadingLineFollowsPage(t *testing.T) {
 	for _, tc := range []struct {
 		label string
 		clip  float32
-	}{{"区域限制公告", 313}, {"回到官方原文", contentsDesktopReaderHeight - 36}} {
+	}{{"Regional Notice", 313}, {"Official Sources", contentsDesktopReaderHeight - 36}} {
 		scroll.ScrollTo(0, scroll.MaxY())
 		tt.Advance(time.Second)
-		last, _ := tt.AccessByRole(ui.RoleHeading, "回到官方原文")
+		last, _ := tt.AccessByRole(ui.RoleHeading, "Official Sources")
 		movePage(start + tc.clip)
 		row, ok := tt.AccessByRole(ui.RoleButton, tc.label)
 		if v := d.reader.View(); v.Shown().H != 0 || !ok || row.Offscreen || row.Bounds.Center().Y < top {
@@ -277,7 +277,7 @@ func TestTableOfContentsHomeWhilePageUpdatesReadingLine(t *testing.T) {
 	for _, tc := range []struct {
 		target, current string
 		reduced         bool
-	}{{"区域限制公告", "保密与合规", false}, {"回到官方原文", "公告给出的理由", true}} {
+	}{{"Regional Notice", "Confidentiality", false}, {"Official Sources", "Stated Rationale", true}} {
 		t.Run(tc.target, func(t *testing.T) {
 			s := New()
 			defer s.Close()
@@ -307,7 +307,7 @@ func TestTableOfContentsHomeWhilePageUpdatesReadingLine(t *testing.T) {
 			// Showing the focused row moves the page and changes the reading line.
 			tt.Key(0, ui.KeyHome)
 			tt.Advance(time.Second)
-			first, ok := tt.AccessByRole(ui.RoleButton, "消费者服务条款")
+			first, ok := tt.AccessByRole(ui.RoleButton, "Consumer Terms")
 			if !ok || !first.Focused || first.Offscreen || first.Bounds.Y < top {
 				t.Errorf("Home left first row at %v, focused=%v offscreen=%v, page top=%g", first.Bounds, first.Focused, first.Offscreen, top)
 			}
@@ -316,7 +316,7 @@ func TestTableOfContentsHomeWhilePageUpdatesReadingLine(t *testing.T) {
 			}
 			reader.Scroll().ScrollTo(0, reader.Scroll().MaxY())
 			tt.Advance(2 * time.Second)
-			if last, ok := tt.AccessByRole(ui.RoleButton, "回到官方原文"); !ok || last.Current != ui.CurrentLocation || last.Offscreen || galleryPending(tt) {
+			if last, ok := tt.AccessByRole(ui.RoleButton, "Official Sources"); !ok || last.Current != ui.CurrentLocation || last.Offscreen || galleryPending(tt) {
 				t.Errorf("directory did not follow subsequent article scroll: %+v, pending=%v", last, galleryPending(tt))
 			}
 		})

@@ -223,22 +223,21 @@ func (d *selectionToolbarDemo) allState() ui.CheckState {
 }
 
 func (d *selectionToolbarDemo) barArgs(floating, preview bool) (func() []selectionbar.Action, selectionbar.Options) {
-	locale := ui.Current().Locale()
-	review := selectionbar.Action{ID: "review", Label: selectionToolbarCopy(locale, "MarkReviewed"), Icon: icons.CheckCheck(), OnClick: d.review}
-	archive := selectionbar.Action{ID: "archive", Label: selectionToolbarCopy(locale, "Archive"), Icon: icons.Archive(), OnClick: d.archive}
-	remove := selectionbar.Action{ID: "delete", Label: selectionToolbarCopy(locale, "Delete"), Icon: icons.Trash2(), Destructive: true, OnClick: d.delete}
+	c := ui.Current()
 	actions := func() []selectionbar.Action {
-		action := review
-		action.Disabled = d.allReviewed()
+		locale := c.Locale()
+		review := selectionbar.Action{ID: "review", Label: selectionToolbarCopy(locale, "MarkReviewed"), Icon: icons.CheckCheck(), Disabled: d.allReviewed(), OnClick: d.review}
 		if preview {
-			return []selectionbar.Action{action}
+			return []selectionbar.Action{review}
 		}
-		return []selectionbar.Action{archive, action, remove}
+		archive := selectionbar.Action{ID: "archive", Label: selectionToolbarCopy(locale, "Archive"), Icon: icons.Archive(), OnClick: d.archive}
+		remove := selectionbar.Action{ID: "delete", Label: selectionToolbarCopy(locale, "Delete"), Icon: icons.Trash2(), Destructive: true, OnClick: d.delete}
+		return []selectionbar.Action{archive, review, remove}
 	}
 	o := selectionbar.Options{
 		Total:      func() int { return len(*d.Rows.Get()) },
-		Noun:       prop.Str(selectionToolbarCopy(locale, "Project")),
-		NounPlural: prop.Str(selectionToolbarCopy(locale, "Projects")),
+		Noun:       func() string { return selectionToolbarCopy(c.Locale(), "Project") },
+		NounPlural: func() string { return selectionToolbarCopy(c.Locale(), "Projects") },
 		OnClear:    d.clear,
 		Floating:   floating,
 	}
@@ -283,20 +282,13 @@ func selectionToolbarResultText(locale string, r selectionToolbarResult) string 
 func renderSelectionToolbar(d *selectionToolbarDemo, floating bool) {
 	c := ui.Current()
 	tok := theme.TokensOf()
-	locale := c.Locale()
-	columns := []ui.TableColumn{
-		{ID: "selection", Width: 48, Fixed: true},
-		{ID: "name", Title: selectionToolbarCopy(locale, "ColumnProject"), MinWidth: 190},
-		{ID: "owner", Title: selectionToolbarCopy(locale, "Owner"), Width: 140, MinWidth: 110},
-		{ID: "status", Title: selectionToolbarCopy(locale, "Status"), Width: 110, MinWidth: 90},
-	}
 	renderTable := func(height float32, rowsBottomInset func() float32, overlay func()) {
 		colStyle := []style.Attr{style.Width(style.Fill), style.MinWidth(0), style.Gap(8)}
 		if floating {
 			colStyle = append(colStyle, style.Height(style.Fill), style.MinHeight(0), style.Padding(12))
 		}
 		ui.Column().Style(colStyle...).Children(func() {
-			ui.Text(selectionToolbarCopy(locale, "Caption")).Style(paintutil.BodySize(tok), style.FontWeight(600))
+			ui.Text(func() string { return selectionToolbarCopy(c.Locale(), "Caption") }).Style(paintutil.BodySize(tok), style.FontWeight(600))
 			all := ui.NewSignal(ui.Untrack(d.allState)).OwnedWrite()
 			ui.Watch(d.allState, func(st, _ ui.CheckState) { all.Set(st) })
 			headerCell := func(_ ui.Element, col int) {
@@ -304,7 +296,7 @@ func renderSelectionToolbar(d *selectionToolbarDemo, floating bool) {
 					return
 				}
 				checkbox.TriState(all, checkbox.Options{
-					Label: prop.Str(selectionToolbarCopy(locale, "SelectAll")), HideLabel: true,
+					Label: func() string { return selectionToolbarCopy(c.Locale(), "SelectAll") }, HideLabel: true,
 				}).Disabled(func() bool { return len(*d.Rows.Get()) == 0 }).Style(style.Height(28)).OnClick(func() { d.selectAll(ui.Untrack(d.allState) != ui.CheckOn) })
 			}
 			type selSnap struct {
@@ -324,38 +316,46 @@ func renderSelectionToolbar(d *selectionToolbarDemo, floating bool) {
 				return out
 			}, nil)
 			buildTable := func() {
-				tbl := table.Table(func() []string { return snap.Get().ids }, stringKey, columns, func(id string, col int) {
-					row := snap.Peek().byID[id]
-					if col == 0 {
-						d.rowCheck(id, selectionToolbarCopy(locale, "SelectRow", map[string]any{"name": row.Name}), true)
-						return
+				ui.DynamicOn(c.Locale, func(locale string) {
+					columns := []ui.TableColumn{
+						{ID: "selection", Width: 48, Fixed: true},
+						{ID: "name", Title: selectionToolbarCopy(locale, "ColumnProject"), MinWidth: 190},
+						{ID: "owner", Title: selectionToolbarCopy(locale, "Owner"), Width: 140, MinWidth: 110},
+						{ID: "status", Title: selectionToolbarCopy(locale, "Status"), Width: 110, MinWidth: 90},
 					}
-					ui.Row().Style(style.MinHeight(32), style.MinWidth(0), style.Align(style.Center)).Children(func() {
-						switch col - 1 {
-						case 0:
-							ui.Text(row.Name).Style(style.FontWeight(500), style.SingleLine(true), style.Ellipsis("…"))
-						case 1:
-							ui.Text(row.Owner).Style(style.SingleLine(true), style.Ellipsis("…"))
-						case 2:
-							status := func() string { return snap.Get().byID[id].Status }
-							tag.Tag(func() string { return selectionToolbarStatusText(locale, status()) }, tag.Options{
-								Tone:       func() tag.Tone { return selectionToolbarTone(status()) },
-								Borderless: true,
-							})
+					tbl := table.Table(func() []string { return snap.Get().ids }, stringKey, columns, func(id string, col int) {
+						row := snap.Peek().byID[id]
+						if col == 0 {
+							d.rowCheck(id, selectionToolbarCopy(locale, "SelectRow", map[string]any{"name": row.Name}), true)
+							return
 						}
-					})
-				}, table.Options{HeaderCell: headerCell,
-					Layout:          d.Layout,
-					Label:           prop.Str(selectionToolbarCopy(locale, "Caption")),
-					SubtleSelection: prop.True,
-				}).SelectMany(d.Selected).RowLabel(func(id string) string { return snap.Peek().byID[id].Name }).KeepOffset(true)
-				if floating {
-					tbl.Style(style.Size(style.Fill, style.Fill), style.MinHeight(0))
-					tbl.Rows.Style(style.PaddingBottom(rowsBottomInset)).TrackScroll(d.Scroll)
-				} else {
-					tbl.Style(style.Height(height))
-				}
-				tbl.Rows.Element.Ref(&d.Focus)
+						ui.Row().Style(style.MinHeight(32), style.MinWidth(0), style.Align(style.Center)).Children(func() {
+							switch col - 1 {
+							case 0:
+								ui.Text(row.Name).Style(style.FontWeight(500), style.SingleLine(true), style.Ellipsis("…"))
+							case 1:
+								ui.Text(row.Owner).Style(style.SingleLine(true), style.Ellipsis("…"))
+							case 2:
+								status := func() string { return snap.Get().byID[id].Status }
+								tag.Tag(func() string { return selectionToolbarStatusText(locale, status()) }, tag.Options{
+									Tone:       func() tag.Tone { return selectionToolbarTone(status()) },
+									Borderless: true,
+								})
+							}
+						})
+					}, table.Options{HeaderCell: headerCell,
+						Layout:          d.Layout,
+						Label:           prop.Str(selectionToolbarCopy(locale, "Caption")),
+						SubtleSelection: prop.True,
+					}).SelectMany(d.Selected).RowLabel(func(id string) string { return snap.Peek().byID[id].Name }).KeepOffset(true)
+					if floating {
+						tbl.Style(style.Size(style.Fill, style.Fill), style.MinHeight(0))
+						tbl.Rows.Style(style.PaddingBottom(rowsBottomInset)).TrackScroll(d.Scroll)
+					} else {
+						tbl.Style(style.Height(height))
+					}
+					tbl.Rows.Element.Ref(&d.Focus)
+				})
 			}
 			if overlay == nil {
 				buildTable()
@@ -464,7 +464,7 @@ func selectionToolbarFeedback(d *selectionToolbarDemo) {
 	ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(theme.SpaceTight)).Children(func() {
 		ui.Text(func() string { return selectionToolbarResultText(c.Locale(), *d.Result.Get()) }).
 			Role(ui.RoleStatus).Style(paintutil.BodySize(tok), style.TextColor(style.Palette.TextMuted))
-		button.Button(selectionToolbarCopy(c.Locale(), "Restore"), button.Options{
+		button.Button(func() string { return selectionToolbarCopy(c.Locale(), "Restore") }, button.Options{
 			Style: button.Style{Size: button.Small, Variant: button.Quiet},
 		}).OnClick(d.reset)
 	})

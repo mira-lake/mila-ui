@@ -225,7 +225,8 @@ func (d *messageImagesDemo) navigation() {
 		key, icon string
 		delta     int
 	}{{"Previous", "arrow-left", -1}, {"Next", "arrow-right", 1}} {
-		button.IconButton(messageCopy(c.Locale(), step.key), icons.Must(step.icon), button.Style{
+		step := step
+		button.IconButton(func() string { return messageCopy(c.Locale(), step.key) }, icons.Must(step.icon), button.Style{
 			Variant: button.Quiet, Size: button.Small}).Disabled(func() bool {
 			_, next := d.adjacent(step.delta)
 			return next == nil
@@ -238,12 +239,13 @@ func (d *messageImagesDemo) navigation() {
 }
 
 func renderMessageImages(d *messageImagesDemo) {
-	renderMessageImagesWithStyle(d, codeblock.CodeStyleAuto, d.navigation)
+	renderMessageImagesWithStyle(d, codeblock.CodeStyleAuto, nil, d.navigation)
 }
 
-func renderMessageImagesWithStyle(d *messageImagesDemo, codeStyle codeblock.CodeStyle, actions func()) {
+func renderMessageImagesWithStyle(d *messageImagesDemo, staticStyle codeblock.CodeStyle, liveStyle func() codeblock.CodeStyle, actions func()) {
 	d.seed()
-	locale := ui.Current().Locale()
+	c := ui.Current()
+	copyText := func(key string) func() string { return func() string { return messageCopy(c.Locale(), key) } }
 	focus := ui.NewSignal("")
 	d.focus = focus
 	ui.OnCleanup(func() {
@@ -258,7 +260,7 @@ func renderMessageImagesWithStyle(d *messageImagesDemo, codeStyle codeblock.Code
 			if m == nil {
 				return
 			}
-			body := messageCopy(locale, "Body0")
+			body := copyText("Body0")
 			attachCount := func() int {
 				n := len(d.images(m))
 				if d.IncludeFiles.Get() {
@@ -268,11 +270,11 @@ func renderMessageImagesWithStyle(d *messageImagesDemo, codeStyle codeblock.Code
 			}
 			ui.DynamicOn(attachCount, func(count int) {
 				speechbubble.Bubble(speechbubble.Options{
-					Text: prop.Str(body), Expanded: m.Expanded, MaxWidth: 334,
+					Text: body, Expanded: m.Expanded, MaxWidth: 334,
 					AttachmentCount: count,
-					Metadata:        prop.Str(messageCopy(locale, "Meta0")),
+					Metadata:        copyText("Meta0"),
 					Actions: func() {
-						button.CopyButton(messageCopy(locale, "Copy"), body, button.CopyButtonOptions{Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true}})
+						button.CopyButton(copyText("Copy"), body, button.CopyButtonOptions{Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true}})
 					},
 					Attachments: func() {
 						ui.Column().Style(style.Width(300), style.MaxWidth(style.Percent(100)), style.MinWidth(0), style.Gap(12)).Children(func() {
@@ -324,16 +326,23 @@ func renderMessageImagesWithStyle(d *messageImagesDemo, codeStyle codeblock.Code
 			})
 		})
 		ui.Column().Key("assistant-reply").Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(640), style.AlignSelf(style.Start), style.Gap(8)).Children(func() {
-			body := messageCopy(locale, "Body1")
+			body := copyText("Body1")
 			tok := theme.TokensOf()
+			initialStyle := staticStyle
+			if liveStyle != nil {
+				initialStyle = ui.Untrack(liveStyle)
+				ui.Watch(liveStyle, func(next, _ codeblock.CodeStyle) {
+					d.ReplyReader.SetStyle(next)
+				})
+			}
 			ui.DynamicOn(func() float32 { return tok.Get().Typography.Body }, func(bodySize float32) {
 				markdown.Reader(&d.ReplyReader, body, markdown.MarkdownReaderOptions{
-					HideHeader: true, BodySize: bodySize, Style: codeStyle,
+					HideHeader: true, BodySize: bodySize, Style: initialStyle,
 				})
 			})
 			ui.Row().Style(style.MinWidth(0), style.Gap(theme.SpaceMicro), style.Align(style.Center)).Children(func() {
-				ui.Text(messageCopy(locale, "Meta1")).Style(mediaCaption())
-				button.CopyButton(messageCopy(locale, "CopyReply"), body, button.CopyButtonOptions{Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true}})
+				ui.Text(copyText("Meta1")).Style(mediaCaption())
+				button.CopyButton(copyText("CopyReply"), body, button.CopyButtonOptions{Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true}})
 			})
 		})
 		// Viewer tracks its anchor's visibility. Keep it in view while any
@@ -350,7 +359,7 @@ func messageImageLabel(locale string, m *imageMessage, im *messageImage) string 
 }
 
 func renderMessageThumbnail(d *messageImagesDemo, m *imageMessage, im *messageImage) {
-	locale := ui.Current().Locale()
+	c := ui.Current()
 	failed := func() bool { return im.image() == nil && im.Failed }
 	mode := func() uint8 {
 		if im.image() != nil {
@@ -371,16 +380,16 @@ func renderMessageThumbnail(d *messageImagesDemo, m *imageMessage, im *messageIm
 					return im.Size
 				}
 				if im.Failed {
-					return messageCopy(locale, "FailedRetry")
+					return messageCopy(c.Locale(), "FailedRetry")
 				}
-				return messageCopy(locale, "Loading")
+				return messageCopy(c.Locale(), "Loading")
 			},
 		}
 		switch state {
 		case 1:
 			o.OnOpen = func() {
 				if _, live := d.find(d.origin(m, im)); live == im && im.Image.Peek() != nil {
-					d.Viewer.Open(d.item(m, im, locale))
+					d.Viewer.Open(d.item(m, im, c.Locale()))
 				}
 			}
 		case 2:
@@ -393,6 +402,7 @@ func renderMessageThumbnail(d *messageImagesDemo, m *imageMessage, im *messageIm
 		}
 		card := im.Trigger.Bind(speechbubble.Attachment(o))
 		card.Label(func() string {
+			locale := c.Locale()
 			if im.image() != nil {
 				return messageImageLabel(locale, m, im)
 			}
@@ -415,11 +425,11 @@ func (s *State) messageImagesSections() documentDetail {
 			ID:    "usage",
 			Title: messageCopy(s.locale, "Usage"),
 			Preview: func(_ float32) {
-				renderMessageImagesWithStyle(d, s.codeStyle, d.navigation)
+				renderMessageImagesWithStyle(d, s.effectiveCodeStyle(), s.liveCodeStyleReader(), d.navigation)
 			},
 			Settings: func() {
 				c := ui.Current()
-				ui.Text(messageCopy(c.Locale(), "ImageCount"))
+				ui.Text(func() string { return messageCopy(c.Locale(), "ImageCount") })
 				slider.Slider(d.ImageCount, 1, 8, slider.Options{Label: func() string { return messageCopy(c.Locale(), "ImageCount") }, Step: 1})
 				checkbox.Checkbox(d.IncludeFiles, checkbox.Options{Label: func() string { return messageCopy(c.Locale(), "IncludeFiles") }})
 			},

@@ -340,8 +340,7 @@ func (d *composerAttachmentsDemo) thresholds(key string) (chars, lines int) {
 
 func renderComposerAttachments(d *composerAttachmentsDemo, compactPreview bool, onEditor func(*ui.TextAreaElement)) {
 	c := ui.Current()
-	locale := c.Locale()
-	d.seed(locale)
+	ui.Watch(c.Locale, func(locale, _ string) { d.seed(locale) })
 
 	minLines, maxLines := 2, 7
 	if compactPreview {
@@ -351,7 +350,7 @@ func renderComposerAttachments(d *composerAttachmentsDemo, compactPreview bool, 
 		ui.DynamicOn(d.ThresholdKey.Get, func(thresholdKey string) {
 			charThreshold, lineThreshold := d.thresholds(thresholdKey)
 			composer.Composer(&d.Composer, composer.Options{
-				Placeholder:   prop.Str(composerAttachmentsCopy(locale, "Placeholder")),
+				Placeholder:   liveText(composerAttachmentsCopy, "Placeholder"),
 				MinLines:      minLines,
 				MaxLines:      maxLines,
 				DisableExpand: compactPreview,
@@ -392,11 +391,10 @@ func renderComposerAttachments(d *composerAttachmentsDemo, compactPreview bool, 
 
 func renderComposerAttachmentsFileTree(d *composerAttachmentsDemo, height func() float32) {
 	c := ui.Current()
-	locale := c.Locale()
-	d.seed(locale)
+	ui.Watch(c.Locale, func(locale, _ string) { d.seed(locale) })
 
 	ui.Column().Key("composer-attachments-tree-pane").Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6)).Children(func() {
-		ui.Text(composerAttachmentsCopy(locale, "TreeDragHint")).
+		ui.Text(liveText(composerAttachmentsCopy, "TreeDragHint")).
 			Style(composerCaptionSize(), style.TextColor(style.Palette.TextMuted), style.Width(style.Fill), style.MinWidth(0))
 
 		ui.DynamicOn(height, func(h float32) {
@@ -502,13 +500,12 @@ func (s *State) composerAttachmentsSections() documentDetail {
 			},
 			Settings: func() {
 				c := ui.Current()
-				locale := c.Locale()
 
 				ui.Column().Key("attachment-actions").Style(style.Width(style.Fill), style.Gap(6)).Children(func() {
-					ui.Text(composerAttachmentsCopy(locale, "ActionsLabel")).
+					ui.Text(liveText(composerAttachmentsCopy, "ActionsLabel")).
 						Style(composerCaptionSize(), style.TextColor(style.Palette.TextMuted))
 					ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(6)).Children(func() {
-						composerAction(button.Button(composerAttachmentsCopy(locale, "InsertImage"), button.Options{
+						composerAction(button.Button(liveText(composerAttachmentsCopy, "InsertImage"), button.Options{
 							Style: button.Style{Size: button.Small},
 						}).Key("insert-image"), func() {
 							defer d.receipt.Notify()
@@ -519,7 +516,7 @@ func (s *State) composerAttachmentsSections() documentDetail {
 							}
 						})
 
-						composerAction(button.Button(composerAttachmentsCopy(locale, "InsertLog"), button.Options{
+						composerAction(button.Button(liveText(composerAttachmentsCopy, "InsertLog"), button.Options{
 							Style: button.Style{Size: button.Small},
 						}).Key("insert-log"), func() {
 							defer d.attachmentsChanged()
@@ -529,16 +526,16 @@ func (s *State) composerAttachmentsSections() documentDetail {
 							}
 						})
 
-						composerAction(button.Button(composerAttachmentsCopy(locale, "Reset"), button.Options{
+						composerAction(button.Button(liveText(composerAttachmentsCopy, "Reset"), button.Options{
 							Style: button.Style{Size: button.Small},
 						}).Key("reset-attachments"), func() {
 							defer d.receipt.Notify()
 							d.LastAction = ""
 							d.LastEvent = composer.SubmitEvent{}
-							d.resetAttachments(locale)
+							d.resetAttachments(c.Locale())
 						})
 
-						composerAction(button.Button(composerAttachmentsCopy(locale, "Clear"), button.Options{
+						composerAction(button.Button(liveText(composerAttachmentsCopy, "Clear"), button.Options{
 							Style: button.Style{Size: button.Small},
 						}).Key("clear-attachments"), func() {
 							defer d.receipt.Notify()
@@ -546,7 +543,7 @@ func (s *State) composerAttachmentsSections() documentDetail {
 							d.CaptureCount = 0
 						})
 
-						composerAction(button.Button(composerAttachmentsCopy(locale, "ClearAll"), button.Options{
+						composerAction(button.Button(liveText(composerAttachmentsCopy, "ClearAll"), button.Options{
 							Style: button.Style{Size: button.Small},
 						}).Key("clear-all"), func() {
 							defer d.receipt.Notify()
@@ -560,23 +557,28 @@ func (s *State) composerAttachmentsSections() documentDetail {
 				})
 
 				ui.Row().Key("inline-anchors-toggle").Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8)).Children(func() {
+					anchorLabel := liveText(composerAttachmentsCopy, "AnchorToggle")
 					toggle.Switch(d.InlineAnchors, toggle.SwitchOptions{
-						Label: prop.Str(composerAttachmentsCopy(locale, "AnchorToggle")),
+						Label: anchorLabel,
 					})
 
-					ui.Text(composerAttachmentsCopy(locale, "AnchorToggle")).
+					ui.Text(anchorLabel).
 						Style(composerCaptionSize(), style.TextColor(style.Palette.TextMuted))
 				})
 
 				ui.Column().Key("threshold-mode").Style(style.Width(style.Fill), style.Gap(6)).Children(func() {
-					ui.Text(composerAttachmentsCopy(locale, "ThresholdLabel")).
+					thresholdLabel := liveText(composerAttachmentsCopy, "ThresholdLabel")
+					ui.Text(thresholdLabel).
 						Style(composerCaptionSize(), style.TextColor(style.Palette.TextMuted))
-					segmented.Segmented(d.ThresholdKey, []segmented.SegmentOption{
-						{ID: "default", Label: composerAttachmentsCopy(locale, "ThresholdDefault")},
-						{ID: "compact", Label: composerAttachmentsCopy(locale, "ThresholdCompact")},
-						{ID: "off", Label: composerAttachmentsCopy(locale, "ThresholdOff")},
+					segmented.Segmented(d.ThresholdKey, func() []segmented.SegmentOption {
+						locale := c.Locale()
+						return []segmented.SegmentOption{
+							{ID: "default", Label: composerAttachmentsCopy(locale, "ThresholdDefault")},
+							{ID: "compact", Label: composerAttachmentsCopy(locale, "ThresholdCompact")},
+							{ID: "off", Label: composerAttachmentsCopy(locale, "ThresholdOff")},
+						}
 					}, segmented.Options{
-						Label: prop.Str(composerAttachmentsCopy(locale, "ThresholdLabel")),
+						Label: thresholdLabel,
 						Size:  button.Small,
 					})
 				})

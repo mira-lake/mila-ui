@@ -15,7 +15,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/imageviewer"
-	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/tag"
@@ -448,8 +447,8 @@ func (d *imageViewerDemo) specimenItem(index int, language string, windowKey str
 }
 
 func renderImageViewerPreview(index int, d *imageViewerDemo) {
+	c := ui.Current()
 	d.ensureSeeded()
-	locale := ui.Current().Locale()
 	key := fmt.Sprintf("preview-%d", index)
 	thumbW, fit := float32(232), ui.Cover
 	if index == 1 {
@@ -458,7 +457,7 @@ func renderImageViewerPreview(index int, d *imageViewerDemo) {
 	galleryWithReduced(d.Reduced, func() {
 		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(8)).Children(func() {
 			imageviewer.Thumbnail(&d.Viewer, func() imageviewer.Item {
-				item, _, _ := d.specimenItem(index, locale, key)
+				item, _, _ := d.specimenItem(index, c.Locale(), key)
 				return item
 			}, imageviewer.ThumbnailOptions{Width: thumbW, Height: 132, Fit: fit, Radius: 10}).Key("preview-thumb")
 			d.mountViewer(nil)
@@ -483,12 +482,13 @@ func imageViewerCaption(getItem func() imageviewer.Item, reserve bool) {
 
 	// Measure the actual alternatives at the card's current width. Only the
 	// selected caption participates in flow and accessibility.
-	locale := ui.Current().Locale()
+	c := ui.Current()
 	slot := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0))
 	slot.Children(func() {
 		captions := make([]ui.Element, 0, len(boundsImageSpecimens))
 		for _, spec := range boundsImageSpecimens {
-			caption := ui.Text(imageViewerCopy(locale, spec.caption)).Style(textStyle).
+			spec := spec
+			caption := ui.Text(func() string { return imageViewerCopy(c.Locale(), spec.caption) }).Style(textStyle).
 				Hidden(func() bool { return getItem().Origin.Item != spec.id })
 			captions = append(captions, caption)
 		}
@@ -503,8 +503,9 @@ func imageViewerCaption(getItem func() imageviewer.Item, reserve bool) {
 }
 
 func (d *imageViewerDemo) pinAction() {
+	c := ui.Current()
 	req := d.Viewer.Request()
-	button.Button(imageViewerCopy(ui.Current().Locale(), "PinAction"), button.Options{
+	button.Button(func() string { return imageViewerCopy(c.Locale(), "PinAction") }, button.Options{
 		Style: button.Style{Variant: button.Quiet, Size: button.Small},
 	}).Key("bookmark-figure").OnClick(func() {
 		if d.Viewer.Request() == req {
@@ -514,12 +515,12 @@ func (d *imageViewerDemo) pinAction() {
 }
 
 func renderImageViewerStage(index int, d *imageViewerDemo, windowKey string, actions func(), detail bool) {
+	c := ui.Current()
 	d.ensureSeeded()
-	locale := ui.Current().Locale()
 	var curItem imageviewer.Item
 	var hasItem bool
 	itemVer := memoVersion(func() bool {
-		next, _, _ := d.specimenItem(index, locale, windowKey)
+		next, _, _ := d.specimenItem(index, c.Locale(), windowKey)
 		if !hasItem || next != curItem {
 			curItem, hasItem = next, true
 			return true
@@ -561,7 +562,8 @@ func renderImageViewerStage(index int, d *imageViewerDemo, windowKey string, act
 					ui.Text(func() string { return getItem().Title }).Style(style.Grow(1), style.MinWidth(0), style.FontSize(13), style.FontWeight(style.Semibold), style.SingleLine(true), style.Ellipsis("…"))
 					tag.Tag(func() string { return getItem().Metadata }, tag.Options{Tone: func() tag.Tone { return tag.Neutral }})
 				})
-				ui.Text(imageViewerCopy(locale, fmt.Sprintf("Lead%d", index))).Style(style.FontSize(13), style.LineHeight(1.55), paintutil.SecondaryText(theme.TokensOf()))
+				leadKey := fmt.Sprintf("Lead%d", index)
+				ui.Text(func() string { return imageViewerCopy(c.Locale(), leadKey) }).Style(style.FontSize(13), style.LineHeight(1.55), paintutil.SecondaryText(theme.TokensOf()))
 				tray := ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(theme.SpaceControl), style.Justify(style.Center), style.Align(style.Center), theme.Style(func(t *theme.Tokens) style.Attr {
 					return style.Of(style.Radius(t.Radius.Card), style.Background(t.Surface.Subtle), style.BorderWidth(theme.BorderWidthBase), style.BorderColor(t.Border.Hairline))
 				}))
@@ -609,10 +611,11 @@ func renderImageViewerStage(index int, d *imageViewerDemo, windowKey string, act
 }
 
 func (d *imageViewerDemo) feedback(withPin bool) {
-	locale := ui.Current().Locale()
+	c := ui.Current()
 
 	active := func() bool { return d.OpenCount.Get() > 0 || d.ActionCount.Get() > 0 }
 	ui.Text(func() string {
+		locale := c.Locale()
 		if !active() {
 			return imageViewerCopy(locale, "FeedbackIdle")
 		}
@@ -653,22 +656,24 @@ func (s *State) imageViewerSections(index int) documentDetail {
 			},
 			Settings: func() {
 				c := ui.Current()
-				locale := c.Locale()
 				ui.Row().Style(style.Wrap(true), style.Gap(16), style.Align(style.Center)).Children(func() {
 					if index == 1 {
 						galleryWithReduced(d.Reduced, func() {
-							segmented.Segmented(d.Specimen, []segmented.SegmentOption{
-								{ID: "tall", Label: imageViewerCopy(locale, "SpecTall")},
-								{ID: "wide", Label: imageViewerCopy(locale, "SpecWide")},
-								{ID: "compact", Label: imageViewerCopy(locale, "SpecCompact")},
+							segmented.Segmented(d.Specimen, func() []segmented.SegmentOption {
+								locale := c.Locale()
+								return []segmented.SegmentOption{
+									{ID: "tall", Label: imageViewerCopy(locale, "SpecTall")},
+									{ID: "wide", Label: imageViewerCopy(locale, "SpecWide")},
+									{ID: "compact", Label: imageViewerCopy(locale, "SpecCompact")},
+								}
 							}, segmented.Options{
-								Label: prop.Str(imageViewerCopy(locale, "SpecLabel")),
+								Label: func() string { return imageViewerCopy(c.Locale(), "SpecLabel") },
 								Size:  button.Small,
 							}).Key("specimen-switcher")
 						})
 					}
-					checkbox.Checkbox(d.ShowCaption, checkbox.Options{Label: prop.Str(imageViewerCopy(locale, "ShowCaption"))})
-					checkbox.Checkbox(d.Reduced, checkbox.Options{Label: prop.Str(imageViewerCopy(locale, "Reduced"))})
+					checkbox.Checkbox(d.ShowCaption, checkbox.Options{Label: func() string { return imageViewerCopy(c.Locale(), "ShowCaption") }})
+					checkbox.Checkbox(d.Reduced, checkbox.Options{Label: func() string { return imageViewerCopy(c.Locale(), "Reduced") }})
 				})
 			},
 			Feedback: func() { d.feedback(actions != nil) },

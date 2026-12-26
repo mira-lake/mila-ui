@@ -148,7 +148,11 @@ func TestTableColumnsLongCatalogMenu(t *testing.T) {
 	for i := 0; i < 28; i++ {
 		catalog = append(catalog, ui.TableColumn{ID: fmt.Sprint(i), Title: fmt.Sprintf("Long operational field %02d with additional detail", i)})
 	}
-	tt := newGalleryTester(t, func() { c := ui.Current(); c.SetTheme(theme.Theme(false)); renderColumnMenu(d, catalog) }, 390, 540)
+	tt := newGalleryTester(t, func() {
+		c := ui.Current()
+		c.SetTheme(theme.Theme(false))
+		renderColumnMenu(d, func(string) []ui.TableColumn { return catalog })
+	}, 390, 540)
 	mustClick(t, tt, "列")
 	tt.Key(0, ui.KeyEnd)
 	tt.Key(0, ui.KeyUp)

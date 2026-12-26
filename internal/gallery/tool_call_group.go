@@ -136,12 +136,12 @@ func groupFilters(locale string, entries []sessionEntry) []card.ToolGroupFilter 
 	return filters
 }
 
-func groupHeader(events []sessionEntry, settled bool, prefs *toolCallIconSettings) (card.ToolCallOptions, string) {
+func groupHeader(locale string, events []sessionEntry, settled bool, prefs *toolCallIconSettings) (card.ToolCallOptions, string) {
 	var totals groupCounts
 	for i := range events {
 		totals.add(&events[i].Item)
 	}
-	return totals.header(settled, prefs)
+	return totals.header(locale, settled, prefs)
 }
 
 type groupCounts struct{ calls, thoughts, failures, running int }
@@ -163,18 +163,17 @@ func (g *groupCounts) add(item *sessionItem) {
 	}
 }
 
-func (g groupCounts) header(settled bool, prefs *toolCallIconSettings) (card.ToolCallOptions, string) {
-	c := ui.Current()
-	countText := galleryText(c.Locale(), "callGroupCount", map[string]any{"count": g.calls})
+func (g groupCounts) header(locale string, settled bool, prefs *toolCallIconSettings) (card.ToolCallOptions, string) {
+	countText := galleryText(locale, "callGroupCount", map[string]any{"count": g.calls})
 	if g.calls == 0 && g.thoughts > 0 {
-		countText = galleryText(c.Locale(), "callGroupThoughts", map[string]any{"count": g.thoughts})
+		countText = galleryText(locale, "callGroupThoughts", map[string]any{"count": g.thoughts})
 	}
 	if g.running > 0 {
-		countText = galleryText(c.Locale(), "callGroupRunning", map[string]any{"count": g.running}) + " · " + countText
+		countText = galleryText(locale, "callGroupRunning", map[string]any{"count": g.running}) + " · " + countText
 	}
 	var failureText string
 	if g.failures > 0 {
-		failureText = galleryText(c.Locale(), "callGroupFailures", map[string]any{"count": g.failures})
+		failureText = galleryText(locale, "callGroupFailures", map[string]any{"count": g.failures})
 	}
 	status := "callInventoryRecorded"
 	if g.failures > 0 {
@@ -184,8 +183,8 @@ func (g groupCounts) header(settled bool, prefs *toolCallIconSettings) (card.Too
 	} else if settled {
 		status = "callDone"
 	}
-	return card.ToolCallOptions{Name: prop.Str(galleryText(c.Locale(), "callGroupName")), Icon: icons.Layers(), BusyIconAccent: prefs.readBusyAccent,
-		Summary: prop.Str(countText), ExpandedSummary: prop.Str(countText), Status: prop.Str(galleryText(c.Locale(), status)),
+	return card.ToolCallOptions{Name: prop.Str(galleryText(locale, "callGroupName")), Icon: icons.Layers(), BusyIconAccent: prefs.readBusyAccent,
+		Summary: prop.Str(countText), ExpandedSummary: prop.Str(countText), Status: prop.Str(galleryText(locale, status)),
 		Failed: prop.Flag(g.failures > 0), Succeeded: prop.Flag(settled && g.running == 0 && g.failures == 0), HideStatusText: prop.True, Busy: prop.Flag(g.running > 0)}, failureText
 }
 
@@ -276,13 +275,16 @@ func (d *executionGroupDemo) render(prefs *toolCallIconSettings, active bool) {
 	run := ui.NewSignal(0)
 	reset := func(id string) { *d = executionGroupDemo{source: id}; run.Set(run.Peek() + 1) }
 	ui.Column().Style(s.Width(s.Fill), s.MaxWidth(780), s.MinWidth(0), s.Gap(8), s.Align(s.Center)).Children(func() {
-		segmented.Segmented(ui.NewSignal(d.source), []segmented.SegmentOption{
-			{ID: "directory", Label: galleryText(c.Locale(), "callGroupShort")},
-			{ID: "parallel", Label: galleryText(c.Locale(), "callGroupParallel")},
-			{ID: "navigation", Label: galleryText(c.Locale(), "callGroupLong")},
-			{ID: "approval", Label: galleryText(c.Locale(), "callGroupApproval")},
-			{ID: "files", Label: galleryText(c.Locale(), "callGroupFileHistory")},
-		}, segmented.Options{Size: button.Small, Label: func() string { return galleryText(c.Locale(), "callSessionSource") },
+		segmented.Segmented(ui.NewSignal(d.source), func() []segmented.SegmentOption {
+			locale := c.Locale()
+			return []segmented.SegmentOption{
+				{ID: "directory", Label: galleryText(locale, "callGroupShort")},
+				{ID: "parallel", Label: galleryText(locale, "callGroupParallel")},
+				{ID: "navigation", Label: galleryText(locale, "callGroupLong")},
+				{ID: "approval", Label: galleryText(locale, "callGroupApproval")},
+				{ID: "files", Label: galleryText(locale, "callGroupFileHistory")},
+			}
+		}, segmented.Options{Size: button.Small, Label: liveGallery("callSessionSource"),
 			OnChange: reset,
 		}).Style(s.AlignSelf(s.Center))
 		if prefs != nil {
@@ -326,10 +328,11 @@ func (d *executionGroupDemo) renderSource(prefs *toolCallIconSettings, active bo
 	}
 	var curSummary heading
 	summaryVer := memoVersion(func() bool {
+		locale := c.Locale()
 		data := *stage.Get()
-		head, failure := groupHeader(data.items, data.next == 0, prefs)
+		head, failure := groupHeader(locale, data.items, data.next == 0, prefs)
 		if len(data.reveals) > 0 {
-			head.Status, head.Attention, head.Succeeded = prop.Str(galleryText(c.Locale(), "callWaiting")), prop.True, prop.False
+			head.Status, head.Attention, head.Succeeded = prop.Str(galleryText(locale, "callWaiting")), prop.True, prop.False
 		}
 		curSummary = heading{head, failure}
 		return true
@@ -369,53 +372,55 @@ func (d *executionGroupDemo) renderSource(prefs *toolCallIconSettings, active bo
 			FailureText: func() string { return summary().failure },
 			RevealIDs:   func() []string { return stage.Get().reveals },
 			Filters:     func() []card.ToolGroupFilter { return groupFilters(c.Locale(), stage.Get().items) },
-			FilterLabel: prop.Str(galleryText(c.Locale(), "callGroupCategories")), MoreLabel: prop.Str(galleryText(c.Locale(), "callGroupMore")),
+			FilterLabel: liveGallery("callGroupCategories"), MoreLabel: liveGallery("callGroupMore"),
 			FollowingText: following, Reading: reading,
 			Rows: func() {
-				width := sessionToolNameWidth()
-				// Defer a folded transcript until it is first opened. Keep its rows
-				// mounted through the closing animation and any later disclosure.
-				mounted := ui.NewSignal(ui.Untrack(state.IsOpen))
-				ui.Watch(state.IsOpen, func(open, _ bool) {
-					if open {
-						mounted.Set(true)
-					}
-				})
-				ui.For(func() []int {
-					if !mounted.Get() {
-						return nil
-					}
-					var rows []int
-					for i, entry := range stage.Get().items {
-						if state.Includes(entry.Item.ID, entry.Item.groupCategory()) {
-							rows = append(rows, i)
+				ui.DynamicOn(c.Locale, func(locale string) {
+					width := sessionToolNameWidth(locale)
+					// Defer a folded transcript until it is first opened. Keep its rows
+					// mounted through the closing animation and any later disclosure.
+					mounted := ui.NewSignal(ui.Untrack(state.IsOpen))
+					ui.Watch(state.IsOpen, func(open, _ bool) {
+						if open {
+							mounted.Set(true)
 						}
-					}
-					return rows
-				}, intKey, func(j int) {
-					data := *stage.Peek()
-					entry := data.items[j]
-					id := entry.Item.ID
-					if d.source == "approval" {
-						m := inventoryMaterials["callHeadPermission"]
-						if entry.Item.Type == "ApprovalRequest" {
-							d.approval.renderRequest(width, m, &d.approval.request, false, prefs)
-							return
+					})
+					ui.For(func() []int {
+						if !mounted.Get() {
+							return nil
 						}
-						if id == m.Execution.Item.ID {
-							d.approval.renderExecution(width, m, prefs)
-							return
+						var rows []int
+						for i, entry := range stage.Get().items {
+							if state.Includes(entry.Item.ID, entry.Item.groupCategory()) {
+								rows = append(rows, i)
+							}
 						}
-					}
-					row := d.rows[id]
-					if row == nil {
-						row = &sessionRowState{open: disclosure(id)}
-						d.rows[id] = row
-					}
-					node := row.renderEntry(func() sessionEntry { return stage.Get().items[j] }, width, prefs, d.fileDrawer.openTarget)
-					if directory && !data.following && j == len(data.items)-1 && frame.now().Sub(d.start)%groupArrivalStep < 180*time.Millisecond && !motion.Reduced().Peek() {
-						node.Style(s.Enter(s.Y(-4), s.Opacity(.18), s.Collapse(true)), ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: 160 * time.Millisecond}}))
-					}
+						return rows
+					}, intKey, func(j int) {
+						data := *stage.Peek()
+						entry := data.items[j]
+						id := entry.Item.ID
+						if d.source == "approval" {
+							m := inventoryMaterials["callHeadPermission"]
+							if entry.Item.Type == "ApprovalRequest" {
+								d.approval.renderRequest(width, m, &d.approval.request, false, prefs)
+								return
+							}
+							if id == m.Execution.Item.ID {
+								d.approval.renderExecution(width, m, prefs)
+								return
+							}
+						}
+						row := d.rows[id]
+						if row == nil {
+							row = &sessionRowState{open: disclosure(id)}
+							d.rows[id] = row
+						}
+						node := row.renderEntry(func() sessionEntry { return stage.Get().items[j] }, width, prefs, d.fileDrawer.openTarget)
+						if directory && !data.following && j == len(data.items)-1 && frame.now().Sub(d.start)%groupArrivalStep < 180*time.Millisecond && !motion.Reduced().Peek() {
+							node.Style(s.Enter(s.Y(-4), s.Opacity(.18), s.Collapse(true)), ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: 160 * time.Millisecond}}))
+						}
+					})
 				})
 			}})
 		if d.source == "navigation" {
@@ -431,9 +436,9 @@ func (d *executionGroupDemo) renderSource(prefs *toolCallIconSettings, active bo
 		}
 		ui.Row().Style(s.Width(s.Fill), s.Justify(s.End)).Children(func() {
 			ui.Show(func() bool { return approval.Get() == "" && d.source == "approval" }, func() {
-				button.Button(galleryText(c.Locale(), "callGroupRequest"), button.Options{Icon: icons.Shield, Style: button.Style{Size: button.Small, Variant: button.Quiet}}).OnClick(d.approval.requestApproval)
+				button.Button(liveGallery("callGroupRequest"), button.Options{Icon: icons.Shield, Style: button.Style{Size: button.Small, Variant: button.Quiet}}).OnClick(d.approval.requestApproval)
 			}, func() {
-				button.Button(galleryText(c.Locale(), "callGroupReplay"), button.Options{Icon: icons.RotateCcw, Style: button.Style{Size: button.Small, Variant: button.Quiet}}).OnClick(replay)
+				button.Button(liveGallery("callGroupReplay"), button.Options{Icon: icons.RotateCcw, Style: button.Style{Size: button.Small, Variant: button.Quiet}}).OnClick(replay)
 			})
 		})
 		d.fileDrawer.render()

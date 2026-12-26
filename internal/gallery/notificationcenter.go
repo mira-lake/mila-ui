@@ -12,7 +12,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/notificationcenter"
-	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -75,7 +74,9 @@ func (d *notificationCenterDemo) localizeCenterUpdate(item *notificationcenter.I
 
 func (d *notificationCenterDemo) renderHeader(onAction func(string)) {
 	c := ui.Current()
-	ncText := notificationCenterText(c.Locale())
+	ncLive := func(key string) func() string {
+		return func() string { return notificationCenterText(c.Locale())(key) }
+	}
 	if d.items == nil {
 		d.items = ui.NewSignal(new([]notificationcenter.Item))
 		d.reject = ui.NewSignal(false)
@@ -100,6 +101,7 @@ func (d *notificationCenterDemo) renderHeader(onAction func(string)) {
 		}
 	})
 	summary := func() string {
+		ncText := notificationCenterText(c.Locale())
 		if d.center.UnreadCount() == 1 {
 			return ncText("SummaryOne")
 		}
@@ -112,8 +114,9 @@ func (d *notificationCenterDemo) renderHeader(onAction func(string)) {
 			ui.Icon(icons.Inbox()).Style(style.Width(16), style.Height(16), paintutil.SecondaryText(palette))
 		})
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
-			ui.Text(ncText("Workspace")).Style(style.FontSize(14), style.FontWeight(600), style.SingleLine(true))
+			ui.Text(ncLive("Workspace")).Style(style.FontSize(14), style.FontWeight(600), style.SingleLine(true))
 			ui.Text(func() string {
+				ncText := notificationCenterText(c.Locale())
 				n := d.center.UnreadCount()
 				if n == 0 {
 					return strings.ReplaceAll(ncText("ReadCount"), "{count}", fmt.Sprint(len(*d.items.Get())))
@@ -124,20 +127,20 @@ func (d *notificationCenterDemo) renderHeader(onAction func(string)) {
 
 		notificationcenter.Center(&d.center, notificationcenter.Options{
 			Labels: notificationcenter.Labels{
-				Title:      prop.Str(ncText("Title")),
-				All:        prop.Str(ncText("All")),
-				Unread:     prop.Str(ncText("Unread")),
-				MarkRead:   prop.Str(ncText("MarkRead")),
-				MarkUnread: prop.Str(ncText("MarkUnread")),
-				MarkAll:    prop.Str(ncText("MarkAll")),
-				Clear:      prop.Str(ncText("Clear")),
-				Empty:      prop.Str(ncText("Empty")),
-				CaughtUp:   prop.Str(ncText("CaughtUp")),
-				Close:      prop.Str(ncText("Close")),
+				Title:      ncLive("Title"),
+				All:        ncLive("All"),
+				Unread:     ncLive("Unread"),
+				MarkRead:   ncLive("MarkRead"),
+				MarkUnread: ncLive("MarkUnread"),
+				MarkAll:    ncLive("MarkAll"),
+				Clear:      ncLive("Clear"),
+				Empty:      ncLive("Empty"),
+				CaughtUp:   ncLive("CaughtUp"),
+				Close:      ncLive("Close"),
 				Summary:    summary,
-				ReadCount:  prop.Str(ncText("ReadCount")),
-				Dismiss:    prop.Str(ncText("Dismiss")),
-				View:       prop.Str(ncText("View")),
+				ReadCount:  ncLive("ReadCount"),
+				Dismiss:    ncLive("Dismiss"),
+				View:       ncLive("View"),
 			},
 			OnIntent: func(intent notificationcenter.Intent) {
 				if d.reject.Peek() {
@@ -168,7 +171,10 @@ func (d *notificationCenterDemo) renderHeader(onAction func(string)) {
 }
 
 func (d *notificationCenterDemo) render() {
-	ncText := notificationCenterText(ui.Current().Locale())
+	c := ui.Current()
+	ncLive := func(key string) func() string {
+		return func() string { return notificationCenterText(c.Locale())(key) }
+	}
 	palette := theme.TokensOf()
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(12)).Children(func() {
 		d.renderHeader(func(id string) {
@@ -208,19 +214,20 @@ func (d *notificationCenterDemo) render() {
 				})
 				ui.Text(func() string { return selection().Detail }).Style(style.FontSize(13), style.LineHeight(1.6), paintutil.SecondaryText(palette)).Selectable()
 			}, func() {
-				ui.Text(ncText("ObjectTitle")).Style(style.FontWeight(600))
-				ui.Text(ncText("ObjectBody")).Style(style.FontSize(13), style.LineHeight(1.55), style.TextColor(style.Palette.TextMuted))
+				ui.Text(ncLive("ObjectTitle")).Style(style.FontWeight(600))
+				ui.Text(ncLive("ObjectBody")).Style(style.FontSize(13), style.LineHeight(1.55), style.TextColor(style.Palette.TextMuted))
 			})
 		})
 
 		ui.Row().Style(style.Wrap(true), style.Gap(8)).Children(func() {
-			button.Button(ncText("Add"), button.Options{
+			button.Button(ncLive("Add"), button.Options{
 				Icon:  icons.Plus,
 				Style: button.Style{Size: button.Small},
 			}).Disabled(func() bool { return len(*d.items.Get()) >= notificationcenter.MaxItems }).OnClick(func() {
 				if len(*d.items.Peek()) >= notificationcenter.MaxItems {
 					return
 				}
+				ncText := notificationCenterText(c.Locale())
 				d.serial++
 				item := notificationcenter.Item{
 					ID: fmt.Sprintf("update-%d", d.serial), Group: ncText("Today"),
@@ -229,7 +236,7 @@ func (d *notificationCenterDemo) render() {
 				d.localizeCenterUpdate(&item, ncText)
 				d.adopt(append([]notificationcenter.Item{item}, *d.items.Peek()...))
 			})
-			button.Button(ncText("Update"), button.Options{
+			button.Button(ncLive("Update"), button.Options{
 				Icon:  icons.Check,
 				Style: button.Style{Size: button.Small},
 			}).Disabled(func() bool { return d.taskIndex() < 0 || d.completed }).OnClick(func() {
@@ -237,6 +244,7 @@ func (d *notificationCenterDemo) render() {
 				if d.completed || task < 0 {
 					return
 				}
+				ncText := notificationCenterText(c.Locale())
 				d.completed = true
 				items := cloneNotificationItems(*d.items.Peek())
 				item := &items[task]
@@ -248,7 +256,7 @@ func (d *notificationCenterDemo) render() {
 				item.Icon = icons.Check()
 				d.adopt(items)
 			})
-			button.ToggleButton(d.reject, ncText("Reject"), button.Options{
+			button.ToggleButton(d.reject, ncLive("Reject"), button.Options{
 				Style: button.Style{Size: button.Small},
 			})
 		})

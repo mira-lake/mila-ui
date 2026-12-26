@@ -50,9 +50,22 @@ func renderQuestionPrompt(p questionPrompt) {
 	ui.Text(p.text).Style(s.Width(s.Fill), s.MinWidth(0), s.FontSize(14), s.FontWeight(550), s.LineHeight(1.45))
 }
 
-func (r *questionReplay) hint(q *recordedQuestion, now time.Time) string {
-	c := ui.Current()
-	text := func(key string) string { return galleryText(c.Locale(), key) }
+func (r *questionReplay) hasHint(q *recordedQuestion, now time.Time) bool {
+	switch r.phase {
+	case questionPending:
+		return r.failed || r.turnEnded(now) || r.canQueue(q, now) || q.message()
+	case questionParked, questionQueued, questionSkipped:
+		return true
+	case questionHistory:
+		if q.Status == "declined" || (q.QuestionTurn > 0 && q.AnswerTurn > 0) {
+			return true
+		}
+	}
+	return !q.message()
+}
+
+func (r *questionReplay) hint(locale string, q *recordedQuestion, now time.Time) string {
+	text := func(key string) string { return galleryText(locale, key) }
 	switch r.phase {
 	case questionPending:
 		switch {
@@ -83,7 +96,7 @@ func (r *questionReplay) hint(q *recordedQuestion, now time.Time) string {
 			return text("callAskSkippedHint")
 		}
 		if q.QuestionTurn > 0 && q.AnswerTurn > 0 {
-			return galleryText(c.Locale(), "callAskTurnReceipt", map[string]any{"asked": q.QuestionTurn, "answered": q.AnswerTurn})
+			return galleryText(locale, "callAskTurnReceipt", map[string]any{"asked": q.QuestionTurn, "answered": q.AnswerTurn})
 		}
 	}
 	if !q.message() {
@@ -93,16 +106,14 @@ func (r *questionReplay) hint(q *recordedQuestion, now time.Time) string {
 }
 
 func (r *questionReplay) footer(q *recordedQuestion, prompts []questionPrompt, frame toolReplayFrame, changed func()) {
+	c := ui.Current()
 	now := frame.now()
-	hint := r.hint(q, now)
-	if len(prompts) > 1 && r.phase == questionPending && !r.failed {
-		hint = ""
-	}
+	showHint := !(len(prompts) > 1 && r.phase == questionPending && !r.failed) && r.hasHint(q, now)
 	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(8)).Children(func() {
 		ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(s.Palette.Border.Alpha(.44))).AccessHidden(true)
 		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Wrap(true), s.Gap(6), s.Justify(s.End), s.Align(s.Center)).Children(func() {
-			if hint != "" {
-				ui.Text(hint).Style(s.MinWidth(0), s.Basis(170), s.Grow(1), s.FontSize(12), s.LineHeight(1.4), s.TextColor(s.Palette.TextMuted))
+			if showHint {
+				ui.Text(func() string { return r.hint(c.Locale(), q, now) }).Style(s.MinWidth(0), s.Basis(170), s.Grow(1), s.FontSize(12), s.LineHeight(1.4), s.TextColor(s.Palette.TextMuted))
 			}
 			if r.phase != questionQueued {
 				ui.Row().Style(s.MinWidth(0), s.MaxWidth(s.Percent(100)), s.Wrap(true), s.Justify(s.End), s.Align(s.Center), s.Gap(6)).Children(func() { r.actions(q, prompts, frame, changed) })
@@ -112,12 +123,11 @@ func (r *questionReplay) footer(q *recordedQuestion, prompts []questionPrompt, f
 }
 
 func (r *questionReplay) actions(q *recordedQuestion, prompts []questionPrompt, frame toolReplayFrame, changed func()) {
-	c := ui.Current()
 	now := frame.now()
 	owner := r.view
 	stage := r.stage()
 	action := func(key string, variant button.Variant, enabled func() bool, icon *ui.SVG, click func()) {
-		button.Button(galleryText(c.Locale(), key), button.Options{
+		button.Button(liveGallery(key), button.Options{
 			Icon:  func() *ui.SVG { return icon },
 			Style: button.Style{Variant: variant, Size: button.Small},
 		}).Disabled(func() bool { return enabled != nil && !enabled() }).OnClick(func() {
@@ -211,17 +221,30 @@ func renderQuestionChoices(p questionPrompt, draft *questionDraft, answer questi
 		options = append(options, radiocard.Option{ID: optionChoice(p.optionID(i)), Label: opt.Label, Description: desc})
 		descriptive = descriptive || desc != ""
 	}
-	if p.allowWriteIn && len(options) > 0 {
-		options = append(options, radiocard.Option{ID: writeInChoice, Label: galleryText(c.Locale(), "callAskFree"), Icon: icons.PencilLine()})
-	}
-	label := galleryText(c.Locale(), "callAskChoices")
+	label := liveGallery("callAskChoices")
 	if descriptive {
-		radiocard.RadioCards(binding, options, radiocard.Options{Label: prop.Str(label), MinCardWidth: 184, DescriptionSize: 13}).Disabled(locked)
+		if p.allowWriteIn && len(options) > 0 {
+			radiocard.RadioCards(binding, func() []radiocard.Option {
+				opts := make([]radiocard.Option, len(options), len(options)+1)
+				copy(opts, options)
+				return append(opts, radiocard.Option{ID: writeInChoice, Label: galleryText(c.Locale(), "callAskFree"), Icon: icons.PencilLine()})
+			}, radiocard.Options{Label: label, MinCardWidth: 184, DescriptionSize: 13}).Disabled(locked)
+		} else {
+			radiocard.RadioCards(binding, options, radiocard.Options{Label: label, MinCardWidth: 184, DescriptionSize: 13}).Disabled(locked)
+		}
 	} else if len(options) > 0 {
+		if p.allowWriteIn {
+			options = append(options, radiocard.Option{ID: writeInChoice, Icon: icons.PencilLine()})
+		}
 		ui.RadioGroup(func() {
 			for _, option := range options {
-				chip := ui.RadioBase(binding, option.ID).Key(option.ID).Label(option.Label).Disabled(locked).DimDisabled(false).
+				chip := ui.RadioBase(binding, option.ID).Key(option.ID).Disabled(locked).DimDisabled(false).
 					Style(s.MinWidth(0), s.MaxWidth(s.Percent(100)), s.MinHeight(34), s.Gap(6), s.Padding(6, 12), s.Radius(17), s.Align(s.Center))
+				if option.ID == writeInChoice {
+					chip.Label(liveGallery("callAskFree"))
+				} else {
+					chip.Label(option.Label)
+				}
 				if !locked {
 					chip.Style(s.Cursor(s.CursorPointer), s.Hover(s.Background(s.Palette.SurfaceHover)))
 				}
@@ -247,7 +270,11 @@ func renderQuestionChoices(p questionPrompt, draft *questionDraft, answer questi
 						}
 						return glyph
 					}).Style(s.Width(14), s.Height(14), s.NoShrink(true)).AccessHidden(true)
-					ui.Text(option.Label).Style(s.MinWidth(0), s.FontSize(theme.TokensOf().Peek().Typography.Body), s.LineHeight(1.4)).AccessHidden(true)
+					if option.ID == writeInChoice {
+						ui.Text(liveGallery("callAskFree")).Style(s.MinWidth(0), s.FontSize(theme.TokensOf().Peek().Typography.Body), s.LineHeight(1.4)).AccessHidden(true)
+					} else {
+						ui.Text(option.Label).Style(s.MinWidth(0), s.FontSize(theme.TokensOf().Peek().Typography.Body), s.LineHeight(1.4)).AccessHidden(true)
+					}
 				})
 			}
 		}).Key("options").
@@ -289,14 +316,13 @@ func renderQuestionCheckboxes(p questionPrompt, draft *questionDraft, answer que
 }
 
 func renderQuestionWriteIn(draft *questionDraft, answer string) {
-	c := ui.Current()
 	locked := draft == nil
-	label := galleryText(c.Locale(), "callAnswerLabel")
+	label := liveGallery("callAnswerLabel")
 	value := ui.NewSignal(answer)
 	if !locked {
-		label = galleryText(c.Locale(), "callAskDraft")
+		label = liveGallery("callAskDraft")
 		value = draft.text
 	}
-	textarea.TextArea(value, textarea.Options{Label: prop.Str(label), Placeholder: prop.Str(label), MinLines: 2, MaxLines: 5, ReadOnly: prop.Flag(locked)}).
+	textarea.TextArea(value, textarea.Options{Label: label, Placeholder: label, MinLines: 2, MaxLines: 5, ReadOnly: prop.Flag(locked)}).
 		Style(s.Width(s.Fill), s.MinWidth(0), s.FontSize(theme.TokensOf().Peek().Typography.Body))
 }

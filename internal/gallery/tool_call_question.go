@@ -514,7 +514,6 @@ type questionTurnReceipt struct {
 
 func (r *questionTurnReceipt) render(width float32, prefs *toolCallIconSettings) ui.Element {
 	c := ui.Current()
-	text := func(key string) string { return galleryText(c.Locale(), key) }
 	answer := strings.Join(strings.Fields(r.answer), " ")
 	summary := answer
 	if r.topic != "" {
@@ -524,16 +523,16 @@ func (r *questionTurnReceipt) render(width float32, prefs *toolCallIconSettings)
 			summary = r.topic
 		}
 	}
-	turnReceipt := galleryText(c.Locale(), "callAskTurnReceipt", map[string]any{
+	turnReceipt := liveGallery("callAskTurnReceipt", map[string]any{
 		"asked":    r.askedTurn,
 		"answered": r.answerTurn,
 	})
 	o := card.ToolCallOptions{
 		NameWidth: width,
-		Name:      prop.Str(text("callAskReceiptName")),
+		Name:      liveGallery("callAskReceiptName"),
 		Summary:   prop.Str(summary),
 		Icon:      icons.CornerDownRight(),
-		Status:    prop.Str(turnReceipt),
+		Status:    turnReceipt,
 		Succeeded: prop.True,
 		Detail: func() {
 			ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(8)).Children(func() {
@@ -547,7 +546,7 @@ func (r *questionTurnReceipt) render(width float32, prefs *toolCallIconSettings)
 					})
 				}
 				ui.Box().Style(style.Width(style.Fill), style.Height(1), style.Background(style.Palette.Border.Alpha(.44))).AccessHidden(true)
-				ui.Text(turnReceipt+" · "+text("callAskReceiptDeliveredHint")).Style(style.Width(style.Fill), style.MinWidth(0), style.FontSize(12), style.LineHeight(1.4), style.TextColor(style.Palette.TextMuted))
+				ui.Text(func() string { return turnReceipt() + " · " + galleryText(c.Locale(), "callAskReceiptDeliveredHint") }).Style(style.Width(style.Fill), style.MinWidth(0), style.FontSize(12), style.LineHeight(1.4), style.TextColor(style.Palette.TextMuted))
 			})
 		},
 	}

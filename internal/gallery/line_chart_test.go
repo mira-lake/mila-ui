@@ -370,7 +370,7 @@ func TestLineChartThresholdCrossesTargetAndLivePauseNearTitle(t *testing.T) {
 		}
 		var d lineChartDemo
 		d.init(4)
-		opts := d.options(4, "en")
+		opts := d.options(4, func() string { return "en" })
 		if opts.Thresholds == nil {
 			t.Fatal("missing target")
 		}

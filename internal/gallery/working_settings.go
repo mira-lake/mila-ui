@@ -9,12 +9,11 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/picker"
-	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/working"
 )
 
-func workingSettingGroup(label string, body func()) {
+func workingSettingGroup[S ui.StringValue](label S, body func()) {
 	tok := theme.TokensOf()
 	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(8)).Role(ui.RoleGroup).Label(label).Children(func() {
 		ui.Text(label).Style(paintutil.CaptionSize(tok), s.FontWeight(500), s.TextColor(s.Palette.TextMuted))
@@ -22,7 +21,7 @@ func workingSettingGroup(label string, body func()) {
 	})
 }
 
-func workingChoice(label string, selected func() bool, choose func()) ui.Element {
+func workingChoice[S ui.StringValue](label S, selected func() bool, choose func()) ui.Element {
 	if selected == nil {
 		return button.Button(label, button.Options{Style: button.Style{Size: button.Small, Variant: button.Neutral}}).OnClick(choose)
 	}
@@ -47,11 +46,11 @@ func workingAppearanceOptions(locale string) []picker.SelectOption {
 }
 
 func (d *workingBarDemo) settings(index int) {
-	locale := ui.Current().Locale()
+	c := ui.Current()
 	edits := d.edits()
 	toggle := func(key string, field *bool) {
 		checked := ui.NewSignal(*field)
-		checkbox.Checkbox(checked, checkbox.Options{Label: prop.Str(workCopy(locale, key))}).OnChange(func() {
+		checkbox.Checkbox(checked, checkbox.Options{Label: liveText(workCopy, key)}).OnChange(func() {
 			*field = checked.Peek()
 			edits.Notify()
 		})
@@ -64,10 +63,11 @@ func (d *workingBarDemo) settings(index int) {
 		if index == 10 || index == 12 {
 			title, labels = "PhaseSettings", []string{"Running", "Thinking", "Resting"}
 		}
-		workingSettingGroup(workCopy(locale, title), func() {
+		workingSettingGroup(liveText(workCopy, title), func() {
 			ui.Row().Style(s.Wrap(true), s.Gap(8)).Children(func() {
 				for mode, key := range labels {
-					workingChoice(workCopy(locale, key), func() bool {
+					mode, key := mode, key
+					workingChoice(liveText(workCopy, key), func() bool {
 						edits.Get()
 						return !d.Empty && d.Mode == mode
 					}, func() { d.setMode(mode) }).Key(key)
@@ -75,11 +75,12 @@ func (d *workingBarDemo) settings(index int) {
 			})
 		})
 		if workingHasReadings(index) {
-			workingSettingGroup(workCopy(locale, "ConnectionSettings"), func() {
+			workingSettingGroup(liveText(workCopy, "ConnectionSettings"), func() {
 				ui.Row().Style(s.Wrap(true), s.Gap(8)).Children(func() {
 					for disconnected, key := range []string{"Connected", "Disconnected"} {
 						offline := disconnected == 1
-						workingChoice(workCopy(locale, key), func() bool {
+						key := key
+						workingChoice(liveText(workCopy, key), func() bool {
 							edits.Get()
 							return d.Disconnected == offline
 						}, func() {
@@ -89,19 +90,19 @@ func (d *workingBarDemo) settings(index int) {
 					}
 				})
 			})
-			workingSettingGroup(workCopy(locale, "RoundSettings"), func() {
+			workingSettingGroup(liveText(workCopy, "RoundSettings"), func() {
 				ui.Row().Style(s.Wrap(true), s.Gap(8)).Children(func() {
-					workingChoice(workCopy(locale, "Empty"), func() bool {
+					workingChoice(liveText(workCopy, "Empty"), func() bool {
 						edits.Get()
 						return d.Empty
 					}, func() {
 						d.Empty = true
 						edits.Notify()
 					}).Key("empty")
-					workingChoice(workCopy(locale, "BeginRound"), nil, d.beginRound).Key("begin-round")
+					workingChoice(liveText(workCopy, "BeginRound"), nil, d.beginRound).Key("begin-round")
 				})
 			})
-			label := workCopy(locale, "AppearanceSettings")
+			label := liveText(workCopy, "AppearanceSettings")
 			workingSettingGroup(label, func() {
 				currentActivity := func() string {
 					return workingIDs[workingAppearanceSlots[d.activityIndex(index)]]
@@ -127,8 +128,8 @@ func (d *workingBarDemo) settings(index int) {
 				}
 				ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Wrap(true), s.Gap(theme.SpaceControl), s.Align(s.Center)).Children(func() {
 					ui.Column().Style(s.Basis(220), s.Grow(1), s.MaxWidth(260), s.MinWidth(180)).Children(func() {
-						picker.Select(activity, workingAppearanceOptions(locale), picker.SelectOptions{
-							Label: prop.Str(label),
+						picker.Select(activity, func() []picker.SelectOption { return workingAppearanceOptions(c.Locale()) }, picker.SelectOptions{
+							Label: label,
 							OnChange: func() {
 								choose(activity.Peek())
 							},
@@ -136,9 +137,10 @@ func (d *workingBarDemo) settings(index int) {
 					})
 					ui.Row().Key("activity-compare").Style(s.MinWidth(0), s.Wrap(true), s.Gap(6), s.Align(s.Center)).Children(func() {
 						for i, slot := range workingAppearanceSlots {
+							i, slot := i, slot
 							id := workingIDs[slot]
 							variant := working.ActivityVariant(i)
-							title := workCopy(locale, fmt.Sprintf("Title%d", slot))
+							title := liveText(workCopy, fmt.Sprintf("Title%d", slot))
 							selected := func() bool {
 								edits.Get()
 								return d.activityIndex(index) == i
@@ -170,22 +172,24 @@ func (d *workingBarDemo) settings(index int) {
 			if d.DataOpen == nil {
 				d.DataOpen = ui.NewSignal(false)
 			}
-			ui.Collapsible(workCopy(locale, "DataSettings"), d.DataOpen, func() {
-				ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(12), s.Padding(12, 0, 0)).Children(func() {
-					ui.Row().Style(s.Wrap(true), s.Gap(16)).Children(func() {
-						toggle("AllMetrics", &d.All)
-						toggle("UnknownMetrics", &d.Unknown)
-					})
-					ui.Row().Style(s.Wrap(true), s.Gap(8)).Children(func() {
-						opts := button.Options{Style: button.Style{Size: button.Small}}
-						button.Button(workCopy(locale, "UpdateReadings"), opts).Key("update-readings").OnClick(func() {
-							d.Updated = !d.Updated
-							edits.Notify()
+			ui.DynamicOn(c.Locale, func(locale string) {
+				ui.Collapsible(workCopy(locale, "DataSettings"), d.DataOpen, func() {
+					ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(12), s.Padding(12, 0, 0)).Children(func() {
+						ui.Row().Style(s.Wrap(true), s.Gap(16)).Children(func() {
+							toggle("AllMetrics", &d.All)
+							toggle("UnknownMetrics", &d.Unknown)
 						})
-						button.Button(workCopy(locale, "ResetReadings"), opts).Key("reset-readings").OnClick(d.resetReadings)
+						ui.Row().Style(s.Wrap(true), s.Gap(8)).Children(func() {
+							opts := button.Options{Style: button.Style{Size: button.Small}}
+							button.Button(liveText(workCopy, "UpdateReadings"), opts).Key("update-readings").OnClick(func() {
+								d.Updated = !d.Updated
+								edits.Notify()
+							})
+							button.Button(liveText(workCopy, "ResetReadings"), opts).Key("reset-readings").OnClick(d.resetReadings)
+						})
 					})
-				})
-			}).Key("data-settings")
+				}).Key("data-settings")
+			})
 		}
 	})
 }
