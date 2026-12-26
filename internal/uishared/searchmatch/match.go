@@ -77,6 +77,28 @@ func (q Query) MatchAll(text string) bool {
 	return true
 }
 
+// MatchAllFields reports whether every token in q matches at least one string
+// in fields without concatenating them. Intended for ModeTokens queries where
+// whitespace separates tokens.
+func (q Query) MatchAllFields(fields ...string) bool {
+	for _, token := range q.tokens {
+		matched := false
+		for _, field := range fields {
+			if field == "" {
+				continue
+			}
+			if _, ok := token.FeedString(0, field); ok {
+				matched = true
+				break
+			}
+		}
+		if !matched {
+			return false
+		}
+	}
+	return true
+}
+
 // Spans partitions text into contiguous, non-overlapping spans marking all
 // case-insensitive occurrences of q's tokens. Adjacent spans with the same
 // Matched state are coalesced. An empty text returns nil; an empty query or a

@@ -61,8 +61,12 @@ func (r row) String() string {
 }
 
 func project(items []Item, query, scope string, prepared bool) *projection {
-	p := &projection{items: items, query: query, scope: scope, byID: make(map[string]position, len(items))}
+	p := &projection{query: query, scope: scope}
 	p.match = searchmatch.Compile(query, searchmatch.ModeTokens)
+	if len(items) == 0 {
+		return p
+	}
+	seen := make(map[string]struct{}, len(items))
 	group := ""
 	for i := range items {
 		item := &items[i]
@@ -70,15 +74,15 @@ func project(items []Item, query, scope string, prepared bool) *projection {
 		if id == "" {
 			continue
 		}
-		if _, seen := p.byID[id]; seen {
+		if _, dup := seen[id]; dup {
 			continue
 		}
-		p.byID[id] = position{row: -1}
+		seen[id] = struct{}{}
 		if !prepared {
 			if scope != "" && item.Scope != scope {
 				continue
 			}
-			if !p.match.Empty() && !p.match.MatchAll(item.Label+" "+id+" "+item.Detail+" "+item.Keywords+" "+item.Meta) {
+			if !p.match.Empty() && !p.match.MatchAllFields(item.Label, id, item.Detail, item.Keywords, item.Meta) {
 				continue
 			}
 		}
@@ -88,9 +92,17 @@ func project(items []Item, query, scope string, prepared bool) *projection {
 				p.rows = append(p.rows, row{id: id, heading: group})
 			}
 		}
-		p.byID[id] = position{row: len(p.rows), item: i}
+		if p.byID == nil {
+			p.byID = make(map[string]position)
+		}
+		itemIdx := len(p.items)
+		p.items = append(p.items, *item)
+		p.byID[id] = position{row: len(p.rows), item: itemIdx}
 		p.rows = append(p.rows, row{id: id})
 		p.hasIcons = p.hasIcons || item.Icon != nil
+	}
+	if len(p.rows) == 0 {
+		return p
 	}
 	p.rowKeys = make([]string, len(p.rows))
 	p.byKey = make(map[string]int, len(p.rows))

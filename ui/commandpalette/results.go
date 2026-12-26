@@ -1,6 +1,8 @@
 package commandpalette
 
 import (
+	"math"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
@@ -107,7 +109,15 @@ func (d *paletteDialog) bind(el ui.Element, action func(), onPress func(bool)) {
 func (d *paletteDialog) renderResults(readGeo func() geometry, title func() string, choose func(string)) {
 	results, active, editor, tok := d.results, d.active, d.editor, d.tok
 	c := ui.Current()
-	heights := make(map[string]float32)
+	cache := &rowHeightCache{
+		measured: make(map[string]float32),
+		est:      make(map[string]float32),
+	}
+	ui.OnCleanup(func() {
+		clear(cache.measured)
+		clear(cache.est)
+		cache.estProj = nil
+	})
 	revision := ui.NewSignal(0).OwnedWrite()
 	list := ui.List[string, string](func() []string { return results.Get().rowKeys }, func(k string) string { return k }, func(k string, lr ui.ListRow) {
 		p := results.Peek()
@@ -123,13 +133,14 @@ func (d *paletteDialog) renderResults(readGeo func() geometry, title func() stri
 		}
 		d.renderOption(r.id, choose)
 		rowSize := lr.Element().Size()
-		readers.WatchFloat32(func() float32 { return rowSize.Get().Height }, func(h, _ float32) {
-			if h > 0 && heights[r.id] != h {
-				heights[r.id] = h
+		readers.WatchAny(func() any { return rowSize.Get() }, func(szRaw, _ any) {
+			sz := szRaw.(ui.Size)
+			if sz.Height > 0 && cache.measured[r.id] != sz.Height {
+				cache.measured[r.id] = sz.Height
 				revision.Set(revision.Peek() + 1)
 			}
 		})
-		ui.OnCleanup(func() { delete(heights, r.id) })
+		ui.OnCleanup(func() { delete(cache.measured, r.id) })
 	})
 	list.Role(ui.RoleListBox).Label(title).Style(s.MinHeight(0), s.Padding(6), s.Dynamic(func() s.Attr {
 		g := readGeo()
@@ -137,7 +148,7 @@ func (d *paletteDialog) renderResults(readGeo func() geometry, title func() stri
 			return s.Grow(1)
 		}
 		revision.Get()
-		return s.Of(s.Shrink(1), s.MaxHeight(listHeight(c, tok.Get(), results.Get(), g, heights)))
+		return s.Of(s.Shrink(1), s.MaxHeight(listHeight(c, tok.Get(), results.Get(), g, cache)))
 	}))
 	editor.Controls(list.Element)
 
@@ -167,8 +178,61 @@ func (d *paletteDialog) renderResults(readGeo func() geometry, title func() stri
 	})
 }
 
+type rowHeightCache struct {
+	width    float32
+	stamp    uint64
+	estProj  *projection
+	measured map[string]float32
+	est      map[string]float32
+}
+
+const (
+	paletteFNVOffset64 uint64 = 14695981039346656037
+	paletteFNVPrime64  uint64 = 1099511628211
+)
+
+func mixPaletteU64(h, v uint64) uint64 {
+	return (h ^ v) * paletteFNVPrime64
+}
+
+func mixPaletteString(h uint64, str string) uint64 {
+	for i := range len(str) {
+		h = (h ^ uint64(str[i])) * paletteFNVPrime64
+	}
+	return h * paletteFNVPrime64
+}
+
+func typographyStamp(c *ui.Context, t *theme.Tokens) uint64 {
+	font := t.Typography
+	h := paletteFNVOffset64
+	h = mixPaletteU64(h, uint64(math.Float32bits(font.Body)))
+	h = mixPaletteU64(h, uint64(math.Float32bits(font.Caption)))
+	h = mixPaletteU64(h, uint64(math.Float32bits(font.Micro)))
+	h = mixPaletteU64(h, uint64(math.Float32bits(c.Zoom())))
+	h = mixPaletteString(h, font.UIFont)
+	h = mixPaletteString(h, font.MonoFont)
+	h = mixPaletteString(h, c.Locale())
+	return h | 1
+}
+
+func (hc *rowHeightCache) sync(width float32, stamp uint64, p *projection) {
+	if hc.width != width || hc.stamp != stamp {
+		hc.width = width
+		hc.stamp = stamp
+		clear(hc.measured)
+		clear(hc.est)
+		hc.estProj = p
+		return
+	}
+	if hc.estProj != p {
+		clear(hc.est)
+		hc.estProj = p
+	}
+}
+
 // Fit whole rows within the viewport, measuring only through its first overflow.
-func listHeight(c *ui.Context, t *theme.Tokens, p *projection, g geometry, heights map[string]float32) float32 {
+func listHeight(c *ui.Context, t *theme.Tokens, p *projection, g geometry, cache *rowHeightCache) float32 {
+	cache.sync(g.w, typographyStamp(c, t), p)
 	avail := max(0, g.h-96)
 	sum, snapped := float32(12), float32(0)
 	font := t.Typography
@@ -176,26 +240,31 @@ func listHeight(c *ui.Context, t *theme.Tokens, p *projection, g geometry, heigh
 	for _, r := range p.rows {
 		h := float32(30)
 		if r.heading == "" {
-			it := p.item(r.id)
-			h = 40
-			if measured := heights[r.id]; measured > 0 {
+			if measured := cache.measured[r.id]; measured > 0 {
 				h = measured
-			} else if it.Detail != "" {
-				w := g.w - 36
-				if p.hasIcons {
-					w -= 28
-				}
-				if it.Meta != "" {
-					w -= min(120, c.ShapeText(it.Meta, caption, 0).Width) + 12
-				}
-				if len(it.Shortcut) > 0 {
-					w -= 8
-					for _, k := range it.Shortcut {
-						w -= 4 + max(18, c.ShapeText(k, s.Of(s.Font(font.MonoFont), s.FontSize(font.Micro), s.FontWeight(500)), 0).Width+10)
+			} else if est, ok := cache.est[r.id]; ok {
+				h = est
+			} else {
+				it := p.item(r.id)
+				h = 40
+				if it.Detail != "" {
+					w := g.w - 36
+					if p.hasIcons {
+						w -= 28
 					}
+					if it.Meta != "" {
+						w -= min(120, c.ShapeText(it.Meta, caption, 0).Width) + 12
+					}
+					if len(it.Shortcut) > 0 {
+						w -= 8
+						for _, k := range it.Shortcut {
+							w -= 4 + max(18, c.ShapeText(k, s.Of(s.Font(font.MonoFont), s.FontSize(font.Micro), s.FontWeight(500)), 0).Width+10)
+						}
+					}
+					detail := c.ShapeText(it.Detail, s.Of(caption, s.LineHeight(1.4)), max(1, w))
+					h = max(40, 21+c.ShapeText(it.Label, s.Of(s.Font(font.UIFont), s.FontSize(font.Body)), 0).Height+detail.Height)
 				}
-				detail := c.ShapeText(it.Detail, s.Of(caption, s.LineHeight(1.4)), max(1, w))
-				h = max(40, 21+c.ShapeText(it.Label, s.Of(s.Font(font.UIFont), s.FontSize(font.Body)), 0).Height+detail.Height)
+				cache.est[r.id] = h
 			}
 		}
 		if sum+h > avail+.5 {

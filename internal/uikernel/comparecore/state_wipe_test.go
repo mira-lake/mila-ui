@@ -439,8 +439,10 @@ func TestWipeStateTransitionsAndLateDisableRecovery(t *testing.T) {
 	if shown := w.FinishJump(1); shown != 1 {
 		t.Fatalf("FinishJump(1) = %v, want 1", shown)
 	}
-	w.ObservePaint(1, true, true) // late ancestor Disabled(true)
-	w.PaintDisabled = true
+	w.ObservePaint(1, true) // late ancestor Disabled(true)
+	if !w.PaintDisabled() {
+		t.Fatal("ObservePaint(true) did not record PaintDisabled")
+	}
 
 	// Frame 2: switch to After while late-disabled holds at Target=0 without disturbing channelVal=1.
 	p2 := w.BeginFrame(comparecore.WipeFrameInput{
@@ -449,7 +451,7 @@ func TestWipeStateTransitionsAndLateDisableRecovery(t *testing.T) {
 	if p2.Action != comparecore.WipeHoldDisabled || p2.Target != 0 {
 		t.Fatalf("late-disabled plan = %+v, want WipeHoldDisabled to 0", p2)
 	}
-	w.ObservePaint(0, true, false)
+	w.ObservePaint(0, true)
 
 	// Frame 3 (pass 1): ancestor re-enables on same frame pane switches back to Before.
 	p3a := w.BeginFrame(comparecore.WipeFrameInput{
@@ -458,8 +460,10 @@ func TestWipeStateTransitionsAndLateDisableRecovery(t *testing.T) {
 	if p3a.Action != comparecore.WipeHoldDisabled || p3a.Target != 1 {
 		t.Fatalf("same-frame re-enable pass 1 = %+v, want WipeHoldDisabled", p3a)
 	}
-	w.PaintDisabled = false
-	w.ObservePaint(1, false, true) // detects re-enable, preserves paintedShown=0, sets resumed=true
+	w.ObservePaint(1, false) // detects re-enable, preserves paintedShown=0, sets resumed=true
+	if w.PaintDisabled() {
+		t.Fatal("ObservePaint(false) did not clear PaintDisabled")
+	}
 
 	// Frame 3 (pass 2): rebuild animates with PreJump=0 and positive Velocity=1e-6 toward Target=1.
 	p3b := w.BeginFrame(comparecore.WipeFrameInput{
@@ -472,13 +476,12 @@ func TestWipeStateTransitionsAndLateDisableRecovery(t *testing.T) {
 	if shown != 0.45 || !drawSweep {
 		t.Fatalf("mid-sweep FinishAnimate = (%v, %v), want (0.45, true)", shown, drawSweep)
 	}
-	w.ObservePaint(shown, false, false)
+	w.ObservePaint(shown, false)
 
 	// Reverse direction and test negative Velocity=-1e-6 on resume from 0.45 toward 0.
-	w.PaintDisabled = true
+	w.ObservePaint(shown, true)
 	_ = w.BeginFrame(comparecore.WipeFrameInput{Active: comparecore.After, Visible: true, DefaultDur: defDur})
-	w.PaintDisabled = false
-	w.ObservePaint(0, false, true)
+	w.ObservePaint(0, false)
 	pRev := w.BeginFrame(comparecore.WipeFrameInput{
 		Active: comparecore.After, Visible: true, Duration: 150 * time.Millisecond, DefaultDur: defDur,
 	})
@@ -491,9 +494,8 @@ func TestWipeStateTransitionsAndLateDisableRecovery(t *testing.T) {
 	if settledShown != 0 || sweepAfter {
 		t.Fatalf("settled FinishAnimate = (%v, %v), want (0, false)", settledShown, sweepAfter)
 	}
-	w.ObservePaint(1, true, false)
-	w.PaintDisabled = false
-	w.ObservePaint(0, false, true)
+	w.ObservePaint(1, true)
+	w.ObservePaint(0, false)
 	pDown := w.BeginFrame(comparecore.WipeFrameInput{Active: comparecore.After, Visible: true, DefaultDur: -time.Second})
 	if !pDown.PreJump || pDown.PreJumpValue != 1 || pDown.Velocity >= 0 || pDown.Duration != 0 {
 		t.Fatalf("downward resume plan = %+v, want PreJump=1 Vel<0 Dur=0", pDown)
@@ -503,7 +505,166 @@ func TestWipeStateTransitionsAndLateDisableRecovery(t *testing.T) {
 	pDis := w.BeginFrame(comparecore.WipeFrameInput{
 		Active: comparecore.Before, Visible: true, DisabledNow: true, DefaultDur: defDur,
 	})
-	if pDis.Action != comparecore.WipeJump || !w.PaintDisabled {
-		t.Fatalf("DisabledNow plan = %+v PaintDisabled=%v", pDis, w.PaintDisabled)
+	if pDis.Action != comparecore.WipeJump || !w.PaintDisabled() {
+		t.Fatalf("DisabledNow plan = %+v PaintDisabled=%v", pDis, w.PaintDisabled())
+	}
+}
+
+func TestDragReleaseAppliesReleaseCoordinate(t *testing.T) {
+	runCase := func(t *testing.T, rtl bool, pressX, moveX, releaseX, wantMove, wantFinal float64, wantCommit bool) {
+		t.Helper()
+		pos := 0.5
+		st := initStateAt(pos, comparecore.HandleOnly, comparecore.EdgePeek, rtl)
+
+		if !st.HandlePointerEvent(comparecore.PointerEvent{Kind: comparecore.PointerDown, X: float32(pressX), Y: 80}) {
+			t.Fatal("PointerDown rejected")
+		}
+		f0 := st.BeginFrame(comparecore.FrameInput{RawPos: pos, InView: true})
+		_ = st.ResolvePointer(comparecore.PointerStepInput{
+			RawPos: pos, Current: f0.Current, Width: 400, Height: 160, RTL: rtl,
+			Interaction: comparecore.HandleOnly, DisableFlick: true, HeldPrimary: true,
+		})
+
+		if !st.HandlePointerEvent(comparecore.PointerEvent{Kind: comparecore.PointerMove, X: float32(moveX), Y: 80}) {
+			t.Fatal("PointerMove rejected")
+		}
+		f1 := st.BeginFrame(comparecore.FrameInput{RawPos: pos, InView: true})
+		eMove := st.ResolvePointer(comparecore.PointerStepInput{
+			RawPos: pos, Current: f1.Current, Width: 400, Height: 160, RTL: rtl,
+			Interaction: comparecore.HandleOnly, DisableFlick: true, HeldPrimary: true,
+			DragDX: float32(moveX - pressX),
+		})
+		if !eMove.Pending || !eMove.WriteValue || math.Abs(eMove.NextPos-wantMove) > 1e-6 {
+			t.Fatalf("move edit = %+v, want NextPos=%.4f", eMove, wantMove)
+		}
+		st.ApplyEdit(eMove)
+		pos = eMove.NextPos
+		st.FinishVisual(comparecore.VisualFinishInput{
+			Target: float32(pos), LogicalPos: pos, HasLogicalPos: true,
+			RawShown: float32(pos), PosSettled: true,
+			Mode: comparecore.HandleOnly, Edge: comparecore.EdgePeek, RTL: rtl,
+		})
+		st.RecordLastValue(pos)
+
+		// Release at a distinct coordinate without an intervening Move.
+		st.HandlePointerEvent(comparecore.PointerEvent{Kind: comparecore.PointerUp, X: float32(releaseX), Y: 80})
+		f2 := st.BeginFrame(comparecore.FrameInput{RawPos: pos, InView: true})
+		eUp := st.ResolvePointer(comparecore.PointerStepInput{
+			RawPos: pos, Current: f2.Current, Width: 400, Height: 160, RTL: rtl,
+			Interaction: comparecore.HandleOnly, DisableFlick: true, HeldPrimary: false, DragEnded: true,
+		})
+		if wantCommit != eUp.FireCommit {
+			t.Fatalf("release FireCommit=%v, want %v (edit=%+v)", eUp.FireCommit, wantCommit, eUp)
+		}
+		if eUp.WriteValue {
+			pos = eUp.NextPos
+		}
+		if math.Abs(pos-wantFinal) > 1e-6 {
+			t.Fatalf("final pos=%.4f, want %.4f (edit=%+v)", pos, wantFinal, eUp)
+		}
+		if wantFinal != wantMove && (!eUp.Pending || !eUp.WriteValue || !eUp.FireChange) {
+			t.Fatalf("distinct release coordinate should write & notify OnChange: edit=%+v", eUp)
+		}
+	}
+
+	t.Run("ltr-release-further", func(t *testing.T) {
+		runCase(t, false, 200, 240, 280, 0.6, 0.7, true)
+	})
+	t.Run("ltr-release-back-to-origin", func(t *testing.T) {
+		runCase(t, false, 200, 240, 200, 0.6, 0.5, false)
+	})
+	t.Run("ltr-offcenter-grab", func(t *testing.T) {
+		// Divider at 200, grab handle 10px right (210): move to 250 -> 240 (0.6), release at 290 -> 280 (0.7).
+		runCase(t, false, 210, 250, 290, 0.6, 0.7, true)
+	})
+	t.Run("rtl-release-further", func(t *testing.T) {
+		// RTL: 200->0.5, move left to 160->0.6, release left at 120->0.7.
+		runCase(t, true, 200, 160, 120, 0.6, 0.7, true)
+	})
+}
+
+func TestHitTestCoversClampedHandleAndVisibleEdgePeek(t *testing.T) {
+	// Near-edge clamped center handle on 400x200 at shown=0.02:
+	// LTR: divX=8, handle center clamped to 16 (covers x=2..30, y=86..114).
+	r400 := comparecore.Rect{X: 0, Y: 0, W: 400, H: 200}
+	stLTR := initStateAt(0.02, comparecore.HandleOnly, comparecore.EdgePeek, false)
+	if !stLTR.HitTest(28, 100, r400) {
+		t.Fatal("LTR near-edge visible handle at (28,100) missed HitTest")
+	}
+	if stLTR.HitTest(28, 20, r400) {
+		t.Fatal("LTR corner control at (28,20) should not be blocked by handle hit box")
+	}
+
+	stRTL := initStateAt(0.02, comparecore.HandleOnly, comparecore.EdgePeek, true)
+	if !stRTL.HitTest(372, 100, r400) {
+		t.Fatal("RTL near-edge visible handle at (372,100) missed HitTest")
+	}
+	if stRTL.HitTest(372, 20, r400) {
+		t.Fatal("RTL corner control at (372,20) should not be blocked by handle hit box")
+	}
+
+	// Wide container 3000x200 at shown=0.01: edge peek tab is ~74% opaque at x=2..8, y=78..122.
+	r3000 := comparecore.Rect{X: 0, Y: 0, W: 3000, H: 200}
+	stWideLTR := initStateAt(0.01, comparecore.HandleOnly, comparecore.EdgePeek, false)
+	if !stWideLTR.HitTest(5, 100, r3000) {
+		t.Fatal("LTR wide visible edge peek tab at (5,100) missed HitTest")
+	}
+	if stWideLTR.HitTest(5, 20, r3000) {
+		t.Fatal("LTR wide corner at (5,20) should not be blocked by edge peek hit box")
+	}
+
+	stWideRTL := initStateAt(0.01, comparecore.HandleOnly, comparecore.EdgePeek, true)
+	if !stWideRTL.HitTest(2995, 100, r3000) {
+		t.Fatal("RTL wide visible edge peek tab at (2995,100) missed HitTest")
+	}
+	if stWideRTL.HitTest(2995, 20, r3000) {
+		t.Fatal("RTL wide corner at (2995,20) should not be blocked by edge peek hit box")
+	}
+}
+
+func TestEdgeHideVisualAndHitConsistency(t *testing.T) {
+	r := comparecore.Rect{X: 0, Y: 0, W: 400, H: 200}
+	for _, rtl := range []bool{false, true} {
+		// Exact edges 0 and 1: both visually hidden and pass-through.
+		for _, edgePos := range []float64{0, 1} {
+			st := initStateAt(edgePos, comparecore.HandleOnly, comparecore.EdgeHide, rtl)
+			vis := st.FinishVisual(comparecore.VisualFinishInput{
+				Target: float32(edgePos), LogicalPos: edgePos, HasLogicalPos: true,
+				RawShown: float32(edgePos), PosSettled: true,
+				Mode: comparecore.HandleOnly, Edge: comparecore.EdgeHide, RTL: rtl,
+			})
+			lay := comparecore.ComputeDividerLayout(comparecore.DividerLayoutInput{
+				Bounds: r, Shown: vis.Shown, RTL: rtl, Edge: comparecore.EdgeHide,
+			})
+			if !vis.RailHidden || st.HitTest(5, 50, r) || st.HitTest(395, 50, r) {
+				t.Fatalf("rtl=%v edgePos=%v expected RailHidden and pass-through, vis=%+v", rtl, edgePos, vis)
+			}
+			if lay.Line.Visible || lay.Handle.Visible {
+				t.Fatalf("rtl=%v edgePos=%v expected hidden divider layout, got %+v", rtl, edgePos, lay)
+			}
+		}
+
+		// Near-edge non-zero positions (0.00051, 0.99949): visual layout and input must agree
+		// (never an invisible divider that still intercepts pointer hits).
+		for _, pos := range []float64{0.00051, 0.99949} {
+			st := initStateAt(pos, comparecore.HandleOnly, comparecore.EdgeHide, rtl)
+			vis := st.FinishVisual(comparecore.VisualFinishInput{
+				Target: float32(pos), LogicalPos: pos, HasLogicalPos: true,
+				RawShown: float32(pos), PosSettled: true,
+				Mode: comparecore.HandleOnly, Edge: comparecore.EdgeHide, RTL: rtl,
+			})
+			lay := comparecore.ComputeDividerLayout(comparecore.DividerLayoutInput{
+				Bounds: r, Shown: vis.Shown, RTL: rtl, Edge: comparecore.EdgeHide,
+			})
+			visuallyHidden := !lay.Line.Visible && !lay.Handle.Visible
+			hit := st.HitTest(5, 50, r) || st.HitTest(395, 50, r)
+			if visuallyHidden && (!vis.RailHidden || hit) {
+				t.Fatalf("rtl=%v pos=%v divider is invisible yet blocks input: RailHidden=%v hit=%v lay=%+v",
+					rtl, pos, vis.RailHidden, hit, lay)
+			}
+			if !visuallyHidden && vis.RailHidden {
+				t.Fatalf("rtl=%v pos=%v divider is visible yet RailHidden=true", rtl, pos)
+			}
+		}
 	}
 }

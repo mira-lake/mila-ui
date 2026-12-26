@@ -3,6 +3,7 @@ package inputframe
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -19,7 +20,9 @@ var inputFrameBase = s.Of(
 // NewFieldFrame constructs the shared horizontal field frame container with
 // native disabled dimming turned off so semantic disabled tokens govern chrome.
 func NewFieldFrame() ui.Element {
-	return ui.Row().BaseStyle(inputFrameBase).DimDisabled(false)
+	frame := ui.Row().BaseStyle(inputFrameBase).DimDisabled(false)
+	mount.BindViewportClip(frame)
+	return frame
 }
 
 // FieldState bundles the reactive theme, appearance, and availability readers

@@ -3,6 +3,8 @@ package comparecore
 import (
 	"math"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
@@ -61,19 +63,25 @@ const (
 	// LabelInsetDIP is the corner inset in DIPs used to position corner badges
 	// and compute nested corner radii.
 	LabelInsetDIP float32 = 12
+	// CornerLabelMaxWidthDIP caps corner badge layout width so long labels
+	// ellipsize cleanly without widening past the viewport corner.
+	CornerLabelMaxWidthDIP float32 = 240
+
+	maxCornerLabelRunes = 96
 
 	defaultPosition  float64 = 0.5
 	defaultKeyStep   float64 = 0.05
 	minCoarseKeyStep float64 = 0.15
 
-	dragThresholdDIP float32 = 2.5
-	flickMinSpeedDIP float32 = 420
-	handleHitHalfDIP float32 = 16
-	edgeHitWidthDIP  float32 = 20
-	edgeHitHalfHDIP  float32 = 34
-	edgeSnapMargin   float32 = 0.03
-	wipeFadeMargin   float32 = 0.04
-	settledEpsilon   float32 = 0.0005
+	dragThresholdDIP       float32 = 2.5
+	clickCancelVerticalDIP float32 = 12
+	flickMinSpeedDIP       float32 = 420
+	handleHitHalfDIP       float32 = 16
+	edgeHitWidthDIP        float32 = 20
+	edgeHitHalfHDIP        float32 = 34
+	edgeSnapMargin         float32 = 0.03
+	wipeFadeMargin         float32 = 0.04
+	settledEpsilon         float32 = 0.0005
 
 	labelClearanceDIP float32 = 14
 	labelFadeBandDIP  float32 = 28
@@ -128,7 +136,8 @@ func clamp01(v float32) float32 {
 	return kernelbase.Clamp01(v)
 }
 
-func clampPosition(v float64) float64 {
+// ClampPosition clamps v into [0, 1], mapping NaN to the centered default 0.5.
+func ClampPosition(v float64) float64 {
 	if math.IsNaN(v) {
 		return defaultPosition
 	}
@@ -141,6 +150,10 @@ func clampPosition(v float64) float64 {
 	return v
 }
 
+func clampPosition(v float64) float64 {
+	return ClampPosition(v)
+}
+
 func resolveKeyStep(step float64) (fine, coarse float64) {
 	fine = defaultKeyStep
 	if isFinite64(step) && step > 0 && step <= 1 {
@@ -150,8 +163,83 @@ func resolveKeyStep(step float64) (fine, coarse float64) {
 	return fine, coarse
 }
 
-func sameFloat(a, b float64) bool {
+// SameFloat reports whether a and b represent the same value, treating two
+// NaNs as equal.
+func SameFloat(a, b float64) bool {
 	return a == b || (math.IsNaN(a) && math.IsNaN(b))
+}
+
+func sameFloat(a, b float64) bool {
+	return SameFloat(a, b)
+}
+
+// ExactEdge reports whether pos lies at or beyond either endpoint (0 or 1)
+// after normalizing NaN to the centered default.
+func ExactEdge(pos float64) bool {
+	c := ClampPosition(pos)
+	return c <= 0 || c >= 1
+}
+
+func exactEdge(pos float64) bool {
+	return ExactEdge(pos)
+}
+
+// TruncateCornerLabel bounds excessively long corner badge text in O(1) time
+// before text shaping while preserving UTF-8 rune and combining-mark
+// boundaries.
+func TruncateCornerLabel(text string) string {
+	if len(text) <= maxCornerLabelRunes {
+		return text
+	}
+	baseRunes := 0
+	totalRunes := 0
+	i := 0
+	const maxScannedRunes = maxCornerLabelRunes * 2
+	for i < len(text) && baseRunes < maxCornerLabelRunes && totalRunes < maxScannedRunes {
+		r, sz := utf8.DecodeRuneInString(text[i:])
+		if sz == 0 {
+			break
+		}
+		i += sz
+		totalRunes++
+		if !isClusterContinuation(r) {
+			baseRunes++
+		}
+	}
+	if i >= len(text) {
+		return text
+	}
+	// Include trailing combining marks / variation selectors attached to the
+	// last kept base rune without unbounded scanning.
+	extra := 0
+	for i < len(text) && extra < 8 {
+		r, sz := utf8.DecodeRuneInString(text[i:])
+		if sz == 0 || !isClusterContinuation(r) {
+			break
+		}
+		i += sz
+		extra++
+	}
+	// Trim any dangling ZWJ so we do not emit a broken joiner before ellipsis.
+	for i > 0 {
+		r, sz := utf8.DecodeLastRuneInString(text[:i])
+		if r == '\u200D' {
+			i -= sz
+			continue
+		}
+		break
+	}
+	if i >= len(text) {
+		return text
+	}
+	return text[:i] + "…"
+}
+
+func isClusterContinuation(r rune) bool {
+	if r == '\u200D' || (r >= 0xFE00 && r <= 0xFE0F) || (r >= 0xE0100 && r <= 0xE01EF) {
+		return true
+	}
+	return unicode.Is(unicode.Mn, r) || unicode.Is(unicode.Mc, r) || unicode.Is(unicode.Me, r)
 }
 
 func smoothstep64(edge0, edge1, x float64) float32 {

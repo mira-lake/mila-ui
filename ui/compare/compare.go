@@ -41,29 +41,26 @@ type compareController struct {
 	primaryDown      bool
 	selfPressHandled bool
 	lastPtrX         float32
-	vel              dragVelocityTracker
+	lastDragW        float32
+	lastDragRTL      bool
+	vel              pointerVelocity
 	chevronPath      ui.Path
 	lastAnimTgt      float32
 	animatingPos     bool
-	lastFineStep     float64
 	lastDisabled     bool
 	hovered          bool
 	focusVis         bool
 	hasPreview       bool
 	lastPreviewPos   float64
 
-	posAnim        *ui.Animated
-	hoverAnim      *ui.Animated
-	pressAnim      *ui.Animated
-	posSettledSig  *ui.Signal[bool]
-	railHiddenSig  *ui.Signal[bool]
-	draggingSig    *ui.Signal[bool]
-	pressActiveSig *ui.Signal[bool]
-	hoverSig       *ui.Signal[bool]
-	focusVisSig    *ui.Signal[bool]
-	currentSig     *ui.Signal[float64]
-	fineStepSig    *ui.Signal[float64]
-	cutSig         *ui.Signal[bool]
+	posAnim       *ui.Animated
+	hoverAnim     *ui.Animated
+	pressAnim     *ui.Animated
+	posSettledSig *ui.Signal[bool]
+	railHiddenSig *ui.Signal[bool]
+	draggingSig   *ui.Signal[bool]
+	currentSig    *ui.Signal[float64]
+	cutSig        *ui.Signal[bool]
 
 	winHidden   ui.Reader[bool]
 	winActive   ui.Reader[bool]
@@ -78,38 +75,51 @@ type compareController struct {
 	edge         comparecore.EdgeBehavior
 	radius       float32
 	step         float64
+	fineStep     float64
+	coarseStep   float64
 	disableFlick bool
 }
 
 func (st *compareController) currentDisabled() bool {
-	if !st.disSentinel.Valid() || !st.root.Valid() {
-		return st.disabled.Peek()
-	}
-	if !paintutil.DisabledNow(st.root, st.disSentinel) {
-		return false
-	}
-	_, _, ok := st.root.WindowToLocal(0, 0)
-	return ok || st.disabled.Peek()
+	return probeDisabledNow(st.root, st.disSentinel, st.disabled)
 }
 
 func (st *compareController) currentReduced() bool {
 	return st.reduced.Peek() || st.c.Instant()
 }
 
-func (st *compareController) projectLocalX(ev ui.PointerEvent) float32 {
+func (st *compareController) projectLocalXY(ev ui.PointerEvent) (float32, float32) {
 	if st.root.Valid() {
-		if lx, _, ok := st.root.WindowToLocal(ev.Window.X, ev.Window.Y); ok && !math.IsNaN(float64(lx)) && !math.IsInf(float64(lx), 0) {
-			return lx
+		if lx, ly, ok := st.root.WindowToLocal(ev.Window.X, ev.Window.Y); ok &&
+			!math.IsNaN(float64(lx)) && !math.IsInf(float64(lx), 0) &&
+			!math.IsNaN(float64(ly)) && !math.IsInf(float64(ly), 0) {
+			return lx, ly
 		}
 	}
-	return ev.X
+	return ev.X, ev.Y
 }
 
-func (st *compareController) layoutWidth() float32 {
+func (st *compareController) layoutSize() (float32, float32) {
 	if !st.root.Valid() {
-		return 0
+		return 0, 0
 	}
-	return st.root.LayoutBounds().W
+	b := st.root.LayoutBounds()
+	return b.W, b.H
+}
+
+func (st *compareController) pointerStepInput(rawPos float64, reduced bool) comparecore.PointerStepInput {
+	w, h := st.layoutSize()
+	return comparecore.PointerStepInput{
+		RawPos:         rawPos,
+		Current:        comparecore.ClampPosition(rawPos),
+		Width:          w,
+		Height:         h,
+		RTL:            st.rtl.Peek(),
+		Reduced:        reduced,
+		Interaction:    st.mode,
+		DisableFlick:   st.disableFlick,
+		SpringDuration: theme.DurationSpring,
+	}
 }
 
 func (st *compareController) drivePosMotion(plan comparecore.MotionPlan, settleImmediately bool) {
@@ -155,36 +165,40 @@ func (st *compareController) drivePosMotion(plan comparecore.MotionPlan, settleI
 func (st *compareController) syncHitSnapshot() comparecore.VisualResult {
 	cut := st.core.Cut()
 	reduced := st.currentReduced() || cut
+	cur := st.currentSig.Peek()
 	return st.core.FinishVisual(comparecore.VisualFinishInput{
-		Target:     float32(st.currentSig.Peek()),
-		RawShown:   st.posAnim.Peek(),
-		PosSettled: st.posSettledSig.Peek(),
-		Reduced:    reduced,
-		Mode:       st.mode,
-		Edge:       st.edge,
-		RTL:        st.rtl.Peek(),
-		Disabled:   cut || st.currentDisabled(),
+		Target:        float32(cur),
+		LogicalPos:    cur,
+		HasLogicalPos: true,
+		RawShown:      st.posAnim.Peek(),
+		PosSettled:    st.posSettledSig.Peek(),
+		Reduced:       reduced,
+		Mode:          st.mode,
+		Edge:          st.edge,
+		RTL:           st.rtl.Peek(),
+		Disabled:      cut || st.currentDisabled(),
 	})
 }
 
-func (st *compareController) syncVisual(target float32, reduced, cut bool, rtl, disabled bool) {
+func (st *compareController) syncVisual(target float32, logicalPos float64, reduced, cut bool, rtl, disabled bool) {
 	settled := st.posSettledSig.Peek()
 	rawShown := st.posAnim.Peek()
 	visual := st.core.FinishVisual(comparecore.VisualFinishInput{
-		Target:     target,
-		RawShown:   rawShown,
-		PosSettled: settled,
-		Reduced:    reduced,
-		Mode:       st.mode,
-		Edge:       st.edge,
-		RTL:        rtl,
-		Disabled:   cut || disabled,
+		Target:        target,
+		LogicalPos:    logicalPos,
+		HasLogicalPos: true,
+		RawShown:      rawShown,
+		PosSettled:    settled,
+		Reduced:       reduced,
+		Mode:          st.mode,
+		Edge:          st.edge,
+		RTL:           rtl,
+		Disabled:      cut || disabled,
 	})
 	prevHidden := st.railHiddenSig.Peek()
 	prevCut := st.cutSig.Peek()
 	st.railHiddenSig.Set(visual.RailHidden)
 	st.draggingSig.Set(st.core.Dragging())
-	st.pressActiveSig.Set(st.core.PressActive())
 	st.cutSig.Set(cut)
 	if st.rail.Valid() && (visual.RailHidden != prevHidden || cut != prevCut) {
 		st.rail.Repaint()
@@ -221,11 +235,16 @@ func (st *compareController) reconcile(shortcutRepeated bool) {
 	if !st.alive {
 		return
 	}
+	winActive := st.winActive.Peek()
+	if !winActive && (st.primaryDown || st.core.PressActive()) {
+		st.cancelActiveDrag(true)
+		return
+	}
+
 	rawPos := st.effSig.Peek()
 	disabledNow := st.currentDisabled()
 	st.lastDisabled = disabledNow
 	winHidden := st.winHidden.Peek()
-	winActive := st.winActive.Peek()
 	inView := st.inView.Peek()
 	reduced := st.currentReduced()
 	rtl := st.rtl.Peek()
@@ -244,24 +263,29 @@ func (st *compareController) reconcile(shortcutRepeated bool) {
 		st.hasPreview = false
 		st.vel.clear()
 	}
+	restored := false
 	if frame.RestorePos {
+		prevRaw := rawPos
 		st.effSig.Set(frame.RestoredPos)
 		rawPos = frame.RestoredPos
 		st.hasPreview = false
+		restored = !comparecore.SameFloat(prevRaw, frame.RestoredPos)
 	}
 
 	st.currentSig.Set(frame.Current)
-	st.fineStepSig.Set(frame.FineStep)
-	if st.rail.Valid() && frame.FineStep != st.lastFineStep {
-		st.lastFineStep = frame.FineStep
-		st.rail.Step(frame.FineStep * 100)
-	}
 
 	motionPlan := st.core.PlanMotion(frame.Current, frame.Reduced)
 	st.drivePosMotion(motionPlan, motionPlan.Jump || frame.Cut || frame.Reduced)
-	st.syncVisual(motionPlan.Target, frame.Reduced, frame.Cut, rtl, disabledNow)
+	st.syncVisual(motionPlan.Target, frame.Current, frame.Reduced, frame.Cut, rtl, disabledNow)
 	st.syncInteractiveAnimations(frame.Cut, st.railHiddenSig.Peek(), winActive, frame.Reduced, frame.Rebound)
 	st.core.RecordLastValue(rawPos)
+
+	if restored && st.o.OnChange != nil {
+		st.o.OnChange()
+		if st.alive && !comparecore.SameFloat(st.effSig.Peek(), rawPos) {
+			st.reconcile(false)
+		}
+	}
 }
 
 func (st *compareController) applyPointerEdit(edit comparecore.Edit) {
@@ -286,8 +310,10 @@ func (st *compareController) applyPointerEdit(edit comparecore.Edit) {
 	if edit.FireChange && st.o.OnChange != nil {
 		st.o.OnChange()
 	}
-	if edit.FireCommit && st.o.OnCommit != nil {
-		st.o.OnCommit()
+	if edit.FireCommit && st.o.OnCommit != nil && st.alive {
+		if !comparecore.SameFloat(st.effSig.Peek(), edit.Origin) {
+			st.o.OnCommit()
+		}
 	}
 }
 
@@ -299,28 +325,19 @@ func (st *compareController) cancelActiveDrag(fireChange bool) {
 	st.selfPressHandled = false
 	st.vel.clear()
 	rawPos := st.effSig.Peek()
-	cur := clampPosition(rawPos)
 	hadPreview := st.hasPreview
 	lastPreview := st.lastPreviewPos
 	st.hasPreview = false
-	hostOverwrote := !hadPreview || !sameFloat64(rawPos, lastPreview)
+	hostOverwrote := !hadPreview || !comparecore.SameFloat(rawPos, lastPreview)
 
 	st.core.HandlePointerEvent(comparecore.PointerEvent{
 		Kind:     comparecore.PointerUp,
 		Button:   0,
 		Canceled: true,
 	})
-	edit := st.core.ResolvePointer(comparecore.PointerStepInput{
-		RawPos:         rawPos,
-		Current:        cur,
-		Width:          st.layoutWidth(),
-		RTL:            st.rtl.Peek(),
-		Reduced:        st.currentReduced() || st.core.Cut(),
-		Interaction:    st.mode,
-		DisableFlick:   st.disableFlick,
-		SpringDuration: theme.DurationSpring,
-		PressCanceled:  true,
-	})
+	stepIn := st.pointerStepInput(rawPos, st.currentReduced() || st.core.Cut())
+	stepIn.PressCanceled = true
+	edit := st.core.ResolvePointer(stepIn)
 	if edit.Pending && !hostOverwrote {
 		st.core.ApplyEdit(edit)
 		if edit.WriteValue {
@@ -350,30 +367,25 @@ func (st *compareController) handlePointer(ev ui.PointerEvent) {
 			return
 		}
 		st.syncHitSnapshot()
-		lx := st.projectLocalX(ev)
+		lx, ly := st.projectLocalXY(ev)
+		w, _ := st.layoutSize()
 		st.primaryDown = true
 		st.selfPressHandled = true
 		st.lastPtrX = lx
-		st.vel.reset(st.c.Now(), lx)
+		st.lastDragW = w
+		st.lastDragRTL = st.rtl.Peek()
+		st.vel.reset(st.c.Now(), ev.Time, lx)
 
 		st.core.HandlePointerEvent(comparecore.PointerEvent{
 			Kind:   comparecore.PointerDown,
 			Button: 0,
 			X:      lx,
+			Y:      ly,
 			Clicks: ev.Clicks,
 		})
-		rawPos := st.effSig.Peek()
-		edit := st.core.ResolvePointer(comparecore.PointerStepInput{
-			RawPos:         rawPos,
-			Current:        clampPosition(rawPos),
-			Width:          st.layoutWidth(),
-			RTL:            st.rtl.Peek(),
-			Reduced:        st.currentReduced(),
-			Interaction:    st.mode,
-			DisableFlick:   st.disableFlick,
-			SpringDuration: theme.DurationSpring,
-			HeldPrimary:    true,
-		})
+		stepIn := st.pointerStepInput(st.effSig.Peek(), st.currentReduced())
+		stepIn.HeldPrimary = true
+		edit := st.core.ResolvePointer(stepIn)
 		st.applyPointerEdit(edit)
 		st.reconcile(false)
 
@@ -382,32 +394,32 @@ func (st *compareController) handlePointer(ev ui.PointerEvent) {
 			return
 		}
 		if st.currentDisabled() || st.winHidden.Peek() || st.core.Cut() {
-			st.cancelActiveDrag(false)
+			st.cancelActiveDrag(true)
 			return
 		}
-		lx := st.projectLocalX(ev)
+		lx, ly := st.projectLocalXY(ev)
 		dx := lx - st.lastPtrX
 		st.lastPtrX = lx
-		st.vel.sample(st.c.Now(), lx)
+		w, _ := st.layoutSize()
+		rtl := st.rtl.Peek()
+		if w != st.lastDragW || rtl != st.lastDragRTL {
+			st.lastDragW = w
+			st.lastDragRTL = rtl
+			st.vel.reset(st.c.Now(), ev.Time, lx)
+		} else {
+			st.vel.sample(st.c.Now(), ev.Time, lx)
+		}
 
 		st.core.HandlePointerEvent(comparecore.PointerEvent{
 			Kind:   comparecore.PointerMove,
 			Button: 0,
 			X:      lx,
+			Y:      ly,
 		})
-		rawPos := st.effSig.Peek()
-		edit := st.core.ResolvePointer(comparecore.PointerStepInput{
-			RawPos:         rawPos,
-			Current:        clampPosition(rawPos),
-			Width:          st.layoutWidth(),
-			RTL:            st.rtl.Peek(),
-			Reduced:        st.currentReduced(),
-			Interaction:    st.mode,
-			DisableFlick:   st.disableFlick,
-			SpringDuration: theme.DurationSpring,
-			DragDX:         dx,
-			HeldPrimary:    true,
-		})
+		stepIn := st.pointerStepInput(st.effSig.Peek(), st.currentReduced())
+		stepIn.DragDX = dx
+		stepIn.HeldPrimary = true
+		edit := st.core.ResolvePointer(stepIn)
 		st.applyPointerEdit(edit)
 		st.reconcile(false)
 
@@ -424,37 +436,29 @@ func (st *compareController) handlePointer(ev ui.PointerEvent) {
 			return
 		}
 		if st.currentDisabled() || st.winHidden.Peek() || st.core.Cut() {
-			st.cancelActiveDrag(false)
+			st.cancelActiveDrag(true)
 			return
 		}
 		st.primaryDown = false
 		st.hasPreview = false
-		lx := st.projectLocalX(ev)
+		lx, ly := st.projectLocalXY(ev)
 		wasMoved := st.core.Dragging()
-		st.vel.sample(st.c.Now(), lx)
-		vx := st.vel.velocity(st.c.Now())
+		now := st.c.Now()
+		st.vel.sample(now, ev.Time, lx)
+		vx := st.vel.velocity(now, ev.Time)
 		st.vel.clear()
 
 		st.core.HandlePointerEvent(comparecore.PointerEvent{
 			Kind:   comparecore.PointerUp,
 			Button: 0,
 			X:      lx,
+			Y:      ly,
 			Clicks: ev.Clicks,
 		})
-		rawPos := st.effSig.Peek()
-		edit := st.core.ResolvePointer(comparecore.PointerStepInput{
-			RawPos:         rawPos,
-			Current:        clampPosition(rawPos),
-			Width:          st.layoutWidth(),
-			RTL:            st.rtl.Peek(),
-			Reduced:        st.currentReduced(),
-			Interaction:    st.mode,
-			DisableFlick:   st.disableFlick,
-			SpringDuration: theme.DurationSpring,
-			HeldPrimary:    false,
-			DragVX:         vx,
-			DragEnded:      wasMoved,
-		})
+		stepIn := st.pointerStepInput(st.effSig.Peek(), st.currentReduced())
+		stepIn.DragVX = vx
+		stepIn.DragEnded = wasMoved
+		edit := st.core.ResolvePointer(stepIn)
 		st.applyPointerEdit(edit)
 		st.reconcile(false)
 
@@ -476,25 +480,23 @@ func (st *compareController) handleKey(ev ui.KeyEvent) bool {
 		incKey, decKey = ui.KeyLeft, ui.KeyRight
 	}
 
-	fine := st.fineStepSig.Peek()
-	coarse := min(1.0, max(fine*3, 0.15))
 	var delta float64
 	var absolute bool
 	var target float64
 
 	switch {
 	case ev.Mods == 0 && (ev.Key == incKey || ev.Key == ui.KeyUp):
-		delta = fine
+		delta = st.fineStep
 	case ev.Mods == 0 && (ev.Key == decKey || ev.Key == ui.KeyDown):
-		delta = -fine
+		delta = -st.fineStep
 	case ev.Mods == ui.Shift && (ev.Key == incKey || ev.Key == ui.KeyUp):
-		delta = coarse
+		delta = st.coarseStep
 	case ev.Mods == 0 && ev.Key == ui.KeyPageUp:
-		delta = coarse
+		delta = st.coarseStep
 	case ev.Mods == ui.Shift && (ev.Key == decKey || ev.Key == ui.KeyDown):
-		delta = -coarse
+		delta = -st.coarseStep
 	case ev.Mods == 0 && ev.Key == ui.KeyPageDown:
-		delta = -coarse
+		delta = -st.coarseStep
 	case ev.Mods == 0 && ev.Key == ui.KeyHome:
 		absolute, target = true, 0
 	case ev.Mods == 0 && ev.Key == ui.KeyEnd:
@@ -504,7 +506,8 @@ func (st *compareController) handleKey(ev ui.KeyEvent) bool {
 	}
 
 	reduced := st.currentReduced() || ev.Repeat
-	next, changed := st.core.ApplyKeyStep(st.effSig.Peek(), delta, absolute, target, reduced)
+	origin := st.effSig.Peek()
+	next, changed := st.core.ApplyKeyStep(origin, delta, absolute, target, reduced)
 	if !changed {
 		return true
 	}
@@ -512,28 +515,11 @@ func (st *compareController) handleKey(ev ui.KeyEvent) bool {
 	if st.o.OnChange != nil {
 		st.o.OnChange()
 	}
-	if st.o.OnCommit != nil {
+	if st.o.OnCommit != nil && st.alive && !comparecore.SameFloat(st.effSig.Peek(), origin) {
 		st.o.OnCommit()
 	}
 	st.reconcile(ev.Repeat)
 	return true
-}
-
-func sameFloat64(a, b float64) bool {
-	return (math.IsNaN(a) && math.IsNaN(b)) || a == b
-}
-
-func clampPosition(v float64) float64 {
-	if math.IsNaN(v) {
-		return 0.5
-	}
-	if v <= 0 {
-		return 0
-	}
-	if v >= 1 {
-		return 1
-	}
-	return v
 }
 
 // Compare renders a horizontal before/after comparison container with two
@@ -543,9 +529,10 @@ func clampPosition(v float64) float64 {
 // after and 1 reveals only before). Values outside [0, 1] clamp to the nearest
 // edge and NaN renders as 0.5 without mutating position until user interaction.
 // A nil position falls back to local component state initialized at 0.5 and
-// still fires OnChange and OnCommit on user edits. Modifying position
-// externally supersedes any active drag and glides smoothly to the new target;
-// callers swap position signals via ui.DynamicOn.
+// still fires OnChange and OnCommit on user edits; pass a caller-owned signal
+// when callbacks need to read the updated value. Modifying position externally
+// supersedes any active drag and glides smoothly to the new target; callers
+// swap position signals via ui.DynamicOn.
 //
 // Both before and after may be nil. Non-nil callbacks mount once inside
 // absolutely positioned full-size layers so their subtrees retain scroll and
@@ -568,34 +555,30 @@ func Compare(position *ui.Signal[float64], o Options, before, after func()) ui.E
 	}
 
 	st := &compareController{
-		c:              c,
-		root:           root,
-		o:              o,
-		core:           comparecore.NewState(),
-		effSig:         effSig,
-		alive:          true,
-		posSettledSig:  ui.NewSignal(true).OwnedWrite(),
-		railHiddenSig:  ui.NewSignal(false).OwnedWrite(),
-		draggingSig:    ui.NewSignal(false).OwnedWrite(),
-		pressActiveSig: ui.NewSignal(false).OwnedWrite(),
-		hoverSig:       ui.NewSignal(false).OwnedWrite(),
-		focusVisSig:    ui.NewSignal(false).OwnedWrite(),
-		currentSig:     ui.NewSignal(0.5).OwnedWrite(),
-		fineStepSig:    ui.NewSignal(0.05).OwnedWrite(),
-		cutSig:         ui.NewSignal(false).OwnedWrite(),
-		winHidden:      c.WindowHidden(),
-		winActive:      c.WindowActive(),
-		inView:         root.InView(ui.InViewOptions{}),
-		reduced:        motion.Reduced(),
-		rtl:            mount.WatchRTL(c, root),
-		disabled:       paintutil.EffectiveDisabled(root),
-		disSentinel:    paintutil.DisabledProbe(root),
-		tokReader:      paintutil.ObserveTheme(root),
-		mode:           mode,
-		edge:           edge,
-		radius:         radius,
-		step:           o.Step,
-		disableFlick:   o.DisableFlick,
+		c:             c,
+		root:          root,
+		o:             o,
+		core:          comparecore.NewState(),
+		effSig:        effSig,
+		alive:         true,
+		posSettledSig: ui.NewSignal(true).OwnedWrite(),
+		railHiddenSig: ui.NewSignal(false).OwnedWrite(),
+		draggingSig:   ui.NewSignal(false).OwnedWrite(),
+		currentSig:    ui.NewSignal(0.5).OwnedWrite(),
+		cutSig:        ui.NewSignal(false).OwnedWrite(),
+		winHidden:     c.WindowHidden(),
+		winActive:     c.WindowActive(),
+		inView:        root.InView(ui.InViewOptions{}),
+		reduced:       motion.Reduced(),
+		rtl:           mount.WatchRTL(c, root),
+		disabled:      paintutil.EffectiveDisabled(root),
+		disSentinel:   paintutil.DisabledProbe(root),
+		tokReader:     paintutil.ObserveTheme(root),
+		mode:          mode,
+		edge:          edge,
+		radius:        radius,
+		step:          o.Step,
+		disableFlick:  o.DisableFlick,
 	}
 
 	// Seed initial state synchronously at mount so Frame 1 settles with zero
@@ -610,31 +593,43 @@ func Compare(position *ui.Signal[float64], o Options, before, after func()) ui.E
 		Reduced:      st.currentReduced(),
 		Step:         st.step,
 	})
+	st.fineStep = initFrame.FineStep
+	st.coarseStep = initFrame.CoarseStep
 	initMotion := st.core.PlanMotion(initFrame.Current, initFrame.Reduced)
 	st.posAnim = ui.NewAnimated(initMotion.Target, compareGlideSpring)
 	st.hoverAnim = ui.NewAnimated(0, compareHoverAnim)
 	st.pressAnim = ui.NewAnimated(0, comparePressAnim)
 	st.lastAnimTgt = initMotion.Target
-	st.lastFineStep = initFrame.FineStep
 	st.currentSig.Set(initFrame.Current)
-	st.fineStepSig.Set(initFrame.FineStep)
 	st.cutSig.Set(initFrame.Cut)
 	initVisual := st.core.FinishVisual(comparecore.VisualFinishInput{
-		Target:     initMotion.Target,
-		RawShown:   initMotion.Target,
-		PosSettled: true,
-		Reduced:    initFrame.Reduced,
-		Mode:       st.mode,
-		Edge:       st.edge,
-		RTL:        st.rtl.Peek(),
-		Disabled:   initFrame.Cut || st.currentDisabled(),
+		Target:        initMotion.Target,
+		LogicalPos:    initFrame.Current,
+		HasLogicalPos: true,
+		RawShown:      initMotion.Target,
+		PosSettled:    true,
+		Reduced:       initFrame.Reduced,
+		Mode:          st.mode,
+		Edge:          st.edge,
+		RTL:           st.rtl.Peek(),
+		Disabled:      initFrame.Cut || st.currentDisabled(),
 	})
 	st.railHiddenSig.Set(initVisual.RailHidden)
 	st.core.RecordLastValue(initRaw)
 
 	ui.OnCleanup(func() {
+		if st.hasPreview && st.core.Uncommitted() {
+			rawPos := st.effSig.Peek()
+			if comparecore.SameFloat(rawPos, st.lastPreviewPos) {
+				orig := st.core.RawDragOrigin()
+				if !comparecore.SameFloat(rawPos, orig) {
+					st.effSig.Set(orig)
+				}
+			}
+		}
 		st.alive = false
 		st.primaryDown = false
+		st.hasPreview = false
 		st.vel.clear()
 		st.posAnim.Stop()
 		st.hoverAnim.Stop()
@@ -653,6 +648,11 @@ func Compare(position *ui.Signal[float64], o Options, before, after func()) ui.E
 	}
 
 	rootSize := root.Size()
+	transferFocusToRail := func() {
+		if st.alive && st.rail.Valid() && !st.railHiddenSig.Peek() && !st.core.Cut() && !st.currentDisabled() {
+			st.rail.Focus(ui.FocusOptions{PreventScroll: true})
+		}
+	}
 
 	root.Children(func() {
 		rail := ui.Box().Key("compare-rail").
@@ -676,7 +676,7 @@ func Compare(position *ui.Signal[float64], o Options, before, after func()) ui.E
 			IgnoreInput(st.railHiddenSig).
 			AccessHidden(st.railHiddenSig).
 			Range(0, 100, func() float64 { return st.currentSig.Get() * 100 }).
-			Step(initFrame.FineStep * 100).
+			Step(st.fineStep * 100).
 			Value(func() string { return comparecore.FormatPercent(st.currentSig.Get() * 100) }).
 			HitTest(func(x, y float32, r ui.Rect) bool {
 				st.syncHitSnapshot()
@@ -717,7 +717,6 @@ func Compare(position *ui.Signal[float64], o Options, before, after func()) ui.E
 		rail.OnKey(func(ev ui.KeyEvent) bool { return st.handleKey(ev) })
 		rail.OnHover(func(in bool) {
 			st.hovered = in
-			st.hoverSig.Set(in)
 			st.syncInteractiveAnimations(
 				st.core.Cut(),
 				st.railHiddenSig.Peek(),
@@ -728,18 +727,10 @@ func Compare(position *ui.Signal[float64], o Options, before, after func()) ui.E
 		})
 		rail.OnFocus(func(in bool) {
 			if !in && (st.primaryDown || st.core.PressActive()) {
-				// Focus loss during a drag (including synchronous ancestor
-				// disable before the next paint) rolls back uncommitted edits
-				// without firing OnCommit or clobbering concurrent host writes.
-				st.cancelActiveDrag(false)
+				// Focus loss during a drag rolls back uncommitted edits
+				// consistently without firing OnCommit or clobbering host writes.
+				st.cancelActiveDrag(true)
 			}
-		})
-
-		ui.Effect(func() {
-			fv := rail.FocusVisible()
-			st.focusVis = fv
-			st.focusVisSig.Set(fv)
-			rail.Repaint()
 		})
 
 		rail.Draw(func(p *ui.Painter, r ui.Rect) {
@@ -758,6 +749,7 @@ func Compare(position *ui.Signal[float64], o Options, before, after func()) ui.E
 			}
 			paintCompareDivider(p, r, pal, dividerPaintParams{
 				shown:        st.posAnim.Peek(),
+				logicalEdge:  comparecore.ExactEdge(st.currentSig.Peek()),
 				radius:       st.radius,
 				rtl:          st.rtl.Peek(),
 				edge:         st.edge,
@@ -769,7 +761,14 @@ func Compare(position *ui.Signal[float64], o Options, before, after func()) ui.E
 			})
 		})
 
-		renderDualViewport(readShown, st.rtl, o.Interaction == SurfaceDrag, before, after)
+		renderDualViewport(dualViewportConfig{
+			root:            root,
+			rootSize:        rootSize,
+			readShown:       readShown,
+			rtl:             st.rtl,
+			staticIgnore:    o.Interaction == SurfaceDrag,
+			onFocusTransfer: transferFocusToRail,
+		}, before, after)
 		renderCornerLabels(
 			rootSize,
 			readShown,
@@ -796,12 +795,14 @@ func Compare(position *ui.Signal[float64], o Options, before, after func()) ui.E
 	// changes, or focus changes without recreating or measuring any nodes.
 	paintInit := false
 	readers.WatchUint64(func() uint64 {
+		fv := st.rail.Valid() && st.rail.FocusVisible()
+		st.focusVis = fv
 		h := fnvOffset64
 		h = mixHash64(h, uint64(math.Float32bits(st.posAnim.Get())))
 		h = mixHash64(h, uint64(math.Float32bits(st.hoverAnim.Get())))
 		h = mixHash64(h, uint64(math.Float32bits(st.pressAnim.Get())))
 		h = mixHash64(h, paintutil.TokenStamp(st.tokReader.Get()))
-		h = mixBool64(h, st.focusVisSig.Get())
+		h = mixBool64(h, fv)
 		h = mixBool64(h, st.winActive.Get())
 		h = mixBool64(h, st.rtl.Get())
 		return h | 1

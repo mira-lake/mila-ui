@@ -396,7 +396,7 @@ func FuzzWipeTransitionsAndSweepLine(f *testing.F) {
 		settled := flags&64 != 0
 		rtl := flags&128 != 0
 
-		runPass := func(pane comparecore.Pane, vis, disNow, red, pDis, pChanged bool) {
+		runPass := func(pane comparecore.Pane, vis, disNow, red, pDis bool) {
 			plan := ws.BeginFrame(comparecore.WipeFrameInput{
 				Active:      pane,
 				Visible:     vis,
@@ -430,14 +430,13 @@ func FuzzWipeTransitionsAndSweepLine(f *testing.F) {
 			if drawSweep && (shown <= 0 || shown >= 1) {
 				t.Fatalf("drawSweep true at boundary shown=%v", shown)
 			}
-			ws.PaintDisabled = pDis
-			ws.ObservePaint(shown, pDis, pChanged)
+			ws.ObservePaint(shown, pDis)
 		}
 
 		// Multi-pass sequence exercising initial mount, late-disable, re-enable resume, and reversal.
-		runPass(pane1, visible, disabledNow, reduced, paintDis, true)
-		runPass(pane2, true, false, false, !paintDis, true)
-		runPass(pane1, true, false, false, false, false)
+		runPass(pane1, visible, disabledNow, reduced, paintDis)
+		runPass(pane2, true, false, false, !paintDis)
+		runPass(pane1, true, false, false, false)
 
 		// Independent sweep-line geometry & symmetry oracle.
 		rect := comparecore.Rect{X: 0, Y: 0, W: w, H: h}

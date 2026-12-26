@@ -148,8 +148,13 @@ func dividerRowAttr(variant Variant, t *theme.Tokens, hairline, populated bool) 
 	)
 }
 
-func finitePositiveLength(v float32) bool {
-	return uimath.IsFinite(float64(v)) && v > 0
+const maxDividerLengthDIP float32 = 16384
+
+func normalizedLength(v float32) (float32, bool) {
+	if !uimath.IsFinite(float64(v)) || v <= 0 {
+		return 0, false
+	}
+	return min(v, maxDividerLengthDIP), true
 }
 
 // Divider renders a horizontal or vertical section break following the active
@@ -157,10 +162,11 @@ func finitePositiveLength(v float32) bool {
 // Decorative is set; populated horizontal breaks expose a group so native
 // controls in Content and Actions remain accessible.
 func Divider(o Options) ui.Element {
+	fixedLen, hasFixedLength := normalizedLength(o.Length)
 	if o.Orientation == ui.Vertical {
 		height := s.Fill
-		if finitePositiveLength(o.Length) {
-			height = s.Px(o.Length)
+		if hasFixedLength {
+			height = s.Px(fixedLen)
 		}
 		rule := ui.Box()
 		tokens := paintutil.ObserveTheme(rule)
@@ -195,18 +201,17 @@ func Divider(o Options) ui.Element {
 		return dividerEdgeColor(tokens.Get(), o.Hairline)
 	}
 
-	hasFixedLength := finitePositiveLength(o.Length)
 	if dynamicTextOnly && hasFixedLength {
 		row.Style(s.Width(func() s.Length {
 			if hasText.Get() {
 				return s.Fill
 			}
-			return s.Px(o.Length)
+			return s.Px(fixedLen)
 		}))
 	} else {
 		width := s.Fill
 		if !populated && hasFixedLength {
-			width = s.Px(o.Length)
+			width = s.Px(fixedLen)
 		}
 		row.Style(s.Width(width))
 	}

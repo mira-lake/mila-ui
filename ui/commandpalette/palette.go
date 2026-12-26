@@ -55,8 +55,9 @@ type Item struct {
 // Scopes optionally renders a bottom category filter strip in the palette footer.
 // OnScopeChange optionally runs when the user selects a different scope pill.
 // OnChoose receives a stable ID once after explicit activation and dismissal.
-// OnSearch optionally receives the current query on Tab, after dismissal; the host
-// owns that separate search workflow. Nil OnSearch leaves normal native Tab focus.
+// OnSearch optionally receives the current query on Tab from the search input,
+// after dismissal; the host owns that separate search workflow. Nil OnSearch
+// leaves normal native Tab focus.
 // Copy defaults follow the window locale and may be overridden individually.
 type Options struct {
 	// Configure runs on the dialog panel at each opening.
@@ -85,7 +86,7 @@ type Options struct {
 	OnScopeChange func(string)
 	// OnChoose receives the confirmed Item.ID once after dismissal; nil leaves confirmation inert.
 	OnChoose func(string)
-	// OnSearch receives the current query on Tab after dismissal; nil preserves normal native Tab focus.
+	// OnSearch receives the current query on Tab from the search input after dismissal; nil preserves normal native Tab focus.
 	OnSearch func(string)
 }
 
@@ -281,7 +282,7 @@ func buildDialog(p *State, readItems func() []Item, o Options, back, panel ui.El
 			}
 			choose(active.Peek())
 		case ui.KeyTab:
-			if o.OnSearch == nil {
+			if o.OnSearch == nil || !editor.Focused() {
 				return false
 			}
 			query := p.Query.Peek()

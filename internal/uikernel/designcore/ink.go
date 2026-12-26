@@ -125,6 +125,7 @@ func (f Fitter[C]) BlendAmount(ink C, limit float64, lightInk bool) float32 {
 func bestGrayInk(ink RGBA, backdrops []Backdrop, floor float64) RGBA {
 	inkLuminance := Luminance(ink)
 	var best RGBA
+	bestV := 0
 	bestRatio, bestDistance := 0.0, math.Inf(1)
 	for v, luminance := range srgbLuminance {
 		ratio := floor
@@ -133,7 +134,48 @@ func bestGrayInk(ink RGBA, backdrops []Backdrop, floor float64) RGBA {
 		}
 		distance := math.Abs(luminance - inkLuminance)
 		if ratio > bestRatio || (ratio == bestRatio && distance < bestDistance) {
-			best, bestRatio, bestDistance = gray(uint8(v)), ratio, distance
+			best, bestV, bestRatio, bestDistance = gray(uint8(v)), v, ratio, distance
+		}
+	}
+	// If no pure gray reaches floor on a narrow mixed-polarity band, adopt a
+	// 1-step adjacent near-gray only when it actually satisfies floor; keep
+	// pure gray when floor is unreachable across all adjacent combinations.
+	if bestRatio < floor {
+		var nearBest RGBA
+		nearFound := false
+		nearDist := math.Inf(1)
+		considerCube := func(lo, hi int) {
+			for _, r := range [...]int{lo, hi} {
+				for _, g := range [...]int{lo, hi} {
+					for _, b := range [...]int{lo, hi} {
+						if r == g && g == b {
+							continue
+						}
+						cand := RGBA{uint8(r), uint8(g), uint8(b), 255}
+						luminance := Luminance(cand)
+						ratio := floor
+						for _, bg := range backdrops {
+							ratio = min(ratio, luminanceContrast(luminance, bg.luminance))
+						}
+						if ratio < floor {
+							continue
+						}
+						distance := math.Abs(luminance - inkLuminance)
+						if !nearFound || distance < nearDist {
+							nearBest, nearFound, nearDist = cand, true, distance
+						}
+					}
+				}
+			}
+		}
+		if bestV > 0 {
+			considerCube(bestV-1, bestV)
+		}
+		if bestV < 255 {
+			considerCube(bestV, bestV+1)
+		}
+		if nearFound {
+			return nearBest
 		}
 	}
 	return best

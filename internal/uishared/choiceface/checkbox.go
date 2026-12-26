@@ -3,6 +3,7 @@ package choiceface
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -113,6 +114,9 @@ func checkTargets(st ui.CheckState) (fill, check, minus float32) {
 // never change during swell or stroke animation; all spring motion stays strictly
 // in the paint pass.
 func CheckboxBox(owner ui.Element, o CheckboxBoxOptions) ui.Element {
+	if owner.Valid() {
+		mount.BindViewportClip(owner)
+	}
 	size := o.Size
 	if size <= 0 {
 		size = defaultCheckboxSize

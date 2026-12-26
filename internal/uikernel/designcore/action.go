@@ -61,6 +61,30 @@ func (f Fitter[C]) deriveSolidStates(fill C, dark bool, passes func(C) bool) (ho
 			passes(h) && passes(p) {
 			return h, p, true
 		}
+		// When the preferred percentage mix falls below the visible step threshold
+		// (e.g. near black or white), search a deeper mix toward the same pole
+		// while keeping all derived states within passes.
+		if amount == pressedMix && passes(fill.Mix(endpoint, 1)) {
+			lo, hi := amount, float32(1)
+			found := false
+			var bestH, bestP C
+			for range 12 {
+				mid := (lo + hi) * .5
+				ch, cp := fill.Mix(endpoint, mid*hoverMix/pressedMix), fill.Mix(endpoint, mid)
+				if stateColorDistance(f.Channels(fill), f.Channels(ch)) >= 8 &&
+					stateColorDistance(f.Channels(ch), f.Channels(cp)) >= 8 {
+					if passes(ch) && passes(cp) {
+						found, bestH, bestP = true, ch, cp
+					}
+					hi = mid
+				} else {
+					lo = mid
+				}
+			}
+			if found {
+				return bestH, bestP, true
+			}
+		}
 	}
 	return fill, fill, false
 }
@@ -93,53 +117,157 @@ func (f Fitter[C]) FitSolidStates(states SolidStates[C], dark bool, ref C, floor
 		}
 	}
 
-	// When the surround and ink leave too little room, use the ink opposite
-	// the fill direction and move the resting hue only to the applicable floor.
-	fillLighter := dark
+	// When the surround and ink leave too little room, solve both constraints
+	// on a chosen polarity side of ref so adjusting for text contrast never
+	// pulls the fill back into the surround dead zone.
+	preferredLighter := dark
 	if floor == 0 {
-		fillLighter = ink == f.endpoint(false)
-	} else if f.ratio(f.endpoint(fillLighter), ref) < floor {
+		preferredLighter = ink == f.endpoint(false)
+	}
+	refLum := Luminance(f.Channels(ref))
+	var (
+		hasFallback bool
+		fbFill      C
+		fbInk       C
+		fbEnd       C
+	)
+	for _, fillLighter := range [...]bool{preferredLighter, !preferredLighter} {
+		candInk := f.endpoint(!fillLighter)
+		candEnd := f.endpoint(fillLighter)
+		candPasses := func(c C) bool {
+			return f.ratio(candInk, c) >= ContrastNormalText &&
+				(floor == 0 || f.ratio(c, ref) >= floor)
+		}
+		if !candPasses(candEnd) {
+			continue
+		}
+		candPassesOnSide := func(c C) bool {
+			if !candPasses(c) {
+				return false
+			}
+			if floor == 0 {
+				return true
+			}
+			if fillLighter {
+				return Luminance(f.Channels(c)) >= refLum
+			}
+			return Luminance(f.Channels(c)) <= refLum
+		}
+		candFill := candEnd
+		if candPassesOnSide(states.Fill) {
+			candFill = states.Fill
+		} else {
+			lo, hi := float32(0), float32(1)
+			for range 16 {
+				mid := (lo + hi) * .5
+				if c := states.Fill.Mix(candEnd, mid); candPassesOnSide(c) {
+					candFill, hi = c, mid
+				} else {
+					lo = mid
+				}
+			}
+		}
+		if h, p, ok := f.deriveSolidStates(candFill, dark, candPasses); ok {
+			return SolidStates[C]{candFill, h, p, candInk}
+		}
+		if !hasFallback {
+			hasFallback = true
+			fbFill, fbInk, fbEnd = candFill, candInk, candEnd
+		}
+	}
+	if hasFallback {
+		// Moving candFill toward candEnd on the chosen side of ref preserves
+		// both text and surround contrast monotonically.
+		return SolidStates[C]{fbFill, fbFill.Mix(fbEnd, .10), fbFill.Mix(fbEnd, .18), fbInk}
+	}
+
+	// Truly unreachable floor: choose the pole with higher surround contrast
+	// and still guarantee text contrast.
+	fillLighter := preferredLighter
+	if floor > 0 && f.ratio(f.endpoint(!fillLighter), ref) > f.ratio(f.endpoint(fillLighter), ref) {
 		fillLighter = !fillLighter
 	}
 	states.Ink = f.endpoint(!fillLighter)
-	if floor > 0 {
-		states.Fill = f.AdjustContrast(states.Fill, ref, floor, fillLighter)
-	}
 	states.Fill = f.AdjustContrast(states.Fill, states.Ink, ContrastNormalText, fillLighter)
-	if h, p, ok := f.deriveSolidStates(states.Fill, dark, passes); ok {
-		states.Hover, states.Pressed = h, p
-		return states
-	}
-
-	// Preserve the part of the ramp that fits very narrow host ranges.
 	end := f.endpoint(fillLighter)
 	states.Hover, states.Pressed = states.Fill.Mix(end, .10), states.Fill.Mix(end, .18)
 	return states
 }
 
-// ActionBorder fits the fill's outline to its least contrasting surround.
+// ActionBorder fits the fill's outline to clear minRatio against both baseBg
+// and overlayBg.
 func (f Fitter[C]) ActionBorder(bg, baseBg, overlayBg C, minRatio float64, fallback C) C {
-	surround := baseBg
-	if f.ratio(bg, overlayBg) < f.ratio(bg, surround) {
-		surround = overlayBg
+	minContrast := func(c C) float64 {
+		return min(f.ratio(c, baseBg), f.ratio(c, overlayBg))
 	}
-	passes := func(c C) bool { return f.ratio(c, surround) >= minRatio }
+	passes := func(c C) bool {
+		return minContrast(c) >= minRatio
+	}
 	if passes(bg) {
 		return bg
-	}
-	pole := f.FromRGBA(Pole(f.Channels(surround)))
-	if !passes(pole) {
-		return pole
 	}
 	preferred := f.WithAlpha(bg, 255)
 	if passes(preferred) {
 		return preferred
 	}
-	end := pole
-	luminance := Luminance(f.Channels(surround))
-	if f.Channels(fallback).A == 255 && passes(fallback) &&
-		(Luminance(f.Channels(pole)) > luminance) == (Luminance(f.Channels(fallback)) > luminance) {
-		end = fallback
+	surround := baseBg
+	if f.ratio(preferred, overlayBg) < f.ratio(preferred, surround) {
+		surround = overlayBg
+	}
+	poleRGBA := Pole(f.Channels(surround))
+	otherPoleRGBA := gray(0)
+	if poleRGBA == gray(0) {
+		otherPoleRGBA = gray(255)
+	}
+	pole := f.FromRGBA(poleRGBA)
+	otherPole := f.FromRGBA(otherPoleRGBA)
+	lumSurround := Luminance(f.Channels(surround))
+	sameSide := func(a, b C) bool {
+		return (Luminance(f.Channels(a)) > lumSurround) == (Luminance(f.Channels(b)) > lumSurround)
+	}
+	fallbackOpaque := f.Channels(fallback).A == 255
+
+	var (
+		end      C
+		hasValid bool
+	)
+	switch {
+	case passes(pole):
+		end, hasValid = pole, true
+		if fallbackOpaque && passes(fallback) && sameSide(pole, fallback) {
+			end = fallback
+		}
+	case passes(otherPole):
+		end, hasValid = otherPole, true
+		if fallbackOpaque && passes(fallback) && sameSide(otherPole, fallback) {
+			end = fallback
+		}
+	case fallbackOpaque && passes(fallback):
+		end, hasValid = fallback, true
+	default:
+		var buf [2]Backdrop
+		backs := AppendBackdrop(AppendBackdrop(buf[:0], RGBA{}, f.Channels(baseBg)), RGBA{}, f.Channels(overlayBg))
+		mid := f.FromRGBA(bestGrayInk(f.Channels(preferred), backs, minRatio))
+		if passes(mid) {
+			end, hasValid = mid, true
+		} else {
+			best := pole
+			bestRatio := minContrast(best)
+			for _, cand := range [...]C{otherPole, mid} {
+				if r := minContrast(cand); r > bestRatio {
+					best, bestRatio = cand, r
+				}
+			}
+			if fallbackOpaque {
+				if r := minContrast(fallback); r > bestRatio {
+					best = fallback
+				}
+			}
+			return best
+		}
+	}
+	if !hasValid {
+		return end
 	}
 	lo, hi := float32(0), float32(1)
 	best := end

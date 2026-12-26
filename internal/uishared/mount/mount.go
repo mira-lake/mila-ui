@@ -17,6 +17,7 @@ type windowOwners struct {
 	inputObservers map[ui.Element]*inputObserverChain
 	pressObservers map[ui.Element]*pressObserverChain
 	releaseLeaves  map[ui.Element]ui.Element
+	viewportClips  []*ViewportClipRegion
 	cleanup        runtime.Cleanup
 }
 
@@ -88,7 +89,8 @@ func getOrCreateWindowOwnersLocked(c *ui.Context, wp weak.Pointer[ui.Context]) *
 }
 
 func (wo *windowOwners) empty() bool {
-	return len(wo.byType) == 0 && len(wo.inputObservers) == 0 && len(wo.pressObservers) == 0 && len(wo.releaseLeaves) == 0
+	return len(wo.byType) == 0 && len(wo.inputObservers) == 0 && len(wo.pressObservers) == 0 &&
+		len(wo.releaseLeaves) == 0 && len(wo.viewportClips) == 0
 }
 
 func pruneWindowOwnersLocked(wp weak.Pointer[ui.Context], wo *windowOwners) runtime.Cleanup {
