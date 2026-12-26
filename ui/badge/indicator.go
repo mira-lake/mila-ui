@@ -211,6 +211,18 @@ func resolveCutoutRing(tok *theme.Tokens, v indicatorVisual, cutoutScope func() 
 	return cut, 1.5
 }
 
+func resolvePillFont(tok *theme.Tokens) string {
+	if tok != nil {
+		if tok.Typography.UIFont != "" {
+			return tok.Typography.UIFont
+		}
+		if tok.Native != nil && tok.Native.Font != "" {
+			return tok.Native.Font
+		}
+	}
+	return "system-ui"
+}
+
 func pillTextKey(tok *theme.Tokens, sz Size, isCount bool, text string) textmeasure.Key {
 	fontSize := tok.Typography.Micro
 	if sz == Small {
@@ -222,7 +234,7 @@ func pillTextKey(tok *theme.Tokens, sz Size, isCount bool, text string) textmeas
 	}
 	return textmeasure.Key{
 		Text:     text,
-		Font:     tok.Typography.UIFont,
+		Font:     resolvePillFont(tok),
 		Size:     fontSize,
 		Weight:   s.Semibold,
 		Italic:   false,
@@ -232,33 +244,21 @@ func pillTextKey(tok *theme.Tokens, sz Size, isCount bool, text string) textmeas
 }
 
 func pillTextStyle(k textmeasure.Key, fg s.Color) s.Attr {
-	var attrs [9]s.Attr
-	n := 0
-	if k.Font != "" {
-		attrs[n] = s.Font(k.Font)
-		n++
-	}
-	attrs[n] = s.FontSize(k.Size)
-	n++
-	attrs[n] = s.FontWeight(k.Weight)
-	n++
-	attrs[n] = s.Italic(k.Italic)
-	n++
-	attrs[n] = s.LetterSpacing(k.Tracking)
-	n++
-	attrs[n] = s.TabSize(0)
-	n++
-	attrs[n] = s.BreakAll(false)
-	n++
 	feat := k.Features
 	if feat == "" {
 		feat = "normal"
 	}
-	attrs[n] = s.FontFeatures(feat)
-	n++
-	attrs[n] = s.TextColor(fg)
-	n++
-	return s.Of(attrs[:n]...)
+	return s.Of(
+		s.Font(k.Font),
+		s.FontSize(k.Size),
+		s.FontWeight(k.Weight),
+		s.Italic(k.Italic),
+		s.LetterSpacing(k.Tracking),
+		s.TabSize(0),
+		s.BreakAll(false),
+		s.FontFeatures(feat),
+		s.TextColor(fg),
+	)
 }
 
 func indicatorAccessibleSummary(c *ui.Context, v indicatorVisual, label string) string {

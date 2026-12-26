@@ -91,6 +91,67 @@ func TestBadgeTypographyIsolatesParentAndNormalizesNewlines(t *testing.T) {
 		compareRects("text pill", plainText.Bounds(), spacedText.Bounds())
 	})
 
+	t.Run("default theme isolates ancestor font without clipping", func(t *testing.T) {
+		const sample = "iiiiiiii"
+		const digits = 12345678
+		var plainCount, serifCount, monoCount, plainText, serifText, monoText ui.Element
+		var defaultCountW, defaultTextW float32
+		h := testkit.New(t, func() {
+			c := ui.Current()
+			tok := theme.TokensOf().Peek()
+			if tok.Typography.UIFont != "" {
+				t.Fatalf("expected default theme UIFont to be empty, got %q", tok.Typography.UIFont)
+			}
+			defaultCountW = c.ShapeText("12345678", s.Of(s.FontSize(tok.Typography.Micro), s.FontWeight(s.Semibold), s.FontFeatures("tnum")), 0).Width
+			defaultTextW = c.ShapeText(sample, s.Of(s.FontSize(tok.Typography.Micro), s.FontWeight(s.Semibold)), 0).Width
+			ui.Column().Style(s.Padding(16), s.Gap(12), s.Align(s.Start)).Children(func() {
+				ui.Row().Style(s.Gap(12)).Children(func() {
+					plainCount = badge.Count(digits, badge.Options{Max: badge.NoMax})
+					plainText = badge.Text(sample, badge.Options{})
+				})
+				ui.Row().Style(s.Gap(12), s.Font("serif")).Children(func() {
+					serifCount = badge.Count(digits, badge.Options{Max: badge.NoMax})
+					serifText = badge.Text(sample, badge.Options{})
+				})
+				ui.Row().Style(s.Gap(12), s.Font("monospace")).Children(func() {
+					monoCount = badge.Count(digits, badge.Options{Max: badge.NoMax})
+					monoText = badge.Text(sample, badge.Options{})
+				})
+			})
+		}, testkit.WithSize(480, 180), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+
+		if plainCount.Bounds().W+0.1 < defaultCountW+10 {
+			t.Fatalf("default count pill too narrow: pill=%v shaped=%v", plainCount.Bounds(), defaultCountW)
+		}
+		if plainText.Bounds().W+0.1 < defaultTextW+10 {
+			t.Fatalf("default text pill too narrow: pill=%v shaped=%v", plainText.Bounds(), defaultTextW)
+		}
+
+		img := h.Image()
+		compare := func(name string, a, b ui.Rect) {
+			t.Helper()
+			if math.Abs(float64(a.W-b.W)) > 0.5 || math.Abs(float64(a.H-b.H)) > 0.5 {
+				t.Fatalf("%s size mismatch: plain=%v inherited=%v", name, a, b)
+			}
+			w, ht := int(math.Floor(float64(min(a.W, b.W)))), int(math.Floor(float64(min(a.H, b.H))))
+			diffs := 0
+			for dy := range ht {
+				for dx := range w {
+					if img.RGBAAt(int(a.X)+dx, int(a.Y)+dy) != img.RGBAAt(int(b.X)+dx, int(b.Y)+dy) {
+						diffs++
+					}
+				}
+			}
+			if diffs > 0 {
+				t.Fatalf("%s pixels differed under ancestor font (%d mismatched pixels): plain=%v inherited=%v", name, diffs, a, b)
+			}
+		}
+		compare("count under serif", plainCount.Bounds(), serifCount.Bounds())
+		compare("text under serif", plainText.Bounds(), serifText.Bounds())
+		compare("count under monospace", plainCount.Bounds(), monoCount.Bounds())
+		compare("text under monospace", plainText.Bounds(), monoText.Bounds())
+	})
+
 	t.Run("custom theme UIFont applies to both measurement and rendering without clipping", func(t *testing.T) {
 		const sample = "iiiiiiii"
 		const digits = 11111111
