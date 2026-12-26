@@ -228,10 +228,10 @@ func (rt *animatedTagsRuntime) snapExits() {
 		if len(extra) == 0 {
 			return
 		}
-		rt.order.Set(new(slices.Concat(p.order, extra)))
+		rt.order.Set(slices.Concat(p.order, extra))
 		rt.c.Post(func() {
 			if rt.alive {
-				rt.order.Set(&rt.part.Peek().order)
+				rt.order.Set(rt.part.Peek().order)
 			}
 		})
 	})

@@ -397,3 +397,55 @@ func TestFocusedChipIMEIsolatedAcrossChipFocusChange(t *testing.T) {
 		})
 	}
 }
+
+func TestChipPressBlockedByComposition(t *testing.T) {
+	t.Run("compose_during_press", func(t *testing.T) {
+		f := newIMEField(t, taginput.Options{})
+		pt := f.MustAccessByRole(ui.RoleButton, "Remove alpha").Bounds.Center()
+		f.Press(pt, 0)
+		f.Compose("test", 4)
+		f.Key(0, ui.KeyDelete)
+		f.check(t, "", 0, "alpha")
+		if !f.Focused("Remove alpha") {
+			t.Fatal("expected focus to stay on alpha chip during composition")
+		}
+		f.Release(pt)
+		f.Frame()
+		f.check(t, "", 0, "alpha")
+	})
+
+	t.Run("compose_starts_and_cancels_before_release", func(t *testing.T) {
+		f := newIMEField(t, taginput.Options{})
+		pt := f.MustAccessByRole(ui.RoleButton, "Remove alpha").Bounds.Center()
+		f.Press(pt, 0)
+		f.Compose("test", 4)
+		f.Compose("", 0)
+		f.Release(pt)
+		f.Frame()
+		f.check(t, "", 0, "alpha")
+
+		// A fresh click after composition ends removes the chip once.
+		f.ClickAt(pt)
+		f.Frame()
+		f.check(t, "", 1)
+	})
+
+	t.Run("click_while_focused_chip_composing", func(t *testing.T) {
+		f := newIMEField(t, taginput.Options{})
+		f.Key(0, ui.KeyBackspace)
+		if !f.Focused("Remove alpha") {
+			t.Fatal("expected alpha chip focused")
+		}
+		f.Compose("test", 4)
+		pt := f.MustAccessByRole(ui.RoleButton, "Remove alpha").Bounds.Center()
+		f.ClickAt(pt)
+		f.Frame()
+		f.check(t, "", 0, "alpha")
+
+		// Cancel composition, then fresh click removes once.
+		f.Compose("", 0)
+		f.ClickAt(pt)
+		f.Frame()
+		f.check(t, "", 1)
+	})
+}

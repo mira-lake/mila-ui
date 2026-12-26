@@ -11,6 +11,7 @@ import (
 // focus target only for the lifetime of that row.
 type tagKeyboard struct {
 	input *ui.TextInputElement
+	cb    *suggestionBox
 	chips map[tagKey]ui.Element
 	rtl   ui.Reader[bool]
 	ime   *imeTracker
@@ -111,11 +112,14 @@ func (kb *tagKeyboard) editorKey(k ui.KeyEvent, edits *tagEdits, cb *suggestionB
 
 func (kb *tagKeyboard) bindEditor(hub *overlay.InputHub, edits *tagEdits, cb *suggestionBox) {
 	input := kb.input
+	kb.cb = cb
 	if cb != nil {
 		ui.Watch(edits.completion.Get, func(on, _ bool) {
 			if on {
+				input.AutoComplete(ui.AutoCompleteList)
 				input.Role(ui.RoleComboBox)
 			} else {
+				input.AutoComplete(ui.AutoCompleteNone)
 				input.Role(ui.RoleTextField)
 				cb.close()
 			}
@@ -225,16 +229,20 @@ func (kb *tagKeyboard) insertFromChip(edits *tagEdits, typed string, fromPreedit
 	edits.duplicate.Set("")
 	draft := edits.draft.Peek()
 	kb.focusEditor()
-	if edits.commitComma(draft, typed, fromPreedit) {
+	if kb.cb == nil && edits.commitComma(draft, typed, fromPreedit) {
 		return
 	}
 	if kb.input == nil || !kb.input.Valid() {
 		edits.draft.Set(draft + typed)
 		return
 	}
-	if fromPreedit && !edits.completion.Peek() {
+	if fromPreedit {
 		kb.ime.preeditComma = true
 	}
-	end := utf8.RuneCountInString(draft)
+	cur := draft
+	if kb.cb != nil {
+		cur = kb.cb.text.Peek()
+	}
+	end := utf8.RuneCountInString(cur)
 	kb.input.ReplaceText(end, end, typed)
 }

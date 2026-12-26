@@ -658,3 +658,87 @@ func TestPlaceholderSwitchToStatic(t *testing.T) {
 	h.Frame()
 	assertMoving(t, h)
 }
+
+func TestSkeletonExtremeFiniteDimensionsBounded(t *testing.T) {
+	const maxReasonable float32 = 1e6
+	for _, tc := range []struct {
+		name string
+		view func()
+	}{
+		{
+			name: "block_max_float32",
+			view: func() {
+				skeleton.Group("Loading block", func() {
+					skeleton.Block(skeleton.BlockOptions{
+						Style:  skeleton.Style{Animation: skeleton.Static},
+						Width:  math.MaxFloat32,
+						Height: math.MaxFloat32,
+					})
+				})
+			},
+		},
+		{
+			name: "circle_max_float32",
+			view: func() {
+				skeleton.Group("Loading circle", func() {
+					skeleton.Circle(math.MaxFloat32, skeleton.Style{Animation: skeleton.Static})
+				})
+			},
+		},
+		{
+			name: "paragraph_single_line_max_float32",
+			view: func() {
+				skeleton.Group("Loading para1", func() {
+					skeleton.Paragraph(skeleton.ParagraphOptions{
+						Style:      skeleton.Style{Animation: skeleton.Static},
+						Lines:      1,
+						LineHeight: math.MaxFloat32,
+					})
+				})
+			},
+		},
+		{
+			name: "paragraph_huge_finite_combined",
+			view: func() {
+				skeleton.Group("Loading para2", func() {
+					skeleton.Paragraph(skeleton.ParagraphOptions{
+						Style:      skeleton.Style{Animation: skeleton.Static},
+						Lines:      2,
+						LineHeight: 1e30,
+						Gap:        1e30,
+					})
+				})
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var after ui.Element
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(200)).Children(func() {
+					tc.view()
+					after = ui.Box().Style(s.Width(40), s.Height(20))
+				})
+			}, testkit.WithSize(220, 200))
+
+			nodes := h.AccessAll()
+			var statusBounds ui.Rect
+			found := false
+			for _, n := range nodes {
+				if n.Role == ui.RoleStatus {
+					statusBounds = n.Bounds
+					found = true
+					break
+				}
+			}
+			if !found {
+				t.Fatal("missing status node")
+			}
+			if statusBounds.W > maxReasonable || statusBounds.H > maxReasonable || math.IsInf(float64(statusBounds.H), 0) || math.IsNaN(float64(statusBounds.H)) {
+				t.Fatalf("extreme finite dimension produced runaway bounds: %+v (sibling after=%+v)", statusBounds, after.Bounds())
+			}
+			if after.Bounds().Y > maxReasonable {
+				t.Fatalf("extreme finite dimension pushed sibling to runaway Y: %+v", after.Bounds())
+			}
+		})
+	}
+}

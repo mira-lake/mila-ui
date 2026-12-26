@@ -53,7 +53,8 @@ type AnimatedTagsOptions struct {
 	// one or more tags are selected.
 	ShowClear bool
 	// OnClear runs when the Clear button is activated. When nil, Clear removes
-	// all unlocked selected items from selected and notifies OnChange.
+	// only unlocked items currently present in the catalog, retaining locked
+	// items and IDs absent from the catalog, and notifies OnChange.
 	OnClear func()
 	// OnChange receives a cloned snapshot of selected IDs after a transfer or clear.
 	OnChange func([]string)
@@ -76,7 +77,7 @@ type animatedTagsRuntime struct {
 	buttons  map[string]ui.Element
 	reflows  map[ui.Element]animatedReflow
 	part     *ui.Memo[*animatedPartition]
-	order    *ui.Memo[*[]string]
+	order    *ui.Memo[[]string]
 
 	lastTap    animatedTap
 	multiPress bool
@@ -181,7 +182,7 @@ func mountAnimatedTags(selected *ui.Signal[[]string], items readers.List[Animate
 		buttons:  make(map[string]ui.Element),
 
 		part:         part,
-		order:        ui.NewMemoFunc(func() *[]string { return &part.Get().order }, func(a, b *[]string) bool { return slices.Equal(*a, *b) }),
+		order:        ui.NewMemoFunc(func() []string { return part.Get().order }, slices.Equal),
 		selected:     selected,
 		readDisabled: disabled.Get,
 		readReduced:  effReduced.Get,

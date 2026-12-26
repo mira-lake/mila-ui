@@ -6,6 +6,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -119,15 +120,24 @@ func animatedPillStyle(tok *theme.Tokens, it animatedAction, face animatedPalett
 }
 
 func renderAnimatedPill(rt *animatedTagsRuntime, id string) {
-	last := rt.part.Peek().byID[id].animatedAction
-	entry := ui.NewMemoFunc(func() *animatedAction {
-		if current, ok := rt.part.Get().byID[id]; ok {
-			last = current.animatedAction
+	cur := rt.part.Peek().byID[id].animatedAction
+	entryVer := readers.VersionMemo(func() bool {
+		if current, ok := rt.part.Get().byID[id]; ok && current.animatedAction != cur {
+			cur = current.animatedAction
+			return true
 		}
-		return new(last)
-	}, func(a, b *animatedAction) bool { return *a == *b })
-	selected := func() bool { return entry.Get().selected }
-	itemDisabled := ui.NewMemo(func() bool { return entry.Get().item.Disabled })
+		return false
+	})
+	readEntry := func() animatedAction {
+		entryVer.Get()
+		return cur
+	}
+	peekEntry := func() animatedAction {
+		entryVer.Peek()
+		return cur
+	}
+	selected := func() bool { return readEntry().selected }
+	itemDisabled := ui.NewMemo(func() bool { return readEntry().item.Disabled })
 	disabled := ui.NewMemo(func() bool { return rt.readDisabled() || itemDisabled.Get() })
 	hovered := ui.NewSignal(false)
 	pressed := ui.NewSignal(false)
@@ -136,7 +146,7 @@ func renderAnimatedPill(rt *animatedTagsRuntime, id string) {
 		if selected() {
 			key = "animatedTagRemove"
 		}
-		return i18n.TextFor(i18n.ResolveLocaleIn(rt.c), key, map[string]any{"label": entry.Get().item.Label})
+		return i18n.TextFor(i18n.ResolveLocaleIn(rt.c), key, map[string]any{"label": readEntry().item.Label})
 	}
 
 	btn := ui.ButtonBase().Label(actionLabel).Disabled(itemDisabled).DimDisabled(false)
@@ -145,12 +155,12 @@ func renderAnimatedPill(rt *animatedTagsRuntime, id string) {
 		delete(rt.buttons, id)
 		delete(rt.reflows, btn)
 	})
-	bindAnimatedAction(rt, btn, mount.OwnerGeneration(entry.Get), func(pointer bool) { rt.transfer(id, pointer) })
+	bindAnimatedAction(rt, btn, mount.OwnerGeneration(entryVer.Get), func(pointer bool) { rt.transfer(id, pointer) })
 	btn.OnKey(func(k ui.KeyEvent) bool {
 		if k.Mods != 0 || (k.Key != ui.KeyDelete && k.Key != ui.KeyBackspace) {
 			return false
 		}
-		if !btn.Valid() || !entry.Peek().selected {
+		if !btn.Valid() || !peekEntry().selected {
 			return false
 		}
 		if !k.Repeat {
@@ -168,17 +178,17 @@ func renderAnimatedPill(rt *animatedTagsRuntime, id string) {
 		if selected() {
 			tone, variant = readToneOrNeutral(rt.opts.Tone), rt.opts.Variant
 		}
-		colors, dc := animatedFace(*rt.tokens.Get(), entry.Get().item, selected(), tone, variant)
+		colors, dc := animatedFace(*rt.tokens.Get(), readEntry().item, selected(), tone, variant)
 		return &animatedPalette{colors, dc, tone, variant}
 	}, func(a, b *animatedPalette) bool { return *a == *b })
 	btn.Style(s.Dynamic(func() s.Attr {
-		return animatedPillStyle(rt.tokens.Get(), *entry.Get(), *palette.Get(), rt.readReduced())
+		return animatedPillStyle(rt.tokens.Get(), readEntry(), *palette.Get(), rt.readReduced())
 	}))
 	animateTransfer(rt, btn, id)
 	// A raw Themed scope can repaint before the scoped token binding
 	// catches up. Resolve a symbolic seed against this paint's palette.
 	btn.Draw(func(p *ui.Painter, r ui.Rect) {
-		it := entry.Peek()
+		it := peekEntry()
 		if !it.selected || !it.item.Color.Themed() {
 			return
 		}
@@ -227,8 +237,8 @@ func renderAnimatedPill(rt *animatedTagsRuntime, id string) {
 			s.Disabled(s.Background(s.Transparent), s.TextColor(tok.Disabled.Icon)))
 	})
 	btn.Children(func() {
-		ui.Show(func() bool { return entry.Get().item.Icon != nil }, func() {
-			ui.Icon(func() *ui.SVG { return entry.Get().item.Icon }).
+		ui.Show(func() bool { return readEntry().item.Icon != nil }, func() {
+			ui.Icon(func() *ui.SVG { return readEntry().item.Icon }).
 				Style(s.Size(s.Px(animatedTagGlyphSize), s.Px(animatedTagGlyphSize)), s.NoShrink(true), s.Dynamic(func() s.Attr {
 					if !selected() && !hovered.Get() && !pressed.Get() {
 						return s.Of(s.TextColor(rt.tokens.Get().Text.Muted), s.Disabled(s.TextColor(rt.tokens.Get().Disabled.Icon)))
@@ -237,7 +247,7 @@ func renderAnimatedPill(rt *animatedTagsRuntime, id string) {
 				})).
 				AccessHidden(true)
 		})
-		animatedPillText(func() string { return entry.Get().item.Label }, rt.tokens)
+		animatedPillText(func() string { return readEntry().item.Label }, rt.tokens)
 		ui.Row().
 			Style(
 				s.Size(s.Px(animatedTagBadgeSize), s.Px(animatedTagBadgeSize)),

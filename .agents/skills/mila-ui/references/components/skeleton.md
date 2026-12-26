@@ -31,8 +31,8 @@ Decorative loading placeholders (`Block`, `Circle`, `Paragraph`) wrapped in a no
 
 - `skeleton.Group` exposes `ui.RoleStatus` with the caller-supplied `label` (localized fallback if empty); standalone `Block`, `Circle`, or `Paragraph` outside a `Group` are accessibility-hidden and require a host status region.
 - Keep `skeleton.Group` outside any region marked `Busy(true)` so assistive technology does not delay announcing the loading status.
-- `BlockOptions` fills available width when `Width <= 0` and defaults `Height` to 80 DIPs when `<= 0`; `Radius` belongs to `BlockOptions.Radius` (chaining `.Style(s.Radius(...))` on the returned element does not restyle custom paint, whereas `Draw`/`DrawOver` chain safely because painting runs on an internal child).
-- `Circle` defaults to 40 DIPs when `diameter <= 0` and sets `NoShrink(true)`; `ParagraphOptions` defaults to 3 lines of 14 DIPs, 10 DIP gap, and 0.64 last-line width (`Lines` capped at 64; in RTL layouts the short final line starts at the right edge).
+- `BlockOptions` fills available width when `Width <= 0`, defaults `Height` to 80 DIPs when `<= 0`, and caps positive dimensions at 16384 DIPs; `Radius` belongs to `BlockOptions.Radius` (chaining `.Style(s.Radius(...))` on the returned element does not restyle custom paint, whereas `Draw`/`DrawOver` chain safely because painting runs on an internal child).
+- `Circle` defaults to 40 DIPs when `diameter <= 0`, caps diameter at 16384 DIPs, and sets `NoShrink(true)`; `ParagraphOptions` defaults to 3 lines of 14 DIPs, 10 DIP gap, and 0.64 last-line width (`Lines` capped at 64; combined heights overflowing or exceeding 16384 DIPs fall back to default `LineHeight` and `Gap`; in RTL layouts the short final line starts at the right edge).
 - `skeleton.Pulse` and `skeleton.Shimmer` share a 1600 ms paint-only clock paced by `motion.CadenceAmbient` and honor scoped `theme.WithReducedMotion` as well as window/system reduced-motion preferences by rendering `skeleton.Static`.
 
 ## Related & Next Hop

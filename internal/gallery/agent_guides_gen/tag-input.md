@@ -32,7 +32,7 @@ Free-text tag entry field (`taginput.Input`) that turns typed values into remova
 - `OnChange` receives an independent cloned `[]string` snapshot once per user add or removal—never on draft edits, duplicate rejections, or host-side signal updates.
 - With an empty `Draft`, `Left` (or `Right` in RTL) or `Backspace` focuses the last tag without deleting it; on a focused tag, `Backspace`/`Delete` or click removes it, while typing printable text forwards into `State.Draft`.
 - Active IME composition suppresses `Enter` confirmation, trailing-comma auto-commit, tag deletion, and the suggestion popup until composition completes.
-- Completion mode trims the query, filters without regard to case and omits duplicates and selected tags. Use Up and Down to navigate. Enter confirms one row, either the active suggestion or **Create**.
+- Completion mode trims the query, filters without regard to case and omits duplicates and selected tags. Queries that are empty after trimming do not auto-highlight a row or commit on Enter; use Up and Down to navigate, and Enter confirms one row, either the active suggestion or **Create**.
 
 ## Related & Next Hop
 

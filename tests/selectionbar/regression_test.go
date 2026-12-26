@@ -269,3 +269,44 @@ func TestBarUnchangedSnapshotDoesNotRebroadcastOnViewportToggle(t *testing.T) {
 		t.Fatalf("unchanged snapshot rebroadcast across action buttons on viewport toggle: 1-action bindings=%d, 8-action bindings=%d", b1, b8)
 	}
 }
+
+func TestBarActionKeyCollisionAcrossSuffixedIDs(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		ids  []string
+	}{
+		{"duplicate_then_suffixed", []string{"x", "x", "x#1"}},
+		{"suffixed_then_duplicate", []string{"x#1", "x", "x"}},
+		{"nested_suffixes", []string{"x", "x", "x#1", "x#1#1"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			count := ui.NewSignal(2)
+			hits := make([]int, len(tc.ids))
+			actions := make([]selectionbar.Action, len(tc.ids))
+			for i, id := range tc.ids {
+				idx := i
+				actions[i] = selectionbar.Action{
+					ID:      id,
+					Label:   fmt.Sprintf("Act %d", i),
+					OnClick: func() { hits[idx]++ },
+				}
+			}
+			h := testkit.New(t, func() {
+				selectionbar.Bar(count, actions, selectionbar.Options{
+					OnClear: func() {},
+				})
+			}, testkit.WithSize(640, 140), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			h.Frame()
+
+			for i := range tc.ids {
+				label := fmt.Sprintf("Act %d", i)
+				btn := h.MustAccessByRole(ui.RoleButton, label)
+				h.ClickAt(testkit.AccessCenter(btn))
+				if hits[i] != 1 {
+					t.Fatalf("action %d (%q) click count = %d, want 1 (all hits=%v)", i, label, hits[i], hits)
+				}
+			}
+		})
+	}
+}

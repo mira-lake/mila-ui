@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -68,7 +69,7 @@ func renderAnimatedFlow(rt *animatedTagsRuntime) {
 		rt.show(func() bool { return rt.part.Get().selected == 0 }, func() ui.Element {
 			return renderAnimatedHint(rt, rt.labels.selEmpty)
 		})
-		mount.ForStrings(func() []string { return *rt.order.Get() }, func(id string) {
+		mount.ForStrings(rt.order.Get, func(id string) {
 			if id != "" {
 				renderAnimatedPill(rt, id)
 				return
@@ -105,6 +106,47 @@ func renderAnimatedHint(rt *animatedTagsRuntime, label func() string) ui.Element
 	})
 }
 
+type clearTargetEntry struct {
+	id      string
+	present bool
+	locked  bool
+}
+
+func clearTargetGeneration(rt *animatedTagsRuntime) func() uint64 {
+	var (
+		gen      uint64 = 1
+		prevSnap []clearTargetEntry
+		nextSnap []clearTargetEntry
+		hasSnap  bool
+	)
+	readers.Watch(func() bool {
+		p := rt.part.Get()
+		var sel []string
+		if rt.selected != nil {
+			sel = rt.selected.Get()
+		}
+		nextSnap = nextSnap[:0]
+		for _, id := range sel {
+			it, ok := p.byID[id]
+			nextSnap = append(nextSnap, clearTargetEntry{id: id, present: ok, locked: ok && it.item.Disabled})
+		}
+		if !hasSnap || len(prevSnap) != len(nextSnap) {
+			return false
+		}
+		for i := range prevSnap {
+			if prevSnap[i] != nextSnap[i] {
+				return false
+			}
+		}
+		return true
+	}, func() {
+		prevSnap = append(prevSnap[:0], nextSnap...)
+		hasSnap = true
+		gen++
+	})
+	return func() uint64 { return gen }
+}
+
 func renderAnimatedClearButton(rt *animatedTagsRuntime) ui.Element {
 	clearDisabled := ui.NewMemo(func() bool {
 		return rt.opts.OnClear == nil && !rt.part.Get().hasRemovableSelected
@@ -122,7 +164,7 @@ func renderAnimatedClearButton(rt *animatedTagsRuntime) ui.Element {
 			animatedMotionAttr(rt.readReduced(), animatedClearTransition, animatedClearEnterAttr, animatedClearExitAttr),
 		)
 	}))
-	bindAnimatedAction(rt, btn, mount.OwnerGeneration(rt.part.Get), func(pointer bool) {
+	bindAnimatedAction(rt, btn, clearTargetGeneration(rt), func(pointer bool) {
 		if clearDisabled.Peek() || !rt.opts.ShowClear || rt.part.Peek().selected == 0 {
 			return
 		}
@@ -135,7 +177,7 @@ func renderAnimatedClearButton(rt *animatedTagsRuntime) ui.Element {
 		next := make([]string, 0, len(cur))
 		changed := false
 		for _, id := range cur {
-			if it, ok := p.byID[id]; ok && it.item.Disabled {
+			if it, ok := p.byID[id]; !ok || it.item.Disabled {
 				next = append(next, id)
 			} else {
 				changed = true

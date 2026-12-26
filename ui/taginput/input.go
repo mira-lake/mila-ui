@@ -237,7 +237,6 @@ func Input(state *State, values *ui.Signal[[]string], o Options) ui.Element {
 				kb.input = ui.TextInputBase(text)
 				if useCombobox {
 					cb = bindSuggestions(kb.input, draftSig, text)
-					kb.input.AutoComplete(ui.AutoCompleteList)
 				}
 				mount.StopInputCaretOnCleanup(kb.input)
 				// Store *ui.TextInputElement methods before chaining promoted Element calls.
