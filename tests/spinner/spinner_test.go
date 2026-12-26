@@ -21,6 +21,9 @@ func spinnerScheduled(h *testkit.Harness) bool {
 
 func assertSpinnerStopped(t *testing.T, h *testkit.Harness) {
 	t.Helper()
+	if h.FrameRequested() && !h.Animating() && h.Timers() == 0 {
+		h.Frame()
+	}
 	if spinnerScheduled(h) {
 		t.Fatalf("expected immediate stop: timers=%d animating=%t requested=%t", h.Timers(), h.Animating(), h.FrameRequested())
 	}

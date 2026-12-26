@@ -2,6 +2,7 @@ package choiceface
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -9,12 +10,11 @@ import (
 )
 
 func feedbackBlocked(owner ui.Element, blocked func() bool) *ui.Memo[bool] {
-	c := ui.Current()
-	hidden, active := c.WindowHidden(), c.WindowActive()
 	reduced := motion.Reduced()
-	visible := owner.InView(ui.InViewOptions{})
+	gate := overlay.TrackAvailability(owner, nil, nil)
 	return ui.NewMemo(func() bool {
-		return !visible.Get() || hidden.Get() || !active.Get() || reduced.Get() || (blocked != nil && blocked())
+		a := gate.Get()
+		return !a.InView || a.Hidden || a.Inactive || reduced.Get() || (blocked != nil && blocked())
 	})
 }
 

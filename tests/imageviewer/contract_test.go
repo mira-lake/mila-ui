@@ -899,6 +899,7 @@ func TestImageViewerDisabledContracts(t *testing.T) {
 		if !st.IsOpen() {
 			t.Fatal("disabling viewer owner should suspend presentation without closing state")
 		}
+		testkit.AssertZeroIdleRepaints(t, h, 10)
 
 		dis.Set(false)
 		h.SettleFrames(2)

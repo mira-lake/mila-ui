@@ -37,11 +37,13 @@ type InlineMode uint8
 
 const (
 	// InlineWord highlights word-level intraline edits.
-	InlineWord InlineMode = iota
+	InlineWord InlineMode = 1
 	// InlineChar highlights character-level intraline edits.
-	InlineChar
+	InlineChar InlineMode = 3
 	// InlineNone disables intraline diff highlights.
-	InlineNone
+	InlineNone     InlineMode = 4
+	inlineWordAlt  InlineMode = 0
+	inlineWordLine InlineMode = 2
 )
 
 // Hunk describes a half-open changed line range in the old and new buffers.
@@ -145,7 +147,8 @@ func EvaluateRenderFlags(
 
 // StatsCache retains the last observed hunk list and line counts keyed by
 // buffer versions, editability, and whitespace comparison mode so warm frames
-// avoid recomputing diff stats.
+// avoid recomputing diff stats. Commit takes ownership of the hunk slice.
+// Readers must copy it to retain a snapshot beyond the next cache update.
 type StatsCache struct {
 	OldVersion       uint64
 	NewVersion       uint64
