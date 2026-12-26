@@ -182,25 +182,20 @@ func TestResolveUsageBorderSpecExactPaletteEquivalence(t *testing.T) {
 									wantActive = tone.Border.Mix(tone.Mark, 0.68)
 								}
 							} else {
+								if app.darkCanvas && !tc.depleted && planAmt == 0 {
+									wantTrack = tok.Border.Control
+								}
 								switch {
-								case app.stroked && isFocus:
-									wantActive = tok.Text.Primary
-								case app.stroked && isHover:
-									wantActive = tok.Border.Strong.Mix(tok.Text.Primary, 0.58)
-								case app.stroked:
-									wantActive = tok.Border.Strong.Mix(tok.Text.Primary, 0.20)
-								case app.darkCanvas && isFocus:
+								case isFocus:
 									wantActive = tok.Text.Primary
 								case app.darkCanvas && isHover:
-									wantActive = tok.Border.Strong.Mix(tok.Text.Primary, 0.52)
+									wantActive = tok.Border.Strong.Mix(tok.Text.Primary, 0.92)
 								case app.darkCanvas:
-									wantActive = tok.Border.Strong.Mix(tok.Text.Primary, 0.25)
-								case isFocus:
-									wantActive = tok.Border.Strong.Mix(tok.Text.Primary, 0.36)
+									wantActive = tok.Border.Strong.Mix(tok.Text.Primary, 0.84)
 								case isHover:
-									wantActive = tok.Border.Strong
+									wantActive = tok.Text.Secondary
 								default:
-									wantActive = tok.Border.Control.Mix(tok.Border.Strong, 0.42)
+									wantActive = tok.Text.Muted
 								}
 							}
 
