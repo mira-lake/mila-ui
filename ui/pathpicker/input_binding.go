@@ -2,12 +2,19 @@ package pathpicker
 
 import "github.com/egoist/mygo/ui"
 
+func (s *State) resetSelection() {
+	s.activeRowPath, s.lastHoverPath = "", ""
+	s.activeRowManual, s.scrollToActive = false, false
+	s.pendingReturnPath, s.pendingReturnDir = "", ""
+}
+
 // Mark the host's value as already processed, so an external separator
 // is displayed literally and never interpreted as a drill-down gesture.
 func (s *State) readInput(value string) {
 	if s.hasSyncedValue && value == s.externalValue {
 		return
 	}
+	s.resetSelection()
 	s.hasSyncedValue = true
 	s.externalValue = value
 	s.inputText = value

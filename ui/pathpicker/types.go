@@ -245,7 +245,8 @@ type Options struct {
 	// ConfirmLabel overrides the primary confirmation button label.
 	ConfirmLabel prop.Text
 
-	// HomePath sets the host home directory used for '~' expansion and the Home shortcut.
+	// HomePath sets the default directory, Home shortcut and breadcrumb prefix.
+	// Paths beginning with ~ are passed to the host without expansion.
 	HomePath prop.Text
 	// Shortcuts returns host-supplied quick-access locations shown in the navigation rail.
 	Shortcuts func() []Place
@@ -267,9 +268,11 @@ type Options struct {
 
 	// Width sets the preferred picker width in DIPs when positive.
 	Width float32
-	// Height sets the preferred picker height in DIPs when positive.
+	// Height sets the preferred height of a standalone [Browser] in DIPs.
+	// For [PathPickerDialog], use [DialogOptions.MaxHeight].
 	Height float32
-	// HideFooter omits the bottom status and confirmation footer bar.
+	// HideFooter omits the footer of a standalone [Browser]. Dialogs always
+	// keep their status and confirmation controls.
 	HideFooter bool
 	// IconTint scales the semantic color concentration of directory and file
 	// entry icons from 0% neutral monochrome to 100% vivid semantic tint.

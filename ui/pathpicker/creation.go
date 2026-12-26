@@ -16,6 +16,7 @@ func (s *State) BeginCreateFolder(initialName string) {
 	if s == nil || s.closed {
 		return
 	}
+	s.createGen++
 	s.create.BeginDraft(initialName, s.style)
 	s.createProblem = pathcore.NameOK
 
@@ -65,39 +66,45 @@ func (s *State) ApplyCreateResult(res CreateResult) bool {
 	if s.dialogDraft != nil && s.dialogOpen {
 		if (res.RequestID != 0 && res.RequestID == s.dialogDraft.create.ActiveReq) ||
 			(res.RequestID == 0 && (s.dialogDraft.create.Open || s.dialogDraft.create.Pending)) {
-			return s.dialogDraft.ApplyCreateResult(res)
+			return s.dialogDraft.applyCreateResult(res, s)
 		}
 	}
 
-	entryName := ""
+	return s.applyCreateResult(res, nil)
+}
+
+func (s *State) applyCreateResult(res CreateResult, owner *State) bool {
+	var entryName, entryPath string
 	if res.Entry != nil {
 		entryName = res.Entry.Name
+		entryPath = res.Entry.Path
 	}
 	outcome := s.create.ApplyResult(pathcore.CreateResultInput{
 		RequestID:    res.RequestID,
 		ParentPath:   res.ParentPath,
 		CreatedPath:  res.CreatedPath,
 		EntryName:    entryName,
+		EntryPath:    entryPath,
 		ErrorMessage: res.ErrorMessage,
 	}, &s.dir, s.currentDir, s.style)
 
-	if outcome.Kind != pathcore.CreateIgnored {
-		s.createProblem = pathcore.NameOK
-		defer s.changed()
+	if outcome.Kind == pathcore.CreateIgnored {
+		return false
+	}
+	s.createProblem = pathcore.NameOK
+	defer s.changed()
+	if outcome.Kind == pathcore.CreateError {
+		return true
+	}
+	// A successful creation also resolves a missing-directory result in the
+	// bound field, even if the user later cancels the browse dialog.
+	if owner != nil && owner.dir.Status == pathcore.LoadNotFound && pathcore.EqualPath(owner.dir.LoadedDir, outcome.CreatedPath, outcome.Style) {
+		owner.markCreatedDirectory(outcome.CreatedPath, outcome.Style)
+		owner.changed()
 	}
 	switch outcome.Kind {
-	case pathcore.CreateIgnored:
-		return false
-	case pathcore.CreateError:
-		return true
 	case pathcore.CreateBecameCurrentDir:
-		// Invalidate any overlapping load started for this missing directory
-		// before creation completed so a stale LoadNotFound cannot overwrite
-		// the newly created directory.
-		s.refreshLoader = nil
-		s.stopRead()
-		s.dir.MarkCreatedDir(outcome.CreatedPath, s.showHidden)
-		s.setEntries(nil, outcome.Style)
+		s.markCreatedDirectory(outcome.CreatedPath, outcome.Style)
 		s.activeRowPath = ""
 		s.activeRowManual = false
 		s.relativeBaseDir = ""
@@ -106,15 +113,6 @@ func (s *State) ApplyCreateResult(res CreateResult) bool {
 		s.setCaretToEnd(s.inputText)
 		return true
 	case pathcore.CreateInsertInLoadedDir:
-		var refresh func(LoadRequest)
-		var includeHidden bool
-		if outcome.RetainedParent {
-			// The pending read may have captured the parent before creation.
-			refresh = s.refreshLoader
-			includeHidden = s.dir.RequestedIncludeHidden || s.showHidden
-			s.invalidateLoad()
-			s.dir.Status = pathcore.LoadReady
-		}
 		var entry Entry
 		if res.Entry != nil {
 			entry = *res.Entry
@@ -131,15 +129,13 @@ func (s *State) ApplyCreateResult(res CreateResult) bool {
 		}
 		entry.IsDir = true
 
-		updated := make([]Entry, len(s.entries), len(s.entries)+1)
-		copy(updated, s.entries)
-		if idx := pathcore.FindEqualPathIndex(len(updated), func(i int) string { return updated[i].Path }, entry.Path, outcome.Style); idx >= 0 {
-			updated[idx] = entry
-		} else {
-			updated = append(updated, entry)
+		if owner != nil && (owner.dir.Status == pathcore.LoadReady || owner.dir.RetainedListing) && pathcore.EqualPath(owner.dir.LoadedDir, outcome.ParentPath, outcome.Style) {
+			owner.mergeCreatedEntry(entry, outcome.Style)
+			owner.changed()
 		}
-		s.setEntries(updated, outcome.Style)
-
+		if entry.Hidden || pathcore.IsHiddenName(entry.Name) {
+			s.createdHiddenPath = entry.Path
+		}
 		s.activeRowPath = entry.Path
 		s.activeRowManual = true
 		s.scrollToActive = true
@@ -150,12 +146,44 @@ func (s *State) ApplyCreateResult(res CreateResult) bool {
 			s.lastInputText = s.inputText
 			s.setCaretToEnd(s.inputText)
 		}
-		if refresh != nil {
-			// Refresh siblings from a newer read while the merged listing is visible.
-			s.startDirectoryRequest(outcome.ParentPath, outcome.Style, includeHidden, true, true, refresh)
-		}
+		s.mergeCreatedEntry(entry, outcome.Style)
 		return true
 	default:
 		return true
+	}
+}
+
+// Retire any read started before creation so it cannot restore a stale error.
+func (s *State) markCreatedDirectory(path string, style pathcore.Style) {
+	s.refreshLoader = nil
+	s.stopRead()
+	s.dir.MarkCreatedDir(path, s.showHidden)
+	s.setEntries(nil, style)
+}
+
+// A creation changes the listing even if the user later cancels the selection.
+// Preserve unrelated rows and supersede any refresh that predates the change.
+func (s *State) mergeCreatedEntry(entry Entry, style pathcore.Style) {
+	var refresh func(LoadRequest)
+	var includeHidden bool
+	if s.dir.RetainedListing {
+		// The pending read may have captured the parent before creation.
+		refresh = s.refreshLoader
+		includeHidden = s.dir.RequestedIncludeHidden || s.showHidden
+		s.invalidateLoad()
+		s.dir.Status = pathcore.LoadReady
+	}
+	updated := make([]Entry, len(s.entries), len(s.entries)+1)
+	copy(updated, s.entries)
+	if idx := pathcore.FindEqualPathIndex(len(updated), func(i int) string { return updated[i].Path }, entry.Path, style); idx >= 0 {
+		updated[idx] = entry
+	} else {
+		updated = append(updated, entry)
+	}
+	s.setEntries(updated, style)
+
+	if refresh != nil {
+		// Refresh siblings from a newer read while the merged listing is visible.
+		s.startDirectoryRequest(s.dir.LoadedDir, style, includeHidden, true, true, refresh)
 	}
 }

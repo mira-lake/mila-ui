@@ -2,6 +2,7 @@ package pathpicker_test
 
 import (
 	"image/color"
+	"slices"
 	"testing"
 
 	s "github.com/egoist/mygo/style"
@@ -532,4 +533,39 @@ func TestPathInputReadOnlyBlocksBrowseDialogAndLiveToggle(t *testing.T) {
 				value.Peek(), changes, confirms, creates)
 		}
 	})
+}
+
+func TestEmptyBrowserOmnibarClearsMissingIcon(t *testing.T) {
+	st := pathpicker.NewState("/missing")
+	defer st.Close()
+	st.ApplyDirectoryResult(pathpicker.DirectoryResult{Path: "/missing", Status: pathpicker.LoadNotFound})
+	tt := newEnTester(t, func() { pathpicker.Browser(st, pathpicker.Options{}) }, 780, 540)
+	tt.SetReduceMotion(true)
+	focusOmnibar(t, tt)
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Key(0, ui.KeyBackspace)
+	tt.Frame()
+	readIcon := func() []color.RGBA {
+		t.Helper()
+		ed, ok := tt.AccessByRole(ui.RoleComboBox, "")
+		if !ok || ed.Value != "" || ed.Invalid {
+			t.Fatalf("empty field value=%q invalid=%t", ed.Value, ed.Invalid)
+		}
+		img := tt.Image()
+		var pixels []color.RGBA
+		for y := int(ed.Bounds.Y); y < int(ed.Bounds.Y+ed.Bounds.H); y++ {
+			for x := int(ed.Bounds.X) - 24; x < int(ed.Bounds.X)-2; x++ {
+				pixels = append(pixels, img.RGBAAt(x, y))
+			}
+		}
+		return pixels
+	}
+	missing := readIcon()
+	if !st.ApplyDirectoryResult(pathpicker.DirectoryResult{Path: "/missing", Status: pathpicker.LoadReady}) {
+		t.Fatal("update rejected")
+	}
+	tt.Frame()
+	if !slices.Equal(missing, readIcon()) {
+		t.Fatal("empty omnibar shows a missing-directory icon")
+	}
 }

@@ -402,3 +402,70 @@ func TestPopoverAndCreateRowAvoidRedundantRemounts(t *testing.T) {
 		}
 	})
 }
+
+func TestFilterKeepsSuggestionPanelAndList(t *testing.T) {
+	for _, source := range []string{"favorites", "recent"} {
+		t.Run(source, func(t *testing.T) {
+			st := loadedWork(t, pathpicker.Entry{Name: "alpha", IsDir: true}, pathpicker.Entry{Name: "alpine", IsDir: true})
+			value := ui.NewSignal("/work/")
+			opts := pathpicker.InputOptions{}
+			places := placesOf(pathpicker.Place{Label: "Quick", Path: "/other"})
+			if source == "favorites" {
+				opts.Favorites = places
+			} else {
+				opts.Recent = places
+			}
+			tt := newEnTester(t, func() { pathpicker.PathInput(value, st, opts) }, 780, 540)
+			focusOmnibar(t, tt)
+			tt.Frame()
+			ids := func() [2]uint64 {
+				t.Helper()
+				var result [2]uint64
+				for _, node := range tt.Access().Nodes {
+					if node.Label == "Path suggestions" {
+						result[0] = node.ID
+					}
+					if node.Role == ui.RoleList && node.Label == "/work" {
+						result[1] = node.ID
+					}
+				}
+				if result[0] == 0 || result[1] == 0 {
+					t.Fatalf("missing panel or list %v, texts %v", result, tt.Texts())
+				}
+				return result
+			}
+			before := ids()
+			tt.Type("a")
+			tt.Frame()
+			filtered := ids()
+			if filtered != before || tt.HasExactText("Quick") {
+				t.Errorf("filter changed nodes %v -> %v or retained shortcuts", before, filtered)
+			}
+			tt.Key(0, ui.KeyBackspace)
+			tt.Frame()
+			if after := ids(); after != filtered || !tt.HasExactText("Quick") {
+				t.Errorf("clear changed nodes %v -> %v or lost shortcuts", filtered, after)
+			}
+		})
+	}
+}
+
+func BenchmarkFilterToggleWithShortcuts(b *testing.B) {
+	st := loadedWork(b, pathpicker.Entry{Name: "alpha", IsDir: true}, pathpicker.Entry{Name: "alpine", IsDir: true})
+	value := ui.NewSignal("/work/")
+	tt := newEnTester(b, func() {
+		pathpicker.PathInput(value, st, pathpicker.InputOptions{Options: pathpicker.Options{Favorites: placesOf(pathpicker.Place{Label: "Quick", Path: "/other"})}})
+	}, 780, 540)
+	tt.SetReduceMotion(true)
+	focusOmnibar(b, tt)
+	tt.Frame()
+	b.ReportAllocs()
+	for i := 0; b.Loop(); i++ {
+		if i%2 == 0 {
+			tt.Type("a")
+		} else {
+			tt.Key(0, ui.KeyBackspace)
+		}
+		tt.Frame()
+	}
+}

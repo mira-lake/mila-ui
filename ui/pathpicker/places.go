@@ -101,24 +101,37 @@ func browserPlaces(h *binding) ui.Reader[*placesSnapshot] {
 	})
 }
 
+func placeTip(path, branch string) string {
+	if branch == "" {
+		return path
+	}
+	return path + " · " + branch
+}
+
+func placeAt(v *view, section placeSectionKind, idx int) Place {
+	var list []Place
+	switch section {
+	case placeShortcuts:
+		list = v.shortcuts
+	case placeFavorites:
+		list = v.favorites
+	case placeRecent:
+		list = v.recent
+	}
+	if idx < len(list) {
+		return list[idx]
+	}
+	return Place{}
+}
+
 func placeLabelGetter(h *binding, section placeSectionKind, idx int, slot placeSlot, style pathcore.Style) func() string {
 	if slot.defaultHome {
 		return i18n.Live(h.c, "pathPickerHome")
 	}
 	fallback := pathcore.BaseName(slot.path, style)
 	return func() string {
-		v := h.view.Get()
-		var list []Place
-		switch section {
-		case placeShortcuts:
-			list = v.shortcuts
-		case placeFavorites:
-			list = v.favorites
-		case placeRecent:
-			list = v.recent
-		}
-		if idx < len(list) && list[idx].Label != "" {
-			return list[idx].Label
+		if label := placeAt(h.view.Get(), section, idx).Label; label != "" {
+			return label
 		}
 		return fallback
 	}
@@ -151,7 +164,7 @@ func renderPlacesRail(h *binding, p *placesSnapshot, kind listingKind) {
 
 func renderPlacesSection(h *binding, style pathcore.Style, kind listingKind, titleKey string, section placeSectionKind, places []placeSlot, defaultIcon *ui.SVG, tone uint8) {
 	tokens := h.gate.tokens
-	disabled := func() bool { return h.view.Get().disabled }
+	disabled := func() bool { return h.navigationDisabled() }
 	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(2)).Children(func() {
 		heading := ui.Text(i18n.Live(h.c, titleKey)).Style(paintutil.MicroSize(tokens), s.FontWeight(600), paintutil.MutedText(tokens), s.Padding(2, 8, 2, 8), s.SingleLine(true))
 		if kind == browserList {
@@ -172,7 +185,7 @@ func renderPlacesSection(h *binding, style pathcore.Style, kind listingKind, tit
 				Variant: button.Quiet, Size: button.Small, Selected: active.Get, NoTabStop: true,
 			}}
 			btn := button.Button(placeLabelGetter(h, section, i, slot, style), opts)
-			btn.Disabled(disabled).AccessSelected(active).Tooltip(slot.path).KeepFocus().
+			btn.Disabled(disabled).AccessSelected(active).Tooltip(func() string { return placeTip(slot.path, placeAt(h.view.Get(), section, i).GitBranch) }).KeepFocus().
 				Style(s.Width(s.Fill), s.MinWidth(0), s.Justify(s.Start), paintutil.CaptionSize(tokens))
 			if kind == browserList {
 				btn.Style(s.Gap(8), paintutil.LabelSize(tokens), s.TextColor(func() s.Color {
@@ -192,7 +205,7 @@ func renderPlacesSection(h *binding, style pathcore.Style, kind listingKind, tit
 			}
 			h.click(btn, func() {
 				v := h.view.Peek()
-				h.state.navigateTo(slot.path, v.sess.style, true, false, h.opts.OnLoadDirectory)
+				h.jump(slot.path, v.sess.style)
 				h.focus()
 			})
 		}
@@ -200,9 +213,8 @@ func renderPlacesSection(h *binding, style pathcore.Style, kind listingKind, tit
 }
 
 func renderPlacesStrip(h *binding, p *placesSnapshot) {
-	state := h.state
 	tokens := h.gate.tokens
-	disabled := func() bool { return h.view.Get().disabled }
+	disabled := func() bool { return h.navigationDisabled() }
 
 	type chipItem struct {
 		section placeSectionKind
@@ -246,10 +258,10 @@ func renderPlacesStrip(h *binding, p *placesSnapshot) {
 					Variant: button.Quiet, Size: button.Compact, Selected: active.Get, NoTabStop: true,
 				}}
 				chip := button.Button(placeLabelGetter(h, entry.section, entry.idx, slot, p.style), opts)
-				chip.Disabled(disabled).AccessSelected(active).Tooltip(slot.path).KeepFocus()
+				chip.Disabled(disabled).AccessSelected(active).Tooltip(func() string { return placeTip(slot.path, placeAt(h.view.Get(), entry.section, entry.idx).GitBranch) }).KeepFocus()
 				h.click(chip, func() {
 					v := h.view.Peek()
-					state.navigateTo(slot.path, v.sess.style, true, false, h.opts.OnLoadDirectory)
+					h.jump(slot.path, v.sess.style)
 					h.focus()
 				})
 			}

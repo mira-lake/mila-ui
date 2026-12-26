@@ -14,10 +14,11 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-const (
-	createInputHeight = 26
-	createRowPadding  = 6
-)
+const createRowPadding = 6
+
+func (h *binding) canCreate() bool {
+	return h.state.canActivate() && h.state.dir.Status == pathcore.LoadReady && h.opts.OnCreateDirectory != nil && h.opts.CreatePolicy != CreateForbidden
+}
 
 func renderInlineCreateRow(h *binding) {
 	c, state := h.c, h.state
@@ -37,7 +38,7 @@ func renderInlineCreateRow(h *binding) {
 	pending := func() bool { h.view.Get(); return state.create.Pending }
 	submit := func() {
 		v := h.view.Peek()
-		if state.create.Pending || !state.create.Open || h.opts.OnCreateDirectory == nil {
+		if !h.canCreate() || !state.create.Open {
 			return
 		}
 		if p := state.validateCreateName(draft.Peek(), v.sess.style); p != pathcore.NameOK {
@@ -86,7 +87,7 @@ func renderInlineCreateRow(h *binding) {
 			}, func() { draft.Set(state.create.Draft) })
 			canSubmit := ui.NewMemo(func() bool {
 				v := h.view.Get()
-				return !state.create.Pending && state.validateCreateName(draft.Get(), v.sess.style) == pathcore.NameOK && h.opts.OnCreateDirectory != nil
+				return h.canCreate() && state.validateCreateName(draft.Get(), v.sess.style) == pathcore.NameOK
 			})
 			createButton := button.Button(i18n.Live(c, "pathPickerCreateConfirm"), button.Options{
 				Style: button.Style{

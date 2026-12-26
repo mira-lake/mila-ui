@@ -11,7 +11,8 @@ import (
 // A system click count describes presses. Require the first click to have
 // actually selected this mounted row, and consume the pair only on release.
 func bindBrowserRow(h *binding, btn ui.Element, pressed *ui.Signal[bool], peekItem func() (rankedItem, bool), act rowActions, rowDisabled ui.Reader[bool]) {
-	var selected, pair bool
+	var selected, pair, wasDir bool
+	var selectedPath string
 	readers.WatchBool(rowDisabled.Get, func(dis, _ bool) {
 		if dis {
 			selected = false
@@ -42,7 +43,7 @@ func bindBrowserRow(h *binding, btn ui.Element, pressed *ui.Signal[bool], peekIt
 			pair = false
 			return
 		}
-		twice := pair && clicks == 2 && h.state.activeRowPath == item.Entry.Path
+		twice := pair && clicks == 2 && wasDir == item.Entry.IsDir && selectedPath == item.Entry.Path && h.state.activeRowPath == item.Entry.Path
 		pair = false
 		if act.available != nil && !act.available() {
 			return
@@ -50,6 +51,7 @@ func bindBrowserRow(h *binding, btn ui.Element, pressed *ui.Signal[bool], peekIt
 		switch {
 		case !twice:
 			selected = clicks == 1
+			selectedPath, wasDir = item.Entry.Path, item.Entry.IsDir
 			act.onSelect(item)
 		case item.Entry.IsDir:
 			act.onDrill(item)
@@ -66,7 +68,7 @@ func renderBrowserActions(h *binding, curItem func() rankedItem, peekItem func()
 	// folder can then move a different action underneath the next press.
 	if h.opts.OnToggleFavorite != nil {
 		fav := ui.NewMemo(func() bool { return curItem().Favorite })
-		star := renderFavoriteButton(h, curItem, peekItem, act).Style(
+		star := renderFavoriteButton(h, curItem, peekItem, act, fav).Style(
 			s.Size(button.Small.Height()),
 		)
 		hide := func() bool { return !fav.Get() && !active.Get() && !hover.Get() }

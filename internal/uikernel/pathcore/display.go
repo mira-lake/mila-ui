@@ -28,7 +28,8 @@ func SplitDisplayPath(raw string) (name, dir string) {
 // maxWidth by replacing leading segments with "…/" while keeping as many
 // trailing segments visible as fit under measure. When dir is empty, measure
 // is nil, maxWidth is non-positive/NaN/Inf, dir already fits, or dir has only
-// one segment, dir is returned unchanged.
+// one segment, dir is returned unchanged. The last segment is always kept,
+// even when the display must clip it to fit.
 func CompactDirectory(dir string, maxWidth float32, measure func(string) float32) string {
 	if dir == "" || measure == nil || maxWidth <= 0 || math.IsInf(float64(maxWidth), 0) || math.IsNaN(float64(maxWidth)) {
 		return dir

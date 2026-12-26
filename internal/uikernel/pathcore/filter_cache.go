@@ -2,7 +2,6 @@ package pathcore
 
 import (
 	"strings"
-	"unicode"
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
@@ -47,8 +46,15 @@ func BuildEntryIndex(count int, style Style, read func(int) EntryDescriptor) Ent
 		idx.names[i] = desc.Name
 		idx.meta[i] = entryIndexMeta{
 			lowerName: strings.ToLower(desc.Name),
-			pathKey:   CanonicalPathKey(desc.Path, style),
+			pathKey:   desc.Path,
 		}
+		if idx.style == StyleAuto && DetectStyle(desc.Path) == StyleWindows {
+			idx.style = StyleWindows
+		}
+	}
+	idx.style = ResolveStyle(idx.style)
+	for i := range idx.meta {
+		idx.meta[i].pathKey = CanonicalPathKey(idx.meta[i].pathKey, idx.style)
 	}
 	return idx
 }
@@ -57,21 +63,10 @@ func BuildEntryIndex(count int, style Style, read func(int) EntryDescriptor) Ent
 // Windows so map keys agree with EqualPath semantics without collapsing
 // distinct non-equivalent characters.
 func CanonicalPathKey(path string, style Style) string {
+	style = ResolveStyle(style, path)
 	norm := Normalize(path, style)
 	if style == StyleWindows {
-		return strings.Map(func(r rune) rune {
-			if r > unicode.MaxASCII {
-				first := r
-				for next := unicode.SimpleFold(r); next != r; next = unicode.SimpleFold(next) {
-					first = min(first, next)
-				}
-				r = first
-			}
-			if r >= 'A' && r <= 'Z' {
-				return r + ('a' - 'A')
-			}
-			return r
-		}, norm)
+		return foldWindows(norm)
 	}
 	return norm
 }
@@ -163,6 +158,8 @@ type CachedRow struct {
 	Selectable   bool
 	ContextRow   bool
 	Favorite     bool
+	// DirectKey reports whether the source key indexes this exact row.
+	DirectKey bool
 }
 
 type filterCacheKey struct {
@@ -170,6 +167,7 @@ type filterCacheKey struct {
 	style                    Style
 	query                    string
 	showHidden               bool
+	revealPath               string
 	fileMode                 bool
 	showFilesInDirectoryMode bool
 	favVersion               uint64
@@ -215,7 +213,8 @@ func (c *FilterCache) SetEntries(count int, style Style, read func(int) EntryDes
 	c.UseIndex(BuildEntryIndex(count, style, read))
 }
 
-// UseIndex installs an existing immutable EntryIndex and invalidates derived caches.
+// UseIndex installs an immutable listing snapshot and invalidates derived caches.
+// Rebuild the index whenever any descriptor field or the entry order changes.
 func (c *FilterCache) UseIndex(idx EntryIndex) {
 	if c == nil {
 		return
@@ -279,6 +278,9 @@ func (c *FilterCache) ValidateCreateName(name string, style Style) NameProblem {
 	if c == nil {
 		return ValidateEntryName(name, nil, style)
 	}
+	if style == StyleAuto {
+		style = c.index.style
+	}
 	cached := &c.createValidation
 	if !cached.valid || cached.name != name || cached.style != style {
 		*cached = nameValidationCache{
@@ -296,7 +298,13 @@ func (c *FilterCache) FindSiblingIndex(name string, style Style) int {
 	if c == nil || len(c.index.meta) == 0 {
 		return -1
 	}
-	target := CreationName(name, style)
+	if style == StyleAuto {
+		style = c.index.style
+	}
+	target := name
+	if style == StyleWindows {
+		target = windowsSegment(name)
+	}
 	if target == "" {
 		return -1
 	}
@@ -320,8 +328,20 @@ func (c *FilterCache) FindSiblingIndex(name string, style Style) int {
 	return -1
 }
 
+func listingStyle(style, indexStyle Style, hint string) Style {
+	if style != StyleAuto {
+		return style
+	}
+	if indexStyle == StyleWindows {
+		return StyleWindows
+	}
+	return DetectStyle(hint)
+}
+
 // Filter returns the cached ranked rows and hidden count for opts, recomputing
 // only when the index, filter key, extensions, or favorites set changes.
+// read must refer to the indexed snapshot. Rows and their Spans are borrowed
+// read-only slices. Copy them before editing.
 func (c *FilterCache) Filter(
 	loadedDir string,
 	opts FilterOptions,
@@ -333,12 +353,14 @@ func (c *FilterCache) Filter(
 	if c == nil || len(c.index.meta) == 0 || read == nil {
 		return nil, 0
 	}
+	style = listingStyle(style, c.index.style, loadedDir)
 	c.favorites.Sync(favCount, favPathAt, style)
 	key := filterCacheKey{
 		loadedDir:                loadedDir,
 		style:                    style,
 		query:                    opts.Query,
 		showHidden:               opts.ShowHidden,
+		revealPath:               opts.RevealPath,
 		fileMode:                 opts.FileMode,
 		showFilesInDirectoryMode: opts.ShowFilesInDirectoryMode,
 		favVersion:               c.favorites.Version(),
@@ -361,14 +383,39 @@ func (c *FilterCache) Filter(
 	return items, hiddenCount
 }
 
+// RowIndex is a read-only view of one filter result. It stays valid when
+// subsequent queries replace the cache.
+type RowIndex struct {
+	positions map[string]int
+	meta      []entryIndexMeta
+}
+
+// Rows returns the canonical path index for the current filtered listing.
+func (c *FilterCache) Rows() RowIndex {
+	return RowIndex{positions: c.cachedIndexByPath, meta: c.index.meta}
+}
+
+// EntryKey returns the canonical key of a source entry.
+func (r RowIndex) EntryKey(i int) string { return r.meta[i].pathKey }
+
+// Lookup finds the first filtered position of a canonical key.
+func (r RowIndex) Lookup(key string) (int, bool) {
+	i, ok := r.positions[key]
+	return i, ok
+}
+
 // FindIndexedRow looks up target in the cached canonical path index and returns
-// (rowIndex, true) when the index is populated. When the cache has no path
-// index yet, it returns (-1, false) so callers can fall back to linear scan.
+// (rowIndex, true) when the index is populated. When the cache has no compatible
+// path index, it returns (-1, false) so callers can fall back to linear scan.
 func (c *FilterCache) FindIndexedRow(target string, style Style, rowCount int) (int, bool) {
 	if target == "" || rowCount <= 0 {
 		return -1, true
 	}
 	if c == nil || len(c.cachedIndexByPath) == 0 {
+		return -1, false
+	}
+	style = listingStyle(style, c.cachedFilterKey.style, target)
+	if style != c.cachedFilterKey.style {
 		return -1, false
 	}
 	if idx, ok := c.cachedIndexByPath[CanonicalPathKey(target, style)]; ok && idx < rowCount {
