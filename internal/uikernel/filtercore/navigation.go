@@ -105,6 +105,104 @@ func moveActive(rows []Row, active *int, direction int) {
 	*active = -1
 }
 
+// NearestEnabled returns preferred when it is an enabled row, or the closest
+// enabled row (preferring forward on ties), or -1 if no row is enabled.
+func NearestEnabled(rows []Row, preferred int) int {
+	if len(rows) == 0 {
+		return -1
+	}
+	if preferred < 0 {
+		return firstEnabled(rows)
+	}
+	if preferred >= len(rows) {
+		return lastEnabled(rows)
+	}
+	if !rows[preferred].Disabled {
+		return preferred
+	}
+	for d := 1; preferred+d < len(rows) || preferred-d >= 0; d++ {
+		if preferred+d < len(rows) && !rows[preferred+d].Disabled {
+			return preferred + d
+		}
+		if preferred-d >= 0 && !rows[preferred-d].Disabled {
+			return preferred - d
+		}
+	}
+	return -1
+}
+
+// MoveActivePage moves *active by pageSize rows in direction (>0 down, <0 up)
+// without wrapping, skipping disabled rows. If no enabled row exists at or
+// beyond the paged target, it falls back toward the previous position and
+// sets *active to -1 when no row is enabled.
+func MoveActivePage(rows []Row, active *int, direction, pageSize int) {
+	if active == nil {
+		return
+	}
+	if len(rows) == 0 {
+		*active = -1
+		return
+	}
+	if pageSize < 1 {
+		pageSize = 1
+	}
+	cur := *active
+	if cur < 0 || cur >= len(rows) {
+		if direction < 0 {
+			*active = lastEnabled(rows)
+		} else {
+			*active = firstEnabled(rows)
+		}
+		return
+	}
+	if direction > 0 {
+		target := min(len(rows)-1, cur+pageSize)
+		for i := target; i < len(rows); i++ {
+			if !rows[i].Disabled {
+				*active = i
+				return
+			}
+		}
+		for i := target - 1; i > cur; i-- {
+			if !rows[i].Disabled {
+				*active = i
+				return
+			}
+		}
+		if !rows[cur].Disabled {
+			return
+		}
+		*active = lastEnabled(rows)
+		return
+	}
+	target := max(0, cur-pageSize)
+	for i := target; i >= 0; i-- {
+		if !rows[i].Disabled {
+			*active = i
+			return
+		}
+	}
+	for i := target + 1; i < cur; i++ {
+		if !rows[i].Disabled {
+			*active = i
+			return
+		}
+	}
+	if !rows[cur].Disabled {
+		return
+	}
+	*active = firstEnabled(rows)
+}
+
+// HandleMenuPageNav runs page-step keyboard navigation against rows, skipping
+// disabled rows without wrapping.
+func (s *State) HandleMenuPageNav(rows []Row, direction, pageSize int) NavOutcome {
+	active := s.ActiveIndexPtr()
+	ReconcileActive(rows, active)
+	MoveActivePage(rows, active, direction, pageSize)
+	return NavContinue
+}
+
 // HandleMenuNav runs the click-menu keyboard state machine for action against
 // rows, preserving out-of-range arrow seeding after rows shrink.
 func (s *State) HandleMenuNav(rows []Row, action NavAction) NavOutcome {
@@ -117,19 +215,15 @@ func (s *State) HandleMenuNav(rows []Row, action NavAction) NavOutcome {
 	switch action {
 	case NavDown:
 		moveActive(rows, active, 1)
-		s.Keyboard = true
 		return NavContinue
 	case NavUp:
 		moveActive(rows, active, -1)
-		s.Keyboard = true
 		return NavContinue
 	case NavHome:
 		*active = firstEnabled(rows)
-		s.Keyboard = true
 		return NavContinue
 	case NavEnd:
 		*active = lastEnabled(rows)
-		s.Keyboard = true
 		return NavContinue
 	case NavForward:
 		if s.Field == "" {
