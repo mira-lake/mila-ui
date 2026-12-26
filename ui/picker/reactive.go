@@ -49,6 +49,7 @@ type pickerDisabled struct {
 	alive          bool
 	pressedInFrame bool
 	pressGen       uint64
+	deferredBlur   func()
 }
 
 func newPickerDisabled(host ui.Element, writable bool) *pickerDisabled {
@@ -136,6 +137,10 @@ func (d *pickerDisabled) endFramePress(gen uint64) {
 		d.c.Post(func() {
 			if d.alive && d.pressGen == gen {
 				d.pressedInFrame = false
+				if resume := d.deferredBlur; resume != nil {
+					d.deferredBlur = nil
+					resume()
+				}
 			}
 		})
 	} else {
@@ -148,6 +153,23 @@ func (d *pickerDisabled) cancelFramePress(gen uint64) {
 		return
 	}
 	d.pressedInFrame = false
+	if d.deferredBlur != nil {
+		d.endFramePress(gen)
+	}
+}
+
+// deferBlur reconciles focus after the internal press has either activated
+// the trigger or released outside it. A closed panel cannot reclaim focus.
+func (d *pickerDisabled) deferBlur(panel ui.Element, resume func()) bool {
+	if !d.pressedIn() {
+		return false
+	}
+	d.deferredBlur = func() {
+		if panel.Valid() && !ui.Untrack(panel.FocusWithin) {
+			resume()
+		}
+	}
+	return true
 }
 
 func (d *pickerDisabled) trackPress(el ui.Element) {
@@ -281,6 +303,9 @@ func bindPickerClick(el ui.Element, dis *pickerDisabled, trackInFrame bool, extr
 			}
 			if ev.Button != 0 {
 				primaryDown = false
+				if !awaitingRelease {
+					pointerActive = false
+				}
 			} else {
 				scheduleClear(true)
 			}

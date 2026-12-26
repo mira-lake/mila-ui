@@ -9,8 +9,8 @@ type Query struct {
 }
 
 // QueryCache retains one compiled Query keyed by its raw search text so
-// repeated frames with unchanged input reuse a single compiled matcher for both
-// filtering and highlight spans. Call Clear when search closes or empties.
+// repeated frames with unchanged input reuse a single compiled matcher for
+// filtering. Call Clear when search closes or empties.
 type QueryCache struct {
 	raw      string
 	compiled Query
@@ -66,7 +66,7 @@ func (q Query) Empty() bool {
 	return q.inner.Empty()
 }
 
-// Equal reports whether both queries match and highlight the same text.
+// Equal reports whether both queries match the same text.
 func (q Query) Equal(other Query) bool {
 	return q.inner.Equal(other.inner)
 }
@@ -113,8 +113,10 @@ func (q Query) MatchOption(opt Option) bool {
 }
 
 // FilterOptions returns the subset of unique catalog indices matching q in
-// original catalog order. When q is empty, it returns unique directly without
-// allocating.
+// original catalog order, or nil for a nil catalog or empty input. An empty
+// query returns unique directly. Otherwise, with non-nil scratch the result
+// is read-only and borrowed until the next filter or release using scratch.
+// Clone borrowed indices before retaining them across calls.
 func FilterOptions(catalog OptionCatalog, unique []int, q Query, scratch *IndexScratch) []int {
 	if catalog == nil || len(unique) == 0 {
 		return nil

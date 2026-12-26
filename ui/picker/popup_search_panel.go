@@ -42,11 +42,11 @@ func mountPopupSearchOverlay(st *popupSearchCtrl, pl SelectPlacement) {
 			styleSelectPopupPanel(panel, st.frame, st.ro, st.tokens, st.dirReader, st.anchorLay, st.winSize)
 
 			panel.OnPointerMove(func(x, y float32) {
-				moved := !st.hasPtr || overlay.PointerMoved(x, y, st.lastPtrX, st.lastPtrY, 0)
+				x, y = panel.LocalToWindow(x, y)
+				moved := !st.hasPtr || overlay.PointerMoved(x, y, st.lastPtrX, st.lastPtrY, 0.001)
 				st.lastPtrX, st.lastPtrY = x, y
 				st.hasPtr = true
 				if moved {
-					st.ptrMoved = true
 					if id := st.hoveredOptID; id != "" && st.alive {
 						snap := st.snapMemo.Peek()
 						if idx, ok := snap.index.Position(id, true); ok && !snap.list[idx].Disabled {
@@ -65,7 +65,16 @@ func mountPopupSearchOverlay(st *popupSearchCtrl, pl SelectPlacement) {
 			})
 
 			panel.OnFocusLeave(func() {
-				if !st.alive || !st.openSig.Peek() || st.dis.pressedIn() {
+				if !st.alive || !st.openSig.Peek() || st.dis.deferBlur(panel, func() {
+					if !st.alive || st.panel != panel || !st.openSig.Peek() {
+						return
+					}
+					if st.frame.Valid() && ui.Untrack(st.frame.FocusWithin) && !st.dis.Peek() && st.searchIn != nil && st.searchIn.Valid() {
+						st.searchIn.Focus()
+					} else {
+						st.closePopup(false)
+					}
+				}) {
 					return
 				}
 				st.closePopup(false)
@@ -101,19 +110,24 @@ func mountPopupSearchOverlay(st *popupSearchCtrl, pl SelectPlacement) {
 
 			// The filter borrows popup scratch. Publish every catalog or query
 			// change, including disabled-state changes at unchanged positions.
-			var lastQuery string
-			ui.Watch(filteredMemo.Get, func(fs, _ *popupFilteredSnap) {
+			ui.Watch(filteredMemo.Get, func(fs, prev *popupFilteredSnap) {
 				if !st.alive || !st.openSig.Peek() {
 					return
 				}
-				queryChanged := fs.queryText != lastQuery
-				lastQuery = fs.queryText
+				queryChanged := prev == nil || fs.queryText != prev.queryText
 				snap := st.snapMemo.Peek()
 				cat := selectOptionCatalog(snap.list)
 				st.core.SyncFilter(cat, fs.filtered, fs.queryText)
 				nextID := st.core.ActiveID()
 				if st.activeID.Peek() != nextID {
 					st.activeID.Set(nextID)
+				}
+				if prev != nil && !queryChanged && nextID != "" {
+					before, _ := prev.rowIndex(nextID)
+					after, _ := fs.rowIndex(nextID)
+					if row := st.rowEls[nextID]; before != after && row.Valid() && !row.Shown().Empty() {
+						st.vscroll.request(nextID)
+					}
 				}
 				if queryChanged && nextID != "" {
 					st.vscroll.request(nextID)
@@ -127,8 +141,8 @@ func mountPopupSearchOverlay(st *popupSearchCtrl, pl SelectPlacement) {
 					return st.ro.searchPlaceholderText(c)
 				}
 
-				searchRow := overlay.SearchRow(32, 6).Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(0, 8))
-				overlay.ApplySearchRowFocus(searchRow, st.tokens.Peek().Radius.Control)
+				searchRow := overlay.SearchRow(popupSearchRowHeight, 6).Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(0, 8))
+				overlay.ApplySearchRowFocus(searchRow, 0)
 				searchRow.Children(func() {
 					hub := overlay.NewInputHub()
 					hub.Wrap(func() {
@@ -169,7 +183,7 @@ func mountPopupSearchOverlay(st *popupSearchCtrl, pl SelectPlacement) {
 							if !st.alive || !st.openSig.Peek() || st.ro.hasStatusPeek() {
 								return
 							}
-							st.ptrMoved = false
+
 							fs := filteredMemo.Peek()
 							snap := st.snapMemo.Peek()
 							cat := selectOptionCatalog(snap.list)
@@ -178,7 +192,11 @@ func mountPopupSearchOverlay(st *popupSearchCtrl, pl SelectPlacement) {
 							nextID := st.core.ActiveID()
 							st.activeID.Set(nextID)
 							if nextIdx >= 0 && nextIdx < len(fs.filtered) {
-								st.vscroll.scrollRow(nextID, st.rowEls)
+								if !st.rowEls[nextID].Valid() {
+									st.vscroll.request(nextID)
+								} else {
+									st.vscroll.scrollRow(nextID, st.rowEls)
+								}
 							}
 						}
 
@@ -232,7 +250,7 @@ func mountPopupSearchOverlay(st *popupSearchCtrl, pl SelectPlacement) {
 					})
 				})
 
-				divider.Divider(divider.Options{Hairline: true, Decorative: true}).Style(s.Margin(4, 0))
+				divider.Divider(divider.Options{Hairline: true, Decorative: true}).Style(s.Margin(popupSearchDividerMargin, 0))
 
 				// Sync ARIA ActiveDescendant on the search input.
 				ui.Effect(func() {
@@ -250,7 +268,7 @@ func mountPopupSearchOverlay(st *popupSearchCtrl, pl SelectPlacement) {
 				})
 
 				listMaxH := func() float32 {
-					return max(float32(1), st.maxHeight.Get()-popupSearchHeaderHeight)
+					return st.maxHeight.Get()
 				}
 				readSnap := func() *popupSnapshot { return filteredMemo.Get().popupSnapshot }
 				rowHost := popupListHost{
@@ -263,6 +281,9 @@ func mountPopupSearchOverlay(st *popupSearchCtrl, pl SelectPlacement) {
 					visuals:  st.tokens,
 					activeID: st.activeID,
 					bindRow: func(optID string, item ui.Element) {
+						if !st.multi {
+							bindOptionPosition(item, optID, readSnap)
+						}
 						st.rowEls[optID] = item
 						if st.activeID.Peek() == optID && st.searchIn != nil && st.searchIn.Valid() {
 							st.searchIn.ActiveDescendant(item)
@@ -281,12 +302,6 @@ func mountPopupSearchOverlay(st *popupSearchCtrl, pl SelectPlacement) {
 							st.hoveredOptID = optID
 						} else if st.hoveredOptID == optID {
 							st.hoveredOptID = ""
-						}
-						if !in || !st.alive || !st.ptrMoved {
-							return
-						}
-						if !readers.UntrackValue(readChoice).Disabled && st.core.Hover(optID) {
-							st.activeID.Set(optID)
 						}
 					},
 					onClick: func(optID string, readChoice func() SelectOption, allowClick func() bool) {
@@ -320,13 +335,13 @@ func mountPopupSearchOverlay(st *popupSearchCtrl, pl SelectPlacement) {
 				}
 
 				var sess multiPopupSession
-				ui.DynamicOn(func() bool {
-					return sess.contentKind(st.ro, readSnap, st.activeID.Peek(), st.rowEls) == popupContentVirtual
-				}, func(virtual bool) {
-					if virtual {
+				ui.DynamicOn(func() uint8 {
+					return sess.contentKind(st.ro, readSnap, st.activeID.Peek(), st.rowEls)
+				}, func(kind uint8) {
+					if kind == popupContentVirtual {
 						listBox := ui.Column().
 							Role(ui.RoleListBox).
-							Multiselectable(true)
+							Multiselectable(st.multi)
 						mount.BindLabel(listBox, st.ro.label)
 						if st.searchIn != nil && st.searchIn.Valid() {
 							st.searchIn.Controls(listBox)
@@ -347,15 +362,27 @@ func mountPopupSearchOverlay(st *popupSearchCtrl, pl SelectPlacement) {
 					}
 					listBox.Style(s.Width(s.Fill), s.MaxHeight(listMaxH))
 					listBox.Children(func() {
-						ui.DynamicOn(func() bool {
-							return st.ro.hasStatus()
-						}, func(hasStatus bool) {
-							if hasStatus {
-								mountSelectStatus(c, st.ro, st.tokens)
+						if kind == popupContentStatus {
+							mountSelectStatus(c, st.ro, st.tokens)
+							return
+						}
+						restoring := sess.everMount
+						sess.bindEager(listBox, filteredMemo.Peek().query)
+						rowHost.mountEagerRows()
+						ui.Effect(func() {
+							req := st.vscroll.req.Get()
+							if restoring {
+								restoring = false
 								return
 							}
-							sess.bindEager(listBox)
-							rowHost.mountEagerRows()
+							if req.id == "" {
+								return
+							}
+							mount.AfterFirstLayout(func() {
+								if st.alive && st.openSig.Peek() && st.panel == panel && listBox.Valid() && st.activeID.Peek() == req.id {
+									st.vscroll.scrollRow(req.id, st.rowEls)
+								}
+							})
 						})
 					})
 				})

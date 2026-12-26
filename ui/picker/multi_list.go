@@ -2,6 +2,8 @@ package picker
 
 import (
 	"slices"
+	"strconv"
+	"strings"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -9,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/searchmatch"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/tag"
@@ -53,7 +56,7 @@ type multiScrollHandoff struct {
 }
 
 // popupScroll holds keyboard and filter scroll requests in the shared popup.
-// Only MultiSelect creates it, and only when it registers a virtual list.
+// It is allocated only for pickers that support virtual rows.
 type popupScroll struct {
 	req    *ui.Signal[popupScrollReq]
 	active bool
@@ -104,12 +107,19 @@ type multiPopupSession struct {
 	everMount   bool
 	handoff     multiScrollHandoff
 	eagerSV     ui.Element
+	eagerScroll *ui.ScrollState
+	eagerQuery  pickercore.Query
 	virtList    listViewport
 	laidSnap    *popupSnapshot
-	laidUnavail bool
+	laidUnavail int
 }
 
-func (sess *multiPopupSession) bindEager(sv ui.Element) {
+func (sess *multiPopupSession) bindEager(sv ui.Element, q pickercore.Query) {
+	if sess.eagerScroll == nil || !q.Equal(sess.eagerQuery) {
+		sess.eagerScroll = ui.NewScrollState()
+	}
+	sess.eagerQuery = q
+	sv.TrackScroll(sess.eagerScroll)
 	sess.eagerSV = sv
 	sess.everMount = true
 	ui.OnCleanup(func() {
@@ -231,10 +241,7 @@ func captureVirtual(sess *multiPopupSession, activeID string) {
 	if first <= 0 || snap == nil || len(snap.keys) == 0 {
 		return
 	}
-	unavailOff := 0
-	if sess.laidUnavail {
-		unavailOff = 1
-	}
+	unavailOff := sess.laidUnavail
 	if activeID != "" {
 		if idx, ok := snap.rowIndex(activeID); ok {
 			row := idx + unavailOff
@@ -325,13 +332,13 @@ func (h *popupListHost) wireOptionRow(item ui.Element, optID string, isSelected 
 	})
 }
 
-func (h *popupListHost) mountUnavailChipsBody(unavailMemo *ui.Memo[*[]string]) {
+func (h *popupListHost) mountUnavailChipsBody(readIDs func() []string, last func() bool) {
 	c := ui.Current()
 	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0)).Children(func() {
 		ui.Row().
 			Style(s.Width(s.Fill), s.MinWidth(0), s.Wrap(true), s.Gap(4), s.Padding(4, 8), s.Align(s.Center)).
 			Children(func() {
-				mount.ForStrings(func() []string { return *unavailMemo.Get() }, func(id string) {
+				mount.ForStrings(readIDs, func(id string) {
 					readLabel := func() string {
 						return selectLabel(h.snapMemo.Get(), id, h.ro.readMissing(), true).text
 					}
@@ -357,14 +364,14 @@ func (h *popupListHost) mountUnavailChipsBody(unavailMemo *ui.Memo[*[]string]) {
 					styleSelectChip(chip, h.visuals.Reader)
 				})
 			})
-		divider.Divider(divider.Options{Hairline: true, Decorative: true}).Style(s.Margin(2, 0, 4, 0))
+		ui.Show(last, func() { divider.Divider(divider.Options{Hairline: true, Decorative: true}).Style(s.Margin(2, 0, 4, 0)) })
 	})
 }
 
 func mountUnavailableChips(h *popupListHost) {
 	unavailMemo := newUnavailableSelectedMemo(h.multiple, h.snapMemo)
 	ui.Show(func() bool { return len(*unavailMemo.Get()) > 0 }, func() {
-		h.mountUnavailChipsBody(unavailMemo)
+		h.mountUnavailChipsBody(func() []string { return *unavailMemo.Get() }, readers.True)
 	})
 }
 
@@ -375,13 +382,18 @@ func (h *popupListHost) mountEagerRows() {
 	}
 
 	isSelected := selectionReader(h.single, h.multiple)
-	forPopupRows(h.readSnap, func(r popupDisplayRow) {
+	build := func(r popupDisplayRow) {
 		if r.heading != "" {
 			mountSelectHeading(r.heading, h.visuals.Reader)
 			return
 		}
 		h.wireOptionRow(ui.Row(), r.id, isSelected)
-	})
+	}
+	if h.multiple == nil {
+		mountFlatRows(h.readSnap, h.activeID, build)
+	} else {
+		forPopupRows(h.readSnap, build)
+	}
 
 	ui.Show(func() bool { return len(h.readSnap().keys) == 0 }, func() {
 		ui.Text(i18n.Live(c, "selectEmpty")).Style(s.Padding(8, 12), paintutil.MutedText(h.visuals.Reader))
@@ -401,47 +413,46 @@ func mountMultiVirtualList(
 	vscroll.active = true
 
 	unavailMemo := newUnavailableSelectedMemo(h.multiple, h.snapMemo)
-	hasUnavail := ui.NewMemo(func() bool { return len(*unavailMemo.Get()) > 0 })
-
+	// Each virtual block wraps naturally at the current width. Bound its
+	// contents so a long history of missing IDs cannot pin every chip.
+	const blockSize = 8
+	blocks := ui.NewMemo(func() int {
+		return (len(*unavailMemo.Get()) + blockSize - 1) / blockSize
+	})
 	listKeys := ui.NewMemoFunc(func() []string {
-		ps := h.readSnap()
-		unavail := hasUnavail.Get()
-		if len(ps.keys) == 0 {
-			if unavail {
-				return []string{multiUnavailableRowKey, multiEmptyRowKey}
-			}
-			return []string{multiEmptyRowKey}
+		keys := h.readSnap().keys
+		if len(keys) == 0 {
+			keys = []string{multiEmptyRowKey}
 		}
-		if !unavail {
-			return ps.keys
+		n := blocks.Get()
+		if n == 0 {
+			return keys
 		}
-		out := make([]string, len(ps.keys)+1)
-		out[0] = multiUnavailableRowKey
-		copy(out[1:], ps.keys)
-		return out
+		out := make([]string, n, n+len(keys))
+		for i := range n {
+			out[i] = multiUnavailableRowKey + strconv.Itoa(i)
+		}
+		return append(out, keys...)
 	}, slices.Equal)
-
-	rowAt := func(snap *popupSnapshot, id string, withUnavail bool) (int, bool) {
+	rowAt := func(snap *popupSnapshot, id string, n int) (int, bool) {
 		idx, ok := snap.rowIndex(id)
-		if !ok {
-			return -1, false
-		}
-		if withUnavail {
-			idx++
-		}
-		return idx, true
+		return idx + n, ok
 	}
 
-	isSelected := selectionReader(nil, h.multiple)
+	isSelected := selectionReader(h.single, h.multiple)
 
 	list := ui.List(listKeys, func(k string) string { return k }, func(rowKey string, r ui.ListRow) {
 		rowEl := r.Element()
-		switch rowKey {
-		case multiUnavailableRowKey:
+		if strings.HasPrefix(rowKey, multiUnavailableRowKey) {
 			rowEl.Role(ui.RoleNone)
-			h.mountUnavailChipsBody(unavailMemo)
+			block, _ := strconv.Atoi(rowKey[len(multiUnavailableRowKey):])
+			h.mountUnavailChipsBody(func() []string {
+				ids := *unavailMemo.Get()
+				return ids[min(len(ids), block*blockSize):min(len(ids), (block+1)*blockSize)]
+			}, func() bool { return block == blocks.Get()-1 })
 			return
-		case multiEmptyRowKey:
+		}
+		if rowKey == multiEmptyRowKey {
 			rowEl.Role(ui.RoleNone)
 			ui.Text(i18n.Live(c, "selectEmpty")).Style(s.Padding(8, 12), paintutil.MutedText(h.visuals.Reader))
 			return
@@ -484,14 +495,14 @@ func mountMultiVirtualList(
 	// Also record each completed layout pass's snapshot/header state so
 	// ScrollTo avoids stale cached row coordinates after filter expansion.
 	var keepBuf [2]int
-	sess.laidSnap, sess.laidUnavail = nil, false
+	sess.laidSnap, sess.laidUnavail = nil, 0
 	keepRows := func() []int {
 		snap := ui.Untrack(h.readSnap)
-		unavail := ui.Untrack(hasUnavail.Get)
+		unavail := ui.Untrack(blocks.Get)
 		sess.laidSnap, sess.laidUnavail = snap, unavail
 		sess.handoff = multiScrollHandoff{}
 		n := 0
-		if unavail {
+		if unavail > 0 {
 			keepBuf[n] = 0
 			n++
 		}
@@ -511,7 +522,7 @@ func mountMultiVirtualList(
 		}
 		first, last := list.Visible()
 		snap := ui.Untrack(h.readSnap)
-		unavail := ui.Untrack(hasUnavail.Get)
+		unavail := ui.Untrack(blocks.Get)
 		for _, id := range [2]string{prev, cur} {
 			if id == "" {
 				continue
@@ -529,7 +540,7 @@ func mountMultiVirtualList(
 	}
 	if handoff := sess.handoff; handoff.id != "" {
 		snap := ui.Untrack(h.readSnap)
-		if idx, ok := rowAt(snap, handoff.id, ui.Untrack(hasUnavail.Get)); ok {
+		if idx, ok := rowAt(snap, handoff.id, ui.Untrack(blocks.Get)); ok {
 			list.ScrollTo(idx, handoff.align)
 		}
 	}
@@ -544,7 +555,7 @@ func mountMultiVirtualList(
 			return
 		}
 		snap := ui.Untrack(h.readSnap)
-		unavail := ui.Untrack(hasUnavail.Get)
+		unavail := ui.Untrack(blocks.Get)
 		target, ok := rowAt(snap, req.id, unavail)
 		if !ok {
 			return

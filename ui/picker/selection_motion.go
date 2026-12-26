@@ -10,6 +10,12 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+const (
+	checksEnabled uint64 = 1
+	markEnabled   uint64 = 2
+	markSelected  uint64 = 1
+)
+
 type optionVisuals struct {
 	ui.Reader[*theme.Tokens]
 	// checks encodes (generation << 1) | enabledBit without a named struct memo.
@@ -23,7 +29,7 @@ func newOptionVisuals(tokens ui.Reader[*theme.Tokens], ro *resolvedSelectOpts, d
 		v.checks = ui.NewMemo(func() uint64 {
 			bits := choices.Get().gen << 1
 			if c.WindowActive().Get() && !c.WindowHidden().Get() && !disabled.Get() && !ro.reduced.Get() {
-				bits |= 1
+				bits |= checksEnabled
 			}
 			return bits
 		})
@@ -61,25 +67,25 @@ func mountSelectionMark(v optionVisuals, selected, highlighted, disabled func() 
 	readers.WatchUint64(func() uint64 {
 		env := v.checks.Get()
 		gen := env >> 1
-		enabled := (env&1 != 0) && visible.Get() && !disabled()
+		enabled := (env&checksEnabled != 0) && visible.Get() && !disabled()
 		bits := gen << 2
 		if enabled {
-			bits |= 2
+			bits |= markEnabled
 		}
 		if selected() {
-			bits |= 1
+			bits |= markSelected
 		}
 		return bits
 	}, func(next, prev uint64) {
-		nextOn := next&1 != 0
-		prevOn := prev&1 != 0
-		nextEnabled := next&2 != 0
+		nextOn := next&markSelected != 0
+		prevOn := prev&markSelected != 0
+		nextEnabled := next&markEnabled != 0
 		on = nextOn
 		target, spring := float32(0), choiceface.MarkStrokeExitSpring
 		if nextOn {
 			target, spring = 1, choiceface.MarkStrokeEnterSpring
 		}
-		if !nextEnabled || (next>>1) != (prev>>1) || nextOn == prevOn {
+		if !nextEnabled || next&^markSelected != prev&^markSelected || nextOn == prevOn {
 			set(target)
 			return
 		}

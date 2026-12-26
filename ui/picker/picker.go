@@ -429,6 +429,14 @@ func selectPopupMaxHeightMemo(
 		if r.W == 0 && r.H == 0 && frame.Valid() {
 			r = frame.Bounds()
 		}
+		if ro.popupSearch && ro.query != nil {
+			limit := ro.popupMaxHeight
+			if limit <= 0 {
+				limit = selectPopupMaxHeight
+			}
+			room := selectPopupRoom(sz.Height, r, ro.variant, limit+popupSearchHeaderHeight, ro.placement)
+			return max(1, room-popupSearchHeaderHeight)
+		}
 		return selectPopupRoom(sz.Height, r, ro.variant, ro.popupMaxHeight, ro.placement)
 	})
 }

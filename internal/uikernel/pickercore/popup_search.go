@@ -5,6 +5,7 @@ package pickercore
 type PopupSearchState struct {
 	open      bool
 	activeID  string
+	activePos int
 	lastQuery string
 }
 
@@ -17,11 +18,12 @@ func (s *PopupSearchState) ActiveID() string { return s.activeID }
 // Open transitions the popup to open and initializes active highlight from
 // singleID and query against unique catalog indices. Returns true if the popup
 // transitioned from closed to open.
-func (s *PopupSearchState) Open(catalog OptionCatalog, unique []int, singleID, query string, _ bool, _, _ float32) bool {
+func (s *PopupSearchState) Open(catalog OptionCatalog, unique []int, singleID, query string) bool {
 	if s.open {
 		return false
 	}
 	s.open = true
+	s.activePos = -1
 	s.lastQuery = query
 	s.activeID = InitialHighlightID(catalog, unique, singleID, CompileQuery(query))
 	return true
@@ -31,9 +33,7 @@ func (s *PopupSearchState) Open(catalog OptionCatalog, unique []int, singleID, q
 // was open.
 func (s *PopupSearchState) Close() bool {
 	wasOpen := s.open
-	s.open = false
-	s.lastQuery = ""
-	s.activeID = ""
+	*s = PopupSearchState{}
 	return wasOpen
 }
 
@@ -42,22 +42,45 @@ func (s *PopupSearchState) Close() bool {
 // option. Returns the highlighted position within filtered, or -1 if none is
 // valid.
 func (s *PopupSearchState) SyncFilter(catalog OptionCatalog, filtered []int, query string) int {
+	if !s.open {
+		return -1
+	}
 	if query != s.lastQuery {
 		s.lastQuery = query
-		s.activeID = FirstEnabledID(catalog, filtered)
+		return s.highlightFirst(catalog, filtered)
 	}
-	hlIdx := IndexByEnabledID(catalog, filtered, s.activeID)
-	if hlIdx < 0 {
+	// Filter storage can be reused across catalog and query changes.
+	if i := s.activePos; catalog != nil && i >= 0 && i < len(filtered) {
+		opt := catalog.OptionAt(filtered[i])
+		if opt.ID == s.activeID && !opt.Disabled {
+			return i
+		}
+	}
+	s.activePos = IndexByEnabledID(catalog, filtered, s.activeID)
+	if s.activePos < 0 {
 		s.activeID = ""
 	}
-	return hlIdx
+	return s.activePos
+}
+
+func (s *PopupSearchState) highlightFirst(catalog OptionCatalog, indices []int) int {
+	s.activePos = FirstEnabledIndex(catalog, indices)
+	s.activeID = ""
+	if s.activePos >= 0 {
+		s.activeID = catalog.OptionAt(indices[s.activePos]).ID
+	}
+	return s.activePos
 }
 
 // Step advances highlight within filtered according to action, updating
 // activeID when a valid enabled target exists.
 func (s *PopupSearchState) Step(catalog OptionCatalog, filtered []int, hlIdx int, action NavAction, pageSize int) int {
+	if !s.open {
+		return -1
+	}
 	next := NavigateHighlight(catalog, filtered, hlIdx, action, pageSize)
 	if next >= 0 && next < len(filtered) {
+		s.activePos = next
 		s.activeID = catalog.OptionAt(filtered[next]).ID
 		return next
 	}
@@ -71,6 +94,7 @@ func (s *PopupSearchState) Hover(id string) bool {
 		return false
 	}
 	s.activeID = id
+	s.activePos = -1
 	return true
 }
 
@@ -81,7 +105,7 @@ func (s *PopupSearchState) ResetAfterClearQuery(catalog OptionCatalog, unique []
 		return
 	}
 	s.lastQuery = ""
-	s.activeID = FirstEnabledID(catalog, unique)
+	s.highlightFirst(catalog, unique)
 }
 
 // ConfirmMulti clears lastQuery and keeps activeID pinned on the toggled multi-
@@ -92,4 +116,5 @@ func (s *PopupSearchState) ConfirmMulti(id string) {
 	}
 	s.lastQuery = ""
 	s.activeID = id
+	s.activePos = -1
 }

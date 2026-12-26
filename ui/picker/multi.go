@@ -119,7 +119,7 @@ func selectCombo(
 			unique := snap.popupIndices(ps)
 			var q pickercore.Query
 			var qt string
-			if nav.filterActive.Get() && ro.query != nil {
+			if ro.query != nil {
 				qt = ro.query.Get()
 				q = ps.queryCache.Compile(qt)
 			} else {
@@ -132,21 +132,20 @@ func selectCombo(
 		}, samePopupSnapshot)
 		nav.dis, nav.filtered = dis, filteredMemo
 
-		confirmID := func(id string) {
-			if !nav.alive || !writable || id == "" {
-				return
+		canCommit := func() bool {
+			if !nav.alive || !writable {
+				return false
 			}
 			if dis.syncNow() {
-				closeKeepQuery()
-				return
+				if nav.alive {
+					closeKeepQuery()
+				}
+				return false
 			}
-			if !nav.openSig.Peek() || c.WindowHidden().Peek() || dis.Peek() || ro.hasStatusPeek() {
-				return
-			}
-			if available != nil && !available() {
-				return
-			}
-			if frame.Valid() && !frame.InView(ui.InViewOptions{}).Peek() {
+			return nav.alive && nav.openSig.Peek() && !c.WindowHidden().Peek() && !dis.Peek() && !ro.hasStatusPeek() && (available == nil || available()) && frame.Valid() && frame.InView(ui.InViewOptions{}).Peek()
+		}
+		confirmID := func(id string) {
+			if id == "" || !canCommit() {
 				return
 			}
 			if nav.in != nil && !mount.FocusedEnabled(nav.in.Element, dis) {
@@ -158,6 +157,7 @@ func selectCombo(
 			if _, ok := pickercore.ValidateEnabledChoice(cat, id); !ok {
 				return
 			}
+			expandResults := ro.query != nil && ro.query.Peek() != ""
 			clearQuery()
 			nav.filterActive.Set(false)
 			ps.queryCache.Clear()
@@ -166,7 +166,9 @@ func selectCombo(
 				// Preserve the pointer baseline for the first move after confirmation.
 				nav.skipNextMove = false
 				nav.activeID.Set(id)
-				nav.vscroll.request(id)
+				if expandResults {
+					nav.requestScroll(id)
+				}
 				nav.openSig.Set(true)
 				if nav.in != nil && nav.in.Valid() {
 					nav.in.Focus()
@@ -606,28 +608,12 @@ func selectCombo(
 						if !nav.alive || readers.UntrackValue(readChoice).Disabled || !allowClick() {
 							return
 						}
-						if dis.syncNow() {
-							closeKeepQuery()
-							return
+						if nav.in != nil && nav.in.Valid() && nav.panel == panel && ui.Untrack(panel.FocusWithin) {
+							nav.in.Focus()
 						}
 						confirmID(optID)
 					},
-					canActUnavail: func() bool {
-						if !nav.alive || !writable || !nav.openSig.Peek() || c.WindowHidden().Peek() || dis.Peek() || ro.hasStatusPeek() {
-							return false
-						}
-						if available != nil && !available() {
-							return false
-						}
-						if frame.Valid() && !frame.InView(ui.InViewOptions{}).Peek() {
-							return false
-						}
-						if dis.syncNow() {
-							closeKeepQuery()
-							return false
-						}
-						return true
-					},
+					canActUnavail: canCommit,
 					onUnavailRemoved: func() {
 						nav.openSig.Set(true)
 						if nav.in != nil && nav.in.Valid() {
@@ -647,7 +633,7 @@ func selectCombo(
 
 					sv := ui.ScrollView().Style(s.Width(s.Fill), s.MaxHeight(maxHeightMemo.Get))
 					if kind == popupContentEager {
-						sess.bindEager(sv)
+						sess.bindEager(sv, filteredMemo.Peek().query)
 					}
 					sv.Children(func() {
 						if kind == popupContentStatus {
