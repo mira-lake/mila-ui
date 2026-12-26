@@ -1,6 +1,8 @@
 package dropzone
 
 import (
+	"math"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
@@ -169,8 +171,14 @@ func (v *dropzoneView) mountPrompt(zoneRadius *ui.Animated) {
 			v.promptHovered.Set(over && v.availableNow())
 		})
 	}
-	mount.BindGuardedClick(btn, nil, func() {
-		v.activatePicker()
+	blocked := mount.GuardTargetRelease(btn, func() func() bool {
+		seq := v.unavailableSeq
+		return func() bool { return seq == v.unavailableSeq }
+	})
+	btn.OnClick(func() {
+		if !blocked() {
+			v.activatePicker()
+		}
 	})
 
 	var descElem, noteElem ui.Element
@@ -241,7 +249,10 @@ func (v *dropzoneView) mountPrompt(zoneRadius *ui.Animated) {
 			Hidden(func() bool { return !noteVisible.Get() }).
 			AccessHidden(v.compact).
 			Style(
-				s.Height(func() s.Length { return s.Px(22 * noteOpen.Get()) }),
+				s.Height(func() s.Length {
+					line := math.Ceil(float64(v.tokReader.Get().Typography.Caption * 1.35))
+					return s.Px((6 + max(16, float32(line))) * noteOpen.Get())
+				}),
 				ui.LiveOpacity(func() float32 { return uimath.Clamp[float32](noteOpen.Get()*1.25, 0, 1) }),
 			)
 		noteSlot.Children(func() {

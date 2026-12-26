@@ -46,13 +46,6 @@ func (c Candidate) handoff(offered map[*ui.Bitmap]*candidatePreparation) []byte 
 	return png
 }
 
-func (c Candidate) decodeThumbnail() *ui.Bitmap {
-	if c.thumbChecked || c.Size > maxThumbnailDecodeBytes || !decodableBitmapExtension(c.Name, c.MIMEType) {
-		return nil
-	}
-	return decodeCandidateBytes(c.Path, c.Data)
-}
-
 func (p *candidatePreparation) discard(bmp *ui.Bitmap) {
 	p.mu.Lock()
 	defer p.mu.Unlock()

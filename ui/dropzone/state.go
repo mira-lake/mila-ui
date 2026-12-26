@@ -42,12 +42,17 @@ type Rules struct {
 // EnqueuePaths/EnqueuePNGBytes preparation queue, which posts ready batches back
 // to the UI thread via c.Post. Call Close when disposed.
 type State struct {
-	core     dropzonecore.Store
-	thumbs   thumbnailSelection
-	rules    Rules
-	inputGen uint64 // Explicit replacements supersede both queued input and preparation.
-	rev      uint64
-	revSig   *ui.Signal[uint64]
+	core          dropzonecore.Store
+	thumbs        thumbnailSelection
+	rules         Rules
+	focusedAction ui.Element
+	focusedID     string
+	focusedRetry  bool
+	bannerKey     string
+	bannerArgs    map[string]any
+	rowSignals    map[string]*ui.Signal[uint64]
+	rev           uint64
+	revSig        *ui.Signal[uint64]
 
 	// Background file/image preparation queue draining onto the UI thread.
 	asyncDraining bool // UI-thread only, including calls from host callbacks.
@@ -102,7 +107,8 @@ func NewState() *State {
 }
 
 // NewStateWithItems creates a FileDropzone state seeded with initial items.
-// Initial items render immediately in place without playing arrival animations.
+// Initial items render immediately with supplied previews or file icons.
+// Interrupted uploads become retryable failures, as in Replace.
 func NewStateWithItems(initial []Item) *State {
 	s := NewState()
 	s.setNormalizedItems(initial)
@@ -110,12 +116,24 @@ func NewStateWithItems(initial []Item) *State {
 }
 
 // Configure updates validation, locale, and host callbacks used by imperative State mutations.
-// Dropzone calls Configure automatically on each render pass with its current Options.
+// View keeps these rules in sync while mounted. An externally owned State
+// retains its callbacks after unmount until reconfigured or closed.
 func (s *State) Configure(rules Rules) {
 	if s == nil || s.core.Closed() {
 		return
 	}
+	previous := s.effectiveLocale()
 	s.rules = rules
+	if s.effectiveLocale() != previous {
+		changed := s.translateRows()
+		if s.bannerKey != "" && s.core.Error() != "" {
+			s.core.TranslateError(s.msg(s.bannerKey, s.bannerArgs))
+			changed = true
+		}
+		if changed {
+			s.bump()
+		}
+	}
 }
 
 // Sync updates State rules, upload hooks, and locale from c and o, then drains
@@ -183,6 +201,7 @@ func (s *State) SetError(message string) {
 	if s == nil || s.core.Closed() {
 		return
 	}
+	s.bannerKey, s.bannerArgs = "", nil
 	prevErr, prevSeq := s.core.Error(), s.core.ErrorSeq()
 	s.core.SetError(message)
 	if s.core.Error() != prevErr || s.core.ErrorSeq() != prevSeq {
@@ -195,6 +214,7 @@ func (s *State) ClearError() {
 	if s == nil || s.core.Closed() {
 		return
 	}
+	s.bannerKey, s.bannerArgs = "", nil
 	prevErr := s.core.Error()
 	s.core.ClearError()
 	if s.core.Error() != prevErr {
@@ -210,9 +230,42 @@ func (s *State) SetItemError(id, reason string) bool {
 	}
 	ok := s.core.SetItemError(id, reason, s.msg("dropzoneFailedDefault", nil))
 	if ok {
-		s.bump()
+		s.bumpRow(id)
 	}
 	return ok
+}
+
+func (s *State) setBuiltinError(key string, args map[string]any) {
+	s.SetError(s.msg(key, args))
+	s.bannerKey, s.bannerArgs = key, args
+}
+
+// Update all built-in messages before the caller publishes one revision.
+func (s *State) translateRows() bool {
+	changed := false
+	items := s.core.LiveItems()
+	for i := range items {
+		it := &items[i]
+		if it.ErrorKey == "" {
+			continue
+		}
+		var args map[string]any
+		if it.ErrorKey == "dropzoneTooLarge" {
+			args = map[string]any{"size": FormatFileSize(it.ErrorLimit)}
+		}
+		if text := s.msg(it.ErrorKey, args); text != it.Error {
+			it.Error = text
+			changed = true
+		}
+	}
+	return changed
+}
+
+func (s *State) bumpRow(id string) {
+	s.bump()
+	if row := s.rowSignals[id]; row != nil {
+		row.Set(s.rev)
+	}
 }
 
 // Announcement returns the latest polite assistive status message.
@@ -235,7 +288,8 @@ func (s *State) AnnounceSeq() uint64 {
 	return s.core.AnnounceSeq()
 }
 
-// OwnedThumbnailCount returns the number of decoded preview bitmaps currently retained by State.
+// OwnedThumbnailCount returns the sum of owned bitmap counts across selections.
+// A shared bitmap counts once per selection that manages it.
 func (s *State) OwnedThumbnailCount() int {
 	if s == nil {
 		return 0
@@ -262,11 +316,15 @@ func (s *State) Remove(id string) bool {
 	if !ok {
 		return false
 	}
+	if s.focusedID != id || !ui.Untrack(s.focusedAction.Focused) {
+		s.core.TakePendingFocus()
+	}
 	s.removeThumbnail(entryPreview(removed.Preview))
 	s.setAnnouncement(s.msg("dropzoneAnnounceRemoved", map[string]any{"name": removed.Name}))
 
 	// A cancellation callback can deliver a receipt synchronously. Detach the
 	// row first so the attempt is already inactive when the host sees it.
+	s.bump()
 	if cancel != nil {
 		cancel()
 	}
@@ -274,13 +332,15 @@ func (s *State) Remove(id string) bool {
 	if onRemove != nil {
 		onRemove(itemFromEntry(removed.Clone()))
 	}
-	s.bump()
 	return true
 }
 
 // Replace directly overwrites the current attachment selection with items.
 // Explicit replacement cancels superseded uploads, releases owned
 // preview bitmaps, clears validation errors, and never concatenates or prompts for confirmation.
+// Supply Thumbnail to restore a preview without file I/O. Uploading items
+// have no active attempt after replacement and become retryable failures.
+// Use StashSelection and RestoreSelection to preserve active attempts.
 func (s *State) Replace(items []Item) {
 	if s == nil || s.core.Closed() {
 		return
@@ -289,9 +349,9 @@ func (s *State) Replace(items []Item) {
 	defer finish()
 	s.cancelPreparation()
 	s.setNormalizedItems(items)
+	s.bump()
 	dropzonecore.CancelUploads(oldCancels)
 	s.notifyChange()
-	s.bump()
 }
 
 // Clear directly empties the current attachment selection, canceling active uploads

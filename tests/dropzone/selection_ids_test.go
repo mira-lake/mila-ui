@@ -1,11 +1,8 @@
 package dropzone_test
 
 import (
-	"image"
-	"io"
 	"slices"
 	"strconv"
-	"sync"
 	"testing"
 
 	"github.com/mira-lake/mila-ui/ui/dropzone"
@@ -97,34 +94,22 @@ func TestReplaceSkipsIDAwaitingUploadCancellation(t *testing.T) {
 	}
 }
 
-func TestReplaceUsesLiveIDsAfterImageDecoderChangesSelection(t *testing.T) {
+func TestAdmissionUsesLiveIDsAfterDecoderReplacesSelection(t *testing.T) {
 	s := dropzone.NewState()
 	defer s.Close()
-	replace := sync.OnceFunc(func() {
-		s.Replace([]dropzone.Item{{ID: "dz-0"}, {ID: maxAutoID}})
-	})
-	// Registered formats live for the process, so give each run its own signature.
-	magic := t.TempDir()
-	image.RegisterFormat("selection-test", magic, nil, func(io.Reader) (image.Config, error) {
-		replace()
-		return image.Config{}, image.ErrFormat
-	})
-	s.Replace([]dropzone.Item{{ID: "cover", Name: "cover.png", Data: []byte(magic)}, {Name: "notes.txt"}})
-	checkSelectionIDs(t, s, "dz-0", maxAutoID, "cover", "dz-1")
+	trigger := candidateWithDecoder(t, func() { s.Replace([]dropzone.Item{{ID: "dz-0"}, {ID: maxAutoID}}) })
+	s.AddCandidates([]dropzone.Candidate{trigger, {Name: "notes.txt"}})
+	checkSelectionIDs(t, s, "dz-0", maxAutoID, "dz-1", "dz-2")
 }
 
-func TestReplaceReentrantSameExplicitIDStaysUnique(t *testing.T) {
+func TestDecoderReplacementWithDuplicateExplicitIDs(t *testing.T) {
 	s := dropzone.NewState()
 	defer s.Close()
-	replace := sync.OnceFunc(func() {
-		s.Replace([]dropzone.Item{{ID: "cover", Name: "inner.txt"}})
+	trigger := candidateWithDecoder(t, func() {
+		s.Replace([]dropzone.Item{{ID: "cover", Name: "inner.txt"}, {ID: "cover", Name: "outer.txt"}})
 	})
-	magic := t.TempDir()
-	image.RegisterFormat("selection-same-id-test", magic, nil, func(io.Reader) (image.Config, error) {
-		replace()
-		return image.Config{}, image.ErrFormat
-	})
-	s.Replace([]dropzone.Item{{ID: "cover", Name: "cover.png", Data: []byte(magic)}})
+	s.Configure(dropzone.Rules{MaxFiles: 2})
+	s.AddCandidates([]dropzone.Candidate{trigger})
 	items := s.Items()
 	if len(items) != 2 {
 		t.Fatalf("items count = %d, want 2: %+v", len(items), items)
@@ -137,17 +122,20 @@ func TestReplaceReentrantSameExplicitIDStaysUnique(t *testing.T) {
 func TestDecoderSkipsIDAwaitingUploadCancellation(t *testing.T) {
 	s := dropzone.NewStateWithItems([]dropzone.Item{{ID: "dz-0", Status: dropzone.StatusFailed, Retryable: true}})
 	defer s.Close()
-	s.Configure(dropzone.Rules{OnUpload: func(dropzone.Item, dropzone.UploadAttempt) func() {
-		return func() {}
+	s.Configure(dropzone.Rules{OnUpload: func(it dropzone.Item, _ dropzone.UploadAttempt) func() {
+		if it.ID != "dz-0" {
+			return nil
+		}
+		return func() {
+			trigger := candidateWithDecoder(t, func() { s.AddCandidates([]dropzone.Candidate{{Name: "added.txt"}}) })
+			s.AddCandidates([]dropzone.Candidate{trigger})
+		}
 	}})
 	if !s.Retry("dz-0") {
 		t.Fatal("retry did not start")
 	}
-	trigger := candidateWithDecoder(t, func() {
-		s.AddCandidates([]dropzone.Candidate{{Name: "added.txt"}})
-	})
-	s.Replace([]dropzone.Item{{ID: maxAutoID, Name: trigger.Name, Data: trigger.Data}})
-	checkSelectionIDs(t, s, "dz-1", maxAutoID)
+	s.Replace([]dropzone.Item{{ID: maxAutoID}})
+	checkSelectionIDs(t, s, maxAutoID, "dz-1", "dz-2")
 }
 
 func BenchmarkReplaceMixedSelectionIDs(b *testing.B) {
