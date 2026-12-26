@@ -4697,6 +4697,7 @@ pkg ui/markdowneditor
     method (*State) Mode() Mode
     method (*State) Redo()
     method (*State) RestoreDraft(saved string, draft string)
+    method (*State) SaveConfirmation() func()
     method (*State) SetCodeStyle(style codeblock.CodeStyle)
     method (*State) SetColorMode(mode codeblock.CodeColorMode)
     method (*State) SetFormattingOpen(open bool)

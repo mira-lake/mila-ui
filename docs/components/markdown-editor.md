@@ -42,8 +42,13 @@ markdowneditor.MarkdownEditor(&model.Editor, markdowneditor.Options{
 })
 ```
 
-For asynchronous saves, verify the document identity and revision on the UI
-thread before calling `MarkSaved`.
+For an asynchronous save, call `confirm := model.Editor.SaveConfirmation()`
+inside `OnSave` before starting the write. Persist the supplied Markdown and
+call `confirm()` on the UI thread only after success. This confirms the saved
+snapshot, so later edits stay dirty. The editor ignores duplicate confirmations,
+receipts for a replaced document and receipts older than a confirmed save.
+The host controls the order of writes to storage.
+
 Bind `Label`, `Placeholder`, `ReadOnly`, and `AutoSave` to reactive readers,
 update syntax styling through `State.SetCodeStyle` / `State.SetColorMode`, and
 wrap structural layout or chrome switches (such as `HideToolbar` or `Frameless`)
@@ -66,8 +71,11 @@ in `ui.DynamicOn`.
 
 ## Single-row header, floating format pill, and overlays
 
-- **Unified header (`36` DIP)**: Pairs `Undo` and `Redo` side by side with a `Format` toggle (`KeepFocus` preserves editor focus and selection; disabled in `ModeSource`), compact `{}` YAML trigger when frontmatter is present, `Options.Actions`, a compact icon-only `Save` button (`button.Primary` when writable and dirty, hidden when clean if `Options.HideSaveWhenClean` is true, or omitted when `Options.AutoSave` is true in favor of a quiet status-bar `Auto-save` indicator), the `Rich / Source` mode switch (`Options.CompactModeToggle` or automatic `< 420` DIP width when `Options.Leading != nil` compacts it to a single icon toggle), and optional `Options.TrailingActions`. Setting `Options.Leading` (and optional `Options.LeadingActions`) lets hosts embed file identity right inside the single 36-DIP row without stacking duplicate headers.
-- **Top-right floating format pill**: Expanding `Format` (`Options.FormattingDefaultOpen: true` or `State.SetFormattingOpen(bool)`) floats a bounded `ui/toolbar.Toolbar` (`Heading`, inline toggles, block toggles, automatic overflow `···`, and an `×` dismiss button) over the top-right corner of the rich canvas with `.KeepFocus()` so body text never shifts downward. Pressing `Escape` (when no link or slash popover is open) collapses it and restores focus cleanly.
+- The 36-DIP header includes Undo, Redo, Format, the YAML trigger when applicable, Save and the Rich / Source switch. Use `Options.Leading` for file identity, `Options.LeadingActions` after YAML, `Options.Actions` before Save and `Options.TrailingActions` after the mode switch.
+- Below 420 DIPs, both the mode switch and Format use single icons. `Options.CompactModeToggle` forces the icon switch at any width. Format also uses an icon whenever `Options.Leading` is set.
+- Save is enabled only when writable, dirty and outside composition. `Options.HideSaveWhenClean` hides it while clean. `Options.AutoSave` replaces it with a status indicator. The host implements persistence.
+- Format preserves focus and selection and is disabled in source mode. `Options.FormattingDefaultOpen` opens the floating toolbar on first mount with a visible header. `Options.HideToolbar` hides the header and preserves explicit `State.SetFormattingOpen(true)` requests. The toolbar floats over the rich canvas without shifting text. Press Escape to collapse it when no popover is open.
+- In source mode, a programmatic change through `State.Document()` that alters the serialized Markdown replaces the source buffer and resets source history. Equivalent writes preserve the buffer and history.
 - **Preserved source preferences**: `State.SourceState()` returns the retained `*editor.State` used in `ModeSource`, initializing `SoftWrap: true` once so caller adjustments (`SoftWrap`, `LineNumbers`, `NoIndentGuides`, `Whitespace`, `TabSize`, `Indent`) persist across mode switches and `SetMarkdown` reloads.
 - **Anchored link popover**: `Cmd+K` / `Ctrl+K` or the toolbar link button opens a `surface.PopoverWith` panel anchored at the caret with URL input, `Apply`, `Remove link` (when editing an existing link), and `Cancel`. Closing restores focus to the editor.
 - **Slash command menu (`/`)**: Typing `/` at the start of a paragraph or after whitespace (outside code blocks) opens a floating 8-command block menu anchored at `doc.CaretRect()` (`Heading 1..3`, `Bullet list`, `Numbered list`, `Task list`, `Quote`, `Code block`). Type to filter; navigate with `Up`/`Down`, apply with `Enter` or `Tab`, or dismiss with `Escape`.
@@ -95,5 +103,7 @@ markdowneditor.MarkdownEditor(&model.Editor, markdowneditor.Options{
 - Retain one `markdowneditor.State` per mounted document and window; do not copy it after first use.
 - Call `State.Dismiss()` to close open toolbar overflow, link, and slash-command popovers and release editing focus while keeping the document reusable. Unmounting also closes them automatically.
 - Before replacing the document, check `State.Composing()` as well as `State.Dirty()`. A rich editor can show text from an input method before the document changes.
-- `Options.OnSave` emits a user save intent (never an automatic persistence receipt); confirm completion by calling `State.MarkSaved()`.
+- Save clicks and Cmd+S / Ctrl+S are ignored during composition. Submit again after committing the text. Use `State.MarkSaved()` for synchronous success and `State.SaveConfirmation()` for asynchronous saves.
+- `Options.OnChange` can include temporary source text or omit a rich selection being replaced. Skip persistence while `State.Composing()` is true. Changing the rich editor configuration can commit preedit and deliver a final change after cleanup. Unmounting the editor discards pending rich preedit, restores any selection it replaced and sends no final change.
+- Read-only views block user edits. Hosts can still call `State.Undo()` and `State.Redo()`.
 - `State.WordCount()` and `State.CharCount()` cache counts for the active editing surface (counting each CJK ideograph, kana, or Hangul syllable individually alongside contiguous Latin/numeric tokens).

@@ -91,7 +91,8 @@ type Options struct {
 	// Frameless omits the outer panel fill, border, and corner radius for
 	// embedding directly inside an existing host surface.
 	Frameless bool
-	// HideToolbar suppresses the top formatting and mode toolbar.
+	// HideToolbar suppresses the header. An explicitly opened floating
+	// formatting toolbar remains visible.
 	HideToolbar bool
 	// FormattingDefaultOpen expands the inline formatting controls on first
 	// mount. Zero value starts collapsed behind the Format toggle button.
@@ -119,7 +120,7 @@ type Options struct {
 	// end of the header row after the mode switch.
 	TrailingActions func()
 	// CompactModeToggle forces the single-icon Rich/Source mode toggle in place
-	// of the segmented switch. When Leading is set and the measured header width
+	// of the segmented switch. When the measured header width
 	// is narrower than 420 DIPs, the mode toggle compacts automatically.
 	CompactModeToggle bool
 	// HideSaveWhenClean omits the disabled Save icon button while the document
@@ -129,11 +130,17 @@ type Options struct {
 	// auto-save indicator in the status bar instead of an unsaved badge.
 	AutoSave prop.Bool
 	// OnChange runs after user edits in either ModeRich or ModeSource with the
-	// current serialized Markdown string.
+	// current serialized Markdown string. During composition this can include
+	// preedit text or omit a replaced selection. Check State.Composing before
+	// persisting changes. A rich editor configuration change can commit
+	// preedit and post a final notification. Unmounting the editor discards
+	// uncommitted rich preedit without sending a final notification.
 	OnChange func(markdown string)
 	// OnSave runs when the user clicks Save or presses Cmd+S / Ctrl+S while the
-	// editor is writable and Dirty reports true. Save is an intent; call
-	// State.MarkSaved once persistence succeeds.
+	// editor is writable, dirty and not composing. Save requests during
+	// composition are ignored. For synchronous saves call
+	// State.MarkSaved on success. For asynchronous saves capture a
+	// State.SaveConfirmation here and invoke it on success on the UI thread.
 	OnSave func(markdown string)
 	// OnLink intercepts link clicks in ModeRich. When nil, safe URLs open via
 	// the host window service.
@@ -155,30 +162,32 @@ type State struct {
 	frontmatter        string
 	hadTrailingNewline bool
 
-	doc                     *richtext.Document
-	richLoaded              bool
-	richSnapshotRaw         string
-	richSnapshotText        richtext.Text
-	richSyncedFromSourceVer uint64
-	cachedRichVer           uint64
-	cachedRichMD            string
-	nextParaSeq             uint64
+	doc                   *richtext.Document
+	richLoaded            bool
+	richSnapshotRaw       string
+	richSnapshotText      richtext.Text
+	syncedRichVer         uint64
+	cachedRichVer         uint64
+	cachedRichMD          string
+	paragraphs            *paragraphIDs
+	saveSeq, confirmedSeq uint64
 
-	sourceState        editor.State
-	sourcePrefsInited  bool
-	sourceLoaded       bool
-	sourceSnapshotBuf  *editor.Buffer
-	sourceSnapshotRaw  string
-	sourceSnapshotVer  uint64
-	lastSourceVersion  uint64
-	sourceDocSyncedBuf *editor.Buffer
-	sourceDocSyncedVer uint64
-	cachedSourceBuf    *editor.Buffer
-	cachedSourceVer    uint64
-	cachedSourceMD     string
+	sourceState       editor.State
+	sourcePrefsInited bool
+	sourceLoaded      bool
+	sourceSnapshotBuf *editor.Buffer
+	sourceSnapshotRaw string
+	sourceSnapshotVer uint64
+	lastSourceVersion uint64
+	syncedSourceBuf   *editor.Buffer
+	syncedSourceVer   uint64
+	cachedSourceBuf   *editor.Buffer
+	cachedSourceVer   uint64
+	cachedSourceMD    string
 
 	report               mdroundtrip.Report
 	reportValid          bool
+	reportBuf            *editor.Buffer
 	reportMode           Mode
 	reportVersion        uint64
 	lossyNoticeDismissed bool
@@ -186,6 +195,7 @@ type State struct {
 	wordCount     int
 	charCount     int
 	countsValid   bool
+	countsBuf     *editor.Buffer
 	countsMode    Mode
 	countsVersion uint64
 
