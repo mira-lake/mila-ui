@@ -143,6 +143,9 @@ func (t *Tree) Project(rootCount int, rootAt func(int) any, o Options, match fun
 	}
 	open.Clear()
 	for key, row := range t.Rows {
+		if match != nil && row.Children == nil {
+			continue
+		}
 		if match != nil || *t.source.Describe(t.Nodes[row.Chain[0]]).Expanded {
 			open.Add(key)
 		}

@@ -4,6 +4,7 @@ func (rt *treeRuntime) applyDirectoryOpen(s *State, m *fileTreeModel, key string
 	if m == nil || s == nil {
 		return FileTreeRead{}
 	}
+	m.structure = nil
 	if m.ApplyOpen(key, open) && rt.o.Read != nil {
 		return s.beginRead(m.node(key))
 	}
@@ -21,11 +22,7 @@ func (rt *treeRuntime) syncExpansion(s *State, m *fileTreeModel) {
 		}
 		return true
 	})
-	for _, read := range reads {
-		if rt.canActFor(s, m) && s.reads[read.Request] == read {
-			rt.o.Read(read)
-		}
-	}
+	rt.dispatchReads(s, m, reads)
 }
 
 func (rt *treeRuntime) toggleDirectory(s *State, m *fileTreeModel, key string) {
@@ -81,11 +78,44 @@ func (rt *treeRuntime) setDirectoryOpen(s *State, m *fileTreeModel, key string, 
 				reads = append(reads, read)
 			}
 		}
-		for _, read := range reads {
-			if rt.canActFor(s, m) && s.reads[read.Request] == read {
-				rt.o.Read(read)
+		rt.dispatchReads(s, m, reads)
+	}
+	s.bumpRev()
+}
+
+// The first available reader consumes the shared projection's initial opens.
+func (rt *treeRuntime) readCompactTerminals(s *State, m *fileTreeModel) {
+	if len(m.initialCompact) == 0 || rt.o.Read == nil || !rt.canActFor(s, m) {
+		return
+	}
+	var reads []FileTreeRead
+	for _, key := range m.initialCompact {
+		if m.open.Has(key) && len(m.Rows[key].Chain) > 1 && m.VisibleAncestor(key, &m.open) == key {
+			if r := rt.applyDirectoryOpen(s, m, key, true); r.Request != 0 {
+				reads = append(reads, r)
 			}
 		}
 	}
-	s.bumpRev()
+	m.initialCompact = nil
+	rt.dispatchReads(s, m, reads)
+}
+
+func (rt *treeRuntime) dispatchReads(s *State, m *fileTreeModel, reads []FileTreeRead) {
+	for _, r := range reads {
+		pending := s.reads[r.Request]
+		if pending.FileTreeRead != r {
+			continue
+		}
+		if rt.canActFor(s, m) {
+			rt.o.Read(r)
+			continue
+		}
+		// A previous callback revoked this view before delivery.
+		delete(s.reads, r.Request)
+		if n := pending.node; n.Request == r.Request {
+			n.Loading, n.Request = false, 0
+			s.invalidateView()
+			s.bumpRev()
+		}
+	}
 }

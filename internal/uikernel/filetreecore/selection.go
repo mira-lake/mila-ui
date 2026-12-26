@@ -53,14 +53,21 @@ func (t *Tree) TopItems(items []string) []string {
 	for _, key := range items {
 		chosen[key] = true
 	}
-	var out []string
+	// A cached parent is either selected itself or has a known answer
+	// for its entire path. Siblings therefore walk that path only once.
+	var out, path []string
 	for _, key := range items {
+		path = path[:0]
 		covered := false
 		for p := t.Parent(key); p != ""; p = t.Parent(p) {
-			if chosen[p] {
-				covered = true
+			if answer, ok := chosen[p]; ok {
+				covered = answer
 				break
 			}
+			path = append(path, p)
+		}
+		for _, p := range path {
+			chosen[p] = covered
 		}
 		if !covered {
 			out = append(out, key)
@@ -79,15 +86,28 @@ func (t *Tree) CanMove(items []string, target string, sameSource func(string, st
 	if !dest.Directory || dest.ReadOnly || dest.Linked {
 		return false
 	}
+	var sources map[string]struct{}
+	if len(items) > 1 {
+		sources = make(map[string]struct{}, len(items))
+	}
 	for _, item := range items {
 		n := t.Nodes[item]
 		if n == nil || t.source.Describe(n).ReadOnly || !sameSource(item, target) || t.Parent(item) == target {
 			return false
 		}
-		for p := target; p != ""; p = t.Parent(p) {
-			if p == item {
-				return false
+		if len(items) == 1 {
+			for p := target; p != ""; p = t.Parent(p) {
+				if p == item {
+					return false
+				}
 			}
+			return true
+		}
+		sources[item] = struct{}{}
+	}
+	for p := target; p != ""; p = t.Parent(p) {
+		if _, ok := sources[p]; ok {
+			return false
 		}
 	}
 	return true

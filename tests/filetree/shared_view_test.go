@@ -222,3 +222,88 @@ func TestFileTreeSiblingRetainsReveal(t *testing.T) {
 		t.Fatal("reveal did not settle")
 	}
 }
+
+func TestLastWritableViewLeaves(t *testing.T) {
+	for _, mode := range []string{"disabled", "hidden", "removed", "read-only"} {
+		t.Run(mode, func(t *testing.T) {
+			st := sharedOutline()
+			show, readOnly := ui.NewSignal(true), ui.NewSignal(false)
+			var tree ui.Element
+			var request filetree.FileTreeActionRequest
+			h := testkit.New(t, func() {
+				filetree.FileTree(st, filetree.Options{HideHeader: true, Height: 180})
+				ui.Show(show.Get, func() {
+					tree = filetree.FileTree(st, filetree.Options{
+						HideHeader: true, Height: 180, ReadOnly: readOnly.Get,
+						OnAction: func(q filetree.FileTreeActionRequest) { request = q },
+					})
+				})
+			}, testkit.WithSize(480, 420))
+			h.SetLocale("en")
+			st.Edit(st.Item(st.Nodes[0]), filetree.FileTreeRename)
+			h.SettleFrames(3)
+			h.ClickAt(h.MustAccessByRole(ui.RoleTextField, "Name").Bounds.Center())
+			h.Key(ui.Cmd, ui.KeyA)
+			h.Type("draft")
+			h.Key(0, ui.KeyEnter)
+			if request.Name != "draft" || !st.ResolveAction(request, "name taken") {
+				t.Fatal("missing rename request")
+			}
+			h.Frame()
+			if !h.HasText("name taken") {
+				t.Fatal("missing host error")
+			}
+			switch mode {
+			case "disabled":
+				tree.Disabled(true)
+			case "hidden":
+				tree.Hidden(true)
+			case "removed":
+				show.Set(false)
+			case "read-only":
+				readOnly.Set(true)
+			}
+			h.SettleFrames(3)
+			if h.HasText("name taken") {
+				t.Error("stale host error")
+			}
+			show.Set(true)
+			readOnly.Set(false)
+			tree.Disabled(false)
+			tree.Hidden(false)
+			h.SettleFrames(3)
+			if h.HasText("Name") {
+				t.Error("orphaned draft returned")
+			}
+		})
+	}
+}
+
+func TestSharedDraftUndoWithDisabledSibling(t *testing.T) {
+	st := sharedOutline()
+	var first ui.Element
+	var renamed string
+	h := testkit.New(t, func() {
+		o := filetree.Options{HideHeader: true, Height: 180, OnAction: func(q filetree.FileTreeActionRequest) { renamed = q.Name }}
+		first = filetree.FileTree(st, o)
+		filetree.FileTree(st, o)
+	}, testkit.WithSize(480, 420))
+	h.SetLocale("en")
+	st.Edit(st.Item(st.Nodes[0]), filetree.FileTreeRename)
+	h.SettleFrames(3)
+	first.Disabled(true)
+	h.Frame()
+	for _, n := range h.AccessAll() {
+		if n.Role == ui.RoleTextField && n.Name == "Name" && n.Bounds.Y >= 180 {
+			h.ClickAt(n.Bounds.Center())
+			break
+		}
+	}
+	h.Key(ui.Cmd, ui.KeyA)
+	h.Type("draft")
+	h.Key(ui.Cmd, ui.KeyZ)
+	h.Key(0, ui.KeyEnter)
+	if renamed != st.Nodes[0].Name {
+		t.Fatalf("undo submitted %q", renamed)
+	}
+}

@@ -1,6 +1,7 @@
 package filetree
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/filetreecore"
@@ -9,7 +10,7 @@ import (
 
 func (s *State) prepare() *fileTreeModel {
 	m := s.model()
-	changed := m.dirty || !equalNodePtrs(m.rootsInput, s.Nodes)
+	changed := m.dirty || !slices.Equal(m.rootsInput, s.Nodes)
 	query := strings.TrimSpace(s.Query)
 	if !changed && !m.projectionDirty &&
 		m.query == query &&
@@ -26,9 +27,13 @@ func (s *State) prepare() *fileTreeModel {
 	}
 	// Selection and other state queries can prepare several projections
 	// before the native tree reconciles with the remapped cursor.
+	initialCompact := !m.compact || m.query != "" || len(m.Nodes) == 0
 	previous := m.projectedCursor()
+	safeRoots, pruned := buildCycleGuard(s.Nodes)
+	m.prunedChildren = pruned
+	defer func() { m.prunedChildren = nil }()
 	if changed {
-		previous = s.rebuildIndex(m, previous)
+		previous = s.rebuildIndex(m, previous, safeRoots)
 	}
 	m.query = query
 	m.compact = s.compact
@@ -38,7 +43,20 @@ func (s *State) prepare() *fileTreeModel {
 	m.dirty = false
 	m.projectionDirty = false
 	m.compiledQuery = searchmatch.Compile(query, searchmatch.ModeSubstring)
-	s.projectRows(m, query)
+	s.projectRows(m, query, safeRoots)
+	// Capture expanded heads before Locate can open their ancestors. Only
+	// the first unfiltered compact projection of a populated tree qualifies.
+	if !m.compact || query != "" || len(m.Nodes) == 0 {
+		m.initialCompact = nil
+	} else if initialCompact && m.open.Len() != 0 {
+		m.Visible(&m.open, func(key string) bool {
+			if m.open.Has(key) && len(m.Rows[key].Chain) > 1 {
+				m.initialCompact = append(m.initialCompact, key)
+			}
+			return true
+		})
+	}
+	m.projectionRev++
 	s.restoreSelection(m, previous)
 	return m
 }
@@ -63,7 +81,7 @@ func (m *fileTreeModel) Describe(node any) filetreecore.Node {
 		Directory: n.Directory, Incomplete: !n.Loaded || n.Partial, Loading: n.Loading, Failed: n.Error != "",
 		ReadOnly: n.ReadOnly, Ignored: n.Ignored, Linked: n.LinkTarget != "",
 		Marked:            n.Status != "" || n.Modified || n.ContainsChanges,
-		SingleSourceChild: len(kids) == 1 && kids[0] != nil && n.Ref == kids[0].Ref,
+		SingleSourceChild: len(kids) == 1 && kids[0] != nil && fileTreeSource(fileNodeItem(n, m.ref).Ref) == fileTreeSource(fileNodeItem(kids[0], m.ref).Ref),
 	}
 }
 
@@ -99,11 +117,7 @@ func nodeSliceAt(nodes []*FileNode) func(int) any {
 	}
 }
 
-func (s *State) rebuildIndex(m *fileTreeModel, previous string) string {
-	s.reconcileReads()
-	safeRoots, pruned := buildCycleGuard(s.Nodes)
-	m.prunedChildren = pruned
-	defer func() { m.prunedChildren = nil }()
+func (s *State) rebuildIndex(m *fileTreeModel, previous string, safeRoots []*FileNode) string {
 	next := m.Reindex(len(safeRoots), nodeSliceAt(safeRoots), func(raw any) {
 		n := raw.(*FileNode)
 		if n.ID == "" {
@@ -114,6 +128,7 @@ func (s *State) rebuildIndex(m *fileTreeModel, previous string) string {
 			n.Request, n.Loading = 0, false
 		}
 	}, &m.chosen, previous)
+	m.captureStructure(s.Nodes, len(safeRoots))
 	clear(m.rootsInput)
 	m.rootsInput = append(m.rootsInput[:0], s.Nodes...)
 	if len(m.keys.byKey) > 2*len(m.Nodes)+64 {
@@ -134,10 +149,7 @@ func (s *State) rebuildIndex(m *fileTreeModel, previous string) string {
 	return previous
 }
 
-func (s *State) projectRows(m *fileTreeModel, query string) {
-	safeRoots, pruned := buildCycleGuard(s.Nodes)
-	m.prunedChildren = pruned
-	defer func() { m.prunedChildren = nil }()
+func (s *State) projectRows(m *fileTreeModel, query string, safeRoots []*FileNode) {
 	var match func(string) bool
 	if query != "" {
 		q := m.compiledQuery
@@ -178,6 +190,7 @@ func (s *State) prepareView() (locatedKey string, didLocate bool, highlight bool
 			return ""
 		}
 		if m.query == "" && m.ExpandAncestors(targetKey) {
+			m.structure = nil
 			m.projectionDirty = true
 			m = s.prepare()
 		}
@@ -218,6 +231,27 @@ func (s *State) prepareView() (locatedKey string, didLocate bool, highlight bool
 		m.activeDir = ""
 	}
 	return locatedKey, didLocate, highlight
+}
+
+// findVisible stops at the first matching row without materializing the outline.
+func (m *fileTreeModel) findVisible(key, id string) (string, int) {
+	if key == "" && id == "" {
+		return "", -1
+	}
+	var found string
+	i := 0
+	m.Visible(&m.open, func(k string) bool {
+		if k == key || id != "" && m.keys.item(k).ID == id {
+			found = k
+			return false
+		}
+		i++
+		return true
+	})
+	if found == "" {
+		return "", -1
+	}
+	return found, i
 }
 
 // flatKeys returns the visible row key sequence matching ui.TreeBase's flattened order.

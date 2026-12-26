@@ -21,35 +21,32 @@ func (rt *treeRuntime) mountDisclosure(row ui.TreeRow) {
 	}
 	turn := ui.NewAnimated(ui.Untrack(target), motion.DisclosureTurnSpring())
 
+	// Share the scalar watcher across rows. The low two bits are flags,
+	// followed by the locate sequence and the model generation.
+	const (
+		openFlag    uint64 = 1
+		activeFlag  uint64 = 2
+		locateShift        = 2
+		modelShift         = 34
+		locateMask  uint64 = (1 << 32) - 1
+	)
 	readers.WatchUint64(func() uint64 {
-		var bits uint64
+		_ = rt.st.ensureRev().Get()
+		bits := rt.modelIDSig.Get()<<modelShift | (rt.st.locateSeq&locateMask)<<locateShift
 		if row.Expanded() {
-			bits |= 1
+			bits |= openFlag
 		}
-		active := visible.Get() && rt.availableMemo.Get() && rt.winActive.Get() && !rt.reduced.Get()
-		if active {
-			bits |= 2
+		if visible.Get() && rt.availableMemo.Get() && rt.winActive.Get() && !rt.reduced.Get() {
+			bits |= activeFlag
 		}
-		if st := rt.st; st != nil {
-			_ = st.ensureRev().Get()
-			bits |= (st.locateSeq & 0xFFFFFFFF) << 2
-		}
-		bits |= (rt.modelIDSig.Get() & 0x3FFFFFFF) << 34
 		return bits
 	}, func(next, prev uint64) {
-		val := float32(next & 1)
-		prevVal := float32(prev & 1)
-		active := next&2 != 0
-		prevActive := prev&2 != 0
-		seq := (next >> 2) & 0xFFFFFFFF
-		prevSeq := (prev >> 2) & 0xFFFFFFFF
-		modelID := next >> 34
-		prevModelID := prev >> 34
-		silent := seq != 0 && seq != prevSeq && (rt.st == nil || !rt.st.locateHighlight)
-		sameModel := modelID == prevModelID
-
-		if active && prevActive && sameModel && !silent && !rt.isDisabledSync() {
-			if val != prevVal {
+		seq := next >> locateShift & locateMask
+		silent := seq != 0 && seq != prev>>locateShift&locateMask && !rt.st.locateHighlight
+		sameModel := next>>modelShift == prev>>modelShift
+		val := float32(next & openFlag)
+		if next&prev&activeFlag != 0 && sameModel && !silent && !rt.isDisabledSync() {
+			if next&openFlag != prev&openFlag {
 				turn.Set(val)
 			}
 			return

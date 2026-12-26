@@ -24,7 +24,7 @@ func (d *rowDragSource) current() bool {
 		return false
 	}
 	m := d.owner.view
-	return m != nil && m.drag == d && d.owner.Ref == d.ref && d.rt.canActFor(d.owner, m)
+	return d.rt.winActive.Peek() && m != nil && m.drag == d && d.owner.Ref == d.ref && d.rt.canActFor(d.owner, m)
 }
 
 // A move uses the originating tree's private row identities. Exporting
@@ -55,8 +55,7 @@ func (rt *treeRuntime) ensureDragSource(s *State, m *fileTreeModel) *rowDragSour
 		return nil
 	}
 	allowExt := readers.PeekBool(rt.o.AllowExternalDrag)
-	readOnly := readers.PeekBool(rt.o.ReadOnly)
-	if !rt.isAvailableNow() || (!allowExt && (rt.o.OnAction == nil || readOnly)) {
+	if !rt.isAvailableNow() || (!allowExt && !rt.canWrite()) {
 		m.drag = nil
 		return nil
 	}
@@ -76,8 +75,7 @@ func (rt *treeRuntime) dragPayload(rows []int) any {
 		return nil
 	}
 	allowExt := readers.PeekBool(rt.o.AllowExternalDrag)
-	readOnly := readers.PeekBool(rt.o.ReadOnly)
-	if !allowExt && (rt.o.OnAction == nil || readOnly) {
+	if !allowExt && !rt.canWrite() {
 		return nil
 	}
 	m.dirPress = nil
@@ -152,7 +150,7 @@ func (rt *treeRuntime) moveSource(p filedrag.Payload) *rowDrag {
 func (rt *treeRuntime) movableItems(p filedrag.Payload, target Item) []Item {
 	check := func() []Item {
 		drag := rt.moveSource(p)
-		if drag == nil || rt.o.OnAction == nil || readers.PeekBool(rt.o.ReadOnly) || !drag.source.owner.CanMove(drag.items, target) {
+		if drag == nil || !rt.canWrite() || !drag.source.owner.CanMove(drag.items, target) {
 			return nil
 		}
 		return drag.items
@@ -163,7 +161,7 @@ func (rt *treeRuntime) movableItems(p filedrag.Payload, target Item) []Item {
 	}
 	// The host may publish a different snapshot or revoke write permissions
 	// while checking the move.
-	if !rt.o.CanMove(items, target) {
+	if !rt.o.CanMove(copyItems(items), target) {
 		return nil
 	}
 	return check()
@@ -176,6 +174,10 @@ func (rt *treeRuntime) clearDropHover() {
 	rt.dragOverValidSig.Set(false)
 }
 
+func (rt *treeRuntime) canMoveFor(s *State, m *fileTreeModel) bool {
+	return rt.canActFor(s, m) && rt.canWrite()
+}
+
 func (rt *treeRuntime) handleDragOver(key string, payload filedrag.Payload, over bool) {
 	s, m := rt.st, rt.boundModel
 	if !over {
@@ -184,7 +186,7 @@ func (rt *treeRuntime) handleDragOver(key string, payload filedrag.Payload, over
 		}
 		return
 	}
-	if s == nil || m == nil || !rt.canActFor(s, m) || rt.o.OnAction == nil || readers.PeekBool(rt.o.ReadOnly) {
+	if !rt.canMoveFor(s, m) {
 		rt.clearDropHover()
 		return
 	}
@@ -222,7 +224,7 @@ func (rt *treeRuntime) scheduleHoverExpand(s *State, m *fileTreeModel, key strin
 		}
 		rt.hoverKey = ""
 		rt.hoverCancel = nil
-		if !rt.canActFor(s, m) || rt.o.OnAction == nil || readers.PeekBool(rt.o.ReadOnly) {
+		if !rt.canMoveFor(s, m) {
 			return
 		}
 		if rt.dragOverKeySig.Peek() != key {
@@ -236,7 +238,7 @@ func (rt *treeRuntime) scheduleHoverExpand(s *State, m *fileTreeModel, key strin
 			m.open.Add(key)
 			if m.query == "" {
 				m.RememberOpen(&m.open)
-				if read := rt.applyDirectoryOpen(s, m, key, true); read.Request != 0 && rt.canActFor(s, m) && s.reads[read.Request] == read {
+				if read := rt.applyDirectoryOpen(s, m, key, true); read.Request != 0 && rt.canActFor(s, m) && s.reads[read.Request].FileTreeRead == read {
 					rt.o.Read(read)
 				}
 			}
@@ -262,7 +264,7 @@ func (rt *treeRuntime) recheckActiveDragHover() {
 		return
 	}
 	s, m := rt.st, rt.boundModel
-	if s == nil || m == nil || !rt.canActFor(s, m) || rt.o.OnAction == nil || readers.PeekBool(rt.o.ReadOnly) {
+	if !rt.canMoveFor(s, m) {
 		rt.clearDropHover()
 		return
 	}
@@ -279,7 +281,7 @@ func (rt *treeRuntime) recheckActiveDragHover() {
 func (rt *treeRuntime) handleDrop(key string, payload filedrag.Payload) {
 	s, m := rt.st, rt.boundModel
 	rt.clearDropHover()
-	if s == nil || m == nil || !rt.canActFor(s, m) || rt.o.OnAction == nil || readers.PeekBool(rt.o.ReadOnly) {
+	if !rt.canMoveFor(s, m) {
 		return
 	}
 	if m.drag != nil {
@@ -289,7 +291,7 @@ func (rt *treeRuntime) handleDrop(key string, payload filedrag.Payload) {
 	rt.dragActiveSig.Set(false)
 	target := m.keys.item(key)
 	if items := rt.movableItems(payload, target); items != nil {
-		if !rt.canActFor(s, m) || rt.o.OnAction == nil || readers.PeekBool(rt.o.ReadOnly) {
+		if !rt.canMoveFor(s, m) {
 			return
 		}
 		if q, ok := s.Request(FileTreeMove, target, items, ""); ok {

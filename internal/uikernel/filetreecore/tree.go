@@ -33,6 +33,8 @@ type Node struct {
 }
 
 // Source reads caller-owned nodes without generic parameters or intermediate copies.
+// Nodes must be non-nil and comparable, with stable identity throughout both
+// search passes. Describe must supply a non-nil, writable Expanded pointer.
 type Source interface {
 	Key(node any) string
 	StableKey(key string) string
