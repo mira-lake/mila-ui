@@ -244,14 +244,53 @@ func TestReelWideProjectionAndTap(t *testing.T) {
 	sp := ReelColSpec{Kind: ReelColRelativeDay, Count: 1 << 25}
 	var slots [MaxProjectedReelSlots]ReelProjectedSlot
 	row, _, _, radius := StageMetrics(false, false)
-	n := ProjectReelSlots(1<<24, radius, sp, &slots)
-	for i := 1; i < n; i++ {
-		if slots[i].YOff <= slots[i-1].YOff {
-			t.Fatalf("slots overlap at %v", slots[i])
+	for _, tc := range []struct {
+		base  int
+		shown float32
+	}{
+		{0, 1 << 24},
+		{1 << 24, 0},
+		{1 << 24, 1.25},
+	} {
+		sp.SlotBase = tc.base
+		center := tc.base + int(math.Round(float64(tc.shown)))
+		n := ProjectReelSlots(tc.shown, radius, sp, &slots)
+		if n < 3 || slots[n/2].Slot != center {
+			t.Fatalf("projection at %v missed center %d: %v", tc, center, slots[:n])
 		}
-		if slots[i].Slot != 1<<24 {
-			if got, ok := TapReelSlot(1<<24, radius, row, slots[i].YOff, sp); !ok || got != slots[i].Slot {
-				t.Fatalf("slot %d tapped %d", slots[i].Slot, got)
+		for i, slot := range slots[:n] {
+			if i > 0 && slot.YOff <= slots[i-1].YOff {
+				t.Fatalf("slots overlap at %v", slot)
+			}
+			if slot.Slot != center {
+				if got, ok := TapReelSlot(tc.shown, radius, row, slot.YOff, sp); !ok || got != slot.Slot {
+					t.Fatalf("slot %d tapped %d", slot.Slot, got)
+				}
+			}
+		}
+	}
+}
+
+func TestReelSlowDragAcrossWideBounds(t *testing.T) {
+	minDay := utcDay(1, 1, 2)
+	for _, now := range []time.Time{utcDay(2026, 5, 10), AddCivilDays(minDay, 1<<20), AddCivilDays(minDay, 1<<24)} {
+		p := NewReelDomain(now, reelRelative, Constraints{Min: minDay}, true, false, 5)
+		cols, n := p.Columns()
+		for _, row := range []int{42, 36, 34} {
+			for _, dy := range []int{-1, 1} {
+				var s ReelState
+				s.Update(now, now, p, false, false, false, nil)
+				s.BeginDrag(0, 0, p)
+				col := &s.Cols[0]
+				for range row {
+					if slot, apply := col.UpdateDrag(float32(dy), float32(row)); apply {
+						s.ApplySlot(0, cols[:n], slot, false, p)
+					}
+				}
+				want := AddCivilDays(now, -dy)
+				if !SameDate(s.Draft, want) {
+					t.Errorf("from %v, %d moves of %+d DIP reached %v, want %v", now, row, dy, s.Draft, want)
+				}
 			}
 		}
 	}

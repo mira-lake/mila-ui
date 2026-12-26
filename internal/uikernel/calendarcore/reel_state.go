@@ -55,7 +55,9 @@ func (c *ReelColumnState) retarget(want int, sp ReelColSpec, anchor float32) {
 		c.Target = float32(NearestReelSlot(anchor, want, sp))
 		return
 	}
-	const span = 1 << 20
+	// At 2^11 slots, float32 spacing is 2^-12 of a row. That keeps
+	// single-DIP drag increments and subpixel settling representable.
+	const span = 1 << 11
 	if local := want - c.SlotBase; local > span || local < -span {
 		c.SlotBase = want
 		c.ForceJump = true

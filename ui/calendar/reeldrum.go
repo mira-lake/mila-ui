@@ -218,13 +218,14 @@ func (ctrl *reelCardCtrl) buildDrumMetaMemo(colKey string, colMotion *reelColumn
 		if sn == nil || sn.state == nil || c == nil {
 			return reelDrumMeta{radius: tok.Radius.Control, disabled: true, unavail: true}
 		}
-		_, spec, ok := sn.columnByKey(colKey)
+		idx, spec, ok := sn.columnByKey(colKey)
 		if !ok {
 			return reelDrumMeta{radius: tok.Radius.Control, disabled: true, unavail: true}
 		}
 		entryIdx := sn.domain.IndexFor(sn.draft, spec.Kind)
 		centerSlot := entryIdx
-		if colMotion != nil {
+		// Before a pending jump, the animation still uses the previous origin.
+		if colMotion != nil && !sn.state.core.Cols[idx].ForceJump {
 			centerSlot = spec.SlotBase + int(math.Round(float64(colMotion.anim.Peek())))
 		}
 		val, _ := reelEntry(c, sn.domain, spec, &sn.state.metrics, sn.draft, entryIdx)

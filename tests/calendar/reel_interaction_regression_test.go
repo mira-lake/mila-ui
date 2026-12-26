@@ -1091,3 +1091,68 @@ func TestDateReelRelativeDefaultClockRefreshesAcrossMidnight(t *testing.T) {
 		t.Fatalf("after crossing midnight relative DateReel Day drum still showed Today")
 	}
 }
+
+func TestDateReelHomeTracksNewVisibleDays(t *testing.T) {
+	first := time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
+	second := first.AddDate(0, 0, 1)
+	initial := first.AddDate(0, 0, 1<<24)
+	blockSecond := ui.NewSignal(false)
+	value := ui.NewSignal(initial)
+	var state calendar.DateReelState
+	tt := testkit.New(t, func() {
+		calendar.DateReel(&state, value, calendar.DateReelOptions{
+			Layout: calendar.DateReelRelative,
+			Clock:  calendar.DateReelClock24,
+			Today:  constTime(initial),
+			Constraints: constConstraints(calendar.DateConstraints{
+				Min: first,
+				DisabledDate: func(day time.Time) bool {
+					return day.Equal(second) && blockSecond.Get()
+				},
+			}),
+		})
+	}, testkit.WithSize(520, 540), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+	tt.SetLocale("en")
+	calClick(t, tt.Tester, "Day")
+	tt.Key(0, ui.KeyPageUp)
+	if got := state.Draft(); !got.Equal(initial.AddDate(0, 0, -7)) {
+		t.Fatalf("PageUp selected %v", got)
+	}
+	tt.Key(0, ui.KeyHome)
+	if got := state.Draft(); !got.Equal(first) {
+		t.Fatalf("Home selected %v", got)
+	}
+	bounds := tt.MustAccessByRole(ui.RoleStepper, "Day").Bounds
+	before := captureRectPixels(t, tt, bounds)
+	blockSecond.Set(true)
+	tt.Frame()
+	if bytes.Equal(before, captureRectPixels(t, tt, bounds)) {
+		t.Fatal("visible day did not dim after Home changed the drum origin")
+	}
+}
+
+func TestDateReelDayTypeaheadUsesCurrentMonth(t *testing.T) {
+	initial := calDay(2026, 3, 10)
+	value := ui.NewSignal(initial)
+	var state calendar.DateReelState
+	tt := testkit.New(t, func() {
+		calendar.DateReel(&state, value, calendar.DateReelOptions{
+			Layout: calendar.DateReelCalendar,
+			Clock:  calendar.DateReelClock24,
+			Today:  constTime(initial),
+			Constraints: constConstraints(calendar.DateConstraints{
+				DisabledDate: func(day time.Time) bool { return day.Month() == time.March && day.Day() <= 6 },
+			}),
+		})
+	}, testkit.WithSize(520, 540), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+	tt.SetLocale("en")
+	calClick(t, tt.Tester, "Day")
+	tt.Type("3")
+	if got := state.Draft(); !got.Equal(calDay(2026, 2, 28)) {
+		t.Fatalf("first digit selected %v", got)
+	}
+	tt.Type("1")
+	if got := state.Draft(); !got.Equal(calDay(2026, 2, 1)) {
+		t.Fatalf("31 in February selected %v, want fallback to February 1", got)
+	}
+}

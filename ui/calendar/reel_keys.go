@@ -173,7 +173,11 @@ func bindReelDrumTypeahead(
 					return i18n.FormatDate(locale, day, i18n.DateOptions{Skeleton: "MMMEd"})
 				},
 			}
-			if matched, ok := calendarcore.MatchTypeahead(spec, string(col.TypeBuf), col.TypeaheadDraft(sn.state.core.Draft), sn.domain, labels); ok {
+			draft := sn.state.core.Draft
+			if spec.Kind == calendarcore.ReelColRelativeDay {
+				draft = col.TypeaheadDraft(draft)
+			}
+			if matched, ok := calendarcore.MatchTypeahead(spec, string(col.TypeBuf), draft, sn.domain, labels); ok {
 				col.Shown = motion.anim.Peek()
 				anchor := sn.state.core.InputAnchor(idx, sn.domain, spec)
 				sn.state.core.ApplySlot(idx, sn.specs, calendarcore.NearestReelSlot(anchor, matched, spec), true, sn.domain)
