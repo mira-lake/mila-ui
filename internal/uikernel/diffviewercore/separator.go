@@ -243,7 +243,7 @@ func (c *ScopeHintCache) RebuildPrefix(
 	if c.hints == nil {
 		c.hints = make(map[int]ScopeGapHint, len(c.matchScratch))
 	}
-	scopes := textdiffcore.IndexScopes(c.lineScratch)
+	scopes := textdiffcore.IndexScopes(c.lineScratch, c.lineScratch)
 	for hidden, m := range c.matchScratch {
 		if scope := scopes.Enclosing(m.beforeLine); scope != "" {
 			c.hints[hidden] = ScopeGapHint{

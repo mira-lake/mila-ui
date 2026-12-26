@@ -1,6 +1,7 @@
 package button
 
 import (
+	"strconv"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -53,29 +54,25 @@ func sameCopyWidths(a, b *copyWidths) bool {
 
 // CopyButton copies content only on native activation. Success appears only
 // after WriteClipboardThen succeeds; failures remain retryable. Repeated copies
-// restart feedback. Changing reactive content retires any displayed or in-flight
-// receipt. Supplying CopyButtonOptions.SourceVersion tracks that revision
-// instead so a func() string content is evaluated lazily on activation. The
-// returned element is for layout and focus, not OnClick.
+// restart feedback. Changing reactive content cancels a held press and retires
+// any pending or displayed receipt. With CopyButtonOptions.SourceVersion,
+// only revision changes invalidate a copy and content is read on activation.
+// The returned element is for layout and focus, not OnClick.
 func CopyButton[S1, S2 ui.StringValue](label S1, content S2, o CopyButtonOptions) ui.Element {
 	c := ui.Current()
 	lbl := buttonface.Label(label)
-	if o.SourceVersion != nil {
-		readContent := readers.StringGetter(content)
-		return mountCopyButton(c, lbl, readContent, false, nil, o)
+	readContent := readers.StringGetter(content)
+	src, _ := any(content).(ui.Reader[string])
+	if fn, ok := any(content).(func() string); ok && fn != nil && o.SourceVersion == nil {
+		src = ui.NewMemoFunc(readContent, nil)
 	}
-	readContent, contentDyn, _ := readers.String(content)
-	var srcReader ui.Reader[string]
-	if contentDyn {
-		srcReader, _ = any(content).(ui.Reader[string])
-	}
-	return mountCopyButton(c, lbl, readContent, contentDyn, srcReader, o)
+	return mountCopyButton(c, lbl, readContent, src, o)
 }
 
 func mountCopyButton(
 	c *ui.Context,
 	label buttonface.TextLabel,
-	readContent func() string, contentDyn bool, srcReader ui.Reader[string],
+	readContent func() string, srcReader ui.Reader[string],
 	o CopyButtonOptions,
 ) ui.Element {
 	readLabel := label.Read
@@ -85,7 +82,9 @@ func mountCopyButton(
 
 	b := ui.ButtonBase()
 	tokens := paintutil.ObserveTheme(b)
-	effDis := buttonface.ObserveDisabled(b)
+	if style.Busy != nil && !style.NoTabStop {
+		readers.WatchBool(style.Busy, func(busy, _ bool) { b.TabStop(!busy) })
+	}
 
 	duration := o.FeedbackDuration
 	if duration <= 0 {
@@ -93,34 +92,21 @@ func mountCopyButton(
 	}
 
 	if o.SourceVersion != nil {
-		var last int
-		readers.Untrack(func() { last = o.SourceVersion() })
-		flip := false
-		revSig := ui.NewSignal("0").OwnedWrite()
-		readers.Watch(func() bool {
-			next := o.SourceVersion()
-			if next == last {
-				return true
-			}
-			last = next
-			return false
-		}, func() {
-			flip = !flip
-			if flip {
-				revSig.Set("1")
-			} else {
-				revSig.Set("0")
-			}
+		srcReader = readers.Memo(func() string { return strconv.Itoa(o.SourceVersion()) })
+	}
+	var allow func() bool
+	if !readers.IsNil(srcReader) {
+		blocked := mount.GuardTargetRelease(b, func() func() bool {
+			source := srcReader.Peek()
+			return func() bool { return source == srcReader.Peek() }
 		})
-		srcReader = revSig
-	} else if contentDyn && srcReader == nil {
-		srcReader = ui.NewMemoFunc(readContent, nil)
+		allow = func() bool { return !blocked() }
 	}
 
 	status := clipboard.Bind(b, func() string { return ui.Untrack(readContent) }, clipboard.Options[string]{
 		Source:   srcReader,
+		Allow:    allow,
 		Duration: duration,
-		Disabled: effDis,
 		Busy:     style.Busy,
 		OnCopied: o.OnCopied,
 	})
@@ -169,6 +155,7 @@ func mountCopyButton(
 	}, sameCopyWidths)
 
 	if o.ExpandLabel {
+		effDis := buttonface.ObserveDisabled(b)
 		shownWidth := func() float32 {
 			ws := widthsMemo.Get()
 			switch status.Get() {
@@ -188,7 +175,7 @@ func mountCopyButton(
 			st := status.Get()
 			return st == clipboard.Succeeded || st == clipboard.Failed
 		}
-		tipShown := mountExpandingButton(c, b, tokens, reduced, style, shownMemo.Get, shownWidth, maxWidth, disabled, activeReceipt, func() {
+		tipShown := mountExpandingButton(b, tokens, reduced, style, shownMemo.Get, shownWidth, maxWidth, disabled, activeReceipt, func() {
 			copyButtonIcon(status, style, tokens)
 		})
 		// Supply accessible description only when the visual tooltip is
@@ -206,13 +193,13 @@ func mountCopyButton(
 				tok := tokens.Get()
 				padding, gap := buttonface.SizeSpacing(style.Size, tok)
 				width := widthsMemo.Get().maxW
-				return s.MinWidth(width + style.Size.IconSize() + gap + 2*padding + 2)
+				return s.Width(width + style.Size.IconSize() + gap + 2*padding + 2)
 			}))
 		}
 		b.Children(func() {
 			copyButtonIcon(status, style, tokens)
 			if !style.IconOnly {
-				ui.Text(shownMemo.Get).Style(s.SingleLine(true)).AccessHidden(true)
+				ui.Text(shownMemo.Get).Style(s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…")).AccessHidden(true)
 			}
 		})
 	}

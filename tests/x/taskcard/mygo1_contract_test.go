@@ -687,12 +687,27 @@ func TestTaskCardCaptureStealResetsPressedVisualState(t *testing.T) {
 }
 
 func TestSentReduceMotionForwardsToToolCallDetailExpand(t *testing.T) {
+	assertInstantDetail := func(t *testing.T, h *testkit.Harness, body string) {
+		t.Helper()
+		if !h.HasText(body) {
+			t.Fatal("detail body missing on the first frame")
+		}
+		// Newly mounted copy feedback publishes availability after its first paint.
+		if h.FrameRequested() && !h.Animating() && h.Timers() == 0 {
+			h.Frame()
+		}
+		if h.Animating() || h.Timers() != 0 || h.FrameRequested() {
+			t.Fatalf("detail expansion did not settle: anim=%v timers=%d req=%v",
+				h.Animating(), h.Timers(), h.FrameRequested())
+		}
+	}
+
 	t.Run("static", func(t *testing.T) {
-		mountCard := func(reduce bool) (*testkit.Harness, *taskcard.State, ui.Element) {
+		mountCard := func(reduce, disabled bool) (*testkit.Harness, *taskcard.State, ui.Element) {
 			st := taskcard.NewState()
 			var el ui.Element
 			h := testkit.New(t, func() {
-				ui.Column().Style(s.Width(420), s.Padding(12)).Children(func() {
+				ui.Column().Style(s.Width(420), s.Padding(12)).Disabled(disabled).Children(func() {
 					theme.WithReducedMotion(ui.NewSignal(reduce), func() {
 						el = taskcard.Card(st, taskcard.Options{
 							ToolName: prop.Str("Dispatch"),
@@ -713,8 +728,8 @@ func TestSentReduceMotionForwardsToToolCallDetailExpand(t *testing.T) {
 			return h, st, el
 		}
 
-		normalH, normalSt, normalEl := mountCard(false)
-		reducedH, reducedSt, reducedEl := mountCard(true)
+		normalH, normalSt, normalEl := mountCard(false, false)
+		reducedH, reducedSt, reducedEl := mountCard(true, false)
 		if reducedEl.Bounds() != normalEl.Bounds() {
 			t.Fatalf("scoped ReduceMotion changed sent card root sizing: reduced=%+v normal=%+v", reducedEl.Bounds(), normalEl.Bounds())
 		}
@@ -727,13 +742,13 @@ func TestSentReduceMotionForwardsToToolCallDetailExpand(t *testing.T) {
 
 		reducedSt.SetExpanded(true)
 		reducedH.Frame()
-		if reducedH.Animating() || reducedH.Timers() != 0 || reducedH.FrameRequested() {
-			t.Fatalf("static scoped ReduceMotion sent card animated detail expand: anim=%v timers=%d req=%v",
-				reducedH.Animating(), reducedH.Timers(), reducedH.FrameRequested())
-		}
-		if !reducedH.HasText("Full dispatch body") {
-			t.Fatal("static scoped ReduceMotion sent card did not reveal detail body")
-		}
+		assertInstantDetail(t, reducedH, "Full dispatch body")
+
+		disabledH, disabledSt, _ := mountCard(false, true)
+		disabledSt.SetExpanded(true)
+		disabledH.Frame()
+		assertInstantDetail(t, disabledH, "Full dispatch body")
+		disabledH.AssertZeroIdleRepaints(100)
 	})
 
 	t.Run("dynamic", func(t *testing.T) {
@@ -776,12 +791,6 @@ func TestSentReduceMotionForwardsToToolCallDetailExpand(t *testing.T) {
 		h.Frame()
 		st.SetExpanded(true)
 		h.Frame()
-		if h.Animating() || h.Timers() != 0 || h.FrameRequested() {
-			t.Fatalf("re-expanding while scoped ReduceMotion is true animated: anim=%v timers=%d req=%v",
-				h.Animating(), h.Timers(), h.FrameRequested())
-		}
-		if !h.HasText("Dynamic dispatch body") {
-			t.Fatal("dynamic scoped ReduceMotion sent card did not reveal detail body")
-		}
+		assertInstantDetail(t, h, "Dynamic dispatch body")
 	})
 }

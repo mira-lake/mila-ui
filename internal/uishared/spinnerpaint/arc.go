@@ -84,7 +84,8 @@ func paintArc(p *ui.Painter, r ui.Rect, ink, track s.Color, head float64, insetT
 	}
 	// Short straight segments retain native round caps and support a smoothly
 	// fading tail without shader, bitmap or per-frame resource creation.
-	const pieces = 32
+	// Smaller circles need fewer segments for the same chord error.
+	pieces := int(min(32, max(12, diameter)))
 	const sweep = 1.35 * math.Pi
 	var points [2][2]float32
 	layers := [...]struct {
@@ -103,7 +104,7 @@ func paintArc(p *ui.Painter, r ui.Rect, ink, track s.Color, head float64, insetT
 		sin, cos := math.Sincos(head - layer.lag - sweep)
 		points[0] = [2]float32{float32(cx + radius*cos), float32(cy + radius*sin)}
 		for i := range pieces {
-			t := float64(i+1) / pieces
+			t := float64(i+1) / float64(pieces)
 			sin, cos := math.Sincos(head - layer.lag - sweep*(1-t))
 			points[1] = [2]float32{float32(cx + radius*cos), float32(cy + radius*sin)}
 			p.StrokePolyline(points[:], layer.width, ink.Alpha(layer.alpha*float32(t*t)))

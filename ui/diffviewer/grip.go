@@ -10,6 +10,14 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
 )
 
+// The native editor centers its one-DIP divider inside the connector band.
+func (v *viewer) splitGap() float32 {
+	if v.d.Connectors && v.d.Layout == editor.DiffSplit {
+		return 56
+	}
+	return 1
+}
+
 func (v *viewer) splitMinBase(width float32) float32 {
 	m := float32(40)
 	if v.d.SideMin > m {
@@ -24,7 +32,7 @@ func (v *viewer) splitMinBase(width float32) float32 {
 func (v *viewer) splitPaneLayout(rX, width, gutter, char, percent, trackWidth float32, unified bool) diffviewercore.PaneLayout {
 	d := v.d
 	track := diffviewercore.TrackWidth(d.NoScrollbars, d.FitContent, trackWidth)
-	return diffviewercore.ComputePaneLayout(rX, width, gutter, char, percent, v.splitMinBase(width), track, unified, d.Indicators == editor.DiffClassic)
+	return diffviewercore.ComputePaneLayout(rX, width, gutter, char, percent, v.splitMinBase(width), track, v.splitGap(), unified, d.Indicators == editor.DiffClassic)
 }
 
 func (v *viewer) splitPanes(width, char, percent, trackWidth float32) diffviewercore.PaneLayout {
@@ -64,18 +72,18 @@ func (v *viewer) guardGrip(input ui.Element, auxiliary *bool) {
 			return
 		}
 		width := input.LayoutBounds().W
-		room = max(0, width-1)
+		room = max(0, width-v.splitGap())
 		char := codechrome.MeasureCharWidth(p, codechrome.EditorFont(d.Font))
 		limit = v.splitPanes(width, char, 100, p.Theme().ScrollbarStyle.TrackWidth).NewW
 		if active || !hidden.Peek() {
 			vp := v.codeViewport(ui.Rect{X: r.X, Y: r.Y, W: width, H: input.LayoutBounds().H})
 			if vp.H > 0 {
-				p.Fill(ui.Rect{X: vp.X + leftWidth(), Y: vp.Y, W: 1, H: vp.H}, p.Theme().Accent, 0)
+				p.Fill(ui.Rect{X: vp.X + leftWidth() + (v.splitGap()-1)/2, Y: vp.Y, W: 1, H: vp.H}, p.Theme().Accent, 0)
 			}
 		}
 	})
 	grip.HitTest(func(x, y float32, r ui.Rect) bool {
-		left := leftWidth()
+		left := leftWidth() + (v.splitGap()-1)/2
 		r.H = input.LayoutBounds().H
 		r = v.codeViewport(r)
 		if x-r.X < left-2.5 || x-r.X > left+3.5 || y < r.Y || y > r.Y+r.H {

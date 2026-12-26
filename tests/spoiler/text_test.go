@@ -861,3 +861,35 @@ func TestSpoilerDisabledContract(t *testing.T) {
 		Fires: func() int { return fires },
 	})
 }
+
+func TestDisclosureUnmountBeforeValueChange(t *testing.T) {
+	for _, click := range []bool{true, false} {
+		state := spoiler.NewState()
+		show := ui.NewSignal(true)
+		value := ui.NewSignal("original")
+		h := testkit.New(t, func() {
+			ui.Show(func() bool { return show.Get() && !state.Revealed() }, func() {
+				spoiler.Text(state, value, spoiler.Options{Label: prop.Str("Field")})
+			})
+			ui.Show(func() bool { return !show.Get() }, func() {
+				spoiler.Text(state, value, spoiler.Options{Label: prop.Str("Field")})
+			})
+		}, testkit.WithSize(300, 80))
+		h.SetLocale("en")
+		if click {
+			h.MustClick("Show Field")
+		} else {
+			state.SetRevealed(true)
+			h.Frame()
+		}
+		if !state.PeekRevealed() {
+			t.Fatal("click failed to reveal")
+		}
+		value.Set("replacement")
+		show.Set(false)
+		h.Frame()
+		if accessContainsSecret(h, "replacement") || state.PeekRevealed() {
+			t.Errorf("click=%t: replacement disclosed on remount", click)
+		}
+	}
+}

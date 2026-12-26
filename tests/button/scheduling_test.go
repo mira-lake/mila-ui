@@ -24,7 +24,7 @@ func observeButtonPaints(count *int) {
 }
 
 func TestButtonMotionStopsAndResumes(t *testing.T) {
-	for _, kind := range []string{"loading", "icon", "progress", "toggle", "mode", "menu"} {
+	for _, kind := range []string{"loading", "icon", "progress", "toggle", "menu"} {
 		t.Run(kind, func(t *testing.T) {
 			const clipW = 160
 			explicit := ui.NewSignal(false)
@@ -55,11 +55,6 @@ func TestButtonMotionStopsAndResumes(t *testing.T) {
 							b = button.Button("Load", button.Options{Style: style, Progress: true})
 						case "toggle":
 							b = button.ToggleButton(selected, "Load", button.Options{Style: style, Progress: true})
-						case "mode":
-							b = button.ModeButton(selected, [2]button.ButtonMode{
-								{Label: prop.Str("Load"), Icon: icons.Download},
-								{Label: prop.Str("Save")},
-							}, style)
 						case "menu":
 							b = button.MenuButton(open, "Load", button.Options{Style: style, Progress: true}).Trigger
 						}
@@ -146,5 +141,27 @@ func TestLoadingOutlineUsesDisabledInk(t *testing.T) {
 				t.Fatalf("disabled outline pixel = %v, want %v", pixel, ink)
 			}
 		})
+	}
+}
+
+func TestModeBusyUsesOrdinaryButtonFeedback(t *testing.T) {
+	for _, withIcon := range []bool{false, true} {
+		h := testkit.New(t, func() {
+			style := button.Style{Busy: prop.True}
+			first := button.ButtonMode{Label: prop.Str("Save")}
+			if withIcon {
+				first.Icon = icons.Play
+			}
+			ui.Column().Children(func() {
+				button.Button("Save", button.Options{Style: style, Icon: first.Icon})
+				button.ModeButton(ui.NewSignal(false), [2]button.ButtonMode{first, {Label: prop.Str("Edit")}}, style)
+			})
+		})
+		h.Advance(time.Second)
+		before := h.Stats().Painted
+		h.Advance(time.Second)
+		if extra := h.Stats().Painted - before; extra != 0 {
+			t.Errorf("icon=%t: unexpected progress paints %d", withIcon, extra)
+		}
 	}
 }

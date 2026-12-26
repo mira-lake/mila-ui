@@ -1240,3 +1240,55 @@ func TestCardSpaceRetiresOnSameBatchDisableAndOwnerChange(t *testing.T) {
 		}
 	})
 }
+
+func TestCardDisclosureFollowsIdentity(t *testing.T) {
+	for _, id := range []string{"", "a.go"} {
+		a := turnchanges.FileChange{ID: id, Path: "a.go"}
+		b := turnchanges.FileChange{ID: "a.go", Path: "b.go"}
+		files := ui.NewSignalFunc([]turnchanges.FileChange{a}, nil)
+		state := turnchanges.State{Expanded: true, ExpandedFile: map[string]bool{"a.go": true}}
+		tt := reducedTester(t, func() {
+			turnchanges.Card(&state, files.Get, turnchanges.Options{RenderPreview: func(f turnchanges.FileChange) { ui.Text("preview " + f.Path) }})
+		}, 620, 380)
+		for i, rows := range [][]turnchanges.FileChange{{a, b}, {b, a}, {a}, {a, b}, {b}} {
+			files.Set(rows)
+			tt.Frame()
+			tt.Frame()
+			if tt.HasText("preview b.go") || tt.HasText("preview a.go") != (i < 4) {
+				t.Errorf("id=%q step %d: %v", id, i, tt.Texts())
+			}
+		}
+	}
+}
+
+func TestRowTypographyScale(t *testing.T) {
+	for _, base := range []float32{11, 14, 14.5, 17} {
+		ty := func(reading float32) theme.TypographyTokens {
+			return theme.NewAppearance(theme.AppearanceOptions{Typography: theme.TypographyOptions{BaseSize: base, ReadingSize: reading}}).Tokens().Typography
+		}
+		a, b := ty(14), ty(19)
+		if a.Body == b.Body && (a.Caption != b.Caption || a.Label != b.Label) {
+			t.Errorf("sizes %v %v", a, b)
+		}
+	}
+}
+
+func TestControlledDisclosureWithKeyConflict(t *testing.T) {
+	a, b := turnchanges.FileChange{Path: "a.go"}, turnchanges.FileChange{ID: "a.go", Path: "b.go"}
+	state := turnchanges.State{Expanded: true, ExpandedFile: map[string]bool{"a.go": true}}
+	files := ui.NewSignalFunc([]turnchanges.FileChange{a}, nil)
+	tt := reducedTester(t, func() {
+		turnchanges.Card(&state, files.Get, turnchanges.Options{RenderPreview: func(f turnchanges.FileChange) { ui.Text("preview " + f.Path) }, OnStateChange: func(next turnchanges.State) { state = next; state.Refresh() }})
+	}, 620, 380)
+	files.Set([]turnchanges.FileChange{a, b})
+	tt.Frame()
+	if !tt.HasText("preview a.go") || tt.HasText("preview b.go") || !state.FileExpanded("a.go") {
+		t.Fatal("controlled state changed on file update")
+	}
+	if err := tt.Click("a.go"); err != nil {
+		t.Fatal(err)
+	}
+	if tt.HasText("preview a.go") || tt.HasText("preview b.go") || len(state.ExpandedFile) != 0 {
+		t.Fatal("proposal used stale keys")
+	}
+}

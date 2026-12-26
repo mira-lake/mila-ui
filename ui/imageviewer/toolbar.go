@@ -147,7 +147,7 @@ func (vc *viewerController) bindModalKeys(panel ui.Element) {
 			}
 			return
 		}
-		if ev.Kind != ui.InputKeyDown || vc.winHidden.Peek() {
+		if ev.Kind != ui.InputKeyDown || vc.availability.Peek().Hidden {
 			return
 		}
 		key, dup := numpadCodeKey(ev.Code, ev.Key)
@@ -293,8 +293,9 @@ func (vc *viewerController) mountToolbar(gen uint64) {
 
 	inlineActions := ui.NewMemo(func() bool { return hasActions && !stacked.Get() })
 
+	var row ui.Element
 	bar.Children(func() {
-		row := ui.Row().Key("toolbar-primary").Style(
+		row = ui.Row().Key("toolbar-primary").Style(
 			s.MaxWidth(s.Percent(100)),
 			s.MinWidth(0),
 			s.Align(s.Center),
@@ -421,6 +422,7 @@ func (vc *viewerController) mountToolbar(gen uint64) {
 	// stacked bars) and LTR/RTL single-row overflow without scheduling extra
 	// frames when the standard single-row bar fits within default clearance.
 	clearancePostPending := false
+	var stackedWidth, stackedHeight, measuredAt float32
 	bar.DrawOver(func(_ *ui.Painter, br ui.Rect) {
 		if !tbAlive {
 			return
@@ -442,27 +444,45 @@ func (vc *viewerController) mountToolbar(gen uint64) {
 				}
 			}
 		}
-		if !hasActions || !inlineActions.Peek() {
-			return
-		}
-		cr := closeSlot.Bounds()
-		ar := vc.inlineActionsSlot.Bounds()
-		if br.W <= 0 || cr.W <= 0 || ar.W <= 0 {
+		if !hasActions || overflowPostPending {
 			return
 		}
 		w := vc.winSize.Peek().Width
-		m := imagecore.ComputeToolbarMetrics(w)
-		rtl := vc.dirSig.Peek() == ui.RightToLeft
-		if overflow.RecordOverflow(w, toCoreRect(br), toCoreRect(cr), toCoreRect(ar), m.MaxBarW, rtl) && !overflowPostPending {
-			overflowPostPending = true
-			if cx := vc.ctx(); cx != nil {
-				cx.Post(func() {
-					overflowPostPending = false
-					if tbAlive {
-						overflowTick.Set(overflowTick.Peek() + 1)
-					}
-				})
+		if inlineActions.Peek() {
+			measuredAt = 0
+			cr := closeSlot.Bounds()
+			ar := vc.inlineActionsSlot.Bounds()
+			if br.W <= 0 || cr.W <= 0 || ar.W <= 0 {
+				return
 			}
+			m := imagecore.ComputeToolbarMetrics(w)
+			rtl := vc.dirSig.Peek() == ui.RightToLeft
+			if !overflow.RecordOverflow(w, toCoreRect(br), toCoreRect(cr), toCoreRect(ar), m.MaxBarW, rtl) {
+				return
+			}
+		} else {
+			// Retry inline layout only when the stacked content shrinks at a
+			// stable window width. Resizing still uses the width hysteresis.
+			if !row.Valid() {
+				return
+			}
+			ar := vc.stackedActionsSlot.Bounds()
+			width := ar.W + row.Bounds().W
+			shrank := measuredAt == w && (width < stackedWidth-0.5 || br.H < stackedHeight-0.5)
+			measuredAt, stackedWidth, stackedHeight = w, width, br.H
+			if !shrank {
+				return
+			}
+			overflow = imagecore.ToolbarOverflow{}
+		}
+		overflowPostPending = true
+		if cx := vc.ctx(); cx != nil {
+			cx.Post(func() {
+				overflowPostPending = false
+				if tbAlive {
+					overflowTick.Set(overflowTick.Peek() + 1)
+				}
+			})
 		}
 	})
 }

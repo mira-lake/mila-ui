@@ -556,3 +556,41 @@ func TestDiffViewerFitContentInsideOuterScroll(t *testing.T) {
 		})
 	}
 }
+
+func TestScopeAcrossEditable(t *testing.T) {
+	const header = "func work() {"
+	body := "\n" + header + "\n" + strings.Repeat("  work()\n", 20) + "  return"
+	d := editor.DiffState{Old: editor.NewBuffer("a" + body + "\n"), New: editor.NewBuffer("b" + body), Layout: editor.DiffUnified, FitContent: true}
+	rev := ui.NewSignal(uint64(0))
+	edit := ui.NewSignal(false)
+	tt := tester(t, func() {
+		diffviewer.DiffViewer(&d, diffviewer.Options{Revision: rev.Get, Editable: edit.Get, ShowScopeContext: true})
+	}, 720, 600)
+	for i, on := range []bool{false, true, false} {
+		edit.Set(on)
+		rev.Set(uint64(i))
+		tt.Frame()
+		tt.Frame()
+		if !tt.HasText(header) {
+			t.Errorf("editable %t: %v", on, tt.Texts())
+		}
+	}
+}
+
+func TestScopeAfterNativeCollapse(t *testing.T) {
+	const header = "func previous() {"
+	body := "\n" + header + "\n" + strings.Repeat("  work()\n", 20)
+	d := editor.DiffState{Old: editor.NewBuffer("a" + body + "old"), New: editor.NewBuffer("b" + body + "new"), Layout: editor.DiffUnified, FitContent: true}
+	tt := tester(t, func() { diffviewer.DiffViewer(&d, diffviewer.Options{ShowScopeContext: true}) }, 720, 600)
+	if !tt.HasText(header) {
+		t.Fatal("initial scope missing")
+	}
+	d.ExpandAll()
+	tt.Frame()
+	d.CollapseAll()
+	tt.Frame()
+	tt.Frame()
+	if !tt.HasText(header) {
+		t.Fatal("collapsed scope missing")
+	}
+}

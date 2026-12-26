@@ -33,7 +33,6 @@ type BellConfig struct {
 
 // BellMotion tracks continuous open-tilt and damped-oscillation bell ring poses.
 type BellMotion struct {
-	Open   bool
 	lastAt time.Time
 
 	tiltFrom   float32
@@ -69,7 +68,6 @@ func (st *BellMotion) Animating() bool {
 // Snap immediately settles the bell at the resting pose for open.
 func (st *BellMotion) Snap(open bool) {
 	target := bellTiltTarget(open)
-	st.Open = open
 	st.tiltFrom = target
 	st.tiltTo = target
 	st.tiltStart = time.Time{}
@@ -84,16 +82,16 @@ func (st *BellMotion) Snap(open bool) {
 }
 
 func (st *BellMotion) sampleTime(now time.Time) time.Time {
-	if !st.lastAt.IsZero() && now.Before(st.lastAt) {
+	if now.Before(st.lastAt) {
 		return st.lastAt
 	}
 	st.lastAt = now
 	return now
 }
 
-// PruneFinished retires finished motion channels without redundant
+// pruneFinished retires finished motion channels without redundant
 // trigonometric evaluation and returns the clamped monotonic sample time.
-func (st *BellMotion) PruneFinished(now time.Time, cfg BellConfig) time.Time {
+func (st *BellMotion) pruneFinished(now time.Time, cfg BellConfig) time.Time {
 	if !st.Animating() {
 		return now
 	}
@@ -193,7 +191,7 @@ func (st *BellMotion) sampleRing(at time.Time, cfg BellConfig) (bodyDeg, clapper
 
 // Sample evaluates the composed bell body angle and relative clapper lag at now.
 func (st *BellMotion) Sample(now time.Time, cfg BellConfig) (bodyDeg, clapperRelDeg float32, done bool) {
-	at := st.PruneFinished(now, cfg)
+	at := st.pruneFinished(now, cfg)
 	tilt := st.sampleTilt(at)
 	ringBody, ringRel, _, _ := st.sampleRing(at, cfg)
 	return tilt + ringBody, ringRel, !st.Animating()
@@ -201,10 +199,9 @@ func (st *BellMotion) Sample(now time.Time, cfg BellConfig) (bodyDeg, clapperRel
 
 // StartTilt retargets the resting open/closed tilt smoothly from the current angle.
 func (st *BellMotion) StartTilt(now time.Time, open bool, cfg BellConfig) {
-	at := st.PruneFinished(now, cfg)
+	at := st.pruneFinished(now, cfg)
 	cur := st.sampleTilt(at)
 	target := bellTiltTarget(open)
-	st.Open = open
 	dist := float32(math.Abs(float64(target - cur)))
 	full := float32(math.Abs(float64(BellOpenAngle)))
 	if dist <= 1e-3 || full <= 0 || cfg.TiltDuration <= 0 {
@@ -215,9 +212,14 @@ func (st *BellMotion) StartTilt(now time.Time, open bool, cfg BellConfig) {
 		st.tiltActive = false
 		return
 	}
-	minStep := cfg.TiltDuration / 180
-	ratio := min(1.0, float64(dist)/float64(full))
-	dur := max(minStep, time.Duration(math.Round(float64(cfg.TiltDuration)*ratio)))
+	// Preserve the integer duration at full distance. The largest duration
+	// rounds up to 2^63 when converted to float64.
+	dur := cfg.TiltDuration
+	if dist < full {
+		ratio := float64(dist) / float64(full)
+		dur = max(1, dur/180, time.Duration(math.Round(float64(dur)*ratio)))
+	}
+	st.lastAt = at
 	st.tiltFrom = cur
 	st.tiltTo = target
 	st.tiltStart = at
@@ -227,10 +229,11 @@ func (st *BellMotion) StartTilt(now time.Time, open bool, cfg BellConfig) {
 
 // TriggerRing starts or continuously coalesces a bounded bell ring oscillation.
 func (st *BellMotion) TriggerRing(now time.Time, open bool, cfg BellConfig) {
-	at := st.PruneFinished(now, cfg)
+	at := st.pruneFinished(now, cfg)
 	if cfg.RingDuration <= 0 {
 		return
 	}
+	st.lastAt = at
 	baseVel := bellRingBaseVel
 	if open {
 		baseVel *= bellRingOpenScale

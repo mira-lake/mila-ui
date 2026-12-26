@@ -430,3 +430,32 @@ func TestApplyFooterBeforeLayout(t *testing.T) {
 		})
 	}
 }
+
+func TestApplyWithinOpeningUsesCallerOrder(t *testing.T) {
+	var st imageviewer.State
+	req := st.Open(imageviewer.Item{})
+	for _, img := range []*ui.Bitmap{solidBitmap(400, 200), solidBitmap(100, 50)} {
+		if !st.Apply(req, imageviewer.Item{Image: img}) || st.Current().Image != img {
+			t.Fatal("replacement within current opening rejected")
+		}
+	}
+}
+
+func TestQueuedZoomCancelsBackdropAfterUpgrade(t *testing.T) {
+	for _, key := range []ui.Key{ui.KeyEqual, ui.Key1} {
+		var st imageviewer.State
+		req := st.Open(imageviewer.Item{Image: solidBitmap(400, 100)})
+		h := testkit.New(t, func() { imageviewer.Viewer(&st, imageviewer.Options{}) }, testkit.WithSize(800, 600), testkit.WithReduceMotion(true))
+		start := pt(10, 120)
+		h.Press(start, 0)
+		if !st.Apply(req, imageviewer.Item{Image: solidBitmap(1600, 400)}) {
+			t.Fatal("upgrade rejected")
+		}
+		h.Key(0, key)
+		h.Release(start)
+		h.Frame()
+		if !st.IsOpen() || st.IsFitted() {
+			t.Errorf("key %v: open=%v fitted=%v", key, st.IsOpen(), st.IsFitted())
+		}
+	}
+}

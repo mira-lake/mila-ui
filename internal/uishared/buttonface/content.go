@@ -77,6 +77,9 @@ type ContentOptions struct {
 	EndIcon   func() *ui.SVG
 	Progress  bool
 	IconAngle prop.Float32
+	// TrackIcon supplies the host's availability policy for a rotating slot.
+	// A slot without an availability source applies its angle immediately.
+	TrackIcon func(ui.Element) prop.Bool
 	Content   func()
 }
 
@@ -154,20 +157,26 @@ func Icon(o ContentOptions) {
 		if o.IconAngle != nil {
 			angleFn := o.IconAngle
 			reduced := motion.Reduced()
-			initAngle := ui.Untrack(angleFn)
-			anim := ui.NewAnimated(initAngle, ui.Animation{Duration: 200 * time.Millisecond})
-			c := ui.Current()
-			hidden := c.WindowHidden()
+			var canAnimate prop.Bool
+			if o.TrackIcon != nil {
+				canAnimate = o.TrackIcon(slot)
+			}
+			anim := ui.NewAnimated(0, ui.Animation{Duration: 200 * time.Millisecond})
+			initialized := false
 			readers.WatchUint64(func() uint64 {
 				angle := angleFn()
+				if math.IsNaN(float64(angle)) || math.IsInf(float64(angle), 0) {
+					angle = anim.Target()
+				}
 				bits := uint64(math.Float32bits(angle)) << 1
-				if reduced.Get() || hidden.Get() {
+				if reduced.Get() || !prop.ReadBool(canAnimate) || o.Style.IconOnly && iconFn() == nil {
 					bits |= 1
 				}
 				return bits
 			}, func(next, _ uint64) {
 				angle := math.Float32frombits(uint32(next >> 1))
-				if next&1 != 0 {
+				if !initialized || next&1 != 0 {
+					initialized = true
 					anim.Jump(angle)
 				} else {
 					anim.Set(angle)
