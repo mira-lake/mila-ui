@@ -1,6 +1,7 @@
 package filetree
 
 import (
+	"strconv"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -42,6 +43,11 @@ func (rt *treeRuntime) fileMenuGroups(key string) []menu.MenuGroup {
 	writable := n != nil && !n.ReadOnly && !readOnly && rt.o.OnAction != nil && m.pending == nil
 	parent := m.node(m.Directory(key))
 	create := parent != nil && !parent.ReadOnly && !readOnly && rt.o.OnAction != nil && m.pending == nil
+	targets := m.deleteItems(key)
+	deleteCount := ""
+	if len(targets) > 1 {
+		deleteCount = strconv.Itoa(len(targets))
+	}
 	var groups []menu.MenuGroup
 	if rt.o.OnOpenInTab != nil && n != nil && !n.Directory {
 		groups = append(groups, menu.MenuGroup{
@@ -64,25 +70,25 @@ func (rt *treeRuntime) fileMenuGroups(key string) []menu.MenuGroup {
 				{
 					ID: "copy-path-options",
 					Items: []menu.Entry{
-						{ID: fileTreeCopyAbsID, Label: rt.text("CopyAbsPath")},
-						{ID: fileTreeCopyRelID, Label: rt.text("CopyRelPath")},
-						{ID: fileTreeCopyNameID, Label: rt.text("CopyFileName")},
+						{ID: fileTreeCopyAbsID, Label: rt.text("CopyAbsPath"), Disabled: n == nil || n.Path == ""},
+						{ID: fileTreeCopyRelID, Label: rt.text("CopyRelPath"), Disabled: n == nil || n.Path == ""},
+						{ID: fileTreeCopyNameID, Label: rt.text("CopyFileName"), Disabled: n == nil || copyName(n) == ""},
 					},
 				},
 			},
 		},
-		{ID: string(FileTreeDelete), Label: rt.text("Delete"), Icon: icons.Trash2(), Danger: true, Disabled: !writable},
+		{ID: string(FileTreeDelete), Label: rt.text("Delete"), Icon: icons.Trash2(), Danger: true, Value: deleteCount, Disabled: !writable || len(targets) == 0},
 	}})
 	return groups
 }
 
-func (rt *treeRuntime) applyMenuAction(expectedModel *fileTreeModel, key string, action string) {
+func (rt *treeRuntime) applyMenuAction(expectedModel uint64, key string, action string) {
 	rt.applyMenuActionForItem(expectedModel, key, Item{}, action)
 }
 
-func (rt *treeRuntime) applyMenuActionForItem(expectedModel *fileTreeModel, key string, expectedItem Item, action string) {
+func (rt *treeRuntime) applyMenuActionForItem(expectedModel uint64, key string, expectedItem Item, action string) {
 	s, m := rt.st, rt.boundModel
-	if !rt.alive || expectedModel == nil || m != expectedModel || !rt.canActFor(s, m) {
+	if !rt.alive || m == nil || m.instanceID != expectedModel || !rt.canActFor(s, m) {
 		return
 	}
 	if s.prepare().node(key) == nil {
@@ -106,8 +112,8 @@ func (rt *treeRuntime) applyMenuActionForItem(expectedModel *fileTreeModel, key 
 		rt.c.Clipboard().SetText(relativeFileTreePath(rootPath, item.Ref.Path))
 		return
 	case fileTreeCopyNameID:
-		if item.Ref.Path != "" {
-			rt.c.Clipboard().SetText(pathcore.LiteralBase(item.Ref.Path))
+		if name := copyName(m.node(key)); name != "" {
+			rt.c.Clipboard().SetText(name)
 		}
 		return
 	case "copy-path":
@@ -125,17 +131,38 @@ func (rt *treeRuntime) applyMenuActionForItem(expectedModel *fileTreeModel, key 
 		s.Edit(m.keys.item(targetKey), FileTreeAction(action))
 		return
 	}
-	items := []Item{item}
-	if m.chosen.Has(key) {
-		topKeys := m.TopItems(m.Tree.Selection(&m.chosen))
-		items = make([]Item, len(topKeys))
-		for i, k := range topKeys {
-			items[i] = m.keys.item(k)
-		}
+	items := m.deleteItems(key)
+	if len(items) == 0 {
+		return
 	}
 	if q, ok := s.Request(FileTreeDelete, item, items, ""); ok {
 		rt.o.OnAction(q)
 	}
+}
+
+func copyName(n *FileNode) string {
+	if n.Path != "" {
+		return pathcore.LiteralBase(n.Path)
+	}
+	return n.Name
+}
+
+func (m *fileTreeModel) deleteItems(key string) []Item {
+	if n := m.node(key); n == nil || n.ReadOnly {
+		return nil
+	}
+	if !m.chosen.Has(key) || m.chosen.Len() == 1 {
+		return []Item{m.keys.item(key)}
+	}
+	keys := m.TopItems(m.Tree.Selection(&m.chosen))
+	items := make([]Item, len(keys))
+	for i, k := range keys {
+		if n := m.node(k); n == nil || n.ReadOnly {
+			return nil
+		}
+		items[i] = m.keys.item(k)
+	}
+	return items
 }
 
 func joinFileTreeRootPath(rootPath, rawPath string) string {

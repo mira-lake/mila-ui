@@ -75,7 +75,7 @@ type FileSubscription struct {
 	Directories []string
 	// CurrentPath is the literal path of the active or focused directory context.
 	CurrentPath string
-	// Active reports whether at least one mounted FileTree view is observing this state.
+	// Active reports whether the host is visible, connected, and not paused.
 	Active bool
 }
 
@@ -112,7 +112,7 @@ type State struct {
 
 	nodesSource    FileRef
 	hasNodesSource bool
-	reads          map[uint64]FileTreeRead
+	reads          map[uint64]pendingRead
 	view           *fileTreeModel
 	rev            *ui.Signal[uint64]
 	nextModelID    uint64
@@ -172,9 +172,15 @@ func (s *State) SelectedValue() string {
 	return s.Selected
 }
 
-// SetSelected updates Selected and notifies mounted FileTree views when it changes.
+// SetSelected selects the first visible match in display order. Use Reveal
+// to disambiguate items with the same ID across sources.
 func (s *State) SetSelected(id string) {
-	if s == nil || s.Selected == id {
+	if s == nil {
+		return
+	}
+	if s.view != nil && s.view.reveal != (Item{}) {
+		s.view.reveal = Item{}
+	} else if s.Selected == id {
 		return
 	}
 	s.Selected = id
@@ -202,7 +208,7 @@ func (s *State) SetActive(item Item) {
 	s.active = item
 	if s.autoReveal && item != (Item{}) {
 		s.pendingAutoReveal = item
-		s.Locate(item, false)
+		s.locate(item, false)
 		return
 	}
 	s.pendingAutoReveal = Item{}
@@ -228,7 +234,7 @@ func (s *State) SetAutoReveal(on bool) {
 	s.autoReveal = on
 	if on && s.active != (Item{}) {
 		s.pendingAutoReveal = s.active
-		s.Locate(s.active, false)
+		s.locate(s.active, false)
 		return
 	}
 	s.pendingAutoReveal = Item{}
@@ -244,6 +250,11 @@ func (s *State) Locate(item Item, highlight bool) {
 	if s == nil {
 		return
 	}
+	s.pendingAutoReveal = Item{}
+	s.locate(item, highlight)
+}
+
+func (s *State) locate(item Item, highlight bool) {
 	s.locateSeq++
 	s.locateTarget = item
 	s.locateHighlight = highlight && item != (Item{})
@@ -410,7 +421,9 @@ func (s *State) Invalidate() {
 	}
 	s.observeRef()
 	s.reconcileReads()
-	s.invalidateView()
+	if m := s.view; m != nil && (m.ref != s.Ref || !m.sameStructure(s.Nodes)) {
+		s.invalidateView()
+	}
 	s.bumpRev()
 }
 
@@ -428,17 +441,22 @@ func (s *State) Begin(n *FileNode) FileTreeRead {
 	return s.beginRead(n)
 }
 
+type pendingRead struct {
+	FileTreeRead
+	node *FileNode
+}
+
 func (s *State) beginRead(n *FileNode) FileTreeRead {
 	if s == nil || n == nil {
 		return FileTreeRead{}
 	}
 	if s.reads == nil {
-		s.reads = make(map[uint64]FileTreeRead)
+		s.reads = make(map[uint64]pendingRead)
 	}
 	delete(s.reads, n.Request)
 	n.Request, n.Loading = fileTreeAttempts.Add(1), true
 	read := FileTreeRead{Ref: s.Ref, Node: n.ID, Request: n.Request, Item: s.Item(n)}
-	s.reads[read.Request] = read
+	s.reads[read.Request] = pendingRead{read, n}
 	s.invalidateView()
 	s.bumpRev()
 	return read
@@ -469,27 +487,33 @@ func (s *State) Apply(t FileTreeRead, children []*FileNode, detail string) bool 
 	if s == nil {
 		return false
 	}
-	if original, ok := s.reads[t.Request]; !ok || original != t || t.Ref != s.Ref {
+	original, ok := s.reads[t.Request]
+	if !ok || original.FileTreeRead != t || t.Ref != s.Ref {
 		return false
 	}
-	found := findFileNode(s.Nodes, func(n *FileNode) bool {
-		return n.Directory && n.Request == t.Request && n.Loading && s.Item(n) == t.Item
-	})
-	if found == nil {
+	found := original.node
+	if !found.Directory || found.Request != t.Request || !found.Loading || s.Item(found) != t.Item {
 		return false
 	}
 	delete(s.reads, t.Request)
 	found.Loading, found.Error = false, detail
 	if detail == "" {
 		retainFileNodes(found.Children, children, s.Ref)
+		replaced := len(found.Children) > 0
 		found.Children, found.Loaded, found.Partial = children, true, false
+		// Rebind outstanding descendant reads when replacing existing children.
+		if replaced {
+			s.reconcileReads()
+		}
 	}
-	s.Invalidate()
+	s.invalidateView()
+	s.bumpRev()
 	return true
 }
 
-// Subscription is invoked by host visibility/connection/expansion actions, never
-// by rendering. False cancels reads only; execution and file drafts are untouched.
+// Subscription cancels reads if the host is hidden, disconnected or paused.
+// Call it on visibility, connection or expansion changes, outside rendering.
+// Pending actions and drafts are untouched.
 func (s *State) Subscription(visible, connected, paused bool, current string) FileSubscription {
 	if s == nil {
 		return FileSubscription{}
@@ -528,11 +552,11 @@ func (s *State) reconcileReads() {
 	if s == nil || len(s.reads) == 0 {
 		return
 	}
-	live := make(map[uint64]FileTreeRead, len(s.reads))
+	live := make(map[uint64]pendingRead, len(s.reads))
 	walkFileNodes(s.Nodes, fileChildren, func(n *FileNode) bool {
 		if read, ok := s.reads[n.Request]; ok && n.Loading {
 			if n.Directory && read.Ref == s.Ref && read.Item == s.Item(n) {
-				live[n.Request] = read
+				live[n.Request] = pendingRead{read.FileTreeRead, n}
 			} else {
 				n.Request, n.Loading = 0, false
 			}

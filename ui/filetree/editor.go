@@ -22,7 +22,10 @@ func (rt *treeRuntime) mountNameEditor(model *fileTreeModel, editGen uint64, tar
 		return
 	}
 	initRef := st.Ref
-	draftSig := ui.NewSignal(model.Name).OwnedWrite()
+	if model.draft == nil {
+		model.draft = ui.NewSignal(model.Name).OwnedWrite()
+	}
+	draftSig := model.draft
 
 	isCurrent := func() bool {
 		return rt.alive &&
@@ -55,7 +58,8 @@ func (rt *treeRuntime) mountNameEditor(model *fileTreeModel, editGen uint64, tar
 			return
 		}
 		if strings.TrimSpace(name) == "" || name == "." || name == ".." || strings.ContainsAny(name, "/\\\x00") {
-			model.errorText = rt.text("InvalidName")
+			model.invalidName = true
+			model.errorText = ""
 			model.errorAtDraft = true
 			st.bumpRev()
 			return
@@ -125,6 +129,10 @@ func (rt *treeRuntime) mountNameEditor(model *fileTreeModel, editGen uint64, tar
 				return
 			}
 			model.Name = draftSig.Peek()
+			if model.invalidName {
+				model.invalidName = false
+				st.bumpRev()
+			}
 		}
 		inDraftOnChange := false
 		inputEl.OnChange(func() {
@@ -199,9 +207,7 @@ func (rt *treeRuntime) mountNameEditor(model *fileTreeModel, editGen uint64, tar
 	}, func(foc, _ bool) {
 		if rt.alive {
 			rt.editorFocusWithin.Set(foc)
-			if foc {
-				rt.editorHadFocus = true
-			}
+
 		}
 	})
 
@@ -347,4 +353,20 @@ func bindNameAction(b, editorRow ui.Element, preedit *overlay.PreeditTracker, rt
 		action()
 		return true
 	})
+}
+
+func (m *fileTreeModel) hasEditor() bool {
+	for _, v := range m.views {
+		if v.alive && v.o.OnAction != nil && !readers.PeekBool(v.o.ReadOnly) {
+			return true
+		}
+	}
+	return false
+}
+
+func (rt *treeRuntime) issueText(m *fileTreeModel) string {
+	if m.invalidName && rt.editable {
+		return rt.text("InvalidName")
+	}
+	return m.errorText
 }

@@ -1,6 +1,7 @@
 package filetree
 
 import (
+	"slices"
 	"time"
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
@@ -24,7 +25,7 @@ func (d *rowDragSource) current() bool {
 		return false
 	}
 	m := d.owner.view
-	return m != nil && m.drag == d && d.owner.Ref == d.ref && d.rt.canActFor(d.owner, m)
+	return d.rt.winActive.Peek() && m != nil && m.drag == d && d.owner.Ref == d.ref && d.rt.canActFor(d.owner, m)
 }
 
 // A move uses the originating tree's private row identities. Exporting
@@ -163,7 +164,7 @@ func (rt *treeRuntime) movableItems(p filedrag.Payload, target Item) []Item {
 	}
 	// The host may publish a different snapshot or revoke write permissions
 	// while checking the move.
-	if !rt.o.CanMove(items, target) {
+	if !rt.o.CanMove(slices.Clone(items), target) {
 		return nil
 	}
 	return check()
@@ -236,7 +237,7 @@ func (rt *treeRuntime) scheduleHoverExpand(s *State, m *fileTreeModel, key strin
 			m.open.Add(key)
 			if m.query == "" {
 				m.RememberOpen(&m.open)
-				if read := rt.applyDirectoryOpen(s, m, key, true); read.Request != 0 && rt.canActFor(s, m) && s.reads[read.Request] == read {
+				if read := rt.applyDirectoryOpen(s, m, key, true); read.Request != 0 && rt.canActFor(s, m) && s.reads[read.Request].FileTreeRead == read {
 					rt.o.Read(read)
 				}
 			}

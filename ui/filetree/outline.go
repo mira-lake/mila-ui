@@ -1,11 +1,12 @@
 package filetree
 
 import (
+	"slices"
 	"strconv"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uikernel/filetreecore"
+
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -36,7 +37,7 @@ func (rt *treeRuntime) mountOutlineHost() {
 					return 0
 				}
 				m := rt.boundModel
-				if m == nil || m.Edit == (Item{}) || m.editAction != FileTreeRename || m.inlineEdit() {
+				if !rt.editable || m == nil || m.Edit == (Item{}) || m.editAction != FileTreeRename || m.inlineEdit() {
 					return 0
 				}
 				h := rt.renameHostHeight.Get()
@@ -83,7 +84,7 @@ func (rt *treeRuntime) mountOutlineHost() {
 		}
 
 		if rt.o.HoverTrailing != nil {
-			rt.mountHoverTrailingLayer(host)
+			rt.mountHoverTrailingLayer()
 		}
 		rt.mountRenameOverlayLayer(host)
 	})
@@ -94,7 +95,8 @@ func (rt *treeRuntime) mountTreeElement() {
 		rt.rootsSig.Get,
 		func(key string) string { return key },
 		func(key string) []string {
-			_ = rt.viewTick.Get()
+			_ = rt.projectionTick.Get()
+			_ = rt.modelIDSig.Get()
 			m := rt.boundModel
 			if m == nil {
 				return nil
@@ -218,10 +220,8 @@ func (rt *treeRuntime) mountTreeElement() {
 			rt.multiHeldKey = ""
 			rt.multiHeldModel = nil
 			rt.rejectNextTreeChange = false
-			if m.drag != nil && m.drag.rt == rt {
-				m.drag.active = false
-				m.drag.pressed = false
-			}
+			m.releaseGesture(rt)
+			rt.clearDropHover()
 			rt.dragActiveSig.Set(false)
 		}
 		if !ui.Untrack(tr.Focused) {
@@ -234,12 +234,20 @@ func (rt *treeRuntime) mountTreeElement() {
 			return false
 		}
 		rt.rejectNextTreeChange = false
-		switch {
-		case k.Key == ui.KeyEnter && k.Mods == 0:
+		visibleCursor := func() string {
+			st.prepare()
 			key := rt.cursorSig.Peek()
 			if key == "" {
 				key = m.current()
 			}
+			if m.VisibleAncestor(key, &m.open) != key {
+				return ""
+			}
+			return key
+		}
+		switch {
+		case k.Key == ui.KeyEnter && k.Mods == 0:
+			key := visibleCursor()
 			if key != "" && m.node(key) != nil {
 				rt.submitRow(st, m, key, true)
 				return true
@@ -247,7 +255,7 @@ func (rt *treeRuntime) mountTreeElement() {
 			return false
 		case k.Key == ui.KeyF2 && k.Mods == 0:
 			if !readers.PeekBool(rt.o.ReadOnly) && rt.o.OnAction != nil {
-				key := m.current()
+				key := visibleCursor()
 				if key != "" {
 					st.Edit(m.keys.item(key), FileTreeRename)
 					return true
@@ -258,7 +266,7 @@ func (rt *treeRuntime) mountTreeElement() {
 			rt.triggerRefresh(m, st.fileRefreshRef())
 			return true
 		case (k.Key == ui.KeyF10 && k.Mods == ui.Shift) || (k.Key == ui.KeyContextMenu && k.Mods == 0):
-			key := m.current()
+			key := visibleCursor()
 			if key != "" && m.node(key) != nil {
 				rt.openActionsMenuFor(key)
 				return true
@@ -369,6 +377,16 @@ func (rt *treeRuntime) hoverPlacementFor(key string, endInset float32) hoverPlac
 	if hb.W <= 0 || hb.H <= 0 || rb.W <= 0 || rb.H <= 0 || rb.Y+rb.H <= hb.Y || rb.Y >= hb.Y+hb.H {
 		return hoverPlacement{}
 	}
+	if fixed := rt.mountedRows[key].protected; fixed.Valid() {
+		b := fixed.LayoutBounds()
+		if b.W > 0 {
+			inset := rb.X + rb.W - b.X
+			if rt.rtlReader.Peek() {
+				inset = b.X + b.W - rb.X
+			}
+			endInset = max(endInset, inset)
+		}
+	}
 	top := rb.Y - hb.Y
 	gap := (hb.X + hb.W) - (rb.X + rb.W)
 	if rt.rtlReader.Peek() {
@@ -401,7 +419,7 @@ func (rt *treeRuntime) syncHoverOverlays() {
 	}
 }
 
-func (rt *treeRuntime) mountHoverTrailingLayer(host ui.Element) {
+func (rt *treeRuntime) mountHoverTrailingLayer() {
 	hoverLayer := ui.Box().Style(paintutil.CanvasStyle).PassThrough(true)
 	hoverRowByID := make(map[string]string, 4)
 
@@ -419,7 +437,7 @@ func (rt *treeRuntime) mountHoverTrailingLayer(host ui.Element) {
 				if k == "" || !rt.allowHoverTrailingFor(k) {
 					return
 				}
-				id := hoverOverlayKey(modelID, k)
+				id := hoverOverlayKey(modelID, k) + strconv.FormatBool(rt.boundModel.node(k).Directory)
 				for _, existing := range next {
 					if existing == id {
 						return
@@ -435,7 +453,7 @@ func (rt *treeRuntime) mountHoverTrailingLayer(host ui.Element) {
 			}
 			add(rt.hoverOverlayFocusSig.Get())
 		}
-		if !hasCandidates || !equalStrings(curCandidates, next) {
+		if !hasCandidates || !slices.Equal(curCandidates, next) {
 			curCandidates = next
 			hasCandidates = true
 			return true
@@ -575,7 +593,7 @@ func (rt *treeRuntime) mountRenameOverlayLayer(host ui.Element) {
 	mount.KeyedUint64(func() uint64 {
 		_ = rt.viewTick.Get()
 		m := rt.boundModel
-		if m == nil || m.Edit == (Item{}) || m.editAction != FileTreeRename {
+		if !rt.editable || m == nil || m.Edit == (Item{}) || m.editAction != FileTreeRename {
 			return 0
 		}
 		return (m.instanceID << 32) | (m.editGen & 0xFFFFFFFF)
@@ -584,7 +602,7 @@ func (rt *treeRuntime) mountRenameOverlayLayer(host ui.Element) {
 			return
 		}
 		m := rt.boundModel
-		if m == nil || m.Edit == (Item{}) || m.editAction != FileTreeRename {
+		if !rt.editable || m == nil || m.Edit == (Item{}) || m.editAction != FileTreeRename {
 			return
 		}
 		target := m.Edit
@@ -594,6 +612,29 @@ func (rt *treeRuntime) mountRenameOverlayLayer(host ui.Element) {
 			cur := rt.boundModel
 			return cur == m && cur.Edit == target && cur.editAction == FileTreeRename && !cur.inlineEdit()
 		}
+
+		// Position-only changes (including virtual scrolling) do not
+		// invalidate Size. Observe the committed slot relative to the host.
+		var previous ui.Rect
+		offscreen := false
+		ui.AfterFrame(func() {
+			if !rt.alive || rt.boundModel != m || m.editGen != editGen {
+				return
+			}
+			var next ui.Rect
+			if slot := rt.rowLabelSlots[m.editKey()]; slot.Valid() {
+				next = slot.LayoutBounds()
+				hb := host.LayoutBounds()
+				next.X -= hb.X
+				next.Y -= hb.Y
+			}
+			missing := next.Empty() && m.inlineEdit()
+			if next != previous || missing != offscreen {
+				offscreen = missing
+				previous = next
+				rt.labelSlotVer.Set(rt.labelSlotVer.Peek() + 1)
+			}
+		})
 
 		panel := ui.Column().Style(
 			s.Position(s.Absolute),
@@ -631,8 +672,12 @@ func (rt *treeRuntime) mountRenameOverlayLayer(host ui.Element) {
 						s.Justify(s.Center),
 					)
 				}
+				var top float32
+				if offscreen {
+					top = -max(rt.rowHeight, 28)
+				}
 				return s.Of(
-					s.Top(0), s.InsetStart(fileTreeIndent), s.InsetEnd(fileTreeEdge),
+					s.Top(top), s.InsetStart(fileTreeIndent), s.InsetEnd(fileTreeEdge),
 					s.MinHeight(max(rt.rowHeight, 28)),
 					s.Justify(s.Center),
 				)
@@ -673,12 +718,9 @@ func (rt *treeRuntime) mountRenameOverlayLayer(host ui.Element) {
 
 func (rt *treeRuntime) reconcileScrollAndSelection(st *State, m *fileTreeModel) {
 	tr := rt.tr
-	var flat flatRowList
-	loadFlat := func() flatRowList {
-		if flat == nil {
-			flat = flatRowList(m.flatKeys())
-		}
-		return flat
+	indexOf := func(key string) int {
+		_, i := m.findVisible(key, "")
+		return i
 	}
 
 	// Initial selection is reconciled before TreeBase exists. Defer the
@@ -687,14 +729,14 @@ func (rt *treeRuntime) reconcileScrollAndSelection(st *State, m *fileTreeModel) 
 		rt.scrollRequested = true
 		rt.resumeTopKey = ""
 	} else if rt.resumeTopKey != "" && tr != nil && tr.Valid() {
-		if i := filetreecore.RowIndex(loadFlat(), 0, rt.resumeTopKey); i >= 0 {
+		if i := indexOf(rt.resumeTopKey); i >= 0 {
 			tr.ScrollTo(i, s.Start)
 		}
 		rt.resumeTopKey = ""
 	}
 
 	if m.restoreKey != "" {
-		if i := filetreecore.RowIndex(loadFlat(), 0, m.restoreKey); i >= 0 {
+		if i := indexOf(m.restoreKey); i >= 0 {
 			m.cursor = m.restoreKey
 		} else {
 			m.cursor = ""
@@ -715,15 +757,13 @@ func (rt *treeRuntime) reconcileScrollAndSelection(st *State, m *fileTreeModel) 
 		if m.reveal != (Item{}) {
 			id = ""
 		}
-		rows := loadFlat()
-		if i := filetreecore.FindRow(rows, 0, func(k string) bool {
-			return (target != "" && k == target) || (id != "" && m.keys.item(k).ID == id)
-		}); i >= 0 {
-			chosenKey := rows[i]
+		if chosenKey, i := m.findVisible(target, id); i >= 0 {
 			m.cursor = chosenKey
 			m.chosen.Add(chosenKey)
 			if tr != nil && tr.Valid() {
 				tr.ScrollTo(i, 0)
+			} else if rt.pendingScrollKey == "" {
+				rt.pendingScrollKey = chosenKey
 			}
 		}
 		st.Selected = m.keys.item(m.cursor).ID
@@ -735,17 +775,17 @@ func (rt *treeRuntime) reconcileScrollAndSelection(st *State, m *fileTreeModel) 
 		scrollTarget = m.scrollRevealKey
 	}
 	if scrollTarget != "" && tr != nil && tr.Valid() {
-		if i := filetreecore.RowIndex(loadFlat(), 0, scrollTarget); i >= 0 {
+		if i := indexOf(scrollTarget); i >= 0 {
 			tr.ScrollTo(i, 0)
 		}
 		rt.pendingScrollKey = ""
 		m.scrollRevealKey = ""
 	}
 
-	if rt.isAvailableNow() && m.focusEdit && m.editAction == FileTreeRename && m.scrolledDraft != m.editGen {
+	if rt.editable && rt.isAvailableNow() && m.focusEdit && m.editAction == FileTreeRename && m.scrolledDraft != m.editGen {
 		if tr != nil && tr.Valid() {
 			if editKey := m.editKey(); editKey != "" {
-				if i := filetreecore.RowIndex(loadFlat(), 0, editKey); i >= 0 {
+				if i := indexOf(editKey); i >= 0 {
 					m.scrolledDraft = m.editGen
 					tr.ScrollTo(i, 0)
 				}

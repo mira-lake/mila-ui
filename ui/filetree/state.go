@@ -1,6 +1,7 @@
 package filetree
 
 import (
+	"slices"
 	"weak"
 
 	s "github.com/egoist/mygo/style"
@@ -91,11 +92,13 @@ type dirClickCandidate struct {
 }
 
 type fileTreeModel struct {
-	instanceID uint64
-	ref        FileRef
-	rootsInput []*FileNode
-	dirty      bool
-	keys       itemKeyTable
+	instanceID    uint64
+	ref           FileRef
+	rootsInput    []*FileNode
+	structure     []nodeStructure
+	projectionRev uint64
+	dirty         bool
+	keys          itemKeyTable
 	filetreecore.Tree
 	prunedChildren  map[*FileNode][]*FileNode
 	query           string
@@ -119,6 +122,8 @@ type fileTreeModel struct {
 	Edit            Item
 	editAction      FileTreeAction
 	Name            string
+	draft           *ui.Signal[string]
+	invalidName     bool
 	errorText       string
 	errorAtDraft    bool
 	focusEdit       bool
@@ -130,7 +135,6 @@ type fileTreeModel struct {
 	visibleDraft    uint64
 	scrolledDraft   uint64
 	drag            *rowDragSource
-	enterSubmitted  bool
 	dirPress        *dirClickCandidate
 }
 
@@ -244,7 +248,6 @@ func (m *fileTreeModel) detachView(rt *treeRuntime) {
 }
 
 func (m *fileTreeModel) clearPointerInput() {
-	m.enterSubmitted = false
 	m.dirPress = nil
 }
 
@@ -277,7 +280,6 @@ func (m *fileTreeModel) suspend(rt *treeRuntime, keepRename bool) bool {
 			return changed
 		}
 	}
-	m.enterSubmitted = false
 	if !keepRename && m.Edit != (Item{}) {
 		m.clearEdit()
 		m.errorText = ""
@@ -356,7 +358,9 @@ func (s *State) Reveal(item Item) bool {
 	if !ok || !m.Revealable(key) {
 		return false
 	}
-	m.ExpandAncestors(key)
+	if m.ExpandAncestors(key) {
+		m.structure = nil
+	}
 	s.Query, s.Selected = "", item.ID
 	m.reveal = item
 	m.projectionDirty = true
@@ -398,6 +402,8 @@ func (s *State) Edit(item Item, action FileTreeAction) bool {
 		return false
 	}
 	m.editGen++
+	m.draft = nil
+	m.invalidName = false
 	m.Edit, m.editAction, m.Name, m.errorText, m.focusEdit = item, action, "", "", true
 	if action == FileTreeRename {
 		m.Name = m.nodeForItem(item).Name
@@ -425,6 +431,8 @@ func (s *State) CancelEdit() {
 
 func (m *fileTreeModel) clearEdit() {
 	m.Edit, m.editAction, m.Name, m.focusEdit = Item{}, "", "", false
+	m.draft = nil
+	m.invalidName = false
 }
 
 func (m *fileTreeModel) canRequest(action FileTreeAction, target Item) bool {
@@ -432,7 +440,13 @@ func (m *fileTreeModel) canRequest(action FileTreeAction, target Item) bool {
 	if m.pending != nil || n == nil || n.ReadOnly {
 		return false
 	}
-	return n.Directory || (action != FileTreeNewFile && action != FileTreeNewDirectory)
+	switch action {
+	case FileTreeNewFile, FileTreeNewDirectory, FileTreeMove:
+		return n.Directory
+	case FileTreeRename, FileTreeDelete:
+		return true
+	}
+	return false
 }
 
 // Request freezes an operation for an indexed writable target and items. It
@@ -444,7 +458,7 @@ func (s *State) Request(action FileTreeAction, target Item, items []Item, name s
 		return FileTreeActionRequest{}, false
 	}
 	m := s.prepare()
-	if !m.canRequest(action, target) {
+	if !m.canRequest(action, target) || (action == FileTreeMove && !s.CanMove(items, target)) {
 		return FileTreeActionRequest{}, false
 	}
 	for _, item := range items {
@@ -452,9 +466,9 @@ func (s *State) Request(action FileTreeAction, target Item, items []Item, name s
 			return FileTreeActionRequest{}, false
 		}
 	}
-	q := FileTreeActionRequest{Ref: s.Ref, Request: fileTreeAttempts.Add(1), Action: action, Target: target, Items: cloneItems(items), Name: name}
+	q := FileTreeActionRequest{Ref: s.Ref, Request: fileTreeAttempts.Add(1), Action: action, Target: target, Items: slices.Clone(items), Name: name}
 	retained := q
-	retained.Items = cloneItems(q.Items)
+	retained.Items = slices.Clone(q.Items)
 	m.pending, m.errorText = &retained, ""
 	s.bumpRev()
 	return q, true
@@ -469,7 +483,7 @@ func (s *State) ResolveAction(q FileTreeActionRequest, detail string) bool {
 	}
 	m := s.model()
 	p := m.pending
-	if p == nil || q.Ref != s.Ref || q.Request != p.Request || q.Action != p.Action || q.Target != p.Target || q.Name != p.Name || !equalItems(q.Items, p.Items) {
+	if p == nil || q.Ref != s.Ref || q.Request != p.Request || q.Action != p.Action || q.Target != p.Target || q.Name != p.Name || !slices.Equal(q.Items, p.Items) {
 		return false
 	}
 	m.pending, m.errorText = nil, detail
@@ -518,6 +532,7 @@ func (s *State) CollapseAll() {
 		return
 	}
 	m := s.prepare()
+	m.structure = nil
 	key := m.Tree.CollapseAll(m.projectedCursor())
 	m.open.Clear()
 	m.chosen.Clear()

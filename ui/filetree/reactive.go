@@ -1,5 +1,7 @@
 package filetree
 
+import "slices"
+
 // maxFileTreeDepth is the maximum snapshot nesting depth (roots at depth 1)
 // traversed, indexed, projected, and retained by FileTree. Nodes at depth 256
 // remain visible and addressable; any deeper children are pruned to guarantee
@@ -13,40 +15,36 @@ func walkFileNodes(roots []*FileNode, children func(*FileNode) []*FileNode, visi
 	if len(roots) == 0 || visit == nil {
 		return
 	}
+	seen := make(map[*FileNode]struct{}, len(roots))
 	type frame struct {
 		node  *FileNode
 		depth int
 	}
-	seen := make(map[*FileNode]struct{}, len(roots))
 	stack := make([]frame, 0, len(roots))
-	for i := len(roots) - 1; i >= 0; i-- {
-		if roots[i] != nil {
-			stack = append(stack, frame{node: roots[i], depth: 1})
+	// Reserve a whole sibling group before descending, as buildCycleGuard does.
+	push := func(nodes []*FileNode, depth int) {
+		start := len(stack)
+		for _, n := range nodes {
+			if n == nil {
+				continue
+			}
+			if _, ok := seen[n]; ok {
+				continue
+			}
+			seen[n] = struct{}{}
+			stack = append(stack, frame{n, depth})
 		}
+		slices.Reverse(stack[start:])
 	}
+	push(roots, 1)
 	for len(stack) > 0 {
 		cur := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
-		n := cur.node
-		if n == nil {
-			continue
-		}
-		if _, dup := seen[n]; dup {
-			continue
-		}
-		seen[n] = struct{}{}
-		if !visit(n) {
+		if !visit(cur.node) {
 			return
 		}
-		if children == nil || cur.depth >= maxFileTreeDepth {
-			continue
-		}
-		kids := children(n)
-		nextDepth := cur.depth + 1
-		for i := len(kids) - 1; i >= 0; i-- {
-			if kids[i] != nil {
-				stack = append(stack, frame{node: kids[i], depth: nextDepth})
-			}
+		if children != nil && cur.depth < maxFileTreeDepth {
+			push(children(cur.node), cur.depth+1)
 		}
 	}
 }

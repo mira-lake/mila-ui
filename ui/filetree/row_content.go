@@ -28,7 +28,8 @@ func (rt *treeRuntime) bindRowPointer(rowEl ui.Element, key string, rowAlive *bo
 	// swallows the next plain directory click.
 	var (
 		rowPrimaryPressed bool
-		rowPressModel     *fileTreeModel
+		rowPressModel     uint64
+		rowPressSeq       uint64
 		rowPressRef       FileRef
 	)
 	rowEl.OnPointer(func(ev ui.PointerEvent) {
@@ -54,12 +55,12 @@ func (rt *treeRuntime) bindRowPointer(rowEl ui.Element, key string, rowAlive *bo
 		}
 		switch ev.Kind {
 		case ui.PointerPress:
-			m.enterSubmitted = false
 			rt.rejectNextTreeChange = false
 			fromInner := *innerDownSeq != 0 && *innerDownSeq == rt.pointerDownSeq
 			if !fromInner && rt.canActFor(st, m) {
 				rowPrimaryPressed = true
-				rowPressModel = m
+				rowPressModel = m.instanceID
+				rowPressSeq = rt.gestureSeq
 				rowPressRef = st.Ref
 			} else {
 				rowPrimaryPressed = false
@@ -122,7 +123,7 @@ func (rt *treeRuntime) bindRowPointer(rowEl ui.Element, key string, rowAlive *bo
 			rt.dragActiveSig.Set(false)
 
 			validPrimary := rowPrimaryPressed &&
-				rowPressModel == m &&
+				rowPressModel == m.instanceID && rowPressSeq == rt.gestureSeq &&
 				st.Ref == rowPressRef &&
 				!wasDragged &&
 				rt.canActFor(st, m)
@@ -152,7 +153,7 @@ func (rt *treeRuntime) bindRowPointer(rowEl ui.Element, key string, rowAlive *bo
 func (rt *treeRuntime) bindDisclosureArrow(arrow ui.Element, key string, rowAlive *bool, innerDownSeq *uint64) {
 	var (
 		arrowPressed    bool
-		arrowPressModel *fileTreeModel
+		arrowPressModel uint64
 		arrowPressRef   FileRef
 		arrowPressMods  ui.Modifiers
 		arrowHasRelease bool
@@ -170,7 +171,9 @@ func (rt *treeRuntime) bindDisclosureArrow(arrow ui.Element, key string, rowAliv
 					m.dirPress = nil
 				}
 				arrowPressed = rt.boundModel != nil && rt.st != nil
-				arrowPressModel = rt.boundModel
+				if arrowPressed {
+					arrowPressModel = rt.boundModel.instanceID
+				}
 				if rt.st != nil {
 					arrowPressRef = rt.st.Ref
 				} else {
@@ -181,7 +184,7 @@ func (rt *treeRuntime) bindDisclosureArrow(arrow ui.Element, key string, rowAliv
 				arrowAllowRel = false
 			} else {
 				arrowPressed = false
-				arrowPressModel = nil
+				arrowPressModel = 0
 				arrowHasRelease = false
 				arrowAllowRel = false
 			}
@@ -190,15 +193,15 @@ func (rt *treeRuntime) bindDisclosureArrow(arrow ui.Element, key string, rowAliv
 				arrowHasRelease = true
 				arrowAllowRel = arrowPressed &&
 					!ev.Canceled &&
-					arrowPressModel != nil &&
-					rt.boundModel == arrowPressModel &&
+					rt.boundModel != nil &&
+					rt.boundModel.instanceID == arrowPressModel &&
 					rt.st != nil &&
 					rt.st.Ref == arrowPressRef
 				arrowPressed = false
-				arrowPressModel = nil
+				arrowPressModel = 0
 			} else {
 				arrowPressed = false
-				arrowPressModel = nil
+				arrowPressModel = 0
 			}
 		case ui.InputKeyDown:
 			arrowHasRelease = false
@@ -442,7 +445,19 @@ func (rt *treeRuntime) mountRowAccessories(key string, supportingInk func() s.Co
 			ui.Box().Style(attrs...).Children(draw)
 		}
 
-		ui.Row().Style(s.NoShrink(true), s.Gap(0), s.Align(s.Center)).Children(func() {
+		group := ui.Row().Style(s.NoShrink(true), s.Gap(0), s.Align(s.Center))
+		if ak.linkTarget != "" || ak.loading || ak.retry || ak.unloaded || ak.partial || ak.readOnly {
+			row := rt.mountedRows[key]
+			row.protected = group
+			rt.mountedRows[key] = row
+			ui.OnCleanup(func() {
+				if current := rt.mountedRows[key]; current.protected == group {
+					current.protected = ui.Element{}
+					rt.mountedRows[key] = current
+				}
+			})
+		}
+		group.Children(func() {
 			if ak.linkTarget != "" {
 				slot(false, func() {
 					ui.Icon(icons.Link2()).Style(
@@ -519,7 +534,7 @@ func (rt *treeRuntime) mountRowAccessories(key string, supportingInk func() s.Co
 							Size:    button.Small,
 						},
 					).Disabled(func() bool { return rt.offscreenOrHidden() }).Style(s.Width(fileTreeSlot), s.Height(fileTreeSlot))
-					rt.bindToolbarButton(retryBtn, func(expected *fileTreeModel) {
+					rt.bindToolbarButton(retryBtn, nil, func(expected *fileTreeModel) {
 						if rt.boundModel == expected {
 							readAgain()
 						}

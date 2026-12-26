@@ -1,7 +1,7 @@
 package filetree
 
 import (
-	"math"
+	"strings"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -75,15 +75,26 @@ func (rt *treeRuntime) rowLabelFor(key string) string {
 	if len(parts) == 1 {
 		return parts[0]
 	}
-	out := parts[0]
-	for _, p := range parts[1:] {
-		out += " · " + p
-	}
-	return out
+	return strings.Join(parts, " · ")
 }
 
 func (rt *treeRuntime) mountFileRow(key string, r ui.TreeRow) {
 	rowEl := r.Element()
+	rowEl.OnDragging(func(active bool) {
+		if active || !rt.alive || rt.boundModel == nil {
+			return
+		}
+		drag := rt.boundModel.drag
+		if drag == nil || drag.rt != rt || !drag.issued {
+			return
+		}
+		// The SDK ends dragging immediately before delivering the drop.
+		rt.c.Post(func() {
+			if rt.alive && rt.boundModel != nil && rt.boundModel.drag == drag {
+				rt.cancelIssuedDrag()
+			}
+		})
+	})
 	rt.mountedRows[key] = mountedRow{el: rowEl, row: r}
 	rowMenuOpen := ui.NewSignal(false).OwnedWrite()
 	rt.rowMenuSigs[key] = rowMenuOpen
@@ -501,7 +512,7 @@ func (rt *treeRuntime) mountFileRow(key string, r ui.TreeRow) {
 			isRenaming := func() bool {
 				_ = rt.viewTick.Get()
 				m := rt.boundModel
-				return m != nil && m.editAction == FileTreeRename && m.editKey() == key
+				return rt.editable && m != nil && m.editAction == FileTreeRename && m.editKey() == key
 			}
 			labelSlot := ui.Column().Style(
 				s.Grow(1), s.MinWidth(0), s.Justify(s.Center),
@@ -513,18 +524,6 @@ func (rt *treeRuntime) mountFileRow(key string, r ui.TreeRow) {
 				}),
 			)
 			rt.rowLabelSlots[key] = labelSlot
-			slotSize := labelSlot.Size()
-			readers.WatchUint64(func() uint64 {
-				sz := slotSize.Get()
-				return uint64(math.Float32bits(sz.Width))<<32 | uint64(math.Float32bits(sz.Height))
-			}, func(_, _ uint64) {
-				if !rowAlive || !rt.alive {
-					return
-				}
-				if m := rt.boundModel; m != nil && m.editAction == FileTreeRename && m.editKey() == key {
-					rt.labelSlotVer.Set(rt.labelSlotVer.Peek() + 1)
-				}
-			})
 			ui.OnCleanup(func() {
 				if rt.rowLabelSlots[key] == labelSlot {
 					delete(rt.rowLabelSlots, key)
@@ -581,19 +580,12 @@ func (rt *treeRuntime) mountFileRow(key string, r ui.TreeRow) {
 		}
 
 		// Per-row native context menu bound strictly to rowMain (excluding Trailing).
-		rowMenuOpenModel := rt.boundModel
+		var rowMenuOpenModel uint64
 		var rowMenuOpenItem Item
-		if rowMenuOpenModel != nil {
-			rowMenuOpenItem = rowMenuOpenModel.keys.item(key)
-		}
 		ui.Watch(rowMenuOpen.Get, func(open, _ bool) {
-			if open && rt.alive {
-				rowMenuOpenModel = rt.boundModel
-				if rowMenuOpenModel != nil {
-					rowMenuOpenItem = rowMenuOpenModel.keys.item(key)
-				} else {
-					rowMenuOpenItem = Item{}
-				}
+			if open && rt.alive && rt.boundModel != nil {
+				rowMenuOpenModel = rt.boundModel.instanceID
+				rowMenuOpenItem = rt.boundModel.keys.item(key)
 			}
 		})
 		menu.ContextMenu(
