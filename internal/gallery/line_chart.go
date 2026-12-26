@@ -117,11 +117,12 @@ func lineCurve(index int) chart.Curve {
 	}
 	return chart.CurveLinear
 }
-func (d *lineChartDemo) options(index int, language string) uichart.LineChartOptions {
-	o := uichart.LineChartOptions{Label: prop.Str(lineCopy(language, "ChartLabel")), Description: prop.Str(lineCopy(language, "InspectHelp")), Unit: prop.Str("Token/s"), Height: 250, Curve: lineCurve(index), Loading: d.loading, Error: func() string { return d.failure(language) }, FormatValue: func(v float64) string { return fmt.Sprintf("%.0f", v) }}
+func (d *lineChartDemo) options(index int, readLocale func() string) uichart.LineChartOptions {
+	text := func(key string) prop.Text { return func() string { return lineCopy(readLocale(), key) } }
+	o := uichart.LineChartOptions{Label: text("ChartLabel"), Description: text("InspectHelp"), Unit: prop.Str("Token/s"), Height: 250, Curve: lineCurve(index), Loading: d.loading, Error: func() string { return d.failure(readLocale()) }, FormatValue: func(v float64) string { return fmt.Sprintf("%.0f", v) }}
 	if index == 4 {
 		o.Thresholds = func() []uichart.LineChartThreshold {
-			return []uichart.LineChartThreshold{{Label: lineCopy(language, "Target"), Value: 55}}
+			return []uichart.LineChartThreshold{{Label: lineCopy(readLocale(), "Target"), Value: 55}}
 		}
 	}
 
@@ -129,15 +130,15 @@ func (d *lineChartDemo) options(index int, language string) uichart.LineChartOpt
 }
 
 func renderLineChart(index int, d *lineChartDemo, compact bool) {
+	c := ui.Current()
 	d.init(index)
-	language := ui.Current().Locale()
-	readers.WatchAny(func() any { return d.fixtureKey(index, language) }, func(next, _ any) {
+	readers.WatchAny(func() any { return d.fixtureKey(index, c.Locale()) }, func(next, _ any) {
 		k := next.(lineDemoKey)
 		if err := d.Chart.Replace(k.snapshot()); err != nil {
 			panic(err)
 		}
 	})
-	o := d.options(index, language)
+	o := d.options(index, c.Locale)
 	if compact {
 		o.Label, o.Description, o.Unit = nil, nil, nil
 		o.Height = 96
@@ -172,7 +173,7 @@ func renderLineChart(index int, d *lineChartDemo, compact bool) {
 		galleryWithReduced(d.Reduced, func() {
 			ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceTight)).Children(func() {
 				ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Align(style.Center), style.Gap(theme.SpaceControl)).Children(func() {
-					checkbox.Checkbox(d.Paused, checkbox.Options{Label: prop.Str(lineCopy(language, "Pause"))})
+					checkbox.Checkbox(d.Paused, checkbox.Options{Label: liveText(lineCopy, "Pause")})
 				})
 				mountChart()
 			})
@@ -199,13 +200,12 @@ func (s *State) lineChartSections(index int) documentDetail {
 				build:    func() { renderLineChart(index, d, false) },
 			}),
 			Settings: func() {
-				lang := ui.Current().Locale()
 				d.controls(func() {
-					checkbox.Checkbox(d.Points, checkbox.Options{Label: prop.Str(lineCopy(lang, "Points"))})
-					checkbox.Checkbox(d.Missing, checkbox.Options{Label: prop.Str(lineCopy(lang, "Missing"))})
+					checkbox.Checkbox(d.Points, checkbox.Options{Label: liveText(lineCopy, "Points")})
+					checkbox.Checkbox(d.Missing, checkbox.Options{Label: liveText(lineCopy, "Missing")})
 				}, func() {
 					if index == 5 {
-						button.Button(lineCopy(lang, "Reset"), button.Options{Style: button.Style{Size: button.Small}}).OnClick(d.resetSamples)
+						button.Button(liveText(lineCopy, "Reset"), button.Options{Style: button.Style{Size: button.Small}}).OnClick(d.resetSamples)
 					}
 				})
 			},

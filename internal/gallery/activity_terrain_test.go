@@ -355,7 +355,7 @@ func TestActivityTerrainSelectionFeedback(t *testing.T) {
 	d.Reduced.Set(true)
 	tt := newGalleryTester(t, func() {
 		renderTerrain(0, d)
-		chartSelectionFeedback(d.selected, terrainCopy(ui.Current().Locale(), "Selected"))
+		chartSelectionFeedback(d.selected, liveText(terrainCopy, "Selected"))
 	}, 900, 960)
 	for i := 0; i < 12 && !tt.Focused("活动地形舞台"); i++ {
 		tt.Key(0, ui.KeyTab)

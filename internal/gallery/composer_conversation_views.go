@@ -107,67 +107,65 @@ func (d *composerConversationDemo) renderDraft(height func() float32, compact bo
 		expandedHeight := ui.NewMemo(func() float32 {
 			return min(conversationExpandedEdit, max(1, maxHeight.Get()-d.draftChrome.Get()))
 		})
-		galleryReduced(compact, func() {
-			ui.Watch(d.preferences.DockCollapsed.Get, func(collapsed, _ bool) {
-				d.toolbar.Composer.SetDockCollapsed(collapsed)
-			})
-			ui.DynamicOn(d.readCfg, func(cfg composerConvCfg) {
-				var resize func(bool)
-				o := d.options(c.Locale(), compact, cfg, pickFiles)
-				if !compact {
-					o.MaxHeight = maxHeight.Get
-					o.ExpandedHeight = expandedHeight.Get
-					shortLines := func() (int, int) {
-						if ui.Untrack(maxHeight.Get) < shortStageMaxHeight {
-							return 1, 2
-						}
-						return 2, 5
+		ui.Watch(d.preferences.DockCollapsed.Get, func(collapsed, _ bool) {
+			d.toolbar.Composer.SetDockCollapsed(collapsed)
+		})
+		ui.DynamicOn(d.readCfg, func(cfg composerConvCfg) {
+			var resize func(bool)
+			o := d.options(c.Locale, compact, cfg, pickFiles)
+			if !compact {
+				o.MaxHeight = maxHeight.Get
+				o.ExpandedHeight = expandedHeight.Get
+				shortLines := func() (int, int) {
+					if ui.Untrack(maxHeight.Get) < shortStageMaxHeight {
+						return 1, 2
 					}
-					o.MinLines, o.MaxLines = shortLines()
-					mount := o.OnEditor
-					o.OnEditor = func(el *ui.TextAreaElement) {
-						mount(el)
-						resize = conversationDraftResize(el, shortLines)
-						ui.Watch(func() bool { return maxHeight.Get() < shortStageMaxHeight }, func(short, _ bool) {
-							if !el.Valid() {
-								return
-							}
-							if short {
-								d.toolbar.Composer.SetLineBounds(1, 2)
-							} else {
-								d.toolbar.Composer.SetLineBounds(2, 5)
-							}
-						})
-					}
-					o.OnExpandedChange = func(open bool) {
-						if resize != nil {
-							resize(open)
-						}
-					}
+					return 2, 5
 				}
-				root := composer.Composer(&d.toolbar.Composer, o).Key("composer-conversation-editor").Style(style.MaxWidth(width))
-				watchComposerSubmitShortcut(&d.toolbar.Composer, d.preferences.submitShortcut)
-				if !compact {
-					rootSize := root.Size()
-					readers.WatchFloat32(func() float32 { return rootSize.Get().Height }, func(height, _ float32) {
-						if height > 0 && !d.toolbar.Composer.Expanded && d.editor != nil && d.editor.Valid() {
-							d.draftChrome.Set(max(0, height-d.editor.LayoutBounds().H))
+				o.MinLines, o.MaxLines = shortLines()
+				mount := o.OnEditor
+				o.OnEditor = func(el *ui.TextAreaElement) {
+					mount(el)
+					resize = conversationDraftResize(el, shortLines)
+					ui.Watch(func() bool { return maxHeight.Get() < shortStageMaxHeight }, func(short, _ bool) {
+						if !el.Valid() {
+							return
+						}
+						if short {
+							d.toolbar.Composer.SetLineBounds(1, 2)
+						} else {
+							d.toolbar.Composer.SetLineBounds(2, 5)
 						}
 					})
-					// The native editor handles its own wheel first. Consume any remaining
-					// scroll at the draft boundary so it cannot move the transcript.
-					root.OnScroll(func(ev ui.ScrollEvent) bool {
-						if ev.Mods != 0 || d.editor == nil || !d.editor.Valid() {
-							return false
-						}
-						wx, wy := root.LocalToWindow(ev.X, ev.Y)
-						x, y, ok := d.editor.WindowToLocal(wx, wy)
-						bounds := d.editor.LayoutBounds()
-						return ok && x >= 0 && x < bounds.W && y >= 0 && y < bounds.H
-					})
 				}
-			})
-		}, style.Width(style.Fill), style.MinWidth(0))
+				o.OnExpandedChange = func(open bool) {
+					if resize != nil {
+						resize(open)
+					}
+				}
+			}
+			root := composer.Composer(&d.toolbar.Composer, o).Key("composer-conversation-editor").Style(style.MaxWidth(width))
+			watchComposerSubmitShortcut(&d.toolbar.Composer, d.preferences.submitShortcut)
+			if !compact {
+				rootSize := root.Size()
+				readers.WatchFloat32(func() float32 { return rootSize.Get().Height }, func(height, _ float32) {
+					if height > 0 && !d.toolbar.Composer.Expanded && d.editor != nil && d.editor.Valid() {
+						d.draftChrome.Set(max(0, height-d.editor.LayoutBounds().H))
+					}
+				})
+				// The native editor handles its own wheel first. Consume any remaining
+				// scroll at the draft boundary so it cannot move the transcript.
+				root.OnScroll(func(ev ui.ScrollEvent) bool {
+					if ev.Mods != 0 || d.editor == nil || !d.editor.Valid() {
+						return false
+					}
+					wx, wy := root.LocalToWindow(ev.X, ev.Y)
+					x, y, ok := d.editor.WindowToLocal(wx, wy)
+					bounds := d.editor.LayoutBounds()
+					return ok && x >= 0 && x < bounds.W && y >= 0 && y < bounds.H
+				})
+			}
+		})
 	}
 	draft := ui.Column().Key("conversation-draft").Style(style.Width(style.Fill), style.NoShrink(true), style.MinWidth(0))
 	if compact {
@@ -307,7 +305,8 @@ func conversationDraftResize(el *ui.TextAreaElement, lineBounds func() (int, int
 	}
 }
 
-func (d *composerConversationDemo) renderTurnAction(locale string) {
+func (d *composerConversationDemo) renderTurnAction() {
+	c := ui.Current()
 	ui.DynamicOn(func() string {
 		d.tray.changed.Get()
 		d.toolbar.compactChanged.Get()
@@ -323,26 +322,26 @@ func (d *composerConversationDemo) renderTurnAction(locale string) {
 		return ""
 	}, func(action string) {
 		if action == "complete" {
-			composerAction(button.Button(galleryText(locale, "composerConversationComplete"), button.Options{
+			composerAction(button.Button(browserLabel("composerConversationComplete"), button.Options{
 				Icon: icons.Check, Style: button.Style{Variant: button.Quiet, Size: button.Small},
 			}).Key("complete-turn"), func() {
 				defer d.tray.changed.Notify()
+				locale := c.Locale()
 				d.tray.WorkingExecKey = "completed"
-				if !d.dispatchNext(true) && !d.toolbar.Composer.HasActiveCheckout() {
-					d.tray.LastAction, d.tray.LastDetail = "completed", galleryText(ui.Current().Locale(), "composerConversationCompleted")
+				if !d.dispatchNext(true, locale) && !d.toolbar.Composer.HasActiveCheckout() {
+					d.tray.LastAction, d.tray.LastDetail = "completed", galleryText(locale, "composerConversationCompleted")
 				}
 			})
 		} else if action == "next" {
-			composerAction(button.Button(galleryText(locale, "composerConversationRunNext"), button.Options{
+			composerAction(button.Button(browserLabel("composerConversationRunNext"), button.Options{
 				Icon: icons.Play, Style: button.Style{Variant: button.Quiet, Size: button.Small},
-			}).Key("run-next"), func() { d.dispatchNext(false) })
+			}).Key("run-next"), func() { d.dispatchNext(false, c.Locale()) })
 		}
 	})
 }
 
 func (s *State) renderConversationControls(d *composerConversationDemo) {
 	c := ui.Current()
-	locale := c.Locale()
 	widthKey := ui.NewSignal(d.stageWidthKey)
 	if s.window != nil {
 		ui.Watch(s.liveConversationWidth, func(v, _ string) { widthKey.Set(v) })
@@ -354,20 +353,20 @@ func (s *State) renderConversationControls(d *composerConversationDemo) {
 		controlsRow := ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6), style.Wrap(true), style.Justify(style.End))
 		controlsRow.Style(conversationReadingStyle(s.liveConversationWidth))
 		controlsRow.Children(func() {
-			segmented.Segmented(widthKey, conversationWidthOptions(locale), segmented.Options{
-				Label:    prop.Str(composerSettingsCopy(locale, "PreviewWidthLabel")),
+			segmented.Segmented(widthKey, func() []segmented.SegmentOption { return conversationWidthOptions(c.Locale()) }, segmented.Options{
+				Label:    liveText(composerSettingsCopy, "PreviewWidthLabel"),
 				Size:     button.Small,
 				OnChange: func(id string) { s.setReadingWidth(id) },
 			}).Key("conversation-stage-width")
 
-			composerAction(button.Button(galleryText(locale, "composerConversationSettingsButton"), button.Options{
+			composerAction(button.Button(browserLabel("composerConversationSettingsButton"), button.Options{
 				Icon: icons.Sliders, Style: button.Style{Variant: button.Quiet, Size: button.Small},
 			}).Key("composer-settings-open"), setFlag(d.settingsOpen, true))
-			d.renderTurnAction(locale)
+			d.renderTurnAction()
 		})
 	})
 	surface.Dialog(d.settingsOpen, surface.DialogOptions{
-		Title: prop.Str(galleryText(locale, "composerConversationSettingsTitle")), Width: 680,
+		Title: browserLabel("composerConversationSettingsTitle"), Width: 680,
 	}, func() {
 		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(22)).Children(func() {
 			renderComposerInputSettingsSection(&d.preferences, true)
@@ -381,19 +380,23 @@ func (s *State) renderConversationControls(d *composerConversationDemo) {
 }
 
 func (d *composerConversationDemo) renderMessages(widthKey func() string) {
-	c := ui.Current()
-	locale := c.Locale()
 	userBubbleMax := func() float32 { _, _, w, _ := conversationColumnWidths(widthKey()); return w }
 	// The transcript needs a stable selection target from the first layout
 	// while the bubble measures whether the message needs disclosure.
-	bubble := func(text string, o speechbubble.Options) ui.Element {
-		if text != "" {
-			o.Text = prop.Str(text)
+	bubbleText := func(text prop.Text, o speechbubble.Options) ui.Element {
+		if text != nil {
+			o.Text = text
 			o.Content = func() {
 				ui.Text(text).PreserveSpaces().Style(style.MinWidth(0)).Selectable()
 			}
 		}
 		return speechbubble.Bubble(o)
+	}
+	bubble := func(text string, o speechbubble.Options) ui.Element {
+		if text != "" {
+			return bubbleText(prop.Str(text), o)
+		}
+		return bubbleText(nil, o)
 	}
 	ui.Column().Key("conversation-messages").Style(style.Width(style.Fill), style.Grow(1), style.Dynamic(func() style.Attr {
 		_, _, _, x := conversationColumnWidths(widthKey())
@@ -402,17 +405,17 @@ func (d *composerConversationDemo) renderMessages(widthKey func() string) {
 		col := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(16))
 		col.Style(conversationReadingStyle(widthKey))
 		col.Children(func() {
-			ui.Text(galleryText(locale, "composerOriginalSizeTopic")).Role(ui.RoleHeading).
+			ui.Text(browserLabel("composerOriginalSizeTopic")).Role(ui.RoleHeading).
 				Style(theme.Style(func(tok *theme.Tokens) style.Attr { return style.FontSize(tok.Typography.Section) }), style.FontWeight(600))
 			for _, exchange := range conversationExchanges {
 				exchange := exchange
 				ui.DynamicOn(userBubbleMax, func(maxW float32) {
-					bubble(galleryText(locale, exchange.request), speechbubble.Options{
+					bubbleText(browserLabel(exchange.request), speechbubble.Options{
 						MaxWidth: maxW,
 					}).Key(exchange.request)
 				})
 
-				bubble(galleryText(locale, exchange.response), speechbubble.Options{
+				bubbleText(browserLabel(exchange.response), speechbubble.Options{
 					Alignment: speechbubble.Start,
 					Unframed:  true,
 					FullWidth: true,

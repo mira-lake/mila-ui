@@ -227,8 +227,8 @@ func (d *taskMonitorDemo) preview(width float32) {
 			return style.Height(560)
 		}))
 		popoverStage.Children(func() {
-			ui.Text(galleryText(c.Locale(), "taskMonitorPopoverStageTitle")).Style(paintutil.BodySize(theme.TokensOf()), style.FontWeight(600))
-			ui.Text(galleryText(c.Locale(), "taskMonitorPopoverStageBody")).Style(chatCaption())
+			ui.Text(liveGallery("taskMonitorPopoverStageTitle")).Style(paintutil.BodySize(theme.TokensOf()), style.FontWeight(600))
+			ui.Text(liveGallery("taskMonitorPopoverStageBody")).Style(chatCaption())
 			ui.Box().Style(style.Grow(1), style.MinHeight(120))
 
 			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(8), style.Padding(6, 10), paintutil.ControlRadius(theme.TokensOf()), style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border.Alpha(.5))).Children(func() {
@@ -251,7 +251,7 @@ func (d *taskMonitorDemo) preview(width float32) {
 			return style.Of(style.Width(316), style.NoShrink(true))
 		}))
 		sidebar.Children(func() {
-			ui.Text(galleryText(c.Locale(), "taskMonitorSidebarStageTitle")).
+			ui.Text(liveGallery("taskMonitorSidebarStageTitle")).
 				Style(chatCaption(), style.FontWeight(500), style.Padding(0, 4), style.NoShrink(true))
 			ui.DynamicOn(func() [2]bool { return [2]bool{d.flat.Get(), d.hideWhenEmpty.Get()} }, func(cfg [2]bool) {
 				panel := opts
@@ -264,7 +264,7 @@ func (d *taskMonitorDemo) preview(width float32) {
 			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.NoShrink(true), style.Padding(8, 10), theme.Style(func(tok *theme.Tokens) style.Attr {
 				return style.Of(style.Radius(tok.Radius.Control), style.Background(tok.Surface.Subtle), style.BorderWidth(1), style.BorderColor(tok.Border.Hairline))
 			})).Children(func() {
-				ui.Text(galleryText(c.Locale(), "taskMonitorSidebarFooter")).
+				ui.Text(liveGallery("taskMonitorSidebarFooter")).
 					Style(chatCaption(), style.MinWidth(0), style.Grow(1))
 			})
 		})
@@ -291,7 +291,8 @@ func (d *taskMonitorDemo) settings() {
 				d.lastAction.Set(&monitorReceipt{})
 			}},
 		} {
-			button.Button(galleryText(c.Locale(), action.key), button.Options{
+			action := action
+			button.Button(liveGallery(action.key), button.Options{
 				Style: button.Style{Size: button.Small},
 			}).OnClick(action.run)
 		}

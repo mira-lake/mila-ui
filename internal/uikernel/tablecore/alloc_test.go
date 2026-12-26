@@ -57,7 +57,8 @@ func TestSteadyStateZeroAllocations(t *testing.T) {
 				Value: 42.5, Scale: scale, AnchorEnd: true, MinHeight: 26,
 			})
 			_, _ = ratioState.Step(plan.HasPositiveBar, plan.TargetRatio, 1, "k1", false, true)
-			_, _ = ResolveValueBarRect(bounds, plan, plan.TargetRatio, 1, 6)
+			track, _ := ResolveValueBarTrack(bounds, 8, false)
+			_, _ = ResolveValueBarRect(track, plan, plan.TargetRatio, 1, 6)
 			_ = ValueBarEase(0.45)
 		})
 		if allocs != 0 {

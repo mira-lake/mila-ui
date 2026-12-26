@@ -293,13 +293,11 @@ func (s *State) keybindingsSections() documentDetail {
 			Title:   shortcutCopy(s.locale, "Usage"),
 			Preview: func(float32) { renderKeybindingsSettings(d) },
 			Settings: func() {
-				c := ui.Current()
-				txt := func(k string) string { return keybindingsCopy(c.Locale(), k) }
 				ui.Row().Style(style.Wrap(true), style.Align(style.Center), style.Gap(16)).Children(func() {
-					checkbox.Checkbox(d.Mac, checkbox.Options{Label: func() string { return txt("SettingMac") }})
-					checkbox.Checkbox(d.Narrow, checkbox.Options{Label: func() string { return txt("SettingNarrow") }})
-					checkbox.Checkbox(d.ReplaceOnConflict, checkbox.Options{Label: func() string { return txt("SettingReplaceConflict") }})
-					button.Button(func() string { return txt("ResetAll") }, button.Options{
+					checkbox.Checkbox(d.Mac, checkbox.Options{Label: liveText(keybindingsCopy, "SettingMac")})
+					checkbox.Checkbox(d.Narrow, checkbox.Options{Label: liveText(keybindingsCopy, "SettingNarrow")})
+					checkbox.Checkbox(d.ReplaceOnConflict, checkbox.Options{Label: liveText(keybindingsCopy, "SettingReplaceConflict")})
+					button.Button(liveText(keybindingsCopy, "ResetAll"), button.Options{
 						Style: button.Style{Variant: button.Quiet, Size: button.Small},
 					}).OnClick(d.resetAll)
 				})

@@ -577,7 +577,7 @@ func (s *State) fileTreeSections(index int) documentDetail {
 				})
 			}
 			if index == 3 {
-				button.Button(fileTreeCopy(c.Locale(), "Locate"), button.Options{}).Style(style.AlignSelf(style.Start)).OnClick(func() {
+				button.Button(liveText(fileTreeCopy, "Locate"), button.Options{}).Style(style.AlignSelf(style.Start)).OnClick(func() {
 					ref := d.Tree.Ref
 					ref.Path = path.Join(ref.Root, "docs", "accessibility.md")
 					d.Tree.Reveal(filetree.Item{Ref: ref, ID: "accessibility.md"})
@@ -612,9 +612,12 @@ func (s *State) fileTreeSections(index int) documentDetail {
 			}).Role(ui.RoleStatus).Style(paintutil.MutedCaption(tok))
 			return
 		}
-		ui.Show(textDiffers(d.Last, ""), func() {
-			ui.Text(d.Last).Style(paintutil.MutedCaption(tok))
-		})
+		ui.Text(func() string {
+			if last := d.Last.Get(); last != "" {
+				return last
+			}
+			return galleryText(c.Locale(), "fileTreeIdleFeedback")
+		}).Role(ui.RoleStatus).Style(paintutil.MutedCaption(tok))
 	}
 	return documentDetail{
 		Stages: []documentStage{{

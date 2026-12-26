@@ -10,7 +10,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
-	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/recorder"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -174,7 +173,7 @@ func (d *composerDemo) shortcut() composer.SubmitShortcut {
 	return composer.SubmitModEnter
 }
 
-func (d *composerVoice) advance(state *composer.State) {
+func (d *composerVoice) advance(locale string, state *composer.State) {
 	if d.VoicePhase != recorder.Idle && !d.target.current(state) {
 		d.cancelRecording()
 		return
@@ -190,7 +189,7 @@ func (d *composerVoice) advance(state *composer.State) {
 	if d.VoicePhase == recorder.Processing && !now.Before(d.VoiceDoneAt) {
 		d.VoicePhase = recorder.Idle
 		d.target = nil
-		transcript := composerCopy(c.Locale(), "VoiceTranscript")
+		transcript := composerCopy(locale, "VoiceTranscript")
 		if strings.TrimSpace(state.Text) == "" {
 			state.ReplaceDraft(transcript)
 		} else {
@@ -201,7 +200,7 @@ func (d *composerVoice) advance(state *composer.State) {
 
 func renderComposer(d *composerDemo, compactPreview bool) {
 	c := ui.Current()
-	d.seed(c.Locale())
+	ui.Watch(c.Locale, func(locale, _ string) { d.seed(locale) })
 	maxWidth := func() float32 {
 		if !compactPreview && d.WidthKey.Get() == "narrow" {
 			return 360
@@ -387,7 +386,7 @@ func (d *composerVoice) schedule(stage ui.Element, state *composer.State) {
 			if !mounted {
 				return
 			}
-			d.advance(state)
+			d.advance(c.Locale(), state)
 			var delay time.Duration
 			switch d.VoicePhase {
 			case recorder.Recording:
@@ -401,7 +400,7 @@ func (d *composerVoice) schedule(stage ui.Element, state *composer.State) {
 			cancel = c.After(delay, func() {
 				cancel = nil
 				if mounted && d.target == target {
-					d.advance(state)
+					d.advance(c.Locale(), state)
 					d.changed.Notify()
 				}
 			})
@@ -455,55 +454,67 @@ func (s *State) composerSections() documentDetail {
 			},
 			Settings: func() {
 				c := ui.Current()
-				locale := c.Locale()
 				settings := []struct {
 					key     string
 					value   *ui.Signal[string]
-					choices []segmented.SegmentOption
+					choices func() []segmented.SegmentOption
 				}{
 					{
 						"StatusLabel",
 						d.StatusKey,
-						[]segmented.SegmentOption{
-							{ID: "idle", Label: composerCopy(locale, "StatusIdle")},
-							{ID: "streaming", Label: composerCopy(locale, "StatusStreaming")},
-							{ID: "submitting", Label: composerCopy(locale, "StatusSubmitting")},
+						func() []segmented.SegmentOption {
+							locale := c.Locale()
+							return []segmented.SegmentOption{
+								{ID: "idle", Label: composerCopy(locale, "StatusIdle")},
+								{ID: "streaming", Label: composerCopy(locale, "StatusStreaming")},
+								{ID: "submitting", Label: composerCopy(locale, "StatusSubmitting")},
+							}
 						},
 					},
 					{
 						"ShortcutLabel",
 						d.ShortcutKey,
-						[]segmented.SegmentOption{
-							{ID: "mod-enter", Label: galleryText(locale, "composerShellShortcutModEnter", map[string]any{"shortcut": composerModifiedEnterLabel()})},
-							{ID: "enter", Label: composerCopy(locale, "ShortcutEnter")},
+						func() []segmented.SegmentOption {
+							locale := c.Locale()
+							return []segmented.SegmentOption{
+								{ID: "mod-enter", Label: galleryText(locale, "composerShellShortcutModEnter", map[string]any{"shortcut": composerModifiedEnterLabel()})},
+								{ID: "enter", Label: composerCopy(locale, "ShortcutEnter")},
+							}
 						},
 					},
 					{
 						"DraftSlotsLabel",
 						d.DraftSlotsKey,
-						[]segmented.SegmentOption{
-							{ID: "2", Label: "2"},
-							{ID: "3", Label: "3"},
-							{ID: "4", Label: "4"},
-							{ID: "6", Label: "6"},
+						func() []segmented.SegmentOption {
+							return []segmented.SegmentOption{
+								{ID: "2", Label: "2"},
+								{ID: "3", Label: "3"},
+								{ID: "4", Label: "4"},
+								{ID: "6", Label: "6"},
+							}
 						},
 					},
 					{
 						"WidthLabel",
 						d.WidthKey,
-						[]segmented.SegmentOption{
-							{ID: "regular", Label: composerCopy(locale, "WidthRegular")},
-							{ID: "narrow", Label: composerCopy(locale, "WidthNarrow")},
+						func() []segmented.SegmentOption {
+							locale := c.Locale()
+							return []segmented.SegmentOption{
+								{ID: "regular", Label: composerCopy(locale, "WidthRegular")},
+								{ID: "narrow", Label: composerCopy(locale, "WidthNarrow")},
+							}
 						},
 					},
 				}
 
 				for _, setting := range settings {
+					setting := setting
+					label := liveText(composerCopy, setting.key)
 					ui.Column().Key(setting.key).Style(style.Width(style.Fill), style.Gap(6)).Children(func() {
-						ui.Text(composerCopy(locale, setting.key)).
+						ui.Text(label).
 							Style(composerCaptionSize(), style.TextColor(style.Palette.TextMuted))
 						segmented.Segmented(setting.value, setting.choices, segmented.Options{
-							Label: prop.Str(composerCopy(locale, setting.key)),
+							Label: label,
 							Size:  button.Small,
 						}).Disabled(func() bool { return setting.key == "DraftSlotsLabel" && !d.DraftBoxEnabled.Get() })
 					})
@@ -511,19 +522,21 @@ func (s *State) composerSections() documentDetail {
 
 				ui.Row().Key("draft-box-toggles").Style(style.Width(style.Fill), style.Wrap(true), style.Align(style.Center), style.Gap(14)).Children(func() {
 					ui.Row().Style(style.Align(style.Center), style.Gap(8)).Children(func() {
+						draftBoxLabel := liveText(composerCopy, "DraftBoxToggle")
 						toggle.Switch(d.DraftBoxEnabled, toggle.SwitchOptions{
-							Label: prop.Str(composerCopy(locale, "DraftBoxToggle")),
+							Label: draftBoxLabel,
 						})
 
-						ui.Text(composerCopy(locale, "DraftBoxToggle")).
+						ui.Text(draftBoxLabel).
 							Style(composerCaptionSize(), style.TextColor(style.Palette.TextMuted))
 					})
 					ui.Row().Style(style.Align(style.Center), style.Gap(8)).Children(func() {
+						draftPreviewLabel := liveText(composerCopy, "DraftPreviewToggle")
 						toggle.Switch(d.DraftPreview, toggle.SwitchOptions{
-							Label: prop.Str(composerCopy(locale, "DraftPreviewToggle")),
+							Label: draftPreviewLabel,
 						}).Disabled(inverted(d.DraftBoxEnabled))
 
-						ui.Text(composerCopy(locale, "DraftPreviewToggle")).
+						ui.Text(draftPreviewLabel).
 							Style(composerCaptionSize(), style.TextColor(style.Palette.TextMuted))
 					})
 				})

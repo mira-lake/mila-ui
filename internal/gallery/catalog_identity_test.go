@@ -53,7 +53,7 @@ func TestCatalogFirstLocale(t *testing.T) {
 				ui.Show(func() bool { return c.Locale() == language }, s.View)
 			}, 1280, 900)
 			tt.SetLocale(language)
-			if !tt.HasText(galleryText(language, "shellLibrary")) {
+			if !tt.HasText(galleryText(language, "shellComponents")) {
 				t.Fatalf("missing %s catalog", language)
 			}
 			for tag, slot := range catalogLocaleSlots() {

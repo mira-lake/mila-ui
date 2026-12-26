@@ -20,83 +20,85 @@ func renderMenuPreview(index int, d *menuDemo) {
 		return
 	}
 	tok := theme.TokensOf()
-	language := c.Locale()
-	o := readers.UntrackValue(func() menu.Options { return menuDemoOptions(language, index, d) })
-	o.Trigger.Style.Size = button.Small
-	groups := readers.UntrackValue(func() []menu.MenuGroup { return menuDemoGroups(language, index, d) })
-	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(6), s.Align(s.Start)).Children(func() {
-		switch index {
-		case 0:
-			menuDropdown(index, d, groups, o)
-			items := groups[0].Items
-			menuPreviewPanel().Style(s.MaxWidth(210)).Children(func() {
-				for _, idx := range []int{0, 1, len(items) - 1} {
-					renderMenuPreviewRow(tok, items[idx], false)
-				}
-			})
-		case 1:
-			menuDropdown(index, d, groups, o)
-			viewGroup := groups[1]
-			lifecycleGroup := groups[2]
-			menuPreviewPanel().Style(s.MaxWidth(220)).Children(func() {
-				if viewGroup.Label != "" {
-					ui.Text(viewGroup.Label).Style(s.Padding(0, 6), s.FontSize(10), s.FontWeight(600), paintutil.TertiaryText(tok), s.SingleLine(true))
-				}
-				for _, item := range viewGroup.Items {
-					renderMenuPreviewRow(tok, item, false)
-				}
-				ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Margin(2, 4), s.Background(func() s.Color { return tok.Get().Border.Hairline }))
-				for _, item := range lifecycleGroup.Items {
-					renderMenuPreviewRow(tok, item, false)
-				}
-			})
-		case 2:
-			ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
-				menuDropdown(index, d, groups, o)
-				menuPreviewBadge(func() string { return menuCopy(c.Locale(), "PreviewHover") }, func() bool { return true })
-			})
-			menuPreviewPanel().Style(s.MaxWidth(210)).Children(func() {
-				ui.Row().Style(s.Width(s.Fill), s.Padding(2, 6), s.Gap(6), s.Align(s.Center)).Children(func() {
-					ui.Icon(icons.Sparkles()).Style(s.Width(12), s.Height(12), s.TextColor(func() s.Color { return tok.Get().Brand.Text }))
-					ui.Text(menuCopy(c.Locale(), "PreviewHoverHint")).Style(s.FontSize(11), paintutil.SecondaryText(tok), s.SingleLine(true))
+	ui.DynamicOn(c.Locale, func(language string) {
+		o := readers.UntrackValue(func() menu.Options { return menuDemoOptions(index, d) })
+		o.Trigger.Style.Size = button.Small
+		groups := readers.UntrackValue(func() []menu.MenuGroup { return menuDemoGroups(language, index, d) })
+		groupsFn := func() []menu.MenuGroup { return menuDemoGroups(c.Locale(), index, d) }
+		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(6), s.Align(s.Start)).Children(func() {
+			switch index {
+			case 0:
+				menuDropdown(index, d, groupsFn, groups, o)
+				items := groups[0].Items
+				menuPreviewPanel().Style(s.MaxWidth(210)).Children(func() {
+					for _, idx := range []int{0, 1, len(items) - 1} {
+						renderMenuPreviewRow(tok, items[idx], false)
+					}
 				})
-				renderMenuPreviewRow(tok, groups[0].Items[2], false)
-			})
-		case 3:
-			renderMenuPlacementPreview(groups, o, d)
-		case 4:
-			menuDropdown(index, d, groups, o)
-			menuPreviewPanel().Style(s.MaxWidth(220)).Children(func() {
-				renderMenuPreviewRow(tok, groups[0].Items[1], false)
-				renderMenuPreviewRow(tok, groups[1].Items[0], false)
-			})
-		case 5:
-			renderMenuScrollPreview(tok, groups, o, d)
-		case 6:
-			menuDropdown(index, d, groups, o)
-			menuPreviewPanel().Style(s.MaxWidth(256)).Children(func() {
-				for _, item := range groups[0].Items[1:] {
-					renderMenuPreviewRow(tok, item, false)
-				}
-			})
-		case 7:
-			menuDropdown(index, d, groups, o)
-			move := groups[0].Items[1]
-			export := groups[0].Items[2]
-			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(6), s.Align(s.Start)).Children(func() {
-				menuPreviewPanel().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
-					renderMenuPreviewRow(tok, move, true)
-					renderMenuPreviewRow(tok, export, false)
+			case 1:
+				menuDropdown(index, d, groupsFn, groups, o)
+				viewGroup := groups[1]
+				lifecycleGroup := groups[2]
+				menuPreviewPanel().Style(s.MaxWidth(220)).Children(func() {
+					if viewGroup.Label != "" {
+						ui.Text(viewGroup.Label).Style(s.Padding(0, 6), s.FontSize(10), s.FontWeight(600), paintutil.TertiaryText(tok), s.SingleLine(true))
+					}
+					for _, item := range viewGroup.Items {
+						renderMenuPreviewRow(tok, item, false)
+					}
+					ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Margin(2, 4), s.Background(func() s.Color { return tok.Get().Border.Hairline }))
+					for _, item := range lifecycleGroup.Items {
+						renderMenuPreviewRow(tok, item, false)
+					}
 				})
-				if len(move.Children) > 0 {
-					menuPreviewPanel().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
-						for _, child := range move.Children[0].Items {
-							renderMenuPreviewRow(tok, child, false)
-						}
+			case 2:
+				ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
+					menuDropdown(index, d, groupsFn, groups, o)
+					menuPreviewBadge(func() string { return menuCopy(c.Locale(), "PreviewHover") }, func() bool { return true })
+				})
+				menuPreviewPanel().Style(s.MaxWidth(210)).Children(func() {
+					ui.Row().Style(s.Width(s.Fill), s.Padding(2, 6), s.Gap(6), s.Align(s.Center)).Children(func() {
+						ui.Icon(icons.Sparkles()).Style(s.Width(12), s.Height(12), s.TextColor(func() s.Color { return tok.Get().Brand.Text }))
+						ui.Text(menuCopy(language, "PreviewHoverHint")).Style(s.FontSize(11), paintutil.SecondaryText(tok), s.SingleLine(true))
 					})
-				}
-			})
-		}
+					renderMenuPreviewRow(tok, groups[0].Items[2], false)
+				})
+			case 3:
+				renderMenuPlacementPreview(groupsFn, groups, o, d)
+			case 4:
+				menuDropdown(index, d, groupsFn, groups, o)
+				menuPreviewPanel().Style(s.MaxWidth(220)).Children(func() {
+					renderMenuPreviewRow(tok, groups[0].Items[1], false)
+					renderMenuPreviewRow(tok, groups[1].Items[0], false)
+				})
+			case 5:
+				renderMenuScrollPreview(tok, groupsFn, groups, o, d)
+			case 6:
+				menuDropdown(index, d, groupsFn, groups, o)
+				menuPreviewPanel().Style(s.MaxWidth(256)).Children(func() {
+					for _, item := range groups[0].Items[1:] {
+						renderMenuPreviewRow(tok, item, false)
+					}
+				})
+			case 7:
+				menuDropdown(index, d, groupsFn, groups, o)
+				move := groups[0].Items[1]
+				export := groups[0].Items[2]
+				ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(6), s.Align(s.Start)).Children(func() {
+					menuPreviewPanel().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
+						renderMenuPreviewRow(tok, move, true)
+						renderMenuPreviewRow(tok, export, false)
+					})
+					if len(move.Children) > 0 {
+						menuPreviewPanel().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
+							for _, child := range move.Children[0].Items {
+								renderMenuPreviewRow(tok, child, false)
+							}
+						})
+					}
+				})
+			}
+		})
 	})
 }
 
@@ -193,7 +195,7 @@ func renderMenuPreviewRow(tok ui.Reader[*theme.Tokens], item menu.Entry, selecte
 	})
 }
 
-func renderMenuPlacementPreview(groups []menu.MenuGroup, o menu.Options, d *menuDemo) {
+func renderMenuPlacementPreview(groupsFn func() []menu.MenuGroup, groups []menu.MenuGroup, o menu.Options, d *menuDemo) {
 	ui.Column().Style(s.Width(s.Fill), s.Gap(6), s.Align(s.Center)).Children(func() {
 		ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
 			menuPreviewBadge(readers.Fixed("↑ above-start"), textEquals(d.Placement, "above-start"))
@@ -201,7 +203,7 @@ func renderMenuPlacementPreview(groups []menu.MenuGroup, o menu.Options, d *menu
 		})
 		ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
 			menuPreviewBadge(readers.Fixed("← before"), textEquals(d.Placement, "before"))
-			menuDropdown(3, d, groups, o)
+			menuDropdown(3, d, groupsFn, groups, o)
 			menuPreviewBadge(readers.Fixed("after →"), textEquals(d.Placement, "after"))
 		})
 		ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
@@ -211,10 +213,10 @@ func renderMenuPlacementPreview(groups []menu.MenuGroup, o menu.Options, d *menu
 	})
 }
 
-func renderMenuScrollPreview(tok ui.Reader[*theme.Tokens], groups []menu.MenuGroup, o menu.Options, d *menuDemo) {
+func renderMenuScrollPreview(tok ui.Reader[*theme.Tokens], groupsFn func() []menu.MenuGroup, groups []menu.MenuGroup, o menu.Options, d *menuDemo) {
 	items := groups[0].Items
 	ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
-		menuDropdown(5, d, groups, o)
+		menuDropdown(5, d, groupsFn, groups, o)
 		menuPreviewBadge(func() string { return fmt.Sprintf("%d · max %g", len(items), menuDemoMaxHeight(d)) }, func() bool { return false })
 	})
 	menuPreviewPanel().Style(s.MaxWidth(220)).Children(func() {

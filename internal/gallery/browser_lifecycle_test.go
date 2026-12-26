@@ -44,13 +44,22 @@ func TestDetailDoesNotBuildUnvisitedCatalog(t *testing.T) {
 	}
 }
 
-func TestEmptyBrowserLocationOpensCatalogAndPreservesLegacyRoutes(t *testing.T) {
+func TestEmptyBrowserLocationOpensHomeAndPreservesComponentRoutes(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
 	var tt *ui.Tester
-	for _, location := range []string{"", "#", "#components"} {
-		s.RestoreBrowserLocation(location)
+	for _, tc := range []struct {
+		location string
+		wantMode string
+		wantText string
+	}{
+		{"", "home", "Mila UI"},
+		{"#", "home", "Mila UI"},
+		{"#components", "catalog", "组件"},
+		{"#ai", "ai", galleryText("zh-Hans", "forAITitle")},
+	} {
+		s.RestoreBrowserLocation(tc.location)
 		// These are route changes in one window. A retained native ListState
 		// must not be mounted into several independent Tester runtimes.
 		if tt == nil {
@@ -58,11 +67,11 @@ func TestEmptyBrowserLocationOpensCatalogAndPreservesLegacyRoutes(t *testing.T) 
 		} else {
 			tt.Frame()
 		}
-		if s.Mode != "catalog" || s.Browser.DetailBuilt {
-			t.Fatalf("%q opened a hidden legacy detail", location)
+		if s.Mode != tc.wantMode || s.Browser.DetailBuilt {
+			t.Fatalf("%q resolved to mode=%q detailBuilt=%v, want mode=%q", tc.location, s.Mode, s.Browser.DetailBuilt, tc.wantMode)
 		}
-		if !tt.HasText("组件") {
-			t.Fatal("default catalogue missing")
+		if !tt.HasText(tc.wantText) {
+			t.Fatalf("%q missing expected content %q", tc.location, tc.wantText)
 		}
 	}
 	s.RestoreBrowserLocation("#components/86")

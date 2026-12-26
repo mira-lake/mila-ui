@@ -19,8 +19,18 @@ type contentsDemo struct {
 //go:embed content/anthropic-terms.md
 var contentsArticle string
 
+//go:embed content/anthropic-terms.en.md
+var contentsArticleEn string
+
+func contentsArticleFor(locale string) string {
+	if markdownIsEnglish(locale) {
+		return contentsArticleEn
+	}
+	return contentsArticle
+}
+
 func newContentsDemo() *contentsDemo {
-	return &contentsDemo{source: contentsArticle}
+	return &contentsDemo{}
 }
 
 func (s *State) contentsDemo() *contentsDemo {
@@ -43,7 +53,8 @@ const (
 	contentsDesktopNavHeight    float32 = 500
 )
 
-func contentsViewWithDemo(width float32, codeStyle codeblock.CodeStyle, d *contentsDemo, page *documentState) {
+func contentsViewWithDemo(width float32, staticStyle codeblock.CodeStyle, liveStyle func() codeblock.CodeStyle, d *contentsDemo, page *documentState) {
+	c := ui.Current()
 	if d == nil {
 		d = newContentsDemo()
 	}
@@ -66,7 +77,20 @@ func contentsViewWithDemo(width float32, codeStyle codeblock.CodeStyle, d *conte
 			// The compact directory mounts before it, so resolve it at read time.
 			var reader ui.Element
 			showReader := func() {
-				reader = markdown.Reader(&d.reader, d.source, markdown.MarkdownReaderOptions{Height: readerHeight, BodySize: 16, Style: codeStyle, HideHeader: true, CopyCode: true, TrackHeadings: true})
+				initialStyle := staticStyle
+				if liveStyle != nil {
+					initialStyle = ui.Untrack(liveStyle)
+					ui.Watch(liveStyle, func(next, _ codeblock.CodeStyle) {
+						d.reader.SetStyle(next)
+					})
+				}
+				source := func() string {
+					if d.source != "" {
+						return d.source
+					}
+					return contentsArticleFor(c.Locale())
+				}
+				reader = markdown.Reader(&d.reader, source, markdown.MarkdownReaderOptions{Height: readerHeight, BodySize: 16, Style: initialStyle, HideHeader: true, CopyCode: true, TrackHeadings: true})
 			}
 			if compact {
 				ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxHeight(180), style.Margin(0, 0, 20, 0)).Children(func() { d.navigation(146, readerHeight, &reader, page) })
@@ -159,7 +183,9 @@ func contentsSections(s *State) documentDetail {
 			Title:         galleryText(s.locale, "tocTitle"),
 			HeadingInBody: true,
 			DirectStage:   true,
-			Preview:       func(w float32) { contentsViewWithDemo(w, s.effectiveCodeStyle(), demo, s.activeContentsState()) },
+			Preview: func(w float32) {
+				contentsViewWithDemo(w, s.effectiveCodeStyle(), s.liveCodeStyleReader(), demo, s.activeContentsState())
+			},
 		}},
 		Code: compiledExample("TableOfContents-01"),
 	}
@@ -167,6 +193,6 @@ func contentsSections(s *State) documentDetail {
 
 func contentsCatalogEntry() CatalogEntry {
 	return CatalogEntry{Index: 470, ID: "table-of-contents", Name: galleryText("zh-Hans", "tocTitle"), ShortName: galleryText("zh-Hans", "tocTitle"), Purpose: galleryText("zh-Hans", "tocPurpose"), NavigationGroup: "专业组件", NavigationModule: "文章目录", Category: "阅读与媒体", Topic: "table-of-contents", Guide: "table-of-contents", sourceFile: "tableofcontents.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame, sections: contentsSections, customRender: func(s *State, size demoSize) {
-		contentsViewWithDemo(size.ContentWidth, s.effectiveCodeStyle(), s.contentsDemo(), nil)
+		contentsViewWithDemo(size.ContentWidth, s.effectiveCodeStyle(), s.liveCodeStyleReader(), s.contentsDemo(), nil)
 	}}
 }

@@ -47,7 +47,8 @@ func (d *navWorkbenchDemo) navObjects() *navObjects {
 	return index
 }
 
-func (d *navWorkbenchDemo) worktreeOverlays(row ui.Element, objects ui.Reader[*navObjects], pid, id, locale string) {
+func (d *navWorkbenchDemo) worktreeOverlays(row ui.Element, objects ui.Reader[*navObjects], pid, id string) {
+	c := ui.Current()
 	m := d.worktreeMenuState(id)
 	worktreeMeta := ui.NewMemo(func() *navWorkbenchWorktreeMeta {
 		if w := objects.Get().worktrees[id]; w != nil {
@@ -132,7 +133,7 @@ func (d *navWorkbenchDemo) worktreeOverlays(row ui.Element, objects ui.Reader[*n
 		ContextOnly: true,
 		OnAction: func(_ string, action sidebar.WorktreeMenuActionID) {
 			if w := objects.Peek().worktrees[id]; row.Valid() && d.WorktreeMenus[id] == m && w != nil && !w.Disabled {
-				d.handleWorktreeAction(locale, pid, *w, action)
+				d.handleWorktreeAction(c.Locale(), pid, *w, action)
 			}
 		},
 	}, row).Disabled(func() bool {
@@ -160,6 +161,7 @@ func (d *navWorkbenchDemo) worktreeOverlays(row ui.Element, objects ui.Reader[*n
 						return summary{}
 					}
 					meta := d.ensureWorktreeMeta(*w)
+					locale := c.Locale()
 					changes := navWorkbenchCopy(locale, "HoverCleanTree")
 					if meta.DirtyFiles > 0 {
 						changes = fmt.Sprintf("%d %s", meta.DirtyFiles, navWorkbenchCopy(locale, "HoverDirtySuffix"))
@@ -181,7 +183,8 @@ func (d *navWorkbenchDemo) worktreeOverlays(row ui.Element, objects ui.Reader[*n
 	})
 }
 
-func (d *navWorkbenchDemo) sessionOverlays(row ui.Element, objects ui.Reader[*navObjects], pid, wid, id, locale string) {
+func (d *navWorkbenchDemo) sessionOverlays(row ui.Element, objects ui.Reader[*navObjects], pid, wid, id string) {
+	c := ui.Current()
 	m := d.sessionMenuState(id)
 	current := func() *sidebar.WorkspaceSession {
 		s := objects.Peek().sessions[id]
@@ -192,7 +195,7 @@ func (d *navWorkbenchDemo) sessionOverlays(row ui.Element, objects ui.Reader[*na
 	}
 	invoke := func(objectID string, action sidebar.SessionMenuActionID) {
 		if s := current(); objectID == id && s != nil {
-			d.handleSessionAction(locale, pid, wid, *s, action)
+			d.handleSessionAction(c.Locale(), pid, wid, *s, action)
 		}
 	}
 	row.OnShortcut(0, ui.KeyF2, func() { invoke(id, sidebar.SessionActionRename) })
@@ -255,7 +258,7 @@ func (d *navWorkbenchDemo) sessionOverlays(row ui.Element, objects ui.Reader[*na
 				},
 			}, func() {
 				type summary struct {
-					title, branch           string
+					locale, title, branch   string
 					icon                    *ui.SVG
 					runtime                 session.RuntimeKind
 					tone                    session.Tone
@@ -275,7 +278,7 @@ func (d *navWorkbenchDemo) sessionOverlays(row ui.Element, objects ui.Reader[*na
 					if w := idx.worktrees[wid]; w != nil {
 						branch = w.Branch
 					}
-					return summary{s.Title, branch, s.ProviderIcon, s.Runtime, s.Status.Tone, s.Status.Unread, s.Status.QueuePaused, d.Reduced.Get(), s.ActiveWorkers, d.dotSemantics(), d.dotSaturation(), *d.HoverFields.Get()}
+					return summary{c.Locale(), s.Title, branch, s.ProviderIcon, s.Runtime, s.Status.Tone, s.Status.Unread, s.Status.QueuePaused, d.Reduced.Get(), s.ActiveWorkers, d.dotSemantics(), d.dotSaturation(), *d.HoverFields.Get()}
 				}, func(raw any) {
 					v, _ := raw.(summary)
 					s := current()
@@ -288,10 +291,10 @@ func (d *navWorkbenchDemo) sessionOverlays(row ui.Element, objects ui.Reader[*na
 					sidebar.SessionHoverCardContent(sidebar.SessionHoverCardOptions{
 						ID: id, Scope: &d.HoverScope, Title: prop.Str(v.title), ProgramIcon: func() *ui.SVG { return v.icon }, Program: prop.Str(meta.Program), Runtime: func() session.RuntimeKind { return v.runtime },
 						Status: func() sidebar.SessionStatus { return dot }, WorktreeBranch: prop.Str(v.branch), ActiveWorkers: func() int { return v.active },
-						Fields: func() []sidebar.SessionHoverField { return buildSessionHoverFields(locale, v.fields, meta.Values) }, Workers: func() []sidebar.SessionHoverWorker { return meta.Workers }, FamilyWorkers: func() int { return meta.FamilyWorkers },
+						Fields: func() []sidebar.SessionHoverField { return buildSessionHoverFields(v.locale, v.fields, meta.Values) }, Workers: func() []sidebar.SessionHoverWorker { return meta.Workers }, FamilyWorkers: func() int { return meta.FamilyWorkers },
 						OnOpenFamily: func() {
 							if s := current(); s != nil {
-								d.LastEvent.Set(fmt.Sprintf("%s · %s", navHoverCopy(locale, "FamilyOpenedPrefix"), s.Title))
+								d.LastEvent.Set(fmt.Sprintf("%s · %s", navHoverCopy(c.Locale(), "FamilyOpenedPrefix"), s.Title))
 							}
 						},
 					})
