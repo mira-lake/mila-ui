@@ -667,3 +667,61 @@ func TestAutoSaveSwitchEarlyReturnResyncsVisualToggle(t *testing.T) {
 		t.Fatalf("visual switch stayed checked after OnChange rejected toggle: %+v", info)
 	}
 }
+
+func TestAutoSaveSwitchHostReplacementWhileHeld(t *testing.T) {
+	f := settings.PreferenceField[bool]{Known: true, Value: true, State: status.SaveFailed}
+	saves := 0
+	h := testkit.New(t, func() {
+		settings.AutoSaveSwitch(&f, settings.AutoSaveSwitchOptions{Title: prop.Str("Sync"), OnSave: func(settings.PreferenceChange) { saves++ }})
+	}, testkit.WithSize(360, 200), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.Frame()
+	h.MustFocus("Retry save")
+	h.KeyPress(0, ui.KeySpace)
+	f.Value = false
+	f.Refresh()
+	h.Frame()
+	h.KeyRelease(0, ui.KeySpace)
+	h.Frame()
+	if saves != 0 {
+		t.Error("sent a replacement draft")
+	}
+}
+
+func TestAutoSaveSwitchBecomesUnknownBeforeRefresh(t *testing.T) {
+	f := settings.PreferenceField[bool]{Known: true}
+	h := testkit.New(t, func() {
+		settings.AutoSaveSwitch(&f, settings.AutoSaveSwitchOptions{Title: prop.Str("Sync"), OnSave: func(settings.PreferenceChange) { t.Error("saved unloaded field") }})
+	}, testkit.WithSize(360, 200))
+	f.Known = false
+	autoSaveSwitchClick(t, h, "Sync")
+	h.Frame()
+	if f.Value || f.Version != 0 {
+		t.Error("edited unloaded field")
+	}
+}
+
+func TestAutoSaveSwitchChecksHostUnknownWithoutPendingRequest(t *testing.T) {
+	field := settings.PreferenceField[bool]{Known: true, State: status.SaveUnknown}
+	var checked []settings.PreferenceRequest
+	h := testkit.New(t, func() {
+		settings.AutoSaveSwitch(&field, settings.AutoSaveSwitchOptions{
+			Title:  prop.Str("Notify"),
+			OnSave: func(settings.PreferenceChange) { t.Fatal("check replayed a write") },
+			OnCheck: func(req settings.PreferenceRequest) {
+				checked = append(checked, req)
+				field.State = status.Confirmed
+				field.Refresh()
+			},
+		})
+	}, testkit.WithSize(360, 300))
+	h.SetLocale("en")
+	h.Frame()
+	if err := h.Click("Check save result"); err != nil {
+		t.Fatal(err)
+	}
+	h.Frame()
+	if len(checked) != 1 || checked[0] != (settings.PreferenceRequest{}) || field.State != status.Confirmed || h.HasText("Check save result") {
+		t.Fatalf("checks %v, state %v", checked, field.State)
+	}
+}

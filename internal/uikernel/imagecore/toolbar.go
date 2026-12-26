@@ -1,6 +1,9 @@
 package imagecore
 
-import "strconv"
+import (
+	"math"
+	"strconv"
+)
 
 const (
 	narrowToolbarWidth       = float32(420)
@@ -108,8 +111,8 @@ func (s *State) ToolbarAvailability(hasImage bool, scale float32) ToolbarAvailab
 	if !hasImage || !finitePositive(scale) {
 		return ToolbarAvailability{}
 	}
-	zoomOutScale := clampZoom(scale/zoomStepFactor, scale)
-	zoomInScale := clampZoom(scale*zoomStepFactor, scale)
+	zoomOutScale := nextZoomScale(scale, actionStepOut)
+	zoomInScale := nextZoomScale(scale, actionStepIn)
 	atFit := s.mode == zoomFit && abs32(s.panX) < 0.5 && abs32(s.panY) < 0.5
 	// Fit can also display 100%. Choosing 1:1 keeps that scale when the window resizes.
 	atActual := s.mode == zoomCustom && scale == 1
@@ -125,7 +128,7 @@ func (s *State) ToolbarAvailability(hasImage bool, scale float32) ToolbarAvailab
 // percentage string (or "<1%" below 1%, or "—" when no valid image scale is
 // active). It caches the last formatted string on s so steady-state toolbar
 // builds at arbitrary scales perform zero heap allocations; the cache is
-// cleared on Open and Close.
+// cleared on Open and Dismiss.
 func (s *State) ScalePercent(hasImage bool, scale float32) string {
 	if !hasImage || !finitePositive(scale) {
 		return "—"
@@ -136,24 +139,20 @@ func (s *State) ScalePercent(hasImage bool, scale float32) string {
 	if scale < 0.01 {
 		return "<1%"
 	}
-	if s.cachedPctValid && s.cachedPctScale == scale {
+	// Match fixed-point formatting of the float32 product, including ties.
+	pct := float64(scale * 100)
+	if !isFinite64(pct) {
+		pct = float64(scale) * 100
+	}
+	pct = math.RoundToEven(pct)
+	if s.cachedPctValid && s.cachedPercent == pct {
 		return s.cachedPctText
 	}
-	var buf [32]byte
-	pct32 := scale * 100
-	var out []byte
-	if isFinite(pct32) {
-		out = strconv.AppendFloat(buf[:0], float64(pct32), 'f', 0, 32)
-	} else {
-		pct64 := float64(scale) * 100
-		if !isFinite64(pct64) {
-			return "—"
-		}
-		out = strconv.AppendFloat(buf[:0], pct64, 'f', 0, 64)
-	}
+	var buf [48]byte
+	out := strconv.AppendFloat(buf[:0], pct, 'f', 0, 64)
 	out = append(out, '%')
 	formatted := string(out)
-	s.cachedPctScale = scale
+	s.cachedPercent = pct
 	s.cachedPctText = formatted
 	s.cachedPctValid = true
 	return formatted

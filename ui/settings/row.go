@@ -1,6 +1,7 @@
 package settings
 
 import (
+	"math"
 	"weak"
 
 	s "github.com/egoist/mygo/style"
@@ -243,7 +244,7 @@ func renderRow(surface SectionSurface, nested bool, o RowOptions, control func()
 	cWeak := weak.Make(c)
 
 	labelW := o.MinLabelWidth
-	if labelW <= 0 {
+	if !(labelW > 0 && labelW <= math.MaxFloat32) {
 		if nested {
 			labelW = 160
 		} else {
@@ -263,13 +264,19 @@ func renderRow(surface SectionSurface, nested bool, o RowOptions, control func()
 		)
 	tokens := paintutil.ObserveTheme(root)
 	hostDisabled := observeHostDisabled(root)
+	if surface == SurfaceGrouped && !nested {
+		root.Group()
+	}
 	root.Style(rowSurfaceStyle(surface, nested, tokens, hostDisabled))
 
 	if !nested {
 		attachModifiedGutter(root, tokens, mount.WatchDirection(c, root), surface, o.Modified)
 	}
 
-	rowActive := rowActivity(root, hostDisabled)
+	var rowActive func() bool
+	if o.Modified != nil && o.OnReset != nil {
+		rowActive = rowActivity(root, hostDisabled)
+	}
 
 	return root.Children(func() {
 		// Use the preferred label width to decide where the row wraps, then let
@@ -366,17 +373,24 @@ func renderStackedRowWithControl(
 		)
 	tokens := paintutil.ObserveTheme(root)
 	hostDisabled := observeHostDisabled(root)
+	if surface == SurfaceGrouped && !nested {
+		root.Group()
+	}
 	root.Style(rowSurfaceStyle(surface, nested, tokens, hostDisabled))
 
 	if !nested {
 		attachModifiedGutter(root, tokens, mount.WatchDirection(c, root), surface, o.Modified)
 	}
 
-	rowActive := rowActivity(root, hostDisabled)
+	var rowActive func() bool
+	if o.Modified != nil && o.OnReset != nil {
+		rowActive = rowActivity(root, hostDisabled)
+	}
 
-	hasValue := ui.NewMemo(func() bool { return prop.ReadText(o.Value) != "" })
-	hasTrailing := ui.NewMemo(func() bool { return hasValue.Get() || o.HeaderTrailing != nil })
-
+	var hasValue *ui.Memo[bool]
+	if o.Value != nil {
+		hasValue = ui.NewMemo(func() bool { return prop.ReadText(o.Value) != "" })
+	}
 	return root.Children(func() {
 		ui.Row().Style(
 			s.Width(s.Fill),
@@ -421,7 +435,7 @@ func renderStackedRowWithControl(
 					})
 
 					if o.Value != nil || o.HeaderTrailing != nil {
-						ui.Show(hasTrailing, func() {
+						ui.Show(func() bool { return o.HeaderTrailing != nil || hasValue.Get() }, func() {
 							ui.Row().
 								Style(
 									s.NoShrink(true),

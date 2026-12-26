@@ -1315,3 +1315,105 @@ func TestPinnedStageNilPreviewIgnoresViewportHeight(t *testing.T) {
 		t.Fatalf("nil-preview PinnedStage unexpectedly created an internal scroll region: scroll.Y=%g", scroll.Y())
 	}
 }
+
+func TestStageModeKeepsBodyAndExternalFocus(t *testing.T) {
+	pin := ui.NewSignal(false)
+	mounts := 0
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Height(s.Fill)).Children(func() {
+			ui.Button("Outside")
+			settings.PinnedStage(pin, settings.PinnedStageOptions{FillHeight: true}, func() { ui.Box().Style(s.Height(80)) }, func() { mounts++; ui.Box().Style(s.Height(700)) })
+		})
+	}, testkit.WithSize(600, 270), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.SettleFrames(3)
+	clickNode(t, h, ui.RoleButton, "Pin preview to top")
+	h.SettleFrames(3)
+	h.MustFocus("Outside")
+	h.Resize(600, 520)
+	h.SettleFrames(4)
+	if !h.MustAccessByRole(ui.RoleButton, "Outside").Focused || mounts != 1 {
+		t.Fatalf("focus=%v mounts=%d", h.MustAccessByRole(ui.RoleButton, "Outside").Focused, mounts)
+	}
+}
+
+func TestSettingsAbsentControls(t *testing.T) {
+	var sec, stage, leaf, body ui.Element
+
+	h := testkit.New(t, func() {
+		ui.Column().Children(func() {
+			settings.PageHeader(settings.PageHeaderOptions{BackLabel: prop.Str("Back")})
+			sec = settings.Section(settings.SectionOptions{OnReset: func() {}}, func(*settings.Scope) { leaf = ui.Text("Leaf") })
+			stage = settings.PinnedStage(nil, settings.PinnedStageOptions{}, nil, func() { body = ui.Text("Body") })
+		})
+	}, testkit.WithSize(480, 400))
+	if _, ok := h.AccessByRole(ui.RoleButton, "Back"); ok {
+		t.Error("back button without action")
+	}
+	if body.LayoutBounds().Y != stage.LayoutBounds().Y {
+		t.Error("empty preview")
+	}
+	if leaf.LayoutBounds().Y-sec.LayoutBounds().Y > 3 {
+		t.Error("empty section header")
+	}
+}
+
+func TestSectionRowGeometry(t *testing.T) {
+	height := func(surface settings.SectionSurface, width float32) float32 {
+		var row, control ui.Element
+		h := testkit.New(t, func() {
+			settings.Section(settings.SectionOptions{Surface: surface}, func(sc *settings.Scope) {
+				row = sc.Row(settings.RowOptions{Title: prop.Str("Name"), MinLabelWidth: width}, func() { control = ui.Box().Style(s.Width(160), s.Height(30)) })
+			})
+		}, testkit.WithSize(320, 200))
+		h.Frame()
+		if surface == 255 && control.LayoutBounds().X-row.LayoutBounds().X != 12 {
+			t.Errorf("invalid surface start=%g", control.LayoutBounds().X-row.LayoutBounds().X)
+		}
+		return row.LayoutBounds().H
+	}
+	want := height(settings.SurfaceFlat, 0)
+	for _, w := range []float32{float32(math.NaN()), float32(math.Inf(1))} {
+		if got := height(settings.SurfaceFlat, w); got != want {
+			t.Errorf("width=%g height=%g want %g", w, got, want)
+		}
+	}
+	if got := height(255, 0); got != want {
+		t.Errorf("invalid surface height=%g want %g", got, want)
+	}
+}
+
+func TestSectionRecreatedFirstRow(t *testing.T) {
+	open := ui.NewSignal(true)
+	var row ui.Element
+	h := testkit.New(t, func() {
+		settings.Section(settings.SectionOptions{}, func(sc *settings.Scope) {
+			ui.Show(open, func() { row = sc.Row(settings.RowOptions{Title: prop.Str("Name")}, nil) })
+		})
+	}, testkit.WithSize(420, 220))
+	h.Frame()
+	before := row.LayoutBounds().H
+	open.Set(false)
+	h.Frame()
+	open.Set(true)
+	h.Frame()
+	if row.LayoutBounds().H != before {
+		t.Errorf("first row grew from %g to %g", before, row.LayoutBounds().H)
+	}
+}
+
+func BenchmarkPlainSettingsRows(b *testing.B) {
+	b.ReportAllocs()
+	for b.Loop() {
+		h := ui.NewTester(func() {
+			settings.Section(settings.SectionOptions{}, func(sc *settings.Scope) {
+				for range 10 {
+					sc.Row(settings.RowOptions{Title: prop.Str("Name")}, nil)
+					sc.StackedRow(settings.StackedRowOptions{Title: prop.Str("Name")}, nil)
+				}
+			})
+		}, 520, 1000)
+		h.Frame()
+		h.Close()
+	}
+}

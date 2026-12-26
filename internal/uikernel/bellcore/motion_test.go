@@ -277,3 +277,49 @@ func TestZeroDurationBadgeExitAndBellTrigger(t *testing.T) {
 		t.Fatal("TriggerRing with RingDuration <= 0 must not arm ringActive")
 	}
 }
+
+func TestFirstEventSetsTimeFloor(t *testing.T) {
+	for _, now := range []time.Time{time.Unix(1000, 0), {}} {
+		earlier := now.Add(-20 * time.Millisecond)
+		var tilt, ring BellMotion
+		tilt.StartTilt(now, true, testBellCfg)
+		tilt.TriggerRing(earlier, true, testBellCfg)
+		ring.TriggerRing(now, false, testBellCfg)
+		ring.StartTilt(earlier, true, testBellCfg)
+		for _, st := range []*BellMotion{&tilt, &ring} {
+			if body, rel, done := st.Sample(now, testBellCfg); body != 0 || rel != 0 || done {
+				t.Errorf("unexpected first pose (%v, %v, %v)", body, rel, done)
+			}
+		}
+	}
+}
+
+func TestExtremeTiltDuration(t *testing.T) {
+	now := time.Unix(1000, 0)
+	var st BellMotion
+	cfg := BellConfig{TiltDuration: math.MaxInt64}
+	st.StartTilt(now, true, cfg)
+	if st.tiltDur != cfg.TiltDuration {
+		t.Errorf("full tilt duration = %v", st.tiltDur)
+	}
+	st.Snap(false)
+	st.StartTilt(now, true, testBellCfg)
+	st.StartTilt(now.Add(time.Millisecond), false, BellConfig{TiltDuration: 1})
+	if st.tiltDur != 1 {
+		t.Errorf("short tilt duration = %v", st.tiltDur)
+	}
+}
+
+func TestBadgeInvalidOrigins(t *testing.T) {
+	for _, mode := range []BadgeMode{BadgeEnter, BadgeExit, BadgePop} {
+		for _, v := range []float32{float32(math.NaN()), float32(math.Inf(1)), -1, 2} {
+			st := BadgeMotion{Mode: mode, FromScale: v, FromOpacity: v}
+			for _, at := range []time.Time{{}, time.Time{}.Add(time.Millisecond)} {
+				scale, opacity, _ := st.Sample(at, testBadgeCfg)
+				if !(scale >= 0 && scale <= math.MaxFloat32 && opacity >= 0 && opacity <= 1) {
+					t.Errorf("mode %d origin %v produced (%v,%v)", mode, v, scale, opacity)
+				}
+			}
+		}
+	}
+}

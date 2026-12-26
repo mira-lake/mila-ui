@@ -1,23 +1,20 @@
 package messagenavcore
 
 import (
-	"bytes"
 	"math"
-	"sort"
 	"strings"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 const (
 	maxTextScratchRunes = 4096
+	maxFoldedBytes      = 4 << 20
 	maxTextScratchBytes = 8192
 )
 
 func normalizeQuery(raw string) string {
-	return strings.ToLower(strings.TrimSpace(raw))
+	return kernelbase.NormalizeQuery(raw)
 }
 
 // QueryRound extracts an exact turn number from a normalized search query.
@@ -47,8 +44,12 @@ func QueryRound(query string) (int, bool) {
 	return n, n > 0
 }
 
-// MatchesEntry reports whether an anchor satisfies the current directory filters.
+// MatchesEntry checks the filters using a normalized query from SyncQuery.
 func MatchesEntry(e Entry, query string, numbered, chapters, excludeReverted bool) bool {
+	return matchesEntry(e, query, numbered, chapters, excludeReverted, false)
+}
+
+func matchesEntry(e Entry, query string, numbered, chapters, excludeReverted, projected bool) bool {
 	if excludeReverted && e.Reverted {
 		return false
 	}
@@ -60,10 +61,11 @@ func MatchesEntry(e Entry, query string, numbered, chapters, excludeReverted boo
 			return e.Round == round
 		}
 	}
-	if query != "" {
-		return strings.Contains(strings.ToLower(e.Label+"\n"+e.Detail+"\n"+e.Meta), query)
+	if projected || query == "" {
+		return true
 	}
-	return true
+	var buf [32]patternRune
+	return compilePattern(buf[:0], query).matches(e)
 }
 
 // A host can overwrite any entry between builds, including in the same slice.
@@ -81,9 +83,9 @@ func (s *directorySource) update(entries EntryCatalog) bool {
 	}
 	changed := len(s.entries) != n
 	if changed {
-		s.entries = resizeEntries(s.entries, n)
+		s.entries = resize(s.entries, n)
 		if s.folded != nil {
-			s.folded = resizeStrings(s.folded, n)
+			s.folded = resize(s.folded, n)
 		}
 	}
 	for i := range n {
@@ -101,16 +103,16 @@ func (s *directorySource) update(entries EntryCatalog) bool {
 	return changed
 }
 
-func resizeEntries(rows []Entry, n int) []Entry {
+func resize[T any](rows []T, n int) []T {
 	switch {
 	case n > cap(rows):
-		next := make([]Entry, n, max(n, cap(rows)*2))
+		next := make([]T, n, max(n, cap(rows)*2))
 		copy(next, rows)
 		return next
 	case n > len(rows):
 		return rows[:n]
 	case cap(rows)/2 > n:
-		next := make([]Entry, n)
+		next := make([]T, n)
 		copy(next, rows[:n])
 		return next
 	default:
@@ -119,51 +121,30 @@ func resizeEntries(rows []Entry, n int) []Entry {
 	}
 }
 
-func resizeStrings(rows []string, n int) []string {
-	switch {
-	case n > cap(rows):
-		next := make([]string, n, max(n, cap(rows)*2))
-		copy(next, rows)
-		return next
-	case n > len(rows):
-		return rows[:n]
-	case cap(rows)/2 > n:
-		next := make([]string, n)
-		copy(next, rows[:n])
-		return next
-	default:
-		clear(rows[n:])
-		return rows[:n]
+// Keep short rows hot across keystrokes. The budget is charged in display
+// order on every rebuild, so edits and removals need no separate accounting.
+func (s *directorySource) contains(i int, query string, remaining *int, needle *pattern) bool {
+	e := s.entries[i]
+	size := len(e.Label) + len(e.Detail) + len(e.Meta) + 2
+	if size <= maxTextScratchBytes && size <= *remaining {
+		if s.folded == nil {
+			s.folded = make([]string, len(s.entries))
+		}
+		if s.folded[i] == "" {
+			s.folded[i] = strings.ToLower(e.Label + "\n" + e.Detail + "\n" + e.Meta)
+		}
+		if n := len(s.folded[i]); n <= *remaining && n <= maxTextScratchBytes {
+			*remaining -= n
+			return strings.Contains(s.folded[i], query)
+		}
 	}
-}
-
-func resizeInts(rows []int, n int) []int {
-	switch {
-	case n > cap(rows):
-		next := make([]int, n, max(n, cap(rows)*2))
-		copy(next, rows)
-		return next
-	case n > len(rows):
-		return rows[:n]
-	case cap(rows)/2 > n:
-		next := make([]int, n)
-		copy(next, rows[:n])
-		return next
-	default:
-		clear(rows[n:])
-		return rows[:n]
+	if s.folded != nil {
+		s.folded[i] = ""
 	}
-}
-
-func (s *directorySource) contains(i int, query string) bool {
-	if s.folded == nil {
-		s.folded = make([]string, len(s.entries))
+	if len(*needle) == 0 {
+		*needle = compilePattern(nil, query)
 	}
-	if s.folded[i] == "" {
-		e := &s.entries[i]
-		s.folded[i] = strings.ToLower(e.Label + "\n" + e.Detail + "\n" + e.Meta)
-	}
-	return strings.Contains(s.folded[i], query)
+	return needle.matches(e)
 }
 
 // DirectoryProjection caches a value snapshot and matching source indices for
@@ -201,10 +182,9 @@ func (p *DirectoryProjection) Reset() {
 	*p = DirectoryProjection{}
 }
 
-// Apply projects entries under query, numbered round matching, and chapter-only
-// filtering. When filtered is false, callers should read entries directly
-// without indirection; when filtered is true, callers read projected snapshot
-// entries via EntryCount and EntryAt.
+// Apply projects entries under a normalized query from SyncQuery, numbered
+// round matching, and chapter-only filtering. Read the projected snapshot
+// via EntryCount and EntryAt when filtered is true. Otherwise use entries directly.
 func (p *DirectoryProjection) Apply(entries EntryCatalog, query string, numbered, chapters bool) (filtered bool, maxRound int) {
 	if entries == nil || entries.EntryCount() == 0 {
 		*p = DirectoryProjection{}
@@ -220,7 +200,8 @@ func (p *DirectoryProjection) Apply(entries EntryCatalog, query string, numbered
 		}
 		return false, maxRound
 	}
-	if query == "" {
+	round, numeric := QueryRound(query)
+	if query == "" || (numbered && numeric) {
 		p.source.folded = nil
 	}
 	if !p.source.update(entries) && p.query == query && p.numbered == numbered && p.chapters == chapters {
@@ -232,17 +213,21 @@ func (p *DirectoryProjection) Apply(entries EntryCatalog, query string, numbered
 	}
 	matches := p.matchIndices[:0]
 	p.maxRound = 0
-	round, numeric := QueryRound(query)
+	remaining := maxFoldedBytes
+	var needle pattern
 	for i := range p.source.entries {
 		e := &p.source.entries[i]
 		switch {
 		case chapters && e.Kind != KindChapter:
+			if p.source.folded != nil {
+				p.source.folded[i] = ""
+			}
 			continue
 		case numbered && numeric:
 			if e.Round != round {
 				continue
 			}
-		case query != "" && !p.source.contains(i, query):
+		case query != "" && !p.source.contains(i, query, &remaining, &needle):
 			continue
 		}
 		matches = append(matches, i)
@@ -256,266 +241,17 @@ func containsLowerFast(text, lowerQuery string) bool {
 	if strings.Contains(text, lowerQuery) {
 		return true
 	}
-	return kernelbase.ContainsLower(text, lowerQuery)
+	var buf [32]patternRune
+	p := compilePattern(buf[:0], lowerQuery)
+	end, _ := p.scan(text, 0)
+	return end >= 0
 }
 
-// SourceText chooses Detail over Label when a non-empty search query matches
+// SourceText chooses Detail over Label when a non-empty normalized query matches
 // only the detail text.
 func SourceText(label, detail, query string) string {
 	if query != "" && !containsLowerFast(label, query) && containsLowerFast(detail, query) {
 		return detail
 	}
 	return label
-}
-
-// HighlightSpan locates one contiguous byte range [Start, End) in the displayed
-// text and indicates whether it matched the active query.
-type HighlightSpan = kernelbase.HighlightSpan
-
-// TextScratch holds reusable per-frame buffers for linear-time Unicode-safe
-// excerpt and highlight span computation. Oversized inputs use temporary
-// buffers for that call only and never pin large backing arrays on State.
-type TextScratch struct {
-	foldedBytes   []byte
-	foldedOffsets []int
-	origOffsets   []int
-	needleBytes   []byte
-	spans         []HighlightSpan
-}
-
-// Reset drops all retained text scratch buffers.
-func (ts *TextScratch) Reset() {
-	if ts == nil {
-		return
-	}
-	*ts = TextScratch{}
-}
-
-func (ts *TextScratch) foldText(text, query string) (foldedBytes []byte, foldedOffsets, origOffsets []int, needleBytes []byte) {
-	reuseText := ts != nil && len(text) <= maxTextScratchBytes
-	if reuseText {
-		if cap(ts.foldedBytes) <= maxTextScratchBytes {
-			foldedBytes = ts.foldedBytes[:0]
-		}
-		if cap(ts.foldedOffsets) <= maxTextScratchRunes+1 {
-			foldedOffsets = ts.foldedOffsets[:0]
-		}
-		if cap(ts.origOffsets) <= maxTextScratchRunes+1 {
-			origOffsets = ts.origOffsets[:0]
-		}
-	}
-	reuseQuery := ts != nil && len(query) <= maxTextScratchBytes
-	if reuseQuery && cap(ts.needleBytes) <= maxTextScratchBytes {
-		needleBytes = ts.needleBytes[:0]
-	}
-
-	for origByte, r := range text {
-		foldedOffsets = append(foldedOffsets, len(foldedBytes))
-		origOffsets = append(origOffsets, origByte)
-		foldedBytes = utf8.AppendRune(foldedBytes, unicode.ToLower(r))
-	}
-	foldedOffsets = append(foldedOffsets, len(foldedBytes))
-	origOffsets = append(origOffsets, len(text))
-
-	for _, r := range query {
-		needleBytes = utf8.AppendRune(needleBytes, unicode.ToLower(r))
-	}
-
-	if ts != nil {
-		if reuseText && cap(foldedBytes) <= maxTextScratchBytes && cap(foldedOffsets) <= maxTextScratchRunes+1 && cap(origOffsets) <= maxTextScratchRunes+1 {
-			ts.foldedBytes = foldedBytes
-			ts.foldedOffsets = foldedOffsets
-			ts.origOffsets = origOffsets
-		}
-		if reuseQuery && cap(needleBytes) <= maxTextScratchBytes {
-			ts.needleBytes = needleBytes
-		}
-	}
-	return foldedBytes, foldedOffsets, origOffsets, needleBytes
-}
-
-func allocSpans(ts *TextScratch, textLen int) (spans []HighlightSpan, keep bool) {
-	if ts != nil && textLen <= maxTextScratchBytes && cap(ts.spans) <= maxTextScratchRunes {
-		return ts.spans[:0], true
-	}
-	return nil, false
-}
-
-func storeSpans(ts *TextScratch, spans []HighlightSpan, keep bool) {
-	if ts != nil && keep && cap(spans) <= maxTextScratchRunes {
-		ts.spans = spans
-	}
-}
-
-// HighlightSpans partitions text into alternating unmatched and matched UTF-8
-// byte spans for query in linear time. Rune offsets avoid slicing UTF-8 using
-// offsets into a lowercased byte string, whose encoding length can differ from
-// the original (for example İ and K).
-func HighlightSpans(text, query string, scratch *TextScratch) []HighlightSpan {
-	_, spans := matchSpans(text, query, false, scratch, nil)
-	return spans
-}
-
-// ExcerptHighlightSpans trims leading context more than 8 runes ahead of the
-// first case-insensitive match of query in text (prefixing an ellipsis when
-// trimmed) and returns the displayed string together with its matched UTF-8
-// byte spans in a single linear-time pass. Rune offsets avoid slicing UTF-8
-// using offsets into a lowercased byte string, whose encoding length can differ
-// from the original (for example İ and K).
-func ExcerptHighlightSpans(text, query string, scratch *TextScratch) (string, []HighlightSpan) {
-	return matchSpans(text, query, true, scratch, nil)
-}
-
-// ExcerptHighlightSpansFit behaves like ExcerptHighlightSpans, but keeps text
-// untrimmed from byte 0 whenever fits reports that the prefix through the first
-// match (plus trailing ellipsis when tail text follows) fits within the display
-// space. When the untrimmed prefix overflows, it trims leading runes ahead of
-// the first match (prefixing "…") and keeps up to 8 leading runes that satisfy
-// fits; if even "…" plus the first match overflows, it omits the leading
-// ellipsis and starts at the match itself so the ellipsis never squeezes out
-// the match. A nil fits callback uses the fixed 8-rune rule.
-func ExcerptHighlightSpansFit(
-	text, query string,
-	scratch *TextScratch,
-	fits func(prefixEllipsis bool, lead, match string, hasTail bool) bool,
-) (string, []HighlightSpan) {
-	return matchSpans(text, query, true, scratch, fits)
-}
-
-const excerptLeadRunes = 8
-
-func chooseExcerptTrim(
-	text string,
-	origOffsets []int,
-	rStart, rEnd int,
-	fits func(prefixEllipsis bool, lead, match string, hasTail bool) bool,
-) (trimRune int, prefixEllipsis bool) {
-	if rStart <= 0 {
-		return 0, false
-	}
-	if fits == nil {
-		trim := max(0, rStart-excerptLeadRunes)
-		return trim, trim > 0
-	}
-	matchStart, matchEnd := origOffsets[rStart], origOffsets[rEnd]
-	match := text[matchStart:matchEnd]
-	hasTail := matchEnd < len(text)
-	if fits(false, text[:matchStart], match, hasTail) {
-		return 0, false
-	}
-	maxLead := min(rStart-1, excerptLeadRunes)
-	if fits(true, text[origOffsets[rStart-maxLead]:matchStart], match, hasTail) {
-		return rStart - maxLead, true
-	}
-	lo, hi, bestLead := 0, maxLead-1, -1
-	for lo <= hi {
-		mid := (lo + hi) / 2
-		if fits(true, text[origOffsets[rStart-mid]:matchStart], match, hasTail) {
-			bestLead = mid
-			lo = mid + 1
-		} else {
-			hi = mid - 1
-		}
-	}
-	if bestLead < 0 {
-		return rStart, false
-	}
-	return rStart - bestLead, true
-}
-
-func matchSpans(
-	text, query string,
-	excerpt bool,
-	scratch *TextScratch,
-	fits func(prefixEllipsis bool, lead, match string, hasTail bool) bool,
-) (string, []HighlightSpan) {
-	spans, keepSpans := allocSpans(scratch, len(text))
-	if text == "" {
-		storeSpans(scratch, spans, keepSpans)
-		return "", nil
-	}
-	if query == "" {
-		spans = append(spans, HighlightSpan{Start: 0, End: len(text), Matched: false})
-		storeSpans(scratch, spans, keepSpans)
-		return text, spans
-	}
-
-	foldedBytes, foldedOffsets, origOffsets, needleBytes := scratch.foldText(text, query)
-	if len(needleBytes) == 0 || len(needleBytes) > len(foldedBytes) {
-		spans = append(spans, HighlightSpan{Start: 0, End: len(text), Matched: false})
-		storeSpans(scratch, spans, keepSpans)
-		return text, spans
-	}
-
-	fStart := bytes.Index(foldedBytes, needleBytes)
-	if fStart < 0 {
-		spans = append(spans, HighlightSpan{Start: 0, End: len(text), Matched: false})
-		storeSpans(scratch, spans, keepSpans)
-		return text, spans
-	}
-
-	rStart := sort.SearchInts(foldedOffsets, fStart)
-	fEnd := fStart + len(needleBytes)
-	rEnd := rStart + sort.SearchInts(foldedOffsets[rStart:], fEnd)
-
-	displayText := text
-	cutByte := 0
-	prefixLen := 0
-	if excerpt {
-		trimRune, addEllipsis := chooseExcerptTrim(text, origOffsets, rStart, rEnd, fits)
-		if trimRune > 0 {
-			cutByte = origOffsets[trimRune]
-			if addEllipsis {
-				displayText = "…" + text[cutByte:]
-				prefixLen = len("…")
-			} else {
-				displayText = text[cutByte:]
-			}
-		}
-	}
-
-	firstStart := origOffsets[rStart] - cutByte + prefixLen
-	firstEnd := origOffsets[rEnd] - cutByte + prefixLen
-	if firstStart > 0 {
-		spans = append(spans, HighlightSpan{Start: 0, End: firstStart, Matched: false})
-	}
-	spans = append(spans, HighlightSpan{Start: firstStart, End: firstEnd, Matched: true})
-
-	fPos := fEnd
-	rPos := rEnd
-	for fPos < len(foldedBytes) {
-		rel := bytes.Index(foldedBytes[fPos:], needleBytes)
-		if rel < 0 {
-			break
-		}
-		nextFStart := fPos + rel
-		nextFEnd := nextFStart + len(needleBytes)
-		nextRStart := rPos + sort.SearchInts(foldedOffsets[rPos:], nextFStart)
-		nextREnd := nextRStart + sort.SearchInts(foldedOffsets[nextRStart:], nextFEnd)
-
-		if nextRStart > rPos {
-			spans = append(spans, HighlightSpan{
-				Start:   origOffsets[rPos] - cutByte + prefixLen,
-				End:     origOffsets[nextRStart] - cutByte + prefixLen,
-				Matched: false,
-			})
-		}
-		spans = append(spans, HighlightSpan{
-			Start:   origOffsets[nextRStart] - cutByte + prefixLen,
-			End:     origOffsets[nextREnd] - cutByte + prefixLen,
-			Matched: true,
-		})
-		fPos = nextFEnd
-		rPos = nextREnd
-	}
-	if rPos < len(origOffsets)-1 {
-		spans = append(spans, HighlightSpan{
-			Start:   origOffsets[rPos] - cutByte + prefixLen,
-			End:     len(displayText),
-			Matched: false,
-		})
-	}
-
-	storeSpans(scratch, spans, keepSpans)
-	return displayText, spans
 }

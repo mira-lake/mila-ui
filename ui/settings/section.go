@@ -123,17 +123,19 @@ func renderSectionHeader(
 	hostDisabled *settingsDisabled,
 	o SectionOptions,
 ) {
-	if o.Title == nil && o.Description == nil && o.Actions == nil && o.OnReset == nil {
+	// Reserve the reset slot only when a count can make it visible.
+	hasReset := o.OnReset != nil && o.ModifiedCount != nil
+	if o.Title == nil && o.Description == nil && o.Actions == nil && !hasReset {
 		return
 	}
 	showReset := ui.NewMemo(func() bool {
 		return o.OnReset != nil && readCount(o.ModifiedCount) > 0
 	})
 	hasHeader := ui.NewMemo(func() bool {
-		return prop.ReadText(o.Title) != "" || prop.ReadText(o.Description) != "" || o.Actions != nil || o.OnReset != nil
+		return prop.ReadText(o.Title) != "" || prop.ReadText(o.Description) != "" || o.Actions != nil || hasReset
 	})
 	hasHeaderTop := ui.NewMemo(func() bool {
-		return prop.ReadText(o.Title) != "" || o.Actions != nil || o.OnReset != nil
+		return prop.ReadText(o.Title) != "" || o.Actions != nil || hasReset
 	})
 	hasTitle := ui.NewMemo(func() bool { return prop.ReadText(o.Title) != "" })
 	hasTrailing := ui.NewMemo(func() bool { return showReset.Get() || o.Actions != nil })
@@ -184,7 +186,7 @@ func renderSectionHeader(
 									if o.Actions != nil {
 										o.Actions()
 									}
-									if o.OnReset != nil && o.ModifiedCount != nil {
+									if hasReset {
 										ui.Show(showReset, func() {
 											renderSectionReset(cWeak, tokens, o)
 										})
@@ -210,6 +212,9 @@ func renderSectionHeader(
 }
 
 func renderSectionFrame(tokens ui.Reader[*theme.Tokens], o SectionOptions, body func(s *Scope)) {
+	if o.Surface != SurfaceGrouped {
+		o.Surface = SurfaceFlat
+	}
 	scope := &Scope{surface: o.Surface}
 	var surfaceStyle s.Attr
 	if o.Surface == SurfaceGrouped {
@@ -270,6 +275,7 @@ func (sc *Scope) wrapItem(render func()) ui.Element {
 	}
 	showDivider := sc.count > 0
 	sc.count++
+	ui.OnCleanup(func() { sc.count-- })
 	return ui.Column().Style(s.Width(s.Fill), s.MinWidth(0)).Children(func() {
 		if showDivider {
 			divider.Divider(divider.Options{Hairline: true, Decorative: true})
