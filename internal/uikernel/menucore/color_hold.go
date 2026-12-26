@@ -38,20 +38,25 @@ type HoldColors struct {
 func ResolveHoldColors(p *HoldPalette, spec HoldColorSpec, seedFillPressed func(colorcore.RGBA8) colorcore.RGBA8) HoldColors {
 	extremePole := rgbaContrastPole(p.StatusDangerOnFill)
 	if p.FlatRestingSurface {
+		unfilled := p.SurfaceHover
+		if spec.Pressed {
+			unfilled = p.SurfacePressed
+		}
+		whitePole := p.StatusDangerOnFill
+		darkPole := contrastInk(whitePole, p.TextPrimary, p.SurfaceInset)
 		if spec.Danger {
-			// Restrained dark-rose tint over pure black with Danger.Mark as the
-			// advancing edge, keeping >= 3:1 edge separation and >= 4.5:1 text.
+			// Restrained dark-rose hold wash with a >= 3:1 advancing edge against
+			// both the grayscale pressed face and the danger hold fill.
 			fill := p.StatusDangerSurfacePressed
 			edge := p.StatusDangerMark
-			if rgbaContrastRatio(edge, p.SurfaceCanvas) < contrastNonText ||
+			if rgbaContrastRatio(edge, unfilled) < contrastNonText ||
 				rgbaContrastRatio(edge, fill) < contrastNonText ||
-				edgeMatchesLabel(p.ActionDangerText, p.SurfaceCanvas, fill, edge) {
-				whitePole := p.StatusDangerOnFill
-				darkPole := contrastInk(whitePole, p.TextPrimary, p.SurfaceInset)
-				edge = holdEdgeColor(p, p.SurfaceCanvas, fill, p.ActionDangerText, whitePole, darkPole, extremePole)
+				edgeMatchesLabel(p.ActionDangerText, unfilled, fill, edge) {
+				edge = holdEdgeColor(p, unfilled, fill, p.ActionDangerText, whitePole, darkPole, extremePole)
 			}
 			return HoldColors{Fill: fill, Edge: edge}
 		}
+		fill := p.SelectionSurfacePressed
 		edge := p.FocusRing
 		if edge == p.TextPrimary {
 			// In High Contrast OLED both Focus.Ring and Text.Primary are #ffffff;
@@ -59,7 +64,12 @@ func ResolveHoldColors(p *HoldPalette, spec HoldColorSpec, seedFillPressed func(
 			// matching the white label ink.
 			edge = p.ActionInlineHover
 		}
-		return HoldColors{Fill: p.BorderHairline, Edge: edge}
+		if rgbaContrastRatio(edge, unfilled) < contrastNonText ||
+			rgbaContrastRatio(edge, fill) < contrastNonText ||
+			edgeMatchesLabel(p.TextPrimary, unfilled, fill, edge) {
+			edge = holdEdgeColor(p, unfilled, fill, p.TextPrimary, whitePole, darkPole, extremePole)
+		}
+		return HoldColors{Fill: fill, Edge: edge}
 	}
 	panelBg := rgbaComposite(p.SurfaceOverlay, p.SurfaceCanvas)
 	whitePole := p.StatusDangerOnFill

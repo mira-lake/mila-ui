@@ -504,14 +504,19 @@ func TestAppearanceBlackBorderedAndDisabledHover(t *testing.T) {
 	second := h.MustAccessByRole(ui.RoleListItem, "Beta")
 	h.MoveTo(ui.Point{X: second.Bounds.X + second.Bounds.W/2, Y: second.Bounds.Y + second.Bounds.H/2})
 	img := h.Image()
-	// Selected row uses Selection.Surface while unselected hovered row remains pure OLED black (#000000).
+	// Selected row uses Selection.Surface while unselected hovered row uses Surface.Hover
+	// (strictly distinct from both Canvas and Selection.Surface, with zero hover border).
 	tok := h.Tokens().Peek()
 	wantSelected := color.RGBA{R: tok.Selection.Surface.R, G: tok.Selection.Surface.G, B: tok.Selection.Surface.B, A: 255}
+	wantHover := color.RGBA{R: tok.Surface.Hover.R, G: tok.Surface.Hover.G, B: tok.Surface.Hover.B, A: 255}
 	if px := img.RGBAAt(240, int(first.Bounds.Y+first.Bounds.H/2)); px != wantSelected {
 		t.Fatalf("OLED selected row interior = %+v, want %+v", px, wantSelected)
 	}
-	if px := img.RGBAAt(240, int(second.Bounds.Y+second.Bounds.H/2)); px.R != 0 || px.G != 0 || px.B != 0 {
-		t.Fatalf("OLED unselected hovered row interior washed out: %+v", px)
+	if px := img.RGBAAt(240, int(second.Bounds.Y+second.Bounds.H/2)); px != wantHover {
+		t.Fatalf("OLED unselected hovered row interior = %+v, want Surface.Hover %+v", px, wantHover)
+	}
+	if px := img.RGBAAt(240, int(second.Bounds.Y)); px != wantHover {
+		t.Fatalf("OLED standard unselected hovered row painted unexpected border = %+v, want %+v", px, wantHover)
 	}
 	// Disabled item must not acquire a hover outline in black or a hover fill in dark.
 	third := h.MustAccessByRole(ui.RoleListItem, "Archived")

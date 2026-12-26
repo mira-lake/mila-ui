@@ -185,7 +185,7 @@ func ResolveSwitchColors(tok *theme.Tokens, pos float32, disabled bool, o Switch
 	inactive, offInk, offThumb := tok.Surface.Inset, tok.Text.Primary, tok.Border.Control
 	flatSurface := inactive == tok.Surface.Canvas && tok.Surface.Base == tok.Surface.Canvas
 	if flatSurface {
-		inactive = tok.Selection.Surface
+		inactive = tok.Surface.Hover
 		offThumb = tok.Text.Muted
 	}
 	if o.OnColor.A != 0 || active.A != 255 {
@@ -196,11 +196,11 @@ func ResolveSwitchColors(tok *theme.Tokens, pos float32, disabled bool, o Switch
 		onThumb = switchOnThumbColor(*tok, active, onInk)
 	}
 	var thumbEdge s.Color
-	if flatSurface && switchOnThumbMergesIntoBackdrop(active, onThumb, opaqueHost) {
+	if flatSurface && (switchOnThumbMergesIntoBackdrop(active, onThumb, opaqueHost) || switchOnThumbMergesIntoBackdrop(active, onThumb, tok.Surface.Canvas)) {
 		opaqueTrack := theme.Composite(active, opaqueHost)
 		candidate := theme.Composite(tok.Border.Hairline, opaqueTrack)
 		onThumb = paintutil.FitInk(candidate, opaqueHost, switchThumbBackdropBlendFloor, theme.ContrastPole(opaqueHost))
-		thumbEdge = tok.Selection.Surface.Alpha(pos)
+		thumbEdge = tok.Surface.Hover.Alpha(pos)
 	}
 	if o.OffColor.A != 0 {
 		inactive, offInk = opaqueSwitchTrackColor(tok, o.OffColor)

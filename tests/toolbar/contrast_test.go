@@ -55,7 +55,7 @@ func TestToolbarThumbContrastDuringTravel(t *testing.T) {
 						thumb := img.RGBAAt(int(x), y)
 						offTrack, onTrack := tok.Surface.Inset, tok.Action.Primary
 						if tok.Mode == theme.AppearanceBlack {
-							offTrack, onTrack = tok.Selection.Surface, tok.Text.Primary
+							offTrack, onTrack = tok.Surface.Hover, tok.Text.Primary
 						}
 						want := theme.Composite(offTrack.Mix(onTrack, colorPos), tok.Surface.Canvas)
 						delta := func(a, b uint8) int { return max(int(a)-int(b), int(b)-int(a)) }
@@ -138,8 +138,8 @@ func TestToolbarInlineSwitchOLEDMatchesSharedPalette(t *testing.T) {
 			if got := img.RGBAAt(int(onR.X+trackW-10), int(onR.Y+trackH/2)); got != rgba(tok.Border.Hairline) {
 				t.Fatalf("OLED toolbar ON thumb = %v, want %v", got, rgba(tok.Border.Hairline))
 			}
-			if got := img.RGBAAt(int(offR.X+trackW-8), int(offR.Y+trackH/2)); got != rgba(tok.Selection.Surface) {
-				t.Fatalf("OLED toolbar OFF track = %v, want %v", got, rgba(tok.Selection.Surface))
+			if got := img.RGBAAt(int(offR.X+trackW-8), int(offR.Y+trackH/2)); got != rgba(tok.Surface.Hover) {
+				t.Fatalf("OLED toolbar OFF track = %v, want %v", got, rgba(tok.Surface.Hover))
 			}
 			if got := img.RGBAAt(int(offR.X+10), int(offR.Y+trackH/2)); got != rgba(tok.Text.Muted) {
 				t.Fatalf("OLED toolbar OFF thumb = %v, want %v", got, rgba(tok.Text.Muted))

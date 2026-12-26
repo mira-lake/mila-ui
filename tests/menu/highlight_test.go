@@ -42,31 +42,42 @@ func TestOLEDMenuKeepsSelectionMarkSeparateFromPointing(t *testing.T) {
 	}
 	remove := menuAccess(t, tt, ui.RoleMenuItem, "Remove").Bounds
 	tt.Key(0, ui.KeyEnd)
-	checkFaces := func(active, idle ui.Rect) {
+	tok := a.Tokens()
+	rgbaOf := func(c s.Color) color.RGBA { return color.RGBA{R: c.R, G: c.G, B: c.B, A: 255} }
+	checkRow := func(label string, r ui.Rect, wantFill s.Color) {
 		t.Helper()
 		img := tt.Image()
-		edge := a.Tokens().Border.Strong
-		if got := img.RGBAAt(int(active.X+active.W/2), int(active.Y)); got != (color.RGBA{edge.R, edge.G, edge.B, 255}) {
-			t.Fatalf("active menu edge = %v", got)
+		want := rgbaOf(wantFill)
+		if got := img.RGBAAt(int(r.X+r.W-32), int(r.Y+r.H/2)); got != want {
+			t.Fatalf("%s menu row interior = %v, want %v", label, got, want)
 		}
-		black := color.RGBA{A: 255}
-		for _, r := range []ui.Rect{active, idle} {
-			if got := img.RGBAAt(int(r.X+r.W-32), int(r.Y+r.H/2)); got != black {
-				t.Fatalf("menu row interior = %v", got)
-			}
+		// OLED menu rows use pure grayscale fills without perimeter strokes.
+		if got := img.RGBAAt(int(r.X+r.W/2), int(r.Y)); got != want {
+			t.Fatalf("%s menu row top edge = %v, want borderless fill %v", label, got, want)
 		}
-		if got := img.RGBAAt(int(idle.X+idle.W/2), int(idle.Y)); got != black {
-			t.Fatalf("idle menu edge = %v", got)
-		}
+	}
+	checkMark := func() {
+		t.Helper()
 		r := current.Bounds
 		mark := image.Rect(int(r.X+r.W-26), int(r.Y+r.H/2-7), int(r.X+r.W-10), int(r.Y+r.H/2+7))
-		if glyphInkDistance(glyphPixels(img, mark), a.Theme.Text) > 125 {
+		if glyphInkDistance(glyphPixels(tt.Image(), mark), a.Theme.Text) > 125 {
 			t.Fatal("selected check mark is missing")
 		}
 	}
-	checkFaces(remove, current.Bounds)
+	// Pointing at danger + custom-highlight Remove uses neutral grayscale Surface.Hover
+	// (no red wash, no custom highlight color, no border), keeps danger red ink,
+	// while Selected Current keeps its brighter Selection.Surface fill + checkmark.
+	checkRow("pointed danger", remove, tok.Surface.Hover)
+	checkRow("selected idle", current.Bounds, tok.Selection.Surface)
+	checkMark()
+	removeText := image.Rect(int(remove.X+10), int(remove.Y+4), int(remove.X+76), int(remove.Y+remove.H-4))
+	if d := glyphInkDistance(glyphPixels(tt.Image(), removeText), tok.Action.DangerText); d > 90 {
+		t.Fatalf("OLED danger item lost red DangerText ink (distance=%d)", d)
+	}
 	tt.MoveTo(ui.Point{X: current.Bounds.X + current.Bounds.W/2, Y: current.Bounds.Y + current.Bounds.H/2})
-	checkFaces(current.Bounds, remove)
+	checkRow("selected pointed", current.Bounds, tok.Selection.SurfaceHover)
+	checkRow("idle danger", remove, tok.Surface.Canvas)
+	checkMark()
 	if actions != 0 || !selected.Peek() || !open.Peek() {
 		t.Fatal("pointing changed menu or selection state")
 	}

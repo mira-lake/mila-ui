@@ -358,8 +358,8 @@ func buildActionTokens(t *ui.Theme, spec *paletteSpec, mode AppearanceMode, high
 	ghostBorderPress := border.Control
 	if mode == AppearanceBlack {
 		secBorder = border.Base
-		secBorderHover = rgbA8A8A8
-		secBorderPress = rgbDEDEDE
+		secBorderHover = border.Base
+		secBorderPress = border.Base
 		ghostBorderHover = rgb6B6B6B
 		ghostBorderPress = rgbA8A8A8
 		if highContrast {
@@ -368,6 +368,31 @@ func buildActionTokens(t *ui.Theme, spec *paletteSpec, mode AppearanceMode, high
 			secBorderPress = white
 			ghostBorderHover = rgb9C9C9C
 			ghostBorderPress = white
+		}
+	}
+
+	secHover := surface.Hover
+	secPress := surface.Pressed
+	ghostHover := surface.Hover
+	ghostPress := surface.Pressed
+	if mode == AppearanceDark && t.Surface == spec.base {
+		if t.SurfaceHover == spec.native.SurfaceHover {
+			if spec.ID == PresetMoon {
+				secHover = rgb3C3C38
+				ghostHover = rgb363632
+			} else {
+				secHover = surface.Base.Mix(white, .12)
+				ghostHover = surface.Base.Mix(white, .09)
+			}
+		}
+		if t.SurfacePressed == spec.native.SurfacePressed {
+			if spec.ID == PresetMoon {
+				secPress = rgb4C4C47
+				ghostPress = rgb464641
+			} else {
+				secPress = surface.Base.Mix(white, .20)
+				ghostPress = surface.Base.Mix(white, .16)
+			}
 		}
 	}
 
@@ -380,14 +405,14 @@ func buildActionTokens(t *ui.Theme, spec *paletteSpec, mode AppearanceMode, high
 		InlineText:             spec.inlineText,
 		InlineHover:            spec.inlineHover,
 		Secondary:              surface.Base,
-		SecondaryHover:         surface.Hover,
-		SecondaryPressed:       surface.Pressed,
+		SecondaryHover:         secHover,
+		SecondaryPressed:       secPress,
 		SecondaryBorder:        secBorder,
 		SecondaryBorderHover:   secBorderHover,
 		SecondaryBorderPressed: secBorderPress,
 		OnSecondary:            text.Primary,
-		GhostHover:             surface.Hover,
-		GhostPressed:           surface.Pressed,
+		GhostHover:             ghostHover,
+		GhostPressed:           ghostPress,
 		GhostBorderHover:       ghostBorderHover,
 		GhostBorderPressed:     ghostBorderPress,
 		OnGhost:                text.Primary,
@@ -434,15 +459,15 @@ func buildFocusTokens(t *ui.Theme, spec *paletteSpec, traits AppearanceTraits, h
 func buildSelectionTokens(t *ui.Theme, mode AppearanceMode, highContrast bool, surface SurfaceTokens, text TextTokens, primaryFill s.Color) SelectionTokens {
 	// Separate inline text selection (TextSurface) from persistent row/item
 	// selection (Surface/SurfaceHover/SurfacePressed). In OLED Pure Black,
-	// resting surfaces remain #000000 while Selection.Surface uses a restrained
-	// charcoal fill (#202020) stepping cleanly to hover (#2c2c2c) and pressed
-	// (#383838) alongside Border + Mark.
+	// resting surfaces remain #000000 while Selection.Surface uses a clear
+	// neutral gray fill (#383838) above unselected hover (#242424), stepping
+	// cleanly to hover (#464646) and pressed (#525252) alongside Border + Mark.
 	var selRow, selHover, selPress, selBorder, selMark, selText, selTrack s.Color
 	switch mode {
 	case AppearanceBlack:
-		selRow = rgb202020
-		selHover = rgb2C2C2C
-		selPress = rgb383838
+		selRow = rgb383838
+		selHover = rgb464646
+		selPress = rgb525252
 		selBorder = rgbA8A8A8
 		if highContrast {
 			selBorder = rgbD4D4D4
