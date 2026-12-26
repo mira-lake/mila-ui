@@ -141,6 +141,9 @@ func mountPixelButton(label buttonface.TextLabel, o Options) ui.Element {
 // (which cannot host children), it falls back to target.Draw directly while
 // keeping text content intact. Scoped reduced motion keeps the texture still.
 func SummaryField[B ui.BoolValue](target ui.Element, running B) {
+	if !target.Valid() {
+		return
+	}
 	read, live, initial := readers.Bool(running)
 	var busy prop.Bool
 	if live {
@@ -201,7 +204,6 @@ func mountSummaryField(target ui.Element, busy prop.Bool, reduced ui.Reader[bool
 type pixelWatchEnv struct {
 	tokStamp uint64
 	busy     bool
-	dis      bool
 	still    bool
 	canAnim  bool
 }
@@ -372,13 +374,12 @@ func mountPixelField(
 		m.nextEnv = pixelWatchEnv{
 			tokStamp: paintutil.TokenStamp(m.tokens.Get()),
 			busy:     prop.ReadBool(m.busy),
-			dis:      a.Disabled,
 			still:    m.reduced.Get() || !canAnim,
 			canAnim:  canAnim,
 		}
 		return m.hasPrev && m.nextEnv == m.curEnv
 	}, func() {
-		next, prev := m.nextEnv, m.curEnv
+		next := m.nextEnv
 		m.curEnv = next
 		if !m.alive || m.f == nil {
 			return
@@ -388,13 +389,7 @@ func mountPixelField(
 			m.f.cancelSleepTimer()
 		}
 		if m.hasPrev && next.canAnim {
-			otherChanged := next.tokStamp != prev.tokStamp || next.busy != prev.busy ||
-				next.canAnim != prev.canAnim || (next.still != prev.still && next.dis == prev.dis)
-			// Entering disabled already paints p.Disabled() in the current frame;
-			// skip queueing a redundant post-layout repaint after cancel.
-			if otherChanged || !next.dis {
-				m.repaint()
-			}
+			m.repaint()
 		}
 		m.hasPrev = true
 	})

@@ -3,6 +3,7 @@ package pagetransition
 import (
 	"fmt"
 	"math"
+	"reflect"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -100,19 +101,19 @@ func samePageKey(a, b any) bool {
 	if a == b {
 		return true
 	}
-	switch x := a.(type) {
-	case float64:
-		y, ok := b.(float64)
-		return ok && math.IsNaN(x) && math.IsNaN(y)
-	case float32:
-		y, ok := b.(float32)
-		return ok && math.IsNaN(float64(x)) && math.IsNaN(float64(y))
-	case complex128:
-		y, ok := b.(complex128)
-		return ok && sameFloat64(real(x), real(y)) && sameFloat64(imag(x), imag(y))
-	case complex64:
-		y, ok := b.(complex64)
-		return ok && sameFloat64(float64(real(x)), float64(real(y))) && sameFloat64(float64(imag(x)), float64(imag(y)))
+	if a == nil || b == nil || a == a || b == b {
+		return false
+	}
+	va, vb := reflect.ValueOf(a), reflect.ValueOf(b)
+	if va.Type() != vb.Type() {
+		return false
+	}
+	switch va.Kind() {
+	case reflect.Float32, reflect.Float64:
+		return math.IsNaN(va.Float()) && math.IsNaN(vb.Float())
+	case reflect.Complex64, reflect.Complex128:
+		ca, cb := va.Complex(), vb.Complex()
+		return sameFloat64(real(ca), real(cb)) && sameFloat64(imag(ca), imag(cb))
 	}
 	return false
 }
@@ -320,7 +321,7 @@ func mountRegion(o Options, binding pageBinding) ui.Element {
 				if kind == motionNone || kind == motionFade {
 					continue
 				}
-				if view == currentView {
+				if view == currentView && !hasPending {
 					view.Style(ui.Animate(nil))
 					mounted[view] = motionNone
 				} else {
@@ -355,7 +356,7 @@ func mountRegion(o Options, binding pageBinding) ui.Element {
 		}
 
 		if !hasPending {
-			spec.prepareExit(currentView, mounted, in.reduced)
+			spec.prepareExit(currentView, mounted)
 		}
 		if spec.sequential {
 			if hasPending {

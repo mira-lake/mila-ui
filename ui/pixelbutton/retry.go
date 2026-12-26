@@ -67,7 +67,6 @@ func RetryField(target ui.Element) {
 		tokStamp uint64
 		reduced  bool
 		canAnim  bool
-		dis      bool
 	}
 	var curEnv, nextEnv retryEnv
 	hasPrev := false
@@ -77,11 +76,10 @@ func RetryField(target ui.Element) {
 			tokStamp: paintutil.TokenStamp(tokens.Get()),
 			reduced:  reduced.Get(),
 			canAnim:  a.CanAnimate(),
-			dis:      a.Disabled,
 		}
 		return hasPrev && nextEnv == curEnv
 	}, func() {
-		next, prev := nextEnv, curEnv
+		next := nextEnv
 		curEnv = next
 		if !*alive {
 			return
@@ -90,10 +88,7 @@ func RetryField(target ui.Element) {
 			pacer.Cancel()
 		}
 		if hasPrev && paintTarget.Valid() && next.canAnim {
-			otherChanged := next.tokStamp != prev.tokStamp || next.reduced != prev.reduced || next.canAnim != prev.canAnim
-			if otherChanged || !next.dis {
-				paintTarget.Repaint()
-			}
+			paintTarget.Repaint()
 		}
 		hasPrev = true
 	})

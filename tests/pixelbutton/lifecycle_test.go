@@ -243,6 +243,43 @@ func TestSummaryGlyphBusyKeepsWidthStable(t *testing.T) {
 	}
 }
 
+func TestSummaryFieldInvalidTargetSkipsReaderAndWindowContext(t *testing.T) {
+	calls := 0
+	running := func() bool {
+		calls++
+		return true
+	}
+
+	// Zero element outside any active window context must be a safe no-op.
+	pixelbutton.SummaryField(ui.Element{}, running)
+	if calls != 0 {
+		t.Fatalf("SummaryField on zero element outside window invoked running %d times, want 0", calls)
+	}
+
+	// Zero element and unmounted element inside a window must also skip running.
+	mounted := ui.NewSignal(true)
+	var host ui.Element
+	tt := testkit.New(t, func() {
+		pixelbutton.SummaryField(ui.Element{}, running)
+		ui.Show(mounted, func() {
+			host = ui.Box().Style(s.Width(60), s.Height(24))
+		})
+	}, testkit.WithSize(120, 60))
+
+	if calls != 0 {
+		t.Fatalf("SummaryField on zero element inside window invoked running %d times, want 0", calls)
+	}
+	mounted.Set(false)
+	tt.Frame()
+	if host.Valid() {
+		t.Fatal("expected unmounted host element to be invalid")
+	}
+	pixelbutton.SummaryField(host, running)
+	if calls != 0 {
+		t.Fatalf("SummaryField on unmounted element invoked running %d times, want 0", calls)
+	}
+}
+
 func TestPointerHoldPlusKeyActivationMatchesNativeButton(t *testing.T) {
 	run := func(native bool) int {
 		clicks := 0

@@ -47,7 +47,7 @@ type pageMotion struct {
 
 // ChildExit supplies only a destination. Apply the swap's transition and
 // destination together on the outgoing page just before removing it.
-func (m pageMotion) prepareExit(current ui.Element, mounted map[ui.Element]motionKind, reduced bool) {
+func (m pageMotion) prepareExit(current ui.Element, mounted map[ui.Element]motionKind) {
 	if m.sequential {
 		// Earlier pages may still be sliding away behind the current page.
 		// Hide them before the fade exposes them.
@@ -57,12 +57,8 @@ func (m pageMotion) prepareExit(current ui.Element, mounted map[ui.Element]motio
 			}
 		}
 	}
-	if kind := mounted[current]; reduced && kind != motionNone && kind != motionFade {
-		// A slide or rise interrupted by this swap must fade at rest.
-		current.Style(ui.Animate(nil))
-	}
 	current.Style(ui.Animate(m.trans), s.Exit(m.exitAttr))
-	if current.Valid() {
+	if current.Valid() && (m.kind != motionFade || mounted[current] == motionNone) {
 		mounted[current] = m.kind
 	}
 }

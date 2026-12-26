@@ -165,12 +165,22 @@ func TestProgressRingActualSizeOverrideUpdatesCenterAndSegments(t *testing.T) {
 				}, testkit.WithSize(80, 80), testkit.WithReduceMotion(true))
 				ringRect := h.MustAccessByRole(ui.RoleMeter, "Pct").Bounds
 				textRect := h.MustFind(text)
-				// Inner diameter at Large (28 DIP, ~2.94 stroke) is ~22 DIP.
-				if textRect.W > ringRect.W-4 {
-					t.Fatalf("center text %q width %.1f overflowed inner ring diameter %.1f", text, textRect.W, ringRect.W-4)
+				dia := min(ringRect.W, ringRect.H)
+				stroke := min(max(float32(2), min(float32(4), dia*.105)), dia*.25)
+				inner := dia - 2*stroke
+				if textRect.W > inner {
+					t.Fatalf("center text %q width %.2f overflowed inner ring diameter %.2f (stroke=%.2f)", text, textRect.W, inner, stroke)
 				}
-				if textRect.H > ringRect.H-4 {
-					t.Fatalf("center text %q height %.1f overflowed ring height (wrapped?)", text, textRect.H)
+				if textRect.H > inner {
+					t.Fatalf("center text %q height %.2f overflowed inner ring diameter %.2f (wrapped?)", text, textRect.H, inner)
+				}
+				if textRect.X < ringRect.X+stroke-0.5 || textRect.X+textRect.W > ringRect.X+ringRect.W-stroke+0.5 {
+					t.Fatalf("center text %q horizontal bounds [%.2f, %.2f] escaped inner hole [%.2f, %.2f]",
+						text, textRect.X, textRect.X+textRect.W, ringRect.X+stroke, ringRect.X+ringRect.W-stroke)
+				}
+				if textRect.Y < ringRect.Y+stroke-0.5 || textRect.Y+textRect.H > ringRect.Y+ringRect.H-stroke+0.5 {
+					t.Fatalf("center text %q vertical bounds [%.2f, %.2f] escaped inner hole [%.2f, %.2f]",
+						text, textRect.Y, textRect.Y+textRect.H, ringRect.Y+stroke, ringRect.Y+ringRect.H-stroke)
 				}
 			})
 		}
