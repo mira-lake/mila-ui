@@ -152,11 +152,12 @@ func (vc *viewerController) mountStageGestures() {
 	var prevGuard, nextGuard dragGuard
 	hasGuard := false
 	readers.Watch(func() bool {
+		a := vc.availability.Get()
 		nextGuard = dragGuard{
 			generation:   vc.flightGenSig.Get(),
-			hidden:       vc.winHidden.Get(),
-			disabled:     vc.effDis.Get(),
-			inactive:     !vc.winActive.Get(),
+			hidden:       a.Hidden,
+			disabled:     a.Disabled,
+			inactive:     a.Inactive,
 			panelBlurred: vc.modalPanel.Valid() && !vc.modalPanel.FocusWithin(),
 		}
 		return hasGuard && nextGuard == prevGuard
@@ -181,7 +182,7 @@ func (vc *viewerController) mountStageGestures() {
 	}
 
 	stage.OnPointer(func(ev ui.PointerEvent) {
-		if !vc.alive || vc.winHidden.Peek() {
+		if !vc.alive || vc.availability.Peek().Hidden {
 			cancelDrag()
 			return
 		}
@@ -293,7 +294,7 @@ func (vc *viewerController) mountStageGestures() {
 	})
 
 	stage.OnScroll(func(ev ui.ScrollEvent) bool {
-		if !vc.alive || vc.winHidden.Peek() || !vc.state.hasLiveImage() {
+		if !vc.alive || vc.availability.Peek().Hidden || !vc.state.hasLiveImage() {
 			return false
 		}
 		curGen := vc.flightGenSig.Peek()
@@ -362,7 +363,7 @@ func (vc *viewerController) mountStageGestures() {
 	})
 
 	stage.OnPinch(func(p ui.Pinch) {
-		if !vc.alive || vc.winHidden.Peek() || !vc.state.hasLiveImage() || !(p.Scale > 0) {
+		if !vc.alive || vc.availability.Peek().Hidden || !vc.state.hasLiveImage() || !(p.Scale > 0) {
 			return
 		}
 		curGen := vc.flightGenSig.Peek()

@@ -28,7 +28,8 @@ type Entry struct {
 }
 
 // EntryCatalog provides zero-copy indexed access to caller-owned entries
-// without allocating mirror slices per frame.
+// without allocating mirror slices per frame. IDs must be unique and stable
+// across edits and paging. A single empty ID is valid.
 type EntryCatalog interface {
 	EntryCount() int
 	EntryAt(i int) Entry
@@ -36,6 +37,7 @@ type EntryCatalog interface {
 
 // A projected catalog already contains exactly the eligible entries in
 // display order. Resolve an anchor without decoding all earlier labels.
+// DisplayEntry returns -1 for a miss.
 type projectedCatalog interface {
 	EntryCatalog
 	DisplayEntry(id string) (int, Entry)
@@ -67,19 +69,27 @@ func ToggleIncludeReverted(current Prefs, next bool) (Prefs, bool) {
 }
 
 func findIndexByID(entries EntryCatalog, id string) int {
+	i, _ := lookupEntry(entries, id)
+	return i
+}
+
+func lookupEntry(entries EntryCatalog, id string) (int, Entry) {
 	if entries == nil {
-		return -1
+		return -1, Entry{}
 	}
 	if p, ok := entries.(projectedCatalog); ok {
-		i, _ := p.DisplayEntry(id)
-		return i
+		i, e := p.DisplayEntry(id)
+		if i < 0 || i >= p.EntryCount() || e.ID != id {
+			return -1, Entry{}
+		}
+		return i, e
 	}
 	for i := range entries.EntryCount() {
-		if entries.EntryAt(i).ID == id {
-			return i
+		if e := entries.EntryAt(i); e.ID == id {
+			return i, e
 		}
 	}
-	return -1
+	return -1, Entry{}
 }
 
 // DefaultHeight resolves a positive height or falls back to the 320 DIP default.
@@ -93,15 +103,21 @@ func DefaultHeight(height float32) float32 {
 
 // RowLabel formats the list item accessible label for a navigation entry.
 func RowLabel(meta, label string) string {
+	if meta == "" {
+		return label
+	}
+	if label == "" {
+		return meta
+	}
 	return meta + " · " + label
 }
 
 // RowDescription formats the accessible description for a directory row,
 // appending the localized reverted tag when reverted is true.
 func RowDescription(meta, detail, revertedLabel string, reverted bool) string {
-	description := meta + " · " + detail
+	description := RowLabel(meta, detail)
 	if reverted {
-		description += " · " + revertedLabel
+		description = RowLabel(description, revertedLabel)
 	}
 	return description
 }

@@ -2,6 +2,7 @@ package choiceface
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -106,22 +107,16 @@ type PressSwellOptions struct {
 // Disabled state via an inert child probe; leaf owners that cannot host child
 // elements (such as ui.Text) should supply DisabledReader.
 func PressSwell(owner ui.Element, o PressSwellOptions) *ui.Animated {
-	paintDisabled := ui.NewSignal(false)
+	var gate *overlay.AvailabilityGate
 	if owner.Valid() {
-		mountDisabledProbe(owner, paintDisabled)
+		gate = overlay.TrackAvailability(owner, readers.Pair[bool]{Read: readers.False, Sample: readers.False}, nil)
 	}
-	return newPressSwell(owner, o, paintDisabled)
+	return newPressSwell(gate, o, nil)
 }
 
-func newPressSwell(inViewTarget ui.Element, o PressSwellOptions, paintDisabled *ui.Signal[bool]) *ui.Animated {
+func newPressSwell(gate *overlay.AvailabilityGate, o PressSwellOptions, paintDisabled *ui.Signal[bool]) *ui.Animated {
 	c := ui.Current()
-	hidden := c.WindowHidden()
-	active := c.WindowActive()
 	reduced := reduceReader(o.ReduceMotion, o.ReduceMotionReader)
-	var inView ui.Reader[bool]
-	if inViewTarget.Valid() {
-		inView = inViewTarget.InView(ui.InViewOptions{})
-	}
 
 	val := ui.NewAnimated(0, releaseSwellSpring)
 	popRising := ui.NewSignal(false)
@@ -131,16 +126,20 @@ func newPressSwell(inViewTarget ui.Element, o PressSwellOptions, paintDisabled *
 	readers.WatchInt(func() int {
 		// Read all reactive sources unconditionally so Watch never becomes static
 		// even when ReduceMotion or Disabled is a constant true.
-		hid := hidden.Get()
-		act := active.Get()
-		red := reduced.Get()
-		iv := true
-		if inView != nil {
-			iv = inView.Get()
+		var a overlay.Availability
+		if gate != nil {
+			a = gate.Get()
+		} else {
+			a.InView = true
+			a.Hidden = c.WindowHidden().Get()
+			a.Inactive = !c.WindowActive().Get()
 		}
-		pDis := false
+		red := reduced.Get()
+		var pDis bool
 		if paintDisabled != nil {
 			pDis = paintDisabled.Get()
+		} else {
+			pDis = a.Disabled
 		}
 		dis := readBool(o.Disabled, o.DisabledReader) || pDis
 		prs := readBool(o.Pressed, o.PressedReader)
@@ -152,7 +151,7 @@ func newPressSwell(inViewTarget ui.Element, o PressSwellOptions, paintDisabled *
 		if prs {
 			bits |= 1
 		}
-		if red || dis || hid || !act || !iv {
+		if red || dis || a.Hidden || a.Inactive || !a.InView {
 			bits |= 2
 		}
 		return bits
@@ -225,22 +224,6 @@ func syncPaintDisabled(c *ui.Context, alive *bool, out *ui.Signal[bool], d bool)
 		if *alive {
 			out.Set(d)
 		}
-	})
-}
-
-func mountDisabledProbe(host ui.Element, out *ui.Signal[bool]) {
-	probe, ok := paintutil.PassiveCanvas(host, paintutil.ProbeStyle)
-	if !ok {
-		return
-	}
-	c := ui.Current()
-	alive := true
-	ui.OnCleanup(func() {
-		alive = false
-		probe.Remove()
-	})
-	probe.Draw(func(p *ui.Painter, _ ui.Rect) {
-		syncPaintDisabled(c, &alive, out, p.Disabled())
 	})
 }
 

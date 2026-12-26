@@ -263,6 +263,9 @@ func TestRevealSettlesWhenMotionIsSuppressed(t *testing.T) {
 				t.Fatal("host visibility was lost when control returned")
 			}
 			drainCoverPacer(h)
+			if h.FrameRequested() {
+				h.Frame()
+			}
 			if spoilerScheduled(h) {
 				t.Fatal("stale reveal animation resumed")
 			}
@@ -381,6 +384,9 @@ func TestInitiallyHiddenAndOffscreenRevealStartsZeroAnimation(t *testing.T) {
 				t.Fatalf("%s: revealed state lost on becoming visible: expanded=%v desc=%q", tc, info.Expanded, info.Description)
 			}
 			drainCoverPacer(h)
+			if h.FrameRequested() {
+				h.Frame()
+			}
 			if spoilerScheduled(h) {
 				t.Fatalf("%s: stale reveal animation resumed after becoming visible", tc)
 			}

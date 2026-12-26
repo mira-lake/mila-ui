@@ -243,15 +243,9 @@ func TestExcerptHighlightSpansLinearAndScratchCap(t *testing.T) {
 	if !strings.HasPrefix(pDisp, "…aaaaaaaa") || len(pSpans) != 2 || !pSpans[1].Matched || pDisp[pSpans[1].Start:pSpans[1].End] != pathQuery {
 		t.Fatalf("pathological excerpt mismatch: len=%d spans=%+v", len(pDisp), pSpans)
 	}
-	// Clearing query afterwards skips foldText; TextScratch must still stay capped!
 	_, _ = ExcerptHighlightSpans("short", "", &scratch)
-	if cap(scratch.foldedBytes) > maxTextScratchBytes ||
-		cap(scratch.foldedOffsets) > maxTextScratchRunes+1 ||
-		cap(scratch.origOffsets) > maxTextScratchRunes+1 ||
-		cap(scratch.needleBytes) > maxTextScratchBytes ||
-		cap(scratch.spans) > maxTextScratchRunes {
-		t.Fatalf("oversized input pinned TextScratch: foldedBytes=%d foldedOffsets=%d origOffsets=%d needleBytes=%d spans=%d",
-			cap(scratch.foldedBytes), cap(scratch.foldedOffsets), cap(scratch.origOffsets), cap(scratch.needleBytes), cap(scratch.spans))
+	if cap(scratch.needle) > maxTextScratchRunes || cap(scratch.spans) > maxTextScratchRunes {
+		t.Fatalf("oversized input pinned TextScratch: needle=%d spans=%d", cap(scratch.needle), cap(scratch.spans))
 	}
 
 	scratch.Reset()
