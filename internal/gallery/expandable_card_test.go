@@ -15,7 +15,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"github.com/mira-lake/mila-ui/x/meter"
+	"github.com/mira-lake/mila-ui/x/contextmeter"
 	"github.com/mira-lake/mila-ui/x/todo"
 )
 
@@ -149,7 +149,7 @@ func TestExpandableCardLayoutsAndEvidence(t *testing.T) {
 						ui.Column().Style(style.Width(style.Fill), style.MaxWidth(360), style.Gap(12)).Children(func() {
 							renderExpandableCard(1, &environment)
 
-							meter.ContextUsage(func() meter.ContextSnapshot { return usageContext(&usage, "zh-Hans") }, usage.Expanded)
+							contextmeter.ContextUsage(func() contextmeter.ContextSnapshot { return usageContext(&usage, "zh-Hans") }, usage.Expanded)
 
 							renderExpandableCard(2, &plan)
 						})

@@ -7,7 +7,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/composer"
-	"github.com/mira-lake/mila-ui/x/meter"
+	"github.com/mira-lake/mila-ui/x/contextmeter"
 	"github.com/mira-lake/mila-ui/x/modelpicker"
 )
 
@@ -124,7 +124,7 @@ func Composer04(
 	handleAction func(string),
 	savePinnedIDs func([]string),
 	setModel, toggleFav, setEffort, setSpeed, setPerm func(string),
-	openContext func(meter.ContextRead),
+	openContext func(contextmeter.ContextRead),
 	compactContext func(),
 	handleSubmit func(composer.SubmitEvent),
 ) {

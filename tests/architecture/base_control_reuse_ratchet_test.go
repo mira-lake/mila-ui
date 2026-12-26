@@ -62,7 +62,7 @@ var baseControlReuseBudgets = map[string]baseControlReuseBudget{
 	"imageviewer":        {buttonBase: 1},                  // image thumbnail tile
 	"list":               {buttonBase: 1},                  // selectable list row container
 	"x/messagenav":       {buttonBase: 2},                  // directory and rail row targets
-	"x/meter":            {buttonBase: 2, rawChoice: 1},    // category read row, disclosure and shared inspection toggle
+	"x/contextmeter":     {buttonBase: 2},                  // category read row and disclosure
 	"notificationcenter": {buttonBase: 2},                  // animated vector bell trigger and disclosure row (StyleFace)
 	"numberinput":        {buttonBase: 1},                  // numeric scrubbing display slot inside NumberInput
 	"picker":             {buttonBase: 3},                  // popup search and tree dropdown triggers

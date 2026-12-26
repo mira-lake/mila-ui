@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/x/meter"
+	"github.com/mira-lake/mila-ui/x/contextmeter"
 )
 
 func TestContextPercentStandardDiscoveryAndIsolation(t *testing.T) {
@@ -62,7 +62,7 @@ func TestContextPercentStandardDiscoveryAndIsolation(t *testing.T) {
 	// Clicking 压缩上下文 auto-closes immediately, enters waiting motion; reopening mid-compaction shows active state.
 	mustClick(t, tt, "压缩上下文")
 	tt.Advance(500 * time.Millisecond)
-	if s.ContextPercents.Form.capacity.Open() || s.ContextPercents.Form.Compaction.Peek().Phase != meter.ContextCompactionRunning || !galleryPending(tt) {
+	if s.ContextPercents.Form.capacity.Open() || s.ContextPercents.Form.Compaction.Peek().Phase != contextmeter.ContextCompactionRunning || !galleryPending(tt) {
 		t.Fatalf("quick compact failed to enter waiting animation cleanly: open=%v phase=%v pending=%v", s.ContextPercents.Form.capacity.Open(), s.ContextPercents.Form.Compaction.Peek().Phase, galleryPending(tt))
 	}
 	tt.MoveTo(ui.Point{X: 5, Y: 5})
@@ -76,7 +76,7 @@ func TestContextPercentStandardDiscoveryAndIsolation(t *testing.T) {
 		t.Helper()
 		start := sample()
 		tt.Advance(300 * time.Millisecond)
-		if slices.Equal(start, sample()) == moving || s.ContextPercents.Form.Compaction.Peek().Phase != meter.ContextCompactionRunning {
+		if slices.Equal(start, sample()) == moving || s.ContextPercents.Form.Compaction.Peek().Phase != contextmeter.ContextCompactionRunning {
 			t.Fatalf("expected ring motion=%t while compaction is pending", moving)
 		}
 	}
@@ -94,7 +94,7 @@ func TestContextPercentStandardDiscoveryAndIsolation(t *testing.T) {
 	// Close popover and let the 4.5s compaction finish.
 	tt.Key(0, ui.KeyEscape)
 	tt.Advance(4200 * time.Millisecond)
-	if s.ContextPercents.Form.Compaction.Peek().Phase != meter.ContextCompactionDone || s.ContextPercents.Form.Used.Peek() >= 82 || !s.ContextPercents.Form.Compaction.Peek().Released.Known {
+	if s.ContextPercents.Form.Compaction.Peek().Phase != contextmeter.ContextCompactionDone || s.ContextPercents.Form.Used.Peek() >= 82 || !s.ContextPercents.Form.Compaction.Peek().Released.Known {
 		t.Fatalf("quick compact did not finish with explicit receipt: phase=%v used=%v released=%+v", s.ContextPercents.Form.Compaction.Peek().Phase, s.ContextPercents.Form.Used.Peek(), s.ContextPercents.Form.Compaction.Peek().Released)
 	}
 	tt.Advance(1800 * time.Millisecond)
@@ -155,11 +155,11 @@ import (
 	"testing"
 	"time"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/x/meter"
+	"github.com/mira-lake/mila-ui/x/contextmeter"
 )
 func TestCopiedContextPercent(t *testing.T) {
 ` + setup + `
-	handleRead := func(meter.ContextRead) {}
+	handleRead := func(contextmeter.ContextRead) {}
 	handleCompact := func() {}
 	tt := ui.NewTester(func() {
 		// In View,` + view + `
@@ -176,7 +176,7 @@ func TestCopiedContextPercent(t *testing.T) {
 		}
 	}
 	check("67.0%")
-	snapshot.Used = meter.ContextAmount{Known: true, Amount: 164000, Text: "164k"}
+	snapshot.Used = contextmeter.ContextAmount{Known: true, Amount: 164000, Text: "164k"}
 	if !capacity.Update(snapshot.Ref, snapshot) {
 		t.Fatal("update rejected")
 	}
@@ -188,7 +188,7 @@ func TestCopiedContextPercent(t *testing.T) {
 	if b, ok := tt.AccessByRole(ui.RoleButton, "Compact context"); !ok || b.Disabled {
 		t.Fatal("known capacity did not allow compaction")
 	}
-	snapshot.Used = meter.ContextAmount{}
+	snapshot.Used = contextmeter.ContextAmount{}
 	if !capacity.Update(snapshot.Ref, snapshot) {
 		t.Fatal("unknown rejected")
 	}

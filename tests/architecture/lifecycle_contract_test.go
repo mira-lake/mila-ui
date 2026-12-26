@@ -37,9 +37,9 @@ import (
 	"github.com/mira-lake/mila-ui/ui/treetable"
 	"github.com/mira-lake/mila-ui/ui/undobutton"
 	"github.com/mira-lake/mila-ui/x/composer"
+	"github.com/mira-lake/mila-ui/x/contextmeter"
 	"github.com/mira-lake/mila-ui/x/filepanel"
 	"github.com/mira-lake/mila-ui/x/goal"
-	"github.com/mira-lake/mila-ui/x/meter"
 	"github.com/mira-lake/mila-ui/x/modelpicker"
 	"github.com/mira-lake/mila-ui/x/quotapool"
 	"github.com/mira-lake/mila-ui/x/sessioncanvas"
@@ -450,11 +450,11 @@ func TestPublicLifecycleNilSafeAndIdempotent(t *testing.T) {
 		}
 	})
 
-	run("meter.ContextCapacityState.Dismiss", func(t *testing.T) {
-		(*meter.ContextCapacityState)(nil).Dismiss()
-		(*meter.ContextCapacityState)(nil).Dismiss()
+	run("contextmeter.ContextCapacityState.Dismiss", func(t *testing.T) {
+		(*contextmeter.ContextCapacityState)(nil).Dismiss()
+		(*contextmeter.ContextCapacityState)(nil).Dismiss()
 
-		var s meter.ContextCapacityState
+		var s contextmeter.ContextCapacityState
 		s.SetOpen(true)
 		if !s.Open() {
 			t.Fatal("expected ContextCapacityState open before Dismiss")

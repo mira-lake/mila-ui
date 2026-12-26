@@ -14,14 +14,14 @@ import (
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/composer"
-	"github.com/mira-lake/mila-ui/x/meter"
+	"github.com/mira-lake/mila-ui/x/contextmeter"
 	"github.com/mira-lake/mila-ui/x/modelpicker"
 )
 
-func sampleComposerContextState() *meter.ContextCapacityState {
-	return meter.NewContextCapacityState(meter.ContextSnapshot{
+func sampleComposerContextState() *contextmeter.ContextCapacityState {
+	return contextmeter.NewContextCapacityState(contextmeter.ContextSnapshot{
 		Readable: true,
-		Ref: meter.ContextRef{
+		Ref: contextmeter.ContextRef{
 			Program:  "editor",
 			Session:  "sess-42",
 			Window:   "win-1",
@@ -32,9 +32,9 @@ func sampleComposerContextState() *meter.ContextCapacityState {
 		Scope:       "editor · sess-42",
 		Basis:       "Latest confirmed request",
 		Percent:     "64%",
-		Used:        meter.ContextAmount{Known: true, Amount: 128000, Text: "128k"},
-		Window:      meter.ContextAmount{Known: true, Amount: 200000, Text: "200k"},
-		Remaining:   meter.ContextAmount{Known: true, Amount: 72000, Text: "72k"},
+		Used:        contextmeter.ContextAmount{Known: true, Amount: 128000, Text: "128k"},
+		Window:      contextmeter.ContextAmount{Known: true, Amount: 200000, Text: "200k"},
+		Remaining:   contextmeter.ContextAmount{Known: true, Amount: 72000, Text: "72k"},
 		SourceLabel: "Observed usage",
 	})
 }
@@ -206,7 +206,7 @@ func TestComposerPlusMenuAndPinToToolbar(t *testing.T) {
 func TestComposerToolbarContextCapacity(t *testing.T) {
 	state := composer.NewState()
 	ctxState := sampleComposerContextState()
-	var reads []meter.ContextRead
+	var reads []contextmeter.ContextRead
 
 	var compacts int
 	tt := testkit.NewToolbar(t, 820, 560, false, func() {
@@ -214,7 +214,7 @@ func TestComposerToolbarContextCapacity(t *testing.T) {
 			Toolbar: composer.ToolbarOptions{
 				Context: composer.ContextOptions{
 					State:     ctxState,
-					Read:      func(r meter.ContextRead) { reads = append(reads, r) },
+					Read:      func(r contextmeter.ContextRead) { reads = append(reads, r) },
 					OnCompact: func() { compacts++ },
 				},
 			},
@@ -399,11 +399,11 @@ func TestComposerToolbarContextSnapshotZeroOwnedWritesAndClear(t *testing.T) {
 			applySnapshot := func(active bool) {
 				snap := shared.Snapshot()
 				if active {
-					snap.Buffer = &meter.ContextAmount{Known: true, Amount: 16000, Text: "16k"}
-					snap.Compaction = meter.ContextCompaction{Phase: meter.ContextCompactionRunning}
+					snap.Buffer = &contextmeter.ContextAmount{Known: true, Amount: 16000, Text: "16k"}
+					snap.Compaction = contextmeter.ContextCompaction{Phase: contextmeter.ContextCompactionRunning}
 				} else {
 					snap.Buffer = nil
-					snap.Compaction = meter.ContextCompaction{}
+					snap.Compaction = contextmeter.ContextCompaction{}
 				}
 				if !shared.Update(snap.Ref, snap) {
 					t.Fatal("ContextCapacityState.Update rejected")

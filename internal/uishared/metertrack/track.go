@@ -1,0 +1,52 @@
+package metertrack
+
+import (
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+func ToCoreRect(r ui.Rect) metercore.Rect {
+	return metercore.Rect{X: r.X, Y: r.Y, W: r.W, H: r.H}
+}
+
+func FromCoreRect(r metercore.Rect) ui.Rect {
+	return ui.Rect{X: r.X, Y: r.Y, W: r.W, H: r.H}
+}
+
+func CapacityTrack(height float32, tokens ui.Reader[*theme.Tokens], fill func() s.Color) ui.Element {
+	return ui.Row().Style(paintutil.TrackStyle(tokens, height, fill))
+}
+
+func EmptyColor(tok theme.Tokens, subtle bool) s.Color {
+	if tok.Traits.FlatRestingSurfaces {
+		return tok.Surface.Well
+	}
+	if subtle {
+		return tok.Border.Subtle
+	}
+	return tok.Border.Base
+}
+
+func PaintUnknownTrack(p *ui.Painter, r ui.Rect, ink s.Color, radius float32) {
+	if paintutil.VisibleOverlap(r, p.Visible()) {
+		p.StrokeDashed(r, ink, metercore.TrackRadius(r.H, radius), 1)
+	}
+}
+
+func CapacityReference(p *ui.Painter, rail ui.Rect, share float64, markHeight float32, background, ink s.Color) {
+	cutout, mark, ok := metercore.ComputeReferenceMark(ToCoreRect(rail), share, markHeight, p.Scale())
+	if !ok {
+		return
+	}
+	cutRect := FromCoreRect(cutout)
+	markRect := FromCoreRect(mark)
+	visRect := ui.Rect{X: cutRect.X, Y: markRect.Y, W: cutRect.W, H: markRect.H}
+	if !paintutil.VisibleOverlap(visRect, p.Visible()) {
+		return
+	}
+	p.Fill(cutRect, background, 0)
+	p.Fill(markRect, ink, 0)
+}

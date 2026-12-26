@@ -1,6 +1,6 @@
 # Code, Diffs & AI Workbench Patterns
 
-Packages covered include `ui/codeblock`, `ui/codeeditor`, `ui/diffviewer`, `ui/textdiff`, `ui/annotation`, `x/inlineedit`, `ui/markdown`, `ui/markdowneditor` ([markdown-editor](components/markdown-editor.md)), `x/composer` ([composer](components/composer.md)), `x/toolcall`, `x/turnchanges` ([turn-changes](components/turn-changes.md)), `x/speechbubble`, `x/messagenav`, `x/working`, `x/meter`, `x/quotapool`, `ui/split`, and `x/shell` ([shell](components/shell.md)).
+Packages covered include `ui/codeblock`, `ui/codeeditor`, `ui/diffviewer`, `ui/textdiff`, `ui/annotation`, `x/inlineedit`, `ui/markdown`, `ui/markdowneditor` ([markdown-editor](components/markdown-editor.md)), `x/composer` ([composer](components/composer.md)), `x/toolcall`, `x/turnchanges` ([turn-changes](components/turn-changes.md)), `x/speechbubble`, `x/messagenav`, `x/working`, `x/contextmeter`, `x/quotapool`, `ui/split`, and `x/shell` ([shell](components/shell.md)).
 
 ## 1. Code, Diff & Document Primitives
 
@@ -56,7 +56,7 @@ codeblock.CodeBlock(&w.codeState, src, codeblock.Options{
 
 - **Composer (`x/composer` + `x/sendbutton` + `x/modelpicker` + `x/goal`)**: `composer.Composer` (`Composer-01`..`09`) pairs `composer.State`, `modelpicker.Picker` / `modelpicker.Panel`, `goal.Popover`, prompt history, inline voice strip, and `sendbutton.Button` (`SendButton-01`). Retain `composer.State` (`Close()` on permanent retire), `modelpicker.State` (`Dismiss()`), and `goal.State` (`Dismiss()`), on the conversation model.
 - **WorkingBar (`x/working`)**: `working.Bar` and `working.RoundMetrics` (`Working-01`..`11`) render a 36-DIP (or 32-DIP `Docked: true`) execution strip above the composer driven by truthful host `working.ExecutionState` (`ExecutionWorking`, `ExecutionThinking`, `ExecutionWaiting`, `ExecutionPaused`, `ExecutionCompleted`, `ExecutionFailed`) and decorative `ActivityVariant` (`ActivityCodex`, `ActivityKimi`, `ActivityClaude`, `ActivityGemini`, `ActivityRaster`, `ActivityOrb`, `ActivityParticles`, `ActivityParticleRing`), plus a 36-DIP round-ending metrics footer (`RoundMetrics`, `Working-11`) with leading actions, structured readings, optional `MetricTone` semantic emphasis (`MetricToneWarning`, `MetricToneDanger`, `MetricTonePositive`), and diagnostic `AlertNote` details.
-- **Context (`x/meter`)**: `meter.ContextPercent`, `meter.ContextUsage`, and `meter.ContextWindow` (`Context-01`..`03`) report observed token usage and emit `OnCompact` intents without mutating host state.
+- **Context (`x/contextmeter`)**: `contextmeter.ContextPercent`, `contextmeter.ContextUsage`, and `contextmeter.ContextWindow` (`Context-01`..`03`) report observed token usage and emit `OnCompact` intents without mutating host state.
 
 ```go
 working.Bar(func() working.BarData {

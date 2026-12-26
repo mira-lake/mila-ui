@@ -77,6 +77,8 @@ func scanUICustomPatterns(t *testing.T) map[string]customPatternBudget {
 		"internal/uishared/dragmotion/dragmotion.go neighborSpringDuration": {rawMillis: 1},
 		"internal/uishared/dragmotion/dragmotion.go settleSpringDuration":   {rawMillis: 1},
 		"internal/uishared/dragmotion/dragmotion.go declineSpringDuration":  {rawMillis: 1},
+		"internal/uishared/metertrack/view.go Mount":                        {rawMillis: 1},
+		"internal/uishared/metertrack/view.go usageHoverDuration":           {rawMillis: 1},
 		"internal/uishared/hold/hold.go DefaultRetractBase":                 {rawMillis: 1},
 		"internal/uishared/hold/hold.go DefaultRetractExtra":                {rawMillis: 1},
 		"internal/uishared/paintutil/reveal.go RevealSweepDuration":         {rawMillis: 1},

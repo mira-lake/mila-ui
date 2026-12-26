@@ -1,22 +1,23 @@
 ---
-packages: ["x/meter"]
+packages: ["ui/meter"]
 ---
 
-# Usage Meter & Capacity Bars (`x/meter`)
+# Usage Meter & Capacity Bars (`ui/meter`)
 
-Experimental meters with category inspection, reference ticks, shared scales, and selectable bar strips.
+Meters with category inspection, reference ticks, shared scales, and selectable bar strips.
 
 ## Use / Do Not Use
 
 - Use `meter.UsageMeter` to compare non-overlapping categories against a positive `limit`.
 - Use `meter.CapacityBar`, `meter.CapacityReading`, or `meter.ReadingRow` for single-metric consumption tracks with optional protruding `Reference` ticks, and `meter.BarStrip` for clickable vertical-bar strips comparing buckets on one shared scale.
-- Use `meter.ContextUsage`, `meter.ContextWindow`, or `meter.ContextCapacity` ([context-meter.md](context-meter.md)) for LLM context-window token breakdowns, and `ui/progressring` for compact circular progress.
+- Use `contextmeter.ContextUsage`, `contextmeter.ContextWindow`, or `contextmeter.ContextCapacity` ([context-meter.md](context-meter.md)) for LLM context-window token breakdowns, and `ui/progressring` for compact circular progress.
 - Use `Unknown: prop.True` (`prop.Bool` on `UsageMeterOptions`/`CapacityBarOptions`) or `BarStripItem.Unknown: true` (`bool`) for missing readings instead of fabricating zero; standard rails show a dashed outline while preserving independent forecasts.
 
 ## Entry Points & Forms
 
-- Import `github.com/mira-lake/mila-ui/x/meter` (experimental `x/*` package; pair with `github.com/mira-lake/mila-ui/ui/prop`).
+- Import `github.com/mira-lake/mila-ui/ui/meter` (pair with `github.com/mira-lake/mila-ui/ui/prop`).
 - Positional `ui.FloatValue` entry points: `meter.UsageMeter(used, limit, o)`, `meter.CapacityBar(value, capacity, o)`, `meter.CapacityReading(value, capacity, o)`, `meter.ReadingRow(value, capacity, o)`.
+- For an explicit total and nonnegative parts, use `meter.CompositionTrack(total, parts, o)` with `meter.CompositionPart` and `meter.CompositionOptions`. Supply adjacent text legends and a fallback for invalid values.
 - Selectable bar strip: `meter.BarStrip(items, o)` (`items` accepts `ui.ListValue[meter.BarStripItem]`; `BarStripItem`: `ID`, `Label`, `ValueText`, `Value`, `Projection`, `Unknown`, `Tooltip`, `AccessibleLabel`, `Color`, `Disabled`; `BarStripOptions`: `Label`, `SelectedID`, `OnSelect`, `Scale`, `BarHeight`, `MinTileWidth`, `MaxTileWidth`).
 - Option structs & helpers: `meter.UsageMeterOptions` (`Label`/`Unit`, `Unknown`, `Segments`, `WarnAt`, `Compact`, `Layout`), `meter.CapacityBarOptions` (`Unknown`, `Reference`/`Projection`, `Label`/`Text`, `TextIncludesValue`, `Color`, `Comparison`, `Size`: `CapacityBarDefault`/`CapacityBarCompact`/`CapacityBarRegular`), `meter.CapacityReadingOptions` (`Label`/`ValueText`/`ValueLabel`/`Detail`/`Meta`, `Bar`), `meter.ReadingRowOptions` (`Label`/`ValueText`/`ValueLabel`/`Meta`, `Bar`, `LabelWidth`/`ValueWidth`/`MetaWidth`, `Stacked`, `Status`, `MetaTooltip`, `ValueColor`, `UnknownText`), `meter.CapacityLegend` / `CapacityLegendOptions`, `meter.UsageSegment`, and `meter.UsageColor(tok, index)`.
 - Forms: `UsageMeter-01..06`, `CapacityBar-01..03` (regular, compact, `Comparison: true` + `Projection`), `ReadingRow-01..06` (aligned regular/compact, `CapacityReading` cycles, `Meta` reset time, and `Stacked` full-width quiet header + `CapacityLegend`), and `BarStrip-01` (selectable vertical-bar bucket strip).
@@ -37,6 +38,6 @@ Experimental meters with category inspection, reference ticks, shared scales, an
 
 ## Related & Next Hop
 
-- LLM context window meters in the same package: [context-meter.md](context-meter.md)
+- LLM context window meters in `x/contextmeter`: [context-meter.md](context-meter.md)
 - Data visualization conventions: [patterns-data.md](../patterns-data.md)
 - Theme tokens and categorical scales: [theme-and-tokens.md](../theme-and-tokens.md)

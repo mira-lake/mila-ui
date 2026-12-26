@@ -132,7 +132,6 @@ var ambientMotionDefaults = map[string]int{
 	"x/toolcall/group.go Group":                                      1,
 	"ui/settings/disclosure.go renderDisclosureRow":                  1,
 	"ui/settings/subnav.go renderDefaultSubNav":                      1,
-	"x/meter/reactive.go observeAvailability":                        1,
 	"x/taskcard/sent.go sentCall":                                    1,
 	"x/quotapool/motion.go observeHost":                              1,
 	"x/filepanel/location.go (*fileRevealState).bindHost":            1,

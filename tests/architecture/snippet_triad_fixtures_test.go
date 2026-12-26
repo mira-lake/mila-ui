@@ -20,10 +20,11 @@ func TestPublicSnippetTypecheckFixtures(t *testing.T) {
 		"\t\"github.com/mira-lake/mila-ui/ui/prop\"\n" +
 		"\t\"github.com/mira-lake/mila-ui/ui/settings\"\n" +
 		"\t\"github.com/mira-lake/mila-ui/ui/theme\"\n" +
-		"\t\"github.com/mira-lake/mila-ui/x/meter\"\n" +
+		"\t\"github.com/mira-lake/mila-ui/ui/meter\"\n" +
+		"\t\"github.com/mira-lake/mila-ui/x/contextmeter\"\n" +
 		")\n" +
 		"```\n\n" +
-		"Inline `meter.UsageColor(tok, 0)` and `meter.ContextUsage(read, expanded)` are valid.\n\n" +
+		"Inline `meter.UsageColor(tok, 0)` and `contextmeter.ContextUsage(read, expanded)` are valid.\n\n" +
 		"```go\n" +
 		"button.Button(\"Save\", button.Options{\n" +
 		"\tStyle: button.Style{Variant: button.Primary},\n" +
@@ -40,7 +41,7 @@ func TestPublicSnippetTypecheckFixtures(t *testing.T) {
 		"_ = tok.Surface.Canvas\n" +
 		"_ = theme.WithAlpha8(tok.Surface.Canvas, 255)\n" +
 		"_ = theme.WithAlpha8(tok.Surface.Canvas, 255/2)\n" +
-		"_ = meter.ContextPercentColor(tok, meter.ContextSnapshot{})\n" +
+		"_ = contextmeter.ContextPercentColor(tok, contextmeter.ContextSnapshot{})\n" +
 		"_ = meter.UsageColor(tok, 1)\n" +
 		"elapsed := 30.0\n" +
 		"meter.CapacityReading(95.8, 100.0, meter.CapacityReadingOptions{\n" +
@@ -82,7 +83,8 @@ func TestPublicSnippetTypecheckFixtures(t *testing.T) {
 		"\t\"github.com/mira-lake/mila-ui/ui/button\"\n" +
 		"\t\"github.com/mira-lake/mila-ui/ui/settings\"\n" +
 		"\t\"github.com/mira-lake/mila-ui/ui/theme\"\n" +
-		"\t\"github.com/mira-lake/mila-ui/x/meter\"\n" +
+		"\t\"github.com/mira-lake/mila-ui/ui/meter\"\n" +
+		"\t\"github.com/mira-lake/mila-ui/x/contextmeter\"\n" +
 		")\n" +
 		"```\n\n" +
 		"Broken inline `UsageColor(index)` and `meter.UsageColor(ui.Current().Theme(), index)`.\n\n" +
@@ -96,7 +98,7 @@ func TestPublicSnippetTypecheckFixtures(t *testing.T) {
 		"_ = tok.NoSuchToken\n" +
 		"_ = theme.WithAlpha8(tok.Surface.Canvas, 300)\n" +
 		"_ = 1 / \"x\"\n" +
-		"_ = meter.ContextPercentColor(*tok, meter.ContextSnapshot{})\n" +
+		"_ = contextmeter.ContextPercentColor(*tok, contextmeter.ContextSnapshot{})\n" +
 		"settings.Section(settings.SectionOptions{Title: \"General\"}, func(*settings.Scope) {})\n" +
 		"```\n"
 	errs := checkMarkdownDocumentSnippets("docs/components/broken.md", invalidMD, idx)
@@ -109,7 +111,7 @@ func TestPublicSnippetTypecheckFixtures(t *testing.T) {
 		`unknown exported symbol button.NoSuchConstructor`,
 		`no exported method or field "NoSuchToken"`,
 		`cannot use untyped int as uint8 in argument 2 to theme.WithAlpha8`,
-		`cannot use theme.Tokens as *theme.Tokens in argument 1 to meter.ContextPercentColor`,
+		`cannot use theme.Tokens as *theme.Tokens in argument 1 to contextmeter.ContextPercentColor`,
 		`cannot use untyped string as prop.Text in struct field settings.SectionOptions.Title`,
 		`call to meter.UsageColor has 1 arg(s), want 2`,
 		`cannot use *ui.Theme as *theme.Tokens in argument 1 to meter.UsageColor`,

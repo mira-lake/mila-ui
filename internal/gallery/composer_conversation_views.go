@@ -16,7 +16,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/composer"
-	"github.com/mira-lake/mila-ui/x/meter"
+	"github.com/mira-lake/mila-ui/x/contextmeter"
 	"github.com/mira-lake/mila-ui/x/speechbubble"
 )
 
@@ -311,7 +311,7 @@ func (d *composerConversationDemo) renderTurnAction(locale string) {
 	ui.DynamicOn(func() string {
 		d.tray.changed.Get()
 		d.toolbar.compactChanged.Get()
-		if d.toolbar.Compaction.Phase == meter.ContextCompactionRunning {
+		if d.toolbar.Compaction.Phase == contextmeter.ContextCompactionRunning {
 			return ""
 		}
 		if _, running := d.tray.workingExecution(); running {

@@ -1,6 +1,6 @@
 # Context windows
 
-`ContextWindow` (in the experimental `github.com/mira-lake/mila-ui/x/meter`
+`ContextWindow` (in the experimental `github.com/mira-lake/mila-ui/x/contextmeter`
 package) adds an approximate occupancy map and
 host-reported compaction to `ContextSnapshot`. It shares `ExpandableCard` with
 the compact `ContextUsage` panel. The basic panel remains available unchanged.
@@ -14,15 +14,15 @@ Example imports for this page:
 ```go
 import (
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/x/meter"
+	"github.com/mira-lake/mila-ui/x/contextmeter"
 	"github.com/mira-lake/mila-ui/ui/prop"
 )
 ```
 
 Prepare the retained state once per window. The host supplies `initial` as a
-`meter.ContextSnapshot` carrying `Model`, `ModelIcon`, `Reasoning`, `Threshold`,
-optional `Buffer` (`*meter.ContextAmount`), and `Compaction`
-(`meter.ContextCompaction`). The `requestCompact func()` handler starts a host
+`contextmeter.ContextSnapshot` carrying `Model`, `ModelIcon`, `Reasoning`, `Threshold`,
+optional `Buffer` (`*contextmeter.ContextAmount`), and `Compaction`
+(`contextmeter.ContextCompaction`). The `requestCompact func()` handler starts a host
 request. Mount `view` once and publish updates via `state.Update(expected, next)`
 on the UI thread.
 
@@ -32,11 +32,11 @@ initial.ModelIcon = modelIcon
 initial.Reasoning = reasoning
 initial.Threshold = 0.8
 initial.Buffer = &reserve
-state := meter.NewContextCapacityState(initial)
+state := contextmeter.NewContextCapacityState(initial)
 noOlderMessages := ui.NewSignal(false)
 
 view := func() {
-	meter.ContextWindow(state, meter.ContextWindowOptions{
+	contextmeter.ContextWindow(state, contextmeter.ContextWindowOptions{
 		ReserveLabel:    prop.Str("Reserved space"),
 		CompactDisabled: noOlderMessages.Get,
 		OnCompact:       requestCompact,
@@ -125,9 +125,9 @@ window and its current source revision.
 begin := func(requestID string) {
 	cur := state.Snapshot()
 	next := cur
-	next.Compaction = meter.ContextCompaction{
-		ID: requestID, Phase: meter.ContextCompactionRunning,
-		Targets: []meter.ContextCompactionTarget{
+	next.Compaction = contextmeter.ContextCompaction{
+		ID: requestID, Phase: contextmeter.ContextCompactionRunning,
+		Targets: []contextmeter.ContextCompactionTarget{
 			{CategoryID: "messages", Amount: 215000},
 		},
 		SummaryCategoryID: "summary",
@@ -135,13 +135,13 @@ begin := func(requestID string) {
 	state.Update(cur.Ref, next)
 }
 
-complete := func(requestID string, next meter.ContextSnapshot, released meter.ContextAmount) {
+complete := func(requestID string, next contextmeter.ContextSnapshot, released contextmeter.ContextAmount) {
 	cur := state.Snapshot()
-	if cur.Compaction.ID != requestID || cur.Compaction.Phase != meter.ContextCompactionRunning {
+	if cur.Compaction.ID != requestID || cur.Compaction.Phase != contextmeter.ContextCompactionRunning {
 		return
 	}
 	next.Compaction = cur.Compaction
-	next.Compaction.Phase = meter.ContextCompactionDone
+	next.Compaction.Phase = contextmeter.ContextCompactionDone
 	next.Compaction.Released = released
 	next.Compaction.Detail = "Recent messages retained"
 	state.Update(cur.Ref, next)
@@ -204,4 +204,4 @@ native Used does not erase known, comparable readable categories. The default
 false value preserves strict observed-partition behavior. See the
 [readable composition contract](usage-meter.md#compact-context-panel).
 
-[Implementation](../../x/meter)
+[Implementation](../../x/contextmeter)

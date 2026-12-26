@@ -113,9 +113,6 @@ var motionOwners = map[string]int{
 	"ui/gauge/gauge.go mountGauge Painter.ReduceMotion":                        1,
 	"ui/icons/morph.go Morph Painter.ReduceMotion":                             1,
 	"ui/menu/hold.go bindHoldMenuItem Painter.ReduceMotion":                    1,
-	"x/meter/context_ring.go buildContextRing Painter.ReduceMotion":            1,
-	"x/meter/view.go mountUsageTrack Painter.ReduceMotion":                     1,
-	"x/meter/window_grid.go mountContextWindowGrid Painter.ReduceMotion":       1,
 	"ui/motion/shimmer.go mountTextShimmer Painter.ReduceMotion":               1,
 	"ui/progressring/ring.go mountRing Painter.ReduceMotion":                   1,
 	"ui/recorder/anchor.go recorderAnchor Painter.ReduceMotion":                1,
@@ -135,6 +132,10 @@ var motionOwners = map[string]int{
 	"ui/tabs/plucked.go attachPluckedCanvas Painter.ReduceMotion":              1,
 	"x/taskcard/sent.go mountDispatchTrace Painter.ReduceMotion":               1,
 	"x/working/motion.go bindPaint Painter.ReduceMotion":                       1,
+
+	"x/contextmeter/context_ring.go buildContextRing Painter.ReduceMotion":      1,
+	"internal/uishared/metertrack/view.go Mount Painter.ReduceMotion":           1,
+	"x/contextmeter/window_grid.go mountContextWindowGrid Painter.ReduceMotion": 1,
 
 	// These pacers use a cancellable deadline at positive rates. Only
 	// display-paced draws may directly request the next paint.

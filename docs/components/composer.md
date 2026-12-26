@@ -572,13 +572,13 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/x/composer"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/x/meter"
+	"github.com/mira-lake/mila-ui/x/contextmeter"
 	"github.com/mira-lake/mila-ui/x/modelpicker"
 )
 
 type Model struct {
 	Composer composer.State
-	Context  meter.ContextCapacityState
+	Context  contextmeter.ContextCapacityState
 	Perm     *ui.Signal[string]
 	ModelID  *ui.Signal[string]
 	Effort   *ui.Signal[string]
@@ -657,8 +657,8 @@ func (m *Model) View() {
   ring. See [Model selector](model-selector.md) for provider filtering,
   reasoning levels, speed tiers, permissions, and standalone panels.
 - **Context capacity ring**. Pass `Toolbar.Context.State` to mount the
-  28×28 `meter.ContextCapacity` control. Its detail popover wires `Read` and
-  compaction callbacks through `meter.ContextCapacityOptions` (matching
+  28×28 `contextmeter.ContextCapacity` control. Its detail popover wires `Read` and
+  compaction callbacks through `contextmeter.ContextCapacityOptions` (matching
   `ContextWindow`'s compaction contract). At 420 DIP or less, the toolbar
   uses a compact `modelpicker.Picker` trigger to keep controls in view.
 

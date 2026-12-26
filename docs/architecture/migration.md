@@ -232,7 +232,7 @@ Public state lifecycle methods now separate permanent resource disposal from reu
 | `ui/toolbar` `State` | `toolbar.State.Dismiss()` | Dismisses open overflow and inline dropdown menus. |
 | `x/modelpicker` `State` | `modelpicker.State.Dismiss()` | Dismisses the execution picker popover and clears transient search/highlight state. |
 | `x/goal` `State` | `goal.State.Dismiss()` | Dismisses the goal control popover. |
-| `x/meter` `ContextCapacityState` | `meter.ContextCapacityState.Dismiss()` | Dismisses the local capacity popover while preserving disclosure preferences. |
+| `x/contextmeter` `ContextCapacityState` | `contextmeter.ContextCapacityState.Dismiss()` | Dismisses the local capacity popover while preserving disclosure preferences. |
 | `x/taskmonitor` `State` | `taskmonitor.State.Dismiss()` | Dismisses the floating task monitor popover. |
 | `x/todo` `State` | `todo.State.Dismiss()` | Dismisses the to-do popover. |
 | `ui/keybindings` `State` | `keybindings.State.Reset()` | Resets `AddRecorder` and row recorders, clears caches/handles, and advances mount generation. |
@@ -329,7 +329,7 @@ git grep -lE '\bcard\.(ToolCall|ToolGroup|NewToolGroupState|ToolIcon|Recap|NewRe
 | `ui/status` | `Kbd` | Use `shortcut.Kbd` in `ui/shortcut` (`shortcut.KbdOptions{Size: shortcut.CapSmall}`). |
 | `ui/status` | `StableValue`, `ValueOptions` | Use `descriptions.Statistic` in `ui/descriptions` or host-formatted `ui.Text` with tabular numerals (`tnum`). |
 | `ui/status` | `LocalFeedback`, `LocalFeedbackOptions` | Use `status.SaveFeedback` for persistence receipts, `notification.Viewport` (`ui/notification`) for transient notices, or a host inline status row with `button.Button`. |
-| `ui/status` | `CompositionBar` | Use `meter.UsageMeter` / `meter.CapacityBar` (`x/meter`), or pair `status.CompositionTrack` with caller-supplied legends. |
+| `ui/status` | `CompositionBar` | Use `meter.UsageMeter` / `meter.CapacityBar` (`ui/meter`), or pair `meter.CompositionTrack` with caller-supplied legends. |
 
 ### Workbench shell split (`ui/split` → `x/shell`)
 
@@ -377,8 +377,8 @@ stable package `github.com/mira-lake/mila-ui/ui/statusbar` with redundant `Bar`
 prefixes removed, and versioned preference field state (`PreferenceField`,
 `PreferenceRef`, `PreferenceRequest`, `PreferenceChange`) moved into
 `github.com/mira-lake/mila-ui/ui/settings` alongside `settings.AutoSaveSwitch`.
-Task indicators (`Indicator`, `TaskMarker`, `Symbol`, `State`), `SaveFeedback`
-(`SaveState`), and `CompositionTrack` remain in `ui/status`. No compatibility
+Task indicators (`Indicator`, `TaskMarker`, `Symbol`, `State`) and `SaveFeedback`
+(`SaveState`) remain in `ui/status`. No compatibility
 shims or aliases are kept in `ui/status`.
 
 | Previous symbol (`ui/status`) | Current package & symbol |
@@ -714,3 +714,68 @@ git grep -lE '\bdiffviewer\.(TurnChanges(State|Options)?|FileChange(Kind)?|File(
 ```
 
 See [Theming and display](theming-and-display.md) for host wiring.
+
+#### Usage and context meters
+
+The former `github.com/mira-lake/mila-ui/x/meter` package has split into
+stable resource meters and experimental context meters. Composition tracks
+moved alongside the other capacity bars. All names below keep their spelling.
+
+| Previous package | New package | Symbols |
+| --- | --- | --- |
+| `x/meter` | `ui/meter` | `UsageMeter`, `UsageMeterOptions`, `UsageSegment`, `UsageColor` |
+| `x/meter` | `ui/meter` | `CapacityBar`, `CapacityBarOptions`, `CapacityBarSize`, `CapacityBarDefault`, `CapacityBarCompact`, `CapacityBarRegular` |
+| `x/meter` | `ui/meter` | `CapacityReading`, `CapacityReadingOptions`, `ReadingRow`, `ReadingRowOptions`, `CapacityLegend`, `CapacityLegendOptions` |
+| `x/meter` | `ui/meter` | `BarStrip`, `BarStripOptions`, `BarStripItem` |
+| `x/meter` | `x/contextmeter` | `ContextCapacity`, `ContextCapacityOptions`, `ContextCapacityState`, `NewContextCapacityState`, `ContextCapacityTrack` |
+| `x/meter` | `x/contextmeter` | `ContextPercent`, `ContextPercentColor`, `ContextRatio`, `ContextRing`, `ContextUsage`, `ContextWindow`, `ContextWindowOptions` |
+| `x/meter` | `x/contextmeter` | `ContextSnapshot`, `ContextAmount`, `ContextCategory`, `ContextRead`, `ContextRef` |
+| `x/meter` | `x/contextmeter` | `ContextCompaction`, `ContextCompactionTarget`, `ContextCompactionPhase`, `ContextCompactionIdle`, `ContextCompactionRunning`, `ContextCompactionDone`, `ContextCompactionFailed`, `ContextCompactionCancelled` |
+| `ui/status` | `ui/meter` | `CompositionTrack`, `CompositionOptions`, `CompositionPart` |
+
+For example, `meter.UsageMeter` keeps its qualifier and the former `ContextWindow`
+becomes `contextmeter.ContextWindow`. All twelve methods on
+`ContextCapacityState` stay with the type. Composer toolbar state and read
+callbacks now use `contextmeter.ContextCapacityState` and `contextmeter.ContextRead`.
+
+For files with default import names, run this in each affected directory.
+It handles single imports and grouped imports, including files that use both
+kinds of meter. Update aliases, dot imports and local name collisions manually.
+
+```sh
+gofmt -w ./*.go &&
+perl -0777 -pi -e '
+  my $base = "github.com/mira-lake/mila-ui";
+  my $old = qr#^[ \t]*(?:import[ \t]+)?"\Q$base\E/x/meter"[ \t]*$#m;
+  my $status = qr#^[ \t]*(?:import[ \t]+)?"\Q$base\E/ui/status"[ \t]*$#m;
+  my $literal = qr#//[^\n]*|/\*.*?\*/|`[^`]*`|"(?:\\.|[^"\\])*"#s;
+  my ($general, $context, $keep);
+  if (/$old/ || /$status/) {
+    my ($has_old, $has_status) = (scalar(/$old/), scalar(/$status/));
+    s#$literal(*SKIP)(*F)|\b(meter|status)\.([A-Z]\w*)#
+      my ($pkg, $name) = ($1, $2);
+      if ($pkg eq "meter" && $has_old) {
+        if ($name =~ /^(?:New)?Context/) { $context = 1; $pkg = "contextmeter" }
+        else { $general = 1 }
+      } elsif ($pkg eq "status" && $has_status) {
+        if ($name =~ /^Composition(?:Track|Options|Part)$/) { $general = 1; $pkg = "meter" }
+        else { $keep = 1 }
+      }
+      "$pkg.$name"
+    #ge;
+    my @add;
+    push @add, "ui/meter" if $general && !m#"\Q$base\E/ui/meter"#;
+    push @add, "x/contextmeter" if $context && !m#"\Q$base\E/x/contextmeter"#;
+    my $imports = join "\n", map { qq{"$base/$_"} } @add;
+    my $replace = sub {
+      my ($line, $retain) = @_;
+      my $single = $line =~ s#^\s*import\s+##;
+      my $result = join "\n", grep { length } ($retain ? $line : "", $imports);
+      $imports = "";
+      return $single && length($result) ? "import (\n$result\n)" : $result;
+    };
+    s#$old#$replace->($&, 0)#e if $has_old;
+    s#$status#$replace->($&, $keep)#e if $has_status && $general;
+  }
+' ./*.go && gofmt -w ./*.go
+```
