@@ -106,13 +106,6 @@ func (in plotInput) bind(area ui.Element) {
 			host = in.updates.host
 			ptr.Clear("")
 		}
-		// Only pointer hits depend on the last paint. A new snapshot can
-		// already be navigated before its first frame reaches the screen.
-		if ev.pointerHit() && *in.paintedLayout != in.owner.layoutRevision() {
-			ptr.AllowPress(ev.held, !ev.off)
-			pressed = ""
-			return
-		}
 		before := in.owner.inspectionID()
 		// A stationary release must still hit the original target, even
 		// if keyboard navigation moved the inspection while held.
@@ -147,13 +140,16 @@ func (in plotInput) bind(area ui.Element) {
 			}
 		}
 	}
-	cancel := func(off, blur bool) {
-		held = false
-		releaseEnabled = false
+	// Key activation can bypass the selection step that updates ptr.Held.
+	resetPress := func() {
+		held, releaseEnabled = false, false
+		ptr.Held, ptr.Canceled = false, false
 		pressed, pending = "", ""
+	}
+	cancel := func(off, blur bool) {
+		resetPress()
 		last = plotEvent{}
 		dispatch(plotEvent{off: off, blur: blur, cancel: true})
-		ptr.Held, ptr.Canceled = false, false
 	}
 	ui.Watch(func() bool {
 		return !gate.Get().CanAct()
@@ -200,6 +196,17 @@ func (in plotInput) bind(area ui.Element) {
 			return
 		}
 		last = plotEvent{x: x, y: y, w: w, h: h, over: over}
+		// Only pointer hits depend on the last paint. End a touch scrub
+		// even when the new layout has no painted coordinates yet.
+		if over && *in.paintedLayout != in.owner.layoutRevision() {
+			if release && touch && in.spark {
+				cancel(false, false)
+			} else {
+				ptr.AllowPress(held, true)
+				pressed = ""
+			}
+			return
+		}
 		ev := last
 		ev.held, ev.press, ev.touch, ev.click, ev.moved = held, press, touch, release && over, moved || press
 		dispatch(ev)
@@ -268,8 +275,8 @@ func (in plotInput) bind(area ui.Element) {
 			}
 		}
 		if ev.key == chartcore.KeyEscape || ev.enter {
-			held, ev.held = false, false
-			pressed, pending = "", ""
+			resetPress()
+			ev.held = false
 		}
 		dispatch(ev)
 		return true

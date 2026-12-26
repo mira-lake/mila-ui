@@ -360,20 +360,19 @@ func StepBarSelection(
 			selected = -1
 		}
 	}
-	if clicked {
-		st.Commit(curID(selected))
-	}
 	selID := curID(selected)
 	pointerOwned := allowPress && in.Over && st.Inspected != "" && st.Inspected == selID
 	activated := ""
-	if in.Activatable && clicked {
-		// A key can move inspection while the pointer is held. Activation still
-		// follows the category at the pointer when the click completes.
-		if pointerIdx >= 0 {
-			activated = curID(pointerIdx)
-		} else {
-			activated = selID
+	if clicked && pointerIdx >= 0 {
+		// Inspection can stay on a different category as the bars move.
+		target := curID(pointerIdx)
+		st.Commit(target)
+		if in.Activatable {
+			activated = target
 		}
+	} else if clicked && !in.Over && in.Activatable {
+		// A click without a pointer sample activates the current selection.
+		activated = selID
 	}
 	return BarSelectResult{
 		Selected:     selected,
@@ -574,6 +573,11 @@ func StepSparklineSelection(
 	}
 
 	keyActivation := in.Activatable && in.KeyActivation
+	activated := ""
+	if keyActivation {
+		// Ending a touch scrub clears the selection below.
+		activated = curID(selected)
+	}
 	clicked := in.Clicked && allowPress && !keyActivation
 	canceled := in.PressCanceled || !allowPress
 	if in.Moved {
@@ -635,10 +639,7 @@ func StepSparklineSelection(
 
 	announce := keyboardActed && selected >= 0 && selected != st.Last
 	st.Last = selected
-	activated := ""
-	if keyActivation {
-		activated = curID(selected)
-	} else if clicked {
+	if clicked {
 		st.Commit(curID(hit))
 		if in.Activatable {
 			activated = curID(hit)

@@ -664,3 +664,129 @@ func TestPlotNewMarkDuringReorder(t *testing.T) {
 		t.Error("new mark did not follow its moving category")
 	}
 }
+
+func TestPlotClickAfterKeyActivation(t *testing.T) {
+	for _, kind := range []string{"bar", "line", "area", "pie", "spark", "spark-space"} {
+		t.Run(kind, func(t *testing.T) {
+			var hits []string
+			hit := func(id string) { hits = append(hits, id) }
+			label := prop.Str("Graph")
+			key := ui.KeyEnter
+			first, next := "a", "b"
+			var view, change func()
+			var err error
+			switch kind {
+			case "bar":
+				var s chart.BarChartState
+				d := barData()
+				d.Series = append(d.Series, chart.BarChartSeries{ID: "extra", Values: []float64{1, 2, 3}})
+				err = s.Replace(d)
+				view = func() {
+					chart.BarChart(&s, chart.BarChartOptions{Label: label, HideLegend: true, HideValueAxis: true, OnActivate: hit})
+				}
+				change = func() {
+					if !s.SetSeriesVisible("extra", false) {
+						t.Fatal("failed to hide series")
+					}
+					// Press sends a move first. Put the next category under
+					// the same coordinates so no hover can consume stale capture.
+					d.Categories[0], d.Categories[1] = d.Categories[1], d.Categories[0]
+					err = s.Replace(d)
+				}
+			case "line", "area":
+				var s chart.LineChartState
+				err = s.Replace(areaPair(10))
+				o := chart.LineChartOptions{Label: label, HideLegend: true, OnActivate: hit}
+				view = func() {
+					if kind == "area" {
+						chart.AreaChart(&s, chart.AreaChartOptions{LineChartOptions: o})
+					} else {
+						chart.LineChart(&s, o)
+					}
+				}
+				change = func() { s.SetSeriesVisible("b", false) }
+				first, next = "p", "q"
+			case "pie":
+				var s chart.PieChartState
+				err = s.Replace(pieData())
+				view = func() {
+					chart.PieChart(&s, chart.PieChartOptions{Label: label, HideLegend: true, OnActivate: hit})
+				}
+				change = func() { s.SetItemVisible("z", false) }
+			case "spark", "spark-space":
+				var s chart.SparklineState
+				d := sparklineSample()
+				err = s.Replace(d)
+				view = func() { chart.Sparkline(&s, chart.SparklineOptions{Label: label, OnActivate: hit}) }
+				change = func() { d.Points = d.Points[:3]; err = s.Replace(d) }
+				first, next = "p0", "p2"
+				if kind == "spark-space" {
+					key = ui.KeySpace
+				}
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			tt := newReducedPlotTester(t, view, 600, 460)
+			p, q := plotPoint(t, tt, .1), plotPoint(t, tt, .9)
+			switch kind {
+			case "bar":
+				q = p
+			case "pie":
+				c := plotPoint(t, tt, .5)
+				p, q = ui.Point{X: c.X + 70, Y: c.Y - 70}, ui.Point{X: c.X + 70, Y: c.Y + 70}
+			case "spark-space":
+				tt.UsePointer(ui.PointerTouch, .5)
+			}
+			tt.Press(p, 0)
+			tt.Key(0, key)
+			tt.Release(p)
+			if len(hits) != 1 || hits[0] != first {
+				t.Fatalf("key activation %v, want %s", hits, first)
+			}
+			change()
+			if err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			tt.Press(q, 0)
+			tt.Release(q)
+			if len(hits) != 2 || hits[1] != next {
+				t.Fatalf("activations %v, want %s then %s", hits, first, next)
+			}
+		})
+	}
+}
+
+func TestPlotSparkTouchReleaseBeforePaint(t *testing.T) {
+	var s chart.SparklineState
+	d := sparklineSample()
+	if err := s.Replace(d); err != nil {
+		t.Fatal(err)
+	}
+	var inspected []string
+	tt := newReducedPlotTester(t, func() {
+		chart.Sparkline(&s, chart.SparklineOptions{
+			Label:      prop.Str("Graph"),
+			OnInspect:  func(id string) { inspected = append(inspected, id) },
+			OnActivate: func(id string) { t.Error("stale touch activated", id) },
+		})
+	}, 480, 200)
+	tt.UsePointer(ui.PointerTouch, .5)
+	p := plotPoint(t, tt, .04)
+	tt.Press(p, 0)
+	d.Points = d.Points[:3]
+	if err := s.Replace(d); err != nil {
+		t.Fatal(err)
+	}
+	tt.Release(p)
+	tt.Frame()
+	if s.SelectedID() != "" || len(inspected) != 2 || inspected[0] != "p0" || inspected[1] != "" {
+		t.Errorf("touch release left %q, inspections %q", s.SelectedID(), inspected)
+	}
+	tt.UsePointer(ui.PointerMouse, 0)
+	tt.MoveTo(plotPoint(t, tt, .95))
+	if s.SelectedID() != "p2" {
+		t.Errorf("first hover selected %q", s.SelectedID())
+	}
+}

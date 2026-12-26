@@ -59,3 +59,36 @@ func TestPaintedPositionOrder(t *testing.T) {
 		t.Fatal("missed reordered point", got)
 	}
 }
+
+func TestBarClickCommitsOnlyAtPaintedCategory(t *testing.T) {
+	id := func(i int) string { return []string{"a", "b"}[i] }
+	for _, tc := range []struct {
+		name      string
+		positions []float32
+		x         float32
+		commit    bool
+	}{
+		{"same", []float32{.25, .75}, 25, true},
+		{"reordered", []float32{.75, .25}, 25, false},
+		{"no hit", []float32{.25, .75}, float32(math.NaN()), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var st BarSelectState
+			press := StepBarSelection(&st, -1, []float32{.25, .75}, id, BarSelectInput{
+				Interactive: true, Over: true, BoundsW: 100, LocalX: 25, Held: true, Pressed: true, PressedInside: true,
+			})
+			if press.Selected != 0 {
+				t.Fatal("missed first category")
+			}
+			release := StepBarSelection(&st, press.Selected, tc.positions, id, BarSelectInput{
+				Interactive: true, Over: true, BoundsW: 100, LocalX: tc.x, Clicked: true, Unordered: true,
+			})
+			if st.Clicked != tc.commit {
+				t.Errorf("clicked = %v, want %v", st.Clicked, tc.commit)
+			}
+			if st.Retire(st.Owner, id(release.Selected)) == tc.commit {
+				t.Error("incorrect inspection ownership on unmount")
+			}
+		})
+	}
+}
