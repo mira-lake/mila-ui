@@ -14,6 +14,7 @@ import (
 )
 
 type triggerOptions struct {
+	session      func() (bool, uint64)
 	label        prop.Text
 	buttonLabel  prop.Text
 	leadingIcon  func() *ui.SVG
@@ -141,8 +142,15 @@ func mountDateTrigger(
 				ui.Flush()
 				return !effDis.Peek()
 			}
-			mount.BindRootGuardedClick(anchor, triggerEnabled, func() {
-				if onToggle != nil {
+			blocked := mount.GuardTargetRelease(anchor, func() func() bool {
+				open, epoch := o.session()
+				return func() bool {
+					current, closed := o.session()
+					return current == open && closed == epoch
+				}
+			})
+			anchor.OnClick(func() {
+				if !blocked() && triggerEnabled() && onToggle != nil {
 					onToggle()
 				}
 			})

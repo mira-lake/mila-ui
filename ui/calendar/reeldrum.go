@@ -225,7 +225,7 @@ func (ctrl *reelCardCtrl) buildDrumMetaMemo(colKey string, colMotion *reelColumn
 		entryIdx := sn.domain.IndexFor(sn.draft, spec.Kind)
 		centerSlot := entryIdx
 		if colMotion != nil {
-			centerSlot = int(math.Round(float64(colMotion.anim.Peek())))
+			centerSlot = spec.SlotBase + int(math.Round(float64(colMotion.anim.Peek())))
 		}
 		val, _ := reelEntry(c, sn.domain, spec, &sn.state.metrics, sn.draft, entryIdx)
 		lo, hi := calendarcore.ColumnBoundsRange(spec, sn.draft)

@@ -220,10 +220,10 @@ func DatePicker(state *DateFieldState, value *ui.Signal[time.Time], o DatePicker
 		showToday:    o.ShowToday,
 		months:       1,
 		seedAnchor:   func() time.Time { return calendarcore.Civil(value.Peek()) },
-		captureRawClear: func() func() bool {
-			rawNum := calendarcore.DateNumber(value.Peek())
+		captureBinding: func() func() bool {
+			before := value.Peek()
 			return func() bool {
-				return calendarcore.DateNumber(value.Peek()) == rawNum
+				return value.Peek() == before
 			}
 		},
 	}
@@ -260,6 +260,10 @@ func DateRangePicker(state *DateFieldState, value *ui.Signal[DateRange], o DateR
 		presets:      o.Presets,
 		months:       o.Months,
 		seedAnchor:   func() time.Time { return calendarcore.Civil(value.Peek().Start) },
+		captureBinding: func() func() bool {
+			before := value.Peek()
+			return func() bool { return value.Peek() == before }
+		},
 	}
 	return dateField(state, readCalValue, cfg, func(v CalendarValue) {
 		r := DateRange{calendarcore.Civil(v.Start), calendarcore.Civil(v.End)}
@@ -271,20 +275,20 @@ func DateRangePicker(state *DateFieldState, value *ui.Signal[DateRange], o DateR
 }
 
 type dateFieldConfig struct {
-	label           prop.Text
-	placeholder     prop.Text
-	mode            CalendarMode
-	constraints     func() DateConstraints
-	today           func() time.Time
-	weekStartsOn    *time.Weekday
-	readOnly        prop.Bool
-	clearable       bool
-	confirm         bool
-	showToday       bool
-	presets         func() []DateRangePreset
-	months          int
-	seedAnchor      func() time.Time
-	captureRawClear func() func() bool
+	label          prop.Text
+	placeholder    prop.Text
+	mode           CalendarMode
+	constraints    func() DateConstraints
+	today          func() time.Time
+	weekStartsOn   *time.Weekday
+	readOnly       prop.Bool
+	clearable      bool
+	confirm        bool
+	showToday      bool
+	presets        func() []DateRangePreset
+	months         int
+	seedAnchor     func() time.Time
+	captureBinding func() func() bool
 }
 
 type datePresetIndex struct {
@@ -380,10 +384,7 @@ func dateField(
 		startNum, endNum := calendarcore.DateNumber(snap.Start), calendarcore.DateNumber(snap.End)
 		wasOpen := state.openPeek()
 		closed := state.closeEpoch
-		var rawCheck func() bool
-		if cfg.captureRawClear != nil {
-			rawCheck = cfg.captureRawClear()
-		}
+		rawCheck := cfg.captureBinding()
 		return func() bool {
 			if state.openPeek() != wasOpen || state.closeEpoch != closed {
 				return false
@@ -392,13 +393,14 @@ func dateField(
 			if calendarcore.DateNumber(cur.Start) != startNum || calendarcore.DateNumber(cur.End) != endNum {
 				return false
 			}
-			return rawCheck == nil || rawCheck()
+			return rawCheck()
 		}
 	}
 
 	trig := mountDateTrigger(
 		root,
 		triggerOptions{
+			session:      func() (bool, uint64) { return state.openPeek(), state.closeEpoch },
 			label:        cfg.label,
 			triggerStyle: dateFieldTriggerBase,
 			clearLabel:   func() string { return calendarTextFor(ctx.Value(), "Clear") },
@@ -523,6 +525,7 @@ func dateField(
 				if _, ok := resolve(); !ok {
 					return
 				}
+				bindingUnchanged := cfg.captureBinding()
 				beforeVal := *valueMemo.Peek()
 				live := verifyAnchorLiveForClose(trig.anchor)
 				if !sameSession() {
@@ -532,7 +535,7 @@ func dateField(
 					state.dismiss()
 					return
 				}
-				if !edit() || !calendarValueEqual(*valueMemo.Peek(), beforeVal) {
+				if !edit() || !bindingUnchanged() || !calendarValueEqual(*valueMemo.Peek(), beforeVal) {
 					return
 				}
 				v, ok := resolve()
@@ -821,13 +824,14 @@ func mountDateFieldFooter(
 				if !edit() {
 					return func() bool { return false }
 				}
+				bindingUnchanged := cfg.captureBinding()
 				draft := peekResolvedDraft()
 				if !peekConstraints(cfg.constraints).AllowsRange(draft.DateRange) {
 					return func() bool { return false }
 				}
 				startNum, endNum := calendarcore.DateNumber(draft.Start), calendarcore.DateNumber(draft.End)
 				return func() bool {
-					if !edit() {
+					if !edit() || !bindingUnchanged() {
 						return false
 					}
 					cur := peekResolvedDraft()

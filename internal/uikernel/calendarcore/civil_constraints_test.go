@@ -3,6 +3,7 @@ package calendarcore
 import (
 	"math"
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 )
@@ -350,8 +351,12 @@ func TestRangeReachableBoundsAndStepEdgeCases(t *testing.T) {
 }
 
 func TestExtremeYearDateSpanDoesNotOverflowConstraints(t *testing.T) {
-	a := time.Date(-200000000000, time.January, 1, 0, 0, 0, 0, time.UTC)
-	b := time.Date(200000000000, time.January, 1, 0, 0, 0, 0, time.UTC)
+	if strconv.IntSize < 64 {
+		t.Skip("extreme years require a 64-bit int")
+	}
+	year := int64(200000000000)
+	a := time.Date(-int(year), time.January, 1, 0, 0, 0, 0, time.UTC)
+	b := time.Date(int(year), time.January, 1, 0, 0, 0, 0, time.UTC)
 	if d := DateDays(a, b); d <= 0 {
 		t.Fatalf("DateDays extreme span overflowed to %d", d)
 	}

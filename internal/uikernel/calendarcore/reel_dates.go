@@ -115,6 +115,27 @@ func NearestMinuteSlot(minutes, step, count int) int {
 	return min(count-1, (minutes+step/2)/step)
 }
 
+// wallSlot prefers the original offset when a local minute occurs twice.
+// A missing minute is rejected even when time.Date normalizes it on the same day.
+func wallSlot(y int, mo time.Month, d, h, m int, loc *time.Location, preferred time.Time) (time.Time, bool) {
+	cand := time.Date(y, mo, d, h, m, 0, 0, loc)
+	matches := func(t time.Time) bool {
+		yy, mm, dd := t.Date()
+		return yy == y && mm == mo && dd == d && t.Hour() == h && t.Minute() == m && t.Second() == 0
+	}
+	if !matches(cand) {
+		return time.Time{}, false
+	}
+	_, offset := cand.Zone()
+	_, want := preferred.Zone()
+	if offset != want {
+		if alt := cand.Add(time.Duration(offset-want) * time.Second); matches(alt) {
+			return alt, true
+		}
+	}
+	return cand, true
+}
+
 func momentOnCivilDay(day time.Time, hr, mn, step int, loc *time.Location) (time.Time, bool) {
 	if day.IsZero() {
 		return time.Time{}, false
@@ -127,8 +148,7 @@ func momentOnCivilDay(day time.Time, hr, mn, step int, loc *time.Location) (time
 	}
 	y, mo, dd := day.Date()
 	wantDate := DateNumber(day)
-	cand := time.Date(y, mo, dd, hr, mn, 0, 0, loc)
-	if DateNumber(cand) == wantDate && cand.Hour() == hr && cand.Minute() == mn {
+	if cand, ok := wallSlot(y, mo, dd, hr, mn, loc, day); ok {
 		return cand, true
 	}
 	startMin := hr*60 + mn
@@ -226,10 +246,8 @@ func ClampMomentToValidDay(candidate, minDay, maxDay time.Time, cons Constraints
 		if !DayAllowed(day, minDay, maxDay, cons) {
 			return time.Time{}, false
 		}
-		if SameDate(day, candidate) && candidate.Location() == loc {
-			if DayAllowed(candidate, minDay, maxDay, cons) {
-				return candidate, true
-			}
+		if SameDate(day, candidate) && day.Location() == loc {
+			return candidate, true
 		}
 		cand, ok := momentOnCivilDay(day, hr, mn, 1, loc)
 		if !ok || !DayAllowed(cand, minDay, maxDay, cons) {

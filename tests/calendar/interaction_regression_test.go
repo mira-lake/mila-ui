@@ -1453,10 +1453,14 @@ func TestCalendarClockRecalibratesOnWindowResumeAndActivation(t *testing.T) {
 	if n := tt.Timers(); n != 1 {
 		t.Fatalf("visible inactive window dropped midnight timer: %d", n)
 	}
+	tt.Advance(17 * time.Minute)
 	tt.SetWindowActive(true)
 	tt.Frame()
 	if n := tt.Timers(); n != 1 {
 		t.Fatalf("window reactivation leaked or dropped midnight timer: %d", n)
+	}
+	if delay, ok := tt.NextTimer(); !ok || delay != time.Date(2026, 11, tt.Now().Day()+1, 0, 0, 0, 0, time.UTC).Sub(tt.Now()) {
+		t.Fatalf("timer delay %v at %v", delay, tt.Now())
 	}
 	// Hiding pauses timer; unhiding re-arms exactly one timer.
 	tt.SetWindowHidden(true)
@@ -1464,10 +1468,14 @@ func TestCalendarClockRecalibratesOnWindowResumeAndActivation(t *testing.T) {
 	if n := tt.Timers(); n != 0 {
 		t.Fatalf("hidden window kept midnight timer: %d", n)
 	}
+	tt.Advance(47 * time.Minute)
 	tt.SetWindowHidden(false)
 	tt.Frame()
 	if n := tt.Timers(); n != 1 {
 		t.Fatalf("unhidden window did not re-arm midnight timer: %d", n)
+	}
+	if delay, ok := tt.NextTimer(); !ok || delay != time.Date(2026, 11, tt.Now().Day()+1, 0, 0, 0, 0, time.UTC).Sub(tt.Now()) {
+		t.Fatalf("timer delay %v at %v", delay, tt.Now())
 	}
 }
 

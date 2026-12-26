@@ -25,6 +25,7 @@ const (
 // ReelColumnState retains continuous wheel position, drag state, wheel
 // accumulation, and typeahead buffer for a single reel drum.
 type ReelColumnState struct {
+	SlotBase         int
 	Target           float32
 	Shown            float32
 	FlingVel         float32
@@ -43,12 +44,30 @@ type ReelColumnState struct {
 	WheelAt          time.Time
 	TypeBuf          []rune
 	TypeAt           time.Time
+	typeOrigin       time.Time
+}
+
+// retarget keeps fractional motion local on wide non-cyclic drums. A
+// distant jump changes the integer origin before float32 loses precision.
+func (c *ReelColumnState) retarget(want int, sp ReelColSpec, anchor float32) {
+	if sp.Cyclic {
+		c.SlotBase = 0
+		c.Target = float32(NearestReelSlot(anchor, want, sp))
+		return
+	}
+	const span = 1 << 20
+	if local := want - c.SlotBase; local > span || local < -span {
+		c.SlotBase = want
+		c.ForceJump = true
+	}
+	c.Target = float32(want - c.SlotBase)
 }
 
 // ClearTypeahead empties the column's pending typeahead runes without
 // discarding backing storage.
 func (c *ReelColumnState) ClearTypeahead() {
 	c.TypeBuf = c.TypeBuf[:0]
+	c.typeOrigin = time.Time{}
 }
 
 // AppendTypeahead appends folded letter and digit runes from text to TypeBuf,
@@ -110,7 +129,7 @@ func (c *ReelColumnState) UpdateDrag(dy, rowH float32) (rawSlot int, apply bool)
 		return 0, false
 	}
 	if c.DragMoved {
-		return int(math.Round(float64(c.DragRaw))), true
+		return c.SlotBase + int(math.Round(float64(c.DragRaw))), true
 	}
 	return 0, false
 }
@@ -137,7 +156,7 @@ func (c *ReelColumnState) ComputeFlingTarget(vy, rowH float32, ended, reduced bo
 	if !kernelbase.IsFinite32(target) {
 		return 0
 	}
-	return int(math.Round(float64(target)))
+	return c.SlotBase + int(math.Round(float64(target)))
 }
 
 // ShouldTapRelease reports whether a pointer release qualifies as a tap rather
@@ -181,13 +200,15 @@ func (c *ReelColumnState) AccumulateWheel(dy float32, precise, readOnly bool, at
 	threshold := rowH * reelWheelStepRatio
 	q := float64(c.WheelAcc) / float64(threshold)
 	if q > reelMaxWheelSteps {
-		q = reelMaxWheelSteps
+		c.WheelAcc = 0
+		return reelMaxWheelSteps, true
 	} else if q < -reelMaxWheelSteps {
-		q = -reelMaxWheelSteps
+		c.WheelAcc = 0
+		return -reelMaxWheelSteps, true
 	}
 	steps = int(q)
 	if steps != 0 {
-		c.WheelAcc -= float32(steps) * threshold
+		c.WheelAcc = float32(float64(c.WheelAcc) - float64(steps)*float64(threshold))
 		if !kernelbase.IsFinite32(c.WheelAcc) {
 			c.WheelAcc = 0
 		}
@@ -243,11 +264,14 @@ type ReelState struct {
 
 // SeedFrom initializes Draft from value (or now when value is zero), snapped
 // to minuteStep and resolved against p.
-func (s *ReelState) SeedFrom(value, now time.Time, p ReelDomain) {
+func (s *ReelState) SeedFrom(value, now time.Time, p ReelDomain) bool {
+	s.Announced, s.PendingSpeak = "", false
 	if value.IsZero() {
 		value = now
 	}
-	s.Draft, _ = p.Resolve(SnapMomentToStep(value, p.MinuteStep))
+	var valid bool
+	s.Draft, valid = p.Resolve(SnapMomentToStep(value, p.MinuteStep))
+	return valid
 }
 
 // Update reconciles s with caller value, current domain p, and availability
@@ -256,56 +280,58 @@ func (s *ReelState) SeedFrom(value, now time.Time, p ReelDomain) {
 // It reports whether Draft is valid under p, whether Draft was reseeded from
 // value, and whether a layout/bounds transition occurred.
 func (s *ReelState) Update(value, now time.Time, p ReelDomain, unavailable, readOnly, reduced bool, focusedCol func() int) (valid, reseeded, layoutChanged bool) {
-	if unavailable || readOnly {
-		s.AbortDrag(p)
-	}
 	boundsChanged := s.LastMinDayNum != DateNumber(p.MinDay) ||
-		s.LastMaxDayNum != DateNumber(p.MaxDay) ||
-		s.LastTodayNum != DateNumber(p.Today)
-	if !s.Initialized || !SameWallMoment(s.Observed, value) {
-		reseeded = true
-		s.RetireInput()
-		s.SeedFrom(value, now, p)
-		s.Observed = value
-		s.SyncColumns(p, !s.Initialized || reduced)
-		s.Initialized = true
-	} else {
-		if !value.IsZero() && value.Location() != s.Observed.Location() {
-			s.Observed = value
-			if !s.Draft.IsZero() && s.Draft.Location() != value.Location() {
-				if cand, ok := momentOnCivilDay(s.Draft, s.Draft.Hour(), s.Draft.Minute(), p.MinuteStep, value.Location()); ok {
-					s.Draft = cand
-				} else {
-					s.Draft = s.Draft.In(value.Location())
-				}
-			}
-		}
-		if s.LastLayout != p.Layout || s.LastTwentyFour != p.TwentyFour || s.LastYMDOrder != p.YMDOrder || s.LastStep != p.MinuteStep || boundsChanged {
-			layoutChanged = true
-			if focusedCol != nil {
-				if fc := focusedCol(); fc >= 0 && fc < s.LastColCount {
-					s.FocusCol = fc
-					s.RequestFocus = true
-				}
-			}
-			if !s.AbortDrag(p) {
-				s.Draft, _ = p.Resolve(SnapMomentToStep(s.Draft, p.MinuteStep))
-				s.SyncColumns(p, reduced || boundsChanged)
-			}
+		s.LastMaxDayNum != DateNumber(p.MaxDay) || s.LastTodayNum != DateNumber(p.Today)
+	layoutChanged = s.Initialized && (s.LastLayout != p.Layout || s.LastTwentyFour != p.TwentyFour ||
+		s.LastYMDOrder != p.YMDOrder || s.LastStep != p.MinuteStep || boundsChanged)
+	if layoutChanged && focusedCol != nil {
+		if fc := focusedCol(); fc >= 0 && fc < s.LastColCount {
+			s.FocusCol = fc
+			s.RequestFocus = true
 		}
 	}
+	reseeded = !s.Initialized || !SameWallMoment(s.Observed, value)
+	zoneChanged := !value.IsZero() && value.Location() != s.Observed.Location()
+	restored := (unavailable || readOnly || layoutChanged || zoneChanged) && s.RestoreDrag()
+	direct := !s.Initialized || reduced || boundsChanged || restored || zoneChanged
+	switch {
+	case reseeded:
+		s.RetireInput()
+		valid = s.SeedFrom(value, now, p)
+		s.Initialized = true
+		s.SyncColumns(p, direct)
+	case layoutChanged || restored || zoneChanged:
+		if boundsChanged || zoneChanged {
+			s.RetireInput()
+		}
+		if zoneChanged {
+			// Re-project first so reloading equivalent rules preserves the second
+			// occurrence of a repeated hour. Rebuild only when wall fields differ.
+			loc := value.Location()
+			projected := s.Draft.In(loc)
+			if !SameWallMoment(projected, s.Draft) {
+				if wall, ok := momentOnCivilDay(s.Draft, s.Draft.Hour(), s.Draft.Minute(), p.MinuteStep, loc); ok {
+					projected = wall
+				}
+			}
+			s.Draft = projected
+			s.DragOriginDraft = time.Time{}
+		}
+		s.Draft, valid = p.Resolve(SnapMomentToStep(s.Draft, p.MinuteStep))
+		s.SyncColumns(p, direct)
+	default:
+		var next time.Time
+		next, valid = p.Resolve(s.Draft)
+		if !SameWallMoment(s.Draft, next) {
+			s.Draft = next
+			s.SyncColumns(p, reduced)
+		}
+	}
+	s.Observed = value
 	if unavailable {
 		s.Halt()
 	}
-	if p.Allowed(s.Draft) {
-		return true, reseeded, layoutChanged
-	}
-	next, ok := p.Resolve(s.Draft)
-	if !SameWallMoment(s.Draft, next) {
-		s.Draft = next
-		s.SyncColumns(p, reduced)
-	}
-	return ok, reseeded, layoutChanged
+	return valid, reseeded, layoutChanged
 }
 
 // SyncColumns aligns column targets and focus index with Draft and domain p,
@@ -371,15 +397,16 @@ func (s *ReelState) SyncColumns(p ReelDomain, direct bool) {
 		want := p.IndexFor(s.Draft, info.Kind)
 		want = max(0, min(info.Count-1, want))
 		if direct {
-			col.Target = float32(want)
-			col.Shown = float32(want)
+			col.SlotBase = 0
+			col.retarget(want, info, float32(want))
+			col.Shown = col.Target
 			col.ForceJump = true
 			col.FlingVel = 0
 			col.UseFlingVel = false
 			col.Dragging = false
 			continue
 		}
-		col.Target = float32(NearestReelSlot(col.Target, want, info))
+		col.retarget(want, info, col.Target)
 	}
 }
 
@@ -405,7 +432,7 @@ func (s *ReelState) BeginDrag(colIdx int, y float32, p ReelDomain) {
 	shownSlot := int(math.Round(float64(col.Shown)))
 	targetSlot := int(math.Round(float64(col.Target)))
 	col.HasDragRawSlot = shownSlot == targetSlot
-	col.LastDragRawSlot = shownSlot
+	col.LastDragRawSlot = col.SlotBase + shownSlot
 	col.LastDragConsGen = s.ConstraintGen
 }
 
@@ -457,31 +484,51 @@ func (s *ReelState) ApplySlot(colIdx int, specs []ReelColSpec, rawSlot int, snap
 	if colIdx < 0 || colIdx >= len(specs) || colIdx >= MaxReelColumns {
 		return
 	}
+	base := s.Draft
+	if !snapActive && s.Cols[colIdx].Dragging {
+		base = s.DragOriginDraft
+	}
+	s.applySlot(colIdx, specs, rawSlot, snapActive, p, base, nil)
+}
+
+// ReleaseDrag snaps a drag or fling from the same draft used by its previews.
+func (s *ReelState) ReleaseDrag(colIdx int, specs []ReelColSpec, slot int, p ReelDomain) {
+	if colIdx < 0 || colIdx >= len(specs) || colIdx >= MaxReelColumns || !s.Cols[colIdx].Dragging {
+		return
+	}
+	s.Cols[colIdx].Dragging = false
+	s.applySlot(colIdx, specs, slot, true, p, s.DragOriginDraft, nil)
+}
+
+// PreviewSlot uses a dependency-tracked resolver for dynamic constraints.
+// Releases and discrete edits always resolve directly against the live domain.
+func (s *ReelState) PreviewSlot(colIdx int, specs []ReelColSpec, slot int, p ReelDomain, resolve func(time.Time) (time.Time, bool)) {
+	if colIdx < 0 || colIdx >= len(specs) || colIdx >= MaxReelColumns || !s.Cols[colIdx].Dragging {
+		return
+	}
+	s.applySlot(colIdx, specs, slot, false, p, s.DragOriginDraft, resolve)
+}
+
+func (s *ReelState) applySlot(colIdx int, specs []ReelColSpec, rawSlot int, snapActive bool, p ReelDomain, base time.Time, resolve func(time.Time) (time.Time, bool)) {
 	sp := specs[colIdx]
 	col := &s.Cols[colIdx]
 	if !snapActive {
-		if col.HasDragRawSlot && col.LastDragRawSlot == rawSlot && col.LastDragConsGen == s.ConstraintGen {
+		if p.Constraints.DisabledDate == nil && col.HasDragRawSlot && col.LastDragRawSlot == rawSlot && col.LastDragConsGen == s.ConstraintGen {
 			return
 		}
 		col.HasDragRawSlot = true
 		col.LastDragRawSlot = rawSlot
 		col.LastDragConsGen = s.ConstraintGen
 	}
-	candidate, _ := p.CandidateForSlot(s.Draft, sp, rawSlot)
-	if SameWallMoment(candidate, s.Draft) {
-		if snapActive {
-			want := p.IndexFor(s.Draft, sp.Kind)
-			col.Target = float32(NearestReelSlot(col.Target, want, sp))
+	candidate, clampedRaw := p.CandidateForSlot(base, sp, rawSlot)
+	resolved := s.Draft
+	if !SameWallMoment(candidate, s.Draft) {
+		if resolve == nil {
+			resolve = p.Resolve
 		}
-		return
-	}
-	resolved, ok := p.Resolve(candidate)
-	if !ok {
-		if snapActive {
-			want := p.IndexFor(s.Draft, sp.Kind)
-			col.Target = float32(NearestReelSlot(col.Target, want, sp))
+		if next, ok := resolve(candidate); ok {
+			resolved = next
 		}
-		return
 	}
 	changed := !SameWallMoment(s.Draft, resolved)
 	if snapActive {
@@ -502,23 +549,24 @@ func (s *ReelState) ApplySlot(colIdx int, specs []ReelColSpec, rawSlot int, snap
 			break
 		}
 		want := p.IndexFor(resolved, sp.Kind)
-		col.Target = float32(NearestReelSlot(col.Target, want, sp))
+		col.retarget(want, sp, float32(clampedRaw))
+	}
+	if !changed {
+		return
 	}
 	s.Draft = resolved
-	if changed {
-		s.PendingSpeak = true
-	}
+	s.PendingSpeak = true
 
 	// Keep cyclic targets on the nearest turn when constraints move a column.
 	for i, other := range specs {
 		if i >= MaxReelColumns {
 			break
 		}
-		if i == colIdx && !snapActive {
+		if i == colIdx {
 			continue
 		}
 		want := p.IndexFor(s.Draft, other.Kind)
-		s.Cols[i].Target = float32(NearestReelSlot(s.Cols[i].Target, want, other))
+		s.Cols[i].retarget(want, other, s.Cols[i].Target)
 	}
 }
 
@@ -532,6 +580,9 @@ func (s *ReelState) StepColumn(colIdx int, specs []ReelColSpec, delta int, p Ree
 	s.Cols[colIdx].ClearTypeahead()
 	anchor := kernelbase.FiniteOrZero32(s.InputAnchor(colIdx, p, sp))
 	current := int(math.Round(float64(anchor)))
+	if !sp.Cyclic {
+		current = p.IndexFor(s.Draft, sp.Kind)
+	}
 	slot, ok := p.StepSlot(s.Draft, sp, current, delta)
 	if !ok {
 		return

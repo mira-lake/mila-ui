@@ -472,7 +472,7 @@ func TestReelGesturesWheelTypeaheadAndGeometry(t *testing.T) {
 
 	// Cylinder geometry, tap hit-test, stage/card/picker metrics, FitColumnWidths, FooterRemaining.
 	rowH, fs, height, radius := StageMetrics(false, false)
-	wantRadius := float32(42) / float32(math.Sin(ReelPitchRad))
+	wantRadius := float32(42) / float32(math.Sin(reelPitchRad))
 	if rowH != 42 || fs != 20 || height != 235 || radius != wantRadius {
 		t.Fatalf("StageMetrics normal = (%v, %v, %v, %v), want (42, 20, 235, %v)", rowH, fs, height, radius, wantRadius)
 	}
@@ -611,8 +611,8 @@ func TestReelApplySlotDSTMissingHourCalibratesTarget(t *testing.T) {
 		t.Skipf("America/New_York tzdata unavailable: %v", err)
 	}
 	// 2026-03-08 02:00..02:59 does not exist in America/New_York; Go's time.Date
-	// normalizes 02:30 back to 01:30 EST. Stepping hour +1 must keep col.Target aligned
-	// with Draft's actual hour (1) rather than jumping to 2.
+	// normalizes 02:30 back to 01:30 EST. The step must skip the missing
+	// hour and keep the target aligned with the resulting draft.
 	base := time.Date(2026, time.March, 8, 1, 30, 0, 0, ny)
 	dom := NewReelDomain(base, ReelTime, Constraints{}, true, false, 5)
 	cols, n := dom.Columns()

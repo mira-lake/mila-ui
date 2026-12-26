@@ -214,6 +214,7 @@ func DateReelPicker(state *DateReelFieldState, value *ui.Signal[time.Time], o Da
 	trig := mountDateTrigger(
 		root,
 		triggerOptions{
+			session:      func() (bool, uint64) { return state.openPeek(), state.closeEpoch },
 			label:        o.Label,
 			buttonLabel:  groupLabel,
 			leadingIcon:  leadingIcon,
@@ -232,7 +233,7 @@ func DateReelPicker(state *DateReelFieldState, value *ui.Signal[time.Time], o Da
 				wasOpen := state.openPeek()
 				closed := state.closeEpoch
 				return func() bool {
-					return calendarcore.SameWallMoment(value.Peek(), snap) &&
+					return value.Peek() == snap &&
 						state.openPeek() == wasOpen &&
 						state.closeEpoch == closed
 				}

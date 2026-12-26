@@ -666,8 +666,13 @@ func TestDateReelPickerOpenSignalBatchedBounceResetsDraft(t *testing.T) {
 }
 
 func TestDateReelPickerCommitRevalidatesAfterAnchorFocusCallback(t *testing.T) {
-	t10 := time.Date(2026, time.June, 15, 10, 0, 0, 0, time.UTC)
-	for _, kind := range []string{"readonly", "close-and-reopen"} {
+	ny, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t10 := time.Date(2026, time.June, 15, 10, 0, 0, 0, ny)
+	fixed := time.FixedZone(ny.String(), -4*3600)
+	for _, kind := range []string{"readonly", "close-and-reopen", "replace-zone", "replace-zone-held"} {
 		t.Run(kind, func(t *testing.T) {
 			val := ui.NewSignal(t10)
 			readOnly := ui.NewSignal(false)
@@ -692,6 +697,8 @@ func TestDateReelPickerCommitRevalidatesAfterAnchorFocusCallback(t *testing.T) {
 					}
 					armed = false
 					switch kind {
+					case "replace-zone":
+						val.Set(t10.In(fixed))
 					case "readonly":
 						readOnly.Set(true)
 					case "close-and-reopen":
@@ -707,7 +714,13 @@ func TestDateReelPickerCommitRevalidatesAfterAnchorFocusCallback(t *testing.T) {
 			calClick(t, tt.Tester, "Hour")
 			tt.Key(0, ui.KeyDown) // 11:00
 			armed = true
-			calClick(t, tt.Tester, "Confirm")
+			pt := tt.MustAccessByRole(ui.RoleButton, "Confirm").Bounds.Center()
+			tt.Press(pt, 0)
+			if kind == "replace-zone-held" {
+				val.Set(t10.In(fixed))
+				tt.Frame()
+			}
+			tt.Release(pt)
 			tt.Frame()
 			if confirms != 0 || !val.Peek().Equal(t10) {
 				t.Fatalf("%s: focus callback failed to block DateReelPicker commit: confirms=%d val=%v", kind, confirms, val.Peek())
@@ -850,51 +863,55 @@ func TestDateReelCommitGuardsHostValueUpdates(t *testing.T) {
 }
 
 func TestDateReelDragSameSlotReevaluatesOnConstraintChange(t *testing.T) {
-	june24 := time.Date(2026, time.June, 24, 10, 0, 0, 0, time.UTC)
-	june24Day := time.Date(2026, time.June, 24, 0, 0, 0, 0, time.UTC)
-	val := ui.NewSignal(june24)
-	blockBefore24 := ui.NewSignal(true)
-	var state calendar.DateReelState
+	for _, nested := range []bool{false, true} {
+		t.Run(map[bool]string{false: "getter", true: "predicate"}[nested], func(t *testing.T) {
+			june24 := time.Date(2026, time.June, 24, 10, 0, 0, 0, time.UTC)
+			june24Day := time.Date(2026, time.June, 24, 0, 0, 0, 0, time.UTC)
+			val := ui.NewSignal(june24)
+			blockBefore24 := ui.NewSignal(true)
+			var state calendar.DateReelState
 
-	tt := testkit.New(t, func() {
-		calendar.DateReel(&state, val, calendar.DateReelOptions{
-			Label:  prop.Str("Date"),
-			Layout: calendar.DateReelRelative,
-			Clock:  calendar.DateReelClock24,
-			Today:  constTime(june24),
-			Constraints: func() calendar.DateConstraints {
-				block := blockBefore24.Get()
-				return calendar.DateConstraints{
-					DisabledDate: func(d time.Time) bool {
-						return block && d.Before(june24Day)
+			tt := testkit.New(t, func() {
+				calendar.DateReel(&state, val, calendar.DateReelOptions{
+					Label:  prop.Str("Date"),
+					Layout: calendar.DateReelRelative,
+					Clock:  calendar.DateReelClock24,
+					Today:  constTime(june24),
+					Constraints: func() calendar.DateConstraints {
+						block := !nested && blockBefore24.Get()
+						return calendar.DateConstraints{
+							DisabledDate: func(d time.Time) bool {
+								return d.Before(june24Day) && (block || nested && blockBefore24.Get())
+							},
+						}
 					},
-				}
-			},
+				})
+			}, testkit.WithSize(520, 440), testkit.WithMode(theme.AppearanceLight))
+			tt.SetLocale("en")
+			tt.Frame()
+
+			dayCol := tt.MustAccessByRole(ui.RoleStepper, "Day")
+			pt := dayCol.Bounds.Center()
+			// Drag down 1 row (to June 23, which is currently disabled -> draft stays June 24).
+			tt.Press(pt, 0)
+			tt.MoveTo(ui.Point{X: pt.X, Y: pt.Y + 42})
+			tt.Frame()
+			if state.Draft().Day() != 24 {
+				t.Fatalf("expected blocked June 23 drag to clamp draft to 24, got %v", state.Draft())
+			}
+
+			// Unblock June 23 while holding pointer in the same slot, then nudge 1px.
+			blockBefore24.Set(false)
+			tt.Frame()
+			tt.MoveTo(ui.Point{X: pt.X, Y: pt.Y + 43})
+			tt.Frame()
+			if state.Draft().Day() != 23 {
+				t.Fatalf("unblocking slot during same-slot drag left stale draft %v, want June 23", state.Draft())
+			}
+			tt.Release(ui.Point{X: pt.X, Y: pt.Y + 43})
+			tt.Frame()
 		})
-	}, testkit.WithSize(520, 440), testkit.WithMode(theme.AppearanceLight))
-	tt.SetLocale("en")
-	tt.Frame()
-
-	dayCol := tt.MustAccessByRole(ui.RoleStepper, "Day")
-	pt := dayCol.Bounds.Center()
-	// Drag down 1 row (to June 23, which is currently disabled -> draft stays June 24).
-	tt.Press(pt, 0)
-	tt.MoveTo(ui.Point{X: pt.X, Y: pt.Y + 42})
-	tt.Frame()
-	if state.Draft().Day() != 24 {
-		t.Fatalf("expected blocked June 23 drag to clamp draft to 24, got %v", state.Draft())
 	}
-
-	// Unblock June 23 while holding pointer in the same slot, then nudge 1px.
-	blockBefore24.Set(false)
-	tt.Frame()
-	tt.MoveTo(ui.Point{X: pt.X, Y: pt.Y + 43})
-	tt.Frame()
-	if state.Draft().Day() != 23 {
-		t.Fatalf("unblocking slot during same-slot drag left stale draft %v, want June 23", state.Draft())
-	}
-	tt.Release(ui.Point{X: pt.X, Y: pt.Y + 43})
-	tt.Frame()
 }
 
 func TestDateReelDateColumnRepaintsFarDraggedSlotOnConstraintChange(t *testing.T) {

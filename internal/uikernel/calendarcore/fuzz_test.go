@@ -288,7 +288,7 @@ func FuzzReelScrollSnapAndSlots(f *testing.F) {
 			flingSlot := st.Cols[i].ComputeFlingTarget(flingVY, rowH, true, false, func(pos, vel float32) float32 {
 				return pos + vel*0.3
 			})
-			st.ApplySlot(i, specs, flingSlot, true, dom)
+			st.ReleaseDrag(i, specs, flingSlot, dom)
 
 			st.StepColumn(i, specs, stepDelta, dom)
 			st.ApplySlot(i, specs, HomeEndSlot(sp, st.Draft, st.Cols[i].Target, true), true, dom)

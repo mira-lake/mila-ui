@@ -173,7 +173,7 @@ func bindReelDrumTypeahead(
 					return i18n.FormatDate(locale, day, i18n.DateOptions{Skeleton: "MMMEd"})
 				},
 			}
-			if matched, ok := calendarcore.MatchTypeahead(spec, string(col.TypeBuf), sn.state.core.Draft, sn.domain, labels); ok {
+			if matched, ok := calendarcore.MatchTypeahead(spec, string(col.TypeBuf), col.TypeaheadDraft(sn.state.core.Draft), sn.domain, labels); ok {
 				col.Shown = motion.anim.Peek()
 				anchor := sn.state.core.InputAnchor(idx, sn.domain, spec)
 				sn.state.core.ApplySlot(idx, sn.specs, calendarcore.NearestReelSlot(anchor, matched, spec), true, sn.domain)
@@ -344,7 +344,7 @@ func bindReelDrumPointer(
 			dy := tracker.push(c.Now(), ly)
 			prevDraft := sn.state.core.Draft
 			if rawSlot, apply := col.UpdateDrag(dy, sn.rowH); apply {
-				sn.state.core.ApplySlot(idx, sn.specs, rawSlot, false, sn.domain)
+				sn.state.core.PreviewSlot(idx, sn.specs, rawSlot, sn.domain, ctrl.resolvePreview)
 			}
 			if !calendarcore.SameWallMoment(prevDraft, sn.state.core.Draft) {
 				sn.state.bump()
@@ -379,11 +379,10 @@ func bindReelDrumPointer(
 				}
 				return
 			}
-			col.Dragging = false
 			prevDraft := sn.state.core.Draft
 			vy, ended := tracker.velocity(c.Now())
 			slot := col.ComputeFlingTarget(vy, sn.rowH, ended, sn.reduced, ui.Project)
-			sn.state.core.ApplySlot(idx, sn.specs, slot, true, sn.domain)
+			sn.state.core.ReleaseDrag(idx, sn.specs, slot, sn.domain)
 			if !calendarcore.SameWallMoment(prevDraft, sn.state.core.Draft) {
 				sn.state.bump()
 			} else {

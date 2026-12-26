@@ -34,6 +34,7 @@ func setupCalendarTodaySource(
 	todayFn func() time.Time,
 	effDis ui.Reader[bool],
 	winHidden ui.Reader[bool],
+	binding ui.Reader[time.Time],
 ) (readTodayDay func() time.Time, sampleLiveToday func() time.Time) {
 	c := ctx.Value()
 	clockDaySig := ui.NewSignal(calendarToday(c, time.Time{})).OwnedWrite()
@@ -48,12 +49,19 @@ func setupCalendarTodaySource(
 	usesClockNow := func() bool {
 		return todayFn == nil || peekToday(todayFn).IsZero()
 	}
+	localNow := func(cur *ui.Context) time.Time {
+		now := cur.Now()
+		if binding != nil {
+			return calendarcore.ReelReferenceNow(binding.Peek(), time.Time{}, now)
+		}
+		return now
+	}
 	syncDay := func() time.Time {
 		cur := ctx.Value()
 		if cur == nil {
 			return clockDaySig.Peek()
 		}
-		day := calendarcore.Civil(cur.Now())
+		day := calendarcore.Civil(localNow(cur))
 		if prev := clockDaySig.Peek(); !calendarcore.SameDate(prev, day) || prev.Location() != day.Location() {
 			clockDaySig.Set(day)
 		}
@@ -66,7 +74,7 @@ func setupCalendarTodaySource(
 		if !*alive || cur == nil || effDis.Peek() || winHidden.Peek() || !usesClockNow() {
 			return
 		}
-		now := cur.Now()
+		now := localNow(cur)
 		day := calendarcore.Civil(now)
 		if prev := clockDaySig.Peek(); !calendarcore.SameDate(prev, day) || prev.Location() != day.Location() {
 			clockDaySig.Set(day)
@@ -76,18 +84,18 @@ func setupCalendarTodaySource(
 			arm()
 		})
 	}
-	readers.WatchBool(func() bool {
-		dis := effDis.Get()
-		hid := winHidden.Get()
-		fixed := todayFn != nil && !readToday(todayFn).IsZero()
-		return dis || hid || fixed
-	}, func(paused, _ bool) {
-		if paused {
-			stopTimer()
-		} else {
-			arm()
+	// Rearm only when switching between a paused, window or bound clock.
+	readers.WatchChange(func() any {
+		if effDis.Get() || winHidden.Get() || todayFn != nil && !readToday(todayFn).IsZero() {
+			return nil
 		}
-	})
+		if binding != nil {
+			if v := binding.Get(); !v.IsZero() {
+				return v.Location()
+			}
+		}
+		return true
+	}, arm)
 	if c != nil {
 		winActive := c.WindowActive()
 		readers.WatchBool(winActive.Get, func(active, prev bool) {

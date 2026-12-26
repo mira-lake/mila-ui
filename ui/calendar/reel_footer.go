@@ -349,8 +349,8 @@ func (ctrl *reelCardCtrl) renderFooter() {
 					if ctrl.popupAction != nil && !ctrl.popupAction() {
 						return false
 					}
-					return calendarcore.SameWallMoment(ctrl.valueSig.Peek(), boundVal) &&
-						calendarcore.SameWallMoment(curSn.state.core.Draft, draft)
+					return ctrl.valueSig.Peek() == boundVal &&
+						curSn.state.core.Draft == draft
 				}
 			}, func(sn *reelCardSnap) {
 				ctrl.commit(sn.state.core.Draft)

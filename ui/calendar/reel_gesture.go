@@ -85,10 +85,10 @@ func (m *reelColumnMotion) sync(col *calendarcore.ReelColumnState, domain calend
 	case col.Dragging && col.DragMoved && !col.ForceJump && !unavailable:
 		vis := col.DragRaw
 		if reduced {
-			vis = float32(calendarcore.NearestReelSlot(vis, domain.IndexFor(draft, spec.Kind), spec))
+			vis = float32(calendarcore.NearestReelSlot(vis, domain.IndexFor(draft, spec.Kind)-col.SlotBase, spec))
 		} else if !spec.Cyclic {
 			_, hi := calendarcore.ColumnBoundsRange(spec, draft)
-			vis = ui.Rubberband(vis, 0, float32(hi), 2.1)
+			vis = ui.Rubberband(vis, -float32(col.SlotBase), float32(hi-col.SlotBase), 2.1)
 		}
 		col.Shown = vis
 		if m.lastTarget != vis || !m.settledSig.Peek() || m.anim.Peek() != vis {
