@@ -8,6 +8,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -367,7 +368,7 @@ func (d *composerTopTray) startTurn() {
 
 func (d *composerTopTray) advanceTurnClock(now time.Time, active bool) time.Duration {
 	_, running := d.workingExecution()
-	if !active || !running || !d.TurnFresh || d.closed {
+	if !active || !running || d.closed {
 		if d.cancelTurn != nil {
 			d.cancelTurn()
 			d.cancelTurn = nil
@@ -395,12 +396,13 @@ func (d *composerTopTray) advanceTurnClock(now time.Time, active bool) time.Dura
 // starts at zero, including when it immediately follows another.
 func (d *composerTopTray) bindTurnClock(stage ui.Element) {
 	c := ui.Current()
-	visible := stage.InView(ui.InViewOptions{})
+	gate := overlay.TrackAvailability(stage, nil, nil)
 	var schedule func()
 	schedule = func() {
 		d.cancelTurn = nil
 		before := d.TurnTick
-		wait := d.advanceTurnClock(c.Now(), visible.Peek() && c.WindowActive().Peek() && !c.WindowHidden().Peek())
+		a := gate.Peek()
+		wait := d.advanceTurnClock(c.Now(), a.InView && !a.Inactive && !a.Hidden)
 		if wait > 0 {
 			d.cancelTurn = c.After(wait, schedule)
 		}
@@ -411,7 +413,8 @@ func (d *composerTopTray) bindTurnClock(stage ui.Element) {
 	ui.Watch(func() int {
 		d.changed.Get()
 		_, running := d.workingExecution()
-		if d.TurnFresh && running && visible.Get() && c.WindowActive().Get() && !c.WindowHidden().Get() {
+		a := gate.Get()
+		if running && a.InView && !a.Inactive && !a.Hidden {
 			return d.Round
 		}
 		return 0

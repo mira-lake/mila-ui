@@ -99,6 +99,9 @@ func renderComposerUtilityRail(d *composerUtilityRailDemo, compactPreview bool) 
 	}
 
 	stage := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(720))
+	if !compactPreview {
+		d.bindTurnClock(stage)
+	}
 	stage.Children(func() {
 		composer.Composer(&d.Composer, composer.Options{
 			Label:       liveText(composerRailCopy, "Label"),

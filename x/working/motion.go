@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/workingcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -51,7 +52,7 @@ func bindPaint(el ui.Element, track, pause func(), draw func(*ui.Painter, ui.Rec
 	reduced := motion.Reduced()
 	ambientPace := motion.PaceOf(motion.CadenceAmbient)
 	enterPace := motion.PaceOf(motion.CadenceInteractive)
-	inView := el.InView(ui.InViewOptions{})
+	gate := overlay.TrackAvailability(el, nil, nil)
 	pacer := mount.NewFramePacer(c, el)
 	var disposed bool
 	// Instant is cleared between layout and paint and sends no notification.
@@ -77,7 +78,7 @@ func bindPaint(el ui.Element, track, pause func(), draw func(*ui.Painter, ui.Rec
 		pacer.Cancel()
 		el = ui.Element{}
 	})
-	ui.Watch(inView.Get, func(in, was bool) {
+	ui.Watch(func() bool { return gate.Get().InView }, func(in, was bool) {
 		if !in && was {
 			transition.Stop()
 			pacer.Cancel()
@@ -89,14 +90,18 @@ func bindPaint(el ui.Element, track, pause func(), draw func(*ui.Painter, ui.Rec
 	}, func() {
 		pacer.Cancel()
 	})
+	windowPaused := ui.NewMemo(func() bool {
+		a := gate.Get()
+		return a.Hidden || a.Inactive
+	})
 	ui.Effect(func() {
 		track()
 		_ = tokens.Get()
 		_ = ambientPace.Get()
 		_ = enterPace.Get()
-		active, hidden, reduce := c.WindowActive().Get(), c.WindowHidden().Get(), reduced.Get()
+		paused, reduce := windowPaused.Get(), reduced.Get()
 		transition.Stop()
-		if hidden || !active || reduce || c.Instant() {
+		if paused || reduce || c.Instant() {
 			pacer.Cancel()
 			pause()
 		}
@@ -110,13 +115,14 @@ func bindPaint(el ui.Element, track, pause func(), draw func(*ui.Painter, ui.Rec
 		}
 		transitionDue = time.Time{}
 		disabled := p.Disabled()
-		if c.WindowHidden().Peek() || !paintutil.VisibleOverlap(r, p.Visible()) {
+		availability := gate.Peek()
+		if availability.Hidden || !paintutil.VisibleOverlap(r, p.Visible()) {
 			pacer.Cancel()
 			pause()
 			return
 		}
 		tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
-		allowed := !disabled && c.WindowActive().Peek() && !p.ReduceMotion() && !reduced.Peek()
+		allowed := !disabled && !availability.Inactive && !p.ReduceMotion() && !reduced.Peek()
 		rate := draw(p, r, tok, allowed)
 		pace := ambientPace.Peek()
 		switch rate {
