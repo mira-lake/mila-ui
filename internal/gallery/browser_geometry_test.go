@@ -164,7 +164,7 @@ func TestCatalogToolbarAndCardActionsFitResponsiveWidths(t *testing.T) {
 					t.Fatalf("catalog title compressed into multiple lines: %v", title)
 				}
 				shot(t, tt, fmt.Sprintf("catalog-toolbar-%d-%s", width, locale))
-				for _, label := range []string{galleryText(locale, "shellCategory"), galleryText(locale, "shellOpen")} {
+				for _, label := range []string{galleryText(locale, "shellClear"), galleryText(locale, "shellOpen")} {
 					r, ok := tt.Find(label)
 					if !ok || r.X < 0 || r.X+r.W > float32(width)+.1 || r.Y < 0 || r.Y+r.H > 900 {
 						t.Fatalf("catalog action %q clipped: %v", label, r)

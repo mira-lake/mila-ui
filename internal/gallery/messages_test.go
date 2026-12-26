@@ -24,7 +24,7 @@ func TestEnglishOverviewDefaultCard(t *testing.T) {
 			t.Errorf("overview did not render %q", want)
 		}
 	}
-	if field, ok := tt.AccessByRole(ui.RoleTextField, "Search names or purposes"); !ok || field.Placeholder != "Search by name, purpose or code" {
+	if field, ok := tt.AccessByRole(ui.RoleTextField, "Search names or purposes"); !ok || field.Placeholder != galleryText("en", "shellSidebarFilterPlaceholder") {
 		t.Fatalf("overview search placeholder = %q", field.Placeholder)
 	}
 }

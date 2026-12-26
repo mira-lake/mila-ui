@@ -184,6 +184,25 @@ func (h *dispatchHost) adopt(intent taskcard.Intent) {
 	}
 }
 
+func liveTaskLabels() taskcard.Labels {
+	return taskcard.Labels{
+		From:        liveText(taskCopy, "From"),
+		To:          liveText(taskCopy, "To"),
+		Copy:        liveText(taskCopy, "Copy"),
+		Instruction: liveText(taskCopy, "Instruction"),
+		Unread:      liveText(taskCopy, "Unread"),
+		Waiting:     liveText(taskCopy, "Waiting"),
+		Unknown:     liveText(taskCopy, "Unknown"),
+		Dispatched:  liveText(taskCopy, "Dispatched"),
+		Queued:      liveText(taskCopy, "Queued"),
+		Running:     liveText(taskCopy, "Running"),
+		Returned:    liveText(taskCopy, "Returned"),
+		Failed:      liveText(taskCopy, "Failed"),
+		Interrupted: liveText(taskCopy, "Interrupted"),
+		Canceled:    liveText(taskCopy, "Canceled"),
+	}
+}
+
 func taskLabels(language string) taskcard.Labels {
 	return taskcard.Labels{
 		From:        prop.Str(taskCopy(language, "From")),
@@ -238,9 +257,8 @@ func (h *dispatchHost) directionFor(sessionID string) (taskcard.Side, []string) 
 }
 
 func renderDispatchHost(h *dispatchHost) {
-	c := ui.Current()
 	tok := theme.TokensOf()
-	text := func(key string) string { return taskCopy(c.Locale(), key) }
+	live := func(key string) func() string { return liveText(taskCopy, key) }
 	root := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(16))
 	cardWidth := func() float32 {
 		if h.Narrow.Get() {
@@ -283,7 +301,7 @@ func renderDispatchHost(h *dispatchHost) {
 					style.MinWidth(0), style.Wrap(true),
 					style.Align(style.Center), style.Gap(theme.SpaceInline),
 				).Children(func() {
-					badge.Text(func() string { return text(roleKey) }, badge.Options{
+					badge.Text(live(roleKey), badge.Options{
 						Tone:   func() badge.Tone { return badge.Neutral },
 						Subtle: true,
 						Size:   badge.Medium,
@@ -291,7 +309,7 @@ func renderDispatchHost(h *dispatchHost) {
 					ui.Icon(arrow).AccessHidden(true).Style(
 						style.Size(theme.IconSmall), style.NoShrink(true), style.TextColor(mutedInk),
 					)
-					ui.Text(func() string { return text(dirKey) }).Style(paintutil.MutedCaption(tok))
+					ui.Text(live(dirKey)).Style(paintutil.MutedCaption(tok))
 					ui.Text(strings.Join(peers, " · ")).Style(paintutil.SecondaryCaption(tok), style.FontWeight(500))
 				})
 			})
@@ -304,11 +322,11 @@ func renderDispatchHost(h *dispatchHost) {
 				}
 				ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(12)).Children(func() {
 					if session.ID == planningSession {
-						speechbubble.Bubble(speechbubble.Options{Text: prop.Str(text("Message")), Metadata: prop.Str("14:31"), MaxWidth: 520})
-						ui.Text(text("Reply")).Style(paintutil.BodySize(theme.TokensOf()), style.LineHeight(1.6))
+						speechbubble.Bubble(speechbubble.Options{Text: live("Message"), Metadata: prop.Str("14:31"), MaxWidth: 520})
+						ui.Text(live("Reply")).Style(paintutil.BodySize(theme.TokensOf()), style.LineHeight(1.6))
 					}
 					streamCall := func(index int, name string, icon *ui.SVG, summary, detail string) {
-						card.ToolCall(h.streamOpen[index], card.ToolCallOptions{Style: card.ToolCallOutlined, Name: prop.Str(galleryText(c.Locale(), name)), Icon: icon, Summary: prop.Str(summary), Status: prop.Str(galleryText(c.Locale(), "callDone")), Succeeded: prop.True, Detail: func() { ui.Text(detail).Selectable() }}).Style(style.MaxWidth(cardWidth))
+						card.ToolCall(h.streamOpen[index], card.ToolCallOptions{Style: card.ToolCallOutlined, Name: liveGallery(name), Icon: icon, Summary: prop.Str(summary), Status: liveGallery("callDone"), Succeeded: prop.True, Detail: func() { ui.Text(detail).Selectable() }}).Style(style.MaxWidth(cardWidth))
 					}
 					if session.ID == planningSession {
 						streamCall(0, "callTraceRead", icons.FileText(), "navigation.go", "func Navigate(target string)")
@@ -329,13 +347,13 @@ func renderDispatchHost(h *dispatchHost) {
 							h.Reveal = false
 						}
 						cardRow.Children(func() {
-							actions := taskcard.Actions{Session: prop.Str(text("OpenTarget")), Details: prop.Str(text("Details")), OnIntent: func(intent taskcard.Intent) {
+							actions := taskcard.Actions{Session: live("OpenTarget"), Details: live("Details"), OnIntent: func(intent taskcard.Intent) {
 								if h.Session == session.ID {
 									h.adopt(intent)
 								}
 							}}
 							if side == taskcard.Received {
-								actions.Session, actions.Origin = prop.Str(text("OpenSource")), prop.Str(text("Origin"))
+								actions.Session, actions.Origin = live("OpenSource"), live("Origin")
 							}
 							ui.DynamicOn(cardWidth, func(mw float32) {
 								taskcard.Card(&r.Reading[side], taskcard.Options{
@@ -344,9 +362,9 @@ func renderDispatchHost(h *dispatchHost) {
 									Side:        side,
 									Style:       card.ToolCallOutlined,
 									Actions:     actions,
-									Labels:      taskLabels(c.Locale()),
+									Labels:      liveTaskLabels(),
 									MaxWidth:    mw,
-									ToolName:    prop.Str(galleryText(c.Locale(), "callHeadTaskName")),
+									ToolName:    liveGallery("callHeadTaskName"),
 								})
 							})
 						})
@@ -355,11 +373,11 @@ func renderDispatchHost(h *dispatchHost) {
 						streamCall(1, "callCommand", icons.Terminal(), "go test ./navigation", "ok   navigation")
 					}
 					if session.ID != planningSession {
-						reply := text("ReceivedReply")
+						replyKey := "ReceivedReply"
 						if session.ID == iconsSession {
-							reply = text("IconsReply")
+							replyKey = "IconsReply"
 						}
-						ui.Text(reply).Style(paintutil.BodySize(theme.TokensOf()), style.LineHeight(1.6))
+						ui.Text(live(replyKey)).Style(paintutil.BodySize(theme.TokensOf()), style.LineHeight(1.6))
 					}
 				})
 			}
@@ -373,8 +391,7 @@ func renderDispatchHost(h *dispatchHost) {
 }
 
 func (h *dispatchHost) detailView(r *dispatchRecord) {
-	c := ui.Current()
-	text := func(key string) string { return taskCopy(c.Locale(), key) }
+	live := func(key string) func() string { return liveText(taskCopy, key) }
 
 	panel := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(10), style.Padding(12), theme.Style(func(t *theme.Tokens) style.Attr { return style.Radius(t.Radius.Panel) }), style.Background(style.Palette.Background), style.BorderWidth(1), style.BorderColor(style.Palette.Border.Alpha(.4)))
 	// The same mounted panel can be requested again after scrolling away.
@@ -387,27 +404,27 @@ func (h *dispatchHost) detailView(r *dispatchRecord) {
 	panel.Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(8), style.Align(style.Center)).Children(func() {
 			ui.Text(r.Envelope.Title).Style(style.Grow(1), style.MinWidth(0), paintutil.BodySize(theme.TokensOf()), style.FontWeight(500))
-			button.IconButton(text("Close"), icons.X(), button.Style{Variant: button.Quiet, Size: button.Small}).OnClick(setText(h.Detail, ""))
+			button.IconButton(live("Close"), icons.X(), button.Style{Variant: button.Quiet, Size: button.Small}).OnClick(setText(h.Detail, ""))
 		})
 		ui.Text(r.Envelope.Source+" → "+r.Envelope.Target).Style(paintutil.BodySize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
 		meta := strings.Join([]string{r.Envelope.Model, r.Envelope.Effort, r.Envelope.DispatchedAt}, " · ")
 		ui.Text(meta).Style(chatCaption())
-		ui.ScrollView().Style(style.Width(style.Fill), style.MaxHeight(224)).Label(text("Instruction")).Children(func() {
+		ui.ScrollView().Style(style.Width(style.Fill), style.MaxHeight(224)).Label(live("Instruction")).Children(func() {
 			ui.Text(r.Envelope.Instruction).Style(style.Width(style.Fill), style.MinWidth(0), paintutil.BodySize(theme.TokensOf()), style.LineHeight(1.6)).PreserveSpaces().Selectable()
 		})
-		button.CopyButton(text("Copy"), r.Envelope.Instruction, button.CopyButtonOptions{Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true}})
+		button.CopyButton(live("Copy"), r.Envelope.Instruction, button.CopyButtonOptions{Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true}})
 	})
 }
 
 func (h *dispatchHost) controls() {
 	c := ui.Current()
-	text := func(key string) string { return taskCopy(c.Locale(), key) }
+	live := func(key string) func() string { return liveText(taskCopy, key) }
 	ui.Column().Key("layout-group").Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6)).Children(func() {
 		ui.Text(func() string {
 			if h.side() == taskcard.Received {
-				return text("GroupReceived")
+				return taskCopy(c.Locale(), "GroupReceived")
 			}
-			return text("GroupSent")
+			return taskCopy(c.Locale(), "GroupSent")
 		}).Style(chatCaption(), style.FontWeight(500))
 		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Gap(12), style.Align(style.Center)).Children(func() {
 			ui.DynamicOn(h.presented.Get, func(session string) {
@@ -420,18 +437,22 @@ func (h *dispatchHost) controls() {
 				}
 				if len(tasks) > 1 {
 					picker.Select(h.selection, tasks, picker.SelectOptions{
-						Label:    prop.Str(text("TaskSelection")),
+						Label:    live("TaskSelection"),
 						OnChange: func() { h.Selected = h.selection.Peek() },
 					})
 				}
 			})
-			checkbox.Checkbox(h.Narrow, checkbox.Options{Label: prop.Str(text("Narrow"))})
+			checkbox.Checkbox(h.Narrow, checkbox.Options{Label: live("Narrow")})
 		})
 	})
 	labels := []string{"Unknown", "Dispatched", "Queued", "Running", "Returned", "Failed", "Interrupted", "Canceled"}
-	choices := make([]picker.SelectOption, 0, len(labels))
-	for phase, key := range labels {
-		choices = append(choices, picker.SelectOption{ID: strconv.Itoa(phase), Label: text(key)})
+	choices := func() []picker.SelectOption {
+		locale := c.Locale()
+		out := make([]picker.SelectOption, 0, len(labels))
+		for phase, key := range labels {
+			out = append(out, picker.SelectOption{ID: strconv.Itoa(phase), Label: taskCopy(locale, key)})
+		}
+		return out
 	}
 	ui.DynamicOn(h.current, func(r *dispatchRecord) {
 		if r == nil {
@@ -457,17 +478,17 @@ func (h *dispatchHost) controls() {
 			r.publish(fact)
 		}
 		ui.Column().Key("observation-group").Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6)).Children(func() {
-			ui.Text(text("GroupObservation")).Style(chatCaption(), style.FontWeight(500))
+			ui.Text(live("GroupObservation")).Style(chatCaption(), style.FontWeight(500))
 			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Gap(12), style.Align(style.Center)).Children(func() {
-				picker.Select(phase, choices, picker.SelectOptions{Label: prop.Str(text("Status")), OnChange: func() {
+				picker.Select(phase, choices, picker.SelectOptions{Label: live("Status"), OnChange: func() {
 					if value, err := strconv.Atoi(phase.Peek()); err == nil {
 						publish(func(f *taskcard.Observation) { f.Phase = taskcard.Phase(value) })
 					}
 				}})
-				checkbox.Checkbox(attention, checkbox.Options{Label: prop.Str(text("Attention"))}).OnChange(func() {
+				checkbox.Checkbox(attention, checkbox.Options{Label: live("Attention")}).OnChange(func() {
 					publish(func(f *taskcard.Observation) { f.Attention = attention.Peek() })
 				})
-				checkbox.Checkbox(unread, checkbox.Options{Label: prop.Str(text("Unread"))}).OnChange(func() {
+				checkbox.Checkbox(unread, checkbox.Options{Label: live("Unread")}).OnChange(func() {
 					publish(func(f *taskcard.Observation) { f.Unread = unread.Peek() })
 				})
 			})

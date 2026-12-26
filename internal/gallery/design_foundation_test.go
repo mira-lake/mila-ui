@@ -479,7 +479,11 @@ func TestFoundationSemanticSystemPages(t *testing.T) {
 				if opt, ok := tt.AccessByRole(ui.RoleListItem, barTokens); !ok || !opt.Selected {
 					t.Fatalf("leading-bar specimen did not expose selected option %q: ok=%v opt=%+v", barTokens, ok, opt)
 				}
-				mustClick(t, tt, barOverview)
+				overviewOpt, ok := tt.AccessByRole(ui.RoleListItem, barOverview)
+				if !ok || overviewOpt.Bounds.W <= 0 {
+					t.Fatalf("leading-bar specimen missing option %q: ok=%v opt=%+v", barOverview, ok, overviewOpt)
+				}
+				tt.ClickAt(overviewOpt.Bounds.Center())
 				if opt, ok := tt.AccessByRole(ui.RoleListItem, barOverview); !ok || !opt.Selected {
 					t.Fatalf("leading-bar specimen did not switch selection to %q: ok=%v opt=%+v", barOverview, ok, opt)
 				}
@@ -1076,10 +1080,10 @@ func TestTryOnDeferredListUsesRowContextTokens(t *testing.T) {
 		theme.AdoptAppearance(outerApp)
 		ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Gap(16), style.Padding(12)).Children(func() {
 			theme.WithAppearance(smallApp, func() {
-				renderTryOnDeferredList(smallCard, "Moon Light", "en", nil)
+				renderTryOnDeferredList(smallCard, func() string { return "Moon Light" }, nil)
 			}).Style(style.Width(260))
 			theme.WithAppearance(largeApp, func() {
-				renderTryOnDeferredList(largeCard, "Paper Ink", "en", nil)
+				renderTryOnDeferredList(largeCard, func() string { return "Paper Ink" }, nil)
 			}).Style(style.Width(260))
 		})
 	}, 600, 200, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})

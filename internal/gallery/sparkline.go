@@ -423,14 +423,13 @@ func (d *sparklineDemo) plot(series int, state *uichart.SparklineState, o uichar
 func renderSparklinePreview(index int, d *sparklineDemo) {
 	c := ui.Current()
 	d.bindSamples(index)
-	lang := c.Locale()
 
 	switch index {
 	case 0:
 		ui.Column().Style(style.Width(style.Fill), style.MaxWidth(256), style.Padding(4, 2)).Children(func() {
 			galleryWithReduced(prop.True, func() {
 				uichart.Sparkline(&d.Primary, uichart.SparklineOptions{
-					Label:       prop.Str(sparklineCopy(lang, "MetricSpeed")),
+					Label:       liveText(sparklineCopy, "MetricSpeed"),
 					Change:      prop.Str((*d.changes.Peek())[0]),
 					Unit:        prop.Str("tok/s"),
 					Height:      42,
@@ -447,12 +446,13 @@ func renderSparklinePreview(index int, d *sparklineDemo) {
 		tones := []uichart.SparklineTone{uichart.SparklineSuccess, uichart.SparklineWarning, uichart.SparklineAccent}
 		ui.Column().Style(style.Width(style.Fill), style.MaxWidth(268), style.Padding(2, 0), style.Gap(8)).Children(func() {
 			for i := range 3 {
+				i := i
 				row := ui.Row().Style(style.Width(style.Fill), style.Justify(style.SpaceBetween), style.Align(style.Center), style.Gap(8))
 				if i < 2 {
 					row.Style(style.Padding(0, 0, 6), style.BorderWidth(0, 0, 1, 0), style.BorderColor(style.Palette.Border.Alpha(0.28)))
 				}
 				row.Children(func() {
-					ui.Text(sparklineCopy(lang, fmt.Sprintf("Row%d", i))).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0), style.Grow(1))
+					ui.Text(liveText(sparklineCopy, fmt.Sprintf("Row%d", i))).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0), style.Grow(1))
 					galleryWithReduced(prop.True, func() {
 						uichart.Sparkline(&d.Rows[i], uichart.SparklineOptions{
 							Inline:       true,
@@ -475,7 +475,7 @@ func renderSparklinePreview(index int, d *sparklineDemo) {
 		ui.Column().Style(style.Width(style.Fill), style.MaxWidth(256), style.Padding(4, 2)).Children(func() {
 			galleryWithReduced(prop.True, func() {
 				uichart.Sparkline(&d.Primary, uichart.SparklineOptions{
-					Label:       prop.Str(sparklineCopy(lang, "BarDaily")),
+					Label:       liveText(sparklineCopy, "BarDaily"),
 					Change:      func() string { return d.barDailyChange(c) },
 					Unit:        prop.Str("k"),
 					Height:      42,
@@ -497,9 +497,8 @@ func renderSparkline(index int, d *sparklineDemo, contentWidth float32) {
 			d.Inspected.Set(&sparklineReceipt{})
 		}
 	})
-	lang := c.Locale()
 
-	help := sparklineCopy(lang, "InspectHelp")
+	help := liveText(sparklineCopy, "InspectHelp")
 	narrow := contentWidth > 0 && contentWidth < 540
 	intFmt := func(v float64) string { return fmt.Sprintf("%.0f", v) }
 
@@ -508,16 +507,14 @@ func renderSparkline(index int, d *sparklineDemo, contentWidth float32) {
 		ui.Column().Style(style.Width(style.Fill), style.MaxWidth(880), style.MinWidth(0), style.Gap(18)).Children(func() {
 			ui.Row().Style(style.Wrap(true), style.Gap(6), style.Align(style.Center)).Children(func() {
 				for rIdx, rKey := range []string{"Range1H", "Range24H", "Range7D"} {
-					chartChoice(sparklineCopy(lang, rKey), d.RangeIdx, rIdx, button.Neutral)
+					rIdx, rKey := rIdx, rKey
+					chartChoice(liveText(sparklineCopy, rKey), d.RangeIdx, rIdx, button.Neutral)
 				}
 			})
-			speedLabel := sparklineCopy(lang, "MetricSpeed")
-			latLabel := sparklineCopy(lang, "MetricLatency")
-			cacheLabel := sparklineCopy(lang, "MetricCache")
 			buildSpeed := func() {
 				d.plot(0, &d.Primary, uichart.SparklineOptions{
-					Label:       prop.Str(speedLabel),
-					Description: prop.Str(help),
+					Label:       liveText(sparklineCopy, "MetricSpeed"),
+					Description: help,
 					Unit:        prop.Str("tok/s"),
 					Height:      54,
 					Tone:        sparklineTone(uichart.SparklineSuccess),
@@ -528,8 +525,8 @@ func renderSparkline(index int, d *sparklineDemo, contentWidth float32) {
 			}
 			buildLatency := func() {
 				d.plot(1, &d.Secondary, uichart.SparklineOptions{
-					Label:       prop.Str(latLabel),
-					Description: prop.Str(help),
+					Label:       liveText(sparklineCopy, "MetricLatency"),
+					Description: help,
 					Unit:        prop.Str("ms"),
 					Height:      54,
 					Tone:        sparklineTone(uichart.SparklineWarning),
@@ -540,8 +537,8 @@ func renderSparkline(index int, d *sparklineDemo, contentWidth float32) {
 			}
 			buildCache := func() {
 				d.plot(2, &d.Tertiary, uichart.SparklineOptions{
-					Label:       prop.Str(cacheLabel),
-					Description: prop.Str(help),
+					Label:       liveText(sparklineCopy, "MetricCache"),
+					Description: help,
 					Unit:        prop.Str("%"),
 					Height:      54,
 					Curve:       uichart.SparklineStep,
@@ -580,11 +577,13 @@ func renderSparkline(index int, d *sparklineDemo, contentWidth float32) {
 			ui.Column().Style(style.Width(style.Fill), style.MaxWidth(680), style.MinWidth(0), style.Radius(10), style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border.Alpha(0.45))).Children(func() {
 				if !narrow {
 					ui.Row().Style(style.Width(style.Fill), style.Padding(10, 16), style.Justify(style.SpaceBetween), style.Align(style.Center), style.BorderColor(style.Palette.Border.Alpha(0.40)), style.BorderWidth(0, 0, 1, 0)).Children(func() {
-						ui.Text(sparklineCopy(lang, "TableHeaderItem")).Style(theme.TextRoleStyle(theme.TextCaption), style.FontWeight(600), style.TextColor(style.Palette.TextMuted))
-						ui.Text(sparklineCopy(lang, "TableHeaderTrend")).Style(theme.TextRoleStyle(theme.TextCaption), style.FontWeight(600), style.TextColor(style.Palette.TextMuted))
+						ui.Text(liveText(sparklineCopy, "TableHeaderItem")).Style(theme.TextRoleStyle(theme.TextCaption), style.FontWeight(600), style.TextColor(style.Palette.TextMuted))
+						ui.Text(liveText(sparklineCopy, "TableHeaderTrend")).Style(theme.TextRoleStyle(theme.TextCaption), style.FontWeight(600), style.TextColor(style.Palette.TextMuted))
 					})
 				}
 				for i := range 5 {
+					i := i
+					rowLabel := liveText(sparklineCopy, fmt.Sprintf("Row%d", i))
 					if narrow {
 						avail := max(float32(220), contentWidth-76)
 						sparkW := max(float32(116), avail-112)
@@ -593,10 +592,10 @@ func renderSparkline(index int, d *sparklineDemo, contentWidth float32) {
 							col.Style(style.BorderWidth(0, 0, 1, 0), style.BorderColor(style.Palette.Border.Alpha(0.30)))
 						}
 						col.Children(func() {
-							ui.Text(sparklineCopy(lang, fmt.Sprintf("Row%d", i))).Style(style.Width(style.Fill), style.MinWidth(0), theme.TextRoleStyle(theme.TextBody), style.FontWeight(500), style.SingleLine(true), style.Ellipsis("…"))
+							ui.Text(rowLabel).Style(style.Width(style.Fill), style.MinWidth(0), theme.TextRoleStyle(theme.TextBody), style.FontWeight(500), style.SingleLine(true), style.Ellipsis("…"))
 							d.plot(0, &d.Rows[i], uichart.SparklineOptions{
-								Label:        prop.Str(sparklineCopy(lang, fmt.Sprintf("Row%d", i))),
-								Description:  prop.Str(help),
+								Label:        rowLabel,
+								Description:  help,
 								Inline:       true,
 								ShowValue:    true,
 								IncludeZero:  i == 4,
@@ -615,14 +614,14 @@ func renderSparkline(index int, d *sparklineDemo, contentWidth float32) {
 						}
 						row.Children(func() {
 							ui.Column().Style(style.MinWidth(0), style.Grow(1), style.Gap(2)).Children(func() {
-								ui.Text(sparklineCopy(lang, fmt.Sprintf("Row%d", i))).Style(style.Width(style.Fill), style.MinWidth(0), theme.TextRoleStyle(theme.TextBody), style.FontWeight(500), style.SingleLine(true), style.Ellipsis("…"))
+								ui.Text(rowLabel).Style(style.Width(style.Fill), style.MinWidth(0), theme.TextRoleStyle(theme.TextBody), style.FontWeight(500), style.SingleLine(true), style.Ellipsis("…"))
 								if contentWidth == 0 || contentWidth >= 600 {
-									ui.Text(sparklineCopy(lang, fmt.Sprintf("Row%dSub", i))).Style(style.Width(style.Fill), style.MinWidth(0), theme.TextRoleStyle(theme.TextCaption), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.Ellipsis("…"))
+									ui.Text(liveText(sparklineCopy, fmt.Sprintf("Row%dSub", i))).Style(style.Width(style.Fill), style.MinWidth(0), theme.TextRoleStyle(theme.TextCaption), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.Ellipsis("…"))
 								}
 							})
 							d.plot(0, &d.Rows[i], uichart.SparklineOptions{
-								Label:        prop.Str(sparklineCopy(lang, fmt.Sprintf("Row%d", i))),
-								Description:  prop.Str(help),
+								Label:        rowLabel,
+								Description:  help,
 								Inline:       true,
 								ShowValue:    true,
 								IncludeZero:  i == 4,
@@ -640,8 +639,6 @@ func renderSparkline(index int, d *sparklineDemo, contentWidth float32) {
 		})
 
 	case 2:
-		dailyLabel := sparklineCopy(lang, "BarDaily")
-		deltaLabel := sparklineCopy(lang, "BarDelta")
 		signedFmt := func(v float64) string {
 			if v > 0 {
 				return fmt.Sprintf("+%.0f", v)
@@ -651,8 +648,8 @@ func renderSparkline(index int, d *sparklineDemo, contentWidth float32) {
 
 		buildDaily := func() {
 			d.plot(0, &d.Primary, uichart.SparklineOptions{
-				Label:       prop.Str(dailyLabel),
-				Description: prop.Str(help),
+				Label:       liveText(sparklineCopy, "BarDaily"),
+				Description: help,
 				Change:      func() string { return d.barDailyChange(c) },
 				Unit:        prop.Str("k tok"),
 				Height:      56,
@@ -665,8 +662,8 @@ func renderSparkline(index int, d *sparklineDemo, contentWidth float32) {
 		}
 		buildDelta := func() {
 			d.plot(1, &d.Secondary, uichart.SparklineOptions{
-				Label:         prop.Str(deltaLabel),
-				Description:   prop.Str(help),
+				Label:         liveText(sparklineCopy, "BarDelta"),
+				Description:   help,
 				Unit:          prop.Str("ms"),
 				Height:        56,
 				Kind:          uichart.SparklineBar,
@@ -734,21 +731,19 @@ func (s *State) sparklineSections(index int) documentDetail {
 				renderSparkline(index, d, contentWidth)
 			},
 			Settings: func() {
-				c := ui.Current()
-				lang := c.Locale()
 				ui.Column().Style(style.Width(style.Fill), style.Gap(12)).Children(func() {
 					ui.Row().Style(style.Wrap(true), style.Gap(12)).Children(func() {
 						if index != 2 {
-							checkbox.Checkbox(d.Area, checkbox.Options{Label: prop.Str(sparklineCopy(lang, "Area"))})
-							checkbox.Checkbox(d.IncludeZero, checkbox.Options{Label: prop.Str(sparklineCopy(lang, "IncludeZero"))})
+							checkbox.Checkbox(d.Area, checkbox.Options{Label: liveText(sparklineCopy, "Area")})
+							checkbox.Checkbox(d.IncludeZero, checkbox.Options{Label: liveText(sparklineCopy, "IncludeZero")})
 						}
 						if index == 1 {
-							checkbox.Checkbox(d.StaticRows, checkbox.Options{Label: prop.Str(sparklineCopy(lang, "StaticRows"))})
+							checkbox.Checkbox(d.StaticRows, checkbox.Options{Label: liveText(sparklineCopy, "StaticRows")})
 						} else {
-							checkbox.Checkbox(d.Missing, checkbox.Options{Label: prop.Str(sparklineCopy(lang, "Missing"))})
+							checkbox.Checkbox(d.Missing, checkbox.Options{Label: liveText(sparklineCopy, "Missing")})
 						}
-						checkbox.Checkbox(d.Reduced, checkbox.Options{Label: prop.Str(sparklineCopy(lang, "Reduced"))})
-						checkbox.Checkbox(d.Disabled, checkbox.Options{Label: prop.Str(sparklineCopy(lang, "Disabled"))})
+						checkbox.Checkbox(d.Reduced, checkbox.Options{Label: liveText(sparklineCopy, "Reduced")})
+						checkbox.Checkbox(d.Disabled, checkbox.Options{Label: liveText(sparklineCopy, "Disabled")})
 					})
 
 					ui.Row().Style(style.Wrap(true), style.Gap(8), style.Align(style.Center)).Children(func() {
@@ -757,12 +752,12 @@ func (s *State) sparklineSections(index int) documentDetail {
 								if index == 2 && st == 2 {
 									continue
 								}
-
-								chartChoice(sparklineCopy(lang, fmt.Sprintf("State%d", st)), d.DataState, st, button.Neutral)
+								st := st
+								chartChoice(liveText(sparklineCopy, fmt.Sprintf("State%d", st)), d.DataState, st, button.Neutral)
 							}
 						}
 
-						button.Button(sparklineCopy(lang, "PushSample"), button.Options{
+						button.Button(liveText(sparklineCopy, "PushSample"), button.Options{
 							Style: button.Style{Size: button.Small},
 						}).OnClick(func() {
 							d.DataState.Set(0)

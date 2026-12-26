@@ -85,21 +85,22 @@ func gaugeThresholds(language string) []gauge.GaugeThreshold {
 func renderGauge(index int, d *gaugeDemo) {
 	c := ui.Current()
 	d.ensure(index)
-	locale := c.Locale()
-	sp := gaugeSpecFor(index, locale)
+	sp := gaugeSpecFor(index, "en")
 	o := gauge.Options{
-		Label:   prop.Str(sp.Label),
-		Detail:  prop.Str(sp.Detail),
+		Label:   func() string { return gaugeSpecFor(index, c.Locale()).Label },
 		Unit:    prop.Str(sp.Unit),
 		Compact: sp.Compact,
 		Unknown: d.Unknown.Get,
+	}
+	if sp.Detail != "" {
+		o.Detail = func() string { return gaugeSpecFor(index, c.Locale()).Detail }
 	}
 	if sp.Min != 0 || sp.Max != 0 {
 		o.Min = func() float64 { return sp.Min }
 		o.Max = func() float64 { return sp.Max }
 	}
 	if len(sp.Thresholds) > 0 {
-		o.Thresholds = func() []gauge.GaugeThreshold { return sp.Thresholds }
+		o.Thresholds = func() []gauge.GaugeThreshold { return gaugeThresholds(c.Locale()) }
 	}
 	galleryWithReduced(d.Reduced, func() {
 		ui.DynamicOn(d.Replay.Get, func(_ int) {
@@ -109,11 +110,9 @@ func renderGauge(index int, d *gaugeDemo) {
 }
 
 func renderCompactGaugeRow(d *gaugeDemo) {
-	c := ui.Current()
 	d.ensure(3)
-	locale := c.Locale()
 	tokens := theme.TokensOf()
-	storage := usageCopy(locale, "Storage")
+	storage := liveText(usageCopy, "Storage")
 	ui.Row().Style(
 		style.Width(style.Fill),
 		style.MaxWidth(520),
@@ -184,7 +183,7 @@ func (s *State) gaugeSections(index int) documentDetail {
 						for _, v := range presets {
 							button.Button(fmt.Sprintf("%.0f%s", v, unit), button.Options{}).OnClick(func() { d.Value.Set(v) })
 						}
-						button.Button(gaugeCopy(c.Locale(), "Replay"), button.Options{}).OnClick(func() { d.Replay.Set(d.Replay.Peek() + 1) })
+						button.Button(liveText(gaugeCopy, "Replay"), button.Options{}).OnClick(func() { d.Replay.Set(d.Replay.Peek() + 1) })
 					})
 					checkbox.Checkbox(d.Reduced, checkbox.Options{Label: func() string { return gaugeCopy(c.Locale(), "Reduced") }})
 					if index == 4 {

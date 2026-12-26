@@ -56,12 +56,10 @@ func renderButtonGroupPreview(s *State, id string, d *buttonExample) {
 	case "button-hold-archive", "button-hold-delete", "button-hold-duration":
 		renderHoldButton(id, d)
 	case "button":
-		c := ui.Current()
-		button.Button(galleryText(c.Locale(), "buttonFamilyPreview01"), button.Options{Style: button.Style{Variant: button.Primary}})
-		button.Button(galleryText(c.Locale(), "buttonFamilyPreview02"), button.Options{})
+		button.Button(liveGallery("buttonFamilyPreview01"), button.Options{Style: button.Style{Variant: button.Primary}})
+		button.Button(liveGallery("buttonFamilyPreview02"), button.Options{})
 	case "button-icon-text":
-		c := ui.Current()
-		button.Button(galleryText(c.Locale(), "buttonFamilyPreview03"), button.Options{Icon: icons.Plus})
+		button.Button(liveGallery("buttonFamilyPreview03"), button.Options{Icon: icons.Plus})
 	case "button-icon":
 		for _, action := range iconActions[:2] {
 			action.button(button.Style{})
@@ -74,11 +72,10 @@ func renderButtonGroupPreview(s *State, id string, d *buttonExample) {
 			{Label: prop.Str("Build"), Icon: icons.Wrench, Variant: button.Primary},
 		}, button.Style{})
 	case "button-menu":
-		c := ui.Current()
-		s.buttonMenu(button.MenuButton(d.Open, galleryText(c.Locale(), "buttonFamilyPreview06"), button.Options{}), d)
+		s.buttonMenu(button.MenuButton(d.Open, liveGallery("buttonFamilyPreview06"), button.Options{}), d)
 	case "button-split":
 		c := ui.Current()
-		action, menu := button.SplitButton(d.Open, galleryText(c.Locale(), "buttonFamilyPreview07"), button.SplitOptions{
+		action, menu := button.SplitButton(d.Open, liveGallery("buttonFamilyPreview07"), button.SplitOptions{
 			MenuLabel: func() string { return galleryText(c.Locale(), "buttonFamilyPreview08") },
 		})
 		action.OnClick(setText(d.Last, "buttonFamilyPreview09"))
@@ -86,7 +83,6 @@ func renderButtonGroupPreview(s *State, id string, d *buttonExample) {
 	case "button-loading":
 		renderLoadingButton(d, icons.Download(), false)
 	case "button-motion":
-		c := ui.Current()
-		button.Button(galleryText(c.Locale(), "buttonFamilyPreview11"), button.Options{Icon: icons.RefreshCw, IconAngle: d.Angle.Get}).OnClick(func() { d.Angle.Set(d.Angle.Peek() + 360) })
+		button.Button(liveGallery("buttonFamilyPreview11"), button.Options{Icon: icons.RefreshCw, IconAngle: d.Angle.Get}).OnClick(func() { d.Angle.Set(d.Angle.Peek() + 360) })
 	}
 }

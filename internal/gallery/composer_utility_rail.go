@@ -86,8 +86,7 @@ func (d *composerUtilityRailDemo) resetDemo(locale string) {
 
 func renderComposerUtilityRail(d *composerUtilityRailDemo, compactPreview bool) {
 	c := ui.Current()
-	locale := c.Locale()
-	d.seed(locale)
+	ui.Watch(c.Locale, func(locale, _ string) { d.seed(locale) })
 	d.bindExecution(&d.composerExecutionSettings)
 	streaming := ui.NewMemo(func() bool {
 		d.changed.Get()
@@ -103,8 +102,8 @@ func renderComposerUtilityRail(d *composerUtilityRailDemo, compactPreview bool) 
 	stage.Children(func() {
 		galleryWithReduced(prop.Flag(compactPreview), func() {
 			composer.Composer(&d.Composer, composer.Options{
-				Label:       prop.Str(composerRailCopy(locale, "Label")),
-				Placeholder: prop.Str(composerRailCopy(locale, "Placeholder")),
+				Label:       liveText(composerRailCopy, "Label"),
+				Placeholder: liveText(composerRailCopy, "Placeholder"),
 				Status: func() composer.Status {
 					if streaming.Get() {
 						return composer.StatusStreaming
@@ -116,22 +115,23 @@ func renderComposerUtilityRail(d *composerUtilityRailDemo, compactPreview bool) 
 				MinLines:           minLines,
 				MaxLines:           maxLines,
 				TopTray: func() {
-					d.renderTopTray(locale, "composer-06", compactPreview)
+					d.renderTopTray("composer-06", compactPreview)
 				},
 				Completion: composer.CompletionOptions{
-					Items: func() []composer.CompletionItem { return d.completionCommands(locale) },
+					Items: func() []composer.CompletionItem { return d.completionCommands(c.Locale()) },
 					OnCommand: func(item composer.CompletionItem, args string) {
-						d.runUtility(locale, item.ShortToken, args)
+						d.runUtility(c.Locale(), item.ShortToken, args)
 					},
 				},
 				Toolbar: composer.ToolbarOptions{
-					Execution: d.composerExecutionSettings.options(locale, nil),
+					Execution: d.composerExecutionSettings.options(c.Locale, nil),
 					Context: composer.ContextOptions{
 						State: d.Context,
 					},
 				},
 				OnSubmit: func(ev composer.SubmitEvent) {
 					defer d.changed.Notify()
+					locale := c.Locale()
 					trimmed := strings.TrimSpace(ev.Text)
 					token, args := splitComposerCommand(trimmed)
 					if d.runUtility(locale, token, args) {
@@ -146,7 +146,7 @@ func renderComposerUtilityRail(d *composerUtilityRailDemo, compactPreview bool) 
 					defer d.changed.Notify()
 					d.WorkingExecKey = "stopped"
 					d.LastAction = "stop"
-					d.LastDetail = composerOrchCopy(locale, "FeedbackStopped")
+					d.LastDetail = composerOrchCopy(c.Locale(), "FeedbackStopped")
 				},
 			}).Key("composer-utility-rail-live")
 		}, style.Width(style.Fill), style.MinWidth(0))
@@ -155,28 +155,31 @@ func renderComposerUtilityRail(d *composerUtilityRailDemo, compactPreview bool) 
 
 func renderComposerUtilityRailControls(d *composerUtilityRailDemo) {
 	c := ui.Current()
-	locale := c.Locale()
 
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(720), style.Gap(14)).Children(func() {
 		d.renderExecutionControls()
 
-		ui.Text(composerRailCopy(locale, "GoalStatusHeading")).
+		ui.Text(liveText(composerRailCopy, "GoalStatusHeading")).
 			Style(composerCaptionSize(), style.FontWeight(500), style.TextColor(style.Palette.TextMuted))
 		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Align(style.Center), style.Gap(10)).Children(func() {
 			goal := ui.NewSignal(d.GoalStatusKey)
 			ui.Watch(func() string { d.changed.Get(); return d.GoalStatusKey }, func(v, _ string) { goal.Set(v) })
-			segmented.Segmented(goal, []segmented.SegmentOption{
-				{ID: "inactive", Label: composerRailCopy(locale, "GoalOff")},
-				{ID: "active", Label: composerRailCopy(locale, "GoalActive")},
-				{ID: "paused", Label: composerRailCopy(locale, "GoalPaused")},
-				{ID: "completed", Label: composerRailCopy(locale, "GoalDone")},
+			segmented.Segmented(goal, func() []segmented.SegmentOption {
+				locale := c.Locale()
+				return []segmented.SegmentOption{
+					{ID: "inactive", Label: composerRailCopy(locale, "GoalOff")},
+					{ID: "active", Label: composerRailCopy(locale, "GoalActive")},
+					{ID: "paused", Label: composerRailCopy(locale, "GoalPaused")},
+					{ID: "completed", Label: composerRailCopy(locale, "GoalDone")},
+				}
 			}, segmented.Options{OnChange: func(v string) { d.GoalStatusKey = v; d.changed.Notify() }}).Key("rail-goal-seg")
 
-			composerAction(button.Button(composerRailCopy(locale, "BtnAddTask"), button.Options{
+			composerAction(button.Button(liveText(composerRailCopy, "BtnAddTask"), button.Options{
 				Icon:  icons.Plus,
 				Style: button.Style{Variant: button.Neutral, Size: button.Small},
 			}).Key("rail-add-task"), func() {
 				defer d.changed.Notify()
+				locale := c.Locale()
 				d.TaskSeq++
 				id := fmt.Sprintf("task-%d", d.TaskSeq)
 				d.Tasks = append([]taskmonitor.Task{{
@@ -193,23 +196,23 @@ func renderComposerUtilityRailControls(d *composerUtilityRailDemo) {
 				d.LastDetail = galleryText(locale, "composerRailFeedbackTaskAdd", map[string]any{"n": fmt.Sprint(d.TaskSeq)})
 			})
 
-			composerAction(button.Button(composerOrchCopy(locale, "BtnReset"), button.Options{
+			composerAction(button.Button(liveText(composerOrchCopy, "BtnReset"), button.Options{
 				Icon:  icons.RotateCcw,
 				Style: button.Style{Variant: button.Quiet, Size: button.Small},
 			}).Key("rail-reset"), func() {
 				defer d.changed.Notify()
-				d.resetDemo(locale)
+				d.resetDemo(c.Locale())
 			})
 		})
 
 		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6)).Children(func() {
-			ui.Text(composerRailCopy(locale, "SidebarMirrorHeading")).
+			ui.Text(liveText(composerRailCopy, "SidebarMirrorHeading")).
 				Style(composerCaptionSize(), style.FontWeight(600), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 
-			taskmonitor.Panel(&d.TasksSidebar, func() []taskmonitor.Task { d.changed.Get(); return d.Tasks }, d.taskMonitorOptions(locale, true)).Key("rail-sidebar-panel")
+			taskmonitor.Panel(&d.TasksSidebar, func() []taskmonitor.Task { d.changed.Get(); return d.Tasks }, d.taskMonitorOptions(c.Locale, true)).Key("rail-sidebar-panel")
 		})
 
-		ui.Text(func() string { d.changed.Get(); return d.feedback(locale) }).Role(ui.RoleStatus).
+		ui.Text(func() string { d.changed.Get(); return d.feedback(c.Locale()) }).Role(ui.RoleStatus).
 			Style(composerCaptionSize(), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.Ellipsis("…"))
 	})
 }

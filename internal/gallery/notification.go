@@ -152,18 +152,17 @@ func notificationCatalogIndex(index int) int {
 }
 
 // Keep both commands and their neighbors in place when a label changes.
-func notificationCommand(second *ui.Signal[bool], first, next string, o uibutton.Options) ui.Element {
+func notificationCommand(second *ui.Signal[bool], first, next func() string, o uibutton.Options) ui.Element {
 	return uibutton.Button(func() string {
 		if second.Get() {
-			return next
+			return next()
 		}
-		return first
+		return first()
 	}, o).Style(buttonLabelMinWidth(first, next, o))
 }
 
 func (s *State) renderNotificationDemo(index int, d *notificationDemo) ui.Element {
 	c := ui.Current()
-	language := c.Locale()
 	s.NoticeFamily.init()
 	d.init()
 	show := func(o notification.Notice) {
@@ -173,38 +172,45 @@ func (s *State) renderNotificationDemo(index int, d *notificationDemo) ui.Elemen
 		}
 		s.NoticeFamily.show(o)
 	}
-	button := func(key, label string, variant uibutton.Variant, fn func()) {
+	button := func(key string, label func() string, variant uibutton.Variant, fn func()) {
 		uibutton.Button(label, uibutton.Options{Style: uibutton.Style{Variant: variant}}).Key(key).OnClick(fn)
 	}
 	neutral := func(key, labelKey string, fn func()) {
-		button(key, noticeCopy(language, labelKey), uibutton.Neutral, fn)
+		button(key, liveText(noticeCopy, labelKey), uibutton.Neutral, fn)
 	}
 	return ui.Row().Style(style.Wrap(true), style.Justify(style.Center), style.Gap(10), style.Align(style.Center)).Children(func() {
 		switch index {
 		case 0:
 			neutral("open", "Open", func() {
+				language := c.Locale()
 				show(notification.Notice{ID: "demo-basic", Title: noticeCopy(language, "BasicTitle"), Description: noticeCopy(language, "BasicBody")})
 			})
 		case 1:
 			for i, name := range []string{"Info", "Success", "Warning", "Error"} {
+				i, name := i, name
 				neutral(name, name, func() {
+					language := c.Locale()
 					show(notification.Notice{ID: "demo-status-" + name, Title: noticeCopy(language, name+"Title"), Description: noticeCopy(language, name+"Body"), Tone: notification.Tone(i + 1)})
 				})
 			}
 		case 2:
 			neutral("action", "OpenAction", func() {
+				language := c.Locale()
 				show(notification.Notice{ID: "demo-action", Title: noticeCopy(language, "ActionTitle"), Description: noticeCopy(language, "ActionBody"), Tone: notification.Success,
-					Duration: -1, Action: noticeCopy(language, "ViewFile"), OnAction: func() { d.feedback.Set(noticeCopy(language, "ActionFeedback")) }})
+					Duration: -1, Action: noticeCopy(language, "ViewFile"), OnAction: func() { d.feedback.Set(noticeCopy(c.Locale(), "ActionFeedback")) }})
 			})
 		case 3:
 			neutral("start", "Start", func() {
+				language := c.Locale()
 				show(notification.Notice{ID: "demo-update", Title: noticeCopy(language, "StartTitle"), Description: noticeCopy(language, "StartBody"), Tone: notification.Info, Duration: -1})
 			})
 			neutral("finish", "Finish", func() {
+				language := c.Locale()
 				show(notification.Notice{ID: "demo-update", Title: noticeCopy(language, "FinishTitle"), Description: noticeCopy(language, "FinishBody"), Tone: notification.Success, ShowProgress: true})
 			})
 		case 4:
 			neutral("stack", "OpenStack", func() {
+				language := c.Locale()
 				for i, item := range []struct{ title, body string }{
 					{"StackSaved", ""},
 					{"StackExport", noticeCopy(language, "StackShort")},
@@ -217,17 +223,20 @@ func (s *State) renderNotificationDemo(index int, d *notificationDemo) ui.Elemen
 					})
 				}
 			})
-			button("clear", noticeCopy(language, "Clear"), uibutton.Quiet, func() { s.NoticeFamily.Stack.DismissAll() })
+			button("clear", liveText(noticeCopy, "Clear"), uibutton.Quiet, func() { s.NoticeFamily.Stack.DismissAll() })
 		case 5:
 			neutral("pause", "Pause", func() {
+				language := c.Locale()
 				show(notification.Notice{ID: "demo-countdown-pause", Title: noticeCopy(language, "Pause"), Description: noticeCopy(language, "PauseBody"), Tone: notification.Info, Duration: 8 * time.Second, ShowProgress: true})
 			})
 			neutral("continue", "Continue", func() {
+				language := c.Locale()
 				show(notification.Notice{ID: "demo-countdown-continue", Title: noticeCopy(language, "Continue"), Description: noticeCopy(language, "ContinueBody"), Tone: notification.Info, Duration: 8 * time.Second, ShowProgress: true, NoPauseOnHover: true})
 			})
 		case 6:
 			ui.Row().Style(style.Wrap(true), style.Gap(10), style.Align(style.Center)).Children(func() {
 				neutral("seed", "FoldedOpenBatch", func() {
+					language := c.Locale()
 					show(notification.Notice{
 						ID:          "folded-member",
 						Title:       noticeCopy(language, "FoldedMemberTitle"),
@@ -250,10 +259,11 @@ func (s *State) renderNotificationDemo(index int, d *notificationDemo) ui.Elemen
 						Tone:        notification.Error,
 						Duration:    25 * time.Second,
 						Action:      noticeCopy(language, "FoldedRetryAction"),
-						OnAction:    func() { d.feedback.Set(noticeCopy(language, "FoldedRetryFeedback")) },
+						OnAction:    func() { d.feedback.Set(noticeCopy(c.Locale(), "FoldedRetryFeedback")) },
 					})
 				})
 				neutral("arrival", "FoldedArrival", func() {
+					language := c.Locale()
 					releases := [...]string{"FoldedDesktop", "FoldedWeb", "FoldedMobile"}
 					release := releases[d.arrivals%len(releases)]
 					d.arrivals++
@@ -266,8 +276,9 @@ func (s *State) renderNotificationDemo(index int, d *notificationDemo) ui.Elemen
 						ShowProgress: true,
 					})
 				})
-				notificationCommand(d.syncReady, noticeCopy(language, "FoldedSyncStart"), noticeCopy(language, "FoldedSyncFinish"),
+				notificationCommand(d.syncReady, liveText(noticeCopy, "FoldedSyncStart"), liveText(noticeCopy, "FoldedSyncFinish"),
 					uibutton.Options{}).Key("morph").OnClick(func() {
+					language := c.Locale()
 					if !d.syncReady.Peek() {
 						d.syncReady.Set(true)
 						show(notification.Notice{
@@ -288,18 +299,18 @@ func (s *State) renderNotificationDemo(index int, d *notificationDemo) ui.Elemen
 						Duration:     8 * time.Second,
 						ShowProgress: true,
 						Action:       noticeCopy(language, "FoldedOpenArchive"),
-						OnAction:     func() { d.feedback.Set(noticeCopy(language, "FoldedArchiveFeedback")) },
+						OnAction:     func() { d.feedback.Set(noticeCopy(c.Locale(), "FoldedArchiveFeedback")) },
 					})
 				})
 			})
 			ui.Row().Style(style.Gap(10), style.Align(style.Center), style.NoShrink(true)).Children(func() {
-				notificationCommand(d.topEnd, noticeCopy(language, "FoldedAnchorBottom"), noticeCopy(language, "FoldedAnchorTop"),
+				notificationCommand(d.topEnd, liveText(noticeCopy, "FoldedAnchorBottom"), liveText(noticeCopy, "FoldedAnchorTop"),
 					uibutton.Options{Icon: icons.ArrowUpDown, Style: uibutton.Style{Variant: uibutton.Quiet}}).Key("placement").OnClick(func() {
 					s.NoticeFamily.Collapsible.Set(true)
 					d.topEnd.Set(!d.topEnd.Peek())
 					s.NoticeFamily.TopEnd.Set(d.topEnd.Peek())
 				})
-				button("clear", noticeCopy(language, "Clear"), uibutton.Quiet, func() {
+				button("clear", liveText(noticeCopy, "Clear"), uibutton.Quiet, func() {
 					s.NoticeFamily.Stack.DismissAll()
 				})
 			})

@@ -120,8 +120,9 @@ func formatBarValue(v float64) string {
 	return fmt.Sprintf("%g", v)
 }
 
-func (d *barChartDemo) options(index int, language string) chart.BarChartOptions {
-	o := chart.BarChartOptions{Label: prop.Str(barCopy(language, "ChartLabel")), Description: prop.Str(barCopy(language, "Keys")), Unit: prop.Str("kToken"), Height: 250, Horizontal: index == 1, Loading: d.loading, Error: func() string { return d.failure(language) }, FormatValue: formatBarValue}
+func (d *barChartDemo) options(index int) chart.BarChartOptions {
+	c := ui.Current()
+	o := chart.BarChartOptions{Label: liveText(barCopy, "ChartLabel"), Description: liveText(barCopy, "Keys"), Unit: prop.Str("kToken"), Height: 250, Horizontal: index == 1, Loading: d.loading, Error: func() string { return d.failure(c.Locale()) }, FormatValue: formatBarValue}
 	if index == 3 {
 		o.Mode = chart.BarStacked
 	}
@@ -129,7 +130,7 @@ func (d *barChartDemo) options(index int, language string) chart.BarChartOptions
 		o.Mode = chart.BarNormalized
 	}
 	if index == 5 {
-		o.Label = prop.Str(barCopy(language, "DeltaLabel"))
+		o.Label = liveText(barCopy, "DeltaLabel")
 		o.NegativeColor = style.Palette.Danger
 	}
 
@@ -137,15 +138,15 @@ func (d *barChartDemo) options(index int, language string) chart.BarChartOptions
 }
 
 func renderBarChart(index int, d *barChartDemo, compact bool) {
+	c := ui.Current()
 	d.init()
-	language := ui.Current().Locale()
-	readers.WatchAny(func() any { return d.fixtureKey(index, language) }, func(next, _ any) {
+	readers.WatchAny(func() any { return d.fixtureKey(index, c.Locale()) }, func(next, _ any) {
 		k := next.(barDemoKey)
 		if err := d.Chart.Replace(k.snapshot()); err != nil {
 			panic(err)
 		}
 	})
-	o := d.options(index, language)
+	o := d.options(index)
 	if compact {
 		o.Label, o.Description, o.Unit = nil, nil, nil
 		o.Height = 96
@@ -170,8 +171,8 @@ func renderBarChart(index int, d *barChartDemo, compact bool) {
 			galleryWithReduced(d.Reduced, mountChart, style.Width(style.Fill), style.MinWidth(0))
 			ui.Show(func() bool { return !d.empty() }, func() {
 				ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Align(style.Center), style.GapX(theme.SpaceGroup), style.GapY(theme.SpaceMicro)).Children(func() {
-					barSignKeyItem(tokens, func(t *theme.Tokens) style.Color { return d.Chart.SeriesColor(t, "series-0") }, barCopy(language, "DivergingPositive"))
-					barSignKeyItem(tokens, func(t *theme.Tokens) style.Color { return paintutil.TokenColor(t, style.Palette.Danger) }, barCopy(language, "DivergingNegative"))
+					barSignKeyItem(tokens, func(t *theme.Tokens) style.Color { return d.Chart.SeriesColor(t, "series-0") }, liveText(barCopy, "DivergingPositive"))
+					barSignKeyItem(tokens, func(t *theme.Tokens) style.Color { return paintutil.TokenColor(t, style.Palette.Danger) }, liveText(barCopy, "DivergingNegative"))
 				})
 			})
 		})
@@ -180,7 +181,7 @@ func renderBarChart(index int, d *barChartDemo, compact bool) {
 	galleryWithReduced(d.Reduced, mountChart, style.Width(style.Fill), style.MinWidth(0))
 }
 
-func barSignKeyItem(tokens ui.Reader[*theme.Tokens], swatch func(*theme.Tokens) style.Color, label string) {
+func barSignKeyItem(tokens ui.Reader[*theme.Tokens], swatch func(*theme.Tokens) style.Color, label func() string) {
 	ui.Row().Style(style.Align(style.Center), style.Gap(theme.SpaceInline)).Children(func() {
 		ui.Box().Style(style.Width(8), style.Height(8), style.NoShrink(true), style.Radius(theme.RadiusPill), theme.Style(func(t *theme.Tokens) style.Attr {
 			return style.Background(swatch(t))
@@ -206,11 +207,10 @@ func (s *State) barChartSections(index int) documentDetail {
 				build:    func() { renderBarChart(index, d, false) },
 			}),
 			Settings: func() {
-				lang := ui.Current().Locale()
 				d.controls(func() {
-					checkbox.Checkbox(d.Missing, checkbox.Options{Label: prop.Str(lineCopy(lang, "Missing"))})
-					checkbox.Checkbox(d.Zero, checkbox.Options{Label: prop.Str(areaCopy(lang, "Zero"))})
-					checkbox.Checkbox(d.Reversed, checkbox.Options{Label: prop.Str(barCopy(lang, "Reverse"))})
+					checkbox.Checkbox(d.Missing, checkbox.Options{Label: liveText(lineCopy, "Missing")})
+					checkbox.Checkbox(d.Zero, checkbox.Options{Label: liveText(areaCopy, "Zero")})
+					checkbox.Checkbox(d.Reversed, checkbox.Options{Label: liveText(barCopy, "Reverse")})
 				}, nil)
 			},
 		}},
