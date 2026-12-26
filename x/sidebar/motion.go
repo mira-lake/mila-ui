@@ -32,10 +32,10 @@ func accordionRowMotion(enabled func() bool) s.Attr {
 }
 
 func chevron(open func() bool, reduced, rtl ui.Reader[bool], size float32, ink func() s.Color) {
-	chevronWith(open, reduced, rtl, size, motion.DisclosureTurn(), ink)
+	chevronWith(open, reduced.Get, rtl, size, motion.DisclosureTurn(), ink)
 }
 
-func chevronWith(open func() bool, reduced, rtl ui.Reader[bool], size float32, anim ui.Animation, ink func() s.Color) {
+func chevronWith(open, instant func() bool, rtl ui.Reader[bool], size float32, anim ui.Animation, ink func() s.Color) {
 	angle := ui.NewAnimated(0, anim)
 	first := true
 	readers.WatchInt(func() int {
@@ -43,7 +43,7 @@ func chevronWith(open func() bool, reduced, rtl ui.Reader[bool], size float32, a
 		if open() {
 			bits |= 1
 		}
-		if reduced.Get() {
+		if instant() {
 			bits |= 2
 		}
 		return bits

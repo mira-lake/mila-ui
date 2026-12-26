@@ -4,6 +4,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/sidebarcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -29,40 +30,55 @@ func (v *navView) bindReveal(scroller ui.Element, scroll *ui.ScrollState) {
 	var seq uint64
 	var gliding bool
 	var target float32
+	var pending func()
+	var pendingID string
+	var waitApply func()
+	var cancelWait func()
+	clearPending := func() {
+		pending = nil
+		pendingID = ""
+		waitApply = nil
+		if cancelWait != nil {
+			cancelWait()
+			cancelWait = nil
+		}
+	}
 	stop := func() {
 		if gliding && scroll.Scrolling() {
 			scroll.ScrollTo(scroll.X(), scroll.Y())
 		}
 		gliding = false
 	}
-	ui.OnCleanup(func() { seq++; stop() })
-	scroller.OnScroll(func(ui.ScrollEvent) bool { seq++; gliding = false; return false })
+	c := ui.Current()
+	ui.OnCleanup(func() { seq++; clearPending(); stop() })
+	scroller.OnScroll(func(ui.ScrollEvent) bool { seq++; clearPending(); gliding = false; return false })
 	ui.Watch(v.reduced.Get, func(reduced, _ bool) {
-		if reduced && gliding && scroll.Scrolling() {
+		if !reduced {
+			return
+		}
+		if gliding && scroll.Scrolling() {
 			scroll.ScrollTo(scroll.X(), target)
 			gliding = false
 		}
+		if waitApply != nil {
+			apply := waitApply
+			waitApply = nil
+			if cancelWait != nil {
+				cancelWait()
+				cancelWait = nil
+			}
+			pending = apply
+			scroller.Repaint()
+		}
 	})
-	c := ui.Current()
 	first := true
 	lastSelectedID := ""
 	lastVisible := false
 	var lastExpandSeq uint64
-	var pending func()
-	var pendingID string
-	var waitFullHeight bool
 	scroller.DrawOver(func(_ *ui.Painter, _ ui.Rect) {
 		if pending != nil {
-			if waitFullHeight {
-				if row := v.rows[pendingID]; row != nil && row.el.Valid() {
-					if row.el.Bounds().H+0.5 < row.el.LayoutBounds().H {
-						return
-					}
-				}
-			}
 			apply := pending
 			pending = nil
-			waitFullHeight = false
 			// A row strictly inside the safe area needs no follow-up. Scroll
 			// limits and deferred rows only become reliable after this paint.
 			if row := v.rows[pendingID]; !gliding && row != nil && row.el.Valid() && scroller.Valid() {
@@ -100,11 +116,16 @@ func (v *navView) bindReveal(scroller ui.Element, scroll *ui.ScrollState) {
 		lastVisible = visible
 		lastExpandSeq = expandSeq
 
-		if visible && (explicit || autoChanged) {
+		if !visible {
 			seq++
-			pending = nil
+			clearPending()
+			stop()
+		}
+
+		armSelected := func() {
+			seq++
+			clearPending()
 			pendingID = selID
-			waitFullHeight = false
 			ticket := seq
 			y := scroll.Y()
 			pending = func() {
@@ -132,71 +153,87 @@ func (v *navView) bindReveal(scroller ui.Element, scroll *ui.ScrollState) {
 				}
 			}
 			scroller.Repaint()
+		}
+
+		if visible && explicit {
+			armSelected()
 			return
 		}
 
 		if expandChanged {
 			parentID := v.expandParentID
-			childID := firstVisibleChildID(p, parentID)
-			if childID == "" {
-				return
-			}
-			seq++
-			pending = nil
-			pendingID = childID
-			waitFullHeight = v.o.Accordion && !v.reduced.Peek()
-			ticket := seq
-			y := scroll.Y()
-			pending = func() {
-				if ticket != seq || !scroller.Valid() {
-					return
-				}
-				cur := v.model.Peek()
-				par, parOK := cur.items[parentID]
-				if !parOK || !par.open {
-					return
-				}
-				r := v.rows[childID]
-				if r == nil || !r.el.Valid() {
-					return
-				}
-				if !gliding && y != scroll.Y() && scroll.Y() < scroll.MaxY() {
-					return
-				}
-				vp := scroller.LayoutBounds()
-				next, move := revealTargetY(vp, r.el.LayoutBounds(), scroll.Y(), scroll.MaxY())
-				if move && next > scroll.Y() {
-					if pr := v.rows[parentID]; pr != nil && pr.el.Valid() {
-						pb := pr.el.LayoutBounds()
-						maxForParent := scroll.Y() + (pb.Y - (vp.Y + revealEdgeGuard))
-						if next > maxForParent {
-							next = max(scroll.Y(), maxForParent)
-							move = next-scroll.Y() >= 0.5
+			if childID := firstVisibleChildID(p, parentID); childID != "" {
+				seq++
+				clearPending()
+				pendingID = childID
+				stop()
+				ticket := seq
+				y := scroll.Y()
+				apply := func() {
+					if ticket != seq || !scroller.Valid() {
+						return
+					}
+					cur := v.model.Peek()
+					par, parOK := cur.items[parentID]
+					if !parOK || !par.open {
+						return
+					}
+					r := v.rows[childID]
+					if r == nil || !r.el.Valid() {
+						return
+					}
+					if !gliding && y != scroll.Y() && scroll.Y() < scroll.MaxY() {
+						return
+					}
+					vp := scroller.LayoutBounds()
+					next, move := revealTargetY(vp, r.el.LayoutBounds(), scroll.Y(), scroll.MaxY())
+					if move && next > scroll.Y() {
+						if pr := v.rows[parentID]; pr != nil && pr.el.Valid() {
+							pb := pr.el.LayoutBounds()
+							maxForParent := scroll.Y() + (pb.Y - (vp.Y + revealEdgeGuard))
+							if next > maxForParent {
+								next = max(scroll.Y(), maxForParent)
+								move = next-scroll.Y() >= 0.5
+							}
 						}
 					}
+					if !move {
+						stop()
+						return
+					}
+					target = next
+					gliding = !v.reduced.Peek()
+					if gliding {
+						scroll.ScrollTo(scroll.X(), next, revealScrollAnimation)
+					} else {
+						scroll.ScrollTo(scroll.X(), next)
+					}
 				}
-				if !move {
-					stop()
+				if v.o.Accordion && v.o.AnimateChanges && !v.reduced.Peek() {
+					waitApply = apply
+					cancelWait = c.After(motion.DisclosureReveal().Duration, func() {
+						cancelWait = nil
+						if ticket != seq || !scroller.Valid() {
+							waitApply = nil
+							return
+						}
+						ready := waitApply
+						waitApply = nil
+						if ready != nil {
+							pending = ready
+							scroller.Repaint()
+						}
+					})
 					return
 				}
-				target = next
-				gliding = !v.reduced.Peek()
-				if gliding {
-					scroll.ScrollTo(scroll.X(), next, revealScrollAnimation)
-				} else {
-					scroll.ScrollTo(scroll.X(), next)
-				}
+				pending = apply
+				scroller.Repaint()
+				return
 			}
-			scroller.Repaint()
-			return
 		}
 
-		if !visible {
-			seq++
-			pending = nil
-			pendingID = ""
-			waitFullHeight = false
-			stop()
+		if visible && autoChanged {
+			armSelected()
 		}
 	})
 }

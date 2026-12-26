@@ -58,7 +58,7 @@ func (v *navView) mount(id string) {
 	// at the same position inside its tree even when the group moves.
 	var motionAttr s.Attr
 	if v.o.Accordion {
-		motionAttr = accordionRowMotion(func() bool { return !v.reduced.Get() })
+		motionAttr = accordionRowMotion(func() bool { return v.o.AnimateChanges && !v.reduced.Get() })
 	} else {
 		motionAttr = rowMotion(func() bool { return v.o.AnimateChanges && !v.reduced.Get() })
 	}
@@ -207,7 +207,7 @@ func (v *navView) mountRow(id string, row ui.Element, item func() navItem, layou
 				chevronAnim = motion.DisclosureReveal()
 			}
 			icon := func() {
-				chevronWith(func() bool { return item().open }, v.reduced, v.rtl, theme.IconSmall, chevronAnim, func() s.Color {
+				chevronWith(func() bool { return item().open }, func() bool { return !v.o.AnimateChanges || v.reduced.Get() }, v.rtl, theme.IconSmall, chevronAnim, func() s.Color {
 					it, t := item(), v.tokens.Get()
 					if it.disabled || v.disReader.Get() {
 						return t.Disabled.Icon
