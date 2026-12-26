@@ -106,12 +106,14 @@ func (s *LineChartState) Replace(data LineChartSnapshot) error {
 	for i, p := range data.Points {
 		points[i] = chartcore.TrendPoint{ID: p.ID, Label: p.Label, X: p.X}
 	}
+	before := s.inspectionID()
 	changed, err := s.core.Replace(chartcore.TrendSnapshot{Points: points, Series: trendSeries(data.Series)}, true)
 	if err != nil {
 		return err
 	}
 	if changed {
 		s.seriesColors = cloneSeriesColors(data.Series)
+		s.updates.replaced(before, s.inspectionID())
 		notify(s.updates.data)
 	}
 	return nil
@@ -131,6 +133,9 @@ func (s *LineChartState) SelectedID() string {
 func (s *LineChartState) Inspect(id string) bool {
 	before := s.inspectionID()
 	ok := s.core.Inspect(id)
+	if ok {
+		s.updates.host++
+	}
 	if before != s.inspectionID() {
 		notify(s.updates.cursor)
 	}
@@ -151,4 +156,8 @@ func (s *LineChartState) SetSeriesVisible(id string, visible bool) bool {
 // that is enabled for display. New series are visible by default.
 func (s *LineChartState) SeriesVisible(id string) bool {
 	return s.core.SeriesVisible(id)
+}
+
+func (s *LineChartState) layoutRevision() uint64 {
+	return s.core.StructRev() + s.core.XGeomRev() + s.core.Visibility()
 }

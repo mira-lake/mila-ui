@@ -53,7 +53,7 @@ func mountToolCallIcon(
 				stamp: paintutil.TokenStamp(env.tokens.Get()),
 			}
 		}, func(_, prev any) {
-			if prev != nil && alive && env.inView.Peek() && !env.winHidden.Peek() && canvas.Valid() {
+			if prev != nil && alive && env.visible() && canvas.Valid() {
 				canvas.Repaint()
 			}
 		})
@@ -104,7 +104,7 @@ func mountToolCallIcon(
 		if next.instant || (env.syncDisabled != nil && env.syncDisabled()) {
 			core.Step(true, true, true, false, next.running, next.hovered, time.Time{}, 0, 0, 0)
 			fp.Cancel()
-			if initialized && !onlyEnterDis && env.inView.Peek() && !env.winHidden.Peek() && (visualChanged || prevPhase != cardcore.IconIdle) && canvas.Valid() {
+			if initialized && !onlyEnterDis && env.visible() && (visualChanged || prevPhase != cardcore.IconIdle) && canvas.Valid() {
 				canvas.Repaint()
 			}
 			prevPhase = cardcore.IconIdle
@@ -125,7 +125,7 @@ func mountToolCallIcon(
 		if phase == cardcore.IconIdle {
 			fp.Cancel()
 		}
-		if initialized && env.inView.Peek() && !env.winHidden.Peek() && (visualChanged || phase != cardcore.IconIdle || prevPhase != cardcore.IconIdle) && canvas.Valid() {
+		if initialized && env.visible() && (visualChanged || phase != cardcore.IconIdle || prevPhase != cardcore.IconIdle) && canvas.Valid() {
 			canvas.Repaint()
 		}
 		prevPhase = phase

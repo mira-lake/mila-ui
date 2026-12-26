@@ -160,8 +160,7 @@ func buildCollabListLive(
 	c *ui.Context,
 	state *CollaborationState,
 	f *collabFilterSnap,
-	showTags bool,
-	holdActive *bool,
+	showTags, hovered bool,
 	o CollaborationOptions,
 ) *collabListLive {
 	d := f.base.data
@@ -170,8 +169,6 @@ func buildCollabListLive(
 	showCompleted := f.showCompleted
 	dir := c.Direction()
 
-	hovered := !c.WindowHidden().Peek() && state.overList
-	*holdActive = hovered
 	held := state.orderHold.Apply(hovered, filtered.CurrentID, filtered.Dispatched)
 	childSessions, subagents := state.planner.SplitDispatched(held)
 	cols := threadcore.ComputeCollabColumns(filtered, childSessions, subagents, showCompleted, showTags, d.Now, collabElapsedShortW, collabElapsedLongW)

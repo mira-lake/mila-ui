@@ -454,3 +454,141 @@ func TestThemePickerAcceptsReadersWithNonComparableFields(t *testing.T) {
 		t.Fatal("preset did not reach its current owner")
 	}
 }
+
+func TestTintCommitSourceSwitchAndSyncFlushThemeSwapDoNotLeakPreview(t *testing.T) {
+	t.Run("source-switch-in-commit-without-echo", func(t *testing.T) {
+		initA := appearance.SettingsValue{Theme: theme.AppearanceOptions{Mode: theme.AppearanceDark, Tint: theme.TintPercent(25)}, Zoom: 1}
+		initB := appearance.SettingsValue{Theme: theme.AppearanceOptions{Mode: theme.AppearanceLight, Tint: theme.TintPercent(60)}, Zoom: 1}
+		a, b := ui.NewSignal(initA), ui.NewSignal(initB)
+		owner := ui.NewSignal(a)
+		switched := false
+		leakedPreviews := 0
+
+		tt := testkit.New(t, func() {
+			ui.DynamicOn(owner.Get, func(src *ui.Signal[appearance.SettingsValue]) {
+				appearance.SettingsPanel(nil, src, appearance.SettingsOptions{
+					HidePreview: true,
+					OnTintPreview: func(ti theme.Tint) {
+						if switched {
+							leakedPreviews++
+						}
+					},
+					OnTintCommit: func(theme.Tint) {
+						if src == a {
+							switched = true
+							owner.Set(b)
+						}
+					},
+				})
+			})
+		}, testkit.WithSize(900, 2600), testkit.WithReduceMotion(true))
+		tt.SetLocale("en")
+		tt.Frame()
+
+		sl := tt.MustAccessByRole(ui.RoleSlider, "Interface color tint")
+		y := sl.Bounds.Y + sl.Bounds.H/2
+		tt.Press(ui.Point{X: sl.Bounds.X + sl.Bounds.W*0.25, Y: y}, 0)
+		tt.MoveTo(ui.Point{X: sl.Bounds.X + sl.Bounds.W*0.80, Y: y})
+		tt.Release(ui.Point{X: sl.Bounds.X + sl.Bounds.W*0.80, Y: y})
+		tt.Frame()
+
+		if !switched {
+			t.Fatal("OnTintCommit did not switch owner")
+		}
+		if leakedPreviews != 0 {
+			t.Fatalf("stale OnTintPreview leaked after source switch in OnTintCommit: %d", leakedPreviews)
+		}
+	})
+
+	t.Run("sync-flush-theme-swap-in-commit", func(t *testing.T) {
+		val := appearance.SettingsValue{Theme: theme.AppearanceOptions{Mode: theme.AppearanceDark, Tint: theme.TintPercent(25)}, Zoom: 1}
+		model := ui.NewSignal(val)
+		swapped := false
+		leakedPreviews := 0
+
+		tt := testkit.New(t, func() {
+			appearance.SettingsPanel(nil, model, appearance.SettingsOptions{
+				HidePreview: true,
+				OnTintPreview: func(theme.Tint) {
+					if swapped {
+						leakedPreviews++
+					}
+				},
+				OnTintCommit: func(theme.Tint) {
+					swapped = true
+					val.Theme.Mode = theme.AppearanceLight
+					model.Set(val)
+					ui.Flush()
+				},
+			})
+		}, testkit.WithSize(900, 2600), testkit.WithReduceMotion(true))
+		tt.SetLocale("en")
+		tt.Frame()
+
+		sl := tt.MustAccessByRole(ui.RoleSlider, "Interface color tint")
+		y := sl.Bounds.Y + sl.Bounds.H/2
+		tt.Press(ui.Point{X: sl.Bounds.X + sl.Bounds.W*0.25, Y: y}, 0)
+		tt.MoveTo(ui.Point{X: sl.Bounds.X + sl.Bounds.W*0.80, Y: y})
+		tt.Release(ui.Point{X: sl.Bounds.X + sl.Bounds.W*0.80, Y: y})
+		tt.Frame()
+
+		if !swapped {
+			t.Fatal("OnTintCommit did not swap theme")
+		}
+		if leakedPreviews != 0 {
+			t.Fatalf("stale OnTintPreview leaked after synchronous flush theme swap: %d", leakedPreviews)
+		}
+	})
+}
+
+func TestTintCommitSameBatchWatchRollbackAllowsSubsequentEdits(t *testing.T) {
+	initialTint := theme.TintPercent(25)
+	val := appearance.SettingsValue{Theme: theme.AppearanceOptions{Mode: theme.AppearanceDark, Tint: initialTint}, Zoom: 1}
+	model := ui.NewSignal(val)
+	enforceRollback := true
+	commits := 0
+
+	tt := testkit.New(t, func() {
+		ui.Watch(func() theme.Tint { return model.Get().Theme.Tint }, func(next, _ theme.Tint) {
+			if enforceRollback && next != initialTint {
+				cur := model.Peek()
+				cur.Theme.Tint = initialTint
+				model.Set(cur)
+			}
+		})
+		appearance.SettingsPanel(nil, model, appearance.SettingsOptions{
+			HidePreview: true,
+			OnTintCommit: func(ti theme.Tint) {
+				commits++
+				cur := model.Peek()
+				cur.Theme.Tint = ti
+				model.Set(cur)
+			},
+		})
+	}, testkit.WithSize(900, 2600), testkit.WithReduceMotion(true))
+	tt.SetLocale("en")
+	tt.Frame()
+
+	sl := tt.MustAccessByRole(ui.RoleSlider, "Interface color tint")
+	y := sl.Bounds.Y + sl.Bounds.H/2
+	tt.Press(ui.Point{X: sl.Bounds.X + sl.Bounds.W*0.25, Y: y}, 0)
+	tt.MoveTo(ui.Point{X: sl.Bounds.X + sl.Bounds.W*0.65, Y: y})
+	tt.Release(ui.Point{X: sl.Bounds.X + sl.Bounds.W*0.65, Y: y})
+	tt.Frame()
+
+	if commits != 1 || model.Peek().Theme.Tint != initialTint {
+		t.Fatalf("same-batch rollback setup failed: commits=%d tint=%+v", commits, model.Peek().Theme.Tint)
+	}
+
+	// Stop rolling back and perform a new edit; the slider must still accept edits.
+	enforceRollback = false
+	sl = tt.MustAccessByRole(ui.RoleSlider, "Interface color tint")
+	tt.ClickAt(center(sl.Bounds))
+	tt.Frame()
+	tt.Key(0, ui.KeyRight)
+	tt.Frame()
+
+	if commits < 2 || model.Peek().Theme.Tint == initialTint {
+		t.Fatalf("subsequent tint edit dropped after same-batch rollback: commits=%d tint=%+v", commits, model.Peek().Theme.Tint)
+	}
+}
