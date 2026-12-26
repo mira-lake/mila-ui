@@ -184,3 +184,23 @@ func TestSessionEmptyAndNumericStringKeys(t *testing.T) {
 		t.Fatalf("built %q", built)
 	}
 }
+
+func TestUnchangedIntAndPointerKeysAllocFree(t *testing.T) {
+	src := ui.NewSignal(0)
+	target := new(int)
+	var builds int
+	tt := newTester(t, func() {
+		ui.DynamicOn(func() int { return src.Get() & 1 }, func(int) { builds++ })
+		Keyed(func() *int {
+			_ = src.Get()
+			return target
+		}, func(*int) { builds++ })
+	})
+	tt.Frame()
+	if n := testing.AllocsPerRun(32, func() {
+		src.Set(src.Peek() + 2)
+		tt.Frame()
+	}); n != 0 || builds != 2 {
+		t.Fatalf("unchanged keys allocated %v times per frame, total builds %d", n, builds)
+	}
+}

@@ -22,7 +22,7 @@ func TestPickerSessionGenerationsAreMonotonicAndValueIndependent(t *testing.T) {
 		a1 := ui.Button("Field")
 		fieldPop = bindDatePopup(a1, ui.NewSignal(false), popupLifecycle{
 			openSig:     field.openSig,
-			openSeq:     field.openSeq,
+			closeEpoch:  func() uint64 { return field.closeEpoch },
 			isPresented: func() bool { return field.presented },
 			onBegin:     func() { field.presented = true },
 			onClose:     func() { field.dismiss() },
@@ -31,7 +31,7 @@ func TestPickerSessionGenerationsAreMonotonicAndValueIndependent(t *testing.T) {
 		a2 := ui.Button("Reel")
 		reelPop = bindDatePopup(a2, ui.NewSignal(false), popupLifecycle{
 			openSig:     reel.openSig,
-			openSeq:     reel.openSeq,
+			closeEpoch:  func() uint64 { return reel.closeEpoch },
 			isPresented: func() bool { return reel.wasOpen },
 			onBegin:     func() { reel.wasOpen = true },
 			onClose:     func() { reel.closePopup() },

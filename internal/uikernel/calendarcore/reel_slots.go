@@ -43,11 +43,12 @@ const (
 // ReelColSpec describes one logical and measured drum column in a DateReel.
 type ReelColSpec struct {
 	Kind     ReelColKind
+	Cyclic   bool
+	Align    ReelAlign
 	Key      string
 	Label    string
 	Count    int
-	Cyclic   bool
-	Align    ReelAlign
+	SlotBase int // Integer origin of the local animation coordinates.
 	PageStep int
 	Width    float32
 	PadL     float32
@@ -160,9 +161,10 @@ func NearestReelSlot(target float32, want int, spec ReelColSpec) int {
 	}
 	current := int(math.Round(float64(target)))
 	delta := ModFloor(want, spec.Count) - ModFloor(current, spec.Count)
-	if delta > spec.Count/2 {
+	distance := float64(current+delta) - float64(target)
+	if distance > float64(spec.Count)/2 {
 		delta -= spec.Count
-	} else if delta < -spec.Count/2 {
+	} else if distance < -float64(spec.Count)/2 {
 		delta += spec.Count
 	}
 	return current + delta
@@ -231,23 +233,19 @@ func (p ReelDomain) CandidateForSlot(draft time.Time, sp ReelColSpec, rawSlot in
 		discrete = ModFloor(rawSlot, sp.Count)
 		clampedRaw = rawSlot
 	} else {
-		maxIdx := max(0, sp.Count-1)
-		if sp.Kind == ReelColCalendarDay {
-			maxIdx = max(0, DaysInMonth(draft.Year(), draft.Month())-1)
-		}
-		rawSlot = max(0, min(maxIdx, rawSlot))
+		lo, hi := ColumnBoundsRange(sp, draft)
+		rawSlot = max(lo, min(hi, rawSlot))
 		discrete = rawSlot
 		clampedRaw = rawSlot
 	}
 
 	loc := draft.Location()
-	yr, mo, dy := draft.Year(), draft.Month(), draft.Day()
+	yr, mo, dy := draft.Date()
 	hr, mn := draft.Hour(), draft.Minute()
 
 	switch sp.Kind {
 	case ReelColRelativeDay:
-		day := AddCivilDays(p.MinDay, discrete)
-		yr, mo, dy = day.Year(), day.Month(), day.Day()
+		yr, mo, dy = time.Date(p.MinDay.Year(), p.MinDay.Month(), p.MinDay.Day()+discrete, 0, 0, 0, 0, time.UTC).Date()
 	case ReelColMonth:
 		mo = time.Month(discrete + 1)
 		dy = min(dy, DaysInMonth(yr, mo))
@@ -269,7 +267,19 @@ func (p ReelDomain) CandidateForSlot(draft time.Time, sp ReelColSpec, rawSlot in
 		hr = discrete*12 + (hr % 12)
 	}
 
-	return time.Date(yr, mo, dy, hr, mn, 0, 0, loc), clampedRaw
+	if cand, ok := wallSlot(yr, mo, dy, hr, mn, loc, draft); ok {
+		return cand, clampedRaw
+	}
+	// Date edits may land on a day with a missing hour. Keep that day
+	// when possible. Direct clock edits into a gap leave the draft intact.
+	if sp.Kind < ReelColHour {
+		if day, ok := civilDateExact(yr, mo, dy, loc); ok {
+			if cand, ok := momentOnCivilDay(day, hr, mn, p.MinuteStep, loc); ok {
+				return cand, clampedRaw
+			}
+		}
+	}
+	return draft, clampedRaw
 }
 
 // StepSlot resolves the target slot for a directional step delta from current.
@@ -280,6 +290,23 @@ func (p ReelDomain) StepSlot(draft time.Time, sp ReelColSpec, current, delta int
 		return current, false
 	}
 	target := current + delta
+	if sp.Kind == ReelColHour || sp.Kind == ReelColMinute || sp.Kind == ReelColPeriod {
+		direction := 1
+		if delta < 0 {
+			direction = -1
+		}
+		for range sp.Count {
+			if !sp.Cyclic {
+				target = max(0, min(target, sp.Count-1))
+			}
+			cand, _ := p.CandidateForSlot(draft, sp, target)
+			if p.IndexFor(cand, sp.Kind) == ModFloor(target, sp.Count) {
+				return target, true
+			}
+			target += direction
+		}
+		return current, false
+	}
 	if p.Constraints.DisabledDate == nil || (sp.Kind != ReelColRelativeDay && sp.Kind != ReelColCalendarDay) {
 		return target, true
 	}
@@ -296,15 +323,21 @@ func (p ReelDomain) StepSlot(draft time.Time, sp ReelColSpec, current, delta int
 	}
 	target = max(lo, min(hi, target))
 	for offset := 0; offset <= min(MaxReelDateSearchDays, hi-lo); offset++ {
-		for _, cand := range [...]int{target + direction*offset, target - direction*offset} {
+		for side, cand := range [...]int{target + direction*offset, target - direction*offset} {
+			if offset == 0 && side != 0 {
+				continue
+			}
 			if cand < lo || cand > hi {
 				continue
 			}
-			day := AddCivilDays(p.MinDay, cand)
+			var day time.Time
+			var exists bool
 			if sp.Kind == ReelColCalendarDay {
-				day = CivilDate(draft.Year(), draft.Month(), cand+1, draft.Location())
+				day, exists = civilDateExact(draft.Year(), draft.Month(), cand+1, draft.Location())
+			} else {
+				day, exists = civilDateExact(p.MinDay.Year(), p.MinDay.Month(), p.MinDay.Day()+cand, draft.Location())
 			}
-			if DayAllowed(day, p.MinDay, p.MaxDay, p.Constraints) {
+			if exists && DayAllowed(day, p.MinDay, p.MaxDay, p.Constraints) {
 				return cand, true
 			}
 		}

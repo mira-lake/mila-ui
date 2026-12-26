@@ -361,11 +361,10 @@ func isCSSScopeHeader(code string) bool {
 	case '{', '}', ')', ']', ',', ';', '"', '\'', '`', '$', '(', '!':
 		return false
 	}
-	if strings.Contains(sel, "[]") || strings.Contains(sel, "map[") || strings.Contains(sel, ":=") ||
-		strings.Contains(sel, ": ") || strings.Contains(sel, ":\t") ||
-		strings.Contains(sel, "=>") || strings.Contains(sel, "->") ||
-		strings.Contains(sel, "&&") || strings.Contains(sel, "||") {
-		return false
+	for _, token := range [...]string{"[]", "map[", ":=", ": ", ":\t", "=>", "->", "&&", "||"} {
+		if strings.Contains(sel, token) {
+			return false
+		}
 	}
 	// Reject '=' outside attribute selector brackets '[...]'.
 	bracketDepth := 0

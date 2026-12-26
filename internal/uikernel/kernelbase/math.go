@@ -172,6 +172,12 @@ func FiniteSub32(a, b float32) float32 {
 // FiniteLerp32 linearly interpolates between a and b by t, falling back to
 // saturated float64 arithmetic when intermediate float32 operations overflow.
 func FiniteLerp32(a, b, t float32) float32 {
+	if (t == 0 || t == 1) && IsFinite32(a) && IsFinite32(b) {
+		if t == 0 {
+			return a
+		}
+		return b
+	}
 	r := a + (b-a)*t
 	if IsFinite32(r) {
 		return r
@@ -182,7 +188,7 @@ func FiniteLerp32(a, b, t float32) float32 {
 // Smoothstep64 evaluates the Hermite smoothstep curve between edge0 and edge1.
 // Non-finite inputs fail closed to 0; when edge1 <= edge0 it acts as a step at edge1.
 func Smoothstep64(edge0, edge1, x float64) float64 {
-	if math.IsNaN(edge0) || math.IsNaN(edge1) || math.IsNaN(x) {
+	if !IsFinite64(edge0) || !IsFinite64(edge1) || !IsFinite64(x) {
 		return 0
 	}
 	if edge1 <= edge0 {

@@ -158,15 +158,21 @@ func TestGaugeSettledThresholdDoesNotFlashOnRetarget(t *testing.T) {
 		{"interior-threshold", 0, 100, 29, 70, ""},
 		{"subnormal-fraction", 0, 1, math.SmallestNonzeroFloat64, 1, ""},
 		{"exact-upper-endpoint", -1e17, 1, 1, -1e17, "u"},
+		{"rounding-tie", 0, 75, 10.5, 0, "u"},
+		{"collapsed-fractions", -1e17, 1, 0, -1e17, "u"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			value := ui.NewSignal(tc.from)
+			bands := []gauge.GaugeThreshold{{From: tc.from, Label: "Reached", Tone: gauge.Warning}}
+			if tc.from < tc.hi {
+				bands = append(bands, gauge.GaugeThreshold{From: tc.hi, Label: "Full", Tone: gauge.Danger})
+			}
 			h := testkit.New(t, func() {
 				gauge.Gauge(value, gauge.Options{
 					Min:        constFloat(tc.lo),
 					Max:        constFloat(tc.hi),
 					Unit:       prop.Str(tc.unit),
-					Thresholds: constThresholds([]gauge.GaugeThreshold{{From: tc.from, Label: "Reached", Tone: gauge.Warning}}),
+					Thresholds: constThresholds(bands),
 				})
 			}, testkit.WithSize(240, 240))
 			h.Advance(time.Second)
@@ -175,6 +181,33 @@ func TestGaugeSettledThresholdDoesNotFlashOnRetarget(t *testing.T) {
 			h.Frame()
 			if !bytes.Equal(before, h.Image().Pix) {
 				t.Error("retarget changed the settled ring, readout or threshold before time advanced")
+			}
+		})
+	}
+}
+
+func TestGaugeRangeChangePreservesReading(t *testing.T) {
+	for _, limits := range [][2]float64{{0, 200}, {20, 160}} {
+		t.Run(fmt.Sprint(limits), func(t *testing.T) {
+			bounds := ui.NewSignal([2]float64{0, 100})
+			view := func() {
+				gauge.Gauge(50.0, gauge.Options{
+					Min:        func() float64 { return bounds.Get()[0] },
+					Max:        func() float64 { return bounds.Get()[1] },
+					Unit:       prop.Str("u"),
+					Thresholds: constThresholds([]gauge.GaugeThreshold{{From: 75, Label: "High", Tone: gauge.Danger}}),
+				})
+			}
+			h := testkit.New(t, view, testkit.WithSize(240, 240))
+			h.Advance(time.Second)
+			bounds.Set(limits)
+			h.Frame()
+			ref := testkit.New(t, view, testkit.WithSize(240, 240), testkit.WithReduceMotion(true))
+			for _, step := range []time.Duration{0, 100 * time.Millisecond} {
+				h.Advance(step)
+				if !bytes.Equal(h.Image().Pix, ref.Image().Pix) || h.MustAccessByRole(ui.RoleMeter, "").Value != "50u" {
+					t.Errorf("range change painted a different reading or band at %s", step)
+				}
 			}
 		})
 	}
