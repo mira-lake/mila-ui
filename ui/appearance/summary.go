@@ -3,9 +3,11 @@ package appearance
 import (
 	"fmt"
 	"math"
+	"strconv"
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -14,11 +16,135 @@ import (
 
 const (
 	tooltipDelayBrisk    = 3 * time.Second / 10 // 300 ms
-	tooltipDelayBriskMax = 2 * time.Second / 5  // 400 ms
 	tooltipDelayStandard = 3 * time.Second / 5  // 600 ms
-	tooltipDelayCalmMin  = 4 * time.Second / 5  // 800 ms
 	tooltipDelayCalm     = time.Second          // 1000 ms
+
+	defaultBaseSizeDIP float32 = 14
+	zoomMin            float32 = 0.25
+	zoomMax            float32 = 5.0
+
+	presetOptionPrefix = "p:"
 )
+
+var presetsByMode = map[theme.AppearanceMode][]theme.PresetInfo{
+	theme.AppearanceLight: theme.PresetsFor(theme.AppearanceLight),
+	theme.AppearanceDark:  theme.PresetsFor(theme.AppearanceDark),
+}
+
+func isFinite32(v float32) bool {
+	return !math.IsNaN(float64(v)) && !math.IsInf(float64(v), 0)
+}
+
+func canonicalFloat32Bits(v float32) uint32 {
+	if math.IsNaN(float64(v)) {
+		return 0x7fc00000
+	}
+	if v == 0 {
+		return 0
+	}
+	return math.Float32bits(v)
+}
+
+func tintBitsOf(t theme.Tint) uint32 {
+	if !t.IsSet() {
+		return 0
+	}
+	return canonicalFloat32Bits(t.Amount(theme.DefaultTintAmount))
+}
+
+type themeSnapshotKey struct {
+	mode             theme.AppearanceMode
+	lightPreset      theme.PresetID
+	darkPreset       theme.PresetID
+	accent           s.Color
+	radius           theme.RadiusStyle
+	tintSet          bool
+	tintBits         uint32
+	panelMaterial    theme.PanelMaterial
+	uiFont           string
+	monoFont         string
+	readingFont      string
+	baseSizeBits     uint32
+	readingSizeBits  uint32
+	highContrast     bool
+	highContrastDiff bool
+	reduceMotion     bool
+}
+
+func canonicalThemeKey(t theme.AppearanceOptions) themeSnapshotKey {
+	return themeSnapshotKey{
+		mode:             normalizeMode(t.Mode),
+		lightPreset:      t.LightPreset,
+		darkPreset:       t.DarkPreset,
+		accent:           t.Accent,
+		radius:           t.Radius,
+		tintSet:          t.Tint.IsSet(),
+		tintBits:         tintBitsOf(t.Tint),
+		panelMaterial:    t.PanelMaterial,
+		uiFont:           t.Typography.UIFont,
+		monoFont:         t.Typography.MonoFont,
+		readingFont:      t.Typography.ReadingFont,
+		baseSizeBits:     canonicalFloat32Bits(t.Typography.BaseSize),
+		readingSizeBits:  canonicalFloat32Bits(t.Typography.ReadingSize),
+		highContrast:     t.HighContrast,
+		highContrastDiff: t.HighContrastDiff,
+		reduceMotion:     t.ReduceMotion,
+	}
+}
+
+func (k themeSnapshotKey) withTint(t theme.Tint) themeSnapshotKey {
+	k.tintSet = t.IsSet()
+	k.tintBits = tintBitsOf(t)
+	return k
+}
+
+func (k themeSnapshotKey) withoutTint() themeSnapshotKey {
+	k.tintSet = false
+	k.tintBits = 0
+	return k
+}
+
+func normalizeAccentColor(c s.Color) s.Color {
+	if c.A == 0 {
+		return s.Color{}
+	}
+	if c.Themed() {
+		return c
+	}
+	return theme.SRGBA8(c.R, c.G, c.B, 255)
+}
+
+func effectiveRadius(style theme.RadiusStyle) theme.RadiusStyle {
+	switch style {
+	case theme.RadiusSharp:
+		return theme.RadiusSharp
+	case theme.RadiusSoft:
+		return theme.RadiusSoft
+	default:
+		return theme.RadiusCompact
+	}
+}
+
+func effectivePanelMaterial(m theme.PanelMaterial) theme.PanelMaterial {
+	if m == theme.PanelTranslucent {
+		return theme.PanelTranslucent
+	}
+	return theme.PanelSolid
+}
+
+func effectiveCodeStyle(style codeblock.CodeStyle) codeblock.CodeStyle {
+	switch style {
+	case codeblock.CodeStyleMila,
+		codeblock.CodeStyleClassic,
+		codeblock.CodeStyleCatppuccin,
+		codeblock.CodeStyleGitHub,
+		codeblock.CodeStyleTokyoNight,
+		codeblock.CodeStyleDracula:
+		return style
+	default:
+		return codeblock.CodeStyleAuto
+	}
+}
 
 // ThemeModifiedCount counts how many Section 1 (theme, color, shape, contrast,
 // syntax) fields in v differ from the default Dark Moon configuration. Both
@@ -26,28 +152,26 @@ const (
 // Mode, matching section and page reset semantics.
 func ThemeModifiedCount(v SettingsValue) int {
 	opts := v.Theme
-	var defaults theme.AppearanceOptions
-	mode := normalizeMode(opts.Mode)
 	n := 0
-	if mode != theme.AppearanceDark {
+	if normalizeMode(opts.Mode) != theme.AppearanceDark {
 		n++
 	}
-	if opts.LightPreset != defaults.LightPreset {
+	if effectivePresetID(theme.AppearanceLight, opts.LightPreset) != theme.PresetMoon {
 		n++
 	}
-	if opts.DarkPreset != defaults.DarkPreset {
+	if effectivePresetID(theme.AppearanceDark, opts.DarkPreset) != theme.PresetMoon {
 		n++
 	}
-	if opts.Accent.A != 0 {
+	if normalizeAccentColor(opts.Accent).A != 0 {
 		n++
 	}
 	if opts.Tint.IsSet() {
 		n++
 	}
-	if opts.Radius != theme.RadiusCompact {
+	if effectiveRadius(opts.Radius) != theme.RadiusCompact {
 		n++
 	}
-	if opts.PanelMaterial != theme.PanelSolid {
+	if effectivePanelMaterial(opts.PanelMaterial) != theme.PanelSolid {
 		n++
 	}
 	if opts.HighContrast {
@@ -56,7 +180,7 @@ func ThemeModifiedCount(v SettingsValue) int {
 	if opts.HighContrastDiff {
 		n++
 	}
-	if v.CodeStyle != codeblock.CodeStyleAuto {
+	if effectiveCodeStyle(v.CodeStyle) != codeblock.CodeStyleAuto {
 		n++
 	}
 	return n
@@ -67,25 +191,25 @@ func ThemeModifiedCount(v SettingsValue) int {
 func LayoutModifiedCount(v SettingsValue) int {
 	opts := v.Theme
 	n := 0
-	if math.Abs(float64(effectiveZoom(v.Zoom)-1.0)) > 0.001 {
+	if isZoomModified(v.Zoom) {
 		n++
 	}
 	if effectiveReadingWidth(v.ReadingWidth) != ReadingWidthRegular {
 		n++
 	}
-	if opts.Typography.ReadingSize != 0 {
+	if hasExplicitReadingSize(opts) {
 		n++
 	}
-	if opts.Typography.UIFont != "" {
+	if strings.TrimSpace(opts.Typography.UIFont) != "" {
 		n++
 	}
-	if opts.Typography.MonoFont != "" {
+	if strings.TrimSpace(opts.Typography.MonoFont) != "" {
 		n++
 	}
-	if effectiveBaseSizeDIP(opts) != 14 {
+	if isBaseSizeModified(opts) {
 		n++
 	}
-	if opts.Typography.ReadingFont != "" {
+	if strings.TrimSpace(opts.Typography.ReadingFont) != "" {
 		n++
 	}
 	return n
@@ -95,7 +219,7 @@ func LayoutModifiedCount(v SettingsValue) int {
 // background throttling, and tooltip delay) fields in v differ from defaults.
 func MotionModifiedCount(v SettingsValue) int {
 	n := 0
-	if v.Motion.MaxFPS != motion.FPSAuto {
+	if isMaxFPSModified(v.Motion.MaxFPS) {
 		n++
 	}
 	if v.Motion.ReduceMotion {
@@ -131,7 +255,7 @@ func (m messages) summary(v SettingsValue) string {
 		parts = append(parts, m.presetLabel(resolvePresetInfo(mode, activePresetID(v.Theme, mode))))
 	}
 
-	switch v.Theme.Radius {
+	switch effectiveRadius(v.Theme.Radius) {
 	case theme.RadiusSharp:
 		parts = append(parts, m.text("appearanceRadiusSharp"))
 	case theme.RadiusSoft:
@@ -151,21 +275,7 @@ func (m messages) summary(v SettingsValue) string {
 		parts = append(parts, m.text("appearanceReadingWidthRegularShort"))
 	}
 
-	if v.Motion.ReduceMotion {
-		parts = append(parts, m.text("appearanceMotionReducedShort"))
-	} else {
-		switch v.Motion.MaxFPS {
-		case motion.FPS120:
-			parts = append(parts, "120 FPS")
-		case motion.FPS60:
-			parts = append(parts, "60 FPS")
-		case motion.FPS30:
-			parts = append(parts, "30 FPS")
-		default:
-			parts = append(parts, m.text("appearanceFPSAutoShort"))
-		}
-	}
-
+	parts = append(parts, m.motionFPSLabel(v.Motion))
 	return strings.Join(parts, " · ")
 }
 
@@ -185,12 +295,16 @@ func activePresetID(opts theme.AppearanceOptions, mode theme.AppearanceMode) the
 	return opts.LightPreset
 }
 
+func presetsForMode(mode theme.AppearanceMode) []theme.PresetInfo {
+	return presetsByMode[normalizeMode(mode)]
+}
+
 func resolvePresetInfo(mode theme.AppearanceMode, id theme.PresetID) theme.PresetInfo {
 	mode = normalizeMode(mode)
 	if mode == theme.AppearanceBlack {
 		return theme.PresetInfo{Mode: theme.AppearanceBlack}
 	}
-	presets := theme.PresetsFor(mode)
+	presets := presetsForMode(mode)
 	for _, info := range presets {
 		if info.ID == id {
 			return info
@@ -202,16 +316,19 @@ func resolvePresetInfo(mode theme.AppearanceMode, id theme.PresetID) theme.Prese
 	return theme.PresetInfo{Mode: mode, ID: theme.PresetMoon, Name: "Moon"}
 }
 
+func effectivePresetID(mode theme.AppearanceMode, id theme.PresetID) theme.PresetID {
+	return resolvePresetInfo(mode, id).ID
+}
+
 func presetOptionID(id theme.PresetID) string {
-	var defaults theme.AppearanceOptions
-	if id == defaults.LightPreset {
-		return "moon"
-	}
-	return string(id)
+	return presetOptionPrefix + string(id)
 }
 
 func presetFromOptionID(id string) theme.PresetID {
-	if id == "" || id == "moon" {
+	if rest, ok := strings.CutPrefix(id, presetOptionPrefix); ok {
+		return theme.PresetID(rest)
+	}
+	if id == "" {
 		return theme.PresetMoon
 	}
 	return theme.PresetID(id)
@@ -228,19 +345,23 @@ func (m messages) modeLabel(mode theme.AppearanceMode) string {
 	}
 }
 
-func (m messages) modeAndPresetSummary(opts theme.AppearanceOptions) string {
-	mode := normalizeMode(opts.Mode)
+func (m messages) modeAndPresetSummary(mode theme.AppearanceMode, preset theme.PresetID) string {
+	mode = normalizeMode(mode)
 	if mode == theme.AppearanceBlack {
 		return m.modeLabel(mode)
 	}
-	return m.modeLabel(mode) + " · " + m.presetLabel(resolvePresetInfo(mode, activePresetID(opts, mode)))
+	return m.modeLabel(mode) + " · " + m.presetLabel(resolvePresetInfo(mode, preset))
 }
 
 func effectiveZoom(z float32) float32 {
-	if z <= 0 || math.IsNaN(float64(z)) || math.IsInf(float64(z), 0) {
+	if z <= 0 || !isFinite32(z) {
 		return 1
 	}
-	return z
+	return max(zoomMin, min(zoomMax, z))
+}
+
+func isZoomModified(z float32) bool {
+	return math.Abs(float64(effectiveZoom(z)-1.0)) > 0.001
 }
 
 func effectiveReadingWidth(w ReadingWidth) ReadingWidth {
@@ -254,33 +375,76 @@ func effectiveReadingWidth(w ReadingWidth) ReadingWidth {
 	}
 }
 
-func effectiveBaseSizeDIP(opts theme.AppearanceOptions) int {
+func effectiveBaseSize(opts theme.AppearanceOptions) float32 {
 	bs := opts.Typography.BaseSize
-	if bs <= 0 || math.IsNaN(float64(bs)) || math.IsInf(float64(bs), 0) {
-		return 14
+	if bs <= 0 || !isFinite32(bs) {
+		return defaultBaseSizeDIP
 	}
-	v := int(math.Round(float64(bs)))
-	if v < int(theme.BaseSizeMin) {
-		return int(theme.BaseSizeMin)
+	return max(theme.BaseSizeMin, min(theme.BaseSizeMax, bs))
+}
+
+func isBaseSizeModified(opts theme.AppearanceOptions) bool {
+	return math.Abs(float64(effectiveBaseSize(opts)-defaultBaseSizeDIP)) > 0.001
+}
+
+func baseSizeOptionID(opts theme.AppearanceOptions) string {
+	bs := effectiveBaseSize(opts)
+	rounded := math.Round(float64(bs))
+	if math.Abs(float64(bs)-rounded) <= 0.001 {
+		return strconv.Itoa(int(rounded))
 	}
-	if v > int(theme.BaseSizeMax) {
-		return int(theme.BaseSizeMax)
+	return ""
+}
+
+func formatDIP(size float32) string {
+	rounded := math.Round(float64(size))
+	if math.Abs(float64(size)-rounded) <= 0.001 {
+		return fmt.Sprintf("%d DIP", int(rounded))
 	}
-	return v
+	return fmt.Sprintf("%g DIP", size)
+}
+
+func hasExplicitReadingSize(opts theme.AppearanceOptions) bool {
+	rs := opts.Typography.ReadingSize
+	return rs > 0 && isFinite32(rs)
+}
+
+func followReadingSize(opts theme.AppearanceOptions) float32 {
+	return max(theme.ReadingSizeMin, min(theme.ReadingSizeMax, effectiveBaseSize(opts)+2))
+}
+
+func effectiveReadingSize(opts theme.AppearanceOptions) float32 {
+	if !hasExplicitReadingSize(opts) {
+		return followReadingSize(opts)
+	}
+	return max(theme.ReadingSizeMin, min(theme.ReadingSizeMax, opts.Typography.ReadingSize))
+}
+
+func readingSize(opts theme.AppearanceOptions) float64 {
+	return float64(effectiveReadingSize(opts))
+}
+
+func effectiveTooltipDelay(d time.Duration) time.Duration {
+	if d <= 0 {
+		return tooltipDelayStandard
+	}
+	return d
 }
 
 func isStandardTooltipDelay(d time.Duration) bool {
-	return d == 0 || d == tooltipDelayStandard
+	return effectiveTooltipDelay(d) == tooltipDelayStandard
 }
 
 func tooltipDelayID(d time.Duration) string {
-	switch {
-	case d > 0 && d <= tooltipDelayBriskMax:
+	switch effectiveTooltipDelay(d) {
+	case tooltipDelayBrisk:
 		return "brisk"
-	case d >= tooltipDelayCalmMin:
+	case tooltipDelayStandard:
+		return "standard"
+	case tooltipDelayCalm:
 		return "calm"
 	default:
-		return "standard"
+		return ""
 	}
 }
 
@@ -295,16 +459,43 @@ func tooltipDelayFromID(id string) time.Duration {
 	}
 }
 
+func effectiveMaxFPS(fps float32) float32 {
+	if fps <= 0 || !isFinite32(fps) {
+		return motion.FPSAuto
+	}
+	return fps
+}
+
+func isMaxFPSModified(fps float32) bool {
+	return effectiveMaxFPS(fps) != motion.FPSAuto
+}
+
+func (m messages) motionFPSLabel(policy motion.Policy) string {
+	if policy.ReduceMotion {
+		return m.text("appearanceMotionReducedShort")
+	}
+	eff := effectiveMaxFPS(policy.MaxFPS)
+	if eff == motion.FPSAuto {
+		return m.text("appearanceFPSAutoShort")
+	}
+	if eff >= 1 && eff <= 1e6 && float64(eff) == math.Trunc(float64(eff)) {
+		return fmt.Sprintf("%d FPS", int(eff))
+	}
+	return fmt.Sprintf("%g FPS", eff)
+}
+
 func motionFPSID(fps float32) string {
-	switch {
-	case fps == motion.FPS120:
+	switch effectiveMaxFPS(fps) {
+	case motion.FPSAuto:
+		return "auto"
+	case motion.FPS120:
 		return "120"
-	case fps == motion.FPS60:
+	case motion.FPS60:
 		return "60"
-	case fps == motion.FPS30:
+	case motion.FPS30:
 		return "30"
 	default:
-		return "auto"
+		return ""
 	}
 }
 
@@ -321,14 +512,23 @@ func motionFPSFromID(id string) float32 {
 	}
 }
 
+func zoomStopID(z float32) string {
+	return fmt.Sprintf("%d", int(math.Round(float64(z*100))))
+}
+
 func zoomLevelID(z float32) string {
-	snapped := theme.StepZoom(effectiveZoom(z), 0)
-	return fmt.Sprintf("%d", int(math.Round(float64(snapped*100))))
+	eff := effectiveZoom(z)
+	for _, level := range theme.ZoomLevels() {
+		if math.Abs(float64(eff-level)) <= 0.001 {
+			return zoomStopID(level)
+		}
+	}
+	return ""
 }
 
 func zoomFromID(id string) float32 {
 	for _, z := range theme.ZoomLevels() {
-		if fmt.Sprintf("%d", int(math.Round(float64(z*100)))) == id {
+		if zoomStopID(z) == id {
 			return z
 		}
 	}
@@ -336,7 +536,7 @@ func zoomFromID(id string) float32 {
 }
 
 func radiusID(style theme.RadiusStyle) string {
-	switch style {
+	switch effectiveRadius(style) {
 	case theme.RadiusSharp:
 		return "sharp"
 	case theme.RadiusSoft:

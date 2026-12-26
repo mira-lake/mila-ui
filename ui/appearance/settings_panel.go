@@ -18,12 +18,13 @@ import (
 
 type panel struct {
 	*controls
-	state   *SettingsState
-	value   ui.Reader[SettingsValue]
-	opts    SettingsOptions
-	preview *ui.Memo[*SettingsValue]
-	tint    *ui.Signal[theme.Tint]
-	font    readingFont
+	state       *SettingsState
+	value       ui.Reader[SettingsValue]
+	opts        SettingsOptions
+	tint        *ui.Signal[theme.Tint]
+	themeReset  *ui.Signal[uint64]
+	layoutReset *ui.Signal[uint64]
+	font        readingFont
 }
 
 // SettingsPanel renders theme, typography and motion settings with an
@@ -44,6 +45,7 @@ func SettingsPanel(state *SettingsState, value ui.Reader[SettingsValue], o Setti
 	}
 	state.init()
 
+	bounded := o.FillHeight || o.ViewportHeight > 0
 	var fillStyle s.Attr
 	if o.FillHeight {
 		fillStyle = s.Of(s.Height(s.Fill), s.MinHeight(0))
@@ -53,12 +55,16 @@ func SettingsPanel(state *SettingsState, value ui.Reader[SettingsValue], o Setti
 	if o.FillHeight {
 		root.Style(fillStyle)
 	}
+	var rootSize ui.Reader[ui.Size]
+	if bounded && !o.HideHeader {
+		rootSize = root.Size()
+	}
 	u := newControls(root, nilValue)
 	build := func() {
 		p := &panel{controls: u, state: state, value: value, opts: o}
 		p.initDrafts()
 		if !o.HideHeader {
-			p.header()
+			p.mountHeader(bounded, rootSize)
 		}
 		p.stage()
 	}
@@ -70,6 +76,30 @@ func SettingsPanel(state *SettingsState, value ui.Reader[SettingsValue], o Setti
 		build()
 	})
 	return root
+}
+
+func (p *panel) mountHeader(bounded bool, rootSize ui.Reader[ui.Size]) {
+	if !bounded {
+		p.header()
+		return
+	}
+	maxHeaderH := ui.NewMemo(func() s.Length {
+		h := float32(0)
+		if rootSize != nil {
+			h = rootSize.Get().Height
+		}
+		if h <= 0 {
+			if p.opts.ViewportHeight > 0 {
+				return s.Px(max(96, p.opts.ViewportHeight*0.45))
+			}
+			return s.Auto
+		}
+		// Reserve a usable viewport for the stage below even when Description is very long.
+		return s.Px(max(72, min(h*0.45, h-204)))
+	})
+	ui.ScrollView().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), s.MaxHeight(maxHeaderH.Get)).Children(func() {
+		p.header()
+	})
 }
 
 func (p *panel) header() {
@@ -103,10 +133,21 @@ func (p *panel) stage() {
 	}
 	preview := func() {
 		ui.Show(st.PreviewExpanded, func() {
-			p.workbench(&st.Theme, p.preview, o.AvailableWidth)
+			live := readers.Func[SettingsValue](func() SettingsValue {
+				v := p.value.Get()
+				v.Theme.Tint = p.tint.Get()
+				return v
+			})
+			p.workbench(&st.Theme, live, o.AvailableWidth)
 		})
 	}
-	var refocus bool
+	var (
+		refocus   bool
+		curToggle ui.Element
+	)
+	ui.OnCleanup(func() {
+		curToggle = ui.Element{}
+	})
 	stageOpts := settings.PinnedStageOptions{
 		Title:  p.label("appearanceStageTitle"),
 		Status: func() string { return p.status() },
@@ -128,6 +169,27 @@ func (p *panel) stage() {
 				},
 				Style: button.Style{Variant: button.Quiet, Size: button.Small},
 			}).Style(s.Height(22), s.Padding(0, 7), microFont())
+
+			if bounded && !refocus && curToggle.Valid() && curToggle != btn && ui.Untrack(curToggle.Focused) && p.enabledPeek() {
+				refocus = true
+			}
+			curToggle = btn
+
+			wasFocused := ui.Untrack(btn.Focused)
+			if bounded {
+				readers.WatchBool(btn.Focused, func(next, _ bool) {
+					wasFocused = next
+				})
+				ui.OnCleanup(func() {
+					if curToggle == btn {
+						curToggle = ui.Element{}
+						if wasFocused && p.enabledPeek() {
+							refocus = true
+						}
+					}
+				})
+			}
+
 			btn.OnClick(p.action(btn, func() {
 				refocus = bounded && ui.Untrack(btn.Focused)
 				st.PreviewExpanded.Set(!st.PreviewExpanded.Peek())
@@ -139,8 +201,8 @@ func (p *panel) stage() {
 							return
 						}
 						refocus = false
-						if *p.alive && btn.Valid() && p.enabled() {
-							btn.Focus()
+						if *p.alive && curToggle.Valid() && p.enabled() {
+							curToggle.Focus()
 						}
 					})
 				}
@@ -185,10 +247,11 @@ func (p *panel) stage() {
 }
 
 func (p *panel) status() string {
-	t := p.preview.Get().Theme
+	t := p.value.Get().Theme
+	tint := p.tint.Get()
 	return i18n.TextFor(string(p.locale()), "appearanceStageStatus", map[string]any{
 		"size": int(math.Round(readingSize(t))),
-		"tint": int(math.Round(float64(t.Tint.Percent(theme.DefaultTintAmount)))),
+		"tint": int(math.Round(float64(tint.Percent(theme.DefaultTintAmount)))),
 	})
 }
 
@@ -224,6 +287,9 @@ func (p *panel) resetAll() {
 		o.OnReadingWidthChange(ReadingWidthRegular)
 	}
 	if o.OnThemeChange != nil && p.enabled() {
-		o.OnThemeChange(theme.AppearanceOptions{Mode: theme.AppearanceDark})
+		p.applyTheme(func(t *theme.AppearanceOptions) {
+			resetThemeSectionFields(t)
+			t.Typography = theme.TypographyOptions{}
+		})
 	}
 }

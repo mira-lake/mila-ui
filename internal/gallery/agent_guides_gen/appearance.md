@@ -24,7 +24,7 @@ Choose a theme with `appearance.ThemePicker` or edit all display preferences wit
 
 - Retain one `ThemePickerState` or `SettingsState` per control and window; nil state uses mount-local storage, nil `ui.Reader` disables edits, neither requires `Close()`.
 - Wrap `ThemePicker` or `SettingsPanel` in `ui.DynamicOn` keyed by profile/state identity when switching profiles or structural options (`HidePreview`, `HideHeader`, `FillHeight`, `ViewportHeight`); changing owners discards old drafts.
-- Use `appearance.NewSettingsState()` when setting `PreviewPinned` before mounting; zero-initialized `SettingsState` initializes signals lazily on mount (`PreviewPinned` true, `PreviewExpanded` false).
+- Use `appearance.NewSettingsState()` when setting `PreviewPinned` before mounting; zero-initialized `SettingsState` initializes signals lazily on mount (`PreviewPinned` true, `PreviewExpanded` false). Use `SettingsState.PreviewExpanded` (not `SettingsState.Theme.PreviewExpanded`) to control the `SettingsPanel` live preview stage.
 - Call `SettingsState.ResetDrafts()` after external reset actions to clear slider-drag and custom reading font drafts while preserving disclosure and scroll state (`SettingsPanel` calls this automatically before `OnResetAll`).
 - Hosts own window theme, zoom (`ui.Watch` + `ui.Current().SetZoom`), motion (`motion.Adopt`), `Theme.TooltipDelay`, and persistence via `theme.AdoptAppearance`/`theme.AdoptOptions`, publishing edits from `OnChange`/`OnThemeChange`, `OnTintPreview`, `OnTintCommit`, `OnCodeStyleChange`, `OnZoomChange`, `OnReadingWidthChange`, `OnMotionChange`, `OnTooltipDelayChange`, and `OnResetAll`.
 
@@ -32,7 +32,7 @@ Choose a theme with `appearance.ThemePicker` or edit all display preferences wit
 
 - `ThemePicker` stores `LightPreset` and `DarkPreset` independently and collapses Layer 2 into one inset notice under `theme.AppearanceBlack` (zero preset radios). `ThemeModifiedCount` counts both polarities independently so inactive-polarity edits keep reset enabled.
 - `SettingsValue.Theme` carries the committed `theme.Tint`; apply `OnTintPreview` drags to the adopted `*theme.Appearance` (e.g., via a preview signal/memo) and store the tint only in `OnTintCommit`. Canceling a tint or reading-size drag restores pre-drag previews; disabling, hiding, unmounting, or replacing `SettingsValue.Theme` aborts in-flight drags without stale callbacks.
-- Custom `SettingsOptions.Accents` entries need unique non-empty `ID` and unique `Color`; invalid or duplicate entries are skipped.
+- Custom `SettingsOptions.Accents` entries need unique non-empty `ID` and non-transparent unique `Color` after RGB normalization (symbolic theme colors stay dynamic); invalid or duplicate entries are skipped. Custom `SettingsOptions.UIFonts` / `MonoFonts` catalogs may place the empty-`Family` system-default entry at any index.
 - Both previews start collapsed (`HidePreview: true` omits them). With `ViewportHeight > 0` or `FillHeight: true`, a collapsed `SettingsPanel` stays in one bounded scroll region (`SettingsState.PreviewScroll`) with Pin hidden until expanded; when `HidePreview: true` and unbounded, it flows naturally inside a scrolling host (such as `surface.Drawer`).
 - Pass `SettingsOptions.HostUIFont` to preserve bundled/CJK fallback chains; floating panel material locks to solid under OLED Black or OS `ReduceTransparency`. Swatch caching excludes `theme.Tint` so live tint drags avoid recomputing miniatures.
 
