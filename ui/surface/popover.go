@@ -159,13 +159,11 @@ func PopoverWith(anchor ui.Element, open *ui.Signal[bool], o PopoverOptions, bod
 	// A popup follows both its anchor and the declaring subtree.
 	ownerDis.requireView = true
 	dirReader := mount.WatchDirection(c, owner)
-	// Pass ownerDis so leaf anchors (ui.Text/ui.Link) have a verified ancestor
-	// disabled source while container anchors continue probing their own
-	// disabled state as well.
-	layout := overlay.WatchAnchorLayoutWith(anchorSrc, ownerDis)
+	// Keep geometry ready for opening, including for leaf anchors. The
+	// presentation gate checks ownerDis only while the popup is requested.
+	layout := overlay.WatchAnchorLayoutWith(anchorSrc, readers.FlagOf(nil))
 
-	initial := anchorSrc.Peek()
-	preopen := open.Peek()
+	initial, preopen := anchorSrc.Peek(), open.Peek()
 	mountPopover := func(el ui.Element) {
 		if !el.Valid() {
 			return
@@ -179,13 +177,23 @@ func PopoverWith(anchor ui.Element, open *ui.Signal[bool], o PopoverOptions, bod
 				el.Expanded(false)
 			}
 		})
-		blocked := ui.NewSignal(false).OwnedWrite()
+		// A new anchor can already have bounds while its first InView sample
+		// is pending. Finish the opening input batch before giving its key
+		// release to a newly focused panel.
+		rebound := el != initial && gate.Peek().BeforeLayout
+		blocked := ui.NewSignal(rebound).OwnedWrite()
+		if rebound {
+			c.Post(func() { blocked.Set(false) })
+		}
 		available := func() bool {
-			a := gate.Get()
-			if blocked.Get() || a.Hidden || a.Disabled || anchorSrc.Get() != el || mount.DisabledSync(el, probe) {
+			if !open.Get() || blocked.Get() {
 				return false
 			}
-			return layout.Ready().Get() && a.InView || preopen && el == initial && a.BeforeLayout
+			a := gate.Get()
+			if a.Hidden || a.Disabled || anchorSrc.Get() != el || mount.DisabledSync(el, probe) {
+				return false
+			}
+			return layout.Ready().Get() && (a.InView || rebound && a.BeforeLayout) || preopen && el == initial && a.BeforeLayout
 		}
 		presence := overlay.NewPresence(open, available, o.OnDismiss)
 		el.Expanded(presence.Signal())

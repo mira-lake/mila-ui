@@ -155,16 +155,15 @@ func styleRowAction(row, action ui.Element, readActive func() bool, opts ...RowA
 		if !alive || pending {
 			return
 		}
-		if now&focused != 0 && returning.Peek() {
-			syncInput()
-			return
-		}
-		if (now&visible != 0) == inputEnabled.Peek() {
+		// Finish the row's native focus binding before redirecting focus
+		// to the last surviving action, even when it was already visible.
+		resume := now&focused != 0 && returning.Peek()
+		if !resume && (now&visible != 0) == inputEnabled.Peek() {
 			return
 		}
 		// The marker reports after paint. Other changes can happen during
 		// a press or a focus transfer, which must finish before we retarget.
-		if now&hovered != was&hovered {
+		if !resume && now&hovered != was&hovered {
 			syncInput()
 			return
 		}
