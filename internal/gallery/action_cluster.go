@@ -573,6 +573,18 @@ func renderActionClusterRail(d *actionClusterDemo, width float32) {
 						}
 						return fmt.Sprintf("%s: %d / 3", actionClusterCopy(c.Locale(), "BotsRunning"), running)
 					}).Style(clusterCounter())
+					ui.Row().Style(style.Wrap(true), style.Gap(10), style.Align(style.Center)).Children(func() {
+						legend := func(key string, dot func(*theme.Tokens) style.Color) {
+							ui.Row().Style(style.Gap(5), style.Align(style.Center)).Children(func() {
+								ui.Box().Style(style.Size(7, 7), style.Radius(theme.RadiusPill), style.NoShrink(true),
+									style.Background(func() style.Color { return dot(tokens.Get()) })).AccessHidden(true)
+								ui.Text(liveText(actionClusterCopy, key)).Style(clusterCaption())
+							})
+						}
+						legend("BotLegendHealthy", func(t *theme.Tokens) style.Color { return t.Status.Success.Mark })
+						legend("BotLegendWatching", func(t *theme.Tokens) style.Color { return t.Status.Info.Mark })
+						legend("BotLegendWarning", func(t *theme.Tokens) style.Color { return t.Status.Warning.Mark })
+					})
 					clusterLastAction(d.BotLast, clusterCaption())
 				})
 

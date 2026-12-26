@@ -60,6 +60,7 @@ func sparklineDashedLine(p *ui.Painter, x0, x1, y float32, c style.Color) {
 
 type sparklineLayer struct {
 	xs, ys    []float32
+	isolated  []int
 	linePath  *ui.Path
 	areaPath  *ui.Path
 	alpha     float32
@@ -83,18 +84,17 @@ func sparklineSamplePaths(s chartcore.SparklineSamples, path, areaBuf *ui.Path, 
 		chartcore.ClipLinePath(uiPathSink{path}, cr, s.Xs, s.Ys, s.Wide, curve, scale)
 		return nil, [2]float32{0, 1}
 	}
-	chartcore.BuildLinePath(uiPathSink{path}, cr, s.Xs, s.Ys, curve)
-	var fill *ui.Path
 	if area {
 		if areaBuf == nil {
 			areaBuf = &ui.Path{}
 		} else {
 			areaBuf.Reset()
 		}
-		fill = areaBuf
-		chartcore.BuildAreaPath(uiPathSink{fill}, cr, s.Xs, s.Lows, s.Ys, curve)
+		chartcore.BuildAreaAndLinePaths(uiPathSink{areaBuf}, uiPathSink{path}, cr, s.Xs, s.Lows, s.Ys, curve)
+		return areaBuf, [2]float32{0, 1}
 	}
-	return fill, [2]float32{0, 1}
+	chartcore.BuildLinePath(uiPathSink{path}, cr, s.Xs, s.Ys, curve)
+	return nil, [2]float32{0, 1}
 }
 
 func (m *sparklinePaint) drawLine(p *ui.Painter, r ui.Rect, o SparklineOptions, curve chartcore.Curve, color, lineWash style.Color, selected int, hasDiverging bool, dq, cq float32, colors sparklinePaintColors) {
@@ -122,20 +122,24 @@ func (m *sparklinePaint) drawLine(p *ui.Painter, r ui.Rect, o SparklineOptions, 
 	var layersBuf [2]sparklineLayer
 	layerCount := 0
 
-	buildLayer := func(samples chartcore.SparklineSamples, c chartcore.Curve, pathBuf, areaBuf *ui.Path, alpha float32) {
-		last := chartcore.LastFiniteIndex(samples.Ys)
+	buildLayer := func(samples *chartcore.SparklineSamples, c chartcore.Curve, pathBuf, areaBuf *ui.Path, alpha float32, updateStats bool) {
+		if updateStats {
+			samples.UpdateStats()
+		}
+		last := samples.LastValid
 		if last < 0 || alpha <= 1e-3 {
 			return
 		}
 		var lp, ap *ui.Path
 		var gradient [2]float32
 		if len(samples.Xs) >= 2 {
-			ap, gradient = sparklineSamplePaths(samples, pathBuf, areaBuf, plot, c, o.Area, p.Scale())
+			ap, gradient = sparklineSamplePaths(*samples, pathBuf, areaBuf, plot, c, o.Area, p.Scale())
 			lp = pathBuf
 		}
 		layersBuf[layerCount] = sparklineLayer{
 			xs:        samples.Xs,
 			ys:        samples.Ys,
+			isolated:  samples.Isolated,
 			linePath:  lp,
 			areaPath:  ap,
 			alpha:     alpha,
@@ -146,7 +150,7 @@ func (m *sparklinePaint) drawLine(p *ui.Painter, r ui.Rect, o SparklineOptions, 
 	}
 
 	if dq >= 1 {
-		last := chartcore.LastFiniteIndex(m.core.Target.Ys)
+		last := m.core.Target.LastValid
 		if last >= 0 {
 			var lp, ap *ui.Path
 			if len(m.core.Target.Xs) >= 2 {
@@ -160,6 +164,7 @@ func (m *sparklinePaint) drawLine(p *ui.Painter, r ui.Rect, o SparklineOptions, 
 			layersBuf[0] = sparklineLayer{
 				xs:        m.core.Target.Xs,
 				ys:        m.core.Target.Ys,
+				isolated:  m.core.Target.Isolated,
 				linePath:  lp,
 				areaPath:  ap,
 				alpha:     1,
@@ -173,15 +178,15 @@ func (m *sparklinePaint) drawLine(p *ui.Painter, r ui.Rect, o SparklineOptions, 
 		switch m.core.Mode {
 		case chartcore.SparklineMorphResample:
 			m.core.SampleResampled(dq)
-			buildLayer(m.core.Samples, chartcore.CurveLinear, &m.path, &m.areaPath, 1)
+			buildLayer(&m.core.Samples, chartcore.CurveLinear, &m.path, &m.areaPath, 1, true)
 
 		case chartcore.SparklineMorphCrossfade:
-			buildLayer(m.core.Outgoing, m.core.FadeCurve, &m.fadePath, &m.fadeAreaPath, 1-dq)
-			buildLayer(m.core.Target, curve, &m.path, &m.areaPath, dq)
+			buildLayer(&m.core.Outgoing, m.core.FadeCurve, &m.fadePath, &m.fadeAreaPath, 1-dq, false)
+			buildLayer(&m.core.Target, curve, &m.path, &m.areaPath, dq, false)
 
 		default:
 			m.core.MorphPoints(&m.core.Samples, dq)
-			buildLayer(m.core.Samples, curve, &m.path, &m.areaPath, 1)
+			buildLayer(&m.core.Samples, curve, &m.path, &m.areaPath, 1, true)
 		}
 	}
 
@@ -233,16 +238,10 @@ func (m *sparklinePaint) drawLine(p *ui.Painter, r ui.Rect, o SparklineOptions, 
 			if l.linePath != nil {
 				p.StrokePath(l.linePath, strokeW, color.Alpha(a))
 			}
-			for i := range l.xs {
-				if math.IsNaN(float64(l.ys[i])) || l.ys[i] < 0 || l.ys[i] > 1 {
-					continue
-				}
-				isolated := (i == 0 || math.IsNaN(float64(l.ys[i-1]))) && (i == len(l.ys)-1 || math.IsNaN(float64(l.ys[i+1])))
-				if isolated {
-					d := min(float32(4.4), r.H*0.3)
-					ix, iy := chart.X(plot, l.xs[i]), chart.Y(plot, l.ys[i])
-					p.Fill(ui.Rect{X: ix - d/2, Y: iy - d/2, W: d, H: d}, color.Alpha(a), d/2)
-				}
+			for _, i := range l.isolated {
+				d := min(float32(4.4), r.H*0.3)
+				ix, iy := chart.X(plot, l.xs[i]), chart.Y(plot, l.ys[i])
+				p.Fill(ui.Rect{X: ix - d/2, Y: iy - d/2, W: d, H: d}, color.Alpha(a), d/2)
 			}
 		}
 	}

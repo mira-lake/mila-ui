@@ -2,8 +2,6 @@ package codeblock
 
 import (
 	"math"
-	"slices"
-	"sort"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -26,19 +24,6 @@ var locatePulseTiming = codeblockcore.PulseTiming{
 	ReducedHold: locatePulseReducedHoldDuration,
 	ReducedFade: theme.DurationSlow,
 }
-
-type highlightSpanList [][2]int
-
-// Len returns the number of clamped highlight line spans.
-func (s highlightSpanList) Len() int { return len(s) }
-
-// Less orders highlight spans by starting line, then ending line.
-func (s highlightSpanList) Less(i, j int) bool {
-	return s[i][0] < s[j][0] || (s[i][0] == s[j][0] && s[i][1] < s[j][1])
-}
-
-// Swap exchanges two highlight spans in place.
-func (s highlightSpanList) Swap(i, j int) { s[i], s[j] = s[j], s[i] }
 
 type highlightPaletteKey struct {
 	background       s.Color
@@ -141,16 +126,8 @@ func codeHighlightPalette(face *ui.Theme, syntax *editor.Theme, host s.Color) ed
 	for kind := range resolved.Tokens {
 		resolveField(&resolved.Tokens[kind].Color, defaults.Tokens[kind].Color)
 	}
-	if !editorPaletteHasWide(&resolved) && !isWideColor(host) {
-		core := codeblockcore.ResolveHighlightPalette(syntaxToCore(&resolved), syntaxToCore(defaults), toCoreRGBA(host))
-		resolved.Background = fromCoreRGBA(core.Background)
-		resolved.Text = fromCoreRGBA(core.Text)
-		resolved.LineNumber = fromCoreRGBA(core.LineNumber)
-		resolved.ActiveLineNumber = fromCoreRGBA(core.ActiveLineNumber)
-		resolved.ActiveLine = fromCoreRGBA(core.ActiveLine)
-		for kind, ek := range editorTokenKinds {
-			resolved.Tokens[ek].Color = fromCoreRGBA(core.Tokens[kind])
-		}
+	if !isWideColor(resolved.Background) && !isWideColor(host) {
+		resolved.Background = fromCoreRGBA(codeblockcore.Composite(toCoreRGBA(resolved.Background), toCoreRGBA(host)))
 		return resolved
 	}
 	resolved.Background = theme.Composite(resolved.Background, host)
@@ -181,16 +158,32 @@ func applyCodeHighlights(
 	now time.Time,
 	st *State,
 	highlights []CodeLineRange,
+	highlightsSeq uint64,
 	hasCustomTheme bool,
 	colorMode CodeColorMode,
 	tok theme.Tokens,
 	style CodeStyle,
 	contrastSyntax *editor.Theme,
 	hidden bool,
+	paused bool,
 	reduced bool,
 ) highlightApplyResult {
+	spansChanged := !st.highlightSpansValid || st.highlightSpansSeq != highlightsSeq || st.highlightSpansLines != st.lines
+	if spansChanged {
+		spans := st.staticSpans[:0]
+		for _, r := range highlights {
+			if first, last, ok := codeblockcore.ClampLineRange(r.First, r.Last, st.lines); ok {
+				spans = append(spans, [2]int{first, last})
+			}
+		}
+		st.staticSpans = codeblockcore.MergeLineSpans(spans)
+		st.highlightSpansSeq = highlightsSeq
+		st.highlightSpansLines = st.lines
+		st.highlightSpansValid = true
+	}
+
 	shade := tok.Accent.Blue.SurfacePressed
-	markLines := codeblockcore.UseGutterMarks(len(highlights) > 0, hasCustomTheme, codeblockcore.Style(style), codeblockcore.ColorMode(colorMode), tok.Traits.FlatRestingSurfaces)
+	markLines := codeblockcore.UseGutterMarks(len(st.staticSpans) > 0, hasCustomTheme, codeblockcore.Style(style), codeblockcore.ColorMode(colorMode), tok.Traits.FlatRestingSurfaces)
 	if tok.Traits.FlatRestingSurfaces {
 		shade = tok.Selection.TextSurface
 		if markLines {
@@ -200,11 +193,15 @@ func applyCodeHighlights(
 
 	step := codeblockcore.PulseStep{Line: -1}
 	if st.pulse.Active() {
-		step = st.pulse.Advance(now, st.lines, hidden, reduced, locatePulseTiming)
+		if hidden {
+			st.pulse.Clear()
+		} else if !paused {
+			step = st.pulse.Advance(now, st.lines, false, reduced, locatePulseTiming)
+		}
 	}
 	pulseStrength := step.Strength
 
-	if len(highlights) > 0 || pulseStrength > 0 {
+	if len(st.staticSpans) > 0 || pulseStrength > 0 {
 		paletteKey := makeHighlightPaletteKey(contrastSyntax)
 		if !st.highlightNativeValid || st.highlightNativePalette != paletteKey {
 			st.highlightNativePalette = paletteKey
@@ -216,7 +213,7 @@ func applyCodeHighlights(
 			st.highlightCache.SyncPalette(&coreSyntax)
 		}
 	}
-	if !markLines && len(highlights) > 0 {
+	if !markLines && len(st.staticSpans) > 0 {
 		if isWideColor(shade) || isWideColor(contrastSyntax.Background) {
 			if st.highlightNativeWash != shade {
 				st.highlightNativeWash = shade
@@ -241,13 +238,8 @@ func applyCodeHighlights(
 	if pulseStrength > 0 && step.Line >= 0 && step.Line < st.lines {
 		pulseLine = step.Line
 		base := contrastSyntax.Background
-		if !markLines && shade.A != 0 {
-			for _, r := range highlights {
-				if codeblockcore.RangeContainsLine(r.First, r.Last, pulseLine) {
-					base = shade
-					break
-				}
-			}
+		if !markLines && shade.A != 0 && codeblockcore.SpanListContains(st.staticSpans, pulseLine) {
+			base = shade
 		}
 		if isWideColor(pulseBase) || isWideColor(base) {
 			wash := theme.WithAlpha8(pulseBase, pulseWash.A)
@@ -265,35 +257,23 @@ func applyCodeHighlights(
 		}
 	}
 
-	staticChanged := !slices.Equal(st.highlights, highlights) || st.highlightLines != st.lines || st.highlightColor != shade || st.highlightMarks != markLines
+	staticChanged := spansChanged || st.highlightColor != shade || st.highlightMarks != markLines
 	if staticChanged {
-		st.highlights, st.highlightLines, st.highlightColor = slices.Clone(highlights), st.lines, shade
+		st.highlightColor = shade
 		st.view.LineBackgrounds = st.view.LineBackgrounds[:0]
 		if markLines || st.highlightMarks {
 			st.view.GutterMarks = st.view.GutterMarks[:0]
 		}
 		st.highlightMarks = markLines
 		if markLines {
-			var spans [][2]int
-			for _, r := range highlights {
-				if first, last, ok := codeblockcore.ClampLineRange(r.First, r.Last, st.lines); ok {
-					spans = append(spans, [2]int{first, last})
-				}
-			}
-			sort.Sort(highlightSpanList(spans))
-			lastAdded := -1
-			for _, sp := range spans {
-				start := max(sp[0], lastAdded+1)
-				for line := start; line <= sp[1]; line++ {
+			for _, sp := range st.staticSpans {
+				for line := sp[0]; line <= sp[1]; line++ {
 					st.view.GutterMarks = append(st.view.GutterMarks, editor.GutterMark{Line: line, Color: shade})
-					lastAdded = line
 				}
 			}
 		} else {
-			for _, r := range highlights {
-				if first, last, ok := codeblockcore.ClampLineRange(r.First, r.Last, st.lines); ok {
-					st.view.LineBackgrounds = append(st.view.LineBackgrounds, editor.LineBackground{First: first, Last: last, Color: shade})
-				}
+			for _, sp := range st.staticSpans {
+				st.view.LineBackgrounds = append(st.view.LineBackgrounds, editor.LineBackground{First: sp[0], Last: sp[1], Color: shade})
 			}
 		}
 		st.staticBgCount = len(st.view.LineBackgrounds)
@@ -322,13 +302,39 @@ func applyCodeHighlights(
 }
 
 type wrapMetricsKey struct {
-	sourceRev  uint64
-	width      int32
-	fontSize   float32
-	lineHeight float32
-	scale      float32
-	firstVis   int
-	lastVis    int
+	sourceRev   uint64
+	textWidth   int32
+	lineNumbers bool
+	fontFamily  string
+	fontSize    float32
+	lineHeight  float32
+	scale       float32
+	firstVis    int
+	lastVis     int
+}
+
+func (k wrapMetricsKey) matchesLayout(other wrapMetricsKey) bool {
+	return k.sourceRev == other.sourceRev &&
+		k.textWidth == other.textWidth &&
+		k.lineNumbers == other.lineNumbers &&
+		k.fontFamily == other.fontFamily &&
+		k.fontSize == other.fontSize &&
+		k.lineHeight == other.lineHeight &&
+		k.scale == other.scale
+}
+
+func makeWrapMetricsKey(st *State, rW, scale float32, firstVis, lastVis int) wrapMetricsKey {
+	return wrapMetricsKey{
+		sourceRev:   st.revision,
+		textWidth:   quantizeWidth(rW - st.view.GutterWidth()),
+		lineNumbers: st.view.LineNumbers == editor.LineNumbersOn,
+		fontFamily:  st.view.Font.Family,
+		fontSize:    st.view.Font.Size,
+		lineHeight:  st.view.LineHeight,
+		scale:       scale,
+		firstVis:    firstVis,
+		lastVis:     lastVis,
+	}
 }
 
 type wrapMetricsCache struct {
@@ -338,17 +344,18 @@ type wrapMetricsCache struct {
 	firstVis int
 	tops     []float64
 
-	postGen uint64
-	posted  bool
-	postedK wrapMetricsKey
+	postGen       uint64
+	posted        bool
+	postedK       wrapMetricsKey
+	postedRepaint bool
 }
 
 func quantizeWidth(w float32) int32 {
 	return int32(math.Round(float64(w * 2)))
 }
 
-func (wc *wrapMetricsCache) lineTop(st *State, lh float32, line int) float64 {
-	if st.wrap && wc != nil && wc.valid && wc.key.sourceRev == st.revision {
+func (wc *wrapMetricsCache) lineTop(st *State, key wrapMetricsKey, lh float32, line int) float64 {
+	if st.wrap && wc != nil && wc.valid && wc.key.matchesLayout(key) {
 		idx := line - wc.firstVis
 		if idx >= 0 && idx < len(wc.tops) {
 			return wc.tops[idx]
@@ -364,6 +371,7 @@ func (wc *wrapMetricsCache) requestSample(
 	alive *bool,
 	key wrapMetricsKey,
 	needsWB func() bool,
+	followEnabled func() bool,
 	wrappedBottomSig *ui.Signal[float64],
 	atEndSig *ui.Signal[bool],
 	repaintOnChange bool,
@@ -371,29 +379,35 @@ func (wc *wrapMetricsCache) requestSample(
 	if wc == nil || !st.wrap || !*alive {
 		return
 	}
-	if wc.valid && wc.key == key {
+	if wc.valid && wc.key == key && !st.pendingFollowEnd {
 		if wc.posted {
 			wc.posted = false
+			wc.postedRepaint = false
 			wc.postGen++
 		}
 		return
 	}
 	if wc.posted && wc.postedK == key {
+		if repaintOnChange {
+			wc.postedRepaint = true
+		}
 		return
 	}
 	wc.postGen++
 	gen := wc.postGen
 	wc.posted = true
 	wc.postedK = key
+	wc.postedRepaint = repaintOnChange
 	c.Post(func() {
 		if !*alive || gen != wc.postGen {
 			return
 		}
+		shouldRepaint := wc.postedRepaint
 		wc.posted = false
-		if !st.wrap {
+		wc.postedRepaint = false
+		if !st.wrap || st.revision != key.sourceRev {
 			return
 		}
-		curRev := st.revision
 		firstVis, lastVis := st.view.VisibleLines()
 		firstVis, lastVis, ok := codeblockcore.ClampVisibleLines(firstVis, lastVis, st.lines)
 		if !ok {
@@ -404,32 +418,47 @@ func (wc *wrapMetricsCache) requestSample(
 		if lastVis >= firstVis {
 			count = lastVis - firstVis + 2
 		}
-		tops := make([]float64, count)
-		for i := range tops {
-			tops[i] = st.view.LineTop(firstVis + i)
+		changed := !wc.valid || !wc.key.matchesLayout(key) || wc.firstVis != firstVis || len(wc.tops) != count || math.Abs(wc.totalH-totalH) > 0.5
+		if cap(wc.tops) < count {
+			wc.tops = make([]float64, count)
+			changed = true
+		} else {
+			wc.tops = wc.tops[:count]
 		}
-		changed := !wc.valid || wc.firstVis != firstVis || !slices.Equal(wc.tops, tops) || math.Abs(wc.totalH-totalH) > 0.5
-		key.sourceRev = curRev
+		for i := range wc.tops {
+			v := st.view.LineTop(firstVis + i)
+			if !changed && wc.tops[i] != v {
+				changed = true
+			}
+			wc.tops[i] = v
+		}
 		key.firstVis = firstVis
 		key.lastVis = lastVis
 		wc.key = key
 		wc.valid = true
 		wc.totalH = totalH
 		wc.firstVis = firstVis
-		wc.tops = tops
 		if needsWB != nil && needsWB() && wrappedBottomSig != nil && math.Abs(wrappedBottomSig.Peek()-totalH) > 0.5 {
 			wrappedBottomSig.Set(totalH)
 		}
-		if atEndSig != nil && !st.pendingFollowEnd {
-			ae := codeblockcore.AtEnd(st.ready, totalH, st.view.ViewportHeight(), st.view.ScrollY())
-			if atEndSig.Peek() != ae {
-				atEndSig.Set(ae)
-			}
-		}
-		if changed && repaintOnChange && view.Valid() {
+		st.reconcileFollowAfterLayout(totalH, st.view.ViewportHeight(), followEnabled, atEndSig, view)
+		if changed && shouldRepaint && view.Valid() {
 			view.Repaint()
 		}
 	})
+}
+
+func firstOverlappingStaticSpan(bgs []editor.LineBackground, line int) int {
+	lo, hi := 0, len(bgs)
+	for lo < hi {
+		mid := int(uint(lo+hi) >> 1)
+		if bgs[mid].Last < line {
+			lo = mid + 1
+		} else {
+			hi = mid
+		}
+	}
+	return lo
 }
 
 func attachGutterHighlightOverlay(
@@ -440,6 +469,7 @@ func attachGutterHighlightOverlay(
 	paintState *highlightPaintState,
 	wrapCache *wrapMetricsCache,
 	needsWB func() bool,
+	followEnabled func() bool,
 	wrappedBottomSig *ui.Signal[float64],
 	atEndSig *ui.Signal[bool],
 	alive *bool,
@@ -448,12 +478,15 @@ func attachGutterHighlightOverlay(
 	var scrollPosted bool
 	var postedH float32
 	var postedLine int
-	var followPostGen uint64
-	var followPosted bool
 	var samplePostGen uint64
 	var samplePending bool
 	var pendingAtEnd bool
 	var pendingWB float64
+	var pendingFollow bool
+	var charWidthValid bool
+	var charWidthFont editor.Font
+	var charWidthScale float32
+	var charWidthVal float32
 
 	view.DrawOver(func(p *ui.Painter, r ui.Rect) {
 		if !*alive || r.W <= 0 || r.H <= 0 {
@@ -479,7 +512,10 @@ func attachGutterHighlightOverlay(
 					idx := codeblockcore.ClampLineIndex(st.pendingScrollLine, st.lines)
 					st.applyUpperThirdScroll(idx, float64(wantH))
 					st.pendingScrollLine = 0
-					st.restoreReadingScroll = false
+					st.followLocked = followEnabled != nil && followEnabled() && !st.hasSelection() && st.atEnd()
+					if st.followLocked {
+						st.followScrollY = ui.Untrack(st.view.ScrollY)
+					}
 					if view.Valid() {
 						view.Repaint()
 					}
@@ -489,120 +525,111 @@ func attachGutterHighlightOverlay(
 			scrollPosted = false
 			scrollPostGen++
 		}
-		if st.pendingFollowEnd && st.pendingScrollLine <= 0 {
-			wantH := r.H
-			if !followPosted {
-				followPostGen++
-				gen := followPostGen
-				followPosted = true
-				c.Post(func() {
-					if !*alive || gen != followPostGen {
-						return
-					}
-					followPosted = false
-					if !st.pendingFollowEnd {
-						return
-					}
-					st.pendingFollowEnd = false
-					target := codeblockcore.EndScrollY(st.view.LineTop(st.lines), float64(wantH))
-					st.view.SetScrollY(target)
-					st.readingScroll = st.view.ScrollY()
-					if view.Valid() {
-						view.Repaint()
-					}
-				})
-			}
-		} else if followPosted {
-			followPosted = false
-			followPostGen++
-		}
 
-		// Observe committed scroll-at-end and wrapped bottom directly on view.DrawOver
-		// (never calling editor.State.LineTop during paint) so any scroll of the
-		// editor viewport updates atEndSig without relying on sibling repaints.
-		if !st.pendingFollowEnd {
-			scale := p.Scale()
-			lh := codechrome.LineHeight(st.view.Font, st.view.LineHeight, scale)
-			totalH := float64(st.lines) * float64(lh)
-			haveTotalH := true
-			if st.wrap && wrapCache != nil {
-				firstVis, lastVis := st.view.VisibleLines()
-				firstVis, lastVis, okVis := codeblockcore.ClampVisibleLines(firstVis, lastVis, st.lines)
-				if !okVis {
-					firstVis, lastVis = 0, -1
-				}
-				key := wrapMetricsKey{
-					sourceRev:  st.revision,
-					width:      quantizeWidth(r.W),
-					fontSize:   st.view.Font.Size,
-					lineHeight: st.view.LineHeight,
-					scale:      scale,
-					firstVis:   firstVis,
-					lastVis:    lastVis,
-				}
-				if wrapCache.valid && wrapCache.key.sourceRev == key.sourceRev &&
-					wrapCache.key.width == key.width &&
-					wrapCache.key.fontSize == key.fontSize &&
-					wrapCache.key.lineHeight == key.lineHeight &&
-					wrapCache.key.scale == key.scale {
-					totalH = wrapCache.totalH
-				} else {
-					wrapCache.requestSample(c, view, st, alive, key, needsWB, wrappedBottomSig, atEndSig, false)
-					haveTotalH = false
-				}
+		// Observe committed scroll-at-end, follow-output intent, and wrapped
+		// bottom directly on view.DrawOver (never calling editor.State.LineTop
+		// during paint) so layout growth or viewport narrowing reconciles cleanly.
+		scale := p.Scale()
+		lh := codechrome.LineHeight(st.view.Font, st.view.LineHeight, scale)
+		firstVis, lastVis := st.view.VisibleLines()
+		firstVis, lastVis, okVis := codeblockcore.ClampVisibleLines(firstVis, lastVis, st.lines)
+		if !okVis {
+			firstVis, lastVis = 0, -1
+		}
+		wrapKey := makeWrapMetricsKey(st, r.W, scale, firstVis, lastVis)
+
+		totalH := float64(st.lines) * float64(lh)
+		haveTotalH := true
+		if st.wrap && wrapCache != nil {
+			if wrapCache.valid && wrapCache.key.matchesLayout(wrapKey) && !st.pendingFollowEnd {
+				totalH = wrapCache.totalH
+			} else {
+				wrapCache.requestSample(c, view, st, alive, wrapKey, needsWB, followEnabled, wrappedBottomSig, atEndSig, false)
+				haveTotalH = false
 			}
-			if haveTotalH {
-				ae := codeblockcore.AtEnd(st.ready, totalH, st.view.ViewportHeight(), st.view.ScrollY())
-				wb := wrappedBottomSig.Peek()
-				if needsWB != nil && needsWB() {
-					wb = totalH
-				}
-				aeChanged := atEndSig != nil && ae != atEndSig.Peek()
-				wbChanged := wrappedBottomSig != nil && math.Abs(wb-wrappedBottomSig.Peek()) > 0.5
-				if !aeChanged && !wbChanged {
-					if samplePending {
-						samplePending = false
-						samplePostGen++
-					}
-				} else if !samplePending || pendingAtEnd != ae || math.Abs(pendingWB-wb) > 0.5 {
+		}
+		if haveTotalH {
+			viewH := st.view.ViewportHeight()
+			if viewH <= 0 {
+				viewH = float64(r.H)
+			}
+			curScrollY := ui.Untrack(st.view.ScrollY)
+			ae := codeblockcore.AtEnd(st.ready, totalH, viewH, curScrollY)
+			wb := wrappedBottomSig.Peek()
+			if needsWB != nil && needsWB() {
+				wb = totalH
+			}
+			needFollow := st.pendingScrollLine <= 0 &&
+				(st.pendingFollowEnd || (!ae && st.followLocked && followEnabled != nil && followEnabled() && curScrollY >= st.followScrollY-0.5))
+			aeChanged := atEndSig != nil && ae != atEndSig.Peek()
+			wbChanged := wrappedBottomSig != nil && math.Abs(wb-wrappedBottomSig.Peek()) > 0.5
+			if !needFollow && !aeChanged && !wbChanged {
+				if samplePending {
+					samplePending = false
 					samplePostGen++
-					gen := samplePostGen
-					samplePending = true
-					pendingAtEnd = ae
-					pendingWB = wb
-					c.Post(func() {
-						if !*alive || gen != samplePostGen {
-							return
-						}
-						samplePending = false
-						if atEndSig != nil && atEndSig.Peek() != ae {
-							atEndSig.Set(ae)
-						}
-						if wrappedBottomSig != nil && math.Abs(wrappedBottomSig.Peek()-wb) > 0.5 {
-							wrappedBottomSig.Set(wb)
-						}
-					})
 				}
+			} else if !samplePending || pendingFollow != needFollow || pendingAtEnd != ae || math.Abs(pendingWB-wb) > 0.5 {
+				samplePostGen++
+				gen := samplePostGen
+				samplePending = true
+				pendingFollow = needFollow
+				pendingAtEnd = ae
+				pendingWB = wb
+				wantH := float64(r.H)
+				c.Post(func() {
+					if !*alive || gen != samplePostGen {
+						return
+					}
+					samplePending = false
+					if wrappedBottomSig != nil && math.Abs(wrappedBottomSig.Peek()-wb) > 0.5 {
+						wrappedBottomSig.Set(wb)
+					}
+					curViewH := st.view.ViewportHeight()
+					if curViewH <= 0 {
+						curViewH = wantH
+					}
+					curTotal := totalH
+					if !st.wrap {
+						curTotal = st.view.LineTop(st.lines)
+					}
+					st.reconcileFollowAfterLayout(curTotal, curViewH, followEnabled, atEndSig, view)
+				})
 			}
 		}
 
 		ps := *paintState
 		maskTrailing := ps.lineNumbers && st.hasTrailingEmptyLine()
-		if len(st.view.LineBackgrounds) == 0 && ps.pulseLine < 0 && !maskTrailing {
+		bgs := st.view.LineBackgrounds
+		if len(bgs) == 0 && ps.pulseLine < 0 && !maskTrailing {
 			return
 		}
-		charW := codechrome.MeasureCharWidth(p, st.view.Font)
+		if !okVis {
+			return
+		}
+		staticCount := min(st.staticBgCount, len(bgs))
+		staticBgs := bgs[:staticCount]
+		pulseBgs := bgs[staticCount:]
+		startSpan := firstOverlappingStaticSpan(staticBgs, firstVis)
+		hasVisibleStatic := startSpan < len(staticBgs) && staticBgs[startSpan].First <= lastVis
+		hasVisiblePulse := ps.pulseLine >= firstVis && ps.pulseLine <= lastVis
+		hasVisibleTrailMask := maskTrailing && st.lines-1 >= firstVis && st.lines-1 <= lastVis
+		if !hasVisibleStatic && !hasVisiblePulse && !hasVisibleTrailMask {
+			return
+		}
+
+		var charW float32
 		gutterW := float32(4)
 		if ps.lineNumbers {
+			if !charWidthValid || charWidthFont != st.view.Font || charWidthScale != scale {
+				charWidthVal = codechrome.MeasureCharWidth(p, st.view.Font)
+				charWidthFont = st.view.Font
+				charWidthScale = scale
+				charWidthValid = true
+			}
+			charW = charWidthVal
 			gutterW = codechrome.GutterWidth(charW, st.lines)
 		}
 		if !(gutterW > 0) {
-			return
-		}
-		lh := codechrome.LineHeight(st.view.Font, st.view.LineHeight, p.Scale())
-		firstVis, lastVis := st.view.VisibleLines()
-		firstVis, lastVis, ok := codeblockcore.ClampVisibleLines(firstVis, lastVis, st.lines)
-		if !ok {
 			return
 		}
 		clipW := min(gutterW, r.W)
@@ -624,46 +651,50 @@ func attachGutterHighlightOverlay(
 		numInk := resolveCol(ps.numInk)
 		railColor := resolveCol(ps.railColor)
 		pulseBase := resolveCol(ps.pulseBase)
-
-		scrollY := st.view.ScrollY()
-		if st.wrap && wrapCache != nil {
-			key := wrapMetricsKey{
-				sourceRev:  st.revision,
-				width:      quantizeWidth(r.W),
-				fontSize:   st.view.Font.Size,
-				lineHeight: st.view.LineHeight,
-				scale:      p.Scale(),
-				firstVis:   firstVis,
-				lastVis:    lastVis,
-			}
-			wrapCache.requestSample(c, view, st, alive, key, needsWB, wrappedBottomSig, atEndSig, true)
+		var staticCol s.Color
+		if hasVisibleStatic {
+			staticCol = resolveCol(staticBgs[startSpan].Color)
 		}
-		bgs := st.view.LineBackgrounds
+		var pulseCol s.Color
+		if len(pulseBgs) > 0 {
+			pulseCol = resolveCol(pulseBgs[0].Color)
+		}
+
+		scrollY := ui.Untrack(st.view.ScrollY)
+		if st.wrap && wrapCache != nil {
+			wrapCache.requestSample(c, view, st, alive, wrapKey, needsWB, followEnabled, wrappedBottomSig, atEndSig, true)
+		}
 		for _, strip := range strips[:stripCount] {
 			stripTop, stripBot := strip[0], strip[1]
 			p.Clip(ui.Rect{X: r.X, Y: r.Y + stripTop, W: clipW, H: stripBot - stripTop}, 0, func() {
+				spanIdx := startSpan
 				for line := firstVis; line <= lastVis; line++ {
-					rowBg := bg
-					hasStatic := false
-					hasPulse := line == ps.pulseLine
-					for idx, b := range bgs {
-						if line < b.First || line > b.Last {
-							continue
-						}
-						bc := resolveCol(b.Color)
-						if isWideColor(bc) || isWideColor(rowBg) {
-							rowBg = theme.Composite(bc, rowBg)
-						} else {
-							rowBg = fromCoreRGBA(codeblockcore.Composite(toCoreRGBA(bc), toCoreRGBA(rowBg)))
-						}
-						hasStatic = hasStatic || idx < st.staticBgCount
+					for spanIdx < len(staticBgs) && staticBgs[spanIdx].Last < line {
+						spanIdx++
 					}
+					hasStatic := spanIdx < len(staticBgs) && staticBgs[spanIdx].First <= line
+					hasPulse := line == ps.pulseLine
 					hideTrailingNumber := maskTrailing && line == st.lines-1
 					if !hasStatic && !hasPulse && !hideTrailingNumber {
 						continue
 					}
-					y0 := float32(wrapCache.lineTop(st, lh, line) - scrollY)
-					y1 := float32(wrapCache.lineTop(st, lh, line+1) - scrollY)
+					rowBg := bg
+					if hasStatic {
+						if isWideColor(staticCol) || isWideColor(rowBg) {
+							rowBg = theme.Composite(staticCol, rowBg)
+						} else {
+							rowBg = fromCoreRGBA(codeblockcore.Composite(toCoreRGBA(staticCol), toCoreRGBA(rowBg)))
+						}
+					}
+					if hasPulse && len(pulseBgs) > 0 && line >= pulseBgs[0].First && line <= pulseBgs[0].Last {
+						if isWideColor(pulseCol) || isWideColor(rowBg) {
+							rowBg = theme.Composite(pulseCol, rowBg)
+						} else {
+							rowBg = fromCoreRGBA(codeblockcore.Composite(toCoreRGBA(pulseCol), toCoreRGBA(rowBg)))
+						}
+					}
+					y0 := float32(wrapCache.lineTop(st, wrapKey, lh, line) - scrollY)
+					y1 := float32(wrapCache.lineTop(st, wrapKey, lh, line+1) - scrollY)
 					cy0 := max(stripTop, y0)
 					cy1 := min(stripBot, y1)
 					if cy1 <= cy0 {

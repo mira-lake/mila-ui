@@ -58,8 +58,8 @@ func sampleItems() []testItem {
 }
 
 func TestConflictsAndAddConfirmation(t *testing.T) {
-	if NormalizeWhenJSON("Always") != "" || NormalizeWhenJSON("  editorFocus ") != "editorFocus" {
-		t.Fatal("NormalizeWhenJSON mismatch")
+	if normalizeWhenJSON("Always") != "" || normalizeWhenJSON("  editorFocus ") != "editorFocus" {
+		t.Fatal("normalizeWhenJSON mismatch")
 	}
 
 	items := sampleItems()
@@ -257,17 +257,17 @@ func TestOverridesExportJSON(t *testing.T) {
 
 	if got := ModifiedCountFunc(len(items), func(i int) bool {
 		it := items[i]
-		return IsModified(it.Custom, it.Chord, it.Default, it.Scope, it.DefaultScope)
+		return isModified(it.Custom, it.Chord, it.Default, it.Scope, it.DefaultScope)
 	}); got != 4 {
 		t.Fatalf("ModifiedCountFunc = %d, want 4", got)
 	}
 
 	raw := FormatOverridesJSONFunc(len(items), readItems(items))
-	var entries []JSONEntry
+	var entries []jsonEntry
 	if err := json.Unmarshal([]byte(raw), &entries); err != nil {
 		t.Fatalf("unmarshal JSON failed: %v\nraw:\n%s", err, raw)
 	}
-	want := []JSONEntry{
+	want := []jsonEntry{
 		{Command: "editor.find", Key: "-ctrl+f", When: "editorFocus"},
 		{Command: "custom.\"bound\"\\\n\t<&>", Key: "ctrl+shift+m", When: "editor\u2028Focus"},
 		{Command: "nav.palette", Key: "-ctrl+k", When: ""},
@@ -293,7 +293,7 @@ func TestOverridesExportJSON(t *testing.T) {
 		Default: shortcutcore.Chord{},
 	}}
 	gotTricky := FormatOverridesJSONFunc(len(tricky), readItems(tricky))
-	wantTricky, err := json.MarshalIndent(OverrideEntriesFunc(len(tricky), readItems(tricky)), "", "  ")
+	wantTricky, err := json.MarshalIndent(overrideEntriesFunc(len(tricky), readItems(tricky)), "", "  ")
 	if err != nil {
 		t.Fatalf("json.MarshalIndent tricky: %v", err)
 	}
@@ -318,5 +318,20 @@ func TestMatchesCandidateZeroAlloc(t *testing.T) {
 		_ = MatchesCandidate("快捷导航栏", qUni, compactUni)
 	}); allocs != 0 {
 		t.Fatalf("MatchesCandidate allocated %.1f times/op, want 0", allocs)
+	}
+}
+
+func TestConfirmationConflictIdentity(t *testing.T) {
+	var c AddConfirmation
+	chord := shortcutcore.NewChord(shortcutcore.ModCtrl, testKeyK)
+	first := ConflictIdentity{ID: "editor.copy", Scope: "editor"}
+	c.Record("Always", chord, []ConflictIdentity{first})
+	current := []ConflictIdentity{first, first}
+	if ok, i := c.Covers("Always", chord, current); !ok || i != -1 {
+		t.Errorf("repeated identity covered = %v, index = %d", ok, i)
+	}
+	current[1].ID = "editor.cut"
+	if ok, i := c.Covers("Always", chord, current); ok || i != 1 {
+		t.Errorf("new identity covered = %v, index = %d", ok, i)
 	}
 }

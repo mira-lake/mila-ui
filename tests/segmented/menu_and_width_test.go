@@ -416,19 +416,6 @@ func TestSegmentedMenuUnifiedHoverPressAndOpenFeedbackAcrossModes(t *testing.T) 
 					{"trig-bot", ui.Point{X: trigOuterX, Y: slotRect.Y + slotRect.H - 3}},
 				}
 
-				chatLinePt := ui.Point{X: chat.X + chat.W/2, Y: chat.Y + chat.H - 3}
-				lineY := slotRect.Y + slotRect.H - 3
-				lineSamples := []struct {
-					name string
-					pt   ui.Point
-				}{
-					{"left", ui.Point{X: slotRect.X + 9, Y: lineY}},
-					{"center", ui.Point{X: slotRect.X + slotRect.W/2, Y: lineY}},
-					{"right", ui.Point{X: slotRect.X + slotRect.W - 10, Y: lineY}},
-				}
-				lineMarginLeft := ui.Point{X: slotRect.X + 4, Y: lineY}
-				lineMarginRight := ui.Point{X: slotRect.X + slotRect.W - 5, Y: lineY}
-
 				sampleAt := func(pt ui.Point) color.RGBA {
 					return tt.Image().RGBAAt(int(pt.X), int(pt.Y))
 				}
@@ -436,33 +423,6 @@ func TestSegmentedMenuUnifiedHoverPressAndOpenFeedbackAcrossModes(t *testing.T) 
 				tt.MoveTo(restPt)
 				tt.Frame()
 				restSlotSnap := tt.SnapshotRGBA()
-				restChatLine := sampleAt(chatLinePt)
-				restBg := make(map[string]color.RGBA, len(bgSamples))
-				for _, sp := range bgSamples {
-					restBg[sp.name] = sampleAt(sp.pt)
-				}
-				restLine := make(map[string]color.RGBA, len(lineSamples))
-				for _, sp := range lineSamples {
-					restLine[sp.name] = sampleAt(sp.pt)
-				}
-				restMarginL := sampleAt(lineMarginLeft)
-				restMarginR := sampleAt(lineMarginRight)
-
-				assertWholeSlotUnderline := func(phase string, wantOn bool, baseLine map[string]color.RGBA, baseMarginL, baseMarginR color.RGBA) {
-					t.Helper()
-					for _, sp := range lineSamples {
-						got := sampleAt(sp.pt)
-						if wantOn && got == baseLine[sp.name] {
-							t.Fatalf("OLED %s missing centered whole-slot underline at %s (%+v)", phase, sp.name, sp.pt)
-						}
-						if !wantOn && got != baseLine[sp.name] {
-							t.Fatalf("OLED %s unexpected underline at %s (%+v): got=%v want=%v", phase, sp.name, sp.pt, got, baseLine[sp.name])
-						}
-					}
-					if sampleAt(lineMarginLeft) != baseMarginL || sampleAt(lineMarginRight) != baseMarginR {
-						t.Fatalf("OLED %s underline broke symmetric 8px inset margins", phase)
-					}
-				}
 
 				assertWholeSlotFill := func(phase string, want color.RGBA) {
 					t.Helper()
@@ -474,51 +434,48 @@ func TestSegmentedMenuUnifiedHoverPressAndOpenFeedbackAcrossModes(t *testing.T) 
 					}
 				}
 
+				// Capture reference plain-segment hover and press colors across all modes (including OLED).
+				plainBgPt := ui.Point{X: plain.X + 4, Y: plain.Y + 2}
+				tt.MoveTo(plainPt)
+				tt.Frame()
+				wantPlainHover := sampleAt(plainBgPt)
+				tt.Press(plainPt, 0)
+				wantPlainPress := sampleAt(plainBgPt)
+				tt.Release(restPt)
+				tt.MoveTo(restPt)
+				tt.Frame()
+
 				if mode == theme.AppearanceBlack {
-					// Pressing OLED radio body, switching to light while mounted, releasing
-					// outside, and returning to OLED must not leave a stuck underline.
+					// Pressing OLED menu radio body paints whole-slot Surface.Pressed grayscale
+					// feedback without an underline, and mode switch release or secondary capture
+					// steal clears it back to rest cleanly.
+					tok := tt.Tokens().Peek()
+					wantHover := testkit.ColorFromStyle(tok.Surface.Hover)
+					wantPress := testkit.ColorFromStyle(tok.Surface.Pressed)
+					if wantPlainHover != wantHover || wantPlainPress != wantPress {
+						t.Fatalf("OLED plain segment hover/press = %v/%v, want %v/%v", wantPlainHover, wantPlainPress, wantHover, wantPress)
+					}
 					tt.Press(radioPt, 0)
-					assertWholeSlotUnderline("radio press", true, restLine, restMarginL, restMarginR)
+					assertWholeSlotFill("OLED radio press", wantPress)
 					tt.SetMode(theme.AppearanceLight)
 					tt.Release(restPt)
 					tt.SetMode(theme.AppearanceBlack)
-					assertWholeSlotUnderline("mode switch release", false, restLine, restMarginL, restMarginR)
-
-					// Secondary press on another segment stealing capture must clear the
-					// OLED press underline on both menu-body and plain radios.
+					if !rectPixelsEqual(restSlotSnap, tt.Image(), slotRect) {
+						t.Fatal("OLED radio press fill stuck after mode switch release")
+					}
 					tt.Press(radioPt, 0)
 					tt.PressButton(chatPt, 1, 1)
 					tt.Release(chatPt)
 					tt.ReleaseButton(chatPt, 1)
-					assertWholeSlotUnderline("menu secondary capture steal", false, restLine, restMarginL, restMarginR)
-
-					tt.Press(chatPt, 0)
-					tt.PressButton(radioPt, 1, 1)
-					tt.Release(radioPt)
-					tt.ReleaseButton(radioPt, 1)
-					if sampleAt(chatLinePt) != restChatLine {
-						t.Fatalf("OLED plain radio underline stuck after secondary capture steal: got=%v want=%v", sampleAt(chatLinePt), restChatLine)
+					tt.MoveTo(restPt)
+					tt.Frame()
+					if !rectPixelsEqual(restSlotSnap, tt.Image(), slotRect) {
+						t.Fatal("OLED menu radio press fill stuck after secondary capture steal")
 					}
-					tt.MoveTo(restPt)
-					tt.Frame()
-				}
-
-				// Capture reference plain-segment hover and press colors on Light/Dark.
-				var wantPlainHover, wantPlainPress color.RGBA
-				if mode != theme.AppearanceBlack {
-					plainBgPt := ui.Point{X: plain.X + 4, Y: plain.Y + 2}
-					tt.MoveTo(plainPt)
-					tt.Frame()
-					wantPlainHover = sampleAt(plainBgPt)
-					tt.Press(plainPt, 0)
-					wantPlainPress = sampleAt(plainBgPt)
-					tt.Release(restPt)
-					tt.MoveTo(restPt)
-					tt.Frame()
 				}
 
 				// 1. Unselected menu segment: hovering chevron, seam, or radio body paints
-				// one continuous whole-slot hover rect (or centered OLED underline) identically.
+				// one continuous whole-slot hover rect identically across Light, Dark, and OLED.
 				var hoverSnaps [3]*image.RGBA
 				hoverTargets := []struct {
 					name string
@@ -536,29 +493,17 @@ func TestSegmentedMenuUnifiedHoverPressAndOpenFeedbackAcrossModes(t *testing.T) 
 						tt.Frame()
 					})
 					hoverSnaps[i] = tt.SnapshotRGBA()
-					if mode == theme.AppearanceBlack {
-						assertWholeSlotUnderline("unselected "+target.name+" hover", true, restLine, restMarginL, restMarginR)
-						// OLED must not stack a background fill.
-						if sampleAt(bgSamples[0].pt) != restBg[bgSamples[0].name] || sampleAt(bgSamples[4].pt) != restBg[bgSamples[4].name] {
-							t.Fatalf("OLED unselected %s hover painted unexpected fill", target.name)
-						}
-					} else {
-						assertWholeSlotFill("unselected "+target.name+" hover", wantPlainHover)
-					}
+					assertWholeSlotFill("unselected "+target.name+" hover", wantPlainHover)
 				}
 				if !rectPixelsEqual(hoverSnaps[0], hoverSnaps[1], slotRect) || !rectPixelsEqual(hoverSnaps[0], hoverSnaps[2], slotRect) {
 					t.Fatal("hovering chevron, seam, and radio body did not paint pixel-identical whole-slot feedback")
 				}
 
-				// 2. Pressing unselected menu radio paints whole-slot pressed fill (or OLED underline).
+				// 2. Pressing unselected menu radio paints whole-slot pressed fill across all modes.
 				tt.MoveTo(radioPt)
 				tt.Frame()
 				tt.Press(radioPt, 0)
-				if mode == theme.AppearanceBlack {
-					assertWholeSlotUnderline("unselected radio press", true, restLine, restMarginL, restMarginR)
-				} else {
-					assertWholeSlotFill("unselected radio press", wantPlainPress)
-				}
+				assertWholeSlotFill("unselected radio press", wantPlainPress)
 				tt.Release(restPt)
 				tt.MoveTo(restPt)
 				tt.Frame()
@@ -577,11 +522,7 @@ func TestSegmentedMenuUnifiedHoverPressAndOpenFeedbackAcrossModes(t *testing.T) 
 				tt.Release(trigPt)
 				tt.MoveTo(restPt)
 				tt.Frame()
-				if mode == theme.AppearanceBlack {
-					assertWholeSlotUnderline("unselected menu open outside", true, restLine, restMarginL, restMarginR)
-				} else {
-					assertWholeSlotFill("unselected menu open outside", wantPlainPress)
-				}
+				assertWholeSlotFill("unselected menu open outside", wantPlainPress)
 				tt.Key(0, ui.KeyEscape)
 				tt.Frame()
 				if menuOpen.Peek() {
@@ -603,11 +544,7 @@ func TestSegmentedMenuUnifiedHoverPressAndOpenFeedbackAcrossModes(t *testing.T) 
 				if menuOpen.Peek() {
 					t.Fatal("Escape did not close reopened menu")
 				}
-				if mode == theme.AppearanceBlack {
-					assertWholeSlotUnderline("close menu with pointer inside", true, restLine, restMarginL, restMarginR)
-				} else {
-					assertWholeSlotFill("close menu with pointer inside", wantPlainHover)
-				}
+				assertWholeSlotFill("close menu with pointer inside", wantPlainHover)
 
 				// 5. Clicking radio text while unselected selects terminal without opening menu.
 				tt.ClickAt(radioPt)
@@ -615,20 +552,13 @@ func TestSegmentedMenuUnifiedHoverPressAndOpenFeedbackAcrossModes(t *testing.T) 
 					t.Fatalf("radio click failed direct selection: selected=%q menuOpen=%v", selected.Peek(), menuOpen.Peek())
 				}
 
-				// 6. Selected menu segment: Light/Dark keeps thumb clean without stacking hover/press/open fill;
-				// OLED still paints centered whole-slot underline identically across radio, seam, and chevron.
+				// 6. Selected menu segment keeps thumb clean without stacking hover/press/open fill across all modes.
 				tt.MoveTo(restPt)
 				tt.Frame()
 				selRestBg := make(map[string]color.RGBA, len(bgSamples))
 				for _, sp := range bgSamples {
 					selRestBg[sp.name] = sampleAt(sp.pt)
 				}
-				selRestLine := make(map[string]color.RGBA, len(lineSamples))
-				for _, sp := range lineSamples {
-					selRestLine[sp.name] = sampleAt(sp.pt)
-				}
-				selRestMarginL := sampleAt(lineMarginLeft)
-				selRestMarginR := sampleAt(lineMarginRight)
 
 				for _, target := range hoverTargets {
 					tt.MoveTo(restPt)
@@ -637,41 +567,33 @@ func TestSegmentedMenuUnifiedHoverPressAndOpenFeedbackAcrossModes(t *testing.T) 
 						tt.MoveTo(target.pt)
 						tt.Frame()
 					})
-					if mode == theme.AppearanceBlack {
-						assertWholeSlotUnderline("selected "+target.name+" hover", true, selRestLine, selRestMarginL, selRestMarginR)
-					} else {
-						for _, sp := range bgSamples {
-							if got := sampleAt(sp.pt); got != selRestBg[sp.name] {
-								t.Fatalf("selected %s hover overlaid fill at %s: got=%v want=%v", target.name, sp.name, got, selRestBg[sp.name])
-							}
+					for _, sp := range bgSamples {
+						if got := sampleAt(sp.pt); got != selRestBg[sp.name] {
+							t.Fatalf("selected %s hover overlaid fill at %s: got=%v want=%v", target.name, sp.name, got, selRestBg[sp.name])
 						}
 					}
 				}
 				tt.Press(radioPt, 0)
-				if mode != theme.AppearanceBlack {
-					for _, sp := range bgSamples {
-						if got := sampleAt(sp.pt); got != selRestBg[sp.name] {
-							t.Fatalf("selected radio press overlaid fill at %s: got=%v want=%v", sp.name, got, selRestBg[sp.name])
-						}
+				for _, sp := range bgSamples {
+					if got := sampleAt(sp.pt); got != selRestBg[sp.name] {
+						t.Fatalf("selected radio press overlaid fill at %s: got=%v want=%v", sp.name, got, selRestBg[sp.name])
 					}
 				}
 				tt.Release(radioPt)
 				if !menuOpen.Peek() {
 					t.Fatal("clicking already-selected menu radio did not open menu")
 				}
-				if mode != theme.AppearanceBlack {
-					// Top edge stays exact (no stacked fill); bottom edge allows <=1 channel
-					// delta from the floating menu panel's soft drop shadow 4 DIP below.
-					for _, sp := range bgSamples {
-						got := sampleAt(sp.pt)
-						want := selRestBg[sp.name]
-						tol := 0
-						if sp.pt.Y > slotRect.Y+slotRect.H/2 {
-							tol = 1
-						}
-						if absChannel(got.R, want.R) > tol || absChannel(got.G, want.G) > tol || absChannel(got.B, want.B) > tol {
-							t.Fatalf("selected menu open overlaid fill at %s: got=%v want=%v", sp.name, got, want)
-						}
+				// Top edge stays exact (no stacked fill); bottom edge allows <=1 channel
+				// delta from the floating menu panel's soft drop shadow 4 DIP below.
+				for _, sp := range bgSamples {
+					got := sampleAt(sp.pt)
+					want := selRestBg[sp.name]
+					tol := 0
+					if sp.pt.Y > slotRect.Y+slotRect.H/2 {
+						tol = 1
+					}
+					if absChannel(got.R, want.R) > tol || absChannel(got.G, want.G) > tol || absChannel(got.B, want.B) > tol {
+						t.Fatalf("selected menu open overlaid fill at %s: got=%v want=%v", sp.name, got, want)
 					}
 				}
 				menuOpen.Set(false)
@@ -696,7 +618,7 @@ func TestSegmentedMenuUnifiedHoverPressAndOpenFeedbackAcrossModes(t *testing.T) 
 }
 
 func TestSegmentedMenuSpacePressCancelAndDisableFeedback(t *testing.T) {
-	modes := []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark}
+	modes := []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack}
 	for _, mode := range modes {
 		for _, rtl := range []bool{false, true} {
 			dirName := "ltr"

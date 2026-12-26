@@ -6,7 +6,6 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
-	"github.com/mira-lake/mila-ui/ui/helptip"
 )
 
 // requestSeq supplies strictly monotonic IDs for directory loads and folder
@@ -50,7 +49,8 @@ type State struct {
 	scrollToActive    bool
 
 	// Inline new-folder draft state.
-	create pathcore.CreateTracker
+	create        pathcore.CreateTracker
+	createProblem pathcore.NameProblem
 
 	// Popover, dialog, and contextual help coordination.
 	dialogOpen bool
@@ -63,10 +63,6 @@ type State struct {
 	popupDismissed  bool
 	dismissedText   string
 	helpOpen        bool
-	helpLocale      string
-	helpTitle       string
-	helpSummary     string
-	helpSections    []helptip.Section
 	pendingSelSet   bool
 	pendingSelStart int
 	pendingSelEnd   int

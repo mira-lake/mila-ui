@@ -325,9 +325,6 @@ func foundationOption[S ui.StringValue](choice *ui.Signal[string], id string, la
 			bg, edge, hover, pressed, hot := style.Transparent, style.Transparent, tok.Surface.Hover, tok.Surface.Pressed, tok.Text.Primary
 			if on {
 				bg = tok.Selection.Surface
-				if tok.Mode == uitheme.AppearanceBlack {
-					bg, edge = tok.Surface.Canvas, tok.Border.Base
-				}
 				hover, pressed, hot = bg, bg, fg
 			}
 			return style.Of(style.Radius(tok.Radius.Small), style.Background(bg), style.BorderWidth(uitheme.BorderWidthBase),

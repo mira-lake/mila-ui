@@ -432,7 +432,11 @@ func (s *State) SyncSource(source Source) {
 			s.source, s.hasSource = source, true
 			s.presetDraft = false
 		} else {
+			selectAll := s.selection == selectionAll
 			s.resetDraft(source)
+			if selectAll {
+				s.SelectDraft()
+			}
 		}
 		return
 	}

@@ -641,18 +641,26 @@ func TestConnectedSidebarSelectionOutweighsHoverAcrossThemes(t *testing.T) {
 					sampleX = int(selRow.Bounds.X + 10)
 				}
 				if mode == theme.AppearanceBlack {
-					// OLED Pure Black frames the content pill with Selection.Border (brighter) vs Border.Subtle (quieter).
-					selBorder := img.RGBAAt(sampleX, int(selRow.Bounds.Y))
-					hovBorder := img.RGBAAt(sampleX, int(hovRow.Bounds.Y))
-					if hovBorder == canvas {
-						t.Fatalf("OLED hover pill border missing: got canvas %v", hovBorder)
+					tok := app.Tokens()
+					wantSel := color.RGBA{R: tok.Selection.Surface.R, G: tok.Selection.Surface.G, B: tok.Selection.Surface.B, A: 255}
+					wantHov := color.RGBA{R: tok.Surface.Hover.R, G: tok.Surface.Hover.G, B: tok.Surface.Hover.B, A: 255}
+					selFill := img.RGBAAt(sampleX, int(selRow.Bounds.Center().Y))
+					hovFill := img.RGBAAt(sampleX, int(hovRow.Bounds.Center().Y))
+					if selFill != wantSel {
+						t.Fatalf("OLED selected pill fill = %v, want %v", selFill, wantSel)
 					}
-					if selBorder == canvas {
-						t.Fatalf("OLED selected pill border missing: got canvas %v", selBorder)
+					if hovFill != wantHov {
+						t.Fatalf("OLED hover pill fill = %v, want %v", hovFill, wantHov)
 					}
-					if colorDeltaRGB(selBorder, canvas) <= colorDeltaRGB(hovBorder, canvas) {
-						t.Fatalf("OLED selected border (%v) does not outweigh hover border (%v) over canvas (%v)",
-							selBorder, hovBorder, canvas)
+					if colorDeltaRGB(selFill, canvas) <= colorDeltaRGB(hovFill, canvas) {
+						t.Fatalf("OLED selected fill (%v) does not outweigh hover fill (%v) over canvas (%v)",
+							selFill, hovFill, canvas)
+					}
+					if selEdge := img.RGBAAt(sampleX, int(selRow.Bounds.Y)); selEdge != wantSel {
+						t.Fatalf("OLED standard selected pill painted unexpected border %v, want %v", selEdge, wantSel)
+					}
+					if hovEdge := img.RGBAAt(sampleX, int(hovRow.Bounds.Y)); hovEdge != wantHov {
+						t.Fatalf("OLED standard hover pill painted unexpected border %v, want %v", hovEdge, wantHov)
 					}
 					tt.Key(0, ui.KeyTab)
 					tt.Key(0, ui.KeyHome)
@@ -661,8 +669,7 @@ func TestConnectedSidebarSelectionOutweighsHoverAcrossThemes(t *testing.T) {
 					fill := img.RGBAAt(sampleX, int(selRow.Bounds.Center().Y))
 					hover := img.RGBAAt(sampleX, int(hovRow.Bounds.Center().Y))
 					ring := img.RGBAAt(sampleX, int(group.Bounds.Y))
-					if !group.Focused || fill == canvas || hover != canvas || ring == canvas || ring == selBorder ||
-						img.RGBAAt(sampleX, int(hovRow.Bounds.Y)) != hovBorder {
+					if !group.Focused || fill != wantSel || hover != wantHov || ring == canvas || ring == wantSel {
 						t.Fatalf("expected independent OLED selection, hover and keyboard focus: %v %v %v", fill, hover, ring)
 					}
 					return
