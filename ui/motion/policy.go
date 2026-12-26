@@ -180,7 +180,6 @@ func animate(tr *ui.Transition, reduced ui.Reader[bool]) s.Attr {
 }
 
 type policyScope struct {
-	c             *ui.Context
 	gen           uint64
 	providers     int
 	readers       int
@@ -305,7 +304,6 @@ func getOrCreateScopeLocked(c *ui.Context) *policyScope {
 	sc := scopes[c]
 	if sc == nil {
 		sc = &policyScope{
-			c:      c,
 			sig:    ui.NewSignal(Policy{}).OwnedWrite(),
 			genSig: ui.NewSignal(uint64(0)).OwnedWrite(),
 		}
@@ -366,7 +364,8 @@ func policySourceReader(src any) (read func() Policy, dynamic bool, initial Poli
 // Adopt installs a static or reactive motion policy for the current window and
 // restores the zero policy when the adopting owner disposes. Repeated Adopt
 // calls supersede earlier registrations cleanly while keeping existing readers
-// connected across late adoption and provider remounts.
+// connected across late adoption and provider remounts. For frequent updates,
+// adopt one reactive source and update its value.
 func Adopt[V PolicySource](policy V) {
 	adoptPolicy(policy)
 }
@@ -407,9 +406,12 @@ func adoptPolicy(policy any) {
 	if dynamic {
 		const inactivePolicySentinel = uint64(1) << 63
 		readers.WatchUint64(func() uint64 {
-			if sc.genSig.Get() != gen {
+			// Retired providers release their source and stop tracking generations.
+			if sc.genSig.Peek() != gen {
+				read = nil
 				return inactivePolicySentinel
 			}
+			_ = sc.genSig.Get()
 			return packPolicy(read())
 		}, func(bits, _ uint64) {
 			if bits == inactivePolicySentinel {

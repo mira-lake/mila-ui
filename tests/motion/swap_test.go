@@ -853,3 +853,98 @@ func TestTextSwapRenderClearsDisabledStateOnUnmount(t *testing.T) {
 	}
 	h.Settle(time.Second)
 }
+
+func TestSwapProbeRetirement(t *testing.T) {
+	mounted := ui.NewSignal(true)
+	txt := ui.NewSignal("A")
+	var ctrl *motion.TextSwapController
+	h := testkit.New(t, func() {
+		owner := ui.Column().Style(s.Size(160, 100))
+		ctrl = motion.NewTextSwap(owner, txt, motion.TextSwapStepOptions{})
+		owner.Children(func() {
+			ui.Show(mounted, func() { ctrl.WatchDisabled(ui.Box().Style(s.Size(20)).Disabled(true)) })
+			ctrl.Render(motion.TextSwapOptions{})
+		})
+	})
+	mounted.Set(false)
+	h.Frame()
+	txt.Set("B")
+	h.Frame()
+	if !ctrl.Active().Peek() {
+		t.Error("retired probe blocked transition")
+	}
+}
+
+func TestSwapParentShrink(t *testing.T) {
+	width := ui.NewSignal(float32(320))
+	txt := ui.NewSignal("Long label in a shrinking container")
+	var wrap ui.Element
+	h := testkit.New(t, func() {
+		ui.Row().Style(s.Width(width)).Children(func() { wrap = motion.TextSwap(txt, motion.TextSwapOptions{}) })
+	})
+	txt.Set("B")
+	h.Frame()
+	width.Set(50)
+	h.Frame()
+	if got := wrap.LayoutBounds().W; got > 50 {
+		t.Errorf("width after shrink %v", got)
+	}
+}
+
+func TestSwapCustomColor(t *testing.T) {
+	txt := ui.NewSignal("A")
+	ink := ui.NewSignal(s.RGB(240, 30, 50))
+	var ghost s.Color
+	h := testkit.New(t, func() {
+		owner := ui.Column().Style(s.Size(160, 100))
+		ctrl := motion.NewTextSwap(owner, txt, motion.TextSwapStepOptions{})
+		owner.Children(func() {
+			ctrl.Render(motion.TextSwapOptions{Color: ink.Get, Build: func(text string, c s.Color, old bool) ui.Element {
+				if old {
+					ghost = c
+				}
+				return ui.Text(text).Style(s.TextColor(c))
+			}})
+		})
+	})
+	before := h.SnapshotRGBA()
+	ink.Set(s.RGB(10, 250, 40))
+	made := h.Stats().Made
+	h.Frame()
+	if testkit.ImagesEqual(before, h.SnapshotRGBA()) || made != h.Stats().Made {
+		t.Error("incoming did not recolor in place")
+	}
+	prev := ink.Peek()
+	txt.Set("B")
+	ink.Set(s.RGB(30, 30, 230))
+	h.Frame()
+	if ghost != prev {
+		t.Errorf("ghost color %v want %v", ghost, prev)
+	}
+}
+
+func TestMotionOwnerRetirement(t *testing.T) {
+	mounted := ui.NewSignal(true)
+	txt := ui.NewSignal("A")
+	var ctrl *motion.TextSwapController
+	var x *ui.Animated
+	h := testkit.New(t, func() {
+		ui.Show(mounted, func() {
+			owner := ui.Column().Style(s.Size(160, 100))
+			ctrl = motion.NewTextSwap(owner, txt, motion.TextSwapStepOptions{})
+			owner.Children(func() { ctrl.Render(motion.TextSwapOptions{}) })
+			x = motion.TrackedAnimated(0, motion.SpringRow, nil)
+		})
+	})
+	x.Set(1)
+	txt.Set("B")
+	h.Frame()
+	if !ctrl.Active().Peek() || x.Settled() {
+		t.Fatal("animations did not start")
+	}
+	mounted.Set(false)
+	h.Frame()
+	if ctrl.Active().Peek() || !x.Settled() {
+		t.Fatalf("retired swap active=%v tracked settled=%v", ctrl.Active().Peek(), x.Settled())
+	}
+}

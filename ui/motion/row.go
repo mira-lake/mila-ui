@@ -9,6 +9,8 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
+var rowSettleTime = SpringRow.Spring.SettleTime()
+
 var instantRowMoveAnimation = ui.Animation{
 	Duration: time.Nanosecond,
 	Ease:     func(float32) float32 { return 1 },
@@ -24,6 +26,11 @@ func RowMoveAnimation() ui.Animation {
 // follows local, window-policy, and system ReduceMotion changes without
 // remounting list or disturbing scroll offset or focus, returning list for
 // chaining. Scrolling and newly materialized virtual rows remain immediate.
+// Apply to a fresh list before configuring any other move animation. An
+// already running glide jumps to its target on the next animation tick.
+// Native tracks may keep ticking until their configured duration expires.
+// A reorder during a glide restarts the curve from the current position
+// without carrying over the previous velocity.
 // Passing a nil list is a safe no-op.
 func ApplyRowMotion[T any, K comparable, V ui.BoolValue](list *ui.ListElement[T, K], reduce V) *ui.ListElement[T, K] {
 	if list == nil {
@@ -37,17 +44,41 @@ func ApplyRowMotion[T any, K comparable, V ui.BoolValue](list *ui.ListElement[T,
 }
 
 func watchRowMotion(reduced ui.Reader[bool], valid func() bool, move func(ui.Animation)) {
-	installed := false
+	var cancel func()
 	ui.Watch(reduced.Get, func(off, _ bool) {
 		if !valid() {
 			return
 		}
 		if !off {
-			installed = true
-			move(SpringRow)
+			// The native list copies each animation onto the moving rows.
+			// Give each enabled period its own cancellation latch so a quick
+			// re-enable cannot revive a previous glide.
+			spring := SpringRow.Spring
+			// Rows moving together sample the same position and the two
+			// adjacent points used for velocity. Share those exact samples.
+			var samples [3]struct{ at, value float32 }
+			next := 0
+			stopped := false
+			cancel = func() { stopped = true }
+			move(ui.Animation{Duration: rowSettleTime, Ease: func(p float32) float32 {
+				if stopped {
+					return 1
+				}
+				for _, sample := range samples {
+					if sample.at == p {
+						return sample.value
+					}
+				}
+				v := float32(spring.Progress(time.Duration(float64(p) * float64(rowSettleTime))))
+				samples[next].at, samples[next].value = p, v
+				next = (next + 1) % len(samples)
+				return v
+			}})
 			return
 		}
-		if installed {
+		if cancel != nil {
+			cancel()
+			cancel = nil
 			move(instantRowMoveAnimation)
 		}
 	})

@@ -19,6 +19,7 @@ func TrackedAnimated(init float32, anim ui.Animation, target func() float32) *ui
 	}
 	x := ui.NewAnimated(init, anim)
 	if target == nil {
+		ui.OnCleanup(x.Stop)
 		return x
 	}
 	c := ui.Current()
@@ -50,15 +51,12 @@ func TrackedAnimated(init float32, anim ui.Animation, target func() float32) *ui
 		}
 		v := math.Float32frombits(uint32(next >> 1))
 		instant := next&1 != 0
-		if !initialized {
+		if !initialized || instant {
 			initialized = true
 			paintutil.Snap(x, v)
 			return
 		}
-		if instant {
-			paintutil.Snap(x, v)
-			return
-		}
+
 		x.Animate(v, anim)
 	})
 	return x

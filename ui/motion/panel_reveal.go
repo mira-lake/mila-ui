@@ -21,7 +21,8 @@ import (
 // keeping body laid out at its full target extent inside a clipped slot. When
 // Size is <= 0 in push mode, the first cold open from closed settles in normal
 // flow to measure body's intrinsic bounds and subsequent toggles animate using
-// that measured extent.
+// the current intrinsic extent. A remounted body is measured after mounting,
+// and a changed cross-axis constraint is picked up on the first visible layout.
 //
 // In PanelRevealOverlay mode, PanelReveal returns an absolute, pre-clipped
 // pass-through overlay host filling its positioned parent that does not shift
@@ -56,6 +57,13 @@ func mountPanelReveal(open func() bool, initial bool, o PanelRevealOptions, body
 		return buildOverlayPanelReveal(open, initial, o, stepOpts, edge, body)
 	}
 	return buildPushPanelReveal(open, initial, o, stepOpts, edge, body)
+}
+
+func (ctrl *PanelRevealController) bindPanelLayer(layer ui.Element) {
+	ctrl.ApplyContent(layer).Disabled(func() bool {
+		_ = ctrl.phaseVer.Get()
+		return !ctrl.phase.open
+	}).DimDisabled(false)
 }
 
 func buildOverlayPanelReveal(
@@ -93,7 +101,7 @@ func buildOverlayPanelReveal(
 		layer := ui.Box().Style(layerAttrs...).Hidden(hidden.Get)
 
 		ctrl.ApplyOverlayPose(layer)
-		ctrl.ApplyContent(layer)
+		ctrl.bindPanelLayer(layer)
 
 		layer.Children(func() {
 			mountContent := func() {
@@ -160,6 +168,7 @@ func buildPushPanelReveal(
 	explicitSize := uimath.FinitePositive(o.Size)
 
 	var (
+		content   ui.Element
 		measuredW float32
 		measuredH float32
 		visibleOk bool
@@ -174,7 +183,25 @@ func buildPushPanelReveal(
 		return measuredH, false
 	}
 
-	ctrl := newPanelReveal(slot, open, initial, panelRevealConfig{
+	var ctrl *PanelRevealController
+	remeasure := func() {
+		if !ctrl.alive || !ctrl.active || !ctrl.lastOpen || !content.Valid() {
+			return
+		}
+		const unbounded = 1e30
+		previous, _ := targetFor(edge)
+		if isHorizontalEdge(edge) {
+			measuredW, _ = content.MeasureWithin(unbounded, measuredH)
+		} else {
+			_, measuredH = content.MeasureWithin(measuredW, unbounded)
+		}
+		if target, _ := targetFor(edge); target <= 0 {
+			ctrl.Snap()
+		} else if target != previous {
+			ctrl.setPhase(ctrl.phase)
+		}
+	}
+	ctrl = newPanelReveal(slot, open, initial, panelRevealConfig{
 		step: stepOpts,
 		trustInView: func() bool {
 			return visibleOk
@@ -184,40 +211,56 @@ func buildPushPanelReveal(
 				return false
 			}
 			target, explicit := targetFor(edge)
-			return !explicit && target <= 0
+			if explicit {
+				return false
+			}
+			if target <= 0 {
+				return true
+			}
+			// Let Show and body bindings handle this update before measuring.
+			c.Post(remeasure)
+			return false
 		},
 	})
 	visibleOk = ctrl.lastOpen
 
 	inView := slot.InView(ui.InViewOptions{})
-	slotSize := slot.Size()
+	if !explicitSize {
+		slotSize := slot.Size()
 
-	// Record natural layout measurements only while settled open without an
-	// explicit Size so animated or explicitly sized frames never clobber the
-	// measured intrinsic extent.
-	readers.WatchUint64(func() uint64 {
-		sz := slotSize.Get()
-		return uint64(math.Float32bits(sz.Width))<<32 | uint64(math.Float32bits(sz.Height))
-	}, func(packed, _ uint64) {
-		if !ctrl.alive || explicitSize {
-			return
-		}
-		f := ctrl.frame.Peek()
-		if !f.Open || f.Active {
-			return
-		}
-		w := math.Float32frombits(uint32(packed >> 32))
-		h := math.Float32frombits(uint32(packed))
-		if isHorizontalEdge(f.Edge) {
-			if h > 0 {
+		// While opening only the cross-axis constraint is real. The reveal
+		// axis still reflects the animation and cannot teach us its target.
+		readers.WatchUint64(func() uint64 {
+			sz := slotSize.Get()
+			return uint64(math.Float32bits(sz.Width))<<32 | uint64(math.Float32bits(sz.Height))
+		}, func(packed, _ uint64) {
+			if !ctrl.alive {
+				return
+			}
+			f := ctrl.frame.Peek()
+			if !f.Open {
+				return
+			}
+			w := math.Float32frombits(uint32(packed >> 32))
+			h := math.Float32frombits(uint32(packed))
+			if isHorizontalEdge(f.Edge) {
+				if h <= 0 || f.Active && h == measuredH {
+					return
+				}
+				measuredH = h
+			} else {
+				if w <= 0 || f.Active && w == measuredW {
+					return
+				}
 				measuredW = w
 			}
-		} else {
-			if w > 0 {
-				measuredH = h
+			if f.Active {
+				remeasure()
+			} else {
+				measuredW, measuredH = w, h
 			}
-		}
-	})
+		})
+	}
 
 	// Track whether the slot has reached a visible >=1 DIP box; once it does,
 	// verify after that frame commits whether a hidden ancestor kept InView false.
@@ -412,27 +455,19 @@ func buildPushPanelReveal(
 			}),
 		).Hidden(layerHidden.Get)
 
-		ctrl.ApplyContent(layer)
+		ctrl.bindPanelLayer(layer)
 
 		layer.Children(func() {
 			mountContent := func() {
-				ui.Column().Style(
-					s.MinWidth(0), s.MinHeight(0),
-					s.Width(func() s.Length {
-						st := pushLayout.Get()
-						if st.explicit || (st.active && st.target > 0) || !isHorizontalEdge(st.edge) {
-							return s.Fill
-						}
-						return s.Auto
-					}),
-					s.Height(func() s.Length {
-						st := pushLayout.Get()
-						if st.explicit || (st.active && st.target > 0) || isHorizontalEdge(st.edge) {
-							return s.Fill
-						}
-						return s.Auto
-					}),
-				).Children(func() {
+				width, height := s.Fill, s.Fill
+				if !explicitSize {
+					if isHorizontalEdge(edge) {
+						width = s.Auto
+					} else {
+						height = s.Auto
+					}
+				}
+				content = ui.Column().Style(s.MinWidth(0), s.MinHeight(0), s.Width(width), s.Height(height)).Children(func() {
 					if body != nil {
 						body()
 					}
