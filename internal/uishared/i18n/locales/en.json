@@ -2038,7 +2038,7 @@
       }
     }
   },
-  "composerOrchSummaryTooltip": "{turns} queued turns · {messages} messages",
+  "composerOrchSummaryTooltip": "{turns, plural, one {# queued turn} other {# queued turns}} · {messages, plural, one {# message} other {# messages}}",
   "@composerOrchSummaryTooltip": {
     "placeholders": {
       "turns": {
@@ -2049,7 +2049,7 @@
       }
     }
   },
-  "composerOrchSummaryWithBatchesTooltip": "{turns} queued turns · {batches} work batches",
+  "composerOrchSummaryWithBatchesTooltip": "{turns, plural, one {# queued turn} other {# queued turns}} · {batches, plural, one {# work batch} other {# work batches}}",
   "@composerOrchSummaryWithBatchesTooltip": {
     "placeholders": {
       "turns": {

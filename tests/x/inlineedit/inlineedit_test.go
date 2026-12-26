@@ -3,9 +3,11 @@ package inlineedit_test
 import (
 	"bytes"
 	"errors"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -295,6 +297,10 @@ func TestStreamKeepsReferenceAndLayoutStable(t *testing.T) {
 }
 
 func TestBarPlacementBelowAboveAndAuto(t *testing.T) {
+	if inlineedit.PlacementBelow != 0 || inlineedit.PlacementAbove != 1 || inlineedit.PlacementAuto != 2 {
+		t.Fatalf("BarPlacement enum values changed: Below=%d Above=%d Auto=%d",
+			inlineedit.PlacementBelow, inlineedit.PlacementAbove, inlineedit.PlacementAuto)
+	}
 	const doc = "Selected phrase in a short paragraph."
 	for _, tc := range []struct {
 		name      string
@@ -302,12 +308,14 @@ func TestBarPlacementBelowAboveAndAuto(t *testing.T) {
 		topPad    float32
 		wantAbove bool
 	}{
-		{"zero default auto below near top", 0, 20, false},
-		{"zero default auto above near bottom", 0, 380, true},
+		{"zero default prefers below near top", 0, 20, false},
+		{"zero default stays below when both sides fit even if above is taller", 0, 290, false},
+		{"zero default flips above when space below cannot fit", 0, 440, true},
 		{"explicit below", inlineedit.PlacementBelow, 240, false},
 		{"explicit above", inlineedit.PlacementAbove, 240, true},
-		{"auto chooses below near top", inlineedit.PlacementAuto, 20, false},
-		{"auto chooses above near bottom", inlineedit.PlacementAuto, 380, true},
+		{"auto stays below near top", inlineedit.PlacementAuto, 20, false},
+		{"auto stays below when both sides fit even if above is taller", inlineedit.PlacementAuto, 290, false},
+		{"auto flips above when space below cannot fit", inlineedit.PlacementAuto, 440, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var s inlineedit.State
@@ -399,6 +407,73 @@ func TestMultilineSelectionAnchorFixedToFirstLineStart(t *testing.T) {
 	}
 }
 
+func TestMultilineSelectionAnchorRTLAndMixedBidi(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		doc       string
+		needle    string
+		multiNeed string
+	}{
+		{
+			name:      "RTL Arabic multiline",
+			doc:       "مرحبا بكم جميعا في إطلاق تقارير الأداء الجديدة التي ستصبح متاحة تدريجيا لكل الفرق خلال الأسبوع القادم بإذن الله.",
+			needle:    "تقارير الأداء",
+			multiNeed: "تقارير الأداء الجديدة التي ستصبح متاحة تدريجيا لكل الفرق خلال الأسبوع",
+		},
+		{
+			name:      "Mixed RTL and LTR bidi multiline",
+			doc:       "مرحبا بكم في Mila UI تقارير الأداء الجديدة version 2.0 التي ستصبح متاحة لكل الفرق خلال الأسبوع القادم.",
+			needle:    "تقارير الأداء",
+			multiNeed: "تقارير الأداء الجديدة version 2.0 التي ستصبح متاحة لكل الفرق خلال",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			startByte := strings.Index(tc.doc, tc.needle)
+			if startByte < 0 {
+				t.Fatal("missing needle in doc")
+			}
+			start := utf8.RuneCountInString(tc.doc[:startByte])
+			singleEnd := start + utf8.RuneCountInString(tc.needle)
+			multiEnd := start + utf8.RuneCountInString(tc.multiNeed)
+
+			openPopupRight := func(sel inlineedit.Selection) float32 {
+				t.Helper()
+				var s inlineedit.State
+				selectText(t, &s, tc.doc, sel.Start, sel.End)
+				tt := testkit.New(t, func() {
+					ui.Column().Style(st.Width(520), st.Padding(20)).Children(func() {
+						inlineedit.View(&s, tc.doc, inlineedit.Options{
+							Placement: inlineedit.PlacementBelow,
+							OnRequest: func(inlineedit.Request) {},
+						})
+					})
+				}, testkit.WithSize(720, 560), testkit.WithReduceMotion(true)).Tester
+				tt.SetDirection(ui.RightToLeft)
+				tt.SetLocale("en")
+				tt.Frame()
+				tt.Frame()
+				popup, ok := tt.AccessByRole(ui.RolePopup, "")
+				if !ok {
+					t.Fatal("missing floating bar popup")
+				}
+				return popup.Bounds.X + popup.Bounds.W
+			}
+
+			singleRight := openPopupRight(inlineedit.Selection{Start: start, End: singleEnd})
+			multiRight := openPopupRight(inlineedit.Selection{Start: start, End: multiEnd})
+			// In a 520-DIP RTL column at padding 20, the right edge of the column is ~540.
+			// A mid-first-line RTL selection starts well past x=460; mis-anchoring to the left
+			// edge clamps the 420-DIP popup at x=8 (right=428).
+			if singleRight < 455 {
+				t.Fatalf("expected RTL first-line selection anchor on right side (>455), got right=%.1f (mis-anchored to left)", singleRight)
+			}
+			if diff := multiRight - singleRight; diff < -2 || diff > 2 {
+				t.Fatalf("RTL multiline selection anchor jumped horizontally: singleRight=%.1f multiRight=%.1f", singleRight, multiRight)
+			}
+		})
+	}
+}
+
 func TestDeletionLabelsSelectedRange(t *testing.T) {
 	const doc = "Keep this sentence."
 	for _, tc := range []struct{ locale, override, label string }{
@@ -474,5 +549,54 @@ func TestUnchangedReviewPromotesRetryAndKeepsSelectionHighlight(t *testing.T) {
 	tt.Key(0, ui.KeyEnter)
 	if len(requests) != 1 || s.Phase() != inlineedit.Generating {
 		t.Fatalf("focused Retry did not start a new attempt: requests=%d phase=%v", len(requests), s.Phase())
+	}
+}
+
+func TestRangeLayoutCachesAnchorAndSkipsEmbedded(t *testing.T) {
+	// Build a ~48 KiB prose document so repeated uncached rich-text shaping
+	// would allocate megabytes across repeated relayout passes.
+	const sentence = "We are gradually rolling out the updated quarterly performance reports to every regional team next week. "
+	doc := strings.Repeat(sentence, 450)
+	start := strings.Index(doc, "the updated quarterly")
+	end := start + len("the updated quarterly performance reports")
+
+	measureRelayoutAlloc := func(embedded bool) uint64 {
+		t.Helper()
+		var s inlineedit.State
+		selectText(t, &s, doc, start, end)
+		nudge := ui.NewSignal(float32(0))
+		tt := testkit.New(t, func() {
+			ui.Column().Style(st.Width(520), st.Padding(16)).Children(func() {
+				ui.Box().Style(st.Height(nudge.Get))
+				inlineedit.View(&s, doc, inlineedit.Options{
+					Embedded:  embedded,
+					Placement: inlineedit.PlacementBelow,
+					OnRequest: func(inlineedit.Request) {},
+				})
+			})
+		}, testkit.WithSize(720, 560), testkit.WithReduceMotion(true)).Tester
+		tt.SetLocale("en")
+		tt.Frame()
+		tt.Frame()
+
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		for i := range 30 {
+			nudge.Set(float32(i % 2))
+			tt.Frame()
+		}
+		runtime.ReadMemStats(&after)
+		return after.TotalAlloc - before.TotalAlloc
+	}
+
+	embeddedBytes := measureRelayoutAlloc(true)
+	floatingBytes := measureRelayoutAlloc(false)
+	// Uncached shaping on a 48 KiB document over 30 relayouts allocates tens of MiB.
+	const limit = 8 << 20
+	if embeddedBytes > limit {
+		t.Fatalf("Embedded mode allocated %d bytes over 30 relayouts (limit %d); expected anchor shaping skipped", embeddedBytes, limit)
+	}
+	if floatingBytes > limit {
+		t.Fatalf("Floating mode allocated %d bytes over 30 relayouts (limit %d); expected rangeLayout anchor cache hit", floatingBytes, limit)
 	}
 }

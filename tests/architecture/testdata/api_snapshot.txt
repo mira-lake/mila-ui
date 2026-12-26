@@ -8115,7 +8115,7 @@ pkg x/composer
     method (*State) ReplaceDraft(text string)
     method (*State) ReplaceDraftWithReferences(text string, refs []Reference)
     method (*State) RestorePastedSnippet(id string) bool
-    method (*State) RevealOrchestrationEnd()
+    method (*State) RevealBlock(blockID string)
     method (*State) SelectDraftSlot(index int) bool
     method (*State) SetDockCollapsed(collapsed bool)
     method (*State) SetExpanded(expanded bool)
@@ -8457,9 +8457,9 @@ pkg x/inlineedit
   const Failed Phase = 4
   const Generating Phase = 2
   const Idle Phase = 0
-  const PlacementAbove BarPlacement = 2
-  const PlacementAuto BarPlacement = 0
-  const PlacementBelow BarPlacement = 1
+  const PlacementAbove BarPlacement = 1
+  const PlacementAuto BarPlacement = 2
+  const PlacementBelow BarPlacement = 0
   const Prompt Phase = 1
   const Review Phase = 3
   var ErrDocumentChanged error

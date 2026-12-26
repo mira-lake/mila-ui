@@ -783,6 +783,7 @@ func TestFilterToolbarMeasuresCaption(t *testing.T) {
 
 func TestToolGroupCollapsedTailMarkPriority(t *testing.T) {
 	failed := ui.NewSignal(true)
+	failText := ui.NewSignal("")
 	busy := ui.NewSignal(true)
 	succeeded := ui.NewSignal(false)
 	group := toolcall.NewGroupState()
@@ -798,12 +799,7 @@ func TestToolGroupCollapsedTailMarkPriority(t *testing.T) {
 					Succeeded:      succeeded.Get,
 					HideStatusText: prop.True,
 				},
-				FailureText: func() string {
-					if failed.Get() {
-						return "1 failed"
-					}
-					return ""
-				},
+				FailureText:   failText.Get,
 				FollowingText: prop.True,
 				Rows:          func() { ui.Text("Child row") },
 			})
@@ -812,12 +808,13 @@ func TestToolGroupCollapsedTailMarkPriority(t *testing.T) {
 	tt := h.Tester
 	tt.Frame()
 
-	head, ok := tt.Find("Execution Calls · 3 · 1 failed Failed")
+	head, ok := tt.Find("Execution Calls · 3 Failed")
 	if !ok {
 		t.Fatalf("missing collapsed group header; texts=%v", tt.Texts())
 	}
+	bg := tt.Image().RGBAAt(int(head.X+head.W-40), int(head.Y+head.H-2))
 	// Sample the status-slot region (16x16 slot immediately left of the 13-DIP chevron).
-	sampleSlot := func() (reds, blues int) {
+	sampleSlot := func() (reds, blues, neutrals int) {
 		img := tt.Image()
 		x0 := int(head.X + head.W - 42)
 		x1 := int(head.X + head.W - 20)
@@ -828,17 +825,18 @@ func TestToolGroupCollapsedTailMarkPriority(t *testing.T) {
 				px := img.RGBAAt(x, y)
 				if int(px.R)-int(px.B) > 45 && int(px.R)-int(px.G) > 35 {
 					reds++
-				}
-				if int(px.B)-int(px.R) > 35 {
+				} else if int(px.B)-int(px.R) > 35 {
 					blues++
+				} else if absDiff(px.R, bg.R)+absDiff(px.G, bg.G)+absDiff(px.B, bg.B) > 45 {
+					neutrals++
 				}
 			}
 		}
-		return reds, blues
+		return reds, blues, neutrals
 	}
 
-	// 1. Failed + Busy collapsed: failure red dot wins over busy blue spinner, zero busy frames.
-	reds, blues := sampleSlot()
+	// 1a. Failed=true + Busy=true (empty FailureText): red failure dot wins over busy spinner.
+	reds, blues, _ := sampleSlot()
 	if reds == 0 || blues > 0 {
 		t.Fatalf("collapsed Failed+Busy group tail mark: reds=%d blues=%d, want red failure dot over blue spinner", reds, blues)
 	}
@@ -846,21 +844,40 @@ func TestToolGroupCollapsedTailMarkPriority(t *testing.T) {
 		t.Fatalf("collapsed Failed+Busy group still scheduled busy spinner frames: req=%v timers=%d", tt.FrameRequested(), tt.Timers())
 	}
 
-	// 2. Running only (no failure): blue busy spinner shows and animates.
+	// 1b. Failed=false + FailureText!="" + Busy=true: FailureText also suppresses busy spinner.
 	failed.Set(false)
+	failText.Set("1 failed")
 	tt.Frame()
-	reds, blues = sampleSlot()
+	reds, blues, _ = sampleSlot()
+	if reds == 0 || blues > 0 {
+		t.Fatalf("collapsed FailureText+Busy group tail mark: reds=%d blues=%d, want red failure dot over blue spinner", reds, blues)
+	}
+	if tt.FrameRequested() || tt.Timers() != 0 {
+		t.Fatalf("collapsed FailureText+Busy group still scheduled busy spinner frames: req=%v timers=%d", tt.FrameRequested(), tt.Timers())
+	}
+
+	// 2. Running only (no failure): blue busy spinner shows and animates.
+	failText.Set("")
+	tt.Frame()
+	reds, blues, _ = sampleSlot()
 	if blues == 0 || reds > 0 {
 		t.Fatalf("collapsed Busy-only group tail mark: reds=%d blues=%d, want blue running spinner", reds, blues)
 	}
 
-	// 3. Completed only (neither failed nor busy): neutral completed dot, no red or blue.
+	// 3. Completed only (neither failed nor busy): visible neutral dot, no red or blue.
 	busy.Set(false)
 	succeeded.Set(true)
 	tt.Advance(600 * time.Millisecond)
 	tt.Frame()
-	reds, blues = sampleSlot()
-	if reds > 0 || blues > 0 {
-		t.Fatalf("collapsed Completed group tail mark: reds=%d blues=%d, want neutral dot", reds, blues)
+	reds, blues, neutrals := sampleSlot()
+	if reds > 0 || blues > 0 || neutrals == 0 {
+		t.Fatalf("collapsed Completed group tail mark: reds=%d blues=%d neutrals=%d, want visible neutral dot", reds, blues, neutrals)
 	}
+}
+
+func absDiff(a, b uint8) int {
+	if a > b {
+		return int(a - b)
+	}
+	return int(b - a)
 }

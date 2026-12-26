@@ -29,8 +29,7 @@ func (v *documentView) bar() {
 	}
 	size := c.Size()
 	rootSize := v.root.Size()
-	r := v.anchor.Bounds()
-	above := v.Placement == PlacementAbove || v.Placement == PlacementAuto && r.Y > size.Peek().Height-r.Y-r.H
+	above := v.Placement == PlacementAbove
 	placement := ui.Placement{Side: ui.SideBottom, Align: st.Start}
 	if above {
 		placement.Side = ui.SideTop
@@ -59,7 +58,7 @@ func (v *documentView) bindPanel(panel ui.Element, above bool) {
 		if v.Embedded {
 			return ui.Animate(tr)
 		}
-		tr.Position, tr.Pose, tr.Opacity = true, true, true
+		tr.Position, tr.Pose, tr.Opacity, tr.Flip = true, true, true, true
 		tr.ExitDuration = 90 * time.Millisecond
 		sign := float32(1)
 		if above {

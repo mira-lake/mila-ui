@@ -716,8 +716,8 @@ func TestOrchestrationUserEnqueueRevealsTailAndSummaryTooltip(t *testing.T) {
 		wantBatches string
 		wantMsgs    string
 	}{
-		{"en", "work batch", "messages"},
-		{"zh-Hans", "工作批次", "消息"},
+		{"en", "5 queued turns · 1 work batch", "1 queued turn · 1 message"},
+		{"zh-Hans", "5 个待发 Turn · 1 个工作批次", "1 个待发 Turn · 1 条消息"},
 	} {
 		t.Run(tc.locale, func(t *testing.T) {
 			state := composer.NewState()
@@ -759,8 +759,8 @@ func TestOrchestrationUserEnqueueRevealsTailAndSummaryTooltip(t *testing.T) {
 			tt.MoveTo(summaryRect.Center())
 			tt.Advance(700 * time.Millisecond)
 			tip, ok := tt.AccessByRole(ui.RoleTooltip, "")
-			if !ok || !strings.Contains(tip.Name, tc.wantBatches) {
-				t.Fatalf("%s: summary pill tooltip = %q (ok=%v), want substring %q", tc.locale, tip.Name, ok, tc.wantBatches)
+			if !ok || tip.Name != tc.wantBatches {
+				t.Fatalf("%s: summary pill tooltip = %q (ok=%v), want %q", tc.locale, tip.Name, ok, tc.wantBatches)
 			}
 
 			// User-initiated enqueue via Enter scrolls the newly appended tail block into view.
@@ -778,7 +778,7 @@ func TestOrchestrationUserEnqueueRevealsTailAndSummaryTooltip(t *testing.T) {
 				t.Fatalf("%s: user-submitted tail block should be scrolled into viewport, got ok=%v offscreen=%v bounds=%v", tc.locale, ok, tail.Offscreen, tail.Bounds)
 			}
 
-			// Also verify non-batch summary tooltip copy.
+			// Also verify non-batch singular summary tooltip copy.
 			state.ClearOrchestration()
 			state.EnqueueBlock("only turn", nil, nil)
 			tt.Frame()
@@ -792,9 +792,139 @@ func TestOrchestrationUserEnqueueRevealsTailAndSummaryTooltip(t *testing.T) {
 			tt.MoveTo(msgRect.Center())
 			tt.Advance(700 * time.Millisecond)
 			tip2, ok := tt.AccessByRole(ui.RoleTooltip, "")
-			if !ok || !strings.Contains(tip2.Name, tc.wantMsgs) {
-				t.Fatalf("%s: non-batch summary tooltip = %q (ok=%v), want substring %q", tc.locale, tip2.Name, ok, tc.wantMsgs)
+			if !ok || tip2.Name != tc.wantMsgs {
+				t.Fatalf("%s: non-batch summary tooltip = %q (ok=%v), want %q", tc.locale, tip2.Name, ok, tc.wantMsgs)
 			}
 		})
 	}
+}
+
+func TestOrchestrationRevealTargetsSubmittedBlockAcrossSameFrameAppendsAndUserFirst(t *testing.T) {
+	t.Run("same-frame host programmatic appends do not scroll past submitted block", func(t *testing.T) {
+		state := composer.NewState()
+		for i := 1; i <= 3; i++ {
+			state.EnqueueBlock("seed turn", nil, nil)
+		}
+		state.Text = "user focus"
+
+		tt := testkit.NewDeferred(t, func() {
+			ui.Current().SetTheme(theme.Theme(true))
+			composer.Composer(state, composer.Options{
+				Status:         func() composer.Status { return composer.StatusStreaming },
+				SubmitShortcut: composer.SubmitEnter,
+				Orchestration:  composer.OrchestrationOptions{Enabled: true},
+				OnSubmit: func(ev composer.SubmitEvent) {
+					state.EnqueueSubmissionWithPolicy(ev, composer.TurnSourceUser, composer.QueuePriorityFIFO, false)
+					state.ClearDraft()
+					// Host programmatically appends several blocks in the same frame after user submit.
+					for i := 1; i <= 5; i++ {
+						state.EnqueueBlock("host follow-up", nil, nil)
+					}
+				},
+			})
+		}, 480, 260, testkit.WithReduceMotion(true))
+		tt.SetLocale("en")
+		tt.Frame()
+		tt.Frame()
+
+		ed, ok := tt.AccessByRole(ui.RoleTextField, "")
+		if !ok {
+			t.Fatal("missing composer editor")
+		}
+		tt.ClickAt(ed.Bounds.Center())
+		tt.Key(0, ui.KeyEnter)
+		tt.Frame()
+		tt.Frame()
+
+		userBlk, ok := tt.AccessByRole(ui.RoleGroup, "#4 user focus")
+		if !ok || userBlk.Offscreen {
+			t.Fatalf("submitted block scrolled offscreen after same-frame programmatic appends: ok=%v offscreen=%v bounds=%v", ok, userBlk.Offscreen, userBlk.Bounds)
+		}
+	})
+
+	t.Run("UserFirst reveals inserted user block ahead of trailing callbacks", func(t *testing.T) {
+		state := composer.NewState()
+		for i := 1; i <= 6; i++ {
+			state.EnqueueBlockWithPolicy("callback item", nil, nil, composer.TurnSourceAgentCallback, composer.QueuePriorityUserFirst, false)
+		}
+		state.Text = "priority user turn"
+
+		tt := testkit.NewDeferred(t, func() {
+			ui.Current().SetTheme(theme.Theme(true))
+			composer.Composer(state, composer.Options{
+				Status:         func() composer.Status { return composer.StatusStreaming },
+				SubmitShortcut: composer.SubmitEnter,
+				Orchestration:  composer.OrchestrationOptions{Enabled: true},
+				OnSubmit: func(ev composer.SubmitEvent) {
+					state.EnqueueSubmissionWithPolicy(ev, composer.TurnSourceUser, composer.QueuePriorityUserFirst, false)
+					state.ClearDraft()
+				},
+			})
+		}, 480, 260, testkit.WithReduceMotion(true))
+		tt.SetLocale("en")
+		tt.Frame()
+		tt.Frame()
+
+		// Scroll far right first so the start of the rail (where UserFirst inserts) is offscreen.
+		scroll, ok := tt.AccessByRole(ui.RoleScroll, "")
+		if !ok {
+			t.Fatal("missing orchestration scroll view")
+		}
+		tt.Scroll(scroll.Bounds.Center(), 2000, 0)
+		tt.Frame()
+
+		ed, ok := tt.AccessByRole(ui.RoleTextField, "")
+		if !ok {
+			t.Fatal("missing composer editor")
+		}
+		tt.ClickAt(ed.Bounds.Center())
+		tt.Key(0, ui.KeyEnter)
+		tt.Frame()
+		tt.Frame()
+
+		userBlk, ok := tt.AccessByRole(ui.RoleGroup, "#1 priority user turn")
+		if !ok || userBlk.Offscreen {
+			t.Fatalf("UserFirst submitted block should be revealed in viewport: ok=%v offscreen=%v bounds=%v", ok, userBlk.Offscreen, userBlk.Bounds)
+		}
+	})
+
+	t.Run("deleted submitted block cancels reveal intent before layout", func(t *testing.T) {
+		state := composer.NewState()
+		for i := 1; i <= 5; i++ {
+			state.EnqueueBlock("seed turn", nil, nil)
+		}
+		state.Text = "removed before layout"
+
+		tt := testkit.NewDeferred(t, func() {
+			ui.Current().SetTheme(theme.Theme(true))
+			composer.Composer(state, composer.Options{
+				Status:         func() composer.Status { return composer.StatusStreaming },
+				SubmitShortcut: composer.SubmitEnter,
+				Orchestration:  composer.OrchestrationOptions{Enabled: true},
+				OnSubmit: func(ev composer.SubmitEvent) {
+					blk := state.EnqueueSubmissionWithPolicy(ev, composer.TurnSourceUser, composer.QueuePriorityFIFO, false)
+					state.ClearDraft()
+					state.RemoveBlock(blk.ID)
+					state.EnqueueBlock("later tail", nil, nil)
+				},
+			})
+		}, 480, 260, testkit.WithReduceMotion(true))
+		tt.SetLocale("en")
+		tt.Frame()
+		tt.Frame()
+
+		ed, ok := tt.AccessByRole(ui.RoleTextField, "")
+		if !ok {
+			t.Fatal("missing composer editor")
+		}
+		tt.ClickAt(ed.Bounds.Center())
+		tt.Key(0, ui.KeyEnter)
+		tt.Frame()
+		tt.Frame()
+
+		first, ok := tt.AccessByRole(ui.RoleGroup, "#1 seed turn")
+		if !ok || first.Offscreen {
+			t.Fatalf("deleting submitted block before layout should cancel reveal and keep #1 anchored: ok=%v offscreen=%v", ok, first.Offscreen)
+		}
+	})
 }

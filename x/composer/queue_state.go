@@ -8,10 +8,9 @@ func (s *State) EnqueueBlock(text string, refs []Reference, atts []QueuedAttachm
 	if s == nil || s.closed {
 		return TurnBlock{}
 	}
-	tracked := restoreTrackedReferences(text, refs)
 	return finishEnqueue(s, s.orch.orchestration.EnqueueMessage(composercore.QueuedMessage{
 		Text:        text,
-		References:  tracked,
+		References:  restoreTrackedReferences(text, refs),
 		Attachments: toCoreAttachments(atts),
 	}))
 }
@@ -65,23 +64,22 @@ func (s *State) EnqueueBatch(label string, progress BatchProgress) TurnBlock {
 
 func finishEnqueue(s *State, created composercore.TurnBlock) TurnBlock {
 	if s.orch.orchUserEnqueue && created.ID != "" {
-		if blocks := s.orch.orchestration.Blocks; len(blocks) > 0 && blocks[len(blocks)-1].ID == created.ID {
-			s.orch.orchScrollToEnd = true
-		}
+		s.orch.orchUserEnqueue = false
+		s.orch.orchRevealID = created.ID
 	}
 	s.queueChanged()
 	return snapshotTurnBlock(created)
 }
 
-// RevealOrchestrationEnd scrolls the horizontal orchestration rail to bring
-// the trailing block into view on the next layout pass. Use this after
+// RevealBlock scrolls the horizontal orchestration rail to bring blockID into
+// view on the next layout pass if that block is present. Use this after
 // user-initiated enqueue controls outside Options.OnSubmit; programmatic
 // appends leave the current scroll anchor intact.
-func (s *State) RevealOrchestrationEnd() {
-	if s == nil || s.closed {
+func (s *State) RevealBlock(blockID string) {
+	if s == nil || s.closed || blockID == "" || s.orch.orchestration.IndexOf(blockID) < 0 {
 		return
 	}
-	s.orch.orchScrollToEnd = true
+	s.orch.orchRevealID = blockID
 	s.queueChanged()
 }
 
@@ -399,7 +397,7 @@ func (s *State) finishClearOrchestration(checkedOut bool, stashed *composercore.
 	s.orch.orchPreview = orchPreviewState{}
 	s.orch.orchRemoval = orchRemovalMotion{}
 	s.orch.orchScrollAnchor = orchScrollAnchor{}
-	s.orch.orchScrollToEnd = false
+	s.orch.orchRevealID = ""
 	s.orch.orchDrag.resetActive()
 	if checkedOut {
 		s.tray.draftBox.editorEpoch++

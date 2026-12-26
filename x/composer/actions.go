@@ -434,7 +434,7 @@ func renderPinnedActionButton(state *State, o resolvedOptions, a ToolbarAction, 
 		}
 	}
 	if iconOnly {
-		b.Style(s.Width(toolbarControlHeight)).Style(s.Padding(0))
+		b.Style(s.Width(toolbarControlHeight), s.Padding(0))
 	} else {
 		b.Style(s.Padding(0, 8))
 	}
@@ -456,7 +456,7 @@ func renderPinnedActionButton(state *State, o resolvedOptions, a ToolbarAction, 
 		b.Style(s.Hover(s.Background(hover), s.TextColor(hotInk)), s.Pressed(s.Background(pressed), s.TextColor(hotInk)))
 	}
 	border := edge
-	b.Style(s.Background(bg)).Style(s.TextColor(fg))
+	b.Style(s.Background(bg), s.TextColor(fg))
 	if border.A > 0 {
 		b.Style(s.BorderWidth(1), s.BorderColor(border))
 	}

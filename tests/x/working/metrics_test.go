@@ -611,7 +611,7 @@ func TestRoundMetricsExpandingActionPushesReadingsDownWithoutOverlap(t *testing.
 			// Leaving hover collapses actions and returns readings to the single-line row.
 			tt.MoveTo(ui.Point{X: 410, Y: 150})
 			if !reduced {
-				tt.Advance(400 * time.Millisecond)
+				tt.Advance(600 * time.Millisecond)
 			}
 			tt.Frame()
 			hitRestored, ok := tt.AccessByRole(ui.RoleGroup, "Cache hit 18.2 %")
@@ -620,6 +620,146 @@ func TestRoundMetricsExpandingActionPushesReadingsDownWithoutOverlap(t *testing.
 			}
 		})
 	}
+}
+
+func TestRoundMetricsIntermediateFramesNoOverlapAndCopyReceiptStaysPushed(t *testing.T) {
+	ref := working.MetricsRef{Session: "s", Thread: "t", Round: "4", Window: "mid-frame"}
+	snap := working.MetricsSnapshot{
+		Ref:      ref,
+		Terminal: true,
+		Outcome:  "Completed",
+		Metrics: []working.Metric{
+			{ID: "model", Label: "Model", Value: "Pro", Known: true},
+			{ID: "elapsed", Label: "Elapsed", Value: "1m 24s", Known: true},
+			{ID: "hit", Label: "Cache hit", Value: "18.2", Unit: "%", Known: true, Tone: working.MetricToneWarning},
+		},
+	}
+
+	t.Run("narrow intermediate frames never overlap actions", func(t *testing.T) {
+		tt := newWindow(t, func() {
+			ui.Current().SetTheme(theme.Theme(false))
+			ui.Column().Style(st.Size(st.Fill)).Children(func() {
+				working.RoundMetrics(snapOf(snap), refOf(ref), working.MetricsOptions{
+					Actions: func() {
+						ui.Row().Style(st.Gap(4)).Children(func() {
+							style := button.Style{Size: button.Small, Variant: button.Quiet}
+							button.ExpandingIconButton("Copy reply text", icons.Copy(), style)
+							button.ExpandingIconButton("Fork from round", icons.GitFork(), style)
+						})
+					},
+				})
+			})
+		}, 290, 160)
+		tt.SetLocale("en")
+		tt.Frame()
+		tt.Frame()
+
+		copyBtn, ok := tt.AccessByRole(ui.RoleButton, "Copy reply text")
+		if !ok {
+			t.Fatal("missing Copy expanding button")
+		}
+		checkNoOverlap := func(stage string) {
+			t.Helper()
+			cNow, ok1 := tt.AccessByRole(ui.RoleButton, "Copy reply text")
+			fNow, ok2 := tt.AccessByRole(ui.RoleButton, "Fork from round")
+			hNow, ok3 := tt.AccessByRole(ui.RoleGroup, "Cache hit 18.2 %")
+			if !ok1 || !ok2 || !ok3 {
+				return
+			}
+			actionRight := max(cNow.Bounds.X+cNow.Bounds.W, fNow.Bounds.X+fNow.Bounds.W)
+			actionBottom := max(cNow.Bounds.Y+cNow.Bounds.H, fNow.Bounds.Y+fNow.Bounds.H)
+			if hNow.Bounds.Y < actionBottom-0.5 && hNow.Bounds.X < actionRight-0.5 {
+				t.Fatalf("%s: reading overlapped expanded action: actionRight=%.1f actionBottom=%.1f reading=%v", stage, actionRight, actionBottom, hNow.Bounds)
+			}
+		}
+
+		// Step across intermediate frames while expanding.
+		tt.MoveTo(copyBtn.Bounds.Center())
+		for i := range 15 {
+			tt.Advance(20 * time.Millisecond)
+			checkNoOverlap("expanding")
+			_ = i
+		}
+		// Leave hover and re-enter mid-collapse to verify stale settle timer is cancelled, then step collapse.
+		tt.MoveTo(ui.Point{X: 280, Y: 150})
+		tt.Advance(40 * time.Millisecond)
+		checkNoOverlap("leave-mid")
+		tt.MoveTo(copyBtn.Bounds.Center())
+		for range 12 {
+			tt.Advance(20 * time.Millisecond)
+			checkNoOverlap("reenter")
+		}
+		tt.MoveTo(ui.Point{X: 280, Y: 150})
+		for range 30 {
+			tt.Advance(20 * time.Millisecond)
+			checkNoOverlap("collapsing")
+		}
+	})
+
+	t.Run("CopyButton receipt stays pushed after pointer exit", func(t *testing.T) {
+		tt := newWindow(t, func() {
+			ui.Current().SetTheme(theme.Theme(false))
+			ui.Column().Style(st.Size(st.Fill)).Children(func() {
+				working.RoundMetrics(snapOf(snap), refOf(ref), working.MetricsOptions{
+					Actions: func() {
+						ui.Row().Style(st.Gap(4)).Children(func() {
+							style := button.Style{Size: button.Small, Variant: button.Quiet}
+							button.CopyButton("Copy", func() string { return "reply text" }, button.CopyButtonOptions{
+								Style:            style,
+								FeedbackDuration: 1200 * time.Millisecond,
+								ExpandLabel:      true,
+							})
+							button.ExpandingIconButton("Fork", icons.GitFork(), style)
+						})
+					},
+				})
+			})
+		}, 340, 160)
+		tt.SetLocale("en")
+		tt.Frame()
+		tt.Frame()
+
+		hitRest, ok := tt.AccessByRole(ui.RoleGroup, "Cache hit 18.2 %")
+		if !ok {
+			t.Fatal("missing hit reading at rest")
+		}
+		copyBtn, ok := tt.AccessByRole(ui.RoleButton, "Copy")
+		if !ok {
+			t.Fatal("missing CopyButton")
+		}
+		tt.MoveTo(copyBtn.Bounds.Center())
+		tt.Advance(300 * time.Millisecond)
+		tt.ClickAt(copyBtn.Bounds.Center())
+		// Move pointer away and defocus while "Copied" receipt stays forced open.
+		outside := ui.Point{X: hitRest.Bounds.X + hitRest.Bounds.W + 8, Y: hitRest.Bounds.Y + hitRest.Bounds.H + 40}
+		tt.MoveTo(outside)
+		tt.ClickAt(outside)
+		tt.Advance(400 * time.Millisecond)
+		tt.Frame()
+
+		copyNow, ok := tt.AccessByRole(ui.RoleButton, "Copy")
+		if !ok {
+			t.Fatal("missing CopyButton during receipt")
+		}
+		hitDuringReceipt, ok := tt.AccessByRole(ui.RoleGroup, "Cache hit 18.2 %")
+		if !ok {
+			t.Fatal("missing hit reading during Copy receipt")
+		}
+		if copyNow.Bounds.W <= copyBtn.Bounds.W+1 {
+			t.Fatalf("expected CopyButton receipt to remain widened after pointer exit: rest=%v now=%v", copyBtn.Bounds, copyNow.Bounds)
+		}
+		if hitDuringReceipt.Bounds.Y < copyNow.Bounds.Y+copyNow.Bounds.H {
+			t.Fatalf("readings rose back onto widened CopyButton receipt: copy=%v hit=%v (rest=%v)", copyNow.Bounds, hitDuringReceipt.Bounds, hitRest.Bounds)
+		}
+
+		// After receipt expires and collapses, readings return to resting line.
+		tt.Advance(2500 * time.Millisecond)
+		tt.Frame()
+		hitAfter, ok := tt.AccessByRole(ui.RoleGroup, "Cache hit 18.2 %")
+		if !ok || hitAfter.Bounds.Y != hitRest.Bounds.Y {
+			t.Fatalf("readings did not return after CopyButton receipt ended: rest=%v after=%v", hitRest.Bounds, hitAfter.Bounds)
+		}
+	})
 }
 
 func TestRoundMetricsKeyCollisionAndOversizedAlertFallback(t *testing.T) {

@@ -1,7 +1,6 @@
 package composer
 
 import (
-	"math"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -133,12 +132,6 @@ func buildPerimeterPath(path *ui.Path, r ui.Rect, radius, width, frac float32) b
 	half := width * 0.5
 	x0, y0 := r.X+half, r.Y+half
 	x1, y1 := r.X+r.W-half, r.Y+r.H-half
-	if width == theme.BorderWidthBase {
-		x0 = float32(math.Round(float64(r.X))) + half
-		y0 = float32(math.Round(float64(r.Y))) + half
-		x1 = float32(math.Round(float64(r.X+r.W))) - half
-		y1 = float32(math.Round(float64(r.Y+r.H))) - half
-	}
 	if x1 <= x0 || y1 <= y0 {
 		return false
 	}

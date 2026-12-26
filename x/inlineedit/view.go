@@ -58,25 +58,28 @@ type Labels struct {
 }
 
 // BarPlacement chooses which side of the selected span anchors the floating bar.
-// The zero value is PlacementAuto.
+// The zero value prefers placing the bar below the selection and flips above
+// automatically when space below cannot fit.
 type BarPlacement int
 
 const (
-	// PlacementAuto anchors the floating bar below the selected span when room
-	// permits and flips above when space below is tighter (zero-value default).
-	PlacementAuto BarPlacement = iota
-	// PlacementBelow anchors the floating bar below the selected span.
-	PlacementBelow
+	// PlacementBelow prefers anchoring the floating bar below the selected span
+	// and flips above when space below cannot fit (zero-value default).
+	PlacementBelow BarPlacement = iota
 	// PlacementAbove anchors the floating bar above the selected span.
 	PlacementAbove
+	// PlacementAuto prefers anchoring below the selected span and flips above
+	// only when space below cannot fit.
+	PlacementAuto
 )
 
 // Options configures presentation and host-owned callbacks for View. OnRequest
 // must schedule work, never block the UI. OnCancel cancels the supplied attempt;
 // OnAccept applies Change to its original document, checking Change.Before.
 // Embedded places the same controls in flow instead of a floating popover.
-// Placement chooses whether the floating bar opens automatically on the side
-// with more room (zero default), below, or above.
+// Placement chooses whether the floating bar prefers below with automatic flip
+// when space below cannot fit (zero default / PlacementAuto / PlacementBelow)
+// or opens above (PlacementAbove).
 // A nil Presets uses three localized actions; an empty slice hides them, and
 // State.SetPresets updates presets dynamically. Chain .Disabled(...) on the
 // returned element or an ancestor to disable editing, and configure reduced
@@ -89,7 +92,7 @@ type Options struct {
 	FontSize float32
 	// LineHeight overrides the prose line-height multiplier; nonpositive defaults to 1.7.
 	LineHeight float32
-	// Placement chooses which side of the selected span anchors the floating bar; zero defaults to PlacementAuto.
+	// Placement chooses which side of the selected span anchors the floating bar; zero prefers below and flips above when space below cannot fit.
 	Placement BarPlacement
 	// Embedded renders the rewrite controls inline in layout flow rather than in a floating popover.
 	Embedded bool

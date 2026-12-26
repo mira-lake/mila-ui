@@ -597,3 +597,92 @@ func TestUsageBorderMonochromeDarkAndOLEDMatchControlBorderVisibility(t *testing
 		})
 	}
 }
+
+func TestUsageBorderFractionalCoordsDarkAlignedAndLightUnmodified(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		mode theme.AppearanceMode
+	}{
+		{"Dark", theme.AppearanceDark},
+		{"OLED", theme.AppearanceBlack},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: tc.mode})
+			tok := appearance.Tokens()
+			state := composer.NewState()
+			var card ui.Rect
+			tt := testkit.NewDeferred(t, func() {
+				theme.AdoptAppearance(appearance)
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(16.5)).Children(func() {
+					el := composer.Composer(state, composer.Options{
+						UsageBorder: composer.UsageBorderOptions{
+							Enabled:   true,
+							Remaining: testkit.Fixed(58.0),
+							Style:     composer.UsageBorderMonochrome,
+						},
+						OnSubmit: func(composer.SubmitEvent) {},
+					})
+					ui.Watch(el.Size().Get, func(_, _ ui.Size) { card = el.Bounds() })
+				})
+			}, 640, 220, testkit.WithReduceMotion(true))
+			tt.SetLocale("en")
+			tt.Frame()
+			tt.Frame()
+			tt.MoveTo(ui.Point{X: 2, Y: 2})
+			tt.Frame()
+
+			wantControlCR := theme.ContrastRatio(tok.Border.Control, tok.Surface.Canvas)
+			gapCR, gapPx := sampleMaxEdgeContrast(tt.Image(), tok.Surface.Canvas, int(card.X+28), int(card.Y)-1, int(card.X+92), int(card.Y)+2)
+			if gapCR < wantControlCR*0.92 {
+				t.Fatalf("%s fractional-coord depleted track contrast %.2f (%v) below Border.Control %.2f", tc.name, gapCR, gapPx, wantControlCR)
+			}
+			// Focus the editor so the 1.5-DIP focus arc paints on the exact same snapped outer rect.
+			ed, ok := tt.AccessByRole(ui.RoleTextField, "")
+			if !ok {
+				t.Fatal("missing editor")
+			}
+			tt.ClickAt(ed.Bounds.Center())
+			tt.Frame()
+			focusCR, focusPx := sampleMaxEdgeContrast(tt.Image(), tok.Surface.Canvas, int(card.X+card.W/2-30), int(card.Y+card.H)-3, int(card.X+card.W/2+30), int(card.Y+card.H)+1)
+			if focusCR <= gapCR*1.15 {
+				t.Fatalf("%s fractional-coord focused arc contrast %.2f (%v) did not rise cleanly above track %.2f", tc.name, focusCR, focusPx, gapCR)
+			}
+		})
+	}
+
+	t.Run("Light keeps fractional geometry unmodified", func(t *testing.T) {
+		appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
+		tok := appearance.Tokens()
+		state := composer.NewState()
+		var card ui.Rect
+		tt := testkit.NewDeferred(t, func() {
+			theme.AdoptAppearance(appearance)
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(16.5)).Children(func() {
+				el := composer.Composer(state, composer.Options{
+					UsageBorder: composer.UsageBorderOptions{
+						Enabled:   true,
+						Remaining: testkit.Fixed(58.0),
+						Style:     composer.UsageBorderMonochrome,
+					},
+					OnSubmit: func(composer.SubmitEvent) {},
+				})
+				ui.Watch(el.Size().Get, func(_, _ ui.Size) { card = el.Bounds() })
+			})
+		}, 640, 220, testkit.WithReduceMotion(true))
+		tt.SetLocale("en")
+		tt.Frame()
+		tt.Frame()
+		tt.MoveTo(ui.Point{X: 2, Y: 2})
+		tt.Frame()
+
+		// At fractional top y=16.5, an unsnapped 1-DIP stroke straddles y=16 and y=17
+		// rather than snapping solely onto y=17.
+		img := tt.Image()
+		x0, x1 := int(card.X+40), int(card.X+64)
+		row16, _ := sampleMaxEdgeContrast(img, tok.Surface.Canvas, x0, 16, x1, 16)
+		row17, _ := sampleMaxEdgeContrast(img, tok.Surface.Canvas, x0, 17, x1, 17)
+		if row16 <= 1.02 || row17 <= 1.02 {
+			t.Fatalf("Light fractional border appears snapped instead of preserving fractional geometry: row16=%.3f row17=%.3f", row16, row17)
+		}
+	})
+}

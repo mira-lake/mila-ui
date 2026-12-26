@@ -454,14 +454,14 @@ func renderComposerOrchestrationControls(d *composerOrchestrationDemo) {
 					defer d.changed.Notify()
 					locale := c.Locale()
 					d.AddSeq++
-					d.Composer.EnqueueBlockWithPolicy(
+					created := d.Composer.EnqueueBlockWithPolicy(
 						galleryText(locale, "composerOrchAddedTurnText", map[string]any{
 							"n": fmt.Sprint(d.AddSeq),
 						}),
 						nil, nil,
 						composer.TurnSourceUser, d.queuePriority(), d.AutoMergeCallbacks.Get(),
 					)
-					d.Composer.RevealOrchestrationEnd()
+					d.Composer.RevealBlock(created.ID)
 					d.LastAction = "add-turn"
 					d.LastDetail = galleryText(locale, "composerOrchFeedbackQueue", map[string]any{
 						"turns":    d.Composer.OrchestrationTurnCount(),
@@ -514,8 +514,8 @@ func renderComposerOrchestrationControls(d *composerOrchestrationDemo) {
 					Style: button.Style{Variant: button.Neutral, Size: button.Small},
 				}).Key("sim-add-barrier"), func() {
 					defer d.changed.Notify()
-					d.Composer.EnqueueBarrier("/compact")
-					d.Composer.RevealOrchestrationEnd()
+					created := d.Composer.EnqueueBarrier("/compact")
+					d.Composer.RevealBlock(created.ID)
 					d.LastAction = "add-barrier"
 					d.LastDetail = composerOrchCopy(c.Locale(), "FeedbackAddBarrier")
 				})

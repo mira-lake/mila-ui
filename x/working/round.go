@@ -171,15 +171,15 @@ const (
 	roundReadingPush float32 = 31
 )
 
-// Reserve the actions' resting width and report when an interactive expansion
-// grows past it so the readings push down onto a second line instead of
-// overlapping the expanded caption.
+// Track the actions' real-time width and keep readings pushed onto a second
+// line while any action remains widened past its resting width.
 func roundActions(actions func(), expanded *ui.Signal[bool]) *ui.Signal[float32] {
 	if actions == nil {
 		return nil
 	}
 	c := ui.Current()
-	rest := ui.NewSignal(float32(0))
+	var rest float32
+	live := ui.NewSignal(float32(0))
 	var cancelSettle func()
 	stopSettle := func() {
 		if cancelSettle != nil {
@@ -202,29 +202,37 @@ func roundActions(actions func(), expanded *ui.Signal[bool]) *ui.Signal[float32]
 		}, func(nowBits, prevBits uint64) {
 			nowInteracting := nowBits&1 != 0
 			prevInteracting := prevBits&1 != 0
+			w := math.Float32frombits(uint32(nowBits >> 1))
+			live.Set(w)
 			if prevInteracting && !nowInteracting {
 				settle = c.Now().Add(theme.DurationNormal)
 			}
-			w := math.Float32frombits(uint32(nowBits >> 1))
 			switch {
-			case w == 0 || rest.Peek() == 0 || w <= rest.Peek():
+			case w == 0 || rest == 0 || w <= rest:
 				stopSettle()
-				rest.Set(w)
+				settle = time.Time{}
+				rest = w
 			case nowInteracting:
+				stopSettle()
+				settle = time.Time{}
+			case expanded.Peek():
+				stopSettle()
 			case c.Now().Before(settle):
 				stopSettle()
 				cancelSettle = c.After(settle.Sub(c.Now()), func() {
 					cancelSettle = nil
-					rest.Set(w)
+					if !expanded.Peek() {
+						rest = live.Peek()
+					}
 				})
 			default:
 				stopSettle()
-				rest.Set(w)
+				rest = w
 			}
-			expanded.Set(nowInteracting && rest.Peek() > 0 && w > rest.Peek()+1)
+			expanded.Set(rest > 0 && w > rest+1)
 		})
 	})
-	return rest
+	return live
 }
 
 // RoundMetrics renders only a caller-confirmed ending in the matching original
@@ -279,10 +287,10 @@ func RoundMetrics(snapshot func() MetricsSnapshot, slot func() MetricsRef, o Met
 			})
 			theme.WithTokens(tokens, func() {
 				open := ui.NewSignal(false)
-				rest := roundActions(o.Actions, expanded)
+				live := roundActions(o.Actions, expanded)
 				width := root.Size()
-				pushedFull := ui.NewMemo(func() bool {
-					return expanded.Get() && pushAnim.Get() >= 1
+				separated := ui.NewMemo(func() bool {
+					return pushAnim.Get() >= 1
 				})
 
 				ui.Row().Style(
@@ -302,10 +310,10 @@ func RoundMetrics(snapshot func() MetricsSnapshot, slot func() MetricsRef, o Met
 					s.Position(s.Absolute),
 					s.Top(func() float32 { return roundReadingTop + roundReadingPush*pushAnim.Get() }),
 					s.InsetStart(func() float32 {
-						if pushedFull.Get() || rest == nil {
+						if separated.Get() || live == nil {
 							return 0
 						}
-						if w := rest.Get(); w > 0 {
+						if w := live.Get(); w > 0 {
 							return w + theme.SpaceInline
 						}
 						return 0
@@ -319,8 +327,8 @@ func RoundMetrics(snapshot func() MetricsSnapshot, slot func() MetricsRef, o Met
 				).Children(func() {
 					items := observeReadings(func() []reading {
 						budget := width.Get().Width - compactDetailButtonSize - theme.SpaceInline
-						if !pushedFull.Get() && rest != nil {
-							if w := rest.Get(); w > 0 {
+						if !separated.Get() && live != nil {
+							if w := live.Get(); w > 0 {
 								budget -= w + theme.SpaceInline
 							}
 						}
