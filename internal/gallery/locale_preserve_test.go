@@ -11,6 +11,53 @@ import (
 )
 
 func TestLocaleSwitchPreservesMountedEditorsAfterCatalogVisit(t *testing.T) {
+	t.Run("input_text_after_home", func(t *testing.T) {
+		s := New()
+		defer s.Close()
+		s.ComponentsOnly = true
+		s.RestoreBrowserLocation("#")
+		builds := 0
+		tt := newGalleryTester(t, func() {
+			builds++
+			s.View()
+		}, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt.Frame()
+
+		s.RestoreBrowserLocation("#components/input-text")
+		tt.Frame()
+
+		mustClick(t, tt, "项目名称")
+		tt.Type("draft")
+		tt.Frame()
+		detail := inputExampleState(&s.InputFamily.Examples, "plain")
+		if got := detail.Value.Peek(); got != "draft" {
+			t.Fatalf("typed value = %q, want %q", got, "draft")
+		}
+
+		winBefore := s.window
+		bodyBefore := s.Browser.detailBody
+		buildsBefore := builds
+
+		tt.SetLocale("en")
+		tt.Frame()
+
+		if builds != buildsBefore {
+			t.Fatalf("switching locale after home visit rebuilt root view: builds %d -> %d", buildsBefore, builds)
+		}
+		if s.window != winBefore || s.Browser.detailBody != bodyBefore {
+			t.Fatalf("switching locale after home visit replaced mounted window or detail body: windowSame=%v bodySame=%v",
+				s.window == winBefore, s.Browser.detailBody == bodyBefore)
+		}
+		if !tt.Focused("Project name") {
+			t.Fatalf("input lost focus across locale switch after home visit; expected focused %q", "Project name")
+		}
+		tt.Key(ui.Ctrl, ui.KeyZ)
+		tt.Frame()
+		if got := detail.Value.Peek(); got != "" {
+			t.Fatalf("undo stack lost after home visit and locale switch: value after Ctrl+Z = %q, want empty", got)
+		}
+	})
+
 	t.Run("input_text_after_catalog", func(t *testing.T) {
 		s := New()
 		defer s.Close()
@@ -171,20 +218,6 @@ func TestLocaleSwitchPreservesMountedEditorsAfterCatalogVisit(t *testing.T) {
 // locale during mount or layout rather than solely inside reactive bindings.
 // Keep this allowlist minimal and shrink it as controls adopt live locale reads.
 var localeRebuildControlAllowlist = map[string]bool{
-	// CodeBlock mounts editor.View without untracking the SDK mount locale read.
-	"request-review":              true,
-	"code-block-basic":            true,
-	"code-block-numbers":          true,
-	"code-block-wrap":             true,
-	"code-block-collapse":         true,
-	"code-block-languages":        true,
-	"code-block-toolbar":          true,
-	"code-block-highlight":        true,
-	"code-block-updates":          true,
-	"code-block-large":            true,
-	"code-block-themes":           true,
-	"code-block-theme-comparison": true,
-
 	// DiffView reads locale when building collapsed gap separators or hunk actions.
 	"file-change-approval":    true,
 	"file-change-result":      true,
@@ -207,12 +240,34 @@ var localeRebuildControlAllowlist = map[string]bool{
 
 	// Composer orchestration still reads locale inside its popup body.
 	"composer-orchestration": true,
-
-	// PathPicker browser reads locale inside DynamicOn navigation/breadcrumb bodies.
-	"path-picker-dialog": true,
 }
 
 func TestAllCatalogRoutesLocaleSwitchDoesNotRebuildWindow(t *testing.T) {
+	t.Run("home_initial_view", func(t *testing.T) {
+		s := New()
+		defer s.Close()
+		s.ComponentsOnly = true
+		s.RestoreBrowserLocation("#")
+		builds := 0
+		tt := newGalleryTester(t, func() {
+			builds++
+			s.View()
+		}, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt.Frame()
+
+		buildsBefore := builds
+		tt.SetLocale("en")
+		tt.Frame()
+		if builds != buildsBefore {
+			t.Fatalf("home overview rebuilt root view on locale switch: builds %d -> %d", buildsBefore, builds)
+		}
+		tt.SetLocale("zh-Hans")
+		tt.Frame()
+		if builds != buildsBefore {
+			t.Fatalf("home overview rebuilt root view on return to zh-Hans: builds %d -> %d", buildsBefore, builds)
+		}
+	})
+
 	t.Run("catalog_initial_view", func(t *testing.T) {
 		s := New()
 		defer s.Close()

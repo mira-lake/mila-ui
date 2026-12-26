@@ -7,7 +7,6 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/commandpalette"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	uitheme "github.com/mira-lake/mila-ui/ui/theme"
@@ -85,11 +84,20 @@ type browserState struct {
 	LastFrameHiddenPreviews                                  int
 
 	focusDocumentPending bool
+	componentsMenu       *ui.Signal[bool]
+	homeScroll           *ui.ScrollState
+	forAIDoc             *documentState
+	forAIGuideQuery      *ui.Signal[string]
+	forAIPromptTab       *ui.Signal[string]
+	homeCodeEditor       *codeEditorDemo
 	Palette              commandpalette.State
 	paletteItems         []commandpalette.Item
 	paletteLocale        string
 	paletteMode          uitheme.AppearanceMode
 	paletteHighContrast  bool
+	paletteRoute         galleryRoute
+	paletteQuery         string
+	paletteScope         string
 }
 
 type catalogRowKey struct {
@@ -131,8 +139,6 @@ var browserModuleKeys = func() map[[2]string]string {
 	return keys
 }()
 
-var browserLanguageOptions = []string{"简体中文", "English"}
-
 const (
 	browserToolbarHeight float32 = 56
 	browserNarrowWidth   float32 = 900
@@ -154,12 +160,17 @@ func (b *browserState) init() {
 	b.CatalogScroll = ui.NewScrollState()
 	b.InfoScroll = ui.NewScrollState()
 	b.AppearanceDrawerScroll = ui.NewScrollState()
+	b.homeScroll = ui.NewScrollState()
+	b.forAIDoc = newDocumentState()
 
 	b.Palette = *commandpalette.NewState()
 	b.navigation = ui.NewSignal(b.NavigationOpen)
 	b.info = ui.NewSignal(b.InfoOpen)
 	b.original = ui.NewSignal(b.OriginalSizeOpen)
 	b.dismissHelp = ui.NewSignal(false)
+	b.componentsMenu = ui.NewSignal(false)
+	b.forAIGuideQuery = ui.NewSignal("")
+	b.forAIPromptTab = ui.NewSignal("new-ui")
 	b.navRevision = ui.NewSignal(uint64(0))
 	b.catalogTarget = ui.NewSignal("")
 }
@@ -189,10 +200,17 @@ func (s *State) leaveCurrentView() {
 	s.Browser.copyEpoch++
 	s.Browser.OriginalSizeOpen = false
 	s.Browser.RestoreOriginalSizeFocus = false
+	s.Browser.componentsMenu.Set(false)
 }
 
 // BrowserLocation is a stable fragment; page indices retain their CLI meaning.
 func (s *State) BrowserLocation() string {
+	switch s.Mode {
+	case "home":
+		return "#"
+	case "ai":
+		return "#ai"
+	}
 	v := url.Values{}
 	if s.Query != "" {
 		v.Set("q", s.Query)
@@ -218,6 +236,22 @@ func (s *State) RestoreBrowserLocation(fragment string) {
 	if err != nil {
 		return
 	}
+	switch u.Path {
+	case "", "home":
+		s.leaveCurrentView()
+		s.Mode = "home"
+		s.Query, s.Category = "", ""
+		s.Browser.CatalogActiveTarget = ""
+		s.publishBrowserRoute()
+		return
+	case "ai":
+		s.leaveCurrentView()
+		s.Mode = "ai"
+		s.Query, s.Category = "", ""
+		s.Browser.CatalogActiveTarget = ""
+		s.publishBrowserRoute()
+		return
+	}
 	page := -1
 	modTarget := ""
 	if n, found := strings.CutPrefix(u.Path, "components/"); found {
@@ -238,7 +272,7 @@ func (s *State) RestoreBrowserLocation(fragment string) {
 			}
 			page = entry.Index
 		}
-	} else if u.Path != "" && u.Path != "components" {
+	} else if u.Path != "components" {
 		return
 	}
 	s.leaveCurrentView()
@@ -257,11 +291,18 @@ func (s *State) RestoreBrowserLocation(fragment string) {
 		s.Mode = ""
 		s.Page = page
 	}
-	s.Query = u.Query().Get("q")
+	params := u.Query()
+	s.Query = params.Get("q")
 	s.Category = ""
+	groupParam := params.Get("group")
 	for _, group := range append(append([]string(nil), browserGroups...), catalogCategories...) {
-		if u.Query().Get("group") == group {
+		if groupParam == group {
 			s.Category = group
+		}
+	}
+	for _, p := range catalogPartitions {
+		if groupParam == p.name {
+			s.Category = p.name
 		}
 	}
 	s.Browser.navRevealEpoch++
@@ -315,6 +356,76 @@ func (s *State) browserGroupOpen(group string) *bool {
 		}
 	}
 	return s.Browser.Expanded[group]
+}
+
+func (s *State) navigateHome() {
+	s.Browser.init()
+	if s.Mode == "home" {
+		s.Browser.componentsMenu.Set(false)
+		s.Browser.navigation.Set(false)
+		s.Browser.homeScroll.ScrollTo(0, 0)
+		return
+	}
+	s.leaveCurrentView()
+	s.browserRemember(true)
+	s.Mode = "home"
+	s.Query, s.Category = "", ""
+	s.Browser.CatalogActiveTarget = ""
+	s.Browser.homeScroll.ScrollTo(0, 0)
+	s.publishBrowserRoute()
+	s.browserRemember(false)
+}
+
+func (s *State) navigateForAI() {
+	s.Browser.init()
+	if s.Mode == "ai" {
+		s.Browser.componentsMenu.Set(false)
+		s.Browser.navigation.Set(false)
+		if s.Browser.forAIDoc != nil {
+			s.Browser.forAIDoc.Scroll.ScrollTo(0, 0)
+		}
+		return
+	}
+	s.leaveCurrentView()
+	s.browserRemember(true)
+	s.Mode = "ai"
+	s.Query, s.Category = "", ""
+	s.Browser.CatalogActiveTarget = ""
+	if s.Browser.forAIDoc != nil {
+		s.Browser.forAIDoc.Scroll.ScrollTo(0, 0)
+	}
+	s.publishBrowserRoute()
+	s.browserRemember(false)
+}
+
+func (s *State) openChannel(id string) {
+	switch id {
+	case "home":
+		s.navigateHome()
+	case "catalog":
+		s.Browser.componentsMenu.Set(false)
+		s.browserNavigate(-1, "~")
+	case "design":
+		s.Browser.componentsMenu.Set(false)
+		s.browserNavigateModule(browserModuleKey("视觉与动效", "设计基础"))
+	case "ai":
+		s.navigateForAI()
+	}
+}
+
+func browserRouteIsComponents(mode string) bool {
+	return mode == "catalog" || mode == "module" || mode == ""
+}
+
+func browserIsDesignFoundations(r galleryRoute) bool {
+	if r.mode == "module" {
+		return r.module == browserModuleKey("视觉与动效", "设计基础")
+	}
+	if r.mode == "" {
+		e, ok := LookupCatalogPage(r.page)
+		return ok && e.NavigationModule == "设计基础"
+	}
+	return false
 }
 
 func (s *State) browserNavigate(page int, group string) {
@@ -475,12 +586,27 @@ func (s *State) browserShell() {
 				surface.Surface(b.navigation, surface.Options{Label: browserLabel("shellDirectory"), Drawer: true}, func() {
 					surface.PanelHeader(surface.PanelHeaderOptions{Title: browserLabel("shellDirectory"), Narrow: true, OnClose: setFlag(b.navigation, false)})
 				}, func() {
+					s.browserDrawerChannels()
 					s.browserSearch()
-					s.browserSidebar(0).Style(style.Width(style.Fill), style.Height(func() float32 { return max(0, size.Get().Height-44-40-button.Medium.Height()-uitheme.SpaceControl-2) }))
+					s.browserSidebar(0).Style(style.Width(style.Fill), style.Height(func() float32 { return max(120, size.Get().Height-44-40-96-uitheme.SpaceControl) }))
 				}, nil, nil)
 			}, func() {
-				s.browserSidebar(12).Hidden(b.original).Style(style.Width(navigationWidth), style.Height(style.Fill), style.NoShrink(true), style.BorderWidth(0, 1, 0, 0), paintutil.BorderHairline(tok))
+				hideSidebar := func() bool {
+					return b.original.Get() || !browserRouteIsComponents(w.route.Get().mode)
+				}
+				ui.Column().Key("component-sidebar-rail").Hidden(hideSidebar).Style(
+					style.Width(navigationWidth), style.Height(style.Fill), style.NoShrink(true),
+					style.Background(uitheme.Color(navigationBackground)),
+					style.BorderWidth(0, 1, 0, 0), paintutil.BorderHairline(tok),
+				).Children(func() {
+					ui.Column().Style(style.Width(style.Fill), style.Padding(12, 12, 8, 12), style.BorderWidth(0, 0, 1, 0), paintutil.BorderHairline(tok)).Children(func() {
+						s.browserSearch()
+					})
+					s.browserSidebar(12).Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0))
+				})
 			})
+			ui.Show(func() bool { return w.route.Get().mode == "home" }, s.homeSurface)
+			ui.Show(func() bool { return w.route.Get().mode == "ai" }, s.forAISurface)
 			ui.Show(func() bool { return w.route.Get().mode == "catalog" || b.CatalogBuilt }, func() {
 				b.CatalogBuilt = true
 				s.catalogSurface()
@@ -564,7 +690,9 @@ func (s *State) documentSurface(outline []documentOutlineItem, module bool, body
 		}
 	})
 	s.bindHeadingLabels(d, *w.route.Peek())
-	ui.Column().Key(key).Hidden(hidden).Style(style.Width(available.Get), style.MinWidth(0), style.MinHeight(0)).Children(func() { body(available) })
+	// History can mount a fresh editor behind the open palette. Keep its
+	// initial focus request from displacing the modal's search field.
+	ui.Column().Key(key).Hidden(hidden).IgnoreInput(b.Palette.Open).Style(style.Width(available.Get), style.MinWidth(0), style.MinHeight(0)).Children(func() { body(available) })
 	if len(outline) < 2 {
 		return
 	}

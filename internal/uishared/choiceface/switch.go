@@ -15,7 +15,18 @@ const (
 	switchMaxStretchTravel        float32 = 0.58
 	switchMaxPosOvershoot         float32 = 0.14
 	switchTravelLevitateThreshold float32 = 0.15
+	switchThumbBackdropBlendFloor float64 = 1.25
 )
+
+// SwitchPaintState exposes the latest paint-pass spring progress committed by
+// SwitchTrack so caller-owned DrawOver corrections resolve colors from ColorPos
+// while positioning the thumb from TravelPos and Swell.
+type SwitchPaintState struct {
+	TravelPos float32
+	ColorPos  float32
+	Swell     float32
+	Disabled  bool
+}
 
 // SwitchColors holds the resolved palette for a switch frame at normalized progress pos.
 type SwitchColors struct {
@@ -24,6 +35,9 @@ type SwitchColors struct {
 	Edge            s.Color
 	ContentInk      s.Color
 	ThumbContentInk s.Color
+	// ThumbEdge paints an optional resting 1-DIP border around the thumb so a dark
+	// thumb stays sharply bounded against a bright track on flat-surface appearances.
+	ThumbEdge s.Color
 	// ThumbRim paints a crisp 1-DIP border on the thumb while lifted proud of the track
 	// so it reads clearly against light or OLED pure-black canvases.
 	ThumbRim s.Color
@@ -56,7 +70,9 @@ type SwitchTrackOptions struct {
 	ReduceMotionReader ui.Reader[bool]
 
 	// Colors resolves the track, thumb, border, content ink and optional press glow
-	// for the clamped normalized travel progress pos in [0, 1] and effective disabled state.
+	// for the clamped normalized color transition progress pos in [0, 1] and effective
+	// disabled state. SwitchTrack drives pos with SwitchTrackColorSpring so high-contrast
+	// tracks transition smoothly without overshoot flicker.
 	Colors func(pos float32, disabled bool) SwitchColors
 	// TrackContent optionally builds decorative text or icons beside the thumb.
 	// ink updates reactively as the thumb travels or the theme changes.
@@ -64,6 +80,10 @@ type SwitchTrackOptions struct {
 	// ThumbContent optionally builds a decorative icon or busy indicator inside the thumb.
 	// ink updates reactively as the thumb travels or the theme changes.
 	ThumbContent func(ink ui.Reader[s.Color])
+	// PaintState, when non-nil, receives the latest travel, color, swell, and
+	// disabled snapshot committed by SwitchTrack so caller-owned DrawOver
+	// corrections stay aligned with both springs.
+	PaintState *SwitchPaintState
 }
 
 type switchEnv struct {
@@ -85,6 +105,7 @@ type switchLevitateGoal struct {
 
 type switchPaintSnap struct {
 	pos      float32
+	colorPos float32
 	swell    float32
 	colors   SwitchColors
 	disabled bool
@@ -119,6 +140,138 @@ func (r switchInkReader) Peek() s.Color {
 		return cols.ThumbContentInk
 	}
 	return cols.ContentInk
+}
+
+// SwitchColorOptions supplies optional overrides for ResolveSwitchColors.
+// Zero values use the standard theme roles and tok.Surface.Canvas as backdrop.
+type SwitchColorOptions struct {
+	// Host is the backing surface behind the track used when compositing
+	// translucent track colors. Zero defaults to tok.Surface.Canvas.
+	Host s.Color
+	// Invalid highlights the track edge and press glow with the danger mark.
+	Invalid bool
+	// OnColor overrides the resolved active track fill when non-transparent.
+	OnColor s.Color
+	// OffColor overrides the resolved inactive track fill when non-transparent.
+	OffColor s.Color
+}
+
+// ResolveSwitchColors resolves the shared track, thumb, outline, resting thumb
+// edge, lift rim, shadow, glow, and content inks for a switch at normalized
+// progress pos in [0, 1]. Standalone toggles, menu inline switches, and compact
+// toolbar switches share this palette across Light, Dark, and pure-black OLED
+// appearances.
+func ResolveSwitchColors(tok *theme.Tokens, pos float32, disabled bool, o SwitchColorOptions) SwitchColors {
+	if tok == nil {
+		tok = theme.TokensOf().Peek()
+	}
+	if disabled {
+		return SwitchColors{
+			Track:           tok.Disabled.Surface,
+			Thumb:           tok.Disabled.Icon,
+			Edge:            tok.Disabled.Border,
+			ContentInk:      tok.Disabled.Text,
+			ThumbContentInk: tok.Disabled.Surface,
+		}
+	}
+	pos = clamp01(pos)
+	host := o.Host
+	if host.A == 0 {
+		host = tok.Surface.Canvas
+	}
+	opaqueHost := theme.Composite(host, tok.Surface.Canvas)
+	active, onInk := tok.Selection.ControlFill, tok.Selection.ControlInk
+	onThumb := onInk
+	inactive, offInk, offThumb := tok.Surface.Inset, tok.Text.Primary, tok.Border.Control
+	flatSurface := inactive == tok.Surface.Canvas && tok.Surface.Base == tok.Surface.Canvas
+	if flatSurface {
+		inactive = tok.Surface.Hover
+		offThumb = tok.Text.Muted
+	}
+	if o.OnColor.A != 0 || active.A != 255 {
+		if o.OnColor.A != 0 {
+			active = o.OnColor
+		}
+		active, onInk = opaqueSwitchTrackColor(tok, active)
+		onThumb = switchOnThumbColor(*tok, active, onInk)
+	}
+	var thumbEdge s.Color
+	if flatSurface && (switchOnThumbMergesIntoBackdrop(active, onThumb, opaqueHost) || switchOnThumbMergesIntoBackdrop(active, onThumb, tok.Surface.Canvas)) {
+		opaqueTrack := theme.Composite(active, opaqueHost)
+		candidate := theme.Composite(tok.Border.Hairline, opaqueTrack)
+		onThumb = paintutil.FitInk(candidate, opaqueHost, switchThumbBackdropBlendFloor, theme.ContrastPole(opaqueHost))
+		thumbEdge = tok.Surface.Hover.Alpha(pos)
+	}
+	if o.OffColor.A != 0 {
+		inactive, offInk = opaqueSwitchTrackColor(tok, o.OffColor)
+		offThumb = switchOnThumbColor(*tok, inactive, offInk)
+	}
+	trackColor := inactive.Mix(active, pos)
+	backdrop := theme.Composite(trackColor, host)
+	ink, thumb := switchInks(backdrop, offInk, offThumb, onInk, onThumb, pos)
+	edge := tok.Border.Control.Alpha(1 - pos)
+	if o.OffColor.A != 0 {
+		edge = s.Transparent
+	}
+	if o.Invalid {
+		edge = tok.Status.Danger.Mark
+	}
+	thumbRim := tok.Border.Strong
+	var glow s.Color
+	thumbShadow := tok.Shadow.Subtle
+	if thumbShadow.Color.A != 0 {
+		if o.Invalid {
+			glow = tok.Status.Danger.Mark
+		} else {
+			glow = tok.Border.Strong.Mix(active, pos)
+		}
+	}
+	return SwitchColors{
+		Track:           trackColor,
+		Thumb:           thumb,
+		Edge:            edge,
+		ContentInk:      ink,
+		ThumbContentInk: backdrop,
+		ThumbEdge:       thumbEdge,
+		ThumbRim:        thumbRim,
+		ThumbShadow:     thumbShadow,
+		PressGlow:       glow,
+	}
+}
+
+func switchOnThumbMergesIntoBackdrop(track, thumb, backdrop s.Color) bool {
+	opaqueTrack := theme.Composite(track, backdrop)
+	opaqueThumb := theme.Composite(thumb, opaqueTrack)
+	return theme.RelativeLuminance(opaqueTrack) > theme.RelativeLuminance(opaqueThumb) &&
+		theme.ContrastRatio(opaqueThumb, backdrop) < switchThumbBackdropBlendFloor
+}
+
+func opaqueSwitchTrackColor(tok *theme.Tokens, col s.Color) (track, ink s.Color) {
+	col = paintutil.TokenColor(tok, col)
+	if col.A == 0 {
+		col = tok.Action.Primary
+	}
+	col = theme.WithAlpha8(col, 255)
+	return col, theme.ContrastPole(col)
+}
+
+func switchOnThumbColor(tok theme.Tokens, track, fallbackInk s.Color) s.Color {
+	white := tok.Status.Neutral.OnFill
+	if theme.ContrastRatio(white, track) >= theme.ContrastNonText {
+		return white
+	}
+	return fallbackInk
+}
+
+func switchInks(backdrop, offInk, offThumb, onInk, onThumb s.Color, pos float32) (ink, thumb s.Color) {
+	switch pos {
+	case 0:
+		return offInk, paintutil.FitInk(offThumb, backdrop, theme.ContrastNonText, offInk)
+	case 1:
+		return onInk, paintutil.FitInk(onThumb, backdrop, theme.ContrastNonText, onInk)
+	default:
+		return theme.ContrastInk(backdrop, offInk, onInk), paintutil.FitAnimatedInk(backdrop, offThumb, onThumb, theme.ContrastNonText)
+	}
 }
 
 // SwitchTrack renders a shared pill switch track and thumb with underdamped spring
@@ -157,7 +310,31 @@ func SwitchTrack(owner ui.Element, o SwitchTrackOptions) ui.Element {
 		return 0
 	})
 	posAnim := ui.NewAnimated(initPos, SwitchThumbSpring)
+	colorAnim := ui.NewAnimated(initPos, SwitchTrackColorSpring)
 	swellAnim := ui.NewAnimated(0, SwitchLandSpring)
+
+	syncAnim := func(anim *ui.Animated, travelAnim ui.Animation, next, prev switchEnv, target float32, snap, first bool) {
+		if first || snap {
+			if next.dragging && !next.disabled && !next.busy && !next.hidden && next.active && next.inView {
+				paintutil.Snap(anim, next.dragPos)
+			} else {
+				paintutil.Snap(anim, target)
+			}
+			return
+		}
+		switch {
+		case next.dragging && !next.busy:
+			anim.Animate(next.dragPos, SwitchDragFollowSpring)
+		case next.busy:
+			if anim.Target() != target || (prev.dragging || !prev.busy) && !ui.Untrack(anim.Settled) || anim.Peek() != target && ui.Untrack(anim.Settled) {
+				anim.Animate(target, FillEnterSpring)
+			}
+		default:
+			if anim.Target() != target || (prev.dragging || prev.busy) && !ui.Untrack(anim.Settled) || anim.Peek() != target && ui.Untrack(anim.Settled) {
+				anim.Animate(target, travelAnim)
+			}
+		}
+	}
 
 	initialized := false
 	readers.WatchAny(func() any {
@@ -189,33 +366,10 @@ func SwitchTrack(owner ui.Element, o SwitchTrackOptions) ui.Element {
 			target = 1
 		}
 		snap := next.reduced || next.disabled || next.hidden || !next.active || !next.inView
-		if !initialized {
-			initialized = true
-			if next.dragging && !next.disabled && !next.busy && !next.hidden && next.active && next.inView {
-				paintutil.Snap(posAnim, next.dragPos)
-			} else {
-				paintutil.Snap(posAnim, target)
-			}
-			return
-		}
-		switch {
-		case snap:
-			if next.dragging && !next.disabled && !next.busy && !next.hidden && next.active && next.inView {
-				paintutil.Snap(posAnim, next.dragPos)
-			} else {
-				paintutil.Snap(posAnim, target)
-			}
-		case next.dragging && !next.busy:
-			posAnim.Animate(next.dragPos, SwitchDragFollowSpring)
-		case next.busy:
-			if posAnim.Target() != target || (prev.dragging || !prev.busy) && !ui.Untrack(posAnim.Settled) || posAnim.Peek() != target && ui.Untrack(posAnim.Settled) {
-				posAnim.Animate(target, FillEnterSpring)
-			}
-		default:
-			if posAnim.Target() != target || (prev.dragging || prev.busy) && !ui.Untrack(posAnim.Settled) || posAnim.Peek() != target && ui.Untrack(posAnim.Settled) {
-				posAnim.Animate(target, SwitchThumbSpring)
-			}
-		}
+		first := !initialized
+		initialized = true
+		syncAnim(posAnim, SwitchThumbSpring, next, prev, target, snap, first)
+		syncAnim(colorAnim, SwitchTrackColorSpring, next, prev, target, snap, first)
 	})
 
 	readers.WatchAny(func() any {
@@ -264,7 +418,7 @@ func SwitchTrack(owner ui.Element, o SwitchTrackOptions) ui.Element {
 	})
 
 	colorsMemo := ui.NewMemoFunc(func() *SwitchColors {
-		pos := clamp01(posAnim.Get())
+		pos := clamp01(colorAnim.Get())
 		dis := effectiveDisabled.Get()
 		var cols SwitchColors
 		if o.Colors != nil {
@@ -355,6 +509,7 @@ func SwitchTrack(owner ui.Element, o SwitchTrackOptions) ui.Element {
 		}
 		return switchPaintSnap{
 			pos:      posAnim.Get(),
+			colorPos: clamp01(colorAnim.Get()),
 			swell:    swellAnim.Get(),
 			colors:   cols,
 			disabled: effectiveDisabled.Get(),
@@ -363,6 +518,14 @@ func SwitchTrack(owner ui.Element, o SwitchTrackOptions) ui.Element {
 		}
 	}, func(nextRaw, _ any) {
 		snapState = nextRaw.(switchPaintSnap)
+		if o.PaintState != nil {
+			*o.PaintState = SwitchPaintState{
+				TravelPos: snapState.pos,
+				ColorPos:  snapState.colorPos,
+				Swell:     snapState.swell,
+				Disabled:  snapState.disabled,
+			}
+		}
 		if paintInit {
 			trackFace.Repaint()
 			thumbFace.Repaint()
@@ -396,6 +559,33 @@ func switchThumbContentOffset(pos, swell, thumbSize, travel float32, rtl bool) f
 	return dx
 }
 
+// PaintSwitchFace repaints a switch track and thumb using SwitchTrack's exact
+// geometry and paint order. Callers applying a DrawOver theme or first-frame
+// disabled correction pass SwitchPaintState captured from SwitchTrack together
+// with colors resolved from state.ColorPos.
+func PaintSwitchFace(p *ui.Painter, r ui.Rect, thumbSize float32, state SwitchPaintState, cols SwitchColors, disabled, busy, rtl bool) {
+	if r.W <= 0 || r.H <= 0 {
+		return
+	}
+	swell := state.Swell
+	if disabled || busy {
+		swell = 0
+	}
+	st := switchPaintSnap{
+		pos:      state.TravelPos,
+		colorPos: state.ColorPos,
+		swell:    swell,
+		colors:   cols,
+		disabled: disabled,
+		busy:     busy,
+		rtl:      rtl,
+	}
+	inset := (r.H - thumbSize) / 2
+	travel := max(float32(0), r.W-thumbSize-2*inset)
+	paintSwitchTrackFace(p, r, r.H/2, st)
+	paintSwitchThumbFace(p, r, thumbSize, inset, travel, st)
+}
+
 func paintSwitchTrackFace(p *ui.Painter, r ui.Rect, trackRadius float32, st switchPaintSnap) {
 	if r.W <= 0 || r.H <= 0 {
 		return
@@ -403,7 +593,8 @@ func paintSwitchTrackFace(p *ui.Painter, r ui.Rect, trackRadius float32, st swit
 	trackColor := paintutil.PainterColor(p, nil, st.colors.Track)
 	edge := paintutil.PainterColor(p, nil, st.colors.Edge)
 	glow := paintutil.PainterColor(p, nil, st.colors.PressGlow)
-	if st.disabled || st.busy {
+	effDis := st.disabled || (!st.busy && p.Disabled())
+	if effDis || st.busy {
 		glow = s.Transparent
 	}
 	if glow.A != 0 && st.swell > 0.02 {
@@ -423,7 +614,12 @@ func paintSwitchThumbFace(p *ui.Painter, r ui.Rect, thumbSize, inset, travel flo
 	if r.W <= 0 || r.H <= 0 || thumbSize <= 0 {
 		return
 	}
-	thumbStart, thumbTop, thumbW, thumbH := switchThumbGeometry(st.pos, st.swell, thumbSize, travel, inset)
+	effDis := st.disabled || (!st.busy && p.Disabled())
+	swell := st.swell
+	if effDis || st.busy {
+		swell = 0
+	}
+	thumbStart, thumbTop, thumbW, thumbH := switchThumbGeometry(st.pos, swell, thumbSize, travel, inset)
 	thumbX := r.X + thumbStart
 	if st.rtl {
 		thumbX = r.X + r.W - thumbStart - thumbW
@@ -435,8 +631,8 @@ func paintSwitchThumbFace(p *ui.Painter, r ui.Rect, thumbSize, inset, travel flo
 		H: thumbH,
 	}
 	thumbRadius := thumbH / 2
-	if !st.disabled && !st.busy && st.swell > 0.02 {
-		lift := min(float32(1), st.swell)
+	if !effDis && !st.busy && swell > 0.02 {
+		lift := min(float32(1), swell)
 		if sh := st.colors.ThumbShadow; sh.Color.A != 0 {
 			sh.Color = paintutil.PainterColor(p, nil, sh.Color).Alpha(lift)
 			sh.Paint(p, thumbRect, thumbRadius)
@@ -446,8 +642,11 @@ func paintSwitchThumbFace(p *ui.Painter, r ui.Rect, thumbSize, inset, travel flo
 	if thumbColor.A != 0 {
 		p.Fill(thumbRect, thumbColor, thumbRadius)
 	}
-	if !st.disabled && !st.busy && st.swell > 0.02 {
-		lift := min(float32(1), st.swell)
+	if edge := paintutil.PainterColor(p, nil, st.colors.ThumbEdge); edge.A != 0 {
+		p.Border(thumbRect, edge, theme.BorderWidthBase, thumbRadius)
+	}
+	if !effDis && !st.busy && swell > 0.02 {
+		lift := min(float32(1), swell)
 		if rim := paintutil.PainterColor(p, nil, st.colors.ThumbRim); rim.A != 0 {
 			p.Border(thumbRect, rim.Alpha(lift), theme.BorderWidthBase, thumbRadius)
 		}

@@ -94,6 +94,7 @@ type BarState struct {
 func (s *BarState) Replace(categories []BarCategory, series []TrendSeries, targets []BarTarget, forceChange bool) (bool, error) {
 	points := s.Trend.Points()
 	revision := s.Trend.Revision()
+	prevStructRev := s.Trend.StructRev()
 	sameCategories := revision != 0 && len(categories) == len(points)
 	if sameCategories {
 		for i, c := range categories {
@@ -156,11 +157,13 @@ func (s *BarState) Replace(categories []BarCategory, series []TrendSeries, targe
 			clear(s.BarTops)
 			s.BarTops = s.BarTops[:0]
 		}
-		idx := make(map[string]int, len(s.Trend.Series()))
-		for i, ser := range s.Trend.Series() {
-			idx[ser.ID] = i
+		if s.SeriesIndex == nil || s.Trend.StructRev() != prevStructRev {
+			idx := make(map[string]int, len(s.Trend.Series()))
+			for i, ser := range s.Trend.Series() {
+				idx[ser.ID] = i
+			}
+			s.SeriesIndex = idx
 		}
-		s.SeriesIndex = idx
 	}
 	return true, nil
 }
@@ -369,9 +372,14 @@ func BarPointerCoords(ptrX, ptrY, boundsW, boundsH float32, horizontal bool) (pt
 
 // HitTestBarMark reports whether normalized pointer coordinates fall inside one bar mark.
 func HitTestBarMark(ptrCat, ptrVal float32, category, numeric Span, isZeroHairline bool) bool {
-	return !isZeroHairline && numeric.Hi > numeric.Lo &&
-		ptrCat >= category.Lo && ptrCat <= category.Hi &&
-		ptrVal >= numeric.Lo && ptrVal <= numeric.Hi
+	if isZeroHairline {
+		return false
+	}
+	catLo, catHi := min(category.Lo, category.Hi), max(category.Lo, category.Hi)
+	valLo, valHi := min(numeric.Lo, numeric.Hi), max(numeric.Lo, numeric.Hi)
+	return valHi > valLo &&
+		ptrCat >= catLo && ptrCat <= catHi &&
+		ptrVal >= valLo && ptrVal <= valHi
 }
 
 // BarHighlightBand computes the subtle selection backdrop rectangle behind one category.

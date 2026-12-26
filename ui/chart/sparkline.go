@@ -161,11 +161,10 @@ func Sparkline(s *SparklineState, o SparklineOptions) ui.Element {
 		})
 		paint := newSparklinePaint()
 		var start motionStart
-		paint.core.Owner = s
-		off := func() bool {
+		off := ui.NewMemo(func() bool {
 			s.updates.data.Get()
 			return effDisabled.Get() || invalid() || o.Static || len(s.core.Points()) == 0
-		}
+		})
 		guard := bindPlotMotion(area, effDisabled, reduced, func() { paint.core.StopMotion() })
 		var (
 			xs        []float32
@@ -183,6 +182,8 @@ func Sparkline(s *SparklineState, o SparklineOptions) ui.Element {
 			}
 			if !chartcore.ValidRange(rng, has) {
 				isInvalid = true
+				xs = nil
+				diverging = false
 				guard.settle()
 				area.Repaint()
 				return
@@ -223,7 +224,7 @@ func Sparkline(s *SparklineState, o SparklineOptions) ui.Element {
 			if label == "" {
 				label = "Sparkline"
 			}
-			if off() {
+			if off.Get() {
 				if v := summary(); v != "" {
 					return label + ": " + v
 				}
@@ -231,7 +232,7 @@ func Sparkline(s *SparklineState, o SparklineOptions) ui.Element {
 			return label
 		})
 		mount.BindDescription(area, o.Description)
-		ui.Watch(off, func(v, _ bool) {
+		ui.Watch(off.Get, func(v, _ bool) {
 			if !area.Valid() {
 				return
 			}
@@ -242,8 +243,9 @@ func Sparkline(s *SparklineState, o SparklineOptions) ui.Element {
 			}
 		})
 		reading := func() string {
+			s.updates.data.Get()
 			s.updates.cursor.Get()
-			if off() {
+			if off.Get() {
 				return ""
 			}
 			if i := s.core.SelectedIndex(); i >= 0 {
@@ -262,30 +264,12 @@ func Sparkline(s *SparklineState, o SparklineOptions) ui.Element {
 			})
 		}
 		if !o.Static {
-			st := chartcore.NewSparklineSelectState()
-			in := plotInput{owner: s, pointer: &st.PlotPointer, updates: &s.updates, disabled: effDisabled, spark: true, inspect: o.OnInspect, activate: o.OnActivate, reading: reading,
-				navigation: func(k ui.Key) chartcore.KeyAction {
-					switch k {
-					case ui.KeyUp:
-						return chartcore.KeyNext
-					case ui.KeyDown:
-						return chartcore.KeyPrev
-					case ui.KeyPageUp:
-						return chartcore.KeyPageUp
-					case ui.KeyPageDown:
-						return chartcore.KeyPageDown
-					}
-					return horizontalKeys(k)
-				},
-				step: func(e plotEvent) (string, bool) {
-					res := chartcore.StepSparklineSelection(&st, s.core.SelectedIndex(), xs, func(i int) string { return s.core.Points()[i].ID }, chartcore.SparklineSelectInput{
-						Interactive: !e.off, Disabled: effDisabled.Peek(), FocusLeft: e.blur, Over: e.over, Moved: e.moved, Pressed: e.held, IsTouch: e.touch, PressCanceled: e.cancel, Clicked: e.click, LocalX: e.x, BoundsW: e.w, BoundsH: e.h, Kind: chartcore.SparklineKind(o.Kind), Inline: o.Inline, Key: e.key, KeyActivation: e.enter, Activatable: o.OnActivate != nil,
-					})
-					s.core.SetSelectedIndex(res.Selected)
-					return res.Activated, res.Announce
-				},
-			}
-			in.bind(area)
+			bindSparklineInput(area, s, o, off, func() []float32 {
+				if isInvalid {
+					return nil
+				}
+				return xs
+			}, reading)
 		}
 		if !o.Inline {
 			area.Style(style.Justify(style.Center), style.Align(style.Center)).Children(func() {
@@ -306,7 +290,7 @@ func Sparkline(s *SparklineState, o SparklineOptions) ui.Element {
 			if isInvalid {
 				return
 			}
-			t := *paintutil.PainterTokens(p.Theme(), tokens.Peek())
+			t := paintutil.PainterTokens(p.Theme(), tokens.Peek())
 			primaryColor := paintutil.Color(p.Theme(), sparklineColor(t, curColor, curTone))
 			negColor := paintutil.Color(p.Theme(), o.NegativeColor)
 			var lineWash style.Color
@@ -497,7 +481,47 @@ func sparklineRenderReadout(s *SparklineState, cfg func() chartcore.SparklineRea
 	})
 }
 
-func sparklineColor(t theme.Tokens, col style.Color, tone SparklineTone) style.Color {
+func bindSparklineInput(area ui.Element, s *SparklineState, o SparklineOptions, off ui.Reader[bool], currentXs func() []float32, reading func() string) {
+	st := chartcore.NewSparklineSelectState()
+	in := plotInput{
+		owner: s, pointer: &st.PlotPointer, updates: &s.updates, disabled: off, spark: true,
+		inspect: o.OnInspect, activate: o.OnActivate, reading: reading,
+		navigation: func(k ui.Key) chartcore.KeyAction {
+			switch k {
+			case ui.KeyUp:
+				return chartcore.KeyNext
+			case ui.KeyDown:
+				return chartcore.KeyPrev
+			case ui.KeyPageUp:
+				return chartcore.KeyPageUp
+			case ui.KeyPageDown:
+				return chartcore.KeyPageDown
+			}
+			return horizontalKeys(k)
+		},
+		step: func(e plotEvent) (string, bool) {
+			pts := s.core.Points()
+			activeXs := currentXs()
+			if len(activeXs) != len(pts) {
+				activeXs = nil
+			}
+			idAt := func(i int) string {
+				if i >= 0 && i < len(pts) {
+					return pts[i].ID
+				}
+				return ""
+			}
+			res := chartcore.StepSparklineSelection(&st, s.core.SelectedIndex(), activeXs, idAt, chartcore.SparklineSelectInput{
+				Interactive: !e.off && !off.Peek(), Disabled: off.Peek(), FocusLeft: e.blur, Over: e.over, Moved: e.moved, Pressed: e.held, IsTouch: e.touch, PressCanceled: e.cancel, Clicked: e.click, LocalX: e.x, BoundsW: e.w, BoundsH: e.h, Kind: chartcore.SparklineKind(o.Kind), Inline: o.Inline, Key: e.key, KeyActivation: e.enter, Activatable: o.OnActivate != nil,
+			})
+			s.core.SetSelectedIndex(res.Selected)
+			return res.Activated, res.Announce
+		},
+	}
+	in.bind(area)
+}
+
+func sparklineColor(t *theme.Tokens, col style.Color, tone SparklineTone) style.Color {
 	if col != (style.Color{}) {
 		return col
 	}

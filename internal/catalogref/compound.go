@@ -7,9 +7,10 @@ import (
 )
 
 // MatchCompound checks a whitespace-delimited term after whole-term matching
-// fails. Each significant Han character must belong to a matching adjacent
-// pair. Pairs may overlap and may occur in different fields. Non-Han parts
-// must match intact.
+// fails. A term must contain a run of at least three Han characters and at
+// least one matching Han pair. Each significant Han character must belong to
+// a matching adjacent pair. Pairs may overlap and may occur in different
+// fields. Non-Han parts must match intact.
 func MatchCompound(term string, contains func(string) bool) bool {
 	if len(term) < 9 { // Three Han characters occupy at least nine bytes.
 		return false

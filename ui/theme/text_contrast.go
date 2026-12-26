@@ -55,7 +55,10 @@ func (t *Tokens) adjustNeutralText() {
 	t.Text.OnInverse = fitTextInk(t.Text.OnInverse, inverse, !lightInk)
 	secondary := appendTextBackdrops(actionFaces[:0], surf.Canvas, t.Action.Secondary, t.Action.SecondaryHover, t.Action.SecondaryPressed)
 	t.Action.OnSecondary = fitTextInk(t.Action.OnSecondary, secondary, lightInk)
-	t.Action.OnGhost = fitTextInk(t.Action.OnGhost, interactive, lightInk)
+	var ghostFaces [11]designcore.Backdrop
+	ghost := append(ghostFaces[:0], interactive...)
+	ghost = appendTextBackdrops(ghost, surf.Canvas, t.Action.GhostHover, t.Action.GhostPressed)
+	t.Action.OnGhost = fitTextInk(t.Action.OnGhost, ghost, lightInk)
 
 	var layered [28]designcore.Backdrop
 	neutral := t.Status.Neutral

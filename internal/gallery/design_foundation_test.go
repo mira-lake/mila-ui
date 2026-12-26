@@ -479,7 +479,11 @@ func TestFoundationSemanticSystemPages(t *testing.T) {
 				if opt, ok := tt.AccessByRole(ui.RoleListItem, barTokens); !ok || !opt.Selected {
 					t.Fatalf("leading-bar specimen did not expose selected option %q: ok=%v opt=%+v", barTokens, ok, opt)
 				}
-				mustClick(t, tt, barOverview)
+				overviewOpt, ok := tt.AccessByRole(ui.RoleListItem, barOverview)
+				if !ok || overviewOpt.Bounds.W <= 0 {
+					t.Fatalf("leading-bar specimen missing option %q: ok=%v opt=%+v", barOverview, ok, overviewOpt)
+				}
+				tt.ClickAt(overviewOpt.Bounds.Center())
 				if opt, ok := tt.AccessByRole(ui.RoleListItem, barOverview); !ok || !opt.Selected {
 					t.Fatalf("leading-bar specimen did not switch selection to %q: ok=%v opt=%+v", barOverview, ok, opt)
 				}

@@ -43,7 +43,11 @@ func TestTimerOLEDSoftDistinctFromOutline(t *testing.T) {
 	if softBg == outlineBg {
 		t.Fatalf("OLED TimerSoft interior (%v) indistinguishable from TimerOutline (%v)", softBg, outlineBg)
 	}
-	if softBg.R < 0x10 || softBg.R > 0x26 {
+	wantSoft := color.RGBA{R: tok.Surface.ActivePill.R, G: tok.Surface.ActivePill.G, B: tok.Surface.ActivePill.B, A: 255}
+	if softBg != wantSoft {
+		t.Fatalf("OLED TimerSoft background = %v, want Surface.ActivePill %v", softBg, wantSoft)
+	}
+	if softBg.R < 0x10 || softBg.R > 0x40 {
 		t.Fatalf("OLED TimerSoft background %v outside subdued charcoal range", softBg)
 	}
 }

@@ -517,6 +517,20 @@
   "@etUsage": {
     "description": "Expandable text gallery and usage."
   },
+  "@forAIGuidesHeading": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@forAIGuidesShowAll": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "@foundationModeMoonDark": {
     "description": "Fixed English appearance name; preserve exact wording and casing \"Moon dark\"."
   },
@@ -525,6 +539,30 @@
   },
   "@foundationThreeModesMeaning": {
     "description": "Design foundations overview; preserve exact appearance names \"Moon bright\", \"Moon dark\", and \"Pure Black OLED\"."
+  },
+  "@homeFooterMeta": {
+    "placeholders": {
+      "mygo": {
+        "type": "String"
+      },
+      "forms": {
+        "type": "int"
+      }
+    }
+  },
+  "@homeForAIPillGuides": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@homePartitionCount": {
+    "placeholders": {
+      "forms": {
+        "type": "int"
+      }
+    }
   },
   "@mdEditorPopoutReceipt": {
     "placeholders": {
@@ -858,11 +896,38 @@
   "@sendButtonVariantsTitle": {
     "description": "Send and stop button gallery copy."
   },
+  "@shellBrowseAllForms": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "@shellDark": {
     "description": "Fixed English appearance name; preserve exact wording and casing \"Moon dark\"."
   },
   "@shellLight": {
     "description": "Fixed English appearance name; preserve exact wording and casing \"Moon bright\"."
+  },
+  "@shellPopoverStats": {
+    "placeholders": {
+      "packages": {
+        "type": "int"
+      },
+      "modules": {
+        "type": "int"
+      },
+      "forms": {
+        "type": "int"
+      }
+    }
+  },
+  "@shellSearchTrigger": {
+    "placeholders": {
+      "shortcut": {
+        "type": "String"
+      }
+    }
   },
   "@stepAdvance": {
     "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
@@ -1185,6 +1250,9 @@
   "actionClusterBotAlert": "Alert guard",
   "actionClusterBotBuild": "Build guard",
   "actionClusterBotHint": "Click the bottom-right bot trigger to pull up three guard assistants with live status dots.",
+  "actionClusterBotLegendHealthy": "Healthy",
+  "actionClusterBotLegendWarning": "Warning",
+  "actionClusterBotLegendWatching": "Watching",
   "actionClusterBotTest": "Test watcher",
   "actionClusterBotTitle": "Background Guards · Vertical Status Stack",
   "actionClusterBotTrigger": "Guard assistants",
@@ -1451,11 +1519,13 @@
   "breadcrumbCollapsedUsage": "Open a location in the GitHub repository",
   "breadcrumbComponents": "Components",
   "breadcrumbCurrent": "Breadcrumb",
+  "breadcrumbCurrentLocation": "Current location: {label} ({path})",
   "breadcrumbDesign": "Theme source (theme.go)",
   "breadcrumbDisabled": "Disable navigation",
   "breadcrumbHome": "Home",
   "breadcrumbNavigation": "Page path",
   "breadcrumbRepository": "Code repository",
+  "breadcrumbResetPath": "Return to Breadcrumb",
   "breadcrumbSource": "Component source",
   "breadcrumbThemes": "Themes",
   "breadcrumbUsage": "Usage and interaction",
@@ -4321,6 +4391,56 @@
   "floatingPanelTitle0": "Session Rename Panel",
   "floatingPanelTitle1": "Quick Note Panel",
   "floatingPanelTitle2": "Composable Form Panel",
+  "forAICopyPath": "Copy path",
+  "forAIGuidesCollapse": "Show fewer",
+  "forAIGuidesEmpty": "No matching L2 guides. Try a package path such as ui/button or x/composer.",
+  "forAIGuidesFilterLabel": "Filter L2 guides",
+  "forAIGuidesFilterPlaceholder": "Filter slug, ui/*, x/*, or name…",
+  "forAIGuidesHeading": "All {count} L2 component guides",
+  "forAIGuidesHint": "Filter by slug, package path, or component name. Open any form code to inspect and copy its embedded L2 guide.",
+  "forAIGuidesShowAll": "Show all {count} guides",
+  "forAIJumpSection": "View setup",
+  "forAIMCPCLILabel": "Run directly via CLI (pass --root outside the checkout)",
+  "forAIMCPConfigLabel": "MCP client configuration",
+  "forAIMCPDesc": "Run the read-only MCP server from a local checkout to query live Go declarations, guides, examples, and theme tokens by code, link, or package.",
+  "forAIMCPToolsLabel": "All 5 read-only MCP tools",
+  "forAIOpenGitHub": "View on GitHub",
+  "forAIPathMCPBadge": "Local checkout",
+  "forAIPathMCPDesc": "Zero-dependency server reading live GoDoc, exported declarations, examples, and theme tokens straight from your checkout.",
+  "forAIPathMCPTitle": "Local Read-Only MCP",
+  "forAIPathPromptsBadge": "Ready to copy",
+  "forAIPathPromptsDesc": "Copy structured coding and review prompts that enforce live Go signatures, semantic tokens, and lifecycle hygiene.",
+  "forAIPathPromptsTitle": "Prompt Templates",
+  "forAIPathSkillBadge": "Portable context",
+  "forAIPathSkillDesc": "Three progressive tiers: start from selection trees, scan catalog indexes and patterns, then load only the needed component guide.",
+  "forAIPathSkillTitle": "Mila UI Skill",
+  "forAIPromptBodyNew": "Build this MyGo view with Mila UI:\n1. Call search_components via mila-ui-mcp or read .agents/skills/mila-ui/SKILL.md to pick public ui/* and x/* controls.\n2. Follow the five-channel API and host-owned state; do not hand-roll primitive controls.\n3. Consume semantic tokens from theme.TokensOf() so Light, Dark, and Pure Black OLED stay consistent.\n4. Verify Close() / Dismiss() / Reset() lifecycles and keyboard focus paths.",
+  "forAIPromptBodyReuse": "Reuse Mila UI components by gallery code (e.g. Button-13, Composer-07):\n1. Call get_component_example and get_component_api to verify live Go signatures and zero-value Options.\n2. Call get_component_guide to check ownership, Close() / Dismiss() / Reset() cleanup, and pitfalls.\n3. Never invent option fields or unexported symbols from memory.",
+  "forAIPromptBodyReview": "Review this Mila UI view code:\n1. Call list_theme_tokens to verify semantic token usage and catch raw colors, radii, or preset branches.\n2. Verify Pure Black OLED keeps transparent interiors, crisp borders, and visible focus rings.\n3. Verify animations honor motion.Reduced() and schedule zero idle frames at rest or when hidden.",
+  "forAIPromptTabNew": "Build a new view",
+  "forAIPromptTabReuse": "Reuse by form code",
+  "forAIPromptTabReview": "Appearance & quality review",
+  "forAIPromptsDesc": "Copy directly into your coding agent to enforce verified signatures, semantic tokens, and lifecycle hygiene.",
+  "forAISecMCP": "Local MCP server",
+  "forAISecOverview": "Overview & paths",
+  "forAISecPrompts": "Prompt templates",
+  "forAISecSkill": "Skill & L2 guides",
+  "forAISkillDesc": "Point your agent to the three-tier Skill files so it loads only the contracts, ownership rules, and pitfalls relevant to the task.",
+  "forAISkillTier1": "Tier 1 · Overview",
+  "forAISkillTier1Desc": "Quick setup, component decision trees, host state ownership, and theme boundaries.",
+  "forAISkillTier2": "Tier 2 · Index",
+  "forAISkillTier2Desc": "Every public package, gallery form code, guide path, and cross-component pattern.",
+  "forAISkillTier3": "Tier 3 · Component",
+  "forAISkillTier3Desc": "Compact per-component contracts covering Close() / Dismiss() / Reset() lifecycles and pitfalls.",
+  "forAIStatGuides": "L2 guides",
+  "forAIStatMCPTools": "MCP tools",
+  "forAISubtitle": "Give coding agents verified component selection, exported Go APIs, lifecycle verbs, and three-mode theme tokens without guessing signatures or scraping a Wasm canvas.",
+  "forAITitle": "For AI Documentation",
+  "forAIToolAPI": "Read live package GoDoc, exported declarations, methods, and constants from ui/* or x/*.",
+  "forAIToolExample": "Read copyable Go usage snippets, gallery routes, and source locations by code, topic, or package.",
+  "forAIToolGuide": "Read the English L2 component guide(s) for a form code, stable ID, guide slug, or public package.",
+  "forAIToolSearch": "Find gallery forms by code, copied gallery links, English or Chinese name, group, or package.",
+  "forAIToolTokens": "List semantic token contracts, appearance options, and built-in syntax styles in display order.",
   "foundationAccent": "Interaction · blue",
   "foundationAccentAmber": "Amber",
   "foundationAccentBlue": "Blue",
@@ -4759,6 +4879,36 @@
   "holdPending": "Awaiting confirmation",
   "holdReduced": "Reduce motion",
   "holdReset": "Reset confirmation",
+  "homeActionBrowse": "Browse components",
+  "homeCopy": "Copy packages",
+  "homeCopyInstall": "Copy install command",
+  "homeCopyMCP": "Copy MCP command",
+  "homeDrag": "Drag the divider to compare appearances",
+  "homeFeaturedSubtitle": "Six real interactive previews spanning all three partitions. Try them directly or open the full specimen.",
+  "homeFeaturedTitle": "Featured live components",
+  "homeFooterMeta": "Mila UI · MyGo {mygo} · {forms} component forms",
+  "homeForAIButton": "Open For AI docs",
+  "homeForAIDesc": "Give AI coding agents real Go signatures, semantic tokens, and lifecycle contracts through the 3-tier Skill, local read-only mila-ui-mcp, and embedded L2 guides.",
+  "homeForAIPillGuides": "{count} L2 guides",
+  "homeForAIPillSkill": "3-tier Skill",
+  "homeForAITitle": "Built for AI Agents",
+  "homeNavBack": "Back to overview",
+  "homePair": "Compare appearances",
+  "homePairBlack": "Dark / OLED",
+  "homePairLight": "Light / Dark",
+  "homePartitionCount": "{forms} forms",
+  "homePartitionDescAI": "AI composers, streaming replies, tool calls, approvals, session collaboration, context meters, and quota pools.",
+  "homePartitionDescCore": "Foundations, motion, actions, inputs, pickers, collections, feedback, and overlays.",
+  "homePartitionDescEng": "Native charts and activity terrain, file trees, code and Markdown editors, and diff viewers.",
+  "homePartitionOpen": "Explore partition",
+  "homePartitionsSubtitle": "Organized across core UI, engineering tools, and AI workbench components. Pick any group to jump directly to the catalog.",
+  "homePartitionsTitle": "Three catalog partitions",
+  "homePitch": "Native Go controls. One interface, three appearances.",
+  "homeProject": "Project name",
+  "homeStatForms": "Forms",
+  "homeStatGuides": "L2 guides",
+  "homeStatModules": "Modules",
+  "homeStatPackages": "Packages",
   "hoverCardDisabled": "Disable preview",
   "hoverCardFeedbackIdle": "No link clicked yet; hover or press Tab to preview.",
   "hoverCardFeedbackOpened": "Primary action executed: {target} (activation #{count})",
@@ -7203,7 +7353,10 @@
   "shellAppearanceSettings": "Appearance & Display",
   "shellBack": "Back to catalogue",
   "shellBlack": "Pure Black OLED",
+  "shellBrandHome": "Mila UI overview",
   "shellBrowse": "Browse components by purpose",
+  "shellBrowseAllForms": "Browse all {count} component forms",
+  "shellBrowseGroups": "Browse component groups",
   "shellCatBasics": "Basics & Actions",
   "shellCatData": "Data Display",
   "shellCatFeedback": "Feedback & Status",
@@ -7225,6 +7378,9 @@
   "shellLanguage": "Language",
   "shellLibrary": "Library",
   "shellLight": "Moon bright",
+  "shellNavForAI": "For AI",
+  "shellNavFoundations": "Foundations",
+  "shellNavOverview": "Overview",
   "shellNoResults": "No matching components",
   "shellNoResultsHelp": "Try another term or clear the filters.",
   "shellOpen": "Open example",
@@ -7232,19 +7388,26 @@
   "shellPaletteActive": "Active",
   "shellPaletteHint": "Open command palette to jump or switch theme (⌘K / Ctrl+K)",
   "shellPalettePlaceholder": "Search component codes, names or quick actions…",
+  "shellPaletteScopeAll": "All",
   "shellPaletteShort": "⌘K",
   "shellPaletteSwitchLanguage": "Switch language (简体中文 / English)",
   "shellPaletteTitle": "Command palette",
   "shellPaletteWorkbench": "Open ADE Workbench Showcase (Fullscreen)",
+  "shellPopoverStats": "{packages} packages · {modules} modules · {forms} forms",
+  "shellPrimaryNav": "Primary navigation",
+  "shellSearchCapsuleLong": "Quick search…",
+  "shellSearchCapsuleShort": "Search",
   "shellSearchHelp": "Press Enter to open a component by code.",
   "shellSearchLabel": "Search names or purposes",
   "shellSearchPlaceholder": "Search by name, purpose or code",
+  "shellSearchTrigger": "Search components ({shortcut})",
   "shellShowcaseCount": "Mila UI · {count} interactive component examples.",
   "shellShowcaseMatchCount": "{matches} / {total} examples",
   "shellShowcaseNoMatches": "No matching examples. Try a name or purpose.",
   "shellShowcaseSearchPlaceholder": "e.g. Save, Markdown, Shortcut",
   "shellShowcaseSubtitle": "Find components by purpose and explore interaction and documentation in one app. All data is synthetic.",
   "shellShowcaseTagline": "Put interfaces back into use.",
+  "shellSidebarFilterPlaceholder": "Filter components…",
   "shellWorkbench": "Workbench",
   "shellWorkbenchTooltip": "Open fullscreen ADE workbench showcase",
   "shellZoomResetTooltip": "Zoom {pct}% — click to reset to 100%",

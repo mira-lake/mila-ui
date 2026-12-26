@@ -13,7 +13,7 @@ import (
 // buildBarReadoutModel constructs the unmeasured row model (shared between
 // assistive readings and visual rendering) without performing text layout.
 func buildBarReadoutModel(
-	state *BarChartState, t theme.Tokens, loc chartcore.TrendLocale,
+	state *BarChartState, t *theme.Tokens, loc chartcore.TrendLocale,
 	orderCache *chartcore.BarReadoutOrderCache,
 	g *chartcore.AreaGeometry,
 	index int,
@@ -76,7 +76,7 @@ func buildBarReadoutModel(
 	}
 }
 
-func barSeriesColor(s *chartcore.TrendState, explicit []style.Color, t theme.Tokens, seriesIdx int, value float64, negativeColor style.Color) style.Color {
+func barSeriesColor(s *chartcore.TrendState, explicit []style.Color, t *theme.Tokens, seriesIdx int, value float64, negativeColor style.Color) style.Color {
 	color := seriesColorAt(s, explicit, t, seriesIdx)
 	if value < 0 && negativeColor != (style.Color{}) {
 		return negativeColor
@@ -98,6 +98,7 @@ func (state *BarChartState) bindBarReadout(area ui.Element, model *ui.Memo[*barM
 	c := ui.Current()
 	tokens := theme.TokensOf()
 	var cache chartcore.BarReadoutOrderCache
+	var measureCache readoutMeasureCache
 
 	// Stage 1: format readout rows only when category, data, unit, targets, or theme change.
 	baseMemo := ui.NewMemo(func() *barReadoutBase {
@@ -119,7 +120,7 @@ func (state *BarChartState) bindBarReadout(area ui.Element, model *ui.Memo[*barM
 		if has {
 			targetRow = chartcore.ReadoutRowMetrics{Label: barTargetLabel(target, targetLabel), Value: format(target.Value)}
 		}
-		panel := buildBarReadoutModel(state, *t, loc, &cache, d.geometry, i, unit, format, o, targetRow, t.Chart.Threshold, has, !o.Horizontal && d.geometry.Mode != chartcore.AreaOverlay)
+		panel := buildBarReadoutModel(state, t, loc, &cache, d.geometry, i, unit, format, o, targetRow, t.Chart.Threshold, has, !o.Horizontal && d.geometry.Mode != chartcore.AreaOverlay)
 		return &barReadoutBase{index: i, panel: panel}
 	})
 
@@ -139,7 +140,7 @@ func (state *BarChartState) bindBarReadout(area ui.Element, model *ui.Memo[*barM
 		if panel.compact {
 			minW = readoutCompactMinWidth
 		}
-		panel.measure(minW, *t)
+		panel.measure(minW, t, &measureCache)
 		return &barReadoutBase{index: base.index, panel: panel}
 	})
 

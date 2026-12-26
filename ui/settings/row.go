@@ -148,7 +148,7 @@ func groupedRowHover(tok *theme.Tokens, disabled bool) s.Attr {
 	if disabled {
 		return s.Attr{}
 	}
-	return s.Of(s.Hover(s.Background(tok.RestingSurface(tok.Surface.Hover))), s.Disabled(s.Background(s.Color{})))
+	return s.Of(s.Hover(s.Background(tok.Surface.Hover)), s.Disabled(s.Background(s.Color{})))
 }
 
 func rowSurfaceStyle(surface SectionSurface, nested bool, tokens ui.Reader[*theme.Tokens], hostDisabled *settingsDisabled) s.Attr {

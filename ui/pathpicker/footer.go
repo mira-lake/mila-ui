@@ -21,15 +21,12 @@ import (
 type footerReadoutKey struct {
 	target     resolvedTarget
 	fullTarget string
-	locale     string
 }
 
 type footerConfirmKey struct {
-	style        pathcore.Style
-	target       resolvedTarget
-	confirmLabel string
-	locale       string
-	direction    ui.Direction
+	style     pathcore.Style
+	target    resolvedTarget
+	direction ui.Direction
 }
 
 func bindFooter(h *binding, onDismiss func(), kind listingKind) {
@@ -43,17 +40,14 @@ func bindFooter(h *binding, onDismiss func(), kind listingKind) {
 		return footerReadoutKey{
 			target:     v.sess.target,
 			fullTarget: v.sess.parts.FullTarget,
-			locale:     i18n.ResolveLocaleIn(c),
 		}
 	})
 	confirmKey := ui.NewMemo(func() footerConfirmKey {
 		v := h.view.Get()
 		return footerConfirmKey{
-			style:        v.sess.style,
-			target:       v.sess.target,
-			confirmLabel: v.confirmLabel,
-			locale:       i18n.ResolveLocaleIn(c),
-			direction:    c.Direction(),
+			style:     v.sess.style,
+			target:    v.sess.target,
+			direction: c.Direction(),
 		}
 	})
 	ctaDisabled := ui.NewMemo(func() bool {
@@ -87,14 +81,14 @@ func bindFooter(h *binding, onDismiss func(), kind listingKind) {
 							icons.DrawFolder(true, 20, o.IconTint)
 						}
 						ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
-							renderFooterReadout(tokens, rv, true)
+							renderFooterReadout(c, tokens, rv, true)
 						})
 					})
 				})
 			} else {
 				ui.Column().Style(s.Grow(1), s.MinWidth(140), s.Gap(2)).Children(func() {
 					ui.DynamicOn(readoutKey.Get, func(rv footerReadoutKey) {
-						renderFooterReadout(tokens, rv, false)
+						renderFooterReadout(c, tokens, rv, false)
 					})
 				})
 			}
@@ -119,7 +113,10 @@ func bindFooter(h *binding, onDismiss func(), kind listingKind) {
 				ui.DynamicOn(confirmKey.Get, func(v footerConfirmKey) {
 					willCreate := v.target.WillCreate
 					canConfirm := v.target.CanConfirm
-					confirmLabel := resolveConfirmButtonLabel(c, v.confirmLabel, v.target)
+					target := v.target
+					confirmLabel := func() string {
+						return resolveConfirmButtonLabel(c, h.view.Get().confirmLabel, target)
+					}
 
 					confirm := button.Options{Icon: icons.Check, Style: button.Style{
 						Variant: button.Primary, Size: button.Small,
@@ -155,7 +152,7 @@ func bindFooter(h *binding, onDismiss func(), kind listingKind) {
 	})
 }
 
-func renderFooterReadout(tokens ui.Reader[*theme.Tokens], rv footerReadoutKey, browser bool) {
+func renderFooterReadout(c *ui.Context, tokens ui.Reader[*theme.Tokens], rv footerReadoutKey, browser bool) {
 	targetPath := rv.target.Path
 	if targetPath == "" {
 		targetPath = rv.fullTarget
@@ -165,13 +162,12 @@ func renderFooterReadout(tokens ui.Reader[*theme.Tokens], rv footerReadoutKey, b
 	canConfirm := rv.target.CanConfirm
 
 	ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
-		label := i18n.TextFor(rv.locale, "pathPickerTargetLabel", nil)
 		if willCreate {
 			ui.Icon(icons.FolderPlus()).Style(s.Width(12), s.Height(12), s.TextColor(func() s.Color { return tokens.Get().Status.Info.Mark }), s.Shrink(0)).AccessHidden(true)
 		} else if notFound {
 			ui.Icon(icons.TriangleAlert()).Style(s.Width(12), s.Height(12), s.TextColor(func() s.Color { return tokens.Get().Status.Warning.Mark }), s.Shrink(0)).AccessHidden(true)
 		}
-		ui.Text(label).Style(paintutil.MicroSize(tokens), s.FontWeight(600), s.TextColor(func() s.Color {
+		ui.Text(i18n.Live(c, "pathPickerTargetLabel")).Style(paintutil.MicroSize(tokens), s.FontWeight(600), s.TextColor(func() s.Color {
 			tok := tokens.Get()
 			if willCreate {
 				return tok.Status.Info.Text
@@ -183,13 +179,17 @@ func renderFooterReadout(tokens ui.Reader[*theme.Tokens], rv footerReadoutKey, b
 		}), s.SingleLine(true))
 
 		if willCreate {
-			ui.Text("· "+i18n.TextFor(rv.locale, "pathPickerWillCreateHint", nil)).Style(
+			ui.Text(func() string {
+				return "· " + i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerWillCreateHint", nil)
+			}).Style(
 				paintutil.MicroSize(tokens),
 				s.TextColor(func() s.Color { return tokens.Get().Status.Info.Text }),
 				s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…"),
 			)
 		} else if notFound {
-			ui.Text("· "+i18n.TextFor(rv.locale, "pathPickerNotFound", nil)).Style(
+			ui.Text(func() string {
+				return "· " + i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerNotFound", nil)
+			}).Style(
 				paintutil.MicroSize(tokens),
 				s.TextColor(func() s.Color { return tokens.Get().Status.Warning.Text }),
 				s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…"),

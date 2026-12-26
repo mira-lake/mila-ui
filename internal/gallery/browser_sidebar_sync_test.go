@@ -435,12 +435,13 @@ func TestBrowserCatalogToolbarKeepsBottomBreathingRoomAndScrollDivider(t *testin
 	tt.Frame()
 
 	vpBefore := s.Browser.catalogViewport.Bounds()
-	picker, ok := tt.AccessByRole(ui.RolePopUpButton, galleryText("zh-Hans", "shellCategory"))
+	countLabel := galleryText("zh-Hans", "exampleCount", map[string]any{"count": len(browserMatches("", "数据可视化"))})
+	countRect, ok := tt.Find(countLabel)
 	if !ok {
-		t.Fatal("missing catalog category picker")
+		t.Fatalf("missing catalog toolbar example count %q", countLabel)
 	}
-	if gap := vpBefore.Y - (picker.Bounds.Y + picker.Bounds.H); gap < 12 {
-		t.Fatalf("catalog toolbar lacks bottom breathing room above scroller: picker=%+v viewport=%+v gap=%g", picker.Bounds, vpBefore, gap)
+	if gap := vpBefore.Y - (countRect.Y + countRect.H); gap < 10 {
+		t.Fatalf("catalog toolbar lacks bottom breathing room above scroller: count=%+v viewport=%+v gap=%g", countRect, vpBefore, gap)
 	}
 	bgAtDivider := tt.Image().RGBAAt(int(vpBefore.X+vpBefore.W/2), int(vpBefore.Y)-1)
 
@@ -514,22 +515,27 @@ func TestBrowserConflictingQueryURLModuleAndCategoryClearFilter(t *testing.T) {
 		t.Fatalf("Button-02 missing or unselected in sidebar: ok=%v row=%+v", ok, row)
 	}
 
-	// 3. Switching catalog category dropdown to a group with zero hits for the active query clears it.
+	// 3. Switching group via the top-bar Components menu to a group with zero hits for the active query clears it.
 	s.Query = "Checkbox-01"
 	s.browserNavigate(-1, "")
 	tt.Frame()
-	picker, ok := tt.AccessByRole(ui.RolePopUpButton, galleryText("zh-Hans", "shellCategory"))
+	menuTrigger, ok := tt.AccessByRole(ui.RoleMenuButton, galleryText("zh-Hans", "shellBrowseGroups"))
 	if !ok {
-		t.Fatal("missing catalog category dropdown")
+		t.Fatal("missing top-bar Components groups menu trigger")
 	}
-	tt.ClickAt(ui.Point{X: picker.Bounds.X + picker.Bounds.W/2, Y: picker.Bounds.Y + picker.Bounds.H/2})
-	mustClick(t, tt, navigationText("zh-Hans", "AI 对话与执行"))
+	tt.ClickAt(menuTrigger.Bounds.Center())
+	tt.Frame()
+	aiGroup, ok := tt.AccessByRole(ui.RoleMenuItem, navigationText("zh-Hans", "AI 对话与执行"))
+	if !ok {
+		t.Fatal("missing AI 对话与执行 group inside Components menu")
+	}
+	tt.ClickAt(aiGroup.Bounds.Center())
 	tt.Frame()
 	if s.Query != "" || s.Category != "AI 对话与执行" {
-		t.Fatalf("category dropdown kept conflicting query: query=%q category=%q", s.Query, s.Category)
+		t.Fatalf("components menu kept conflicting query: query=%q category=%q", s.Query, s.Category)
 	}
 	if row, ok := tt.AccessByRole(ui.RoleTreeItem, navigationText("zh-Hans", "AI 对话与执行")); !ok || !row.Selected {
-		t.Fatalf("AI 对话与执行 missing or unselected after dropdown switch: ok=%v row=%+v", ok, row)
+		t.Fatalf("AI 对话与执行 missing or unselected after menu switch: ok=%v row=%+v", ok, row)
 	}
 }
 
