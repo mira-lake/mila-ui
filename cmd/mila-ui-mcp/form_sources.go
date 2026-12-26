@@ -45,6 +45,9 @@ func (g *gallerySource) formSources(registration ast.Expr, fields bindings) []so
 	for _, field := range []struct{ name, kind string }{{"customRender", "render"}, {"render", "render"}, {"sections", "detail"}, {"readingSections", "detail"}} {
 		if expr, ok := fields[field.name].(ast.Expr); ok {
 			add(field.kind, "", expr)
+			if fn := g.namedFunction(expr); fn != nil {
+				add("composition", fn.Name.Name, fn)
+			}
 		}
 	}
 	// Inline render callbacks sometimes live directly in the registration.
@@ -55,8 +58,8 @@ func (g *gallerySource) formSources(registration ast.Expr, fields bindings) []so
 		}
 		ast.Inspect(node, func(node ast.Node) bool {
 			if call, ok := node.(*ast.CallExpr); ok {
-				if id, ok := call.Fun.(*ast.Ident); ok && strings.HasPrefix(id.Name, "render") && g.funcs[id.Name] != nil {
-					add("composition", id.Name, g.funcs[id.Name])
+				if fn := g.namedFunction(call.Fun); fn != nil && strings.HasPrefix(fn.Name.Name, "render") {
+					add("composition", fn.Name.Name, fn)
 				}
 			}
 			return true
@@ -68,4 +71,17 @@ func (g *gallerySource) formSources(registration ast.Expr, fields bindings) []so
 func fieldExpr(fields bindings, name string) ast.Expr {
 	expr, _ := fields[name].(ast.Expr)
 	return expr
+}
+
+// A local variable can shadow a package function with the same name.
+func (g *gallerySource) namedFunction(expr ast.Expr) *ast.FuncDecl {
+	id, ok := ast.Unparen(expr).(*ast.Ident)
+	if !ok || id.Obj != nil && id.Obj.Kind != ast.Fun {
+		return nil
+	}
+	fn := g.funcs[id.Name]
+	if fn == nil || fn.Body == nil {
+		return nil
+	}
+	return fn
 }

@@ -26,7 +26,9 @@ func ListOf[T any, V ui.ListValue[T]](value V) List[T] {
 // Getter leaves the timing and ownership of dynamic samples to the consumer.
 func (l List[T]) Getter() func() []T { return Live(l.Static, l.Live) }
 
-// Snapshot returns one shallow copy per source notification.
+// Snapshot returns a read-only slice. Static lists keep the storage borrowed
+// by SplitList or copied by ListOf. Live lists share one shallow copy per
+// source notification across all reads of the returned getter.
 func (l List[T]) Snapshot() func() []T {
 	if l.Live == nil {
 		return Fixed(l.Static)

@@ -278,3 +278,18 @@ func TestGetComponentGuideSplitPackagesCompositionsAndCache(t *testing.T) {
 		t.Fatalf("x/modelpicker should not absorb mismatched dialog guide: %+v", modelpickerGuides)
 	}
 }
+
+func TestUnregisteredGuideErrorsStayLocal(t *testing.T) {
+	source := sampleCatalog()
+	source[componentGuidesDir+"/unfinished.md"] = &fstest.MapFile{Data: []byte("draft")}
+	c, err := readCatalog(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.guide("ui/sample"); err != nil {
+		t.Error(err)
+	}
+	if _, err := c.guide("unfinished"); err == nil || !strings.Contains(err.Error(), "frontmatter") {
+		t.Errorf("draft error: %v", err)
+	}
+}

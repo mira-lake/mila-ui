@@ -13,16 +13,17 @@ import (
 
 type dividerFixture struct {
 	*ui.Tester
-	host, rail ui.Element
-	width      *ui.Signal[float32]
-	target     *ui.Signal[*ui.Signal[float32]]
-	disabled   *ui.Signal[bool]
-	native     *ui.Signal[*ui.Theme]
-	hover      *ui.Signal[s.Color]
-	armed      ui.Reader[bool]
-	onCommit   *ui.Signal[func(float32)]
-	commits    []float32
-	collapses  int
+	host, rail  ui.Element
+	width       *ui.Signal[float32]
+	target      *ui.Signal[*ui.Signal[float32]]
+	disabled    *ui.Signal[bool]
+	reset, sign *ui.Signal[float32]
+	native      *ui.Signal[*ui.Theme]
+	hover       *ui.Signal[s.Color]
+	armed       ui.Reader[bool]
+	onCommit    *ui.Signal[func(float32)]
+	commits     []float32
+	collapses   int
 }
 
 func newDivider(t *testing.T, physical bool, pose ...s.Attr) *dividerFixture {
@@ -31,6 +32,8 @@ func newDivider(t *testing.T, physical bool, pose ...s.Attr) *dividerFixture {
 	d := &dividerFixture{
 		width:    ui.NewSignal(float32(200)),
 		disabled: ui.NewSignal(false),
+		reset:    ui.NewSignal(float32(0)),
+		sign:     ui.NewSignal(float32(1)),
 		native:   ui.NewSignal(theme.Resolve(theme.AppearanceLight, false).Native),
 		hover:    ui.NewSignal(s.Color{}),
 	}
@@ -47,7 +50,8 @@ func newDivider(t *testing.T, physical bool, pose ...s.Attr) *dividerFixture {
 					width := d.target.Get()
 					w := width.Get()
 					return seamdivider.Spec{
-						Visible: true, Physical: physical, SeamX: w, Sign: 1, Width: width, Shown: w,
+						Visible: true, Physical: physical, SeamX: w, Sign: d.sign.Get(), Reset: d.reset.Get(),
+						Width: width, Shown: w,
 						DragMin: 120, DragMax: 360, DragCollapse: true, CollapseThreshold: 72,
 						HoverColor: d.hover.Get(),
 						OnCommit:   d.onCommit.Get(),
@@ -247,5 +251,72 @@ func TestDividerRetainsScopedColorWhenDimmingChanges(t *testing.T) {
 	tt.Frame()
 	if got := tt.Image().RGBAAt(100, 50); got != base {
 		t.Fatalf("divider lost scoped color: %v -> %v", base, got)
+	}
+}
+
+func TestDividerKeyTakesOverPreview(t *testing.T) {
+	for _, tc := range []struct {
+		name              string
+		key               ui.Key
+		move, reset, want float32
+	}{
+		{"home", ui.KeyHome, 60, 0, 120},
+		{"end", ui.KeyEnd, 400, 0, 360},
+		{"reset to preview", ui.KeyEnter, 240, 240, 240},
+		{"reset to original", ui.KeyEnter, 240, 200, 200},
+		{"return to original", ui.KeyLeft, 210, 0, 200},
+		{"no reset", ui.KeyEnter, 240, 0, 250},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := newDivider(t, false)
+			d.reset.Set(tc.reset)
+			d.Press(d.point(200), 0)
+			d.MoveTo(d.point(tc.move))
+			d.Key(0, tc.key)
+			d.MoveTo(d.point(250))
+			d.Release(d.point(250))
+			ok := len(d.commits) == 1 && d.commits[0] == tc.want
+			if tc.want == 200 {
+				ok = len(d.commits) == 0
+			}
+			if !ok || d.width.Peek() != tc.want || d.armed.Peek() || d.collapses != 0 {
+				t.Fatalf("width=%v want=%v commits=%v armed=%t collapses=%d", d.width.Peek(), tc.want, d.commits, d.armed.Peek(), d.collapses)
+			}
+		})
+	}
+}
+
+func TestDividerDragEligibility(t *testing.T) {
+	for _, cause := range []string{"logical", "physical", "sign", "inactive", "armed"} {
+		t.Run(cause, func(t *testing.T) {
+			d := newDivider(t, cause == "physical")
+			d.Press(d.point(200), 0)
+			x := float32(240)
+			if cause == "armed" {
+				x = 60
+			}
+			d.MoveTo(d.point(x))
+			switch cause {
+			case "sign":
+				d.sign.Set(-1)
+			case "inactive":
+				d.SetWindowActive(false)
+			default:
+				d.SetDirection(ui.RightToLeft)
+			}
+			d.Frame()
+			if cause != "physical" && (d.width.Peek() != 200 || d.armed.Peek()) {
+				t.Errorf("preview survived interruption: width=%v armed=%t", d.width.Peek(), d.armed.Peek())
+			}
+			d.MoveTo(d.point(x + 1))
+			d.Release(d.point(x + 1))
+			if cause == "physical" {
+				if d.width.Peek() != 241 || len(d.commits) != 1 || d.commits[0] != 241 {
+					t.Fatalf("physical width=%v commits=%v", d.width.Peek(), d.commits)
+				}
+			} else if d.width.Peek() != 200 || len(d.commits) != 0 || d.collapses != 0 {
+				t.Fatalf("width=%v commits=%v collapses=%d", d.width.Peek(), d.commits, d.collapses)
+			}
+		})
 	}
 }

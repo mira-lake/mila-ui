@@ -43,9 +43,9 @@
       ]
     },
     "gallery": {
-      "measured_raw_bytes": 117622930,
-      "measured_gzip6_bytes": 23655491,
-      "current_ceiling_bytes": 23896792,
+      "measured_raw_bytes": 120072170,
+      "measured_gzip6_bytes": 24077829,
+      "current_ceiling_bytes": 24559386,
       "v1_target_bytes": 20971520
     }
   }
