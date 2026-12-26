@@ -694,3 +694,172 @@ func TestSegmentedMenuUnifiedHoverPressAndOpenFeedbackAcrossModes(t *testing.T) 
 		}
 	}
 }
+
+func TestSegmentedMenuSpacePressCancelAndDisableFeedback(t *testing.T) {
+	modes := []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark}
+	for _, mode := range modes {
+		for _, rtl := range []bool{false, true} {
+			dirName := "ltr"
+			if rtl {
+				dirName = "rtl"
+			}
+			t.Run(fmt.Sprintf("%s/%s", mode, dirName), func(t *testing.T) {
+				selected := ui.NewSignal("chat")
+				menuOpen := ui.NewSignal(false)
+				optDisabled := ui.NewSignal(false)
+				var otherBtn ui.Element
+
+				tt := testkit.New(t, func() {
+					col := ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(16), s.Gap(12))
+					if rtl {
+						col.Direction(ui.RightToLeft)
+					}
+					col.Children(func() {
+						segmented.Segmented(selected, func() []segmented.SegmentOption {
+							return []segmented.SegmentOption{
+								{ID: "chat", Label: "Chat"},
+								{
+									ID:        "terminal",
+									Label:     "Agent CLI",
+									Width:     112,
+									Disabled:  optDisabled.Get(),
+									MenuOpen:  menuOpen,
+									MenuLabel: "CLI mode",
+									RenderMenu: func(parts *ui.MenuParts) {
+										parts.Popup(func(panel ui.Element) {
+											panel.Style(testMenuPanelStyle(140)).Label("CLI mode")
+											parts.Item().Style(testMenuItemStyle()).Label("Plain shell").OnClick(func() {
+												selected.Set("terminal")
+												menuOpen.Set(false)
+											}).Children(func() { ui.Text("Plain shell") })
+										}, ui.Placement{Side: ui.SideBottom, Align: s.End, Offset: 4})
+									},
+								},
+								{ID: "plain", Label: "Plain"},
+							}
+						}, segmented.Options{
+							Label: prop.Str("Mode"),
+							Size:  button.Medium,
+						})
+						otherBtn = ui.Button("Other")
+					})
+				}, testkit.WithSize(460, 220), testkit.WithMode(mode), testkit.WithReduceMotion(true))
+
+				radio := tt.MustAccessByRole(ui.RoleRadio, "Agent CLI").Bounds
+				trig := tt.MustAccessByRole(ui.RoleMenuButton, "CLI mode").Bounds
+				plain := tt.MustAccessByRole(ui.RoleRadio, "Plain").Bounds
+				restPt := otherBtn.LayoutBounds().Center()
+
+				slotLeft := min(radio.X, trig.X)
+				slotRight := max(radio.X+radio.W, trig.X+trig.W)
+				slotRect := ui.Rect{X: slotLeft, Y: radio.Y, W: slotRight - slotLeft, H: radio.H}
+
+				seamX := radio.X + radio.W
+				radioOuterX := radio.X + 6
+				trigOuterX := trig.X + trig.W - 4
+				if rtl {
+					seamX = trig.X + trig.W
+					radioOuterX = radio.X + radio.W - 6
+					trigOuterX = trig.X + 4
+				}
+				bgSamples := []struct {
+					name string
+					pt   ui.Point
+				}{
+					{"radio-top", ui.Point{X: radioOuterX, Y: slotRect.Y + 6}},
+					{"seam-mid", ui.Point{X: seamX, Y: slotRect.Y + slotRect.H/2}},
+					{"trig-top", ui.Point{X: trigOuterX, Y: slotRect.Y + 6}},
+				}
+
+				sampleAt := func(pt ui.Point) color.RGBA {
+					return tt.Image().RGBAAt(int(pt.X), int(pt.Y))
+				}
+
+				// Capture reference plain-segment pressed fill color.
+				tt.MoveTo(plain.Center())
+				tt.Frame()
+				tt.Press(plain.Center(), 0)
+				wantPressBg := sampleAt(ui.Point{X: plain.X + 4, Y: plain.Y + plain.H/2})
+				tt.Release(restPt)
+				tt.MoveTo(restPt)
+				tt.Frame()
+
+				// Establish unfocused resting baseline colors across the whole menu slot.
+				restBg := make(map[string]color.RGBA, len(bgSamples))
+				for _, sp := range bgSamples {
+					restBg[sp.name] = sampleAt(sp.pt)
+				}
+
+				assertFill := func(phase string, want map[string]color.RGBA, uniform *color.RGBA) {
+					t.Helper()
+					for _, sp := range bgSamples {
+						got := sampleAt(sp.pt)
+						target := want[sp.name]
+						if uniform != nil {
+							target = *uniform
+						}
+						if absChannel(got.R, target.R) > 1 || absChannel(got.G, target.G) > 1 || absChannel(got.B, target.B) > 1 {
+							t.Fatalf("%s at %s (%+v): got=%v want=%v", phase, sp.name, sp.pt, got, target)
+						}
+					}
+				}
+
+				// 1. Focusing unselected menu radio and holding Space paints whole-slot pressed fill.
+				tt.MustFocus("Agent CLI")
+				tt.Frame()
+				tt.KeyPress(0, ui.KeySpace)
+				tt.Frame()
+				assertFill("Space press down", restBg, &wantPressBg)
+				if selected.Peek() != "chat" {
+					t.Fatalf("Space KeyPress activated before release: selected=%q", selected.Peek())
+				}
+
+				// 2. Canceling via focus blur while Space is held clears pressed fill and blocks activation.
+				otherBtn.Focus()
+				tt.Frame()
+				assertFill("Space canceled by blur", restBg, nil)
+				tt.KeyRelease(0, ui.KeySpace)
+				tt.Frame()
+				if selected.Peek() != "chat" {
+					t.Fatalf("blurred Space release unexpectedly selected %q", selected.Peek())
+				}
+
+				// 3. Disabling the menu segment while Space is held clears pressed fill and never sticks.
+				tt.MustFocus("Agent CLI")
+				tt.Frame()
+				tt.KeyPress(0, ui.KeySpace)
+				tt.Frame()
+				assertFill("Space press before disable", restBg, &wantPressBg)
+				optDisabled.Set(true)
+				tt.Frame()
+				assertFill("Space cleared on disable", restBg, nil)
+				tt.KeyRelease(0, ui.KeySpace)
+				tt.Frame()
+				optDisabled.Set(false)
+				tt.Frame()
+				assertFill("Space remains clear after re-enable", restBg, nil)
+				if selected.Peek() != "chat" {
+					t.Fatalf("disabled Space release unexpectedly selected %q", selected.Peek())
+				}
+
+				// 4. Holding Space then releasing on focused unselected menu radio shows whole-slot
+				// pressed fill while held and selects the segment cleanly on release.
+				tt.MustFocus("Agent CLI")
+				tt.Frame()
+				tt.KeyPress(0, ui.KeySpace)
+				tt.Frame()
+				assertFill("Space press before release", restBg, &wantPressBg)
+				tt.KeyRelease(0, ui.KeySpace)
+				tt.Frame()
+				if selected.Peek() != "terminal" || menuOpen.Peek() {
+					t.Fatalf("Space release did not select menu segment cleanly: selected=%q menuOpen=%v", selected.Peek(), menuOpen.Peek())
+				}
+				// Verify selected thumb fill appears cleanly across the whole slot without stacked press fill.
+				tok := theme.Resolve(mode, false)
+				wantThumb := theme.Composite(tok.Selection.Surface, tok.Surface.Base)
+				wantThumbRGBA := color.RGBA{R: wantThumb.R, G: wantThumb.G, B: wantThumb.B, A: 255}
+				assertFill("selected thumb after Space release", restBg, &wantThumbRGBA)
+			})
+		}
+	}
+}

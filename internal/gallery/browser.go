@@ -95,6 +95,7 @@ type browserState struct {
 	paletteLocale        string
 	paletteMode          uitheme.AppearanceMode
 	paletteHighContrast  bool
+	paletteRoute         galleryRoute
 	paletteQuery         string
 	paletteScope         string
 }

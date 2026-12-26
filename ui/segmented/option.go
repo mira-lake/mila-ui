@@ -28,7 +28,7 @@ type optionContext struct {
 // an ancestor became disabled before the next frame), while permitting
 // programmatic focus shifts on enabled controls and immediate keyboard
 // activation after an off-element release.
-func bindPressCheck(el ui.Element, onPointer func(ui.PointerEvent), onKey func(ui.KeyEvent) bool) func() bool {
+func bindPressCheck(el ui.Element, onPointer func(ui.PointerEvent), onKey func(ui.KeyEvent) bool, onPress func(bool)) func() bool {
 	c := ui.Current()
 	alive := mount.Alive()
 	var (
@@ -62,6 +62,9 @@ func bindPressCheck(el ui.Element, onPointer func(ui.PointerEvent), onKey func(u
 			primaryDown = false
 			awaitingRelease = false
 			scheduleClear()
+		}
+		if onPress != nil {
+			onPress(down)
 		}
 	})
 	el.OnPointer(func(ev ui.PointerEvent) {
@@ -212,11 +215,11 @@ func attachMenuSlotFeedback(
 	id string,
 	menuOpen *ui.Signal[bool],
 	effDisabled ui.Reader[bool],
-) func(ui.PointerEvent) {
+) (func(ui.PointerEvent), func(bool)) {
 	underlay, _ := paintutil.PassiveCanvas(slot, paintutil.UnderlayStyle)
 	underline, _ := paintutil.PassiveCanvas(slot, passiveOverlayStyle)
 
-	var hovered, pointerActive, pressed bool
+	var hovered, pointerActive, pressed, keyPressed bool
 
 	feedbackKind := func() menuFeedbackKind {
 		if effDisabled.Peek() {
@@ -230,6 +233,9 @@ func attachMenuSlotFeedback(
 				return menuFeedbackPressed
 			}
 			return menuFeedbackNone
+		}
+		if keyPressed {
+			return menuFeedbackPressed
 		}
 		if hovered {
 			return menuFeedbackHover
@@ -323,15 +329,21 @@ func attachMenuSlotFeedback(
 		}
 	}, func(_, prev any) {
 		if prev != nil {
+			if effDisabled.Peek() {
+				pointerActive = false
+				pressed = false
+				keyPressed = false
+			}
 			sync(true)
 		}
 	})
 
-	return func(ev ui.PointerEvent) {
+	onPointer := func(ev ui.PointerEvent) {
 		switch ev.Kind {
 		case ui.PointerPress:
 			pointerActive = ev.Button == 0
 			pressed = pointerActive
+			keyPressed = false
 		case ui.PointerMove:
 			if !pointerActive || ev.Button != 0 {
 				return
@@ -341,11 +353,25 @@ func attachMenuSlotFeedback(
 		case ui.PointerRelease, ui.PointerCancel:
 			pointerActive = false
 			pressed = false
+			if ev.Kind == ui.PointerCancel {
+				keyPressed = false
+			}
 		default:
 			return
 		}
 		sync(false)
 	}
+
+	onPress := func(down bool) {
+		if !down {
+			keyPressed = false
+		} else if !pointerActive && !effDisabled.Peek() {
+			keyPressed = true
+		}
+		sync(false)
+	}
+
+	return onPointer, onPress
 }
 
 func renderSegmentedPlainOption(
@@ -370,7 +396,7 @@ func renderSegmentedPlainOption(
 
 	item := ctx.selection.radio(id, unavailable)
 	onUnderlinePointer := attachOLEDHoverUnderline(item, ctx.tokens, ctx.dir, 8, 8)
-	checkPress = bindPressCheck(item, onUnderlinePointer, nil)
+	checkPress = bindPressCheck(item, onUnderlinePointer, nil, nil)
 
 	item.Disabled(func() bool {
 		return !writable || readOpt().Disabled
@@ -488,6 +514,7 @@ func renderSegmentedMenuOption(
 
 	var checkPress func() bool
 	var onSlotRadioPointer func(ui.PointerEvent)
+	var onSlotRadioPress func(bool)
 	var suppressNextRadioOpen bool
 	activeInk := ui.NewSignal(false)
 	inkAttr := s.Dynamic(func() s.Attr {
@@ -546,6 +573,10 @@ func renderSegmentedMenuOption(
 		}, func(ui.KeyEvent) bool {
 			suppressNextRadioOpen = false
 			return false
+		}, func(down bool) {
+			if onSlotRadioPress != nil {
+				onSlotRadioPress(down)
+			}
 		})
 
 		if writable {
@@ -676,7 +707,7 @@ func renderSegmentedMenuOption(
 		}, func(a, b *optionLookup) bool { return a == b })
 	})
 
-	onSlotRadioPointer = attachMenuSlotFeedback(slot, radio, activeInk, ctx, id, menuOpen, effDisabled)
+	onSlotRadioPointer, onSlotRadioPress = attachMenuSlotFeedback(slot, radio, activeInk, ctx, id, menuOpen, effDisabled)
 
 	slot.Style(s.Dynamic(func() s.Attr {
 		tok := ctx.tokens.Get()

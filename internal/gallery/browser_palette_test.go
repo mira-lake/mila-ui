@@ -221,6 +221,54 @@ func TestBrowserPaletteUnifiedSearchAliasesLinksScopesAndTabHandoff(t *testing.T
 	}
 }
 
+func TestBrowserPaletteUpdatesCurrentRouteMarkerAcrossNavigation(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#")
+	tt := newGalleryTester(t, s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+
+	activeMark := galleryText("zh-Hans", "shellPaletteActive")
+	routeActionIDs := []string{"action:home", "action:catalog", "action:foundations", "action:ai"}
+	checkActiveRoute := func(route, wantID string) {
+		t.Helper()
+		s.RestoreBrowserLocation(route)
+		tt.Frame()
+		tt.Key(ui.Cmd, ui.KeyK)
+		tt.Frame()
+		if !s.Browser.Palette.Open.Peek() {
+			t.Fatalf("route=%s: Cmd+K did not open command palette", route)
+		}
+		found := make(map[string]string, len(routeActionIDs))
+		for _, it := range s.Browser.paletteItems {
+			found[it.ID] = it.Meta
+		}
+		for _, id := range routeActionIDs {
+			got, ok := found[id]
+			if !ok {
+				t.Fatalf("route=%s: missing palette action %q", route, id)
+			}
+			want := ""
+			if id == wantID {
+				want = activeMark
+			}
+			if got != want {
+				t.Fatalf("route=%s: action %q Meta = %q, want %q", route, id, got, want)
+			}
+		}
+		tt.Key(0, ui.KeyEscape)
+		tt.Frame()
+	}
+
+	checkActiveRoute("#", "action:home")
+	checkActiveRoute("#ai", "action:ai")
+	checkActiveRoute("#components", "action:catalog")
+	checkActiveRoute("#components/DesignFoundation-01", "action:foundations")
+	checkActiveRoute("#components/Button-01", "")
+}
+
 func TestCatalogToolbarWithVersionAndZoom(t *testing.T) {
 	s := New()
 	defer s.Close()

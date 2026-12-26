@@ -41,12 +41,15 @@ func (s *State) browserPalette() {
 		locale := s.currentLocale()
 		appearance := s.window.appearance.Get()
 		mode := uitheme.ModeOf(appearance.Theme)
+		route := *s.window.route.Get()
 		query := b.Palette.Query.Get()
 		scope := b.Palette.Scope.Get()
 		if b.paletteItems == nil || b.paletteLocale != locale || b.paletteMode != mode ||
-			b.paletteHighContrast != s.HighContrast || b.paletteQuery != query || b.paletteScope != scope {
-			b.paletteItems = s.buildBrowserPaletteItems(locale, mode, query, scope)
+			b.paletteHighContrast != s.HighContrast || b.paletteRoute != route ||
+			b.paletteQuery != query || b.paletteScope != scope {
+			b.paletteItems = s.buildBrowserPaletteItems(locale, mode, route, query, scope)
 			b.paletteLocale, b.paletteMode, b.paletteHighContrast = locale, mode, s.HighContrast
+			b.paletteRoute = route
 			b.paletteQuery, b.paletteScope = query, scope
 		}
 		return b.paletteItems
@@ -108,7 +111,7 @@ func paletteScopePartitionName(scope string) string {
 	return ""
 }
 
-func (s *State) buildBrowserPaletteItems(locale string, mode uitheme.AppearanceMode, query, scope string) []commandpalette.Item {
+func (s *State) buildBrowserPaletteItems(locale string, mode uitheme.AppearanceMode, route galleryRoute, query, scope string) []commandpalette.Item {
 	actionsGroup := galleryText(locale, "shellPaletteActions")
 	activeMark := galleryText(locale, "shellPaletteActive")
 	trimmed := strings.TrimSpace(query)
@@ -129,7 +132,7 @@ func (s *State) buildBrowserPaletteItems(locale string, mode uitheme.AppearanceM
 				Group:    actionsGroup,
 				Scope:    paletteScopeActions,
 				Icon:     icons.Home(),
-				Meta:     mark(s.Mode == "home"),
+				Meta:     mark(route.mode == "home"),
 				Keywords: "home overview landing start 首页 概览",
 			},
 			{
@@ -138,7 +141,7 @@ func (s *State) buildBrowserPaletteItems(locale string, mode uitheme.AppearanceM
 				Group:    actionsGroup,
 				Scope:    paletteScopeActions,
 				Icon:     icons.LayoutGrid(),
-				Meta:     mark(s.Mode == "catalog"),
+				Meta:     mark(route.mode == "catalog"),
 				Keywords: "catalog components directory all 组件 目录 全部",
 			},
 			{
@@ -147,7 +150,7 @@ func (s *State) buildBrowserPaletteItems(locale string, mode uitheme.AppearanceM
 				Group:    actionsGroup,
 				Scope:    paletteScopeActions,
 				Icon:     icons.Palette(),
-				Meta:     mark(browserIsDesignFoundations(s.destination())),
+				Meta:     mark(browserIsDesignFoundations(route)),
 				Keywords: "design foundations tokens colors typography scales 设计基础 色彩 字体 尺度",
 			},
 			{
@@ -156,7 +159,7 @@ func (s *State) buildBrowserPaletteItems(locale string, mode uitheme.AppearanceM
 				Group:    actionsGroup,
 				Scope:    paletteScopeActions,
 				Icon:     icons.Bot(),
-				Meta:     mark(s.Mode == "ai"),
+				Meta:     mark(route.mode == "ai"),
 				Keywords: "ai mcp skill agent guide docs 指南 文档",
 			},
 			{

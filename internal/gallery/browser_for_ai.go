@@ -26,6 +26,8 @@ import (
 
 const forAIMaxMeasure float32 = 960
 
+const forAIMCPCLICommand = "go run ./cmd/mila-ui-mcp --root /path/to/mila-ui"
+
 const forAIMCPConfigJSON = `{
   "mcpServers": {
     "mila-ui-mcp": {
@@ -477,9 +479,9 @@ func (s *State) forAIMCPSection(d *documentState, tok ui.Reader[*theme.Tokens]) 
 		).Children(func() {
 			ui.Column().Style(style.Grow(1), style.MinWidth(200), style.Gap(2)).Children(func() {
 				ui.Text(browserLabel("forAIMCPCLILabel")).Style(paintutil.Caption(tok))
-				ui.Text("go run ./cmd/mila-ui-mcp --root /path/to/mila-ui").Style(theme.TextRoleStyle(theme.TextCode), paintutil.PrimaryText(tok)).Selectable()
+				ui.Text(forAIMCPCLICommand).Style(theme.TextRoleStyle(theme.TextCode), paintutil.PrimaryText(tok)).Selectable()
 			})
-			button.CopyButton(browserLabel("homeCopyMCP"), homeMCPCommand, button.CopyButtonOptions{
+			button.CopyButton(browserLabel("homeCopyMCP"), forAIMCPCLICommand, button.CopyButtonOptions{
 				Style: button.Style{Variant: button.Neutral, Size: button.Small},
 			}).Key("for-ai-copy-mcp-cmd")
 		})

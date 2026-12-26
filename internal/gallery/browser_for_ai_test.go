@@ -29,11 +29,12 @@ func TestBrowserForAIPageStructureGuidesMCPAndTOC(t *testing.T) {
 		t.Fatal("For AI page missing right-side On-this-page TOC at 1440")
 	}
 
-	// 2. Dynamic counts and all 5 MCP tool names appear verbatim; nonexistent /llms.txt is absent.
+	// 2. Dynamic counts, CLI command, and all 5 MCP tool names appear verbatim; nonexistent /llms.txt is absent.
 	for _, want := range []string{
 		strconv.Itoa(galleryPackageCount()),
 		strconv.Itoa(len(catalogref.CanonicalGuidePackages)),
 		strconv.Itoa(PageCount()),
+		forAIMCPCLICommand,
 		"search_components",
 		"get_component_guide",
 		"get_component_api",
@@ -48,6 +49,16 @@ func TestBrowserForAIPageStructureGuidesMCPAndTOC(t *testing.T) {
 		if tt.HasText(absent) {
 			t.Fatalf("For AI page must not display nonexistent endpoint copy %q", absent)
 		}
+	}
+
+	// Copy MCP command button copies the exact command displayed on the page.
+	tocMCP := galleryText("en", "browserContents01", map[string]any{"section": galleryText("en", "forAISecMCP")})
+	mustClick(t, tt, tocMCP)
+	tt.Frame()
+	tt.Frame()
+	mustClick(t, tt, galleryText("en", "homeCopyMCP"))
+	if got := tt.Clipboard(); got != forAIMCPCLICommand {
+		t.Fatalf("MCP copy button wrote %q, want displayed command %q", got, forAIMCPCLICommand)
 	}
 
 	// 3. Jump to Skill section via TOC, filter L2 guides by x/composer, and open Composer-01.
