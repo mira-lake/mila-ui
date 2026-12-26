@@ -19,30 +19,30 @@ import (
 type ValueBarTone uint8
 
 const (
-	// ValueBarNeutral uses a quiet neutral tonal fill behind the numeric readout.
+	// ValueBarNeutral uses a quiet neutral tonal fill in the bar lane beside the readout.
 	ValueBarNeutral ValueBarTone = iota
-	// ValueBarAccent uses the subtle theme accent tint behind the readout.
+	// ValueBarAccent uses the subtle theme accent tint in the bar lane beside the readout.
 	ValueBarAccent
-	// ValueBarBrand uses the restrained Mila clay tint behind the readout.
+	// ValueBarBrand uses the restrained Mila clay tint in the bar lane beside the readout.
 	ValueBarBrand
-	// ValueBarSuccess uses the subtle semantic success tint behind the readout.
+	// ValueBarSuccess uses the subtle semantic success tint in the bar lane beside the readout.
 	ValueBarSuccess
-	// ValueBarWarning uses the subtle semantic warning tint behind the readout.
+	// ValueBarWarning uses the subtle semantic warning tint in the bar lane beside the readout.
 	ValueBarWarning
-	// ValueBarDanger uses the subtle semantic danger tint behind the readout.
+	// ValueBarDanger uses the subtle semantic danger tint in the bar lane beside the readout.
 	ValueBarDanger
 )
 
-// ValueBarAnchor selects which horizontal edge a value bar grows from.
+// ValueBarAnchor selects which horizontal edge of the bar lane a value bar grows from.
 // Both values follow the active layout direction (LTR or RTL).
 type ValueBarAnchor uint8
 
 const (
-	// ValueBarEnd anchors the bar to the trailing edge behind right-aligned
-	// readouts and grows toward the leading edge.
+	// ValueBarEnd anchors the bar to the trailing edge of the bar lane next to
+	// the right-aligned readout column and grows toward the leading edge.
 	ValueBarEnd ValueBarAnchor = iota
-	// ValueBarStart anchors the bar to the leading edge and grows toward the
-	// trailing readout.
+	// ValueBarStart anchors the bar to the leading edge of the bar lane and
+	// grows toward the trailing readout column.
 	ValueBarStart
 )
 
@@ -82,8 +82,8 @@ type ValueBarOptions struct {
 	UnknownText prop.Text
 	// Tone chooses the low-contrast bar fill family. Zero is ValueBarNeutral.
 	Tone ValueBarTone
-	// Anchor chooses whether the bar grows from the trailing edge (ValueBarEnd,
-	// default) or leading edge (ValueBarStart).
+	// Anchor chooses whether the bar grows from the trailing edge of the bar lane
+	// beside the readout (ValueBarEnd, default) or from the leading edge (ValueBarStart).
 	Anchor ValueBarAnchor
 	// RowIndex optionally staggers the one-shot entrance delay (capped at 8
 	// rows) so opening a table reveals column bars smoothly from top to bottom.
@@ -111,31 +111,6 @@ var (
 	valueBarUpdateAnim = ui.Animation{Duration: valueBarUpdateDuration, Ease: tablecore.ValueBarEase}
 )
 
-func floatSource(value any) (func() float64, bool, float64) {
-	return readers.Float64(value)
-}
-
-func canonicalFloat64Bits(v float64) uint64 {
-	if math.IsNaN(v) {
-		return 0x7ff8000000000001
-	}
-	return math.Float64bits(v)
-}
-
-func readFloat64(fn func() float64) float64 {
-	if fn == nil {
-		return 0
-	}
-	return fn()
-}
-
-func peekFloat64(fn func() float64) float64 {
-	if fn == nil {
-		return 0
-	}
-	return ui.Untrack(fn)
-}
-
 // ValueBarScale returns the largest finite nonnegative value across n rows for
 // a shared metric column scale, skipping unknown, nonfinite, or negative
 // observations. It returns 0 when no positive observation exists.
@@ -143,19 +118,23 @@ func ValueBarScale(n int, at func(i int) (value float64, known bool)) float64 {
 	return tablecore.ValueBarScale(n, at)
 }
 
-// ValueBarCell renders a right-aligned tabular numeric readout integrated with
-// a low-contrast horizontal value bar inside a Table cell.
+// ValueBarCell renders a dedicated leading horizontal value bar paired with a
+// trailing right-aligned tabular numeric readout column inside a Table cell.
 //
-// On initial appearance (or when EntranceKey changes), rows keep fixed geometry
-// while a pure-paint entrance sweeps each horizontal bar from its anchor edge
-// and counts up compatible tabular numeric readouts in lockstep with zero node
-// churn or remeasurement; once settled it requests no further frames. Inside a
-// Table, cells share one table-scoped clock so virtualized scrolling and keyed
-// row reorders preserve the settled generation without replaying entrance
-// motion; outside a Table, the clock belongs to the cell host. Assistive
-// technology receives exact Text and Unit from the first frame, and readout ink
-// keeps full semantic token contrast throughout. Caller Draw and DrawOver slots
-// on the returned root element are never overwritten.
+// Inside a Table, cells in the same column share a stable readout column width
+// sized to the column's widest reading so bars align on one baseline without
+// row-to-row jitter. As a column narrows, the bar lane shrinks first and
+// collapses cleanly to zero before the readout truncates. On initial appearance
+// (or when EntranceKey changes), rows keep fixed geometry while a pure-paint
+// entrance sweeps each horizontal bar from its anchor edge and counts up
+// compatible tabular numeric readouts in lockstep with zero node churn or
+// remeasurement; once settled it requests no further frames. Inside a Table,
+// cells share one table-scoped clock so virtualized scrolling and keyed row
+// reorders preserve the settled generation without replaying entrance motion;
+// outside a Table, the clock belongs to the cell host. Assistive technology
+// receives exact Text and Unit from the first frame, and readout ink keeps full
+// semantic token contrast throughout. Caller Draw and DrawOver slots on the
+// returned root element are never overwritten.
 func ValueBarCell[V ui.FloatValue](value V, o ValueBarOptions) ui.Element {
 	readVal, valDyn, initVal := floatSource(value)
 	return mountValueBarCell(readVal, valDyn, initVal, o)
@@ -164,7 +143,7 @@ func ValueBarCell[V ui.FloatValue](value V, o ValueBarOptions) ui.Element {
 func mountValueBarCell(readVal func() float64, valDyn bool, initVal float64, o ValueBarOptions) ui.Element {
 	c := ui.Current()
 
-	clock, shared := activeTableEntranceClock(c)
+	clock, colTrack, shared := activeTableScope(c)
 	if clock == nil {
 		clock = &tableEntranceClock{}
 	}
@@ -180,10 +159,7 @@ func mountValueBarCell(readVal func() float64, valDyn bool, initVal float64, o V
 	root := ui.Row().Style(
 		s.Width(s.Fill),
 		s.MinWidth(0),
-		s.Padding(0, 6),
-		s.Align(s.Center),
-		s.Justify(s.End),
-		s.Gap(4),
+		s.Align(s.Stretch),
 	)
 
 	rtlReader := mount.WatchRTL(c, root)
@@ -216,6 +192,7 @@ func mountValueBarCell(readVal func() float64, valDyn bool, initVal float64, o V
 	curVal := initVal
 	curScale := peekFloat64(o.Scale)
 	curText := readers.PeekText(o.Text)
+	curUnit := readers.PeekText(o.Unit)
 	curUnknown := readers.PeekBool(o.Unknown)
 	curUnkText := readers.PeekText(o.UnknownText)
 	curKey := readers.PeekText(o.EntranceKey)
@@ -225,6 +202,34 @@ func mountValueBarCell(readVal func() float64, valDyn bool, initVal float64, o V
 	curCellInst := (!curWinInst && peekCellRed())
 	curInView := false
 	seenInView := false
+
+	initTok := tokens.Peek()
+	initEnv := sampleValueBarMeasureEnv(c, initTok, ui.Untrack(c.Locale), ui.Untrack(c.Zoom))
+	lastMeasureKey := readoutMeasureKey{
+		env:       initEnv,
+		isUnknown: curPlan.IsUnknown,
+		isZero:    curPlan.IsZero,
+		unkText:   curPlan.UnknownText,
+		text:      curText,
+		unit:      curUnit,
+		valBits:   canonicalFloat64Bits(curVal),
+		scaleBits: canonicalFloat64Bits(curScale),
+	}
+	curReadoutW := measureValueBarReadoutWidth(c, initEnv, curPlan, curVal, curScale, curText, curUnit)
+
+	var widthSlot valueBarWidthSlot
+	var localReadoutW *ui.Signal[float32]
+	var readReadoutW func() float32
+	var peekReadoutW func() float32
+	if colTrack != nil {
+		colTrack.update(&widthSlot, curReadoutW, curScale, initEnv)
+		readReadoutW = colTrack.sig.Get
+		peekReadoutW = colTrack.sig.Peek
+	} else {
+		localReadoutW = ui.NewSignal(curReadoutW).OwnedWrite()
+		readReadoutW = localReadoutW.Get
+		peekReadoutW = localReadoutW.Peek
+	}
 
 	var origin entranceOrigin
 	initEntP := origin.init(
@@ -279,6 +284,9 @@ func mountValueBarCell(readVal func() float64, valDyn bool, initVal float64, o V
 	ui.OnCleanup(func() {
 		alive = false
 		stopTimers()
+		if colTrack != nil {
+			colTrack.remove(&widthSlot)
+		}
 	})
 
 	setNativeOpacity := func(op float32) {
@@ -351,296 +359,350 @@ func mountValueBarCell(readVal func() float64, valDyn bool, initVal float64, o V
 	}
 
 	root.Children(func() {
-		// Passive background bar canvas (never clobbers root.Draw / root.DrawOver).
-		barCanvas = ui.Box().
-			Style(paintutil.UnderlayStyle).
-			PassThrough(true).
-			IgnoreInput(true).
-			AccessHidden(true).
-			DimDisabled(false)
+		// Keep a single full-bleed flow container anchored at (0, 0) inside root
+		// so realizing an offscreen cell during InView observation never moves a
+		// direct child of root and never marks an enclosing ScrollView to repaint.
+		content := ui.Row().Style(
+			s.Grow(1),
+			s.MinWidth(0),
+			s.Align(s.Center),
+		)
+		content.Children(func() {
+			// Dedicated leading bar lane occupying all remaining width beside the
+			// trailing readout column (never clobbers root.Draw / root.DrawOver).
+			barCanvas = ui.Box().
+				Style(
+					s.Grow(1),
+					s.Shrink(1),
+					s.Basis(0),
+					s.MinWidth(0),
+					s.AlignSelf(s.Stretch),
+				).
+				PassThrough(true).
+				IgnoreInput(true).
+				AccessHidden(true).
+				DimDisabled(false)
 
-		barCanvas.Draw(func(p *ui.Painter, r ui.Rect) {
-			if !alive {
-				return
-			}
-			active := paintutil.PaintActive(c, r, p.Visible())
-			paintDis := p.Disabled()
-			if !active {
-				stopTimers()
-				return
-			}
-			drawnRatio := ratioAnim.Peek()
-			dis := paintDis
-			if dis {
-				stopTimers()
-				drawnRatio = curPlan.TargetRatio
-				if ratioAnimMoving && !ratioStopPosted {
-					ratioStopPosted = true
-					c.Post(func() {
-						ratioStopPosted = false
-						if alive && disNow() && ratioAnimMoving {
-							ratioAnim.Stop()
-							ratioAnimMoving = false
-						}
-					})
+			barCanvas.Draw(func(p *ui.Painter, r ui.Rect) {
+				if !alive {
+					return
 				}
-			}
-			entP, delay := sampleLiveEntrance(p.Now(), paintDis, true)
-			tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
-			fill := paintutil.Color(p.Theme(), valueBarColors(*tok, o.Tone))
-
-			if bar, ok := tablecore.ResolveValueBarRect(
-				tablecore.Rect{X: r.X, Y: r.Y, W: r.W, H: r.H},
-				curPlan, drawnRatio, entP, tok.Radius.Control,
-			); ok {
-				p.Fill(ui.Rect{X: bar.Rect.X, Y: bar.Rect.Y, W: bar.Rect.W, H: bar.Rect.H}, fill, bar.Radius)
-			}
-
-			winInst := peekWinRed() || winHidden.Peek() || !winActive.Peek() || c.Instant()
-			cellInst := (!winInst && peekCellRed()) || dis
-			if entP < 1 && curPlan.HasPositiveBar && !winInst && !cellInst {
-				if delay > 0 {
-					scheduleStagger(delay)
-				} else {
-					requestPacedFrame(p)
+				// When a narrow column collapses the bar lane to zero width, skip
+				// bar painting without canceling the readout's own entrance timers.
+				if r.W <= 0 || r.H <= 0 {
+					return
 				}
-			}
-		})
-
-		// Text slot + optional pure-paint count-up overlay.
-		ui.Show(func() bool {
-			return resolvePlan(readVal(), readFloat64(o.Scale), prop.ReadBool(o.Unknown), prop.ReadText(o.UnknownText), rtlReader.Get()).IsUnknown
-		}, func() {
-			ui.Text(func() string {
-				return resolvePlan(readVal(), readFloat64(o.Scale), prop.ReadBool(o.Unknown), prop.ReadText(o.UnknownText), rtlReader.Get()).UnknownText
-			}).Style(
-				paintutil.MutedBody(tokens),
-				s.FontWeight(s.Regular),
-				s.FontFeatures("tnum"),
-				s.SingleLine(true),
-			)
-		}, func() {
-			textSlot = ui.Box().Style(
-				s.MinWidth(0),
-				s.Shrink(1),
-				s.Align(s.Center),
-				s.Justify(s.End),
-			)
-			textSlot.Children(func() {
-				// Native settled text always remains in layout & accessibility
-				// so exact Text is read from frame 0 and Unit never shifts.
-				ui.Text(func() string {
-					return prop.ReadText(o.Text)
-				}).Style(
-					s.Dynamic(func() s.Attr {
-						tok := tokens.Get()
-						plan := resolvePlan(readVal(), readFloat64(o.Scale), prop.ReadBool(o.Unknown), prop.ReadText(o.UnknownText), rtlReader.Get())
-						col := tok.Text.Primary
-						weight := s.Medium
-						if plan.IsZero {
-							col = tok.Text.Secondary
-							weight = s.Regular
-						}
-						return s.Of(
-							s.FontSize(tok.Typography.Body),
-							s.FontWeight(weight),
-							s.FontFeatures("tnum"),
-							s.TextColor(col),
-							s.TextAlign(s.End),
-							s.SingleLine(true),
-							s.Ellipsis("…"),
-						)
-					}),
-					ui.LiveOpacity(nativeTextOpacity),
-				)
-
-				// Pure-paint intermediate count-up text overlay (Made==0, Measured==0).
-				textOverlay = ui.Box().
-					Style(paintutil.CanvasStyle).
-					PassThrough(true).
-					IgnoreInput(true).
-					AccessHidden(true).
-					DimDisabled(false)
-
-				type rtlShapeKey struct {
-					font    string
-					size    float32
-					weight  s.Weight
-					textGen uint64
+				active := paintutil.PaintActive(c, r, p.Visible())
+				paintDis := p.Disabled()
+				if !active {
+					stopTimers()
+					return
 				}
-				type textShapeKey struct {
-					text    string
-					font    string
-					size    float32
-					weight  s.Weight
-					width   float32
-					color   s.Color
-					rtl     bool
-					hasSys  bool
-					textGen uint64
-				}
-				var (
-					cachedRTLKey  rtlShapeKey
-					cachedRTLLay  *ui.TextLayout
-					cachedTextKey textShapeKey
-					cachedTextLay *ui.TextLayout
-				)
-				ui.OnCleanup(func() {
-					cachedRTLLay = nil
-					cachedTextLay = nil
-				})
-
-				textOverlay.Draw(func(p *ui.Painter, r ui.Rect) {
-					if !alive {
-						return
-					}
-					active := paintutil.PaintActive(c, r, p.Visible())
-					paintDis := p.Disabled()
-					if !active {
-						return
-					}
-					entP, delay := sampleLiveEntrance(p.Now(), paintDis, true)
-					displayText, animates := textAnimatesFor(curVal, curText, curPlan, entP)
-					if !animates {
-						if nativeTextOpacity.Peek() != 1 {
-							if paintDis {
-								// While disabled, paint the settled readout
-								// directly without posting a follow-up frame.
-								displayText = curText
-							} else {
-								c.Post(func() {
-									if alive {
-										setNativeOpacity(1)
-									}
-								})
-								return
-							}
-						} else {
-							return
-						}
-					} else if nativeTextOpacity.Peek() != 0 {
+				drawnRatio := ratioAnim.Peek()
+				dis := paintDis
+				if dis {
+					stopTimers()
+					drawnRatio = curPlan.TargetRatio
+					if ratioAnimMoving && !ratioStopPosted {
+						ratioStopPosted = true
 						c.Post(func() {
-							if alive {
-								setNativeOpacity(0)
+							ratioStopPosted = false
+							if alive && disNow() && ratioAnimMoving {
+								ratioAnim.Stop()
+								ratioAnimMoving = false
 							}
 						})
 					}
+				}
+				entP, delay := sampleLiveEntrance(p.Now(), paintDis, true)
+				tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
+				fill := paintutil.Color(p.Theme(), valueBarColors(*tok, o.Tone))
 
-					tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
-					valCol := paintutil.Color(p.Theme(), tok.Text.Primary)
-					weight := s.Medium
-					if curPlan.IsZero {
-						valCol = paintutil.Color(p.Theme(), tok.Text.Secondary)
-						weight = s.Regular
+				gap := float32(0)
+				if peekReadoutW() > 0 {
+					gap = theme.SpaceTight
+				}
+				if track, trackOK := tablecore.ResolveValueBarTrack(
+					tablecore.Rect{X: r.X, Y: r.Y, W: r.W, H: r.H},
+					gap, curRTL,
+				); trackOK {
+					if bar, ok := tablecore.ResolveValueBarRect(
+						track, curPlan, drawnRatio, entP, tok.Radius.Control,
+					); ok {
+						p.Fill(ui.Rect{X: bar.Rect.X, Y: bar.Rect.Y, W: bar.Rect.W, H: bar.Rect.H}, fill, bar.Radius)
 					}
-					font := ""
-					if tok.Native != nil && tok.Native.Font != "" {
-						font = tok.Native.Font
-					} else if th := p.Theme(); th != nil && th.Font != "" {
-						font = th.Font
+				}
+
+				winInst := peekWinRed() || winHidden.Peek() || !winActive.Peek() || c.Instant()
+				cellInst := (!winInst && peekCellRed()) || dis
+				if entP < 1 && curPlan.HasPositiveBar && !winInst && !cellInst {
+					if delay > 0 {
+						scheduleStagger(delay)
+					} else {
+						requestPacedFrame(p)
 					}
-					maxW := max(r.W, 0)
-					sys := c.TextSystem()
-					var textGen uint64
-					if sys != nil {
-						textGen = sys.Generation()
+				}
+			})
+
+			// Dedicated trailing readout column sized to the column's widest reading.
+			// Shrinks only after barCanvas collapses to zero width.
+			readoutCol := ui.Row().Style(
+				s.MinWidth(0),
+				s.MaxWidth(s.Percent(100)),
+				s.Grow(0),
+				s.Shrink(1),
+				s.Align(s.Center),
+				s.Justify(s.End),
+				s.Gap(theme.SpaceMicro),
+				s.Basis(func() s.Length {
+					w := readReadoutW()
+					if !(w > 0) {
+						return s.Auto
 					}
-					shapeKey := textShapeKey{
-						text:    displayText,
-						font:    font,
-						size:    tok.Typography.Body,
-						weight:  weight,
-						width:   maxW,
-						color:   valCol,
-						rtl:     curRTL,
-						hasSys:  sys != nil,
-						textGen: textGen,
-					}
-					if cachedTextLay == nil || cachedTextKey != shapeKey {
-						buildAttrs := func() s.Attr {
-							a := s.Of(
-								s.FontSize(tok.Typography.Body),
-								s.FontWeight(weight),
-								s.FontFeatures("tnum"),
-								s.TextColor(valCol),
-								s.SingleLine(true),
-								s.Ellipsis("…"),
-							)
-							if font != "" {
-								a = s.Of(s.Font(font), a)
-							}
-							return a
-						}
-						if curRTL {
-							if sys != nil {
-								key := rtlShapeKey{font: font, size: tok.Typography.Body, weight: weight, textGen: textGen}
-								if cachedRTLLay == nil || cachedRTLKey != key {
-									// Cache a template Params carrying Style, RTL: true, and Align: text.Left
-									// per (font, size, weight) so every frame shapes once in the window's
-									// TextSystem with single-line RTL ellipsis matching native ui.Text.
-									cachedRTLLay = ui.ShapeRichTextWith(nil, buildAttrs(), ui.TextShape{Align: s.End, RTL: true})
-									cachedRTLKey = key
+					return s.Px(w)
+				}),
+			)
+
+			readoutCol.Children(func() {
+				// Text slot + optional pure-paint count-up overlay.
+				ui.Show(func() bool {
+					return resolvePlan(readVal(), readFloat64(o.Scale), prop.ReadBool(o.Unknown), prop.ReadText(o.UnknownText), rtlReader.Get()).IsUnknown
+				}, func() {
+					ui.Text(func() string {
+						return resolvePlan(readVal(), readFloat64(o.Scale), prop.ReadBool(o.Unknown), prop.ReadText(o.UnknownText), rtlReader.Get()).UnknownText
+					}).Style(
+						paintutil.MutedBody(tokens),
+						s.FontWeight(s.Regular),
+						s.FontFeatures("tnum"),
+						s.TextAlign(s.End),
+						s.SingleLine(true),
+						s.Ellipsis("…"),
+						s.MinWidth(0),
+					)
+				}, func() {
+					textSlot = ui.Box().Style(
+						s.MinWidth(0),
+						s.Shrink(1),
+						s.Align(s.Center),
+						s.Justify(s.End),
+					)
+					textSlot.Children(func() {
+						// Native settled text always remains in layout & accessibility
+						// so exact Text is read from frame 0 and Unit never shifts.
+						ui.Text(func() string {
+							return prop.ReadText(o.Text)
+						}).Style(
+							s.Dynamic(func() s.Attr {
+								tok := tokens.Get()
+								plan := resolvePlan(readVal(), readFloat64(o.Scale), prop.ReadBool(o.Unknown), prop.ReadText(o.UnknownText), rtlReader.Get())
+								col := tok.Text.Primary
+								weight := s.Medium
+								if plan.IsZero {
+									col = tok.Text.Secondary
+									weight = s.Regular
 								}
-								params := cachedRTLLay.Params
-								params.Text = displayText
-								params.Width = max(maxW, 0.01)
-								params.MaxLines = 1
-								params.Ellipsis = "…"
-								params.KeepSpaces = false
-								cachedTextLay = sys.Layout(params)
-							} else {
-								cachedTextLay = ui.ShapeRichTextWith([]ui.Span{{Text: displayText}}, buildAttrs(), ui.TextShape{Width: 0, Align: s.End, RTL: true})
-							}
-						} else {
-							cachedTextLay = c.ShapeText(displayText, buildAttrs(), maxW)
+								return s.Of(
+									s.FontSize(tok.Typography.Body),
+									s.FontWeight(weight),
+									s.FontFeatures("tnum"),
+									s.TextColor(col),
+									s.TextAlign(s.End),
+									s.SingleLine(true),
+									s.Ellipsis("…"),
+								)
+							}),
+							ui.LiveOpacity(nativeTextOpacity),
+						)
+
+						// Pure-paint intermediate count-up text overlay (Made==0, Measured==0).
+						textOverlay = ui.Box().
+							Style(paintutil.CanvasStyle).
+							PassThrough(true).
+							IgnoreInput(true).
+							AccessHidden(true).
+							DimDisabled(false)
+
+						type rtlShapeKey struct {
+							font    string
+							size    float32
+							weight  s.Weight
+							textGen uint64
 						}
-						cachedTextKey = shapeKey
-					}
-					lay := cachedTextLay
-					tx := r.X
-					if !curRTL {
-						tx = r.X + r.W - lay.Width
-					}
-					ty := r.Y + (r.H-lay.Height)/2
-					p.Clip(r, 0, func() {
-						p.Text(lay, tx, ty, valCol)
+						type textShapeKey struct {
+							text    string
+							font    string
+							size    float32
+							weight  s.Weight
+							width   float32
+							color   s.Color
+							rtl     bool
+							hasSys  bool
+							textGen uint64
+						}
+						var (
+							cachedRTLKey  rtlShapeKey
+							cachedRTLLay  *ui.TextLayout
+							cachedTextKey textShapeKey
+							cachedTextLay *ui.TextLayout
+						)
+						ui.OnCleanup(func() {
+							cachedRTLLay = nil
+							cachedTextLay = nil
+						})
+
+						textOverlay.Draw(func(p *ui.Painter, r ui.Rect) {
+							if !alive {
+								return
+							}
+							active := paintutil.PaintActive(c, r, p.Visible())
+							paintDis := p.Disabled()
+							if !active {
+								return
+							}
+							entP, delay := sampleLiveEntrance(p.Now(), paintDis, true)
+							displayText, animates := textAnimatesFor(curVal, curText, curPlan, entP)
+							if !animates {
+								if nativeTextOpacity.Peek() != 1 {
+									if paintDis {
+										// While disabled, paint the settled readout
+										// directly without posting a follow-up frame.
+										displayText = curText
+									} else {
+										c.Post(func() {
+											if alive {
+												setNativeOpacity(1)
+											}
+										})
+										return
+									}
+								} else {
+									return
+								}
+							} else if nativeTextOpacity.Peek() != 0 {
+								c.Post(func() {
+									if alive {
+										setNativeOpacity(0)
+									}
+								})
+							}
+
+							tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
+							valCol := paintutil.Color(p.Theme(), tok.Text.Primary)
+							weight := s.Medium
+							if curPlan.IsZero {
+								valCol = paintutil.Color(p.Theme(), tok.Text.Secondary)
+								weight = s.Regular
+							}
+							font := ""
+							if tok.Native != nil && tok.Native.Font != "" {
+								font = tok.Native.Font
+							} else if th := p.Theme(); th != nil && th.Font != "" {
+								font = th.Font
+							}
+							maxW := max(r.W, 0)
+							sys := c.TextSystem()
+							var textGen uint64
+							if sys != nil {
+								textGen = sys.Generation()
+							}
+							shapeKey := textShapeKey{
+								text:    displayText,
+								font:    font,
+								size:    tok.Typography.Body,
+								weight:  weight,
+								width:   maxW,
+								color:   valCol,
+								rtl:     curRTL,
+								hasSys:  sys != nil,
+								textGen: textGen,
+							}
+							if cachedTextLay == nil || cachedTextKey != shapeKey {
+								buildAttrs := func() s.Attr {
+									a := s.Of(
+										s.FontSize(tok.Typography.Body),
+										s.FontWeight(weight),
+										s.FontFeatures("tnum"),
+										s.TextColor(valCol),
+										s.SingleLine(true),
+										s.Ellipsis("…"),
+									)
+									if font != "" {
+										a = s.Of(s.Font(font), a)
+									}
+									return a
+								}
+								if curRTL {
+									if sys != nil {
+										key := rtlShapeKey{font: font, size: tok.Typography.Body, weight: weight, textGen: textGen}
+										if cachedRTLLay == nil || cachedRTLKey != key {
+											// Cache a template Params carrying Style, RTL: true, and Align: text.Left
+											// per (font, size, weight) so every frame shapes once in the window's
+											// TextSystem with single-line RTL ellipsis matching native ui.Text.
+											cachedRTLLay = ui.ShapeRichTextWith(nil, buildAttrs(), ui.TextShape{Align: s.End, RTL: true})
+											cachedRTLKey = key
+										}
+										params := cachedRTLLay.Params
+										params.Text = displayText
+										params.Width = max(maxW, 0.01)
+										params.MaxLines = 1
+										params.Ellipsis = "…"
+										params.KeepSpaces = false
+										cachedTextLay = sys.Layout(params)
+									} else {
+										cachedTextLay = ui.ShapeRichTextWith([]ui.Span{{Text: displayText}}, buildAttrs(), ui.TextShape{Width: 0, Align: s.End, RTL: true})
+									}
+								} else {
+									cachedTextLay = c.ShapeText(displayText, buildAttrs(), maxW)
+								}
+								cachedTextKey = shapeKey
+							}
+							lay := cachedTextLay
+							tx := r.X
+							if !curRTL {
+								tx = r.X + r.W - lay.Width
+							}
+							ty := r.Y + (r.H-lay.Height)/2
+							p.Clip(r, 0, func() {
+								p.Text(lay, tx, ty, valCol)
+							})
+
+							winInst := peekWinRed() || winHidden.Peek() || !winActive.Peek() || c.Instant()
+							cellInst := (!winInst && peekCellRed()) || paintDis
+							if entP < 1 && !winInst && !cellInst {
+								if delay > 0 {
+									scheduleStagger(delay)
+								} else {
+									requestPacedFrame(p)
+								}
+							}
+						})
 					})
 
-					winInst := peekWinRed() || winHidden.Peek() || !winActive.Peek() || c.Instant()
-					cellInst := (!winInst && peekCellRed()) || paintDis
-					if entP < 1 && !winInst && !cellInst {
-						if delay > 0 {
-							scheduleStagger(delay)
-						} else {
-							requestPacedFrame(p)
-						}
+					if o.Unit != nil {
+						ui.Show(func() bool {
+							_ = winHidden.Get()
+							return o.Unit() != ""
+						}, func() {
+							ui.Text(o.Unit).Style(s.Dynamic(func() s.Attr {
+								tok := tokens.Get()
+								plan := resolvePlan(readVal(), readFloat64(o.Scale), prop.ReadBool(o.Unknown), prop.ReadText(o.UnknownText), rtlReader.Get())
+								col := tok.Text.Tertiary
+								if plan.IsZero {
+									col = tok.Text.Muted
+								}
+								return s.Of(
+									s.FontSize(tok.Typography.Body),
+									s.FontWeight(s.Regular),
+									s.FontFeatures("tnum"),
+									s.TextColor(col),
+									s.SingleLine(true),
+									s.NoShrink(true),
+								)
+							}))
+						})
 					}
 				})
 			})
-
-			if o.Unit != nil {
-				ui.Show(func() bool {
-					_ = winHidden.Get()
-					return o.Unit() != ""
-				}, func() {
-					ui.Text(o.Unit).Style(s.Dynamic(func() s.Attr {
-						tok := tokens.Get()
-						plan := resolvePlan(readVal(), readFloat64(o.Scale), prop.ReadBool(o.Unknown), prop.ReadText(o.UnknownText), rtlReader.Get())
-						col := tok.Text.Tertiary
-						if plan.IsZero {
-							col = tok.Text.Muted
-						}
-						return s.Of(
-							s.FontSize(tok.Typography.Body),
-							s.FontWeight(s.Regular),
-							s.FontFeatures("tnum"),
-							s.TextColor(col),
-							s.SingleLine(true),
-							s.NoShrink(true),
-						)
-					}))
-				})
-			}
 		})
 	})
 
@@ -668,10 +730,12 @@ func mountValueBarCell(readVal func() float64, valDyn bool, initVal float64, o V
 		valBits   uint64
 		scaleBits uint64
 		text      string
+		unit      string
 		unknown   bool
 		unkText   string
 		key       string
 		tokStamp  uint64
+		env       valueBarMeasureEnv
 		rtl       bool
 		winRed    bool
 		cellRed   bool
@@ -689,14 +753,17 @@ func mountValueBarCell(readVal func() float64, valDyn bool, initVal float64, o V
 		if inView != nil {
 			iv = inView.Get()
 		}
+		tok := tokens.Get()
 		return cellSnap{
 			valBits:   canonicalFloat64Bits(val),
 			scaleBits: canonicalFloat64Bits(scale),
 			text:      prop.ReadText(o.Text),
+			unit:      prop.ReadText(o.Unit),
 			unknown:   prop.ReadBool(o.Unknown),
 			unkText:   prop.ReadText(o.UnknownText),
 			key:       prop.ReadText(o.EntranceKey),
-			tokStamp:  paintutil.TokenStamp(tokens.Get()),
+			tokStamp:  paintutil.TokenStamp(tok),
+			env:       sampleValueBarMeasureEnv(c, tok, c.Locale(), c.Zoom()),
 			rtl:       rtlReader.Get(),
 			winRed:    readWinRed(),
 			cellRed:   readCellRed(),
@@ -713,6 +780,7 @@ func mountValueBarCell(readVal func() float64, valDyn bool, initVal float64, o V
 		curVal = math.Float64frombits(next.valBits)
 		curScale = math.Float64frombits(next.scaleBits)
 		curText = next.text
+		curUnit = next.unit
 		curUnknown = next.unknown
 		curUnkText = next.unkText
 		curKey = next.key
@@ -721,6 +789,26 @@ func mountValueBarCell(readVal func() float64, valDyn bool, initVal float64, o V
 		curInView = next.inView
 		if next.inView {
 			seenInView = true
+		}
+
+		mKey := readoutMeasureKey{
+			env:       next.env,
+			isUnknown: curPlan.IsUnknown,
+			isZero:    curPlan.IsZero,
+			unkText:   curPlan.UnknownText,
+			text:      curText,
+			unit:      curUnit,
+			valBits:   next.valBits,
+			scaleBits: next.scaleBits,
+		}
+		if mKey != lastMeasureKey {
+			lastMeasureKey = mKey
+			curReadoutW = measureValueBarReadoutWidth(c, next.env, curPlan, curVal, curScale, curText, curUnit)
+			if colTrack != nil {
+				colTrack.update(&widthSlot, curReadoutW, curScale, next.env)
+			} else if localReadoutW != nil && localReadoutW.Peek() != curReadoutW {
+				localReadoutW.Set(curReadoutW)
+			}
 		}
 		dis := disNow()
 		curWinInst = next.winRed || next.winHidden || !next.winActive || c.Instant()
@@ -819,6 +907,8 @@ func mountValueBarCell(readVal func() float64, valDyn bool, initVal float64, o V
 			next.valBits == prev.valBits &&
 			next.scaleBits == prev.scaleBits &&
 			next.text == prev.text &&
+			next.unit == prev.unit &&
+			next.env == prev.env &&
 			next.unknown == prev.unknown &&
 			next.unkText == prev.unkText
 		if onlyInitialInView && (entP >= 1 || instant || (!curPlan.HasPositiveBar && !textAnim)) {

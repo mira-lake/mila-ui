@@ -93,14 +93,21 @@ func countTintedPixels(h *testkit.Harness, rect ui.Rect, bg s.Color) int {
 	b := img.Bounds()
 	x0 := max(b.Min.X, int(math.Floor(float64(rect.X)))+1)
 	x1 := min(b.Max.X, int(math.Ceil(float64(rect.X+rect.W)))-1)
-	// Sample a clean horizontal band near the top of the bar (above glyph centers)
-	// so text ink never gets miscounted as bar fill.
-	y := min(b.Max.Y-1, max(b.Min.Y, int(math.Floor(float64(rect.Y)))+3))
+	barH := min(rect.H-2, float32(16))
+	if barH <= 2 {
+		return 0
+	}
+	barTop := rect.Y + (rect.H-barH)/2
+	yTop := min(b.Max.Y-1, max(b.Min.Y, int(math.Floor(float64(barTop)))+1))
+	yMid := min(b.Max.Y-1, max(b.Min.Y, int(math.Floor(float64(rect.Y+rect.H/2)))))
+	yBot := min(b.Max.Y-1, max(b.Min.Y, int(math.Floor(float64(barTop+barH)))-2))
 	base := color.RGBA{R: bg.R, G: bg.G, B: bg.B, A: bg.A}
 	count := 0
 	for x := x0; x < x1; x++ {
-		c := img.RGBAAt(x, y)
-		if pixelRGBDiff(c, base) >= 8 {
+		cTop := img.RGBAAt(x, yTop)
+		cMid := img.RGBAAt(x, yMid)
+		cBot := img.RGBAAt(x, yBot)
+		if pixelRGBDiff(cMid, base) >= 8 && pixelRGBDiff(cTop, cMid) <= 2 && pixelRGBDiff(cBot, cMid) <= 2 {
 			count++
 		}
 	}
@@ -223,10 +230,10 @@ func TestValueBarCellEntranceMotionSettlesAndRespectsReduceMotion(t *testing.T) 
 	if slices.Equal(frame0TopPixels, settledTopPixels) {
 		t.Fatal("frame 0 top cell rendered identically to settled cell; expected visual entrance")
 	}
-	if !(frame0Top < midwayTop && midwayTop < settledTop && settledTop > 120) {
+	if !(frame0Top < midwayTop && midwayTop < settledTop && settledTop > 90) {
 		t.Fatalf("expected smooth bar entrance growth 0 -> midway -> full: frame0=%d midway=%d settled=%d", frame0Top, midwayTop, settledTop)
 	}
-	if !(settledMid > 50 && settledMid < settledTop-40) {
+	if !(settledMid > 40 && settledMid < settledTop-35) {
 		t.Fatalf("expected 50%% bar strictly shorter than 100%% bar: mid=%d top=%d", settledMid, settledTop)
 	}
 	if settledTiny < 2 {
@@ -347,14 +354,14 @@ func TestValueBarVirtualizedScrollAndHiddenSemantics(t *testing.T) {
 	settledRow0Px := countTintedPixels(h, row0BarBounds, canvas)
 	settledRow0BarImg := cloneRectPixels(h.Image(), row0BarBounds)
 	settledRow0CostImg := cloneRectPixels(h.Image(), row0CostBounds)
-	if settledRow0Px < 100 {
+	if settledRow0Px < 75 {
 		t.Fatalf("row 0 settled bar too short: %d px", settledRow0Px)
 	}
 
 	tbl.Rows.ScrollTo(500, s.Start)
 	h.Frame()
 	row500Px := countTintedPixels(h, mustAccessBounds(t, h, "vbar-row-0500"), canvas)
-	if row500Px < 40 || tableFrameActive(h) {
+	if row500Px < 35 || tableFrameActive(h) {
 		t.Fatalf("row 500 replayed instead of showing settled value after table entrance: px=%d active=%v", row500Px, tableFrameActive(h))
 	}
 	tbl.Rows.ScrollTo(0, s.Start)
@@ -453,7 +460,7 @@ func TestValueBarMidEntranceUpdateAndStateTransitions(t *testing.T) {
 		t.Fatalf("row 5 did not settle to updated value 80.0: texts=%v", h.Texts())
 	}
 	settledR5 := countTintedPixels(h, mustAccessBounds(t, h, "cell-r5"), canvas)
-	if settledR5 < 120 {
+	if settledR5 < 100 {
 		t.Fatalf("row 5 settled bar too short: %d px", settledR5)
 	}
 
@@ -792,22 +799,33 @@ func TestValueBarCellThreeThemesZeroVsUnknownAndAnchors(t *testing.T) {
 
 			img := h.Image()
 			base := color.RGBA{R: tok.Surface.Canvas.R, G: tok.Surface.Canvas.G, B: tok.Surface.Canvas.B, A: tok.Surface.Canvas.A}
-			zeroEdgeHit := false
-			unkEdgeHit := false
-			for dx := 1; dx <= 3; dx++ {
-				zx := int(math.Ceil(float64(zb.X+zb.W))) - dx
-				zy := int(math.Floor(float64(zb.Y + zb.H/2)))
-				if pixelRGBDiff(img.RGBAAt(zx, zy), base) >= 8 {
-					zeroEdgeHit = true
-				}
-				ux := int(math.Ceil(float64(ub.X+ub.W))) - dx
-				uy := int(math.Floor(float64(ub.Y + ub.H/2)))
-				if pixelRGBDiff(img.RGBAAt(ux, uy), base) >= 8 {
-					unkEdgeHit = true
+			zeroText, ok := h.Find("0.0")
+			if !ok {
+				t.Fatalf("%s: missing zero readout 0.0", tc.name)
+			}
+			unkText, ok := h.Find("N/A")
+			if !ok {
+				t.Fatalf("%s: missing unknown readout N/A", tc.name)
+			}
+			// Neither zero nor unknown may paint a bar or baseline hairline anywhere in the leading bar lane.
+			zeroLaneHit := false
+			unkLaneHit := false
+			for y := int(math.Floor(float64(zb.Y))) + 1; y < int(math.Ceil(float64(zb.Y+zb.H)))-1; y++ {
+				for x := int(math.Floor(float64(zb.X))); x < int(math.Floor(float64(zeroText.X)))-1; x++ {
+					if pixelRGBDiff(img.RGBAAt(x, y), base) >= 8 {
+						zeroLaneHit = true
+					}
 				}
 			}
-			if zeroEdgeHit || unkEdgeHit {
-				t.Fatalf("%s: unexpected trailing hairline artifact: zeroEdgeHit=%v unkEdgeHit=%v", tc.name, zeroEdgeHit, unkEdgeHit)
+			for y := int(math.Floor(float64(ub.Y))) + 1; y < int(math.Ceil(float64(ub.Y+ub.H)))-1; y++ {
+				for x := int(math.Floor(float64(ub.X))); x < int(math.Floor(float64(unkText.X)))-1; x++ {
+					if pixelRGBDiff(img.RGBAAt(x, y), base) >= 8 {
+						unkLaneHit = true
+					}
+				}
+			}
+			if zeroLaneHit || unkLaneHit {
+				t.Fatalf("%s: unexpected bar-lane hairline artifact: zeroLaneHit=%v unkLaneHit=%v", tc.name, zeroLaneHit, unkLaneHit)
 			}
 
 			for _, dir := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
@@ -815,11 +833,41 @@ func TestValueBarCellThreeThemesZeroVsUnknownAndAnchors(t *testing.T) {
 				for _, label := range []string{"pos-end", "pos-start"} {
 					bounds := mustAccessBounds(t, h, label)
 					img := h.Image()
-					left := img.RGBAAt(int(bounds.X)+6, int(bounds.Y)+3)
-					right := img.RGBAAt(int(bounds.X+bounds.W)-6, int(bounds.Y)+3)
+					barMin, barMax, barCnt := barHorizontalSpan(img, bounds, tok.Surface.Canvas)
+					if barCnt < 150 {
+						t.Fatalf("direction %v, %s: expected bar fill >= 150 px, got %d", dir, label, barCnt)
+					}
+					// Probe both edges of the bar lane (leading side of the trailing readout).
+					// Readout sits at trailing edge (right in LTR, left in RTL), leaving bar lane on the opposite side.
+					y := int(math.Floor(float64(bounds.Y + bounds.H/2)))
 					wantLeft := (label == "pos-start") == (dir == ui.LeftToRight)
-					if (pixelRGBDiff(left, base) >= 8) != wantLeft || (pixelRGBDiff(right, base) >= 8) == wantLeft {
-						t.Fatalf("direction %v, %s: left=%v right=%v bg=%v, want left filled=%v", dir, label, left, right, base, wantLeft)
+					if dir == ui.LeftToRight {
+						laneStart := int(bounds.X) + 6
+						laneEnd := barMax - 2
+						if label == "pos-start" {
+							// 80% start-anchored bar fills leading edge and leaves trailing bar-lane edge open.
+							if pixelRGBDiff(img.RGBAAt(laneStart, y), base) < 8 || barMax >= int(bounds.X+bounds.W)-55 {
+								t.Fatalf("LTR %s: bar span [%d..%d] in bounds %+v", label, barMin, barMax, bounds)
+							}
+						} else {
+							// 80% end-anchored bar leaves leading edge open and hugs the gap before readout.
+							if pixelRGBDiff(img.RGBAAt(laneStart, y), base) >= 8 || pixelRGBDiff(img.RGBAAt(laneEnd, y), base) < 8 {
+								t.Fatalf("LTR %s: bar span [%d..%d] in bounds %+v", label, barMin, barMax, bounds)
+							}
+						}
+					} else {
+						laneRight := int(bounds.X+bounds.W) - 6
+						if !wantLeft {
+							// RTL ValueBarStart anchors at physical right edge.
+							if pixelRGBDiff(img.RGBAAt(laneRight, y), base) < 8 || barMin <= int(bounds.X)+55 {
+								t.Fatalf("RTL %s: bar span [%d..%d] in bounds %+v", label, barMin, barMax, bounds)
+							}
+						} else {
+							// RTL ValueBarEnd anchors at physical left edge of the bar lane (right of readout) and leaves physical right open.
+							if pixelRGBDiff(img.RGBAAt(laneRight, y), base) >= 8 || barMin <= int(bounds.X)+35 {
+								t.Fatalf("RTL %s: bar span [%d..%d] in bounds %+v", label, barMin, barMax, bounds)
+							}
+						}
 					}
 				}
 			}
@@ -998,13 +1046,18 @@ func TestValueBarCellRTLRenderAndAlignment(t *testing.T) {
 		if slices.Equal(frame0EndPixels, midwayPixels) || midwayBarPx <= frame0BarPx {
 			t.Fatalf("RTL entrance did not paint visual progress midway through animation: frame0Bar=%d midwayBar=%d", frame0BarPx, midwayBarPx)
 		}
-		midwayLeft := midwayImg.RGBAAt(int(midwayBounds.X)+6, int(midwayBounds.Y)+3)
-		midwayRight := midwayImg.RGBAAt(int(midwayBounds.X+midwayBounds.W)-6, int(midwayBounds.Y)+3)
+		// In RTL, readout sits on the physical left and bar lane sits to its right.
+		// Midway ValueBarEnd fills only the left (trailing) edge of the bar lane beside the readout.
+		barLaneLeft := int(math.Ceil(float64(valRect.X+valRect.W))) + 10
+		barLaneRight := int(math.Floor(float64(midwayBounds.X+midwayBounds.W))) - 6
+		midY := int(math.Floor(float64(midwayBounds.Y + midwayBounds.H/2)))
+		midwayLeft := midwayImg.RGBAAt(barLaneLeft, midY)
+		midwayRight := midwayImg.RGBAAt(barLaneRight, midY)
 		if pixelRGBDiff(midwayLeft, base) < 8 || pixelRGBDiff(midwayRight, base) >= 8 {
-			t.Fatalf("RTL midway ValueBarEnd should fill only trailing (left) side: left=%v right=%v bg=%v", midwayLeft, midwayRight, base)
+			t.Fatalf("RTL midway ValueBarEnd should fill only trailing (left) side of bar lane: left=%v right=%v bg=%v", midwayLeft, midwayRight, base)
 		}
 
-		// After settling, RTL bar anchors match direction (End grows from left, Start grows from right)
+		// After settling, RTL bar anchors match direction (End grows from left of bar lane, Start grows from right)
 		// and animation stops with zero pending timers/frames.
 		h.Advance(2500 * time.Millisecond)
 		settledEndBounds := mustAccessBounds(t, h, "rtl-end")
@@ -1013,11 +1066,12 @@ func TestValueBarCellRTLRenderAndAlignment(t *testing.T) {
 			t.Fatalf("RTL bar did not grow to full width on settle: midway=%d settled=%d", midwayBarPx, settledBarPx)
 		}
 		img := h.Image()
-		endLeft := img.RGBAAt(int(settledEndBounds.X)+6, int(settledEndBounds.Y)+3)
-		startLeft := img.RGBAAt(int(startBounds.X)+6, int(startBounds.Y)+3)
-		startRight := img.RGBAAt(int(startBounds.X+startBounds.W)-6, int(startBounds.Y)+3)
+		endLeft := img.RGBAAt(barLaneLeft, int(math.Floor(float64(settledEndBounds.Y+settledEndBounds.H/2))))
+		startY := int(math.Floor(float64(startBounds.Y + startBounds.H/2)))
+		startLeft := img.RGBAAt(barLaneLeft, startY)
+		startRight := img.RGBAAt(int(math.Floor(float64(startBounds.X+startBounds.W)))-6, startY)
 		if pixelRGBDiff(endLeft, base) < 8 {
-			t.Fatalf("RTL ValueBarEnd did not fill trailing (left) edge: px=%v bg=%v", endLeft, base)
+			t.Fatalf("RTL ValueBarEnd did not fill trailing (left) edge of bar lane: px=%v bg=%v", endLeft, base)
 		}
 		if pixelRGBDiff(startLeft, base) >= 8 || pixelRGBDiff(startRight, base) < 8 {
 			t.Fatalf("RTL ValueBarStart did not fill leading (right) edge only: left=%v right=%v bg=%v", startLeft, startRight, base)
@@ -1119,18 +1173,16 @@ func TestValueBarCellRTLRenderAndAlignment(t *testing.T) {
 
 		h.Advance(600 * time.Millisecond)
 		midBounds, _ := assertSingleLineAndNoVerticalBleed("midway")
-		midImg := h.Image()
-		midLeft := midImg.RGBAAt(int(midBounds.X)+3, int(midBounds.Y)+3)
-		if pixelRGBDiff(midLeft, base) < 8 {
-			t.Fatalf("narrow RTL midway ValueBarEnd did not fill trailing (left) edge: px=%v bg=%v", midLeft, base)
+		// In a 68-DIP cell narrower than the wide readout, the bar collapses cleanly to zero
+		// so the readout retains full width without bar overlap.
+		if px := countTintedPixels(h, midBounds, canvas); px != 0 {
+			t.Fatalf("narrow RTL midway cell should collapse bar while readout fills slot, got %d bar px", px)
 		}
 
 		h.Advance(2500 * time.Millisecond)
 		settledBounds, _ := assertSingleLineAndNoVerticalBleed("settled")
-		settledImg := h.Image()
-		settledLeft := settledImg.RGBAAt(int(settledBounds.X)+3, int(settledBounds.Y)+3)
-		if pixelRGBDiff(settledLeft, base) < 8 {
-			t.Fatalf("narrow RTL settled ValueBarEnd did not fill trailing (left) edge: px=%v bg=%v", settledLeft, base)
+		if px := countTintedPixels(h, settledBounds, canvas); px != 0 {
+			t.Fatalf("narrow RTL settled cell should collapse bar while readout fills slot, got %d bar px", px)
 		}
 		if tableFrameActive(h) || h.Timers() != 0 {
 			t.Fatalf("narrow RTL ValueBarCell did not settle: active=%v timers=%d", tableFrameActive(h), h.Timers())
@@ -1347,5 +1399,372 @@ func TestTableSkipEntrance(t *testing.T) {
 			h.Advance(3 * time.Second)
 			check(true)
 		})
+	}
+}
+
+func barHorizontalSpan(img *image.RGBA, rect ui.Rect, bg s.Color) (minX, maxX, count int) {
+	b := img.Bounds()
+	x0 := max(b.Min.X, int(math.Floor(float64(rect.X))))
+	x1 := min(b.Max.X, int(math.Ceil(float64(rect.X+rect.W))))
+	barH := min(rect.H-2, float32(16))
+	if barH <= 2 {
+		return x1, -1, 0
+	}
+	barTop := rect.Y + (rect.H-barH)/2
+	yTop := min(b.Max.Y-1, max(b.Min.Y, int(math.Floor(float64(barTop)))+1))
+	yMid := min(b.Max.Y-1, max(b.Min.Y, int(math.Floor(float64(rect.Y+rect.H/2)))))
+	yBot := min(b.Max.Y-1, max(b.Min.Y, int(math.Floor(float64(barTop+barH)))-2))
+	base := color.RGBA{R: bg.R, G: bg.G, B: bg.B, A: bg.A}
+	minX = x1
+	maxX = -1
+	for x := x0; x < x1; x++ {
+		cTop := img.RGBAAt(x, yTop)
+		cMid := img.RGBAAt(x, yMid)
+		cBot := img.RGBAAt(x, yBot)
+		if pixelRGBDiff(cMid, base) >= 8 && pixelRGBDiff(cTop, cMid) <= 2 && pixelRGBDiff(cBot, cMid) <= 2 {
+			if x < minX {
+				minX = x
+			}
+			if x > maxX {
+				maxX = x
+			}
+			count++
+		}
+	}
+	return minX, maxX, count
+}
+
+func TestValueBarCellSeparateLaneNoOverlapAndStableReadoutColumn(t *testing.T) {
+	testkit.ForEachMode(t, func(t *testing.T, mode theme.AppearanceMode) {
+		for _, anchor := range []struct {
+			name   string
+			anchor table.ValueBarAnchor
+		}{
+			{"end", table.ValueBarEnd},
+			{"start", table.ValueBarStart},
+		} {
+			t.Run(anchor.name, func(t *testing.T) {
+				source := []barTestRow{
+					{"top", "Top", 142.6, true},
+					{"mid", "Mid", 31.0, true},
+					{"tiny", "Tiny", 4.2, true},
+					{"zero", "Zero", 0.0, true},
+					{"neg", "Neg", -5.0, true},
+					{"unk", "Unknown", math.NaN(), false},
+				}
+				sortOrder := ui.NewSignal(ui.SortOrder{Column: "hours", Descending: true})
+				rows := ui.NewMemoFunc(func() []barTestRow {
+					out := slices.Clone(source)
+					order := sortOrder.Get()
+					if order.Column == "hours" && !order.Descending {
+						slices.Reverse(out)
+					}
+					return out
+				}, nil)
+				columns := []ui.TableColumn{
+					{ID: "name", Title: "Model", Width: 110, Sortable: true},
+					{ID: "hours", Title: "Hours", Width: 210, Align: s.End, Sortable: true},
+				}
+				scale := table.ValueBarScale(len(source), func(i int) (float64, bool) {
+					return source[i].value, source[i].known
+				})
+
+				h := testkit.New(t, func() {
+					table.Table(rows, func(r barTestRow) string { return r.id }, columns, func(r barTestRow, col int) {
+						if col == 0 {
+							ui.Text(r.name).Style(s.SingleLine(true))
+							return
+						}
+						table.ValueBarCell(r.value, table.ValueBarOptions{
+							Scale:   func() float64 { return scale },
+							Text:    prop.Str(fmt.Sprintf("%.1f", r.value)),
+							Unit:    prop.Str("h"),
+							Unknown: func() bool { return !r.known },
+							Tone:    table.ValueBarAccent,
+							Anchor:  anchor.anchor,
+						}).Label("cell-" + r.id)
+					}, table.Options{
+						Label:                 prop.Str("Usage"),
+						Sort:                  sortOrder,
+						HideSortColumnSurface: prop.True,
+					}).Style(s.Height(280))
+				}, testkit.WithSize(360, 320), testkit.WithMode(mode), testkit.WithReduceMotion(true))
+
+				tok := h.Tokens().Peek()
+				canvas := tok.Surface.Canvas
+				base := color.RGBA{R: canvas.R, G: canvas.G, B: canvas.B, A: canvas.A}
+				img := h.Image()
+
+				topCell := mustAccessBounds(t, h, "cell-top")
+				midCell := mustAccessBounds(t, h, "cell-mid")
+				tinyCell := mustAccessBounds(t, h, "cell-tiny")
+				zeroCell := mustAccessBounds(t, h, "cell-zero")
+				negCell := mustAccessBounds(t, h, "cell-neg")
+				unkCell := mustAccessBounds(t, h, "cell-unk")
+
+				topText, ok := h.Find("142.6")
+				if !ok {
+					t.Fatal("missing top readout 142.6")
+				}
+				midText, ok := h.Find("31.0")
+				if !ok {
+					t.Fatal("missing mid readout 31.0")
+				}
+				if h.HasText("-5.0") {
+					t.Fatalf("negative value leaked text -5.0: texts=%v", h.Texts())
+				}
+
+				// The readout lane must remain clean canvas behind digits (no overlaid bar).
+				barFill := tok.ToneFromSeed(tok.Action.Primary).SurfaceHover
+				if mode == theme.AppearanceBlack {
+					barFill = tok.ToneFromSeed(tok.Action.Primary).SurfacePressed
+				}
+				wantBar := theme.Composite(barFill, canvas)
+				wantBarRGBA := color.RGBA{R: wantBar.R, G: wantBar.G, B: wantBar.B, A: 255}
+				for _, tc := range []struct {
+					label string
+					cell  ui.Rect
+					text  ui.Rect
+				}{
+					{"top", topCell, topText},
+					{"mid", midCell, midText},
+				} {
+					// Probe both above the glyph line and inside the cell's trailing readout lane.
+					probeY := int(math.Floor(float64(tc.cell.Y))) + 2
+					for x := int(math.Floor(float64(tc.text.X))); x < int(math.Ceil(float64(tc.cell.X+tc.cell.W)))-1; x++ {
+						if pixelRGBDiff(img.RGBAAt(x, probeY), base) >= 8 {
+							t.Fatalf("%s: bar fill bled into readout lane at (%d,%d): px=%v bg=%v", tc.label, x, probeY, img.RGBAAt(x, probeY), base)
+						}
+					}
+				}
+
+				// Scan exclusively to the left of the widest readout (topText.X - 1).
+				laneRect := func(cell ui.Rect) ui.Rect {
+					w := topText.X - cell.X - 1
+					if w < 0 {
+						w = 0
+					}
+					return ui.Rect{X: cell.X, Y: cell.Y, W: w, H: cell.H}
+				}
+				topMin, topMax, topCount := barHorizontalSpan(img, laneRect(topCell), canvas)
+				midMin, midMax, midCount := barHorizontalSpan(img, laneRect(midCell), canvas)
+				tinyMin, tinyMax, tinyCount := barHorizontalSpan(img, laneRect(tinyCell), canvas)
+				_, _, zeroCount := barHorizontalSpan(img, laneRect(zeroCell), canvas)
+				_, _, negCount := barHorizontalSpan(img, laneRect(negCell), canvas)
+				_, _, unkCount := barHorizontalSpan(img, laneRect(unkCell), canvas)
+
+				if topCount < 60 || midCount < 10 || tinyCount < 2 {
+					t.Fatalf("expected dedicated bar pixels left of readout: top=%d mid=%d tiny=%d", topCount, midCount, tinyCount)
+				}
+				if zeroCount != 0 || negCount != 0 || unkCount != 0 {
+					t.Fatalf("zero/neg/unknown must draw zero bar pixels: zero=%d neg=%d unk=%d", zeroCount, negCount, unkCount)
+				}
+				// Verify real bar fill color in top bar center.
+				midBarX := (topMin + topMax) / 2
+				midBarY := int(math.Floor(float64(topCell.Y + topCell.H/2)))
+				if got := img.RGBAAt(midBarX, midBarY); pixelRGBDiff(got, wantBarRGBA) > 3 {
+					t.Fatalf("bar lane center (%d,%d) = %v, want bar fill %v", midBarX, midBarY, got, wantBarRGBA)
+				}
+				// Clear visual gap (>= 6 px) between bar right edge and widest readout.
+				gap := int(math.Floor(float64(topText.X))) - topMax - 1
+				if gap < 6 {
+					t.Fatalf("insufficient gap between bar (%d) and readout (%.1f): gap=%d px", topMax, topText.X, gap)
+				}
+				if anchor.anchor == table.ValueBarEnd {
+					// All positive rows share one stable trailing bar edge (no per-row jitter).
+					if math.Abs(float64(topMax-midMax)) > 1 || math.Abs(float64(topMax-tinyMax)) > 1 {
+						t.Fatalf("ValueBarEnd bar trailing edge jittered across rows: top=%d mid=%d tiny=%d", topMax, midMax, tinyMax)
+					}
+				} else {
+					if math.Abs(float64(topMin-midMin)) > 1 || math.Abs(float64(topMin-tinyMin)) > 1 {
+						t.Fatalf("ValueBarStart bar leading edge jittered across rows: top=%d mid=%d tiny=%d", topMin, midMin, tinyMin)
+					}
+				}
+				// Verify proportional length: 31.0 / 142.6 ~= 0.2174.
+				wantMid := float64(topCount) * (31.0 / 142.6)
+				if math.Abs(float64(midCount)-wantMid) > 3 {
+					t.Fatalf("mid bar width %d broke proportional scale vs top %d (want ~%.1f)", midCount, topCount, wantMid)
+				}
+
+				// Sorting via real header click preserves column readout width and alignment.
+				if err := h.Click("Hours"); err != nil {
+					t.Fatalf("click Hours header: %v", err)
+				}
+				h.Frame()
+				sortedTopText, ok := h.Find("142.6")
+				if !ok || math.Abs(float64(sortedTopText.X-topText.X)) > 1 {
+					t.Fatalf("sorting shifted readout column alignment: before=%+v after=%+v", topText, sortedTopText)
+				}
+				_, sortedMidMax, _ := barHorizontalSpan(h.Image(), laneRect(mustAccessBounds(t, h, "cell-mid")), canvas)
+				if anchor.anchor == table.ValueBarEnd && math.Abs(float64(sortedMidMax-midMax)) > 1 {
+					t.Fatalf("sorting shifted ValueBarEnd baseline: before=%d after=%d", midMax, sortedMidMax)
+				}
+			})
+		}
+	})
+}
+
+func TestValueBarCellNarrowColumnPrioritizesReadoutOverBar(t *testing.T) {
+	for _, dir := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
+		name := "ltr"
+		if dir == ui.RightToLeft {
+			name = "rtl"
+		}
+		t.Run(name, func(t *testing.T) {
+			cellWidth := ui.NewSignal[float32](180)
+			h := testkit.New(t, func() {
+				tok := theme.TokensOf()
+				ui.Column().Direction(dir).Style(s.Size(s.Fill), s.Padding(8), s.Dynamic(func() s.Attr {
+					return s.Background(tok.Get().Surface.Canvas)
+				})).Children(func() {
+					ui.Box().Style(s.Width(cellWidth)).Children(func() {
+						table.ValueBarCell(142.6, table.ValueBarOptions{
+							Scale: func() float64 { return 142.6 },
+							Text:  prop.Str("142.6"),
+							Unit:  prop.Str("h"),
+							Tone:  table.ValueBarAccent,
+						}).Label("narrow-cell")
+					})
+				})
+			}, testkit.WithSize(220, 72), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+
+			canvas := h.Tokens().Peek().Surface.Canvas
+			tok := h.Tokens().Peek()
+			wantBar := theme.Composite(tok.ToneFromSeed(tok.Action.Primary).SurfaceHover, canvas)
+			wantBarRGBA := color.RGBA{R: wantBar.R, G: wantBar.G, B: wantBar.B, A: 255}
+
+			countBarFill := func(bounds ui.Rect) int {
+				img := h.Image()
+				y := int(math.Floor(float64(bounds.Y + bounds.H/2)))
+				n := 0
+				for x := int(math.Floor(float64(bounds.X))); x < int(math.Ceil(float64(bounds.X+bounds.W))); x++ {
+					if pixelRGBDiff(img.RGBAAt(x, y), wantBarRGBA) <= 3 {
+						n++
+					}
+				}
+				return n
+			}
+
+			// 1. Wide (180): full readout + wide bar.
+			wideText, ok := h.Find("142.6")
+			if !ok {
+				t.Fatal("missing readout at 180 DIP")
+			}
+			wideBar := countBarFill(mustAccessBounds(t, h, "narrow-cell"))
+			if wideBar < 80 {
+				t.Fatalf("expected wide bar at 180 DIP, got %d bar px", wideBar)
+			}
+
+			// 2. Tight (84): readout width stays intact while bar shrinks.
+			cellWidth.Set(84)
+			h.Frame()
+			tightText, ok := h.Find("142.6")
+			if !ok {
+				t.Fatal("missing readout at 84 DIP")
+			}
+			tightBar := countBarFill(mustAccessBounds(t, h, "narrow-cell"))
+			if math.Abs(float64(tightText.W-wideText.W)) > 1 {
+				t.Fatalf("tight column shrank readout prematurely: wide=%.1f tight=%.1f", wideText.W, tightText.W)
+			}
+			if !(tightBar > 4 && tightBar < wideBar-40) {
+				t.Fatalf("expected shrunk bar at 84 DIP: wide=%d tight=%d", wideBar, tightBar)
+			}
+
+			// 3. Narrow (56): readout still intact, bar collapses cleanly to 0 without overlapping text.
+			cellWidth.Set(56)
+			h.Frame()
+			narrowBounds := mustAccessBounds(t, h, "narrow-cell")
+			narrowText, ok := h.Find("142.6")
+			if !ok {
+				t.Fatal("missing readout at 56 DIP")
+			}
+			if math.Abs(float64(narrowText.W-wideText.W)) > 1 {
+				t.Fatalf("narrow column shrank readout before bar collapsed: wide=%.1f narrow=%.1f", wideText.W, narrowText.W)
+			}
+			if narrowBar := countBarFill(narrowBounds); narrowBar != 0 {
+				t.Fatalf("narrow column left %d bar pixels colliding with readout", narrowBar)
+			}
+
+			// 4. Ultra-narrow (36): zero bar pixels, single-line ellipsized readout within bounds.
+			cellWidth.Set(36)
+			h.Frame()
+			ultraBounds := mustAccessBounds(t, h, "narrow-cell")
+			if ultraBounds.H > 32 {
+				t.Fatalf("ultra-narrow cell wrapped vertically: %+v", ultraBounds)
+			}
+			if ultraBar := countBarFill(ultraBounds); ultraBar != 0 {
+				t.Fatalf("ultra-narrow column drew %d bar pixels", ultraBar)
+			}
+		})
+	}
+}
+
+func TestValueBarCellOverflowAndAscendingColumnStability(t *testing.T) {
+	rows := []barTestRow{
+		{"tiny", "Tiny", 4.2, true},
+		{"mid", "Mid", 31.0, true},
+		{"full", "Full", 100.0, true},
+		{"over", "Overflow", 240.0, true},
+	}
+	columns := []ui.TableColumn{
+		{ID: "name", Title: "Model", Width: 110},
+		{ID: "hours", Title: "Hours", Width: 210, Align: s.End},
+	}
+	const scale = 100.0
+	h := testkit.New(t, func() {
+		table.Table(rows, func(r barTestRow) string { return r.id }, columns, func(r barTestRow, col int) {
+			if col == 0 {
+				ui.Text(r.name).Style(s.SingleLine(true))
+				return
+			}
+			table.ValueBarCell(r.value, table.ValueBarOptions{
+				Scale: func() float64 { return scale },
+				Text:  prop.Str(fmt.Sprintf("%.1f", r.value)),
+				Unit:  prop.Str("h"),
+				Tone:  table.ValueBarAccent,
+			}).Label("cell-" + r.id)
+		}, table.Options{
+			Label:                 prop.Str("Overflow"),
+			SkipEntrance:          true,
+			HideSortColumnSurface: prop.True,
+		}).Style(s.Height(220))
+	}, testkit.WithSize(360, 260), testkit.WithMode(theme.AppearanceLight))
+
+	if tableFrameActive(h) || h.Timers() != 0 {
+		t.Fatalf("SkipEntrance ascending table should settle idle on mount: active=%v timers=%d", tableFrameActive(h), h.Timers())
+	}
+	canvas := h.Tokens().Peek().Surface.Canvas
+	base := color.RGBA{R: canvas.R, G: canvas.G, B: canvas.B, A: canvas.A}
+	img := h.Image()
+
+	overText, ok := h.Find("240.0")
+	if !ok {
+		t.Fatal("missing overflow readout 240.0")
+	}
+	fullCell := mustAccessBounds(t, h, "cell-full")
+	overCell := mustAccessBounds(t, h, "cell-over")
+	tinyCell := mustAccessBounds(t, h, "cell-tiny")
+
+	// Overflow bar must stay strictly left of the widest readout with clean gap.
+	probeY := int(math.Floor(float64(overCell.Y))) + 2
+	for x := int(math.Floor(float64(overText.X))); x < int(math.Ceil(float64(overCell.X+overCell.W)))-1; x++ {
+		if pixelRGBDiff(img.RGBAAt(x, probeY), base) >= 8 {
+			t.Fatalf("overflow bar bled into readout column at (%d,%d): px=%v bg=%v", x, probeY, img.RGBAAt(x, probeY), base)
+		}
+	}
+	lane := func(cell ui.Rect) ui.Rect {
+		return ui.Rect{X: cell.X, Y: cell.Y, W: max(float32(0), overText.X-cell.X-1), H: cell.H}
+	}
+	fullMin, fullMax, fullCnt := barHorizontalSpan(img, lane(fullCell), canvas)
+	overMin, overMax, overCnt := barHorizontalSpan(img, lane(overCell), canvas)
+	_, tinyMax, tinyCnt := barHorizontalSpan(img, lane(tinyCell), canvas)
+	if fullCnt < 60 || tinyCnt < 2 {
+		t.Fatalf("unexpected bar widths: full=%d over=%d tiny=%d", fullCnt, overCnt, tinyCnt)
+	}
+	if math.Abs(float64(overMin-fullMin)) > 1 || math.Abs(float64(overMax-fullMax)) > 1 {
+		t.Fatalf("overflow bar [%d..%d] must saturate identically to full scale [%d..%d]", overMin, overMax, fullMin, fullMax)
+	}
+	if math.Abs(float64(tinyMax-fullMax)) > 1 {
+		t.Fatalf("ascending row order shifted bar baseline: tinyMax=%d fullMax=%d", tinyMax, fullMax)
 	}
 }
