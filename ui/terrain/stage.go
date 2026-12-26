@@ -7,6 +7,7 @@ import (
 
 	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/terraincore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -36,6 +37,8 @@ func (m *terrainMotion) stage(s *ActivityTerrainState, o ActivityTerrainOptions,
 		Description(i18n.Live(c, "terrainKeys")).
 		Disabled(ownUnavailable)
 	size := stage.Size()
+	var controls ui.Element
+	var toolbar ui.Rect
 	shown := stage.InView(ui.InViewOptions{})
 	ready := func() bool {
 		return *alive && stage.Valid() && shown.Peek() && !unavailablePeek() && c.WindowActive().Peek()
@@ -76,11 +79,16 @@ func (m *terrainMotion) stage(s *ActivityTerrainState, o ActivityTerrainOptions,
 		sel := s.selSig.Get()
 		top := s.topSig.Get()
 		change.Get()
-		w := size.Get().Width
+		sz := size.Get()
+		w := sz.Width
+		if m.pressing && (w != m.render.Width || sz.Height != m.render.Height) {
+			m.cancelDrag()
+		}
 		isNarrow := narrow()
 		snap := still()
 		p := pace.Get()
 		if !ready() {
+			m.pointerKnown, m.hovering = false, false
 			m.cancelDrag()
 			if !m.keyboard && m.selected == "" {
 				m.Highlight = -1
@@ -110,6 +118,9 @@ func (m *terrainMotion) stage(s *ActivityTerrainState, o ActivityTerrainOptions,
 			// Project annotations after adopting heights, even if no camera spring moves.
 			wave.Set(wave.Peek() + 1)
 		}
+		if m.keyboard && m.Highlight >= 0 {
+			m.cursorID = s.adopted.hours[m.Highlight].ID
+		}
 		m.fly.Set(m.Fly)
 		if snap {
 			m.from, m.Started = m.To, time.Time{}
@@ -122,7 +133,7 @@ func (m *terrainMotion) stage(s *ActivityTerrainState, o ActivityTerrainOptions,
 			}
 		}
 		for i, v := range parts(m.Target) {
-			if reset || snap || m.pressing && m.dragTravel > 0 {
+			if reset || snap || m.pressing && m.dragTravel > dragThreshold {
 				springs[i].Jump(v)
 			} else {
 				springs[i].Set(v)
@@ -136,6 +147,19 @@ func (m *terrainMotion) stage(s *ActivityTerrainState, o ActivityTerrainOptions,
 	hasAnn := ui.NewSignal(false).OwnedWrite()
 	annRev := ui.NewSignal(uint64(0)).OwnedWrite()
 	var sampledUnit string
+	// The control row follows the inherited writing direction.
+	ui.AfterFrame(func() {
+		if !controls.Valid() || !stage.Valid() {
+			return
+		}
+		b, origin := controls.LayoutBounds(), stage.LayoutBounds()
+		b.X -= origin.X
+		b.Y -= origin.Y
+		if b != toolbar {
+			toolbar = b
+			wave.Set(wave.Peek() + 1)
+		}
+	})
 	ui.Effect(func() {
 		change.Get()
 		wave.Get()
@@ -150,7 +174,15 @@ func (m *terrainMotion) stage(s *ActivityTerrainState, o ActivityTerrainOptions,
 		if z.Width > 0 && z.Height > 0 {
 			now := c.Now()
 			scene := m.scene(z.Width, z.Height, now, snap)
-			next := m.annotations.layout(c, tok, s, o, scene, m.annotationCell(effDisabled.Get() || ownUnavailable()), unit)
+			if m.hovering && m.pointerKnown && !m.keyboard && !m.pressing {
+				x, y, w, h, ok := paintutil.LocalPoint(stage, m.pointerX, m.pointerY)
+				if ok && paintutil.Inside(x, y, w, h) {
+					m.Highlight = terraincore.Pick(scene.Faces, x, y)
+				} else {
+					m.Highlight = -1
+				}
+			}
+			next := m.annotations.layout(c, tok, s, o, scene, m.annotationCell(effDisabled.Get() || ownUnavailable()), unit, toolbar)
 			if next != m.currentAnn {
 				m.currentAnn = next
 				hasAnn.Set(next.Cell >= 0)
@@ -167,7 +199,6 @@ func (m *terrainMotion) stage(s *ActivityTerrainState, o ActivityTerrainOptions,
 			stage.Repaint()
 		}
 	})
-	var controls ui.Element
 	ui.OnCleanup(func() {
 		controls = ui.Element{}
 		m.tickCache = terrainTickCache{}
@@ -176,9 +207,10 @@ func (m *terrainMotion) stage(s *ActivityTerrainState, o ActivityTerrainOptions,
 		m.render.valid = false
 		m.Sized = false
 		m.cancelDrag()
+		m.pointerKnown, m.hovering = false, false
 		m.returnToWeek()
 		m.Highlight = -1
-		m.selected = ""
+		m.selected, m.cursorID = "", ""
 		m.from = [168]float32{}
 		m.To = [168]float32{}
 	})
@@ -199,7 +231,7 @@ func (m *terrainMotion) stage(s *ActivityTerrainState, o ActivityTerrainOptions,
 		a := m.currentAnn
 		if m.render.Width != r.W || m.render.Height != r.H {
 			tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
-			a = m.annotations.layout(c, tok, s, o, m.scene(r.W, r.H, p.Now(), snap), m.annotationCell(off), sampledUnit)
+			a = m.annotations.layout(c, tok, s, o, m.scene(r.W, r.H, p.Now(), snap), m.annotationCell(off), sampledUnit, style.controls)
 		}
 		p.Clip(r, style.controlRadius, func() { paintTerrain(c, p, r, s, m, a, snap, off, style) })
 	})

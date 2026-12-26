@@ -88,7 +88,7 @@ type terrainAnnotationCache struct {
 	readoutSize  terraincore.Size
 }
 
-func (cache *terrainAnnotationCache) layout(c *ui.Context, tok *theme.Tokens, s *ActivityTerrainState, o ActivityTerrainOptions, scene *terrainSceneCache, cell int, unit string) terrainAnnotations {
+func (cache *terrainAnnotationCache) layout(c *ui.Context, tok *theme.Tokens, s *ActivityTerrainState, o ActivityTerrainOptions, scene *terrainSceneCache, cell int, unit string, controls ui.Rect) terrainAnnotations {
 	var (
 		hasSys  bool
 		textGen uint64
@@ -139,6 +139,27 @@ func (cache *terrainAnnotationCache) layout(c *ui.Context, tok *theme.Tokens, s 
 	}
 
 	layout := terraincore.LayoutAnnotations(scene.Projection, &scene.heights, metrics, cell)
+	initial := placeAnnotations(a, layout)
+	if cell < 0 || controls.Empty() || initial.Day.Intersect(controls).Empty() && initial.Hour.Intersect(controls).Empty() && initial.Readout.Intersect(controls).Empty() {
+		return initial
+	}
+	// If an active label meets the toolbar, fit the annotations below it.
+	// Translate the projection into that area without changing the camera,
+	// so the kernel still avoids the same cap and the other labels.
+	inset := controls.Y + controls.H
+	p := scene.Projection
+	p.Height -= inset
+	p.CenterY -= inset
+	layout = terraincore.LayoutAnnotations(p, &scene.heights, metrics, cell)
+	layout.Day.Y += inset
+	layout.Hour.Y += inset
+	layout.Readout.Y += inset
+	for i := range layout.Days {
+		layout.Days[i].Y += inset
+	}
+	for i := range layout.Hours {
+		layout.Hours[i].Y += inset
+	}
 	return placeAnnotations(a, layout)
 }
 

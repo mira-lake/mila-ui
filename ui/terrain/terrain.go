@@ -65,12 +65,14 @@ type terrainMotion struct {
 	Sized              bool
 	pressing, keyboard bool
 
-	dragX, dragY       float32
-	dragTravel         float32
-	pointerX, pointerY float32
-	pointerKnown       bool
-	scratchPath        ui.Path
-	tickCache          terrainTickCache
+	dragX, dragY           float32
+	dragTravel             float32
+	pointerX, pointerY     float32
+	pointerKnown, hovering bool
+	localX, localY         float32
+	cursorID               string
+	scratchPath            ui.Path
+	tickCache              terrainTickCache
 }
 
 func (m *terrainMotion) cancelDrag() {
@@ -87,6 +89,7 @@ func terrainDefaultCamera(narrow bool) terrainCamera {
 }
 
 func (m *terrainMotion) setView(top, narrow bool) {
+	m.cancelDrag()
 	m.Target = terrainDefaultCamera(narrow)
 	if top {
 		m.Target.Yaw, m.Target.Pitch = 0, math.Pi/2
@@ -127,10 +130,21 @@ func (m *terrainMotion) syncSelection(s *ActivityTerrainState) {
 			m.keepAnchorVisible()
 		}
 	}
+	// A data refresh keeps keyboard inspection on the same original hour,
+	// even if it has moved. Unknown slots only have a coordinate.
+	id := s.Selected
+	if m.selected != id {
+		m.hovering = false
+	} else if m.keyboard && m.Highlight >= 0 {
+		id = m.cursorID
+		if s.adopted.hours[m.Highlight].ID == id {
+			return
+		}
+	}
 	m.selected, m.Highlight = s.Selected, -1
-	if m.selected != "" {
+	if id != "" {
 		for i, hour := range s.adopted.hours {
-			if hour.ID == m.selected {
+			if hour.ID == id {
 				m.Highlight = i
 				break
 			}
@@ -215,7 +229,6 @@ func terrainFocusCamera(base terrainCamera, cell int, heights *[168]float32, sta
 		bottomMargin = float32(28)
 		sideMargin   = float32(16)
 	)
-	controls := ui.Rect{X: stageW - 96, Y: 0, W: 96, H: 36}
 	capFits := func(c terrainCamera) (ok bool, minY float32) {
 		p := terraincore.NewProjection(c, stageW, stageH)
 		p.FitHeights(heights)
@@ -230,8 +243,8 @@ func terrainFocusCamera(base terrainCamera, cell int, heights *[168]float32, sta
 				top, bottom = min(top, v.Y), max(bottom, v.Y)
 			}
 		}
-		hitsControls := left < controls.X+controls.W && controls.X < right && top < controls.Y+controls.H && controls.Y < bottom
-		return left >= sideMargin && right <= stageW-sideMargin && top >= topMargin && bottom <= stageH-bottomMargin && !hitsControls, top
+		// The top margin clears the toolbar on either side.
+		return left >= sideMargin && right <= stageW-sideMargin && top >= topMargin && bottom <= stageH-bottomMargin, top
 	}
 	for range 8 {
 		ok, minY := capFits(cam)
@@ -254,7 +267,8 @@ func (m *terrainMotion) activate(s *ActivityTerrainState, cell int, o ActivityTe
 	if hour.ID == "" {
 		return
 	}
-	m.Highlight = cell
+	m.hovering = false
+	m.Highlight, m.cursorID = cell, hour.ID
 	if m.Fly == cell {
 		m.returnToWeek()
 		return
@@ -326,20 +340,21 @@ func ActivityTerrain(s *ActivityTerrainState, o ActivityTerrainOptions) ui.Eleme
 		if key.Key != ui.KeyEscape || key.Mods != 0 || unavailablePeek() {
 			return false
 		}
-		if m.Fly >= 0 || m.Target.Zoom != 1 || m.Target.X != 0 || m.Target.Z != 0 {
+		switch {
+		case m.Fly >= 0 || m.Target.Zoom != 1 || m.Target.X != 0 || m.Target.Z != 0:
 			m.keyboard = true
 			m.returnToWeek()
-			m.refresh()
-			return true
-		}
-		if m.Highlight >= 0 || s.Selected != "" {
+		case m.Highlight >= 0 || s.Selected != "":
 			m.keyboard = true
 			m.Highlight = -1
 			m.setSelected(s, "")
-			m.refresh()
-			return true
+		case !m.pressing:
+			return false
 		}
-		return false
+		m.cancelDrag()
+		m.hovering = false
+		m.refresh()
+		return true
 	})
 	root.Children(func() {
 		ui.Row().Style(mygostyle.Wrap(true), mygostyle.Gap(theme.SpaceInline), mygostyle.Align(mygostyle.Center)).Children(func() {
