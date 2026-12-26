@@ -23,6 +23,11 @@ func TestRead(t *testing.T) {
 		refs          []string
 	}{
 		{"[Context-02](https://example.test/a(b)#components/Button-01)", button, []string{button}},
+		{"[Context-02](https://example.test/a(b](c))#components/Button-01)", button, []string{button}},
+		{`[Context-02](https://example.test/a\](b)#components/Button-01)`, button, []string{button}},
+		{"See [Context-02](https://example.test/a(b(c](d(e))))#components/Button-01)", "", []string{button}},
+		{"[Context-02](a[link](#components/Button-01))", "", []string{context, button}},
+		{"[Context-02](a(b[link](/a(b)#components/Button-01)", "", []string{context, button}},
 		{"See [Context-02](https://example.test/a(b))", "", nil},
 		{`[Context-02](https://example.test/a(b(c))#components/Button-01 "Context-02")`, button, []string{button}},
 		{`See [Context-02](https://example.test/a\(b#components/Button-01 'title')、Context-02`, "", []string{button, context}},
@@ -55,7 +60,11 @@ func TestRead(t *testing.T) {
 }
 
 func BenchmarkRead(b *testing.B) {
-	for _, sample := range []struct{ name, unit string }{{"Mixed", "a中"}, {"Spaced", "a "}} {
+	for _, sample := range []struct{ name, unit string }{
+		{"Mixed", "a中"},
+		{"Spaced", "a "},
+		{"Unclosed", "[x](("},
+	} {
 		for n := 200; n <= 3200; n *= 2 {
 			query := strings.Repeat(sample.unit, n) + "-"
 			b.Run(fmt.Sprintf("%s/%d", sample.name, n), func(b *testing.B) {

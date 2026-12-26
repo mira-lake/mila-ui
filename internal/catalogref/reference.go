@@ -33,9 +33,10 @@ func Read(query string, lookupCode, lookupRoute func(string) string) (direct str
 	// Wrappers may enclose just one reference or belong to separate links.
 	// Only strip them for the whole-query check.
 	value := unwrap(query)
+	whole := linkScanner{query: value}
 	if !strings.Contains(value, "#") {
 		direct = lookupCode(value)
-	} else if start, end, dest := nextLink(value, 0); start == 0 && end == len(value) {
+	} else if start, end, dest := whole.nextLink(0); start == 0 && end == len(value) {
 		if locator := formRoute(dest); locator != "" {
 			direct = lookupRoute(locator)
 		}
@@ -51,8 +52,9 @@ func Read(query string, lookupCode, lookupRoute func(string) string) (direct str
 			references = append(references, code)
 		}
 	}
+	scanner := linkScanner{query: query}
 	for offset := 0; offset < len(query); {
-		start, end, destination := nextLink(query, offset)
+		start, end, destination := scanner.nextLink(offset)
 		for offset < start {
 			match := codeWord.FindStringIndex(query[offset:start])
 			if match == nil {
@@ -72,9 +74,15 @@ func Read(query string, lookupCode, lookupRoute func(string) string) (direct str
 	return "", references
 }
 
+type linkScanner struct {
+	query   string
+	closing map[int]int
+}
+
 // nextLink returns the span to exclude from prose and its destination.
 // Only complete Markdown links hide their labels.
-func nextLink(query string, offset int) (start, end int, destination string) {
+func (scan *linkScanner) nextLink(offset int) (start, end int, destination string) {
+	query := scan.query
 	for offset < len(query) {
 		match := linkStart.FindStringIndex(query[offset:])
 		if match == nil {
@@ -85,7 +93,7 @@ func nextLink(query string, offset int) (start, end int, destination string) {
 			end, destination = bareLink(query, start, end)
 			return start, end, destination
 		}
-		if dest, n := markdownDestination(query[end:]); n > 0 {
+		if dest, n := scan.markdownDestination(end); n > 0 {
 			return start, end + n, dest
 		}
 		offset = start + 1
@@ -128,7 +136,8 @@ var (
 )
 
 // markdownDestination reads the text after ]( through the closing parenthesis.
-func markdownDestination(s string) (string, int) {
+func (scan *linkScanner) markdownDestination(start int) (string, int) {
+	s := scan.query[start:]
 	var dest string
 	end := 0
 	if strings.HasPrefix(s, "<") {
@@ -138,7 +147,7 @@ func markdownDestination(s string) (string, int) {
 		}
 		dest, end = angle[1:len(angle)-1], len(angle)
 	} else {
-		end = destinationEnd(s)
+		end = scan.destinationEnd(start) - start
 		dest = s[:end]
 	}
 	tail := markdownEnd.FindString(s[end:])
@@ -148,31 +157,42 @@ func markdownDestination(s string) (string, int) {
 	return dest, end + len(tail)
 }
 
-// A bare destination ends at whitespace or an unescaped closing parenthesis
-// outside any nested pair. Stop at another link opener so malformed links
-// cannot repeatedly scan the same suffix.
-func destinationEnd(s string) int {
-	depth := 0
-	for i := 0; i < len(s); i++ {
+// A bare destination ends at whitespace, a new link opener or an unescaped
+// closing parenthesis outside any nested pair. Cache nested pairs so that
+// retries inside an incomplete outer link skip previously scanned groups.
+func (scan *linkScanner) destinationEnd(start int) int {
+	s := scan.query
+	var stack []int
+	for i := start; i < len(s); i++ {
 		switch s[i] {
 		case ' ', '\t', '\n', '\r', '<', '>':
-			if depth != 0 {
+			if len(stack) != 0 {
 				return len(s)
 			}
 			return i
 		case '\\':
-			if i+1 < len(s) && strings.ContainsRune(`\()<>`, rune(s[i+1])) {
+			if i+1 < len(s) && strings.ContainsRune(`\()<>]`, rune(s[i+1])) {
 				i++
 			}
 		case '(':
-			depth++
+			if end, ok := scan.closing[i]; ok {
+				i = end
+				continue
+			}
+			if scan.closing == nil {
+				scan.closing = make(map[int]int)
+			}
+			stack = append(stack, i)
+			scan.closing[i] = len(s) // Unmatched until its closing parenthesis.
 		case ')':
-			if depth == 0 {
+			if len(stack) == 0 {
 				return i
 			}
-			depth--
+			last := len(stack) - 1
+			scan.closing[stack[last]] = i
+			stack = stack[:last]
 		case ']':
-			if strings.HasPrefix(s[i:], "](") {
+			if len(stack) == 0 && strings.HasPrefix(s[i:], "](") {
 				return i
 			}
 		}
