@@ -22,6 +22,7 @@ type State struct {
 	currentID string
 
 	ver        *ui.Signal[uint64]
+	bothVer    *ui.Signal[uint64]
 	currentVer *ui.Signal[uint64]
 }
 
@@ -32,6 +33,15 @@ func NewState() *State {
 		ver:        ui.NewSignal(uint64(0)),
 		currentVer: ui.NewSignal(uint64(0)),
 	}
+}
+
+// Both projections subscribe to this signal so a combined replacement
+// invalidates their cached values in the same reactive flush.
+func (s *State) combined() *ui.Signal[uint64] {
+	if s.bothVer == nil {
+		s.bothVer = ui.NewSignal(uint64(0))
+	}
+	return s.bothVer
 }
 
 func (s *State) ensureVer() *ui.Signal[uint64] {
@@ -65,6 +75,7 @@ func (s *State) StepItems() []StepItem {
 	if s == nil {
 		return nil
 	}
+	_ = s.combined().Get()
 	_ = s.ensureVer().Get()
 	return slices.Clone(s.items)
 }
@@ -76,6 +87,7 @@ func (s *State) Current() string {
 	if s == nil {
 		return ""
 	}
+	_ = s.combined().Get()
 	_ = s.ensureCurrentVer().Get()
 	return s.currentID
 }
@@ -88,6 +100,11 @@ func (s *State) Replace(items []StepItem, currentID string) error {
 	if s == nil {
 		return fmt.Errorf("stepper state is nil")
 	}
+	itemsChanged := !slices.Equal(s.items, items)
+	currentChanged := s.currentID != currentID
+	if !itemsChanged && !currentChanged {
+		return nil
+	}
 	seen := make(map[string]bool, len(items))
 	for _, item := range items {
 		if item.ID == "" || seen[item.ID] {
@@ -98,18 +115,19 @@ func (s *State) Replace(items []StepItem, currentID string) error {
 	if currentID != "" && !seen[currentID] {
 		return fmt.Errorf("current step %q is not in the supplied plan", currentID)
 	}
-	itemsChanged := !slices.Equal(s.items, items)
-	currentChanged := s.currentID != currentID
 	if itemsChanged {
 		s.items = slices.Clone(items)
 	}
 	if currentChanged {
 		s.currentID = currentID
 	}
-	if itemsChanged {
+	switch {
+	case itemsChanged && currentChanged:
+		sig := s.combined()
+		sig.Set(sig.Peek() + 1)
+	case itemsChanged:
 		s.bump()
-	}
-	if currentChanged {
+	default:
 		s.bumpCurrent()
 	}
 	return nil

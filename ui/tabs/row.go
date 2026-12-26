@@ -269,7 +269,7 @@ func (row *tabRowRuntime) bindFocus(st *tabsState, tipMemo *ui.Memo[string]) fun
 		}
 	})
 
-	row.bindFocusRing(st)
+	tab.FocusRing(false)
 
 	tab.OnFocus(func(f bool) {
 		if f {
@@ -297,28 +297,26 @@ func (row *tabRowRuntime) bindFocus(st *tabsState, tipMemo *ui.Memo[string]) fun
 	}
 }
 
-func (row *tabRowRuntime) bindFocusRing(st *tabsState) {
-	tab := row.tab
-	applyTabFocusRing := func(tok *theme.Tokens) {
-		if !tab.Valid() || tok == nil {
-			return
-		}
-		tok.ConfigureFocusRing(tab, false)
-		switch st.variant {
-		case Deck:
-			tab.FocusRingOffset(-tok.Focus.Width - 2)
-		case Plucked:
-			tab.FocusRingOffset(-tok.Focus.Width - 1)
-		default:
-			tab.FocusRingOffset(-tok.Focus.Width - 3)
-		}
+// The strip clips at the row edges. Fit the button ring around the content
+// inside those bounds, leaving room below it for the independent selection mark.
+func paintTabFocusRing(p *ui.Painter, r ui.Rect, tok *theme.Tokens, v Variant) {
+	inset := tok.Focus.Offset + tok.Focus.Width
+	if _, halo := tok.PaintedFocusColors(false); halo.A > 0 {
+		inset += 2
 	}
-	applyTabFocusRing(st.tokens.Peek())
-	readers.WatchUint64(func() uint64 {
-		return paintutil.TokenStamp(st.tokens.Get())
-	}, func(_, _ uint64) {
-		applyTabFocusRing(st.tokens.Peek())
-	})
+	x, y := inset, inset+1
+	if v == Card || v == Deck {
+		x, y = inset+2, inset+2
+	}
+	bottom := y
+	if v == Line || v == Card {
+		bottom = inset + 4
+	}
+	r.X, r.Y = r.X+x, r.Y+y
+	r.W, r.H = r.W-2*x, r.H-y-bottom
+	if r.W > 0 && r.H > 0 {
+		tok.PaintFocusRing(p, r, tok.Radius.Control, false)
+	}
 }
 
 func (row *tabRowRuntime) bindAppearance(st *tabsState) {
@@ -403,16 +401,21 @@ func (row *tabRowRuntime) bindAppearance(st *tabsState) {
 		}),
 	)
 
-	// Paint bottom underline (Line/Card) and compressed Attention corner dot.
+	// Paint bottom underline (Line/Card), rounded focus ring, and compressed Attention corner dot.
 	tab.DrawOver(func(p *ui.Painter, r ui.Rect) {
 		if !st.alive {
 			return
 		}
-		mark := st.markColor(p, p.Disabled() || row.disabled.Peek())
+		dis := p.Disabled() || row.disabled.Peek()
+		mark := st.markColor(p, dis)
 		lay := row.layout.Peek()
 		on := row.selected.Peek()
-		if (st.variant == Line || st.variant == Card) && on && st.drag.activeIDSig.Peek() != row.id && st.indicator.id != row.id {
+		draggingThis := st.drag.activeIDSig.Peek() == row.id
+		if (st.variant == Line || st.variant == Card) && on && !draggingThis && st.indicator.id != row.id {
 			p.Fill(indicatorRect(r, lay.UnderlineInset), mark, 1)
+		}
+		if !dis && !draggingThis && ui.Untrack(tab.FocusVisible) {
+			paintTabFocusRing(p, r, paintutil.PaintTokens(st.tokens.Peek(), p.Theme()), st.variant)
 		}
 		it := row.item.Peek()
 		if !lay.ShowLabel && it.Attention != "" {
@@ -660,13 +663,15 @@ func tabSurfaceAttr(v Variant, tok theme.Tokens, accent s.Color, on, hovered, pr
 	var bg s.Color
 	var ink s.Color
 	weight := s.Medium
+	// On dark surfaces, keep the selected underline stronger than hover.
+	textOnly := v == Line && tok.Native != nil && tok.Native.Dark && !pressed
 
 	if !on {
 		ink = tok.Text.Muted
 		if hovered || pressed {
 			ink = tok.Text.Primary
 		}
-		if v == Plucked {
+		if v == Plucked || textOnly {
 			bg = s.Transparent
 		} else {
 			switch {
@@ -686,7 +691,7 @@ func tabSurfaceAttr(v Variant, tok theme.Tokens, accent s.Color, on, hovered, pr
 		weight = s.Semibold
 		flat := tok.Traits.FlatRestingSurfaces
 		switch {
-		case v == Plucked:
+		case v == Plucked || textOnly:
 			bg = s.Transparent
 		case v == Line && flat:
 			switch {

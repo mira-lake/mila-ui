@@ -546,7 +546,7 @@ func TestComposerAdoptedHighContrastAppearancePropagation(t *testing.T) {
 		tt.Frame()
 
 		// 1. Preview attachment pill border uses adopted HC Border.Subtle (#888888),
-		// not default non-HC Border.Subtle (#545454).
+		// not default non-HC Border.Subtle (#4A4A4A).
 		attRect, ok := tt.Find("spec.md")
 		if !ok {
 			t.Fatal("missing spec.md attachment pill inside queue hover preview")

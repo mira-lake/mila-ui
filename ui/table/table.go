@@ -27,9 +27,9 @@ type Options struct {
 	Label prop.Text
 	// EmptyMessage overrides the localized message shown for zero rows.
 	EmptyMessage prop.Text
-	// SubtleSelection uses a quiet semantic row fill across appearances so
-	// inline tags and checkboxes remain legible, plus a 1px inset outline in
-	// pure-black OLED mode.
+	// SubtleSelection uses a quiet semantic row fill plus a leading selection
+	// bar across appearances so inline tags and checkboxes remain legible while
+	// reserving full-perimeter frames for keyboard focus.
 	SubtleSelection prop.Bool
 	// HideSortColumnSurface omits the sorted column's vertical background tint
 	// so inline cell visuals (such as ValueBarCell bars) sit directly on the
@@ -150,7 +150,7 @@ func buildTable[T any](read func() []T, live bool, initial []T, key func(T) stri
 				motion.ApplyTableRowMotion(tbl, reduce)
 				tbl.HeaderCell(p.headerCell(p.context, tbl.Element, o))
 			},
-			selection: func(v bool) { ApplySelectionStyle(tbl.Rows, *p.tokens.Peek(), v) },
+			selection: func(v, rtl bool) { applySelectionStyle(tbl.Rows, *p.tokens.Peek(), v, rtl) },
 		}
 	})
 	return tbl
@@ -161,7 +161,7 @@ type tableView struct {
 	empty          func() bool
 	initiallyEmpty bool
 	configure      func(Options, *tablePresentation, func() bool)
-	selection      func(bool)
+	selection      func(bool, bool)
 }
 
 func mountTable(columns []ui.TableColumn, o Options, build func(*tablePresentation) tableView) {
@@ -174,6 +174,7 @@ func mountTable(columns []ui.TableColumn, o Options, build func(*tablePresentati
 	p.tokens = theme.TokensOf()
 	v := build(p)
 	p.tokens = paintutil.ObserveTheme(v.table)
+	p.rtl = mount.WatchRTL(p.context, v.table)
 	v.configure(o, p, func() bool { return reduced.Get() })
 	if p.layout != nil {
 		p.syncLayout(o.Layout, v.table)
@@ -186,7 +187,7 @@ func mountTable(columns []ui.TableColumn, o Options, build func(*tablePresentati
 		v.table.Style(s.NoShrink(true))
 	}
 	if !o.CellSelect {
-		watchSelectionStyle(p.tokens, o.SubtleSelection, v.selection)
+		watchSelectionStyle(p.tokens, o.SubtleSelection, p.rtl, v.selection)
 	}
 	p.style(v.table, v.rows, o, v.empty, v.initiallyEmpty)
 }
@@ -195,6 +196,7 @@ func mountTable(columns []ui.TableColumn, o Options, build func(*tablePresentati
 // virtualized cells. Only the native table needs the row type.
 type tablePresentation struct {
 	context        *ui.Context
+	rtl            *ui.Signal[bool]
 	clock          tableEntranceClock
 	valueBarWidths valueBarWidthRegistry
 	columns        []ui.TableColumn
@@ -238,7 +240,13 @@ func (p *tablePresentation) cellSurface(id string, selected func() bool) {
 	motion.TableCellSurface(
 		func() bool { return p.tint(id) },
 		selected,
-		func() s.Color { return p.tokens.Get().Surface.Base },
+		func() s.Color {
+			tok := p.tokens.Get()
+			if tok.Traits.FlatRestingSurfaces {
+				return s.Transparent
+			}
+			return tok.Surface.Base
+		},
 	)
 }
 
@@ -314,32 +322,35 @@ func (p *tablePresentation) syncLayout(source *ui.Signal[ui.TableLayout], table 
 	})
 }
 
-func watchSelectionStyle(tokens ui.Reader[*theme.Tokens], readSubtle prop.Bool, apply func(bool)) {
+func watchSelectionStyle(tokens ui.Reader[*theme.Tokens], readSubtle prop.Bool, rtl ui.Reader[bool], apply func(bool, bool)) {
 	// Apply initial subtle/native selection synchronously before the first
 	// layout pass materializes rows, and keep it synchronized with live
-	// theme or SubtleSelection changes.
-	initSubtle := readers.PeekBool(readSubtle)
-	apply(initSubtle)
+	// theme, direction, or SubtleSelection changes.
+	type selectionStyle struct {
+		stamp       uint64
+		subtle, rtl bool
+	}
+	current := selectionStyle{subtle: readers.PeekBool(readSubtle), rtl: rtl.Peek()}
+	if current.subtle {
+		current.stamp = paintutil.TokenStamp(tokens.Peek())
+	}
+	apply(current.subtle, current.rtl)
 	if readSubtle == nil {
 		return
 	}
-	first := true
-	readers.WatchUint64(func() uint64 {
+	var next selectionStyle
+	readers.Watch(func() bool {
+		next = selectionStyle{subtle: readSubtle(), rtl: rtl.Get()}
 		tok := tokens.Get()
-		if !readSubtle() {
-			return 0
+		if next.subtle {
+			next.stamp = paintutil.TokenStamp(tok)
 		}
-		stamp := paintutil.TokenStamp(tok)
-		if stamp == 0 {
-			return 1
+		return next == current
+	}, func() {
+		if next != current {
+			apply(next.subtle, next.rtl)
+			current = next
 		}
-		return stamp
-	}, func(next, _ uint64) {
-		if first {
-			first = false
-			return
-		}
-		apply(next != 0)
 	})
 }
 
@@ -353,7 +364,7 @@ func (p *tablePresentation) headerCell(c *ui.Context, table ui.Element, o Option
 	var peekOrder func() []int
 	var lastColMemo *ui.Memo[int]
 	var lastColSig *ui.Signal[int]
-	rtlReader := mount.WatchRTL(c, table)
+	rtlReader := p.rtl
 	if len(p.columns) > 0 {
 		headers = make([]ui.Element, len(p.columns))
 		if p.layout != nil {
@@ -589,27 +600,42 @@ func (p *tablePresentation) style(table, rows ui.Element, o Options, isEmpty fun
 	}
 }
 
-// ApplySelectionStyle configures selected-row colors and OLED inset borders on
-// a native ListElement (such as TableElement.Rows or TreeElement.Rows). When
-// subtle is true, it applies tok.Selection.Surface and tok.Selection.Text plus
-// a 1px tok.Selection.Border inset outline in pure-black OLED mode; when false,
-// it restores native accent selection styling. Passing a nil list is safe and
-// returns subtle. Table calls it automatically unless CellSelect is set.
+// ApplySelectionStyle configures row hover and selected-row styling on a native
+// ListElement (such as TableElement.Rows or TreeElement.Rows). When subtle is
+// true, it applies tok.Selection.Surface, tok.Selection.Text, and a leading
+// vertical selection mark in tok.Selection.Mark while reserving full-perimeter
+// borders for keyboard focus; when false, it restores native accent selection
+// styling. Passing a nil list is safe and returns subtle. Table calls it
+// automatically unless CellSelect is set.
 func ApplySelectionStyle[T any, K comparable](list *ui.ListElement[T, K], tok theme.Tokens, subtle bool) bool {
+	return applySelectionStyle(list, tok, subtle, false)
+}
+
+func applySelectionStyle[T any, K comparable](list *ui.ListElement[T, K], tok theme.Tokens, subtle, rtl bool) bool {
 	if list == nil {
 		return subtle
 	}
+	hoverAttr := s.Hover(s.Background(s.Palette.SurfaceHover))
 	if !subtle {
 		motion.ApplyListSelectionColors(list, s.Color{}, s.Color{})
-		list.RowStyle(s.Checked(s.Shadow(s.BoxShadow{}), s.BorderWidth(0)))
+		list.RowStyle(s.Of(hoverAttr, s.Checked(s.Shadow(s.BoxShadow{}), s.BorderWidth(0))))
 		return false
 	}
-	motion.ApplyListSelectionColors(list, tok.Selection.Surface, tok.Selection.Text)
-	if theme.TraitsFor(tok.Mode, false).StrokeElevation && tok.Selection.Border.A > 0 {
-		list.RowStyle(s.Checked(theme.InsideStrokeStyle(1, tok.Selection.Border)))
-	} else {
-		list.RowStyle(s.Checked(s.Shadow(s.BoxShadow{}), s.BorderWidth(0)))
+	// Native rows retain their ink across a live palette change. Keep the
+	// default text symbolic while preserving explicitly supplied selection ink.
+	selInk := tok.Selection.Text
+	if tok.Native != nil && selInk == tok.Native.Text {
+		selInk = s.Palette.Text
 	}
+	motion.ApplyListSelectionColors(list, tok.Selection.Surface, selInk)
+	list.RowStyle(s.Of(
+		hoverAttr,
+		s.Checked(
+			s.Background(tok.Selection.Surface),
+			s.BorderWidth(0),
+			paintutil.LeadingSelectionMarkStyle(3, tok.Selection.Mark, rtl),
+		),
+	))
 	return true
 }
 

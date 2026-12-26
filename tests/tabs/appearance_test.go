@@ -208,7 +208,7 @@ func TestTabsSemanticSurfacesAndFocus(t *testing.T) {
 						}
 					}
 					if focusedPixels != int(tok.Focus.Width) {
-						t.Errorf("native focus ring painted %d pixels, want %v", focusedPixels, tok.Focus.Width)
+						t.Errorf("focus ring painted %d pixels, want %v", focusedPixels, tok.Focus.Width)
 					}
 					if variant.kind != tabs.Deck {
 						assertPixel("selection mark with keyboard focus", x, int(b.Y+b.H)-1, tabPixel(tok.Selection.Mark))
@@ -219,7 +219,11 @@ func TestTabsSemanticSurfacesAndFocus(t *testing.T) {
 					}
 					sb := first.Bounds
 					h.MoveTo(pt(sb.X+sb.W/2, sb.Y+sb.H/2))
-					assertPixel("unselected hover face", int(sb.X+sb.W/2), int(sb.Y)+7, tabPixel(tok.Surface.Hover))
+					wantHoverFace := tok.Surface.Hover
+					if variant.kind == tabs.Line && mode != theme.AppearanceLight {
+						wantHoverFace = host
+					}
+					assertPixel("unselected hover face", int(sb.X+sb.W/2), int(sb.Y)+7, tabPixel(wantHoverFace))
 					h.Press(pt(sb.X+sb.W/2, sb.Y+sb.H/2), 0)
 					assertPixel("unselected pressed face", int(sb.X+sb.W/2), int(sb.Y)+7, tabPixel(tok.Surface.Pressed))
 					h.Release(pt(sb.X+sb.W/2, sb.Y+sb.H/2))
@@ -327,5 +331,60 @@ func TestTabsDeckUnselectedPointerBordersAcrossAppearances(t *testing.T) {
 				h.Release(pt(4, 4))
 			})
 		}
+	}
+}
+
+func TestTabsLineFocusRingRoundedAndUnderlineDecoupledFromFocus(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		t.Run(string(mode), func(t *testing.T) {
+			tok := theme.NewAppearance(theme.AppearanceOptions{Mode: mode}).Tokens()
+			// Override only the ring. Native focus seeds can also change the
+			// selection palette, which would mask a borrowed focus color.
+			if mode == theme.AppearanceDark {
+				tok.Focus.Ring = tok.Status.Warning.Text
+			}
+			selected := ui.NewSignal("plan")
+			h := testkit.New(t, func() {
+				theme.WithTokens(ui.NewSignal(&tok), func() {
+					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(16)).Children(func() {
+						tabs.Tabs(selected, []tabs.Item{
+							{ID: "overview", Label: "Overview"},
+							{ID: "plan", Label: "Plan"},
+							{ID: "notes", Label: "Notes"},
+						}, tabs.Options{Variant: tabs.Line})
+					})
+				})
+			}, testkit.WithSize(400, 140), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
+			h.Frame()
+
+			plan := h.MustAccessByRole(ui.RoleTab, "Plan").Bounds
+			notes := h.MustAccessByRole(ui.RoleTab, "Notes").Bounds
+			ulX, ulY := int(plan.X+plan.W/2), int(plan.Y+plan.H)-1
+			unfocusedUL := h.Image().RGBAAt(ulX, ulY)
+			if unfocusedUL != tabPixel(tok.Selection.Mark) {
+				t.Fatalf("unfocused underline = %v, want Selection.Mark %v", unfocusedUL, tok.Selection.Mark)
+			}
+
+			// Focus selected tab via keyboard and hover an unselected neighbor.
+			h.Key(0, ui.KeyTab)
+			h.MoveTo(pt(notes.X+notes.W/2, notes.Y+notes.H/2))
+			h.Frame()
+			img := h.Image()
+
+			if !h.Focused("Plan") || img.RGBAAt(ulX, int(plan.Y)+1) != tabPixel(tok.Focus.Ring) {
+				t.Fatal("selected tab did not paint its keyboard focus ring")
+			}
+			if focusedUL := img.RGBAAt(ulX, ulY); focusedUL != unfocusedUL {
+				t.Fatalf("focused underline = %v, want unchanged Selection.Mark %v", focusedUL, unfocusedUL)
+			}
+			// Outer corner pixel must remain canvas (rounded focus ring, not sharp 90-degree corner).
+			if corner := img.RGBAAt(int(plan.X), int(plan.Y+1)); corner == tabPixel(tok.Focus.Ring) {
+				t.Fatalf("focus ring top-left corner at (%d,%d) is square (%v), expected rounded corner", int(plan.X), int(plan.Y+1), corner)
+			}
+			// Bottom gap above underline must remain canvas.
+			if gapPx := img.RGBAAt(ulX, int(plan.Y+plan.H)-3); gapPx != tabPixel(tok.Surface.Canvas) {
+				t.Fatalf("gap above underline at (%d,%d) = %v, want canvas %v", ulX, int(plan.Y+plan.H)-3, gapPx, tok.Surface.Canvas)
+			}
+		})
 	}
 }

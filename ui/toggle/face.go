@@ -97,6 +97,8 @@ func mountSwitchFace(core *switchCore, paintTrackFocusRing bool) {
 		return prop.ReadText(core.o.OffText)
 	})
 
+	// SwitchTrack takes fixed geometry. Only a change in reserved width
+	// remounts the track and restarts its animations.
 	ui.DynamicOn(core.widthMemo.Get, func(width float32) {
 		var (
 			paintState choiceface.SwitchPaintState
@@ -282,8 +284,24 @@ func mountSwitchFace(core *switchCore, paintTrackFocusRing bool) {
 	})
 }
 
-func packSwitchColor(c s.Color) uint64 {
-	return uint64(c.R) | uint64(c.G)<<8 | uint64(c.B)<<16 | uint64(c.A)<<24
+func watchDecoration(el ui.Element, ink ui.Reader[s.Color], tokens ui.Reader[*theme.Tokens]) {
+	ready := false
+	var prev, next struct {
+		color s.Color
+		stamp uint64
+	}
+	readers.Watch(func() bool {
+		next.color = ink.Get()
+		if tokens != nil {
+			next.stamp = paintutil.TokenStamp(tokens.Get())
+		}
+		return next == prev
+	}, func() {
+		if ready && el.Valid() {
+			el.Repaint()
+		}
+		prev, ready = next, true
+	})
 }
 
 func mountSwitchIcon(
@@ -311,7 +329,7 @@ func mountSwitchIcon(
 		}
 		p.Icon(glyph, r, paintutil.PainterColor(p, nil, col))
 	})
-	paintutil.RepaintOn(func() any { return ink.Get() }, iconBox)
+	watchDecoration(iconBox, ink, nil)
 }
 
 func mountSwitchTrackText(
@@ -320,7 +338,9 @@ func mountSwitchTrackText(
 	ink ui.Reader[s.Color],
 	currentText *ui.Memo[string],
 ) {
+	c := ui.Current()
 	var (
+		cachedLocale string
 		cachedText   string
 		cachedFont   string
 		cachedSize   float32
@@ -354,21 +374,22 @@ func mountSwitchTrackText(
 		}
 		size := tok.Typography.Caption
 		scale := p.Scale()
-		if cachedLayout == nil || cachedText != txt || cachedFont != font || cachedSize != size || cachedScale != scale {
+		locale := c.Locale()
+		if cachedLayout == nil || cachedText != txt || cachedFont != font ||
+			cachedSize != size || cachedScale != scale || cachedLocale != locale {
 			attrs := s.Of(s.SingleLine(true), s.FontSize(size))
 			if font != "" {
 				attrs = s.Of(s.Font(font), attrs)
 			}
 			cachedLayout = p.ShapeText(txt, attrs, 0)
-			cachedText, cachedFont, cachedSize, cachedScale = txt, font, size, scale
+			cachedText, cachedFont, cachedLocale = txt, font, locale
+			cachedSize, cachedScale = size, scale
 		}
 		if cachedLayout != nil {
 			p.Text(cachedLayout, r.X, r.Y+(r.H-cachedLayout.Height)/2, paintutil.PainterColor(p, nil, col))
 		}
 	})
-	paintutil.RepaintOn(func() any {
-		return [2]uint64{paintutil.TokenStamp(core.tokens.Get()), packSwitchColor(ink.Get())}
-	}, textEl)
+	watchDecoration(textEl, ink, core.tokens)
 }
 
 func firstFrameSwitchColors(
@@ -464,26 +485,4 @@ func computeSwitchColors(
 		OnColor:  resolveColorWithTheme(pt, tok, rawOn),
 		OffColor: resolveColorWithTheme(pt, tok, rawOff),
 	})
-}
-
-func switchWidth(
-	c *ui.Context,
-	font string,
-	captionSize float32,
-	onText, offText string,
-	hasTrackIcon bool,
-	onCache, offCache *textmeasure.Single,
-) float32 {
-	textWidth := max(
-		measureTextIn(c, onCache, onText, font, captionSize),
-		measureTextIn(c, offCache, offText, font, captionSize),
-	)
-	contentWidth := textWidth
-	if hasTrackIcon {
-		contentWidth += 14
-		if textWidth > 0 {
-			contentWidth += 4
-		}
-	}
-	return max(float32(44), 24+contentWidth+12)
 }

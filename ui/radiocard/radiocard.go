@@ -74,7 +74,7 @@ type Options struct {
 // disabled values are preserved until the host or an explicit user choice
 // changes them. Rendering never selects a default.
 func RadioCards[T ~string, V ui.ListValue[Option]](selected *ui.Signal[T], options V, o Options) ui.Element {
-	return mountCards(bindSelection(selected), readers.ListOf[Option](options), o)
+	return mountCards(bindSelection(selected), readers.SplitList[Option](options), o)
 }
 
 type selection struct {
@@ -126,7 +126,7 @@ func mountCards(selected selection, list readers.List[Option], o Options) ui.Ele
 	group := ui.Column().Role(ui.RoleRadioGroup).FocusGroup(ui.Horizontal | ui.Vertical)
 	g := &choiceface.CardGroup{
 		LabelFunc:       o.Label,
-		Grid:            o.Layout == Grid,
+		Grid:            o.Layout != List,
 		List:            o.Layout == List,
 		MinWidth:        o.MinCardWidth,
 		Radio:           true,
@@ -173,7 +173,7 @@ func mountCards(selected selection, list readers.List[Option], o Options) ui.Ele
 		card.Children(func() {
 			if chosenMemo != nil {
 				ui.Show(chosenMemo, func() {
-					radioCardSelectionRing(tokens, matchTrans, reduced, item.Disabled)
+					radioCardSelectionRing(tokens, matchTrans, reduced, item)
 				})
 			}
 
@@ -184,7 +184,7 @@ func mountCards(selected selection, list readers.List[Option], o Options) ui.Ele
 			}
 
 			item.Content(progress, func() {
-				radioCardIndicator(tokens, chosenReader, item.Disabled, reduced, dotTrans, o.Compact)
+				radioCardIndicator(tokens, chosenReader, item, reduced, dotTrans, o.Compact)
 			})
 		})
 	})
@@ -212,7 +212,7 @@ type radioCardRingMatch struct{ owner *radioCardMotionOwner }
 
 var radioCardSpring = ui.Animation{Spring: ui.SpringOptions{Duration: theme.DurationSpring, Bounce: .10}}
 
-func radioCardSelectionRing(tokens ui.Reader[*theme.Tokens], matchTrans *ui.Transition, reduced, disabled ui.Reader[bool]) {
+func radioCardSelectionRing(tokens ui.Reader[*theme.Tokens], matchTrans *ui.Transition, reduced ui.Reader[bool], item *choiceface.Card) {
 	// Absolute children fill the padding box; include the card's one-DIP
 	// border so the settled ring exactly replaces its static edge.
 	ui.Box().Style(
@@ -222,7 +222,7 @@ func radioCardSelectionRing(tokens ui.Reader[*theme.Tokens], matchTrans *ui.Tran
 		s.ZIndex(1),
 		s.Dynamic(func() s.Attr {
 			tok := tokens.Get()
-			suppressed := reduced.Get() || disabled.Get()
+			suppressed := reduced.Get() || item.MotionDisabled()
 			attrs := [4]s.Attr{
 				s.Radius(tok.Radius.Card),
 				s.BorderColor(tok.Selection.Border),
@@ -238,7 +238,7 @@ func radioCardSelectionRing(tokens ui.Reader[*theme.Tokens], matchTrans *ui.Tran
 	).PassThrough(true).IgnoreInput(true).AccessHidden(true)
 }
 
-func radioCardIndicator(tokens ui.Reader[*theme.Tokens], chosen, disabled, reduced ui.Reader[bool], dotTrans *ui.Transition, compact bool) {
+func radioCardIndicator(tokens ui.Reader[*theme.Tokens], chosen ui.Reader[bool], item *choiceface.Card, reduced ui.Reader[bool], dotTrans *ui.Transition, compact bool) {
 	outerSize, dotSize := float32(16), float32(8)
 	if compact {
 		outerSize, dotSize = 14, 6
@@ -277,7 +277,7 @@ func radioCardIndicator(tokens ui.Reader[*theme.Tokens], chosen, disabled, reduc
 			s.Dynamic(func() s.Attr {
 				tok := tokens.Get()
 				on := chosen.Get()
-				suppressed := reduced.Get() || disabled.Get()
+				suppressed := reduced.Get() || item.MotionDisabled()
 				scale := float32(0.001)
 				op := float32(0)
 				if on {
