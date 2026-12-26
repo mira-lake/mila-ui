@@ -73,9 +73,6 @@ func renderRecorderView(st *recorderController) {
 			prop.ReadText(st.o.BindingID),
 			prop.ReadText(st.o.Scope),
 			st.o,
-			readActiveConflictsSlice(st.o.ActiveConflicts),
-			readBindingIndexPtr(st.o.BindingIndex),
-			readBindingsSlice(st.o.Bindings),
 		)
 	})
 
@@ -148,10 +145,8 @@ func renderRecorderView(st *recorderController) {
 			tok.PaintFocusRing(p, r, tok.Radius.Control, false)
 		})
 
-		st.bar = bar
-
 		isDisabledNow := func() bool { return st.isDisabledNow() }
-		identityKey := func() string { return st.identityKey() }
+		identityKey := func() actionSnapshot { return st.identityKey() }
 
 		mountActionButton := func(key, labelKey string, icon *ui.SVG, onClick func()) {
 			hoveredSig := ui.NewSignal(false).OwnedWrite()
@@ -183,7 +178,13 @@ func renderRecorderView(st *recorderController) {
 				OnHover(func(in bool) { hoveredSig.Set(in) }).
 				OnFocus(func(in bool) { focusedSig.Set(in) })
 
-			blocked := bindActionGuard(btn, isDisabledNow, identityKey)
+			blocked := bindActionGuard(btn, isDisabledNow, func() actionSnapshot {
+				snap := st.identityKey()
+				if key == "reset" {
+					readers.Untrack(func() { snap.reset = readResetChord(st.o.ResetValue).Normalized() })
+				}
+				return snap
+			})
 			btn.OnClick(func() {
 				if blocked() || !st.alive || st.duplicateMount || !st.identityMatchesLive() || !st.isInteractive() {
 					return
@@ -390,9 +391,7 @@ func renderRecorderView(st *recorderController) {
 					trigger.Repaint()
 				}
 				if !in && st.alive && !st.duplicateMount && st.mountedState != nil && st.mountedState.recordingPeek() {
-					if !st.mountedState.core.TakeFocusTrigger(true) {
-						st.mountedState.Cancel()
-					}
+					st.mountedState.Cancel()
 				}
 			})
 			trigger.OnClick(func() {
@@ -440,7 +439,7 @@ func renderRecorderView(st *recorderController) {
 				renderConflictBanner(c, st.mountedState, st.o, conflictBannerEnv{
 					tokReader:     st.tokReader,
 					isDisabledNow: func() bool { return st.isDisabledNow() },
-					identityKey:   func() string { return st.identityKey() },
+					identityKey:   identityKey,
 					matchesLive: func(cur *RecorderState) bool {
 						return st.alive && !st.duplicateMount && st.mountedState == cur && st.identityMatchesLive()
 					},

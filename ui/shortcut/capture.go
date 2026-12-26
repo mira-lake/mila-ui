@@ -20,24 +20,19 @@ func (st *recorderController) observeInput(ev ui.InputEvent) {
 	if st.isUnavailable() || !st.winActive.Peek() {
 		return
 	}
+	// Named keys reach OnKey synchronously unless a native drag consumes
+	// Escape. By the next press its grant can no longer arrive. Retire it
+	// before queueing another press, even within one batch of input.
+	if (ev.Kind == ui.InputKeyDown || ev.Kind == ui.InputCommand) && state.core.HasPendingEscape() {
+		state.core.RetireUndeliveredEscape(func(ch shortcutcore.Chord) { st.acceptCapturedChord(ch) })
+		if !state.recordingPeek() {
+			return
+		}
+	}
 	state.core.ObserveInput(toCoreInputEvent(ev), hostEnv())
 	switch ev.Kind {
 	case ui.InputKeyDown, ui.InputKeyUp, ui.InputCompose, ui.InputText:
 		state.bumpMods()
-	}
-	if ev.Kind == ui.InputKeyDown && ev.Key == ui.KeyEscape && ev.Mods == 0 {
-		// If a native drag consumes Escape before OnKey runs, retire the
-		// undelivered Escape immediately after this event finishes without
-		// requesting an extra frame.
-		st.c.Post(func() {
-			if !st.alive || state != st.mountedState {
-				return
-			}
-			if state.core.HasPendingEscape() {
-				state.core.MarkPendingEscapeWaited()
-				state.core.RetireUndeliveredEscape(state.core.BeginEscapeCheck(), nil)
-			}
-		})
 	}
 }
 
@@ -107,6 +102,12 @@ func (st *recorderController) handleTriggerKey(ev ui.KeyEvent) bool {
 			state.core.DeliverPresses(named, ev.Repeat, accept)
 		}
 		return true
+	}
+
+	// A trailing deletion in the same batch must not clear the old value
+	// while a captured chord is waiting for its host checks.
+	if st.settlingRev != 0 && st.settlingRev == state.ensureRev().Peek() {
+		return false
 	}
 
 	// Never interfere with text inputs or swallow printable characters when idle.

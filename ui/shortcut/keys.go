@@ -207,7 +207,8 @@ type KeysOptions struct {
 	Size CapSize
 	// Pressed renders all caps in the chord in their active depressed state.
 	Pressed prop.Bool
-	// LivePressed highlights individual modifier and key caps while physically held on the keyboard.
+	// LivePressed highlights held modifiers and named keys reported by the window.
+	// For code-only events, supply Pressed from the host input handler.
 	LivePressed bool
 	// Muted lowers contrast for disabled bindings.
 	Muted prop.Bool

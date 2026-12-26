@@ -79,13 +79,12 @@ type CommitResult struct {
 	Notify   bool
 }
 
-// MyGo delivers at most one named shortcut per element per frame. Preserve
-// its preedit state at key-down, and the position of any intervening raw keys.
+// Keep the preedit state at observation time until the focused control is
+// granted the key, preserving the order of intervening raw presses.
 type recorderPress struct {
-	chord       Chord
-	composing   bool
-	raw         bool
-	waitedFrame bool
+	chord     Chord
+	composing bool
+	raw       bool
 }
 
 // maxRetainedPressCap caps the reusable press scratch buffer after draining or
@@ -184,8 +183,11 @@ func (m heldModifierCodes) reconcile(runtimeMods Modifiers, keep heldModifierCod
 	return m.clearGroups(missing)
 }
 
-// On macOS, native Edit-menu commands map to Command (ModSuper) shortcuts.
+// On macOS, native menu commands map to Command (ModSuper) shortcuts.
 var darwinEditShortcuts = map[string]Chord{
+	"zoomIn":    {Modifiers: ModSuper, Key: KeyEqual},
+	"zoomOut":   {Modifiers: ModSuper, Key: KeyMinus},
+	"resetZoom": {Modifiers: ModSuper, Key: Key0},
 	"copy":      {Modifiers: ModSuper, Key: KeyC},
 	"cut":       {Modifiers: ModSuper, Key: KeyX},
 	"paste":     {Modifiers: ModSuper, Key: KeyV},
@@ -552,7 +554,7 @@ func (r *Recorder) SyncReservedNotice(chord Chord, platform Platform, env HostEn
 }
 
 // ObserveInput records IME preedit transitions, physical left/right modifier
-// press/release state, macOS Edit-menu commands, and named key-down arrival
+// press/release state, macOS menu commands, and named key-down arrival
 // order during active capture.
 func (r *Recorder) ObserveInput(ev InputEvent, env HostEnv) {
 	if r == nil || !r.recording || r.justStarted {
@@ -566,7 +568,7 @@ func (r *Recorder) ObserveInput(ev InputEvent, env HostEnv) {
 		r.composing = false
 		r.heldModCodes = 0
 	case InputCommand:
-		// On macOS the Edit menu can deliver the command in place of a key-down.
+		// On macOS a menu can deliver the command in place of a key-down.
 		// Only the shortcut the SDK subsequently delivers may complete it.
 		if env.DarwinEditCommands {
 			if ch, ok := darwinEditShortcuts[ev.Text]; ok {
@@ -672,21 +674,10 @@ func (r *Recorder) DeliverPresses(named Chord, repeat bool, accept func(Chord)) 
 	}
 }
 
-// BeginEscapeCheck consumes and returns whether a leading Escape press already
-// waited one frame for native drag cancellation.
-func (r *Recorder) BeginEscapeCheck() bool {
-	if !r.hasPresses() || !r.presses[r.pressHead].waitedFrame {
-		return false
-	}
-	r.presses[r.pressHead].waitedFrame = false
-	return true
-}
-
-// RetireUndeliveredEscape drops a leading Escape press that went undelivered
-// across a full frame (such as when a native drag consumed Escape) and flushes
-// any raw keys queued behind it.
-func (r *Recorder) RetireUndeliveredEscape(checkEscape bool, accept func(Chord)) {
-	if !checkEscape || !r.hasPresses() || r.presses[r.pressHead].chord != (Chord{Key: KeyEscape}) {
+// RetireUndeliveredEscape retires a named Escape consumed by a native
+// gesture and delivers any raw keys already claimed behind it.
+func (r *Recorder) RetireUndeliveredEscape(accept func(Chord)) {
+	if !r.HasPendingEscape() {
 		return
 	}
 	r.popPress()
@@ -696,17 +687,7 @@ func (r *Recorder) RetireUndeliveredEscape(checkEscape bool, accept func(Chord))
 // HasPendingEscape reports whether an undelivered Escape sits at the head of
 // the capture press queue.
 func (r *Recorder) HasPendingEscape() bool {
-	return r != nil && r.recording && r.hasPresses() && r.presses[r.pressHead].chord == (Chord{Key: KeyEscape})
-}
-
-// MarkPendingEscapeWaited marks an unwaited leading Escape as having waited its
-// first paint frame and returns true when the caller should request a follow-up frame.
-func (r *Recorder) MarkPendingEscapeWaited() bool {
-	if !r.HasPendingEscape() || r.presses[r.pressHead].waitedFrame {
-		return false
-	}
-	r.presses[r.pressHead].waitedFrame = true
-	return true
+	return r != nil && r.recording && r.hasPresses() && !r.presses[r.pressHead].raw && r.presses[r.pressHead].chord.Key == KeyEscape
 }
 
 // ClassifyCapture applies capture-time rules to an accepted chord: bare Escape

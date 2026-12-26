@@ -497,10 +497,9 @@ func FuzzConflictDetectionAndScopes(f *testing.F) {
 }
 
 type oraclePress struct {
-	chord       Chord
-	composing   bool
-	raw         bool
-	waitedFrame bool
+	chord     Chord
+	composing bool
+	raw       bool
 }
 
 func oracleDeliverPresses(queue *[]oraclePress, named Chord, repeat bool) []Chord {
@@ -546,6 +545,12 @@ func oracleDarwinEditChord(cmd string, env HostEnv) (Chord, bool) {
 		return Chord{Modifiers: oracleLogicalToRuntime(ModSuper, env), Key: KeyA}, true
 	case "undo":
 		return Chord{Modifiers: oracleLogicalToRuntime(ModSuper, env), Key: KeyZ}, true
+	case "zoomIn":
+		return Chord{Modifiers: oracleLogicalToRuntime(ModSuper, env), Key: KeyEqual}, true
+	case "zoomOut":
+		return Chord{Modifiers: oracleLogicalToRuntime(ModSuper, env), Key: KeyMinus}, true
+	case "resetZoom":
+		return Chord{Modifiers: oracleLogicalToRuntime(ModSuper, env), Key: Key0}, true
 	case "redo":
 		return Chord{Modifiers: oracleLogicalToRuntime(ModSuper|ModShift, env), Key: KeyZ}, true
 	default:
@@ -554,6 +559,7 @@ func oracleDarwinEditChord(cmd string, env HostEnv) (Chord, bool) {
 }
 
 func FuzzCaptureEventFiltering(f *testing.F) {
+	f.Add([]byte{6, 6, 8, 2, 6, 7, 8, 2, 6, 8, 8, 2}, uint8(5))
 	f.Add([]byte{0, 1, 2, 3, 3, 2, 8, 0, 1, 0, 3, 16, 2, 33, 8, 1, 8, 0}, uint8(0))
 	f.Add([]byte{4, 1, 6, 0, 3, 16, 8, 0, 2, 2, 9, 1, 9, 2}, uint8(5))
 	f.Add([]byte{10, 0, 3, 16, 10, 2, 3, 16, 8, 0, 0, 1, 3, 16, 3, 1, 8, 0}, uint8(3))
@@ -576,7 +582,7 @@ func FuzzCaptureEventFiltering(f *testing.F) {
 			codeControlLeft, codeControlRight, codeAltLeft, codeAltRight,
 			codeShiftLeft, codeShiftRight, codeSuperLeft, codeSuperRight,
 		}
-		editCmds := [...]string{"copy", "cut", "paste", "selectAll", "undo", "redo", "unknown"}
+		editCmds := [...]string{"copy", "cut", "paste", "selectAll", "undo", "redo", "zoomIn", "zoomOut", "resetZoom", "unknown"}
 
 		for i := 0; i+1 < len(ops); i += 2 {
 			op := ops[i] % 11
@@ -684,41 +690,22 @@ func FuzzCaptureEventFiltering(f *testing.F) {
 					t.Fatalf("step %d: DeliverPresses(named=%+v, repeat=%v) = %+v, want %+v",
 						i, named, repeat, gotDelivered, wantDelivered)
 				}
-			case 9: // Escape deferral cycle with exact retirement assertions
-				wantCheck := len(queue) > 0 && queue[0].waitedFrame
-				if wantCheck {
-					queue[0].waitedFrame = false
-				}
-				gotCheck := r.BeginEscapeCheck()
-				if gotCheck != wantCheck {
-					t.Fatalf("step %d: BeginEscapeCheck = %v, want %v", i, gotCheck, wantCheck)
-				}
-				wantPendingEsc := recording && len(queue) > 0 && queue[0].chord == (Chord{Key: KeyEscape})
+			case 9:
+				wantPendingEsc := recording && len(queue) > 0 && !queue[0].raw && queue[0].chord.Key == KeyEscape
 				if got := r.HasPendingEscape(); got != wantPendingEsc {
 					t.Fatalf("step %d: HasPendingEscape = %v, want %v", i, got, wantPendingEsc)
 				}
-				if arg&1 != 0 {
-					wantMarked := wantPendingEsc && !queue[0].waitedFrame
-					if wantMarked {
-						queue[0].waitedFrame = true
-					}
-					if gotMarked := r.MarkPendingEscapeWaited(); gotMarked != wantMarked {
-						t.Fatalf("step %d: MarkPendingEscapeWaited = %v, want %v", i, gotMarked, wantMarked)
-					}
+				var gotRetire []Chord
+				r.RetireUndeliveredEscape(func(ch Chord) {
+					gotRetire = append(gotRetire, ch)
+				})
+				var wantRetire []Chord
+				if wantPendingEsc {
+					queue = queue[1:]
+					wantRetire = oracleDeliverPresses(&queue, Chord{}, false)
 				}
-				if arg&2 != 0 {
-					var gotRetire []Chord
-					r.RetireUndeliveredEscape(gotCheck, func(ch Chord) {
-						gotRetire = append(gotRetire, ch)
-					})
-					var wantRetire []Chord
-					if wantCheck && len(queue) > 0 && queue[0].chord == (Chord{Key: KeyEscape}) {
-						queue = queue[1:]
-						wantRetire = oracleDeliverPresses(&queue, Chord{}, false)
-					}
-					if !slices.Equal(gotRetire, wantRetire) {
-						t.Fatalf("step %d: RetireUndeliveredEscape = %+v, want %+v", i, gotRetire, wantRetire)
-					}
+				if !slices.Equal(gotRetire, wantRetire) {
+					t.Fatalf("step %d: RetireUndeliveredEscape = %+v, want %+v", i, gotRetire, wantRetire)
 				}
 			case 10: // Recording arm / focus sync / cancel transitions
 				switch arg % 4 {

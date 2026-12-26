@@ -1,6 +1,7 @@
 package shortcutcore
 
 import (
+	"math/bits"
 	"strings"
 	"unicode/utf8"
 )
@@ -77,7 +78,7 @@ func (c Chord) Parts(platform Platform, env HostEnv) []string {
 	if n.Key == KeyUnknown {
 		return nil
 	}
-	return append(AppendModifierParts(nil, n.Modifiers, platform, env), KeyCap(n.Key, platform, env))
+	return append(AppendModifierParts(make([]string, 0, 1+bits.OnesCount8(uint8(n.Modifiers))), n.Modifiers, platform, env), KeyCap(n.Key, platform, env))
 }
 
 // Format returns a compact human-readable shortcut hint suitable for menus and search.
@@ -270,29 +271,6 @@ func parseModifierToken(raw string, platform Platform, env HostEnv) (Modifiers, 
 		return runtimeModifiers(ModSuper, env), true
 	}
 	return 0, false
-}
-
-// RecordableChords returns all valid chords in deterministic capture order,
-// registering cancel and clear keys first so they end capture promptly while
-// excluding bare Tab and Shift+Tab focus navigation.
-func RecordableChords() []Chord {
-	keys := make([]Key, 0, keyCount)
-	keys = append(keys, KeyEscape, KeyBackspace, KeyDelete)
-	// Register cancel and clear keys first, since they end capture.
-	for k := Key(1); k < keyCount; k++ {
-		if IsRecordableKey(k) && k != KeyEscape && k != KeyBackspace && k != KeyDelete {
-			keys = append(keys, k)
-		}
-	}
-	chords := make([]Chord, 0, len(keys)*16)
-	for mask := Modifiers(0); mask <= knownModifiers; mask++ {
-		for _, k := range keys {
-			if k != KeyTab || mask&^ModShift != 0 {
-				chords = append(chords, Chord{Modifiers: mask, Key: k})
-			}
-		}
-	}
-	return chords
 }
 
 // InputKind classifies a normalized keyboard, composition, text, or edit-command event.
