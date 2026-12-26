@@ -2,12 +2,6 @@ package filtercore
 
 const maxReusableEntries = 256
 
-var (
-	maxReusableRowCap   = cap(make([]Row, 0, maxReusableEntries))
-	maxReusableChipCap  = cap(make([]Chip, 0, maxReusableEntries))
-	maxReusableIssueCap = cap(make([]*Issue, 0, maxReusableEntries))
-)
-
 // Scratch holds reusable per-frame working storage owned by one filter State
 // across builds. Maps and slices stay bounded at maxReusableEntries and are
 // cleared or detached when inactive so host strings and oversized buffers are
@@ -218,7 +212,7 @@ func allocRows(scratch *Scratch, n int) (rows []Row, keepInScratch bool) {
 	}
 	if scratch != nil && n <= maxReusableEntries {
 		prev := scratch.rows
-		if cap(prev) >= n && cap(prev) <= maxReusableRowCap {
+		if cap(prev) >= n && cap(prev) <= maxReusableEntries {
 			return prev[:0], true
 		}
 		scratch.rows = nil
@@ -234,7 +228,7 @@ func storeRows(scratch *Scratch, rows []Row, keep bool) {
 	if scratch == nil {
 		return
 	}
-	if !keep || cap(rows) > maxReusableRowCap {
+	if !keep || cap(rows) > maxReusableEntries {
 		scratch.rows = nil
 		return
 	}
@@ -412,7 +406,7 @@ func ProjectChips(fields FieldCatalog, conditions ConditionCatalog, unavailableT
 
 	var issues []*Issue
 	keepIssues := scratch != nil && n <= maxReusableEntries
-	if keepIssues && cap(scratch.issues) >= n && cap(scratch.issues) <= maxReusableIssueCap {
+	if keepIssues && cap(scratch.issues) >= n && cap(scratch.issues) <= maxReusableEntries {
 		issues = scratch.issues[:n]
 		clear(issues)
 	}
@@ -425,7 +419,7 @@ func ProjectChips(fields FieldCatalog, conditions ConditionCatalog, unavailableT
 
 	var chips []Chip
 	keepChips := scratch != nil && n <= maxReusableEntries
-	if keepChips && cap(scratch.chips) >= n && cap(scratch.chips) <= maxReusableChipCap {
+	if keepChips && cap(scratch.chips) >= n && cap(scratch.chips) <= maxReusableEntries {
 		chips = scratch.chips[:0]
 	} else {
 		if scratch != nil {
@@ -479,16 +473,16 @@ func ProjectChips(fields FieldCatalog, conditions ConditionCatalog, unavailableT
 
 	if scratch != nil {
 		if issues != nil {
-			if keepIssues && cap(issues) <= maxReusableIssueCap {
+			if keepIssues && cap(issues) <= maxReusableEntries {
 				clear(issues)
 				scratch.issues = issues[:0]
 			} else {
 				scratch.issues = nil
 			}
-		} else if cap(scratch.issues) > maxReusableIssueCap {
+		} else if cap(scratch.issues) > maxReusableEntries {
 			scratch.issues = nil
 		}
-		if keepChips && cap(chips) <= maxReusableChipCap {
+		if keepChips && cap(chips) <= maxReusableEntries {
 			if len(chips) < len(scratch.chips) {
 				clear(scratch.chips[len(chips):])
 			}

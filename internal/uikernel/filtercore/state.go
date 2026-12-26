@@ -193,7 +193,7 @@ func (s *State) CanEmit(sourceEpoch uint64, effectiveDisabled, windowHidden bool
 // CommitEmit finishes the editor's internal state update before handing a
 // detached condition snapshot to the host callback. It returns true when the
 // caller should immediately focus the Add trigger.
-func (s *State) CommitEmit(sourceEpoch uint64, announcement string, focusRemove ConditionKey, addFocusable bool) (focusAddNow bool) {
+func (s *State) CommitEmit(announcement string, focusRemove ConditionKey, addFocusable bool) (focusAddNow bool) {
 	s.Open = false
 	s.Field = ""
 	s.ReturnField = ""

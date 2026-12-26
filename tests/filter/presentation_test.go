@@ -134,9 +134,9 @@ func TestUnavailableValuePresentationPreservesHostCondition(t *testing.T) {
 }
 
 func TestInvalidConditionIDDiagnosticsAreLocalized(t *testing.T) {
-	for _, locale := range []struct{ tag, message string }{
-		{"en", "Condition ID is missing or duplicated"},
-		{"zh-Hans", "条件标识缺失或重复"},
+	for _, locale := range []struct{ tag, prefix, message string }{
+		{"en", "Needs attention", "Condition ID is missing or duplicated"},
+		{"zh-Hans", "需要处理", "条件标识缺失或重复"},
 	} {
 		for _, id := range []string{"shared", ""} {
 			t.Run(locale.tag+"/"+id, func(t *testing.T) {
@@ -154,8 +154,9 @@ func TestInvalidConditionIDDiagnosticsAreLocalized(t *testing.T) {
 				}, testkit.WithSize(760, 600))
 				h.SetLocale(locale.tag)
 				remove := access(t, h.Tester, ui.RoleButton, "Remove Run status: Running")
-				if !strings.HasPrefix(remove.Description, locale.message+": ") && !strings.Contains(remove.Description, "\n"+locale.message+": ") {
-					t.Fatalf("diagnostic = %q; want localized %q", remove.Description, locale.message)
+				wantPrefix := locale.prefix + " · " + locale.message + ": "
+				if !strings.HasPrefix(remove.Description, wantPrefix) && !strings.Contains(remove.Description, "\n"+wantPrefix) {
+					t.Fatalf("diagnostic = %q; want localized %q", remove.Description, wantPrefix)
 				}
 				cur := values.Peek()
 				if changes != 0 || cur[1].ID != id || len(filter.Validate(fields(), cur)) != 1 {
@@ -220,13 +221,16 @@ func checkDiagnostic(t *testing.T, fs []filter.Field, values []filter.Condition,
 			OnChange: func([]filter.Condition) { t.Fatal("rendering emitted a condition change") },
 		})
 	}, testkit.WithSize(760, 600))
-	for _, locale := range []struct{ tag, message string }{{"en", english}, {"zh-Hans", chinese}} {
+	for _, locale := range []struct{ tag, prefix, message string }{
+		{"en", "Needs attention", english},
+		{"zh-Hans", "需要处理", chinese},
+	} {
 		h.SetLocale(locale.tag)
 		h.Frame()
 		name := "Remove " + label + ": " + summary
 		want := label + " · " + summary
 		if locale.message != "" {
-			want = locale.message + ": " + want
+			want = locale.prefix + " · " + locale.message + ": " + want
 		}
 		remove := access(t, h.Tester, ui.RoleButton, name)
 		got := strings.TrimPrefix(remove.Description, name+"\n")

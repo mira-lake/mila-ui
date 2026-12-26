@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/filter"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestCascadingMenuScrollsLongLists(t *testing.T) {
@@ -398,6 +399,10 @@ func TestOpenMenuRepositionsOnWidthAndRTLChange(t *testing.T) {
 		if panel.X < 220-1 || panel.X+panel.W > 540+1 {
 			t.Fatalf("ClickMenu did not reposition after container shrank to 320: panel=%+v (want within [220, 540])", panel)
 		}
+		// Keyboard focus must remain inside the re-anchored ClickMenu list.
+		h.Key(0, ui.KeyDown)
+		h.Key(0, ui.KeyEnter)
+		access(t, h.Tester, ui.RoleMenuItemRadio, "Running")
 	})
 
 	t.Run("cascade-submenu-rtl-switch", func(t *testing.T) {
@@ -621,6 +626,32 @@ func TestSameBatchNilVsEmptySliceDropsStaleRelease(t *testing.T) {
 			t.Fatalf("same-batch nil->empty Values allowed stale Clear release (calls=%d)", calls)
 		}
 	})
+
+	t.Run("values-nil-to-empty/remove-button", func(t *testing.T) {
+		var st filter.State
+		raw := []filter.Condition{{ID: "c1", Field: "project", Operator: "eq", Values: nil}}
+		conds := ui.NewSignalFunc(raw, nil)
+		calls := 0
+		h := testkit.New(t, func() {
+			filter.Editor(&st, conds, fields(), filter.Options{
+				MenuStyle: filter.ClickMenu,
+				OnChange: func(next []filter.Condition) {
+					calls++
+					conds.Set(next)
+				},
+			})
+		}, testkit.WithSize(900, 480), testkit.WithReduceMotion(true))
+		h.SetLocale("en")
+
+		pt := access(t, h.Tester, ui.RoleButton, "Remove Project: ").Bounds.Center()
+		h.PressButton(pt, 0, 1)
+		// Same-epoch transition from Values: nil to empty non-nil slice must cancel removal.
+		raw[0].Values = []string{}
+		h.ReleaseButton(pt, 0)
+		if calls != 0 {
+			t.Fatalf("nil->empty Values transition allowed stale Remove release (calls=%d)", calls)
+		}
+	})
 }
 
 func TestClickMenuSameBatchConditionChangeDropsKeyboardCommit(t *testing.T) {
@@ -739,5 +770,260 @@ func TestClickMenuReorderPreservesRowButtonAcrossIndexChange(t *testing.T) {
 	cur := values.Peek()
 	if changes != 1 || len(cur) != 1 || len(cur[0].Values) != 1 || cur[0].Values[0] != "p3" {
 		t.Fatalf("reordering identical row rebuilt ButtonBase and dropped held press: changes=%d conds=%+v", changes, cur)
+	}
+}
+
+func TestSetConditionsBeforeDismissUpdatesChipsAndGuardsRemoval(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		setBeforeDism bool
+	}{
+		{"set-then-dismiss", true},
+		{"dismiss-then-set", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var st filter.State
+			condA := []filter.Condition{{ID: "same", Field: "project", Operator: "eq", Values: []string{"p1"}}}
+			condB := []filter.Condition{{ID: "same", Field: "project", Operator: "eq", Values: []string{"p3"}}}
+			conds := ui.NewSignalFunc(condA, nil)
+			changes := 0
+			h := testkit.New(t, func() {
+				ui.Shortcut(0, ui.KeyF4, func() {
+					if tc.setBeforeDism {
+						conds.Set(condB)
+						st.Dismiss()
+					} else {
+						st.Dismiss()
+						conds.Set(condB)
+					}
+				})
+				filter.Editor(&st, conds, fields(), filter.Options{
+					MenuStyle: filter.ClickMenu,
+					OnChange: func(next []filter.Condition) {
+						changes++
+						conds.Set(next)
+					},
+				})
+			}, testkit.WithSize(720, 320), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+
+			rmA := access(t, h.Tester, ui.RoleButton, "Remove Project: Atlas")
+			pt := rmA.Bounds.Center()
+			h.Press(pt, 0)
+			h.Key(0, ui.KeyF4)
+			h.Frame()
+
+			// Chip must reflect B immediately rather than staying stuck on A.
+			access(t, h.Tester, ui.RoleText, "Project · 中文项目")
+			absent(t, h.Tester, ui.RoleText, "Project · Atlas")
+
+			// Releasing the stale press held from A must not remove B.
+			h.Release(pt)
+			h.Frame()
+			if changes != 0 || len(conds.Peek()) != 1 || conds.Peek()[0].Values[0] != "p3" {
+				t.Fatalf("%s: stale press deleted B or chip stayed stale: changes=%d conds=%+v", tc.name, changes, conds.Peek())
+			}
+		})
+	}
+}
+
+func TestCascadingMenuFocusAfterClosingOtherSubmenuAndRTLRemount(t *testing.T) {
+	t.Run("close-submenu-a-enter-b-delete-a-keeps-b-focus", func(t *testing.T) {
+		fs := fields()
+		fsSig := ui.NewSignalFunc(fs, nil)
+		values := ui.NewSignalFunc([]filter.Condition(nil), nil)
+		var st filter.State
+		h := testkit.New(t, func() {
+			filter.Editor(&st, values, fsSig, filter.Options{
+				MenuStyle: filter.CascadingMenu,
+				OnChange:  func(next []filter.Condition) { values.Set(next) },
+			})
+		}, testkit.WithSize(1000, 640), testkit.WithReduceMotion(true))
+		h.SetLocale("en")
+
+		click(t, h.Tester, ui.RoleMenuButton, "Add filter")
+		// Enter field 0 (Project) submenu, then exit back to parent via Escape.
+		h.Key(0, ui.KeyHome)
+		h.Key(0, ui.KeyRight)
+		access(t, h.Tester, ui.RoleMenuItemRadio, "Atlas")
+		h.Key(0, ui.KeyEscape)
+		absent(t, h.Tester, ui.RoleMenuItemRadio, "Atlas")
+
+		// Move to field 1 (Run status) submenu and focus Running.
+		h.Key(0, ui.KeyDown)
+		h.Key(0, ui.KeyRight)
+		access(t, h.Tester, ui.RoleMenuItemRadio, "Running")
+
+		// Remove field 0 (Project) while focus is inside Run status submenu.
+		fsSig.Set(fs[1:])
+		h.Frame()
+
+		// Focus must stay on Running inside Run status submenu, not jump back to parent.
+		h.Key(0, ui.KeyEnter)
+		cur := values.Peek()
+		if len(cur) != 1 || cur[0].Field != "status" || len(cur[0].Values) != 1 || cur[0].Values[0] != "running" {
+			t.Fatalf("removing previously exited field A stole focus from submenu B: committed %+v, want status=running", cur)
+		}
+	})
+
+	t.Run("rtl-switch-while-submenu-focused-keeps-option-focus", func(t *testing.T) {
+		values := ui.NewSignalFunc([]filter.Condition(nil), nil)
+		var st filter.State
+		h := testkit.New(t, func() {
+			ui.Row().Style(s.Size(s.Fill, s.Fill), s.Padding(24, 380)).Children(func() {
+				ui.Column().Style(s.Width(320)).Children(func() {
+					filter.Editor(&st, values, fields(), filter.Options{
+						MenuStyle: filter.CascadingMenu,
+						OnChange:  func(next []filter.Condition) { values.Set(next) },
+					})
+				})
+			})
+		}, testkit.WithSize(1080, 600), testkit.WithReduceMotion(true))
+		h.SetLocale("en")
+
+		click(t, h.Tester, ui.RoleMenuButton, "Add filter")
+		h.Key(0, ui.KeyHome)
+		h.Key(0, ui.KeyRight)
+		h.Key(0, ui.KeyDown) // focus p2 ("Atlas")
+		h.Advance(time.Second)
+
+		h.SetDirection(ui.RightToLeft)
+		h.Frame()
+		h.Frame()
+
+		parentRTL := access(t, h.Tester, ui.RoleMenu, "Add filter").Bounds
+		childRTL := access(t, h.Tester, ui.RoleMenu, "Project").Bounds
+		if !(childRTL.X+childRTL.W <= parentRTL.X+1) {
+			t.Fatalf("submenu did not flip to left in RTL: parent=%+v child=%+v", parentRTL, childRTL)
+		}
+		// Enter must still commit p2 rather than acting on the parent trigger.
+		h.Key(0, ui.KeyEnter)
+		cur := values.Peek()
+		if len(cur) != 1 || cur[0].Field != "project" || len(cur[0].Values) != 1 || cur[0].Values[0] != "p2" {
+			t.Fatalf("RTL submenu remount lost focused option: committed %+v, want project=p2", cur)
+		}
+	})
+}
+
+func TestClickMenuDoubleReanchorKeepsEndItemVisible(t *testing.T) {
+	eq := []filter.Operator{{ID: "eq", Label: "is"}}
+	opts := make([]filter.Option, 50)
+	for i := range opts {
+		opts[i] = filter.Option{ID: "o-" + strconv.Itoa(i), Label: "Option " + strconv.Itoa(i+1)}
+	}
+	fs := []filter.Field{{ID: "many", Label: "Many", Kind: filter.Choice, Operators: eq, Options: opts}}
+
+	for _, tc := range []struct {
+		name     string
+		reanchor func(h *testkit.Harness, width *ui.Signal[float32])
+	}{
+		{
+			name: "width-threshold",
+			reanchor: func(h *testkit.Harness, width *ui.Signal[float32]) {
+				width.Set(320)
+				h.Frame()
+				h.Frame()
+				width.Set(600)
+				h.Frame()
+				h.Frame()
+				h.Frame()
+			},
+		},
+		{
+			name: "rtl-toggle",
+			reanchor: func(h *testkit.Harness, _ *ui.Signal[float32]) {
+				h.SetDirection(ui.RightToLeft)
+				h.Frame()
+				h.Frame()
+				h.SetDirection(ui.LeftToRight)
+				h.Frame()
+				h.Frame()
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			width := ui.NewSignal[float32](600)
+			values := ui.NewSignalFunc([]filter.Condition(nil), nil)
+			var st filter.State
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(width)).Children(func() {
+					filter.Editor(&st, values, fs, filter.Options{
+						MenuStyle: filter.ClickMenu,
+						OnChange:  func(next []filter.Condition) { values.Set(next) },
+					})
+				})
+			}, testkit.WithSize(720, 560), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+
+			click(t, h.Tester, ui.RoleButton, "Add filter")
+			click(t, h.Tester, ui.RoleMenuItem, "Many")
+			h.Key(0, ui.KeyEnd)
+			h.Frame()
+
+			// Re-anchor twice so a fresh List mounts while Stage and
+			// ValueIndex stay unchanged.
+			tc.reanchor(h, width)
+
+			panel := access(t, h.Tester, ui.RoleDialog, "Add filter").Bounds
+			last := access(t, h.Tester, ui.RoleMenuItemRadio, "Option 50").Bounds
+			if last.H <= 0 || last.Y < panel.Y-1 || last.Y+last.H > panel.Y+panel.H+1 {
+				t.Fatalf("Option 50 scrolled out of view after double re-anchor: item=%+v panel=%+v", last, panel)
+			}
+			h.Key(0, ui.KeyEnter)
+			cur := values.Peek()
+			if len(cur) != 1 || len(cur[0].Values) != 1 || cur[0].Values[0] != "o-49" {
+				t.Fatalf("Enter after double re-anchor committed %+v, want o-49", cur)
+			}
+		})
+	}
+}
+
+func TestClickMenuEnterFieldReadsInPlaceMutatedOptions(t *testing.T) {
+	fs := fields()
+	values := ui.NewSignalFunc([]filter.Condition(nil), nil)
+	var st filter.State
+	h := testkit.New(t, func() {
+		filter.Editor(&st, values, fs, filter.Options{
+			MenuStyle: filter.ClickMenu,
+			OnChange:  func(next []filter.Condition) { values.Set(next) },
+		})
+	}, testkit.WithSize(720, 520), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+
+	click(t, h.Tester, ui.RoleButton, "Add filter")
+	// Mutate Project's options in place without calling a reactive Signal.
+	fs[0].Options = []filter.Option{{ID: "fresh", Label: "Fresh option"}}
+	h.Key(0, ui.KeyRight)
+	access(t, h.Tester, ui.RoleMenuItemRadio, "Fresh option")
+	h.Key(0, ui.KeyEnter)
+	cur := values.Peek()
+	if len(cur) != 1 || cur[0].Field != "project" || len(cur[0].Values) != 1 || cur[0].Values[0] != "fresh" {
+		t.Fatalf("entering field after in-place option replacement committed %+v, want fresh", cur)
+	}
+}
+
+func TestLabelsInvalidOverridesDiagnosticPrefix(t *testing.T) {
+	fs := []filter.Field{{
+		ID: "due", Label: "Due date", Kind: filter.Date,
+		Operators: []filter.Operator{{ID: "is"}},
+	}}
+	conds := []filter.Condition{{ID: "c1", Field: "due", Operator: "is", Text: "bad-date"}}
+	var st filter.State
+	h := testkit.New(t, func() {
+		filter.Editor(&st, conds, fs, filter.Options{
+			Labels: filter.Labels{
+				Remove:  prop.Str("Remove"),
+				Invalid: prop.Str("Attention needed"),
+			},
+			OnChange: func([]filter.Condition) {},
+		})
+	}, testkit.WithSize(760, 240), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+
+	rm := access(t, h.Tester, ui.RoleButton, "Remove Due date: bad-date")
+	want := "Attention needed · Use YYYY-MM-DD: Due date · bad-date"
+	got := strings.TrimPrefix(rm.Description, "Remove Due date: bad-date\n")
+	if got != want {
+		t.Fatalf("custom Labels.Invalid description = %q, want %q", got, want)
 	}
 }

@@ -41,9 +41,12 @@ func clickRowIDFromKey(key string) (string, bool) {
 }
 
 type clickSnapshot struct {
-	ids        []string
-	byID       map[string]clickRowItem
-	fieldIndex int
+	ids                  []string
+	byID                 map[string]clickRowItem
+	fieldIndex           int
+	sourceOptions        []Option
+	sourceCond           Condition
+	sourceParentDisabled bool
 }
 
 type clickRowItem struct {
@@ -128,6 +131,11 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 
 		ui.AttachTo(anchor, place, func(panel ui.Element) {
 			panelAlive := true
+			if env.clickPanel.Valid() && ui.Untrack(env.clickPanel.FocusWithin) {
+				// Re-anchoring an open focused menu: transfer focus to the new
+				// list before DynamicOn disposes the previous panel layer.
+				env.s.core.FocusList = true
+			}
 			env.clickPanel = panel
 			if rtl {
 				panel.Direction(ui.RightToLeft)
@@ -138,10 +146,6 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 				panelAlive = false
 				if env.clickPanel == panel {
 					env.clickPanel = ui.Element{}
-				}
-				if env.alive && env.openSig.Peek() {
-					// Re-anchoring an open menu: restore keyboard focus to the new list.
-					env.s.core.FocusList = true
 				}
 				env.s.core.ReleaseMenuRows()
 			})
@@ -311,19 +315,38 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 					var scratch filtercore.Scratch
 					var rows []filtercore.Row
 					activeFieldIdx := -1
+					var (
+						srcOpts      []Option
+						srcCond      Condition
+						srcParentDis bool
+					)
 					if stageField == "" {
 						rows = filtercore.ProjectFieldRows(&fc, &cc, env.isDisabledNow(), unavailableText, &scratch)
 					} else {
 						activeFieldIdx = filtercore.FindFieldIndex(&fc, stageField)
 						if activeFieldIdx >= 0 {
 							hintInfo := filtercore.ComputeFieldHint(&fc, activeFieldIdx, &cc, unavailableText, &scratch)
-							rows = filtercore.ProjectValueRows(&fc, activeFieldIdx, &cc, hintInfo.Disabled || env.isDisabledNow() || !env.canChange(), &scratch)
+							srcParentDis = hintInfo.Disabled || env.isDisabledNow() || !env.canChange()
+							rows = filtercore.ProjectValueRows(&fc, activeFieldIdx, &cc, srcParentDis, &scratch)
+							srcOpts = slices.Clone(fields[activeFieldIdx].Options)
+							if coreCond, count := filtercore.FieldCondition(&cc, stageField); count > 0 {
+								srcCond = Condition{
+									ID:       coreCond.ID,
+									Field:    coreCond.Field,
+									Operator: coreCond.Operator,
+									Text:     coreCond.Text,
+									Values:   slices.Clone(coreCond.Values),
+								}
+							}
 						}
 					}
 					items := &clickSnapshot{
-						ids:        make([]string, len(rows)),
-						byID:       make(map[string]clickRowItem, len(rows)),
-						fieldIndex: activeFieldIdx,
+						ids:                  make([]string, len(rows)),
+						byID:                 make(map[string]clickRowItem, len(rows)),
+						fieldIndex:           activeFieldIdx,
+						sourceOptions:        srcOpts,
+						sourceCond:           srcCond,
+						sourceParentDisabled: srcParentDis,
 					}
 					for i, r := range rows {
 						var icon *ui.SVG
@@ -359,7 +382,7 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 							}
 						}
 						f := &liveFields[fi]
-						if len(f.Options) != len(rows) {
+						if (f.Options == nil) != (snap.sourceOptions == nil) || !slices.Equal(f.Options, snap.sourceOptions) {
 							return false
 						}
 						fc := fieldCatalog(liveFields)
@@ -367,23 +390,21 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 						loc := env.locale()
 						hintInfo := filtercore.ComputeFieldHint(&fc, fi, &cc, localizedIssue(loc, filtercore.IssueUnavailableValue), nil)
 						parentDisabled := hintInfo.Disabled || env.isDisabledNow() || !env.canChange()
-						current, _ := filtercore.FieldCondition(&cc, stageField)
-						for i := range f.Options {
-							opt := &f.Options[i]
-							r := rows[i]
-							if r.ID != opt.ID || r.Label != opt.Label || r.Hint != opt.Hint {
-								return false
-							}
-							wantSel := len(current.Values) == 1 && current.Values[0] == opt.ID
-							wantDis := parentDisabled || opt.Disabled
-							if r.Selected != wantSel || r.Disabled != wantDis {
-								return false
-							}
-							if it, ok := snap.byID[clickRowKeyFor(r.ID)]; !ok || it.icon != opt.Icon {
-								return false
+						if parentDisabled != snap.sourceParentDisabled {
+							return false
+						}
+						coreCond, count := filtercore.FieldCondition(&cc, stageField)
+						var curCond Condition
+						if count > 0 {
+							curCond = Condition{
+								ID:       coreCond.ID,
+								Field:    coreCond.Field,
+								Operator: coreCond.Operator,
+								Text:     coreCond.Text,
+								Values:   coreCond.Values,
 							}
 						}
-						return true
+						return conditionEqual(curCond, snap.sourceCond)
 					}
 					if len(liveFields) != len(rows) || !conditionsEqual(liveConds, env.condsSnap) {
 						return false
@@ -411,7 +432,7 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 					return true
 				}
 
-				initRows, initItems := computeRowsFrom(env.fieldsSnap, env.condsSnap)
+				initRows, initItems := computeRowsFrom(readers.UntrackValue(env.readFields), readers.UntrackValue(env.readConditions))
 				env.s.core.ApplyPendingReturnField(initRows)
 				env.s.core.ApplyPendingLastItem(initRows)
 				activePtr := env.s.core.ActiveIndexPtr()
@@ -770,8 +791,9 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 					env.s.core.FocusList = false
 					list.Focus()
 				}
-				if scrollIdx, ok := env.s.core.ConsumeScrollTarget(); ok && scrollIdx >= 0 && scrollIdx < len(rowsSnap) {
-					list.ScrollTo(scrollIdx, 0)
+				_, _ = env.s.core.ConsumeScrollTarget()
+				if *activePtr >= 0 && *activePtr < len(rowsSnap) {
+					list.ScrollTo(*activePtr, 0)
 				}
 			})
 		})

@@ -98,7 +98,13 @@ func renderFilterChips(env *filterEnv) {
 				}
 				desc := cd.FieldLabel + " · " + cd.RawSummary
 				if cd.Issue != nil {
-					desc = localizedIssue(env.locale(), cd.Issue) + ": " + desc
+					prefix := env.label(env.labels.Invalid, "filterNeedsAttention")
+					issue := localizedIssue(env.locale(), cd.Issue)
+					if prefix != "" && prefix != issue {
+						desc = prefix + " · " + issue + ": " + desc
+					} else {
+						desc = issue + ": " + desc
+					}
 				}
 				return desc
 			}
@@ -225,17 +231,24 @@ func renderFilterChips(env *filterEnv) {
 
 				releaseBlocked := mount.GuardTargetRelease(removeBtn, func() func() bool {
 					stamp := env.captureSource()
-					want, found := conditionByKey(readers.UntrackValue(env.readConditions), key)
+					cur := readers.UntrackValue(env.readConditions)
+					condsNil := cur == nil
+					want, found := conditionByKey(cur, key)
 					// In-place reorders or value edits within the same source epoch keep
-					// this chip removable; synchronized snapshot updates advance SourceEpoch
-					// and cancel the held release.
+					// this chip removable; nil/empty slice transitions or synchronized
+					// snapshot updates cancel the held release.
 					field := want.Field
+					valuesNil := want.Values == nil
 					return func() bool {
 						if !found || !env.sourceMatches(stamp) {
 							return false
 						}
-						live, ok := conditionByKey(readers.UntrackValue(env.readConditions), key)
-						return ok && live.Field == field
+						liveConds := readers.UntrackValue(env.readConditions)
+						if (liveConds == nil) != condsNil {
+							return false
+						}
+						live, ok := conditionByKey(liveConds, key)
+						return ok && live.Field == field && (live.Values == nil) == valuesNil
 					}
 				})
 				removeBtn.OnClick(func() {

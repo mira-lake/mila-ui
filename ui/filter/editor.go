@@ -33,7 +33,7 @@ type Labels struct {
 	All prop.Text
 	// Empty overrides the message shown when no filter options are available.
 	Empty prop.Text
-	// Invalid overrides the fallback label for an invalid condition.
+	// Invalid overrides the prefix label shown in invalid-condition diagnostics and tooltips.
 	Invalid prop.Text
 }
 
@@ -71,13 +71,6 @@ type Options struct {
 
 func localizedIssue(loc string, issue *filtercore.Issue) string {
 	return i18n.TextFor(loc, issue.LocaleKey, nil)
-}
-
-func fieldHintText(loc string, h filtercore.FieldHint) string {
-	if h.LocaleKey != "" {
-		return i18n.TextFor(loc, h.LocaleKey, nil)
-	}
-	return h.Summary
 }
 
 func rowHintText(loc string, r filtercore.Row) string {
@@ -220,6 +213,10 @@ func (env *filterEnv) handleDismiss() {
 	cc := conditionCatalog(liveConds)
 	env.s.core.Sync("", env.s.dismissGen, &cc)
 	env.s.core.FocusRemove = filtercore.ConditionKey{}
+	if !conditionsEqual(env.condsSnap, liveConds) {
+		env.condsSnap = cloneConditions(liveConds)
+		env.bumpData()
+	}
 	if wasOpen {
 		env.closeMenu(true, !env.isAddDisabledNow() && !ui.Untrack(env.readHidden))
 	}
@@ -298,7 +295,7 @@ func (env *filterEnv) emit(next []Condition, announcement string, focusRemove fi
 	env.menuSessionGen++
 	env.menuOpenConds = nil
 	env.suppressExitSig.Set(false)
-	focusAddNow := env.s.core.CommitEmit(stamp.epoch, announcement, focusRemove, addFocusable)
+	focusAddNow := env.s.core.CommitEmit(announcement, focusRemove, addFocusable)
 	env.openSig.Set(false)
 	if msg := env.s.core.TakeAnnouncement(); msg != "" {
 		env.c.Announce(msg)
@@ -593,7 +590,8 @@ func mountEditor(
 			}
 			cc := conditionCatalog(nextConds)
 			conditionsEdited, sourceChanged := env.s.core.Sync("", env.s.dismissGen, &cc)
-			if !conditionsEdited && !sourceChanged {
+			snapChanged := !conditionsEqual(env.condsSnap, nextConds)
+			if !conditionsEdited && !sourceChanged && !snapChanged {
 				return
 			}
 

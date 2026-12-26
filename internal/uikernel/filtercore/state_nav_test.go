@@ -66,7 +66,7 @@ func TestStateEmitAndFocusRecovery(t *testing.T) {
 
 	// CommitEmit with no focusRemove immediately requests Add focus.
 	s.Open, s.Field = true, "project"
-	if !s.CommitEmit(epoch, "Project: Atlas", ConditionKey{}, true) {
+	if !s.CommitEmit("Project: Atlas", ConditionKey{}, true) {
 		t.Fatal("expected immediate focusAddNow when focusRemove is zero")
 	}
 	if s.Open || s.Field != "" {
@@ -78,7 +78,7 @@ func TestStateEmitAndFocusRecovery(t *testing.T) {
 
 	// CommitEmit with neighbor focusRemove defers Add focus and records FocusRemove.
 	wantRemove := ConditionKey{ID: "b", Occurrence: 1}
-	if s.CommitEmit(s.SourceEpoch, "Removed", wantRemove, true) || s.FocusRemove != wantRemove {
+	if s.CommitEmit("Removed", wantRemove, true) || s.FocusRemove != wantRemove {
 		t.Fatal("should not focus Add immediately when focusRemove is non-zero")
 	}
 

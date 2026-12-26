@@ -36,9 +36,10 @@ type cascadeFieldRow struct {
 }
 
 type cascadeFieldsSnap struct {
-	ids  []string
-	rows []cascadeFieldRow
-	byID map[string]cascadeFieldRow
+	ids      []string
+	coreRows []filtercore.Row
+	rows     []cascadeFieldRow
+	byID     map[string]cascadeFieldRow
 }
 
 func cascadeFieldsSnapEqual(a, b *cascadeFieldsSnap) bool {
@@ -57,6 +58,7 @@ type cascadeOptRow struct {
 type cascadeSubSnap struct {
 	fieldLabel string
 	ids        []string
+	coreRows   []filtercore.Row
 	rows       []cascadeOptRow
 	byID       map[string]cascadeOptRow
 }
@@ -129,8 +131,16 @@ func mountCascadingPopup(env *filterEnv, m *ui.MenuParts) {
 
 			panelAlive := true
 			fieldEls := make(map[string]ui.Element)
-			var activeSub *ui.MenuParts
-			var parentScratch filtercore.Scratch
+			var (
+				activeSub       *ui.MenuParts
+				parentScratch   filtercore.Scratch
+				focusedBranchID string
+			)
+			panel.OnFocus(func(in bool) {
+				if in {
+					focusedBranchID = ""
+				}
+			})
 			parentKBGuard := attachCascadeKBRevealGuard(panel)
 
 			var fieldsSnap *cascadeFieldsSnap
@@ -143,9 +153,10 @@ func mountCascadingPopup(env *filterEnv, m *ui.MenuParts) {
 				cc := conditionCatalog(env.condsSnap)
 				projected := filtercore.ProjectFieldRows(&fc, &cc, dis, unavailableText, &parentScratch)
 				snap := &cascadeFieldsSnap{
-					ids:  make([]string, len(projected)),
-					rows: make([]cascadeFieldRow, len(projected)),
-					byID: make(map[string]cascadeFieldRow, len(projected)),
+					ids:      make([]string, len(projected)),
+					coreRows: make([]filtercore.Row, len(projected)),
+					rows:     make([]cascadeFieldRow, len(projected)),
+					byID:     make(map[string]cascadeFieldRow, len(projected)),
 				}
 				for i, r := range projected {
 					var icon *ui.SVG
@@ -159,6 +170,7 @@ func mountCascadingPopup(env *filterEnv, m *ui.MenuParts) {
 						valid: true,
 					}
 					snap.ids[i] = r.ID
+					snap.coreRows[i] = r
 					snap.rows[i] = item
 					snap.byID[r.ID] = item
 				}
@@ -196,25 +208,7 @@ func mountCascadingPopup(env *filterEnv, m *ui.MenuParts) {
 					return
 				}
 				snap := peekFieldsSnap()
-				targetIdx := -1
-				if len(snap.ids) > 0 {
-					p := min(max(preferredIdx, 0), len(snap.ids)-1)
-					for d := 0; p+d < len(snap.ids) || p-d >= 0; d++ {
-						if p+d < len(snap.ids) {
-							if r := snap.byID[snap.ids[p+d]]; r.valid && !r.row.Disabled {
-								targetIdx = p + d
-								break
-							}
-						}
-						if d > 0 && p-d >= 0 {
-							if r := snap.byID[snap.ids[p-d]]; r.valid && !r.row.Disabled {
-								targetIdx = p - d
-								break
-							}
-						}
-					}
-				}
-				if targetIdx >= 0 {
+				if targetIdx := filtercore.NearestEnabled(snap.coreRows, preferredIdx); targetIdx >= 0 {
 					targetID := snap.ids[targetIdx]
 					if el, ok := fieldEls[targetID]; ok && el.Valid() {
 						el.Focus(ui.FocusOptions{FocusVisible: true})
@@ -251,9 +245,9 @@ func mountCascadingPopup(env *filterEnv, m *ui.MenuParts) {
 				}
 
 				var (
-					triggerFocused bool
-					subFocused     bool
-					lastFieldIdx   = peekFieldRow().row.SourceIndex
+					lastFieldIdx  = peekFieldRow().row.SourceIndex
+					restoreOptID  string
+					hasRestoreOpt bool
 				)
 
 				// Registered before Submenu so LIFO cleanup runs AFTER both the
@@ -266,9 +260,10 @@ func mountCascadingPopup(env *filterEnv, m *ui.MenuParts) {
 					if !panelAlive || !panel.Valid() || !env.alive || !env.openSig.Peek() {
 						return
 					}
-					if !triggerFocused && !subFocused {
+					if focusedBranchID != fieldID {
 						return
 					}
+					focusedBranchID = ""
 					focusNearestField(lastFieldIdx)
 				})
 
@@ -282,7 +277,9 @@ func mountCascadingPopup(env *filterEnv, m *ui.MenuParts) {
 				})
 
 				sub.Trigger.OnFocus(func(in bool) {
-					triggerFocused = in
+					if in {
+						focusedBranchID = fieldID
+					}
 				})
 
 				itemDisabledMemo := ui.NewMemo(func() bool {
@@ -353,6 +350,11 @@ func mountCascadingPopup(env *filterEnv, m *ui.MenuParts) {
 						stylePanel(child, 220, true)
 						child.Direction(directionForRTL(rtl))
 						child.Label(func() string { return readFieldRow().row.Label })
+						child.OnFocus(func(in bool) {
+							if in {
+								focusedBranchID = fieldID
+							}
+						})
 
 						subAlive := true
 						optEls := make(map[string]ui.Element)
@@ -382,6 +384,7 @@ func mountCascadingPopup(env *filterEnv, m *ui.MenuParts) {
 								snap = &cascadeSubSnap{
 									fieldLabel: f.Label,
 									ids:        make([]string, len(projected)),
+									coreRows:   make([]filtercore.Row, len(projected)),
 									rows:       make([]cascadeOptRow, len(projected)),
 									byID:       make(map[string]cascadeOptRow, len(projected)),
 								}
@@ -396,6 +399,7 @@ func mountCascadingPopup(env *filterEnv, m *ui.MenuParts) {
 										valid: true,
 									}
 									snap.ids[i] = r.ID
+									snap.coreRows[i] = r
 									snap.rows[i] = item
 									snap.byID[r.ID] = item
 								}
@@ -434,25 +438,7 @@ func mountCascadingPopup(env *filterEnv, m *ui.MenuParts) {
 								return
 							}
 							snap := peekSubSnap()
-							targetIdx := -1
-							if len(snap.ids) > 0 {
-								p := min(max(preferredIdx, 0), len(snap.ids)-1)
-								for d := 0; p+d < len(snap.ids) || p-d >= 0; d++ {
-									if p+d < len(snap.ids) {
-										if r := snap.byID[snap.ids[p+d]]; r.valid && !r.row.Disabled {
-											targetIdx = p + d
-											break
-										}
-									}
-									if d > 0 && p-d >= 0 {
-										if r := snap.byID[snap.ids[p-d]]; r.valid && !r.row.Disabled {
-											targetIdx = p - d
-											break
-										}
-									}
-								}
-							}
-							if targetIdx >= 0 {
+							if targetIdx := filtercore.NearestEnabled(snap.coreRows, preferredIdx); targetIdx >= 0 {
 								targetID := snap.ids[targetIdx]
 								if el, ok := optEls[targetID]; ok && el.Valid() {
 									el.Focus(ui.FocusOptions{FocusVisible: true})
@@ -552,7 +538,7 @@ func mountCascadingPopup(env *filterEnv, m *ui.MenuParts) {
 							leaf.OnFocus(func(in bool) {
 								leafFocused = in
 								if in {
-									subFocused = true
+									focusedBranchID = fieldID
 									lastFocusedOptID = optionID
 									hasFocusedOpt = true
 								}
@@ -610,11 +596,24 @@ func mountCascadingPopup(env *filterEnv, m *ui.MenuParts) {
 							})
 						})
 
+						if hasRestoreOpt {
+							targetID := restoreOptID
+							hasRestoreOpt = false
+							if el, ok := optEls[targetID]; ok && el.Valid() {
+								el.Focus(ui.FocusOptions{FocusVisible: true})
+							} else {
+								recoverSubmenuFocus(0)
+							}
+						}
+
 						// Registered AFTER ui.For(optionIDs) so LIFO cleanup runs FIRST
-						// when the submenu closes, capturing live child focus state before
-						// individual option cleanups run.
+						// when the submenu closes, preserving the focused option across
+						// RTL remounts while avoiding stale focus recovery on normal close.
 						ui.OnCleanup(func() {
-							subFocused = child.Valid() && ui.Untrack(child.FocusWithin)
+							if env.rtl.Peek() != rtl && child.Valid() && ui.Untrack(child.FocusWithin) && hasFocusedOpt {
+								restoreOptID = lastFocusedOptID
+								hasRestoreOpt = true
+							}
 							subAlive = false
 							subScratch = filtercore.Scratch{}
 							if activeSub == sub {
