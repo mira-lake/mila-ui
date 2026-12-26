@@ -1867,3 +1867,60 @@ func TestTokensAccentSeedPreservesRawLiveThemeAccent(t *testing.T) {
 		t.Fatalf("manual Tokens AccentSeed() = %v, want Action.Primary %v", manual.AccentSeed(), rawSeed)
 	}
 }
+
+func TestDarkStatusBorderContrastAndOLEDBorderHierarchy(t *testing.T) {
+	for _, opts := range allPresetCombos() {
+		if opts.Mode != theme.AppearanceDark {
+			continue
+		}
+		tok := theme.NewAppearance(opts).Tokens()
+		backdrops := []struct {
+			name string
+			col  s.Color
+		}{
+			{"Canvas", tok.Surface.Canvas},
+			{"Base", tok.Surface.Base},
+			{"Raised", tok.Surface.Raised},
+			{"Overlay", theme.Composite(tok.Surface.Overlay, tok.Surface.Canvas)},
+		}
+		statusBorders := []struct {
+			name string
+			col  s.Color
+		}{
+			{"Action.DangerBorder", tok.Action.DangerBorder},
+			{"Status.Danger.Border", tok.Status.Danger.Border},
+			{"Status.Success.Border", tok.Status.Success.Border},
+		}
+		for _, sb := range statusBorders {
+			for _, bd := range backdrops {
+				if r := theme.ContrastRatio(sb.col, bd.col); r < theme.ContrastNonText {
+					t.Errorf("%s %s on %s = %.2f:1, want >= %.1f:1", comboName(opts), sb.name, bd.name, r, theme.ContrastNonText)
+				}
+			}
+		}
+	}
+
+	oled := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}).Tokens()
+	b := oled.Border
+	ladder := []struct {
+		name string
+		col  s.Color
+	}{
+		{"Frame", b.Frame},
+		{"Hairline", b.Hairline},
+		{"Subtle", b.Subtle},
+		{"Base", b.Base},
+		{"Control", b.Control},
+		{"Strong", b.Strong},
+	}
+	for i := 1; i < len(ladder); i++ {
+		prevLum := theme.RelativeLuminance(ladder[i-1].col)
+		curLum := theme.RelativeLuminance(ladder[i].col)
+		if curLum <= prevLum {
+			t.Errorf("OLED border ladder not strictly ascending: %s (%v) <= %s (%v)", ladder[i].name, ladder[i].col, ladder[i-1].name, ladder[i-1].col)
+		}
+	}
+	if r := theme.ContrastRatio(oled.Focus.Ring, b.Control); r < theme.ContrastNonText {
+		t.Errorf("OLED Focus.Ring on Border.Control = %.2f:1, want >= %.1f:1", r, theme.ContrastNonText)
+	}
+}
