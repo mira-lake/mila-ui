@@ -184,7 +184,7 @@ func mountSearchSelect(query *ui.Signal[string], readSelectedID func() string, o
 		unique := snap.popupIndices(ss)
 		var q pickercore.Query
 		var qt string
-		if nav.filterActive.Get() && query != nil {
+		if query != nil {
 			qt = query.Get()
 			q = ss.queryCache.Compile(qt)
 		} else {
@@ -220,10 +220,9 @@ func mountSearchSelect(query *ui.Signal[string], readSelectedID func() string, o
 			return
 		}
 		live := readers.UntrackValue(readRaw)
-		cat := searchOptionCatalog{
-			options: live,
-			detail:  readers.UntrackValue(readDetail),
-			blocked: readers.UntrackValue(readBlocked),
+		cat := searchOptionCatalog{options: live}
+		if o.BlockedReason != nil {
+			cat.blocked = readers.UntrackValue(o.BlockedReason)
 		}
 		if _, ok := pickercore.ValidateEnabledChoice(&cat, id); !ok {
 			return
@@ -333,7 +332,8 @@ func mountSearchSelect(query *ui.Signal[string], readSelectedID func() string, o
 
 				ui.Show(func() bool { return !filteredMemo.Get().suppressed }, func() {
 					selected := ui.NewSelector(ui.NewMemo(readSelectedID))
-					forPopupRows(filteredMemo.Get, func(r popupDisplayRow) {
+					highlight := ui.NewSelector(nav.activeID)
+					mountFlatRows(filteredMemo.Get, nav.activeID, func(r popupDisplayRow) {
 						if r.heading != "" {
 							ui.Text(r.heading).Style(s.Padding(6, 12), paintutil.MutedCaption(tokens))
 							return
@@ -387,7 +387,7 @@ func mountSearchSelect(query *ui.Signal[string], readSelectedID func() string, o
 							}
 
 							readSelected := func() bool { return selected.Is(optID) }
-							readHighlighted := func() bool { return nav.activeID.Get() == optID }
+							readHighlighted := func() bool { return highlight.Is(optID) }
 
 							item := ui.Row().
 								Role(ui.RoleOption).
@@ -395,6 +395,7 @@ func mountSearchSelect(query *ui.Signal[string], readSelectedID func() string, o
 								Label(func() string { return readOpt().Label }).
 								Checked(readHighlighted).
 								AccessSelected(readHighlighted)
+							bindOptionPosition(item, optID, filteredMemo.Get)
 							nav.bindRow(optID, item)
 
 							item.Style(

@@ -14,7 +14,7 @@ import (
 
 func TestPopupSearchDeferredConfirmValidatesLiveCatalog(t *testing.T) {
 	for _, action := range []string{"click", "enter"} {
-		for _, mutation := range []string{"swap", "delete", "disable"} {
+		for _, mutation := range []string{"swap", "rename", "delete", "disable"} {
 			t.Run(action+"/"+mutation, func(t *testing.T) {
 				choices := []picker.SelectOption{
 					{ID: "alpha", Label: "Alpha"},
@@ -22,6 +22,9 @@ func TestPopupSearchDeferredConfirmValidatesLiveCatalog(t *testing.T) {
 				}
 				selected := ui.NewSignal("")
 				query := ui.NewSignal("")
+				if mutation == "rename" {
+					query.Set("Alpha")
+				}
 				changes := 0
 				h := testkit.New(t, func() {
 					picker.Select(selected, func() []picker.SelectOption { return choices }, picker.SelectOptions{
@@ -43,6 +46,8 @@ func TestPopupSearchDeferredConfirmValidatesLiveCatalog(t *testing.T) {
 					switch mutation {
 					case "swap":
 						choices[0], choices[1] = choices[1], choices[0]
+					case "rename":
+						choices[0].Label = "Other"
 					case "delete":
 						choices[0] = picker.SelectOption{ID: "gamma", Label: "Gamma"}
 					case "disable":
@@ -60,9 +65,9 @@ func TestPopupSearchDeferredConfirmValidatesLiveCatalog(t *testing.T) {
 				}
 
 				switch mutation {
-				case "swap":
+				case "swap", "rename":
 					if selected.Peek() != "alpha" || changes != 1 {
-						t.Fatalf("swap confirmed wrong option: selected=%q changes=%d, want alpha 1", selected.Peek(), changes)
+						t.Fatalf("confirmed wrong option: selected=%q changes=%d, want alpha 1", selected.Peek(), changes)
 					}
 				case "delete", "disable":
 					if selected.Peek() != "" || changes != 0 {

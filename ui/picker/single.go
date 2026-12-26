@@ -1,7 +1,6 @@
 package picker
 
 import (
-	"slices"
 	"strings"
 
 	s "github.com/egoist/mygo/style"
@@ -75,16 +74,12 @@ func selectNative(
 		var panelEl ui.Element
 		var rowEls map[string]ui.Element
 		var hoveredOptID string
-		var lastPtrX, lastPtrY float32
-		var hasPtr, ptrMoved bool
 		var typeahead motion.Typeahead
 		var available func() bool
 
 		closePopup := func(returnFocus bool) {
 			wasOpen := openSig.Peek()
 			hoveredOptID = ""
-			ptrMoved = false
-			hasPtr = false
 			typeahead = motion.Typeahead{}
 			if wasOpen {
 				openSig.Set(false)
@@ -106,8 +101,6 @@ func selectNative(
 				return
 			}
 			hoveredOptID = ""
-			ptrMoved = false
-			hasPtr = false
 			typeahead = motion.Typeahead{}
 			if !ro.hasStatusPeek() {
 				snap := snapMemo.Peek()
@@ -219,6 +212,7 @@ func selectNative(
 			ui.AttachTo(frame, selectPlacementToUI(ro.placement), func(panel ui.Element) {
 				panelEl = panel
 				rowEls = make(map[string]ui.Element)
+				trackRowTabStop(activeIDSig, rowEls)
 				ui.OnCleanup(func() {
 					if panelEl == panel {
 						panelEl = ui.Element{}
@@ -245,6 +239,15 @@ func selectNative(
 					if row, ok := rowEls[id]; ok && row.Valid() {
 						row.Focus(ui.FocusOptions{FocusVisible: focusVisible})
 						row.ScrollIntoView(ui.ScrollIntoViewOptions{})
+					} else {
+						mount.AfterFirstLayout(func() {
+							if alive && panel.Valid() && openSig.Peek() && activeIDSig.Peek() == id {
+								if row := rowEls[id]; row.Valid() {
+									row.Focus(ui.FocusOptions{FocusVisible: focusVisible})
+									row.ScrollIntoView(ui.ScrollIntoViewOptions{})
+								}
+							}
+						})
 					}
 				}
 
@@ -256,18 +259,12 @@ func selectNative(
 					focusRow(nextID, focusVisible)
 				}
 
-				panel.OnPointerMove(func(x, y float32) {
-					moved := !hasPtr || overlay.PointerMoved(x, y, lastPtrX, lastPtrY, 0)
-					lastPtrX, lastPtrY = x, y
-					hasPtr = true
-					if moved {
-						ptrMoved = true
-						if id := hoveredOptID; id != "" && alive {
-							snap := snapMemo.Peek()
-							if idx, ok := snap.index.Position(id, true); ok && !snap.list[idx].Disabled {
-								if activeIDSig.Peek() != id {
-									moveActive(id, false)
-								}
+				bindPopupPointer(c, panel, func() {
+					if id := hoveredOptID; id != "" && alive {
+						snap := snapMemo.Peek()
+						if idx, ok := snap.index.Position(id, true); ok && !snap.list[idx].Disabled {
+							if activeIDSig.Peek() != id {
+								moveActive(id, false)
 							}
 						}
 					}
@@ -280,9 +277,21 @@ func selectNative(
 				})
 
 				panel.OnFocusLeave(func() {
-					if alive && openSig.Peek() && !dis.pressedIn() {
-						closePopup(false)
+					if !alive || !openSig.Peek() || dis.deferBlur(panel, func() {
+						if !alive || panelEl != panel || !openSig.Peek() {
+							return
+						}
+						if !trigger.Valid() || !ui.Untrack(trigger.Focused) || dis.Peek() {
+							closePopup(false)
+						} else if id := activeIDSig.Peek(); id != "" && !ro.hasStatusPeek() {
+							focusRow(id, false)
+						} else {
+							panel.Focus()
+						}
+					}) {
+						return
 					}
+					closePopup(false)
 				})
 
 				panel.OverlayShortcut(0, ui.KeyEscape, func() {
@@ -320,10 +329,9 @@ func selectNative(
 						return false
 					}
 					cur := activeIDSig.Peek()
-					curPos := slices.Index(rs.enabledIDs, cur)
+					curPos := rs.enabledIndex(cur)
 					switch k.Key {
 					case ui.KeyDown:
-						ptrMoved = false
 						next := 0
 						if curPos >= 0 {
 							next = min(curPos+1, len(rs.enabledIDs)-1)
@@ -331,7 +339,6 @@ func selectNative(
 						moveActive(rs.enabledIDs[next], true)
 						return true
 					case ui.KeyUp:
-						ptrMoved = false
 						next := len(rs.enabledIDs) - 1
 						if curPos >= 0 {
 							next = max(curPos-1, 0)
@@ -339,11 +346,9 @@ func selectNative(
 						moveActive(rs.enabledIDs[next], true)
 						return true
 					case ui.KeyHome:
-						ptrMoved = false
 						moveActive(rs.enabledIDs[0], true)
 						return true
 					case ui.KeyEnd:
-						ptrMoved = false
 						moveActive(rs.enabledIDs[len(rs.enabledIDs)-1], true)
 						return true
 					case ui.KeyEnter, ui.KeySpace:
@@ -362,7 +367,7 @@ func selectNative(
 							for off := range rs.enabledIDs {
 								id := rs.enabledIDs[(start+off)%len(rs.enabledIDs)]
 								if idx, ok := snap.index.Position(id, true); ok && strings.HasPrefix(strings.ToLower(snap.list[idx].Label), typePrefix) {
-									ptrMoved = false
+
 									moveActive(id, true)
 									return true
 								}
@@ -386,7 +391,8 @@ func selectNative(
 							}
 							selectedRow := selectionReader(selected, nil)
 							minimal := ro.variant == SelectMinimal
-							forPopupRows(rowsSnapMemo.Get, func(r popupDisplayRow) {
+							highlight := ui.NewSelector(activeIDSig)
+							mountFlatRows(rowsSnapMemo.Get, activeIDSig, func(r popupDisplayRow) {
 								if r.heading != "" {
 									mountSelectHeading(r.heading, tokens)
 									return
@@ -400,8 +406,9 @@ func selectNative(
 									} else {
 										item = ui.ButtonBase().Role(ui.RoleOption)
 									}
+									bindOptionPosition(item, optID, rowsSnapMemo.Get)
 									isSelected := selectedRow(optID)
-									isHighlighted := func() bool { return !optDis && activeIDSig.Get() == optID }
+									isHighlighted := func() bool { return !optDis && highlight.Is(optID) }
 									item.Checked(isSelected).AccessSelected(isSelected)
 
 									allowClick := styleSelectOptionRow(
@@ -420,11 +427,6 @@ func selectNative(
 
 									if !optDis {
 										item.TabStop(activeIDSig.Peek() == optID)
-										ui.Watch(activeIDSig.Get, func(cur, _ string) {
-											if item.Valid() {
-												item.TabStop(cur == optID)
-											}
-										})
 										rowEls[optID] = item
 										ui.OnCleanup(func() {
 											if rowEls != nil && rowEls[optID] == item {
@@ -441,12 +443,6 @@ func selectNative(
 												hoveredOptID = optID
 											} else if hoveredOptID == optID {
 												hoveredOptID = ""
-											}
-											if !in || !alive || !ptrMoved {
-												return
-											}
-											if activeIDSig.Peek() != optID {
-												moveActive(optID, false)
 											}
 										})
 										item.OnClick(func() {
@@ -470,18 +466,41 @@ func selectNative(
 					})
 				})
 
-				c.Post(func() {
-					if !alive || !openSig.Peek() || !panel.Valid() {
+				ui.Watch(rowsSnapMemo.Get, func(next, prev *popupSnapshot) {
+					if !alive || !openSig.Peek() {
 						return
 					}
-					if id := activeIDSig.Peek(); id != "" {
-						if row, ok := rowEls[id]; ok && row.Valid() {
-							row.Focus()
-							row.ScrollIntoView(ui.ScrollIntoViewOptions{})
+					id := activeIDSig.Peek()
+					restore := prev == nil
+					if next.enabledIndex(id) < 0 {
+						restore = true
+						at := max(0, prev.enabledIndex(id))
+						id = ""
+						if len(next.enabledIDs) > 0 {
+							id = next.enabledIDs[min(at, len(next.enabledIDs)-1)]
+						}
+						activeIDSig.Set(id)
+					} else if prev != nil {
+						before, _ := prev.rowIndex(id)
+						after, _ := next.rowIndex(id)
+						row := rowEls[id]
+						restore = before != after && row.Valid() && !row.Shown().Empty()
+					}
+					c.Post(func() {
+						if !alive || !openSig.Peek() || !panel.Valid() || activeIDSig.Peek() != id {
 							return
 						}
-					}
-					panel.Focus()
+						if row := rowEls[id]; row.Valid() {
+							if !ui.Untrack(row.Focused) {
+								row.Focus()
+							} else if !restore {
+								return
+							}
+							row.ScrollIntoView(ui.ScrollIntoViewOptions{})
+						} else {
+							panel.Focus()
+						}
+					})
 				})
 			})
 		})
