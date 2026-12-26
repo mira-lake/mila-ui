@@ -79,9 +79,9 @@ func TestDirectoryRevealStopsAndResumesWithMotionPolicy(t *testing.T) {
 					}
 				}
 				h.Frame()
-				if mode == "disabled ancestor" && on && h.FrameRequested() {
-					// Ancestor Disabled is observed during paint; flush the single paint-only
-					// frame for the jumped scroll offset and verify zero subsequent frames.
+				if mode == "disabled ancestor" && h.FrameRequested() {
+					// Ancestor Disabled transitions are observed during paint; flush the single
+					// settle frame and verify zero subsequent frames.
 					h.Frame()
 				}
 			}

@@ -20,6 +20,16 @@ type laneRow struct {
 	top, height float32
 }
 
+type laneMeasureKey struct {
+	itemsRev uint64
+	slotsVer uint64
+	tokStamp uint64
+	active   int
+	rtl      bool
+	colW     float32
+	colH     float32
+}
+
 // laneGeometry owns one mounted column's measured track and frozen paint state,
 // including while an exiting host finishes its exit transition.
 type laneGeometry struct {
@@ -27,6 +37,12 @@ type laneGeometry struct {
 	points  []lanePoint
 	path    ui.Path
 	changed bool
+
+	syncedItemsRev uint64
+	syncedSlotsVer uint64
+	hasSynced      bool
+	measuredKey    laneMeasureKey
+	hasMeasured    bool
 
 	read, dot ui.Path
 	readY     float32
@@ -58,12 +74,19 @@ func (g *laneGeometry) resize(n int) {
 	clear(g.rows[min(n, len(g.rows)):])
 	g.rows = slices.Grow(g.rows[:0], n)[:n]
 	g.changed = true
+	g.hasMeasured = false
 }
 
-func (g *laneGeometry) syncRows(snap tocSnapshot, slots *handlepool.Slots[string]) {
-	g.resize(len(snap.items))
-	for i, item := range snap.items {
-		key := snap.keys[i]
+func (g *laneGeometry) syncRows(its *tocItems, slots *handlepool.Slots[string], slotsVer uint64) {
+	if g.hasSynced && g.syncedItemsRev == its.rev && g.syncedSlotsVer == slotsVer && len(g.rows) == len(its.items) {
+		return
+	}
+	g.syncedItemsRev = its.rev
+	g.syncedSlotsVer = slotsVer
+	g.hasSynced = true
+	g.resize(len(its.items))
+	for i, item := range its.items {
+		key := its.keys[i]
 		el, _ := slots.Get(key)
 		x := 4 + rowIndent(item.Level)
 		row := &g.rows[i]
@@ -72,24 +95,31 @@ func (g *laneGeometry) syncRows(snap tocSnapshot, slots *handlepool.Slots[string
 			row.el = el
 			row.x = x
 			g.changed = true
+			g.hasMeasured = false
 		}
 	}
 }
 
-func (g *laneGeometry) measure(originY float32) {
+func (g *laneGeometry) measure(originY float32, key laneMeasureKey) {
+	if g.hasMeasured && !g.changed && g.measuredKey == key {
+		return
+	}
 	ready := true
 	for i := range g.rows {
 		row := &g.rows[i]
 		box := row.el.LayoutBounds()
 		top := box.Y - originY
 		// Subtracting a fractional scroll origin can round the local offset.
-		// Keep it when it still places the row at its committed window Y.
-		if (row.top != top && originY+row.top != box.Y) || row.height != box.H {
+		// Keep it when it still places the row within subpixel precision.
+		if (row.top != top && originY+row.top != box.Y && math.Abs(float64(row.top-top)) > 0.01) ||
+			math.Abs(float64(row.height-box.H)) > 0.01 {
 			row.top, row.height = top, box.H
 			g.changed = true
 		}
 		ready = ready && box.H > 0
 	}
+	g.measuredKey = key
+	g.hasMeasured = ready
 	if !g.changed {
 		return
 	}
