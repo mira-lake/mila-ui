@@ -26,6 +26,18 @@ const (
 	SpringDecline
 )
 
+// SettleSpringFor returns the spring curve and initial release velocity for a
+// settling row pose.
+func SettleSpringFor(sp SettlePose) (SpringKind, float32) {
+	if sp.Declined {
+		return SpringDecline, 0
+	}
+	if sp.Primary {
+		return SpringSettle, kernelbase.FiniteOrZero32(sp.Velocity)
+	}
+	return SpringNeighbor, 0
+}
+
 // RowPose describes the engine-independent visual transform, spring, z-order,
 // and state flags for one row in a single frame.
 type RowPose struct {
@@ -95,7 +107,7 @@ func PlanRowPoses(
 		return frame
 	}
 
-	activeVisual := visualActive && activeIdx >= 0 && activeIdx < n && len(slots) == n
+	activeVisual := visualActive && activeIdx >= 0 && activeIdx < n && targetIdx >= 0 && targetIdx < n && len(slots) == n
 	if !activeVisual && reduced {
 		if d.DropGlowID != "" {
 			d.DropGlowID = ""
@@ -115,7 +127,6 @@ func PlanRowPoses(
 		dst = make([]RowPose, n)
 	} else {
 		dst = dst[:n]
-		clear(dst)
 	}
 	frame.Poses = dst
 
@@ -144,6 +155,8 @@ func PlanRowPoses(
 			if reduced {
 				if shift != 0 {
 					dst[i] = RowPose{Kind: PoseTranslate, OffsetY: shift}
+				} else {
+					dst[i] = RowPose{}
 				}
 			} else {
 				dst[i] = RowPose{
@@ -206,16 +219,7 @@ func PlanRowPoses(
 		}
 		dropGlow := i == dropGlowIdx
 		if sp, ok := d.Settles[id]; ok {
-			spring := SpringNeighbor
-			vel := float32(0)
-			if sp.Primary {
-				spring = SpringSettle
-				vel = kernelbase.FiniteOrZero32(sp.Velocity)
-			}
-			if sp.Declined {
-				spring = SpringDecline
-				vel = 0
-			}
+			spring, vel := SettleSpringFor(sp)
 			z := 0
 			if sp.Primary {
 				z = 8

@@ -131,7 +131,7 @@ func TestGeometrySlotsSpanLandingHysteresisAndNonFiniteGuards(t *testing.T) {
 	if target != 0 || raw != 2 || !dis {
 		t.Fatalf("AllowedLandingSlot rejected = (%d, %d, %v)", target, raw, dis)
 	}
-	target, raw, dis = AllowedLandingSlot(slots, 2, 2, 0, func(_, r int) int {
+	target, raw, dis = AllowedLandingSlot(slots, 2, 2, 0, func(_ []RowSlot, _, r int, _ float32) int {
 		if r == 0 {
 			return 1
 		}

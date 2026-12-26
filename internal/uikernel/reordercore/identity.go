@@ -17,7 +17,7 @@ func SyncItems(s *IdentityState, items ItemList, pruneStale func(present map[str
 	if s == nil {
 		return false
 	}
-	if EqualIDs(s.ItemIDs, items) {
+	if s.ItemIDs != nil && EqualIDs(s.ItemIDs, items) {
 		return s.IDsValid
 	}
 	s.ItemIDs = SnapshotIDs(items)
@@ -34,7 +34,8 @@ func SyncItems(s *IdentityState, items ItemList, pruneStale func(present map[str
 }
 
 // RecordIdleOrder captures the current item ID snapshot as the resting order
-// once the list and every row have positive finite measured bounds.
+// once the list has positive finite width and every row has positive finite
+// height (with all rectangle components finite).
 func (s *IdentityState) RecordIdleOrder(listBounds Rect, rowCount int, rowBounds func(int) Rect) {
 	if s == nil || kernelbase.StringsEqual(s.LastIDs, s.ItemIDs) || !kernelbase.IsFiniteRect(listBounds) || listBounds.W <= 0 {
 		return
@@ -128,10 +129,11 @@ func ItemIndexByID(items ItemList, id string) int {
 }
 
 // PrepareMovable computes per-row movability flags into dst (reusing capacity
-// when available) by combining each item's Disabled flag, optional precomputed
-// eligibility slice, and optional canStart policy predicate. When both
-// eligible and canStart are nil, it returns nil and true so callers skip
-// per-row lookups.
+// when available) by combining each item's Disabled flag, optional read-only
+// precomputed eligibility slice, and optional canStart policy predicate.
+// eligible is never mutated unless it aliases dst at index 0 for in-place
+// filtering (shifted overlap is unsupported). When both eligible and canStart
+// are nil, it returns nil and true so callers skip per-row lookups.
 func PrepareMovable(dst []bool, items ItemList, eligible []bool, canStart func(int) bool) (movable []bool, anyMovable bool) {
 	if eligible == nil && canStart == nil {
 		return nil, true
@@ -143,15 +145,10 @@ func PrepareMovable(dst []bool, items ItemList, eligible []bool, canStart func(i
 	if n == 0 {
 		return nil, false
 	}
-	if eligible != nil && len(eligible) == n {
-		movable = eligible
+	if cap(dst) < n {
+		movable = make([]bool, n)
 	} else {
-		if cap(dst) < n {
-			movable = make([]bool, n)
-		} else {
-			movable = dst[:n]
-			clear(movable)
-		}
+		movable = dst[:n]
 	}
 	for i := range n {
 		item := items.ItemMeta(i)

@@ -1,7 +1,6 @@
 package reorderlist
 
 import (
-	"math"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -10,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -17,6 +17,11 @@ import (
 const gridGapDIP = theme.SpaceInline
 
 type gridOverlayKey uint64
+
+type gridMeasuredCell struct {
+	idx int
+	r   ui.Rect
+}
 
 type gridCellRec struct {
 	id     string
@@ -33,14 +38,19 @@ type gridDragState struct {
 	tokens    ui.Reader[*theme.Tokens]
 	disabled  ui.Reader[bool]
 	winActive ui.Reader[bool]
+	winHidden ui.Reader[bool]
+	inView    ui.Reader[bool]
 	rtl       ui.Reader[bool]
 	opts      GridOptions
 	readItems func() []GridItem
 	positions func() map[string]int
 
-	alive    bool
-	orderGen uint64
-	mounted  map[string]*gridCellRec
+	alive        bool
+	seenInView   bool
+	inAutoScroll bool
+	orderGen     uint64
+	mounted      map[string]*gridCellRec
+	measuredBuf  []gridMeasuredCell
 
 	draggingSig   *ui.Signal[bool]
 	activeIDSig   *ui.Signal[string]
@@ -52,14 +62,15 @@ type gridDragState struct {
 	pressID         string
 	pressOrderGen   uint64
 	pressWin        ui.Point
-	grabOff         ui.Point
+	grabOffLocal    ui.Point
 	lastWinPt       ui.Point
+	lastLocalPt     ui.Point
+	hasLocalPt      bool
 	lifted          bool
 	canceled        bool
 	validDrop       bool
 	fromIdx         int
 	targetIdx       int
-	disallowed      bool
 	suppressClickID string
 
 	lastAutoScroll   time.Time
@@ -68,10 +79,20 @@ type gridDragState struct {
 	cols    int
 	cellW   float32
 	cellH   float32
+	gapX    float32
+	gapY    float32
 	strideX float32
 	strideY float32
 	col0X   float32
 	row0Y   float32
+
+	poseSynced  bool
+	poseFrom    int
+	poseTarget  int
+	poseCols    int
+	poseStrideX float32
+	poseStrideY float32
+	poseRTL     bool
 
 	landingWell reordercore.LandingWell
 }
@@ -109,6 +130,8 @@ func (d *gridDragState) bindGrid(
 	d.tokens = tokens
 	d.disabled = disabled
 	d.winActive = d.c.WindowActive()
+	d.winHidden = d.c.WindowHidden()
+	d.inView = grid.Element.InView(ui.InViewOptions{})
 	d.rtl = rtl
 
 	grid.Element.Draw(func(p *ui.Painter, r ui.Rect) {
@@ -119,21 +142,37 @@ func (d *gridDragState) bindGrid(
 		paintGridLandingWell(p, r, d.landingWell, tok)
 	})
 
-	ui.Watch(disabled.Get, func(off, _ bool) {
+	readers.WatchBool(disabled.Get, func(off, _ bool) {
 		if off {
 			d.cancel(true)
 		}
 	})
 
-	ui.Watch(d.winActive.Get, func(active, _ bool) {
+	readers.WatchBool(d.winActive.Get, func(active, _ bool) {
 		if !active && (d.pressing || d.lifted) {
 			d.cancel(true)
 		}
 	})
 
+	readers.WatchBool(d.winHidden.Get, func(hidden, _ bool) {
+		if hidden && (d.pressing || d.lifted) {
+			d.cancel(true)
+		}
+	})
+
+	readers.WatchBool(d.inView.Get, func(in, _ bool) {
+		if in {
+			d.seenInView = true
+			return
+		}
+		if d.seenInView && (d.pressing || d.lifted) {
+			d.cancel(true)
+		}
+	})
+
 	ui.Watch(scroll.Y, func(_, _ float32) {
-		if d.alive && d.lifted && !d.canceled {
-			d.refreshDragTarget(d.lastWinPt)
+		if d.alive && d.lifted && !d.canceled && !d.inAutoScroll {
+			d.refreshDragTarget(d.lastWinPt, false)
 		}
 	})
 
@@ -142,6 +181,37 @@ func (d *gridDragState) bindGrid(
 		d.stopAutoScroll()
 		d.cancel(false)
 	})
+}
+
+func (d *gridDragState) checkAvailableSync() bool {
+	if !d.alive || d.grid == nil || !d.grid.Valid() {
+		return false
+	}
+	if d.disabled != nil && d.disabled.Peek() {
+		return false
+	}
+	if d.winHidden != nil && d.winHidden.Peek() {
+		return false
+	}
+	if d.winActive != nil && !d.winActive.Peek() {
+		return false
+	}
+	if d.seenInView && d.inView != nil && !d.inView.Peek() {
+		return false
+	}
+	shown := d.grid.Element.Shown()
+	return shown.W > 0 && shown.H > 0
+}
+
+func (d *gridDragState) syncFloatItem(items []GridItem, pos map[string]int) {
+	if !d.alive || !d.lifted || d.pressID == "" {
+		return
+	}
+	idx, ok := pos[d.pressID]
+	if !ok || idx < 0 || idx >= len(items) {
+		return
+	}
+	d.floatItemSig.Set(items[idx])
 }
 
 func (d *gridDragState) mountOverlay() {
@@ -159,8 +229,8 @@ func (d *gridDragState) mountOverlay() {
 				if !d.alive || !d.lifted || d.canceled {
 					return
 				}
-				lb := catcher.LayoutBounds()
-				d.updateDrag(ui.Point{X: lb.X + x, Y: lb.Y + y})
+				wx, wy := catcher.LocalToWindow(x, y)
+				d.updateDrag(ui.Point{X: wx, Y: wy})
 			})
 			mount.ObserveInput(layer, func(ev ui.InputEvent) {
 				if !d.alive || !d.lifted {
@@ -179,8 +249,12 @@ func (d *gridDragState) mountOverlay() {
 						d.cancel(true)
 						return
 					}
-					lb := layer.LayoutBounds()
-					d.refreshDragTarget(ui.Point{X: lb.X + ev.X, Y: lb.Y + ev.Y})
+					if !d.checkAvailableSync() {
+						d.cancel(true)
+						return
+					}
+					wx, wy := layer.LocalToWindow(ev.X, ev.Y)
+					d.refreshDragTarget(ui.Point{X: wx, Y: wy}, true)
 					d.finishDragRelease()
 				}
 			})
@@ -263,6 +337,9 @@ func (d *gridDragState) registerCell(item GridItem, el ui.Element) {
 		if d.mounted[item.ID] == rec {
 			delete(d.mounted, item.ID)
 		}
+		if d.pressing && !d.lifted && d.pressID == item.ID {
+			d.cancel(false)
+		}
 	})
 
 	el.Style(
@@ -279,7 +356,7 @@ func (d *gridDragState) registerCell(item GridItem, el ui.Element) {
 		if item.ID == d.pressID {
 			d.floatItemSig.Set(item)
 		} else {
-			d.syncSingleCellPose(rec, true)
+			d.syncSingleCellPose(rec, d.positions(), true)
 		}
 	}
 
@@ -309,7 +386,7 @@ func (d *gridDragState) handlePointer(item GridItem, el ui.Element, ev ui.Pointe
 			}
 			return
 		}
-		if d.disabled != nil && d.disabled.Peek() {
+		if !d.checkAvailableSync() {
 			return
 		}
 		items := d.readItems()
@@ -318,24 +395,35 @@ func (d *gridDragState) handlePointer(item GridItem, el ui.Element, ev ui.Pointe
 		if !ok || idx < 0 || idx >= len(items) {
 			return
 		}
-		lb := el.LayoutBounds()
+		lx, ly, ok := d.grid.Element.WindowToLocal(ev.Window.X, ev.Window.Y)
+		if !ok {
+			return
+		}
+		gridLB := d.grid.Element.LayoutBounds()
+		cellLB := el.LayoutBounds()
 		d.pressing = true
 		d.pressID = item.ID
 		d.pressOrderGen = d.orderGen
 		d.pressWin = ev.Window
-		d.grabOff = ui.Point{X: ev.Window.X - lb.X, Y: ev.Window.Y - lb.Y}
+		d.grabOffLocal = ui.Point{
+			X: lx - (cellLB.X - gridLB.X),
+			Y: ly - (cellLB.Y - gridLB.Y),
+		}
+		d.lastWinPt = ev.Window
+		d.lastLocalPt = ui.Point{X: lx, Y: ly}
+		d.hasLocalPt = true
 		d.lifted = false
 		d.canceled = false
 		d.fromIdx = idx
 		d.targetIdx = idx
-		d.disallowed = false
+		d.poseSynced = false
 		d.suppressClickID = ""
 
 	case ui.PointerMove:
 		if !d.pressing || d.pressID != item.ID || d.canceled {
 			return
 		}
-		if d.disabled != nil && d.disabled.Peek() {
+		if !d.checkAvailableSync() {
 			d.cancel(true)
 			return
 		}
@@ -349,9 +437,6 @@ func (d *gridDragState) handlePointer(item GridItem, el ui.Element, ev ui.Pointe
 			if dx*dx+dy*dy < reordercore.DragThreshold*reordercore.DragThreshold {
 				return
 			}
-			if !d.measureGrid() {
-				return
-			}
 			items := d.readItems()
 			pos := d.positions()
 			idx, ok := pos[item.ID]
@@ -362,10 +447,17 @@ func (d *gridDragState) handlePointer(item GridItem, el ui.Element, ev ui.Pointe
 			d.fromIdx = idx
 			d.targetIdx = idx
 			d.lifted = true
+			d.poseSynced = false
+			if !d.refreshDragTarget(ev.Window, false) {
+				d.lifted = false
+				return
+			}
 			d.suppressClickID = item.ID
 			d.floatItemSig.Set(items[idx])
 			d.activeIDSig.Set(item.ID)
 			d.draggingSig.Set(true)
+			d.stepAutoScroll()
+			return
 		}
 		d.updateDrag(ev.Window)
 
@@ -374,7 +466,11 @@ func (d *gridDragState) handlePointer(item GridItem, el ui.Element, ev ui.Pointe
 			return
 		}
 		if d.lifted {
-			d.refreshDragTarget(ev.Window)
+			if !d.checkAvailableSync() {
+				d.cancel(true)
+			} else {
+				d.refreshDragTarget(ev.Window, true)
+			}
 			d.finishDragRelease()
 			return
 		}
@@ -400,7 +496,7 @@ func (d *gridDragState) finishDragRelease() {
 	validDrop := d.validDrop
 	from, to := d.fromIdx, d.targetIdx
 	sameOrder := d.orderGen == d.pressOrderGen
-	disabledNow := d.disabled != nil && d.disabled.Peek()
+	availableNow := d.checkAvailableSync()
 	pressID := d.pressID
 
 	d.pressing = false
@@ -408,7 +504,7 @@ func (d *gridDragState) finishDragRelease() {
 	if wasLifted {
 		d.suppressClickID = pressID
 		d.finishVisuals(true)
-		if !wasCanceled && !disabledNow && sameOrder && validDrop && to != from {
+		if !wasCanceled && availableNow && sameOrder && validDrop && to != from {
 			commitGridMove(d.readItems(), from, to, d.opts)
 		}
 	} else if wasCanceled {
@@ -427,25 +523,30 @@ func (d *gridDragState) stopAutoScroll() {
 
 func (d *gridDragState) cancel(keepSuppress bool) {
 	d.stopAutoScroll()
+	hadPress := d.pressing
+	pressID := d.pressID
 	if d.lifted {
 		if keepSuppress {
-			d.suppressClickID = d.pressID
+			d.suppressClickID = pressID
 		}
 		d.finishVisuals(true)
 	}
-	if d.pressing {
-		d.canceled = true
+	if hadPress {
 		if keepSuppress {
-			d.suppressClickID = d.pressID
+			d.suppressClickID = pressID
 		}
+		d.pressing = false
+		d.pressID = ""
+		d.canceled = false
 	}
 }
 
 func (d *gridDragState) finishVisuals(snap bool) {
 	d.stopAutoScroll()
 	d.lifted = false
-	d.disallowed = false
 	d.validDrop = false
+	d.hasLocalPt = false
+	d.poseSynced = false
 	if d.activeIDSig.Peek() != "" {
 		d.activeIDSig.Set("")
 	}
@@ -455,6 +556,7 @@ func (d *gridDragState) finishVisuals(snap bool) {
 	if d.disallowedSig.Peek() {
 		d.disallowedSig.Set(false)
 	}
+	d.floatItemSig.Set(GridItem{})
 	if d.landingWell.Visible {
 		d.landingWell = reordercore.LandingWell{}
 		if d.grid != nil && d.grid.Valid() {
@@ -472,118 +574,85 @@ func (d *gridDragState) finishVisuals(snap bool) {
 	}
 }
 
-func (d *gridDragState) measureGrid() bool {
-	if d.grid == nil || !d.grid.Valid() {
-		return false
+func (d *gridDragState) invalidateCandidate() {
+	d.validDrop = false
+	d.targetIdx = d.fromIdx
+	if d.disallowedSig.Peek() {
+		d.disallowedSig.Set(false)
 	}
-	gridLB := d.grid.Element.LayoutBounds()
-	if gridLB.W <= 0 || gridLB.H <= 0 {
-		return false
-	}
-	pos := d.positions()
-	var anchorLB ui.Rect
-	anchorIdx := -1
-	for id, rec := range d.mounted {
-		if !rec.el.Valid() {
-			continue
-		}
-		idx, ok := pos[id]
-		if !ok {
-			continue
-		}
-		lb := rec.el.LayoutBounds()
-		if lb.W > 0 && lb.H > 0 {
-			anchorLB = lb
-			anchorIdx = idx
-			break
+	if d.landingWell.Visible {
+		d.landingWell = reordercore.LandingWell{}
+		if d.grid != nil && d.grid.Valid() {
+			d.grid.Element.Repaint()
 		}
 	}
-	if anchorIdx < 0 {
-		return false
+	if d.poseSynced {
+		d.poseSynced = false
+		for _, rec := range d.mounted {
+			if rec.target.Peek() != (ui.Point{}) {
+				rec.target.Set(ui.Point{})
+			}
+		}
 	}
-	const gridPad = float32(8)
-	innerW := max(anchorLB.W, gridLB.W-2*gridPad)
-	cols := max(1, int(math.Round(float64((innerW+gridGapDIP)/(anchorLB.W+gridGapDIP)))))
-	strideX := anchorLB.W + gridGapDIP
-	strideY := anchorLB.H + gridGapDIP
-	row, col := anchorIdx/cols, anchorIdx%cols
-	rtl := d.rtl != nil && d.rtl.Peek()
-
-	var col0X float32
-	if rtl {
-		col0X = anchorLB.X + float32(col)*strideX
-	} else {
-		col0X = anchorLB.X - float32(col)*strideX
-	}
-	row0Y := anchorLB.Y - float32(row)*strideY
-
-	d.cols = cols
-	d.cellW = anchorLB.W
-	d.cellH = anchorLB.H
-	d.strideX = strideX
-	d.strideY = strideY
-	d.col0X = col0X
-	d.row0Y = row0Y
-	return true
-}
-
-func (d *gridDragState) slotWinRect(slotIdx int) ui.Rect {
-	row, col := slotIdx/d.cols, slotIdx%d.cols
-	rtl := d.rtl != nil && d.rtl.Peek()
-	var x float32
-	if rtl {
-		x = d.col0X - float32(col)*d.strideX
-	} else {
-		x = d.col0X + float32(col)*d.strideX
-	}
-	y := d.row0Y + float32(row)*d.strideY
-	return ui.Rect{X: x, Y: y, W: d.cellW, H: d.cellH}
-}
-
-func (d *gridDragState) slotAtPoint(pt ui.Point, count int) int {
-	if count <= 1 || d.cols <= 0 || d.strideX <= 0 || d.strideY <= 0 {
-		return 0
-	}
-	rows := (count + d.cols - 1) / d.cols
-	row := int(math.Floor(float64((pt.Y - d.row0Y + gridGapDIP/2) / d.strideY)))
-	row = max(0, min(row, rows-1))
-	rtl := d.rtl != nil && d.rtl.Peek()
-	var col int
-	if rtl {
-		col = int(math.Floor(float64((d.col0X + d.cellW - pt.X + gridGapDIP/2) / d.strideX)))
-	} else {
-		col = int(math.Floor(float64((pt.X - d.col0X + gridGapDIP/2) / d.strideX)))
-	}
-	col = max(0, min(col, d.cols-1))
-	idx := row*d.cols + col
-	return max(0, min(idx, count-1))
 }
 
 func (d *gridDragState) updateDrag(winPt ui.Point) {
-	d.refreshDragTarget(winPt)
-	d.stepAutoScroll()
+	if d.refreshDragTarget(winPt, false) {
+		d.stepAutoScroll()
+	}
 }
 
-func (d *gridDragState) refreshDragTarget(winPt ui.Point) {
+func (d *gridDragState) refreshDragTarget(winPt ui.Point, forRelease bool) bool {
 	d.lastWinPt = winPt
-	if !d.measureGrid() {
-		return
+	if !d.checkAvailableSync() {
+		d.invalidateCandidate()
+		return false
 	}
 	items := d.readItems()
 	if len(items) == 0 {
 		d.cancel(true)
-		return
+		return false
+	}
+	pos := d.positions()
+	if !d.measureGrid(pos, len(items)) {
+		d.invalidateCandidate()
+		return false
+	}
+	lx, ly, ok := d.grid.Element.WindowToLocal(winPt.X, winPt.Y)
+	if !ok {
+		d.hasLocalPt = false
+		d.invalidateCandidate()
+		return false
+	}
+	localPt := ui.Point{X: lx, Y: ly}
+	d.lastLocalPt = localPt
+	d.hasLocalPt = true
+
+	// Project the floating card rect from grid-local coordinates to window
+	// coordinates so transformed (scaled/translated) ancestors match visually.
+	fx := lx - d.grabOffLocal.X
+	fy := ly - d.grabOffLocal.Y
+	wx0, wy0 := d.grid.Element.LocalToWindow(fx, fy)
+	wx1, wy1 := d.grid.Element.LocalToWindow(fx+d.cellW, fy+d.cellH)
+	floatW := wx1 - wx0
+	if floatW < 0 {
+		wx0, floatW = wx1, -floatW
+	}
+	floatH := wy1 - wy0
+	if floatH < 0 {
+		wy0, floatH = wy1, -floatH
 	}
 	d.floatPosSig.Set(ui.Rect{
-		X: winPt.X - d.grabOff.X,
-		Y: winPt.Y - d.grabOff.Y,
-		W: d.cellW,
-		H: d.cellH,
+		X: wx0,
+		Y: wy0,
+		W: floatW,
+		H: floatH,
 	})
 
-	gridLB := d.grid.Element.LayoutBounds()
-	insideGrid := winPt.X >= gridLB.X && winPt.X <= gridLB.X+gridLB.W &&
-		winPt.Y >= gridLB.Y && winPt.Y <= gridLB.Y+gridLB.H
+	shown := d.grid.Element.Shown()
+	insideGrid := shown.W > 0 && shown.H > 0 &&
+		lx >= shown.X && lx <= shown.X+shown.W &&
+		ly >= shown.Y && ly <= shown.Y+shown.H
 
 	var nextTarget int
 	var disallowed bool
@@ -592,9 +661,10 @@ func (d *gridDragState) refreshDragTarget(winPt ui.Point) {
 		d.validDrop = false
 		nextTarget = d.fromIdx
 	} else {
-		cand := d.slotAtPoint(winPt, len(items))
+		cand := d.slotAtLocalPoint(localPt, len(items))
 		nextTarget = cand
-		if cand != d.fromIdx && d.opts.CanMove != nil {
+		// On release, defer the single authoritative CanMove check to commitGridMove.
+		if !forRelease && cand != d.fromIdx && d.opts.CanMove != nil {
 			if !d.opts.CanMove(Move{ID: d.pressID, From: d.fromIdx, To: cand}) {
 				disallowed = true
 				nextTarget = d.fromIdx
@@ -605,13 +675,13 @@ func (d *gridDragState) refreshDragTarget(winPt ui.Point) {
 		if disallowed {
 			wellSlot = d.fromIdx
 		}
-		slotR := d.slotWinRect(wellSlot)
+		slotR := d.slotLocalRect(wellSlot)
 		nextWell = reordercore.LandingWell{
 			Visible:    true,
 			Disallowed: disallowed,
 			Rect: reordercore.Rect{
-				X: slotR.X - gridLB.X,
-				Y: slotR.Y - gridLB.Y,
+				X: slotR.X,
+				Y: slotR.Y,
 				W: slotR.W,
 				H: slotR.H,
 			},
@@ -619,7 +689,6 @@ func (d *gridDragState) refreshDragTarget(winPt ui.Point) {
 	}
 
 	d.targetIdx = nextTarget
-	d.disallowed = disallowed
 	if d.disallowedSig.Peek() != disallowed {
 		d.disallowedSig.Set(disallowed)
 	}
@@ -629,38 +698,52 @@ func (d *gridDragState) refreshDragTarget(winPt ui.Point) {
 		d.grid.Element.Repaint()
 	}
 
-	for _, rec := range d.mounted {
-		d.syncSingleCellPose(rec, false)
+	rtl := d.rtl != nil && d.rtl.Peek()
+	if !d.poseSynced || d.poseFrom != d.fromIdx || d.poseTarget != d.targetIdx ||
+		d.poseCols != d.cols || d.poseStrideX != d.strideX || d.poseStrideY != d.strideY || d.poseRTL != rtl {
+		d.poseSynced = true
+		d.poseFrom = d.fromIdx
+		d.poseTarget = d.targetIdx
+		d.poseCols = d.cols
+		d.poseStrideX = d.strideX
+		d.poseStrideY = d.strideY
+		d.poseRTL = rtl
+		for _, rec := range d.mounted {
+			d.syncSingleCellPose(rec, pos, false)
+		}
 	}
+	return true
 }
 
 func (d *gridDragState) stepAutoScroll() {
-	if !d.alive || !d.lifted || d.canceled || d.scroll == nil || d.grid == nil || !d.grid.Valid() {
+	if !d.alive || !d.lifted || d.canceled || d.scroll == nil || !d.hasLocalPt {
 		d.stopAutoScroll()
 		return
 	}
-	if d.disabled != nil && d.disabled.Peek() {
+	if !d.checkAvailableSync() {
 		d.cancel(true)
 		return
 	}
-	if d.winActive != nil && !d.winActive.Peek() {
+	shown := d.grid.Element.Shown()
+	sy := ui.Untrack(d.scroll.Y)
+	maxY := ui.Untrack(d.scroll.MaxY)
+	if maxY <= 0 {
 		d.stopAutoScroll()
 		return
 	}
-	gridLB := d.grid.Element.LayoutBounds()
-	sy := ui.Untrack(d.scroll.Y)
-	maxY := ui.Untrack(d.scroll.MaxY)
 	res := reordercore.StepAutoScroll(&d.lastAutoScroll, reordercore.AutoScrollInput{
-		Viewport:      reordercore.Rect{X: 0, Y: 0, W: gridLB.W, H: gridLB.H},
-		ListBounds:    reordercore.Rect{X: 0, Y: -sy, W: gridLB.W, H: gridLB.H + maxY},
+		Viewport:      reordercore.Rect{X: shown.X, Y: shown.Y, W: shown.W, H: shown.H},
+		ListBounds:    reordercore.Rect{X: 0, Y: -sy, W: shown.X + shown.W, H: shown.H + maxY},
 		ScrollY:       sy,
 		MaxScrollY:    maxY,
-		PointerLocalX: d.lastWinPt.X - gridLB.X,
-		PointerLocalY: (d.lastWinPt.Y - gridLB.Y) + sy,
+		PointerLocalX: d.lastLocalPt.X,
+		PointerLocalY: d.lastLocalPt.Y + sy,
 		Now:           d.c.Now(),
 	}, autoScrollConfig)
 	if res.Scrolled {
+		d.inAutoScroll = true
 		d.scroll.ScrollTo(ui.Untrack(d.scroll.X), res.NextScrollY)
+		d.inAutoScroll = false
 	}
 	if d.autoScrollCancel != nil {
 		d.autoScrollCancel()
@@ -677,16 +760,15 @@ func (d *gridDragState) stepAutoScroll() {
 				return
 			}
 			d.stepAutoScroll()
-			d.refreshDragTarget(d.lastWinPt)
+			d.refreshDragTarget(d.lastWinPt, false)
 		})
 	}
 }
 
-func (d *gridDragState) syncSingleCellPose(rec *gridCellRec, snap bool) {
+func (d *gridDragState) syncSingleCellPose(rec *gridCellRec, pos map[string]int, snap bool) {
 	if rec == nil || rec.id == d.pressID {
 		return
 	}
-	pos := d.positions()
 	idx, ok := pos[rec.id]
 	if !ok {
 		return
@@ -697,9 +779,12 @@ func (d *gridDragState) syncSingleCellPose(rec *gridCellRec, snap bool) {
 	} else if d.targetIdx < d.fromIdx && idx >= d.targetIdx && idx < d.fromIdx {
 		preview = idx + 1
 	}
-	curR := d.slotWinRect(idx)
-	nextR := d.slotWinRect(preview)
-	next := ui.Point{X: nextR.X - curR.X, Y: nextR.Y - curR.Y}
+	var next ui.Point
+	if preview != idx {
+		curR := d.slotLocalRect(idx)
+		nextR := d.slotLocalRect(preview)
+		next = ui.Point{X: nextR.X - curR.X, Y: nextR.Y - curR.Y}
+	}
 	if rec.target.Peek() != next {
 		rec.target.Set(next)
 	}
@@ -707,52 +792,4 @@ func (d *gridDragState) syncSingleCellPose(rec *gridCellRec, snap bool) {
 		paintutil.Snap(rec.poseX, next.X)
 		paintutil.Snap(rec.poseY, next.Y)
 	}
-}
-
-func paintGridLandingWell(p *ui.Painter, r ui.Rect, wellSpec reordercore.LandingWell, tok *theme.Tokens) {
-	if !wellSpec.Visible {
-		return
-	}
-	landW, landH := wellSpec.Rect.W, wellSpec.Rect.H
-	if landW <= 12 || landH <= 12 {
-		return
-	}
-	selection := reorderSelection(tok, s.Color{})
-	fill := paintutil.Color(p.Theme(), tok.Surface.Inset)
-	rim := paintutil.Color(p.Theme(), selection.Border)
-	if wellSpec.Disallowed {
-		rim = paintutil.Color(p.Theme(), tok.Status.Danger.Border)
-	}
-	const inset = float32(1)
-	well := ui.Rect{
-		X: r.X + wellSpec.Rect.X + inset,
-		Y: r.Y + wellSpec.Rect.Y + inset,
-		W: landW - inset*2,
-		H: landH - inset*2,
-	}
-	p.Fill(well, fill, tok.Radius.Control)
-	p.Border(well, rim, 1, tok.Radius.Control)
-}
-
-func renderLiftedGridTile(itemSig *ui.Signal[GridItem], tokens ui.Reader[*theme.Tokens]) {
-	ui.Row().Style(
-		s.Size(s.Fill),
-		s.Align(s.Center),
-		s.Padding(theme.SpaceControl),
-		s.Gap(theme.SpaceControl),
-	).Children(func() {
-		ui.Show(func() bool { return itemSig.Get().Icon != nil }, func() {
-			ui.Icon(func() *ui.SVG { return itemSig.Get().Icon }).
-				Style(s.Size(theme.IconDefault), s.NoShrink(true), paintutil.PrimaryText(tokens)).
-				AccessHidden(true)
-		})
-		ui.Column().Style(s.MinWidth(0), s.Grow(1), s.Gap(theme.SpaceMicro)).Children(func() {
-			ui.Text(func() string { return itemSig.Get().Label }).
-				Style(s.SingleLine(true), s.FontWeight(s.Medium), paintutil.BodySize(tokens), paintutil.PrimaryText(tokens))
-			ui.Show(func() bool { return itemSig.Get().Detail != "" }, func() {
-				ui.Text(func() string { return itemSig.Get().Detail }).
-					Style(s.SingleLine(true), s.FontFeatures("tnum"), paintutil.CaptionSize(tokens), paintutil.SecondaryText(tokens))
-			})
-		})
-	})
 }

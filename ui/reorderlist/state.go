@@ -12,11 +12,13 @@ import (
 // subscribe inside MyGo reactive scopes.
 type State struct {
 	rev            *ui.Signal[uint64]
+	dragRev        *ui.Signal[uint64]
 	groupSeen      map[string]bool
 	scroll         *ui.ScrollState
 	pressScroll    *ui.ScrollState
 	identity       reordercore.IdentityState
 	focus          reordercore.FocusState
+	revealSeq      uint64
 	drag           reordercore.DragState
 	groupLayout    reordercore.GroupLayout
 	poseScratch    []reordercore.RowPose
@@ -34,6 +36,9 @@ func (s *State) ensureSignals() {
 	}
 	if s.rev == nil {
 		s.rev = ui.NewSignal[uint64](0).OwnedWrite()
+	}
+	if s.dragRev == nil {
+		s.dragRev = ui.NewSignal[uint64](0).OwnedWrite()
 	}
 }
 
@@ -55,12 +60,20 @@ func (s *State) bump() {
 	s.rev.Set(s.rev.Peek() + 1)
 }
 
-func (s *State) track() {
+func (s *State) bumpDrag() {
 	if s == nil {
 		return
 	}
 	s.ensureSignals()
-	_ = s.rev.Get()
+	s.dragRev.Set(s.dragRev.Peek() + 1)
+}
+
+func (s *State) trackDrag() {
+	if s == nil {
+		return
+	}
+	s.ensureSignals()
+	_ = s.dragRev.Get()
 }
 
 // FocusHandle requests keyboard focus on the grip handle of the item with the
@@ -80,6 +93,10 @@ func (s *State) Reveal(id string) {
 	if s == nil {
 		return
 	}
+	s.revealSeq++
+	if s.owner != nil {
+		s.owner.stopRevealLoop()
+	}
 	s.focus.RequestReveal(id)
 	s.bump()
 }
@@ -90,7 +107,7 @@ func (s *State) Dragging() bool {
 	if s == nil {
 		return false
 	}
-	s.track()
+	s.trackDrag()
 	return s.drag.Dragging()
 }
 
@@ -100,7 +117,7 @@ func (s *State) ActiveID() string {
 	if s == nil {
 		return ""
 	}
-	s.track()
+	s.trackDrag()
 	return s.drag.ActiveID()
 }
 
@@ -111,7 +128,7 @@ func (s *State) TargetIndex() int {
 	if s == nil {
 		return -1
 	}
-	s.track()
+	s.trackDrag()
 	return s.drag.TargetIndex()
 }
 
@@ -121,7 +138,7 @@ func (s *State) TargetDisallowed() bool {
 	if s == nil {
 		return false
 	}
-	s.track()
+	s.trackDrag()
 	return s.drag.TargetDisallowed()
 }
 
@@ -139,6 +156,7 @@ func (s *State) Cancel() {
 		if s.onCancel != nil {
 			s.onCancel()
 		}
+		s.bumpDrag()
 		s.bump()
 	}
 }
@@ -179,9 +197,14 @@ func (s *State) retire() {
 	}
 	scroll := s.scroll
 	rev := s.rev
+	dragRev := s.dragRev
 	*s = State{
-		rev:    rev,
-		scroll: scroll,
+		rev:     rev,
+		dragRev: dragRev,
+		scroll:  scroll,
+	}
+	if dragRev != nil {
+		dragRev.Set(dragRev.Peek() + 1)
 	}
 	if rev != nil {
 		rev.Set(rev.Peek() + 1)

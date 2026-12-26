@@ -93,10 +93,12 @@ type Item struct {
 // Options configures a reorderable priority list. Host state owns the
 // authoritative order, selection and persistence. During a drag, the list
 // previews the new slot. A drop or keyboard move calls OnReorder once after
-// verifying that the list is still visible and enabled. If OnReorder is nil,
-// the list is disabled via native Element.Disabled, fewer than two items are
-// supplied, or IDs are empty or duplicated, drag handles become non-interactive
-// while body copy, selection and row Actions remain usable.
+// verifying that the list is still visible and enabled. Disabling the list via
+// native Element.Disabled follows standard disabled semantics and suppresses
+// selection, clicks, and reordering. When the list is enabled but lacks
+// reorder conditions (OnReorder is nil, fewer than two items are supplied, or
+// IDs are empty or duplicated), drag handles become non-interactive while body
+// copy, selection, and row Actions remain usable.
 // Configure reduced motion via theme.WithReducedMotion or motion.Adopt.
 type Options struct {
 	// Surface selects container and row framing (SurfaceCards, SurfaceInset,
@@ -184,7 +186,7 @@ func mountList(state *State, readItems func() *revision[Item], o Options) ui.Ele
 		}
 	}
 
-	return renderList(state, o, buildSource, false)
+	return renderList(state, o, buildSource, false, o.OnReorder != nil)
 }
 
 // listConfig keeps grouped row structure and policy out of the public value API.
@@ -192,10 +194,10 @@ type listConfig struct {
 	grouped          bool
 	layout           *reordercore.GroupLayout
 	allowMove        func(int, int) bool
-	normalizeTarget  func(from, rawSlot int) int
+	normalizeTarget  func(slots []reordercore.RowSlot, from, rawSlot int, dragTop float32) int
 	matchSnapshot    func([]string) bool
-	position         func(int) (int, int)
-	ordinal          func(int) int
+	position         func(i int, preview bool, from, to int) (int, int)
+	ordinal          func(i int, preview bool, from, to int) int
 	canStart         func(int) bool
 	movable          []bool
 	headers          []*groupHeaderMeta
@@ -213,6 +215,8 @@ type listSnapshot struct {
 
 // prepareMovable evaluates host policy once per enabled row and snapshot. Input,
 // focus and grip presentation share the answer; release still rechecks the move.
+// When CanMove is provided, worst-case preparation tests up to n*(n-1)
+// candidate pairs when every move is disallowed, so keep CanMove lightweight.
 func (cfg *listConfig) prepareMovable(state *State, items []Item) bool {
 	movable, anyMovable := reordercore.PrepareMovable(state.movableScratch, itemSlice(items), cfg.movable, cfg.canStart)
 	cfg.movable = movable
@@ -227,6 +231,8 @@ func (cfg listConfig) movableAt(i int) bool {
 }
 
 type rowSlotState struct {
+	idsValid  bool
+	rawID     string
 	revision  uint64
 	hasLead   bool
 	leadVer   uint64
@@ -240,10 +246,18 @@ type rowSlotState struct {
 	hdrActVer uint64
 }
 
+type dragPubSnap struct {
+	dragging   bool
+	activeID   string
+	targetIdx  int
+	disallowed bool
+}
+
 type listController struct {
-	cWeak   weak.Pointer[ui.Context]
-	grouped bool
-	alive   bool
+	cWeak             weak.Pointer[ui.Context]
+	grouped           bool
+	hasReorderHandler bool
+	alive             bool
 
 	curState  *State
 	opts      Options
@@ -278,28 +292,40 @@ type listController struct {
 	narrowGuard reordercore.NarrowLayout
 
 	// Current reconciled snapshot & option values.
-	snap          listSnapshot
-	rowKeys       []string
-	rowViewByKey  map[string]rowViewState
-	rows          map[string]*rowRecord
-	idsValid      bool
-	available     bool
-	canReorder    bool
-	curDisabled   bool
-	curReduced    bool
-	curNarrow     bool
-	curSelectedID string
+	snap                  listSnapshot
+	rowKeys               []string
+	rowKeysValid          bool
+	lastRowKeysGen        uint64
+	lastRowKeysValid      bool
+	movableCached         bool
+	lastMovableGen        uint64
+	lastMovableAvail      bool
+	lastMovableIDsValid   bool
+	lastMovableHasReorder bool
+	lastMovableRev        uint64
+	lastMovableSelectedID string
+	cachedAnyMovable      bool
+	rowViewByKey          map[string]rowViewState
+	rows                  map[string]*rowRecord
+	idsValid              bool
+	available             bool
+	canReorder            bool
+	curDisabled           bool
+	curReduced            bool
+	curNarrow             bool
+	curSelectedID         string
+	lastDragPub           dragPubSnap
 
 	// Reactive signals driving structural views & shortcuts.
 	rowKeysSig          *ui.Signal[[]string]
 	isEmptySig          *ui.Signal[bool]
 	dragEscapeActiveSig *ui.Signal[bool]
 	dragWatchActiveSig  *ui.Signal[bool]
-	ordHoldRevSig       *ui.Signal[uint64]
 
 	// Per-row slot version tracking without reflect/unsafe.
 	rowSlots         map[string]rowSlotState
 	lastSrcGen       uint64
+	lastSlotsValid   bool
 	slotsInitialized bool
 
 	// Pointer drag, landing well, and cancelable timers / loops.
@@ -314,6 +340,7 @@ type listController struct {
 	revealLoop          *ui.FrameLoop
 	pendingRevealRec    *rowRecord
 	pendingRevealScroll *ui.ScrollState
+	pendingRevealSeq    uint64
 	revealWaited        bool
 	pendingCommit       *reordercore.MoveCommit
 	pendingCommitIdx    int
@@ -340,7 +367,7 @@ func isHostDisabledSync(host, disProbe ui.Element, effDis ui.Reader[bool]) bool 
 	return ok || effDis.Peek()
 }
 
-func renderList(state *State, o Options, buildSource func(*State) listSnapshot, grouped bool) ui.Element {
+func renderList(state *State, o Options, buildSource func(*State) listSnapshot, grouped, hasReorderHandler bool) ui.Element {
 	c := ui.Current()
 	st := state
 	if st == nil {
@@ -354,6 +381,7 @@ func renderList(state *State, o Options, buildSource func(*State) listSnapshot, 
 	ctrl := &listController{
 		cWeak:               weak.Make(c),
 		grouped:             grouped,
+		hasReorderHandler:   hasReorderHandler,
 		alive:               true,
 		curState:            st,
 		opts:                o,
@@ -364,12 +392,12 @@ func renderList(state *State, o Options, buildSource func(*State) listSnapshot, 
 		rows:                make(map[string]*rowRecord),
 		rowSlots:            make(map[string]rowSlotState),
 		pendingCommitIdx:    -1,
+		lastDragPub:         dragPubSnap{targetIdx: -1},
 		curReduced:          baseReduced.Peek(),
 		rowKeysSig:          ui.NewSignalFunc[[]string](nil, slices.Equal).OwnedWrite(),
 		isEmptySig:          ui.NewSignal(false).OwnedWrite(),
 		dragEscapeActiveSig: ui.NewSignal(false).OwnedWrite(),
 		dragWatchActiveSig:  ui.NewSignal(false).OwnedWrite(),
-		ordHoldRevSig:       ui.NewSignal[uint64](0).OwnedWrite(),
 	}
 
 	ctrl.hookStateCancel(st)
@@ -407,7 +435,7 @@ func renderList(state *State, o Options, buildSource func(*State) listSnapshot, 
 					return
 				}
 				ctrl.inViewOverride = true
-				ctrl.refreshSnapshot(false)
+				ctrl.refreshSnapshot()
 			})
 		})
 	}
@@ -419,7 +447,7 @@ func renderList(state *State, o Options, buildSource func(*State) listSnapshot, 
 		if dis && (ctrl.ptr.active || st.drag.PressID != "" || st.drag.Commit != nil) {
 			ctrl.cancelPointerGesture(false)
 		}
-		ctrl.refreshSnapshot(false)
+		ctrl.refreshSnapshot()
 	})
 
 	// Create persistent component-owned frame loops once at mount so ui.Watch
@@ -499,7 +527,7 @@ func renderList(state *State, o Options, buildSource func(*State) listSnapshot, 
 	}
 
 	// Perform initial synchronous snapshot build so Frame 1 renders populated rows.
-	ctrl.refreshSnapshot(false)
+	ctrl.refreshSnapshot()
 
 	topPad, gap := reordercore.SurfaceMetrics(surfaceKind(o.Surface))
 	flatSurface := o.Surface == SurfaceInset || o.Surface == SurfaceFlush
@@ -583,13 +611,22 @@ func renderList(state *State, o Options, buildSource func(*State) listSnapshot, 
 				}
 				return i18n.TextFor(i18n.ResolveLocaleIn(c), "reorderListEmpty", nil)
 			}
+			minEmptyH := reordercore.RowMinHeight
+			if reordercore.FinitePositive(o.Height) {
+				minEmptyH = min(minEmptyH, o.Height)
+			} else if reordercore.FinitePositive(o.MaxHeight) {
+				minEmptyH = min(minEmptyH, o.MaxHeight)
+			}
 			emptyAttrs := []s.Attr{
 				s.Width(s.Fill),
 				s.MinWidth(0),
-				s.MinHeight(reordercore.RowMinHeight),
+				s.MinHeight(minEmptyH),
 				s.Padding(14, 16),
 				s.Align(s.Center),
 				s.Justify(s.Center),
+			}
+			if reordercore.FinitePositive(o.Height) {
+				emptyAttrs = append(emptyAttrs, s.Grow(1))
 			}
 			if o.Surface != SurfaceFlush {
 				emptyAttrs = append(emptyAttrs,
@@ -598,15 +635,40 @@ func renderList(state *State, o Options, buildSource func(*State) listSnapshot, 
 					paintutil.SurfaceSubtle(ctrl.tokens),
 				)
 			}
+			buildEmptyBox := func() {
+				ui.Row().Style(emptyAttrs...).Children(func() {
+					ui.Text(emptyText).Style(
+						paintutil.Caption(ctrl.tokens),
+						s.MinWidth(0),
+						s.SingleLine(false),
+					)
+				})
+			}
+			if bounded {
+				wrapAttrs := []s.Attr{s.Width(s.Fill), s.MinWidth(0)}
+				if reordercore.FinitePositive(o.Height) {
+					wrapAttrs = append(wrapAttrs, s.Height(o.Height))
+				} else if reordercore.FinitePositive(o.MaxHeight) {
+					wrapAttrs = append(wrapAttrs, s.MaxHeight(o.MaxHeight))
+				}
+				ui.ScrollView().
+					Style(wrapAttrs...).
+					Role(ui.RoleList).
+					Label(resolvedLabel).
+					Children(func() {
+						colAttrs := []s.Attr{s.Width(s.Fill), s.MinWidth(0)}
+						if reordercore.FinitePositive(o.Height) {
+							colAttrs = append(colAttrs, s.MinHeight(o.Height))
+						}
+						ui.Column().Style(colAttrs...).Children(buildEmptyBox)
+					})
+				return
+			}
 			ui.Column().
 				Style(s.Width(s.Fill), s.MinWidth(0)).
 				Role(ui.RoleList).
 				Label(resolvedLabel).
-				Children(func() {
-					ui.Row().Style(emptyAttrs...).Children(func() {
-						ui.Text(emptyText).Style(paintutil.Caption(ctrl.tokens))
-					})
-				})
+				Children(buildEmptyBox)
 		})
 
 		// Populated list view (bounded ScrollView or unbounded stack).
@@ -698,7 +760,6 @@ func renderList(state *State, o Options, buildSource func(*State) listSnapshot, 
 		_ = ctrl.winHidden.Get()
 		_ = ctrl.winActive.Get()
 		_ = ctrl.winSize.Get()
-		_ = ctrl.ordHoldRevSig.Get()
 		syncGen++
 		return syncGen
 	}, func(_, _ uint64) {
@@ -708,11 +769,12 @@ func renderList(state *State, o Options, buildSource func(*State) listSnapshot, 
 		snap := pendingSnap
 		pendingSnap = listSnapshot{}
 		hasPending = false
-		ctrl.refreshSnapshotWith(false, &snap)
+		ctrl.refreshSnapshotWith(&snap)
 	})
 
 	// Record resting order once layout commits row bounds so subsequent host
-	// permutations can compute exact FLIP residuals.
+	// permutations can compute exact FLIP residuals. Also re-project any active
+	// drag when container or window geometry changes.
 	type sizeSnap struct {
 		rs ui.Size
 		ws ui.Size
@@ -725,6 +787,9 @@ func renderList(state *State, o Options, buildSource func(*State) listSnapshot, 
 	}, func(_, _ any) {
 		if !ctrl.alive {
 			return
+		}
+		if st.drag.Dragging() && ctrl.ptr.active && !ctrl.ptr.canceled {
+			ctrl.reprojectActiveDrag()
 		}
 		ctrl.recordIdleIfReady()
 		ctrl.consumePendingFocusAndReveal()

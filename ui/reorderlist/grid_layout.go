@@ -1,0 +1,238 @@
+package reorderlist
+
+import (
+	"math"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/reordercore"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+// measureGrid linearly derives grid column count and row/column strides from
+// full mounted rows. When mounted cells do not expose a complete row (or all
+// items on a single row), it stops without guessing and returns false.
+func (d *gridDragState) measureGrid(pos map[string]int, totalItems int) bool {
+	if d.grid == nil || !d.grid.Valid() || totalItems <= 0 {
+		return false
+	}
+	gridLB := d.grid.Element.LayoutBounds()
+	if gridLB.W <= 0 || gridLB.H <= 0 {
+		return false
+	}
+
+	cells := d.measuredBuf[:0]
+	minIdx := math.MaxInt
+	var minCell gridMeasuredCell
+	for id, rec := range d.mounted {
+		if !rec.el.Valid() {
+			continue
+		}
+		idx, ok := pos[id]
+		if !ok || idx < 0 || idx >= totalItems {
+			continue
+		}
+		lb := rec.el.LayoutBounds()
+		if lb.W <= 0 || lb.H <= 0 {
+			continue
+		}
+		localY := lb.Y - gridLB.Y
+		// Ignore off-screen rows pinned by virtual focus/press retention so
+		// contiguous visible rows determine column count and vertical stride.
+		if localY+lb.H <= 0 || localY >= gridLB.H {
+			continue
+		}
+		c := gridMeasuredCell{
+			idx: idx,
+			r: ui.Rect{
+				X: lb.X - gridLB.X,
+				Y: localY,
+				W: lb.W,
+				H: lb.H,
+			},
+		}
+		cells = append(cells, c)
+		if idx < minIdx {
+			minIdx = idx
+			minCell = c
+		}
+	}
+	d.measuredBuf = cells
+	if len(cells) == 0 {
+		return false
+	}
+
+	cellW := minCell.r.W
+	cellH := minCell.r.H
+	halfH := cellH * 0.5
+	rtl := d.rtl != nil && d.rtl.Peek()
+
+	var (
+		row0Count    int
+		row0MaxIdx   = minCell.idx
+		strideX      float32
+		hasNextRow   bool
+		nextRowFirst gridMeasuredCell
+	)
+	for _, c := range cells {
+		dy := c.r.Y - minCell.r.Y
+		if dy < 0 {
+			dy = -dy
+		}
+		if dy < halfH {
+			row0Count++
+			if c.idx > row0MaxIdx {
+				row0MaxIdx = c.idx
+			}
+			if c.idx == minCell.idx+1 {
+				dx := c.r.X - minCell.r.X
+				if dx < 0 {
+					dx = -dx
+				}
+				if dx > 0 {
+					strideX = dx
+				}
+			}
+		} else if c.r.Y > minCell.r.Y {
+			if !hasNextRow || c.idx < nextRowFirst.idx {
+				hasNextRow = true
+				nextRowFirst = c
+			}
+		}
+	}
+
+	var cols int
+	var strideY float32
+	if hasNextRow {
+		// Require a contiguous, complete leading mounted row immediately followed by the next row's first cell.
+		if row0Count <= 0 || row0MaxIdx-minCell.idx+1 != row0Count || nextRowFirst.idx != row0MaxIdx+1 {
+			return false
+		}
+		cols = row0Count
+		strideY = nextRowFirst.r.Y - minCell.r.Y
+		if strideY <= 0 {
+			return false
+		}
+		if cols == 1 {
+			strideX = cellW + max(float32(0), strideY-cellH)
+		} else if strideX <= 0 {
+			return false
+		}
+	} else {
+		// Only one visual row is mounted: accept only when every item in the grid lies on that single row.
+		if minCell.idx != 0 || row0Count != totalItems || row0MaxIdx != totalItems-1 {
+			return false
+		}
+		cols = totalItems
+		if totalItems == 1 {
+			strideX = cellW
+			strideY = cellH
+		} else {
+			if strideX <= 0 {
+				return false
+			}
+			strideY = cellH + max(float32(0), strideX-cellW)
+		}
+	}
+
+	aRow, aCol := minCell.idx/cols, minCell.idx%cols
+	var col0X float32
+	if rtl {
+		col0X = minCell.r.X + float32(aCol)*strideX
+	} else {
+		col0X = minCell.r.X - float32(aCol)*strideX
+	}
+	row0Y := minCell.r.Y - float32(aRow)*strideY
+
+	d.cols = cols
+	d.cellW = cellW
+	d.cellH = cellH
+	d.gapX = max(float32(0), strideX-cellW)
+	d.gapY = max(float32(0), strideY-cellH)
+	d.strideX = strideX
+	d.strideY = strideY
+	d.col0X = col0X
+	d.row0Y = row0Y
+	return true
+}
+
+func (d *gridDragState) slotLocalRect(slotIdx int) ui.Rect {
+	row, col := slotIdx/d.cols, slotIdx%d.cols
+	rtl := d.rtl != nil && d.rtl.Peek()
+	var x float32
+	if rtl {
+		x = d.col0X - float32(col)*d.strideX
+	} else {
+		x = d.col0X + float32(col)*d.strideX
+	}
+	y := d.row0Y + float32(row)*d.strideY
+	return ui.Rect{X: x, Y: y, W: d.cellW, H: d.cellH}
+}
+
+func (d *gridDragState) slotAtLocalPoint(pt ui.Point, count int) int {
+	if count <= 1 || d.cols <= 0 || d.strideX <= 0 || d.strideY <= 0 {
+		return 0
+	}
+	rows := (count + d.cols - 1) / d.cols
+	row := int(math.Floor(float64((pt.Y - d.row0Y + d.gapY/2) / d.strideY)))
+	row = max(0, min(row, rows-1))
+	rtl := d.rtl != nil && d.rtl.Peek()
+	var col int
+	if rtl {
+		col = int(math.Floor(float64((d.col0X + d.cellW - pt.X + d.gapX/2) / d.strideX)))
+	} else {
+		col = int(math.Floor(float64((pt.X - d.col0X + d.gapX/2) / d.strideX)))
+	}
+	col = max(0, min(col, d.cols-1))
+	idx := row*d.cols + col
+	return max(0, min(idx, count-1))
+}
+
+func paintGridLandingWell(p *ui.Painter, r ui.Rect, wellSpec reordercore.LandingWell, tok *theme.Tokens) {
+	if !wellSpec.Visible {
+		return
+	}
+	landW, landH := wellSpec.Rect.W, wellSpec.Rect.H
+	if landW <= 12 || landH <= 12 {
+		return
+	}
+	selection := reorderSelection(tok, s.Color{})
+	fill := paintutil.Color(p.Theme(), tok.Surface.Inset)
+	rim := paintutil.Color(p.Theme(), selection.Border)
+	if wellSpec.Disallowed {
+		rim = paintutil.Color(p.Theme(), tok.Status.Danger.Border)
+	}
+	const inset = float32(1)
+	well := ui.Rect{
+		X: r.X + wellSpec.Rect.X + inset,
+		Y: r.Y + wellSpec.Rect.Y + inset,
+		W: landW - inset*2,
+		H: landH - inset*2,
+	}
+	p.Fill(well, fill, tok.Radius.Control)
+	p.Border(well, rim, 1, tok.Radius.Control)
+}
+
+func renderLiftedGridTile(itemSig *ui.Signal[GridItem], tokens ui.Reader[*theme.Tokens]) {
+	ui.Row().Style(
+		s.Size(s.Fill),
+		s.Align(s.Center),
+		s.Padding(theme.SpaceControl),
+		s.Gap(theme.SpaceControl),
+	).Children(func() {
+		ui.Show(func() bool { return itemSig.Get().Icon != nil }, func() {
+			ui.Icon(func() *ui.SVG { return itemSig.Get().Icon }).
+				Style(s.Size(theme.IconDefault), s.NoShrink(true), paintutil.PrimaryText(tokens)).
+				AccessHidden(true)
+		})
+		ui.Column().Style(s.MinWidth(0), s.Grow(1), s.Gap(theme.SpaceMicro)).Children(func() {
+			ui.Text(func() string { return itemSig.Get().Label }).
+				Style(s.SingleLine(true), s.FontWeight(s.Medium), paintutil.BodySize(tokens), paintutil.PrimaryText(tokens))
+			ui.Show(func() bool { return itemSig.Get().Detail != "" }, func() {
+				ui.Text(func() string { return itemSig.Get().Detail }).
+					Style(s.SingleLine(true), s.FontFeatures("tnum"), paintutil.CaptionSize(tokens), paintutil.SecondaryText(tokens))
+			})
+		})
+	})
+}

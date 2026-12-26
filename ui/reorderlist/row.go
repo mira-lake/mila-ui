@@ -27,12 +27,10 @@ var (
 // signal so zero custom Signal[rowViewState] monomorphization is emitted.
 type rowViewState struct {
 	index        int
-	total        int
 	item         Item
 	isHeader     bool
 	header       groupHeaderMeta
 	prevIsHeader bool
-	ordPos       int
 	displayOrd   int
 	handlePos    int
 	handleTotal  int
@@ -47,9 +45,8 @@ type rowViewState struct {
 	reduced   bool
 	narrow    bool
 
-	visActive bool
-	visFrom   int
-	visTo     int
+	visActive      bool
+	showTopDivider bool
 
 	isLifted            bool
 	isPressed           bool
@@ -74,14 +71,14 @@ type rowViewState struct {
 }
 
 func rowViewStateEqual(a, b rowViewState) bool {
-	if a.index != b.index || a.total != b.total ||
+	if a.index != b.index ||
 		a.isHeader != b.isHeader || a.prevIsHeader != b.prevIsHeader ||
-		a.ordPos != b.ordPos || a.displayOrd != b.displayOrd ||
+		a.displayOrd != b.displayOrd ||
 		a.handlePos != b.handlePos || a.handleTotal != b.handleTotal ||
 		a.groupTitle != b.groupTitle ||
 		a.rowReorderable != b.rowReorderable || a.pinnedRow != b.pinnedRow || a.selectedRow != b.selectedRow ||
 		a.disabled != b.disabled || a.available != b.available || a.reduced != b.reduced || a.narrow != b.narrow ||
-		a.visActive != b.visActive || a.visFrom != b.visFrom || a.visTo != b.visTo ||
+		a.visActive != b.visActive || a.showTopDivider != b.showTopDivider ||
 		a.isLifted != b.isLifted || a.isPressed != b.isPressed || a.isDisallowed != b.isDisallowed ||
 		a.isDropGlow != b.isDropGlow || a.zIndex != b.zIndex || a.keyboardFocusActive != b.keyboardFocusActive ||
 		a.isTargetGroup != b.isTargetGroup || a.isDisallowedGroup != b.isDisallowedGroup ||
@@ -108,12 +105,9 @@ func rowViewStateEqual(a, b rowViewState) bool {
 }
 
 type rowRecord struct {
-	key        string
 	rowEl      ui.Element
 	gripEl     ui.Element
 	surfaceEl  ui.Element
-	copyEl     ui.Element
-	actionsEl  ui.Element
 	poseY      *ui.Animated
 	hoveredSig *ui.Signal[bool]
 	snap       rowViewState
@@ -145,7 +139,6 @@ func bindClickReleaseCheck(el ui.Element) func() bool {
 func (ctrl *listController) mountRow(key string) {
 	initSnap := ctrl.initialRowViewState(key)
 	rec := &rowRecord{
-		key:        key,
 		poseY:      ui.NewAnimated(0, neighborSpring),
 		hoveredSig: ui.NewSignal(false).OwnedWrite(),
 		snap:       initSnap,
@@ -156,15 +149,13 @@ func (ctrl *listController) mountRow(key string) {
 		if ctrl.rows[key] == rec {
 			delete(ctrl.rows, key)
 		}
-		if ctrl.ptr.active && ctrl.ptr.sourceEl.Valid() &&
+		if ctrl.ptr.active && ctrl.ptr.sourceEl != (ui.Element{}) &&
 			(ctrl.ptr.sourceEl == rec.gripEl || ctrl.ptr.sourceEl == rec.surfaceEl) {
-			ctrl.cancelPointerGesture(false)
+			ctrl.abortDetachedPointerGesture()
 		}
 		rec.rowEl = ui.Element{}
 		rec.gripEl = ui.Element{}
 		rec.surfaceEl = ui.Element{}
-		rec.copyEl = ui.Element{}
-		rec.actionsEl = ui.Element{}
 	})
 
 	if initSnap.isHeader {
@@ -209,8 +200,6 @@ func (ctrl *listController) mountItemRow(rec *rowRecord) {
 			st := rec.get()
 			tok := tokens.Get()
 			hovered := !st.visActive && rec.hoveredSig.Get()
-			selection := reorderSelection(tok, opts.Accent)
-			trayBg := resolveTrayBg(tok, opts.Surface)
 			minRowH, _ := reordercore.RowSizing(opts.Compact, st.narrow)
 			stackAcc := !opts.Compact && st.narrow && (st.hasTrail || st.hasAct)
 
@@ -240,6 +229,7 @@ func (ctrl *listController) mountItemRow(rec *rowRecord) {
 			}
 
 			if st.isLifted || st.isPressed {
+				selection := reorderSelection(tok, opts.Accent)
 				fill, border, sh := tok.Surface.Raised, selection.Border, tok.Shadow.Card
 				if st.isLifted {
 					fill, border, sh = tok.Surface.Overlay, selection.Mark, tok.Shadow.Floating
@@ -262,6 +252,7 @@ func (ctrl *listController) mountItemRow(rec *rowRecord) {
 			} else if flatSurface {
 				attrs = append(attrs, s.Radius(0), s.Shadow(s.BoxShadow{}))
 				if st.selectedRow {
+					selection := reorderSelection(tok, opts.Accent)
 					fill := selection.Surface
 					if hovered && !st.disabled {
 						fill = selection.SurfaceHover
@@ -279,6 +270,8 @@ func (ctrl *listController) mountItemRow(rec *rowRecord) {
 				edge := tok.InsetBorder()
 				fill := tok.Surface.Raised
 				if st.selectedRow {
+					selection := reorderSelection(tok, opts.Accent)
+					trayBg := resolveTrayBg(tok, opts.Surface)
 					fill = selection.Surface
 					if hovered && !st.disabled {
 						fill = selection.SurfaceHover
@@ -289,7 +282,7 @@ func (ctrl *listController) mountItemRow(rec *rowRecord) {
 					edge = tok.Border.Control
 				}
 				if st.isDropGlow {
-					edge = selection.Mark
+					edge = reorderSelection(tok, opts.Accent).Mark
 				}
 				attrs = append(attrs,
 					s.Radius(tok.Radius.Panel),
@@ -335,7 +328,7 @@ func (ctrl *listController) mountItemRow(rec *rowRecord) {
 		if st.visActive {
 			flags |= 1 << 5
 		}
-		if st.prevIsHeader {
+		if st.showTopDivider {
 			flags |= 1 << 6
 		}
 		if rec.hoveredSig.Get() {
@@ -351,18 +344,19 @@ func (ctrl *listController) mountItemRow(rec *rowRecord) {
 
 	row.DrawOver(func(p *ui.Painter, r ui.Rect) {
 		st := rec.peek()
+		if !flatSurface && !st.selectedRow {
+			return
+		}
 		tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
 		rtl := dirReader.Peek() == ui.RightToLeft
-		selection := reorderSelection(tok, opts.Accent)
-		trayBg := resolveTrayBg(tok, opts.Surface)
-
-		var mark s.Color
-		if st.selectedRow {
-			mark = selection.Mark
-		}
 
 		// Lifted / pressed / dropGlow overlays on flat surfaces.
 		if st.isLifted || st.isPressed {
+			selection := reorderSelection(tok, opts.Accent)
+			var mark s.Color
+			if st.selectedRow {
+				mark = selection.Mark
+			}
 			if flatSurface {
 				border := selection.Border
 				if st.isLifted {
@@ -378,12 +372,18 @@ func (ctrl *listController) mountItemRow(rec *rowRecord) {
 			return
 		}
 		if st.isDropGlow && flatSurface {
+			selection := reorderSelection(tok, opts.Accent)
+			var mark s.Color
+			if st.selectedRow {
+				mark = selection.Mark
+			}
 			paintRowOverlay(p, r, tok, paintutil.Color(p.Theme(), selection.Mark), tok.Radius.Panel, mark, true, rtl)
 			return
 		}
 
 		if flatSurface {
 			if st.selectedRow {
+				selection := reorderSelection(tok, opts.Accent)
 				var edge s.Color
 				stroke := tok.Traits.StrokeElevation
 				if stroke {
@@ -392,13 +392,13 @@ func (ctrl *listController) mountItemRow(rec *rowRecord) {
 					if hovered && !st.disabled {
 						fill = selection.SurfaceHover
 					}
+					trayBg := resolveTrayBg(tok, opts.Surface)
 					bg := theme.Composite(paintutil.Color(p.Theme(), fill), paintutil.Color(p.Theme(), trayBg))
 					edge = paintutil.Color(p.Theme(), selectionEdge(tok, selection, opts.Accent, bg))
 				}
-				paintRowOverlay(p, r, tok, edge, tok.Radius.Control, mark, stroke, rtl)
+				paintRowOverlay(p, r, tok, edge, tok.Radius.Control, selection.Mark, stroke, rtl)
 			}
-			showTopDiv := reordercore.ShowFlatTopDivider(st.index, st.prevIsHeader, st.selectedRow, st.visActive, st.visFrom, st.visTo)
-			if showTopDiv {
+			if st.showTopDivider {
 				insetX := float32(12)
 				if opts.Surface == SurfaceFlush {
 					insetX = 0
@@ -412,79 +412,106 @@ func (ctrl *listController) mountItemRow(rec *rowRecord) {
 		}
 
 		if st.selectedRow {
-			paintRowOverlay(p, r, tok, s.Color{}, tok.Radius.Control, mark, true, rtl)
+			selection := reorderSelection(tok, opts.Accent)
+			paintRowOverlay(p, r, tok, s.Color{}, tok.Radius.Control, selection.Mark, true, rtl)
 		}
 	})
 
 	row.Children(func() {
 		ctrl.mountGrip(rec)
 
-		// Layout shape switches dynamically between stacked-accessory (narrow with
-		// Trailing/Actions) and inline desktop layout. Keep the surface wrapper
-		// stable across reorderable/disabled toggles so mounted slot subtrees and
-		// focus are never rebuilt; bindSurfaceElement toggles PassThrough when
-		// neither drag nor selection is active so clicks pass to clickable parents.
-		useSurface := (opts.DragHandle == HandleRow && opts.OnReorder != nil) || (opts.DragHandle != HandleHeader && opts.OnSelect != nil)
-		mount.KeyedUint64(func() uint64 {
+		// Keep one stable flex subtree across narrow/wide breakpoints so
+		// custom Leading/Body/Trailing/Actions slots retain local state and
+		// focus without remounting. Order and Wrap switch between inline
+		// desktop ([primary][acc][ordinal]) and stacked narrow
+		// ([primary][ordinal] / [acc]) layouts.
+		useSurface := ctrl.usesRowSurface()
+		isStacked := func() bool {
 			st := rec.get()
-			if !opts.Compact && st.narrow && (st.hasTrail || st.hasAct) {
-				return 1
-			}
-			return 0
-		}, func(mode uint64) {
-			stacked := mode != 0
-			if stacked {
-				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(6)).Children(func() {
-					primary := ui.Row().Style(
-						s.Width(s.Fill),
-						s.MinWidth(0),
-						s.Gap(8),
-						s.Align(s.Center),
-						s.MinHeight(func() float32 {
-							_, gSize := reordercore.RowSizing(opts.Compact, rec.get().narrow)
-							return gSize
-						}),
-					)
-					if useSurface {
-						ctrl.bindSurfaceElement(rec, primary)
+			return !opts.Compact && st.narrow && (st.hasTrail || st.hasAct)
+		}
+		content := ui.Row().Style(
+			s.Grow(1),
+			s.MinWidth(0),
+			s.Align(s.Center),
+			s.Dynamic(func() s.Attr {
+				if isStacked() {
+					return s.Of(s.Wrap(true), s.GapY(6), s.GapX(8))
+				}
+				gap := float32(10)
+				if opts.Compact || rec.get().narrow {
+					gap = 8
+				}
+				return s.Of(s.Wrap(false), s.Gap(gap))
+			}),
+		)
+		content.Children(func() {
+			primary := ui.Row().Style(
+				s.Order(0),
+				s.Grow(1),
+				s.MinWidth(0),
+				s.Align(s.Center),
+				s.Dynamic(func() s.Attr {
+					st := rec.get()
+					stacked := !opts.Compact && st.narrow && (st.hasTrail || st.hasAct)
+					gap := float32(10)
+					if opts.Compact || st.narrow {
+						gap = 8
 					}
-					primary.Children(func() {
-						ctrl.mountLeadingSlot(rec)
-						ctrl.mountCopySlot(rec)
-						ctrl.mountOrdinalSlot(rec, false)
-					})
-					ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(8), s.Align(s.Center), s.Wrap(true)).Children(func() {
-						ctrl.mountTrailingSlot(rec, false)
-						ctrl.mountActionsSlot(rec)
-					})
-				})
-				return
-			}
-
+					if stacked {
+						_, gSize := reordercore.RowSizing(opts.Compact, st.narrow)
+						return s.Of(s.Gap(8), s.MinHeight(gSize))
+					}
+					return s.Of(s.Gap(gap), s.MinHeight(0))
+				}),
+			)
 			if useSurface {
-				surf := ui.Row().Style(
-					s.Grow(1),
-					s.MinWidth(0),
-					s.Align(s.Center),
-					s.Gap(func() float32 {
-						if opts.Compact || rec.get().narrow {
-							return 8
-						}
-						return 10
-					}),
-				)
-				ctrl.bindSurfaceElement(rec, surf)
-				surf.Children(func() {
-					ctrl.mountLeadingSlot(rec)
-					ctrl.mountCopySlot(rec)
-				})
-			} else {
+				ctrl.bindSurfaceElement(rec, primary)
+			}
+			primary.Children(func() {
 				ctrl.mountLeadingSlot(rec)
 				ctrl.mountCopySlot(rec)
-			}
-			ctrl.mountTrailingSlot(rec, true)
-			ctrl.mountActionsSlot(rec)
-			ctrl.mountOrdinalSlot(rec, true)
+			})
+
+			acc := ui.Row().
+				Hidden(func() bool {
+					st := rec.get()
+					return !st.hasTrail && !st.hasAct
+				}).
+				Style(
+					s.Align(s.Center),
+					s.Dynamic(func() s.Attr {
+						st := rec.get()
+						stacked := !opts.Compact && st.narrow && (st.hasTrail || st.hasAct)
+						if stacked {
+							return s.Of(
+								s.Order(2),
+								s.Width(s.Fill),
+								s.MinWidth(0),
+								s.NoShrink(false),
+								s.Wrap(true),
+								s.Gap(8),
+							)
+						}
+						gap := float32(10)
+						if opts.Compact || st.narrow {
+							gap = 8
+						}
+						return s.Of(
+							s.Order(1),
+							s.Width(s.Auto),
+							s.NoShrink(true),
+							s.Wrap(false),
+							s.Gap(gap),
+						)
+					}),
+				)
+			acc.Children(func() {
+				ctrl.mountTrailingSlot(rec, func() bool { return !isStacked() })
+				ctrl.mountActionsSlot(rec)
+			})
+
+			ctrl.mountOrdinalSlot(rec, isStacked)
 		})
 	})
 }
@@ -506,9 +533,9 @@ func (ctrl *listController) bindSurfaceElement(rec *rowRecord, el ui.Element) {
 			rec.surfaceEl = ui.Element{}
 		}
 		if ctrl.ptr.active && ctrl.ptr.sourceEl == el {
-			// Width breakpoint layout switch unmounted the active body surface
-			// mid-drag: cancel without committing on release!
-			ctrl.cancelPointerGesture(false)
+			// Capturing surface unmounted mid-drag: end gesture cleanly so
+			// stale PressID never blocks subsequent keyboard reordering.
+			ctrl.abortDetachedPointerGesture()
 		}
 	})
 
@@ -678,6 +705,17 @@ func reorderSelection(tok *theme.Tokens, accent s.Color) theme.SelectionTokens {
 		selection.Surface = tone.Surface
 	}
 	return selection
+}
+
+func selectedSupportingInk(tok *theme.Tokens, accent s.Color, surf Surface, hovered, disabled bool, preferred s.Color) s.Color {
+	selection := reorderSelection(tok, accent)
+	fill := selection.Surface
+	if hovered && !disabled {
+		fill = selection.SurfaceHover
+	}
+	trayBg := resolveTrayBg(tok, surf)
+	selBg := theme.Composite(paintutil.Color(tok.Native, fill), paintutil.Color(tok.Native, trayBg))
+	return selectionSupportingInk(tok, selection, preferred, selBg)
 }
 
 func selectionSupportingInk(tok *theme.Tokens, selection theme.SelectionTokens, preferred, bg s.Color) s.Color {
