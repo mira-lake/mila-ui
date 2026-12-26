@@ -6,6 +6,8 @@ import (
 	"runtime"
 	"slices"
 	"testing"
+	"time"
+	"weak"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -566,6 +568,7 @@ func TestBreadcrumbOpenFoldUnrelatedUpdateAllocationsBounded(t *testing.T) {
 	tr := h.MustAccessByRole(ui.RoleMenuButton, "More ancestors")
 	h.ClickAt(tr.Bounds.Center())
 	h.Frame()
+	h.MustAccessByRole(ui.RoleMenuItem, "Location 1")
 
 	for i := range 2 {
 		items[len(items)-1].Label = fmt.Sprintf("Warm %d", i)
@@ -585,5 +588,319 @@ func TestBreadcrumbOpenFoldUnrelatedUpdateAllocationsBounded(t *testing.T) {
 	bytesPerUpdate := (after.TotalAlloc - before.TotalAlloc) / updates
 	if bytesPerUpdate > 64*1024 {
 		t.Fatalf("open folded menu unrelated current-page update allocated %d bytes/update; want <= 65536", bytesPerUpdate)
+	}
+}
+
+func TestBreadcrumbMenuMidPressKeyDoesNotBypassURLGuard(t *testing.T) {
+	for _, folded := range []bool{false, true} {
+		t.Run(fmt.Sprintf("folded=%t", folded), func(t *testing.T) {
+			targetURL := ui.NewSignal("/initial")
+			router := ui.NewRouter("/start")
+			router.Transition = ui.PageNone
+
+			buildItems := func() []breadcrumb.Item {
+				if folded {
+					return []breadcrumb.Item{
+						{ID: "root", Label: "Root", URL: "/root"},
+						{ID: "alpha", Label: "Alpha", URL: targetURL.Get()},
+						{ID: "beta", Label: "Beta", URL: "/beta"},
+						{ID: "cur", Label: "Current"},
+					}
+				}
+				return []breadcrumb.Item{
+					{ID: "docs", Label: "Docs", Children: []breadcrumb.Item{
+						{ID: "alpha", Label: "Alpha", URL: targetURL.Get()},
+						{ID: "beta", Label: "Beta", URL: "/beta"},
+					}},
+					{ID: "cur", Label: "Current"},
+				}
+			}
+			opts := breadcrumb.Options{Router: router}
+			triggerLabel := "Docs"
+			if folded {
+				opts.MaxItems = 3
+				triggerLabel = "More ancestors"
+			}
+
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+					breadcrumb.Breadcrumb(buildItems, opts)
+				})
+			}, testkit.WithSize(420, 260), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			h.Frame()
+
+			tr := h.MustAccessByRole(ui.RoleMenuButton, triggerLabel)
+			h.ClickAt(tr.Bounds.Center())
+			h.Frame()
+			ptAlpha := h.MustAccessByRole(ui.RoleMenuItem, "Alpha").Bounds.Center()
+
+			h.Press(ptAlpha, 0)
+			targetURL.Set("/changed")
+			h.Frame()
+			h.Key(0, ui.KeyF2)
+			h.Release(ptAlpha)
+			h.Frame()
+
+			if router.Location() != "/start" {
+				t.Fatalf("pressing F2 during mid-press URL change bypassed guard and navigated to %q", router.Location())
+			}
+		})
+	}
+}
+
+func TestBreadcrumbMenuRootDragOutDoesNotRejectSubmenuClick(t *testing.T) {
+	router := ui.NewRouter("/start")
+	router.Transition = ui.PageNone
+
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+			breadcrumb.Breadcrumb([]breadcrumb.Item{
+				{ID: "docs", Label: "Docs", Children: []breadcrumb.Item{
+					{ID: "branch", Label: "Branch", Children: []breadcrumb.Item{
+						{ID: "leaf", Label: "Leaf", URL: "/leaf"},
+					}},
+					{ID: "sibling", Label: "Sibling", URL: "/sibling"},
+				}},
+				{ID: "cur", Label: "Current"},
+			}, breadcrumb.Options{Router: router})
+		})
+	}, testkit.WithSize(560, 280), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+
+	tr := h.MustAccessByRole(ui.RoleMenuButton, "Docs")
+	h.ClickAt(tr.Bounds.Center())
+	h.Frame()
+
+	sib := h.MustAccessByRole(ui.RoleMenuItem, "Sibling")
+	cur := h.MustAccessByRole(ui.RoleGroup, "Current")
+	h.Press(sib.Bounds.Center(), 0)
+	h.Release(cur.Bounds.Center())
+	h.Frame()
+
+	branch := h.MustAccessByRole(ui.RoleMenuItem, "Branch")
+	h.MoveTo(branch.Bounds.Center())
+	h.Advance(250 * time.Millisecond)
+	leaf := h.MustAccessByRole(ui.RoleMenuItem, "Leaf")
+	h.ClickAt(leaf.Bounds.Center())
+	h.Frame()
+
+	if router.Location() != "/leaf" {
+		t.Fatalf("submenu leaf click after root drag-out failed: got %q, want /leaf", router.Location())
+	}
+}
+
+func TestBreadcrumbClosedAfterOpenAndReopenFirstUnrelatedUpdateBounded(t *testing.T) {
+	items := breadcrumbPath(4096)
+	rev := ui.NewSignal(0)
+	h := testkit.New(t, func() {
+		breadcrumb.Breadcrumb(func() []breadcrumb.Item {
+			rev.Get()
+			return items
+		}, breadcrumb.Options{MaxItems: 3})
+	}, testkit.WithSize(420, 300), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.Frame()
+
+	openAndVerify := func() {
+		t.Helper()
+		tr := h.MustAccessByRole(ui.RoleMenuButton, "More ancestors")
+		h.ClickAt(tr.Bounds.Center())
+		h.Frame()
+		h.MustAccessByRole(ui.RoleMenuItem, "Location 1")
+	}
+
+	// Open once, close with Escape, then verify closed-state updates stay bounded.
+	openAndVerify()
+	h.Key(0, ui.KeyEscape)
+	h.Frame()
+	if _, ok := h.AccessByRole(ui.RoleMenuItem, "Location 1"); ok {
+		t.Fatal("folded menu stayed open after Escape")
+	}
+
+	for i := range 2 {
+		items[len(items)-1].Label = fmt.Sprintf("ClosedWarm %d", i)
+		rev.Set(rev.Peek() + 1)
+		h.Frame()
+	}
+	const closedUpdates = 16
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	for i := range closedUpdates {
+		items[len(items)-1].Label = fmt.Sprintf("Closed %d", i)
+		rev.Set(rev.Peek() + 1)
+		h.Frame()
+	}
+	runtime.ReadMemStats(&after)
+	closedBytes := (after.TotalAlloc - before.TotalAlloc) / closedUpdates
+	if closedBytes > 32*1024 {
+		t.Fatalf("closed updates after open+Escape allocated %d bytes/update; want <= 32768", closedBytes)
+	}
+
+	// Open, Escape, immediately reopen with NO update in between, then measure the VERY FIRST unrelated update.
+	openAndVerify()
+	h.Key(0, ui.KeyEscape)
+	h.Frame()
+	openAndVerify()
+
+	runtime.ReadMemStats(&before)
+	items[len(items)-1].Label = "FirstAfterReopen"
+	rev.Set(rev.Peek() + 1)
+	h.Frame()
+	runtime.ReadMemStats(&after)
+	firstReopenBytes := after.TotalAlloc - before.TotalAlloc
+	if firstReopenBytes > 64*1024 {
+		t.Fatalf("first unrelated update after reopen allocated %d bytes; want <= 65536", firstReopenBytes)
+	}
+}
+
+func TestBreadcrumbNativeLinkSuppressDoesNotStealHostRedirectedFocus(t *testing.T) {
+	router := ui.NewRouter("/start")
+	router.Transition = ui.PageNone
+	redirectEnabled := false
+	var otherBtn ui.Element
+
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Gap(8)).Children(func() {
+			otherBtn = ui.Button("Other")
+			router.View(func(*ui.Route) {
+				nav := breadcrumb.Breadcrumb([]breadcrumb.Item{
+					{ID: "alpha", Label: "Alpha", URL: "/alpha"},
+					{ID: "cur", Label: "Current"},
+				}, breadcrumb.Options{})
+				ui.Watch(nav.FocusWithin, func(within, prev bool) {
+					if prev && !within && redirectEnabled && otherBtn.Valid() {
+						otherBtn.Focus(ui.FocusOptions{PreventScroll: true})
+					}
+				})
+			})
+		})
+	}, testkit.WithSize(420, 160), testkit.WithMode(theme.AppearanceLight))
+
+	h.Key(0, ui.KeyTab)
+	h.Key(0, ui.KeyTab)
+	if !h.Focused("Alpha") {
+		t.Fatal("Alpha did not receive focus")
+	}
+	ptAlpha := h.MustAccessByRole(ui.RoleLink, "Alpha").Bounds.Center()
+
+	redirectEnabled = true
+	h.Press(ptAlpha, 0)
+	h.PressButton(ptAlpha, 1, 0)
+	h.Release(ptAlpha)
+	h.ReleaseButton(ptAlpha, 1)
+
+	if router.Location() != "/start" {
+		t.Fatalf("competing press navigated to %q", router.Location())
+	}
+	if !h.Focused("Other") {
+		t.Fatal("suppressing competing press stole focus back from host-redirected Other button")
+	}
+}
+
+func TestBreadcrumbNativeLinkRelativeHoverAddIconUsesPrimaryInk(t *testing.T) {
+	router := ui.NewRouter("/start")
+	router.Transition = ui.PageNone
+	iconSig := ui.NewSignal[*ui.SVG](nil)
+
+	h := testkit.New(t, func() {
+		router.View(func(*ui.Route) {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+				breadcrumb.Breadcrumb(func() []breadcrumb.Item {
+					return []breadcrumb.Item{
+						{ID: "home", Label: "Home", URL: "/home", Icon: iconSig.Get()},
+						{ID: "cur", Label: "Current"},
+					}
+				}, breadcrumb.Options{})
+			})
+		})
+	}, testkit.WithSize(420, 140), testkit.WithMode(theme.AppearanceLight))
+
+	link := h.MustAccessByRole(ui.RoleLink, "Home")
+	h.MoveTo(link.Bounds.Center())
+	h.Frame()
+
+	// Add icon while pointer remains stationary over the hovered native link.
+	iconSig.Set(icons.House())
+	h.Frame()
+
+	hoveredLink := h.MustAccessByRole(ui.RoleLink, "Home")
+	imgHovered := h.Image()
+
+	cur := h.MustAccessByRole(ui.RoleGroup, "Current")
+	h.MoveTo(cur.Bounds.Center())
+	h.Frame()
+	imgRest := h.Image()
+
+	x0, y0 := int(hoveredLink.Bounds.X+6), int(hoveredLink.Bounds.Y+4)
+	x1, y1 := int(hoveredLink.Bounds.X+24), int(hoveredLink.Bounds.Y+hoveredLink.Bounds.H-4)
+	darkHovered, darkRest := 255*3, 255*3
+	for y := y0; y < y1; y++ {
+		for x := x0; x < x1; x++ {
+			ch := imgHovered.RGBAAt(x, y)
+			if sum := int(ch.R) + int(ch.G) + int(ch.B); sum < darkHovered {
+				darkHovered = sum
+			}
+			cr := imgRest.RGBAAt(x, y)
+			if sum := int(cr.R) + int(cr.G) + int(cr.B); sum < darkRest {
+				darkRest = sum
+			}
+		}
+	}
+	if darkHovered >= darkRest-15 {
+		t.Fatalf("icon added during stationary hover did not use primary ink: darkHovered=%d darkRest=%d", darkHovered, darkRest)
+	}
+}
+
+func TestBreadcrumbDeepSubmenuBranchSwitchReleasesTruncatedCache(t *testing.T) {
+	items := []breadcrumb.Item{
+		{ID: "root", Label: "Root", Children: []breadcrumb.Item{
+			{ID: "a", Label: "BranchA", Children: []breadcrumb.Item{
+				{ID: "a1", Label: "LevelA1", Children: []breadcrumb.Item{
+					{ID: "a2", Label: "LeafA2", URL: "/a2"},
+				}},
+			}},
+			{ID: "b", Label: "BranchB", Children: []breadcrumb.Item{
+				{ID: "b1", Label: "LeafB1", URL: "/b1"},
+			}},
+		}},
+		{ID: "cur", Label: "Current"},
+	}
+	rev := ui.NewSignal(0)
+	bump := func() { rev.Set(rev.Peek() + 1) }
+
+	h := testkit.New(t, func() {
+		breadcrumb.Breadcrumb(func() []breadcrumb.Item {
+			rev.Get()
+			return items
+		}, breadcrumb.Options{})
+	}, testkit.WithSize(720, 320), testkit.WithReduceMotion(true))
+
+	if err := h.Click("Root"); err != nil {
+		t.Fatal(err)
+	}
+	h.Key(0, ui.KeyHome)
+	h.Key(0, ui.KeyRight)
+	h.Key(0, ui.KeyRight)
+	if !h.Focused("LeafA2") {
+		t.Fatal("LeafA2 did not take focus")
+	}
+
+	// Switch to BranchB (depth 1), drop old BranchA deep subtree, and verify GC collects it.
+	oldDeep := weak.Make(&items[0].Children[0].Children[0].Children[0])
+	h.Key(0, ui.KeyEscape)
+	h.Key(0, ui.KeyEscape)
+	h.Key(0, ui.KeyDown)
+	h.Key(0, ui.KeyRight)
+	if !h.Focused("LeafB1") {
+		t.Fatal("LeafB1 did not take focus")
+	}
+	items[0].Children[0].Children = nil
+	bump()
+	h.Frame()
+	for range 4 {
+		runtime.GC()
+	}
+	if oldDeep.Value() != nil {
+		t.Fatal("truncated deep submenu branch slice was retained after switching to shallower sibling")
 	}
 }

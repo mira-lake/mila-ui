@@ -114,7 +114,25 @@ func BenchmarkBreadcrumbFoldUpdate(b *testing.B) {
 	})
 
 	for _, count := range []int{128, 512} {
-		b.Run(fmt.Sprintf("first-open-%d", count), func(b *testing.B) {
+		b.Run(fmt.Sprintf("cold-open-%d", count), func(b *testing.B) {
+			b.ReportAllocs()
+			b.ResetTimer()
+			for b.Loop() {
+				b.StopTimer()
+				items := breadcrumbPath(count)
+				h := testkit.New(b, func() {
+					breadcrumb.Breadcrumb(items, breadcrumb.Options{MaxItems: 3})
+				}, testkit.WithSize(420, 300), testkit.WithReduceMotion(true))
+				h.SetLocale("en")
+				h.Frame()
+				tr := h.MustAccessByRole(ui.RoleMenuButton, "More ancestors").Bounds.Center()
+				b.StartTimer()
+				h.ClickAt(tr)
+				h.Frame()
+			}
+		})
+
+		b.Run(fmt.Sprintf("reopen-%d", count), func(b *testing.B) {
 			items := breadcrumbPath(count)
 			h := testkit.New(b, func() {
 				breadcrumb.Breadcrumb(items, breadcrumb.Options{MaxItems: 3})
@@ -122,6 +140,10 @@ func BenchmarkBreadcrumbFoldUpdate(b *testing.B) {
 			h.SetLocale("en")
 			h.Frame()
 			tr := h.MustAccessByRole(ui.RoleMenuButton, "More ancestors").Bounds.Center()
+			h.ClickAt(tr)
+			h.Frame()
+			h.Key(0, ui.KeyEscape)
+			h.Frame()
 			b.ReportAllocs()
 			b.ResetTimer()
 			for b.Loop() {

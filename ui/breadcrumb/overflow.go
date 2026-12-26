@@ -50,6 +50,16 @@ func breadcrumbMenuSlot(
 		return rootDisabled.Get() || itemDisabled.Get()
 	})
 
+	var branchCache openBranchCache
+	menuDataVer := readers.VersionMemo(func() bool {
+		if !openSig.Get() {
+			return false
+		}
+		ve := readEntry.Get()
+		dis := rootDisabled.Get() || ve.item.Disabled
+		return branchCache.changed(ve.item.Children, dis)
+	})
+
 	readers.WatchBool(slotDisabled.Get, func(dis, _ bool) {
 		if dis && openSig.Peek() && (itemDisabled.Peek() || isRootDisabledSync()) {
 			openSig.Set(false)
@@ -57,6 +67,9 @@ func breadcrumbMenuSlot(
 	})
 	readers.WatchBool(openSig.Get, func(open, _ bool) {
 		if !open {
+			branchCache = openBranchCache{}
+			// Detach readEntry/rootDisabled subscriptions immediately while closed.
+			readers.Untrack(func() { _ = menuDataVer.Get() })
 			return
 		}
 		if winHidden.Peek() || itemDisabled.Peek() || isRootDisabledSync() {
@@ -125,13 +138,6 @@ func breadcrumbMenuSlot(
 
 	applyBreadcrumbFace(parts.Trigger, openSig, slotDisabled, tokens)
 
-	var branchCache openBranchCache
-	menuDataVer := readers.VersionMemo(func() bool {
-		ve := readEntry.Get()
-		dis := rootDisabled.Get() || ve.item.Disabled
-		return branchCache.changed(ve.item.Children, dis)
-	})
-
 	// Dynamic destination projection: project only the visible level, track
 	// active slice ancestors to reject back-edges without breaking shared DAG
 	// subtrees, and encode each entry's stable path for iterative resolution
@@ -143,9 +149,6 @@ func breadcrumbMenuSlot(
 			return nil
 		}
 		dis := rootDisabled.Peek() || ve.item.Disabled
-		if !branchCache.has {
-			branchCache.rebuild(ve.item.Children, dis)
-		}
 		rootAnc := pushItemAncestor(nil, ve.item.Children)
 		entries, _ := projectLevelEntries(ve.item.Children, dis, nil, rootAnc)
 		return []menupkg.MenuGroup{{ID: "destinations", Items: entries}}
@@ -165,8 +168,10 @@ func breadcrumbMenuSlot(
 		}
 		occ := occurrenceBefore(ve.item.Children, row, parent.ID)
 		prefix := []destStep{{id: parent.ID, occ: occ}}
-		branchCache.trackSubmenu(prefix, parent.Children)
-		return projectBranch(parent.Children, baseDis || parent.Disabled, prefix, rootAnc, &branchCache)
+		if openSig.Peek() {
+			branchCache.trackSubmenu(prefix, parent.Children)
+		}
+		return projectBranch(parent.Children, baseDis || parent.Disabled, prefix, rootAnc, openSig, &branchCache)
 	}
 
 	var (
@@ -179,8 +184,11 @@ func breadcrumbMenuSlot(
 			Label: readItemLabel,
 			Width: 240,
 			OnAction: func(encodedPath string) {
-				press := pressState
-				pressState = menuPressState{}
+				var releasePress menuPressState
+				if pressState.active && pressState.releasing {
+					releasePress = pressState
+					pressState = menuPressState{}
+				}
 				ui.Flush()
 				if !*alive || winHidden.Peek() || isRootDisabledSync() {
 					return
@@ -189,15 +197,19 @@ func breadcrumbMenuSlot(
 				if ve.item.Disabled {
 					return
 				}
-				target, ok := resolveBreadcrumbDestination(ve.item.Children, encodedPath)
+				steps, ok := decodeDestPath(encodedPath)
+				if !ok {
+					return
+				}
+				target, ok := resolveBreadcrumbDestinationSteps(ve.item.Children, steps)
 				if !ok || target == "" {
 					return
 				}
-				if press.active {
-					if press.canceled || press.hideEpoch != *winHideEpoch {
+				if releasePress.active && len(steps) == 1 {
+					if releasePress.canceled || releasePress.hideEpoch != *winHideEpoch {
 						return
 					}
-					if snapURL, snapOK := resolvePressSnapshot(press.items, encodedPath); !snapOK || snapURL != target {
+					if snapURL, snapOK := resolvePressSnapshotStep(releasePress.items, steps[0]); !snapOK || snapURL != target {
 						return
 					}
 				}
@@ -208,6 +220,10 @@ func breadcrumbMenuSlot(
 			focusPending := false
 			pressSeq++
 			pressState = menuPressState{}
+			if !branchCache.has {
+				ve := readEntry.Peek()
+				branchCache.rebuild(ve.item.Children, rootDisabled.Peek() || ve.item.Disabled)
+			}
 
 			mount.ObserveInput(panel, func(ev ui.InputEvent) {
 				switch ev.Kind {
@@ -222,25 +238,29 @@ func breadcrumbMenuSlot(
 						}
 					} else if pressState.active {
 						pressState.canceled = true
+						pressState.releasing = false
 					}
 				case ui.InputPointerUp:
-					if ev.Canceled && pressState.active {
-						pressState.canceled = true
-					}
-					if ev.Button == 0 && pressState.active {
-						pressSeq++
-						seq := pressSeq
-						c.Post(func() {
-							if *alive && pressSeq == seq {
-								pressState = menuPressState{}
-							}
-						})
+					if pressState.active {
+						if ev.Canceled {
+							pressState.canceled = true
+						}
+						if ev.Button == 0 {
+							pressState.releasing = true
+							pressSeq++
+							seq := pressSeq
+							c.Post(func() {
+								if *alive && pressSeq == seq {
+									pressState = menuPressState{}
+								}
+							})
+						}
 					}
 				case ui.InputKeyDown:
-					if pressState.active {
-						pressSeq++
-						pressState = menuPressState{}
-					}
+					// Clear only the transient release-dispatch window so ordinary keys
+					// held or pressed during a mouse press never drop the URL snapshot,
+					// while keyboard Enter/Space still dispatches the live destination.
+					pressState.releasing = false
 				}
 			})
 
@@ -345,27 +365,43 @@ type openBranchCache struct {
 	has      bool
 	disabled bool
 	root     []itemDigest
-	prefixes [][]destStep
+	path     []destStep
 	sub      [][]itemDigest
+}
+
+func (bc *openBranchCache) truncate(keep int) {
+	if keep < len(bc.path) {
+		clear(bc.path[keep:])
+		bc.path = bc.path[:keep]
+	}
+	if keep < len(bc.sub) {
+		clear(bc.sub[keep:])
+		bc.sub = bc.sub[:keep]
+	}
 }
 
 func (bc *openBranchCache) rebuild(root []Item, disabled bool) {
 	bc.has = true
 	bc.disabled = disabled
 	bc.root = buildLevelDigest(root)
+	cur := root
+	anc := pushItemAncestor(nil, cur)
 	keep := 0
-	for d, prefix := range bc.prefixes {
-		subItems, ok := resolveStepSlice(root, prefix)
-		if !ok {
+	for d, st := range bc.path {
+		idx := findOccurrence(cur, st)
+		if idx < 0 {
 			break
 		}
-		bc.sub[d] = buildLevelDigest(subItems)
+		it := cur[idx]
+		if it.Disabled || len(it.Children) == 0 || hasItemAncestor(anc, it.Children) {
+			break
+		}
+		cur = it.Children
+		anc = pushItemAncestor(anc, cur)
+		bc.sub[d] = buildLevelDigest(cur)
 		keep = d + 1
 	}
-	if keep < len(bc.prefixes) {
-		bc.prefixes = bc.prefixes[:keep]
-		bc.sub = bc.sub[:keep]
-	}
+	bc.truncate(keep)
 }
 
 func (bc *openBranchCache) changed(root []Item, disabled bool) bool {
@@ -373,9 +409,22 @@ func (bc *openBranchCache) changed(root []Item, disabled bool) bool {
 		bc.rebuild(root, disabled)
 		return true
 	}
-	for d, prefix := range bc.prefixes {
-		subItems, ok := resolveStepSlice(root, prefix)
-		if !ok || !sameLevelDigest(bc.sub[d], subItems) {
+	cur := root
+	anc := pushItemAncestor(nil, cur)
+	for d, st := range bc.path {
+		idx := findOccurrence(cur, st)
+		if idx < 0 {
+			bc.rebuild(root, disabled)
+			return true
+		}
+		it := cur[idx]
+		if it.Disabled || len(it.Children) == 0 || hasItemAncestor(anc, it.Children) {
+			bc.rebuild(root, disabled)
+			return true
+		}
+		cur = it.Children
+		anc = pushItemAncestor(anc, cur)
+		if !sameLevelDigest(bc.sub[d], cur) {
 			bc.rebuild(root, disabled)
 			return true
 		}
@@ -385,17 +434,16 @@ func (bc *openBranchCache) changed(root []Item, disabled bool) bool {
 
 func (bc *openBranchCache) trackSubmenu(prefix []destStep, items []Item) {
 	depth := len(prefix) - 1
-	if depth < 0 || depth > len(bc.prefixes) {
+	if depth < 0 || depth > len(bc.path) {
 		return
 	}
-	if depth < len(bc.prefixes) && sameDestSteps(bc.prefixes[depth], prefix) {
+	if depth < len(bc.path) && sameDestSteps(bc.path[:depth+1], prefix) {
 		bc.sub[depth] = buildLevelDigest(items)
 		return
 	}
-	cp := make([]destStep, len(prefix))
-	copy(cp, prefix)
-	bc.prefixes = append(bc.prefixes[:depth], cp)
-	bc.sub = append(bc.sub[:depth], buildLevelDigest(items))
+	bc.truncate(depth)
+	bc.path = append(bc.path, prefix[depth])
+	bc.sub = append(bc.sub, buildLevelDigest(items))
 }
 
 func sameDestSteps(a, b []destStep) bool {
@@ -419,6 +467,7 @@ type menuPressItem struct {
 
 type menuPressState struct {
 	active    bool
+	releasing bool
 	canceled  bool
 	hideEpoch uint64
 	items     []menuPressItem
@@ -440,12 +489,7 @@ func snapshotPressItems(items []Item) []menuPressItem {
 	return out
 }
 
-func resolvePressSnapshot(items []menuPressItem, encodedPath string) (string, bool) {
-	steps, ok := decodeDestPath(encodedPath)
-	if !ok || len(steps) != 1 {
-		return "", false
-	}
-	st := steps[0]
+func resolvePressSnapshotStep(items []menuPressItem, st destStep) (string, bool) {
 	seen := 0
 	for i := range items {
 		if items[i].id == st.id {
@@ -491,6 +535,19 @@ func hasItemAncestor(anc *itemAncestor, items []Item) bool {
 type destStep struct {
 	id  string
 	occ int
+}
+
+func findOccurrence(items []Item, st destStep) int {
+	seen := 0
+	for i := range items {
+		if items[i].ID == st.id {
+			if seen == st.occ {
+				return i
+			}
+			seen++
+		}
+	}
+	return -1
 }
 
 func occurrenceBefore(items []Item, idx int, id string) int {
@@ -587,6 +644,7 @@ func projectBranch(
 	disabled bool,
 	prefix []destStep,
 	prevAnc *itemAncestor,
+	openSig ui.Reader[bool],
 	branchCache *openBranchCache,
 ) ([]menupkg.MenuGroup, overlay.SubmenuSource[menupkg.MenuGroup]) {
 	curAnc := pushItemAncestor(prevAnc, items)
@@ -607,62 +665,24 @@ func projectBranch(
 		nextPrefix := make([]destStep, len(prefix)+1)
 		copy(nextPrefix, prefix)
 		nextPrefix[len(prefix)] = destStep{id: parent.ID, occ: occ}
-		branchCache.trackSubmenu(nextPrefix, parent.Children)
-		return projectBranch(parent.Children, disabled || parent.Disabled, nextPrefix, curAnc, branchCache)
+		if openSig.Peek() {
+			branchCache.trackSubmenu(nextPrefix, parent.Children)
+		}
+		return projectBranch(parent.Children, disabled || parent.Disabled, nextPrefix, curAnc, openSig, branchCache)
 	}
 }
 
-func resolveStepSlice(items []Item, steps []destStep) ([]Item, bool) {
-	cur := items
-	anc := pushItemAncestor(nil, cur)
-	for _, st := range steps {
-		seen := 0
-		foundIdx := -1
-		for idx := range cur {
-			if cur[idx].ID == st.id {
-				if seen == st.occ {
-					foundIdx = idx
-					break
-				}
-				seen++
-			}
-		}
-		if foundIdx < 0 {
-			return nil, false
-		}
-		item := cur[foundIdx]
-		if item.Disabled || len(item.Children) == 0 || hasItemAncestor(anc, item.Children) {
-			return nil, false
-		}
-		cur = item.Children
-		anc = pushItemAncestor(anc, cur)
-	}
-	return cur, true
-}
-
-// resolveBreadcrumbDestination walks the live destination tree iteratively
-// along an encoded step path, rejecting cycles, disabled ancestors, and
-// non-leaf items in O(path bytes + scanned siblings + depth^2) time with O(1)
-// call-stack depth (O(depth) heap space for decoded steps and ancestor links).
-func resolveBreadcrumbDestination(items []Item, encodedPath string) (string, bool) {
-	steps, ok := decodeDestPath(encodedPath)
-	if !ok {
+// resolveBreadcrumbDestinationSteps walks the live destination tree iteratively
+// along decoded steps, rejecting cycles, disabled ancestors, and non-leaf items
+// in O(scanned siblings + depth^2) time with O(1) call-stack depth.
+func resolveBreadcrumbDestinationSteps(items []Item, steps []destStep) (string, bool) {
+	if len(steps) == 0 {
 		return "", false
 	}
 	cur := items
 	anc := pushItemAncestor(nil, cur)
 	for i, st := range steps {
-		seen := 0
-		foundIdx := -1
-		for idx := range cur {
-			if cur[idx].ID == st.id {
-				if seen == st.occ {
-					foundIdx = idx
-					break
-				}
-				seen++
-			}
-		}
+		foundIdx := findOccurrence(cur, st)
 		if foundIdx < 0 {
 			return "", false
 		}

@@ -276,7 +276,7 @@ func mountBreadcrumb(readItems func() []Item, o Options) ui.Element {
 							&alive,
 						)
 					case itemKindNativeLink:
-						breadcrumbNativeLink(c, root, readEntry, rootDisabled, isRootDisabledSync, winHidden, &winHideEpoch, tokens, dirReader, &alive)
+						breadcrumbNativeLink(c, readEntry, rootDisabled, isRootDisabledSync, winHidden, &winHideEpoch, tokens, dirReader, &alive)
 					case itemKindRowLink:
 						breadcrumbRowLink(c, readEntry, isRootDisabledSync, winHidden, &winHideEpoch, o.Router, tokens, &alive)
 					default:
@@ -443,7 +443,6 @@ func breadcrumbRowLink(
 
 func breadcrumbNativeLink(
 	c *ui.Context,
-	root ui.Element,
 	readEntry *ui.Memo[*visibleEntry],
 	rootDisabled ui.Reader[bool],
 	isRootDisabledSync func() bool,
@@ -555,20 +554,11 @@ func breadcrumbNativeLink(
 						suppressSeq++
 						seq := suppressSeq
 						suppressRelease.Set(true)
-						focusLost := false
-						if wasFocused {
-							ui.Flush()
-							focusLost = !ui.Untrack(c.Root().FocusWithin)
-						}
 						c.Post(func() {
 							if *alive && suppressSeq == seq && el.Valid() {
 								suppressRelease.Set(false)
-								if wasFocused && check.readySync() {
-									if focusLost && !ui.Untrack(c.Root().FocusWithin) {
-										el.Focus(ui.FocusOptions{PreventScroll: true, FocusVisible: wasFocusVisible})
-									} else if !focusLost && !ui.Untrack(root.FocusWithin) {
-										el.Focus(ui.FocusOptions{PreventScroll: true, FocusVisible: wasFocusVisible})
-									}
+								if wasFocused && check.readySync() && !c.FocusInOverlay() && !ui.Untrack(c.Root().FocusWithin) {
+									el.Focus(ui.FocusOptions{PreventScroll: true, FocusVisible: wasFocusVisible})
 								}
 							}
 						})
@@ -583,41 +573,31 @@ func breadcrumbNativeLink(
 		readers.WatchBool(func() bool { return readEntry.Get().item.Icon != nil }, func(hasIcon, prev bool) {
 			if !hasIcon {
 				if prev && el.Valid() {
-					el.OnHover(nil)
 					el.DrawOver(nil)
 					el.Repaint()
 				}
 				return
 			}
-			hovered := ui.NewSignal(false).OwnedWrite()
-			pressed := ui.NewSignal(false).OwnedWrite()
-			el.OnHover(hovered.Set)
-			mount.ObservePress(el, pressed.Set)
 			ui.OnCleanup(func() {
 				if el.Valid() {
-					el.OnHover(nil)
 					el.DrawOver(nil)
 				}
 			})
 
 			type nativeLinkIconKey struct {
-				stamp   uint64
-				dir     ui.Direction
-				icon    *ui.SVG
-				hovered bool
-				pressed bool
-				focus   bool
-				dis     bool
+				stamp uint64
+				dir   ui.Direction
+				icon  *ui.SVG
+				focus bool
+				dis   bool
 			}
 			paintutil.RepaintOn(func() any {
 				return nativeLinkIconKey{
-					stamp:   paintutil.TokenStamp(tokens.Get()),
-					dir:     dirReader.Get(),
-					icon:    readEntry.Get().item.Icon,
-					hovered: hovered.Get(),
-					pressed: pressed.Get(),
-					focus:   el.FocusVisible(),
-					dis:     itemDisabled.Get(),
+					stamp: paintutil.TokenStamp(tokens.Get()),
+					dir:   dirReader.Get(),
+					icon:  readEntry.Get().item.Icon,
+					focus: el.FocusVisible(),
+					dis:   itemDisabled.Get(),
 				}
 			}, el)
 
@@ -630,7 +610,7 @@ func breadcrumbNativeLink(
 				ink := tok.Text.Secondary
 				if p.Disabled() {
 					ink = tok.Disabled.Text
-				} else if hovered.Peek() || pressed.Peek() || ui.Untrack(el.FocusVisible) {
+				} else if p.Hovered() || p.Pressed() || ui.Untrack(el.FocusVisible) {
 					ink = tok.Text.Primary
 				}
 				x := r.X + theme.SpaceInline
