@@ -3,6 +3,7 @@ package envcore
 import (
 	"errors"
 	"strconv"
+	"strings"
 )
 
 // Variable is one host-owned editable row with stable identity independent of Key.
@@ -24,31 +25,113 @@ type FocusPlan struct {
 	TargetID, RemovedID string
 }
 
-// ExportCache caches canonical .env export text and row problems per Revision.
-type ExportCache struct {
-	Source *Revision
-	Text   string
-	Issues []Problem
+type validValueEntry struct {
+	value string
+	valid bool
+	seen  uint64
 }
 
-// Reset clears the cached export payload and diagnostics.
+// ExportCache caches row diagnostics and lazily formatted canonical .env
+// export text per Revision.
+type ExportCache struct {
+	Source      *Revision
+	Text        string
+	Issues      []Problem
+	textReady   bool
+	keyCounts   map[string]int
+	validValues map[string]validValueEntry
+	validEpoch  uint64
+}
+
+// Reset clears the cached export payload, diagnostics, and per-row validation cache.
 func (c *ExportCache) Reset() {
 	*c = ExportCache{}
 }
 
-// Prepare computes and caches canonical export text or diagnostics for source
-// from indexed rows without an intermediate slice copy.
-func (c *ExportCache) Prepare(source *Revision, count int, at func(int) Variable) {
+// Validate computes and caches row diagnostics for source directly from indexed
+// rows without allocating a Pair slice or building export text. It reports
+// whether the cached Revision changed.
+func (c *ExportCache) Validate(source *Revision, count int, at func(int) Variable) bool {
 	if c.Source == source {
-		return
+		return false
 	}
-	pairs := make([]Pair, count)
+	c.Text = ""
+	c.textReady = false
+	if c.keyCounts == nil {
+		c.keyCounts = make(map[string]int, count)
+	} else {
+		clear(c.keyCounts)
+	}
+	for i := range count {
+		c.keyCounts[at(i).Key]++
+	}
+	if c.validValues == nil && count > 0 {
+		c.validValues = make(map[string]validValueEntry, count)
+	}
+	c.validEpoch++
+	epoch := c.validEpoch
+	clear(c.Issues)
+	c.Issues = c.Issues[:0]
+	checkedCount := 0
 	for i := range count {
 		v := at(i)
-		pairs[i] = Pair{Key: v.Key, Value: v.Value}
+		code := ""
+		switch {
+		case !ValidName(v.Key):
+			code = "name"
+		case c.keyCounts[v.Key] > 1:
+			code = "duplicate"
+		default:
+			entry, ok := c.validValues[v.ID]
+			if !ok || entry.value != v.Value {
+				entry = validValueEntry{value: v.Value, valid: ValidText(v.Value)}
+			}
+			entry.seen = epoch
+			c.validValues[v.ID] = entry
+			checkedCount++
+			if !entry.valid {
+				code = "text"
+			}
+		}
+		if code != "" {
+			c.Issues = append(c.Issues, Problem{Row: i + 1, Code: code, Key: v.Key})
+		}
 	}
-	c.Text, c.Issues = FormatPairs(pairs)
+	if len(c.validValues) > checkedCount {
+		for id, entry := range c.validValues {
+			if entry.seen != epoch {
+				delete(c.validValues, id)
+			}
+		}
+	}
 	c.Source = source
+	return true
+}
+
+// Format returns canonical .env export text for source, validating if needed
+// and building the formatted output lazily on demand.
+func (c *ExportCache) Format(source *Revision, count int, at func(int) Variable) (string, bool) {
+	c.Validate(source, count, at)
+	if len(c.Issues) > 0 {
+		return "", false
+	}
+	if c.textReady {
+		return c.Text, true
+	}
+	var size int
+	for i := range count {
+		v := at(i)
+		size += len(v.Key) + len(v.Value) + 4
+	}
+	var b strings.Builder
+	b.Grow(size)
+	for i := range count {
+		v := at(i)
+		writeFormattedPair(&b, v.Key, v.Value)
+	}
+	c.Text = b.String()
+	c.textReady = true
+	return c.Text, true
 }
 
 // ImportOutcome describes how the host responded to a pending batch import proposal.
@@ -99,8 +182,6 @@ type Store struct {
 	focus         FocusPlan
 	addedBlankID  string
 	Importing     bool
-	PasteText     string
-	ImportError   string
 	PendingImport []Variable
 }
 
@@ -253,6 +334,9 @@ func (s *Store) ApplyProposal(count int, at func(int) Variable, target string, p
 	if !valid || target != "" && !found {
 		return -1, false
 	}
+	if s.revision == nil || !s.revision.ValidIDs {
+		return idx, true
+	}
 	for _, base := range s.source {
 		i, present := positions[base.ID]
 		if !present {
@@ -271,10 +355,8 @@ func (s *Store) ApplyProposal(count int, at func(int) Variable, target string, p
 	return idx, true
 }
 
-// Proposal overlays edited row buffers onto indexed host rows. An empty target
-// denotes a list-level action; a non-empty target requires that ID to survive.
-func (s *Store) Proposal(count int, at func(int) Variable, target string) ([]Variable, int, bool) {
-	next := make([]Variable, count)
+func (s *Store) proposalWithExtra(count int, at func(int) Variable, target string, extra int) ([]Variable, int, bool) {
+	next := make([]Variable, count, count+extra)
 	for i := range count {
 		next[i] = at(i)
 	}
@@ -292,10 +374,16 @@ func (s *Store) Proposal(count int, at func(int) Variable, target string) ([]Var
 	return next, idx, true
 }
 
+// Proposal overlays edited row buffers onto indexed host rows. An empty target
+// denotes a list-level action; a non-empty target requires that ID to survive.
+func (s *Store) Proposal(count int, at func(int) Variable, target string) ([]Variable, int, bool) {
+	return s.proposalWithExtra(count, at, target, 0)
+}
+
 // ProposeAdd builds a replacement list with one newly appended blank row and
 // records focus and deferred-validation state for that row.
 func (s *Store) ProposeAdd(count int, at func(int) Variable) ([]Variable, string, bool) {
-	next, _, ok := s.Proposal(count, at, "")
+	next, _, ok := s.proposalWithExtra(count, at, "", 1)
 	if !ok {
 		return nil, "", false
 	}
@@ -340,29 +428,25 @@ func (s *Store) TakeFocus(writable, validIDs bool) FocusPlan {
 	return focus
 }
 
-// ToggleImport toggles the batch import panel, resetting transient error text
-// and clearing the paste buffer when closing. Returns the new Importing state.
+// ToggleImport toggles the batch import panel and clears any pending proposal
+// when closing. Returns the new Importing state.
 func (s *Store) ToggleImport() bool {
 	s.Importing = !s.Importing
-	s.ImportError = ""
 	if !s.Importing {
-		s.PasteText = ""
 		s.PendingImport = nil
 	}
 	return s.Importing
 }
 
-// CloseImport closes the batch import panel and discards draft text and errors.
+// CloseImport closes the batch import panel and discards any pending proposal.
 func (s *Store) CloseImport() {
 	s.Importing = false
-	s.PasteText = ""
-	s.ImportError = ""
 	s.PendingImport = nil
 }
 
 // ReconcilePendingImport checks whether the host adopted the pending import
-// proposal verbatim. Adopted imports close and clear the draft; rejected imports
-// retain the draft so the host or caller can surface an error.
+// proposal verbatim. Adopted imports close the panel; rejected imports keep it
+// open so the caller can surface an error.
 func (s *Store) ReconcilePendingImport(count int, at func(int) Variable) ImportOutcome {
 	if s == nil || s.PendingImport == nil {
 		return ImportNone
@@ -370,17 +454,17 @@ func (s *Store) ReconcilePendingImport(count int, at func(int) Variable) ImportO
 	adopted := equalVariables(s.PendingImport, count, at)
 	s.PendingImport = nil
 	if adopted {
-		s.Importing, s.PasteText, s.ImportError = false, "", ""
+		s.Importing = false
 		return ImportAdopted
 	}
 	return ImportRejected
 }
 
-// PrepareImport parses PasteText, checks emptiness and key conflicts against
-// current host rows (with pending edits overlaid), appends new variables, and
-// arms PendingImport for adoption verification.
-func (s *Store) PrepareImport(count int, at func(int) Variable) ImportResult {
-	parsed, err := Parse(s.PasteText)
+// PrepareImport parses text without retaining it in Store, checks emptiness
+// and key conflicts against current host rows (with pending edits overlaid),
+// appends new variables, and arms PendingImport for adoption verification.
+func (s *Store) PrepareImport(text string, count int, at func(int) Variable) ImportResult {
+	parsed, err := Parse(text)
 	if err != nil {
 		var p *Problem
 		errors.As(err, &p)
@@ -389,7 +473,7 @@ func (s *Store) PrepareImport(count int, at func(int) Variable) ImportResult {
 	if len(parsed) == 0 {
 		return ImportResult{Status: ImportEmpty}
 	}
-	next, _, ok := s.Proposal(count, at, "")
+	next, _, ok := s.proposalWithExtra(count, at, "", len(parsed))
 	if !ok {
 		return ImportResult{Status: ImportInvalidIDs}
 	}

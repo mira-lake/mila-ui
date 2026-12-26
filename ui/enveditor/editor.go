@@ -42,21 +42,24 @@ type Options struct {
 type editor struct {
 	ctx weak.Pointer[ui.Context]
 	Options
-	state                       *State
-	values                      func() []Variable
-	valuesLive                  bool
-	tokens                      ui.Reader[*theme.Tokens]
-	effDis                      ui.Reader[bool]
-	rows                        map[string]*rowState
-	order                       *ui.Signal[[]string]
-	valid, importing            *ui.Signal[bool]
-	pasteText, problem, content *ui.Signal[string]
-	issues                      *ui.Signal[int]
-	export                      envcore.ExportCache
-	emitSyncedRev               *envcore.Revision
-	add, paste, pasteInput      ui.Element
-	hidden                      ui.Reader[bool]
-	alive                       bool
+	state                  *State
+	values                 func() []Variable
+	valuesLive             bool
+	tokens                 ui.Reader[*theme.Tokens]
+	effDis                 ui.Reader[bool]
+	rows                   map[string]*rowState
+	order                  *ui.Signal[[]string]
+	valid, importing       *ui.Signal[bool]
+	pasteText              *ui.Signal[string]
+	importDiag             importProblem
+	importDiagRev          *ui.Signal[int]
+	issues                 *ui.Signal[int]
+	exportRev              *ui.Signal[uint64]
+	export                 envcore.ExportCache
+	emitSyncedRev          *envcore.Revision
+	add, paste, pasteInput ui.Element
+	hidden                 ui.Reader[bool]
+	alive                  bool
 }
 
 func (e *editor) locale() string {
@@ -130,23 +133,23 @@ func mountEditor(state *State, values func() []Variable, valuesLive bool, o Opti
 		s.Background(func() s.Color { return tokens.Get().Surface.Canvas }),
 	)
 	e := &editor{
-		ctx:        weak.Make(c),
-		Options:    o,
-		state:      state,
-		values:     values,
-		valuesLive: valuesLive,
-		tokens:     tokens,
-		effDis:     paintutil.EffectiveDisabled(root),
-		rows:       make(map[string]*rowState),
-		order:      ui.NewSignalFunc([]string(nil), slices.Equal).OwnedWrite(),
-		valid:      ui.NewSignal(false).OwnedWrite(),
-		importing:  ui.NewSignal(false).OwnedWrite(),
-		pasteText:  ui.NewSignal("").OwnedWrite(),
-		problem:    ui.NewSignal("").OwnedWrite(),
-		content:    ui.NewSignal("").OwnedWrite(),
-		issues:     ui.NewSignal(0).OwnedWrite(),
-		hidden:     c.WindowHidden(),
-		alive:      true,
+		ctx:           weak.Make(c),
+		Options:       o,
+		state:         state,
+		values:        values,
+		valuesLive:    valuesLive,
+		tokens:        tokens,
+		effDis:        paintutil.EffectiveDisabled(root),
+		rows:          make(map[string]*rowState),
+		order:         ui.NewSignalFunc([]string(nil), slices.Equal).OwnedWrite(),
+		valid:         ui.NewSignal(false).OwnedWrite(),
+		importing:     ui.NewSignal(false).OwnedWrite(),
+		pasteText:     ui.NewSignal("").OwnedWrite(),
+		importDiagRev: ui.NewSignal(0).OwnedWrite(),
+		issues:        ui.NewSignal(0).OwnedWrite(),
+		exportRev:     ui.NewSignal(uint64(0)).OwnedWrite(),
+		hidden:        c.WindowHidden(),
+		alive:         true,
 	}
 	if state.active != nil {
 		state.active.alive = false
@@ -185,6 +188,11 @@ func (e *editor) mount() {
 	})
 	var showImport *ui.Memo[bool]
 	if e.Environment {
+		readers.WatchString(e.pasteText.Get, func(next, prev string) {
+			if next != prev {
+				e.clearImportProblem()
+			}
+		})
 		showImport = ui.NewMemo(func() bool {
 			return e.importing.Get() && !e.blocked() && !e.effDis.Get()
 		})
@@ -272,41 +280,50 @@ func newRowState(id string, d *envcore.RowDraft) *rowState {
 	}
 }
 
-func (e *editor) syncFromWatch(values []Variable) {
-	if rev := e.emitSyncedRev; rev != nil {
-		e.emitSyncedRev = nil
-		n, at := coreVariablesAt(values)
-		source := e.state.store.Sync(n, at, func(id string) { delete(e.rows, id) }, nil, func(id string, d *envcore.RowDraft) {
-			e.rows[id] = newRowState(id, d)
-		})
-		if source == rev {
-			return
-		}
-		e.applySynced(values, n, at, source)
-		return
-	}
-	e.sync(values)
-}
-
-func (e *editor) sync(values []Variable) *envcore.Revision {
+func (e *editor) syncValues(values []Variable, skipRev *envcore.Revision) *envcore.Revision {
 	e.emitSyncedRev = nil
 	n, at := coreVariablesAt(values)
 	source := e.state.store.Sync(n, at, func(id string) { delete(e.rows, id) }, nil, func(id string, d *envcore.RowDraft) {
 		e.rows[id] = newRowState(id, d)
 	})
+	if skipRev != nil && source == skipRev {
+		return source
+	}
 	e.applySynced(values, n, at, source)
 	return source
+}
+
+func (e *editor) syncFromWatch(values []Variable) {
+	e.syncValues(values, e.emitSyncedRev)
+}
+
+func (e *editor) sync(values []Variable) *envcore.Revision {
+	return e.syncValues(values, nil)
 }
 
 func (e *editor) applySynced(values []Variable, n int, at func(int) envcore.Variable, source *envcore.Revision) {
 	e.valid.Set(source.ValidIDs)
 	if e.Environment && source.ValidIDs {
-		e.export.Prepare(source, n, at)
-	} else {
+		if e.export.Validate(source, n, at) {
+			e.exportRev.Set(e.exportRev.Peek() + 1)
+		}
+	} else if e.export.Source != nil {
 		e.export.Reset()
+		e.exportRev.Set(e.exportRev.Peek() + 1)
 	}
-	e.content.Set(e.export.Text)
 	e.issues.Set(len(e.export.Issues))
+	if e.importDiag.kind == importProblemConflict && source.ValidIDs {
+		stillExists := false
+		for _, v := range values {
+			if v.Key == e.importDiag.key {
+				stillExists = true
+				break
+			}
+		}
+		if !stillExists {
+			e.clearImportProblem()
+		}
+	}
 	if !source.ValidIDs {
 		e.order.Set(nil)
 		return
@@ -360,7 +377,7 @@ func (e *editor) emit(next []Variable) {
 	if outcome == envcore.ImportAdopted {
 		e.closeImport()
 	} else if outcome == envcore.ImportRejected {
-		e.importError(e.text("NotAdopted"))
+		e.importError(importProblem{kind: importProblemNotAdopted})
 	}
 	focus := store.TakeFocus(e.writable(), e.valid.Peek())
 	if focus.TargetID != "" || focus.RemovedID != "" {

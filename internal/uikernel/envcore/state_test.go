@@ -2,6 +2,7 @@ package envcore
 
 import (
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -153,12 +154,12 @@ func TestStoreImportLifecycleExportCacheAndRowIssues(t *testing.T) {
 
 	// ExportCache computes once per revision and resets cleanly.
 	var cache ExportCache
-	cache.Prepare(rev, nRows, atRows)
-	if cache.Text != "EXISTING=\"1\"\n" || len(cache.Issues) != 0 {
-		t.Fatalf("ExportCache = %q issues=%+v", cache.Text, cache.Issues)
+	text, ok := cache.Format(rev, nRows, atRows)
+	if !ok || text != "EXISTING=\"1\"\n" || len(cache.Issues) != 0 {
+		t.Fatalf("ExportCache = %q ok=%v issues=%+v", text, ok, cache.Issues)
 	}
-	cache.Prepare(rev, 0, nil) // same revision -> cached
-	if cache.Text != "EXISTING=\"1\"\n" {
+	text, ok = cache.Format(rev, 0, nil) // same revision -> cached
+	if !ok || text != "EXISTING=\"1\"\n" {
 		t.Fatal("ExportCache recomputed for same revision")
 	}
 	cache.Reset()
@@ -170,61 +171,54 @@ func TestStoreImportLifecycleExportCacheAndRowIssues(t *testing.T) {
 	if !s.ToggleImport() || !s.Importing {
 		t.Fatal("ToggleImport did not open")
 	}
-	s.PasteText = "3BAD=x"
-	res := s.PrepareImport(nRows, atRows)
+	res := s.PrepareImport("3BAD=x", nRows, atRows)
 	if res.Status != ImportParseError || res.Problem == nil || res.Problem.Code != "name" {
 		t.Fatalf("parse error import = %+v", res)
 	}
 
-	s.PasteText = "# comment only\n"
-	res = s.PrepareImport(nRows, atRows)
+	res = s.PrepareImport("# comment only\n", nRows, atRows)
 	if res.Status != ImportEmpty {
 		t.Fatalf("empty import = %+v", res)
 	}
 
-	s.PasteText = "NEW=1\nEXISTING=2"
-	res = s.PrepareImport(nRows, atRows)
+	res = s.PrepareImport("NEW=1\nEXISTING=2", nRows, atRows)
 	if res.Status != ImportConflict || res.ConflictIndex != 2 || res.ConflictKey != "EXISTING" {
 		t.Fatalf("conflict import = %+v", res)
 	}
 
 	// Invalid host IDs return ImportInvalidIDs.
-	s.PasteText = "NEW=1"
 	badN, badAt := sliceAt([]Variable{{ID: ""}})
-	res = s.PrepareImport(badN, badAt)
+	res = s.PrepareImport("NEW=1", badN, badAt)
 	if res.Status != ImportInvalidIDs {
 		t.Fatalf("invalid IDs import = %+v", res)
 	}
 
-	// Valid import arms PendingImport; rejected adoption keeps draft, exact adoption closes.
-	res = s.PrepareImport(nRows, atRows)
+	// Valid import arms PendingImport; rejected adoption keeps panel open, exact adoption closes.
+	res = s.PrepareImport("NEW=1", nRows, atRows)
 	if res.Status != ImportOK || len(res.Proposed) != 2 || res.Proposed[1].Key != "NEW" {
 		t.Fatalf("valid import = %+v", res)
 	}
-	if outcome := s.ReconcilePendingImport(nRows, atRows); outcome != ImportRejected || !s.Importing || s.PasteText == "" {
-		t.Fatalf("rejected reconcile = %v, importing=%v text=%q", outcome, s.Importing, s.PasteText)
+	if outcome := s.ReconcilePendingImport(nRows, atRows); outcome != ImportRejected || !s.Importing {
+		t.Fatalf("rejected reconcile = %v, importing=%v", outcome, s.Importing)
 	}
 	if outcome := s.ReconcilePendingImport(nRows, atRows); outcome != ImportNone {
 		t.Fatalf("second reconcile = %v, want ImportNone", outcome)
 	}
 
-	res = s.PrepareImport(nRows, atRows)
+	res = s.PrepareImport("NEW=1", nRows, atRows)
 	nProp, atProp := sliceAt(res.Proposed)
-	if outcome := s.ReconcilePendingImport(nProp, atProp); outcome != ImportAdopted || s.Importing || s.PasteText != "" {
-		t.Fatalf("adopted reconcile = %v, importing=%v text=%q", outcome, s.Importing, s.PasteText)
+	if outcome := s.ReconcilePendingImport(nProp, atProp); outcome != ImportAdopted || s.Importing {
+		t.Fatalf("adopted reconcile = %v, importing=%v", outcome, s.Importing)
 	}
 
-	// ToggleImport closing clears PasteText; CloseImport clears everything.
+	// ToggleImport closing and CloseImport clear pending state.
 	s.ToggleImport()
-	s.PasteText = "TEMP=1"
-	s.ImportError = "err"
-	if s.ToggleImport() || s.PasteText != "" || s.ImportError != "" {
+	if s.ToggleImport() || s.PendingImport != nil {
 		t.Fatal("closing ToggleImport did not clear state")
 	}
 	s.ToggleImport()
-	s.PasteText = "TEMP=2"
 	s.CloseImport()
-	if s.Importing || s.PasteText != "" || s.PendingImport != nil {
+	if s.Importing || s.PendingImport != nil {
 		t.Fatal("CloseImport did not clear state")
 	}
 
@@ -271,8 +265,7 @@ func TestToggleImportCloseClearsPendingImport(t *testing.T) {
 	s.Sync(nVal, atVal, nil, nil, nil)
 
 	s.ToggleImport() // open
-	s.PasteText = "B=2"
-	if res := s.PrepareImport(nVal, atVal); res.Status != ImportOK || s.PendingImport == nil {
+	if res := s.PrepareImport("B=2", nVal, atVal); res.Status != ImportOK || s.PendingImport == nil {
 		t.Fatalf("PrepareImport failed: status=%v pending=%v", res.Status, s.PendingImport)
 	}
 	if s.ToggleImport() { // close
@@ -280,5 +273,173 @@ func TestToggleImportCloseClearsPendingImport(t *testing.T) {
 	}
 	if outcome := s.ReconcilePendingImport(nVal, atVal); outcome != ImportNone {
 		t.Fatalf("ReconcilePendingImport after ToggleImport close = %v, want ImportNone", outcome)
+	}
+}
+
+func TestProposalIgnoresDraftsFromInvalidIDSnapshot(t *testing.T) {
+	var s Store
+	invalidRows := []Variable{
+		{ID: "x", Key: "A", Value: "1"},
+		{ID: "x", Key: "B", Value: "2"},
+	}
+	invN, invAt := sliceAt(invalidRows)
+	rev := s.Sync(invN, invAt, nil, nil, nil)
+	if rev.ValidIDs {
+		t.Fatal("duplicate IDs reported ValidIDs=true")
+	}
+
+	// Host repairs snapshot to keep only the first row and calls Proposal before syncing.
+	repaired := []Variable{{ID: "x", Key: "A", Value: "1"}}
+	repN, repAt := sliceAt(repaired)
+	proposed, idx, ok := s.Proposal(repN, repAt, "x")
+	if !ok || idx != 0 {
+		t.Fatalf("Proposal on repaired rows = (%+v, %d, %v), want ok at 0", proposed, idx, ok)
+	}
+	if !slices.Equal(proposed, repaired) {
+		t.Fatalf("Proposal overwrote unedited repaired row: got %+v, want %+v", proposed, repaired)
+	}
+
+	// After syncing a valid snapshot, normal reorder draft overlay still works.
+	rev2 := s.Sync(repN, repAt, nil, nil, nil)
+	if !rev2.ValidIDs {
+		t.Fatal("repaired snapshot reported ValidIDs=false")
+	}
+	s.rows["x"].Value = "draft"
+	reordered := []Variable{
+		{ID: "y", Key: "Y", Value: "9"},
+		{ID: "x", Key: "A", Value: "1"},
+	}
+	reordN, reordAt := sliceAt(reordered)
+	proposed, idx, ok = s.Proposal(reordN, reordAt, "x")
+	if !ok || idx != 1 || proposed[1].Value != "draft" || proposed[0].Value != "9" {
+		t.Fatalf("valid reorder overlay mismatch: ok=%v idx=%d proposed=%+v", ok, idx, proposed)
+	}
+}
+
+func BenchmarkSyncAndExportSmallEditWithLargeSibling(b *testing.B) {
+	big := strings.Repeat("a", 1<<20)
+	rows := []Variable{
+		{ID: "big", Key: "BIG", Value: big},
+		{ID: "small", Key: "B", Value: "a"},
+	}
+	n, at := sliceAt(rows)
+	var s Store
+	var cache ExportCache
+	rev := s.Sync(n, at, nil, nil, nil)
+	cache.Format(rev, n, at)
+
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := range b.N {
+		if i%2 == 0 {
+			rows[1].Value = "b"
+		} else {
+			rows[1].Value = "a"
+		}
+		rev = s.Sync(n, at, nil, nil, nil)
+		cache.Format(rev, n, at)
+	}
+}
+
+func BenchmarkSyncAndValidateSmallEditWithLargeSibling(b *testing.B) {
+	big := strings.Repeat("a", 1<<20)
+	rows := []Variable{
+		{ID: "big", Key: "BIG", Value: big},
+		{ID: "small", Key: "B", Value: "a"},
+	}
+	n, at := sliceAt(rows)
+	var s Store
+	var cache ExportCache
+	rev := s.Sync(n, at, nil, nil, nil)
+	cache.Validate(rev, n, at)
+
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := range b.N {
+		if i%2 == 0 {
+			rows[1].Value = "b"
+		} else {
+			rows[1].Value = "a"
+		}
+		rev = s.Sync(n, at, nil, nil, nil)
+		cache.Validate(rev, n, at)
+	}
+}
+
+func TestExportCacheLazyFormatAndPrepareImportText(t *testing.T) {
+	var s Store
+	rows := []Variable{
+		{ID: "a", Key: "BIG", Value: strings.Repeat("z", 4096)},
+		{ID: "b", Key: "SMALL", Value: "1"},
+	}
+	n, at := sliceAt(rows)
+	rev1 := s.Sync(n, at, nil, nil, nil)
+
+	var cache ExportCache
+	if !cache.Validate(rev1, n, at) {
+		t.Fatal("initial Validate should report change")
+	}
+	if cache.Text != "" || len(cache.Issues) != 0 {
+		t.Fatalf("Validate eagerly formatted or reported issues: len(Text)=%d issues=%+v", len(cache.Text), cache.Issues)
+	}
+	if cache.Validate(rev1, n, at) {
+		t.Fatal("repeated Validate for same revision reported change")
+	}
+
+	text, ok := cache.Format(rev1, n, at)
+	if !ok || !strings.HasSuffix(text, "SMALL=\"1\"\n") {
+		t.Fatalf("lazy Format failed: ok=%v len=%d", ok, len(text))
+	}
+	// Second Format on the same revision returns cached output with zero allocations.
+	allocs := testing.AllocsPerRun(50, func() {
+		got, ok := cache.Format(rev1, n, at)
+		if !ok || len(got) != len(text) {
+			t.Fatal("cached Format mismatch")
+		}
+	})
+	if allocs != 0 {
+		t.Fatalf("cached Format allocated %v times", allocs)
+	}
+
+	// Updating one row invalidates cached text and revalidates only what changed.
+	rows[1].Value = "bad\u0085"
+	rev2 := s.Sync(n, at, nil, nil, nil)
+	if !cache.Validate(rev2, n, at) || len(cache.Issues) != 1 || cache.Issues[0].Code != "text" || cache.Text != "" {
+		t.Fatalf("Validate after invalid edit = issues=%+v text=%q", cache.Issues, cache.Text)
+	}
+	if text, ok := cache.Format(rev2, n, at); ok || text != "" {
+		t.Fatalf("Format succeeded on invalid rows: %q, %v", text, ok)
+	}
+
+	// Removing row a prunes its entry from validValues.
+	rows = rows[1:]
+	rows[0].Value = "ok"
+	n, at = sliceAt(rows)
+	rev3 := s.Sync(n, at, nil, nil, nil)
+	cache.Validate(rev3, n, at)
+	if len(cache.validValues) != 1 {
+		t.Fatalf("validValues retained removed row: %d entries", len(cache.validValues))
+	}
+
+	// PrepareImport does not retain draft text or PendingImport on failure.
+	res := s.PrepareImport("BROKEN\n"+strings.Repeat("#x\n", 100), n, at)
+	if res.Status != ImportParseError || s.PendingImport != nil {
+		t.Fatalf("PrepareImport unexpected status or pending state: status=%v pending=%v", res.Status, s.PendingImport)
+	}
+
+	// ProposeAdd and PrepareImport preallocate exact target capacity.
+	many := make([]Variable, 64)
+	for i := range many {
+		many[i] = Variable{ID: "r-" + string(rune('a'+i%26)) + string(rune('0'+i/26)), Key: "K_" + string(rune('A'+i%26)) + string(rune('0'+i/26)), Value: "v"}
+	}
+	mN, mAt := sliceAt(many)
+	s.Sync(mN, mAt, nil, nil, nil)
+	added, _, ok := s.ProposeAdd(mN, mAt)
+	if !ok || len(added) != 65 || cap(added) != 65 {
+		t.Fatalf("ProposeAdd len=%d cap=%d ok=%v, want 65/65", len(added), cap(added), ok)
+	}
+	imp := s.PrepareImport("NEW1=1\nNEW2=2\nNEW3=3\n", mN, mAt)
+	if imp.Status != ImportOK || len(imp.Proposed) != 67 || cap(imp.Proposed) != 67 {
+		t.Fatalf("PrepareImport status=%v len=%d cap=%d, want 67/67", imp.Status, len(imp.Proposed), cap(imp.Proposed))
 	}
 }
