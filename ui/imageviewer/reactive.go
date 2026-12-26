@@ -34,3 +34,11 @@ func mediaTokens(window *theme.Tokens) *theme.Tokens {
 func toCoreRect(r ui.Rect) imagecore.Rect {
 	return imagecore.Rect{X: r.X, Y: r.Y, W: r.W, H: r.H}
 }
+
+func hasValidImage(src ui.ImageSource) bool {
+	if src == nil {
+		return false
+	}
+	w, h := ui.ImageSize(src)
+	return imagecore.ValidImageSize(w, h)
+}
