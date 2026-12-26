@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
@@ -74,21 +75,25 @@ type view struct {
 	o               Options
 	c               *ui.Context
 	input           ui.Element
-	disSentinel     ui.Element
+	disabledNow     func() bool
 	inputDisabled   *ui.Signal[bool]
-	version         *ui.Memo[*source]
+	version         *ui.Memo[uint64]
+	current         source
 	modified        *ui.Memo[bool]
 	changed         *ui.Signal[uint64]
 	owner           owner
 	generation      uint64
-	find            *ui.Signal[*editor.FindBar]
+	find            *editor.FindBar
 	findRequested   bool
-	line            *ui.Signal[*editor.GoToLineBar]
+	line            *editor.GoToLineBar
 	numbers         editor.LineNumbers
 	installedFont   string
 	release         func()
 	restoreBindings func()
-	hidden          ui.Reader[bool]
+	root            ui.Element
+	gate            *overlay.AvailabilityGate
+	completion      *editor.CompletionMenu
+	requested       source
 	syncedVer       uint64
 }
 
@@ -100,6 +105,15 @@ type owner struct {
 type source struct {
 	owner
 	version uint64
+}
+
+func (v *view) refreshTools() {
+	v.changed.Set(v.changed.Peek() + 1)
+}
+
+func (v *view) source() source {
+	v.version.Get()
+	return v.current
 }
 
 func (v *view) revision() uint64 {
@@ -121,7 +135,7 @@ func (v *view) readOnly() bool {
 	return prop.BoolOr(v.o.ReadOnly, v.st.ReadOnly)
 }
 
-func (v *view) saveDisabled() bool     { return prop.ReadBool(v.o.SaveDisabled) }
+func (v *view) saveDisabled() bool     { return v.st.Composing() || prop.ReadBool(v.o.SaveDisabled) }
 func (v *view) text(key string) string { return i18n.TextFor(i18n.ResolveLocaleIn(v.c), key, nil) }
 
 func (v *view) title() string {
@@ -151,7 +165,7 @@ func (v *view) dirty() bool {
 
 func (v *view) save() {
 	ui.Flush()
-	if v.available() && !readers.PeekBool(v.o.SaveDisabled) && ui.Untrack(func() bool { return v.dirty() }) {
+	if v.available() && ui.Untrack(func() bool { return !v.saveDisabled() && v.dirty() }) {
 		v.o.OnSave()
 	}
 }
@@ -173,17 +187,18 @@ func CodeEditor(st *editor.State, o Options) ui.Element {
 	}
 	c := ui.Current()
 	v := &view{
-		st: st, o: o, c: c, hidden: c.WindowHidden(),
+		st: st, o: o, c: c,
 		inputDisabled: ui.NewSignal(false).OwnedWrite(),
-		changed:       ui.NewSignal(uint64(0)),
-		find:          ui.NewSignal[*editor.FindBar](nil).OwnedWrite(),
-		line:          ui.NewSignal[*editor.GoToLineBar](nil).OwnedWrite(),
+		changed:       ui.NewSignal(uint64(0)).OwnedWrite(),
 	}
-	v.version = ui.NewMemoFunc(func() *source {
-		revision := v.revision()
-		version := st.Version()
-		return &source{owner{st.Buffer, revision}, version}
-	}, func(a, b *source) bool { return *a == *b })
+	v.version = readers.VersionMemo(func() bool {
+		next := source{owner{st.Buffer, v.revision()}, st.Version()}
+		if next == v.current {
+			return false
+		}
+		v.current = next
+		return true
+	})
 	v.modified = ui.NewMemo(func() bool {
 		v.version.Get()
 		return v.dirty()
@@ -199,7 +214,7 @@ func CodeEditor(st *editor.State, o Options) ui.Element {
 				s.Overflow(s.Clip),
 				s.Background(s.Palette.Background),
 				paintutil.CodeFrame(tok, o.Frameless, false),
-			).Disabled(v.hidden.Get)
+			).Disabled(c.WindowHidden().Get)
 			if o.OnSave != nil {
 				saveAction := func() { v.save() }
 				frame.OnShortcut(ui.Ctrl, ui.KeyS, saveAction).OnShortcut(ui.Cmd, ui.KeyS, saveAction)
@@ -224,7 +239,7 @@ func CodeEditor(st *editor.State, o Options) ui.Element {
 
 func (v *view) mount(frame ui.Element, app ui.Reader[*appearance]) {
 	st := v.st
-	dock := ui.NewSignal(findDock{}).OwnedWrite()
+	dock := findDock{inset: ui.NewSignal(float32(0)).OwnedWrite(), row: ui.NewSignal(float32(0)).OwnedWrite()}
 	v.installRenderers(frame, dock)
 	a := app.Peek()
 	st.Theme = a.syntax
@@ -245,11 +260,10 @@ func (v *view) mount(frame ui.Element, app ui.Reader[*appearance]) {
 		Direction(ui.LeftToRight).
 		Label(func() string { return v.label() }).
 		Style(s.Width(s.Fill), s.MinWidth(0), s.Height(height), s.Dynamic(func() s.Attr {
-			d := dock.Get()
-			if d.inset > 0 {
+			if inset := dock.inset.Get(); inset > 0 {
 				// Keep at least one row during a resize, before the panel
 				// can return to the top and release the entire inset.
-				return s.Of(s.PaddingBottom(d.inset), s.MinHeight(d.inset+d.row))
+				return s.Of(s.PaddingBottom(inset), s.MinHeight(inset+dock.row.Get()))
 			}
 			return s.Of()
 		}))

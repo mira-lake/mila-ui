@@ -12,9 +12,12 @@ import (
 )
 
 const (
-	maxParagraphs     = 512
-	maxDocumentBytes  = 256 << 10
-	maxHeading        = 6
+	// MaxParagraphs is the maximum number of paragraphs permitted in a Document.
+	MaxParagraphs = 512
+	// MaxDocumentBytes is the maximum total UTF-8 text byte length permitted in a Document.
+	MaxDocumentBytes = 256 << 10
+	// MaxHeading is the maximum supported heading level (1–6; 0 denotes body prose).
+	MaxHeading        = 6
 	defaultFontSize   = float32(16)
 	defaultLineHeight = float32(1.7)
 )
@@ -66,8 +69,23 @@ type Document struct {
 // to 256 KiB and 512 paragraphs. ID and revision must be nonempty. Formatting
 // changes alone do not invalidate textual annotation ranges.
 func NewDocument(id, revision string, paragraphs []ParagraphSpec) (*Document, error) {
-	if id == "" || revision == "" || len(paragraphs) == 0 || len(paragraphs) > maxParagraphs {
+	if id == "" || revision == "" || len(paragraphs) == 0 || len(paragraphs) > MaxParagraphs {
 		return nil, errors.New("annotation: document requires identity, revision and 1–512 paragraphs")
+	}
+	total := 0
+	for _, p := range paragraphs {
+		if p.ID == "" || p.Heading < 0 || p.Heading > MaxHeading {
+			return nil, errors.New("annotation: paragraph identities must be unique and headings within 0–6")
+		}
+		for _, span := range p.Spans {
+			if span.HasObject || !utf8.ValidString(span.Text) {
+				return nil, errors.New("annotation: paragraph spans must contain valid UTF-8 text without inline objects")
+			}
+			total += len(span.Text)
+			if total > MaxDocumentBytes {
+				return nil, errors.New("annotation: document text must be at most 256 KiB")
+			}
+		}
 	}
 	d := &Document{
 		id:         id,
@@ -75,23 +93,16 @@ func NewDocument(id, revision string, paragraphs []ParagraphSpec) (*Document, er
 		paragraphs: make([]Paragraph, 0, len(paragraphs)),
 		index:      make(map[string]int, len(paragraphs)),
 	}
-	hash, total := sha256.New(), 0
+	hash := sha256.New()
 	var numBuf [32]byte
 	for i, p := range paragraphs {
-		if _, exists := d.index[p.ID]; p.ID == "" || exists || p.Heading < 0 || p.Heading > maxHeading {
+		if _, exists := d.index[p.ID]; exists {
 			return nil, errors.New("annotation: paragraph identities must be unique and headings within 0–6")
 		}
 		var text strings.Builder
 		ends := make([]int, 0, len(p.Spans))
 		runes := 0
 		for _, span := range p.Spans {
-			if !utf8.ValidString(span.Text) || span.HasObject {
-				return nil, errors.New("annotation: paragraph spans must contain valid UTF-8 text without inline objects")
-			}
-			total += len(span.Text)
-			if total > maxDocumentBytes {
-				return nil, errors.New("annotation: document text must be at most 256 KiB")
-			}
 			text.WriteString(span.Text)
 			runes += utf8.RuneCountInString(span.Text)
 			ends = append(ends, runes)

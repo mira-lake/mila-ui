@@ -58,15 +58,18 @@ type Labels struct {
 }
 
 // BarPlacement chooses which side of the selected span anchors the floating bar.
-// The zero value places the bar below the selection.
+// The zero value prefers placing the bar below the selection and flips above
+// automatically when space below cannot fit.
 type BarPlacement int
 
 const (
-	// PlacementBelow anchors the floating bar below the selected span.
+	// PlacementBelow prefers anchoring the floating bar below the selected span
+	// and flips above when space below cannot fit (zero-value default).
 	PlacementBelow BarPlacement = iota
 	// PlacementAbove anchors the floating bar above the selected span.
 	PlacementAbove
-	// PlacementAuto anchors on whichever vertical side of the selection has more room.
+	// PlacementAuto prefers anchoring below the selected span and flips above
+	// only when space below cannot fit.
 	PlacementAuto
 )
 
@@ -74,8 +77,9 @@ const (
 // must schedule work, never block the UI. OnCancel cancels the supplied attempt;
 // OnAccept applies Change to its original document, checking Change.Before.
 // Embedded places the same controls in flow instead of a floating popover.
-// Placement chooses whether the floating bar opens below, above or automatically
-// on the side with more room; zero defaults to PlacementBelow.
+// Placement chooses whether the floating bar prefers below with automatic flip
+// when space below cannot fit (zero default / PlacementAuto / PlacementBelow)
+// or opens above (PlacementAbove).
 // A nil Presets uses three localized actions; an empty slice hides them, and
 // State.SetPresets updates presets dynamically. Chain .Disabled(...) on the
 // returned element or an ancestor to disable editing, and configure reduced
@@ -88,7 +92,7 @@ type Options struct {
 	FontSize float32
 	// LineHeight overrides the prose line-height multiplier; nonpositive defaults to 1.7.
 	LineHeight float32
-	// Placement chooses which side of the selected span anchors the floating bar; zero defaults to PlacementBelow.
+	// Placement chooses which side of the selected span anchors the floating bar; zero prefers below and flips above when space below cannot fit.
 	Placement BarPlacement
 	// Embedded renders the rewrite controls inline in layout flow rather than in a floating popover.
 	Embedded bool

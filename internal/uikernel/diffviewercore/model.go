@@ -144,18 +144,20 @@ func EvaluateRenderFlags(
 }
 
 // StatsCache retains the last observed hunk list and line counts keyed by
-// buffer versions and editability so warm frames avoid recomputing diff stats.
+// buffer versions, editability, and whitespace comparison mode so warm frames
+// avoid recomputing diff stats.
 type StatsCache struct {
-	OldVersion uint64
-	NewVersion uint64
-	Editable   bool
-	Cached     bool
-	Attached   bool
-	Comparing  bool
-	Hunks      []Hunk
-	Count      int
-	Added      int
-	Deleted    int
+	OldVersion       uint64
+	NewVersion       uint64
+	Editable         bool
+	IgnoreWhitespace bool
+	Cached           bool
+	Attached         bool
+	Comparing        bool
+	Hunks            []Hunk
+	Count            int
+	Added            int
+	Deleted          int
 }
 
 // Reset clears cached statistics and attachment flags when the diff owner or
@@ -178,14 +180,14 @@ func (c *StatsCache) MarkComparing() {
 }
 
 // NeedsUpdate reports whether the cached hunks and line statistics must be
-// refreshed for the current buffer versions and editability.
-func (c *StatsCache) NeedsUpdate(oldVer, newVer uint64, editable bool) bool {
-	return !(c.Cached && !c.Comparing && c.OldVersion == oldVer && c.NewVersion == newVer && c.Editable == editable)
+// refreshed for the current buffer versions, editability, and whitespace mode.
+func (c *StatsCache) NeedsUpdate(oldVer, newVer uint64, editable, ignoreWhitespace bool) bool {
+	return !(c.Cached && !c.Comparing && c.OldVersion == oldVer && c.NewVersion == newVer && c.Editable == editable && c.IgnoreWhitespace == ignoreWhitespace)
 }
 
 // Commit stores freshly loaded hunks and line counts for the given buffer
-// versions and editability.
-func (c *StatsCache) Commit(oldVer, newVer uint64, editable bool, hunks []Hunk, added, deleted int) {
+// versions, editability, and whitespace mode.
+func (c *StatsCache) Commit(oldVer, newVer uint64, editable, ignoreWhitespace bool, hunks []Hunk, added, deleted int) {
 	c.Hunks = hunks
 	c.Count = len(hunks)
 	c.Added = max(0, added)
@@ -193,6 +195,7 @@ func (c *StatsCache) Commit(oldVer, newVer uint64, editable bool, hunks []Hunk, 
 	c.OldVersion = oldVer
 	c.NewVersion = newVer
 	c.Editable = editable
+	c.IgnoreWhitespace = ignoreWhitespace
 	c.Cached = true
 	c.Comparing = false
 }

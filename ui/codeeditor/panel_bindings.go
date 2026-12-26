@@ -6,7 +6,7 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
-	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
@@ -15,9 +15,9 @@ import (
 // Like editor.State, this registry belongs to the UI thread.
 var mounted = make(map[*editor.State]*view)
 
-type findDock struct{ inset, row float32 }
+type findDock struct{ inset, row *ui.Signal[float32] }
 
-func (v *view) installRenderers(frame ui.Element, dock *ui.Signal[findDock]) {
+func (v *view) installRenderers(frame ui.Element, dock findDock) {
 	st := v.st
 	if old := mounted[st]; old != nil {
 		old.release()
@@ -36,10 +36,12 @@ func (v *view) installRenderers(frame ui.Element, dock *ui.Signal[findDock]) {
 	}}
 	find, line, completions := st.RenderFindBar, st.RenderGoToLine, st.RenderCompletions
 	st.RenderFindBar = func(bar ui.Element, f *editor.FindBar) {
-		v.find.Set(f)
+		v.find = f
+		v.refreshTools()
 		ui.OnCleanup(func() {
-			if v.find.Peek() == f {
-				v.find.Set(nil)
+			if v.find == f {
+				v.find = nil
+				v.refreshTools()
 			}
 		})
 		if find != nil {
@@ -56,7 +58,7 @@ func (v *view) installRenderers(frame ui.Element, dock *ui.Signal[findDock]) {
 		)
 		ui.OnCleanup(func() { lastBuf = nil })
 		mount.KeyedUint64(func() uint64 {
-			buf := v.version.Get().buffer
+			buf := v.source().buffer
 			ro := v.readOnly()
 			if !hasKey || buf != lastBuf || ro != lastRO {
 				hasKey = true
@@ -71,10 +73,12 @@ func (v *view) installRenderers(frame ui.Element, dock *ui.Signal[findDock]) {
 		})
 	}
 	st.RenderGoToLine = func(bar ui.Element, g *editor.GoToLineBar) {
-		v.line.Set(g)
+		v.line = g
+		v.refreshTools()
 		ui.OnCleanup(func() {
-			if v.line.Peek() == g {
-				v.line.Set(nil)
+			if v.line == g {
+				v.line = nil
+				v.refreshTools()
 			}
 		})
 		if line != nil {
@@ -84,11 +88,31 @@ func (v *view) installRenderers(frame ui.Element, dock *ui.Signal[findDock]) {
 		panels.GoToLine(bar, g)
 	}
 	st.RenderCompletions = func(panel ui.Element, m *editor.CompletionMenu) {
+		// A completion queued before mounting can build with the native
+		// editor, before its availability gate exists.
+		if v.gate == nil {
+			m.Close()
+			return
+		}
 		// The popup is outside the editor's disabled and input ancestry.
-		buffer := st.Buffer
+		v.completion = m
+		v.requested = source{owner{st.Buffer, v.revisionPeek()}, st.Buffer.Version()}
+		ui.OnCleanup(func() {
+			if v.completion == m {
+				v.completion = nil
+				v.requested = source{}
+			}
+		})
+		ui.Watch(func() bool {
+			return v.source() != v.requested || v.readOnly() || !v.gate.Get().CanAct()
+		}, func(expired, _ bool) {
+			if expired && v.completion == m {
+				v.closeCompletion()
+			}
+		})
 		panel.ObserveInput(func(ev ui.InputEvent) {
-			if !v.available() || buffer != st.Buffer || ui.Untrack(func() bool { return v.readOnly() }) || ev.Kind == ui.InputPointerDown && ev.Button != 0 {
-				m.Close()
+			if v.completion == m && (ev.Kind == ui.InputPointerDown && ev.Button != 0 || !v.completionValid()) {
+				v.closeCompletion()
 			}
 		})
 		if completions != nil {
@@ -105,7 +129,7 @@ func (v *view) installRenderers(frame ui.Element, dock *ui.Signal[findDock]) {
 		delete(mounted, st)
 		v.restorePanelKeys()
 		v.input = ui.Element{}
-		v.disSentinel = ui.Element{}
+		v.disabledNow = nil
 		// A host can install its own callback or font during this mount.
 		if codechrome.SameFunc(st.RenderFindBar, installedFind) {
 			st.RenderFindBar = find
@@ -125,10 +149,10 @@ func (v *view) installRenderers(frame ui.Element, dock *ui.Signal[findDock]) {
 
 // Check the selection after native reveal and layout. Manual scrolling and
 // pointer activity in a field must not bring a previous match back into view.
-func (v *view) revealFindMatch(bar ui.Element, f *editor.FindBar, dock *ui.Signal[findDock]) {
+func (v *view) revealFindMatch(bar ui.Element, f *editor.FindBar, dock findDock) {
 	reset := func() {
-		if dock.Peek().inset > 0 {
-			dock.Set(findDock{})
+		if dock.inset.Peek() > 0 {
+			dock.inset.Set(0)
 			bar.Style(s.Attach(s.AnchorTopEnd, s.AnchorTopEnd))
 		}
 	}
@@ -156,7 +180,7 @@ func (v *view) revealFindMatch(bar ui.Element, f *editor.FindBar, dock *ui.Signa
 		view, panel := v.input.LayoutBounds(), bar.LayoutBounds()
 		panel.X -= view.X
 		panel.Y -= view.Y
-		docked := dock.Peek().inset > 0
+		docked := dock.inset.Peek() > 0
 		if docked {
 			panel.Y -= float32(v.st.ViewportHeight())
 		}
@@ -199,8 +223,9 @@ func (v *view) revealFindMatch(bar ui.Element, f *editor.FindBar, dock *ui.Signa
 		if !docked {
 			bar.Style(s.Attach(s.AnchorBottomEnd, s.AnchorTopEnd))
 		}
-		changed := dock.Peek().inset != reserve
-		dock.Set(findDock{reserve, start.H})
+		changed := dock.inset.Peek() != reserve
+		dock.row.Set(start.H)
+		dock.inset.Set(reserve)
 		if delta := start.Y + start.H - (view.H - reserve); delta > 0 && (requested || bar.FocusWithin()) {
 			if changed {
 				// The shorter viewport has new scroll limits after layout.
@@ -242,13 +267,10 @@ func matchUnderPanel(st *editor.State, sel editor.Selection, start, panel ui.Rec
 // Buttons check the generation at press and release. A host revision
 // invalidates a hold even when the host returns to the original buffer.
 func (v *view) bindInput(root ui.Element) {
-	var composing *editor.Buffer
-	ui.OnCleanup(func() {
-		composing = nil
-	})
-	readers.WatchSnapshot(v.version.Get, func(next, prev *source) {
-		if prev == nil || next.owner != prev.owner {
-			composing = nil
+	v.root = root
+	readers.WatchUint64(v.version.Get, func(_, _ uint64) {
+		next := v.current
+		if next.owner != v.owner {
 			v.owner = next.owner
 			v.generation++
 			if next.buffer != nil {
@@ -256,33 +278,23 @@ func (v *view) bindInput(root ui.Element) {
 			} else {
 				v.syncedVer = 0
 			}
-			return
-		}
-		if next.version != prev.version {
+		} else {
 			v.syncSharedPeers(next.buffer, next.version)
 		}
 		// Each provisional edit clears redo. If undo restored a previous
 		// version, the native client still targets the old marked span.
 		// End that mark through its focus hook before the next keystroke.
-		if composing != nil && next.buffer == composing && composing.CanRedo() {
-			composing = nil
-			if v.available() && v.input.Focused() {
-				root.IgnoreInput(true)
-				root.IgnoreInput(false)
-				// A host focus-leave handler may have moved focus elsewhere.
-				if v.available() && !v.c.Root().FocusWithin() && !v.c.FocusTakesText() {
-					v.input.Focus(ui.FocusOptions{PreventScroll: true})
-				}
-			}
+		if ui.Untrack(v.st.Composing) && next.buffer != nil && next.buffer.CanRedo() {
+			v.endComposition(true)
 		}
 	})
+	// Losing focus while a tool is held invalidates the press, even if
+	// the input is re-enabled before the next layout.
+	root.OnFocusLeave(func() { v.generation++ })
 	var pending bool
-	root.OnFocusLeave(func() { composing = nil }).ObserveInput(func(ev ui.InputEvent) {
-		if ev.Kind == ui.InputText || ev.Kind == ui.InputCompose {
-			composing = nil
-			if ev.Kind == ui.InputCompose && ev.Text != "" && v.st.Focused() && !ui.Untrack(func() bool { return v.readOnly() }) {
-				composing = v.st.Buffer
-			}
+	root.ObserveInput(func(ev ui.InputEvent) {
+		if v.completion != nil && !v.completionValid() {
+			v.closeCompletion()
 		}
 		// Menu commands can edit and sync the buffer without notifying
 		// State.Version. Publish an actual history step after dispatch.
@@ -295,7 +307,7 @@ func (v *view) bindInput(root ui.Element) {
 				}
 			})
 		}
-		if ev.Kind == ui.InputText && (v.line.Peek() != nil || v.find.Peek() != nil) {
+		if ev.Kind == ui.InputText && (v.line != nil || v.find != nil) {
 			// A commit and Enter can arrive in the same host event. Publish
 			// the native text before submit reads the replacement or line.
 			if !pending {
@@ -312,11 +324,11 @@ func (v *view) bindInput(root ui.Element) {
 }
 
 func (v *view) panelTools() {
-	find := func() bool { return v.find.Get() != nil }
-	replacing := func() bool { f := v.find.Get(); return f != nil && f.Replacing().Get() }
-	line := func() bool { return v.line.Get() != nil }
+	find := func() bool { v.changed.Get(); return v.find != nil }
+	replacing := func() bool { return find() && v.find.Replacing().Get() }
+	line := func() bool { v.changed.Get(); return v.line != nil }
 	toggle := func(cmd editor.Command) {
-		if f := v.find.Peek(); f != nil {
+		if f := v.find; f != nil {
 			if cmd == editor.Find || cmd == editor.FindReplace && f.Replacing().Peek() {
 				f.Close()
 				return
@@ -325,7 +337,7 @@ func (v *view) panelTools() {
 				f.Close()
 			}
 		}
-		if g := v.line.Peek(); g != nil {
+		if g := v.line; g != nil {
 			g.Close()
 			if cmd == editor.GoToLine {
 				return
@@ -375,7 +387,7 @@ func (v *view) bindPanelKeys() {
 	v.input.OnKey(func(k ui.KeyEvent) bool {
 		if v.input.Focused() {
 			v.restorePanelKeys()
-			if v.find.Peek() != nil && findKey(st.Bindings, k) {
+			if v.find != nil && findKey(st.Bindings, k) {
 				v.findRequested = true
 			}
 			return false
@@ -399,57 +411,61 @@ func (v *view) bindPanelKeys() {
 	})
 }
 
-// The caller can disable the returned native input independently from its
-// ancestors. Unidirectionally mirror its effective disabled state onto sibling
-// header, toolbar, and status rows, and sample the synchronous probe for
-// zero-frame event guards without writing Disabled back onto v.input or root.
+// End the native mark through the focus hook. A host focus-leave handler
+// may have moved focus elsewhere.
+// After replacing the document, keep the old input session unfocused
+// so a late commit cannot be inserted as fresh typing.
+func (v *view) endComposition(restoreFocus bool) {
+	if !ui.Untrack(v.st.Composing) || !v.root.Valid() || !ui.Untrack(v.input.Focused) {
+		return
+	}
+	v.root.IgnoreInput(true)
+	v.root.IgnoreInput(false)
+	if restoreFocus && v.available() && !v.c.Root().FocusWithin() && !v.c.FocusTakesText() {
+		v.input.Focus(ui.FocusOptions{PreventScroll: true})
+	}
+}
+
+func (v *view) closeCompletion() {
+	if m := v.completion; m != nil {
+		v.completion = nil
+		v.requested = source{}
+		m.Close()
+	} else if v.st.Buffer != nil {
+		// ShowCompletions queues the menu until the next layout.
+		v.st.ShowCompletions(0, nil)
+	}
+}
+
+func (v *view) completionValid() bool {
+	return v.available() && v.requested.owner == v.owner && v.st.Buffer.Version() == v.requested.version && !ui.Untrack(func() bool { return v.readOnly() })
+}
+
 func (v *view) bindAvailability(frame ui.Element) {
 	v.bindPanelKeys()
-	v.disSentinel = paintutil.DisabledProbe(v.input)
-	var (
-		lastDis      bool
-		publishedDis bool
-		pending      bool
-	)
-	flush := func() {
-		pending = false
-		if mounted[v.st] != v || !v.input.Valid() {
-			return
+	// The native editor does not size the disabled probe. Sample its
+	// transform after layout and observe visibility on the outer frame.
+	_, check := mount.ObserveHostDisabled(v.input)
+	v.disabledNow = check
+	disabled := ui.NewSignal(false)
+	ui.AfterFrame(func() {
+		if mounted[v.st] == v {
+			disabled.Set(check())
 		}
-		next := lastDis
-		if next != publishedDis {
-			publishedDis = next
-			v.inputDisabled.Set(next)
-		}
-	}
-	frame.DrawOver(func(p *ui.Painter, _ ui.Rect) {
-		if mounted[v.st] != v || !v.input.Valid() {
-			return
-		}
-		dis := p.Disabled() || v.inputDisabledNow()
-		if dis && !lastDis {
+	})
+	v.gate = overlay.TrackAvailability(frame, disabled, nil)
+	ui.Watch(func() bool { return v.gate.Get().CanAct() }, func(ok, _ bool) {
+		if !ok {
 			v.generation++
 		}
-		lastDis = dis
-		if !pending && dis != publishedDis {
-			pending = true
-			v.c.Post(flush)
-		}
+	})
+	ui.Watch(func() bool { return v.gate.Get().Disabled }, func(disabled, _ bool) {
+		v.inputDisabled.Set(disabled)
 	})
 }
 
-func (v *view) inputDisabledNow() bool {
-	if !v.input.Valid() {
-		return true
-	}
-	return paintutil.DisabledNow(v.input, v.disSentinel)
-}
-
 func (v *view) available() bool {
-	if mounted[v.st] != v || !v.input.Valid() || v.hidden.Peek() || v.owner != (owner{v.st.Buffer, v.revisionPeek()}) {
-		return false
-	}
-	return !v.inputDisabledNow()
+	return mounted[v.st] == v && v.gate != nil && v.gate.Peek().CanAct() && v.owner == (owner{v.st.Buffer, v.revisionPeek()}) && !v.disabledNow()
 }
 
 var onSyncSharedPeersScan func(scanned int)

@@ -76,12 +76,16 @@ func Float64Val(v float64) Float64 {
 // allocating a closure.
 func True() bool { return true }
 
-// False reports false. Pass prop.False (or leave the field nil) to disable a
-// Bool option statically without allocating a closure.
+// False reports false. Pass prop.False to disable a Bool option statically
+// without allocating a closure. Unlike leaving the field nil (or passing
+// Flag(false)), prop.False is non-nil and explicitly overrides options whose
+// default is true (evaluated via BoolOr).
 func False() bool { return false }
 
 // Flag converts a plain Go bool value into a Bool reader without allocating a
-// closure (true returns prop.True, false returns nil).
+// closure (true returns prop.True, false returns nil). Because false maps to
+// nil, use prop.False instead of Flag(false) when overriding an option whose
+// default is true via BoolOr.
 func Flag(v bool) Bool {
 	if v {
 		return True
@@ -112,7 +116,9 @@ func ReadBool(b Bool) bool {
 	return b != nil && b()
 }
 
-// BoolOr evaluates b, returning fallback when b is nil.
+// BoolOr evaluates b, returning fallback when b is nil. Passing prop.False
+// yields false even when fallback is true, whereas nil (including Flag(false))
+// yields fallback.
 func BoolOr(b Bool, fallback bool) bool {
 	if b == nil {
 		return fallback

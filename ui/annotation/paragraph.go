@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/annotationcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
@@ -30,6 +31,18 @@ type annotatedRunSpan struct {
 	notes     []uint64
 }
 
+type hitRect struct {
+	rect  ui.Rect
+	notes []uint64
+}
+
+type paraHitCache struct {
+	width float32
+	minY  float32
+	maxY  float32
+	rects []hitRect
+}
+
 type paraLayoutKey struct {
 	font       string
 	fontSize   float32
@@ -39,7 +52,6 @@ type paraLayoutKey struct {
 	zoom       float32
 	rtl        bool
 	runsGen    uint64
-	doc        *Document
 	current    bool
 }
 
@@ -49,11 +61,14 @@ type paraRenderState struct {
 	paraAttr       s.Attr
 	annotated      []annotatedRunSpan
 	hasDraft       bool
+	isDraftAnchor  bool
 	draftStartRune int
 	draftEndRune   int
 	tokStamp       uint64
 	effSelectedID  uint64
 	runs           []annotationcore.TextRun
+	doc            *Document
+	hitCache       *paraHitCache
 	key            paraLayoutKey
 }
 
@@ -63,6 +78,7 @@ func textRunsEqual(a, b []annotationcore.TextRun) bool {
 	}
 	for i := range a {
 		if a[i].SpanIndex != b[i].SpanIndex ||
+			a[i].End != b[i].End ||
 			a[i].Text != b[i].Text ||
 			a[i].Draft != b[i].Draft ||
 			!slices.Equal(a[i].Notes, b[i].Notes) {
@@ -80,6 +96,7 @@ func cloneTextRuns(src []annotationcore.TextRun) []annotationcore.TextRun {
 	for i, r := range src {
 		dst[i] = annotationcore.TextRun{
 			SpanIndex: r.SpanIndex,
+			End:       r.End,
 			Text:      r.Text,
 			Notes:     slices.Clone(r.Notes),
 			Draft:     r.Draft,
@@ -101,9 +118,15 @@ func effectiveSelectedInRuns(runs []annotationcore.TextRun, selectedID uint64) u
 }
 
 type draftAnchorPlacer struct {
-	c        *ui.Context
-	state    *ui.Memo[*paraRenderState]
-	anchorEl ui.Element
+	c          *ui.Context
+	state      *ui.Memo[*paraRenderState]
+	anchorEl   ui.Element
+	cached     bool
+	lastW      float32
+	lastGen    uint64
+	lastStart  int
+	lastEnd    int
+	lastAnchor ui.Rect
 }
 
 // ContentSize leaves the intrinsic size to the underlying text.
@@ -117,16 +140,24 @@ func (p *draftAnchorPlacer) Place(w, _ float32) {
 		return
 	}
 	st := p.state.Peek()
-	if !st.hasDraft || !st.current || w <= 0 || len(st.spans) == 0 {
+	if !st.isDraftAnchor || !st.hasDraft || !st.current || w <= 0 || len(st.spans) == 0 {
 		// Keep a tiny invisible 1x1 anchor at paragraph origin while idle so
 		// InView reflects the paragraph's own visibility and a fresh floating
 		// selection mounts on Frame 1 before repositioning to the draft rect.
+		p.cached = false
 		p.anchorEl.Place(0, 0, 1, 1)
+		return
+	}
+	if p.cached && p.lastW == w && p.lastGen == st.key.runsGen &&
+		p.lastStart == st.draftStartRune && p.lastEnd == st.draftEndRune {
+		r := p.lastAnchor
+		p.anchorEl.Place(r.X, r.Y, r.W, r.H)
 		return
 	}
 	lay := textmeasure.ShapeRichText(p.c, st.spans, st.paraAttr, max(w, 0.01), st.key.rtl)
 	rects := textmeasure.SelectionRectsForRunes(lay, st.draftStartRune, st.draftEndRune)
 	if len(rects) == 0 {
+		p.cached = false
 		p.anchorEl.Place(0, 0, 1, 1)
 		return
 	}
@@ -138,6 +169,12 @@ func (p *draftAnchorPlacer) Place(w, _ float32) {
 	if r.H <= 0 {
 		r.H = 1
 	}
+	p.cached = true
+	p.lastW = w
+	p.lastGen = st.key.runsGen
+	p.lastStart = st.draftStartRune
+	p.lastEnd = st.draftEndRune
+	p.lastAnchor = r
 	p.anchorEl.Place(r.X, r.Y, r.W, r.H)
 }
 
@@ -179,6 +216,9 @@ func buildParagraphRuns(
 	baseWash := tok.InlineWash(tok.Accent.Blue)
 	runePos := 0
 	for _, run := range runs {
+		if run.SpanIndex < 0 || run.SpanIndex >= len(sourceSpans) {
+			return slices.Clone(sourceSpans), nil, false, 0, 0
+		}
 		span := sourceSpans[run.SpanIndex]
 		span.Text = run.Text
 		var deco s.Attr
@@ -209,22 +249,63 @@ func buildParagraphRuns(
 			span.Style = s.Of(span.Style, deco)
 		}
 		spans = append(spans, span)
-		n := utf8.RuneCountInString(run.Text)
+		endRune := run.End
+		if endRune < runePos {
+			endRune = runePos + utf8.RuneCountInString(run.Text)
+		}
+		n := endRune - runePos
 		if len(run.Notes) > 0 && n > 0 {
-			annotated = append(annotated, annotatedRunSpan{
-				startRune: runePos,
-				endRune:   runePos + n,
-				notes:     run.Notes,
-			})
+			if last := len(annotated) - 1; last >= 0 && annotated[last].endRune == runePos && slices.Equal(annotated[last].notes, run.Notes) {
+				annotated[last].endRune = endRune
+			} else {
+				annotated = append(annotated, annotatedRunSpan{
+					startRune: runePos,
+					endRune:   endRune,
+					notes:     run.Notes,
+				})
+			}
 		}
 		if run.Draft && n > 0 {
 			hasDraft = true
 			draftStart = runePos
-			draftEnd = runePos + n
+			draftEnd = endRune
 		}
-		runePos += n
+		runePos = endRune
 	}
 	return spans, annotated, hasDraft, draftStart, draftEnd
+}
+
+func buildParaHitCache(c *ui.Context, ps *paraRenderState, width float32) *paraHitCache {
+	lay := textmeasure.ShapeRichText(c, ps.spans, ps.paraAttr, max(width, 0.01), ps.key.rtl)
+	cache := &paraHitCache{width: width}
+	if lay == nil {
+		return cache
+	}
+	nRunes := len(lay.Runes)
+	minY := float32(math.Inf(1))
+	maxY := float32(math.Inf(-1))
+	for _, ar := range ps.annotated {
+		start := max(0, ar.startRune)
+		end := min(nRunes, ar.endRune)
+		if end <= start {
+			continue
+		}
+		for _, rr := range lay.Selection(start, end) {
+			r := ui.Rect{X: rr.X, Y: rr.Y, W: rr.W, H: rr.H}
+			if r.Y < minY {
+				minY = r.Y
+			}
+			if r.Y+r.H > maxY {
+				maxY = r.Y + r.H
+			}
+			cache.rects = append(cache.rects, hitRect{rect: r, notes: ar.notes})
+		}
+	}
+	if len(cache.rects) > 0 {
+		cache.minY = minY
+		cache.maxY = maxY
+	}
+	return cache
 }
 
 type readerParaDeps struct {
@@ -237,17 +318,16 @@ type readerParaDeps struct {
 	compactMemo      *ui.Memo[bool]
 	fontSize         float32
 	lineHeight       float32
+	embedded         bool
 	tokens           ui.Reader[*theme.Tokens]
 	dirReader        ui.Reader[ui.Direction]
-	effectiveDis     ui.Reader[bool]
-	winHidden        ui.Reader[bool]
+	gate             *overlay.AvailabilityGate
 	disabledNow      func() bool
 	onLocate         func(Note)
-	onTabAvailable   func() bool
-	onTab            func()
+	onTab            func() bool
 	onPointerUp      func()
 	readerIDs        map[uint64]string
-	registerAnchor   func(paraIdx int, el ui.Element)
+	registerAnchor   func(paraIdx int, el ui.Element, inView ui.Reader[bool])
 	unregisterAnchor func(paraIdx int, el ui.Element)
 }
 
@@ -258,7 +338,7 @@ func mountReaderParagraph(d readerParaDeps, paraID string, index int) {
 
 	headingMemo := ui.NewMemo(func() int {
 		doc := d.docMemo.Get()
-		if doc == nil || index < 0 || index >= doc.coreDoc().ParagraphCount() {
+		if !doc.valid() || index < 0 || index >= doc.coreDoc().ParagraphCount() {
 			return 0
 		}
 		return doc.coreDoc().Paragraph(index).Heading
@@ -287,11 +367,15 @@ func mountReaderParagraph(d readerParaDeps, paraID string, index int) {
 		zoom := c.Zoom()
 		var runs []annotationcore.TextRun
 		var effSel uint64
-		if cur {
-			runs = st.core.ParagraphRuns(index)
+		isAnchor := false
+		if cur && doc.valid() {
+			runs = st.core.ParagraphRunsFor(doc.coreDoc(), index)
 			effSel = effectiveSelectedInRuns(runs, st.core.SelectedID())
+			isAnchor = !d.embedded && st.core.DraftAnchorParagraph() == index
 		}
 		if cachedPara != nil &&
+			cachedPara.doc == doc &&
+			cachedPara.isDraftAnchor == isAnchor &&
 			cachedPara.key.font == font &&
 			cachedPara.key.fontSize == pSize &&
 			cachedPara.key.lineHeight == d.lineHeight &&
@@ -299,7 +383,6 @@ func mountReaderParagraph(d readerParaDeps, paraID string, index int) {
 			cachedPara.key.locale == loc &&
 			cachedPara.key.zoom == zoom &&
 			cachedPara.key.rtl == rtl &&
-			cachedPara.key.doc == doc &&
 			cachedPara.key.current == cur &&
 			cachedPara.tokStamp == tokStamp &&
 			cachedPara.effSelectedID == effSel &&
@@ -315,11 +398,13 @@ func mountReaderParagraph(d readerParaDeps, paraID string, index int) {
 			paraAttr:       buildParagraphAttr(font, pSize, d.lineHeight, heading),
 			annotated:      annotated,
 			hasDraft:       hasDraft,
+			isDraftAnchor:  isAnchor,
 			draftStartRune: dStart,
 			draftEndRune:   dEnd,
 			tokStamp:       tokStamp,
 			effSelectedID:  effSel,
 			runs:           clonedRuns,
+			doc:            doc,
 			key: paraLayoutKey{
 				font:       font,
 				fontSize:   pSize,
@@ -329,7 +414,6 @@ func mountReaderParagraph(d readerParaDeps, paraID string, index int) {
 				zoom:       zoom,
 				rtl:        rtl,
 				runsGen:    runsGen,
-				doc:        doc,
 				current:    cur,
 			},
 		}
@@ -354,13 +438,16 @@ func mountReaderParagraph(d readerParaDeps, paraID string, index int) {
 		textEl        ui.Element
 		anchorOverlay ui.Element
 		draftAnchorEl ui.Element
+		draftInView   ui.Reader[bool]
 		placer        *draftAnchorPlacer
 	)
 	ui.OnCleanup(func() {
 		alive = false
+		cachedPara = nil
 		textEl = ui.Element{}
 		anchorOverlay = ui.Element{}
 		draftAnchorEl = ui.Element{}
+		draftInView = nil
 		if placer != nil {
 			placer.anchorEl = ui.Element{}
 		}
@@ -410,20 +497,23 @@ func mountReaderParagraph(d readerParaDeps, paraID string, index int) {
 				}
 			})
 
-			placer = &draftAnchorPlacer{c: c, state: paraMemo}
-			anchorOverlay = ui.Box().
-				Style(paintutil.CanvasStyle).
-				PassThrough(true).
-				IgnoreInput(true).
-				AccessHidden(true).
-				Placer(placer)
-			anchorOverlay.Children(func() {
-				draftAnchorEl = ui.Box().
+			if !d.embedded {
+				placer = &draftAnchorPlacer{c: c, state: paraMemo}
+				anchorOverlay = ui.Box().
+					Style(paintutil.CanvasStyle).
 					PassThrough(true).
 					IgnoreInput(true).
-					AccessHidden(true)
-				placer.anchorEl = draftAnchorEl
-			})
+					AccessHidden(true).
+					Placer(placer)
+				anchorOverlay.Children(func() {
+					draftAnchorEl = ui.Box().
+						PassThrough(true).
+						IgnoreInput(true).
+						AccessHidden(true)
+					draftInView = draftAnchorEl.InView(ui.InViewOptions{})
+					placer.anchorEl = draftAnchorEl
+				})
+			}
 		})
 
 		// Register paragraph text element ID for native SelectedTexts resolution.
@@ -436,24 +526,14 @@ func mountReaderParagraph(d readerParaDeps, paraID string, index int) {
 				}
 			})
 
-			// Tab from paragraph text enters an open selection draft.
+			// Tab from paragraph text enters an open selection draft when its editor is reachable.
 			textEl.OnKey(func(k ui.KeyEvent) bool {
-				if k.Key == ui.KeyTab && k.Mods == 0 && d.onTabAvailable != nil && d.onTabAvailable() {
-					if d.onTab != nil {
-						d.onTab()
-					}
-					return true
+				if k.Key == ui.KeyTab && k.Mods == 0 && d.onTab != nil {
+					return d.onTab()
 				}
 				return false
 			})
 
-			// Cache shaped layout for exact highlight hit-testing across clicks.
-			type layoutCache struct {
-				key   paraLayoutKey
-				width float32
-				lay   *ui.TextLayout
-			}
-			var cached layoutCache
 			hitNotes := func(x, y float32) []uint64 {
 				ps := paraMemo.Peek()
 				if !ps.current || len(ps.annotated) == 0 || len(ps.spans) == 0 {
@@ -463,16 +543,18 @@ func mountReaderParagraph(d readerParaDeps, paraID string, index int) {
 				if w <= 0 {
 					return nil
 				}
-				if cached.lay == nil || cached.key != ps.key || cached.width != w {
-					cached.lay = textmeasure.ShapeRichText(c, ps.spans, ps.paraAttr, max(w, 0.01), ps.key.rtl)
-					cached.key = ps.key
-					cached.width = w
+				hc := ps.hitCache
+				if hc == nil || hc.width != w {
+					hc = buildParaHitCache(c, ps, w)
+					ps.hitCache = hc
 				}
-				for _, ar := range ps.annotated {
-					for _, r := range textmeasure.SelectionRectsForRunes(cached.lay, ar.startRune, ar.endRune) {
-						if x >= r.X && x < r.X+r.W && y >= r.Y && y < r.Y+r.H {
-							return ar.notes
-						}
+				if len(hc.rects) == 0 || y < hc.minY || y >= hc.maxY {
+					return nil
+				}
+				for _, hr := range hc.rects {
+					r := hr.rect
+					if x >= r.X && x < r.X+r.W && y >= r.Y && y < r.Y+r.H {
+						return hr.notes
 					}
 				}
 				return nil
@@ -499,9 +581,9 @@ func mountReaderParagraph(d readerParaDeps, paraID string, index int) {
 
 		// Register draft anchor element without writing signals during mount,
 		// and relayout Placer whenever draft geometry changes.
-		if draftAnchorEl.Valid() {
+		if !d.embedded && draftAnchorEl.Valid() {
 			if d.registerAnchor != nil {
-				d.registerAnchor(index, draftAnchorEl)
+				d.registerAnchor(index, draftAnchorEl, draftInView)
 			}
 			ui.OnCleanup(func() {
 				if d.unregisterAnchor != nil {
@@ -509,10 +591,10 @@ func mountReaderParagraph(d readerParaDeps, paraID string, index int) {
 				}
 			})
 			type placeSnap struct {
-				has   bool
-				start int
-				end   int
-				key   paraLayoutKey
+				active bool
+				start  int
+				end    int
+				key    paraLayoutKey
 			}
 			placeReady := false
 			readers.WatchChange(func() any {
@@ -522,10 +604,10 @@ func mountReaderParagraph(d readerParaDeps, paraID string, index int) {
 				k.lineHeight = normFloat32(k.lineHeight)
 				k.zoom = normFloat32(k.zoom)
 				return placeSnap{
-					has:   ps.hasDraft && ps.current,
-					start: ps.draftStartRune,
-					end:   ps.draftEndRune,
-					key:   k,
+					active: ps.isDraftAnchor && ps.hasDraft && ps.current,
+					start:  ps.draftStartRune,
+					end:    ps.draftEndRune,
+					key:    k,
 				}
 			}, func() {
 				if !alive {
@@ -645,7 +727,7 @@ func mountParagraphMarker(d readerParaDeps, noteID uint64) {
 
 	u.marker.Bind(marker)
 	attachGuardedClick(marker, func() bool {
-		return !d.winHidden.Peek() && !d.disabledNow() && d.currentMemo.Peek()
+		return d.gate.Peek().CanAct() && !d.disabledNow() && d.currentMemo.Peek()
 	}, func() {
 		if st.LocateNote(noteID) {
 			if d.onLocate != nil {
@@ -656,7 +738,7 @@ func mountParagraphMarker(d readerParaDeps, noteID uint64) {
 		}
 	})
 
-	attachLocationReveal(c, st, marker, noteID, true, d.locSeqSig, d.winHidden, d.effectiveDis, d.disabledNow, d.currentMemo)
+	attachLocationReveal(c, st, marker, noteID, true, d.locSeqSig, d.gate, d.disabledNow, d.currentMemo)
 }
 
 func attachLocationReveal(
@@ -666,8 +748,7 @@ func attachLocationReveal(
 	noteID uint64,
 	source bool,
 	locSeqSig *ui.Signal[uint64],
-	winHidden ui.Reader[bool],
-	effectiveDis ui.Reader[bool],
+	gate *overlay.AvailabilityGate,
 	disabledNow func() bool,
 	validReader ui.Reader[bool],
 ) {
@@ -686,44 +767,67 @@ func attachLocationReveal(
 		return validReader == nil || validReader.Peek()
 	}
 
+	canFocusPeek := func(initialMount bool) bool {
+		a := gate.Peek()
+		ok := a.CanAct()
+		if initialMount {
+			ok = a.CanAnimate()
+		}
+		return ok && !disabledNow() && isValidPeek()
+	}
+
+	// Offscreen targets inside a scroll container cannot satisfy CanAct until
+	// scrolled into view; permit scrolling laid-out, enabled, unhidden targets
+	// first and defer focus + consumption until CanAct becomes true.
+	canScrollPeek := func() bool {
+		a := gate.Peek()
+		return !a.Hidden && !a.Inactive && !a.Disabled && !a.IgnoreInput && !disabledNow() && isValidPeek()
+	}
+
 	tryReveal := func(initialMount bool) {
 		if !alive || !target.Valid() || !st.core.MatchesLocation(noteID, source) {
 			return
 		}
-		if winHidden.Peek() || disabledNow() || !isValidPeek() {
+		if canFocusPeek(initialMount) {
+			if initialMount {
+				// On fresh mount (for example when Reader remounts after being hidden),
+				// AutoFocus executes during beforeLayout in the same frame if visible.
+				target.AutoFocus()
+			}
+			if target.Bounds().H > 0 {
+				target.ScrollIntoView(ui.ScrollIntoViewOptions{})
+				target.Focus()
+				if ui.Untrack(target.Focused) {
+					pending := st.core.BeginLocationPlacement()
+					if st.core.MarkLocationPlaced(pending) {
+						st.core.ConsumeLocationIfPlaced(noteID, source, true)
+					}
+					return
+				}
+			}
+			st.core.BeginLocationPlacement()
+			target.Repaint()
 			return
 		}
-		if initialMount {
-			// On fresh mount (for example when Reader remounts after being hidden),
-			// AutoFocus executes during beforeLayout in the same frame if visible.
-			target.AutoFocus()
-		}
-		if target.Bounds().H > 0 {
+		if !initialMount && canScrollPeek() && target.Bounds().H > 0 {
 			target.ScrollIntoView(ui.ScrollIntoViewOptions{})
-			target.Focus()
-			if ui.Untrack(target.Focused) {
-				pending := st.core.BeginLocationPlacement()
-				if st.core.MarkLocationPlaced(pending) {
-					st.core.ConsumeLocationIfPlaced(noteID, source, true)
-				}
-				return
-			}
+			st.core.BeginLocationPlacement()
+			target.Repaint()
 		}
-		st.core.BeginLocationPlacement()
-		target.Repaint()
 	}
 
 	// Handle a location request that was already pending before this target mounted.
 	tryReveal(true)
 
-	// React whenever a new LocateSource/LocateNote arrives or visibility/disabled changes.
+	// React whenever a new LocateSource/LocateNote arrives or availability changes.
 	watchInit := false
 	readers.WatchUint64(func() uint64 {
+		a := gate.Get()
 		var bits uint64
-		if winHidden.Get() {
+		if a.CanAct() {
 			bits |= 1
 		}
-		if effectiveDis.Get() {
+		if !a.Hidden && !a.Inactive && !a.Disabled && !a.IgnoreInput {
 			bits |= 2
 		}
 		if validReader == nil || validReader.Get() {
@@ -745,7 +849,7 @@ func attachLocationReveal(
 		if !alive || bounds.H <= 0 || !st.core.MatchesLocation(noteID, source) {
 			return
 		}
-		if winHidden.Peek() || disabledNow() || !isValidPeek() {
+		if !canFocusPeek(false) {
 			return
 		}
 		expected := annotationcore.LocationRequest{ID: noteID, Source: source}
@@ -755,7 +859,7 @@ func attachLocationReveal(
 			if !alive || gen != postGen || !target.Valid() {
 				return
 			}
-			if winHidden.Peek() || disabledNow() || !isValidPeek() {
+			if !canFocusPeek(false) {
 				return
 			}
 			if !st.core.MarkLocationPlaced(expected) {

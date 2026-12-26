@@ -132,6 +132,7 @@ func checkWorkingMotion(t *testing.T, draw func() ui.Element) {
 			if tt.Timers() != 0 {
 				t.Fatalf("interruption retained %d deadlines", tt.Timers())
 			}
+			tt.Frame()
 			count := tt.Stats().Painted
 			tt.Advance(time.Second - refresh)
 			if pending(tt) || tt.Stats().Painted != count {
@@ -184,6 +185,7 @@ func TestWorkingBarFaceStopsDuringCrossfade(t *testing.T) {
 			if tt.Timers() != 0 {
 				t.Fatalf("interruption retained %d deadlines", tt.Timers())
 			}
+			tt.Frame()
 			count := tt.Stats().Painted
 			tt.Advance(time.Second - refresh)
 			if pending(tt) || count != tt.Stats().Painted {

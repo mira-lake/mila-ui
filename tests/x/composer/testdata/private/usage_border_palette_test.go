@@ -124,19 +124,25 @@ func TestResolveUsageBorderSpecExactPaletteEquivalence(t *testing.T) {
 							case app.stroked && isFocus && tc.depleted && app.highContrast:
 								wantTrack, wantTrackW = tok.Text.Primary, focusW
 							case app.stroked && isFocus && tc.depleted:
-								wantTrack, wantTrackW = tok.Border.Control, focusW
+								wantTrack, wantTrackW = tok.Border.Strong, focusW
 							case app.stroked && isFocus && app.highContrast:
 								wantTrack = tok.Border.Strong
 							case app.stroked && isFocus:
-								wantTrack = tok.Border.Subtle
+								wantTrack = tok.Border.Control
 							case app.stroked && isHover && app.highContrast:
-								wantTrack = tok.Border.Subtle
+								wantTrack = tok.Border.Strong
 							case app.stroked && isHover:
-								wantTrack = tok.Border.Hairline
-							case app.stroked && app.highContrast:
-								wantTrack = tok.Border.Hairline
+								wantTrack = tok.Border.Control
 							case app.stroked:
-								wantTrack = tok.Border.Frame
+								wantTrack = tok.Border.Control
+							case app.darkCanvas && isFocus && tc.depleted:
+								wantTrack, wantTrackW = tok.Border.Control, focusW
+							case app.darkCanvas && isFocus:
+								wantTrack = tok.Border.Strong
+							case app.darkCanvas && isHover:
+								wantTrack = tok.Border.Strong
+							case app.darkCanvas:
+								wantTrack = tok.Border.Control
 							case isFocus && tc.depleted:
 								wantTrack, wantTrackW = tok.Border.Control, focusW
 							case isFocus:
@@ -182,13 +188,13 @@ func TestResolveUsageBorderSpecExactPaletteEquivalence(t *testing.T) {
 								case app.stroked && isHover:
 									wantActive = tok.Border.Strong.Mix(tok.Text.Primary, 0.58)
 								case app.stroked:
-									wantActive = tok.Border.Strong.Mix(tok.Text.Primary, 0.12)
+									wantActive = tok.Border.Strong.Mix(tok.Text.Primary, 0.20)
 								case app.darkCanvas && isFocus:
-									wantActive = tok.Border.Strong.Mix(tok.Text.Primary, 0.56)
+									wantActive = tok.Text.Primary
 								case app.darkCanvas && isHover:
-									wantActive = tok.Border.Strong.Mix(tok.Text.Primary, 0.28)
+									wantActive = tok.Border.Strong.Mix(tok.Text.Primary, 0.52)
 								case app.darkCanvas:
-									wantActive = tok.Border.Control.Mix(tok.Border.Strong, 0.72)
+									wantActive = tok.Border.Strong.Mix(tok.Text.Primary, 0.25)
 								case isFocus:
 									wantActive = tok.Border.Strong.Mix(tok.Text.Primary, 0.36)
 								case isHover:

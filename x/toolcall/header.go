@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/cardcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -91,8 +92,12 @@ func buildToolCallHeader(p toolCallHeaderParams) (box, head ui.Element) {
 	anim.bindText(box, env, state, colors, displayStatus, singleCall)
 
 	layout.styleFace(face, radius)
+	iconHovered := ui.NewMemo(func() bool {
+		hs := state.Get()
+		return rowHovered.Get() && (hs.Disclose || hs.InteractiveSummary || hs.HasTrailing || o.Actions != nil || p.hasFilters || hs.VisualBusy)
+	})
 	face.Children(func() {
-		icon := layout.mountIcon(o.Icon, colors, paintIconInk, visualBusy, rowHovered, env)
+		icon := layout.mountIcon(o.Icon, colors, paintIconInk, visualBusy, iconHovered, env)
 		layout.mountName(o.Name, o.NameWidth, colors, env)
 		if singleCall {
 			layout.mountCallSummary(colors, anim.summary, actions, p.failureText, env)
@@ -197,7 +202,7 @@ func (p *toolCallHeaderParams) mountLayers(split, canDisclose bool) (box, head, 
 	}
 	// A visible body should not keep a scrolled-off header running.
 	env = p.env
-	env.inView = box.InView(ui.InViewOptions{})
+	env.gate = overlay.TrackAvailability(box, env.disabled, nil)
 	if !split {
 		return box, box, box, env
 	}

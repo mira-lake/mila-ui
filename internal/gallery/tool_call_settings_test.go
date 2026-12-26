@@ -409,3 +409,31 @@ func TestToolCallSettingsMountedPreview(t *testing.T) {
 		}
 	}
 }
+
+func TestToolCallIconSettingsQuietPreviewRowsHaveDetail(t *testing.T) {
+	var prefs toolCallIconSettings
+	prefs.ensureInit()
+	prefs.cardStyle.Set("quiet")
+	tt := newGalleryTester(t, func() {
+		ui.Column().Style(style.Width(style.Fill), style.Padding(16)).Children(prefs.renderLivePreviewBody)
+	}, 760, 560, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Frame()
+
+	// Preview rows demonstrating Quiet hover framing must be disclosable with Detail.
+	cmdHead, ok := tt.AccessByRole(ui.RoleDisclosure, "Run command go test ./tests/x/toolcall Done 1.4s")
+	if !ok {
+		t.Fatalf("expected Run command preview row to expose RoleDisclosure with Detail; texts=%v", tt.Texts())
+	}
+	beforeHover := bytes.Clone(tt.Image().Pix)
+	tt.MoveTo(cmdHead.Bounds.Center())
+	tt.Frame()
+	if bytes.Equal(beforeHover, tt.Image().Pix) {
+		t.Fatal("hovering disclosable Quiet Run command preview row produced no visual frame feedback")
+	}
+	tt.ClickAt(cmdHead.Bounds.Center())
+	tt.Frame()
+	if !tt.HasText("PASS") {
+		t.Fatalf("clicking Run command preview row did not expand its Detail output; texts=%v", tt.Texts())
+	}
+}
