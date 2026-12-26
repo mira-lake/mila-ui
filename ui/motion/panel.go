@@ -438,9 +438,6 @@ func computePanelFrame(ph panelPhase, progress, maxBlur float32) PanelRevealFram
 		blend := uimath.Clamp01(uimath.Abs32(p-ph.rev.startP) / ph.rev.span)
 		opacity = ph.rev.startOpacity + (opacity-ph.rev.startOpacity)*blend
 		blur = ph.rev.startBlur + (blur-ph.rev.startBlur)*blend
-		if ph.open && p >= panelRevealOpenBlurClear {
-			blur = 0
-		}
 		if maxBlur <= 0 {
 			blur = 0
 		} else if blur > maxBlur {
@@ -620,7 +617,7 @@ func newPanelReveal(host ui.Element, readOpen func() bool, initOpen bool, cfg pa
 				startP:       curP,
 				startOpacity: prevFrame.Opacity,
 				startBlur:    prevFrame.Blur,
-				span:         max(dist*0.30, 0.08),
+				span:         min(dist, max(dist*0.30, 0.08)),
 			}
 		}
 

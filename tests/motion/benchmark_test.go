@@ -132,3 +132,67 @@ func BenchmarkMotionUpdates(b *testing.B) {
 		})
 	}
 }
+
+func BenchmarkMotionFrame(b *testing.B) {
+	b.Run("RTLLabel", func(b *testing.B) {
+		prefix := strings.Repeat("مرحبا بالعالم ", 6)
+		label := ui.NewSignal(prefix)
+		tt := ui.NewTester(func() {
+			ui.Column().Direction(ui.RightToLeft).Style(s.Width(1100)).Children(func() {
+				motion.TextShimmer(label, motion.TextShimmerOptions{Active: prop.True, SingleLine: true})
+			})
+		}, 1120, 48)
+		defer tt.Close()
+		b.ReportAllocs()
+		n := 0
+		for b.Loop() {
+			n++
+			label.Set(prefix + strconv.Itoa(n))
+			tt.Frame()
+		}
+	})
+	b.Run("MovingRows", func(b *testing.B) {
+		all := make([]int, 65)
+		for i := range all {
+			all[i] = i
+		}
+		items := ui.NewSignalFunc(all, nil)
+		tt := ui.NewTester(func() {
+			list := ui.List(items, func(i int) int { return i }, func(i int, _ ui.ListRow) { ui.Box().Style(s.Size(12)) }).RowHeight(16).Style(s.Size(s.Fill))
+			motion.ApplyRowMotion(list, false)
+		}, 120, 1080)
+		defer tt.Close()
+		b.ReportAllocs()
+		for b.Loop() {
+			if !tt.Animating() {
+				b.StopTimer()
+				if len(items.Peek()) == len(all) {
+					items.Set(all[1:])
+				} else {
+					items.Set(all)
+				}
+				tt.Frame()
+				b.StartTimer()
+			}
+			tt.Advance(time.Millisecond)
+		}
+	})
+	b.Run("Panel", func(b *testing.B) {
+		open := ui.NewSignal(true)
+		tt := ui.NewTester(func() {
+			ui.Row().Style(s.Size(s.Fill)).Children(func() {
+				motion.PanelReveal(open, motion.PanelRevealOptions{Size: 100, DisableBlur: true}, func() { ui.Text("Panel") })
+			})
+		}, 220, 80)
+		defer tt.Close()
+		before := tt.Stats()
+		b.ReportAllocs()
+		for b.Loop() {
+			if !tt.Animating() {
+				open.Set(!open.Peek())
+			}
+			tt.Advance(time.Millisecond)
+		}
+		b.ReportMetric(float64(tt.Stats().Bindings-before.Bindings)/float64(b.N), "bindings/op")
+	})
+}

@@ -370,6 +370,19 @@ func TestRowMotionInterrupted(t *testing.T) {
 			if y := h.MustFind("item-2").Y; y != 0 {
 				t.Fatalf("reduced row still at y=%v", y)
 			}
+			reduce.Set(false)
+			policy.Set(motion.Policy{})
+			h.Advance(16 * time.Millisecond)
+			if y := h.MustFind("item-2").Y; y != 0 {
+				t.Fatalf("old glide resumed at y=%v", y)
+			}
+			h.SettleMotion(time.Second)
+			items.Set([]int{3, 2})
+			h.Frame()
+			h.Advance(48 * time.Millisecond)
+			if y := h.MustFind("item-3").Y; y <= 0 {
+				t.Fatal("new glide did not start")
+			}
 		})
 	}
 }

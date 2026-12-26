@@ -954,3 +954,25 @@ func TestShimmerActivationTypography(t *testing.T) {
 		})
 	}
 }
+
+func TestShimmerScopedTypography(t *testing.T) {
+	local := ui.NewSignal(ui.LightTheme())
+	active := ui.NewSignal(false)
+	ink := constColor(s.RGB(230, 55, 30))
+	h := testkit.New(t, func() {
+		ui.Themed(local).Style(s.Size(s.Fill)).Children(func() {
+			motion.TextShimmer("Working", motion.TextShimmerOptions{Active: active.Get, BaseColor: ink, HighlightColor: ink, SingleLine: true}).Style(s.Width(220))
+		})
+	}, testkit.WithSize(260, 70))
+	scoped := *local.Peek()
+	scoped.FontSize = 26
+	local.Set(&scoped)
+	h.Frame()
+	h.Frame()
+	before := h.SnapshotRGBA()
+	active.Set(true)
+	h.Frame()
+	if !testkit.ImagesEqual(before, h.SnapshotRGBA()) {
+		t.Error("local font changed on activation")
+	}
+}

@@ -71,6 +71,8 @@ type TextShimmerOptions struct {
 	// to the active theme's Text).
 	HighlightColor func() s.Color
 	// Font overrides the font family (defaults to the active theme's Font).
+	// If the theme has no Font, set this explicitly to match any family
+	// inherited by native text from a styled ancestor.
 	Font string
 	// FontSize overrides the font size in DIPs (defaults to the active theme's FontSize).
 	FontSize float32
@@ -149,7 +151,11 @@ func (sc *shimmerCache) ensureLayout(c *ui.Context, p *ui.Painter, key shimmerLa
 		return sc.fallback
 	}
 
-	baseAttr := shimmerFontAttr(key, false)
+	sys := c.TextSystem()
+	if sys == nil {
+		*sc = shimmerCache{key: key, width: width, ready: true, fallback: true}
+		return true
+	}
 	var layout *ui.TextLayout
 	fallback := false
 	aligned := width > 0
@@ -157,19 +163,18 @@ func (sc *shimmerCache) ensureLayout(c *ui.Context, p *ui.Painter, key shimmerLa
 	case key.singleLine && key.dir == ui.LeftToRight:
 		layout = p.ShapeText(key.text, shimmerFontAttr(key, true), width)
 		aligned = false
-	case !key.singleLine && key.align == s.Start && key.dir == ui.LeftToRight:
-		layout = p.ShapeText(key.text, baseAttr, width)
+	case key.singleLine:
+		// Resolve native bidi alignment on an empty template. Only the
+		// window text system shapes the label, with truncation already set.
+		params := ui.ShapeRichTextWith(nil, shimmerFontAttr(key, false), ui.TextShape{Align: key.align, RTL: true}).Params
+		params.Text, params.Width, params.KeepSpaces = key.text, width, false
+		params.MaxLines, params.Ellipsis = 1, key.ellipsis
+		layout = sys.Layout(params)
+		fallback = layout.Truncated || strings.ContainsAny(key.text, "\r\n")
+	case key.align == s.Start && key.dir == ui.LeftToRight:
+		layout = p.ShapeText(key.text, shimmerFontAttr(key, false), width)
 	default:
-		layout = ui.ShapeRichTextWith([]ui.Span{{Text: key.text}}, baseAttr, ui.TextShape{Width: width, Align: key.align, RTL: key.dir == ui.RightToLeft})
-		if key.singleLine {
-			// Preserve the resolved bidi alignment when truncating the first
-			// line. ShapeText alone has no direction or alignment parameter.
-			params := layout.Params
-			params.KeepSpaces = false
-			params.MaxLines, params.Ellipsis = 1, key.ellipsis
-			layout = c.TextSystem().Layout(params)
-			fallback = layout.Truncated || strings.ContainsAny(key.text, "\r\n")
-		}
+		layout = ui.ShapeRichTextWith([]ui.Span{{Text: key.text}}, shimmerFontAttr(key, false), ui.TextShape{Width: width, Align: key.align, RTL: key.dir == ui.RightToLeft})
 	}
 	*sc = shimmerCache{key: key, width: width, ready: true, aligned: aligned, fallback: fallback, sizeW: layout.Width, layout: layout}
 	for i, ln := range layout.Lines {
@@ -394,8 +399,9 @@ func mountTextShimmer(c *ui.Context, o TextShimmerOptions, readText func() strin
 		if weight == 0 {
 			weight = s.Regular
 		}
+		tokens := paintutil.ObserveThemeOn(dirProbe, nil)
 		leafAttrs = append(leafAttrs, s.TextAlign(align), s.FontWeight(weight), s.Dynamic(func() s.Attr {
-			fam, size := resolveShimmerFont(c.Theme(), o.Font, o.FontSize)
+			fam, size := resolveShimmerFont(tokens.Get().Native, o.Font, o.FontSize)
 			return s.Of(s.Font(fam), s.FontSize(size))
 		}))
 		if singleLine {

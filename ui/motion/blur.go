@@ -488,11 +488,14 @@ func mountBlurOutUp(c *ui.Context, o BlurOutUpOptions, readText func() string, i
 			unavailable: reduced.Get() || winHidden.Get() || !winActive.Get() || disabledSig.Get(),
 		}
 	}, func(nextRaw, _ any) {
+		next := nextRaw.(blurWatchSnap)
 		if !initialized {
+			// An async source can first become readable after mount.
 			initialized = true
+			lastText, lastKey = next.text, next.key
+			textSig.Set(lastText)
 			return
 		}
-		next := nextRaw.(blurWatchSnap)
 		curInView := next.inView
 		unavailable := next.unavailable || lastDisabled
 		curText := next.text

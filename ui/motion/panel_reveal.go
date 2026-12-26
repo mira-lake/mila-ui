@@ -21,8 +21,8 @@ import (
 // keeping body laid out at its full target extent inside a clipped slot. When
 // Size is <= 0 in push mode, the first cold open from closed settles in normal
 // flow to measure body's intrinsic bounds and subsequent toggles animate using
-// the current intrinsic extent. A body remounted on open measures in normal
-// flow again.
+// the current intrinsic extent. A remounted body is measured after mounting,
+// and a changed cross-axis constraint is picked up on the first visible layout.
 //
 // In PanelRevealOverlay mode, PanelReveal returns an absolute, pre-clipped
 // pass-through overlay host filling its positioned parent that does not shift
@@ -57,6 +57,13 @@ func mountPanelReveal(open func() bool, initial bool, o PanelRevealOptions, body
 		return buildOverlayPanelReveal(open, initial, o, stepOpts, edge, body)
 	}
 	return buildPushPanelReveal(open, initial, o, stepOpts, edge, body)
+}
+
+func (ctrl *PanelRevealController) bindPanelLayer(layer ui.Element) {
+	ctrl.ApplyContent(layer).Disabled(func() bool {
+		_ = ctrl.phaseVer.Get()
+		return !ctrl.phase.open
+	}).DimDisabled(false)
 }
 
 func buildOverlayPanelReveal(
@@ -94,7 +101,7 @@ func buildOverlayPanelReveal(
 		layer := ui.Box().Style(layerAttrs...).Hidden(hidden.Get)
 
 		ctrl.ApplyOverlayPose(layer)
-		ctrl.ApplyContent(layer).Disabled(func() bool { return !ctrl.frame.Get().Open }).DimDisabled(false)
+		ctrl.bindPanelLayer(layer)
 
 		layer.Children(func() {
 			mountContent := func() {
@@ -176,7 +183,25 @@ func buildPushPanelReveal(
 		return measuredH, false
 	}
 
-	ctrl := newPanelReveal(slot, open, initial, panelRevealConfig{
+	var ctrl *PanelRevealController
+	remeasure := func() {
+		if !ctrl.alive || !ctrl.active || !ctrl.lastOpen || !content.Valid() {
+			return
+		}
+		const unbounded = 1e30
+		previous, _ := targetFor(edge)
+		if isHorizontalEdge(edge) {
+			measuredW, _ = content.MeasureWithin(unbounded, measuredH)
+		} else {
+			_, measuredH = content.MeasureWithin(measuredW, unbounded)
+		}
+		if target, _ := targetFor(edge); target <= 0 {
+			ctrl.Snap()
+		} else if target != previous {
+			ctrl.setPhase(ctrl.phase)
+		}
+	}
+	ctrl = newPanelReveal(slot, open, initial, panelRevealConfig{
 		step: stepOpts,
 		trustInView: func() bool {
 			return visibleOk
@@ -189,18 +214,12 @@ func buildPushPanelReveal(
 			if explicit {
 				return false
 			}
-			// A remounted subtree has no intrinsic size until it is laid out.
-			if target <= 0 || !content.Valid() {
+			if target <= 0 {
 				return true
 			}
-			// Recheck the natural size before fixing the animated layer's extent.
-			const unbounded = 1e30
-			if isHorizontalEdge(edge) {
-				measuredW, _ = content.MeasureWithin(unbounded, measuredH)
-				return measuredW <= 0
-			}
-			_, measuredH = content.MeasureWithin(measuredW, unbounded)
-			return measuredH <= 0
+			// Let Show and body bindings handle this update before measuring.
+			c.Post(remeasure)
+			return false
 		},
 	})
 	visibleOk = ctrl.lastOpen
@@ -209,9 +228,8 @@ func buildPushPanelReveal(
 	if !explicitSize {
 		slotSize := slot.Size()
 
-		// Record natural layout measurements only while settled open without an
-		// explicit Size so animated or explicitly sized frames never clobber the
-		// measured intrinsic extent.
+		// While opening only the cross-axis constraint is real. The reveal
+		// axis still reflects the animation and cannot teach us its target.
 		readers.WatchUint64(func() uint64 {
 			sz := slotSize.Get()
 			return uint64(math.Float32bits(sz.Width))<<32 | uint64(math.Float32bits(sz.Height))
@@ -220,12 +238,25 @@ func buildPushPanelReveal(
 				return
 			}
 			f := ctrl.frame.Peek()
-			if !f.Open || f.Active {
+			if !f.Open {
 				return
 			}
 			w := math.Float32frombits(uint32(packed >> 32))
 			h := math.Float32frombits(uint32(packed))
-			if (isHorizontalEdge(f.Edge) && h > 0) || (!isHorizontalEdge(f.Edge) && w > 0) {
+			if isHorizontalEdge(f.Edge) {
+				if h <= 0 || f.Active && h == measuredH {
+					return
+				}
+				measuredH = h
+			} else {
+				if w <= 0 || f.Active && w == measuredW {
+					return
+				}
+				measuredW = w
+			}
+			if f.Active {
+				remeasure()
+			} else {
 				measuredW, measuredH = w, h
 			}
 		})
@@ -424,7 +455,7 @@ func buildPushPanelReveal(
 			}),
 		).Hidden(layerHidden.Get)
 
-		ctrl.ApplyContent(layer).Disabled(func() bool { return !ctrl.frame.Get().Open }).DimDisabled(false)
+		ctrl.bindPanelLayer(layer)
 
 		layer.Children(func() {
 			mountContent := func() {

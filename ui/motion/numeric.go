@@ -402,10 +402,14 @@ func mountNumericText(c *ui.Context, o NumericOptions, anim ui.Animation, readTe
 // visibility on the same mounted native text node, immediately snapping active
 // transitions when suppressed or when value becomes non-finite. For full
 // numeric-value-driven direction across unit changes (such as 999K to 1M) and
-// RollUpOnly support, prefer NumericText. ApplyNumeric owns the Draw hook.
-// With AnimateFormatChanges off, formatting between rolls is immediate.
-// MyGo can continue ticking a
-// suppressed track until its deadline even after the ink has settled.
+// RollUpOnly support, prefer NumericText. With AnimateFormatChanges off,
+// formatting between rolls is immediate. Text updates within the animation
+// interval of a value change are treated as part of that roll. MyGo can keep
+// ticking a suppressed track until its deadline after the ink has settled.
+//
+// ApplyNumeric replaces any Draw handler on el. Chaining Draw after this call
+// replaces the hook that handles inherited disabled state, recovery and format
+// changes. Use NumericText if you need to install your own Draw handler.
 func ApplyNumeric[V ui.FloatValue](el ui.Element, value V, o NumericOptions) ui.Element {
 	return applyNumeric(el, value, o)
 }
@@ -427,7 +431,6 @@ func applyNumeric(el ui.Element, value any, o NumericOptions) ui.Element {
 	reduced := Reduced()
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
-	moving := el.Transitioning()
 
 	// Keep native rolling armed between updates. Text bindings can run
 	// before the value watcher, especially when both use the same signal.
@@ -444,35 +447,51 @@ func applyNumeric(el ui.Element, value any, o NumericOptions) ui.Element {
 			el.ContentTransition(ui.ContentTransition{Animation: instantNumericAnim})
 		}
 	}
-	last := initVal
-	available, changed := false, false
+	var rollUntil time.Time
+	duration := anim.Duration
+	available, disabled := false, false
+	rearm := func() {
+		if el.Valid() && available && !disabled {
+			configure(true)
+		}
+	}
 	type applyNumericSnap struct {
-		bits       uint64
-		suppressed bool
+		value     float64
+		available bool
 	}
 	readers.WatchAny(func() any {
 		v := initVal
 		if valDyn {
 			v = readVal()
 		}
-		return applyNumericSnap{math.Float64bits(v), reduced.Get() || winHidden.Get() || !winActive.Get()}
+		if !finiteFloat64(v) || reduced.Get() || winHidden.Get() || !winActive.Get() {
+			return applyNumericSnap{}
+		}
+		return applyNumericSnap{value: v, available: true}
 	}, func(raw, prev any) {
 		if !el.Valid() {
 			return
 		}
 		next := raw.(applyNumericSnap)
-		v := math.Float64frombits(next.bits)
-		changed = finiteFloat64(last) && v != last
-		last = v
-		available = finiteFloat64(v) && !next.suppressed
-		if !available {
+		available = next.available
+		switch {
+		case !available:
+			rollUntil = time.Time{}
 			configure(false)
 			el.Repaint()
-		} else if prev == nil {
+		case prev == nil:
 			configure(true)
-		} else if !armed {
-			// Re-arm only after the first settled text has been committed.
+		case !armed:
+			// Commit the settled label first, even if this node skips paint.
+			c.Post(rearm)
 			el.Repaint()
+		case !o.AnimateFormatChanges:
+			// Only a value change opens the roll window. A paint retry or
+			// unrelated style transition must neither close nor extend it.
+			if duration == 0 {
+				duration = anim.Spring.SettleTime()
+			}
+			rollUntil = c.Now().Add(anim.Delay + duration)
 		}
 	})
 	// Plain Text cannot host a child disabled probe. Draw runs before
@@ -482,14 +501,15 @@ func applyNumeric(el ui.Element, value any, o NumericOptions) ui.Element {
 		if !el.Valid() {
 			return
 		}
-		if !available || p.Disabled() {
+		disabled = p.Disabled()
+		if !available || disabled {
+			rollUntil = time.Time{}
 			configure(false)
 		} else if !armed {
 			configure(true)
-		} else if !o.AnimateFormatChanges && !changed && !moving.Peek() {
+		} else if !o.AnimateFormatChanges && !p.Now().Before(rollUntil) {
 			el.ContentTransition(native)
 		}
-		changed = false
 	})
 	return el
 }
