@@ -60,3 +60,93 @@ func capacityItems() []notificationcenter.Item {
 	}
 	return items
 }
+
+func BenchmarkCapacityChanges(b *testing.B) {
+	for _, mode := range []string{"Open", "Filter", "Same", "Title"} {
+		b.Run(mode, func(b *testing.B) {
+			items := capacityItems()
+			for i := range items {
+				items[i].Read = true
+			}
+			s := notificationcenter.NewState()
+			if err := s.SetItems(items); err != nil {
+				b.Fatal(err)
+			}
+			s.SetOpen(mode != "Open")
+			s.SetUnreadOnly(mode == "Filter")
+			tt := tester(b, func() {
+				ui.Current().SetTheme(theme.Theme(false))
+				notificationcenter.Center(s, notificationcenter.Options{OnIntent: func(notificationcenter.Intent) {}, OnAction: func(string) {}})
+			}, 640, 720)
+			tt.Advance(time.Second)
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := range b.N {
+				switch mode {
+				case "Open":
+					s.SetOpen(true)
+				case "Filter":
+					s.SetUnreadOnly(false)
+				default:
+					if mode == "Title" {
+						items[0].Title = []string{"Update", "Revision"}[i%2]
+					}
+					if err := s.SetItems(items); err != nil {
+						b.Fatal(err)
+					}
+				}
+				tt.Frame()
+				if mode == "Open" || mode == "Filter" {
+					b.StopTimer()
+					tt.Advance(time.Second)
+					if mode == "Open" {
+						s.SetOpen(false)
+					} else {
+						s.SetUnreadOnly(true)
+					}
+					tt.Frame()
+					tt.Advance(time.Second)
+					b.StartTimer()
+				}
+			}
+		})
+	}
+}
+
+func TestCapacityMountsNearbyRows(t *testing.T) {
+	items := capacityItems()
+	for i := range items {
+		items[i].Title = "Item " + items[i].ID
+	}
+	s := notificationcenter.NewState()
+	if err := s.SetItems(items); err != nil {
+		t.Fatal(err)
+	}
+	s.SetOpen(true)
+	tt := tester(t, func() { notificationcenter.Center(s, notificationcenter.Options{}) }, 640, 720, true)
+	tt.Advance(time.Second)
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Item 100"); ok {
+		t.Fatal("mounted distant row on open")
+	}
+	view, _ := tt.AccessByRole(ui.RoleScroll, "通知")
+	tt.Scroll(view.Bounds.Center(), 0, 20000)
+	tt.Advance(time.Second)
+	if last, ok := tt.AccessByRole(ui.RoleButton, "Item 199"); !ok || last.Offscreen {
+		t.Fatalf("last row unreachable: %+v", last.Bounds)
+	}
+}
+
+func TestIdenticalSnapshotDoesNotAllocate(t *testing.T) {
+	s := notificationcenter.NewState()
+	items := capacityItems()
+	if err := s.SetItems(items); err != nil {
+		t.Fatal(err)
+	}
+	if got := testing.AllocsPerRun(10, func() {
+		if err := s.SetItems(items); err != nil {
+			t.Fatal(err)
+		}
+	}); got != 0 {
+		t.Fatalf("identical snapshot allocated %v times", got)
+	}
+}

@@ -4,8 +4,8 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -150,67 +150,48 @@ func renderBellTrigger(readCount func() int, o BellButtonOptions, open *ui.Signa
 		icon = ui.Box().Style(s.Size(m.iconSize), s.NoShrink(true)).AccessHidden(true)
 		renderMotion(icon, m, readCount, o.Variant, t, active, reduce, inView, unavailable, open != nil)
 	})
-	bindActivate(anchor, true, func() bool { return !unavailable() && inView.Peek() }, func() {
+	cancel := bindActivate(anchor, nil, func() bool { return !unavailable() && inView.Peek() }, func() {
 		if o.OnClick != nil {
 			o.OnClick()
+		}
+	})
+	readers.WatchBool(func() bool {
+		return c.WindowHidden().Get() || !inView.Get() || probe.Size().Get().Width > 0
+	}, func(off, _ bool) {
+		if off {
+			cancel()
 		}
 	})
 	return trigger{anchor: anchor, probe: probe, disabled: unavailable, reduced: reduce}
 }
 
-// A release sent to the latest capture target belongs only to its own
-// primary press. Keyboard activation consumes a concurrent pointer press.
-func bindActivate(el ui.Element, isRoot bool, available func() bool, action func()) {
-	c := ui.Current()
-	alive := mount.Alive()
-	var (
-		primaryPressed bool
-		staleRelease   bool
-	)
-	allow := func() bool {
-		if staleRelease {
-			staleRelease = false
-			return false
-		}
-		return el.Valid() && (available == nil || available())
-	}
-	fire := func() {
-		primaryPressed = false
-		action()
-	}
-	if isRoot {
-		mount.BindRootGuardedClick(el, allow, fire)
-	} else {
-		mount.BindGuardedClick(el, allow, fire)
-	}
-	el.OnPointer(func(ev ui.PointerEvent) {
-		switch ev.Kind {
-		case ui.PointerPress:
-			if ev.Button == 0 {
-				primaryPressed = true
-				staleRelease = false
-			}
-		case ui.PointerCancel:
-			primaryPressed = false
-			staleRelease = false
-		case ui.PointerRelease:
-			if ev.Button != 0 {
-				return
-			}
-			wasPrimary := primaryPressed
-			primaryPressed = false
-			if !wasPrimary {
-				staleRelease = true
-				c.Post(func() {
-					if *alive {
-						staleRelease = false
-					}
-				})
-			}
+// Each button owns a generation shared by concurrent pointer and Space
+// presses. Retire both before invoking a callback that may replace the data.
+// A directional action also tracks changes to the fact it was based on.
+func bindActivate(el ui.Element, revision func() uint64, available func() bool, action func()) func() {
+	var generation uint64
+	cancel := func() { generation++ }
+	// Focus may move into the anchored panel without leaving its scope.
+	readers.WatchBool(el.Focused, func(now, before bool) {
+		if before && !now {
+			cancel()
 		}
 	})
-	el.OnKey(func(ui.KeyEvent) bool {
-		staleRelease = false
-		return false
+	el.OnKey(func(k ui.KeyEvent) bool {
+		return k.Mods == 0 && k.Repeat && (k.Key == ui.KeyEnter || k.Key == ui.KeySpace)
 	})
+	button.BindClick(el, func() func() bool {
+		pressed := generation
+		var version uint64
+		if revision != nil {
+			version = revision()
+		}
+		return func() bool { return generation == pressed && (revision == nil || version == revision()) }
+	}, func() {
+		if available() {
+			cancel()
+			action()
+		}
+	})
+	return cancel
 }
