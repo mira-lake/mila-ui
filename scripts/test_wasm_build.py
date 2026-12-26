@@ -459,11 +459,59 @@ unused -> ui.(*virtual[string,string]).make
             with (
                 patch.object(wasm_build, "ensure_build_job", return_value=None),
                 patch.object(size_gate, "build_profile", return_value=fake_metrics),
-                patch("sys.stdout", new_callable=io.StringIO),
+                patch("sys.stdout", new_callable=io.StringIO) as out,
                 patch("sys.stderr", new_callable=io.StringIO),
             ):
                 rc = size_gate.main(["--profile", "probe_core", "--budget", str(missing_budget)])
             self.assertNotEqual(rc, 0)
+            self.assertIn("[FAIL] probe_core", out.getvalue())
+            self.assertIn("growth=n/a", out.getvalue())
+
+    def test_main_text_output_warns_with_growth_over_threshold(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            budget_path = Path(tmp) / "size_budget.json"
+            budget_path.write_text(json.dumps({
+                "schema_version": 1,
+                "budget_metric": "gzip6_bytes",
+                "mode": "selective",
+                "profiles": {
+                    "probe_core": {
+                        "current_ceiling_bytes": 1_020,
+                        "measured_gzip6_bytes": 1_000,
+                        "v1_target_bytes": 2_000,
+                    }
+                },
+            }), encoding="utf-8")
+            fake_metrics = {"profile": "probe_core", "mode": "selective", "raw_bytes": 4_000, "gzip6_bytes": 1_050, "sha256": "abc"}
+            with (
+                patch.object(wasm_build, "ensure_build_job", return_value=None),
+                patch.object(size_gate, "build_profile", return_value=fake_metrics),
+                patch("sys.stdout", new_callable=io.StringIO) as out,
+            ):
+                rc = size_gate.main(["--profile", "probe_core", "--budget", str(budget_path)])
+            self.assertEqual(rc, 0)
+            text = out.getvalue()
+            self.assertIn("[WARN] probe_core", text)
+            self.assertIn("growth=+50 B", text)
+            self.assertIn("threshold=", text)
+
+    def test_build_profile_fails_when_forbidden_symbol_is_reachable(self):
+        calls = []
+
+        def fake_runner(args, **kwargs):
+            calls.append(args)
+            return subprocess.CompletedProcess(
+                args, 0, stdout="_ -> main.main\nmain.main -> ui.(*virtual[string,string]).layout\n",
+            )
+
+        with (
+            patch.object(size_gate, "prepare_external_probe_module", return_value="./probe_core"),
+            patch.object(wasm_build, "build_wasm", return_value=b"\0asm"),
+            self.assertRaisesRegex(RuntimeError, r"probe_core: forbidden symbol reached: _ -> main\.main -> ui\."),
+        ):
+            size_gate.build_profile("probe_core", runner=fake_runner, forbidden_symbols=[r"ui\.\(\*virtual\["])
+        self.assertEqual(len(calls), 1)
+        self.assertTrue(any("-dumpdep" in str(arg) for arg in calls[0]))
 
     def test_check_wasm_measures_existing_binary_without_rebuilding(self):
         with tempfile.TemporaryDirectory() as tmp:
