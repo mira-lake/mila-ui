@@ -112,6 +112,7 @@ type ArtifactsState struct {
 	// CodeState retains read-only editor presentation state for ArtifactKindData previews.
 	CodeState codeblock.State
 
+	revisionSelection threadcore.RevisionSelection
 	markdownState     markdown.State
 	activePreviewKey  artifactRevisionKey
 	relTimeWidthCache textmeasure.Table
@@ -176,10 +177,12 @@ func (s *ArtifactsState) ActiveRevision(item Artifact) (ArtifactRevision, bool) 
 
 func activeRevisionAt(s *ArtifactsState, item Artifact) (ArtifactRevision, int, bool, bool) {
 	var selected map[string]string
+	var selection threadcore.RevisionSelection
 	if s != nil {
+		selection = s.revisionSelection
 		selected = s.SelectedVersions
 	}
-	idx, isLatest, ok := threadcore.ActiveRevisionIndex(item.ID, len(item.Revisions), func(i int) string {
+	idx, isLatest, ok := selection.Active(item.ID, len(item.Revisions), func(i int) string {
 		return item.Revisions[i].ID
 	}, selected)
 	if !ok {

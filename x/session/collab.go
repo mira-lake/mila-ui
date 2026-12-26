@@ -15,8 +15,9 @@ const (
 	// CollabRelationChildSession identifies an independent child session or
 	// child worktree worker dispatched from the focal session.
 	CollabRelationChildSession CollabRelation = "child-session"
-	// CollabRelationSubagent identifies a lightweight subagent leaf terminator
-	// that never expands further descendants.
+	// CollabRelationSubagent identifies a lightweight subagent with no expansion control.
+	// At the third level and deeper, hidden descendants contribute to the
+	// (+N) count in the collaboration panel.
 	CollabRelationSubagent CollabRelation = "subagent"
 )
 

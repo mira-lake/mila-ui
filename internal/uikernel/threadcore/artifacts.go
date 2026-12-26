@@ -34,12 +34,67 @@ func NormalizeArtifactKind(kind ArtifactKind) ArtifactKind {
 	}
 }
 
-// RevisionSelectID returns revID when non-empty, or the 1-based string index.
+// RevisionSelectID separates explicit picker keys from decimal anonymous
+// positions. The prefix is private to the picker and preview identity.
 func RevisionSelectID(revID string, index int) string {
 	if revID != "" {
-		return revID
+		return "id:" + revID
 	}
 	return strconv.Itoa(index + 1)
+}
+
+// RevisionSelection retains anonymous positions when a numeric ID already
+// owns the corresponding ordinal in the host's selection map.
+type RevisionSelection struct {
+	anonymous map[string]int
+}
+
+// Select translates a picker key back to the host value and reports changes.
+func (s *RevisionSelection) Select(versions *map[string]string, artifactID, key string, count int, idAt func(int) string) (string, bool) {
+	id, explicit := strings.CutPrefix(key, "id:")
+	position := 0
+	if !explicit {
+		n, err := strconv.Atoi(key)
+		if err != nil || n < 1 || n > count || idAt(n-1) != "" {
+			return "", false
+		}
+		// Retain legacy ordinals where they are unambiguous. On collision
+		// the empty revision ID signals an anonymous selection.
+		for i := range count {
+			if idAt(i) == key {
+				id = ""
+				position = n
+				break
+			}
+		}
+	}
+	if old, ok := (*versions)[artifactID]; ok && old == id && s.anonymous[artifactID] == position {
+		return id, false
+	}
+	if position > 0 {
+		if s.anonymous == nil {
+			s.anonymous = make(map[string]int)
+		}
+		s.anonymous[artifactID] = position
+	} else {
+		delete(s.anonymous, artifactID)
+	}
+	if *versions == nil {
+		*versions = make(map[string]string)
+	}
+	(*versions)[artifactID] = id
+	return id, true
+}
+
+// Active resolves an anonymous position only while the corresponding empty
+// host entry exists and the revision at that position still has no ID.
+func (s RevisionSelection) Active(artifactID string, count int, idAt func(int) string, versions map[string]string) (int, bool, bool) {
+	if id, ok := versions[artifactID]; ok && artifactID != "" && id == "" {
+		if n := s.anonymous[artifactID]; n > 0 && n <= count && idAt(n-1) == "" {
+			return n - 1, n == count, true
+		}
+	}
+	return ActiveRevisionIndex(artifactID, count, idAt, versions)
 }
 
 // VersionNumber strips optional leading 'v'/'V' and whitespace from id, falling
@@ -79,11 +134,18 @@ func ActiveRevisionIndex(artifactID string, revCount int, idAt func(int) string,
 	latestIdx := revCount - 1
 	if artifactID != "" && len(selectedVersions) > 0 {
 		if want := selectedVersions[artifactID]; want != "" {
+			fallback := -1
 			for i := latestIdx; i >= 0; i-- {
 				revID := idAt(i)
-				if revID == want || RevisionSelectID(revID, i) == want {
+				if revID == want {
 					return i, i == latestIdx, true
 				}
+				if revID == "" && RevisionSelectID(revID, i) == want {
+					fallback = i
+				}
+			}
+			if fallback >= 0 {
+				return fallback, fallback == latestIdx, true
 			}
 		}
 	}
@@ -136,6 +198,9 @@ func PrepareArtifacts(count int, idAt func(int) string, updatedAt func(int) time
 		indexByID[id] = len(ordered)
 		ordered = append(ordered, i)
 	}
+	for id, pos := range indexByID {
+		indexByID[id] = ordered[pos]
+	}
 	sort.SliceStable(ordered, func(i, j int) bool {
 		ta, tb := updatedAt(ordered[i]), updatedAt(ordered[j])
 		if ta.IsZero() {
@@ -146,13 +211,7 @@ func PrepareArtifacts(count int, idAt func(int) string, updatedAt func(int) time
 		}
 		return ta.After(tb)
 	})
-	byID := make(map[string]int, len(ordered))
-	for _, idx := range ordered {
-		if id := idAt(idx); id != "" {
-			byID[id] = idx
-		}
-	}
-	return ordered, byID
+	return ordered, indexByID
 }
 
 // ResolveArtifactWithSiblings resolves targetID and its referenced sibling

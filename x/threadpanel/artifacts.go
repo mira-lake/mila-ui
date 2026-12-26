@@ -638,7 +638,7 @@ func renderVersionPicker(state *ArtifactsState, item Artifact, activeID string, 
 			if chosen == "" {
 				return
 			}
-			setSelectedVersion(state, itemID, chosen, o.OnSelectVersion)
+			setSelectedVersion(state, item, chosen, o.OnSelectVersion)
 		},
 	}).Key(threadPanelSafeKey("art-ver-", itemID)).Style(s.NoShrink(true))
 }
@@ -650,7 +650,6 @@ func renderArtifactsOlderBanner(state *ArtifactsState, item Artifact, activeRev 
 		return
 	}
 	latestID := revisionSelectID(latestRev, latestIdx)
-	itemID := item.ID
 	warnText := theme.Color(func(t *theme.Tokens) s.Color { return t.Status.Warning.Text })
 	warnBorder := theme.Color(func(t *theme.Tokens) s.Color { return t.Status.Warning.Border })
 	bannerText := panelTextLive("threadPanelArtifactsOlderBanner", map[string]any{
@@ -672,22 +671,18 @@ func renderArtifactsOlderBanner(state *ArtifactsState, item Artifact, activeRev 
 				},
 			}).Key("restore-latest").Style(s.TextColor(warnText), s.NoShrink(true)), func() {
 				defer state.Refresh()
-				setSelectedVersion(state, itemID, latestID, o.OnSelectVersion)
+				setSelectedVersion(state, item, latestID, o.OnSelectVersion)
 			})
 		},
 	}).Key("older-version-banner").Style(s.NoShrink(true), s.Padding(theme.SpaceInline, theme.SpaceControl), s.BorderColor(warnBorder))
 }
 
-func setSelectedVersion(state *ArtifactsState, artifactID, revisionID string, onSelectVersion func(artifactID, revisionID string)) {
-	if state.SelectedVersions == nil {
-		state.SelectedVersions = make(map[string]string)
-	}
-	if state.SelectedVersions[artifactID] == revisionID {
-		return
-	}
-	state.SelectedVersions[artifactID] = revisionID
-	if onSelectVersion != nil {
-		onSelectVersion(artifactID, revisionID)
+func setSelectedVersion(state *ArtifactsState, item Artifact, key string, onSelectVersion func(artifactID, revisionID string)) {
+	id, changed := state.revisionSelection.Select(&state.SelectedVersions, item.ID, key, len(item.Revisions), func(i int) string {
+		return item.Revisions[i].ID
+	})
+	if changed && onSelectVersion != nil {
+		onSelectVersion(item.ID, id)
 	}
 }
 

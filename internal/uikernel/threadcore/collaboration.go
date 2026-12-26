@@ -416,21 +416,6 @@ func CollabHoverDuration(m CollabMemberMeta, effectiveTone SessionTone, now time
 	return ""
 }
 
-// MatchesCollabQuery reports whether Title, Worktree, or Summary contains
-// lowerNeedle (already normalized via NormalizeQuery).
-func MatchesCollabQuery(m CollabMemberMeta, lowerNeedle string) bool {
-	if ContainsFold(m.Title, lowerNeedle) {
-		return true
-	}
-	if m.Worktree != "" && ContainsFold(m.Worktree, lowerNeedle) {
-		return true
-	}
-	if m.Summary != "" && ContainsFold(m.Summary, lowerNeedle) {
-		return true
-	}
-	return false
-}
-
 // ComputeCollabColumns computes shared runtime-tag presence and elapsed-column
 // width across all visible collaboration sections.
 func ComputeCollabColumns(
