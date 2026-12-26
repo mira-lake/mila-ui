@@ -579,6 +579,8 @@ func (vp *viewportController) releaseLayer(c *ui.Context) {
 // Call once in the window's root view, outside conditional pages. It does not
 // steal focus or block the rest of the window. A nil state still renders native
 // toasts without host-managed timers or focus tracking.
+// Reusing a native toast ID in the same frame or while all three slots
+// stay occupied may preserve the previous toast's stack position.
 func Viewport(st *State, o NotificationViewportOptions) ui.Element {
 	c := ui.Current()
 	// The native toast layer has its own owner. Keep its bindings on the
@@ -792,7 +794,9 @@ func Viewport(st *State, o NotificationViewportOptions) ui.Element {
 		}
 		card := vp.registerCard(parts, clock)
 		ui.OnCleanup(func() {
-			if clock != nil && clock.evicted {
+			// Native rows can leave the visible three without a dismissal.
+			// Only explicit dismissals should hold their place under the pointer.
+			if (clock == nil && vp.hoveredSig.Peek()) || (clock != nil && clock.evicted) {
 				vp.removeCard(card.seq, true)
 				return
 			}

@@ -129,44 +129,69 @@ func TestNotificationPersistentReplacementStopsRepaint(t *testing.T) {
 }
 
 func TestNotificationHostFocusWins(t *testing.T) {
-	var st notification.State
-	var host ui.Element
-	h := testkit.New(t, func() {
-		host = ui.Button("Host")
-		notification.Viewport(&st, notification.NotificationViewportOptions{})
-	}, testkit.WithReduceMotion(true))
-	st.Show(notification.Notice{ID: "first", Title: "First", Action: "Reply", Duration: -1, OnClose: func() { host.Focus() }})
-	st.Show(notification.Notice{Title: "Second", Action: "Open", Duration: -1})
-	h.Frame()
-	for range 5 {
-		h.Key(0, ui.KeyTab)
-		if h.Focused("Reply") {
-			break
-		}
-	}
-	if !h.Focused("Reply") {
-		t.Fatal("missing focus")
-	}
-	h.Key(0, ui.KeyEnter)
-	h.SettleFrames(3)
-	if !h.Focused("Host") {
-		t.Fatal("handoff stole host focus")
+	for _, overlay := range []bool{false, true} {
+		t.Run(fmt.Sprintf("overlay=%t", overlay), func(t *testing.T) {
+			var st notification.State
+			var host ui.Element
+			h := testkit.New(t, func() {
+				mountHost := func() { host = ui.Button("Host") }
+				if overlay {
+					ui.Overlay(mountHost)
+				} else {
+					mountHost()
+				}
+				notification.Viewport(&st, notification.NotificationViewportOptions{})
+			}, testkit.WithReduceMotion(true))
+			st.Show(notification.Notice{ID: "first", Title: "First", Action: "Reply", Duration: -1, OnClose: func() { host.Focus() }})
+			st.Show(notification.Notice{Title: "Second", Action: "Open", Duration: -1})
+			h.Frame()
+			for range 5 {
+				h.Key(0, ui.KeyTab)
+				if h.Focused("Reply") {
+					break
+				}
+			}
+			if !h.Focused("Reply") {
+				t.Fatal("missing focus")
+			}
+			h.Key(0, ui.KeyEnter)
+			h.SettleFrames(3)
+			if !h.Focused("Host") || !h.HasText("Second") {
+				t.Fatalf("handoff stole host focus, remaining action focused=%t, texts=%v", h.Focused("Open"), h.Texts())
+			}
+		})
 	}
 }
 
 func TestNotificationHoveredEviction(t *testing.T) {
-	var st notification.State
-	h := testkit.New(t, func() { notification.Viewport(&st, notification.NotificationViewportOptions{}) }, testkit.WithReduceMotion(true), testkit.WithSize(640, 320))
-	h.SetLocale("en")
-	for i := range 12 {
-		st.Show(notification.Notice{Title: fmt.Sprint("Notice ", i), Duration: -1})
-		h.Frame()
-		if i == 2 {
-			h.MustHover("Notice 0")
-		}
-	}
-	if got := len(closeButtonsSortedByY(h)); got != 3 {
-		t.Fatalf("visible close buttons: %d", got)
+	for _, source := range []string{"managed", "native", "nativeWithState"} {
+		t.Run(source, func(t *testing.T) {
+			var c *ui.Context
+			st := new(notification.State)
+			if source == "native" {
+				st = nil
+			}
+			h := testkit.New(t, func() {
+				c = ui.Current()
+				notification.Viewport(st, notification.NotificationViewportOptions{})
+			}, testkit.WithReduceMotion(true), testkit.WithSize(640, 320))
+			h.SetLocale("en")
+			for i := range 12 {
+				title := fmt.Sprint("Notice ", i)
+				if source == "managed" {
+					st.Show(notification.Notice{Title: title, Duration: -1})
+				} else {
+					c.AddToast(ui.Toast{Title: title, Timeout: -1})
+				}
+				h.Frame()
+				if i == 2 {
+					h.MustHover("Notice 0")
+				}
+			}
+			if got := len(closeButtonsSortedByY(h)); got != 3 {
+				t.Fatalf("visible close buttons: %d", got)
+			}
+		})
 	}
 }
 

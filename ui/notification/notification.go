@@ -495,7 +495,7 @@ func (st *State) applyFocusNext() {
 	target := st.clockByID(id)
 	// Native toasts share the three visible slots. A handoff to a card
 	// outside that window must not keep the visible stack paused.
-	hostFocused := !st.vp.hasViewportFocus() && ui.Untrack(st.vp.c.Root().FocusWithin)
+	hostFocused := !st.vp.hasViewportFocus() && (st.vp.c.FocusInOverlay() || ui.Untrack(st.vp.c.Root().FocusWithin))
 	if hostFocused || target == nil || target.gen != st.focusGen || !st.vp.isCardMounted(target.nativeID) {
 		st.focusNext = ""
 		st.keyboardFocusedID = ""
