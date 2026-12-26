@@ -153,3 +153,35 @@ func TestIdentityCacheBoundedRetention(t *testing.T) {
 		t.Fatalf("peakEntries after empty Sync = %d, want 0", cache.peakEntries)
 	}
 }
+
+// Keep the last lookup at the same line as the number of unique gaps
+// grows. Every lookup has a nearby header.
+func BenchmarkScopeHintRebuild(b *testing.B) {
+	for _, lines := range []int{4096, 8192} {
+		for _, gaps := range []int{1, 16, 64} {
+			b.Run(strconv.Itoa(lines)+"/"+strconv.Itoa(gaps), func(b *testing.B) {
+				hunks := make([]Hunk, gaps+1)
+				at := lines - 1
+				for i := gaps; i >= 0; i-- {
+					hunks[i] = Hunk{OldStart: at, OldEnd: at + 1, NewStart: at, NewEnd: at + 1}
+					at -= i + 4
+				}
+				var cache ScopeHintCache
+				read := func(i int) string {
+					if i%2 == 0 {
+						return "func example() {"
+					}
+					return "    call()"
+				}
+				cache.Rebuild(1, 1, 0, hunks, lines, read)
+				if len(cache.hints) != gaps {
+					b.Fatalf("got %d hints for %d gaps", len(cache.hints), gaps)
+				}
+				b.ReportAllocs()
+				for b.Loop() {
+					cache.Rebuild(1, 1, 0, hunks, lines, read)
+				}
+			})
+		}
+	}
+}

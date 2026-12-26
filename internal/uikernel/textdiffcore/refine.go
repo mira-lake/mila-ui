@@ -15,6 +15,7 @@ import (
 // isolated horizontal spaces sandwiched between non-whitespace rewrites.
 func RefineWordSegments(raw []Segment) Result {
 	var out segmentRuns
+	budget := refinementBudget{maxFineTokenSum, maxFineTokenProduct}
 	coarse := false
 
 	for i := 0; i < len(raw); {
@@ -38,7 +39,7 @@ func RefineWordSegments(raw []Segment) Result {
 			out.add(Insert, insText)
 			continue
 		}
-		pairSegs, pairCoarse := refineChangedPair(delText, insText)
+		pairSegs, pairCoarse := budget.refineChangedPair(delText, insText)
 		coarse = coarse || pairCoarse
 		for _, seg := range pairSegs {
 			out.add(seg.Kind, seg.Text)
@@ -80,7 +81,28 @@ func (r *segmentRuns) finish() []Segment {
 	return r.segments
 }
 
-func refineChangedPair(delText, insText string) ([]Segment, bool) {
+// All changed pairs in a comparison share the same work limits.
+type refinementBudget struct {
+	tokens  int
+	product int64
+}
+
+func (budget *refinementBudget) spend(a, b int) bool {
+	cost := int64(a) * int64(b)
+	if a+b > budget.tokens || cost > budget.product {
+		*budget = refinementBudget{}
+		return false
+	}
+	budget.tokens -= a + b
+	budget.product -= cost
+	return true
+}
+
+func (budget *refinementBudget) refineChangedPair(delText, insText string) ([]Segment, bool) {
+	// Once the budget is exhausted only shared edges can refine the pair.
+	if (budget.tokens == 0 || budget.product == 0) && delText[0] != insText[0] && delText[len(delText)-1] != insText[len(insText)-1] {
+		return []Segment{{Kind: Delete, Text: delText}, {Kind: Insert, Text: insText}}, true
+	}
 	a := tokenize(delText, true, false)
 	b := tokenize(insText, true, false)
 
@@ -108,7 +130,7 @@ func refineChangedPair(delText, insText string) ([]Segment, bool) {
 		out = append(out, Segment{Kind: Insert, Text: strings.Join(b, "")})
 	case len(b) == 0:
 		out = append(out, Segment{Kind: Delete, Text: strings.Join(a, "")})
-	case exceedsFineBudget(a, b):
+	case !budget.spend(len(a), len(b)):
 		coarse = true
 		out = append(out, Segment{Kind: Delete, Text: strings.Join(a, "")}, Segment{Kind: Insert, Text: strings.Join(b, "")})
 	default:

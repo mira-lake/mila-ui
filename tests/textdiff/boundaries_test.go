@@ -8,6 +8,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/annotation"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/textdiff"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -152,7 +153,10 @@ func BenchmarkViewDenseDiffResize(b *testing.B) {
 		b.Fatalf("expected dense multi-line diff fixture, got %d segments", len(cmp.Segments()))
 	}
 
-	widths := [...]float32{320, 440, 260, 520}
+	var widths [257]float32
+	for i := range widths {
+		widths[i] = 260 + float32(i)
+	}
 	widthSig := ui.NewSignal(widths[0])
 	h := testkit.New(b, func() {
 		ui.Column().Style(
@@ -168,5 +172,168 @@ func BenchmarkViewDenseDiffResize(b *testing.B) {
 	for i := range b.N {
 		widthSig.Set(widths[i%len(widths)])
 		h.Frame()
+	}
+}
+
+func TestCollapsedViewClearsMarkers(t *testing.T) {
+	cmp, err := textdiff.Compare("old", "new", textdiff.Words)
+	if err != nil {
+		t.Fatal(err)
+	}
+	width := ui.NewSignal(float32(240))
+	var view ui.Element
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(func() s.Length { return s.Px(width.Get()) }), s.MinWidth(0)).Children(func() { view = textdiff.View(cmp, textdiff.Options{}) })
+	})
+	for _, w := range []float32{240, 0, 240} {
+		width.Set(w)
+		h.Frame()
+		if view.Bounds().W != w {
+			t.Fatalf("view width = %v, want %v", view.Bounds().W, w)
+		}
+		b := h.MustAccessByRole(ui.RoleDeletion, "old").Bounds
+		if (w == 0 && (b.W != 0 || b.H != 0)) || (w > 0 && (b.W <= 0 || b.H <= 0)) {
+			t.Errorf("width %v: marker %+v", w, b)
+		}
+	}
+}
+
+func TestSourceGetterUsesNativeTextKeys(t *testing.T) {
+	cmp, err := textdiff.Compare("old", "new", textdiff.Words)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, mode := range []textdiff.Display{textdiff.OriginalOnly, textdiff.ReplacementOnly} {
+		sig := ui.NewSignal(cmp)
+		calls := 0
+		h := testkit.New(t, func() {
+			textdiff.View(sig.Get, textdiff.Options{Display: mode}).OnKey(func(ui.KeyEvent) bool { calls++; return true })
+		})
+		want := "old"
+		if mode == textdiff.ReplacementOnly {
+			want = "new"
+		}
+		h.MustClick(want)
+		h.Key(ui.Cmd, ui.KeyA)
+		h.Key(ui.Cmd, ui.KeyC)
+		if calls != 2 || h.Clipboard() != "" {
+			t.Errorf("display %v: key calls %d, clipboard %q", mode, calls, h.Clipboard())
+		}
+		sig.Set(nil)
+		h.Frame()
+		if h.HasText(want) {
+			t.Fatal("stale source")
+		}
+	}
+}
+
+func TestSelectionDragAcrossSnapshotUpdate(t *testing.T) {
+	const next = "abcdefghijklmnopqrstuvwxyz"
+	a, err := textdiff.Compare("old text for review", "new text for review", textdiff.Words)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := textdiff.Compare(next, next, textdiff.Words)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, move := range []bool{false, true} {
+		sig := ui.NewSignal(a)
+		h := testkit.New(t, func() { textdiff.View(sig.Get, textdiff.Options{}) }, testkit.WithSize(360, 100))
+		box := h.MustFind("oldnew text for review")
+		y := box.Y + box.H/2
+		h.Press(ui.Point{X: box.X + box.W/12, Y: y}, 0)
+		end := ui.Point{X: box.X + box.W/4, Y: y}
+		h.MoveTo(end)
+		sig.Set(b)
+		h.Frame()
+		if move {
+			box = h.MustFind(next)
+			end = ui.Point{X: box.X + box.W + box.H, Y: box.Y + 2*box.H}
+			h.MoveTo(end)
+		}
+		h.Release(end)
+		h.Key(ui.Cmd, ui.KeyC)
+		got := h.Clipboard()
+		if !move && got != "" || !strings.HasSuffix(next, got) {
+			t.Errorf("continued drag %t: copied %q", move, got)
+		}
+	}
+}
+
+func TestSnapshotStoresOneSegmentSlice(t *testing.T) {
+	var cmp *textdiff.Comparison
+	allocs := testing.AllocsPerRun(20, func() {
+		var err error
+		cmp, err = textdiff.Compare("same", "same", textdiff.Characters)
+		if err != nil {
+			t.Fatal(err)
+		}
+	})
+	// One snapshot and one segment array. The public copy is made on demand.
+	if allocs > 2 {
+		t.Errorf("equal snapshot allocated %.1f objects", allocs)
+	}
+	if got := cmp.Segments(); len(got) != 1 || got[0].Kind != textdiff.Unchanged {
+		t.Fatalf("equal snapshot: %+v", got)
+	}
+}
+
+func TestRevisionHeadingKeepsWeight(t *testing.T) {
+	const prefix = "Heading lorem ipsum "
+	makeDoc := func(rev, word string) *annotation.Document {
+		d, err := annotation.NewDocument("doc", rev, []annotation.Paragraph{{ID: "heading", Heading: 1, Spans: []ui.Span{{Text: prefix + word}}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	var st annotation.State
+	st.Reset(makeDoc("v1", "old"))
+	next := makeDoc("v2", "new")
+	var sample ui.Element
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Align(s.Start), s.Height(s.Fill)).Children(func() {
+			sample = ui.Text(prefix).PreserveSpaces().Style(s.FontSize(28), s.FontWeight(600))
+			annotation.Reader(&st, next, annotation.ReaderOptions{FontSize: 16})
+		})
+	}, testkit.WithSize(740, 420))
+	h.SetLocale("en")
+	h.Frame()
+	h.MustClick("Compare changes")
+	h.Frame()
+	start := h.MustFind(prefix + "oldnew")
+	marker := h.MustAccessByRole(ui.RoleDeletion, "old").Bounds
+	if delta := marker.X - start.X - sample.Bounds().W; delta < -3 || delta > 4 {
+		t.Errorf("heading prefix %.1f, expected semibold %.1f", marker.X-start.X, sample.Bounds().W)
+	}
+}
+
+func TestCombinedInheritsParentWeight(t *testing.T) {
+	const prefix = "Heading lorem ipsum "
+	cmp, err := textdiff.Compare(prefix+"old", prefix+"new", textdiff.Words)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sample ui.Element
+	bold := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Align(s.Start), s.FontWeight(func() s.Weight {
+			if bold.Get() {
+				return s.Bold
+			}
+			return s.Regular
+		})).Children(func() {
+			sample = ui.Text(prefix).PreserveSpaces().Style(s.FontSize(24))
+			textdiff.View(cmp, textdiff.Options{FontSize: 24})
+		})
+	}, testkit.WithSize(700, 200))
+	for _, v := range []bool{false, true} {
+		bold.Set(v)
+		h.Frame()
+		marker := h.MustAccessByRole(ui.RoleDeletion, "old").Bounds
+		if delta := marker.X - sample.Bounds().W; delta < -3 || delta > 4 {
+			t.Errorf("bold %v: marker %.1f, expected prefix %.1f", v, marker.X, sample.Bounds().W)
+		}
 	}
 }

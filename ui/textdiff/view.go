@@ -3,6 +3,7 @@ package textdiff
 import (
 	"math"
 	"strconv"
+	"unicode/utf8"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -26,17 +27,6 @@ const (
 	// ReplacementOnly displays the replacement text without review decorations.
 	ReplacementOnly
 )
-
-func toDiffSpansDisplay(d Display) diffspans.Display {
-	switch d {
-	case OriginalOnly:
-		return diffspans.OriginalOnly
-	case ReplacementOnly:
-		return diffspans.ReplacementOnly
-	default:
-		return diffspans.Combined
-	}
-}
 
 // ComparisonValue is the positional data accepted by View: either a static
 // *Comparison snapshot or a reactive getter returning one.
@@ -90,30 +80,42 @@ func markerKey(m diffspans.Marker) string {
 		m.Label, strconv.Itoa(m.StartRune), strconv.Itoa(m.EndRune))
 }
 
-type diffLayoutKey struct {
-	cmp        *Comparison
-	display    Display
-	font       string
-	fontSize   float32
-	lineHeight float32
-	locale     string
-	zoom       float32
-	rtl        bool
+type diffRenderState struct {
+	keys    []string
+	index   map[string]int
+	spans   []ui.Span
+	markers []diffspans.Marker
+	runs    []ui.Element
 }
 
-type diffRenderState struct {
-	keys     []string
-	index    map[string]int
-	spans    []ui.Span
-	markers  []diffspans.Marker
-	paraAttr s.Attr
-	key      diffLayoutKey
+// Each marker covers complete spans, including any unpainted padding
+// text. Keep a handle to that run so the native paragraph is the only
+// source of shaping, line breaks and inherited typography.
+func (st *diffRenderState) renderRuns() {
+	span, offset := 0, 0
+	emit := func(end int) ui.Element {
+		first := span
+		for span < len(st.spans) && offset < end {
+			offset += utf8.RuneCountInString(st.spans[span].Text)
+			span++
+		}
+		return ui.Spans(st.spans[first:span])
+	}
+	for i, m := range st.markers {
+		if offset < m.StartRune {
+			emit(m.StartRune)
+		}
+		st.runs[i] = emit(m.EndRune)
+	}
+	if span < len(st.spans) {
+		ui.Spans(st.spans[span:])
+	}
 }
 
 type diffMarkerPlacer struct {
-	c        *ui.Context
-	state    *ui.Memo[*diffRenderState]
-	elements map[int]ui.Element
+	paragraph ui.Element
+	state     *ui.Memo[*diffRenderState]
+	elements  map[int]ui.Element
 }
 
 func (p *diffMarkerPlacer) bind(id int, el ui.Element) {
@@ -140,20 +142,19 @@ func (p *diffMarkerPlacer) ContentSize() (float32, float32) {
 // Place positions change markers beside the shaped text.
 func (p *diffMarkerPlacer) Place(w, _ float32) {
 	st := p.state.Peek()
-	if len(st.markers) == 0 || w <= 0 {
-		return
-	}
-	draws := diffspans.PlaceMarkers(p.c, st.spans, st.paraAttr, w, st.key.fontSize, st.key.rtl, st.markers)
-	for _, d := range draws {
-		el, ok := p.elements[d.Marker.ID]
-		if !ok || !el.Valid() {
+	box := p.paragraph.LayoutBounds()
+	for i, m := range st.markers {
+		el := p.elements[m.ID]
+		if !el.Valid() {
 			continue
 		}
-		if !d.Valid {
-			el.Place(0, 0, 0, 0)
-			continue
+		if w > 0 && w <= math.MaxFloat32 {
+			if b := st.runs[i].LayoutBounds(); b.W > 0 && b.H > 0 {
+				el.Place(b.X-box.X, b.Y-box.Y, b.W, b.H)
+				continue
+			}
 		}
-		el.Place(d.Bounds.X, d.Bounds.Y, d.Bounds.W, d.Bounds.H)
+		el.Place(0, 0, 0, 0)
 	}
 }
 
@@ -161,10 +162,13 @@ func (p *diffMarkerPlacer) Place(w, _ float32) {
 // following theme.TokensOf() reactively across Light, Dark, Pure Black OLED,
 // and HighContrast switches without remounting or dropping text selection.
 // Pass a reactive getter func() *Comparison to update content in place while
-// preserving compatible selection. It performs no comparison, request, editing
-// or persistence. Combined copy follows the visible flow including both changed
-// versions. Use Original and Replacement for exact-source exports. A nil
-// comparison renders empty text.
+// preserving compatible selection. An active drag can continue across updates.
+// Remount the view when switching documents to start a fresh selection.
+// Source-only views return the selectable text itself. Combined changes use
+// a container with a selectable child and accessible change markers.
+// View performs no comparison, request, editing or persistence. Combined copy
+// follows the visible flow including both changed versions. Use Original and
+// Replacement for exact-source exports. A nil comparison renders empty text.
 func View[C ComparisonValue](comparison C, o Options) ui.Element {
 	switch v := any(comparison).(type) {
 	case *Comparison:
@@ -180,44 +184,36 @@ func mountView(staticCmp *Comparison, readCmp func() *Comparison, o Options) ui.
 	c := ui.Current()
 	tokens := theme.TokensOf()
 	lineHeight := resolveLineHeight(o.LineHeight)
+	textStyle := theme.Style(func(tok *theme.Tokens) s.Attr {
+		font := tok.Typography.UIFont
+		if font == "" {
+			font = c.Theme().Font
+		}
+		return s.Of(paragraphAttr(font, resolveFontSize(o.FontSize, o.Compact, tok), lineHeight), s.TextColor(tok.Text.Primary))
+	})
 
-	// Plain-text fast path for static source-only or empty comparisons: emits
-	// one native ui.Text with zero overlay or span overhead.
-	if readCmp == nil {
-		var source string
-		plain := staticCmp == nil
-		if staticCmp != nil {
-			switch o.Display {
-			case OriginalOnly:
-				source = staticCmp.Original()
-				plain = true
-			case ReplacementOnly:
-				source = staticCmp.Replacement()
-				plain = true
-			default:
-				plain = len(staticCmp.segments) == 0
+	if o.Display == OriginalOnly || o.Display == ReplacementOnly || readCmp == nil && (staticCmp == nil || len(staticCmp.coreSegs) == 0) {
+		textEl := ui.Text(func() string {
+			cmp := staticCmp
+			if readCmp != nil {
+				cmp = readCmp()
 			}
-		}
-		if plain {
-			textEl := ui.Text(source).Style(
-				s.Width(s.Fill),
-				s.MinWidth(0),
-				theme.Style(func(tok *theme.Tokens) s.Attr {
-					font := tok.Typography.UIFont
-					if font == "" {
-						font = c.Theme().Font
-					}
-					return s.Of(
-						paragraphAttr(font, resolveFontSize(o.FontSize, o.Compact, tok), lineHeight),
-						s.TextColor(tok.Text.Primary),
-					)
-				}),
-			).Selectable()
-			if o.Description != nil {
-				textEl.Description(o.Description)
+			if cmp == nil {
+				return ""
 			}
-			return textEl
+			if o.Display == ReplacementOnly {
+				return cmp.Replacement()
+			}
+			return cmp.Original()
+		}).Style(
+			s.Width(s.Fill),
+			s.MinWidth(0),
+			textStyle,
+		).Selectable()
+		if o.Description != nil {
+			textEl.Description(o.Description)
 		}
+		return textEl
 	}
 
 	root := ui.Box().Style(s.Width(s.Fill), s.MinWidth(0))
@@ -228,15 +224,10 @@ func mountView(staticCmp *Comparison, readCmp func() *Comparison, o Options) ui.
 		if readCmp != nil {
 			cmp = readCmp()
 		}
-		size := resolveFontSize(o.FontSize, o.Compact, tok)
-		font := tok.Typography.UIFont
-		if font == "" {
-			font = c.Theme().Font
-		}
 		var spans []ui.Span
 		var markers []diffspans.Marker
 		if cmp != nil {
-			spans, markers = diffspans.BuildSpans(cmp.coreSegs, toDiffSpansDisplay(o.Display), tok, s.Attr{})
+			spans, markers = diffspans.BuildSpans(cmp.coreSegs, diffspans.Combined, tok, s.Attr{})
 		}
 		keys := make([]string, len(markers))
 		index := make(map[string]int, len(markers))
@@ -246,39 +237,26 @@ func mountView(staticCmp *Comparison, readCmp func() *Comparison, o Options) ui.
 		}
 		return &diffRenderState{
 			keys: keys, index: index,
-			spans:    spans,
-			markers:  markers,
-			paraAttr: paragraphAttr(font, size, lineHeight),
-			key: diffLayoutKey{
-				cmp:        cmp,
-				display:    o.Display,
-				font:       font,
-				fontSize:   size,
-				lineHeight: lineHeight,
-				locale:     c.Locale(),
-				zoom:       c.Zoom(),
-				rtl:        mount.Direction(c, root) == ui.RightToLeft,
-			},
+			spans:   spans,
+			markers: markers,
+			runs:    make([]ui.Element, len(markers)),
 		}
 	}, nil)
 
-	placer := &diffMarkerPlacer{c: c, state: stateMemo}
+	placer := &diffMarkerPlacer{state: stateMemo}
 
 	var overlay ui.Element
 	root.Children(func() {
-		textEl := ui.Spans(func() []ui.Span {
-			return stateMemo.Get().spans
+		textEl := ui.RichText(func() {
+			mount.KeyedAny(func() any { return stateMemo.Get() }, func(value any) {
+				value.(*diffRenderState).renderRuns()
+			})
 		}).Style(
 			s.Width(s.Fill),
 			s.MinWidth(0),
-			s.Dynamic(func() s.Attr {
-				tok := tokens.Get()
-				return s.Of(
-					stateMemo.Get().paraAttr,
-					s.TextColor(tok.Text.Primary),
-				)
-			}),
+			textStyle,
 		).Selectable()
+		placer.paragraph = textEl
 		if o.Description != nil {
 			textEl.Description(o.Description)
 		}
@@ -299,9 +277,15 @@ func mountView(staticCmp *Comparison, readCmp func() *Comparison, o Options) ui.
 		})
 	})
 
+	type layoutKey struct {
+		state     *diffRenderState
+		locale    string
+		zoom      float32
+		direction ui.Direction
+	}
 	var watchInit bool
 	readers.WatchChange(func() any {
-		return stateMemo.Get().key
+		return layoutKey{stateMemo.Get(), c.Locale(), c.Zoom(), mount.Direction(c, root)}
 	}, func() {
 		if watchInit && overlay.Valid() {
 			overlay.Relayout()
