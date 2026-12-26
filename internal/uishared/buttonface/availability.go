@@ -27,11 +27,12 @@ var (
 	)
 )
 
-// DisabledBase builds a non-focusable button root with disabled accessibility
-// semantics and an internal pointer shield, leaving the root's native Disabled
-// binding free for caller chaining.
+// DisabledBase builds a non-focusable button root with disabled semantics and
+// an internal pointer shield. Its static Disabled(true) flag propagates to
+// child observers and progress canvases while still allowing callers to chain
+// their own Disabled binding on the returned root.
 func DisabledBase(role ui.AccessRole) ui.Element {
-	b := ui.Row().BaseStyle(buttonRowBase).Role(role).AccessDisabled(true)
+	b := ui.Row().BaseStyle(buttonRowBase).Role(role).AccessDisabled(true).Disabled(true)
 	b.Children(func() {
 		ui.ButtonBase().
 			Style(busyShieldStyle).
@@ -69,8 +70,11 @@ func ObserveDisabled(host ui.Element) ui.Reader[bool] {
 
 // IsNilBoolReader reports whether r is nil or holds an incomplete readers.Pair.
 func IsNilBoolReader(r ui.Reader[bool]) bool {
-	if x, ok := r.(readers.Pair[bool]); ok {
+	switch x := r.(type) {
+	case readers.Pair[bool]:
 		return x.Read == nil || x.Sample == nil
+	case *readers.Pair[bool]:
+		return x == nil || x.Read == nil || x.Sample == nil
 	}
 	return readers.IsNil(r)
 }

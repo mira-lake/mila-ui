@@ -186,6 +186,9 @@ func TestMorphIconGalleryNarrowBilingualAndImmediateHiddenStop(t *testing.T) {
 			tt.Frame()
 			if tc.width >= int(browserNarrowWidth) {
 				tt.Advance(time.Second)
+			} else if !tt.Animating() && tt.Timers() == 0 && tt.FrameRequested() {
+				// Mounted availability probes notify reactive subscribers once after first paint.
+				tt.Frame()
 			}
 			if tt.FrameRequested() || tt.Timers() != 0 {
 				t.Fatalf("%s: hidden MorphIcon-01 detail kept scheduling frames after leaving", tc.name)

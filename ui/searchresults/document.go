@@ -220,7 +220,12 @@ func NewResult(id string, d *Document, match Range) (Result, error) {
 		left -= w
 	}
 	right := match.Start
-	for n := 0; n < 100 && right < len(d.text) && d.text[right] != '\n'; n++ {
+	// A match starting on a line break still needs a visible first segment.
+	for right < match.End && right-match.Start < 100 && d.text[right] == '\n' {
+		right++
+	}
+	breaks := right - match.Start
+	for n := breaks; n < 100 && right < len(d.text) && d.text[right] != '\n'; n++ {
 		_, w := utf8.DecodeRuneInString(d.text[right:])
 		right += w
 	}
@@ -234,6 +239,11 @@ func NewResult(id string, d *Document, match Range) (Result, error) {
 	line, column := d.position(match.Start)
 	snippet := prefix + d.text[left:right] + suffix
 	sr := Range{len(prefix) + match.Start - left, len(prefix) + min(match.End, right) - left}
+	if breaks > 0 {
+		const marker = "↵"
+		snippet = snippet[:sr.Start] + strings.Repeat(marker, breaks) + snippet[sr.Start+breaks:]
+		sr.End += breaks * (len(marker) - 1)
+	}
 	return Result{id: id, document: d, match: match, snippet: snippet, snippetRange: sr,
 		line: line, column: column}, nil
 }

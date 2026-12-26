@@ -143,15 +143,26 @@ func ViewWithPanels(st *editor.State) (ui.Element, *PanelParts) {
 
 	panelDispatchMu.Lock()
 	d := panelDispatchers[st]
-	if d == nil {
-		d = &panelDispatcher{
-			origFind: st.RenderFindBar,
-			origLine: st.RenderGoToLine,
+	sameFind := d != nil && SameFunc(st.RenderFindBar, d.findFn)
+	sameLine := d != nil && SameFunc(st.RenderGoToLine, d.lineFn)
+	if !sameFind || !sameLine {
+		// Start a new generation on first mount or when the host replaced
+		// either hook so a wrapper delegating to the prior callback forwards
+		// through the retired dispatcher's immutable delegate without recursing.
+		origFind, origLine := st.RenderFindBar, st.RenderGoToLine
+		if d != nil {
+			if sameFind {
+				origFind = d.origFind
+			}
+			if sameLine {
+				origLine = d.origLine
+			}
+			d.active = nil
 		}
-		d.findFn = func(bar ui.Element, f *editor.FindBar) {
+		next := &panelDispatcher{origFind: origFind, origLine: origLine}
+		next.findFn = func(bar ui.Element, f *editor.FindBar) {
 			panelDispatchMu.Lock()
-			cur := d.active
-			orig := d.origFind
+			cur := next.active
 			panelDispatchMu.Unlock()
 			if cur != nil && cur.alive {
 				cur.findSig.Set(f)
@@ -165,16 +176,15 @@ func ViewWithPanels(st *editor.State) (ui.Element, *PanelParts) {
 					}
 				})
 			}
-			if orig != nil {
-				orig(bar, f)
+			if next.origFind != nil {
+				next.origFind(bar, f)
 			} else {
 				editor.DefaultFindBar(bar, f)
 			}
 		}
-		d.lineFn = func(bar ui.Element, g *editor.GoToLineBar) {
+		next.lineFn = func(bar ui.Element, g *editor.GoToLineBar) {
 			panelDispatchMu.Lock()
-			cur := d.active
-			orig := d.origLine
+			cur := next.active
 			panelDispatchMu.Unlock()
 			if cur != nil && cur.alive {
 				cur.lineSig.Set(g)
@@ -188,25 +198,16 @@ func ViewWithPanels(st *editor.State) (ui.Element, *PanelParts) {
 					}
 				})
 			}
-			if orig != nil {
-				orig(bar, g)
+			if next.origLine != nil {
+				next.origLine(bar, g)
 			} else {
 				editor.DefaultGoToLine(bar, g)
 			}
 		}
+		d = next
 		st.RenderFindBar = d.findFn
 		st.RenderGoToLine = d.lineFn
 		panelDispatchers[st] = d
-	} else {
-		// Preserve any new host renderer installed between mounts.
-		if !SameFunc(st.RenderFindBar, d.findFn) {
-			d.origFind = st.RenderFindBar
-			st.RenderFindBar = d.findFn
-		}
-		if !SameFunc(st.RenderGoToLine, d.lineFn) {
-			d.origLine = st.RenderGoToLine
-			st.RenderGoToLine = d.lineFn
-		}
 	}
 	d.active = p
 	panelDispatchMu.Unlock()
@@ -305,7 +306,7 @@ func (p PanelRenderer) EditorFindBar(bar ui.Element, f *editor.FindBar, hostWidt
 	if !readers.IsNil(hostWidth) {
 		widthReader = hostWidth
 	}
-	panel := FindSurface(ui.Column()).Style(s.Width(s.Fill))
+	panel := findSurface(ui.Column()).Style(s.Width(s.Fill))
 	tokens := paintutil.ObserveTheme(panel)
 	panel.Style(s.Dynamic(func() s.Attr {
 		tok := tokens.Get()
@@ -651,9 +652,9 @@ func (p PanelRenderer) buildFindBar(panel ui.Element, f *editor.FindBar, layout 
 	return queryEl.Element
 }
 
-// FindSurface applies the shared compact native find panel appearance.
+// findSurface applies the shared compact native find panel appearance.
 // Positioning, content, focus and search behavior remain with the caller.
-func FindSurface(bar ui.Element) ui.Element {
+func findSurface(bar ui.Element) ui.Element {
 	if !bar.Valid() {
 		return bar
 	}

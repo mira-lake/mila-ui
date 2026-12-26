@@ -105,9 +105,9 @@ func TestPanelInputAvailability(t *testing.T) {
 }
 
 func TestLinePanelFitsDigitsAndCloseButton(t *testing.T) {
-	for _, tc := range []struct{ locale, field, close string }{
-		{"en", "Go to line", "Close find"},
-		{"zh-Hans", "跳转到行", "关闭查找"},
+	for _, tc := range []struct{ locale, field, close, wrongClose string }{
+		{"en", "Go to line", "Close go to line", "Close find"},
+		{"zh-Hans", "跳转到行", "关闭跳转到行", "关闭查找"},
 	} {
 		t.Run(tc.locale, func(t *testing.T) {
 			st := editor.State{Buffer: editor.NewBuffer(strings.Repeat("row\n", 11)), RenderGoToLine: PanelRenderer{}.GoToLine}
@@ -117,6 +117,9 @@ func TestLinePanelFitsDigitsAndCloseButton(t *testing.T) {
 			tt.SetLocale(tc.locale)
 			st.Run(editor.GoToLine)
 			tt.Frame()
+			if _, ok := tt.AccessByRole(ui.RoleButton, tc.wrongClose); ok {
+				t.Fatalf("go-to-line close button unexpectedly labeled %q", tc.wrongClose)
+			}
 			check := func(value string, width float32) {
 				t.Helper()
 				field := mustAccessByRole(t, tt, ui.RoleTextField, tc.field)
@@ -497,7 +500,7 @@ func TestFindSurfaceTracksNativeThemeOverrideAndReversal(t *testing.T) {
 	var bar ui.Element
 	tt := newChromeTester(t, 200, 120, theme.AppearanceLight, func() {
 		ui.Themed(native).Children(func() {
-			bar = FindSurface(ui.Column()).Style(s.Width(120), s.Height(40))
+			bar = findSurface(ui.Column()).Style(s.Width(120), s.Height(40))
 		})
 	})
 	tt.Frame()
@@ -760,6 +763,130 @@ func TestOverlayFindBarCapsToViewportWidthInLTRAndRTL(t *testing.T) {
 }
 
 func ptrF32(v float32) *float32 { return &v }
+
+func TestViewWithPanelsHostDelegatingPreviousRendererAcrossRemount(t *testing.T) {
+	t.Run("find-bar", func(t *testing.T) {
+		st := editor.State{Buffer: editor.NewBuffer("alpha\nbeta\n")}
+		origCalls := 0
+		st.RenderFindBar = func(bar ui.Element, f *editor.FindBar) {
+			origCalls++
+			OverlayFindBar(bar, f, nil)
+		}
+
+		gen := ui.NewSignal(0)
+		show := ui.NewSignal(true)
+		var latestParts *PanelParts
+		tt := newChromeTester(t, 640, 260, theme.AppearanceLight, func() {
+			ui.Show(show, func() {
+				ui.For(func() []int { return []int{gen.Get()} }, func(v int) int { return v }, func(_ int) {
+					el, parts := ViewWithPanels(&st)
+					el.Style(s.Size(s.Fill))
+					latestParts = parts
+				})
+			})
+		})
+		tt.SetLocale("en")
+		tt.Frame()
+
+		prev := st.RenderFindBar
+		wrapperCalls := 0
+		wrapper := func(bar ui.Element, f *editor.FindBar) {
+			wrapperCalls++
+			if wrapperCalls >= 4 {
+				OverlayFindBar(bar, f, nil)
+				return
+			}
+			prev(bar, f)
+		}
+		st.RenderFindBar = wrapper
+
+		gen.Set(1)
+		tt.Frame()
+
+		st.Run(editor.Find)
+		tt.Frame()
+
+		if wrapperCalls != 1 {
+			t.Fatalf("host wrapper ran %d times, want 1", wrapperCalls)
+		}
+		if origCalls != 1 {
+			t.Fatalf("original renderer ran %d times, want 1", origCalls)
+		}
+		if !latestParts.FindOpen().Peek() {
+			t.Fatal("latest PanelParts did not observe FindOpen")
+		}
+
+		show.Set(false)
+		tt.Frame()
+		if !SameFunc(st.RenderFindBar, wrapper) {
+			t.Fatal("unmount did not restore host wrapper RenderFindBar")
+		}
+		panelDispatchMu.Lock()
+		_, lingering := panelDispatchers[&st]
+		panelDispatchMu.Unlock()
+		if lingering {
+			t.Fatal("panelDispatchers retained entry after unmount")
+		}
+	})
+
+	t.Run("go-to-line", func(t *testing.T) {
+		st := editor.State{Buffer: editor.NewBuffer("alpha\nbeta\n")}
+		origCalls := 0
+		st.RenderGoToLine = func(bar ui.Element, g *editor.GoToLineBar) {
+			origCalls++
+			PanelRenderer{}.GoToLine(bar, g)
+		}
+
+		gen := ui.NewSignal(0)
+		show := ui.NewSignal(true)
+		var latestParts *PanelParts
+		tt := newChromeTester(t, 640, 260, theme.AppearanceLight, func() {
+			ui.Show(show, func() {
+				ui.For(func() []int { return []int{gen.Get()} }, func(v int) int { return v }, func(_ int) {
+					el, parts := ViewWithPanels(&st)
+					el.Style(s.Size(s.Fill))
+					latestParts = parts
+				})
+			})
+		})
+		tt.SetLocale("en")
+		tt.Frame()
+
+		prev := st.RenderGoToLine
+		wrapperCalls := 0
+		wrapper := func(bar ui.Element, g *editor.GoToLineBar) {
+			wrapperCalls++
+			if wrapperCalls >= 4 {
+				PanelRenderer{}.GoToLine(bar, g)
+				return
+			}
+			prev(bar, g)
+		}
+		st.RenderGoToLine = wrapper
+
+		gen.Set(1)
+		tt.Frame()
+
+		st.Run(editor.GoToLine)
+		tt.Frame()
+
+		if wrapperCalls != 1 {
+			t.Fatalf("host wrapper ran %d times, want 1", wrapperCalls)
+		}
+		if origCalls != 1 {
+			t.Fatalf("original renderer ran %d times, want 1", origCalls)
+		}
+		if !latestParts.GoToLineOpen().Peek() {
+			t.Fatal("latest PanelParts did not observe GoToLineOpen")
+		}
+
+		show.Set(false)
+		tt.Frame()
+		if !SameFunc(st.RenderGoToLine, wrapper) {
+			t.Fatal("unmount did not restore host wrapper RenderGoToLine")
+		}
+	})
+}
 
 func TestActiveToolUnchangedRefreshZeroAllocs(t *testing.T) {
 	active := ui.NewSignal(true)

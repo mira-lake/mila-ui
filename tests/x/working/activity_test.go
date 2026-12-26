@@ -332,3 +332,126 @@ func TestWorkingClassicAndFluidMarkersStopJustOutsideClip(t *testing.T) {
 		})
 	}
 }
+
+func TestActivityRasterThinkingSlowerThanWorkingAndReducedMotion(t *testing.T) {
+	cropRGBA := func(img *image.RGBA, rect ui.Rect) []byte {
+		b := img.Bounds()
+		x0, y0 := int(rect.X), int(rect.Y)
+		x1, y1 := x0+int(rect.W), y0+int(rect.H)
+		out := make([]byte, 0, (x1-x0)*(y1-y0)*4)
+		for y := y0; y < y1 && y < b.Max.Y; y++ {
+			for x := x0; x < x1 && x < b.Max.X; x++ {
+				off := img.PixOffset(x, y)
+				out = append(out, img.Pix[off:off+4]...)
+			}
+		}
+		return out
+	}
+
+	openActivity := func(phase working.WorkingOrbPhase, reduced bool) *testkit.Harness {
+		return newWindow(t, func() {
+			ui.Current().SetTheme(theme.Theme(true))
+			ui.Column().Style(st.Size(st.Fill), st.Padding(8)).Children(func() {
+				working.Activity(true, working.ActivityOptions{
+					Variant:  working.ActivityRaster,
+					OrbPhase: func() working.WorkingOrbPhase { return phase },
+				})
+			})
+		}, 60, 44, testkit.WithReduceMotion(reduced))
+	}
+
+	openBar := func(exec working.ExecutionState, reduced bool) *testkit.Harness {
+		tt := newWindow(t, func() {
+			ui.Current().SetTheme(theme.Theme(true))
+			ui.Column().Style(st.Width(320), st.Padding(8)).Children(func() {
+				working.Bar(barData(working.BarData{
+					Visible:         true,
+					Execution:       exec,
+					AnimateActivity: true,
+				}), working.BarOptions{
+					Activity: working.ActivityRaster,
+				})
+			})
+		}, 340, 80, testkit.WithReduceMotion(reduced))
+		tt.SetLocale("en")
+		return tt
+	}
+
+	actCrop := ui.Rect{X: 8, Y: 8, W: 28, H: 20}
+	workTT := openActivity(working.OrbWorking, false)
+	thinkTT := openActivity(working.OrbThinking, false)
+	if !pending(workTT) || !pending(thinkTT) {
+		t.Fatalf("active raster did not schedule ambient animation: working=%v thinking=%v", pending(workTT), pending(thinkTT))
+	}
+	t0 := workTT.Now().Add(100 * time.Millisecond)
+	sampleAt(t, workTT, t0)
+	work0 := cropRGBA(workTT.Image(), actCrop)
+	sampleAt(t, workTT, t0.Add(1600*time.Millisecond))
+	workMid := cropRGBA(workTT.Image(), actCrop)
+	sampleAt(t, workTT, t0.Add(4800*time.Millisecond))
+	work4800 := cropRGBA(workTT.Image(), actCrop)
+
+	t1 := thinkTT.Now().Add(100 * time.Millisecond)
+	sampleAt(t, thinkTT, t1)
+	think0 := cropRGBA(thinkTT.Image(), actCrop)
+	sampleAt(t, thinkTT, t1.Add(4800*time.Millisecond))
+	think4800 := cropRGBA(thinkTT.Image(), actCrop)
+	sampleAt(t, thinkTT, t1.Add(6720*time.Millisecond))
+	think6720 := cropRGBA(thinkTT.Image(), actCrop)
+
+	if bytes.Equal(work0, workMid) {
+		t.Fatal("Working raster did not advance across 1.6s")
+	}
+	if !bytes.Equal(work0, work4800) {
+		t.Fatal("Working raster did not complete one full cycle in 4.8s")
+	}
+	if bytes.Equal(think0, think4800) {
+		t.Fatal("Thinking raster repeated at 4.8s instead of running ~1.4x slower")
+	}
+	if !bytes.Equal(think0, think6720) {
+		t.Fatal("Thinking raster did not complete one full cycle in 6.72s (1.4x)")
+	}
+
+	barCrop := ui.Rect{X: 19, Y: 17, W: 26, H: 18}
+	barWorkTT := openBar(working.ExecutionWorking, false)
+	barThinkTT := openBar(working.ExecutionThinking, false)
+	bt0 := barWorkTT.Now().Add(500 * time.Millisecond)
+	sampleAt(t, barWorkTT, bt0)
+	barWork0 := cropRGBA(barWorkTT.Image(), barCrop)
+	sampleAt(t, barWorkTT, bt0.Add(4800*time.Millisecond))
+	barWork4800 := cropRGBA(barWorkTT.Image(), barCrop)
+
+	bt1 := barThinkTT.Now().Add(500 * time.Millisecond)
+	sampleAt(t, barThinkTT, bt1)
+	barThink0 := cropRGBA(barThinkTT.Image(), barCrop)
+	sampleAt(t, barThinkTT, bt1.Add(4800*time.Millisecond))
+	barThink4800 := cropRGBA(barThinkTT.Image(), barCrop)
+	sampleAt(t, barThinkTT, bt1.Add(6720*time.Millisecond))
+	barThink6720 := cropRGBA(barThinkTT.Image(), barCrop)
+
+	if !bytes.Equal(barWork0, barWork4800) {
+		t.Fatal("Bar ExecutionWorking raster did not repeat at 4.8s")
+	}
+	if bytes.Equal(barThink0, barThink4800) {
+		t.Fatal("Bar ExecutionThinking raster repeated at 4.8s instead of slowing down")
+	}
+	if !bytes.Equal(barThink0, barThink6720) {
+		t.Fatal("Bar ExecutionThinking raster did not repeat at 6.72s (1.4x)")
+	}
+
+	// Under reduced motion both Working and Thinking stay static with zero pending frames.
+	workRedTT := openBar(working.ExecutionWorking, true)
+	thinkRedTT := openBar(working.ExecutionThinking, true)
+	if pending(workRedTT) || pending(thinkRedTT) {
+		t.Fatalf("reduced motion scheduled frames: working=%v thinking=%v", pending(workRedTT), pending(thinkRedTT))
+	}
+	workRed0 := cropRGBA(workRedTT.Image(), barCrop)
+	workRedTT.Advance(1200 * time.Millisecond)
+	workRedLater := cropRGBA(workRedTT.Image(), barCrop)
+	thinkRed0 := cropRGBA(thinkRedTT.Image(), barCrop)
+	thinkRedTT.Advance(1200 * time.Millisecond)
+	thinkRedLater := cropRGBA(thinkRedTT.Image(), barCrop)
+	if !bytes.Equal(workRed0, workRedLater) || !bytes.Equal(thinkRed0, thinkRedLater) {
+		t.Fatal("reduced motion raster animated across frames")
+	}
+}

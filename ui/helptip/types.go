@@ -129,8 +129,9 @@ func actionHasLabel(act *Action) bool {
 
 // Options configures a [HelpTip] trigger button and its anchored help bubble.
 // Zero values select sensible defaults (circled "?" icon, click popover,
-// 264 DIP width, 360 DIP max height or 480 DIP when a footer action is present,
-// 24 DIP trigger hit target).
+// 264 DIP width, 360 DIP max height or 480 DIP in [TriggerClick] mode when a
+// footer with a non-blank label is present, 24 DIP trigger hit target).
+// [TriggerHover] always defaults to 360 DIP max height.
 //
 // Chain .Disabled(...) directly on the returned Element to disable the trigger
 // or standalone content, and wrap in theme.WithReducedMotion for scoped reduced
@@ -158,7 +159,9 @@ type Options struct {
 	Footer *Action
 	// Width sets the bubble width in DIP when positive; zero defaults to 264 DIP clamped to viewport.
 	Width float32
-	// MaxHeight caps the bubble height in DIP when positive; zero defaults to 360 DIP (480 DIP with Footer).
+	// MaxHeight caps the bubble height in DIP when positive; zero defaults to
+	// 360 DIP (480 DIP in TriggerClick mode when Footer has a non-blank Label;
+	// TriggerHover always defaults to 360 DIP).
 	MaxHeight float32
 	// TriggerSize sets the square trigger hit-target size in DIP when positive; zero defaults to 24 DIP.
 	TriggerSize float32

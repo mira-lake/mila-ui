@@ -21,7 +21,10 @@ func feedbackBlocked(owner ui.Element, blocked func() bool) *ui.Memo[bool] {
 // MicroPulse returns a paint displacement and a restart function. A single
 // spring travels through the crest and back, with no delayed release task.
 func MicroPulse(owner ui.Element, blocked func() bool) (*ui.Memo[float32], func()) {
-	off := feedbackBlocked(owner, blocked)
+	return microPulse(feedbackBlocked(owner, blocked))
+}
+
+func microPulse(off *ui.Memo[bool]) (*ui.Memo[float32], func()) {
 	x := ui.NewAnimated(0, ui.Animation{Spring: ui.SpringOptions{Duration: theme.DurationNormal, Bounce: 0.30, Precision: 0.004}})
 	ui.Watch(off.Get, func(stop, _ bool) {
 		if stop {
