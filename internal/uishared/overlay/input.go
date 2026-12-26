@@ -20,8 +20,8 @@ type composingReader interface {
 	Composing() bool
 }
 
-func unwrapTextField[F TextField](field F) (ui.Element, composingReader) {
-	switch x := any(field).(type) {
+func unwrapTextField(field any) (ui.Element, composingReader) {
+	switch x := field.(type) {
 	case ui.Element:
 		if !x.Valid() {
 			return ui.Element{}, nil

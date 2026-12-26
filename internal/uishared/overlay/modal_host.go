@@ -33,7 +33,7 @@ func MountModalHost(
 
 	alive := true
 	// The passive marker itself ignores input. The dialog receives it.
-	sample := TrackAvailability(owner, nil, nil)
+	gate := TrackAvailability(owner, nil, nil)
 	ui.OnCleanup(func() {
 		alive = false
 		if open.Peek() {
@@ -41,43 +41,29 @@ func MountModalHost(
 		}
 	})
 
-	shown := owner.InView(ui.InViewOptions{})
-	hidden := c.WindowHidden()
-
 	ui.DialogBase(open, func(back, panel ui.Element) {
 		dialogAlive := true
-		ui.AfterFrame(func() {
-			if alive && dialogAlive && open.Peek() && (!owner.Valid() || sample().Disabled) {
-				open.Set(false)
-			}
-		})
 		ui.OnCleanup(func() { dialogAlive = false })
-		laidOut := panel.Size()
-		readers.WatchBool(hidden.Get, func(retire, _ bool) {
-			if alive && dialogAlive && retire && open.Peek() {
+		// Element.Remove invalidates the handle without publishing InView.
+		afterLayout(c, false, func() {
+			if !owner.Valid() {
 				open.Set(false)
 			}
 		})
-		offscreenCheckQueued := false
+		laidOut := panel.Size()
 		readers.WatchBool(func() bool {
-			return !shown.Get() && laidOut.Get().Width > 0
-		}, func(offscreen, _ bool) {
-			if !alive || !dialogAlive || !offscreen || !open.Peek() || offscreenCheckQueued {
-				return
+			a := gate.Get()
+			return !owner.Valid() || a.Disabled || a.Hidden || !a.BeforeLayout && !a.InView && laidOut.Get().Width > 0
+		}, func(retire, _ bool) {
+			if retire && alive && dialogAlive && open.Peek() {
+				open.Set(false)
 			}
-			offscreenCheckQueued = true
-			c.Post(func() {
-				offscreenCheckQueued = false
-				if alive && dialogAlive && open.Peek() && !shown.Peek() && laidOut.Peek().Width > 0 {
-					open.Set(false)
-				}
-			})
 		})
 		live := func() bool {
 			if !alive || !dialogAlive || !panel.Valid() || !open.Peek() {
 				return false
 			}
-			state := sample()
+			state := gate.Peek()
 			if !owner.Valid() || state.Disabled || state.Hidden || !state.InView && laidOut.Peek().Width > 0 {
 				open.Set(false)
 				return false

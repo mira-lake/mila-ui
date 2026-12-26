@@ -259,6 +259,34 @@ func (d *HoverDwell) Start(delay time.Duration, onReady func()) bool {
 	return false
 }
 
+func (d *HoverDwell) anchorContext(anchor ui.Element, disabled ui.Reader[bool]) *ui.Context {
+	if d.suppressed {
+		return nil
+	}
+	if !anchor.Valid() {
+		d.Reset()
+		return nil
+	}
+	c := ui.Current()
+	if c.WindowHidden().Peek() {
+		d.Reset()
+		return nil
+	}
+	if anchorBlocked(c, anchor, disabled) {
+		d.cancelAsSuppressed()
+		return nil
+	}
+	return c
+}
+
+func anchorBlocked(c *ui.Context, anchor ui.Element, disabled ui.Reader[bool]) bool {
+	if peekBlocked(disabled) {
+		return true
+	}
+	life := lookupAnchorLifecycle(c, anchor)
+	return life != nil && !life.Peek()
+}
+
 // StartOn begins a dwell countdown of duration delay and confirms via a
 // completed paint frame that anchor remains mounted, visible, and enabled
 // before invoking onReady. Container anchors automatically probe ancestor
@@ -278,24 +306,8 @@ func (d *HoverDwell) StartOnWith(anchor ui.Element, delay time.Duration, opts Ho
 		}
 		return true
 	}
-	if d.suppressed {
-		return false
-	}
-	if !anchor.Valid() {
-		d.Reset()
-		return false
-	}
-	c := ui.Current()
-	if c.WindowHidden().Peek() {
-		d.Reset()
-		return false
-	}
-	if !readers.IsNil(opts.Disabled) && opts.Disabled.Peek() {
-		d.cancelAsSuppressed()
-		return false
-	}
-	if life := lookupAnchorLifecycle(c, anchor); life != nil && !life.Peek() {
-		d.cancelAsSuppressed()
+	c := d.anchorContext(anchor, opts.Disabled)
+	if c == nil {
 		return false
 	}
 	if d.Active() {
@@ -376,24 +388,8 @@ func (d *HoverDwell) ConfirmAnchorWith(anchor ui.Element, opts HoverDwellOptions
 		}
 		return true
 	}
-	if d.suppressed {
-		return false
-	}
-	if !anchor.Valid() {
-		d.Reset()
-		return false
-	}
-	c := ui.Current()
-	if c.WindowHidden().Peek() {
-		d.Reset()
-		return false
-	}
-	if !readers.IsNil(opts.Disabled) && opts.Disabled.Peek() {
-		d.cancelAsSuppressed()
-		return false
-	}
-	if life := lookupAnchorLifecycle(c, anchor); life != nil && !life.Peek() {
-		d.cancelAsSuppressed()
+	c := d.anchorContext(anchor, opts.Disabled)
+	if c == nil {
 		return false
 	}
 	if d.confirming {
@@ -410,116 +406,75 @@ func (d *HoverDwell) ConfirmAnchorWith(anchor ui.Element, opts HoverDwellOptions
 	// not add frame-loop cleanups to the caller's reactive owner. A reset
 	// before the next frame retires the request without starting a loop.
 	probe := ensureAnchorProbe(c, anchor)
+	var inView ui.Reader[bool]
 	if probe == nil {
-		// Leaf anchor: fail closed unless the caller supplies an effective
-		// Disabled reader so disabled containers cannot open hover previews.
 		if readers.IsNil(opts.Disabled) {
 			d.cancelAsSuppressed()
 			return false
 		}
-		inView := anchor.InView(ui.InViewOptions{})
-		// Mark anchor dirty so the next frame does not short-circuit before
-		// afterFrame updates InView on a freshly created watcher.
+		inView = anchor.InView(ui.InViewOptions{})
 		anchor.Repaint()
-		c.Post(func() {
+	} else {
+		d.unlistenProbe = probe.listen(c, func(disabled bool) {
 			if d.gen != myGen || !d.confirming {
 				return
 			}
-			step := 0
-			var loop *ui.FrameLoop
-			loop = ui.OnFrame(func(_ ui.Frame) bool {
-				if d.gen != myGen || !d.confirming {
-					if d.confirmLoop == loop {
-						d.confirmLoop = nil
-					}
-					return false
+			if disabled || !anchor.Valid() || c.WindowHidden().Peek() || anchorBlocked(c, anchor, opts.Disabled) {
+				d.cancelAsSuppressed()
+				return
+			}
+			d.stopTimers()
+			c.Post(func() {
+				if d.gen != myGen || d.suppressed {
+					return
 				}
-				if step == 0 {
-					step = 1
-					// Wait for one full layout/paint/checkInView pass to finish.
-					return true
-				}
-				if d.confirmLoop == loop {
-					d.confirmLoop = nil
-				}
-				d.stopTimers()
 				d.confirming = false
-				if anchor.Valid() && !c.WindowHidden().Peek() && !opts.Disabled.Peek() && inView.Peek() {
-					if life := lookupAnchorLifecycle(c, anchor); life == nil || life.Peek() {
-						if onReady != nil {
-							onReady()
-						}
-						return false
-					}
+				if !anchor.Valid() || c.WindowHidden().Peek() || probe.disabled || anchorBlocked(c, anchor, opts.Disabled) {
+					d.suppressed = true
+					return
 				}
-				d.suppressed = true
-				return false
+				if onReady != nil {
+					onReady()
+				}
 			})
-			d.confirmLoop = loop
 		})
-		return false
+		probe.repaint()
 	}
-
-	d.unlistenProbe = probe.listen(c, func(disabled bool) {
-		if d.gen != myGen || !d.confirming {
-			return
-		}
-		if disabled || !anchor.Valid() || c.WindowHidden().Peek() || (!readers.IsNil(opts.Disabled) && opts.Disabled.Peek()) {
-			d.cancelAsSuppressed()
-			return
-		}
-		if life := lookupAnchorLifecycle(c, anchor); life != nil && !life.Peek() {
-			d.cancelAsSuppressed()
-			return
-		}
-		d.stopTimers()
-		c.Post(func() {
-			if d.gen != myGen || d.suppressed {
-				return
-			}
-			d.confirming = false
-			if !anchor.Valid() || c.WindowHidden().Peek() || probe.disabled || (!readers.IsNil(opts.Disabled) && opts.Disabled.Peek()) {
-				d.suppressed = true
-				return
-			}
-			if life := lookupAnchorLifecycle(c, anchor); life != nil && !life.Peek() {
-				d.suppressed = true
-				return
-			}
-			if onReady != nil {
-				onReady()
-			}
-		})
-	})
-
-	probe.repaint()
 	c.Post(func() {
 		// A paint may already have detached the listener and posted onReady.
-		if d.gen != myGen || !d.confirming || d.unlistenProbe == nil {
+		if d.gen != myGen || !d.confirming || probe != nil && d.unlistenProbe == nil {
 			return
 		}
-		step := 0
+		stepped := false
 		var loop *ui.FrameLoop
 		loop = ui.OnFrame(func(_ ui.Frame) bool {
-			if d.gen != myGen || !d.confirming {
-				if d.confirmLoop == loop {
-					d.confirmLoop = nil
+			current := d.gen == myGen && d.confirming
+			if current && !stepped {
+				stepped = true
+				// Allow a full layout, paint and InView pass before the deadline.
+				if probe != nil {
+					probe.repaint()
 				}
-				return false
-			}
-			if step == 0 {
-				step = 1
-				// Ensure the probe paints during this frame; if it is visible and
-				// enabled, probe.listen fires during paint and stops this loop.
-				probe.repaint()
 				return true
 			}
-			// Reaching the next frame without probe.Draw running means anchor did
-			// not paint (hidden, clipped, offscreen, or removed).
 			if d.confirmLoop == loop {
 				d.confirmLoop = nil
 			}
-			d.cancelAsSuppressed()
+			if !current {
+				return false
+			}
+			if probe != nil {
+				// A visible probe would have confirmed during paint and stopped the loop.
+				d.cancelAsSuppressed()
+				return false
+			}
+			d.stopTimers()
+			d.confirming = false
+			if !anchor.Valid() || c.WindowHidden().Peek() || anchorBlocked(c, anchor, opts.Disabled) || !inView.Peek() {
+				d.suppressed = true
+			} else if onReady != nil {
+				onReady()
+			}
 			return false
 		})
 		d.confirmLoop = loop

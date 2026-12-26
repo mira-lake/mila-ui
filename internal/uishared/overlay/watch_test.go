@@ -905,7 +905,7 @@ func TestAvailabilityBeforeLayoutAndWhileIgnored(t *testing.T) {
 	ui.TakeTurn(t)
 	ignored := ui.NewSignal(false)
 	disabled := ui.NewSignal(false)
-	var visible, offscreen func() Availability
+	var visible, offscreen *AvailabilityGate
 	var guard func() bool
 	open := ui.NewSignal(true)
 	tt := ui.NewTester(func() {
@@ -914,33 +914,33 @@ func TestAvailabilityBeforeLayoutAndWhileIgnored(t *testing.T) {
 			visible = TrackAvailability(el, nil, ignored)
 			offscreen = TrackAvailability(ui.Box().Style(s.Size(40)).Hidden(true), nil, ignored)
 			guard = WatchAnchorWith(el, WatchAnchorOptions{Open: open, IgnoreInput: ignored})
-			if visible().CanAct() || !visible().CanAnimate() {
+			if visible.Peek().CanAct() || !visible.Peek().CanAnimate() {
 				t.Error("incorrect pre-layout gate")
 			}
 		})
 	}, 120, 120)
 	defer tt.Close()
 	tt.Frame()
-	if !visible().CanAct() || !guard() || offscreen().CanAct() || offscreen().CanAnimate() {
+	if !visible.Peek().CanAct() || !guard() || offscreen.Peek().CanAct() || offscreen.Peek().CanAnimate() {
 		t.Fatal("incorrect post-layout gate")
 	}
 	ignored.Set(true)
-	if guard() || open.Peek() || visible().CanAct() || visible().CanAnimate() {
+	if guard() || open.Peek() || visible.Peek().CanAct() || visible.Peek().CanAnimate() {
 		t.Fatal("ignored ancestor accepted")
 	}
 	ignored.Set(false)
 	disabled.Set(true)
 	tt.Frame()
-	if visible().CanAct() {
+	if visible.Peek().CanAct() {
 		t.Fatal("disabled ancestor accepted")
 	}
 	disabled.Set(false)
 	tt.Frame()
-	if !visible().CanAct() {
+	if !visible.Peek().CanAct() {
 		t.Fatal("did not recover")
 	}
 	tt.SetWindowActive(false)
-	if visible().CanAct() || visible().CanAnimate() {
+	if visible.Peek().CanAct() || visible.Peek().CanAnimate() {
 		t.Fatal("inactive window accepted")
 	}
 }

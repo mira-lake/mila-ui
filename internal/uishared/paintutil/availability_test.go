@@ -506,3 +506,24 @@ func TestRepaintTargetsAreCapturedAtMount(t *testing.T) {
 		t.Errorf("draws before=%v after=%v", before, draws)
 	}
 }
+
+func BenchmarkBindBatch(b *testing.B) {
+	ui.TakeTurn(b)
+	show := ui.NewSignal(false)
+	source := ui.NewSignal(0)
+	tt := ui.NewTester(func() {
+		box := ui.Box().Style(s.Size(20))
+		ui.Show(show, func() {
+			for range 1000 {
+				Bind(source.Get, box)
+			}
+		})
+	}, 100, 100)
+	defer tt.Close()
+	for b.Loop() {
+		show.Set(true)
+		ui.Flush()
+		show.Set(false)
+		ui.Flush()
+	}
+}

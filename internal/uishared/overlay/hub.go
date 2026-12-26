@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"runtime"
 	"sync"
+	"sync/atomic"
 	"weak"
 
 	s "github.com/egoist/mygo/style"
@@ -43,7 +44,7 @@ func (t *winTable) sweepKeyHubsLocked() {
 }
 
 func (t *winTable) empty() bool {
-	if t.frames.first != nil || len(t.rowHovers)+len(t.probes)+len(t.lifecycles)+len(t.submenus) != 0 {
+	if t.frames.done != nil || len(t.rowHovers)+len(t.probes)+len(t.lifecycles)+len(t.submenus) != 0 {
 		return false
 	}
 	for id, wp := range t.keyHubs {
@@ -110,7 +111,7 @@ func pruneWinTableLocked(wp weak.Pointer[ui.Context], tbl *winTable) runtime.Cle
 // --- Non-clobbering InputHub ---
 
 type inputObserverEntry struct {
-	active bool
+	closed atomic.Bool
 	fn     func(ui.InputEvent)
 }
 
@@ -153,7 +154,7 @@ func (h *InputHub) Dispatch(ev ui.InputEvent) {
 	var buf [8]*inputObserverEntry
 	entries := append(buf[:0], h.entries...)
 	for _, entry := range entries {
-		if entry != nil && entry.active && entry.fn != nil {
+		if entry != nil && entry.fn != nil {
 			entry.fn(ev)
 		}
 	}
@@ -165,26 +166,25 @@ func (h *InputHub) Observe(fn func(ui.InputEvent)) (unregister func()) {
 	if h == nil || fn == nil {
 		return func() {}
 	}
-	entry := &inputObserverEntry{active: true, fn: fn}
+	entry := &inputObserverEntry{fn: fn}
 	h.entries = append(h.entries, entry)
 
-	var once sync.Once
 	remove := func() {
-		once.Do(func() {
-			entry.active = false
-			entry.fn = nil
-			for i, cur := range h.entries {
-				if cur == entry {
-					copy(h.entries[i:], h.entries[i+1:])
-					h.entries[len(h.entries)-1] = nil
-					h.entries = h.entries[:len(h.entries)-1]
-					break
-				}
+		if entry.closed.Swap(true) {
+			return
+		}
+		entry.fn = nil
+		for i, cur := range h.entries {
+			if cur == entry {
+				copy(h.entries[i:], h.entries[i+1:])
+				h.entries[len(h.entries)-1] = nil
+				h.entries = h.entries[:len(h.entries)-1]
+				break
 			}
-			if len(h.entries) == 0 {
-				h.entries = nil
-			}
-		})
+		}
+		if len(h.entries) == 0 {
+			h.entries = nil
+		}
 	}
 	ui.OnCleanup(remove)
 	return remove
@@ -236,7 +236,7 @@ func RowHover(row ui.Element) ui.Reader[bool] {
 }
 
 type hoverObserverEntry struct {
-	active bool
+	closed atomic.Bool
 	fn     func(bool)
 }
 
@@ -269,7 +269,7 @@ func (h *HoverHub) Dispatch(in bool) {
 		h.hoveredSig.Set(in)
 	}
 	for _, entry := range entries {
-		if entry != nil && entry.active && entry.fn != nil {
+		if entry != nil && entry.fn != nil {
 			entry.fn(in)
 		}
 	}
@@ -293,27 +293,26 @@ func (h *HoverHub) Subscribe(fn func(bool)) (initial bool, unregister func()) {
 	if h == nil || fn == nil {
 		return false, func() {}
 	}
-	entry := &hoverObserverEntry{active: true, fn: fn}
+	entry := &hoverObserverEntry{fn: fn}
 	h.entries = append(h.entries, entry)
 	initial = h.hovered
 
-	var once sync.Once
 	remove := func() {
-		once.Do(func() {
-			entry.active = false
-			entry.fn = nil
-			for i, cur := range h.entries {
-				if cur == entry {
-					copy(h.entries[i:], h.entries[i+1:])
-					h.entries[len(h.entries)-1] = nil
-					h.entries = h.entries[:len(h.entries)-1]
-					break
-				}
+		if entry.closed.Swap(true) {
+			return
+		}
+		entry.fn = nil
+		for i, cur := range h.entries {
+			if cur == entry {
+				copy(h.entries[i:], h.entries[i+1:])
+				h.entries[len(h.entries)-1] = nil
+				h.entries = h.entries[:len(h.entries)-1]
+				break
 			}
-			if len(h.entries) == 0 {
-				h.entries = nil
-			}
-		})
+		}
+		if len(h.entries) == 0 {
+			h.entries = nil
+		}
 	}
 	ui.OnCleanup(remove)
 	return initial, remove
@@ -322,7 +321,7 @@ func (h *HoverHub) Subscribe(fn func(bool)) (initial bool, unregister func()) {
 // --- Shared per-scope OnKey multiplexer (prevents beforeKey chain growth) ---
 
 type keyEntry struct {
-	active bool
+	closed atomic.Bool
 	fn     func(ui.KeyEvent) bool
 }
 
@@ -341,7 +340,7 @@ func (h *scopeKeyHub) dispatch(k ui.KeyEvent) bool {
 	// Iterate LIFO to preserve native OnKey (beforeKey) precedence.
 	for i := len(entries) - 1; i >= 0; i-- {
 		entry := entries[i]
-		if entry != nil && entry.active && entry.fn != nil && entry.fn(k) {
+		if entry != nil && entry.fn != nil && entry.fn(k) {
 			return true
 		}
 	}
@@ -354,7 +353,7 @@ func registerScopeKey(c *ui.Context, scope ui.Element, fn func(ui.KeyEvent) bool
 	}
 	wp := weak.Make(c)
 	id := scope.ID()
-	entry := &keyEntry{active: true, fn: fn}
+	entry := &keyEntry{fn: fn}
 
 	winMu.Lock()
 	tbl := getOrCreateWinTableLocked(c, wp)
@@ -385,33 +384,32 @@ func registerScopeKey(c *ui.Context, scope ui.Element, fn func(ui.KeyEvent) bool
 		scope.OnKey(func(k ui.KeyEvent) bool { return hub.dispatch(k) })
 	}
 
-	var once sync.Once
 	remove := func() {
-		once.Do(func() {
-			entry.active = false
-			entry.fn = nil
-			var stop runtime.Cleanup
-			winMu.Lock()
-			for i, cur := range hub.entries {
-				if cur == entry {
-					copy(hub.entries[i:], hub.entries[i+1:])
-					hub.entries[len(hub.entries)-1] = nil
-					hub.entries = hub.entries[:len(hub.entries)-1]
-					break
+		if entry.closed.Swap(true) {
+			return
+		}
+		entry.fn = nil
+		var stop runtime.Cleanup
+		winMu.Lock()
+		for i, cur := range hub.entries {
+			if cur == entry {
+				copy(hub.entries[i:], hub.entries[i+1:])
+				hub.entries[len(hub.entries)-1] = nil
+				hub.entries = hub.entries[:len(hub.entries)-1]
+				break
+			}
+		}
+		if len(hub.entries) == 0 {
+			hub.entries = nil
+			if !scope.Valid() {
+				if curTbl := lookupWinTableLocked(wp); curTbl == tbl {
+					delete(curTbl.keyHubs, id)
+					stop = pruneWinTableLocked(wp, curTbl)
 				}
 			}
-			if len(hub.entries) == 0 {
-				hub.entries = nil
-				if !scope.Valid() {
-					if curTbl := lookupWinTableLocked(wp); curTbl == tbl {
-						delete(curTbl.keyHubs, id)
-						stop = pruneWinTableLocked(wp, curTbl)
-					}
-				}
-			}
-			winMu.Unlock()
-			stop.Stop()
-		})
+		}
+		winMu.Unlock()
+		stop.Stop()
 	}
 	ui.OnCleanup(remove)
 	return remove
@@ -580,7 +578,7 @@ type probeBox struct {
 }
 
 type probeListener struct {
-	active bool
+	closed atomic.Bool
 	fn     func(disabled bool)
 }
 
@@ -620,7 +618,7 @@ func (p *anchorProbe) notify(disabled bool) {
 	var buf [8]*probeListener
 	list := append(buf[:0], p.listeners...)
 	for _, l := range list {
-		if l != nil && l.active && l.fn != nil {
+		if l != nil && l.fn != nil {
 			l.fn(disabled)
 		}
 	}
@@ -700,50 +698,49 @@ func (p *anchorProbe) listen(c *ui.Context, fn func(disabled bool)) (unregister 
 	if p == nil {
 		return func() {}
 	}
-	l := &probeListener{active: true, fn: fn}
+	l := &probeListener{fn: fn}
 	p.listeners = append(p.listeners, l)
 	// Keep tbl strongly reachable through this active listener's cleanup (not globally).
 	tbl := p.tbl
-	var once sync.Once
 	return func() {
-		once.Do(func() {
-			l.active = false
-			l.fn = nil
-			for i, cur := range p.listeners {
-				if cur == l {
-					copy(p.listeners[i:], p.listeners[i+1:])
-					p.listeners[len(p.listeners)-1] = nil
-					p.listeners = p.listeners[:len(p.listeners)-1]
-					break
-				}
+		if l.closed.Swap(true) {
+			return
+		}
+		l.fn = nil
+		for i, cur := range p.listeners {
+			if cur == l {
+				copy(p.listeners[i:], p.listeners[i+1:])
+				p.listeners[len(p.listeners)-1] = nil
+				p.listeners = p.listeners[:len(p.listeners)-1]
+				break
 			}
-			if len(p.listeners) > 0 {
-				return
-			}
-			p.listeners = nil
-			var stop runtime.Cleanup
-			winMu.Lock()
-			if curTbl := lookupWinTableLocked(p.wp); curTbl == tbl && curTbl.probes[p.id] == p {
-				delete(curTbl.probes, p.id)
-				stop = pruneWinTableLocked(p.wp, curTbl)
-			}
-			winMu.Unlock()
-			stop.Stop()
+		}
+		if len(p.listeners) > 0 {
+			return
+		}
+		p.listeners = nil
+		var stop runtime.Cleanup
+		winMu.Lock()
+		if curTbl := lookupWinTableLocked(p.wp); curTbl == tbl && curTbl.probes[p.id] == p {
+			delete(curTbl.probes, p.id)
+			stop = pruneWinTableLocked(p.wp, curTbl)
+		}
+		winMu.Unlock()
+		stop.Stop()
 
-			// Remove the self-owned probe node immediately so long-lived hosts
-			// never accumulate inert probe children or stale map entries.
-			if b := p.box.Value(); b != nil && b.el.Valid() {
-				if p.dispatching && c != nil {
-					el := b.el
-					c.Post(func() {
-						if el.Valid() {
-							el.Remove()
-						}
-					})
-				} else {
-					b.el.Remove()
-				}
+		// Remove the self-owned probe node immediately so long-lived hosts
+		// never accumulate inert probe children or stale map entries.
+		if b := p.box.Value(); b != nil && b.el.Valid() {
+			if p.dispatching && c != nil {
+				el := b.el
+				c.Post(func() {
+					if el.Valid() {
+						el.Remove()
+					}
+				})
+			} else {
+				b.el.Remove()
 			}
-		})
+		}
 	}
 }

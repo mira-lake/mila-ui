@@ -7,102 +7,84 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
-// MyGo ties AfterFrame to the registering owner and copies its hook list
-// on removal. Only the first live task installs a hook for the window.
-// When its owner leaves, the next task takes over.
-type frameQueue struct{ first, last *frameTask }
+// A window owns one hook. Component cleanup only unlinks its own task,
+// including when owners disappear in registration order during shutdown.
+type frameQueue struct {
+	tasks, finished frameTask
+	done            *ui.Signal[bool]
+}
 
 type frameTask struct {
 	prev, next *frameTask
-	state      *ui.Signal[int]
 	run        func()
 	once       bool
 }
 
-const (
-	frameWaiting = iota
-	frameLeading
-	frameDone
-)
+func (n *frameTask) appendTo(head *frameTask) {
+	n.prev, n.next = head.prev, head
+	head.prev.next, head.prev = n, n
+}
+
+func (n *frameTask) remove() {
+	if n.prev != nil {
+		n.prev.next, n.next.prev = n.next, n.prev
+		n.prev, n.next = nil, nil
+	}
+}
 
 func afterLayout(c *ui.Context, once bool, run func()) {
-	wp := weak.Make(c)
 	winMu.Lock()
-	tbl := getOrCreateWinTableLocked(c, wp)
-	q := &tbl.frames
-	n := &frameTask{prev: q.last, once: once, run: run}
-	initial := frameWaiting
-	if q.last == nil {
-		q.first = n
-		initial = frameLeading
-	} else {
-		q.last.next = n
+	q := &getOrCreateWinTableLocked(c, weak.Make(c)).frames
+	first := q.done == nil
+	if first {
+		q.done = ui.NewSignal(false)
 	}
-	q.last = n
 	winMu.Unlock()
+	if first {
+		q.tasks.prev, q.tasks.next = &q.tasks, &q.tasks
+		q.finished.prev, q.finished.next = &q.finished, &q.finished
+		// Renderers may present before processing posts. Cover that first
+		// frame locally, then transfer both registrations to the window.
+		posted := ui.NewSignal(false)
+		readers.WatchBool(posted.Get, func(ready, _ bool) {
+			if !ready {
+				q.install()
+			}
+		})
+		c.Post(func() {
+			posted.Set(true)
+			q.install()
+		})
+	}
+	n := &frameTask{run: run, once: once}
+	n.appendTo(&q.tasks)
+	ui.OnCleanup(func() { n.remove() })
+}
 
-	n.state = ui.NewSignal(initial)
-	readers.Watch(func() bool {
-		_ = n.state.Get()
-		return false
-	}, func() {
-		switch n.state.Peek() {
-		case frameLeading:
-			ui.AfterFrame(func() {
-				if q.first == n {
-					tbl.runFrame(wp)
-				}
-			})
-		case frameDone:
-			// Finish after the frame batch, including InView updates, even if
-			// the window installed its first AfterFrame before its first InView.
+func (q *frameQueue) install() {
+	ui.AfterFrame(func() {
+		for n := q.tasks.next; n != &q.tasks; {
+			next := n.next
+			if n.once {
+				n.remove()
+				n.appendTo(&q.finished)
+			} else {
+				n.run()
+			}
+			n = next
+		}
+		if q.finished.next != &q.finished {
+			q.done.Set(!q.done.Peek())
+		}
+	})
+	// InView may be published after the hook. Finish the captured batch
+	// after presentation so a task mounted during flush waits its own frame.
+	readers.WatchBool(q.done.Get, func(bool, bool) {
+		for q.finished.next != &q.finished {
+			n := q.finished.next
+			n.remove()
 			n.run()
 			n.run = nil
 		}
 	})
-	ui.OnCleanup(func() {
-		if n.state.Peek() != frameDone {
-			tbl.unlinkFrame(wp, n)
-			if n.state.Peek() == frameLeading && q.first != nil {
-				q.first.state.Set(frameLeading)
-			}
-		}
-	})
-}
-
-func (t *winTable) unlinkFrame(wp weak.Pointer[ui.Context], n *frameTask) {
-	winMu.Lock()
-	q := &t.frames
-	if n.prev != nil {
-		n.prev.next = n.next
-	} else {
-		q.first = n.next
-	}
-	if n.next != nil {
-		n.next.prev = n.prev
-	} else {
-		q.last = n.prev
-	}
-	n.prev, n.next = nil, nil
-	stop := pruneWinTableLocked(wp, t)
-	winMu.Unlock()
-	stop.Stop()
-}
-
-func (t *winTable) runFrame(wp weak.Pointer[ui.Context]) {
-	// Both writers only publish signals. Their consumers run after this batch.
-	first := t.frames.first
-	for n := first; n != nil; {
-		next := n.next
-		if n.once {
-			t.unlinkFrame(wp, n)
-			n.state.Set(frameDone)
-		} else {
-			n.run()
-		}
-		n = next
-	}
-	if next := t.frames.first; next != nil && first != next {
-		next.state.Set(frameLeading)
-	}
 }
