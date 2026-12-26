@@ -185,6 +185,16 @@ type Store struct {
 	PendingImport []Variable
 }
 
+// FormatExport returns canonical .env export text for the store's currently
+// synchronized snapshot, building and caching it in cache on demand without
+// re-reading unnotified host slices.
+func (s *Store) FormatExport(cache *ExportCache) (string, bool) {
+	if s == nil || cache == nil || s.revision == nil || !s.revision.ValidIDs {
+		return "", false
+	}
+	return cache.Format(s.revision, len(s.source), func(i int) Variable { return s.source[i] })
+}
+
 // RowPositions indexes count rows by ID and reports whether all IDs are non-empty and unique.
 func RowPositions(count int, at func(int) Variable) (map[string]int, bool) {
 	positions := make(map[string]int, count)

@@ -2,20 +2,15 @@ package enveditor
 
 import (
 	"strconv"
-	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/envcore"
-	"github.com/mira-lake/mila-ui/internal/uishared/buttonface"
-	"github.com/mira-lake/mila-ui/internal/uishared/clipboard"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
-	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/textarea"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -78,16 +73,7 @@ func (e *editor) formatExport() string {
 	if !e.Environment || !e.valid.Peek() {
 		return ""
 	}
-	values := e.peekValues()
-	n, at := coreVariablesAt(values)
-	source := e.export.Source
-	if source == nil {
-		source = e.sync(values)
-		if !source.ValidIDs {
-			return ""
-		}
-	}
-	text, _ := e.export.Format(source, n, at)
+	text, _ := e.state.store.FormatExport(&e.export)
 	return text
 }
 
@@ -104,7 +90,6 @@ func (e *editor) header() {
 }
 
 func (e *editor) copyActions() {
-	c := ui.Current()
 	hint := ui.NewMemo(func() string {
 		if !e.valid.Get() {
 			return e.text("CopyBlockedIDs")
@@ -119,22 +104,6 @@ func (e *editor) copyActions() {
 		return i18n.TextFor(e.locale(), "envCopyBlockedMany", map[string]any{"count": n})
 	})
 	blocked := func() bool { return hint.Get() != "" }
-	copyDisabled := ui.NewMemo(func() bool {
-		return blocked() || (!readers.IsNil(e.effDis) && e.effDis.Get())
-	})
-	minW := ui.NewMemo(func() float32 {
-		tok := e.tokens.Get()
-		loc := e.locale()
-		fs := buttonface.Style{Variant: buttonface.Neutral, Size: button.Small}
-		fontSize := buttonface.FontSize(tok, fs)
-		padding, gap := buttonface.SizeSpacing(button.Small, tok)
-		w := max(
-			buttonface.MeasureLabelWidth(c, tok, e.text("Copy"), fontSize),
-			buttonface.MeasureLabelWidth(c, tok, i18n.TextFor(loc, "copyCopied", nil), fontSize),
-			buttonface.MeasureLabelWidth(c, tok, i18n.TextFor(loc, "copyFailed", nil), fontSize),
-		)
-		return w + button.Small.IconSize() + gap + 2*padding + 2
-	})
 	ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Wrap(true), s.Shrink(0)).Children(func() {
 		ui.Show(blocked, func() { ui.Text(hint).Style(paintutil.MutedCaption(e.tokens)).Role(ui.RoleStatus) })
 		// Replacing the slot toggles KeepFocus cleanly between enabled and
@@ -151,44 +120,14 @@ func (e *editor) copyActions() {
 				}
 			})
 			slot.Children(func() {
-				status := ui.NewSignal(clipboard.Idle).OwnedWrite()
-				iconSize := button.Small.IconSize()
-				b := button.Button(e.message("Copy"), button.Options{
+				button.CopyButton(e.message("Copy"), func() string { return e.formatExport() }, button.CopyButtonOptions{
+					RetainFocus:   true,
+					SourceVersion: e.exportRev.Get,
 					Style: button.Style{
 						Variant: button.Neutral,
 						Size:    button.Small,
 					},
-					Content: func() {
-						ui.Icon(func() *ui.SVG {
-							switch status.Get() {
-							case clipboard.Succeeded:
-								return icons.Check()
-							case clipboard.Failed:
-								return icons.TriangleAlert()
-							default:
-								return icons.Copy()
-							}
-						}).Style(s.Size(iconSize), s.NoShrink(true)).AccessHidden(true)
-						ui.Text(func() string {
-							switch status.Get() {
-							case clipboard.Succeeded:
-								return i18n.TextFor(e.locale(), "copyCopied", nil)
-							case clipboard.Failed:
-								return i18n.TextFor(e.locale(), "copyFailed", nil)
-							default:
-								return e.text("Copy")
-							}
-						}).Style(s.SingleLine(true)).AccessHidden(true)
-					},
-				}).Style(s.MinWidth(minW.Get)).Disabled(blocked).Tooltip(hint)
-				receipt := clipboard.Bind(b, func() string { return e.formatExport() }, clipboard.Options[uint64]{
-					Source:   e.exportRev,
-					Duration: 3 * time.Second,
-					Disabled: copyDisabled,
-				})
-				readers.WatchInt(func() int { return int(receipt.Get()) }, func(next, _ int) {
-					status.Set(clipboard.Status(next))
-				})
+				}).Disabled(blocked).Tooltip(hint)
 			})
 		})
 	})

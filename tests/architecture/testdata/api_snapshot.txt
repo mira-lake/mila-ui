@@ -371,6 +371,7 @@ pkg ui/button
     field FeedbackDuration time.Duration
     field ExpandLabel bool
     field RetainFocus bool
+    field SourceVersion prop.Int
     field OnCopied func(string)
   type Options struct
     field Style Style

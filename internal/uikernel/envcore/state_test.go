@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"unsafe"
 )
 
 func sliceAt(rows []Variable) (int, func(int) Variable) {
@@ -427,19 +428,109 @@ func TestExportCacheLazyFormatAndPrepareImportText(t *testing.T) {
 		t.Fatalf("PrepareImport unexpected status or pending state: status=%v pending=%v", res.Status, s.PendingImport)
 	}
 
-	// ProposeAdd and PrepareImport preallocate exact target capacity.
-	many := make([]Variable, 64)
+	// ProposeAdd and PrepareImport preallocate exact target capacity without a second table growth.
+	many := make([]Variable, 128)
 	for i := range many {
 		many[i] = Variable{ID: "r-" + string(rune('a'+i%26)) + string(rune('0'+i/26)), Key: "K_" + string(rune('A'+i%26)) + string(rune('0'+i/26)), Value: "v"}
 	}
 	mN, mAt := sliceAt(many)
 	s.Sync(mN, mAt, nil, nil, nil)
-	added, _, ok := s.ProposeAdd(mN, mAt)
-	if !ok || len(added) != 65 || cap(added) != 65 {
-		t.Fatalf("ProposeAdd len=%d cap=%d ok=%v, want 65/65", len(added), cap(added), ok)
+
+	// Backing array stays in place when extra capacity is preallocated, unlike Proposal + AppendPairs.
+	baseExtra, _, ok := s.proposalWithExtra(mN, mAt, "", 1)
+	if !ok {
+		t.Fatal("proposalWithExtra failed")
 	}
-	imp := s.PrepareImport("NEW1=1\nNEW2=2\nNEW3=3\n", mN, mAt)
-	if imp.Status != ImportOK || len(imp.Proposed) != 67 || cap(imp.Proposed) != 67 {
-		t.Fatalf("PrepareImport status=%v len=%d cap=%d, want 67/67", imp.Status, len(imp.Proposed), cap(imp.Proposed))
+	grownExtra := s.AppendPairs(baseExtra, []Pair{{}})
+	if unsafe.SliceData(grownExtra) != unsafe.SliceData(baseExtra) {
+		t.Fatal("AppendPairs reallocated slice despite preallocated capacity")
+	}
+	baseImportExtra, _, ok := s.proposalWithExtra(mN, mAt, "", 3)
+	if !ok {
+		t.Fatal("proposalWithExtra for import failed")
+	}
+	grownImportExtra := s.AppendPairs(baseImportExtra, []Pair{{Key: "A"}, {Key: "B"}, {Key: "C"}})
+	if unsafe.SliceData(grownImportExtra) != unsafe.SliceData(baseImportExtra) {
+		t.Fatal("AppendPairs reallocated import slice despite preallocated capacity")
+	}
+	baseExact, _, ok := s.Proposal(mN, mAt, "")
+	if !ok {
+		t.Fatal("Proposal failed")
+	}
+	grownExact := s.AppendPairs(baseExact, []Pair{{}})
+	if unsafe.SliceData(grownExact) == unsafe.SliceData(baseExact) {
+		t.Fatal("Proposal unexpectedly had spare capacity")
+	}
+
+	oneBlank := []Pair{{}}
+	oldAddAllocs := testing.AllocsPerRun(20, func() {
+		s.next = 1000
+		next, _, ok := s.Proposal(mN, mAt, "")
+		if !ok {
+			t.Fatal("Proposal failed")
+		}
+		_ = s.AppendPairs(next, oneBlank)
+	})
+	newAddAllocs := testing.AllocsPerRun(20, func() {
+		s.next = 1000
+		added, _, ok := s.ProposeAdd(mN, mAt)
+		if !ok || len(added) != 129 {
+			t.Fatalf("ProposeAdd len=%d ok=%v", len(added), ok)
+		}
+	})
+	if newAddAllocs >= oldAddAllocs {
+		t.Fatalf("ProposeAdd allocated %.1f times, want strictly fewer than unreserved Proposal+AppendPairs (%.1f)", newAddAllocs, oldAddAllocs)
+	}
+
+	// FormatExport reads from the store's detached synced snapshot, ignoring
+	// unnotified in-place mutations on the caller's slice on both first and
+	// repeated calls.
+	var snapStore Store
+	var snapCache ExportCache
+	hostRows := []Variable{{ID: "a", Key: "APP", Value: "synced"}}
+	hN, hAt := sliceAt(hostRows)
+	snapStore.Sync(hN, hAt, nil, nil, nil)
+	hostRows[0].Key = "3BAD"
+	hostRows[0].Value = "mutated"
+	gotFirst, okFirst := snapStore.FormatExport(&snapCache)
+	gotSecond, okSecond := snapStore.FormatExport(&snapCache)
+	if !okFirst || !okSecond || gotFirst != "APP=\"synced\"\n" || gotSecond != gotFirst {
+		t.Fatalf("FormatExport read unnotified host slice: first=(%q,%v) second=(%q,%v)", gotFirst, okFirst, gotSecond, okSecond)
+	}
+	var nilS *Store
+	if txt, ok := nilS.FormatExport(&snapCache); ok || txt != "" {
+		t.Fatalf("nil Store.FormatExport = (%q, %v)", txt, ok)
+	}
+
+	const importText = "NEW1=1\nNEW2=2\nNEW3=3\n"
+	var sinkProposed []Variable
+	oldImportAllocs := testing.AllocsPerRun(20, func() {
+		s.next = 1000
+		parsed, err := Parse(importText)
+		if err != nil {
+			t.Fatal(err)
+		}
+		next, _, ok := s.Proposal(mN, mAt, "")
+		if !ok {
+			t.Fatal("Proposal failed")
+		}
+		if _, _, conflict := CheckImportConflicts(next, parsed); conflict {
+			t.Fatal("unexpected conflict")
+		}
+		next = s.AppendPairs(next, parsed)
+		s.PendingImport = append([]Variable(nil), next...)
+		sinkProposed = next
+	})
+	newImportAllocs := testing.AllocsPerRun(20, func() {
+		s.next = 1000
+		imp := s.PrepareImport(importText, mN, mAt)
+		if imp.Status != ImportOK || len(imp.Proposed) != 131 {
+			t.Fatalf("PrepareImport status=%v len=%d", imp.Status, len(imp.Proposed))
+		}
+		sinkProposed = imp.Proposed
+	})
+	_ = sinkProposed
+	if newImportAllocs >= oldImportAllocs {
+		t.Fatalf("PrepareImport allocated %.1f times, want strictly fewer than unreserved Proposal+AppendPairs (%.1f)", newImportAllocs, oldImportAllocs)
 	}
 }

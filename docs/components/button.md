@@ -468,7 +468,9 @@ the 200-DIP cap). Use the returned element only
 for layout or focus configuration. Leave the internal click handler in place.
 Set `RetainFocus` to keep pointer focus while copying. A receipt never moves
 focus back from another control. Use `OnCopied` to observe the text after a
-successful write.
+successful write. When building the text is expensive, pass a `func() string`
+and set `SourceVersion` to a revision reader: the text is built only when the
+user copies, and any change of the revision retires the current receipt.
 CopyButton claims Enter itself, including inside a native list or tree, so an
 ancestor's row-submission shortcut cannot swallow the copy action.
 

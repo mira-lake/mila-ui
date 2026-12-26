@@ -54,7 +54,7 @@ type editor struct {
 	importDiag             importProblem
 	importDiagRev          *ui.Signal[int]
 	issues                 *ui.Signal[int]
-	exportRev              *ui.Signal[uint64]
+	exportRev              *ui.Signal[int]
 	export                 envcore.ExportCache
 	emitSyncedRev          *envcore.Revision
 	add, paste, pasteInput ui.Element
@@ -147,7 +147,7 @@ func mountEditor(state *State, values func() []Variable, valuesLive bool, o Opti
 		pasteText:     ui.NewSignal("").OwnedWrite(),
 		importDiagRev: ui.NewSignal(0).OwnedWrite(),
 		issues:        ui.NewSignal(0).OwnedWrite(),
-		exportRev:     ui.NewSignal(uint64(0)).OwnedWrite(),
+		exportRev:     ui.NewSignal(0).OwnedWrite(),
 		hidden:        c.WindowHidden(),
 		alive:         true,
 	}

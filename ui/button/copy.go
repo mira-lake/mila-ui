@@ -31,6 +31,11 @@ type CopyButtonOptions struct {
 	// RetainFocus keeps pointer focus on the button while copying. A
 	// clipboard receipt never requests focus back from another control.
 	RetainFocus bool
+	// SourceVersion optionally supplies a reactive revision for content.
+	// When non-nil, changing SourceVersion retires any displayed or in-flight
+	// receipt, and content (such as a func() string) is evaluated lazily only
+	// when the user activates copy instead of being tracked eagerly.
+	SourceVersion prop.Int
 	// OnCopied optionally runs once after the platform confirms a write succeeded.
 	OnCopied func(string)
 }
@@ -49,10 +54,16 @@ func sameCopyWidths(a, b *copyWidths) bool {
 // CopyButton copies content only on native activation. Success appears only
 // after WriteClipboardThen succeeds; failures remain retryable. Repeated copies
 // restart feedback. Changing reactive content retires any displayed or in-flight
-// receipt. The returned element is for layout and focus, not OnClick.
+// receipt. Supplying CopyButtonOptions.SourceVersion tracks that revision
+// instead so a func() string content is evaluated lazily on activation. The
+// returned element is for layout and focus, not OnClick.
 func CopyButton[S1, S2 ui.StringValue](label S1, content S2, o CopyButtonOptions) ui.Element {
 	c := ui.Current()
 	lbl := buttonface.Label(label)
+	if o.SourceVersion != nil {
+		readContent := readers.StringGetter(content)
+		return mountCopyButton(c, lbl, readContent, false, nil, o)
+	}
 	readContent, contentDyn, _ := readers.String(content)
 	var srcReader ui.Reader[string]
 	if contentDyn {
@@ -81,7 +92,28 @@ func mountCopyButton(
 		duration = 3 * time.Second
 	}
 
-	if contentDyn && srcReader == nil {
+	if o.SourceVersion != nil {
+		var last int
+		readers.Untrack(func() { last = o.SourceVersion() })
+		flip := false
+		revSig := ui.NewSignal("0").OwnedWrite()
+		readers.Watch(func() bool {
+			next := o.SourceVersion()
+			if next == last {
+				return true
+			}
+			last = next
+			return false
+		}, func() {
+			flip = !flip
+			if flip {
+				revSig.Set("1")
+			} else {
+				revSig.Set("0")
+			}
+		})
+		srcReader = revSig
+	} else if contentDyn && srcReader == nil {
 		srcReader = ui.NewMemoFunc(readContent, nil)
 	}
 
