@@ -133,6 +133,9 @@ func Popover(anchor ui.Element, open *ui.Signal[bool], body func()) {
 
 // PopoverWith builds interactive content in a native anchored popover
 // configured by o. Passing a nil open signal renders nothing safely.
+// When the declaration and anchor are in separate subtrees, hiding only
+// the declaration takes effect after layout. To suspend input immediately,
+// disable the declaration's container or close the popover as well.
 func PopoverWith(anchor ui.Element, open *ui.Signal[bool], o PopoverOptions, body func()) {
 	if open == nil {
 		return
@@ -145,75 +148,64 @@ func PopoverWith(anchor ui.Element, open *ui.Signal[bool], o PopoverOptions, bod
 	c := ui.Current()
 	winSize := c.Size()
 
-	var anchorSrc ui.Reader[ui.Element]
-	if hasAnchorReader {
-		anchorSrc = o.AnchorReader
-	} else {
+	anchorSrc := o.AnchorReader
+	if !hasAnchorReader {
 		anchorSrc = ui.NewSignal(anchor)
 	}
 
-	owner := paintutil.InertOwner()
+	// The declaration can share a scroller with an anchor far from its origin.
+	owner := paintutil.InertOwner().Style(paintutil.ProbeStyle, s.Size(s.Auto))
 	tokens, ownerDis := observeOwner(owner)
+	// A popup follows both its anchor and the declaring subtree.
+	ownerDis.requireView = true
 	dirReader := mount.WatchDirection(c, owner)
-	// Pass ownerDis so leaf anchors (ui.Text/ui.Link) have a verified ancestor
-	// disabled source while container anchors continue probing their own
-	// disabled state as well.
-	layout := overlay.WatchAnchorLayoutWith(anchorSrc, ownerDis)
+	// Keep geometry ready for opening, including for leaf anchors. The
+	// presentation gate checks ownerDis only while the popup is requested.
+	layout := overlay.WatchAnchorLayoutWith(anchorSrc, readers.FlagOf(nil))
 
-	alive := mount.Alive()
-
-	anchorReady := ui.NewMemo(func() bool {
-		if ownerDis.Get() {
-			return false
-		}
-		el := anchorSrc.Get()
-		if !el.Valid() {
-			return false
-		}
-		if !layout.Ready().Get() {
-			return false
-		}
-		return el.InView(ui.InViewOptions{}).Get()
-	})
-
-	// Initial availability: if open is already true on Frame 1 before the first
-	// layout/InView cycle commits, mount immediately when anchor is valid so
-	// initial-open popovers appear on Frame 1 without waiting a frame. Verify
-	// availability after Frame 1 completes so initially disabled/hidden anchors
-	// close cleanly without mutating host open.
-	seenReadySig := ui.NewSignal(false).OwnedWrite()
-	readers.WatchBool(anchorReady.Get, func(rdy, _ bool) {
-		if *alive && rdy && !seenReadySig.Peek() {
-			seenReadySig.Set(true)
-		}
-	})
-
-	available := func() bool {
-		if ownerDis.Get() {
-			return false
-		}
-		el := anchorSrc.Get()
-		if !el.Valid() {
-			return false
-		}
-		rdy := anchorReady.Get()
-		return rdy || !seenReadySig.Get()
-	}
-
-	presence := overlay.NewPresence(open, available, o.OnDismiss)
-
+	first, preopen := true, open.Peek()
 	mountPopover := func(el ui.Element) {
+		initial := first
+		first = false
 		if !el.Valid() {
 			return
 		}
-		ui.PopoverBase(el, presence.Signal(), func(panel ui.Element) {
-			if !seenReadySig.Peek() {
-				mount.AfterFirstLayout(func() {
-					if *alive && !seenReadySig.Peek() {
-						seenReadySig.Set(true)
-					}
-				})
+
+		gate := overlay.TrackAvailability(el, ownerDis, nil)
+		probe := paintutil.DisabledProbe(el)
+		ui.OnCleanup(func() {
+			probe.Remove()
+			if el.Valid() {
+				el.Expanded(false)
 			}
+		})
+		// A rebound anchor may already have an InView sample but a fresh
+		// paint probe. Finish the opening input batch before its key release
+		// can reach a newly focused panel with an unpainted probe.
+		deferOpen := !initial && gate.Peek().Unpainted
+		blocked := ui.NewSignal(deferOpen).OwnedWrite()
+		if deferOpen {
+			c.Post(func() { blocked.Set(false) })
+		}
+		available := func() bool {
+			if !open.Get() || blocked.Get() {
+				return false
+			}
+			a := gate.Get()
+			if a.Hidden || a.Disabled || anchorSrc.Get() != el || mount.DisabledSync(el, probe) {
+				return false
+			}
+			return layout.Ready().Get() && a.InView || preopen && initial && a.BeforeLayout
+		}
+		presence := overlay.NewPresence(open, available, o.OnDismiss)
+		el.Expanded(presence.Signal())
+		buildPanel := func(panel ui.Element) {
+			guardInput(panel, blocked, func() bool {
+				a := gate.Peek()
+				// Like available, keep the panel mounted when the window loses focus.
+				a.Inactive = false
+				return anchorSrc.Peek() != el || !a.CanAct() || mount.DisabledSync(el, probe)
+			})
 			mount.MirrorDirection(panel, dirReader)
 			if o.Role != 0 {
 				panel.Role(o.Role)
@@ -224,7 +216,7 @@ func PopoverWith(anchor ui.Element, open *ui.Signal[bool], o PopoverOptions, bod
 				return tokens.Get().FloatingMaterial()
 			})
 
-			geom := ui.NewMemoFunc(func() *popoverGeom {
+			geom := readers.MemoFunc(func() *popoverGeom {
 				sz := winSize.Get()
 				w, h := sz.Width, sz.Height
 				r := layout.Bounds().Get()
@@ -307,7 +299,9 @@ func PopoverWith(anchor ui.Element, open *ui.Signal[bool], o PopoverOptions, bod
 					body()
 				}
 			})
-		}, popoverNativePlacement(o.Placement))
+		}
+		// Hiding the native layer's origin mutes its input before layout.
+		el.Children(func() { ui.PopoverBase(el, presence.Signal(), buildPanel, popoverNativePlacement(o.Placement)) })
 	}
 
 	if hasAnchorReader {
@@ -333,18 +327,14 @@ type popoverGeom struct {
 }
 
 func popoverNativePlacement(placement Placement) ui.Placement {
-	switch placement {
-	case PlacementBelowStart:
-		return ui.Placement{Side: ui.SideBottom, Align: s.Start, Offset: popoverGap, EdgeMargin: popoverEdge}
-	case PlacementBelowEnd:
-		return ui.Placement{Side: ui.SideBottom, Align: s.End, Offset: popoverGap, EdgeMargin: popoverEdge}
-	case PlacementAboveStart:
-		return ui.Placement{Side: ui.SideTop, Align: s.Start, Offset: popoverAboveGap, EdgeMargin: popoverEdge}
-	case PlacementAboveEnd:
-		return ui.Placement{Side: ui.SideTop, Align: s.End, Offset: popoverAboveGap, EdgeMargin: popoverEdge}
-	default:
-		return ui.Placement{Side: ui.SideBottom, Align: s.Start, Offset: popoverGap, EdgeMargin: popoverEdge}
+	place := ui.Placement{Side: ui.SideBottom, Align: s.Start, Offset: popoverGap, EdgeMargin: popoverEdge}
+	if placement == PlacementAboveStart || placement == PlacementAboveEnd {
+		place.Side, place.Offset = ui.SideTop, popoverAboveGap
 	}
+	if placement == PlacementBelowEnd || placement == PlacementAboveEnd {
+		place.Align = s.End
+	}
+	return place
 }
 
 func popoverRoom(h float32, r ui.Rect, placement Placement, maxHeight, edge float32) float32 {

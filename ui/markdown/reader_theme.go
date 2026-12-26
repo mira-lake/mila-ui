@@ -36,6 +36,7 @@ type resolvedReaderPresentation struct {
 }
 
 type readerThemeSnapshot struct {
+	revision   uint64
 	pres       *resolvedReaderPresentation
 	source     string
 	displaySrc string
@@ -66,7 +67,9 @@ func (d *readerBodyDeps) presentation(alive *bool) ui.Reader[*resolvedReaderPres
 				d.o.BodySize,
 				d.o.Theme,
 			)
-			current = &p
+			if current == nil || current.theme != p.theme {
+				current = &p
+			}
 		}
 		return current
 	}, func(a, b *resolvedReaderPresentation) bool { return a == b })

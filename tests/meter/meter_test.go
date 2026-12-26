@@ -238,3 +238,64 @@ func TestUsageMeterZeroDoesNotAcceptTinyNonzeroComposition(t *testing.T) {
 		t.Fatal("tiny nonzero composition fabricated a full bar for zero usage")
 	}
 }
+
+func TestUsageMeterTransparentAndLightDarkSegmentColorFallback(t *testing.T) {
+	red := s.RGB(220, 40, 40)
+	cases := []struct {
+		name      string
+		color     s.Color
+		darkIsRed bool
+	}{
+		{"transparent", s.Transparent, false},
+		{"rgba-zero-alpha", s.RGBA(244, 55, 80, 0), false},
+		{"lightdark-transparent-light", s.LightDark(s.Transparent, red), true},
+		{"lightdark-rgba-zero-light", s.LightDark(s.RGBA(244, 55, 80, 0), red), true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			segs := []meter.UsageSegment{
+				{ID: "a", Label: "Alpha", Value: 6, Color: tc.color},
+			}
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(300), s.Padding(8)).Children(func() {
+					meter.UsageMeter(6.0, 10.0, meter.UsageMeterOptions{
+						Label:    prop.Str("Storage"),
+						Segments: func() []meter.UsageSegment { return segs },
+					})
+				})
+			}, testkit.WithSize(340, 220), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+			h.SettleFrames(3)
+
+			for _, step := range []struct {
+				stage     string
+				mode      theme.AppearanceMode
+				expectRed bool
+			}{
+				{"light", theme.AppearanceLight, false},
+				{"dark", theme.AppearanceDark, tc.darkIsRed},
+			} {
+				h.SetMode(step.mode)
+				h.SettleFrames(3)
+				tok := theme.Resolve(step.mode, false)
+				want := meter.UsageColor(tok, 0)
+				if step.expectRed {
+					want = red
+				}
+				rail := h.MustAccessByRole(ui.RoleMeter, "")
+				midY := int(rail.Bounds.Y + rail.Bounds.H/2)
+				obsPx := h.Image().RGBAAt(int(rail.Bounds.X+rail.Bounds.W*.25), midY)
+				freePx := h.Image().RGBAAt(int(rail.Bounds.X+rail.Bounds.W*.85), midY)
+				if obsPx == freePx {
+					t.Fatalf("%s: UsageMeter segment vanished into free rail (%v)", step.stage, obsPx)
+				}
+				if meterColorDist(obsPx, want) > 4 {
+					t.Fatalf("%s: UsageMeter segment pixel = %v, want %v", step.stage, obsPx, want)
+				}
+				leg := h.MustAccessByRole(ui.RoleToggleButton, "Alpha, 6.0")
+				if !h.AreaHasColor(leg.Bounds, want, 6) {
+					t.Fatalf("%s: UsageMeter legend swatch missing expected color %v", step.stage, want)
+				}
+			}
+		})
+	}
+}

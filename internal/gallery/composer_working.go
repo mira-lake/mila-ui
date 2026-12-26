@@ -155,10 +155,7 @@ func (d *composerWorkingSettings) metrics(locale string, ref working.MetricsRef,
 }
 
 func (d *composerWorkingSettings) metricsForTurn(locale string, ref working.MetricsRef, terminal bool, outcome string, compact, fresh bool, tick int) composerWorkingMetrics {
-	normalizedTick := 0
-	if fresh && tick > 0 {
-		normalizedTick = tick
-	}
+	normalizedTick := max(0, tick)
 	key := composerWorkingMetricsCacheKey{
 		locale: locale,
 		model:  d.model,
@@ -206,6 +203,14 @@ func (d *composerWorkingSettings) metricsForTurn(locale string, ref working.Metr
 					m.Value, m.Compact = workingInteger(output), fmt.Sprintf("%.1fk", float64(output)/1000)
 				case "reasoning":
 					m.Value, m.Compact = workingInteger(reasoning), fmt.Sprintf("%.1fk", float64(reasoning)/1000)
+				}
+			}
+		} else if normalizedTick > 0 {
+			for i := range derived {
+				if derived[i].ID == working.MetricIDElapsed {
+					elapsed := formatTurnElapsed(workingSeedSeconds + normalizedTick)
+					derived[i].Value, derived[i].Compact = elapsed, elapsed
+					break
 				}
 			}
 		}

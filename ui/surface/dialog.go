@@ -48,6 +48,8 @@ func AlertDialog(open *ui.Signal[bool], o DialogOptions, body, actions func(), s
 	renderDialog(open, o, body, actions, scroll, true)
 }
 
+const dialogCloseSize = float32(28)
+
 type dialogGeom struct {
 	width        float32
 	height       float32
@@ -55,7 +57,7 @@ type dialogGeom struct {
 	gutter       float32
 	headerGutter float32
 	closeWidth   float32
-	closeHeight  float32
+
 	headerHeight float32
 	footerHeight float32
 	headerGap    float32
@@ -64,13 +66,13 @@ type dialogGeom struct {
 }
 
 func computeDialogGeom(w, h, optWidth float32, hasIcon, hasBody, hasActions, alert bool) dialogGeom {
-	const closeSize = float32(28)
+
 	width := optWidth
 	if !(width > 0) {
 		width = 440
 	}
 	// Let the inset give way before the close control in very narrow windows.
-	width = min(width, w-2*min(12, max(0, (w-closeSize-2)/2)))
+	width = min(width, w-2*min(12, max(0, (w-dialogCloseSize-2)/2)))
 	height := h - 2*min(12, h/4)
 	border := min(1, width/2, height/2)
 	innerWidth, innerHeight := width-2*border, height-2*border
@@ -87,8 +89,8 @@ func computeDialogGeom(w, h, optWidth float32, hasIcon, hasBody, hasActions, ale
 	free := innerWidth
 	var closeWidth, closeHeight float32
 	if !alert {
-		closeWidth = min(closeSize, innerWidth)
-		closeHeight = closeSize
+		closeWidth = min(dialogCloseSize, innerWidth)
+		closeHeight = dialogCloseSize
 		free -= closeWidth
 		headerGutter = min(gutter, free/4)
 	}
@@ -104,7 +106,7 @@ func computeDialogGeom(w, h, optWidth float32, hasIcon, hasBody, hasActions, ale
 		gutter:       gutter,
 		headerGutter: headerGutter,
 		closeWidth:   closeWidth,
-		closeHeight:  closeHeight,
+
 		headerHeight: headerHeight,
 		footerHeight: footerHeight,
 		headerGap:    headerGap,
@@ -179,7 +181,7 @@ func renderDialog(open *ui.Signal[bool], o DialogOptions, body, actions func(), 
 			s.MaxHeight(func() float32 { return geom.Get().headerHeight }),
 		)
 		header.Children(func() {
-			const closeSize = float32(28)
+
 			ui.Row().Style(s.Dynamic(func() s.Attr {
 				g := geom.Get()
 				align := s.Start
@@ -187,7 +189,7 @@ func renderDialog(open *ui.Signal[bool], o DialogOptions, body, actions func(), 
 					align = s.Center
 				}
 				return s.Of(
-					s.Padding(min(20, max(0, g.headerHeight-closeSize)), g.headerGutter, 12, g.headerGutter),
+					s.Padding(min(20, max(0, g.headerHeight-dialogCloseSize)), g.headerGutter, 12, g.headerGutter),
 					s.Gap(g.headerGap),
 					s.Align(align),
 				)
@@ -213,7 +215,7 @@ func renderDialog(open *ui.Signal[bool], o DialogOptions, body, actions func(), 
 				if !alert {
 					overlaychrome.CloseButton(c, "dialogClose", requestDismiss).Style(
 						s.AlignSelf(s.Start),
-						s.Height(closeSize),
+						s.Height(dialogCloseSize),
 						s.Width(func() float32 { return geom.Get().closeWidth }),
 						paintutil.ControlRadius(tokens),
 					)

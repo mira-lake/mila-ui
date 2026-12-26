@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 )
 
@@ -95,6 +96,18 @@ func (v *viewer) togglePanel(cmd editor.Command) {
 // one. Release its hooks before capturing the host callbacks again.
 var mounted = make(map[*editor.DiffState]*viewer)
 
+func (v *viewer) syncFont(themeFont string) {
+	if mounted[v.d] != v {
+		return
+	}
+	if v.d.Font.Family == "" || (v.installedFont != "" && v.d.Font.Family == v.installedFont) {
+		v.d.Font.Family = themeFont
+		v.installedFont = themeFont
+	} else {
+		v.installedFont = ""
+	}
+}
+
 func (v *viewer) install() {
 	d := v.d
 	if old := mounted[d]; old != nil {
@@ -158,11 +171,11 @@ func (v *viewer) install() {
 	}
 	v.panels.installed = panelRenderers{d.RenderFindBar, d.RenderGoToLine, d.RenderSeparator, d.RenderAnnotation}
 	installedHunk := d.RenderHunkActions
-	var installedFont string
 	v.release = func() {
 		if mounted[d] != v {
 			return
 		}
+		v.cancelNativeDrag(v.input, false)
 		r := hostRenderers(d)
 		d.RenderFindBar, d.RenderGoToLine, d.RenderSeparator = r.find, r.line, r.separator
 		d.RenderAnnotation = r.annotation
@@ -170,19 +183,17 @@ func (v *viewer) install() {
 		if codechrome.SameFunc(d.RenderHunkActions, installedHunk) {
 			d.RenderHunkActions = hunk
 		}
-		if d.Font.Family == installedFont {
+		if v.installedFont != "" && d.Font.Family == v.installedFont {
 			d.Font.Family = ""
 		}
+		v.installedFont = ""
 	}
 	ui.OnCleanup(func() { v.release() })
 	ui.Watch(v.app.Get, func(a, prev *appearance) {
 		if mounted[d] != v {
 			return
 		}
-		if d.Font.Family == "" || d.Font.Family == installedFont {
-			d.Font.Family = a.font
-			installedFont = a.font
-		}
+		v.syncFont(a.font)
 		d.Theme = a.syntax
 		if prev != nil {
 			d.Refresh()
@@ -237,15 +248,14 @@ func (v *viewer) bindPanels(input ui.Element) {
 		v.checkComposition()
 		v.keepEditLine(false)
 	})
-	visible := input.InView(ui.InViewOptions{})
-	hidden := v.c.WindowHidden()
-	// Show and suspend tools in the layout that changes their anchor.
+	// File notes may keep the stage visible after the input scrolls away.
+	avail := overlay.TrackAvailability(input, v.dis.eff, nil)
 	indicator, _ := paintutil.PassiveCanvas(v.root, paintutil.WatchDisabledStyle)
 	size := indicator.Size()
 	var down, space, pending bool
 	ui.Watch(func() bool {
-		return hidden.Get() || size.Get().Width > 0 ||
-			(!visible.Get() && input.LayoutBounds().H > 0 && input.Shown().Empty())
+		a := avail.Get()
+		return size.Get().Width > 0 || a.Hidden || a.Inactive || a.IgnoreInput || (!a.InView && !a.BeforeLayout)
 	}, func(blocked, _ bool) { p.blocked.Set(blocked) })
 	ui.Watch(p.blocked.Get, func(next, prev bool) {
 		if next {

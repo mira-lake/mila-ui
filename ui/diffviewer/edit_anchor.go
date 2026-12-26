@@ -18,6 +18,8 @@ type editAnchor struct {
 	cfgGen         uint64
 	line           int
 	lineTop        float64
+	scrollY        float64
+	viewH          float64
 	screenOffset   float64
 	valid          bool
 }
@@ -53,16 +55,27 @@ func (v *viewer) keepEditLine(compensate bool) {
 	// With wrapping, LineTop cannot identify the caret's visual row.
 	if !d.Editable || d.FitContent || d.Wrap || !v.stage.FocusWithin() || v.panels.blocked.Peek() ||
 		v.panels.jump != nil || d.BarOpen() || d.DraggingLines() ||
-		d.ActiveSide() != editor.DiffNew || !v.live() {
+		d.ActiveSide() != editor.DiffNew {
 		*a = editAnchor{}
 		return
 	}
 	if d.Comparing() {
 		return
 	}
-	viewH := d.ViewportHeight()
-	h := float64(v.panelLineHeight())
+	oldVer, newVer := d.Old.Version(), d.New.Version()
 	line := d.CursorPos().Line
+	scrollY := d.ScrollY()
+	viewH := d.ViewportHeight()
+	if !compensate && a.valid && a.old == d.Old && a.new == d.New && a.cfgGen == v.cfgGen &&
+		a.oldVer == oldVer && a.newVer == newVer && a.line == line &&
+		a.scrollY == scrollY && a.viewH == viewH {
+		return
+	}
+	if !v.live() {
+		*a = editAnchor{}
+		return
+	}
+	h := float64(v.panelLineHeight())
 	lineTop := d.LineTop(editor.DiffNew, line)
 	// Hidden rows share the separator's top with at least one neighbor.
 	// The last hidden row shares it only with the preceding row.
@@ -71,8 +84,6 @@ func (v *viewer) keepEditLine(compensate bool) {
 		*a = editAnchor{}
 		return
 	}
-	oldVer, newVer := d.Old.Version(), d.New.Version()
-	scrollY := d.ScrollY()
 	sameSource := a.valid && a.old == d.Old && a.new == d.New && a.cfgGen == v.cfgGen && a.oldVer == oldVer
 	if compensate && sameSource && newVer != a.newVer && line == a.line &&
 		math.Abs(lineTop-a.lineTop) >= 0.5 && a.screenOffset >= 0 && a.screenOffset+h <= viewH+0.5 {
@@ -94,6 +105,8 @@ func (v *viewer) keepEditLine(compensate bool) {
 		cfgGen:       v.cfgGen,
 		line:         line,
 		lineTop:      lineTop,
+		scrollY:      scrollY,
+		viewH:        viewH,
 		screenOffset: lineTop - scrollY,
 		valid:        true,
 	}

@@ -1,6 +1,8 @@
 package diffviewercore
 
 import (
+	"strings"
+
 	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 	"github.com/mira-lake/mila-ui/internal/uikernel/textdiffcore"
 )
@@ -129,27 +131,39 @@ func (c *ScopeHintCache) MarkAnyGapExpanded() {
 	c.allGapsCheckedAt = c.buildGen
 }
 
+// ClearExpanded clears the expanded-gap suppression flag so HintForGap
+// re-verifies interior gaps after all collapsed regions are restored.
+func (c *ScopeHintCache) ClearExpanded() {
+	if !c.anyGapExpanded {
+		return
+	}
+	c.anyGapExpanded = false
+	c.allGapsCheckedAt = 0
+	c.allGapsUnexp = false
+	c.checkedLineCount = 0
+}
+
 // NeedsRebuild reports whether the cached scope hints are stale for the given
 // buffer versions and normalized context-line count.
 func (c *ScopeHintCache) NeedsRebuild(oldVer, newVer uint64, ctx int) bool {
 	return !c.cached || c.oldVer != oldVer || c.newVer != newVer || c.ctx != ctx
 }
 
-// Rebuild recomputes the unique gap-size-to-scope-hint map for hunks and the
-// new buffer while reusing internal scratch containers.
 const maxRetainedScopeLines = 4096
 
-func (c *ScopeHintCache) Rebuild(
+// RebuildPrefix reads once through the last unique gap. Only the scope
+// labels are retained after the prefix has been indexed.
+func (c *ScopeHintCache) RebuildPrefix(
 	oldVer, newVer uint64,
 	ctx int,
 	hunks []Hunk,
 	newLineCount int,
-	newLine func(int) string,
+	readPrefix func(maxLine int) string,
 ) {
-	needed := 0
+	maxLine := 0
 	defer func() {
 		clear(c.lineScratch)
-		if needed <= maxRetainedScopeLines && cap(c.lineScratch) > maxRetainedScopeLines {
+		if maxLine <= maxRetainedScopeLines && cap(c.lineScratch) > maxRetainedScopeLines {
 			c.lineScratch = nil
 		} else {
 			c.lineScratch = c.lineScratch[:0]
@@ -167,11 +181,10 @@ func (c *ScopeHintCache) Rebuild(
 	c.allGaps = c.allGaps[:0]
 	clear(c.hints)
 	if newLineCount <= 0 {
-		clear(c.lineScratch)
 		c.lineScratch = nil
 		return
 	}
-	if len(hunks) < 2 || newLine == nil {
+	if len(hunks) < 2 || readPrefix == nil {
 		return
 	}
 	if c.matchScratch == nil {
@@ -190,11 +203,8 @@ func (c *ScopeHintCache) Rebuild(
 			continue
 		}
 		hidden := n - 2*ctx
-		if hidden <= 1 {
-			continue
-		}
-		firstHidden := max(0, prev.NewEnd+ctx)
-		beforeLine := max(0, prev.NewEnd+n-ctx)
+		firstHidden := prev.NewEnd + ctx
+		beforeLine := prev.NewEnd + n - ctx
 		lastHidden := beforeLine - 1
 		c.allGaps = append(c.allGaps, ScopeGapSpan{
 			FirstHidden: firstHidden,
@@ -209,27 +219,26 @@ func (c *ScopeHintCache) Rebuild(
 		}
 		c.matchScratch[hidden] = m
 	}
-	maxLine := 0
 	for hidden, m := range c.matchScratch {
 		if m.count != 1 {
 			delete(c.matchScratch, hidden)
 			continue
 		}
-		if bl := min(m.beforeLine, newLineCount); bl > maxLine {
-			maxLine = bl
-		}
+		maxLine = max(maxLine, min(m.beforeLine, newLineCount))
 	}
-	if len(c.matchScratch) == 0 || maxLine == 0 {
+	if maxLine == 0 {
 		return
 	}
-	needed = maxLine
 	if cap(c.lineScratch) < maxLine {
 		c.lineScratch = make([]string, maxLine)
 	} else {
 		c.lineScratch = c.lineScratch[:maxLine]
 	}
-	for i := range maxLine {
-		c.lineScratch[i] = newLine(i)
+	prefix := readPrefix(maxLine)
+	for i := range c.lineScratch {
+		line, rest, _ := strings.Cut(prefix, "\n")
+		c.lineScratch[i] = strings.TrimSuffix(line, "\r")
+		prefix = rest
 	}
 	if c.hints == nil {
 		c.hints = make(map[int]ScopeGapHint, len(c.matchScratch))
@@ -238,7 +247,7 @@ func (c *ScopeHintCache) Rebuild(
 	for hidden, m := range c.matchScratch {
 		if scope := scopes.Enclosing(m.beforeLine); scope != "" {
 			c.hints[hidden] = ScopeGapHint{
-				Hint:        scope,
+				Hint:        strings.Clone(scope),
 				FirstHidden: m.firstHidden,
 				LastHidden:  m.lastHidden,
 			}

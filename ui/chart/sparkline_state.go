@@ -25,6 +25,7 @@ type SparklineSnapshot struct {
 // inspection and rendering never mutate caller slices.
 type SparklineState struct {
 	updates changes
+	layout  uint64
 	core    chartcore.SparklineState
 }
 
@@ -52,12 +53,20 @@ func (s *SparklineState) Replace(data SparklineSnapshot) error {
 	if s.core.Revision() != 0 && s.samePoints(data.Points) {
 		return nil
 	}
+	old := s.core.Points()
+	sameIDs := len(old) == len(data.Points)
 	pts := make([]chartcore.SparklinePoint, len(data.Points))
 	for i, p := range data.Points {
+		sameIDs = sameIDs && old[i].ID == p.ID
 		pts[i] = chartcore.SparklinePoint{ID: p.ID, Label: p.Label, Value: p.Value}
 	}
+	before := s.inspectionID()
 	changed, err := s.core.Replace(pts, true)
 	if changed {
+		if !sameIDs {
+			s.layout++
+		}
+		s.updates.replaced(before, s.inspectionID())
 		notify(s.updates.data)
 	}
 	return err
@@ -80,8 +89,13 @@ func (s *SparklineState) Inspect(id string) bool {
 	}
 	before := s.inspectionID()
 	ok := s.core.Inspect(id)
+	if ok {
+		s.updates.host++
+	}
 	if before != s.inspectionID() {
 		notify(s.updates.cursor)
 	}
 	return ok
 }
+
+func (s *SparklineState) layoutRevision() uint64 { return s.layout }
