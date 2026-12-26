@@ -325,6 +325,8 @@ func FuzzPageNavBeltMotionAndSlots(f *testing.F) {
 }
 
 func FuzzValueBarScalePlanAndRect(f *testing.F) {
+	f.Add(1., 1., float32(91000), float32(0), float32(75000.0234375), float32(28), float32(.12), float32(1), float32(4), float32(0), uint8(2))
+	f.Add(1., 1., float32(1), float32(0), float32(16777216), float32(28), float32(1), float32(1), float32(4), float32(0), uint8(2))
 	nan64, inf64, ninf64 := math.NaN(), math.Inf(1), math.Inf(-1)
 	nan32, inf32 := float32(math.NaN()), float32(math.Inf(1))
 	f.Add(50.0, 100.0, float32(10), float32(20), float32(200), float32(28), float32(0.5), float32(1), float32(6), float32(26), uint8(0b01))
@@ -393,6 +395,9 @@ func FuzzValueBarScalePlanAndRect(f *testing.F) {
 		}
 		if bar.Radius > min(bar.Rect.W, bar.Rect.H)/2+1e-4 {
 			t.Fatalf("radius exceeds half min dimension: %+v", bar)
+		}
+		if bar.Rect.W == bw && bar.Rect.X != bx {
+			t.Fatalf("full width bar shifted from %v to %v", bx, bar.Rect.X)
 		}
 		// Independent containment & LTR<->RTL horizontal mirror symmetry on moderate finite bounds.
 		if math.Abs(float64(bx)) < 1e5 && math.Abs(float64(by)) < 1e5 && bw > 0 && bw < 1e5 && bh > 2 && bh < 1e5 {
@@ -469,8 +474,8 @@ func FuzzEntranceClockStaggerAndTemplate(f *testing.F) {
 			if pair.d < 0 {
 				t.Fatalf("step %d negative delay %v", idx, pair.d)
 			}
-			if pair.p == 1 && pair.d != 0 {
-				t.Fatalf("step %d settled progress=1 with non-zero delay %v", idx, pair.d)
+			if pair.p > 0 && pair.d != 0 {
+				t.Fatalf("step %d active entrance with non-zero delay %v", idx, pair.d)
 			}
 		}
 		// Monotonicity within the same EntranceKey, even when dt1Ns < 0 (backward clock jump).
