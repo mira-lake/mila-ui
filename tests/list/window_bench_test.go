@@ -110,3 +110,21 @@ func BenchmarkPendingRevealResize(b *testing.B) {
 		tt.Frame()
 	}
 }
+
+func BenchmarkCollapsedPublication(b *testing.B) {
+	items := numberedItems(100000)
+	var st list.State
+	revision := ui.NewSignal(0)
+	tt := ui.NewTester(func() {
+		list.List(&st, func() []list.Item {
+			_ = revision.Get()
+			return items
+		}, list.Options{Limit: func() int { return 3 }})
+	}, 320, 160)
+	defer tt.Close()
+	b.ReportAllocs()
+	for b.Loop() {
+		revision.Set(revision.Peek() + 1)
+		ui.Flush()
+	}
+}

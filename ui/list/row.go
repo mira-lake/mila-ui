@@ -267,12 +267,12 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 		rtlReader = shared.rtl
 	} else {
 		effDis := paintutil.EffectiveDisabled(row)
-		gate := overlay.TrackAvailability(row, effDis, nil)
+		winHidden := c.WindowHidden()
 		disProbe := paintutil.DisabledProbe(row)
 		tokMemo = paintutil.ObserveTheme(row)
 		rtlReader = mount.WatchRTL(c, row)
-		hostDisFn = ui.NewMemo(func() bool { return !gate.Get().CanAnimate() }).Get
-		hostDisNow = func() bool { return !gate.Peek().CanAct() || isHostDisabledSync(row, disProbe, effDis) }
+		hostDisFn = func() bool { return effDis.Get() || winHidden.Get() }
+		hostDisNow = func() bool { return winHidden.Peek() || isHostDisabledSync(row, disProbe, effDis) }
 	}
 
 	var readSlotRev func() uint64

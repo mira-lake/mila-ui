@@ -214,10 +214,11 @@ func attachLinkDecorations(
 		endIcon = icons.ExternalLink()
 	}
 	type linkDecorSnap struct {
-		icon                 *ui.SVG
-		rtl                  bool
-		ink, hover, disabled s.Color
-		ringWidth            float32
+		icon                          *ui.SVG
+		rtl                           bool
+		ink, hover, disabled          s.Color
+		ringColor                     s.Color
+		ringWidth, ringOffset, radius float32
 	}
 	var decor linkDecorSnap
 	ready := false
@@ -228,10 +229,15 @@ func attachLinkDecorations(
 		next = linkDecorSnap{
 			rtl: mount.Direction(c, el) == ui.RightToLeft,
 			ink: ink, hover: hover, disabled: tok.Disabled.Text,
-			ringWidth: paintutil.NativeTokens(tok.Native, c.Preferences()).Focus.Width,
+			ringWidth: tok.Focus.Width, ringColor: tok.Focus.Ring, ringOffset: tok.Focus.Offset, radius: tok.Radius.Small,
 		}
 		if o.Icon != nil {
 			next.icon = o.Icon()
+		}
+		// Only the focused link needs to resolve the raw base theme's
+		// native width. An override already includes the preferences.
+		if !emptyURL && el.FocusVisible() && scoped.Override.Get() == nil {
+			next.ringWidth = paintutil.NativeTokens(tok.Native, c.Preferences()).Focus.Width
 		}
 		return next == decor
 	}, func() {
@@ -247,8 +253,10 @@ func attachLinkDecorations(
 	el.DrawOver(func(p *ui.Painter, r ui.Rect) {
 		raw := scoped.Override.Peek()
 		tok, changed := paintutil.LiveTokens(p, tokens.Peek(), raw, active.Peek())
+		width := decor.ringWidth
 		nt := raw
 		if changed {
+			width = tok.Focus.Width
 			nt = p.Theme()
 		}
 		if nt != nil && paintutil.SameNativeTheme(scoped.Base.Peek().Native, nt, active.Peek()) {
@@ -270,11 +278,17 @@ func attachLinkDecorations(
 		// The native ring keeps the raw theme's width. Add only the
 		// missing outer band so translucent ink is never painted twice.
 		if !emptyURL && el.Valid() && el.FocusVisible() {
-			native := p.Theme()
-			width := decor.ringWidth
-			if extra := width - native.FocusRingWidth; extra > 0 {
+			nativeWidth := p.Theme().FocusRingWidth
+			if nativeWidth <= 0 {
+				nativeWidth = theme.BorderWidthStrong
+			}
+			if extra := width - nativeWidth; extra > 0 {
 				d := tok.Focus.Offset + width
-				p.Border(ui.Rect{X: r.X - d, Y: r.Y - d, W: r.W + 2*d, H: r.H + 2*d}, tok.Focus.Ring, extra, tok.Radius.Small+d)
+				radius := float32(0)
+				if (decor.icon != nil || endIcon != nil) && tok.Radius.Small > 0 {
+					radius = max(0, tok.Radius.Small+d)
+				}
+				p.Border(ui.Rect{X: r.X - d, Y: r.Y - d, W: r.W + 2*d, H: r.H + 2*d}, tok.Focus.Ring, extra, radius)
 			}
 		}
 		ink, hover := linkInk(tok, muted)

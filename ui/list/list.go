@@ -7,7 +7,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
-	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -167,7 +166,6 @@ func mountList(state *State, readItems func() []Item, o Options) ui.Element {
 
 	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0))
 	effDis := paintutil.EffectiveDisabled(root)
-	gate := overlay.TrackAvailability(root, effDis, nil)
 	disProbe := paintutil.DisabledProbe(root)
 	activeTok := paintutil.ObserveTheme(root)
 	if o.Bordered && !o.Flush {
@@ -177,14 +175,14 @@ func mountList(state *State, readItems func() []Item, o Options) ui.Element {
 	const focusScrollMargin = float32(1e9)
 	rootInFocusView := root.InView(ui.InViewOptions{Margin: s.Pad(focusScrollMargin)})
 
-	isUnavailable := ui.NewMemo(func() bool {
-		return !gate.Get().CanAnimate()
-	})
+	isUnavailable := func() bool {
+		return effDis.Get() || winHidden.Get()
+	}
 
 	store := &listStore{}
 	alive := true
 	hostDisNow := func() bool {
-		return !alive || !gate.Peek().CanAct() || isHostDisabledSync(root, disProbe, effDis)
+		return !alive || winHidden.Peek() || isHostDisabledSync(root, disProbe, effDis)
 	}
 	canActivate := func() bool {
 		return alive && root.Valid() && !hostDisNow()
@@ -272,7 +270,7 @@ func mountList(state *State, readItems func() []Item, o Options) ui.Element {
 		limit    int
 		expanded bool
 	}
-	hasLeading := false
+	var hasLeading, leadingKnown bool
 	var next, prev inputs
 	readers.Watch(func() bool {
 		_ = winHidden.Get()
@@ -286,15 +284,23 @@ func mountList(state *State, readItems func() []Item, o Options) ui.Element {
 		if next.rev != prev.rev {
 			all = pending
 			pending = nil
-			hasLeading = false
-			for i := range all {
-				if all[i].Icon != nil || all[i].Leading != nil {
-					hasLeading = true
-					break
-				}
-			}
+			leadingKnown = false
 		}
 		total := len(all)
+		leading := o.Timeline || next.limit > 0 && total > next.limit
+		if !leading {
+			if !leadingKnown {
+				leadingKnown = true
+				hasLeading = false
+				for i := range all {
+					if all[i].Icon != nil || all[i].Leading != nil {
+						hasLeading = true
+						break
+					}
+				}
+			}
+			leading = hasLeading
+		}
 		count := total
 		if next.limit > 0 && !next.expanded {
 			count = min(count, next.limit)
@@ -306,7 +312,7 @@ func mountList(state *State, readItems func() []Item, o Options) ui.Element {
 			totalSig.Set(total)
 			itemsRevSig.Set(next.rev)
 		}
-		leadingSig.Set(o.Timeline || hasLeading || next.limit > 0 && total > next.limit)
+		leadingSig.Set(leading)
 		prev = next
 	})
 
@@ -351,11 +357,22 @@ func mountList(state *State, readItems func() []Item, o Options) ui.Element {
 	var nativeSize ui.Reader[ui.Size]
 	var outerScrolled bool
 	var outerVisFirst, outerVisLast int
-	var outerHeight float32
+	var outerTop, outerHeight float32
+	const clipTolerance = 0.5
+	// Navigation counts intersecting rows. Reveal waits for the entire
+	// row, or all the space available when the viewport is shorter.
+	revealed := func(index, first, last int) bool {
+		if !outerScrolled {
+			return index >= first && index < last
+		}
+		top := float32(index) * rowHeight
+		overlap := min(top+rowHeight, outerTop+outerHeight) - max(top, outerTop)
+		return overlap > 0 && overlap+clipTolerance >= min(rowHeight, outerHeight)
+	}
 
 	shared := &rowSharedEnv{
 		tok:        activeTok,
-		hostDis:    isUnavailable.Get,
+		hostDis:    isUnavailable,
 		hostDisNow: hostDisNow,
 		rtl:        mount.WatchRTL(c, root),
 		slotRev:    itemsRevSig.Get,
@@ -415,7 +432,7 @@ func mountList(state *State, readItems func() []Item, o Options) ui.Element {
 					}
 					totalH := float32(count) * rowHeight
 					vis := pr.Visible()
-					isOuter := r.H >= totalH-1 && vis.H > 0 && vis.H < r.H
+					isOuter := r.H >= totalH-1 && vis.H > 0 && vis.H < r.H-clipTolerance
 					outerScrolled = isOuter
 					if !isOuter {
 						outerVisFirst, outerVisLast = 0, count
@@ -429,12 +446,14 @@ func mountList(state *State, readItems func() []Item, o Options) ui.Element {
 						}
 						return
 					}
-					visTop := max(float32(0), vis.Y-r.Y)
-					visBot := max(visTop, vis.Y+vis.H-r.Y)
+					// A header can leave only a sliver of the first row on screen.
+					// Keep the viewport origin even when it precedes the list.
+					outerTop, outerHeight = vis.Y-r.Y, vis.H
+					visTop := max(float32(0), outerTop)
+					visBot := max(visTop, outerTop+outerHeight)
 					firstVis := max(0, min(count-1, int(visTop/rowHeight)))
 					lastVis := max(firstVis+1, min(count, int(math.Ceil(float64(visBot)/float64(rowHeight)))))
 					outerVisFirst, outerVisLast = firstVis, lastVis
-					outerHeight = visBot - visTop
 					if count <= outerWindowThreshold {
 						return
 					}
@@ -595,7 +614,8 @@ func mountList(state *State, readItems func() []Item, o Options) ui.Element {
 						PassThrough(true).
 						IgnoreInput(true).
 						AccessHidden(true)
-					ui.Watch(anchor.InView(ui.InViewOptions{}).Get, func(shown, _ bool) {
+					amount := min(float32(1), outerHeight/rowHeight)
+					ui.Watch(anchor.InView(ui.InViewOptions{Amount: amount}).Get, func(shown, _ bool) {
 						if shown && activeNative == native && revealAnchorSig.Peek() == idx {
 							revealAnchorSig.Set(-1)
 						}
@@ -625,8 +645,7 @@ func mountList(state *State, readItems func() []Item, o Options) ui.Element {
 
 			// A reload below the fold needs scrolling in this layout pass.
 			// Leave focus pending until the new mount reports visibility.
-			if state.focusPending && rootInFocusView.Peek() && !gate.Peek().Hidden &&
-				!isHostDisabledSync(root, disProbe, effDis) && native.Element.Valid() {
+			if state.focusPending && rootInFocusView.Peek() && !hostDisNow() && native.Element.Valid() {
 				native.Element.ScrollIntoView(ui.ScrollIntoViewOptions{})
 			}
 
@@ -661,7 +680,7 @@ func mountList(state *State, readItems func() []Item, o Options) ui.Element {
 				}
 				if state.revealIssued && next.inView && !winHidden.Peek() && next.sz.Width > 0 && next.sz.Height > 0 {
 					if i := state.revealIndex; i >= 0 && i < count && i < len(store.items) &&
-						store.items[i].ID == state.reveal && i >= first && i < last {
+						store.items[i].ID == state.reveal && revealed(i, first, last) {
 						state.clearReveal()
 						if revealAnchorSig.Peek() >= 0 {
 							revealAnchorSig.Set(-1)
@@ -727,10 +746,7 @@ func mountList(state *State, readItems func() []Item, o Options) ui.Element {
 						return
 					}
 					first, last := native.Visible()
-					if outerScrolled {
-						first, last = outerVisFirst, outerVisLast
-					}
-					if idx >= first && idx < last {
+					if revealed(idx, first, last) {
 						reqGen := state.revealGen
 						snapRev := itemsRevSig.Peek()
 						c.Post(func() {

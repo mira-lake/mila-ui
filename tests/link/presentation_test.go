@@ -361,3 +361,78 @@ func BenchmarkDecoratedTheme(b *testing.B) {
 		ui.Flush()
 	}
 }
+
+func TestLinkNativeRingEdges(t *testing.T) {
+	for _, nativeWidth := range []float32{0, 2} {
+		t.Run(fmt.Sprint(nativeWidth), func(t *testing.T) {
+			native := ui.DarkTheme()
+			native.FocusRingWidth = nativeWidth
+			icon := ui.NewSignal(icons.BookOpen())
+			h := testkit.New(t, func() {
+				ui.Themed(native).Style(s.Padding(20)).Children(func() {
+					link.Link("Guide", "archive:guide", link.Options{Icon: icon.Get})
+				})
+			}, testkit.WithSize(300, 100), testkit.WithMode(theme.AppearanceLight))
+			h.Key(0, ui.KeyTab)
+			h.SetPreferences(ui.Preferences{HighContrast: true})
+			h.SettleFrames(2)
+			edge := func(rounded bool) {
+				t.Helper()
+				a := h.MustAccessByRole(ui.RoleLink, "Guide")
+				img := h.Image()
+				x, y := int(a.Bounds.X), int(a.Bounds.Y-native.FocusRingOffset)
+				mid := x + int(a.Bounds.W/2)
+				outer, inner := img.RGBAAt(mid, y-3), img.RGBAAt(mid, y-1)
+				if !a.Focused || outer == img.RGBAAt(mid, y-5) || outer != inner {
+					t.Errorf("focus=%t outer=%v inner=%v", a.Focused, outer, inner)
+				}
+				corner := img.RGBAAt(x-int(native.FocusRingOffset)-3, y-3)
+				if (corner == outer) == rounded {
+					t.Errorf("rounded=%t corner=%v edge=%v", rounded, corner, outer)
+				}
+			}
+			edge(true)
+			icon.Set(nil)
+			h.SettleFrames(2)
+			edge(false)
+		})
+	}
+}
+
+func TestLinkRingTokenChanges(t *testing.T) {
+	base := theme.TokensFor(ui.DarkTheme())
+	source := ui.NewSignal(&base)
+	h := testkit.New(t, func() {
+		theme.WithTokens(source, func() {
+			link.Link("Guide", "archive:guide", link.Options{External: true})
+		}).Style(s.Padding(20))
+	}, testkit.WithSize(300, 100), testkit.WithPreferences(ui.Preferences{HighContrast: true}))
+	h.Key(0, ui.KeyTab)
+	h.SettleFrames(2)
+	change := func(update func(*theme.Tokens)) {
+		next := *source.Peek()
+		update(&next)
+		source.Set(&next)
+		h.SettleFrames(2)
+	}
+	change(func(tok *theme.Tokens) { tok.Focus.Ring = tok.Text.Primary })
+	check := func(rounded bool) {
+		t.Helper()
+		a := h.MustAccessByRole(ui.RoleLink, "Guide")
+		tok := source.Peek()
+		d := int(tok.Focus.Offset) + 3
+		y := int(a.Bounds.Y) - d
+		x := int(a.Bounds.X) - d
+		img := h.Image()
+		ink := tok.Focus.Ring
+		edge := img.RGBAAt(int(a.Bounds.Center().X), y)
+		if !a.Focused || edge.R != ink.R || edge.G != ink.G || edge.B != ink.B || (img.RGBAAt(x, y) == edge) == rounded {
+			t.Errorf("focus=%t rounded=%t ring=%v edge=%v corner=%v", a.Focused, rounded, ink, edge, img.RGBAAt(x, y))
+		}
+	}
+	check(true)
+	change(func(tok *theme.Tokens) { tok.Focus.Offset++ })
+	check(true)
+	change(func(tok *theme.Tokens) { tok.Radius.Small = 0 })
+	check(false)
+}
