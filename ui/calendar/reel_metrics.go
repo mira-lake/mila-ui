@@ -40,20 +40,26 @@ type reelMetricsCache struct {
 	fontSize    float32
 	dateTimeGap float32
 	colonW      float32
-	monthsShort [12]string
-	monthsLong  [12]string
-	dayLabels   [16]reelDayLabel
-	amText      string
-	pmText      string
-	relDayW     float32
-	monthW      float32
-	calDayW     float32
-	yearW       float32
-	num2W       float32
-	periodW     float32
+
+	strLocale     string
+	monthsReady   bool
+	periodReady   bool
+	relDayReady   bool
+	monthsShort   [12]string
+	monthsLong    [12]string
+	relDaySamples [6]string
+	amText        string
+	pmText        string
+
+	dayLabels  [16]reelDayLabel
+	yearLabels [16]reelYearLabel
+
+	tableHasSys  bool
+	tableTextGen uint64
+	textTable    textmeasure.Table
 }
 
-func measureReelTextWidth(c *ui.Context, font string, txt string, fontSize float32, weight s.Weight, tabular bool) float32 {
+func measureReelTextWidth(c *ui.Context, table *textmeasure.Table, font string, txt string, fontSize float32, weight s.Weight, tabular bool) float32 {
 	if txt == "" || c == nil {
 		return 0
 	}
@@ -61,54 +67,78 @@ func measureReelTextWidth(c *ui.Context, font string, txt string, fontSize float
 	if tabular {
 		features = "tnum"
 	}
-	w := textmeasure.WidthIn(c, nil, txt, font, fontSize, weight, features)
+	w := textmeasure.WidthIn(c, table, txt, font, fontSize, weight, features)
 	return float32(math.Ceil(float64(w)))
 }
 
-func (m *reelMetricsCache) ensure(c *ui.Context, key reelLayoutKey, fontSize float32) {
-	if m.layoutKey.locale == key.locale && m.layoutKey.family == key.family &&
-		m.layoutKey.hasSys == key.hasSys && m.layoutKey.textGen == key.textGen &&
-		m.fontSize == fontSize && m.num2W > 0 {
-		return
+func (m *reelMetricsCache) ensureStrings(c *ui.Context, locale string, layout calendarcore.ReelLayout, twentyFour bool) {
+	if m.strLocale != locale {
+		m.strLocale = locale
+		m.monthsReady = false
+		m.periodReady = false
+		m.relDayReady = false
 	}
-	locale := key.locale
-	m.fontSize = fontSize
+	if !twentyFour && !m.periodReady {
+		m.amText = reelText(c, "AM", nil)
+		m.pmText = reelText(c, "PM", nil)
+		m.periodReady = true
+	}
+	if layout == calendarcore.ReelCalendar && !m.monthsReady {
+		for i := range 12 {
+			sample := time.Date(2026, time.Month(i+1), 15, 12, 0, 0, 0, time.UTC)
+			m.monthsShort[i] = i18n.FormatDate(locale, sample, i18n.DateOptions{Skeleton: "MMM"})
+			m.monthsLong[i] = i18n.FormatDate(locale, sample, i18n.DateOptions{Skeleton: "MMMM"})
+		}
+		m.monthsReady = true
+	}
+	if layout != calendarcore.ReelCalendar && layout != calendarcore.ReelTime && !m.relDayReady {
+		for i, d := range []int{-1, 0, 1} {
+			m.relDaySamples[i] = i18n.FormatRelativeTime(locale, float64(d), i18n.RelativeDay, i18n.RelativeTimeOptions{Auto: true})
+		}
+		for i, sample := range []time.Time{
+			time.Date(2026, time.September, 30, 12, 0, 0, 0, time.UTC),
+			time.Date(2026, time.November, 28, 12, 0, 0, 0, time.UTC),
+			time.Date(2026, time.December, 23, 12, 0, 0, 0, time.UTC),
+		} {
+			m.relDaySamples[3+i] = formatReelDate(locale, sample, "MMMEd")
+		}
+		m.relDayReady = true
+	}
+}
 
+func (m *reelMetricsCache) measureGroupWidths(c *ui.Context, key reelLayoutKey, fontSize float32) calendarcore.ReelTextWidths {
+	if m.tableHasSys != key.hasSys || m.tableTextGen != key.textGen {
+		m.textTable.Clear()
+		m.tableHasSys = key.hasSys
+		m.tableTextGen = key.textGen
+	}
+	if m.textTable.Cap == 0 {
+		m.textTable.Cap = 128
+	}
+	m.ensureStrings(c, key.locale, key.layout, key.twentyFour)
 	measure := func(txt string) float32 {
-		return measureReelTextWidth(c, key.family, txt, fontSize, s.Medium, true)
+		return measureReelTextWidth(c, &m.textTable, key.family, txt, fontSize, s.Medium, true)
 	}
 
-	m.monthW = 0
-	for i := range 12 {
-		sample := time.Date(2026, time.Month(i+1), 15, 12, 0, 0, 0, time.UTC)
-		short := i18n.FormatDate(locale, sample, i18n.DateOptions{Skeleton: "MMM"})
-		long := i18n.FormatDate(locale, sample, i18n.DateOptions{Skeleton: "MMMM"})
-		m.monthsShort[i] = short
-		m.monthsLong[i] = long
-		m.monthW = max(m.monthW, measure(short))
+	var w calendarcore.ReelTextWidths
+	w.Num2 = max(measure("00"), measure("28"))
+	if !key.twentyFour {
+		w.Period = max(measure(m.amText), measure(m.pmText))
 	}
-
-	m.amText = reelText(c, "AM", nil)
-	m.pmText = reelText(c, "PM", nil)
-	m.periodW = max(measure(m.amText), measure(m.pmText))
-
-	m.num2W = max(measure("00"), measure("28"))
-	m.calDayW = max(measure("30"), measure("31"))
-	m.yearW = max(measure("2026"), measure("1999"))
-
-	m.relDayW = 0
-	for _, d := range []int{-1, 0, 1} {
-		w := i18n.FormatRelativeTime(locale, float64(d), i18n.RelativeDay, i18n.RelativeTimeOptions{Auto: true})
-		m.relDayW = max(m.relDayW, measure(w))
+	switch key.layout {
+	case calendarcore.ReelCalendar:
+		for i := range 12 {
+			w.Month = max(w.Month, measure(m.monthsShort[i]))
+		}
+		w.CalDay = max(measure("30"), measure("31"))
+		w.Year = max(measure("2026"), measure("1999"))
+	case calendarcore.ReelTime:
+	default:
+		for _, sample := range m.relDaySamples {
+			w.RelDay = max(w.RelDay, measure(sample))
+		}
 	}
-	for _, sample := range []time.Time{
-		time.Date(2026, time.September, 30, 12, 0, 0, 0, time.UTC),
-		time.Date(2026, time.November, 28, 12, 0, 0, 0, time.UTC),
-		time.Date(2026, time.December, 23, 12, 0, 0, 0, time.UTC),
-	} {
-		str := formatReelDate(locale, sample, "MMMEd")
-		m.relDayW = max(m.relDayW, measure(str))
-	}
+	return w
 }
 
 type reelLayoutKey struct {
@@ -146,20 +176,12 @@ func (m *reelMetricsCache) measureColumns(c *ui.Context, tok *theme.Tokens, p ca
 	m.colBuf = columns
 	specs := m.colBuf[:n]
 	hasDateCols := calendarcore.ReelDateColumnCount(p.Layout) > 0
-	fontSize, dateGap, colonW := calendarcore.FitColumnWidths(specs, hasDateCols, availableWidth, fontSize, func(fs float32) calendarcore.ReelTextWidths {
-		m.ensure(c, key, fs)
-		return calendarcore.ReelTextWidths{
-			RelDay: m.relDayW,
-			Month:  m.monthW,
-			CalDay: m.calDayW,
-			Year:   m.yearW,
-			Num2:   m.num2W,
-			Period: m.periodW,
-		}
+	fittedFontSize, dateGap, colonW := calendarcore.FitColumnWidths(specs, hasDateCols, availableWidth, fontSize, func(fs float32) calendarcore.ReelTextWidths {
+		return m.measureGroupWidths(c, key, fs)
 	})
 	for i := range specs {
 		specs[i].Label = reelText(c, specs[i].Label, nil)
 	}
-	m.layoutKey, m.colCount, m.dateTimeGap, m.colonW = key, n, dateGap, colonW
-	return m.colBuf[:n], fontSize, dateGap, colonW
+	m.layoutKey, m.colCount, m.fontSize, m.dateTimeGap, m.colonW = key, n, fittedFontSize, dateGap, colonW
+	return m.colBuf[:n], fittedFontSize, dateGap, colonW
 }

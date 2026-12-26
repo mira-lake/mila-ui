@@ -19,7 +19,7 @@ func Direction(c *ui.Context, el ui.Element) ui.Direction {
 func WatchDirection(c *ui.Context, el ui.Element) ui.Reader[ui.Direction] {
 	read := func() ui.Direction { return Direction(c, el) }
 	dir := ui.NewSignal(ui.Untrack(read)).OwnedWrite()
-	ui.Watch(read, func(next, _ ui.Direction) { dir.Set(next) })
+	readers.WatchInt(func() int { return int(read()) }, func(next, _ int) { dir.Set(ui.Direction(next)) })
 	return dir
 }
 
@@ -29,8 +29,8 @@ func WatchRTL(c *ui.Context, el ui.Element, changed ...func(bool)) *ui.Signal[bo
 	read := func() ui.Direction { return Direction(c, el) }
 	rtl := ui.NewSignal(ui.Untrack(read) == ui.RightToLeft).OwnedWrite()
 	ready := false
-	ui.Watch(read, func(next, _ ui.Direction) {
-		value := next == ui.RightToLeft
+	readers.WatchInt(func() int { return int(read()) }, func(next, _ int) {
+		value := ui.Direction(next) == ui.RightToLeft
 		rtl.Set(value)
 		if ready {
 			for _, notify := range changed {

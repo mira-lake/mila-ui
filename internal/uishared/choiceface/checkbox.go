@@ -135,7 +135,7 @@ func CheckboxBox(owner ui.Element, o CheckboxBoxOptions) ui.Element {
 
 	var tokenReader ui.Reader[uint8]
 	if !readers.IsNil(o.StateReader) {
-		tokenReader = ui.NewMemo(func() uint8 { return uint8(o.StateReader.Get()) })
+		tokenReader = readers.Memo(func() uint8 { return uint8(o.StateReader.Get()) })
 	}
 	swell := newPressSwell(inViewTarget, PressSwellOptions{
 		Pressed:            o.Pressed,

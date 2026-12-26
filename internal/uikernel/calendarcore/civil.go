@@ -1,6 +1,7 @@
 package calendarcore
 
 import (
+	"math"
 	"time"
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
@@ -56,7 +57,8 @@ func CivilIn(d time.Time, loc *time.Location) time.Time {
 }
 
 // CivilDate constructs the first valid local instant on the given civil date in
-// loc, handling midnight DST jumps via ZoneBounds. A nil loc defaults to time.UTC.
+// loc, handling midnight DST jumps and fall-back midnights via ZoneBounds. A
+// nil loc defaults to time.UTC.
 func CivilDate(year int, month time.Month, day int, loc *time.Location) time.Time {
 	if loc == nil {
 		loc = time.UTC
@@ -64,6 +66,23 @@ func CivilDate(year int, month time.Month, day int, loc *time.Location) time.Tim
 	target := time.Date(year, month, day, 0, 0, 0, 0, time.UTC)
 	d := time.Date(year, month, day, 0, 0, 0, 0, loc)
 	if SameDate(d, target) {
+		if start, _ := d.ZoneBounds(); !start.IsZero() && SameDate(start, target) && !start.After(d) {
+			prev := start.Add(-time.Nanosecond)
+			if SameDate(prev, target) {
+				first := prev.Add(
+					-time.Duration(prev.Hour())*time.Hour -
+						time.Duration(prev.Minute())*time.Minute -
+						time.Duration(prev.Second())*time.Second -
+						time.Duration(prev.Nanosecond()),
+				)
+				if SameDate(first, target) && first.Before(d) {
+					return first
+				}
+				if pStart, _ := prev.ZoneBounds(); !pStart.IsZero() && SameDate(pStart, target) && pStart.Before(d) {
+					return pStart
+				}
+			}
+		}
 		return d
 	}
 	// A clock jump at midnight can make time.Date return the previous
@@ -77,6 +96,30 @@ func CivilDate(year int, month time.Month, day int, loc *time.Location) time.Tim
 		return start
 	}
 	return noon
+}
+
+func civilDateExact(year int, month time.Month, day int, loc *time.Location) (time.Time, bool) {
+	if loc == nil {
+		loc = time.UTC
+	}
+	target := time.Date(year, month, day, 0, 0, 0, 0, time.UTC)
+	d := CivilDate(year, month, day, loc)
+	if !SameDate(d, target) {
+		return time.Time{}, false
+	}
+	return d, true
+}
+
+func stepExistingCivilDate(year int, month time.Month, day, dir int, loc *time.Location) (time.Time, bool) {
+	if dir == 0 {
+		dir = 1
+	}
+	for i := range 8 {
+		if d, ok := civilDateExact(year, month, day+i*dir, loc); ok {
+			return d, true
+		}
+	}
+	return CivilDate(year, month, day, loc), false
 }
 
 // AddCivilDays adds days civil calendar days to d in d's location.
@@ -115,26 +158,62 @@ func ShiftMonth(d time.Time, n int) time.Time {
 	return CivilDate(d.Year(), month, min(d.Day(), DaysInMonth(d.Year(), month)), d.Location())
 }
 
-// DateDays returns the inclusive count of civil days from a to b using UTC
-// Unix seconds so multi-century spans do not saturate time.Duration.
+func civilSerialYMD(year, month, day int) int64 {
+	y := int64(year)
+	m := int64(month)
+	if m <= 2 {
+		y--
+	}
+	var era int64
+	if y >= 0 {
+		era = y / 400
+	} else {
+		era = (y - 399) / 400
+	}
+	yoe := y - era*400
+	var doy int64
+	if m > 2 {
+		doy = (153*(m-3)+2)/5 + int64(day) - 1
+	} else {
+		doy = (153*(m+9)+2)/5 + int64(day) - 1
+	}
+	doe := yoe*365 + yoe/4 - yoe/100 + doy
+	return era*146097 + doe - 719468
+}
+
+func dateDays64(a, b time.Time) int64 {
+	return CivilSerial(b) - CivilSerial(a) + 1
+}
+
+func clampInt64ToInt(v int64) int {
+	if v > math.MaxInt {
+		return math.MaxInt
+	}
+	if v < math.MinInt {
+		return math.MinInt
+	}
+	return int(v)
+}
+
+// DateDays returns the inclusive count of civil days from a to b using
+// overflow-safe proleptic Gregorian day serials.
 func DateDays(a, b time.Time) int {
-	x := time.Date(a.Year(), a.Month(), a.Day(), 0, 0, 0, 0, time.UTC)
-	y := time.Date(b.Year(), b.Month(), b.Day(), 0, 0, 0, 0, time.UTC)
-	return int((y.Unix()-x.Unix())/86400) + 1
+	return clampInt64ToInt(dateDays64(a, b))
 }
 
 // DiffAbsDays returns the absolute number of civil days between a and b.
 func DiffAbsDays(a, b time.Time) int {
-	d := DateDays(a, b) - 1
+	d := CivilSerial(b) - CivilSerial(a)
 	if d < 0 {
-		return -d
+		d = -d
 	}
-	return d
+	return clampInt64ToInt(d)
 }
 
 // CivilSerial returns a monotonic UTC day number for d's civil calendar date.
 func CivilSerial(d time.Time) int64 {
-	return time.Date(d.Year(), d.Month(), d.Day(), 0, 0, 0, 0, time.UTC).Unix() / 86400
+	y, m, day := d.Date()
+	return civilSerialYMD(y, int(m), day)
 }
 
 // MonthIndex returns a monotonic integer index for d's year and month.

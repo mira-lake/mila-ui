@@ -248,11 +248,7 @@ func ResolveSyntaxColors(code *SyntaxColors, style Style, dark, flatResting bool
 	}
 	activeBg := Composite(code.ActiveLine, code.Background)
 	fit := func(ink color.RGBA) color.RGBA {
-		bg := code.Background
-		if contrastRatio(ink, activeBg) < contrastRatio(ink, bg) {
-			bg = activeBg
-		}
-		return fitInk(ink, bg, syntaxContrast, faceText)
+		return fitInkDual(ink, code.Background, activeBg, syntaxContrast, faceText)
 	}
 	code.Cursor = fitInk(code.Cursor, activeBg, contrastNormalText, faceText)
 	code.LineNumber = fit(readableInk(faceTextMuted, code.Background, faceText))

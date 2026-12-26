@@ -199,3 +199,27 @@ func TestEvaluateExitMidpointChoreographySemantics(t *testing.T) {
 		t.Fatalf("zero width = %+v, want zero", s)
 	}
 }
+
+func TestExitFrameSampleRejectsNonFiniteCoordinates(t *testing.T) {
+	nan := float32(math.NaN())
+	posInf := float32(math.Inf(1))
+	negInf := float32(math.Inf(-1))
+	badPoints := [][2]float32{
+		{nan, 100},
+		{100, nan},
+		{posInf, 100},
+		{100, posInf},
+		{negInf, 100},
+		{100, negInf},
+	}
+	for _, style := range []ExitStyle{ExitRipple, ExitSweep, ExitZoomFade} {
+		for _, progress := range []float32{0, 0.35, 1} {
+			frame := NewExitFrame(style, progress, 800, 600, 0.5, 0.48)
+			for _, pt := range badPoints {
+				if got := frame.Sample(pt[0], pt[1]); got != (ExitSample{}) {
+					t.Errorf("%s p=%v Sample(%v, %v) = %+v, want zero", style, progress, pt[0], pt[1], got)
+				}
+			}
+		}
+	}
+}
