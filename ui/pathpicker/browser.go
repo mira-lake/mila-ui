@@ -1,8 +1,6 @@
 package pathpicker
 
 import (
-	"slices"
-
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
@@ -49,8 +47,9 @@ func renderInputDialog(h *binding, onDismiss func()) {
 	c := h.c
 	tokens := h.gate.tokens
 	nav := browserNavigation(h)
+	places := browserPlaces(h)
 	container := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Grow(1), s.MinHeight(0)).
-		Disabled(func() bool { return nav.Get().disabled }).DimDisabled(false)
+		Disabled(func() bool { return h.view.Get().disabled }).DimDisabled(false)
 	narrow := ui.NewMemo(func() bool {
 		w := c.Size().Get().Width
 		if width := h.opts.Width; width > 0 {
@@ -65,24 +64,26 @@ func renderInputDialog(h *binding, onDismiss func()) {
 			s.Background(func() s.Color { tok := tokens.Get(); return tok.RestingSurface(tok.Surface.Overlay) }),
 			s.BorderColor(func() s.Color { return tokens.Get().Border.Separator }),
 		).Children(func() {
-			ui.DynamicOn(nav.Get, func(v *view) { renderBrowserTitleRow(h, v, onDismiss, draftList, false) })
-			renderOmnibar(h, true, draftList, nav)
+			renderBrowserTitleRow(h, onDismiss, draftList, nil, nil)
+			renderOmnibar(h, true, draftList)
 			ui.DynamicOn(nav.Get, func(v *view) {
 				renderBreadcrumbBar(h, v, draftList)
 			})
 		})
-		ui.Dynamic(func() {
-			v := nav.Get()
-			if narrow.Get() && hasPlaces(v) {
-				renderPlacesStrip(h, v)
-			}
+		ui.Show(narrow, func() {
+			ui.DynamicOn(places.Get, func(p *placesSnapshot) {
+				if p.hasPlaces() {
+					renderPlacesStrip(h, p)
+				}
+			})
 		})
 		ui.Row().Style(s.Width(s.Fill), s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Align(s.Stretch)).Children(func() {
-			ui.Dynamic(func() {
-				v := nav.Get()
-				if !narrow.Get() && hasPlaces(v) {
-					renderPlacesRail(h, v, draftList)
-				}
+			ui.Show(func() bool { return !narrow.Get() }, func() {
+				ui.DynamicOn(places.Get, func(p *placesSnapshot) {
+					if p.hasPlaces() {
+						renderPlacesRail(h, p, draftList)
+					}
+				})
 			})
 			renderDirectoryViewport(h, false, nil)
 		})
@@ -90,43 +91,36 @@ func renderInputDialog(h *binding, onDismiss func()) {
 	})
 }
 
-// Selection and host receipts can change the listing while the navigation
-// controls stay the same. Keep those buttons, their focus and scroll positions
-// mounted. The summary and footer follow the live target separately.
+// Track only structural breadcrumb inputs so selection, places, header copy,
+// and toolbar states never remount the breadcrumb bar.
 func browserNavigation(h *binding) ui.Reader[*view] {
 	type navigation struct {
-		dir, home, title, subtitle, locale         string
-		style                                      pathcore.Style
-		status                                     pathcore.LoadStatus
-		direction                                  ui.Direction
-		tokStamp                                   uint64
-		disabled, creating, hidden, filtered, auto bool
+		dir, home string
+		style     pathcore.Style
+		status    pathcore.LoadStatus
+		direction ui.Direction
+		disabled  bool
 	}
 	var last navigation
 	var previous *view
 	return ui.NewMemo(func() *view {
 		v := h.view.Get()
 		next := navigation{
-			dir: v.sess.parts.Dir, home: v.homePath, title: v.title, subtitle: v.contextSubtitle, locale: i18n.ResolveLocaleIn(h.c),
+			dir: v.sess.parts.Dir, home: v.homePath,
 			style: v.sess.style, status: h.state.dir.Status,
-			direction: h.c.Direction(), tokStamp: paintutil.TokenStamp(h.gate.tokens.Get()),
-			disabled: v.disabled,
-			creating: h.state.create.Open, hidden: h.state.showHidden, filtered: v.sess.parts.Query != "",
-			auto: pathcore.ShouldRevealHidden(false, v.sess.parts.Query),
+			direction: h.c.Direction(),
+			disabled:  v.disabled,
 		}
-		// Hosts may edit lists in place. Keep an independent copy, but
-		// don't allocate new lists on every change of selection.
-		if previous != nil && next == last && slices.Equal(previous.shortcuts, v.shortcuts) &&
-			slices.Equal(previous.favorites, v.favorites) && slices.Equal(previous.recent, v.recent) {
+		if previous != nil && next == last {
 			return previous
 		}
 		snapshot := *v
 		snapshot.sess.items = nil
 		snapshot.sess.rowKeys = nil
 		snapshot.sess.rowIndex = nil
-		snapshot.shortcuts = slices.Clone(v.shortcuts)
-		snapshot.favorites = slices.Clone(v.favorites)
-		snapshot.recent = slices.Clone(v.recent)
+		snapshot.shortcuts = nil
+		snapshot.favorites = nil
+		snapshot.recent = nil
 		previous, last = &snapshot, next
 		return previous
 	})
@@ -135,6 +129,15 @@ func browserNavigation(h *binding) ui.Reader[*view] {
 func mountBrowserSurface(h *binding, container ui.Element, onDismiss func()) {
 	size := container.Size()
 	nav := browserNavigation(h)
+	places := browserPlaces(h)
+	inDialog := onDismiss != nil
+	var showHeader ui.Reader[bool]
+	if !inDialog {
+		showHeader = ui.NewMemo(func() bool {
+			v := h.view.Get()
+			return v.title != "" || v.contextSubtitle != ""
+		})
+	}
 	narrow := ui.NewMemo(func() bool {
 		width := size.Get().Width
 		if width <= 0 {
@@ -147,24 +150,24 @@ func mountBrowserSurface(h *binding, container ui.Element, onDismiss func()) {
 	})
 	container.Children(func() {
 		ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Padding(12, 16), s.Gap(10)).Children(func() {
-			ui.Dynamic(func() { renderBrowserTitleRow(h, nav.Get(), onDismiss, browserList, narrow.Get()) })
+			renderBrowserTitleRow(h, onDismiss, browserList, narrow, showHeader)
 			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(8), s.Shrink(0)).Children(func() {
-				renderOmnibar(h, onDismiss != nil, browserList, nav)
-				ui.Dynamic(func() {
-					v := nav.Get()
-					if onDismiss != nil || v.title == "" && v.contextSubtitle == "" {
-						renderDirectoryTools(h, v, browserList, narrow.Get())
-						if onDismiss == nil {
-							renderPathPickerHelpTip(h, 24)
-						}
+				renderOmnibar(h, inDialog, browserList)
+				if inDialog {
+					renderDirectoryTools(h, browserList, narrow)
+				} else {
+					ui.Show(func() bool { return !showHeader.Get() }, func() {
+						renderDirectoryTools(h, browserList, narrow)
+						renderPathPickerHelpTip(h, 24)
+					})
+				}
+			})
+			ui.Show(narrow, func() {
+				ui.DynamicOn(places.Get, func(p *placesSnapshot) {
+					if p.hasPlaces() {
+						renderPlacesStrip(h, p)
 					}
 				})
-			})
-			ui.Dynamic(func() {
-				v := nav.Get()
-				if narrow.Get() && hasPlaces(v) {
-					renderPlacesStrip(h, v)
-				}
 			})
 			ui.Column().Style(
 				s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.MinWidth(0), s.Overflow(s.Clip),
@@ -174,86 +177,101 @@ func mountBrowserSurface(h *binding, container ui.Element, onDismiss func()) {
 			).Children(func() {
 				ui.DynamicOn(nav.Get, func(v *view) { renderBreadcrumbBar(h, v, browserList) })
 				ui.Row().Style(s.Width(s.Fill), s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Align(s.Stretch)).Children(func() {
-					ui.Dynamic(func() {
-						v := nav.Get()
-						if !narrow.Get() && hasPlaces(v) {
-							renderPlacesRail(h, v, browserList)
-						}
+					ui.Show(func() bool { return !narrow.Get() }, func() {
+						ui.DynamicOn(places.Get, func(p *placesSnapshot) {
+							if p.hasPlaces() {
+								renderPlacesRail(h, p, browserList)
+							}
+						})
 					})
 					renderListing(h, browserList, nil)
 				})
 			})
 		})
-		if onDismiss != nil || !h.opts.HideFooter {
+		if inDialog || !h.opts.HideFooter {
 			bindFooter(h, onDismiss, browserList)
 		}
 	})
 }
 
-func renderBrowserTitleRow(h *binding, v *view, onDismiss func(), kind listingKind, narrow bool) {
+func renderBrowserTitleRow(h *binding, onDismiss func(), kind listingKind, narrow ui.Reader[bool], showHeader ui.Reader[bool]) {
 	c := h.c
 	tokens := h.gate.tokens
 	inDialog := onDismiss != nil
-	title := v.title
-	if title == "" && inDialog {
-		if h.opts.Mode == ModeFile {
-			title = i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerTitleFile", nil)
-		} else {
-			title = i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerTitleDir", nil)
-		}
-	}
-	if title == "" && v.contextSubtitle == "" && !inDialog {
-		return
+	hasTitle := ui.NewMemo(func() bool { return inDialog || h.view.Get().title != "" })
+	hasSubtitle := ui.NewMemo(func() bool { return h.view.Get().contextSubtitle != "" })
+
+	renderRow := func() {
+		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(8)).Children(func() {
+			if kind == browserList {
+				ui.Icon(icons.FolderOpen()).Style(
+					s.Size(20),
+					s.TextColor(func() s.Color { return tokens.Get().Accent.Blue.Text }),
+					s.Shrink(0),
+				).AccessHidden(true)
+			}
+			ui.Show(hasTitle, func() {
+				titleText := func() string {
+					if t := h.view.Get().title; t != "" {
+						return t
+					}
+					if !inDialog {
+						return ""
+					}
+					if h.opts.Mode == ModeFile {
+						return i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerTitleFile", nil)
+					}
+					return i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerTitleDir", nil)
+				}
+				heading := ui.Text(titleText).Style(
+					s.FontSize(func() float32 { return tokens.Get().Typography.Subheading }),
+					s.FontWeight(600),
+					paintutil.PrimaryText(tokens),
+					s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…"),
+				)
+				if narrow != nil {
+					heading.Style(s.When(narrow.Get, s.Shrink(0), s.MaxWidth(s.Percent(48))))
+				}
+			})
+			ui.Show(hasSubtitle, func() {
+				subtitleText := func() string { return h.view.Get().contextSubtitle }
+				if kind == browserList {
+					ui.Text(subtitleText).Style(
+						paintutil.CaptionSize(tokens),
+						paintutil.MutedText(tokens),
+						s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…"),
+					)
+				} else {
+					tag.Tag(subtitleText, tag.Options{
+						Size: tag.Micro,
+						Pill: true,
+					}).Style(
+						s.Shrink(1), s.MinHeight(22), s.Padding(0, 8),
+						s.Background(func() s.Color { tok := tokens.Get(); return tok.RestingSurface(tok.Surface.Base) }),
+						paintutil.SubtleBorder(tokens),
+					)
+				}
+			})
+			ui.Spacer().Style(s.MinWidth(4))
+			if !inDialog {
+				renderDirectoryTools(h, kind, narrow)
+			}
+			ui.Row().Style(s.Shrink(0), s.Align(s.Center), s.Gap(4)).Children(func() {
+				renderPathPickerHelpTip(h, 26)
+				if inDialog {
+					overlaychrome.CloseButton(c, "dialogClose", func() {
+						if h.allowed() {
+							onDismiss()
+						}
+					}).Style(s.Width(26), s.Height(26))
+				}
+			})
+		})
 	}
 
-	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(8)).Children(func() {
-		if kind == browserList {
-			ui.Icon(icons.FolderOpen()).Style(
-				s.Size(20),
-				s.TextColor(func() s.Color { return tokens.Get().Accent.Blue.Text }),
-				s.Shrink(0),
-			).AccessHidden(true)
-		}
-		if title != "" {
-			heading := ui.Text(title).Style(
-				s.FontSize(func() float32 { return tokens.Get().Typography.Subheading }),
-				s.FontWeight(600),
-				paintutil.PrimaryText(tokens),
-				s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…"),
-			)
-			if narrow {
-				heading.Style(s.Shrink(0), s.MaxWidth(s.Percent(48)))
-			}
-		}
-		if kind == browserList && v.contextSubtitle != "" {
-			ui.Text(v.contextSubtitle).Style(
-				paintutil.CaptionSize(tokens),
-				paintutil.MutedText(tokens),
-				s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…"),
-			)
-		} else if v.contextSubtitle != "" {
-			tag.Tag(v.contextSubtitle, tag.Options{
-				Size: tag.Micro,
-				Pill: true,
-			}).Style(
-				s.Shrink(1), s.MinHeight(22), s.Padding(0, 8),
-				s.Background(func() s.Color { tok := tokens.Get(); return tok.RestingSurface(tok.Surface.Base) }),
-				paintutil.SubtleBorder(tokens),
-			)
-		}
-		ui.Spacer().Style(s.MinWidth(4))
-		if !inDialog {
-			renderDirectoryTools(h, v, kind, narrow)
-		}
-		ui.Row().Style(s.Shrink(0), s.Align(s.Center), s.Gap(4)).Children(func() {
-			renderPathPickerHelpTip(h, 26)
-			if inDialog {
-				overlaychrome.CloseButton(c, "dialogClose", func() {
-					if h.allowed() {
-						onDismiss()
-					}
-				}).Style(s.Width(26), s.Height(26))
-			}
-		})
-	})
+	if showHeader != nil {
+		ui.Show(showHeader.Get, renderRow)
+		return
+	}
+	renderRow()
 }

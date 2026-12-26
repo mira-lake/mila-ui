@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/helptipcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlaychrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
@@ -69,79 +70,112 @@ func renderCardBody(
 		return true
 	}
 
-	buildUpperContent := func(title, md string) {
-		hasHeader := strings.TrimSpace(title) != "" || strings.TrimSpace(md) != ""
-		hasContentAbove := false
+	hasFooter := actionHasLabel(cfg.footer)
+	nonEmptySections := make([]Section, 0, len(cfg.sections))
+	for _, sec := range cfg.sections {
+		if !sec.empty() {
+			nonEmptySections = append(nonEmptySections, sec)
+		}
+	}
+	hasSections := len(nonEmptySections) > 0
 
-		// 1. Optional top summary block (title + concise Markdown overview).
-		if hasHeader {
-			hasContentAbove = true
+	titleText := ui.NewMemo(func() string { return prop.ReadText(cfg.title) })
+	hasTitle := ui.NewMemo(func() bool { return strings.TrimSpace(titleText.Get()) != "" })
+
+	mdText := ui.NewMemo(func() string { return prop.ReadText(cfg.markdown) })
+	mdBlocks := ui.NewMemoFunc(func() []helptipcore.Block {
+		return helptipcore.ParseBlocks(mdText.Get())
+	}, blocksEqual)
+	hasMD := ui.NewMemo(func() bool { return len(mdBlocks.Get()) > 0 })
+	singleParaMD := ui.NewMemo(func() bool {
+		b := mdBlocks.Get()
+		return len(b) == 1 && b[0].Kind == helptipcore.BlockParagraph
+	})
+
+	hasHeader := ui.NewMemo(func() bool { return hasTitle.Get() || hasMD.Get() })
+	hasUpper := ui.NewMemo(func() bool { return hasSections || hasHeader.Get() })
+
+	renderDynamicMarkdown := func() {
+		ui.Show(singleParaMD, func() {
 			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(5)).Children(func() {
-				if strings.TrimSpace(title) != "" {
-					ui.Text(title).Style(
+				ui.Spans(func() []ui.Span {
+					b := mdBlocks.Get()
+					if len(b) == 0 {
+						return nil
+					}
+					return overlaychrome.HelpInlineSpans(*tokens.Get(), b[0].Runs)
+				}).Style(
+					s.Width(s.Fill),
+					s.MinWidth(0),
+					s.LineHeight(theme.LineHeightCaption),
+					paintutil.CaptionSize(tokens),
+				)
+			})
+		}, func() {
+			ui.Show(hasMD, func() {
+				var blocks []helptipcore.Block
+				var rev uint64
+				mount.KeyedUint64(func() uint64 {
+					blocks = mdBlocks.Get()
+					rev++
+					return rev
+				}, func(uint64) {
+					renderParsedMarkdownBlocks(tokens, blocks)
+				})
+			})
+		})
+	}
+
+	buildUpperContent := func() {
+		// 1. Optional top summary block (title + concise Markdown overview).
+		ui.Show(hasHeader, func() {
+			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(5)).Children(func() {
+				ui.Show(hasTitle, func() {
+					ui.Text(titleText).Style(
 						paintutil.PrimaryLabel(tokens),
 						s.FontWeight(s.Semibold),
 						s.LineHeight(theme.LineHeightCompact),
 					)
-				}
-				if strings.TrimSpace(md) != "" {
-					renderMarkdownBlocks(tokens, md)
-				}
+				})
+				renderDynamicMarkdown()
 			})
-		}
+		})
 
 		// 2. Grouped sections separated automatically by crisp hairline dividers.
-		for _, sec := range cfg.sections {
-			if sec.empty() {
-				continue
-			}
-			if hasContentAbove {
+		for i, sec := range nonEmptySections {
+			if i == 0 {
+				ui.Show(hasHeader, func() {
+					renderHairlineDivider(tokens)
+				})
+			} else {
 				renderHairlineDivider(tokens)
 			}
-			hasContentAbove = true
+			secCopy := sec
 			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(6)).Children(func() {
-				if strings.TrimSpace(sec.Heading) != "" {
-					ui.Text(sec.Heading).Style(
-						paintutil.MicroSize(tokens),
-						paintutil.MutedText(tokens),
-						s.FontWeight(s.Semibold),
-						s.SingleLine(true),
-					)
+				if strings.TrimSpace(secCopy.Heading) != "" {
+					overlaychrome.HelpSectionHeading(tokens, prop.Str(secCopy.Heading))
 				}
-				if strings.TrimSpace(sec.Markdown) != "" {
-					renderMarkdownBlocks(tokens, sec.Markdown)
+				if strings.TrimSpace(secCopy.Markdown) != "" {
+					renderMarkdownBlocks(tokens, secCopy.Markdown)
 				}
-				if len(sec.Shortcuts) > 0 {
-					renderShortcutRows(tokens, sec.Shortcuts)
+				if len(secCopy.Shortcuts) > 0 {
+					renderShortcutRows(tokens, secCopy.Shortcuts)
 				}
-				if sec.Body != nil {
+				if secCopy.Body != nil {
 					if cfg.readOnlyHover {
 						// Enforce read-only semantics for custom slots inside
 						// TriggerHover while keeping static legend colors intact.
 						ui.Box().Style(s.Width(s.Fill), s.MinWidth(0)).
-							Disabled(true).DimDisabled(false).Children(sec.Body)
+							Disabled(true).DimDisabled(false).Children(secCopy.Body)
 					} else {
-						sec.Body()
+						secCopy.Body()
 					}
 				}
 			})
 		}
 	}
 
-	hasFooter := actionHasLabel(cfg.footer)
-	hasSections := false
-	for _, sec := range cfg.sections {
-		if !sec.empty() {
-			hasSections = true
-			break
-		}
-	}
-
-	renderBodyInner := func(title, md string, canPin bool) {
-		hasHeader := strings.TrimSpace(title) != "" || strings.TrimSpace(md) != ""
-		hasUpper := hasHeader || hasSections
-		pinned := hasFooter && hasUpper && canPin
-
+	renderBodyInner := func(pinned bool) {
 		if pinned {
 			col := ui.Column().Style(
 				s.Width(s.Fill),
@@ -153,9 +187,7 @@ func renderCardBody(
 			).DimDisabled(false)
 			col.Children(func() {
 				ui.ScrollView().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Shrink(1)).Children(func() {
-					ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), s.Padding(12, 14, 10, 14), s.Gap(10)).Children(func() {
-						buildUpperContent(title, md)
-					})
+					ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), s.Padding(12, 14, 10, 14), s.Gap(10)).Children(buildUpperContent)
 				})
 				ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), s.Padding(0, 14, 12, 14), s.Gap(10)).Children(func() {
 					renderHairlineDivider(tokens)
@@ -166,42 +198,40 @@ func renderCardBody(
 		}
 
 		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), s.Padding(12, 14), s.Gap(10)).DimDisabled(false).Children(func() {
-			buildUpperContent(title, md)
+			buildUpperContent()
 			if hasFooter {
-				if hasUpper {
+				ui.Show(hasUpper, func() {
 					renderHairlineDivider(tokens)
-				}
+				})
 				renderFooterAction(c, tokens, rtl, cfg.footer, cfg.readOnlyHover, beginClose, isBodyAvailable)
 			}
 		})
 	}
 
-	isDynamicBody := cfg.title != nil || cfg.markdown != nil || (hasFooter && maxContentHeight != nil)
 	host.Children(func() {
-		if !isDynamicBody {
-			renderBodyInner("", "", false)
+		if !hasFooter || maxContentHeight == nil {
+			renderBodyInner(false)
 			return
 		}
-		var (
-			curTitle string
-			curMD    string
-			curPin   bool
-		)
-		mount.KeyedString(func() string {
-			curTitle = prop.ReadText(cfg.title)
-			curMD = prop.ReadText(cfg.markdown)
-			curPin = hasFooter && maxContentHeight != nil && maxContentHeight.Get() >= minPinnedFooterContentH
-			prefix := "0\x00"
-			if curPin {
-				prefix = "1\x00"
-			}
-			return prefix + curTitle + "\x00" + curMD
-		}, func(_ string) {
-			renderBodyInner(curTitle, curMD, curPin)
+		pinned := ui.NewMemo(func() bool {
+			return hasUpper.Get() && maxContentHeight.Get() >= minPinnedFooterContentH
 		})
+		ui.Show(pinned, func() { renderBodyInner(true) }, func() { renderBodyInner(false) })
 	})
 
 	return host
+}
+
+func blocksEqual(a, b []helptipcore.Block) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i].Kind != b[i].Kind || !slices.Equal(a[i].Runs, b[i].Runs) {
+			return false
+		}
+	}
+	return true
 }
 
 func renderHairlineDivider(tokens ui.Reader[*theme.Tokens]) {
@@ -212,7 +242,10 @@ func renderHairlineDivider(tokens ui.Reader[*theme.Tokens]) {
 }
 
 func renderMarkdownBlocks(tokens ui.Reader[*theme.Tokens], raw string) {
-	blocks := helptipcore.ParseBlocks(raw)
+	renderParsedMarkdownBlocks(tokens, helptipcore.ParseBlocks(raw))
+}
+
+func renderParsedMarkdownBlocks(tokens ui.Reader[*theme.Tokens], blocks []helptipcore.Block) {
 	if len(blocks) == 0 {
 		return
 	}
@@ -233,7 +266,7 @@ func renderMarkdownBlocks(tokens ui.Reader[*theme.Tokens], raw string) {
 						s.Background(func() s.Color { return tokens.Get().Text.Tertiary }),
 					).AccessHidden(true)
 					ui.Spans(func() []ui.Span {
-						return buildInlineSpans(*tokens.Get(), block.Runs)
+						return overlaychrome.HelpInlineSpans(*tokens.Get(), block.Runs)
 					}).Style(
 						s.Grow(1),
 						s.MinWidth(0),
@@ -243,7 +276,7 @@ func renderMarkdownBlocks(tokens ui.Reader[*theme.Tokens], raw string) {
 				})
 			default:
 				ui.Spans(func() []ui.Span {
-					return buildInlineSpans(*tokens.Get(), block.Runs)
+					return overlaychrome.HelpInlineSpans(*tokens.Get(), block.Runs)
 				}).Style(
 					s.Width(s.Fill),
 					s.MinWidth(0),
@@ -255,132 +288,23 @@ func renderMarkdownBlocks(tokens ui.Reader[*theme.Tokens], raw string) {
 	})
 }
 
-func buildInlineSpans(tok theme.Tokens, runs []helptipcore.InlineRun) []ui.Span {
-	spans := make([]ui.Span, 0, len(runs))
-	for _, r := range runs {
-		switch r.Kind {
-		case helptipcore.RunStrong:
-			spans = append(spans, ui.Span{
-				Text:  r.Text,
-				Style: s.Of(s.TextColor(tok.Text.Primary), s.FontWeight(s.Semibold)),
-			})
-		case helptipcore.RunEmphasis:
-			spans = append(spans, ui.Span{
-				Text:  r.Text,
-				Style: s.Of(s.TextColor(tok.Text.Secondary), s.Italic(true)),
-			})
-		case helptipcore.RunCode:
-			codeStyle := s.Of(
-				s.Font(tok.Typography.MonoFont),
-				s.FontSize(tok.Typography.Micro),
-				s.FontWeight(s.Medium),
-				s.TextColor(tok.Text.Primary),
-			)
-			if !tok.Traits.FlatRestingSurfaces {
-				codeStyle = s.Of(
-					codeStyle,
-					s.Background(tok.Surface.Hover),
-					s.Radius(tok.Radius.Small),
-					s.Padding(1, 4),
-				)
-			}
-			spans = append(spans, ui.Span{
-				Text:  r.Text,
-				Style: codeStyle,
-			})
-		default:
-			spans = append(spans, ui.Span{
-				Text:  r.Text,
-				Style: s.TextColor(tok.Text.Secondary),
-			})
-		}
-	}
-	return spans
-}
-
 func renderShortcutRows(tokens ui.Reader[*theme.Tokens], items []ShortcutItem) {
-	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(5)).Children(func() {
-		for _, item := range items {
-			it := item
-			ui.Row().Style(
-				s.Width(s.Fill),
-				s.MinWidth(0),
-				s.Wrap(true),
-				s.Align(s.Center),
-				s.Justify(s.SpaceBetween),
-				s.GapX(10),
-				s.GapY(4),
-			).Children(func() {
-				ui.Text(it.Label).Style(
-					s.Grow(1),
-					s.MinWidth(72),
-					s.SingleLine(true),
-					s.Ellipsis("…"),
-					paintutil.SecondaryCaption(tokens),
-				)
-				ui.Row().Style(
-					s.MaxWidth(s.Percent(100)),
-					s.MinWidth(0),
-					s.Shrink(1),
-					s.Wrap(true),
-					s.Align(s.Center),
-					s.Gap(3),
-				).Children(func() {
-					for _, keyLabel := range it.Keys {
-						shortcut.Kbd(keyLabel, shortcut.KbdOptions{
-							Size: shortcut.CapSmall,
-						}).Style(s.BorderColor(func() s.Color {
-							return tokens.Get().Border.Subtle
-						}))
-					}
-					if it.Note != "" {
-						renderShortcutNote(tokens, it.Note)
-					}
-				})
-			})
+	rows := make([]overlaychrome.HelpShortcut, len(items))
+	for i, item := range items {
+		rows[i] = overlaychrome.HelpShortcut{
+			Label: prop.Str(item.Label),
+			Keys:  item.Keys,
 		}
-	})
-}
-
-func renderShortcutNote(tokens ui.Reader[*theme.Tokens], note string) {
-	runs := helptipcore.ParseInline(note)
-	host := ui.Row().Style(s.MaxWidth(s.Percent(100)), s.MinWidth(0), s.Shrink(1), s.Align(s.Center))
-	if len(runs) == 1 && runs[0].Kind == helptipcore.RunCode {
-		codeText := runs[0].Text
-		host.Style(
-			s.Height(20),
-			s.Padding(0, 6),
-			s.BorderWidth(theme.BorderWidthBase),
-			theme.Style(func(tok *theme.Tokens) s.Attr {
-				return s.Of(
-					s.Radius(tok.Radius.Small),
-					s.Background(tok.RestingSurface(tok.Surface.Hover)),
-					s.BorderColor(tok.Border.Quiet),
-				)
-			}),
-		).Children(func() {
-			ui.Text(codeText).Style(
-				s.MinWidth(0),
-				s.Shrink(1),
-				s.SingleLine(true),
-				s.Ellipsis("…"),
-				s.FontWeight(s.Semibold),
-				s.Font(func() string { return tokens.Get().Typography.MonoFont }),
-				paintutil.MicroSize(tokens),
-				paintutil.PrimaryText(tokens),
-			)
-		})
-		return
+		if item.Note != "" {
+			rows[i].Note = prop.Str(item.Note)
+		}
 	}
-	host.Children(func() {
-		ui.Spans(func() []ui.Span {
-			return buildInlineSpans(*tokens.Get(), runs)
-		}).Style(
-			s.MinWidth(0),
-			s.Shrink(1),
-			s.LineHeight(theme.LineHeightCaption),
-			paintutil.CaptionSize(tokens),
-		)
+	overlaychrome.HelpShortcutRows(tokens, rows, func(keyLabel string) {
+		shortcut.Kbd(keyLabel, shortcut.KbdOptions{
+			Size: shortcut.CapSmall,
+		}).Style(s.BorderColor(func() s.Color {
+			return tokens.Get().Border.Subtle
+		}))
 	})
 }
 
