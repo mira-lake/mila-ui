@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uikernel/diffviewercore"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -93,7 +94,7 @@ func (v *viewer) hunkBar() {
 			layout: cfg.layout,
 		}
 	}, func() { h.clear() })
-	ui.DynamicOn(h.target.Get, func(a *editor.DiffHunkActions) {
+	mount.Keyed(h.target.Get, func(a *editor.DiffHunkActions) {
 		if a == nil {
 			return
 		}

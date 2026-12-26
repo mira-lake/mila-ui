@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -31,7 +32,7 @@ func (v *viewer) findBar(bar, slot ui.Element, f *editor.FindBar) {
 			fit           bool
 			width, height float32
 		}
-		ui.Watch(func() layout {
+		readers.WatchFunc(func() layout {
 			if v.config.Get().fit {
 				return layout{fit: true}
 			}
@@ -61,7 +62,7 @@ func (v *viewer) findBar(bar, slot ui.Element, f *editor.FindBar) {
 				h = theme.ControlHeightSmall + 2*theme.SpaceMicro + theme.BorderWidthBase
 			}
 			p.findInset.Set(h)
-		})
+		}, func(a, b layout) bool { return a == b })
 		ui.OnCleanup(func() {
 			if p.stripID == strip.ID() {
 				p.stripID = 0
