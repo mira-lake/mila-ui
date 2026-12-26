@@ -1,7 +1,6 @@
 package composercore
 
 import (
-	"index/suffixarray"
 	"slices"
 	"sort"
 )
@@ -37,14 +36,13 @@ func ReconcileRefs(text string, prev []TrackedRef) []TrackedRef {
 		groups[key] = append(groups[key], i)
 	}
 
-	index := suffixarray.New([]byte(text))
 	claimed := make([]bool, len(text))
 	moved := make([]TrackedRef, len(prev))
 	for _, i := range order {
 		key := keyOf(i)
 		ids := groups[key]
 		if i == ids[0] {
-			starts := refPlacements(text, index, claimed, prev[i], len(ids))
+			starts := refPlacements(text, claimed, prev[i], len(ids))
 			if len(starts) == 0 {
 				continue
 			}
@@ -79,85 +77,86 @@ func ReconcileRefs(text string, prev []TrackedRef) []TrackedRef {
 	return ValidateRefs(text, moved)
 }
 
-// refPlacements advances a single cursor over claimed bytes so overlapping
-// matches of the same token never rescan a free run.
-func refPlacements(text string, index *suffixarray.Index, claimed []bool, ref TrackedRef, count int) []int {
-	starts := index.Lookup([]byte(ref.Token), -1)
-	slices.Sort(starts)
-	free := starts[:0]
-	checked := 0
-	for _, start := range starts {
-		end := start + len(ref.Token)
-		if !isUTF8Boundary(text, start) || !isUTF8Boundary(text, end) || !validRefBoundaries(text, start, end, ref.Trigger) {
+// refPlacements scans bytes in order, including overlaps. Both the match
+// cursor and the check for claimed bytes advance linearly per distinct token.
+func refPlacements(text string, claimed []bool, ref TrackedRef, count int) []int {
+	token := ref.Token
+	if len(token) > len(text) {
+		return nil
+	}
+	prefix := make([]int, len(token))
+	for i, j := 1, 0; i < len(token); i++ {
+		j = advanceByte(token, prefix, j, token[i])
+		prefix[i] = j
+	}
+	starts := make([]int, 0, count)
+	anchor := min(len(text), max(0, ref.ByteStart))
+	checked, matched, alternative := 0, 0, 0
+	commandPrefix := 0
+	for end := 1; end <= len(text); end++ {
+		matched = advanceByte(token, prefix, matched, text[end-1])
+		if matched != len(token) {
+			continue
+		}
+		start := end - matched
+		matched = prefix[matched-1]
+		if !isUTF8Boundary(text, start) || !isUTF8Boundary(text, end) {
+			continue
+		}
+		if ref.Trigger == TriggerCommand {
+			// Only indentation can precede a command. Check each prefix byte once.
+			if !isStartOfDraft(text[commandPrefix:start]) {
+				break
+			}
+			commandPrefix = start
+			if !validTrailingBoundary(text, end) {
+				continue
+			}
+		} else if !validRefBoundaries(text, start, end, ref.Trigger) {
 			continue
 		}
 		checked = max(checked, start)
 		for checked < end && !claimed[checked] {
 			checked++
 		}
-		if checked == end {
-			free = append(free, start)
+		if checked < end {
+			continue
 		}
-	}
-	if count > 1 {
-		return uniquePlacement(free, len(ref.Token), count)
-	}
-	if len(free) < 2 {
-		return free
-	}
-	anchor := min(len(text), max(0, ref.ByteStart))
-	best := free[0]
-	for _, pos := range free[1:] {
-		if absInt(pos-anchor) < absInt(best-anchor) {
-			best = pos
+		if count == 1 && len(starts) > 0 {
+			if absInt(start-anchor) < absInt(starts[0]-anchor) {
+				starts[0] = start
+			}
+			continue
 		}
+		// Choose the earliest disjoint matches. If the first skipped match
+		// can replace the previous choice without touching the next one,
+		// there is more than one ordered placement.
+		if len(starts) > 0 && start < starts[len(starts)-1]+len(token) {
+			if alternative == 0 {
+				alternative = end
+			}
+			continue
+		}
+		if len(starts) == count || alternative != 0 && alternative <= start {
+			return nil
+		}
+		alternative = 0
+		starts = append(starts, start)
 	}
-	free[0] = best
-	return free[:1]
+	if len(starts) != count || alternative != 0 {
+		return nil
+	}
+	return starts
 }
 
-// uniquePlacement compares the earliest and latest maximum sets of disjoint
-// equal-width matches. A difference leaves at least one binding ambiguous.
-func uniquePlacement(starts []int, width, count int) []int {
-	if len(starts) < count {
-		return nil
+func advanceByte(token string, prefix []int, matched int, ch byte) int {
+	for matched > 0 && token[matched] != ch {
+		matched = prefix[matched-1]
 	}
-	if len(starts) == count {
-		for i := 1; i < count; i++ {
-			if starts[i] < starts[i-1]+width {
-				return nil
-			}
-		}
-		return starts
+	if token[matched] == ch {
+		matched++
 	}
-	chosen := make([]int, 0, count)
-	end := 0
-	for _, start := range starts {
-		if start < end {
-			continue
-		}
-		if len(chosen) == count {
-			return nil
-		}
-		chosen = append(chosen, start)
-		end = start + width
-	}
-	if len(chosen) < count {
-		return nil
-	}
-	next := starts[len(starts)-1] + width
-	for i, j := len(starts)-1, count-1; i >= 0 && j >= 0; i-- {
-		start := starts[i]
-		if start+width > next {
-			continue
-		}
-		if start != chosen[j] {
-			return nil
-		}
-		next = start
-		j--
-	}
-	return chosen
+	return matched
 }
 
 func absInt(v int) int {

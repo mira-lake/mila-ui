@@ -323,7 +323,7 @@ func ComputeHighlightsWithOptions(text string, refs []TrackedRef, knownCommand f
 		spans = slices.Grow(spans, len(blocks))
 		protected := spans
 		if len(blocks) > 0 && len(protected) > 0 {
-			sort.Slice(protected, func(i, j int) bool { return protected[i].ByteStart < protected[j].ByteStart })
+			sortHighlights(protected)
 		}
 		// Blocks are already disjoint and ordered. Only earlier priority
 		// classes can claim their bytes.
@@ -346,9 +346,7 @@ func ComputeHighlightsWithOptions(text string, refs []TrackedRef, knownCommand f
 		}
 	}
 
-	sort.Slice(spans, func(i, j int) bool {
-		return spans[i].ByteStart < spans[j].ByteStart
-	})
+	sortHighlights(spans)
 	lastByte, lastRune := 0, 0
 	for i := range spans {
 		s := &spans[i]
@@ -404,11 +402,13 @@ func ComputeHighlightsWithOptions(text string, refs []TrackedRef, knownCommand f
 	}
 
 	if nClaimed > 0 && len(spans) > nClaimed {
-		sort.Slice(spans, func(i, j int) bool {
-			return spans[i].ByteStart < spans[j].ByteStart
-		})
+		sortHighlights(spans)
 	}
 	return spans
+}
+
+func sortHighlights(spans []HighlightSpan) {
+	sort.Slice(spans, func(i, j int) bool { return spans[i].ByteStart < spans[j].ByteStart })
 }
 
 func validRefBoundaries(text string, start, end int, kind TriggerKind) bool {

@@ -5,6 +5,13 @@ import (
 	"strings"
 )
 
+func insertTurnBlock(blocks []TurnBlock, idx int, block TurnBlock) []TurnBlock {
+	blocks = append(blocks, TurnBlock{})
+	copy(blocks[idx+1:], blocks[idx:])
+	blocks[idx] = block
+	return blocks
+}
+
 func deleteTurnBlocksFunc(blocks []TurnBlock, del func(TurnBlock) bool) []TurnBlock {
 	out := blocks[:0]
 	for _, blk := range blocks {
@@ -102,7 +109,7 @@ func (q *OrchestrationQueue) EnqueueMessageWithPolicy(
 		Source:   source,
 		Messages: []QueuedMessage{msgCopy},
 	}
-	q.Blocks = slices.Insert(q.Blocks, insertIdx, block)
+	q.Blocks = insertTurnBlock(q.Blocks, insertIdx, block)
 	return CloneTurnBlock(block)
 }
 
@@ -290,7 +297,7 @@ func (q *OrchestrationQueue) Reorder(blockID string, insertIdx int) bool {
 	}
 	block := q.Blocks[from]
 	q.Blocks = slices.Delete(q.Blocks, from, from+1)
-	q.Blocks = slices.Insert(q.Blocks, insertIdx, block)
+	q.Blocks = insertTurnBlock(q.Blocks, insertIdx, block)
 	return true
 }
 

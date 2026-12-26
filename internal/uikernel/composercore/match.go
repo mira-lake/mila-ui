@@ -256,17 +256,16 @@ func resolveVariantWithScore(cand Candidate, hint, lastUsed string) (string, int
 		bestScore := 0
 		for _, v := range cand.Variants {
 			lowV := strings.ToLower(v)
-			vRunes := []rune(lowV)
 			score := 0
 			switch {
 			case lowV == lowHint:
 				score = 400
 			case strings.HasPrefix(lowV, lowHint):
-				score = 260 - min(len(vRunes)-len(hintRunes), 40)
+				score = 260 - min(utf8.RuneCountInString(lowV)-len(hintRunes), 40)
 			case strings.Contains(lowV, lowHint):
 				score = 160
 			default:
-				if s, ok := fuzzySubsequenceScore(vRunes, hintRunes); ok {
+				if s, ok := fuzzySubsequenceScore(lowV, hintRunes); ok {
 					score = 80 + s/4
 				}
 			}
@@ -342,72 +341,13 @@ func scoreField(rawField string, tok matchToken) int {
 	if len(rawField) < len(tok.runes) || len(tok.runes) == 0 {
 		return 0
 	}
-	if kernelbase.IsASCII(rawField) && kernelbase.IsASCII(tok.text) {
-		return scoreASCII(rawField, tok)
+	if rawField == tok.text {
+		return 1000
+	}
+	if kernelbase.IsASCII(rawField) {
+		return scoreText(rawField, nil, tok)
 	}
 	return scoreRunes(rawField, tok)
-}
-
-// scoreASCII uses byte positions throughout because both inputs are ASCII.
-func scoreASCII(field string, tok matchToken) int {
-	token := tok.text
-	first, last, next := -1, -1, 0
-	consecutive, boundaries := 0, 0
-	for i := 0; i < len(field) && next < len(token); i++ {
-		ch := kernelbase.ToLowerASCII(field[i])
-		if ch != token[next] {
-			continue
-		}
-		if first < 0 {
-			first = i
-		} else if last+1 == i {
-			consecutive++
-		}
-		if i == 0 || isSegmentSeparator(rune(field[i-1])) {
-			boundaries++
-		}
-		last = i
-		next++
-	}
-	if next < len(token) {
-		return 0
-	}
-	substring, matched := -1, 0
-	for j := first; j < len(field); j++ {
-		i := j
-		if tok.prefix == nil {
-			if j > len(field)-len(token) {
-				break
-			}
-			if !strings.EqualFold(field[j:j+len(token)], token) {
-				continue
-			}
-		} else {
-			matched = tok.advance(matched, rune(kernelbase.ToLowerASCII(field[j])))
-			if matched < len(token) {
-				continue
-			}
-			i = j + 1 - matched
-			matched = tok.prefix[matched-1]
-		}
-		if i == 0 {
-			if len(field) == len(token) {
-				return 1000
-			}
-			return 800 - min(len(field)-len(token), 100)
-		}
-		prev, cur := rune(field[i-1]), rune(field[i])
-		if isSegmentSeparator(prev) && !isSegmentSeparator(cur) || unicode.IsLower(prev) && unicode.IsUpper(cur) {
-			return 650 - min(i*2, 100)
-		}
-		if substring < 0 {
-			substring = i
-		}
-	}
-	if substring >= 0 {
-		return 450 - min(substring*2, 100)
-	}
-	return subsequenceScore(first, last, len(token), consecutive, boundaries)
 }
 
 // tokenPrefix records the longest proper prefix ending at each position.
@@ -437,8 +377,17 @@ func (tok matchToken) advance(matched int, ch rune) int {
 }
 
 func scoreRunes(rawField string, tok matchToken) int {
-	raw := []rune(rawField)
-	if len(raw) < len(tok.runes) {
+	return scoreText(rawField, []rune(rawField), tok)
+}
+
+// scoreText uses byte offsets for ASCII fields and rune offsets otherwise.
+// Both paths compare lowercase runes but inspect the original word boundaries.
+func scoreText(field string, raw []rune, tok matchToken) int {
+	n := len(field)
+	if raw != nil {
+		n = len(raw)
+	}
+	if n < len(tok.runes) {
 		return 0
 	}
 	var short [shortTokenRunes]int
@@ -447,19 +396,31 @@ func scoreRunes(rawField string, tok matchToken) int {
 	}
 	// Continue after an interior match: a later word start scores higher.
 	matched, substring := 0, -1
-	for i, r := range raw {
-		matched = tok.advance(matched, unicode.ToLower(r))
+	for i := 0; i < n; i++ {
+		var ch rune
+		if raw == nil {
+			ch = rune(kernelbase.ToLowerASCII(field[i]))
+		} else {
+			ch = unicode.ToLower(raw[i])
+		}
+		matched = tok.advance(matched, ch)
 		if matched != len(tok.runes) {
 			continue
 		}
 		pos := i + 1 - matched
 		if pos == 0 {
-			if len(raw) == matched {
+			if n == matched {
 				return 1000
 			}
-			return 800 - min(len(raw)-matched, 100)
+			return 800 - min(n-matched, 100)
 		}
-		if isWordStart(raw, pos) {
+		var prev, cur rune
+		if raw == nil {
+			prev, cur = rune(field[pos-1]), rune(field[pos])
+		} else {
+			prev, cur = raw[pos-1], raw[pos]
+		}
+		if isSegmentSeparator(prev) && !isSegmentSeparator(cur) || unicode.IsLower(prev) && unicode.IsUpper(cur) {
 			return 650 - min(pos*2, 100)
 		}
 		if substring < 0 {
@@ -470,21 +431,10 @@ func scoreRunes(rawField string, tok matchToken) int {
 	if substring >= 0 {
 		return 450 - min(substring*2, 100)
 	}
-	if score, ok := fuzzySubsequenceScore(raw, tok.runes); ok {
+	if score, ok := fuzzySubsequenceScore(field, tok.runes); ok {
 		return score
 	}
 	return 0
-}
-
-func isWordStart(runes []rune, i int) bool {
-	if i <= 0 {
-		return true
-	}
-	prev, cur := runes[i-1], runes[i]
-	if isSegmentSeparator(prev) && !isSegmentSeparator(cur) {
-		return true
-	}
-	return unicode.IsLower(prev) && unicode.IsUpper(cur)
 }
 
 func isSegmentSeparator(r rune) bool {
@@ -499,35 +449,37 @@ func isSegmentSeparator(r rune) bool {
 	}
 }
 
-func fuzzySubsequenceScore(field, tok []rune) (int, bool) {
+func fuzzySubsequenceScore(field string, tok []rune) (int, bool) {
 	if len(tok) == 0 || len(field) < len(tok) {
 		return 0, false
 	}
 	ti := 0
 	firstPos := -1
 	lastPos := -1
-	prevMatch := -2
 	consecutive := 0
 	boundaries := 0
 
-	for fi, r := range field {
+	var prev rune
+	fi := 0
+	for _, r := range field {
 		if unicode.ToLower(r) == tok[ti] {
 			if firstPos < 0 {
 				firstPos = fi
 			}
-			if fi == prevMatch+1 {
+			if fi == lastPos+1 && ti > 0 {
 				consecutive++
 			}
-			if fi == 0 || isSegmentSeparator(field[fi-1]) {
+			if fi == 0 || isSegmentSeparator(prev) {
 				boundaries++
 			}
-			prevMatch = fi
 			lastPos = fi
 			ti++
 			if ti == len(tok) {
 				break
 			}
 		}
+		prev = r
+		fi++
 	}
 	if ti < len(tok) {
 		return 0, false

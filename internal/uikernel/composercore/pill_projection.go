@@ -133,97 +133,59 @@ func ProjectInlinePills(canonical string, spans []HighlightSpan) PillProjection 
 
 	outSpans := make([]ProjectedSpan, 0, len(spans))
 	canonIdx := 0
+	emitText := func(end int) {
+		for canonIdx < end {
+			setCanonPos(canonIdx, displayRune)
+			emit(canonRunes[canonIdx], false, canonIdx+1)
+			canonIdx++
+		}
+	}
 	lastEmittedOuter := false
 
 	for i, sp := range spans {
 		if sp.RuneStart < canonIdx || sp.RuneEnd > nCanon || sp.RuneStart >= sp.RuneEnd {
 			continue
 		}
-		for canonIdx < sp.RuneStart {
+		if canonIdx < sp.RuneStart {
+			emitText(sp.RuneStart)
+			lastEmittedOuter = false
+		}
+		if padded[i] && canonIdx > 0 && !lastEmittedOuter && needsPillOuterGap(canonRunes[canonIdx-1]) {
+			emit(PillOuterPad, true, canonIdx)
+		}
+
+		pillRuneStart, pillByteStart := displayRune, b.Len()
+		if padded[i] {
+			// The caret belongs outside the pill's inner pads.
 			setCanonPos(canonIdx, displayRune)
-			emit(canonRunes[canonIdx], false, canonIdx+1)
-			canonIdx++
-			lastEmittedOuter = false
+			emit(PillInnerPad, true, canonIdx)
 		}
-
-		if !padded[i] {
-			tokRuneStart := displayRune
-			tokByteStart := b.Len()
-			for canonIdx < sp.RuneEnd {
-				setCanonPos(canonIdx, displayRune)
-				emit(canonRunes[canonIdx], false, canonIdx+1)
-				canonIdx++
-			}
-			outSpans = append(outSpans, ProjectedSpan{
-				HighlightSpan:         sp,
-				Padded:                false,
-				PillDisplayRuneStart:  tokRuneStart,
-				PillDisplayRuneEnd:    displayRune,
-				PillDisplayByteStart:  tokByteStart,
-				PillDisplayByteEnd:    b.Len(),
-				TokenDisplayRuneStart: tokRuneStart,
-				TokenDisplayRuneEnd:   displayRune,
-				TokenDisplayByteStart: tokByteStart,
-				TokenDisplayByteEnd:   b.Len(),
-			})
-			lastEmittedOuter = false
-			continue
-		}
-
-		// Force outer separation before the pill when directly touching non-whitespace.
-		if sp.RuneStart > 0 && !lastEmittedOuter && needsPillOuterGap(canonRunes[sp.RuneStart-1]) {
-			emit(PillOuterPad, true, sp.RuneStart)
-		}
-
-		pillRuneStart := displayRune
-		pillByteStart := b.Len()
-		// Caret at pill start sits cleanly outside the pill's left border.
-		setCanonPos(sp.RuneStart, pillRuneStart)
-		emit(PillInnerPad, true, sp.RuneStart)
-
-		tokRuneStart := displayRune
-		tokByteStart := b.Len()
-		for canonIdx < sp.RuneEnd {
-			if canonIdx > sp.RuneStart {
-				setCanonPos(canonIdx, displayRune)
-			}
-			emit(canonRunes[canonIdx], false, canonIdx+1)
-			canonIdx++
-		}
-		tokRuneEnd := displayRune
-		tokByteEnd := b.Len()
-
-		emit(PillInnerPad, true, sp.RuneEnd)
-		pillRuneEnd := displayRune
-		pillByteEnd := b.Len()
-		// Caret at pill end sits cleanly outside the pill's right border.
-		canonToDisplay[sp.RuneEnd] = pillRuneEnd
-
-		lastEmittedOuter = false
-		if sp.RuneEnd < nCanon && needsPillOuterGap(canonRunes[sp.RuneEnd]) {
-			emit(PillOuterPad, true, sp.RuneEnd)
-			lastEmittedOuter = true
+		tokRuneStart, tokByteStart := displayRune, b.Len()
+		emitText(sp.RuneEnd)
+		tokRuneEnd, tokByteEnd := displayRune, b.Len()
+		if padded[i] {
+			emit(PillInnerPad, true, canonIdx)
+			canonToDisplay[canonIdx] = displayRune
 		}
 
 		outSpans = append(outSpans, ProjectedSpan{
 			HighlightSpan:         sp,
-			Padded:                true,
+			Padded:                padded[i],
 			PillDisplayRuneStart:  pillRuneStart,
-			PillDisplayRuneEnd:    pillRuneEnd,
+			PillDisplayRuneEnd:    displayRune,
 			PillDisplayByteStart:  pillByteStart,
-			PillDisplayByteEnd:    pillByteEnd,
+			PillDisplayByteEnd:    b.Len(),
 			TokenDisplayRuneStart: tokRuneStart,
 			TokenDisplayRuneEnd:   tokRuneEnd,
 			TokenDisplayByteStart: tokByteStart,
 			TokenDisplayByteEnd:   tokByteEnd,
 		})
+		lastEmittedOuter = padded[i] && canonIdx < nCanon && needsPillOuterGap(canonRunes[canonIdx])
+		if lastEmittedOuter {
+			emit(PillOuterPad, true, canonIdx)
+		}
 	}
-
-	for canonIdx < nCanon {
-		setCanonPos(canonIdx, displayRune)
-		emit(canonRunes[canonIdx], false, canonIdx+1)
-		canonIdx++
-	}
+	emitText(nCanon)
 	setCanonPos(nCanon, displayRune)
 
 	return PillProjection{
@@ -245,43 +207,24 @@ func needsPillOuterGap(r rune) bool {
 
 // DisplayToCanon maps a display rune boundary into the canonical draft.
 func (p PillProjection) DisplayToCanon(d int) int {
-	if !p.HasPads || len(p.displayToCanon) == 0 {
-		if d < 0 {
-			return 0
-		}
-		if p.projected && d > p.canonLen {
-			return p.canonLen
-		}
-		return d
-	}
-	if d <= 0 {
-		return 0
-	}
-	if d >= len(p.displayToCanon) {
-		return p.displayToCanon[len(p.displayToCanon)-1]
-	}
-	return p.displayToCanon[d]
+	return p.mapOffset(p.displayToCanon, d)
 }
 
 // CanonToDisplay maps a canonical rune boundary into the preferred display
 // caret position (placing pill boundaries cleanly outside pill borders).
 func (p PillProjection) CanonToDisplay(c int) int {
-	if !p.HasPads || len(p.canonToDisplay) == 0 {
-		if c < 0 {
-			return 0
-		}
-		if p.projected && c > p.canonLen {
-			return p.canonLen
-		}
-		return c
+	return p.mapOffset(p.canonToDisplay, c)
+}
+
+func (p *PillProjection) mapOffset(offsets []int, pos int) int {
+	pos = max(0, pos)
+	if p.HasPads && len(offsets) > 0 {
+		return offsets[min(pos, len(offsets)-1)]
 	}
-	if c <= 0 {
-		return p.canonToDisplay[0]
+	if p.projected {
+		return min(pos, p.canonLen)
 	}
-	if c >= len(p.canonToDisplay) {
-		return p.canonToDisplay[len(p.canonToDisplay)-1]
-	}
-	return p.canonToDisplay[c]
+	return pos
 }
 
 // DisplaySelectionToCanon converts an ordered display rune range into a
@@ -371,38 +314,7 @@ func (p PillProjection) StepOverSyntheticStop(d, dir int) int {
 // SliceCanonical returns the canonical plain text covered by display rune range
 // [dStart, dEnd), omitting synthetic padding runes.
 func (p PillProjection) SliceCanonical(dStart, dEnd int) string {
-	if dStart > dEnd {
-		dStart, dEnd = dEnd, dStart
-	}
-	if dEnd <= 0 {
-		return ""
-	}
-	if dStart < 0 {
-		dStart = 0
-	}
-	if !p.HasPads {
-		runes := []rune(p.Canonical)
-		if dStart >= len(runes) {
-			return ""
-		}
-		if dEnd > len(runes) {
-			dEnd = len(runes)
-		}
-		return string(runes[dStart:dEnd])
-	}
-	dispRunes := []rune(p.Display)
-	if dStart >= len(dispRunes) {
-		return ""
-	}
-	if dEnd > len(dispRunes) {
-		dEnd = len(dispRunes)
-	}
-	var b strings.Builder
-	for i := dStart; i < dEnd; i++ {
-		if i < len(p.isPad) && p.isPad[i] {
-			continue
-		}
-		b.WriteRune(dispRunes[i])
-	}
-	return b.String()
+	start, end := p.DisplaySelectionToCanon(dStart, dEnd)
+	runes := []rune(p.Canonical)
+	return string(runes[min(start, len(runes)):min(end, len(runes))])
 }

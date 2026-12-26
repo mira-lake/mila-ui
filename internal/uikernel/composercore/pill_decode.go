@@ -2,7 +2,6 @@ package composercore
 
 import (
 	"slices"
-	"strings"
 	"unicode"
 	"unicode/utf8"
 )
@@ -91,62 +90,55 @@ func (p PillProjection) DecodeDisplayEdit(newDisplay string, newDisplaySelStart,
 	oldSuffixStart := nOld - maxSuffix
 
 	var midPadMask []bool
-	if p.HasPads && newMidEnd > prefixEnd && hasPadInRange(p.isPad, prefixEnd, oldSuffixStart) {
+	if p.HasPads && newMidEnd > prefixEnd && slices.Contains(p.isPad[prefixEnd:oldSuffixStart], true) {
 		midPadMask = p.alignMiddlePads(oldRunes, newRunes, prefixEnd, oldSuffixStart, newMidEnd)
 	}
 
-	var b strings.Builder
-	b.Grow(len(newDisplay))
-	canonOut := 0
-	cStart, cEnd := -1, -1
-	recordSel := func(dispIdx int) {
-		if dispIdx == newDisplaySelStart {
-			cStart = canonOut
+	// Compact the edited runes in place. The unchanged flanks still use
+	// their original pad flags, with the suffix shifted by the edit.
+	out := newRunes[:0]
+	cStart, cEnd, editEnd := -1, -1, 0
+	for i := 0; i <= nNew; i++ {
+		if i == newDisplaySelStart {
+			cStart = len(out)
 		}
-		if dispIdx == newDisplaySelEnd {
-			cEnd = canonOut
+		if i == newDisplaySelEnd {
+			cEnd = len(out)
+		}
+		if i == newMidEnd {
+			editEnd = len(out)
+		}
+		if i == nNew {
+			break
+		}
+		var pad bool
+		switch {
+		case i < prefixEnd:
+			pad = p.HasPads && p.isPad[i]
+		case i >= newMidEnd:
+			pad = p.HasPads && p.isPad[i+nOld-nNew]
+		case midPadMask != nil:
+			pad = midPadMask[i-prefixEnd]
+		}
+		if !pad {
+			out = append(out, newRunes[i])
 		}
 	}
-
-	for i := 0; i < prefixEnd; i++ {
-		recordSel(i)
-		if i < len(p.isPad) && p.isPad[i] {
-			continue
-		}
-		b.WriteRune(oldRunes[i])
-		canonOut++
-	}
-	for i := prefixEnd; i < newMidEnd; i++ {
-		recordSel(i)
-		if midPadMask != nil && midPadMask[i-prefixEnd] {
-			continue
-		}
-		b.WriteRune(newRunes[i])
-		canonOut++
-	}
-	editEndCanon := canonOut
-	for j := 0; j < maxSuffix; j++ {
-		newIdx := newMidEnd + j
-		oldIdx := oldSuffixStart + j
-		recordSel(newIdx)
-		if oldIdx < len(p.isPad) && p.isPad[oldIdx] {
-			continue
-		}
-		b.WriteRune(oldRunes[oldIdx])
-		canonOut++
-	}
-	recordSel(nNew)
-
 	if newDisplaySelStart < 0 && newDisplaySelEnd < 0 {
-		return b.String(), editEndCanon, editEndCanon
+		cStart, cEnd = editEnd, editEnd
 	}
-	if newDisplaySelStart >= 0 && cStart < 0 {
-		cStart = canonOut
+	if newDisplaySelStart > nNew {
+		cStart = len(out)
 	}
-	if newDisplaySelEnd >= 0 && cEnd < 0 {
-		cEnd = canonOut
+	if newDisplaySelEnd > nNew {
+		cEnd = len(out)
 	}
-	return b.String(), cStart, cEnd
+	// A full replacement often removes every pill. Reuse the input when
+	// no padding was stripped and decoding replaced no invalid bytes.
+	if len(out) == nNew && utf8.ValidString(newDisplay) {
+		return newDisplay, cStart, cEnd
+	}
+	return string(out), cStart, cEnd
 }
 
 // wholePillRange identifies replacements bounded by full wrappers. The matching outer
@@ -187,21 +179,6 @@ func plainEditEnd(old, next string) int {
 		j++
 	}
 	return utf8.RuneCountInString(next[:j])
-}
-
-func hasPadInRange(isPad []bool, start, end int) bool {
-	if start < 0 {
-		start = 0
-	}
-	if end > len(isPad) {
-		end = len(isPad)
-	}
-	for i := start; i < end; i++ {
-		if isPad[i] {
-			return true
-		}
-	}
-	return false
 }
 
 // alignMiddlePads marks runes in newMid that correspond to synthetic pads in
@@ -542,7 +519,7 @@ func (index wrapperIndex) find(text, pill []rune, from int, budget *int) int {
 			break
 		}
 		*budget -= len(pill)
-		if slices.Equal(text[pos:pos+len(pill)], pill) {
+		if runesEqual(text[pos:pos+len(pill)], pill) {
 			return pos
 		}
 	}
