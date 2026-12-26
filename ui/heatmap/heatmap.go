@@ -86,10 +86,7 @@ func heatmapLevel(value float64, thresholds [3]float64) int {
 }
 
 func heatmapValueScale(tok *theme.Tokens, native *ui.Theme, accent s.Color) paintutil.ValueScale {
-	if native == nil {
-		native = tok.Native
-	}
-	return paintutil.NewValueScale(native, tok.Surface.Subtle, tok.Surface.Canvas, accent, tok.Status.Success.Mark)
+	return paintutil.NewValueScale(tok, native, accent, tok.Status.Success.Mark)
 }
 
 func heatmapProgress(now, start time.Time, column, columns int, reduced bool) float32 {
@@ -151,7 +148,7 @@ type heatmapController struct {
 	columns      int
 	geometry     *ui.Memo[*heatmapGeometry]
 	colors       [5]s.Color
-	flatBase     bool
+	zeroOutline  bool
 	thresholds   [3]float64
 	started      time.Time
 	from, to     [366]s.Color
@@ -569,12 +566,12 @@ func bindHeatmapLifecycle(ctrl *heatmapController) {
 		flagInView
 	)
 	type heatmapWaveSnap struct {
-		snap       *calendarSnapshot
-		geom       *heatmapGeometry
-		colors     [5]s.Color
-		flatBase   bool
-		thresholds [3]uint64
-		flags      uint8
+		snap        *calendarSnapshot
+		geom        *heatmapGeometry
+		colors      [5]s.Color
+		zeroOutline bool
+		thresholds  [3]uint64
+		flags       uint8
 	}
 	waveInitialized := false
 	readers.WatchAny(func() any {
@@ -606,12 +603,12 @@ func bindHeatmapLifecycle(ctrl *heatmapController) {
 			flags |= flagInView
 		}
 		return heatmapWaveSnap{
-			snap:       snap,
-			geom:       geom,
-			colors:     colors,
-			flatBase:   scale.FlatBase(),
-			thresholds: thresholds,
-			flags:      flags,
+			snap:        snap,
+			geom:        geom,
+			colors:      colors,
+			zeroOutline: scale.ZeroOutline,
+			thresholds:  thresholds,
+			flags:       flags,
 		}
 	}, func(nextRaw, prevRaw any) {
 		if !ctrl.alive {
@@ -621,7 +618,7 @@ func bindHeatmapLifecycle(ctrl *heatmapController) {
 		prev, _ := prevRaw.(heatmapWaveSnap)
 		wasInit := waveInitialized
 		waveInitialized = true
-		ctrl.flatBase = next.flatBase
+		ctrl.zeroOutline = next.zeroOutline
 
 		curSnap := next.snap
 		curGeom := next.geom

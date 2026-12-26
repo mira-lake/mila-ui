@@ -11,18 +11,12 @@ import (
 )
 
 func terrainStyle(tok *theme.Tokens, accent mygostyle.Color) terrainPaintStyle {
-	scale := paintutil.NewValueScale(tok.Native, tok.Surface.Subtle, tok.Surface.Canvas, accent, tok.Status.Neutral.Mark)
-	empty := tok.Border.Subtle
-	if !scale.IsDarkBase() {
-		empty = tok.Border.Base
-	}
+	scale := paintutil.NewValueScale(tok, tok.Native, accent, tok.Status.Neutral.Mark)
 	return terrainPaintStyle{
 		scale:         scale,
 		shadow:        tok.Shadow.Subtle.Color,
 		hover:         tok.Selection.SurfaceHover,
-		empty:         empty,
 		strong:        tok.Border.Strong,
-		borderSubtle:  tok.Border.Subtle,
 		mark:          tok.Selection.Mark,
 		outline:       tok.Text.Primary,
 		focus:         tok.Focus.Ring,
@@ -39,8 +33,7 @@ func terrainStyle(tok *theme.Tokens, accent mygostyle.Color) terrainPaintStyle {
 type terrainPaintStyle struct {
 	controls                             ui.Rect
 	scale                                paintutil.ValueScale
-	shadow, hover                        mygostyle.Color
-	empty, strong, borderSubtle          mygostyle.Color
+	shadow, hover, strong                mygostyle.Color
 	mark, outline, focus, tick, tickFill mygostyle.Color
 	caption, tickRadius                  float32
 	controlRadius, microRadius           float32
@@ -205,11 +198,11 @@ func paintTerrain(c *ui.Context, p *ui.Painter, r ui.Rect, s *ActivityTerrainSta
 			if s.summary.Peak.Value > 0 {
 				value = float32(hour.Value / s.summary.Peak.Value)
 			}
-			fill := style.empty
+			fill := style.scale.EmptyFacet
 			if value > 0 {
 				fill = style.scale.Value(value)
 			}
-			fill = style.scale.Shade(fill, style.strong, face.Shade)
+			fill = style.scale.Shade(fill, face.Shade)
 			selected := hour.ID != "" && s.Selected == hour.ID
 			if face.Cell/24 == activeDay || face.Cell%24 == activeHour {
 				// Hue distinguishes interaction from the neutral value scale.

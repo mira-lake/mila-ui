@@ -446,8 +446,8 @@ func mountTerrainLegend(c *ui.Context, tokens ui.Reader[*theme.Tokens], styleCac
 			sw.Draw(func(p *ui.Painter, r ui.Rect) {
 				style := styleCache.forPainter(p, tokens.Peek())
 				p.Fill(r, style.scale.Level(lvl), style.microRadius)
-				if lvl == 0 && style.scale.IsDarkBase() {
-					p.Border(r, style.borderSubtle, theme.BorderWidthBase, style.microRadius)
+				if lvl == 0 && style.scale.LegendZeroBorder.A > 0 {
+					p.Border(r, style.scale.LegendZeroBorder, theme.BorderWidthBase, style.microRadius)
 				}
 			})
 		}
@@ -460,7 +460,7 @@ func mountTerrainLegend(c *ui.Context, tokens ui.Reader[*theme.Tokens], styleCac
 				var path ui.Path
 				sample.Draw(func(p *ui.Painter, r ui.Rect) {
 					style := styleCache.forPainter(p, tokens.Peek())
-					p.Fill(r, style.empty, style.microRadius)
+					p.Fill(r, style.scale.EmptyFacet, style.microRadius)
 					style.drawMissingStroke(p, &path, r.X+1, r.Y+1, r.X+r.W-1, r.Y+r.H-1)
 				})
 				ui.Text(func() string {

@@ -55,7 +55,7 @@ func renderHeatmapLegend(ctrl *heatmapController) {
 						scale := heatmapValueScale(tok, tok.Native, ctrl.readColor())
 						colors := scale.Levels()
 						var borderAttr s.Attr
-						if scale.FlatBase() && level == 0 {
+						if scale.ZeroOutline && level == 0 {
 							borderAttr = s.Of(
 								s.BorderWidth(theme.BorderWidthBase),
 								s.BorderColor(tok.Border.Hairline),

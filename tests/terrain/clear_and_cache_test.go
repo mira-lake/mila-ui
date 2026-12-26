@@ -2,6 +2,7 @@ package terrain_test
 
 import (
 	"bytes"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/terrain"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestActivityTerrainClearResetsSnapshotAndPreservesTopView(t *testing.T) {
@@ -312,5 +314,86 @@ func TestActivityTerrainHourlyUpdatePreservesTickShapeCache(t *testing.T) {
 	}
 	if delta := textSys.LayoutsMade() - madeBefore; delta == 0 || delta >= 10 {
 		t.Fatalf("updating active hour created %d text layouts, want in [1, 9] (readout only, ticks cached)", delta)
+	}
+}
+
+func TestActivityTerrainCustomDarkThemeWithLightSurfacesKeepsDarkPolarity(t *testing.T) {
+	custom := *ui.DarkTheme()
+	custom.Dark = true
+	custom.Background = style.RGB(232, 232, 226)
+	custom.Surface = style.RGB(242, 242, 236)
+	custom.Border = style.RGB(40, 120, 200)
+	tok := theme.TokensPtrFor(&custom)
+	if tok.Mode != theme.AppearanceDark {
+		t.Fatalf("expected AppearanceDark for Dark=true custom theme, got %q", tok.Mode)
+	}
+
+	var st terrain.ActivityTerrainState
+	hours := make([]terrain.TerrainHour, 0, 168)
+	for day := 0; day < 7; day++ {
+		for hour := 0; hour < 24; hour++ {
+			val := 5.0
+			if day == 0 && hour == 10 {
+				val = 0
+			} else if day == 3 && hour == 12 {
+				val = 100.0
+			}
+			hours = append(hours, terrain.TerrainHour{
+				ID:    fmt.Sprintf("d%d-h%02d", day, hour),
+				Day:   day,
+				Hour:  hour,
+				Value: val,
+			})
+		}
+	}
+	if err := st.Replace([7]string{"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"}, hours); err != nil {
+		t.Fatal(err)
+	}
+	st.TopView = true
+
+	thSig := ui.NewSignal(&custom)
+	accent := style.RGB(20, 40, 180)
+	tt := newReducedPlotTester(t, func() {
+		ui.Themed(thSig).Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(custom.Background)).Children(func() {
+				terrain.ActivityTerrain(&st, terrain.ActivityTerrainOptions{
+					Color:  func() style.Color { return accent },
+					Height: 320,
+				}).Label("Activity")
+			})
+		})
+	}, 680, 420)
+	tt.MoveTo(ui.Point{X: 2, Y: 2})
+	tt.Frame()
+
+	stage, ok := tt.AccessByRole(ui.RoleGroup, "活动地形舞台")
+	if !ok {
+		t.Fatal("missing terrain stage")
+	}
+	img := tt.Image()
+	b := stage.Bounds
+	fit := min((b.W-72)/24, (b.H-54)/7)
+	cellCenter := func(day, hour int) (int, int) {
+		return int(b.X + b.W/2 + (float32(hour)-11.5)*fit), int(b.Y + b.H/2 + (float32(day)-3)*fit)
+	}
+
+	// Low-value cell (5,18) has normalized value 0.05; dark polarity uses floor 0.18
+	// rather than flipping to light floor 0.24 due to bright surface luminance.
+	lx, ly := cellCenter(5, 18)
+	gotLow := img.RGBAAt(lx, ly)
+	wantDark := tok.Surface.Subtle.Mix(accent, 0.18+0.05*0.82)
+	wrongLight := tok.Surface.Subtle.Mix(accent, 0.24+0.05*0.76)
+	if absDiff(gotLow.R, wantDark.R) > 3 || absDiff(gotLow.G, wantDark.G) > 3 || absDiff(gotLow.B, wantDark.B) > 3 {
+		t.Fatalf("dark custom theme low-value pixel = %v, want dark polarity %v (light would be %v)", gotLow, wantDark, wrongLight)
+	}
+
+	// Known zero-value cell (0,10) must use dark EmptyFacet (Border.Subtle composited
+	// over Subtle floor) rather than light Border.Base.
+	zx, zy := cellCenter(0, 10)
+	gotZero := img.RGBAAt(zx, zy)
+	wantZero := theme.Composite(tok.Border.Subtle, tok.Surface.Subtle)
+	wrongZero := theme.Composite(tok.Border.Base, tok.Surface.Subtle)
+	if absDiff(gotZero.R, wantZero.R) > 3 || absDiff(gotZero.G, wantZero.G) > 3 || absDiff(gotZero.B, wantZero.B) > 3 {
+		t.Fatalf("dark custom theme zero-value pixel = %v, want Border.Subtle %v (Border.Base would be %v)", gotZero, wantZero, wrongZero)
 	}
 }
