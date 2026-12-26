@@ -382,8 +382,14 @@ func TestWorking02DisconnectedMarksLastKnownReadings(t *testing.T) {
 			if _, ok := tt.AccessByRole(ui.RoleStatus, workCopy(locale, "Disconnected")); !ok {
 				t.Fatalf("missing disconnected status in %s", locale)
 			}
-			if !tt.HasText("· " + stale) {
-				t.Fatalf("disconnected bar missing inline %q marker: texts=%v", stale, tt.Texts())
+			count := 0
+			for _, text := range tt.Texts() {
+				if text == "· "+stale {
+					count++
+				}
+			}
+			if count != 1 {
+				t.Fatalf("disconnected bar showed %q %d times, want once", stale, count)
 			}
 
 			d := &s.WorkingBars.Forms[5]
@@ -616,5 +622,47 @@ func TestWorkingRoundForkHoverFitsWithoutDuplicateTooltip(t *testing.T) {
 				t.Fatalf("%s fork hover showed duplicate tooltip %q alongside expanded caption", locale, tip.Name)
 			}
 		})
+	}
+}
+
+func TestWorking02BeginNewRoundResetsElapsedFromZero(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Working-02")
+	tt := newGalleryTester(t, s.View, 1440, 1000, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+
+	tt.Advance(2100 * time.Millisecond)
+	tt.Frame()
+	if !tt.HasText("1m 26s") {
+		t.Fatalf("expected seeded round elapsed 1m 26s after 2s, texts=%v", tt.Texts())
+	}
+
+	mustClick(t, tt, workCopy("zh-Hans", "BeginRound"))
+	tt.Frame()
+	if !tt.HasText("0s") || tt.HasText("1m 24s") || tt.HasText("1m 25s") || tt.HasText("1m 26s") {
+		t.Fatalf("BeginRound did not restart elapsed from 0s: texts=%v", tt.Texts())
+	}
+
+	tt.Advance(1100 * time.Millisecond)
+	tt.Frame()
+	if !tt.HasText("1s") || tt.HasText("1m 25s") {
+		t.Fatalf("BeginRound elapsed did not tick to 1s after 1s: texts=%v", tt.Texts())
+	}
+
+	tt.Advance(2 * time.Second)
+	tt.Frame()
+	if !tt.HasText("3s") {
+		t.Fatalf("BeginRound elapsed did not tick to 3s after 3s: texts=%v", tt.Texts())
+	}
+
+	mustClick(t, tt, workCopy("zh-Hans", "Completed"))
+	tt.Frame()
+	tt.Advance(2 * time.Second)
+	tt.Frame()
+	if !tt.HasText("3s") {
+		t.Fatalf("completed round elapsed changed after settling: texts=%v", tt.Texts())
 	}
 }

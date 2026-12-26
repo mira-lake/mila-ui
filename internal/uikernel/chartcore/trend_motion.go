@@ -201,7 +201,7 @@ func (m *TrendMotionState) CollectSampledAnchors(dst []float32, selected int, q,
 
 // Prepare retargets per-series endpoints whenever owner, mode, visibility,
 // snapshot revision, or Y domain changes.
-func (m *TrendMotionState) Prepare(now time.Time, duration time.Duration, owner any, s *TrendState, xs []float32, y Linear, reduced bool, geometry *AreaGeometry) {
+func (m *TrendMotionState) Prepare(now time.Time, duration time.Duration, owner any, s *TrendState, xs []float32, y Linear, reduced bool, geometry *AreaGeometry) bool {
 	kind, visibility := uint8(0), uint64(0)
 	if geometry != nil {
 		kind = uint8(geometry.Mode) + 1
@@ -213,16 +213,18 @@ func (m *TrendMotionState) Prepare(now time.Time, duration time.Duration, owner 
 		*m = TrendMotionState{}
 	}
 	// Equal revisions can belong to different host states at the same plot.
-	if m.Owner != owner || m.Kind != kind || m.Visibility != visibility || m.Revision != s.Revision() || m.Lo != y.Lo || m.Hi != y.Hi {
+	changed := m.Owner != owner || m.Kind != kind || m.Visibility != visibility || m.Revision != s.GeometryRev() || m.Lo != y.Lo || m.Hi != y.Hi
+	if changed {
 		q := m.Progress(now, duration)
 		m.Enter = m.Revision == 0
 		m.Owner, m.Kind, m.Visibility = owner, kind, visibility
-		m.Revision, m.Lo, m.Hi, m.Started = s.Revision(), y.Lo, y.Hi, now
+		m.Revision, m.Lo, m.Hi, m.Started = s.GeometryRev(), y.Lo, y.Hi, now
 		m.retarget(s.data, xs, y, geometry, q, reduced)
 	}
 	if reduced {
 		m.Started = time.Time{}
 	}
+	return changed
 }
 
 // Retain each series' buffers by ID. All rows share the same point order,

@@ -113,19 +113,13 @@ func TestSteadyStateZeroAllocations(t *testing.T) {
 	})
 
 	t.Run("ScopeHintLookupWarm", func(t *testing.T) {
-		lines := make([]string, 30)
-		lines[5] = "func Build() {"
-		for i := range lines {
-			if lines[i] == "" {
-				lines[i] = "    work()"
-			}
-		}
+		lines := scopeLines(30, map[int]string{5: "func Build() {"})
 		hunks := []Hunk{
 			{OldStart: 0, OldEnd: 1, NewStart: 0, NewEnd: 1},
 			{OldStart: 20, OldEnd: 21, NewStart: 20, NewEnd: 21},
 		}
 		var cache ScopeHintCache
-		cache.Rebuild(1, 1, 3, hunks, len(lines), func(i int) string { return lines[i] })
+		cache.RebuildPrefix(1, 1, 3, hunks, len(lines), scopePrefix(lines))
 		cache.BeginFrame()
 		lineTop := func(int) float64 { return 100 }
 		_ = cache.HintForGap(13, len(lines), lineTop)

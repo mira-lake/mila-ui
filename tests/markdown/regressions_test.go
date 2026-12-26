@@ -1074,6 +1074,8 @@ func TestMarkdownAdditionalSiblingNonPrimaryHijackCoverage(t *testing.T) {
 				ptA := ui.Point{X: sib.Bounds.X + sib.Bounds.W/2, Y: sib.Bounds.Y + sib.Bounds.H/2}
 				ptB := ui.Point{X: tgt.Bounds.X + tgt.Bounds.W/2, Y: tgt.Bounds.Y + tgt.Bounds.H/2}
 
+				h.PressButton(ptB, btnCode, 1)
+				h.ReleaseButton(ptA, btnCode)
 				h.PressButton(ptA, 0, 1)
 				h.PressButton(ptB, btnCode, 1)
 				h.ReleaseButton(ptB, 0)

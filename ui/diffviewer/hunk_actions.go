@@ -73,9 +73,8 @@ func (v *viewer) hunkBar() {
 	h.geometry = ui.NewSignalFunc(&diffviewercore.HunkBarGeometry{}, sameHunkBarGeometry)
 	h.grace = overlay.NewLeaveGrace()
 	h.state.Clear()
-	hidden := v.c.WindowHidden()
 	ui.Watch(func() bool {
-		return hidden.Get() || v.panels.blocked.Get() || !v.stage.InView(ui.InViewOptions{}).Get()
+		return v.panels.blocked.Get() || !v.avail.Get().CanAnimate()
 	}, func(away, _ bool) {
 		if away {
 			h.clear()
@@ -144,7 +143,7 @@ func (v *viewer) hunkBar() {
 		if mounted[d] != v {
 			return
 		}
-		blocked := p.Disabled() || hidden.Peek()
+		blocked := p.Disabled() || !v.avail.Peek().CanAnimate()
 
 		// A completed comparison can have the same native notification key
 		// as the pending state. The native invalidation still paints this frame.
@@ -198,7 +197,7 @@ func (h *hunkOverlay) clear() {
 
 func (v *viewer) syncBar() {
 	h, d := &v.hunk, v.d
-	blocked := !v.live() || !v.stage.InView(ui.InViewOptions{}).Peek()
+	blocked := !v.live() || !v.avail.Peek().CanAct()
 	sample := v.sampleBar(blocked)
 	defer func() { h.last = sample }()
 	a := h.observed
@@ -239,7 +238,7 @@ func (v *viewer) defaultHunk(bar ui.Element, a *editor.DiffHunkActions) {
 		}{{"diffRevert", "diffRevertHint", a.Revert}, {"diffKeep", "diffKeepHint", a.Keep}} {
 			b := button.Button(label(item.text), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).
 				Style(s.Height(20), s.Padding(0, 6), theme.Style(func(tok *theme.Tokens) s.Attr { return s.FontSize(tok.Typography.Micro) })).KeepFocus().Tooltip(label(item.hint))
-			bindAction(b, v.dis, v.config.Peek, func() {
+			bindAction(b, v.dis, func() any { return v.config.Peek() }, func() {
 				d, h := v.d, &v.hunk
 				if !v.live() || h.target.Peek() != a || !d.HunkActions || h.state.OldVer != d.Old.Version() || h.state.NewVer != d.New.Version() {
 					return

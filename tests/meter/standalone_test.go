@@ -133,3 +133,59 @@ func TestUsageMeterKeyboardCanInspectTotalFallback(t *testing.T) {
 		}
 	}
 }
+
+func TestUsageMeterCompactPinnedZeroClearsSelection(t *testing.T) {
+	segs := ui.NewSignalFunc([]meter.UsageSegment{
+		{ID: "alpha", Label: "Alpha", Value: 4},
+		{ID: "beta", Label: "Beta", Value: 2},
+	}, nil)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Padding(0, 12)).Children(func() {
+			meter.UsageMeter(6.0, 10.0, meter.UsageMeterOptions{
+				Label:    prop.Str("Storage"),
+				Compact:  true,
+				Segments: segs.Get,
+			})
+			ui.Button("Outside")
+		})
+	}, testkit.WithSize(320, 220), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+	tt := h.Tester
+	tt.Frame()
+
+	// Pin Alpha via keyboard in compact mode, then move focus outside.
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused("Alpha, 4.0") {
+		t.Fatalf("expected Alpha focused first, texts=%v", tt.Texts())
+	}
+	tt.Key(0, ui.KeySpace)
+	if err := tt.Click("Outside"); err != nil {
+		t.Fatal(err)
+	}
+	tt.MoveTo(ui.Point{X: 315, Y: 215})
+	tt.Frame()
+	if !tt.HasText("Alpha · 占额度 40.0%") {
+		t.Fatalf("Alpha pin did not stick: %v", tt.Texts())
+	}
+
+	// Temporarily shrinking the viewport to collapse the rail must preserve the pin.
+	tt.Resize(24, 220)
+	tt.Frame()
+	tt.Resize(320, 220)
+	tt.Frame()
+	if !tt.HasText("Alpha · 占额度 40.0%") {
+		t.Fatalf("temporary viewport collapse dropped compact pin: %v", tt.Texts())
+	}
+
+	// Zeroing Alpha's data permanently removes its track geometry in compact mode -> pin must clear.
+	segs.Set([]meter.UsageSegment{
+		{ID: "alpha", Label: "Alpha", Value: 0},
+		{ID: "beta", Label: "Beta", Value: 6},
+	})
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleToggleButton, "Alpha, 0.0"); ok {
+		t.Fatal("zeroed compact segment remained actionable in accessibility tree")
+	}
+	if tt.HasText("Alpha · 占额度 0.0%") || !tt.HasText("60.0% 已使用") {
+		t.Fatalf("compact mode retained invisible pinned zero category: %v", tt.Texts())
+	}
+}

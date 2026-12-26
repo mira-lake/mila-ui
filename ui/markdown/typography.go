@@ -71,7 +71,7 @@ func sameNativeMarkdownTheme(a, b nativemd.Theme) bool {
 func finiteMarkdownTheme(th nativemd.Theme) nativemd.Theme {
 	normalize := func(values ...*float32) {
 		for _, value := range values {
-			if !(*value >= -math.MaxFloat32 && *value <= math.MaxFloat32) {
+			if !((*value >= 0 || value == &th.InlineCodeMargin && *value >= -math.MaxFloat32) && *value <= math.MaxFloat32) {
 				*value = 0
 			}
 		}

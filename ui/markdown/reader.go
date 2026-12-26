@@ -10,6 +10,7 @@ import (
 	nativemd "github.com/egoist/mygo/ui/markdown"
 	"github.com/egoist/mygo/ui/markdown/parser"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
@@ -46,7 +47,8 @@ type MarkdownReaderOptions struct {
 	Title prop.Text
 	// Label sets an accessible name on the native Markdown view.
 	Label prop.Text
-	// Height sets a fixed bounded scroll viewport height in DIPs. Zero flows with content.
+	// Height sets the scroll viewport height in DIPs. At zero, the content
+	// determines the height and the rail does not track an outer scroll view.
 	Height float32
 	// BodySize overrides the base prose reading size in DIPs. Zero uses theme ReadingSize.
 	BodySize float32
@@ -134,6 +136,7 @@ func mountMarkdownReader(state *State, readSource func() string, sourceDyn bool,
 	}
 	width := readerWidth(root, flow)
 	dirReader := mount.WatchDirection(c, root)
+	availability := overlay.TrackAvailability(root, dis.eff, nil)
 	inView := root.InView(ui.InViewOptions{})
 	reducedMotion := motion.Reduced()
 
@@ -157,14 +160,14 @@ func mountMarkdownReader(state *State, readSource func() string, sourceDyn bool,
 	})
 
 	d := readerBodyDeps{
-		c:             c,
-		st:            st,
-		o:             o,
-		bindKey:       bindKey,
-		width:         width,
-		parentTokens:  parentTokens,
-		dirReader:     dirReader,
-		inView:        inView,
+		c:            c,
+		st:           st,
+		o:            o,
+		bindKey:      bindKey,
+		width:        width,
+		parentTokens: parentTokens,
+		dirReader:    dirReader,
+		inView:       inView, availability: availability, retained: state != nil,
 		dis:           dis,
 		reducedMotion: reducedMotion,
 		readSource:    readSource,
@@ -219,6 +222,8 @@ type readerBodyDeps struct {
 	parentTokens  ui.Reader[*theme.Tokens]
 	dirReader     ui.Reader[ui.Direction]
 	inView        ui.Reader[bool]
+	availability  *overlay.AvailabilityGate
+	retained      bool
 	dis           *disabledMonitor
 	reducedMotion ui.Reader[bool]
 	readSource    func() string
@@ -228,8 +233,8 @@ type readerBodyDeps struct {
 }
 
 type readerMountKey struct {
-	ext              parser.Extensions
-	blockEpoch       uint64
+	ext parser.Extensions
+
 	themeEpoch       uint64
 	revealStopEpoch  uint64
 	nativeRev        uint64
@@ -282,29 +287,32 @@ func cloneNativeOptions(src *nativemd.Options) *nativemd.Options {
 	if src == nil {
 		return &nativemd.Options{}
 	}
+	// Options holds a private concurrent cache that must not be copied.
 	dst := &nativemd.Options{
-		Theme:          src.Theme,
-		Extensions:     src.Extensions,
-		OnLink:         src.OnLink,
-		LinkMenu:       src.LinkMenu,
-		Preview:        src.Preview,
-		LinkIcon:       src.LinkIcon,
-		LinkColor:      src.LinkColor,
-		OnTask:         src.OnTask,
-		Resolve:        src.Resolve,
-		CodeLink:       src.CodeLink,
-		Anchor:         src.Anchor,
-		AnchorBlock:    src.AnchorBlock,
-		LoadImage:      src.LoadImage,
-		CodeBlock:      src.CodeBlock,
-		Code:           src.Code,
-		WrapCode:       src.WrapCode,
-		Math:           src.Math,
-		InlineMath:     src.InlineMath,
-		HTML:           src.HTML,
-		Block:          src.Block,
-		Reveal:         src.Reveal,
-		ShareSelection: src.ShareSelection,
+		Menu:               src.Menu,
+		PreserveLineBreaks: src.PreserveLineBreaks,
+		Theme:              src.Theme,
+		Extensions:         src.Extensions,
+		OnLink:             src.OnLink,
+		LinkMenu:           src.LinkMenu,
+		Preview:            src.Preview,
+		LinkIcon:           src.LinkIcon,
+		LinkColor:          src.LinkColor,
+		OnTask:             src.OnTask,
+		Resolve:            src.Resolve,
+		CodeLink:           src.CodeLink,
+		Anchor:             src.Anchor,
+		AnchorBlock:        src.AnchorBlock,
+		LoadImage:          src.LoadImage,
+		CodeBlock:          src.CodeBlock,
+		Code:               src.Code,
+		WrapCode:           src.WrapCode,
+		Math:               src.Math,
+		InlineMath:         src.InlineMath,
+		HTML:               src.HTML,
+		Block:              src.Block,
+		Reveal:             src.Reveal,
+		ShareSelection:     src.ShareSelection,
 	}
 	if hasNativeFrontmatterBuilder(src) {
 		dst.EnableFrontmatter()

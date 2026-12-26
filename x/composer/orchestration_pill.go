@@ -367,7 +367,8 @@ func renderOrchBlockPill(
 			})
 		}
 	})
-	visible := pill.InView(ui.InViewOptions{})
+	gate := overlay.TrackAvailability(pill, nil, nil)
+	visible := ui.NewMemo(func() bool { return gate.Get().InView })
 	return pill, func(t *orchPreviewTarget) {
 		// A pointer hit is current even on the first frame, before InView
 		// publishes the newly laid-out pill's visibility.

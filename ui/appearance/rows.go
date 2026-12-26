@@ -13,14 +13,21 @@ import (
 	"github.com/mira-lake/mila-ui/ui/toggle"
 )
 
-func (p *panel) updateTheme(change func(*theme.AppearanceOptions)) {
-	if p.opts.OnThemeChange == nil || !p.enabled() {
+func (p *panel) applyTheme(change func(*theme.AppearanceOptions)) {
+	if p.opts.OnThemeChange == nil {
 		return
 	}
 	next := p.value.Peek().Theme
 	next.Mode = normalizeMode(next.Mode)
 	change(&next)
 	p.opts.OnThemeChange(next)
+}
+
+func (p *panel) updateTheme(change func(*theme.AppearanceOptions)) {
+	if p.opts.OnThemeChange == nil || !p.enabled() {
+		return
+	}
+	p.applyTheme(change)
 }
 
 func (p *panel) section(key string, count func(SettingsValue) int, reset func(), body func(*settings.Scope)) {
@@ -94,17 +101,19 @@ func (p *panel) switchRow(sc *settings.Scope, row settings.RowOptions, read func
 }
 
 func (p *panel) selectField(label func() string, read func() string, choices func() []picker.SelectOption, apply func(string), extra func()) {
+	p.selectFieldWith(picker.SelectOptions{Label: label}, read, choices, apply, extra)
+}
+
+func (p *panel) selectFieldWith(opts picker.SelectOptions, read func() string, choices func() []picker.SelectOption, apply func(string), extra func()) {
 	ui.Column().Style(s.Width(204), s.MaxWidth(s.Percent(100)), s.Gap(6)).Children(func() {
 		v, change := uimount.MirrorString(read, func(id string) {
 			if p.enabled() {
 				apply(id)
 			}
 		})
-		picker.Select(v, choices, picker.SelectOptions{
-			Label:      label,
-			PopupWidth: 220,
-			OnChange:   change,
-		}).Style(s.Width(s.Fill), s.MinWidth(0))
+		opts.PopupWidth = 220
+		opts.OnChange = change
+		picker.Select(v, choices, opts).Style(s.Width(s.Fill), s.MinWidth(0))
 		if extra != nil {
 			extra()
 		}

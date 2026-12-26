@@ -478,3 +478,125 @@ func TestHelpTipFooterFocusLossCancelsPress(t *testing.T) {
 		t.Fatalf("footer activated after losing focus mid-press: clicks=%d", clicks)
 	}
 }
+
+func TestHelpTipFooterReleaseWithKeepOpen(t *testing.T) {
+	for _, release := range []string{"primary", "secondary", "cancel"} {
+		t.Run(release, func(t *testing.T) {
+			open, disabled := ui.NewSignal(false), ui.NewSignal(false)
+			clicks, closes := 0, 0
+			var c *ui.Context
+			tt := newEnTester(t, func() {
+				c = ui.Current()
+				ui.Column().Style(s.Size(s.Fill), s.Padding(24)).Disabled(disabled).Children(func() {
+					helptip.HelpTip(helptip.Options{
+						Label:     prop.Str("Help"),
+						Title:     prop.Str("Details"),
+						Open:      open,
+						KeepFocus: true,
+						OnOpenChange: func(next bool) {
+							if !next {
+								closes++
+							}
+						},
+						Footer: &helptip.Action{Label: "Apply", KeepOpen: true, OnClick: func() { clicks++ }},
+					})
+				})
+			}, 520, 420, testkit.WithReduceMotion(true))
+			tt.MustClick("Help")
+			pt := tt.MustAccessByRole(ui.RoleButton, "Apply").Bounds.Center()
+			button := 0
+			if release == "secondary" {
+				button = 1
+			}
+			tt.PressButton(pt, button, 1)
+			disabled.Set(true)
+			ui.Flush()
+			c.Post(func() { disabled.Set(false) })
+			if release == "cancel" {
+				tt.CancelPress()
+			} else {
+				tt.ReleaseButton(pt, button)
+			}
+			tt.SettleFrames(3)
+			wantCloses := 0
+			if release == "primary" {
+				wantCloses = 1
+			}
+			if clicks != 0 || closes != wantCloses || open.Peek() != (wantCloses == 0) {
+				t.Fatalf("clicks=%d closes=%d open=%t", clicks, closes, open.Peek())
+			}
+			if !open.Peek() {
+				tt.MustClick("Help")
+			}
+			tt.MustClick("Apply")
+			if clicks != 1 || closes != wantCloses || !open.Peek() {
+				t.Fatalf("fresh click: clicks=%d closes=%d open=%t", clicks, closes, open.Peek())
+			}
+		})
+	}
+}
+
+func TestHelpTipFooterKeyWhileAncestorDisabled(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		link   bool
+		key    ui.Key
+		retire bool
+	}{
+		{"button enter", false, ui.KeyEnter, true},
+		{"link enter", true, ui.KeyEnter, true},
+		{"button space", false, ui.KeySpace, true},
+		{"link space", true, ui.KeySpace, false},
+		{"escape", false, ui.KeyEscape, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			open, disabled := ui.NewSignal(false), ui.NewSignal(false)
+			var c *ui.Context
+			clicks, closes := 0, 0
+			act := &helptip.Action{Label: "Footer", KeepOpen: true}
+			if tc.link {
+				act.URL = "https://example.com/footer"
+			} else {
+				act.OnClick = func() { clicks++ }
+			}
+			tt := newEnTester(t, func() {
+				c = ui.Current()
+				ui.Column().Style(s.Size(s.Fill), s.Padding(24)).Disabled(disabled).Children(func() {
+					helptip.HelpTip(helptip.Options{
+						Label: prop.Str("Show help"), Title: prop.Str("Help"), Open: open, Footer: act,
+						OnOpenChange: func(next bool) {
+							if !next {
+								closes++
+							}
+						},
+					})
+				})
+			}, 520, 420, testkit.WithReduceMotion(true))
+			if err := tt.Click("Show help"); err != nil {
+				t.Fatal(err)
+			}
+			if err := tt.Focus("Footer"); err != nil || !tt.Focused("Footer") {
+				t.Fatalf("could not focus footer: %v", err)
+			}
+			if tc.key == ui.KeySpace {
+				tt.KeyPress(0, tc.key)
+			}
+			disabled.Set(true)
+			ui.Flush()
+			c.Post(func() { disabled.Set(false) })
+			if tc.key == ui.KeySpace {
+				tt.KeyRelease(0, tc.key)
+			} else {
+				tt.Key(0, tc.key)
+			}
+			tt.Frame()
+			want := 0
+			if tc.retire {
+				want = 1
+			}
+			if open.Peek() == tc.retire || closes != want || clicks != 0 || len(tt.OpenedURLs()) != 0 {
+				t.Fatalf("open=%v closes=%d clicks=%d urls=%v", open.Peek(), closes, clicks, tt.OpenedURLs())
+			}
+		})
+	}
+}

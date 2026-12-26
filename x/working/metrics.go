@@ -340,17 +340,35 @@ type metricsSource struct {
 	o            MetricsOptions
 }
 
+// Only identical quality labels can be shared. Keep the original values
+// for accessibility, tooltips and the details popover.
+func sharedReadingQuality(lookup *metricLookup, ids []string) string {
+	var quality string
+	for _, id := range ids {
+		m := lookup.find(id)
+		if m == nil || m.Quality == "" {
+			continue
+		}
+		if quality != "" && quality != m.Quality {
+			return ""
+		}
+		quality = m.Quality
+	}
+	return quality
+}
+
 type reading struct {
-	metric             Metric
-	index              int
-	width              float32
-	separator, outcome bool
+	metric                          Metric
+	index                           int
+	width                           float32
+	separator, outcome, hideQuality bool
 }
 
 type readingSnapshot struct {
-	keys  []string
-	byKey map[string]int
-	items []reading
+	keys           []string
+	byKey          map[string]int
+	items          []reading
+	hoistedQuality string
 }
 
 // Live values change more often than the set of readings. Reuse the
@@ -369,10 +387,14 @@ func (s *readingSnapshot) sameKeys(items []reading) bool {
 }
 
 func observeReadings(read func() []reading) ui.Reader[*readingSnapshot] {
+	return observeReadingsWithHeader(func() ([]reading, string) { return read(), "" })
+}
+
+func observeReadingsWithHeader(read func() ([]reading, string)) ui.Reader[*readingSnapshot] {
 	var last *readingSnapshot
 	return ui.NewMemo(func() *readingSnapshot {
-		items := read()
-		snap := &readingSnapshot{items: items}
+		items, hoisted := read()
+		snap := &readingSnapshot{items: items, hoistedQuality: hoisted}
 		if last.sameKeys(items) {
 			snap.keys, snap.byKey = last.keys, last.byKey
 		} else {
@@ -403,7 +425,7 @@ func measureText(c *ui.Context, text string, size float32, weight s.Weight) floa
 	return float32(math.Ceil(float64(c.ShapeText(text, a, 0).Width)))
 }
 
-func metricWidth(c *ui.Context, t theme.TypographyTokens, m Metric, round bool) float32 {
+func metricWidth(c *ui.Context, t theme.TypographyTokens, m Metric, round, hideQuality bool) float32 {
 	weight := s.Weight(400)
 	pill := round && m.effectiveTone() != MetricToneDefault
 	if pill {
@@ -418,7 +440,7 @@ func metricWidth(c *ui.Context, t theme.TypographyTokens, m Metric, round bool) 
 	if m.Known && m.Unit != "" {
 		total += theme.SpaceMicro + measureText(c, m.Unit, t.Micro, 400)
 	}
-	if m.Quality != "" {
+	if !hideQuality && m.Quality != "" {
 		total += theme.SpaceMicro + measureText(c, "· "+m.Quality, t.Micro, 400)
 	}
 	if pill {
@@ -445,10 +467,10 @@ func renderWorkingReadings(src metricsSource, state *ui.Memo[*barState], fit *ui
 	if ids == nil {
 		ids = []string{MetricIDElapsed, MetricIDTotal, MetricIDSpeed}
 	}
-	items := observeReadings(func() []reading {
+	items := observeReadingsWithHeader(func() ([]reading, string) {
 		f := fit.Get()
 		if f.compact || f.budget <= 0 {
-			return nil
+			return nil, ""
 		}
 		snap := src.snapshot()
 		t := tokens.Get().Typography
@@ -456,21 +478,38 @@ func renderWorkingReadings(src metricsSource, state *ui.Memo[*barState], fit *ui
 		lookup := metricLookup{metrics: snap.Metrics}
 		var items []reading
 		room := f.budget
+		var shared, header string
+		if state.Get().kind == workingFaceDisconnected {
+			shared = sharedReadingQuality(&lookup, ids)
+		}
 		for i, id := range ids {
 			m := lookup.find(id)
 			if m == nil {
 				continue
 			}
-			w := metricWidth(c, t, *m, false)
+			hideQ := shared != "" && m.Quality == shared
+			if hideQ && header == "" {
+				room -= measureText(c, "· "+shared, t.Caption, 400) + 1 + theme.SpaceInline
+			}
+			w := metricWidth(c, t, *m, false, hideQ)
 			if w > room {
 				break
 			}
-			items = append(items, reading{metric: *m, index: i, width: w})
+			if hideQ {
+				header = shared
+			}
+			items = append(items, reading{metric: *m, index: i, width: w, hideQuality: hideQ})
 			room -= w + metricGroupGap
 		}
-		return items
+		return items, header
 	})
 	ui.Show(func() bool { return len(items.Get().keys) > 0 }, func() {
+		ui.Show(func() bool { return items.Get().hoistedQuality != "" }, func() {
+			metricText(func() string { return "· " + items.Get().hoistedQuality }).Style(
+				s.MarginEnd(theme.SpaceInline),
+				s.TextColor(theme.Color(func(t *theme.Tokens) s.Color { return t.Text.Muted })),
+			)
+		})
 		ui.Row().Style(s.Basis(0), s.Grow(1), s.Height(30), s.MinWidth(0), s.Gap(metricGroupGap), s.Align(s.Center), s.Justify(s.End), s.Overflow(s.Clip)).Children(func() {
 			renderReadings(items, false, func() bool { return state.Get().kind == workingFaceDisconnected })
 		})
@@ -546,7 +585,7 @@ func renderReadings(items ui.Reader[*readingSnapshot], round bool, stale func() 
 			ui.Show(func() bool { m := read(); return m.Known && m.Unit != "" }, func() {
 				metricText(func() string { return read().Unit }).Style(micro, labelInk)
 			})
-			ui.Show(func() bool { return read().Quality != "" }, func() {
+			ui.Show(func() bool { r := *item.Get(); return !r.hideQuality && r.metric.Quality != "" }, func() {
 				metricText(func() string { return "· " + read().Quality }).Style(micro, labelInk)
 			})
 		})
@@ -572,7 +611,7 @@ func mountMetricStrip(list readers.List[Metric], o MetricStripOptions) ui.Elemen
 				selected := selectedMetrics(readMetrics(), ids)
 				out := make([]reading, len(selected))
 				for i, m := range selected {
-					out[i] = reading{metric: m, index: i, width: metricWidth(c, t, m, false)}
+					out[i] = reading{metric: m, index: i, width: metricWidth(c, t, m, false, false)}
 				}
 				return out
 			})

@@ -72,7 +72,7 @@ func buildBarReadoutModel(
 		title:   title,
 		metrics: metrics,
 		colors:  colors,
-		compact: o.Segmented || o.ShowShares || o.SortReadoutByValue,
+		compact: o.Segmented && o.Mode != BarGrouped || o.ShowShares && o.Mode == BarStacked || o.SortReadoutByValue,
 	}
 }
 
@@ -105,13 +105,13 @@ func (state *BarChartState) bindBarReadout(area ui.Element, model *ui.Memo[*barM
 		state.updates.cursor.Get()
 		d := data.Get()
 		s := &state.core.Trend
+		measureCache.sync(s.TextStructRev() + state.targetLabels.Get())
 		i := s.SelectedIndex()
 		if i < 0 || d.status != "" {
 			cache.Clear()
 			return nil
 		}
 		t := tokens.Get()
-		state.targetLabels.Get()
 		loc := trendLocale(c)
 		targetLabel := i18n.TextFor(c.Locale(), "barTarget", nil)
 		unit := prop.ReadText(o.Unit)
@@ -121,26 +121,27 @@ func (state *BarChartState) bindBarReadout(area ui.Element, model *ui.Memo[*barM
 			targetRow = chartcore.ReadoutRowMetrics{Label: barTargetLabel(target, targetLabel), Value: format(target.Value)}
 		}
 		panel := buildBarReadoutModel(state, t, loc, &cache, d.geometry, i, unit, format, o, targetRow, t.Chart.Threshold, has, !o.Horizontal && d.geometry.Mode != chartcore.AreaOverlay)
-		return &barReadoutBase{index: i, panel: panel}
-	})
-
-	// Stage 2: apply emphasized series and run text measurement only when base rows or emphasized series change.
-	measuredMemo := ui.NewMemo(func() *barReadoutBase {
-		base := baseMemo.Get()
-		if base == nil {
-			return nil
-		}
-		t := tokens.Get()
-		panel := base.panel
-		panel.metrics = append([]chartcore.ReadoutRowMetrics(nil), base.panel.metrics...)
-		if hit := hitSeries.Get(); hit != "" {
-			panel.applyEmphasis(hit)
-		}
 		minW := float32(readoutMinWidth)
 		if panel.compact {
 			minW = readoutCompactMinWidth
 		}
 		panel.measure(minW, t, &measureCache)
+		return &barReadoutBase{index: i, panel: panel}
+	})
+
+	// A series change within the same category only affects the bold label.
+	measuredMemo := ui.NewMemo(func() *barReadoutBase {
+		base := baseMemo.Get()
+		if base == nil {
+			return nil
+		}
+		hit := hitSeries.Get()
+		if hit == "" {
+			return base
+		}
+		panel := base.panel
+		panel.metrics = append([]chartcore.ReadoutRowMetrics(nil), panel.metrics...)
+		panel.applyEmphasis(hit, tokens.Get(), &measureCache)
 		return &barReadoutBase{index: base.index, panel: panel}
 	})
 
@@ -178,7 +179,7 @@ func (state *BarChartState) bindBarReadout(area ui.Element, model *ui.Memo[*barM
 		)
 		// An outer band can have room for a single column vertically
 		// even when the plot would crop the title or a row.
-		if segmentedRows && at.Width < panel.preferredWidth {
+		if at.Width < panel.preferredWidth && (segmentedRows || !panel.fitsRows(at.Width, t.Typography)) {
 			at.Fits = false
 			panel.wrapText = true
 		}

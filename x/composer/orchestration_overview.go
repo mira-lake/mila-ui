@@ -45,8 +45,9 @@ func renderOrchMoreButton(state *State, o resolvedOptions, tokens ui.Reader[*the
 				cur.CompactControlStyle(true, false))
 		}))
 	}
+	gate := overlay.TrackAvailability(btn, nil, nil)
 	available := func() bool {
-		return !o.disabled && !o.readOnly && btn.Valid() && !c.WindowHidden().Peek()
+		return !o.disabled && !o.readOnly && btn.Valid() && !gate.Peek().Hidden
 	}
 	mount.BindGuardedClick(btn, func() bool {
 		return state.canInteract != nil && state.canInteract() && available()

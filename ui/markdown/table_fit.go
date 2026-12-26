@@ -83,9 +83,10 @@ func (st *State) needsTableLayout(mounted float32, custom bool) bool {
 }
 
 func (st *State) syncTableColumns(source string) {
-	if st.tableFit.source == source {
+	if st.tableFit.ext == st.extensions() && st.tableFit.source == source {
 		return
 	}
+	st.tableFit.ext = st.extensions()
 	st.tableFit.source = source
 	st.tableFit.cols = st.tableFit.cols[:0]
 	if !strings.Contains(source, "|") {
@@ -127,17 +128,8 @@ func computeTableMaxColumn(availW float32, th *nativemd.Theme, colCounts []int) 
 	}
 	padX := padEm * fontSize
 	const minReadableColEm = float32(7)
-	targetCols := 0
-	for _, cols := range colCounts {
-		if cols <= 0 {
-			continue
-		}
-		perColEm := ((availW-2)/float32(cols) - 2*padX - 1) / fontSize
-		if perColEm >= minReadableColEm && cols > targetCols {
-			targetCols = cols
-		}
-	}
-	if targetCols == 0 {
+	targetCols := slices.Max(colCounts)
+	if targetCols <= 0 {
 		return min(base, minReadableColEm)
 	}
 	fitEm := ((availW-2)/float32(targetCols) - 2*padX - 1) / fontSize

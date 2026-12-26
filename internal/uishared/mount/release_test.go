@@ -82,8 +82,7 @@ func TestObserveReleaseRemovesRetiredHosts(t *testing.T) {
 func TestCleanupDuringDispatch(t *testing.T) {
 	visible := ui.NewSignal(true)
 	var host, leaf ui.Element
-	var ch *inputObserverChain
-	var press *pressObserverChain
+	var ch, press *observerChain
 	var c *ui.Context
 	hide := func() { visible.Set(false); ui.Flush() }
 	tt := newTester(t, func() {
@@ -101,7 +100,7 @@ func TestCleanupDuringDispatch(t *testing.T) {
 	ch = wo.inputObservers[leaf]
 	press = wo.pressObservers[host]
 	windowsMu.Unlock()
-	ch.dispatch(ui.InputEvent{})
+	ch.dispatchInput(ui.InputEvent{})
 	if len(ch.entries) != 1 || ch.entries[:2][1] != nil {
 		t.Fatal("input observer retained")
 	}
@@ -110,7 +109,7 @@ func TestCleanupDuringDispatch(t *testing.T) {
 	}
 	visible.Set(true)
 	tt.Frame()
-	press.dispatch(true)
+	press.dispatchPress(true)
 	if len(press.entries) != 1 || press.entries[:2][1] != nil {
 		t.Fatal("press observer retained")
 	}

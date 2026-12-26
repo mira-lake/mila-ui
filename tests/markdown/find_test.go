@@ -592,6 +592,11 @@ func TestFindSameQueryAfterClearingRevealsAgain(t *testing.T) {
 		if state.Scroll().Y() != 0 {
 			t.Fatal("idle search overrode a manual scroll")
 		}
+		h.Key(0, ui.KeyEnter)
+		h.SettleFrames(2)
+		if state.Scroll().Y() < 100 {
+			t.Fatal("single match not revealed")
+		}
 		h.Key(ui.Cmd, ui.KeyA)
 		h.Key(0, ui.KeyBackspace)
 		if state.FindCount() != 0 {

@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/cardcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/spinnerpaint"
@@ -23,9 +24,7 @@ type toolCallActivityEnv struct {
 	reduced         ui.Reader[bool]
 	disabled        ui.Reader[bool]
 	syncDisabled    func() bool
-	inView          ui.Reader[bool]
-	winHidden       ui.Reader[bool]
-	winActive       ui.Reader[bool]
+	gate            *overlay.AvailabilityGate
 	ambientPace     ui.Reader[motion.FramePace]
 	interactivePace ui.Reader[motion.FramePace]
 }
@@ -44,9 +43,7 @@ func newToolActivity(
 		reduced:         reduced,
 		disabled:        disabled,
 		syncDisabled:    syncDisabled,
-		inView:          root.InView(ui.InViewOptions{}),
-		winHidden:       c.WindowHidden(),
-		winActive:       c.WindowActive(),
+		gate:            overlay.TrackAvailability(root, disabled, nil),
 		ambientPace:     motion.PaceOf(motion.CadenceAmbient),
 		interactivePace: motion.PaceOf(motion.CadenceInteractive),
 	}
@@ -56,17 +53,20 @@ func (e toolCallActivityEnv) ctx() *ui.Context {
 	return e.c.Value()
 }
 
+func (e toolCallActivityEnv) visible() bool {
+	a := e.gate.Peek()
+	return a.InView && !a.Hidden
+}
+
 func (e toolCallActivityEnv) paused() bool {
 	r := e.reduced.Get()
-	d := e.disabled.Get()
-	h := e.winHidden.Get()
-	a := e.winActive.Get()
-	iv := e.inView.Get()
-	return r || d || h || !a || !iv
+	a := e.gate.Get()
+	return r || a.Disabled || a.Hidden || a.Inactive || !a.InView
 }
 
 func (e toolCallActivityEnv) pausedPeek() bool {
-	if e.reduced.Peek() || e.disabled.Peek() || e.winHidden.Peek() || !e.winActive.Peek() || !e.inView.Peek() {
+	a := e.gate.Peek()
+	if e.reduced.Peek() || a.Disabled || a.Hidden || a.Inactive || !a.InView {
 		return true
 	}
 	return e.syncDisabled != nil && e.syncDisabled()
@@ -116,7 +116,7 @@ func (env toolCallActivityEnv) paintActivity(owner ui.Element, active ui.Reader[
 		// Entering disabled already paints p.Disabled() in the current frame;
 		// skip queueing a redundant post-layout repaint after cancel.
 		needRepaint := (next.active || prev.active) && (otherChanged || !next.dis)
-		if needRepaint && env.inView.Peek() && !env.winHidden.Peek() && canvas.Valid() {
+		if needRepaint && env.visible() && canvas.Valid() {
 			canvas.Repaint()
 		}
 	})
@@ -287,12 +287,13 @@ func mountBusyStatusArc(active ui.Reader[bool], retryField prop.Bool, env toolCa
 		stamp   uint64
 	}
 	readers.WatchAny(func() any {
+		a := env.gate.Get()
 		return spinnerSnap{
 			active:  active.Get(),
 			dis:     env.disabled.Get(),
-			inView:  env.inView.Get(),
-			hidden:  env.winHidden.Get(),
-			winAct:  env.winActive.Get(),
+			inView:  a.InView,
+			hidden:  a.Hidden,
+			winAct:  !a.Inactive,
 			reduced: env.reduced.Get(),
 			retry:   prop.ReadBool(retryField),
 			stamp:   paintutil.TokenStamp(env.tokens.Get()),
@@ -336,7 +337,7 @@ func mountBusyStatusArc(active ui.Reader[bool], retryField prop.Bool, env toolCa
 		disabled := p.Disabled() || env.disabled.Peek() || (env.syncDisabled != nil && env.syncDisabled())
 		head := -math.Pi / 2
 		isReduced := env.reduced.Peek() || p.ReduceMotion()
-		if !disabled && !isReduced && env.inView.Peek() && paintutil.PaintActive(ctx, r, p.Visible()) {
+		if !disabled && !isReduced && env.gate.Peek().InView && paintutil.PaintActive(ctx, r, p.Visible()) {
 			now := p.Now()
 			fp.Request(p, env.ambientPace.Peek())
 			head = spinnerpaint.ArcHead(now, false)
