@@ -90,10 +90,12 @@ func (st *BadgeMotion) Sample(now time.Time, cfg BadgeConfig) (scale, opacity fl
 		}
 		return 1, 1, true
 	}
+	fromScale := kernelbase.NonNegFinite32(st.FromScale)
+	fromOpacity := kernelbase.Clamp01(st.FromOpacity)
 	at := st.sampleTime(now)
 	elapsed := at.Sub(st.StartAt)
 	if elapsed <= 0 {
-		return st.FromScale, st.FromOpacity, false
+		return fromScale, fromOpacity, false
 	}
 	if elapsed >= dur {
 		if st.Mode == BadgeExit {
@@ -104,16 +106,16 @@ func (st *BadgeMotion) Sample(now time.Time, cfg BadgeConfig) (scale, opacity fl
 	u := float32(float64(elapsed) / float64(dur))
 	switch st.Mode {
 	case BadgeEnter:
-		scale = twoPhasePeak(st.FromScale, badgeEnterPeakScale, 1, badgeEnterPeakAt, u)
+		scale = twoPhasePeak(fromScale, badgeEnterPeakScale, 1, badgeEnterPeakAt, u)
 		fade := min(float32(1), u/badgeEnterFadeAt)
-		opacity = st.FromOpacity + (1-st.FromOpacity)*fade
+		opacity = fromOpacity + (1-fromOpacity)*fade
 		return scale, opacity, false
 	case BadgePop:
-		scale = twoPhasePeak(st.FromScale, badgePopPeakScale, 1, badgePopPeakAt, u)
+		scale = twoPhasePeak(fromScale, badgePopPeakScale, 1, badgePopPeakAt, u)
 		return scale, 1, false
 	case BadgeExit:
-		scale = st.FromScale + (BadgeExitEndScale-st.FromScale)*easeInOutQuad(u)
-		opacity = st.FromOpacity * (1 - easeOutQuad(u))
+		scale = fromScale + (BadgeExitEndScale-fromScale)*easeInOutQuad(u)
+		opacity = fromOpacity * (1 - easeOutQuad(u))
 		return scale, opacity, false
 	default:
 		return 1, 1, true
