@@ -88,23 +88,23 @@ func (s *State) applyCreateResult(res CreateResult, owner *State) bool {
 		ErrorMessage: res.ErrorMessage,
 	}, &s.dir, s.currentDir, s.style)
 
-	if outcome.Kind != pathcore.CreateIgnored {
-		s.createProblem = pathcore.NameOK
-		defer s.changed()
+	if outcome.Kind == pathcore.CreateIgnored {
+		return false
+	}
+	s.createProblem = pathcore.NameOK
+	defer s.changed()
+	if outcome.Kind == pathcore.CreateError {
+		return true
+	}
+	// A successful creation also resolves a missing-directory result in the
+	// bound field, even if the user later cancels the browse dialog.
+	if owner != nil && owner.dir.Status == pathcore.LoadNotFound && pathcore.EqualPath(owner.dir.LoadedDir, outcome.CreatedPath, outcome.Style) {
+		owner.markCreatedDirectory(outcome.CreatedPath, outcome.Style)
+		owner.changed()
 	}
 	switch outcome.Kind {
-	case pathcore.CreateIgnored:
-		return false
-	case pathcore.CreateError:
-		return true
 	case pathcore.CreateBecameCurrentDir:
-		// Invalidate any overlapping load started for this missing directory
-		// before creation completed so a stale LoadNotFound cannot overwrite
-		// the newly created directory.
-		s.refreshLoader = nil
-		s.stopRead()
-		s.dir.MarkCreatedDir(outcome.CreatedPath, s.showHidden)
-		s.setEntries(nil, outcome.Style)
+		s.markCreatedDirectory(outcome.CreatedPath, outcome.Style)
 		s.activeRowPath = ""
 		s.activeRowManual = false
 		s.relativeBaseDir = ""
@@ -151,6 +151,14 @@ func (s *State) applyCreateResult(res CreateResult, owner *State) bool {
 	default:
 		return true
 	}
+}
+
+// Retire any read started before creation so it cannot restore a stale error.
+func (s *State) markCreatedDirectory(path string, style pathcore.Style) {
+	s.refreshLoader = nil
+	s.stopRead()
+	s.dir.MarkCreatedDir(path, s.showHidden)
+	s.setEntries(nil, style)
 }
 
 // A creation changes the listing even if the user later cancels the selection.

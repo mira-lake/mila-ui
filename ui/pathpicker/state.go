@@ -198,8 +198,8 @@ func (s *State) SetShowHidden(show bool) {
 // SetPath updates the picker's current directory and omnibar text without
 // publishing an edit. In a mounted [PathInput], the bound signal owns the
 // text and this method sets only the base for relative or empty input.
-// A mounted picker requests a load if the
-// directory has not yet been loaded. Ignored on a nil or closed State.
+// Absolute bindings keep their current directory and listing.
+// A mounted picker requests missing listings. Ignored on a nil or closed State.
 func (s *State) SetPath(raw string) {
 	if s == nil || s.closed {
 		return
@@ -231,8 +231,9 @@ func (s *State) discardOtherDirectory(dir string, style pathcore.Style) {
 	}
 }
 
-// Navigate moves the picker to dir and triggers load when non-nil. Ignored on
-// a nil or closed State.
+// Navigate moves the picker to dir and triggers load when non-nil.
+// Like [State.SetPath], it has no effect when a mounted [PathInput]
+// is bound to an absolute path or the state is nil or closed.
 func (s *State) Navigate(dir string, load func(LoadRequest)) {
 	if s == nil || s.closed {
 		return
@@ -295,13 +296,17 @@ func (s *State) ensureInitialized(o Options, homePath string, shortcuts []Place,
 }
 
 func (s *State) navigateTo(norm string, style pathcore.Style, load func(LoadRequest), programmatic bool) {
+	bound := programmatic && s.mounted && s.inlineMode
+	if bound && pathcore.IsAbsolute(s.externalValue, style) {
+		return
+	}
 	s.discardOtherDirectory(norm, style)
 	s.style = style
 	s.currentDir = norm
 	s.relativeBaseDir = ""
 	s.resetSelection()
 	s.invalidateCreate(true)
-	if programmatic && s.mounted && s.inlineMode {
+	if bound {
 		s.inputText, s.lastInputText = s.externalValue, s.externalValue
 		s.pendingSelSet = false
 	} else {

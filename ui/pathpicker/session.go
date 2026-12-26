@@ -77,12 +77,15 @@ func prepareSession(state *State, o Options, homePath string, shortcuts, favs []
 	}
 
 	parts := pathcore.SplitInput(state.inputText, splitBase, style)
-	// Keep state.currentDir aligned with the parsed base directory.
-	if parts.Dir != "" && !pathcore.EqualPath(parts.Dir, state.currentDir, style) {
+	// A dialog confirmation may already have updated currentDir without
+	// changing the owner of the listing or its last error.
+	if parts.Dir != "" {
 		state.discardOtherDirectory(parts.Dir, style)
-		state.currentDir = parts.Dir
-		state.resetSelection()
-		state.invalidateCreate(true)
+		if !pathcore.EqualPath(parts.Dir, state.currentDir, style) {
+			state.currentDir = parts.Dir
+			state.resetSelection()
+			state.invalidateCreate(true)
+		}
 	}
 
 	// Request directory load when the browsed directory is unloaded or when hidden

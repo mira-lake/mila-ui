@@ -78,11 +78,7 @@ func (s *State) ensureDialogDraft(parts pathcore.InputParts, style pathcore.Styl
 
 		// Reuse ready directory snapshot immediately when it matches the dialog's
 		// starting directory so opening the dialog never flickers.
-		if d.dir.SeedFrom(s.dir, startDir, style, d.showHidden) {
-			d.useEntries(s.entries, s.cache.Index())
-		} else {
-			d.setEntries(nil, style)
-		}
+		d.seedDirectory(startDir, style, s.snapshot())
 	}
 	return d
 }

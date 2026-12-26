@@ -16,18 +16,27 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+func suggestionRowsHeight(maxVis int) float32 {
+	if maxVis <= 0 {
+		maxVis = defaultMaxSuggest
+	}
+	return float32(maxVis) * (compactRowHeight + entryRowGap)
+}
+
 func renderPathCompletionPopover(h *binding, anchor ui.Element) {
 	c, state := h.c, h.state
 	tokens := h.gate.tokens
 	layout := overlay.WatchAnchorLayout(anchor)
-	maxVis := h.opts.MaxSuggestions
-	if maxVis <= 0 {
-		maxVis = defaultMaxSuggest
-	}
 	const headerAndPadding = 48
 	rowHeight := compactRowHeight + entryRowGap
 	quickHeight := button.Compact.Height() + 11
-	desired := headerAndPadding + float32(maxVis)*rowHeight
+	desired := headerAndPadding + suggestionRowsHeight(h.opts.MaxSuggestions)
+	// Keep the room budget stable as the shortcut strip appears and
+	// disappears. The list caps its own height while filtering.
+	hasQuickPlaces := ui.NewMemo(func() bool {
+		v := h.view.Get()
+		return len(v.favorites) > 0 || len(v.recent) > 0
+	})
 
 	var (
 		curW, curH float32
@@ -37,8 +46,7 @@ func renderPathCompletionPopover(h *binding, anchor ui.Element) {
 	)
 	roomKey := func() uint64 {
 		targetHeight := desired
-		v := h.view.Get()
-		if v.sess.parts.Query == "" && (len(v.favorites) > 0 || len(v.recent) > 0) {
+		if hasQuickPlaces.Get() {
 			targetHeight += quickHeight
 		}
 		targetHeight = min(popoverMaxHeight, targetHeight)

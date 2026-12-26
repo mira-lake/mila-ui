@@ -28,6 +28,7 @@ func (h *binding) applyJump(dir string, style pathcore.Style, keyboard bool) boo
 	}
 	generation, external := state.generation, state.externalValue
 	previous, base := state.currentDir, state.relativeBaseDir
+	snapshot := state.snapshot()
 	norm := pathcore.Normalize(dir, style)
 	if norm == "" {
 		return false
@@ -48,6 +49,7 @@ func (h *binding) applyJump(dir string, style pathcore.Style, keyboard bool) boo
 		}
 		if !h.editable() || h.value.Peek() != external {
 			if state.externalValue == external {
+				state.seedDirectory(previous, style, snapshot)
 				state.currentDir, state.relativeBaseDir = previous, base
 				state.hasSyncedValue = false
 				state.readInput(h.value.Peek())

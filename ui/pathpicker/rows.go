@@ -452,6 +452,7 @@ type statusCardSpec struct {
 	primaryDisabled bool
 	secondLabel     prop.Text
 	secondAction    func()
+	secondDisabled  bool
 }
 
 func renderStatusCard(h *binding, spec statusCardSpec, compact bool, available func() bool) {
@@ -538,7 +539,7 @@ func renderStatusCard(h *binding, spec statusCardSpec, compact bool, available f
 					})
 				}
 				action(spec.primaryLabel, button.Neutral, spec.primaryBusy, spec.primaryDisabled, spec.primaryAction)
-				action(spec.secondLabel, button.Quiet, false, false, spec.secondAction)
+				action(spec.secondLabel, button.Quiet, false, spec.secondDisabled, spec.secondAction)
 			})
 		}
 	})

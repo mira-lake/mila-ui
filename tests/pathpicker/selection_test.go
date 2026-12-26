@@ -68,9 +68,9 @@ func TestInputReplacesAutomaticSelection(t *testing.T) {
 }
 
 func TestBrowseRelativeInputUsesResolvedDirectory(t *testing.T) {
-	for _, value := range []string{"sub/a", "sub/", "../other/"} {
+	for _, value := range []string{"sub/a", "sub/", "../../other/"} {
 		t.Run(value, func(t *testing.T) {
-			st := pathpicker.NewState("/work")
+			st := pathpicker.NewState("/a/b/c")
 			defer st.Close()
 			var paths []string
 			tt := newEnTester(t, func() {
@@ -92,10 +92,10 @@ func TestInputSynchronousDirectoryJump(t *testing.T) {
 			value, ro, show := ui.NewSignal("/work/sub"), ui.NewSignal(false), ui.NewSignal(true)
 			var paths []string
 			changes := 0
-			var root ui.Element
+			disabled := ui.NewSignal(false)
 			tt := newEnTester(t, func() {
 				ui.Show(show, func() {
-					root = pathpicker.PathInput(value, st, pathpicker.InputOptions{ReadOnly: ro.Get, OnChange: func(string) { changes++ }, Options: pathpicker.Options{Mode: pathpicker.ModeFile, OnLoadDirectory: func(req pathpicker.LoadRequest) {
+					pathpicker.PathInput(value, st, pathpicker.InputOptions{ReadOnly: ro.Get, OnChange: func(string) { changes++ }, Options: pathpicker.Options{Mode: pathpicker.ModeFile, OnLoadDirectory: func(req pathpicker.LoadRequest) {
 						paths = append(paths, req.Path)
 						if req.Path == "/work/sub" {
 							switch action {
@@ -106,11 +106,11 @@ func TestInputSynchronousDirectoryJump(t *testing.T) {
 							case "unmount":
 								show.Set(false)
 							case "disable":
-								root.Disabled(true)
+								disabled.Set(true)
 							}
 						}
 						st.ApplyDirectoryResult(pathpicker.DirectoryResult{RequestID: req.RequestID, Path: req.Path, Entries: []pathpicker.Entry{{Name: "sub", IsDir: true}}})
-					}}})
+					}}}).Disabled(disabled.Get)
 				})
 			}, 780, 540)
 			focusOmnibar(t, tt)
@@ -256,6 +256,15 @@ func TestCompletionVisibleSelection(t *testing.T) {
 			row, ok := tt.AccessByRole(ui.RoleListItem, name)
 			if !ok || !row.Selected || row.Bounds.W == 0 || row.Offscreen || row.Bounds.H < 24 {
 				t.Fatalf("selected=%q row=%+v", st.SelectedPath(), row)
+			}
+			if single {
+				tt.Key(0, ui.KeyEnd)
+				tt.Type("l")
+				tt.Frame()
+				list, ok := tt.AccessByRole(ui.RoleList, "/work")
+				if !ok || list.Bounds.H < row.Bounds.H || list.Bounds.H >= 2*row.Bounds.H {
+					t.Fatalf("filtered viewport height %v for one row of height %v", list.Bounds.H, row.Bounds.H)
+				}
 			}
 		})
 	}

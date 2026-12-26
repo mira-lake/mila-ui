@@ -6,6 +6,26 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 )
 
+// Listings and their indexes are immutable. A snapshot can seed a draft,
+// confirm a preloaded file or restore a canceled navigation, without
+// transferring an in-flight request.
+type directorySnapshot struct {
+	dir     pathcore.DirectoryTracker
+	entries []Entry
+	index   pathcore.EntryIndex
+}
+
+func (s *State) snapshot() directorySnapshot {
+	return directorySnapshot{s.dir, s.entries, s.cache.Index()}
+}
+
+func (s *State) seedDirectory(path string, style pathcore.Style, from directorySnapshot) {
+	s.discardOtherDirectory(path, style)
+	if s.dir.Status == pathcore.LoadIdle && s.dir.SeedFrom(from.dir, path, style, s.showHidden) {
+		s.useEntries(from.entries, from.index)
+	}
+}
+
 func (s *State) invalidateLoad() {
 	s.stopRead()
 	s.dir.InvalidateLoad()

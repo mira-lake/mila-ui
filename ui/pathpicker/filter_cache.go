@@ -98,7 +98,7 @@ func newListing(entries []Entry, rows []pathcore.CachedRow, index pathcore.RowIn
 			l.firstSelectable = i
 		}
 		key := index.EntryKey(r.Index)
-		if first, ok := index.Lookup(key); !ok || first != i {
+		if !r.DirectKey {
 			if l.extra == nil {
 				l.extra = make(map[string]int)
 			}

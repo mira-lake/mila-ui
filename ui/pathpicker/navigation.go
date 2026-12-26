@@ -103,7 +103,7 @@ func renderOmnibar(h *binding, autoFocus bool, kind listingKind) {
 			ui.DynamicOn(func() pathStatus {
 				v := h.view.Get()
 				sess := &v.sess
-				return pathStatus{v.disabled, sess.target.WillCreate, sess.target.NotFound, sess.parts.Query != ""}
+				return pathStatus{v.disabled, sess.target.WillCreate, v.pathMissing(), sess.parts.Query != ""}
 			}, func(status pathStatus) {
 				leadIcon := icons.FolderOpen()
 				switch {

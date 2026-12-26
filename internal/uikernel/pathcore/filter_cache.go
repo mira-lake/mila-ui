@@ -158,6 +158,8 @@ type CachedRow struct {
 	Selectable   bool
 	ContextRow   bool
 	Favorite     bool
+	// DirectKey reports whether the source key indexes this exact row.
+	DirectKey bool
 }
 
 type filterCacheKey struct {

@@ -848,6 +848,7 @@ func filterIndex(
 			}
 			if _, exists := indexByPath[pKey]; !exists {
 				indexByPath[pKey] = i
+				items[i].DirectKey = sameStyle && !r.missingPath
 			}
 		}
 	}

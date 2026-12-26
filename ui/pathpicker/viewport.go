@@ -79,7 +79,7 @@ func renderListing(h *binding, kind listingKind, popupAvailable func() bool) {
 				return h.view.Get().sess.parts.Dir
 			}).Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Padding(pad, side, 6, side))
 			if compact {
-				list.Style(s.Shrink(1))
+				list.Style(s.Shrink(1), s.MaxHeight(suggestionRowsHeight(h.opts.MaxSuggestions)+pad+6))
 			} else {
 				list.Style(s.Grow(1))
 			}
@@ -354,6 +354,7 @@ func renderDirectoryStatus(h *binding, v *view, compact bool, popupAvailable fun
 				h.focus()
 			}
 			spec.secondLabel = i18n.Live(c, "pathPickerGoParent")
+			spec.secondDisabled = state.create.Pending
 			spec.secondAction = func() {
 				h.jumpUp(parentPath, sess.parts.Dir, sess.style)
 				h.focus()

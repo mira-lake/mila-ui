@@ -181,6 +181,11 @@ func (h *binding) attached() {
 			if !ev.IsDir {
 				if parent, ok := pathcore.Parent(ev.Path, draft.style); ok {
 					state.currentDir = parent
+					// A preloaded picker cannot fetch the confirmed file again.
+					// Keep the matching draft snapshot when crossing directories.
+					if h.opts.OnLoadDirectory == nil {
+						state.seedDirectory(parent, draft.style, draft.snapshot())
+					}
 				}
 			}
 			state.popupDismissed = true
