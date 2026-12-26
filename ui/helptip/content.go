@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlaychrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -36,13 +37,12 @@ func RenderContent(o Options) ui.Element {
 		markdown:      o.Markdown,
 		sections:      slices.Clone(o.Sections),
 		footer:        o.Footer,
-	}, nil, nil, nil, nil)
+	}, bodyHooks{}, nil, nil)
 }
 
 func renderCardBody(
 	cfg bodyConfig,
-	beginClose func() func(),
-	available func() bool,
+	hooks bodyHooks,
 	maxContentHeight ui.Reader[float32],
 	tokens ui.Reader[*theme.Tokens],
 ) ui.Element {
@@ -52,25 +52,53 @@ func renderCardBody(
 	if tokens == nil {
 		tokens = paintutil.ObserveTheme(host)
 	}
-	var rtl ui.Reader[bool]
-	if cfg.footer != nil {
-		rtl = mount.WatchRTL(c, host)
-	}
-	hostSentinel := paintutil.DisabledProbe(host)
-	ui.OnCleanup(func() { hostSentinel = ui.Element{} })
-
-	isBodyAvailable := func() bool {
-		ui.Flush()
-		if !host.Valid() || paintutil.DisabledNow(host, hostSentinel) {
-			return false
-		}
-		if available != nil && !available() {
-			return false
-		}
-		return true
-	}
 
 	hasFooter := actionHasLabel(cfg.footer)
+	interactiveFooter := hasFooter && !cfg.readOnlyHover
+	isLinkFooter := interactiveFooter && cfg.footer.URL != "" && cfg.footer.OnClick == nil
+
+	var rtl ui.Reader[bool]
+	if interactiveFooter && !isLinkFooter {
+		rtl = mount.WatchRTL(c, host)
+	}
+
+	var (
+		captureFooterPress    func() func() bool
+		isBodyAvailableCommit func() bool
+	)
+	if interactiveFooter {
+		hostSentinel := paintutil.DisabledProbe(host)
+		ui.OnCleanup(func() { hostSentinel = ui.Element{} })
+
+		checkBody := func(commit bool) bool {
+			if commit {
+				ui.Flush()
+			}
+			if !host.Valid() || paintutil.DisabledNow(host, hostSentinel) {
+				return false
+			}
+			return hooks.available == nil || hooks.available(commit)
+		}
+
+		captureFooterPress = func() func() bool {
+			if !checkBody(false) {
+				return readers.False
+			}
+			var pressedGen uint64
+			if hooks.sessionGen != nil {
+				pressedGen = hooks.sessionGen()
+			}
+			return func() bool {
+				if hooks.sessionGen != nil && hooks.sessionGen() != pressedGen {
+					return false
+				}
+				return checkBody(false)
+			}
+		}
+
+		isBodyAvailableCommit = func() bool { return checkBody(true) }
+	}
+
 	nonEmptySections := make([]Section, 0, len(cfg.sections))
 	for _, sec := range cfg.sections {
 		if !sec.empty() {
@@ -113,14 +141,21 @@ func renderCardBody(
 			})
 		}, func() {
 			ui.Show(hasMD, func() {
-				var blocks []helptipcore.Block
-				var rev uint64
+				var prevKinds []helptipcore.BlockKind
+				var shapeRev uint64
 				mount.KeyedUint64(func() uint64 {
-					blocks = mdBlocks.Get()
-					rev++
-					return rev
+					blocks := mdBlocks.Get()
+					if !blockKindsEqual(prevKinds, blocks) {
+						kinds := make([]helptipcore.BlockKind, len(blocks))
+						for i, b := range blocks {
+							kinds[i] = b.Kind
+						}
+						prevKinds = kinds
+						shapeRev++
+					}
+					return shapeRev
 				}, func(uint64) {
-					renderParsedMarkdownBlocks(tokens, blocks)
+					renderReactiveMarkdownBlocks(tokens, mdBlocks, prevKinds)
 				})
 			})
 		})
@@ -175,51 +210,91 @@ func renderCardBody(
 		}
 	}
 
-	renderBodyInner := func(pinned bool) {
-		if pinned {
-			col := ui.Column().Style(
-				s.Width(s.Fill),
-				s.MinWidth(0),
-				s.Gap(0),
-				s.Dynamic(func() s.Attr {
-					return s.MaxHeight(maxContentHeight.Get())
-				}),
-			).DimDisabled(false)
-			col.Children(func() {
-				ui.ScrollView().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Shrink(1)).Children(func() {
-					ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), s.Padding(12, 14, 10, 14), s.Gap(10)).Children(buildUpperContent)
-				})
-				ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), s.Padding(0, 14, 12, 14), s.Gap(10)).Children(func() {
-					renderHairlineDivider(tokens)
-					renderFooterAction(c, tokens, rtl, cfg.footer, cfg.readOnlyHover, beginClose, isBodyAvailable)
-				})
+	host.Children(func() {
+		if !hasFooter || maxContentHeight == nil {
+			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), s.Padding(12, 14), s.Gap(10)).DimDisabled(false).Children(func() {
+				buildUpperContent()
+				if hasFooter {
+					ui.Show(hasUpper, func() {
+						renderHairlineDivider(tokens)
+					})
+					renderFooterAction(c, tokens, rtl, cfg.footer, cfg.readOnlyHover, hooks.beginClose, captureFooterPress, isBodyAvailableCommit)
+				}
 			})
 			return
 		}
 
-		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), s.Padding(12, 14), s.Gap(10)).DimDisabled(false).Children(func() {
-			buildUpperContent()
-			if hasFooter {
-				ui.Show(hasUpper, func() {
-					renderHairlineDivider(tokens)
-				})
-				renderFooterAction(c, tokens, rtl, cfg.footer, cfg.readOnlyHover, beginClose, isBodyAvailable)
-			}
-		})
-	}
-
-	host.Children(func() {
-		if !hasFooter || maxContentHeight == nil {
-			renderBodyInner(false)
-			return
-		}
 		pinned := ui.NewMemo(func() bool {
 			return hasUpper.Get() && maxContentHeight.Get() >= minPinnedFooterContentH
 		})
-		ui.Show(pinned, func() { renderBodyInner(true) }, func() { renderBodyInner(false) })
+		col := ui.Column().Style(
+			s.Width(s.Fill),
+			s.MinWidth(0),
+			s.Gap(0),
+			s.Dynamic(func() s.Attr {
+				if pinned.Get() {
+					return s.MaxHeight(maxContentHeight.Get())
+				}
+				return s.NoShrink(true)
+			}),
+		).DimDisabled(false)
+		col.Children(func() {
+			ui.ScrollView().Style(
+				s.Width(s.Fill),
+				s.MinWidth(0),
+				s.Dynamic(func() s.Attr {
+					if pinned.Get() {
+						return s.Of(s.Overflow(s.Scroll), s.MinHeight(0), s.Shrink(1))
+					}
+					return s.Of(s.Overflow(s.Visible), s.NoShrink(true))
+				}),
+			).Children(func() {
+				ui.Column().Style(
+					s.Width(s.Fill),
+					s.MinWidth(0),
+					s.NoShrink(true),
+					s.Gap(10),
+					s.Dynamic(func() s.Attr {
+						if hasUpper.Get() {
+							return s.Padding(12, 14, 10, 14)
+						}
+						return s.Padding(0)
+					}),
+				).Children(buildUpperContent)
+			})
+			ui.Column().Style(
+				s.Width(s.Fill),
+				s.MinWidth(0),
+				s.NoShrink(true),
+				s.Gap(10),
+				s.Dynamic(func() s.Attr {
+					if hasUpper.Get() {
+						return s.Padding(0, 14, 12, 14)
+					}
+					return s.Padding(12, 14)
+				}),
+			).Children(func() {
+				ui.Show(hasUpper, func() {
+					renderHairlineDivider(tokens)
+				})
+				renderFooterAction(c, tokens, rtl, cfg.footer, cfg.readOnlyHover, hooks.beginClose, captureFooterPress, isBodyAvailableCommit)
+			})
+		})
 	})
 
 	return host
+}
+
+func blockKindsEqual(kinds []helptipcore.BlockKind, blocks []helptipcore.Block) bool {
+	if len(kinds) != len(blocks) {
+		return false
+	}
+	for i, b := range blocks {
+		if kinds[i] != b.Kind {
+			return false
+		}
+	}
+	return true
 }
 
 func blocksEqual(a, b []helptipcore.Block) bool {
@@ -245,6 +320,24 @@ func renderMarkdownBlocks(tokens ui.Reader[*theme.Tokens], raw string) {
 	renderParsedMarkdownBlocks(tokens, helptipcore.ParseBlocks(raw))
 }
 
+func renderReactiveMarkdownBlocks(tokens ui.Reader[*theme.Tokens], mdBlocks ui.Reader[[]helptipcore.Block], kinds []helptipcore.BlockKind) {
+	if len(kinds) == 0 {
+		return
+	}
+	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(5)).Children(func() {
+		for i, kind := range kinds {
+			idx, k := i, kind
+			renderMarkdownBlock(tokens, k, func() []ui.Span {
+				blocks := mdBlocks.Get()
+				if idx >= len(blocks) || blocks[idx].Kind != k {
+					return nil
+				}
+				return overlaychrome.HelpInlineSpans(*tokens.Get(), blocks[idx].Runs)
+			})
+		}
+	})
+}
+
 func renderParsedMarkdownBlocks(tokens ui.Reader[*theme.Tokens], blocks []helptipcore.Block) {
 	if len(blocks) == 0 {
 		return
@@ -252,40 +345,42 @@ func renderParsedMarkdownBlocks(tokens ui.Reader[*theme.Tokens], blocks []helpti
 	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(5)).Children(func() {
 		for _, b := range blocks {
 			block := b
-			switch block.Kind {
-			case helptipcore.BlockRule:
-				renderHairlineDivider(tokens)
-			case helptipcore.BlockBullet:
-				ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Start), s.Gap(7)).Children(func() {
-					ui.Box().Style(
-						s.Width(4),
-						s.Height(4),
-						s.Radius(theme.RadiusPill),
-						s.Margin(6, 0, 0, 0),
-						s.NoShrink(true),
-						s.Background(func() s.Color { return tokens.Get().Text.Tertiary }),
-					).AccessHidden(true)
-					ui.Spans(func() []ui.Span {
-						return overlaychrome.HelpInlineSpans(*tokens.Get(), block.Runs)
-					}).Style(
-						s.Grow(1),
-						s.MinWidth(0),
-						s.LineHeight(theme.LineHeightCaption),
-						paintutil.CaptionSize(tokens),
-					)
-				})
-			default:
-				ui.Spans(func() []ui.Span {
-					return overlaychrome.HelpInlineSpans(*tokens.Get(), block.Runs)
-				}).Style(
-					s.Width(s.Fill),
-					s.MinWidth(0),
-					s.LineHeight(theme.LineHeightCaption),
-					paintutil.CaptionSize(tokens),
-				)
-			}
+			renderMarkdownBlock(tokens, block.Kind, func() []ui.Span {
+				return overlaychrome.HelpInlineSpans(*tokens.Get(), block.Runs)
+			})
 		}
 	})
+}
+
+func renderMarkdownBlock(tokens ui.Reader[*theme.Tokens], kind helptipcore.BlockKind, spans func() []ui.Span) {
+	switch kind {
+	case helptipcore.BlockRule:
+		renderHairlineDivider(tokens)
+	case helptipcore.BlockBullet:
+		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Start), s.Gap(7)).Children(func() {
+			ui.Box().Style(
+				s.Width(4),
+				s.Height(4),
+				s.Radius(theme.RadiusPill),
+				s.Margin(6, 0, 0, 0),
+				s.NoShrink(true),
+				s.Background(func() s.Color { return tokens.Get().Text.Tertiary }),
+			).AccessHidden(true)
+			ui.Spans(spans).Style(
+				s.Grow(1),
+				s.MinWidth(0),
+				s.LineHeight(theme.LineHeightCaption),
+				paintutil.CaptionSize(tokens),
+			)
+		})
+	default:
+		ui.Spans(spans).Style(
+			s.Width(s.Fill),
+			s.MinWidth(0),
+			s.LineHeight(theme.LineHeightCaption),
+			paintutil.CaptionSize(tokens),
+		)
+	}
 }
 
 func renderShortcutRows(tokens ui.Reader[*theme.Tokens], items []ShortcutItem) {
@@ -315,7 +410,8 @@ func renderFooterAction(
 	act *Action,
 	readOnlyHover bool,
 	beginClose func() func(),
-	available func() bool,
+	capturePress func() func() bool,
+	commitAvailable func() bool,
 ) {
 	if readOnlyHover {
 		// HoverCard contract forbids interactive buttons/links inside hover cards;
@@ -385,16 +481,8 @@ func renderFooterAction(
 		})
 
 		targetURL := act.URL
-		keepOpen := act.KeepOpen
-		mount.BindGuardedClick(linkEl, available, func() {
-			var closeIfSame func()
-			if !keepOpen && beginClose != nil {
-				closeIfSame = beginClose()
-			}
+		bindFooterClick(linkEl, act.KeepOpen, beginClose, capturePress, commitAvailable, func() {
 			c.OpenURL(targetURL)
-			if closeIfSame != nil {
-				closeIfSame()
-			}
 		})
 		return
 	}
@@ -419,15 +507,28 @@ func renderFooterAction(
 		s.TextColor(func() s.Color { return tokens.Get().Selection.Mark }),
 	)
 
-	onClick := act.OnClick
-	keepOpen := act.KeepOpen
-	mount.BindGuardedClick(btn, available, func() {
+	bindFooterClick(btn, act.KeepOpen, beginClose, capturePress, commitAvailable, act.OnClick)
+}
+
+func bindFooterClick(
+	el ui.Element,
+	keepOpen bool,
+	beginClose func() func(),
+	capturePress func() func() bool,
+	commitAvailable func() bool,
+	action func(),
+) {
+	blocked := mount.GuardTargetRelease(el, capturePress)
+	el.OnClick(func() {
+		if blocked() || (commitAvailable != nil && !commitAvailable()) {
+			return
+		}
 		var closeIfSame func()
 		if !keepOpen && beginClose != nil {
 			closeIfSame = beginClose()
 		}
-		if onClick != nil {
-			onClick()
+		if action != nil {
+			action()
 		}
 		if closeIfSame != nil {
 			closeIfSame()
