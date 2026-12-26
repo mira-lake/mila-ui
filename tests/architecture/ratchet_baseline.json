@@ -251,7 +251,8 @@
         "x/meter": 1,
         "x/taskcard": 1,
         "x/taskmonitor": 1,
-        "x/threadpanel": 2
+        "x/threadpanel": 2,
+        "x/turnchanges": 1
       }
     },
     "exported_const_field_godoc": {

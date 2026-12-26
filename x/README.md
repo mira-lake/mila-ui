@@ -31,6 +31,7 @@ Packages under `github.com/mira-lake/mila-ui/x/<pkg>` are **experimental** and a
 - `x/taskmonitor` — Background task monitoring popovers and collapsible panels.
 - `x/todo` — External three-state AI plan popovers, inline lists, and segmented status rails.
 - `x/toolcall` — Tool invocation rows, chronological execution groups with category filters, and conversation recap cards.
+- `x/turnchanges` — Read-only end-of-turn file-change summary cards with aggregated counts, kind markers, overflow folding, and inline read-only diff previews.
 - `x/working` — Animated execution orbs, activity rings, and status bars.
 
 ### Dependent Layer

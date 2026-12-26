@@ -535,7 +535,7 @@ All 556 active component forms use named families.
 | `BarChart-08` | Segmented Stacked Bar Chart | `bar-segmented` | 815 | [Usage](../components/bar-chart.md#segmented-blocks-compact-chrome-and-breakdown-readouts) |
 | `BarChart-09` | Horizontal Segmented Bar Chart | `bar-segmented-horizontal` | 816 | [Usage](../components/bar-chart.md#segmented-blocks-compact-chrome-and-breakdown-readouts) |
 | `Tabs-04` | Plucked Underline Tabs | `tabs-plucked` | 817 | [Usage](../components/tabs.md) |
-| `TurnChanges-01` | File Change Summary | `turn-changes-card` | 818 | [Usage](../components/diff-viewer.md#turn-changes-summary-card) |
+| `TurnChanges-01` | File Change Summary | `turn-changes-card` | 818 | [Usage](../components/turn-changes.md) |
 | `Settings-03` | Appearance & Display Settings | `settings-appearance` | 819 | [Usage](../components/appearance.md) |
 | `ShellLayout-02` | Mac Shell Layout | `shell-layout-mac` | 820 | [Usage](../components/shell-layout.md) |
 | `ShellLayout-03` | Web Shell Layout | `shell-layout-web` | 821 | [Usage](../components/shell-layout.md) |

@@ -2484,6 +2484,7 @@ var publicPackageTriadMap = map[string]packageTriadEntry{
 	"x/threadpanel":         {docsSlug: "thread-info", skillSlug: "thread-info", examplesDir: "threadinfo"},
 	"x/todo":                {docsSlug: "todo", skillSlug: "todo", examplesDir: "todo"},
 	"x/toolcall":            {docsSlug: "tool-call", skillSlug: "tool-call", examplesDir: "toolcall"},
+	"x/turnchanges":         {docsSlug: "turn-changes", skillSlug: "turn-changes", examplesDir: "turnchanges"},
 	"x/working":             {docsSlug: "working-bar", skillSlug: "working", examplesDir: "working"},
 }
 

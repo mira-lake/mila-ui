@@ -321,7 +321,7 @@ var CanonicalGuidePackages = map[string][]string{
 	"tool-call":            {"x/toolcall"},
 	"toolbar":              {"ui/toolbar"},
 	"tree-table":           {"ui/treetable"},
-	"turn-changes":         {"ui/diffviewer"},
+	"turn-changes":         {"x/turnchanges"},
 	"usage-meter":          {"x/meter"},
 	"working":              {"x/working"},
 	"approval":             {"x/approval"},

@@ -727,37 +727,37 @@ treetable.TreeTable(model, columns, renderResourceCell, treetable.Options{
 }).Style(style.Height(480))
 // Use model.CheckedLeafIDs() for known totals and model.PendingBranchIDs() to disclose unloaded branches.`, "examples/treetable/treetable.go", true
 	case "TurnChanges-01":
-		return `// Retain model.Summary (diffviewer.TurnChangesState; zero value starts collapsed)
+		return `// Retain model.Summary (turnchanges.State; zero value starts collapsed)
 // and model.InlineDiff (*editor.DiffState) per turn outside View.
-files := []diffviewer.FileChange{
+files := []turnchanges.FileChange{
 	{
-		ID:    "turn_changes.go",
-		Path:  "ui/diffviewer/turn_changes.go",
-		Kind:  diffviewer.FileAdded,
+		ID:    "card.go",
+		Path:  "x/turnchanges/card.go",
+		Kind:  turnchanges.FileAdded,
 		Stats: diffviewer.DiffCounts{Added: 12, Deleted: 0, Status: diffviewer.StatsComplete},
 		Diff:  model.InlineDiff,
 	},
 	{
 		ID:    "viewer.go",
 		Path:  "ui/diffviewer/viewer.go",
-		Kind:  diffviewer.FileModified,
+		Kind:  turnchanges.FileModified,
 		Stats: diffviewer.DiffCounts{Added: 3, Deleted: 1, Status: diffviewer.StatsComplete},
 	},
 	{
-		ID:    "turn_changes_path.go",
-		Path:  "ui/diffviewer/turn_changes_path.go",
-		Kind:  diffviewer.FileModified,
+		ID:    "row.go",
+		Path:  "x/turnchanges/row.go",
+		Kind:  turnchanges.FileModified,
 		Stats: diffviewer.DiffCounts{Added: 8, Deleted: 2, Status: diffviewer.StatsComplete},
 	},
 	{
-		ID:    "diff-viewer.md",
-		Path:  "docs/components/diff-viewer.md",
-		Kind:  diffviewer.FileModified,
+		ID:    "turn-changes.md",
+		Path:  "docs/components/turn-changes.md",
+		Kind:  turnchanges.FileModified,
 		Stats: diffviewer.DiffCounts{Added: 4, Deleted: 0, Status: diffviewer.StatsComplete},
 	},
 }
 
-diffviewer.TurnChanges(&model.Summary, files, diffviewer.TurnChangesOptions{
+turnchanges.Card(&model.Summary, files, turnchanges.Options{
 	VisibleLimit:  5,
 	HideFileIcons: false,
 	BadgeTint:     theme.Tint{},

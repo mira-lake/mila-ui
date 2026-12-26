@@ -672,6 +672,44 @@ git grep -lzE '\b(composer|slider)\.' -- '*.go' |
       return $out . ($code =~ /\b$name\s*\./ ? $line : "");
     };
     s#$import|$literal#defined($2) ? $update->($&, $1, $2) : $&#ge;
+
+#### Turn changes summary card split (`ui/diffviewer` → `x/turnchanges`)
+
+End-of-turn file-change summary cards moved out of `ui/diffviewer` into the experimental base-layer package `github.com/mira-lake/mila-ui/x/turnchanges` with non-stuttering package-scoped names and zero compatibility aliases. `ui/diffviewer` retains `DiffViewer`, `Options`, `DiffStats`, `DiffStatsOptions`, `DiffCounts`, `CountsValue`, `StatsStatus`, and `StatsVariant`, and adds `diffviewer.ReadOnlyPreview` with `diffviewer.PreviewOptions` for isolated read-only mirroring of a caller's `*editor.DiffState`.
+
+| Previous symbol (`github.com/mira-lake/mila-ui/ui/diffviewer`) | New symbol (`github.com/mira-lake/mila-ui/x/turnchanges`) |
+| --- | --- |
+| `TurnChanges` | `turnchanges.Card` |
+| `TurnChangesState` (`FileExpanded`, `SetFileExpanded`, `ToggleFile`, `CollapseFiles`, `Refresh`) | `turnchanges.State` (`FileExpanded`, `SetFileExpanded`, `ToggleFile`, `CollapseFiles`, `Refresh`) |
+| `TurnChangesOptions` | `turnchanges.Options` |
+| `FileChange` | `turnchanges.FileChange` |
+| `FileChangeKind` | `turnchanges.FileChangeKind` |
+| `FileModified`, `FileAdded`, `FileDeleted`, `FileRenamed` | `turnchanges.FileModified`, `turnchanges.FileAdded`, `turnchanges.FileDeleted`, `turnchanges.FileRenamed` |
+
+`turnchanges.FileChange.Stats` and `turnchanges.Options.Total` continue to use `diffviewer.DiffCounts` from `github.com/mira-lake/mila-ui/ui/diffviewer`.
+
+Run the following command from your module root to update references and imports across Go source files (files that still reference `diffviewer.DiffCounts`, `diffviewer.Stats*`, `diffviewer.DiffViewer`, `diffviewer.ReadOnlyPreview`, or `diffviewer.DiffStats` keep `"github.com/mira-lake/mila-ui/ui/diffviewer"` alongside `"github.com/mira-lake/mila-ui/x/turnchanges"`):
+
+```sh
+git grep -lE '\bdiffviewer\.(TurnChanges(State|Options)?|FileChange(Kind)?|File(Modified|Added|Deleted|Renamed))\b' -- '*.go' \
+  | xargs -r perl -0777 -pi -e '
+    s#\bdiffviewer\.TurnChangesState\b#turnchanges.State#g;
+    s#\bdiffviewer\.TurnChangesOptions\b#turnchanges.Options#g;
+    s#\bdiffviewer\.TurnChanges\b#turnchanges.Card#g;
+    s#\bdiffviewer\.FileChangeKind\b#turnchanges.FileChangeKind#g;
+    s#\bdiffviewer\.FileChange\b#turnchanges.FileChange#g;
+    s#\bdiffviewer\.File(Modified|Added|Deleted|Renamed)\b#turnchanges.File$1#g;
+    my $has_tc = m#"github\.com/mira-lake/mila-ui/x/turnchanges"#;
+    if (!/\bdiffviewer\./) {
+      if ($has_tc) {
+        s#^[ \t]*(?:import[ \t]+)?"github\.com/mira-lake/mila-ui/ui/diffviewer"\n##m;
+      } else {
+        s#"github\.com/mira-lake/mila-ui/ui/diffviewer"#"github.com/mira-lake/mila-ui/x/turnchanges"#;
+      }
+    } elsif (!$has_tc) {
+      s#^import[ \t]+("github\.com/mira-lake/mila-ui/ui/diffviewer")[ \t]*$#import (\n\t$1\n)#m;
+      s#("github\.com/mira-lake/mila-ui/ui/diffviewer")#$1\n\t"github.com/mira-lake/mila-ui/x/turnchanges"#;
+    }
   ' && gofmt -w .
 ```
 

@@ -104,16 +104,16 @@ func TestTurnChangesGalleryFormAndInteractions(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Advance(400 * time.Millisecond)
-	if !s.TurnChanges.Form.Drawer.open.Peek() || !s.TurnChanges.Form.Drawer.allMode.Peek() || s.TurnChanges.Form.Drawer.selected.Peek().path != "ui/diffviewer/turn_changes.go" {
+	if !s.TurnChanges.Form.Drawer.open.Peek() || !s.TurnChanges.Form.Drawer.allMode.Peek() || s.TurnChanges.Form.Drawer.selected.Peek().path != "x/turnchanges/card.go" {
 		t.Fatalf("View all diffs did not open drawer in allMode: %+v", s.TurnChanges.Form.Drawer)
 	}
-	switchBtn, ok := tt.AccessByRole(ui.RoleButton, "docs/components/diff-viewer.md")
+	switchBtn, ok := tt.AccessByRole(ui.RoleButton, "docs/components/turn-changes.md")
 	if !ok {
-		t.Fatal("missing file switcher button for docs/components/diff-viewer.md in allMode drawer")
+		t.Fatal("missing file switcher button for docs/components/turn-changes.md in allMode drawer")
 	}
 	tt.ClickAt(switchBtn.Bounds.Center())
-	if s.TurnChanges.Form.Drawer.selected.Peek().path != "docs/components/diff-viewer.md" || !s.TurnChanges.Form.Drawer.allMode.Peek() {
-		t.Fatalf("allMode drawer file switcher did not switch to diff-viewer.md: %+v", s.TurnChanges.Form.Drawer)
+	if s.TurnChanges.Form.Drawer.selected.Peek().path != "docs/components/turn-changes.md" || !s.TurnChanges.Form.Drawer.allMode.Peek() {
+		t.Fatalf("allMode drawer file switcher did not switch to turn-changes.md: %+v", s.TurnChanges.Form.Drawer)
 	}
 }
 
@@ -130,7 +130,7 @@ func TestTurnChangesDrawerTracksSelectedOriginalAndRetires(t *testing.T) {
 	tt.Advance(time.Second)
 	mustClick(t, tt, "View all diffs")
 	tt.Advance(time.Second)
-	mustClick(t, tt, "docs/components/diff-viewer.md")
+	mustClick(t, tt, "docs/components/turn-changes.md")
 	tt.Advance(time.Second)
 	tt.FailClipboard(errors.New("clipboard unavailable"))
 	mustClick(t, tt, "Copy new text")
@@ -215,7 +215,7 @@ func TestTurnChangesSpecialStatesChevronVsDotRowBehavior(t *testing.T) {
 			}
 
 			// Text diff row expands inline without opening the host drawer.
-			mustClick(t, tt, "turn_changes_row.go")
+			mustClick(t, tt, "row.go")
 			if !d.Card.FileExpanded("special-added") || d.Drawer.open.Peek() {
 				t.Fatalf("chevron row did not expand inline: expanded=%v drawer=%v", d.Card.FileExpanded("special-added"), d.Drawer.open.Peek())
 			}

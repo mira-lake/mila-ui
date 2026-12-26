@@ -1,4 +1,4 @@
-package diffviewer
+package turnchanges
 
 import (
 	"math"
@@ -7,10 +7,10 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uikernel/diffviewercore"
-	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/diffviewer"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -58,125 +58,12 @@ func fileChangeTooltip(c *ui.Context, f *FileChange) string {
 	return lit
 }
 
-type readOnlyPreview struct {
-	diff           editor.DiffState
-	srcOld, srcNew *editor.Buffer
-	srcSplit       float32
-	renderers      panelRenderers
-	findGen        uint64
-	lineGen        uint64
-	sepGen         uint64
-	dirty          bool
-}
-
-// A native part may stay open across revisions. Replace just its contents
-// when the host changes the renderer, preserving the native editor, its
-// query and its scroll position. Isolate styles and handlers in a fresh box.
-func previewPart[T any](p *readOnlyPreview, read *func(ui.Element, *T), gen *uint64, fallback func(*viewer, ui.Element, *T), fill bool) func(ui.Element, *T) {
-	return func(_ ui.Element, part *T) {
-		p.mountPart(func() uint64 { return *gen }, fill, func(v *viewer, slot ui.Element) {
-			if render := *read; render != nil {
-				render(slot, part)
-			} else {
-				fallback(v, slot, part)
-			}
-		})
-	}
-}
-
-func (p *readOnlyPreview) mountPart(key func() uint64, fill bool, render func(*viewer, ui.Element)) {
-	v := mounted[&p.diff]
-	if v == nil {
-		return
-	}
-	mount.KeyedUint64(func() uint64 {
-		v.config.Get()
-		return key()
-	}, func(uint64) {
-		slot := ui.Box()
-		if fill {
-			slot.Style(s.Size(s.Fill))
-		}
-		slot.Children(func() { render(v, slot) })
-	})
-}
-
-func previewField[T comparable](p *readOnlyPreview, dst *T, value T) {
-	if *dst != value {
-		*dst = value
-		p.dirty = true
-	}
-}
-
-func (p *readOnlyPreview) sync(src *editor.DiffState) {
-	dst := &p.diff
-	next := hostRenderers(src)
-	if !codechrome.SameFunc(next.find, p.renderers.find) {
-		p.findGen++
-	}
-	if !codechrome.SameFunc(next.line, p.renderers.line) {
-		p.lineGen++
-	}
-	if !codechrome.SameFunc(next.separator, p.renderers.separator) {
-		p.sepGen++
-	}
-	p.renderers = next
-	if p.srcSplit != src.SplitPercent || p.srcOld != src.Old || p.srcNew != src.New {
-		p.dirty = true
-		p.srcSplit, dst.SplitPercent = src.SplitPercent, src.SplitPercent
-	}
-	// DiffViewer owns the empty buffer for a missing side until the caller
-	// replaces that side. Reassigning nil would reset the reading position.
-	if p.srcOld != src.Old {
-		p.srcOld, dst.Old = src.Old, src.Old
-	}
-	if p.srcNew != src.New {
-		p.srcNew, dst.New = src.New, src.New
-	}
-	previewField(p, &dst.Layout, src.Layout)
-	previewField(p, &dst.Inline, src.Inline)
-	previewField(p, &dst.Indicators, src.Indicators)
-	previewField(p, &dst.ContextLines, src.ContextLines)
-	previewField(p, &dst.ExpansionLines, src.ExpansionLines)
-	previewField(p, &dst.ExpandUnchanged, src.ExpandUnchanged)
-	previewField(p, &dst.NoBackground, src.NoBackground)
-	previewField(p, &dst.NoLineNumbers, src.NoLineNumbers)
-	previewField(p, &dst.Wrap, src.Wrap)
-	previewField(p, &dst.FitContent, src.FitContent)
-	previewField(p, &dst.ScrollPastEnd, src.ScrollPastEnd)
-	previewField(p, &dst.KeepScrollbars, src.KeepScrollbars)
-	previewField(p, &dst.NoScrollbars, src.NoScrollbars)
-	// Leave the resolved font family in place on unrelated revisions.
-	font := src.Font
-	if font.Family == "" {
-		if v := mounted[dst]; v != nil {
-			font.Family = v.app.Peek().font
-		}
-	}
-	previewField(p, &dst.Font, font)
-	previewField(p, &dst.LineHeight, src.LineHeight)
-	previewField(p, &dst.TabSize, src.TabSize)
-	// The host can edit the same annotation slice between revisions.
-	p.dirty = p.dirty || len(dst.Annotations) != 0 || len(src.Annotations) != 0
-	dst.Annotations = src.Annotations
-	dst.RenderAnnotation = next.annotation
-
-	dst.Editable = false
-	dst.HunkActions = false
-	dst.Bindings = nil
-	dst.LineSelection = false
-	dst.OnLineSelection = nil
-	dst.OnGutterButton = nil
-	dst.RenderHunkActions = nil
-	dst.RenderGutterButton = nil
-}
-
 type turnRow struct {
 	*turnCard
 	key             string
 	file            *ui.Memo[*FileChange]
 	name, detail    *ui.Memo[string]
-	stats           *ui.Memo[*statsReading]
+	prefixed        *ui.Memo[string]
 	canExpand, open *ui.Memo[bool]
 	trigger         ui.Element
 }
@@ -202,10 +89,7 @@ func (t *turnCard) row(key string) {
 		return diffviewercore.ResolveRowDisplayName(name, f.ID, index())
 	})
 	r.detail = ui.NewMemo(func() string { return fileChangeTooltip(t.c, r.file.Get()) })
-	r.stats = statsMemo(func() *statsReading {
-		counts := r.file.Get().Stats
-		return reading(counts, DiffStatsOptions{Variant: StatsNumbers, CountWidth: t.countWidth.Get()}, r.name.Get(), i18n.ResolveLocaleIn(t.c))
-	})
+	r.prefixed = ui.NewMemo(func() string { return formatStatsPrefixed(t.c, r.file.Get().Stats) })
 	r.canExpand = ui.NewMemo(func() bool { return t.state != nil && (t.o.RenderPreview != nil || r.file.Get().Diff != nil) })
 	r.open = ui.NewMemo(func() bool {
 		if !r.canExpand.Get() {
@@ -228,10 +112,10 @@ func (t *turnCard) row(key string) {
 		}
 	})
 	root.Children(func() {
-		ui.DynamicOn(r.canExpand.Get, func(canExpand bool) { r.bar(canExpand) })
+		mount.KeyedBool(r.canExpand.Get, func(canExpand bool) { r.bar(canExpand) })
 		var preview ui.Element
 		ui.Watch(r.open.Get, func(open, prev bool) {
-			if prev && !open && preview.Valid() && preview.FocusWithin() && !t.dis.now() && r.trigger.Valid() {
+			if prev && !open && preview.Valid() && preview.FocusWithin() && !t.dis.isDisabled() && r.trigger.Valid() {
 				r.trigger.Focus()
 			}
 		})
@@ -241,7 +125,7 @@ func (t *turnCard) row(key string) {
 				if k.Mods != 0 || k.Key != ui.KeyEscape {
 					return false
 				}
-				t.change(func(st *TurnChangesState) { diffviewercore.SetFileExpanded(&st.ExpandedFile, key, false) })
+				t.change(func(st *State) { diffviewercore.SetFileExpanded(&st.ExpandedFile, key, false) })
 				return true
 			})
 			preview.Children(func() { r.preview() })
@@ -259,7 +143,7 @@ func (r *turnRow) bind(b ui.Element, fn func(FileChange)) {
 	owner := func() rowOwner { return rowOwner{*r.file.Peek(), r.revision(), r.snapshot.Peek().index[r.key]} }
 	bindAction(b, r.dis, owner, func() {
 		i, ok := r.snapshot.Peek().index[r.key]
-		if !ok || !r.vis.Peek().Expanded || i >= r.vis.Peek().VisibleCount || r.dis.now() || r.c.WindowHidden().Peek() {
+		if !ok || !r.vis.Peek().Expanded || i >= r.vis.Peek().VisibleCount || r.dis.isDisabled() || r.c.WindowHidden().Peek() {
 			return
 		}
 		fn(*r.file.Peek())
@@ -290,7 +174,7 @@ func (r *turnRow) bar(canExpand bool) {
 			if canExpand {
 				r.trigger.Expanded(r.open)
 				r.bind(r.trigger, func(FileChange) {
-					r.change(func(st *TurnChangesState) { diffviewercore.ToggleFile(&st.ExpandedFile, r.key) })
+					r.change(func(st *State) { diffviewercore.ToggleFile(&st.ExpandedFile, r.key) })
 				})
 			} else {
 				r.bind(r.trigger, r.fallback)
@@ -299,7 +183,7 @@ func (r *turnRow) bar(canExpand bool) {
 			r.trigger = ui.Row().Role(ui.RoleGroup).Label(r.name)
 		}
 		r.trigger.Style(s.Grow(1), s.MinWidth(0), s.MinHeight(diffviewercore.RowMinHeight), s.Padding(theme.SpaceMicro, 0), s.Gap(theme.SpaceInline), s.Align(s.Center)).
-			Value(func() string { return r.stats.Get().summary.PrefixedValue }).Description(r.detail).Children(func() {
+			Value(r.prefixed.Get).Description(r.detail).Children(func() {
 			if canExpand {
 				r.chevron(r.open.Get)
 			} else {
@@ -313,7 +197,13 @@ func (r *turnRow) bar(canExpand bool) {
 				})
 			}
 			r.identity(hot)
-			statsView(r.stats, false, nil).AccessHidden(true).Style(s.Shrink(0))
+			mount.KeyedUint64(func() uint64 { return uint64(math.Float32bits(r.countWidth.Get())) }, func(bits uint64) {
+				diffviewer.DiffStats(func() diffviewer.DiffCounts { return r.file.Get().Stats }, diffviewer.DiffStatsOptions{
+					Variant:    diffviewer.StatsNumbers,
+					CountWidth: math.Float32frombits(uint32(bits)),
+					Label:      r.name.Get,
+				}).AccessHidden(true).Style(s.Shrink(0))
+			})
 			ui.Show(r.kindColumn, func() { r.badge() })
 		})
 		if r.trailing > 0 {
@@ -412,34 +302,13 @@ func (r *turnRow) preview() {
 			if src == nil {
 				return
 			}
-			var p readOnlyPreview
-			rev := ui.NewSignal(uint64(0))
-			if o.Revision != nil {
-				ui.Watch(o.Revision, func(n, _ uint64) { p.sync(src); rev.Set(n) })
-				p.diff.RenderSeparator = previewPart(&p, &p.renderers.separator, &p.sepGen, renderSeparator, true)
-				p.diff.RenderFindBar = func(bar ui.Element, f *editor.FindBar) {
-					p.mountPart(func() uint64 { return p.findGen }, false, func(v *viewer, slot ui.Element) {
-						if render := p.renderers.find; render != nil {
-							render(slot, f)
-						} else {
-							v.findBar(bar, slot, f)
-						}
-					})
-				}
-				p.diff.RenderGoToLine = previewPart(&p, &p.renderers.line, &p.lineGen, renderLineBar, false)
-			} else {
-				p.sync(src)
-				p.diff.RenderSeparator, p.diff.RenderFindBar, p.diff.RenderGoToLine = p.renderers.separator, p.renderers.find, p.renderers.line
-			}
-			mountViewer(&p.diff, Options{
-				Height:     diffviewercore.ResolvePreviewHeight(o.PreviewHeight),
-				Style:      o.Style,
-				ColorMode:  o.ColorMode,
-				Theme:      o.Theme,
-				HideHeader: true,
-				HideStatus: true,
-				Revision:   rev.Get,
-			}, &p)
+			diffviewer.ReadOnlyPreview(src, diffviewer.PreviewOptions{
+				Height:    diffviewercore.ResolvePreviewHeight(o.PreviewHeight),
+				Style:     o.Style,
+				ColorMode: o.ColorMode,
+				Theme:     o.Theme,
+				Revision:  o.Revision,
+			})
 		})
 	}
 	ui.Show(func() bool { return r.detail.Get() != "" || r.trailing > 0 }, func() {

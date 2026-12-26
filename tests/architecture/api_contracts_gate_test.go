@@ -720,7 +720,6 @@ var optionalNilStateRenderers = map[string]string{
 	"commandpalette.Palette":             "Retires the previous palette mount without opening a replacement.",
 	"composer.Composer":                  "Keeps fallback composition state on the mounted editor.",
 	"goal.Popover":                       "Omits the floating goal control when there is no goal state.",
-	"diffviewer.TurnChanges":             "Shows every file without card-level collapse and overflow controls.",
 	"dropzone.View":                      "Keeps fallback upload state on the mounted drop target.",
 	"filetree.FileTree":                  "Displays an isolated empty tree without a host model.",
 	"floatingpanel.Panel":                "Retires the previous mounted panel without showing a replacement.",
@@ -770,6 +769,7 @@ var optionalNilStateRenderers = map[string]string{
 	"toolbar.Toolbar":                    "Keeps fallback overflow and focus state on the mounted toolbar.",
 	"toolcall.Group":                     "Omits the group while its caller-owned model is unavailable.",
 	"toolcall.Recap":                     "Omits the recap while there is no disclosure state.",
+	"turnchanges.Card":                   "Shows every file without card-level collapse and overflow controls.",
 	"treetable.CollectionView":           "Retains the collection chrome and omits tree rows without a model.",
 	"treetable.TreeTable":                "Omits the table while there is no tree state.",
 }

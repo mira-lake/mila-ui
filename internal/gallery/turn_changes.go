@@ -17,6 +17,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/settings"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/turnchanges"
 	"github.com/mira-lake/mila-ui/x/working"
 )
 
@@ -30,7 +31,7 @@ const (
 
 type turnChangesSampleFile struct {
 	id, path, prevPath string
-	kind               diffviewer.FileChangeKind
+	kind               turnchanges.FileChangeKind
 	stats              diffviewer.DiffCounts
 	language           string
 	oldSrc, newSrc     string
@@ -56,7 +57,7 @@ type turnChangesDemo struct {
 	BadgeTint                                *ui.Signal[theme.Tint]
 	TintEdit                                 settings.SliderEdit
 	Feedback                                 *ui.Signal[string]
-	Card                                     diffviewer.TurnChangesState
+	Card                                     turnchanges.State
 	Drawer                                   *turnChangesDrawerState
 	samplesByScenario                        [turnChangesScenarioSpecial + 1][]turnChangesSampleFile
 	inlineDiffs                              map[string]*editor.DiffState
@@ -131,36 +132,36 @@ func turnChangesCompleteStats(oldSrc, newSrc string) diffviewer.DiffCounts {
 func turnChangesCompactSamples() []turnChangesSampleFile {
 	files := []turnChangesSampleFile{
 		{
-			id:       "turn_changes.go",
-			path:     "ui/diffviewer/turn_changes.go",
-			kind:     diffviewer.FileAdded,
+			id:       "card.go",
+			path:     "x/turnchanges/card.go",
+			kind:     turnchanges.FileAdded,
 			language: "go",
 			oldSrc:   "",
-			newSrc:   "package diffviewer\n\n// TurnChangesState keeps disclosure state for one summary card.\ntype TurnChangesState struct {\n\tExpanded     bool\n\tShowAll      bool\n\tExpandedFile map[string]bool\n}\n\nfunc (s *TurnChangesState) ToggleFile(id string) {\n\ts.SetFileExpanded(id, !s.FileExpanded(id))\n}\n",
+			newSrc:   "package turnchanges\n\n// State keeps disclosure state for one summary card.\ntype State struct {\n\tExpanded     bool\n\tShowAll      bool\n\tExpandedFile map[string]bool\n}\n\nfunc (s *State) ToggleFile(id string) {\n\ts.SetFileExpanded(id, !s.FileExpanded(id))\n}\n",
 		},
 		{
 			id:       "viewer.go",
 			path:     "ui/diffviewer/viewer.go",
-			kind:     diffviewer.FileModified,
+			kind:     turnchanges.FileModified,
 			language: "go",
 			oldSrc:   "package diffviewer\n\nfunc defaultHeight(h float32) float32 {\n\tif h <= 0 {\n\t\treturn 340\n\t}\n\treturn h\n}\n",
 			newSrc:   "package diffviewer\n\nimport \"math\"\n\nfunc defaultHeight(h float32) float32 {\n\tif !(h > 0) || math.IsInf(float64(h), 0) {\n\t\treturn 340\n\t}\n\treturn h\n}\n",
 		},
 		{
-			id:       "turn_changes_path.go",
-			path:     "ui/diffviewer/turn_changes_path.go",
-			kind:     diffviewer.FileModified,
+			id:       "row.go",
+			path:     "x/turnchanges/row.go",
+			kind:     turnchanges.FileModified,
 			language: "go",
-			oldSrc:   "package diffviewer\n\nfunc splitPath(p string) (string, string) {\n\treturn p, \"\"\n}\n",
-			newSrc:   "package diffviewer\n\nimport \"strings\"\n\nfunc splitPath(p string) (name, dir string) {\n\tidx := strings.LastIndexByte(p, '/')\n\tif idx < 0 {\n\t\treturn p, \"\"\n\t}\n\treturn p[idx+1:], p[:idx]\n}\n",
+			oldSrc:   "package turnchanges\n\nfunc splitPath(p string) (string, string) {\n\treturn p, \"\"\n}\n",
+			newSrc:   "package turnchanges\n\nimport \"strings\"\n\nfunc splitPath(p string) (name, dir string) {\n\tidx := strings.LastIndexByte(p, '/')\n\tif idx < 0 {\n\t\treturn p, \"\"\n\t}\n\treturn p[idx+1:], p[:idx]\n}\n",
 		},
 		{
-			id:       "diff-viewer.md",
-			path:     "docs/components/diff-viewer.md",
-			kind:     diffviewer.FileModified,
+			id:       "turn-changes.md",
+			path:     "docs/components/turn-changes.md",
+			kind:     turnchanges.FileModified,
 			language: "markdown",
-			oldSrc:   "# Diff Viewer\n\n`diffviewer.DiffViewer` renders split and unified comparisons.\n",
-			newSrc:   "# Diff Viewer\n\n`diffviewer.DiffViewer` renders split and unified comparisons.\n\n## Turn changes summary card\n\n`diffviewer.TurnChanges` summarizes files touched during a turn and expands compact unified previews in place.\n",
+			oldSrc:   "# Turn Changes\n\n`turnchanges.Card` summarizes files touched during a turn.\n",
+			newSrc:   "# Turn Changes\n\n`turnchanges.Card` summarizes files touched during a turn and expands compact unified previews in place.\n",
 		},
 	}
 	for i := range files {
@@ -175,32 +176,32 @@ func turnChangesLargeSamples() []turnChangesSampleFile {
 	extra := []struct {
 		path     string
 		lang     string
-		kind     diffviewer.FileChangeKind
+		kind     turnchanges.FileChangeKind
 		prevPath string
 	}{
-		{"internal/session/runtime/turn_tracker.go", "go", diffviewer.FileModified, ""},
-		{"internal/session/runtime/snapshot_index.go", "go", diffviewer.FileAdded, ""},
-		{"ui/sidebar/workspace_tree.go", "go", diffviewer.FileModified, ""},
-		{"ui/working/round.go", "go", diffviewer.FileModified, ""},
-		{"ui/theme/recipes.go", "go", diffviewer.FileModified, ""},
-		{"ui/card/expandable.go", "go", diffviewer.FileModified, ""},
-		{"internal/gallery/locales/zh-Hans.json", "json", diffviewer.FileModified, ""},
-		{"internal/gallery/locales/en.json", "json", diffviewer.FileModified, ""},
-		{"web/styles/surface_tokens.css", "css", diffviewer.FileModified, ""},
-		{"scripts/check-locales.py", "python", diffviewer.FileModified, ""},
-		{"tests/diffviewer/turn_changes_test.go", "go", diffviewer.FileAdded, ""},
-		{"internal/session/legacy/summary_old.go", "go", diffviewer.FileDeleted, ""},
-		{"internal/session/runtime/change_feed.go", "go", diffviewer.FileRenamed, "internal/session/runtime/feed.go"},
-		{"README.md", "markdown", diffviewer.FileModified, ""},
+		{"internal/session/runtime/turn_tracker.go", "go", turnchanges.FileModified, ""},
+		{"internal/session/runtime/snapshot_index.go", "go", turnchanges.FileAdded, ""},
+		{"x/sidebar/workspace_tree.go", "go", turnchanges.FileModified, ""},
+		{"x/working/round.go", "go", turnchanges.FileModified, ""},
+		{"ui/theme/recipes.go", "go", turnchanges.FileModified, ""},
+		{"ui/card/expandable.go", "go", turnchanges.FileModified, ""},
+		{"internal/gallery/locales/zh-Hans.json", "json", turnchanges.FileModified, ""},
+		{"internal/gallery/locales/en.json", "json", turnchanges.FileModified, ""},
+		{"web/styles/surface_tokens.css", "css", turnchanges.FileModified, ""},
+		{"scripts/check-locales.py", "python", turnchanges.FileModified, ""},
+		{"tests/x/turnchanges/card_test.go", "go", turnchanges.FileAdded, ""},
+		{"internal/session/legacy/summary_old.go", "go", turnchanges.FileDeleted, ""},
+		{"internal/session/runtime/change_feed.go", "go", turnchanges.FileRenamed, "internal/session/runtime/feed.go"},
+		{"README.md", "markdown", turnchanges.FileModified, ""},
 	}
 	out := make([]turnChangesSampleFile, 0, len(base)+len(extra))
 	out = append(out, base...)
 	for i, item := range extra {
 		oldSrc := fmt.Sprintf("// Snapshot before turn update %d\n// File: %s\nconst version = 1\n", i+1, item.path)
 		newSrc := fmt.Sprintf("// Snapshot after turn update %d\n// File: %s\nconst version = 2\nconst verified = true\n", i+1, item.path)
-		if item.kind == diffviewer.FileAdded {
+		if item.kind == turnchanges.FileAdded {
 			oldSrc = ""
-		} else if item.kind == diffviewer.FileDeleted {
+		} else if item.kind == turnchanges.FileDeleted {
 			newSrc = ""
 		}
 		out = append(out, turnChangesSampleFile{
@@ -221,17 +222,17 @@ func turnChangesSpecialSamples() []turnChangesSampleFile {
 	files := []turnChangesSampleFile{
 		{
 			id:       "special-added",
-			path:     "ui/diffviewer/turn_changes_row.go",
-			kind:     diffviewer.FileAdded,
+			path:     "x/turnchanges/row.go",
+			kind:     turnchanges.FileAdded,
 			language: "go",
 			oldSrc:   "",
-			newSrc:   "package diffviewer\n\n// renderTurnChangesRow renders one file entry and its optional inline preview.\nfunc rowHeight() float32 { return 34 }\n",
+			newSrc:   "package turnchanges\n\n// row renders one file entry and its optional inline preview.\nfunc rowHeight() float32 { return 34 }\n",
 		},
 		{
 			id:       "special-renamed",
 			path:     "internal/workbench/panels/diff_summary_card.go",
 			prevPath: "internal/workbench/panels/changes_box.go",
-			kind:     diffviewer.FileRenamed,
+			kind:     turnchanges.FileRenamed,
 			language: "go",
 			oldSrc:   "package panels\n\ntype ChangesBox struct{}\n",
 			newSrc:   "package panels\n\ntype DiffSummaryCard struct {\n\tExpanded bool\n}\n",
@@ -239,21 +240,21 @@ func turnChangesSpecialSamples() []turnChangesSampleFile {
 		{
 			id:       "special-deleted",
 			path:     "internal/workbench/legacy/old_footer.go",
-			kind:     diffviewer.FileDeleted,
+			kind:     turnchanges.FileDeleted,
 			language: "go",
-			oldSrc:   "package legacy\n\n// OldFooter has been replaced by TurnChanges.\ntype OldFooter struct{}\n",
+			oldSrc:   "package legacy\n\n// OldFooter has been replaced by turnchanges.Card.\ntype OldFooter struct{}\n",
 			newSrc:   "",
 		},
 		{
 			id:    "special-binary",
 			path:  "assets/icons/turn-changes-preview.png",
-			kind:  diffviewer.FileAdded,
+			kind:  turnchanges.FileAdded,
 			stats: diffviewer.DiffCounts{Status: diffviewer.StatsBinary},
 		},
 		{
 			id:       "special-partial",
 			path:     "internal/generated/catalog_snapshot.json",
-			kind:     diffviewer.FileModified,
+			kind:     turnchanges.FileModified,
 			stats:    diffviewer.DiffCounts{Added: 2, Deleted: 1, Status: diffviewer.StatsPartial},
 			language: "json",
 			oldSrc:   "{\n  \"version\": 1\n}\n",
@@ -262,7 +263,7 @@ func turnChangesSpecialSamples() []turnChangesSampleFile {
 		{
 			id:    "special-pending",
 			path:  "dist/bundle/worker.wasm",
-			kind:  diffviewer.FileModified,
+			kind:  turnchanges.FileModified,
 			stats: diffviewer.DiffCounts{Status: diffviewer.StatsPending},
 		},
 	}
@@ -346,15 +347,15 @@ func renderTurnChangesWithStyle(d *turnChangesDemo, compactPreview bool, codeSty
 		})
 		getSamples := func() []turnChangesSampleFile { samplesVer.Get(); return curSamples }
 		peekSamples := func() []turnChangesSampleFile { samplesVer.Peek(); return curSamples }
-		var curFiles []diffviewer.FileChange
+		var curFiles []turnchanges.FileChange
 		filesVer := memoVersion(func() bool {
 			items := getSamples()
 			if compactPreview && len(items) > 3 {
 				items = items[:3]
 			}
-			result := make([]diffviewer.FileChange, len(items))
+			result := make([]turnchanges.FileChange, len(items))
 			for i, item := range items {
-				result[i] = diffviewer.FileChange{ID: item.id, Path: item.path, PreviousPath: item.prevPath, Kind: item.kind, Stats: item.stats}
+				result[i] = turnchanges.FileChange{ID: item.id, Path: item.path, PreviousPath: item.prevPath, Kind: item.kind, Stats: item.stats}
 				if !compactPreview {
 					result[i].Diff = d.inlineDiff(item)
 				}
@@ -362,14 +363,14 @@ func renderTurnChangesWithStyle(d *turnChangesDemo, compactPreview bool, codeSty
 			curFiles = result
 			return true
 		})
-		files := func() []diffviewer.FileChange { filesVer.Get(); return curFiles }
-		opts := diffviewer.TurnChangesOptions{
+		files := func() []turnchanges.FileChange { filesVer.Get(); return curFiles }
+		opts := turnchanges.Options{
 			Style: codeStyle, PreviewHeight: 200,
 			Revision: func() uint64 { return uint64(d.Scenario.Get()) },
 		}
 		if compactPreview {
 			galleryReduced(true, func() {
-				diffviewer.TurnChanges(&d.Card, files, opts)
+				turnchanges.Card(&d.Card, files, opts)
 			}, style.Width(style.Fill), style.MinWidth(0))
 			return
 		}
@@ -394,7 +395,7 @@ func renderTurnChangesWithStyle(d *turnChangesDemo, compactPreview bool, codeSty
 				d.Drawer = nil
 			}
 		})
-		open := func(file diffviewer.FileChange, mode, key string) {
+		open := func(file turnchanges.FileChange, mode, key string) {
 			for _, sample := range peekSamples() {
 				if sample.id == file.ID && sample.path == file.Path {
 					drawer.show(sample, mode, false)
@@ -403,8 +404,8 @@ func renderTurnChangesWithStyle(d *turnChangesDemo, compactPreview bool, codeSty
 				}
 			}
 		}
-		opts.OnOpenDiff = func(f diffviewer.FileChange) { open(f, "diff", "turnChangesFeedbackDiff") }
-		opts.OnOpenFile = func(f diffviewer.FileChange) { open(f, "source", "turnChangesFeedbackFile") }
+		opts.OnOpenDiff = func(f turnchanges.FileChange) { open(f, "diff", "turnChangesFeedbackDiff") }
+		opts.OnOpenFile = func(f turnchanges.FileChange) { open(f, "source", "turnChangesFeedbackFile") }
 		opts.OnOpenAll = func() {
 			items := peekSamples()
 			if len(items) == 0 {
@@ -431,7 +432,7 @@ func renderTurnChangesWithStyle(d *turnChangesDemo, compactPreview bool, codeSty
 			if c.foldLimit {
 				o.VisibleLimit = 5
 			}
-			diffviewer.TurnChanges(&d.Card, files, o)
+			turnchanges.Card(&d.Card, files, o)
 		})
 		snap := d.roundFooterSnapshot(locale)
 		working.RoundMetrics(

@@ -1,4 +1,4 @@
-package diffviewer
+package turnchanges
 
 import (
 	"maps"
@@ -9,10 +9,12 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uikernel/diffviewercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
+	"github.com/mira-lake/mila-ui/ui/diffviewer"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -20,12 +22,12 @@ import (
 )
 
 const (
-	turnChangesHeaderMinHeight float32 = 38
-	turnChangesFooterMinHeight float32 = 36
+	headerMinHeight float32 = 38
+	footerMinHeight float32 = 36
 )
 
 var (
-	turnChangesDisclosureMotion = ui.Animation{Duration: theme.DurationNormal, Ease: ui.CubicBezier(.22, .68, .28, 1)}
+	disclosureMotion = ui.Animation{Duration: theme.DurationNormal, Ease: ui.CubicBezier(.22, .68, .28, 1)}
 )
 
 // FileChangeKind classifies how a file was affected during a turn.
@@ -64,15 +66,15 @@ type FileChange struct {
 	// Kind classifies how the file changed during the turn.
 	Kind FileChangeKind
 	// Stats supplies observed line counts or non-text status for this file.
-	Stats DiffCounts
+	Stats diffviewer.DiffCounts
 	// Diff optionally supplies a caller-retained DiffState mirrored read-only in preview.
 	Diff *editor.DiffState
 }
 
-// TurnChangesState retains one summary card's disclosure choices across updates.
+// State retains one summary card's disclosure choices across updates.
 // Keep one state per original turn and window. Its zero value starts collapsed
 // as a single-line summary bar with all inline file previews closed.
-type TurnChangesState struct {
+type State struct {
 	// Expanded controls whether the card body is currently disclosed.
 	Expanded bool
 	// ShowAll reveals all rows when VisibleLimit otherwise folds trailing rows.
@@ -83,7 +85,7 @@ type TurnChangesState struct {
 }
 
 // FileExpanded reports whether the inline preview for file id is open.
-func (s *TurnChangesState) FileExpanded(id string) bool {
+func (s *State) FileExpanded(id string) bool {
 	if s == nil {
 		return false
 	}
@@ -91,7 +93,7 @@ func (s *TurnChangesState) FileExpanded(id string) bool {
 }
 
 // SetFileExpanded sets the inline preview disclosure state for file id.
-func (s *TurnChangesState) SetFileExpanded(id string, open bool) {
+func (s *State) SetFileExpanded(id string, open bool) {
 	if s == nil {
 		return
 	}
@@ -102,7 +104,7 @@ func (s *TurnChangesState) SetFileExpanded(id string, open bool) {
 }
 
 // ToggleFile flips the inline preview disclosure state for file id.
-func (s *TurnChangesState) ToggleFile(id string) {
+func (s *State) ToggleFile(id string) {
 	if s == nil {
 		return
 	}
@@ -111,14 +113,22 @@ func (s *TurnChangesState) ToggleFile(id string) {
 }
 
 // CollapseFiles closes every open inline file preview in the card.
-func (s *TurnChangesState) CollapseFiles() {
+func (s *State) CollapseFiles() {
 	if s != nil {
 		diffviewercore.CollapseFiles(s.ExpandedFile)
 		s.Refresh()
 	}
 }
 
-// TurnChangesOptions configures a read-only turn changes summary card.
+// Refresh publishes direct field changes to mounted cards. The file
+// disclosure methods publish automatically.
+func (s *State) Refresh() {
+	if s != nil && s.revision != nil {
+		s.revision.Set(s.revision.Peek() + 1)
+	}
+}
+
+// Options configures a read-only turn changes summary card.
 // Zero values use localized defaults, display file-type icons, and show all
 // files when expanded. Disable the card using native Element.Disabled on the
 // returned element or an ancestor container, and configure reduced motion via
@@ -132,12 +142,12 @@ func (s *TurnChangesState) CollapseFiles() {
 // supplied; otherwise clicking falls back to OnOpenDiff (or OnOpenFile when
 // OnOpenDiff is nil). Callers providing a custom RenderPreview are responsible
 // for keeping that preview read-only to match the card's view-only contract.
-type TurnChangesOptions struct {
+type Options struct {
 	// Title overrides the localized card header title.
 	Title prop.Text
 	// Total optionally supplies an authoritative aggregate count override;
 	// nil (or returning nil) derives the total from files.
-	Total func() *DiffCounts
+	Total func() *diffviewer.DiffCounts
 	// VisibleLimit caps initially visible rows when positive and state is non-nil.
 	VisibleLimit int
 	// HideFileIcons omits leading file-type icons from rows.
@@ -171,10 +181,68 @@ type TurnChangesOptions struct {
 	Revision func() uint64
 	// OnStateChange receives an independent proposal. When supplied, the
 	// caller owns acceptance and calls Refresh after writing the shared state.
-	OnStateChange func(TurnChangesState)
+	OnStateChange func(State)
 }
 
-func resolveTurnChangesTotal(files []FileChange, override *DiffCounts) (DiffCounts, bool) {
+func label(key string) prop.Text {
+	return i18n.Live(ui.Current(), key)
+}
+
+type disabledTracker struct {
+	now func() bool
+	gen uint64
+}
+
+func trackDisabled(host ui.Element) *disabledTracker {
+	eff, syncDisabled := mount.ObserveHostDisabled(host)
+	tr := &disabledTracker{now: syncDisabled}
+	readers.WatchBool(eff.Get, func(dis, prev bool) {
+		if dis && !prev {
+			tr.gen++
+		}
+	})
+	return tr
+}
+
+func (t *disabledTracker) isDisabled() bool {
+	if t == nil || t.now == nil {
+		return false
+	}
+	return t.now()
+}
+
+func allowAction[T comparable](b ui.Element, dis *disabledTracker, owner func() T) func() bool {
+	hidden := ui.Current().WindowHidden()
+	blocked := mount.GuardTargetRelease(b, func() func() bool {
+		atPress := owner()
+		var atGen uint64
+		if dis != nil {
+			atGen = dis.gen
+		}
+		return func() bool {
+			ui.Flush()
+			if dis != nil && (dis.gen != atGen || dis.isDisabled()) {
+				return false
+			}
+			return atPress == owner()
+		}
+	})
+	return func() bool {
+		return !blocked() && b.Valid() && !hidden.Peek() && !dis.isDisabled()
+	}
+}
+
+func bindAction[T comparable](b ui.Element, dis *disabledTracker, owner func() T, run func()) {
+	allow := allowAction(b, dis, owner)
+	act := func() {
+		if allow() {
+			run()
+		}
+	}
+	b.OnClick(act).OnShortcut(0, ui.KeyEnter, act)
+}
+
+func resolveTotal(files []FileChange, override *diffviewer.DiffCounts) (diffviewer.DiffCounts, bool) {
 	if override != nil {
 		return *override, true
 	}
@@ -184,17 +252,21 @@ func resolveTurnChangesTotal(files []FileChange, override *DiffCounts) (DiffCoun
 	}
 	added, deleted, st, ok := agg.Result()
 	if !ok {
-		return DiffCounts{}, false
+		return diffviewer.DiffCounts{}, false
 	}
-	return DiffCounts{Added: added, Deleted: deleted, Status: StatsStatus(st)}, true
+	return diffviewer.DiffCounts{Added: added, Deleted: deleted, Status: diffviewer.StatsStatus(st)}, true
 }
 
-// Refresh publishes direct field changes to mounted cards. The file
-// disclosure methods publish automatically.
-func (t *TurnChangesState) Refresh() {
-	if t != nil && t.revision != nil {
-		t.revision.Set(t.revision.Peek() + 1)
-	}
+func formatStatsPrefixed(c *ui.Context, counts diffviewer.DiffCounts) string {
+	st := diffviewercore.NormalizeStatsStatus(diffviewercore.StatsStatus(counts.Status))
+	status := i18n.TextFor(i18n.ResolveLocaleIn(c), diffviewercore.StatsStatusKey(st), nil)
+	return diffviewercore.FormatStatsValue(counts.Added, counts.Deleted, st, status).PrefixedValue
+}
+
+type totalSummary struct {
+	counts   diffviewer.DiffCounts
+	prefixed string
+	ok       bool
 }
 
 type fileSnapshot struct {
@@ -207,8 +279,8 @@ type turnCard struct {
 	tokens                     ui.Reader[*theme.Tokens]
 	dis                        *disabledTracker
 	c                          *ui.Context
-	o                          TurnChangesOptions
-	state                      *TurnChangesState
+	o                          Options
+	state                      *State
 	snapshot                   *ui.Memo[*fileSnapshot]
 	vis                        *ui.Memo[*diffviewercore.TurnVisibility]
 	title                      *ui.Memo[string]
@@ -229,13 +301,13 @@ func (t *turnCard) revision() uint64 {
 
 func (t *turnCard) expanded() bool { return t.vis.Get().Expanded }
 
-func (t *turnCard) change(edit func(*TurnChangesState)) {
-	if t.state == nil || t.dis.now() || t.c.WindowHidden().Peek() {
+func (t *turnCard) change(edit func(*State)) {
+	if t.state == nil || t.dis.isDisabled() || t.c.WindowHidden().Peek() {
 		return
 	}
 	st := t.state
 	if t.o.OnStateChange != nil {
-		next := TurnChangesState{Expanded: st.Expanded, ShowAll: st.ShowAll, ExpandedFile: maps.Clone(st.ExpandedFile)}
+		next := State{Expanded: st.Expanded, ShowAll: st.ShowAll, ExpandedFile: maps.Clone(st.ExpandedFile)}
 		edit(&next)
 		// Assigning the accepted proposal back to *state keeps the card's
 		// subscription, while the proposal's disclosure map stays separate.
@@ -247,15 +319,15 @@ func (t *turnCard) change(edit func(*TurnChangesState)) {
 	st.Refresh()
 }
 
-// TurnChanges renders a retained summary card over static or reactive files.
+// Card renders a retained summary card over static or reactive files.
 // Use one state per turn and window. Nil state displays all rows without
 // disclosure controls. Rows retain identity across reordering, count updates,
 // and equivalent snapshots.
-func TurnChanges[L ui.ListValue[FileChange]](state *TurnChangesState, files L, o TurnChangesOptions) ui.Element {
-	return mountTurnChanges(state, readers.ListOf[FileChange](files), o)
+func Card[L ui.ListValue[FileChange]](state *State, files L, o Options) ui.Element {
+	return mountCard(state, readers.ListOf[FileChange](files), o)
 }
 
-func mountTurnChanges(state *TurnChangesState, files readers.List[FileChange], o TurnChangesOptions) ui.Element {
+func mountCard(state *State, files readers.List[FileChange], o Options) ui.Element {
 	c := ui.Current()
 	t := &turnCard{c: c, o: o, state: state, fallback: o.OnOpenDiff}
 	if t.fallback == nil {
@@ -311,11 +383,11 @@ func mountTurnChanges(state *TurnChangesState, files readers.List[FileChange], o
 	t.tokens = paintutil.ObserveTheme(t.root)
 	t.dis = trackDisabled(t.root)
 	t.root.Children(func() {
-		ui.DynamicOn(func() bool { return t.vis.Get().Disclosable }, func(disclosable bool) {
+		mount.KeyedBool(func() bool { return t.vis.Get().Disclosable }, func(disclosable bool) {
 			t.mountHeader(disclosable)
 		})
 		ui.Watch(func() bool { return t.expanded() }, func(on, was bool) {
-			if !on && was && t.body.Valid() && t.body.FocusWithin() && !t.dis.now() {
+			if !on && was && t.body.Valid() && t.body.FocusWithin() && !t.dis.isDisabled() {
 				t.header.Focus()
 			}
 		})
@@ -325,26 +397,30 @@ func mountTurnChanges(state *TurnChangesState, files readers.List[FileChange], o
 }
 
 func (t *turnCard) mountHeader(disclosable bool) {
-	total := statsMemo(func() *statsReading {
-		var override *DiffCounts
+	total := ui.NewMemoFunc(func() *totalSummary {
+		var override *diffviewer.DiffCounts
 		if t.o.Total != nil {
 			override = t.o.Total()
 		}
-		counts, ok := resolveTurnChangesTotal(t.snapshot.Get().files, override)
+		counts, ok := resolveTotal(t.snapshot.Get().files, override)
 		if !ok {
-			return &statsReading{}
+			return &totalSummary{}
 		}
-		return reading(counts, DiffStatsOptions{Variant: StatsNumbers}, t.title.Get(), i18n.ResolveLocaleIn(t.c))
-	})
+		return &totalSummary{
+			counts:   counts,
+			prefixed: formatStatsPrefixed(t.c, counts),
+			ok:       true,
+		}
+	}, func(a, b *totalSummary) bool { return *a == *b })
 	if disclosable {
 		t.header = t.trigger(t.title.Get).Expanded(func() bool { return t.expanded() })
 		bindAction(t.header, t.dis, func() uint64 { return t.revision() }, func() {
-			t.change(func(st *TurnChangesState) { st.Expanded = !st.Expanded })
+			t.change(func(st *State) { st.Expanded = !st.Expanded })
 		})
 	} else {
 		t.header = ui.Row().Role(ui.RoleGroup).Label(t.title)
 	}
-	t.header.Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(turnChangesHeaderMinHeight), s.Padding(7, theme.SpaceControl), s.Gap(theme.SpaceInline), s.Align(s.Center),
+	t.header.Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(headerMinHeight), s.Padding(7, theme.SpaceControl), s.Gap(theme.SpaceInline), s.Align(s.Center),
 		theme.Style(func(tok *theme.Tokens) s.Attr {
 			bg := s.Background(tok.RestingSurface(tok.Surface.Base))
 			if !disclosable {
@@ -352,7 +428,7 @@ func (t *turnCard) mountHeader(disclosable bool) {
 			}
 			return s.Of(bg, s.Hover(s.Background(tok.Surface.Hover)), s.Pressed(s.Background(tok.Surface.Pressed)), s.Disabled(bg))
 		}), motion.Animate(motion.ColorTransition(theme.DurationFast), false)).
-		Value(func() string { return total.Get().summary.PrefixedValue }).Children(func() {
+		Value(func() string { return total.Get().prefixed }).Children(func() {
 		if disclosable {
 			t.chevron(func() bool { return t.expanded() })
 		}
@@ -369,7 +445,12 @@ func (t *turnCard) mountHeader(disclosable bool) {
 			}
 			return s.Of(s.FontSize(tok.Typography.Body), s.TextColor(ink))
 		}))
-		ui.Show(func() bool { return total.Get().label != "" }, func() { statsView(total, false, nil).Style(s.Shrink(0)).AccessHidden(true) })
+		ui.Show(func() bool { return total.Get().ok }, func() {
+			diffviewer.DiffStats(func() diffviewer.DiffCounts { return total.Get().counts }, diffviewer.DiffStatsOptions{
+				Variant: diffviewer.StatsNumbers,
+				Label:   t.title.Get,
+			}).Style(s.Shrink(0)).AccessHidden(true)
+		})
 	})
 }
 
@@ -395,7 +476,7 @@ func (t *turnCard) chevron(on func() bool) {
 				}
 				return 90
 			}),
-				motion.Animate(motion.PoseTransition(turnChangesDisclosureMotion), false),
+				motion.Animate(motion.PoseTransition(disclosureMotion), false),
 				theme.Style(func(tok *theme.Tokens) s.Attr {
 					if on() {
 						return s.TextColor(tok.Text.Secondary)
@@ -406,7 +487,7 @@ func (t *turnCard) chevron(on func() bool) {
 }
 
 func (t *turnCard) disclosure(preview bool) ui.Element {
-	tr := &ui.Transition{Animation: turnChangesDisclosureMotion, Opacity: true, ClipInset: true}
+	tr := &ui.Transition{Animation: disclosureMotion, Opacity: true, ClipInset: true}
 	cut := s.ClipInset(s.Inset{Bottom: 100, Percent: true})
 	return ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Shrink(0), s.BorderWidth(theme.BorderWidthBase, 0, 0, 0),
 		theme.Style(func(tok *theme.Tokens) s.Attr {
@@ -425,7 +506,7 @@ func (t *turnCard) mountBody() {
 		if k.Mods != 0 || k.Key != ui.KeyEscape || !t.vis.Peek().Disclosable {
 			return false
 		}
-		t.change(func(st *TurnChangesState) { st.Expanded = false })
+		t.change(func(st *State) { st.Expanded = false })
 		return true
 	})
 	t.body.Children(func() {
@@ -460,7 +541,7 @@ func (t *turnCard) mountBody() {
 				return
 			}
 			vis := t.vis.Peek()
-			switch diffviewercore.ResolveTurnFocusRecovery(t.snapshot.Peek().keys, vis.VisibleCount, t.focused, vis.Expanded, t.dis.now(), true, false, vis.HasOverflow, t.state != nil, vis.Disclosable) {
+			switch diffviewercore.ResolveTurnFocusRecovery(t.snapshot.Peek().keys, vis.VisibleCount, t.focused, vis.Expanded, t.dis.isDisabled(), true, false, vis.HasOverflow, t.state != nil, vis.Disclosable) {
 			case diffviewercore.FocusRecoverHeader:
 				t.header.Focus()
 			case diffviewercore.FocusRecoverToggleMore:
@@ -478,7 +559,7 @@ func (t *turnCard) action(text func() string, icon func() *ui.SVG) ui.Element {
 }
 
 func (t *turnCard) footer() {
-	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(turnChangesFooterMinHeight), s.Padding(theme.SpaceMicro, theme.SpaceControl), s.Gap(theme.SpaceInline), s.Align(s.Center),
+	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(footerMinHeight), s.Padding(theme.SpaceMicro, theme.SpaceControl), s.Gap(theme.SpaceInline), s.Align(s.Center),
 		s.BorderWidth(theme.BorderWidthBase, 0, 0, 0), theme.Style(func(tok *theme.Tokens) s.Attr { return s.BorderColor(tok.Border.Hairline) })).Children(func() {
 		ui.Show(func() bool { return t.vis.Get().HasOverflow }, func() {
 			t.toggle = t.action(func() string {
@@ -492,7 +573,7 @@ func (t *turnCard) footer() {
 				return icons.ChevronDown()
 			})
 			bindAction(t.toggle, t.dis, func() uint64 { return t.revision() }, func() {
-				t.change(func(st *TurnChangesState) { st.ShowAll = !st.ShowAll })
+				t.change(func(st *State) { st.ShowAll = !st.ShowAll })
 			})
 		})
 		ui.Spacer()

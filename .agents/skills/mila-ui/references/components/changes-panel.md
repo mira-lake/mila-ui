@@ -9,7 +9,7 @@ Experimental continuous multi-file diff review panel and standalone single-file 
 ## Use / Do Not Use
 
 - Review multi-file diffs across uncommitted, branch, turn, or commit scopes with staging, viewed tracking, inline review notes, and a resizable file index, or mount a promoted single-file diff tab.
-- Use `ui/diffviewer.TurnChanges` for inline per-turn summaries inside a transcript, or `ui/diffviewer.DiffViewer` when the host supplies its own header and file list.
+- Use `x/turnchanges.Card` ([turn-changes.md](turn-changes.md)) for inline per-turn summaries inside a transcript, or `ui/diffviewer.DiffViewer` when the host supplies its own header and file list.
 - Hosts own Git staging, reverts, review note storage, and snapshots.
 - Never retain `*ui.Context` or `ui.Element` in callbacks or share state across windows.
 
