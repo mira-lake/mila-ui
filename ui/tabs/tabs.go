@@ -64,7 +64,7 @@ type Item struct {
 	Icon *ui.SVG
 	// Disabled prevents selecting, closing, or reordering this tab.
 	Disabled bool
-	// Closable shows a per-tab close button when Options.OnClose is also provided.
+	// Closable reserves a close button when the tab layout allows one.
 	Closable bool
 	// Attention displays a host-owned notice indicator and accessible description.
 	Attention string
@@ -93,7 +93,8 @@ type Options struct {
 	Search *TabSearchOptions
 	// Accent overrides the selected indicator and active ink color when non-zero.
 	Accent s.Color
-	// MaxTabWidth defaults to 260 DIP; constrain it to the host slot for smaller containers.
+	// MaxTabWidth defaults to 260 DIP for scrolling and 220 DIP for compression
+	// (200 DIP when compact). Compressed tabs have a minimum width of 32 DIP.
 	MaxTabWidth float32
 	// MountActiveOnly builds only the currently selected tab's Content instead of
 	// mounting inactive tabs as hidden native trees, preserving O(1) active-tab
@@ -124,7 +125,8 @@ type Options struct {
 	// on normal re-renders, programmatic selection changes, drag-reorder
 	// releases, or fallback reconciliation when a tab is removed or disabled.
 	OnSelect func(id string)
-	// OnClose handles close intent for the tab with the given ID; nil hides close controls.
+	// OnClose handles close intent by ID. When nil, strip close buttons are
+	// disabled and search results omit them.
 	OnClose func(string)
 	// OnAdd handles new-tab intent; nil hides the built-in add button.
 	OnAdd func()
@@ -203,7 +205,6 @@ func (st *tabsState) bindInputs(selectedID *ui.Signal[string], o *Options) {
 	st.overflow = o.Overflow
 	st.searchOpts = o.Search
 	st.accent = o.Accent
-	st.maxTabWidth = o.MaxTabWidth
 	st.mountActiveOnly = o.MountActiveOnly
 	st.compact = o.Compact
 	st.stripInset = o.StripInset
@@ -238,6 +239,11 @@ func (st *tabsState) bindInputs(selectedID *ui.Signal[string], o *Options) {
 
 func (st *tabsState) mount() ui.Element {
 	st.pace = motion.PaceOf(motion.CadenceInteractive)
+	st.fontGen = ui.NewSignal(0).OwnedWrite()
+	// A window locale change already invalidates all native text layouts.
+	readers.WatchString(st.c.Locale, func(_, _ string) {
+		st.seenTextGen = st.textGeneration()
+	})
 	st.scrollState = ui.NewScrollState()
 	st.overflowSig = ui.NewSignal(tabscore.OverflowState{}).OwnedWrite()
 	st.tabRows = make(map[string]*tabRowRuntime)
@@ -365,7 +371,6 @@ func (st *tabsState) bindStripMemos() {
 		tabW := tabscore.CompressTabWidth(availTab, len(snap.list), st.stripOpts, tabStripMetrics, measured)
 		return &compressGeom{
 			availViewportW: availVP,
-			availTabW:      availTab,
 			tabW:           tabW,
 			measured:       measured,
 		}
@@ -392,7 +397,6 @@ func (st *tabsState) watchSelection() {
 		rawSel   string
 		resolved tabSelection
 		snapGen  uint64
-		count    int
 	}
 	prevResolvedID := initResolved.id
 	prevSnapGen := initSnap.gen
@@ -403,7 +407,6 @@ func (st *tabsState) watchSelection() {
 			rawSel:   st.selSig.Get(),
 			resolved: *st.selMemo.Get(),
 			snapGen:  snap.gen,
-			count:    len(snap.list),
 		}
 	}, func(nextRaw, _ any) {
 		if !st.alive {
@@ -419,9 +422,7 @@ func (st *tabsState) watchSelection() {
 			st.plucked.dispose()
 			st.overflowState.ListWidth = 0
 			st.scrollState.ScrollTo(0, 0)
-			if st.overflow == TabOverflowCompress {
-				st.drag.dispose(st)
-			}
+			st.drag.dispose(st)
 		} else {
 			st.drag.onItemsChanged(st, snap.list)
 		}
@@ -443,7 +444,15 @@ func (st *tabsState) watchSelection() {
 				st.stripState.RevealID = ""
 			}
 		}
+		// A renamed neighbor can move an unchanged selection offscreen.
+		// Respect deliberate paging away from the active tab.
+		follow := itemsChanged && resolved.id == prevResolvedID && resolved.selected == prevSelectedIndex &&
+			!st.drag.hasActiveWork(st) && !st.stripState.SuppressRevealOnce && st.selectedInView(resolved.id)
 		st.reconcileRevealAndFocus(snap.list, resolved.selected, resolved.id, prevSelectedIndex, true, itemsChanged)
+		if follow {
+			st.stripState.Reveal = true
+			st.scheduleRevealPass(true)
+		}
 		prevSelectedIndex = st.stripState.Index
 		prevResolvedID = resolved.id
 		prevSnapGen = snapGen
@@ -576,19 +585,9 @@ func renderTabPanels(st *tabsState) {
 		fillAttr,
 	)
 
+	// Keep the Controls target stable while mounting active content on demand.
 	mountedRows := readers.MemoFunc(func() []string {
-		snap := st.snapMemo.Get()
-		if len(snap.rows) == 0 {
-			return nil
-		}
-		if st.mountActiveOnly {
-			sel := st.selMemo.Get()
-			if sel.selected < 0 || sel.selected >= len(snap.rows) {
-				return nil
-			}
-			return []string{snap.rows[sel.selected]}
-		}
-		return snap.rows
+		return st.snapMemo.Get().rows
 	}, slices.Equal)
 
 	panels.Children(func() {
@@ -629,7 +628,7 @@ func renderSinglePanel(st *tabsState, key string) {
 			fillAttr,
 		)
 
-	panel.Hidden(func() bool {
+	inactive := func() bool {
 		sel := st.selMemo.Get()
 		if sel.selected < 0 {
 			return true
@@ -639,7 +638,8 @@ func renderSinglePanel(st *tabsState, key string) {
 			return true
 		}
 		return snap.rows[sel.selected] != key
-	})
+	}
+	panel.Hidden(inactive)
 
 	primaryForID := id != "" && key == "tab:"+id
 	if primaryForID {
@@ -668,7 +668,7 @@ func renderSinglePanel(st *tabsState, key string) {
 
 	panel.Children(func() {
 		ui.Show(func() bool {
-			return itemMemo.Get().hasContent
+			return itemMemo.Get().hasContent && (!st.mountActiveOnly || !inactive())
 		}, func() {
 			if fn := st.latestContent[key]; fn != nil {
 				fn()

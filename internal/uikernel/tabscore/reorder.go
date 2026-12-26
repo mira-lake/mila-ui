@@ -204,13 +204,39 @@ func ResolvePostCommitDrag(d *DragState, items TabList, rtl, reduced bool) {
 	id, from, visualX, slots := d.awaitCommitID, d.awaitCommitFrom, d.awaitVisualX, d.awaitSlots
 	d.awaitCommitID = ""
 	d.awaitSlots = nil
-	if items != nil {
-		if to := IndexByID(items, id); to >= 0 && len(slots) == items.Len() {
-			d.skipNeighborPose = to != from
-			d.settle(id, visualX-slotLandingX(slots, from, to, rtl), reduced)
-		}
+	// The host may reject or redirect the move. Old widths only predict
+	// the landing position if all other tabs kept their relative order.
+	to := committedIndex(items, slots, from, id)
+	d.skipNeighborPose = to != from
+	if to >= 0 {
+		d.settle(id, visualX-slotLandingX(slots, from, to, rtl), reduced)
 	}
 	clear(slots)
+}
+
+func committedIndex(items TabList, slots []Slot, from int, id string) int {
+	if items == nil || items.Len() != len(slots) || from < 0 || from >= len(slots) || slots[from].ID != id {
+		return -1
+	}
+	to, old := -1, 0
+	for i := range slots {
+		current := items.TabAt(i).ID
+		if current == id {
+			if to >= 0 {
+				return -1
+			}
+			to = i
+			continue
+		}
+		if old == from {
+			old++
+		}
+		if old >= len(slots) || slots[old].ID != current {
+			return -1
+		}
+		old++
+	}
+	return to
 }
 
 // BeginDragPress initializes press tracking and slot IDs when a pointer press
@@ -227,13 +253,13 @@ func BeginDragPress(d *DragState, items TabList, cur int, ptrX, dx, shellX, shel
 	if id == "" {
 		return
 	}
+	d.ResetActive()
+	d.suppressID = ""
 	d.pressID = id
 	d.toIndex = cur
 	if cap(d.slots) >= n {
 		d.slots = d.slots[:n]
-		clear(d.slots)
 	} else {
-		clear(d.slots)
 		d.slots = make([]Slot, n)
 	}
 	for i := range n {
@@ -413,7 +439,8 @@ func ApplyDragSelectionSuppression(d *DragState, items TabList, index, indexBefo
 
 // ActiveDragPose returns the active/target indices, dragged visual X offset
 // relative to its home slot, and active slots slice while lifted or awaiting
-// commit, or activeIdx=-1 when idle.
+// commit, or activeIdx=-1 when idle. The slots are borrowed read-only until
+// the next drag state update.
 func (d *DragState) ActiveDragPose(cur int) (activeIdx, targetIdx int, dragOffsetX float32, slots []Slot) {
 	if d == nil {
 		return -1, -1, 0, nil

@@ -612,3 +612,61 @@ func TestOverflowAndModelEdgeBranches(t *testing.T) {
 		t.Fatal("Clamp01 bounds failed")
 	}
 }
+
+func TestOversizedRevealConverges(t *testing.T) {
+	for _, rtl := range []bool{false, true} {
+		for _, tc := range []struct{ x, want float32 }{{0, 0}, {-20, 0}, {-60, 0}, {20, 20}, {-80, -20}} {
+			v, tab := Rect{W: 100}, Rect{X: tc.x, W: 160}
+			d, ok := revealScrollDelta(v, tab, rtl)
+			if rtl {
+				d = -d
+			}
+			if !ok || d != tc.want {
+				t.Errorf("rtl=%t x=%v: got %v,%t want %v", rtl, tc.x, d, ok, tc.want)
+			}
+			tab.X -= d
+			if d, ok := revealScrollDelta(v, tab, rtl); !ok || d != 0 {
+				t.Errorf("rtl=%t repeated reveal of %v: %v,%t", rtl, tab, d, ok)
+			}
+		}
+	}
+}
+
+func TestCompressedLabelSkipsInvisiblePrefix(t *testing.T) {
+	for input, want := range map[string]string{"\u200b文档": "文", "\ufeff\u2066A": "A", "\u0301B": "B", "\x00\u200d": "•", " ☀": "☀"} {
+		if got := FirstVisibleRune(input); got != want {
+			t.Errorf("FirstVisibleRune(%q)=%q, want %q", input, got, want)
+		}
+	}
+}
+
+func TestCompressWidthBeforeMeasurement(t *testing.T) {
+	for _, limit := range []float32{12, 32, 33, 0, float32(math.NaN()), float32(math.Inf(1))} {
+		o := StripOptions{MaxTabWidth: limit}
+		before := CompressTabWidth(0, 2, o, defaultTestMetrics, false)
+		after := CompressTabWidth(600, 2, o, defaultTestMetrics, true)
+		if before < 32 || before != after {
+			t.Errorf("limit %v: before %v after %v", limit, before, after)
+		}
+	}
+}
+
+func TestDecorationRejectsOverflow(t *testing.T) {
+	const m = math.MaxFloat32
+	check := func(r Rect, ok bool) {
+		t.Helper()
+		if ok || r != (Rect{}) {
+			t.Errorf("overflow returned %v,%t", r, ok)
+		}
+	}
+	r := Rect{X: m, W: m, H: 36}
+	check(AttentionDotRect(r, false))
+	check(DeckAddDividerRect(r, 4, 12, true))
+	check(DeckTabDividerRect(r, 4, false))
+	r = Rect{X: -m, W: 80, H: 36}
+	check(DeckAddDividerRect(r, m, 12, false))
+	check(DeckTabDividerRect(r, m, true))
+	r = Rect{Y: m, W: 80, H: m}
+	check(DeckAddDividerRect(r, 4, 12, false))
+	check(DeckTabDividerRect(r, 4, true))
+}

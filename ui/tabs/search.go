@@ -200,6 +200,10 @@ func (h *tabSearchHost) selectOpen(st *tabsState, id string, focusVisible bool) 
 	if !tabscore.CanSelectSearchOpen(&h.core, tabItemList(items), id, st.isDisabledPeek()) {
 		return
 	}
+	h.activateOpen(st, id, focusVisible)
+}
+
+func (h *tabSearchHost) activateOpen(st *tabsState, id string, focusVisible bool) {
 	st.stripState.MarkRevealForID(id, true)
 	h.core.RecordFocusSelected(id)
 	h.close(st, false)
@@ -263,20 +267,24 @@ func (h *tabSearchHost) submit(st *tabsState) {
 		h.reset()
 		return
 	}
-	var recent []TabSearchEntry
-	hasRestore := false
-	if st.searchOpts != nil {
-		recent = readers.UntrackValue(func() []TabSearchEntry { return resolveSearchRecent(st.searchOpts) })
-		hasRestore = st.searchOpts.OnRestoreClosed != nil
+	if !st.alive {
+		return
 	}
 	h.syncCoreOpenQuery()
-	items := st.liveItemsPeek()
-	kind, id := tabscore.ResolveSearchSubmit(&h.core, tabItemList(items), recentEntryList(recent), st.isDisabledPeek(), hasRestore)
-	switch kind {
-	case tabscore.SearchSubmitOpen:
-		h.selectOpen(st, id, true)
-	case tabscore.SearchSubmitRecent:
-		h.restoreRecent(st, id)
+	kind, id := tabscore.ResolveSearchSubmit(&h.core, tabItemList(st.liveItemsPeek()), nil, st.isDisabledPeek(), false)
+	if kind == tabscore.SearchSubmitOpen {
+		h.activateOpen(st, id, true)
+		return
+	}
+	if !h.core.RecentExpanded() || st.searchOpts == nil || st.searchOpts.OnRestoreClosed == nil {
+		return
+	}
+	recent := readers.UntrackValue(func() []TabSearchEntry { return resolveSearchRecent(st.searchOpts) })
+	kind, id = tabscore.ResolveSearchSubmit(&h.core, nil, recentEntryList(recent), st.isDisabledPeek(), true)
+	if kind == tabscore.SearchSubmitRecent {
+		restore := st.searchOpts.OnRestoreClosed
+		h.close(st, false)
+		restore(id)
 	}
 }
 
@@ -336,11 +344,11 @@ type searchFilteredSnap struct {
 	openRows       []Item
 	openByID       map[string]int
 	openHasIcon    bool
+	recentCount    int
 	recentRows     []searchRecentRow
 	recentByKey    map[string]int
 	recentHasIcon  bool
 	recentDisabled bool
-	query          string
 }
 
 type searchRecentRow struct {
@@ -349,8 +357,8 @@ type searchRecentRow struct {
 }
 
 func searchFilteredEqual(a, b *searchFilteredSnap) bool {
-	return a.query == b.query && a.openHasIcon == b.openHasIcon &&
-		a.recentHasIcon == b.recentHasIcon && a.recentDisabled == b.recentDisabled &&
+	return a.openHasIcon == b.openHasIcon &&
+		a.recentCount == b.recentCount && a.recentHasIcon == b.recentHasIcon && a.recentDisabled == b.recentDisabled &&
 		slices.EqualFunc(a.openRows, b.openRows, sameTabMetadata) && slices.Equal(a.recentRows, b.recentRows)
 }
 
@@ -412,7 +420,7 @@ func mountTabSearchPopover(st *tabsState) {
 					recentRows  []searchRecentRow
 					recentByKey map[string]int
 				)
-				if len(recentIdx) > 0 {
+				if st.search.recentExpSig.Get() && len(recentIdx) > 0 {
 					st.search.core.PrepareRecentKeys(len(recentIdx))
 					recentRows = make([]searchRecentRow, len(recentIdx))
 					recentByKey = make(map[string]int, len(recentIdx))
@@ -434,11 +442,11 @@ func mountTabSearchPopover(st *tabsState) {
 					openRows:       openRows,
 					openByID:       openByID,
 					openHasIcon:    openHasIcon,
+					recentCount:    len(recentIdx),
 					recentRows:     recentRows,
 					recentByKey:    recentByKey,
 					recentHasIcon:  recentHasIcon,
 					recentDisabled: dis || !hasRestore,
-					query:          q,
 				}
 			}, searchFilteredEqual)
 
@@ -523,7 +531,7 @@ func mountTabSearchPopover(st *tabsState) {
 					if st.searchOpts != nil && st.searchOpts.ShortcutHint != nil {
 						ui.Show(func() bool { return resolveSearchShortcutHint(st.searchOpts) != "" }, func() {
 							ui.Box().Style(
-								s.NoShrink(true),
+								s.MaxWidth(tabSearchPopoverWidth/3), s.MinWidth(0),
 								s.Padding(theme.SpaceHairline, theme.SpaceInline),
 								s.BorderWidth(theme.BorderWidthBase),
 								s.Radius(func() float32 { return st.tokens.Get().Radius.Small }),
@@ -533,7 +541,7 @@ func mountTabSearchPopover(st *tabsState) {
 								ui.Text(func() string {
 									return resolveSearchShortcutHint(st.searchOpts)
 								}).Style(
-									s.SingleLine(true),
+									s.SingleLine(true), s.MinWidth(0), s.Ellipsis("…"),
 									paintutil.MicroCaption(st.tokens),
 								)
 							})
@@ -544,7 +552,7 @@ func mountTabSearchPopover(st *tabsState) {
 				// Empty state when neither open tabs nor recently closed entries match.
 				ui.Show(func() bool {
 					fs := filteredMemo.Get()
-					return len(fs.openRows) == 0 && len(fs.recentRows) == 0
+					return len(fs.openRows) == 0 && fs.recentCount == 0
 				}, func() {
 					ui.Box().Style(
 						s.Width(s.Fill),
@@ -611,7 +619,7 @@ func mountTabSearchPopover(st *tabsState) {
 				// Section divider between open tabs and recently closed.
 				ui.Show(func() bool {
 					fs := filteredMemo.Get()
-					return len(fs.openRows) > 0 && len(fs.recentRows) > 0
+					return len(fs.openRows) > 0 && fs.recentCount > 0
 				}, func() {
 					divider.Divider(divider.Options{Hairline: true, Decorative: true})
 				})
@@ -630,7 +638,7 @@ func mountTabSearchPopover(st *tabsState) {
 				}, slices.Equal)
 
 				ui.Show(func() bool {
-					return len(filteredMemo.Get().recentRows) > 0
+					return filteredMemo.Get().recentCount > 0
 				}, func() {
 					ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceMicro)).Children(func() {
 						recentTitleFn := i18n.Live(st.c, "tabsSearchRecentlyClosed")
@@ -673,7 +681,7 @@ func mountTabSearchPopover(st *tabsState) {
 									paintutil.Caption(st.tokens),
 								).AccessHidden(true)
 								ui.Text(func() string {
-									return strconv.Itoa(len(filteredMemo.Get().recentRows))
+									return strconv.Itoa(filteredMemo.Get().recentCount)
 								}).Style(
 									s.NoShrink(true),
 									s.FontFeatures("tnum"),
@@ -740,7 +748,15 @@ func renderTabSearchOpenRow(st *tabsState, filteredMemo ui.Reader[*searchFiltere
 
 	var rowBtn ui.Element
 
-	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceMicro)).Children(func() {
+	row := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceMicro))
+	row.OnFocusLeave(func() {
+		if st.alive {
+			if _, present := st.peekSnapshot().byID[id]; present {
+				st.search.core.RecordCloseAttempt("", false)
+			}
+		}
+	})
+	row.Children(func() {
 		labelFn := func() string { return itemMemo.Get().Label }
 		rowBtn = button.Button(labelFn, button.Options{
 			Style: button.Style{
