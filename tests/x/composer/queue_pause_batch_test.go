@@ -30,7 +30,7 @@ func TestOrchestrationMasterPauseToggleAndBatchProgressCard(t *testing.T) {
 	var steered []composer.TurnBlock
 	var submitted []composer.SubmitEvent
 
-	tt := newTester(t, func() {
+	tt := testkit.NewDeferred(t, func() {
 		ui.DynamicOn(func() [2]bool { return [2]bool{enabled.Get(), hideBatch.Get()} }, func(cfg [2]bool) {
 			composer.Composer(state, composer.Options{
 				Label:  prop.Str("Prompt"),
@@ -154,7 +154,7 @@ func TestOrchestrationSystemBlocksProtectedAndVisibleInOverview(t *testing.T) {
 
 	paused := ui.NewSignal(false)
 	placement := composer.OrchestrationInsideCardTop
-	tt := newTester(t, func() {
+	tt := testkit.NewDeferred(t, func() {
 		composer.Composer(state, composer.Options{
 			Label:  prop.Str("Prompt"),
 			Status: statusVal(composer.StatusStreaming),
@@ -254,7 +254,7 @@ func TestOrchestrationSystemBlocksProtectedAndVisibleInOverview(t *testing.T) {
 
 	// Enabling HideBatchCards mid-hover immediately clears the hidden batch's floating preview.
 	hideBatch := ui.NewSignal(false)
-	tt2 := newTester(t, func() {
+	tt2 := testkit.NewDeferred(t, func() {
 		ui.DynamicOn(hideBatch.Get, func(hide bool) {
 			composer.Composer(state, composer.Options{
 				Label:  prop.Str("Prompt"),

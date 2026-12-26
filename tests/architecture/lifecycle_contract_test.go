@@ -38,7 +38,9 @@ import (
 	"github.com/mira-lake/mila-ui/ui/undobutton"
 	"github.com/mira-lake/mila-ui/x/composer"
 	"github.com/mira-lake/mila-ui/x/filepanel"
+	"github.com/mira-lake/mila-ui/x/goal"
 	"github.com/mira-lake/mila-ui/x/meter"
+	"github.com/mira-lake/mila-ui/x/modelpicker"
 	"github.com/mira-lake/mila-ui/x/quotapool"
 	"github.com/mira-lake/mila-ui/x/sessioncanvas"
 	"github.com/mira-lake/mila-ui/x/sidebar"
@@ -412,11 +414,11 @@ func TestPublicLifecycleNilSafeAndIdempotent(t *testing.T) {
 		}
 	})
 
-	run("composer.ExecutionState.Dismiss", func(t *testing.T) {
-		(*composer.ExecutionState)(nil).Dismiss()
-		(*composer.ExecutionState)(nil).Dismiss()
+	run("modelpicker.State.Dismiss", func(t *testing.T) {
+		(*modelpicker.State)(nil).Dismiss()
+		(*modelpicker.State)(nil).Dismiss()
 
-		var s composer.ExecutionState
+		var s modelpicker.State
 		s.SetOpen(true)
 		s.SetQuery("model")
 		s.Dismiss()
@@ -429,22 +431,22 @@ func TestPublicLifecycleNilSafeAndIdempotent(t *testing.T) {
 		}
 	})
 
-	run("composer.GoalState.Dismiss", func(t *testing.T) {
-		(*composer.GoalState)(nil).Dismiss()
-		(*composer.GoalState)(nil).Dismiss()
+	run("goal.State.Dismiss", func(t *testing.T) {
+		(*goal.State)(nil).Dismiss()
+		(*goal.State)(nil).Dismiss()
 
-		var s composer.GoalState
+		var s goal.State
 		s.SetOpen(true)
 		if !s.Open {
-			t.Fatal("expected GoalState open before Dismiss")
+			t.Fatal("expected goal.State open before Dismiss")
 		}
 		s.Dismiss()
 		if s.Open {
-			t.Fatal("first Dismiss did not close GoalState")
+			t.Fatal("first Dismiss did not close goal.State")
 		}
 		s.Dismiss()
 		if s.Open {
-			t.Fatal("second Dismiss reopened GoalState")
+			t.Fatal("second Dismiss reopened goal.State")
 		}
 	})
 

@@ -46,14 +46,14 @@ func TestQueuePreviewReleasesRemovedReference(t *testing.T) {
 				t.Cleanup(state.Close)
 				state.EnqueueBlock("keep", nil, nil)
 				id, metadata, attachment := enqueuePreviewReference(&state)
-				tt := newComposerTester(t, 760, 480, false, func() {
+				tt := testkit.NewToolbar(t, 760, 480, false, func() {
 					render := func() {
 						composer.Composer(&state, composer.Options{
 							Orchestration: composer.OrchestrationOptions{Enabled: true},
 						})
 					}
 					if motion == "reduced" {
-						withReducedMotion(render)
+						testkit.WithReducedMotion(render)
 					} else {
 						render()
 					}
@@ -124,7 +124,7 @@ func TestQueuePreviewFadePreservesDisplayAfterSourceRemoval(t *testing.T) {
 			mounted := ui.NewSignal(true)
 			reduced := ui.NewSignal(false)
 			disabled := ui.NewSignal(false)
-			tt := newComposerTester(t, 760, 480, false, func() {
+			tt := testkit.NewToolbar(t, 760, 480, false, func() {
 				ui.Show(mounted.Get, func() {
 					theme.WithReducedMotion(reduced, func() {
 						composer.Composer(&state, composer.Options{
@@ -182,7 +182,7 @@ func TestQueuePreviewRefreshesMergedContentDuringGrace(t *testing.T) {
 	t.Cleanup(state.Close)
 	first := state.EnqueueBlock("first", nil, nil)
 	second := state.EnqueueBlock("second", nil, []composer.QueuedAttachment{{Kind: "image", Name: "second.png"}})
-	tt := newComposerTester(t, 760, 480, false, func() {
+	tt := testkit.NewToolbar(t, 760, 480, false, func() {
 		composer.Composer(&state, composer.Options{Orchestration: composer.OrchestrationOptions{Enabled: true}})
 	})
 	r := queuePillBounds(t, tt, "#1 first")
@@ -213,7 +213,7 @@ func TestQueuePreviewMotionKeepsKeyboardFocusAcrossPointerHandoff(t *testing.T) 
 	for _, name := range []string{"first", "second"} {
 		state.EnqueueBlock(name, nil, []composer.QueuedAttachment{{Kind: "file", Name: name + ".pdf"}})
 	}
-	tt := newTester(t, func() {
+	tt := testkit.NewDeferred(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Justify(s.End), s.Padding(24), s.Background(s.RGB(32, 48, 64))).Children(func() {
 			composer.Composer(&state, composer.Options{Orchestration: composer.OrchestrationOptions{Enabled: true}})
 		})

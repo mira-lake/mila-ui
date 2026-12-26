@@ -52,7 +52,8 @@ var baseControlReuseBudgets = map[string]baseControlReuseBudget{
 	"codeblock":          {rawChoice: 1},                   // KeepFocus compact reader checkbox helper
 	"colorpicker":        {buttonBase: 2},                  // swatch trigger and palette color tiles
 	"commandpalette":     {buttonBase: 1},                  // option list row container
-	"x/composer":         {buttonBase: 5, rawChoice: 3},    // structural rows/cards; permission radio tile, shared speed pill switch, and shared scope checkbox row
+	"x/composer":         {buttonBase: 3, rawChoice: 1},    // structural rows and scope checkbox
+	"x/modelpicker":      {buttonBase: 3, rawChoice: 2},    // model rows, scale anchor, permission tiles and speed switch
 	"dropzone":           {buttonBase: 1},                  // full-surface drag-and-drop prompt container
 	"editabletext":       {rawTextInput: 2},                // inline click-to-edit single/multiline host
 	"filter":             {buttonBase: 1},                  // click-menu option row container
@@ -70,7 +71,6 @@ var baseControlReuseBudgets = map[string]baseControlReuseBudget{
 	"reorderlist":        {buttonBase: 1},                  // drag-handle grip target
 	"scrollprogress":     {buttonBase: 1},                  // circular scroll-to-top ring control
 	"x/sidebar":          {buttonBase: 2},                  // action row and workspace tree row
-	"slider":             {buttonBase: 1},                  // reasoning scale tick anchor
 	"split":              {buttonBase: 1},                  // native window caption control buttons
 	"spoiler":            {buttonBase: 1},                  // click-to-reveal masked text span
 	"tableofcontents":    {buttonBase: 1},                  // outline navigation item row

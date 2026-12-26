@@ -82,7 +82,7 @@ func TestNilStateLocalComposerCloseDisposesInternalResources(t *testing.T) {
 		var cancels atomic.Int32
 		var onChangeCount atomic.Int32
 
-		tt := newTester(t, func() {
+		tt := testkit.NewDeferred(t, func() {
 			c := ui.Current()
 			c.SetTheme(theme.Theme(true))
 			ui.Show(mounted.Get, func() {
@@ -203,7 +203,7 @@ func TestNilStateLocalComposerCloseDisposesInternalResources(t *testing.T) {
 			var postUnmountChanges atomic.Int32
 			var unmounted atomic.Bool
 
-			tt := newTester(t, func() {
+			tt := testkit.NewDeferred(t, func() {
 				c := ui.Current()
 				c.SetTheme(theme.Theme(false))
 				ui.Show(mounted.Get, func() {

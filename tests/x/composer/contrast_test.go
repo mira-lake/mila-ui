@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/composer"
+	"github.com/mira-lake/mila-ui/x/modelpicker"
 )
 
 func TestComposerPopupSearchAndSupportingTextContrast(t *testing.T) {
@@ -18,12 +19,12 @@ func TestComposerPopupSearchAndSupportingTextContrast(t *testing.T) {
 		app := theme.NewAppearance(opts)
 		tok := app.Tokens()
 		t.Run(fmt.Sprintf("%s/%s", opts.Mode, opts.LightPreset), func(t *testing.T) {
-			var execution composer.ExecutionState
+			var execution modelpicker.State
 			t.Cleanup(execution.Dismiss)
-			tt := newTester(t, func() {
+			tt := testkit.NewDeferred(t, func() {
 				theme.AdoptAppearance(app)
-				composer.ExecutionPicker(&execution, composer.ExecutionOptions{
-					Models:  modelsVal([]composer.ExecutionModel{{ID: "a", Label: "Alpha", Meta: "128k"}, {ID: "b", Label: "Beta", Meta: "256k"}}),
+				modelpicker.Picker(&execution, modelpicker.Options{
+					Models:  testkit.Fixed([]modelpicker.Model{{ID: "a", Label: "Alpha", Meta: "128k"}, {ID: "b", Label: "Beta", Meta: "256k"}}),
 					ModelID: prop.Str("a"), SearchPlaceholder: prop.Str("Filter models"), OnModelChange: func(string) {},
 				})
 			}, 720, 440)
@@ -45,7 +46,7 @@ func TestComposerPopupSearchAndSupportingTextContrast(t *testing.T) {
 
 			state := composer.NewState()
 			t.Cleanup(state.Close)
-			tt = newTester(t, func() {
+			tt = testkit.NewDeferred(t, func() {
 				theme.AdoptAppearance(app)
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Justify(s.End), s.Padding(16)).Children(func() {
 					composer.Composer(state, composer.Options{
@@ -73,7 +74,7 @@ func TestComposerDraftOrdinalAndScopeCountContrast(t *testing.T) {
 		t.Run(fmt.Sprintf("%s/%s", tok.Mode, tok.Preset), func(t *testing.T) {
 			state := composer.NewState()
 			t.Cleanup(state.Close)
-			tt := newTester(t, func() {
+			tt := testkit.NewDeferred(t, func() {
 				theme.AdoptAppearance(app)
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Justify(s.End), s.Padding(16)).Children(func() {
 					composer.Composer(state, composer.Options{

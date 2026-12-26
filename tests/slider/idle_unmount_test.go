@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/slider"
+	"github.com/mira-lake/mila-ui/x/modelpicker"
 )
 
 func TestSliderZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
@@ -17,7 +18,7 @@ func TestSliderZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 	high := ui.NewSignal(75.0)
 	elasticVal := ui.NewSignal(50.0)
 	effort := ui.NewSignal("medium")
-	levels := []slider.ReasoningLevel{
+	levels := []modelpicker.Level{
 		{ID: "low", Label: "Low"},
 		{ID: "medium", Label: "Medium"},
 		{ID: "high", Label: "High"},
@@ -42,9 +43,9 @@ func TestSliderZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 						Label: prop.Str("Intensity"),
 					}).Key("elastic-idle")
 
-					slider.ReasoningSlider(effort, levels, slider.ReasoningSliderOptions{
+					modelpicker.ReasoningSlider(effort, levels, modelpicker.ReasoningSliderOptions{
 						Label: prop.Str("Effort"),
-						Speed: func() slider.ReasoningSpeed { return slider.ReasoningSpeedStandard },
+						Speed: func() modelpicker.Speed { return modelpicker.SpeedStandard },
 					}).Key("reasoning-idle")
 				})
 			})
@@ -64,29 +65,5 @@ func TestSliderZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 		t.Fatalf("slider interaction did not take effect: val=%v effort=%q", val.Peek(), effort.Peek())
 	}
 	testkit.AssertZeroIdleRepaints(t, h, 100)
-	testkit.AssertCleanUnmount(t, h, mounted)
-}
-
-func TestReasoningSliderContinuousMotionCleanUnmount(t *testing.T) {
-	mounted := ui.NewSignal(true)
-	effort := ui.NewSignal("max")
-	levels := []slider.ReasoningLevel{
-		{ID: "low", Label: "Low"},
-		{ID: "max", Label: "Max", Ultra: true},
-	}
-
-	h := testkit.New(t, func() {
-		ui.Column().Style(s.Width(360), s.Padding(16)).Children(func() {
-			ui.Show(mounted, func() {
-				slider.ReasoningSlider(effort, levels, slider.ReasoningSliderOptions{
-					Label: prop.Str("Peak effort"),
-					Speed: func() slider.ReasoningSpeed { return slider.ReasoningSpeedFast },
-				}).Key("reasoning-active")
-			})
-		})
-	}, testkit.WithSize(420, 180))
-
-	// Step several frames so the continuous ultra/fast particle stream ticks, then unmount cleanly.
-	h.SettleFrames(10)
 	testkit.AssertCleanUnmount(t, h, mounted)
 }

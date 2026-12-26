@@ -27,8 +27,3 @@ func itemKey(prefix string, k composercore.ItemKey) string {
 func (s *State) key(name string) string {
 	return "composer" + strconv.FormatUint(max(s.ed.keyGen, 1), 10) + "-" + name
 }
-
-// key names an execution control for the ExecutionState mounted in this build.
-func (s *ExecutionState) key(name string) string {
-	return "exec" + strconv.FormatUint(max(s.keyGen, 1), 10) + "-" + name
-}

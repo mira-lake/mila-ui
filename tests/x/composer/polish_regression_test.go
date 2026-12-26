@@ -26,7 +26,7 @@ func TestOrchestrationNarrowPauseKeepsFirstPillAndPopoverPerItemRemove(t *testin
 
 		paused := ui.NewSignal(false)
 		changes := 0
-		tt := newTester(t, func() {
+		tt := testkit.NewDeferred(t, func() {
 			c := ui.Current()
 			c.SetTheme(theme.Theme(false))
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
@@ -109,7 +109,7 @@ func TestOrchestrationNarrowPauseKeepsFirstPillAndPopoverPerItemRemove(t *testin
 		})
 
 		changes := 0
-		tt := newTester(t, func() {
+		tt := testkit.NewDeferred(t, func() {
 			c := ui.Current()
 			c.SetTheme(theme.Theme(false))
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Justify(s.End)).Children(func() {
@@ -184,7 +184,7 @@ func TestExpandToggleHasPlaceholderClearanceLTRAndRTL(t *testing.T) {
 			t.Cleanup(state.Close)
 			var editorBounds ui.Rect
 
-			tt := newTester(t, func() {
+			tt := testkit.NewDeferred(t, func() {
 				theme.AdoptAppearance(appearance)
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(12)).Direction(dir).Children(func() {
 					composer.Composer(state, composer.Options{
@@ -443,7 +443,7 @@ func TestAdjacentInlineAnchorsInsertSeparatingSpaceAndPreserveProse(t *testing.T
 		})
 		st.ReplaceDraft("Review ")
 
-		tt := newTester(t, func() {
+		tt := testkit.NewDeferred(t, func() {
 			composer.Composer(st, composer.Options{
 				Attachments: composer.AttachmentOptions{
 					Enabled:       prop.True,

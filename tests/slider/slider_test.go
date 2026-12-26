@@ -15,6 +15,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/modelpicker"
 )
 
 func TestSliderNativeInputStepsAndDisabled(t *testing.T) {
@@ -809,7 +810,7 @@ func testSliderDragCanceled(t *testing.T, cause string) {
 								OnChange: o.OnChange,
 							})
 						case "reasoning":
-							slider.ReasoningSlider(effSig, sampleReasoningLevels(), slider.ReasoningSliderOptions{
+							modelpicker.ReasoningSlider(effSig, []modelpicker.Level{{ID: "low", Label: "Low"}, {ID: "medium", Label: "Medium"}, {ID: "high", Label: "High"}, {ID: "xhigh", Label: "Extra High", ShortLabel: "Max", Ultra: true}}, modelpicker.ReasoningSliderOptions{
 								Label:    o.Label,
 								OnChange: func(string) { changes++ },
 							})

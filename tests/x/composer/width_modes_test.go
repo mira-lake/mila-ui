@@ -7,6 +7,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -61,7 +62,7 @@ func TestComposerMultiWidthLayoutAndCompletionCap(t *testing.T) {
 	}
 
 	// 1. Narrow container: controls and editor must fit without clipping.
-	narrow := newTester(t, view, 360, 520)
+	narrow := testkit.NewDeferred(t, view, 360, 520)
 	narrow.SetLocale("en")
 	narrow.Frame()
 	if ed, ok := narrow.AccessNamed("Message composer"); !ok || ed.Bounds.W <= 0 || ed.Bounds.X+ed.Bounds.W > 360 {
@@ -75,7 +76,7 @@ func TestComposerMultiWidthLayoutAndCompletionCap(t *testing.T) {
 	}
 
 	// 2. Wide window switching Regular (680) -> Expanded (960) -> Ultrawide (0) -> Regular (680).
-	tt := newTester(t, view, 1600, 720)
+	tt := testkit.NewDeferred(t, view, 1600, 720)
 	tt.SetLocale("en")
 	tt.Frame()
 

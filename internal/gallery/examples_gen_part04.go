@@ -226,7 +226,7 @@ composer.Composer(&model.Composer, composer.Options{
 		},
 		OnAction:       handleAction,
 		OnPinnedChange: savePinnedIDs,
-		Execution: composer.ExecutionOptions{
+		Execution: modelpicker.Options{
 			Providers:          model.Providers,
 			Models:             model.Models,
 			ModelID:            model.ModelID.Get,
@@ -258,7 +258,7 @@ composer.Composer(&model.Composer, composer.Options{
 			Docked: true,
 			Trailing: func() {
 				todo.Popover(&model.Todo, model.Todos.Get, todo.Options{})
-				composer.GoalPopover(&model.Goal, composer.GoalOptions{
+				goal.Popover(&model.Goal, goal.Options{
 					Status:   model.GoalStatus.Get,
 					Title:    model.GoalTitle.Get,
 					OnPause:  pauseGoal,

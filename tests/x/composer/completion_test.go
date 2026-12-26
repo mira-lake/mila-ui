@@ -180,7 +180,7 @@ func setupCompletion(t *testing.T, configure func(*completionFixture)) (*complet
 	if configure != nil {
 		configure(f)
 	}
-	tt := newTester(t, func() {
+	tt := testkit.NewDeferred(t, func() {
 		c := ui.Current()
 		rev := ui.NewSignal(0)
 		f.update = func() { rev.Set(rev.Peek() + 1) }

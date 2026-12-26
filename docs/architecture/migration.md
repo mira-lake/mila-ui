@@ -192,7 +192,7 @@ For the current stable rules, see [Public API conventions](api-conventions.md).
 | `helptip.Placement`, `picker.SelectPlacement` (independent enums) | Type aliases for `surface.Placement` |
 | Badge `Options.AnchorSet` and zero-value top-end anchor | Removed `AnchorSet`; `badge.AnchorAuto` (`0`) is now the zero value (defaults to `badge.BottomEnd` for presence badges and `badge.TopEnd` for count, text, and icon badges), shifting `badge.TopEnd`..`badge.BottomStart` by `+1` |
 | `button.Size` and `timer.Size` (`uint8` in `ui/timer`) | Type aliases for `theme.ControlSize` (`int`) |
-| Composer `ExecutionLevelRenderer` (`func(*ui.Context, ExecutionLevelContext)`) and `CodexLevelRenderer(c, ctx)` | `composer.ExecutionLevelRenderer` (`func(ExecutionLevelContext)`) and `composer.ReasoningLevelRenderer()` |
+| Composer `ExecutionLevelRenderer` (`func(*ui.Context, ExecutionLevelContext)`) and `CodexLevelRenderer(c, ctx)` | `modelpicker.LevelRenderer` (`func(ui.Reader[*modelpicker.LevelContext])`) and `modelpicker.ReasoningLevelRenderer()` |
 | Sidebar `HoverPlacement` (`HoverPlacement*`) | `hovercard.Placement` (`PlacementAuto` = `0` shifts prior numeric enum values by `+1` and defaults to `hovercard.BottomStart` in `hovercard` and `hovercard.EndStart` in `sidebar`; migrate any persisted raw integers by enum semantics rather than numeric constants) |
 | Floating panel `PlacementRight` | `floatingpanel.PlacementEnd` |
 | Notification `NotificationPlacement` | `notification.Placement` |
@@ -230,8 +230,8 @@ Public state lifecycle methods now separate permanent resource disposal from reu
 | `ui/markdowneditor` `State` | `markdowneditor.State.Dismiss()` | Dismisses open editor popovers/menus and releases editing focus. |
 | `ui/menu` `ActionMenuState` | `menu.ActionMenuState.Dismiss()` | Dismisses button/context popups and clears confirmation and dispatch guards. |
 | `ui/toolbar` `State` | `toolbar.State.Dismiss()` | Dismisses open overflow and inline dropdown menus. |
-| `x/composer` `ExecutionState` | `composer.ExecutionState.Dismiss()` | Dismisses the execution picker popover and clears transient search/highlight state. |
-| `x/composer` `GoalState` | `composer.GoalState.Dismiss()` | Dismisses the goal control popover. |
+| `x/modelpicker` `State` | `modelpicker.State.Dismiss()` | Dismisses the execution picker popover and clears transient search/highlight state. |
+| `x/goal` `State` | `goal.State.Dismiss()` | Dismisses the goal control popover. |
 | `x/meter` `ContextCapacityState` | `meter.ContextCapacityState.Dismiss()` | Dismisses the local capacity popover while preserving disclosure preferences. |
 | `x/taskmonitor` `State` | `taskmonitor.State.Dismiss()` | Dismisses the floating task monitor popover. |
 | `x/todo` `State` | `todo.State.Dismiss()` | Dismisses the to-do popover. |
@@ -606,6 +606,52 @@ git grep -l '\bthreadpanel\.' -- '*.go' \
       s#^[ \t]*"github\.com/mira-lake/mila-ui/x/threadpanel"\n##m;
     }
   ' && gofmt -w .
+```
+
+#### Goal popover and model selection
+
+Use `github.com/mira-lake/mila-ui/x/goal` for [goal status](../components/goal.md)
+and `github.com/mira-lake/mila-ui/x/modelpicker` for [model selection and reasoning bars](../components/model-selector.md).
+The editor stays in `x/composer`. Its `ToolbarOptions.Execution` now takes
+`modelpicker.Options`. Numeric sliders stay in `ui/slider`.
+
+| Previous package | Previous symbols | Replacement |
+| --- | --- | --- |
+| `x/composer` | `GoalPopover`, `GoalStatus`, `GoalState`, `GoalOptions` | `goal.Popover`, `Status`, `State`, `Options` |
+| `x/composer` | `GoalInactive`, `GoalActive`, `GoalPaused`, `GoalCompleted`, `GoalStopped` | `goal.Inactive`, `Active`, `Paused`, `Completed`, `Stopped` |
+| `x/composer` | `ExecutionPicker`, `ExecutionPanel`, `ExecutionState`, `ExecutionOptions` | `modelpicker.Picker`, `Panel`, `State`, `Options` |
+| `x/composer` | `ExecutionModel`, `ExecutionProvider`, `ExecutionProviderFavorites` | `modelpicker.Model`, `Provider`, `ProviderFavorites` |
+| `x/composer` | `ExecutionSpeedMode`, `ExecutionLevelContext`, `ExecutionLevelRenderer` | `modelpicker.SpeedMode`, `LevelContext`, `LevelRenderer` |
+| `x/composer` | `ExecutionPermission`, `ExecutionPermissionTone` | `modelpicker.Permission`, `PermissionTone` |
+| `x/composer` | `PermissionToneDefault`, `PermissionToneMuted`, `PermissionToneWarning`, `PermissionToneDanger`, `ReasoningLevelRenderer`, `UltrafastIcon` | Same names under `modelpicker` |
+| `ui/slider` | `ReasoningSlider`, `ReasoningSliderOptions` | `modelpicker.ReasoningSlider`, `ReasoningSliderOptions` |
+| `ui/slider` | `BasicReasoningSlider`, `BasicReasoningSliderOptions`, `ReasoningLevel` | `modelpicker.BasicSlider`, `BasicSliderOptions`, `Level` |
+| `ui/slider` | `ReasoningSpeed`, `ReasoningSpeedStandard`, `ReasoningSpeedFast`, `ReasoningSpeedUltrafast` | `modelpicker.Speed`, `SpeedStandard`, `SpeedFast`, `SpeedUltrafast` |
+| `ui/slider` | `ReasoningBarControlHeight`, `ReasoningBarTrackHeight`, `ReasoningBarGap`, `ReasoningBarLabelHeight`, `ReasoningBarTotalHeight` | `modelpicker.BarControlHeight`, `BarTrackHeight`, `BarGap`, `BarLabelHeight`, `BarTotalHeight` |
+
+Keep each state at a stable address. Both states retain `SetOpen`, `Refresh`
+and `Dismiss`. The model picker state also retains `SetQuery`.
+`modelpicker.Options.HasChoices()` reports whether the catalog has entries.
+Use `CompactWhen` for a live compact trigger condition.
+
+Run this from a consuming Git module with standard import names and
+`goimports` on PATH. Review custom import aliases and any local names
+that shadow the new packages separately.
+
+```sh
+git grep -lzE '\b(composer|slider)\.' -- '*.go' |
+  xargs -0 -r perl -0777 -pi -e '
+    my $goal = s#\bcomposer\.Goal(Popover|Status|State|Options|Inactive|Active|Paused|Completed|Stopped)\b#goal.$1#g;
+    my $model = s#\bcomposer\.Execution(Picker|Panel|State|Options|Model|ProviderFavorites|Provider|PermissionTone|Permission|SpeedMode|LevelContext|LevelRenderer)\b#modelpicker.$1#g;
+    $model += s#\bcomposer\.(PermissionTone(?:Default|Muted|Warning|Danger)|ReasoningLevelRenderer|UltrafastIcon)\b#modelpicker.$1#g;
+    $model += s#\bslider\.(ReasoningSlider(?:Options)?)\b#modelpicker.$1#g;
+    $model += s#\bslider\.BasicReasoningSlider(Options)?\b#modelpicker.BasicSlider$1#g;
+    $model += s#\bslider\.Reasoning(Level|Speed(?:Standard|Fast|Ultrafast)?|Bar(?:ControlHeight|TrackHeight|Gap|LabelHeight|TotalHeight))\b#modelpicker.$1#g;
+    for my $pkg ($goal ? ("goal") : (), $model ? ("modelpicker") : ()) {
+      my $path = "github.com/mira-lake/mila-ui/x/$pkg";
+      s#^(package[ \t]+[^\n]+)#$1\n\nimport "$path"#m unless index($_, qq{"$path"}) >= 0;
+    }
+  ' && goimports -w .
 ```
 
 See [Theming and display](theming-and-display.md) for host wiring.

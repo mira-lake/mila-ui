@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
 
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/x/composer"
@@ -79,7 +80,7 @@ func TestComposerSymmetricQueueSteerShortcutsAndGuide(t *testing.T) {
 			var gotModes []composer.SendMode
 			var guide []composer.ShortcutRow
 
-			tt := newTester(t, func() {
+			tt := testkit.NewDeferred(t, func() {
 				guide = composer.ShortcutGuide(tc.shortcut, st.SendMode, true, composer.EscapeStopDouble)
 				composer.Composer(st, composer.Options{
 					Status:         statusVal(composer.StatusStreaming),
@@ -133,7 +134,7 @@ func TestEditedDraftSlotSubmissionSynchronizesBothShortcuts(t *testing.T) {
 			state.SelectDraftSlot(0)
 			state.SendMode = composer.SendModeQueue
 			var submitted composer.SubmitEvent
-			tt := newTester(t, func() {
+			tt := testkit.NewDeferred(t, func() {
 				composer.Composer(state, composer.Options{
 					Label: prop.Str("Prompt"), Status: statusVal(composer.StatusStreaming), SubmitShortcut: composer.SubmitEnter,
 					Orchestration: composer.OrchestrationOptions{Enabled: true},
@@ -171,7 +172,7 @@ func TestComposerCollapseOnSubmit(t *testing.T) {
 	st.Text = "Long draft to send"
 	var expandedEvents []bool
 
-	tt := newTester(t, func() {
+	tt := testkit.NewDeferred(t, func() {
 		composer.Composer(st, composer.Options{
 			SubmitShortcut:   composer.SubmitEnter,
 			CollapseOnSubmit: true,
@@ -203,7 +204,7 @@ func TestComposerCollapseOnSubmit(t *testing.T) {
 func TestComposerDisableLongPasteCollapse(t *testing.T) {
 	st := composer.NewState()
 	t.Cleanup(func() { st.Close() })
-	tt := newTester(t, func() {
+	tt := testkit.NewDeferred(t, func() {
 		composer.Composer(st, composer.Options{
 			Attachments: composer.AttachmentOptions{
 				Enabled:                  prop.True,
@@ -240,7 +241,7 @@ func TestComposerInlineAttachmentAnchorsBidirectionalLifecycle(t *testing.T) {
 	st.Text = "点击这里报错，切暗色白边"
 	var submitted composer.SubmitEvent
 
-	tt := newTester(t, func() {
+	tt := testkit.NewDeferred(t, func() {
 		composer.Composer(st, composer.Options{
 			SubmitShortcut: composer.SubmitEnter,
 			Attachments: composer.AttachmentOptions{
@@ -370,7 +371,7 @@ func TestEscapeStopProtectsUnanchoredPaste(t *testing.T) {
 			t.Cleanup(files.Close)
 			t.Cleanup(st.Close)
 			stops := 0
-			tt := newComposerTester(t, 760, 480, false, func() {
+			tt := testkit.NewToolbar(t, 760, 480, false, func() {
 				composer.Composer(st, composer.Options{
 					Status: statusVal(composer.StatusStreaming), EscapeStop: composer.EscapeStopDouble,
 					OnStop:      func() { stops++ },
@@ -436,7 +437,7 @@ func TestEscapeStopWaitsForFilePreparation(t *testing.T) {
 	t.Cleanup(files.Close)
 	t.Cleanup(st.Close)
 	stops := 0
-	tt := newComposerTester(t, 760, 480, false, func() {
+	tt := testkit.NewToolbar(t, 760, 480, false, func() {
 		composer.Composer(st, composer.Options{
 			Status: statusVal(composer.StatusStreaming), EscapeStop: composer.EscapeStopDouble,
 			OnStop:      func() { stops++ },
@@ -475,7 +476,7 @@ func TestEscapeStopResetsBetweenDraftEdits(t *testing.T) {
 	t.Cleanup(st.Close)
 	var ctx *ui.Context
 	stops := 0
-	tt := newComposerTester(t, 760, 480, false, func() {
+	tt := testkit.NewToolbar(t, 760, 480, false, func() {
 		ctx = ui.Current()
 		composer.Composer(st, composer.Options{
 			Status: statusVal(composer.StatusStreaming), EscapeStop: composer.EscapeStopDouble,
@@ -508,7 +509,7 @@ func TestEscapeStopDisarmsWhenDraftBecomesNonempty(t *testing.T) {
 	t.Cleanup(st.Close)
 	has := ui.NewSignal(false)
 	stops := 0
-	tt := newComposerTester(t, 760, 480, false, func() {
+	tt := testkit.NewToolbar(t, 760, 480, false, func() {
 		composer.Composer(st, composer.Options{
 			Status: statusVal(composer.StatusStreaming), EscapeStop: composer.EscapeStopDouble,
 			HasAttachments: has.Get, OnStop: func() { stops++ },
@@ -538,7 +539,7 @@ func TestSingleEscapeRespectsIncludedAttachments(t *testing.T) {
 	st.ReplaceDraft("  ")
 	has := ui.NewSignal(true)
 	stops := 0
-	tt := newComposerTester(t, 760, 480, false, func() {
+	tt := testkit.NewToolbar(t, 760, 480, false, func() {
 		composer.Composer(st, composer.Options{
 			Status: statusVal(composer.StatusStreaming), EscapeStop: composer.EscapeStopSingle,
 			HasAttachments: has.Get, OnStop: func() { stops++ },
@@ -568,7 +569,7 @@ func TestComposerEscapeStopDoubleProtection(t *testing.T) {
 	st := composer.NewState()
 	t.Cleanup(func() { st.Close() })
 	stops := 0
-	tt := newTester(t, func() {
+	tt := testkit.NewDeferred(t, func() {
 		composer.Composer(st, composer.Options{
 			Status:     statusVal(composer.StatusStreaming),
 			EscapeStop: composer.EscapeStopDouble,
@@ -619,7 +620,7 @@ func TestComposerClearAttachmentsAndDirectRemovalStripInlineAnchors(t *testing.T
 	})
 	st.Text = "请看 "
 
-	tt := newTester(t, func() {
+	tt := testkit.NewDeferred(t, func() {
 		composer.Composer(st, composer.Options{
 			Attachments: composer.AttachmentOptions{
 				Enabled:       prop.True,
@@ -717,7 +718,7 @@ func TestComposerExternalTextEditPrunesDroppedAttachmentAndRestoreDedup(t *testi
 	stops := 0
 
 	rev := ui.NewSignal(0)
-	tt := newTester(t, func() {
+	tt := testkit.NewDeferred(t, func() {
 		composer.Composer(st, composer.Options{
 			Status:     func() composer.Status { rev.Get(); return status },
 			EscapeStop: composer.EscapeStopDouble,

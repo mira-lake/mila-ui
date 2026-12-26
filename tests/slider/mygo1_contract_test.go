@@ -13,6 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/modelpicker"
 )
 
 func TestSliderPurePaintAnimationBudgets(t *testing.T) {
@@ -79,16 +80,16 @@ func TestSliderPurePaintAnimationBudgets(t *testing.T) {
 
 	t.Run("reasoning-particle-stream-steady-state", func(t *testing.T) {
 		sel := ui.NewSignal("ultra")
-		levels := []slider.ReasoningLevel{
+		levels := []modelpicker.Level{
 			{ID: "low", Label: "Low"},
 			{ID: "high", Label: "High"},
 			{ID: "ultra", Label: "Ultra", Ultra: true},
 		}
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
-				slider.ReasoningSlider(sel, levels, slider.ReasoningSliderOptions{
+				modelpicker.ReasoningSlider(sel, levels, modelpicker.ReasoningSliderOptions{
 					Label: prop.Str("Effort"),
-					Speed: func() slider.ReasoningSpeed { return slider.ReasoningSpeedUltrafast },
+					Speed: func() modelpicker.Speed { return modelpicker.SpeedUltrafast },
 				})
 			})
 		}, testkit.WithSize(360, 120), testkit.WithMode(theme.AppearanceDark))
@@ -104,14 +105,14 @@ func TestSliderPurePaintAnimationBudgets(t *testing.T) {
 
 	t.Run("basic-reasoning-pixel-field-steady-state", func(t *testing.T) {
 		sel := ui.NewSignal("max")
-		levels := []slider.ReasoningLevel{
+		levels := []modelpicker.Level{
 			{ID: "low", Label: "Low"},
 			{ID: "mid", Label: "Mid"},
 			{ID: "max", Label: "Max"},
 		}
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
-				slider.BasicReasoningSlider(sel, levels, slider.BasicReasoningSliderOptions{Label: prop.Str("Basic")})
+				modelpicker.BasicSlider(sel, levels, modelpicker.BasicSliderOptions{Label: prop.Str("Basic")})
 			})
 		}, testkit.WithSize(360, 120), testkit.WithMode(theme.AppearanceDark))
 		h.Advance(240 * time.Millisecond)
@@ -198,15 +199,15 @@ func TestSliderWindowToLocalUnderTransformedAncestors(t *testing.T) {
 	t.Run("reasoning-and-basic-slider", func(t *testing.T) {
 		selA := ui.NewSignal("low")
 		selB := ui.NewSignal("low")
-		levels := []slider.ReasoningLevel{
+		levels := []modelpicker.Level{
 			{ID: "low", Label: "Low"},
 			{ID: "mid", Label: "Mid"},
 			{ID: "high", Label: "High"},
 		}
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(320), s.Padding(16), s.Gap(12), s.Pose(pose)).Children(func() {
-				slider.ReasoningSlider(selA, levels, slider.ReasoningSliderOptions{Label: prop.Str("Reasoning")})
-				slider.BasicReasoningSlider(selB, levels, slider.BasicReasoningSliderOptions{Label: prop.Str("Basic")})
+				modelpicker.ReasoningSlider(selA, levels, modelpicker.ReasoningSliderOptions{Label: prop.Str("Reasoning")})
+				modelpicker.BasicSlider(selB, levels, modelpicker.BasicSliderOptions{Label: prop.Str("Basic")})
 			})
 		}, testkit.WithSize(420, 220), testkit.WithReduceMotion(true))
 		for _, tc := range []struct {
@@ -236,7 +237,7 @@ func TestSliderSiblingSecondaryPressRetiresCaptureAndPreservesHostValue(t *testi
 		hi := ui.NewSignal(80.0)
 		selR := ui.NewSignal("low")
 		selB := ui.NewSignal("low")
-		levels := []slider.ReasoningLevel{
+		levels := []modelpicker.Level{
 			{ID: "low", Label: "Low"},
 			{ID: "mid", Label: "Mid"},
 			{ID: "high", Label: "High"},
@@ -267,11 +268,11 @@ func TestSliderSiblingSecondaryPressRetiresCaptureAndPreservesHostValue(t *testi
 					Label:    prop.Str("Range"),
 					OnChange: func() { rangeCh++ },
 				})
-				slider.ReasoningSlider(selR, levels, slider.ReasoningSliderOptions{
+				modelpicker.ReasoningSlider(selR, levels, modelpicker.ReasoningSliderOptions{
 					Label:    prop.Str("Reasoning"),
 					OnChange: func(string) { reasonCh++ },
 				})
-				slider.BasicReasoningSlider(selB, levels, slider.BasicReasoningSliderOptions{
+				modelpicker.BasicSlider(selB, levels, modelpicker.BasicSliderOptions{
 					Label:    prop.Str("Basic"),
 					OnChange: func(string) { basicCh++ },
 				})
@@ -386,7 +387,7 @@ func TestSliderSiblingSecondaryPressRetiresCaptureAndPreservesHostValue(t *testi
 			t.Fatalf("reasoning slider failed to recover on next normal gesture: sel=%q, want high", selR.Peek())
 		}
 
-		// 5. BasicReasoningSlider: primary release while secondary still held.
+		// 5. BasicSlider: primary release while secondary still held.
 		ba := sliderAccess(t, h, ui.RoleSlider, "Basic")
 		byPos := ba.Bounds.Y + ba.Bounds.H/2
 		pressXY(h, ba.Bounds.X+ba.Bounds.W*0.5, byPos)
@@ -481,7 +482,7 @@ func TestSliderDynamicSubtreeThemeAndDirection(t *testing.T) {
 		v := ui.NewSignal(50.0)
 		ev := ui.NewSignal(50.0)
 		sel := ui.NewSignal("mid")
-		levels := []slider.ReasoningLevel{
+		levels := []modelpicker.Level{
 			{ID: "low", Label: "Low"},
 			{ID: "mid", Label: "Mid"},
 			{ID: "high", Label: "High"},
@@ -492,7 +493,7 @@ func TestSliderDynamicSubtreeThemeAndDirection(t *testing.T) {
 					ui.Column().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {
 						slider.Slider(v, 0, 100, slider.Options{Label: prop.Str("Precision")})
 						slider.ElasticSlider(ev, 0, 100, slider.ElasticSliderOptions{Label: prop.Str("Elastic")})
-						slider.ReasoningSlider(sel, levels, slider.ReasoningSliderOptions{Label: prop.Str("Reasoning")})
+						modelpicker.ReasoningSlider(sel, levels, modelpicker.ReasoningSliderOptions{Label: prop.Str("Reasoning")})
 					})
 				})
 			})
@@ -520,7 +521,7 @@ func TestSliderDynamicSubtreeThemeAndDirection(t *testing.T) {
 		hi := ui.NewSignal(80.0)
 		ev := ui.NewSignal(50.0)
 		sel := ui.NewSignal("mid")
-		levels := []slider.ReasoningLevel{
+		levels := []modelpicker.Level{
 			{ID: "low", Label: "Low"},
 			{ID: "mid", Label: "Mid"},
 			{ID: "high", Label: "High"},
@@ -530,7 +531,7 @@ func TestSliderDynamicSubtreeThemeAndDirection(t *testing.T) {
 				slider.Slider(v, 0, 100, slider.Options{Label: prop.Str("RTL Precision"), Step: 10})
 				slider.RangeSlider(lo, hi, 0, 100, slider.Options{Label: prop.Str("RTL Range"), Step: 10})
 				slider.ElasticSlider(ev, 0, 100, slider.ElasticSliderOptions{Label: prop.Str("RTL Elastic"), Step: 10})
-				slider.BasicReasoningSlider(sel, levels, slider.BasicReasoningSliderOptions{Label: prop.Str("RTL Basic")})
+				modelpicker.BasicSlider(sel, levels, modelpicker.BasicSliderOptions{Label: prop.Str("RTL Basic")})
 			})
 		}, testkit.WithSize(360, 280), testkit.WithReduceMotion(true))
 
@@ -553,7 +554,7 @@ func TestSliderDynamicSubtreeThemeAndDirection(t *testing.T) {
 			t.Fatalf("RTL elastic Left arrow = %g, want 60", ev.Peek())
 		}
 
-		// BasicReasoningSlider RTL: Left arrow moves forward from mid -> high.
+		// BasicSlider RTL: Left arrow moves forward from mid -> high.
 		h.MustFocus("RTL Basic")
 		h.Key(0, ui.KeyLeft)
 		if sel.Peek() != "high" {
@@ -564,12 +565,12 @@ func TestSliderDynamicSubtreeThemeAndDirection(t *testing.T) {
 
 func TestSliderNilTypedNilConstantClosuresAndSliceSnapshots(t *testing.T) {
 	marks := []slider.SliderMark{{Value: 0, Label: "Min"}, {Value: 100, Label: "Max"}}
-	levels := []slider.ReasoningLevel{
+	levels := []modelpicker.Level{
 		{ID: "low", Label: "Low"},
 		{ID: "high", Label: "High"},
 	}
-	var nilLevelsSig *ui.Signal[[]slider.ReasoningLevel]
-	var nilLevelsFn func() []slider.ReasoningLevel
+	var nilLevelsSig *ui.Signal[[]modelpicker.Level]
+	var nilLevelsFn func() []modelpicker.Level
 
 	vPrec := ui.NewSignal(30.0)
 	vElast := ui.NewSignal(40.0)
@@ -584,12 +585,12 @@ func TestSliderNilTypedNilConstantClosuresAndSliceSnapshots(t *testing.T) {
 			slider.RangeSlider(nil, nil, 0, 100, slider.Options{Label: prop.Str("NilRange")})
 			slider.ElasticSlider(nil, 0, 100, slider.ElasticSliderOptions{Label: prop.Str("NilElastic")})
 			slider.Input(nil, 0, 100, slider.SliderInputOptions{Options: slider.Options{Label: prop.Str("NilInput")}})
-			slider.ReasoningSlider(nil, levels, slider.ReasoningSliderOptions{Label: prop.Str("NilReasoning")})
-			slider.BasicReasoningSlider(nil, levels, slider.BasicReasoningSliderOptions{Label: prop.Str("NilBasic")})
+			modelpicker.ReasoningSlider(nil, levels, modelpicker.ReasoningSliderOptions{Label: prop.Str("NilReasoning")})
+			modelpicker.BasicSlider(nil, levels, modelpicker.BasicSliderOptions{Label: prop.Str("NilBasic")})
 
 			// Typed-nil list sources.
-			slider.ReasoningSlider(sel, nilLevelsSig, slider.ReasoningSliderOptions{Label: prop.Str("TypedNilSig")})
-			slider.BasicReasoningSlider(sel, nilLevelsFn, slider.BasicReasoningSliderOptions{Label: prop.Str("TypedNilFn")})
+			modelpicker.ReasoningSlider(sel, nilLevelsSig, modelpicker.ReasoningSliderOptions{Label: prop.Str("TypedNilSig")})
+			modelpicker.BasicSlider(sel, nilLevelsFn, modelpicker.BasicSliderOptions{Label: prop.Str("TypedNilFn")})
 
 			// Constant closures for prop.Text and live getters.
 			slider.Slider(vPrec, 0, 100, slider.Options{
@@ -608,9 +609,9 @@ func TestSliderNilTypedNilConstantClosuresAndSliceSnapshots(t *testing.T) {
 				OnCancel: func() {},
 			})
 
-			slider.ReasoningSlider(sel, levels, slider.ReasoningSliderOptions{
+			modelpicker.ReasoningSlider(sel, levels, modelpicker.ReasoningSliderOptions{
 				Label: prop.Str("ReasonFunc"),
-				Speed: func() slider.ReasoningSpeed { return slider.ReasoningSpeedStandard },
+				Speed: func() modelpicker.Speed { return modelpicker.SpeedStandard },
 			})
 		})
 	}, testkit.WithSize(420, 620), testkit.WithReduceMotion(true))
@@ -657,7 +658,7 @@ func TestSliderCallerOwnedDisabledPreserved(t *testing.T) {
 	vElast := ui.NewSignal(50.0)
 	selA := ui.NewSignal("low")
 	selB := ui.NewSignal("low")
-	levels := ui.NewSignalFunc([]slider.ReasoningLevel{
+	levels := ui.NewSignalFunc([]modelpicker.Level{
 		{ID: "low", Label: "Low"},
 		{ID: "mid", Label: "Mid"},
 		{ID: "high", Label: "High"},
@@ -668,8 +669,8 @@ func TestSliderCallerOwnedDisabledPreserved(t *testing.T) {
 			slider.Slider(vPrec, 0, 100, slider.Options{Label: prop.Str("OwnedPrec")}).Disabled(true)
 			slider.RangeSlider(lo, hi, 0, 100, slider.Options{Label: prop.Str("OwnedRange")}).Disabled(true)
 			slider.ElasticSlider(vElast, 0, 100, slider.ElasticSliderOptions{Label: prop.Str("OwnedElastic")}).Disabled(true)
-			slider.ReasoningSlider(selA, levels, slider.ReasoningSliderOptions{Label: prop.Str("OwnedReason")}).Disabled(true)
-			slider.BasicReasoningSlider(selB, levels, slider.BasicReasoningSliderOptions{Label: prop.Str("OwnedBasic")}).Disabled(true)
+			modelpicker.ReasoningSlider(selA, levels, modelpicker.ReasoningSliderOptions{Label: prop.Str("OwnedReason")}).Disabled(true)
+			modelpicker.BasicSlider(selB, levels, modelpicker.BasicSliderOptions{Label: prop.Str("OwnedBasic")}).Disabled(true)
 		})
 	}, testkit.WithSize(380, 360), testkit.WithReduceMotion(true))
 

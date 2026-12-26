@@ -719,7 +719,7 @@ var optionalNilStateRenderers = map[string]string{
 	"colorpicker.ColorPicker":            "Uses independent color editing state on the mounted picker.",
 	"commandpalette.Palette":             "Retires the previous palette mount without opening a replacement.",
 	"composer.Composer":                  "Keeps fallback composition state on the mounted editor.",
-	"composer.GoalPopover":               "Omits the floating goal control when there is no goal state.",
+	"goal.Popover":                       "Omits the floating goal control when there is no goal state.",
 	"diffviewer.TurnChanges":             "Shows every file without card-level collapse and overflow controls.",
 	"dropzone.View":                      "Keeps fallback upload state on the mounted drop target.",
 	"filetree.FileTree":                  "Displays an isolated empty tree without a host model.",

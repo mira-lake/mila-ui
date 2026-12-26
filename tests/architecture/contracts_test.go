@@ -65,6 +65,7 @@ func mirrorImportProblems(f *ast.File, target string) []string {
 // pickers own surfaces (L2).
 var responsibilityLayer = map[string]int{
 	"ui/prop": 0, "ui/theme": 0, "ui/icons": 0, "ui/icons/brands": 0, "ui/motion": 0,
+	"internal/uishared/composerface": 0, "internal/uishared/sliderface": 0,
 	"internal/uishared/buttonface": 0, "internal/uishared/choiceface": 0, "internal/uishared/choiceinput": 0, "internal/uishared/clipboard": 0, "internal/uishared/dashpath": 0, "internal/uishared/diffspans": 0, "internal/uishared/filedrag": 0, "internal/uishared/i18n": 0, "internal/uishared/hold": 0,
 	"internal/uishared/handlepool": 0, "internal/uishared/inputframe": 0, "internal/uishared/mount": 0, "internal/uishared/overlay": 0, "internal/uishared/overlaychrome": 1,
 	"internal/uishared/dragmotion": 0, "internal/uishared/keyutil": 0, "internal/uishared/uimath": 0,
@@ -106,6 +107,8 @@ var peerComposition = map[string]map[string]bool{
 	"internal/uikernel/keybindingscore": {"internal/uikernel/shortcutcore": true},
 	"internal/uikernel/menucore":        {"internal/uikernel/colorcore": true},
 	"internal/uikernel/toolbarcore":     {"internal/uikernel/colorcore": true},
+	"internal/uishared/composerface":    {"internal/uishared/mount": true, "internal/uishared/overlay": true, "internal/uishared/paintutil": true, "internal/uishared/readers": true, "ui/motion": true, "ui/prop": true, "ui/theme": true},
+	"internal/uishared/sliderface":      {"internal/uikernel/slidercore": true, "internal/uishared/paintutil": true, "ui/theme": true, "ui/prop": true},
 	"internal/uishared/buttonface":      {"internal/uishared/mount": true, "internal/uishared/paintutil": true, "internal/uishared/readers": true, "ui/motion": true, "ui/prop": true, "ui/theme": true},
 	"internal/uishared/choiceface":      {"internal/uishared/keyutil": true, "internal/uishared/mount": true, "internal/uishared/paintutil": true, "internal/uishared/readers": true, "internal/uishared/uimath": true, "ui/icons": true, "ui/motion": true, "ui/theme": true},
 	"internal/uishared/choiceinput":     {"internal/uishared/readers": true},
@@ -191,10 +194,12 @@ var xDependencies = map[string][]string{
 	// Base layer (no x/* dependencies).
 	"changespanel": nil,
 	"filepanel":    nil,
+	"goal":         nil,
 	"inlineedit":   nil,
 	"machineview":  nil,
 	"messagenav":   nil,
 	"meter":        nil,
+	"modelpicker":  nil,
 	"sendbutton":   nil,
 	"session":      nil,
 	"shell":        nil,
@@ -205,7 +210,7 @@ var xDependencies = map[string][]string{
 	"working":      nil,
 	// Dependent layer.
 	"approval":      {"toolcall"},
-	"composer":      {"meter", "sendbutton"},
+	"composer":      {"meter", "modelpicker", "sendbutton"},
 	"quotapool":     {"meter"},
 	"sessioncanvas": {"session", "speechbubble", "todo"},
 	"sidebar":       {"session"},

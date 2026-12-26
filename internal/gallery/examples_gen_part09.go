@@ -416,40 +416,40 @@ messagenav.Navigator(&model.Nav, anchors, messagenav.NavigatorOptions{
 // Entry.Round supports exact numeric jumps; chapters retain independent IDs.
 // Entry.Reverted is revealed by the panel's saved-history switch.`, "examples/messagenav/messagenav.go", true
 	case "ModelSelector-01":
-		return `// Retain model.ExecState (composer.ExecutionState) on the host and call model.ExecState.Dismiss() to close the popover.
-levels := []slider.ReasoningLevel{
+		return `// Retain model.ExecState (modelpicker.State) on the host and call model.ExecState.Dismiss() to close the popover.
+levels := []modelpicker.Level{
 	{ID: "low", Label: "low", ShortLabel: "low"},
 	{ID: "medium", Label: "medium", ShortLabel: "med"},
 	{ID: "high", Label: "high", ShortLabel: "high"},
 	{ID: "xhigh", Label: "xhigh", ShortLabel: "xhigh"},
 }
-speeds := []composer.ExecutionSpeedMode{
-	{ID: "standard", Label: "Standard", Speed: slider.ReasoningSpeedStandard},
-	{ID: "fast", Label: "Fast", Icon: icons.Zap(), Speed: slider.ReasoningSpeedFast},
-	{ID: "ultrafast", Label: "Ultrafast", Icon: composer.UltrafastIcon(), Speed: slider.ReasoningSpeedUltrafast},
+speeds := []modelpicker.SpeedMode{
+	{ID: "standard", Label: "Standard", Speed: modelpicker.SpeedStandard},
+	{ID: "fast", Label: "Fast", Icon: icons.Zap(), Speed: modelpicker.SpeedFast},
+	{ID: "ultrafast", Label: "Ultrafast", Icon: modelpicker.UltrafastIcon(), Speed: modelpicker.SpeedUltrafast},
 }
-providers := []composer.ExecutionProvider{
+providers := []modelpicker.Provider{
 	{ID: "local", Label: "Local", Icon: icons.Cpu()},
 }
-models := []composer.ExecutionModel{{
+models := []modelpicker.Model{{
 	ID:               "balanced",
 	Label:            "Balanced",
 	ProviderID:       "local",
 	SupportedEfforts: levels,
 	SupportedSpeeds:  speeds,
-	RenderLevel:      composer.ReasoningLevelRenderer(),
+	RenderLevel:      modelpicker.ReasoningLevelRenderer(),
 }}
-permissions := []composer.ExecutionPermission{
+permissions := []modelpicker.Permission{
 	{ID: "ask", Label: "Ask"},
 	{ID: "auto", Label: "Auto"},
-	{ID: "full", Label: "Full Access", Tone: composer.PermissionToneWarning},
+	{ID: "full", Label: "Full Access", Tone: modelpicker.PermissionToneWarning},
 }
 
-composer.ExecutionPicker(&model.ExecState, composer.ExecutionOptions{
-	Providers:          func() []composer.ExecutionProvider { return providers }, // vertical icon rail + Favorites + overflow fade
+modelpicker.Picker(&model.ExecState, modelpicker.Options{
+	Providers:          func() []modelpicker.Provider { return providers }, // vertical icon rail + Favorites + overflow fade
 	ProviderID:         model.ProviderID.Get,
 	OnProviderChange:   setProvider,
-	Models:             func() []composer.ExecutionModel { return models },
+	Models:             func() []modelpicker.Model { return models },
 	ModelID:            model.ModelID.Get,
 	OnModelChange:      setModel,
 	OnToggleFavorite:   toggleFav,
@@ -457,26 +457,26 @@ composer.ExecutionPicker(&model.ExecState, composer.ExecutionOptions{
 	OnEffortChange:     setEffort,
 	Speed:              model.SpeedID.Get, // "standard" | "fast" | "ultrafast"
 	OnSpeedChange:      setSpeed,
-	Permissions:        func() []composer.ExecutionPermission { return permissions }, // <=3 segmented bar; 4+ auto 2x2 radio grid
+	Permissions:        func() []modelpicker.Permission { return permissions }, // <=3 segmented bar; 4+ auto 2x2 radio grid
 	PermissionID:       model.PermissionID.Get,
 	OnPermissionChange: setPerm,
 })`, "examples/modelselector/modelselector.go", true
 	case "ModelSelector-02":
 		return `// Initialize effort with ui.NewSignal("high") on the owning model.
-levels := []slider.ReasoningLevel{
+levels := []modelpicker.Level{
 	{ID: "low", Label: "Low", ShortLabel: "low"},
 	{ID: "medium", Label: "Medium", ShortLabel: "med"},
 	{ID: "high", Label: "High", ShortLabel: "high"},
 	{ID: "xhigh", Label: "Extra High", ShortLabel: "xhigh"},
 }
 
-slider.BasicReasoningSlider(effort, levels, slider.BasicReasoningSliderOptions{
+modelpicker.BasicSlider(effort, levels, modelpicker.BasicSliderOptions{
 	Label:    prop.Str("Reasoning effort"),
 	OnChange: setEffort,
 })`, "examples/modelselector/modelselector.go", true
 	case "ModelSelector-03":
-		return `// Initialize effort with ui.NewSignal("high") and speed with ui.NewSignal(slider.ReasoningSpeedStandard) on the owning model.
-levels := []slider.ReasoningLevel{
+		return `// Initialize effort with ui.NewSignal("high") and speed with ui.NewSignal(modelpicker.SpeedStandard) on the owning model.
+levels := []modelpicker.Level{
 	{ID: "low", Label: "low", ShortLabel: "low"},
 	{ID: "medium", Label: "medium", ShortLabel: "med"},
 	{ID: "high", Label: "high", ShortLabel: "high"},
@@ -485,7 +485,7 @@ levels := []slider.ReasoningLevel{
 	{ID: "ultra", Label: "ultra", ShortLabel: "ultra", Ultra: true},
 }
 
-slider.ReasoningSlider(effort, levels, slider.ReasoningSliderOptions{
+modelpicker.ReasoningSlider(effort, levels, modelpicker.ReasoningSliderOptions{
 	Label:    prop.Str("Codex reasoning effort"),
 	Speed:    speed.Get,
 	OnChange: setEffort,

@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/x/composer"
 )
@@ -107,7 +108,7 @@ func TestMentionQueryDisableAndUnmount(t *testing.T) {
 	pending := ui.NewSignal(false)
 	var events []mentionEvent
 	builds := 0
-	h := newComposerTester(t, 640, 480, false, func() {
+	h := testkit.NewToolbar(t, 640, 480, false, func() {
 		ui.Button("Other")
 		ui.Show(mounted.Get, func() {
 			builds++
@@ -219,7 +220,7 @@ func TestMentionChooserLoadingBeforeFocus(t *testing.T) {
 	st := composer.NewState()
 	t.Cleanup(st.Close)
 	active, loading := ui.NewSignal(false), ui.NewSignal(false)
-	h := newComposerTester(t, 640, 480, false, func() {
+	h := testkit.NewToolbar(t, 640, 480, false, func() {
 		ui.Watch(active.Get, func(v, _ bool) { loading.Set(v) })
 		composer.Composer(st, composer.Options{
 			Toolbar: composer.ToolbarOptions{Actions: func() []composer.ToolbarAction {

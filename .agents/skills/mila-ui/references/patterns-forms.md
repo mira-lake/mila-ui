@@ -18,7 +18,8 @@ Packages covered include `ui/button` ([button](components/button.md)), `ui/input
   - Rich option descriptions or previews: `radiocard.RadioCards` (`RadioCards-01`..`06`) or `checkboxcard.CheckboxCards` (`CheckboxCards-01`..`03`).
   - Binary switches & checks: `checkbox.Checkbox`, `checkbox.Group`, `toggle.Switch`, `toggle.SwitchRow`, `settings.AutoSaveSwitch` (bound to `*settings.PreferenceField[bool]`; close on disposal).
 - **Specialized pickers & settings**:
-  - `slider.Slider`, `RangeSlider`, `SliderInput`, `ElasticSlider` (`ElasticSliderOptions.Segments` sets a positive target tick count clamped to `12..64`; narrow tracks reduce drawn ticks down to as few as `1`), `ReasoningSlider`, `BasicReasoningSlider` (`Slider-01`..`08`).
+  - `slider.Slider`, `RangeSlider`, `SliderInput`, `ElasticSlider` (`ElasticSliderOptions.Segments` sets a positive target tick count clamped to `12..64`; narrow tracks reduce drawn ticks down to as few as `1`) (`Slider-01`..`08`).
+  - For reasoning levels use `modelpicker.BasicSlider` and `modelpicker.ReasoningSlider` from `x/modelpicker` (`ModelSelector-02` and `ModelSelector-03`).
   - `calendar.Calendar`, `DatePicker`, `DateRangePicker` (civil dates) vs `DateReel` / `DateReelPicker` (local date-time drums).
   - `colorpicker.ColorPicker` (WCAG contrast readout + swatches), `iconpicker.Picker`, `dropzone.View`, `shortcut.Recorder` + `shortcut.IndexBindings` / `BindingIndex` / `ConflictBanner` (call `RecorderState.Reset()` to detach active capture), `filter.Editor`.
   - `settings.Page`, `PageHeader`, `Section`, `Row`, `StackedRow`, `TintRow`, `DisclosureRow`, `SubNavLayout`, `PinnedStage` (`Settings-01`, `Settings-02`).
@@ -79,7 +80,7 @@ Return the original request to `w.field.Receive` on the owning window. Call `w.f
 
 ### Sliders and dynamic rows
 
-Retain one value signal per model parameter. Here `w.temperature` is a `*ui.Signal[float64]`. Bind two signals for `slider.RangeSlider` and a string signal for the selected level of `slider.ReasoningSlider`. For reorderable rows, let `ui.For` identify the row by its stable parameter ID.
+Retain one value signal per model parameter. Here `w.temperature` is a `*ui.Signal[float64]`. Bind two signals for `slider.RangeSlider` and a string signal for the selected level of `modelpicker.ReasoningSlider`. For reorderable rows, let `ui.For` identify the row by its stable parameter ID.
 
 ```go
 slider.Slider(w.temperature, 0, 2, slider.Options{

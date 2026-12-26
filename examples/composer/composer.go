@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/composer"
 	"github.com/mira-lake/mila-ui/x/meter"
+	"github.com/mira-lake/mila-ui/x/modelpicker"
 )
 
 // Composer01 demonstrates the core Composer shell with draft slots and voice input hooks.
@@ -150,7 +151,7 @@ func Composer04(
 			},
 			OnAction:       handleAction,
 			OnPinnedChange: savePinnedIDs,
-			Execution: composer.ExecutionOptions{
+			Execution: modelpicker.Options{
 				Providers:          model.Providers,
 				Models:             model.Models,
 				ModelID:            model.ModelID.Get,

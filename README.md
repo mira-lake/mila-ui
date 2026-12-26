@@ -235,6 +235,8 @@ Open a package below for its source. From a checkout, run `go doc -all ./ui/butt
 | | [x/taskcard](x/taskcard) | Delegated agent task cards showing execution status and raw dispatch details |
 | | [x/quotapool](x/quotapool) | Multi-provider subscription quota pool rails, indicators, and detail cards |
 | | [x/sidebar](x/sidebar) | Grouped, icon-rail, nested tree, accordion, and connected sidebars |
+| | [x/goal](x/goal) | Goal status popover with progress, budget and host actions |
+| | [x/modelpicker](x/modelpicker) | Model and provider picker, permission controls and reasoning sliders |
 | | [x/composer](x/composer) | Multiline AI input with references, attachments, execution controls and queue orchestration. Complete composition in Composer-07. |
 | | [x/filepanel](x/filepanel) | Workspace file browser, multi-file editor tabs, and standalone single-file view (`Panel`, `View`) |
 | | [x/changespanel](x/changespanel) | Multi-file diff stream, revision-bound review tracking, inline review notes, and standalone diff view (`Panel`, `DiffView`) |

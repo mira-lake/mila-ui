@@ -12,7 +12,9 @@ import (
 	"github.com/mira-lake/mila-ui/ui/shortcut"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/composer"
+	"github.com/mira-lake/mila-ui/x/goal"
 	"github.com/mira-lake/mila-ui/x/meter"
+	"github.com/mira-lake/mila-ui/x/modelpicker"
 	"github.com/mira-lake/mila-ui/x/taskmonitor"
 	"github.com/mira-lake/mila-ui/x/todo"
 	"github.com/mira-lake/mila-ui/x/working"
@@ -84,9 +86,9 @@ type ToolbarModel struct {
 	EffortID  *ui.Signal[string]
 	SpeedID   *ui.Signal[string]
 	PermID    *ui.Signal[string]
-	Providers func() []composer.ExecutionProvider
-	Models    func() []composer.ExecutionModel
-	PermList  func() []composer.ExecutionPermission
+	Providers func() []modelpicker.Provider
+	Models    func() []modelpicker.Model
+	PermList  func() []modelpicker.Permission
 	Items     func() []composer.CompletionItem
 	Remaining func(modelID string) float64
 }
@@ -110,14 +112,14 @@ type UtilityRailModel struct {
 	Composer     composer.State
 	Todo         todo.State
 	Todos        *ui.Signal[[]todo.Item]
-	Goal         composer.GoalState
-	GoalStatus   *ui.Signal[composer.GoalStatus]
+	Goal         goal.State
+	GoalStatus   *ui.Signal[goal.Status]
 	GoalTitle    *ui.Signal[string]
 	TasksPopover taskmonitor.State
 	Tasks        *ui.Signal[[]taskmonitor.Task]
 	Context      *meter.ContextCapacityState
 	WorkingData  func() working.BarData
-	Execution    composer.ExecutionOptions
+	Execution    modelpicker.Options
 }
 
 // Close releases host-owned resources held by m.
@@ -142,7 +144,7 @@ type OrchestrationModel struct {
 	Status      func() composer.Status
 	IsRunning   func() bool
 	TopTray     func()
-	Execution   composer.ExecutionOptions
+	Execution   modelpicker.Options
 }
 
 // Close releases host-owned resources held by m.

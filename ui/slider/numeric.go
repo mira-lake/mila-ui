@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/sliderface"
 	inputpkg "github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -79,7 +80,7 @@ func Input(value *ui.Signal[float64], minVal, maxVal float64, o SliderInputOptio
 	})
 
 	tokens := paintutil.ObserveTheme(root)
-	_, isDisabled := observeControlDisabled(root)
+	_, isDisabled := sliderface.ObserveControlDisabled(root)
 
 	if blurLeaf, ok := paintutil.PassiveLeaf(root, paintutil.ProbeStyle); ok {
 		blurLeaf.Draw(func(p *ui.Painter, _ ui.Rect) {
