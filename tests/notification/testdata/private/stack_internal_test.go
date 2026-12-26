@@ -119,9 +119,28 @@ func TestQuietRemovalPreservesHoldSnapshotForSameIDRemount(t *testing.T) {
 			slidingCard.holdSpace.Peek(), slidingCard.sliding.Peek())
 	}
 
-	// Without a same-ID remount, c.Post must clear the quiet hold snapshot.
+	// Hover freeze must take precedence over sliding when remounting while hovered.
+	vp.hoveredSig.Set(true)
+	slidingCard.holdSpace.Jump(44)
+	slidingCard.sliding.Set(true)
 	vp.setCardHasExit(slidingCard.seq, true)
 	vp.cleanupCard(slidingCard.seq)
+	ctx.AddToast(ui.Toast{ID: "n2", Title: "Middle v4", Timeout: -1})
+	var frozenCard mountedCard
+	for _, c := range vp.cardsSig.Peek() {
+		if c.id == "n2" {
+			frozenCard = c
+			break
+		}
+	}
+	if frozenCard.holdSpace == nil || frozenCard.holdSpace.Peek() != 44 || frozenCard.sliding.Peek() {
+		t.Fatalf("hovered remount did not freeze sliding snapshot: hold=%.1f sliding=%v",
+			frozenCard.holdSpace.Peek(), frozenCard.sliding.Peek())
+	}
+
+	// Without a same-ID remount, c.Post must clear the quiet hold snapshot.
+	vp.setCardHasExit(frozenCard.seq, true)
+	vp.cleanupCard(frozenCard.seq)
 	tt.Frame()
 	if len(vp.recentHolds) != 0 {
 		t.Fatalf("expected recentHolds cleared after batch Post, got len=%d", len(vp.recentHolds))

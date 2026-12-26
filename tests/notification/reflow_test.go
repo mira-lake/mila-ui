@@ -1170,3 +1170,131 @@ func TestNotificationReflowUnmountMidAnimationSettlesCleanly(t *testing.T) {
 		})
 	}
 }
+
+func TestExpandedStackRehoverMidCollapseFreezesPositionAndProtectsHitArea(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		reduced   bool
+		rehoverOn string
+	}{
+		{name: "motion/rehover_card", reduced: false, rehoverOn: "card"},
+		{name: "motion/rehover_gap", reduced: false, rehoverOn: "gap"},
+		{name: "reduced", reduced: true, rehoverOn: "card"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var state notification.State
+			closes := 0
+			h := testkit.New(t, func() {
+				notification.Viewport(&state, notification.NotificationViewportOptions{
+					Stack:     notification.StackExpanded,
+					Placement: notification.TopEnd,
+				})
+			}, testkit.WithSize(720, 520), testkit.WithReduceMotion(tc.reduced))
+			h.SetLocale("en")
+
+			state.Show(notification.Notice{ID: "n1", Title: "Notes exported", Description: "workspace-notes.pdf", Duration: -1, OnClose: func() { closes++ }})
+			state.Show(notification.Notice{
+				ID:          "n2",
+				Title:       "Report ready",
+				Description: "All generated summaries, audit tables, and exported artifacts are ready in your project folder.",
+				Action:      "Open folder",
+				Duration:    -1,
+				OnClose:     func() { closes++ },
+			})
+			state.Show(notification.Notice{ID: "n3", Title: "Workspace synced", Duration: -1, OnClose: func() { closes++ }})
+			h.Frame()
+			away := ui.Point{X: 12, Y: 490}
+			h.MoveTo(away)
+			if !tc.reduced {
+				h.Advance(500 * time.Millisecond)
+			} else {
+				h.Frame()
+			}
+
+			r1Before := cardBoundsByTitle(t, h, "Notes exported")
+			r2Before := cardBoundsByTitle(t, h, "Report ready")
+			r3Before := cardBoundsByTitle(t, h, "Workspace synced")
+			btns := closeButtonsSortedByY(h)
+			if len(btns) != 3 {
+				t.Fatalf("expected 3 close buttons, got %d", len(btns))
+			}
+			midClose := btns[1].Center()
+
+			// Close middle card with pointer; bottom card holds its slot while hovered.
+			h.MoveTo(midClose)
+			h.Frame()
+			h.ClickAt(midClose)
+			if tc.reduced {
+				h.Frame()
+			} else {
+				h.Advance(250 * time.Millisecond)
+			}
+			if h.HasText("Report ready") || closes != 1 {
+				t.Fatalf("middle card did not close: closes=%d", closes)
+			}
+
+			// Leave the stack to start collapsing, then re-hover after ~48ms (MoveTo runs 16ms frame + 32ms).
+			h.MoveTo(away)
+			h.Advance(32 * time.Millisecond)
+
+			r3AtRehover := cardBoundsByTitle(t, h, "Workspace synced")
+			if tc.reduced {
+				wantSettled := r1Before.Y + r1Before.H + 12
+				if math.Abs(float64(r3AtRehover.Y-wantSettled)) > 0.5 || h.Animating() {
+					t.Fatalf("reduced motion did not snap immediately on leave: got %.1f want %.1f anim=%v",
+						r3AtRehover.Y, wantSettled, h.Animating())
+				}
+				h.MoveTo(r1Before.Center())
+				h.Frame()
+				h.Advance(250 * time.Millisecond)
+				r3After := cardBoundsByTitle(t, h, "Workspace synced")
+				if math.Abs(float64(r3After.Y-wantSettled)) > 0.5 || h.Animating() || h.FrameRequested() {
+					t.Fatalf("reduced motion moved or animated on re-hover: got %.1f want %.1f anim=%v frame=%v",
+						r3After.Y, wantSettled, h.Animating(), h.FrameRequested())
+				}
+				return
+			}
+
+			if !(r3AtRehover.Y > r2Before.Y+1 && r3AtRehover.Y < r3Before.Y-1) {
+				t.Fatalf("expected active mid-collapse position between %.1f and %.1f at 48ms, got %.1f",
+					r2Before.Y, r3Before.Y, r3AtRehover.Y)
+			}
+
+			target := r1Before.Center()
+			if tc.rehoverOn == "gap" {
+				// Point strictly inside the open gap between n1 and the partially collapsed n3.
+				target = ui.Point{X: r1Before.Center().X, Y: r1Before.Y + r1Before.H + (r3AtRehover.Y-(r1Before.Y+r1Before.H))/2}
+			}
+			h.MoveTo(target)
+			h.Frame()
+			r3Frozen := cardBoundsByTitle(t, h, "Workspace synced")
+			if math.Abs(float64(r3Frozen.Y-r3AtRehover.Y)) > 0.5 {
+				t.Fatalf("re-hover (%s) drifted on re-hover frame: %.1f -> %.1f", tc.rehoverOn, r3AtRehover.Y, r3Frozen.Y)
+			}
+
+			// While pointer stays hovered, n3 must stay frozen instead of finishing collapse.
+			h.Advance(300 * time.Millisecond)
+			r3Held := cardBoundsByTitle(t, h, "Workspace synced")
+			if math.Abs(float64(r3Held.Y-r3AtRehover.Y)) > 0.5 || h.Animating() || h.FrameRequested() {
+				t.Fatalf("re-hover (%s) did not freeze mid-collapse reflow: %.1f -> %.1f anim=%v frame=%v",
+					tc.rehoverOn, r3AtRehover.Y, r3Held.Y, h.Animating(), h.FrameRequested())
+			}
+
+			// Clicking the original closed button coordinates must not dismiss n3.
+			h.ClickAt(midClose)
+			h.Frame()
+			if closes != 1 || !h.HasText("Workspace synced") {
+				t.Fatalf("click at closed slot coordinates dismissed n3 after re-hover freeze: closes=%d", closes)
+			}
+
+			// Leaving again resumes collapse cleanly to r2Before.Y.
+			h.MoveTo(away)
+			h.Advance(600 * time.Millisecond)
+			r3Final := cardBoundsByTitle(t, h, "Workspace synced")
+			if math.Abs(float64(r3Final.Y-r2Before.Y)) > 0.5 || h.Animating() || h.FrameRequested() {
+				t.Fatalf("leaving after re-hover freeze did not collapse to %.1f: got %.1f anim=%v frame=%v",
+					r2Before.Y, r3Final.Y, h.Animating(), h.FrameRequested())
+			}
+		})
+	}
+}

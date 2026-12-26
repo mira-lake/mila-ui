@@ -16,13 +16,12 @@ var reflowMoveAnimation = ui.Animation{
 }
 
 type recentHold struct {
-	neighborSeq    uint64
-	addedDelta     float32
-	prevSliding    bool
-	removedHold    float32
-	removedSliding bool
-	wasHovered     bool
-	hadNeighbor    bool
+	neighborSeq uint64
+	addedDelta  float32
+	prevSliding bool
+	removedHold float32
+	wasHovered  bool
+	hadNeighbor bool
 }
 
 func (vp *viewportController) movingHold() bool {
@@ -88,6 +87,23 @@ func (vp *viewportController) reflowNeighborIndex(idx, n int) (int, bool) {
 		return idx - 1, true
 	}
 	return -1, false
+}
+
+func (vp *viewportController) freezeHeldSpaces() {
+	if vp == nil || vp.unmounted {
+		return
+	}
+	for _, card := range vp.cardsSig.Peek() {
+		if card.holdSpace == nil {
+			continue
+		}
+		if (card.sliding != nil && card.sliding.Peek()) || !ui.Untrack(card.holdSpace.Settled) {
+			card.holdSpace.Stop()
+			if card.sliding != nil && card.sliding.Peek() {
+				card.sliding.Set(false)
+			}
+		}
+	}
 }
 
 func (vp *viewportController) collapseHeldSpaces(cards []mountedCard) {
@@ -191,14 +207,8 @@ func (vp *viewportController) recordRecentHold(id string, rec recentHold) {
 	vp.scheduleRecentHoldClear()
 }
 
-func (vp *viewportController) applyTransferredHold(card mountedCard, hold float32, sliding, wasHovered bool) {
+func (vp *viewportController) applyTransferredHold(card mountedCard, hold float32, wasHovered bool) {
 	if hold <= 0 || card.holdSpace == nil {
-		return
-	}
-	if sliding && !vp.reduced.Peek() && !vp.c.WindowHidden().Peek() {
-		paintutil.Snap(card.holdSpace, hold)
-		card.sliding.Set(true)
-		card.holdSpace.Animate(0, reflowMoveAnimation)
 		return
 	}
 	if (vp.hoveredSig.Peek() || wasHovered) && !vp.keyboardClosing {
@@ -222,9 +232,7 @@ func (vp *viewportController) transferHold(old, next mountedCard) {
 	if old.holdSpace == nil {
 		return
 	}
-	oldHold := max(0, old.holdSpace.Peek())
-	oldSliding := old.sliding != nil && old.sliding.Peek()
-	vp.applyTransferredHold(next, oldHold, oldSliding, vp.hoveredSig.Peek())
+	vp.applyTransferredHold(next, max(0, old.holdSpace.Peek()), vp.hoveredSig.Peek())
 }
 
 func (vp *viewportController) undoRecentHold(cur []mountedCard, card mountedCard, rec recentHold) {
@@ -235,6 +243,9 @@ func (vp *viewportController) undoRecentHold(cur []mountedCard, card mountedCard
 				remaining := max(0, neighbor.holdSpace.Peek()-rec.addedDelta)
 				if remaining <= 0 {
 					paintutil.Snap(neighbor.holdSpace, 0)
+					neighbor.sliding.Set(false)
+				} else if (vp.hoveredSig.Peek() || rec.wasHovered) && !vp.keyboardClosing {
+					paintutil.Snap(neighbor.holdSpace, remaining)
 					neighbor.sliding.Set(false)
 				} else if rec.prevSliding && !vp.reduced.Peek() && !vp.c.WindowHidden().Peek() {
 					paintutil.Snap(neighbor.holdSpace, remaining)
@@ -248,7 +259,7 @@ func (vp *viewportController) undoRecentHold(cur []mountedCard, card mountedCard
 		}
 	}
 	if rec.removedHold > 0 {
-		vp.applyTransferredHold(card, rec.removedHold, rec.removedSliding, rec.wasHovered)
+		vp.applyTransferredHold(card, rec.removedHold, rec.wasHovered)
 	}
 }
 
@@ -302,7 +313,6 @@ func (vp *viewportController) removeCardQuietly(seq uint64) {
 	if removed.holdSpace != nil {
 		removedHold = max(0, removed.holdSpace.Peek())
 	}
-	removedSliding := removed.sliding != nil && removed.sliding.Peek()
 	removed.stopAction()
 	removed.stopHold()
 	next := slices.Delete(slices.Clone(cur), idx, idx+1)
@@ -310,9 +320,8 @@ func (vp *viewportController) removeCardQuietly(seq uint64) {
 		vp.clearEmptyViewport(next)
 		if removedHold > 0 {
 			vp.recordRecentHold(removed.id, recentHold{
-				removedHold:    removedHold,
-				removedSliding: removedSliding,
-				wasHovered:     wasHovered,
+				removedHold: removedHold,
+				wasHovered:  wasHovered,
 			})
 		}
 		return
@@ -320,9 +329,8 @@ func (vp *viewportController) removeCardQuietly(seq uint64) {
 	vp.pruneFirstSeen(next)
 	if removedHold > 0 {
 		vp.recordRecentHold(removed.id, recentHold{
-			removedHold:    removedHold,
-			removedSliding: removedSliding,
-			wasHovered:     wasHovered,
+			removedHold: removedHold,
+			wasHovered:  wasHovered,
 		})
 	}
 	vp.cardsSig.Set(next)

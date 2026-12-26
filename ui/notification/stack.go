@@ -342,7 +342,6 @@ func (vp *viewportController) unregisterCard(seq uint64) {
 	if removed.holdSpace != nil {
 		removedHold = max(0, removed.holdSpace.Peek())
 	}
-	removedSliding := removed.sliding != nil && removed.sliding.Peek()
 	removedHeight := vp.cardHeight(removed)
 	// The row can still paint its Exit after the notice closes.
 	removed.stopAction()
@@ -352,9 +351,8 @@ func (vp *viewportController) unregisterCard(seq uint64) {
 		vp.clearEmptyViewport(next)
 		if removedHold > 0 && !vp.keyboardClosing {
 			vp.recordRecentHold(removed.id, recentHold{
-				removedHold:    removedHold,
-				removedSliding: removedSliding,
-				wasHovered:     wasHovered,
+				removedHold: removedHold,
+				wasHovered:  wasHovered,
 			})
 		}
 		return
@@ -397,13 +395,12 @@ func (vp *viewportController) unregisterCard(seq uint64) {
 					}
 					if absorbed {
 						vp.recordRecentHold(removed.id, recentHold{
-							neighborSeq:    neighbor.seq,
-							addedDelta:     delta,
-							prevSliding:    prevSliding,
-							removedHold:    removedHold,
-							removedSliding: removedSliding,
-							wasHovered:     wasHovered,
-							hadNeighbor:    true,
+							neighborSeq: neighbor.seq,
+							addedDelta:  delta,
+							prevSliding: prevSliding,
+							removedHold: removedHold,
+							wasHovered:  wasHovered,
+							hadNeighbor: true,
 						})
 					}
 				}
@@ -412,9 +409,8 @@ func (vp *viewportController) unregisterCard(seq uint64) {
 	}
 	if !absorbed && removedHold > 0 && !vp.keyboardClosing {
 		vp.recordRecentHold(removed.id, recentHold{
-			removedHold:    removedHold,
-			removedSliding: removedSliding,
-			wasHovered:     wasHovered,
+			removedHold: removedHold,
+			wasHovered:  wasHovered,
 		})
 	}
 
@@ -463,6 +459,7 @@ func (vp *viewportController) setCardHover(seq uint64, in bool) {
 		vp.cardHovered[seq] = true
 		vp.pendingRemovalHoverFlush = false
 		vp.hoverFlushGen++
+		vp.freezeHeldSpaces()
 		if !vp.hoveredSig.Peek() {
 			vp.hoveredSig.Set(true)
 		}
@@ -486,6 +483,7 @@ func (vp *viewportController) setGapHover(in bool) {
 		vp.gapHovered = true
 		vp.pendingRemovalHoverFlush = false
 		vp.hoverFlushGen++
+		vp.freezeHeldSpaces()
 		if !vp.hoveredSig.Peek() {
 			vp.hoveredSig.Set(true)
 		}
