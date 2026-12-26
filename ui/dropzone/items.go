@@ -45,7 +45,7 @@ type Candidate struct {
 	MIMEType string
 	// Path is the local filesystem path when backed by a file on disk.
 	Path string
-	// Data holds optional in-memory bytes (such as a pasted PNG screenshot).
+	// Data holds optional in-memory bytes. Nonempty Data takes precedence over Path.
 	Data []byte
 	// Source records how this candidate originated; zero defaults to SourceMemory or SourcePath.
 	Source SourceKind
@@ -55,6 +55,7 @@ type Candidate struct {
 	// ReadError optionally marks an unreadable local file so the row surfaces a clear failure reason.
 	ReadError string
 
+	readFailure  string // Original built-in reason, unless overridden by the host.
 	prepared     *candidatePreparation
 	modNano      int64
 	thumbChecked bool

@@ -105,9 +105,9 @@ func (v *dropzoneView) mountPromptIllustration() {
 			}
 			readSheet := func() sheetWatchKey {
 				drag := v.dragging.Get()
-				hov := v.promptHovered.Get()
+				hov := showIll.Get() && v.promptHovered.Get()
 				rtl := v.rtlReader.Get()
-				red := v.effReduced.Get()
+				red := v.effReduced.Get() || !visible.Get()
 				p := poseFn(drag, hov)
 				if rtl {
 					p.rot = -p.rot
@@ -127,13 +127,14 @@ func (v *dropzoneView) mountPromptIllustration() {
 			txAnim := ui.NewAnimated(math.Float32frombits(initSheet.xBits), snappySpring)
 			tyAnim := ui.NewAnimated(math.Float32frombits(initSheet.yBits), snappySpring)
 			sheetInit := false
-			readers.WatchAny(func() any { return readSheet() }, func(nextVal, prevVal any) {
-				next := nextVal.(sheetWatchKey)
-				prev, _ := prevVal.(sheetWatchKey)
+			var next, prev sheetWatchKey
+			readers.Watch(func() bool { next = readSheet(); return next == prev }, func() {
+				rtlChanged := next.rtl != prev.rtl
+				prev = next
 				rot := math.Float32frombits(next.rotBits)
 				tx := math.Float32frombits(next.xBits)
 				ty := math.Float32frombits(next.yBits)
-				if !sheetInit || next.reduced || next.rtl != prev.rtl {
+				if !sheetInit || next.reduced || rtlChanged {
 					sheetInit = true
 					rotAnim.Jump(rot)
 					txAnim.Jump(tx)
@@ -167,12 +168,15 @@ func (v *dropzoneView) mountPromptIllustration() {
 				rtl        bool
 			}
 			cardDrawInit := false
-			readers.WatchAny(func() any {
-				return sheetDrawKey{
+			var draw, prevDraw sheetDrawKey
+			readers.Watch(func() bool {
+				draw = sheetDrawKey{
 					tokenStamp: paintutil.TokenStamp(v.tokReader.Get()),
 					rtl:        v.rtlReader.Get(),
 				}
-			}, func(_, _ any) {
+				return draw == prevDraw
+			}, func() {
+				prevDraw = draw
 				if !cardDrawInit {
 					cardDrawInit = true
 					return

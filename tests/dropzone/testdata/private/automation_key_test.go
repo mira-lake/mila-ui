@@ -42,7 +42,7 @@ func TestRowAutomationKey(t *testing.T) {
 		if gotID := snap.keyID[key]; gotID != ids[i] {
 			t.Errorf("row %d keyID[%q] = %q, want %q", i, key, gotID, ids[i])
 		}
-		if row, ok := snap.byID[ids[i]]; !ok || row.id != ids[i] {
+		if row, ok := snap.byID[ids[i]]; !ok || row != i || st.core.LiveItems()[row].ID != ids[i] {
 			t.Errorf("row %d missing from listSnap.byID", i)
 		}
 	}

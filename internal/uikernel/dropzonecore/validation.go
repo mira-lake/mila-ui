@@ -144,7 +144,8 @@ type AdmittedCandidate struct {
 // BatchAdmitter validates a batch of incoming candidates against Accept, duplicate
 // disk-file identity, capacity, and MaxSize rules.
 type BatchAdmitter struct {
-	policy            ValidationPolicy
+	maxSize           int64
+	rules             []string
 	maxFiles          int
 	room              int
 	admitted          int
@@ -175,7 +176,8 @@ func NewBatchAdmitter(policy ValidationPolicy, existingCount int, existingPathAt
 		}
 	}
 	return &BatchAdmitter{
-		policy:    policy,
+		maxSize:   policy.MaxSize,
+		rules:     acceptRules(policy.Accept),
 		maxFiles:  maxFiles,
 		room:      room,
 		diskFiles: diskFiles,
@@ -228,11 +230,8 @@ func (a *BatchAdmitter) Evaluate(in CandidateInput) (AdmittedCandidate, Admissio
 		return AdmittedCandidate{}, AdmitOverflow
 	}
 	name := normalizeCandidateName(in.Name, in.Path)
-	mimeType := in.MIMEType
-	if mimeType == "" {
-		mimeType = InferMIMEType(name)
-	}
-	if !MatchesAccept(a.policy.Accept, name, mimeType) {
+	mimeType := normalizeMIME(name, in.MIMEType)
+	if !matchesRules(a.rules, name, mimeType) {
 		a.rejectedCount++
 		if a.rejectedCount == 1 {
 			a.firstRejectedName = name
@@ -240,23 +239,28 @@ func (a *BatchAdmitter) Evaluate(in CandidateInput) (AdmittedCandidate, Admissio
 		return AdmittedCandidate{Name: name, MIMEType: mimeType}, AdmitRejectedType
 	}
 	size := in.Size
-	if in.DataLen > 0 && in.Path == "" {
+	if in.DataLen > 0 {
+		if in.Path != "" {
+			in.Path = ""
+			in.Source = SourceMemory
+		}
 		size = in.DataLen
 	}
 	size = max(0, size)
+	key := PathIdentity{Path: in.Path, Size: size, ModNano: in.ModNano}
+	if _, duplicate := a.diskFiles[key]; duplicate {
+		return AdmittedCandidate{Name: name, MIMEType: mimeType, Size: size}, AdmitDuplicate
+	}
+	// Only admitted paths count as duplicates. Repeated overflow remains overflow.
+	if a.admitted == a.room {
+		a.overflow = true
+		return AdmittedCandidate{Name: name, MIMEType: mimeType, Size: size}, AdmitOverflow
+	}
 	if in.Path != "" {
-		key := PathIdentity{Path: in.Path, Size: size, ModNano: in.ModNano}
-		if _, duplicate := a.diskFiles[key]; duplicate {
-			return AdmittedCandidate{Name: name, MIMEType: mimeType, Size: size}, AdmitDuplicate
-		}
 		if a.diskFiles == nil {
 			a.diskFiles = make(map[PathIdentity]struct{})
 		}
 		a.diskFiles[key] = struct{}{}
-	}
-	if a.admitted == a.room {
-		a.overflow = true
-		return AdmittedCandidate{Name: name, MIMEType: mimeType, Size: size}, AdmitOverflow
 	}
 	a.admitted++
 	return AdmittedCandidate{
@@ -265,7 +269,7 @@ func (a *BatchAdmitter) Evaluate(in CandidateInput) (AdmittedCandidate, Admissio
 		Size:       size,
 		Source:     resolveSource(in.Source, in.Path),
 		Category:   ClassifyFile(name, mimeType),
-		TooLarge:   a.policy.MaxSize > 0 && size > a.policy.MaxSize,
+		TooLarge:   a.maxSize > 0 && size > a.maxSize,
 		Unreadable: in.ReadError != "",
 	}, AdmitOK
 }
@@ -327,59 +331,81 @@ func FormatFileSize(bytes int64) string {
 	return string(out)
 }
 
-// ParseAccept parses a comma-separated accept rule such as ".pdf,image/*,video/mp4"
-// into normalized extensions and MIME patterns suitable for validation and native dialogs.
-func ParseAccept(accept string) FilterSpec {
-	var spec FilterSpec
-	for part := range strings.SplitSeq(accept, ",") {
-		token := strings.ToLower(strings.TrimSpace(part))
+// Normalize the media type without changing case-sensitive parameter values.
+func normalizeMIME(name, raw string) string {
+	value := strings.TrimSpace(raw)
+	if value == "" {
+		return InferMIMEType(name)
+	}
+	media, params, ok := strings.Cut(value, ";")
+	media = strings.ToLower(strings.TrimSpace(media))
+	if !ok {
+		return media
+	}
+	return media + ";" + params
+}
+
+func acceptRules(accept string) []string {
+	var rules []string
+	var seen map[string]bool
+	for part := range strings.SplitSeq(strings.ToLower(accept), ",") {
+		token := strings.TrimSpace(part)
 		if token == "*" || token == "*/*" {
-			return FilterSpec{}
+			return nil
 		}
 		if token == "" {
 			continue
 		}
-		if strings.HasPrefix(token, ".") {
-			ext := strings.TrimPrefix(token, ".")
-			if ext != "" && !kernelbase.StringsContains(spec.Extensions, ext) {
-				spec.Extensions = append(spec.Extensions, ext)
+		if len(rules) == 8 && seen == nil {
+			seen = make(map[string]bool)
+			for _, rule := range rules {
+				seen[rule] = true
 			}
+		}
+		if seen != nil {
+			if seen[token] {
+				continue
+			}
+			seen[token] = true
+		} else if kernelbase.StringsContains(rules, token) {
 			continue
 		}
-		if strings.Contains(token, "/") {
-			if !kernelbase.StringsContains(spec.MIMETypes, token) {
-				spec.MIMETypes = append(spec.MIMETypes, token)
+		rules = append(rules, token)
+	}
+	return rules
+}
+
+// ParseAccept parses a comma-separated accept rule for native dialogs.
+func ParseAccept(accept string) FilterSpec {
+	var spec FilterSpec
+	for _, token := range acceptRules(accept) {
+		if ext, ok := strings.CutPrefix(token, "."); ok {
+			if ext != "" {
+				spec.Extensions = append(spec.Extensions, ext)
 			}
+		} else if strings.Contains(token, "/") {
+			spec.MIMETypes = append(spec.MIMETypes, token)
 		}
 	}
 	return spec
 }
 
-// MatchesAccept reports whether a file with name and mimeType satisfies accept.
-// An empty accept string (or wildcard "*/*") permits all files.
+// MatchesAccept reports whether a file satisfies the accept rule.
 func MatchesAccept(accept, name, mimeType string) bool {
-	trimmed := strings.TrimSpace(accept)
-	if trimmed == "" {
+	return matchesRules(acceptRules(accept), name, mimeType)
+}
+
+func matchesRules(rules []string, name, mimeType string) bool {
+	if len(rules) == 0 {
 		return true
 	}
-	hasRule := false
 	lowerName := strings.ToLower(strings.TrimSpace(name))
-	resolvedMIME := strings.ToLower(strings.TrimSpace(mimeType))
-	if resolvedMIME == "" {
+	media, _, _ := strings.Cut(mimeType, ";")
+	resolvedMIME := strings.ToLower(strings.TrimSpace(media))
+	if strings.TrimSpace(mimeType) == "" {
 		resolvedMIME = InferMIMEType(lowerName)
 	}
-	if semi := strings.IndexByte(resolvedMIME, ';'); semi >= 0 {
-		resolvedMIME = strings.TrimSpace(resolvedMIME[:semi])
-	}
-	for raw := range strings.SplitSeq(trimmed, ",") {
-		rule := strings.ToLower(strings.TrimSpace(raw))
-		if rule == "" {
-			continue
-		}
-		if rule == "*" || rule == "*/*" {
-			return true
-		}
-		hasRule = true
+	for _, rule := range rules {
 		if strings.HasPrefix(rule, ".") {
 			if strings.HasSuffix(lowerName, rule) {
 				return true
@@ -396,7 +422,7 @@ func MatchesAccept(accept, name, mimeType string) bool {
 			return true
 		}
 	}
-	return !hasRule
+	return false
 }
 
 // InferMIMEType returns a standard lowercase media type inferred from name's extension,

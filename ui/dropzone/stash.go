@@ -14,7 +14,7 @@ func (s *State) StashSelection() uint64 {
 		return 0
 	}
 	hasLiveAux := s.thumbs.owned > 0
-	if s.core.Len() == 0 && !hasLiveAux && !s.hasActiveCancels() {
+	if s.core.Len() == 0 && !hasLiveAux && !s.core.HasActiveUploads() {
 		return 0
 	}
 	s.cancelPreparation()
@@ -28,13 +28,9 @@ func (s *State) StashSelection() uint64 {
 		return 0
 	}
 	s.thumbs = thumbnailSelection{}
-	s.notifyChange()
 	s.bump()
+	s.notifyChange()
 	return id
-}
-
-func (s *State) hasActiveCancels() bool {
-	return s.core.HasActiveUploads()
 }
 
 // RestoreSelection replaces the current live selection with the previously
@@ -45,7 +41,7 @@ func (s *State) RestoreSelection(id uint64) bool {
 	if s == nil || s.core.Closed() || id == 0 {
 		return false
 	}
-	if s.core.StashedLen(id) == 0 && !s.core.HasStash(id) {
+	if !s.core.HasStash(id) {
 		return false
 	}
 	s.cancelPreparation()
@@ -60,9 +56,10 @@ func (s *State) RestoreSelection(id uint64) bool {
 		s.thumbs = thumbnailSelection{}
 	}
 	oldThumbnails.retire(s)
+	s.translateRows()
+	s.bump()
 	dropzonecore.CancelUploads(oldCancels)
 	s.notifyChange()
-	s.bump()
 	return true
 }
 

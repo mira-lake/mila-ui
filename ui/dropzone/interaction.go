@@ -1,10 +1,7 @@
 package dropzone
 
 import (
-	"slices"
-
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
@@ -16,7 +13,7 @@ func (v *dropzoneView) availableNow() bool {
 		return false
 	}
 	ui.Flush()
-	if !v.root.Valid() {
+	if !v.alive || !v.root.Valid() || v.state.core.Closed() {
 		return false
 	}
 	return !paintutil.DisabledNow(v.root, v.disProbe)
@@ -36,12 +33,9 @@ func (v *dropzoneView) handleFileDrop(files []string) {
 		return
 	}
 	st := v.state
-	if st == nil || st.core.Closed() {
-		return
-	}
 	// One extra path is sufficient for EnqueuePaths to report overflow.
 	paths := files[:min(len(files), maxPreparationPaths+1)]
-	st.EnqueuePaths(v.c, slices.Clone(paths))
+	st.EnqueuePaths(v.c, paths)
 }
 
 func (v *dropzoneView) pasteFiles() bool {
@@ -49,9 +43,6 @@ func (v *dropzoneView) pasteFiles() bool {
 		return false
 	}
 	st := v.state
-	if st == nil || st.core.Closed() {
-		return false
-	}
 	return st.PasteClipboard(v.c, true)
 }
 
@@ -60,9 +51,6 @@ func (v *dropzoneView) activatePicker() {
 		return
 	}
 	st := v.state
-	if st == nil || st.core.Closed() {
-		return
-	}
 	if v.options.OnPickFiles != nil {
 		accept := ui.Untrack(func() string { return prop.ReadText(v.options.Accept) })
 		single := ui.Untrack(func() bool { return prop.ReadBool(v.options.SingleFile) })
@@ -76,46 +64,26 @@ func (v *dropzoneView) activatePicker() {
 	}
 	msg := ui.Untrack(func() string { return prop.ReadText(v.options.PickerUnavailableMessage) })
 	if msg == "" {
-		msg = i18n.TextFor(i18n.ResolveLocaleIn(v.c), "dropzonePickerUnavailable", nil)
+		st.setBuiltinError("dropzonePickerUnavailable", nil)
+		return
 	}
 	st.SetError(msg)
 }
 
-func (v *dropzoneView) removeItem(itemID string) {
+func (v *dropzoneView) activateRow(id string, retry bool) {
 	if !v.availableNow() {
 		return
 	}
-	st := v.state
-	if st == nil || st.core.Closed() {
-		return
-	}
-	if ui.Untrack(v.inner.FocusWithin) {
-		v.hadFocus = true
-	}
 	v.userActivating = true
-	removed := st.Remove(itemID)
+	var changed bool
+	if retry {
+		changed = v.state.Retry(id)
+	} else {
+		changed = v.state.Remove(id)
+	}
 	v.userActivating = false
-	if removed {
-		v.userActionRev = st.rev
-	}
-}
-
-func (v *dropzoneView) retryItem(itemID string) {
-	if !v.availableNow() {
-		return
-	}
-	st := v.state
-	if st == nil || st.core.Closed() {
-		return
-	}
-	if ui.Untrack(v.inner.FocusWithin) {
-		v.hadFocus = true
-	}
-	v.userActivating = true
-	retried := st.Retry(itemID)
-	v.userActivating = false
-	if retried {
-		v.userActionRev = st.rev
+	if changed {
+		v.userActionRev = v.state.rev
 	}
 }
 
@@ -124,9 +92,6 @@ func (v *dropzoneView) handleRowKey(itemID string, ev ui.KeyEvent) bool {
 		return false
 	}
 	st := v.state
-	if st == nil || st.core.Closed() {
-		return false
-	}
 	items := st.core.LiveItems()
 	idx := -1
 	for i := range items {
@@ -140,7 +105,9 @@ func (v *dropzoneView) handleRowKey(itemID string, ev ui.KeyEvent) bool {
 	}
 	switch ev.Key {
 	case ui.KeyDelete, ui.KeyBackspace:
-		v.removeItem(itemID)
+		if !ev.Repeat {
+			v.activateRow(itemID, false)
+		}
 		return true
 	case ui.KeyUp:
 		if idx == 0 {
@@ -175,45 +142,36 @@ func (v *dropzoneView) focusRowAction(itemID string, preferRetry bool) {
 	}
 }
 
-// mountPasteShortcut claims window-level Cmd+V only while hovered (focused
-// dropzones handle Cmd+V through inner.OnKey returning handled=false when no
-// file attachment exists) and only when the clipboard actually holds an
-// importable file or PNG payload, so host window Cmd+V shortcuts are never
-// swallowed on plain-text or empty clipboards.
+// Focused controls handle paste first. Hover only claims a window shortcut
+// when the chord starts, then holds it through repeats even if the pointer moves.
 func (v *dropzoneView) mountPasteShortcut() {
-	ui.Show(func() bool {
-		avail := v.available.Get()
-		zh := v.zoneHovered.Get()
-		ph := v.promptHovered.Get()
-		return avail && (zh || ph)
+	armed := ui.NewSignal(false).OwnedWrite()
+	// KeyDown can update before the modifier state. Pointer movement can
+	// update modifiers independently, so only releasing V ends ownership.
+	type pasteChord struct{ held, command bool }
+	var next, prev pasteChord
+	readers.Watch(func() bool {
+		held := v.c.KeyDown(ui.KeyV)
+		next = pasteChord{held, held && v.c.Modifiers() == ui.Cmd}
+		return next == prev
 	}, func() {
-		shortcutArmed := ui.NewSignal(false).OwnedWrite()
-		ui.Watch(func() bool {
-			return v.c.KeyDown(ui.KeyV)
-		}, func(vDown, _ bool) {
-			if !vDown {
-				shortcutArmed.Set(false)
-				return
-			}
-			if !v.availableNow() || v.c.FocusTakesText() || ui.Untrack(v.inner.FocusWithin) {
-				shortcutArmed.Set(false)
-				return
-			}
-			st := v.state
-			if st == nil || st.core.Closed() || !st.HasClipboardAttachment(v.c, true) {
-				shortcutArmed.Set(false)
-				return
-			}
-			shortcutArmed.Set(true)
-		})
-		ui.Show(shortcutArmed, func() {
-			ui.Shortcut(ui.Cmd, ui.KeyV, func() {
-				shortcutArmed.Set(false)
-				if v.c.ShortcutRepeated() || !v.availableNow() || v.c.FocusTakesText() {
-					return
-				}
+		prev = next
+		if !next.held {
+			armed.Set(false)
+			v.pasteHeld = false
+			return
+		}
+		if !next.command || armed.Peek() || v.pasteHeld {
+			return
+		}
+		hovered := v.zoneHovered.Peek() || v.promptHovered.Peek()
+		armed.Set(hovered && !ui.Untrack(v.inner.FocusWithin) && v.availableNow() && !v.c.FocusTakesText() && hasPastePayload(v.c))
+	})
+	ui.Show(armed, func() {
+		ui.Shortcut(ui.Cmd, ui.KeyV, func() {
+			if !v.c.ShortcutRepeated() {
 				v.pasteFiles()
-			})
+			}
 		})
 	})
 }
@@ -232,23 +190,6 @@ func (v *dropzoneView) watchLifecycleAndFeedback() {
 	})
 	pendingLoop.Stop()
 	v.pending.loop = pendingLoop
-
-	// Track whether keyboard focus was inside the dropzone so removing a focused
-	// row restores focus to the neighbor or prompt while never stealing focus
-	// from outside controls.
-	ui.Watch(v.inner.FocusWithin, func(in, _ bool) {
-		if in {
-			v.hadFocus = true
-			return
-		}
-		// Delay clearing hadFocus until after the current synchronous mutation
-		// batch settles so removing a focused row still sees hadFocus == true.
-		v.c.Post(func() {
-			if v.alive && !ui.Untrack(v.inner.FocusWithin) {
-				v.hadFocus = false
-			}
-		})
-	})
 
 	// Clear live alert state immediately whenever the dropzone leaves view or
 	// becomes disabled/hidden so returning to an older error keeps it as
@@ -300,45 +241,34 @@ func (v *dropzoneView) watchLifecycleAndFeedback() {
 			}
 		}
 
-		wantFocus := hasFocus && (v.hadFocus || ui.Untrack(v.inner.FocusWithin))
+		wantFocus := hasFocus && v.canRestoreFocus()
 		if newAnnSeq == 0 && newErrSeq == 0 && !wantFocus {
 			return
 		}
 
 		// User-initiated row remove/retry runs inside an enabled input event
-		// handler outside Measure/Draw, so commit announcement and focus directly.
+		// handler outside Measure/Draw, so its focus can move immediately.
 		fromUserAction := v.userActivating || (v.userActionRev != 0 && rev == v.userActionRev)
 		if fromUserAction {
 			v.userActionRev = 0
 		}
-		if fromUserAction && v.availableNow() {
-			if newErrSeq != 0 && st.core.ErrorSeq() == newErrSeq && st.core.Error() != "" {
-				v.liveErrorSeq.Set(newErrSeq)
-			}
-			if newAnnSeq != 0 && st.core.AnnounceSeq() == newAnnSeq && newAnnText != "" {
-				v.c.Announce(newAnnText)
-			}
-			if wantFocus {
-				v.focusRowAction(pendingID, false)
-			}
-			return
-		}
-
-		// Discard immediately when known unavailable so offscreen or hidden targets
-		// schedule zero frames or repaints.
 		if v.winHidden.Peek() || (v.firstFrameDone && !v.availableNow()) {
 			return
 		}
-
-		// When already mounted and available without post-layout focus restoration,
-		// commit alert role and announcement directly during Flush (before tellAccess)
-		// without requesting an extra repaint frame.
-		if v.firstFrameDone && !wantFocus && v.availableNow() {
+		if v.firstFrameDone && (fromUserAction || !wantFocus) {
 			if newErrSeq != 0 && st.core.ErrorSeq() == newErrSeq && st.core.Error() != "" {
 				v.liveErrorSeq.Set(newErrSeq)
 			}
-			if newAnnSeq != 0 && st.core.AnnounceSeq() == newAnnSeq && newAnnText != "" {
-				v.c.Announce(newAnnText)
+			if newAnnSeq != 0 {
+				// Allow synchronous replacement or clearing before publishing a message.
+				v.c.Post(func() {
+					if v.availableNow() && st.core.AnnounceSeq() == newAnnSeq && st.core.Announcement() == newAnnText {
+						v.c.Announce(newAnnText)
+					}
+				})
+			}
+			if wantFocus && v.canRestoreFocus() {
+				v.focusRowAction(pendingID, false)
 			}
 			return
 		}
@@ -447,16 +377,22 @@ func (v *dropzoneView) flushVerifiedFeedback() {
 		return
 	}
 	st := v.state
-	if st == nil || st.core.Closed() {
-		return
-	}
 	if fb.errSeq != 0 && st.core.ErrorSeq() == fb.errSeq && st.core.Error() != "" {
 		v.liveErrorSeq.Set(fb.errSeq)
 	}
-	if fb.annSeq != 0 && st.core.AnnounceSeq() == fb.annSeq && fb.annText != "" {
+	if fb.annSeq != 0 && st.core.AnnounceSeq() == fb.annSeq && st.core.Announcement() == fb.annText {
 		v.c.Announce(fb.annText)
 	}
-	if fb.wantFocus && st.core.Epoch() == fb.epoch {
+	if fb.wantFocus && st.core.Epoch() == fb.epoch && v.canRestoreFocus() {
 		v.focusRowAction(fb.focusID, false)
 	}
+}
+
+// Unmounting the old action clears focus. A new focus owner wins even if
+// the host moved it synchronously from OnRemove or during deferred feedback.
+func (v *dropzoneView) canRestoreFocus() bool {
+	if !ui.Untrack(v.c.Root().FocusWithin) && !v.c.FocusInOverlay() {
+		return true
+	}
+	return ui.Untrack(v.state.focusedAction.Focused) && (!v.state.core.HasItem(v.state.focusedID) || v.state.focusedRetry)
 }

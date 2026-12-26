@@ -194,7 +194,8 @@ type dropzoneView struct {
 	fallback              *State
 	seenAnnounceSeq       uint64
 	seenErrorSeq          uint64
-	hadFocus              bool
+	pasteHeld             bool
+	unavailableSeq        uint64
 	firstFrameDone        bool
 	alive                 bool
 	userActivating        bool
@@ -343,7 +344,7 @@ func View(s *State, o Options) ui.Element {
 	// Sync State rules and locale reactively whenever options or locale change.
 	v.watchRulesSync()
 
-	// Build shared O(1) row snapshot memo.
+	// Index row positions once per structural change.
 	v.initListSnap()
 
 	root.Children(func() {
@@ -353,11 +354,11 @@ func View(s *State, o Options) ui.Element {
 			v.zoneHovered.Set(over && v.availableNow())
 		})
 		inner.OnKey(func(ev ui.KeyEvent) bool {
-			if ev.Mods == ui.Cmd && ev.Key == ui.KeyV && !ev.Repeat {
-				if !v.availableNow() || c.FocusTakesText() {
-					return false
+			if ev.Mods == ui.Cmd && ev.Key == ui.KeyV {
+				if !ev.Repeat {
+					v.pasteHeld = v.pasteFiles()
 				}
-				return v.pasteFiles()
+				return v.pasteHeld
 			}
 			return false
 		})
@@ -390,16 +391,18 @@ type rulesSyncKey struct {
 }
 
 func (v *dropzoneView) watchRulesSync() {
-	readers.WatchAny(func() any {
-		return rulesSyncKey{
+	var next, prev rulesSyncKey
+	readers.Watch(func() bool {
+		next = rulesSyncKey{
 			locale:     i18n.ResolveLocaleIn(v.c),
 			accept:     prop.ReadText(v.options.Accept),
 			singleFile: prop.ReadBool(v.options.SingleFile),
 			maxFiles:   v.readMaxFiles(),
 			maxSize:    v.readMaxSize(),
 		}
-	}, func(nextVal, _ any) {
-		next := nextVal.(rulesSyncKey)
+		return next == prev
+	}, func() {
+		prev = next
 		if v.state == nil || v.state.core.Closed() {
 			return
 		}
@@ -498,6 +501,7 @@ func (v *dropzoneView) mountZone() {
 		if avail {
 			zone.OnFileDrop(func(files []string) { v.handleFileDrop(files) })
 		} else {
+			v.unavailableSeq++
 			zone.OnFileDrop(nil)
 			v.dragging.Set(false)
 			v.zoneHovered.Set(false)

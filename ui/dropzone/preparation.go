@@ -60,7 +60,7 @@ func (s *State) EnqueuePickedPaths(c *ui.Context, paths []string, done <-chan st
 		return false
 	}
 	if len(paths) > maxPreparationPaths {
-		s.SetError(s.msg("dropzonePreparationBusy", nil))
+		s.setBuiltinError("dropzonePreparationBusy", nil)
 		return false
 	}
 	size := int64(len(paths)) * 512 // Bounded path and candidate metadata allowance.
@@ -69,7 +69,7 @@ func (s *State) EnqueuePickedPaths(c *ui.Context, paths []string, done <-chan st
 	}
 	lease := admitPreparation(size)
 	if lease == nil {
-		s.SetError(s.msg("dropzonePreparationBusy", nil))
+		s.setBuiltinError("dropzonePreparationBusy", nil)
 		return false
 	}
 	copied := make([]string, len(paths))
@@ -100,7 +100,7 @@ func (s *State) EnqueuePNGBytes(c *ui.Context, name string, pngBytes []byte) boo
 	}
 	lease := admitPreparation(int64(len(pngBytes)))
 	if lease == nil {
-		s.SetError(s.msg("dropzonePreparationBusy", nil))
+		s.setBuiltinError("dropzonePreparationBusy", nil)
 		return false
 	}
 	copiedName := strings.Clone(name)
@@ -148,6 +148,21 @@ func (s *State) HasClipboardAttachment(c *ui.Context, allowWithText bool) bool {
 		return false
 	}
 	return true
+}
+
+// Only claim a window shortcut for local paths. A URI list can also be
+// plain web links, which must remain available to the host.
+func hasPastePayload(c *ui.Context) bool {
+	cb := c.Clipboard()
+	formats := cb.Formats()
+	if hasMIME(formats, transfer.PNG) {
+		return true
+	}
+	if !hasMIME(formats, transfer.FileList) && !hasMIME(formats, transfer.URIList) {
+		return false
+	}
+	paths, err := cb.Data(transfer.FileList, transfer.URIList).Files()
+	return err == nil && len(paths) > 0
 }
 
 // PasteClipboard reads files or PNG bytes for off-thread preparation. It
@@ -280,7 +295,6 @@ func (s *State) condLocked() *sync.Cond {
 }
 
 func (s *State) cancelPreparation() {
-	s.inputGen++
 	s.asyncMu.Lock()
 	if s.asyncCancel != nil {
 		close(s.asyncCancel)
@@ -351,7 +365,7 @@ func (s *State) drainAsync() bool {
 			_, count = s.addCandidates(batch.candidates, true)
 			applied = true
 		} else if batch.errorKey != "" {
-			s.SetError(s.msg(batch.errorKey, nil))
+			s.setBuiltinError(batch.errorKey, nil)
 			applied = true
 		}
 		batch.lease.Release()

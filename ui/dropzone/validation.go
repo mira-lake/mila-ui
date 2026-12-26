@@ -34,7 +34,9 @@ func FormatFileSize(bytes int64) string {
 }
 
 // ParseAccept parses a comma-separated accept rule such as ".pdf,image/*,video/mp4"
-// into normalized extensions and MIME patterns suitable for validation and native dialogs.
+// into normalized extensions and MIME patterns for native dialogs.
+// Unrecognized tokens are omitted. Use MatchesAccept on the original rule
+// for admission, since an empty dialog filter alone does not grant access.
 func ParseAccept(accept string) FilterSpec {
 	spec := dropzonecore.ParseAccept(accept)
 	return FilterSpec{

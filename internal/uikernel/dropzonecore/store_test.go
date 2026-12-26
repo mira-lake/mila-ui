@@ -97,7 +97,7 @@ func TestStoreNilAndEmptyIDGuards(t *testing.T) {
 		t.Fatal("StartUpload(\"\") succeeded")
 	}
 	emptyTok := AttemptToken{Epoch: s.Epoch(), Seq: 1}
-	if s.AttemptActive(emptyTok) || s.SetAttemptProgress(emptyTok, 50) || s.SetAttemptCancel(emptyTok, func() {}) {
+	if changed, accepted := s.SetAttemptProgress(emptyTok, 50); changed || accepted || s.AttemptActive(emptyTok) || s.SetAttemptCancel(emptyTok, func() {}) {
 		t.Fatal("empty AttemptToken succeeded")
 	}
 	if _, _, ok := s.CompleteAttempt(emptyTok); ok {
@@ -179,7 +179,10 @@ func TestStoreUploadStashRestoreRemoveAndClose(t *testing.T) {
 	if !ok || !s.SetAttemptCancel(tokB, func() { canceled["b"]++ }) {
 		t.Fatal("failed to start upload for b")
 	}
-	if !s.SetAttemptProgress(tokA, 40) || !s.SetAttemptProgress(tokA, 15) || s.LiveItems()[0].Progress != 40 {
+	if changed, accepted := s.SetAttemptProgress(tokA, 40); !changed || !accepted {
+		t.Fatal("live progress did not change")
+	}
+	if changed, accepted := s.SetAttemptProgress(tokA, 15); changed || !accepted || s.LiveItems()[0].Progress != 40 {
 		t.Fatalf("monotonic progress broken: %+v", s.LiveItems()[0])
 	}
 
@@ -204,7 +207,7 @@ func TestStoreUploadStashRestoreRemoveAndClose(t *testing.T) {
 	}
 
 	// Stashed upload receipts update silently (live == false).
-	if !s.AttemptActive(tokA) || !s.SetAttemptProgress(tokA, 80) {
+	if changed, accepted := s.SetAttemptProgress(tokA, 80); changed || !accepted || !s.AttemptActive(tokA) {
 		t.Fatal("stashed attempt A inactive")
 	}
 	if name, live, ok := s.CompleteAttempt(tokA); !ok || live || name != "a.txt" {

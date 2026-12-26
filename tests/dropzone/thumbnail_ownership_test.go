@@ -327,14 +327,14 @@ func TestThumbnailDeliveryDuringDecoderCallback(t *testing.T) {
 				}
 			case "close during restore":
 				s.AddCandidates([]dropzone.Candidate{prepared})
-				trigger := candidateWithDecoder(t, s.Close)
-				s.Replace([]dropzone.Item{{Name: trigger.Name, Data: trigger.Data}, {Name: "tail.png", Thumbnail: prepared.Thumbnail}})
+				trigger := candidateWithDecoder(t, func() { s.Replace([]dropzone.Item{{Name: "tail.png", Thumbnail: prepared.Thumbnail}}); s.Close() })
+				s.AddCandidates([]dropzone.Candidate{trigger})
 			case "restore borrowed row":
 				s.AddCandidates([]dropzone.Candidate{prepared})
 				trigger := candidateWithDecoder(t, func() {
-					s.AddCandidates([]dropzone.Candidate{{Name: "borrowed.png", Thumbnail: prepared.Thumbnail}})
+					s.Replace([]dropzone.Item{{Name: "borrowed.png", Thumbnail: prepared.Thumbnail}})
 				})
-				s.Replace([]dropzone.Item{{Name: trigger.Name, Data: trigger.Data}})
+				s.AddCandidates([]dropzone.Candidate{trigger})
 			}
 			if action == "close" || action == "close during restore" {
 				if s.Len() != 0 || s.OwnedThumbnailCount() != 0 {

@@ -58,6 +58,7 @@ func preparePathsWithStats(paths []string, locale string, rules Rules, plan path
 		if err != nil {
 			cand.Name = filepath.Base(path)
 			cand.ReadError = unreadableMsg
+			cand.readFailure = unreadableMsg
 		} else if info.IsDir() {
 			skippedDirs++
 			continue
@@ -86,13 +87,17 @@ func preparePathsWithStats(paths []string, locale string, rules Rules, plan path
 }
 
 // PreparePNGBytes clones pngData, validates that it is a decodable PNG image,
-// and decodes a bounded preview bitmap without touching UI state, making it safe
+// and decodes an optional preview. Validation accepts up to 64 MiB encoded,
+// 16 megapixels (4096 squared), and 65535 pixels per side. It is safe
 // to run on a background worker goroutine. The returned Data is independent
 // of the bytes the bitmap retains for redraws. Pass a BCP 47 locale tag for
 // the fallback filename when name is blank. An empty locale defaults to
 // "zh-Hans". If discarding the candidate before passing it to
 // State.AddCandidates, call ReleasePixels on its non-nil prepared Thumbnail.
 func PreparePNGBytes(name string, pngData []byte, locale string) (Candidate, bool) {
+	if len(pngData) > maxPreparationBytes {
+		return Candidate{}, false
+	}
 	cand, ok, _ := preparePNGBytes(name, bytes.Clone(pngData), locale, Rules{}, nil)
 	if cand.Thumbnail != nil {
 		// DecodeBitmap keeps its input for redraws after ReleasePixels.
@@ -111,7 +116,9 @@ func preparePNGBytes(name string, pngData []byte, locale string, rules Rules, le
 		return Candidate{}, false, false
 	}
 	cfg, err := png.DecodeConfig(bytes.NewReader(pngData))
-	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 {
+	// Bound the decoder's output and row buffers even without a preview.
+	if err != nil || cfg.Width > 65535 || cfg.Height > 65535 ||
+		cfg.Width <= 0 || cfg.Height <= 0 || int64(cfg.Width)*int64(cfg.Height) > dropzonecore.MaxThumbnailPixels {
 		return Candidate{}, false, true
 	}
 	locale = i18n.NormalizeLocale(locale)
@@ -132,6 +139,16 @@ func preparePNGBytes(name string, pngData []byte, locale string, rules Rules, le
 				}
 				bmp = decoded
 			}
+		}
+	}
+	// DecodeConfig stops before the image data. When preview generation
+	// skipped decoding, still verify the pixel stream, checksums and IEND.
+	if bmp == nil {
+		if lease.Canceled() {
+			return Candidate{}, false, false
+		}
+		if _, err := png.Decode(bytes.NewReader(pngData)); err != nil {
+			return Candidate{}, false, true
 		}
 	}
 	return Candidate{

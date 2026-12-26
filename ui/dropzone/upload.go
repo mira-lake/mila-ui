@@ -1,6 +1,9 @@
 package dropzone
 
-import "github.com/mira-lake/mila-ui/internal/uikernel/dropzonecore"
+import (
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/dropzonecore"
+)
 
 // UploadHandler starts a host-owned upload for item and returns an optional cancel callback.
 // Report progress, completion, or failure on the owning UI thread through attempt.
@@ -32,9 +35,9 @@ func (a UploadAttempt) SetProgress(percent float32) bool {
 	if a.state == nil {
 		return false
 	}
-	ok := a.state.core.SetAttemptProgress(a.token, percent)
-	if ok {
-		a.state.bump()
+	changed, ok := a.state.core.SetAttemptProgress(a.token, percent)
+	if changed {
+		a.state.bumpRow(a.token.ItemID)
 	}
 	return ok
 }
@@ -51,8 +54,8 @@ func (a UploadAttempt) Complete() bool {
 	if live {
 		s := a.state
 		s.setAnnouncement(s.msg("dropzoneAnnounceUploaded", map[string]any{"name": name}))
+		s.bumpRow(a.token.ItemID)
 		s.notifyChange()
-		s.bump()
 	}
 	return true
 }
@@ -69,8 +72,8 @@ func (a UploadAttempt) Fail(reason string, retryable bool) bool {
 	}
 	if live {
 		s.setAnnouncement(s.msg("dropzoneAnnounceFailed", map[string]any{"name": name, "reason": msg}))
+		s.bumpRow(a.token.ItemID)
 		s.notifyChange()
-		s.bump()
 	}
 	return true
 }
@@ -85,9 +88,10 @@ func (s *State) Retry(id string) bool {
 		return false
 	}
 	s.setAnnouncement(s.msg("dropzoneAnnounceRetrying", map[string]any{"name": name}))
-	s.core.SetPendingFocus(id, false)
+	if s.focusedID == id && s.focusedRetry && ui.Untrack(s.focusedAction.Focused) {
+		s.core.SetPendingFocus(id, false)
+	}
 	s.beginUpload(s.core.Epoch(), id, s.rules.OnUpload, true)
-	s.bump()
 	return true
 }
 
@@ -98,6 +102,7 @@ func (s *State) beginUpload(epoch uint64, id string, upload UploadHandler, notif
 	}
 	attempt := UploadAttempt{state: s, token: token}
 	if notifyStart {
+		s.bumpRow(id)
 		s.notifyChange()
 	}
 	// The host may detach the row before returning its cancel callback.
