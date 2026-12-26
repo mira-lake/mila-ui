@@ -75,6 +75,17 @@ func TestRichCompositionTeardown(t *testing.T) {
 				show.Set(false)
 			}
 			tt.Frame()
+			if change == "unmount" {
+				if s.Composing() || s.Markdown() != "abc" || s.Dirty() || s.CanUndo() || len(committed) != 0 {
+					t.Fatalf("retired draft %q composing %t changes %q", s.Markdown(), s.Composing(), committed)
+				}
+				show.Set(true)
+				tt.Frame()
+				if a, b := s.Document().Selection(); a != 0 || b != 1 || s.Markdown() != "abc" || len(committed) != 0 {
+					t.Fatalf("remounted draft %q selection %d:%d changes %q", s.Markdown(), a, b, committed)
+				}
+				return
+			}
 			if s.Composing() || s.Markdown() != "zhbc" || !s.Dirty() {
 				t.Fatalf("after teardown %q composing %t", s.Markdown(), s.Composing())
 			}
@@ -304,24 +315,22 @@ func TestMixedHeadingLabel(t *testing.T) {
 	access(t, tt, "Text style")
 }
 
-func TestRichCompositionTeardownNotificationOwner(t *testing.T) {
+func TestRichCompositionRebuildNotificationOwner(t *testing.T) {
 	for _, replace := range []bool{false, true} {
 		var s markdowneditor.State
 		s.SetMarkdown("abc")
-		show := ui.NewSignal(true)
+		placeholder := ui.NewSignal("Write")
 		var changes []string
 		tt := testkit.New(t, func() {
-			ui.Show(show.Get, func() {
-				markdowneditor.MarkdownEditor(&s, markdowneditor.Options{Label: prop.Str("Draft"), OnChange: func(md string) {
-					changes = append(changes, md)
-					s.SetMarkdown("received")
-				}})
-			})
+			markdowneditor.MarkdownEditor(&s, markdowneditor.Options{Label: prop.Str("Draft"), Placeholder: placeholder.Get, OnChange: func(md string) {
+				changes = append(changes, md)
+				s.SetMarkdown("received")
+			}})
 		}).Tester
 		tt.Frame()
 		focus(t, tt, "Draft")
 		tt.Compose("zh", 2)
-		show.Set(false)
+		placeholder.Set("New")
 		if replace {
 			s.SetMarkdown("new")
 		}

@@ -27,7 +27,7 @@ Hybrid Markdown editor with MyGo `github.com/egoist/mygo/ui/richtext` and `ui/co
 - There is no `Close()`. Call `markdowneditor.State.Dismiss()` to close overlays and release focus. It is nil-safe and idempotent. Unmounting also cleans up automatically.
 - Load content with `State.SetMarkdown(raw)` outside rendering (replaces the document and releases focus) or `State.RestoreDraft(saved, draft)` for unsaved baselines. Zero-value `State` starts empty in `ModeRich`.
 - Check `State.Composing()` before replacing the document. Rich text can show an active input method composition while `State.Dirty()` is false.
-- Hosts handle links via `Options.OnLink` and own persistence. `Options.OnChange` can include preedit text or omit a replaced selection. Skip persistence during `State.Composing()`. Rich teardown can post a final change after committing preedit.
+- Hosts handle links via `Options.OnLink` and own persistence. `Options.OnChange` can include preedit text or omit a replaced selection. Skip persistence during `State.Composing()`. Rich reconfiguration can commit preedit. Unmount discards it without a final change.
 - Save and Cmd+S/Ctrl+S require a writable, dirty document and ignore requests during composition. On synchronous success call `State.MarkSaved()`. For async writes capture `confirm := state.SaveConfirmation()` in `Options.OnSave` and call `confirm()` on the UI thread on success. Later edits stay dirty. Duplicate, superseded and previous-document receipts are ignored.
 
 ## Key Contracts & Pitfalls

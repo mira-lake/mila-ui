@@ -104,6 +104,6 @@ markdowneditor.MarkdownEditor(&model.Editor, markdowneditor.Options{
 - Call `State.Dismiss()` to close open toolbar overflow, link, and slash-command popovers and release editing focus while keeping the document reusable. Unmounting also closes them automatically.
 - Before replacing the document, check `State.Composing()` as well as `State.Dirty()`. A rich editor can show text from an input method before the document changes.
 - Save clicks and Cmd+S / Ctrl+S are ignored during composition. Submit again after committing the text. Use `State.MarkSaved()` for synchronous success and `State.SaveConfirmation()` for asynchronous saves.
-- `Options.OnChange` can include temporary source text or omit a rich selection being replaced. Skip persistence while `State.Composing()` is true. Rebuilding or unmounting the rich editor can commit the preedit and deliver a final change after cleanup.
+- `Options.OnChange` can include temporary source text or omit a rich selection being replaced. Skip persistence while `State.Composing()` is true. Changing the rich editor configuration can commit preedit and deliver a final change after cleanup. Unmounting the editor discards pending rich preedit, restores any selection it replaced and sends no final change.
 - Read-only views block user edits. Hosts can still call `State.Undo()` and `State.Redo()`.
 - `State.WordCount()` and `State.CharCount()` cache counts for the active editing surface (counting each CJK ideograph, kana, or Hangul syllable individually alongside contiguous Latin/numeric tokens).

@@ -59,10 +59,14 @@ func (v *view) richBody() {
 			canvas := ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Overflow(s.Clip))
 			canvas.Children(func() {
 				theme.WithTokens(readers.MemoFunc(func() *theme.Tokens { return v.canvasTokens() }, func(a, b *theme.Tokens) bool { return a == b }), func() {
+					// Only a new key within this canvas replaces the native editor.
+					// Unmounting the canvas leaves the current key unchanged.
+					var next richConfig
 					mount.KeyedAny(func() any {
 						v.revisionSignal().Get()
-						return v.readRichConfig()
-					}, func(raw any) { v.mountRich(raw.(richConfig)) })
+						next = v.readRichConfig()
+						return next
+					}, func(raw any) { v.mountRich(raw.(richConfig), &next) })
 				}).Style(s.Background(s.Transparent), s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.MinWidth(0))
 				v.overlays(canvas)
 			})
@@ -98,7 +102,7 @@ func (v *view) readRichConfig() richConfig {
 	}
 }
 
-func (v *view) mountRich(cfg richConfig) {
+func (v *view) mountRich(cfg richConfig, next *richConfig) {
 	doc := cfg.doc
 	var el ui.Element
 	live := func() bool {
@@ -185,29 +189,29 @@ func (v *view) mountRich(cfg richConfig) {
 		}
 	}, nil)
 	ui.OnCleanup(func() {
-		// The native client has already detached. Its preedit was virtual,
-		// but deleting the selection was a real undo step. Replay the two
-		// together so the next undo restores the original selection.
+		// Preedit is virtual, but the native client may already have deleted
+		// the selection. Undo just that step on detach. Only a replacement
+		// editor for this document should commit the pending text.
+		rebuild := next.doc == doc && *next != cfg
 		before := doc.Version()
 		if v.doc == doc && preedit != "" {
-			removed := originalLen - doc.Text().Len()
-			if removed > 0 && doc.Version() == originalVer+1 && doc.CanUndo() {
-				_, at := doc.Selection()
+			if before == originalVer+1 && doc.Text().Len() < originalLen && doc.CanUndo() {
 				doc.Undo()
-				doc.SetSelection(at, at+removed)
-				doc.InsertText(preedit)
-			} else if doc.Version() == originalVer {
+			} else if before != originalVer {
+				rebuild = false
+			}
+			if rebuild {
 				doc.InsertText(preedit)
 			}
 		}
 		clearMark()
 		// Host callbacks may replace the document. Leave the cleanup scope
 		// first and discard this notification if another edit supersedes it.
-		if after := doc.Version(); after != before && v.o.OnChange != nil {
+		if after := doc.Version(); rebuild && after != before && v.o.OnChange != nil {
 			owner, state, notify := doc, v.State, v.o.OnChange
 			if ctx := v.ctx(); ctx != nil {
 				ctx.Post(func() {
-					if state.doc == owner && owner.Version() == after {
+					if state.view == v && state.doc == owner && owner.Version() == after {
 						notify(state.Markdown())
 					}
 				})
