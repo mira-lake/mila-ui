@@ -134,10 +134,13 @@ func (s *State) revealActive(now time.Time, viewport, column ui.Element, key str
 		// viewport resize, or row reflow until the keyboard glide finishes,
 		// its target disappears, or the user manually scrolls.
 		if s.glide.active && s.glide.keyboard {
-			s.lastActive = current
-			s.revealPending = false
-			s.refreshGlide(now, viewport, column, reduced)
-			return current, s.glide.active
+			if _, ok := s.rowSlots.Get(s.glide.targetKey); ok {
+				s.lastActive = current
+				s.revealPending = false
+				s.refreshGlide(now, viewport, column, reduced)
+				return current, s.glide.active
+			}
+			s.stopGlide()
 		}
 		if now.Before(s.manualUntil) {
 			s.lastActive = current

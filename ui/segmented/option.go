@@ -43,7 +43,6 @@ func bindPressCheck(
 		pointerDown      bool
 		primaryDown      bool
 		awaitingRelease  bool
-		pointerPoisoned  bool
 		pressGen         uint64
 		releasingPointer bool
 		releaseOK        bool
@@ -87,7 +86,6 @@ func bindPressCheck(
 			releaseOK = false
 			pointerDown = true
 			primaryDown = ev.Button == 0
-			pointerPoisoned = false
 			if pressCancelGen != nil {
 				pressGen = *pressCancelGen
 			}
@@ -96,7 +94,6 @@ func bindPressCheck(
 			pointerDown = false
 			primaryDown = false
 			awaitingRelease = false
-			pointerPoisoned = false
 			releasingPointer = false
 			releaseOK = false
 		case ui.PointerRelease:
@@ -104,12 +101,11 @@ func bindPressCheck(
 				primaryDown = false
 			}
 			canceled := pressCancelGen != nil && *pressCancelGen != pressGen
-			releaseOK = pointerDown && primaryDown && !pointerPoisoned && !canceled &&
+			releaseOK = pointerDown && primaryDown && !canceled &&
 				(!obsMounted || !awaitingRelease) && !avail.Peek().Hidden
 			releasingPointer = pointerDown
 			pointerDown = false
 			primaryDown = false
-			pointerPoisoned = false
 			scheduleClear()
 		}
 		if onPointer != nil {
@@ -120,8 +116,8 @@ func bindPressCheck(
 		clearGen++
 		releasingPointer = false
 		releaseOK = false
-		if pointerDown && ev.Mods == 0 && (ev.Key == ui.KeySpace || ev.Key == ui.KeyEnter) {
-			pointerPoisoned = true
+		if ev.Mods == 0 && (ev.Key == ui.KeySpace || ev.Key == ui.KeyEnter) && pressCancelGen != nil {
+			*pressCancelGen++
 		}
 		if onKey != nil {
 			return onKey(ev)

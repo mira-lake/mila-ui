@@ -132,6 +132,78 @@ func TestSegmentedKeyboardDuringPointerHoldBlocksStaleRelease(t *testing.T) {
 			t.Fatal("next normal click after suppressed release failed to open menu")
 		}
 	})
+
+	t.Run("cross-segment-keepfocus-space-c-while-holding-b", func(t *testing.T) {
+		selected := ui.NewSignal("a")
+		var changes []string
+		tt := testkit.New(t, func() {
+			ui.Column().KeepFocus().Style(s.Padding(12)).Children(func() {
+				segmented.Segmented(selected, []segmented.SegmentOption{
+					{ID: "a", Label: "Alpha"},
+					{ID: "b", Label: "Beta"},
+					{ID: "c", Label: "Gamma"},
+				}, segmented.Options{
+					Label:    prop.Str("KeepFocusCross"),
+					OnChange: func(id string) { changes = append(changes, id) },
+				})
+			})
+		}, testkit.WithSize(360, 120), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
+
+		tt.MustFocus("Gamma")
+		bPt := segCenter(tt.MustAccessByRole(ui.RoleRadio, "Beta").Bounds)
+		tt.Press(bPt, 0)
+		tt.Key(0, ui.KeySpace)
+		if selected.Peek() != "c" {
+			t.Fatalf("Space on focused Gamma did not select c: selected=%q", selected.Peek())
+		}
+		tt.Release(bPt)
+		if selected.Peek() != "c" {
+			t.Fatalf("stale release on Beta overwrote cross-segment Space activation: selected=%q changes=%v", selected.Peek(), changes)
+		}
+		if len(changes) != 1 || changes[0] != "c" {
+			t.Fatalf("changes = %v, want [c]", changes)
+		}
+	})
+
+	t.Run("cross-segment-programmatic-focus-enter-c-while-holding-b", func(t *testing.T) {
+		selected := ui.NewSignal("a")
+		var changes []string
+		tt := testkit.New(t, func() {
+			ui.Column().Style(s.Padding(12)).Children(func() {
+				segmented.Segmented(selected, []segmented.SegmentOption{
+					{ID: "a", Label: "Alpha"},
+					{ID: "b", Label: "Beta"},
+					{ID: "c", Label: "Gamma"},
+				}, segmented.Options{
+					Label:    prop.Str("ProgFocusEnterCross"),
+					OnChange: func(id string) { changes = append(changes, id) },
+				})
+			})
+		}, testkit.WithSize(360, 120), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
+
+		bPt := segCenter(tt.MustAccessByRole(ui.RoleRadio, "Beta").Bounds)
+		tt.Press(bPt, 0)
+		tt.MustFocus("Gamma")
+		tt.Key(0, ui.KeyEnter)
+		if selected.Peek() != "c" {
+			t.Fatalf("Enter on focused Gamma did not select c: selected=%q", selected.Peek())
+		}
+		tt.Release(bPt)
+		if selected.Peek() != "c" {
+			t.Fatalf("stale release on Beta overwrote cross-segment Enter activation: selected=%q changes=%v", selected.Peek(), changes)
+		}
+		if len(changes) != 1 || changes[0] != "c" {
+			t.Fatalf("changes = %v, want [c]", changes)
+		}
+
+		// Pure programmatic focus shift without keyboard activation still permits clicking Beta.
+		tt.Press(bPt, 0)
+		tt.MustFocus("Alpha")
+		tt.Release(bPt)
+		if selected.Peek() != "b" {
+			t.Fatalf("pure programmatic focus shift blocked valid release on Beta: selected=%q", selected.Peek())
+		}
+	})
 }
 
 func TestSegmentedEquivalentOptionsRepublishKeepsSlideAnimation(t *testing.T) {

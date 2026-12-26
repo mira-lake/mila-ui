@@ -122,7 +122,6 @@ func optionLookupEqual(a, b *optionLookup) bool {
 }
 
 type segState struct {
-	raw        []SegmentOption
 	rawVer     *ui.Memo[uint64]
 	optGen     uint64
 	curTable   *optionLookup
@@ -162,13 +161,8 @@ func (st *segState) plan() *segmentedLayoutPlan {
 }
 
 func (st *segState) renderMenuOf(id string) func(*ui.MenuParts) {
-	for _, opt := range st.raw {
-		if opt.ID == id {
-			if opt.hasMenu() {
-				return opt.RenderMenu
-			}
-			return nil
-		}
+	if opt, _, ok := st.curTable.lookup(id); ok && opt.hasMenu() {
+		return opt.RenderMenu
 	}
 	return nil
 }
@@ -232,22 +226,21 @@ func mountSegmented(selection segmentSelection, options readers.List[SegmentOpti
 
 	st := &segState{}
 	st.rawVer = readers.VersionMemo(func() bool {
+		raw := options.Static
 		if options.Live != nil {
-			st.raw = options.Live()
-		} else {
-			st.raw = options.Static
+			raw = options.Live()
 		}
-		return true
-	})
-	st.tableVer = readers.VersionMemo(func() bool {
-		st.rawVer.Get()
-		next := buildOptionTable(st.raw, st.optGen+1)
-		if st.curTable != nil && optionLookupEqual(st.curTable, next) {
-			return false
+		next := buildOptionTable(raw, st.optGen)
+		if st.curTable == nil || !optionLookupEqual(st.curTable, next) {
+			st.optGen++
+			next.gen = st.optGen
 		}
-		st.optGen++
 		st.curTable = next
 		return true
+	})
+	st.tableVer = ui.NewMemo(func() uint64 {
+		st.rawVer.Get()
+		return st.curTable.gen
 	})
 
 	group := ui.Column().

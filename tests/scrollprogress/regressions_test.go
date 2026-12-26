@@ -417,3 +417,102 @@ func TestBarVirtualDocSwitchDynamicOnCancelsScrub(t *testing.T) {
 		t.Fatalf("doc-b = %v, want 0.6 (stale release wrote doc-b)", docs["doc-b"].Peek())
 	}
 }
+
+func TestScrollImpreciseWheelConsecutiveAndReversal(t *testing.T) {
+	newHarness := func(t *testing.T) (*testkit.Harness, *ui.ScrollState) {
+		t.Helper()
+		scroll := ui.NewScrollState()
+		h := testkit.New(t, func() {
+			scrollprogress.Scroll(scroll, scrollprogress.ScrollOptions{
+				HideScrollbar: true,
+				Bar: scrollprogress.BarOptions{
+					Position: scrollprogress.Top,
+					Scrub:    true,
+					Label:    prop.Str("Top scrub"),
+				},
+				ShowRing: true,
+				Ring: scrollprogress.RingOptions{
+					Label:   prop.Str("Back to top"),
+					OnClick: func() {},
+				},
+				NoSpring: true,
+			}, func() {
+				ui.Box().Style(s.Width(s.Fill), s.Height(1000), s.NoShrink(true))
+			}).Style(s.Width(200), s.Height(200))
+		}, testkit.WithSize(400, 230), testkit.WithMode(theme.AppearanceDark))
+		h.SettleFrames(2)
+		return h, scroll
+	}
+
+	t.Run("consecutive-imprecise-notches-accumulate", func(t *testing.T) {
+		for _, target := range []string{"bar", "ring"} {
+			t.Run(target, func(t *testing.T) {
+				h, scroll := newHarness(t)
+				pt := ui.Point{X: 40, Y: 4}
+				if target == "ring" {
+					rb := h.MustAccessByRole(ui.RoleButton, "Back to top").Bounds
+					pt = ui.Point{X: rb.X + rb.W/2, Y: rb.Y + rb.H/2}
+				}
+				h.MoveTo(pt)
+				h.SendScroll(pt, ui.ScrollEvent{DY: 120, Precise: false})
+				h.SendScroll(pt, ui.ScrollEvent{DY: 120, Precise: false})
+				h.Advance(500 * time.Millisecond)
+				if y := ui.Untrack(scroll.Y); math.Abs(float64(y-240)) > 1 {
+					t.Fatalf("%s consecutive imprecise wheel Y = %v, want 240", target, y)
+				}
+			})
+		}
+	})
+
+	t.Run("mid-glide-reversal-turns-from-current", func(t *testing.T) {
+		h, scroll := newHarness(t)
+		scroll.ScrollTo(0, 100)
+		h.SettleFrames(2)
+
+		pt := ui.Point{X: 40, Y: 4}
+		h.MoveTo(pt)
+		h.SendScroll(pt, ui.ScrollEvent{DY: 120, Precise: false})
+		h.SendScroll(pt, ui.ScrollEvent{DY: 120, Precise: false})
+		h.Advance(16 * time.Millisecond)
+		midY := ui.Untrack(scroll.Y)
+		h.SendScroll(pt, ui.ScrollEvent{DY: -60, Precise: false})
+		h.Advance(500 * time.Millisecond)
+		finalY := ui.Untrack(scroll.Y)
+		wantY := max(float32(0), midY-60)
+		if math.Abs(float64(finalY-wantY)) > 5 {
+			t.Fatalf("mid-glide reversal Y = %v (midY=%v), want ~%v (not forward accumulation)", finalY, midY, wantY)
+		}
+	})
+
+	t.Run("nested-boundary-imprecise-propagates", func(t *testing.T) {
+		outerScroll := ui.NewScrollState()
+		innerScroll := ui.NewScrollState()
+		var innerEl ui.Element
+		h := testkit.New(t, func() {
+			ui.ScrollView().TrackScroll(outerScroll).Style(s.Width(260), s.Height(220)).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(900), s.NoShrink(true)).Children(func() {
+					ui.Box().Style(s.Width(s.Fill), s.Height(60), s.NoShrink(true))
+					innerEl = scrollprogress.Scroll(innerScroll, scrollprogress.ScrollOptions{
+						HideScrollbar: true,
+						Bar:           scrollprogress.BarOptions{Position: scrollprogress.Top, Scrub: true},
+						NoSpring:      true,
+					}, func() {
+						ui.Box().Style(s.Width(s.Fill), s.Height(400), s.NoShrink(true))
+					}).Style(s.Width(200), s.Height(200), s.NoShrink(true))
+				})
+			})
+		}, testkit.WithSize(300, 260), testkit.WithMode(theme.AppearanceDark))
+		h.SettleFrames(2)
+
+		innerScroll.ScrollTo(0, ui.Untrack(innerScroll.MaxY))
+		h.SettleFrames(2)
+		ib := innerEl.LayoutBounds()
+		barPt := ui.Point{X: ib.X + 40, Y: ib.Y + 4}
+		h.MoveTo(barPt)
+		h.SendScroll(barPt, ui.ScrollEvent{DY: 60, Precise: false})
+		h.Advance(500 * time.Millisecond)
+		if ui.Untrack(outerScroll.Y) < 40 {
+			t.Fatalf("imprecise boundary scroll did not propagate to outer: outer.Y=%v", ui.Untrack(outerScroll.Y))
+		}
+	})
+}
