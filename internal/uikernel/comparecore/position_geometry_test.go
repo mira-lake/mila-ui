@@ -3,7 +3,9 @@ package comparecore_test
 import (
 	"math"
 	"strconv"
+	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/comparecore"
 )
@@ -306,5 +308,37 @@ func TestComputeWipeSweepLine(t *testing.T) {
 	rtlCenter := rtl.CoreRect.X + rtl.CoreRect.W*0.5
 	if math.Abs(float64((ltrCenter+rtlCenter)-r.W)) > 1e-3 {
 		t.Fatalf("RTL sweep line not mirrored: ltrCenter=%v rtlCenter=%v width=%v", ltrCenter, rtlCenter, r.W)
+	}
+}
+
+func TestTruncateCornerLabel(t *testing.T) {
+	if got := comparecore.TruncateCornerLabel("Before"); got != "Before" {
+		t.Fatalf("short label modified: %q", got)
+	}
+	longASCII := strings.Repeat("a", 18000)
+	truncASCII := comparecore.TruncateCornerLabel(longASCII)
+	if !strings.HasSuffix(truncASCII, "…") || len(truncASCII) > 200 || !utf8.ValidString(truncASCII) {
+		t.Fatalf("long ASCII truncation unexpected: len=%d suffix=%v valid=%v",
+			len(truncASCII), strings.HasSuffix(truncASCII, "…"), utf8.ValidString(truncASCII))
+	}
+
+	// Combining mark attached to the 96th base rune stays intact.
+	withMark := strings.Repeat("a", 95) + "e\u0301" + "tail"
+	truncMark := comparecore.TruncateCornerLabel(withMark)
+	if !strings.HasPrefix(truncMark, strings.Repeat("a", 95)+"e\u0301") || !strings.HasSuffix(truncMark, "…") {
+		t.Fatalf("combining mark split: %q", truncMark)
+	}
+
+	prefix := strings.Repeat("x", 95)
+	for _, cluster := range []string{"👩‍🚀", "👍🏽", "🇫🇷", "e" + strings.Repeat("\u0301", 12)} {
+		if got := comparecore.TruncateCornerLabel(prefix + cluster + "tail"); got != prefix+cluster+"…" {
+			t.Errorf("split cluster %q: %q", cluster, got)
+		}
+	}
+	// Pathological combining-mark stream terminates in bounded bytes.
+	bomb := "a" + strings.Repeat("\u0301", 18000)
+	truncBomb := comparecore.TruncateCornerLabel(bomb)
+	if truncBomb != "…" || !utf8.ValidString(truncBomb) {
+		t.Fatalf("combining mark bomb not bounded: len=%d valid=%v", len(truncBomb), utf8.ValidString(truncBomb))
 	}
 }

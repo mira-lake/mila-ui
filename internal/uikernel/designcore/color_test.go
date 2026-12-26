@@ -101,6 +101,13 @@ func TestInkAcrossBackdrops(t *testing.T) {
 	if got != gray(118) || !MeetsContrast(got, bases, 4.5) {
 		t.Errorf("mixed-polarity ink = %v, want %v", got, gray(118))
 	}
+	// Narrow mixed-polarity window between adjacent pure grays (116/117) on {0, 252}.
+	var narrowBuf [2]Backdrop
+	narrowBases := AppendBackdrop(AppendBackdrop(narrowBuf[:0], RGBA{}, black), RGBA{}, gray(252))
+	gotNarrow := srgb.FitInk(white, narrowBases, true, 4.5)
+	if !MeetsContrast(gotNarrow, narrowBases, 4.5) {
+		t.Errorf("narrow mixed-polarity ink = %v failed 4.5 on {0, 252}", gotNarrow)
+	}
 	var layers [3]Backdrop
 	washes := AppendWash(layers[:0], bases, RGBA{R: 255, A: 128})
 	if len(washes) != 2 || washes[0].color != (RGBA{128, 0, 0, 255}) || washes[1].color != (RGBA{255, 127, 127, 255}) {
@@ -137,6 +144,56 @@ func TestSolidStatesAndBorders(t *testing.T) {
 			t.Errorf("border for %v = %v", fill, edge)
 		}
 	}
+	// Light-side fill matching baseBg must still clear both baseBg and overlayBg.
+	if edge := srgb.ActionBorder(gray(255), gray(255), gray(218), 3, gray(64)); ContrastRatio(edge, gray(255)) < 3 || ContrastRatio(edge, gray(218)) < 3 {
+		t.Errorf("white fill border = %v failed dual-backdrop 3:1 (white=%.3f overlay=%.3f)",
+			edge, ContrastRatio(edge, gray(255)), ContrastRatio(edge, gray(218)))
+	}
+	// Dark-side mirror: black fill matching dark baseBg with lighter dark overlayBg.
+	if edge := srgb.ActionBorder(gray(0), gray(0), gray(40), 3, gray(200)); ContrastRatio(edge, gray(0)) < 3 || ContrastRatio(edge, gray(40)) < 3 {
+		t.Errorf("black fill border = %v failed dual-backdrop 3:1 (black=%.3f overlay=%.3f)",
+			edge, ContrastRatio(edge, gray(0)), ContrastRatio(edge, gray(40)))
+	}
+	// Mixed-polarity backdrops (black + white) with 3:1 require an intermediate border.
+	if edge := srgb.ActionBorder(gray(255), gray(255), gray(0), 3, gray(64)); ContrastRatio(edge, gray(255)) < 3 || ContrastRatio(edge, gray(0)) < 3 {
+		t.Errorf("mixed-polarity border = %v failed dual-backdrop 3:1 (white=%.3f black=%.3f)",
+			edge, ContrastRatio(edge, gray(255)), ContrastRatio(edge, gray(0)))
+	}
+}
+
+func TestFitSolidStatesPolaritySwitchAndSweep(t *testing.T) {
+	// Light mode with ref=145, floor=3, Fill=white, Ink=black: switching ink polarity
+	// must move Fill onto the chosen dark side of ref instead of stalling in the middle.
+	ref := gray(145)
+	got := srgb.FitSolidStates(SolidStates[RGBA]{Fill: gray(255), Ink: gray(0)}, false, ref, 3)
+	for _, fill := range []RGBA{got.Fill, got.Hover, got.Pressed} {
+		if ContrastRatio(fill, ref) < 3 || ContrastRatio(got.Ink, fill) < ContrastNormalText {
+			t.Fatalf("ref=145 Fill=white produced failing states %+v (fill=%v refRatio=%.3f inkRatio=%.3f)",
+				got, fill, ContrastRatio(fill, ref), ContrastRatio(got.Ink, fill))
+		}
+	}
+	if got.Fill == got.Hover || got.Hover == got.Pressed {
+		t.Fatalf("ref=145 Fill=white collapsed state steps: %+v", got)
+	}
+
+	// Exhaustive grayscale sweep: every (ref, Fill) pair has at least one reachable
+	// pole for floor=3 and floor=4.5, so every returned state must clear both constraints.
+	for _, floor := range []float64{3, ContrastNormalText} {
+		for refV := 0; refV < 256; refV += 3 {
+			r := gray(uint8(refV))
+			dark := refV < 118
+			for fillV := 0; fillV < 256; fillV += 5 {
+				f := gray(uint8(fillV))
+				st := srgb.FitSolidStates(SolidStates[RGBA]{Fill: f, Ink: Pole(f)}, dark, r, floor)
+				for _, c := range []RGBA{st.Fill, st.Hover, st.Pressed} {
+					if ContrastRatio(c, r) < floor || ContrastRatio(st.Ink, c) < ContrastNormalText {
+						t.Fatalf("floor=%.1f ref=%d fill=%d failed: states=%+v bad=%v refRatio=%.3f inkRatio=%.3f",
+							floor, refV, fillV, st, c, ContrastRatio(c, r), ContrastRatio(st.Ink, c))
+					}
+				}
+			}
+		}
+	}
 }
 
 func TestContrastInk(t *testing.T) {
@@ -157,5 +214,48 @@ func TestContrastInk(t *testing.T) {
 	}
 	if ContrastInk(gray(245), lightChoice, darkChoice) != darkChoice {
 		t.Fatal("ContrastInk on light surface should choose darkChoice")
+	}
+}
+
+func TestNarrowInkBand(t *testing.T) {
+	bases := AppendBackdrop(AppendBackdrop(nil, RGBA{}, gray(0)), RGBA{}, RGBA{251, 251, 249, 255})
+	if got := srgb.FitInk(gray(255), bases, true, 4.5); !MeetsContrast(got, bases, 4.5) {
+		t.Errorf("ink %v misses reachable contrast", got)
+	}
+}
+
+func TestNearGrayInkChroma(t *testing.T) {
+	bases := AppendBackdrop(AppendBackdrop(nil, RGBA{}, gray(0)), RGBA{}, RGBA{251, 251, 248, 255})
+	got := srgb.FitInk(gray(255), bases, true, 4.5)
+	if !MeetsContrast(got, bases, 4.5) || max(got.R, got.G, got.B)-min(got.R, got.G, got.B) > 8 {
+		t.Errorf("want passing neutral ink, got %v", got)
+	}
+}
+
+func BenchmarkNearGrayUnreachable(b *testing.B) {
+	bases := []Backdrop{{luminance: 0}, {luminance: .962500000000001}}
+	for b.Loop() {
+		bestGrayInk(gray(255), bases, 4.5)
+	}
+}
+
+func TestNearGrayContrastBoundary(t *testing.T) {
+	// Construct a narrow band whose lower boundary is exactly a
+	// representable color. Inverting the ratio can move it by one ULP.
+	for v := uint8(93); v <= 115; v++ {
+		candidate := RGBA{v, v, v + 1, 255}
+		l := Luminance(candidate)
+		floor := luminanceContrast(l, 0)
+		bases := []Backdrop{{luminance: 0}, {luminance: (l+.05)*floor - .05 + 1e-12}}
+		if got := bestGrayInk(gray(255), bases, floor); got != candidate {
+			t.Errorf("got %v, want boundary color %v", got, candidate)
+		}
+	}
+}
+
+func TestUnreachableNearGrayKeepsBestGray(t *testing.T) {
+	bases := []Backdrop{{luminance: 0}, {luminance: .962500000000001}}
+	if got := bestGrayInk(gray(255), bases, 4.5); got != gray(116) {
+		t.Errorf("got %v, want gray 116", got)
 	}
 }

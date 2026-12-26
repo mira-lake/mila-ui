@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/comparecore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -20,6 +21,7 @@ var (
 		s.Position(s.Absolute),
 		s.Padding(4, 10),
 		s.BorderWidth(theme.BorderWidthBase),
+		s.MaxWidth(comparecore.CornerLabelMaxWidthDIP),
 	)
 )
 
@@ -30,37 +32,56 @@ func resolveTokens(tokReader ui.Reader[*theme.Tokens]) *theme.Tokens {
 	return theme.TokensPtrFor(nil)
 }
 
+type dualViewportConfig struct {
+	readShown       func() float32
+	rtl             ui.Reader[bool]
+	staticIgnore    bool
+	onFocusTransfer func()
+}
+
 // renderDualViewport mounts both full-size aligned viewports inside root.
 // Both callbacks mount once so host subtrees retain scroll and local state
 // across transitions; a fully occluded layer becomes Invisible (zero paint,
 // pointer, focus, and assistive exposure) while preserving its layout room.
 // Complementary s.ClipInset percentages resolve against the current frame's
 // laid-out width purely at paint and hit-test time (Made == 0, Measured == 0).
-func renderDualViewport(
-	readShown func() float32,
-	rtl ui.Reader[bool],
-	ignoreInput bool,
-	before, after func(),
-) {
-	layoutMemo := ui.NewMemoFunc(func() *comparecore.DualViewportLayout {
-		layout := comparecore.ComputeDualViewport(readShown(), rtl.Get())
-		return &layout
-	}, func(a, b *comparecore.DualViewportLayout) bool { return *a == *b })
-	renderViewportLayer("after", func() comparecore.ViewportLayer { return layoutMemo.Get().After }, ignoreInput, after)
-	renderViewportLayer("before", func() comparecore.ViewportLayer { return layoutMemo.Get().Before }, ignoreInput, before)
+func renderDualViewport(cfg dualViewportConfig, before, after func()) {
+	layoutMemo := ui.NewMemo(func() comparecore.DualViewportLayout {
+		return comparecore.ComputeDualViewport(cfg.readShown(), cfg.rtl.Get())
+	})
+	renderViewportLayer("after", cfg, func() comparecore.ViewportLayer { return layoutMemo.Get().After }, after)
+	renderViewportLayer("before", cfg, func() comparecore.ViewportLayer { return layoutMemo.Get().Before }, before)
 }
 
 func renderViewportLayer(
 	key string,
+	cfg dualViewportConfig,
 	readLayer func() comparecore.ViewportLayer,
-	ignoreInput bool,
 	body func(),
 ) {
-	box := ui.Box().Key(key).Style(
-		viewportLayerStyle,
-		s.Invisible(func() bool {
-			return readLayer().Invisible
-		}),
+	box := ui.Box().Key(key).Style(viewportLayerStyle)
+	// Only the split can hide a pane. Leave offscreen content available
+	// for focus traversal to scroll into view.
+	hidden := ui.NewMemo(func() bool { return readLayer().Invisible })
+	if cfg.staticIgnore {
+		box.IgnoreInput(true)
+	} else {
+		// Watch before binding s.Invisible so FocusWithin is sampled before
+		// MyGo drops focus on the invisible transition.
+		readers.WatchBool(hidden.Get, func(ignore, _ bool) {
+			if !box.Valid() {
+				return
+			}
+			wasFocused := ignore && ui.Untrack(box.FocusWithin)
+			box.IgnoreInput(ignore)
+			if wasFocused && cfg.onFocusTransfer != nil {
+				cfg.onFocusTransfer()
+			}
+		})
+	}
+
+	box.AccessHidden(hidden).Style(
+		s.Invisible(hidden),
 		s.ClipInset(func() s.Inset {
 			layer := readLayer()
 			if layer.Invisible || !layer.Clipped {
@@ -76,14 +97,10 @@ func renderViewportLayer(
 			}
 		}),
 	)
-	if ignoreInput {
-		box.IgnoreInput(true)
+
+	if body != nil {
+		box.Children(body)
 	}
-	box.Children(func() {
-		if body != nil {
-			body()
-		}
-	})
 }
 
 func renderCornerLabels(
@@ -131,6 +148,10 @@ func mountCornerLabelPill(
 		anchorAttr = s.Of(s.Top(comparecore.LabelInsetDIP), s.InsetStart(comparecore.LabelInsetDIP))
 	}
 
+	boundedText := ui.NewMemo(func() string {
+		return comparecore.TruncateCornerLabel(readText())
+	})
+
 	pill := ui.Box().Key(key).Style(
 		cornerPillBaseStyle,
 		anchorAttr,
@@ -155,9 +176,11 @@ func mountCornerLabelPill(
 	}))
 
 	pill.Children(func() {
-		ui.Text(readText).Style(
+		ui.Text(boundedText).Style(
+			s.MinWidth(0),
 			s.FontWeight(s.Medium),
 			s.SingleLine(true),
+			s.Ellipsis("…"),
 			s.FontSize(func() float32 { return resolveTokens(tokReader).Typography.Caption }),
 			s.TextColor(func() s.Color { return resolveTokens(tokReader).Text.Primary }),
 		)

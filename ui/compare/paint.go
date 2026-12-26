@@ -62,6 +62,8 @@ func resolveComparePalette(tok *theme.Tokens, disabled bool) comparePalette {
 
 type dividerPaintParams struct {
 	shown        float32
+	railHidden   bool
+	handleOnly   bool
 	radius       float32
 	rtl          bool
 	edge         comparecore.EdgeBehavior
@@ -88,6 +90,8 @@ func paintCompareDivider(p *ui.Painter, r ui.Rect, pal comparePalette, params di
 	layout := comparecore.ComputeDividerLayout(comparecore.DividerLayoutInput{
 		Bounds:       fromUIRect(r),
 		Shown:        params.shown,
+		HandleOnly:   params.handleOnly,
+		RailHidden:   params.railHidden,
 		Radius:       params.radius,
 		RTL:          params.rtl,
 		Edge:         params.edge,

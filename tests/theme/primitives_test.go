@@ -199,3 +199,11 @@ func expectedFitInk(preferred, backdrop s.Color, minContrast float64, fallback s
 	}
 	return best
 }
+
+func TestDarkToneUsesStandardLighteningSteps(t *testing.T) {
+	tok := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}).Tokens()
+	tone := tok.ToneFromSeed(s.RGB(80, 80, 80))
+	if tone.FillHover != s.RGB(98, 98, 98) || tone.FillPressed != s.RGB(112, 112, 112) {
+		t.Fatalf("hover %v pressed %v", tone.FillHover, tone.FillPressed)
+	}
+}

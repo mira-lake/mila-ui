@@ -3,7 +3,9 @@ package comparecore
 import (
 	"math"
 	"time"
+	"unicode/utf8"
 
+	"github.com/go-text/typesetting/segmenter"
 	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
@@ -61,19 +63,25 @@ const (
 	// LabelInsetDIP is the corner inset in DIPs used to position corner badges
 	// and compute nested corner radii.
 	LabelInsetDIP float32 = 12
+	// CornerLabelMaxWidthDIP caps corner badge layout width so long labels
+	// ellipsize cleanly without widening past the viewport corner.
+	CornerLabelMaxWidthDIP float32 = 240
+
+	maxCornerLabelClusters = 96
 
 	defaultPosition  float64 = 0.5
 	defaultKeyStep   float64 = 0.05
 	minCoarseKeyStep float64 = 0.15
 
-	dragThresholdDIP float32 = 2.5
-	flickMinSpeedDIP float32 = 420
-	handleHitHalfDIP float32 = 16
-	edgeHitWidthDIP  float32 = 20
-	edgeHitHalfHDIP  float32 = 34
-	edgeSnapMargin   float32 = 0.03
-	wipeFadeMargin   float32 = 0.04
-	settledEpsilon   float32 = 0.0005
+	dragThresholdDIP       float32 = 2.5
+	clickCancelVerticalDIP float32 = 12
+	flickMinSpeedDIP       float32 = 420
+	handleHitHalfDIP       float32 = 16
+	edgeHitWidthDIP        float32 = 20
+	edgeHitHalfHDIP        float32 = 34
+	edgeSnapMargin         float32 = 0.03
+	wipeFadeMargin         float32 = 0.04
+	settledEpsilon         float32 = 0.0005
 
 	labelClearanceDIP float32 = 14
 	labelFadeBandDIP  float32 = 28
@@ -128,7 +136,8 @@ func clamp01(v float32) float32 {
 	return kernelbase.Clamp01(v)
 }
 
-func clampPosition(v float64) float64 {
+// ClampPosition clamps v into [0, 1], mapping NaN to the centered default 0.5.
+func ClampPosition(v float64) float64 {
 	if math.IsNaN(v) {
 		return defaultPosition
 	}
@@ -150,8 +159,69 @@ func resolveKeyStep(step float64) (fine, coarse float64) {
 	return fine, coarse
 }
 
-func sameFloat(a, b float64) bool {
+// SameFloat reports whether a and b represent the same value, treating two
+// NaNs as equal.
+func SameFloat(a, b float64) bool {
 	return a == b || (math.IsNaN(a) && math.IsNaN(b))
+}
+
+// ExactEdge reports whether pos lies at or beyond either endpoint (0 or 1)
+// after normalizing NaN to the centered default.
+func ExactEdge(pos float64) bool {
+	c := ClampPosition(pos)
+	return c <= 0 || c >= 1
+}
+
+// TruncateCornerLabel keeps up to 96 whole grapheme clusters. Limit the
+// segmenter's input as well, since a single cluster can span arbitrary text.
+func TruncateCornerLabel(text string) string {
+	if len(text) <= maxCornerLabelClusters {
+		return text
+	}
+	// A printable ASCII prefix has one grapheme per byte, provided the
+	// next byte also starts a separate printable ASCII character.
+	plain := true
+	for i := 0; i <= maxCornerLabelClusters; i++ {
+		if text[i] < ' ' || text[i] >= utf8.RuneSelf {
+			plain = false
+			break
+		}
+	}
+	if plain {
+		return text[:maxCornerLabelClusters] + "…"
+	}
+	const budget = 2 * maxCornerLabelClusters
+	end := 0
+	for range budget {
+		if end == len(text) {
+			break
+		}
+		_, size := utf8.DecodeRuneInString(text[end:])
+		end += size
+	}
+	// One more rune tells whether the last cluster continues past the budget.
+	_, extra := utf8.DecodeRuneInString(text[end:])
+	var seg segmenter.Segmenter
+	if err := seg.InitWithString(text[:end+extra]); err != nil {
+		return "…"
+	}
+	it := seg.GraphemeIterator()
+	cut := 0
+	for range maxCornerLabelClusters {
+		if !it.Next() {
+			break
+		}
+		g := it.Grapheme()
+		next := g.OffsetInBytes + g.LengthInBytes
+		if next > end {
+			break
+		}
+		cut = next
+	}
+	if cut == len(text) {
+		return text
+	}
+	return text[:cut] + "…"
 }
 
 func smoothstep64(edge0, edge1, x float64) float32 {
@@ -181,7 +251,7 @@ func positionFromX(x float64, width float32, rtl bool) float64 {
 	if rtl {
 		frac = 1 - frac
 	}
-	return clampPosition(frac)
+	return ClampPosition(frac)
 }
 
 // clampFlickVelocity bounds release velocity below the critically damped
@@ -221,11 +291,11 @@ func edgeProximity(shown float32) float32 {
 // [0, 1] and snapping residual IEEE-754 endpoint drift without truncating fine
 // caller step sizes or existing caller precision.
 func stepPosition(cur, delta float64) float64 {
-	c := clampPosition(cur)
+	c := ClampPosition(cur)
 	if math.IsNaN(delta) {
 		return c
 	}
-	next := clampPosition(c + delta)
+	next := ClampPosition(c + delta)
 	eps := min(1e-12, math.Abs(delta)*1e-3)
 	if next <= eps {
 		return 0

@@ -59,6 +59,8 @@ var srgbLuminance = func() [256]float64 {
 }()
 
 // Luminance returns relative luminance in linear sRGB, ignoring alpha.
+//
+//go:noinline
 func Luminance(c RGBA) float64 {
 	return .2126*srgbLuminance[c.R] + .7152*srgbLuminance[c.G] + .0722*srgbLuminance[c.B]
 }
@@ -68,6 +70,7 @@ func ContrastRatio(foreground, background RGBA) float64 {
 	return luminanceContrast(Luminance(Composite(foreground, background)), Luminance(background))
 }
 
+//go:noinline
 func luminanceContrast(l1, l2 float64) float64 {
 	if l1 < l2 {
 		l1, l2 = l2, l1
@@ -122,14 +125,20 @@ func (f Fitter[C]) AdjustContrast(ink, backdrop C, floor float64, lighten bool) 
 	if ContrastRatio(f.Channels(ink), bg) >= floor {
 		return ink
 	}
-	end := f.endpoint(lighten)
+	return firstPassingMix(ink, f.endpoint(lighten), 16, func(c C) bool {
+		return ContrastRatio(f.Channels(c), bg) >= floor
+	})
+}
+
+// firstPassingMix bisects the ramp from a failing start toward end.
+// If no intermediate shade passes, retain the endpoint.
+func firstPassingMix[C Mixable[C]](start, end C, steps int, passes func(C) bool) C {
 	best := end
 	lo, hi := float32(0), float32(1)
-	for range 16 {
+	for range steps {
 		mid := (lo + hi) * .5
-		candidate := ink.Mix(end, mid)
-		if ContrastRatio(f.Channels(candidate), bg) >= floor {
-			best, hi = candidate, mid
+		if c := start.Mix(end, mid); passes(c) {
+			best, hi = c, mid
 		} else {
 			lo = mid
 		}

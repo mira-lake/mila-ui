@@ -35,6 +35,11 @@ type pathDrawState struct {
 
 type pathFit struct {
 	text, font, locale, shown string
+	display                   string
+	isASCII                   bool
+	tail                      int
+	count                     int
+	offsets                   []int
 	size, zoom, width         float32
 	shownW, shownH            float32
 	paint                     func(p *ui.Painter, x, y float32, color s.Color)
@@ -126,23 +131,19 @@ func mountPathValue(readValue func() string, o PathValueOptions) ui.Element {
 				}
 				return p.ShapeText(text, textAttr, 0).Width
 			}
-			display := strings.Map(func(ch rune) rune {
-				switch ch {
-				case '\t', '\n', '\v', '\f', '\r', '\u0085', '\u2028', '\u2029':
-					return ' '
-				}
-				return ch
-			}, state.text)
-			shown := fitPath(display, r.W, measure)
-			fit = pathFit{
-				text:   state.text,
-				font:   state.font,
-				locale: state.locale,
-				shown:  shown,
-				size:   state.size,
-				zoom:   state.zoom,
-				width:  r.W,
+			if fit.text != state.text || fit.width < 0 {
+				fit.prepareText(state.text)
 			}
+			shown := fitPathPrepared(fit.display, fit.isASCII, fit.tail, fit.count, fit.offsets, r.W, state.size, measure)
+			fit.text = state.text
+			fit.font = state.font
+			fit.locale = state.locale
+			fit.shown = shown
+			fit.size = state.size
+			fit.zoom = state.zoom
+			fit.width = r.W
+			fit.shownW, fit.shownH = 0, 0
+			fit.paint = nil
 			if shown != "" {
 				layout := p.ShapeText(shown, textAttr, 0)
 				fit.shownW, fit.shownH = layout.Width, layout.Height
@@ -162,33 +163,143 @@ func mountPathValue(readValue func() string, o PathValueOptions) ui.Element {
 	})
 }
 
-func fitPath(value string, width float32, measure func(string) float32) string {
-	if measure(value) <= width {
+func (f *pathFit) prepareText(raw string) {
+	display, isASCII := sanitizeDisplayPath(raw)
+	f.display = display
+	f.isASCII = isASCII
+	f.tail = max(0, strings.LastIndexAny(display, "/\\"))
+	if isASCII {
+		f.count = len(display)
+		f.offsets = nil
+		return
+	}
+	offsets := graphemeOffsets(display, utf8.RuneCountInString(display))
+	// A separator joined to adjacent text belongs to that whole cluster.
+	f.tail = sort.Search(len(offsets), func(i int) bool { return offsets[i] > f.tail }) - 1
+	f.count = len(offsets) - 1
+	f.offsets = offsets
+}
+
+func sanitizeDisplayPath(raw string) (display string, isASCII bool) {
+	hasNonASCII := false
+	needsMap := false
+	hasOtherCtrl := false
+	for i := 0; i < len(raw); i++ {
+		b := raw[i]
+		if b >= 0x80 {
+			hasNonASCII = true
+			break
+		}
+		switch b {
+		case '\t', '\n', '\v', '\f', '\r':
+			needsMap = true
+		default:
+			if b < 0x20 || b == 0x7f {
+				hasOtherCtrl = true
+			}
+		}
+	}
+	if !hasNonASCII {
+		if !needsMap {
+			return raw, !hasOtherCtrl
+		}
+		return replaceControlSpaces(raw), !hasOtherCtrl
+	}
+	if !needsMap {
+		for i := 0; i < len(raw); {
+			r, sz := utf8.DecodeRuneInString(raw[i:])
+			if r == utf8.RuneError && sz == 1 {
+				needsMap = true
+				break
+			}
+			switch r {
+			case '\t', '\n', '\v', '\f', '\r', '\u0085', '\u2028', '\u2029':
+				needsMap = true
+			}
+			if needsMap {
+				break
+			}
+			i += sz
+		}
+	}
+	if !needsMap {
+		return raw, false
+	}
+	mapped := strings.Map(func(ch rune) rune {
+		switch ch {
+		case '\t', '\n', '\v', '\f', '\r', '\u0085', '\u2028', '\u2029':
+			return ' '
+		}
+		return ch
+	}, raw)
+	return mapped, false
+}
+
+func replaceControlSpaces(raw string) string {
+	buf := make([]byte, len(raw))
+	for i := range len(raw) {
+		b := raw[i]
+		switch b {
+		case '\t', '\n', '\v', '\f', '\r':
+			buf[i] = ' '
+		default:
+			buf[i] = b
+		}
+	}
+	return string(buf)
+}
+
+func fitPathPrepared(value string, isASCII bool, tail, count int, offsets []int, width, fontSize float32, measure func(string) float32) string {
+	// For long printable ASCII paths, avoid shaping the full kilobyte string
+	// when a short prefix already exceeds width by a wide margin.
+	definitelyOverflows := false
+	if isASCII && len(value) > 128 && width >= 0 {
+		probe := max(64, int(width/max(1, fontSize*0.25))+32)
+		if probe < len(value) && measure(value[:probe]) > width+fontSize*2 {
+			definitelyOverflows = true
+		}
+	}
+	if !definitelyOverflows && measure(value) <= width {
 		return value
 	}
 	if measure("…") > width {
 		return ""
 	}
-	// Reserve the final segment first. If it alone is too wide, keep as much
-	// of its ending as fits. ASCII display text can use byte offsets directly.
-	tail := max(0, strings.LastIndexAny(value, "/\\"))
-	count := len(value)
 	offset := func(i int) int { return i }
-	if n := utf8.RuneCountInString(value); n != len(value) {
-		offsets := graphemeOffsets(value, n)
-		// A separator joined to adjacent text belongs to that whole cluster.
-		tail = sort.Search(len(offsets), func(i int) bool { return offsets[i] > tail }) - 1
-		count = len(offsets) - 1
+	if !isASCII {
 		offset = func(i int) int { return offsets[i] }
 	}
-	suffixCount := sort.Search(count-tail+1, func(n int) bool {
+	suffixCount := gallopSearch(count-tail+1, func(n int) bool {
 		return measure("…"+value[offset(count-n):]) > width
 	}) - 1
 	suffix := value[offset(count-suffixCount):]
-	prefixCount := sort.Search(count-suffixCount+1, func(n int) bool {
+	prefixCount := gallopSearch(count-suffixCount+1, func(n int) bool {
 		return measure(value[:offset(n)]+"…"+suffix) > width
 	}) - 1
 	return value[:offset(prefixCount)] + "…" + suffix
+}
+
+// gallopSearch returns the smallest index i in [0, n) where overflow(i) is
+// true (or n if none), matching sort.Search while probing exponentially from 1
+// so narrow fits on very long paths avoid shaping kilobyte intermediate slices.
+func gallopSearch(n int, overflow func(int) bool) int {
+	if n <= 0 {
+		return 0
+	}
+	if overflow(0) {
+		return 0
+	}
+	lo, hi := 0, 1
+	for hi < n && !overflow(hi) {
+		lo = hi
+		hi <<= 1
+	}
+	if hi > n {
+		hi = n
+	}
+	return lo + 1 + sort.Search(hi-lo-1, func(i int) bool {
+		return overflow(lo + 1 + i)
+	})
 }
 
 func graphemeOffsets(value string, runeCount int) []int {

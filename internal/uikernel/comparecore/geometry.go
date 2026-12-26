@@ -23,7 +23,8 @@ const (
 	wipeCoreWidthDIP float32 = 2
 	wipeCaseWidthDIP float32 = 4
 
-	defaultFocusWidthDIP float32 = 2
+	defaultFocusWidthDIP    float32 = 2
+	edgeHideMinVisibleAlpha float32 = 0.25
 )
 
 // Rect describes an axis-aligned rectangle in device-independent pixels.
@@ -114,6 +115,8 @@ func LabelVisibility(shown, width, badgeW float32, leading, rtl bool) float32 {
 type DividerLayoutInput struct {
 	Bounds       Rect
 	Shown        float32
+	HandleOnly   bool
+	RailHidden   bool
 	Radius       float32
 	RTL          bool
 	Edge         EdgeBehavior
@@ -210,7 +213,14 @@ func ComputeDividerLayout(in DividerLayoutInput) DividerLayout {
 	var out DividerLayout
 	if in.Edge == EdgeHide {
 		vis := 1 - edgeT
-		if vis <= 0.001 {
+		if in.HandleOnly {
+			if in.RailHidden {
+				return out
+			}
+			// Keep the handle visible while its rail still takes input.
+			vis = max(vis, edgeHideMinVisibleAlpha)
+		}
+		if vis <= 0 {
 			if in.Focused {
 				out.FrameFocus = computeFrameFocusRing(r, radius, focusWidth, in.HighContrast && in.FocusHasHalo)
 			}
@@ -265,14 +275,7 @@ func computeDividerLine(r Rect, divX, caseW, coreW, vis float32) DividerLineLayo
 	}
 }
 
-func computeCenterHandle(
-	r Rect,
-	divX, hover, press float32,
-	focused, highContrast bool,
-	focusWidth, focusOffset float32,
-	focusHasHalo bool,
-	vis float32,
-) CenterHandleLayout {
+func centerHandleBox(r Rect, divX, hover, press float32) Rect {
 	w := handleRestWidthDIP + handleHoverGrowDIP*hover - handlePressShrinkDIP*press
 	h := handleRestHeightDIP + handleHoverGrowDIP*hover - handlePressShrinkDIP*press
 	if h > r.H-4 {
@@ -282,8 +285,45 @@ func computeCenterHandle(
 	halfW := w * 0.5
 	cx := clampPaintX(divX, r.X+halfW+2, r.X+r.W-halfW-2)
 	cy := r.Y + r.H*0.5
-	box := Rect{X: cx - halfW, Y: cy - h*0.5, W: w, H: h}
-	radius := min(w, h) * 0.5
+	return Rect{X: cx - halfW, Y: cy - h*0.5, W: w, H: h}
+}
+
+func pointInRect(x, y float32, r Rect) bool {
+	return x >= r.X && x <= r.X+r.W && y >= r.Y && y <= r.Y+r.H
+}
+
+func pointInEdgePeekBand(x, y float32, r Rect, onLeft bool) bool {
+	localX := float64(x) - float64(r.X)
+	localY := float64(y) - float64(r.Y)
+	cy := float64(r.H) * 0.5
+	if abs64(localY-cy) > min(float64(edgeHitHalfHDIP), float64(r.H)*0.5) {
+		return false
+	}
+	if onLeft {
+		return localX >= 0 && localX <= float64(edgeHitWidthDIP)
+	}
+	return localX >= float64(r.W)-float64(edgeHitWidthDIP) && localX <= float64(r.W)
+}
+
+func abs64(v float64) float64 {
+	if v < 0 {
+		return -v
+	}
+	return v
+}
+
+func computeCenterHandle(
+	r Rect,
+	divX, hover, press float32,
+	focused, highContrast bool,
+	focusWidth, focusOffset float32,
+	focusHasHalo bool,
+	vis float32,
+) CenterHandleLayout {
+	box := centerHandleBox(r, divX, hover, press)
+	cx := box.X + box.W*0.5
+	cy := box.Y + box.H*0.5
+	radius := min(box.W, box.H) * 0.5
 	// Subtle outer contrast collar keeps the pill crisp on both white and black content.
 	collar := Rect{X: box.X - 1, Y: box.Y - 1, W: box.W + 2, H: box.H + 2}
 	if !isFiniteRect(box) || !isFiniteRect(collar) {

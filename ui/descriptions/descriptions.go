@@ -15,9 +15,11 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// DescriptionItem is one read-only field. ID must be stable and unique within
-// reactive lists (static lists may omit IDs). Value is caller-formatted,
-// including units or missing-value wording; an empty string stays empty.
+// DescriptionItem is one read-only field. ID must be stable, non-empty, and
+// unique within reactive lists (static lists may omit IDs).
+// Missing and repeated IDs are disambiguated by occurrence.
+// Value includes caller-formatted units or missing-value wording. An empty
+// string stays empty.
 // Content, when set, replaces Value and builds immediately in the current
 // scope. Detail is optional supporting text. FullWidth starts a separate full
 // row in a flowing multicolumn list. Icon decorates the label; lists
@@ -37,7 +39,7 @@ import (
 // ContentKey to remount that value slot while preserving sibling rows and
 // keeping reorder focus intact when ContentKey stays unchanged.
 type DescriptionItem struct {
-	// ID is a stable, unique identifier within reactive item lists (optional for static lists).
+	// ID is a stable, non-empty, unique identifier within reactive item lists (optional for static lists).
 	ID string
 	// Label is the field name shown beside or above the value.
 	Label prop.Text
@@ -86,6 +88,8 @@ type Options struct {
 	MinColumnWidth float32
 }
 
+const maxLayoutWidthDIP float32 = 16384
+
 func fieldTypography(tok *theme.Tokens, compact bool) (padding, font float32) {
 	if compact {
 		return 5, tok.Typography.Label
@@ -97,7 +101,34 @@ func normalizedLabelWidth(w float32) float32 {
 	if !uimath.FinitePositive(w) {
 		return 112
 	}
-	return w
+	return min(w, maxLayoutWidthDIP)
+}
+
+func normalizedMinColumnWidth(w float32) float32 {
+	if !uimath.FinitePositive(w) {
+		return 0
+	}
+	return min(w, maxLayoutWidthDIP)
+}
+
+func buildReactiveSnapshot(raw []DescriptionItem) *itemsSnapshot {
+	items := slices.Clone(raw)
+	ids := make([]string, len(items))
+	byID := make(map[string]int, len(items))
+	counts := make(map[string]int, len(items))
+	for i, item := range items {
+		n := counts[item.ID]
+		counts[item.ID] = n + 1
+		// Keep the host key on the first field only. The list identity
+		// includes the occurrence even when every ID is valid.
+		if n > 0 {
+			items[i].ID = ""
+		}
+		key := strconv.Itoa(n) + ":" + item.ID
+		ids[i] = key
+		byID[key] = i
+	}
+	return &itemsSnapshot{items: items, ids: ids, byID: byID}
 }
 
 type itemsSnapshot struct {
@@ -131,9 +162,10 @@ func anyLiveIcon(items []DescriptionItem) bool {
 // following theme.TokensOf() reactively across Light, Dark, Pure Black OLED,
 // and HighContrast switches. It owns no data, selection model, clock or
 // actions. Text remains selectable; optional Content retains the native
-// behavior of its supplied controls. Reactive item lists require stable unique
-// DescriptionItem.ID values so reordering or updates preserve Content identity
-// and keyboard focus.
+// behavior of its supplied controls. Reactive item lists require stable,
+// non-empty, unique DescriptionItem.ID values so reordering or updates preserve
+// Content identity and keyboard focus. Empty and repeated IDs retain all rows,
+// with identity determined by occurrence within each ID.
 func Descriptions[V ui.ListValue[DescriptionItem]](items V, o Options) ui.Element {
 	list := readers.ListOf[DescriptionItem](items)
 	return mountDescriptions(list.Static, list.Live, o)
@@ -142,10 +174,7 @@ func Descriptions[V ui.ListValue[DescriptionItem]](items V, o Options) ui.Elemen
 func mountDescriptions(staticItems []DescriptionItem, liveItems func() []DescriptionItem, o Options) ui.Element {
 	tokens := theme.TokensOf()
 	o.Inline = o.Inline && !o.Vertical && !o.Bordered
-	minColWidth := o.MinColumnWidth
-	if !uimath.FinitePositive(minColWidth) {
-		minColWidth = 0
-	}
+	minColWidth := normalizedMinColumnWidth(o.MinColumnWidth)
 	labelWidth := normalizedLabelWidth(o.LabelWidth)
 
 	var root ui.Element
@@ -194,13 +223,7 @@ func mountDescriptions(staticItems []DescriptionItem, liveItems func() []Descrip
 
 	if liveItems != nil {
 		snapMemo := ui.NewMemoFunc(func() *itemsSnapshot {
-			items := slices.Clone(liveItems())
-			ids := make([]string, len(items))
-			byID := make(map[string]int, len(items))
-			for i, item := range items {
-				ids[i], byID[item.ID] = item.ID, i
-			}
-			return &itemsSnapshot{items: items, ids: ids, byID: byID}
+			return buildReactiveSnapshot(liveItems())
 		}, nil)
 
 		withIconsMemo := ui.NewMemo(func() bool {
