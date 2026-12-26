@@ -3,7 +3,11 @@ package toggle_test
 import (
 	"bytes"
 	"fmt"
+	"image"
+	"image/color"
+	"math"
 	"testing"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -395,6 +399,209 @@ func TestSwitchDynamicThemedSubtreeFirstFrameSymbolicAccentMatchesReference(t *t
 	if firstFramePx != refPx {
 		t.Fatalf("first frame symbolic Accent track pixel %v != reference %v", firstFramePx, refPx)
 	}
+}
+
+func TestSwitchMidAnimationThemeAndDisabledCorrectionsKeepTravelPosition(t *testing.T) {
+	scanSpan := func(img *image.RGBA, r ui.Rect, match func(color.RGBA) bool) (minX, maxX int, ok bool) {
+		y := int(r.Y + r.H/2)
+		minX, maxX = img.Bounds().Max.X, img.Bounds().Min.X
+		for x := int(r.X) - 4; x <= int(r.X+r.W)+4; x++ {
+			if match(img.RGBAAt(x, y)) {
+				if x < minX {
+					minX = x
+				}
+				if x > maxX {
+					maxX = x
+				}
+				ok = true
+			}
+		}
+		return minX, maxX, ok
+	}
+	isWhiteThumb := func(c color.RGBA) bool { return c.R >= 252 && c.G >= 252 && c.B >= 252 }
+
+	t.Run("DynamicTheme", func(t *testing.T) {
+		lightNative := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}).Tokens().Native
+		customTheme := theme.Theme(true)
+		customTheme.Accent = s.Hex("#E11D48")
+
+		sub := ui.NewSignal(lightNative)
+		on := ui.NewSignal(false)
+		refOn := ui.NewSignal(false)
+
+		h := testkit.New(t, func() {
+			ui.Themed(sub).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+					toggle.Switch(on, toggle.SwitchOptions{
+						Label:    prop.Str("MidTheme"),
+						OffColor: func() s.Color { return s.RGB(30, 30, 30) },
+						OnColor:  func() s.Color { return s.Palette.Accent },
+					})
+				})
+			})
+		}, testkit.WithSize(160, 80), testkit.WithMode(theme.AppearanceLight))
+
+		// Lockstep reference without theme mismatch: paints directly via SwitchTrack
+		// using posAnim for geometry and colorAnim for track blend.
+		ref := testkit.New(t, func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+				toggle.Switch(refOn, toggle.SwitchOptions{
+					Label:    prop.Str("MidThemeRef"),
+					OffColor: func() s.Color { return s.RGB(30, 30, 30) },
+					OnColor:  func() s.Color { return s.Palette.Accent },
+				})
+			})
+		}, testkit.WithSize(160, 80), testkit.WithMode(theme.AppearanceLight))
+
+		r := switchAccess(t, h, "MidTheme").Bounds
+		refR := switchAccess(t, ref, "MidThemeRef").Bounds
+		y := int(r.Y + r.H/2)
+
+		on.Set(true)
+		refOn.Set(true)
+		h.Frame()
+		ref.Frame()
+
+		// Advance both in lockstep until the elastic travel spring has carried the
+		// thumb well past center while the slower color spring is still mid-blend.
+		var beforeTrack color.RGBA
+		found := false
+		for range 12 {
+			h.Advance(15 * time.Millisecond)
+			ref.Advance(15 * time.Millisecond)
+			img := h.Image()
+			minX, maxX, ok := scanSpan(img, r, isWhiteThumb)
+			if !ok {
+				continue
+			}
+			centerX := float64(minX+maxX) / 2
+			trackPx := img.RGBAAt(int(r.X+4), y)
+			// Exposed left track is visibly blending toward blue (B > 60) yet not settled (< 180).
+			if centerX >= float64(r.X)+28 && trackPx.B > 60 && trackPx.B < 180 {
+				beforeTrack = trackPx
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Fatal("did not observe a mid-animation frame where thumb travel leads track color blend")
+		}
+
+		// Flip ui.Themed mid-animation; step both harnesses by the exact same Frame()
+		// tick (16ms) so DrawOver runs on h while SwitchTrack runs directly on ref.
+		sub.Set(customTheme)
+		h.Frame()
+		ref.Frame()
+
+		afterImg := h.Image()
+		afterTrack := afterImg.RGBAAt(int(r.X+4), y)
+		if afterTrack == beforeTrack {
+			t.Fatalf("DrawOver did not update track color on mid-animation theme switch: %v", afterTrack)
+		}
+		// Live rose accent (#E11D48) must dominate red over blue, yet stay mid-blend (< 205)
+		// because DrawOver resolves colors from ColorPos rather than jumping to settled ON.
+		if afterTrack.R <= afterTrack.B || afterTrack.R >= 205 {
+			t.Fatalf("mid-animation theme-corrected track = %v, want intermediate rose blend (R > B and R < 205)", afterTrack)
+		}
+
+		afterMinX, afterMaxX, ok := scanSpan(afterImg, r, isWhiteThumb)
+		if !ok {
+			t.Fatal("thumb not found after mid-animation dynamic theme correction")
+		}
+		refMinX, refMaxX, refOK := scanSpan(ref.Image(), refR, isWhiteThumb)
+		if !refOK {
+			t.Fatal("reference thumb not found on mid-animation frame")
+		}
+		afterRelMin, afterRelMax := afterMinX-int(r.X), afterMaxX-int(r.X)
+		refRelMin, refRelMax := refMinX-int(refR.X), refMaxX-int(refR.X)
+		if afterRelMin != refRelMin || afterRelMax != refRelMax {
+			t.Fatalf("mid-animation theme DrawOver thumb span [%d,%d] != lockstep SwitchTrack reference [%d,%d]",
+				afterRelMin, afterRelMax, refRelMin, refRelMax)
+		}
+	})
+
+	t.Run("AncestorDisabled", func(t *testing.T) {
+		on := ui.NewSignal(false)
+		ancDis := ui.NewSignal(false)
+
+		h := testkit.New(t, func() {
+			tokens := theme.TokensOf()
+			ui.Column().Style(
+				s.Width(s.Fill),
+				s.Height(s.Fill),
+				s.Padding(16),
+				s.Dynamic(func() s.Attr { return s.Background(tokens.Get().Surface.Canvas) }),
+			).Disabled(ancDis).Children(func() {
+				toggle.Switch(on, toggle.SwitchOptions{
+					Label:    prop.Str("MidDis"),
+					OffColor: func() s.Color { return s.RGB(30, 30, 30) },
+					OnColor:  func() s.Color { return s.RGB(30, 96, 204) },
+				})
+			})
+		}, testkit.WithSize(160, 80), testkit.WithMode(theme.AppearanceBlack))
+
+		tok := h.Tokens().Peek()
+		r := switchAccess(t, h, "MidDis").Bounds
+		y := int(r.Y + r.H/2)
+
+		on.Set(true)
+		h.Frame()
+
+		var beforeMaxX int
+		found := false
+		for range 12 {
+			h.Advance(15 * time.Millisecond)
+			img := h.Image()
+			minX, maxX, ok := scanSpan(img, r, isWhiteThumb)
+			if !ok {
+				continue
+			}
+			centerX := float64(minX+maxX) / 2
+			trackPx := img.RGBAAt(int(r.X+4), y)
+			if centerX >= float64(r.X)+28 && trackPx.B > 60 && trackPx.B < 180 {
+				beforeMaxX = maxX
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Fatal("did not observe a mid-animation frame where thumb travel leads track color blend")
+		}
+
+		// Disable ancestor mid-animation without advancing time; first frame runs DrawOver
+		// before SwitchTrack's posted paintDisabled update commits.
+		ancDis.Set(true)
+		h.Frame()
+
+		afterImg := h.Image()
+		wantDisTrack := switchPixel(tok.Disabled.Surface)
+		wantDisThumb := switchPixel(tok.Disabled.Icon)
+		if got := afterImg.RGBAAt(int(r.X+4), y); got != wantDisTrack {
+			t.Fatalf("first mid-animation disabled track pixel = %v, want %v", got, wantDisTrack)
+		}
+		disMinX, disMaxX, ok := scanSpan(afterImg, r, func(c color.RGBA) bool { return c == wantDisThumb })
+		if !ok {
+			t.Fatalf("disabled thumb (%v) not found on first mid-animation disabled frame", wantDisThumb)
+		}
+		disCenter := float64(disMinX+disMaxX) / 2
+		// If DrawOver had mistakenly positioned the thumb with ColorPos instead of
+		// TravelPos, disCenter would jump backward by ~6-9px toward the track midpoint.
+		if disCenter < float64(r.X)+29 {
+			t.Fatalf("mid-animation disabled DrawOver snapped thumb back to center=%.1f (span=[%d,%d], beforeMaxX=%d, r.X=%.0f)",
+				disCenter, disMinX, disMaxX, beforeMaxX, r.X)
+		}
+		if math.Abs(float64(disMaxX-beforeMaxX)) > 2.0 {
+			t.Fatalf("mid-animation disabled DrawOver right edge = %d, want within 2px of beforeMaxX=%d", disMaxX, beforeMaxX)
+		}
+		// First disabled frame must not leave swollen thumb residue above or below the track.
+		wantCanvas := switchPixel(tok.Surface.Canvas)
+		for _, probeY := range []int{int(r.Y) - 1, int(r.Y + r.H)} {
+			if got := afterImg.RGBAAt(int(disCenter), probeY); got != wantCanvas {
+				t.Fatalf("mid-animation disabled frame leaked swollen pixel at (%d,%d) = %v, want canvas %v",
+					int(disCenter), probeY, got, wantCanvas)
+			}
+		}
+	})
 }
 
 func captureSwitchRect(h *testkit.Harness, r ui.Rect) []byte {

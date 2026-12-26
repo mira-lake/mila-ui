@@ -1834,3 +1834,82 @@ func TestHoverHelpTipReflectsExpandedStateAndRTLEndIcon(t *testing.T) {
 		}
 	})
 }
+
+func TestHelpTipDynamicHeaderAvoidsSectionRebuild(t *testing.T) {
+	open := ui.NewSignal(true)
+	title := ui.NewSignal("Shortcuts")
+	markdown := ui.NewSignal("Use **Tab** to drill in and `Esc` to close.")
+	sectionMounts := 0
+
+	tt := newEnTester(t, func() {
+		ui.Column().Style(s.Size(s.Fill), s.Padding(24)).Children(func() {
+			helptip.HelpTip(helptip.Options{
+				Label:    prop.Str("Help"),
+				Title:    title.Get,
+				Markdown: markdown.Get,
+				Open:     open,
+				Sections: []helptip.Section{
+					{
+						Heading: "Navigation",
+						Shortcuts: []helptip.ShortcutItem{
+							{Label: "Move", Keys: []string{"↑", "↓"}},
+							{Label: "Hidden", Note: "Type leading `.`"},
+						},
+						Body: func() {
+							sectionMounts++
+							ui.Text("Stable custom body")
+						},
+					},
+				},
+			})
+		})
+	}, 640, 480, testkit.WithReduceMotion(true))
+
+	if sectionMounts != 1 {
+		t.Fatalf("initial sectionMounts = %d, want 1", sectionMounts)
+	}
+	if !tt.HasText("Shortcuts") || !tt.HasText("Tab") || !tt.HasText("Stable custom body") {
+		t.Fatalf("missing initial help tip content: %v", tt.Texts())
+	}
+	madeBefore := tt.Stats().Made
+
+	// Updating dynamic title and single-paragraph markdown updates text in place without rebuilding sections.
+	title.Set("快捷键")
+	markdown.Set("按 **Tab** 进入目录，按 `Esc` 关闭。")
+	tt.Frame()
+	if sectionMounts != 1 {
+		t.Fatalf("header update remounted sections: sectionMounts = %d, want 1", sectionMounts)
+	}
+	if got := tt.Stats().Made; got != madeBefore {
+		t.Fatalf("single-paragraph header update rebuilt nodes: made %d -> %d", madeBefore, got)
+	}
+	for _, want := range []string{"快捷键", "按 ", "Tab", "Esc", "Stable custom body"} {
+		if !tt.HasText(want) {
+			t.Fatalf("missing updated help content %q: %v", want, tt.Texts())
+		}
+	}
+
+	// Switching to multi-block markdown still keeps sections mounted.
+	markdown.Set("Intro line\n\n- Bullet **item**\n---\nClosing line")
+	tt.Frame()
+	if sectionMounts != 1 {
+		t.Fatalf("multi-block markdown update remounted sections: sectionMounts = %d, want 1", sectionMounts)
+	}
+	if !tt.HasText("Intro line") || !tt.HasText("Bullet ") || !tt.HasText("Closing line") {
+		t.Fatalf("missing multi-block markdown content: %v", tt.Texts())
+	}
+
+	// Clearing both title and markdown hides the header without remounting sections.
+	title.Set("")
+	markdown.Set("")
+	tt.Frame()
+	if sectionMounts != 1 {
+		t.Fatalf("clearing header remounted sections: sectionMounts = %d, want 1", sectionMounts)
+	}
+	if tt.HasText("快捷键") || tt.HasText("Intro line") {
+		t.Fatalf("cleared header text still visible: %v", tt.Texts())
+	}
+	if !tt.HasText("Stable custom body") {
+		t.Fatalf("sections missing after clearing header: %v", tt.Texts())
+	}
+}

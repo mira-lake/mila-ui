@@ -186,7 +186,7 @@ func PieChart(s *PieChartState, o PieChartOptions) ui.Element {
 					return
 				}
 				g := geometry.Peek()
-				t := *paintutil.PainterTokens(p.Theme(), tokens.Peek())
+				t := paintutil.PainterTokens(p.Theme(), tokens.Peek())
 				selected, highlight := curSelectedID, active.Peek()
 				q := 1.0
 				if guard.active(p, r) {
@@ -229,6 +229,18 @@ func PieChart(s *PieChartState, o PieChartOptions) ui.Element {
 				if o.Donut && o.ShowTotal {
 					ui.Dynamic(func() {
 						t := tokens.Get()
+						sz := area.Size().Get()
+						plotW, plotH := sz.Width, sz.Height
+						if plotH <= 0 {
+							plotH = o.Height
+						}
+						if plotW <= 0 {
+							plotW = plotH
+						}
+						center := chartcore.PieDonutCenterLayout(plotW, plotH, innerRatio, t.Typography.Micro)
+						if !center.Show {
+							return
+						}
 						activeID, g := active.Get(), geometry.Get()
 						missingText := i18n.TextFor(c.Locale(), "lineMissing", nil)
 						unit := prop.ReadText(o.Unit)
@@ -252,11 +264,13 @@ func PieChart(s *PieChartState, o PieChartOptions) ui.Element {
 							value = format(g.Total)
 						}
 						chart.Anchor(.5, .5, style.Center, style.Center, func() {
-							ui.Column().Style(style.Width(120), style.Align(style.Center), style.Gap(2)).Children(func() {
-								ui.Text(label).Style(style.FontSize(t.Typography.Micro), style.FontWeight(500), style.TextColor(t.Text.Secondary), style.SingleLine(true), style.Ellipsis("…"), style.MaxWidth(120))
-								ui.Text(value).Style(style.FontSize(26), style.FontWeight(700), style.TextColor(t.Text.Primary), style.FontFeatures("tnum"), style.SingleLine(true), style.Ellipsis("…"), style.MaxWidth(120))
-								if meta != "" {
-									ui.Text(meta).Style(style.FontSize(t.Typography.Micro), style.TextColor(t.Text.Tertiary), style.FontFeatures("tnum"), style.SingleLine(true), style.Ellipsis("…"), style.MaxWidth(120))
+							ui.Column().Style(style.Width(center.MaxWidth), style.Align(style.Center), style.Gap(center.Gap)).Children(func() {
+								if center.ShowLabel {
+									ui.Text(label).Style(style.FontSize(center.LabelSize), style.FontWeight(500), style.TextColor(t.Text.Secondary), style.SingleLine(true), style.Ellipsis("…"), style.MaxWidth(center.MaxWidth))
+								}
+								ui.Text(value).Style(style.FontSize(center.ValueSize), style.FontWeight(700), style.TextColor(t.Text.Primary), style.FontFeatures("tnum"), style.SingleLine(true), style.Ellipsis("…"), style.MaxWidth(center.MaxWidth))
+								if center.ShowMeta && meta != "" {
+									ui.Text(meta).Style(style.FontSize(center.LabelSize), style.TextColor(t.Text.Tertiary), style.FontFeatures("tnum"), style.SingleLine(true), style.Ellipsis("…"), style.MaxWidth(center.MaxWidth))
 								}
 							})
 						}).IgnoreInput(true)
@@ -284,7 +298,7 @@ func (s *PieChartState) filteredShare(g *chartcore.PieGeometry) bool {
 }
 
 func pieReadoutStrip(c *ui.Context, s *PieChartState, g *chartcore.PieGeometry, plot ui.Reader[ui.Size], activeID, status string, format func(float64) string, unit, missingText string) {
-	t := *theme.TokensOf().Get()
+	t := theme.TokensOf().Get()
 	filtered := s.filteredShare(g)
 	strip := ui.Row().Style(style.Width(style.Fill), style.Justify(style.Center), style.Align(style.Center), style.Gap(8), style.MinHeight(26))
 	// Allow room for the share, value and a readable label. Reserve both

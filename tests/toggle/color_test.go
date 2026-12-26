@@ -134,8 +134,8 @@ func TestSwitchTrackColorsAreOpaque(t *testing.T) {
 					wantOff, wantOn := tok.Surface.Inset, tok.Action.Primary
 					wantOffThumb, wantOnThumb := tok.Border.Control, tok.Action.OnPrimary
 					if mode == theme.AppearanceBlack {
-						wantOff, wantOn = tok.Surface.Canvas, tok.Text.Primary
-						wantOffThumb, wantOnThumb = tok.Text.Muted, tok.Surface.Canvas
+						wantOff, wantOn = tok.Surface.Hover, tok.Text.Primary
+						wantOffThumb, wantOnThumb = tok.Text.Muted, tok.Border.Hairline
 					}
 					if custom {
 						offCol := s.RGBA(26, 92, 190, .35)

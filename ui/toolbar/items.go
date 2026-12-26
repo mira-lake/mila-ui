@@ -649,42 +649,9 @@ func renderCompactSwitchTrack(
 		ReduceMotionReader: reduced,
 		Colors: func(pos float32, dis bool) choiceface.SwitchColors {
 			tok := tokens.Get()
-			if dis {
-				return choiceface.SwitchColors{
-					Track: tok.Disabled.Surface,
-					Thumb: tok.Disabled.Icon,
-					Edge:  tok.Disabled.Border,
-				}
-			}
-			host := paintutil.TokenColor(tok, cutout.Get())
-			offTrack, onTrack := tok.Surface.Inset, tok.Selection.ControlFill
-			offThumb, onThumb := tok.Text.Secondary, tok.Selection.ControlInk
-			if tok.Traits.FlatRestingSurfaces {
-				offThumb = tok.Text.Muted
-			}
-			rim := tok.Border.Control
-			if tok.Traits.StrokeElevation {
-				rim = tok.Text.Primary
-			}
-			shadow := tok.Shadow.Subtle
-			track := offTrack.Mix(onTrack, pos)
-			backdrop := theme.Composite(track, host)
-			thumb := offThumb.Mix(onThumb, pos)
-			if theme.ContrastRatio(thumb, backdrop) < theme.ContrastNonText {
-				thumb = paintutil.FitAnimatedInk(backdrop, offThumb, onThumb, theme.ContrastNonText)
-			}
-			var glow s.Color
-			if shadow.Color.A > 0 {
-				glow = tok.Border.Strong.Mix(onTrack, pos)
-			}
-			return choiceface.SwitchColors{
-				Track:       track,
-				Thumb:       thumb,
-				Edge:        tok.Border.Control.Alpha(1 - pos),
-				ThumbRim:    rim,
-				ThumbShadow: shadow,
-				PressGlow:   glow,
-			}
+			return choiceface.ResolveSwitchColors(tok, pos, dis, choiceface.SwitchColorOptions{
+				Host: paintutil.TokenColor(tok, cutout.Get()),
+			})
 		},
 	})
 }

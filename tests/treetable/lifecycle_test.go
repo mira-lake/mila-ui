@@ -221,7 +221,8 @@ func TestTreeTableDisabledDisclosureDuringSnapshot(t *testing.T) {
 					ui.Text(func() string { return st.Label(id) })
 				}, treetable.Options{}).Style(s.Size(s.Fill, s.Fill))
 			}, testkit.WithSize(500, 300), testkit.WithReduceMotion(true))
-			clickTreeRow(t, h.Tester, "Locked branch")
+			clickTreeRow(t, h.Tester, "other")
+			h.Key(0, ui.KeyHome)
 			if st.CurrentID() != "locked" || !h.HasText("Visible child") {
 				t.Fatal("expected the expanded disabled branch to have the cursor")
 			}
@@ -563,4 +564,177 @@ func TestTreeTablePressReleaseInvalidatedByExpandOrDisableReenable(t *testing.T)
 			t.Fatal("release activated row after table was disabled and re-enabled mid-press")
 		}
 	})
+}
+
+func TestTreeTableHiddenCursorReconciledAfterSnapshot(t *testing.T) {
+	for _, retain := range []bool{false, true} {
+		mode := "default"
+		if retain {
+			mode = "retain"
+		}
+		t.Run(mode+"/move_under_collapsed_replace", func(t *testing.T) {
+			st, err := treetable.NewTreeTableState([]treetable.TreeTableRow{
+				{ID: "a", Label: "Branch A", Children: []treetable.TreeTableRow{{ID: "x", Label: "Target X"}}},
+				{ID: "b", Label: "Branch B", Children: []treetable.TreeTableRow{{ID: "b1", Label: "B1"}}},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(st.Close)
+			st.SetExpanded("a", true)
+
+			var activated []string
+			h := testkit.New(t, func() {
+				treetable.TreeTable(st, []ui.TableColumn{{ID: "name", Title: "Name"}}, nil, treetable.Options{
+					Selectable:  prop.True,
+					RetainCells: retain,
+					ExpandMode:  treetable.ExpandOnChevronOrDoubleClick,
+					OnActivate:  func(id string) { activated = append(activated, id) },
+				}).Style(s.Size(s.Fill, s.Fill))
+			}, testkit.WithSize(480, 300), testkit.WithReduceMotion(true))
+
+			clickTreeRow(t, h.Tester, "Target X")
+			if st.CurrentID() != "x" {
+				t.Fatalf("expected cursor on x, got %q", st.CurrentID())
+			}
+
+			// Move X under collapsed Branch B.
+			if err := st.ReplaceRows([]treetable.TreeTableRow{
+				{ID: "a", Label: "Branch A"},
+				{ID: "b", Label: "Branch B", Children: []treetable.TreeTableRow{{ID: "b1", Label: "B1"}, {ID: "x", Label: "Target X"}}},
+			}); err != nil {
+				t.Fatal(err)
+			}
+			h.Frame()
+
+			if got := st.CurrentID(); got != "b" {
+				t.Fatalf("CurrentID after moving x under collapsed b = %q, want %q", got, "b")
+			}
+			if h.HasText("Target X") {
+				t.Fatal("moved child should not be visible under collapsed branch")
+			}
+			// Pressing Space must not target hidden X directly; pressing Enter toggles visible ancestor B, never activating X.
+			h.Key(0, ui.KeyEnter)
+			if len(activated) != 0 {
+				t.Fatalf("Enter activated hidden row: %v", activated)
+			}
+			if !st.IsExpanded("b") {
+				t.Fatal("Enter on reconciled visible ancestor b did not expand b")
+			}
+			// Collapse b again, ensure cursor moves back to b and Space does not check hidden x alone.
+			st.SetExpanded("b", false)
+			h.Frame()
+			if st.CurrentID() != "b" {
+				t.Fatalf("after collapsing b, CurrentID = %q, want b", st.CurrentID())
+			}
+			// Delete and rename ID clear cursor cleanly.
+			if err := st.ReplaceRows([]treetable.TreeTableRow{{ID: "b-renamed", Label: "Branch B"}}); err != nil {
+				t.Fatal(err)
+			}
+			h.Frame()
+			if st.CurrentID() != "" {
+				t.Fatalf("renamed current ID left cursor %q", st.CurrentID())
+			}
+			h.Key(0, ui.KeyEnter)
+			h.Key(0, ui.KeySpace)
+			if len(activated) != 0 || st.CheckedLeafCount() != 0 {
+				t.Fatalf("cleared cursor still acted: activated=%v checked=%d", activated, st.CheckedLeafCount())
+			}
+		})
+
+		t.Run(mode+"/move_under_collapsed_receive_children", func(t *testing.T) {
+			st, err := treetable.NewTreeTableState([]treetable.TreeTableRow{
+				{
+					ID:    "root",
+					Label: "Root",
+					Children: []treetable.TreeTableRow{
+						{ID: "open-sub", Label: "Open Sub", Children: []treetable.TreeTableRow{{ID: "x", Label: "Target X"}}},
+						{ID: "closed-sub", Label: "Closed Sub", Children: []treetable.TreeTableRow{{ID: "c1", Label: "C1"}}},
+					},
+				},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(st.Close)
+			st.SetExpanded("root", true)
+			st.SetExpanded("open-sub", true)
+
+			var activated []string
+			h := testkit.New(t, func() {
+				treetable.TreeTable(st, []ui.TableColumn{{ID: "name", Title: "Name"}}, nil, treetable.Options{
+					Selectable:  prop.True,
+					RetainCells: retain,
+					ExpandMode:  treetable.ExpandOnChevronOrDoubleClick,
+					OnActivate:  func(id string) { activated = append(activated, id) },
+				}).Style(s.Size(s.Fill, s.Fill))
+			}, testkit.WithSize(480, 300), testkit.WithReduceMotion(true))
+
+			clickTreeRow(t, h.Tester, "Target X")
+			if st.CurrentID() != "x" {
+				t.Fatalf("expected cursor on x, got %q", st.CurrentID())
+			}
+			req, ok := st.RequestChildren("root")
+			if !ok {
+				t.Fatal("RequestChildren(root) failed")
+			}
+			if err := st.ReceiveChildren(req, []treetable.TreeTableRow{
+				{ID: "open-sub", Label: "Open Sub"},
+				{ID: "closed-sub", Label: "Closed Sub", Children: []treetable.TreeTableRow{{ID: "c1", Label: "C1"}, {ID: "x", Label: "Target X"}}},
+			}, nil); err != nil {
+				t.Fatal(err)
+			}
+			h.Frame()
+			if got := st.CurrentID(); got != "closed-sub" {
+				t.Fatalf("CurrentID after ReceiveChildren move = %q, want closed-sub", got)
+			}
+			h.Key(0, ui.KeyEnter)
+			if len(activated) != 0 {
+				t.Fatalf("Enter activated hidden row after ReceiveChildren: %v", activated)
+			}
+		})
+
+		t.Run(mode+"/notice_moved_under_collapsed", func(t *testing.T) {
+			st, err := treetable.NewTreeTableState([]treetable.TreeTableRow{
+				{ID: "lazy", Label: "Lazy", HasChildren: true},
+				{ID: "box", Label: "Box", Children: []treetable.TreeTableRow{{ID: "b1", Label: "B1"}}},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(st.Close)
+			st.SetExpanded("lazy", true)
+
+			var loads []string
+			h := testkit.New(t, func() {
+				treetable.TreeTable(st, []ui.TableColumn{{ID: "name", Title: "Name"}}, nil, treetable.Options{
+					RetainCells: retain,
+					ExpandMode:  treetable.ExpandOnChevronOrDoubleClick,
+					OnLoad:      func(req treetable.TreeTableRequest) { loads = append(loads, req.ID) },
+				}).Style(s.Size(s.Fill, s.Fill))
+			}, testkit.WithSize(480, 300), testkit.WithReduceMotion(true))
+
+			clickTreeRow(t, h.Tester, "Lazy")
+			h.Key(0, ui.KeyDown)
+			if st.CurrentID() != "" {
+				t.Fatalf("expected cursor on notice row, got CurrentID=%q", st.CurrentID())
+			}
+
+			// Move lazy (still expanded in open set, still unloaded) under collapsed box.
+			if err := st.ReplaceRows([]treetable.TreeTableRow{
+				{ID: "box", Label: "Box", Children: []treetable.TreeTableRow{{ID: "lazy", Label: "Lazy", HasChildren: true}}},
+			}); err != nil {
+				t.Fatal(err)
+			}
+			h.Frame()
+
+			if got := st.CurrentID(); got != "box" {
+				t.Fatalf("hidden notice cursor = %q, want visible ancestor box", got)
+			}
+			h.Key(0, ui.KeyEnter)
+			if len(loads) != 0 {
+				t.Fatalf("Enter on reconciled hidden notice dispatched load for hidden branch: %v", loads)
+			}
+		})
+	}
 }

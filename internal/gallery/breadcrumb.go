@@ -6,9 +6,18 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/breadcrumb"
+	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+const (
+	breadcrumbDemoHomePath       = "/"
+	breadcrumbDemoComponentsPath = "/components"
+	breadcrumbDemoCurrentPath    = "/components/breadcrumb"
 )
 
 var breadcrumbIDs = []string{"breadcrumb-basic", "breadcrumb-separator", "breadcrumb-icons", "breadcrumb-dropdown", "breadcrumb-collapsed"}
@@ -19,6 +28,7 @@ func breadcrumbCopy(language, key string) string { return galleryText(language, 
 
 type breadcrumbDemo struct {
 	Disabled *ui.Signal[bool]
+	Router   *ui.Router
 }
 
 type breadcrumbFamily struct{ Forms, Modules, Previews [5]breadcrumbDemo }
@@ -28,6 +38,46 @@ func (d *breadcrumbDemo) disabled() *ui.Signal[bool] {
 		d.Disabled = ui.NewSignal(false)
 	}
 	return d.Disabled
+}
+
+func (d *breadcrumbDemo) router() *ui.Router {
+	if d.Router == nil {
+		r := ui.NewRouter(breadcrumbDemoCurrentPath)
+		r.Transition = ui.PageNone
+		d.Router = r
+	}
+	return d.Router
+}
+
+func breadcrumbDemoTrail(language, path string) []breadcrumb.Item {
+	switch path {
+	case breadcrumbDemoHomePath:
+		return []breadcrumb.Item{
+			{ID: "home", Label: breadcrumbCopy(language, "Home")},
+		}
+	case breadcrumbDemoComponentsPath:
+		return []breadcrumb.Item{
+			{ID: "home", Label: breadcrumbCopy(language, "Home"), URL: breadcrumbDemoHomePath},
+			{ID: "components", Label: breadcrumbCopy(language, "Components")},
+		}
+	default:
+		return []breadcrumb.Item{
+			{ID: "home", Label: breadcrumbCopy(language, "Home"), URL: breadcrumbDemoHomePath},
+			{ID: "components", Label: breadcrumbCopy(language, "Components"), URL: breadcrumbDemoComponentsPath},
+			{ID: "current", Label: breadcrumbCopy(language, "Current")},
+		}
+	}
+}
+
+func breadcrumbDemoLocationLabel(language, path string) string {
+	switch path {
+	case breadcrumbDemoHomePath:
+		return breadcrumbCopy(language, "Home")
+	case breadcrumbDemoComponentsPath:
+		return breadcrumbCopy(language, "Components")
+	default:
+		return breadcrumbCopy(language, "Current")
+	}
 }
 
 func breadcrumbItems(index int, language, ref string) []breadcrumb.Item {
@@ -64,6 +114,14 @@ func breadcrumbItems(index int, language, ref string) []breadcrumb.Item {
 func renderBreadcrumb(index int, d *breadcrumbDemo, ref string) {
 	c := ui.Current()
 	opts := breadcrumb.Options{Label: liveText(breadcrumbCopy, "Navigation")}
+	if index == 0 {
+		r := d.router()
+		opts.Router = r
+		breadcrumb.Breadcrumb(func() []breadcrumb.Item {
+			return breadcrumbDemoTrail(c.Locale(), r.Path())
+		}, opts).Disabled(d.disabled().Get)
+		return
+	}
 	if index == 1 {
 		opts.Separator = "·"
 	}
@@ -84,6 +142,31 @@ func (s *State) breadcrumbSections(index int) documentDetail {
 	if index == 4 {
 		title = breadcrumbCopy(s.locale, "CollapsedUsage")
 	}
+	var feedback func()
+	if index == 0 {
+		feedback = func() {
+			c := ui.Current()
+			tokens := theme.TokensOf()
+			r := d.router()
+			ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Align(style.Center), style.Gap(theme.SpaceTight)).Children(func() {
+				ui.Text(func() string {
+					loc := c.Locale()
+					path := r.Path()
+					return galleryText(loc, "breadcrumbCurrentLocation", map[string]any{
+						"label": breadcrumbDemoLocationLabel(loc, path),
+						"path":  path,
+					})
+				}).Style(paintutil.SecondaryCaption(tokens)).Role(ui.RoleStatus)
+				ui.Show(func() bool { return r.Path() != breadcrumbDemoCurrentPath }, func() {
+					button.Button(func() string { return breadcrumbCopy(c.Locale(), "ResetPath") }, button.Options{
+						Style: button.Style{Variant: button.Quiet, Size: button.Small},
+					}).OnClick(func() {
+						r.Push(breadcrumbDemoCurrentPath)
+					})
+				})
+			})
+		}
+	}
 	return documentDetail{
 		Stages: []documentStage{{
 			ID:    "usage",
@@ -95,6 +178,7 @@ func (s *State) breadcrumbSections(index int) documentDetail {
 				c := ui.Current()
 				checkbox.Checkbox(d.disabled(), checkbox.Options{Label: func() string { return breadcrumbCopy(c.Locale(), "Disabled") }})
 			},
+			Feedback: feedback,
 		}},
 		Code: compiledExample(fmt.Sprintf("Breadcrumb-%02d", index+1)),
 	}

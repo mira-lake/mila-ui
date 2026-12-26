@@ -60,7 +60,8 @@ func TestMediaMatteAndScrimAcrossAppearances(t *testing.T) {
 					t.Errorf("media matte = %v, want %v", got, want)
 				}
 				if highContrast {
-					if got, want := img.RGBAAt(200, 180), opaquePixel(tok.Border.Control); got != want {
+					// The 1-DIP border frames the 80x60 image [200..280) externally at x=199.
+					if got, want := img.RGBAAt(199, 180), opaquePixel(tok.Border.Control); got != want {
 						t.Errorf("high-contrast matte edge = %v, want %v", got, want)
 					}
 				}
@@ -769,8 +770,8 @@ func TestZoomPreservesRoundedImageCorners(t *testing.T) {
 	state.ZoomIn()
 	h.Frame()
 	h.Advance(200 * time.Millisecond)
-	// At 150%, the 600-DIP picture crosses the 592-DIP stage width.
-	check(image.Pt(22, 74), image.Pt(32, 85))
+	// At 150%, the unshrunk 600x375 picture spans [20, 620) x [73, 448) across the 592-DIP stage width.
+	check(image.Pt(20, 73), image.Pt(32, 85))
 }
 
 func TestNarrowViewportToolbarWithActionsAndFooterBounds(t *testing.T) {
@@ -965,7 +966,8 @@ func TestTransparentImageCanvasMatte(t *testing.T) {
 				if centerPx != scrimPx {
 					t.Errorf("OLED matte lifts the black canvas: scrim=%v center=%v", scrimPx, centerPx)
 				}
-				if edge := pixels.RGBAAt(200, 260); edge == scrimPx {
+				// The 1-DIP border frames the 240x160 image [200..440) externally at x=199.
+				if edge := pixels.RGBAAt(199, 260); edge == scrimPx {
 					t.Error("OLED matte perimeter disappeared against the scrim")
 				}
 			} else if centerPx == scrimPx {

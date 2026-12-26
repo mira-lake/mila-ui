@@ -71,14 +71,17 @@ func PieSumExceedsLimit(items []PieItem) bool {
 // visibility by ID. When forceChange is true, identical item values still refresh
 // revision and geometry caches (for example when explicit display colors changed).
 func (s *PieState) Replace(items []PieItem, forceChange bool) (bool, error) {
-	existing := s.Legend.Series()
-	sameItems := s.Legend.Revision() != 0 && !forceChange && len(items) == len(existing)
-	if sameItems {
-		for i, item := range items {
-			series := existing[i]
-			if item.ID != series.ID || item.Label != series.Label || len(series.Values) == 0 || !SameValue(item.Value, series.Values[0]) {
-				sameItems = false
-				break
+	sameItems := false
+	if !forceChange && s.Legend.Revision() != 0 {
+		existing := s.Legend.Series()
+		sameItems = len(items) == len(existing)
+		if sameItems {
+			for i, item := range items {
+				series := existing[i]
+				if item.ID != series.ID || item.Label != series.Label || len(series.Values) == 0 || !SameValue(item.Value, series.Values[0]) {
+					sameItems = false
+					break
+				}
 			}
 		}
 	}
@@ -345,6 +348,76 @@ func Polar(cx, cy, r float32, angle float64) (x, y float32) {
 // PieOuterRadius computes the resting outer radius for a pie inscribed in r.
 func PieOuterRadius(r Rect) float32 {
 	return max(float32(0), min(r.W, r.H)/2-10)
+}
+
+// PieDonutCenterMetrics describes how center summary text fits inside a donut hole.
+type PieDonutCenterMetrics struct {
+	Show      bool
+	ShowLabel bool
+	ShowMeta  bool
+	MaxWidth  float32
+	ValueSize float32
+	LabelSize float32
+	Gap       float32
+}
+
+// PieDonutCenterLayout sizes and progressively trims donut center content to
+// fit strictly inside the inner ring diameter without overlapping sectors.
+func PieDonutCenterLayout(plotW, plotH, innerRatio, microSize float32) PieDonutCenterMetrics {
+	if !kernelbase.PosFinite32(plotW) || !kernelbase.PosFinite32(plotH) || !kernelbase.PosFinite32(innerRatio) {
+		return PieDonutCenterMetrics{}
+	}
+	if !kernelbase.PosFinite32(microSize) {
+		microSize = 11
+	}
+	outer := PieOuterRadius(Rect{W: plotW, H: plotH})
+	inner := outer * innerRatio
+	safeR := inner - max(float32(4), inner*0.1)
+	if safeR < 14 {
+		return PieDonutCenterMetrics{}
+	}
+	labelSize := max(float32(10), min(microSize, safeR*0.24))
+	valueSize := max(float32(12), min(float32(26), safeR*0.40))
+	gap := float32(2)
+	if safeR < 36 {
+		gap = 1
+	}
+	lineH := func(sz float32) float32 { return sz * 1.25 }
+	chord := func(halfH float32) float32 {
+		if halfH >= safeR {
+			return 0
+		}
+		return 2 * float32(math.Sqrt(float64(safeR*safeR-halfH*halfH)))
+	}
+
+	h3 := 2*lineH(labelSize) + lineH(valueSize) + 2*gap
+	if h3/2 < safeR*0.85 {
+		if w := chord(h3 / 2); w >= 48 {
+			return PieDonutCenterMetrics{
+				Show: true, ShowLabel: true, ShowMeta: true,
+				MaxWidth: min(float32(120), w), ValueSize: valueSize, LabelSize: labelSize, Gap: gap,
+			}
+		}
+	}
+	h2 := lineH(labelSize) + lineH(valueSize) + gap
+	if h2/2 < safeR*0.85 {
+		if w := chord(h2 / 2); w >= 40 {
+			return PieDonutCenterMetrics{
+				Show: true, ShowLabel: true, ShowMeta: false,
+				MaxWidth: min(float32(120), w), ValueSize: valueSize, LabelSize: labelSize, Gap: gap,
+			}
+		}
+	}
+	h1 := lineH(valueSize)
+	if h1/2 < safeR*0.90 {
+		if w := chord(h1 / 2); w >= 24 {
+			return PieDonutCenterMetrics{
+				Show: true, ShowLabel: false, ShowMeta: false,
+				MaxWidth: min(float32(120), w), ValueSize: valueSize, LabelSize: labelSize, Gap: gap,
+			}
+		}
+	}
+	return PieDonutCenterMetrics{}
 }
 
 // BuildSectorPath emits cubic Bezier curves for a pie wedge or donut sector into sink.

@@ -217,8 +217,18 @@ func TestRecipesExpandedHelpersAndSelectableRow(t *testing.T) {
 			if sel.Fill != tok.Selection.Surface || sel.Ink != tok.Selection.Text {
 				t.Fatalf("%s/hc=%v: selected row mismatch: %+v", mode, hc, sel)
 			}
-			if (mode == theme.AppearanceBlack || hc) && sel.Border != tok.Selection.Border {
-				t.Fatalf("%s/hc=%v: OLED/HC selected row missing Selection.Border: %+v", mode, hc, sel)
+			if hc && sel.Border != tok.Selection.Border {
+				t.Fatalf("%s/hc=%v: HC selected row missing Selection.Border: %+v", mode, hc, sel)
+			}
+			if !hc && sel.Border != s.Transparent {
+				t.Fatalf("%s/hc=%v: standard selected row painted unexpected border: %+v", mode, hc, sel)
+			}
+			hov := tok.Recipes.SelectableRow(false, true, false, false, false)
+			if hov.Fill != tok.Surface.Hover {
+				t.Fatalf("%s/hc=%v: hovered row fill = %v, want Surface.Hover %v", mode, hc, hov.Fill, tok.Surface.Hover)
+			}
+			if !hc && hov.Border != s.Transparent {
+				t.Fatalf("%s/hc=%v: standard hovered row painted unexpected border: %+v", mode, hc, hov)
 			}
 			foc := tok.Recipes.SelectableRow(false, false, false, true, false)
 			if foc.Border != tok.Focus.Ring {

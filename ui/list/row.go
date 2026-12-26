@@ -351,7 +351,7 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 				return
 			}
 			ptok := paintutil.PaintTokens(tokMemo.Peek(), painter.Theme())
-			if !ptok.Traits.StrokeElevation {
+			if ptok.Recipes.SelectableRow(false, true, false, false, false).Border.A == 0 {
 				return
 			}
 			edge := painter.Theme().Resolve(ptok.Border.Strong)

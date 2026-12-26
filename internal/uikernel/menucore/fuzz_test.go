@@ -580,12 +580,5 @@ func FuzzStateAndHoldColorLifecycle(f *testing.F) {
 				t.Fatalf("dual-tone translucent edge stripes collapsed: %+v", hc.Edge)
 			}
 		}
-
-		pos := float32(a) / 255
-		track, thumb := ResolveSwitchColors(pal.SurfaceInset, pal.SurfaceCanvas, pal.StatusInfoFill, pal.TextPrimary, pal.TextSecondary, pal.TextMuted, pal.StatusDangerOnFill, pal.SurfaceOverlay, pal.FlatRestingSurface, pos)
-		backdrop := wcag21Composite(track, pal.SurfaceOverlay)
-		if cr := wcag21ContrastRatio(thumb, backdrop); cr < contrastNonText-0.05 {
-			t.Fatalf("ResolveSwitchColors independent WCAG contrast %.2f < 3.0 at pos=%.2f (flat=%v)", cr, pos, pal.FlatRestingSurface)
-		}
 	})
 }

@@ -94,11 +94,7 @@ func renderMenuGroupHeader(
 						active := btn.Focused() || pressedSig.Get()
 						attrs := []s.Attr{s.Radius(tok.Radius.Small)}
 						if active {
-							if tok.Traits.StrokeElevation {
-								attrs = append(attrs, s.BorderWidth(theme.BorderWidthBase), s.BorderColor(tok.Focus.Ring), s.Background(s.Transparent))
-							} else {
-								attrs = append(attrs, s.BorderWidth(0), s.BorderColor(s.Transparent), s.Background(tok.Selection.Surface))
-							}
+							attrs = append(attrs, s.BorderWidth(0), s.BorderColor(s.Transparent), s.Background(tok.Selection.Surface))
 						} else {
 							attrs = append(attrs, s.BorderWidth(0), s.BorderColor(s.Transparent), s.Background(s.Transparent))
 						}
@@ -198,44 +194,9 @@ func renderMenuInlineSwitch(
 		DisabledReader:     disabled,
 		ReduceMotionReader: reduced,
 		Colors: func(pos float32, dis bool) choiceface.SwitchColors {
-			tok := tokens.Get()
-			if dis {
-				return choiceface.SwitchColors{
-					Track: tok.Disabled.Surface,
-					Thumb: tok.Disabled.Icon,
-					Edge:  tok.Disabled.Border,
-				}
-			}
-			trackColor, thumbColor := menucore.ResolveSwitchColors(
-				toRGBA8(tok.Surface.Inset),
-				toRGBA8(tok.Surface.Canvas),
-				toRGBA8(tok.Action.Primary),
-				toRGBA8(tok.Text.Primary),
-				toRGBA8(tok.Text.Secondary),
-				toRGBA8(tok.Text.Muted),
-				toRGBA8(tok.Action.OnPrimary),
-				toRGBA8(host()),
-				tok.Traits.FlatRestingSurfaces,
-				pos,
-			)
-			edge := tok.Border.Control.Alpha(1 - pos)
-			thumbRim := tok.Border.Control
-			if tok.Traits.StrokeElevation {
-				thumbRim = tok.Text.Primary
-			}
-			thumbShadow := tok.Shadow.Subtle
-			var glow s.Color
-			if thumbShadow.Color.A > 0 {
-				glow = tok.Border.Strong.Mix(tok.Action.Primary, pos)
-			}
-			return choiceface.SwitchColors{
-				Track:       fromRGBA8(trackColor),
-				Thumb:       fromRGBA8(thumbColor),
-				Edge:        edge,
-				ThumbRim:    thumbRim,
-				ThumbShadow: thumbShadow,
-				PressGlow:   glow,
-			}
+			return choiceface.ResolveSwitchColors(tokens.Get(), pos, dis, choiceface.SwitchColorOptions{
+				Host: host(),
+			})
 		},
 	})
 }

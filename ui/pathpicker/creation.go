@@ -4,6 +4,7 @@ import "github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 
 func (s *State) invalidateCreate(closeRow bool) {
 	s.create.Invalidate(closeRow)
+	s.createProblem = pathcore.NameOK
 	if closeRow {
 		s.cache.InvalidateCreateValidation()
 	}
@@ -16,6 +17,7 @@ func (s *State) BeginCreateFolder(initialName string) {
 		return
 	}
 	s.create.BeginDraft(initialName, s.style)
+	s.createProblem = pathcore.NameOK
 
 	s.changed()
 }
@@ -35,6 +37,7 @@ func creationName(name string, style pathcore.Style) string {
 }
 
 func (s *State) submitCreate(parentDir, name, targetDir string, style pathcore.Style, create func(CreateRequest)) {
+	s.createProblem = pathcore.NameOK
 	reqID := requestSeq.Add(1)
 	plan := s.create.BeginRequest(reqID, parentDir, name, targetDir, style)
 	if create != nil {
@@ -79,6 +82,7 @@ func (s *State) ApplyCreateResult(res CreateResult) bool {
 	}, &s.dir, s.currentDir, s.style)
 
 	if outcome.Kind != pathcore.CreateIgnored {
+		s.createProblem = pathcore.NameOK
 		defer s.changed()
 	}
 	switch outcome.Kind {

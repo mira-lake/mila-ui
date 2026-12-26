@@ -28,7 +28,8 @@ func renderInlineCreateRow(h *binding) {
 		if state.create.Error != "" {
 			return state.create.Error
 		}
-		if p := state.validateCreateName(draft.Get(), v.sess.style); p != pathcore.NameOK && strings.TrimSpace(draft.Get()) != "" {
+		d := draft.Get()
+		if p := state.validateCreateName(d, v.sess.style); p != pathcore.NameOK && (state.createProblem != pathcore.NameOK || strings.TrimSpace(d) != "") {
 			return nameProblemMessage(c, p)
 		}
 		return ""
@@ -40,8 +41,10 @@ func renderInlineCreateRow(h *binding) {
 			return
 		}
 		if p := state.validateCreateName(draft.Peek(), v.sess.style); p != pathcore.NameOK {
-			state.create.Error = nameProblemMessage(c, p)
+			state.create.Error = ""
+			state.createProblem = p
 		} else {
+			state.createProblem = pathcore.NameOK
 			state.submitCreate(state.currentDir, draft.Peek(), "", v.sess.style, h.opts.OnCreateDirectory)
 		}
 		state.changed()
@@ -75,7 +78,12 @@ func renderInlineCreateRow(h *binding) {
 					return true
 				}
 				return false
-			}, submit, func(bool) { state.create.Draft = draft.Peek(); state.create.Error = ""; state.changed() }, func() { draft.Set(state.create.Draft) })
+			}, submit, func(bool) {
+				state.create.Draft = draft.Peek()
+				state.create.Error = ""
+				state.createProblem = pathcore.NameOK
+				state.changed()
+			}, func() { draft.Set(state.create.Draft) })
 			canSubmit := ui.NewMemo(func() bool {
 				v := h.view.Get()
 				return !state.create.Pending && state.validateCreateName(draft.Get(), v.sess.style) == pathcore.NameOK && h.opts.OnCreateDirectory != nil

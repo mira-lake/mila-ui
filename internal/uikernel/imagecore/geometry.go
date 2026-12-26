@@ -1,6 +1,10 @@
 package imagecore
 
-import "github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
+import (
+	"math"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
+)
 
 const (
 	defaultThumbnailWidth  = float32(240)
@@ -15,7 +19,26 @@ const (
 	footerClearanceGap   = float32(16)
 	minFlightScale       = float32(0.04)
 	maxFlightScale       = float32(4.0)
+
+	// MaxSVGRasterPixels caps SVG rasterization below the 4096-pixel backend
+	// ceiling with margin for fractional display scale rounding.
+	MaxSVGRasterPixels  = 4094
+	minSVGQuantizePx    = 32
+	svgHysteresisFactor = 1.75
 )
+
+var svgRasterTiers = [...]int{32, 64, 128, 256, 512, 1024, 2048, MaxSVGRasterPixels}
+
+func nearestSVGTier(v float64) int {
+	for i := 0; i < len(svgRasterTiers)-1; i++ {
+		t0 := float64(svgRasterTiers[i])
+		t1 := float64(svgRasterTiers[i+1])
+		if v*v < t0*t1 {
+			return svgRasterTiers[i]
+		}
+	}
+	return svgRasterTiers[len(svgRasterTiers)-1]
+}
 
 // Rect represents a 2D rectangle in device-independent pixels (DIPs).
 type Rect struct {
@@ -35,20 +58,47 @@ func (r Rect) Contains(x, y float32) bool {
 	return x >= r.X && y >= r.Y && x < r.X+r.W && y < r.Y+r.H
 }
 
-// StageInput describes the window dimensions, decoded image size, and footer
-// visibility flags used to resolve the viewer stage and caption clearance.
+// StageInput describes the window dimensions, decoded image size, top toolbar
+// clearance, and footer visibility flags used to resolve the viewer stage and
+// caption clearance.
 type StageInput struct {
-	WindowW     float32
-	WindowH     float32
-	ImageW      float32
-	ImageH      float32
-	HasImage    bool
-	HasTitle    bool
-	HasCaption  bool
-	HasMetadata bool
-	Loading     bool
-	HasError    bool
-	HideCaption bool
+	WindowW          float32
+	WindowH          float32
+	ImageW           float32
+	ImageH           float32
+	ToolbarClearance float32
+	HasImage         bool
+	HasTitle         bool
+	HasCaption       bool
+	HasMetadata      bool
+	Loading          bool
+	HasError         bool
+	HideCaption      bool
+}
+
+func (in StageInput) hasValidImage() bool {
+	return in.HasImage && ValidImageSize(in.ImageW, in.ImageH)
+}
+
+func (in StageInput) footerHeight() float32 {
+	top := !in.HideCaption && (in.HasTitle || in.HasMetadata)
+	sub := (!in.HideCaption && in.HasCaption) || ((in.Loading || in.HasError) && in.hasValidImage())
+	switch {
+	case top && sub:
+		return footerTwoLineH
+	case top || sub:
+		return footerSingleLineH
+	default:
+		return 0
+	}
+}
+
+func stageHeight(windowH, topPad, chromePadY, footerH float32) float32 {
+	bottomPad := stageBottomPadding
+	if footerH > 0 {
+		bottomPad = chromePadY + footerH + footerClearanceGap
+	}
+	return max(float32(1), windowH-topPad-bottomPad)
 }
 
 // StageLayout holds the computed stage bounds, caption-clearance geometry,
@@ -104,19 +154,172 @@ func (l StageLayout) ImageRect(shownW, shownH, shownPanX, shownPanY float32) Rec
 	}
 }
 
+// SnapDevicePixel rounds a device-pixel coordinate using the same half-up
+// snapping rule used by the rendering layer.
+func SnapDevicePixel(v float32) float32 {
+	return float32(math.Floor(float64(v) + 0.5 + 1e-3))
+}
+
+// PaintedImageRect returns the device-pixel-snapped pre-flight image rectangle
+// in window DIPs, guaranteeing at least one device pixel of thickness along
+// each axis so ultra-thin images stay both visible and clickable without
+// changing logical zoom or aspect ratio.
+func (l StageLayout) PaintedImageRect(shownW, shownH, shownPanX, shownPanY, dpiScale float32) Rect {
+	raw := l.ImageRect(shownW, shownH, shownPanX, shownPanY)
+	if !(raw.W > 0) || !(raw.H > 0) {
+		return Rect{}
+	}
+	scale := dpiScale
+	if !finitePositive(scale) {
+		scale = 1
+	}
+	dx0 := SnapDevicePixel(raw.X * scale)
+	dy0 := SnapDevicePixel(raw.Y * scale)
+	dx1 := SnapDevicePixel((raw.X + raw.W) * scale)
+	dy1 := SnapDevicePixel((raw.Y + raw.H) * scale)
+	if dx1 <= dx0 {
+		cx := SnapDevicePixel((raw.X + raw.W*0.5) * scale)
+		dx0, dx1 = cx, cx+1
+	}
+	if dy1 <= dy0 {
+		cy := SnapDevicePixel((raw.Y + raw.H*0.5) * scale)
+		dy0, dy1 = cy, cy+1
+	}
+	return Rect{
+		X: dx0 / scale,
+		Y: dy0 / scale,
+		W: (dx1 - dx0) / scale,
+		H: (dy1 - dy0) / scale,
+	}
+}
+
+// ScreenImageRect returns the painted image rectangle in window DIPs after
+// snapping to device pixels and composing the outer flight translation and
+// scale (anchored at the stage center) over the inner shown rectangle.
+func (l StageLayout) ScreenImageRect(shownW, shownH, shownPanX, shownPanY, flightX, flightY, flightScale, dpiScale float32) Rect {
+	fs := finiteNonNegative(flightScale)
+	if fs <= 0 {
+		return Rect{}
+	}
+	painted := l.PaintedImageRect(shownW, shownH, shownPanX, shownPanY, dpiScale)
+	if !painted.valid() {
+		return Rect{}
+	}
+	fx := finiteOrZero(flightX)
+	fy := finiteOrZero(flightY)
+	if fx == 0 && fy == 0 && fs == 1 {
+		return painted
+	}
+	cx := finiteOrZero(l.CenterX)
+	cy := finiteOrZero(l.CenterY)
+	return Rect{
+		X: cx + fx + (painted.X-cx)*fs,
+		Y: cy + fy + (painted.Y-cy)*fs,
+		W: finiteNonNegative(painted.W * fs),
+		H: finiteNonNegative(painted.H * fs),
+	}
+}
+
+// FlightToInnerPoint maps a window DIP coordinate through the inverse of the
+// active outer flight transform into the inner stage coordinate space.
+func (l StageLayout) FlightToInnerPoint(px, py, flightX, flightY, flightScale float32) (float32, float32) {
+	fs := finiteNonNegative(flightScale)
+	fx := finiteOrZero(flightX)
+	fy := finiteOrZero(flightY)
+	if !(fs > 0) || (fx == 0 && fy == 0 && fs == 1) || !isFinite(px) || !isFinite(py) {
+		return px, py
+	}
+	cx := finiteOrZero(l.CenterX)
+	cy := finiteOrZero(l.CenterY)
+	return cx + (px-cx-fx)/fs, cy + (py-cy-fy)/fs
+}
+
 // ImageOverflows reports whether the shown image dimensions exceed the fitted
-// stage bounds on either axis.
+// stage bounds by more than half a DIP, allowing for fit rounding.
 func (l StageLayout) ImageOverflows(shownW, shownH float32) bool {
 	if !l.stage.valid() {
 		return false
 	}
-	return (isFinite(shownW) && shownW > l.stage.W) || (isFinite(shownH) && shownH > l.stage.H)
+	return l.stage.overflows(finiteOrZero(shownW), finiteOrZero(shownH))
+}
+
+func (stage Rect) overflows(w, h float32) bool {
+	return w > stage.W+0.5 || h > stage.H+0.5
+}
+
+// CanPanDelta reports whether applying pan delta (dx, dy) against the currently
+// visible image dimensions and pan offset would move the clamped pan position.
+func (l StageLayout) CanPanDelta(shownW, shownH, panX, panY, dx, dy float32) bool {
+	if !l.stage.valid() || !finitePositive(shownW) || !finitePositive(shownH) || !isFinite(dx) || !isFinite(dy) {
+		return false
+	}
+	if !l.stage.overflows(shownW, shownH) {
+		return false
+	}
+	curX := clampPanAxis(finiteOrZero(panX), shownW, l.stage.W)
+	curY := clampPanAxis(finiteOrZero(panY), shownH, l.stage.H)
+	nextX := clampPanAxis(curX+dx, shownW, l.stage.W)
+	nextY := clampPanAxis(curY+dy, shownH, l.stage.H)
+	return nextX != curX || nextY != curY
+}
+
+// SVGRasterSize computes integer device-pixel raster dimensions (pw, ph) for
+// an SVG drawn at (wantW, wantH) DIPs at dpiScale, capped to MaxSVGRasterPixels.
+// While gestureActive is true and a cached size is present, it reuses the
+// cached dimensions inside a centered 1.75x hysteresis band and otherwise picks
+// the nearest power-of-two tier so continuous pinch/wheel gestures avoid
+// per-frame re-rasterization and reverse-boundary thrashing.
+func SVGRasterSize(wantW, wantH, dpiScale float32, cachedW, cachedH int, gestureActive bool) (pw, ph int) {
+	if !finitePositive(wantW) || !finitePositive(wantH) {
+		return 0, 0
+	}
+	scale := dpiScale
+	if !finitePositive(scale) {
+		scale = 1
+	}
+	dw := float64(wantW) * float64(scale)
+	dh := float64(wantH) * float64(scale)
+	maxDim := max(dw, dh)
+	if maxDim > MaxSVGRasterPixels {
+		factor := float64(MaxSVGRasterPixels) / maxDim
+		dw *= factor
+		dh *= factor
+		maxDim = float64(MaxSVGRasterPixels)
+	}
+	exactW := max(1, min(MaxSVGRasterPixels, int(math.Round(dw))))
+	exactH := max(1, min(MaxSVGRasterPixels, int(math.Round(dh))))
+
+	if !gestureActive {
+		return exactW, exactH
+	}
+	if maxDim < float64(minSVGQuantizePx) {
+		if cachedW > 0 && cachedH > 0 && max(cachedW, cachedH) == minSVGQuantizePx {
+			return cachedW, cachedH
+		}
+		ratio := float64(minSVGQuantizePx) / maxDim
+		qw := max(1, min(MaxSVGRasterPixels, int(math.Round(dw*ratio))))
+		qh := max(1, min(MaxSVGRasterPixels, int(math.Round(dh*ratio))))
+		return qw, qh
+	}
+	if cachedW > 0 && cachedH > 0 {
+		cachedMajor := float64(max(cachedW, cachedH))
+		if maxDim*svgHysteresisFactor >= cachedMajor && maxDim <= cachedMajor*svgHysteresisFactor {
+			return cachedW, cachedH
+		}
+	}
+	tier := nearestSVGTier(maxDim)
+	// Scale from unrounded maxDim so the quantized major axis equals tier
+	// exactly without rounding drift at small sizes.
+	ratio := float64(tier) / maxDim
+	qw := max(1, min(MaxSVGRasterPixels, int(math.Round(dw*ratio))))
+	qh := max(1, min(MaxSVGRasterPixels, int(math.Round(dh*ratio))))
+	return qw, qh
 }
 
 // FlightMotion computes continuous enter and exit flight deltas from a live
 // trigger rectangle to the fitted and currently shown stage boxes. When trigger
-// or image dimensions are invalid, HasTrigger is false so callers fall back to
-// an in-place fade.
+// is invalid or lies completely outside the window, HasTrigger is false so
+// callers fall back to an in-place fade.
 func (l StageLayout) FlightMotion(shownW, shownH, shownPanX, shownPanY float32, trigger Rect) FlightMotion {
 	if !trigger.valid() || !finitePositive(l.FitW) || !finitePositive(l.FitH) || !finitePositive(shownW) || !finitePositive(shownH) {
 		return FlightMotion{}
@@ -124,11 +327,14 @@ func (l StageLayout) FlightMotion(shownW, shownH, shownPanX, shownPanY float32, 
 	if !isFinite(l.CenterX) || !isFinite(l.CenterY) {
 		return FlightMotion{}
 	}
+	if finitePositive(l.WindowW) && finitePositive(l.WindowH) {
+		if trigger.X+trigger.W <= 0 || trigger.X >= l.WindowW ||
+			trigger.Y+trigger.H <= 0 || trigger.Y >= l.WindowH {
+			return FlightMotion{}
+		}
+	}
 	tcx := trigger.X + trigger.W*0.5
 	tcy := trigger.Y + trigger.H*0.5
-	img := l.ImageRect(shownW, shownH, shownPanX, shownPanY)
-	imgCX := img.X + img.W*0.5
-	imgCY := img.Y + img.H*0.5
 
 	enterRatio := minFiniteRatio(trigger.W, l.FitW, trigger.H, l.FitH)
 	exitRatio := minFiniteRatio(trigger.W, shownW, trigger.H, shownH)
@@ -137,8 +343,10 @@ func (l StageLayout) FlightMotion(shownW, shownH, shownPanX, shownPanY float32, 
 
 	enterX := tcx - l.CenterX
 	enterY := tcy - l.CenterY
-	exitX := tcx - imgCX
-	exitY := tcy - imgCY
+	// Outer flight scale multiplies inner pan around (CenterX, CenterY), so the
+	// exit translation compensates for exitScale * shownPan to land on (tcx, tcy).
+	exitX := tcx - l.CenterX - exitScale*finiteOrZero(shownPanX)
+	exitY := tcy - l.CenterY - exitScale*finiteOrZero(shownPanY)
 	if !isFinite(enterX) || !isFinite(enterY) || !isFinite(exitX) || !isFinite(exitY) {
 		return FlightMotion{}
 	}

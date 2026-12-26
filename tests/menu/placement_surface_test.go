@@ -310,3 +310,130 @@ func TestDropdownMenuAccountsForIconAndSubtleBadgeWidths(t *testing.T) {
 		t.Fatalf("subtle+text badge panel width = %g, want >= solid panel %g + 1.5", subtleBetaPanel.W, solidBetaPanel.W)
 	}
 }
+
+func TestDropdownMenuSidePlacementUsesDirectionalChevron(t *testing.T) {
+	detectChevronDir := func(t *testing.T, tt *ui.Tester, trig ui.Rect, rtl bool) string {
+		t.Helper()
+		img := tt.Image()
+		bg := img.RGBAAt(int(trig.X+trig.W/2), int(trig.Y+3))
+		// Trailing icon sits at the right edge in LTR and left edge in RTL.
+		x0, x1 := int(trig.X+trig.W-26), int(trig.X+trig.W-6)
+		if rtl {
+			x0, x1 = int(trig.X+6), int(trig.X+26)
+		}
+		y0, y1 := int(trig.Y+6), int(trig.Y+trig.H-6)
+
+		minX, maxX, minY, maxY := x1, x0, y1, y0
+		type pt struct{ x, y int }
+		var ink []pt
+		for y := y0; y <= y1; y++ {
+			for x := x0; x <= x1; x++ {
+				p := img.RGBAAt(x, y)
+				diff := absDiffU8Menu(p.R, bg.R) + absDiffU8Menu(p.G, bg.G) + absDiffU8Menu(p.B, bg.B)
+				if diff > 80 {
+					ink = append(ink, pt{x, y})
+					if x < minX {
+						minX = x
+					}
+					if x > maxX {
+						maxX = x
+					}
+					if y < minY {
+						minY = y
+					}
+					if y > maxY {
+						maxY = y
+					}
+				}
+			}
+		}
+		if len(ink) < 4 {
+			t.Fatalf("missing chevron ink pixels in (%d..%d, %d..%d): count=%d", x0, x1, y0, y1, len(ink))
+		}
+		w, h := maxX-minX, maxY-minY
+		if h > w {
+			// Lateral chevron: compare vertical span on left vs right edge.
+			lMin, lMax, rMin, rMax := maxY, minY, maxY, minY
+			for _, p := range ink {
+				if p.x <= minX+1 {
+					lMin = min(lMin, p.y)
+					lMax = max(lMax, p.y)
+				}
+				if p.x >= maxX-1 {
+					rMin = min(rMin, p.y)
+					rMax = max(rMax, p.y)
+				}
+			}
+			if lMax-lMin > rMax-rMin {
+				return "right"
+			}
+			return "left"
+		}
+		// Vertical chevron: compare horizontal span on top vs bottom edge.
+		tMin, tMax, bMin, bMax := maxX, minX, maxX, minX
+		for _, p := range ink {
+			if p.y <= minY+1 {
+				tMin = min(tMin, p.x)
+				tMax = max(tMax, p.x)
+			}
+			if p.y >= maxY-1 {
+				bMin = min(bMin, p.x)
+				bMax = max(bMax, p.x)
+			}
+		}
+		if tMax-tMin > bMax-bMin {
+			return "down"
+		}
+		return "up"
+	}
+
+	cases := []struct {
+		name       string
+		placement  menu.Placement
+		dir        ui.Direction
+		wantClosed string
+		wantOpen   string
+	}{
+		{"after-ltr", menu.After, ui.LeftToRight, "right", "right"},
+		{"before-ltr", menu.Before, ui.LeftToRight, "left", "left"},
+		{"after-rtl", menu.After, ui.RightToLeft, "left", "left"},
+		{"before-rtl", menu.Before, ui.RightToLeft, "right", "right"},
+		{"below-ltr", menu.BelowStart, ui.LeftToRight, "down", "up"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			open := ui.NewSignal(false)
+			h := testkit.New(t, func() {
+				ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+					menu.DropdownMenu(open, menuChoices(), menu.Options{
+						Label:     prop.Str("Actions"),
+						Placement: tc.placement,
+						OnAction:  func(string) {},
+					})
+				})
+			}, testkit.WithSize(760, 260), testkit.WithMode(theme.AppearanceLight))
+			tt := h.Tester
+			tt.SetDirection(tc.dir)
+			tt.Frame()
+
+			trig := menuAccess(t, tt, ui.RoleMenuButton, "Actions").Bounds
+			if got := detectChevronDir(t, tt, trig, tc.dir == ui.RightToLeft); got != tc.wantClosed {
+				t.Fatalf("%s closed chevron = %q, want %q", tc.name, got, tc.wantClosed)
+			}
+			open.Set(true)
+			tt.Frame()
+			trig = menuAccess(t, tt, ui.RoleMenuButton, "Actions").Bounds
+			if got := detectChevronDir(t, tt, trig, tc.dir == ui.RightToLeft); got != tc.wantOpen {
+				t.Fatalf("%s open chevron = %q, want %q", tc.name, got, tc.wantOpen)
+			}
+		})
+	}
+}
+
+func absDiffU8Menu(a, b uint8) int {
+	if a > b {
+		return int(a - b)
+	}
+	return int(b - a)
+}
