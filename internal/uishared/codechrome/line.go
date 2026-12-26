@@ -40,17 +40,7 @@ func (p PanelRenderer) GoToLineWithReveal(bar ui.Element, g *editor.GoToLineBar,
 	)
 	tokens := paintutil.ObserveTheme(panel)
 	panel.Style(s.Dynamic(func() s.Attr {
-		tok := tokens.Get()
-		surface, border, radius := tok.Surface.Raised, tok.Border.Base, tok.Radius.Control
-		if tok.Native != nil {
-			surface, border, radius = tok.Native.Surface, tok.Native.Border, max(tok.Native.Radius, 0)
-		}
-		return s.Of(
-			s.Background(surface),
-			s.BorderWidth(theme.BorderWidthBase),
-			s.BorderColor(border),
-			s.Radius(radius),
-		)
+		return panelSurface(tokens.Get())
 	}))
 	bindVisiblePanelFocus(panel, g.Close)
 
@@ -76,22 +66,13 @@ func (p PanelRenderer) GoToLineWithReveal(bar ui.Element, g *editor.GoToLineBar,
 						}
 					})
 				}
-				p.action(QuietTool(func() string {
-					return i18n.TextFor(i18n.ResolveLocaleIn(c), "codeBlockCloseFind", nil)
-				}, icons.X()).Style(s.Shrink(0)), g.Close)
+				p.action(QuietTool(i18n.Live(c, "codeBlockCloseFind"), icons.X()).Style(s.Shrink(0)), g.Close)
 			})
 			ui.Text(func() string {
 				_ = g.Range().Get()
 				_ = g.Status().Get()
 				return i18n.TextFor(i18n.ResolveLocaleIn(c), "codeEditorLineCount", map[string]any{"count": g.LineCount()})
-			}).Style(s.Dynamic(func() s.Attr {
-				tok := tokens.Get()
-				muted := tok.Text.Muted
-				if tok.Native != nil {
-					muted = tok.Native.TextMuted
-				}
-				return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(muted))
-			}))
+			}).Style(panelCaption(tokens))
 		}).Style(s.Direction(s.Vertical), s.Width(s.Fill), s.MinWidth(0), s.Gap(4))
 	})
 }
@@ -116,17 +97,7 @@ func ReaderGoToLine(bar ui.Element, g *editor.GoToLineBar) {
 	tokens := paintutil.ObserveTheme(panel)
 	panel.Style(s.Dynamic(func() s.Attr {
 		tok := tokens.Get()
-		surface, border, radius := tok.Surface.Raised, tok.Border.Base, tok.Radius.Control
-		if tok.Native != nil {
-			surface, border, radius = tok.Native.Surface, tok.Native.Border, max(tok.Native.Radius, 0)
-		}
-		return s.Of(
-			s.Background(surface),
-			s.BorderWidth(theme.BorderWidthBase),
-			s.BorderColor(border),
-			s.Radius(radius),
-			tok.Shadow.Card.Attr(),
-		)
+		return s.Of(panelSurface(tok), tok.Shadow.Card.Attr())
 	}))
 	bindVisiblePanelFocus(panel, g.Close)
 
@@ -140,9 +111,7 @@ func ReaderGoToLine(bar ui.Element, g *editor.GoToLineBar) {
 				_ = g.Status().Get()
 				return i18n.TextFor(i18n.ResolveLocaleIn(c), "codeBlockLineRange", map[string]any{"lines": g.LineCount()})
 			})
-			field.Element.Label(func() string {
-				return i18n.TextFor(i18n.ResolveLocaleIn(c), "codeEditorGoToLine", nil)
-			}).Style(
+			field.Element.Label(i18n.Live(c, "codeEditorGoToLine")).Style(
 				s.Width(220),
 				s.MinWidth(0),
 				s.MinHeight(24),

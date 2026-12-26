@@ -99,15 +99,13 @@ func CollectionView[V ui.ListValue[ui.TableColumn]](st *State, columns V, cell f
 	if st != nil && st.tree.Closed() {
 		return ui.Element{}
 	}
-	readCols, liveCols, initCols := readers.InitialList[ui.TableColumn](columns)
-	return mountCollectionView(st, readCols, liveCols, initCols, cell, o)
+	cols := treeColumns(readers.SplitList[ui.TableColumn](columns))
+	return mountCollectionView(st, cols, cell, o)
 }
 
 func mountCollectionView(
 	st *State,
-	readCols func() []ui.TableColumn,
-	liveCols bool,
-	initCols []ui.TableColumn,
+	cols *columnSource,
 	cell func(id string, col int),
 	o CollectionOptions,
 ) ui.Element {
@@ -308,7 +306,7 @@ func mountCollectionView(
 						treeOpts.Borderless = true
 						treeOpts.HideSortColumnSurface = true
 					}
-					el := mountTreeTable(st, readCols, liveCols, initCols, cell, treeOpts, &returnFocus)
+					el := mountTreeTable(st, cols, cell, treeOpts, &returnFocus)
 					if el.Valid() {
 						el.Style(s.Size(s.Fill, s.Fill), s.MinHeight(0))
 					}

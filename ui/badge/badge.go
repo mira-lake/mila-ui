@@ -496,22 +496,36 @@ func mountBadge(readCount func() int, countLive bool, readText func() string, te
 		v, _ := resolveIndicatorVisual(readCount, readText, o, overflowText, true)
 		return v
 	}
-	if !dyn {
-		initVisual := readers.UntrackValue(resolveVisual)
-		src := indicatorSource{
-			visual:     func() indicatorVisual { return initVisual },
-			decorative: readers.Fixed(o.Decorative),
-		}
-		return renderIndicator(c, nil, nil, src, false, captureCutoutColor(c), false)
-	}
-	visualMemo := ui.NewMemo(resolveVisual)
 	src := indicatorSource{
-		visual:     visualMemo.Get,
-		icon:       o.Icon,
-		label:      o.Label,
+		visual:     indicatorReader(resolveVisual, dyn),
 		decorative: readers.Fixed(o.Decorative),
 	}
-	return renderIndicator(c, nil, nil, src, true, captureCutoutColor(c), false)
+	if dyn {
+		src.icon = o.Icon
+		src.label = o.Label
+	}
+	return renderIndicator(c, nil, nil, src, dyn, captureCutoutColor(c), false)
+}
+
+// Keep the full visual snapshot local. Only its revision needs a reactive memo.
+func indicatorReader(resolve func() indicatorVisual, dynamic bool) func() indicatorVisual {
+	var current indicatorVisual
+	if !dynamic {
+		readers.Untrack(func() { current = resolve() })
+		return func() indicatorVisual { return current }
+	}
+	revision := readers.VersionMemo(func() bool {
+		next := resolve()
+		if current == next {
+			return false
+		}
+		current = next
+		return true
+	})
+	return func() indicatorVisual {
+		revision.Get()
+		return current
+	}
 }
 
 func statusLabelIncludesPresence(label, status string) bool {
@@ -608,21 +622,11 @@ func mountStatusBadge(readLabel func() string, labelDyn bool, initLabel string, 
 			v, _ := resolveIndicatorVisual(nil, nil, dotOpts, "", false)
 			return v
 		}
-		if !dotDyn {
-			initVisual := readers.UntrackValue(resolveDot)
-			src := indicatorSource{
-				visual:     func() indicatorVisual { return initVisual },
-				decorative: readers.Fixed(true),
-			}
-			renderIndicator(c, tokens, disabled, src, false, cutoutScope, false)
-			return
-		}
-		dotMemo := ui.NewMemo(resolveDot)
 		src := indicatorSource{
-			visual:     dotMemo.Get,
+			visual:     indicatorReader(resolveDot, dotDyn),
 			decorative: readers.Fixed(true),
 		}
-		renderIndicator(c, tokens, disabled, src, true, cutoutScope, false)
+		renderIndicator(c, tokens, disabled, src, dotDyn, cutoutScope, false)
 	}
 
 	row.Children(func() {

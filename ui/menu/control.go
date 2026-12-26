@@ -91,14 +91,11 @@ func renderMenuGroupHeader(
 					s.Cursor(s.CursorPointer),
 					s.Dynamic(func() s.Attr {
 						tok := tokens.Get()
-						active := btn.Focused() || pressedSig.Get()
-						attrs := []s.Attr{s.Radius(tok.Radius.Small)}
-						if active {
-							attrs = append(attrs, s.BorderWidth(0), s.BorderColor(s.Transparent), s.Background(tok.Selection.Surface))
-						} else {
-							attrs = append(attrs, s.BorderWidth(0), s.BorderColor(s.Transparent), s.Background(s.Transparent))
+						bg := s.Transparent
+						if btn.Focused() || pressedSig.Get() {
+							bg = tok.Selection.Surface
 						}
-						return s.Of(attrs...)
+						return s.Of(s.Radius(tok.Radius.Small), s.BorderWidth(0), s.BorderColor(s.Transparent), s.Background(bg))
 					}),
 				)
 				btn.OnClick(func() {
@@ -133,12 +130,12 @@ func renderMenuInlineCheckbox(
 	disabled ui.Reader[bool],
 	reduced ui.Reader[bool],
 ) {
-	stateReader := ui.NewMemo(func() ui.CheckState {
+	stateReader := readers.MemoFunc(func() ui.CheckState {
 		if readers.Flag(checked) {
 			return ui.CheckOn
 		}
 		return ui.CheckOff
-	})
+	}, func(a, b ui.CheckState) bool { return a == b })
 	choiceface.CheckboxBox(item, choiceface.CheckboxBoxOptions{
 		Size:               16,
 		RadiusFunc:         func() float32 { return tokens.Get().Radius.Small },
@@ -210,12 +207,12 @@ func renderMenuVisibilityIcon(
 	highlighted ui.Reader[bool],
 	disabled ui.Reader[bool],
 ) {
-	glyphMemo := readers.MemoFunc(func() *ui.SVG {
+	glyphMemo := memoIcon(func() *ui.SVG {
 		if !readers.Flag(visible) {
 			return icons.EyeOff()
 		}
 		return icons.Eye()
-	}, func(a, b *ui.SVG) bool { return a == b })
+	})
 	ui.Box().Style(
 		s.Width(menucore.VisibilitySlotSize),
 		s.Height(menucore.VisibilitySlotSize),
