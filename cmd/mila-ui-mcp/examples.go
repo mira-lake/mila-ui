@@ -121,14 +121,21 @@ func (c componentCatalog) packageExample(pkg, overview string) componentExample 
 	}
 	var fallback []sourceLocation
 	remaining := maxExampleBytes
-	// Prefer the package's own forms, then include its use in compositions.
-	for _, primary := range []bool{true, false} {
+	// Prefer explicit calls in the package's own forms, then compositions.
+	// Keep topic-only fragments as a last resort.
+	const (
+		own = iota
+		composition
+		topic
+	)
+	for tier := own; tier <= topic; tier++ {
+		primary := tier != composition
 		for _, module := range c.modules {
 			for _, f := range module.forms {
 				if (f.Package == pkg) != primary {
 					continue
 				}
-				if primary {
+				if tier == own {
 					if fallback == nil {
 						fallback = f.sources
 					}
@@ -137,7 +144,7 @@ func (c componentCatalog) packageExample(pkg, overview string) componentExample 
 					}
 				}
 				for _, example := range f.examples {
-					if !slices.Contains(example.packages, pkg) && (!primary || len(example.packages) > 0) {
+					if tier == topic && len(example.packages) != 0 || tier != topic && !slices.Contains(example.packages, pkg) {
 						continue
 					}
 					if slices.Contains(result.Examples, example.code) {

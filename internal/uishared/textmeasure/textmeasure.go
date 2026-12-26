@@ -6,8 +6,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// DefaultCap is the default maximum number of entries retained by a Table
-// before it clears and refills.
+// DefaultCap is the default entry limit per generation of a Table.
 const DefaultCap = 256
 
 // Key identifies a single-line text measurement string and typography style.
@@ -147,18 +146,18 @@ func (m *Single) measure(c *ui.Context, key Key, fn func(*ui.Context, Key) float
 	return w
 }
 
-// Table caches single-line measured widths in a bounded map. When the table
-// reaches its capacity (Cap if positive, otherwise DefaultCap) or when the
-// window typography environment changes, it clears before inserting new keys.
+// Table caches single-line widths in two generations. A full generation
+// becomes the previous one on the next insertion. Hits in the previous
+// generation are promoted to the current one. A change to the window's
+// typography environment invalidates both generations.
 // Its zero value is ready to use on the UI thread.
 type Table struct {
-	// Cap sets the maximum number of cached entries before clearing.
+	// Cap limits each generation. The table holds at most twice this many entries.
 	// Non-positive values use DefaultCap.
 	Cap int
 
-	hasEnv  bool
-	env     envKey
-	entries map[Key]float32
+	env               envKey
+	entries, previous map[Key]float32
 }
 
 func (t *Table) limit() int {
@@ -168,14 +167,12 @@ func (t *Table) limit() int {
 	return DefaultCap
 }
 
-// Measure returns the intrinsic single-line width of key in the current window,
-// caching up to the table's capacity for the current typography environment.
+// Measure returns the cached or newly measured width of key in the current window.
 func (t *Table) Measure(key Key) float32 {
 	return t.MeasureIn(ui.Current(), key)
 }
 
-// MeasureIn returns the intrinsic single-line width of key in c, caching up to
-// the table's capacity for the current window typography environment.
+// MeasureIn returns the cached or newly measured width of key in c.
 func (t *Table) MeasureIn(c *ui.Context, key Key) float32 {
 	return t.measure(c, key, measureContext)
 }
@@ -192,21 +189,25 @@ func (t *Table) measure(c *ui.Context, key Key, fn func(*ui.Context, Key) float3
 		return fn(c, eff)
 	}
 	limit := t.limit()
-	if !t.hasEnv || t.env != env {
+	if t.env != env || len(t.entries) > limit || len(t.previous) > limit {
+		t.Clear()
 		t.env = env
-		t.hasEnv = true
-		clear(t.entries)
-	} else if len(t.entries) > limit {
-		clear(t.entries)
 	} else if w, ok := t.entries[eff]; ok {
 		return w
 	}
-	if t.entries == nil {
-		t.entries = make(map[Key]float32, min(limit, 32))
-	} else if len(t.entries) >= limit {
+	// Look up the width before rotating: the key being promoted may be
+	// the last one needed from the generation we are about to recycle.
+	w, ok := t.previous[eff]
+	if !ok {
+		w = fn(c, eff)
+	}
+	if len(t.entries) == limit {
+		t.entries, t.previous = t.previous, t.entries
 		clear(t.entries)
 	}
-	w := fn(c, eff)
+	if t.entries == nil {
+		t.entries = make(map[Key]float32, min(limit, 32))
+	}
 	t.entries[eff] = w
 	return w
 }
@@ -217,7 +218,7 @@ func (t *Table) Clear() {
 		return
 	}
 	clear(t.entries)
-	t.hasEnv = false
+	clear(t.previous)
 	t.env = envKey{}
 }
 
