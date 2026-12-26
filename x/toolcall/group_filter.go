@@ -36,6 +36,8 @@ const (
 // to this execution group.
 type GroupFilter struct {
 	// ID is the stable category identifier matched by GroupState.Includes.
+	// Only the first occurrence of each ID participates, even when its
+	// count is zero. Later entries cannot override its label or priority.
 	ID string
 	// Label is the localized display name rendered on the category filter chip.
 	Label string
@@ -45,10 +47,22 @@ type GroupFilter struct {
 	Priority GroupFilterPriority
 }
 
-func (f GroupFilter) populated() bool { return f.ID != "" && f.Count > 0 }
+func (f GroupFilter) populated(seen map[string]bool) bool {
+	if _, duplicate := seen[f.ID]; duplicate || f.ID == "" {
+		return false
+	}
+	seen[f.ID] = f.Count > 0
+	return seen[f.ID]
+}
 
 func hasPopulatedFilters(filters []GroupFilter) bool {
-	return slices.ContainsFunc(filters, GroupFilter.populated)
+	seen := make(map[string]bool)
+	for _, f := range filters {
+		if f.populated(seen) {
+			return true
+		}
+	}
+	return false
 }
 
 // Filter returns the selected category ID and registers a reactive dependency
@@ -102,12 +116,11 @@ func (st *GroupState) syncCheckedSigs(filters []GroupFilter) {
 	if st.checkedSigs == nil && len(filters) > 0 {
 		st.checkedSigs = make(map[string]*ui.Signal[bool], len(filters))
 	}
-	live := make(map[string]struct{}, len(filters))
+	live := make(map[string]bool, len(filters))
 	for _, f := range filters {
-		if !f.populated() {
+		if !f.populated(live) {
 			continue
 		}
-		live[f.ID] = struct{}{}
 		want := f.ID == selected
 		sig := st.checkedSigs[f.ID]
 		if sig == nil {
@@ -117,7 +130,7 @@ func (st *GroupState) syncCheckedSigs(filters []GroupFilter) {
 		}
 	}
 	for id := range st.checkedSigs {
-		if _, ok := live[id]; !ok {
+		if !live[id] {
 			delete(st.checkedSigs, id)
 		}
 	}
@@ -164,14 +177,16 @@ func mountToolGroupFilters(
 	).HitTest(paintutil.NoHit)
 
 	// Checked signals are reconciled by Group and OnAction.
+	var ordered []cardcore.OrderedFilter
 	groups := func() []toolbar.Group {
 		if empty() {
+			ordered = nil
 			return nil
 		}
 		_ = state.ensureFilterSig().Get()
 		_ = state.ensureRevSig().Get()
 		coreFilters := state.copyCoreFilters(filters())
-		ordered := cardcore.OrderFilters(nil, coreFilters, state.core.Filter())
+		ordered = cardcore.OrderFilters(ordered, coreFilters, state.core.Filter())
 		items := make([]toolbar.Item, len(ordered))
 		for i, f := range ordered {
 			sig := state.checkedSigs[f.ID]
