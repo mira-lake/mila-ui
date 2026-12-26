@@ -44,10 +44,17 @@ func noise(n int) float32 {
 	return float32(x&65535) / 65535
 }
 
+func grainSeed(line, k int) int {
+	h := uint32(line+1)*0x9e3779b9 ^ uint32(k+1)*0x85ebca6b
+	h ^= h >> 16
+	return int(h & 0x0fffffff)
+}
+
 const (
-	coverBandTop    = 7
-	coverBandHeight = 14
-	coverBandStep   = 20
+	coverBandTop     = 7
+	coverBandHeight  = 14
+	coverBandStep    = 20
+	grainThrowMargin = float32(60)
 )
 
 // Bands depend on the measured box, never the concealed glyphs. Their ragged
@@ -148,15 +155,24 @@ func (f coverFrame) paint(p *ui.Painter, r ui.Rect, amount float32, animating bo
 				p.Fill(band, f.ink.Alpha(.032*hoverFade), band.H/2)
 			}
 		}
-		area := float32(0)
-		for i := range lines {
-			band := coverBand(r, i, lines, f.rtl)
-			area += band.W * band.H
-			if area >= 800*4.2 {
-				break
-			}
+		grainMargin := float32(0)
+		if amount > 0 {
+			grainMargin = grainThrowMargin
 		}
-		count := min(800, max(72, int(area/4.2)))
+		first, last := visibleBandRange(r, visible, lines, grainMargin)
+		if last <= first {
+			return
+		}
+		visibleArea := float32(0)
+		for line := first; line < last; line++ {
+			band := coverBand(r, line, lines, f.rtl)
+			visibleArea += band.W * band.H
+		}
+		if visibleArea <= 0 {
+			return
+		}
+		visibleLines := last - first
+		totalCount := min(800, max(72, int(visibleArea/4.2)))
 		hoverBoost := float32(1)
 		if f.hovered {
 			hoverBoost = 1.18
@@ -164,58 +180,68 @@ func (f coverFrame) paint(p *ui.Painter, r ui.Rect, amount float32, animating bo
 		// During concealment, keep returning particles close to the bands
 		// instead of throwing the visible silhouette outside the clip.
 		spread := (1 - f.coverFloor) * (1 - f.coverFloor)
-		for i := range count {
-			band := coverBand(r, i%lines, lines, f.rtl)
-			tier := noise(i*7 + 4)
-			var size, baseAlpha float32
-			switch {
-			case tier > .92:
-				size = 2.3 + .5*noise(i*7+8)
-				baseAlpha = .76
-			case tier > .60:
-				size = 1.65 + .45*noise(i*7+8)
-				baseAlpha = .58
-			default:
-				size = 1.05 + .35*noise(i*7+8)
-				baseAlpha = .36
+		for line := first; line < last; line++ {
+			band := coverBand(r, line, lines, f.rtl)
+			lineCount := totalCount
+			if visibleLines > 1 {
+				lineCount = max(1, int(float32(totalCount)*(band.W*band.H)/visibleArea+0.5))
 			}
-			anchorX := noise(i*7) * max(1, band.W-size)
-			anchorY := noise(i*7+1) * max(1, band.H-size)
-			phase1 := float64(noise(i*7+2)) * 2 * math.Pi
-			phase2 := float64(noise(i*7+5)) * 2 * math.Pi
-			freq := 1.1 + float64(noise(i*7+9))*1.4
-			driftX := (2.2 + 2.8*noise(i*7+10)) * float32(math.Sin(float64(t)*freq+phase1))
-			driftY := (1.4 + 2.0*noise(i*7+11)) * float32(math.Cos(float64(t)*freq*.78+phase2))
-			localX := min(max(0, anchorX+driftX), max(0, band.W-size))
-			localY := min(max(0, anchorY+driftY), max(0, band.H-size))
-			x := band.X + localX
-			y := band.Y + localY
-			local := cleared(ui.Point{X: x, Y: y}, origin, far, amount, f.coverFloor)
-			if local >= 1 {
-				continue
+			for k := range lineCount {
+				base := grainSeed(line, k)
+				tier := noise(base + 4)
+				var size, baseAlpha float32
+				switch {
+				case tier > .92:
+					size = 2.3 + .5*noise(base+8)
+					baseAlpha = .76
+				case tier > .60:
+					size = 1.65 + .45*noise(base+8)
+					baseAlpha = .58
+				default:
+					size = 1.05 + .35*noise(base+8)
+					baseAlpha = .36
+				}
+				anchorX := noise(base) * max(1, band.W-size)
+				anchorY := noise(base+1) * max(1, band.H-size)
+				phase1 := float64(noise(base+2)) * 2 * math.Pi
+				phase2 := float64(noise(base+5)) * 2 * math.Pi
+				freq := 1.1 + float64(noise(base+9))*1.4
+				driftX := (2.2 + 2.8*noise(base+10)) * float32(math.Sin(float64(t)*freq+phase1))
+				driftY := (1.4 + 2.0*noise(base+11)) * float32(math.Cos(float64(t)*freq*.78+phase2))
+				localX := min(max(0, anchorX+driftX), max(0, band.W-size))
+				localY := min(max(0, anchorY+driftY), max(0, band.H-size))
+				x := band.X + localX
+				y := band.Y + localY
+				local := float32(0)
+				if amount > 0 {
+					local = cleared(ui.Point{X: x, Y: y}, origin, far, amount, f.coverFloor)
+					if local >= 1 {
+						continue
+					}
+				}
+				edgeAlpha := smoothEdgeFade(localX+size/2, band.W, 10)
+				if local > 0 {
+					eased := ui.EaseOut(local) * spread
+					dx, dy := x-origin.X, y-origin.Y
+					d := max(1, float32(math.Hypot(float64(dx), float64(dy))))
+					throw := (18 + 30*noise(base+6)) * eased
+					// Add slight tangential curl and upward lift so particles disperse organically.
+					curl := (noise(base+12) - .5) * 14 * eased
+					x += dx/d*throw - dy/d*curl
+					y += dy/d*throw + dx/d*curl - 5*eased
+					size *= 1 - .35*eased
+				}
+				twinkle := .42 + .58*float32(math.Sin(float64(noise(base+3)*2*math.Pi)+float64(t)*(1.4+2.2*float64(noise(base+13))))*.5+.5)
+				ink := f.ink
+				if tier <= .92 && k%4 == 0 {
+					ink = f.secondary
+				}
+				alpha := min(1, baseAlpha*hoverBoost*twinkle*edgeAlpha*(1-local)*(1-local))
+				if alpha <= .01 {
+					continue
+				}
+				p.Fill(ui.Rect{X: x, Y: y, W: size, H: size}, ink.Alpha(alpha), size/2)
 			}
-			edgeAlpha := smoothEdgeFade(localX+size/2, band.W, 10)
-			if local > 0 {
-				eased := ui.EaseOut(local) * spread
-				dx, dy := x-origin.X, y-origin.Y
-				d := max(1, float32(math.Hypot(float64(dx), float64(dy))))
-				throw := (18 + 30*noise(i*7+6)) * eased
-				// Add slight tangential curl and upward lift so particles disperse organically.
-				curl := (noise(i*7+12) - .5) * 14 * eased
-				x += dx/d*throw - dy/d*curl
-				y += dy/d*throw + dx/d*curl - 5*eased
-				size *= 1 - .35*eased
-			}
-			twinkle := .42 + .58*float32(math.Sin(float64(noise(i*7+3)*2*math.Pi)+float64(t)*(1.4+2.2*float64(noise(i+91))))*.5+.5)
-			ink := f.ink
-			if tier <= .92 && i%4 == 0 {
-				ink = f.secondary
-			}
-			alpha := min(1, baseAlpha*hoverBoost*twinkle*edgeAlpha*(1-local)*(1-local))
-			if alpha <= .01 {
-				continue
-			}
-			p.Fill(ui.Rect{X: x, Y: y, W: size, H: size}, ink.Alpha(alpha), size/2)
 		}
 	})
 }
@@ -290,17 +316,26 @@ func (f coverFrame) emitVeil(r, visible ui.Rect, lines int, origin ui.Point, far
 }
 
 func (f coverFrame) paintVeil(p *ui.Painter, r, visible ui.Rect, lines int, origin ui.Point, far, amount, t float32) {
-	clearInk := paintutil.TransparentOf(f.ink)
+	// Feathered layered fills approximate the soft sheen without per-band
+	// gradient stop slices or boxed gradient interface allocations.
+	sheenLayers := [4]float32{1.0, .74, .48, .24}
 	f.emitVeil(r, visible, lines, origin, far, amount, t, func(d veilBandDraw) {
 		p.Fill(d.band, d.fill, d.radius)
 		p.Border(d.band, d.border, .5, d.radius)
+		if d.sheenCenter.A == 0 || d.sheen.W <= 0 || d.sheen.X+d.sheen.W <= d.band.X || d.sheen.X >= d.band.X+d.band.W {
+			return
+		}
+		layerAlpha := float32(d.sheenCenter.A) / (255 * float32(len(sheenLayers)))
+		layerColor := f.ink.Alpha(layerAlpha)
+		if layerColor.A == 0 {
+			return
+		}
 		p.Clip(d.band, d.radius, func() {
-			stops := [3]ui.GradientStop{
-				{Color: clearInk, At: 0},
-				{Color: d.sheenCenter, At: .5},
-				{Color: clearInk, At: 1},
+			cx := d.sheen.X + d.sheen.W/2
+			for _, frac := range sheenLayers {
+				w := d.sheen.W * frac
+				p.Fill(ui.Rect{X: cx - w/2, Y: d.sheen.Y, W: w, H: d.sheen.H}, layerColor, d.radius)
 			}
-			p.FillGradient(d.sheen, ui.LinearGradient{Angle: 108, Stops: stops[:]}, 0)
 		})
 	})
 }
@@ -328,7 +363,10 @@ func (f coverFrame) emitPixel(
 	}
 	ptr := finitePoint(f.pointer)
 	px, py := r.X+ptr.X, r.Y+ptr.Y
-	diamondFar := max(1, max(origin.X-r.X, r.X+r.W-origin.X)+max(origin.Y-r.Y, r.Y+r.H-origin.Y))
+	var diamondFar float32
+	if amount > 0 {
+		diamondFar = max(1, max(origin.X-r.X, r.X+r.W-origin.X)+max(origin.Y-r.Y, r.Y+r.H-origin.Y))
+	}
 	// Skip entire bands outside the clip before doing any cell work.
 	first, last := visibleBandRange(r, visible, lines, 0)
 	phase := float32(math.Mod(float64(t/3.6), 1))
@@ -357,15 +395,15 @@ func (f coverFrame) emitPixel(
 				idx := i*4096 + row*512 + col
 				n1 := noise(idx*7 + 1)
 				n2 := noise(idx*7 + 3)
-				// Diamond front with subtle per-cell decode jitter.
-				dist := float32(math.Abs(float64(cx-origin.X)) + math.Abs(float64(cy-origin.Y)))
-				hit := .50*(1-float32(math.Cbrt(float64(1-min(1, dist/diamondFar))))) + n1*.12
 				local := float32(0)
 				if amount > 0 {
+					// Diamond front with subtle per-cell decode jitter.
+					dist := float32(math.Abs(float64(cx-origin.X)) + math.Abs(float64(cy-origin.Y)))
+					hit := .50*(1-float32(math.Cbrt(float64(1-min(1, dist/diamondFar))))) + n1*.12
 					local = min(1, max(0, (amount-hit)/.38))
-				}
-				if local >= 1 && f.coverFloor == 0 {
-					continue
+					if local >= 1 && f.coverFloor == 0 {
+						continue
+					}
 				}
 				base := float32(.10) + .16*n1
 				// Quiet twinkling + gentle horizontal scanline pass.

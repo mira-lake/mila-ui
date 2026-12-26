@@ -16,6 +16,7 @@ type State struct {
 	value    string
 	seen     bool
 	resetGen uint64
+	stateGen uint64
 }
 
 // NewState returns a concealed State ready for reactive observation.
@@ -54,6 +55,11 @@ func (s *State) SetRevealed(v bool) {
 	if s == nil {
 		return
 	}
+	s.stateGen++
+	if !v {
+		s.value = ""
+		s.seen = false
+	}
 	s.signal().Set(v)
 }
 
@@ -67,14 +73,15 @@ func (s *State) Reset() {
 	s.value = ""
 	s.seen = false
 	s.resetGen++
+	s.stateGen++
 	if s.revealed != nil {
 		s.revealed.Set(false)
 	}
 }
 
 type activation struct {
-	point          ui.Point
-	pointer, stale bool
+	point   ui.Point
+	pointer bool
 }
 
 // presentation belongs to one mounted Text instance. The caller retains State
@@ -85,8 +92,9 @@ type presentation struct {
 	release     activation
 	pointer     ui.Point
 	pointerOver bool
-	eyeHovered  bool
 
+	lastValue      string
+	hasValue       bool
 	lastResetGen   uint64
 	clickTriggered bool
 	shown          bool
@@ -95,5 +103,5 @@ type presentation struct {
 }
 
 func (p *presentation) hovered() bool {
-	return p.pointerOver || p.eyeHovered
+	return p.pointerOver
 }

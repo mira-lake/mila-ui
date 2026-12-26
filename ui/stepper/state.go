@@ -98,10 +98,16 @@ func (s *State) Replace(items []StepItem, currentID string) error {
 	if currentID != "" && !seen[currentID] {
 		return fmt.Errorf("current step %q is not in the supplied plan", currentID)
 	}
-	s.items = slices.Clone(items)
-	s.currentID = currentID
-	s.bump()
-	s.bumpCurrent()
+	itemsChanged := !slices.Equal(s.items, items)
+	currentChanged := s.currentID != currentID
+	if itemsChanged {
+		s.items = slices.Clone(items)
+		s.bump()
+	}
+	if currentChanged {
+		s.currentID = currentID
+		s.bumpCurrent()
+	}
 	return nil
 }
 
@@ -115,6 +121,9 @@ func (s *State) Update(id string, state status.State, detail string) bool {
 	}
 	for i := range s.items {
 		if s.items[i].ID == id {
+			if s.items[i].State == state && s.items[i].Detail == detail {
+				return true
+			}
 			s.items[i].State = state
 			s.items[i].Detail = detail
 			s.bump()
@@ -132,14 +141,18 @@ func (s *State) SetCurrent(id string) bool {
 		return false
 	}
 	if id == "" {
-		s.currentID = ""
-		s.bumpCurrent()
+		if s.currentID != "" {
+			s.currentID = ""
+			s.bumpCurrent()
+		}
 		return true
 	}
 	for _, item := range s.items {
 		if item.ID == id {
-			s.currentID = id
-			s.bumpCurrent()
+			if s.currentID != id {
+				s.currentID = id
+				s.bumpCurrent()
+			}
 			return true
 		}
 	}

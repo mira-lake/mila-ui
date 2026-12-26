@@ -94,7 +94,9 @@ func textFocusProgress(variant Variant, amount float32) float32 {
 // s.Invisible text retains exactly the same measured space as the revealed
 // value. Revealed text is exposed as the control's accessible description;
 // copying is caller-owned. A nil State or empty value produces a disabled,
-// concealed control.
+// concealed control. Text owns OnClick on the returned element to toggle
+// disclosure; observe visibility changes through State.Revealed rather than
+// chaining OnClick.
 func Text[S ui.StringValue](state *State, value S, o Options) ui.Element {
 	read, _, initial := readers.MemoString(value)
 	return mountText(state, read, initial, o)
@@ -124,8 +126,7 @@ func mountText(state *State, readValue func() string, initValue string, o Option
 	// Watch's apply runs synchronously on mount outside owned-write checks.
 	initShown := false
 	if state != nil && initValue != "" {
-		newVal := !state.seen || initValue != state.value
-		if !(state.seen && newVal) {
+		if !(state.seen && initValue != state.value) {
 			initShown = state.PeekRevealed()
 		}
 	}
@@ -216,17 +217,14 @@ func mountText(state *State, readValue func() string, initValue string, o Option
 
 	inView := b.InView(ui.InViewOptions{})
 	alive := true
-	ui.OnCleanup(func() { alive = false })
+	ui.OnCleanup(func() {
+		alive = false
+		pres.lastValue = ""
+		pres.hasValue = false
+	})
 
 	var body, frost ui.Element
-	var valueGeneration uint64
-	generation := func() uint64 {
-		if state == nil {
-			return 0
-		}
-		return state.resetGen + valueGeneration
-	}
-	var pressed uint64
+	var actionGen uint64
 
 	buildCoverFrame := func(p *ui.Painter, r ui.Rect, amount float32) (coverFrame, bool) {
 		clip := p.Visible()
@@ -251,7 +249,7 @@ func mountText(state *State, readValue func() string, initValue string, o Option
 		reducedNow := reduced.Peek() || p.ReduceMotion() || c.Instant()
 		animate := !reducedNow && !disabledNow && paintutil.PaintActive(c, r, clip)
 
-		if animating && (disabledNow || reducedNow || !paintutil.PaintActive(c, r, clip)) {
+		if animating && !animate {
 			target := revealTarget(pres.shown)
 			c.Post(func() {
 				if alive && animating {
@@ -284,6 +282,28 @@ func mountText(state *State, readValue func() string, initValue string, o Option
 		}, true
 	}
 
+	b.OnPointerMove(func(x, y float32) {
+		wasOver := pres.pointerOver
+		pres.pointerOver = true
+		if body.Valid() && b.Valid() {
+			bRect := b.LayoutBounds()
+			bodyRect := body.LayoutBounds()
+			pres.pointer = ui.Point{
+				X: x - (bodyRect.X - bRect.X),
+				Y: y - (bodyRect.Y - bRect.Y),
+			}
+		}
+		if body.Valid() && (!shownMemo.Peek() || reveal.Peek() < 1) && (!wasOver || variant == Pixel) {
+			body.Repaint()
+		}
+	})
+	b.OnHover(func(in bool) {
+		pres.pointerOver = in
+		if body.Valid() {
+			body.Repaint()
+		}
+	})
+
 	b.Children(func() {
 		body = ui.Box().Key("value").Style(
 			s.Width(s.Fill),
@@ -293,21 +313,6 @@ func mountText(state *State, readValue func() string, initValue string, o Option
 			paintutil.ControlRadius(effectiveTokens),
 			s.Overflow(s.Clip),
 		).Unselectable()
-
-		body.OnPointerMove(func(x, y float32) {
-			wasOver := pres.pointerOver
-			pres.pointer = ui.Point{X: x, Y: y}
-			pres.pointerOver = true
-			if body.Valid() && (!shownMemo.Peek() || reveal.Peek() < 1) && (!wasOver || variant == Pixel) {
-				body.Repaint()
-			}
-		})
-		body.OnHover(func(in bool) {
-			pres.pointerOver = in
-			if body.Valid() {
-				body.Repaint()
-			}
-		})
 
 		paintutil.RepaintOnWindowState(body)
 
@@ -423,12 +428,6 @@ func mountText(state *State, readValue func() string, initValue string, o Option
 				)
 			}),
 		).AccessHidden(true)
-		eyeBox.OnHover(func(in bool) {
-			pres.eyeHovered = in
-			if body.Valid() {
-				body.Repaint()
-			}
-		})
 		eyeBox.Children(func() {
 			ui.Icon(func() *ui.SVG {
 				if shownMemo.Get() {
@@ -532,6 +531,7 @@ func mountText(state *State, readValue func() string, initValue string, o Option
 			if tok := effectiveTokens.Peek(); tok != nil {
 				tok.ConfigureFocusRing(b, false)
 			}
+			pres.lastValue, pres.hasValue = val, true
 			if state != nil {
 				pres.lastResetGen = state.resetGen
 				valReplaced := state.seen && val != state.value
@@ -541,9 +541,15 @@ func mountText(state *State, readValue func() string, initValue string, o Option
 					}
 					rev = false
 				}
-				state.value, state.seen = val, true
 			}
 			pres.shown = state != nil && val != "" && rev
+			if state != nil {
+				if pres.shown {
+					state.value, state.seen = val, true
+				} else {
+					state.value, state.seen = "", false
+				}
+			}
 			reveal.Jump(revealTarget(pres.shown))
 			return
 		}
@@ -554,17 +560,20 @@ func mountText(state *State, readValue func() string, initValue string, o Option
 			}
 		}
 
+		valReplaced := pres.hasValue && val != pres.lastValue
+		pres.lastValue, pres.hasValue = val, true
+		if valReplaced {
+			actionGen++
+		}
+
 		if state != nil {
 			wasReset := state.resetGen != pres.lastResetGen
 			pres.lastResetGen = state.resetGen
-			valReplaced := state.seen && val != state.value
-			state.value, state.seen = val, true
 			if valReplaced || (val == "" && (rev || pres.shown)) || (wasReset && !rev) {
-				if valReplaced {
-					valueGeneration++
-				}
 				if state.PeekRevealed() {
 					state.SetRevealed(false)
+				} else {
+					state.value, state.seen = "", false
 				}
 				resetCover()
 				if next.inView && !next.winHidden {
@@ -582,6 +591,13 @@ func mountText(state *State, readValue func() string, initValue string, o Option
 		}
 
 		shownNow := state != nil && val != "" && rev
+		if state != nil {
+			if shownNow {
+				state.value, state.seen = val, true
+			} else {
+				state.value, state.seen = "", false
+			}
+		}
 		disNow := next.unavail || paintutil.DisabledNow(b, disSentinel)
 		suppress := next.reduced || disNow || c.Instant() || next.winHidden || !next.winActive || !next.inView
 
@@ -634,20 +650,53 @@ func mountText(state *State, readValue func() string, initValue string, o Option
 		}
 	})
 
-	b.OnPointer(func(ev ui.PointerEvent) {
-		if ev.Button != 0 && ev.Kind != ui.PointerCancel {
+	readers.WatchBool(b.Focused, func(focused, prev bool) {
+		if prev && !focused {
+			actionGen++
+			pres.release = activation{}
+		}
+	})
+
+	blocked := mount.GuardTargetRelease(b, func() func() bool {
+		if !alive || state == nil || unavailableMemo.Peek() {
+			return readers.False
+		}
+		startReset := state.resetGen
+		startState := state.stateGen
+		startAction := actionGen
+		startVal := ui.Untrack(readValue)
+		startShown := state.PeekRevealed()
+		if startVal == "" {
+			return readers.False
+		}
+		return func() bool {
+			if !alive || state == nil || unavailableMemo.Peek() {
+				return false
+			}
+			if state.resetGen != startReset || state.stateGen != startState || actionGen != startAction {
+				return false
+			}
+			return ui.Untrack(readValue) == startVal && state.PeekRevealed() == startShown
+		}
+	})
+
+	mount.ObserveRelease(b, func(ev ui.InputEvent) {
+		if ev.Button != 0 {
 			return
 		}
-		pres.release = activation{}
-		if ev.Kind == ui.PointerPress {
-			pressed = generation()
-		}
-		if ev.Kind == ui.PointerRelease {
-			pres.release.stale = pressed != generation()
-		}
-		if ev.Kind == ui.PointerRelease && body.Valid() {
-			if x, y, ok := body.WindowToLocal(ev.Window.X, ev.Window.Y); ok && uimath.IsFinite(x) && uimath.IsFinite(y) {
-				pres.release.point, pres.release.pointer = ui.Point{X: x, Y: y}, true
+		switch ev.Kind {
+		case ui.InputPointerDown:
+			pres.release = activation{}
+		case ui.InputPointerUp:
+			pres.release = activation{}
+			if !ev.Canceled && body.Valid() && b.Valid() {
+				bRect := b.LayoutBounds()
+				bodyRect := body.LayoutBounds()
+				x := ev.X - (bodyRect.X - bRect.X)
+				y := ev.Y - (bodyRect.Y - bRect.Y)
+				if uimath.IsFinite(x) && uimath.IsFinite(y) {
+					pres.release.point, pres.release.pointer = ui.Point{X: x, Y: y}, true
+				}
 			}
 		}
 	})
@@ -664,6 +713,7 @@ func mountText(state *State, readValue func() string, initValue string, o Option
 			if state == nil || unavailableMemo.Peek() || !pres.shown {
 				return false
 			}
+			actionGen++
 			pres.release = activation{}
 			pres.clickTriggered = false
 			state.SetRevealed(false)
@@ -675,7 +725,7 @@ func mountText(state *State, readValue func() string, initValue string, o Option
 	b.OnClick(func() {
 		release := pres.release
 		pres.release = activation{}
-		if release.stale || state == nil || unavailableMemo.Peek() {
+		if blocked() || !alive || state == nil || unavailableMemo.Peek() {
 			return
 		}
 		nextShown := !state.PeekRevealed()
