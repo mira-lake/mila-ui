@@ -77,6 +77,18 @@ type PaintStep struct {
 	NeedInvalidate bool
 }
 
+// ScrollPhase mirrors touchpad gesture lifecycle stages so gesture intent
+// stays locked across modifier releases before finger lift and momentum tails.
+type ScrollPhase uint8
+
+const (
+	ScrollNoPhase ScrollPhase = iota
+	ScrollBegan
+	ScrollMoved
+	ScrollEnded
+	ScrollCanceled
+)
+
 // State owns toolkit-independent presentation, lifecycle, viewport zoom/pan,
 // paint exit timing, and pointer gesture state for one single-image viewer.
 // The zero value is closed and ready to use without a constructor.
@@ -109,6 +121,7 @@ type State struct {
 
 	gesture           stageGesture
 	scrollGestureZoom bool
+	scrollInProgress  bool
 }
 
 // InstanceKey returns a stable per-state hexadecimal identifier used to scope
@@ -289,6 +302,7 @@ func (s *State) NeedsPaintLayer(now time.Time, exitDuration time.Duration) bool 
 func (s *State) SuspendPaint() (needInvalidate bool) {
 	s.resetGesture()
 	s.scrollGestureZoom = false
+	s.scrollInProgress = false
 	s.lastFitScale = 0
 	s.exitActive = false
 	s.exitStart = time.Time{}
@@ -549,24 +563,60 @@ func (s *State) PanBy(dx, dy, imgW, imgH float32, layout StageLayout, immediate 
 	return true
 }
 
+// ObserveScrollGesture updates precise-touchpad gesture intent tracking across
+// gesture phases and reports whether a trailing momentum or modifier-released
+// event belongs to an active zoom gesture and must not flip into panning.
+func (s *State) ObserveScrollGesture(zoomMod, precise, momentum bool, phase ScrollPhase, dx, dy float32) (suppressPan bool) {
+	if !precise {
+		s.scrollGestureZoom = false
+		s.scrollInProgress = false
+		return false
+	}
+	if momentum {
+		s.scrollInProgress = false
+		return s.scrollGestureZoom
+	}
+	switch phase {
+	case ScrollBegan:
+		s.scrollInProgress = true
+		s.scrollGestureZoom = zoomMod
+	case ScrollMoved:
+		if !s.scrollInProgress {
+			s.scrollInProgress = true
+			if zoomMod {
+				s.scrollGestureZoom = true
+			} else if dx != 0 || dy != 0 {
+				s.scrollGestureZoom = false
+			}
+		} else if zoomMod {
+			s.scrollGestureZoom = true
+		} else if s.scrollGestureZoom {
+			return true
+		}
+	case ScrollEnded, ScrollCanceled:
+		s.scrollInProgress = false
+		return s.scrollGestureZoom && !zoomMod
+	default:
+		s.scrollInProgress = false
+		if zoomMod {
+			s.scrollGestureZoom = true
+		} else if dx != 0 || dy != 0 {
+			s.scrollGestureZoom = false
+		}
+	}
+	return false
+}
+
 // HandleScroll applies wheel zoom (discrete notch or modifier-held precise
 // scroll) or 2D precise trackpad panning against the live image dimensions.
 // It reports whether the scroll event was consumed and whether the viewport
 // actually changed.
-func (s *State) HandleScroll(px, py, dx, dy float32, zoomMod, precise, momentum bool, imgW, imgH float32, layout StageLayout) (consumed, changed bool) {
+func (s *State) HandleScroll(px, py, dx, dy float32, zoomMod, precise, momentum bool, phase ScrollPhase, imgW, imgH float32, layout StageLayout) (consumed, changed bool) {
 	if !s.open || !ValidImageSize(imgW, imgH) || !layout.stage.valid() {
 		return false, false
 	}
-	if precise {
-		if !momentum {
-			s.scrollGestureZoom = zoomMod
-		} else if s.scrollGestureZoom {
-			// Ignore momentum coast after a modifier-held touchpad zoom so
-			// releasing the modifier never flips trailing momentum into panning.
-			return true, false
-		}
-	} else {
-		s.scrollGestureZoom = false
+	if s.ObserveScrollGesture(zoomMod, precise, momentum, phase, dx, dy) {
+		return true, false
 	}
 	if zoomMod || !precise {
 		if !isFinite(dy) || dy == 0 {

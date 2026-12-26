@@ -110,10 +110,11 @@ type Item struct {
 // window. Retain State on the caller's window model; never store Elements or
 // Contexts in it. Mutate on the UI thread.
 type State struct {
-	core      imagecore.State
-	item      Item
-	rev       *ui.Signal[uint64]
-	liftedRev *ui.Signal[uint64]
+	core       imagecore.State
+	item       Item
+	contentRev uint64
+	rev        *ui.Signal[uint64]
+	liftedRev  *ui.Signal[uint64]
 }
 
 func (s *State) signal() *ui.Signal[uint64] {
@@ -177,6 +178,7 @@ func (s *State) Open(item Item) Request {
 	}
 	req := s.core.Open(toCoreOrigin(item.Origin))
 	s.item = item
+	s.contentRev++
 	s.bumpAll()
 	return fromCoreRequest(req)
 }
@@ -225,6 +227,7 @@ func (s *State) Apply(req Request, item Item) bool {
 		item.Trigger = s.item.Trigger
 	}
 	s.item = item
+	s.contentRev++
 	s.bumpAll()
 	return true
 }

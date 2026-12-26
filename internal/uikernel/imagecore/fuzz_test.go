@@ -158,7 +158,7 @@ func FuzzCursorAnchoredZoomAndScroll(f *testing.F) {
 		}
 
 		// Apply scroll, pan, drag, and toggle operations.
-		s.HandleScroll(px, py, scrollDX, scrollDY, op&1 != 0, op&2 != 0, op&32 != 0, imgW, imgH, layout)
+		s.HandleScroll(px, py, scrollDX, scrollDY, op&1 != 0, op&2 != 0, op&32 != 0, ScrollPhase(op%5), imgW, imgH, layout)
 		checkStateInvariants("HandleScroll")
 
 		s.PanBy(scrollDX, scrollDY, imgW, imgH, layout, op&4 != 0)

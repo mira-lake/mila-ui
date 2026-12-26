@@ -49,6 +49,42 @@ type ThumbnailOptions struct {
 	OnOpen func(Request)
 }
 
+type toolbarAvail uint8
+
+const (
+	availCanZoomOut toolbarAvail = 1 << iota
+	availCanZoomIn
+	availFitSelected
+	availActualSelected
+	availHasImage
+)
+
+func (a toolbarAvail) canZoomOut() bool     { return a&availCanZoomOut != 0 }
+func (a toolbarAvail) canZoomIn() bool      { return a&availCanZoomIn != 0 }
+func (a toolbarAvail) fitSelected() bool    { return a&availFitSelected != 0 }
+func (a toolbarAvail) actualSelected() bool { return a&availActualSelected != 0 }
+func (a toolbarAvail) hasImage() bool       { return a&availHasImage != 0 }
+
+func packToolbarAvail(hasImg bool, a imagecore.ToolbarAvailability) toolbarAvail {
+	var bits toolbarAvail
+	if a.CanZoomOut {
+		bits |= availCanZoomOut
+	}
+	if a.CanZoomIn {
+		bits |= availCanZoomIn
+	}
+	if a.FitSelected {
+		bits |= availFitSelected
+	}
+	if a.ActualSelected {
+		bits |= availActualSelected
+	}
+	if hasImg {
+		bits |= availHasImage
+	}
+	return bits
+}
+
 type viewerController struct {
 	ctxWeak  weak.Pointer[ui.Context]
 	state    *State
@@ -70,7 +106,8 @@ type viewerController struct {
 	modalOpenSig        *ui.Signal[bool]
 	geomRev             *ui.Signal[uint64]
 	itemRev             *ui.Signal[uint64]
-	toolbarRev          *ui.Signal[uint64]
+	toolbarAvailSig     *ui.Signal[toolbarAvail]
+	toolbarScaleRev     *ui.Signal[uint64]
 	canPanSig           *ui.Signal[bool]
 	toolbarClearanceSig *ui.Signal[float32]
 	effectiveReducedSig *ui.Signal[bool]
@@ -78,7 +115,6 @@ type viewerController struct {
 
 	layout            imagecore.StageLayout
 	item              Item
-	lastAvail         imagecore.ToolbarAvailability
 	lastToolbarScale  float32
 	lastToolbarHasImg bool
 
@@ -202,11 +238,11 @@ func (vc *viewerController) clearDisplaySnapshot() {
 		vc.layout = imagecore.StageLayout{}
 		vc.geomRev.Set(vc.geomRev.Peek() + 1)
 	}
-	if vc.lastAvail != (imagecore.ToolbarAvailability{}) || vc.lastToolbarScale != 0 || vc.lastToolbarHasImg {
-		vc.lastAvail = imagecore.ToolbarAvailability{}
+	vc.toolbarAvailSig.Set(0)
+	if vc.lastToolbarScale != 0 || vc.lastToolbarHasImg {
 		vc.lastToolbarScale = 0
 		vc.lastToolbarHasImg = false
-		vc.toolbarRev.Set(vc.toolbarRev.Peek() + 1)
+		vc.toolbarScaleRev.Set(vc.toolbarScaleRev.Peek() + 1)
 	}
 	vc.canPanSig.Set(false)
 	vc.toolbarClearanceSig.Set(0)
@@ -222,28 +258,51 @@ func (vc *viewerController) resolveExitDuration() time.Duration {
 	return flightExitDuration
 }
 
+func (vc *viewerController) displayScale() float32 {
+	if c := vc.ctx(); c != nil {
+		if sc := c.Scale().Peek(); sc > 0 {
+			return sc
+		}
+	}
+	return 1
+}
+
 func (vc *viewerController) currentImageRect() imagecore.Rect {
+	dpiScale := vc.displayScale()
 	if vc.activeFlight != nil && vc.activeFlight.alive {
-		return vc.activeFlight.currentImageRect()
+		return vc.activeFlight.currentImageRect(dpiScale)
 	}
 	layout := vc.peekLayout()
 	if !layout.HasImage {
 		return imagecore.Rect{}
 	}
 	px, py := vc.state.core.Pan()
-	return layout.ImageRect(layout.TargetW, layout.TargetH, px, py)
+	return layout.PaintedImageRect(layout.TargetW, layout.TargetH, px, py, dpiScale)
 }
 
-func (vc *viewerController) adoptVisibleViewport(iw, ih float32, layout imagecore.StageLayout) {
+func (vc *viewerController) toInnerPoint(px, py float32) (float32, float32) {
+	if vc.activeFlight != nil && vc.activeFlight.alive {
+		return vc.activeFlight.toInnerPoint(px, py)
+	}
+	return px, py
+}
+
+func (vc *viewerController) markSVGZoomGesture() {
+	if vc.activeFlight != nil && vc.activeFlight.alive {
+		vc.activeFlight.markSVGZoomGesture()
+	}
+}
+
+func (vc *viewerController) adoptVisibleViewport(iw, ih float32, layout imagecore.StageLayout) bool {
 	fh := vc.activeFlight
 	if fh == nil || !fh.isViewportAnimating() || fh.item.Image != vc.state.item.Image || !imagecore.ValidImageSize(iw, ih) {
-		return
+		return false
 	}
 	shownW, _, panX, panY := fh.freezeViewport()
 	if !(shownW > 0) {
-		return
+		return false
 	}
-	vc.state.core.AdoptVisibleViewport(shownW/iw, panX, panY, iw, ih, layout)
+	return vc.state.core.AdoptVisibleViewport(shownW/iw, panX, panY, iw, ih, layout)
 }
 
 func stageGeomEqual(a, b imagecore.StageLayout) bool {
@@ -349,12 +408,12 @@ func (vc *viewerController) sync(winSize ui.Size, hidden, winActive, inView, own
 	if item != prevItem {
 		vc.itemRev.Set(vc.itemRev.Peek() + 1)
 	}
-	avail := vc.state.core.ToolbarAvailability(layout.HasImage, layout.Scale)
-	if layout.HasImage != vc.lastToolbarHasImg || layout.Scale != vc.lastToolbarScale || avail != vc.lastAvail {
+	avail := packToolbarAvail(layout.HasImage, vc.state.core.ToolbarAvailability(layout.HasImage, layout.Scale))
+	vc.toolbarAvailSig.Set(avail)
+	if layout.HasImage != vc.lastToolbarHasImg || layout.Scale != vc.lastToolbarScale {
 		vc.lastToolbarHasImg = layout.HasImage
 		vc.lastToolbarScale = layout.Scale
-		vc.lastAvail = avail
-		vc.toolbarRev.Set(vc.toolbarRev.Peek() + 1)
+		vc.toolbarScaleRev.Set(vc.toolbarScaleRev.Peek() + 1)
 	}
 	vc.canPanSig.Set(layout.CanPan)
 
@@ -365,7 +424,7 @@ func (vc *viewerController) sync(winSize ui.Size, hidden, winActive, inView, own
 		vc.paintSessionSig.Set(step.Generation)
 	}
 	if vc.activeFlight != nil && vc.activeFlight.gen == step.Generation {
-		vc.activeFlight.updateOpen(layout, item, panX, panY, immediate, step.ReduceMotion)
+		vc.activeFlight.updateOpen(layout, item, vc.state.contentRev, panX, panY, immediate, step.ReduceMotion)
 	}
 	if step.NeedInvalidate {
 		vc.state.bumpLifted()
@@ -467,7 +526,8 @@ func Viewer(state *State, o Options) ui.Element {
 		modalOpenSig:        ui.NewSignal(false).OwnedWrite(),
 		geomRev:             ui.NewSignal[uint64](0).OwnedWrite(),
 		itemRev:             ui.NewSignal[uint64](0).OwnedWrite(),
-		toolbarRev:          ui.NewSignal[uint64](0).OwnedWrite(),
+		toolbarAvailSig:     ui.NewSignal[toolbarAvail](0).OwnedWrite(),
+		toolbarScaleRev:     ui.NewSignal[uint64](0).OwnedWrite(),
 		canPanSig:           ui.NewSignal(false).OwnedWrite(),
 		toolbarClearanceSig: ui.NewSignal[float32](0).OwnedWrite(),
 		effectiveReducedSig: ui.NewSignal(false).OwnedWrite(),

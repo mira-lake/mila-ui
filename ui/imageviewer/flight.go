@@ -4,6 +4,7 @@ import (
 	"math"
 	"strconv"
 	"time"
+	"weak"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -20,31 +21,47 @@ const (
 	openFlightDuration = 300 * time.Millisecond
 
 	minFramedImageSpan = float32(16)
-	maxSVGRasterPixels = 4096
 )
 
+func liveImageSource(src ui.ImageSource) ui.ImageSource {
+	if !hasValidImage(src) {
+		return nil
+	}
+	return src
+}
+
 type flightHandle struct {
-	gen           uint64
-	scrimOpacity  *ui.Animated
-	flightX       *ui.Animated
-	flightY       *ui.Animated
-	flightScale   *ui.Animated
-	flightOpacity *ui.Animated
-	widthAnim     *ui.Animated
-	panXAnim      *ui.Animated
-	panYAnim      *ui.Animated
-	fitWSig       *ui.Signal[float32]
-	fitHSig       *ui.Signal[float32]
-	centerXSig    *ui.Signal[float32]
-	centerYSig    *ui.Signal[float32]
-	hasImageSig   *ui.Signal[bool]
-	paintRev      *ui.Signal[uint64]
-	layout        imagecore.StageLayout
-	item          Item
-	exitStarted   bool
-	openedFlight  bool
-	openPosted    bool
-	alive         bool
+	gen               uint64
+	ctxWeak           weak.Pointer[ui.Context]
+	scrimOpacity      *ui.Animated
+	flightX           *ui.Animated
+	flightY           *ui.Animated
+	flightScale       *ui.Animated
+	flightOpacity     *ui.Animated
+	widthAnim         *ui.Animated
+	panXAnim          *ui.Animated
+	panYAnim          *ui.Animated
+	fitWSig           *ui.Signal[float32]
+	fitHSig           *ui.Signal[float32]
+	centerXSig        *ui.Signal[float32]
+	centerYSig        *ui.Signal[float32]
+	hasImageSig       *ui.Signal[bool]
+	srcSig            *ui.Signal[ui.ImageSource]
+	paintRev          *ui.Signal[uint64]
+	outerEl           ui.Element
+	layout            imagecore.StageLayout
+	item              Item
+	contentRev        uint64
+	svgRasterSrc      *ui.SVG
+	svgRasterPW       int
+	svgRasterPH       int
+	svgGestureActive  bool
+	svgGesturePending bool
+	svgSettleCancel   func()
+	exitStarted       bool
+	openedFlight      bool
+	openPosted        bool
+	alive             bool
 }
 
 func (f *flightHandle) currentShown() (shownW, shownH, panX, panY float32) {
@@ -60,12 +77,81 @@ func (f *flightHandle) currentShown() (shownW, shownH, panX, panY float32) {
 	return shownW, shownH, f.panXAnim.Peek(), f.panYAnim.Peek()
 }
 
-func (f *flightHandle) currentImageRect() imagecore.Rect {
+func (f *flightHandle) currentImageRect(dpiScale float32) imagecore.Rect {
 	if f == nil || !f.hasImageSig.Peek() {
 		return imagecore.Rect{}
 	}
 	w, h, px, py := f.currentShown()
-	return f.layout.ScreenImageRect(w, h, px, py, f.flightX.Peek(), f.flightY.Peek(), f.flightScale.Peek())
+	return f.layout.ScreenImageRect(w, h, px, py, f.flightX.Peek(), f.flightY.Peek(), f.flightScale.Peek(), dpiScale)
+}
+
+func (f *flightHandle) toInnerPoint(px, py float32) (float32, float32) {
+	if f == nil || !f.alive {
+		return px, py
+	}
+	return f.layout.FlightToInnerPoint(px, py, f.flightX.Peek(), f.flightY.Peek(), f.flightScale.Peek())
+}
+
+func (f *flightHandle) cancelSVGSettle() {
+	if f == nil {
+		return
+	}
+	if f.svgSettleCancel != nil {
+		f.svgSettleCancel()
+		f.svgSettleCancel = nil
+	}
+}
+
+func (f *flightHandle) markSVGZoomGesture() {
+	if f == nil || !f.alive {
+		return
+	}
+	if _, ok := f.item.Image.(*ui.SVG); ok {
+		f.svgGesturePending = true
+	}
+}
+
+func (f *flightHandle) armSVGSettle() {
+	if f == nil || !f.alive {
+		return
+	}
+	f.cancelSVGSettle()
+	c := f.ctxWeak.Value()
+	if c == nil {
+		return
+	}
+	f.svgSettleCancel = c.After(theme.DurationFast, func() {
+		f.svgSettleCancel = nil
+		if !f.alive || f.exitStarted {
+			return
+		}
+		f.svgGestureActive = false
+		svg, ok := f.item.Image.(*ui.SVG)
+		if !ok || svg == nil || !f.layout.HasImage {
+			return
+		}
+		scale := float32(1)
+		if cx := f.ctxWeak.Value(); cx != nil {
+			if sc := cx.Scale().Peek(); sc > 0 {
+				scale = sc
+			}
+		}
+		shownW, shownH, _, _ := f.currentShown()
+		if !(shownW > 0) || !(shownH > 0) {
+			return
+		}
+		wantW, wantH := shownW, shownH
+		if tw := f.widthAnim.Target(); tw > 0 && tw != shownW && imagecore.ValidImageSize(f.layout.ImageW, f.layout.ImageH) {
+			wantW = tw
+			wantH = tw * (f.layout.ImageH / f.layout.ImageW)
+		}
+		pw, ph := imagecore.SVGRasterSize(wantW, wantH, scale, 0, 0, false)
+		if f.svgRasterSrc != svg || f.svgRasterPW != pw || f.svgRasterPH != ph {
+			if f.outerEl.Valid() {
+				f.outerEl.Repaint()
+			}
+		}
+	})
 }
 
 func (f *flightHandle) isViewportAnimating() bool {
@@ -118,13 +204,36 @@ func (f *flightHandle) jumpAll() {
 	f.panYAnim.Jump(f.panYAnim.Target())
 }
 
-func (f *flightHandle) updateOpen(layout imagecore.StageLayout, item Item, panX, panY float32, immediate, reduceMotion bool) {
+func (f *flightHandle) updateOpen(layout imagecore.StageLayout, item Item, contentRev uint64, panX, panY float32, immediate, reduceMotion bool) {
 	if f == nil || !f.alive {
 		return
 	}
-	paintChanged := f.layout != layout || f.item.Image != item.Image
+	prevTargetW := f.layout.TargetW
+	prevImg := f.item.Image
+	paintChanged := f.layout != layout || prevImg != item.Image || f.contentRev != contentRev
 	f.layout = layout
 	f.item = item
+	f.contentRev = contentRev
+	if nextSrc := liveImageSource(item.Image); nextSrc != f.srcSig.Peek() {
+		f.srcSig.Set(nextSrc)
+	}
+	if prevImg != item.Image {
+		f.cancelSVGSettle()
+		f.svgGestureActive = false
+		f.svgGesturePending = false
+		f.svgRasterSrc = nil
+		f.svgRasterPW = 0
+		f.svgRasterPH = 0
+	} else if f.svgGesturePending {
+		f.svgGesturePending = false
+		if _, ok := item.Image.(*ui.SVG); ok {
+			f.svgGestureActive = true
+			f.armSVGSettle()
+		}
+	} else if layout.TargetW != prevTargetW {
+		f.cancelSVGSettle()
+		f.svgGestureActive = false
+	}
 	f.fitWSig.Set(layout.FitW)
 	f.fitHSig.Set(layout.FitH)
 	f.centerXSig.Set(layout.CenterX)
@@ -230,6 +339,9 @@ func (f *flightHandle) startExit() time.Duration {
 		return f.plannedExitDuration()
 	}
 	f.exitStarted = true
+	f.cancelSVGSettle()
+	f.svgGestureActive = false
+	f.svgGesturePending = false
 	f.scrimOpacity.Animate(0, ui.Animation{Duration: scrimExitDuration, Ease: ui.EaseOut, NonMotion: true})
 	if !f.layout.HasImage {
 		f.flightOpacity.Jump(0)
@@ -254,25 +366,21 @@ func (f *flightHandle) startExit() time.Duration {
 	return max(scrimExitDuration, theme.DurationNormal)
 }
 
-func snapDevicePx(v float32) float32 {
-	return float32(math.Floor(float64(v) + 0.5 + 1e-3))
-}
-
 func paintBitmapRegion(p *ui.Painter, bmp *ui.Bitmap, drawRect, visBounds ui.Rect, scale float32) {
 	bw, bh := bmp.Size()
 	if bw <= 0 || bh <= 0 || !(drawRect.W > 0) || !(drawRect.H > 0) {
 		return
 	}
-	dx0 := snapDevicePx(drawRect.X * scale)
-	dy0 := snapDevicePx(drawRect.Y * scale)
-	dx1 := snapDevicePx((drawRect.X + drawRect.W) * scale)
-	dy1 := snapDevicePx((drawRect.Y + drawRect.H) * scale)
+	dx0 := imagecore.SnapDevicePixel(drawRect.X * scale)
+	dy0 := imagecore.SnapDevicePixel(drawRect.Y * scale)
+	dx1 := imagecore.SnapDevicePixel((drawRect.X + drawRect.W) * scale)
+	dy1 := imagecore.SnapDevicePixel((drawRect.Y + drawRect.H) * scale)
 	if dx1 <= dx0 {
-		cx := snapDevicePx((drawRect.X + drawRect.W*0.5) * scale)
+		cx := imagecore.SnapDevicePixel((drawRect.X + drawRect.W*0.5) * scale)
 		dx0, dx1 = cx, cx+1
 	}
 	if dy1 <= dy0 {
-		cy := snapDevicePx((drawRect.Y + drawRect.H*0.5) * scale)
+		cy := imagecore.SnapDevicePixel((drawRect.Y + drawRect.H*0.5) * scale)
 		dy0, dy1 = cy, cy+1
 	}
 
@@ -306,38 +414,33 @@ func paintBitmapRegion(p *ui.Painter, bmp *ui.Bitmap, drawRect, visBounds ui.Rec
 	p.ImageRegion(bmp, src, dst)
 }
 
-func paintSVGSafe(p *ui.Painter, svg *ui.SVG, drawRect ui.Rect, targetW, imgW, imgH, scale float32) {
+func (f *flightHandle) paintSVGSafe(p *ui.Painter, svg *ui.SVG, drawRect ui.Rect, scale float32) {
 	if svg == nil || !(drawRect.W > 0) || !(drawRect.H > 0) {
 		return
 	}
-	// While zoom width animates, rasterize at the settled target dimensions so
-	// intermediate frames reuse one cached raster instead of re-rasterizing.
-	rasterW, rasterH := drawRect.W, drawRect.H
-	if targetW > 0 && targetW != drawRect.W && imagecore.ValidImageSize(imgW, imgH) {
-		rasterW = targetW
-		rasterH = targetW * (imgH / imgW)
+	wantW, wantH := drawRect.W, drawRect.H
+	if tw := f.widthAnim.Target(); tw > 0 && tw != drawRect.W && imagecore.ValidImageSize(f.layout.ImageW, f.layout.ImageH) {
+		wantW = tw
+		wantH = tw * (f.layout.ImageH / f.layout.ImageW)
 	}
-	minDip := 1 / scale
-	maxDip := float32(maxSVGRasterPixels-2) / scale
-	if pxMax := max(rasterW, rasterH); pxMax > maxDip && maxDip > 0 {
-		factor := maxDip / pxMax
-		rasterW *= factor
-		rasterH *= factor
+	cachedW, cachedH := 0, 0
+	if f.svgRasterSrc == svg {
+		cachedW, cachedH = f.svgRasterPW, f.svgRasterPH
 	}
-	if rasterW < minDip {
-		rasterW = minDip
-	}
-	if rasterH < minDip {
-		rasterH = minDip
-	}
-
-	if rasterW == drawRect.W && rasterH == drawRect.H {
-		p.Image(svg, drawRect, ui.FillBox)
+	pw, ph := imagecore.SVGRasterSize(wantW, wantH, scale, cachedW, cachedH, f.svgGestureActive)
+	if pw <= 0 || ph <= 0 {
 		return
 	}
-	sx := drawRect.W / rasterW
-	sy := drawRect.H / rasterH
-	rasterBox := ui.Rect{W: rasterW, H: rasterH}
+	f.svgRasterSrc = svg
+	f.svgRasterPW = pw
+	f.svgRasterPH = ph
+
+	// Rasterize at exact integer device pixels from origin (0, 0) so panning
+	// never perturbs snapped width/height by +-1 px and aspect scaling uses the
+	// actual rasterized dimensions rather than pre-round floats.
+	rasterBox := ui.Rect{W: float32(pw) / scale, H: float32(ph) / scale}
+	sx := drawRect.W / rasterBox.W
+	sy := drawRect.H / rasterBox.H
 	p.Transform(ui.Matrix{A: sx, D: sy, X: drawRect.X, Y: drawRect.Y}, func() {
 		p.Image(svg, rasterBox, ui.FillBox)
 	})
@@ -367,24 +470,15 @@ func (f *flightHandle) drawImage(p *ui.Painter, tok *theme.Tokens) {
 	}
 
 	layout := f.layout
+	painted := layout.PaintedImageRect(shownW, shownH, panX, panY, scale)
+	if !(painted.W > 0) || !(painted.H > 0) {
+		return
+	}
 	drawRect := ui.Rect{
-		X: layout.CenterX + panX - shownW*0.5,
-		Y: layout.CenterY + panY - shownH*0.5,
-		W: shownW,
-		H: shownH,
-	}
-	// Guarantee at least 1 device pixel of painted thickness for ultra-thin
-	// aspect ratios without altering logical zoom or hit geometry.
-	minDip := 1 / scale
-	if drawRect.W < minDip {
-		mid := drawRect.X + drawRect.W*0.5
-		drawRect.X = mid - minDip*0.5
-		drawRect.W = minDip
-	}
-	if drawRect.H < minDip {
-		mid := drawRect.Y + drawRect.H*0.5
-		drawRect.Y = mid - minDip*0.5
-		drawRect.H = minDip
+		X: painted.X,
+		Y: painted.Y,
+		W: painted.W,
+		H: painted.H,
 	}
 
 	minScreen := min(drawRect.W*fs, drawRect.H*fs)
@@ -441,7 +535,7 @@ func (f *flightHandle) drawImage(p *ui.Painter, tok *theme.Tokens) {
 			case *ui.Bitmap:
 				paintBitmapRegion(p, s, drawRect, visBounds, scale)
 			case *ui.SVG:
-				paintSVGSafe(p, s, drawRect, f.widthAnim.Target(), layout.ImageW, layout.ImageH, scale)
+				f.paintSVGSafe(p, s, drawRect, scale)
 			default:
 				p.Image(src, drawRect, ui.FillBox)
 			}
@@ -500,6 +594,7 @@ func (vc *viewerController) mountFlightLayer(gen uint64) {
 	zoomAnim := ui.Animation{Duration: theme.DurationNormal, Ease: ui.EaseOut}
 	fh := &flightHandle{
 		gen:           gen,
+		ctxWeak:       vc.ctxWeak,
 		scrimOpacity:  ui.NewAnimated(initScrim, ui.Animation{Duration: scrimEnterDuration, Ease: ui.EaseOut, NonMotion: true}),
 		flightX:       ui.NewAnimated(initFX, ui.Animation{Spring: ui.SpringOptions{Duration: openFlightDuration, Bounce: 0}}),
 		flightY:       ui.NewAnimated(initFY, ui.Animation{Spring: ui.SpringOptions{Duration: openFlightDuration, Bounce: 0}}),
@@ -513,14 +608,19 @@ func (vc *viewerController) mountFlightLayer(gen uint64) {
 		centerXSig:    ui.NewSignal(layout.CenterX).OwnedWrite(),
 		centerYSig:    ui.NewSignal(layout.CenterY).OwnedWrite(),
 		hasImageSig:   ui.NewSignal(layout.HasImage).OwnedWrite(),
+		srcSig:        ui.NewSignal(liveImageSource(item.Image)).OwnedWrite(),
 		paintRev:      ui.NewSignal[uint64](0).OwnedWrite(),
 		layout:        layout,
 		item:          item,
+		contentRev:    vc.state.contentRev,
 		alive:         true,
 	}
 	vc.activeFlight = fh
 	ui.OnCleanup(func() {
 		fh.alive = false
+		fh.cancelSVGSettle()
+		fh.svgRasterSrc = nil
+		fh.outerEl = ui.Element{}
 		fh.item = Item{}
 		if vc.activeFlight == fh {
 			vc.activeFlight = nil
@@ -569,7 +669,10 @@ func (vc *viewerController) mountFlightLayer(gen uint64) {
 
 	flightContainer.Children(func() {
 		ui.Show(fh.hasImageSig, func() {
-			outer := ui.Box().Key("image-flight").
+			// Use ui.Image so MyGo registers this element on Bitmap observers
+			// for automatic repaint on in-place Bitmap.Update, while overriding
+			// Draw to paint via ImageRegion and quantized SVG caching.
+			outer := ui.Image(fh.srcSig).Key("image-flight").
 				Style(
 					s.Position(s.Absolute),
 					s.Dynamic(func() s.Attr {
@@ -588,6 +691,13 @@ func (vc *viewerController) mountFlightLayer(gen uint64) {
 				).
 				IgnoreInput(true).
 				AccessHidden(true)
+
+			fh.outerEl = outer
+			ui.OnCleanup(func() {
+				if fh.outerEl == outer {
+					fh.outerEl = ui.Element{}
+				}
+			})
 
 			outer.Draw(func(p *ui.Painter, _ ui.Rect) {
 				fh.drawImage(p, vc.tokens.Peek())

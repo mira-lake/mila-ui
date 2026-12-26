@@ -59,32 +59,32 @@ func TestZoomAroundScrollPanAndGestures(t *testing.T) {
 	}
 
 	// Scroll handling: discrete wheel up/down, zero delta, extreme precise scroll, and trackpad pan.
-	if consumed, changed := s.HandleScroll(px, py, 0, 0, false, false, false, 1800, 1200, layout); !consumed || changed {
+	if consumed, changed := s.HandleScroll(px, py, 0, 0, false, false, false, ScrollNoPhase, 1800, 1200, layout); !consumed || changed {
 		t.Fatalf("zero-delta wheel = (%v,%v), want (true,false)", consumed, changed)
 	}
 	before := s.EffectiveScale()
-	s.HandleScroll(px, py, 0, -120, false, false, false, 1800, 1200, layout)
+	s.HandleScroll(px, py, 0, -120, false, false, false, ScrollNoPhase, 1800, 1200, layout)
 	if s.EffectiveScale() <= before {
 		t.Fatal("upward discrete wheel did not zoom in")
 	}
 	before = s.EffectiveScale()
-	s.HandleScroll(px, py, 0, 120, false, false, false, 1800, 1200, layout)
+	s.HandleScroll(px, py, 0, 120, false, false, false, ScrollNoPhase, 1800, 1200, layout)
 	if s.EffectiveScale() >= before {
 		t.Fatal("downward discrete wheel did not zoom out")
 	}
 	// Extreme precise zoom scroll saturates cleanly to ceiling without NaN/Inf.
-	s.HandleScroll(px, py, 0, -1e9, true, true, false, 1800, 1200, layout)
+	s.HandleScroll(px, py, 0, -1e9, true, true, false, ScrollNoPhase, 1800, 1200, layout)
 	if s.EffectiveScale() != maxManualScale {
 		t.Fatalf("extreme precise scroll = %v, want %v", s.EffectiveScale(), maxManualScale)
 	}
 	// Precise trackpad pan moves viewport and clamps.
 	beforeX, beforeY := s.Pan()
-	s.HandleScroll(px, py, 40, -30, false, true, false, 1800, 1200, layout)
+	s.HandleScroll(px, py, 40, -30, false, true, false, ScrollNoPhase, 1800, 1200, layout)
 	afterX, afterY := s.Pan()
 	if afterX == beforeX && afterY == beforeY {
 		t.Fatal("precise trackpad scroll did not pan")
 	}
-	if consumed, changed := s.HandleScroll(px, py, 10, 10, false, true, false, 0, 0, layout); consumed || changed {
+	if consumed, changed := s.HandleScroll(px, py, 10, 10, false, true, false, ScrollNoPhase, 0, 0, layout); consumed || changed {
 		t.Fatalf("scroll with zero image size = (%v,%v), want (false,false)", consumed, changed)
 	}
 	if s.PanBy(nan, 0, 1800, 1200, layout, false) {
@@ -291,8 +291,8 @@ func TestHotPathsZeroAllocs(t *testing.T) {
 		s.PanBy(-10, 10, 2400, 1600, layout, false)
 	})
 	checkZero("HandleScroll", func() {
-		s.HandleScroll(600, 400, 8, -8, false, true, false, 2400, 1600, layout)
-		s.HandleScroll(600, 400, 0, -40, true, true, false, 2400, 1600, layout)
+		s.HandleScroll(600, 400, 8, -8, false, true, false, ScrollNoPhase, 2400, 1600, layout)
+		s.HandleScroll(600, 400, 0, -40, true, true, false, ScrollNoPhase, 2400, 1600, layout)
 	})
 	checkZero("TogglePointZoom", func() {
 		s.TogglePointZoom(600, 400, 2400, 1600, layout)
@@ -339,4 +339,69 @@ func TestHotPathsZeroAllocs(t *testing.T) {
 		q.ZoomOut()
 		q.Fit()
 	})
+}
+
+func TestSVGRasterSizeQuantizationAndPaintedHitBounds(t *testing.T) {
+	// Six 1.02x pinches on a 1500x1500 SVG at 2x DPI must reuse the cached
+	// 3000x3000 raster with zero size transitions during the gesture.
+	cw, ch := SVGRasterSize(1500, 1500, 2, 0, 0, false)
+	if cw != 3000 || ch != 3000 {
+		t.Fatalf("settled 1500x1500 @2x = (%d,%d), want (3000,3000)", cw, ch)
+	}
+	w := float32(1500)
+	changes := 0
+	for range 6 {
+		w *= 1.02
+		nw, nh := SVGRasterSize(w, w, 2, cw, ch, true)
+		if nw != cw || nh != ch {
+			changes++
+			cw, ch = nw, nh
+		}
+	}
+	if changes != 0 {
+		t.Fatalf("6x 1.02 continuous SVG pinches changed raster size %d times, want 0", changes)
+	}
+
+	// Sweeping continuously across 32x zoom (0.25x..8x) must stay within a
+	// small bounded set of quantized raster tiers.
+	cw, ch = SVGRasterSize(150, 150, 2, 0, 0, false)
+	sweepChanges := 0
+	for i := 1; i <= 120; i++ {
+		span := float32(150) * float32(1+float64(i)*0.25)
+		nw, nh := SVGRasterSize(span, span, 2, cw, ch, true)
+		if nw > MaxSVGRasterPixels || nh > MaxSVGRasterPixels || nw < 1 || nh < 1 {
+			t.Fatalf("out-of-bounds SVG raster size (%d,%d)", nw, nh)
+		}
+		if nw != cw || nh != ch {
+			sweepChanges++
+			cw, ch = nw, nh
+		}
+	}
+	if sweepChanges > 5 {
+		t.Fatalf("continuous 32x SVG zoom changed raster size %d times, want <= 5", sweepChanges)
+	}
+
+	// Extreme sliver SVG preserves >=1px minor axis and caps major axis cleanly.
+	sw, sh := SVGRasterSize(40000, 14, 1, 0, 0, false)
+	if sw != MaxSVGRasterPixels || sh != 1 {
+		t.Fatalf("40000x14 sliver raster = (%d,%d), want (%d,1)", sw, sh, MaxSVGRasterPixels)
+	}
+
+	// PaintedImageRect aligns ultra-thin sliver hit box to exact painted pixel.
+	var st State
+	st.Open(Origin{Window: "w", Source: "s", Item: "sliver"})
+	layout := st.ResolveStage(StageInput{WindowW: 800, WindowH: 600, ImageW: 1, ImageH: 12000, HasImage: true})
+	r := layout.ScreenImageRect(layout.FitW, layout.FitH, 0, 0, 0, 0, 1, 1)
+	if !r.Contains(400.5, 320) {
+		t.Fatalf("even-width sliver ScreenImageRect %+v missed painted center (400.5, 320)", r)
+	}
+	if r.Contains(400.5, 42) {
+		t.Fatalf("sliver ScreenImageRect %+v spilled into top margin", r)
+	}
+
+	// FlightToInnerPoint maps flying image center back to stage center.
+	ix, iy := layout.FlightToInnerPoint(99.5, 70.5, 99.5-layout.CenterX, 70.5-layout.CenterY, 0.25)
+	if abs32(ix-layout.CenterX) > 1e-3 || abs32(iy-layout.CenterY) > 1e-3 {
+		t.Fatalf("FlightToInnerPoint = (%.2f,%.2f), want stage center (%.2f,%.2f)", ix, iy, layout.CenterX, layout.CenterY)
+	}
 }

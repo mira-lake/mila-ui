@@ -891,3 +891,179 @@ func TestReleasePixelsSettledPanDoesNotRedecode(t *testing.T) {
 		t.Fatalf("settled 1:1 panning triggered %d extra ReleasePixels restores", restores-beforePan)
 	}
 }
+
+func TestMidZoomClampedAxisScrollKeepsScreenAndToolbarSynced(t *testing.T) {
+	var state imageviewer.State
+	state.Open(imageviewer.Item{
+		Origin: imageviewer.Origin{Window: "w", Source: "sync", Item: "wide"},
+		Image:  uniformBitmap(1600, 200, color.RGBA{R: 220, G: 40, B: 40, A: 255}),
+	})
+	h := testkit.New(t, func() {
+		imageviewer.Viewer(&state, imageviewer.Options{})
+	}, testkit.WithSize(800, 600), testkit.WithMode(theme.AppearanceDark))
+	h.Advance(time.Second)
+
+	state.ActualSize()
+	h.Advance(time.Second)
+
+	// Start animated zoom 100% -> 150%, then mid-flight send a vertical-only
+	// trackpad scroll while the 1600x200 image only overflows horizontally.
+	state.ZoomIn()
+	h.Advance(32 * time.Millisecond)
+
+	h.SendScroll(pt(400, 320), ui.ScrollEvent{
+		Precise: true,
+		Phase:   ui.ScrollMoved,
+		DX:      0,
+		DY:      40,
+	})
+	h.Advance(time.Second)
+
+	wantPercent := int(math.Round(float64(state.EffectiveScale()) * 100))
+	gotLabel := ""
+	for _, txt := range h.Texts() {
+		if txt != "" && txt[len(txt)-1] == '%' {
+			gotLabel = txt
+			break
+		}
+	}
+	wantLabel := ""
+	if wantPercent == 150 {
+		wantLabel = "150%"
+	}
+	if gotLabel == "" || (wantLabel != "" && gotLabel != wantLabel) || math.Abs(float64(state.EffectiveScale()-1.5)) > 0.02 {
+		t.Fatalf("clamped-axis scroll mid-zoom left screen and toolbar desynchronized: scale=%.4f (want ~1.50), toolbar=%q",
+			state.EffectiveScale(), gotLabel)
+	}
+	if h.FrameRequested() {
+		t.Fatal("viewer still requesting frames after zoom settled")
+	}
+}
+
+func TestMidZoomNonOverflowingDragAndScrollDoNotJumpAnimation(t *testing.T) {
+	for _, mode := range []string{"drag", "scroll"} {
+		t.Run(mode, func(t *testing.T) {
+			var state imageviewer.State
+			state.Open(imageviewer.Item{
+				Origin: imageviewer.Origin{Window: "w", Source: "non-overflow", Item: mode},
+				Image:  uniformBitmap(600, 320, color.RGBA{R: 230, G: 30, B: 30, A: 255}),
+			})
+			h := testkit.New(t, func() {
+				imageviewer.Viewer(&state, imageviewer.Options{})
+			}, testkit.WithSize(800, 600), testkit.WithMode(theme.AppearanceDark))
+			h.Advance(time.Second)
+
+			// 600x320 fits at 100%; zoom to 150% (900x480 target, overflows horizontally once settled).
+			state.ZoomIn()
+			h.Frame()
+
+			minX0, _, maxX0, _, ok0 := redBoundingBox(h.Image())
+			if !ok0 || maxX0-minX0+1 >= 750 {
+				t.Fatalf("expected frame 1 not yet overflowing stage width, got x=%d..%d", minX0, maxX0)
+			}
+
+			if mode == "drag" {
+				h.Press(pt(400, 320), 0)
+				h.MoveTo(pt(401, 320))
+			} else {
+				h.SendScroll(pt(400, 320), ui.ScrollEvent{
+					Precise: true,
+					Phase:   ui.ScrollMoved,
+					DX:      1,
+					DY:      0,
+				})
+				h.Frame()
+			}
+
+			minX1, _, maxX1, _, ok1 := redBoundingBox(h.Image())
+			if !ok1 {
+				t.Fatal("image disappeared after non-overflowing input")
+			}
+			// A 1-DIP input while the visible image still fits inside the stage
+			// must neither terminate the zoom animation nor snap it to full 150% width.
+			if !h.FrameRequested() || maxX1-minX1+1 >= 795 {
+				t.Fatalf("%s while visible image did not overflow jumped animation: x=%d..%d (was %d..%d) frameRequested=%v",
+					mode, minX1, maxX1, minX0, maxX0, h.FrameRequested())
+			}
+			if mode == "drag" {
+				h.Release(pt(401, 320))
+			}
+		})
+	}
+}
+
+func TestTrackpadScrollEndedAfterModifierReleaseSuppressesMomentumPan(t *testing.T) {
+	var state imageviewer.State
+	state.Open(imageviewer.Item{
+		Origin: imageviewer.Origin{Window: "w", Source: "momentum-early-mod-up", Item: "img"},
+		Image:  solidBitmap(2000, 1600),
+	})
+	h := testkit.New(t, func() {
+		imageviewer.Viewer(&state, imageviewer.Options{})
+	}, testkit.WithSize(800, 600), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
+	state.ActualSize()
+	h.Frame()
+
+	center := pt(400, 320)
+	h.SendScroll(center, ui.ScrollEvent{Precise: true, Phase: ui.ScrollBegan, Mods: ui.Ctrl})
+	h.SendScroll(center, ui.ScrollEvent{Precise: true, Phase: ui.ScrollMoved, Mods: ui.Ctrl, DY: -80})
+	// Modifier released BEFORE fingers lift (ScrollEnded arrives with Mods=0, DX=0, DY=0).
+	h.SendScroll(center, ui.ScrollEvent{Precise: true, Phase: ui.ScrollEnded, Mods: 0})
+	h.Frame()
+
+	panX0, panY0 := state.Pan()
+	h.SendScroll(center, ui.ScrollEvent{Precise: true, Momentum: true, Phase: ui.ScrollNoPhase, Mods: 0, DX: 40, DY: -60})
+	h.Frame()
+
+	panX1, panY1 := state.Pan()
+	if panX1 != panX0 || panY1 != panY0 {
+		t.Fatalf("momentum after ScrollEnded without modifier shifted pan from (%v,%v) to (%v,%v)", panX0, panY0, panX1, panY1)
+	}
+
+	// Next distinct pan gesture without modifier must pan normally.
+	h.SendScroll(center, ui.ScrollEvent{Precise: true, Phase: ui.ScrollBegan})
+	h.SendScroll(center, ui.ScrollEvent{Precise: true, Phase: ui.ScrollMoved, DX: 30, DY: 0})
+	h.Frame()
+	panX2, _ := state.Pan()
+	if panX2 == panX1 {
+		t.Fatal("fresh pan gesture after zoom momentum did not pan")
+	}
+}
+
+func TestMidOpenFlightWheelZoomAnchorsToFlyingImagePoint(t *testing.T) {
+	var state imageviewer.State
+	var trig imageviewer.Trigger
+	h := testkit.New(t, func() {
+		ui.Box().Style(s.Position(s.Absolute), s.Left(16), s.Top(16)).Children(func() {
+			imageviewer.Thumbnail(&state, imageviewer.Item{
+				Origin:  imageviewer.Origin{Window: "w", Source: "flight-anchor", Item: "img"},
+				Image:   uniformBitmap(1200, 600, color.RGBA{R: 230, G: 30, B: 30, A: 255}),
+				Title:   "Flight Anchor",
+				Trigger: &trig,
+			}, imageviewer.ThumbnailOptions{Width: 100, Height: 60}).Key("thumb")
+		})
+		imageviewer.Viewer(&state, imageviewer.Options{})
+	}, testkit.WithSize(800, 600), testkit.WithMode(theme.AppearanceDark))
+	h.SetLocale("en")
+	h.Frame()
+
+	h.ClickRect(h.MustAccessByRole(ui.RoleButton, "Inspect image: Flight Anchor").Bounds)
+	h.Advance(32 * time.Millisecond)
+
+	minX, minY, maxX, maxY, ok := redBoundingBox(h.Image())
+	if !ok {
+		t.Fatal("opening flight frame had no visible image")
+	}
+	cx := float32(minX+maxX) * 0.5
+	cy := float32(minY+maxY) * 0.5
+
+	// Wheel-zooming at the center of the flying image should stay centered
+	// rather than introducing a large spurious horizontal pan offset.
+	h.Wheel(pt(cx, cy), 0, -120, false, 0)
+	h.Advance(time.Second)
+
+	panX, panY := state.Pan()
+	if math.Abs(float64(panX)) > 12 || math.Abs(float64(panY)) > 12 {
+		t.Fatalf("wheel zoom at flying image center (%.1f, %.1f) drifted pan to (%.1f, %.1f)", cx, cy, panX, panY)
+	}
+}

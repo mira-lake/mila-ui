@@ -203,21 +203,22 @@ func (vc *viewerController) mountStageGestures() {
 				dragGen = 0
 				dragActiveSig.Set(false)
 				layout := vc.peekLayout()
-				vc.adoptVisibleViewport(iw, ih, layout)
-				if vc.state.core.TogglePointZoom(lx, ly, iw, ih, layout) {
+				ax, ay := vc.toInnerPoint(lx, ly)
+				adopted := vc.adoptVisibleViewport(iw, ih, layout)
+				changed := vc.state.core.TogglePointZoom(ax, ay, iw, ih, layout)
+				if adopted || changed {
 					vc.state.bump()
 				}
 			case imagecore.PointerDownDrag:
 				dragOwned = true
 				dragGen = curGen
 				dragActiveSig.Set(true)
-				// Pressing directly on an image while a zoom/pan animation is
-				// running catches it at its visible position under the pointer.
+				// Pressing directly on an already-overflowing image while a
+				// zoom/pan animation is running catches it under the pointer.
 				if onImage && vc.activeFlight != nil && vc.activeFlight.isViewportAnimating() {
 					layout := vc.peekLayout()
 					shownW, shownH, _, _ := vc.activeFlight.currentShown()
-					if layout.ImageOverflows(shownW, shownH) {
-						vc.adoptVisibleViewport(iw, ih, layout)
+					if layout.ImageOverflows(shownW, shownH) && vc.adoptVisibleViewport(iw, ih, layout) {
 						vc.state.bump()
 					}
 				}
@@ -238,13 +239,18 @@ func (vc *viewerController) mountStageGestures() {
 			}
 			iw, ih := ui.ImageSize(vc.state.item.Image)
 			layout := vc.peekLayout()
+			adopted := false
 			if vc.activeFlight != nil && vc.activeFlight.isViewportAnimating() {
-				shownW, shownH, _, _ := vc.activeFlight.currentShown()
-				if layout.ImageOverflows(shownW, shownH) {
-					vc.adoptVisibleViewport(iw, ih, layout)
+				shownW, shownH, panX, panY := vc.activeFlight.currentShown()
+				dx, dy, panEligible := vc.state.core.DragMoveDelta(lx, ly)
+				if !panEligible || !layout.CanPanDelta(shownW, shownH, panX, panY, dx, dy) {
+					vc.state.core.TrackDragWithoutPan(lx, ly)
+					return
 				}
+				adopted = vc.adoptVisibleViewport(iw, ih, layout)
 			}
-			if vc.state.core.PointerMove(lx, ly, iw, ih, layout) {
+			changed := vc.state.core.PointerMove(lx, ly, iw, ih, layout)
+			if adopted || changed {
 				vc.state.bump()
 			}
 
@@ -288,26 +294,36 @@ func (vc *viewerController) mountStageGestures() {
 		iw, ih := ui.ImageSize(vc.state.item.Image)
 		layout := vc.peekLayout()
 		zoomMod := ev.Mods&(ui.Ctrl|ui.Super) != 0
-		// Only adopt an in-progress zoom/pan animation when this scroll carries
-		// non-zero input that can actually modify the visible viewport.
+		phase := toCoreScrollPhase(ev.Phase)
+		isZoomScroll := zoomMod || !ev.Precise
+		adopted := false
 		if vc.activeFlight != nil && vc.activeFlight.isViewportAnimating() {
-			if zoomMod || !ev.Precise {
+			if isZoomScroll {
 				if ev.DY != 0 {
-					vc.adoptVisibleViewport(iw, ih, layout)
+					adopted = vc.adoptVisibleViewport(iw, ih, layout)
 				}
-			} else if !ev.Momentum && (ev.DX != 0 || ev.DY != 0) {
-				shownW, shownH, _, _ := vc.activeFlight.currentShown()
-				if layout.ImageOverflows(shownW, shownH) {
-					vc.adoptVisibleViewport(iw, ih, layout)
+			} else {
+				shownW, shownH, panX, panY := vc.activeFlight.currentShown()
+				if ev.Momentum || !layout.CanPanDelta(shownW, shownH, panX, panY, -ev.DX, -ev.DY) {
+					vc.state.core.ObserveScrollGesture(zoomMod, ev.Precise, ev.Momentum, phase, ev.DX, ev.DY)
+					return true
 				}
+				adopted = vc.adoptVisibleViewport(iw, ih, layout)
 			}
 		}
+		ax, ay := ev.X, ev.Y
+		if isZoomScroll {
+			ax, ay = vc.toInnerPoint(ev.X, ev.Y)
+		}
 		consumed, changed := vc.state.core.HandleScroll(
-			ev.X, ev.Y, ev.DX, ev.DY,
-			zoomMod, ev.Precise, ev.Momentum,
+			ax, ay, ev.DX, ev.DY,
+			zoomMod, ev.Precise, ev.Momentum, phase,
 			iw, ih, layout,
 		)
-		if changed {
+		if isZoomScroll && changed {
+			vc.markSVGZoomGesture()
+		}
+		if adopted || changed {
 			vc.state.bump()
 		}
 		return consumed
@@ -323,11 +339,32 @@ func (vc *viewerController) mountStageGestures() {
 		}
 		iw, ih := ui.ImageSize(vc.state.item.Image)
 		layout := vc.peekLayout()
+		adopted := false
 		if p.Scale != 1 {
-			vc.adoptVisibleViewport(iw, ih, layout)
+			adopted = vc.adoptVisibleViewport(iw, ih, layout)
 		}
-		if vc.state.core.ZoomAround(p.X, p.Y, p.Scale, true, iw, ih, layout) {
+		ax, ay := vc.toInnerPoint(p.X, p.Y)
+		changed := vc.state.core.ZoomAround(ax, ay, p.Scale, true, iw, ih, layout)
+		if changed {
+			vc.markSVGZoomGesture()
+		}
+		if adopted || changed {
 			vc.state.bump()
 		}
 	})
+}
+
+func toCoreScrollPhase(phase ui.ScrollPhase) imagecore.ScrollPhase {
+	switch phase {
+	case ui.ScrollBegan:
+		return imagecore.ScrollBegan
+	case ui.ScrollMoved:
+		return imagecore.ScrollMoved
+	case ui.ScrollEnded:
+		return imagecore.ScrollEnded
+	case ui.ScrollCanceled:
+		return imagecore.ScrollCanceled
+	default:
+		return imagecore.ScrollNoPhase
+	}
 }

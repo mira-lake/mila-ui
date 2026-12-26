@@ -207,36 +207,6 @@ func (vc *viewerController) mountToolbar(gen uint64) {
 	)
 	paintutil.FloatingSurface(bar, vc.tokens)
 
-	const (
-		availCanZoomOut uint8 = 1 << iota
-		availCanZoomIn
-		availFitSelected
-		availActualSelected
-		availHasImage
-	)
-	availBits := ui.NewMemo(func() uint8 {
-		_ = vc.toolbarRev.Get()
-		l := vc.peekLayout()
-		a := vc.state.core.ToolbarAvailability(l.HasImage, l.Scale)
-		var bits uint8
-		if a.CanZoomOut {
-			bits |= availCanZoomOut
-		}
-		if a.CanZoomIn {
-			bits |= availCanZoomIn
-		}
-		if a.FitSelected {
-			bits |= availFitSelected
-		}
-		if a.ActualSelected {
-			bits |= availActualSelected
-		}
-		if l.HasImage {
-			bits |= availHasImage
-		}
-		return bits
-	})
-
 	// Hand focus off on the shared availability path before Disabled locks out
 	// a focused toolbar button so keyboard keys, numpad, KeepFocus stage
 	// gestures, and State commands all preserve focus.
@@ -246,9 +216,9 @@ func (vc *viewerController) mountToolbar(gen uint64) {
 	}
 	var focusHandoffSeq uint64
 	hasPrevAvail := false
-	var prevAvail, nextAvail uint8
+	var prevAvail, nextAvail toolbarAvail
 	readers.Watch(func() bool {
-		nextAvail = availBits.Get()
+		nextAvail = vc.toolbarAvailSig.Get()
 		return hasPrevAvail && nextAvail == prevAvail
 	}, func() {
 		hadPrev := hasPrevAvail
@@ -257,28 +227,28 @@ func (vc *viewerController) mountToolbar(gen uint64) {
 		if !hadPrev || !tbAlive || !vc.alive || !vc.state.core.IsCurrent(gen) || !vc.ownerAvailableNow() {
 			return
 		}
-		hasImg := nextAvail&availHasImage != 0
+		hasImg := nextAvail.hasImage()
 		var fallback *handlepool.Slot
 		losingFocus := false
 		switch {
-		case slotFocused(&zoomOutSlot) && nextAvail&availCanZoomOut == 0:
+		case slotFocused(&zoomOutSlot) && !nextAvail.canZoomOut():
 			losingFocus = true
-			if nextAvail&availCanZoomIn != 0 {
+			if nextAvail.canZoomIn() {
 				fallback = &zoomInSlot
 			}
-		case slotFocused(&zoomInSlot) && nextAvail&availCanZoomIn == 0:
+		case slotFocused(&zoomInSlot) && !nextAvail.canZoomIn():
 			losingFocus = true
-			if nextAvail&availCanZoomOut != 0 {
+			if nextAvail.canZoomOut() {
 				fallback = &zoomOutSlot
 			}
-		case slotFocused(&fitSlot) && (!hasImg || nextAvail&availFitSelected != 0):
+		case slotFocused(&fitSlot) && (!hasImg || nextAvail.fitSelected()):
 			losingFocus = true
-			if hasImg && nextAvail&availActualSelected == 0 {
+			if hasImg && !nextAvail.actualSelected() {
 				fallback = &actualSlot
 			}
-		case slotFocused(&actualSlot) && (!hasImg || nextAvail&availActualSelected != 0):
+		case slotFocused(&actualSlot) && (!hasImg || nextAvail.actualSelected()):
 			losingFocus = true
-			if hasImg && nextAvail&availFitSelected == 0 {
+			if hasImg && !nextAvail.fitSelected() {
 				fallback = &fitSlot
 			}
 		}
@@ -331,7 +301,7 @@ func (vc *viewerController) mountToolbar(gen uint64) {
 		row.Children(func() {
 			zoomOutSlot.Bind(vc.toolbarIconButton(
 				c, icons.ZoomOut(), "imageViewerZoomOut",
-				func() bool { return availBits.Get()&availCanZoomOut == 0 },
+				func() bool { return !vc.toolbarAvailSig.Get().canZoomOut() },
 				zoomOut,
 			).Key("zoom-out"))
 
@@ -344,7 +314,7 @@ func (vc *viewerController) mountToolbar(gen uint64) {
 				s.Justify(s.Center),
 			).Children(func() {
 				ui.Text(func() string {
-					_ = vc.toolbarRev.Get()
+					_ = vc.toolbarScaleRev.Get()
 					l := vc.peekLayout()
 					return vc.state.core.ScalePercent(l.HasImage, l.Scale)
 				}).Style(
@@ -358,7 +328,7 @@ func (vc *viewerController) mountToolbar(gen uint64) {
 
 			zoomInSlot.Bind(vc.toolbarIconButton(
 				c, icons.ZoomIn(), "imageViewerZoomIn",
-				func() bool { return availBits.Get()&availCanZoomIn == 0 },
+				func() bool { return !vc.toolbarAvailSig.Get().canZoomIn() },
 				zoomIn,
 			).Key("zoom-in"))
 
@@ -366,15 +336,15 @@ func (vc *viewerController) mountToolbar(gen uint64) {
 
 			vc.toolbarModeButton(
 				c, &fitSlot, "zoom-fit", "imageViewerFit", "imageViewerFitHint",
-				func() bool { return availBits.Get()&availFitSelected != 0 },
-				func() bool { b := availBits.Get(); return b&availHasImage == 0 || b&availFitSelected != 0 },
+				func() bool { return vc.toolbarAvailSig.Get().fitSelected() },
+				func() bool { a := vc.toolbarAvailSig.Get(); return !a.hasImage() || a.fitSelected() },
 				fit,
 			)
 
 			vc.toolbarModeButton(
 				c, &actualSlot, "zoom-actual", "imageViewerActual", "imageViewerActualHint",
-				func() bool { return availBits.Get()&availActualSelected != 0 },
-				func() bool { b := availBits.Get(); return b&availHasImage == 0 || b&availActualSelected != 0 },
+				func() bool { return vc.toolbarAvailSig.Get().actualSelected() },
+				func() bool { a := vc.toolbarAvailSig.Get(); return !a.hasImage() || a.actualSelected() },
 				actualSize,
 			)
 

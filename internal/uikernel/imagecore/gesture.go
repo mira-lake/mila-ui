@@ -37,6 +37,8 @@ func (s *State) BackdropTap() bool { return s.gesture.backdropTap }
 
 func (s *State) resetGesture() {
 	s.gesture = stageGesture{}
+	s.scrollGestureZoom = false
+	s.scrollInProgress = false
 }
 
 func (s *State) cancelBackdropTap() {
@@ -66,6 +68,41 @@ func (s *State) PointerDown(x, y float32, clicks int, onImage bool) PointerDownA
 		lastY:            y,
 	}
 	return PointerDownDrag
+}
+
+// DragMoveDelta returns the incremental pointer delta from the previous drag
+// point to (x, y) and reports whether this move is eligible to pan the image
+// (i.e. started on the image or moved past the backdrop tap threshold).
+func (s *State) DragMoveDelta(x, y float32) (dx, dy float32, panEligible bool) {
+	if !s.open || !s.gesture.drag.active || !isFinite(x) || !isFinite(y) {
+		return 0, 0, false
+	}
+	drag := s.gesture.drag
+	moved := drag.moved
+	if !moved {
+		sx, sy := x-drag.startX, y-drag.startY
+		moved = sx*sx+sy*sy > dragMoveThresholdSq
+	}
+	if !drag.onImage && !moved {
+		return 0, 0, false
+	}
+	return x - drag.lastX, y - drag.lastY, true
+}
+
+// TrackDragWithoutPan advances drag pointer tracking and threshold/backdrop-tap
+// invalidation without applying any viewport pan, used when a running viewport
+// animation has not yet reached a pannable state along the drag direction.
+func (s *State) TrackDragWithoutPan(x, y float32) {
+	if !s.open || !s.gesture.drag.active || !isFinite(x) || !isFinite(y) {
+		return
+	}
+	drag := &s.gesture.drag
+	dx, dy := x-drag.startX, y-drag.startY
+	if dx*dx+dy*dy > dragMoveThresholdSq {
+		drag.moved = true
+		drag.backdropEligible = false
+	}
+	drag.lastX, drag.lastY = x, y
 }
 
 // PointerMove advances an active drag gesture, marking movement past the tap

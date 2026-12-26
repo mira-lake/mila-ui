@@ -1,6 +1,10 @@
 package imagecore
 
-import "github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
+import (
+	"math"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
+)
 
 const (
 	defaultThumbnailWidth  = float32(240)
@@ -15,6 +19,11 @@ const (
 	footerClearanceGap   = float32(16)
 	minFlightScale       = float32(0.04)
 	maxFlightScale       = float32(4.0)
+
+	// MaxSVGRasterPixels caps SVG rasterization below the 4096-pixel backend
+	// ceiling with margin for fractional display scale rounding.
+	MaxSVGRasterPixels = 4094
+	minSVGQuantizePx   = 32
 )
 
 // Rect represents a 2D rectangle in device-independent pixels (DIPs).
@@ -106,30 +115,84 @@ func (l StageLayout) ImageRect(shownW, shownH, shownPanX, shownPanY float32) Rec
 	}
 }
 
-// ScreenImageRect returns the image rectangle in window DIPs after composing
-// the outer flight translation and scale (anchored at the stage center) over
-// the inner shown dimensions and pan offset.
-func (l StageLayout) ScreenImageRect(shownW, shownH, shownPanX, shownPanY, flightX, flightY, flightScale float32) Rect {
-	w := finiteNonNegative(shownW)
-	h := finiteNonNegative(shownH)
-	fs := finiteNonNegative(flightScale)
-	if w <= 0 || h <= 0 || fs <= 0 {
+// SnapDevicePixel rounds a device-pixel coordinate using the same half-up
+// snapping rule used by the rendering layer.
+func SnapDevicePixel(v float32) float32 {
+	return float32(math.Floor(float64(v) + 0.5 + 1e-3))
+}
+
+// PaintedImageRect returns the device-pixel-snapped pre-flight image rectangle
+// in window DIPs, guaranteeing at least one device pixel of thickness along
+// each axis so ultra-thin images stay both visible and clickable without
+// changing logical zoom or aspect ratio.
+func (l StageLayout) PaintedImageRect(shownW, shownH, shownPanX, shownPanY, dpiScale float32) Rect {
+	raw := l.ImageRect(shownW, shownH, shownPanX, shownPanY)
+	if !(raw.W > 0) || !(raw.H > 0) {
 		return Rect{}
 	}
-	px := finiteOrZero(shownPanX)
-	py := finiteOrZero(shownPanY)
+	scale := dpiScale
+	if !finitePositive(scale) {
+		scale = 1
+	}
+	dx0 := SnapDevicePixel(raw.X * scale)
+	dy0 := SnapDevicePixel(raw.Y * scale)
+	dx1 := SnapDevicePixel((raw.X + raw.W) * scale)
+	dy1 := SnapDevicePixel((raw.Y + raw.H) * scale)
+	if dx1 <= dx0 {
+		cx := SnapDevicePixel((raw.X + raw.W*0.5) * scale)
+		dx0, dx1 = cx, cx+1
+	}
+	if dy1 <= dy0 {
+		cy := SnapDevicePixel((raw.Y + raw.H*0.5) * scale)
+		dy0, dy1 = cy, cy+1
+	}
+	return Rect{
+		X: dx0 / scale,
+		Y: dy0 / scale,
+		W: (dx1 - dx0) / scale,
+		H: (dy1 - dy0) / scale,
+	}
+}
+
+// ScreenImageRect returns the painted image rectangle in window DIPs after
+// snapping to device pixels and composing the outer flight translation and
+// scale (anchored at the stage center) over the inner shown rectangle.
+func (l StageLayout) ScreenImageRect(shownW, shownH, shownPanX, shownPanY, flightX, flightY, flightScale, dpiScale float32) Rect {
+	fs := finiteNonNegative(flightScale)
+	if fs <= 0 {
+		return Rect{}
+	}
+	painted := l.PaintedImageRect(shownW, shownH, shownPanX, shownPanY, dpiScale)
+	if !painted.valid() {
+		return Rect{}
+	}
 	fx := finiteOrZero(flightX)
 	fy := finiteOrZero(flightY)
-	cx := finiteOrZero(l.CenterX) + fx + fs*px
-	cy := finiteOrZero(l.CenterY) + fy + fs*py
-	sw := finiteNonNegative(w * fs)
-	sh := finiteNonNegative(h * fs)
-	return Rect{
-		X: cx - sw*0.5,
-		Y: cy - sh*0.5,
-		W: sw,
-		H: sh,
+	if fx == 0 && fy == 0 && fs == 1 {
+		return painted
 	}
+	cx := finiteOrZero(l.CenterX)
+	cy := finiteOrZero(l.CenterY)
+	return Rect{
+		X: cx + fx + (painted.X-cx)*fs,
+		Y: cy + fy + (painted.Y-cy)*fs,
+		W: finiteNonNegative(painted.W * fs),
+		H: finiteNonNegative(painted.H * fs),
+	}
+}
+
+// FlightToInnerPoint maps a window DIP coordinate through the inverse of the
+// active outer flight transform into the inner stage coordinate space.
+func (l StageLayout) FlightToInnerPoint(px, py, flightX, flightY, flightScale float32) (float32, float32) {
+	fs := finiteNonNegative(flightScale)
+	fx := finiteOrZero(flightX)
+	fy := finiteOrZero(flightY)
+	if !(fs > 0) || (fx == 0 && fy == 0 && fs == 1) || !isFinite(px) || !isFinite(py) {
+		return px, py
+	}
+	cx := finiteOrZero(l.CenterX)
+	cy := finiteOrZero(l.CenterY)
+	return cx + (px-cx-fx)/fs, cy + (py-cy-fy)/fs
 }
 
 // ImageOverflows reports whether the shown image dimensions exceed the fitted
@@ -139,6 +202,70 @@ func (l StageLayout) ImageOverflows(shownW, shownH float32) bool {
 		return false
 	}
 	return (isFinite(shownW) && shownW > l.stage.W) || (isFinite(shownH) && shownH > l.stage.H)
+}
+
+// CanPanDelta reports whether applying pan delta (dx, dy) against the currently
+// visible image dimensions and pan offset would move the clamped pan position.
+func (l StageLayout) CanPanDelta(shownW, shownH, panX, panY, dx, dy float32) bool {
+	if !l.stage.valid() || !finitePositive(shownW) || !finitePositive(shownH) || !isFinite(dx) || !isFinite(dy) {
+		return false
+	}
+	if shownW <= l.stage.W+0.5 && shownH <= l.stage.H+0.5 {
+		return false
+	}
+	curX := clampPanAxis(finiteOrZero(panX), shownW, l.stage.W)
+	curY := clampPanAxis(finiteOrZero(panY), shownH, l.stage.H)
+	nextX := clampPanAxis(curX+dx, shownW, l.stage.W)
+	nextY := clampPanAxis(curY+dy, shownH, l.stage.H)
+	return nextX != curX || nextY != curY
+}
+
+// SVGRasterSize computes integer device-pixel raster dimensions (pw, ph) for
+// an SVG drawn at (wantW, wantH) DIPs at dpiScale, capped to MaxSVGRasterPixels.
+// While gestureActive is true and a cached size is present, it reuses the
+// cached dimensions inside a 2x hysteresis band and otherwise quantizes to
+// power-of-two tiers so continuous pinch/wheel gestures avoid per-frame
+// re-rasterization.
+func SVGRasterSize(wantW, wantH, dpiScale float32, cachedW, cachedH int, gestureActive bool) (pw, ph int) {
+	if !finitePositive(wantW) || !finitePositive(wantH) {
+		return 0, 0
+	}
+	scale := dpiScale
+	if !finitePositive(scale) {
+		scale = 1
+	}
+	dw := float64(wantW) * float64(scale)
+	dh := float64(wantH) * float64(scale)
+	maxExact := max(dw, dh)
+	if maxExact > MaxSVGRasterPixels {
+		factor := float64(MaxSVGRasterPixels) / maxExact
+		dw *= factor
+		dh *= factor
+	}
+	exactW := max(1, min(MaxSVGRasterPixels, int(math.Round(dw))))
+	exactH := max(1, min(MaxSVGRasterPixels, int(math.Round(dh))))
+
+	if !gestureActive {
+		return exactW, exactH
+	}
+	exactMajor := max(exactW, exactH)
+	if cachedW > 0 && cachedH > 0 {
+		cachedMajor := max(cachedW, cachedH)
+		if exactMajor*2 >= cachedMajor && exactMajor <= cachedMajor*2 {
+			return cachedW, cachedH
+		}
+	}
+	tier := minSVGQuantizePx
+	for tier < exactMajor && tier < MaxSVGRasterPixels {
+		tier *= 2
+	}
+	if tier > MaxSVGRasterPixels {
+		tier = MaxSVGRasterPixels
+	}
+	ratio := float64(tier) / float64(exactMajor)
+	qw := max(1, min(MaxSVGRasterPixels, int(math.Round(dw*ratio))))
+	qh := max(1, min(MaxSVGRasterPixels, int(math.Round(dh*ratio))))
+	return qw, qh
 }
 
 // FlightMotion computes continuous enter and exit flight deltas from a live

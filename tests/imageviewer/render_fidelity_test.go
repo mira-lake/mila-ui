@@ -4,6 +4,7 @@ import (
 	"image"
 	"image/color"
 	"math"
+	"runtime"
 	"testing"
 	"time"
 
@@ -278,6 +279,205 @@ func BenchmarkLargeBitmapFirstFrame(b *testing.B) {
 				state.Apply(req, imageviewer.Item{Origin: origin, Image: bmp})
 				h.Frame()
 				_ = h.Image()
+			}
+		})
+	}
+}
+
+func TestLargeSVGContinuousPinchAvoidsRepeatedRasterization(t *testing.T) {
+	svg := ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="1500" viewBox="0 0 1500 1500"><rect width="1500" height="1500" fill="#182030"/><circle cx="750" cy="750" r="680" fill="#e62020"/></svg>`))
+	var state imageviewer.State
+	state.Open(imageviewer.Item{
+		Origin: imageviewer.Origin{Window: "w", Source: "svg-pinch", Item: "circle"},
+		Image:  svg,
+	})
+	h := testkit.New(t, func() {
+		imageviewer.Viewer(&state, imageviewer.Options{})
+	}, testkit.WithSize(800, 600), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
+	h.SetScale(2)
+	h.Frame()
+
+	state.ActualSize()
+	h.Frame()
+	_ = h.Image()
+
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+
+	center := pt(400, 320)
+	for range 6 {
+		h.Pinch(center, 1.02)
+		h.Frame()
+	}
+
+	runtime.ReadMemStats(&after)
+	allocMiB := float64(after.TotalAlloc-before.TotalAlloc) / (1024 * 1024)
+	t.Logf("6x Pinch(1.02) on 1500x1500 SVG @2x TotalAlloc=%.3f MiB", allocMiB)
+	if allocMiB > 4 {
+		t.Fatalf("continuous SVG pinch re-rasterized repeatedly: TotalAlloc=%.3f MiB (limit 4 MiB)", allocMiB)
+	}
+	if _, _, _, _, ok := redBoundingBox(h.Image()); !ok {
+		t.Fatal("SVG lost visible content during continuous pinch")
+	}
+
+	// After gesture settles, viewer must refine cleanly and stop requesting frames.
+	h.Advance(300 * time.Millisecond)
+	if h.FrameRequested() {
+		t.Fatal("SVG viewer still requesting frames after pinch settled")
+	}
+	if _, _, _, _, ok := redBoundingBox(h.Image()); !ok {
+		t.Fatal("settled SVG lost visible content after continuous pinch")
+	}
+}
+
+func BenchmarkLargeSVGContinuousPinch(b *testing.B) {
+	svg := ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="1500" viewBox="0 0 1500 1500"><rect width="1500" height="1500" fill="#182030"/><circle cx="750" cy="750" r="680" fill="#e62020"/></svg>`))
+	var state imageviewer.State
+	state.Open(imageviewer.Item{
+		Origin: imageviewer.Origin{Window: "w", Source: "svg-bench", Item: "circle"},
+		Image:  svg,
+	})
+	h := testkit.New(b, func() {
+		imageviewer.Viewer(&state, imageviewer.Options{})
+	}, testkit.WithSize(800, 600), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
+	h.SetScale(2)
+	h.Frame()
+	state.ActualSize()
+	h.Frame()
+
+	center := pt(400, 320)
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		state.ActualSize()
+		h.Frame()
+		for range 6 {
+			h.Pinch(center, 1.02)
+			h.Frame()
+		}
+	}
+}
+
+func TestBitmapInPlaceUpdateRefreshesDownsampledView(t *testing.T) {
+	solidRGBA := func(w, h int, c color.RGBA) *image.RGBA {
+		img := image.NewRGBA(image.Rect(0, 0, w, h))
+		for i := 0; i < len(img.Pix); i += 4 {
+			img.Pix[i] = c.R
+			img.Pix[i+1] = c.G
+			img.Pix[i+2] = c.B
+			img.Pix[i+3] = c.A
+		}
+		return img
+	}
+	red := color.RGBA{R: 240, G: 20, B: 20, A: 255}
+	blue := color.RGBA{R: 20, G: 40, B: 240, A: 255}
+	green := color.RGBA{R: 20, G: 220, B: 40, A: 255}
+
+	bmp := ui.NewBitmap(solidRGBA(1800, 400, red))
+	origin := imageviewer.Origin{Window: "w", Source: "inplace", Item: "bmp"}
+	var state imageviewer.State
+	req := state.Open(imageviewer.Item{Origin: origin, Image: bmp})
+
+	h := testkit.New(t, func() {
+		imageviewer.Viewer(&state, imageviewer.Options{})
+	}, testkit.WithSize(800, 600), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
+	h.Frame()
+
+	cy := 64 + (600-64-24)/2
+	p0 := h.Image().RGBAAt(400, cy)
+	if p0.R < 200 || p0.B > 60 {
+		t.Fatalf("expected initial red center pixel, got %+v", p0)
+	}
+
+	// Update pixels in-place on the same Bitmap while displayed downsampled at Fit.
+	bmp.Update(solidRGBA(1800, 400, blue))
+	if !h.FrameRequested() {
+		t.Fatal("Bitmap.Update did not request a repaint frame for mounted viewer")
+	}
+	h.Frame()
+	p1 := h.Image().RGBAAt(400, cy)
+	if p1.B < 200 || p1.R > 60 {
+		t.Fatalf("Bitmap.Update in downsampled Fit view kept stale pixels: got %+v, want blue", p1)
+	}
+
+	// Explicit Apply with the same Bitmap pointer after another in-place Update must also refresh.
+	bmp.Update(solidRGBA(1800, 400, green))
+	state.Apply(req, imageviewer.Item{Origin: origin, Image: bmp})
+	h.Frame()
+	p2 := h.Image().RGBAAt(400, cy)
+	if p2.G < 180 || p2.B > 60 {
+		t.Fatalf("Apply with same updated Bitmap pointer kept stale pixels: got %+v, want green", p2)
+	}
+}
+
+func TestSliverSVGPreservesExactHeightWhenRasterCapped(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		svg   string
+		wantH int
+	}{
+		{"40000x14", `<svg xmlns="http://www.w3.org/2000/svg" width="40000" height="14" viewBox="0 0 40000 14"><rect width="40000" height="14" fill="#e61919"/></svg>`, 14},
+		{"40000x23", `<svg xmlns="http://www.w3.org/2000/svg" width="40000" height="23" viewBox="0 0 40000 23"><rect width="40000" height="23" fill="#e61919"/></svg>`, 23},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var state imageviewer.State
+			state.Open(imageviewer.Item{
+				Origin: imageviewer.Origin{Window: "w", Source: "svg-sliver", Item: tc.name},
+				Image:  ui.MustParseSVG([]byte(tc.svg)),
+			})
+			h := testkit.New(t, func() {
+				imageviewer.Viewer(&state, imageviewer.Options{})
+			}, testkit.WithSize(800, 600), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
+			h.Frame()
+
+			state.ActualSize()
+			h.Frame()
+			_, minY, _, maxY, ok := redBoundingBox(h.Image())
+			if !ok {
+				t.Fatalf("%s SVG vanished at 1:1", tc.name)
+			}
+			gotH := maxY - minY + 1
+			if math.Abs(float64(gotH-tc.wantH)) > 1 {
+				t.Fatalf("%s SVG at 1:1 painted height = %d px, want %d px", tc.name, gotH, tc.wantH)
+			}
+		})
+	}
+}
+
+func TestSliverImageVisiblePixelClickKeepsViewerOpen(t *testing.T) {
+	red := color.RGBA{R: 255, G: 0, B: 0, A: 255}
+	for _, tc := range []struct {
+		name  string
+		winW  float32
+		scale float32
+	}{
+		{"even-800-1x", 800, 1},
+		{"odd-801-1x", 801, 1},
+		{"even-800-2x", 800, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var state imageviewer.State
+			state.Open(imageviewer.Item{
+				Origin: imageviewer.Origin{Window: "w", Source: "sliver-hit", Item: tc.name},
+				Image:  uniformBitmap(1, 12000, red),
+			})
+			h := testkit.New(t, func() {
+				imageviewer.Viewer(&state, imageviewer.Options{})
+			}, testkit.WithSize(tc.winW, 600), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
+			h.SetScale(tc.scale)
+			h.Frame()
+
+			minX, minY, maxX, maxY, ok := redBoundingBox(h.Image())
+			if !ok {
+				t.Fatalf("%s sliver invisible at Fit", tc.name)
+			}
+			clickX := (float32(minX+maxX)*0.5 + 0.5) / tc.scale
+			clickY := (float32(minY+maxY)*0.5 + 0.5) / tc.scale
+			h.ClickAt(pt(clickX, clickY))
+			if !state.IsOpen() {
+				t.Fatalf("%s clicking visible red sliver pixel at (%.2f, %.2f) [px %d..%d, %d..%d] closed viewer",
+					tc.name, clickX, clickY, minX, maxX, minY, maxY)
 			}
 		})
 	}
