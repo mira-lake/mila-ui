@@ -8749,8 +8749,7 @@ pkg x/modelpicker
     field OnPermissionChange func(id string)
     field SearchPlaceholder prop.Text
     field ShowPermissionInTrigger bool
-    field CompactTrigger bool
-    field CompactWhen prop.Bool
+    field CompactTrigger prop.Bool
     field Placement surface.Placement
     method (Options) HasChoices() bool
   type Permission struct

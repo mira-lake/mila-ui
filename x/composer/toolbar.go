@@ -248,8 +248,8 @@ func toolbar(b *composerBinding) {
 			}
 			ui.Show(func() bool { return o.Toolbar.Execution.HasChoices() }, func() {
 				opts := o.Toolbar.Execution
-				when := opts.CompactWhen
-				opts.CompactWhen = func() bool { return compact.Get() || prop.ReadBool(when) }
+				when := opts.CompactTrigger
+				opts.CompactTrigger = func() bool { return compact.Get() || prop.ReadBool(when) }
 				modelpicker.Picker(&st.tray.execState, opts).
 					Disabled(func() bool { return prop.ReadBool(o.ReadOnly) })
 			})

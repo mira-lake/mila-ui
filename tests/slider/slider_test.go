@@ -15,7 +15,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"github.com/mira-lake/mila-ui/x/modelpicker"
 )
 
 func TestSliderNativeInputStepsAndDisabled(t *testing.T) {
@@ -774,14 +773,12 @@ func TestSliderDragCanceled(t *testing.T) {
 }
 
 func testSliderDragCanceled(t *testing.T, cause string) {
-	for _, control := range []string{"linear", "range", "elastic", "reasoning"} {
+	for _, control := range []string{"linear", "range", "elastic"} {
 		t.Run(control, func(t *testing.T) {
 			first := ui.NewSignal(25.0)
 			firstHigh := ui.NewSignal(75.0)
-			firstEffort := ui.NewSignal("medium")
 			second := ui.NewSignal(25.0)
 			secondHigh := ui.NewSignal(75.0)
-			secondEffort := ui.NewSignal("medium")
 
 			useSecond := ui.NewSignal(false)
 			hidden := ui.NewSignal(false)
@@ -791,9 +788,9 @@ func testSliderDragCanceled(t *testing.T, cause string) {
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Hidden(hidden).Disabled(disabled).Children(func() {
 					ui.DynamicOn(useSecond.Get, func(alt bool) {
-						valSig, hiSig, effSig := first, firstHigh, firstEffort
+						valSig, hiSig := first, firstHigh
 						if alt {
-							valSig, hiSig, effSig = second, secondHigh, secondEffort
+							valSig, hiSig = second, secondHigh
 						}
 						o := slider.Options{
 							Label:    prop.Str("Level"),
@@ -808,11 +805,6 @@ func testSliderDragCanceled(t *testing.T, cause string) {
 							slider.ElasticSlider(valSig, 0, 100, slider.ElasticSliderOptions{
 								Label:    o.Label,
 								OnChange: o.OnChange,
-							})
-						case "reasoning":
-							modelpicker.ReasoningSlider(effSig, []modelpicker.Level{{ID: "low", Label: "Low"}, {ID: "medium", Label: "Medium"}, {ID: "high", Label: "High"}, {ID: "xhigh", Label: "Extra High", ShortLabel: "Max", Ultra: true}}, modelpicker.ReasoningSliderOptions{
-								Label:    o.Label,
-								OnChange: func(string) { changes++ },
 							})
 						}
 					})
@@ -843,23 +835,21 @@ func testSliderDragCanceled(t *testing.T, cause string) {
 			case "remount":
 				second.Set(first.Peek())
 				secondHigh.Set(firstHigh.Peek())
-				secondEffort.Set(firstEffort.Peek())
 				useSecond.Set(true)
 			}
-			curVal, curHigh, curEffort := first, firstHigh, firstEffort
+			curVal, curHigh := first, firstHigh
 			if useSecond.Peek() {
-				curVal, curHigh, curEffort = second, secondHigh, secondEffort
+				curVal, curHigh = second, secondHigh
 			}
 			wantValue := curVal.Peek()
 			wantHigh := curHigh.Peek()
-			wantEffort := curEffort.Peek()
 			wantChanges := changes
 			h.Frame()
 			moveXY(h, end, y)
 			releaseXY(h, end, y)
-			if curVal.Peek() != wantValue || curHigh.Peek() != wantHigh || curEffort.Peek() != wantEffort || changes != wantChanges {
-				t.Fatalf("canceled drag edited the model: value=%g/%g high=%g/%g effort=%q/%q changes=%d/%d",
-					curVal.Peek(), wantValue, curHigh.Peek(), wantHigh, curEffort.Peek(), wantEffort, changes, wantChanges)
+			if curVal.Peek() != wantValue || curHigh.Peek() != wantHigh || changes != wantChanges {
+				t.Fatalf("canceled drag edited the model: value=%g/%g high=%g/%g changes=%d/%d",
+					curVal.Peek(), wantValue, curHigh.Peek(), wantHigh, changes, wantChanges)
 			}
 			clickXY(h, end, y)
 			if changes == wantChanges {

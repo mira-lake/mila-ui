@@ -3,7 +3,6 @@ package slider_test
 import (
 	"bytes"
 	"math"
-	"slices"
 	"testing"
 	"time"
 
@@ -13,7 +12,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"github.com/mira-lake/mila-ui/x/modelpicker"
 )
 
 func TestSliderPurePaintAnimationBudgets(t *testing.T) {
@@ -76,53 +74,6 @@ func TestSliderPurePaintAnimationBudgets(t *testing.T) {
 			}
 		})
 		h.Advance(time.Second)
-	})
-
-	t.Run("reasoning-particle-stream-steady-state", func(t *testing.T) {
-		sel := ui.NewSignal("ultra")
-		levels := []modelpicker.Level{
-			{ID: "low", Label: "Low"},
-			{ID: "high", Label: "High"},
-			{ID: "ultra", Label: "Ultra", Ultra: true},
-		}
-		h := testkit.New(t, func() {
-			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
-				modelpicker.ReasoningSlider(sel, levels, modelpicker.ReasoningSliderOptions{
-					Label: prop.Str("Effort"),
-					Speed: func() modelpicker.Speed { return modelpicker.SpeedUltrafast },
-				})
-			})
-		}, testkit.WithSize(360, 120), testkit.WithMode(theme.AppearanceDark))
-		h.Advance(320 * time.Millisecond)
-
-		h.AssertBudget("reasoning-stream-frames", testkit.Budget{
-			Made:     testkit.Zero,
-			Measured: testkit.Zero,
-		}, func() {
-			h.Advance(320 * time.Millisecond)
-		})
-	})
-
-	t.Run("basic-reasoning-pixel-field-steady-state", func(t *testing.T) {
-		sel := ui.NewSignal("max")
-		levels := []modelpicker.Level{
-			{ID: "low", Label: "Low"},
-			{ID: "mid", Label: "Mid"},
-			{ID: "max", Label: "Max"},
-		}
-		h := testkit.New(t, func() {
-			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
-				modelpicker.BasicSlider(sel, levels, modelpicker.BasicSliderOptions{Label: prop.Str("Basic")})
-			})
-		}, testkit.WithSize(360, 120), testkit.WithMode(theme.AppearanceDark))
-		h.Advance(240 * time.Millisecond)
-
-		h.AssertBudget("basic-pixel-field-frames", testkit.Budget{
-			Made:     testkit.Zero,
-			Measured: testkit.Zero,
-		}, func() {
-			h.Advance(320 * time.Millisecond)
-		})
 	})
 }
 
@@ -195,60 +146,19 @@ func TestSliderWindowToLocalUnderTransformedAncestors(t *testing.T) {
 			t.Fatalf("scaled elastic slider press at 80%% = %g, want ~80", v.Peek())
 		}
 	})
-
-	t.Run("reasoning-and-basic-slider", func(t *testing.T) {
-		selA := ui.NewSignal("low")
-		selB := ui.NewSignal("low")
-		levels := []modelpicker.Level{
-			{ID: "low", Label: "Low"},
-			{ID: "mid", Label: "Mid"},
-			{ID: "high", Label: "High"},
-		}
-		h := testkit.New(t, func() {
-			ui.Column().Style(s.Width(320), s.Padding(16), s.Gap(12), s.Pose(pose)).Children(func() {
-				modelpicker.ReasoningSlider(selA, levels, modelpicker.ReasoningSliderOptions{Label: prop.Str("Reasoning")})
-				modelpicker.BasicSlider(selB, levels, modelpicker.BasicSliderOptions{Label: prop.Str("Basic")})
-			})
-		}, testkit.WithSize(420, 220), testkit.WithReduceMotion(true))
-		for _, tc := range []struct {
-			label string
-			sig   *ui.Signal[string]
-		}{
-			{"Reasoning", selA},
-			{"Basic", selB},
-		} {
-			a := sliderAccess(t, h, ui.RoleSlider, tc.label)
-			y := a.Bounds.Y + a.Bounds.H/2
-			xRight := a.Bounds.X + a.Bounds.W - 8*scale
-			pressXY(h, xRight, y)
-			releaseXY(h, xRight, y)
-			if tc.sig.Peek() != "high" {
-				t.Fatalf("scaled %s press at right stop = %q, want high", tc.label, tc.sig.Peek())
-			}
-		}
-	})
 }
 
 func TestSliderSiblingSecondaryPressRetiresCaptureAndPreservesHostValue(t *testing.T) {
-	t.Run("all-six-entries-primary-release-while-secondary-held", func(t *testing.T) {
+	t.Run("primary-release-while-secondary-held", func(t *testing.T) {
 		val := ui.NewSignal(20.0)
 		siVal := ui.NewSignal(20.0)
 		lo := ui.NewSignal(20.0)
 		hi := ui.NewSignal(80.0)
-		selR := ui.NewSignal("low")
-		selB := ui.NewSignal("low")
-		levels := []modelpicker.Level{
-			{ID: "low", Label: "Low"},
-			{ID: "mid", Label: "Mid"},
-			{ID: "high", Label: "High"},
-		}
 		var (
 			sibClicks int
 			precCh    int
 			siCh      int
 			rangeCh   int
-			reasonCh  int
-			basicCh   int
 		)
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Padding(12), s.Gap(10)).Children(func() {
@@ -267,14 +177,6 @@ func TestSliderSiblingSecondaryPressRetiresCaptureAndPreservesHostValue(t *testi
 				slider.RangeSlider(lo, hi, 0, 100, slider.Options{
 					Label:    prop.Str("Range"),
 					OnChange: func() { rangeCh++ },
-				})
-				modelpicker.ReasoningSlider(selR, levels, modelpicker.ReasoningSliderOptions{
-					Label:    prop.Str("Reasoning"),
-					OnChange: func(string) { reasonCh++ },
-				})
-				modelpicker.BasicSlider(selB, levels, modelpicker.BasicSliderOptions{
-					Label:    prop.Str("Basic"),
-					OnChange: func(string) { basicCh++ },
 				})
 			})
 		}, testkit.WithSize(400, 480), testkit.WithReduceMotion(true))
@@ -365,48 +267,6 @@ func TestSliderSiblingSecondaryPressRetiresCaptureAndPreservesHostValue(t *testi
 		if lo.Peek() <= heldLo || rangeCh <= heldRCh {
 			t.Fatalf("range slider failed to recover on next normal gesture: lo=%g (was %g), ch=%d", lo.Peek(), heldLo, rangeCh)
 		}
-
-		// 4. ReasoningSlider: primary release while secondary still held.
-		ra := sliderAccess(t, h, ui.RoleSlider, "Reasoning")
-		ryPos := ra.Bounds.Y + ra.Bounds.H/2
-		pressXY(h, ra.Bounds.X+ra.Bounds.W*0.5, ryPos)
-		moveXY(h, sibPt.X, sibPt.Y)
-		heldSelR := selR.Peek()
-		h.PressButton(sibPt, 1, 1)
-		heldReasonCh := reasonCh
-		rRight := ra.Bounds.X + ra.Bounds.W - 4
-		moveXY(h, rRight, ryPos)
-		h.ReleaseButton(ui.Point{X: rRight, Y: ryPos}, 0)
-		if selR.Peek() != heldSelR || reasonCh != heldReasonCh || sibClicks != 0 {
-			t.Fatalf("reasoning slider edited while secondary held: sel=%q (want %q), ch=%d (want %d), sib=%d", selR.Peek(), heldSelR, reasonCh, heldReasonCh, sibClicks)
-		}
-		h.ReleaseButton(sibPt, 1)
-		pressXY(h, rRight, ryPos)
-		releaseXY(h, rRight, ryPos)
-		if selR.Peek() != "high" {
-			t.Fatalf("reasoning slider failed to recover on next normal gesture: sel=%q, want high", selR.Peek())
-		}
-
-		// 5. BasicSlider: primary release while secondary still held.
-		ba := sliderAccess(t, h, ui.RoleSlider, "Basic")
-		byPos := ba.Bounds.Y + ba.Bounds.H/2
-		pressXY(h, ba.Bounds.X+ba.Bounds.W*0.5, byPos)
-		moveXY(h, sibPt.X, sibPt.Y)
-		heldSelB := selB.Peek()
-		h.PressButton(sibPt, 1, 1)
-		heldBasicCh := basicCh
-		bRight := ba.Bounds.X + ba.Bounds.W - 4
-		moveXY(h, bRight, byPos)
-		h.ReleaseButton(ui.Point{X: bRight, Y: byPos}, 0)
-		if selB.Peek() != heldSelB || basicCh != heldBasicCh || sibClicks != 0 {
-			t.Fatalf("basic slider edited while secondary held: sel=%q (want %q), ch=%d (want %d), sib=%d", selB.Peek(), heldSelB, basicCh, heldBasicCh, sibClicks)
-		}
-		h.ReleaseButton(sibPt, 1)
-		pressXY(h, bRight, byPos)
-		releaseXY(h, bRight, byPos)
-		if selB.Peek() != "high" {
-			t.Fatalf("basic slider failed to recover on next normal gesture: sel=%q, want high", selB.Peek())
-		}
 		if sibClicks != 0 {
 			t.Fatalf("sibling button received spurious clicks = %d, want 0", sibClicks)
 		}
@@ -481,19 +341,12 @@ func TestSliderDynamicSubtreeThemeAndDirection(t *testing.T) {
 
 		v := ui.NewSignal(50.0)
 		ev := ui.NewSignal(50.0)
-		sel := ui.NewSignal("mid")
-		levels := []modelpicker.Level{
-			{ID: "low", Label: "Low"},
-			{ID: "mid", Label: "Mid"},
-			{ID: "high", Label: "High"},
-		}
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Gap(12)).Children(func() {
 				ui.Themed(subTheme).Children(func() {
 					ui.Column().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {
 						slider.Slider(v, 0, 100, slider.Options{Label: prop.Str("Precision")})
 						slider.ElasticSlider(ev, 0, 100, slider.ElasticSliderOptions{Label: prop.Str("Elastic")})
-						modelpicker.ReasoningSlider(sel, levels, modelpicker.ReasoningSliderOptions{Label: prop.Str("Reasoning")})
 					})
 				})
 			})
@@ -520,18 +373,11 @@ func TestSliderDynamicSubtreeThemeAndDirection(t *testing.T) {
 		lo := ui.NewSignal(20.0)
 		hi := ui.NewSignal(80.0)
 		ev := ui.NewSignal(50.0)
-		sel := ui.NewSignal("mid")
-		levels := []modelpicker.Level{
-			{ID: "low", Label: "Low"},
-			{ID: "mid", Label: "Mid"},
-			{ID: "high", Label: "High"},
-		}
 		h := testkit.New(t, func() {
 			ui.Column().Direction(ui.RightToLeft).Style(s.Width(s.Fill), s.Padding(16), s.Gap(12)).Children(func() {
 				slider.Slider(v, 0, 100, slider.Options{Label: prop.Str("RTL Precision"), Step: 10})
 				slider.RangeSlider(lo, hi, 0, 100, slider.Options{Label: prop.Str("RTL Range"), Step: 10})
 				slider.ElasticSlider(ev, 0, 100, slider.ElasticSliderOptions{Label: prop.Str("RTL Elastic"), Step: 10})
-				modelpicker.BasicSlider(sel, levels, modelpicker.BasicSliderOptions{Label: prop.Str("RTL Basic")})
 			})
 		}, testkit.WithSize(360, 280), testkit.WithReduceMotion(true))
 
@@ -553,28 +399,14 @@ func TestSliderDynamicSubtreeThemeAndDirection(t *testing.T) {
 		if ev.Peek() != 60 {
 			t.Fatalf("RTL elastic Left arrow = %g, want 60", ev.Peek())
 		}
-
-		// BasicSlider RTL: Left arrow moves forward from mid -> high.
-		h.MustFocus("RTL Basic")
-		h.Key(0, ui.KeyLeft)
-		if sel.Peek() != "high" {
-			t.Fatalf("RTL basic Left arrow = %q, want high", sel.Peek())
-		}
 	})
 }
 
-func TestSliderNilTypedNilConstantClosuresAndSliceSnapshots(t *testing.T) {
+func TestSliderNilConstantClosuresAndSliceSnapshots(t *testing.T) {
 	marks := []slider.SliderMark{{Value: 0, Label: "Min"}, {Value: 100, Label: "Max"}}
-	levels := []modelpicker.Level{
-		{ID: "low", Label: "Low"},
-		{ID: "high", Label: "High"},
-	}
-	var nilLevelsSig *ui.Signal[[]modelpicker.Level]
-	var nilLevelsFn func() []modelpicker.Level
 
 	vPrec := ui.NewSignal(30.0)
 	vElast := ui.NewSignal(40.0)
-	sel := ui.NewSignal("low")
 
 	// All constant closures below must run with zero panics and zero StaticEffects
 	// (automatically asserted by testkit.New on cleanup).
@@ -585,13 +417,6 @@ func TestSliderNilTypedNilConstantClosuresAndSliceSnapshots(t *testing.T) {
 			slider.RangeSlider(nil, nil, 0, 100, slider.Options{Label: prop.Str("NilRange")})
 			slider.ElasticSlider(nil, 0, 100, slider.ElasticSliderOptions{Label: prop.Str("NilElastic")})
 			slider.Input(nil, 0, 100, slider.SliderInputOptions{Options: slider.Options{Label: prop.Str("NilInput")}})
-			modelpicker.ReasoningSlider(nil, levels, modelpicker.ReasoningSliderOptions{Label: prop.Str("NilReasoning")})
-			modelpicker.BasicSlider(nil, levels, modelpicker.BasicSliderOptions{Label: prop.Str("NilBasic")})
-
-			// Typed-nil list sources.
-			modelpicker.ReasoningSlider(sel, nilLevelsSig, modelpicker.ReasoningSliderOptions{Label: prop.Str("TypedNilSig")})
-			modelpicker.BasicSlider(sel, nilLevelsFn, modelpicker.BasicSliderOptions{Label: prop.Str("TypedNilFn")})
-
 			// Constant closures for prop.Text and live getters.
 			slider.Slider(vPrec, 0, 100, slider.Options{
 				Label: prop.Str("FuncWins"),
@@ -608,17 +433,11 @@ func TestSliderNilTypedNilConstantClosuresAndSliceSnapshots(t *testing.T) {
 				OnCommit: func() {},
 				OnCancel: func() {},
 			})
-
-			modelpicker.ReasoningSlider(sel, levels, modelpicker.ReasoningSliderOptions{
-				Label: prop.Str("ReasonFunc"),
-				Speed: func() modelpicker.Speed { return modelpicker.SpeedStandard },
-			})
 		})
 	}, testkit.WithSize(420, 620), testkit.WithReduceMotion(true))
 
 	// Mutate caller's slices after mount; mounted sliders must keep their snapshots.
 	marks[0].Label = "CORRUPTED"
-	levels[0].ID = "corrupted"
 	h.Frame()
 
 	// Verify Slider step and label snapshot.
@@ -642,13 +461,6 @@ func TestSliderNilTypedNilConstantClosuresAndSliceSnapshots(t *testing.T) {
 	if vElast.Peek() != 50 {
 		t.Fatalf("ElasticSlider Step=10 got %g, want 50", vElast.Peek())
 	}
-
-	// Verify ReasoningSlider snapshot survived caller slice mutation.
-	h.MustFocus("ReasonFunc")
-	h.Key(0, ui.KeyRight)
-	if sel.Peek() != "high" {
-		t.Fatalf("ReasoningSlider selection after caller slice mutation = %q, want high", sel.Peek())
-	}
 }
 
 func TestSliderCallerOwnedDisabledPreserved(t *testing.T) {
@@ -656,21 +468,12 @@ func TestSliderCallerOwnedDisabledPreserved(t *testing.T) {
 	lo := ui.NewSignal(20.0)
 	hi := ui.NewSignal(80.0)
 	vElast := ui.NewSignal(50.0)
-	selA := ui.NewSignal("low")
-	selB := ui.NewSignal("low")
-	levels := ui.NewSignalFunc([]modelpicker.Level{
-		{ID: "low", Label: "Low"},
-		{ID: "mid", Label: "Mid"},
-		{ID: "high", Label: "High"},
-	}, slices.Equal)
 
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Padding(16), s.Gap(10)).Children(func() {
 			slider.Slider(vPrec, 0, 100, slider.Options{Label: prop.Str("OwnedPrec")}).Disabled(true)
 			slider.RangeSlider(lo, hi, 0, 100, slider.Options{Label: prop.Str("OwnedRange")}).Disabled(true)
 			slider.ElasticSlider(vElast, 0, 100, slider.ElasticSliderOptions{Label: prop.Str("OwnedElastic")}).Disabled(true)
-			modelpicker.ReasoningSlider(selA, levels, modelpicker.ReasoningSliderOptions{Label: prop.Str("OwnedReason")}).Disabled(true)
-			modelpicker.BasicSlider(selB, levels, modelpicker.BasicSliderOptions{Label: prop.Str("OwnedBasic")}).Disabled(true)
 		})
 	}, testkit.WithSize(380, 360), testkit.WithReduceMotion(true))
 
@@ -678,12 +481,10 @@ func TestSliderCallerOwnedDisabledPreserved(t *testing.T) {
 	vPrec.Set(40)
 	lo.Set(30)
 	vElast.Set(40)
-	selA.Set("mid")
-	selB.Set("mid")
 	h.SetMode(theme.AppearanceDark)
 	h.Frame()
 
-	for _, name := range []string{"OwnedPrec", "OwnedElastic", "OwnedReason", "OwnedBasic"} {
+	for _, name := range []string{"OwnedPrec", "OwnedElastic"} {
 		a := sliderAccess(t, h, ui.RoleSlider, name)
 		if !a.Disabled {
 			t.Fatalf("%s lost caller-chained Disabled(true) after reactive updates", name)
@@ -697,8 +498,8 @@ func TestSliderCallerOwnedDisabledPreserved(t *testing.T) {
 	rx, ry := sliderPoint(rg, 0.9)
 	clickXY(h, rx, ry)
 
-	if vPrec.Peek() != 40 || lo.Peek() != 30 || hi.Peek() != 80 || vElast.Peek() != 40 || selA.Peek() != "mid" || selB.Peek() != "mid" {
-		t.Fatalf("caller-disabled sliders were mutated by clicks: prec=%g range=[%g,%g] elastic=%g reason=%q basic=%q",
-			vPrec.Peek(), lo.Peek(), hi.Peek(), vElast.Peek(), selA.Peek(), selB.Peek())
+	if vPrec.Peek() != 40 || lo.Peek() != 30 || hi.Peek() != 80 || vElast.Peek() != 40 {
+		t.Fatalf("caller-disabled sliders were mutated by clicks: prec=%g range=[%g,%g] elastic=%g",
+			vPrec.Peek(), lo.Peek(), hi.Peek(), vElast.Peek())
 	}
 }

@@ -121,14 +121,14 @@ type LevelContext struct {
 // Session Execution Box's level slot. Leave RenderLevel nil to use the built-in
 // neutral BasicSlider and automatic-reasoning fallback card, or
 // supply ReasoningLevelRenderer() or a custom renderer on Options or
-// individual ExecutionModels for family-specific treatments. Options-level
+// individual models for family-specific treatments. Options-level
 // renderers stay mounted across model switches and read live updates from ctx;
 // per-model renderers key by Model.RenderLevelKey when set or by
 // Model.ID otherwise.
 type LevelRenderer func(ctx ui.Reader[*LevelContext])
 
 // Model describes one selectable session model inside Picker.
-// ProviderID links the model to an Provider in the left icon rail.
+// ProviderID links the model to a Provider in the left icon rail.
 // SupportedEfforts lists the valid reasoning/level stops for this model in
 // ascending order; leave empty for models that manage reasoning automatically.
 // DefaultEffort marks the default stop on built-in reasoning bars. The picker
@@ -149,7 +149,7 @@ type Model struct {
 	Label string
 	// ShortLabel optionally provides a shorter label for the compact trigger capsule.
 	ShortLabel string
-	// ProviderID links the model to an Provider in the left icon rail.
+	// ProviderID links the model to a Provider in the left icon rail.
 	ProviderID string
 	// Provider is an optional display label for the model's provider when no separate rail label is shown.
 	Provider string
@@ -371,10 +371,10 @@ type Options struct {
 	SearchPlaceholder prop.Text
 	// ShowPermissionInTrigger shows the active permission badge inside the collapsed trigger capsule.
 	ShowPermissionInTrigger bool
-	// CompactTrigger renders the trigger in compact width mode for tight toolbars.
-	CompactTrigger bool
-	// CompactWhen also enables compact mode while the supplied condition holds.
-	CompactWhen prop.Bool
+	// CompactTrigger narrows the [Picker] trigger for tight toolbars.
+	// Use prop.True for a fixed compact trigger or supply a live getter.
+	// [Panel] ignores this option.
+	CompactTrigger prop.Bool
 	// Placement sets the preferred popover placement for Picker.
 	Placement surface.Placement
 }
@@ -450,7 +450,7 @@ func (eb *execBinding) searchPlaceholder() string {
 }
 
 func (eb *execBinding) compactTrigger() bool {
-	return eb.o.CompactTrigger || prop.ReadBool(eb.o.CompactWhen)
+	return prop.ReadBool(eb.o.CompactTrigger)
 }
 
 func (eb *execBinding) peekModelID() string { return readers.PeekText(eb.o.ModelID) }

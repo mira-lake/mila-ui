@@ -367,7 +367,7 @@ func renderExecutionModelSettings(eb *execBinding) {
 	})
 }
 
-// ReasoningLevelRenderer returns an [LevelRenderer] that
+// ReasoningLevelRenderer returns a [LevelRenderer] that
 // renders the 24-DIP capsule [ReasoningSlider] (with Ultra
 // blue-violet glow and independent Fast/Ultrafast particle motion) for models
 // that opt into the reasoning bar through Model.RenderLevel or

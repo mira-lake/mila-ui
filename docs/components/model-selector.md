@@ -2,8 +2,9 @@
 
 `github.com/mira-lake/mila-ui/x/modelpicker` combines session model choice,
 reasoning effort, speed, and permissions. The host owns all selections.
-Use `modelpicker.Options.HasChoices()` to hide empty controls. Set `CompactTrigger` for a
-fixed compact trigger or supply a live `CompactWhen` getter for narrow layouts.
+Use `modelpicker.Options.HasChoices()` to hide empty controls. Set
+`CompactTrigger: prop.True` for a fixed compact trigger or pass a live getter
+such as `narrow.Get`. This affects only the popover trigger.
 
 Mount `modelpicker.Picker(state, options)` for the popover or
 `modelpicker.Panel(state, options, width)` for an inline panel.

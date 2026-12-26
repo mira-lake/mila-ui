@@ -515,10 +515,10 @@ func TestPickerLiveCompactTrigger(t *testing.T) {
 	compact := ui.NewSignal(false)
 	var models []modelpicker.Model
 	opts := modelpicker.Options{
-		Models:      func() []modelpicker.Model { return models },
-		ModelID:     prop.Str("row-5.4"),
-		Effort:      prop.Str("high"),
-		CompactWhen: compact.Get,
+		Models:         func() []modelpicker.Model { return models },
+		ModelID:        prop.Str("row-5.4"),
+		Effort:         prop.Str("high"),
+		CompactTrigger: compact.Get,
 	}
 	if opts.HasChoices() {
 		t.Fatal("empty catalog reported choices")

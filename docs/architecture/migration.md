@@ -632,26 +632,47 @@ The editor stays in `x/composer`. Its `ToolbarOptions.Execution` now takes
 Keep each state at a stable address. Both states retain `SetOpen`, `Refresh`
 and `Dismiss`. The model picker state also retains `SetQuery`.
 `modelpicker.Options.HasChoices()` reports whether the catalog has entries.
-Use `CompactWhen` for a live compact trigger condition.
+Replace `CompactTrigger: true` with `CompactTrigger: prop.True` or supply
+a live getter such as `narrow.Get`. Omit the field for the default width.
+The inline panel ignores this option.
 
-Run this from a consuming Git module with standard import names and
-`goimports` on PATH. Review custom import aliases and any local names
-that shadow the new packages separately.
+Run this from a consuming Git module with standard import names and one
+import path per line. Review aliases and local names that shadow packages
+separately. The command skips comments and string literals.
 
 ```sh
 git grep -lzE '\b(composer|slider)\.' -- '*.go' |
   xargs -0 -r perl -0777 -pi -e '
-    my $goal = s#\bcomposer\.Goal(Popover|Status|State|Options|Inactive|Active|Paused|Completed|Stopped)\b#goal.$1#g;
-    my $model = s#\bcomposer\.Execution(Picker|Panel|State|Options|Model|ProviderFavorites|Provider|PermissionTone|Permission|SpeedMode|LevelContext|LevelRenderer)\b#modelpicker.$1#g;
-    $model += s#\bcomposer\.(PermissionTone(?:Default|Muted|Warning|Danger)|ReasoningLevelRenderer|UltrafastIcon)\b#modelpicker.$1#g;
-    $model += s#\bslider\.(ReasoningSlider(?:Options)?)\b#modelpicker.$1#g;
-    $model += s#\bslider\.BasicReasoningSlider(Options)?\b#modelpicker.BasicSlider$1#g;
-    $model += s#\bslider\.Reasoning(Level|Speed(?:Standard|Fast|Ultrafast)?|Bar(?:ControlHeight|TrackHeight|Gap|LabelHeight|TotalHeight))\b#modelpicker.$1#g;
-    for my $pkg ($goal ? ("goal") : (), $model ? ("modelpicker") : ()) {
-      my $path = "github.com/mira-lake/mila-ui/x/$pkg";
-      s#^(package[ \t]+[^\n]+)#$1\n\nimport "$path"#m unless index($_, qq{"$path"}) >= 0;
+    my $root = "github.com/mira-lake/mila-ui";
+    my $import = qr{^([ \t]*(?:import[ \t]+)?)"\Q$root\E/(x/composer|ui/slider|x/goal|x/modelpicker)"[ \t]*(?://[^\n]*)?\n}m;
+    my $literal = qr{//[^\n]*|/\*.*?\*/| \x60[^\x60]*\x60 | "(?:\\.|[^"\\])*" | \x27(?:\\.|[^\x27\\])*\x27}sx;
+    my %have;
+    while (/$import|$literal/g) { $have{$2} = 1 if defined $2 }
+    my ($goal, $picker, $bar);
+    if ($have{"x/composer"}) {
+      $goal = s#$literal(*SKIP)(*F)|\bcomposer\.Goal(Popover|Status|State|Options|Inactive|Active|Paused|Completed|Stopped)\b#goal.$1#g;
+      $picker = s#$literal(*SKIP)(*F)|\bcomposer\.Execution(Picker|Panel|State|Options|Model|ProviderFavorites|Provider|PermissionTone|Permission|SpeedMode|LevelContext|LevelRenderer)\b#modelpicker.$1#g;
+      $picker += s#$literal(*SKIP)(*F)|\bcomposer\.(PermissionTone(?:Default|Muted|Warning|Danger)|ReasoningLevelRenderer|UltrafastIcon)\b#modelpicker.$1#g;
     }
-  ' && goimports -w .
+    if ($have{"ui/slider"}) {
+      $bar = s#$literal(*SKIP)(*F)|\bslider\.(ReasoningSlider(?:Options)?)\b#modelpicker.$1#g;
+      $bar += s#$literal(*SKIP)(*F)|\bslider\.BasicReasoningSlider(Options)?\b#modelpicker.BasicSlider$1#g;
+      $bar += s#$literal(*SKIP)(*F)|\bslider\.Reasoning(Level|Speed(?:Standard|Fast|Ultrafast)?|Bar(?:ControlHeight|TrackHeight|Gap|LabelHeight|TotalHeight))\b#modelpicker.$1#g;
+    }
+    my $code = $_;
+    $code =~ s#$literal# #g;
+    my $update = sub {
+      my ($line, $prefix, $path) = @_;
+      my $composer = $path eq "x/composer";
+      return $line unless $composer ? ($goal || $picker) : ($path eq "ui/slider" && $bar);
+      my $out = "";
+      $out .= qq{$prefix"$root/x/goal"\n} if $composer && $goal && !$have{"x/goal"};
+      $out .= qq{$prefix"$root/x/modelpicker"\n} if ($composer ? $picker : $bar) && !$have{"x/modelpicker"}++;
+      my $name = $composer ? "composer" : "slider";
+      return $out . ($code =~ /\b$name\s*\./ ? $line : "");
+    };
+    s#$import|$literal#defined($2) ? $update->($&, $1, $2) : $&#ge;
+  ' && gofmt -w .
 ```
 
 See [Theming and display](theming-and-display.md) for host wiring.

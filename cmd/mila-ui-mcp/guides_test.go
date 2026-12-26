@@ -25,6 +25,9 @@ func TestGetComponentGuideFromCheckout(t *testing.T) {
 		{"ui/helptip", "helptip", []string{"ui/helptip"}, []string{"HelpTip-01", "HelpTip-02", "HelpTip-03"}, "# HelpTip (`ui/helptip`)"},
 		{"Button-19", "button", buttonPkgs, []string{"Button-01", "Button-19", "ReversibleAction-01"}, buttonHeading},
 		{"button-hold-archive", "button", buttonPkgs, []string{"Button-01", "Button-19", "ReversibleAction-01"}, buttonHeading},
+		// A combined guide must be indexed under secondary packages too.
+		{"ui/holdbutton", "button", buttonPkgs, []string{"Button-01", "Button-19", "ReversibleAction-01"}, buttonHeading},
+		{"pixelbutton", "button", buttonPkgs, []string{"Button-01", "Button-19", "ReversibleAction-01"}, buttonHeading},
 		{"button", "button", buttonPkgs, []string{"Button-01", "Button-19", "ReversibleAction-01"}, buttonHeading},
 		{"Composer-07", "composer", []string{"x/composer"}, []string{"Composer-01", "Composer-07", "Composer-08"}, "# Composer (`x/composer`)"},
 		{"composer", "composer", []string{"x/composer"}, []string{"Composer-01", "Composer-07", "Composer-08"}, "# Composer (`x/composer`)"},
