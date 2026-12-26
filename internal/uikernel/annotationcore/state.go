@@ -92,6 +92,11 @@ func (s *State) Reset(d *Document) {
 	s.rebuild()
 }
 
+// HasDocument reports whether State is currently bound to a document.
+func (s *State) HasDocument() bool {
+	return s.document != nil
+}
+
 // SameDocument reports whether the bound document matches other in identity,
 // revision, and content fingerprint.
 func (s *State) SameDocument(other *Document) bool {

@@ -152,7 +152,7 @@ func activity(variant ActivityVariant, track func(), sample func() activitySampl
 			}
 		default:
 			colors := [...]s.Color{tok.Accent.Purple.Mark, tok.Accent.Blue.Mark, tok.Accent.Teal.Mark, tok.Accent.Green.Mark, tok.Accent.Amber.Mark, tok.Accent.Rose.Mark}
-			drawWorkingActivity(p, r, variant, isDarkSurface(tok), tok.Accent.Brand.Mark, colors, active)
+			drawWorkingActivity(p, r, variant, isDarkSurface(tok), tok.Accent.Brand.Mark, colors, active, o.thinking || o.phase == OrbThinking)
 			if active {
 				switch variant {
 				case ActivityKimi:
@@ -198,7 +198,7 @@ var workingStarGlyphs = sync.OnceValue(func() [10]*ui.SVG {
 	return glyphs
 })
 
-func drawWorkingActivity(p *ui.Painter, r ui.Rect, variant ActivityVariant, dark bool, brand s.Color, colors [6]s.Color, active bool) {
+func drawWorkingActivity(p *ui.Painter, r ui.Rect, variant ActivityVariant, dark bool, brand s.Color, colors [6]s.Color, active, thinking bool) {
 	mark := ui.Rect{X: r.X + (r.W-20)/2, Y: r.Y + (r.H-20)/2, W: 20, H: 20}
 	now := p.Now()
 	switch variant {
@@ -237,7 +237,11 @@ func drawWorkingActivity(p *ui.Painter, r ui.Rect, variant ActivityVariant, dark
 	default:
 		var cycle float64
 		if active {
-			cycle = paintutil.CyclePhase(now, 4800*time.Millisecond)
+			period := 4800 * time.Millisecond
+			if thinking {
+				period = period * 7 / 5
+			}
+			cycle = paintutil.CyclePhase(now, period)
 		}
 		for i, height := range [5]float32{8, 14, 10, 14, 8} {
 			alpha, scale := float32(.65), float32(1)

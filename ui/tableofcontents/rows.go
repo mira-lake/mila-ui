@@ -15,31 +15,16 @@ func rowIndent(level int) float32 {
 	return float32(min(2, max(0, level-1))) * 12
 }
 
-type tocSnapshot struct {
+type tocItems struct {
 	items      []Item
 	keys       []string
 	indexByKey map[string]int
-	active     int
-	activeKey  string
-	target     float32
+	rev        uint64
 }
 
-func buildSnapshot(items []Item, r Reading) tocSnapshot {
-	active, fraction := Progress(items, r)
-	target := float32(active) + fraction
-	if r.ActiveID != "" {
-		for i, h := range items {
-			if h.ID == r.ActiveID {
-				active = i
-				break
-			}
-		}
-	}
-	if active < 0 {
-		target = -1
-	}
+func buildItems(items []Item, rev uint64) tocItems {
 	if len(items) == 0 {
-		return tocSnapshot{active: -1, target: -1}
+		return tocItems{rev: rev}
 	}
 	copied := slices.Clone(items)
 	keys := make([]string, len(copied))
@@ -52,25 +37,46 @@ func buildSnapshot(items []Item, r Reading) tocSnapshot {
 		keys[i] = key
 		indexByKey[key] = i
 	}
-	var activeKey string
-	if active >= 0 && active < len(keys) {
-		activeKey = keys[active]
-	}
-	return tocSnapshot{
+	return tocItems{
 		items:      copied,
 		keys:       keys,
 		indexByKey: indexByKey,
-		active:     active,
-		activeKey:  activeKey,
-		target:     target,
+		rev:        rev,
 	}
 }
 
-func equalSnapshots(a, b tocSnapshot) bool {
-	return a.active == b.active &&
-		a.activeKey == b.activeKey &&
-		a.target == b.target &&
-		slices.Equal(a.items, b.items)
+type tocReading struct {
+	active    int
+	activeKey string
+	target    float32
+}
+
+func buildReading(its *tocItems, r Reading) tocReading {
+	if its == nil || len(its.items) == 0 {
+		return tocReading{active: -1, target: -1}
+	}
+	active, fraction := Progress(its.items, r)
+	target := float32(active) + fraction
+	if r.ActiveID != "" {
+		for i, h := range its.items {
+			if h.ID == r.ActiveID {
+				active = i
+				break
+			}
+		}
+	}
+	if active < 0 {
+		return tocReading{active: -1, target: -1}
+	}
+	var activeKey string
+	if active < len(its.keys) {
+		activeKey = its.keys[active]
+	}
+	return tocReading{
+		active:    active,
+		activeKey: activeKey,
+		target:    target,
+	}
 }
 
 type rowView struct {

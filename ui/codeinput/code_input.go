@@ -1,6 +1,7 @@
 package codeinput
 
 import (
+	"strings"
 	"unicode/utf8"
 
 	s "github.com/egoist/mygo/style"
@@ -66,10 +67,10 @@ func Input(state *State, o Options) ui.Element {
 		rtl:        mount.WatchRTL(c, root),
 		alive:      &alive,
 		cellInputs: map[int]*ui.TextInputElement{},
-		cellLast:   map[int]cellEdit{},
 		focusedIdx: -1,
 	}
 
+	sess.gate = overlay.TrackAvailability(root, sess.disabled, nil)
 	root.Children(func() {
 		// Stable indices keep existing editors mounted through a resize.
 		ui.For[int, int](func() []int {
@@ -90,13 +91,6 @@ func Input(state *State, o Options) ui.Element {
 	return root
 }
 
-// cellEdit keeps the last synchronized text and the selection that started
-// a batch of edits awaiting normalization. Synchronizing the cell ends the batch.
-type cellEdit struct {
-	text string
-	mode inputcore.CodeEditMode
-}
-
 type codeSession struct {
 	c        *ui.Context
 	st       *State
@@ -104,17 +98,17 @@ type codeSession struct {
 	coreOpts inputcore.CodeOptions
 	tokens   ui.Reader[*theme.Tokens]
 	disabled ui.Reader[bool]
+	gate     *overlay.AvailabilityGate
 	readOnly ui.Reader[bool]
 	rtl      ui.Reader[bool]
 	alive    *bool
 
 	cellInputs map[int]*ui.TextInputElement
-	cellLast   map[int]cellEdit
 	focusedIdx int
 }
 
 func (cs *codeSession) focusAndSelect(target int, reselect bool) {
-	if target < 0 || !*cs.alive || cs.disabled.Peek() {
+	if target < 0 || !*cs.alive || !cs.gate.Peek().CanAct() {
 		return
 	}
 	targetIn := cs.cellInputs[target]
@@ -132,17 +126,8 @@ func (cs *codeSession) focusAndSelect(target int, reselect bool) {
 	}
 }
 
-func (cs *codeSession) syncLastVals() {
-	n := cs.st.peekLen()
-	for j := range n {
-		if sig := cs.st.cellSignal(j); sig != nil {
-			cs.cellLast[j] = cellEdit{text: sig.Peek()}
-		}
-	}
-}
-
 func (cs *codeSession) distribute(text string, at int) {
-	if !*cs.alive || cs.disabled.Peek() || cs.readOnly.Peek() {
+	if !*cs.alive || !cs.gate.Peek().CanAct() || cs.readOnly.Peek() {
 		return
 	}
 	cells := cs.st.peekCells()
@@ -154,7 +139,6 @@ func (cs *codeSession) distribute(text string, at int) {
 		return
 	}
 	cs.st.writeCells(cells)
-	cs.syncLastVals()
 	cs.focusAndSelect(target, reselect)
 }
 
@@ -163,7 +147,9 @@ func (cs *codeSession) mountCell(i int) {
 	if cellSig == nil {
 		return
 	}
-	cs.cellLast[i] = cellEdit{text: cellSig.Peek()}
+	// Keep native selection edits and provisional text private. Host writes
+	// still update the visible editor, even while it has focus.
+	draft := ui.NewSignal(cellSig.Peek())
 
 	hub := overlay.NewInputHub()
 	var cellIn *ui.TextInputElement
@@ -171,7 +157,7 @@ func (cs *codeSession) mountCell(i int) {
 	// Mount cell inside InputHub so IME preedit is tracked cleanly
 	// without touching caller ObserveInput.
 	hubWrap := hub.Wrap(func() {
-		cellIn = input.StyleInput(ui.TextInputBase(cellSig))
+		cellIn = input.StyleInput(ui.TextInputBase(draft))
 		inputframe.StopCaretOnCleanup(cellIn)
 		cellIn.Element.Label(func() string {
 			return i18n.TextFor(i18n.ResolveLocaleIn(cs.c), "codePosition", map[string]any{
@@ -211,13 +197,12 @@ func (cs *codeSession) mountCell(i int) {
 			if cs.cellInputs[i] == cellIn {
 				delete(cs.cellInputs, i)
 			}
-			delete(cs.cellLast, i)
 			if cs.focusedIdx == i {
 				cs.focusedIdx = -1
 			}
 		})
 
-		cs.bindCellEvents(i, cellSig, cellIn, hub)
+		cs.bindCellEvents(i, draft, cellIn, hub)
 	})
 
 	// Paint the outer focus ring on an unclipped passive overlay canvas on
@@ -249,7 +234,7 @@ func (cs *codeSession) mountCell(i int) {
 	}
 }
 
-func (cs *codeSession) bindCellEvents(i int, cellSig *ui.Signal[string], cellIn *ui.TextInputElement, hub *overlay.InputHub) {
+func (cs *codeSession) bindCellEvents(i int, draft *ui.Signal[string], cellIn *ui.TextInputElement, hub *overlay.InputHub) {
 	// Select cell content on focus entry so typing replaces the digit.
 	// Post selection so native PointerDown caret placement completes first.
 	wasFocused := false
@@ -263,7 +248,7 @@ func (cs *codeSession) bindCellEvents(i int, cellSig *ui.Signal[string], cellIn 
 				if !*cs.alive || !cellIn.Valid() || !ui.Untrack(cellIn.Element.Focused) {
 					return
 				}
-				if txt := cellSig.Peek(); len(txt) > 0 {
+				if txt := draft.Peek(); len(txt) > 0 {
 					cellIn.SetTextSelection(0, len([]rune(txt)))
 				}
 			})
@@ -273,111 +258,7 @@ func (cs *codeSession) bindCellEvents(i int, cellSig *ui.Signal[string], cellIn 
 		wasFocused = now
 	})
 
-	// Per-cell edit version & IME deferred commit tracking.
-	hadPreedit := false
-	var lastUserEditVer uint64
-	var deferredVal string
-	var deferredVer uint64
-	var nextMode inputcore.CodeEditMode
-	hasDeferred := false
-
-	// Track external programmatic mutations to cellSig (including while
-	// focused) without clobbering prevVal during a pending user edit.
-	ui.Watch(cellSig.Get, func(v, _ string) {
-		if !*cs.alive {
-			return
-		}
-		if cs.st.getCellVer(i) != lastUserEditVer {
-			cs.cellLast[i] = cellEdit{text: v}
-		}
-	})
-
-	applyCellEdit := func(expectedVer uint64) {
-		if !*cs.alive || cs.disabled.Peek() || cs.readOnly.Peek() {
-			return
-		}
-		if i >= cs.st.peekLen() || cs.st.getCellVer(i) != expectedVer {
-			return
-		}
-		// Separate content normalization from focus advance: if focus moved
-		// away before c.Post ran, still normalize invalid natively-typed
-		// text in this slot without stealing focus back.
-		stillFocused := cellIn.Valid() && ui.Untrack(cellIn.Element.Focused)
-		if stillFocused && !mount.FocusedEnabled(cellIn.Element, cs.disabled) {
-			return
-		}
-		edit := cs.cellLast[i]
-		cells := cs.st.peekCells()
-		res := inputcore.ApplyCodeCellChange(cells, i, edit.text, cs.coreOpts, stillFocused, edit.mode)
-		cs.st.writeCells(cells)
-		cs.syncLastVals()
-		if stillFocused && res.FocusTarget >= 0 {
-			cs.focusAndSelect(res.FocusTarget, res.Reselect)
-		}
-	}
-
-	keys := overlay.TrackPreeditOn(cellIn, hub, func(ev ui.InputEvent, marked bool) {
-		if !*cs.alive {
-			return
-		}
-		nextMode = inputcore.CodeEditAuto
-		hadPreedit = hadPreedit || marked
-		if ev.Kind == ui.InputText {
-			// The native editor can fold line breaks before OnChange. Inspect
-			// both ends of the selection while it still describes the old text.
-			if i == cs.st.peekLen()-1 && ev.Text != "" && !cs.disabled.Peek() && !cs.readOnly.Peek() {
-				start, end := cellIn.TextSelection()
-				before := cellSig.Peek()
-				switch {
-				case start == 0 && end == utf8.RuneCountInString(before):
-					// An equal replacement may coalesce without OnChange.
-					if ev.Text != before {
-						nextMode = inputcore.CodeEditReplace
-					}
-				case start == 0 && end == 0:
-					nextMode = inputcore.CodeEditPrepend
-				}
-			}
-			sameChar := hadPreedit && len(ev.Text) == 1 && ev.Text == cellSig.Peek()
-			hadPreedit = false
-			if sameChar {
-				// Replacing a selected digit with the same digit coalesces
-				// without firing OnChange; schedule focus advance once
-				// preedit finishes, invalidated by any newer cell version.
-				val := ev.Text
-				sameVer := cs.st.getCellVer(i)
-				cs.c.Post(func() {
-					if !*cs.alive || cs.disabled.Peek() || cs.readOnly.Peek() {
-						return
-					}
-					if cs.st.getCellVer(i) != sameVer {
-						return
-					}
-					if cellIn.Valid() && !ui.Untrack(cellIn.Composing) && cellSig.Peek() == val {
-						applyCellEdit(sameVer)
-					}
-				})
-			}
-		}
-	})
-
-	// Replay deferred commit once composition ends on this cell,
-	// provided no host write or newer edit superseded deferredVer.
-	ui.Watch(cellIn.Composing, func(composing, _ bool) {
-		if !*cs.alive {
-			return
-		}
-		if !composing && hasDeferred {
-			want := deferredVal
-			wantVer := deferredVer
-			hasDeferred = false
-			deferredVal = ""
-			deferredVer = 0
-			if cs.st.getCellVer(i) == wantVer && cellSig.Peek() == want && want != "" {
-				applyCellEdit(wantVer)
-			}
-		}
-	})
+	keys := cs.bindCellEdits(i, draft, cellIn, hub)
 
 	// Preedit key guard: prevent candidate navigation/backspace keys
 	// from moving focus or clearing neighbors during IME composition.
@@ -393,7 +274,7 @@ func (cs *codeSession) bindCellEvents(i int, cellSig *ui.Signal[string], cellIn 
 	})
 
 	cellIn.OnPaste(func(text string) bool {
-		if !*cs.alive || cs.disabled.Peek() || cs.readOnly.Peek() {
+		if !*cs.alive || !cs.gate.Peek().CanAct() || cs.readOnly.Peek() {
 			return true
 		}
 		if !mount.FocusedEnabled(cellIn.Element, cs.disabled) {
@@ -404,7 +285,7 @@ func (cs *codeSession) bindCellEvents(i int, cellSig *ui.Signal[string], cellIn 
 	})
 
 	cellIn.OnTextKey(func(k ui.TextKey) bool {
-		if !*cs.alive || cs.disabled.Peek() {
+		if !*cs.alive || !cs.gate.Peek().CanAct() {
 			return false
 		}
 		if cs.readOnly.Peek() {
@@ -434,60 +315,182 @@ func (cs *codeSession) bindCellEvents(i int, cellSig *ui.Signal[string], cellIn 
 		case towardNext:
 			keyKind = inputcore.CodeKeyNext
 		}
-		cells := cs.st.peekCells()
-		res := inputcore.EvaluateCodeTextKey(cells, i, keyKind, k.Mods != 0, keys.Composing(k) || ui.Untrack(cellIn.Composing), k.Text() == "")
-		if res.Consumed && keyKind == inputcore.CodeKeyBackspace && res.FocusTarget >= 0 {
-			cs.st.writeCells(cells)
-			cs.syncLastVals()
+		if keyKind == inputcore.CodeKeyOther {
+			return false
 		}
+		// Navigation only inspects the current slot and its two neighbors.
+		var neighbors [3]string
+		first, last := max(0, i-1), min(cs.st.peekLen(), i+2)
+		res := inputcore.EvaluateCodeTextKey(neighbors[:last-first], i-first, keyKind, k.Mods != 0, keys.Composing(k) || ui.Untrack(cellIn.Composing), k.Text() == "")
 		if res.FocusTarget >= 0 {
-			cs.focusAndSelect(res.FocusTarget, false)
+			target := first + res.FocusTarget
+			if keyKind == inputcore.CodeKeyBackspace {
+				cs.st.SetCell(target, "")
+			}
+			cs.focusAndSelect(target, false)
 		}
 		return res.Consumed
 	})
+}
 
-	cellIn.Element.OnChange(func() {
-		if !*cs.alive || cs.disabled.Peek() || cs.readOnly.Peek() {
+func (cs *codeSession) bindCellEdits(i int, draft *ui.Signal[string], cellIn *ui.TextInputElement, hub *overlay.InputHub) *overlay.PreeditTracker {
+	accepted := cs.st.cellSignal(i)
+	var pending, deferred uint64
+	var publish func()
+	var history bool
+	synced := accepted.Peek()
+	syncDraft := func(value string) {
+		synced = value
+		draft.Set(value)
+	}
+	ui.Watch(accepted.Get, func(value, _ string) {
+		// An observer may have already started the next native edit.
+		if publish == nil && value != synced {
+			syncDraft(value)
+		}
+	})
+	mode := inputcore.CodeEditReplace
+	var focusSession, editSession uint64
+	cellIn.Element.OnFocusLeave(func() { focusSession++ })
+
+	// A host write, including an equal one, supersedes both normalization
+	// and focus advance. A new preedit keeps focus until its own commit.
+	var advance func()
+	commit := func(cells []string, res inputcore.CodeChangeResult) {
+		session := editSession
+		cs.st.writeCells(cells)
+		if history || res.FocusTarget < 0 {
 			return
 		}
-		// Capture cell content and bump the monotonic edit version BEFORE
-		// any reactive flush so synchronous watchers calling st.SetCell or
-		// moving focus during this batch are never confused with user input.
-		// Defer normalization and focus advance until the frame turn so an
-		// immediately following IME TextComposition in the same event batch
-		// keeps focus on this cell until preedit finishes.
-		// A later keystroke before Post belongs to the same edit. Only a
-		// full replacement can supersede its original insertion position.
-		edit := cs.cellLast[i]
-		if cs.st.getCellVer(i) != lastUserEditVer || edit.mode == inputcore.CodeEditAuto || nextMode == inputcore.CodeEditReplace {
-			edit.mode = nextMode
+		want := cs.st.getCellVer(i)
+		advance = func() {
+			if !*cs.alive || !cellIn.Valid() || cs.st.getCellVer(i) != want {
+				return
+			}
+			if focusSession != session || !cs.gate.Peek().CanAct() || cs.readOnly.Peek() || !mount.FocusedEnabled(cellIn.Element, cs.disabled) {
+				return
+			}
+			cs.focusAndSelect(res.FocusTarget, res.Reselect)
 		}
-		cs.cellLast[i] = edit
-		nextMode = inputcore.CodeEditAuto
-		editVer := cs.st.bumpCellVer(i)
-		lastUserEditVer = editVer
-		capturedVal := cellSig.Peek()
+		// Let the host react to the accepted value before moving focus.
 		cs.c.Post(func() {
-			if !*cs.alive || cs.disabled.Peek() || cs.readOnly.Peek() {
-				return
+			if cs.st.getCellVer(i) == want && advance != nil && cellIn.Valid() && !ui.Untrack(cellIn.Composing) {
+				run := advance
+				advance = nil
+				run()
 			}
-			if !cellIn.Valid() || i >= cs.st.peekLen() {
-				return
-			}
-			if cs.st.getCellVer(i) != editVer || cellSig.Peek() != capturedVal {
-				return
-			}
-			if ui.Untrack(cellIn.Composing) {
-				if capturedVal != "" {
-					hasDeferred = true
-					deferredVal = capturedVal
-					deferredVer = editVer
-				} else {
-					cs.cellLast[i] = cellEdit{}
-				}
-				return
-			}
-			applyCellEdit(editVer)
 		})
+	}
+	finish := func(ver uint64) {
+		if !*cs.alive || !cellIn.Valid() || pending != ver || i >= cs.st.peekLen() {
+			return
+		}
+		if cs.st.getCellVer(i) != ver || !cs.gate.Peek().CanAct() || cs.readOnly.Peek() {
+			pending = 0
+			syncDraft(accepted.Peek())
+			return
+		}
+		if ui.Untrack(cellIn.Composing) {
+			deferred = ver
+			return
+		}
+		pending = 0
+		before, raw := accepted.Peek(), draft.Peek()
+		// Only the newly inserted text belongs to this commit. A full
+		// replacement may itself start or end with the original digit.
+		var retained bool
+		switch mode {
+		case inputcore.CodeEditPrepend:
+			raw, retained = strings.CutSuffix(raw, before)
+		case inputcore.CodeEditAuto:
+			raw, retained = strings.CutPrefix(raw, before)
+		}
+		mode = inputcore.CodeEditReplace
+		cells := cs.st.peekCells()
+		cells[i] = raw
+		res := inputcore.ApplyCodeCellChange(cells, i, before, cs.coreOpts, true, inputcore.CodeEditReplace)
+		if retained && before != "" && cells[i] == "" {
+			syncDraft(before)
+			return
+		}
+		// The native field follows draft in an effect. When normalizing,
+		// wait for that effect before notifying host observers, which may
+		// immediately start a new edit or composition.
+		if draft.Peek() != cells[i] {
+			publish = func() {
+				if cs.st.getCellVer(i) == ver {
+					commit(cells, res)
+				} else {
+					syncDraft(accepted.Peek())
+				}
+			}
+			syncDraft(cells[i])
+		} else {
+			synced = cells[i]
+			commit(cells, res)
+		}
+	}
+	schedule := func(restoring bool) {
+		publish = nil
+		history = restoring
+		advance = nil
+		deferred = 0
+		ver := cs.st.bumpCellVer(i)
+		pending = ver
+		editSession = focusSession
+		cs.c.Post(func() { finish(ver) })
+	}
+	keys := overlay.TrackPreeditOn(cellIn, hub, func(ev ui.InputEvent, _ bool) {
+		if ev.Kind != ui.InputText || ev.Text == "" || !*cs.alive || !cs.gate.Peek().CanAct() || cs.readOnly.Peek() {
+			return
+		}
+		start, end := cellIn.TextSelection()
+		text := draft.Peek()
+		switch {
+		case start == 0 && end == utf8.RuneCountInString(text):
+			mode = inputcore.CodeEditReplace
+			// Equal replacements do not cause a native OnChange.
+			if len(text) == 1 && ev.Text == text {
+				var q inputcore.CodePasteQueue
+				if q.Queue(text, i, cs.coreOpts) {
+					schedule(false)
+				}
+			}
+		case pending == 0 && start == 0 && end == 0:
+			mode = inputcore.CodeEditPrepend
+		case pending == 0 && start == end:
+			mode = inputcore.CodeEditAuto
+		}
 	})
+	ui.Watch(cellIn.Composing, func(composing, _ bool) {
+		if composing {
+			return
+		}
+		if deferred != 0 {
+			ver := deferred
+			deferred = 0
+			finish(ver)
+		} else if advance != nil {
+			run := advance
+			advance = nil
+			run()
+		}
+	})
+	cellIn.OnChange(func() { schedule(false) })
+	// Native history can restore the draft without OnChange. A host
+	// watcher can also change accepted again before this sync runs.
+	// A repeated digit can normalize back to the last observed value in
+	// one batch. Finish the commit even when that value compares equal.
+	ui.WatchFunc(draft.Get, func(value, _ string) {
+		if publish != nil {
+			run := publish
+			publish = nil
+			run()
+		} else if pending == 0 && value != synced && value != accepted.Peek() {
+			mode = inputcore.CodeEditReplace
+			schedule(true)
+		}
+	}, nil)
+
+	return keys
 }
