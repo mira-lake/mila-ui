@@ -36,11 +36,13 @@ type ProjectedSpan struct {
 
 // PillProjection stores a reversible mapping between the canonical plain-text
 // draft (State.Text) and the visually padded editor string bound to TextArea.
+// Its zero value passes nonnegative offsets through until a draft is projected.
 type PillProjection struct {
 	Canonical      string
 	Display        string
 	Spans          []ProjectedSpan
 	HasPads        bool
+	projected      bool
 	canonLen       int
 	isPad          []bool
 	displayToCanon []int
@@ -56,6 +58,7 @@ type PillProjection struct {
 func ProjectInlinePills(canonical string, spans []HighlightSpan) PillProjection {
 	if len(spans) == 0 {
 		return PillProjection{
+			projected: true,
 			Canonical: canonical,
 			Display:   canonical,
 			canonLen:  len([]rune(canonical)),
@@ -97,6 +100,7 @@ func ProjectInlinePills(canonical string, spans []HighlightSpan) PillProjection 
 			}
 		}
 		return PillProjection{
+			projected: true,
 			Canonical: canonical,
 			Display:   canonical,
 			Spans:     outSpans,
@@ -223,6 +227,7 @@ func ProjectInlinePills(canonical string, spans []HighlightSpan) PillProjection 
 	setCanonPos(nCanon, displayRune)
 
 	return PillProjection{
+		projected:      true,
 		Canonical:      canonical,
 		Display:        b.String(),
 		Spans:          outSpans,
@@ -244,7 +249,7 @@ func (p PillProjection) DisplayToCanon(d int) int {
 		if d < 0 {
 			return 0
 		}
-		if d > p.canonLen {
+		if p.projected && d > p.canonLen {
 			return p.canonLen
 		}
 		return d
@@ -265,7 +270,7 @@ func (p PillProjection) CanonToDisplay(c int) int {
 		if c < 0 {
 			return 0
 		}
-		if c > p.canonLen {
+		if p.projected && c > p.canonLen {
 			return p.canonLen
 		}
 		return c
@@ -280,10 +285,14 @@ func (p PillProjection) CanonToDisplay(c int) int {
 }
 
 // DisplaySelectionToCanon converts an ordered display rune range into a
-// canonical rune range.
+// canonical rune range. Native selections can already refer to new text
+// before the projection refreshes. Plain text needs no offset translation.
 func (p PillProjection) DisplaySelectionToCanon(start, end int) (int, int) {
 	if start > end {
 		start, end = end, start
+	}
+	if !p.HasPads {
+		return max(0, start), max(0, end)
 	}
 	return p.DisplayToCanon(start), p.DisplayToCanon(end)
 }

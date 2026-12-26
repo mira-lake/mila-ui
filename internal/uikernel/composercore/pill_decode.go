@@ -72,7 +72,7 @@ func (p PillProjection) DecodeDisplayEdit(newDisplay string, newDisplaySelStart,
 			maxPrefix, maxSuffix = at, nOld-at
 		}
 	}
-	if p.HasPads && maxPrefix < nOld-maxSuffix && maxPrefix < nNew-maxSuffix && !p.wholePill(maxPrefix, nOld-maxSuffix) {
+	if p.HasPads && maxPrefix < nOld-maxSuffix && maxPrefix < nNew-maxSuffix && !p.wholePillRange(maxPrefix, nOld-maxSuffix) {
 		// Only a replacement can reuse old padding as part of the new prose.
 		start, end := maxPrefix, nOld-maxSuffix
 		for start > 0 && p.isPad[start-1] {
@@ -149,15 +149,22 @@ func (p PillProjection) DecodeDisplayEdit(newDisplay string, newDisplaySelStart,
 	return b.String(), cStart, cEnd
 }
 
-// wholePill identifies an exact wrapper replacement. The matching outer
+// wholePillRange identifies replacements bounded by full wrappers. The matching outer
 // spaces remain in the unchanged flanks and keep their original pad flags.
-func (p PillProjection) wholePill(start, end int) bool {
+func (p PillProjection) wholePillRange(start, end int) bool {
 	if !p.isPad[start] || !p.isPad[end-1] {
 		return false
 	}
+	opened := false
 	for _, sp := range p.Spans {
-		if sp.Padded && sp.PillDisplayRuneStart == start && sp.PillDisplayRuneEnd == end {
-			return true
+		if !sp.Padded {
+			continue
+		}
+		if sp.PillDisplayRuneStart == start {
+			opened = true
+		}
+		if sp.PillDisplayRuneEnd >= end {
+			return opened && sp.PillDisplayRuneEnd == end
 		}
 	}
 	return false

@@ -1,7 +1,6 @@
 package composercore
 
 import (
-	"index/suffixarray"
 	"slices"
 	"sort"
 	"unicode"
@@ -252,70 +251,6 @@ func refsUnchangedInPrefix(text string, beforeLimit int, refs []TrackedRef) bool
 	return true
 }
 
-// ReconcileRefs reconciles previously tracked references against the current
-// draft text when prior edit provenance is unavailable.
-//
-// Repeated bindings are paired in original document order only when the
-// number of valid occurrences agrees. A single binding prefers the nearest
-// occurrence. ValidateRefs resolves overlaps between different tokens.
-func ReconcileRefs(text string, prev []TrackedRef) []TrackedRef {
-	if text == "" || len(prev) == 0 {
-		return nil
-	}
-	type tokenKey struct {
-		trigger TriggerKind
-		token   string
-	}
-	groups := make(map[tokenKey][]int)
-	for i, ref := range prev {
-		if ref.Token != "" {
-			key := tokenKey{ref.Trigger, ref.Token}
-			groups[key] = append(groups[key], i)
-		}
-	}
-	if len(groups) == 0 {
-		return nil
-	}
-	// Share one text index across all distinct tokens.
-	index := suffixarray.New([]byte(text))
-	moved := make([]TrackedRef, len(prev))
-	for key, ids := range groups {
-		starts := index.Lookup([]byte(key.token), -1)
-		valid := starts[:0]
-		for _, start := range starts {
-			end := start + len(key.token)
-			if isUTF8Boundary(text, start) && isUTF8Boundary(text, end) && validRefBoundaries(text, start, end, key.trigger) {
-				valid = append(valid, start)
-			}
-		}
-		if len(valid) == 0 {
-			continue
-		}
-		slices.Sort(valid)
-		if len(ids) == 1 {
-			anchor := min(len(text), max(0, prev[ids[0]].ByteStart))
-			best := valid[0]
-			for _, pos := range valid[1:] {
-				if absInt(pos-anchor) < absInt(best-anchor) {
-					best = pos
-				}
-			}
-			valid[0] = best
-		} else {
-			if len(valid) != len(ids) {
-				continue
-			}
-			sort.SliceStable(ids, func(i, j int) bool { return prev[ids[i]].ByteStart < prev[ids[j]].ByteStart })
-		}
-		for j, id := range ids {
-			moved[id] = prev[id]
-			moved[id].ByteStart = valid[j]
-			moved[id].ByteEnd = valid[j] + len(key.token)
-		}
-	}
-	return ValidateRefs(text, moved)
-}
-
 // ComputeHighlights returns sorted, non-overlapping HighlightSpans covering:
 //  1. Every valid TrackedRef present in text (preserving its index in refs).
 //  2. Any manually typed leading slash command recognized by knownCommand, when supplied.
@@ -531,43 +466,28 @@ func scanManualTokenEnd(text string, bodyStart int, triggerRune rune) int {
 		return bodyStart
 	}
 	firstR, _ := utf8.DecodeRuneInString(text[bodyStart:])
-	if triggerRune == '$' {
-		// Prevent currency literals like "$100" or "$$math$$" from being
-		// highlighted as manual skill tokens.
-		if !unicode.IsLetter(firstR) {
-			return bodyStart
-		}
-	} else {
+	end := bodyStart
+	if triggerRune == '@' {
 		if firstR == '@' || unicode.IsSpace(firstR) || isSimpleTrailingPunct(firstR) {
 			return bodyStart
 		}
-		return defaultParser.mentionEnd(text, bodyStart)
-	}
-
-	end := bodyStart
-	for end < len(text) {
-		r, size := utf8.DecodeRuneInString(text[end:])
-		if !(unicode.IsLetter(r) || unicode.IsDigit(r) || r == '-' || r == '_' || r == '.' || r == '/') {
-			break
+		end = defaultParser.mentionEnd(text, bodyStart)
+	} else {
+		// Exclude currency literals and doubled skill sigils.
+		if !unicode.IsLetter(firstR) {
+			return bodyStart
 		}
-		end += size
-	}
-	// Trim trailing sentence periods or colons (for example "@toolbar.go." or
-	// "$go-engineering:").
-	for end > bodyStart {
-		r, size := utf8.DecodeLastRuneInString(text[bodyStart:end])
-		if r == '.' || r == ':' {
-			end -= size
-			continue
+		for end < len(text) {
+			r, size := utf8.DecodeRuneInString(text[end:])
+			if !(unicode.IsLetter(r) || unicode.IsDigit(r) || r == '-' || r == '_' || r == '.' || r == '/') {
+				break
+			}
+			end += size
 		}
-		break
+	}
+	// A run of periods can leave a category colon without a body.
+	for end > bodyStart && (text[end-1] == '.' || text[end-1] == ':') {
+		end--
 	}
 	return end
-}
-
-func absInt(v int) int {
-	if v < 0 {
-		return -v
-	}
-	return v
 }

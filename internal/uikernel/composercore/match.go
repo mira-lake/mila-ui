@@ -339,17 +339,18 @@ func scoreCandidateTokens(cand *Candidate, tokens []matchToken) (int, bool) {
 }
 
 func scoreField(rawField string, tok matchToken) int {
-	if rawField == "" || len(tok.runes) == 0 {
+	if len(rawField) < len(tok.runes) || len(tok.runes) == 0 {
 		return 0
 	}
-	if tok.prefix == nil && kernelbase.IsASCII(rawField) && kernelbase.IsASCII(tok.text) {
-		return scoreASCII(rawField, tok.text)
+	if kernelbase.IsASCII(rawField) && kernelbase.IsASCII(tok.text) {
+		return scoreASCII(rawField, tok)
 	}
 	return scoreRunes(rawField, tok)
 }
 
 // scoreASCII uses byte positions throughout because both inputs are ASCII.
-func scoreASCII(field, token string) int {
+func scoreASCII(field string, tok matchToken) int {
+	token := tok.text
 	first, last, next := -1, -1, 0
 	consecutive, boundaries := 0, 0
 	for i := 0; i < len(field) && next < len(token); i++ {
@@ -371,10 +372,23 @@ func scoreASCII(field, token string) int {
 	if next < len(token) {
 		return 0
 	}
-	substring := -1
-	for i := first; i <= len(field)-len(token); i++ {
-		if !strings.EqualFold(field[i:i+len(token)], token) {
-			continue
+	substring, matched := -1, 0
+	for j := first; j < len(field); j++ {
+		i := j
+		if tok.prefix == nil {
+			if j > len(field)-len(token) {
+				break
+			}
+			if !strings.EqualFold(field[j:j+len(token)], token) {
+				continue
+			}
+		} else {
+			matched = tok.advance(matched, rune(kernelbase.ToLowerASCII(field[j])))
+			if matched < len(token) {
+				continue
+			}
+			i = j + 1 - matched
+			matched = tok.prefix[matched-1]
 		}
 		if i == 0 {
 			if len(field) == len(token) {
@@ -411,28 +425,30 @@ func tokenPrefix(token []rune, table []int) []int {
 	return table
 }
 
+// advance extends a partial match, reusing its longest matching suffix.
+func (tok matchToken) advance(matched int, ch rune) int {
+	for matched > 0 && ch != tok.runes[matched] {
+		matched = tok.prefix[matched-1]
+	}
+	if ch == tok.runes[matched] {
+		matched++
+	}
+	return matched
+}
+
 func scoreRunes(rawField string, tok matchToken) int {
 	raw := []rune(rawField)
 	if len(raw) < len(tok.runes) {
 		return 0
 	}
-	low := make([]rune, len(raw))
-	prefix := tok.prefix
 	var short [shortTokenRunes]int
-	if prefix == nil {
-		prefix = tokenPrefix(tok.runes, short[:len(tok.runes)])
+	if tok.prefix == nil {
+		tok.prefix = tokenPrefix(tok.runes, short[:len(tok.runes)])
 	}
 	// Continue after an interior match: a later word start scores higher.
 	matched, substring := 0, -1
 	for i, r := range raw {
-		ch := unicode.ToLower(r)
-		low[i] = ch
-		for matched > 0 && ch != tok.runes[matched] {
-			matched = prefix[matched-1]
-		}
-		if ch == tok.runes[matched] {
-			matched++
-		}
+		matched = tok.advance(matched, unicode.ToLower(r))
 		if matched != len(tok.runes) {
 			continue
 		}
@@ -449,12 +465,12 @@ func scoreRunes(rawField string, tok matchToken) int {
 		if substring < 0 {
 			substring = pos
 		}
-		matched = prefix[matched-1]
+		matched = tok.prefix[matched-1]
 	}
 	if substring >= 0 {
 		return 450 - min(substring*2, 100)
 	}
-	if score, ok := fuzzySubsequenceScore(low, tok.runes); ok {
+	if score, ok := fuzzySubsequenceScore(raw, tok.runes); ok {
 		return score
 	}
 	return 0
@@ -495,7 +511,7 @@ func fuzzySubsequenceScore(field, tok []rune) (int, bool) {
 	boundaries := 0
 
 	for fi, r := range field {
-		if r == tok[ti] {
+		if unicode.ToLower(r) == tok[ti] {
 			if firstPos < 0 {
 				firstPos = fi
 			}

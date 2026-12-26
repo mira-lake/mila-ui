@@ -227,7 +227,8 @@ func (p *Parser) ParseTriggerWithRefs(text string, caretRune int, refs []Tracked
 	// uncommitted interval, even when references arrive out of order.
 	floor, limit := 0, len(text)
 	for _, ref := range refs {
-		if ref.ByteStart < 0 || ref.ByteEnd > len(text) || ref.ByteEnd <= ref.ByteStart {
+		if ref.ByteStart < 0 || ref.ByteEnd > len(text) || ref.ByteEnd <= ref.ByteStart ||
+			!isUTF8Boundary(text, ref.ByteStart) || !isUTF8Boundary(text, ref.ByteEnd) {
 			continue
 		}
 		if ref.ByteStart >= caretByte {
