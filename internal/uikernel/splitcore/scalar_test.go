@@ -52,3 +52,18 @@ func TestScalarEdgeGuards(t *testing.T) {
 		t.Fatalf("revealFraction past end = %v, want 1", got)
 	}
 }
+
+func TestBoundedWidthDividerPrecision(t *testing.T) {
+	const limit = 1 << 24
+	if got := boundedWidth(limit-1, 800); got != limit-1 {
+		t.Errorf("last unit-precision width = %v", got)
+	}
+	for _, w := range []float32{limit, limit + 2, limit + 4} {
+		if got := boundedWidth(w, 800); got != 800 {
+			t.Errorf("proposed width %v gave %v, want viewport", w, got)
+		}
+		if got := boundedWidth(limit, w); got != 0 {
+			t.Errorf("fallback width %v gave %v, want 0", w, got)
+		}
+	}
+}

@@ -15,12 +15,15 @@ import (
 func TestCardSubNavRestoresEnclosingStageInsets(t *testing.T) {
 	type stage struct{ root, body ui.Element }
 	var inner, outer, sibling stage
+	open := ui.NewSignal(true)
 	h := testkit.New(t, func() {
 		mountStage := func(dst *stage) {
-			dst.root = settings.PinnedStage(ui.NewSignal(true), settings.PinnedStageOptions{
-				ViewportHeight: 230,
-			}, func() { ui.Text("Preview") }, func() {
-				dst.body = ui.Text("Body")
+			ui.Show(open, func() {
+				dst.root = settings.PinnedStage(ui.NewSignal(true), settings.PinnedStageOptions{
+					ViewportHeight: 230,
+				}, func() { ui.Text("Preview") }, func() {
+					dst.body = ui.Text("Body")
+				})
 			})
 		}
 		card := func(height float32, content func(string)) {
@@ -42,9 +45,20 @@ func TestCardSubNavRestoresEnclosingStageInsets(t *testing.T) {
 	}, testkit.WithSize(680, 980), testkit.WithReduceMotion(true))
 	h.SettleFrames(3)
 	inset := func(st stage) float32 { return st.body.Bounds().X - st.root.Bounds().X }
-	if inset(inner) != 2 || inset(outer) != 20 || inset(sibling) != 2 {
-		t.Fatalf("stage insets inside nested, enclosing and sibling panels = %v, %v, %v", inset(inner), inset(outer), inset(sibling))
+	check := func() {
+		t.Helper()
+		if inset(inner) != 2 || inset(outer) != 20 || inset(sibling) != 2 {
+			t.Fatalf("stage insets inside nested, enclosing and sibling panels = %v, %v, %v", inset(inner), inset(outer), inset(sibling))
+		}
 	}
+	check()
+	open.Set(false)
+	h.Frame()
+	open.Set(true)
+	h.Frame()
+	check()
+	h.SettleFrames(5)
+	check()
 }
 
 func TestSettingsActionFocusAcrossThemeChanges(t *testing.T) {

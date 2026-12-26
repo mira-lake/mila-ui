@@ -312,21 +312,29 @@ func sameContextSVG(a, b *ui.SVG) bool {
 func sameContextSnapshot(a, b ContextSnapshot) bool {
 	if a.Readable != b.Readable || a.Ref != b.Ref || a.Scope != b.Scope || a.Basis != b.Basis ||
 		a.At != b.At || a.Detail != b.Detail || a.Body != b.Body || a.Percent != b.Percent ||
-		a.SourceLabel != b.SourceLabel || !sameContextAmount(a.Used, b.Used) ||
-		!sameContextAmount(a.Window, b.Window) || !sameContextAmount(a.Remaining, b.Remaining) ||
-		a.CategoriesComparable != b.CategoriesComparable || a.CategoriesEstimated != b.CategoriesEstimated ||
+		a.SourceLabel != b.SourceLabel ||
 		a.Model != b.Model || a.Reasoning != b.Reasoning || !sameContextSVG(a.ModelIcon, b.ModelIcon) ||
 		!sameContextFloat(a.Threshold, b.Threshold) {
-		return false
-	}
-	if (a.Buffer == nil) != (b.Buffer == nil) || (a.Buffer != nil && !sameContextAmount(*a.Buffer, *b.Buffer)) {
 		return false
 	}
 	if a.Compaction.ID != b.Compaction.ID || a.Compaction.Phase != b.Compaction.Phase ||
 		a.Compaction.SummaryCategoryID != b.Compaction.SummaryCategoryID ||
 		!sameContextAmount(a.Compaction.Released, b.Compaction.Released) ||
 		a.Compaction.Detail != b.Compaction.Detail ||
-		!slices.Equal(a.Compaction.Targets, b.Compaction.Targets) {
+		!slices.EqualFunc(a.Compaction.Targets, b.Compaction.Targets, func(x, y ContextCompactionTarget) bool {
+			return x.CategoryID == y.CategoryID && sameContextFloat(x.Amount, y.Amount)
+		}) {
+		return false
+	}
+	return samePlanInputs(&a, &b)
+}
+
+// The plan and its detail rows share these immutable inputs. Changes to
+// operation status or source metadata leave both projections intact.
+func samePlanInputs(a, b *ContextSnapshot) bool {
+	if !sameContextAmount(a.Used, b.Used) || !sameContextAmount(a.Window, b.Window) || !sameContextAmount(a.Remaining, b.Remaining) ||
+		a.CategoriesComparable != b.CategoriesComparable || a.CategoriesEstimated != b.CategoriesEstimated || (a.Detail == "") != (b.Detail == "") ||
+		(a.Buffer == nil) != (b.Buffer == nil) || a.Buffer != nil && !sameContextAmount(*a.Buffer, *b.Buffer) {
 		return false
 	}
 	return slices.EqualFunc(a.Categories, b.Categories, func(x, y ContextCategory) bool {
@@ -355,11 +363,11 @@ func (st *ContextCapacityState) Update(expected ContextRef, next ContextSnapshot
 		st.mu.Unlock()
 		return false
 	}
-	cloned := cloneContextSnapshot(next)
-	if st.pub != nil && st.core.Ref == oldRef && sameContextSnapshot(st.pub.snap, cloned) {
+	if st.pub != nil && st.core.Ref == oldRef && sameContextSnapshot(st.pub.snap, next) {
 		st.mu.Unlock()
 		return true
 	}
+	cloned := cloneContextSnapshot(next)
 	if st.core.Ref != oldRef || cloned.Compaction.ID != oldCompID || cloned.Compaction.Phase != oldCompPhase {
 		st.compactGen++
 	}
@@ -558,20 +566,17 @@ func fromCoreAmount(v metercore.Amount) ContextAmount {
 	return ContextAmount{Known: v.Known, Amount: v.Amount, Text: v.Text, Quality: v.Quality}
 }
 
-func toCoreSnapshot(v ContextSnapshot, catBuf []metercore.ContextCategoryInput) (metercore.ContextSnapshotInput, []metercore.ContextCategoryInput) {
-	catBuf = catBuf[:0]
-	if cap(catBuf) < len(v.Categories) {
-		catBuf = make([]metercore.ContextCategoryInput, 0, len(v.Categories))
-	}
+func toCoreSnapshot(v ContextSnapshot) metercore.ContextSnapshotInput {
+	catBuf := make([]metercore.ContextCategoryInput, len(v.Categories))
 	for i := range v.Categories {
 		cat := v.Categories[i]
-		catBuf = append(catBuf, metercore.ContextCategoryInput{
+		catBuf[i] = metercore.ContextCategoryInput{
 			ID:       cat.ID,
 			Name:     cat.Name,
 			Percent:  cat.Percent,
 			Value:    toCoreAmount(cat.Value),
 			Readable: cat.Readable,
-		})
+		}
 	}
 	return metercore.ContextSnapshotInput{
 		Used:                 toCoreAmount(v.Used),
@@ -581,5 +586,5 @@ func toCoreSnapshot(v ContextSnapshot, catBuf []metercore.ContextCategoryInput) 
 		Categories:           catBuf,
 		CategoriesComparable: v.CategoriesComparable,
 		CategoriesEstimated:  v.CategoriesEstimated,
-	}, catBuf
+	}
 }

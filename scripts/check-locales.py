@@ -211,6 +211,13 @@ def load_term_rule(value, seen_ids, zh_field, conditional):
                     {role: set(keys) for role, keys in allow_keys.items()}, examples)
 
 
+def valid_verbatim_value(value):
+    return nonempty_string(value) or (
+        isinstance(value, dict) and value.keys() == {'zh-Hans', 'en'}
+        and all(nonempty_string(text) for text in value.values())
+    )
+
+
 def load_glossary(path):
     data = read_object(path)
     term_sections = {'forbidden_zh_patterns': 'pattern',
@@ -244,8 +251,8 @@ def load_glossary(path):
         for role, values in required.items():
             if (not isinstance(values, dict) or not values
                     or not all(nonempty_string(key) and not key.startswith('@')
-                               and nonempty_string(value) for key, value in values.items())):
-                raise ValueError(f'required_verbatim_keys.{role} must map message keys to strings')
+                               and valid_verbatim_value(value) for key, value in values.items())):
+                raise ValueError(f'required_verbatim_keys.{role} must map message keys to strings or zh-Hans/en pairs')
     except ValueError as error:
         raise ValueError(f'{path}: {error}') from error
     return rules, (format_pattern, formats['reason']), required
@@ -275,7 +282,8 @@ def glossary_violations(glossary, role, directory, source, english):
                        f'{format_reason} Missing {", ".join(sorted(missing))}.')
 
     for language, messages in (('zh-Hans', source), ('en', english)):
-        for key, expected in required[role].items():
+        for key, value in required[role].items():
+            expected = value[language] if isinstance(value, dict) else value
             if key in messages and messages[key] != expected:
                 yield language, key, 'required_verbatim_keys', f'Use the exact value {expected!r}.'
 

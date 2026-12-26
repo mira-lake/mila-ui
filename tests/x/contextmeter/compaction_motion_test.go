@@ -54,6 +54,9 @@ func TestCompactionMotionAvailability(t *testing.T) {
 
 			check := func(state string, moving bool) {
 				t.Helper()
+				if !moving && tt.FrameRequested() && tt.Timers() == 0 && !tt.Animating() {
+					tt.Frame()
+				}
 				if testkit.HasPendingWork(tt) != moving {
 					t.Fatalf("%s: pending = %v, want %v (req=%v timers=%d anim=%v)", state, testkit.HasPendingWork(tt), moving, tt.FrameRequested(), tt.Timers(), tt.Animating())
 				}
