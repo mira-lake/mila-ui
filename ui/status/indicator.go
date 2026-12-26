@@ -8,8 +8,10 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -91,11 +93,7 @@ func Indicator(state func() State, o StatusIndicatorOptions) ui.Element {
 			}),
 		).AccessHidden(true)
 
-		Symbol(marker, state, SymbolOptions{
-			Glyph: func() *ui.SVG { return readState().Glyph() },
-			Color: func() s.Color { return readState().tone(tokens.Get()).Mark },
-			Size:  theme.IconDefault,
-		})
+		Symbol(marker, state, SymbolOptions{})
 
 		ui.Text(func() string {
 			if lbl := prop.ReadText(o.Label); lbl != "" {
@@ -176,9 +174,9 @@ type SymbolOptions struct {
 	Glyph func() *ui.SVG
 	// Text returns optional short text displayed inside the marker, taking precedence over Glyph when non-empty.
 	Text prop.Text
-	// Color returns the ink color for the rendered glyph, text, or spinner.
+	// Color returns the ink color for the rendered glyph, text, or spinner. A nil reader uses the state color.
 	Color func() s.Color
-	// Size sets the glyph or spinner diameter in DIPs.
+	// Size sets the glyph or spinner diameter in DIPs. Non-positive or non-finite values use theme.IconDefault.
 	Size float32
 }
 
@@ -196,17 +194,10 @@ func watchCompletion(marker ui.Element, readState func() State, dynamic bool, re
 	reveal := &completionReveal{pace: motion.PaceOf(motion.CadenceInteractive)}
 
 	c := ui.Current()
-	winHidden := c.WindowHidden()
-	winActive := c.WindowActive()
-	inView := marker.InView(ui.InViewOptions{})
-	markerDis := paintutil.DisabledProbe(marker)
-	ui.OnCleanup(func() { markerDis = ui.Element{} })
+	gate := overlay.TrackAvailability(marker, nil, nil)
 	ui.Watch(func() bool {
-		red := reduced.Get()
-		hidden := winHidden.Get()
-		active := winActive.Get()
-		visible := inView.Get()
-		return visible && active && !hidden && !red
+		a := gate.Get()
+		return a.InView && !a.Hidden && !a.Inactive && !a.Disabled && !reduced.Get()
 	}, func(available, _ bool) {
 		if !available {
 			reveal.start = time.Time{}
@@ -215,12 +206,12 @@ func watchCompletion(marker ui.Element, readState func() State, dynamic bool, re
 
 	initialized := false
 	readers.WatchInt(func() int {
-		_ = winHidden.Get()
+		_ = gate.Get().Hidden
 		return int(readState())
 	}, func(next, _ int) {
 		reveal.start = time.Time{}
-		if initialized && State(next) == Done && inView.Peek() && winActive.Peek() &&
-			!winHidden.Peek() && !reduced.Peek() && !paintutil.DisabledNow(marker, markerDis) {
+		a := gate.Peek()
+		if initialized && State(next) == Done && a.InView && !a.Hidden && !a.Inactive && !a.Disabled && !reduced.Peek() {
 			reveal.start = c.Now()
 		}
 		initialized = true
@@ -259,10 +250,22 @@ func Symbol(marker ui.Element, state func() State, o SymbolOptions) {
 	if readGlyph == nil {
 		readGlyph = func() *ui.SVG { return nil }
 	}
-	readColor := o.Color
-	if readColor == nil {
-		readColor = func() s.Color { return s.Color{} }
-	}
+	o.Size = uimath.FinitePositiveOr(o.Size, theme.IconDefault)
+	// Own all probes and paint nodes even when the caller keeps the marker mounted.
+	var content ui.Element
+	// Text and Link can be passed as markers but cannot contain a glyph.
+	defer func() {
+		if r := recover(); r != nil {
+			if msg, ok := r.(string); !ok || !strings.HasPrefix(msg, "ui: elements go inside a RichText, not a Text:") {
+				panic(r)
+			}
+		}
+	}()
+
+	marker.Children(func() {
+		content = ui.Box().Style(s.Size(o.Size), s.NoShrink(true), s.Overflow(s.Clip)).AccessHidden(true).PassThrough(true)
+	})
+	ui.OnCleanup(content.Remove)
 
 	var reduced ui.Reader[bool]
 	if stateDyn {
@@ -270,8 +273,14 @@ func Symbol(marker ui.Element, state func() State, o SymbolOptions) {
 	}
 
 	c := ui.Current()
-	tokens := paintutil.ObserveTheme(marker)
-	completion := watchCompletion(marker, readState, stateDyn, reduced)
+	tokens := paintutil.ObserveTheme(content)
+	readColor := func() s.Color {
+		if o.Color != nil {
+			return o.Color()
+		}
+		return readState().tone(tokens.Get()).Mark
+	}
+	completion := watchCompletion(content, readState, stateDyn, reduced)
 
 	const (
 		branchStatic = iota
@@ -281,27 +290,17 @@ func Symbol(marker ui.Element, state func() State, o SymbolOptions) {
 
 	readBranch := func() int {
 		st := readState()
-		red := reduced == nil || reduced.Get()
-		tok := tokens.Get()
-		col := paintutil.Color(tok.Native, readColor())
-		if st == Running && !red {
-			if !col.IsSet() || col.A == 0 {
-				return branchRunningTransparent
-			}
-			return branchRunningSpinner
+		if st != Running || reduced == nil || reduced.Get() {
+			return branchStatic
 		}
-		return branchStatic
+		col := paintutil.Color(tokens.Get().Native, readColor())
+		if !col.IsSet() || col.A == 0 {
+			return branchRunningTransparent
+		}
+		return branchRunningSpinner
 	}
 
-	// Text and Link can be passed as markers but cannot contain a glyph.
-	defer func() {
-		if r := recover(); r != nil {
-			if msg, ok := r.(string); !ok || !strings.HasPrefix(msg, "ui: elements go inside a RichText, not a Text:") {
-				panic(r)
-			}
-		}
-	}()
-	marker.Children(func() {
+	content.Children(func() {
 		mount.KeyedInt(readBranch, func(kind int) {
 			switch kind {
 			case branchRunningSpinner:
@@ -362,9 +361,12 @@ func Symbol(marker ui.Element, state func() State, o SymbolOptions) {
 				initEff := false
 				ui.Effect(func() {
 					_ = readState()
-					_ = readGlyph()
-					_ = prop.ReadText(o.Text)
-					_ = readColor()
+					if prop.ReadText(o.Text) == "" {
+						_ = readGlyph()
+					}
+					if o.Color != nil {
+						_ = o.Color()
+					}
 					_ = tokens.Get()
 					_ = rtlReader.Get()
 					if reduced != nil {
@@ -382,12 +384,12 @@ func Symbol(marker ui.Element, state func() State, o SymbolOptions) {
 				canvas.Draw(func(p *ui.Painter, r ui.Rect) {
 					st := readers.UntrackValue(readState)
 					txt := readers.PeekText(o.Text)
-					gl := readers.UntrackValue(readGlyph)
-					if gl == nil && txt == "" {
-						gl = st.Glyph()
-					}
 					tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
-					col := paintutil.Color(p.Theme(), readers.UntrackValue(readColor))
+					col := st.tone(tok).Mark
+					if o.Color != nil {
+						col = readers.UntrackValue(o.Color)
+					}
+					col = paintutil.Color(p.Theme(), col)
 					if !col.IsSet() || col.A == 0 {
 						if completion != nil {
 							completion.start = time.Time{}
@@ -444,6 +446,9 @@ func Symbol(marker ui.Element, state func() State, o SymbolOptions) {
 							cachedTextKey = key
 						}
 						layout := cachedText
+						if layout.Width > r.W {
+							scale *= r.W / layout.Width
+						}
 						tx := r.X + (r.W-layout.Width)/2
 						ty := r.Y + (r.H-layout.Height)/2
 						if scale < 1 {
@@ -455,6 +460,10 @@ func Symbol(marker ui.Element, state func() State, o SymbolOptions) {
 							p.Text(layout, tx, ty, paintCol)
 						}
 						return
+					}
+					gl := readers.UntrackValue(readGlyph)
+					if gl == nil {
+						gl = st.Glyph()
 					}
 					if gl != nil {
 						w := r.W * scale

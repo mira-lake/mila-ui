@@ -120,8 +120,10 @@ type Segment struct {
 // scopes (memos, watches, styles) and may also be called directly in handlers
 // and tests.
 type Inspection struct {
-	inspection statuscore.Inspection
-	rev        *ui.Signal[uint64]
+	inspection   statuscore.Inspection
+	rev          *ui.Signal[uint64]
+	highlightRev *ui.Signal[uint64]
+	pinOwner     uint64
 }
 
 func (insp *Inspection) ensureRev() *ui.Signal[uint64] {
@@ -192,6 +194,7 @@ func (insp *Inspection) SetPinned(id StatusID) {
 	prevActive := insp.inspection.Active()
 	prevPinned := insp.inspection.Pinned()
 	prevDism := insp.inspection.Dismissible()
+	insp.pinOwner = 0
 	insp.inspection.SetPinned(string(id))
 	if insp.inspection.Active() != prevActive || insp.inspection.Pinned() != prevPinned || insp.inspection.Dismissible() != prevDism {
 		insp.bump()
@@ -204,13 +207,14 @@ func (insp *Inspection) Clear() {
 	insp.SetPinned("")
 }
 
-func (insp *Inspection) togglePin(id StatusID) {
+func (insp *Inspection) togglePin(owner uint64, id StatusID) {
 	if insp == nil {
 		return
 	}
 	prevActive := insp.inspection.Active()
 	prevPinned := insp.inspection.Pinned()
 	prevDism := insp.inspection.Dismissible()
+	insp.pinOwner = owner
 	insp.inspection.TogglePin(string(id))
 	if insp.inspection.Active() != prevActive || insp.inspection.Pinned() != prevPinned || insp.inspection.Dismissible() != prevDism {
 		insp.bump()
@@ -240,12 +244,16 @@ func (insp *Inspection) highlight() (StatusID, bool) {
 		return "", false
 	}
 	insp.track()
+	if insp.highlightRev == nil {
+		insp.highlightRev = ui.NewSignal[uint64](0).OwnedWrite()
+	}
+	_ = insp.highlightRev.Get()
 	id, active := insp.inspection.Highlight()
 	return StatusID(id), active
 }
 
-func (insp *Inspection) reconcile(valid map[StatusID]int) {
-	if insp == nil {
+func (insp *Inspection) reconcile(owner uint64, valid map[StatusID]int) {
+	if insp == nil || (insp.pinOwner != 0 && insp.pinOwner != owner) {
 		return
 	}
 	prev := insp.inspection.Pinned()
@@ -258,15 +266,21 @@ func (insp *Inspection) reconcile(valid map[StatusID]int) {
 	}
 }
 
+func (insp *Inspection) bumpHighlight() {
+	if insp.highlightRev != nil {
+		insp.highlightRev.Set(insp.highlightRev.Peek() + 1)
+	}
+}
+
 func (insp *Inspection) setBarHover(owner uint64, id StatusID) {
 	if insp != nil && insp.inspection.SetBarHover(owner, string(id)) {
-		insp.bump()
+		insp.bumpHighlight()
 	}
 }
 
 func (insp *Inspection) setBarFocus(owner uint64, id StatusID) {
 	if insp != nil && insp.inspection.SetBarFocus(owner, string(id)) {
-		insp.bump()
+		insp.bumpHighlight()
 	}
 }
 
@@ -530,11 +544,10 @@ func (cache *barStatusCache) get(c *ui.Context, tok theme.Tokens, custom []Statu
 	cache.hasNative = hasNative
 	cache.native = native
 	cache.statusMarks = marks
-	if len(custom) == 0 {
-		cache.custom = cache.custom[:0]
-	} else {
-		cache.custom = append(cache.custom[:0], custom...)
+	if len(custom) < len(cache.custom) {
+		clear(cache.custom[len(custom):])
 	}
+	cache.custom = append(cache.custom[:0], custom...)
 	cache.table = resolveBarStatusTable(c, tok, custom)
 	return cache.table
 }
