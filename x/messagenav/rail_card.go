@@ -5,6 +5,8 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/messagenavcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -30,15 +32,36 @@ func (p *railPreview) mount(root, anchor ui.Element, tokens ui.Reader[*theme.Tok
 	winSize := ui.Current().Size()
 	fading := func() bool { return p.phase.Get() == previewFading }
 	ui.Show(func() bool { return p.phase.Get() != previewHidden }, func() {
-		ui.DynamicOn(p.reduced.Get, func(isReduced bool) {
-			const edge, gap = 12, 8
-			sz := winSize.Peek()
-			rb := root.Bounds()
-			_, _, attachBeside := messagenavcore.PreviewGeometry(sz.Width, sz.Height, rb.X, rb.W, edge, gap)
-
+		const edge, gap = 12, 8
+		bounds := overlay.WatchAnchorLayout(root).Bounds()
+		geometry := func() (float32, float32, bool) {
+			sz := winSize.Get()
+			rb := bounds.Get()
+			return messagenavcore.PreviewGeometry(sz.Width, sz.Height, rb.X, rb.W, edge, gap)
+		}
+		const (
+			beside = 1 << iota
+			rtl
+			reduced
+		)
+		mount.KeyedInt(func() int {
+			k := 0
+			if _, _, side := geometry(); side {
+				k |= beside
+			}
+			if rtlReader.Get() {
+				k |= rtl
+			}
+			if p.reduced.Get() {
+				k |= reduced
+			}
+			return k
+		}, func(k int) {
 			side := ui.SideRight
-			if rtlReader.Peek() {
+			shift := float32(-6)
+			if k&rtl != 0 {
 				side = ui.SideLeft
+				shift = -shift
 			}
 			place := ui.Placement{
 				Side:       side,
@@ -46,7 +69,7 @@ func (p *railPreview) mount(root, anchor ui.Element, tokens ui.Reader[*theme.Tok
 				Offset:     gap,
 				EdgeMargin: edge,
 			}
-			if !attachBeside {
+			if k&beside == 0 {
 				place = ui.Placement{
 					Side:       ui.SideBottom,
 					Align:      s.Start,
@@ -64,9 +87,7 @@ func (p *railPreview) mount(root, anchor ui.Element, tokens ui.Reader[*theme.Tok
 				paintutil.FloatingSurface(tip, tokens)
 				tip.Style(s.Dynamic(func() s.Attr {
 					tok := tokens.Get()
-					sz := winSize.Get()
-					ab := root.Bounds()
-					width, maxHeight, _ := messagenavcore.PreviewGeometry(sz.Width, sz.Height, ab.X, ab.W, edge, gap)
+					width, maxHeight, _ := geometry()
 					attrs := []s.Attr{
 						s.Width(width),
 						s.MaxHeight(maxHeight),
@@ -75,10 +96,10 @@ func (p *railPreview) mount(root, anchor ui.Element, tokens ui.Reader[*theme.Tok
 						s.Overflow(s.Clip),
 						tok.Shadow.Card.Attr(),
 					}
-					if !isReduced {
+					if k&reduced == 0 {
 						attrs = append(attrs,
 							ui.Animate(previewGlideTransition),
-							s.Enter(s.Opacity(0), s.X(-6), s.Scale(0.965)),
+							s.Enter(s.Opacity(0), s.X(shift), s.Scale(0.965)),
 						)
 						if fading() {
 							fade := p.fade.Get()

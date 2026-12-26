@@ -50,7 +50,7 @@ type DirectoryOptions struct {
 type dirMountConfig struct {
 	src           entrySource
 	fillHeight    bool
-	focusOnMount  bool
+	onListMount   func(ui.Element)
 	floating      bool
 	extGuard      func() bool
 	onEditorMount func(*ui.TextInputElement)
@@ -273,24 +273,18 @@ func mountDirectory(st *State, o DirectoryOptions, cfg dirMountConfig) ui.Elemen
 					searchEnter()
 				})
 				keys.OnShortcut(editor.Element, 0, ui.KeyDown, searchEnter)
-				keys.OnShortcut(editor.Element, 0, ui.KeyEscape, func() {
-					if o.OnDismiss != nil {
-						o.OnDismiss()
-					}
-				})
+				keys.OnShortcut(editor.Element, 0, ui.KeyEscape, o.OnDismiss)
 
-				if cfg.focusOnMount {
-					editor.Focus()
-				}
 			}).Style(s.Width(s.Fill), s.MinWidth(0))
 		}
 
 		// Summary or count/partial status header.
+		summary := ui.NewMemo(func() string { return prop.ReadText(o.Summary) })
 		hasSummaryHeader := ui.NewMemo(func() bool {
-			return prop.ReadText(o.Summary) != ""
+			return summary.Get() != ""
 		})
 		hasCountHeader := ui.NewMemo(func() bool {
-			return prop.ReadText(o.Summary) == "" && (o.Search || prop.ReadBool(o.Incomplete))
+			return summary.Get() == "" && (o.Search || prop.ReadBool(o.Incomplete))
 		})
 
 		ui.Show(hasSummaryHeader, func() {
@@ -302,7 +296,7 @@ func mountDirectory(st *State, o DirectoryOptions, cfg dirMountConfig) ui.Elemen
 				s.Gap(8),
 				s.Align(s.Center),
 			).Children(func() {
-				mount.Text(o.Summary,
+				mount.Text(summary.Get,
 					s.Grow(1),
 					s.MinWidth(0),
 					s.SingleLine(true),
@@ -497,10 +491,7 @@ func mountDirectory(st *State, o DirectoryOptions, cfg dirMountConfig) ui.Elemen
 				p.Fill(ui.Rect{X: x, Y: y, W: w, H: h}, marker, 1.25)
 			})
 
-			hijacked := selection.bindPress(b)
-			mount.BindGuardedClick(b, func() bool {
-				return !hijacked() && allowAction()
-			}, func() {
+			selection.bindPress(b, allowAction, func() {
 				clickEntryID(entryID)
 			})
 
@@ -513,6 +504,9 @@ func mountDirectory(st *State, o DirectoryOptions, cfg dirMountConfig) ui.Elemen
 			})
 		})
 
+		if cfg.onListMount != nil {
+			cfg.onListMount(list.Element)
+		}
 		selectedSel = ui.NewSelector(ui.NewMemo(func() uint64 {
 			if normQuerySig.Get() != "" && searchFocusedSig.Get() {
 				if keys := rows.Get().keys; len(keys) > 0 {
@@ -543,15 +537,19 @@ func mountDirectory(st *State, o DirectoryOptions, cfg dirMountConfig) ui.Elemen
 				}
 			})
 			ui.Effect(func() {
-				_ = viewport.Y()
-				_ = viewport.MaxY()
+				y, maxY := viewport.Y(), viewport.MaxY()
 				h := listHeightSig.Get()
 				col := tokens.Get().Border.Control
 				readers.Untrack(func() {
 					if !alive || list == nil || !list.Valid() {
 						return
 					}
-					applySourceEdges(list.Element, true, viewport, h, col, &lastEdgeMask)
+					top, bottom, edge, active := messagenavcore.ScrollEdgeStops(y, maxY, h)
+					next := sourceEdgeMask{}
+					if active {
+						next = sourceEdgeMask{active: true, topFade: top, bottomFade: bottom, edge: edge, opaque: col}
+					}
+					lastEdgeMask.apply(list.Element, next)
 				})
 			})
 		}
@@ -571,8 +569,8 @@ func mountDirectory(st *State, o DirectoryOptions, cfg dirMountConfig) ui.Elemen
 			return false
 		})
 
-		list.OnActivate(func(_ uint64) {
-			if !alive || !ui.Untrack(list.Focused) {
+		list.OnActivate(func(key uint64) {
+			if !alive || !ui.Untrack(list.Focused) || !selection.target(key) {
 				return
 			}
 			chooseCursor()
@@ -608,7 +606,7 @@ func mountDirectory(st *State, o DirectoryOptions, cfg dirMountConfig) ui.Elemen
 			if o.Numbered && (changed || n == 0) {
 				minH := messagenavcore.DirectoryMinRowHeight(readers.UntrackValue(c.Preferences).Pointer == ui.PointerCoarse)
 				if listH := list.Size().Peek().Height; listH <= 0 || float32(n)*minH <= listH {
-					clearSourceEdges(list.Element, &lastEdgeMask)
+					lastEdgeMask.apply(list.Element, sourceEdgeMask{})
 				}
 			}
 			if changed && res.query != "" && n > 0 {
@@ -749,39 +747,17 @@ type sourceEdgeMask struct {
 	opaque     s.Color
 }
 
-func clearSourceEdges(list ui.Element, last *sourceEdgeMask) {
-	next := sourceEdgeMask{applied: true}
-	if last != nil {
-		if *last == next {
-			return
-		}
-		*last = next
+func (last *sourceEdgeMask) apply(list ui.Element, next sourceEdgeMask) {
+	next.applied = true
+	if *last == next {
+		return
 	}
-	list.Mask()
-}
-
-func applySourceEdges(list ui.Element, numbered bool, viewport *ui.ScrollState, listH float32, opaque s.Color, last *sourceEdgeMask) {
-	next := sourceEdgeMask{applied: true}
-	if numbered {
-		topFade, bottomFade, edge, active := messagenavcore.ScrollEdgeStops(ui.Untrack(viewport.Y), ui.Untrack(viewport.MaxY), listH)
-		if active {
-			next.active = true
-			next.topFade = topFade
-			next.bottomFade = bottomFade
-			next.edge = edge
-			next.opaque = opaque
-		}
-	}
-	if last != nil {
-		if *last == next {
-			return
-		}
-		*last = next
-	}
+	*last = next
 	if !next.active {
 		list.Mask()
 		return
 	}
+	opaque := next.opaque
 	top, bottom := opaque, opaque
 	if next.topFade {
 		top = s.Transparent
