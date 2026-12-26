@@ -106,6 +106,7 @@ func observeDisabled(target ui.Element) (ui.Reader[bool], ui.Element) {
 
 type clusterAppearance struct {
 	tokens    ui.Reader[*theme.Tokens]
+	tipTokens *ui.Signal[*theme.Tokens]
 	palette   *ui.Memo[*clusterPalette]
 	size      Size
 	icon      func() *ui.SVG
@@ -114,8 +115,13 @@ type clusterAppearance struct {
 }
 
 func newClusterAppearance(c *ui.Context, o Options, tokens ui.Reader[*theme.Tokens]) *clusterAppearance {
+	tipTokens := ui.NewSignal(ui.Untrack(tokens.Get)).OwnedWrite()
+	ui.Watch(tokens.Get, func(next, _ *theme.Tokens) {
+		tipTokens.Set(next)
+	})
 	return &clusterAppearance{
-		tokens: tokens,
+		tokens:    tokens,
+		tipTokens: tipTokens,
 		palette: ui.NewMemoFunc(func() *clusterPalette {
 			value := resolvePalette(tokens.Get())
 			return &value
@@ -257,7 +263,7 @@ func (ctrl *clusterControl) mountTrigger(c *ui.Context, o Options, active *ui.Si
 			}
 			label, _ := look.labels()
 			return label
-		}, look.tokens)
+		}, look.tipTokens)
 
 		bindTriggerClick(trigger, a, func() { ctrl.toggle() })
 		trigger.OnKey(func(k ui.KeyEvent) bool {

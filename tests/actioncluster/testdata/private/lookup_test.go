@@ -5,6 +5,7 @@ import (
 	"math"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -36,7 +37,7 @@ func TestPrepareItemsBuildsO1IndexMap(t *testing.T) {
 	}
 }
 
-func TestNonFiniteBoundsSanitized(t *testing.T) {
+func TestNonFiniteBoundsSanitizedAndRejectedByAnchor(t *testing.T) {
 	inf := float32(math.Inf(1))
 	ninf := float32(math.Inf(-1))
 	nan := float32(math.NaN())
@@ -53,5 +54,43 @@ func TestNonFiniteBoundsSanitized(t *testing.T) {
 		if !isFinite32(nr.X) || !isFinite32(nr.Y) || !isFinite32(nr.W) || !isFinite32(nr.H) {
 			t.Fatalf("normRect(%+v) left non-finite value: %+v", r, nr)
 		}
+	}
+
+	// Verify clusterAnchor.changedBounds rejects non-finite trigger bounds and
+	// preserves the previously recorded valid bounds.
+	ui.TakeTurn(t)
+	badX := ui.NewSignal(float32(0))
+	var anchor clusterAnchor
+	tt := ui.NewTester(func() {
+		anchor = newClusterAnchor()
+		ui.Box().Style(
+			s.Width(s.Fill),
+			s.Height(s.Fill),
+			s.Dynamic(func() s.Attr {
+				if x := badX.Get(); x != 0 {
+					return s.Translate(x, 0)
+				}
+				return s.Of()
+			}),
+		).Children(func() {
+			anchor.trigger = ui.Box().Style(s.Size(44))
+		})
+	}, 200, 200)
+	defer tt.Close()
+	tt.Frame()
+
+	first, changed := anchor.changedBounds()
+	if !changed || !validRect(first) {
+		t.Fatalf("initial changedBounds = (%+v, %v), want valid changed rect", first, changed)
+	}
+	anchor.setBounds(first)
+
+	badX.Set(inf)
+	tt.Frame()
+	if b, changed := anchor.changedBounds(); changed {
+		t.Fatalf("changedBounds accepted non-finite trigger bounds: %+v", b)
+	}
+	if got := anchor.peekBounds(); got != first {
+		t.Fatalf("anchor bounds overwritten after Inf transform: got %+v, want %+v", got, first)
 	}
 }

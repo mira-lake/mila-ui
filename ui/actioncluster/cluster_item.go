@@ -62,7 +62,7 @@ func (ctrl *clusterControl) mountItem(key string, tr *clusterTransition, look *c
 	})
 	btn.Checked(func() bool { return read().item.Active })
 	paintutil.BindFocusRing(btn, look.tokens, nil)
-	attachClusterTooltip(btn, label, look.tokens)
+	attachClusterTooltip(btn, label, look.tipTokens)
 
 	btn.OnHover(func(in bool) {
 		hovered.Set(in)

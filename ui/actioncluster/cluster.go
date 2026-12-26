@@ -32,6 +32,13 @@ func mountCluster(open *ui.Signal[bool], items func() []Item, o Options) ui.Elem
 	}
 	c := ui.Current()
 	capLimit := viewportItemCap(c.Size(), o.Size)
+	transition := &clusterTransition{
+		active:      ui.NewSignal(false),
+		animating:   ui.NewSignal(false),
+		reduced:     motion.Reduced(),
+		interactive: motion.PaceOf(motion.CadenceInteractive),
+		ambient:     motion.PaceOf(motion.CadenceAmbient),
+	}
 	ctrl := &clusterControl{
 		alive:            true,
 		open:             open,
@@ -40,15 +47,8 @@ func mountCluster(open *ui.Signal[bool], items func() []Item, o Options) ui.Elem
 		openedByHover:    ui.NewSignal(false),
 		suppressCloseTip: ui.NewSignal(false),
 		onSelect:         o.OnSelect,
-		items:            newClusterItems(items, capLimit),
+		items:            newClusterItems(open, transition.active, items, capLimit),
 		buttons:          make(map[string]ui.Element),
-	}
-	transition := &clusterTransition{
-		active:      ui.NewSignal(false),
-		animating:   ui.NewSignal(false),
-		reduced:     motion.Reduced(),
-		interactive: motion.PaceOf(motion.CadenceInteractive),
-		ambient:     motion.PaceOf(motion.CadenceAmbient),
 	}
 
 	look := ctrl.mountTrigger(c, o, transition.active)
@@ -72,6 +72,7 @@ type preparedItems struct {
 	items        []resolvedItem
 	ids          []string
 	index        map[string]int
+	sourceRev    uint64
 	hasShortcuts bool
 }
 
@@ -82,15 +83,51 @@ func (p *preparedItems) lookup(key string) (int, resolvedItem, bool) {
 	return -1, resolvedItem{key: key}, false
 }
 
+type rawItemsSnap struct {
+	items []Item
+	rev   uint64
+}
+
 // Snapshot identity also covers callbacks that change under a stable key.
-func newClusterItems(source func() []Item, capLimit *ui.Memo[int]) *ui.Memo[*preparedItems] {
+// Separates source revisions from viewport capacity changes and detaches from
+// source while the cluster is closed and settled.
+func newClusterItems(open, active *ui.Signal[bool], source func() []Item, capLimit *ui.Memo[int]) *ui.Memo[*preparedItems] {
+	var nextRev uint64
+	rawMemo := ui.NewMemoFunc(func() rawItemsSnap {
+		if !open.Get() && !active.Get() {
+			return rawItemsSnap{}
+		}
+		nextRev++
+		return rawItemsSnap{items: source(), rev: nextRev}
+	}, func(a, b rawItemsSnap) bool {
+		return a.rev == 0 && b.rev == 0
+	})
+
+	var lastPrepared *preparedItems
+	var lastRev uint64
+	var lastUsedLen int
 	return ui.NewMemoFunc(func() *preparedItems {
-		raw := source()
+		if !open.Get() && !active.Get() {
+			lastPrepared, lastRev, lastUsedLen = nil, 0, 0
+			return &emptyPreparedItems
+		}
+		snap := rawMemo.Get()
+		raw := snap.items
 		if limit := capLimit.Get(); limit > 0 && len(raw) > limit {
 			raw = raw[:limit]
 		}
-		return prepareItems(raw)
-	}, nil)
+		if lastPrepared != nil && lastRev == snap.rev && lastUsedLen == len(raw) {
+			return lastPrepared
+		}
+		p := prepareItems(raw)
+		if p == &emptyPreparedItems {
+			p = &preparedItems{sourceRev: snap.rev}
+		} else {
+			p.sourceRev = snap.rev
+		}
+		lastPrepared, lastRev, lastUsedLen = p, snap.rev, len(raw)
+		return p
+	}, func(a, b *preparedItems) bool { return a == b })
 }
 
 func forKeys(list *ui.Memo[[]string], row func(string)) {
@@ -239,6 +276,8 @@ func (ctrl *clusterControl) syncLifecycle(c *ui.Context, next clusterLifecycleSn
 	} else if !isOpen && ctrl.openedByHover.Peek() {
 		// The host can close a hover opening without going through dismiss.
 		ctrl.resetHover()
+	} else if isOpen && ctrl.openedByHover.Peek() && !avail.Inactive && !st.pointerInsideCluster() {
+		ctrl.syncHoverLeave()
 	}
 	if a.trigger.Valid() {
 		a.trigger.TabStop(!isOpen)

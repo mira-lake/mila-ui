@@ -171,7 +171,7 @@ func (ctrl *clusterControl) mountCloseButton(animating *ui.Signal[bool], look *c
 			return ""
 		}
 		return look.closeLabel()
-	}, look.tokens)
+	}, look.tipTokens)
 	bindOverlayClick(btn, pressed, func() {
 		if ctrl.checkOpenTrigger() {
 			ctrl.armHoverSuppress()

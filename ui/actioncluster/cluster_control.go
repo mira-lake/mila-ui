@@ -391,7 +391,7 @@ func (ctrl *clusterControl) activateItemByKey(key string) {
 	// identical keys. Dispatch only for the opening that took the input.
 	opening := ctrl.st.openGen
 	if !ctrl.hostAvailableNow(it.KeepOpen, btn) ||
-		ctrl.st.openGen != opening || ctrl.items.Peek() != snapshot ||
+		ctrl.st.openGen != opening || ctrl.items.Peek().sourceRev != snapshot.sourceRev ||
 		idx >= ctrl.placedCountPeek() || ctrl.buttons[key] != btn || !btn.Valid() {
 		return
 	}

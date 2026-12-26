@@ -3,7 +3,6 @@ package actioncluster_test
 import (
 	"bytes"
 	"fmt"
-	"math"
 	"testing"
 	"time"
 
@@ -17,116 +16,60 @@ import (
 )
 
 func TestClusterKeepOpenCallbackCloseRestoresFocus(t *testing.T) {
-	t.Run("sync-close", func(t *testing.T) {
-		open := ui.NewSignal(true)
-		h := testkit.New(t, func() {
-			ui.Row().Style(fillCenter()).Children(func() {
-				ui.Button("Other")
-				actioncluster.Cluster(open, []actioncluster.Item{
-					{
-						ID:       "toggle",
-						Label:    "Toggle item",
-						KeepOpen: true,
-						OnAction: func() { open.Set(false) },
-					},
-				}, actioncluster.Options{
-					Label:      prop.Str("Open"),
-					CloseLabel: prop.Str("Close"),
-				})
-			})
-		}, testkit.WithSize(480, 360), testkit.WithReduceMotion(true))
-		h.Frame()
+	cases := []struct {
+		name        string
+		flush       bool
+		focusOther  bool
+		wantFocused string
+	}{
+		{name: "sync-close", wantFocused: "Open"},
+		{name: "sync-close-with-flush", flush: true, wantFocused: "Open"},
+		{name: "sync-close-respects-explicit-focus-transfer/no-flush", focusOther: true, wantFocused: "Other"},
+		{name: "sync-close-respects-explicit-focus-transfer/with-flush", flush: true, focusOther: true, wantFocused: "Other"},
+	}
 
-		h.MustFocus("Toggle item")
-		h.Key(0, ui.KeyEnter)
-		h.Frame()
-		if open.Peek() {
-			t.Fatal("callback did not close cluster")
-		}
-		if !h.Focused("Open") {
-			t.Fatal("KeepOpen callback closing cluster dropped focus instead of returning it to trigger")
-		}
-	})
-
-	t.Run("sync-close-with-flush", func(t *testing.T) {
-		open := ui.NewSignal(true)
-		h := testkit.New(t, func() {
-			ui.Row().Style(fillCenter()).Children(func() {
-				ui.Button("Other")
-				actioncluster.Cluster(open, []actioncluster.Item{
-					{
-						ID:       "toggle",
-						Label:    "Toggle item",
-						KeepOpen: true,
-						OnAction: func() {
-							open.Set(false)
-							ui.Flush()
-						},
-					},
-				}, actioncluster.Options{
-					Label:      prop.Str("Open"),
-					CloseLabel: prop.Str("Close"),
-				})
-			})
-		}, testkit.WithSize(480, 360), testkit.WithReduceMotion(true))
-		h.Frame()
-
-		h.MustFocus("Toggle item")
-		h.Key(0, ui.KeyEnter)
-		h.Frame()
-		if open.Peek() {
-			t.Fatal("callback did not close cluster")
-		}
-		if !h.Focused("Open") {
-			t.Fatal("KeepOpen callback closing and flushing dropped focus instead of returning it to trigger")
-		}
-	})
-
-	t.Run("sync-close-respects-explicit-focus-transfer", func(t *testing.T) {
-		for _, flush := range []bool{false, true} {
-			name := "no-flush"
-			if flush {
-				name = "with-flush"
-			}
-			t.Run(name, func(t *testing.T) {
-				open := ui.NewSignal(true)
-				var other ui.Element
-				h := testkit.New(t, func() {
-					ui.Row().Style(fillCenter()).Children(func() {
-						other = ui.Button("Other")
-						actioncluster.Cluster(open, []actioncluster.Item{
-							{
-								ID:       "toggle",
-								Label:    "Toggle item",
-								KeepOpen: true,
-								OnAction: func() {
-									open.Set(false)
-									if flush {
-										ui.Flush()
-									}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			open := ui.NewSignal(true)
+			var other ui.Element
+			h := testkit.New(t, func() {
+				ui.Row().Style(fillCenter()).Children(func() {
+					other = ui.Button("Other")
+					actioncluster.Cluster(open, []actioncluster.Item{
+						{
+							ID:       "toggle",
+							Label:    "Toggle item",
+							KeepOpen: true,
+							OnAction: func() {
+								open.Set(false)
+								if tc.flush {
+									ui.Flush()
+								}
+								if tc.focusOther {
 									other.Focus()
-								},
+								}
 							},
-						}, actioncluster.Options{
-							Label:      prop.Str("Open"),
-							CloseLabel: prop.Str("Close"),
-						})
+						},
+					}, actioncluster.Options{
+						Label:      prop.Str("Open"),
+						CloseLabel: prop.Str("Close"),
 					})
-				}, testkit.WithSize(480, 360), testkit.WithReduceMotion(true))
-				h.Frame()
+				})
+			}, testkit.WithSize(480, 360), testkit.WithReduceMotion(true))
+			h.Frame()
 
-				h.MustFocus("Toggle item")
-				h.Key(0, ui.KeyEnter)
-				h.Frame()
-				if open.Peek() {
-					t.Fatal("callback did not close cluster")
-				}
-				if !h.Focused("Other") {
-					t.Fatal("trigger stole focus from control explicitly focused by KeepOpen callback")
-				}
-			})
-		}
-	})
+			h.MustFocus("Toggle item")
+			h.Key(0, ui.KeyEnter)
+			h.Frame()
+			if open.Peek() {
+				t.Fatal("callback did not close cluster")
+			}
+			if !h.Focused(tc.wantFocused) {
+				t.Fatalf("after KeepOpen callback close, want %q focused (openFocused=%v otherFocused=%v)",
+					tc.wantFocused, h.Focused("Open"), h.Focused("Other"))
+			}
+		})
+	}
 
 	t.Run("sync-close-unmounts-cluster", func(t *testing.T) {
 		open := ui.NewSignal(true)
@@ -150,10 +93,15 @@ func TestClusterKeepOpenCallbackCloseRestoresFocus(t *testing.T) {
 					})
 				})
 			})
-		}, testkit.WithSize(480, 360), testkit.WithReduceMotion(true))
+		}, testkit.WithSize(480, 360), testkit.WithReduceMotion(true), testkit.WithoutTheme())
 		h.Frame()
 
 		h.MustFocus("Toggle item")
+		h.Advance(700 * time.Millisecond)
+		h.Frame()
+		if _, ok := h.AccessByRole(ui.RoleTooltip, "Toggle item"); !ok {
+			t.Fatal("expected item tooltip to be visible before unmounting cluster")
+		}
 		h.Key(0, ui.KeyEnter)
 		h.Frame()
 		if open.Peek() {
@@ -309,7 +257,8 @@ func TestClusterOverflowLargeListMountsOnlyVisiblePrefix(t *testing.T) {
 		t.Fatalf("narrow 64x180 open created %d nodes for 500 items vs %d for 10 items; overflow items should not mount reactive branches", madeLarge, madeSmall)
 	}
 
-	// Expanding a narrow window exposes further prefix items without reopening.
+	// Expanding a narrow window exposes prefix items past the initial narrow cap
+	// (64x180 has a capacity cap of 17, so Act 20 crosses the cap boundary).
 	open := ui.NewSignal(true)
 	var hits []string
 	h := testkit.New(t, func() {
@@ -326,24 +275,71 @@ func TestClusterOverflowLargeListMountsOnlyVisiblePrefix(t *testing.T) {
 	if _, ok := findAccess(h, "Act 2"); !ok {
 		t.Fatal("missing Act 2 in narrow viewport")
 	}
-	if _, ok := findAccess(h, "Act 10"); ok {
-		t.Fatal("Act 10 should not mount in 64x180 viewport")
+	if _, ok := findAccess(h, "Act 20"); ok {
+		t.Fatal("Act 20 should not mount in 64x180 viewport")
 	}
 	h.Resize(420, 320)
 	h.Frame()
-	act10, ok := findAccess(h, "Act 10")
+	act20, ok := findAccess(h, "Act 20")
 	if !ok {
-		t.Fatal("expanding viewport did not mount Act 10")
+		t.Fatal("expanding viewport did not mount Act 20 beyond narrow cap")
 	}
-	h.ClickAt(act10.Bounds.Center())
-	if len(hits) != 1 || hits[0] != "item-9" {
-		t.Fatalf("clicking newly exposed Act 10 fired %v, want [item-9]", hits)
+	h.ClickAt(act20.Bounds.Center())
+	if len(hits) != 1 || hits[0] != "item-19" {
+		t.Fatalf("clicking newly exposed Act 20 fired %v, want [item-19]", hits)
 	}
 }
 
-func TestClusterShortcutBlockedWhenOverflowedDuringFocusChange(t *testing.T) {
-	open := ui.NewSignal(true)
-	var hits []string
+func TestClusterClosedAfterReopenSkipsSourceReads(t *testing.T) {
+	open := ui.NewSignal(false)
+	itemsSig := ui.NewSignalFunc([]actioncluster.Item{
+		{ID: "a", Label: "Act A"},
+		{ID: "b", Label: "Act B"},
+	}, func(_, _ []actioncluster.Item) bool { return false })
+	sourceReads := 0
+
+	h := testkit.New(t, func() {
+		ui.Box().Style(fillCenter()).Children(func() {
+			actioncluster.Cluster(open, func() []actioncluster.Item {
+				sourceReads++
+				return itemsSig.Get()
+			}, actioncluster.Options{
+				Label:      prop.Str("Open"),
+				CloseLabel: prop.Str("Close"),
+			})
+		})
+	}, testkit.WithSize(480, 360), testkit.WithReduceMotion(true))
+	h.Frame()
+
+	// Open once, then close and settle.
+	open.Set(true)
+	h.Frame()
+	if _, ok := findAccess(h, "Act A"); !ok {
+		t.Fatal("cluster did not open")
+	}
+	open.Set(false)
+	h.Frame()
+
+	readsAfterClose := sourceReads
+	for i := range 5 {
+		itemsSig.Set([]actioncluster.Item{
+			{ID: fmt.Sprintf("x-%d", i), Label: fmt.Sprintf("Next %d", i)},
+		})
+		h.Frame()
+	}
+	if sourceReads != readsAfterClose {
+		t.Fatalf("closed cluster read items source %d extra times after close-and-settle", sourceReads-readsAfterClose)
+	}
+
+	// Reopening picks up the latest items immediately.
+	open.Set(true)
+	h.Frame()
+	if _, ok := findAccess(h, "Next 4"); !ok {
+		t.Fatal("reopened cluster did not pick up latest items after closed updates")
+	}
+}
+
+func TestClusterShortcutFocusChangeResize(t *testing.T) {
 	items := []actioncluster.Item{
 		{ID: "i1", Label: "Act 1", Shortcut: "1", KeepOpen: true},
 		{ID: "i2", Label: "Act 2", Shortcut: "2", KeepOpen: true},
@@ -352,67 +348,105 @@ func TestClusterShortcutBlockedWhenOverflowedDuringFocusChange(t *testing.T) {
 		{ID: "i5", Label: "Act 5", Shortcut: "5", KeepOpen: true},
 	}
 
-	var h *testkit.Harness
-	shrunk := false
-	h = testkit.New(t, func() {
-		ui.Row().Style(fillCenter()).Children(func() {
-			ui.Button("Other").OnFocus(func(focused bool) {
-				if !focused && !shrunk {
-					shrunk = true
-					h.Resize(64, 180)
-				}
-			})
-			actioncluster.Cluster(open, items, actioncluster.Options{
-				Label:      prop.Str("Open"),
-				CloseLabel: prop.Str("Close"),
-				Layout:     actioncluster.LayoutLineRight,
-				OnSelect:   func(id string) { hits = append(hits, id) },
-			})
-		})
-	}, testkit.WithSize(420, 320), testkit.WithReduceMotion(true))
-	h.Frame()
-	h.MustFocus("Other")
-
-	// Pressing Key5 blurs Other, which shrinks the viewport so Act 5 overflows
-	// before shortcut activation commits. Act 5 must not fire.
-	h.Key(0, ui.Key5)
-	if !shrunk {
-		t.Fatal("expected blur handler to shrink viewport")
+	cases := []struct {
+		name     string
+		toW, toH float32
+		wantHits int
+	}{
+		{name: "overflowed-blocks-shortcut", toW: 64, toH: 180, wantHits: 0},
+		{name: "still-fits-allows-shortcut", toW: 480, toH: 360, wantHits: 1},
 	}
-	if len(hits) != 0 {
-		t.Fatalf("overflowed item shortcut fired after shrink during focus probe: hits=%v", hits)
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			open := ui.NewSignal(true)
+			var hits []string
+			var h *testkit.Harness
+			resized := false
+			h = testkit.New(t, func() {
+				ui.Row().Style(fillCenter()).Children(func() {
+					ui.Button("Other").OnFocus(func(focused bool) {
+						if !focused && !resized {
+							resized = true
+							h.Resize(tc.toW, tc.toH)
+						}
+					})
+					actioncluster.Cluster(open, items, actioncluster.Options{
+						Label:      prop.Str("Open"),
+						CloseLabel: prop.Str("Close"),
+						Layout:     actioncluster.LayoutLineRight,
+						OnSelect:   func(id string) { hits = append(hits, id) },
+					})
+				})
+			}, testkit.WithSize(420, 320), testkit.WithReduceMotion(true))
+			h.Frame()
+			h.MustFocus("Other")
+
+			h.Key(0, ui.Key5)
+			if !resized {
+				t.Fatal("expected blur handler to resize viewport")
+			}
+			if len(hits) != tc.wantHits {
+				t.Fatalf("Key5 hits=%v (len=%d), want %d", hits, len(hits), tc.wantHits)
+			}
+		})
 	}
 }
 
-func TestClusterInfiniteTransformDoesNotStickActive(t *testing.T) {
-	open := ui.NewSignal(true)
-	badX := ui.NewSignal(float32(0))
-	h := testkit.New(t, func() {
-		ui.Box().Style(
-			fillCenter(),
-			s.Dynamic(func() s.Attr {
-				if x := badX.Get(); x != 0 {
-					return s.Translate(x, 0)
-				}
-				return s.Of()
-			}),
-		).Children(func() {
-			actioncluster.Cluster(open, []actioncluster.Item{
-				{ID: "a", Label: "Act A", Icon: icons.FileText()},
-			}, actioncluster.Options{
-				Label:      prop.Str("Open"),
-				CloseLabel: prop.Str("Close"),
-			})
-		})
-	}, testkit.WithSize(360, 280), testkit.WithReduceMotion(true))
-	h.Frame()
+func TestClusterHoverLeaveResumesAfterWindowReactivate(t *testing.T) {
+	cases := []struct {
+		name         string
+		hoverOpen    bool
+		wantOpenPost bool
+	}{
+		{name: "hover-open-closes-after-reactivate", hoverOpen: true, wantOpenPost: false},
+		{name: "explicit-open-stays-open-after-reactivate", hoverOpen: false, wantOpenPost: true},
+	}
 
-	badX.Set(float32(math.Inf(1)))
-	h.Frame()
-	open.Set(false)
-	h.Frame()
-	if open.Peek() || hasPendingWork(h) {
-		t.Fatalf("non-finite transform left cluster open or pending work: open=%v pending=%v", open.Peek(), hasPendingWork(h))
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			open := ui.NewSignal(false)
+			var actions []string
+			h := testkit.New(t, func() {
+				ui.Box().Style(fillCenter()).Children(func() {
+					actioncluster.Cluster(open, sampleItems(&actions), actioncluster.Options{
+						Label:      prop.Str("Open"),
+						CloseLabel: prop.Str("Close"),
+						Layout:     actioncluster.LayoutLineUp,
+						HoverOpen:  true,
+					})
+				})
+			}, testkit.WithSize(420, 320), testkit.WithReduceMotion(true))
+			h.Frame()
+
+			trig := h.MustAccessByRole(ui.RoleMenuButton, "Open")
+			center := trig.Bounds.Center()
+			if tc.hoverOpen {
+				h.MoveTo(center)
+				h.Advance(250 * time.Millisecond)
+			} else {
+				h.ClickAt(center)
+			}
+			h.Frame()
+			if !open.Peek() {
+				t.Fatal("cluster did not open")
+			}
+
+			// Move pointer away to start hover leave-grace, then deactivate the window
+			// before the grace timer expires.
+			h.MoveTo(ui.Point{X: 4, Y: 4})
+			h.SetWindowActive(false)
+			h.Advance(400 * time.Millisecond)
+			h.Frame()
+
+			// Reactivate the window without any fresh hover edge.
+			h.SetWindowActive(true)
+			h.Advance(400 * time.Millisecond)
+			h.Frame()
+			if open.Peek() != tc.wantOpenPost {
+				t.Fatalf("after window reactivation open=%v, want %v", open.Peek(), tc.wantOpenPost)
+			}
+		})
 	}
 }
 
@@ -437,7 +471,6 @@ func TestClusterBuiltInTriggerIconClampsOvershoot(t *testing.T) {
 	h.Frame()
 
 	trig := h.MustAccessByRole(ui.RoleMenuButton, "Open")
-	// Sample the inner glyph area of the trigger circle at 2x scale.
 	inner := h.PixelRect(ui.Rect{
 		X: trig.Bounds.X + 10,
 		Y: trig.Bounds.Y + 10,
@@ -445,19 +478,12 @@ func TestClusterBuiltInTriggerIconClampsOvershoot(t *testing.T) {
 		H: trig.Bounds.H - 20,
 	})
 
-	// Open and capture the settled 45-degree "x" glyph pixels first.
 	open.Set(true)
 	h.Frame()
 	h.Advance(1500 * time.Millisecond)
 	h.Frame()
 	settledGlyph := snapshotRectPixels(h.Image(), inner)
 
-	// Close and settle, then reopen and verify that once the built-in "+"
-	// reaches 45 degrees (around peak spring overshoot ~140-260ms), the glyph
-	// never rotates past 45 degrees (symmetric 45-degree "x" is symmetric under
-	// vertical mirror around its center; any angle strictly between 45 and 90
-	// breaks equal arm projections when compared against the 45-degree settled glyph
-	// once progress >= 1.0).
 	open.Set(false)
 	h.Frame()
 	h.Advance(1500 * time.Millisecond)
@@ -465,8 +491,7 @@ func TestClusterBuiltInTriggerIconClampsOvershoot(t *testing.T) {
 
 	open.Set(true)
 	h.Frame()
-	// Advance to the underdamped triggerSpring peak overshoot (~176ms, progress ~1.043).
-	// Also test a rapid close->reopen reversal which amplifies velocity and overshoot.
+	// Advance to peak underdamped triggerSpring overshoot (~176ms, progress ~1.043).
 	h.Advance(176 * time.Millisecond)
 	overshootGlyph := snapshotRectPixels(h.Image(), inner)
 	if !bytes.Equal(overshootGlyph, settledGlyph) {
@@ -474,9 +499,7 @@ func TestClusterBuiltInTriggerIconClampsOvershoot(t *testing.T) {
 	}
 }
 
-func BenchmarkClusterNarrowOverflowReorder(b *testing.B) {
-	open := ui.NewSignal(true)
-	const n = 256
+func makeReversedItemPairs(n int) ([]actioncluster.Item, []actioncluster.Item) {
 	fwd := make([]actioncluster.Item, n)
 	rev := make([]actioncluster.Item, n)
 	for i := range n {
@@ -488,18 +511,27 @@ func BenchmarkClusterNarrowOverflowReorder(b *testing.B) {
 		fwd[i] = it
 		rev[n-1-i] = it
 	}
+	return fwd, rev
+}
+
+func benchItemsUpdate(b *testing.B, w, h float32, initialOpen, openThenClose bool) {
+	open := ui.NewSignal(initialOpen)
+	fwd, rev := makeReversedItemPairs(256)
 	itemsSig := ui.NewSignalFunc(fwd, func(_, _ []actioncluster.Item) bool { return false })
-	tt := ui.NewTester(func() {
+	tt := testkit.New(b, func() {
 		ui.Box().Style(fillCenter()).Children(func() {
-			theme.WithReducedMotion(ui.NewSignal(true), func() {
-				actioncluster.Cluster(open, itemsSig, actioncluster.Options{
-					Layout: actioncluster.LayoutLineRight,
-				})
+			actioncluster.Cluster(open, itemsSig, actioncluster.Options{
+				Layout: actioncluster.LayoutLineRight,
 			})
 		})
-	}, 64, 180)
-	defer tt.Close()
+	}, testkit.WithSize(w, h), testkit.WithReduceMotion(true))
 	tt.Frame()
+	if openThenClose {
+		open.Set(true)
+		tt.Frame()
+		open.Set(false)
+		tt.Frame()
+	}
 	flip := false
 	b.ReportAllocs()
 	b.ResetTimer()
@@ -514,39 +546,20 @@ func BenchmarkClusterNarrowOverflowReorder(b *testing.B) {
 	}
 }
 
+func BenchmarkClusterNarrowOverflowReorder(b *testing.B) {
+	benchItemsUpdate(b, 64, 180, true, false)
+}
+
 func BenchmarkClusterClosedItemsUpdate(b *testing.B) {
-	open := ui.NewSignal(false)
-	const n = 256
-	fwd := make([]actioncluster.Item, n)
-	rev := make([]actioncluster.Item, n)
-	for i := range n {
-		it := actioncluster.Item{
-			ID:    fmt.Sprintf("item-%d", i),
-			Label: fmt.Sprintf("Item %d", i),
-		}
-		fwd[i] = it
-		rev[n-1-i] = it
-	}
-	itemsSig := ui.NewSignalFunc(fwd, func(_, _ []actioncluster.Item) bool { return false })
-	tt := ui.NewTester(func() {
-		ui.Box().Style(fillCenter()).Children(func() {
-			theme.WithReducedMotion(ui.NewSignal(true), func() {
-				actioncluster.Cluster(open, itemsSig, actioncluster.Options{})
-			})
+	for _, tc := range []struct {
+		name          string
+		openThenClose bool
+	}{
+		{name: "never-opened", openThenClose: false},
+		{name: "after-open-close", openThenClose: true},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			benchItemsUpdate(b, 480, 360, false, tc.openThenClose)
 		})
-	}, 480, 360)
-	defer tt.Close()
-	tt.Frame()
-	flip := false
-	b.ReportAllocs()
-	b.ResetTimer()
-	for b.Loop() {
-		flip = !flip
-		if flip {
-			itemsSig.Set(rev)
-		} else {
-			itemsSig.Set(fwd)
-		}
-		tt.Frame()
 	}
 }
