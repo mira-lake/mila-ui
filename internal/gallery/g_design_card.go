@@ -11,7 +11,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/menu"
-	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/tag"
 	uitheme "github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -38,8 +37,9 @@ func newFoundationTryOnCard() *foundationTryOnCardState {
 }
 
 func renderTryOnPresetCard(state *foundationTryOnCardState, info uitheme.PresetInfo, candidate func() *uitheme.Appearance, width func() float32, fill bool, use func()) ui.Element {
-	locale := ui.Current().Locale()
-	name := foundationPresetLabel(locale, info)
+	c := ui.Current()
+	name := func() string { return foundationPresetLabel(c.Locale(), info) }
+	desc := func() string { return foundationPresetTag(c.Locale(), info) }
 	outer := uitheme.TokensOf()
 	// Resolve the active preset outside the preview. A binding first read
 	// inside WithAppearance sees the candidate's native theme.
@@ -51,7 +51,7 @@ func renderTryOnPresetCard(state *foundationTryOnCardState, info uitheme.PresetI
 	var inner ui.Reader[*uitheme.Tokens]
 	card := uitheme.WithAppearance(candidate, func() {
 		inner = uitheme.TokensOf()
-		renderTryOnCardHeader(locale, name, foundationPresetTag(locale, info), active.Get, compact, use)
+		renderTryOnCardHeader(name, desc, active.Get, compact, use)
 		ui.Row().Key("workbench").Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Stretch),
 			style.Direction(func() style.Axis {
 				if compact() {
@@ -59,11 +59,11 @@ func renderTryOnPresetCard(state *foundationTryOnCardState, info uitheme.PresetI
 				}
 				return style.Horizontal
 			})).Children(func() {
-			renderTryOnSidebar(locale, info.Mode == uitheme.AppearanceBlack, width, compact)
+			renderTryOnSidebar(info.Mode == uitheme.AppearanceBlack, width, compact)
 			ui.Column().Key("mini-pane").Style(style.Grow(1), style.MinWidth(0), style.Padding(10), style.Gap(9)).Children(func() {
-				renderTryOnControls(state, locale, name, compact, use)
-				renderTryOnInkSwatchRow(locale)
-				renderTryOnDeferredList(state, name, locale, compact)
+				renderTryOnControls(state, name, compact, use)
+				renderTryOnInkSwatchRow()
+				renderTryOnDeferredList(state, name, compact)
 			})
 		})
 	})
@@ -96,7 +96,8 @@ func tryOnMicro() style.Attr {
 	})
 }
 
-func renderTryOnCardHeader(locale, name, desc string, active, compact func() bool, use func()) {
+func renderTryOnCardHeader(name, desc func() string, active, compact func() bool, use func()) {
+	c := ui.Current()
 	tokens := uitheme.TokensOf()
 	full := func() bool { return !compact() }
 	ui.Column().Key("header").Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(9, 12), style.Gap(4), style.BorderWidth(0, 0, 1, 0),
@@ -104,7 +105,7 @@ func renderTryOnCardHeader(locale, name, desc string, active, compact func() boo
 		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6), style.Align(style.Center), style.Justify(style.SpaceBetween)).Children(func() {
 			ui.Row().Style(style.Gap(7), style.Align(style.Center), style.Grow(1), style.MinWidth(0)).Children(func() {
 				ui.Box().Style(style.Width(3), style.Height(15), style.Radius(uitheme.RadiusPill), style.Background(uitheme.Color(func(t *uitheme.Tokens) style.Color { return t.Brand.Primary })), style.NoShrink(true)).AccessHidden(true)
-				foundationText(name, uitheme.TextLabel, foundationPrimary).Style(style.FontWeight(style.Semibold), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
+				foundationLiveText(name, uitheme.TextLabel, foundationPrimary).Style(style.FontWeight(style.Semibold), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
 			})
 			ui.Row().Style(style.Gap(5), style.Align(style.Center), style.NoShrink(true)).Children(func() {
 				ui.Show(full, func() {
@@ -120,9 +121,9 @@ func renderTryOnCardHeader(locale, name, desc string, active, compact func() boo
 				})
 				label := func() string {
 					if active() {
-						return foundationCopy(locale, "TryOnActivePreset")
+						return foundationCopy(c.Locale(), "TryOnActivePreset")
 					}
-					return foundationCopy(locale, "TryOnUsePreset")
+					return foundationCopy(c.Locale(), "TryOnUsePreset")
 				}
 				type headerActionMode struct {
 					variant     button.Variant
@@ -139,7 +140,7 @@ func renderTryOnCardHeader(locale, name, desc string, active, compact func() boo
 					if mode.compactIcon {
 						// Keep 4-up preset names unclipped by using a compact check
 						// indicator while preserving the full accessible label.
-						button.IconButton(func() string { return name + " · " + label() }, icons.Check(), button.Style{
+						button.IconButton(func() string { return name() + " · " + label() }, icons.Check(), button.Style{
 							Size:    button.Compact,
 							Variant: mode.variant,
 						}).Key("use-preset").Tooltip(label).OnClick(use)
@@ -154,7 +155,7 @@ func renderTryOnCardHeader(locale, name, desc string, active, compact func() boo
 						},
 						Style: button.Style{Size: button.Small, Variant: mode.variant},
 					}).Key("use-preset").Style(style.Height(24), style.Padding(0, 7), paintutil.MicroSize(tokens)).
-						Label(func() string { return name + " · " + label() }).OnClick(use)
+						Label(func() string { return name() + " · " + label() }).OnClick(use)
 				})
 			})
 		})
@@ -164,7 +165,7 @@ func renderTryOnCardHeader(locale, name, desc string, active, compact func() boo
 	})
 }
 
-func renderTryOnSidebar(locale string, oled bool, width func() float32, compact func() bool) {
+func renderTryOnSidebar(oled bool, width func() float32, compact func() bool) {
 	ui.Column().Key("mini-sidebar").Style(style.Padding(10, 7), style.Gap(4), uitheme.Style(func(t *uitheme.Tokens) style.Attr {
 		bg := t.Surface.Subtle
 		switch t.Mode {
@@ -189,7 +190,7 @@ func renderTryOnSidebar(locale string, oled bool, width func() float32, compact 
 	})).Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.Gap(5), style.Align(style.Center), style.Padding(0, 6, 3, 6)).Children(func() {
 			ui.Box().Style(style.Width(2), style.Height(10), style.Radius(uitheme.RadiusPill), style.Background(uitheme.Color(func(t *uitheme.Tokens) style.Color { return t.Brand.Primary }))).AccessHidden(true)
-			ui.Text(foundationCopy(locale, "TryOnSidebarSection")).Style(tryOnMicro(), style.FontWeight(style.Semibold), style.TextColor(uitheme.Color(foundationTertiary)))
+			ui.Text(liveFoundation("TryOnSidebarSection")).Style(tryOnMicro(), style.FontWeight(style.Semibold), style.TextColor(uitheme.Color(foundationTertiary)))
 		})
 		ui.DynamicOn(compact, func(tight bool) {
 			nav := ui.Column().Style(style.Width(style.Fill), style.Gap(3))
@@ -205,7 +206,7 @@ func renderTryOnSidebar(locale string, oled bool, width func() float32, compact 
 					return el
 				}
 				foundationInteractive(row().Style(style.PaddingStart(11), style.Gap(5)), true, false, false).Children(func() {
-					ui.Text(foundationCopy(locale, "TryOnNavActive")).Style(tryOnMicro(), style.FontWeight(style.Semibold), style.TextColor(uitheme.Color(func(t *uitheme.Tokens) style.Color { return t.Selection.Text })))
+					ui.Text(liveFoundation("TryOnNavActive")).Style(tryOnMicro(), style.FontWeight(style.Semibold), style.TextColor(uitheme.Color(func(t *uitheme.Tokens) style.Color { return t.Selection.Text })))
 				})
 				row().Style(uitheme.Style(func(t *uitheme.Tokens) style.Attr {
 					if oled {
@@ -213,11 +214,11 @@ func renderTryOnSidebar(locale string, oled bool, width func() float32, compact 
 					}
 					return style.Of(style.Radius(t.Radius.Control), style.Background(t.Surface.Hover))
 				})).Children(func() {
-					ui.Text(foundationCopy(locale, "TryOnNavHover")).Style(tryOnMicro(), style.TextColor(uitheme.Color(foundationSecondary)))
+					ui.Text(liveFoundation("TryOnNavHover")).Style(tryOnMicro(), style.TextColor(uitheme.Color(foundationSecondary)))
 				})
 				if !tight {
 					row().Style(paintutil.ControlRadius(uitheme.TokensOf())).Children(func() {
-						ui.Text(foundationCopy(locale, "TryOnNavRest")).Style(tryOnMicro(), style.TextColor(uitheme.Color(foundationTertiary)))
+						ui.Text(liveFoundation("TryOnNavRest")).Style(tryOnMicro(), style.TextColor(uitheme.Color(foundationTertiary)))
 					})
 				}
 			})
@@ -225,15 +226,16 @@ func renderTryOnSidebar(locale string, oled bool, width func() float32, compact 
 	})
 }
 
-func renderTryOnControls(state *foundationTryOnCardState, locale, name string, compact func() bool, use func()) {
+func renderTryOnControls(state *foundationTryOnCardState, name func() string, compact func() bool, use func()) {
+	c := ui.Current()
 	ui.Column().Key("controls-surface").Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(9), style.Gap(8), uitheme.Style(func(t *uitheme.Tokens) style.Attr {
 		return style.Of(style.Radius(t.Radius.Card), style.Background(browserCatalogSurface(*t)), style.BorderWidth(uitheme.BorderWidthBase), style.BorderColor(browserCatalogBorder(*t)))
 	})).Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(5), style.Align(style.Center)).Children(func() {
 			action := func(id, key string, variant button.Variant, pad float32) {
-				label := foundationCopy(locale, key)
+				label := liveFoundation(key)
 				button.Button(label, button.Options{Style: button.Style{Variant: variant, Size: button.Small}}).Key(id).
-					Style(style.Padding(0, pad)).Label(name + " · " + label).OnClick(func() {
+					Style(style.Padding(0, pad)).Label(func() string { return name() + " · " + label() }).OnClick(func() {
 					if variant == button.Quiet {
 						state.query.Set("")
 						state.selectedRow.Set(tryOnDeferredRows[0].label)
@@ -244,15 +246,15 @@ func renderTryOnControls(state *foundationTryOnCardState, locale, name string, c
 			action("btn-primary", "TryOnBtnPrimary", button.Primary, 8)
 			action("btn-secondary", "TryOnBtnSecondary", button.Neutral, 8)
 			ui.Show(func() bool { return !compact() }, func() { action("btn-quiet", "TryOnBtnQuiet", button.Quiet, 6) })
-			renderTryOnMenu(state, locale, name, use)
+			renderTryOnMenu(state, name, use)
 		})
 		filter := input.Input(state.query, input.Options{
-			Label: func() string { return name + " · " + foundationCopy(locale, "TryOnInputLabel") },
+			Label: func() string { return name() + " · " + foundationCopy(c.Locale(), "TryOnInputLabel") },
 			Placeholder: func() string {
 				if compact() {
-					return foundationCopy(locale, "TryOnInputPlaceholderCompact")
+					return foundationCopy(c.Locale(), "TryOnInputPlaceholderCompact")
 				}
-				return foundationCopy(locale, "TryOnInputPlaceholder")
+				return foundationCopy(c.Locale(), "TryOnInputPlaceholder")
 			},
 			Icon: icons.Search, Size: button.Small,
 		})
@@ -261,10 +263,10 @@ func renderTryOnControls(state *foundationTryOnCardState, locale, name string, c
 		galleryReduced(true, func() {
 			ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(4)).Children(func() {
 				ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(5), style.Align(style.Center)).Children(func() {
-					tag.Tag(foundationCopy(locale, "TryOnTagBrand"), tag.Options{Tone: func() tag.Tone { return tag.Brand }}).Key("tag-brand")
-					tag.Tag(foundationCopy(locale, "TryOnTagReady"), tag.Options{Tone: func() tag.Tone { return tag.Success }}).Key("tag-ok")
-					tag.Tag(foundationCopy(locale, "TryOnTagReview"), tag.Options{Tone: func() tag.Tone { return tag.Warning }}).Key("tag-warn")
-					tag.Tag(foundationCopy(locale, "TryOnTagAlert"), tag.Options{Tone: func() tag.Tone { return tag.Danger }}).Key("tag-risk")
+					tag.Tag(liveFoundation("TryOnTagBrand"), tag.Options{Tone: func() tag.Tone { return tag.Brand }}).Key("tag-brand")
+					tag.Tag(liveFoundation("TryOnTagReady"), tag.Options{Tone: func() tag.Tone { return tag.Success }}).Key("tag-ok")
+					tag.Tag(liveFoundation("TryOnTagReview"), tag.Options{Tone: func() tag.Tone { return tag.Warning }}).Key("tag-warn")
+					tag.Tag(liveFoundation("TryOnTagAlert"), tag.Options{Tone: func() tag.Tone { return tag.Danger }}).Key("tag-risk")
 				})
 				// Reserve a single-line action readout slot so card height stays
 				// constant across 2-up and 4-up cards when actions fire.
@@ -272,7 +274,7 @@ func renderTryOnControls(state *foundationTryOnCardState, locale, name string, c
 					ui.Show(func() bool { return state.lastAction.Get().key != "" }, func() {
 						foundationLiveText(func() string {
 							action := *state.lastAction.Get()
-							text := "· " + foundationCopy(locale, action.key)
+							text := "· " + foundationCopy(c.Locale(), action.key)
 							if action.hex != "" {
 								text += " " + action.hex
 							}
@@ -285,10 +287,12 @@ func renderTryOnControls(state *foundationTryOnCardState, locale, name string, c
 	})
 }
 
-func renderTryOnMenu(state *foundationTryOnCardState, locale, name string, use func()) {
+func renderTryOnMenu(state *foundationTryOnCardState, name func() string, use func()) {
+	c := ui.Current()
 	tokens := uitheme.TokensOf()
 	overlay := ui.NewMemo(func() string { return uitheme.FormatHex(tokens.Get().Surface.Overlay) })
 	groups := func() []menu.MenuGroup {
+		locale := c.Locale()
 		return []menu.MenuGroup{{
 			ID: "scoped-actions", Label: foundationCopy(locale, "TryOnMenuGroup"),
 			Items: []menu.Entry{
@@ -298,16 +302,16 @@ func renderTryOnMenu(state *foundationTryOnCardState, locale, name string, use f
 			},
 		}}
 	}
-	label := foundationCopy(locale, "TryOnMenuTrigger")
+	label := liveFoundation("TryOnMenuTrigger")
 	menu.DropdownMenu(ui.NewSignal(false), groups, menu.Options{
-		Label: prop.Str(label), Title: prop.Str(name),
+		Label: label, Title: name,
 		Detail: func() string {
 			tok := tokens.Get()
 			material := "MaterialSolid"
 			if tok.PanelMaterial == uitheme.PanelTranslucent && tok.Mode != uitheme.AppearanceBlack {
 				material = "MaterialTranslucent"
 			}
-			return foundationCopy(locale, material) + " · " + overlay.Get()
+			return foundationCopy(c.Locale(), material) + " · " + overlay.Get()
 		},
 		Trigger: button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}},
 		OnAction: func(id string) {
@@ -322,7 +326,7 @@ func renderTryOnMenu(state *foundationTryOnCardState, locale, name string, use f
 				state.lastAction.Set(&foundationTryOnAction{})
 			}
 		},
-	}).Key("portal-menu").Label(name + " · " + label)
+	}).Key("portal-menu").Label(func() string { return name() + " · " + label() })
 }
 
 func tryOnMoss(tok *uitheme.Tokens) uitheme.Tone {
@@ -340,7 +344,7 @@ func tryOnMoss(tok *uitheme.Tokens) uitheme.Tone {
 	}
 }
 
-func renderTryOnInkSwatchRow(locale string) {
+func renderTryOnInkSwatchRow() {
 	tokens := uitheme.TokensOf()
 	families := []struct {
 		name string
@@ -360,7 +364,7 @@ func renderTryOnInkSwatchRow(locale string) {
 
 	ui.Column().Key("ink-swatches").Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(5)).Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.Justify(style.SpaceBetween), style.Align(style.Center), style.Gap(6)).Children(func() {
-			ui.Text(foundationCopy(locale, "TryOnInkRowTitle")).Style(tryOnMicro(), style.FontWeight(style.Semibold), style.TextColor(uitheme.Color(foundationTertiary)), style.Ellipsis("…"), style.Grow(1), style.MinWidth(0))
+			ui.Text(liveFoundation("TryOnInkRowTitle")).Style(tryOnMicro(), style.FontWeight(style.Semibold), style.TextColor(uitheme.Color(foundationTertiary)), style.Ellipsis("…"), style.Grow(1), style.MinWidth(0))
 			foundationLiveText(func() string {
 				return fmt.Sprintf("Tint %d%%", int(tokens.Get().DefaultTint.Percent(uitheme.DefaultTintAmount)+0.5))
 			}, uitheme.TextMono, foundationTertiary).Style(style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true))

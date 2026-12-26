@@ -8,7 +8,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/x/composer"
 	"github.com/mira-lake/mila-ui/x/meter"
@@ -220,8 +219,7 @@ func (d *composerOrchestrationDemo) feedback(locale string) string {
 
 func renderComposerOrchestration(d *composerOrchestrationDemo, compactPreview bool) {
 	c := ui.Current()
-	locale := c.Locale()
-	d.seed(locale)
+	ui.Watch(c.Locale, func(locale, _ string) { d.seed(locale) })
 	d.suppressQueueFeedback = false
 	d.bindSendMode(&d.Composer, false)
 	d.bindExecution(&d.composerExecutionSettings)
@@ -258,12 +256,12 @@ func renderComposerOrchestration(d *composerOrchestrationDemo, compactPreview bo
 				},
 				SendModeVisibility: composer.SendModeHidden,
 				SubmitShortcut:     composer.SubmitEnter,
-				Placeholder:        prop.Str(composerOrchCopy(locale, "Placeholder")),
+				Placeholder:        liveText(composerOrchCopy, "Placeholder"),
 				MinLines:           minLines,
 				MaxLines:           maxLines,
 				DisableExpand:      compactPreview,
 				TopTray: func() {
-					d.renderTopTray(locale, "composer-07", compactPreview)
+					d.renderTopTray("composer-07", compactPreview)
 				},
 				Orchestration: composer.OrchestrationOptions{
 					Enabled:   cfg.enabled,
@@ -277,6 +275,7 @@ func renderComposerOrchestration(d *composerOrchestrationDemo, compactPreview bo
 					HideBatchCards: cfg.hideBatchCards,
 					OnPausedChange: func(paused bool) {
 						defer d.changed.Notify()
+						locale := c.Locale()
 						d.QueuePaused.Set(paused)
 						if paused {
 							d.LastAction = "pause-queue"
@@ -294,7 +293,7 @@ func renderComposerOrchestration(d *composerOrchestrationDemo, compactPreview bo
 						if blk.Kind == composer.TurnBlockMessage && len(blk.Messages) > 0 {
 							label = blk.Messages[0].Text
 						}
-						d.LastDetail = galleryText(locale, "composerOrchFeedbackSteer", map[string]any{
+						d.LastDetail = galleryText(c.Locale(), "composerOrchFeedbackSteer", map[string]any{
 							"label": label,
 						})
 					},
@@ -304,6 +303,7 @@ func renderComposerOrchestration(d *composerOrchestrationDemo, compactPreview bo
 							d.suppressQueueFeedback = false
 							return
 						}
+						locale := c.Locale()
 						d.LastAction = "queue-change"
 						if d.Composer.HasActiveCheckout() {
 							d.LastDetail = composerOrchCopy(locale, "FeedbackCheckout")
@@ -317,16 +317,17 @@ func renderComposerOrchestration(d *composerOrchestrationDemo, compactPreview bo
 					OnReject: func(reason string) {
 						defer d.changed.Notify()
 						d.LastAction = "reject:" + reason
-						d.LastDetail = composerOrchCopy(locale, "FeedbackRejectBarrier")
+						d.LastDetail = composerOrchCopy(c.Locale(), "FeedbackRejectBarrier")
 					},
 				},
 				Toolbar: composer.ToolbarOptions{
-					Execution: d.composerExecutionSettings.options(locale, nil),
+					Execution: d.composerExecutionSettings.options(c.Locale, nil),
 					Context: composer.ContextOptions{
 						State:        d.Context,
-						ReserveLabel: prop.Str(windowCopy(locale, "Reserve")),
+						ReserveLabel: liveText(windowCopy, "Reserve"),
 					},
 					Actions: func() []composer.ToolbarAction {
+						locale := c.Locale()
 						return []composer.ToolbarAction{
 							composerPlanAction(locale),
 							{
@@ -343,12 +344,13 @@ func renderComposerOrchestration(d *composerOrchestrationDemo, compactPreview bo
 						case "add-barrier":
 							d.Composer.EnqueueBarrier("/compact")
 							d.LastAction = "add-barrier"
-							d.LastDetail = composerOrchCopy(locale, "FeedbackAddBarrier")
+							d.LastDetail = composerOrchCopy(c.Locale(), "FeedbackAddBarrier")
 						}
 					},
 				},
 				OnSubmit: func(ev composer.SubmitEvent) {
 					defer d.changed.Notify()
+					locale := c.Locale()
 					text := strings.TrimSpace(ev.Text)
 					if ev.Mode == composer.SendModeSteer {
 						d.LastAction = "steer-submit"
@@ -389,7 +391,7 @@ func renderComposerOrchestration(d *composerOrchestrationDemo, compactPreview bo
 					d.WorkingExecKey = "stopped"
 					d.QueuePaused.Set(true)
 					d.LastAction = "stop"
-					d.LastDetail = composerOrchCopy(locale, "FeedbackStoppedPaused")
+					d.LastDetail = composerOrchCopy(c.Locale(), "FeedbackStoppedPaused")
 				},
 			}).Key("composer-orchestration-live")
 		})
@@ -398,25 +400,28 @@ func renderComposerOrchestration(d *composerOrchestrationDemo, compactPreview bo
 
 func renderComposerOrchestrationControls(d *composerOrchestrationDemo) {
 	c := ui.Current()
-	locale := c.Locale()
 
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(720), style.Gap(14)).Children(func() {
 		d.renderExecutionControls()
 		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(8)).Children(func() {
-			segmented.Segmented(d.PlacementKey, []segmented.SegmentOption{
-				{ID: "above", Label: composerOrchCopy(locale, "PlacementAbove")},
-				{ID: "card", Label: composerOrchCopy(locale, "PlacementCard")},
+			segmented.Segmented(d.PlacementKey, func() []segmented.SegmentOption {
+				locale := c.Locale()
+				return []segmented.SegmentOption{
+					{ID: "above", Label: composerOrchCopy(locale, "PlacementAbove")},
+					{ID: "card", Label: composerOrchCopy(locale, "PlacementCard")},
+				}
 			}, segmented.Options{
-				Label: prop.Str(composerOrchCopy(locale, "PlacementLabel")),
+				Label: liveText(composerOrchCopy, "PlacementLabel"),
 				Size:  button.Small,
 			}).Key("placement-seg")
 
 			ui.Row().Style(style.Wrap(true), style.Align(style.Center), style.Gap(6)).Children(func() {
-				composerAction(button.Button(composerOrchCopy(locale, "BtnDispatch"), button.Options{
+				composerAction(button.Button(liveText(composerOrchCopy, "BtnDispatch"), button.Options{
 					Icon:  icons.Play,
 					Style: button.Style{Variant: button.Neutral, Size: button.Small},
 				}).Key("sim-dispatch"), func() {
 					defer d.changed.Notify()
+					locale := c.Locale()
 					if d.QueuePaused.Get() {
 						d.LastAction = "dispatch-paused-lock"
 						d.LastDetail = composerOrchCopy(locale, "FeedbackDispatchPausedLock")
@@ -441,11 +446,12 @@ func renderComposerOrchestrationControls(d *composerOrchestrationDemo) {
 					}
 				})
 
-				composerAction(button.Button(composerOrchCopy(locale, "BtnAddTurn"), button.Options{
+				composerAction(button.Button(liveText(composerOrchCopy, "BtnAddTurn"), button.Options{
 					Icon:  icons.Plus,
 					Style: button.Style{Variant: button.Neutral, Size: button.Small},
 				}).Key("sim-add-turn"), func() {
 					defer d.changed.Notify()
+					locale := c.Locale()
 					d.AddSeq++
 					d.Composer.EnqueueBlockWithPolicy(
 						galleryText(locale, "composerOrchAddedTurnText", map[string]any{
@@ -461,11 +467,12 @@ func renderComposerOrchestrationControls(d *composerOrchestrationDemo) {
 					})
 				})
 
-				composerAction(button.Button(composerOrchCopy(locale, "BtnAddCallback"), button.Options{
+				composerAction(button.Button(liveText(composerOrchCopy, "BtnAddCallback"), button.Options{
 					Icon:  icons.GitMerge,
 					Style: button.Style{Variant: button.Neutral, Size: button.Small},
 				}).Key("sim-add-callback"), func() {
 					defer d.changed.Notify()
+					locale := c.Locale()
 					d.CallbackSeq++
 					d.Composer.EnqueueBlockWithPolicy(
 						galleryText(locale, "composerOrchAddedCallbackText", map[string]any{
@@ -481,11 +488,12 @@ func renderComposerOrchestrationControls(d *composerOrchestrationDemo) {
 					})
 				})
 
-				composerAction(button.Button(composerOrchCopy(locale, "BtnAdvanceBatch"), button.Options{
+				composerAction(button.Button(liveText(composerOrchCopy, "BtnAdvanceBatch"), button.Options{
 					Icon:  icons.Layers,
 					Style: button.Style{Variant: button.Neutral, Size: button.Small},
 				}).Key("sim-advance-batch"), func() {
 					defer d.changed.Notify()
+					locale := c.Locale()
 					d.BatchStage = (d.BatchStage + 1) % 3
 					prog := d.batchProgressForStage(locale, d.BatchStage)
 					if _, ok := d.Composer.UpdateBatch(d.BatchBlockID, prog); !ok {
@@ -499,17 +507,17 @@ func renderComposerOrchestrationControls(d *composerOrchestrationDemo) {
 					})
 				})
 
-				composerAction(button.Button(composerOrchCopy(locale, "BtnAddBarrier"), button.Options{
+				composerAction(button.Button(liveText(composerOrchCopy, "BtnAddBarrier"), button.Options{
 					Icon:  icons.Zap,
 					Style: button.Style{Variant: button.Neutral, Size: button.Small},
 				}).Key("sim-add-barrier"), func() {
 					defer d.changed.Notify()
 					d.Composer.EnqueueBarrier("/compact")
 					d.LastAction = "add-barrier"
-					d.LastDetail = composerOrchCopy(locale, "FeedbackAddBarrier")
+					d.LastDetail = composerOrchCopy(c.Locale(), "FeedbackAddBarrier")
 				})
 
-				composerAction(button.Button(composerOrchCopy(locale, "BtnAddAttach"), button.Options{
+				composerAction(button.Button(liveText(composerOrchCopy, "BtnAddAttach"), button.Options{
 					Icon:  icons.Paperclip,
 					Style: button.Style{Variant: button.Neutral, Size: button.Small},
 				}).Key("sim-add-att"), func() {
@@ -522,22 +530,22 @@ func renderComposerOrchestrationControls(d *composerOrchestrationDemo) {
 						Subtitle: "PNG",
 					})
 					d.LastAction = "add-att"
-					d.LastDetail = galleryText(locale, "composerOrchFeedbackAddAtt", map[string]any{
+					d.LastDetail = galleryText(c.Locale(), "composerOrchFeedbackAddAtt", map[string]any{
 						"name": name,
 					})
 				})
 
-				composerAction(button.Button(composerOrchCopy(locale, "BtnReset"), button.Options{
+				composerAction(button.Button(liveText(composerOrchCopy, "BtnReset"), button.Options{
 					Icon:  icons.RotateCcw,
 					Style: button.Style{Variant: button.Quiet, Size: button.Small},
 				}).Key("sim-reset"), func() {
 					defer d.changed.Notify()
-					d.resetDemo(locale)
+					d.resetDemo(c.Locale())
 				})
 			})
 		})
 
-		ui.Text(func() string { d.changed.Get(); return d.feedback(locale) }).Role(ui.RoleStatus).
+		ui.Text(func() string { d.changed.Get(); return d.feedback(c.Locale()) }).Role(ui.RoleStatus).
 			Style(composerCaptionSize(), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.Ellipsis("…"))
 
 		renderComposerQueueSettingsSection(&d.composerQueuePreferences, func() composer.SubmitShortcut { return composer.SubmitEnter })

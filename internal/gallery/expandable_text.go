@@ -9,7 +9,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/expandabletext"
-	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -56,7 +55,6 @@ func renderExpandableText(index int) {
 }
 
 func renderExpandableTextConfigured(index int, d *expandableTextDemo, surface func(theme.Tokens) style.Color) {
-	locale := ui.Current().Locale()
 	tok := theme.TokensOf()
 	background := func() style.Color { return surface(*tok.Get()) }
 	root := ui.Column().Style(style.Width(style.Fill), style.MaxWidth(func() float32 {
@@ -71,29 +69,28 @@ func renderExpandableTextConfigured(index int, d *expandableTextDemo, surface fu
 		}
 		return radius
 	}))
-	value := galleryText(locale, "etBody")
+	value := liveGallery("etBody")
 	root.Children(func() {
 		ui.Row().Children(func() {
-			button.CopyButton(galleryText(locale, "etCopy"), value, button.CopyButtonOptions{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).Style(style.Justify(style.Start), style.Padding(0, 4), style.MarginStart(-4), style.BorderWidth(0))
+			button.CopyButton(liveGallery("etCopy"), value, button.CopyButtonOptions{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).Style(style.Justify(style.Start), style.Padding(0, 4), style.MarginStart(-4), style.BorderWidth(0))
 		})
 		// Duration is fixed for the lifetime of the text. Keep the disclosure
 		// signal and all controls when replacing this transition.
 		ui.DynamicOn(d.Duration.Get, func(ms float64) {
 			expandabletext.Text(d.Expanded, value, expandabletext.Options{
 				Duration: time.Duration(ms) * time.Millisecond, Lines: expandableTextLines(index), FadeBackground: background,
-				MoreLabel: prop.Str(galleryText(locale, "etMore")), LessLabel: prop.Str(galleryText(locale, "etLess")),
+				MoreLabel: liveGallery("etMore"), LessLabel: liveGallery("etLess"),
 			}).Key("message").Style(style.Width(style.Fill), style.MaxWidth(style.Percent(100)))
 		})
 	})
 }
 
 func renderExpandableTextSettings(d *expandableTextDemo) {
-	locale := ui.Current().Locale()
-	checkbox.Checkbox(d.Narrow, checkbox.Options{Label: prop.Str(galleryText(locale, "etNarrow"))})
+	checkbox.Checkbox(d.Narrow, checkbox.Options{Label: liveGallery("etNarrow")})
 	ui.Row().Style(style.Width(style.Fill), style.MaxWidth(400), style.Gap(10), style.Align(style.Center)).Children(func() {
-		ui.Text(galleryText(locale, "etDuration")).Style(style.FontSize(13))
+		ui.Text(liveGallery("etDuration")).Style(style.FontSize(13))
 		ui.Column().Key("duration").Style(style.Grow(1), style.MinWidth(0)).Children(func() {
-			slider.Slider(d.Duration, 100, 600, slider.Options{Label: prop.Str(galleryText(locale, "etDuration")), Step: 20})
+			slider.Slider(d.Duration, 100, 600, slider.Options{Label: liveGallery("etDuration"), Step: 20})
 		})
 		ui.Textf("%.0f ms", d.Duration).Style(style.FontSize(13), style.NoShrink(true))
 	})

@@ -245,7 +245,7 @@ func (d *composerTopTray) runUtility(locale, token, args string) bool {
 	return true
 }
 
-func (d *composerTopTray) taskMonitorOptions(locale string, flat bool) taskmonitor.Options {
+func (d *composerTopTray) taskMonitorOptions(localeFn func() string, flat bool) taskmonitor.Options {
 	opts := taskmonitor.Options{
 		ProcessMode:   true,
 		HideWhenEmpty: false,
@@ -253,10 +253,11 @@ func (d *composerTopTray) taskMonitorOptions(locale string, flat bool) taskmonit
 		OnOpen: func(id string) {
 			defer d.changed.Notify()
 			d.LastAction = "task-open:" + id
-			d.LastDetail = galleryText(locale, "composerRailFeedbackTaskOpen", map[string]any{"id": id})
+			d.LastDetail = galleryText(localeFn(), "composerRailFeedbackTaskOpen", map[string]any{"id": id})
 		},
 		OnStop: func(id string) {
 			defer d.changed.Notify()
+			locale := localeFn()
 			for i := range d.Tasks {
 				if d.Tasks[i].ID == id && d.Tasks[i].Status == taskmonitor.TaskRunning {
 					d.Tasks[i].Status = taskmonitor.TaskCanceled
@@ -279,7 +280,7 @@ func (d *composerTopTray) taskMonitorOptions(locale string, flat bool) taskmonit
 			}
 			d.Tasks = next
 			d.LastAction = "task-dismiss:" + id
-			d.LastDetail = galleryText(locale, "composerRailFeedbackTaskDismiss", map[string]any{"id": id})
+			d.LastDetail = galleryText(localeFn(), "composerRailFeedbackTaskDismiss", map[string]any{"id": id})
 		},
 		OnClearFinished: func() {
 			defer d.changed.Notify()
@@ -291,7 +292,7 @@ func (d *composerTopTray) taskMonitorOptions(locale string, flat bool) taskmonit
 			}
 			d.Tasks = next
 			d.LastAction = "task-clear"
-			d.LastDetail = composerRailCopy(locale, "FeedbackTaskClear")
+			d.LastDetail = composerRailCopy(localeFn(), "FeedbackTaskClear")
 		},
 	}
 	if d.ShowTaskSidebar {
@@ -299,13 +300,13 @@ func (d *composerTopTray) taskMonitorOptions(locale string, flat bool) taskmonit
 			defer d.changed.Notify()
 			d.TasksSidebar.SetExpanded(true)
 			d.LastAction = "task-expand-sidebar"
-			d.LastDetail = composerRailCopy(locale, "FeedbackTaskSidebar")
+			d.LastDetail = composerRailCopy(localeFn(), "FeedbackTaskSidebar")
 		}
 	}
 	return opts
 }
 
-func (d *composerTopTray) renderShortcutButton(locale, id string, compact bool) {
+func (d *composerTopTray) renderShortcutButton(localeFn func() string, id string, compact bool) {
 	label := "/side"
 	icon := icons.MessageSquare()
 	if id == "recap" {
@@ -325,7 +326,7 @@ func (d *composerTopTray) renderShortcutButton(locale, id string, compact bool) 
 	})
 	composerAction(b, func() {
 		defer d.changed.Notify()
-		d.runUtility(locale, label, "")
+		d.runUtility(localeFn(), label, "")
 	})
 }
 
@@ -462,28 +463,32 @@ func (d *composerTopTray) workingExecution() (working.ExecutionState, bool) {
 
 func (d *composerTopTray) renderExecutionControls() {
 	c := ui.Current()
-	locale := c.Locale()
-
 	phase := ui.NewSignal(d.WorkingExecKey)
 	ui.Watch(func() string { d.changed.Get(); return d.WorkingExecKey }, func(v, _ string) { phase.Set(v) })
-	workingSettingGroup(workCopy(locale, "ExecutionSettings"), func() {
-		segmented.Segmented(phase, []segmented.SegmentOption{
-			{ID: "working", Label: workCopy(locale, "Running")},
-			{ID: "thinking", Label: workCopy(locale, "Thinking")},
-			{ID: "waiting", Label: workCopy(locale, "Waiting")},
-			{ID: "paused", Label: workCopy(locale, "Paused")},
-			{ID: "completed", Label: workCopy(locale, "Completed")},
-			{ID: "stopped", Label: workCopy(locale, "Stopped")},
-			{ID: "failed", Label: workCopy(locale, "Failed")},
-		}, segmented.Options{Label: prop.Str(workCopy(locale, "ExecutionSettings")), Size: button.Small, OnChange: func(v string) { d.WorkingExecKey = v; d.changed.Notify() }}).Key("working-phase")
+	label := liveText(workCopy, "ExecutionSettings")
+	workingSettingGroup(label, func() {
+		segmented.Segmented(phase, func() []segmented.SegmentOption {
+			locale := c.Locale()
+			return []segmented.SegmentOption{
+				{ID: "working", Label: workCopy(locale, "Running")},
+				{ID: "thinking", Label: workCopy(locale, "Thinking")},
+				{ID: "waiting", Label: workCopy(locale, "Waiting")},
+				{ID: "paused", Label: workCopy(locale, "Paused")},
+				{ID: "completed", Label: workCopy(locale, "Completed")},
+				{ID: "stopped", Label: workCopy(locale, "Stopped")},
+				{ID: "failed", Label: workCopy(locale, "Failed")},
+			}
+		}, segmented.Options{Label: label, Size: button.Small, OnChange: func(v string) { d.WorkingExecKey = v; d.changed.Notify() }}).Key("working-phase")
 	})
 }
 
-func (d *composerTopTray) renderTopTray(locale, session string, compactPreview bool) {
+func (d *composerTopTray) renderTopTray(session string, compactPreview bool) {
+	c := ui.Current()
 	tray := ui.Column().Key("utility-top-tray").Style(style.Width(style.Fill), style.MinWidth(0), style.PaddingX(12))
 	narrow := ui.NewMemo(func() bool { w := tray.Size().Get().Width; return compactPreview || w > 0 && w < 520 })
 	reduced := func() bool { d.changed.Get(); return compactPreview || d.WorkingSettings.data.Reduced }
 	type trayBarCfg struct {
+		locale       string
 		minimal      bool
 		hideActivity bool
 		activity     working.ActivityVariant
@@ -493,9 +498,11 @@ func (d *composerTopTray) renderTopTray(locale, session string, compactPreview b
 	}
 	readBarCfg := func() trayBarCfg {
 		d.changed.Get()
+		locale := c.Locale()
 		settings := d.WorkingSettings
 		m := settings.metricsForTurn(locale, working.MetricsRef{}, false, "", compactPreview, false, 0)
 		return trayBarCfg{
+			locale:       locale,
 			minimal:      settings.mode == "minimal",
 			hideActivity: !settings.showActivity,
 			activity:     working.ActivityVariant(settings.data.activityIndex(5)),
@@ -507,6 +514,7 @@ func (d *composerTopTray) renderTopTray(locale, session string, compactPreview b
 	readBarData := func() working.BarData {
 		d.changed.Get()
 		d.tick.Get()
+		locale := c.Locale()
 		exec, isRunning := d.workingExecution()
 		ref := working.MetricsRef{
 			Session: session,
@@ -569,7 +577,7 @@ func (d *composerTopTray) renderTopTray(locale, session string, compactPreview b
 							Status:           d.goalStatus,
 							ShowWhenInactive: item.Mode == "always",
 							Title:            func() string { d.changed.Get(); return d.GoalTitle },
-							Summary:          prop.Str(composerRailCopy(locale, "SeedGoalSummary")),
+							Summary:          liveText(composerRailCopy, "SeedGoalSummary"),
 							Elapsed:          prop.Str("4m 18s"),
 							Rounds:           prop.Str("6 / 12"),
 							Usage:            prop.Str("42.8k tokens"),
@@ -578,30 +586,30 @@ func (d *composerTopTray) renderTopTray(locale, session string, compactPreview b
 								defer d.changed.Notify()
 								d.GoalStatusKey = "paused"
 								d.LastAction = "goal:pause"
-								d.LastDetail = composerRailCopy(locale, "FeedbackGoalPaused")
+								d.LastDetail = composerRailCopy(c.Locale(), "FeedbackGoalPaused")
 							},
 							OnResume: func() {
 								defer d.changed.Notify()
 								d.GoalStatusKey = "active"
 								d.LastAction = "goal:resume"
-								d.LastDetail = composerRailCopy(locale, "FeedbackGoalResumed")
+								d.LastDetail = composerRailCopy(c.Locale(), "FeedbackGoalResumed")
 							},
 							OnCancel: func() {
 								defer d.changed.Notify()
 								d.GoalStatusKey = "inactive"
 								d.LastAction = "goal:cancel"
-								d.LastDetail = composerRailCopy(locale, "FeedbackGoalCanceled")
+								d.LastDetail = composerRailCopy(c.Locale(), "FeedbackGoalCanceled")
 							},
 							OnClear: func() {
 								defer d.changed.Notify()
 								d.GoalStatusKey = "inactive"
 								d.LastAction = "goal:clear"
-								d.LastDetail = composerRailCopy(locale, "FeedbackGoalCleared")
+								d.LastDetail = composerRailCopy(c.Locale(), "FeedbackGoalCleared")
 							},
 						}).Key("rail-goal")
 					})
 				case "tasks":
-					opts := d.taskMonitorOptions(locale, false)
+					opts := d.taskMonitorOptions(c.Locale, false)
 					opts.HideWhenEmpty = item.Mode == "auto"
 					opts.PreferAboveCompact = true
 					galleryWithReduced(reduced, func() {
@@ -611,13 +619,13 @@ func (d *composerTopTray) renderTopTray(locale, session string, compactPreview b
 					if narrowRail {
 						overflowCmds = append(overflowCmds, item.ID)
 					} else {
-						d.renderShortcutButton(locale, item.ID, compactPreview)
+						d.renderShortcutButton(c.Locale, item.ID, compactPreview)
 					}
 				}
 			}
 
 			if len(overflowCmds) > 0 && !compactPreview {
-				moreLabel := galleryText(locale, "menuBarMore")
+				moreLabel := browserLabel("menuBarMore")
 
 				moreBtn := button.StyleButton(ui.Button(""), button.Style{
 					Variant: button.Quiet,
@@ -654,7 +662,7 @@ func (d *composerTopTray) renderTopTray(locale, session string, compactPreview b
 							composerAction(row, func() {
 								defer d.changed.Notify()
 								d.OverflowOpen.Set(false)
-								d.runUtility(locale, label, "")
+								d.runUtility(c.Locale(), label, "")
 							})
 						}
 					})
@@ -665,7 +673,7 @@ func (d *composerTopTray) renderTopTray(locale, session string, compactPreview b
 	tray.Children(func() {
 		galleryWithReduced(reduced, func() {
 			ui.DynamicOn(readBarCfg, func(cfg trayBarCfg) {
-				m := d.WorkingSettings.metricsForTurn(locale, working.MetricsRef{}, false, "", compactPreview, false, 0)
+				m := d.WorkingSettings.metricsForTurn(cfg.locale, working.MetricsRef{}, false, "", compactPreview, false, 0)
 				var trailing func()
 				if cfg.hasUtility {
 					trailing = buildTrailing

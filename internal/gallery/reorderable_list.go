@@ -9,7 +9,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/reorderlist"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/tag"
@@ -301,72 +300,83 @@ func (d *reorderListDemo) renderTaggedRowBody(title, detail, badge func() string
 
 // Project the current order onto stable actions so that removing one command
 // keeps keyboard focus and switch state in the remaining rows.
-func (d *reorderListDemo) commands(language string, compact bool) func() []reorderlist.Item {
-	var commands [len(reorderCommandSpecs)]reorderlist.Item
-	for slot, spec := range reorderCommandSpecs {
-		title := reorderListCopy(language, spec.key+"Title")
-		detail := reorderListCopy(language, spec.key+"Detail")
-		it := reorderlist.Item{
-			ID:       spec.id,
-			Revision: 1,
-			Title:    title,
-			Detail:   detail,
-			Disabled: spec.locked,
-		}
-		if !compact {
-			shortcut := spec.shortcut
-			locked := spec.locked
+func (d *reorderListDemo) commands(compact bool) func() []reorderlist.Item {
+	c := ui.Current()
+	return func() []reorderlist.Item {
+		language := c.Locale()
+		var commands [len(reorderCommandSpecs)]reorderlist.Item
+		for slot, spec := range reorderCommandSpecs {
+			slot := slot
 			specKey := spec.key
-			if locked {
-				it.Body = func() {
+			title := reorderListCopy(language, specKey+"Title")
+			detail := reorderListCopy(language, specKey+"Detail")
+			it := reorderlist.Item{
+				ID:       spec.id,
+				Revision: 1,
+				Title:    title,
+				Detail:   detail,
+				Disabled: spec.locked,
+			}
+			if !compact {
+				shortcut := spec.shortcut
+				locked := spec.locked
+				if locked {
+					it.Body = func() {
+						c := ui.Current()
+						d.renderTaggedRowBody(
+							func() string { return reorderListCopy(c.Locale(), specKey+"Title") },
+							func() string { return reorderListCopy(c.Locale(), specKey+"Detail") },
+							func() string { return reorderListCopy(c.Locale(), "PinnedBadge") },
+							tag.Outline,
+							d.Wrap.Peek(),
+						)
+					}
+				}
+				it.Trailing = func() {
+					tag.Tag(shortcut, tag.Options{
+						Tone:    func() tag.Tone { return tag.Neutral },
+						Variant: tag.Subtle,
+					})
+				}
+				it.Actions = func() {
 					c := ui.Current()
-					d.renderTaggedRowBody(
-						func() string { return reorderListCopy(c.Locale(), specKey+"Title") },
-						func() string { return reorderListCopy(c.Locale(), specKey+"Detail") },
-						func() string { return reorderListCopy(c.Locale(), "PinnedBadge") },
-						tag.Outline,
-						d.Wrap.Peek(),
-					)
+					toggle.Switch(d.Enabled[slot], toggle.SwitchOptions{
+						Label: func() string {
+							loc := c.Locale()
+							return reorderListCopy(loc, "ToggleAction", map[string]any{"name": reorderListCopy(loc, specKey+"Title")})
+						},
+					}).Style(style.AlignSelf(style.Center))
+
+					removeBtn := button.IconButton(
+						func() string {
+							loc := c.Locale()
+							return reorderListCopy(loc, "RemoveAction", map[string]any{"name": reorderListCopy(loc, specKey+"Title")})
+						},
+						icons.X(),
+						button.Style{
+							Variant: button.Quiet,
+							Size:    button.Small,
+						},
+					).Disabled(locked)
+					removeBtn.OnClick(func() {
+						if locked {
+							return
+						}
+						cur := *d.Order.Peek()
+						next := make([]int, 0, len(cur))
+						for _, v := range cur {
+							if v != slot {
+								next = append(next, v)
+							}
+						}
+						d.Order.Set(new(next))
+						loc := c.Locale()
+						d.LastReceipt.Set(reorderListCopy(loc, "RemovedReceipt", map[string]any{"name": reorderListCopy(loc, specKey+"Title")}))
+					})
 				}
 			}
-			it.Trailing = func() {
-				tag.Tag(shortcut, tag.Options{
-					Tone:    func() tag.Tone { return tag.Neutral },
-					Variant: tag.Subtle,
-				})
-			}
-			it.Actions = func() {
-				toggle.Switch(d.Enabled[slot], toggle.SwitchOptions{
-					Label: prop.Str(reorderListCopy(language, "ToggleAction", map[string]any{"name": title})),
-				}).Style(style.AlignSelf(style.Center))
-
-				removeBtn := button.IconButton(
-					reorderListCopy(language, "RemoveAction", map[string]any{"name": title}),
-					icons.X(),
-					button.Style{
-						Variant: button.Quiet,
-						Size:    button.Small,
-					},
-				).Disabled(locked)
-				removeBtn.OnClick(func() {
-					if locked {
-						return
-					}
-					cur := *d.Order.Peek()
-					next := make([]int, 0, len(cur))
-					for _, v := range cur {
-						if v != slot {
-							next = append(next, v)
-						}
-					}
-					d.Order.Set(new(next))
-					d.LastReceipt.Set(reorderListCopy(language, "RemovedReceipt", map[string]any{"name": title}))
-				})
-			}
+			commands[slot] = it
 		}
-		commands[slot] = it
-	}
-	return func() []reorderlist.Item {
 		order := *d.Order.Get()
 		if compact {
 			order = order[:min(len(order), 3)]
@@ -414,11 +424,10 @@ func renderReorderableList(index int, d *reorderListDemo, compact bool) {
 		renderCompactReorder(index, d, compact)
 		return
 	}
-	language := c.Locale()
 	d.ensure(index)
-	items := func() []reorderlist.Item { return d.priorities(language, compact) }
+	items := func() []reorderlist.Item { return d.priorities(c.Locale(), compact) }
 	if index == 1 {
-		items = d.commands(language, compact)
+		items = d.commands(compact)
 	}
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center)).Children(func() {
 		frame := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0))
@@ -443,14 +452,16 @@ func renderReorderableList(index int, d *reorderListDemo, compact bool) {
 			}
 			galleryWithReduced(d.ReduceMotion, func() {
 				ui.DynamicOn(key, func(k uint64) {
+					sectionKey := fmt.Sprintf("Section%d", index)
 					opts := reorderlist.Options{
 						Surface:      reorderlist.Surface(k >> 3),
 						DragHandle:   reorderlist.DragHandle((k >> 2) & 1),
-						Label:        prop.Str(reorderListCopy(language, fmt.Sprintf("Section%d", index))),
-						EmptyMessage: prop.Str(reorderListCopy(language, "Empty")),
+						Label:        func() string { return reorderListCopy(c.Locale(), sectionKey) },
+						EmptyMessage: func() string { return reorderListCopy(c.Locale(), "Empty") },
 						Wrap:         k&(1<<1) != 0,
 						HideNumbers:  k&1 != 0,
 						OnReorder: func(m reorderlist.Move) {
+							language := c.Locale()
 							if index == 0 && d.GuardTop.Get() && (m.From == 0 || m.To == 0) {
 								d.LastReceipt.Set(reorderListCopy(language, "DeclinedReceipt", map[string]any{
 									"from": m.From + 1,
@@ -505,45 +516,50 @@ func (s *State) reorderListSections(index int) documentDetail {
 			},
 			Settings: func() {
 				c := ui.Current()
-				lang := c.Locale()
+				live := func(key string) func() string {
+					return func() string { return reorderListCopy(c.Locale(), key) }
+				}
 				ui.Column().Style(style.Gap(8)).Children(func() {
 					ui.Row().Style(style.Wrap(true), style.Align(style.Center), style.Gap(10)).Children(func() {
-						segmented.Segmented(d.SurfaceKey, []segmented.SegmentOption{
-							{ID: "cards", Label: reorderListCopy(lang, "SurfaceCards")},
-							{ID: "inset", Label: reorderListCopy(lang, "SurfaceInset")},
-							{ID: "flush", Label: reorderListCopy(lang, "SurfaceFlush")},
+						segmented.Segmented(d.SurfaceKey, func() []segmented.SegmentOption {
+							lang := c.Locale()
+							return []segmented.SegmentOption{
+								{ID: "cards", Label: reorderListCopy(lang, "SurfaceCards")},
+								{ID: "inset", Label: reorderListCopy(lang, "SurfaceInset")},
+								{ID: "flush", Label: reorderListCopy(lang, "SurfaceFlush")},
+							}
 						}, segmented.Options{
-							Label: prop.Str(reorderListCopy(lang, "Surface")),
+							Label: live("Surface"),
 							Size:  button.Small,
 						})
-						checkbox.Checkbox(d.RowDrag, checkbox.Options{Label: prop.Str(reorderListCopy(lang, "RowDrag"))})
+						checkbox.Checkbox(d.RowDrag, checkbox.Options{Label: live("RowDrag")})
 					})
 					ui.Row().Style(style.Wrap(true), style.Gap(12)).Children(func() {
-						checkbox.Checkbox(d.Disabled, checkbox.Options{Label: prop.Str(reorderListCopy(lang, "Disabled"))})
+						checkbox.Checkbox(d.Disabled, checkbox.Options{Label: live("Disabled")})
 						if index < 2 {
-							checkbox.Checkbox(d.Wrap, checkbox.Options{Label: prop.Str(reorderListCopy(lang, "Wrap"))})
+							checkbox.Checkbox(d.Wrap, checkbox.Options{Label: live("Wrap")})
 						} else if index < 4 {
-							checkbox.Checkbox(d.Narrow, checkbox.Options{Label: prop.Str(reorderListCopy(lang, "Narrow"))})
+							checkbox.Checkbox(d.Narrow, checkbox.Options{Label: live("Narrow")})
 						}
 						if index == 0 || index == 3 {
 							if index == 0 {
-								checkbox.Checkbox(d.HideNumbers, checkbox.Options{Label: prop.Str(reorderListCopy(lang, "HideNumbers"))})
+								checkbox.Checkbox(d.HideNumbers, checkbox.Options{Label: live("HideNumbers")})
 							}
 							if index == 3 {
-								checkbox.Checkbox(d.ShowGroupNumbers, checkbox.Options{Label: prop.Str(reorderListCopy(lang, "ShowGroupNumbers"))})
-								checkbox.Checkbox(d.RejectIncoming, checkbox.Options{Label: prop.Str(reorderListCopy(lang, "RejectIncoming"))})
+								checkbox.Checkbox(d.ShowGroupNumbers, checkbox.Options{Label: live("ShowGroupNumbers")})
+								checkbox.Checkbox(d.RejectIncoming, checkbox.Options{Label: live("RejectIncoming")})
 							}
-							guardLabel := reorderListCopy(lang, "GuardTop")
+							guardKey := "GuardTop"
 							if index == 3 {
-								guardLabel = reorderListCopy(lang, "DeclineMoves")
+								guardKey = "DeclineMoves"
 							}
-							checkbox.Checkbox(d.GuardTop, checkbox.Options{Label: prop.Str(guardLabel)})
+							checkbox.Checkbox(d.GuardTop, checkbox.Options{Label: live(guardKey)})
 						}
-						checkbox.Checkbox(d.ReduceMotion, checkbox.Options{Label: prop.Str(reorderListCopy(lang, "ReduceMotion"))})
-						checkbox.Checkbox(d.Wide, checkbox.Options{Label: prop.Str(reorderListCopy(lang, "Wide"))})
+						checkbox.Checkbox(d.ReduceMotion, checkbox.Options{Label: live("ReduceMotion")})
+						checkbox.Checkbox(d.Wide, checkbox.Options{Label: live("Wide")})
 					})
 					button.ActionGroup().Children(func() {
-						button.Button(reorderListCopy(lang, "FocusFirst"), button.Options{
+						button.Button(live("FocusFirst"), button.Options{
 							Style: button.Style{Variant: button.Neutral, Size: button.Small},
 						}).OnClick(func() {
 							if d.Disabled.Peek() {
@@ -558,35 +574,35 @@ func (s *State) reorderListSections(index int) documentDetail {
 							}
 						})
 						if index == 0 {
-							button.Button(reorderListCopy(lang, "Reverse"), button.Options{
+							button.Button(live("Reverse"), button.Options{
 								Style: button.Style{Variant: button.Neutral, Size: button.Small},
 							}).OnClick(func() {
 								d.reverse()
 								d.LastReceipt.Set("")
 							})
 
-							button.Button(reorderListCopy(lang, "Clear"), button.Options{
+							button.Button(live("Clear"), button.Options{
 								Style: button.Style{Variant: button.Neutral, Size: button.Small},
 							}).OnClick(func() {
 								d.Order.Set(new([]int))
 								d.LastReceipt.Set("")
 							})
 						} else if index == 4 {
-							button.Button(reorderListCopy(lang, "VisibilityHideAll"), button.Options{
+							button.Button(live("VisibilityHideAll"), button.Options{
 								Style: button.Style{Variant: button.Neutral, Size: button.Small},
 							}).OnClick(func() {
 								d.setAllVisible(false)
-								d.LastReceipt.Set(reorderListCopy(lang, "VisibilityHiddenAllReceipt"))
+								d.LastReceipt.Set(reorderListCopy(c.Locale(), "VisibilityHiddenAllReceipt"))
 							})
 
-							button.Button(reorderListCopy(lang, "VisibilityShowAll"), button.Options{
+							button.Button(live("VisibilityShowAll"), button.Options{
 								Style: button.Style{Variant: button.Neutral, Size: button.Small},
 							}).OnClick(func() {
 								d.setAllVisible(true)
-								d.LastReceipt.Set(reorderListCopy(lang, "VisibilityShownAllReceipt"))
+								d.LastReceipt.Set(reorderListCopy(c.Locale(), "VisibilityShownAllReceipt"))
 							})
 						} else {
-							button.Button(reorderListCopy(lang, "LocateLast"), button.Options{
+							button.Button(live("LocateLast"), button.Options{
 								Style: button.Style{Variant: button.Neutral, Size: button.Small},
 							}).OnClick(func() {
 								items := d.navigationItems(index)
@@ -596,7 +612,7 @@ func (s *State) reorderListSections(index int) documentDetail {
 							})
 						}
 
-						button.Button(reorderListCopy(lang, "Reset"), button.Options{
+						button.Button(live("Reset"), button.Options{
 							Style: button.Style{Variant: button.Neutral, Size: button.Small},
 						}).OnClick(func() {
 							d.reset(index)

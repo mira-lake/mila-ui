@@ -536,10 +536,13 @@ pkg ui/card
   const ToolIconSand ToolIconTone = 6
   const ToolIconTeal ToolIconTone = 5
   const ToolIconThink ToolIconTone = 4
+  const TranslationViewOriginal TranslationView = 1
+  const TranslationViewTranslated TranslationView = 0
   func ExpandableCard(expanded *ui.Signal[bool], o ExpandableCardOptions, content func()) ui.Element
   func NewRecapState() *RecapState
   func NewToolGroupState() *ToolGroupState
   func Recap(state *RecapState, o ToolCallOptions) ui.Element
+  func ThinkingCard(expanded *ui.Signal[bool], o ThinkingCardOptions) ui.Element
   func ToolCall(expanded *ui.Signal[bool], o ToolCallOptions) ui.Element
   func ToolGroup(state *ToolGroupState, o ToolGroupOptions) ui.Element
   func ToolIconTint(tok *theme.Tokens, tone ToolIconTone, tint theme.Tint) style.Color
@@ -563,6 +566,32 @@ pkg ui/card
   type RecapState struct
     method (*RecapState) IsExpanded() bool
     method (*RecapState) SetExpanded(open bool)
+  type ThinkingCardOptions struct
+    field Name prop.Text
+    field OriginalSummary prop.Text
+    field TranslatedSummary prop.Text
+    field Status prop.Text
+    field CompactStatus prop.Text
+    field Elapsed prop.Text
+    field Busy prop.Bool
+    field Failed prop.Bool
+    field Succeeded prop.Bool
+    field TranslationReady prop.Bool
+    field HideStatusText prop.Bool
+    field View func() TranslationView
+    field OnViewChange func(TranslationView)
+    field TranslatedBadgeLabel prop.Text
+    field OriginalBadgeLabel prop.Text
+    field ShowOriginalLabel prop.Text
+    field ShowTranslatedLabel prop.Text
+    field Icon *ui.SVG
+    field IconTone ToolIconTone
+    field IconColor style.Color
+    field IconTint theme.Tint
+    field NameWidth float32
+    field Style ToolCallStyle
+    field Detail func(TranslationView)
+    field Actions func()
   type ToolCallAction struct
     field Icon *ui.SVG
     field Label string
@@ -634,6 +663,7 @@ pkg ui/card
     method (*ToolGroupState) SetOpen(open bool)
   type ToolGroupStyle uint8
   type ToolIconTone uint8
+  type TranslationView uint8
 
 pkg ui/chart
   const AreaNormalized AreaChartMode = 2
@@ -6456,8 +6486,10 @@ pkg ui/speechbubble
   const TagCommand InlineTagKind = 0
   const TagReference InlineTagKind = 2
   const TagSkill InlineTagKind = 1
+  const TagVerbatim InlineTagKind = 4
   func Attachment(o AttachmentOptions) ui.Element
   func Bubble(o Options) ui.Element
+  func TranslationToggle(o TranslationToggleOptions) ui.Element
   type Alignment int
   type AttachmentOptions struct
     field Name prop.Text
@@ -6492,8 +6524,15 @@ pkg ui/speechbubble
     field Attachments func()
     field AttachmentCount int
     field InlineTags []InlineTag
+    field InlineTagsReader func() []InlineTag
     field InlineTagTint theme.Tint
     field OnInlineTagClick func(InlineTag)
+  type TranslationToggleOptions struct
+    field ShowingOriginal prop.Bool
+    field ShowOriginalLabel prop.Text
+    field ShowTranslatedLabel prop.Text
+    field IconOnly bool
+    field OnToggle func()
 
 pkg ui/spinner
   const Large Size = 24
@@ -7138,6 +7177,7 @@ pkg ui/terrain
     field Days [7]string
     field Hours [168]TerrainHour
     field Revision uint64
+    method (*ActivityTerrainState) Clear()
     method (*ActivityTerrainState) Hour(day int, hour int) (TerrainHour, bool)
     method (*ActivityTerrainState) Replace(days [7]string, hours []TerrainHour) error
     method (*ActivityTerrainState) SetSelected(id string)
@@ -7735,6 +7775,7 @@ pkg ui/theme
     method (Tokens) ToneInteractiveStateStyle(tone Tone, solid bool, hovered bool, pressed bool) style.Attr
     method (Tokens) ToneInteractiveStyle(tone Tone, solid bool) style.Attr
     method (Tokens) ToneSurfaceStyle(tone Tone, solid bool) style.Attr
+    method (Tokens) ValueScale() ValueScaleSpec
   type Tone struct
     field Text style.Color
     field Mark style.Color
@@ -7768,6 +7809,14 @@ pkg ui/theme
     field Display float32
     method (TypographyTokens) Attr(r TextRole) style.Attr
     method (TypographyTokens) Style(r TextRole) TextStyle
+  type ValueScaleSpec struct
+    field Base style.Color
+    field EmptyFacet style.Color
+    field ShadeTarget style.Color
+    field ShadeStrength float32
+    field FloorWeight float32
+    field ZeroOutline bool
+    field LegendZeroBorder style.Color
 
 pkg ui/timer
   const Clock Format = 0
@@ -8122,6 +8171,7 @@ pkg x/composer
   const TriggerEntity TriggerKind = "entity"
   const TriggerMention TriggerKind = "mention"
   const TriggerSkill TriggerKind = "skill"
+  const TriggerVerbatim TriggerKind = "verbatim"
   const TurnBlockBarrier TurnBlockKind = 1
   const TurnBlockBatch TurnBlockKind = 2
   const TurnBlockMessage TurnBlockKind = 0
@@ -8135,7 +8185,9 @@ pkg x/composer
   func DraftBoxShortcutRows(opts DraftBoxOptions) []ShortcutRow
   func ExecutionPanel(state *ExecutionState, o ExecutionOptions, width float32) ui.Element
   func ExecutionPicker(state *ExecutionState, o ExecutionOptions) ui.Element
+  func ExtractVerbatimSpans(text string) (string, []VerbatimSpan)
   func GoalPopover(state *GoalState, o GoalOptions) ui.Element
+  func KeepVerbatimAction(group string) ToolbarAction
   func NewState() *State
   func ReasoningLevelRenderer() ExecutionLevelRenderer
   func ShortcutGuide(shortcut SubmitShortcut, defaultMode SendMode, orchestration bool, escapeStop EscapeStopMode) []ShortcutRow
@@ -8355,6 +8407,7 @@ pkg x/composer
     field ExpandedHeight prop.Float32
     field DisableExpand bool
     field DisablePlanMode bool
+    field VerbatimWrap prop.Bool
     field CollapseOnSubmit bool
     field EscapeStop EscapeStopMode
     field DraftBox DraftBoxOptions
@@ -8511,6 +8564,7 @@ pkg x/composer
     method (*State) TogglePinAction(id string) bool
     method (*State) UnpinAction(id string) bool
     method (*State) UpdateBatch(blockID string, progress BatchProgress) (TurnBlock, bool)
+    method (*State) WrapSelectionVerbatim()
   type Status uint8
   type SubmitEvent struct
     field Text string
@@ -8533,6 +8587,7 @@ pkg x/composer
     field Active bool
     field Pinnable bool
     field IsPlanMode bool
+    field WrapVerbatim bool
     field Disabled bool
     field Group string
     field Completion TriggerKind
@@ -8564,6 +8619,12 @@ pkg x/composer
   type VariantCycleKey struct
     field Key ui.Key
     field Mods ui.Modifiers
+  type VerbatimSpan struct
+    field RawStart int
+    field RawEnd int
+    field PlainStart int
+    field PlainEnd int
+    field Content string
   type VoiceOptions struct
     field Unavailable prop.Text
     field Enabled bool
@@ -9631,6 +9692,8 @@ pkg x/threadpanel
   const SessionCanvasDefaultLeftRailMinWidth float32 = 440
   const SessionCanvasDefaultLeftRailTop float32 = 10
   const SessionCanvasDefaultMaxWidth float32 = 780
+  const TranslationViewOriginal TranslationView = 1
+  const TranslationViewTranslated TranslationView = 0
   const WideSplitThreshold float32 = 520
   func ArtifactView(state *ArtifactViewState, artifact *ui.Signal[*Artifact], o ArtifactViewOptions) ui.Element
   func ArtifactsPanel(state *ArtifactsState, data *ui.Signal[*ArtifactsData], o ArtifactsOptions) ui.Element
@@ -9656,6 +9719,7 @@ pkg x/threadpanel
   func SessionEnvRestoreButton(o SessionEnvRestoreOptions) ui.Element
   func SessionListCanvas[T any, V ui.ListValue[T]](state *SessionCanvasState, items V, key func(T) int, row func(T), o SessionCanvasOptions) ui.Element
   func SessionReply[S ui.StringValue](state *markdown.State, source S, o SessionReplyOptions) ui.Element
+  func TranslationToggle(o TranslationToggleOptions) ui.Element
   type Artifact struct
     field ID string
     field Title string
@@ -10348,6 +10412,24 @@ pkg x/threadpanel
     field Metadata prop.Text
     field FileLinks *markdown.FileLinks
     field Flow *markdown.FlowLayout
+    field TranslatedSource prop.Text
+    field TranslationReady prop.Bool
+    field TranslationView func() TranslationView
+    field OnTranslationViewChange func(TranslationView)
+    field TranslationLabels TranslationToggleLabels
+    field HideTranslationAction bool
+    field Actions func()
+  type TranslationToggleLabels struct
+    field Control prop.Text
+    field ShowOriginal prop.Text
+    field ShowTranslated prop.Text
+    field Translated prop.Text
+    field Original prop.Text
+  type TranslationToggleOptions struct
+    field View func() TranslationView
+    field Labels TranslationToggleLabels
+    field OnChange func(TranslationView)
+  type TranslationView uint8
   type WorkerItem struct
     field ID string
     field Title string

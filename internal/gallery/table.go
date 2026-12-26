@@ -76,6 +76,21 @@ func tableCopy(language, key string, args ...map[string]any) string {
 	return galleryText(language, "table"+key, args...)
 }
 
+func tableText(key string) func() string {
+	return func() string { return tableCopy(ui.Current().Locale(), key) }
+}
+
+func tableCatalogColumns(locale string) []ui.TableColumn {
+	return []ui.TableColumn{
+		{ID: "selection", Title: "", Width: 48, Fixed: true},
+		{ID: "name", Title: tableCopy(locale, "Project"), MinWidth: 168, Sortable: true},
+		{ID: "owner", Title: tableCopy(locale, "Owner"), Width: 140, MinWidth: 112, Sortable: true},
+		{ID: "status", Title: tableCopy(locale, "Status"), Width: 96, MinWidth: 84},
+		{ID: "due", Title: tableCopy(locale, "Due"), Width: 88, MinWidth: 76, Sortable: true},
+		{ID: "score", Title: tableCopy(locale, "Score"), Width: 76, MinWidth: 64, Align: style.End, Sortable: true},
+	}
+}
+
 func cloneTableProjects(rows []tableProject) []tableProject {
 	if rows == nil {
 		return nil
@@ -144,16 +159,7 @@ const tableComfortableMaxWidth float32 = 820
 func renderTable(d *tableDemo, compact bool) {
 	c := ui.Current()
 	tok := theme.TokensOf()
-	locale := c.Locale()
-	columns := [...]ui.TableColumn{
-		{ID: "selection", Title: "", Width: 48, Fixed: true},
-		{ID: "name", Title: tableCopy(locale, "Project"), MinWidth: 168, Sortable: true},
-		{ID: "owner", Title: tableCopy(locale, "Owner"), Width: 140, MinWidth: 112, Sortable: true},
-		{ID: "status", Title: tableCopy(locale, "Status"), Width: 96, MinWidth: 84},
-		{ID: "due", Title: tableCopy(locale, "Due"), Width: 88, MinWidth: 76, Sortable: true},
-		{ID: "score", Title: tableCopy(locale, "Score"), Width: 76, MinWidth: 64, Align: style.End, Sortable: true},
-	}
-	catalog := columns[:]
+	baseCatalog := tableCatalogColumns("en")
 	height := float32(336)
 	if compact {
 		height = 180
@@ -187,22 +193,23 @@ func renderTable(d *tableDemo, compact bool) {
 	}
 	frame.Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(8), style.Align(style.Center)).Children(func() {
-			ui.Text(tableCopy(locale, "Caption")).Style(paintutil.BodySize(tok), style.FontWeight(600))
+			ui.Text(tableText("Caption")).Style(paintutil.BodySize(tok), style.FontWeight(600))
 			if d.Managed {
-				renderColumnMenu(d, catalog)
+				renderColumnMenu(d, tableCatalogColumns)
 			}
 			ui.Box().Style(style.Grow(1))
 			if !compact || d.Managed {
-				button.StyleButton(ui.Button(tableCopy(locale, "ResetSort")), button.Style{Size: button.Small}).Disabled(func() bool { return d.Sort.Get().Column == "" }).OnClick(func() { d.Sort.Set(ui.SortOrder{}) })
+				button.StyleButton(ui.Button(tableText("ResetSort")), button.Style{Size: button.Small}).Disabled(func() bool { return d.Sort.Get().Column == "" }).OnClick(func() { d.Sort.Set(ui.SortOrder{}) })
 			}
 		})
 
 		if d.Managed {
 			ui.Show(func() bool { return d.Sort.Get().Column != "" }, func() {
 				ui.Text(func() string {
+					locale := c.Locale()
 					order := d.Sort.Get()
 					label := order.Column
-					for _, col := range catalog {
+					for _, col := range tableCatalogColumns(locale) {
 						if col.ID == order.Column {
 							label = col.Title
 						}
@@ -219,7 +226,7 @@ func renderTable(d *tableDemo, compact bool) {
 				}).Style(paintutil.CaptionSize(tok), style.TextColor(style.Palette.TextMuted)).Role(ui.RoleStatus)
 			})
 		}
-		build := func(columns []ui.TableColumn) {
+		build := func(locale string, columns []ui.TableColumn) {
 			headerCell := func(cell ui.Element, col int) {
 				if columns[col].ID != "selection" {
 					return
@@ -272,35 +279,42 @@ func renderTable(d *tableDemo, compact bool) {
 		}
 		if d.Managed {
 			readers.WatchFunc(d.Layout.Get, func(layout, _ ui.TableLayout) {
-				d.ColumnLayout.Project(&layout, catalog, nil)
+				d.ColumnLayout.Project(&layout, baseCatalog, nil)
 				d.Layout.Set(layout)
 			}, ui.TableLayout.Equal)
-			ui.DynamicOn(func() uint64 {
+			type managedKey struct {
+				mask   uint64
+				locale string
+			}
+			ui.DynamicOn(func() managedKey {
 				var mask uint64
-				for i, col := range catalog {
+				for i, col := range baseCatalog {
 					if d.Hidden.Has(col.ID) {
 						mask |= 1 << uint(i)
 					}
 				}
-				return mask
-			}, func(mask uint64) {
+				return managedKey{mask: mask, locale: c.Locale()}
+			}, func(k managedKey) {
+				catalog := tableCatalogColumns(k.locale)
 				hidden := make(map[string]bool)
 				for i, col := range catalog {
-					if mask&(1<<uint(i)) != 0 {
+					if k.mask&(1<<uint(i)) != 0 {
 						hidden[col.ID] = true
 					}
 				}
 				layout := d.Layout.Peek()
-				build(d.ColumnLayout.Project(&layout, catalog, hidden))
+				build(k.locale, d.ColumnLayout.Project(&layout, catalog, hidden))
 			})
 		} else {
-			build(catalog)
+			ui.DynamicOn(c.Locale, func(locale string) {
+				build(locale, tableCatalogColumns(locale))
+			})
 		}
 		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Gap(12), style.Align(style.Center)).Children(func() {
-			ui.Text(func() string { return tableCopy(locale, "Selection", map[string]any{"count": d.Selected.Len()}) }).Style(paintutil.CaptionSize(tok), style.TextColor(style.Palette.TextMuted)).Role(ui.RoleStatus)
+			ui.Text(func() string { return tableCopy(c.Locale(), "Selection", map[string]any{"count": d.Selected.Len()}) }).Style(paintutil.CaptionSize(tok), style.TextColor(style.Palette.TextMuted)).Role(ui.RoleStatus)
 			ui.Box().Style(style.Grow(1))
 
-			button.StyleButton(ui.Button(tableCopy(locale, "Clear")), button.Style{Size: button.Small}).Disabled(func() bool { return d.Selected.Len() == 0 }).OnClick(func() { d.Selected.Clear() })
+			button.StyleButton(ui.Button(tableText("Clear")), button.Style{Size: button.Small}).Disabled(func() bool { return d.Selected.Len() == 0 }).OnClick(func() { d.Selected.Clear() })
 		})
 	})
 }

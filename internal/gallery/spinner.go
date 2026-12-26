@@ -5,7 +5,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
-	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -56,7 +55,6 @@ func (s *State) spinnerSections() documentDetail {
 			ID:    "sizes",
 			Title: galleryText(s.locale, "spinnerExample"),
 			Preview: func(_ float32) {
-				locale := ui.Current().Locale()
 				ui.Column().Style(style.Align(style.Center), style.Padding(20), style.Gap(32)).Children(func() {
 					renderSpinnerSizes(d)
 					ui.Row().Style(style.Gap(10), style.Align(style.Center)).Children(func() {
@@ -66,15 +64,14 @@ func (s *State) spinnerSections() documentDetail {
 							})
 						})
 
-						ui.Text(galleryText(locale, "spinnerSaving")).Style(paintutil.BodySize(theme.TokensOf()))
+						ui.Text(liveGallery("spinnerSaving")).Style(paintutil.BodySize(theme.TokensOf()))
 					})
 				})
 			},
 			Settings: func() {
-				locale := ui.Current().Locale()
 				ui.Row().Style(style.Wrap(true), style.Gap(16)).Children(func() {
-					checkbox.Checkbox(d.hideTrack, checkbox.Options{Label: prop.Str(galleryText(locale, "spinnerHideTrack"))})
-					checkbox.Checkbox(d.reduced, checkbox.Options{Label: prop.Str(galleryText(locale, "spinnerReduced"))})
+					checkbox.Checkbox(d.hideTrack, checkbox.Options{Label: liveGallery("spinnerHideTrack")})
+					checkbox.Checkbox(d.reduced, checkbox.Options{Label: liveGallery("spinnerReduced")})
 				})
 			},
 		}},

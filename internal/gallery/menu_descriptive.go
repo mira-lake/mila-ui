@@ -4,7 +4,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
-	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 const descriptiveMenuID = "menu-descriptive"
@@ -50,8 +49,8 @@ func (d *descriptiveMenuDemo) init() {
 func renderDescriptiveMenu(d *descriptiveMenuDemo) {
 	c := ui.Current()
 	d.init()
-	menu.DropdownMenu(d.Open, descriptiveMenuGroups(c.Locale()), menu.Options{
-		Label: prop.Str(descriptiveMenuCopy(c.Locale(), "Add")), Width: 360, MaxHeight: 420,
+	menu.DropdownMenu(d.Open, func() []menu.MenuGroup { return descriptiveMenuGroups(c.Locale()) }, menu.Options{
+		Label: liveText(descriptiveMenuCopy, "Add"), Width: 360, MaxHeight: 420,
 		OnAction: func(id string) { d.Last.Set(id) },
 	})
 }
@@ -71,10 +70,10 @@ func (s *State) descriptiveMenuSections() documentDetail {
 			},
 			Feedback: func() {
 				c := ui.Current()
-				groups := descriptiveMenuGroups(c.Locale())
 				ui.Show(textDiffers(d.Last, ""), func() {
 					ui.Text(func() string {
-						return galleryText(c.Locale(), "menuIntent", map[string]any{"action": menuIntentLabel(groups, d.Last.Get())})
+						locale := c.Locale()
+						return galleryText(locale, "menuIntent", map[string]any{"action": menuIntentLabel(descriptiveMenuGroups(locale), d.Last.Get())})
 					}).Role(ui.RoleStatus)
 				})
 			},

@@ -218,7 +218,7 @@ func renderCodeBlockAtWidth(index int, d *codeBlockDemo, globalStyle codeblock.C
 	}
 	if index == 5 {
 		o.Actions = func() {
-			button.IconButton(codeBlockCopy(c.Locale(), "CopyName"), icons.FileText(), button.Style{Variant: button.Quiet, Size: button.Small}).Style(style.Width(24), style.Height(24)).KeepFocus().OnClick(func() { c.WriteClipboard(prop.ReadText(peekPres().Title)) })
+			button.IconButton(liveText(codeBlockCopy, "CopyName"), icons.FileText(), button.Style{Variant: button.Quiet, Size: button.Small}).Style(style.Width(24), style.Height(24)).KeepFocus().OnClick(func() { c.WriteClipboard(prop.ReadText(peekPres().Title)) })
 		}
 	}
 	fixed := codeblock.CodeStyleAuto
@@ -233,10 +233,10 @@ func renderCodeBlockAtWidth(index int, d *codeBlockDemo, globalStyle codeblock.C
 }
 
 // The toolbar and the settings row edit the same reader preference.
-func codePreference(label string, read func() bool, write func(bool)) {
+func codePreference(label prop.Text, read func() bool, write func(bool)) {
 	value := ui.NewSignal(ui.Untrack(read))
 	ui.Watch(read, func(on, _ bool) { value.Set(on) })
-	checkbox.Checkbox(value, checkbox.Options{Label: prop.Str(label)}).OnChange(func() { write(value.Peek()) })
+	checkbox.Checkbox(value, checkbox.Options{Label: label}).OnChange(func() { write(value.Peek()) })
 }
 
 func codeLabeledField(key string, label func() string, width float32, control func()) {
@@ -280,9 +280,17 @@ func (s *State) codeBlockSections(index int) documentDetail {
 	if index == 4 {
 		feedback = func() {
 			c := ui.Current()
-			ui.Show(d.Unknown, func() {
-				ui.Text(codeBlockCopy(c.Locale(), "PlainFallback")).Style(theme.TextRoleStyle(theme.TextCaption), style.TextColor(style.Palette.TextMuted))
-			})
+			ui.Text(func() string {
+				locale := c.Locale()
+				if d.Unknown.Get() {
+					return codeBlockCopy(locale, "PlainFallback")
+				}
+				lang := d.Language.Get()
+				if lang == "plain" {
+					lang = codeBlockCopy(locale, "Plain")
+				}
+				return galleryText(locale, "codeBlockActiveLanguage", map[string]any{"language": lang})
+			}).Role(ui.RoleStatus).Style(theme.TextRoleStyle(theme.TextCaption), style.TextColor(style.Palette.TextMuted))
 		}
 	}
 	return documentDetail{
@@ -315,11 +323,11 @@ func (s *State) codeBlockSections(index int) documentDetail {
 				c := ui.Current()
 				ui.Row().Style(style.Wrap(true), style.Gap(16), style.Align(style.Center)).Children(func() {
 					if index != 10 {
-						codePreference(codeBlockCopy(c.Locale(), "Wrap"), func() bool { return reader().Wrap() }, func(on bool) { d.reader(index).SetWrap(on) })
-						codePreference(codeBlockCopy(c.Locale(), "Numbers"), func() bool { return reader().LineNumbers() }, func(on bool) { d.reader(index).SetLineNumbers(on) })
+						codePreference(liveText(codeBlockCopy, "Wrap"), func() bool { return reader().Wrap() }, func(on bool) { d.reader(index).SetWrap(on) })
+						codePreference(liveText(codeBlockCopy, "Numbers"), func() bool { return reader().LineNumbers() }, func(on bool) { d.reader(index).SetLineNumbers(on) })
 					}
 					if index == 6 {
-						checkbox.Checkbox(d.Highlight, checkbox.Options{Label: func() string { return codeBlockCopy(c.Locale(), "Highlight") }})
+						checkbox.Checkbox(d.Highlight, checkbox.Options{Label: liveText(codeBlockCopy, "Highlight")})
 					}
 				})
 				if index == 4 || index >= 9 {
@@ -336,40 +344,56 @@ func (s *State) codeBlockSections(index int) documentDetail {
 						return out
 					}
 					if index == 4 {
-						langLabel := func() string { return codeBlockCopy(c.Locale(), "Language") }
+						langLabel := liveText(codeBlockCopy, "Language")
 						ui.Row().Key("language-controls").Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Gap(theme.SpaceControl), style.Align(style.End)).Children(func() {
 							codeLabeledField("language", langLabel, 220, func() {
 								picker.Select(d.Language, choices, picker.SelectOptions{Label: langLabel}).Disabled(d.Unknown.Get).Style(style.Width(style.Fill))
 							})
 							ui.Row().Key("unknown-toggle").Style(style.MinHeight(button.Medium.Height()), style.Align(style.Center)).Children(func() {
-								checkbox.Checkbox(d.Unknown, checkbox.Options{Label: func() string { return codeBlockCopy(c.Locale(), "Unknown") }})
+								checkbox.Checkbox(d.Unknown, checkbox.Options{Label: liveText(codeBlockCopy, "Unknown")})
 							})
 						})
 					} else {
-						picker.Select(d.Language, choices, picker.SelectOptions{Label: prop.Str(codeBlockCopy(c.Locale(), "Language"))}).Style(style.Width(220), style.AlignSelf(style.Start))
+						langLabel := liveText(codeBlockCopy, "Language")
+						modeLabel := liveText(codeBlockCopy, "ColorMode")
+						modes := func() []picker.SelectOption {
+							locale := c.Locale()
+							return []picker.SelectOption{
+								{ID: "auto", Label: codeBlockCopy(locale, "ModeAuto")},
+								{ID: "light", Label: codeBlockCopy(locale, "ModeLight")},
+								{ID: "dark", Label: codeBlockCopy(locale, "ModeDark")},
+							}
+						}
+						ui.Row().Key("theme-settings").Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Gap(theme.SpaceControl), style.Align(style.End)).Children(func() {
+							codeLabeledField("language", langLabel, 220, func() {
+								picker.Select(d.Language, choices, picker.SelectOptions{Label: langLabel}).Style(style.Width(style.Fill))
+							})
+							if index == 9 {
+								themeLabel := liveText(codeBlockCopy, "Theme")
+								codeLabeledField("style", themeLabel, 220, func() {
+									picker.Select(d.Style, codeBlockStyles, picker.SelectOptions{Label: themeLabel}).Style(style.Width(style.Fill))
+								})
+							}
+							codeLabeledField("color-mode", modeLabel, 220, func() {
+								picker.Select(d.ColorMode, modes, picker.SelectOptions{Label: modeLabel}).Style(style.Width(style.Fill))
+							})
+						})
 					}
-				}
-				if index >= 9 {
-					if index == 9 {
-						picker.Select(d.Style, codeBlockStyles, picker.SelectOptions{Label: prop.Str(codeBlockCopy(c.Locale(), "Theme"))}).Style(style.Width(220), style.AlignSelf(style.Start))
-					}
-					modes := []picker.SelectOption{{ID: "auto", Label: codeBlockCopy(c.Locale(), "ModeAuto")}, {ID: "light", Label: codeBlockCopy(c.Locale(), "ModeLight")}, {ID: "dark", Label: codeBlockCopy(c.Locale(), "ModeDark")}}
-					picker.Select(d.ColorMode, modes, picker.SelectOptions{Label: prop.Str(codeBlockCopy(c.Locale(), "ColorMode"))}).Style(style.Width(220), style.AlignSelf(style.Start))
 				}
 				if index == 7 {
 					ui.Row().Style(style.Wrap(true), style.Gap(8)).Children(func() {
-						button.Button(codeBlockCopy(c.Locale(), "Append"), button.Options{Style: button.Style{}}).Disabled(func() bool { return d.Step.Get() >= len(codeBlockUpdateParts) }).OnClick(func() {
+						button.Button(liveText(codeBlockCopy, "Append"), button.Options{Style: button.Style{}}).Disabled(func() bool { return d.Step.Get() >= len(codeBlockUpdateParts) }).OnClick(func() {
 							if n := d.Step.Peek(); n < len(codeBlockUpdateParts) {
 								d.Step.Set(n + 1)
 							}
 						})
-						button.Button(codeBlockCopy(c.Locale(), "Reset"), button.Options{}).OnClick(func() { d.Step.Set(0) })
+						button.Button(liveText(codeBlockCopy, "Reset"), button.Options{}).OnClick(func() { d.Step.Set(0) })
 					})
 				}
 				if index == 8 {
 					ui.Row().Style(style.Wrap(true), style.Gap(8)).Children(func() {
-						button.Button(codeBlockCopy(c.Locale(), "MidLine"), button.Options{}).OnClick(func() { d.reader(index).ScrollTo(5000) })
-						button.Button(codeBlockCopy(c.Locale(), "LastLine"), button.Options{}).OnClick(func() { d.reader(index).ScrollTo(10000) })
+						button.Button(liveText(codeBlockCopy, "MidLine"), button.Options{}).OnClick(func() { d.reader(index).ScrollTo(5000) })
+						button.Button(liveText(codeBlockCopy, "LastLine"), button.Options{}).OnClick(func() { d.reader(index).ScrollTo(10000) })
 					})
 				}
 			},

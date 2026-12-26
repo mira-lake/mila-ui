@@ -1,0 +1,321 @@
+package composer_test
+
+import (
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/x/composer"
+)
+
+func TestComposerVerbatimWrapAndExtraction(t *testing.T) {
+	st := composer.NewState()
+	defer st.Close()
+	var editor *ui.TextAreaElement
+	var submitted composer.SubmitEvent
+
+	h := testkit.New(t, func() {
+		composer.Composer(st, composer.Options{
+			SubmitShortcut: composer.SubmitEnter,
+			VerbatimWrap:   prop.True,
+			OnEditor:       func(ed *ui.TextAreaElement) { editor = ed },
+			Toolbar: composer.ToolbarOptions{
+				Actions: func() []composer.ToolbarAction {
+					return []composer.ToolbarAction{
+						composer.KeepVerbatimAction("Translation"),
+					}
+				},
+			},
+			OnSubmit: func(ev composer.SubmitEvent) {
+				submitted = ev
+			},
+		}).Key("verbatim-test-composer")
+	}, testkit.WithSize(720, 480))
+	tt := h.Tester
+	tt.SetLocale("zh-Hans")
+
+	if editor == nil {
+		t.Fatal("OnEditor was not invoked")
+	}
+
+	// Inserting an empty verbatim block places caret between [[ and ]].
+	st.Text = "把标题改成 "
+	st.Refresh()
+	tt.Frame()
+	n := len([]rune(st.Text))
+	editor.SetTextSelection(n, n)
+	tt.Frame()
+
+	st.WrapSelectionVerbatim()
+	tt.Frame()
+	if st.Text != "把标题改成 [[]]" {
+		t.Fatalf("Text after WrapSelectionVerbatim = %q, want %q", st.Text, "把标题改成 [[]]")
+	}
+	lo, hi := st.TextSelection()
+	if lo != 8 || hi != 8 {
+		t.Fatalf("caret after WrapSelectionVerbatim = (%d, %d), want (8, 8)", lo, hi)
+	}
+
+	// Selecting existing text wraps it and places caret after closing ]].
+	st.Text = "把按钮改成确认删除即可"
+	st.Refresh()
+	tt.Frame()
+	editor.SetTextSelection(5, 9)
+	tt.Frame()
+	st.WrapSelectionVerbatim()
+	tt.Frame()
+	if st.Text != "把按钮改成[[确认删除]]即可" {
+		t.Fatalf("Text after wrapping selection = %q", st.Text)
+	}
+
+	plain, spans := composer.ExtractVerbatimSpans(st.Text)
+	if plain != "把按钮改成确认删除即可" {
+		t.Fatalf("plain = %q", plain)
+	}
+	if len(spans) != 1 || spans[0].Content != "确认删除" || plain[spans[0].PlainStart:spans[0].PlainEnd] != "确认删除" {
+		t.Fatalf("unexpected extracted spans: %+v", spans)
+	}
+
+	// Verify real live typing of "[[" auto-pairs into "[[]]" with caret inside.
+	st.Text = ""
+	st.Refresh()
+	tt.Frame()
+	editor.Focus()
+	tt.Frame()
+	tt.Type("改成[[")
+	tt.Frame()
+	if st.Text != "改成[[]]" {
+		t.Fatalf("Text after typing [[ = %q, want %q", st.Text, "改成[[]]")
+	}
+	lo, hi = st.TextSelection()
+	if lo != 4 || hi != 4 {
+		t.Fatalf("caret after typing [[ = (%d, %d), want (4, 4)", lo, hi)
+	}
+	tt.Type("确认删除")
+	tt.Frame()
+	if st.Text != "改成[[确认删除]]" {
+		t.Fatalf("Text after typing inside auto-paired block = %q, want %q", st.Text, "改成[[确认删除]]")
+	}
+
+	// Move cursor past closing brackets and continue typing normal text.
+	tt.Key(0, ui.KeyRight)
+	tt.Key(0, ui.KeyRight)
+	tt.Type("即可")
+	tt.Frame()
+	if st.Text != "改成[[确认删除]]即可" {
+		t.Fatalf("Text after moving past ]] = %q, want %q", st.Text, "改成[[确认删除]]即可")
+	}
+
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if submitted.Text != "改成[[确认删除]]即可" {
+		t.Fatalf("submitted.Text = %q, want %q", submitted.Text, "改成[[确认删除]]即可")
+	}
+
+	// Verify atomic two-step Backspace deletion + Escape disarm + synthetic outer pad passthrough.
+	st.Text = "12312[[1231]]"
+	st.Refresh()
+	tt.Frame()
+	editor.Focus()
+	tt.Frame()
+	// Place caret at the trailing edge of [[1231]] ("12312 \u00A0[[1231]]\u00A0" = 16 runes).
+	editor.SetTextSelection(16, 16)
+	tt.Frame()
+	tt.Key(0, ui.KeyBackspace)
+	tt.Frame()
+	lo, hi = st.TextSelection()
+	if lo != 5 || hi != 13 {
+		t.Fatalf("1st Backspace did not arm verbatim pill: sel=(%d,%d), want (5,13)", lo, hi)
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	lo, hi = st.TextSelection()
+	if lo != 13 || hi != 13 {
+		t.Fatalf("Escape did not disarm verbatim pill: sel=(%d,%d), want (13,13)", lo, hi)
+	}
+	// Arm again and press Backspace a second time to delete the entire pill atomically.
+	tt.Key(0, ui.KeyBackspace)
+	tt.Frame()
+	tt.Key(0, ui.KeyBackspace)
+	tt.Frame()
+	if st.Text != "12312" {
+		t.Fatalf("2nd Backspace did not delete armed verbatim pill: Text=%q, want %q", st.Text, "12312")
+	}
+
+	// Backspace immediately before a touching verbatim pill deletes the preceding char cleanly through outer pad.
+	st.Text = "12312[[1231]]"
+	st.Refresh()
+	tt.Frame()
+	// Caret after "12312 " (before leading inner pad of [[1231]]): display index 6.
+	editor.SetTextSelection(6, 6)
+	tt.Frame()
+	tt.Key(0, ui.KeyBackspace)
+	tt.Frame()
+	if st.Text != "1231[[1231]]" {
+		t.Fatalf("Backspace before touching verbatim pill = %q, want %q", st.Text, "1231[[1231]]")
+	}
+
+	// Delete immediately after a touching verbatim pill deletes the following char cleanly through outer pad.
+	st.Text = "[[1231]]12312"
+	st.Refresh()
+	tt.Frame()
+	// Display is "\u00A0[[1231]]\u00A0 12312": pillRuneEnd is 10, right before synthetic outer space at 10.
+	editor.SetTextSelection(10, 10)
+	tt.Frame()
+	tt.Key(0, ui.KeyDelete)
+	tt.Frame()
+	if st.Text != "[[1231]]2312" {
+		t.Fatalf("Delete after touching verbatim pill = %q, want %q", st.Text, "[[1231]]2312")
+	}
+}
+
+func TestComposerWrapSelectionVerbatimRejectsInvalidSelections(t *testing.T) {
+	st := composer.NewState()
+	defer st.Close()
+	var editor *ui.TextAreaElement
+
+	h := testkit.New(t, func() {
+		composer.Composer(st, composer.Options{
+			SubmitShortcut: composer.SubmitEnter,
+			VerbatimWrap:   prop.True,
+			OnEditor:       func(ed *ui.TextAreaElement) { editor = ed },
+		}).Key("verbatim-reject-test-composer")
+	}, testkit.WithSize(720, 480))
+	tt := h.Tester
+	tt.SetLocale("zh-Hans")
+
+	if editor == nil {
+		t.Fatal("OnEditor was not invoked")
+	}
+
+	setDraftAndDisplaySel := func(t *testing.T, text string, dispLo, dispHi, wantCanonLo, wantCanonHi int) {
+		t.Helper()
+		st.Text = text
+		st.Refresh()
+		tt.Frame()
+		editor.Focus()
+		tt.Frame()
+		editor.SetTextSelection(dispLo, dispHi)
+		tt.Frame()
+		gotLo, gotHi := st.TextSelection()
+		if gotLo != wantCanonLo || gotHi != wantCanonHi {
+			t.Fatalf("setup selection for %q display(%d,%d) = canon(%d,%d), want (%d,%d)",
+				text, dispLo, dispHi, gotLo, gotHi, wantCanonLo, wantCanonHi)
+		}
+	}
+
+	t.Run("multiline_selection", func(t *testing.T) {
+		for _, tc := range []struct {
+			name   string
+			text   string
+			lo, hi int
+		}{
+			{name: "lf", text: "第一行\n第二行", lo: 0, hi: 7},
+			{name: "crlf", text: "line1\r\nline2", lo: 2, hi: 10},
+			{name: "cr", text: "line1\rline2", lo: 3, hi: 8},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				setDraftAndDisplaySel(t, tc.text, tc.lo, tc.hi, tc.lo, tc.hi)
+				st.WrapSelectionVerbatim()
+				tt.Frame()
+				if st.Text != tc.text {
+					t.Fatalf("multiline selection mutated Text = %q, want %q", st.Text, tc.text)
+				}
+				lo, hi := st.TextSelection()
+				if lo != tc.lo || hi != tc.hi {
+					t.Fatalf("multiline selection changed selection = (%d,%d), want (%d,%d)", lo, hi, tc.lo, tc.hi)
+				}
+			})
+		}
+
+		// A single-line selection within a multiline draft still wraps cleanly.
+		setDraftAndDisplaySel(t, "第一行\n第二行", 4, 7, 4, 7)
+		st.WrapSelectionVerbatim()
+		tt.Frame()
+		if st.Text != "第一行\n[[第二行]]" {
+			t.Fatalf("single-line selection inside multiline draft = %q, want %q", st.Text, "第一行\n[[第二行]]")
+		}
+		plain, spans := composer.ExtractVerbatimSpans(st.Text)
+		if plain != "第一行\n第二行" || len(spans) != 1 || spans[0].Content != "第二行" {
+			t.Fatalf("ExtractVerbatimSpans(%q) = (%q, %+v)", st.Text, plain, spans)
+		}
+	})
+
+	t.Run("nested_and_delimited_selections", func(t *testing.T) {
+		// Display for "把[[确认删除]]改掉":
+		// 0:把 1:' ' 2:\u00A0 3:[ 4:[ 5:确 6:认 7:删 8:除 9:] 10:] 11:\u00A0 12:' ' 13:改 14:掉
+		const asciiBlock = "把[[确认删除]]改掉"
+		for _, tc := range []struct {
+			name                string
+			text                string
+			dispLo, dispHi      int
+			wantCanonLo, wantHi int
+		}{
+			{name: "caret_inside_ascii_block", text: asciiBlock, dispLo: 7, dispHi: 7, wantCanonLo: 5, wantHi: 5},
+			{name: "selection_inside_ascii_block", text: asciiBlock, dispLo: 5, dispHi: 7, wantCanonLo: 3, wantHi: 5},
+			{name: "selection_overlapping_left", text: asciiBlock, dispLo: 0, dispHi: 7, wantCanonLo: 0, wantHi: 5},
+			{name: "selection_overlapping_right", text: asciiBlock, dispLo: 7, dispHi: 15, wantCanonLo: 5, wantHi: 11},
+			{name: "selection_enclosing_block", text: asciiBlock, dispLo: 0, dispHi: 15, wantCanonLo: 0, wantHi: 11},
+			{name: "caret_inside_fullwidth_block", text: "把【【确认删除】】改掉", dispLo: 7, dispHi: 7, wantCanonLo: 5, wantHi: 5},
+			{name: "selection_with_ascii_open", text: "keep [[open token", dispLo: 0, dispHi: 11, wantCanonLo: 0, wantHi: 11},
+			{name: "selection_with_ascii_close", text: "keep close]] token", dispLo: 5, dispHi: 12, wantCanonLo: 5, wantHi: 12},
+			{name: "selection_with_fullwidth_open", text: "keep 【【open token", dispLo: 0, dispHi: 11, wantCanonLo: 0, wantHi: 11},
+			{name: "selection_with_fullwidth_close", text: "keep close】】 token", dispLo: 5, dispHi: 12, wantCanonLo: 5, wantHi: 12},
+			{name: "ambiguous_preceding_bracket", text: "arr[0]", dispLo: 4, dispHi: 5, wantCanonLo: 4, wantHi: 5},
+			{name: "ambiguous_trailing_bracket", text: "keep a[0] safe", dispLo: 5, dispHi: 9, wantCanonLo: 5, wantHi: 9},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				setDraftAndDisplaySel(t, tc.text, tc.dispLo, tc.dispHi, tc.wantCanonLo, tc.wantHi)
+				st.WrapSelectionVerbatim()
+				tt.Frame()
+				if st.Text != tc.text {
+					t.Fatalf("invalid wrap mutated Text = %q, want %q", st.Text, tc.text)
+				}
+				lo, hi := st.TextSelection()
+				if lo != tc.wantCanonLo || hi != tc.wantHi {
+					t.Fatalf("invalid wrap changed selection = (%d,%d), want (%d,%d)", lo, hi, tc.wantCanonLo, tc.wantHi)
+				}
+			})
+		}
+
+		// Wrapping a disjoint selection next to an existing span succeeds cleanly.
+		// Display for "[[alpha]] beta": "\u00A0[[alpha]]\u00A0 beta" (len 16; "beta" at 12..16, canon 10..14).
+		setDraftAndDisplaySel(t, "[[alpha]] beta", 12, 16, 10, 14)
+		st.WrapSelectionVerbatim()
+		tt.Frame()
+		if st.Text != "[[alpha]] [[beta]]" {
+			t.Fatalf("disjoint wrap = %q, want %q", st.Text, "[[alpha]] [[beta]]")
+		}
+		plain, spans := composer.ExtractVerbatimSpans(st.Text)
+		if plain != "alpha beta" || len(spans) != 2 || spans[0].Content != "alpha" || spans[1].Content != "beta" {
+			t.Fatalf("ExtractVerbatimSpans(%q) = (%q, %+v)", st.Text, plain, spans)
+		}
+	})
+
+	t.Run("fullwidth_and_ascii_empty_block_caret", func(t *testing.T) {
+		// Display for "改成[[]]" and "改成【【】】":
+		// 0:改 1:成 2:' ' 3:\u00A0 4:open0 5:open1 6:close0 7:close1 8:\u00A0
+		// Display index 6 sits between opening and closing delimiters (canon index 4).
+		for _, tc := range []struct {
+			name string
+			text string
+		}{
+			{name: "ascii_empty", text: "改成[[]]"},
+			{name: "fullwidth_empty", text: "改成【【】】"},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				setDraftAndDisplaySel(t, tc.text, 6, 6, 4, 4)
+				st.WrapSelectionVerbatim()
+				tt.Frame()
+				if st.Text != tc.text {
+					t.Fatalf("empty block caret mutated Text = %q, want %q", st.Text, tc.text)
+				}
+				lo, hi := st.TextSelection()
+				if lo != 4 || hi != 4 {
+					t.Fatalf("empty block caret moved to (%d,%d), want (4,4)", lo, hi)
+				}
+			})
+		}
+	})
+}

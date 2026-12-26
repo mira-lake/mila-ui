@@ -269,17 +269,6 @@ func renderValueBarCostCell(cost float64, known bool, timing table.ValueBarEntra
 func renderValueBarTable(d *valueBarTableDemo, compact bool) {
 	c := ui.Current()
 	tok := theme.TokensOf()
-	locale := c.Locale()
-
-	columns := []ui.TableColumn{
-		{ID: "model", Title: tableCopy(locale, "ValueBarModel"), MinWidth: 168, Sortable: true},
-		{ID: "hours", Title: tableCopy(locale, "ValueBarHours"), Width: 196, MinWidth: 148, Align: style.End, Sortable: true},
-		{ID: "tokens", Title: tableCopy(locale, "ValueBarTokens"), Width: 176, MinWidth: 136, Align: style.End, Sortable: true},
-		{ID: "cost", Title: tableCopy(locale, "ValueBarCost"), Width: 96, MinWidth: 80, Align: style.End, Sortable: true},
-	}
-	if compact {
-		columns = columns[:2]
-	}
 
 	height := float32(308)
 	if compact {
@@ -321,14 +310,14 @@ func renderValueBarTable(d *valueBarTableDemo, compact bool) {
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(10)).Children(func() {
 		if !compact {
 			ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(8), style.Align(style.Center)).Children(func() {
-				ui.Text(tableCopy(locale, "ValueBarCaption")).Style(paintutil.BodySize(tok), style.FontWeight(600))
+				ui.Text(tableText("ValueBarCaption")).Style(paintutil.BodySize(tok), style.FontWeight(600))
 				ui.Box().Style(style.Grow(1))
 
-				button.StyleButton(ui.Button(tableCopy(locale, "ValueBarReplay")), button.Style{Size: button.Small}).
+				button.StyleButton(ui.Button(tableText("ValueBarReplay")), button.Style{Size: button.Small}).
 					Disabled(func() bool { return d.Reduced.Get() || d.Empty.Get() }).
 					OnClick(d.replay)
 
-				button.StyleButton(ui.Button(tableCopy(locale, "ValueBarDefaultOrder")), button.Style{Size: button.Small}).
+				button.StyleButton(ui.Button(tableText("ValueBarDefaultOrder")), button.Style{Size: button.Small}).
 					Disabled(func() bool { return d.Sort.Get() == defaultValueBarSort }).
 					OnClick(func() { d.Sort.Set(defaultValueBarSort) })
 			})
@@ -336,11 +325,21 @@ func renderValueBarTable(d *valueBarTableDemo, compact bool) {
 
 		type timingCfg struct {
 			dur, stag time.Duration
+			locale    string
 		}
 		galleryWithReduced(d.Reduced.Get, func() {
 			ui.DynamicOn(func() timingCfg {
-				return timingCfg{dur: d.entranceDuration(), stag: d.entranceStagger()}
+				return timingCfg{dur: d.entranceDuration(), stag: d.entranceStagger(), locale: c.Locale()}
 			}, func(cfg timingCfg) {
+				columns := []ui.TableColumn{
+					{ID: "model", Title: tableCopy(cfg.locale, "ValueBarModel"), MinWidth: 168, Sortable: true},
+					{ID: "hours", Title: tableCopy(cfg.locale, "ValueBarHours"), Width: 196, MinWidth: 148, Align: style.End, Sortable: true},
+					{ID: "tokens", Title: tableCopy(cfg.locale, "ValueBarTokens"), Width: 176, MinWidth: 136, Align: style.End, Sortable: true},
+					{ID: "cost", Title: tableCopy(cfg.locale, "ValueBarCost"), Width: 96, MinWidth: 80, Align: style.End, Sortable: true},
+				}
+				if compact {
+					columns = columns[:2]
+				}
 				table.Table(func() []string { return snap.Get().ids }, stringKey, columns, func(id string, col int) {
 					row := snap.Peek().byID[id]
 					rowIndex := snap.Peek().pos[id]
@@ -381,7 +380,7 @@ func renderValueBarTable(d *valueBarTableDemo, compact bool) {
 						renderValueBarCostCell(row.CostUSD, row.CostKnown, timing)
 					}
 				}, table.Options{
-					Label:                 prop.Str(tableCopy(locale, "ValueBarCaption")),
+					Label:                 prop.Str(tableCopy(cfg.locale, "ValueBarCaption")),
 					Sort:                  d.Sort,
 					Layout:                d.Layout,
 					HideSortColumnSurface: prop.True,
@@ -401,26 +400,24 @@ func (s *State) tableValueBarsSections() documentDetail {
 				renderValueBarTable(d, false)
 			},
 			Settings: func() {
-				c := ui.Current()
-				locale := c.Locale()
 				tok := theme.TokensOf()
-				durLabel := tableCopy(locale, "ValueBarDuration")
-				stagLabel := tableCopy(locale, "ValueBarStagger")
+				durLabel := tableText("ValueBarDuration")
+				stagLabel := tableText("ValueBarStagger")
 				ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(14)).Children(func() {
 					ui.Row().Style(style.Wrap(true), style.Gap(16), style.Align(style.Center)).Children(func() {
-						checkbox.Checkbox(d.Reduced, checkbox.Options{Label: prop.Str(tableCopy(locale, "ReduceMotion"))})
-						checkbox.Checkbox(d.Empty, checkbox.Options{Label: prop.Str(tableCopy(locale, "Empty"))})
+						checkbox.Checkbox(d.Reduced, checkbox.Options{Label: tableText("ReduceMotion")})
+						checkbox.Checkbox(d.Empty, checkbox.Options{Label: tableText("Empty")})
 					})
 					ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(20)).Children(func() {
 						ui.Column().Style(style.MinWidth(220), style.Grow(1), style.Gap(6)).Children(func() {
 							ui.Text(durLabel).Style(paintutil.SecondaryCaption(tok))
 							slider.Input(d.DurationMs, 100, 3000, slider.SliderInputOptions{
 								Options: slider.Options{
-									Label:    prop.Str(durLabel),
+									Label:    durLabel,
 									Step:     1,
 									OnChange: d.replay,
 								},
-								InputLabel: prop.Str(durLabel),
+								InputLabel: durLabel,
 							}).Disabled(d.Reduced.Get)
 						})
 
@@ -428,11 +425,11 @@ func (s *State) tableValueBarsSections() documentDetail {
 							ui.Text(stagLabel).Style(paintutil.SecondaryCaption(tok))
 							slider.Input(d.StaggerMs, 0, 300, slider.SliderInputOptions{
 								Options: slider.Options{
-									Label:    prop.Str(stagLabel),
+									Label:    stagLabel,
 									Step:     1,
 									OnChange: d.replay,
 								},
-								InputLabel: prop.Str(stagLabel),
+								InputLabel: stagLabel,
 							}).Disabled(d.Reduced.Get)
 						})
 					})

@@ -3470,5 +3470,18 @@
   "threadPanelArtifactNotFound": "未找到产物",
   "threadPanelChangesSplitterLabel": "调整文件索引宽度",
   "threadPanelChangesIndexPosition": "索引位置",
-  "threadPanelChangesGroupByFolder": "按文件夹分组"
+  "threadPanelChangesGroupByFolder": "按文件夹分组",
+  "thinkingCardName": "思考",
+  "thinkingCardTranslatedBadge": "已翻译",
+  "thinkingCardOriginalBadge": "原文",
+  "thinkingCardShowOriginal": "查看原文",
+  "thinkingCardShowTranslated": "查看译文",
+  "translationToggleControl": "译文切换",
+  "translationShowOriginal": "查看原文",
+  "translationShowTranslated": "查看译文",
+  "translationOriginalShort": "原文",
+  "translationTranslatedShort": "译文",
+  "composerKeepVerbatimLabel": "保留原文",
+  "composerKeepVerbatimDesc": "不经翻译，原样发送给模型",
+  "speechBubbleVerbatimDetail": "保留原文，不参与翻译"
 }

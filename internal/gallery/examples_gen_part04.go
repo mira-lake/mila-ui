@@ -394,6 +394,23 @@ composer.Composer(&model.Composer, composer.Options{
 	OnSubmit:    sendMessage,
 	OnStop:      stopTurn,
 }).Key("chat-composer")`, "examples/composer/advanced.go", true
+	case "Composer-09":
+		return `// Retain state on the owning window and call state.Close() on permanent retirement.
+composer.Composer(state, composer.Options{
+	SubmitShortcut: composer.SubmitEnter,
+	VerbatimWrap:   prop.True,
+	Toolbar: composer.ToolbarOptions{
+		Actions: func() []composer.ToolbarAction {
+			return []composer.ToolbarAction{
+				composer.KeepVerbatimAction("Translation"),
+			}
+		},
+	},
+	OnSubmit: func(ev composer.SubmitEvent) {
+		plain, spans := composer.ExtractVerbatimSpans(ev.Text)
+		sendMessage(plain, spans)
+	},
+}).Key("verbatim-composer")`, "examples/composer/advanced.go", true
 	case "Context-01":
 		return `snapshot := meter.ContextSnapshot{
 	Readable:  true,

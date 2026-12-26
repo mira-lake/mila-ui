@@ -243,13 +243,23 @@ func matchUnderPanel(st *editor.State, sel editor.Selection, start, panel ui.Rec
 // invalidates a hold even when the host returns to the original buffer.
 func (v *view) bindInput(root ui.Element) {
 	var composing *editor.Buffer
-	ui.OnCleanup(func() { composing = nil })
+	ui.OnCleanup(func() {
+		composing = nil
+	})
 	readers.WatchSnapshot(v.version.Get, func(next, prev *source) {
 		if prev == nil || next.owner != prev.owner {
 			composing = nil
 			v.owner = next.owner
 			v.generation++
+			if next.buffer != nil {
+				v.syncedVer = next.buffer.Version()
+			} else {
+				v.syncedVer = 0
+			}
 			return
+		}
+		if next.version != prev.version {
+			v.syncSharedPeers(next.buffer, next.version)
 		}
 		// Each provisional edit clears redo. If undo restored a previous
 		// version, the native client still targets the old marked span.
@@ -440,4 +450,37 @@ func (v *view) available() bool {
 		return false
 	}
 	return !v.inputDisabledNow()
+}
+
+var onSyncSharedPeersScan func(scanned int)
+
+// syncSharedPeers refreshes mounted peer editors in the same context that share
+// buf whenever a mutation advances buf.Version(). This keeps peer status bars
+// and history buttons current even if layout or text-input queries synced the
+// peer before its deferred buffer callback ran.
+func (v *view) syncSharedPeers(buf *editor.Buffer, ver uint64) {
+	if v.c == nil || buf == nil {
+		return
+	}
+	if v.owner.buffer == buf && v.syncedVer == ver {
+		return
+	}
+	v.syncedVer = ver
+	if onSyncSharedPeersScan != nil {
+		onSyncSharedPeersScan(len(mounted))
+	}
+	var peers []*view
+	for _, other := range mounted {
+		if other == v || other.c != v.c || !other.input.Valid() || other.st.Buffer != buf || (other.owner.buffer == buf && other.syncedVer == ver) {
+			continue
+		}
+		peers = append(peers, other)
+	}
+	for _, other := range peers {
+		if mounted[other.st] != other || !other.input.Valid() || other.st.Buffer != buf || (other.owner.buffer == buf && other.syncedVer == ver) {
+			continue
+		}
+		other.syncedVer = ver
+		other.st.Refresh()
+	}
 }

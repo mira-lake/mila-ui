@@ -482,12 +482,15 @@ func renderHeatmapCell(ctrl *heatmapController, geomMemo *ui.Memo[*heatmapGeomet
 			progress := heatmapProgress(p.Now(), ctrl.started, col, ctrl.columns, effReduced)
 
 			colors := ctrl.colors
+			zeroOutline := ctrl.zeroOutline
 			thresholds := ctrl.thresholds
 			if nativeOverride || ctrl.snapshot != snap {
 				var color s.Color
 				var limits [3]float64
 				readers.Untrack(func() { color, limits = ctrl.readColor(), ctrl.readThresholds() })
-				colors = heatmapPalette(tok, pt, color)
+				scale := heatmapValueScale(tok, pt, color)
+				colors = scale.Levels()
+				zeroOutline = scale.ZeroOutline
 				thresholds = heatmapScale(snap.summary.Peak.Value, limits)
 			}
 			level := heatmapLevel(day.Value, thresholds)
@@ -526,8 +529,7 @@ func renderHeatmapCell(ctrl *heatmapController, geomMemo *ui.Memo[*heatmapGeomet
 			p.Fill(r, fill, radius)
 
 			selected := ctrl.st.Selected == date
-			oledZero := tok.Traits.StrokeElevation && level == 0
-			if oledZero && !selected {
+			if zeroOutline && level == 0 && !selected {
 				outline := paintutil.Color(pt, tok.Border.Hairline)
 				if dimmed {
 					outline = base0.Mix(outline, 0.35)

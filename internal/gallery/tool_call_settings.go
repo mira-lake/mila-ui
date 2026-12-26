@@ -42,11 +42,10 @@ func toolIconSwatchNameKey(tone card.ToolIconTone) string {
 func (s *toolCallIconSettings) render() {
 	c := ui.Current()
 	s.ensureInit()
-	locale := c.Locale()
-	text := func(key string) string { return galleryText(locale, key) }
 
 	tokens := theme.TokensOf()
 	status := func() string {
+		locale := c.Locale()
 		eff := s.effectiveTint().Amount(tokens.Get().DefaultTint.Amount(theme.DefaultTintAmount))
 		pct := int(math.Round(float64(eff * 100)))
 		statusText := galleryText(locale, "callIconPreviewStateOff")
@@ -61,10 +60,10 @@ func (s *toolCallIconSettings) render() {
 	}
 	settings.Page(settings.PageOptions{MaxWidth: 780, Gap: 20}, func() {
 		settings.PageHeader(settings.PageHeaderOptions{
-			Title:       prop.Str(text("callIconSettingsTitle")),
-			Description: prop.Str(text("callStyleCardHint")),
+			Title:       liveGallery("callIconSettingsTitle"),
+			Description: liveGallery("callStyleCardHint"),
 			Actions: func() {
-				button.Button(text("callIconSettingsReset"), button.Options{
+				button.Button(liveGallery("callIconSettingsReset"), button.Options{
 					Icon: icons.RotateCcw,
 					Style: button.Style{
 						Variant: button.Quiet,
@@ -75,7 +74,7 @@ func (s *toolCallIconSettings) render() {
 		})
 
 		settings.PinnedStage(nil, settings.PinnedStageOptions{
-			Title:  prop.Str(text("callIconPreviewLabel")),
+			Title:  liveGallery("callIconPreviewLabel"),
 			Status: status,
 			Gap:    22,
 		}, func() {
@@ -83,24 +82,28 @@ func (s *toolCallIconSettings) render() {
 		}, func() {
 			// Section 1: Card & execution-group framing.
 			settings.Section(settings.SectionOptions{
-				Title:         prop.Str(text("callStyleFramingSection")),
+				Title:         liveGallery("callStyleFramingSection"),
 				ModifiedCount: s.framingModifiedCount,
 				OnReset:       func() { s.resetFraming() },
 			}, func(sc *settings.Scope) {
 				sc.StackedRow(settings.StackedRowOptions{
-					Title:    prop.Str(text("callStyleCardSection")),
+					Title:    liveGallery("callStyleCardSection"),
 					Modified: func() bool { return s.cardStyle.Get() != defaultToolCardStyle },
 					OnReset: func() {
 						s.cardStyle.Set(defaultToolCardStyle)
 						s.savePersisted()
 					},
 				}, func() {
-					radiocard.RadioCards(s.cardStyle, []radiocard.Option{
-						{ID: "outlined", Label: text("callStyleOutlined"), Description: text("callStyleOutlinedDesc")},
-						{ID: "quiet", Label: text("callStyleQuiet"), Description: text("callStyleQuietDesc")},
-						{ID: "soft", Label: text("callStyleSoft"), Description: text("callStyleSoftDesc")},
+					radiocard.RadioCards(s.cardStyle, func() []radiocard.Option {
+						locale := c.Locale()
+						text := func(key string) string { return galleryText(locale, key) }
+						return []radiocard.Option{
+							{ID: "outlined", Label: text("callStyleOutlined"), Description: text("callStyleOutlinedDesc")},
+							{ID: "quiet", Label: text("callStyleQuiet"), Description: text("callStyleQuietDesc")},
+							{ID: "soft", Label: text("callStyleSoft"), Description: text("callStyleSoftDesc")},
+						}
 					}, radiocard.Options{
-						Label:        prop.Str(text("callStyleCardSection")),
+						Label:        liveGallery("callStyleCardSection"),
 						MinCardWidth: 184,
 						Preview: func(id string) {
 							ui.DynamicOn(tokens.Get, func(_ *theme.Tokens) { renderToolCardStylePreview(id) })
@@ -110,19 +113,23 @@ func (s *toolCallIconSettings) render() {
 				})
 
 				sc.StackedRow(settings.StackedRowOptions{
-					Title:       prop.Str(text("callStyleGroupSection")),
-					Description: prop.Str(text("callStyleGroupHint")),
+					Title:       liveGallery("callStyleGroupSection"),
+					Description: liveGallery("callStyleGroupHint"),
 					Modified:    func() bool { return s.groupStyle.Get() != defaultToolGroupStyle },
 					OnReset: func() {
 						s.groupStyle.Set(defaultToolGroupStyle)
 						s.savePersisted()
 					},
 				}, func() {
-					radiocard.RadioCards(s.groupStyle, []radiocard.Option{
-						{ID: "contained", Label: text("callStyleContained"), Description: text("callStyleContainedDesc")},
-						{ID: "separated", Label: text("callStyleSeparated"), Description: text("callStyleSeparatedDesc")},
+					radiocard.RadioCards(s.groupStyle, func() []radiocard.Option {
+						locale := c.Locale()
+						text := func(key string) string { return galleryText(locale, key) }
+						return []radiocard.Option{
+							{ID: "contained", Label: text("callStyleContained"), Description: text("callStyleContainedDesc")},
+							{ID: "separated", Label: text("callStyleSeparated"), Description: text("callStyleSeparatedDesc")},
+						}
 					}, radiocard.Options{
-						Label:        prop.Str(text("callStyleGroupSection")),
+						Label:        liveGallery("callStyleGroupSection"),
 						MinCardWidth: 240,
 						Preview: func(id string) {
 							mount.KeyedInt(func() int { return int(s.readCardStyle()) }, func(raw int) {
@@ -137,13 +144,13 @@ func (s *toolCallIconSettings) render() {
 
 			// Section 2: Global icon tinting master toggle + ElasticSlider (20%..100%).
 			settings.Section(settings.SectionOptions{
-				Title:         prop.Str(text("callIconSectionTinting")),
+				Title:         liveGallery("callIconSectionTinting"),
 				ModifiedCount: s.tintingModifiedCount,
 				OnReset:       func() { s.resetTinting() },
 			}, func(sc *settings.Scope) {
 				sc.Row(settings.RowOptions{
-					Title:       prop.Str(text("callIconSettingsMaster")),
-					Description: prop.Str(text("callIconSettingsHint")),
+					Title:       liveGallery("callIconSettingsMaster"),
+					Description: liveGallery("callIconSettingsHint"),
 					Modified:    inverted(s.globalEnabled),
 					OnReset: func() {
 						s.globalEnabled.Set(true)
@@ -151,19 +158,19 @@ func (s *toolCallIconSettings) render() {
 					},
 				}, func() {
 					toggle.Switch(s.globalEnabled, toggle.SwitchOptions{
-						Label: prop.Str(text("callIconSettingsMaster")),
+						Label: liveGallery("callIconSettingsMaster"),
 					}).OnChange(func() { s.savePersisted() })
 				})
 
 				sc.TintRow(&s.intensityEdit, s.tint, settings.TintRowOptions{
-					Title:    prop.Str(text("callIconIntensityLabel")),
+					Title:    liveGallery("callIconIntensityLabel"),
 					OnCommit: s.savePersisted,
 					OnReset:  s.savePersisted,
 				}).Disabled(inverted(s.globalEnabled))
 
 				sc.Row(settings.RowOptions{
-					Title:       prop.Str(text("callIconBusyAccentTitle")),
-					Description: prop.Str(text("callIconBusyAccentDesc")),
+					Title:       liveGallery("callIconBusyAccentTitle"),
+					Description: liveGallery("callIconBusyAccentDesc"),
 					Modified:    s.busyIconAccent.Get,
 					OnReset: func() {
 						s.busyIconAccent.Set(false)
@@ -171,14 +178,14 @@ func (s *toolCallIconSettings) render() {
 					},
 				}, func() {
 					toggle.Switch(s.busyIconAccent, toggle.SwitchOptions{
-						Label: prop.Str(text("callIconBusyAccentTitle")),
+						Label: liveGallery("callIconBusyAccentTitle"),
 					}).Disabled(inverted(s.globalEnabled)).OnChange(func() { s.savePersisted() })
 				}).Disabled(inverted(s.globalEnabled))
 			})
 
 			// Sections 3 & 4: Flat 13-category swatch pickers with per-row and per-section resets.
-			s.renderSection("core", text("callIconSectionCore"), toolSectionCore)
-			s.renderSection("events", text("callIconSectionEvents"), toolSectionEvents)
+			s.renderSection("core", liveGallery("callIconSectionCore"), toolSectionCore)
+			s.renderSection("events", liveGallery("callIconSectionEvents"), toolSectionEvents)
 		})
 	})
 }
@@ -338,8 +345,6 @@ func renderToolGroupStylePreview(id string, cardStyle card.ToolCallStyle) {
 func (s *toolCallIconSettings) renderLivePreviewBody() {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
-	locale := c.Locale()
-	text := func(key string) string { return galleryText(locale, key) }
 
 	type previewSample struct {
 		catID   string
@@ -348,34 +353,36 @@ func (s *toolCallIconSettings) renderLivePreviewBody() {
 		elapsed string
 		icon    func() *ui.SVG
 	}
-	samples := [...]previewSample{
-		{"read", "callTraceRead", "ui/card/tool_call.go", "0.1 s", icons.FileText},
-		{"edit", "callHeadEditName", "ui/card/tool_call.go", "0.2 s", icons.FilePenLine},
-		{"command", "callCommand", "go test ./tests/card", "1.4 s", icons.Terminal},
-		{"web", "callHeadWebSearchName", "mygo ui.Theme", "0.4 s", icons.Globe},
-		{"mcp", "callHeadMcpName", "workspace-memory.search", "0.3 s", icons.Plug},
-		{"think", "callHeadApproachName", text("callIconPreviewThinkSummary"), "0.8 s", icons.Sparkles},
-	}
-	var nameWidth float32
-	for _, sample := range samples {
-		w := ui.ShapeRichText([]ui.Span{{Text: text(sample.nameKey)}}, style.Of(style.Font(t.Font), style.FontSize(13), style.FontWeight(600)), 0).Width
-		nameWidth = max(nameWidth, float32(math.Ceil(float64(w))))
-	}
-	nameWidth += 2
+	ui.DynamicOn(c.Locale, func(locale string) {
+		text := func(key string) string { return galleryText(locale, key) }
+		samples := [...]previewSample{
+			{"read", "callTraceRead", "ui/card/tool_call.go", "0.1s", icons.FileText},
+			{"edit", "callHeadEditName", "ui/card/tool_call.go", "0.2s", icons.FilePenLine},
+			{"command", "callCommand", "go test ./tests/card", "1.4s", icons.Terminal},
+			{"web", "callHeadWebSearchName", "mygo ui.Theme", "0.4s", icons.Globe},
+			{"mcp", "callHeadMcpName", "workspace-memory.search", "0.3s", icons.Plug},
+			{"think", "callHeadApproachName", text("callIconPreviewThinkSummary"), "0.8s", icons.Sparkles},
+		}
+		var nameWidth float32
+		for _, sample := range samples {
+			w := ui.ShapeRichText([]ui.Span{{Text: text(sample.nameKey)}}, style.Of(style.Font(t.Font), style.FontSize(13), style.FontWeight(600)), 0).Width
+			nameWidth = max(nameWidth, float32(math.Ceil(float64(w))))
+		}
+		nameWidth += 2
 
-	countText := galleryText(locale, "callGroupCount", map[string]any{"count": len(samples) - 1})
-	s.mountToolGroup("system", &s.previewGroup, card.ToolGroupOptions{
-		Header: card.ToolCallOptions{
-			Name:            prop.Str(text("callGroupName")),
-			Icon:            icons.Layers(),
-			Summary:         prop.Str(countText),
-			ExpandedSummary: prop.Str(countText),
-			Status:          prop.Str(text("callDone")),
-			Succeeded:       prop.True,
-			HideStatusText:  prop.True,
-		},
-		Rows: func() {
-			const previewSource = `package example
+		countText := galleryText(locale, "callGroupCount", map[string]any{"count": len(samples) - 1})
+		s.mountToolGroup("system", &s.previewGroup, card.ToolGroupOptions{
+			Header: card.ToolCallOptions{
+				Name:            prop.Str(text("callGroupName")),
+				Icon:            icons.Layers(),
+				Summary:         prop.Str(countText),
+				ExpandedSummary: prop.Str(countText),
+				Status:          prop.Str(text("callDone")),
+				Succeeded:       prop.True,
+				HideStatusText:  prop.True,
+			},
+			Rows: func() {
+				const previewSource = `package example
 
 import (
     "github.com/egoist/mygo/ui"
@@ -390,63 +397,63 @@ func example() ui.Element {
         Detail: func() { ui.Text("package main") },
     })
 }`
-			const previewDiff = "@@ -178,3 +178,9 @@ type ToolCallOptions struct {\n \tExpandedSummary string\n+\tOnOpenSummary    func()\n+\tOpenSummaryLabel string\n+\tDiffStats        *ToolCallDiffStats\n+\tTrailingAction   *ToolCallAction\n \tNameWidth       float32\n"
-			previewStats := &card.ToolCallDiffStats{Added: 18, Deleted: 4}
-			for _, sample := range samples {
-				o := card.ToolCallOptions{
-					NameWidth: nameWidth,
-					Name:      prop.Str(text(sample.nameKey)),
-					Icon:      sample.icon(),
-					Summary:   prop.Str(sample.summary),
-					Status:    prop.Str(text("callDone")),
-					Elapsed:   prop.Str(sample.elapsed),
-					Succeeded: prop.True,
-				}
-				switch sample.catID {
-				case "read":
-					path := sample.summary
-					o.OpenSummaryLabel = prop.Str(text("callOpenFile") + " · " + path)
-					o.OnOpenSummary = func() {
-						s.fileDrawer.openTarget(toolCallFileTarget{Path: path, Language: "go", Source: previewSource, Mode: toolCallFileViewSource})
+				const previewDiff = "@@ -178,3 +178,9 @@ type ToolCallOptions struct {\n \tExpandedSummary string\n+\tOnOpenSummary    func()\n+\tOpenSummaryLabel string\n+\tDiffStats        *ToolCallDiffStats\n+\tTrailingAction   *ToolCallAction\n \tNameWidth       float32\n"
+				previewStats := &card.ToolCallDiffStats{Added: 18, Deleted: 4}
+				for _, sample := range samples {
+					o := card.ToolCallOptions{
+						NameWidth: nameWidth,
+						Name:      prop.Str(text(sample.nameKey)),
+						Icon:      sample.icon(),
+						Summary:   prop.Str(sample.summary),
+						Status:    prop.Str(text("callDone")),
+						Elapsed:   prop.Str(sample.elapsed),
+						Succeeded: prop.True,
 					}
-				case "edit":
-					path := sample.summary
-					o.OpenSummaryLabel = prop.Str(text("callOpenFile") + " · " + path)
-					o.OnOpenSummary = func() {
-						s.fileDrawer.openTarget(toolCallFileTarget{Path: path, Language: "go", Source: previewSource, Diff: previewDiff, Stats: previewStats, Mode: toolCallFileViewSource})
+					switch sample.catID {
+					case "read":
+						path := sample.summary
+						o.OpenSummaryLabel = prop.Str(text("callOpenFile") + " · " + path)
+						o.OnOpenSummary = func() {
+							s.fileDrawer.openTarget(toolCallFileTarget{Path: path, Language: "go", Source: previewSource, Mode: toolCallFileViewSource})
+						}
+					case "edit":
+						path := sample.summary
+						o.OpenSummaryLabel = prop.Str(text("callOpenFile") + " · " + path)
+						o.OnOpenSummary = func() {
+							s.fileDrawer.openTarget(toolCallFileTarget{Path: path, Language: "go", Source: previewSource, Diff: previewDiff, Stats: previewStats, Mode: toolCallFileViewSource})
+						}
+						o.DiffStats = func() *card.ToolCallDiffStats { return previewStats }
+						diffAction := makeFileDiffAction(locale, path, func() {
+							s.fileDrawer.openTarget(toolCallFileTarget{Path: path, Language: "go", Source: previewSource, Diff: previewDiff, Stats: previewStats, Mode: toolCallFileViewDiff})
+						})
+						o.TrailingAction = func() *card.ToolCallAction { return diffAction }
 					}
-					o.DiffStats = func() *card.ToolCallDiffStats { return previewStats }
-					diffAction := makeFileDiffAction(locale, path, func() {
-						s.fileDrawer.openTarget(toolCallFileTarget{Path: path, Language: "go", Source: previewSource, Diff: previewDiff, Stats: previewStats, Mode: toolCallFileViewDiff})
-					})
-					o.TrailingAction = func() *card.ToolCallAction { return diffAction }
+					s.mountToolCall(sample.catID, nil, o)
 				}
-				s.mountToolCall(sample.catID, nil, o)
-			}
-		},
+			},
+		})
 	})
 	s.fileDrawer.render()
 }
 
-func (s *toolCallIconSettings) renderSection(key, title string, section toolSemanticSection) {
+func (s *toolCallIconSettings) renderSection(key string, title prop.Text, section toolSemanticSection) {
 	c := ui.Current()
-	text := func(k string) string { return galleryText(c.Locale(), k) }
 	tokens := theme.TokensOf()
 	dim := func() bool {
 		return s.effectiveTint().Amount(tokens.Get().DefaultTint.Amount(theme.DefaultTintAmount)) <= 0
 	}
 	settings.Section(settings.SectionOptions{
-		Title: prop.Str(title), ModifiedCount: func() int { return s.sectionModifiedCount(section) }, OnReset: func() { s.resetSection(section) },
+		Title: title, ModifiedCount: func() int { return s.sectionModifiedCount(section) }, OnReset: func() { s.resetSection(section) },
 	}, func(sc *settings.Scope) {
 		for i, cat := range toolSemanticCategories {
 			if cat.section != section {
 				continue
 			}
 			current := s.tones[i]
-			name := text(cat.nameKey)
+			name := liveGallery(cat.nameKey)
 			ink := s.iconColor(cat.id)
 			sc.Row(settings.RowOptions{
-				Title: prop.Str(name), Description: prop.Str(text(cat.examplesKey)), MinLabelWidth: 200,
+				Title: name, Description: liveGallery(cat.examplesKey), MinLabelWidth: 200,
 				Modified: func() bool { return card.ToolIconTone(current.Get()) != cat.defaultTone },
 				OnReset:  func() { current.Set(uint8(cat.defaultTone)); s.savePersisted() },
 				Leading: func() {
@@ -460,10 +467,10 @@ func (s *toolCallIconSettings) renderSection(key, title string, section toolSema
 			}, func() {
 				ui.RadioGroup(func() {
 					swatch := func(tone card.ToolIconTone) {
-						label := text(toolIconSwatchNameKey(tone))
+						label := liveGallery(toolIconSwatchNameKey(tone))
 						color := func() style.Color { return card.ToolIconTint(tokens.Get(), tone, s.effectiveTint()) }
 						hover := ui.NewSignal(false)
-						btn := ui.RadioBase(current, uint8(tone)).Key(int(tone)).Label(name+" · "+label).Tooltip(label).
+						btn := ui.RadioBase(current, uint8(tone)).Key(int(tone)).Label(func() string { return name() + " · " + label() }).Tooltip(label).
 							Style(style.Width(22), style.Height(22), style.Radius(11), style.Align(style.Center), style.Justify(style.Center), style.Cursor(style.CursorPointer),
 								style.Dynamic(func() style.Attr {
 									black := theme.ModeOf(c.Theme()) == theme.AppearanceBlack
@@ -515,10 +522,11 @@ func (s *toolCallIconSettings) renderSection(key, title string, section toolSema
 						swatch(tone)
 					}
 					ui.Text(func() string {
+						locale := c.Locale()
 						if dim() {
-							return text("callIconSwatchOff")
+							return galleryText(locale, "callIconSwatchOff")
 						}
-						return text(toolIconSwatchNameKey(card.ToolIconTone(current.Get())))
+						return galleryText(locale, toolIconSwatchNameKey(card.ToolIconTone(current.Get())))
 					}).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted), style.MinWidth(38), style.PaddingStart(3), style.SingleLine(true))
 				}).Key(key+cat.id).Label(name).Style(style.Direction(style.Horizontal), style.NoShrink(true), style.Wrap(true), style.Gap(5), style.Align(style.Center))
 			})

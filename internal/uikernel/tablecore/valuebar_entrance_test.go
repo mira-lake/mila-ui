@@ -170,14 +170,33 @@ func TestResolveValueBarRect(t *testing.T) {
 		}
 	}
 
-	// Normal right-anchored vs left-anchored bars.
+	// Normal right-anchored vs left-anchored bars (centered 16-DIP bar in 28-DIP lane).
 	rEnd, ok := ResolveValueBarRect(bounds, posEnd, 0.5, 1, 6)
-	if !ok || rEnd.Rect != (Rect{X: 110, Y: 21, W: 100, H: 26}) || rEnd.Radius != 6 {
+	if !ok || rEnd.Rect != (Rect{X: 110, Y: 26, W: 100, H: 16}) || rEnd.Radius != 6 {
 		t.Fatalf("right-anchored bar = (%+v, %v)", rEnd, ok)
 	}
 	rStart, ok := ResolveValueBarRect(bounds, posStart, 0.5, 1, 6)
-	if !ok || rStart.Rect != (Rect{X: 10, Y: 21, W: 100, H: 26}) || rStart.Radius != 6 {
+	if !ok || rStart.Rect != (Rect{X: 10, Y: 26, W: 100, H: 16}) || rStart.Radius != 6 {
 		t.Fatalf("left-anchored bar = (%+v, %v)", rStart, ok)
+	}
+	// Short lane caps bar height to bounds.H - 2*insetY.
+	rShort, ok := ResolveValueBarRect(Rect{X: 10, Y: 20, W: 100, H: 10}, posStart, 0.5, 1, 6)
+	if !ok || rShort.Rect != (Rect{X: 10, Y: 21, W: 50, H: 8}) || rShort.Radius != 4 {
+		t.Fatalf("short lane bar = (%+v, %v)", rShort, ok)
+	}
+
+	// Track trimming reserves breathing gap before readout and collapses cleanly when narrow.
+	if tr, ok := ResolveValueBarTrack(Rect{X: 10, Y: 20, W: 100, H: 26}, 8, false); !ok || tr != (Rect{X: 10, Y: 20, W: 92, H: 26}) {
+		t.Fatalf("LTR track = (%+v, %v)", tr, ok)
+	}
+	if tr, ok := ResolveValueBarTrack(Rect{X: 10, Y: 20, W: 100, H: 26}, 8, true); !ok || tr != (Rect{X: 18, Y: 20, W: 92, H: 26}) {
+		t.Fatalf("RTL track = (%+v, %v)", tr, ok)
+	}
+	if _, ok := ResolveValueBarTrack(Rect{X: 10, Y: 20, W: 8, H: 26}, 8, false); ok {
+		t.Fatal("track width equal to gap should collapse cleanly")
+	}
+	if _, ok := ResolveValueBarTrack(Rect{X: 10, Y: 20, W: 4, H: 26}, 8, true); ok {
+		t.Fatal("track narrower than gap should collapse cleanly")
 	}
 
 	// Sliver minimum width on tiny/underflow ratio, radius clamped to barW/2.
@@ -430,5 +449,25 @@ func TestFormatValueBarEntranceTextAndTemplates(t *testing.T) {
 	highDec := numberTemplateSpec{start: 0, end: 1, decimals: 99}
 	if got := highDec.format("1", 1); got != "1.000000000" {
 		t.Fatalf("clamped excessive decimals = %q", got)
+	}
+
+	// Scale projection preserves numeric template formatting (including zero rows) and rejects ambiguous/extreme scales.
+	if got, ok := FormatValueBarScaleText("4.2", 4.2, 142.6); !ok || got != "142.6" {
+		t.Fatalf("scale projection 4.2->142.6 = (%q, %v)", got, ok)
+	}
+	if got, ok := FormatValueBarScaleText("0.0", 0, 142.6); !ok || got != "142.6" {
+		t.Fatalf("scale projection 0.0->142.6 = (%q, %v)", got, ok)
+	}
+	if got, ok := FormatValueBarScaleText("$0.65", 0.65, 64.20); !ok || got != "$64.20" {
+		t.Fatalf("scale projection $0.65->$64.20 = (%q, %v)", got, ok)
+	}
+	if _, ok := FormatValueBarScaleText("142.6", 142.6, 142.6); ok {
+		t.Fatal("scale projection should skip when scale <= value")
+	}
+	if _, ok := FormatValueBarScaleText("12.3%", 0.123, 1.0); ok {
+		t.Fatal("scale projection should reject rescaled percentage templates")
+	}
+	if _, ok := FormatValueBarScaleText("1.0", 1.0, 1e300); ok {
+		t.Fatal("scale projection should reject extreme scale >= 1e15")
 	}
 }

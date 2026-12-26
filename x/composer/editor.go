@@ -28,6 +28,7 @@ type pillProjCacheKey struct {
 	text            string
 	refsDigest      uint64
 	leadingCmdKnown bool
+	verbatimWrap    bool
 }
 
 func (s *State) invalidateDisplaySync() {
@@ -208,6 +209,15 @@ func syncCanonicalFromEditor(state *State, files *dropzone.State, o resolvedOpti
 	}
 	decoded, caretStart, _ := state.ed.pillProj.DecodeDisplayEdit(rawDisplay, -1, -1)
 	state.Text = decoded
+	autoPaired := false
+	if o.verbatimWrap {
+		if pairedText, pairedCaret, paired := composercore.ApplyVerbatimAutoPair(prevText, state.Text); paired {
+			state.Text = pairedText
+			caretStart = pairedCaret
+			state.setPendingCaret(pairedCaret)
+			autoPaired = true
+		}
+	}
 	if !reconcileTextAndPruneDroppedAnchors(state, files, o.Attachments.OnAttachmentsChange, caretStart) {
 		state.ed.interceptAction = true
 		state.ed.keyTextPending = true
@@ -218,12 +228,20 @@ func syncCanonicalFromEditor(state *State, files *dropzone.State, o resolvedOpti
 		return
 	}
 	shrinkShortRefsIfNeeded(state, o.Options, caretStart, caretStart)
+	if autoPaired {
+		state.invalidateDisplaySync()
+	}
 	// Keep track of where the edit landed so that if re-projection adds or
 	// removes synthetic pill padding (e.g. settling a manual /command after a
 	// space, dissolving a broken pill back to plain text, or shrinking a
 	// surviving short ref), the caret stays aligned with the edited canonical rune.
 	if !state.ed.hasPendingSel && caretStart >= 0 {
-		nextSpans := composercore.ComputeHighlights(state.Text, state.ed.refs, commandHighlightLookup(o.compItems, state.ed.selectedCommand))
+		var nextSpans []composercore.HighlightSpan
+		if o.verbatimWrap {
+			nextSpans = composercore.ComputeHighlightsWithOptions(state.Text, state.ed.refs, commandHighlightLookup(o.compItems, state.ed.selectedCommand), true)
+		} else {
+			nextSpans = composercore.ComputeHighlights(state.Text, state.ed.refs, commandHighlightLookup(o.compItems, state.ed.selectedCommand))
+		}
 		nextProj := composercore.ProjectInlinePills(state.Text, nextSpans)
 		if nextProj.Display != rawDisplay {
 			state.setPendingCaret(caretStart)
@@ -239,13 +257,19 @@ func syncDisplayProjection(state *State, o resolvedOptions) composercore.PillPro
 		text:            state.Text,
 		refsDigest:      trackedRefsDigest(state.ed.refs),
 		leadingCmdKnown: leadingCommandHighlightKnown(state.Text, o, state.ed.selectedCommand),
+		verbatimWrap:    o.verbatimWrap,
 	}
 	if state.ed.pillProjValid && state.ed.pillProjKey == key {
 		state.ed.editorText = state.ed.pillProj.Display
 		state.ed.lastEditorText = state.ed.pillProj.Display
 		return state.ed.pillProj
 	}
-	spans := composercore.ComputeHighlights(state.Text, state.ed.refs, commandHighlightLookup(o.compItems, state.ed.selectedCommand))
+	var spans []composercore.HighlightSpan
+	if o.verbatimWrap {
+		spans = composercore.ComputeHighlightsWithOptions(state.Text, state.ed.refs, commandHighlightLookup(o.compItems, state.ed.selectedCommand), true)
+	} else {
+		spans = composercore.ComputeHighlights(state.Text, state.ed.refs, commandHighlightLookup(o.compItems, state.ed.selectedCommand))
+	}
 	proj := composercore.ProjectInlinePills(state.Text, spans)
 	state.ed.pillProj = proj
 	state.ed.pillProjKey = key
@@ -348,7 +372,6 @@ func (b *composerBinding) readEditor(f *composerFrame) {
 		end, _ := editor.TextSelection()
 		editor.ReplaceText(end, end, "")
 	}
-	textChanged := b.display.Peek() != state.ed.editorText || b.nativeText != state.ed.editorText
 	b.nativeText = state.ed.editorText
 	b.display.Set(b.nativeText)
 	if state.ed.pendingFocusEditor {
@@ -365,7 +388,7 @@ func (b *composerBinding) readEditor(f *composerFrame) {
 		lo, hi := start, end
 		selectText := func() { editor.SetTextSelection(lo, hi) }
 		selectText()
-		if a, z := editor.TextSelection(); textChanged && (a != min(lo, hi) || z != max(lo, hi)) {
+		if a, z := editor.TextSelection(); a != min(lo, hi) || z != max(lo, hi) {
 			b.syncSelection = selectText
 			ui.Current().Post(func() {
 				if editor.Valid() && b.editor == editor && b.current() && b.syncSelection != nil {
@@ -402,6 +425,9 @@ func (b *composerBinding) readEditor(f *composerFrame) {
 	chooser := state.comp.chooserKind != "" && active && (f.focused || state.comp.chooserFilterInput.Focused() || !state.comp.chooserAutoFocused)
 	if f.focused && !editor.Composing() && !o.disabled && !o.readOnly {
 		f.armed = selectedTrackedRefIndex(state.ed.refs, start, end)
+		if f.armed < 0 && o.verbatimWrap {
+			f.armedSpan = selectedVerbatimSpanIndex(proj.Spans, start, end)
+		}
 	}
 	f.session = resolveCompletionSession(state, o, start, end, editor.Composing(), f.focused || chooser)
 }
@@ -454,6 +480,13 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 		}
 	})
 	state.ed.editorHandle = editor.Element
+	state.ed.readSelection = func() (int, int) {
+		if !editor.Valid() || b.editor != editor {
+			return state.ed.lastSelStart, state.ed.lastSelEnd
+		}
+		a, z := editor.TextSelection()
+		return state.ed.pillProj.DisplaySelectionToCanon(min(a, z), max(a, z))
+	}
 	editor.Key(slot).Style(s.Dynamic(func() s.Attr {
 		f := view()
 		grow := float32(0)
@@ -469,6 +502,7 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 		editor.OnTextKey(nil)
 		if b.editor == editor {
 			state.ed.applyLineBounds = nil
+			state.ed.readSelection = nil
 			b.editor = nil
 			b.display = nil
 			b.syncSelection = nil
@@ -522,6 +556,21 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 			edit.drillOnChange(editor, state, o)
 		}
 		syncCanonicalFromEditor(state, resolveAttachmentFiles(state, o.Attachments, o.attEnabled), o)
+		if (!state.ed.pillProjValid || state.ed.editorText != b.nativeText) && editor.Valid() {
+			proj := syncDisplayProjection(state, o)
+			if proj.Display != b.nativeText {
+				b.nativeText = proj.Display
+				display.Set(b.nativeText)
+			}
+			if state.ed.hasPendingSel {
+				count := utf8.RuneCountInString(state.Text)
+				s0, s1 := proj.CanonSelectionToDisplay(min(max(0, state.ed.pendingSelStart), count), min(max(0, state.ed.pendingSelEnd), count), state.ed.refs)
+				editor.SetTextSelection(s0, s1)
+				if a, z := editor.TextSelection(); a == min(s0, s1) && z == max(s0, s1) {
+					state.ed.hasPendingSel = false
+				}
+			}
+		}
 		state.Refresh()
 	})
 	pasteFiles := func(o resolvedOptions, start, end int) bool {
@@ -588,6 +637,12 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 			return true
 		}
 		if handleAtomicRefDeleteKey(k, state, files, o, start, end) {
+			return true
+		}
+		if handleAtomicVerbatimDeleteKey(k, state, o, start, end) {
+			return true
+		}
+		if handleSyntheticOuterPadDeleteKey(k, state, o, lo, hi, start, end) {
 			return true
 		}
 		return handleTextKey(k, repeated, now, state, o, files, start, end, submitText)

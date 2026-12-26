@@ -179,3 +179,50 @@ func SpeechBubble05(handleInlineTag func(speechbubble.InlineTag)) {
 		},
 	})
 }
+
+// SpeechBubble06 demonstrates a user bubble with a verbatim protection chip and an in-place translation toggle.
+//
+//mila:example SpeechBubble-06
+func SpeechBubble06(showSentEN *ui.Signal[bool]) {
+	const literal = "确认删除"
+	native := "把确认弹窗的主按钮文案改成 确认删除，并补齐回归单测。"
+	sentEN := "Update the confirmation dialog primary button label to 确认删除 and add regression tests."
+	body := func() string {
+		if showSentEN.Get() {
+			return sentEN
+		}
+		return native
+	}
+	speechbubble.Bubble(speechbubble.Options{
+		Text:      body,
+		Alignment: speechbubble.End,
+		Metadata:  prop.Str("23:17"),
+		InlineTagsReader: func() []speechbubble.InlineTag {
+			text := body()
+			start := len(text)
+			if showSentEN.Get() {
+				start = len("Update the confirmation dialog primary button label to ")
+			} else {
+				start = len("把确认弹窗的主按钮文案改成 ")
+			}
+			return []speechbubble.InlineTag{{
+				ID:     "verbatim-confirm",
+				Start:  start,
+				End:    start + len(literal),
+				Kind:   speechbubble.TagVerbatim,
+				Detail: "Sent verbatim without translation",
+			}}
+		},
+		Actions: func() {
+			look := button.Style{Variant: button.Quiet, Size: button.Small}
+			button.CopyButton("Copy", body, button.CopyButtonOptions{
+				Style:       look,
+				ExpandLabel: true,
+			})
+			speechbubble.TranslationToggle(speechbubble.TranslationToggleOptions{
+				ShowingOriginal: showSentEN.Get,
+				OnToggle:        func() { showSentEN.Set(!showSentEN.Peek()) },
+			})
+		},
+	})
+}

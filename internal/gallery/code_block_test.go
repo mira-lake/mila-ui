@@ -735,3 +735,45 @@ func TestCodeBlockGalleryLanguageSettingsStayInPlace(t *testing.T) {
 		})
 	}
 }
+
+func TestCodeBlock10VisibleFieldLabelsAndColorMode(t *testing.T) {
+	for _, locale := range []string{"en", "zh-Hans"} {
+		t.Run(locale, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/CodeBlock-10")
+			tt := newGalleryTester(t, s.View, 1440, 900, reducedMotionTesterOptions)
+			tt.SetLocale(locale)
+			tt.Frame()
+
+			for _, key := range []string{"Language", "Theme", "ColorMode"} {
+				label := codeBlockCopy(locale, key)
+				if !tt.HasExactText(label) {
+					t.Fatalf("%s: missing visible caption text %q", locale, label)
+				}
+				caption, found := tt.Find(label)
+				if !found || caption.H <= 0 || caption.W <= 0 {
+					t.Fatalf("%s: missing visible field label %q", locale, label)
+				}
+				trigger, ok := tt.AccessByRole(ui.RolePopUpButton, label)
+				if !ok {
+					t.Fatalf("%s: missing picker %q", locale, label)
+				}
+				if caption.Y+caption.H > trigger.Bounds.Y+1 || trigger.Bounds.Y-(caption.Y+caption.H) > 20 {
+					t.Fatalf("%s: label %q (%+v) is not directly above picker (%+v)", locale, label, caption, trigger.Bounds)
+				}
+			}
+
+			// Verify independent code appearance selection remains functional.
+			modeLabel := codeBlockCopy(locale, "ColorMode")
+			modePicker := validationTarget(t, tt, ui.RolePopUpButton, modeLabel)
+			tt.ClickAt(modePicker.Bounds.Center())
+			lightItem := validationTarget(t, tt, ui.RoleListItem, codeBlockCopy(locale, "ModeLight"))
+			tt.ClickAt(lightItem.Bounds.Center())
+			if got := s.CodeBlocks.Forms[9].ColorMode.Peek(); got != "light" {
+				t.Fatalf("%s: expected ColorMode=light, got %q", locale, got)
+			}
+		})
+	}
+}

@@ -798,12 +798,19 @@ func TestDiffViewerRestoresInjectedRenderCallbacks(t *testing.T) {
 		Old: editor.NewBuffer("alpha\nbeta\n"),
 		New: editor.NewBuffer("alpha\ngamma\n"),
 	}
+	var called bool
+	d.RenderAnnotation = func(editor.DiffAnnotation) { called = true }
 	mounted := ui.NewSignal(true)
 	tt := tester(t, func() {
 		ui.Show(mounted, func() { diffviewer.DiffViewer(&d, diffviewer.Options{Controls: true, Height: 180}) })
 	}, 520, 320)
 	mounted.Set(false)
 	tt.Frame()
+	// The original callback can run outside the retired viewer's UI scope.
+	d.RenderAnnotation(editor.DiffAnnotation{})
+	if !called {
+		t.Fatal("unmount lost host annotation renderer")
+	}
 	if d.RenderFindBar != nil || d.RenderGoToLine != nil || d.RenderHunkActions != nil {
 		t.Fatalf("unmount leaked injected callbacks: find=%v goto=%v hunk=%v",
 			d.RenderFindBar != nil, d.RenderGoToLine != nil, d.RenderHunkActions != nil)
@@ -979,4 +986,64 @@ func TestDiffViewerEmptySideAnnotationKeySemantics(t *testing.T) {
 			t.Fatalf("equal []byte annotation keys spuriously remounted: before=%d after=%d", before, renderCount)
 		}
 	})
+}
+
+func TestDiffViewerHeaderTooltipOnlyWhenTruncated(t *testing.T) {
+	d := editor.DiffState{
+		Old: editor.NewBuffer("old\n"),
+		New: editor.NewBuffer("new\n"),
+	}
+	title := ui.NewSignal("config.go")
+	oldTitle := ui.NewSignal("base")
+	newTitle := ui.NewSignal("working")
+	width := ui.NewSignal(float32(560))
+	tt := tester(t, func() {
+		ui.Column().Style(st.Padding(20), st.Dynamic(func() st.Attr { return st.Width(width.Get()) })).Children(func() {
+			diffviewer.DiffViewer(&d, diffviewer.Options{
+				Title:    title.Get,
+				OldTitle: oldTitle.Get,
+				NewTitle: newTitle.Get,
+				Height:   120,
+			})
+		})
+	}, 640, 260)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	hoverTip := func(target string) (ui.AccessInfo, bool) {
+		r, ok := tt.Find(target)
+		if !ok {
+			t.Fatalf("missing DiffViewer header text %q", target)
+		}
+		tt.MoveTo(r.Center())
+		tt.Advance(time.Second)
+		return tt.AccessByRole(ui.RoleTooltip, "")
+	}
+
+	if tip, ok := hoverTip("config.go"); ok {
+		t.Fatalf("untruncated DiffViewer title showed tooltip: %+v", tip)
+	}
+	tt.MoveTo(ui.Point{X: 2, Y: 2})
+	if tip, ok := hoverTip("base → working"); ok {
+		t.Fatalf("untruncated DiffViewer version caption showed tooltip: %+v", tip)
+	}
+
+	tt.MoveTo(ui.Point{X: 2, Y: 2})
+	longTitle := "internal/services/configuration/very-long-diff-viewer-filename.go"
+	longOld := "release/2026-12-production-baseline"
+	longNew := "feature/worktree-interactive-diff-improvements"
+	longCaption := longOld + " → " + longNew
+	title.Set(longTitle)
+	oldTitle.Set(longOld)
+	newTitle.Set(longNew)
+	width.Set(220)
+	tt.Frame()
+
+	if tip, ok := hoverTip(longTitle); !ok || tip.Name != longTitle {
+		t.Fatalf("truncated DiffViewer title missing tooltip: ok=%t tip=%+v", ok, tip)
+	}
+	tt.MoveTo(ui.Point{X: 2, Y: 2})
+	if tip, ok := hoverTip(longCaption); !ok || tip.Name != longCaption {
+		t.Fatalf("truncated DiffViewer version caption missing tooltip: ok=%t tip=%+v", ok, tip)
+	}
 }

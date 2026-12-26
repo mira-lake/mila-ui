@@ -112,7 +112,7 @@ func renderAnnotation(d *annotationDemo, preview bool) {
 		ui.ScrollView().Key("excerpt").Style(style.Width(style.Fill), style.MaxHeight(150)).Children(func() {
 			annotation.Reader(&d.Notes, d.Document.Get, annotation.ReaderOptions{ReadOnly: prop.True, FontSize: 13})
 		})
-		ui.Text(galleryText(c.Locale(), "annotationExcerpt")).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
+		ui.Text(liveGallery("annotationExcerpt")).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 		return
 	}
 	size := c.Size()
@@ -130,22 +130,44 @@ func renderAnnotation(d *annotationDemo, preview bool) {
 				return style.Of(style.Padding(padding), style.Radius(tok.Radius.Card), style.Background(tok.Surface.Base))
 			}))
 			doc.Children(func() {
-				annotation.Reader(&d.Notes, d.Document.Get, annotation.ReaderOptions{Embedded: d.Embedded, Label: prop.Str(galleryText(c.Locale(), "annotationDocumentLabel"))})
+				annotation.Reader(&d.Notes, d.Document.Get, annotation.ReaderOptions{Embedded: d.Embedded, Label: liveGallery("annotationDocumentLabel")})
 			})
 		}
 		if d.Index == 5 && !d.Embedded {
 			ui.Column().Key("version-document").Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceControl)).Children(func() {
 				ui.Row().Key("version-actions").Style(style.Width(style.Fill), style.Wrap(true), style.Gap(theme.SpaceControl), style.Align(style.Center)).Children(func() {
-					button.Button(galleryText(c.Locale(), "annotationNextVersion"), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() { d.Document.Set(d.Next) })
+					button.Button(liveGallery("annotationNextVersion"), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() { d.Document.Set(d.Next) })
 				})
 				renderDoc()
 			})
 		} else {
 			renderDoc()
 		}
-		annotation.Review(&d.Notes, d.Document.Get, annotation.ReviewOptions{OnSubmit: func(feedback annotation.Feedback) {
-			d.SubmittedCount.Set(len(feedback.Notes))
-		}})
+		if d.Index == 2 {
+			ui.Column().Key("review-block").Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceInline)).Children(func() {
+				annotation.Review(&d.Notes, d.Document.Get, annotation.ReviewOptions{OnSubmit: func(feedback annotation.Feedback) {
+					d.SubmittedCount.Set(len(feedback.Notes))
+				}})
+				ui.Column().Key("submission-receipt").Style(style.Width(style.Fill), style.MinWidth(0), style.MinHeight(func() float32 {
+					return theme.TokensOf().Get().Typography.Caption * 1.5
+				})).Children(func() {
+					ui.Show(func() bool { return d.SubmittedCount.Get() >= 0 }, func() {
+						ui.Text(func() string {
+							return galleryText(c.Locale(), "annotationCollected", map[string]any{"count": d.SubmittedCount.Get()})
+						}).Role(ui.RoleStatus).Style(
+							theme.TextRoleStyle(theme.TextCaption),
+							style.TextColor(theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Secondary })),
+							style.TextAlign(style.End),
+							style.Width(style.Fill),
+						)
+					})
+				})
+			})
+		} else {
+			annotation.Review(&d.Notes, d.Document.Get, annotation.ReviewOptions{OnSubmit: func(feedback annotation.Feedback) {
+				d.SubmittedCount.Set(len(feedback.Notes))
+			}})
+		}
 	})
 }
 
@@ -155,25 +177,28 @@ func (s *State) annotationSections(i int) documentDetail {
 	if i == 5 {
 		title = "annotationVersionUsage"
 	}
+	var feedback func()
+	if i != 2 {
+		feedback = func() {
+			c := ui.Current()
+			ui.Show(func() bool { return d.SubmittedCount.Get() >= 0 }, func() {
+				ui.Text(func() string {
+					return galleryText(c.Locale(), "annotationCollected", map[string]any{"count": d.SubmittedCount.Get()})
+				}).Role(ui.RoleStatus)
+			})
+		}
+	}
 	return documentDetail{
 		Stages: []documentStage{{
 			ID:      "usage",
 			Title:   galleryText(s.locale, title),
 			Preview: func(_ float32) { renderAnnotation(d, false) },
 			Settings: func() {
-				c := ui.Current()
 				ui.Row().Style(style.Wrap(true), style.Gap(8)).Children(func() {
-					button.Button(galleryText(c.Locale(), "annotationReset"), button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet}}).OnClick(d.reset)
+					button.Button(liveGallery("annotationReset"), button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet}}).OnClick(d.reset)
 				})
 			},
-			Feedback: func() {
-				c := ui.Current()
-				ui.Show(func() bool { return d.SubmittedCount.Get() >= 0 }, func() {
-					ui.Text(func() string {
-						return galleryText(c.Locale(), "annotationCollected", map[string]any{"count": d.SubmittedCount.Get()})
-					}).Role(ui.RoleStatus)
-				})
-			},
+			Feedback: feedback,
 		}},
 		Code: compiledExample(annotationCodes[i]),
 	}
