@@ -234,10 +234,12 @@ func attachLinkDecorations(
 		if o.Icon != nil {
 			next.icon = o.Icon()
 		}
-		// Only the focused link needs to resolve the raw base theme's
-		// native width. An override already includes the preferences.
-		if !emptyURL && el.FocusVisible() && scoped.Override.Get() == nil {
-			next.ringWidth = paintutil.NativeTokens(tok.Native, c.Preferences()).Focus.Width
+		// A raw base theme can retain its default width in high contrast.
+		// Only the preference minimum is needed, so reuse the cached palette.
+		if !emptyURL && next.ringWidth <= theme.BorderWidthStrong && el.FocusVisible() && scoped.Override.Get() == nil {
+			if preferred := paintutil.NativeTokens(nil, c.Preferences()).Focus.Width; preferred > theme.BorderWidthStrong {
+				next.ringWidth = preferred
+			}
 		}
 		return next == decor
 	}, func() {
@@ -252,16 +254,25 @@ func attachLinkDecorations(
 	// native focus, accessible name, disabled state and URL activation.
 	el.DrawOver(func(p *ui.Painter, r ui.Rect) {
 		raw := scoped.Override.Peek()
-		tok, changed := paintutil.LiveTokens(p, tokens.Peek(), raw, active.Peek())
+		tok := tokens.Peek()
 		width := decor.ringWidth
 		nt := raw
-		if changed {
-			width = tok.Focus.Width
-			nt = p.Theme()
+		// WithTokens supplies a native fallback when the custom palette
+		// has none. Keep the scoped decoration in that case.
+		if tok.Native != nil {
+			if live, changed := paintutil.LiveTokens(p, tok, raw, active.Peek()); changed {
+				tok = live
+				width = tok.Focus.Width
+				nt = p.Theme()
+			}
 		}
-		if nt != nil && paintutil.SameNativeTheme(scoped.Base.Peek().Native, nt, active.Peek()) {
-			nt = nil
-			tok = scoped.Base.Peek()
+		if nt != nil {
+			base := scoped.Base.Peek()
+			if base.Native == nil || paintutil.SameNativeTheme(base.Native, nt, active.Peek()) {
+				nt = nil
+				tok = base
+				width = max(width, tok.Focus.Width)
+			}
 		}
 		if !paintutil.SameTheme(nt, raw) {
 			if nt != nil {

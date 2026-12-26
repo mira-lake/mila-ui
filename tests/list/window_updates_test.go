@@ -384,3 +384,29 @@ func TestRevealBelowHeader(t *testing.T) {
 		t.Fatalf("row revealed below header at scroll %v, want 24", scroll.Y())
 	}
 }
+
+func TestRevealOnBoundedReload(t *testing.T) {
+	var st list.State
+	scroll := ui.NewScrollState()
+	items := ui.NewSignalFunc(numberedItems(40), nil)
+	height := ui.NewSignal(float32(1120))
+	h := testkit.New(t, func() {
+		ui.ScrollView().Style(s.Size(320, 200)).TrackScroll(scroll).Children(func() {
+			list.List(&st, items, list.Options{}).Style(s.Height(height.Get))
+			ui.Text("Footer").Style(s.Height(900))
+		})
+	}, testkit.WithSize(340, 220))
+	items.Set(nil)
+	h.Frame()
+	height.Set(84)
+	items.Set(numberedItems(40))
+	ui.Flush()
+	st.Reveal("25")
+	h.Frame()
+	if scroll.Y() != 0 {
+		t.Errorf("parent scrolled %v", scroll.Y())
+	}
+	if row, ok := h.AccessByRole(ui.RoleListItem, "Record 25"); !ok || row.Offscreen || row.Bounds.Y < 0 || row.Bounds.Y+row.Bounds.H > 84 {
+		t.Fatalf("row after reload: present=%t bounds=%v", ok, row.Bounds)
+	}
+}

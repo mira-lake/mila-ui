@@ -289,8 +289,10 @@ func BenchmarkLinkPaint(b *testing.B) {
 }
 
 func TestNativeScopePreferences(t *testing.T) {
+	native := ui.DarkTheme()
+	native.FocusRingWidth = 1
 	h := testkit.New(t, func() {
-		ui.Themed(ui.DarkTheme()).Style(s.Padding(20)).Children(func() {
+		ui.Themed(native).Style(s.Padding(20)).Children(func() {
 			link.Link("Guide", "archive:guide", link.Options{Icon: icons.BookOpen, External: true}).Style(s.FontSize(24))
 		})
 	}, testkit.WithSize(300, 100), testkit.WithMode(theme.AppearanceLight))
@@ -299,12 +301,12 @@ func TestNativeScopePreferences(t *testing.T) {
 		h.SetPreferences(ui.Preferences{HighContrast: hc, ReduceTransparency: hc})
 		h.SettleFrames(3)
 		a := h.MustAccessByRole(ui.RoleLink, "Guide")
-		native := ui.DarkTheme()
+		want := *native
 		if hc {
-			native.FocusRingWidth = theme.Resolve(theme.AppearanceDark, true).Focus.Width
-			native.Scrollbar = native.TextMuted
+			want.FocusRingWidth = theme.Resolve(theme.AppearanceDark, true).Focus.Width
+			want.Scrollbar = want.TextMuted
 		}
-		tok := theme.TokensFor(native)
+		tok := theme.TokensFor(&want)
 		img := h.Image()
 		x := int(a.Bounds.X + a.Bounds.W/2)
 		y := int(a.Bounds.Y - tok.Focus.Offset)
@@ -416,11 +418,11 @@ func TestLinkRingTokenChanges(t *testing.T) {
 		h.SettleFrames(2)
 	}
 	change(func(tok *theme.Tokens) { tok.Focus.Ring = tok.Text.Primary })
-	check := func(rounded bool) {
+	check := func(rounded bool, width int) {
 		t.Helper()
 		a := h.MustAccessByRole(ui.RoleLink, "Guide")
 		tok := source.Peek()
-		d := int(tok.Focus.Offset) + 3
+		d := int(tok.Focus.Offset) + width
 		y := int(a.Bounds.Y) - d
 		x := int(a.Bounds.X) - d
 		img := h.Image()
@@ -430,9 +432,50 @@ func TestLinkRingTokenChanges(t *testing.T) {
 			t.Errorf("focus=%t rounded=%t ring=%v edge=%v corner=%v", a.Focused, rounded, ink, edge, img.RGBAAt(x, y))
 		}
 	}
-	check(true)
+	check(true, 3)
 	change(func(tok *theme.Tokens) { tok.Focus.Offset++ })
-	check(true)
+	check(true, 3)
 	change(func(tok *theme.Tokens) { tok.Radius.Small = 0 })
-	check(false)
+	check(false, 3)
+	change(func(tok *theme.Tokens) { tok.Focus.Width = 4 })
+	check(false, 4)
+	change(func(tok *theme.Tokens) { tok.Native = nil })
+	check(false, 4)
+}
+
+func BenchmarkFocusedLinkTheme(b *testing.B) {
+	for _, tc := range []struct {
+		name            string
+		contrast, focus bool
+	}{
+		{"unfocused", false, false},
+		{"focused", false, true},
+		{"contrast", true, true},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			mode := ui.NewSignal(theme.AppearanceLight)
+			tt := ui.NewTester(func() {
+				theme.Adopt(mode)
+				link.Link("Guide", "archive:guide", link.Options{External: true})
+			}, 320, 100)
+			defer tt.Close()
+			tt.SetPreferences(ui.Preferences{HighContrast: tc.contrast, ReduceTransparency: true})
+			if tc.focus {
+				tt.Key(0, ui.KeyTab)
+				if !tt.Focused("Guide") {
+					b.Fatal("link did not receive focus")
+				}
+			}
+			tt.Frame()
+			b.ReportAllocs()
+			for b.Loop() {
+				if mode.Peek() == theme.AppearanceLight {
+					mode.Set(theme.AppearanceDark)
+				} else {
+					mode.Set(theme.AppearanceLight)
+				}
+				ui.Flush()
+			}
+		})
+	}
 }

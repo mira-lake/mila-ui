@@ -355,21 +355,6 @@ func mountList(state *State, readItems func() []Item, o Options) ui.Element {
 	var activeNative *ui.ListElement[string, string]
 	var nativeInView ui.Reader[bool]
 	var nativeSize ui.Reader[ui.Size]
-	var outerScrolled bool
-	var outerVisFirst, outerVisLast int
-	var outerTop, outerHeight float32
-	const clipTolerance = 0.5
-	// Navigation counts intersecting rows. Reveal waits for the entire
-	// row, or all the space available when the viewport is shorter.
-	revealed := func(index, first, last int) bool {
-		if !outerScrolled {
-			return index >= first && index < last
-		}
-		top := float32(index) * rowHeight
-		overlap := min(top+rowHeight, outerTop+outerHeight) - max(top, outerTop)
-		return overlap > 0 && overlap+clipTolerance >= min(rowHeight, outerHeight)
-	}
-
 	shared := &rowSharedEnv{
 		tok:        activeTok,
 		hostDis:    isUnavailable,
@@ -400,6 +385,7 @@ func mountList(state *State, readItems func() []Item, o Options) ui.Element {
 		})
 
 		ui.Show(func() bool { return countSig.Get() > 0 }, func() {
+			outer := &outerViewport{}
 			var native *ui.ListElement[string, string]
 			listHost := ui.Box().Style(
 				s.Width(s.Fill),
@@ -427,15 +413,15 @@ func mountList(state *State, readItems func() []Item, o Options) ui.Element {
 					}
 					count := store.count
 					if count <= 0 || r.H <= 0 {
-						outerScrolled = false
+						outer.scrolled = false
 						return
 					}
 					totalH := float32(count) * rowHeight
 					vis := pr.Visible()
 					isOuter := r.H >= totalH-1 && vis.H > 0 && vis.H < r.H-clipTolerance
-					outerScrolled = isOuter
+					outer.scrolled = isOuter
 					if !isOuter {
-						outerVisFirst, outerVisLast = 0, count
+						outer.first, outer.last = 0, count
 						if outerWinSig.Peek().active {
 							c.Post(func() {
 								if alive && activeNative == native && outerWinSig.Peek().active {
@@ -448,12 +434,12 @@ func mountList(state *State, readItems func() []Item, o Options) ui.Element {
 					}
 					// A header can leave only a sliver of the first row on screen.
 					// Keep the viewport origin even when it precedes the list.
-					outerTop, outerHeight = vis.Y-r.Y, vis.H
-					visTop := max(float32(0), outerTop)
-					visBot := max(visTop, outerTop+outerHeight)
+					outer.top, outer.height = vis.Y-r.Y, vis.H
+					visTop := max(float32(0), outer.top)
+					visBot := max(visTop, outer.top+outer.height)
 					firstVis := max(0, min(count-1, int(visTop/rowHeight)))
 					lastVis := max(firstVis+1, min(count, int(math.Ceil(float64(visBot)/float64(rowHeight)))))
-					outerVisFirst, outerVisLast = firstVis, lastVis
+					outer.first, outer.last = firstVis, lastVis
 					if count <= outerWindowThreshold {
 						return
 					}
@@ -571,7 +557,7 @@ func mountList(state *State, readItems func() []Item, o Options) ui.Element {
 				// The native list only knows its mounted IDs. Resolve keyboard
 				// intent against the full sequence and follow an accepted selection.
 				native.Element.OnKey(func(k ui.KeyEvent) bool {
-					if !outerScrolled || k.Mods != 0 || store.count == 0 {
+					if !outer.scrolled || k.Mods != 0 || store.count == 0 {
 						return false
 					}
 					switch k.Key {
@@ -585,7 +571,7 @@ func mountList(state *State, readItems func() []Item, o Options) ui.Element {
 						return true
 					}
 					current := store.position(ui.Untrack(readSelectedID))
-					idx := outerTarget(k.Key, current, store.count, outerVisFirst, min(outerVisLast, store.count), outerHeight)
+					idx := outerTarget(k.Key, current, store.count, outer.first, min(outer.last, store.count), outer.height)
 					id := store.ids[idx]
 					if idx != current && o.OnSelect != nil {
 						o.OnSelect(id)
@@ -614,7 +600,7 @@ func mountList(state *State, readItems func() []Item, o Options) ui.Element {
 						PassThrough(true).
 						IgnoreInput(true).
 						AccessHidden(true)
-					amount := min(float32(1), outerHeight/rowHeight)
+					amount := min(float32(1), outer.height/rowHeight)
 					ui.Watch(anchor.InView(ui.InViewOptions{Amount: amount}).Get, func(shown, _ bool) {
 						if shown && activeNative == native && revealAnchorSig.Peek() == idx {
 							revealAnchorSig.Set(-1)
@@ -675,12 +661,12 @@ func mountList(state *State, readItems func() []Item, o Options) ui.Element {
 				}
 				count := store.count
 				first, last := native.Visible()
-				if outerScrolled {
-					first, last = outerVisFirst, outerVisLast
+				if outer.scrolled {
+					first, last = outer.first, outer.last
 				}
 				if state.revealIssued && next.inView && !winHidden.Peek() && next.sz.Width > 0 && next.sz.Height > 0 {
 					if i := state.revealIndex; i >= 0 && i < count && i < len(store.items) &&
-						store.items[i].ID == state.reveal && revealed(i, first, last) {
+						store.items[i].ID == state.reveal && rowRevealed(outer, i, first, last) {
 						state.clearReveal()
 						if revealAnchorSig.Peek() >= 0 {
 							revealAnchorSig.Set(-1)
@@ -695,7 +681,7 @@ func mountList(state *State, readItems func() []Item, o Options) ui.Element {
 				state.revealIndex = idx
 				if idx < 0 || idx >= count {
 					if state.revealIssued {
-						if !outerScrolled {
+						if !outer.scrolled {
 							native.ScrollTo(state.revealBase, s.Start)
 						}
 
@@ -714,7 +700,7 @@ func mountList(state *State, readItems func() []Item, o Options) ui.Element {
 				}
 
 				state.setRevealIssued(true)
-				if outerScrolled {
+				if outer.scrolled {
 					showOuter(idx)
 				} else {
 					native.ScrollTo(idx, 0)
@@ -746,7 +732,7 @@ func mountList(state *State, readItems func() []Item, o Options) ui.Element {
 						return
 					}
 					first, last := native.Visible()
-					if revealed(idx, first, last) {
+					if rowRevealed(outer, idx, first, last) {
 						reqGen := state.revealGen
 						snapRev := itemsRevSig.Peek()
 						c.Post(func() {

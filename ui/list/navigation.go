@@ -6,6 +6,25 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+const clipTolerance = 0.5
+
+type outerViewport struct {
+	scrolled    bool
+	first, last int
+	top, height float32
+}
+
+// Navigation counts intersecting rows. Reveal waits for the entire
+// row, or all the space available when the viewport is shorter.
+func rowRevealed(v *outerViewport, index, first, last int) bool {
+	if !v.scrolled {
+		return index >= first && index < last
+	}
+	top := float32(index) * rowHeight
+	overlap := min(top+rowHeight, v.top+v.height) - max(top, v.top)
+	return overlap > 0 && overlap+clipTolerance >= min(rowHeight, v.height)
+}
+
 // outerTarget mirrors native single selection, using the parent viewport
 // instead of the larger range of rows mounted for scrolling.
 func outerTarget(key ui.Key, current, count, first, last int, height float32) int {
