@@ -271,11 +271,20 @@ func (state *BarChartState) makeMarksInto(result *barMarks, d *barModel, o BarCh
 	}
 	for i, p := range points {
 		if target, ok := state.core.Target(p.ID); ok {
-			at := value.At(target.Value)
-			if at >= 0 && at <= 1 {
+			if target.Value >= value.Lo && target.Value <= value.Hi {
+				at := value.At(target.Value)
 				result.add("bar-target-"+keyutil.KeyPart(p.ID), barMark{targetID: p.ID, index: i, category: band.Band(i), numeric: chartcore.Span{Lo: at, Hi: at}, horizontal: o.Horizontal, target: true})
 			}
 		}
+	}
+	// Sparse snapshots can rotate through every coordinate without
+	// changing the series or category structure.
+	limit := max(64, 2*len(result.items))
+	if len(state.barKeyCache) > limit {
+		state.barKeyCache = nil
+	}
+	if len(state.barLabelCache) > limit {
+		state.barLabelCache = nil
 	}
 	result.finalizeHits()
 	result.lastCount = len(result.items)
@@ -338,7 +347,7 @@ func (m *barMarks) draw(p *ui.Painter, r ui.Rect, q float32, state *BarChartStat
 		v := m.items[i]
 		x, y := v.at(q)
 		box := ui.Rect{X: chart.X(r, min(x.Lo, x.Hi)), Y: chart.Y(r, max(y.Lo, y.Hi)), W: r.W * (max(x.Lo, x.Hi) - min(x.Lo, x.Hi)), H: r.H * (max(y.Lo, y.Hi) - min(y.Lo, y.Hi))}
-		if v.target || v.hairline {
+		if v.target || v.hairline && ((v.horizontal && box.W < 1) || (!v.horizontal && box.H < 1)) {
 			size := float32(1)
 			if v.target {
 				size = 2

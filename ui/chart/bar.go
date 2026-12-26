@@ -85,7 +85,8 @@ type BarChartOptions struct {
 	NegativeColor style.Color
 	// FormatValue formats numeric values for ticks and readouts; nil uses the default formatter.
 	FormatValue func(float64) string
-	// OnInspect is invoked when the inspected category ID changes (empty string when cleared).
+	// OnInspect reports user inspection changes and clearing on data removal.
+	// Direct Inspect calls do not emit callbacks.
 	OnInspect func(categoryID string)
 	// OnActivate is invoked on primary click or Enter for the inspected category.
 	OnActivate func(categoryID string)
@@ -137,7 +138,7 @@ func BarChart(state *BarChartState, o BarChartOptions) ui.Element {
 		return ui.Element{}
 	}
 	c := ui.Current()
-	state.updates.init()
+	state.updates.bind(o.OnInspect)
 	if state.targetLabels == nil {
 		state.targetLabels = ui.NewSignal(uint64(0))
 	}
@@ -267,11 +268,22 @@ func BarChart(state *BarChartState, o BarChartOptions) ui.Element {
 					}
 					area = ui.Element{}
 				})
+				var grid axisGrid
 				var layout chartcore.BarSegmentedLayout
 				var marksPool [2]barMarks
 				poolIdx := 0
 				var marks *barMarks
 				segmented := o.Segmented && o.Mode != BarGrouped
+				var extent *ui.Memo[float32]
+				if segmented {
+					extent = ui.NewMemo(func() float32 {
+						size := area.Size().Get()
+						if o.Horizontal {
+							return size.Width
+						}
+						return size.Height
+					})
+				}
 				model := ui.NewMemo(func() *barMarks {
 					d := data.Get()
 					if d.status != "" {
@@ -281,30 +293,28 @@ func BarChart(state *BarChartState, o BarChartOptions) ui.Element {
 						return nil
 					}
 					if segmented {
-						size := area.Size().Get()
-						extent := size.Height
-						if o.Horizontal {
-							extent = size.Width
-						}
-						layout.Observe(extent, o.Horizontal)
+						layout.Observe(extent.Get(), o.Horizontal)
 					}
 					now := c.Now()
 					snap := layout.ConsumeSnap()
-					key := chartcore.BarMotionKey{Owner: state, Revision: state.core.Revision, Visibility: s.Visibility(), Mode: chartcore.BarMode(o.Mode), Horizontal: o.Horizontal, Segmented: segmented, DomLo: d.value.Lo, DomHi: d.value.Hi}
+					key := chartcore.BarMotionKey{Owner: state, Revision: s.GeometryRev() + state.targetGeometry, Visibility: s.Visibility(), Mode: chartcore.BarMode(o.Mode), Horizontal: o.Horizontal, Segmented: segmented, DomLo: d.value.Lo, DomHi: d.value.Hi}
 					if guard.paused {
 						guard.paused = false
 						motionState.Settling = time.Time{}
 					}
-					motionState.Prepare(now, theme.DurationSlow, key, guard.still(), snap && motionState.Key.Horizontal == o.Horizontal, false)
+					changed, _ := motionState.Prepare(now, theme.DurationSlow, key, guard.still(), snap && motionState.Key.Horizontal == o.Horizontal, false)
 					prevCount := 0
 					if marks != nil {
 						prevCount = len(marks.items)
 					}
 					next := state.makeMarksInto(&marksPool[poolIdx], d, o, format, &layout, prevCount)
 					poolIdx = 1 - poolIdx
-					if len(next.keys) == 0 {
+					if len(next.keys) == 0 || snap {
 						motionState.Settling = time.Time{}
 					} else if marks != nil && motionState.SettlingRemaining(now) > 0 {
+						if !changed {
+							now = marks.started
+						}
 						next.transition(marks, now)
 					}
 					marks = next
@@ -443,9 +453,9 @@ func BarChart(state *BarChartState, o BarChartOptions) ui.Element {
 					p.Clip(r, 0, func() {
 						if !hideValueAxis {
 							if horizontal {
-								drawAxisGridV(p, r, ticks, baselineColor, gridColor)
+								grid.drawAxisGridV(p, r, ticks, baselineColor, gridColor)
 							} else {
-								drawAxisGridH(p, r, ticks, baselineColor, gridColor)
+								grid.drawAxisGridH(p, r, ticks, baselineColor, gridColor)
 							}
 							if value.Lo < 0 && value.Hi > 0 {
 								if horizontal {
@@ -463,9 +473,9 @@ func BarChart(state *BarChartState, o BarChartOptions) ui.Element {
 							if slices.ContainsFunc(m.byCat[selected], func(b barHitMark) bool { return b.numeric.Hi != b.numeric.Lo }) {
 								p.Fill(uiRect(chartcore.BarHighlightBand(coreRect(r), cat, horizontal)), hoverColor, 6)
 							} else if horizontal {
-								drawDashedHLine(p, r.X, r.X+r.W, chart.Y(r, 1-cat.Mid()), 1, 3, 3, t.Chart.Cursor)
+								grid.drawDashedHLine(p, r.X, r.X+r.W, chart.Y(r, 1-cat.Mid()), 1, 3, 3, t.Chart.Cursor)
 							} else {
-								drawDashedVLine(p, chart.X(r, cat.Mid()), r.Y, r.Y+r.H, 1, 3, 3, t.Chart.Cursor)
+								grid.drawDashedVLine(p, chart.X(r, cat.Mid()), r.Y, r.Y+r.H, 1, 3, 3, t.Chart.Cursor)
 							}
 						}
 						q := float32(1)

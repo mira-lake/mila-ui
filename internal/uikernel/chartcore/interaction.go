@@ -2,6 +2,21 @@ package chartcore
 
 import "github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 
+// During a reorder the painted positions may cross. Break ties in
+// reverse draw order and retain binary search for ordered snapshots.
+func nearestPainted(xs []float32, x float32, unordered bool) int {
+	if !unordered {
+		return Nearest(xs, x)
+	}
+	best := -1
+	for i, v := range xs {
+		if best < 0 || kernelbase.Abs32(v-x) <= kernelbase.Abs32(xs[best]-x) {
+			best = i
+		}
+	}
+	return best
+}
+
 // KeyAction encodes discrete keyboard navigation actions translated by the UI shell.
 type KeyAction uint8
 
@@ -139,6 +154,7 @@ func (p *PlotPointer) Commit(id string) {
 
 // TrendSelectInput collects frame input events for line and area inspection.
 type TrendSelectInput struct {
+	Unordered     bool
 	Interactive   bool
 	Over          bool
 	Moved         bool
@@ -203,7 +219,7 @@ func StepTrendSelection(
 	case keyboard:
 		ptr.Inspected = ""
 	case allowPress && in.Over && in.Width > 0 && (in.Moved || pressed || (in.SelectClick && clicked && in.PressedInside)):
-		selected = Nearest(xs, in.LocalX/in.Width)
+		selected = nearestPainted(xs, in.LocalX/in.Width, in.Unordered)
 		ptr.Inspect(curID(selected))
 	case !in.Over:
 		if ptr.Clear(curID(selected)) {
@@ -453,6 +469,7 @@ func NewSparklineSelectState() SparklineSelectState {
 
 // SparklineSelectInput collects frame input events for sparkline scrubbing.
 type SparklineSelectInput struct {
+	Unordered     bool
 	Rebound       bool
 	Interactive   bool
 	Disabled      bool
@@ -538,6 +555,7 @@ func StepSparklineSelection(
 		}
 	}
 	if keyboardActed {
+		st.Hovering, st.TouchActive = false, false
 		st.Inspected = ""
 	}
 
@@ -555,7 +573,7 @@ func StepSparklineSelection(
 			return 0
 		}
 		frac := kernelbase.Clamp01((localX - plot.X) / plot.W)
-		return Nearest(xs, frac)
+		return nearestPainted(xs, frac, in.Unordered)
 	}
 
 	switch {
@@ -588,7 +606,7 @@ func StepSparklineSelection(
 				st.Inspect(curID(selected))
 				st.Keyboard = false
 			}
-			st.Hovering = true
+			st.Hovering = !st.Keyboard
 		} else if st.Hovering {
 			st.Hovering = false
 			if st.Clear(curID(selected)) {

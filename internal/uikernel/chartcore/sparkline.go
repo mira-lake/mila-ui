@@ -384,6 +384,7 @@ func ProjectSparklineBars(dst []SparklineBarMark, m *SparklineMotionState, r, pl
 		BaselineY: PlotY(plot, kernelbase.Clamp01(curBase)),
 	}
 
+	m.Samples.Xs = ResizeSlice(m.Samples.Xs, n)
 	slotW := plot.W / float32(n)
 	gap := min(4.0, max(1.2, slotW*0.26))
 	if slotW <= 2.5 {
@@ -396,11 +397,12 @@ func ProjectSparklineBars(dst []SparklineBarMark, m *SparklineMotionState, r, pl
 
 	for i := range n {
 		pt := MixTrendPoint(m.From[i], m.To[i], dq)
+		m.Samples.Xs[i] = pt.X
 		cx := PlotX(plot, pt.X)
 		bx := cx - barW/2
 		if selected == i {
 			layout.HasHighlight = true
-			layout.HighlightRect = Rect{X: plot.X + float32(i)*slotW, Y: r.Y, W: slotW, H: r.H}
+			layout.HighlightRect = Rect{X: cx - slotW/2, Y: r.Y, W: slotW, H: r.H}
 		}
 		raw := m.Raw[i]
 		if math.IsNaN(raw) || math.IsNaN(float64(pt.Y)) {

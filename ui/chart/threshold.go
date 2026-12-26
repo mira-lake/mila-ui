@@ -52,7 +52,9 @@ type measuredThresholds struct {
 }
 
 func (s *thresholdScratch) filterAndFormat(thresholds []LineChartThreshold, scale chartcore.Linear, format func(float64) string) *formattedThresholds {
+	clear(s.filtered)
 	if len(thresholds) == 0 {
+		clear(s.labels)
 		return nil
 	}
 	n := len(thresholds)
@@ -113,6 +115,9 @@ func (scratch *thresholdScratch) layoutMeasured(measured []trendThreshold, scale
 		scratch.values[i], scratch.widths[i], scratch.heights[i] = b.value, b.width, b.height
 	}
 	strip, below := chartcore.LayoutThresholds(scratch.tops, scratch.values, scratch.widths, scratch.heights, scale, size.Width, size.Height, thresholdGap, thresholdInset, readoutMinWidth, trendReadoutInset)
+	if below {
+		return measured, strip, true
+	}
 	placed := make([]trendThreshold, n)
 	copy(placed, measured)
 	for i := range placed {

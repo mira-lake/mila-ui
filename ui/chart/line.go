@@ -67,7 +67,8 @@ type LineChartOptions struct {
 	HideLegend bool
 	// FormatValue formats numeric values for ticks, readouts, and thresholds; nil uses the default formatter.
 	FormatValue func(float64) string
-	// OnInspect is invoked when the inspected point ID changes (empty string when cleared).
+	// OnInspect reports user inspection changes and clearing on data removal.
+	// Direct Inspect calls do not emit callbacks.
 	OnInspect func(pointID string)
 	// OnActivate is invoked on primary click or Enter for the inspected point, distinct from inspection.
 	OnActivate func(pointID string)
@@ -87,7 +88,7 @@ const trendReadoutInset = 4
 func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOptions) ui.Element {
 	c := ui.Current()
 	s.core.EnsureReady()
-	s.updates.init()
+	s.updates.bind(o.OnInspect)
 	height := o.Height
 	if !kernelbase.PosFinite32(height) {
 		height = 240
@@ -239,7 +240,7 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 					}
 					return chartcore.FormatLineReading(&s.core, i, format, unit, loc.Missing)
 				}
-				trendInput(area, s, o, effDisabled, areaOptions == nil, reading)
+				trendInput(area, s, o, effDisabled, &paint, reading)
 				ui.Effect(func() {
 					d := data.Get()
 					if d.status != "" {
@@ -249,9 +250,8 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 						guard.settle()
 					}
 					xs, _ := s.core.XPositions()
-					before := paint.core.Started
-					paint.prepare(start.sample(c.Now()), s, xs, d.y, guard.still() || !d.marks, d.geometry)
-					start.prepare(before, paint.core.Started)
+					changed := paint.prepare(start.sample(c.Now()), s, xs, d.y, guard.still() || !d.marks, d.geometry)
+					start.prepare(changed, paint.core.Started)
 					for k, v := range s.core.Series() {
 						paint.core.Series[k].Hidden = s.core.SeriesHidden(v.ID)
 					}
@@ -287,7 +287,7 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 						return measureFormattedThresholds(formatted.Get(), tokens.Get())
 					})
 					// Stage 3: position pre-measured badges on resize without reshaping text.
-					placement = ui.NewMemo(func() *badges {
+					placement = ui.NewMemoFunc(func() *badges {
 						d := data.Get()
 						m := measured.Get()
 						if d.status != "" || m == nil || len(m.items) == 0 {
@@ -295,6 +295,8 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 						}
 						labels, strip, below := scratch.layoutMeasured(m.items, d.y, area.Size().Get())
 						return &badges{labels, strip, below}
+					}, func(a, b *badges) bool {
+						return a.below && b.below && &a.labels[0] == &b.labels[0]
 					})
 					ui.Dynamic(func() {
 						a := placement.Get()
@@ -336,7 +338,7 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 					if drawZero {
 						zeroAt = y.At(0)
 					}
-					drawAxisGridH(p, r, d.ticks, t.Chart.Baseline, t.Chart.Grid)
+					paint.grid.drawAxisGridH(p, r, d.ticks, t.Chart.Baseline, t.Chart.Grid)
 					var thresholds, avoid []trendThreshold
 					below := false
 					if placement != nil {
@@ -352,10 +354,11 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 							p.Line(r.X, zy, r.X+r.W, zy, 1, t.Chart.Baseline)
 						}
 						for _, b := range thresholds {
-							drawDashedHLine(p, r.X, r.X+r.W, chart.Y(r, y.At(b.value)), 1.25, 5, 4, paintutil.Color(p.Theme(), b.rule))
+							paint.grid.drawDashedHLine(p, r.X, r.X+r.W, chart.Y(r, y.At(b.value)), 1.25, 5, 4, paintutil.Color(p.Theme(), b.rule))
 						}
 						paint.draw(p, q, r, o, areaOptions, highlighted, selected, t.Chart.Cursor, t.Surface.Canvas, t.Chart.Baseline, t.Traits.FlatRestingSurfaces, drawZero, zeroAt, avoid)
 					})
+					paint.layout = s.layoutRevision()
 					paint.drawMarkers(p, q, r, o, highlighted, selected, t.Surface.Canvas, t.Traits.FlatRestingSurfaces)
 					if q < 1 {
 						guard.next(p)
@@ -382,6 +385,7 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 				readoutModel := ui.NewMemo(func() *lineReadoutModel {
 					s.updates.cursor.Get()
 					d := data.Get()
+					readoutCache.sync(s.core.TextStructRev())
 					selected := s.core.SelectedIndex()
 					if selected < 0 || d.status != "" {
 						return nil

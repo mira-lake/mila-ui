@@ -240,6 +240,14 @@ func (s *BarState) BarGeometry(mode BarMode) *AreaGeometry {
 
 // BarScale computes the value axis linear scale and ticks for a bar chart.
 func (s *BarState) BarScale(g *AreaGeometry, mode BarMode, hideValueAxis bool, domain Range, hasDomain bool, format func(float64) string) (Linear, []Tick) {
+	if hideValueAxis {
+		if mode == BarNormalized {
+			return NewLinear(0, 1), nil
+		}
+		if hasDomain {
+			return NewLinear(domain.Min, domain.Max), nil
+		}
+	}
 	if mode == BarNormalized {
 		return NormalizedScale()
 	}

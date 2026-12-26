@@ -47,7 +47,8 @@ type PieChartOptions struct {
 	HideReadout bool
 	// FormatValue formats numeric values for the center total, readouts, and accessible readings; nil uses the default formatter.
 	FormatValue func(float64) string
-	// OnInspect is invoked when the inspected category ID changes (empty string when cleared).
+	// OnInspect reports user inspection changes and clearing on data removal.
+	// Direct Inspect calls do not emit callbacks.
 	OnInspect func(categoryID string)
 	// OnActivate is invoked on primary click or Enter for the inspected category.
 	OnActivate func(categoryID string)
@@ -67,12 +68,14 @@ func PieChart(s *PieChartState, o PieChartOptions) ui.Element {
 	if format == nil {
 		format = chartcore.FormatValue
 	}
-	s.updates.init()
+	s.updates.bind(o.OnInspect)
 	reduced := motion.Reduced()
 	tokens := theme.TokensOf()
 
 	return chartRoot(func(effDisabled ui.Reader[bool]) {
+		keyboard := ui.NewSignal(false)
 		legend := (header{
+			keyboard: keyboard,
 			state:    &s.core.Legend,
 			updates:  &s.updates,
 			colors:   func() []style.Color { return s.itemColors },
@@ -101,7 +104,11 @@ func PieChart(s *PieChartState, o PieChartOptions) ui.Element {
 			active := ui.NewMemo(func() string {
 				s.updates.data.Get()
 				s.updates.cursor.Get()
-				return s.core.ActiveItemID(legend(), prop.ReadText(o.SelectedID))
+				highlight := ""
+				if !keyboard.Get() {
+					highlight = legend()
+				}
+				return s.core.ActiveItemID(highlight, prop.ReadText(o.SelectedID))
 			})
 			statusText := func() string {
 				g := geometry.Get()
@@ -127,9 +134,8 @@ func PieChart(s *PieChartState, o PieChartOptions) ui.Element {
 				if guard.paused {
 					guard.settle()
 				}
-				before := animation.core.Started
-				animation.prepare(start.sample(c.Now()), g, guard.still() || len(g.IDs) == 0)
-				start.prepare(before, animation.core.Started)
+				changed := animation.prepare(start.sample(c.Now()), g, guard.still() || len(g.IDs) == 0)
+				start.prepare(changed, animation.core.Started)
 				if animation.core.Started.IsZero() {
 					guard.clear()
 				}
@@ -155,7 +161,7 @@ func PieChart(s *PieChartState, o PieChartOptions) ui.Element {
 					}
 					return text
 				}
-				return ""
+				return statusText()
 			}
 			var ptr chartcore.PlotPointer
 			in := plotInput{owner: s, pointer: &ptr, updates: &s.updates, disabled: effDisabled, inspect: o.OnInspect, activate: o.OnActivate, reading: reading,
@@ -169,6 +175,14 @@ func PieChart(s *PieChartState, o PieChartOptions) ui.Element {
 					return horizontalKeys(k)
 				},
 				step: func(e plotEvent) (string, bool) {
+					if e.key != chartcore.KeyNone {
+						keyboard.Set(true)
+					} else if e.moved {
+						keyboard.Set(false)
+					}
+					if e.enter && !keyboard.Peek() && ui.Untrack(legend) != "" {
+						return active.Peek(), false
+					}
 					res := chartcore.StepPieSelection(&ptr, s.InspectedID(), geometry.Peek().Visible, func(id string) bool { return s.ItemVisible(id) }, func() string { return animation.paintedSectorAt(e.x, e.y) }, chartcore.PieSelectInput{
 						Interactive: !e.off, Over: e.over, Moved: e.moved, Held: e.held, Clicked: e.click, Key: e.key, Enter: e.enter,
 					})
@@ -284,7 +298,7 @@ func PieChart(s *PieChartState, o PieChartOptions) ui.Element {
 				if !o.HideReadout {
 					pieReadoutStrip(c, s, g, area.Size(), activeID, status, format, unit, missingText)
 				}
-				if status != "" && activeID != "" {
+				if status != "" && (o.HideReadout || activeID != "") {
 					ui.Text(status).Style(paintutil.SecondaryCaption(tokens), style.AlignSelf(style.Center))
 				}
 			})

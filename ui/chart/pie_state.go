@@ -72,6 +72,7 @@ func (s *PieChartState) Replace(data PieChartSnapshot) error {
 	for i, item := range data.Items {
 		items[i] = chartcore.PieItem{ID: item.ID, Label: item.Label, Value: item.Value}
 	}
+	before := s.inspectionID()
 	changed, err := s.core.Replace(items, true)
 	if err != nil {
 		return err
@@ -82,6 +83,7 @@ func (s *PieChartState) Replace(data PieChartSnapshot) error {
 			colors[i] = item.Color
 		}
 		s.itemColors = colors
+		s.updates.replaced(before, s.inspectionID())
 		notify(s.updates.data)
 	}
 	return nil
@@ -97,6 +99,9 @@ func (s *PieChartState) InspectedID() string { return s.core.InspectedID() }
 func (s *PieChartState) Inspect(id string) bool {
 	before := s.inspectionID()
 	ok := s.core.Inspect(id)
+	if ok {
+		s.updates.host++
+	}
 	if before != s.inspectionID() {
 		notify(s.updates.cursor)
 	}
@@ -117,3 +122,7 @@ func (s *PieChartState) SetItemVisible(id string, visible bool) bool {
 // ItemVisible reports whether id names a category included in the current
 // composition. A visible category can have a zero or unknown value.
 func (s *PieChartState) ItemVisible(id string) bool { return s.core.ItemVisible(id) }
+
+func (s *PieChartState) layoutRevision() uint64 {
+	return s.core.Legend.StructRev() + s.core.Legend.Visibility()
+}
