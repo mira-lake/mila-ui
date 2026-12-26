@@ -91,9 +91,38 @@ func TestRailGeometryBounds(t *testing.T) {
 	if x < 0 || y < 0 || x+w > 1 || y+h > 1 {
 		t.Errorf("marker escaped row: %v", []float32{x, y, w, h})
 	}
-	x, y, w, h = TickDrawRect(math.MaxFloat32, math.MaxFloat32, math.MaxFloat32, math.MaxFloat32, 4, 4, -1, 8, true)
-	if math.IsInf(float64(x), 0) || math.IsInf(float64(y), 0) || h < 0 || w < 0 {
-		t.Errorf("invalid tick: %v", []float32{x, y, w, h})
+}
+
+func TestTickHairlineFractionalCenter(t *testing.T) {
+	_, y, _, _ := TickDrawRect(0, 0.7, 36, 2.6, 4, 4, 1, 8, false)
+	if y != 2 {
+		t.Errorf("hairline y = %v, want 2", y)
+	}
+}
+
+func TestRowRectOverflow(t *testing.T) {
+	const limit = math.MaxFloat32
+	for _, row := range []struct{ x, y, w, h float32 }{
+		{limit, 0, limit, 40},
+		{10, limit, 36, limit},
+		{limit, limit, limit, limit},
+	} {
+		check := func(name string, x, y, w, h float32) {
+			t.Helper()
+			if !(x >= row.x && y >= row.y && w >= 0 && h >= 0 &&
+				float64(x)+float64(w) <= float64(row.x)+float64(row.w) &&
+				float64(y)+float64(h) <= float64(row.y)+float64(row.h)) {
+				t.Errorf("%s escaped row %v: %v", name, row, []float32{x, y, w, h})
+			} else if x != row.x || y != row.y || w != 0 || h != 0 {
+				t.Errorf("%s = %v, want empty rect at origin of %v", name, []float32{x, y, w, h}, row)
+			}
+		}
+		x, y, w, h := ActiveMarkerRect(row.x, row.y, row.w, row.h, true)
+		check("marker", x, y, w, h)
+		for _, height := range []float32{-1, 1, 2} {
+			x, y, w, h := TickDrawRect(row.x, row.y, row.w, row.h, 4, 4, height, 8, true)
+			check("tick", x, y, w, h)
+		}
 	}
 }
 

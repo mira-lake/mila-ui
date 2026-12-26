@@ -198,11 +198,12 @@ func ActiveMarkerRect(rowX, rowY, rowW, rowH float32, rtl bool) (x, y, w, h floa
 	rowH = max(0, rowH)
 	h = min(rowH, 16, max(12, rowH-20))
 	w = min(rowW, 2.5)
-	offset := min(float32(3), rowW-w)
+	space := float64(rowW) - float64(w)
+	offset := min(3, space)
 	if rtl {
-		offset = rowW - w - offset
+		offset = space - offset
 	}
-	x = rowX + offset
-	y = rowY + (rowH-h)/2
-	return kernelbase.FiniteOrZero32(x), kernelbase.FiniteOrZero32(y), w, h
+	left := float64(rowX) + offset
+	top := float64(rowY) + (float64(rowH)-float64(h))/2
+	return rowPaintRect(rowX, rowY, left, top, w, h)
 }

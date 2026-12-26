@@ -191,16 +191,31 @@ func TickDrawRect(rectX, rectY, rectW, rectH, baseW, animW, animH, inset float32
 	animH = min(rectH, max(0, animH))
 	maxW := min(float32(28), rectW-inset, max(0, baseW, rectW-inset-1))
 	drawW := min(maxW, max(float32(4), animW))
-	x = rectX + inset
+	offset := float64(inset)
 	if rtl {
-		x = rectX + rectW - inset - drawW
+		offset = max(0, float64(rectW)-offset-float64(drawW))
 	}
-	y = rectY + (rectH-animH)/2
+	left := float64(rectX) + offset
+	space := float64(rectH) - float64(animH)
+	top := float64(rectY) + space/2
 	if animH <= 1.05 {
-		y = float32(math.Floor(float64(rectY + rectH/2)))
-		y = max(rectY, min(y, rectY+(rectH-animH)))
+		center := float64(rectY) + float64(rectH)/2
+		if center > math.MaxFloat32 {
+			return rectX, rectY, 0, 0
+		}
+		// Snap at drawing precision so fractional rows keep their pixel alignment.
+		top = math.Floor(float64(float32(center)))
+		top = max(float64(rectY), min(top, float64(rectY)+space))
 	}
-	return kernelbase.FiniteOrZero32(x), kernelbase.FiniteOrZero32(y), drawW, animH
+	return rowPaintRect(rectX, rectY, left, top, drawW, animH)
+}
+
+// Keep an unrepresentable rectangle empty at the sanitized row origin.
+func rowPaintRect(rowX, rowY float32, left, top float64, w, h float32) (float32, float32, float32, float32) {
+	if left+float64(w) > math.MaxFloat32 || top+float64(h) > math.MaxFloat32 {
+		return rowX, rowY, 0, 0
+	}
+	return float32(left), float32(top), w, h
 }
 
 // PreviewGeometry computes the rail preview tooltip width, maximum height, and
