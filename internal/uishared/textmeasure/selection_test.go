@@ -95,3 +95,26 @@ func TestSelectionRectsForRunesCJKAndClamping(t *testing.T) {
 		t.Fatalf("out-of-bounds range expected nil, got %+v", clampRects[2])
 	}
 }
+
+func TestRichTextRTLFontDefaults(t *testing.T) {
+	ui.TakeTurn(t)
+	tt := ui.NewTester(func() {
+		c := ui.Current()
+		th := *ui.Untrack(c.Theme)
+		th.FontSize = 32
+		c.SetTheme(&th)
+		for _, tc := range []struct{ base, span, want float32 }{
+			{0, 0, 32}, {18, 0, 18}, {18, 24, 24},
+		} {
+			spans := []ui.Span{{Text: "Hello", Style: s.FontSize(tc.span)}}
+			want := c.ShapeRichText(spans, s.FontSize(tc.want), 0).Width
+			if got := ShapeRichText(c, spans, s.FontSize(tc.base), 0, true).Width; got != want {
+				t.Errorf("base %g span %g: RTL width %g, want %g", tc.base, tc.span, got, want)
+			}
+		}
+	}, 260, 80)
+	defer tt.Close()
+	if got := tt.Untracked(); len(got) != 0 {
+		t.Fatalf("untracked reads during shaping: %v", got)
+	}
+}

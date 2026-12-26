@@ -89,3 +89,30 @@ func TestLiveSourceSamplingAndSnapshotOwnership(t *testing.T) {
 		t.Fatal("empty non-nil slice snapshot should preserve non-nil empty semantics")
 	}
 }
+
+func TestListSnapshotOwnership(t *testing.T) {
+	ui.TakeTurn(t)
+	items := []int{1}
+	borrowed := SplitList[int](items).Snapshot()
+	isolated := ListOf[int](items).Snapshot()
+	version := ui.NewSignal(0)
+	var live func() []int
+	tt := ui.NewTester(func() {
+		live = SplitList[int](func() []int {
+			version.Get()
+			return items
+		}).Snapshot()
+	}, 80, 80)
+	defer tt.Close()
+	first := ui.Untrack(live)
+	items[0] = 2
+	if borrowed()[0] != 2 || isolated()[0] != 1 || first[0] != 1 || &ui.Untrack(live)[0] != &first[0] {
+		t.Fatal("unexpected aliasing before publication")
+	}
+	version.Set(1)
+	tt.Frame()
+	second := ui.Untrack(live)
+	if second[0] != 2 || first[0] != 1 || &second[0] == &items[0] {
+		t.Fatal("publication did not isolate snapshots")
+	}
+}
