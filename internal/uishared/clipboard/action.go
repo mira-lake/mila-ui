@@ -122,9 +122,8 @@ func bind(b ui.Element, text func() string, watchSource func(func()), opts rawOp
 		b = ui.Element{}
 	})
 
-	externalBusy := func() bool { return opts.busy != nil && opts.busy() }
-	externalLock := func() bool { return externalBusy() || (opts.disabled != nil && opts.disabled()) }
-	busy := func() bool { return status.Get() == Pending || externalBusy() }
+	externalLock := func() bool { return (opts.busy != nil && opts.busy()) || (opts.disabled != nil && opts.disabled()) }
+	busy := func() bool { return status.Get() == Pending || (opts.busy != nil && opts.busy()) }
 	blocked := func() bool { return status.Get() == Pending || externalLock() }
 
 	start := func(requireFocus bool) {

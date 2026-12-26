@@ -1,13 +1,16 @@
 package choiceface
 
-import "github.com/egoist/mygo/ui"
+import (
+	"math"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+)
 
 // CellPulse routes one spring to the active face of a grid. Only that
 // face repaints as it moves, even in a list with many mounted rows.
 type CellPulse struct {
-	grid     ui.Element
 	gridOff  *ui.Memo[bool]
-	winSize  ui.Reader[ui.Size]
 	target   *ui.Signal[ui.Element]
 	selected *ui.Selector[ui.Element]
 	amount   *ui.Memo[float32]
@@ -16,24 +19,21 @@ type CellPulse struct {
 
 // NewCellPulse mounts the grid's feedback under its own lifetime.
 func NewCellPulse(grid ui.Element) *CellPulse {
-	c := ui.Current()
 	target := ui.NewSignal(ui.Element{})
 	gridOff := feedbackBlocked(grid, nil)
 	combinedOff := ui.NewMemo(func() bool {
 		return gridOff.Get() || !target.Get().Valid()
 	})
 	p := &CellPulse{
-		grid:     grid,
 		gridOff:  gridOff,
-		winSize:  c.Size(),
 		target:   target,
 		selected: ui.NewSelector(target),
 	}
 	p.amount, p.fire = microPulse(combinedOff)
 
-	// Track whether the active cell has been laid out inside the grid viewport
-	// during this pulse so newly mounted cells survive the pre-layout frame
-	// while scrolled-out or hidden cells stop without registering per-cell
+	// Track whether the active cell has been laid out inside its clipping
+	// ancestors during this pulse so newly mounted cells survive the pre-layout
+	// frame while scrolled-out or hidden cells stop without registering per-cell
 	// InView observers.
 	seenInView := false
 	ui.Watch(target.Get, func(cell, prev ui.Element) {
@@ -44,19 +44,26 @@ func NewCellPulse(grid ui.Element) *CellPulse {
 		if !cell.Valid() {
 			return
 		}
-		if _, inView := cellInViewport(cell, grid, p.winSize.Peek()); inView {
+		if _, inView := cellInViewport(cell); inView {
 			seenInView = true
 		}
 	})
-	ui.Watch(p.amount.Get, func(v, _ float32) {
+	// Combine gridOff with amount so blocking before the first spring tick
+	// (while amount is still 0 at x=1) immediately clears target.
+	readers.WatchUint64(func() uint64 {
+		if gridOff.Get() {
+			return 1
+		}
+		return uint64(math.Float32bits(p.amount.Get())) << 1
+	}, func(next, _ uint64) {
 		cell := target.Peek()
-		if !cell.Valid() || v == 0 {
+		if next&1 != 0 || math.Float32frombits(uint32(next>>1)) == 0 || !cell.Valid() {
 			if cell != (ui.Element{}) {
 				target.Set(ui.Element{})
 			}
 			return
 		}
-		laid, inView := cellInViewport(cell, grid, p.winSize.Peek())
+		laid, inView := cellInViewport(cell)
 		if inView {
 			seenInView = true
 			cell.Repaint()
@@ -69,22 +76,14 @@ func NewCellPulse(grid ui.Element) *CellPulse {
 	return p
 }
 
-func cellInViewport(cell, grid ui.Element, win ui.Size) (laid, inView bool) {
+func cellInViewport(cell ui.Element) (laid, inView bool) {
 	if !cell.Valid() {
 		return true, false
 	}
-	cb := cell.Bounds()
-	if cb.Empty() {
+	if cell.Bounds().Empty() {
 		return false, false
 	}
-	vis := cb
-	if gb := grid.Bounds(); !gb.Empty() {
-		vis = vis.Intersect(gb)
-	}
-	if win.Width > 0 && win.Height > 0 {
-		vis = vis.Intersect(ui.Rect{W: win.Width, H: win.Height})
-	}
-	return true, !vis.Empty()
+	return true, !cell.Shown().Empty()
 }
 
 // Play sends the next impulse to cell.
@@ -95,7 +94,7 @@ func (p *CellPulse) Play(cell ui.Element) {
 		}
 		return
 	}
-	if laid, inView := cellInViewport(cell, p.grid, p.winSize.Peek()); laid && !inView {
+	if laid, inView := cellInViewport(cell); laid && !inView {
 		if p.target.Peek() != (ui.Element{}) {
 			p.target.Set(ui.Element{})
 		}

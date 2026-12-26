@@ -172,11 +172,11 @@ func appendOutlineSpan(dst [][2]float32, r ui.Rect, rad [4]float64, lengths [8]f
 				cur = max(cur, s0)
 				local0 := cur - s0
 				take := min(rem, s1-cur)
+				j0 := 0
+				if len(dst) > 0 {
+					j0 = 1
+				}
 				if side%2 == 0 {
-					j0 := 0
-					if len(dst) > 0 {
-						j0 = 1
-					}
 					for j := j0; j < 2; j++ {
 						d := local0 + float64(j)*take
 						var px, py float64
@@ -195,32 +195,22 @@ func appendOutlineSpan(dst [][2]float32, r ui.Rect, rad [4]float64, lengths [8]f
 							dst = append(dst, pt)
 						}
 					}
-				} else {
-					var cr, cx, cy float64
-					switch side {
-					case 1:
-						cr, cx, cy = rad[1], x+w-rad[1], y+rad[1]
-					case 3:
-						cr, cx, cy = rad[2], x+w-rad[2], y+h-rad[2]
-					case 5:
-						cr, cx, cy = rad[3], x+rad[3], y+h-rad[3]
-					default:
-						cr, cx, cy = rad[0], x+rad[0], y+rad[0]
+				} else if cr := rad[(side/2+1)&3]; cr > 0 {
+					cx, cy := x+cr, y+cr
+					if side == 1 || side == 3 {
+						cx = x + w - cr
 					}
-					if cr > 0 {
-						a0 := float64(side-3)*math.Pi/4 + local0/cr
-						dTheta := take / cr
-						steps := max(1, min(32, int(take/math.Sqrt(1.6*cr))+1))
-						j0 := 0
-						if len(dst) > 0 {
-							j0 = 1
-						}
-						for j := j0; j <= steps; j++ {
-							a := a0 + dTheta*float64(j)/float64(steps)
-							pt := [2]float32{float32(cx + cr*math.Cos(a)), float32(cy + cr*math.Sin(a))}
-							if n := len(dst); n == 0 || dst[n-1] != pt {
-								dst = append(dst, pt)
-							}
+					if side == 3 || side == 5 {
+						cy = y + h - cr
+					}
+					a0 := float64(side-3)*math.Pi/4 + local0/cr
+					dTheta := take / cr
+					steps := max(1, min(32, int(take/math.Sqrt(1.6*cr))+1))
+					for j := j0; j <= steps; j++ {
+						a := a0 + dTheta*float64(j)/float64(steps)
+						pt := [2]float32{float32(cx + cr*math.Cos(a)), float32(cy + cr*math.Sin(a))}
+						if n := len(dst); n == 0 || dst[n-1] != pt {
+							dst = append(dst, pt)
 						}
 					}
 				}
@@ -242,7 +232,85 @@ func strokeDashedOutlineRadii(p *ui.Painter, bounds ui.Rect, radii [4]float32, s
 		p.StrokeDashed(bounds, color, radii[0], stroke)
 		return
 	}
-	strokeOutlineRadiiPath(p, bounds, radii, stroke, color, true)
+	r, rad, lengths, perim, ok := outlineInfo(bounds, radii, stroke)
+	if !ok {
+		return
+	}
+	if perim > 1e12 {
+		strokeOutlineRadii(p, bounds, radii, stroke, color)
+		return
+	}
+	vis := p.Visible()
+	pad := float64(stroke)/2 + 1
+	vx0, vy0 := float64(vis.X)-pad, float64(vis.Y)-pad
+	vx1, vy1 := float64(vis.X)+float64(vis.W)+pad, float64(vis.Y)+float64(vis.H)+pad
+	if (vx1-vx0)-(vx1-vx0) != 0 || (vy1-vy0)-(vy1-vy0) != 0 || vx1 <= vx0 || vy1 <= vy0 {
+		return
+	}
+	if (vx1-vx0)+(vy1-vy0) > 20000 {
+		strokeOutlineRadii(p, bounds, radii, stroke, color)
+		return
+	}
+
+	const dashLen, step = 6.0, 10.0
+	x, y, w, h := float64(r.X), float64(r.Y), float64(r.W), float64(r.H)
+	var ptsBuf [40][2]float32
+	var nextK int64
+	var s0 float64
+	drawn := 0
+	for side, length := range lengths {
+		if length > 0 {
+			var a, b float64
+			switch side {
+			case 0:
+				if y >= vy0 && y <= vy1 {
+					a, b = vx0-(x+rad[0]), vx1-(x+rad[0])
+				}
+			case 2:
+				if x+w >= vx0 && x+w <= vx1 {
+					a, b = vy0-(y+rad[1]), vy1-(y+rad[1])
+				}
+			case 4:
+				if y+h >= vy0 && y+h <= vy1 {
+					a, b = (x+w-rad[2])-vx1, (x+w-rad[2])-vx0
+				}
+			case 6:
+				if x >= vx0 && x <= vx1 {
+					a, b = (y+h-rad[3])-vy1, (y+h-rad[3])-vy0
+				}
+			default:
+				cr := rad[(side/2+1)&3]
+				cx0, cy0 := x, y
+				if side == 1 || side == 3 {
+					cx0 = x + w - cr
+				}
+				if side == 3 || side == 5 {
+					cy0 = y + h - cr
+				}
+				if cr > 0 && cx0+cr >= vx0 && cx0 <= vx1 && cy0+cr >= vy0 && cy0 <= vy1 {
+					b = length
+				}
+			}
+			a, b = max(0.0, a), min(length, b)
+			if b > a {
+				glo, ghi := s0+a, s0+b
+				k := max(nextK, int64(glo/step))
+				for d := float64(k) * step; d < ghi && d < perim; k, d = k+1, float64(k+1)*step {
+					if end := min(d+dashLen, perim); end > glo {
+						if drawn++; drawn > 4096 {
+							strokeOutlineRadii(p, bounds, radii, stroke, color)
+							return
+						}
+						if pts := appendOutlineSpan(ptsBuf[:0], r, rad, lengths, perim, d, end); len(pts) >= 2 {
+							p.StrokePolyline(pts, stroke, color)
+						}
+					}
+				}
+				nextK = k
+			}
+		}
+		s0 += length
+	}
 }
 
 func clampedProgressRadii(r ui.Rect, radii [4]float32, inset float32) [4]float64 {
@@ -277,20 +345,11 @@ func strokeOutlineRadii(p *ui.Painter, bounds ui.Rect, radii [4]float32, stroke 
 		p.Border(bounds, color, stroke, radii[0])
 		return
 	}
-	strokeOutlineRadiiPath(p, bounds, radii, stroke, color, false)
-}
-
-func strokeOutlineRadiiPath(p *ui.Painter, bounds ui.Rect, radii [4]float32, stroke float32, color s.Color, dashed bool) {
-	inset := stroke / 2
-	r := ui.Rect{X: bounds.X + inset, Y: bounds.Y + inset, W: bounds.W - stroke, H: bounds.H - stroke}
-	if !(r.W > 0 && r.H > 0) || (float64(r.X)+float64(r.W))-(float64(r.X)+float64(r.W)) != 0 || (float64(r.Y)+float64(r.H))-(float64(r.Y)+float64(r.H)) != 0 {
-		return
-	}
+	r, rad, _, _, ok := outlineInfo(bounds, radii, stroke)
 	const maxPathSpan = 1 << 20
-	if r.W > maxPathSpan || r.H > maxPathSpan {
+	if !ok || r.W > maxPathSpan || r.H > maxPathSpan {
 		return
 	}
-	rad := clampedProgressRadii(r, radii, inset)
 	tl, tr, br, bl := float32(rad[0]), float32(rad[1]), float32(rad[2]), float32(rad[3])
 	const k = float32(0.55228475)
 	x, y, w, h := r.X, r.Y, r.W, r.H
@@ -313,8 +372,5 @@ func strokeOutlineRadiiPath(p *ui.Painter, bounds ui.Rect, radii [4]float32, str
 		path.CubeTo(x, y+tl-tl*k, x+tl-tl*k, y, x+tl, y)
 	}
 	path.Close()
-	if dashed {
-		path.Dash(0, 6, 4)
-	}
 	p.StrokePath(&path, stroke, color)
 }

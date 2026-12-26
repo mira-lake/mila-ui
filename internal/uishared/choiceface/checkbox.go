@@ -75,15 +75,6 @@ type CheckboxBoxOptions struct {
 	Colors func(disabled bool) CheckboxColors
 }
 
-type checkboxEnv struct {
-	state    ui.CheckState
-	disabled bool
-	reduced  bool
-	hidden   bool
-	active   bool
-	inView   bool
-}
-
 type checkboxPaintSnap struct {
 	swell    float32
 	fill     float32
@@ -95,6 +86,16 @@ type checkboxPaintSnap struct {
 	disabled bool
 	invalid  bool
 	colors   CheckboxColors
+}
+
+func retargetChoiceAnim(a *ui.Animated, target float32, enter, exit ui.Animation) {
+	if a.Target() != target || a.Peek() != target {
+		anim := exit
+		if target > 0 {
+			anim = enter
+		}
+		a.Animate(target, anim)
+	}
 }
 
 func checkTargets(st ui.CheckState) (fill, check, minus float32) {
@@ -148,67 +149,45 @@ func CheckboxBox(owner ui.Element, o CheckboxBoxOptions) ui.Element {
 		ReduceMotionReader: o.ReduceMotionReader,
 	}, paintDisabled)
 
-	initState := ui.Untrack(func() ui.CheckState { return readCheckState(o.State, o.StateReader) })
+	initState := o.State
+	if !readers.IsNil(o.StateReader) {
+		initState = o.StateReader.Peek()
+	}
 	initFill, initCheck, initMinus := checkTargets(initState)
 	fillAnim := ui.NewAnimated(initFill, fillEnterSpring)
 	checkAnim := ui.NewAnimated(initCheck, MarkStrokeEnterSpring)
 	minusAnim := ui.NewAnimated(initMinus, MarkStrokeEnterSpring)
 
 	initialized := false
-	readers.WatchAny(func() any {
+	readers.WatchInt(func() int {
 		hid := hidden.Get()
 		act := active.Get()
 		red := reduced.Get()
 		iv := inView.Get()
 		pDis := paintDisabled.Get()
 		dis := readBool(o.Disabled, o.DisabledReader) || pDis
-		st := readCheckState(o.State, o.StateReader)
-		return checkboxEnv{
-			state:    st,
-			disabled: dis,
-			reduced:  red,
-			hidden:   hid,
-			active:   act,
-			inView:   iv,
+		st := o.State
+		if !readers.IsNil(o.StateReader) {
+			st = o.StateReader.Get()
 		}
-	}, func(nextRaw, _ any) {
-		next := nextRaw.(checkboxEnv)
-		fillTarget, checkTarget, minusTarget := checkTargets(next.state)
-		snap := next.reduced || next.disabled || next.hidden || !next.active || !next.inView
-		if !initialized {
-			initialized = true
+		bits := int(st) << 1
+		if red || dis || hid || !act || !iv {
+			bits |= 1
+		}
+		return bits
+	}, func(next, _ int) {
+		fillTarget, checkTarget, minusTarget := checkTargets(ui.CheckState(next >> 1))
+		first := !initialized
+		initialized = true
+		if first || next&1 != 0 {
 			paintutil.Snap(fillAnim, fillTarget)
 			paintutil.Snap(checkAnim, checkTarget)
 			paintutil.Snap(minusAnim, minusTarget)
 			return
 		}
-		if snap {
-			paintutil.Snap(fillAnim, fillTarget)
-			paintutil.Snap(checkAnim, checkTarget)
-			paintutil.Snap(minusAnim, minusTarget)
-			return
-		}
-		if fillAnim.Target() != fillTarget || fillAnim.Peek() != fillTarget {
-			anim := fillExitSpring
-			if fillTarget > 0 {
-				anim = fillEnterSpring
-			}
-			fillAnim.Animate(fillTarget, anim)
-		}
-		if checkAnim.Target() != checkTarget || checkAnim.Peek() != checkTarget {
-			anim := MarkStrokeExitSpring
-			if checkTarget > 0 {
-				anim = MarkStrokeEnterSpring
-			}
-			checkAnim.Animate(checkTarget, anim)
-		}
-		if minusAnim.Target() != minusTarget || minusAnim.Peek() != minusTarget {
-			anim := MarkStrokeExitSpring
-			if minusTarget > 0 {
-				anim = MarkStrokeEnterSpring
-			}
-			minusAnim.Animate(minusTarget, anim)
-		}
+		retargetChoiceAnim(fillAnim, fillTarget, fillEnterSpring, fillExitSpring)
+		retargetChoiceAnim(checkAnim, checkTarget, MarkStrokeEnterSpring, MarkStrokeExitSpring)
+		retargetChoiceAnim(minusAnim, minusTarget, MarkStrokeEnterSpring, MarkStrokeExitSpring)
 	})
 
 	staticColors := CheckboxColors{
@@ -235,15 +214,7 @@ func CheckboxBox(owner ui.Element, o CheckboxBoxOptions) ui.Element {
 			AccessHidden(true).
 			DimDisabled(false)
 		face.DrawOver(func(p *ui.Painter, r ui.Rect) {
-			if alive {
-				if d := p.Disabled(); d != paintDisabled.Peek() {
-					c.Post(func() {
-						if alive {
-							paintDisabled.Set(d)
-						}
-					})
-				}
-			}
+			syncPaintDisabled(c, &alive, paintDisabled, p.Disabled())
 			paintCheckboxFace(p, r, size, snapState)
 		})
 	})

@@ -113,16 +113,6 @@ func PressSwell(owner ui.Element, o PressSwellOptions) *ui.Animated {
 	return newPressSwell(owner, o, paintDisabled)
 }
 
-type swellEnv struct {
-	pressed  bool
-	token    uint8
-	disabled bool
-	reduced  bool
-	hidden   bool
-	active   bool
-	inView   bool
-}
-
 func newPressSwell(inViewTarget ui.Element, o PressSwellOptions, paintDisabled *ui.Signal[bool]) *ui.Animated {
 	c := ui.Current()
 	hidden := c.WindowHidden()
@@ -138,7 +128,7 @@ func newPressSwell(inViewTarget ui.Element, o PressSwellOptions, paintDisabled *
 	initialized := false
 	var lastToken uint8
 
-	readers.WatchAny(func() any {
+	readers.WatchInt(func() int {
 		// Read all reactive sources unconditionally so Watch never becomes static
 		// even when ReduceMotion or Disabled is a constant true.
 		hid := hidden.Get()
@@ -154,39 +144,42 @@ func newPressSwell(inViewTarget ui.Element, o PressSwellOptions, paintDisabled *
 		}
 		dis := readBool(o.Disabled, o.DisabledReader) || pDis
 		prs := readBool(o.Pressed, o.PressedReader)
-		tok := readUint8(o.Token, o.TokenReader)
-		return swellEnv{
-			pressed:  prs,
-			token:    tok,
-			disabled: dis,
-			reduced:  red,
-			hidden:   hid,
-			active:   act,
-			inView:   iv,
+		tok := o.Token
+		if !readers.IsNil(o.TokenReader) {
+			tok = o.TokenReader.Get()
 		}
-	}, func(nextRaw, _ any) {
-		next := nextRaw.(swellEnv)
-		snap := next.reduced || next.disabled || next.hidden || !next.active || !next.inView
+		bits := int(tok) << 2
+		if prs {
+			bits |= 1
+		}
+		if red || dis || hid || !act || !iv {
+			bits |= 2
+		}
+		return bits
+	}, func(next, _ int) {
+		tok := uint8(next >> 2)
+		pressed := next&1 != 0
+		snap := next&2 != 0
 		if !initialized {
 			initialized = true
-			lastToken = next.token
-			if snap || !next.pressed {
+			lastToken = tok
+			if snap || !pressed {
 				popRising.Set(false)
 				paintutil.Snap(val, 0)
 				return
 			}
 		}
 		if snap {
-			lastToken = next.token
+			lastToken = tok
 			popRising.Set(false)
 			paintutil.Snap(val, 0)
 			return
 		}
 
-		stateChanged := next.token != lastToken
-		lastToken = next.token
+		stateChanged := tok != lastToken
+		lastToken = tok
 
-		if next.pressed {
+		if pressed {
 			popRising.Set(false)
 			val.Animate(1, pressSwellSpring)
 			return
@@ -224,6 +217,17 @@ func newPressSwell(inViewTarget ui.Element, o PressSwellOptions, paintDisabled *
 	return val
 }
 
+func syncPaintDisabled(c *ui.Context, alive *bool, out *ui.Signal[bool], d bool) {
+	if !*alive || d == out.Peek() {
+		return
+	}
+	c.Post(func() {
+		if *alive {
+			out.Set(d)
+		}
+	})
+}
+
 func mountDisabledProbe(host ui.Element, out *ui.Signal[bool]) {
 	probe, ok := paintutil.PassiveCanvas(host, paintutil.ProbeStyle)
 	if !ok {
@@ -236,18 +240,7 @@ func mountDisabledProbe(host ui.Element, out *ui.Signal[bool]) {
 		probe.Remove()
 	})
 	probe.Draw(func(p *ui.Painter, _ ui.Rect) {
-		if !alive {
-			return
-		}
-		d := p.Disabled()
-		if d == out.Peek() {
-			return
-		}
-		c.Post(func() {
-			if alive {
-				out.Set(d)
-			}
-		})
+		syncPaintDisabled(c, &alive, out, p.Disabled())
 	})
 }
 
@@ -266,27 +259,6 @@ func reduceReader(static bool, r ui.Reader[bool]) ui.Reader[bool] {
 }
 
 func readBool(fallback bool, r ui.Reader[bool]) bool {
-	if !readers.IsNil(r) {
-		return r.Get()
-	}
-	return fallback
-}
-
-func readUint8(fallback uint8, r ui.Reader[uint8]) uint8 {
-	if !readers.IsNil(r) {
-		return r.Get()
-	}
-	return fallback
-}
-
-func readFloat32(fallback float32, r ui.Reader[float32]) float32 {
-	if !readers.IsNil(r) {
-		return r.Get()
-	}
-	return fallback
-}
-
-func readCheckState(fallback ui.CheckState, r ui.Reader[ui.CheckState]) ui.CheckState {
 	if !readers.IsNil(r) {
 		return r.Get()
 	}

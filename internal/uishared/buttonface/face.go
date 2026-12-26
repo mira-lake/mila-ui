@@ -283,25 +283,22 @@ func BuildFaceAttr(tok *theme.Tokens, o Style, variant Variant, selected, busy, 
 	}
 
 	rest := ResolveActionFace(tok, variant, o.IconOnly, selected, false, false, forcePressed)
-	hover := ResolveActionFace(tok, variant, o.IconOnly, selected, false, true, forcePressed)
-	press := ResolveActionFace(tok, variant, o.IconOnly, selected, false, false, true)
 	dis := ResolveActionFace(tok, variant, o.IconOnly, selected, true, false, false)
 
-	disabledState := s.Disabled(
-		s.Background(dis.Background),
-		s.BorderColor(dis.Border),
-		s.TextColor(dis.Ink),
-		s.Scale(1),
-	)
-	hoverAttr := s.Hover(s.Background(hover.Background), s.BorderColor(hover.Border))
-	pressAttr := s.Pressed(s.Background(press.Background), s.BorderColor(press.Border))
-	var animAttr s.Attr
+	hoverBg, hoverEdge := rest.Background, rest.Border
+	pressBg, pressEdge := rest.Background, rest.Border
+	var pressScale, animAttr s.Attr
 	if busy {
-		hoverAttr = s.Hover(s.Background(rest.Background), s.BorderColor(rest.Border))
-		pressAttr = s.Pressed(s.Background(rest.Background), s.BorderColor(rest.Border), s.Scale(1))
-	} else if !reduced && !noPressScale {
-		pressAttr = s.Pressed(s.Background(press.Background), s.BorderColor(press.Border), s.Scale(0.975))
-		animAttr = ui.Animate(pressTransition)
+		pressScale = s.Scale(1)
+	} else {
+		hover := ResolveActionFace(tok, variant, o.IconOnly, selected, false, true, forcePressed)
+		press := ResolveActionFace(tok, variant, o.IconOnly, selected, false, false, true)
+		hoverBg, hoverEdge = hover.Background, hover.Border
+		pressBg, pressEdge = press.Background, press.Border
+		if !reduced && !noPressScale {
+			pressScale = s.Scale(0.975)
+			animAttr = ui.Animate(pressTransition)
+		}
 	}
 
 	return s.Of(
@@ -309,10 +306,15 @@ func BuildFaceAttr(tok *theme.Tokens, o Style, variant Variant, selected, busy, 
 		s.BorderWidth(theme.BorderWidthBase),
 		s.BorderColor(rest.Border),
 		s.TextColor(rest.Ink),
-		hoverAttr,
-		pressAttr,
+		s.Hover(s.Background(hoverBg), s.BorderColor(hoverEdge)),
+		s.Pressed(s.Background(pressBg), s.BorderColor(pressEdge), pressScale),
 		animAttr,
-		disabledState,
+		s.Disabled(
+			s.Background(dis.Background),
+			s.BorderColor(dis.Border),
+			s.TextColor(dis.Ink),
+			s.Scale(1),
+		),
 	)
 }
 

@@ -1199,6 +1199,7 @@ func TestMountCardsArrowKeyAbortsWhenFocusInvalidatesTarget(t *testing.T) {
 			groupDisabled := ui.NewSignal(false)
 			ancestorDisabled := ui.NewSignal(false)
 			chooses := 0
+			focusedB := 0
 
 			tt := ui.NewTester(func() {
 				theme.Adopt(ui.NewSignal(theme.AppearanceLight))
@@ -1245,6 +1246,7 @@ func TestMountCardsArrowKeyAbortsWhenFocusInvalidatesTarget(t *testing.T) {
 								if !focused {
 									return
 								}
+								focusedB++
 								switch tc.mode {
 								case "disable-target":
 									bDisabled.Set(true)
@@ -1269,6 +1271,9 @@ func TestMountCardsArrowKeyAbortsWhenFocusInvalidatesTarget(t *testing.T) {
 				t.Fatal(err)
 			}
 			tt.Key(0, ui.KeyDown)
+			if focusedB != 1 {
+				t.Fatalf("%s: target OnFocus count = %d, want 1", tc.mode, focusedB)
+			}
 			if selected.Peek() != "a" || chooses != 0 {
 				t.Fatalf("%s: selection=%q chooses=%d, want %q and 0", tc.mode, selected.Peek(), chooses, "a")
 			}
@@ -1407,6 +1412,77 @@ func TestCellPulseBlockedPlayAndViewportLifecycle(t *testing.T) {
 		if pulse.target.Peek().Valid() || tt.Animating() || tt.FrameRequested() {
 			t.Fatalf("unmounted cell left pulse active: targetValid=%v anim=%v req=%v",
 				pulse.target.Peek().Valid(), tt.Animating(), tt.FrameRequested())
+		}
+	})
+
+	t.Run("inactive-before-first-frame-clears-target", func(t *testing.T) {
+		ui.TakeTurn(t)
+		var pulse *CellPulse
+		var cell ui.Element
+
+		tt := ui.NewTester(func() {
+			grid := ui.Column().Style(s.Width(100), s.Height(100))
+			pulse = NewCellPulse(grid)
+			grid.Children(func() {
+				cell = ui.Box().Style(s.Width(40), s.Height(40))
+			})
+		}, 120, 120)
+		t.Cleanup(func() {
+			internaltest.AssertClean(t, tt)
+			tt.Close()
+		})
+
+		pulse.Play(cell)
+		// Deactivate window before the spring advances off its initial x=1 jump.
+		tt.SetWindowActive(false)
+		tt.Frame()
+		tt.Advance(200 * time.Millisecond)
+		if pulse.target.Peek().Valid() {
+			t.Fatal("window deactivation before first spring tick left target retained")
+		}
+	})
+
+	t.Run("nested-scroll-under-panel-header-stops-clipped-cell", func(t *testing.T) {
+		ui.TakeTurn(t)
+		var pulse *CellPulse
+		scroll := ui.NewScrollState()
+		var cells []ui.Element
+
+		tt := ui.NewTester(func() {
+			// Outer panel hosts both a fixed header and a nested scroll view,
+			// matching a popup grid whose root is larger than its scroll viewport.
+			panel := ui.Column().Style(s.Width(120), s.Height(120))
+			pulse = NewCellPulse(panel)
+			panel.Children(func() {
+				ui.Box().Style(s.Width(120), s.Height(40), s.NoShrink(true))
+				ui.ScrollView().TrackScroll(scroll).Style(s.Width(120), s.Height(80)).Children(func() {
+					ui.Column().Children(func() {
+						for range 12 {
+							cells = append(cells, ui.Box().Style(s.Width(100), s.Height(30), s.NoShrink(true)))
+						}
+					})
+				})
+			})
+		}, 140, 140)
+		t.Cleanup(func() {
+			internaltest.AssertClean(t, tt)
+			tt.Close()
+		})
+
+		pulse.Play(cells[0])
+		tt.Frame()
+		tt.Advance(30 * time.Millisecond)
+		if pulse.Peek(cells[0]) <= 0 {
+			t.Fatal("visible nested cell pulse did not start")
+		}
+		// Scroll cell 0 up by 35px: now behind the 40px panel header (still inside
+		// panel.Bounds(), but completely clipped out of the nested ScrollView).
+		scroll.ScrollTo(0, 35)
+		tt.Frame()
+		tt.Advance(40 * time.Millisecond)
+		if pulse.target.Peek().Valid() || pulse.Peek(cells[0]) != 0 {
+			t.Fatalf("cell clipped under panel header kept pulsing: targetValid=%v amount=%v",
+				pulse.target.Peek().Valid(), pulse.Peek(cells[0]))
 		}
 	})
 }

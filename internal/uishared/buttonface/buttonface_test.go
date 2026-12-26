@@ -534,11 +534,21 @@ func TestProgressSweepFollowsCornersWithoutCutting(t *testing.T) {
 	if !foundCorner {
 		t.Fatalf("asymmetric span across sharp top-right corner missed vertex %v: pts=%v", wantCorner, pts)
 	}
-	// Span crossing a rounded corner stays close to the arc radius.
+	// Span crossing a rounded corner stays within 0.25 DIP of the true arc radius
+	// at every chord midpoint (preventing coarse chords from cutting the arc).
 	tlArcStart := aperim - alen[7]
-	arcPts := appendOutlineSpan(nil, ar, arad, alen, aperim, tlArcStart-2, aperim+2)
+	arcPts := appendOutlineSpan(nil, ar, arad, alen, aperim, tlArcStart, aperim)
 	if len(arcPts) < 4 {
 		t.Fatalf("rounded corner span too coarse: len=%d", len(arcPts))
+	}
+	cx, cy, cr := float64(ar.X)+arad[0], float64(ar.Y)+arad[0], arad[0]
+	for j := 1; j < len(arcPts); j++ {
+		mx := (float64(arcPts[j-1][0]) + float64(arcPts[j][0])) / 2
+		my := (float64(arcPts[j-1][1]) + float64(arcPts[j][1])) / 2
+		radialErr := math.Abs(math.Hypot(mx-cx, my-cy) - cr)
+		if radialErr > 0.25 {
+			t.Fatalf("rounded corner chord cut arc: p0=%v p1=%v radialErr=%.3f DIP", arcPts[j-1], arcPts[j], radialErr)
+		}
 	}
 }
 
@@ -575,6 +585,34 @@ func TestStrokeDashedAsymmetricClippedPhaseAndOverflow(t *testing.T) {
 	clippedCrop := render(60)
 	if !bytes.Equal(fullCrop, clippedCrop) {
 		t.Fatal("clipped asymmetric dashed outline pixels differ from unclipped outline")
+	}
+
+	// Ultra-wide asymmetric buttons (both 200k DIP past typical cut limits and
+	// 2M DIP past path span limits) must still paint real dashes and gaps along
+	// the visible bottom-left edge rather than turning solid or disappearing.
+	for _, width := range []float32{200000, 2000000} {
+		ttWide := ui.NewTester(func() {
+			ui.Box().Style(s.Width(60), s.Height(60), s.Background(s.RGB(0, 0, 0)), s.Overflow(s.Clip)).Children(func() {
+				canvas := ui.Box().Style(s.Width(60), s.Height(60))
+				canvas.Draw(func(p *ui.Painter, _ ui.Rect) {
+					strokeDashedOutlineRadii(p, ui.Rect{X: 0, Y: 0, W: width, H: 60}, radii, 1.5, s.RGB(0, 120, 255))
+				})
+			})
+		}, 80, 80)
+		img := ttWide.Image()
+		ttWide.Close()
+		var lit, gap int
+		for x := 10; x <= 54; x++ {
+			col := img.RGBAAt(x, 59)
+			if col.B > 100 {
+				lit++
+			} else if col.B < 20 {
+				gap++
+			}
+		}
+		if lit < 8 || gap < 6 {
+			t.Errorf("width=%.0f bottom-left edge expected both dashes and gaps, got lit=%d gap=%d", width, lit, gap)
+		}
 	}
 
 	// Extreme finite float32 dimensions whose float32 sum overflows to +Inf must
@@ -647,26 +685,31 @@ func TestRenderContentLeadingIconReadCountAndToggle(t *testing.T) {
 
 func BenchmarkStrokeDashedAsymmetricClipped(b *testing.B) {
 	radii := [4]float32{6, 0, 0, 6}
-	for _, width := range []float32{200, 2000, 20000, 200000} {
-		b.Run("w="+strings.TrimRight(strings.TrimRight(
-			func(v float32) string {
-				if v >= 1000 {
-					return string(rune('0'+int(v/100000)%10)) + string(rune('0'+int(v/10000)%10)) + string(rune('0'+int(v/1000)%10)) + "k"
-				}
-				return "200"
-			}(width), " "), " "), func(b *testing.B) {
+	cases := []struct {
+		name  string
+		width float32
+	}{
+		{"w=200", 200},
+		{"w=2k", 2000},
+		{"w=20k", 20000},
+		{"w=200k", 200000},
+	}
+	for _, tc := range cases {
+		b.Run(tc.name, func(b *testing.B) {
 			var canvas ui.Element
-			drawRect := ui.Rect{X: 0, Y: 0, W: width, H: 60}
+			w := tc.width
 			tt := ui.NewTester(func() {
 				canvas = ui.Box().Style(s.Width(60), s.Height(60))
 				canvas.Draw(func(p *ui.Painter, _ ui.Rect) {
-					strokeDashedOutlineRadii(p, drawRect, radii, 1.5, s.RGB(0, 120, 255))
+					strokeDashedOutlineRadii(p, ui.Rect{X: 0, Y: 0, W: w, H: 60}, radii, 1.5, s.RGB(0, 120, 255))
 				})
 			}, 160, 80)
 			b.Cleanup(tt.Close)
 			tt.Frame()
 			b.ResetTimer()
-			for range b.N {
+			for i := range b.N {
+				// Vary width each iteration so cold uncached rasterization is measured.
+				w = tc.width + float32(i%17)*1.5
 				canvas.Repaint()
 				tt.Frame()
 			}
