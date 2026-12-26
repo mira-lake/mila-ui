@@ -149,7 +149,7 @@ func (s *State) syncNoteSources(data Data, dupPaths map[string]bool) map[threadc
 
 func noteIdentity(n ReviewNote) ReviewNote {
 	if n.ID != "" {
-		n.Body = ""
+		return ReviewNote{ID: n.ID}
 	}
 	n.Staged = nil
 	return n
@@ -628,15 +628,9 @@ func renderChangesNotesTray(
 			mount.KeyedAny(func() any {
 				snap := traySnap.Get()
 				notes := snap.data.Notes
-				if len(notes) == 0 {
-					return barKey{}
-				}
 				return barKey{&notes[0], len(notes), clampNoteIndex(state.ActiveNoteIndex, len(notes)), state.NotesOpen, snap.panelWidth >= panelchrome.WideSplitThreshold}
 			}, func(value any) {
 				key := value.(barKey)
-				if key.total == 0 {
-					return
-				}
 				wide, total, activeIdx := key.wide, key.total, key.active
 				step := func(delta int) {
 					defer state.Refresh()

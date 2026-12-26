@@ -231,17 +231,26 @@ type State struct {
 }
 
 // A review follows the actual file side, independent of its current display key.
+type reviewTarget struct {
+	root, path, oldPath string
+	scope               Scope
+	staged, hasStaged   bool
+	kind                FileKind
+}
+
 type reviewSource struct {
-	root, path, oldPath, revision, oldText, newText string
-	scope                                           Scope
-	staged, hasStaged                               bool
-	kind                                            FileKind
+	reviewTarget
+	revision, oldText, newText string
 }
 
 func sourceOf(data Data, file File) reviewSource {
-	return reviewSource{root: data.RootPath, path: file.Path, oldPath: file.OldPath, scope: data.Scope,
-		staged: file.Staged, hasStaged: data.AllowStaging, kind: file.Kind,
-		revision: file.Revision, oldText: file.OldText, newText: file.NewText}
+	return reviewSource{
+		reviewTarget: reviewTarget{
+			root: data.RootPath, path: file.Path, oldPath: file.OldPath, scope: data.Scope,
+			staged: file.Staged, hasStaged: data.AllowStaging, kind: file.Kind,
+		},
+		revision: file.Revision, oldText: file.OldText, newText: file.NewText,
+	}
 }
 
 func (source reviewSource) matches(data Data) bool {

@@ -76,17 +76,12 @@ func (s *DiffViewState) syncFile(file *File, scopeKey string) bool {
 		staged: file.Staged,
 		diff:   makeChangesDiffKey(*file, false),
 	}
+	// Highlighting changes in place without replacing the selected text.
 	prev := s.diffKey
-	if !s.hasDiffKey || prev.scope != key.scope || prev.staged != key.staged ||
-		prev.diff.Path != key.diff.Path || prev.diff.Language != key.diff.Language ||
-		prev.diff.ContentChanged(key.diff) || s.Diff.Old == nil || s.Diff.New == nil {
-		oldBuf, newBuf := panelchrome.NewDiffBuffers(file.OldText, file.NewText)
-		if lang := panelchrome.ResolveCodeLanguage(file.Path, file.Language); lang != nil {
-			oldBuf.SetLanguage(lang)
-			newBuf.SetLanguage(lang)
-		}
-		s.Diff.Old = oldBuf
-		s.Diff.New = newBuf
+	prev.diff.Language = key.diff.Language
+	if !s.hasDiffKey || prev != key || s.Diff.Old == nil || s.Diff.New == nil {
+		s.Diff.Old, s.Diff.New = panelchrome.NewDiffBuffers(file.OldText, file.NewText)
+		setDiffLanguage(&s.Diff, file.Path, file.Language)
 		s.Diff.Editable = false
 		s.Diff.SetSelectedLines(editor.DiffLineRange{}, false)
 		s.Diff.SetScrollY(0)
@@ -95,7 +90,18 @@ func (s *DiffViewState) syncFile(file *File, scopeKey string) bool {
 		s.diffGen++
 		return true
 	}
+	if s.diffKey.diff.Language != file.Language {
+		setDiffLanguage(&s.Diff, file.Path, file.Language)
+		s.diffKey = key
+		s.Diff.Refresh()
+	}
 	return false
+}
+
+func setDiffLanguage(diff *editor.DiffState, path, language string) {
+	lang := panelchrome.ResolveCodeLanguage(path, language)
+	diff.Old.SetLanguage(lang)
+	diff.New.SetLanguage(lang)
 }
 
 // DiffViewOptions configures layout thresholds and metadata for DiffView.

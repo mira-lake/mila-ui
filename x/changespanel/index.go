@@ -330,7 +330,6 @@ func renderIndexTree(
 			id := indexID(file)
 			activeItem = filetree.Item{Ref: filetree.FileRef{Source: "changes", Window: groupID, Path: file.Path}, ID: id}
 			tree.state.Selected = id
-			break
 		}
 	}
 	var openInTab func(filetree.Item)

@@ -25,7 +25,10 @@ func reviewPanel(t testing.TB, state *changespanel.State, data *changespanel.Dat
 
 func TestReviewSourceChanges(t *testing.T) {
 	for _, action := range []string{"selection", "draft"} {
-		for _, change := range []string{"revision", "text", "unversioned", "scope", "staging", "eviction", "removed"} {
+		for _, change := range []string{
+			"revision", "text", "unversioned", "scope", "staging", "eviction", "removed",
+			"RootPath", "OldPath", "Kind", "AllowStaging", "OldText",
+		} {
 			t.Run(action+"/"+change, func(t *testing.T) {
 				f := changespanel.File{Path: "a.txt", Staged: true, Revision: "one", OldText: "old", NewText: "one"}
 				if change == "unversioned" || change == "eviction" {
@@ -64,6 +67,16 @@ func TestReviewSourceChanges(t *testing.T) {
 				}
 				next := d
 				switch change {
+				case "RootPath":
+					next.RootPath = "other"
+				case "OldPath":
+					f.OldPath = "original.txt"
+				case "Kind":
+					f.Kind = changespanel.FileRenamed
+				case "AllowStaging":
+					next.AllowStaging = false
+				case "OldText":
+					f.OldText = "new"
 				case "revision":
 					f.Revision = "two"
 				case "text":
@@ -133,14 +146,32 @@ func TestReviewHiddenTarget(t *testing.T) {
 }
 
 func TestReviewGeneratedSides(t *testing.T) {
-	for _, list := range []bool{false, true} {
-		d := changespanel.Data{AllowStaging: true, Files: []changespanel.File{{Path: "go.sum", Staged: true}, {Path: "go.sum"}}}
-		st := changespanel.State{NoiseGroupOpen: true}
-		tt, _ := reviewPanel(t, &st, &d, &changespanel.Prefs{ListMode: list}, changespanel.Options{})
-		if !tt.HasText("go.sum · Staged") || !tt.HasText("go.sum · Changes") {
-			t.Errorf("list %v missing sides: %v", list, tt.Texts())
+	d := changespanel.Data{AllowStaging: true, Files: []changespanel.File{{Path: "go.sum", Staged: true}, {Path: "go.sum"}}}
+	st := changespanel.State{NoiseGroupOpen: true, SelectedPath: "go.sum"}
+	tt, _ := reviewPanel(t, &st, &d, &changespanel.Prefs{}, changespanel.Options{})
+	check := func(role ui.AccessRole) {
+		t.Helper()
+		seen := 0
+		for _, row := range tt.AccessAll() {
+			if row.Role != role || !strings.HasPrefix(row.Name, "go.sum · ") {
+				continue
+			}
+			seen++
+			if row.Selected != strings.HasPrefix(row.Name, "go.sum · Changes") {
+				t.Errorf("role %v, %q selected=%v", role, row.Name, row.Selected)
+			}
+		}
+		if seen != 2 || !tt.HasText("go.sum · Staged") || !tt.HasText("go.sum · Changes") {
+			t.Errorf("role %v missing sides: %v", role, formatAccess(tt))
 		}
 	}
+	check(ui.RoleTreeItem)
+	clickCenter(t, tt, ui.RoleButton, "List view")
+	tt.Frame()
+	check(ui.RoleListItem)
+	clickCenter(t, tt, ui.RoleButton, "Tree view")
+	tt.Frame()
+	check(ui.RoleTreeItem)
 }
 
 func TestReviewQuickJumpFocus(t *testing.T) {
@@ -266,20 +297,102 @@ func TestReviewOuterScroll(t *testing.T) {
 }
 
 func TestReviewSavedAnchor(t *testing.T) {
-	f := changespanel.File{Path: "a", NewText: "one"}
-	d := changespanel.Data{Files: []changespanel.File{f}, Notes: []changespanel.ReviewNote{{ID: "same", Path: "a", Line: 1, Body: "keep"}}}
-	var st changespanel.State
-	st.ExpandAll(d.Files)
-	tt, src := reviewPanel(t, &st, &d, &changespanel.Prefs{}, changespanel.Options{})
-	if !tt.HasText("keep") {
-		t.Fatal("missing annotation")
+	for _, line := range []int{1, 2} {
+		t.Run(fmt.Sprintf("line-%d", line), func(t *testing.T) {
+			f := changespanel.File{Path: "a", NewText: "one"}
+			note := changespanel.ReviewNote{ID: "same", Path: "a", Line: 1, Body: "keep"}
+			d := changespanel.Data{Files: []changespanel.File{f}, Notes: []changespanel.ReviewNote{note}}
+			var st changespanel.State
+			st.ExpandAll(d.Files)
+			tt, src := reviewPanel(t, &st, &d, &changespanel.Prefs{}, changespanel.Options{})
+			if !tt.HasText("keep") {
+				t.Fatal("missing annotation")
+			}
+			f.NewText = "two"
+			if line == 2 {
+				f.NewText += "\nthree"
+			}
+			note.Line = line
+			src.Set(&changespanel.Data{Files: []changespanel.File{f}, Notes: []changespanel.ReviewNote{note}})
+			tt.Frame()
+			if tt.HasText("keep") {
+				t.Fatal("old annotation on new text")
+			}
+		})
 	}
-	next := d
-	f.NewText = "two"
-	next.Files = []changespanel.File{f}
+}
+
+func TestReviewPresentationKeepsSource(t *testing.T) {
+	for _, change := range []string{"IgnoreWhitespace", "Language"} {
+		for _, action := range []string{"selection", "draft"} {
+			t.Run(change+"/"+action, func(t *testing.T) {
+				f := changespanel.File{Path: "a.txt", Revision: "v", OldText: "  shared\nold", NewText: "shared\none"}
+				d := changespanel.Data{Files: []changespanel.File{f}}
+				var st changespanel.State
+				st.ExpandAll(d.Files)
+				prefs := &changespanel.Prefs{IndexClosed: true}
+				var attached changespanel.SelectionRef
+				var added changespanel.ReviewNote
+				tt, src := reviewPanel(t, &st, &d, prefs, changespanel.Options{
+					OnAttachToChat: func(ref changespanel.SelectionRef) { attached = ref },
+					OnAddNote:      func(n changespanel.ReviewNote) { added = n },
+				})
+				line, ok := tt.AccessNamed("one")
+				if !ok {
+					t.Fatal("missing new line")
+				}
+				tt.ClickAt(ui.Point{X: max(float32(4), line.Bounds.X-12), Y: line.Bounds.Center().Y})
+				tt.Frame()
+				if !tt.HasText("Attach to chat") {
+					t.Fatal("selection missing")
+				}
+				if action == "draft" {
+					clickCenter(t, tt, ui.RoleButton, "Add note")
+					tt.Frame()
+					tt.Type("keep draft")
+					tt.Frame()
+				}
+				if change == "IgnoreWhitespace" {
+					prefs.IgnoreWhitespace = true
+					st.Refresh()
+				} else {
+					f.Language = "go"
+					src.Set(&changespanel.Data{Files: []changespanel.File{f}})
+				}
+				for range 4 {
+					tt.Frame()
+				}
+				if action == "selection" {
+					clickCenter(t, tt, ui.RoleButton, "Attach to chat")
+					if attached.Snippet != "one" || attached.StartLine != 2 {
+						t.Errorf("attachment = %+v", attached)
+					}
+				} else {
+					clickCenter(t, tt, ui.RoleButton, "Add to queue")
+					if added.Body != "keep draft" || added.Line != 2 {
+						t.Errorf("submitted note = %+v", added)
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestDiffViewLanguageKeepsSelection(t *testing.T) {
+	var st changespanel.DiffViewState
+	st.Diff.LineSelection = true
+	f := changespanel.File{Path: "a.txt", OldText: "old", NewText: "one"}
+	src := ui.NewSignal(&f)
+	tt := panelTester(t, func() { changespanel.DiffView(&st, src, changespanel.DiffViewOptions{}) }, 520, 500)
+	tt.Frame()
+	selection := editor.DiffLineRange{Side: editor.DiffNew}
+	st.Diff.SetSelectedLines(selection, true)
+	next := f
+	next.Language = "go"
 	src.Set(&next)
 	tt.Frame()
-	if tt.HasText("keep") {
-		t.Fatal("old annotation on new text")
+	tt.Frame()
+	if got, ok := st.Diff.SelectedLines(); !ok || got != selection {
+		t.Errorf("selection after language change = %v, %v", got, ok)
 	}
 }

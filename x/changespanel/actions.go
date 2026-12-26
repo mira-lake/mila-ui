@@ -438,18 +438,28 @@ func syncChangeDiffEntry(entry *changeDiffEntry, file File, source reviewSource,
 	wrapLines := prefs != nil && prefs.WrapLines
 	changed := false
 	key := makeChangesDiffKey(file, ignoreWS)
-	if !entry.synced || entry.diffKey != key || entry.source != source {
-		entry.source = source
-		entry.state.SetSelectedLines(editor.DiffLineRange{}, false)
-		oldSrc, newSrc := file.OldText, file.NewText
+	replace := !entry.synced || entry.source.reviewTarget != source.reviewTarget || entry.diffKey.ContentChanged(key)
+	if replace || entry.diffKey.IgnoreWhitespace != ignoreWS {
+		oldSrc := file.OldText
 		if ignoreWS {
-			oldSrc, newSrc = textdiffcore.AlignIgnoreWhitespace(oldSrc, newSrc)
+			oldSrc, _ = textdiffcore.AlignIgnoreWhitespace(oldSrc, file.NewText)
 		}
-		panelchrome.SyncReadOnlyDiffBuffers(&entry.state, file.Path, file.Language, oldSrc, newSrc)
-		entry.diffKey = key
-		entry.synced = true
+		if replace {
+			entry.source = source
+			entry.state.SetSelectedLines(editor.DiffLineRange{}, false)
+			panelchrome.SyncReadOnlyDiffBuffers(&entry.state, file.Path, file.Language, oldSrc, file.NewText)
+		} else {
+			// Alignment preserves line numbers. Keep the native viewer and its selection.
+			entry.state.Old.Reset(oldSrc)
+		}
 		changed = true
 	}
+	if !replace && entry.diffKey.Language != key.Language {
+		setDiffLanguage(&entry.state, file.Path, file.Language)
+		changed = true
+	}
+	entry.diffKey = key
+	entry.synced = true
 	if entry.state.Editable {
 		entry.state.Editable = false
 		changed = true
