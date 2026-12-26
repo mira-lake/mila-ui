@@ -91,7 +91,10 @@ type ArtifactsState struct {
 	// SelectedID identifies the currently inspected Artifact.ID.
 	SelectedID string
 	// SelectedVersions maps Artifact.ID to the chosen ArtifactRevision.ID.
-	// Absent or unrecognized IDs fall back to the artifact's latest revision.
+	// A revision without an ID uses its one-based position. If that position
+	// conflicts with an explicit ID, the map stores "" and only this
+	// ArtifactsState can recover the selected position. Missing or unknown
+	// selections fall back to the latest revision.
 	SelectedVersions map[string]string
 	// KindFilter restricts the deliverable list to a single ArtifactKind.
 	// An empty string displays all artifact kinds.
@@ -156,6 +159,9 @@ type ArtifactsOptions struct {
 	// OnSelect reports that the user selected an artifact by ID via the list or a sibling chip.
 	OnSelect func(id string)
 	// OnSelectVersion reports that the user selected revisionID for artifactID.
+	// An anonymous revision whose position conflicts with an explicit ID
+	// reports "". Only the current ArtifactsState retains its position.
+	// Supply unique nonempty revision IDs for unambiguous callbacks.
 	OnSelectVersion func(artifactID, revisionID string)
 	// OnOpenInWorkspace requests opening path for artifactID in a main workspace tab.
 	OnOpenInWorkspace func(artifactID, path string)
@@ -177,9 +183,9 @@ func (s *ArtifactsState) ActiveRevision(item Artifact) (ArtifactRevision, bool) 
 
 func activeRevisionAt(s *ArtifactsState, item Artifact) (ArtifactRevision, int, bool, bool) {
 	var selected map[string]string
-	var selection threadcore.RevisionSelection
+	var selection *threadcore.RevisionSelection
 	if s != nil {
-		selection = s.revisionSelection
+		selection = &s.revisionSelection
 		selected = s.SelectedVersions
 	}
 	idx, isLatest, ok := selection.Active(item.ID, len(item.Revisions), func(i int) string {

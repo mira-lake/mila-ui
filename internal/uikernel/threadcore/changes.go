@@ -500,7 +500,9 @@ func (t *ChangesReviewTracker) PruneStale(liveDisplayKeys, liveEntryKeys map[Cha
 		staged := liveEntryKeys[ChangeEntryKey{Path: path, Staged: true}]
 		if !regular && !staged {
 			delete(t.viewedEntries, path)
-		} else if regular != staged && v.regular.set && v.staged.set {
+		} else if regular != staged && v.side(!staged).set {
+			// Keep the host token even if the remaining side is unread.
+			// Otherwise it would inherit the departed side's mark.
 			*v.side(!staged) = viewedMark{}
 			t.viewedEntries[path] = v
 		}

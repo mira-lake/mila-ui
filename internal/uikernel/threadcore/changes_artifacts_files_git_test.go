@@ -1053,3 +1053,41 @@ func TestSelectAnonymousRevisionWithNumericSibling(t *testing.T) {
 	ids[0] = "named"
 	choose(1, "2")
 }
+
+func TestAnonymousRevisionFollowsHostSelection(t *testing.T) {
+	ids := []string{"2", "", "v3"}
+	idAt := func(i int) string { return ids[i] }
+	for _, remove := range []bool{false, true} {
+		var selection RevisionSelection
+		var versions map[string]string
+		selection.Select(&versions, "doc", RevisionSelectID("", 1), len(ids), idAt)
+		if idx, _, _ := selection.Active("doc", len(ids), idAt, versions); idx != 1 {
+			t.Fatalf("anonymous revision not selected: got %d", idx)
+		}
+		if remove {
+			delete(versions, "doc")
+		} else {
+			versions["doc"] = "v3"
+		}
+		checkLatest := func(step string) {
+			t.Helper()
+			if idx, latest, ok := selection.Active("doc", len(ids), idAt, versions); !ok || idx != 2 || !latest {
+				t.Errorf("delete=%t after %s: got revision %d, want latest", remove, step, idx)
+			}
+		}
+		checkLatest("host update")
+		versions["doc"] = ""
+		checkLatest("empty value")
+	}
+}
+
+func TestRevisionSelectionRejectsInvalidKeys(t *testing.T) {
+	var selection RevisionSelection
+	var versions map[string]string
+	idAt := func(i int) string { return []string{"2", ""}[i] }
+	for _, tc := range []struct{ artifact, key string }{{"", "2"}, {"doc", "id:"}} {
+		if _, changed := selection.Select(&versions, tc.artifact, tc.key, 2, idAt); changed || len(versions) != 0 || len(selection.anonymous) != 0 {
+			t.Errorf("invalid selection %+v changed state", tc)
+		}
+	}
+}

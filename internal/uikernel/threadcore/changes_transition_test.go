@@ -172,3 +172,43 @@ func TestViewedEmptyRevisionTransition(t *testing.T) {
 		t.Fatal("literal revision did not supersede the empty revision")
 	}
 }
+
+func TestViewedHostMarksOnlyRemainingSide(t *testing.T) {
+	for _, rev := range []string{"r1", ""} {
+		for _, staged := range []bool{false, true} {
+			var tr ChangesReviewTracker
+			var viewed map[string]string
+			var expanded map[string]bool
+			live := ChangeFileMeta{Path: "f", Revision: rev, Staged: staged}
+			gone := ChangeFileMeta{Path: "f", Revision: rev, Staged: !staged}
+			syncReviewFiles(&tr, viewed, &expanded, live, gone)
+			tr.SetFileViewed(&viewed, "f", rev, gone.Staged, true)
+			syncReviewFiles(&tr, viewed, &expanded, live)
+			if !IsViewed(viewed, "f", rev) || tr.IsFileViewed(viewed, "f", rev, staged) {
+				t.Fatal("pruning changed the host mark or transferred it to the surviving side")
+			}
+			tr.SetViewed(&viewed, "f", rev, true)
+			count := tr.ReviewedCount(viewed, 1, func(int) (string, string, bool) { return "f", rev, staged })
+			if count != 1 || !tr.IsFileViewed(viewed, "f", rev, staged) {
+				t.Errorf("revision=%q staged=%t host write left %d/1 reviewed", rev, staged, count)
+			}
+		}
+	}
+}
+
+func TestReviewMergeInheritsUnchangedStagedExpansion(t *testing.T) {
+	for _, open := range []bool{true, false} {
+		var tr ChangesReviewTracker
+		expanded := map[string]bool{"f": !open}
+		staged := ChangeFileMeta{Path: "f", Staged: true, Revision: "stable"}
+		syncReviewFiles(&tr, nil, &expanded, ChangeFileMeta{Path: "f", Revision: "other"}, staged)
+		tr.SetEntryExpanded(&expanded, ChangeEntryKey{Path: "f", Staged: true}, open, false)
+		tr.SyncRevisions(nil, &expanded, 1, true, nil, func(int) ChangeFileMeta { return staged })
+		if got, ok := expanded["f"]; !ok || got != open {
+			t.Errorf("merged expansion = %v, want %t", expanded, open)
+		}
+		if _, ok := tr.expandedStaged["f"]; ok {
+			t.Error("staged override survived the merge")
+		}
+	}
+}

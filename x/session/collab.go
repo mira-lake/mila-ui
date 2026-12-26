@@ -16,8 +16,9 @@ const (
 	// child worktree worker dispatched from the focal session.
 	CollabRelationChildSession CollabRelation = "child-session"
 	// CollabRelationSubagent identifies a lightweight subagent with no expansion control.
-	// At the third level and deeper, hidden descendants contribute to the
-	// (+N) count in the collaboration panel.
+	// At the third level and deeper, hidden active descendants count toward
+	// (+N). Subscribed descendants propagate their status upward, and
+	// completed descendants appear in the completed section.
 	CollabRelationSubagent CollabRelation = "subagent"
 )
 

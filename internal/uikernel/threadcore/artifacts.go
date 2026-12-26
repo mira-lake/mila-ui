@@ -51,7 +51,13 @@ type RevisionSelection struct {
 
 // Select translates a picker key back to the host value and reports changes.
 func (s *RevisionSelection) Select(versions *map[string]string, artifactID, key string, count int, idAt func(int) string) (string, bool) {
+	if s == nil || versions == nil || artifactID == "" || count <= 0 || idAt == nil {
+		return "", false
+	}
 	id, explicit := strings.CutPrefix(key, "id:")
+	if id == "" {
+		return "", false
+	}
 	position := 0
 	if !explicit {
 		n, err := strconv.Atoi(key)
@@ -88,9 +94,11 @@ func (s *RevisionSelection) Select(versions *map[string]string, artifactID, key 
 
 // Active resolves an anonymous position only while the corresponding empty
 // host entry exists and the revision at that position still has no ID.
-func (s RevisionSelection) Active(artifactID string, count int, idAt func(int) string, versions map[string]string) (int, bool, bool) {
-	if id, ok := versions[artifactID]; ok && artifactID != "" && id == "" {
-		if n := s.anonymous[artifactID]; n > 0 && n <= count && idAt(n-1) == "" {
+func (s *RevisionSelection) Active(artifactID string, count int, idAt func(int) string, versions map[string]string) (int, bool, bool) {
+	if s != nil && artifactID != "" {
+		if id, ok := versions[artifactID]; !ok || id != "" {
+			delete(s.anonymous, artifactID)
+		} else if n := s.anonymous[artifactID]; n > 0 && n <= count && idAt(n-1) == "" {
 			return n - 1, n == count, true
 		}
 	}
