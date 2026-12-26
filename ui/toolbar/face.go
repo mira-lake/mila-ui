@@ -7,6 +7,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/toolbarcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/buttonface"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -71,9 +72,9 @@ func applyInlineToolbarFace(
 		Selected: readToggled,
 		Busy:     readBusy,
 	}, buttonface.StyleOpts{
-		ApplySize: true,
-		TabStop:   prop.True,
-		Tokens:    tokens,
+		SkipFocusRing: true, ApplySize: true,
+		TabStop: prop.True,
+		Tokens:  tokens,
 		VariantRead: func() buttonface.Variant {
 			return mapButtonVariant(itemMeta(readItem()).ButtonVariant())
 		},
@@ -89,7 +90,7 @@ func applyInlineToolbarFace(
 		},
 	}).Disabled(readNativeDisabled).FocusRingOffset(1)
 
-	faceMemo := ui.NewMemoFunc(func() *toolbarcore.InlineFaceResult {
+	faceMemo := memoInlineFace(func() toolbarcore.InlineFaceResult {
 		tok := tokens.Get()
 		item := readItem()
 		meta := itemMeta(item)
@@ -110,11 +111,12 @@ func applyInlineToolbarFace(
 			DarkMode:        tok.Mode == theme.AppearanceDark,
 			StrokeElevation: tok.Traits.StrokeElevation,
 		})
-		return &snapshot
-	}, nil)
+		return snapshot
+	})
 
+	filterDisabled := func() bool { return readVisualDisabled() || readBusy() }
 	// Filter items paint wash, underline, and OLED focus rings in pure paint passes.
-	attachFilterPainters(elem, faceMemo, readToggled, readOpen, readHovered, readPressed, readVisualDisabled, tokens)
+	attachFilterPainters(elem, faceMemo, readToggled, readOpen, readHovered, readPressed, filterDisabled, tokens)
 
 	elem.Style(s.Dynamic(func() s.Attr {
 		tok := tokens.Get()
@@ -127,7 +129,7 @@ func applyInlineToolbarFace(
 		if iconOnly {
 			padAttr = s.Of(s.Padding(0), s.Gap(0))
 		} else {
-			pad, gap := toolbarSizeSpacing(tok, size)
+			pad, gap := buttonface.SizeSpacing(size, tok)
 			padAttr = s.Of(s.Padding(0, pad), s.Gap(gap))
 		}
 		attrs := []s.Attr{
@@ -138,7 +140,7 @@ func applyInlineToolbarFace(
 			padAttr,
 		}
 		if res.IsFilter {
-			attrs = append(attrs, filterStyleAttr(tok, elem, readToggled(), readOpen(), readHovered(), readPressed(), readVisualDisabled()))
+			attrs = append(attrs, filterStyleAttr(tok, elem, readToggled(), readOpen(), readHovered(), readPressed(), filterDisabled()))
 			return s.Of(attrs...)
 		}
 		var stateOverrides []s.Attr
@@ -174,15 +176,37 @@ func applyInlineToolbarFace(
 			return
 		}
 		tok := tokens.Get()
-		res := faceMemo.Get()
-		if res.IsFilter {
-			configureFilterFocusRing(tok, elem, readVisualDisabled())
+		item := readItem()
+		if item.Variant == VariantFilter && !item.Danger {
+			configureFilterFocusRing(tok, elem)
 		} else {
 			tok.ConfigureFocusRing(elem, false).FocusRingOffset(1)
 		}
 	})
 
 	return ui.NewMemo(func() s.Color {
-		return fromRGBA8(faceMemo.Get().Cutout)
+		face := faceMemo.Get()
+		base := fromRGBA8(face.Cutout)
+		if face.IsFilter {
+			tok := tokens.Get()
+			if wash := resolveFilterResult(tok, elem, readToggled(), readOpen(), readHovered(), readPressed(), filterDisabled()).Wash; wash != toolbarcore.FilterWashNone {
+				return theme.Composite(filterWashColor(tok, wash), base)
+			}
+		}
+		return base
+	})
+}
+
+func memoInlineFace(read func() toolbarcore.InlineFaceResult) ui.Reader[toolbarcore.InlineFaceResult] {
+	var current toolbarcore.InlineFaceResult
+	version := readers.VersionMemo(func() bool {
+		next := read()
+		changed := next != current
+		current = next
+		return changed
+	})
+	return readers.Func[toolbarcore.InlineFaceResult](func() toolbarcore.InlineFaceResult {
+		_ = version.Get()
+		return current
 	})
 }

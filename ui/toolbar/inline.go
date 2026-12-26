@@ -5,17 +5,18 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/toolbarcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/divider"
 )
 
 func (m *toolbarMount) mountInlineNode(nodeKey string) {
-	readNode := func() inlineNodeSnap { return m.layoutMemo.Get().nodeByKey[nodeKey] }
-	if m.layoutMemo.Peek().nodeByKey[nodeKey].kind == inlineNodeDivider {
+	readNode := func() inlineNodeSnap { return m.layoutMemo.Get().node(nodeKey) }
+	if m.layoutMemo.Peek().node(nodeKey).kind == inlineNodeDivider {
 		divider.Divider(divider.Options{
 			Orientation: ui.Vertical,
 			Hairline:    true,
-			Length:      toolbarcore.DividerLength(coreSize(m.opts.Size)),
+			Length:      dividerLength(m.opts.Size),
 			Decorative:  true,
 		}).Style(s.Margin(0, 2))
 		return
@@ -33,11 +34,11 @@ func (m *toolbarMount) mountInlineNode(nodeKey string) {
 
 	mount.KeyedInt(func() int {
 		node := readNode()
-		return int(node.inlineKind)<<4 | int(mapButtonVariant(itemMeta(node.item).ButtonVariant()))
+		return int(node.inlineKind)
 	}, func(mountKey int) {
-		ik := toolbarcore.InlineItemKind(mountKey >> 4)
+		ik := toolbarcore.InlineItemKind(mountKey)
 		itemHostValid := func() bool {
-			return m.alive && !m.winHidden.Peek() && !m.syncUnavailable()
+			return m.alive && !m.syncUnavailable()
 		}
 
 		handle := &inlineSlotHandle{}
@@ -45,6 +46,9 @@ func (m *toolbarMount) mountInlineNode(nodeKey string) {
 		ui.OnCleanup(func() {
 			if m.inlineHandles[nodeKey] == handle {
 				delete(m.inlineHandles, nodeKey)
+				if m.alive && handle.openSig != nil && m.activeInline.Peek().ElementKey() == nodeKey {
+					m.clearInline()
+				}
 			}
 			if handle.openSig != nil && handle.openSig.Peek() {
 				handle.openSig.Set(false)
@@ -97,7 +101,7 @@ func (m *toolbarMount) mountInlineNode(nodeKey string) {
 			if !m.alive || !in {
 				return
 			}
-			sn := m.layoutMemo.Peek().nodeByKey[nodeKey]
+			sn := m.layoutMemo.Peek().node(nodeKey)
 			m.core.FocusIndex = sn.flatIdx
 			m.core.FocusKey = sn.itemKey
 			m.core.MoreFocused = false
@@ -118,7 +122,7 @@ func (m *toolbarMount) mountInlineSubmenu(
 ) ui.Element {
 	epoch := popupEpoch{closeGen: m.core.CloseGen}
 	canOpenInline := func() bool {
-		return m.alive && !m.syncUnavailable() && !itemMeta(m.layoutMemo.Peek().nodeByKey[nodeKey].item).Unavailable()
+		return m.alive && !m.syncUnavailable() && !itemMeta(m.layoutMemo.Peek().node(nodeKey).item).Unavailable()
 	}
 	openSig := ui.NewSignal(false).OwnedWrite()
 	handle.openSig = openSig
@@ -141,24 +145,18 @@ func (m *toolbarMount) mountInlineSubmenu(
 	)
 	elem := parts.Trigger
 
-	trigInView := elem.InView(ui.InViewOptions{})
-	seenTrigInView := trigInView.Peek()
-	ui.Watch(trigInView.Get, func(iv, _ bool) {
-		if iv {
-			seenTrigInView = true
-			return
-		}
-		if seenTrigInView && openSig.Peek() {
+	gate := overlay.TrackAvailability(elem, nil, nil)
+	ui.Watch(func() bool { return gate.Get().InView }, func(iv, _ bool) {
+		if !iv && openSig.Peek() {
 			openSig.Set(false)
 		}
 	})
-
 	ui.Watch(openSig.Get, func(open, prev bool) {
 		if !m.alive || m.syncingPopups || open == prev {
 			return
 		}
 		if open {
-			if trigBlock || !canOpenInline() || (seenTrigInView && !trigInView.Peek()) {
+			if trigBlock || !canOpenInline() || !gate.Peek().InView {
 				m.syncingPopups = true
 				openSig.Set(false)
 				m.syncingPopups = false
@@ -170,17 +168,16 @@ func (m *toolbarMount) mountInlineSubmenu(
 			if m.moreSig.Peek() {
 				m.moreSig.Set(false)
 			}
-			key := m.layoutMemo.Peek().nodeByKey[nodeKey].itemKey
+			key := m.layoutMemo.Peek().node(nodeKey).itemKey
 			m.activeInline.Set(key)
 			m.core.InlineKey = key
 			m.hadFocusWithin = true
 			m.syncingPopups = false
 			return
 		}
-		if m.activeInline.Peek() == m.layoutMemo.Peek().nodeByKey[nodeKey].itemKey {
+		if m.inlineHandles[nodeKey] == handle && m.activeInline.Peek().ElementKey() == nodeKey {
 			m.syncingPopups = true
-			m.activeInline.Set(toolbarcore.ItemKey{})
-			m.core.InlineKey = toolbarcore.ItemKey{}
+			m.clearInline()
 			m.syncingPopups = false
 		}
 	})
@@ -199,10 +196,10 @@ func (m *toolbarMount) mountInlineSubmenu(
 			if !m.alive || !epoch.generationsMatch(&m.core, m.state) || m.syncUnavailable() {
 				return false
 			}
-			if !elem.Valid() || (seenTrigInView && !trigInView.Peek()) {
+			if !elem.Valid() || !gate.Peek().InView {
 				return false
 			}
-			return !itemMeta(m.layoutMemo.Peek().nodeByKey[nodeKey].item).Unavailable()
+			return !itemMeta(m.layoutMemo.Peek().node(nodeKey).item).Unavailable()
 		},
 	)
 	return elem
@@ -238,8 +235,7 @@ func (m *toolbarMount) mountMoreSlot(moreKey string) {
 			if want {
 				epoch.capture(m.state)
 				m.closeInlineMenusExcept("")
-				m.activeInline.Set(toolbarcore.ItemKey{})
-				m.core.InlineKey = toolbarcore.ItemKey{}
+				m.clearInline()
 			}
 			moreOpenSig.Set(want)
 			m.syncingPopups = false
@@ -281,25 +277,23 @@ func (m *toolbarMount) mountMoreSlot(moreKey string) {
 		m.hadFocusWithin = true
 	})
 
-	moreInView := parts.Trigger.InView(ui.InViewOptions{})
-	seenMoreInView := moreInView.Peek()
-	ui.Watch(moreInView.Get, func(iv, _ bool) {
-		if iv {
-			seenMoreInView = true
-			return
-		}
-		if seenMoreInView && moreOpenSig.Peek() {
+	gate := overlay.TrackAvailability(parts.Trigger, nil, nil)
+	ui.Watch(func() bool {
+		a := gate.Get()
+		return !a.BeforeLayout && !a.InView && (moreOpenSig.Get() || m.moreSig.Get())
+	}, func(close, _ bool) {
+		if close && m.alive {
 			moreOpenSig.Set(false)
 			m.moreSig.Set(false)
 		}
 	})
-
 	ui.Watch(moreOpenSig.Get, func(open, prev bool) {
 		if !m.alive || m.syncingPopups || open == prev {
 			return
 		}
 		if open {
-			if trigBlock || !canOpenMore() || (seenMoreInView && !moreInView.Peek()) {
+			a := gate.Peek()
+			if trigBlock || !canOpenMore() || (!a.InView && !a.BeforeLayout) {
 				m.syncingPopups = true
 				moreOpenSig.Set(false)
 				m.syncingPopups = false
@@ -308,8 +302,7 @@ func (m *toolbarMount) mountMoreSlot(moreKey string) {
 			epoch.capture(m.state)
 			m.syncingPopups = true
 			m.closeInlineMenusExcept("")
-			m.activeInline.Set(toolbarcore.ItemKey{})
-			m.core.InlineKey = toolbarcore.ItemKey{}
+			m.clearInline()
 			m.moreSig.Set(true)
 			m.syncingPopups = false
 			return
@@ -336,7 +329,7 @@ func (m *toolbarMount) mountMoreSlot(moreKey string) {
 			if !m.alive || m.syncUnavailable() || !m.layoutMemo.Peek().hasMore {
 				return false
 			}
-			return epoch.generationsMatch(&m.core, m.state) && parts.Trigger.Valid() && (!seenMoreInView || moreInView.Peek())
+			return epoch.generationsMatch(&m.core, m.state) && parts.Trigger.Valid() && gate.Peek().InView
 		},
 	}
 	buildOverflowPopup(ovf, parts, m.layoutMemo.Get, m.opts.MoreLabel)
@@ -365,16 +358,10 @@ func (m *toolbarMount) bindFocusRecovery() {
 	focusStage1 := ui.NewMemoFunc(func() uint64 {
 		_ = m.nodeKeysMemo.Get()
 		_ = m.moreSlotKeyMemo.Get()
-		sn := m.layoutMemo.Get()
-		_ = m.nativeBarDisabled.Get()
+		_ = m.layoutMemo.Get()
 		_ = m.effDisabled.Get()
 		_ = m.moreSig.Get()
 		_ = m.activeInline.Get()
-		for _, nd := range sn.nodes {
-			if nd.kind == inlineNodeItem {
-				_ = itemMeta(nd.item).Unavailable()
-			}
-		}
 		focusTick++
 		return focusTick
 	}, nil)
@@ -391,7 +378,7 @@ func (m *toolbarMount) bindFocusRecovery() {
 		curInline := m.activeInline.Peek()
 
 		focusPass := m.core.BeginFocusPass(m.prevInlineKey)
-		if fi, folded := sn.foldedByItemKey[focusPass.PrevFocusKey]; folded {
+		if fi, folded := sn.foldedItemByKey[focusPass.PrevFocusKey.ElementKey()]; folded {
 			focusPass.ObserveFolded(fi.itemKey, itemMeta(fi.item).Unavailable())
 		}
 

@@ -700,7 +700,7 @@ func TestQuestionMultiSelectOtherRecordedAnswers(t *testing.T) {
 		st.Answer(0) != repeated || h.HasText(repeated) {
 		t.Fatal("repeated custom label did not restore as one draft")
 	}
-	for _, raw := range []string{`["First","CustomA",42]`, `["First"`} {
+	for _, raw := range []string{`["First","CustomA",42]`, `["First",null]`, `null`, `["First"`} {
 		st.SetAnswer(0, raw)
 		h.Frame()
 		checkRecorded(raw, false)
