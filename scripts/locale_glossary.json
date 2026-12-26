@@ -39,6 +39,11 @@
       "term": "浸润徽标",
       "en": "Submerged logo",
       "reason": "Consistent Chinese UI term for the submerged logo quota pool variant instead of 淹没徽标."
+    },
+    {
+      "term": "工作批次",
+      "en": "Work batch",
+      "reason": "Consistent Chinese UI term for queued parallel sub-task batch progress cards in the orchestration rail."
     }
   ],
   "forbidden_zh_patterns": [

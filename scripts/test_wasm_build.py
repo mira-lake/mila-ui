@@ -220,9 +220,9 @@ unused -> ui.(*virtual[string,string]).make
         updated = size_gate.update_budget_entries(budget, {"probe_core": {"raw_bytes": 10, "gzip6_bytes": 5}})
         self.assertEqual(updated["profiles"]["probe_core"]["forbidden_symbols"], patterns)
 
-    def test_baseline_refresh_only_tightens_ceilings(self):
+    def test_baseline_refresh_tracks_measurement(self):
         budget = {}
-        for gzip6, expected in ((1_000, 1_020), (900, 918), (950, 918)):
+        for gzip6, expected in ((1_000, 1_020), (900, 918), (950, 969)):
             with self.subTest(gzip6=gzip6):
                 metrics = {"raw_bytes": 4 * gzip6, "gzip6_bytes": gzip6}
                 budget = size_gate.update_budget_entries(budget, {"probe_core": metrics})
@@ -230,7 +230,8 @@ unused -> ui.(*virtual[string,string]).make
                 self.assertEqual(entry["current_ceiling_bytes"], expected)
                 self.assertEqual(entry["measured_raw_bytes"], metrics["raw_bytes"])
                 self.assertEqual(entry["measured_gzip6_bytes"], gzip6)
-                self.assertEqual(size_gate.evaluate_profile(metrics, entry)["passed"], gzip6 <= expected)
+                ev = size_gate.evaluate_profile(metrics, entry)
+                self.assertEqual((ev["status"], ev["growth_bytes"]), ("ok", 0))
 
     def test_evaluate_profile_and_update_baseline(self):
         measured = {
@@ -247,9 +248,14 @@ unused -> ui.(*virtual[string,string]).make
         self.assertEqual(ok_eval["ceiling_headroom_bytes"], 100_000)
 
         regressed = dict(measured["probe_core"], gzip6_bytes=5_100_001)
-        bad_eval = size_gate.evaluate_profile(regressed, core_entry)
-        self.assertFalse(bad_eval["passed"])
-        self.assertEqual(bad_eval["status"], "exceeded_ceiling")
+        warn_eval = size_gate.evaluate_profile(regressed, core_entry)
+        self.assertTrue(warn_eval["passed"])
+        self.assertEqual(warn_eval["status"], "over_threshold")
+        self.assertEqual(warn_eval["growth_bytes"], 100_001)
+
+        missing = size_gate.evaluate_profile(regressed, None)
+        self.assertFalse(missing["passed"])
+        self.assertEqual(missing["status"], "missing_budget")
 
     def _bench_lines(self, names, *, suffix=""):
         lines = ["goos: js", "goarch: wasm", "pkg: github.com/mira-lake/mila-ui/tests/table"]
@@ -453,13 +459,61 @@ unused -> ui.(*virtual[string,string]).make
             with (
                 patch.object(wasm_build, "ensure_build_job", return_value=None),
                 patch.object(size_gate, "build_profile", return_value=fake_metrics),
-                patch("sys.stdout", new_callable=io.StringIO),
+                patch("sys.stdout", new_callable=io.StringIO) as out,
                 patch("sys.stderr", new_callable=io.StringIO),
             ):
                 rc = size_gate.main(["--profile", "probe_core", "--budget", str(missing_budget)])
             self.assertNotEqual(rc, 0)
+            self.assertIn("[FAIL] probe_core", out.getvalue())
+            self.assertIn("growth=n/a", out.getvalue())
 
-    def test_check_wasm_enforces_existing_binary_without_rebuilding(self):
+    def test_main_text_output_warns_with_growth_over_threshold(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            budget_path = Path(tmp) / "size_budget.json"
+            budget_path.write_text(json.dumps({
+                "schema_version": 1,
+                "budget_metric": "gzip6_bytes",
+                "mode": "selective",
+                "profiles": {
+                    "probe_core": {
+                        "current_ceiling_bytes": 1_020,
+                        "measured_gzip6_bytes": 1_000,
+                        "v1_target_bytes": 2_000,
+                    }
+                },
+            }), encoding="utf-8")
+            fake_metrics = {"profile": "probe_core", "mode": "selective", "raw_bytes": 4_000, "gzip6_bytes": 1_050, "sha256": "abc"}
+            with (
+                patch.object(wasm_build, "ensure_build_job", return_value=None),
+                patch.object(size_gate, "build_profile", return_value=fake_metrics),
+                patch("sys.stdout", new_callable=io.StringIO) as out,
+            ):
+                rc = size_gate.main(["--profile", "probe_core", "--budget", str(budget_path)])
+            self.assertEqual(rc, 0)
+            text = out.getvalue()
+            self.assertIn("[WARN] probe_core", text)
+            self.assertIn("growth=+50 B", text)
+            self.assertIn("threshold=", text)
+
+    def test_build_profile_fails_when_forbidden_symbol_is_reachable(self):
+        calls = []
+
+        def fake_runner(args, **kwargs):
+            calls.append(args)
+            return subprocess.CompletedProcess(
+                args, 0, stdout="_ -> main.main\nmain.main -> ui.(*virtual[string,string]).layout\n",
+            )
+
+        with (
+            patch.object(size_gate, "prepare_external_probe_module", return_value="./probe_core"),
+            patch.object(wasm_build, "build_wasm", return_value=b"\0asm"),
+            self.assertRaisesRegex(RuntimeError, r"probe_core: forbidden symbol reached: _ -> main\.main -> ui\."),
+        ):
+            size_gate.build_profile("probe_core", runner=fake_runner, forbidden_symbols=[r"ui\.\(\*virtual\["])
+        self.assertEqual(len(calls), 1)
+        self.assertTrue(any("-dumpdep" in str(arg) for arg in calls[0]))
+
+    def test_check_wasm_measures_existing_binary_without_rebuilding(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             wasm_file = root / "gallery.wasm"
@@ -495,7 +549,7 @@ unused -> ui.(*virtual[string,string]).make
             self.assertTrue(report["passed"])
             self.assertEqual(report["profiles"]["gallery"]["gzip6_bytes"], measured["gzip6_bytes"])
 
-            # Lower ceiling below actual gzip6 size -> must fail without rebuilding.
+            # A threshold below the actual size warns without rebuilding or failing.
             budget_path.write_text(json.dumps({
                 "schema_version": 1,
                 "budget_metric": "gzip6_bytes",
@@ -507,19 +561,21 @@ unused -> ui.(*virtual[string,string]).make
                     }
                 },
             }), encoding="utf-8")
-            out_fail = io.StringIO()
+            out_warn = io.StringIO()
             with (
                 patch.object(size_gate, "build_profile", side_effect=AssertionError("must not rebuild")),
-                patch("sys.stdout", out_fail),
+                patch("sys.stdout", out_warn),
             ):
-                rc_fail = size_gate.main([
+                rc_warn = size_gate.main([
                     "--profile", "gallery",
                     "--check-wasm", str(wasm_file),
                     "--budget", str(budget_path),
                     "--json",
                 ])
-            self.assertEqual(rc_fail, 1)
-            self.assertFalse(json.loads(out_fail.getvalue())["passed"])
+            self.assertEqual(rc_warn, 0)
+            warned = json.loads(out_warn.getvalue())
+            self.assertTrue(warned["passed"])
+            self.assertEqual(warned["profiles"]["gallery"]["status"], "over_threshold")
 
             # Multi-profile group with --check-wasm must fail fast.
             with self.assertRaises(ValueError):

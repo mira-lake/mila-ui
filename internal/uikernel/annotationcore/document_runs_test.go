@@ -48,7 +48,7 @@ func TestNewDocumentValidationAndAnchoring(t *testing.T) {
 	})
 
 	t.Run("rejects_invalid_inputs", func(t *testing.T) {
-		tooMany := make([]ParagraphSpec, maxParagraphs+1)
+		tooMany := make([]ParagraphSpec, MaxParagraphs+1)
 		for i := range tooMany {
 			tooMany[i] = ParagraphSpec{ID: fmt.Sprintf("p%d", i)}
 		}
@@ -68,7 +68,7 @@ func TestNewDocumentValidationAndAnchoring(t *testing.T) {
 			{"heading_gt_6", "doc", "v1", []ParagraphSpec{{ID: "p", Heading: 7}}},
 			{"invalid_utf8", "doc", "v1", []ParagraphSpec{{ID: "p", Spans: []SpanSpec{{Text: "\xff"}}}}},
 			{"inline_object", "doc", "v1", []ParagraphSpec{{ID: "p", Spans: []SpanSpec{{Text: "ok", HasObject: true}}}}},
-			{"over_256kib", "doc", "v1", []ParagraphSpec{{ID: "p", Spans: []SpanSpec{{Text: strings.Repeat("a", maxDocumentBytes+1)}}}}},
+			{"over_256kib", "doc", "v1", []ParagraphSpec{{ID: "p", Spans: []SpanSpec{{Text: strings.Repeat("a", MaxDocumentBytes+1)}}}}},
 		}
 		for _, tc := range cases {
 			t.Run(tc.name, func(t *testing.T) {
@@ -80,22 +80,22 @@ func TestNewDocumentValidationAndAnchoring(t *testing.T) {
 	})
 
 	t.Run("accepts_exact_limits_and_matches_reference_sha256", func(t *testing.T) {
-		exact512 := make([]ParagraphSpec, maxParagraphs)
+		exact512 := make([]ParagraphSpec, MaxParagraphs)
 		for i := range exact512 {
 			exact512[i] = ParagraphSpec{ID: fmt.Sprintf("p%d", i), Heading: i % 7}
 		}
 		d512, err := NewDocument("doc", "v1", exact512)
-		if err != nil || d512.ParagraphCount() != maxParagraphs {
+		if err != nil || d512.ParagraphCount() != MaxParagraphs {
 			t.Fatalf("512 paragraphs rejected: %v", err)
 		}
-		if d512.Paragraph(-1).ID != "" || d512.Paragraph(maxParagraphs).ID != "" {
+		if d512.Paragraph(-1).ID != "" || d512.Paragraph(MaxParagraphs).ID != "" {
 			t.Fatal("out-of-bounds Paragraph did not return zero value")
 		}
 
 		exact256k, err := NewDocument("doc", "v1", []ParagraphSpec{
-			{ID: "big", Spans: []SpanSpec{{Text: strings.Repeat("x", maxDocumentBytes)}}},
+			{ID: "big", Spans: []SpanSpec{{Text: strings.Repeat("x", MaxDocumentBytes)}}},
 		})
-		if err != nil || len(exact256k.Paragraph(0).Text) != maxDocumentBytes {
+		if err != nil || len(exact256k.Paragraph(0).Text) != MaxDocumentBytes {
 			t.Fatalf("exact 256 KiB rejected: %v", err)
 		}
 
@@ -253,7 +253,7 @@ func TestRunsOverlapLayeringDraftAndImmutability(t *testing.T) {
 	s.Reset(doc)
 
 	// Out-of-bounds queries return nil safely.
-	if s.ParagraphRuns(-1) != nil || s.ParagraphRuns(2) != nil || s.ParagraphMarkers(-1) != nil || s.ParagraphMarkers(2) != nil {
+	if s.ParagraphRunsFor(doc, -1) != nil || s.ParagraphRunsFor(doc, 2) != nil || s.ParagraphMarkers(-1) != nil || s.ParagraphMarkers(2) != nil {
 		t.Fatal("out-of-bounds paragraph query did not return nil")
 	}
 
@@ -270,7 +270,7 @@ func TestRunsOverlapLayeringDraftAndImmutability(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	runs := s.ParagraphRuns(0)
+	runs := s.ParagraphRunsFor(doc, 0)
 	var rebuilt strings.Builder
 	var capturedNotes []uint64
 	for _, r := range runs {
@@ -323,7 +323,7 @@ func TestRunsOverlapLayeringDraftAndImmutability(t *testing.T) {
 		t.Fatal("formatting-only replacement treated as different document")
 	}
 	draftCount := 0
-	for _, r := range s.ParagraphRuns(1) {
+	for _, r := range s.ParagraphRunsFor(formatted, 1) {
 		if r.Draft {
 			draftCount++
 			if r.SpanIndex != 0 || r.Text != "中文" {
@@ -348,14 +348,14 @@ func TestRunsOverlapLayeringDraftAndImmutability(t *testing.T) {
 	if err := s.Select(formatted, Range{Start: Position{"p1", 0}, End: Position{"p1", 2}}); err != nil {
 		t.Fatal(err)
 	}
-	for _, r := range s.ParagraphRuns(0) {
+	for _, r := range s.ParagraphRunsFor(formatted, 0) {
 		if r.Draft {
 			t.Fatal("p0 kept stale draft after selection moved to p1")
 		}
 	}
 	s.Cancel()
 	for i := range formatted.ParagraphCount() {
-		for _, r := range s.ParagraphRuns(i) {
+		for _, r := range s.ParagraphRunsFor(formatted, i) {
 			if r.Draft {
 				t.Fatalf("paragraph %d kept draft after Cancel", i)
 			}
@@ -483,7 +483,7 @@ func TestSweep1000DisjointNotesAndOverlapOrdering(t *testing.T) {
 		ids[i] = n.ID
 	}
 
-	runs := s.ParagraphRuns(0)
+	runs := s.ParagraphRunsFor(doc, 0)
 	if len(runs) != noteCount*2 {
 		t.Fatalf("disjoint run count = %d, want %d", len(runs), noteCount*2)
 	}
@@ -536,7 +536,7 @@ func TestSweep1000DisjointNotesAndOverlapOrdering(t *testing.T) {
 	}
 	recs := s2.NoteRecords()
 	from := 0
-	for _, run := range s2.ParagraphRuns(0) {
+	for _, run := range s2.ParagraphRunsFor(doc, 0) {
 		var want []uint64
 		type item struct {
 			id      uint64
@@ -610,5 +610,81 @@ func BenchmarkRebuild1000DisjointNotesSingleParagraph(b *testing.B) {
 			b.Fatal("formatting swap failed")
 		}
 		cur, alt = alt, cur
+	}
+}
+
+func TestParagraphRunsForAndDraftAnchorParagraph(t *testing.T) {
+	single, err := NewDocument("doc", "v1", []ParagraphSpec{
+		{ID: "p0", Spans: []SpanSpec{{Text: "Hello world"}}},
+		{ID: "p1", Spans: []SpanSpec{{Text: "Body"}}},
+		{ID: "p2", Spans: []SpanSpec{{Text: "Tail"}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	multi, err := NewDocument("doc", "v1", []ParagraphSpec{
+		{ID: "p0", Spans: []SpanSpec{{Text: "Hello "}, {Text: "world"}}},
+		{ID: "p1", Spans: []SpanSpec{{Text: "Body"}}},
+		{ID: "p2", Spans: []SpanSpec{{Text: "Tail"}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	shifted, err := NewDocument("doc", "v1", []ParagraphSpec{
+		{ID: "p0", Spans: []SpanSpec{{Text: "Hel"}, {Text: "lo world"}}},
+		{ID: "p1", Spans: []SpanSpec{{Text: "Body"}}},
+		{ID: "p2", Spans: []SpanSpec{{Text: "Tail"}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var st State
+	if st.HasDocument() {
+		t.Fatal("zero State reported HasDocument=true")
+	}
+	st.Reset(multi)
+	if !st.HasDocument() {
+		t.Fatal("bound State reported HasDocument=false")
+	}
+	if _, err := st.Add(Range{Start: Position{"p0", 0}, End: Position{"p0", 5}}, "note"); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Select(multi, Range{Start: Position{"p0", 3}, End: Position{"p0", 8}}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Project multi-span state onto single-span display doc.
+	for _, r := range st.ParagraphRunsFor(single, 0) {
+		if r.SpanIndex != 0 {
+			t.Fatalf("single-span projection produced out-of-range SpanIndex=%d (%+v)", r.SpanIndex, r)
+		}
+	}
+
+	// Project single-span state onto multi-span and shifted display docs.
+	st.Reset(single)
+	if _, err := st.Add(Range{Start: Position{"p0", 0}, End: Position{"p0", 5}}, "note"); err != nil {
+		t.Fatal(err)
+	}
+	shiftedRuns := st.ParagraphRunsFor(shifted, 0)
+	if len(shiftedRuns) != 3 || shiftedRuns[0].SpanIndex != 0 || shiftedRuns[0].Text != "Hel" ||
+		shiftedRuns[1].SpanIndex != 1 || shiftedRuns[1].Text != "lo" ||
+		shiftedRuns[2].SpanIndex != 1 || shiftedRuns[2].Text != " world" {
+		t.Fatalf("unexpected shifted projection runs: %+v", shiftedRuns)
+	}
+
+	// DraftAnchorParagraph skips trailing zero-width endpoint paragraphs.
+	if st.DraftAnchorParagraph() != -1 {
+		t.Fatalf("idle DraftAnchorParagraph = %d, want -1", st.DraftAnchorParagraph())
+	}
+	if err := st.Select(single, Range{Start: Position{"p0", 11}, End: Position{"p2", 0}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := st.DraftAnchorParagraph(); got != 1 {
+		t.Fatalf("DraftAnchorParagraph with empty endpoints = %d, want 1", got)
+	}
+	st.Reset(nil)
+	if st.HasDocument() {
+		t.Fatal("Reset(nil) kept HasDocument=true")
 	}
 }

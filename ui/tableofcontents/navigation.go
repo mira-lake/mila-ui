@@ -1,6 +1,7 @@
 package tableofcontents
 
 import (
+	"slices"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -8,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
@@ -27,6 +29,7 @@ type State struct {
 	glide         scrollGlide
 	scroll        *ui.ScrollState
 	onScroll      func(y, maxY, vpH float32)
+	mountGen      uint64
 }
 
 // Reset releases retained row element slots and resets transient navigation
@@ -100,41 +103,99 @@ func mountNavigation(
 ) ui.Element {
 	c := ui.Current()
 	tokens := theme.TokensOf()
+	tokStampMemo := ui.NewMemo(func() uint64 { return paintutil.TokenStamp(tokens.Get()) })
 	policyReduced := motion.Reduced()
-	winActive := c.WindowActive()
-	winHidden := c.WindowHidden()
 
 	if st == nil {
 		st = &State{}
 	}
 	mount.Bind(st, (*State).Reset)
+	st.mountGen++
+	myMountGen := st.mountGen
 
 	var (
-		snapMemo   *ui.Memo[*tocSnapshot]
-		staticSnap tocSnapshot
+		itemsVer   *ui.Memo[uint64]
+		itemsVal   tocItems
+		readingVer *ui.Memo[uint64]
+		readingVal tocReading
+		activeVer  *ui.Memo[uint64]
+		activeVal  int
+		hasItems   bool
+		hasReading bool
+		hasActive  bool
 	)
-	if readItems != nil || readReading != nil {
-		snapMemo = ui.NewMemoFunc(func() *tocSnapshot {
-			curItems := staticItems
-			if readItems != nil {
-				curItems = readItems()
+	if readItems != nil {
+		var itemsRev uint64
+		itemsVer = readers.VersionMemo(func() bool {
+			raw := readItems()
+			if hasItems && slices.Equal(itemsVal.items, raw) {
+				return false
 			}
+			itemsRev++
+			itemsVal = buildItems(raw, itemsRev)
+			hasItems = true
+			return true
+		})
+	} else {
+		itemsVal = buildItems(staticItems, 1)
+		hasItems = true
+	}
+
+	peekItems := func() *tocItems {
+		if itemsVer != nil {
+			itemsVer.Peek()
+		}
+		return &itemsVal
+	}
+	getItems := func() *tocItems {
+		if itemsVer != nil {
+			itemsVer.Get()
+		}
+		return &itemsVal
+	}
+
+	if readItems != nil || readReading != nil {
+		readingVer = readers.VersionMemo(func() bool {
+			its := getItems()
 			curReading := staticReading
 			if readReading != nil {
 				curReading = readReading()
 			}
-			snap := buildSnapshot(curItems, curReading)
-			return &snap
-		}, func(a, b *tocSnapshot) bool { return equalSnapshots(*a, *b) })
+			next := buildReading(its, curReading)
+			if hasReading && next == readingVal {
+				return false
+			}
+			readingVal = next
+			hasReading = true
+			return true
+		})
+		activeVer = readers.VersionMemo(func() bool {
+			readingVer.Get()
+			if hasActive && activeVal == readingVal.active {
+				return false
+			}
+			activeVal = readingVal.active
+			hasActive = true
+			return true
+		})
 	} else {
-		staticSnap = buildSnapshot(staticItems, staticReading)
+		readingVal = buildReading(&itemsVal, staticReading)
+		activeVal = readingVal.active
+		hasReading = true
+		hasActive = true
 	}
 
-	peekSnap := func() tocSnapshot {
-		if snapMemo != nil {
-			return *snapMemo.Peek()
+	peekReading := func() tocReading {
+		if readingVer != nil {
+			readingVer.Peek()
 		}
-		return staticSnap
+		return readingVal
+	}
+	getReading := func() tocReading {
+		if readingVer != nil {
+			readingVer.Get()
+		}
+		return readingVal
 	}
 
 	readLabel := func() string {
@@ -145,7 +206,7 @@ func mountNavigation(
 	}
 
 	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0)).Role(ui.RoleNavigation).Label(readLabel)
-	inView := root.InView(ui.InViewOptions{})
+	avail := overlay.TrackAvailability(root, nil, nil)
 
 	root.Children(func() {
 		ui.Text(readLabel).Style(
@@ -190,12 +251,19 @@ func mountNavigation(
 		st.onScroll = func(y, maxY, vpH float32) {
 			applyEdgeMask(y, maxY, vpH, tokens.Peek().Text.Primary)
 		}
-		ui.OnCleanup(func() { st.onScroll = nil })
+		ui.OnCleanup(func() {
+			if st.mountGen == myMountGen {
+				st.onScroll = nil
+			}
+		})
 		ui.Effect(func() {
 			applyEdgeMask(st.scroll.Y(), st.scroll.MaxY(), vpSize.Get().Height, tokens.Get().Text.Primary)
 		})
 		deferredFocus := ui.NewSignal("")
 		viewport.OnScroll(func(ui.ScrollEvent) bool {
+			if st.mountGen != myMountGen {
+				return false
+			}
 			deferredFocus.Set("")
 			st.cancelForManualScroll(c.Now())
 			return false
@@ -204,14 +272,15 @@ func mountNavigation(
 		viewport.Children(func() {
 			column := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.PaddingTop(6), s.PaddingBottom(6))
 
-			initialSnap := peekSnap()
+			initialReading := peekReading()
 			lane := &laneGeometry{
-				value:  float64(initialSnap.target),
-				target: initialSnap.target,
+				value:  float64(initialReading.target),
+				target: initialReading.target,
 				stamp:  c.Now(),
 				base:   tokens.Peek().Border.Hairline,
 				accent: tokens.Peek().Selection.Mark,
 			}
+			var slotsVer uint64
 			rtlSig := mount.WatchRTL(c, column, func(rtl bool) {
 				if !lane.disposed {
 					lane.rtl = rtl
@@ -221,8 +290,7 @@ func mountNavigation(
 			lane.rtl = rtlSig.Peek()
 
 			isReducedPeek := func() bool {
-				return policyReduced.Peek() || c.Instant() || lane.disabled ||
-					winHidden.Peek() || !winActive.Peek() || !inView.Peek()
+				return policyReduced.Peek() || c.Instant() || lane.disabled || !avail.Peek().CanAnimate()
 			}
 
 			var motionLoop *ui.FrameLoop
@@ -249,29 +317,29 @@ func mountNavigation(
 				if lane.disposed {
 					return
 				}
-				snap := peekSnap()
-				goal := float64(snap.target)
-				if lane.target != snap.target || (reduced && lane.value != goal) {
+				rd := peekReading()
+				goal := float64(rd.target)
+				if lane.target != rd.target || (reduced && lane.value != goal) {
 					switch {
-					case reduced, snap.target < 0, lane.stamp.IsZero(), now.Before(lane.stamp):
+					case reduced, rd.target < 0, lane.stamp.IsZero(), now.Before(lane.stamp):
 						if lane.value != goal {
 							lane.value = goal
 							column.Repaint()
 						}
-						lane.target = snap.target
+						lane.target = rd.target
 						lane.stamp = now
 					default:
 						if !motionLoop.Running() && lane.value == float64(lane.target) {
 							lane.stamp = now
 						}
-						lane.target = snap.target
+						lane.target = rd.target
 						if lane.value != goal {
 							motionLoop.Start()
 							column.Repaint()
 						}
 					}
 				}
-				st.revealActive(now, viewport, column, snap.activeKey, reduced)
+				st.revealActive(now, viewport, column, rd.activeKey, reduced)
 				st.settleReveal(viewport, column, reduced)
 				if st.glide.active || (!reduced && lane.target >= 0 && lane.value != float64(lane.target)) {
 					motionLoop.Start()
@@ -293,48 +361,48 @@ func mountNavigation(
 			}
 
 			type navSyncState struct {
-				polRed    bool
-				hidden    bool
-				activeWin bool
-				visible   bool
-				sz        ui.Size
-				snap      *tocSnapshot
+				polRed   bool
+				avail    overlay.Availability
+				sz       ui.Size
+				itemsRev uint64
+				reading  tocReading
 			}
-			var seenInView bool
-			readers.WatchAny(func() any {
-				snap := &staticSnap
-				if snapMemo != nil {
-					snap = snapMemo.Get()
+			watchInit := false
+			var next, prev navSyncState
+			readers.Watch(func() bool {
+				next = navSyncState{
+					polRed:   policyReduced.Get(),
+					avail:    avail.Get(),
+					sz:       vpSize.Get(),
+					itemsRev: getItems().rev,
+					reading:  getReading(),
 				}
-				return navSyncState{
-					polRed:    policyReduced.Get(),
-					hidden:    winHidden.Get(),
-					activeWin: winActive.Get(),
-					visible:   inView.Get(),
-					sz:        vpSize.Get(),
-					snap:      snap,
-				}
-			}, func(nextRaw, prevRaw any) {
+				return watchInit && next == prev
+			}, func() {
 				if lane.disposed {
 					return
 				}
-				next := nextRaw.(navSyncState)
-				snap := *next.snap
+				cur := next
+				old := prev
+				first := !watchInit
+				prev = cur
+				watchInit = true
 
-				if next.sz.Width > 0 && next.sz.Height > 0 && st.viewportSize != next.sz {
+				if cur.sz.Width > 0 && cur.sz.Height > 0 && st.viewportSize != cur.sz {
 					if st.viewportSize != (ui.Size{}) && !st.glide.active {
 						st.revealPending = true
 					}
-					st.viewportSize = next.sz
+					st.viewportSize = cur.sz
 				}
 
-				snapChanged := prevRaw == nil || prevRaw.(navSyncState).snap != next.snap
+				snapChanged := first || old.itemsRev != cur.itemsRev || old.reading != cur.reading
 				if snapChanged {
 					column.Repaint()
 				}
 
-				reduced := next.polRed || next.hidden || !next.activeWin || !next.visible || lane.disabled
-				if !next.visible && seenInView {
+				reduced := cur.polRed || !cur.avail.CanAnimate() || lane.disabled
+				offscreen := !cur.avail.InView && !cur.avail.BeforeLayout
+				if offscreen {
 					if snapChanged {
 						// A document or progress change while already offscreen runs before the
 						// next frame: settle scroll & marker immediately with zero animation.
@@ -347,26 +415,23 @@ func mountNavigation(
 						st.revealPending = true
 						st.stopGlide()
 					}
-					lane.target = snap.target
-					lane.value = float64(snap.target)
+					lane.target = cur.reading.target
+					lane.value = float64(cur.reading.target)
 					lane.stamp = c.Now()
 					motionLoop.Stop()
 					return
 				}
-				if next.visible {
-					seenInView = true
-				}
-				if !snapChanged && reduced && (st.glide.active || motionLoop.Running() || lane.value != float64(snap.target)) {
+				if !snapChanged && reduced && (st.glide.active || motionLoop.Running() || lane.value != float64(cur.reading.target)) {
 					syncMotionAndReveal(c.Now(), true)
 					return
 				}
-				if snapChanged || st.revealPending || st.glide.active || lane.value != float64(snap.target) {
+				if snapChanged || st.revealPending || st.glide.active || lane.value != float64(cur.reading.target) {
 					scheduleSync()
 				}
 			})
 
 			paintutil.RepaintOn(func() any {
-				return paintutil.TokenStamp(tokens.Get())
+				return tokStampMemo.Get()
 			}, column)
 
 			column.DrawOver(func(p *ui.Painter, box ui.Rect) {
@@ -374,16 +439,26 @@ func mountNavigation(
 					return
 				}
 				if !lane.disposed {
-					tok := paintutil.WindowTokens(p, tokens.Peek(), winActive.Peek())
+					tok := paintutil.WindowTokens(p, tokens.Peek(), !avail.Peek().Inactive)
 					lane.base, lane.accent = tok.Border.Hairline, tok.Selection.Mark
-					lane.rtl = rtlSig.Peek()
+					rtl := rtlSig.Peek()
+					lane.rtl = rtl
 					disabled := p.Disabled()
 					becameDisabled := disabled && !lane.disabled
 					lane.disabled = disabled
 
-					snap := peekSnap()
-					lane.syncRows(snap, &st.rowSlots)
-					lane.measure(box.Y)
+					its := peekItems()
+					rd := peekReading()
+					lane.syncRows(its, &st.rowSlots, slotsVer)
+					lane.measure(box.Y, laneMeasureKey{
+						itemsRev: its.rev,
+						slotsVer: slotsVer,
+						tokStamp: tokStampMemo.Peek(),
+						active:   rd.active,
+						rtl:      rtl,
+						colW:     box.W,
+						colH:     box.H,
+					})
 
 					if becameDisabled {
 						lane.value = float64(lane.target)
@@ -414,12 +489,12 @@ func mountNavigation(
 						}
 					}
 
-					if snap.active >= 0 && snap.active < len(lane.rows) {
-						row := lane.rows[snap.active]
+					if rd.active >= 0 && rd.active < len(lane.rows) {
+						row := lane.rows[rd.active]
 						if row.height > 0 {
-							cur := activeRow{key: snap.activeKey, top: row.top, height: row.height}
+							cur := activeRow{key: rd.activeKey, top: row.top, height: row.height}
 							if cur.moved(st.lastActive) || st.revealPending {
-								_, gliding := st.revealActive(p.Now(), viewport, column, snap.activeKey, isReducedPeek())
+								_, gliding := st.revealActive(p.Now(), viewport, column, rd.activeKey, isReducedPeek())
 								if gliding {
 									motionLoop.Start()
 								}
@@ -446,10 +521,10 @@ func mountNavigation(
 				if row, ok := st.rowSlots.Get(previous); !ok || !row.Focused() {
 					return
 				}
-				snap := peekSnap()
-				if snap.active >= 0 && snap.active < len(lane.rows) {
-					row := lane.rows[snap.active]
-					if row.key == snap.activeKey && row.height > 0 {
+				rd := peekReading()
+				if rd.active >= 0 && rd.active < len(lane.rows) {
+					row := lane.rows[rd.active]
+					if row.key == rd.activeKey && row.height > 0 {
 						st.lastActive = activeRow{key: row.key, top: row.top, height: row.height}
 					}
 				}
@@ -500,11 +575,11 @@ func mountNavigation(
 			})
 
 			focusIndex := func(idx int) {
-				snap := peekSnap()
-				if idx < 0 || idx >= len(snap.keys) {
+				its := peekItems()
+				if idx < 0 || idx >= len(its.keys) {
 					return
 				}
-				key := snap.keys[idx]
+				key := its.keys[idx]
 				if !st.rowSlots.Focus(key, ui.FocusOptions{PreventScroll: true, FocusVisible: true}) {
 					return
 				}
@@ -515,8 +590,8 @@ func mountNavigation(
 			}
 
 			focusDelta := func(rowKey string, delta int) {
-				snap := peekSnap()
-				if idx, ok := snap.indexByKey[rowKey]; ok {
+				its := peekItems()
+				if idx, ok := its.indexByKey[rowKey]; ok {
 					focusIndex(idx + delta)
 				}
 			}
@@ -550,18 +625,18 @@ func mountNavigation(
 							focusIndex(0)
 							return true
 						case ui.KeyEnd:
-							snap := peekSnap()
-							focusIndex(len(snap.keys) - 1)
+							its := peekItems()
+							focusIndex(len(its.keys) - 1)
 							return true
 						}
 						return false
 					})
 				}
 
-				mountRow := func(rowKey string, item rowView, view *ui.Memo[*rowView]) {
+				mountRow := func(rowKey string, item rowView, getView, peekView func() rowView) {
 					get := func() rowView {
-						if view != nil {
-							return *view.Get()
+						if getView != nil {
+							return getView()
 						}
 						return item
 					}
@@ -584,11 +659,13 @@ func mountNavigation(
 						)
 					}))
 					st.rowSlots.Bind(rowKey, b)
+					slotsVer++
+					ui.OnCleanup(func() { slotsVer++ })
 					ui.Effect(func() { tokens.Get().ConfigureFocusRing(b, false) })
-					if view != nil {
-						b.Label(func() string { return view.Get().label })
+					if getView != nil {
+						b.Label(func() string { return getView().label })
 						ui.Effect(func() {
-							if view.Get().isActive {
+							if getView().isActive {
 								b.Current(ui.CurrentLocation)
 							} else {
 								b.Current(ui.CurrentNone)
@@ -602,10 +679,10 @@ func mountNavigation(
 					}
 					b.Children(func() {
 						var text ui.Element
-						if view == nil {
+						if getView == nil {
 							text = ui.Text(item.label)
 						} else {
-							text = ui.Text(func() string { return view.Get().label })
+							text = ui.Text(func() string { return getView().label })
 						}
 						text.Style(s.Width(s.Fill), s.MinWidth(0), s.Dynamic(func() s.Attr {
 							weight := s.Regular
@@ -616,43 +693,77 @@ func mountNavigation(
 						}))
 					})
 					b.OnClick(func() {
-						if o.OnNavigate == nil {
+						if o.OnNavigate == nil || !avail.Peek().CanAct() {
 							return
 						}
 						id := item.id
-						if view != nil {
-							id = view.Peek().id
+						if peekView != nil {
+							id = peekView().id
 						}
 						o.OnNavigate(id)
 					})
 					attachKeyNav(b, rowKey)
 				}
-				if snapMemo != nil {
-					mount.ForStrings(func() []string { return snapMemo.Get().keys }, func(rowKey string) {
-						view := ui.NewMemoFunc(func() *rowView {
-							snap := snapMemo.Get()
-							idx, ok := snap.indexByKey[rowKey]
-							if !ok {
-								return &rowView{}
+				if itemsVer != nil {
+					mount.ForStrings(func() []string { return getItems().keys }, func(rowKey string) {
+						var rv rowView
+						hasRV := false
+						rvVer := readers.VersionMemo(func() bool {
+							its := getItems()
+							idx, ok := its.indexByKey[rowKey]
+							var next rowView
+							if ok {
+								item := its.items[idx]
+								activeVer.Get()
+								next = rowView{
+									id:       item.ID,
+									label:    item.Label,
+									indent:   rowIndent(item.Level),
+									isActive: idx == activeVal,
+									isRead:   idx < activeVal,
+								}
 							}
-							item := snap.items[idx]
-							return &rowView{
-								id:       item.ID,
-								label:    item.Label,
-								indent:   rowIndent(item.Level),
-								isActive: idx == snap.active,
-								isRead:   idx < snap.active,
+							if hasRV && next == rv {
+								return false
 							}
-						}, func(a, b *rowView) bool { return *a == *b })
-
-						mountRow(rowKey, rowView{}, view)
+							rv = next
+							hasRV = true
+							return true
+						})
+						mountRow(rowKey, rowView{}, func() rowView { rvVer.Get(); return rv }, func() rowView { rvVer.Peek(); return rv })
 					})
 					return
 				}
-				for i, item := range staticSnap.items {
-					mountRow(staticSnap.keys[i], rowView{
-						id: item.ID, label: item.Label, indent: rowIndent(item.Level), isActive: i == staticSnap.active, isRead: i < staticSnap.active,
-					}, nil)
+				if activeVer != nil {
+					for i, item := range itemsVal.items {
+						idx := i
+						it := item
+						var rv rowView
+						hasRV := false
+						rvVer := readers.VersionMemo(func() bool {
+							activeVer.Get()
+							next := rowView{
+								id:       it.ID,
+								label:    it.Label,
+								indent:   rowIndent(it.Level),
+								isActive: idx == activeVal,
+								isRead:   idx < activeVal,
+							}
+							if hasRV && next == rv {
+								return false
+							}
+							rv = next
+							hasRV = true
+							return true
+						})
+						mountRow(itemsVal.keys[i], rowView{}, func() rowView { rvVer.Get(); return rv }, func() rowView { rvVer.Peek(); return rv })
+					}
+					return
+				}
+				for i, item := range itemsVal.items {
+					mountRow(itemsVal.keys[i], rowView{
+						id: item.ID, label: item.Label, indent: rowIndent(item.Level), isActive: i == readingVal.active, isRead: i < readingVal.active,
+					}, nil, nil)
 				}
 			})
 		})

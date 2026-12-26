@@ -9,31 +9,6 @@ import (
 )
 
 var (
-	// PressSwellSpring drives the outward tactile cushion swell while pressed.
-	PressSwellSpring = ui.Animation{Spring: ui.SpringOptions{
-		Duration:  theme.DurationSlow,
-		Bounce:    0.34,
-		Precision: 0.004,
-	}}
-	// ReleaseSwellSpring returns an expanded face to rest with a crisp underdamped settle.
-	ReleaseSwellSpring = ui.Animation{Spring: ui.SpringOptions{
-		Duration:  theme.DurationSpring,
-		Bounce:    0.36,
-		Precision: 0.004,
-	}}
-	// FillEnterSpring blooms selection fill swiftly so the incoming stroke reads cleanly.
-	FillEnterSpring = ui.Animation{Spring: ui.SpringOptions{
-		Duration:  theme.DurationFast,
-		Bounce:    0,
-		Precision: 0.004,
-	}}
-	// FillExitSpring clears selection fill slightly behind the retracting glyph so
-	// the outgoing stroke stays high-contrast against the colored box.
-	FillExitSpring = ui.Animation{Spring: ui.SpringOptions{
-		Duration:  theme.DurationNormal,
-		Bounce:    0,
-		Precision: 0.004,
-	}}
 	// MarkStrokeEnterSpring traces check and mixed glyphs smoothly in along their paths.
 	MarkStrokeEnterSpring = ui.Animation{Spring: ui.SpringOptions{
 		Duration:  theme.DurationNormal,
@@ -46,33 +21,48 @@ var (
 		Bounce:    0,
 		Precision: 0.004,
 	}}
-	// SwitchThumbSpring slides a switch thumb across its track with a crisp visible bounce settle.
-	SwitchThumbSpring = ui.Animation{Spring: ui.SpringOptions{
+
+	pressSwellSpring = ui.Animation{Spring: ui.SpringOptions{
+		Duration:  theme.DurationSlow,
+		Bounce:    0.34,
+		Precision: 0.004,
+	}}
+	releaseSwellSpring = ui.Animation{Spring: ui.SpringOptions{
+		Duration:  theme.DurationSpring,
+		Bounce:    0.36,
+		Precision: 0.004,
+	}}
+	fillEnterSpring = ui.Animation{Spring: ui.SpringOptions{
+		Duration:  theme.DurationFast,
+		Bounce:    0,
+		Precision: 0.004,
+	}}
+	fillExitSpring = ui.Animation{Spring: ui.SpringOptions{
+		Duration:  theme.DurationNormal,
+		Bounce:    0,
+		Precision: 0.004,
+	}}
+	switchThumbSpring = ui.Animation{Spring: ui.SpringOptions{
 		Duration:  theme.DurationSpring,
 		Bounce:    0.44,
 		Precision: 0.003,
 	}}
-	// SwitchTrackColorSpring transitions switch track and thumb colors monotonically
-	// without overshoot flicker while the elastic thumb settles.
-	SwitchTrackColorSpring = ui.Animation{Spring: ui.SpringOptions{
+	switchTrackColorSpring = ui.Animation{Spring: ui.SpringOptions{
 		Duration:  theme.DurationSlow,
 		Bounce:    0,
 		Precision: 0.003,
 	}}
-	// SwitchLevitateSpring pops the switch thumb proud of its track immediately on press or launch.
-	SwitchLevitateSpring = ui.Animation{Spring: ui.SpringOptions{
+	switchLevitateSpring = ui.Animation{Spring: ui.SpringOptions{
 		Duration:  theme.DurationNormal,
 		Bounce:    0.36,
 		Precision: 0.004,
 	}}
-	// SwitchLandSpring settles a lifted switch thumb back into its resting circle with elastic bounce.
-	SwitchLandSpring = ui.Animation{Spring: ui.SpringOptions{
+	switchLandSpring = ui.Animation{Spring: ui.SpringOptions{
 		Duration:  theme.DurationSpring,
 		Bounce:    0.42,
 		Precision: 0.004,
 	}}
-	// SwitchDragFollowSpring tracks live pointer dragging tightly without overshoot.
-	SwitchDragFollowSpring = ui.Animation{Spring: ui.SpringOptions{
+	switchDragFollowSpring = ui.Animation{Spring: ui.SpringOptions{
 		Duration:  theme.DurationPress,
 		Bounce:    0,
 		Precision: 0.002,
@@ -123,16 +113,6 @@ func PressSwell(owner ui.Element, o PressSwellOptions) *ui.Animated {
 	return newPressSwell(owner, o, paintDisabled)
 }
 
-type swellEnv struct {
-	pressed  bool
-	token    uint8
-	disabled bool
-	reduced  bool
-	hidden   bool
-	active   bool
-	inView   bool
-}
-
 func newPressSwell(inViewTarget ui.Element, o PressSwellOptions, paintDisabled *ui.Signal[bool]) *ui.Animated {
 	c := ui.Current()
 	hidden := c.WindowHidden()
@@ -143,12 +123,12 @@ func newPressSwell(inViewTarget ui.Element, o PressSwellOptions, paintDisabled *
 		inView = inViewTarget.InView(ui.InViewOptions{})
 	}
 
-	val := ui.NewAnimated(0, ReleaseSwellSpring)
+	val := ui.NewAnimated(0, releaseSwellSpring)
 	popRising := ui.NewSignal(false)
 	initialized := false
 	var lastToken uint8
 
-	readers.WatchAny(func() any {
+	readers.WatchInt(func() int {
 		// Read all reactive sources unconditionally so Watch never becomes static
 		// even when ReduceMotion or Disabled is a constant true.
 		hid := hidden.Get()
@@ -164,47 +144,50 @@ func newPressSwell(inViewTarget ui.Element, o PressSwellOptions, paintDisabled *
 		}
 		dis := readBool(o.Disabled, o.DisabledReader) || pDis
 		prs := readBool(o.Pressed, o.PressedReader)
-		tok := readUint8(o.Token, o.TokenReader)
-		return swellEnv{
-			pressed:  prs,
-			token:    tok,
-			disabled: dis,
-			reduced:  red,
-			hidden:   hid,
-			active:   act,
-			inView:   iv,
+		tok := o.Token
+		if !readers.IsNil(o.TokenReader) {
+			tok = o.TokenReader.Get()
 		}
-	}, func(nextRaw, _ any) {
-		next := nextRaw.(swellEnv)
-		snap := next.reduced || next.disabled || next.hidden || !next.active || !next.inView
+		bits := int(tok) << 2
+		if prs {
+			bits |= 1
+		}
+		if red || dis || hid || !act || !iv {
+			bits |= 2
+		}
+		return bits
+	}, func(next, _ int) {
+		tok := uint8(next >> 2)
+		pressed := next&1 != 0
+		snap := next&2 != 0
 		if !initialized {
 			initialized = true
-			lastToken = next.token
-			if snap || !next.pressed {
+			lastToken = tok
+			if snap || !pressed {
 				popRising.Set(false)
 				paintutil.Snap(val, 0)
 				return
 			}
 		}
 		if snap {
-			lastToken = next.token
+			lastToken = tok
 			popRising.Set(false)
 			paintutil.Snap(val, 0)
 			return
 		}
 
-		stateChanged := next.token != lastToken
-		lastToken = next.token
+		stateChanged := tok != lastToken
+		lastToken = tok
 
-		if next.pressed {
+		if pressed {
 			popRising.Set(false)
-			val.Animate(1, PressSwellSpring)
+			val.Animate(1, pressSwellSpring)
 			return
 		}
 
 		if stateChanged && val.Peek() < popTriggerCeiling {
 			popRising.Set(true)
-			val.Animate(1, PressSwellSpring)
+			val.Animate(1, pressSwellSpring)
 			return
 		}
 		if popRising.Peek() {
@@ -213,7 +196,7 @@ func newPressSwell(inViewTarget ui.Element, o PressSwellOptions, paintDisabled *
 		if val.Peek() == 0 && ui.Untrack(val.Settled) && val.Velocity() == 0 {
 			return
 		}
-		val.Animate(0, ReleaseSwellSpring)
+		val.Animate(0, releaseSwellSpring)
 	})
 
 	ui.Watch(func() bool {
@@ -228,10 +211,21 @@ func newPressSwell(inViewTarget ui.Element, o PressSwellOptions, paintDisabled *
 		popRising.Set(false)
 		// Retarget immediately while preserving upward velocity so the face
 		// coasts over a smooth apex and settles back to rest.
-		val.Animate(0, ReleaseSwellSpring)
+		val.Animate(0, releaseSwellSpring)
 	})
 
 	return val
+}
+
+func syncPaintDisabled(c *ui.Context, alive *bool, out *ui.Signal[bool], d bool) {
+	if !*alive || d == out.Peek() {
+		return
+	}
+	c.Post(func() {
+		if *alive {
+			out.Set(d)
+		}
+	})
 }
 
 func mountDisabledProbe(host ui.Element, out *ui.Signal[bool]) {
@@ -246,18 +240,7 @@ func mountDisabledProbe(host ui.Element, out *ui.Signal[bool]) {
 		probe.Remove()
 	})
 	probe.Draw(func(p *ui.Painter, _ ui.Rect) {
-		if !alive {
-			return
-		}
-		d := p.Disabled()
-		if d == out.Peek() {
-			return
-		}
-		c.Post(func() {
-			if alive {
-				out.Set(d)
-			}
-		})
+		syncPaintDisabled(c, &alive, out, p.Disabled())
 	})
 }
 
@@ -276,27 +259,6 @@ func reduceReader(static bool, r ui.Reader[bool]) ui.Reader[bool] {
 }
 
 func readBool(fallback bool, r ui.Reader[bool]) bool {
-	if !readers.IsNil(r) {
-		return r.Get()
-	}
-	return fallback
-}
-
-func readUint8(fallback uint8, r ui.Reader[uint8]) uint8 {
-	if !readers.IsNil(r) {
-		return r.Get()
-	}
-	return fallback
-}
-
-func readFloat32(fallback float32, r ui.Reader[float32]) float32 {
-	if !readers.IsNil(r) {
-		return r.Get()
-	}
-	return fallback
-}
-
-func readCheckState(fallback ui.CheckState, r ui.Reader[ui.CheckState]) ui.CheckState {
 	if !readers.IsNil(r) {
 		return r.Get()
 	}

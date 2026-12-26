@@ -2168,6 +2168,28 @@
       }
     }
   },
+  "composerOrchSummaryTooltip": "{turns} 个待发 Turn · {messages} 条消息",
+  "@composerOrchSummaryTooltip": {
+    "placeholders": {
+      "turns": {
+        "type": "int"
+      },
+      "messages": {
+        "type": "int"
+      }
+    }
+  },
+  "composerOrchSummaryWithBatchesTooltip": "{turns} 个待发 Turn · {batches} 个工作批次",
+  "@composerOrchSummaryWithBatchesTooltip": {
+    "placeholders": {
+      "turns": {
+        "type": "int"
+      },
+      "batches": {
+        "type": "int"
+      }
+    }
+  },
   "composerOrchCallbackBadge": "系统回调",
   "composerOrchSystemBadge": "程序编排",
   "composerOrchCallbackTitle": "Agent 回调 · 自动编排",

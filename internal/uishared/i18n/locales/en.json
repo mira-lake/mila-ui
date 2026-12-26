@@ -2039,6 +2039,28 @@
       }
     }
   },
+  "composerOrchSummaryTooltip": "{turns, plural, one {# queued turn} other {# queued turns}} · {messages, plural, one {# message} other {# messages}}",
+  "@composerOrchSummaryTooltip": {
+    "placeholders": {
+      "turns": {
+        "type": "int"
+      },
+      "messages": {
+        "type": "int"
+      }
+    }
+  },
+  "composerOrchSummaryWithBatchesTooltip": "{turns, plural, one {# queued turn} other {# queued turns}} · {batches, plural, one {# work batch} other {# work batches}}",
+  "@composerOrchSummaryWithBatchesTooltip": {
+    "placeholders": {
+      "turns": {
+        "type": "int"
+      },
+      "batches": {
+        "type": "int"
+      }
+    }
+  },
   "composerOrchCallbackBadge": "Callback",
   "composerOrchSystemBadge": "System",
   "composerOrchCallbackTitle": "Agent callback · Auto-queued",

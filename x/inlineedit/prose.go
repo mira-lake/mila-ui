@@ -12,42 +12,143 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+type prosePassage struct {
+	before, selected, after string
+	cmp                     *textdiff.Comparison
+	dim                     bool
+}
+
+type rangeCache struct {
+	valid      bool
+	part       *prosePassage
+	diff       *inlineDiff
+	font       string
+	fontSize   float32
+	lineHeight float32
+	rtl        bool
+	w          float32
+	startX     float32
+	hasStartX  bool
+	hasMarkers bool
+	draws      []diffspans.MarkerDraw
+}
+
 // Runs are part of one native paragraph. Mirror the selected run into an
 // inert layout box so clipping and layer placement follow that range.
 type rangeLayout struct {
 	c                  *ui.Context
+	v                  *documentView
 	layer, run, anchor ui.Element
 	markers            []ui.Element
+	part               *ui.Memo[*prosePassage]
 	diff               *ui.Memo[*inlineDiff]
+	cache              rangeCache
 }
 
 // ContentSize leaves the intrinsic size to the underlying text.
 func (*rangeLayout) ContentSize() (float32, float32) { return 0, 0 }
 
-// Place positions the inline change markers within the text bounds.
+func (p *rangeLayout) syncCache(w float32) {
+	if p.c == nil || p.v == nil || p.part == nil || w <= 0 {
+		p.cache = rangeCache{}
+		return
+	}
+	a := p.part.Peek()
+	d := p.diff.Peek()
+	tok := p.v.tokens.Peek()
+	font := tok.Typography.ReadingFont
+	fontSize, lineHeight := resolveReadingTypography(p.v.FontSize, p.v.LineHeight, tok)
+	rtl := p.c.Direction() == ui.RightToLeft
+	if d != nil {
+		rtl = d.rtl
+	}
+	needAnchor := !p.v.Embedded && a != nil && a.selected != ""
+	needMarkers := d != nil && len(d.markers) > 0
+	if !needAnchor && !needMarkers {
+		p.cache = rangeCache{}
+		return
+	}
+	if p.cache.valid && p.cache.part == a && p.cache.diff == d &&
+		p.cache.font == font && p.cache.fontSize == fontSize && p.cache.lineHeight == lineHeight &&
+		p.cache.rtl == rtl && p.cache.w == w {
+		return
+	}
+	next := rangeCache{
+		valid:      true,
+		part:       a,
+		diff:       d,
+		font:       font,
+		fontSize:   fontSize,
+		lineHeight: lineHeight,
+		rtl:        rtl,
+		w:          w,
+	}
+	if needAnchor {
+		var spans []ui.Span
+		var base st.Attr
+		if d != nil && len(d.spans) > 0 {
+			spans, base = d.spans, d.style
+		} else {
+			base = readingStyleAttr(p.v.FontSize, p.v.LineHeight, tok)
+			spans = []ui.Span{{Text: a.before}, {Text: a.selected}, {Text: a.after}}
+		}
+		shapeW := max(w, 0.01)
+		var lay *ui.TextLayout
+		if !rtl {
+			lay = p.c.ShapeRichText(spans, base, shapeW)
+		} else {
+			lay = ui.ShapeRichTextWith(spans, base, ui.TextShape{Width: shapeW, RTL: true})
+		}
+		if lay != nil && len(lay.Lines) > 0 {
+			startX, _, _ := lay.Caret(utf8.RuneCountInString(a.before))
+			next.startX = startX
+			next.hasStartX = true
+		}
+	}
+	if needMarkers {
+		next.draws = diffspans.PlaceMarkers(p.c, d.spans, d.style, w, d.fontSize, d.rtl, d.markers)
+		next.hasMarkers = true
+	}
+	p.cache = next
+}
+
+// Place positions the inline change markers and keeps the floating bar anchor
+// pinned horizontally to the start of the selection's first line.
 func (p *rangeLayout) Place(w, h float32) {
 	if !p.layer.Valid() || !p.anchor.Valid() {
 		return
 	}
+	p.syncCache(w)
 	b := p.layer.LayoutBounds()
 	var r ui.Rect
 	if p.run.Valid() {
 		r = p.run.LayoutBounds()
 	}
 	x, y := r.X-b.X, r.Y-b.Y
+	anchorW, anchorH := max(1, r.W), max(1, r.H)
 	if r.H <= 0 {
 		x, y = 0, 0
-		r.W, r.H = w, h
+		anchorW, anchorH = max(1, w), max(1, h)
+	} else if p.cache.hasStartX {
+		if p.cache.rtl {
+			clamped := max(float32(1), min(p.cache.startX, w))
+			anchorX := min(x, clamped-1)
+			x = anchorX
+			anchorW = max(float32(1), clamped-anchorX)
+		} else {
+			clamped := max(float32(0), min(p.cache.startX, max(float32(0), w-1)))
+			anchorW = max(float32(1), (x+r.W)-clamped)
+			x = clamped
+		}
 	}
-	p.anchor.Place(x, y, max(1, r.W), max(1, r.H))
-	if diff := p.diff.Peek(); diff != nil && w > 0 && len(diff.markers) > 0 {
-		draws := diffspans.PlaceMarkers(p.c, diff.spans, diff.style, w, diff.fontSize, diff.rtl, diff.markers)
+	p.anchor.Place(x, y, anchorW, anchorH)
+	if p.cache.hasMarkers {
 		for i, marker := range p.markers {
 			if !marker.Valid() {
 				continue
 			}
-			if i < len(draws) && draws[i].Valid {
-				mr := draws[i].Bounds
+			if i < len(p.cache.draws) && p.cache.draws[i].Valid {
+				mr := p.cache.draws[i].Bounds
 				marker.Place(mr.X, mr.Y, mr.W, mr.H)
 			} else {
 				marker.Place(0, 0, 0, 0)
@@ -67,9 +168,10 @@ type inlineDiff struct {
 func (v *documentView) prose(reading st.Attr) *rangeLayout {
 	s := v.state
 	c := ui.Current()
-	p := &rangeLayout{c: c}
+	p := &rangeLayout{c: c, v: v}
 	ui.OnCleanup(func() {
 		p.markers = nil
+		p.cache = rangeCache{}
 		p.layer = ui.Element{}
 		p.run = ui.Element{}
 		p.anchor = ui.Element{}
@@ -77,16 +179,11 @@ func (v *documentView) prose(reading st.Attr) *rangeLayout {
 	v.scope = ui.Column().Style(full).Selectable()
 	v.scope.Children(func() {
 		tokens := v.tokens
-		type passage struct {
-			before, selected, after string
-			cmp                     *textdiff.Comparison
-			dim                     bool
-		}
-		part := ui.NewMemoFunc(func() *passage {
+		part := ui.NewMemoFunc(func() *prosePassage {
 			if s.Phase() == Idle || s.source != v.text() {
-				return &passage{before: v.text()}
+				return &prosePassage{before: v.text()}
 			}
-			a := passage{before: s.before, selected: s.selected, after: s.after}
+			a := prosePassage{before: s.before, selected: s.selected, after: s.after}
 			if s.phase != Prompt && s.proposal != nil {
 				a.dim = s.phase == Generating
 				if s.proposal.Original() != s.proposal.Replacement() {
@@ -94,7 +191,8 @@ func (v *documentView) prose(reading st.Attr) *rangeLayout {
 				}
 			}
 			return &a
-		}, func(a, b *passage) bool { return *a == *b })
+		}, func(a, b *prosePassage) bool { return *a == *b })
+		p.part = part
 
 		p.diff = ui.NewMemo(func() *inlineDiff {
 			a := part.Get()
