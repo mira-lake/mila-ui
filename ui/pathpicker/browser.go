@@ -44,19 +44,12 @@ func renderBrowserSurface(h *binding, onDismiss func()) {
 }
 
 func renderInputDialog(h *binding, onDismiss func()) {
-	c := h.c
 	tokens := h.gate.tokens
 	nav := browserNavigation(h)
 	places := browserPlaces(h)
 	container := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Grow(1), s.MinHeight(0)).
 		Disabled(func() bool { return h.view.Get().disabled }).DimDisabled(false)
-	narrow := ui.NewMemo(func() bool {
-		w := c.Size().Get().Width
-		if width := h.opts.Width; width > 0 {
-			w = min(width, w)
-		}
-		return w > 0 && w < narrowBreakpoint
-	})
+	narrow := browserNarrow(h, container, true)
 	container.Children(func() {
 		ui.Column().Style(
 			s.Width(s.Fill), s.MinWidth(0), s.Shrink(0), s.Padding(12, 14, 8, 14), s.Gap(8),
@@ -70,7 +63,7 @@ func renderInputDialog(h *binding, onDismiss func()) {
 				renderBreadcrumbBar(h, v, draftList)
 			})
 		})
-		ui.Show(narrow, func() {
+		ui.Show(narrow.Get, func() {
 			ui.DynamicOn(places.Get, func(p *placesSnapshot) {
 				if p.hasPlaces() {
 					renderPlacesStrip(h, p)
@@ -115,9 +108,7 @@ func browserNavigation(h *binding) ui.Reader[*view] {
 			return previous
 		}
 		snapshot := *v
-		snapshot.sess.items = nil
-		snapshot.sess.rowKeys = nil
-		snapshot.sess.rowIndex = nil
+		snapshot.sess.listing = &emptyListing
 		snapshot.shortcuts = nil
 		snapshot.favorites = nil
 		snapshot.recent = nil
@@ -126,8 +117,24 @@ func browserNavigation(h *binding) ui.Reader[*view] {
 	})
 }
 
-func mountBrowserSurface(h *binding, container ui.Element, onDismiss func()) {
+func browserNarrow(h *binding, container ui.Element, dialog bool) ui.Reader[bool] {
 	size := container.Size()
+	return ui.NewMemo(func() bool {
+		width := size.Get().Width
+		if width <= 0 {
+			width = h.c.Size().Get().Width
+			if dialog {
+				width = max(0, width-24)
+			}
+			if w := h.opts.Width; w > 0 {
+				width = min(width, w)
+			}
+		}
+		return width < narrowBreakpoint
+	})
+}
+
+func mountBrowserSurface(h *binding, container ui.Element, onDismiss func()) {
 	nav := browserNavigation(h)
 	places := browserPlaces(h)
 	inDialog := onDismiss != nil
@@ -138,16 +145,7 @@ func mountBrowserSurface(h *binding, container ui.Element, onDismiss func()) {
 			return v.title != "" || v.contextSubtitle != ""
 		})
 	}
-	narrow := ui.NewMemo(func() bool {
-		width := size.Get().Width
-		if width <= 0 {
-			width = h.c.Size().Get().Width
-			if w := h.opts.Width; w > 0 {
-				width = min(width, w)
-			}
-		}
-		return width < narrowBreakpoint
-	})
+	narrow := browserNarrow(h, container, inDialog)
 	container.Children(func() {
 		ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Padding(12, 16), s.Gap(10)).Children(func() {
 			renderBrowserTitleRow(h, onDismiss, browserList, narrow, showHeader)
@@ -162,7 +160,7 @@ func mountBrowserSurface(h *binding, container ui.Element, onDismiss func()) {
 					})
 				}
 			})
-			ui.Show(narrow, func() {
+			ui.Show(narrow.Get, func() {
 				ui.DynamicOn(places.Get, func(p *placesSnapshot) {
 					if p.hasPlaces() {
 						renderPlacesStrip(h, p)

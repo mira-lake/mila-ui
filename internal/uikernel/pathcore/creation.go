@@ -73,6 +73,7 @@ type CreateResultInput struct {
 	ParentPath   string
 	CreatedPath  string
 	EntryName    string
+	EntryPath    string
 	ErrorMessage string
 }
 
@@ -90,13 +91,14 @@ type CreateApplyOutcome struct {
 // CreateTracker owns pure inline folder creation draft state and asynchronous
 // request sequence validation.
 type CreateTracker struct {
-	Open      bool
-	Draft     string
-	Error     string
-	Pending   bool
-	ActiveReq uint64
-	ParentDir string
-	TargetDir string
+	Open          bool
+	Draft         string
+	Error         string
+	Pending       bool
+	ActiveReq     uint64
+	ParentDir     string
+	TargetDir     string
+	requestedPath string
 }
 
 // Invalidate clears any in-flight creation request token and optionally closes
@@ -108,6 +110,7 @@ func (c *CreateTracker) Invalidate(closeRow bool) {
 	c.ActiveReq = 0
 	c.ParentDir = ""
 	c.TargetDir = ""
+	c.requestedPath = ""
 	c.Pending = false
 	if closeRow {
 		c.Open = false
@@ -138,6 +141,7 @@ func (c *CreateTracker) BeginRequest(reqID uint64, parentDir, name, targetDir st
 	c.ActiveReq = reqID
 	c.ParentDir = plan.NormParent
 	c.TargetDir = plan.TargetDir
+	c.requestedPath = plan.FullPath
 	c.Pending = true
 	c.Error = ""
 	return plan
@@ -151,14 +155,39 @@ func (c *CreateTracker) ApplyResult(
 	currentDir string,
 	currentStyle Style,
 ) CreateApplyOutcome {
-	if c == nil {
+	if c == nil || (res.RequestID != 0 && res.RequestID != c.ActiveReq) {
 		return CreateApplyOutcome{Kind: CreateIgnored}
 	}
 	style := ResolveStyle(currentStyle, res.CreatedPath, res.ParentPath, currentDir)
 	createdPath := Normalize(res.CreatedPath, style)
 	parentPath := Normalize(res.ParentPath, style)
-	if parentPath == "" && createdPath != "" {
-		parentPath, _ = Parent(createdPath, style)
+	msg := strings.TrimSpace(res.ErrorMessage)
+	if createdPath == "" && parentPath != "" && res.EntryName != "" && msg == "" {
+		createdPath = Join(parentPath, res.EntryName, style)
+	}
+	// Hosts may omit the token for a successful creation. While a request
+	// is pending, only its planned path can identify such a reply.
+	if res.RequestID == 0 && c.Pending && (msg != "" || !EqualPath(createdPath, c.requestedPath, style)) {
+		return CreateApplyOutcome{Kind: CreateIgnored}
+	}
+	actualParent, hasParent := parentNormalized(createdPath, style)
+	if !hasParent && createdPath != "" && createdPath != "." && createdPath != ".." && !IsAbsolute(createdPath, style) {
+		actualParent, hasParent = ".", true
+	}
+	if parentPath == "" && hasParent {
+		parentPath = actualParent
+	}
+	name := baseNormalized(createdPath, style)
+	if msg == "" {
+		if !hasParent || !EqualPath(parentPath, actualParent, style) ||
+			(c.TargetDir != "" && !EqualPath(createdPath, c.TargetDir, style)) ||
+			(res.EntryPath != "" && !EqualPath(createdPath, res.EntryPath, style)) ||
+			(res.EntryName != "" && !equalName(name, res.EntryName, style)) {
+			return CreateApplyOutcome{Kind: CreateIgnored}
+		}
+		if res.EntryName != "" {
+			name = res.EntryName
+		}
 	}
 
 	status := LoadIdle
@@ -172,10 +201,7 @@ func (c *CreateTracker) ApplyResult(
 		retainedListing = dir.RetainedListing
 	}
 
-	if res.RequestID != 0 {
-		if c.ActiveReq == 0 || res.RequestID != c.ActiveReq {
-			return CreateApplyOutcome{Kind: CreateIgnored}
-		}
+	if c.Pending {
 		if c.ParentDir != "" && parentPath != "" && !EqualPath(parentPath, c.ParentDir, style) {
 			return CreateApplyOutcome{Kind: CreateIgnored}
 		}
@@ -189,7 +215,7 @@ func (c *CreateTracker) ApplyResult(
 		matchesCurrent := currentDir == "" ||
 			EqualPath(parentPath, currentDir, style) ||
 			(createdPath != "" &&
-				((c.TargetDir != "" && EqualPath(createdPath, c.TargetDir, style)) || status == LoadNotFound) &&
+				status == LoadNotFound &&
 				EqualPath(createdPath, currentDir, style))
 		if parentPath != "" && !matchesCurrent {
 			return CreateApplyOutcome{Kind: CreateIgnored}
@@ -197,12 +223,8 @@ func (c *CreateTracker) ApplyResult(
 	}
 
 	targetDir := c.TargetDir
-	c.Pending = false
-	c.ActiveReq = 0
-	c.ParentDir = ""
-	c.TargetDir = ""
-
-	if msg := strings.TrimSpace(res.ErrorMessage); msg != "" {
+	c.Invalidate(false)
+	if msg != "" {
 		c.Error = msg
 		return CreateApplyOutcome{
 			Kind:         CreateError,
@@ -213,19 +235,11 @@ func (c *CreateTracker) ApplyResult(
 		}
 	}
 
-	name := BaseName(createdPath, style)
-	if res.EntryName != "" {
-		name = res.EntryName
-		if createdPath == "" && parentPath != "" {
-			createdPath = Join(parentPath, name, style)
-		}
-	}
-
 	c.Open = false
 	c.Draft = ""
 	c.Error = ""
 
-	if createdPath != "" && (status == LoadNotFound || (targetDir != "" && status == LoadLoading)) &&
+	if (status == LoadNotFound || (targetDir != "" && status == LoadLoading)) &&
 		(targetDir == "" || EqualPath(createdPath, targetDir, style)) &&
 		EqualPath(createdPath, currentDir, style) {
 		return CreateApplyOutcome{
@@ -238,7 +252,7 @@ func (c *CreateTracker) ApplyResult(
 	}
 
 	retainedParent := retainedListing && EqualPath(parentPath, requestedDir, style)
-	if createdPath != "" && EqualPath(parentPath, loadedDir, style) && (status == LoadReady || retainedParent) {
+	if EqualPath(parentPath, loadedDir, style) && (status == LoadReady || retainedParent) {
 		return CreateApplyOutcome{
 			Kind:           CreateInsertInLoadedDir,
 			Style:          style,
@@ -318,7 +332,8 @@ func ResolveTarget(in TargetInput) ResolvedTarget {
 	case LoadNotFound:
 		name := BaseName(parts.FullTarget, style)
 		if !in.FileMode && in.CreatePolicy == CreateAuto && parts.FullTarget != "" &&
-			ValidateEntryName(name, nil, style) == NameOK {
+			(parts.Query == "" || validateSegment(parts.Query, style) == NameOK) &&
+			validateSegment(name, style) == NameOK {
 			return ResolvedTarget{
 				Path:       parts.FullTarget,
 				Name:       name,
@@ -380,7 +395,7 @@ func ResolveTarget(in TargetInput) ResolvedTarget {
 		}
 	}
 
-	query := CreationName(parts.Query, style)
+	query := parts.Query
 	if in.HasExistingSibling {
 		return ResolvedTarget{
 			Path:       parts.FullTarget,
@@ -392,7 +407,7 @@ func ResolveTarget(in TargetInput) ResolvedTarget {
 		}
 	}
 
-	if !in.FileMode && in.CreatePolicy == CreateAuto && ValidateEntryName(query, nil, style) == NameOK {
+	if !in.FileMode && in.CreatePolicy == CreateAuto && validateSegment(query, style) == NameOK {
 		return ResolvedTarget{
 			Path:       parts.FullTarget,
 			Name:       query,

@@ -27,12 +27,13 @@ type rowActions struct {
 	available  func() bool
 }
 
-func renderEntryRow(h *binding, rowKey string, kind listingKind, rowH float32, act rowActions) {
+func renderEntryRow(h *binding, rowKey string, kind listingKind, rowH float32, act rowActions, content ui.Reader[*listing]) {
 	c, state := h.c, h.state
 	tokens := h.gate.tokens
 	browser := kind == browserList
+
 	curItem := func() rankedItem {
-		it, _, _ := h.view.Get().sess.itemByKey(rowKey)
+		it, _, _ := content.Get().itemByKey(rowKey)
 		return it
 	}
 	peekItem := func() (rankedItem, bool) {
@@ -41,13 +42,13 @@ func renderEntryRow(h *binding, rowKey string, kind listingKind, rowH float32, a
 	}
 	active := ui.NewMemo(func() bool {
 		v := h.view.Get()
-		idx, ok := v.sess.rowIndex[rowKey]
+		_, idx, ok := v.sess.itemByKey(rowKey)
 		return ok && v.sess.activeIdx == idx
 	})
 	rowDisabled := ui.NewMemo(func() bool {
 		v := h.view.Get()
 		it, _, ok := v.sess.itemByKey(rowKey)
-		return !ok || v.disabled || !it.Selectable || (browser && state.create.Pending)
+		return !ok || v.disabled || !it.Selectable || !state.canActivate()
 	})
 
 	row := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Height(rowH), s.Shrink(0), s.Padding(3, 8, 3, 10), s.Align(s.Center), s.Gap(6)).KeepFocus()
@@ -59,11 +60,14 @@ func renderEntryRow(h *binding, rowKey string, kind listingKind, rowH float32, a
 	row.OnHover(func(in bool) {
 		hover.Set(in)
 		if !in {
+			if kind == completionList && state.lastHoverPath == rowKey {
+				state.lastHoverPath = ""
+			}
 			pressed.Set(false)
 		}
 		if kind == completionList && in && !rowDisabled.Peek() && !active.Peek() && h.allowed() {
-			if it, ok := peekItem(); ok && state.lastHoverPath != it.Entry.Path {
-				state.lastHoverPath = it.Entry.Path
+			if it, ok := peekItem(); ok && state.lastHoverPath != rowKey {
+				state.lastHoverPath = rowKey
 				state.activeRowPath = it.Entry.Path
 				state.activeRowManual = true
 				state.changed()
@@ -105,28 +109,14 @@ func renderEntryRow(h *binding, rowKey string, kind listingKind, rowH float32, a
 		mainBtn.Style(s.Hover(s.Background(s.Transparent)), s.Pressed(s.Background(s.Transparent), s.Scale(1)))
 		if browser {
 			mainBtn.Style(s.Gap(9), s.PaddingEnd(6))
+		}
+		if kind != completionList {
 			bindBrowserRow(h, mainBtn, pressed, peekItem, act, rowDisabled)
 		} else {
-			h.activation(mainBtn, pressed, rowDisabled, func(clicks int) {
-				if rowDisabled.Peek() {
-					return
-				}
-				item, ok := peekItem()
-				if !ok || !item.Selectable {
-					return
-				}
-				if act.available != nil && !act.available() {
-					return
-				}
-				if clicks == 2 {
-					if item.Entry.IsDir {
-						act.onDrill(item)
-					} else if h.opts.Mode == ModeFile {
-						act.onConfirm(item)
-					}
-					return
-				}
-				if act.onSelect != nil {
+			// A completion commits on the first valid release, regardless of
+			// the native press count.
+			h.activation(mainBtn, pressed, rowDisabled, func(int) {
+				if item, ok := peekItem(); ok && item.Selectable && (act.available == nil || act.available()) {
 					act.onSelect(item)
 				}
 			})
@@ -161,7 +151,7 @@ func renderEntryRow(h *binding, rowKey string, kind listingKind, rowH float32, a
 				it, _, ok := v.sess.itemByKey(rowKey)
 				return ok && it.Entry.IsDir && !v.disabled && (hover.Get() || it.Favorite || active.Get())
 			}, func() {
-				renderFavoriteButton(h, curItem, peekItem, act)
+				renderFavoriteButton(h, curItem, peekItem, act, ui.NewMemo(func() bool { return curItem().Favorite }))
 			})
 		}
 
@@ -218,11 +208,11 @@ func renderHighlightedName(
 		it := curItem()
 		muted := rowDisabled.Get()
 		emphasized := !browser && active.Get()
-		return buildNameSpans(*tok, it.Entry.Name, it.Spans, emphasized, muted)
+		return buildNameSpans(tok, it.Entry.Name, it.Spans, emphasized, muted)
 	}).Style(attrs...).AccessHidden(true)
 }
 
-func buildNameSpans(tok theme.Tokens, name string, spans []pathcore.MatchSpan, active, muted bool) []ui.Span {
+func buildNameSpans(tok *theme.Tokens, name string, spans []pathcore.MatchSpan, active, muted bool) []ui.Span {
 	if name == "" {
 		return nil
 	}
@@ -258,13 +248,13 @@ func buildNameSpans(tok theme.Tokens, name string, spans []pathcore.MatchSpan, a
 		}
 	}
 	if muted {
-		return searchmatch.SpansForRanges(name, ranges, tok, baseColor, tok.Surface.Canvas)
+		return searchmatch.SpansForRanges(name, ranges, *tok, baseColor, tok.Surface.Canvas)
 	}
 	rowFill := tok.Surface.Canvas
 	if active {
 		rowFill = tok.Selection.Surface
 	}
-	return searchmatch.SpansForRanges(name, ranges, tok, baseColor, rowFill)
+	return searchmatch.SpansForRanges(name, ranges, *tok, baseColor, rowFill)
 }
 
 var branchTransition = motion.ColorTransition(theme.DurationFast)
@@ -348,10 +338,10 @@ func renderGitBranchBadge(h *binding, readBranch func() string, active, disabled
 	})
 }
 
-func renderFavoriteButton(h *binding, curItem func() rankedItem, peekItem func() (rankedItem, bool), act rowActions) ui.Element {
+func renderFavoriteButton(h *binding, curItem func() rankedItem, peekItem func() (rankedItem, bool), act rowActions, fav ui.Reader[bool]) ui.Element {
 	c := h.c
 	tokens := h.gate.tokens
-	fav := ui.NewMemo(func() bool { return curItem().Favorite })
+
 	tip := func() string {
 		if fav.Get() {
 			return i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerRemoveFavorite", nil)
@@ -363,7 +353,7 @@ func renderFavoriteButton(h *binding, curItem func() rankedItem, peekItem func()
 	}
 	btn := button.IconButton(label, icons.Star(), button.Style{
 		Variant: button.Quiet, Size: button.Compact, Selected: fav.Get, NoTabStop: true,
-	}).AccessSelected(fav).Tooltip(tip).KeepFocus().Style(
+	}).AccessSelected(fav.Get).Tooltip(tip).KeepFocus().Style(
 		s.Background(s.Transparent),
 		s.Dynamic(func() s.Attr {
 			if fav.Get() {
@@ -462,6 +452,7 @@ type statusCardSpec struct {
 	primaryDisabled bool
 	secondLabel     prop.Text
 	secondAction    func()
+	secondDisabled  bool
 }
 
 func renderStatusCard(h *binding, spec statusCardSpec, compact bool, available func() bool) {
@@ -548,7 +539,7 @@ func renderStatusCard(h *binding, spec statusCardSpec, compact bool, available f
 					})
 				}
 				action(spec.primaryLabel, button.Neutral, spec.primaryBusy, spec.primaryDisabled, spec.primaryAction)
-				action(spec.secondLabel, button.Quiet, false, false, spec.secondAction)
+				action(spec.secondLabel, button.Quiet, false, spec.secondDisabled, spec.secondAction)
 			})
 		}
 	})

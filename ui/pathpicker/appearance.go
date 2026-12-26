@@ -38,7 +38,7 @@ func (h *binding) control(frame ui.Element) {
 			bg = tok.Disabled.Surface
 		case v.invalid:
 			edge = tok.Status.Danger.Mark
-		case v.sess.target.NotFound:
+		case v.pathMissing():
 			edge = tok.Status.Warning.Border
 		case v.sess.target.WillCreate:
 			edge = tok.Status.Info.Border

@@ -156,7 +156,10 @@ func TestCreateTrackerAndUpsertEntry(t *testing.T) {
 	}
 
 	// Missing current dir promoted to LoadReady via CreateBecameCurrentDir.
-	dir.ApplyResult(pathcore.DirectoryResultInput{Path: "/projects/newdir", Status: pathcore.LoadNotFound}, "/projects/newdir", pathcore.StylePOSIX)
+	dir.BeginRequest(21, "/projects/newdir", pathcore.StylePOSIX, false, false)
+	if got := dir.ApplyResult(pathcore.DirectoryResultInput{RequestID: 21, Path: "/projects/newdir", Status: pathcore.LoadNotFound}, "/projects/newdir", pathcore.StylePOSIX); !got.Accepted || dir.Status != pathcore.LoadNotFound {
+		t.Fatalf("missing directory reply = %+v", got)
+	}
 	ct.BeginRequest(9, "/projects", "newdir", "/projects/newdir", pathcore.StylePOSIX)
 	out = ct.ApplyResult(pathcore.CreateResultInput{RequestID: 9, ParentPath: "/projects", CreatedPath: "/projects/newdir"}, &dir, "/projects/newdir", pathcore.StylePOSIX)
 	if out.Kind != pathcore.CreateBecameCurrentDir {

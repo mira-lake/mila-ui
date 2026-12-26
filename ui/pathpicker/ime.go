@@ -50,7 +50,7 @@ func (h *binding) mountEditor(auto bool) {
 		},
 		Placeholder: placeholder,
 		ReadOnly:    func() bool { return h.view.Get().readOnly },
-		Invalid:     func() bool { v := h.view.Get(); return v.invalid || v.sess.target.NotFound },
+		Invalid:     func() bool { v := h.view.Get(); return v.invalid || v.pathMissing() },
 	})
 	ed.Disabled(func() bool { return h.view.Get().disabled })
 	h.editor = ed
@@ -96,9 +96,14 @@ func (h *binding) mountEditor(auto bool) {
 		v.sess.submit(h, inline)
 		h.commit()
 	}, func(direct bool) {
+		// ReplaceText also emits a change notice. The jump owns its
+		// publication until its loader and binding have been checked.
+		if h.text.Peek() == h.state.inputText {
+			return
+		}
 		v := h.view.Peek()
 		h.state.inputText = h.text.Peek()
-		v.sess.resolveEditorEdit(ed, h.state, h.opts.Options, inline, direct && (!inline || h.popup.Peek()))
+		v.sess.resolveEditorEdit(ed, h, inline, direct && (!inline || h.popup.Peek()))
 		h.commit()
 	}, func() {
 		h.text.Set(h.state.inputText)

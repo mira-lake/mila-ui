@@ -92,7 +92,7 @@ func Normalize(raw string, style Style) string {
 	}
 	resolved := ResolveStyle(style, raw)
 	if resolved == StyleWindows {
-		return normalizeWindows(strings.TrimSpace(raw))
+		return normalizeWindows(raw)
 	}
 	return normalizePOSIX(raw)
 }
@@ -114,7 +114,7 @@ func isCanonicalPOSIX(s string) bool {
 		start = 2
 		rooted = true
 	}
-	if start >= len(s) || s[len(s)-1] == '/' {
+	if (!rooted && hasDriveHint(s)) || start >= len(s) || s[len(s)-1] == '/' {
 		return false
 	}
 	segStart := start
@@ -177,70 +177,13 @@ func normalizePOSIX(s string) string {
 		if len(segs) == 1 && strings.TrimSpace(segs[0]) == "" {
 			return ""
 		}
-		return strings.Join(segs, "/")
+		return relativeSpelling(strings.Join(segs, "/"), StylePOSIX)
 	}
-}
-
-func normalizeWindows(s string) string {
-	// Convert forward slashes to backslashes for consistent Windows processing.
-	clean := strings.ReplaceAll(s, "/", `\`)
-
-	if hasUNCPrefix(clean) {
-		rest := strings.TrimLeft(clean, `\`)
-		parts := strings.Split(rest, `\`)
-		var nonEmpty []string
-		for _, p := range parts {
-			if p != "" {
-				nonEmpty = append(nonEmpty, p)
-			}
-		}
-		if len(nonEmpty) == 0 {
-			return `\\`
-		}
-		if len(nonEmpty) == 1 {
-			return `\\` + nonEmpty[0]
-		}
-		root := `\\` + nonEmpty[0] + `\` + nonEmpty[1]
-		segs := collapseSegments(nonEmpty[2:], true)
-		if len(segs) == 0 {
-			return root
-		}
-		return root + `\` + strings.Join(segs, `\`)
-	}
-
-	if HasWindowsDrive(clean) {
-		drive := strings.ToUpper(clean[:1]) + ":"
-		rest := strings.TrimLeft(clean[2:], `\`)
-		segs := collapseSegments(strings.Split(rest, `\`), true)
-		return drive + `\` + strings.Join(segs, `\`)
-	}
-
-	if clean == "~" || strings.HasPrefix(clean, `~\`) {
-		rest := strings.TrimLeft(strings.TrimPrefix(clean, "~"), `\`)
-		segs := collapseSegments(strings.Split(rest, `\`), true)
-		if len(segs) == 0 {
-			return "~"
-		}
-		return `~\` + strings.Join(segs, `\`)
-	}
-
-	isRooted := strings.HasPrefix(clean, `\`)
-	rest := strings.TrimLeft(clean, `\`)
-	segs := collapseSegments(strings.Split(rest, `\`), isRooted)
-	if isRooted {
-		return `\` + strings.Join(segs, `\`)
-	}
-	if len(segs) == 0 {
-		return "."
-	}
-	if HasWindowsDrive(segs[0]) {
-		return strings.ToUpper(segs[0]) + `\` + strings.Join(segs[1:], `\`)
-	}
-	return strings.Join(segs, `\`)
 }
 
 func collapseSegments(raw []string, rooted bool) []string {
-	out := make([]string, 0, len(raw))
+	// Callers pass a private split buffer. Compact it in place.
+	out := raw[:0]
 	for _, seg := range raw {
 		switch seg {
 		case "", ".":
@@ -282,7 +225,7 @@ func IsAbsolute(raw string, style Style) bool {
 	}
 	resolved := ResolveStyle(style, raw)
 	if resolved == StyleWindows {
-		s := strings.TrimSpace(raw)
+		s := windowsSegment(raw)
 		return HasWindowsDrive(s) || hasUNCPrefix(s) || strings.HasPrefix(s, `\`) || strings.HasPrefix(s, "/") || s == "~" || strings.HasPrefix(s, `~\`) || strings.HasPrefix(s, "~/")
 	}
 	return strings.HasPrefix(raw, "/") || raw == "~" || strings.HasPrefix(raw, "~/")
@@ -291,24 +234,17 @@ func IsAbsolute(raw string, style Style) bool {
 // IsRoot reports whether the normalized path cannot step any higher.
 func IsRoot(raw string, style Style) bool {
 	resolved := ResolveStyle(style, raw)
-	norm := Normalize(raw, resolved)
-	if norm == "" {
+	return isRootNormalized(Normalize(raw, resolved), resolved)
+}
+
+func isRootNormalized(norm string, style Style) bool {
+	if norm == "" || norm == "~" {
 		return true
 	}
-	if resolved == StyleWindows {
-		if norm == `\` || norm == `\\` || norm == "~" {
-			return true
-		}
-		if len(norm) == 3 && HasWindowsDrive(norm) && norm[2] == '\\' {
-			return true
-		}
-		if hasUNCPrefix(norm) {
-			parts := strings.Split(strings.TrimPrefix(norm, `\\`), `\`)
-			return len(parts) <= 2
-		}
-		return false
+	if style == StyleWindows {
+		return windowsRootLen(norm) == len(norm)
 	}
-	return norm == "/" || norm == "~"
+	return norm == "/"
 }
 
 // WithTrailingSep appends the canonical separator to norm when not already present.
@@ -318,6 +254,10 @@ func WithTrailingSep(raw string, style Style) string {
 		return raw
 	}
 	norm := Normalize(raw, resolved)
+	return appendSeparator(norm, resolved)
+}
+
+func appendSeparator(norm string, resolved Style) string {
 	if norm == "" {
 		return ""
 	}
@@ -329,25 +269,21 @@ func WithTrailingSep(raw string, style Style) string {
 }
 
 // Join joins dir and name using the active style's separator and normalizes.
-// On POSIX, name preserves significant leading and trailing spaces.
+// Leading spaces in child names are significant in both styles.
 func Join(dir, name string, style Style) string {
-	resolved := ResolveStyle(style, dir, name)
-	normDir := Normalize(dir, resolved)
-	cleanName := name
-	if resolved == StyleWindows {
-		cleanName = strings.TrimSpace(name)
+	style = ResolveStyle(style, dir, name)
+	return Normalize(joinRaw(Normalize(dir, style), name, style), style)
+}
+
+func joinRaw(dir, name string, style Style) string {
+	if name == "" {
+		return dir
 	}
-	if cleanName == "" {
-		return normDir
+	sep := Separator(style)
+	if dir == "" || strings.HasSuffix(dir, sep) {
+		return dir + name
 	}
-	if normDir == "" {
-		return Normalize(cleanName, resolved)
-	}
-	sep := Separator(resolved)
-	if strings.HasSuffix(normDir, sep) {
-		return Normalize(normDir+cleanName, resolved)
-	}
-	return Normalize(normDir+sep+cleanName, resolved)
+	return dir + sep + name
 }
 
 // JoinRoot resolves rawPath against rootPath using style (or StyleAuto inferred
@@ -378,70 +314,63 @@ func RelativeToRoot(rootPath, rawPath string, style Style) string {
 		return rawPath
 	}
 	if tail, ok := trimPathPrefix(normRaw, normRoot, resolved); ok && tail != "" {
-		return tail
+		return relativeSpelling(tail, resolved)
 	}
 	return rawPath
 }
 
+// Match the whitespace handling of DetectStyle for POSIX names that
+// could otherwise be mistaken for a Windows drive.
+func hasDriveHint(s string) bool { return HasWindowsDrive(strings.TrimSpace(s)) }
+
+// Protect a literal first component from being parsed as an anchor when
+// the relative path is consumed with automatic style detection.
+func relativeSpelling(path string, style Style) string {
+	if path == "~" || strings.HasPrefix(path, "~"+Separator(style)) || (style == StylePOSIX && hasDriveHint(path)) {
+		return "." + Separator(style) + path
+	}
+	return path
+}
+
 // Parent returns the parent directory of raw and whether moving up changed the path.
 func Parent(raw string, style Style) (string, bool) {
-	resolved := ResolveStyle(style, raw)
-	norm := Normalize(raw, resolved)
-	if norm == "" || IsRoot(norm, resolved) {
+	style = ResolveStyle(style, raw)
+	return parentNormalized(Normalize(raw, style), style)
+}
+
+func parentNormalized(norm string, style Style) (string, bool) {
+	if isRootNormalized(norm, style) {
 		return norm, false
 	}
-	sep := Separator(resolved)
-	idx := strings.LastIndex(norm, sep)
+	idx := strings.LastIndex(norm, Separator(style))
 	if idx < 0 {
 		return norm, false
 	}
-	if resolved == StyleWindows {
-		if HasWindowsDrive(norm) && idx <= 2 {
-			return norm[:3], true
-		}
-		if hasUNCPrefix(norm) {
-			rest := strings.TrimPrefix(norm, `\\`)
-			parts := strings.Split(rest, `\`)
-			if len(parts) <= 2 {
-				return norm, false
-			}
-			return `\\` + strings.Join(parts[:len(parts)-1], `\`), true
-		}
-		if idx == 0 {
-			return `\`, true
-		}
-		return norm[:idx], true
-	}
-	if idx == 0 {
-		return "/", true
+	if idx == 0 || (style == StyleWindows && idx == 2 && HasWindowsDrive(norm)) {
+		return norm[:idx+1], true
 	}
 	return norm[:idx], true
 }
 
 // BaseName returns the final display segment of raw (or its root symbol when at root).
 func BaseName(raw string, style Style) string {
-	resolved := ResolveStyle(style, raw)
-	norm := Normalize(raw, resolved)
-	if norm == "" || IsRoot(norm, resolved) {
-		return norm
-	}
-	sep := Separator(resolved)
-	idx := strings.LastIndex(norm, sep)
-	if idx < 0 || idx+1 >= len(norm) {
-		return norm
-	}
-	return norm[idx+1:]
+	style = ResolveStyle(style, raw)
+	return baseNormalized(Normalize(raw, style), style)
 }
 
-// EqualPath compares two paths after normalization, folding ASCII case on Windows.
+func baseNormalized(norm string, style Style) string {
+	if isRootNormalized(norm, style) {
+		return norm
+	}
+	return norm[strings.LastIndex(norm, Separator(style))+1:]
+}
+
+// EqualPath compares two paths after normalization, folding Unicode case on Windows.
 func EqualPath(a, b string, style Style) bool {
 	resolved := ResolveStyle(style, a, b)
 	na := Normalize(a, resolved)
 	nb := Normalize(b, resolved)
-	if resolved == StyleWindows {
-		return strings.EqualFold(na, nb)
-	}
-	return na == nb
+	return equalName(na, nb, resolved)
 }
 
 // CompactHome replaces a matching homePath prefix with "~" for concise display.
@@ -455,7 +384,7 @@ func CompactHome(raw, homePath string, style Style) string {
 	if normHome == "" || normHome == "~" {
 		return norm
 	}
-	if EqualPath(norm, normHome, resolved) {
+	if equalName(norm, normHome, resolved) {
 		return "~"
 	}
 	sep := Separator(resolved)
@@ -484,104 +413,42 @@ func SplitInput(raw, baseDir string, style Style) InputParts {
 
 	s := raw
 	if resolved == StyleWindows {
-		s = strings.TrimSpace(raw)
+		s = strings.ReplaceAll(windowsSegment(raw), "/", `\`)
 	}
-
-	isRel := !IsAbsolute(s, resolved)
-	hasSep := strings.ContainsRune(s, '/')
-	if resolved == StyleWindows {
-		hasSep = hasSep || strings.ContainsRune(s, '\\') || HasWindowsDrive(s)
-	}
-
-	// Plain filter text with no separator and no root/tilde/drive prefix filters baseDir.
-	if !hasSep && s != "~" && isRel {
-		target := s
-		if normBase != "" {
-			target = Join(normBase, s, resolved)
-		}
-		return InputParts{
-			Style:          resolved,
-			Dir:            normBase,
-			Query:          s,
-			HasTrailingSep: false,
-			FullTarget:     target,
-			IsRelative:     true,
-		}
-	}
-
-	// Exact root or bare "~" stays browsed at that root.
-	if !isRel && IsRoot(s, resolved) {
-		dir := Normalize(s, resolved)
-		return InputParts{
-			Style:          resolved,
-			Dir:            dir,
-			Query:          "",
-			HasTrailingSep: HasTrailingSeparator(s, resolved) || HasTrailingSeparator(dir, resolved),
-			FullTarget:     dir,
-			IsRelative:     false,
-		}
-	}
-
-	// Relative paths containing separators (including trailing-separator paths
-	// such as "sub/" or "../other/") resolve relative to baseDir before splitting.
+	sep := Separator(resolved)
+	rel := !IsAbsolute(s, resolved)
+	trailing := strings.HasSuffix(s, sep)
 	working := s
-	if isRel && normBase != "" {
-		sep := Separator(resolved)
-		if strings.HasSuffix(normBase, sep) {
-			working = normBase + s
-		} else {
-			working = normBase + sep + s
-		}
+	if rel {
+		working = joinRaw(normBase, s, resolved)
 	}
-
-	if HasTrailingSeparator(s, resolved) {
-		dir := Normalize(working, resolved)
-		return InputParts{
-			Style:          resolved,
-			Dir:            dir,
-			Query:          "",
-			HasTrailingSep: true,
-			FullTarget:     dir,
-			IsRelative:     isRel,
-		}
+	target := Normalize(working, resolved)
+	parts := InputParts{Style: resolved, Dir: target, FullTarget: target, IsRelative: rel, HasTrailingSep: trailing}
+	if trailing || s == "~" {
+		return parts
 	}
-
-	// Split at the final separator so the leaf becomes the live filter query.
-	lastIdx := strings.LastIndexByte(working, '/')
-	if resolved == StyleWindows {
-		if bs := strings.LastIndexByte(working, '\\'); bs > lastIdx {
-			lastIdx = bs
-		}
+	if resolved == StyleWindows && !rel && windowsRootLen(s) == len(s) {
+		parts.HasTrailingSep = HasTrailingSeparator(target, resolved)
+		return parts
 	}
-	if lastIdx < 0 {
-		return InputParts{
-			Style:      resolved,
-			Dir:        normBase,
-			Query:      s,
-			FullTarget: Join(normBase, s, resolved),
-			IsRelative: isRel,
-		}
+	// Only a typed separator commits a final "." or ".." to navigation.
+	idx := strings.LastIndex(s, sep)
+	parts.Query = s[idx+1:]
+	if idx < 0 {
+		parts.Dir = normBase
+	} else if parent, ok := parentNormalized(target, resolved); ok && parts.Query != "." && parts.Query != ".." {
+		parts.Dir = parent
+	} else {
+		parts.Dir = Normalize(working[:len(working)-len(parts.Query)], resolved)
 	}
-
-	rawBase := working[:lastIdx+1]
-	leaf := working[lastIdx+1:]
-	dir := Normalize(rawBase, resolved)
-
-	// If leaf is "." or "..", keep it as query text until a trailing separator
-	// is typed, while still computing the normalized FullTarget.
-	full := Join(dir, leaf, resolved)
-	return InputParts{
-		Style:          resolved,
-		Dir:            dir,
-		Query:          leaf,
-		HasTrailingSep: false,
-		FullTarget:     full,
-		IsRelative:     isRel,
-	}
+	return parts
 }
 
 func trimPathPrefix(path, parent string, resolved Style) (string, bool) {
 	sep := Separator(resolved)
+	if resolved == StyleWindows && hasUNCPrefix(path) != hasUNCPrefix(parent) {
+		return "", false
+	}
 	prefix := parent
 	if !strings.HasSuffix(prefix, sep) {
 		prefix += sep

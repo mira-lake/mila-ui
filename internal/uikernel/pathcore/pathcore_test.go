@@ -75,6 +75,8 @@ func TestWindowsFoldedSuffixUsesTargetBoundaries(t *testing.T) {
 
 func FuzzPathContracts(f *testing.F) {
 	f.Add("   /a/..", "a")
+	f.Add("C:/ dir / child", "child")
+	f.Add("/repo/~/child", "~")
 	f.Add(`.\c:\K\子`, "k")
 	f.Add(`\\srv\share\..\文`, "文")
 	f.Fuzz(func(t *testing.T, raw, query string) {
@@ -87,12 +89,6 @@ func FuzzPathContracts(f *testing.F) {
 			root := "/"
 			if style == StyleWindows {
 				root = `C:\`
-				// Windows entry names are trimmed at input. Exercise lexical
-				// round trips on components that retain their spelling there.
-				parts := strings.FieldsFunc(raw, func(r rune) bool { return r == '/' || r == '\\' })
-				if slices.ContainsFunc(parts, func(p string) bool { return strings.TrimSpace(p) != p }) {
-					continue
-				}
 			}
 			if again := Normalize(norm, style); norm != again {
 				t.Fatalf("style %d: %q normalized to %q then %q", style, raw, norm, again)
@@ -612,4 +608,20 @@ func TestFuzzyMatchUnicodeZeroAllocations(t *testing.T) {
 			t.Fatalf("long Unicode name (>128 runes) allocated %.2f times/op, want <= 2", allocs)
 		}
 	})
+}
+
+func TestLongContiguousPriority(t *testing.T) {
+	for _, unit := range []string{"a", "文"} {
+		q := strings.Repeat(unit, 64)
+		name := "x" + q + "-" + q
+		for _, lower := range []string{"", name} {
+			score, spans, ok := fuzzyMatchPreparedInto(name, lower, prepareQuery(q), nil)
+			if !ok || score != 560 || !slices.Equal(spans, []MatchSpan{{66, 130}}) {
+				t.Errorf("boundary for %q = %d, %v, %t", unit, score, spans, ok)
+			}
+		}
+		if _, _, ok := fuzzyMatchPreparedInto(name, name, prepareQuery(q+"z"), nil); ok {
+			t.Errorf("unexpected match for %q", unit)
+		}
+	}
 }

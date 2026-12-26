@@ -27,9 +27,7 @@ func describeEntry(e Entry) pathcore.EntryDescriptor {
 
 func (s *State) setEntries(entries []Entry, style pathcore.Style) {
 	s.entries = entries
-	s.ranked = nil
-	s.rowKeys = nil
-	s.rowIndex = nil
+	s.listing = nil
 	s.rankedVer = 0
 	s.cache.SetEntries(len(entries), style, func(i int) pathcore.EntryDescriptor {
 		return describeEntry(entries[i])
@@ -38,9 +36,7 @@ func (s *State) setEntries(entries []Entry, style pathcore.Style) {
 
 func (s *State) useEntries(entries []Entry, idx pathcore.EntryIndex) {
 	s.entries = entries
-	s.ranked = nil
-	s.rowKeys = nil
-	s.rowIndex = nil
+	s.listing = nil
 	s.rankedVer = 0
 	s.cache.UseIndex(idx)
 }
@@ -61,11 +57,12 @@ func (s *State) findExistingSibling(name string, dir string, style pathcore.Styl
 	return Entry{}, false
 }
 
-func (s *State) filterEntries(query string, o Options, favs []Place, style pathcore.Style) ([]rankedItem, []string, map[string]int, int) {
+func (s *State) filterEntries(query string, o Options, favs []Place, style pathcore.Style) (*listing, int) {
 	rows, hidden := s.cache.Filter(
 		s.dir.LoadedDir,
 		pathcore.FilterOptions{
 			Query:                    query,
+			RevealPath:               s.createdHiddenPath,
 			ShowHidden:               s.showHidden,
 			FileMode:                 o.Mode == ModeFile,
 			ShowFilesInDirectoryMode: o.ShowFilesInDirectoryMode,
@@ -76,62 +73,75 @@ func (s *State) filterEntries(query string, o Options, favs []Place, style pathc
 		func(i int) string { return favs[i].Path },
 		func(i int) pathcore.EntryDescriptor { return describeEntry(s.entries[i]) },
 	)
-	if len(rows) == 0 {
-		s.ranked = nil
-		s.rowKeys = nil
-		s.rowIndex = nil
-		s.rankedVer = s.cache.FilterVersion()
-		return nil, nil, nil, hidden
-	}
-	if ver := s.cache.FilterVersion(); ver != s.rankedVer || len(s.ranked) != len(rows) {
-		items := make([]rankedItem, len(rows))
-		keys := make([]string, len(rows))
-		index := make(map[string]int, len(rows))
-		for i, r := range rows {
-			entry := s.entries[r.Index]
-			if r.ResolvedPath != "" {
-				entry.Path = r.ResolvedPath
-			}
-			items[i] = rankedItem{
-				Entry:      entry,
-				Spans:      r.Spans,
-				Selectable: r.Selectable,
-				ContextRow: r.ContextRow,
-				Favorite:   r.Favorite,
-			}
-			k := entry.Path
-			if k == "" {
-				k = entry.Name
-			}
-			if _, exists := index[k]; exists {
-				k = k + "\x00" + strconv.Itoa(i)
-			}
-			keys[i] = k
-			index[k] = i
-		}
-		s.ranked = items
-		s.rowKeys = keys
-		s.rowIndex = index
+	if ver := s.cache.FilterVersion(); s.listing == nil || ver != s.rankedVer {
+		s.listing = newListing(s.entries, rows, s.cache.Rows())
 		s.rankedVer = ver
 	}
-	return s.ranked, s.rowKeys, s.rowIndex, hidden
+	return s.listing, hidden
 }
 
-func (s *State) findCachedItemByPath(items []rankedItem, target string, style pathcore.Style) int {
+// Share immutable rows with the kernel. Only mounted and selected rows
+// materialize a complete entry. Duplicate paths need distinct list keys.
+type listing struct {
+	entries         []Entry
+	items           []pathcore.CachedRow
+	rowKeys         []string
+	index           pathcore.RowIndex
+	extra           map[string]int
+	firstSelectable int
+}
+
+func newListing(entries []Entry, rows []pathcore.CachedRow, index pathcore.RowIndex) *listing {
+	l := &listing{firstSelectable: -1, entries: entries, items: rows, index: index, rowKeys: make([]string, len(rows))}
+	for i, r := range rows {
+		if l.firstSelectable < 0 && r.Selectable {
+			l.firstSelectable = i
+		}
+		key := index.EntryKey(r.Index)
+		if !r.DirectKey {
+			if l.extra == nil {
+				l.extra = make(map[string]int)
+			}
+			key = key + "\x00" + strconv.Itoa(r.Index)
+			l.extra[key] = i
+		}
+		l.rowKeys[i] = key
+	}
+	return l
+}
+
+func (l *listing) itemAt(i int) rankedItem {
+	r := l.items[i]
+	e := l.entries[r.Index]
+	if r.ResolvedPath != "" {
+		e.Path = r.ResolvedPath
+	}
+	return rankedItem{Entry: e, Spans: r.Spans, Selectable: r.Selectable, ContextRow: r.ContextRow, Favorite: r.Favorite}
+}
+
+func (l *listing) itemByKey(key string) (rankedItem, int, bool) {
+	if l != nil {
+		i, ok := l.index.Lookup(key)
+		if !ok {
+			i, ok = l.extra[key]
+		}
+		if ok {
+			return l.itemAt(i), i, true
+		}
+	}
+	return rankedItem{}, -1, false
+}
+
+func (s *State) findCachedItemByPath(l *listing, target string, style pathcore.Style) int {
+	if l == nil {
+		return -1
+	}
+	items := l.items
 	if idx, indexed := s.cache.FindIndexedRow(target, style, len(items)); indexed {
 		return idx
 	}
 	for i := range items {
-		if pathcore.EqualPath(items[i].Entry.Path, target, style) {
-			return i
-		}
-	}
-	return -1
-}
-
-func firstSelectableIndex(items []rankedItem) int {
-	for i := range items {
-		if items[i].Selectable {
+		if pathcore.EqualPath(l.itemAt(i).Entry.Path, target, style) {
 			return i
 		}
 	}

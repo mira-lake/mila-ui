@@ -79,7 +79,7 @@ func (t *DirectoryTracker) LoadedCovers(dir string, style Style, needHidden bool
 	if t == nil || dir == "" {
 		return false
 	}
-	return EqualPath(t.LoadedDir, dir, style) && t.Status != LoadIdle &&
+	return EqualPath(t.LoadedDir, dir, style) && t.Status != LoadIdle && t.Status != LoadLoading &&
 		(t.Status != LoadReady || !needHidden || t.LoadedIncludeHidden)
 }
 
@@ -141,7 +141,7 @@ func (t *DirectoryTracker) ApplyResult(res DirectoryResultInput, currentDir stri
 	if res.RequestID != 0 && normPath == "" {
 		normPath = t.RequestedDir
 	}
-	if t.RequestedDir != "" && normPath != "" && !EqualPath(normPath, t.RequestedDir, style) {
+	if normPath == "" || (t.RequestedDir != "" && !EqualPath(normPath, t.RequestedDir, style)) {
 		return DirectoryApplyOutcome{}
 	}
 
@@ -160,9 +160,7 @@ func (t *DirectoryTracker) ApplyResult(res DirectoryResultInput, currentDir stri
 	}
 	t.RetainedListing = false
 
-	if normPath != "" {
-		t.LoadedDir = normPath
-	}
+	t.LoadedDir = normPath
 	t.LoadedIncludeHidden = res.RequestID == 0 || t.RequestedIncludeHidden
 	if status != LoadLoading {
 		t.ActiveLoadReq = 0
@@ -212,7 +210,8 @@ func (t *DirectoryTracker) MarkCreatedDir(createdPath string, showHidden bool) {
 	t.ErrorMessage = ""
 }
 
-// NormalizeEntryPath resolves rawPath relative to dir and name under style.
+// NormalizeEntryPath normalizes a supplied path. Only an empty path is
+// synthesized from dir and name.
 func NormalizeEntryPath(dir, name, rawPath string, style Style) string {
 	if rawPath == "" && dir != "" && name != "" {
 		return Join(dir, name, style)

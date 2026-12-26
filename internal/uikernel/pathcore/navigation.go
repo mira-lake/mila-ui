@@ -39,12 +39,12 @@ func StepUpSegment(raw string, style Style, allowEmptyRoot bool) (parentWithSep,
 		return "", "", false
 	}
 	exited := Normalize(raw, style)
-	switch BaseName(exited, style) {
+	switch baseNormalized(exited, style) {
 	case "", ".", "..":
 		return "", "", false
 	}
-	if parent, found := Parent(exited, style); found {
-		return WithTrailingSep(parent, style), exited, true
+	if parent, found := parentNormalized(exited, style); found {
+		return appendSeparator(parent, style), exited, true
 	}
 	if allowEmptyRoot && !IsAbsolute(exited, style) {
 		return "", exited, true
@@ -75,7 +75,7 @@ func NormalizeDrillPrefix(raw string, style Style) string {
 		raw = Normalize(raw, style)
 	}
 	if style == StyleWindows {
-		return strings.ToLower(raw)
+		return foldWindows(raw)
 	}
 	return raw
 }

@@ -6,6 +6,26 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 )
 
+// Listings and their indexes are immutable. A snapshot can seed a draft,
+// confirm a preloaded file or restore a canceled navigation, without
+// transferring an in-flight request.
+type directorySnapshot struct {
+	dir     pathcore.DirectoryTracker
+	entries []Entry
+	index   pathcore.EntryIndex
+}
+
+func (s *State) snapshot() directorySnapshot {
+	return directorySnapshot{s.dir, s.entries, s.cache.Index()}
+}
+
+func (s *State) seedDirectory(path string, style pathcore.Style, from directorySnapshot) {
+	s.discardOtherDirectory(path, style)
+	if s.dir.Status == pathcore.LoadIdle && s.dir.SeedFrom(from.dir, path, style, s.showHidden) {
+		s.useEntries(from.entries, from.index)
+	}
+}
+
 func (s *State) invalidateLoad() {
 	s.stopRead()
 	s.dir.InvalidateLoad()
@@ -14,7 +34,7 @@ func (s *State) invalidateLoad() {
 
 // Refresh re-requests the current directory from load.
 func (s *State) Refresh(load func(LoadRequest)) {
-	if s == nil || s.closed || s.currentDir == "" {
+	if s == nil || s.closed || load == nil || s.currentDir == "" {
 		return
 	}
 	style := pathcore.ResolveStyle(s.style, s.currentDir)
@@ -33,6 +53,9 @@ func (s *State) requestDirectory(dir string, style pathcore.Style, includeHidden
 }
 
 func (s *State) startDirectoryRequest(dir string, style pathcore.Style, includeHidden, refresh, keepReady bool, load func(LoadRequest)) {
+	if load == nil {
+		return
+	}
 	reqID := requestSeq.Add(1)
 	norm, sameListing, retained, ok := s.dir.BeginRequest(reqID, dir, style, includeHidden, keepReady)
 	if !ok {
@@ -46,15 +69,13 @@ func (s *State) startDirectoryRequest(dir string, style pathcore.Style, includeH
 	if !sameListing {
 		s.setEntries(nil, style)
 	}
-	if load != nil {
-		s.done = make(chan struct{})
-		load(LoadRequest{Inline: s.inlineMode, Done: s.done,
-			RequestID:     reqID,
-			Path:          norm,
-			IncludeHidden: includeHidden,
-			Refresh:       refresh,
-		})
-	}
+	s.done = make(chan struct{})
+	load(LoadRequest{Inline: s.inlineMode, Done: s.done,
+		RequestID:     reqID,
+		Path:          norm,
+		IncludeHidden: includeHidden,
+		Refresh:       refresh,
+	})
 }
 
 // ApplyDirectoryResult delivers a host directory response to State. Call it

@@ -139,7 +139,6 @@ type view struct {
 	favorites       []Place
 	recent          []Place
 	label           string
-	dialogTitle     string
 	readOnly        bool
 	invalid         bool
 	disabled        bool
@@ -197,6 +196,10 @@ func bind(g *gate, state *State, value *ui.Signal[string], open *ui.Signal[bool]
 			state.retire()
 		}
 	})
+	places := func(read func() []Place) ui.Reader[[]Place] {
+		return readers.MemoFunc(func() []Place { return readPlaces(read) }, nil)
+	}
+	shortcuts, favorites, recent := places(o.Shortcuts), places(o.Favorites), places(o.Recent)
 	readers.WatchFunc(func() *view {
 		state.version().Get()
 		c.Direction()
@@ -212,11 +215,10 @@ func bind(g *gate, state *State, value *ui.Signal[string], open *ui.Signal[bool]
 			placeholder:     prop.ReadText(o.Placeholder),
 			confirmLabel:    prop.ReadText(o.ConfirmLabel),
 			homePath:        prop.ReadText(o.HomePath),
-			shortcuts:       readPlaces(o.Shortcuts),
-			favorites:       readPlaces(o.Favorites),
-			recent:          readPlaces(o.Recent),
+			shortcuts:       shortcuts.Get(),
+			favorites:       favorites.Get(),
+			recent:          recent.Get(),
 			label:           prop.ReadText(o.Label),
-			dialogTitle:     prop.ReadText(o.DialogTitle),
 			readOnly:        prop.ReadBool(o.ReadOnly),
 			invalid:         prop.ReadBool(o.Invalid),
 			disabled:        unavailable || state.closed,
@@ -232,7 +234,7 @@ func bind(g *gate, state *State, value *ui.Signal[string], open *ui.Signal[bool]
 			h.popup.Set(false)
 			h.browse.Set(false)
 			h.browseGen.Set(0)
-			v.sess = pickerSession{activeIdx: -1}
+			v.sess = pickerSession{activeIdx: -1, listing: &emptyListing}
 			if prev != nil {
 				v.sess.style = prev.sess.style
 				v.sess.parts = prev.sess.parts
@@ -269,8 +271,8 @@ func bind(g *gate, state *State, value *ui.Signal[string], open *ui.Signal[bool]
 			return
 		}
 
-		if before != state.currentDir || selected != state.activeRowPath {
-			state.changed()
+		if state.derived != nil && (before != state.currentDir || selected != state.activeRowPath) {
+			state.derived.Set(state.derived.Peek() + 1)
 		}
 		h.text.Set(state.inputText)
 		h.view.Set(v)
@@ -321,6 +323,7 @@ func (h *binding) confirm(ev ConfirmEvent) {
 	if !h.editable() {
 		return
 	}
+	h.state.resetSelection()
 	h.state.inputText = ev.Path
 	h.state.lastInputText = ev.Path
 	h.state.relativeBaseDir = ""

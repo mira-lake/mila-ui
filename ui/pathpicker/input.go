@@ -53,7 +53,7 @@ func (h *binding) mountField(frame ui.Element, controlH float32) {
 				return fieldStatus{disabled: v.disabled}
 			}
 			t := v.sess.target
-			return fieldStatus{willCreate: t.WillCreate, notFound: !t.WillCreate && t.NotFound}
+			return fieldStatus{willCreate: t.WillCreate, notFound: !t.WillCreate && v.pathMissing()}
 		})
 		ui.DynamicOn(status.Get, func(v fieldStatus) {
 			leadIcon := icons.FolderOpen()
@@ -148,7 +148,7 @@ func (h *binding) attached() {
 			return
 		}
 		v := h.view.Peek()
-		draft := state.ensureDialogDraft(h.value.Peek(), v.sess.style)
+		draft := state.ensureDialogDraft(v.sess.parts, v.sess.style)
 		dlgOpen := ui.NewSignal(true)
 		ui.Watch(func() bool {
 			return h.browseGen.Get() == gen && !state.closed && !h.view.Get().readOnly
@@ -181,6 +181,11 @@ func (h *binding) attached() {
 			if !ev.IsDir {
 				if parent, ok := pathcore.Parent(ev.Path, draft.style); ok {
 					state.currentDir = parent
+					// A preloaded picker cannot fetch the confirmed file again.
+					// Keep the matching draft snapshot when crossing directories.
+					if h.opts.OnLoadDirectory == nil {
+						state.seedDirectory(parent, draft.style, draft.snapshot())
+					}
 				}
 			}
 			state.popupDismissed = true
