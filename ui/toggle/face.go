@@ -92,12 +92,11 @@ func mountSwitchFace(core *switchCore, paintTrackFocusRing bool) {
 		return prop.ReadText(core.o.OffText)
 	})
 
-	var (
-		lastPos float32
-		lastDis bool
-		isRTL   bool
-	)
 	ui.DynamicOn(core.widthMemo.Get, func(width float32) {
+		var (
+			paintState choiceface.SwitchPaintState
+			isRTL      bool
+		)
 		track := choiceface.SwitchTrack(core.el, choiceface.SwitchTrackOptions{
 			Width:              width,
 			Height:             switchTrackHeight,
@@ -109,9 +108,8 @@ func mountSwitchFace(core *switchCore, paintTrackFocusRing bool) {
 			BusyReader:         busyReader,
 			DisabledReader:     trackDisabled,
 			ReduceMotionReader: core.reduced,
+			PaintState:         &paintState,
 			Colors: func(pos float32, disabled bool) choiceface.SwitchColors {
-				lastPos = pos
-				lastDis = disabled
 				tok := core.tokens.Get()
 				return computeSwitchColors(
 					tok,
@@ -222,48 +220,25 @@ func mountSwitchFace(core *switchCore, paintTrackFocusRing bool) {
 			if !core.hasSignal {
 				wantDis = true
 			}
-			disMismatch := core.hasSignal && wantDis != lastDis
+			disMismatch := core.hasSignal && wantDis != paintState.Disabled
 			if !themeMismatch && !disMismatch {
 				return
 			}
 			liveTok := paintutil.PaintTokens(core.tokens.Peek(), pt)
 			dis := wantDis
 			inv := readers.PeekBool(core.readInvalid)
+			busy := readers.PeekBool(core.o.Busy)
 			cols := computeSwitchColors(
 				liveTok,
 				pt,
-				lastPos,
+				paintState.ColorPos,
 				dis,
 				inv,
 				peekColorProp(core.o.OnColor),
 				peekColorProp(core.o.OffColor),
 			)
-			if cols.Track.A != 0 {
-				p.Fill(r, cols.Track, switchTrackRadius)
-			}
-			if cols.Edge.A != 0 {
-				p.Border(r, cols.Edge, theme.BorderWidthBase, switchTrackRadius)
-			}
-			inset := (switchTrackHeight - switchThumbSize) / 2
-			travel := max(float32(0), r.W-switchThumbSize-2*inset)
-			thumbStart := inset + lastPos*travel
-			thumbX := r.X + thumbStart
-			if isRTL {
-				thumbX = r.X + r.W - thumbStart - switchThumbSize
-			}
-			thumbRect := ui.Rect{
-				X: thumbX,
-				Y: r.Y + inset,
-				W: switchThumbSize,
-				H: switchThumbSize,
-			}
-			if cols.Thumb.A != 0 {
-				p.Fill(thumbRect, cols.Thumb, switchThumbSize/2)
-			}
-			if cols.ThumbEdge.A != 0 {
-				p.Border(thumbRect, cols.ThumbEdge, theme.BorderWidthBase, switchThumbSize/2)
-			}
-			if paintTrackFocusRing && !dis && !readers.PeekBool(core.o.Busy) && core.el.Valid() && ui.Untrack(core.el.FocusVisible) {
+			choiceface.PaintSwitchFace(p, r, switchThumbSize, paintState, cols, dis, busy, isRTL)
+			if paintTrackFocusRing && !dis && !busy && core.el.Valid() && ui.Untrack(core.el.FocusVisible) {
 				liveTok.PaintFocusRing(p, r, switchTrackRadius, inv)
 			}
 		})

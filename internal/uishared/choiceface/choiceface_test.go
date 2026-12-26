@@ -983,3 +983,148 @@ func TestSwitchTrackThumbEdgeAndMonotonicColorAnimation(t *testing.T) {
 		t.Fatalf("ReduceMotion did not snap color pos to 0: %v", seenColorPos)
 	}
 }
+
+func TestResolveSwitchColorsPreservesLightFlatDarkTrackBrightThumb(t *testing.T) {
+	white := s.RGB(255, 255, 255)
+	darkTrack := s.RGB(31, 79, 214)
+
+	// Custom white-background flat-surface theme: Canvas, Base, and Inset are
+	// all white, while Selection.ControlFill is dark and ControlInk is white.
+	// A bright thumb inside a dark track stays clearly readable and must not
+	// be replaced with Border.Hairline or given a resting ThumbEdge.
+	lightFlat := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}).Tokens()
+	lightFlat.Surface.Canvas = white
+	lightFlat.Surface.Base = white
+	lightFlat.Surface.Inset = white
+	lightFlat.Selection.Surface = s.RGB(232, 236, 244)
+	lightFlat.Selection.ControlFill = darkTrack
+	lightFlat.Selection.ControlInk = white
+	lightFlat.Border.Hairline = s.RGB(210, 214, 222)
+
+	cols := ResolveSwitchColors(&lightFlat, 1, false, SwitchColorOptions{})
+	if cols.Track != darkTrack {
+		t.Fatalf("light flat default ON track = %v, want %v", cols.Track, darkTrack)
+	}
+	if cols.Thumb != white {
+		t.Fatalf("light flat dark-track bright thumb replaced with %v, want %v", cols.Thumb, white)
+	}
+	if cols.ThumbEdge.A != 0 {
+		t.Fatalf("light flat dark-track bright thumb got unexpected ThumbEdge = %v", cols.ThumbEdge)
+	}
+
+	// Custom dark OnColor on the same white flat-surface theme also keeps the bright thumb.
+	customDark := s.RGB(24, 24, 24)
+	colsCustom := ResolveSwitchColors(&lightFlat, 1, false, SwitchColorOptions{OnColor: customDark})
+	if colsCustom.Track != customDark {
+		t.Fatalf("light flat custom ON track = %v, want %v", colsCustom.Track, customDark)
+	}
+	if colsCustom.Thumb != white {
+		t.Fatalf("light flat custom dark-track thumb = %v, want %v", colsCustom.Thumb, white)
+	}
+	if colsCustom.ThumbEdge.A != 0 {
+		t.Fatalf("light flat custom dark-track got unexpected ThumbEdge = %v", colsCustom.ThumbEdge)
+	}
+
+	// Very bright OnColor on a white flat canvas uses dark ink that contrasts strongly
+	// against the white canvas, so it must also avoid Border.Hairline replacement.
+	veryBright := s.RGB(242, 242, 242)
+	colsLightTrack := ResolveSwitchColors(&lightFlat, 1, false, SwitchColorOptions{OnColor: veryBright})
+	if colsLightTrack.Thumb == lightFlat.Border.Hairline {
+		t.Fatalf("light flat bright-track dark thumb unexpectedly replaced with Hairline %v", colsLightTrack.Thumb)
+	}
+	if colsLightTrack.ThumbEdge.A != 0 {
+		t.Fatalf("light flat bright-track dark thumb got unexpected ThumbEdge = %v", colsLightTrack.ThumbEdge)
+	}
+
+	// Contrast case: pure-black flat theme with bright track and dark thumb blending
+	// into the black backdrop still applies Border.Hairline + Selection.Surface edge.
+	oledTok := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}).Tokens()
+	colsOLED := ResolveSwitchColors(&oledTok, 1, false, SwitchColorOptions{})
+	if colsOLED.Thumb != oledTok.Border.Hairline {
+		t.Fatalf("OLED bright-track ON thumb = %v, want %v", colsOLED.Thumb, oledTok.Border.Hairline)
+	}
+	if colsOLED.ThumbEdge != oledTok.Selection.Surface {
+		t.Fatalf("OLED bright-track ON ThumbEdge = %v, want %v", colsOLED.ThumbEdge, oledTok.Selection.Surface)
+	}
+	colsOLEDBright := ResolveSwitchColors(&oledTok, 1, false, SwitchColorOptions{OnColor: veryBright})
+	if colsOLEDBright.Thumb != oledTok.Border.Hairline || colsOLEDBright.ThumbEdge != oledTok.Selection.Surface {
+		t.Fatalf("OLED custom bright-track ON thumb=%v edge=%v, want hairline=%v edge=%v",
+			colsOLEDBright.Thumb, colsOLEDBright.ThumbEdge, oledTok.Border.Hairline, oledTok.Selection.Surface)
+	}
+	colsOLEDColored := ResolveSwitchColors(&oledTok, 1, false, SwitchColorOptions{OnColor: darkTrack})
+	if colsOLEDColored.Thumb != oledTok.Status.Neutral.OnFill || colsOLEDColored.ThumbEdge.A != 0 {
+		t.Fatalf("OLED custom dark-track ON thumb=%v edge=%v, want white=%v transparent edge",
+			colsOLEDColored.Thumb, colsOLEDColored.ThumbEdge, oledTok.Status.Neutral.OnFill)
+	}
+}
+
+func TestSwitchTrackPaintStateSeparatesTravelAndColorSprings(t *testing.T) {
+	ui.TakeTurn(t)
+	on := ui.NewSignal(false)
+	var state SwitchPaintState
+
+	tt := ui.NewTester(func() {
+		ui.Box().Style(
+			s.Width(s.Fill), s.Height(s.Fill),
+			s.Align(s.Center), s.Justify(s.Center),
+			s.Background(s.RGB(0, 0, 0)),
+		).Children(func() {
+			host := ui.Row().Style(s.Width(44), s.Height(24))
+			host.Children(func() {
+				SwitchTrack(host, SwitchTrackOptions{
+					Width:      44,
+					Height:     24,
+					ThumbSize:  20,
+					OnReader:   on,
+					PaintState: &state,
+					Colors: func(pos float32, _ bool) SwitchColors {
+						return SwitchColors{
+							Track: s.RGB(32, 32, 32).Mix(s.RGB(237, 237, 237), pos),
+							Thumb: s.RGB(61, 61, 61),
+						}
+					},
+				})
+			})
+		})
+	}, 80, 60)
+	t.Cleanup(func() {
+		internaltest.AssertClean(t, tt)
+		tt.Close()
+	})
+
+	if state.TravelPos != 0 || state.ColorPos != 0 || state.Disabled {
+		t.Fatalf("initial PaintState = %+v, want zeroed OFF state", state)
+	}
+
+	on.Set(true)
+	tt.Frame()
+	var maxDivergence float32
+	var maxTravel float32
+	prevColor := state.ColorPos
+	for range 15 {
+		tt.Advance(20 * time.Millisecond)
+		if state.ColorPos+0.001 < prevColor {
+			t.Fatalf("PaintState.ColorPos regressed from %.4f to %.4f", prevColor, state.ColorPos)
+		}
+		if state.ColorPos > 1 {
+			t.Fatalf("PaintState.ColorPos exceeded 1: %.4f", state.ColorPos)
+		}
+		prevColor = state.ColorPos
+		if state.TravelPos > maxTravel {
+			maxTravel = state.TravelPos
+		}
+		if d := state.TravelPos - state.ColorPos; d > maxDivergence {
+			maxDivergence = d
+		}
+	}
+	if maxDivergence < 0.15 {
+		t.Fatalf("expected elastic TravelPos to lead critically-damped ColorPos by >= 0.15, got %.4f", maxDivergence)
+	}
+	if maxTravel <= 1.02 {
+		t.Fatalf("expected elastic TravelPos to overshoot 1.0 while ColorPos stays <= 1, got maxTravel=%.4f", maxTravel)
+	}
+	tt.Advance(time.Second)
+	if state.TravelPos != 1 || state.ColorPos != 1 || state.Swell != 0 {
+		t.Fatalf("settled PaintState = %+v, want TravelPos=1 ColorPos=1 Swell=0", state)
+	}
+}
