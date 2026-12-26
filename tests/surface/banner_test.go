@@ -213,3 +213,25 @@ func TestBannerReactiveToneAndLiveThemeSwitch(t *testing.T) {
 		t.Fatalf("live Dark->Black switch did not repaint banner: both %v", blackPx)
 	}
 }
+
+func TestBannerGlyphReads(t *testing.T) {
+	rev := ui.NewSignal(false)
+	reads := 0
+	h := testkit.New(t, func() {
+		surface.Banner(surface.BannerOptions{Icon: func() *ui.SVG {
+			reads++
+			if rev.Get() {
+				return icons.Info()
+			}
+			return nil
+		}})
+	})
+	h.SettleFrames(2)
+	reads = 0
+	rev.Set(true)
+	h.Frame()
+	t.Logf("glyph reads per update: %d", reads)
+	if reads != 1 {
+		t.Fatal("repeated glyph lookup")
+	}
+}

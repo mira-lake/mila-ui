@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/motion"
 )
@@ -12,14 +13,45 @@ import (
 // Keep data invalidation separate from cursor movement. A detached state
 // needs no window resources or signal writes until its first mount.
 type changes struct {
-	data, cursor *ui.Signal[uint64]
+	data, cursor  *ui.Signal[uint64]
+	host, removed uint64
+	inspecting    bool
 }
 
-func (v *changes) init() {
+func (v *changes) bind(owner plotInspection, inspect func(string)) {
 	if v.data == nil {
 		v.data = ui.NewSignal(uint64(0))
 		v.cursor = ui.NewSignal(uint64(0))
 	}
+	if inspect == nil {
+		return
+	}
+	seen := v.removed
+	ui.Watch(v.data.Get, func(_, _ uint64) {
+		if seen != v.removed {
+			seen = v.removed
+			if owner.inspectionID() == "" {
+				v.call(inspect, "")
+			}
+		}
+	})
+}
+
+// Keep host-driven invalidation separate from input callbacks. A replacement
+// inside OnInspect is already known to the caller and must not echo back.
+func (v *changes) replaced(before, after string) {
+	if before != "" && after == "" {
+		v.host++
+		if !v.inspecting {
+			v.removed++
+		}
+	}
+}
+
+func (v *changes) call(inspect func(string), id string) {
+	v.inspecting = true
+	defer func() { v.inspecting = false }()
+	inspect(id)
 }
 
 func notify(sig *ui.Signal[uint64]) {
@@ -29,14 +61,15 @@ func notify(sig *ui.Signal[uint64]) {
 }
 
 type plotMotion struct {
-	area             ui.Element
-	ctx              *ui.Context
-	reduced, visible ui.Reader[bool]
-	pace             ui.Reader[motion.FramePace]
-	pacer            *mount.FramePacer
-	stop             func()
-	onWake           func()
-	paused, queued   bool
+	area           ui.Element
+	ctx            *ui.Context
+	reduced        ui.Reader[bool]
+	gate           *overlay.AvailabilityGate
+	pace           ui.Reader[motion.FramePace]
+	pacer          *mount.FramePacer
+	stop           func()
+	onWake         func()
+	paused, queued bool
 }
 
 func bindPlotMotion(area ui.Element, disabled, reduced ui.Reader[bool], stop func()) *plotMotion {
@@ -45,12 +78,12 @@ func bindPlotMotion(area ui.Element, disabled, reduced ui.Reader[bool], stop fun
 		ctx:     c,
 		area:    area,
 		reduced: reduced,
-		visible: area.InView(ui.InViewOptions{}),
+		gate:    overlay.TrackAvailability(area, disabled, nil),
 		pace:    motion.PaceOf(motion.CadenceInteractive),
 		stop:    stop,
 	}
 	m.pacer = mount.NewFrameWake(c, func() {
-		if m.paused || m.still() {
+		if m.paused || m.reduced.Peek() || !m.gate.Peek().CanAnimate() {
 			m.settle()
 			return
 		}
@@ -67,8 +100,7 @@ func bindPlotMotion(area ui.Element, disabled, reduced ui.Reader[bool], stop fun
 	})
 	first := true
 	ui.Watch(func() bool {
-		shown := m.visible.Get()
-		return c.WindowHidden().Get() || !c.WindowActive().Get() || disabled.Get() || reduced.Get() || !shown
+		return !m.gate.Get().CanAnimate() || reduced.Get()
 	}, func(off, _ bool) {
 		if !first && off {
 			m.settle()
@@ -96,14 +128,15 @@ func (m *plotMotion) settle() {
 // same-frame enable+revise transition starts immediately without waiting a
 // frame for the passive disabled probe to post.
 func (m *plotMotion) still() bool {
-	c := m.ctx
-	return m.reduced.Peek() || c.WindowHidden().Peek() || !c.WindowActive().Peek() || (!m.visible.Peek() && m.area.Valid() && m.area.LayoutBounds().W > 0)
+	a := m.gate.Peek()
+	a.Disabled = false // Painter.Disabled supplies the current frame's value.
+	return m.reduced.Peek() || !a.CanAnimate()
 }
 
 // Sample late ancestor changes at paint. The next update consumes the
 // settled endpoints before it can retarget an interrupted transition.
 func (m *plotMotion) active(p *ui.Painter, r ui.Rect) bool {
-	active := !p.Disabled() && !m.reduced.Peek() && paintutil.PaintActive(m.ctx, r, p.Visible())
+	active := !p.Disabled() && !m.still() && paintutil.VisibleOverlap(r, p.Visible())
 	if !active {
 		m.paused = true
 		if m.pacer.Pending() {
@@ -139,8 +172,8 @@ func (m *plotMotion) next(p *ui.Painter) {
 // A retarget may arrive between frames. Start at the last displayed pose
 // and measure elapsed time from the first paint of the new destination.
 type motionStart struct {
-	pending bool
-	painted time.Time
+	pending, changed, consecutive bool
+	painted                       time.Time
 }
 
 func (s *motionStart) sample(now time.Time) time.Time {
@@ -150,13 +183,25 @@ func (s *motionStart) sample(now time.Time) time.Time {
 	return now
 }
 
-func (s *motionStart) prepare(before, after time.Time) {
-	if !after.Equal(before) {
-		s.pending = !after.IsZero()
+func (s *motionStart) prepare(changed bool, start time.Time) {
+	if start.IsZero() {
+		s.clear()
+		return
+	}
+	if changed {
+		s.changed = true
+		// Isolated retargets preserve the last pose for one frame. A stream
+		// advances from that pose by the actual time between paints.
+		s.pending = !s.consecutive
 	}
 }
 
 func (s *motionStart) align(start *time.Time, now time.Time) {
+	// A layout pass can repaint the same frame more than once.
+	if now.Equal(s.painted) && !s.changed {
+		return
+	}
+	s.consecutive, s.changed = s.changed, false
 	s.painted = now
 	if s.pending && !start.IsZero() {
 		*start = now
@@ -165,5 +210,5 @@ func (s *motionStart) align(start *time.Time, now time.Time) {
 }
 
 func (s *motionStart) clear() {
-	s.pending = false
+	*s = motionStart{}
 }

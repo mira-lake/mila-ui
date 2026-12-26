@@ -25,6 +25,7 @@ type executionEffectsDemo struct {
 	handoffStarts  [5]time.Time
 	handoffOpen    [5]*ui.Signal[bool]
 	iconBusy       [14]*ui.Signal[bool]
+	iconOpen       [14]*ui.Signal[bool]
 	busyIconAccent *ui.Signal[bool]
 }
 
@@ -396,19 +397,24 @@ func (d *executionEffectsDemo) render(prefs *toolCallIconSettings, active bool) 
 						idx := i
 						row := item
 						busy := d.iconBusy[idx]
+						open := toolOpen(&d.iconOpen[idx])
 						name := liveGallery(row.toolKey)
+						summary := liveGallery(row.summaryKey)
 						ui.Row().Key(row.id).Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(6), s.Align(s.Center)).Children(func() {
 							ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
-								prefs.mountToolCall(row.category, nil, toolcall.Options{
+								prefs.mountToolCall(row.category, open, toolcall.Options{
 									Name:               name,
 									Icon:               row.icon(),
 									BusyIconAccent:     accent.Get,
-									Summary:            liveGallery(row.summaryKey),
+									Summary:            summary,
 									Status:             func() string { return galleryText(c.Locale(), ternaryStr(busy.Get(), "callBusy", "callDone")) },
 									Busy:               busy.Get,
 									Succeeded:          inverted(busy),
 									HideStatusText:     prop.True,
 									ActivityMarkerOnly: marker.Get,
+									Detail: func() {
+										ui.Text(summary).Style(s.FontSize(12), s.LineHeight(1.5), paintutil.MutedText(theme.TokensOf()))
+									},
 								})
 							})
 							label := func() string {

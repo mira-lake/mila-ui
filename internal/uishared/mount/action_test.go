@@ -305,3 +305,17 @@ func TestScheduleNilAction(t *testing.T) {
 		t.Fatalf("sibling ID with nil action = %d, want %d", got, want)
 	}
 }
+
+func TestSchedulerRetainsAncestorBlock(t *testing.T) {
+	live := ui.NewSignal(true)
+	var sc *Scheduler
+	tt := newTester(t, func() {
+		ui.Column().Disabled(true).Children(func() {
+			sc = NewScheduler(ui.Box().Disabled(live), SchedulerOptions{Disabled: live})
+		})
+	})
+	tt.Frame()
+	live.Set(false)
+	sc.Schedule(func() { t.Error("action ran under disabled parent") })
+	tt.Frame()
+}

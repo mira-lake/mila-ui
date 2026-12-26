@@ -8,14 +8,11 @@ func (s *State) EnqueueBlock(text string, refs []Reference, atts []QueuedAttachm
 	if s == nil || s.closed {
 		return TurnBlock{}
 	}
-	tracked := restoreTrackedReferences(text, refs)
-	created := s.orch.orchestration.EnqueueMessage(composercore.QueuedMessage{
+	return finishEnqueue(s, s.orch.orchestration.EnqueueMessage(composercore.QueuedMessage{
 		Text:        text,
-		References:  tracked,
+		References:  restoreTrackedReferences(text, refs),
 		Attachments: toCoreAttachments(atts),
-	})
-	s.queueChanged()
-	return snapshotTurnBlock(created)
+	}))
 }
 
 // EnqueueBlockWithPolicy inserts a message turn according to source, priority,
@@ -35,7 +32,7 @@ func (s *State) EnqueueBlockWithPolicy(
 		return TurnBlock{}
 	}
 	tracked := restoreTrackedReferences(text, refs)
-	created := s.orch.orchestration.EnqueueMessageWithPolicy(
+	return finishEnqueue(s, s.orch.orchestration.EnqueueMessageWithPolicy(
 		composercore.QueuedMessage{
 			Text:        text,
 			References:  tracked,
@@ -44,9 +41,7 @@ func (s *State) EnqueueBlockWithPolicy(
 		toCoreSource(source),
 		toCorePriority(priority),
 		autoMergeCallbacks,
-	)
-	s.queueChanged()
-	return snapshotTurnBlock(created)
+	))
 }
 
 // EnqueueBarrier appends a hard barrier block (defaulting blank labels to
@@ -55,9 +50,7 @@ func (s *State) EnqueueBarrier(label string) TurnBlock {
 	if s == nil || s.closed {
 		return TurnBlock{}
 	}
-	created := snapshotTurnBlock(s.orch.orchestration.EnqueueBarrier(label))
-	s.queueChanged()
-	return created
+	return finishEnqueue(s, s.orch.orchestration.EnqueueBarrier(label))
 }
 
 // EnqueueBatch appends a work batch progress card to the orchestration queue
@@ -66,9 +59,28 @@ func (s *State) EnqueueBatch(label string, progress BatchProgress) TurnBlock {
 	if s == nil || s.closed {
 		return TurnBlock{}
 	}
-	created := snapshotTurnBlock(s.orch.orchestration.EnqueueBatch(label, toCoreBatch(progress)))
+	return finishEnqueue(s, s.orch.orchestration.EnqueueBatch(label, toCoreBatch(progress)))
+}
+
+func finishEnqueue(s *State, created composercore.TurnBlock) TurnBlock {
+	if s.orch.orchUserEnqueue && created.ID != "" {
+		s.orch.orchUserEnqueue = false
+		s.orch.orchRevealID = created.ID
+	}
 	s.queueChanged()
-	return created
+	return snapshotTurnBlock(created)
+}
+
+// RevealBlock scrolls the horizontal orchestration rail to bring blockID into
+// view on the next layout pass if that block is present. Use this after
+// user-initiated enqueue controls outside Options.OnSubmit; programmatic
+// appends leave the current scroll anchor intact.
+func (s *State) RevealBlock(blockID string) {
+	if s == nil || s.closed || blockID == "" || s.orch.orchestration.IndexOf(blockID) < 0 {
+		return
+	}
+	s.orch.orchRevealID = blockID
+	s.queueChanged()
 }
 
 func sameCoreBatchProgress(a, b *composercore.BatchProgress) bool {
@@ -385,6 +397,7 @@ func (s *State) finishClearOrchestration(checkedOut bool, stashed *composercore.
 	s.orch.orchPreview = orchPreviewState{}
 	s.orch.orchRemoval = orchRemovalMotion{}
 	s.orch.orchScrollAnchor = orchScrollAnchor{}
+	s.orch.orchRevealID = ""
 	s.orch.orchDrag.resetActive()
 	if checkedOut {
 		s.tray.draftBox.editorEpoch++

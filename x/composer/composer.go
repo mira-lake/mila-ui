@@ -177,6 +177,7 @@ func (b *composerBinding) submitComposerText(o resolvedOptions, status Status, f
 		sendMode = normalizeSendMode(*explicitMode)
 	}
 	b.sendRevision.Set(b.sendRevision.Peek() + 1)
+	state.orch.orchUserEnqueue = true
 	o.OnSubmit(SubmitEvent{
 		Text:             text,
 		Mode:             sendMode,
@@ -187,6 +188,7 @@ func (b *composerBinding) submitComposerText(o resolvedOptions, status Status, f
 		DraftAttachments: state.IncludedDraftAttachments(),
 		attachmentData:   readData,
 	})
+	state.orch.orchUserEnqueue = false
 	if o.CollapseOnSubmit && state.Expanded && !o.DisableExpand {
 		state.Expanded = false
 		if o.OnExpandedChange != nil {

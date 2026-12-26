@@ -199,6 +199,7 @@ func TestToolCallOutlineResumesWithClippedHeader(t *testing.T) {
 	}
 	disabled.Set(true)
 	tt.Frame()
+	tt.Frame()
 	if tt.FrameRequested() || tt.Timers() != 0 {
 		t.Fatalf("disabled outline still requested frames/timers: req=%v timers=%d", tt.FrameRequested(), tt.Timers())
 	}
@@ -274,6 +275,7 @@ func TestToolCardTransitionsSettleWhenDisabled(t *testing.T) {
 			}
 			still := bytes.Clone(tt.Image().Pix)
 			disabled.Set(false)
+			tt.Frame()
 			tt.Frame()
 			if tt.FrameRequested() || tt.Timers() != 0 || !bytes.Equal(still, tt.Image().Pix) {
 				t.Fatalf("re-enabling replayed an interrupted transition: req=%v timers=%d", tt.FrameRequested(), tt.Timers())

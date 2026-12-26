@@ -1,6 +1,8 @@
 package chart
 
 import (
+	"math"
+
 	"github.com/egoist/mygo/style"
 	"github.com/mira-lake/mila-ui/internal/uikernel/chartcore"
 )
@@ -30,6 +32,7 @@ type PieChartState struct {
 	updates    changes
 	core       chartcore.PieState
 	itemColors []style.Color
+	topology   uint64
 }
 
 func (s *PieChartState) sameItemColors(items []PieChartItem) bool {
@@ -68,20 +71,31 @@ func (s *PieChartState) Replace(data PieChartSnapshot) error {
 		s.core.SanitizeInspection()
 		return nil
 	}
+	old := s.core.Legend.Series()
+	changedSectors := false
 	items := make([]chartcore.PieItem, len(data.Items))
 	for i, item := range data.Items {
+		if !changedSectors && i < len(old) && old[i].ID == item.ID {
+			v := old[i].Values[0]
+			changedSectors = ((v > 0) != (item.Value > 0) || math.IsNaN(v) != math.IsNaN(item.Value)) && !s.core.Legend.SeriesHidden(item.ID)
+		}
 		items[i] = chartcore.PieItem{ID: item.ID, Label: item.Label, Value: item.Value}
 	}
+	before := s.inspectionID()
 	changed, err := s.core.Replace(items, true)
 	if err != nil {
 		return err
 	}
 	if changed {
+		if changedSectors {
+			s.topology++
+		}
 		colors := make([]style.Color, len(data.Items))
 		for i, item := range data.Items {
 			colors[i] = item.Color
 		}
 		s.itemColors = colors
+		s.updates.replaced(before, s.inspectionID())
 		notify(s.updates.data)
 	}
 	return nil
@@ -97,6 +111,9 @@ func (s *PieChartState) InspectedID() string { return s.core.InspectedID() }
 func (s *PieChartState) Inspect(id string) bool {
 	before := s.inspectionID()
 	ok := s.core.Inspect(id)
+	if ok {
+		s.updates.host++
+	}
 	if before != s.inspectionID() {
 		notify(s.updates.cursor)
 	}
@@ -106,9 +123,11 @@ func (s *PieChartState) Inspect(id string) bool {
 // SetItemVisible sets whether the pie includes the category with the given ID.
 // Hiding the inspected category clears inspection. It returns whether the ID exists.
 func (s *PieChartState) SetItemVisible(id string, visible bool) bool {
+	inspected := s.InspectedID()
 	before := s.ItemVisible(id)
 	ok := s.core.SetItemVisible(id, visible)
 	if ok && before != visible {
+		s.updates.replaced(inspected, s.InspectedID())
 		notify(s.updates.data)
 	}
 	return ok
@@ -117,3 +136,7 @@ func (s *PieChartState) SetItemVisible(id string, visible bool) bool {
 // ItemVisible reports whether id names a category included in the current
 // composition. A visible category can have a zero or unknown value.
 func (s *PieChartState) ItemVisible(id string) bool { return s.core.ItemVisible(id) }
+
+func (s *PieChartState) layoutRevision() uint64 {
+	return s.core.Legend.StructRev() + s.core.Legend.Visibility() + s.topology
+}

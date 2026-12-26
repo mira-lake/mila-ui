@@ -317,3 +317,49 @@ func TestDynamicRemountPreservesLiveEditorCore(t *testing.T) {
 		t.Fatal("external condition update did not close menu after dynamic remount")
 	}
 }
+
+func TestEditorNeverVisibleKeyboard(t *testing.T) {
+	for _, m := range menuVariants {
+		t.Run(m.name, func(t *testing.T) {
+			var state filter.State
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Padding(20)).Children(func() {
+					filter.Editor(&state, []filter.Condition{}, fields(), filter.Options{MenuStyle: m.style, OnChange: func([]filter.Condition) { t.Error("invisible edit") }})
+				})
+			}, testkit.WithSize(1000, 5))
+			h.SetLocale("en")
+			h.SettleFrames(3)
+			h.Key(0, ui.KeyTab)
+			h.Key(0, ui.KeyEnter)
+			if state.Open() || h.HasText("Project") {
+				t.Fatal("transient offscreen menu")
+			}
+			h.SettleFrames(4)
+			if h.HasText("Project") {
+				t.Fatal("offscreen menu")
+			}
+		})
+	}
+}
+
+func TestFilterInactivePreservesMenu(t *testing.T) {
+	for _, m := range menuVariants {
+		t.Run(m.name, func(t *testing.T) {
+			var state filter.State
+			h := testkit.New(t, func() {
+				filter.Editor(&state, []filter.Condition(nil), fields(), filter.Options{MenuStyle: m.style, OnChange: func([]filter.Condition) { t.Fatal("inactive edit") }})
+			}, testkit.WithSize(1000, 500))
+			h.SetLocale("en")
+			click(t, h.Tester, m.trigger, "Add filter")
+			access(t, h.Tester, ui.RoleMenuItem, "Project")
+			h.SetWindowActive(false)
+			h.SettleFrames(4)
+			if !state.Open() {
+				t.Fatal("lost filter menu on inactive window")
+			}
+			h.SetWindowActive(true)
+			h.SettleFrames(3)
+			access(t, h.Tester, ui.RoleMenuItem, "Project")
+		})
+	}
+}

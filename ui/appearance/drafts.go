@@ -19,122 +19,215 @@ func (p *panel) initDrafts() {
 	f := &p.font
 	f.id, f.draft = ui.NewSignal("follow"), ui.NewSignal("")
 	p.tint = ui.NewSignal(p.value.Peek().Theme.Tint)
-	p.preview = ui.NewMemoFunc(func() *SettingsValue {
-		v := p.value.Get()
-		v.Theme.Tint = p.tint.Get()
-		return &v
-	}, func(a, b *SettingsValue) bool { return *a == *b })
+	p.themeReset = ui.NewSignal(uint64(0)).OwnedWrite()
+	p.layoutReset = ui.NewSignal(uint64(0)).OwnedWrite()
+
 	type fontSnap struct {
-		font  string
-		reset uint64
+		font        string
+		stateReset  uint64
+		layoutReset uint64
 	}
-	prevReset := p.state.reset.Peek()
-	readers.WatchAny(func() any {
-		return fontSnap{
-			font:  p.value.Get().Theme.Typography.ReadingFont,
-			reset: p.state.reset.Get(),
+	var next, prev fontSnap
+	var committed bool
+	prevStateReset := p.state.reset.Peek()
+	prevLayoutReset := p.layoutReset.Peek()
+	readers.Watch(func() bool {
+		next = fontSnap{
+			font:        p.value.Get().Theme.Typography.ReadingFont,
+			stateReset:  p.state.reset.Get(),
+			layoutReset: p.layoutReset.Get(),
 		}
-	}, func(nextRaw, _ any) {
-		next := nextRaw.(fontSnap)
-		resetChanged := next.reset != prevReset
-		prevReset = next.reset
+		return committed && next == prev
+	}, func() {
+		resetChanged := next.stateReset != prevStateReset || next.layoutReset != prevLayoutReset
+		prevStateReset = next.stateReset
+		prevLayoutReset = next.layoutReset
 		if resetChanged {
 			f.draft.Set("")
 		}
 		if resetChanged || next.font != f.shared {
 			f.sync(next.font)
 		}
+		prev = next
+		committed = true
 	})
+}
+
+func (p *panel) resetThemeDrafts() {
+	if p.themeReset != nil {
+		p.themeReset.Set(p.themeReset.Peek() + 1)
+	}
+}
+
+func (p *panel) resetLayoutDrafts() {
+	if p.layoutReset != nil {
+		p.layoutReset.Set(p.layoutReset.Peek() + 1)
+	}
 }
 
 func (p *panel) tintRow(sc *settings.Scope) {
 	var edit settings.SliderEdit
-	read := func() (theme.Tint, uint64) {
-		return p.value.Get().Theme.Tint, p.state.reset.Get()
-	}
-	peek := func() (t theme.Tint, r uint64) {
-		readers.Untrack(func() { t, r = read() })
-		return t, r
-	}
-	baseTint, baseReset := peek()
-	source := ui.NewSignal(baseTint)
 	type tintSnap struct {
-		tint  theme.Tint
-		reset uint64
+		key        themeKey
+		tint       theme.Tint
+		stateReset uint64
+		themeReset uint64
 	}
-	readers.WatchAny(func() any {
-		t, r := read()
-		return tintSnap{tint: t, reset: r}
-	}, func(nextRaw, _ any) {
-		next := nextRaw.(tintSnap)
-		if next.tint != baseTint || next.reset != baseReset {
-			baseTint, baseReset = next.tint, next.reset
-			source.Set(next.tint)
-			edit.ResetDraft()
+	read := func() tintSnap {
+		t := p.value.Get().Theme
+		return tintSnap{
+			key:        canonicalTheme(t),
+			tint:       t.Tint,
+			stateReset: p.state.reset.Get(),
+			themeReset: p.themeReset.Get(),
 		}
-		p.tint.Set(next.tint)
-	})
-	valid := func() bool {
-		if !*p.alive {
-			return false
-		}
-		t, r := peek()
-		return t == baseTint && r == baseReset
 	}
-	preview := func(next theme.Tint) {
+	peek := func() (snap tintSnap) {
+		readers.Untrack(func() { snap = read() })
+		return snap
+	}
+
+	base := peek()
+	source := ui.NewSignal(base.tint)
+	previewing := false
+	var (
+		syncGen        uint64
+		inCommit       bool
+		commitOrigBase tintSnap
+		commitExpected tintSnap
+	)
+
+	emitPreview := func(next theme.Tint) {
 		p.tint.Set(next)
 		if cb := p.opts.OnTintPreview; cb != nil {
 			cb(next)
 		}
 	}
+	valid := func() bool {
+		if !*p.alive {
+			return false
+		}
+		now := peek()
+		return now.key == base.key && now.stateReset == base.stateReset && now.themeReset == base.themeReset
+	}
+
+	syncTint := func(snap tintSnap) {
+		base = snap
+		source.Set(snap.tint)
+		p.tint.Set(snap.tint)
+	}
+	var next tintSnap
+	var initialized bool
+	readers.Watch(func() bool {
+		next = read()
+		return initialized && next == base
+	}, func() {
+		initialized = true
+		if next == base {
+			// A new row can mount after the host changes tint in the same event.
+			p.tint.Set(next.tint)
+			return
+		}
+		if inCommit && next == commitExpected {
+			syncTint(next)
+			return
+		}
+		themeChanged := next.key != base.key
+		resetChanged := next.stateReset != base.stateReset || next.themeReset != base.themeReset
+		wasPreviewing := previewing
+		previewing = false
+		if !inCommit || themeWithoutTint(next.key) != themeWithoutTint(commitOrigBase.key) ||
+			next.stateReset != commitOrigBase.stateReset || next.themeReset != commitOrigBase.themeReset {
+			syncGen++
+		}
+		syncTint(next)
+		edit.ResetDraft()
+		if wasPreviewing && !themeChanged && resetChanged {
+			emitPreview(next.tint)
+		}
+	})
+
 	commit := func() {
 		if !valid() || !p.enabled() {
 			return
 		}
-		next := source.Peek()
+		wasPreviewing := previewing
+		previewing = false
+		origBase := base
+		origGen := syncGen
+		submitted := source.Peek()
+		commitOrigBase = origBase
+		commitExpected = origBase
+		commitExpected.key.options.Tint = submitted
+		commitExpected.tint = submitted
+		inCommit = true
 		if cb := p.opts.OnTintCommit; cb != nil {
-			cb(next)
+			cb(submitted)
 		}
-		if *p.alive {
-			acceptedTint, _ := peek()
-			source.Set(acceptedTint)
-			if acceptedTint != next {
-				edit.ResetDraft()
+		stillEnabled := p.enabled()
+		inCommit = false
+		if !*p.alive {
+			return
+		}
+		now := peek()
+		if now == commitExpected && syncGen == origGen {
+			syncTint(now)
+			return
+		}
+		sameTheme := syncGen == origGen &&
+			themeWithoutTint(now.key) == themeWithoutTint(origBase.key) &&
+			now.stateReset == origBase.stateReset &&
+			now.themeReset == origBase.themeReset
+		if now != base || source.Peek() != now.tint {
+			if !sameTheme {
+				syncGen++
 			}
-			p.tint.Set(acceptedTint)
+			syncTint(now)
+			edit.ResetDraft()
+		}
+		if wasPreviewing && sameTheme && now.tint != submitted && stillEnabled {
+			emitPreview(now.tint)
 		}
 	}
+
 	sc.TintRow(&edit, source, settings.TintRowOptions{
 		Title:       p.label("appearanceTintTitle"),
 		Description: p.label("appearanceTintDesc"),
 		Global:      true,
 		OnChange: func() {
 			if valid() && p.enabled() {
-				preview(edit.PreviewTint(baseTint))
+				next := edit.PreviewTint(base.tint)
+				previewing = next != base.tint
+				emitPreview(next)
 			}
 		},
 		OnCommit: commit,
 		OnReset:  commit,
 		OnCancel: func() {
-			if valid() {
-				preview(baseTint)
+			if !valid() {
+				return
+			}
+			wasPreviewing := previewing
+			previewing = false
+			p.tint.Set(base.tint)
+			if wasPreviewing {
+				emitPreview(base.tint)
 			}
 		},
 	})
 }
 
-func readingSize(opts theme.AppearanceOptions) float64 {
-	// Keep the cache entry independent of live tint and custom font edits.
-	sizes := theme.TypographyOptions{BaseSize: opts.Typography.BaseSize, ReadingSize: opts.Typography.ReadingSize}
-	return float64(theme.ResolveOptions(theme.AppearanceOptions{Typography: sizes}, false).Typography.ReadingSize)
+type readingSnap struct {
+	key         themeKey
+	stateReset  uint64
+	layoutReset uint64
 }
 
 type readingSizeDraft struct {
 	p          *panel
-	baseTheme  theme.AppearanceOptions
-	baseReset  uint64
-	lastTheme  theme.AppearanceOptions
-	lastReset  uint64
+	baseRaw    theme.AppearanceOptions
+	base       readingSnap
+	last       readingSnap
 	editing    bool
 	dragging   bool
 	mountGen   uint64
@@ -143,22 +236,28 @@ type readingSizeDraft struct {
 	activeSig  *ui.Signal[float64]
 }
 
-func (d *readingSizeDraft) read() (theme.AppearanceOptions, uint64) {
-	return d.p.value.Get().Theme, d.p.state.reset.Get()
+func (d *readingSizeDraft) read() (theme.AppearanceOptions, readingSnap) {
+	t := d.p.value.Get().Theme
+	return t, readingSnap{
+		key:         canonicalTheme(t),
+		stateReset:  d.p.state.reset.Get(),
+		layoutReset: d.p.layoutReset.Get(),
+	}
 }
 
-func (d *readingSizeDraft) peek() (t theme.AppearanceOptions, r uint64) {
-	readers.Untrack(func() { t, r = d.read() })
-	return t, r
+func (d *readingSizeDraft) peek() (raw theme.AppearanceOptions, snap readingSnap) {
+	readers.Untrack(func() { raw, snap = d.read() })
+	return raw, snap
 }
 
-func (d *readingSizeDraft) sync(nextTheme theme.AppearanceOptions, nextReset uint64, forceRemount bool) {
+func (d *readingSizeDraft) sync(raw theme.AppearanceOptions, snap readingSnap, forceRemount bool) {
 	wasEditing := d.editing
 	wasDragging := d.dragging
 	d.editing = false
 	d.dragging = false
-	d.baseTheme, d.baseReset = nextTheme, nextReset
-	val := readingSize(nextTheme)
+	d.baseRaw = raw
+	d.base = snap
+	val := readingSize(raw)
 	d.displayVal.Set(val)
 	if wasEditing || wasDragging || forceRemount || d.activeSig == nil {
 		d.mountGen++
@@ -172,18 +271,79 @@ func (d *readingSizeDraft) valid() bool {
 	if !*d.p.alive {
 		return false
 	}
-	nowTheme, nowReset := d.peek()
+	_, now := d.peek()
 	if d.editing {
-		return nowTheme == d.lastTheme && nowReset == d.lastReset
+		return now == d.last
 	}
-	return nowTheme == d.baseTheme && nowReset == d.baseReset
+	return now == d.base
 }
 
 func (d *readingSizeDraft) reset() {
 	if d.p.enabled() {
-		t, r := d.peek()
-		d.sync(t, r, true)
-		d.p.updateTheme(func(o *theme.AppearanceOptions) { o.Typography.ReadingSize = 0 })
+		raw, snap := d.peek()
+		d.sync(raw, snap, true)
+		d.p.applyTheme(func(o *theme.AppearanceOptions) { o.Typography.ReadingSize = 0 })
+	}
+}
+
+func (d *readingSizeDraft) applyPreview(sig *ui.Signal[float64], isActive func() bool) {
+	if !isActive() || !d.valid() || !d.p.enabled() {
+		return
+	}
+	val := sig.Peek()
+	d.displayVal.Set(val)
+	size := float32(math.Round(val))
+	if float64(size) == readingSize(d.baseRaw) {
+		size = d.baseRaw.Typography.ReadingSize
+	}
+	expected := d.base
+	raw := d.baseRaw
+	raw.Typography.ReadingSize = size
+	expected.key = canonicalTheme(raw)
+	d.last = expected
+	d.editing = true
+	d.p.applyTheme(func(t *theme.AppearanceOptions) { t.Typography.ReadingSize = size })
+	if !*d.p.alive || !isActive() {
+		return
+	}
+	nowRaw, now := d.peek()
+	if now != d.last && now != d.base {
+		d.sync(nowRaw, now, true)
+		return
+	}
+	d.last = now
+	if float64(sig.Peek()) == readingSize(d.baseRaw) {
+		d.editing = false
+		d.baseRaw, d.base = nowRaw, now
+	}
+}
+
+func (d *readingSizeDraft) commitEdit(sig *ui.Signal[float64], isActive func() bool) {
+	if !isActive() || !d.valid() {
+		return
+	}
+	d.editing = false
+	d.dragging = false
+	d.baseRaw, d.base = d.peek()
+	val := readingSize(d.baseRaw)
+	d.displayVal.Set(val)
+	sig.Set(val)
+}
+
+func (d *readingSizeDraft) cancelEdit(isActive func() bool) {
+	if !isActive() {
+		return
+	}
+	d.dragging = false
+	if !d.editing || !d.valid() {
+		return
+	}
+	d.editing = false
+	d.displayVal.Set(readingSize(d.baseRaw))
+	if cb := d.p.opts.OnThemeChange; cb != nil && d.last != d.base {
+		restore := d.baseRaw
+		restore.Mode = normalizeMode(restore.Mode)
+		cb(restore)
 	}
 }
 
@@ -201,62 +361,12 @@ func (d *readingSizeDraft) mountSlider(title func() string) {
 			return d.activeSig == sig && gen == d.mountGen
 		}
 		el := slider.ElasticSlider(sig, float64(theme.ReadingSizeMin), float64(theme.ReadingSizeMax), slider.ElasticSliderOptions{
-			Label: title,
-			Step:  1,
-			Slim:  true,
-			OnChange: func() {
-				if !isActive() || !d.valid() || !d.p.enabled() {
-					return
-				}
-				val := sig.Peek()
-				d.displayVal.Set(val)
-				size := float32(math.Round(val))
-				d.lastTheme, d.lastReset = d.baseTheme, d.baseReset
-				d.lastTheme.Mode = normalizeMode(d.lastTheme.Mode)
-				if float64(size) == readingSize(d.baseTheme) {
-					size = d.baseTheme.Typography.ReadingSize
-				}
-				d.lastTheme.Typography.ReadingSize = size
-				d.editing = true
-				d.p.updateTheme(func(t *theme.AppearanceOptions) { t.Typography.ReadingSize = size })
-				if !*d.p.alive || !isActive() {
-					return
-				}
-				nowTheme, nowReset := d.peek()
-				if (nowTheme != d.lastTheme || nowReset != d.lastReset) && (nowTheme != d.baseTheme || nowReset != d.baseReset) {
-					d.sync(nowTheme, nowReset, true)
-					return
-				}
-				d.lastTheme, d.lastReset = nowTheme, nowReset
-				if float64(sig.Peek()) == readingSize(d.baseTheme) {
-					d.editing = false
-					d.baseTheme, d.baseReset = nowTheme, nowReset
-				}
-			},
-			OnCommit: func() {
-				if !isActive() || !d.valid() {
-					return
-				}
-				d.editing = false
-				d.dragging = false
-				d.baseTheme, d.baseReset = d.peek()
-				val := readingSize(d.baseTheme)
-				d.displayVal.Set(val)
-				sig.Set(val)
-			},
-			OnCancel: func() {
-				d.dragging = false
-				if !isActive() || !d.editing || !d.valid() {
-					return
-				}
-				d.editing = false
-				d.displayVal.Set(readingSize(d.baseTheme))
-				if cb := d.p.opts.OnThemeChange; cb != nil && (d.lastTheme != d.baseTheme || d.lastReset != d.baseReset) {
-					restore := d.baseTheme
-					restore.Mode = normalizeMode(restore.Mode)
-					cb(restore)
-				}
-			},
+			Label:    title,
+			Step:     1,
+			Slim:     true,
+			OnChange: func() { d.applyPreview(sig, isActive) },
+			OnCommit: func() { d.commitEdit(sig, isActive) },
+			OnCancel: func() { d.cancelEdit(isActive) },
 		})
 		el.OnPointer(func(ev ui.PointerEvent) {
 			if !isActive() {
@@ -281,32 +391,32 @@ func (p *panel) readingSizeRow(sc *settings.Scope) {
 		p:       p,
 		remount: ui.NewSignal(uint64(0)).OwnedWrite(),
 	}
-	d.baseTheme, d.baseReset = d.peek()
-	d.displayVal = ui.NewSignal(readingSize(d.baseTheme))
-	type readingSnap struct {
-		theme theme.AppearanceOptions
-		reset uint64
-	}
-	readers.WatchAny(func() any {
-		t, r := d.read()
-		if math.IsNaN(float64(t.Typography.BaseSize)) || t.Typography.BaseSize == 0 {
-			t.Typography.BaseSize = 0
+	d.baseRaw, d.base = d.peek()
+	d.displayVal = ui.NewSignal(readingSize(d.baseRaw))
+
+	var nextRaw theme.AppearanceOptions
+	var next readingSnap
+	var initialized bool
+	readers.Watch(func() bool {
+		nextRaw, next = d.read()
+		target := d.base
+		if d.editing {
+			target = d.last
 		}
-		if math.IsNaN(float64(t.Typography.ReadingSize)) || t.Typography.ReadingSize == 0 {
-			t.Typography.ReadingSize = 0
-		}
-		return readingSnap{theme: t, reset: r}
-	}, func(nextRaw, _ any) {
-		next := nextRaw.(readingSnap)
-		if d.editing && next.theme == d.lastTheme && next.reset == d.lastReset {
+		return initialized && next == target
+	}, func() {
+		initialized = true
+		if d.editing && next == d.last {
 			return
 		}
-		if d.editing || next.theme != d.baseTheme || next.reset != d.baseReset {
-			d.sync(next.theme, next.reset, next.reset != d.baseReset)
+		if d.editing || next != d.base {
+			resetChanged := next.stateReset != d.base.stateReset || next.layoutReset != d.base.layoutReset
+			d.sync(nextRaw, next, resetChanged)
 		}
 	})
-	explicit := func() bool { return p.value.Get().Theme.Typography.ReadingSize != 0 }
-	follow := func() int { return effectiveBaseSizeDIP(p.value.Get().Theme) + 2 }
+
+	explicit := func() bool { return hasExplicitReadingSize(p.value.Get().Theme) }
+	follow := func() int { return int(math.Round(float64(followReadingSize(p.value.Get().Theme)))) }
 	followLabel := func(key string) string {
 		return i18n.TextFor(string(p.locale()), key, map[string]any{"size": follow()})
 	}
@@ -348,10 +458,12 @@ func (p *panel) readingSizeRow(sc *settings.Scope) {
 		scale := theme.Style(func(t *theme.Tokens) s.Attr {
 			return s.Of(s.FontSize(t.Typography.Micro), s.FontFeatures("tnum"), s.TextColor(t.Text.Muted))
 		})
+		minLabel := fmt.Sprintf("%d DIP", int(theme.ReadingSizeMin))
+		maxLabel := fmt.Sprintf("%d DIP", int(theme.ReadingSizeMax))
 		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Justify(s.SpaceBetween), s.Align(s.Center)).Children(func() {
-			ui.Text("12 DIP").Style(scale)
+			ui.Text(minLabel).Style(scale)
 			ui.Text(func() string { return fmt.Sprintf("%d DIP", follow()) }).Style(scale)
-			ui.Text("24 DIP").Style(scale)
+			ui.Text(maxLabel).Style(scale)
 		})
 	})
 }

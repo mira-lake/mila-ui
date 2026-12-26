@@ -16,7 +16,8 @@ type threadInfoCollaborationModel struct {
 	Prefs           threadpanel.CollaborationPrefs
 	Wide            *ui.Signal[bool]
 	SimulateWaiting *ui.Signal[bool]
-	Stopped         map[string]bool
+	Stopped         map[string]time.Time
+	elapsed         time.Duration
 	Subscriptions   map[string]session.CollabSubscription
 	Feedback        *ui.Signal[string]
 	changed         *ui.Signal[bool]
@@ -43,12 +44,13 @@ func (m *threadInfoCollaborationModel) init() {
 	m.SimulateWaiting = ui.NewSignal(false)
 	m.changed = ui.NewSignal(false)
 	m.rev = ui.NewSignal(uint64(0))
-	m.Stopped = make(map[string]bool)
+	m.Stopped = make(map[string]time.Time)
 	m.Subscriptions = make(map[string]session.CollabSubscription)
 }
 
 func (m *threadInfoCollaborationModel) reset() {
 	clear(m.Stopped)
+	m.elapsed = 0
 	clear(m.Subscriptions)
 	m.SimulateWaiting.Set(false)
 	m.Prefs = threadpanel.CollaborationPrefs{}
@@ -95,19 +97,19 @@ func (m *threadInfoCollaborationModel) data(locale string) threadpanel.Collabora
 	t := func(key string) string { return threadInfoText(locale, key) }
 
 	applyStop := func(member threadpanel.CollabMember) threadpanel.CollabMember {
-		if m.Stopped[member.ID] {
+		if stopped, ok := m.Stopped[member.ID]; ok {
 			member.Completed = true
 			member.Tone = session.Idle
 			member.CanStop = false
-			member.FinishedAt = m.Now
-			member.UpdatedAt = m.Now
+			member.FinishedAt = stopped
+			member.UpdatedAt = stopped
 		}
 		return member
 	}
 
 	subArchTone := session.Running
 	subArchSummary := t("CollabSubArchSummary")
-	if m.SimulateWaiting.Get() && !m.Stopped["sub-arch"] {
+	if m.SimulateWaiting.Get() && m.Stopped["sub-arch"].IsZero() {
 		subArchTone = session.Waiting
 		subArchSummary = t("CollabSubArchWaiting")
 	}
@@ -431,7 +433,7 @@ func (m *threadInfoCollaborationModel) data(locale string) threadpanel.Collabora
 	return threadpanel.CollaborationData{
 		Members:   members,
 		CurrentID: "current",
-		Now:       m.Now,
+		Now:       m.Now.Add(m.elapsed),
 	}
 }
 
@@ -472,7 +474,7 @@ func renderThreadInfoCollaborationPanel(m *threadInfoCollaborationModel, availab
 				dataSig.Set(next)
 			}
 		})
-		threadpanel.CollaborationPanel(&m.State, dataSig, threadpanel.CollaborationOptions{
+		panel := threadpanel.CollaborationPanel(&m.State, dataSig, threadpanel.CollaborationOptions{
 			Prefs:         &m.Prefs,
 			OnPrefsChange: func(next threadpanel.CollaborationPrefs) { m.Prefs = next },
 			OnOpen:        func(id string) { m.Feedback.Set("open " + id) },
@@ -490,13 +492,19 @@ func renderThreadInfoCollaborationPanel(m *threadInfoCollaborationModel, availab
 				m.State.Refresh()
 			},
 			OnStop: func(id string) {
-				m.Stopped[id] = true
+				m.Stopped[id] = m.Now.Add(m.elapsed)
 				m.Feedback.Set("stopped " + id)
 				m.changed.Set(true)
 				m.rev.Set(m.rev.Peek() + 1)
 				m.State.Refresh()
 			},
 		}).Key("thread-collaboration")
+		bindElapsedClock(panel, nil, nil, func(steps int) {
+			m.elapsed += time.Duration(steps) * time.Second
+			next := *dataSig.Peek()
+			next.Now = m.Now.Add(m.elapsed)
+			dataSig.Set(&next)
+		})
 	})
 }
 

@@ -8,8 +8,11 @@ import (
 
 // QueryOptions binds a query embedded in a composite field.
 type QueryOptions struct {
-	// OnEdit runs after an accepted editor change, including TextKey.SetText.
-	// Setting the signal directly does not call it.
+	// OnEdit runs after an accepted editor change, including TextKey.SetText
+	// (even when TextKey.SetText sets the current text). Setting the bound
+	// signal directly does not call OnEdit, and when the host updates the signal
+	// in the same reactive batch as TextKey.SetText, the host value takes
+	// precedence without invoking OnEdit.
 	OnEdit func(string)
 }
 

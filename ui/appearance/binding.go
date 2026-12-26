@@ -109,6 +109,13 @@ func (u *controls) enabled() bool {
 	return !u.disabledSync()
 }
 
+func (u *controls) enabledPeek() bool {
+	if u == nil || !*u.alive || u.nilValue || !u.host.Valid() {
+		return false
+	}
+	return u.effDisabled == nil || !u.effDisabled.Peek()
+}
+
 func (u *controls) action(btn ui.Element, fn func()) func() {
 	blocked := uimount.GuardSelfRelease(btn)
 	return func() {

@@ -182,13 +182,74 @@ func compactSortedInts(s []int) []int {
 	return s[:k]
 }
 
-// ParagraphRuns returns the active display runs for paragraph index, reflecting
-// any open draft selection overlay on top of collected note runs.
-func (s *State) ParagraphRuns(index int) []TextRun {
-	if index < 0 || index >= len(s.runs) {
+// ParagraphRunsFor returns the active display runs for paragraph index aligned
+// to doc's span boundaries. When doc is the currently bound document pointer it
+// returns the precomputed slice directly; when doc is a formatting-equivalent
+// snapshot with different span boundaries it projects the active runs onto doc's
+// spans so every run's SpanIndex stays valid for doc.
+func (s *State) ParagraphRunsFor(doc *Document, index int) []TextRun {
+	if doc == nil || s.document == nil || index < 0 || index >= len(s.runs) {
 		return nil
 	}
-	return s.runs[index].text()
+	base := s.runs[index].text()
+	if doc == s.document {
+		return base
+	}
+	if !s.document.Same(doc) || index >= len(doc.paragraphs) {
+		return nil
+	}
+	p := &doc.paragraphs[index]
+	if len(base) == 0 || len(p.spanEnds) == 0 {
+		return nil
+	}
+	out := make([]TextRun, 0, max(len(base), len(p.spanEnds)))
+	from := 0
+	spanIndex := 0
+	for _, run := range base {
+		runStart := from
+		for from < run.End {
+			for spanIndex+1 < len(p.spanEnds) && from >= p.spanEnds[spanIndex] {
+				spanIndex++
+			}
+			spanEnd := p.spanEnds[spanIndex]
+			if spanEnd <= from {
+				break
+			}
+			to := min(run.End, spanEnd)
+			text := run.Text
+			if from != runStart || to != run.End {
+				text = p.sliceText(from, to)
+			}
+			out = append(out, TextRun{
+				SpanIndex: spanIndex,
+				End:       to,
+				Text:      text,
+				Notes:     run.Notes,
+				Draft:     run.Draft,
+			})
+			from = to
+		}
+	}
+	return out
+}
+
+// DraftAnchorParagraph returns the last paragraph index containing active draft
+// runes, or -1 when no open selection covers any non-empty paragraph range.
+func (s *State) DraftAnchorParagraph() int {
+	if !s.hasSelection || !s.open || s.document == nil {
+		return -1
+	}
+	w, ok := s.document.bounds(s.selection)
+	if !ok {
+		return -1
+	}
+	for i := w.last; i >= w.first; i-- {
+		start, end := w.paragraph(i, s.document.paragraphs[i].runeCount)
+		if start < end {
+			return i
+		}
+	}
+	return -1
 }
 
 // ParagraphMarkers returns the ordered indices into NoteRecords whose starting

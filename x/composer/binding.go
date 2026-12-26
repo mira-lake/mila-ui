@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/composerface"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
@@ -34,8 +35,13 @@ func (st *State) Refresh() {
 }
 
 func (st *State) queueChanged() {
-	if st != nil && st.queueChanges != nil {
-		st.queueChanges.Set(st.queueChanges.Peek() + 1)
+	if st != nil {
+		if st.orch.orchRevealID != "" && st.orch.orchestration.IndexOf(st.orch.orchRevealID) < 0 {
+			st.orch.orchRevealID = ""
+		}
+		if st.queueChanges != nil {
+			st.queueChanges.Set(st.queueChanges.Peek() + 1)
+		}
 	}
 	st.Refresh()
 }
@@ -673,10 +679,15 @@ func composerContent(shell ui.Element, b *composerBinding) {
 			locale:    b.ctx.Locale(),
 		}
 	}, func(a, b dropVeilSnap) bool { return a == b })
+	availability := overlay.TrackAvailability(shell, nil, nil)
 	hideDraftPreview := ui.NewMemo(func() bool {
 		f := view()
 		slots := resolveDraftBoxSlots(f.o.DraftBox)
-		return f.o.disabled || f.o.DraftBox.HidePreview || slots < 2 || f.checkout || b.gate.Hidden.Get() || !b.gate.Visible.Get()
+		if f.o.disabled || f.o.DraftBox.HidePreview || slots < 2 || f.checkout {
+			return true
+		}
+		a := availability.Get()
+		return a.Hidden || !a.InView
 	})
 	ui.Watch(hideDraftPreview.Get, func(hide, _ bool) {
 		if hide {

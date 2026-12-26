@@ -2,6 +2,7 @@ package navrow
 
 import (
 	"image/color"
+	"math"
 	"testing"
 
 	s "github.com/egoist/mygo/style"
@@ -392,6 +393,20 @@ func TestRowActionTabSkipsUnfocusableDisabledOrHiddenAction(t *testing.T) {
 	if !tt.Focused("NavItem") {
 		t.Fatal("Shift+Tab from InlineAct did not return to NavItem")
 	}
+	tt.Key(0, ui.KeyTab)
+	rowDis.Set(true)
+	if tt.Focused("InlineAct") {
+		t.Fatal("disabled action retained focus")
+	}
+	// Native disablement clears focus, so reverse traversal starts at the end.
+	tt.Key(ui.Shift, ui.KeyTab)
+	if !tt.Focused("After") {
+		t.Fatal("failed to resume traversal")
+	}
+	tt.Key(ui.Shift, ui.KeyTab)
+	if !tt.Focused("Before") {
+		t.Fatalf("disabled row focus: after=%v row=%v action=%v", tt.Focused("After"), tt.Focused("NavItem"), tt.Focused("InlineAct"))
+	}
 }
 
 func TestRowActionReleaseGuardAncestorDisabledAndFocusShift(t *testing.T) {
@@ -601,5 +616,92 @@ func TestRowRetainsScopedSelectionWhenDimmingChanges(t *testing.T) {
 	tt.Frame()
 	if got := tt.Image().RGBAAt(40, 16); got != base {
 		t.Fatalf("row lost selected color after dimming adjustment: %v -> %v", base, got)
+	}
+}
+
+func TestReverseTabAfterLastActionRemoved(t *testing.T) {
+	ui.TakeTurn(t)
+	show := ui.NewSignal(true)
+	tt := ui.NewTester(func() {
+		ui.Column().Children(func() {
+			ui.Button("Start")
+			ui.Column().FocusGroup(ui.Vertical).Children(func() {
+				row := ui.Row().Focusable().Label("Row")
+				row.Children(func() {
+					StyleRowAction(row, ui.Button("First"), true)
+					ui.Show(show, func() { StyleRowAction(row, ui.Button("Last"), true) })
+				})
+			})
+			ui.Button("After")
+		})
+	}, 320, 200)
+	defer tt.Close()
+	for _, label := range []string{"Start", "Row", "First", "Last", "After"} {
+		tt.Key(0, ui.KeyTab)
+		if !tt.Focused(label) {
+			t.Fatal(label)
+		}
+	}
+	show.Set(false)
+	tt.Frame()
+	tt.Key(ui.Shift, ui.KeyTab)
+	tt.Frame()
+	if !tt.Focused("First") {
+		t.Fatal("missed surviving action")
+	}
+}
+
+func TestNonfiniteIndent(t *testing.T) {
+	ui.TakeTurn(t)
+	var child ui.Element
+	tt := ui.NewTester(func() {
+		StyleIndented(ui.Row(), float32(math.NaN()), false).Children(func() { child = ui.Text("Item") })
+	}, 300, 80)
+	defer tt.Close()
+	if !(child.LayoutBounds().W > 0) {
+		t.Fatal(child.LayoutBounds())
+	}
+}
+
+func TestRowActionReturnUsesTabModifiers(t *testing.T) {
+	for _, reverse := range []bool{true, false} {
+		ui.TakeTurn(t)
+		last := ui.NewSignal(true)
+		var c *ui.Context
+		tt := ui.NewTester(func() {
+			c = ui.Current()
+			theme.Adopt(ui.NewSignal(theme.AppearanceLight))
+			ui.Column().FocusGroup(ui.Vertical).Children(func() {
+				row := ui.Row().Label("Row").Focusable()
+				row.Children(func() {
+					RowAction(row, "Open", icons.AppWindow())
+					ui.Show(last, func() { RowAction(row, "New", icons.Plus()) })
+				})
+			})
+			ui.Button("After")
+		}, 320, 140)
+		for _, want := range []string{"Row", "Open", "New", "After"} {
+			tt.Key(0, ui.KeyTab)
+			if !tt.Focused(want) {
+				t.Fatalf("Tab missed %s", want)
+			}
+		}
+		last.Set(false)
+		tt.Frame()
+		// Change Shift after Tab has moved focus, before the row's posted redirect.
+		var mods ui.Modifiers
+		want := "Row"
+		if reverse {
+			mods, want = ui.Shift, "Open"
+			c.Post(func() { tt.CodeUp(0, ui.CodeShiftLeft) })
+		} else {
+			c.Post(func() { tt.CodeDown(ui.Shift, ui.CodeShiftLeft) })
+		}
+		tt.Key(mods, ui.KeyTab)
+		if !tt.Focused(want) {
+			t.Errorf("reverse=%v: expected focus on %s", reverse, want)
+		}
+		internaltest.AssertClean(t, tt)
+		tt.Close()
 	}
 }

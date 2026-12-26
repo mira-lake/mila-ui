@@ -141,6 +141,8 @@ func (o *orchestrationState) retireTransient() {
 	o.orchRemoval = orchRemovalMotion{}
 	o.orchDrag.resetActive()
 	o.orchScrollAnchor = orchScrollAnchor{}
+	o.orchUserEnqueue = false
+	o.orchRevealID = ""
 }
 
 func (o *orchestrationState) close() {

@@ -9,7 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func (ctrl *clusterControl) mountItem(key string, shortcutHost ui.Element, tr *clusterTransition, look *clusterAppearance, layout *clusterLayout) {
+func (ctrl *clusterControl) mountItem(key string, tr *clusterTransition, look *clusterAppearance, layout *clusterLayout) {
 	c := ui.Current()
 	// For keeps this row when the key survives a reorder or replacement.
 	// Resolve the current item for each binding rather than capturing a row.
@@ -35,8 +35,16 @@ func (ctrl *clusterControl) mountItem(key string, shortcutHost ui.Element, tr *c
 			delete(ctrl.buttons, key)
 		}
 		ctrl.st.setItemHovered(key, false)
-		if hadFocus && ctrl.alive && ctrl.open.Peek() && !ctrl.focusedButton().Valid() {
-			ctrl.focusFallbackInsideOverlay(ctrl.items.Peek().items, layout.snap.Peek().placedCount())
+		if !hadFocus || !ctrl.alive {
+			return
+		}
+		if ctrl.open.Peek() {
+			if !ctrl.focusedButton().Valid() {
+				ctrl.focusFallbackInsideOverlay(ctrl.items.Peek().items, layout.snap.Peek().placedCount())
+			}
+		} else if ctrl.inKeepOpenCallback && !ctrl.triggerDisabled() && ctrl.anchor.trigger.Valid() {
+			ctrl.anchor.trigger.TabStop(true)
+			ctrl.anchor.trigger.Focus()
 		}
 	})
 
@@ -54,7 +62,7 @@ func (ctrl *clusterControl) mountItem(key string, shortcutHost ui.Element, tr *c
 	})
 	btn.Checked(func() bool { return read().item.Active })
 	paintutil.BindFocusRing(btn, look.tokens, nil)
-	attachClusterTooltip(btn, label, look.tokens)
+	attachClusterTooltip(btn, label, look.tipTokens)
 
 	btn.OnHover(func(in bool) {
 		hovered.Set(in)
@@ -67,9 +75,24 @@ func (ctrl *clusterControl) mountItem(key string, shortcutHost ui.Element, tr *c
 	activate := func() { ctrl.activateItemByKey(key) }
 	bindOverlayClick(btn, pressed, activate)
 
-	mountItemShortcut(c, shortcutHost, read, activate)
 	ctrl.mountItemFace(c, btn, peek, read, hovered, pressed, tr, look, layout)
-	mountItemShortcutBadge(key, read, tr.animating, look, layout)
+}
+
+func (ctrl *clusterControl) mountItemShortcutAndBadge(
+	key string,
+	shortcutHost ui.Element,
+	animating *ui.Signal[bool],
+	look *clusterAppearance,
+	layout *clusterLayout,
+) {
+	c := ui.Current()
+	read := func() resolvedItem {
+		_, ri, _ := ctrl.items.Get().lookup(key)
+		return ri
+	}
+	activate := func() { ctrl.activateItemByKey(key) }
+	mountItemShortcut(c, shortcutHost, read, activate)
+	mountItemShortcutBadge(key, read, animating, look, layout)
 }
 
 func mountItemShortcut(c *ui.Context, shortcutHost ui.Element, read func() resolvedItem, activate func()) {

@@ -59,7 +59,7 @@ type threadInfoCollaborator struct {
 	Provider          func() *ui.SVG
 	Tone              session.Tone
 	Completed         bool
-	Duration          string
+	Seconds           int
 	TotalDuration     string
 	Relation          session.CollabRelation
 	Subscription      session.CollabSubscription
@@ -69,10 +69,17 @@ type threadInfoCollaborator struct {
 	Worktree          string
 }
 
+func (item threadInfoCollaborator) elapsed(ticks int) string {
+	if item.Completed || item.Seconds == 0 {
+		return ""
+	}
+	return formatTurnElapsed(item.Seconds + ticks)
+}
+
 var threadInfoCollaborators = []threadInfoCollaborator{
 	{
 		ID: "revision", Title: "ChildRevision", Provider: brands.OpenAI,
-		Tone: session.Running, Duration: "1m 12s",
+		Tone: session.Running, Seconds: 72,
 		Relation: session.CollabRelationChildSession, Subscription: session.CollabSubscriptionSubscribed,
 		DeliveryMode: session.CollabDeliveryQueued, Runtime: session.RuntimeAgent, Worktree: "feat/review-markers",
 	},
@@ -84,19 +91,19 @@ var threadInfoCollaborators = []threadInfoCollaborator{
 	},
 	{
 		ID: "keyboard", Parent: "revision", Title: "ChildKeyboard", Provider: brands.Claude,
-		Tone: session.Running, Duration: "54s",
+		Tone: session.Running, Seconds: 54,
 		Relation: session.CollabRelationChildSession, Subscription: session.CollabSubscriptionSubscribed,
 		DeliveryMode: session.CollabDeliveryQueued, Runtime: session.RuntimeCLI,
 	},
 	{
 		ID: "regression", Parent: "keyboard", Title: "TreeRegression", Provider: brands.OpenAI,
-		Tone: session.Running, Duration: "22s",
+		Tone: session.Running, Seconds: 22,
 		Relation: session.CollabRelationSubagent, Subscription: session.CollabSubscriptionSubscribed,
 		DeliveryMode: session.CollabDeliveryImmediate,
 	},
 	{
 		ID: "architecture", Title: "TreeArchitecture", Provider: brands.Claude,
-		Tone: session.Waiting, Duration: "38s",
+		Tone: session.Waiting, Seconds: 38,
 		Relation: session.CollabRelationSubagent, Subscription: session.CollabSubscriptionSubscribed,
 		DeliveryMode: session.CollabDeliveryImmediate,
 	},
@@ -207,7 +214,7 @@ func threadInfoOverviewData(locale string, now time.Time, extras bool) threadpan
 			ProviderIcon:  icon,
 			Tone:          item.Tone,
 			Completed:     item.Completed,
-			Duration:      item.Duration,
+			Duration:      item.elapsed(0),
 			TotalDuration: item.TotalDuration,
 			Relation:      item.Relation,
 			Subscription:  item.Subscription,
