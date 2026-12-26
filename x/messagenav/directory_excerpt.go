@@ -7,6 +7,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
 	"github.com/mira-lake/mila-ui/internal/uikernel/messagenavcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/searchmatch"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -89,6 +90,32 @@ func excerptBaseAttr(font string, fontSize float32, weight s.Weight, lineHeight 
 	return s.Of(family, s.FontSize(fontSize), s.FontWeight(weight), height)
 }
 
+// Keep a complete extra line for native wrapping and ellipsis. Stop on
+// the following line's cluster boundary, never on the probe's last glyph.
+func excerptWindow(c *ui.Context, text string, attr s.Attr, width float32, lines, probe int) int {
+	for probe < len(text) {
+		end := probe
+		for end < len(text) && !utf8.RuneStart(text[end]) {
+			end++
+		}
+		layout := c.ShapeText(text[:end], attr, width)
+		if layout != nil && len(layout.Lines) > lines+1 {
+			remaining := layout.Lines[lines+1].Start
+			for i := range text {
+				if remaining == 0 {
+					return i
+				}
+				remaining--
+			}
+		}
+		if probe > len(text)/2 {
+			break
+		}
+		probe *= 2
+	}
+	return len(text)
+}
+
 func highlightSpans(
 	c *ui.Context,
 	scratch *messagenavcore.TextScratch,
@@ -109,9 +136,11 @@ func highlightSpans(
 		if cfg.excerpt && cfg.readAvailW != nil && cfg.readFont != nil {
 			tok := tokens.Get()
 			in.font, in.fontSize, in.weight = cfg.readFont(tok)
-			if w := cfg.readAvailW(); w > 0 {
-				in.availW = max(1, int32(math.Floor(float64(w))))
+			w := cfg.readAvailW()
+			if w <= 0 {
+				w = c.Size().Get().Width
 			}
+			in.availW = max(1, int32(math.Floor(float64(w))))
 			in.locale = c.Locale()
 			in.zoom = c.Zoom()
 		}
@@ -131,7 +160,7 @@ func highlightSpans(
 				maxRunes := max(32, int(float64(cfg.maxLines)*float64(availW)/max(1, 0.25*float64(in.fontSize))))
 				display, hlSpans = messagenavcore.ExcerptHighlightSpansFit(in.text, in.query, scratch, func(prefix bool, lead, match string, hasTail bool) bool {
 					return fitsExcerptBox(c, baseAttr, availW, cfg.maxLines, maxRunes, prefix, lead, match, hasTail)
-				})
+				}, func(text string) int { return excerptWindow(c, text, baseAttr, availW, cfg.maxLines, maxRunes) })
 			} else {
 				display, hlSpans = messagenavcore.ExcerptHighlightSpans(in.text, in.query, scratch)
 			}

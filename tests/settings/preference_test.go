@@ -218,3 +218,45 @@ func TestPreferenceFieldReceiptDetailOutsideAndInsideWindow(t *testing.T) {
 		t.Fatal("en localized ReceiptDetail returned empty")
 	}
 }
+
+func TestPreferenceReplacementAndUnknown(t *testing.T) {
+	f := settings.PreferenceField[input.SecretEdit]{}
+	req := f.Begin("save")
+	f.Value = input.SecretEdit{Clear: true}
+	f.Refresh()
+	if f.Receive(req.PreferenceRequest, status.Confirmed, "", "old") || !f.Value.Clear || f.State != status.Unsaved || f.Applied != "" {
+		t.Error("stale confirmation changed the replacement draft")
+	}
+	req = f.Begin("save")
+	f.Receive(req.PreferenceRequest, status.SaveUnknown, "", "")
+	f.State = status.Unchanged
+	f.Refresh()
+	if f.Begin("save").Request != 0 || f.PendingRequest() != req.PreferenceRequest {
+		t.Error("overwrote unresolved request")
+	}
+	f.Close()
+	before := f.Revision()
+	f.Refresh()
+	if f.Revision() != before {
+		t.Error("refresh after close")
+	}
+}
+
+func TestPreferenceReceiptAfterRecreatingField(t *testing.T) {
+	makeField := func(value string) *settings.PreferenceField[string] {
+		f := &settings.PreferenceField[string]{ID: "appearance", Ref: settings.PreferenceRef{Target: "owner", Window: "window"}}
+		f.Edit(value)
+		return f
+	}
+	old := makeField("light")
+	first := old.Begin("save")
+	old.Close()
+	current := makeField("dark")
+	second := current.Begin("save")
+	if current.Receive(first.PreferenceRequest, status.Confirmed, "", "") || current.StoredKnown || current.PendingRequest() != second.PreferenceRequest {
+		t.Fatal("old instance confirmed new draft")
+	}
+	if !current.Receive(second.PreferenceRequest, status.Confirmed, "", "") || current.Stored != "dark" {
+		t.Fatal("current request lost")
+	}
+}

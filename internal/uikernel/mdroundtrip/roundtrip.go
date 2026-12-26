@@ -28,6 +28,11 @@ type Report struct {
 // its trailing newline, when present) and the remaining body. If absent or
 // unclosed, it returns ("", raw).
 func SplitFrontmatter(raw string) (frontmatter, body string) {
+	frontmatter, body, _ = splitFrontmatter(raw)
+	return frontmatter, body
+}
+
+func splitFrontmatter(raw string) (frontmatter, body string, lines int) {
 	var pos int
 	switch {
 	case strings.HasPrefix(raw, "---\n"):
@@ -35,9 +40,11 @@ func SplitFrontmatter(raw string) (frontmatter, body string) {
 	case strings.HasPrefix(raw, "---\r\n"):
 		pos = 5
 	default:
-		return "", raw
+		return "", raw, 0
 	}
+	lines = 1
 	for pos < len(raw) {
+		lines++
 		rel := strings.IndexByte(raw[pos:], '\n')
 		var line string
 		var next int
@@ -50,15 +57,16 @@ func SplitFrontmatter(raw string) (frontmatter, body string) {
 		}
 		trimmed := strings.TrimRight(line, " \t\r")
 		if trimmed == "---" || trimmed == "..." {
-			return raw[:next], raw[next:]
+			return raw[:next], raw[next:], lines
 		}
 		pos = next
 	}
-	return "", raw
+	return "", raw, 0
 }
 
-// JoinFrontmatter rejoins a frontmatter block and Markdown body, ensuring a
-// single newline boundary when both are non-empty.
+// JoinFrontmatter preserves existing blank lines between frontmatter and body.
+// It adds an LF only when both parts are non-empty and neither supplies a
+// newline at the boundary.
 func JoinFrontmatter(frontmatter, body string) string {
 	if frontmatter == "" {
 		return body
@@ -75,32 +83,28 @@ func JoinFrontmatter(frontmatter, body string) string {
 // Inspect analyzes raw Markdown and reports frontmatter metadata, fenced code
 // block counts, and whether GFM tables, CommonMark HTML blocks (types 1-7), or
 // Mermaid code fences are present outside ordinary code blocks and raw HTML.
+// Beyond 100 nested block quotes and list items, Inspect conservatively sets
+// HasTables, HasHTMLBlocks, and HasMermaid to true. CodeFenceCount includes
+// only fences recognized within the nesting limit.
 func Inspect(raw string) Report {
-	var r Report
-	fm, body := SplitFrontmatter(raw)
-	if fm != "" {
-		r.HasFrontmatter = true
-		r.FrontmatterLines = countLines(fm)
-	}
-	res := scanBlocks(body)
-	r.CodeFenceCount = res.codeFenceCount
-	r.HasTables = res.hasTables
-	r.HasHTMLBlocks = res.hasHTMLBlocks
-	r.HasMermaid = res.hasMermaid
+	_, body, lines := splitFrontmatter(raw)
+	r := scanBlocks(body)
+	r.HasFrontmatter = lines != 0
+	r.FrontmatterLines = lines
 	return r
 }
 
 // CountWordsAndRunes counts words and Unicode runes in s (ignoring leading and
-// trailing whitespace) in a single O(N) pass. Each CJK ideograph, kana, or
-// Hangul syllable counts as one word, and each contiguous run of other letters
-// or numbers counts as one word.
+// trailing whitespace) in a single O(N) pass. Each CJK ideograph, kana
+// (including fullwidth and halfwidth prolonged sound marks), or Hangul
+// syllable counts as one word. Other letters and numbers form contiguous words.
 func CountWordsAndRunes(s string) (words, runes int) {
 	s = strings.TrimSpace(s)
 	inToken := false
 	for _, r := range s {
 		runes++
 		switch {
-		case kernelbase.IsCJKWordRune(r):
+		case r > unicode.MaxLatin1 && (kernelbase.IsCJKWordRune(r) || r == 'ー' || r == 'ｰ'):
 			inToken = false
 			words++
 		case unicode.IsLetter(r) || unicode.IsNumber(r):
@@ -115,179 +119,142 @@ func CountWordsAndRunes(s string) (words, runes int) {
 	return words, runes
 }
 
-type scanResult struct {
-	codeFenceCount int
-	hasTables      bool
-	hasHTMLBlocks  bool
-	hasMermaid     bool
-}
-
-type htmlBlockState struct {
-	kind       htmlBlockKind
-	quoteDepth int
-}
-
-type indentedCodeState struct {
-	active     bool
-	quoteDepth int
-}
-
 type fenceState struct {
-	active     bool
-	char       byte
-	length     int
-	quoteDepth int
+	char   byte
+	length int
 }
 
-func scanBlocks(body string) scanResult {
-	var res scanResult
+func scanBlocks(body string) Report {
+	var res Report
+	var parents containers
 	var fence fenceState
-	var html htmlBlockState
-	var indented indentedCodeState
-
+	var html htmlBlockKind
 	inParagraph := false
-	prevQuote := -1
-	prevHeader := ""
-
-	resetParagraph := func() {
-		inParagraph = false
-		prevQuote = -1
-		prevHeader = ""
-	}
-
-	for rem := body; len(rem) > 0; {
-		var line string
-		if nl := strings.IndexByte(rem, '\n'); nl < 0 {
-			line = rem
-			rem = ""
+	header := ""
+	hasCR := strings.Contains(body, "\r")
+	for len(body) > 0 {
+		var line blockLine
+		if !hasCR {
+			line.text, body, _ = strings.Cut(body, "\n")
+		} else if i := strings.IndexAny(body, "\r\n"); i >= 0 {
+			line.text = body[:i]
+			if body[i] == '\r' && i+1 < len(body) && body[i+1] == '\n' {
+				i++
+			}
+			body = body[i+1:]
 		} else {
-			line = strings.TrimSuffix(rem[:nl], "\r")
-			rem = rem[nl+1:]
+			line.text, body = body, ""
 		}
-		qDepth, rest := stripQuotePrefix(line)
 
-		if fence.active {
-			if qDepth < fence.quoteDepth {
-				fence = fenceState{}
-				resetParagraph()
-			} else if isFenceClose(rest, fence.char, fence.length) {
-				fence = fenceState{}
-				resetParagraph()
-				continue
-			} else {
+		if matched := parents.match(&line); matched < parents.depth {
+			if inParagraph && line.lazyContinuation() {
+				header = strings.TrimSpace(line.text)
 				continue
 			}
+			parents.depth = matched
+			fence = fenceState{}
+			html = htmlNone
+			inParagraph = false
+		}
+		if fence.length > 0 {
+			line.readIndent(4)
+			if line.indent < 4 && isFenceClose(line.text, fence.char, fence.length) {
+				fence = fenceState{}
+			}
+			continue
+		}
+		if html != htmlNone {
+			if htmlBlockClosesOnLine(html, line.text) {
+				html = htmlNone
+			}
+			continue
 		}
 
-		if html.kind != htmlNone {
-			if qDepth < html.quoteDepth {
-				html = htmlBlockState{}
-				resetParagraph()
-			} else if html.kind == htmlType6 || html.kind == htmlType7 {
-				if isBlankLine(rest) {
-					html = htmlBlockState{}
-					resetParagraph()
+		// A single-dash delimiter can also look like a bullet. Check the
+		// previous line in this container before opening another list.
+		if inParagraph && header != "" {
+			line.readIndent(4)
+			if line.indent < 4 {
+				if cols, ok := tableDelimiterColumns(strings.TrimSpace(line.text)); ok && tableHeaderMatches(header, cols) {
+					res.HasTables = true
+					inParagraph, header = false, ""
 					continue
 				}
-				continue
-			} else {
-				if htmlBlockClosesOnLine(html.kind, rest) {
-					html = htmlBlockState{}
-					resetParagraph()
-				}
-				continue
 			}
 		}
 
-		if indented.active {
-			if qDepth < indented.quoteDepth {
-				indented = indentedCodeState{}
-				resetParagraph()
-			} else if isBlankLine(rest) || indentColumns(rest) >= 4 {
-				continue
-			} else {
-				indented = indentedCodeState{}
-				resetParagraph()
-			}
+		depth := parents.depth
+		if overflow := parents.open(&line, inParagraph); overflow {
+			res.HasTables, res.HasHTMLBlocks, res.HasMermaid = true, true, true
+			inParagraph, header = false, ""
+			continue
 		}
-
+		paragraph := inParagraph && parents.depth == depth
+		inParagraph, header = false, ""
+		rest := line.text
 		if isBlankLine(rest) {
-			resetParagraph()
 			continue
 		}
-
-		if qDepth != prevQuote {
-			resetParagraph()
-		}
-
-		// Indented code block (CommonMark §4.4): cannot interrupt a paragraph.
-		if !inParagraph && indentColumns(rest) >= 4 {
-			indented = indentedCodeState{active: true, quoteDepth: qDepth}
-			resetParagraph()
+		if line.indent >= 4 {
+			// Indented code cannot interrupt a paragraph.
+			inParagraph = paragraph
 			continue
 		}
-
-		// Fenced code block (CommonMark §4.5): can interrupt a paragraph.
-		if f, info, ok := parseFenceOpen(rest, qDepth); ok {
+		if f, info, ok := parseFenceOpen(rest); ok {
 			fence = f
-			res.codeFenceCount++
-			if isMermaidInfo(info) {
-				res.hasMermaid = true
-			}
-			resetParagraph()
+			res.CodeFenceCount++
+			res.HasMermaid = res.HasMermaid || isMermaidInfo(info)
 			continue
 		}
-
-		// HTML block (CommonMark §4.6): types 1-6 can interrupt a paragraph; type 7 cannot.
-		if kind := matchHTMLBlockStart(rest, inParagraph); kind != htmlNone {
-			res.hasHTMLBlocks = true
-			resetParagraph()
-			if kind >= htmlType1 && kind <= htmlType5 && htmlBlockClosesOnLine(kind, rest) {
-				continue
+		if kind := matchHTMLBlockStart(rest, paragraph); kind != htmlNone {
+			res.HasHTMLBlocks = true
+			if !htmlBlockClosesOnLine(kind, rest) {
+				html = kind
 			}
-			html = htmlBlockState{kind: kind, quoteDepth: qDepth}
 			continue
 		}
-
-		// ATX heading or thematic break interrupts/ends paragraphs.
-		if isATXHeading(rest) || isThematicBreak(rest) {
-			resetParagraph()
+		if isATXHeading(rest) || isThematicBreak(rest) || (paragraph && isSetextUnderline(rest)) {
 			continue
 		}
-
-		// GFM pipe table delimiter check (only with <= 3 leading columns).
-		trimmed := strings.TrimSpace(rest)
-		if !res.hasTables && indentColumns(rest) < 4 && prevQuote == qDepth && prevHeader != "" {
-			if cols, ok := tableDelimiterColumns(trimmed); ok && tableHeaderMatches(prevHeader, cols) {
-				res.hasTables = true
-				resetParagraph()
-				continue
-			}
-		}
-
-		inParagraph = true
-		prevQuote = qDepth
-		if indentColumns(rest) < 4 {
-			prevHeader = trimmed
-		} else {
-			prevHeader = ""
-		}
+		inParagraph, header = true, strings.TrimSpace(rest)
 	}
-
 	return res
 }
 
-func isMermaidInfo(info string) bool {
-	fields := strings.Fields(info)
-	return len(fields) > 0 && strings.EqualFold(fields[0], "mermaid")
+// A missing prefix is allowed for paragraph text, including type 7 tags.
+// Setext underlines and table delimiters require matching container prefixes.
+func (l *blockLine) lazyContinuation() bool {
+	l.readIndent(4)
+	s := l.text
+	if isBlankLine(s) {
+		return false
+	}
+	if l.indent >= 4 {
+		return true
+	}
+	if s[0] == '>' || listMarker(s, false) != 0 || isATXHeading(s) || isThematicBreak(s) {
+		return false
+	}
+	_, _, fence := parseFenceOpen(s)
+	return !fence && matchHTMLBlockStart(s, true) == htmlNone
 }
 
-func countLines(s string) int {
-	if s == "" {
-		return 0
+func isMermaidInfo(info string) bool {
+	for field := range strings.FieldsSeq(info) {
+		return strings.EqualFold(field, "mermaid")
 	}
-	s = strings.TrimSuffix(s, "\n")
-	return strings.Count(s, "\n") + 1
+	return false
+}
+
+func isSetextUnderline(s string) bool {
+	if s[0] != '-' && s[0] != '=' {
+		return false
+	}
+	i := 1
+	for i < len(s) && s[i] == s[0] {
+		i++
+	}
+	return isBlankLine(s[i:])
 }
 
 func isBlankLine(s string) bool {
@@ -299,79 +266,31 @@ func isBlankLine(s string) bool {
 	return true
 }
 
-// indentColumns returns the leading visual indentation width in columns with
-// CommonMark 4-column tab stops.
-func indentColumns(s string) int {
-	col := 0
-	for i := 0; i < len(s); i++ {
-		switch s[i] {
-		case ' ':
-			col++
-		case '\t':
-			col += 4 - col%4
-		default:
-			return col
-		}
-	}
-	return col
-}
-
-// stripQuotePrefix removes leading CommonMark blockquote markers (each with
-// 0..3 leading spaces, '>', and one optional space or tab) and returns the
-// nesting depth alongside the remaining line slice.
-func stripQuotePrefix(line string) (depth int, rest string) {
-	rest = line
-	for {
-		spaces := leadingSpaces(rest, 4)
-		if spaces > 3 || spaces >= len(rest) || rest[spaces] != '>' {
-			return depth, rest
-		}
-		depth++
-		rest = rest[spaces+1:]
-		if len(rest) > 0 && (rest[0] == ' ' || rest[0] == '\t') {
-			rest = rest[1:]
-		}
-	}
-}
-
-func leadingSpaces(s string, limit int) int {
-	n := 0
-	for n < len(s) && n < limit && s[n] == ' ' {
-		n++
-	}
-	return n
-}
-
 func isATXHeading(rest string) bool {
-	spaces := leadingSpaces(rest, 4)
-	if spaces > 3 || spaces >= len(rest) || rest[spaces] != '#' {
+	if len(rest) == 0 || rest[0] != '#' {
 		return false
 	}
 	n := 0
-	for spaces+n < len(rest) && rest[spaces+n] == '#' {
+	for n < len(rest) && rest[n] == '#' {
 		n++
 	}
-	if n == 0 || n > 6 {
+	if n > 6 {
 		return false
 	}
-	if spaces+n == len(rest) {
+	if n == len(rest) {
 		return true
 	}
-	ch := rest[spaces+n]
+	ch := rest[n]
 	return ch == ' ' || ch == '\t'
 }
 
 func isThematicBreak(rest string) bool {
-	spaces := leadingSpaces(rest, 4)
-	if spaces > 3 || spaces >= len(rest) {
-		return false
-	}
-	marker := rest[spaces]
+	marker := rest[0]
 	if marker != '-' && marker != '*' && marker != '_' {
 		return false
 	}
 	count := 0
-	for i := spaces; i < len(rest); i++ {
+	for i := 0; i < len(rest); i++ {
 		switch rest[i] {
 		case marker:
 			count++
@@ -383,128 +302,94 @@ func isThematicBreak(rest string) bool {
 	return count >= 3
 }
 
-func parseFenceOpen(rest string, quoteDepth int) (fenceState, string, bool) {
-	spaces := leadingSpaces(rest, 4)
-	if spaces > 3 || spaces >= len(rest) {
+func parseFenceOpen(rest string) (fenceState, string, bool) {
+	if len(rest) == 0 {
 		return fenceState{}, "", false
 	}
-	ch := rest[spaces]
+	ch := rest[0]
 	if ch != '`' && ch != '~' {
 		return fenceState{}, "", false
 	}
 	n := 0
-	for spaces+n < len(rest) && rest[spaces+n] == ch {
+	for n < len(rest) && rest[n] == ch {
 		n++
 	}
 	if n < 3 {
 		return fenceState{}, "", false
 	}
-	after := rest[spaces+n:]
+	after := rest[n:]
 	if ch == '`' && strings.IndexByte(after, '`') >= 0 {
 		return fenceState{}, "", false
 	}
 	return fenceState{
-		active:     true,
-		char:       ch,
-		length:     n,
-		quoteDepth: quoteDepth,
+		char:   ch,
+		length: n,
 	}, strings.TrimSpace(after), true
 }
 
 func isFenceClose(rest string, ch byte, openLen int) bool {
-	spaces := leadingSpaces(rest, 4)
-	if spaces > 3 || spaces >= len(rest) || rest[spaces] != ch {
+	if len(rest) == 0 || rest[0] != ch {
 		return false
 	}
 	n := 0
-	for spaces+n < len(rest) && rest[spaces+n] == ch {
+	for n < len(rest) && rest[n] == ch {
 		n++
 	}
 	if n < openLen {
 		return false
 	}
-	return strings.Trim(rest[spaces+n:], " \t") == ""
+	return strings.Trim(rest[n:], " \t") == ""
 }
 
 // tableDelimiterColumns validates a GFM table delimiter row (for example
 // "| --- | :---: |" or "--- | ---") and returns its column count.
-func tableDelimiterColumns(trimmed string) (int, bool) {
-	if !strings.ContainsRune(trimmed, '|') || !strings.ContainsRune(trimmed, '-') {
+func tableDelimiterColumns(row string) (int, bool) {
+	if !strings.Contains(row, "|") {
 		return 0, false
 	}
-	hasLead := strings.HasPrefix(trimmed, "|")
-	hasTrail := hasUnescapedTrailingPipe(trimmed)
-	cells := splitUnescapedPipes(trimmed, hasLead, hasTrail)
-	if len(cells) == 0 || (!hasLead && !hasTrail && len(cells) < 2) {
-		return 0, false
+	cols := 0
+	row = strings.TrimPrefix(row, "|")
+	for row != "" {
+		var cell string
+		cell, row = nextTableCell(row)
+		cell = strings.Trim(cell, " \t")
+		cell = strings.TrimPrefix(cell, ":")
+		cell = strings.TrimSuffix(cell, ":")
+		if cell == "" || strings.TrimLeft(cell, "-") != "" {
+			return 0, false
+		}
+		cols++
 	}
-	for _, cell := range cells {
-		c := strings.Trim(cell, " \t")
-		if len(c) == 0 {
-			return 0, false
+	return cols, cols > 0
+}
+
+func tableHeaderMatches(row string, cols int) bool {
+	if !strings.Contains(row, "|") {
+		return false
+	}
+	row = strings.TrimPrefix(row, "|")
+	for row != "" {
+		if cols == 0 {
+			return false
 		}
-		c = strings.TrimPrefix(c, ":")
-		c = strings.TrimSuffix(c, ":")
-		if len(c) == 0 {
-			return 0, false
-		}
-		for i := 0; i < len(c); i++ {
-			if c[i] != '-' {
-				return 0, false
+		_, row = nextTableCell(row)
+		cols--
+	}
+	return cols == 0
+}
+
+// nextTableCell consumes one cell and its optional trailing pipe. A backslash
+// escapes the following byte, including another backslash.
+func nextTableCell(row string) (cell, rest string) {
+	for i := 0; i < len(row); i++ {
+		switch row[i] {
+		case '\\':
+			if i+1 < len(row) {
+				i++
 			}
+		case '|':
+			return row[:i], row[i+1:]
 		}
 	}
-	return len(cells), true
-}
-
-func tableHeaderMatches(prevTrimmed string, delimCols int) bool {
-	if !strings.ContainsRune(prevTrimmed, '|') {
-		return false
-	}
-	hasLead := strings.HasPrefix(prevTrimmed, "|")
-	hasTrail := hasUnescapedTrailingPipe(prevTrimmed)
-	cells := splitUnescapedPipes(prevTrimmed, hasLead, hasTrail)
-	if len(cells) != delimCols {
-		return false
-	}
-	for _, cell := range cells {
-		if strings.TrimSpace(cell) != "" {
-			return true
-		}
-	}
-	return false
-}
-
-func hasUnescapedTrailingPipe(s string) bool {
-	if !strings.HasSuffix(s, "|") {
-		return false
-	}
-	slashes := 0
-	for i := len(s) - 2; i >= 0 && s[i] == '\\'; i-- {
-		slashes++
-	}
-	return slashes%2 == 0
-}
-
-func splitUnescapedPipes(s string, stripLead, stripTrail bool) []string {
-	if stripLead && len(s) > 0 && s[0] == '|' {
-		s = s[1:]
-	}
-	if stripTrail && len(s) > 0 && s[len(s)-1] == '|' {
-		s = s[:len(s)-1]
-	}
-	var out []string
-	start := 0
-	for i := 0; i < len(s); i++ {
-		if s[i] == '\\' && i+1 < len(s) {
-			i++
-			continue
-		}
-		if s[i] == '|' {
-			out = append(out, s[start:i])
-			start = i + 1
-		}
-	}
-	out = append(out, s[start:])
-	return out
+	return row, ""
 }

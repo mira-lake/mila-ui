@@ -291,6 +291,29 @@ with Path(os.environ["GO_TRACE"]).open("a") as trace:
         result = self.run_checker()
         self.assertEqual(result.returncode, 0, result.stdout)
 
+    def test_appearance_names_are_fixed_per_language(self):
+        module = run_path(str(CHECKER))
+        glossary = module['load_glossary'](GLOSSARY)
+        for role, key, zh, en in (
+            ('shared', 'appearanceModeLight', '月之亮面', 'Moon bright'),
+            ('shared', 'appearanceModeDark', '月之暗面', 'Moon dark'),
+            ('gallery', 'shellLight', '月之亮面', 'Moon bright'),
+            ('gallery', 'shellDark', '月之暗面', 'Moon dark'),
+            ('gallery', 'shellBlack', '纯黑 OLED', 'Pure Black OLED'),
+            ('gallery', 'radioCardLight', '月之亮面', 'Moon bright'),
+            ('gallery', 'radioCardDark', '月之暗面', 'Moon dark'),
+            ('gallery', 'homePairLight', '月之亮面 / 月之暗面', 'Moon bright / Moon dark'),
+            ('gallery', 'homePairBlack', '月之暗面 / 纯黑 OLED', 'Moon dark / Pure Black OLED'),
+        ):
+            with self.subTest(key=key):
+                valid = module['glossary_violations'](glossary, role, self.gallery, {key: zh}, {key: en})
+                self.assertEqual(list(valid), [])
+            for language, source, english in (('zh-Hans', zh + '!', en), ('en', zh, en + '!')):
+                with self.subTest(key=key, language=language):
+                    errors = module['glossary_violations'](
+                        glossary, role, self.gallery, {key: source}, {key: english})
+                    self.assertIn((language, key, 'required_verbatim_keys'), [e[:3] for e in errors])
+
     def test_glossary_examples_self_check(self):
         module = run_path(str(CHECKER))
         glossary = module['load_glossary'](GLOSSARY)
@@ -398,6 +421,8 @@ with Path(os.environ["GO_TRACE"]).open("a") as trace:
                                          'allow_keys': {'examples': ['label']}}]},
              'unknown fields examples'),
             ({'required_verbatim_keys': {'gallery': {'label': False}, 'shared': {'label': 'Label'}}},
+             'required_verbatim_keys.gallery must map message keys to strings'),
+            ({'required_verbatim_keys': {'gallery': {'label': {'en': 'Label'}}, 'shared': {'label': 'Label'}}},
              'required_verbatim_keys.gallery must map message keys to strings'),
         ):
             with self.subTest(message=message):

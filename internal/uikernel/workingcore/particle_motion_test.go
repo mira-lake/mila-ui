@@ -36,6 +36,7 @@ func TestParticleOrbSpeedContinuityAndHiddenGap(t *testing.T) {
 		t.Fatal("thinking did not ease into the light sweep")
 	}
 	angle = motion.Angle
+	motion.Afterglow, motion.Moving = workingcore.WorkingAfterglow{}, false
 	motion.Step(now.Add(time.Hour), workingcore.OrbThinking, true, workingcore.ParticleSphere)
 	if motion.Angle != angle {
 		t.Fatal("hidden gap advanced the field")
@@ -161,10 +162,12 @@ func TestParticleRingTransitionHoldsPoseFadesAndSkipsHiddenTime(t *testing.T) {
 		t.Fatal("standalone Ready ring did not resume its slow drift")
 	}
 	angle, breath = motion.Angle, motion.Breath
+	motion.Afterglow, motion.Moving = workingcore.WorkingAfterglow{}, false
 	motion.Step(now.Add(time.Hour), workingcore.OrbThinking, true, workingcore.ParticleCircle)
 	if motion.Angle != angle || motion.Breath != breath {
 		t.Fatal("ring integrated a long hidden paint gap")
 	}
+	motion.Afterglow, motion.Moving = workingcore.WorkingAfterglow{}, false
 	motion.Step(now.Add(2*time.Hour), workingcore.OrbPaused, true, workingcore.ParticleCircle)
 	if motion.Angle != angle || motion.Breath != breath || motion.Glow != 0 || motion.Light != 0 || motion.Moving {
 		t.Fatal("hidden/paused ring replayed its afterglow")

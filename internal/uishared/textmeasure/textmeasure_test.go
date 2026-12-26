@@ -658,3 +658,26 @@ func TestTablePromotesBeforeRotation(t *testing.T) {
 		t.Errorf("after shrink: width=%v previous=%d, want 6/0", got, len(table.previous))
 	}
 }
+
+func TestNonFiniteTypographyWidth(t *testing.T) {
+	ui.TakeTurn(t)
+	var table Table
+	var single Single
+	tt := ui.NewTester(func() {
+		c := ui.Current()
+		ui.Box().Style(s.Size(s.Fill)).Draw(func(_ *ui.Painter, _ ui.Rect) {
+			want := MeasureWidth(Key{Text: "abc"})
+			for _, v := range []float32{float32(math.NaN()), float32(math.Inf(1)), float32(math.Inf(-1))} {
+				for _, k := range []Key{{Text: "abc", Size: v}, {Text: "abc", Tracking: v}} {
+					for _, w := range []float32{MeasureWidth(k), single.MeasureIn(c, k), table.MeasureIn(c, k)} {
+						if w != want || !(w > 0 && w <= math.MaxFloat32) {
+							t.Errorf("key=%+v width=%v", k, w)
+						}
+					}
+				}
+			}
+		})
+	}, 240, 80)
+	t.Cleanup(tt.Close)
+	tt.Frame()
+}
