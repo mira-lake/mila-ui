@@ -90,10 +90,17 @@ type ContrastReading struct {
 }
 
 // Contrast evaluates WCAG 2.1 contrast of foreground composited over background
-// in 8-bit sRGB (via style.Color.SRGB). Non-opaque backgrounds (A < 255) return
+// in 8-bit sRGB (via style.Color.SRGB). Non-opaque backgrounds (A < 255) and
+// unresolved themed colors (style.Palette, style.LightDark) return
 // ContrastUnknown with zero ratio so callers never fabricate accessibility
-// grades over unknown backdrops.
+// grades; resolve themed colors via (*ui.Theme).Resolve first.
 func Contrast(foreground, background s.Color) ContrastReading {
+	if foreground.Themed() || background.Themed() {
+		return ContrastReading{
+			Grade:      ContrastUnknown,
+			Composited: fromCoreRGBA(colorcore.RGBA8{}),
+		}
+	}
 	bgRGBA := toCoreRGBA(background)
 	ratio, grade, comp := colorcore.Contrast(toCoreRGBA(foreground), bgRGBA, bgRGBA.A == 255)
 	return ContrastReading{
@@ -119,14 +126,19 @@ func fromCoreGrade(g colorcore.Grade) ContrastGrade {
 }
 
 // FormatColor formats the 8-bit sRGB projection of color (color.SRGB()) in the
-// requested CSS syntax.
+// requested CSS syntax. Symbolic themed colors (style.Palette, style.LightDark)
+// should be resolved against a *ui.Theme via (*ui.Theme).Resolve before calling
+// FormatColor.
 func FormatColor(color s.Color, format Format) string {
 	return colorcore.FormatRGBA8(toCoreRGBA(color), format.core())
 }
 
 // ParseColor parses a CSS Hex, transparent, RGB(A), HSL(A), or OKLCH string
-// into an 8-bit sRGB style.Color. Wide-gamut OKLCH colors outside sRGB are mapped
-// via CSS Color 4 perceptual gamut mapping (JND = 0.02), reporting clamped=true.
+// into an 8-bit sRGB style.Color. Wide-gamut OKLCH colors outside sRGB are
+// mapped via CSS Color 4 perceptual gamut mapping (JND = 0.02), reporting
+// clamped=true when numeric channel/alpha clamping or perceptual chroma
+// reduction (clipped Oklab deltaE >= 0.02) occurs; sub-JND direct clipping does
+// not set clamped.
 func ParseColor(input string) (color s.Color, clamped bool, err error) {
 	parsed, err := colorcore.Parse(input)
 	if err != nil {
@@ -140,19 +152,24 @@ func ParseColor(input string) (color s.Color, clamped bool, err error) {
 // All getters track reactive changes when called inside MyGo reactive scopes
 // and are safe to call directly on nil receivers or from handlers.
 type State struct {
-	open         bool
-	format       Format
-	rev          *ui.Signal[uint64]
-	draftSig     *ui.Signal[string]
-	lastColor    weak.Pointer[ui.Signal[s.Color]]
-	seeded       bool
-	hsv          colorcore.HSVA
-	lastRGBA     colorcore.RGBA8
-	lastFormat   Format
-	draft        string
-	manualDraft  bool
-	invalid      bool
-	gamutClamped bool
+	open              bool
+	format            Format
+	rev               *ui.Signal[uint64]
+	hsvRev            *ui.Signal[uint64]
+	fmtRev            *ui.Signal[uint64]
+	draftSig          *ui.Signal[string]
+	lastBumpedHSV     colorcore.HSVA
+	lastBumpedFmt     Format
+	lastColor         weak.Pointer[ui.Signal[s.Color]]
+	seeded            bool
+	hsv               colorcore.HSVA
+	lastRGBA          colorcore.RGBA8
+	lastFormat        Format
+	draft             string
+	manualDraft       bool
+	invalid           bool
+	gamutClamped      bool
+	closedWithClamped bool
 }
 
 // NewState constructs a State with initial open and format values.
@@ -172,6 +189,14 @@ func (st *State) ensureSignals() {
 	if st.rev == nil {
 		st.rev = ui.NewSignal[uint64](0).OwnedWrite()
 	}
+	if st.hsvRev == nil {
+		st.hsvRev = ui.NewSignal[uint64](0).OwnedWrite()
+		st.lastBumpedHSV = st.hsv
+	}
+	if st.fmtRev == nil {
+		st.fmtRev = ui.NewSignal[uint64](0).OwnedWrite()
+		st.lastBumpedFmt = st.format.normalized()
+	}
 	if st.draftSig == nil {
 		st.draftSig = ui.NewSignal(st.draft).OwnedWrite()
 	}
@@ -185,6 +210,14 @@ func (st *State) bump() {
 	if st.draftSig.Peek() != st.draft {
 		st.draftSig.Set(st.draft)
 	}
+	if st.hsv != st.lastBumpedHSV {
+		st.lastBumpedHSV = st.hsv
+		st.hsvRev.Set(st.hsvRev.Peek() + 1)
+	}
+	if norm := st.format.normalized(); norm != st.lastBumpedFmt {
+		st.lastBumpedFmt = norm
+		st.fmtRev.Set(st.fmtRev.Peek() + 1)
+	}
 	st.rev.Set(st.rev.Peek() + 1)
 }
 
@@ -196,6 +229,22 @@ func (st *State) track() {
 	_ = st.rev.Get()
 }
 
+func (st *State) trackHSV() {
+	if st == nil {
+		return
+	}
+	st.ensureSignals()
+	_ = st.hsvRev.Get()
+}
+
+func (st *State) trackFormat() {
+	if st == nil {
+		return
+	}
+	st.ensureSignals()
+	_ = st.fmtRev.Get()
+}
+
 // Open reports whether the picker popover is open.
 func (st *State) Open() bool {
 	if st == nil {
@@ -205,16 +254,22 @@ func (st *State) Open() bool {
 	return st.open
 }
 
-// SetOpen opens or closes the picker popover.
+// SetOpen opens or closes the picker popover. Closing also clears transient
+// clamped feedback, including when the state is not currently mounted.
 func (st *State) SetOpen(open bool) {
 	if st == nil {
 		return
 	}
 	st.ensureSignals()
-	if st.open == open {
+	if !open {
+		st.closeState()
 		return
 	}
-	st.open = open
+	if st.open {
+		return
+	}
+	st.open = true
+	st.closedWithClamped = false
 	st.bump()
 }
 
@@ -223,7 +278,7 @@ func (st *State) Format() Format {
 	if st == nil {
 		return FormatHex
 	}
-	st.track()
+	st.trackFormat()
 	return st.format.normalized()
 }
 
@@ -277,7 +332,7 @@ func (st *State) Hue() float64 {
 	if st == nil {
 		return 0
 	}
-	st.track()
+	st.trackHSV()
 	return st.hsv.H
 }
 
@@ -295,6 +350,7 @@ func (st *State) SetDraft(text string) {
 	st.format = st.format.normalized()
 	st.draft = text
 	st.manualDraft = true
+	st.closedWithClamped = false
 	parsed, err := colorcore.Parse(text)
 	if err != nil {
 		st.invalid = true
@@ -315,6 +371,7 @@ func (st *State) ResetDraft(color s.Color) {
 		return
 	}
 	st.ensureSignals()
+	st.closedWithClamped = false
 	st.syncValue(color)
 	st.normalizeDraft(color)
 	st.bump()
@@ -327,12 +384,18 @@ func (st *State) Dismiss() {
 		return
 	}
 	st.ensureSignals()
+	st.closeState()
+}
+
+func (st *State) closeState() bool {
 	if !st.open && !st.gamutClamped {
-		return
+		return false
 	}
+	st.closedWithClamped = st.gamutClamped
 	st.open = false
 	st.gamutClamped = false
 	st.bump()
+	return true
 }
 
 func (st *State) normalizeDraft(color s.Color) {
@@ -358,6 +421,12 @@ func (st *State) normalizeDraftTextResolved(color s.Color, native *ui.Theme) {
 // gamut-clamped state when the same *State is remounted onto a different signal.
 func (st *State) mountColor(colorSig *ui.Signal[s.Color], native *ui.Theme) {
 	st.ensureSignals()
+	prevHSV := st.hsv
+	prevDraft := st.draft
+	prevInvalid := st.invalid
+	prevClamped := st.gamutClamped
+	prevFormat := st.format
+
 	var zeroWeak weak.Pointer[ui.Signal[s.Color]]
 	nextWeak := zeroWeak
 	if colorSig != nil {
@@ -371,9 +440,10 @@ func (st *State) mountColor(colorSig *ui.Signal[s.Color], native *ui.Theme) {
 	if colorSig != nil {
 		st.lastColor = nextWeak
 		st.syncResolved(colorSig.Peek(), native, true)
-		if st.draftSig.Peek() != st.draft {
-			st.draftSig.Set(st.draft)
-		}
+	}
+	if st.hsv != prevHSV || st.draft != prevDraft || st.invalid != prevInvalid ||
+		st.gamutClamped != prevClamped || st.format != prevFormat || st.draftSig.Peek() != st.draft {
+		st.bump()
 	}
 }
 
@@ -395,7 +465,7 @@ func (st *State) syncResolved(color s.Color, native *ui.Theme, rawChanged bool) 
 		return true
 	}
 	if rgba != st.lastRGBA {
-		st.hsv = colorcore.FromRGBA8WithFallback(rgba, st.hsv.H, st.hsv.S)
+		st.hsv = hsvFromRGBAWithWorkingFallback(rgba, st.hsv.H, st.hsv.S)
 		st.lastRGBA = rgba
 		st.lastFormat = st.format
 		if rawChanged || !st.manualDraft {
@@ -411,6 +481,17 @@ func (st *State) syncResolved(color s.Color, native *ui.Theme, rawChanged bool) 
 		}
 	}
 	return false
+}
+
+// hsvFromRGBAWithWorkingFallback converts rgba to working HSVA while preserving
+// fallbackHue across the full closed [0, 360] rail interval (including 360°)
+// for achromatic colors.
+func hsvFromRGBAWithWorkingFallback(rgba colorcore.RGBA8, fallbackHue, fallbackSat float64) colorcore.HSVA {
+	hsv := colorcore.FromRGBA8WithFallback(rgba, fallbackHue, fallbackSat)
+	if rgba.R == rgba.G && rgba.G == rgba.B && fallbackHue >= 0 && fallbackHue <= 360 {
+		hsv.H = fallbackHue
+	}
+	return hsv
 }
 
 func (st *State) applyHSVResolved(hsv colorcore.HSVA, colorSig *ui.Signal[s.Color], native *ui.Theme, onChange func(s.Color)) {

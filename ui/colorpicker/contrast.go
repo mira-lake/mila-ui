@@ -28,10 +28,10 @@ func contrastSection(
 	ui.Show(func() bool {
 		return showContrast || readBg().IsSet()
 	}, func() {
-		readingMemo := ui.NewMemoFunc(func() *ContrastReading {
+		readingMemo := ui.NewMemo(func() ContrastReading {
 			bg := readBg()
 			if !bg.IsSet() {
-				return &ContrastReading{}
+				return ContrastReading{}
 			}
 			tok := tokens.Get()
 			fg := colorSig.Get()
@@ -39,9 +39,8 @@ func contrastSection(
 				bg = paintutil.Color(tok.Native, bg)
 				fg = paintutil.Color(tok.Native, fg)
 			}
-			value := Contrast(fg, bg)
-			return &value
-		}, func(a, b *ContrastReading) bool { return *a == *b })
+			return Contrast(fg, bg)
+		})
 
 		knownMemo := ui.NewMemo(func() bool {
 			return readingMemo.Get().Grade != ContrastUnknown && readBg().IsSet()

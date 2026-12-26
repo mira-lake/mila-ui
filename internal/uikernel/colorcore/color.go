@@ -126,29 +126,33 @@ func FromRGBA8(c RGBA8) HSVA {
 	return FromRGBA8WithFallback(c, 0, 0)
 }
 
+func rgbHueBounds(c RGBA8, fallbackHue float64) (h, hi, lo float64) {
+	r, g, b := float64(c.R)/255, float64(c.G)/255, float64(c.B)/255
+	hi = max(r, max(g, b))
+	lo = min(r, min(g, b))
+	d := hi - lo
+	if d == 0 {
+		return NormalizeHue(fallbackHue), hi, lo
+	}
+	switch hi {
+	case r:
+		h = 60 * math.Mod((g-b)/d, 6)
+	case g:
+		h = 60 * ((b-r)/d + 2)
+	default:
+		h = 60 * ((r-g)/d + 4)
+	}
+	return NormalizeHue(h), hi, lo
+}
+
 // FromRGBA8WithFallback converts 8-bit sRGB to HSVA while preserving
 // fallbackHue when the color is achromatic (R == G == B) and fallbackSat when
 // value is zero (pure black).
 func FromRGBA8WithFallback(c RGBA8, fallbackHue, fallbackSat float64) HSVA {
-	r, g, b := float64(c.R)/255, float64(c.G)/255, float64(c.B)/255
-	hi := max(r, max(g, b))
-	lo := min(r, min(g, b))
-	d := hi - lo
-	h := NormalizeHue(fallbackHue)
-	if d > 0 {
-		switch hi {
-		case r:
-			h = 60 * math.Mod((g-b)/d, 6)
-		case g:
-			h = 60 * ((b-r)/d + 2)
-		default:
-			h = 60 * ((r-g)/d + 4)
-		}
-		h = NormalizeHue(h)
-	}
+	h, hi, lo := rgbHueBounds(c, fallbackHue)
 	s := 0.0
 	if hi > 0 {
-		s = d / hi
+		s = (hi - lo) / hi
 	} else {
 		s = Clamp01(fallbackSat)
 	}
@@ -158,24 +162,12 @@ func FromRGBA8WithFallback(c RGBA8, fallbackHue, fallbackSat float64) HSVA {
 // RGBA8ToHSLA converts 8-bit sRGB to cylindrical HSLA, preserving fallbackHue
 // when saturation is zero.
 func RGBA8ToHSLA(c RGBA8, fallbackHue float64) HSLA {
-	r, g, b := float64(c.R)/255, float64(c.G)/255, float64(c.B)/255
-	hi := max(r, max(g, b))
-	lo := min(r, min(g, b))
+	h, hi, lo := rgbHueBounds(c, fallbackHue)
 	d := hi - lo
 	l := (hi + lo) / 2
-	h := NormalizeHue(fallbackHue)
 	s := 0.0
 	if d > 0 {
 		s = d / (1 - math.Abs(2*l-1))
-		switch hi {
-		case r:
-			h = 60 * math.Mod((g-b)/d, 6)
-		case g:
-			h = 60 * ((b-r)/d + 2)
-		default:
-			h = 60 * ((r-g)/d + 4)
-		}
-		h = NormalizeHue(h)
 	}
 	return HSLA{H: h, S: Clamp01(s), L: Clamp01(l), A: float64(c.A) / 255}
 }
@@ -326,15 +318,14 @@ func OKLCHToRGBA8(c OKLCH) (out RGBA8, gamutMapped bool) {
 		}, gamutMapped
 	}
 
-	clipped := func(a, bLab float64) (cr, cg, cb, deltaE float64) {
-		r, g, b := oklabToLinearSRGB(l, a, bLab)
+	clipAndDeltaE := func(r, g, b, a, bLab float64) (cr, cg, cb, deltaE float64) {
 		cr, cg, cb = Clamp01(r), Clamp01(g), Clamp01(b)
 		cl, ca, cbClipped := linearSRGBToOKLab(cr, cg, cb)
 		dl, da, db := cl-l, ca-a, cbClipped-bLab
 		return cr, cg, cb, math.Sqrt(dl*dl + da*da + db*db)
 	}
 
-	cr, cg, cb, deltaE := clipped(oa, ob)
+	cr, cg, cb, deltaE := clipAndDeltaE(lr, lg, lb, oa, ob)
 	if deltaE >= oklchMapJND {
 		gamutMapped = true
 		lo, hi := 0.0, chroma
@@ -347,7 +338,7 @@ func OKLCHToRGBA8(c OKLCH) (out RGBA8, gamutMapped bool) {
 				lo = mid
 				continue
 			}
-			cr, cg, cb, deltaE = clipped(ma, mb)
+			cr, cg, cb, deltaE = clipAndDeltaE(mr, mg, mbLin, ma, mb)
 			if deltaE < oklchMapJND {
 				if oklchMapJND-deltaE < oklchMapEpsilon {
 					break
@@ -432,11 +423,13 @@ func Contrast(foreground RGBA8, background RGBA8, hasBackground bool) (ratio flo
 // against fallbackBg and fallbackFg on a panel whose opaque composited backdrop
 // is panelBg and whose panel surface is overlay. Zero-alpha fields never paint
 // transparent text: when hBg is supplied without hText, an ink meeting at least
-// minContrast (defaulting to 4.5 when non-positive or NaN) is chosen from
-// whitePole, darkPole, and the extreme contrast pole. When both hBg and overlay
-// are translucent, it checks whether a single ink clears minContrast across the
-// full [black..white] host backdrop interval and promotes bg to an opaque
-// composite over panelBg otherwise.
+// minContrast (defaulting to 4.5 when non-positive or NaN) is chosen from theme
+// candidates whitePole and darkPole first, falling back to true opaque black or
+// white poles. When both hBg and overlay are translucent, it checks whether a
+// single ink clears minContrast across the full opaque [black..white] host
+// backdrop interval and promotes bg to an opaque composite over panelBg
+// otherwise. If minContrast exceeds the maximum contrast achievable against the
+// resulting surface, the highest-contrast extreme pole is returned.
 func ResolveCustomHighlight(panelBg, overlay, hBg, hText, fallbackBg, fallbackFg, whitePole, darkPole RGBA8, minContrast float64) (bg, fg RGBA8) {
 	bg, fg = fallbackBg, fallbackFg
 	if hBg.A > 0 {
@@ -451,16 +444,17 @@ func ResolveCustomHighlight(panelBg, overlay, hBg, hText, fallbackBg, fallbackFg
 	if math.IsNaN(minContrast) || minContrast <= 0 {
 		minContrast = 4.5
 	}
-	extremePole := contrastPole8(whitePole)
+	pureBlack := RGBA8{0, 0, 0, 255}
+	pureWhite := RGBA8{255, 255, 255, 255}
 	if bg.A < 255 && overlay.A < 255 {
-		surfaceDark := compositeRGBA8(bg, compositeRGBA8(overlay, extremePole))
-		surfaceLight := compositeRGBA8(bg, compositeRGBA8(overlay, whitePole))
+		surfaceDark := compositeRGBA8(bg, compositeRGBA8(overlay, pureBlack))
+		surfaceLight := compositeRGBA8(bg, compositeRGBA8(overlay, pureWhite))
 		lMin := RelativeLuminance(surfaceDark)
 		lMax := RelativeLuminance(surfaceLight)
 		if lMin > lMax {
 			lMin, lMax = lMax, lMin
 		}
-		for _, cand := range [3]RGBA8{darkPole, whitePole, extremePole} {
+		for _, cand := range [4]RGBA8{darkPole, whitePole, pureBlack, pureWhite} {
 			lc := RelativeLuminance(cand)
 			if (lc <= lMin || lc >= lMax) &&
 				contrastRatio8(cand, surfaceDark) >= minContrast &&
@@ -473,7 +467,7 @@ func ResolveCustomHighlight(panelBg, overlay, hBg, hText, fallbackBg, fallbackFg
 	surface := compositeRGBA8(bg, panelBg)
 	fg = contrastInk8(surface, whitePole, darkPole)
 	if contrastRatio8(fg, surface) < minContrast {
-		fg = contrastInk8(surface, whitePole, extremePole)
+		fg = contrastPole8(surface)
 	}
 	return bg, fg
 }
