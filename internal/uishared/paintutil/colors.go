@@ -22,7 +22,10 @@ func PaintTokens(base *theme.Tokens, native *ui.Theme) *theme.Tokens {
 // PainterTokens preserves the original tokens across the painter's automatic
 // dimming and default border adjustments.
 func PainterTokens(native *ui.Theme, base *theme.Tokens) *theme.Tokens {
-	if native != nil && MatchesNativeTheme(native, base) {
+	if MatchesNativeTheme(native, base) {
+		return base
+	}
+	if native != nil && base != nil && SameNativeTheme(base.Native, native, false) && !ui.Current().WindowActive().Peek() {
 		return base
 	}
 	return PaintTokens(base, native)
@@ -112,12 +115,32 @@ func NativeTokens(t *ui.Theme, prefs ui.Preferences) *theme.Tokens {
 		tok = theme.TokensPtrFor(&hc)
 	}
 	if prefs.ReduceTransparency && !tok.ReduceTransparency {
-		opaque := *tok
-		opaque.ReduceTransparency = true
-		opaque.Surface.Overlay = theme.WithAlpha8(opaque.Surface.Overlay, 255)
-		return &opaque
+		return opaqueTokens(tok)
 	}
 	return tok
+}
+
+// Keys are immutable native snapshots. Keep their opaque copies alive
+// across interleaved paints without retaining windows or caller themes.
+var opaqueCache struct {
+	entries [4]struct{ base, opaque *theme.Tokens }
+	next    int
+}
+
+// Precompiled styles are unavailable for this reduced-transparency snapshot.
+func opaqueTokens(base *theme.Tokens) *theme.Tokens {
+	for _, entry := range opaqueCache.entries {
+		if entry.base == base {
+			return entry.opaque
+		}
+	}
+	opaque := *base
+	opaque.ReduceTransparency = true
+	opaque.Surface.Overlay = theme.WithAlpha8(opaque.Surface.Overlay, 255)
+	entry := &opaqueCache.entries[opaqueCache.next]
+	entry.base, entry.opaque = base, &opaque
+	opaqueCache.next = (opaqueCache.next + 1) % len(opaqueCache.entries)
+	return &opaque
 }
 
 // LiveTokens returns the painted tokens and whether a native override replaced the scoped tokens.
