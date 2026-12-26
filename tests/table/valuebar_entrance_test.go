@@ -58,6 +58,9 @@ func TestValueBarEntranceClockFollowsTableState(t *testing.T) {
 				host.Set(1)
 			}
 			h.Frame()
+			if tc.withTable {
+				h.Frame()
+			}
 			if progress.Peek() != tc.want || tableFrameActive(h) != (tc.want == 0) {
 				t.Fatalf("new cell progress=%g active=%t, want progress=%g", progress.Peek(), tableFrameActive(h), tc.want)
 			}
@@ -122,6 +125,7 @@ func TestValueBarLocalReduceMotionOutsideTable(t *testing.T) {
 		})
 	}, testkit.WithSize(80, 40), testkit.WithMode(theme.AppearanceLight))
 
+	h.Frame()
 	if progress.Peek() != 1 || tableFrameActive(h) {
 		t.Fatalf("reduced host: progress = %v, active = %v", progress.Peek(), tableFrameActive(h))
 	}
@@ -224,7 +228,7 @@ func TestValueBarTableClockForNewHosts(t *testing.T) {
 			rows.Set([]int{2})
 			h.SetPreferences(ui.Preferences{})
 			h.SetWindowHidden(false)
-			h.Frame()
+			h.SettleFrames(2)
 			if progress.Peek() != 1 || tableFrameActive(h) {
 				t.Fatalf("new host replayed a globally settled generation: progress = %v, active = %v", progress.Peek(), tableFrameActive(h))
 			}

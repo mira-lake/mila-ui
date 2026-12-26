@@ -145,7 +145,7 @@ func FuzzPageNavPlanAndAction(f *testing.F) {
 		plan := ResolvePageNav(PageNavInput{
 			Page: page, PageCount: pageCount,
 			Disabled: disabled, Busy: busy, HasOnChange: hasCB,
-		})
+		}, PageNavMaxWindow)
 
 		// Independent oracle.
 		if pageCount <= 0 {
@@ -248,7 +248,7 @@ func FuzzPageNavBeltMotionAndSlots(f *testing.F) {
 	f.Add(10, 8, 100, float32(-math.MaxFloat32), true)
 
 	f.Fuzz(func(t *testing.T, prevStart, page, pageCount int, beltX float32, groupDisabled bool) {
-		plan := ResolvePageNav(PageNavInput{Page: page, PageCount: pageCount, HasOnChange: true})
+		plan := ResolvePageNav(PageNavInput{Page: page, PageCount: pageCount, HasOnChange: true}, PageNavMaxWindow)
 		if plan.Empty {
 			return
 		}

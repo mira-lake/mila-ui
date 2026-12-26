@@ -5,6 +5,7 @@ import (
 	"image/color"
 	"math"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -562,7 +563,7 @@ func TestPageNavLargePageGeometry(t *testing.T) {
 			}
 			h := testkit.New(t, func() {
 				table.PageNav(page, count, table.PageNavOptions{OnPageChange: func(int) {}})
-			}, testkit.WithSize(500, 100), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+			}, testkit.WithSize(1100, 100), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 			h.SetLocale("zh-Hans")
 			start := min(page-2, count-4)
 			assertPageNavPitch(t, h, start, 5)
@@ -581,7 +582,7 @@ func TestPageNavLargePageMotionGeometry(t *testing.T) {
 				table.PageNav(page.Get, base+10, table.PageNavOptions{
 					OnPageChange: func(next int) { page.Set(next) },
 				})
-			}, testkit.WithSize(500, 100), testkit.WithMode(theme.AppearanceLight))
+			}, testkit.WithSize(1100, 100), testkit.WithMode(theme.AppearanceLight))
 			h.SetLocale("zh-Hans")
 
 			for _, next := range []int{base + 1, base, base + 2, base, base + 8, base + 10, base - 8, 1, base} {
@@ -595,7 +596,7 @@ func TestPageNavLargePageMotionGeometry(t *testing.T) {
 				for frame := range 4 {
 					h.Frame()
 					start := min(max(page.Peek()-2, 1), base+6)
-					assertPageNavPitch(t, h, start, 5)
+					pitch := assertPageNavPitch(t, h, start, 5)
 					middle, _ := h.Find("第 " + groupPageDigits(start+2) + " 页")
 					if frame == 0 {
 						earlyX = middle.X
@@ -619,7 +620,7 @@ func TestPageNavLargePageMotionGeometry(t *testing.T) {
 						if !ok || !found {
 							t.Fatalf("missing numeral %d or anchor", p)
 						}
-						if pageNavTestAbs(r.W-anchor.W) < .01 && pageNavTestAbs((r.X+r.W/2)-(anchor.X+anchor.W/2)-float32(p-(start+2))*36) > .02 {
+						if pageNavTestAbs(r.W-anchor.W) < .01 && pageNavTestAbs((r.X+r.W/2)-(anchor.X+anchor.W/2)-float32(p-(start+2))*pitch) > .02 {
 							t.Fatalf("page %d transit geometry: rect=%+v anchor=%+v", p, r, anchor)
 						}
 					}
@@ -638,9 +639,18 @@ func TestPageNavLargePageMotionGeometry(t *testing.T) {
 	}
 }
 
-func assertPageNavPitch(t *testing.T, h *testkit.Harness, start, count int) {
+func assertPageNavPitch(t *testing.T, h *testkit.Harness, start, count int) float32 {
 	t.Helper()
 	var previous float32
+	var width float32
+	for i := range count {
+		r, _ := h.Find("第 " + groupPageDigits(start+i) + " 页")
+		width = max(width, r.W)
+	}
+	if width < 33.99 || (start < 100 && pageNavTestAbs(width-34) > .01) {
+		t.Fatalf("window starting at %d has slot width %g", start, width)
+	}
+	pitch := width + 2
 	previousIndex, pairs := -1, 0
 	for i := range count {
 		page := start + i
@@ -648,12 +658,12 @@ func assertPageNavPitch(t *testing.T, h *testkit.Harness, start, count int) {
 		if !ok {
 			t.Fatalf("missing page %d", page)
 		}
-		if r.W < 33.99 {
+		if r.W < width-.01 {
 			continue
 		}
 		center := r.X + r.W/2
-		if previousIndex >= 0 && pageNavTestAbs(center-previous-float32(i-previousIndex)*36) > .01 {
-			t.Fatalf("page %d center pitch = %g DIP, want 36 (centers %g, %g)", page, center-previous, previous, center)
+		if previousIndex >= 0 && pageNavTestAbs(center-previous-float32(i-previousIndex)*pitch) > .01 {
+			t.Fatalf("page %d center pitch = %g DIP, want %g (centers %g, %g)", page, center-previous, pitch, previous, center)
 		}
 		if previousIndex >= 0 {
 			pairs++
@@ -663,6 +673,7 @@ func assertPageNavPitch(t *testing.T, h *testkit.Harness, start, count int) {
 	if pairs < 1 {
 		t.Fatal("fewer than two full slots available for pitch measurement")
 	}
+	return pitch
 }
 
 func groupPageDigits(page int) string {
@@ -1479,4 +1490,78 @@ func TestPaginationAndPageNavOffElementReleaseDoesNotSwallowKeyboard(t *testing.
 			t.Fatalf("Enter immediately after off-element release was swallowed: intents=%v", intents)
 		}
 	})
+}
+
+func TestPageNavNumeralsFitAtZoom(t *testing.T) {
+	for _, page := range []int{100, 1234567, 1234567890, math.MaxInt} {
+		t.Run(strconv.Itoa(page), func(t *testing.T) {
+			var ctx *ui.Context
+			h := testkit.New(t, func() {
+				ctx = ui.Current()
+				table.PageNav(page, math.MaxInt, table.PageNavOptions{OnPageChange: func(int) {}})
+			}, testkit.WithSize(1800, 120), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+			h.SetLocale("zh-Hans")
+			const zoom = 1.5
+			h.SetZoom(zoom)
+			h.Frame()
+			tok := h.Tokens().Peek()
+			var lastRight float32
+			start := min(page-2, math.MaxInt-4)
+			for i := range 5 {
+				p := start + i
+				text := strconv.Itoa(p)
+				size := tok.Typography.Micro
+				if p < 1000 {
+					size = tok.Typography.Body
+				}
+				weight := s.Regular
+				if p == page {
+					weight = s.Semibold
+				}
+				natural := ctx.ShapeText(text, s.Of(s.FontSize(size), s.FontWeight(weight), s.FontFeatures("tnum"), s.SingleLine(true)), 0).Width * zoom
+				btn, ok := h.Find("第 " + groupPageDigits(p) + " 页")
+				label, shown := h.Find(text)
+				if !ok || !shown || label.W+.01 < natural || label.X+.01 < btn.X || label.X+label.W > btn.X+btn.W+.01 || btn.X < lastRight-.01 {
+					t.Fatalf("page %d natural=%g label=%+v button=%+v previous right=%g", p, natural, label, btn, lastRight)
+				}
+				if page == 100 && pageNavTestAbs(btn.W-34*zoom) > .01 {
+					t.Fatalf("ordinary page width=%g", btn.W)
+				}
+				lastRight = btn.X + btn.W
+			}
+		})
+	}
+}
+
+func TestPageNavResponsiveWindow(t *testing.T) {
+	page := ui.NewSignal(math.MaxInt - 10)
+	h := testkit.New(t, func() {
+		table.PageNav(page.Get, math.MaxInt, table.PageNavOptions{OnPageChange: page.Set})
+	}, testkit.WithSize(1200, 110), testkit.WithMode(theme.AppearanceLight))
+	h.SetLocale("zh-Hans")
+	current := func() ui.Rect { return h.MustAccessNamed("第 " + groupPageDigits(page.Peek()) + " 页").Bounds }
+	slot := current().W
+	if slot <= 34 {
+		t.Fatalf("large page width = %g", slot)
+	}
+	for _, n := range []int{5, 4, 3, 2, 1, 5} {
+		width := 70 + float32(n)*(slot+2)
+		h.Resize(width, 110)
+		h.SettleFrames(2)
+		want := make([]string, n)
+		for i := range n {
+			want[i] = strconv.Itoa(page.Peek() - n/2 + i)
+		}
+		for range 3 {
+			if got := pageNumerals(h.Texts()); !slices.Equal(got, want) {
+				t.Fatalf("width %g got %v, want %v", width, got, want)
+			}
+			prev, next := h.MustAccessNamed("上一页").Bounds, h.MustAccessNamed("下一页").Bounds
+			r := current()
+			if prev.X < -.01 || next.X+next.W > width+.01 || r.X < prev.X+prev.W || r.X+r.W > next.X || r.W < slot-.01 || tableFrameActive(h) {
+				t.Fatalf("width=%g previous=%+v current=%+v next=%+v active=%t", width, prev, r, next, tableFrameActive(h))
+			}
+			h.Frame()
+		}
+	}
 }
