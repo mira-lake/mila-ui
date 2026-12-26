@@ -14,7 +14,8 @@ const (
 )
 
 type sparklinePaint struct {
-	core chartcore.SparklineMotionState
+	core       chartcore.SparklineMotionState
+	movingBars bool
 
 	fadePath     ui.Path
 	fadeAreaPath ui.Path
@@ -35,10 +36,12 @@ func (m *sparklinePaint) geometry(s *SparklineState, kind SparklineKind, include
 	return m.core.Geom.Compute(&s.core, chartcore.SparklineKind(kind), includeZero, rng, hasRange)
 }
 
-func (m *sparklinePaint) prepare(now time.Time, s *SparklineState, xs []float32, y chartcore.Linear, base float32, kind SparklineKind, curve chartcore.Curve, reduced bool) {
+func (m *sparklinePaint) prepare(now time.Time, s *SparklineState, xs []float32, y chartcore.Linear, base float32, kind SparklineKind, curve chartcore.Curve, reduced bool) bool {
 	if m.core.Prepare(now, sparklineMotionDuration, &s.core, xs, y, base, chartcore.SparklineKind(kind), curve, reduced) {
 		m.pathValid = false
+		return true
 	}
+	return false
 }
 
 func (m *sparklinePaint) syncCursor(now time.Time, selected int, reduced bool) {

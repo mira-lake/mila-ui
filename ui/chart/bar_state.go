@@ -56,17 +56,18 @@ type barLabelEntry struct {
 // BarChartState retains a detached category snapshot and local inspection.
 // Keep one zero-initialized state per chart/window and update on the UI thread.
 type BarChartState struct {
-	updates       changes
-	targetLabels  *ui.Signal[uint64]
-	core          chartcore.BarState
-	seriesColors  []style.Color
-	uiCatRev      uint64
-	uiCatLeft     []chart.Tick
-	uiCatBottom   []chart.Tick
-	barKeyRev     uint64
-	barLabelRev   uint64
-	barKeyCache   map[barMarkCoord]string
-	barLabelCache map[barMarkCoord]barLabelEntry
+	updates        changes
+	targetLabels   *ui.Signal[uint64]
+	targetGeometry uint64
+	core           chartcore.BarState
+	seriesColors   []style.Color
+	uiCatRev       uint64
+	uiCatLeft      []chart.Tick
+	uiCatBottom    []chart.Tick
+	barKeyRev      uint64
+	barLabelRev    uint64
+	barKeyCache    map[barMarkCoord]string
+	barLabelCache  map[barMarkCoord]barLabelEntry
 }
 
 func (s *BarChartState) uiCategoryTicks() (left, bottom []chart.Tick) {
@@ -179,6 +180,7 @@ func (s *BarChartState) Replace(data BarChartSnapshot) error {
 		}
 	}
 	prevTrendRev := s.core.Trend.Revision()
+	before := s.inspectionID()
 	changed, err := s.core.Replace(cats, trendSeries(data.Series), targets, !sameTrend || !sameColors)
 	if err != nil {
 		return err
@@ -194,12 +196,16 @@ func (s *BarChartState) Replace(data BarChartSnapshot) error {
 		s.seriesColors = cloneSeriesColors(data.Series)
 		s.syncBarCacheRevision()
 	}
+	if changed && !labelsOnly {
+		s.targetGeometry++
+	}
 	if changed && labelsOnly && s.core.Trend.Revision() == prevTrendRev {
 		notify(s.targetLabels)
 	} else if changed {
 		if !sameTargets {
 			notify(s.targetLabels)
 		}
+		s.updates.replaced(before, s.inspectionID())
 		notify(s.updates.data)
 	}
 	return nil
@@ -223,6 +229,9 @@ func (s *BarChartState) Inspect(id string) bool {
 	}
 	before := s.inspectionID()
 	ok := s.core.Trend.Inspect(id)
+	if ok {
+		s.updates.host++
+	}
 	if before != s.inspectionID() {
 		notify(s.updates.cursor)
 	}
@@ -273,4 +282,8 @@ func (s *BarChartState) SeriesColor(tok *theme.Tokens, id string) style.Color {
 		return tok.Native.Resolve(color)
 	}
 	return color
+}
+
+func (s *BarChartState) layoutRevision() uint64 {
+	return s.core.Trend.StructRev() + s.core.Trend.Visibility()
 }

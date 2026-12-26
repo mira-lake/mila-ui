@@ -47,6 +47,10 @@ type barHitItem struct {
 }
 
 type barMarks struct {
+	band       chartcore.Band
+	points     []chartcore.TrendPoint
+	revision   uint64
+	fromBands  []chartcore.Span
 	keys       []string
 	items      []barMark
 	byKey      map[string]int
@@ -62,6 +66,9 @@ type barMarks struct {
 }
 
 func (m *barMarks) release() {
+	m.band = chartcore.Band{}
+	m.points = nil
+	m.fromBands = nil
 	m.keys = nil
 	m.items = nil
 	m.byKey = nil
@@ -94,6 +101,7 @@ func (m *barMarks) resetFor(numPoints, expectedMarks, prevCount int) {
 		clear(m.byKey)
 		m.hitScratch = m.hitScratch[:0]
 		if cap(m.catCounts) > 512 && numPoints < cap(m.catCounts)/4 {
+			m.fromBands = nil
 			m.catCounts = nil
 			m.catOffsets = nil
 			m.byCat = nil
@@ -107,6 +115,7 @@ func (m *barMarks) resetFor(numPoints, expectedMarks, prevCount int) {
 	if m.byKey == nil {
 		m.byKey = make(map[string]int, max(8, demand))
 	}
+	m.fromBands = m.fromBands[:0]
 	m.catCounts = chartcore.ResizeSlice(m.catCounts, numPoints)
 	clear(m.catCounts)
 	m.catOffsets = chartcore.ResizeSlice(m.catOffsets, numPoints)
@@ -197,6 +206,8 @@ func (state *BarChartState) makeMarksInto(result *barMarks, d *barModel, o BarCh
 		expectedMarks += len(points)
 	}
 	result.resetFor(len(points), expectedMarks, prevCount)
+	result.band = band
+	result.points, result.revision = points, s.StructRev()
 	trackFootprints := !o.Horizontal
 	if trackFootprints {
 		result.tops = state.core.ResetBarTops()
@@ -271,11 +282,20 @@ func (state *BarChartState) makeMarksInto(result *barMarks, d *barModel, o BarCh
 	}
 	for i, p := range points {
 		if target, ok := state.core.Target(p.ID); ok {
-			at := value.At(target.Value)
-			if at >= 0 && at <= 1 {
+			if target.Value >= value.Lo && target.Value <= value.Hi {
+				at := value.At(target.Value)
 				result.add("bar-target-"+keyutil.KeyPart(p.ID), barMark{targetID: p.ID, index: i, category: band.Band(i), numeric: chartcore.Span{Lo: at, Hi: at}, horizontal: o.Horizontal, target: true})
 			}
 		}
+	}
+	// Sparse snapshots can rotate through every coordinate without
+	// changing the series or category structure.
+	limit := max(64, 2*len(result.items))
+	if len(state.barKeyCache) > limit {
+		state.barKeyCache = nil
+	}
+	if len(state.barLabelCache) > limit {
+		state.barLabelCache = nil
 	}
 	result.finalizeHits()
 	result.lastCount = len(result.items)
@@ -305,20 +325,67 @@ func (v barMark) at(q float32) (chartcore.Span, chartcore.Span) {
 	if q >= 1 {
 		return v.x, v.y
 	}
-	lerp := func(a, b chartcore.Span) chartcore.Span {
-		return chartcore.Span{Lo: a.Lo + (b.Lo-a.Lo)*q, Hi: a.Hi + (b.Hi-a.Hi)*q}
+	return barSpanAt(v.fromX, v.x, q), barSpanAt(v.fromY, v.y, q)
+}
+
+func barSpanAt(a, b chartcore.Span, q float32) chartcore.Span {
+	return chartcore.Span{Lo: a.Lo + (b.Lo-a.Lo)*q, Hi: a.Hi + (b.Hi-a.Hi)*q}
+}
+
+func (m *barMarks) bandAt(i int, q float32) chartcore.Span {
+	target := m.band.Band(i)
+	if q >= 1 || len(m.fromBands) == 0 {
+		return target
 	}
-	return lerp(v.fromX, v.x), lerp(v.fromY, v.y)
+	return barSpanAt(m.fromBands[i], target, q)
 }
 
 func (m *barMarks) transition(old *barMarks, now time.Time) {
 	m.started = now
 	q := old.progress(now)
+	m.transitionBands(old, q)
 	for i, key := range m.keys {
+		v := &m.items[i]
 		if prevIdx, ok := old.byKey[key]; ok {
-			v := &m.items[i]
 			v.fromX, v.fromY = old.items[prevIdx].at(q)
+		} else if len(m.fromBands) != 0 {
+			// A newly available value has no previous mark. Keep its
+			// relative group slot as the category moves.
+			from, to := m.fromBands[v.index], m.band.Band(v.index)
+			if v.category != to && to.Hi > to.Lo {
+				scale := (from.Hi - from.Lo) / (to.Hi - to.Lo)
+				from = chartcore.Span{Lo: from.Lo + (v.category.Lo-to.Lo)*scale, Hi: from.Lo + (v.category.Hi-to.Lo)*scale}
+			}
+			v.fromX, v.fromY = chartcore.ProjectBarMarkSpans(from, v.numeric, v.horizontal)
 		}
+	}
+}
+
+func (m *barMarks) transitionBands(old *barMarks, q float32) {
+	// A missing value has no mark to match, but its category must move too
+	// or it can intercept a hit on a bar passing through the vacant slot.
+	if m.revision == old.revision && (q >= 1 || len(old.fromBands) == 0) {
+		return
+	}
+	m.fromBands = chartcore.ResizeSlice(m.fromBands, len(m.points))
+	var index map[string]int
+	if m.revision != old.revision {
+		index = make(map[string]int, len(old.points))
+		for i, p := range old.points {
+			index[p.ID] = i
+		}
+	}
+	for i, p := range m.points {
+		from := i
+		if index != nil {
+			j, ok := index[p.ID]
+			if !ok {
+				m.fromBands[i] = m.band.Band(i)
+				continue
+			}
+			from = j
+		}
+		m.fromBands[i] = old.bandAt(from, q)
 	}
 }
 
@@ -338,7 +405,7 @@ func (m *barMarks) draw(p *ui.Painter, r ui.Rect, q float32, state *BarChartStat
 		v := m.items[i]
 		x, y := v.at(q)
 		box := ui.Rect{X: chart.X(r, min(x.Lo, x.Hi)), Y: chart.Y(r, max(y.Lo, y.Hi)), W: r.W * (max(x.Lo, x.Hi) - min(x.Lo, x.Hi)), H: r.H * (max(y.Lo, y.Hi) - min(y.Lo, y.Hi))}
-		if v.target || v.hairline {
+		if v.target || v.hairline && ((v.horizontal && box.W < 1) || (!v.horizontal && box.H < 1)) {
 			size := float32(1)
 			if v.target {
 				size = 2
@@ -396,5 +463,26 @@ func (m *barMarks) draw(p *ui.Painter, r ui.Rect, q float32, state *BarChartStat
 			}
 		}
 		p.FillRadii(box, radii, color)
+	}
+}
+
+// Retain the last painted category positions independently of the model pool.
+// Only reorders and changes in category count require a linear hit test.
+type barPositions struct {
+	layout uint64
+	moving []float32
+}
+
+func (b *barPositions) sample(m *barMarks, q float32, layout uint64) {
+	b.layout = layout
+	b.moving = b.moving[:0]
+	if cap(b.moving) > 512 && len(m.byCat) < cap(b.moving)/4 {
+		b.moving = nil
+	}
+	if q < 1 && len(m.fromBands) != 0 {
+		b.moving = chartcore.ResizeSlice(b.moving, len(m.fromBands))
+		for i := range b.moving {
+			b.moving[i] = m.bandAt(i, q).Mid()
+		}
 	}
 }

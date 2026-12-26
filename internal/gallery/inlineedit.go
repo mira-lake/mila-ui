@@ -41,7 +41,7 @@ func (f *inlineEditFamily) owner(i int, preview, module bool, language string) *
 		owners[i] = &inlineEditDemo{
 			Index: i, Language: language, Embedded: i == 1 || module,
 			Text: ui.NewSignal(document), Original: ui.NewSignal(document),
-			PlacementChoice: ui.NewSignal("below"), ShowDiff: ui.NewSignal(false),
+			PlacementChoice: ui.NewSignal("auto"), ShowDiff: ui.NewSignal(false),
 			History: ui.NewSignal(new([]inlineEditStep)),
 			Pending: ui.NewSignal((*inlineEditReply)(nil)), Feedback: ui.NewSignal(""),
 		}
@@ -132,10 +132,10 @@ func (d *inlineEditDemo) placement() inlineedit.BarPlacement {
 	switch d.PlacementChoice.Get() {
 	case "above":
 		return inlineedit.PlacementAbove
-	case "auto":
-		return inlineedit.PlacementAuto
-	default:
+	case "below":
 		return inlineedit.PlacementBelow
+	default:
+		return inlineedit.PlacementAuto
 	}
 }
 
@@ -632,9 +632,9 @@ func (s *State) inlineEditSections(i int) documentDetail {
 						ui.Text(func() string { return galleryText(c.Locale(), "inlineEditPlacement") }).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
 						segmented.Segmented(d.PlacementChoice, func() []segmented.SegmentOption {
 							return []segmented.SegmentOption{
+								{ID: "auto", Label: galleryText(c.Locale(), "inlineEditPlacementAuto")},
 								{ID: "below", Label: galleryText(c.Locale(), "inlineEditPlacementBelow")},
 								{ID: "above", Label: galleryText(c.Locale(), "inlineEditPlacementAbove")},
-								{ID: "auto", Label: galleryText(c.Locale(), "inlineEditPlacementAuto")},
 							}
 						}, segmented.Options{Label: func() string { return galleryText(c.Locale(), "inlineEditPlacement") }, Size: button.Small})
 					})

@@ -9,8 +9,8 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func (p *panel) updateMotion(change func(*motion.Policy)) {
-	if p.opts.OnMotionChange == nil || !p.enabled() {
+func (p *panel) applyMotion(change func(*motion.Policy)) {
+	if p.opts.OnMotionChange == nil {
 		return
 	}
 	next := p.value.Peek().Motion
@@ -30,8 +30,8 @@ func (p *panel) motionSection() {
 		}
 		resetDelay()
 	}, func(sc *settings.Scope) {
-		fps := p.row("appearanceFPS", func(v SettingsValue) bool { return v.Motion.MaxFPS != motion.FPSAuto }, func() {
-			p.updateMotion(func(m *motion.Policy) { m.MaxFPS = motion.FPSAuto })
+		fps := p.row("appearanceFPS", func(v SettingsValue) bool { return isMaxFPSModified(v.Motion.MaxFPS) }, func() {
+			p.applyMotion(func(m *motion.Policy) { m.MaxFPS = motion.FPSAuto })
 		})
 		sc.Row(fps, func() {
 			p.segments(fps, nil, func() string { return motionFPSID(p.value.Get().Motion.MaxFPS) }, func() []segmented.SegmentOption {
@@ -40,11 +40,11 @@ func (p *panel) motionSection() {
 					{ID: "120", Label: "120 FPS"}, {ID: "60", Label: "60 FPS"}, {ID: "30", Label: "30 FPS"},
 				}
 			}, func(id string) {
-				p.updateMotion(func(m *motion.Policy) { m.MaxFPS = motionFPSFromID(id) })
+				p.applyMotion(func(m *motion.Policy) { m.MaxFPS = motionFPSFromID(id) })
 			})
 		})
 		policy, reduced, tokens := motion.PolicyOf(), motion.Reduced(), theme.TokensOf()
-		setReduced := func(on bool) { p.updateMotion(func(m *motion.Policy) { m.ReduceMotion = on }) }
+		setReduced := func(on bool) { p.applyMotion(func(m *motion.Policy) { m.ReduceMotion = on }) }
 		isReduced := func(v SettingsValue) bool { return v.Motion.ReduceMotion }
 		reduce := p.row("appearanceReduceMotion", isReduced, func() { setReduced(false) })
 		reduce.Notice = func() string {
@@ -55,7 +55,7 @@ func (p *panel) motionSection() {
 		}
 		p.switchRow(sc, reduce, isReduced, setReduced)
 
-		setThrottle := func(on bool) { p.updateMotion(func(m *motion.Policy) { m.NoBackgroundThrottle = !on }) }
+		setThrottle := func(on bool) { p.applyMotion(func(m *motion.Policy) { m.NoBackgroundThrottle = !on }) }
 		delayModified := func(v SettingsValue) bool { return !isStandardTooltipDelay(v.TooltipDelay) }
 		throttleOff := func(v SettingsValue) bool { return v.Motion.NoBackgroundThrottle }
 		p.disclosure(sc, p.state.MotionAdvancedOpen, "appearanceBgHover", func() string { return p.motionSummary() }, func(v SettingsValue) bool {
@@ -91,6 +91,6 @@ func (p *panel) motionSummary() string {
 	if v.Motion.NoBackgroundThrottle {
 		key = "appearanceBgThrottleOffShort"
 	}
-	ms := tooltipDelayFromID(tooltipDelayID(v.TooltipDelay)).Milliseconds()
+	ms := effectiveTooltipDelay(v.TooltipDelay).Milliseconds()
 	return fmt.Sprintf("%s · %d ms", p.locale().text(key), ms)
 }

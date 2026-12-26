@@ -14,7 +14,6 @@ type State struct {
 	cells   []*ui.Signal[string]
 	cellVer []uint64
 	count   *ui.Signal[int]
-	rev     *ui.Signal[uint64]
 }
 
 // NewState returns an empty code with length slots. Length must be positive.
@@ -30,7 +29,6 @@ func NewState(length int) *State {
 		cells:   cells,
 		cellVer: make([]uint64, length),
 		count:   ui.NewSignal(length),
-		rev:     ui.NewSignal(uint64(1)),
 	}
 }
 
@@ -40,9 +38,6 @@ func (st *State) ensureInit() bool {
 	}
 	if st.count == nil {
 		st.count = ui.NewSignal(len(st.cells))
-	}
-	if st.rev == nil {
-		st.rev = ui.NewSignal(uint64(1))
 	}
 	for len(st.cellVer) < len(st.cells) {
 		st.cellVer = append(st.cellVer, 0)
@@ -58,11 +53,8 @@ func (st *State) bumpCellVer(i int) uint64 {
 	return st.cellVer[i]
 }
 
-func (st *State) bumpAllCellVers() {
-	if !st.ensureInit() {
-		return
-	}
-	for i := range st.cellVer {
+func (st *State) bumpCellVers(n int) {
+	for i := range n {
 		st.cellVer[i]++
 	}
 }
@@ -161,9 +153,6 @@ func (st *State) SetCell(i int, v string) {
 	}
 	st.cells[i].Set(v)
 	st.bumpCellVer(i)
-	if st.rev != nil {
-		st.rev.Set(st.rev.Peek() + 1)
-	}
 }
 
 // SetCells replaces the active slots and contents.
@@ -183,9 +172,8 @@ func (st *State) SetCells(cells []string) {
 	for i := n; i < oldLen && i < len(st.cells); i++ {
 		st.cells[i].Set("")
 	}
-	st.bumpAllCellVers()
+	st.bumpCellVers(max(oldLen, n))
 	st.count.Set(n)
-	st.rev.Set(st.rev.Peek() + 1)
 }
 
 // Resize changes the active slot count while preserving existing prefix values.
@@ -204,9 +192,8 @@ func (st *State) Resize(length int) {
 	for i := length; i < oldLen && i < len(st.cells); i++ {
 		st.cells[i].Set("")
 	}
-	st.bumpAllCellVers()
+	st.bumpCellVers(max(oldLen, length))
 	st.count.Set(length)
-	st.rev.Set(st.rev.Peek() + 1)
 }
 
 // Clear empties all active slots without changing the slot count.
@@ -218,10 +205,7 @@ func (st *State) Clear() {
 	for i := range n {
 		st.cells[i].Set("")
 	}
-	st.bumpAllCellVers()
-	if st.rev != nil {
-		st.rev.Set(st.rev.Peek() + 1)
-	}
+	st.bumpCellVers(n)
 }
 
 func (st *State) writeCells(cells []string) {
@@ -232,19 +216,18 @@ func (st *State) writeCells(cells []string) {
 			st.bumpCellVer(i)
 		}
 	}
-	if st.rev != nil {
-		st.rev.Set(st.rev.Peek() + 1)
-	}
 }
 
 // Value joins the current active slots (tracked); Complete distinguishes a full
 // code from holes.
 func (st *State) Value() string {
-	cells := st.Cells()
-	if len(cells) == 0 {
-		return ""
+	n := st.Len()
+	var out strings.Builder
+	out.Grow(n)
+	for i := range n {
+		out.WriteString(st.cells[i].Get())
 	}
-	return strings.Join(cells, "")
+	return out.String()
 }
 
 // Complete reports whether there is at least one active slot and every slot
@@ -252,5 +235,11 @@ func (st *State) Value() string {
 // to ASCII; directly assigned cells remain caller-owned and are not validated
 // as digits here.
 func (st *State) Complete() bool {
-	return inputcore.CodeComplete(st.Cells())
+	n := st.Len()
+	for i := range n {
+		if !inputcore.CodeComplete([]string{st.cells[i].Get()}) {
+			return false
+		}
+	}
+	return n > 0
 }

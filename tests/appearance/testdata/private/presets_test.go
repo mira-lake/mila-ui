@@ -43,14 +43,17 @@ func TestPresetLookupTablesAndOptionRoundTrip(t *testing.T) {
 		}
 	}
 
-	if got := presetOptionID(theme.PresetMoon); got != "moon" {
-		t.Fatalf("presetOptionID(PresetMoon) = %q, want moon", got)
+	if got := presetOptionID(theme.PresetMoon); got == "" || got == presetOptionID("moon") {
+		t.Fatalf("presetOptionID(PresetMoon) = %q collided with literal moon (%q)", got, presetOptionID("moon"))
 	}
 	if got := presetFromOptionID(""); got != theme.PresetMoon {
 		t.Fatalf("presetFromOptionID(\"\") = %q, want PresetMoon", got)
 	}
-	if got := presetFromOptionID("moon"); got != theme.PresetMoon {
-		t.Fatalf("presetFromOptionID(\"moon\") = %q, want PresetMoon", got)
+	if got := presetFromOptionID(presetOptionID(theme.PresetMoon)); got != theme.PresetMoon {
+		t.Fatalf("presetFromOptionID(presetOptionID(PresetMoon)) = %q, want PresetMoon", got)
+	}
+	if got := presetFromOptionID(presetOptionID("moon")); got != theme.PresetID("moon") {
+		t.Fatalf("presetFromOptionID(presetOptionID(\"moon\")) = %q, want literal moon", got)
 	}
 }
 
