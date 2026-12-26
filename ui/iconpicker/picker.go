@@ -64,12 +64,14 @@ func labelProp(p prop.Text, key string) func() string {
 // Arrows move the highlight. A click or grid Enter confirms. Search Enter
 // never selects, including during IME composition. Escape, outside press and
 // Tab away dismiss without adoption. Missing values remain readable.
+// Rebinding the state to a different value signal clears the highlight
+// and preserves the query and category filters.
 // A nil value locks out the picker. A nil state uses local presentation.
 func Picker(value *ui.Signal[string], state *State, o Options) ui.Element {
 	if state == nil {
 		state = NewState()
 	}
-	state.init()
+	state.bind(value)
 	ui.OnCleanup(func() { state.dismiss() })
 	writable := value != nil
 	if !writable {
@@ -107,7 +109,7 @@ type field struct {
 	title        func() string
 	pressing     bool
 	revision     uint64
-	visible      ui.Reader[bool]
+	gate         *overlay.AvailabilityGate
 	panel        ui.Element
 }
 
@@ -136,7 +138,7 @@ func (f *field) disabledNowSync() bool {
 // observeAnchor watches trigger visibility, disabled state, and pointer presses
 // so an open popup retires before paint whenever its anchor becomes unavailable.
 func (f *field) observeAnchor(c *ui.Context) {
-	f.visible = f.trigger.InView(ui.InViewOptions{})
+	f.gate = overlay.TrackAvailability(f.trigger, nil, nil)
 	mount.ObserveRelease(f.trigger, func(e ui.InputEvent) {
 		if e.Kind == ui.InputPointerDown && e.Button == 0 {
 			f.pressing = true
@@ -150,9 +152,7 @@ func (f *field) observeAnchor(c *ui.Context) {
 	size := watch.Size()
 	readers.WatchInt(func() int {
 		sz := size.Get()
-		blocked := !f.writable || c.WindowHidden().Get() || !c.WindowActive().Get() ||
-			sz.Width > 0 || f.disabledNowNoFlush() ||
-			(!f.visible.Get() && f.trigger.LayoutBounds().H > 0)
+		blocked := !f.gate.Get().CanAnimate() || sz.Width > 0 || f.disabledNowNoFlush()
 		var bits int
 		if f.state.Open.Get() {
 			bits |= 1
@@ -254,10 +254,10 @@ func (f *field) mountTrigger() ui.Element {
 		mount.BindLockout(b, prop.True, nil, prop.True, ui.KeyDown)
 	}
 
-	f.bindClick(b, &f.revision, func() {
-		if f.enabled() {
-			f.state.Open.Set(!f.state.Open.Peek())
-		}
+	// Confirmation returns focus here before the held Enter is released.
+	b.OnKey(func(k ui.KeyEvent) bool { return k.Key == ui.KeyEnter && k.Repeat })
+	f.bindButton(b, &f.revision, func() {
+		f.state.Open.Set(!f.state.Open.Peek())
 	})
 	b.OnShortcut(0, ui.KeyDown, func() {
 		if f.enabled() {
@@ -277,14 +277,45 @@ func (f *field) attachTriggerStyling() {
 }
 
 func (f *field) enabled() bool {
-	c := ui.Current()
-	return !f.disabledNowSync() && !c.WindowHidden().Peek() && c.WindowActive().Peek()
+	return !f.disabledNowSync() && f.gate.Peek().CanAct()
 }
 
 func (f *field) releaseFocus() {
 	if ui.Untrack(f.panel.FocusWithin) || ui.Untrack(f.trigger.FocusWithin) {
 		ui.Current().Root().TabStop(false).Focus(ui.FocusOptions{PreventScroll: true})
 	}
+}
+
+// Only tab stops activate on Space. Check the gesture on release while
+// leaving direct accessibility activations independent of keyboard history.
+func (f *field) bindButton(el ui.Element, revision *uint64, action func()) {
+	var held, stale bool
+	var rev uint64
+	var value string
+	c := ui.Current()
+	mount.ObserveInput(el, func(ev ui.InputEvent) {
+		if ev.Key != ui.KeySpace || !ui.Untrack(el.Focused) {
+			return
+		}
+		switch ev.Kind {
+		case ui.InputKeyDown:
+			if !ev.Repeat {
+				held = f.enabled()
+				rev, value = *revision, f.value.Peek()
+			}
+		case ui.InputKeyUp:
+			stale = !held || !f.enabled() || rev != *revision || value != f.value.Peek()
+			held, value = false, ""
+			if stale {
+				c.Post(func() { stale = false })
+			}
+		}
+	})
+	f.bindClick(el, revision, func() {
+		if !stale {
+			action()
+		}
+	})
 }
 
 func (f *field) bindClick(el ui.Element, revision *uint64, action func()) {
@@ -313,7 +344,7 @@ func (f *field) bindClick(el ui.Element, revision *uint64, action func()) {
 		switch ev.Kind {
 		case ui.PointerPress:
 			if ev.Button == 0 {
-				pressed = true
+				pressed = f.enabled()
 				pressRev = *revision
 				suppressClick = false
 			} else {
@@ -324,7 +355,7 @@ func (f *field) bindClick(el ui.Element, revision *uint64, action func()) {
 				pressed = false
 				return
 			}
-			ok := pressed && pressRev == *revision && !suppressClick && !f.disabledNowNoFlush()
+			ok := pressed && !suppressClick && f.enabled() && pressRev == *revision
 			pressed = false
 			if !ok {
 				suppressClick = true
@@ -338,7 +369,7 @@ func (f *field) bindClick(el ui.Element, revision *uint64, action func()) {
 	el.OnClick(func() {
 		blocked := suppressClick
 		suppressClick = false
-		if !blocked && el.Valid() && !f.disabledNowSync() {
+		if !blocked && el.Valid() && f.enabled() {
 			action()
 		}
 	})

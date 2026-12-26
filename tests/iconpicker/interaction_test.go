@@ -3,6 +3,7 @@ package iconpicker_test
 import (
 	"fmt"
 	"testing"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -489,5 +490,110 @@ func TestRightClickDoesNotSwallowKeyboardOpen(t *testing.T) {
 	h.Frame()
 	if !state.Open.Peek() {
 		t.Fatal("secondary-button click left trigger unable to open via keyboard Enter")
+	}
+}
+
+func TestKeyboardConfirmationLifetime(t *testing.T) {
+	cat := makeCatalog(t, iconpicker.Entry{Name: "heart"}, iconpicker.Entry{Name: "star"}, iconpicker.Entry{Name: "folder"})
+	for _, method := range []string{"clear", "grid", "drag", "space"} {
+		t.Run(method, func(t *testing.T) {
+			st := iconpicker.NewState()
+			value := ui.NewSignal("heart")
+			changes := 0
+			h := testkit.New(t, func() {
+				iconpicker.Picker(value, st, iconpicker.Options{
+					Label: prop.Str("Icon"), Clearable: true, ClearLabel: prop.Str("Clear"),
+					Catalog: func() *iconpicker.Catalog { return cat }, OnChange: func(string) { changes++ },
+				})
+			})
+			click(t, h.Tester, ui.RolePopUpButton, "Icon")
+			h.Key(0, ui.KeyDown)
+			h.Key(0, ui.KeyRight)
+			want := "star"
+			switch method {
+			case "clear", "space":
+				h.Key(0, ui.KeyTab)
+				if !h.Focused("Clear") {
+					t.Fatal("clear not focused")
+				}
+				if method == "space" {
+					h.KeyPress(0, ui.KeySpace)
+					value.Set("star")
+					h.Frame()
+					h.KeyUp(0, ui.KeySpace)
+					if value.Peek() != "star" || changes != 0 || !st.Open.Peek() {
+						t.Fatal("held space cleared new value")
+					}
+					h.Key(0, ui.KeySpace)
+					if changes != 1 || value.Peek() != "" {
+						t.Fatal("fresh space did not clear")
+					}
+					return
+				}
+				want = ""
+			case "drag":
+				pt := h.MustAccessByRole(ui.RoleButton, "star").Bounds.Center()
+				h.PressButton(pt, 0, 1)
+				h.ReleaseButton(ui.Point{X: 1, Y: 1}, 0)
+				h.Key(0, ui.KeyRight)
+				want = "folder"
+			}
+			h.KeyPress(0, ui.KeyEnter)
+			if value.Peek() != want || changes != 1 || st.Open.Peek() {
+				t.Fatalf("confirmation = %q, want %q", value.Peek(), want)
+			}
+			h.KeyRepeat(0, ui.KeyEnter)
+			h.KeyUp(0, ui.KeyEnter)
+			if st.Open.Peek() {
+				t.Fatal("enter repeat reopened picker")
+			}
+			h.Key(0, ui.KeyEnter)
+			if !st.Open.Peek() {
+				t.Fatal("independent enter ignored")
+			}
+		})
+	}
+}
+
+func TestGridResizeKeepsCursorVisible(t *testing.T) {
+	st := iconpicker.NewState()
+	value := ui.NewSignal("")
+	h := testkit.New(t, func() { iconpicker.Picker(value, st, iconpicker.Options{Label: prop.Str("Icon")}) }, testkit.WithSize(380, 530))
+	click(t, h.Tester, ui.RolePopUpButton, "Icon")
+	for range 5 {
+		h.Key(0, ui.KeyDown)
+	}
+	for _, height := range []float32{530, 350, 260} {
+		h.Resize(380, height)
+		h.Frame()
+		tile, ok := h.AccessByRole(ui.RoleButton, "sun-dim")
+		if !ok || !tile.Focused || tile.Offscreen || tile.Bounds.H < 36 {
+			t.Fatalf("height %g tile %+v", height, tile)
+		}
+	}
+	h.Resize(380, 110)
+	h.Frame()
+	h.Key(0, ui.KeyEnter)
+	if value.Peek() != "" {
+		t.Fatal("confirmed without a visible grid")
+	}
+}
+
+func TestCompactNoticeAndAnchorCollapse(t *testing.T) {
+	st := iconpicker.NewState()
+	value := ui.NewSignal("missing")
+	height := ui.NewSignal(float32(32))
+	h := testkit.New(t, func() {
+		iconpicker.Picker(value, st, iconpicker.Options{Label: prop.Str("Icon"), UnavailableText: prop.Str("Unavailable")}).Style(s.Height(height.Get), s.MinHeight(0), s.Padding(0), s.BorderWidth(0))
+	}, testkit.WithSize(380, 198))
+	click(t, h.Tester, ui.RolePopUpButton, "Icon")
+	if a, ok := h.AccessNamed("Unavailable"); !ok || a.Offscreen || a.Bounds.H < 12 {
+		t.Errorf("notice clipped: %+v", a)
+	}
+	height.Set(0)
+	h.Frame()
+	h.Advance(5 * time.Second)
+	if st.Open.Peek() || h.Timers() != 0 {
+		t.Errorf("collapsed anchor open=%t timers=%d", st.Open.Peek(), h.Timers())
 	}
 }

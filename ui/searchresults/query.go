@@ -30,7 +30,7 @@ func (v *panelView) isDisabledSync() bool {
 }
 
 func (v *panelView) available() bool {
-	return v.root.Valid() && !v.hidden.Peek() && !v.isDisabledSync()
+	return !v.isDisabledSync() && v.gate.Peek().CanAct()
 }
 
 func (v *panelView) searchDisabled() bool {
@@ -131,15 +131,8 @@ func (v *panelView) action(el ui.Element, target func() activation, run func(int
 	ui.OnCleanup(func() { alive = false })
 
 	unavailable := func() bool {
-		return v.isDisabledSync() || (target != nil && target().blocked)
+		return !v.available() || target().blocked
 	}
-	currentSerial := func() uint64 {
-		if target == nil {
-			return 0
-		}
-		return target().serial
-	}
-
 	var (
 		blocked    bool
 		blockedGen uint64
@@ -149,8 +142,8 @@ func (v *panelView) action(el ui.Element, target func() activation, run func(int
 		ptrActive, ptrReleased, ptrFocused bool
 		ptrSerial, ptrFlips                uint64
 
-		spaceDown, spaceActive, spaceFocused bool
-		spaceSerial, spaceFlips              uint64
+		spaceDown, spaceActive  bool
+		spaceSerial, spaceFlips uint64
 	)
 
 	clearBlocked := func() {
@@ -182,9 +175,8 @@ func (v *panelView) action(el ui.Element, target func() activation, run func(int
 			if ev.Key == ui.KeySpace && !ev.Repeat && ui.Untrack(el.Focused) {
 				spaceDown = true
 				spaceActive = !unavailable()
-				spaceFocused = true
 				spaceFlips = v.disFlips
-				spaceSerial = currentSerial()
+				spaceSerial = target().serial
 			}
 		case ui.InputKeyUp:
 			if ev.Key == ui.KeySpace {
@@ -192,9 +184,9 @@ func (v *panelView) action(el ui.Element, target func() activation, run func(int
 				if spaceDown {
 					ok := spaceActive &&
 						!unavailable() &&
-						spaceSerial == currentSerial() &&
+						spaceSerial == target().serial &&
 						spaceFlips == v.disFlips &&
-						(!spaceFocused || ui.Untrack(el.Focused))
+						ui.Untrack(el.Focused)
 					if !ok {
 						rejectRelease()
 					}
@@ -218,7 +210,7 @@ func (v *panelView) action(el ui.Element, target func() activation, run func(int
 				ptrActive = !unavailable()
 				ptrFocused = ui.Untrack(el.Focused)
 				ptrFlips = v.disFlips
-				ptrSerial = currentSerial()
+				ptrSerial = target().serial
 			}
 		case ui.PointerRelease:
 			if ev.Button == 0 {
@@ -227,7 +219,7 @@ func (v *panelView) action(el ui.Element, target func() activation, run func(int
 				clicks = ev.Clicks
 				ok := ptrActive && ptrReleased &&
 					!unavailable() &&
-					ptrSerial == currentSerial() &&
+					ptrSerial == target().serial &&
 					ptrFlips == v.disFlips &&
 					(!ptrFocused || ui.Untrack(el.Focused))
 				if !ok {
@@ -254,7 +246,7 @@ func (v *panelView) action(el ui.Element, target func() activation, run func(int
 		if !alive || wasBlocked {
 			return
 		}
-		if !unavailable() && v.available() {
+		if !unavailable() {
 			run(count)
 		}
 	})
