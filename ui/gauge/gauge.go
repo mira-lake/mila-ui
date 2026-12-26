@@ -2,8 +2,6 @@ package gauge
 
 import (
 	"math"
-	"slices"
-	"strconv"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -83,6 +81,8 @@ type gaugeTextKey struct {
 	text    string
 	font    string
 	size    float32
+	width   float32
+	minimum float32
 	weight  s.Weight
 	tabular bool
 	scale   float32
@@ -99,15 +99,15 @@ type gaugeAttrKey struct {
 }
 
 type gaugeState struct {
-	lo, hi, value, target float64
-	known                 bool
-	text, band, unit      string
-	tone, baseTone        Tone
-	thresholds            []GaugeThreshold
-	anim                  gaugecore.Motion
-	hasPending            bool
-	pendingTarget         float64
-	pendingAt             time.Time
+	reading
+	// Keep the exact last painted endpoint until the ring actually moves.
+	endpoint, endpointValue float64
+	atEndpoint              bool
+	thresholds              []GaugeThreshold
+	anim                    gaugecore.Motion
+	hasPending              bool
+
+	pendingAt time.Time
 
 	attrKey       gaugeAttrKey
 	readoutAttr   s.Attr
@@ -157,8 +157,18 @@ func (st *gaugeState) shapeReadout(c *ui.Context, p *ui.Painter, tok *themepkg.T
 		key.hasSys = true
 		key.textGen = sys.Generation()
 	}
+	if !compact {
+		// Leave a gap on either side of the text inside the six-DIP stroke.
+		key.width = size - 14 - 2*themepkg.SpaceMicro
+		key.minimum = min(fontSize, tok.Typography.Micro)
+	}
 	if st.readoutLayout == nil || st.readoutKey != key {
 		st.readoutLayout = p.ShapeText(text, readoutAttr, 0)
+		if key.width > 0 && (st.readoutLayout.Width > key.width || len(st.readoutLayout.Lines) > 1) {
+			fitted := max(key.minimum, fontSize*(key.width-1)/max(st.readoutLayout.Width, key.width))
+			attr := s.Of(gaugeTextAttr(key.font, fitted, weight, true), s.SingleLine(true), s.Ellipsis("…"))
+			st.readoutLayout = p.ShapeText(text, attr, key.width)
+		}
 		st.readoutKey = key
 	}
 	return st.readoutLayout
@@ -180,8 +190,11 @@ func (st *gaugeState) shapeCaption(c *ui.Context, p *ui.Painter, tok *themepkg.T
 		key.hasSys = true
 		key.textGen = sys.Generation()
 	}
+	if !compact {
+		key.width = size - 2*themepkg.SpaceMicro
+	}
 	if st.captionLayout == nil || st.captionKey != key {
-		st.captionLayout = p.ShapeText(text, captionAttr, 0)
+		st.captionLayout = p.ShapeText(text, captionAttr, key.width)
 		st.captionKey = key
 	}
 	return st.captionLayout
@@ -203,7 +216,7 @@ func (st *gaugeState) textAttrs(tok *themepkg.Tokens, native *ui.Theme, size flo
 			weight = s.Medium
 		}
 		st.readoutAttr = gaugeTextAttr(key.font, fontSize, weight, true)
-		st.captionAttr = gaugeTextAttr(key.font, key.caption, s.Medium, false)
+		st.captionAttr = s.Of(gaugeTextAttr(key.font, key.caption, s.Medium, false), s.SingleLine(true), s.Ellipsis("…"))
 	}
 	return st.readoutAttr, st.captionAttr
 }
@@ -233,10 +246,6 @@ func gaugeTextAttr(font string, size float32, weight s.Weight, tabular bool) s.A
 	return s.Of(attrs[:n]...)
 }
 
-func resolveFloatValue(value any) (func() float64, bool, float64) {
-	return readers.Float64(value)
-}
-
 func readFloatOrZero(fn func() float64) float64 {
 	if fn == nil {
 		return 0
@@ -251,22 +260,15 @@ func readToneOrDefault(fn func() Tone) Tone {
 	return fn()
 }
 
-func readThresholdsSlice(fn func() []GaugeThreshold) []GaugeThreshold {
-	if fn == nil {
-		return nil
-	}
-	return fn()
-}
-
 // Gauge draws a complete clockwise ring starting at twelve o'clock. Ring,
 // readout and band share a bounded, paint-only transition with no overshoot.
 // Accessible meter metadata always exposes the current supplied fact.
 func Gauge[V ui.FloatValue](value V, o Options) ui.Element {
-	readVal, valDyn, initVal := resolveFloatValue(value)
-	return mountGauge(readVal, valDyn, initVal, o)
+	readVal, valDyn := readers.MemoFloat64(value)
+	return mountGauge(readVal, valDyn, o)
 }
 
-func mountGauge(readValue func() float64, valDyn bool, initValue float64, o Options) ui.Element {
+func mountGauge(readValue func() float64, valDyn bool, o Options) ui.Element {
 	c := ui.Current()
 	tokens := themepkg.TokensOf()
 	reduced := motion.Reduced()
@@ -300,14 +302,8 @@ func mountGauge(readValue func() float64, valDyn bool, initValue float64, o Opti
 		effectiveTokens = paintutil.ObserveTheme(root)
 	}
 
-	// Finiteness-only memo keeps compact width stable across ordinary finite
-	// value updates (Measured == 0) while reserving the 100-DIP unavailable slot
-	// when value becomes non-finite under finite bounds.
-	var valFinite *ui.Memo[bool]
-	if valDyn {
-		valFinite = ui.NewMemo(func() bool { return uimath.IsFinite(readValue()) })
-	}
-
+	bounds, bands, unitText, fact := observeReading(readValue, o)
+	known := ui.NewMemo(func() bool { return fact.Get().known })
 	dynamicKnown := valDyn || o.Min != nil || o.Max != nil || o.Unknown != nil
 
 	var dial ui.Element
@@ -319,22 +315,15 @@ func mountGauge(readValue func() float64, valDyn bool, initValue float64, o Opti
 			meter := ui.Box().Style(paintutil.CanvasStyle).PassThrough(true).IgnoreInput(true).Role(ui.RoleMeter)
 			applyAccessMeta(meter)
 			ui.Effect(func() {
-				lo, hi, value, known := gaugeReading(readValue(), readFloatOrZero(o.Min), readFloatOrZero(o.Max), prop.ReadBool(o.Unknown))
-				thresholds := readThresholdsSlice(o.Thresholds)
-				unit := prop.ReadText(o.Unit)
-				baseTone := readToneOrDefault(o.Tone)
-				_ = i18n.ResolveLocaleIn(c)
-				if !alive || !meter.Valid() || !known {
+				r := fact.Get()
+				if !alive || !meter.Valid() || !r.known {
 					return
 				}
-				target := (value - lo) / (hi - lo)
-				text := gaugeText(value, target, unit, o.Decimals)
-				_, band := gaugeBand(baseTone, thresholds, func(start float64) bool { return start <= value })
-				valText := text
-				if band != "" {
-					valText = text + " · " + band
+				valText := r.text
+				if r.band != "" {
+					valText += " · " + r.band
 				}
-				meter.Range(lo, hi, value).Value(valText)
+				meter.Range(r.lo, r.hi, r.value).Value(valText)
 			})
 		}
 		mountGroup := func() {
@@ -345,18 +334,11 @@ func mountGauge(readValue func() float64, valDyn bool, initValue float64, o Opti
 			})
 		}
 		if dynamicKnown {
-			knownMemo := ui.NewMemo(func() bool {
-				_, _, _, known := gaugeReading(readValue(), readFloatOrZero(o.Min), readFloatOrZero(o.Max), prop.ReadBool(o.Unknown))
-				return known
-			})
-			ui.Show(knownMemo, mountMeter, mountGroup)
+			ui.Show(known, mountMeter, mountGroup)
+		} else if known.Peek() {
+			mountMeter()
 		} else {
-			_, _, _, initKnown := gaugeReading(initValue, 0, 0, false)
-			if initKnown {
-				mountMeter()
-			} else {
-				mountGroup()
-			}
+			mountGroup()
 		}
 
 		dialAttrs := []s.Attr{s.NoShrink(true)}
@@ -365,26 +347,25 @@ func mountGauge(readValue func() float64, valDyn bool, initValue float64, o Opti
 				s.Height(24),
 				s.Width(func() s.Length {
 					tok := effectiveTokens.Get()
-					lo, hi, boundsKnown := resolveBounds(readFloatOrZero(o.Min), readFloatOrZero(o.Max), prop.ReadBool(o.Unknown))
-					finiteVal := uimath.IsFinite(initValue)
-					if valFinite != nil {
-						finiteVal = valFinite.Get()
-					}
-					known := boundsKnown && finiteVal
-					thresholds := readThresholdsSlice(o.Thresholds)
-					unit := prop.ReadText(o.Unit)
+					_ = c.Locale()
+					limits := bounds.Get()
+					thresholds := bands.Get()
+					unit := unitText.Get()
 					font := gaugeTokenFont(tok)
 					bodyAttr := gaugeTextAttr(font, tok.Typography.Body, s.Medium, true)
-					a := c.ShapeText(gaugeText(lo, 0, unit, o.Decimals), bodyAttr, 0).Width
-					b := c.ShapeText(gaugeText(hi, 1, unit, o.Decimals), bodyAttr, 0).Width
+					a := c.ShapeText(gaugeText(limits.lo, 0, unit, o.Decimals), bodyAttr, 0).Width
+					b := c.ShapeText(gaugeText(limits.hi, 1, unit, o.Decimals), bodyAttr, 0).Width
 					w := 28 + max(a, b)
-					if !known {
+					if !known.Get() {
 						w = max(w, 100)
 					}
-					if len(thresholds) > 0 {
+					if hasCaption(thresholds) {
 						captionAttr := gaugeTextAttr(font, tok.Typography.Caption, s.Medium, false)
 						var bw float32
 						for _, th := range thresholds {
+							if th.Label == "" {
+								continue
+							}
 							bw = max(bw, c.ShapeText(th.Label, captionAttr, 0).Width)
 						}
 						w += themepkg.SpaceControl + bw
@@ -397,7 +378,7 @@ func mountGauge(readValue func() float64, valDyn bool, initValue float64, o Opti
 			if o.Thresholds != nil {
 				dialAttrs = append(dialAttrs, s.Height(func() s.Length {
 					h := size
-					if len(o.Thresholds()) > 0 {
+					if hasCaption(bands.Get()) {
 						h += 26
 					}
 					return s.Px(h)
@@ -426,7 +407,7 @@ func mountGauge(readValue func() float64, valDyn bool, initValue float64, o Opti
 					st.hasPending = false
 				} else if st.hasPending {
 					at := motion.RetargetOrigin(st.pendingAt, now)
-					st.anim.Retarget(at, st.pendingTarget, freeze)
+					st.anim.Retarget(at, st.target, freeze)
 					st.hasPending = false
 				} else if freeze {
 					st.anim.Retarget(now, st.target, true)
@@ -447,20 +428,25 @@ func mountGauge(readValue func() float64, valDyn bool, initValue float64, o Opti
 			}
 			muted, ink, track := tok.Text.Muted, tok.Text.Primary, tok.Border.Base
 
-			// At the target, reuse the exact supplied reading and band. A
-			// fraction-to-units round trip can lose an endpoint or fall just
-			// below an equal-start threshold, besides repeating formatting.
 			readout, label, displayedTone := st.text, st.band, st.tone
-			if st.known && fraction != st.target {
-				rangeSpan := st.hi - st.lo
-				displayedTone, label = gaugeBand(st.baseTone, st.thresholds, func(start float64) bool {
-					return start <= st.lo || (fraction > 0 && start <= st.hi && (start-st.lo)/rangeSpan <= fraction)
-				})
-				var reading float64
-				if st.unit != "" {
-					reading = gaugeValueAtFraction(st.lo, st.hi, fraction)
+			if st.known && fraction == st.target {
+				st.endpoint, st.endpointValue, st.atEndpoint = fraction, st.value, true
+			} else if st.known {
+				var value float64
+				if st.atEndpoint && fraction == st.endpoint {
+					value = st.endpointValue
+					displayedTone, label = gaugeBand(st.baseTone, st.thresholds, func(start float64) bool { return start <= value })
+				} else {
+					st.atEndpoint = false
+					rangeSpan := st.hi - st.lo
+					displayedTone, label = gaugeBand(st.baseTone, st.thresholds, func(start float64) bool {
+						return start <= st.lo || (fraction > 0 && (start-st.lo)/rangeSpan <= fraction)
+					})
+					if st.unit != "" {
+						value = gaugeValueAtFraction(st.lo, st.hi, fraction)
+					}
 				}
-				readout = gaugeText(reading, fraction, st.unit, o.Decimals)
+				readout = gaugecore.FormatReading(value, fraction, st.unit, o.Decimals, st.readoutKey.text)
 			}
 
 			col := colors[0]
@@ -469,7 +455,6 @@ func mountGauge(readValue func() float64, valDyn bool, initValue float64, o Opti
 			}
 			if !st.known {
 				col = muted
-				readout = "—"
 			}
 
 			rtl := rtlSig.Peek()
@@ -523,15 +508,10 @@ func mountGauge(readValue func() float64, valDyn bool, initValue float64, o Opti
 
 	initialized := false
 	ui.Effect(func() {
-		rawVal := readValue()
-		rawMin := readFloatOrZero(o.Min)
-		rawMax := readFloatOrZero(o.Max)
-		rawUnknown := prop.ReadBool(o.Unknown)
-		rawThresholds := readThresholdsSlice(o.Thresholds)
-		unit := prop.ReadText(o.Unit)
-		baseTone := readToneOrDefault(o.Tone)
+		next := fact.Get()
+		thresholds := bands.Get()
 		isReduced := reduced.Get()
-		locale := i18n.ResolveLocaleIn(c)
+		_ = c.Locale()
 		_ = tokens.Get()
 		_ = c.Theme()
 		_ = rtlSig.Get()
@@ -541,44 +521,21 @@ func mountGauge(readValue func() float64, valDyn bool, initValue float64, o Opti
 			return
 		}
 
-		if !slices.Equal(st.thresholds, rawThresholds) {
-			st.thresholds = slices.Clone(rawThresholds)
-		}
-		thresholds := st.thresholds
-
-		lo, hi, value, known := gaugeReading(rawVal, rawMin, rawMax, rawUnknown)
-		rangeSpan := hi - lo
-		target := (value - lo) / rangeSpan
-		text := gaugeText(value, target, unit, o.Decimals)
-		tone, band := gaugeBand(baseTone, thresholds, func(start float64) bool { return start <= value })
-		if !known {
-			text = i18n.TextFor(locale, "gaugeUnavailable", nil)
-			band = ""
-		}
-
-		prevTarget := st.target
-		prevKnown := st.known
-		st.lo = lo
-		st.hi = hi
-		st.value = value
-		st.target = target
-		st.known = known
-		st.text = text
-		st.band = band
-		st.unit = unit
-		st.tone = tone
-		st.baseTone = baseTone
-
+		prev := st.reading
+		st.reading = next
+		st.thresholds = thresholds
 		freeze := isReduced || c.Instant() || c.WindowHidden().Peek()
-		if !known {
-			st.anim.Ready = false
+		if !next.known {
+			st.anim = gaugecore.Motion{}
+			st.atEndpoint = false
 			st.hasPending = false
 		} else if st.anim.Ready {
-			if freeze {
-				st.anim.Retarget(c.Now(), target, true)
+			// A fraction from a different domain no longer represents this reading.
+			if freeze || prev.lo != next.lo || prev.hi != next.hi {
+				st.anim.Retarget(c.Now(), next.target, true)
+				st.endpoint, st.endpointValue, st.atEndpoint = next.target, next.value, true
 				st.hasPending = false
-			} else if !prevKnown || target != prevTarget {
-				st.pendingTarget = target
+			} else if next.target != prev.target {
 				st.pendingAt = c.Now()
 				st.hasPending = true
 			}
@@ -623,14 +580,6 @@ func resolveBounds(rawMin, rawMax float64, unknown bool) (lo, hi float64, known 
 	return lo, hi, true
 }
 
-func gaugeReading(rawVal, rawMin, rawMax float64, unknown bool) (lo, hi, value float64, known bool) {
-	lo, hi, boundsKnown := resolveBounds(rawMin, rawMax, unknown)
-	if !boundsKnown || !uimath.IsFinite(rawVal) {
-		return 0, 100, 0, false
-	}
-	return lo, hi, min(max(rawVal, lo), hi), true
-}
-
 func gaugeValueAtFraction(lo, hi, fraction float64) float64 {
 	// Work from the nearer bound so cancellation in a wide range cannot
 	// destroy the value at the other endpoint during a retarget.
@@ -641,40 +590,18 @@ func gaugeValueAtFraction(lo, hi, fraction float64) float64 {
 	return math.FMA(fraction-1, span, hi)
 }
 
-func isNegZeroText(b []byte) bool {
-	if len(b) < 2 || b[0] != '-' {
-		return false
-	}
-	for _, c := range b[1:] {
-		if c != '0' && c != '.' {
-			return false
-		}
-	}
-	return true
-}
-
 func gaugeText(value, fraction float64, unit string, decimals int) string {
-	if unit == "" {
-		value = fraction * 100
-		unit = "%"
-	}
-	var buf [64]byte
-	out := strconv.AppendFloat(buf[:0], value, 'f', min(max(decimals, 0), 2), 64)
-	if isNegZeroText(out) {
-		out = out[1:]
-	}
-	out = append(out, unit...)
-	return string(out)
+	return gaugecore.FormatReading(value, fraction, unit, decimals, "")
 }
 
 func gaugeBand(defaultTone Tone, thresholds []GaugeThreshold, reached func(float64) bool) (Tone, string) {
-	tone, label, from := defaultTone, "", math.Inf(-1)
-	for _, b := range thresholds {
-		if uimath.IsFinite(b.From) && b.From >= from && reached(b.From) {
-			tone, label, from = b.Tone, b.Label, b.From
+	for i := len(thresholds) - 1; i >= 0; i-- {
+		b := thresholds[i]
+		if reached(b.From) {
+			return b.Tone, b.Label
 		}
 	}
-	return tone, label
+	return defaultTone, ""
 }
 
 func gaugeColor(tok *themepkg.Tokens, tone Tone) s.Color {
