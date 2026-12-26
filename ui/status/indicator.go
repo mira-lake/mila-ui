@@ -195,23 +195,22 @@ func watchCompletion(marker ui.Element, readState func() State, dynamic bool, re
 
 	c := ui.Current()
 	gate := overlay.TrackAvailability(marker, nil, nil)
-	ui.Watch(func() bool {
-		a := gate.Get()
-		return a.InView && !a.Hidden && !a.Inactive && !a.Disabled && !reduced.Get()
-	}, func(available, _ bool) {
-		if !available {
-			reveal.start = time.Time{}
-		}
-	})
-
+	// Only transitions between two visible, motion-enabled states can reveal
+	// completion. Reduced motion needs no paint-time availability updates.
+	const unavailable = -1
 	initialized := false
 	readers.WatchInt(func() int {
-		_ = gate.Get().Hidden
+		if reduced.Get() {
+			return unavailable
+		}
+		a := gate.Get()
+		if !a.InView || a.Hidden || a.Inactive || a.Disabled {
+			return unavailable
+		}
 		return int(readState())
-	}, func(next, _ int) {
+	}, func(next, prev int) {
 		reveal.start = time.Time{}
-		a := gate.Peek()
-		if initialized && State(next) == Done && a.InView && !a.Hidden && !a.Inactive && !a.Disabled && !reduced.Peek() {
+		if initialized && prev != unavailable && next == int(Done) {
 			reveal.start = c.Now()
 		}
 		initialized = true
