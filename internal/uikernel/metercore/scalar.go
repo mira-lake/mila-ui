@@ -392,20 +392,20 @@ func FormatThresholdPercent(threshold float64) string {
 	return strings.TrimSuffix(strconv.FormatFloat(threshold*100, 'f', 1, 64), ".0")
 }
 
-// FormatWindowPercent formats a clamped [0, 100] quota percentage, omitting a
-// trailing ".0".
+// FormatWindowPercent rounds a clamped [0, 100] quota percentage to the
+// nearest tenth, breaking ties to even and omitting a trailing ".0".
 func FormatWindowPercent(v float64) string {
-	return formatTenths(windowTenths(v))
+	return formatTenths(windowTenths(v), true)
 }
 
 func windowTenths(v float64) int {
-	return int(math.Round(ClampPercent(v) * 10))
+	return int(math.RoundToEven(ClampPercent(v) * 10))
 }
 
-func formatTenths(tenths int) string {
+func formatTenths(tenths int, compact bool) string {
 	var buf [6]byte
 	b := strconv.AppendInt(buf[:0], int64(tenths/10), 10)
-	if digit := tenths % 10; digit != 0 {
+	if digit := tenths % 10; !compact || digit != 0 {
 		b = append(b, '.', '0'+byte(digit))
 	}
 	return string(append(b, '%'))
@@ -450,7 +450,15 @@ func FormatCapacityBarLabel(label string, ratio float64, known bool, text string
 		return kernelbase.JoinMiddleDot(label, text)
 	}
 	pct := "—"
-	if known && IsFinite(ratio*100) {
+	if known && ratio >= 0 && ratio <= 1 {
+		// Converting a percentage to a ratio and back can move a tie by
+		// one ULP. Restore the midpoint only if it gives the same ratio.
+		percent := ratio * 100
+		if midpoint := (math.Floor(percent*10) + 0.5) / 10; midpoint/100 == ratio {
+			percent = midpoint
+		}
+		pct = formatTenths(windowTenths(percent), false)
+	} else if known && IsFinite(ratio*100) {
 		var buf [24]byte
 		pct = string(append(strconv.AppendFloat(buf[:0], ratio*100, 'f', 1, 64), '%'))
 	}

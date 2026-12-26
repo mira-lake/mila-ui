@@ -2,6 +2,7 @@ package metercore
 
 import (
 	"math"
+	"strings"
 	"testing"
 	"time"
 )
@@ -10,7 +11,14 @@ func TestComplementaryQuotaText(t *testing.T) {
 	for _, tc := range []struct {
 		rem        float64
 		left, used string
-	}{{0, "0%", "100%"}, {.05, "0.1%", "99.9%"}, {.15, "0.2%", "99.8%"}, {100, "100%", "0%"}} {
+	}{
+		{0, "0%", "100%"},
+		{.05, "0%", "100%"},
+		{.15, "0.2%", "99.8%"},
+		{10.25, "10.2%", "89.8%"},
+		{10.75, "10.8%", "89.2%"},
+		{100, "100%", "0%"},
+	} {
 		for _, mode := range []DisplayMode{DisplayUsed, DisplayRemaining} {
 			p := ProjectWindow(WindowInput{Remaining: tc.rem, ValueText: "host"}, 0, 0, mode)
 			want := tc.used
@@ -29,6 +37,29 @@ func TestComplementaryQuotaText(t *testing.T) {
 		p := ProjectWindow(w, 0, 0, DisplayUsed)
 		if p.Used != 0 || p.Tier != HealthUnknown || !p.HasElapsed || p.ValueText != "host" {
 			t.Errorf("unknown: %+v", p)
+		}
+	}
+}
+
+func TestQuotaHalfEvenMatchesMeterLabel(t *testing.T) {
+	for _, tc := range []struct {
+		remaining float64
+		label     string
+	}{
+		{.05, "0.0%"},
+		{.15, "0.2%"},
+		{10.25, "10.2%"},
+		{10.75, "10.8%"},
+		{27.24999, "27.2%"},
+		{27.25, "27.2%"},
+		{27.25001, "27.3%"},
+		{50.75, "50.8%"},
+	} {
+		p := ProjectWindow(WindowInput{Remaining: tc.remaining}, 0, 0, DisplayRemaining)
+		ratio, known := CapacityRatio(p.BarValue, 100, false)
+		label := FormatCapacityBarLabel("", ratio, known, "", false)
+		if label != tc.label || p.ValueText != strings.Replace(tc.label, ".0%", "%", 1) {
+			t.Errorf("remaining %g: row %q and meter %q, want %q", tc.remaining, p.ValueText, label, tc.label)
 		}
 	}
 }

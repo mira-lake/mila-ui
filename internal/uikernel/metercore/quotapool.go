@@ -98,7 +98,7 @@ func ProjectWindow(w WindowInput, parentWarnAt, parentDangerAt float64, mode Dis
 	} else {
 		// Derive both labels from rounded remaining quota so they add up to 100%.
 		remStr = FormatWindowPercent(rem)
-		usedStr = formatTenths(1000 - windowTenths(rem))
+		usedStr = formatTenths(1000-windowTenths(rem), true)
 		activeStr = usedStr
 		if isRemaining {
 			activeStr = remStr
