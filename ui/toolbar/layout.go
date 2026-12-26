@@ -18,21 +18,15 @@ type inlineNodeSnap struct {
 	kind       inlineNodeKind
 	itemKey    toolbarcore.ItemKey
 	flatIdx    int
-	groupIdx   int
-	itemIdx    int
 	width      float32
-	compact    bool
 	item       Item
 	inlineKind toolbarcore.InlineItemKind
 }
 
 type foldedItemSnap struct {
-	key      string
-	itemKey  toolbarcore.ItemKey
-	flatIdx  int
-	groupIdx int
-	itemIdx  int
-	item     Item
+	key     string
+	itemKey toolbarcore.ItemKey
+	item    Item
 }
 
 type foldedGroupSnap struct {
@@ -44,18 +38,16 @@ type foldedGroupSnap struct {
 }
 
 type layoutSnapshot struct {
-	budget           float32
-	moreW            float32
-	collapseChrome   bool
-	hasMore          bool
-	nodes            []inlineNodeSnap
-	nodeKeys         []string
-	nodeByKey        map[string]inlineNodeSnap
-	inlineByItemKey  map[toolbarcore.ItemKey]inlineNodeSnap
+	moreW          float32
+	collapseChrome bool
+	hasMore        bool
+	nodes          []inlineNodeSnap
+	nodeKeys       []string
+	nodeByKey      map[string]*inlineNodeSnap
+
 	foldedGroups     []foldedGroupSnap
 	foldedGroupByKey map[string]foldedGroupSnap
-	foldedItemByKey  map[string]foldedItemSnap
-	foldedByItemKey  map[toolbarcore.ItemKey]foldedItemSnap
+	foldedItemByKey  map[string]*foldedItemSnap
 }
 
 func (m *toolbarMount) computeLayoutSnapshot() *layoutSnapshot {
@@ -66,7 +58,10 @@ func (m *toolbarMount) computeLayoutSnapshot() *layoutSnapshot {
 	if explicitW <= 0 {
 		boundsW = m.rootSize.Get().Width
 	}
-	wW := m.winSize.Get().Width
+	var wW float32
+	if explicitW <= 0 && boundsW <= 0 && m.availability.Get().BeforeLayout {
+		wW = m.winSize.Get().Width
+	}
 	sz := m.opts.Size
 	chrome := m.opts.Chrome
 	fs := m.readFontSize.Get()
@@ -78,141 +73,85 @@ func (m *toolbarMount) computeLayoutSnapshot() *layoutSnapshot {
 		ControlHeight: sz.Height(),
 		Chrome:        chrome,
 	})
-	partitionToolbar(m.c.Value(), &m.measureTable, tok, &m.core.Layout, grps, budgetRes.Budget, budgetRes.MoreW, fs, sz)
+	partitionToolbar(m.c.Value(), &m.measureTable, tok, &m.core, grps, budgetRes.Budget, budgetRes.MoreW, fs, sz)
 	layout := &m.core.Layout
-
-	focusID := m.core.FocusKey.ID
-	if ik := m.activeInline.Peek(); ik.ID != "" {
-		focusID = ik.ID
-	}
-	m.core.SlotIndex.IndexInlineSlots(layout, focusID, func(gi, ii int) string {
-		return grps[gi].Items[ii].ID
-	})
 	defer m.core.SlotIndex.Reset()
 
-	nodes := make([]inlineNodeSnap, 0, len(grps)*2)
-	nodeKeys := make([]string, 0, len(grps)*2)
-	nodeByKey := make(map[string]inlineNodeSnap, len(grps)*2)
-	inlineByItemKey := make(map[toolbarcore.ItemKey]inlineNodeSnap, len(grps)*2)
-
+	if budgetRes.Budget <= 0 {
+		return &layoutSnapshot{collapseChrome: true}
+	}
+	kept, folded := 0, 0
+	for gi := range layout.GroupCount() {
+		span := layout.Group(gi)
+		kept += span.Kept()
+		folded += span.Folded
+	}
+	out := &layoutSnapshot{
+		moreW: budgetRes.MoreW, collapseChrome: budgetRes.CollapseChrome, hasMore: layout.HasOverflow(),
+		nodes:     make([]inlineNodeSnap, 0, kept+len(grps)),
+		nodeKeys:  make([]string, 0, kept+len(grps)),
+		nodeByKey: make(map[string]*inlineNodeSnap, kept+len(grps)),
+	}
+	if folded > 0 {
+		out.foldedGroups = make([]foldedGroupSnap, 0, len(grps))
+		out.foldedGroupByKey = make(map[string]foldedGroupSnap, len(grps))
+		out.foldedItemByKey = make(map[string]*foldedItemSnap, folded)
+	}
+	add := func(node inlineNodeSnap) {
+		out.nodes = append(out.nodes, node)
+		out.nodeKeys = append(out.nodeKeys, node.key)
+		out.nodeByKey[node.key] = &out.nodes[len(out.nodes)-1]
+	}
+	defer m.core.OverflowGroups.Reset()
 	var sepTracker toolbarcore.GroupSeparatorTracker
 	for gi := range layout.GroupCount() {
 		span := layout.Group(gi)
 		grp := &grps[gi]
 		if _, sep, seq := sepTracker.Next(span.Kept() > 0); sep {
-			k := toolbarcore.ScopedKey("sep", grp.ID, seq)
-			sn := inlineNodeSnap{key: k, kind: inlineNodeDivider}
-			nodes = append(nodes, sn)
-			nodeKeys = append(nodeKeys, k)
-			nodeByKey[k] = sn
+			add(inlineNodeSnap{key: toolbarcore.ScopedKey("sep", grp.ID, seq), kind: inlineNodeDivider})
 		}
-		for ii := range span.Count {
-			flatIdx := span.Start + ii
-			fit := layout.Item(flatIdx)
+		groupKey := m.core.OverflowGroups.Next(grp.ID)
+		var fg foldedGroupSnap
+		if span.Folded > 0 {
+			fg = foldedGroupSnap{
+				key:       toolbarcore.EncodeScopedKey("ovf-grp", groupKey),
+				label:     grp.Label,
+				separator: len(out.foldedGroups) > 0,
+				items:     make([]foldedItemSnap, 0, span.Folded),
+				leadSlot:  toolbarcore.GroupUsesLeadingSlot(layout, gi, func(ii int) bool { return itemMeta(grp.Items[ii]).UsesLeadingSlot() }),
+			}
+		}
+		for ii, src := range grp.Items {
+			idx := span.Start + ii
+			ik := toolbarcore.InlineItemKey(0, src.ID, src.Label, idx, m.core.SlotIndex.FirstSlot(src.ID))
+			k := ik.ElementKey()
+			fit := layout.Item(idx)
 			if !fit.Kept {
+				fg.items = append(fg.items, foldedItemSnap{key: k, itemKey: ik, item: src})
+				out.foldedItemByKey[k] = &fg.items[len(fg.items)-1]
 				continue
 			}
-			src := grp.Items[ii]
-			ik := toolbarcore.InlineItemKey(0, src.ID, src.Label, flatIdx, m.core.SlotIndex.FirstSlot(src.ID))
 			if fit.Compact {
 				src.ShowLabel = false
 			}
-			k := ik.ElementKey()
-			sn := inlineNodeSnap{
-				key:        k,
-				kind:       inlineNodeItem,
-				itemKey:    ik,
-				flatIdx:    flatIdx,
-				groupIdx:   gi,
-				itemIdx:    ii,
-				width:      fit.Width,
-				compact:    fit.Compact,
-				item:       src,
-				inlineKind: itemMeta(src).InlineKind(),
-			}
-			nodes = append(nodes, sn)
-			nodeKeys = append(nodeKeys, k)
-			nodeByKey[k] = sn
-			inlineByItemKey[ik] = sn
-		}
-	}
-
-	hasMore := layout.HasOverflow()
-	var foldedGroups []foldedGroupSnap
-	var foldedGroupByKey map[string]foldedGroupSnap
-	var foldedItemByKey map[string]foldedItemSnap
-	var foldedByItemKey map[toolbarcore.ItemKey]foldedItemSnap
-
-	if hasMore {
-		m.core.OverflowGroups.Reset()
-		m.core.OverflowItems.Reset()
-		defer m.core.OverflowGroups.Reset()
-		defer m.core.OverflowItems.Reset()
-
-		foldedGroups = make([]foldedGroupSnap, 0, layout.GroupCount())
-		foldedGroupByKey = make(map[string]foldedGroupSnap, layout.GroupCount())
-		foldedItemByKey = make(map[string]foldedItemSnap, 8)
-		foldedByItemKey = make(map[toolbarcore.ItemKey]foldedItemSnap, 8)
-
-		var ovfSep toolbarcore.GroupSeparatorTracker
-		for gi := range layout.GroupCount() {
-			span := layout.Group(gi)
-			show, sep, _ := ovfSep.Next(span.Folded > 0)
-			if !show {
-				continue
-			}
-			grp := &grps[gi]
-			gKey := toolbarcore.EncodeScopedKey("ovf-grp", m.core.OverflowGroups.Next(grp.ID))
-			leadSlot := toolbarcore.GroupUsesLeadingSlot(layout, gi, func(ii int) bool {
-				return itemMeta(grp.Items[ii]).UsesLeadingSlot()
+			add(inlineNodeSnap{
+				key: k, kind: inlineNodeItem, itemKey: ik, flatIdx: idx,
+				width: fit.Width, item: src, inlineKind: itemMeta(src).InlineKind(),
 			})
-			fItems := make([]foldedItemSnap, 0, span.Folded)
-			for ii := range span.Count {
-				flatIdx := span.Start + ii
-				if layout.Item(flatIdx).Kept {
-					continue
-				}
-				src := grp.Items[ii]
-				ik := toolbarcore.InlineItemKey(0, src.ID, src.Label, flatIdx, m.core.SlotIndex.FirstSlot(src.ID))
-				iKey := toolbarcore.EncodeScopedKey("ovf-item", m.core.OverflowItems.Next(src.ID))
-				fi := foldedItemSnap{
-					key:      iKey,
-					itemKey:  ik,
-					flatIdx:  flatIdx,
-					groupIdx: gi,
-					itemIdx:  ii,
-					item:     src,
-				}
-				fItems = append(fItems, fi)
-				foldedItemByKey[iKey] = fi
-				foldedByItemKey[ik] = fi
-			}
-			fg := foldedGroupSnap{
-				key:       gKey,
-				label:     grp.Label,
-				separator: sep,
-				leadSlot:  leadSlot,
-				items:     fItems,
-			}
-			foldedGroups = append(foldedGroups, fg)
-			foldedGroupByKey[gKey] = fg
+		}
+		if len(fg.items) > 0 {
+			out.foldedGroups = append(out.foldedGroups, fg)
+			out.foldedGroupByKey[fg.key] = fg
 		}
 	}
+	return out
+}
 
-	return &layoutSnapshot{
-		budget:           budgetRes.Budget,
-		moreW:            budgetRes.MoreW,
-		collapseChrome:   budgetRes.CollapseChrome,
-		hasMore:          hasMore,
-		nodes:            nodes,
-		nodeKeys:         nodeKeys,
-		nodeByKey:        nodeByKey,
-		inlineByItemKey:  inlineByItemKey,
-		foldedGroups:     foldedGroups,
-		foldedGroupByKey: foldedGroupByKey,
-		foldedItemByKey:  foldedItemByKey,
-		foldedByItemKey:  foldedByItemKey,
+func (s *layoutSnapshot) node(key string) inlineNodeSnap {
+	if n := s.nodeByKey[key]; n != nil {
+		return *n
 	}
+	return inlineNodeSnap{}
 }
 
 func (m *toolbarMount) applyRootStyle() {

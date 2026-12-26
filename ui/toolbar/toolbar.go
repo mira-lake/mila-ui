@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/toolbarcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
@@ -140,7 +141,7 @@ func (st *State) Dismiss() {
 
 // Item describes one command, persistent toggle, immediate switch, or submenu
 // inside a Toolbar Group. Use a stable, unique ID for action dispatch and
-// identity across edits. An unnamed inline item uses its source slot and label.
+// identity across edits. An unnamed item uses its source slot and label in both placements.
 type Item struct {
 	// ID uniquely identifies this item across dynamic edits and is passed to Options.OnAction.
 	ID string
@@ -152,7 +153,8 @@ type Item struct {
 	Tooltip string
 	// Icon optionally renders the item's SVG glyph inline and in the overflow menu.
 	Icon *ui.SVG
-	// IconBadge optionally overlays a compact corner indicator onto Icon.
+	// IconBadge overlays a compact indicator onto Icon. Text pills and larger
+	// counts occupy a separate inline slot.
 	IconBadge *badge.Item
 	// Badge optionally renders a trailing pill or indicator inline and in the overflow menu.
 	Badge *badge.Item
@@ -229,7 +231,9 @@ type Options struct {
 	MenuWidth float32
 	// MenuMaxHeight caps popup scroll height in DIP when positive; zero uses the default menu height limit.
 	MenuMaxHeight float32
-	// OnAction receives the activated Item.ID (or nested menu.Entry.ID) after leaf confirmation.
+	// OnAction runs once per confirmed leaf activation, after any Item.OnClick.
+	// It receives the Item.ID or nested menu.Entry.ID, including the empty
+	// string for anonymous items, both inline and in the overflow menu.
 	OnAction func(id string)
 }
 
@@ -262,21 +266,21 @@ func Toolbar[V ui.ListValue[Group]](state *State, groups V, o Options) ui.Elemen
 }
 
 type toolbarMount struct {
-	c                 weak.Pointer[ui.Context]
-	state             *State
-	opts              Options
-	readGroups        func() []Group
-	root              ui.Element
-	disProbe          ui.Element
-	tokens            ui.Reader[*theme.Tokens]
-	reduced           ui.Reader[bool]
-	dirReader         ui.Reader[ui.Direction]
-	winHidden         ui.Reader[bool]
-	winSize           ui.Reader[ui.Size]
-	rootSize          ui.Reader[ui.Size]
-	rootInView        ui.Reader[bool]
-	barDisabled       ui.Reader[bool]
-	layoutHiddenMemo  *ui.Memo[bool]
+	c            weak.Pointer[ui.Context]
+	state        *State
+	opts         Options
+	readGroups   func() []Group
+	root         ui.Element
+	disProbe     ui.Element
+	tokens       ui.Reader[*theme.Tokens]
+	reduced      ui.Reader[bool]
+	dirReader    ui.Reader[ui.Direction]
+	availability *overlay.AvailabilityGate
+	winSize      ui.Reader[ui.Size]
+	rootSize     ui.Reader[ui.Size]
+
+	barDisabled ui.Reader[bool]
+
 	nativeBarDisabled *ui.Memo[bool]
 	effDisabled       *ui.Memo[bool]
 	readFontSize      *ui.Memo[float32]
@@ -285,11 +289,11 @@ type toolbarMount struct {
 	nodeKeysMemo      ui.Reader[[]string]
 	moreSlotKeyMemo   *ui.Memo[string]
 
-	core           toolbarcore.State
-	measureTable   textmeasure.Table
-	moreGenSig     *ui.Signal[uint64]
-	activeInline   *ui.Signal[toolbarcore.ItemKey]
-	laidOutSig     *ui.Signal[bool]
+	core         toolbarcore.State
+	measureTable textmeasure.Table
+	moreGenSig   *ui.Signal[uint64]
+	activeInline *ui.Signal[toolbarcore.ItemKey]
+
 	alive          bool
 	syncingPopups  bool
 	hadFocusWithin bool
@@ -301,7 +305,11 @@ type toolbarMount struct {
 }
 
 func (m *toolbarMount) syncUnavailable() bool {
-	if !m.alive || m.winHidden.Peek() || m.layoutHiddenMemo.Peek() {
+	if !m.alive {
+		return true
+	}
+	a := m.availability.Peek()
+	if a.Hidden || (!a.BeforeLayout && !a.InView) {
 		return true
 	}
 	ui.Flush()
@@ -333,12 +341,7 @@ func (m *toolbarMount) closeInlineMenusExcept(keepKey string) {
 func mountToolbar(state *State, readGroups func() []Group, dynamic bool, o Options) ui.Element {
 	c := ui.Current()
 	if dynamic {
-		source := readGroups
-		groups := ui.NewMemoFunc(func() *[]Group {
-			v := source()
-			return &v
-		}, nil)
-		readGroups = func() []Group { return *groups.Get() }
+		readGroups = readers.MemoFunc(readGroups, nil).Get
 	}
 
 	root := ui.Row().Style(
@@ -373,24 +376,24 @@ func mountToolbar(state *State, readGroups func() []Group, dynamic bool, o Optio
 	}
 
 	m := &toolbarMount{
-		c:             weak.Make(c),
-		state:         state,
-		opts:          o,
-		readGroups:    readGroups,
-		root:          root,
-		disProbe:      disProbe,
-		tokens:        tokens,
-		reduced:       motion.Reduced(),
-		dirReader:     mount.WatchDirection(c, root),
-		winHidden:     c.WindowHidden(),
-		winSize:       c.Size(),
-		rootSize:      root.Size(),
-		rootInView:    root.InView(ui.InViewOptions{}),
-		barDisabled:   barDisabled,
-		moreSig:       moreSig,
-		moreGenSig:    ui.NewSignal[uint64](0).OwnedWrite(),
-		activeInline:  ui.NewSignal(toolbarcore.ItemKey{}).OwnedWrite(),
-		laidOutSig:    ui.NewSignal(false).OwnedWrite(),
+		c:          weak.Make(c),
+		state:      state,
+		opts:       o,
+		readGroups: readGroups,
+		root:       root,
+		disProbe:   disProbe,
+		tokens:     tokens,
+		reduced:    motion.Reduced(),
+		dirReader:  mount.WatchDirection(c, root),
+
+		winSize:  c.Size(),
+		rootSize: root.Size(),
+
+		barDisabled:  barDisabled,
+		moreSig:      moreSig,
+		moreGenSig:   ui.NewSignal[uint64](0).OwnedWrite(),
+		activeInline: ui.NewSignal(toolbarcore.ItemKey{}).OwnedWrite(),
+
 		alive:         true,
 		inlineHandles: map[string]*inlineSlotHandle{},
 	}
@@ -410,46 +413,10 @@ func mountToolbar(state *State, readGroups func() []Group, dynamic bool, o Optio
 		clear(m.inlineHandles)
 	})
 
-	// After the first layout commit, if the toolbar mounted inside a hidden
-	// ancestor (zero layout height), retire any initial MoreOpen intent without
-	// disabling normal visible first frames.
-	c.Post(func() {
-		if !m.alive {
-			return
-		}
-		c.Post(func() {
-			if !m.alive {
-				return
-			}
-			if !m.laidOutSig.Peek() && m.rootSize.Peek().Height <= 0 {
-				if m.state != nil {
-					m.state.SetMoreOpen(false)
-				} else {
-					m.moreSig.Set(false)
-				}
-			}
-		})
-	})
-
-	readers.WatchBool(func() bool {
-		return m.rootSize.Get().Height > 0
-	}, func(laidOut, _ bool) {
-		if m.alive && laidOut && !m.laidOutSig.Peek() {
-			m.laidOutSig.Set(true)
-		}
-	})
-
-	m.layoutHiddenMemo = ui.NewMemo(func() bool {
-		h := m.rootSize.Get().Height
-		iv := m.rootInView.Get()
-		if m.laidOutSig.Get() {
-			return h <= 0 || !iv
-		}
-		return false
-	})
-
+	m.availability = overlay.TrackAvailability(root, barDisabled, nil)
 	m.nativeBarDisabled = ui.NewMemo(func() bool {
-		return m.winHidden.Get() || m.layoutHiddenMemo.Get()
+		a := m.availability.Get()
+		return a.Hidden || (!a.BeforeLayout && !a.InView)
 	})
 	m.effDisabled = ui.NewMemo(func() bool {
 		return m.nativeBarDisabled.Get() || m.barDisabled.Get()
@@ -474,7 +441,7 @@ func mountToolbar(state *State, readGroups func() []Group, dynamic bool, o Optio
 			}
 			if m.activeInline.Peek() != (toolbarcore.ItemKey{}) {
 				m.syncingPopups = true
-				m.activeInline.Set(toolbarcore.ItemKey{})
+				m.clearInline()
 				m.closeInlineMenusExcept("")
 				m.syncingPopups = false
 			}
@@ -507,63 +474,28 @@ func mountToolbar(state *State, readGroups func() []Group, dynamic bool, o Optio
 }
 
 func (m *toolbarMount) bindDismissWatch() {
-	type dismissKey struct {
-		dis          bool
-		hasMore      bool
-		moreOpen     bool
-		inlineKey    toolbarcore.ItemKey
-		inlineActive bool
-	}
-	readers.WatchChange(func() any {
-		dis := m.effDisabled.Get()
-		sn := m.layoutMemo.Get()
-		moreOpen := m.moreSig.Get()
-		curInline := m.activeInline.Get()
-		inlineOK := false
-		if curInline != (toolbarcore.ItemKey{}) {
-			if node, kept := sn.inlineByItemKey[curInline]; kept && node.inlineKind == toolbarcore.InlineSubmenu && !itemMeta(node.item).Unavailable() {
-				inlineOK = true
-			}
+	readers.WatchBool(func() bool {
+		return m.moreSig.Get() && (!m.layoutMemo.Get().hasMore || m.effDisabled.Get())
+	}, func(dismiss, _ bool) {
+		if dismiss && m.alive && !m.syncingPopups && (!m.layoutMemo.Peek().hasMore || m.syncUnavailable()) {
+			m.moreSig.Set(false)
 		}
-		return dismissKey{
-			dis:          dis,
-			hasMore:      sn.hasMore,
-			moreOpen:     moreOpen,
-			inlineKey:    curInline,
-			inlineActive: inlineOK,
+	})
+	readers.WatchBool(func() bool {
+		key := m.activeInline.Get()
+		if key == (toolbarcore.ItemKey{}) {
+			return false
 		}
-	}, func() {
-		if !m.alive || m.syncingPopups {
+		node := m.layoutMemo.Get().nodeByKey[key.ElementKey()]
+		return node == nil || node.inlineKind != toolbarcore.InlineSubmenu || itemMeta(node.item).Unavailable() || m.effDisabled.Get()
+	}, func(dismiss, _ bool) {
+		if !dismiss || !m.alive || m.syncingPopups {
 			return
 		}
-		sn := m.layoutMemo.Peek()
-		curInline := m.activeInline.Peek()
-		disNow := m.effDisabled.Peek() && m.syncUnavailable()
-		if disNow || !sn.hasMore {
-			if m.moreSig.Peek() {
-				m.moreSig.Set(false)
-			}
-		}
-		if disNow {
-			if curInline != (toolbarcore.ItemKey{}) {
-				m.syncingPopups = true
-				m.activeInline.Set(toolbarcore.ItemKey{})
-				m.closeInlineMenusExcept("")
-				m.syncingPopups = false
-			}
-			return
-		}
-		if curInline != (toolbarcore.ItemKey{}) {
-			node, kept := sn.inlineByItemKey[curInline]
-			if !kept || node.inlineKind != toolbarcore.InlineSubmenu || itemMeta(node.item).Unavailable() {
-				m.syncingPopups = true
-				m.activeInline.Set(toolbarcore.ItemKey{})
-				if h := m.inlineHandles[curInline.ElementKey()]; h != nil && h.openSig != nil && h.openSig.Peek() {
-					h.openSig.Set(false)
-				}
-				m.syncingPopups = false
-			}
-		}
+		m.syncingPopups = true
+		m.clearInline()
+		m.closeInlineMenusExcept("")
+		m.syncingPopups = false
 	})
 }
 
@@ -601,4 +533,9 @@ func (m *toolbarMount) bindFocusWithinWatch() {
 			})
 		}
 	})
+}
+
+func (m *toolbarMount) clearInline() {
+	m.activeInline.Set(toolbarcore.ItemKey{})
+	m.core.InlineKey = toolbarcore.ItemKey{}
 }
