@@ -726,16 +726,17 @@ func TestColorResolutionAndHoldContrast(t *testing.T) {
 
 	// Trailing, visibility, footer icon, and halo helpers.
 	lightPal := sampleHoldPalette(false, false, false)
-	_ = ResolveTrailingIconInk(TrailingHoverOnly, lightPal.SurfaceOverlay, lightPal.DisabledIcon, lightPal.TextMuted, lightPal.TextPrimary, lightPal.SurfaceOverlay, lightPal.SelectionText, true, true, false)
-	_ = ResolveTrailingIconInk(TrailingWatermark, lightPal.SurfaceOverlay, lightPal.DisabledIcon, lightPal.TextMuted, lightPal.TextPrimary, lightPal.SurfaceOverlay, lightPal.SelectionText, false, false, true)
-	_ = ResolveTrailingIconInk(TrailingWatermark, lightPal.SurfaceOverlay, lightPal.DisabledIcon, lightPal.TextMuted, lightPal.TextPrimary, lightPal.SurfaceOverlay, lightPal.SelectionText, true, true, false)
-	_ = ResolveTrailingIconInk(TrailingWatermark, lightPal.SurfaceOverlay, lightPal.DisabledIcon, lightPal.TextMuted, lightPal.TextPrimary, lightPal.SurfaceOverlay, lightPal.SelectionText, false, false, false)
+	lightBackdrop := InkBackdrop{lightPal.SurfaceOverlay, lightPal.SurfaceOverlay}
+	_ = ResolveTrailingIconInk(TrailingHoverOnly, lightPal.SurfaceOverlay, lightPal.DisabledIcon, lightPal.TextMuted, lightPal.TextPrimary, lightBackdrop, lightPal.SelectionText, true, true, false)
+	_ = ResolveTrailingIconInk(TrailingWatermark, lightPal.SurfaceOverlay, lightPal.DisabledIcon, lightPal.TextMuted, lightPal.TextPrimary, lightBackdrop, lightPal.SelectionText, false, false, true)
+	_ = ResolveTrailingIconInk(TrailingWatermark, lightPal.SurfaceOverlay, lightPal.DisabledIcon, lightPal.TextMuted, lightPal.TextPrimary, lightBackdrop, lightPal.SelectionText, true, true, false)
+	_ = ResolveTrailingIconInk(TrailingWatermark, lightPal.SurfaceOverlay, lightPal.DisabledIcon, lightPal.TextMuted, lightPal.TextPrimary, lightBackdrop, lightPal.SelectionText, false, false, false)
 
 	for _, vis := range []bool{false, true} {
 		for _, act := range []bool{false, true} {
 			for _, hi := range []bool{false, true} {
 				for _, dis := range []bool{false, true} {
-					_ = ResolveVisibilityInk(lightPal.TextPrimary, lightPal.TextSecondary, lightPal.TextMuted, lightPal.StatusInfoText, lightPal.DisabledIcon, lightPal.SurfaceOverlay, lightPal.SelectionText, vis, act, hi, dis, hi)
+					_ = ResolveVisibilityInk(lightPal.TextPrimary, lightPal.TextSecondary, lightPal.TextMuted, lightPal.StatusInfoText, lightPal.DisabledIcon, lightBackdrop, lightPal.SelectionText, vis, act, hi, dis, hi)
 				}
 			}
 		}
@@ -896,5 +897,35 @@ func BenchmarkDisabledRow(b *testing.B) {
 	for b.Loop() {
 		st := ResolveItemStyle(&p.ItemStylePalette, false, false, false, true)
 		ResolveEntryVisuals(&p.EntryVisualPalette, st, EntryVisualInput{Disabled: true})
+	}
+}
+
+func TestNarrowTranslucentHighlightContrast(t *testing.T) {
+	p := sampleHoldPalette(false, false, true)
+	p.SurfaceOverlay = testRGB(119, 119, 119, 250)
+	p.SurfaceHover = testRGBA{}
+	p.TextMuted, p.TextPrimary, p.SelectionMark = rgbaWhite, rgbaWhite, rgbaWhite
+	st := ResolveItemStyle(&p.ItemStylePalette, false, true, false, false)
+	v := ResolveEntryVisuals(&p.EntryVisualPalette, st, EntryVisualInput{Highlighted: true})
+	eye := ResolveVisibilityInk(p.TextPrimary, p.TextSecondary, p.TextMuted, p.StatusInfoText, p.DisabledIcon, v.Backdrop, p.SelectionText, true, false, true, false, v.FitSupporting)
+	trail := ResolveTrailingIconInk(TrailingWatermark, p.SurfaceOverlay, p.DisabledIcon, p.TextMuted, v.Foreground, v.Backdrop, p.SelectionText, v.FitSupporting, true, false)
+	for _, host := range []testRGBA{rgbaBlack, rgbaWhite} {
+		bg := wcag21Composite(v.Fill, wcag21Composite(p.SurfaceOverlay, host))
+		for name, ink := range map[string]testRGBA{"secondary": v.Secondary, "description": v.Description, "icon": v.IconColor, "check": v.CheckInk, "visibility": eye, "trailing": trail} {
+			if cr := wcag21ContrastRatio(ink, bg); cr < contrastNormalText {
+				t.Errorf("%s ink %v on %v: %.3f, want at least %.1f", name, ink, bg, cr, contrastNormalText)
+			}
+		}
+	}
+}
+
+func TestInkInsideBackdropInterval(t *testing.T) {
+	ink := testRGB(117, 117, 117, 255)
+	if wcag21ContrastRatio(ink, rgbaBlack) < contrastNormalText || wcag21ContrastRatio(ink, rgbaWhite) < contrastNormalText {
+		t.Fatal("expected both endpoint ratios to pass")
+	}
+	backdrop := InkBackdrop{rgbaBlack, rgbaWhite}
+	if backdrop.accepts(ink, contrastNormalText) {
+		t.Fatal("ink can disappear on an intermediate host")
 	}
 }
