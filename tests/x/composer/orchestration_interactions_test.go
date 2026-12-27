@@ -15,7 +15,7 @@ import (
 	"github.com/mira-lake/mila-ui/x/composer"
 )
 
-func TestQueueHoverOverlaysTitleAndHighlightsWithdraw(t *testing.T) {
+func TestQueueHoverFitsTitleAndHighlightsWithdraw(t *testing.T) {
 	const title = "Review the attachment and verify the full queue title"
 	f, tt := setupOrchestration(t, 760, 480, func(f *orchFixture) {
 		f.dark = true
@@ -36,9 +36,6 @@ func TestQueueHoverOverlaysTitleAndHighlightsWithdraw(t *testing.T) {
 	if !ok || text.X+text.W <= remove.Bounds.X {
 		t.Fatalf("the resting title should extend underneath the action layer: title=%v remove=%v", text, remove.Bounds)
 	}
-	if got, _ := tt.AccessByRole(ui.RoleText, title); got.Bounds != text {
-		t.Fatalf("revealing actions moved the title from %v to %v", text, got)
-	}
 	steer, ok := tt.AccessByRole(ui.RoleButton, "Send immediately")
 	if !ok {
 		t.Fatal("missing first action on hover")
@@ -57,6 +54,10 @@ func TestQueueHoverOverlaysTitleAndHighlightsWithdraw(t *testing.T) {
 		return count
 	}
 	edge := steer.Bounds.X
+	got := tt.MustAccessByRole(ui.RoleText, title).Bounds
+	if got.X != text.X || got.Y != text.Y || got.H != text.H || got.W <= 0 || got.X+got.W > edge {
+		t.Errorf("title must keep its origin and fit before the first action: resting=%v revealed=%v edge=%g", text, got, edge)
+	}
 	if titleInk(resting, text.X, edge-8) == 0 || titleInk(resting, edge, text.X+text.W) == 0 {
 		t.Fatal("test title should paint on both sides of the action boundary")
 	}
@@ -85,6 +86,46 @@ func TestQueueHoverOverlaysTitleAndHighlightsWithdraw(t *testing.T) {
 	if !f.state.HasActiveCheckout() || f.state.Text != title || f.changes != 1 {
 		t.Fatal("clicking the overlaid arrow should withdraw the block to the editor")
 	}
+}
+
+func TestQueueNarrowMergedPillFitsTitleWithFourActions(t *testing.T) {
+	const title = "补全输入框测试"
+	_, tt := setupOrchestration(t, 420, 480, func(f *orchFixture) {
+		first := f.state.EnqueueBlock(title, nil, nil)
+		f.state.MergeBlocks(f.state.EnqueueBlock("extra", nil, nil).ID, first.ID)
+	})
+	const label = "#1 " + title
+	pill := queuePillBounds(t, tt, label)
+	resting := tt.MustAccessByRole(ui.RoleText, title).Bounds
+	minTitle := ui.ShapeRichText([]ui.Span{{Text: "补…"}}, s.Of(
+		s.FontSize(theme.TokensFor(theme.Theme(false)).Typography.Caption), s.FontWeight(500)), 0).Width
+	assertExpanded := func() {
+		t.Helper()
+		if got := queuePillBounds(t, tt, label); got != pill {
+			t.Fatalf("opening actions changed pill from %v to %v", pill, got)
+		}
+		got := tt.MustAccessByRole(ui.RoleText, title).Bounds
+		for _, action := range []string{"Send immediately", "Withdraw to edit", "Split merged turn", "Remove block"} {
+			button := tt.MustAccessByRole(ui.RoleButton, action)
+			if button.Offscreen || button.Bounds.X < got.X+got.W || button.Bounds.X+button.Bounds.W > pill.X+pill.W {
+				t.Errorf("action %q at %v must fit after title %v inside pill %v", action, button.Bounds, got, pill)
+			}
+		}
+		if got.W < minTitle {
+			t.Errorf("title width %g cannot fit first character and ellipsis (%g)", got.W, minTitle)
+		}
+	}
+	tt.MoveTo(pill.Center())
+	tt.Advance(200 * time.Millisecond)
+	assertExpanded()
+	tt.MoveTo(ui.Point{Y: 400})
+	tt.Advance(200 * time.Millisecond)
+	if got := tt.MustAccessByRole(ui.RoleText, title).Bounds; got != resting {
+		t.Fatalf("leaving the pill did not restore its title: got %v, want %v", got, resting)
+	}
+	tt.MustFocus(label)
+	tt.Advance(200 * time.Millisecond)
+	assertExpanded()
 }
 
 func TestQueuePillBoundsStayFixedOnHoverAndFocus(t *testing.T) {
@@ -151,6 +192,19 @@ func TestQueuePillBoundsStayFixedOnHoverAndFocus(t *testing.T) {
 			assertBounds("focus transition")
 			tt.Advance(200 * time.Millisecond)
 			assertBounds("focus")
+			img := tt.Image()
+			ink := theme.Theme(false).Focus
+			for _, pt := range []ui.Point{
+				{X: first.Center().X, Y: first.Y},
+				{X: first.Center().X, Y: first.Y + first.H - 1},
+				{X: first.X, Y: first.Center().Y},
+				{X: first.X + first.W - 1, Y: first.Center().Y},
+			} {
+				pixel := img.RGBAAt(int(pt.X), int(pt.Y))
+				if pixel.R != ink.R || pixel.G != ink.G || pixel.B != ink.B {
+					t.Errorf("missing focus ring at %v: got %v, want %v", pt, pixel, ink)
+				}
+			}
 			if !tt.HasText("Split") {
 				t.Fatal("keyboard focus did not reveal the merged pill actions")
 			}
@@ -166,6 +220,41 @@ func TestQueuePillBoundsStayFixedOnHoverAndFocus(t *testing.T) {
 				t.Fatalf("drop at the original neighbor center did not merge the turns: changes=%d blocks=%+v", f.changes, blocks)
 			}
 		})
+	}
+}
+
+func TestQueueScrollResetsOnlyOnFullClear(t *testing.T) {
+	seed := func(f *orchFixture) {
+		for range 6 {
+			f.state.EnqueueBlock("turn", nil, nil)
+		}
+	}
+	f, tt := setupOrchestration(t, 490, 480, seed)
+	first := queuePillBounds(t, tt, "#1 turn")
+	tt.Scroll(first.Center(), 2000, 0)
+	tt.Frame()
+	last := queuePillBounds(t, tt, "#6 turn")
+	if !tt.MustAccessNamed("#1 turn").Offscreen {
+		t.Fatal("expected the first turn outside the scrolled viewport")
+	}
+	added := f.state.EnqueueBlock("extra", nil, nil)
+	tt.Frame()
+	if got := queuePillBounds(t, tt, "#6 turn"); got != last {
+		t.Errorf("host append moved the last visible turn from %v to %v", last, got)
+	}
+	if _, ok := f.state.RemoveBlock(added.ID); !ok {
+		t.Fatal("could not remove appended turn")
+	}
+	tt.Frame()
+	if got := queuePillBounds(t, tt, "#6 turn"); got != last {
+		t.Errorf("partial removal moved the last visible turn from %v to %v", last, got)
+	}
+	f.state.ClearOrchestration()
+	seed(f)
+	tt.Frame()
+	tt.Frame()
+	if got := queuePillBounds(t, tt, "#1 turn"); got != first {
+		t.Errorf("same-frame clear and refill left the first turn at %v, want %v", got, first)
 	}
 }
 

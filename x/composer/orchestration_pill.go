@@ -105,7 +105,8 @@ func renderOrchBlockPill(
 		pill.Label(fmt.Sprintf("#%d %s", turnIdx, short))
 	}
 	if !o.disabled {
-		pill.Focusable()
+		// Keep all four sides inside the fixed-height scroll viewport.
+		pill.Focusable().FocusRingOffset(-tok.Focus.Width)
 		if state.orch.orchFocusID == blk.ID {
 			c.Post(func() {
 				if pill.Valid() {
@@ -230,7 +231,10 @@ func renderOrchBlockPill(
 	}
 
 	pill.Children(func() {
-		content := renderOrchPillContent(blk, turnIdx, access, batchProg, tok, colors.Peek().text)
+		canSteer := o.Orchestration.OnSteer != nil && o.status != StatusSubmitting && !access.silentBatch
+		compactActions := canAct && isMerged && canSteer && pillW == orchPillWidthNarrow
+		showDetails := func() bool { return !canAct || !hovered() }
+		content := renderOrchPillContent(blk, turnIdx, access, batchProg, tok, colors.Peek().text, showDetails, compactActions)
 		// Only the content glides. The pill and its native action hit targets
 		// take their new slot immediately, including during rapid deletion.
 
@@ -247,14 +251,17 @@ func renderOrchBlockPill(
 			ui.Show(hovered, func() {
 				ui.OnCleanup(func() { activeHint.Set(&orchActionHint{}) })
 				tok := *tokens.Peek()
+				// Reserve the actual button widths so the title ellipsizes before them.
+				gap := orchMicroBtnGap
+				if compactActions {
+					// Four buttons need tighter spacing to leave a glyph and an ellipsis.
+					gap /= 2
+				}
 				tray := ui.Row().
 					Key("actions").
-					Style(s.Position(s.Absolute), s.InsetStart(0), s.InsetEnd(0), s.Top(0), s.Bottom(0), s.Padding(0, orchPillInset),
-						s.Align(s.Center), s.Justify(s.End), s.Gap(orchMicroBtnGap), s.Opacity(expandT.Get)).PassThrough(true).Disabled(func() bool { return !hovered() })
-				actionCount := 0
+					Style(s.NoShrink(true), s.Align(s.Center), s.Gap(gap), s.Opacity(expandT.Get)).PassThrough(true).Disabled(func() bool { return !hovered() })
 				tray.Children(func() {
 					action := func(key string, icon *ui.SVG, labelKey string, tone theme.Tone, onClick func()) {
-						actionCount++
 						renderOrchMicroAction(state, blk.ID, tok, key+keyPart(blk.ID), icon, composerText(labelKey, nil), tone, activeHint, onClick)
 					}
 					if access.checkedOut {
@@ -266,7 +273,7 @@ func renderOrchBlockPill(
 							})
 						return
 					}
-					if o.Orchestration.OnSteer != nil && o.status != StatusSubmitting && !access.silentBatch {
+					if canSteer {
 						steerLabel, steerTone := "composerOrchSteer", tok.Status.Info
 						if isBarrier {
 							steerLabel, steerTone = "composerOrchSteerBarrier", tok.Status.Warning
@@ -337,33 +344,6 @@ func renderOrchBlockPill(
 							})
 					}
 				})
-				if actionCount > 0 {
-					ui.OnCleanup(func() {
-						if content.Valid() {
-							content.Mask()
-						}
-					})
-					ui.Effect(func() {
-						// Fade the last few DIPs of the visible title, then clear
-						// only the content underneath the rendered buttons.
-						contentWidth := pillW - 2*(orchPillInset+orchPillBorder)
-						const fadeWidth float32 = 6
-						actionWidth := float32(actionCount)*(orchMicroBtnSize+orchMicroBtnGap) - orchMicroBtnGap
-						edge := contentWidth - actionWidth
-						angle := float32(90)
-						if dir.Get() == ui.RightToLeft {
-							angle = 270
-						}
-						opaque := theme.WithAlpha8(tokens.Get().Text.Primary, 255)
-						content.Mask(ui.Mask{Image: ui.LinearGradient{
-							From:  opaque,
-							To:    opaque.Alpha(1 - expandT.Get()),
-							Angle: angle,
-							Start: (edge - fadeWidth) / contentWidth,
-							End:   edge / contentWidth,
-						}})
-					})
-				}
 			})
 		}
 	})
@@ -411,7 +391,7 @@ func bindOrchReorderKeys(pill ui.Element, state *State, o OrchestrationOptions, 
 	}
 }
 
-func renderOrchPillContent(blk composercore.TurnBlock, turnIdx int, access orchBlockAccess, batchProg composercore.BatchProgress, tok theme.Tokens, textCol s.Color) ui.Element {
+func renderOrchPillContent(blk composercore.TurnBlock, turnIdx int, access orchBlockAccess, batchProg composercore.BatchProgress, tok theme.Tokens, textCol s.Color, showDetails func() bool, compactActions bool) ui.Element {
 	return ui.Row().Key("content").Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(4)).Children(func() {
 		switch {
 		case access.checkedOut:
@@ -463,12 +443,19 @@ func renderOrchPillContent(blk composercore.TurnBlock, turnIdx int, access orchB
 				}).Style(s.Height(16), s.Padding(0, 4), s.Justify(s.Center), s.Background(neutralFace(tok, tok.Status.Info.Surface)), s.FontFeatures("tnum"))
 			}
 		default:
-			// Neutral turn number badge
-			tag.Tag(fmt.Sprintf("%d", turnIdx), tag.Options{
-				Tone:       func() tag.Tone { return tag.Neutral },
-				Size:       tag.Micro,
-				Borderless: true,
-			}).Style(s.Size(16, 16), s.Padding(0), s.Justify(s.Center), s.Background(tok.Surface.Subtle), s.FontFeatures("tnum"))
+			subtle := tok.Surface.Subtle
+			number := func() {
+				tag.Tag(fmt.Sprintf("%d", turnIdx), tag.Options{
+					Tone:       func() tag.Tone { return tag.Neutral },
+					Size:       tag.Micro,
+					Borderless: true,
+				}).Style(s.Size(16, 16), s.Padding(0), s.Justify(s.Center), s.Background(subtle), s.FontFeatures("tnum"))
+			}
+			if compactActions {
+				ui.Show(showDetails, number)
+			} else {
+				number()
+			}
 
 			label := blk.ShortLabel(0)
 			if label == "" {
@@ -476,19 +463,25 @@ func renderOrchPillContent(blk composercore.TurnBlock, turnIdx int, access orchB
 			}
 			ui.Text(label).Style(s.FontSize(tok.Typography.Caption), s.FontWeight(500), s.TextColor(textCol), s.MinWidth(0), s.Shrink(1), s.SingleLine(true), s.Ellipsis("…"))
 
-			if attCount := blockAttachmentCount(blk); attCount > 0 {
-				ui.Row().Style(s.Align(s.Center), s.Gap(2), s.NoShrink(true)).Children(func() {
-					ui.Icon(icons.Paperclip()).Style(s.Width(10), s.Height(10), s.TextColor(tok.Text.Muted)).AccessHidden(true)
-					ui.Textf("%d", attCount).Style(s.FontSize(tok.Typography.Micro), s.FontWeight(600), s.FontFeatures("tnum"), s.TextColor(tok.Text.Muted), s.SingleLine(true))
-				})
-			}
+			attCount, messages := blockAttachmentCount(blk), len(blk.Messages)
+			if attCount > 0 || messages > 1 {
+				muted, micro := tok.Text.Muted, tok.Typography.Micro
+				ui.Show(showDetails, func() {
+					if attCount > 0 {
+						ui.Row().Style(s.Align(s.Center), s.Gap(2), s.NoShrink(true)).Children(func() {
+							ui.Icon(icons.Paperclip()).Style(s.Width(10), s.Height(10), s.TextColor(muted)).AccessHidden(true)
+							ui.Textf("%d", attCount).Style(s.FontSize(micro), s.FontWeight(600), s.FontFeatures("tnum"), s.TextColor(muted), s.SingleLine(true))
+						})
+					}
 
-			if len(blk.Messages) > 1 {
-				tag.Tag(fmt.Sprintf("+%d", len(blk.Messages)), tag.Options{
-					Tone:       func() tag.Tone { return tag.Neutral },
-					Size:       tag.Micro,
-					Borderless: true,
-				}).Style(s.Height(16), s.Padding(0, 4), s.Justify(s.Center), s.Background(tok.Surface.Subtle), s.FontFeatures("tnum"))
+					if messages > 1 {
+						tag.Tag(fmt.Sprintf("+%d", messages), tag.Options{
+							Tone:       func() tag.Tone { return tag.Neutral },
+							Size:       tag.Micro,
+							Borderless: true,
+						}).Style(s.Height(16), s.Padding(0, 4), s.Justify(s.Center), s.Background(subtle), s.FontFeatures("tnum"))
+					}
+				})
 			}
 		}
 	})
