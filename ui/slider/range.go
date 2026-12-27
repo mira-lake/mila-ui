@@ -621,7 +621,7 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 				if drawDis {
 					h, a, f = 0, 0, false
 				}
-				paintPrecisionThumb(p, cx, cy, h, a, f, pal)
+				paintPrecisionThumb(p, tok, cx, cy, h, a, f, pal)
 			}
 			if lowOnTop {
 				drawThumb(1, x1)

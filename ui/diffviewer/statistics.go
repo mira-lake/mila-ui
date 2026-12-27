@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -272,10 +273,7 @@ func statsContent(data ui.Reader[*statsReading], isOpen func() bool, colors func
 			for i := range 5 {
 				ui.Box().Style(s.Width(5), s.Height(8), theme.Style(func(tok *theme.Tokens) s.Attr {
 					cell := data.Get().cells[i]
-					ink, bright := tok.Border.Base, tok.Border.Strong
-					if tok.Traits.FlatRestingSurfaces && !tok.HighContrast {
-						ink, bright = tok.Border.Strong, tok.Text.Secondary
-					}
+					ink, bright := themerecipe.DiffStatsPendingInks(tok)
 					switch cell {
 					case diffviewercore.BarCellPendingBright:
 						ink = bright

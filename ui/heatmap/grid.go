@@ -13,6 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -499,16 +500,13 @@ func renderHeatmapCell(ctrl *heatmapController, geomMemo *ui.Memo[*heatmapGeomet
 			highlight := ctrl.highlightSig.Peek()
 			dimmed := highlight != 0 && highlight != level+1
 			if dimmed {
-				fill = base0.Mix(fill, 0.2)
+				fill = themerecipe.HeatmapDimmedFill(base0, fill)
 			}
 			if effDisabled {
-				fill = base0.Mix(fill, 0.4)
+				fill = theme.DisabledValueColor(base0, fill)
 			}
-			focusColor := paintutil.Color(pt, tok.Focus.Ring)
-			if pressed && !effDisabled {
-				fill = fill.Mix(focusColor, 0.4)
-			} else if hovered && !effDisabled {
-				fill = fill.Mix(focusColor, 0.2)
+			if !effDisabled {
+				fill = themerecipe.HeatmapInteractiveFill(tok, pt, fill, hovered, pressed)
 			}
 			if wave.initial && !effReduced {
 				r.Y += (1 - progress) * 3
@@ -522,10 +520,10 @@ func renderHeatmapCell(ctrl *heatmapController, geomMemo *ui.Memo[*heatmapGeomet
 			if zeroOutline && level == 0 && !selected {
 				outline := paintutil.Color(pt, tok.Border.Hairline)
 				if dimmed {
-					outline = base0.Mix(outline, 0.35)
+					outline = themerecipe.HeatmapDimmedZeroOutline(base0, outline)
 				}
 				if effDisabled {
-					outline = base0.Mix(outline, 0.4)
+					outline = theme.DisabledValueColor(base0, outline)
 				}
 				p.Border(r, outline, theme.BorderWidthBase, radius)
 			}

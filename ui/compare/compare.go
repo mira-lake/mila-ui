@@ -762,17 +762,16 @@ func Compare(position *ui.Signal[float64], o Options, before, after func()) ui.E
 				hoverLevel, pressLevel, focused = 0, 0, false
 			}
 			paintCompareDivider(p, r, pal, dividerPaintParams{
-				shown:        st.posAnim.Peek(),
-				railHidden:   st.railHiddenSig.Peek(),
-				handleOnly:   st.mode == comparecore.HandleOnly,
-				radius:       st.radius,
-				rtl:          st.rtl.Peek(),
-				edge:         st.edge,
-				hoverLevel:   hoverLevel,
-				pressLevel:   pressLevel,
-				focused:      focused,
-				highContrast: tok.HighContrast,
-				chevronPath:  &st.chevronPath,
+				shown:       st.posAnim.Peek(),
+				railHidden:  st.railHiddenSig.Peek(),
+				handleOnly:  st.mode == comparecore.HandleOnly,
+				radius:      st.radius,
+				rtl:         st.rtl.Peek(),
+				edge:        st.edge,
+				hoverLevel:  hoverLevel,
+				pressLevel:  pressLevel,
+				focused:     focused,
+				chevronPath: &st.chevronPath,
 			})
 		})
 

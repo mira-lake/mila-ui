@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/sliderface"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -57,58 +58,11 @@ var (
 	elasticPullSpring = ui.Animation{Spring: ui.SpringOptions{Duration: 420 * time.Millisecond, Bounce: .18, Precision: .05}}
 )
 
-func elasticQuietColor(tok *theme.Tokens, native *ui.Theme) s.Color {
-	return paintutil.Color(native, tok.Border.Control)
-}
-
-type elasticPalette struct {
-	quietInk      s.Color
-	neighborInk   s.Color
-	filledBase    s.Color
-	active        s.Color
-	waveHighlight s.Color
-}
-
-func resolveElasticPalette(tok *theme.Tokens, native *ui.Theme, custom s.Color, disabled bool) elasticPalette {
+func resolveElasticPalette(tok *theme.Tokens, native *ui.Theme, custom s.Color, disabled bool) themerecipe.ElasticSliderPlan {
 	if tok == nil {
 		tok = theme.TokensPtrFor(native)
 	}
-	primary := paintutil.Color(native, tok.Text.Primary)
-	canvas := paintutil.Color(native, tok.Surface.Canvas)
-	disIcon := paintutil.Color(native, tok.Disabled.Icon)
-	quietInk := elasticQuietColor(tok, native)
-	neighborInk := quietInk.Mix(primary, .30)
-
-	customColor := custom.IsSet()
-	active := paintutil.Color(native, custom)
-	if !customColor {
-		active = primary
-	}
-	// Keep filled ticks unmistakably distinct from quiet unfilled ticks while
-	// leaving luminous headroom for the value indicator and hover wave crest.
-	filledBase := quietInk.Mix(active, .82)
-	if customColor {
-		filledBase = quietInk.Mix(active, .86)
-	}
-	// Unfilled ticks catch a neutral specular highlight under the pointer so
-	// the wave stays lively without leaking custom accent hue past the marker.
-	waveHighlight := primary
-	if disabled {
-		active = disIcon
-		// Derive the disabled ramp monotonically from canvas toward Disabled.Icon
-		// so empty neighbors never appear brighter than filled ticks on any theme.
-		quietInk = canvas.Mix(active, .38)
-		neighborInk = quietInk.Mix(active, .28)
-		filledBase = quietInk.Mix(active, .72)
-		waveHighlight = active
-	}
-	return elasticPalette{
-		quietInk:      quietInk,
-		neighborInk:   neighborInk,
-		filledBase:    filledBase,
-		active:        active,
-		waveHighlight: waveHighlight,
-	}
+	return themerecipe.ElasticSliderPalette(tok, native, custom, disabled)
 }
 
 // ElasticSlider sets a caller-owned value with a segmented horizontal track,
@@ -649,18 +603,18 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 		}
 
 		for _, bar := range bars {
-			unfilledInk := pal.quietInk.Mix(pal.neighborInk, .30*bar.RestCrest)
+			unfilledInk := pal.QuietInk.Mix(pal.NeighborInk, .30*bar.RestCrest)
 			if bar.UnfilledGlow > 0 && !drawDis {
-				unfilledInk = unfilledInk.Mix(pal.waveHighlight, min(1, bar.UnfilledGlow)*.70)
+				unfilledInk = unfilledInk.Mix(pal.WaveHighlight, min(1, bar.UnfilledGlow)*.70)
 			}
-			filledInk := pal.filledBase.Mix(pal.active, min(1, bar.RestCrest*.65+bar.FilledGlow))
+			filledInk := pal.FilledBase.Mix(pal.Active, min(1, bar.RestCrest*.65+bar.FilledGlow))
 			ink := unfilledInk.Mix(filledInk, bar.LitFrac)
 			if bar.Alpha < 1 {
 				ink = ink.Alpha(bar.Alpha)
 			}
 			p.Fill(sliderface.FromCoreRect(bar.Rect), ink, bar.Rounding)
 		}
-		p.Fill(sliderface.FromCoreRect(frame.MarkerRect), pal.active, frame.MarkerRadius)
+		p.Fill(sliderface.FromCoreRect(frame.MarkerRect), pal.Active, frame.MarkerRadius)
 		if drawFocused {
 			sliderface.PaintFocus(p, sliderface.FromCoreRect(frame.FocusRect), 0, focus)
 		}

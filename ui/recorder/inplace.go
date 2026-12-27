@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -308,9 +309,11 @@ func inPlaceRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Eleme
 				}
 				tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
 				paused := curGlyphState.paused || dis || winHidden.Peek() || !winActive.Peek()
+				now := p.Now()
+				bounds := toCoreRect(r)
 				pf := recordercore.SampleInPlacePulse(
-					toCoreRect(r), p.Now(), curGlyphState.snap.RecordingAt, inPlacePulsePeriod,
-					curGlyphState.signal, paused, tok.Traits.StrokeElevation,
+					bounds, now, curGlyphState.snap.RecordingAt, inPlacePulsePeriod,
+					curGlyphState.signal, paused, false,
 				)
 				if !pf.Visible {
 					pulsePacer.Cancel()
@@ -321,8 +324,12 @@ func inPlaceRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Eleme
 				} else {
 					pulsePacer.Cancel()
 				}
-				blueMark := paintutil.Color(p.Theme(), tok.Accent.Blue.Mark)
-				p.Border(fromCoreRect(pf.Ring), blueMark.Alpha(pf.Alpha), 2.0, pf.Ring.H/2)
+				ringColor := themerecipe.RecorderPulseColor(
+					tok, p.Theme(), bounds.X, bounds.Y, bounds.W, bounds.H,
+					now.Sub(curGlyphState.snap.RecordingAt),
+					inPlacePulsePeriod, curGlyphState.signal, paused,
+				)
+				p.Border(fromCoreRect(pf.Ring), ringColor, 2.0, pf.Ring.H/2)
 			})
 
 			glyphEl, glyphStop = mountInPlaceGlyphs(c, b, tokens, metrics, func() inPlaceGlyphState {

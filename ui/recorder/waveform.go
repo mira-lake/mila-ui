@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -169,11 +170,7 @@ func waveform(
 		}
 
 		tok, _ := paintutil.LiveTokens(p, baseTokens.Peek(), nil, winActive.Peek())
-		muted := paintutil.Color(p.Theme(), tok.Chart.Grid)
-		ink := paintutil.Color(p.Theme(), tok.Text.Primary)
-		if tok.HighContrast {
-			muted = paintutil.Color(p.Theme(), tok.Chart.Baseline)
-		}
+		muted, ink := themerecipe.RecorderWaveformInks(tok, p.Theme())
 
 		var frame recordercore.WaveformFrame
 		recordercore.BuildWaveformFrame(&frame, &wm.core, toCoreRect(r), amp, now, reduced, paused)

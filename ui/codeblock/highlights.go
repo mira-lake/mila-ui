@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uikernel/codeblockcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -182,13 +183,11 @@ func applyCodeHighlights(
 		st.highlightSpansValid = true
 	}
 
-	shade := tok.Accent.Blue.SurfacePressed
-	markLines := codeblockcore.UseGutterMarks(len(st.staticSpans) > 0, hasCustomTheme, codeblockcore.Style(style), codeblockcore.ColorMode(colorMode), tok.Traits.FlatRestingSurfaces)
-	if tok.Traits.FlatRestingSurfaces {
-		shade = tok.Selection.TextSurface
-		if markLines {
-			shade = tok.Focus.Ring
-		}
+	plan := themerecipe.CodeHighlight(&tok, len(st.staticSpans) > 0, hasCustomTheme, codeblockcore.Style(style), codeblockcore.ColorMode(colorMode))
+	markLines := plan.GutterMark.IsSet()
+	shade := plan.LineWash
+	if markLines {
+		shade = plan.GutterMark
 	}
 
 	step := codeblockcore.PulseStep{Line: -1}
@@ -225,14 +224,8 @@ func applyCodeHighlights(
 		}
 	}
 
-	pulseBase := tok.Accent.Blue.Mark
-	pulseWash := tok.Accent.Blue.SurfacePressed
-	switch {
-	case tok.Mode == theme.AppearanceLight:
-		pulseWash = tok.Selection.SurfacePressed
-	case tok.Traits.FlatRestingSurfaces:
-		pulseBase, pulseWash = tok.Focus.Ring, tok.Selection.TextSurface
-	}
+	pulseBase := plan.PulseBase
+	pulseWash := plan.PulseWash
 	var pulseColor s.Color
 	pulseLine := -1
 	if pulseStrength > 0 && step.Line >= 0 && step.Line < st.lines {

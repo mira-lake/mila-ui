@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/recordercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -35,10 +36,7 @@ func inPlaceFaceColors(tok theme.Tokens, appearance Appearance, phase Phase, dis
 		} else if hovered {
 			bg = blue.SurfaceHover
 		}
-		edge = blue.Border
-		if tok.HighContrast || hovered || pressed {
-			edge = blue.Mark
-		}
+		edge = themerecipe.RecorderRecordingEdge(&tok, hovered, pressed)
 		return bg, edge, blue.Text
 
 	case Processing:
@@ -62,11 +60,7 @@ func inPlaceFaceColors(tok theme.Tokens, appearance Appearance, phase Phase, dis
 
 		case Soft:
 			if disabled {
-				edge = s.Transparent
-				if tok.Traits.StrokeElevation {
-					edge = tok.Disabled.Border
-				}
-				return tok.Disabled.Surface, edge, tok.Disabled.Icon
+				return tok.Disabled.Surface, themerecipe.RecorderSoftEdge(&tok, true, false, false), tok.Disabled.Icon
 			}
 			bg = tok.Surface.Subtle
 			switch {
@@ -76,17 +70,7 @@ func inPlaceFaceColors(tok theme.Tokens, appearance Appearance, phase Phase, dis
 				bg = tok.Surface.Hover
 			}
 			bg = tok.RestingSurface(bg)
-			edge = s.Transparent
-			if tok.Traits.StrokeElevation {
-				switch {
-				case pressed:
-					edge = tok.Action.GhostBorderPressed
-				case hovered:
-					edge = tok.Border.Strong
-				default:
-					edge = tok.Border.Subtle
-				}
-			}
+			edge = themerecipe.RecorderSoftEdge(&tok, false, hovered, pressed)
 			return bg, edge, tok.Text.Primary
 
 		default: // Outline

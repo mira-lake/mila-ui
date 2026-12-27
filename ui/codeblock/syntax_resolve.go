@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uikernel/codeblockcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -100,8 +101,7 @@ func applyNamedSyntaxFace(face *ui.Theme, style CodeStyle, dark bool) bool {
 	face.AccentText = fromCoreRGBA(coreFace.AccentText)
 	face.InactiveAccent = fromCoreRGBA(coreFace.InactiveAccent)
 	face.Focus = fromCoreRGBA(coreFace.Focus)
-	face.Selection = theme.WithAlpha8(face.Accent, codeblockcore.SelectionAlpha)
-	face.Scrollbar = theme.WithAlpha8(face.Text, codeblockcore.ScrollbarAlpha)
+	face.Selection, face.Scrollbar = themerecipe.CodeSyntaxChromeAlpha(face.Accent, face.Text)
 	face.Inverse, face.InverseText = s.Color{}, s.Color{}
 	return true
 }
@@ -124,7 +124,7 @@ func applyCodeChromeInk(face *ui.Theme) {
 	face.Text = codeReadable(face.Text, background, theme.ContrastPole(background))
 	face.TextMuted = codeReadable(face.TextMuted, background, face.Text)
 	face.Accent = codeReadable(face.Accent, background, face.Text)
-	face.AccentHover, face.AccentPressed = face.Accent.Mix(face.Text, .1), face.Accent.Mix(face.Text, .2)
+	face.AccentHover, face.AccentPressed = themerecipe.CodeChromeAccentStates(face.Accent, face.Text)
 	face.AccentText = theme.ContrastPole(face.Accent)
 	face.InactiveAccent = face.Accent
 }
@@ -358,14 +358,5 @@ func fitCodeInkDual(preferred, bg1, bg2 s.Color, minContrast float64, fallback s
 }
 
 func codeReadable(c, background, ink s.Color) s.Color {
-	for range 25 {
-		if theme.ContrastRatio(c, background) >= theme.ContrastNormalText {
-			return c
-		}
-		c = c.Mix(ink, .08)
-	}
-	if theme.ContrastRatio(ink, background) >= theme.ContrastNormalText {
-		return ink
-	}
-	return theme.ContrastPole(background)
+	return themerecipe.CodeReadableInk(c, background, ink)
 }

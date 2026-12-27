@@ -568,8 +568,8 @@ func (bc *sliderBubbleController) update(in bubbleUpdateInput) slidercore.Bubble
 
 	pal := resolvePrecisionPalette(in.tok, in.tok.Native, in.disabled)
 	nextStyle := bubbleVisualStyle{
-		bg:          pal.bubbleBg,
-		fg:          pal.bubbleFg,
+		bg:          pal.BubbleBg,
+		fg:          pal.BubbleFg,
 		captionSize: captionSize,
 	}
 	if prev := bc.styleSig.Peek(); prev == nil || *prev != nextStyle {

@@ -373,10 +373,10 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 						for _, b := range thresholds {
 							paint.grid.drawDashedHLine(p, r.X, r.X+r.W, chart.Y(r, y.At(b.value)), 1.25, 5, 4, paintutil.Color(p.Theme(), b.rule))
 						}
-						paint.draw(p, q, r, o, areaOptions, highlighted, selected, t.Chart.Cursor, t.Surface.Canvas, t.Chart.Baseline, t.Traits.FlatRestingSurfaces, drawZero, zeroAt, avoid)
+						paint.draw(p, q, r, o, areaOptions, highlighted, selected, t, drawZero, zeroAt, avoid)
 					})
 					paint.layout = s.layoutRevision()
-					paint.drawMarkers(p, q, r, o, highlighted, selected, t.Surface.Canvas, t.Traits.FlatRestingSurfaces)
+					paint.drawMarkers(p, q, r, o, highlighted, selected, t)
 					if q < 1 {
 						guard.next(p)
 					} else if animatingReadout {

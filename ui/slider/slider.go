@@ -401,7 +401,7 @@ func Slider(value *ui.Signal[float64], minVal, maxVal float64, o Options) ui.Ele
 			thumbX := slidercore.ThumbCenterX(r.X, r.W, inset, visFrac)
 			fillStart := slidercore.PrecisionFillStart(r.X, r.W, inset, rtl)
 			paintPrecisionTrack(p, r, inset, cy, pal, ticks, fillStart, thumbX)
-			paintPrecisionThumb(p, thumbX, cy, drawHover, drawActive, drawFocused, pal)
+			paintPrecisionThumb(p, tok, thumbX, cy, drawHover, drawActive, drawFocused, pal)
 		})
 
 		return control, tokens, disReader
