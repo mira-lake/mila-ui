@@ -24,7 +24,7 @@ Read [docs/overview.md](docs/overview.md) for the complete size-tier table, repr
 
 ## Live Component Browser
 
-Search the [Gallery](https://ui.withmila.dev/) by form code, compare appearances, and copy the Go code for a control. The same examples run locally with `CGO_ENABLED=0 go run ./cmd/gallery`.
+Search the [Gallery](https://ui.withmila.dev/) by form code, compare appearances, and copy the Go code for a control. With Go 1.27.3 or later, run the same examples from the repository root with `CGO_ENABLED=0 go run ./cmd/gallery`.
 
 Read the [code documentation](docs/README.md) for component guides, package boundaries and SDK behavior.
 

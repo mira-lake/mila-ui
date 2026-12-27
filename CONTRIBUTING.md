@@ -120,9 +120,23 @@ Before adding or revising UI copy, check `scripts/locale_glossary.json` and run 
 
 ## Pre-Merge & Stage-Review Verification
 
+Use Go 1.27.3 or later. The repository's `go.work` links the library to the
+Gallery, its fonts and the test suites. Keep workspace mode enabled for
+checkout commands such as `go build -tags e2e ./cmd/gallery`. Consumers only
+need the root module. The MCP server remains in that module and reads a
+local checkout.
+
+At the repository root, `go test ./...` covers the root module. To include
+the nested modules, run
+
+```sh
+go test ./... ./cmd/gallery/... ./internal/gallery/... ./internal/galleryfont/... ./tests/...
+```
+
 Run `scripts/check.sh` for a fast native Gallery build. For a changed behavior,
 pass the relevant Go tests, for example `scripts/check.sh quick ./tests/button`.
-The quick path checks the diff for whitespace errors and uses per-worktree build
+The quick path checks the diff for whitespace errors, builds and vets the root
+module with `GOWORK=off`, then runs the requested checks using per-worktree build
 scratch with the shared Go build cache. Combine
 finished branches locally and exercise the affected behavior on the combined
 result.
@@ -159,7 +173,8 @@ and passing receipts under `mila-checks/` in the shared Git directory.
   (`size_gate.py --profile probe`; growth beyond a profile's review threshold
   prints a warning for reviewers, while forbidden dependency paths fail), Go
   vet, package tests, Gallery catalog
-  tests (when applicable), `go tool mygo vet .`, and a native Gallery build.
+  tests (when applicable), `go tool mygo vet` for each module, and a native
+  Gallery build.
 - The full check (`scripts/check.sh full` or `MILA_FULL_VERIFY=1 git push`)
   also runs the documentation examples, visual regression tests, full sharded
   Gallery tests, Gallery Wasm build and Node Wasm tests. Use it for releases
