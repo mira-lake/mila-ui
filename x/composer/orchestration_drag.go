@@ -85,7 +85,7 @@ func stepOrchDrag(state *State, o resolvedOptions, track ui.Element, pills []ui.
 	// event to the original pill. Retire on the outside press itself.
 	track.OnPressOutside(cancel)
 	track.OnShortcut(0, ui.KeyEscape, cancel)
-	track.ObserveInput(func(ev ui.InputEvent) {
+	mount.ObserveInput(track, func(ev ui.InputEvent) {
 		switch ev.Kind {
 		case ui.InputPointerDown:
 			if ev.Button != 0 {

@@ -9,6 +9,7 @@ import (
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
@@ -539,7 +540,7 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 	var pending folderEdit
 	var repeated bool
 	hub := overlay.NewInputHub()
-	wrap.ObserveInput(func(ev ui.InputEvent) { hub.Dispatch(ev) })
+	mount.ObserveInput(wrap, func(ev ui.InputEvent) { hub.Dispatch(ev) })
 	// Native commands cancel our preedit even when compose and command
 	// arrive before a frame can publish the intermediate marked range.
 	source := overlay.TrackEditSourceOn(editor.Element, hub, func(ev ui.InputEvent, _ bool, direct bool) {
