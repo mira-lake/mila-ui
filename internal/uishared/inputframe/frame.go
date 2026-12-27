@@ -44,7 +44,6 @@ type FieldFrame struct {
 	FocusWithin bool
 	Disabled    bool
 	Invalid     bool
-	FilledQuiet bool
 	Radius      float32
 	Grouped     bool
 	Left        bool
@@ -87,9 +86,7 @@ func (state FieldState) Frame(frame ui.Element, notched bool, custom s.Color) Fi
 	case Filled:
 		f.Background = tok.FilledSurface()
 		if !custom.IsSet() && !f.Invalid && !readOnly && !disabled {
-			var width float32
-			f.Edge, width = themerecipe.FilledEdge(tok, f.FocusWithin)
-			f.FilledQuiet = width == 0
+			f.Edge = themerecipe.FilledEdge(tok, f.FocusWithin)
 		}
 	default:
 		if !notched {

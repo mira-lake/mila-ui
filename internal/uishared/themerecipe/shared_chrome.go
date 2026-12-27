@@ -37,12 +37,12 @@ func SelectedActionEdge(tok *theme.Tokens) s.Color {
 	return s.Transparent
 }
 
-// FilledEdge returns the visible stroke width, independent of layout space.
-func FilledEdge(tok *theme.Tokens, focused bool) (s.Color, float32) {
+// FilledEdge returns the resting or focused border of an enabled filled field.
+func FilledEdge(tok *theme.Tokens, focused bool) s.Color {
 	if focused || tok.HighContrast {
-		return tok.Border.Strong, theme.BorderWidthBase
+		return tok.Border.Strong
 	}
-	return s.Transparent, 0
+	return s.Transparent
 }
 
 // DangerTileEdge separates a destructive icon tile from its backdrop.

@@ -17,7 +17,7 @@ func TestSharedPaintIndependentTraits(t *testing.T) {
 	tok.Selection.Outline = s.Palette.Accent
 	tok.Action.GhostBorderHover = s.Palette.Focus
 	tok.Action.GhostBorderPressed = s.P3(1, 0, 0)
-	tok.Border.Strong = s.Transparent
+	tok.Border.Strong = s.RGB(19, 55, 81)
 	for mask := range 64 {
 		hc, flat, stroke := mask&1 != 0, mask&4 != 0, mask&8 != 0
 		tok.HighContrast = hc
@@ -48,18 +48,28 @@ func TestSharedPaintIndependentTraits(t *testing.T) {
 			t.Fatalf("tile mask %d", mask)
 		}
 		for _, focus := range []bool{false, true} {
-			ink, width := themerecipe.FilledEdge(&tok, focus)
-			if ink != s.Transparent || (width != 0) != (hc || focus) {
-				t.Fatalf("transparent edge mask %d focus %t", mask, focus)
+			wantEdge := s.Transparent
+			if focus || hc {
+				wantEdge = tok.Border.Strong
 			}
-			for _, explicit := range []bool{false, true} {
-				c, w, draw := themerecipe.NavOutline(&tok, focus, true, explicit)
-				if focus {
-					if !draw || c != tok.Focus.Ring || w != tok.Focus.Width {
-						t.Fatalf("focus mask %d", mask)
+			if ink := themerecipe.FilledEdge(&tok, focus); ink != wantEdge {
+				t.Fatalf("filled edge mask %d focus %t: got %v, want %v", mask, focus, ink, wantEdge)
+			}
+			for _, sel := range []bool{false, true} {
+				for _, explicit := range []bool{false, true} {
+					c, w, draw := themerecipe.NavOutline(&tok, focus, sel, explicit)
+					switch {
+					case focus:
+						if !draw || c != tok.Focus.Ring || w != tok.Focus.Width {
+							t.Fatalf("focus mask %d selected %t", mask, sel)
+						}
+					case !sel:
+						if draw {
+							t.Fatalf("unselected row drew an outline for mask %d", mask)
+						}
+					case draw != (hc && (stroke || explicit)) || draw && (c != tok.Selection.Border || w != 1):
+						t.Fatalf("selection mask %d explicit %t", mask, explicit)
 					}
-				} else if draw != (hc && (stroke || explicit)) || draw && (c != tok.Selection.Border || w != 1) {
-					t.Fatalf("selection mask %d", mask)
 				}
 			}
 		}
@@ -108,7 +118,7 @@ func TestSharedPaintAllocations(t *testing.T) {
 		}
 		if n := testing.AllocsPerRun(100, func() {
 			_ = buttonface.ResolveActionFace(tok, buttonface.Quiet, false, true, false, true, false)
-			_, _ = themerecipe.FilledEdge(tok, false)
+			_ = themerecipe.FilledEdge(tok, false)
 			_ = themerecipe.ComposerFocus(tok)
 			_, _, _ = themerecipe.NavOutline(tok, false, true, false)
 			_ = themerecipe.DangerTileEdge(tok)
@@ -132,20 +142,32 @@ func TestDiffGutterWashes(t *testing.T) {
 		dark         bool
 		line, gutter float32
 	}{{false, .12, .09}, {true, .20, .15}} {
-		for _, bg := range []s.Color{s.RGBA(21, 88, 180, 111), s.P3(1, 0, 0).Alpha(.65)} {
-			ink := s.RGBA(235, 144, 63, 198)
-			base, mark := bg, ink
-			if !bg.IsWide() {
-				base = theme.WithAlpha8(bg, 255)
-				mark = theme.WithAlpha8(ink, 255)
+		bg := theme.WithAlpha8(s.RGB(21, 88, 180), 111)
+		ink := theme.WithAlpha8(s.RGB(235, 144, 63), 198)
+		wide := s.P3(1, 0, 0).Alpha(.65)
+		if !wide.IsWide() {
+			t.Fatal("expected a wide-gamut test color")
+		}
+		for _, pair := range []struct {
+			bg, ink s.Color
+			narrow  bool
+		}{
+			{bg, ink, true},
+			{wide, ink, false},
+			{bg, wide, false},
+		} {
+			base, mark := pair.bg, pair.ink
+			if pair.narrow {
+				base = theme.WithAlpha8(base, 255)
+				mark = theme.WithAlpha8(mark, 255)
 			}
 			row, rail := base.MixOklab(mark, tc.line), base.MixOklab(mark, tc.gutter)
 			alpha := rail.A
-			if !bg.IsWide() {
-				alpha = uint8(float32(bg.A)*(1-tc.gutter) + float32(ink.A)*tc.gutter + .5)
+			if pair.narrow {
+				alpha = uint8(111*(1-tc.gutter) + 198*tc.gutter + .5)
 			}
-			if a, b, c := themerecipe.DiffGutterWashes(bg, ink, tc.dark); a != row || b != rail || c != alpha {
-				t.Errorf("gutter mismatch for dark=%t wide=%t: %v %v %d", tc.dark, bg.IsWide(), a, b, c)
+			if a, b, c := themerecipe.DiffGutterWashes(pair.bg, pair.ink, tc.dark); a != row || b != rail || c != alpha {
+				t.Errorf("dark=%t wide background=%t wide ink=%t: got (%v, %v, %d), want (%v, %v, %d)", tc.dark, pair.bg.IsWide(), pair.ink.IsWide(), a, b, c, row, rail, alpha)
 			}
 		}
 	}

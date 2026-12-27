@@ -152,17 +152,17 @@ func TestFieldStateFrameAndHasNotch(t *testing.T) {
 	state := makeState(Filled)
 	filled := FrameMemo(func() FieldFrame { return state.Frame(ui.Element{}, false, s.Color{}) })
 	ff := filled.Get()
-	if !ff.FilledQuiet || ff.Edge != s.Transparent {
+	if ff.Edge != s.Transparent {
 		t.Errorf("Filled resting should be quiet with transparent edge, got %+v", ff)
 	}
 	tokSig.Set(tokHC)
 	ffHC := filled.Get()
-	if ffHC.FilledQuiet || ffHC.Edge != tokHC.Border.Strong {
+	if ffHC.Edge != tokHC.Border.Strong {
 		t.Errorf("Filled high-contrast should use Border.Strong, got %+v", ffHC)
 	}
 	tokOLED := theme.Resolve(theme.AppearanceBlack, false)
 	tokSig.Set(tokOLED)
-	if got := filled.Get(); got.Background != tokOLED.Surface.Hover || !got.FilledQuiet {
+	if got := filled.Get(); got.Background != tokOLED.Surface.Hover || got.Edge != s.Transparent {
 		t.Errorf("filled frame did not follow black appearance: %+v", got)
 	}
 	tokSig.Set(tokLight)
