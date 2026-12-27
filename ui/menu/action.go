@@ -277,6 +277,22 @@ func ActionMenu(st *ActionMenuState, o ActionMenuOptions, contextTarget ui.Eleme
 		hidden:   ui.Current().WindowHidden(),
 		alive:    true,
 	}
+	// Both entry points share one list per notification, including in-place
+	// edits. Click and hold handlers still sample the live source at dispatch.
+	var items []ActionItem
+	itemsRev := readers.VersionMemo(func() bool {
+		open, contextOpen := st.Open.Get(), st.ContextOpen.Get()
+		if open || contextOpen {
+			items = s.actions()
+		} else {
+			items = nil
+		}
+		return true
+	})
+	s.openActions = func() []ActionItem {
+		itemsRev.Get()
+		return items
+	}
 	popup := newActionPopup(s, o)
 
 	ui.OnCleanup(func() {
@@ -308,44 +324,34 @@ func ActionMenu(st *ActionMenuState, o ActionMenuOptions, contextTarget ui.Eleme
 
 	var trigger ui.Element
 	if !o.ContextOnly || !contextTarget.Valid() {
-		trigger = s.mountButton(popup)
+		trigger = s.mountButton(popup, o.OnDismiss)
 	}
 	if contextTarget.Valid() {
 		s.mountContext(contextTarget, popup, reconcile, o.OnDismiss)
 	}
 
 	// Reconcile on every source notification, including in-place edits.
-	var seq uint64
-	readers.WatchUint64(func() uint64 {
-		_ = st.Open.Get()
-		_ = st.ContextOpen.Get()
+	readers.Watch(func() bool {
+		_ = itemsRev.Get()
 		_ = s.objectID()
-		_ = s.actions()
 		if s.button != nil {
 			_ = s.button.unavailable.Get()
 		} else {
 			_ = s.unavailable()
 		}
-		seq++
-		return seq
-	}, func(_, _ uint64) { reconcile() })
-
-	if s.button != nil {
-		// Follow native button input after applying the owner's initial state.
-		s.button.watchNative(s, func() bool { return s.alive }, func(st *ActionMenuState) *ui.Signal[bool] {
-			return st.Open
-		}, o.OnDismiss)
-	}
+		return false
+	}, reconcile)
 	return trigger
 }
 
 // An actionSession belongs to one mounted row.
 type actionSession struct {
-	st       *ActionMenuState
-	objectID func() string
-	actions  func() []ActionItem
-	disabled prop.Bool
-	hidden   ui.Reader[bool]
+	st          *ActionMenuState
+	objectID    func() string
+	actions     func() []ActionItem
+	openActions func() []ActionItem
+	disabled    prop.Bool
+	hidden      ui.Reader[bool]
 
 	alive                         bool
 	button                        *actionAnchor
@@ -388,7 +394,7 @@ func (s *actionSession) publishOpen(op, cop bool) {
 func (s *actionSession) syncIntent() {
 	st := s.st
 	op, cop := st.Open.Peek(), st.ContextOpen.Peek()
-	hasArmed := hasArmedAction(&st.core, readers.UntrackValue(s.actions))
+	hasArmed := st.core.ArmedID() != "" && hasArmedAction(&st.core, readers.UntrackValue(s.openActions))
 	plan := menucore.ActionFramePlan{
 		ShowTrigger:    s.button != nil,
 		ContextEnabled: s.contextEnabled(),
@@ -415,9 +421,6 @@ func (s *actionSession) syncIntent() {
 
 func hasArmedAction(core *menucore.ActionState, actions []ActionItem) bool {
 	id := core.ArmedID()
-	if id == "" {
-		return false
-	}
 	if live := resolveLiveAction(actions, core.ArmedPath()); live != nil && live.ID == id && menucore.ActionItemIsConfirmable(actionItemMeta(live)) {
 		return true
 	}
