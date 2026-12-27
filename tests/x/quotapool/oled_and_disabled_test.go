@@ -308,8 +308,11 @@ func TestSymbolicPoolColorsOnThemeChange(t *testing.T) {
 		})
 	}, testkit.WithSize(380, 350), testkit.WithReduceMotion(true))
 	for _, next := range []*ui.Theme{&light, &dark, &black, &light} {
+		previous := native.Peek()
 		native.Set(next)
-		for frame := range 2 {
+		// The capacity bars use WithReducedMotion, which forwards a raw
+		// ui.Themed palette on the second frame. The indicators read it directly.
+		for frame, barTheme := range []*ui.Theme{previous, next} {
 			tt.Frame()
 			a, b := motionPixels(tt, symbolic.Bounds()), motionPixels(tt, literal.Bounds())
 			// Antialiasing rounds slightly differently at the two positions.
@@ -329,8 +332,8 @@ func TestSymbolicPoolColorsOnThemeChange(t *testing.T) {
 				found = true
 				b := node.Bounds
 				pixel := tt.Image().RGBAAt(int(b.X+b.W/4), int(b.Y+b.H/2))
-				if delta := absByte(pixel.R, next.Accent.R) + absByte(pixel.G, next.Accent.G) + absByte(pixel.B, next.Accent.B); delta > 20 {
-					t.Fatalf("capacity color %v, want %v on frame %d", pixel, next.Accent, frame+1)
+				if delta := absByte(pixel.R, barTheme.Accent.R) + absByte(pixel.G, barTheme.Accent.G) + absByte(pixel.B, barTheme.Accent.B); delta > 20 {
+					t.Fatalf("capacity color %v, want %v on frame %d", pixel, barTheme.Accent, frame+1)
 				}
 			}
 			if !found {

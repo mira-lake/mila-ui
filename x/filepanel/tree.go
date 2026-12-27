@@ -52,19 +52,16 @@ func renderFilesTreePane(
 	searchLabel := i18n.Live(c, "threadPanelFilesSearch")
 	filterLabel := i18n.Live(c, "threadPanelFilesFilterLabel")
 
-	initFilter := filesFilterModeAll
-	if prefs.FilterChangedOnly {
-		initFilter = filesFilterModeChanged
-	}
-	state.treeFilterMode = initFilter
-	filterSig := ui.NewSignal(initFilter)
-	readers.WatchAny(func() any { return snapReader.Get() }, func(_, _ any) {
-		next := filesFilterModeAll
-		if prefs.FilterChangedOnly {
-			next = filesFilterModeChanged
+	filterSig := ui.NewSignal(filesFilterModeAll)
+	readers.WatchBool(func() bool {
+		_ = snapReader.Get()
+		return prefs.FilterChangedOnly
+	}, func(changed, _ bool) {
+		if changed {
+			filterSig.Set(filesFilterModeChanged)
+		} else {
+			filterSig.Set(filesFilterModeAll)
 		}
-		state.treeFilterMode = next
-		filterSig.Set(next)
 	})
 
 	ui.Column().Key("tree-controls").Style(
@@ -77,12 +74,24 @@ func renderFilesTreePane(
 		s.BorderWidth(0, 0, theme.BorderWidthBase, 0),
 	).Children(func() {
 		query := ui.NewSignal(state.Tree.Query)
+		readers.WatchString(func() string { return state.Tree.QueryValue() }, func(value, _ string) {
+			if value != query.Peek() {
+				query.Set(value)
+			}
+		})
 		ui.Watch(query.Get, func(q, _ string) { state.Tree.SetQuery(q) })
-		searchEl := input.SearchInput(query, input.SearchOptions{
-			Label:       searchLabel,
-			Placeholder: searchLabel,
-			Size:        button.Small,
-		}).Key("files-search").Style(s.Width(s.Fill), s.MinWidth(0)).Ref(&state.searchHandle)
+		// A host query can change while revealing a file. Only animate the
+		// clear affordance while the search field is in use.
+		var searchEl ui.Element
+		idle := ui.NewSignal(true)
+		theme.WithReducedMotion(idle, func() {
+			searchEl = input.SearchInput(query, input.SearchOptions{
+				Label:       searchLabel,
+				Placeholder: searchLabel,
+				Size:        button.Small,
+			}).Key("files-search").Style(s.Width(s.Fill), s.MinWidth(0)).Ref(&state.searchHandle)
+			searchEl.OnFocus(func(focused bool) { idle.Set(!focused) })
+		}).Style(s.Width(s.Fill), s.MinWidth(0))
 		ui.OnCleanup(func() {
 			if state.searchHandle == searchEl {
 				state.searchHandle = ui.Element{}
@@ -119,7 +128,7 @@ func renderFilesTreePane(
 			Block: true,
 			OnChange: func(id string) {
 				defer state.Refresh()
-				state.treeFilterMode = id
+
 				filterSig.Set(id)
 				next := id == filesFilterModeChanged
 				if prefs.FilterChangedOnly != next {
@@ -188,6 +197,7 @@ func renderFilesTreePane(
 				if isNarrowSwap {
 					closeNarrowFilesTree(state, false)
 				}
+				state.pendingPreview = ""
 				if state.PreviewTab {
 					if open {
 						if state.PreviewPath == target {
@@ -196,9 +206,9 @@ func renderFilesTreePane(
 					} else if !slices.Contains(openFiles, target) {
 						prev := state.PreviewPath
 						if prev != "" && prev != target && slices.Contains(openFiles, prev) {
-							closeFilesBatch(state, o, []string{prev})
+							closeFile(state, o, prev)
 						}
-						state.PreviewPath = target
+						state.pendingPreview = target
 					}
 				}
 				if o.OnSelectFile != nil {
@@ -212,7 +222,28 @@ func renderFilesTreePane(
 	})
 }
 
+// Apply updates a live directory without changing the host snapshot.
+// Keep its unfiltered counterpart so a read in Changed can also update All.
+type projectedDirectory struct {
+	node, full *filetree.FileNode
+	request    uint64
+}
+
+func (d projectedDirectory) completed() bool {
+	return !d.node.Loading && d.node.Request != 0 && d.node.Request != d.request && d.node.Error == ""
+}
+
+func (state *State) readCompleted() bool {
+	for _, dir := range state.directories {
+		if dir.completed() {
+			return true
+		}
+	}
+	return false
+}
+
 func syncFilesTree(state *State, prefs *Prefs, data Data) {
+	readCompleted := state.readCompleted()
 	filterChangedOnly := prefs != nil && prefs.FilterChangedOnly
 	if len(data.Tree) > 0 {
 		if state.syncedTreeVisited == nil {
@@ -222,100 +253,70 @@ func syncFilesTree(state *State, prefs *Prefs, data Data) {
 	}
 	state.treeView.roots = data.Tree
 	defer func() { state.treeView.roots = nil }()
-	if state.hasSyncedTree &&
-		state.syncedRootPath == data.RootPath &&
-		state.syncedTreeFilter == filterChangedOnly {
-		if matched, changedCount := threadcore.MatchFileTreeSig(&state.treeView, state.syncedTreeSig, state.syncedTreeVisited); matched {
-			state.syncedChangedCount = changedCount
+	sameRoot := state.hasSyncedTree && state.syncedRootPath == data.RootPath
+	matched := false
+	if sameRoot {
+		matched, _ = threadcore.MatchFileTreeSig(&state.treeView, state.syncedTreeSig, state.syncedTreeVisited)
+		if matched && !readCompleted && state.syncedTreeFilter == filterChangedOnly {
 			return
 		}
 		clear(state.syncedTreeVisited)
 	}
-	clear(state.syncedTreeSig)
-	sig, changedCount := threadcore.BuildFileTreeSigInto(&state.treeView, state.syncedTreeSig[:0], state.syncedTreeVisited)
-
-	var projected []*filetree.FileNode
-	if filterChangedOnly {
-		projected = filterChangedFileNodes(data.Tree)
-	} else {
-		projected = cloneFileNodes(data.Tree)
+	if !matched {
+		clear(state.syncedTreeSig)
+		state.syncedTreeSig, state.syncedChangedCount = threadcore.BuildFileTreeSigInto(&state.treeView, state.syncedTreeSig[:0], state.syncedTreeVisited)
 	}
 
 	if state.Tree.Ref.Source == "" {
 		state.Tree.Ref.Source = DefaultSource
 	}
-	rootChanged := state.syncedRootPath != data.RootPath
-	if rootChanged {
+	if !sameRoot {
 		state.Tree.Ref.Root = data.RootPath
 		state.Tree.CWD = data.RootPath
-		state.savedExpanded = nil
 	}
-
-	filterChanged := state.hasSyncedTree && state.syncedTreeFilter != filterChangedOnly
-	if filterChanged && filterChangedOnly && !rootChanged {
-		state.savedExpanded = captureExpandedDirs(state.Tree.Nodes)
+	var full []*filetree.FileNode
+	if !matched {
+		full = cloneFileNodes(data.Tree)
 	}
-
-	if !state.hasSyncedTree {
-		state.Tree.Nodes = projected
-		state.Tree.Invalidate()
-	} else {
-		state.Tree.Replace(projected)
-		if filterChangedOnly {
-			expandAllProjectedDirs(state.Tree.Nodes)
-			state.Tree.Invalidate()
-		} else if filterChanged && state.savedExpanded != nil {
-			restoreExpandedDirs(state.Tree.Nodes, state.savedExpanded)
-			state.savedExpanded = nil
-			state.Tree.Invalidate()
+	var expansion map[string]bool
+	if sameRoot {
+		old := state.Tree.Nodes
+		if state.syncedTreeFilter {
+			old = state.fullTree
+			expansion = make(map[string]bool, len(state.directories))
+			for _, d := range state.directories {
+				n := d.node
+				expansion[n.Path] = n.Expanded
+				if d.completed() {
+					d.full.Children = cloneFileNodes(n.Children)
+					d.full.Loaded, d.full.Partial = n.Loaded, n.Partial
+				}
+				d.full.Request, d.full.Loading, d.full.Error = n.Request, n.Loading, n.Error
+			}
+		}
+		if matched {
+			full = old
+			if readCompleted && !state.syncedTreeFilter {
+				full = cloneFileNodes(old)
+			}
+		} else {
+			filetree.RetainFileNodes(old, full)
 		}
 	}
+	state.fullTree = nil
+	state.directories = nil
+	projected := full
+	if filterChangedOnly {
+		state.fullTree = full
+		projected = state.filterChangedFileNodes(full, expansion)
+	}
+	// Replace would restore the unfiltered children of unloaded directories.
+	state.Tree.Nodes = projected
+	state.Tree.Invalidate()
 	state.syncedRootPath = data.RootPath
 	state.syncedTreeFilter = filterChangedOnly
-	state.syncedTreeSig = sig
-	state.syncedChangedCount = changedCount
-	state.syncedPathIndex = buildFilesPathIndex(state.Tree.Nodes)
+	state.indexTree(projected, filterChangedOnly)
 	state.hasSyncedTree = true
-}
-
-func captureExpandedDirs(nodes []*filetree.FileNode) map[string]bool {
-	out := make(map[string]bool)
-	var visit func([]*filetree.FileNode)
-	visit = func(list []*filetree.FileNode) {
-		for _, n := range list {
-			if n == nil || !n.Directory {
-				continue
-			}
-			out[n.Path] = n.Expanded
-			visit(n.Children)
-		}
-	}
-	visit(nodes)
-	return out
-}
-
-func expandAllProjectedDirs(nodes []*filetree.FileNode) {
-	for _, n := range nodes {
-		if n == nil || !n.Directory {
-			continue
-		}
-		if len(n.Children) > 0 {
-			n.Expanded = true
-		}
-		expandAllProjectedDirs(n.Children)
-	}
-}
-
-func restoreExpandedDirs(nodes []*filetree.FileNode, saved map[string]bool) {
-	for _, n := range nodes {
-		if n == nil || !n.Directory {
-			continue
-		}
-		if exp, ok := saved[n.Path]; ok {
-			n.Expanded = exp
-		}
-		restoreExpandedDirs(n.Children, saved)
-	}
 }
 
 type filesTreeView struct {
@@ -379,46 +380,31 @@ func (v *filesTreeView) Sig(node any, parentIdx int) threadcore.FileTreeSig {
 	}
 }
 
-func buildFilesPathIndex(nodes []*filetree.FileNode) map[string]*filetree.FileNode {
-	idx := make(map[string]*filetree.FileNode, len(nodes))
+func (s *State) indexTree(nodes []*filetree.FileNode, filtered bool) {
+	s.syncedPathIndex = make(map[string]*filetree.FileNode, len(nodes))
+	visited := make(map[*filetree.FileNode]bool)
 	var visit func([]*filetree.FileNode)
 	visit = func(list []*filetree.FileNode) {
 		for _, n := range list {
-			if n == nil {
+			if n == nil || visited[n] {
 				continue
 			}
-			if !n.Directory {
-				if n.Path != "" {
-					if _, exists := idx[n.Path]; !exists {
-						idx[n.Path] = n
-					}
+			visited[n] = true
+			if n.Directory {
+				if !filtered {
+					s.directories = append(s.directories, projectedDirectory{n, n, n.Request})
 				}
-				continue
-			}
-			if len(n.Children) > 0 {
 				visit(n.Children)
+			} else if n.Path != "" && s.syncedPathIndex[n.Path] == nil {
+				s.syncedPathIndex[n.Path] = n
 			}
 		}
 	}
 	visit(nodes)
-	return idx
 }
 
 func lookupFilesTreeNode(state *State, target string) *filetree.FileNode {
-	if target == "" {
-		return nil
-	}
-	if state.syncedPathIndex != nil {
-		if n := state.syncedPathIndex[target]; n != nil && !n.Directory && n.Path == target {
-			return n
-		}
-		if found := findTreeNodeByPath(state.Tree.Nodes, target); found != nil {
-			state.syncedPathIndex[target] = found
-			return found
-		}
-		return nil
-	}
-	return findTreeNodeByPath(state.Tree.Nodes, target)
+	return state.syncedPathIndex[target]
 }
 
 func cloneFileNodes(nodes []*filetree.FileNode) []*filetree.FileNode {
@@ -447,7 +433,7 @@ func cloneFileNodes(nodes []*filetree.FileNode) []*filetree.FileNode {
 	return clone(nodes)
 }
 
-func filterChangedFileNodes(nodes []*filetree.FileNode) []*filetree.FileNode {
+func (s *State) filterChangedFileNodes(nodes []*filetree.FileNode, expansion map[string]bool) []*filetree.FileNode {
 	if len(nodes) == 0 {
 		return nil
 	}
@@ -472,6 +458,10 @@ func filterChangedFileNodes(nodes []*filetree.FileNode) []*filetree.FileNode {
 					cp.Loaded = true
 					cp.ContainsChanges = true
 				}
+				if exp, ok := expansion[n.Path]; ok {
+					cp.Expanded = exp
+				}
+				s.directories = append(s.directories, projectedDirectory{&cp, n, n.Request})
 				out = append(out, &cp)
 				continue
 			}
@@ -484,22 +474,4 @@ func filterChangedFileNodes(nodes []*filetree.FileNode) []*filetree.FileNode {
 		return out
 	}
 	return filter(nodes)
-}
-
-func findTreeNodeByPath(nodes []*filetree.FileNode, target string) *filetree.FileNode {
-	if target == "" {
-		return nil
-	}
-	for _, n := range nodes {
-		if n == nil {
-			continue
-		}
-		if !n.Directory && n.Path == target {
-			return n
-		}
-		if found := findTreeNodeByPath(n.Children, target); found != nil {
-			return found
-		}
-	}
-	return nil
 }

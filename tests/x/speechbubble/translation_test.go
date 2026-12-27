@@ -56,13 +56,13 @@ func TestBubbleVerbatimTagAndTranslationToggle(t *testing.T) {
 	tt.Frame()
 
 	// Verify TranslationToggle rests compact and expands horizontally on hover.
-	restBtn, ok := tt.AccessByRole(ui.RoleButton, "查看原文")
-	if !ok {
-		t.Fatal("missing translation toggle button at rest")
+	restBtn, ok := tt.AccessByRole(ui.RoleToggleButton, "查看原文")
+	if !ok || !restBtn.Checked {
+		t.Fatal("expected a checked toggle for the translated message")
 	}
 	tt.MoveTo(ui.Point{X: restBtn.Bounds.X + restBtn.Bounds.W/2, Y: restBtn.Bounds.Y + restBtn.Bounds.H/2})
 	tt.Frame()
-	hoverBtn, ok := tt.AccessByRole(ui.RoleButton, "查看原文")
+	hoverBtn, ok := tt.AccessByRole(ui.RoleToggleButton, "查看原文")
 	if !ok || hoverBtn.Bounds.W <= restBtn.Bounds.W {
 		t.Fatalf("translation toggle did not expand on hover: rest=%+v hover=%+v (ok=%t)", restBtn.Bounds, hoverBtn.Bounds, ok)
 	}
@@ -85,8 +85,8 @@ func TestBubbleVerbatimTagAndTranslationToggle(t *testing.T) {
 	}
 	tt.MoveTo(ui.Point{X: 4, Y: 4})
 	tt.Frame()
-	settledBtn, ok := tt.AccessByRole(ui.RoleButton, "查看译文")
-	if !ok || settledBtn.Bounds.W >= hoverBtn.Bounds.W {
+	settledBtn, ok := tt.AccessByRole(ui.RoleToggleButton, "查看译文")
+	if !ok || settledBtn.Checked || settledBtn.Bounds.W >= hoverBtn.Bounds.W {
 		t.Fatalf("translation toggle did not collapse after mouse-out: settled=%+v hover=%+v (ok=%t)", settledBtn.Bounds, hoverBtn.Bounds, ok)
 	}
 	clicked = speechbubble.InlineTag{}
@@ -95,5 +95,29 @@ func TestBubbleVerbatimTagAndTranslationToggle(t *testing.T) {
 	}
 	if clicked.Kind != speechbubble.TagVerbatim {
 		t.Fatalf("clicked in EN view = %+v, want TagVerbatim", clicked)
+	}
+}
+
+func TestIconTranslationToggleFollowsMessage(t *testing.T) {
+	original := ui.NewSignal(true)
+	h := testkit.New(t, func() {
+		speechbubble.TranslationToggle(speechbubble.TranslationToggleOptions{
+			IconOnly:            true,
+			ShowingOriginal:     original.Get,
+			ShowOriginalLabel:   prop.Str("Read source"),
+			ShowTranslatedLabel: prop.Str("Read translation"),
+			OnToggle:            func() { original.Set(!original.Peek()) },
+		})
+	})
+	tt := h.Tester
+	tt.Frame()
+	if b, ok := tt.AccessNamed("Read translation"); !ok || b.Role != ui.RoleToggleButton || b.Checked {
+		t.Errorf("original message toggle = %+v, want unchecked", b)
+	}
+	if err := tt.Click("Read translation"); err != nil {
+		t.Fatal(err)
+	}
+	if b, ok := tt.AccessNamed("Read source"); !ok || b.Role != ui.RoleToggleButton || !b.Checked {
+		t.Errorf("translated message toggle = %+v, want checked", b)
 	}
 }

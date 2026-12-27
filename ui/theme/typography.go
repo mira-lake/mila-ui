@@ -163,14 +163,19 @@ func clampSize(v, d, lo, hi float32) float32 {
 	return max(lo, min(hi, v))
 }
 
+func (o TypographyOptions) normalizedSizes() TypographyOptions {
+	o.BaseSize = clampSize(o.BaseSize, 0, BaseSizeMin, BaseSizeMax)
+	o.ReadingSize = clampSize(o.ReadingSize, 0, ReadingSizeMin, ReadingSizeMax)
+	return o
+}
+
 func (o TypographyOptions) normalized() TypographyOptions {
 	o.UIFont = normalizeFontStack(o.UIFont, false)
 	if o.MonoFont != "" {
 		o.MonoFont = normalizeFontStack(o.MonoFont, true)
 	}
 	o.ReadingFont = normalizeFontStack(o.ReadingFont, false)
-
-	return o
+	return o.normalizedSizes()
 }
 
 func (o TypographyOptions) tokens() TypographyTokens {

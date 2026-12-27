@@ -10403,6 +10403,7 @@ pkg x/toolcall
     field Failed prop.Bool
     field Succeeded prop.Bool
     field TranslationReady prop.Bool
+    field TranslationFailed prop.Bool
     field HideStatusText prop.Bool
     field View func() TranslationView
     field OnViewChange func(TranslationView)
