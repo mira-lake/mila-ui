@@ -151,7 +151,9 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) *ui.TextInputElement
 
 	root := ui.Column().BaseStyle(numberRootBase).DimDisabled(false)
 	tokens := paintutil.ObserveTheme(root)
-	gate := overlay.TrackAvailability(root, nil, nil)
+	inView := root.InView(ui.InViewOptions{})
+	winHidden := c.WindowHidden()
+	winActive := c.WindowActive()
 	readOnlyMemo := inputframe.PropBoolReader(o.ReadOnly)
 	app := inputframe.Appearance(o.Appearance)
 
@@ -181,6 +183,15 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) *ui.TextInputElement
 		if errTextEl.Valid() {
 			el.ErrorMessage(errTextEl)
 		}
+	}
+
+	everInView := false
+	isOffscreenNow := func() bool {
+		if inView.Peek() {
+			everInView = true
+			return false
+		}
+		return everInView || frame.Valid() && frame.LayoutBounds().W > 0
 	}
 
 	root.Children(func() {
@@ -240,8 +251,7 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) *ui.TextInputElement
 					disabled:   edDisabled,
 					showEditor: showEditorMemo,
 					active: func() bool {
-						a := gate.Peek()
-						return b.alive && !edDisabled.Peek() && !readOnlyMemo.Peek() && !a.Hidden && (a.InView || a.BeforeLayout)
+						return b.alive && !edDisabled.Peek() && !readOnlyMemo.Peek() && !winHidden.Peek() && !isOffscreenNow()
 					},
 				}
 				actions.blurProbe = inputframe.AttachBlurProbe(editor.Element, &b.alive, func(dis bool) {
@@ -269,9 +279,11 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) *ui.TextInputElement
 					dis := edDisabled.Get()
 					ro := readOnlyMemo.Get()
 					edOn := showEditorMemo.Get()
-					a := gate.Get()
+					hid := winHidden.Get()
+					act := winActive.Get()
+					iv := inView.Get()
 					siv := slotInView.Get()
-					return !dis && !ro && !edOn && !a.Hidden && !a.Inactive && a.InView && siv
+					return !dis && !ro && !edOn && !hid && act && iv && siv
 				})
 				rollValue := func() float64 {
 					if !rollActive.Get() {
@@ -366,7 +378,7 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) *ui.TextInputElement
 		})
 
 		focusDisplay := func() bool {
-			if !displaySlot.Valid() || edDisabled.Peek() || showEditorMemo.Peek() {
+			if !displaySlot.Valid() || !ui.Untrack(editor.Focused) || edDisabled.Peek() || showEditorMemo.Peek() {
 				return false
 			}
 			displaySlot.IgnoreInput(false).PassThrough(false).AccessHidden(false)
@@ -408,11 +420,13 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) *ui.TextInputElement
 				}
 			} else {
 				displaySlot.IgnoreInput(false).PassThrough(false).AccessHidden(false)
-				editor.Element.IgnoreInput(true).PassThrough(true).AccessHidden(true)
-				setPrimary(displaySlot)
-				if !edDisabled.Peek() && core.TakePendingFocusDisplay() {
+				// IgnoreInput clears focus. Transfer it only while the editor
+				// still owns it, before disabling input on the old slot.
+				if !edDisabled.Peek() && core.TakePendingFocusDisplay() && ui.Untrack(editor.Focused) {
 					displaySlot.Focus()
 				}
+				editor.Element.IgnoreInput(true).PassThrough(true).AccessHidden(true)
+				setPrimary(displaySlot)
 			}
 		}
 		applyMode(showEditorMemo.Peek(), true)
@@ -422,7 +436,7 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) *ui.TextInputElement
 
 		// Watch host value and availability together. Use nil equality so a
 		// same-batch rejection restoring the previous value still runs RefreshHost.
-		wasUnavailable := edDisabled.Peek() || readOnlyMemo.Peek() || gate.Peek().Hidden
+		wasUnavailable := edDisabled.Peek() || readOnlyMemo.Peek() || winHidden.Peek()
 		syncInit := false
 		var curVal string
 		var curDis, curRO, curHid, curIV bool
@@ -431,20 +445,22 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) *ui.TextInputElement
 			curVal = b.sig.Get()
 			curDis = edDisabled.Get()
 			curRO = readOnlyMemo.Get()
-			a := gate.Get()
-			curHid = a.Hidden
-			curIV = a.BeforeLayout || a.InView
+			curHid = winHidden.Get()
+			curIV = inView.Get()
 			watchTick++
 			return watchTick
 		}, func(_, _ uint64) {
 			if !b.alive {
 				return
 			}
+			if curIV {
+				everInView = true
+			}
 			if !syncInit {
 				syncInit = true
 				return
 			}
-			unavailable := curDis || curRO || curHid || !curIV
+			unavailable := curDis || curRO || curHid || (everInView && !curIV)
 			retire := unavailable && !wasUnavailable
 			if unavailable != wasUnavailable {
 				wasUnavailable = unavailable

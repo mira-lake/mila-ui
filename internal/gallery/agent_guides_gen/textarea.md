@@ -22,6 +22,7 @@ Multiline plain-text editor (`textarea.TextArea`) backed by native MyGo multilin
 
 - Keep the bound `*ui.Signal[string]` (`value`) stable per field and window (passing `nil` creates a local fallback draft); wrap in `ui.DynamicOn` to switch the bound draft signal (starting a fresh editing session).
 - Caller owns the bound `*ui.Signal[string]`, updating or clearing it directly on the UI thread (`Set(...)`); the returned `*ui.TextAreaElement` stays valid while mounted for `.OnChange`, `.OnTextKey`, `.OnPaste`, `.TextRanges`, and `.TrackLines`.
+- Hiding or disabling an ancestor during IME composition commits the pending text on blur, so call `field.InputMethod(false)` first to discard it and re-enable input methods when editing resumes.
 - No public `Close()` method exists on `ui/textarea`; native editor, caret, and scroll state retire automatically on unmount.
 - The host owns validation rules, error messages, character limits, persistence, and draft history.
 

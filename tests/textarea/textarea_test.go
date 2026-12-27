@@ -303,7 +303,7 @@ func TestTextAreaEditorStopsTakingInputWhenDisabledOrUnmounted(t *testing.T) {
 			ui.Show(showFirst, func() {
 				textarea.TextArea(first, textarea.Options{
 					Label: prop.Str("First"),
-				}).Disabled(firstDisabled)
+				}).InputMethod(func() bool { return !firstDisabled.Get() }).Disabled(firstDisabled)
 			})
 			textarea.TextArea(second, textarea.Options{Label: prop.Str("Second")})
 		})
@@ -742,53 +742,120 @@ func TestTextAreaControlSmallScrollMaskAndBorderlessFillHeight(t *testing.T) {
 }
 
 func TestTextAreaCompositionOnFocusLoss(t *testing.T) {
-	for _, cause := range []string{"blur", "disabled", "hidden", "unmounted", "modal", "window-blur"} {
+	for _, cause := range []string{"blur", "disabled", "hidden", "unmounted", "modal", "window-blur", "context", "blank", "tab", "dialog", "read-only", "cancel-hidden", "cancel-disabled"} {
 		t.Run(cause, func(t *testing.T) {
 			value := ui.NewSignal("a")
 			disabled, hidden, show := ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(true)
+			ro := ui.NewSignal(false)
 			var seen []string
-			var callback string
-			open := ui.NewSignal(false)
+			var callback, leave, saved string
+			var calls, notifications int
+			var c *ui.Context
+			var ed *ui.TextAreaElement
+			open := ui.NewSignal(cause == "dialog")
 			tt := testkit.New(t, func() {
-				// Register the frame hook before the first visibility reader.
-				ui.AfterFrame(func() {})
+				c = ui.Current()
+				ui.WatchFunc(value.Get, func(next, _ string) { notifications++ }, nil)
 				ui.Watch(value.Get, func(next, _ string) { seen = append(seen, next) })
-				ui.Column().Disabled(disabled).Hidden(hidden).Children(func() {
-					ui.Show(show, func() {
-						textarea.TextArea(value, textarea.Options{Label: prop.Str("Draft")}).OnChange(func() { callback = value.Peek() })
+				mount := func() {
+					ui.Column().Disabled(disabled).Hidden(hidden).Children(func() {
+						ui.Show(show, func() {
+							ed = textarea.TextArea(value, textarea.Options{Label: prop.Str("Draft"), ReadOnly: ro.Get}).OnChange(func() { calls++; callback = value.Peek() })
+							ed.Element.OnFocusLeave(func() { leave = value.Peek() })
+						})
 					})
-				})
-				ui.Button("Next")
-				ui.Dialog(open, func(ui.Element) { ui.Button("Close").AutoFocus() })
+					ui.Button("Next").OnClick(func() { saved = value.Peek(); open.Set(false) })
+				}
+				if cause == "dialog" {
+					ui.Dialog(open, func(ui.Element) { mount() })
+				} else {
+					mount()
+					ui.Dialog(open, func(ui.Element) { ui.Button("Close").AutoFocus() })
+				}
 			}, testkit.WithSize(400, 300))
 			tt.MustClick("Draft")
 			tt.Key(ui.Ctrl, ui.KeyEnd)
 			tt.Compose("文", 1)
 			seen = nil
+			notifications = 0
+			if cause == "cancel-disabled" || cause == "cancel-hidden" {
+				ed.InputMethod(false)
+			}
 			switch cause {
-			case "blur":
+			case "context":
+				c.Blur()
+			case "blank":
+				bounds := c.Root().Bounds()
+				tt.ClickAt(ui.Point{X: bounds.X + bounds.W - 1, Y: bounds.Y + bounds.H - 1})
+			case "tab":
+				tt.KeyPress(0, ui.KeyTab)
+				tt.KeyRelease(0, ui.KeyTab)
+			case "blur", "dialog":
 				tt.MustClick("Next")
-			case "hidden":
+			case "read-only":
+				ro.Set(true)
+			case "hidden", "cancel-hidden":
 				hidden.Set(true)
-			case "disabled":
+			case "disabled", "cancel-disabled":
 				disabled.Set(true)
 			case "unmounted":
 				show.Set(false)
 			case "modal":
 				open.Set(true)
 			case "window-blur":
+				tt.SetWindowActive(false)
 				tt.SetFocused(false)
 			}
 			tt.SettleFrames(2)
-			if cause == "blur" || cause == "window-blur" {
-				if cause == "blur" && callback != "a文" {
-					t.Errorf("stale callback %q", callback)
+			if cause == "cancel-hidden" || cause == "cancel-disabled" || cause == "unmounted" || cause == "read-only" {
+				if ed.Valid() && ui.Untrack(ed.Composing) {
+					t.Fatal("retired preedit retained")
 				}
-				if value.Peek() != "a文" || len(seen) != 1 || seen[0] != "a文" {
-					t.Fatalf("lost commit: value=%q changes=%q", value.Peek(), seen)
+				if value.Peek() != "a" || len(seen) != 0 || notifications != 0 || calls != 0 {
+					t.Fatalf("retired value=%q changes=%q notifications=%d callbacks=%d", value.Peek(), seen, notifications, calls)
 				}
-			} else if value.Peek() != "a" || len(seen) != 0 {
-				t.Fatalf("inactive commit: value=%q changes=%q", value.Peek(), seen)
+				return
+			}
+			// SurfaceBlur notifies OnFocusLeave before the platform ends
+			// keyboard focus. Native OnChange still observes the final text.
+			wantLeave := "a文"
+			if cause == "window-blur" {
+				wantLeave = "a"
+			}
+			if calls != 1 || callback != "a文" || leave != wantLeave || notifications != 1 || len(seen) != 1 || seen[0] != "a文" || value.Peek() != "a文" {
+				t.Fatalf("value=%q changes=%q notifications=%d callbacks=%d callback=%q leave=%q", value.Peek(), seen, notifications, calls, callback, leave)
+			}
+			if (cause == "dialog" || cause == "blur") && saved != "a文" {
+				t.Fatalf("button saw %q", saved)
+			}
+			if cause == "hidden" || cause == "disabled" {
+				hidden.Set(false)
+				disabled.Set(false)
+				tt.SettleFrames(2)
+			}
+			if cause == "dialog" {
+				return
+			}
+			if cause == "modal" {
+				open.Set(false)
+				tt.Frame()
+			}
+			if cause == "window-blur" {
+				tt.SetWindowActive(true)
+				tt.SetFocused(true)
+			}
+			ed.Focus()
+			tt.Frame()
+			if start, end := ed.TextSelection(); start != 2 || end != 2 {
+				t.Errorf("selection %d..%d", start, end)
+			}
+			tt.Key(ui.Cmd, ui.KeyZ)
+			if value.Peek() != "a" || calls != 2 || callback != "a" {
+				t.Errorf("undo value=%q calls=%d callback=%q", value.Peek(), calls, callback)
+			}
+			tt.Key(ui.Cmd|ui.Shift, ui.KeyZ)
+			if value.Peek() != "a文" || calls != 3 || callback != "a文" {
+				t.Errorf("redo value=%q calls=%d callback=%q", value.Peek(), calls, callback)
 			}
 		})
 	}

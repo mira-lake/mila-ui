@@ -91,9 +91,14 @@ func (f *mountedFind) handleKey(c *ui.Context, k ui.KeyEvent) bool {
 }
 
 func (f *mountedFind) sourceChanged(c *ui.Context, replaced bool) {
-	// Setting the selection would commit a pending IME composition.
-	if replaced && f.field != nil && f.field.Valid() && !ui.Untrack(f.field.Composing) {
-		f.field.SetTextSelection(0, 0)
+	if replaced && f.field != nil && f.field.Valid() {
+		if ui.Untrack(f.field.Composing) {
+			// Discard the old document's preedit without moving the caret.
+			f.field.InputMethod(false)
+			f.field.InputMethod(true)
+		} else {
+			f.field.SetTextSelection(0, 0)
+		}
 	}
 	idx := &f.st.find
 	idx.notesDoc, idx.notesSource, idx.notesMap = nil, "", nil

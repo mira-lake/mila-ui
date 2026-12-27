@@ -166,6 +166,7 @@ func (cs *codeSession) mountCell(i int) {
 			})
 		}).FocusRing(false).DimDisabled(false)
 		if cs.o.ReadOnly != nil {
+			cellIn.InputMethod(func() bool { return !cs.readOnly.Get() })
 			cellIn.ReadOnly(cs.readOnly.Get)
 		}
 
@@ -338,7 +339,7 @@ func (cs *codeSession) bindCellEdits(i int, draft *ui.Signal[string], cellIn *ui
 	accepted := cs.st.cellSignal(i)
 	var pending, deferred uint64
 	var publish func()
-	var history bool
+	var advanceOnCommit bool
 	synced := accepted.Peek()
 	syncDraft := func(value string) {
 		synced = value
@@ -360,7 +361,7 @@ func (cs *codeSession) bindCellEdits(i int, draft *ui.Signal[string], cellIn *ui
 	commit := func(cells []string, res inputcore.CodeChangeResult) {
 		session := editSession
 		cs.st.writeCells(cells)
-		if history || res.FocusTarget < 0 {
+		if !advanceOnCommit || res.FocusTarget < 0 {
 			return
 		}
 		want := cs.st.getCellVer(i)
@@ -431,9 +432,9 @@ func (cs *codeSession) bindCellEdits(i int, draft *ui.Signal[string], cellIn *ui
 			commit(cells, res)
 		}
 	}
-	schedule := func(restoring bool) {
+	schedule := func(fromText bool) {
 		publish = nil
-		history = restoring
+		advanceOnCommit = fromText
 		advance = nil
 		deferred = 0
 		ver := cs.st.bumpCellVer(i)
@@ -441,14 +442,16 @@ func (cs *codeSession) bindCellEdits(i int, draft *ui.Signal[string], cellIn *ui
 		editSession = focusSession
 		cs.c.Post(func() { finish(ver) })
 	}
-	var restoring bool
+	var typing bool
 	keys := overlay.TrackPreeditOn(cellIn, hub, func(ev ui.InputEvent, _ bool) {
-		restoring = ev.Kind == ui.InputCommand && (ev.Text == "undo" || ev.Text == "redo") ||
-			ev.Kind == ui.InputKeyDown && (ev.Key == ui.KeyZ && ev.Mods&^ui.Shift == ui.Cmd || ev.Key == ui.KeyY && ev.Mods == ui.Ctrl)
-
+		typing = false
 		if ev.Kind != ui.InputText || ev.Text == "" || !*cs.alive || !cs.gate.Peek().CanAct() || cs.readOnly.Peek() {
 			return
 		}
+		// Paste is handled separately. Only text delivered to the native
+		// field may advance focus, even if history emits OnChange too.
+		typing = true
+		cs.c.Post(func() { typing = false })
 		start, end := cellIn.TextSelection()
 		text := draft.Peek()
 		switch {
@@ -458,7 +461,7 @@ func (cs *codeSession) bindCellEdits(i int, draft *ui.Signal[string], cellIn *ui
 			if len(text) == 1 && ev.Text == text {
 				var q inputcore.CodePasteQueue
 				if q.Queue(text, i, cs.coreOpts) {
-					schedule(false)
+					schedule(true)
 				}
 			}
 		case pending == 0 && start == 0 && end == 0:
@@ -482,11 +485,11 @@ func (cs *codeSession) bindCellEdits(i int, draft *ui.Signal[string], cellIn *ui
 		}
 	})
 	cellIn.OnChange(func() {
-		if restoring {
+		if !typing {
 			mode = inputcore.CodeEditReplace
 		}
-		schedule(restoring)
-		restoring = false
+		schedule(typing)
+		typing = false
 	})
 	// A host watcher can change accepted again before this sync runs.
 	// A repeated digit can normalize back to the last observed value in
@@ -498,7 +501,7 @@ func (cs *codeSession) bindCellEdits(i int, draft *ui.Signal[string], cellIn *ui
 			run()
 		} else if pending == 0 && value != synced && value != accepted.Peek() {
 			mode = inputcore.CodeEditReplace
-			schedule(true)
+			schedule(false)
 		}
 	}, nil)
 

@@ -129,6 +129,11 @@ func (a *numberActions) bindEditor(
 		a.pending = nil
 		if submit {
 			b.finish(buf.String(), true)
+			// The host can replace a valid commit during OnChange.
+			if host := b.sig.Peek(); b.alive && b.core.Fault() == inputcore.FaultNone && host != b.core.Draft {
+				b.core.Draft = host
+				b.core.ValidateDraft()
+			}
 		} else {
 			next, changed := b.core.CancelEdit(b.sig.Peek())
 			if !b.apply(next, changed) {

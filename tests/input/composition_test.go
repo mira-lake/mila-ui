@@ -219,24 +219,83 @@ func TestActionInputReadOnlyEnterRechecksAvailability(t *testing.T) {
 	}
 }
 
-func TestInputRejectsCompositionOnRetirement(t *testing.T) {
+func TestInputCompositionRetirementOrder(t *testing.T) {
 	for _, hidden := range []bool{false, true} {
-		value := ui.NewSignal("a")
-		unavailable := ui.NewSignal(false)
-		h := newCompositionTest(t, "Draft", func() {
-			ed := input.Input(value, input.Options{Label: prop.Str("Draft")})
-			if hidden {
-				ed.Hidden(unavailable)
-			} else {
-				ed.Disabled(unavailable)
+		for _, cancel := range []bool{false, true} {
+			value := ui.NewSignal("a")
+			unavailable := ui.NewSignal(false)
+			calls, notifications := 0, 0
+			var seen string
+			h := newCompositionTest(t, "Draft", func() {
+				ui.WatchFunc(value.Get, func(string, string) { notifications++ }, nil)
+				ed := input.Input(value, input.Options{Label: prop.Str("Draft")}).OnChange(func() { calls++; seen = value.Peek() })
+				if cancel {
+					ed.InputMethod(func() bool { return !unavailable.Get() })
+				}
+				if hidden {
+					ed.Hidden(unavailable)
+				} else {
+					ed.Disabled(unavailable)
+				}
+			})
+			h.Key(0, ui.KeyEnd)
+			h.Compose("文", 1)
+			notifications = 0
+			unavailable.Set(true)
+			h.SettleFrames(2)
+			if cancel {
+				if value.Peek() != "a" || calls != 0 || notifications != 0 {
+					t.Errorf("hidden=%t: value=%q calls=%d notifications=%d", hidden, value.Peek(), calls, notifications)
+				}
+			} else if value.Peek() != "a文" || calls != 1 || seen != "a文" || notifications != 1 {
+				t.Errorf("hidden=%t: value=%q calls=%d seen=%q notifications=%d", hidden, value.Peek(), calls, seen, notifications)
+			}
+		}
+	}
+}
+
+func TestInputGroupRetiresComposition(t *testing.T) {
+	for _, cause := range []string{"static-disabled", "disabled", "replace", "unmount", "read-only"} {
+		t.Run(cause, func(t *testing.T) {
+			val, next := ui.NewSignal("a"), ui.NewSignal("b")
+			disabled, ro := ui.NewSignal(false), ui.NewSignal(false)
+			var el ui.Element
+			var c *ui.Context
+			seg := input.InputSegment{ID: "draft", Ref: &el, Value: val, Options: input.Options{Label: prop.Str("Draft"), ReadOnly: ro.Get}, Disabled: disabled.Get}
+			list := ui.NewSignalFunc([]input.InputSegment{seg}, nil)
+			calls, notifications := 0, 0
+			h := newCompositionTest(t, "Draft", func() {
+				c = ui.Current()
+				ui.WatchFunc(val.Get, func(string, string) { notifications++ }, nil)
+				if cause == "static-disabled" {
+					input.Group("Form", []input.InputSegment{seg})
+				} else {
+					input.Group("Form", list)
+				}
+				el.OnChange(func() { calls++ })
+			})
+			h.Key(0, ui.KeyEnd)
+			h.Compose("文", 1)
+			notifications = 0
+			switch cause {
+			case "replace":
+				seg.Value = next
+				list.Set([]input.InputSegment{seg})
+			case "unmount":
+				list.Set(nil)
+			case "read-only":
+				ro.Set(true)
+				h.SettleFrames(2)
+				ro.Set(false)
+				h.SettleFrames(2)
+				c.Blur()
+			default:
+				disabled.Set(true)
+			}
+			h.SettleFrames(2)
+			if calls != 0 || notifications != 0 || val.Peek() != "a" || next.Peek() != "b" {
+				t.Fatalf("calls=%d notifications=%d old=%q new=%q", calls, notifications, val.Peek(), next.Peek())
 			}
 		})
-		h.Key(0, ui.KeyEnd)
-		h.Compose("文", 1)
-		unavailable.Set(true)
-		h.SettleFrames(2)
-		if value.Peek() != "a" {
-			t.Errorf("hidden=%t: inactive value=%q", hidden, value.Peek())
-		}
 	}
 }

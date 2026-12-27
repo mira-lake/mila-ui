@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -575,6 +576,7 @@ type findBarDeps struct {
 	currentSig     *ui.Signal[int]
 	isDisabledNow  func() bool
 	isCurrentOwner func() bool
+	actionStamp    func() uint64
 	onMove         func(delta int)
 	onClose        func(restoreFocus bool)
 	onFieldMount   func(field *ui.TextInputElement)
@@ -591,48 +593,48 @@ func buildReaderFindBar(d findBarDeps) {
 		}
 	})
 
+	c := ui.Current()
 	localQuery := ui.NewSignal(d.querySig.Peek())
-	ui.Watch(localQuery.Get, func(next, _ string) {
-		if !barAlive {
-			return
-		}
-		if d.isCurrentOwner != nil && !d.isCurrentOwner() {
-			if field != nil && field.Valid() {
-				field.SetTextSelection(0, 0)
-			}
-			return
-		}
-		if d.isDisabledNow != nil && d.isDisabledNow() {
+	publish := func(next string) {
+		if d.isDisabledNow() {
 			localQuery.Set(d.querySig.Peek())
 			return
 		}
-		if d.querySig.Peek() != next {
-			d.querySig.Set(next)
+		d.querySig.Set(next)
+	}
+	ui.Watch(localQuery.Get, func(next, _ string) {
+		before := d.querySig.Peek()
+		if !barAlive || !d.isCurrentOwner() || next == before {
+			return
 		}
+		// A native blur can commit a private draft while an ancestor is
+		// disappearing. Wait for visibility only when focus was cleared.
+		if field != nil && !ui.Untrack(field.Focused) && !ui.Untrack(c.Root().FocusWithin) && !c.FocusInOverlay() {
+			doc := d.actionStamp()
+			overlay.AfterLayout(c, func() {
+				if !barAlive || localQuery.Peek() != next || d.querySig.Peek() != before {
+					return
+				}
+				if d.actionStamp() != doc {
+					localQuery.Set(before)
+					return
+				}
+				publish(next)
+			})
+			return
+		}
+		publish(next)
 	})
 	ui.Watch(d.querySig.Get, func(next, _ string) {
-		if !barAlive {
-			return
-		}
-		if d.isCurrentOwner != nil && !d.isCurrentOwner() {
-			return
-		}
-		if localQuery.Peek() != next {
+		if barAlive && d.isCurrentOwner() && localQuery.Peek() != next {
 			localQuery.Set(next)
 		}
 	})
 
-	c := ui.Current()
 	var slotHijacked bool
 	var gesture uint64
 	allowAction := func() bool {
-		if !barAlive || slotHijacked {
-			return false
-		}
-		if d.isCurrentOwner != nil && !d.isCurrentOwner() {
-			return false
-		}
-		return d.isDisabledNow == nil || !d.isDisabledNow()
+		return barAlive && !slotHijacked && d.isCurrentOwner() && !d.isDisabledNow()
 	}
 
 	slot := ui.Column().

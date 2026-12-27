@@ -45,6 +45,7 @@ Chaining `.Disabled(...)`, and `ReadOnly` / `Invalid` (`prop.Bool`) retain nativ
 still be selected and copied. An enabled standalone textarea with `Invalid`
 set uses the active appearance's `Status.Danger.Mark` for its border. The
 disabled style takes precedence. Supply an error explanation when appropriate.
+Hiding or disabling an ancestor during IME composition commits the pending text on blur, so call `field.InputMethod(false)` first to discard it and re-enable input methods when editing resumes.
 
 For composite surfaces that draw their own frame (such as a message composer),
 set `Borderless: true`. This returns the raw native multiline editor directly

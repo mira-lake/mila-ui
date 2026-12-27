@@ -579,3 +579,52 @@ func TestNumberInputRollPurePaintBudgetAndScaledScrubWindowToLocal(t *testing.T)
 		}
 	})
 }
+
+func TestNumberInputSubmitRespectsHost(t *testing.T) {
+	for _, invalid := range []bool{false, true} {
+		val := ui.NewSignal("5")
+		var other ui.Element
+		calls := 0
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(280)).Children(func() {
+				numberinput.NumberInput(val, numberinput.NumberOptions{Label: prop.Str("Count"), Min: "0", Max: "50", Step: "1", OnChange: func(string) {
+					if invalid {
+						val.Set("999")
+					}
+				}}).OnSubmit(func() { calls++; other.Focus() })
+				other = ui.Button("Next")
+			})
+		}, testkit.WithSize(320, 150), testkit.WithReduceMotion(true))
+		h.MustClick("Count")
+		h.Key(ui.Cmd, ui.KeyA)
+		h.Type("27")
+		h.Key(0, ui.KeyEnter)
+		h.SettleFrames(2)
+		if invalid {
+			if calls != 0 || val.Peek() != "999" {
+				t.Errorf("host rejection: calls=%d value=%q", calls, val.Peek())
+			}
+		} else if calls != 1 || val.Peek() != "27" || !h.Focused("Next") {
+			t.Errorf("submit calls=%d value=%q next focused=%t", calls, val.Peek(), h.Focused("Next"))
+		}
+	}
+}
+
+func TestNumberReadOnlyCancelsComposition(t *testing.T) {
+	val, ro := ui.NewSignal("5"), ui.NewSignal(false)
+	var ed *ui.TextInputElement
+	calls := 0
+	h := testkit.New(t, func() {
+		ed = numberinput.NumberInput(val, numberinput.NumberOptions{Label: prop.Str("Count"), ReadOnly: ro.Get, OnChange: func(string) { calls++ }})
+	}, testkit.WithSize(320, 150), testkit.WithReduceMotion(true))
+	h.MustClick("Count")
+	h.Compose("4", 1)
+	if !ed.Composing() {
+		t.Fatal("missing composition")
+	}
+	ro.Set(true)
+	h.SettleFrames(2)
+	if ed.Composing() || val.Peek() != "5" || calls != 0 {
+		t.Fatalf("read-only: composing=%v, value=%q, calls=%d", ed.Composing(), val.Peek(), calls)
+	}
+}

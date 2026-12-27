@@ -222,14 +222,20 @@ func TestFindReplacementDoesNotCommitPreedit(t *testing.T) {
 }
 
 func TestFindCompositionRetirement(t *testing.T) {
-	for _, reason := range []string{"disabled", "unmount", "hidden"} {
+	for _, reason := range []string{"disabled", "unmount", "hidden", "blur", "superseded", "source", "blur then source"} {
 		hidden := ui.NewSignal(false)
 		var st markdown.State
+		source := ui.NewSignal(compositionDocument)
 		mounted, disabled := ui.NewSignal(true), ui.NewSignal(false)
+		var c *ui.Context
+		notifications := 0
 		h := testkit.New(t, func() {
+			c = ui.Current()
+			ui.AfterFrame(func() {})
+			ui.WatchFunc(st.FindQuery, func(string, string) { notifications++ }, nil)
 			ui.Show(mounted.Get, func() {
 				ui.Column().Disabled(disabled).Hidden(hidden).Style(s.Width(s.Fill)).Children(func() {
-					markdown.Reader(&st, compositionDocument, markdown.MarkdownReaderOptions{Find: true, Height: 120})
+					markdown.Reader(&st, source, markdown.MarkdownReaderOptions{Find: true, Height: 120})
 				})
 			})
 		}, testkit.WithSize(440, 280))
@@ -238,7 +244,23 @@ func TestFindCompositionRetirement(t *testing.T) {
 		h.MustClick("Find in document")
 		h.Type("a")
 		h.Compose("pending", 3)
-		if reason == "hidden" {
+		notifications = 0
+		want, count := "a", 0
+		if reason == "blur" || reason == "superseded" {
+			c.Blur()
+			want, count = "apending", 1
+			if reason == "superseded" {
+				want = "host"
+				st.SetFindQuery(want)
+			}
+		} else if reason == "blur then source" {
+			c.Blur()
+			source.Set("new document")
+		} else if reason == "source" {
+			source.Set("another document")
+			h.SettleFrames(2)
+			c.Blur()
+		} else if reason == "hidden" {
 			hidden.Set(true)
 		} else if reason == "unmount" {
 			mounted.Set(false)
@@ -246,8 +268,8 @@ func TestFindCompositionRetirement(t *testing.T) {
 			disabled.Set(true)
 		}
 		h.SettleFrames(2)
-		if st.FindQuery() != "a" {
-			t.Errorf("%s committed %q", reason, st.FindQuery())
+		if st.FindQuery() != want || notifications != count {
+			t.Errorf("%s committed %q notifications=%d", reason, st.FindQuery(), notifications)
 		}
 	}
 }

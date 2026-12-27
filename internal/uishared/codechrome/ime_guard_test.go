@@ -382,3 +382,34 @@ func TestCompositionGuardOnStartReentrancy(t *testing.T) {
 		}
 	})
 }
+
+func TestEditorSelectionEndsCompositionWithoutRedo(t *testing.T) {
+	buf := editor.NewBuffer("hi")
+	st := editor.State{Buffer: buf}
+	var guard CompositionGuard
+	guard.Reset(buf)
+	var input ui.Element
+	changes := 0
+	tt := newChromeTester(t, 480, 200, theme.AppearanceLight, func() {
+		input = editor.View(&st).Style(s.Size(s.Fill))
+		guard.WatchCode(&st, input, nil, func(_ *editor.Buffer, edited bool) {
+			if edited {
+				changes++
+			}
+		})
+	})
+	tt.Frame()
+	input.Focus()
+	tt.Key(0, ui.KeyEnd)
+	tt.Compose("ni", 2)
+	tt.Frame()
+	if !st.Composing() || !guard.Active() || changes != 0 || buf.CanRedo() {
+		t.Fatal("expected composition without redo history")
+	}
+	st.Select(0, 0)
+	tt.Frame()
+	tt.Frame()
+	if !input.Focused() || st.Composing() || guard.Active() || buf.String() != "hini" || changes != 1 {
+		t.Fatalf("after selection: focused=%v composing=%v active=%v text=%q changes=%d", input.Focused(), st.Composing(), guard.Active(), buf.String(), changes)
+	}
+}

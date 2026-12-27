@@ -1,15 +1,12 @@
 package surface
 
 import (
-	"math"
-
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -34,7 +31,6 @@ type ownerDisabledReader struct {
 	gate        *overlay.AvailabilityGate
 	syncProbe   ui.Element
 	requireView bool
-	shown       ui.Reader[bool]
 }
 
 func observeOwner(owner ui.Element) (ui.Reader[*theme.Tokens], *ownerDisabledReader) {
@@ -47,14 +43,11 @@ func observeOwner(owner ui.Element) (ui.Reader[*theme.Tokens], *ownerDisabledRea
 
 func (r *ownerDisabledReader) blocked(a overlay.Availability) bool {
 	return !r.owner.Valid() || a.Disabled || paintutil.DisabledNow(r.owner, r.syncProbe) ||
-		!a.BeforeLayout && (r.requireView && !a.InView || r.shown != nil && !r.shown.Peek())
+		r.requireView && !a.InView && !a.BeforeLayout
 }
 
 // Get reports whether the surface owner is currently unavailable.
 func (r *ownerDisabledReader) Get() bool {
-	if r.shown != nil {
-		_ = r.shown.Get()
-	}
 	return r.blocked(r.gate.Get())
 }
 
@@ -200,33 +193,6 @@ func guardInput(layer ui.Element, blocked *ui.Signal[bool], unavailable func() b
 	})
 }
 
-// A modal belongs to the route even when its declaration scrolls out
-// of view. Ignore viewport and scroll clipping while tracking Hidden.
-func (r *ownerDisabledReader) trackVisibility() {
-	r.owner.Style(paintutil.ProbeStyle, s.Size(s.Auto))
-	r.shown = r.owner.InView(ui.InViewOptions{Margin: s.Pad(math.MaxFloat32 / 4)})
-}
-
-// Let presence retire the layer when its owner disappears. A layer
-// attached to a hidden ancestor would blur and commit its focused input
-// before the owner can unmount the body.
-func mountDialog(open *ui.Signal[bool], tokens ui.Reader[*theme.Tokens], build func(ui.Element, ui.Element)) {
-	c := ui.Current()
-	scope := theme.TokensOf()
-	c.Root().Children(func() {
-		// Distinct scopes can share today's colors and diverge later.
-		if readers.Same(scope, theme.TokensOf()) {
-			ui.DialogBase(open, build)
-			return
-		}
-		ui.DialogBase(open, func(back, panel ui.Element) {
-			theme.WithTokens(tokens, func() {
-				build(back, panel)
-			}).Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill), s.Background(s.Transparent))
-		})
-	})
-}
-
 func ownedDialog(
 	owner ui.Element,
 	open *ui.Signal[bool],
@@ -238,7 +204,6 @@ func ownedDialog(
 	}
 	c := ui.Current()
 	tokens, ownerDis := observeOwner(owner)
-	ownerDis.trackVisibility()
 	dirReader := mount.WatchDirection(c, owner)
 
 	disabledAtInput := ui.NewSignal(false).OwnedWrite()
@@ -251,7 +216,7 @@ func ownedDialog(
 		presence.RequestDismiss()
 	}
 
-	mountDialog(presence.Signal(), tokens, func(back, panel ui.Element) {
+	ui.DialogBase(presence.Signal(), func(back, panel ui.Element) {
 		guardInput(back, disabledAtInput, func() bool { return ownerDis.Peek() })
 		mount.MirrorDirection(back, dirReader)
 		build(back, panel, tokens, dirReader, requestDismiss)

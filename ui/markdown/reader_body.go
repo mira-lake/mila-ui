@@ -397,6 +397,7 @@ func (m *readerBodyMount) buildFindBarSlot() {
 			countSig:       st.findCountSignal(),
 			currentSig:     st.findCurrentSignal(),
 			isDisabledNow:  guards.isInactiveNow,
+			actionStamp:    guards.actionStamp,
 			isCurrentOwner: guards.isCurrentOwner,
 			onMove:         func(delta int) { find.move(delta) },
 			onClose:        func(restore bool) { find.close(restore) },
