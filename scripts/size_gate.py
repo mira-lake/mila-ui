@@ -175,9 +175,9 @@ def forbidden_chain(dump, patterns):
             if symbol in previous:
                 continue
             previous[symbol] = source
-            # The linker coalesces identical argument metadata across unrelated
+            # The linker coalesces identical function metadata across unrelated
             # functions. Its chosen name does not imply the function is linked.
-            if not symbol.endswith(".arginfo1") and any(p.search(symbol) for p in forbidden):
+            if not symbol.endswith((".arginfo1", ".opendefer")) and any(p.search(symbol) for p in forbidden):
                 chain = []
                 while symbol is not None:
                     chain.append(symbol)

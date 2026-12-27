@@ -177,7 +177,7 @@ func TestGalleryBlackAppearancePaintsVisibleControlBoundaries(t *testing.T) {
 	oledFloatingEdge := pixel(tok.Border.Floating)
 	black := color.RGBA{0, 0, 0, 255}
 	control := pixel(tok.Border.Control)
-	fieldX, fieldY := int(field.Bounds.X+field.Bounds.W/2), int(field.Bounds.Y)
+	fieldX, fieldY := int(field.Bounds.X+field.Bounds.W/2), galleryPixel(field.Bounds.Y)
 	assertPixel(fieldX, fieldY-1, control)
 	assertPixel(fieldX, fieldY+3, black)
 	tt.ClickAt(field.Bounds.Center())
@@ -203,7 +203,7 @@ func TestGalleryBlackAppearancePaintsVisibleControlBoundaries(t *testing.T) {
 	if !ok {
 		t.Fatal("missing actual dialog")
 	}
-	x, y := int(dialog.Bounds.X+dialog.Bounds.W/2), int(dialog.Bounds.Y)
+	x, y := int(dialog.Bounds.X+dialog.Bounds.W/2), galleryPixel(dialog.Bounds.Y)
 	assertPixel(x, y, oledFloatingEdge)
 	assertPixel(x, y+4, black)
 	tt.Key(0, ui.KeyEscape)
@@ -240,7 +240,7 @@ func TestGalleryBlackAppearancePaintsVisibleControlBoundaries(t *testing.T) {
 	if !ok {
 		t.Fatal("missing actual dropdown menu")
 	}
-	x, y = int(menu.Bounds.X+menu.Bounds.W/2), int(menu.Bounds.Y)
+	x, y = int(menu.Bounds.X+menu.Bounds.W/2), galleryPixel(menu.Bounds.Y)
 	assertPixel(x, y, oledFloatingEdge)
 	assertPixel(x, y+3, black)
 }

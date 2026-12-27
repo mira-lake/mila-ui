@@ -847,6 +847,11 @@ func TestCatalogScrollScreenReusesLayoutPlan(t *testing.T) {
 	}
 
 	// Scroll within the already-measured viewport band: planCatalog must not rebuild.
+	// Prime the far edge first. Fractional row heights can put a new row
+	// inside the overscan band between the two scroll offsets.
+	s.Browser.CatalogScroll.ScrollTo(0, 22)
+	tt.Frame()
+	tt.Frame()
 	s.Browser.CatalogScroll.ScrollTo(0, 10)
 	tt.Frame()
 	origGroup := s.Browser.catalogPlan.groups[0].name

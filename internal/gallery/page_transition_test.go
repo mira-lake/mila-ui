@@ -142,7 +142,7 @@ func TestPageTransitionDetailShowsWholeQuestion(t *testing.T) {
 			label := pageTransitionCopy(locale, "OpenQuestionBody")
 			r, ok := tt.Find(label)
 			after, _ := tt.Find("After the stage")
-			if !ok || r.H < 14 || after.Y-(r.Y+r.H) < 8 {
+			if !ok || r.H < ui.ShapeText(label, style.Of(style.Font(black.Theme.Font), style.FontSize(12)), r.W).Height || after.Y-(r.Y+r.H) < 8 {
 				t.Errorf("width %d, %s: question body clipped to %v, present=%t", width, locale, r, ok)
 				continue
 			}
