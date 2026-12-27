@@ -213,15 +213,18 @@ func renderPanelContent(eb *execBinding, narrow func() bool, inPopover bool) ui.
 		})
 	})
 
-	container.OnShortcut(0, ui.KeyEscape, func() {
-		if !eb.guard() {
-			return
+	container.OnKey(func(k ui.KeyEvent) bool {
+		if k.Mods != 0 || k.Key != ui.KeyEscape || !eb.guard() {
+			return false
 		}
 		if searchExpanded() {
 			state.collapseSearch()
 		} else if inPopover {
 			state.Dismiss()
+		} else {
+			return false
 		}
+		return true
 	})
 	return container
 }

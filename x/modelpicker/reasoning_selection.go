@@ -1,16 +1,27 @@
 package modelpicker
 
 import (
+	"slices"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/slidercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/sliderface"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+func reasoningLevels(source readers.List[Level]) func() []Level {
+	id := func(l *Level) string { return l.ID }
+	if source.Live == nil {
+		return readers.Fixed(uniqueItems(source.Static, false, id))
+	}
+	return readers.MemoFunc(func() []Level { return slices.Clone(uniqueItems(source.Live(), false, id)) }, slices.Equal).Get
+}
 
 func reasoningLevelSignature(levels []Level) string {
 	var buf [128]byte
@@ -45,6 +56,7 @@ func mountReasoningTrack(
 	baseTokens ui.Reader[*theme.Tokens],
 	tokens ui.Reader[*theme.Tokens],
 	disReader ui.Reader[bool],
+	availability *overlay.AvailabilityGate,
 	isDisabled func() bool,
 	rtlReader ui.Reader[bool],
 	draggingSig *ui.Signal[bool],
@@ -88,24 +100,20 @@ func mountReasoningTrack(
 
 	sliderface.BindPropLabel(track, label)
 
+	signature := ui.NewMemo(func() string { return reasoningLevelSignature(readLevels()) })
 	var (
 		activeDrag    bool
 		dragLevelSig  string
-		lastLevelSig  = reasoningLevelSignature(initLevels)
+		lastLevelSig  = signature.Peek()
 		hasLastOwnSel bool
 		lastOwnSel    string
-		seenInView    bool
 		hovered       bool
 	)
 
 	baseTokens = theme.TokensOf()
 	tokens = paintutil.ObserveTheme(track)
 	disReader, isDisabled = sliderface.ObserveControlDisabled(track)
-	rtlReader = mount.WatchRTL(c, track, func(bool) {
-		track.Repaint()
-	})
-	inView := track.InView(ui.InViewOptions{})
-	winHidden := c.WindowHidden()
+	availability = overlay.TrackAvailability(track, disReader, nil)
 
 	track.Style(
 		s.Width(s.Fill),
@@ -134,6 +142,10 @@ func mountReasoningTrack(
 		}
 	}
 
+	rtlReader = mount.WatchRTL(c, track, func(bool) {
+		retireDrag()
+		track.Repaint()
+	})
 	selectID = func(id string) {
 		if isDisabled() {
 			return
@@ -147,6 +159,9 @@ func mountReasoningTrack(
 		track.SetChanged()
 		if onChange != nil {
 			onChange(id)
+			if selSig.Peek() != id {
+				retireDrag()
+			}
 		}
 	}
 
@@ -203,7 +218,7 @@ func mountReasoningTrack(
 				return
 			}
 			activeDrag = true
-			dragLevelSig = reasoningLevelSignature(levels)
+			dragLevelSig = signature.Peek()
 			lastOwnSel = selSig.Peek()
 			hasLastOwnSel = true
 			draggingSig.Set(true)
@@ -216,8 +231,7 @@ func mountReasoningTrack(
 			idx := pickIndexAt(levels, lx, w)
 			selectID(levels[idx].ID)
 			// OnChange may have mutated the stop catalog in place.
-			afterLevels := readers.UntrackValue(readLevels)
-			if reasoningLevelSignature(afterLevels) != dragLevelSig {
+			if signature.Peek() != dragLevelSig {
 				retireDrag()
 			}
 		case ui.PointerMove:
@@ -229,7 +243,7 @@ func mountReasoningTrack(
 				return
 			}
 			levels := readers.UntrackValue(readLevels)
-			if len(levels) == 0 || reasoningLevelSignature(levels) != dragLevelSig {
+			if len(levels) == 0 || signature.Peek() != dragLevelSig {
 				retireDrag()
 				return
 			}
@@ -240,8 +254,7 @@ func mountReasoningTrack(
 			}
 			idx := pickIndexAt(levels, lx, w)
 			selectID(levels[idx].ID)
-			afterLevels := readers.UntrackValue(readLevels)
-			if reasoningLevelSignature(afterLevels) != dragLevelSig {
+			if signature.Peek() != dragLevelSig {
 				retireDrag()
 			}
 		case ui.PointerRelease:
@@ -254,7 +267,7 @@ func mountReasoningTrack(
 				return
 			}
 			levels := readers.UntrackValue(readLevels)
-			if len(levels) > 0 && reasoningLevelSignature(levels) == dragLevelSig {
+			if len(levels) > 0 && signature.Peek() == dragLevelSig {
 				lx, _, _ := sliderface.PointerLocal(track, ev)
 				w := track.LayoutBounds().W
 				idx := pickIndexAt(levels, lx, w)
@@ -317,14 +330,23 @@ func mountReasoningTrack(
 		curLevelSig string
 		curCount    int
 		curIndex    int
+		curValue    string
 	)
 	readers.WatchFunc(func() uint64 {
 		sel := selSig.Get()
 		levels := readLevels()
 		curSel = sel
-		curLevelSig = reasoningLevelSignature(levels)
+		curLevelSig = signature.Get()
 		curCount = len(levels)
 		curIndex = findReasoningIndex(levels, sel)
+		curValue = "—"
+		if curIndex >= 0 {
+			level := levels[curIndex]
+			curValue = slidercore.ReasoningStopFullText(level.Label, level.ShortLabel)
+			if curValue == "" {
+				curValue = level.ID
+			}
+		}
 		return 0
 	}, func(_, _ uint64) {
 		if curLevelSig != lastLevelSig {
@@ -338,7 +360,7 @@ func mountReasoningTrack(
 		if curCount > 0 {
 			hi := float64(max(1, curCount-1))
 			now := float64(max(0, curIndex))
-			track.Range(0, hi, now)
+			track.Range(0, hi, now).Value(curValue)
 			track.Step(1)
 		}
 		track.Repaint()
@@ -352,19 +374,17 @@ func mountReasoningTrack(
 		if disReader.Get() {
 			bits |= 1
 		}
-		if inView.Get() {
+		a := availability.Get()
+		if a.InView {
 			bits |= 2
 		}
-		if winHidden.Get() {
+		if a.Hidden {
 			bits |= 4
 		}
 		return bits
 	}, func(bits, prev int) {
 		dis, iv, wh := bits&1 != 0, bits&2 != 0, bits&4 != 0
-		if iv {
-			seenInView = true
-		}
-		if dis || wh || (seenInView && !iv) {
+		if dis || wh || !iv {
 			retireDrag()
 			if dis {
 				for _, a := range hooks.transitions {
@@ -382,5 +402,5 @@ func mountReasoningTrack(
 		interruptInit = true
 	})
 
-	return track, baseTokens, tokens, disReader, isDisabled, rtlReader, draggingSig, selectID
+	return track, baseTokens, tokens, disReader, availability, isDisabled, rtlReader, draggingSig, selectID
 }

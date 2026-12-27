@@ -57,25 +57,11 @@ func modelAllowsFastChange(m Model, on bool) bool {
 	return true
 }
 
-func sameExecutionSpeedModes(a, b []SpeedMode) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i] != b[i] {
-			return false
-		}
-	}
-	return true
-}
-
 func cloneExecutionSpeedModes(src []SpeedMode) []SpeedMode {
 	if len(src) == 0 {
 		return nil
 	}
-	cp := make([]SpeedMode, len(src))
-	copy(cp, src)
-	return cp
+	return slices.Clone(src)
 }
 
 func executionLevel(
@@ -140,7 +126,7 @@ type speedHeader struct {
 }
 
 func sameSpeedHeader(a, b *speedHeader) bool {
-	return a.gen == b.gen && a.model == b.model && a.title == b.title && a.label == b.label && a.selected == b.selected && a.fast == b.fast && a.supported == b.supported && a.showFast == b.showFast && a.ultra == b.ultra && a.disabled == b.disabled && sameExecutionSpeedModes(a.modes, b.modes)
+	return a.gen == b.gen && a.model == b.model && a.title == b.title && a.label == b.label && a.selected == b.selected && a.fast == b.fast && a.supported == b.supported && a.showFast == b.showFast && a.ultra == b.ultra && a.disabled == b.disabled && slices.Equal(a.modes, b.modes)
 }
 
 func executionLevelRendererKey(activeModel Model, optionsRenderer LevelRenderer) string {
@@ -172,7 +158,7 @@ func sameExecutionModel(a, b Model) bool {
 		a.RenderLevelKey == b.RenderLevelKey &&
 		(a.RenderLevel == nil) == (b.RenderLevel == nil) &&
 		slices.Equal(a.SupportedEfforts, b.SupportedEfforts) &&
-		sameExecutionSpeedModes(a.SupportedSpeeds, b.SupportedSpeeds)
+		slices.Equal(a.SupportedSpeeds, b.SupportedSpeeds)
 }
 
 func sameExecutionLevelContext(a, b *LevelContext) bool {
@@ -184,7 +170,6 @@ func sameExecutionLevelContext(a, b *LevelContext) bool {
 	}
 	return a.Label == b.Label &&
 		sameExecutionModel(a.Model, b.Model) &&
-		slices.Equal(a.Levels, b.Levels) &&
 		a.SelectedID == b.SelectedID &&
 		a.ActiveLevel == b.ActiveLevel &&
 		a.HasActiveLevel == b.HasActiveLevel &&
@@ -192,7 +177,6 @@ func sameExecutionLevelContext(a, b *LevelContext) bool {
 		a.Speed == b.Speed &&
 		a.ActiveSpeed == b.ActiveSpeed &&
 		a.HasActiveSpeed == b.HasActiveSpeed &&
-		sameExecutionSpeedModes(a.SupportedSpeeds, b.SupportedSpeeds) &&
 		a.Fast == b.Fast &&
 		a.SupportsFast == b.SupportsFast &&
 		a.Disabled == b.Disabled
@@ -287,7 +271,7 @@ func renderExecutionModelSettings(eb *execBinding) {
 			}
 		})
 	})
-	header := ui.NewMemoFunc(func() *speedHeader {
+	header := readers.MemoFunc(func() *speedHeader {
 		models := eb.models()
 		id := eb.modelID()
 		gen, _ := syncModelGen()
@@ -307,7 +291,7 @@ func renderExecutionModelSettings(eb *execBinding) {
 			modes:     cloneExecutionSpeedModes(ctx.SupportedSpeeds),
 		}
 	}, sameSpeedHeader)
-	levelCtx := ui.NewMemoFunc(func() *LevelContext {
+	levelCtx := readers.MemoFunc(func() *LevelContext {
 		id := eb.modelID()
 		gen, _ := syncModelGen()
 		activeModel, _ := findExecutionModel(eb.models(), id)
@@ -343,7 +327,7 @@ func renderExecutionModelSettings(eb *execBinding) {
 				return executionLevelRendererKey(activeModel, eb.o.RenderLevel)
 			}, func(key string) {
 				if key == "default" {
-					renderDefaultExecutionLevel(levelCtx)
+					renderBuiltinLevel(levelCtx, BasicSlider[func() []Level])
 					return
 				}
 				if key == "options" {
@@ -360,7 +344,7 @@ func renderExecutionModelSettings(eb *execBinding) {
 				if r != nil {
 					r(levelCtx)
 				} else {
-					renderDefaultExecutionLevel(levelCtx)
+					renderBuiltinLevel(levelCtx, BasicSlider[func() []Level])
 				}
 			})
 		})
@@ -378,6 +362,30 @@ func ReasoningLevelRenderer() LevelRenderer {
 }
 
 func renderReasoningLevel(ctx ui.Reader[*LevelContext]) {
+	renderBuiltinLevel(ctx, func(selected *ui.Signal[string], levels func() []Level, opts BasicSliderOptions) ui.Element {
+		speed := func() Speed {
+			cur := ctx.Get()
+			if cur == nil {
+				return SpeedStandard
+			}
+			if cur.Speed == SpeedStandard && cur.Fast {
+				return SpeedFast
+			}
+			return cur.Speed
+		}
+
+		var track ui.Element
+		ui.Box().Style(s.Width(s.Fill), s.MinWidth(0)).Children(func() {
+			track = ReasoningSlider(selected, levels, ReasoningSliderOptions{
+				Label: opts.Label, DefaultID: opts.DefaultID, OnChange: opts.OnChange, Speed: speed,
+			})
+		})
+		return track
+	})
+}
+
+// Keep the capsule renderer optional for hosts that use only the basic bar.
+func renderBuiltinLevel(ctx ui.Reader[*LevelContext], build func(*ui.Signal[string], func() []Level, BasicSliderOptions) ui.Element) {
 	if ctx == nil {
 		return
 	}
@@ -396,22 +404,12 @@ func renderReasoningLevel(ctx ui.Reader[*LevelContext]) {
 			renderExecutionEffortUnsupported()
 			return
 		}
-		selected := levelSelection(ctx)
+		selected, request := levelSelection(ctx)
 		label := func() string {
 			if cur := ctx.Get(); cur != nil && cur.Label != "" {
 				return cur.Label
 			}
 			return i18n.TextFor(i18n.ResolveLocaleIn(c), "composerEffortLabel", nil)
-		}
-		speed := func() Speed {
-			cur := ctx.Get()
-			if cur == nil {
-				return SpeedStandard
-			}
-			if cur.Speed == SpeedStandard && cur.Fast {
-				return SpeedFast
-			}
-			return cur.Speed
 		}
 		levels := func() []Level {
 			if cur := ctx.Get(); cur != nil {
@@ -419,21 +417,15 @@ func renderReasoningLevel(ctx ui.Reader[*LevelContext]) {
 			}
 			return nil
 		}
-		ui.Box().Style(s.Width(s.Fill), s.MinWidth(0)).Children(func() {
-			ReasoningSlider(selected, levels, ReasoningSliderOptions{
-				Label:     label,
-				Speed:     speed,
-				DefaultID: levelDefaultID(ctx),
-				OnChange: func(id string) {
-					if cur := ctx.Peek(); cur != nil && cur.OnSelect != nil {
-						cur.OnSelect(id)
-					}
-				},
-			}).Disabled(func() bool {
-				cur := ctx.Get()
-				return cur != nil && cur.Disabled
-			})
-		})
+		disabled := func() bool {
+			cur := ctx.Get()
+			return cur != nil && cur.Disabled
+		}
+		build(selected, levels, BasicSliderOptions{
+			Label:     label,
+			DefaultID: levelDefaultID(ctx),
+			OnChange:  request,
+		}).Disabled(disabled)
 	})
 }
 
@@ -448,7 +440,7 @@ func levelDefaultID(ctx ui.Reader[*LevelContext]) prop.Text {
 
 // Keep the native slider and its selection signal for the life of this
 // level control. Programmatic changes do not generate a selection event.
-func levelSelection(ctx ui.Reader[*LevelContext]) *ui.Signal[string] {
+func levelSelection(ctx ui.Reader[*LevelContext]) (*ui.Signal[string], func(string)) {
 	initID := ""
 	if cur := ctx.Peek(); cur != nil {
 		initID = cur.SelectedID
@@ -460,54 +452,21 @@ func levelSelection(ctx ui.Reader[*LevelContext]) *ui.Signal[string] {
 		}
 		return ""
 	}, func(v, _ string) { selected.Set(v) })
-	return selected
-}
-
-func renderDefaultExecutionLevel(ctx ui.Reader[*LevelContext]) {
-	if ctx == nil {
-		renderExecutionEffortUnsupported()
-		return
-	}
-	mount.KeyedString(func() string {
-		cur := ctx.Get()
-		if cur == nil || len(cur.Levels) == 0 {
-			return ""
-		}
-		if cur.Model.ID != "" {
-			return cur.Model.ID
-		}
-		return "\x00"
-	}, func(key string) {
-		if key == "" {
-			renderExecutionEffortUnsupported()
+	alive := mount.Alive()
+	return selected, func(id string) {
+		cur := ctx.Peek()
+		if cur == nil {
 			return
 		}
-		selected := levelSelection(ctx)
-		label := func() string {
-			if cur := ctx.Get(); cur != nil {
-				return cur.Label
-			}
-			return ""
+		if cur.OnSelect != nil {
+			cur.OnSelect(id)
 		}
-		levels := func() []Level {
-			if cur := ctx.Get(); cur != nil {
-				return cur.Levels
+		if *alive {
+			if next := ctx.Peek(); next != nil && next.Model.ID == cur.Model.ID {
+				selected.Set(next.SelectedID)
 			}
-			return nil
 		}
-		BasicSlider(selected, levels, BasicSliderOptions{
-			Label:     label,
-			DefaultID: levelDefaultID(ctx),
-			OnChange: func(id string) {
-				if cur := ctx.Peek(); cur != nil && cur.OnSelect != nil {
-					cur.OnSelect(id)
-				}
-			},
-		}).Disabled(func() bool {
-			cur := ctx.Get()
-			return cur != nil && cur.Disabled
-		})
-	})
+	}
 }
 
 func effortUnsupportedSurfaceStyle(tok *theme.Tokens) s.Attr {
