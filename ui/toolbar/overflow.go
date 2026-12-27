@@ -13,6 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
@@ -172,44 +173,39 @@ func renderMoreTrigger(
 		dis := readVisualDisabled()
 		open := moreOpenSig.Get()
 		hov := hoveredSig.Get()
-		attrs := []s.Attr{
+		return s.Of(
 			s.Width(w),
 			s.Height(opts.Size.Height()),
 			s.MinWidth(0),
 			s.NoShrink(true),
 			s.Padding(0),
 			s.Gap(0),
-		}
-		if tok.Traits.StrokeElevation {
-			attrs = append(attrs, blackToolbarActionAttr(tok, open, hov, false, dis))
-			return s.Of(attrs...)
-		}
-		if !dis && open {
-			ov := s.Background(tok.Surface.Pressed)
-			attrs = append(attrs, ov, s.Hover(ov), s.Pressed(ov))
-		}
-		return s.Of(attrs...)
+			themerecipe.ToolbarOverflowTriggerAttr(tok, open, hov, false, dis),
+		)
 	}))
 
-	var paintFocus bool
 	ui.Effect(func() {
 		if !trig.Valid() {
 			return
 		}
 		tok := tokens.Get()
-		if tok.Traits.StrokeElevation {
-			trig.FocusRing(false)
-			paintFocus = !readVisualDisabled() && trig.FocusVisible()
-			trig.Repaint()
-		} else {
-			paintFocus = false
-			tok.ConfigureFocusRing(trig, false).FocusRingOffset(1)
-		}
+		plan := themerecipe.ControlFocusRing(tok, 1)
+		trig.FocusRingColor(plan.Color).FocusRingOffset(plan.Offset).FocusRing(plan.NativeRing)
+		_ = readVisualDisabled()
+		_ = trig.FocusVisible()
+		trig.Repaint()
 	})
 	trig.DrawOver(func(p *ui.Painter, r ui.Rect) {
-		if paintFocus && !p.Disabled() {
-			tok := tokens.Peek()
-			tok.PaintFocusRing(p, r, tok.Radius.Control, false)
+		if p.Disabled() || ui.Untrack(readVisualDisabled) || !trig.Valid() || !ui.Untrack(trig.FocusVisible) {
+			return
+		}
+		tok := tokens.Peek()
+		ring := themerecipe.StrokeFocusRingOverlay(tok, r.X, r.Y, r.W, r.H, tok.Radius.Control)
+		if ring.DrawHalo {
+			p.Border(ui.Rect{X: ring.HX, Y: ring.HY, W: ring.HW, H: ring.HH}, ring.Halo, 2, ring.HRadius)
+		}
+		if ring.DrawFocus {
+			p.Border(ui.Rect{X: ring.FX, Y: ring.FY, W: ring.FW, H: ring.FH}, ring.Ring, ring.FWidth, ring.FRadius)
 		}
 	})
 

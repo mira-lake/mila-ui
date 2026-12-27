@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/reordercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -257,10 +258,7 @@ func (ctrl *listController) mountItemRow(rec *rowRecord) {
 					if hovered && !st.disabled {
 						fill = selection.SurfaceHover
 					}
-					attrs = append(attrs, s.Background(fill))
-					if tok.Traits.StrokeElevation {
-						attrs = append(attrs, s.Radius(tok.Radius.Control))
-					}
+					attrs = append(attrs, s.Background(fill), themerecipe.StrokeControlRadius(tok))
 				} else if hovered && !st.disabled {
 					attrs = append(attrs, s.Background(tok.Surface.Hover))
 				} else {
@@ -365,9 +363,9 @@ func (ctrl *listController) mountItemRow(rec *rowRecord) {
 				if st.isDisallowed {
 					border = tok.Status.Danger.Mark
 				}
-				paintRowOverlay(p, r, tok, paintutil.Color(p.Theme(), border), tok.Radius.Panel, mark, true, rtl)
+				paintRowOverlay(p, r, tok, paintutil.Color(p.Theme(), border), tok.Radius.Panel, mark, 2, rtl)
 			} else if st.selectedRow {
-				paintRowOverlay(p, r, tok, s.Color{}, tok.Radius.Control, mark, true, rtl)
+				paintRowOverlay(p, r, tok, s.Color{}, tok.Radius.Control, mark, 2, rtl)
 			}
 			return
 		}
@@ -377,26 +375,16 @@ func (ctrl *listController) mountItemRow(rec *rowRecord) {
 			if st.selectedRow {
 				mark = selection.Mark
 			}
-			paintRowOverlay(p, r, tok, paintutil.Color(p.Theme(), selection.Mark), tok.Radius.Panel, mark, true, rtl)
+			paintRowOverlay(p, r, tok, paintutil.Color(p.Theme(), selection.Mark), tok.Radius.Panel, mark, 2, rtl)
 			return
 		}
 
 		if flatSurface {
 			if st.selectedRow {
 				selection := reorderSelection(tok, opts.Accent)
-				var edge s.Color
-				stroke := tok.Traits.StrokeElevation
-				if stroke {
-					hovered := !st.visActive && rec.hoveredSig.Peek()
-					fill := selection.Surface
-					if hovered && !st.disabled {
-						fill = selection.SurfaceHover
-					}
-					trayBg := resolveTrayBg(tok, opts.Surface)
-					bg := theme.Composite(paintutil.Color(p.Theme(), fill), paintutil.Color(p.Theme(), trayBg))
-					edge = paintutil.Color(p.Theme(), selectionEdge(tok, selection, opts.Accent, bg))
-				}
-				paintRowOverlay(p, r, tok, edge, tok.Radius.Control, selection.Mark, stroke, rtl)
+				hovered := !st.visActive && rec.hoveredSig.Peek()
+				ov := themerecipe.FlatSelectedRowOverlay(tok, p.Theme(), selection, opts.Accent, resolveTrayBg(tok, opts.Surface), hovered, st.disabled)
+				paintRowOverlay(p, r, tok, ov.Edge, tok.Radius.Control, selection.Mark, ov.MarkInset, rtl)
 			}
 			if st.showTopDivider {
 				insetX := float32(12)
@@ -413,7 +401,7 @@ func (ctrl *listController) mountItemRow(rec *rowRecord) {
 
 		if st.selectedRow {
 			selection := reorderSelection(tok, opts.Accent)
-			paintRowOverlay(p, r, tok, s.Color{}, tok.Radius.Control, selection.Mark, true, rtl)
+			paintRowOverlay(p, r, tok, s.Color{}, tok.Radius.Control, selection.Mark, 2, rtl)
 		}
 	})
 
@@ -742,7 +730,7 @@ func selectionEdge(tok *theme.Tokens, selection theme.SelectionTokens, accent, b
 	)
 }
 
-func paintRowOverlay(p *ui.Painter, r ui.Rect, tok *theme.Tokens, edge s.Color, radius float32, mark s.Color, inset, rtl bool) {
+func paintRowOverlay(p *ui.Painter, r ui.Rect, tok *theme.Tokens, edge s.Color, radius float32, mark s.Color, markInset float32, rtl bool) {
 	// Paint the perimeter first so the selection mark stays visible inside
 	// it. An overlay stroke leaves flat rows' layout width intact on lift.
 	if edge.IsSet() && edge.SRGB().A != 0 {
@@ -751,12 +739,8 @@ func paintRowOverlay(p *ui.Painter, r ui.Rect, tok *theme.Tokens, edge s.Color, 
 	if !mark.IsSet() || mark.SRGB().A == 0 {
 		return
 	}
-	offset := float32(0)
-	if inset {
-		offset = 2
-	}
 	paintutil.PaintSelectionMark(p, r, tok, rtl, paintutil.SelectionMark{
-		InsetX: offset,
+		InsetX: markInset,
 		InsetY: 4,
 		Width:  2,
 		Radius: 1,

@@ -5,10 +5,10 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/buttonface"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -70,15 +70,7 @@ func mountSubNavPillUnderlay(m *subNavMount) {
 		rtl := m.direction.Peek() == ui.RightToLeft
 		dis := p.Disabled()
 
-		pillRadius := tok.Radius.Card
-		face, edge, mark := tok.Selection.Surface, tok.Selection.Border, tok.Selection.Mark
-		if !vert {
-			pillRadius = tok.Radius.Control
-			face = tok.Surface.ActivePill
-		}
-		if dis {
-			face, edge, mark = tok.Disabled.Surface, tok.Disabled.Border, tok.Disabled.Icon
-		}
+		plan := themerecipe.SubNavPill(tok, vert, dis)
 
 		r := ui.Rect{
 			X: deckRect.X + drawRel.X,
@@ -87,33 +79,30 @@ func mountSubNavPillUnderlay(m *subNavMount) {
 			H: drawRel.H,
 		}
 		if !vert {
-			tok.Shadow.Subtle.Paint(p, r, pillRadius)
+			tok.Shadow.Subtle.Paint(p, r, plan.Radius)
 		} else {
-			tok.Shadow.LightSubtle.Paint(p, r, pillRadius)
+			tok.Shadow.LightSubtle.Paint(p, r, plan.Radius)
 		}
-		p.Fill(r, paintutil.Color(p.Theme(), face), pillRadius)
-		if !tok.Traits.StrokeElevation || !vert {
-			p.Border(r, paintutil.Color(p.Theme(), edge), theme.BorderWidthBase, pillRadius)
+		p.Fill(r, paintutil.Color(p.Theme(), plan.Face), plan.Radius)
+		if plan.DrawBorder {
+			p.Border(r, paintutil.Color(p.Theme(), plan.Edge), theme.BorderWidthBase, plan.Radius)
 		}
 
 		if vert {
-			pillInset := float32(3)
-			if tok.Traits.StrokeElevation {
-				pillInset = 2
-			}
+			pillInset := plan.MarkInset
 			barH := min(float32(16), max(float32(10), r.H-16))
 			y := r.Y + (r.H-barH)/2
 			x := r.X + pillInset
 			if rtl {
 				x = r.X + r.W - pillInset - 2.5
 			}
-			p.Fill(ui.Rect{X: x, Y: y, W: 2.5, H: barH}, paintutil.Color(p.Theme(), mark), 1.25)
+			p.Fill(ui.Rect{X: x, Y: y, W: 2.5, H: barH}, paintutil.Color(p.Theme(), plan.Mark), 1.25)
 		} else {
 			barW := min(float32(28), max(float32(14), r.W-20))
 			if barW > 0 && r.H >= 10 {
 				x := r.X + (r.W-barW)/2
 				y := r.Y + r.H - 4.5
-				p.Fill(ui.Rect{X: x, Y: y, W: barW, H: 2.5}, paintutil.Color(p.Theme(), mark), 1.25)
+				p.Fill(ui.Rect{X: x, Y: y, W: barW, H: 2.5}, paintutil.Color(p.Theme(), plan.Mark), 1.25)
 			}
 		}
 	})
@@ -523,7 +512,7 @@ func renderSubNavTabContent(
 	})
 
 	ui.Show(func() bool { return badgeText() != "" }, func() {
-		ui.Show(func() bool { return m.tokens.Get().Traits.FlatRestingSurfaces }, func() {
+		ui.Show(func() bool { return themerecipe.SubNavCountBadge(m.tokens.Get()).DrawPlainCount }, func() {
 			// Keep stroke-elevation tab counts as unboxed tabular numerals.
 			ui.Row().Style(s.NoShrink(true), s.Align(s.Center), s.Padding(0, 2)).Children(func() {
 				ui.Text(badgeText).Style(
@@ -613,10 +602,7 @@ func bindSubNavTabOverlay(
 			tabRadius = tok.Radius.Card
 		}
 
-		var perimeter s.Color
-		if !dis && tok.Traits.StrokeElevation && (vert || !active) {
-			perimeter = buttonface.ResolveActionFace(tok, buttonface.Quiet, false, false, dis, tabHovered.Peek(), pressed.Peek()).Border
-		}
+		perimeter := themerecipe.SubNavTabPerimeter(tok, vert, active, dis, tabHovered.Peek(), pressed.Peek())
 		if perimeter.A != 0 {
 			p.Border(r, paintutil.Color(p.Theme(), perimeter), theme.BorderWidthBase, tabRadius)
 		}

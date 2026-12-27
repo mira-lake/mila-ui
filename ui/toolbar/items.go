@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -581,27 +582,40 @@ func renderInlineSwitch(
 		tokens.Get().ConfigureFocusRing(elem, false).FocusRingOffset(1)
 	})
 
-	faceMemo := memoInlineFace(func() toolbarcore.InlineFaceResult {
+	var (
+		curTok  *theme.Tokens
+		curIn   toolbarcore.SwitchFaceInput
+		curPlan themerecipe.ToolbarFacePlan
+		hasPlan bool
+	)
+	faceVer := readers.VersionMemo(func() bool {
 		tok := tokens.Get()
 		it := readItem()
-		snapshot := toolbarcore.ResolveSwitchFace(inlineFacePalette(tok), toolbarcore.SwitchFaceInput{
+		in := toolbarcore.SwitchFaceInput{
 			Subtle:      it.Variant == VariantSubtle,
 			Unavailable: visualUnavail.Get(),
 			Hovered:     hoveredSig.Get(),
 			Pressed:     pressedSig.Get(),
 			Chrome:      chrome,
-			DarkMode:    tok.Mode == theme.AppearanceDark,
-		})
-		return snapshot
+		}
+		if hasPlan && tok == curTok && in == curIn {
+			return false
+		}
+		hasPlan = true
+		curTok, curIn = tok, in
+		curPlan = themerecipe.ToolbarSwitchFace(tok, inlineFacePalette(tok), in)
+		return true
 	})
+	readFace := func() themerecipe.ToolbarFacePlan {
+		_ = faceVer.Get()
+		return curPlan
+	}
 
 	elem.Style(s.Dynamic(func() s.Attr {
 		tok := tokens.Get()
 		pad, gap := buttonface.SizeSpacing(size, tok)
-		face := faceMemo.Get()
-		bg := fromRGBA8(face.Background)
-		fg := fromRGBA8(face.Text)
-		attrs := []s.Attr{
+		face := readFace()
+		return s.Of(
 			s.Width(readWidth()),
 			s.Height(size.Height()),
 			s.Padding(0, pad),
@@ -613,21 +627,11 @@ func renderInlineSwitch(
 			s.Align(s.Center),
 			// Keep the track anchored to the trailing padding at fractional label widths.
 			s.Justify(s.End),
-			s.Background(bg),
-			s.TextColor(fg),
-		}
-		ov := []s.Attr{s.Background(bg), s.TextColor(fg)}
-		if face.ApplyBorder {
-			border := fromRGBA8(face.Border)
-			attrs = append(attrs, s.BorderWidth(theme.BorderWidthBase), s.BorderColor(border))
-			ov = append(ov, s.BorderColor(border))
-		}
-		ovAttr := s.Of(ov...)
-		attrs = append(attrs, s.Hover(ovAttr), s.Pressed(ovAttr), s.Disabled(ovAttr))
-		return s.Of(attrs...)
+			face.Override,
+		)
 	}))
 
-	cutout := readers.Func[s.Color](func() s.Color { return fromRGBA8(faceMemo.Get().Cutout) })
+	cutout := readers.Func[s.Color](func() s.Color { return readFace().Cutout })
 	decorateAccessibility(c, elem, readItem)
 	renderInlineItemBody(elem, readItem, cutout, size, visualUnavail.Get, pressedSig.Get, reduced, tokens)
 	return elem

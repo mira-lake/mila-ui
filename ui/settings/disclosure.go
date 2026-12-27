@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -390,27 +391,11 @@ func renderDisclosureTrigger(dl disclosureLayout, openSig *ui.Signal[bool]) (ui.
 			return
 		}
 		tok := paintutil.PainterTokens(p.Theme(), dl.tokens.Peek())
-		if !tok.Traits.StrokeElevation {
+		mark := themerecipe.DisclosureHoverMark(tok, r.X, r.Y, r.W, r.H, dl.pv, dl.surface == SurfaceFlat, dl.direction.Peek() == ui.RightToLeft)
+		if !mark.Draw {
 			return
 		}
-		rtl := dl.direction.Peek() == ui.RightToLeft
-		insetY := min(dl.pv, r.H*0.24)
-		h := max(float32(0), r.H-insetY*2)
-		if h <= 0 {
-			return
-		}
-		x := r.X + 1.5
-		if rtl {
-			x = r.X + r.W - 3
-		}
-		if dl.surface == SurfaceFlat {
-			if rtl {
-				x = r.X + r.W - 1.5
-			} else {
-				x = r.X
-			}
-		}
-		p.Fill(ui.Rect{X: x, Y: r.Y + insetY, W: 1.5, H: h}, paintutil.Color(p.Theme(), tok.Border.Control), 0.75)
+		p.Fill(ui.Rect{X: mark.X, Y: mark.Y, W: mark.W, H: mark.H}, paintutil.Color(p.Theme(), mark.Color), mark.Radius)
 	})
 
 	blocked := mount.GuardSelfRelease(trigger)

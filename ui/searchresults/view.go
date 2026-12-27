@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
@@ -88,11 +89,7 @@ func (v *panelView) reading() bool { return v.narrow() && v.preview.Get() }
 func (v *panelView) hasHit() bool  { return v.selDoc.Get() != nil }
 
 func (v *panelView) listBackground() s.Color {
-	t := v.tokens.Get()
-	if t.Mode == theme.AppearanceDark {
-		return t.Surface.Inset
-	}
-	return t.Surface.Canvas
+	return themerecipe.ListInsetSurface(v.tokens.Get())
 }
 
 func (v *panelView) divider() s.Color {

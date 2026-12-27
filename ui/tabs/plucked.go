@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/tabscore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -25,14 +26,8 @@ var pluckedTimings = tabscore.PluckedTimings{
 	VelWindow:     pluckedVelWindow,
 }
 
-func pluckedSeamColor(compact bool, tok theme.Tokens) s.Color {
-	if tok.Traits.StrokeElevation {
-		return tok.Border.Hairline
-	}
-	if compact && tok.Mode == theme.AppearanceDark {
-		return tok.Border.Hairline
-	}
-	return tok.Border.Subtle
+func pluckedSeamColor(compact bool, tok *theme.Tokens) s.Color {
+	return themerecipe.PluckedTabSeam(tok, compact)
 }
 
 type tabsPluckedHost struct {
@@ -209,20 +204,17 @@ type pluckedColors struct {
 	disabledSelected s.Color
 }
 
-func resolvePluckedColors(t *ui.Theme, accent s.Color, tok theme.Tokens, mark s.Color) pluckedColors {
+func resolvePluckedColors(t *ui.Theme, accent s.Color, tok *theme.Tokens, mark s.Color) pluckedColors {
 	resolvedAccent := paintutil.Color(t, accent)
 	resolvedMark := paintutil.Color(t, mark)
+	widths := themerecipe.PluckedTabWidths(tok)
 	c := pluckedColors{
 		selectedStroke:   resolvedMark,
-		selectedWidth:    2,
+		selectedWidth:    widths.Selected,
 		hoverStroke:      paintutil.Color(t, tok.Text.Muted),
 		pressedStroke:    paintutil.Color(t, tok.Text.Primary),
-		inactiveWidth:    1.5,
+		inactiveWidth:    widths.Inactive,
 		disabledSelected: paintutil.Color(t, tok.Disabled.Icon),
-	}
-	if tok.HighContrast {
-		c.selectedWidth = 2.25
-		c.inactiveWidth = 1.75
 	}
 	if resolvedAccent.A != 0 {
 		tone := tok.ToneFromSeed(resolvedAccent)
@@ -279,7 +271,7 @@ func attachPluckedCanvas(st *tabsState, list ui.Element) ui.Element {
 		selIdx := st.selectedIndexPeek()
 		tok := paintutil.PaintTokens(st.tokens.Peek(), painter.Theme())
 		mark := tabMark(*tok, paintutil.Color(painter.Theme(), st.accent))
-		colors := resolvePluckedColors(painter.Theme(), st.accent, *tok, mark)
+		colors := resolvePluckedColors(painter.Theme(), st.accent, tok, mark)
 
 		if st.c.WindowHidden().Peek() {
 			p.cancelStep()

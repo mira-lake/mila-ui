@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -56,27 +57,9 @@ func styleSelectableRow(h *binding, row ui.Element, active, pressed, disabled ui
 		s.Dynamic(func() s.Attr {
 			tok := tokens.Get()
 			if disabled.Get() {
-				return s.Of(s.Background(s.Transparent), s.BorderColor(s.Transparent))
+				return themerecipe.SelectableRowAttr(tok, false, false, true)
 			}
-			on, down := active.Get(), pressed.Get()
-			if tok.Traits.StrokeElevation {
-				edge, hoverEdge := s.Transparent, tok.Border.Strong
-				if on {
-					edge, hoverEdge = tok.Selection.Border, tok.Selection.Border
-				}
-				if down {
-					edge, hoverEdge = tok.Text.Primary, tok.Text.Primary
-				}
-				return s.Of(
-					s.Background(tok.Surface.Canvas),
-					s.BorderColor(edge),
-					s.Hover(s.BorderColor(hoverEdge)),
-				)
-			}
-			return s.Of(
-				tok.InteractiveStyle(on, false, down),
-				s.Hover(tok.InteractiveStyle(on, true, down)),
-			)
+			return themerecipe.SelectableRowAttr(tok, active.Get(), pressed.Get(), false)
 		}),
 	)
 
@@ -98,16 +81,11 @@ func styleSelectableRow(h *binding, row ui.Element, active, pressed, disabled ui
 			return
 		}
 		tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
-		if !tok.Traits.StrokeElevation {
+		mark := themerecipe.PathRowSelectionMark(tok, r.X, r.Y, r.W, r.H, rtl.Peek())
+		if !mark.Draw {
 			return
 		}
-		paintutil.PaintSelectionMark(p, r, tok, rtl.Peek(), paintutil.SelectionMark{
-			InsetX: 3,
-			InsetY: 5,
-			Width:  3,
-			Radius: 1.5,
-			Color:  tok.Selection.Mark,
-		})
+		p.Fill(ui.Rect{X: mark.X, Y: mark.Y, W: mark.W, H: mark.H}, paintutil.PainterColor(p, tok, mark.Color), mark.Radius)
 	})
 }
 

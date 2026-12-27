@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/searchmatch"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/skeleton"
@@ -172,10 +173,7 @@ func (v *panelView) row(r Result, k hitKey, row ui.ListRow) {
 				paintutil.ControlRadius(v.tokens),
 				paintutil.SurfaceInset(v.tokens),
 				s.BorderWidth(func() float32 {
-					if v.tokens.Get().Traits.StrokeElevation {
-						return 1
-					}
-					return 0
+					return themerecipe.StrokeBorderWidth(v.tokens.Get())
 				}),
 				paintutil.BorderHairline(v.tokens),
 			).Children(func() {

@@ -189,15 +189,15 @@ func TestRecipeDependencyDirection(t *testing.T) {
 	if libraryImportProblem("ui/theme", modulePath+"/"+recipePackage) == "" || libraryImportProblem(recipePackage, modulePath+"/internal/uishared/paintutil") == "" {
 		t.Fatal("shared recipes have a reverse dependency")
 	}
-	if libraryImportProblem(recipePackage, modulePath+"/internal/uikernel/toolbarcore") == "" {
+	if libraryImportProblem(recipePackage, modulePath+"/internal/uikernel/unlistedcore") == "" {
 		t.Fatal("undeclared kernel dependency allowed")
 	}
 	peers := maps.Clone(peerComposition)
 	peers[recipePackage] = maps.Clone(peerComposition[recipePackage])
-	peers[recipePackage]["internal/uikernel/toolbarcore"] = true
+	peers[recipePackage]["internal/uikernel/unlistedcore"] = true
 	peers[recipePackage]["internal/uikernel/kernelbase"] = true
 	peers[recipePackage]["internal/uishared/paintutil"] = true
-	if problem := libraryImportProblemWith(recipePackage, modulePath+"/internal/uikernel/toolbarcore", responsibilityLayer, peers); problem != "" {
+	if problem := libraryImportProblemWith(recipePackage, modulePath+"/internal/uikernel/unlistedcore", responsibilityLayer, peers); problem != "" {
 		t.Errorf("declared kernel dependency rejected: %s", problem)
 	}
 	for _, rejected := range []string{

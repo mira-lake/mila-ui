@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -483,26 +484,7 @@ func renderStackedValuePill(
 		s.MaxWidth(s.Percent(100)),
 		s.Align(s.Center),
 		s.Dynamic(func() s.Attr {
-			tok := tokens.Get()
-			dis := hostDisabled.Get()
-			mod := prop.ReadBool(modified)
-			valBg := tok.Surface.Inset
-			padH := float32(7)
-			if mod {
-				valBg = tok.Selection.Surface
-			}
-			if dis {
-				valBg = tok.Disabled.Surface
-			}
-			if tok.Traits.FlatRestingSurfaces {
-				valBg = s.Transparent
-				padH = 0
-			}
-			return s.Of(
-				s.Padding(2, padH),
-				s.Radius(tok.Radius.Small),
-				s.Background(valBg),
-			)
+			return themerecipe.StackedValuePillAttr(tokens.Get(), prop.ReadBool(modified), hostDisabled.Get())
 		}),
 	).Children(func() {
 		mount.Text(value,

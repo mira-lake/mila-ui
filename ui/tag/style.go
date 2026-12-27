@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -71,21 +72,10 @@ func resolveTagColors(tok theme.Tokens, tone theme.Tone, toneKind Tone, custom s
 	}
 	switch variant {
 	case Solid:
-		if toneKind == Warning && custom.A == 0 && tok.Mode != theme.AppearanceLight {
-			// Dark/OLED solid warning tags use warm amber fill with dark canvas
-			// ink instead of muddy brown + white for crisp AAA legibility.
-			colors = tagFaceColors{
-				bg:      tone.Mark,
-				fg:      tok.Surface.Canvas,
-				edge:    tone.Mark,
-				hoverBg: tone.Text,
-				pressBg: paintutil.FitInk(tone.Fill, tok.Surface.Canvas, theme.ContrastAAA, tone.Mark),
-			}
-		} else {
-			colors = tagFaceColors{
-				bg: tone.Fill, fg: tone.OnFill, edge: tone.Fill,
-				hoverBg: tone.FillHover, pressBg: tone.FillPressed,
-			}
+		solid := themerecipe.SolidTagFace(&tok, tone, toneKind == Warning, custom.A != 0)
+		colors = tagFaceColors{
+			bg: solid.Bg, fg: solid.Fg, edge: solid.Edge,
+			hoverBg: solid.HoverBg, pressBg: solid.PressBg,
 		}
 	case Outline:
 		colors.bg = s.Transparent
