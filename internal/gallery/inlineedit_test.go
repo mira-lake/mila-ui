@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/textdiff"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -339,7 +340,7 @@ func TestInlineEditLocaleSwitchPreservesEditAndResetsInCurrentLocale(t *testing.
 	d.prepare(d.Language)
 	d.Text.Set("已修改的中文正文")
 	d.History.Set(&[]inlineEditStep{{before: d.Original.Get(), after: d.Text.Get()}})
-	d.Feedback.Set(galleryText("zh-Hans", "inlineEditAccepted"))
+	d.Feedback.Set(inlineEditFeedback{key: "inlineEditAccepted"})
 
 	// Switching to English preserves edited content while updating Language.
 	d = family.owner(3, false, false, "en")
@@ -469,9 +470,17 @@ func TestInlineEditUndoReleasesAcceptedVersions(t *testing.T) {
 	if len(steps) != 2 {
 		t.Fatalf("expected two accepted edits, got %d", len(steps))
 	}
+	mustClick(t, tt, "Compare original")
 	mustClick(t, tt, "Undo")
 	if len(*d.History.Get()) != 1 || d.Text.Get() != first || steps[1] != (inlineEditStep{}) {
 		t.Error("undo did not restore the previous edit and release the popped version")
+	}
+	if !d.ShowDiff.Peek() || !tt.HasText(galleryText("en", "inlineEditUndone")) {
+		t.Error("comparison hid the first undo receipt")
+	}
+	mustClick(t, tt, galleryText("en", "inlineEditReturn"))
+	if tt.HasText(galleryText("en", "inlineEditUndone")) {
+		t.Error("undo receipt resurfaced on return")
 	}
 	mustClick(t, tt, "Undo")
 	if *d.History.Get() != nil || d.Text.Get() != original || steps[0] != (inlineEditStep{}) {
@@ -850,4 +859,77 @@ func TestInlineEditDeletionScopeAndLongKnownReplacement(t *testing.T) {
 			}
 		}
 	})
+}
+
+func TestInlineEditReviewStatusAboveSelection(t *testing.T) {
+	var family inlineEditFamily
+	d := family.owner(3, false, false, "en")
+	d.PlacementChoice.Set("above")
+	tt := newGalleryTester(t, func() {
+		ui.Column().Style(style.PaddingTop(240)).Children(func() { renderInlineEdit(d, false) })
+	}, 820, 760)
+	tt.SetLocale("en")
+	tt.Frame()
+	status, ok := tt.AccessByRole(ui.RoleStatus, galleryText("en", "inlineEditReviewing"))
+	panel, shown := tt.AccessByRole(ui.RolePopup, "")
+	if !ok || !shown || !panel.Bounds.Intersect(status.Bounds).Empty() {
+		t.Fatalf("review status %v obscured by panel %v", status.Bounds, panel.Bounds)
+	}
+}
+
+func TestInlineEditReviewAndComparisonFeedback(t *testing.T) {
+	var family inlineEditFamily
+	d := family.owner(3, false, false, "en")
+	tt := newGalleryTester(t, func() { renderInlineEdit(d, false) }, 820, 760)
+	tt.SetLocale("en")
+	checkStatus := func(key string) {
+		t.Helper()
+		if _, ok := tt.AccessByRole(ui.RoleStatus, galleryText("en", key)); !ok {
+			t.Fatalf("missing status %s", key)
+		}
+	}
+	checkStatus("inlineEditReviewing")
+	original := d.Text.Peek()
+	checkLocale := func(key string) {
+		t.Helper()
+		text, history := d.Text.Peek(), d.History.Peek()
+		tt.SetLocale("zh-Hans")
+		tt.Frame()
+		if _, ok := tt.AccessByRole(ui.RoleStatus, galleryText("zh-Hans", key)); !ok || tt.HasText(galleryText("en", key)) {
+			t.Errorf("receipt %s did not follow the new language", key)
+		}
+		tt.SetLocale("en")
+		tt.Frame()
+		checkStatus(key)
+		if d.Text.Peek() != text || d.History.Peek() != history {
+			t.Fatal("switching receipt language reset the document or history")
+		}
+	}
+	mustClick(t, tt, "Read revision")
+	if d.Text.Peek() != original || len(*d.History.Peek()) != 0 || d.ShowDiff.Peek() {
+		t.Fatal("revision preview changed the document or opened the original comparison")
+	}
+	mustClick(t, tt, "Accept")
+	checkStatus("inlineEditAccepted")
+	checkLocale("inlineEditAccepted")
+	mustClick(t, tt, "Compare original")
+	checkStatus("inlineEditComparing")
+	mustClick(t, tt, galleryText("en", "inlineEditReturn"))
+	if d.ShowDiff.Peek() || d.Edit.Phase() != inlineedit.Idle || d.Text.Peek() == original {
+		t.Fatal("leaving comparison lost the accepted text")
+	}
+	if tt.HasText(galleryText("en", "inlineEditAccepted")) {
+		t.Error("acceptance receipt resurfaced on return")
+	}
+	mustClick(t, tt, "Undo")
+	checkStatus("inlineEditUndone")
+	checkLocale("inlineEditUndone")
+	if err := d.Edit.Select(original, inlineedit.Selection{End: 3}); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.Key(0, ui.KeyEscape)
+	if d.Feedback.Peek() != (inlineEditFeedback{}) || tt.HasText(galleryText("en", "inlineEditUndone")) {
+		t.Fatal("old undo receipt returned after another interaction")
+	}
 }
