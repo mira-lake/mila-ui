@@ -42,9 +42,6 @@ func newTerrainDemo() *terrainDemo {
 		Metric: ui.NewSignal("Sessions"), Status: ui.NewSignal(terrainLoaded), Reduced: ui.NewSignal(false), selected: ui.NewSignal(""),
 	}
 }
-func (f *terrainFamily) form(index int) *terrainDemo {
-	return terrainSlot(&f.Forms, index)
-}
 
 func terrainSlot(slots *[4]*terrainDemo, index int) *terrainDemo {
 	if slots[index] == nil {

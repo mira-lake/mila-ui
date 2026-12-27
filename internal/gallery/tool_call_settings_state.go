@@ -413,14 +413,6 @@ func (s *toolCallIconSettings) tintedCount() int {
 	return n
 }
 
-func (s *toolCallIconSettings) selectedCardStyle() toolcall.Style {
-	return readers.UntrackValue(s.readCardStyle)
-}
-func (s *toolCallIconSettings) selectedGroupStyle() toolcall.GroupStyle {
-	return readers.UntrackValue(s.readGroupStyle)
-}
-func (s *toolCallIconSettings) busyIconAccentEnabled() bool { return ui.Untrack(s.readBusyAccent) }
-
 func (s *toolCallIconSettings) iconColor(catID string) func() style.Color {
 	idx := toolSemanticCategoryIndex(catID)
 	tokens := theme.TokensOf()

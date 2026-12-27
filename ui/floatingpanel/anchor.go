@@ -22,7 +22,7 @@ type Anchor struct {
 	effDis       ui.Reader[bool]
 	syncProbe    ui.Element
 	focus        handlepool.Slot
-	inView       ui.Reader[bool]
+	availability *overlay.AvailabilityGate
 	inViewMargin ui.Reader[bool]
 }
 
@@ -94,7 +94,7 @@ func (a *Anchor) attach(c *ui.Context, el ui.Element, deferWrite bool) {
 	if a.cur != el {
 		a.effDis = paintutil.EffectiveDisabled(el)
 		a.syncProbe = paintutil.DisabledProbe(el)
-		a.inView = el.InView(ui.InViewOptions{})
+		a.availability = overlay.TrackAvailability(el, a.effDis, nil)
 		a.inViewMargin = el.InView(ui.InViewOptions{
 			Margin: s.Edges{Right: shrinkGraceMargin, Bottom: shrinkGraceMargin},
 		})
@@ -109,7 +109,7 @@ func (a *Anchor) detach(el ui.Element) {
 	a.cur = ui.Element{}
 	a.effDis = nil
 	a.syncProbe = ui.Element{}
-	a.inView = nil
+	a.availability = nil
 	a.inViewMargin = nil
 	a.focus.Release()
 	if a.sig != nil && a.sig.Peek() != (ui.Element{}) {
@@ -170,10 +170,10 @@ func (a *Anchor) disabledNow() bool {
 }
 
 func (a *Anchor) inViewNow() bool {
-	if a == nil || a.inView == nil {
+	if a == nil || a.availability == nil {
 		return false
 	}
-	return a.inView.Peek()
+	return a.availability.Peek().InView
 }
 
 func toCoreRect(r ui.Rect) floatingpanelcore.Rect {

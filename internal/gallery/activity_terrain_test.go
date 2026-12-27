@@ -411,3 +411,7 @@ func TestActivityTerrain02ExplainsCameraFocusAndSelectedReading(t *testing.T) {
 		})
 	}
 }
+
+func (f *terrainFamily) form(index int) *terrainDemo {
+	return terrainSlot(&f.Forms, index)
+}

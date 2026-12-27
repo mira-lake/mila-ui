@@ -48,13 +48,6 @@ func (it *keybindingItem) title(locale string) string {
 	return keybindingsCopy(locale, "Cmd_"+it.TitleKey)
 }
 
-func (it *keybindingItem) isModified() bool {
-	if it.Custom {
-		return true
-	}
-	return !it.Chord.Equal(it.Default) || it.Scope != it.DefaultScope
-}
-
 func (it *keybindingItem) conflictsWith(id, scope string, chord shortcut.Chord) bool {
 	return it.ID != id && !chord.IsZero() && it.Chord.Equal(chord) && keybindingsScopesOverlap(scope, it.Scope)
 }

@@ -610,3 +610,5 @@ func TestNavigationAndModuleVisibilityCleanup(t *testing.T) {
 		}
 	})
 }
+
+func liveBrowserPreview(page int) bool { return catalogEntry(page).LivePreview }

@@ -356,7 +356,9 @@ func mountPanelOverlay(
 					if layoutMemo.Get().HasAnchor {
 						scrim = tok.Surface.ScrimSubtle
 					}
-					return backdropBlurMaterial{radius: backdropBlurRadius, tint: scrim, blur: !tok.ReduceTransparency}
+					// A fixed adopted palette can predate a system preference change.
+					blur := !tok.ReduceTransparency && !paintutil.NativeTokens(nil, d.c.Preferences()).ReduceTransparency
+					return backdropBlurMaterial{radius: backdropBlurRadius, tint: scrim, blur: blur}
 				})
 			}
 
@@ -735,7 +737,7 @@ type backdropBlurMaterial struct {
 
 // PaintMaterial paints the backdrop blur and composites the scrim tint over box.
 func (m backdropBlurMaterial) PaintMaterial(p *ui.Painter, box ui.Rect, radii [4]float32) {
-	if m.blur && !p.Preferences().ReduceTransparency {
+	if m.blur {
 		glass.Blur{Radius: m.radius}.PaintMaterial(p, box, radii)
 	}
 	tint := m.tint

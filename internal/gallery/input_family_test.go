@@ -45,7 +45,7 @@ func TestInputFamilyRoutesVisibleControlsAndMatchingUsage(t *testing.T) {
 					if !ok || control.Bounds.H < 20 || control.Bounds.W <= 0 || control.Bounds.X < 0 || control.Bounds.X+control.Bounds.W > float32(width)+1 || control.Bounds.Y+control.Bounds.H > 844 {
 						t.Fatalf("first field not visible: %s %+v", item.label, control.Bounds)
 					}
-					detail, reading, isReading := s.activeDocumentContent()
+					detail, reading, isReading := s.entryContent(catalogEntry(s.Page))
 					if outline := documentOutline(detail, reading, isReading); len(outline) > 1 {
 						for _, section := range outline {
 							if width < 1200 {

@@ -275,9 +275,6 @@ func (d *codeEditorDemo) options(index int, styleVal codeblock.CodeStyle, colorM
 	}
 	return o
 }
-func renderCodeEditor(index int, d *codeEditorDemo) {
-	renderCodeEditorWithStyle(index, d, codeblock.CodeStyleAuto)
-}
 
 func renderCodeEditorWithStyle(index int, d *codeEditorDemo, globalStyle codeblock.CodeStyle) {
 	c := ui.Current()

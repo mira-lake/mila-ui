@@ -39,7 +39,7 @@ func TestButtonFormsHaveDistinctRoutesAndMatchingDocuments(t *testing.T) {
 						t.Fatalf("first specimen is not visible: %+v", action.Bounds)
 					}
 
-					detail, reading, isReading := s.activeDocumentContent()
+					detail, reading, isReading := s.entryContent(catalogEntry(s.Page))
 					if outline := documentOutline(detail, reading, isReading); len(outline) > 1 {
 						for _, section := range outline {
 							if width < 1200 {

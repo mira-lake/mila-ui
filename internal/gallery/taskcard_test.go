@@ -473,3 +473,19 @@ func TestTaskcardDirectionUpdatesBesideTabsAcrossEndpoints(t *testing.T) {
 		t.Fatalf("narrow direction strip overlapped tabs or overflowed width: tab=%+v badge=%+v", lastTab.Bounds, badgeRect)
 	}
 }
+
+func terminalDispatch(phase taskcard.Phase) bool {
+	return phase == taskcard.Returned || phase == taskcard.Failed || phase == taskcard.Interrupted || phase == taskcard.Canceled
+}
+
+func (h *dispatchHost) apply(taskID, id string, version uint64, fact taskcard.Observation) bool {
+	r := h.record(id)
+	if r == nil || r.Envelope.TaskID != taskID || version <= r.Version || terminalDispatch(r.Fact.Phase) && fact.Phase != r.Fact.Phase {
+		return false
+	}
+	r.Version = version
+	r.publish(fact)
+	return true
+}
+
+func (d *toolCallDemo) render() { d.renderStage(true) }

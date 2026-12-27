@@ -42,11 +42,6 @@ func unwrapTextField(field any) (ui.Element, composingReader) {
 	}
 }
 
-type searchRowFocusSnap struct {
-	focused bool
-	tok     *theme.Tokens
-}
-
 func nativeThemeMatchesTokens(pt *ui.Theme, tok *theme.Tokens) bool {
 	if pt == nil || tok == nil || tok.Native == nil {
 		return false
@@ -97,7 +92,7 @@ func ApplySearchRowFocus(row ui.Element, radius float32) ui.Element {
 		return row
 	}
 	tokReader := theme.TokensOf()
-	var snap searchRowFocusSnap
+	var focused bool
 	var cue ui.Element
 
 	row.Children(func() {
@@ -108,36 +103,36 @@ func ApplySearchRowFocus(row ui.Element, radius float32) ui.Element {
 			AccessHidden(true).
 			DimDisabled(false)
 		cue.DrawOver(func(p *ui.Painter, _ ui.Rect) {
-			if !snap.focused || !row.Valid() {
+			if !focused || !row.Valid() {
 				return
 			}
 			box := row.LayoutBounds()
 			if box.W <= 0 || box.H <= 0 {
 				return
 			}
-			if pt := p.Theme(); pt != nil && !nativeThemeMatchesTokens(pt, snap.tok) {
-				paintNativeThemeFocusRing(p, box, pt, snap.tok, radius)
+			tok := tokReader.Peek()
+			if pt := p.Theme(); pt != nil && !nativeThemeMatchesTokens(pt, tok) {
+				paintNativeThemeFocusRing(p, box, pt, tok, radius)
 				return
 			}
-			if snap.tok == nil {
+			if tok == nil {
 				return
 			}
 			rad := radius
 			if rad <= 0 {
-				rad = snap.tok.Radius.Control
+				rad = tok.Radius.Control
 			}
-			width := max(snap.tok.Focus.Width, theme.BorderWidthStrong)
-			p.Border(box, snap.tok.Focus.Ring, width, rad)
+			width := max(tok.Focus.Width, theme.BorderWidthStrong)
+			p.Border(box, tok.Focus.Ring, width, rad)
 		})
 	})
 
 	paintInit := false
-	var next searchRowFocusSnap
-	readers.Watch(func() bool {
-		next = searchRowFocusSnap{focused: row.FocusWithin(), tok: tokReader.Get()}
-		return next == snap
-	}, func() {
-		snap = next
+	ui.Effect(func() {
+		focused = row.FocusWithin()
+		if focused {
+			_ = tokReader.Get()
+		}
 		if paintInit {
 			cue.Repaint()
 		}

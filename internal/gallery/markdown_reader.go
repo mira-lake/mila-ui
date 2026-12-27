@@ -273,10 +273,6 @@ func markdownReaderHeight(i int) float32 {
 	}
 }
 
-func renderMarkdownReader(i int, d *markdownReaderDemo, active bool) {
-	renderMarkdownReaderWithStyle(i, d, active, codeblock.CodeStyleAuto)
-}
-
 func renderMarkdownReaderWithStyle(i int, d *markdownReaderDemo, active bool, globalStyle codeblock.CodeStyle) {
 	mountMarkdownReader(i, d, func() bool { return active }, globalStyle)
 }

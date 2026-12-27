@@ -1,7 +1,6 @@
 package gallery
 
 import (
-	"fmt"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -44,14 +43,6 @@ var threadInfoWorkingFiles = []threadInfoFile{
 	{"internal/review/view.go", 18, 4},
 	{"internal/review/tests/keyboard_test.go", 21, 0},
 	{"docs/review.md", 3, 5},
-}
-
-func threadInfoFileTotals(files []threadInfoFile) (added, deleted uint64) {
-	for _, file := range files {
-		added += file.Added
-		deleted += file.Deleted
-	}
-	return added, deleted
 }
 
 type threadInfoCollaborator struct {
@@ -154,10 +145,6 @@ func threadInfoSampleNow() time.Time {
 	return time.Date(2026, 11, 14, 18, 0, 0, 0, time.FixedZone("UTC+8", 8*60*60))
 }
 
-func threadInfoComparisonLabel(language, ref string) string {
-	return fmt.Sprintf(threadInfoText(language, "AheadBehind"), len(threadInfoCommits), threadInfoComparison.Behind, ref+" · "+threadInfoComparison.Revision)
-}
-
 func threadInfoCollaboratorByID(id string) threadInfoCollaborator {
 	for _, item := range threadInfoCollaborators {
 		if item.ID == id {
@@ -165,24 +152,6 @@ func threadInfoCollaboratorByID(id string) threadInfoCollaborator {
 		}
 	}
 	return threadInfoCollaborator{}
-}
-
-func threadInfoChildren(id string) []string {
-	var children []string
-	for _, item := range threadInfoCollaborators {
-		if item.Parent == id {
-			children = append(children, item.ID)
-		}
-	}
-	return children
-}
-
-func threadInfoDescendants(id string) int {
-	total := 0
-	for _, child := range threadInfoChildren(id) {
-		total += 1 + threadInfoDescendants(child)
-	}
-	return total
 }
 
 func threadInfoArtifactKind(kind string) threadpanel.ArtifactKind {

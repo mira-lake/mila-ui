@@ -127,7 +127,7 @@ type readerTrackingSnap struct {
 func (m *readerBodyMount) buildFocusRailOverlay() {
 	st, gate := m.d.st, m.gate
 	scroll, boundedH := st.Scroll(), m.d.boundedH
-	presMemo, winActive, dis, dirReader := m.presMemo, m.winActive, m.d.dis, m.d.dirReader
+	presMemo, winActive, dirReader := m.presMemo, m.winActive, m.d.dirReader
 	railOverlay := ui.Box().
 		Style(paintutil.CanvasStyle).
 		PassThrough(true).
@@ -139,9 +139,9 @@ func (m *readerBodyMount) buildFocusRailOverlay() {
 			return
 		}
 		ptok := presMemo.Peek().tok
-		tok := paintutil.WindowTokens(p, &ptok, winActive.Peek())
+		tok := paintutil.WindowTokens(p, ptok, winActive.Peek())
 		col := tok.Text.Primary
-		if dis.peek() || p.Disabled() {
+		if p.Disabled() {
 			col = tok.Disabled.Icon
 		}
 		rtl := dirReader.Peek() == ui.RightToLeft

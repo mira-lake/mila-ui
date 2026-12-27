@@ -484,26 +484,6 @@ func (s *State) pauseModulePlayback(entry CatalogEntry, now time.Time) {
 	)
 }
 
-func (s *State) moduleSectionActive(modKey, entryID string) bool {
-	if s.Mode != "module" || s.Browser.OriginalSizeOpen || s.Browser.Module != modKey {
-		return false
-	}
-	d := s.Browser.ModuleDocuments[modKey]
-	if d == nil {
-		return false
-	}
-	entries := browserModuleEntries(modKey)
-	if len(entries) != len(d.moduleSections) {
-		return false
-	}
-	for i, entry := range entries {
-		if entry.ID == entryID {
-			return d.moduleSections[i].active
-		}
-	}
-	return false
-}
-
 // Previews that need a numeric width use the same live measure as the
 // surrounding document. Standalone previews have only their supplied width.
 func (s *State) previewWidth(initial float32) func() float32 {

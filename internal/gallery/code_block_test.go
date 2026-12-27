@@ -777,3 +777,7 @@ func TestCodeBlock10VisibleFieldLabelsAndColorMode(t *testing.T) {
 		})
 	}
 }
+
+func renderCodeBlock(index int, d *codeBlockDemo) {
+	renderCodeBlockWithStyle(index, d, codeblock.CodeStyleAuto)
+}

@@ -19,10 +19,7 @@ const (
 	maxPendingActions = 64
 )
 
-var (
-	requestGeneration atomic.Uint64
-	nextImageViewerID atomic.Uint64
-)
+var requestGeneration atomic.Uint64
 
 // Origin identifies one original image occurrence in a specific window
 // incarnation so focus return, flight geometry, and invalidation never
@@ -93,7 +90,6 @@ const (
 // paint exit timing, and pointer gesture state for one single-image viewer.
 // The zero value is closed and ready to use without a constructor.
 type State struct {
-	instanceID  uint64
 	instanceKey string
 
 	paintedOpen       bool
@@ -130,9 +126,13 @@ type State struct {
 // InstanceKey returns a stable per-state hexadecimal identifier used to scope
 // overlay owners, modal dialogs, and toolbar keys within a window.
 func (s *State) InstanceKey() string {
-	if s.instanceID == 0 {
-		s.instanceID = nextImageViewerID.Add(1)
-		s.instanceKey = strconv.FormatUint(s.instanceID, 16)
+	if s.instanceKey == "" {
+		// Reuse the current globally unique generation when mounted after Open.
+		id := s.req.Generation
+		if id == 0 {
+			id = requestGeneration.Add(1)
+		}
+		s.instanceKey = strconv.FormatUint(id, 16)
 	}
 	return s.instanceKey
 }

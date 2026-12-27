@@ -70,16 +70,6 @@ func (d *keybindingsDemo) platform() shortcut.Platform {
 	return shortcut.PlatformAuto
 }
 
-func (d *keybindingsDemo) modifiedCount() int {
-	n := 0
-	for _, item := range *d.Items.Get() {
-		if item.isModified() {
-			n++
-		}
-	}
-	return n
-}
-
 func (d *keybindingsDemo) findItem(id string) *keybindingItem {
 	for _, item := range *d.Items.Get() {
 		if item.ID == id {
