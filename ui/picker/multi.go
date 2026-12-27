@@ -1,8 +1,6 @@
 package picker
 
 import (
-	"math"
-
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pickercore"
@@ -151,7 +149,8 @@ func selectCombo(
 				}
 				return false
 			}
-			return nav.alive && nav.openSig.Peek() && !c.WindowHidden().Peek() && !dis.Peek() && !ro.hasStatusPeek() && (available == nil || available()) && frame.Valid() && frame.InView(ui.InViewOptions{}).Peek()
+			a := dis.gate.Peek()
+			return nav.alive && nav.openSig.Peek() && !a.Hidden && !dis.Peek() && !ro.hasStatusPeek() && (available == nil || available()) && frame.Valid() && a.InView
 		}
 		confirmID := func(id string, source ui.Element) {
 			if id == "" || !canCommit() {
@@ -418,7 +417,8 @@ func selectCombo(
 								Size: tok.Typography.Label,
 								Text: display,
 							})
-							target := float32(math.Ceil(float64(tw))) + 2
+							// Keep the same fractional advance as the resting summary.
+							target := tw + 2
 							if composing || q != "" || (multi && frame.FocusWithin()) {
 								floor := float32(72)
 								if !multi && openSearch.Get() && hasSelection.Get() {
@@ -427,14 +427,14 @@ func selectCombo(
 										Size: tok.Typography.Label,
 										Text: summaryMemo.Get().value.text,
 									})
-									summaryFloor := float32(math.Ceil(float64(pw))) + 2
+									summaryFloor := pw + 2
 									if composing {
 										floor = max(floor, summaryFloor)
 									} else {
 										floor = summaryFloor
 									}
 								}
-								target = max(float32(math.Ceil(float64(tw)))+6, floor)
+								target = max(tw+6, floor)
 							}
 							return s.Of(s.Width(target), s.CaretWidth(0))
 						}),
@@ -511,7 +511,7 @@ func selectCombo(
 				nav.bindKeys(closeAndDiscard, func(id string) { confirmID(id, ui.Element{}) })
 			})
 
-			mountSelectClear(c, frame, ro, writable, dis, tokens, hasSelection, func() {
+			mountSelectClear(c, ro, writable, dis, tokens, hasSelection, func() {
 				if multi {
 					updated, _ := pickercore.ClearIDs(multiple.Peek())
 					multiple.Set(updated)

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"image"
 	"image/color"
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -93,7 +94,7 @@ func TestAutoSaveSwitchKeepsTransientStatesLegible(t *testing.T) {
 					t.Fatalf("mode=%v state=%v: recovery action is unavailable: %+v", mode, tc.state, action)
 				}
 				box := action.Bounds
-				got := h.Image().RGBAAt(int(box.X+box.W/2), int(box.Y))
+				got := h.Image().RGBAAt(int(box.X+box.W/2), int(math.Round(float64(box.Y))))
 				if want := autoSaveSwitchPixel(tok.Border.Control); got != want {
 					t.Fatalf("mode=%v state=%v: recovery button edge got %v, want %v", mode, tc.state, got, want)
 				}

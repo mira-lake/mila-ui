@@ -97,7 +97,12 @@ func (st *popupSearchCtrl) dismiss(returnFocus, keepQuery bool) {
 		}
 		st.ps.releasePopup()
 		if !returnFocus {
-			retiringFrame := st.frame.Valid() && ui.Untrack(st.frame.FocusWithin) && (st.dis.Peek() || (keepQuery && st.dis.syncNow()) || st.c.WindowHidden().Peek() || !st.frame.InView(ui.InViewOptions{}).Peek())
+			retiringFrame := false
+			if st.frame.Valid() && ui.Untrack(st.frame.FocusWithin) {
+				disabled := st.dis.Peek() || (keepQuery && st.dis.syncNow())
+				a := st.dis.gate.Peek()
+				retiringFrame = disabled || a.Hidden || !a.InView
+			}
 			inPanel := st.panel.Valid() && ui.Untrack(st.panel.FocusWithin)
 			releasePopupFocus(st.c, inPanel || retiringFrame)
 		}
@@ -123,13 +128,14 @@ func (st *popupSearchCtrl) confirmID(id string) {
 		st.closePopupKeepQuery()
 		return
 	}
-	if !st.openSig.Peek() || !st.core.IsOpen() || st.c.WindowHidden().Peek() || st.dis.Peek() || st.ro.hasStatusPeek() {
+	a := st.dis.gate.Peek()
+	if !st.openSig.Peek() || !st.core.IsOpen() || a.Hidden || st.dis.Peek() || st.ro.hasStatusPeek() {
 		return
 	}
 	if st.available != nil && !st.available() {
 		return
 	}
-	if st.frame.Valid() && !st.frame.InView(ui.InViewOptions{}).Peek() {
+	if st.frame.Valid() && !a.InView {
 		return
 	}
 	live := readers.UntrackValue(st.readRaw)
@@ -287,7 +293,7 @@ func selectPopupSearch(
 				bindTrigger(trigger)
 			}
 
-			mountSelectClear(c, frame, ro, writable, dis, tokens, hasSelection, func() {
+			mountSelectClear(c, ro, writable, dis, tokens, hasSelection, func() {
 				if st.multi {
 					updated, _ := pickercore.ClearIDs(multiple.Peek())
 					multiple.Set(updated)

@@ -406,7 +406,7 @@ func mountTreeSelect(
 			trigger.OnShortcut(0, ui.KeyDown, func() { openPopup(true) })
 			trigger.OnShortcut(0, ui.KeyUp, func() { openPopup(true) })
 
-			getClearEl = mountSelectClear(c, frame, ro, writable, dis, tokens, hasSelection, func() {
+			getClearEl = mountSelectClear(c, ro, writable, dis, tokens, hasSelection, func() {
 				if multi {
 					updated, _ := pickercore.ClearIDs(multiple.Peek())
 					multiple.Set(updated)

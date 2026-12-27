@@ -178,10 +178,10 @@ func mountCopyButton(
 		tipShown := mountExpandingButton(b, tokens, reduced, style, shownMemo.Get, shownWidth, maxWidth, disabled, activeReceipt, func() {
 			copyButtonIcon(status, style, tokens)
 		})
-		// Supply accessible description only when the visual tooltip is
-		// suppressed so receipts stay announced without duplicating Tooltip.
+		// Announce receipts when expansion suppresses the tooltip. The
+		// resting label is already the button's accessible name.
 		b.Description(func() string {
-			if tipShown.Get() {
+			if tipShown.Get() || !activeReceipt() {
 				return ""
 			}
 			return shownMemo.Get()

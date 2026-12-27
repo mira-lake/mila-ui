@@ -3,6 +3,7 @@ package picker
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -34,16 +35,15 @@ func mountSelectDisclosure(ro *resolvedSelectOpts, open ui.Reader[bool], writabl
 }
 
 func selectDiscloseIcon(ro *resolvedSelectOpts, open ui.Reader[bool], tokens ui.Reader[*theme.Tokens], dis *pickerDisabled) ui.Element {
-	c := ui.Current()
 	icon := ui.Box().IgnoreInput(true)
-	inView := icon.InView(ui.InViewOptions{})
+	gate := overlay.TrackAvailability(icon, nil, nil)
 	angle := ui.NewAnimated(0, disclosureSpring)
 	readers.WatchInt(func() int {
 		bits := 0
 		if open.Get() {
 			bits |= 1
 		}
-		if !inView.Get() || c.WindowHidden().Get() || !c.WindowActive().Get() || ro.reduced.Get() || dis.Get() {
+		if a := gate.Get(); !a.InView || a.Hidden || a.Inactive || ro.reduced.Get() || dis.Get() {
 			bits |= 2
 		}
 		return bits

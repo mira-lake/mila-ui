@@ -207,20 +207,17 @@ func TestCopyButtonDescriptionNotDuplicatedAcrossStates(t *testing.T) {
 		tt.SetLocale("en")
 		tt.Frame()
 
-		for _, name := range []string{"Copy snippet", "Copy message"} {
-			btn := tt.MustAccessByRole(ui.RoleButton, name)
-			if btn.Description != name {
-				t.Fatalf("%q resting Description = %q, want single %q", name, btn.Description, name)
-			}
-		}
-
-		// Disabled button retains single accessible description via tooltip synthesis.
-		disabled.Set(true)
-		tt.Frame()
-		for _, name := range []string{"Copy snippet", "Copy message"} {
-			btn := tt.MustAccessByRole(ui.RoleButton, name)
-			if !btn.Disabled || btn.Description != name {
-				t.Fatalf("%q disabled Description = %q (disabled=%v), want single %q", name, btn.Description, btn.Disabled, name)
+		for _, dis := range []bool{false, true} {
+			disabled.Set(dis)
+			tt.Frame()
+			for _, name := range []string{"Copy snippet", "Copy message"} {
+				btn := tt.MustAccessByRole(ui.RoleButton, name)
+				if btn.Disabled != dis || btn.Description != "" {
+					t.Fatalf("%q disabled=%v: unexpected button %+v", name, dis, btn)
+				}
+				tt.MoveTo(btn.Bounds.Center())
+				tt.Advance(time.Second)
+				tt.MustAccessByRole(ui.RoleTooltip, name)
 			}
 		}
 
@@ -255,28 +252,23 @@ func TestCopyButtonDescriptionNotDuplicatedAcrossStates(t *testing.T) {
 		tt.SetLocale("en")
 		tt.Frame()
 
-		// Disabled collapsed state before receipt keeps single label description.
 		disabled.Set(true)
 		tt.Frame()
 		disRest := tt.MustAccessByRole(ui.RoleButton, "Copy reply")
-		if !disRest.Disabled || disRest.Description != "Copy reply" {
-			t.Fatalf("ExpandLabel disabled resting Description = %q (disabled=%v), want single %q", disRest.Description, disRest.Disabled, "Copy reply")
+		if !disRest.Disabled || disRest.Description != "" {
+			t.Fatalf("unexpected disabled button: %+v", disRest)
 		}
 		disabled.Set(false)
 		tt.Frame()
-
-		// Collapsed resting state: tooltip supplies single description.
 		rest := tt.MustAccessByRole(ui.RoleButton, "Copy reply")
-		if rest.Description != "Copy reply" {
-			t.Fatalf("ExpandLabel collapsed Description = %q, want single %q", rest.Description, "Copy reply")
+		if rest.Description != "" {
+			t.Fatalf("collapsed description repeats name: %q", rest.Description)
 		}
-
-		// Hovered (expanded, tooltip suppressed): Description still keeps accessible hint once.
 		tt.MoveTo(rest.Bounds.Center())
-		tt.Frame()
+		tt.Advance(time.Second)
 		hov := tt.MustAccessByRole(ui.RoleButton, "Copy reply")
-		if hov.Description != "Copy reply" {
-			t.Fatalf("ExpandLabel expanded Description = %q, want single %q", hov.Description, "Copy reply")
+		if _, ok := tt.AccessByRole(ui.RoleTooltip, ""); ok || hov.Description != "" {
+			t.Fatalf("expanded label repeated in tooltip or description: %+v", hov)
 		}
 
 		// Clicking enters Succeeded receipt while expanded (tooltip suppressed): Description reports "Copied" once.
@@ -287,21 +279,20 @@ func TestCopyButtonDescriptionNotDuplicatedAcrossStates(t *testing.T) {
 			t.Fatalf("ExpandLabel receipt Description = %q, want single %q", rec.Description, "Copied")
 		}
 
-		// Long label (> 200 DIP) hovered/expanded still shows tooltip without duplicating description.
-		longBtn := tt.MustAccessByRole(ui.RoleButton, longLabel)
-		tt.MoveTo(longBtn.Bounds.Center())
-		tt.Frame()
-		longHov := tt.MustAccessByRole(ui.RoleButton, longLabel)
-		if longHov.Description != longLabel {
-			t.Fatalf("ExpandLabel truncated Description = %q, want single %q", longHov.Description, longLabel)
-		}
-
 		// Disabling during active receipt collapses the button and keeps single receipt description via tooltip.
 		disabled.Set(true)
 		tt.Frame()
 		disRec := tt.MustAccessByRole(ui.RoleButton, "Copy reply")
 		if !disRec.Disabled || disRec.Description != "Copied" {
 			t.Fatalf("ExpandLabel disabled receipt Description = %q (disabled=%v), want single %q", disRec.Description, disRec.Disabled, "Copied")
+		}
+		// A truncated label still needs a visible tooltip.
+		longBtn := tt.MustAccessByRole(ui.RoleButton, longLabel)
+		tt.MoveTo(longBtn.Bounds.Center())
+		tt.Advance(time.Second)
+		tt.MustAccessByRole(ui.RoleTooltip, longLabel)
+		if btn := tt.MustAccessByRole(ui.RoleButton, longLabel); btn.Description != "" {
+			t.Fatalf("truncated description repeats name: %q", btn.Description)
 		}
 	})
 }
