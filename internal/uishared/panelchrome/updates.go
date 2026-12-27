@@ -8,7 +8,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
-	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -261,7 +260,7 @@ func bindClickCore(el ui.Element, focusedEnter bool, action func()) ui.Element {
 		return el
 	}
 	c := ui.Current()
-	gate := overlay.TrackAvailability(el, nil, nil)
+	hidden := c.WindowHidden()
 	probe := paintutil.DisabledProbe(el)
 	alive := true
 	ui.OnCleanup(func() {
@@ -358,7 +357,7 @@ func bindClickCore(el ui.Element, focusedEnter bool, action func()) ui.Element {
 	})
 	invokeGuarded := func() {
 		ui.Flush()
-		if !alive || !el.Valid() || gate.Peek().Hidden || mount.DisabledSync(el, probe) {
+		if !alive || !el.Valid() || hidden.Peek() || mount.DisabledSync(el, probe) {
 			return
 		}
 		action()
@@ -368,7 +367,7 @@ func bindClickCore(el ui.Element, focusedEnter bool, action func()) ui.Element {
 			if k.Mods != 0 || k.Key != ui.KeyEnter || !el.Focused() {
 				return false
 			}
-			if !alive || gate.Peek().Hidden {
+			if !alive || hidden.Peek() {
 				return true
 			}
 			invokeGuarded()

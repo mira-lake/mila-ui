@@ -12,34 +12,42 @@ import (
 )
 
 func TestPaneWidthNonFiniteStart(t *testing.T) {
-	ui.TakeTurn(t)
-	width := float32(math.NaN())
-	var p panelchrome.Updates
-	var preview *ui.Signal[float32]
-	var commit func(float32)
-	h := ui.NewTester(func() {
-		preview, commit = p.PaneWidth(&width)
-	}, 300, 100)
-	defer h.Close()
-	preview.Set(245)
-	h.Frame()
-	if width != 245 {
-		t.Errorf("preview width=%v want 245", width)
+	for name, initial := range map[string]float32{
+		"NaN":  float32(math.NaN()),
+		"+Inf": float32(math.Inf(1)),
+		"-Inf": float32(math.Inf(-1)),
+	} {
+		t.Run(name, func(t *testing.T) {
+			ui.TakeTurn(t)
+			width := initial
+			var p panelchrome.Updates
+			var preview *ui.Signal[float32]
+			var commit func(float32)
+			h := ui.NewTester(func() {
+				preview, commit = p.PaneWidth(&width)
+			}, 300, 100)
+			defer h.Close()
+			preview.Set(245)
+			h.Frame()
+			if width != 245 {
+				t.Errorf("preview width=%v want 245", width)
+			}
+			p.Refresh()
+			h.Frame()
+			if math.Float32bits(width) != math.Float32bits(initial) || math.Float32bits(preview.Peek()) != math.Float32bits(initial) {
+				t.Fatalf("cancel width=%v preview=%v", width, preview.Peek())
+			}
+			preview.Set(260)
+			h.Frame()
+			commit(260)
+			p.Refresh()
+			h.Frame()
+			if width != 260 || preview.Peek() != 260 {
+				t.Fatalf("commit width=%v preview=%v", width, preview.Peek())
+			}
+			internaltest.AssertClean(t, h)
+		})
 	}
-	p.Refresh()
-	h.Frame()
-	if !math.IsNaN(float64(width)) || !math.IsNaN(float64(preview.Peek())) {
-		t.Fatalf("cancel width=%v preview=%v", width, preview.Peek())
-	}
-	preview.Set(260)
-	h.Frame()
-	commit(260)
-	p.Refresh()
-	h.Frame()
-	if width != 260 || preview.Peek() != 260 {
-		t.Fatalf("commit width=%v preview=%v", width, preview.Peek())
-	}
-	internaltest.AssertClean(t, h)
 }
 
 func TestPromoteButtonPressAndIdle(t *testing.T) {

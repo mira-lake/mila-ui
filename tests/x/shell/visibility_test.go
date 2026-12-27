@@ -27,8 +27,10 @@ func TestShellSinglePanePaintAndInput(t *testing.T) {
 			}
 			h := testkit.New(t, func() {
 				shell.Layout(shell.Options{Width: 960, Pane: pane.Get, Prefs: prefs}, shell.Slots{
-					Navigation: slot(0, "Navigation", s.RGB(230, 20, 30)),
-					Tool:       slot(1, "Tool", s.RGB(30, 20, 230)),
+					NavigationRail: func() { ui.Box().Style(s.Size(s.Fill)).Focusable().Label("Rail") },
+					Conversation:   func() { ui.Box().Style(s.Size(s.Fill)).Focusable().Label("Conversation") },
+					Navigation:     slot(0, "Navigation", s.RGB(230, 20, 30)),
+					Tool:           slot(1, "Tool", s.RGB(30, 20, 230)),
 				}).Style(s.Height(400)).Ref(&host)
 			}, testkit.WithSize(960, 400), testkit.WithReduceMotion(true))
 			for _, p := range []shell.Pane{initial, shell.PaneAll, shell.PaneNavigation, shell.PaneTool, shell.PaneConversation, shell.PaneAll} {
@@ -53,10 +55,17 @@ func TestShellSinglePanePaintAndInput(t *testing.T) {
 				if clicked != want {
 					t.Fatalf("pane %d clicked %q, want %q", p, clicked, want)
 				}
-				h.Key(0, ui.KeyTab)
-				for _, label := range []string{"Navigation", "Tool"} {
-					if h.Focused(label) && label != want {
-						t.Fatalf("pane %d focused hidden %q", p, label)
+				// Only the rail and the visible pane take focus. Walk back to
+				// the rail so an extra stop on either side of the pane fails.
+				h.MustFocus("Rail")
+				visible := want
+				if visible == "" {
+					visible = "Conversation"
+				}
+				for _, target := range []string{visible, "Rail"} {
+					h.Key(0, ui.KeyTab)
+					if !h.Focused(target) {
+						t.Fatalf("pane %d: expected Tab to focus %q", p, target)
 					}
 				}
 				if prefs.Peek() != saved || mounts != [2]int{1, 1} {
@@ -186,18 +195,17 @@ func TestShellOpeningDividerPaint(t *testing.T) {
 	prefs.Set(shell.Prefs{ToolClosed: true})
 	h.Frame()
 	// During a reveal the gap paints the seam in place of the handle.
-	if divider, ok := h.AccessNamed("Navigation divider"); ok {
-		img := h.Image()
-		x := int(divider.Bounds.Center().X)
-		painted := false
-		for dx := -2; dx <= 2; dx++ {
-			if img.RGBAAt(x+dx, 200) != img.RGBAAt(400, 200) {
-				painted = true
-			}
+	divider := h.MustAccessNamed("Navigation divider")
+	img := h.Image()
+	x := int(divider.Bounds.Center().X)
+	painted := false
+	for dx := -2; dx <= 2; dx++ {
+		if img.RGBAAt(x+dx, 200) != img.RGBAAt(400, 200) {
+			painted = true
 		}
-		if !painted {
-			t.Errorf("divider at x=%d exposed before the seam was visible", x)
-		}
+	}
+	if !painted {
+		t.Errorf("divider at x=%d exposed before the seam was visible", x)
 	}
 	h.SettleFrames(20)
 	h.MustAccessNamed("Navigation divider")
