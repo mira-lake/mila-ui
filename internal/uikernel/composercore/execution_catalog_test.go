@@ -116,6 +116,33 @@ func TestExecutionScopeResolutionAndStepping(t *testing.T) {
 	}
 }
 
+func TestExecutionSourceAgreement(t *testing.T) {
+	scope := composercore.ExecutionScope{ProviderID: composercore.ExecutionProviderFavorites}
+	var cat composercore.ExecutionCatalog
+	for _, tc := range []struct {
+		first, second, channel string
+		want                   bool
+	}{
+		{" Twin ", "TWIN", "other", true},
+		{"Twin", "twin", "same", false},
+		{"σ", "ς", "other", false},
+		{"İ", "i", "other", true},
+		{" ", " ", "other", false},
+	} {
+		models := []composercore.ExecutionModelView{
+			{ID: "1", Label: tc.first, ProviderID: " same ", Favorite: true},
+			{ID: "2", Label: tc.second, Provider: tc.channel, Favorite: true},
+		}
+		at := func(i int) composercore.ExecutionModelView { return models[i] }
+		rows := cat.Project(len(models), at, scope)
+		for i, m := range models {
+			if got := m.AmbiguousSource(len(models), at); got != tc.want || rows.Ambiguous(i) != got {
+				t.Errorf("%+v: model %d source ambiguity = %t, list = %t", tc, i, got, rows.Ambiguous(i))
+			}
+		}
+	}
+}
+
 func TestExecutionCatalogProjectHighlightStepAndZeroAllocHotPath(t *testing.T) {
 	var nilCatalog *composercore.ExecutionCatalog
 	if rows := nilCatalog.Project(0, nil, composercore.ExecutionScope{}); rows.Count() != 0 {
@@ -168,6 +195,7 @@ func TestExecutionCatalogProjectHighlightStepAndZeroAllocHotPath(t *testing.T) {
 	// Steady-state per-frame hot path must incur zero allocations.
 	allocs := testing.AllocsPerRun(50, func() {
 		r := cat.Project(len(models), mAt, searchScope)
+		_ = models[0].AmbiguousSource(len(models), mAt)
 		_ = r.Highlight(mAt, "a", "a", false)
 		_, _ = r.Step(mAt, "a", 1)
 	})

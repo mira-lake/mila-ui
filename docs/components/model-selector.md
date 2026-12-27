@@ -31,7 +31,9 @@ columns at narrow widths.
    highlighted row. Each row shows the model icon and capacity, with the
    provider name added to distinguish duplicate names. A gold dot marks
    favorites. Supply `OnToggleFavorite` to let users toggle the star on
-   hover or with the keyboard.
+   hover or with the keyboard. When different providers share a model
+   name, the trigger tooltip and accessible name include the selected
+   model's source. The compact label stays unchanged.
 3. **Level, speed and permissions**. The level slot uses the first
    available renderer in this order — `modelpicker.Model.RenderLevel`,
    `modelpicker.Options.RenderLevel`, then
@@ -50,6 +52,12 @@ columns at narrow widths.
    On desktop, up to three permission modes use a single
    `segmented.Segmented` row. Four or more modes, or narrow layouts,
    use a two-column `ui.RadioGroup` grid.
+
+The host can control the browsed group with `ProviderID`. Selecting a
+search result calls `OnModelChange` only. To reveal that model after search
+closes, update `ProviderID` when accepting the selection. Keep
+`modelpicker.ProviderFavorites` if the item is already in the open
+Favorites list. `OnProviderChange` handles explicit rail choices.
 
 The host owns `ModelID`, `Effort`, `Speed`, and `Fast`. `DefaultEffort` is an
 optional hint for the host when initializing effort or adopting a different

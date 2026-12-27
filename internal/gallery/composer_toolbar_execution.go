@@ -18,10 +18,15 @@ type composerExecutionSettings struct {
 	Provider                string
 	Permission              string
 	Model                   string
-	Effort                  string
-	Speed                   string
-	Fast                    bool
-	Favorites               map[string]bool
+	composerModelSettings
+	byModel   map[string]composerModelSettings
+	Favorites map[string]bool
+}
+
+type composerModelSettings struct {
+	Effort string
+	Speed  string
+	Fast   bool
 }
 
 func composerToolbarExecutionProviders(locale string) []modelpicker.Provider {
@@ -552,7 +557,9 @@ func (d *composerExecutionSettings) reset() {
 	*d = composerExecutionSettings{
 		selection: d.selection, effortChange: d.effortChange,
 		Provider: "codex", Permission: "auto-review", Model: "gpt-6.2-sol",
-		Effort: "xhigh", Speed: "standard", Favorites: map[string]bool{
+		composerModelSettings: composerModelSettings{Effort: "xhigh", Speed: "standard"},
+		byModel:               make(map[string]composerModelSettings),
+		Favorites: map[string]bool{
 			"gpt-6.2-sol": true, "claude-opus-5-5": true,
 			"gu/gemini-4-neon": true, "gu/gemini-4-carbon": true, "kimi-code/k3.1-pro": true,
 		},
@@ -563,37 +570,56 @@ func (d *composerExecutionSettings) reset() {
 	}
 }
 
-func (d *composerExecutionSettings) selectModel(model modelpicker.Model) {
-	if len(model.SupportedEfforts) == 0 {
-		d.Effort = ""
-	} else {
-		found := false
-		for _, level := range model.SupportedEfforts {
-			if level.ID == d.Effort {
-				found = true
-				break
-			}
-		}
-		if !found {
-			d.Effort = model.DefaultEffort
-			if d.Effort == "" {
-				d.Effort = model.SupportedEfforts[0].ID
-			}
-		}
-	}
-	if len(model.SupportedSpeeds) == 0 {
-		d.Speed = ""
-		d.Fast = d.Fast && model.SupportsFast
+// The provider rail can be browsing a different group from the active model.
+// Save the live settings on departure so host presets are remembered too.
+func (d *composerExecutionSettings) switchModel(id string) {
+	if d.Model == id {
 		return
 	}
-	if !d.selectSpeed(model, d.Speed) && !d.selectSpeed(model, model.DefaultSpeed) {
-		d.selectSpeed(model, model.SupportedSpeeds[0].ID)
+	d.byModel[d.Model] = d.composerModelSettings
+	d.Model = id
+	d.composerModelSettings = d.byModel[id]
+}
+
+func (d *composerExecutionSettings) selectModel(model modelpicker.Model) {
+	d.switchModel(model.ID)
+	d.Effort = executionEffort(model, d.Effort)
+	if len(model.SupportedSpeeds) == 0 {
+		d.Fast = model.SupportsFast && d.Speed == "" && d.Fast
+		d.Speed = ""
+		return
 	}
+	if d.selectSpeed(model, d.Speed) || d.selectSpeed(model, model.DefaultSpeed) {
+		return
+	}
+	d.Speed, d.Fast = "", false
+	for _, mode := range model.SupportedSpeeds {
+		if mode.ID != "" && !mode.Disabled {
+			d.Speed, d.Fast = mode.ID, mode.Speed != modelpicker.SpeedStandard
+			break
+		}
+	}
+}
+
+func executionEffort(model modelpicker.Model, preferred string) string {
+	var fallback string
+	for _, level := range model.SupportedEfforts {
+		if level.ID == "" {
+			continue
+		}
+		if level.ID == preferred {
+			return preferred
+		}
+		if fallback == "" || level.ID == model.DefaultEffort {
+			fallback = level.ID
+		}
+	}
+	return fallback
 }
 
 func (d *composerExecutionSettings) selectSpeed(model modelpicker.Model, id string) bool {
 	for _, mode := range model.SupportedSpeeds {
-		if mode.ID == id {
+		if id != "" && mode.ID == id && !mode.Disabled {
 			d.Speed = id
 			d.Fast = mode.Speed != modelpicker.SpeedStandard
 			return true
@@ -639,8 +665,12 @@ func (d *composerExecutionSettings) options(localeFn func() string, onChange fun
 		},
 		ModelID: func() string { d.selection.Get(); return d.Model },
 		OnModelChange: func(id string) {
-			d.Model = id
-			d.selectModel(model(id))
+			m := model(id)
+			// Keep Favorites open while the confirmed model is still listed there.
+			if m.ProviderID != "" && (d.Provider != modelpicker.ProviderFavorites || !d.Favorites[id]) {
+				d.Provider = m.ProviderID
+			}
+			d.selectModel(m)
 			changed("model", composerToolbarCopy(localeFn(), "FieldModel"), id)
 		},
 		OnToggleFavorite: func(modelID string) {
