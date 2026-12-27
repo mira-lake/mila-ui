@@ -827,3 +827,7 @@ func (f *composerFrame) padding() (float32, float32) {
 func composerText(key string, args map[string]any) prop.Text {
 	return func() string { return i18n.Text(key, args) }
 }
+
+func composerDetail(first, second prop.Text) prop.Text {
+	return func() string { return prop.ReadText(first) + " · " + prop.ReadText(second) }
+}

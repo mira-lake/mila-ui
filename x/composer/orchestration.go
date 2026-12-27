@@ -28,7 +28,7 @@ func orchLabel(label, fallbackKey string) prop.Text {
 }
 
 func orchBarrierLabel(label string) prop.Text {
-	return func() string { return label + " · " + i18n.Text("composerOrchBarrierBadge", nil) }
+	return composerDetail(prop.Str(label), composerText("composerOrchBarrierBadge", nil))
 }
 
 const (
@@ -564,6 +564,10 @@ func (s *State) checkoutTurnPosition() int {
 	return 0
 }
 
+func checkoutCommitReader(shortcut SubmitShortcut, short bool) prop.Text {
+	return func() string { return checkoutCommitLabel(shortcut, short) }
+}
+
 // renderCheckoutBanner renders the ultra-slim in-place checkout banner inside
 // the top of the composer card whenever a queued block is checked out for
 // editing, showing auto-stash status plus shortcut-aware Save and Esc Cancel triggers.
@@ -579,9 +583,11 @@ func renderCheckoutBanner(state *State, o resolvedOptions, tok theme.Tokens, nar
 	if narrow {
 		cancelText = composerText("composerOrchCancelShortBtn", nil)
 	}
-	shortcut := o.SubmitShortcut
-	saveText := func() string { return checkoutCommitLabel(shortcut, narrow) }
-	saveFullTip := func() string { return checkoutCommitLabel(shortcut, false) }
+	saveFullTip := checkoutCommitReader(o.SubmitShortcut, false)
+	saveText := saveFullTip
+	if narrow {
+		saveText = checkoutCommitReader(o.SubmitShortcut, true)
+	}
 
 	surfaceBase := tok.Surface.Base
 	selectionBorder := tok.Selection.Border
@@ -641,6 +647,6 @@ func renderCheckoutBanner(state *State, o resolvedOptions, tok theme.Tokens, nar
 	}).Style(style.Width(style.Fill), style.Height(26), style.Padding(0, 8), style.Radius(tok.Radius.Control), style.Gap(6),
 		style.Background(tok.Selection.Surface), style.BorderWidth(1), style.BorderColor(selectionBorder))
 	if narrow && state.HasStashedDraft() {
-		banner.Tooltip(func() string { return title() + " · " + stashedHint() })
+		banner.Tooltip(composerDetail(title, stashedHint))
 	}
 }

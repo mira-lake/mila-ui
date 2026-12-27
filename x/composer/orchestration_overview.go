@@ -14,6 +14,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -152,7 +153,7 @@ func renderOrchOverview(state *State, o resolvedOptions, tok theme.Tokens, avail
 			sysTag := composerText("composerOrchSystemBadge", nil)
 			row := ui.Row().
 				Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(5, 7), s.Radius(tok.Radius.Control), s.Gap(7), s.Align(s.Center), s.BorderWidth(1), s.BorderColor(s.Transparent)).
-				Label(func() string { return bTitle() + " · " + frac + " · " + sysTag() }).Disabled(true)
+				Label(composerDetail(composerDetail(bTitle, prop.Str(frac)), sysTag)).Disabled(true)
 			row.Children(func() {
 				ui.Icon(bIcon).Style(s.Width(12), s.Height(12), s.TextColor(iconInk), s.NoShrink(true)).AccessHidden(true)
 				ui.Text(bTitle).
@@ -168,7 +169,7 @@ func renderOrchOverview(state *State, o resolvedOptions, tok theme.Tokens, avail
 			cbBadge := composerText("composerOrchCallbackBadge", nil)
 			row := ui.Row().
 				Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(5, 7), s.Radius(tok.Radius.Control), s.Gap(7), s.Align(s.Center), s.BorderWidth(1), s.BorderColor(s.Transparent)).
-				Label(func() string { return cbBadge() + " · " + cbTitle }).Disabled(true)
+				Label(composerDetail(cbBadge, prop.Str(cbTitle))).Disabled(true)
 			row.Children(func() {
 				ui.Icon(icons.Bot()).Style(s.Width(12), s.Height(12), s.TextColor(tok.Status.Info.Text), s.NoShrink(true)).AccessHidden(true)
 				ui.Text(cbTitle).
@@ -221,7 +222,7 @@ func renderOrchOverview(state *State, o resolvedOptions, tok theme.Tokens, avail
 				state.queueChanged()
 			})
 
-			renderOrchPopoverRemoveButton(state, o, tok, blkID, func() string { return rowLabel }, available() && !isCheckedOut, act)
+			renderOrchPopoverRemoveButton(state, o, tok, blkID, prop.Str(rowLabel), available() && !isCheckedOut, act)
 		})
 	}
 

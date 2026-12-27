@@ -8,12 +8,12 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
-	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -98,9 +98,9 @@ func renderOrchBlockPill(
 	case isBatch:
 		title := orchLabel(short, "composerOrchBatchDefaultLabel")
 		frac := formatBatchFraction(batchProg)
-		pill.Label(func() string { return title() + " · " + frac })
+		pill.Label(composerDetail(title, prop.Str(frac)))
 	case access.callback:
-		pill.Label(func() string { return i18n.Text("composerOrchCallbackBadge", nil) + " · " + short })
+		pill.Label(composerDetail(composerText("composerOrchCallbackBadge", nil), prop.Str(short)))
 	default:
 		pill.Label(fmt.Sprintf("#%d %s", turnIdx, short))
 	}

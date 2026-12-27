@@ -835,3 +835,48 @@ func TestOrchestrationLocaleWithDraftAttachments(t *testing.T) {
 		}
 	}
 }
+
+func TestOrchestrationLocaleKeepsScrolledAttachmentScope(t *testing.T) {
+	_, tt := setupOrchestration(t, 640, 480, func(f *orchFixture) {
+		for _, name := range []string{"first.md", "second.md", "third.md", "fourth.md", "fifth.md", "sixth.md", "seventh.md", "last.md"} {
+			f.state.AddDraftAttachment(composer.QueuedAttachment{Kind: "file", Name: name})
+		}
+	})
+	tt.Frame()
+	first, ok := tt.Find("first.md")
+	if !ok {
+		t.Fatal("missing first attachment")
+	}
+	// Stay away from the scroll limit since translated toolbar actions change the viewport width.
+	tt.Scroll(first.Center(), 200, 0)
+	tt.Advance(200 * time.Millisecond)
+	if n, ok := tt.AccessByRole(ui.RoleButton, "Remove first.md"); !ok || !n.Offscreen {
+		t.Fatal("first attachment did not scroll out of view")
+	}
+	middle, ok := tt.AccessByRole(ui.RoleButton, "Remove fourth.md")
+	if !ok || middle.Offscreen {
+		t.Fatal("missing middle attachment")
+	}
+	click(t, tt, "Select attachments and references for next send")
+	if err := tt.Focus("Toggle all"); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.Focused("Toggle all") {
+		t.Fatal("scope did not take focus")
+	}
+	before := dockBuilds(tt)
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	tt.Frame()
+	if !tt.HasText("本次发送携带范围") || !tt.Focused("全选 / 反选") {
+		t.Errorf("attachment scope lost its title or focus after locale switch: %v", tt.Texts())
+	}
+	if after := dockBuilds(tt); before == 0 || after != before {
+		t.Errorf("attachment dock builds on locale switch: %d -> %d", before, after)
+	}
+	tt.Key(0, ui.KeyEscape)
+	after, ok := tt.AccessByRole(ui.RoleButton, "移除 fourth.md")
+	if !ok || middle.Bounds != after.Bounds {
+		t.Errorf("scrolled attachment moved from %v to %v", middle.Bounds, after.Bounds)
+	}
+}

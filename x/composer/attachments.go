@@ -362,7 +362,7 @@ func renderAttachmentErrorRow(state *State, files *dropzone.State, o resolvedOpt
 }
 
 func renderPreparingAttachmentChip(tok theme.Tokens, palette composerPalette, reduced bool) ui.Element {
-	label := i18n.Text("composerAttachmentPreparing", nil)
+	label := composerText("composerAttachmentPreparing", nil)
 
 	return ui.Row().
 		Style(style.Height(compactDockChipHeight), style.NoShrink(true), style.Padding(0, 6), style.Gap(4),
@@ -423,10 +423,10 @@ func renderDockFile(state *State, files *dropzone.State, viewer *imageviewer.Sta
 		}
 		chipTip = anchor.Token + " · " + item.Name
 	}
-	spec := dockChip{text: chipText, tooltip: chipTip}
 	if item.Size > 0 {
-		spec.tooltip += " · " + dropzone.FormatFileSize(item.Size)
+		chipTip += " · " + dropzone.FormatFileSize(item.Size)
 	}
+	spec := dockChip{text: chipText, tooltip: readers.Fixed(chipTip)}
 	if armed {
 		spec.bg = tok.Status.Danger.Surface
 		spec.border = tok.Status.Danger.Border
@@ -447,13 +447,13 @@ func renderDockFile(state *State, files *dropzone.State, viewer *imageviewer.Sta
 		spec.border = tok.Status.Danger.Border
 		spec.fg = tok.Status.Danger.Text
 		iconColor = tok.Status.Danger.Text
-		reason := item.Error
-		if reason == "" {
-			reason = i18n.Text("dropzoneFailedDefault", nil)
+		reason := prop.Str(item.Error)
+		if reason == nil {
+			reason = composerText("dropzoneFailedDefault", nil)
 		}
-		spec.tooltip += " · " + reason
+		spec.tooltip = composerDetail(spec.tooltip, reason)
 		if mutable && item.Retryable && o.Attachments.Dropzone.OnUpload != nil {
-			spec.retryLabel = i18n.Text("composerAttachmentRetry", map[string]any{"name": item.Name})
+			spec.retryLabel = composerText("composerAttachmentRetry", map[string]any{"name": item.Name})
 			spec.retry = func() { files.Retry(item.ID) }
 		}
 	}
@@ -466,12 +466,12 @@ func renderDockFile(state *State, files *dropzone.State, viewer *imageviewer.Sta
 		}
 	}
 	if !o.disabled && viewer != nil && item.Thumbnail != nil {
-		spec.label = i18n.Text("composerAttachmentInspectImage", map[string]any{"name": item.Name})
+		spec.label = composerText("composerAttachmentInspectImage", map[string]any{"name": item.Name})
 		spec.cursor = style.CursorZoomIn
 		spec.bodyAction = func(handle *imageviewer.Trigger) { openAttachmentImage(state, files, viewer, item, handle, "") }
 	}
 	if mutable {
-		spec.removeLabel = i18n.Text("composerAttachmentRemove", map[string]any{"name": item.Name})
+		spec.removeLabel = composerText("composerAttachmentRemove", map[string]any{"name": item.Name})
 		spec.remove = func() {
 			prevText := state.Text
 			if state.att.viewerFiles == files && state.att.viewerRequest.Origin.Item == item.ID {
