@@ -3,6 +3,7 @@ package working
 import (
 	"math"
 	"slices"
+	"sort"
 	"strings"
 	"time"
 
@@ -49,6 +50,8 @@ func (f wordStyle) attrs() s.Attr {
 type shapedLine struct {
 	width, height, x, baseline float32
 	rtl, truncated             bool
+	order                      []int
+	count                      int
 	draw                       func(*ui.Painter, float32, float32, s.Color, []letterPose)
 }
 
@@ -56,7 +59,7 @@ type shapedLine struct {
 // selects consecutive glyphs from the original visual order, preserving the
 // font fallback, ligatures, kerning, mark offsets and bidirectional runs.
 // Neither the shared layout nor its glyphs are changed.
-func shapeLine(c *ui.Context, text string, font wordStyle, width float32, order []int) shapedLine {
+func shapeLine(c *ui.Context, text string, font wordStyle, width float32) shapedLine {
 	attrs := font.attrs()
 	layout := c.ShapeText(text, attrs, width)
 	if font.rtl {
@@ -77,16 +80,19 @@ func shapeLine(c *ui.Context, text string, font wordStyle, width float32, order 
 	result := shapedLine{width: line.Width, height: layout.Height, x: line.X + inset, baseline: line.Baseline, rtl: line.RTL, truncated: layout.Truncated}
 	part := *layout
 	part.Lines = slices.Clone(layout.Lines[:1])
-	// Ellipsis glyphs can point just past the last visible cluster.
-	ordinal := func(i int) int {
-		return order[min(max(line.Glyphs[i].Cluster, 0), len(order)-1)]
+	// Keep the full logical timing, but store poses only for glyphs
+	// actually drawn. Glyph clusters are rune indices in visual order.
+	result.order = make([]int, len(line.Glyphs))
+	for i, g := range line.Glyphs {
+		result.order[i] = max(0, g.Cluster)
 	}
+	result.count = graphemeOrder(layout, result.order)
 	result.draw = func(p *ui.Painter, x, y float32, ink s.Color, poses []letterPose) {
 		x += inset
 		for start := 0; start < len(line.Glyphs) && len(poses) > 0; {
-			pose := poses[ordinal(start)]
+			pose := poses[start]
 			end := start + 1
-			for end < len(line.Glyphs) && poses[ordinal(end)] == pose {
+			for end < len(line.Glyphs) && poses[end] == pose {
 				end++
 			}
 			part.Lines[0].Glyphs = line.Glyphs[start:end]
@@ -116,12 +122,50 @@ func shapeLine(c *ui.Context, text string, font wordStyle, width float32, order 
 	return result
 }
 
+// graphemeOrder replaces visible cluster offsets with logical grapheme
+// ordinals. A plain ASCII line has one grapheme per rune.
+func graphemeOrder(layout *ui.TextLayout, order []int) int {
+	plain := true
+	for _, r := range layout.Runes {
+		if r >= 128 || r == '\r' {
+			plain = false
+			break
+		}
+	}
+	if plain {
+		for i, r := range order {
+			order[i] = min(r, max(0, len(layout.Runes)-1))
+		}
+		return len(layout.Runes)
+	}
+	indices := make([]int, len(order))
+	for i := range indices {
+		indices[i] = i
+	}
+	sort.Slice(indices, func(i, j int) bool { return order[indices[i]] < order[indices[j]] })
+	count := 0
+	for start := 0; start < len(layout.Runes); {
+		end := layout.NextBoundary(start)
+		for len(indices) > 0 && order[indices[0]] < end {
+			order[indices[0]] = count
+			indices = indices[1:]
+		}
+		count++
+		start = end
+	}
+	// An ellipsis may point past the last cluster.
+	for _, i := range indices {
+		order[i] = max(0, count-1)
+	}
+	return count
+}
+
 type workingWord struct {
-	text                      string
-	font                      wordStyle
-	shapedWidth               float32
-	line, dots                shapedLine
-	order                     []int
+	text        string
+	font        wordStyle
+	shapedWidth float32
+	line, dots  shapedLine
+
 	poses, exit               []letterPose
 	dotPoses, dotExit         [3]letterPose
 	wordCount                 int
@@ -133,35 +177,38 @@ func extraDots(text string) bool {
 	return text != "" && !strings.HasSuffix(text, "...") && !strings.HasSuffix(text, "…") && !strings.ContainsAny(text, "\r\n")
 }
 
-func newWorkingWord(c *ui.Context, text string, font wordStyle) *workingWord {
-	w := &workingWord{text: text, font: font}
-	layout := c.ShapeText(text, font.attrs(), 0)
-	w.order = make([]int, len(layout.Runes))
-	for i := 0; i < len(w.order); {
-		end := layout.NextBoundary(i)
-		for ; i < end; i++ {
-			w.order[i] = w.wordCount
-		}
-		w.wordCount++
-	}
-	w.poses = make([]letterPose, w.wordCount)
-	if strings.HasSuffix(text, "...") && w.wordCount >= 3 {
-		w.trailingDots = true
-		w.wordCount -= 3
-	}
-	return w
-}
-
 func (w *workingWord) reshape(c *ui.Context, width float32) {
 	if width <= 0 || w.shapedWidth == width {
 		return
 	}
 	w.shapedWidth = width
-	w.line = shapeLine(c, w.text, w.font, width, w.order)
+	line := shapeLine(c, w.text, w.font, width)
+	if w.exit != nil {
+		// A resize during handoff can reveal different clusters.
+		old := make(map[int]letterPose, len(w.exit))
+		for i, n := range w.line.order {
+			old[n] = w.exit[i]
+		}
+		w.exit = make([]letterPose, len(line.order))
+		for i, n := range line.order {
+			pose, ok := old[n]
+			if !ok {
+				pose.Opacity = 1
+			}
+			w.exit[i] = pose
+		}
+	}
+	w.line = line
+	w.poses = make([]letterPose, len(line.order))
+	w.wordCount = line.count
+	w.trailingDots = strings.HasSuffix(w.text, "...") && w.wordCount >= 3
+	if w.trailingDots {
+		w.wordCount -= 3
+	}
 	if w.dots.draw == nil && extraDots(w.text) {
 		f := w.font
 		f.rtl = w.line.rtl
-		w.dots = shapeLine(c, "...", f, 0, []int{0, 1, 2})
+		w.dots = shapeLine(c, "...", f, 0)
 	}
 }
 
@@ -201,6 +248,7 @@ type workingStatusMotion struct {
 	current, previous *workingWord
 	last, changed     time.Time
 	entering          bool
+	polarity          uint8
 	fade              workingAfterglow
 }
 
@@ -244,7 +292,9 @@ func workingStatusText(host ui.Element, state *ui.Memo[*barState], clock *workin
 		b, f := state.Peek(), *font.Peek()
 		animate := allowed && b.animate
 		now := p.Now()
-		sameStyle := m.current != nil && m.current.font == f
+		polarity := surfacePolarity(t)
+		sameStyle := m.current != nil && m.current.font == f && m.polarity == polarity
+		m.polarity = polarity
 		if !animate || !sameStyle || b.status == "" {
 			m.previous, m.entering = nil, false
 		}
@@ -258,7 +308,7 @@ func workingStatusText(host ui.Element, state *ui.Memo[*barState], clock *workin
 					m.previous.dotExit = m.previous.dotPoses
 				}
 			}
-			m.current = newWorkingWord(c, b.status, f)
+			m.current = &workingWord{text: b.status, font: f}
 		}
 		m.current.ink = b.statusInk(t)
 		m.current.reshape(c, r.W)
@@ -314,9 +364,8 @@ func (m *workingStatusMotion) paint(p *ui.Painter, r ui.Rect, active, thinking, 
 	if wordCount > 0 {
 		dotStartMs = workingWordStartMs + float64(wordCount-1)*letterStepMs + workingDotLeadMs
 	}
-	enterStep := min(20*time.Millisecond, workingWordStagger/time.Duration(max(len(m.current.poses)-1, 1)))
-	for i := range m.current.poses {
-		ordinal := i
+	enterStep := min(20*time.Millisecond, workingWordStagger/time.Duration(max(m.current.line.count-1, 1)))
+	for i, ordinal := range m.current.line.order {
 		var pose letterPose
 		if m.current.trailingDots && ordinal >= wordCount {
 			pose = workingDotPose(cycleMs, dotStartMs, periodMs, ordinal-wordCount, glow, thinking, false)
@@ -338,8 +387,8 @@ func (m *workingStatusMotion) paint(p *ui.Painter, r ui.Rect, active, thinking, 
 	}
 	m.current.dotsVisible = m.current.dotsFit() && glow > 0 && enterInk > 0
 	if m.current.dotsVisible {
-		for d := range 3 {
-			pose := workingDotPose(cycleMs, dotStartMs, periodMs, d, glow, thinking, true)
+		for d, ordinal := range m.current.dots.order {
+			pose := workingDotPose(cycleMs, dotStartMs, periodMs, ordinal, glow, thinking, true)
 			pose.Opacity *= enterInk
 			m.current.dotPoses[d] = pose
 		}
