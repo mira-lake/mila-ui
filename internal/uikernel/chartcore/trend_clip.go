@@ -546,6 +546,10 @@ func ClipLinePath(sink PathSink, r Rect, xs, ys []float32, wide []*WideOrdinates
 // ClipAreaPaths emits clipped area fill and upper-boundary stroke paths into
 // fillSink and strokeSink, returning the cropped vertical gradient interval [top, bottom].
 func ClipAreaPaths(fillSink, strokeSink PathSink, r Rect, xs, ys, lows []float32, wide []*WideOrdinates, curve Curve, scale float32) (gradientTop, gradientBottom float32) {
+	if lows == nil {
+		ClipLinePath(strokeSink, r, xs, ys, wide, curve, scale)
+		return 0, 0
+	}
 	w := newTrendWindow(r, scale)
 	var (
 		hasFast   bool
@@ -632,7 +636,7 @@ func ClipAreaPaths(fillSink, strokeSink PathSink, r Rect, xs, ys, lows []float32
 
 func definedFloat32(vs ...float32) bool {
 	for _, v := range vs {
-		if v != v {
+		if !kernelbase.IsFinite32(v) {
 			return false
 		}
 	}

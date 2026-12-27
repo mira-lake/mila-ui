@@ -6,6 +6,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	i18nui "github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/badge"
+	"github.com/mira-lake/mila-ui/ui/status"
 )
 
 func TestNormalizeLocale(t *testing.T) {
@@ -148,6 +150,37 @@ func TestBadgeDotPresenceFallback(t *testing.T) {
 	} {
 		if got := i18nui.BadgeAccessibleSummaryIn(nil, tc.visible, "", "", tc.presence, true); got != tc.want {
 			t.Errorf("visible=%t presence=%d: got %q, want %q", tc.visible, tc.presence, got, tc.want)
+		}
+	}
+}
+
+func TestComponentLabelsMatchNamedStates(t *testing.T) {
+	locale := i18nui.ResolveLocaleIn(nil)
+	for _, tc := range []struct {
+		state status.State
+		key   string
+	}{
+		{status.Unknown, "indicatorUnknown"}, {status.Pending, "indicatorPending"},
+		{status.Running, "indicatorRunning"}, {status.Done, "indicatorDone"},
+		{status.Failed, "indicatorFailed"}, {255, "indicatorUnknown"},
+	} {
+		if got, want := i18nui.StatusStateTextIn(nil, uint8(tc.state)), i18nui.TextFor(locale, tc.key, nil); got != want || want == "" {
+			t.Errorf("state %d: got %q, want %q", tc.state, got, want)
+		}
+	}
+	for _, tc := range []struct {
+		presence badge.BadgePresence
+		key      string
+	}{
+		{badge.PresenceNone, ""}, {badge.PresenceOnline, "presenceOnline"}, {badge.PresenceOffline, "presenceOffline"},
+		{badge.PresenceBusy, "presenceBusy"}, {badge.PresenceDegraded, "presenceDegraded"}, {badge.PresenceError, "presenceError"}, {255, ""},
+	} {
+		want := ""
+		if tc.key != "" {
+			want = i18nui.TextFor(locale, tc.key, nil)
+		}
+		if got := i18nui.BadgePresenceTextIn(nil, uint8(tc.presence)); got != want || tc.key != "" && want == "" {
+			t.Errorf("presence %d: got %q, want %q", tc.presence, got, want)
 		}
 	}
 }

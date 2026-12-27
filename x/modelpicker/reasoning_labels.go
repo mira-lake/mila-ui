@@ -52,20 +52,12 @@ func mountReasoningLabels(
 ) {
 	trackSize := track.Size()
 
-	var measuredScratch []float32
-	layoutMemo := readers.MemoFunc(func() *reasoningLabelsLayout {
+	selectedIndex := ui.NewMemo(func() int { return findReasoningIndex(readLevels(), selSig.Get()) })
+	widths := readers.MemoFunc(func() []float32 {
 		levels := readLevels()
 		tok := tokens.Get()
-		trackW := trackSize.Get().Width
-		if len(levels) == 0 {
-			return &reasoningLabelsLayout{}
-		}
 		labelFont := slidercore.ReasoningLabelFontSize(tok.Typography.Micro, len(levels))
-		if cap(measuredScratch) < len(levels) {
-			measuredScratch = make([]float32, len(levels))
-		} else {
-			measuredScratch = measuredScratch[:len(levels)]
-		}
+		measured := make([]float32, len(levels))
 		font := tok.Typography.UIFont
 		if font == "" && tok.Native != nil {
 			font = tok.Native.Font
@@ -75,9 +67,25 @@ func mountReasoningLabels(
 			baseAttrs = s.Of(s.Font(font), baseAttrs)
 		}
 		for i, lvl := range levels {
-			measuredScratch[i] = c.ShapeText(slidercore.ReasoningStopDisplayText(lvl.Label, lvl.ShortLabel), baseAttrs, 0).Width
+			measured[i] = c.ShapeText(slidercore.ReasoningStopDisplayText(lvl.Label, lvl.ShortLabel), baseAttrs, 0).Width
 		}
-		slots, fits := slidercore.AppendReasoningLabelSlots(nil, measuredScratch, trackW, style.inset, style.edgePull)
+		return measured
+	}, nil)
+	layoutMemo := readers.MemoFunc(func() *reasoningLabelsLayout {
+		levels := readLevels()
+		n := len(levels)
+		trackW := trackSize.Get().Width
+		// Even the smallest slots cannot fit. The compact readout needs no measurements.
+		if n == 0 || n > 1 && float32(n)*slidercore.ReasoningStopSlotWidth(0) > max(trackW, slidercore.ReasoningFallbackWidth)+2 {
+			return &reasoningLabelsLayout{}
+		}
+		labelFont := slidercore.ReasoningLabelFontSize(tokens.Get().Typography.Micro, n)
+		slots, fits := slidercore.AppendReasoningLabelSlots(nil, widths.Get(), trackW, style.inset, style.edgePull)
+		if n == 1 && trackW > 0 && slots[0].SlotWidth > trackW {
+			slots[0].SlotWidth = trackW
+			slots[0].MarginStart = -trackW / 2
+			slots[0].TextCenter = trackW / 2
+		}
 		return &reasoningLabelsLayout{
 			fits:      fits,
 			labelFont: labelFont,
@@ -107,7 +115,7 @@ func mountReasoningLabels(
 							labelFont float32
 						}
 						if style.defaultID != nil {
-							reasoningDefaultDot(layoutMemo, tokens, style.defaultID, selSig)
+							reasoningDefaultDot(layoutMemo, tokens, style.defaultID, selectedIndex)
 						}
 						forPositions(func() int { return len(layoutMemo.Get().slots) }, func(index int) {
 							mount.KeyedAny(func() any {
@@ -146,19 +154,19 @@ func mountReasoningLabels(
 										s.Cursor(s.CursorPointer),
 										s.Disabled(s.Cursor(s.CursorDefault)),
 									)
-								if lvl.Label != "" && lvl.Label != displayText {
-									btn.Tooltip(lvl.Label)
+								if accName != displayText || slot.At == 0.5 && slot.SlotWidth >= trackSize.Peek().Width {
+									btn.Tooltip(accName)
 								}
 								btn.Children(func() {
 									ui.Text(displayText).AccessHidden(true).Style(
 										s.FontSize(labelFont),
-										s.SingleLine(true),
+										s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…"),
 										s.TextAlign(align),
 										s.Dynamic(func() s.Attr {
 											tok := tokens.Get()
 											weight := s.Regular
 											col := tok.Text.Muted
-											if findReasoningIndex(readLevels(), selSig.Get()) == index {
+											if selectedIndex.Get() == index {
 												weight = s.Semibold
 												if style.ultraAccent && lvl.Ultra {
 													col = tok.Accent.Purple.Text
@@ -182,7 +190,7 @@ func mountReasoningLabels(
 				// Compact active readout when labels are too narrow or numerous to fit side-by-side.
 				readoutMemo := readers.MemoFunc(func() *reasoningCompactReadout {
 					levels := readLevels()
-					idx := findReasoningIndex(levels, selSig.Get())
+					idx := selectedIndex.Get()
 					fullText := ""
 					if idx >= 0 && idx < len(levels) {
 						lvl := levels[idx]
@@ -214,7 +222,7 @@ func mountReasoningLabels(
 							col := tok.Text.Primary
 							if style.ultraAccent {
 								levels := readLevels()
-								idx := findReasoningIndex(levels, selSig.Get())
+								idx := selectedIndex.Get()
 								if idx >= 0 && idx < len(levels) && levels[idx].Ultra {
 									col = tok.Accent.Purple.Text
 								}
@@ -249,7 +257,7 @@ func mountReasoningLabels(
 
 // Reuse the label slots, including their edge alignment and logical direction.
 // Changing the selection only changes the opacity of this single decoration.
-func reasoningDefaultDot(layout ui.Reader[*reasoningLabelsLayout], tokens ui.Reader[*theme.Tokens], defaultID func() string, selected *ui.Signal[string]) {
+func reasoningDefaultDot(layout ui.Reader[*reasoningLabelsLayout], tokens ui.Reader[*theme.Tokens], defaultID func() string, selected ui.Reader[int]) {
 	const size = 3.0
 	index := ui.NewMemo(func() int {
 		return findReasoningIndex(layout.Get().levels, defaultID())
@@ -266,7 +274,7 @@ func reasoningDefaultDot(layout ui.Reader[*reasoningLabelsLayout], tokens ui.Rea
 		}),
 		s.Background(func() s.Color { return tokens.Get().Text.Faint }),
 		ui.LiveOpacity(func() float32 {
-			current := findReasoningIndex(layout.Get().levels, selected.Get())
+			current := selected.Get()
 			if i := index.Get(); i >= 0 && current >= 0 && current != i {
 				return 1
 			}

@@ -546,15 +546,31 @@ func TestSliderGalleryBubbleClearsHeaderAndReadout(t *testing.T) {
 			r := acc.Bounds
 			headerBand := image.Rect(int(titleRect.X)-2, int(titleRect.Y)-2, int(math.Ceil(float64(r.X+r.W)))+2, int(math.Ceil(float64(titleRect.Y+titleRect.H)))+1)
 			headroomBand := image.Rect(int(r.X)-12, headerBand.Max.Y+1, int(math.Ceil(float64(r.X+r.W)))+12, int(r.Y)+4)
+			var markBand image.Rectangle
+			var marksBefore []byte
+			if tc.index == 3 {
+				// Find returns the first match. Locate the marks before the
+				// header readout can also say "100", then check the same pixels.
+				bottom := r.Y + r.H
+				for _, mark := range []string{"0", "50", "100"} {
+					mr, ok := tt.Find(mark)
+					if !ok || mr.Y < bottom-1 || mr.Y+mr.H > bottom+24 || mr.X < r.X || mr.X+mr.W > r.X+r.W {
+						t.Fatalf("Slider-04 mark %q outside mark row: mark=%+v slider=%+v", mark, mr, r)
+					}
+					markBand = markBand.Union(image.Rect(int(mr.X), int(mr.Y), int(math.Ceil(float64(mr.X+mr.W))), int(math.Ceil(float64(mr.Y+mr.H)))))
+				}
+				marksBefore = copyRectPixels(tt.Image(), markBand)
+			}
 			for _, frac := range []float32{0.05, 0.95} {
 				pt := ui.Point{X: r.X + 10 + (r.W-20)*frac, Y: r.Y + r.H/2}
 				assertPressClearsHeader(t, tt, d, headerBand, headroomBand, pt, fmt.Sprintf("%s@%.2f", tc.code, frac))
 			}
 			if tc.index == 3 {
-				for _, mark := range []string{"0", "50", "100"} {
-					if mr, ok := tt.Find(mark); !ok || mr.Y < r.Y+r.H-1 {
-						t.Fatalf("Slider-04 mark %q shifted: mark=%+v slider=%+v", mark, mr, r)
-					}
+				if got := d.Value.Peek(); got != 100 {
+					t.Fatalf("Slider-04 at 95%% snapped to %g, want 100", got)
+				}
+				if !bytes.Equal(marksBefore, copyRectPixels(tt.Image(), markBand)) {
+					t.Fatalf("Slider-04 marks moved or changed inside %v", markBand)
 				}
 			}
 			tt.Close()

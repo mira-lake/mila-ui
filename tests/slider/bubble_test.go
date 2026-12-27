@@ -40,6 +40,7 @@ func TestSliderPrecisionThemesAndHollowThumb(t *testing.T) {
 							}
 						})
 					}, testkit.WithSize(320, 140), testkit.WithAppearanceOptions(opts))
+					h.Frame() // Allow the first paint to publish inherited availability.
 					if h.HasText("50") {
 						t.Fatal("bubble should stay hidden at rest")
 					}
@@ -1045,6 +1046,7 @@ func TestSliderBubbleVelLoopSurvivesMidDragWatchRerun(t *testing.T) {
 		})
 	}, testkit.WithSize(400, 180), testkit.WithMode(theme.AppearanceDark))
 
+	h.Frame()
 	if h.Animating() || h.FrameRequested() {
 		t.Fatal("initial slider mount scheduled frames unexpectedly")
 	}

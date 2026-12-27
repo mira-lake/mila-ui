@@ -97,3 +97,49 @@ func TestBubbleLargerBudgetRevealsActionsBeforeTheyBecomeReachable(t *testing.T)
 		t.Fatal("the now-complete message did not restore its actions and settle")
 	}
 }
+
+func TestBubbleRemovingLastAttachmentRestoresBody(t *testing.T) {
+	show := ui.NewSignal(true)
+	render := func(slot func()) {
+		speechbubble.Bubble(speechbubble.Options{FullWidth: true, Text: prop.Str("Test"), PreviewLines: 1, Attachments: slot, Metadata: prop.Str("footer")})
+	}
+	control := testkit.New(t, func() { render(nil) }, testkit.WithSize(300, 400))
+	want := control.MustFind("footer").Y
+	h := testkit.New(t, func() {
+		render(func() {
+			ui.Show(show, func() { speechbubble.Attachment(speechbubble.AttachmentOptions{Name: prop.Str("doc.pdf")}) })
+		})
+	}, testkit.WithSize(300, 400), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.Frame()
+	h.MustAccessByRole(ui.RoleButton, "Show all")
+	h.MustAccessByRole(ui.RoleGroup, "Test")
+	show.Set(false)
+	h.Frame()
+	h.Frame()
+	if _, ok := h.AccessByRole(ui.RoleButton, "Show all"); ok || h.MustFind("footer").Y != want {
+		t.Errorf("empty slot shows disclosure=%v, footer y=%g want %g", ok, h.MustFind("footer").Y, want)
+	}
+	p := h.MustFind("Test").Center()
+	for range 3 {
+		h.ClickAt(p)
+	}
+	h.Key(ui.Cmd, ui.KeyA)
+	h.Key(ui.Cmd, ui.KeyC)
+	if got := h.Clipboard(); got != "Test" {
+		t.Fatalf("copied %q after removing attachment", got)
+	}
+}
+
+func TestBubbleCroppedCustomContentIgnoresText(t *testing.T) {
+	reads := 0
+	h := testkit.New(t, func() {
+		speechbubble.Bubble(speechbubble.Options{PreviewLines: 1, Text: func() string { reads++; return "old body" }, Content: func() { ui.Text("new\nbody\nonly") }})
+	}, testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.Frame()
+	h.MustAccessByRole(ui.RoleButton, "Read more")
+	if _, ok := h.AccessByRole(ui.RoleGroup, "old body"); ok || reads != 0 {
+		t.Fatalf("replaced text read %d times and exposed=%v", reads, ok)
+	}
+}

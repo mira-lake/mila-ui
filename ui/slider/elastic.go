@@ -324,7 +324,7 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 			commitState.preview(next)
 		}
 		el.SetChanged()
-		return true
+		return slidercore.SameFloat(valSig.Peek(), next)
 	}
 
 	updatePointerCoords := func(lx float32, pressed bool) {
@@ -501,9 +501,9 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 				retireDrag(false)
 				commitState.clear()
 			}
-			applyUserValue(next, false)
-			prepareWake(true, false)
-			if o.OnCommit != nil {
+			accepted := applyUserValue(next, false)
+			prepareWake(accepted, false)
+			if accepted && o.OnCommit != nil {
 				o.OnCommit()
 			}
 			syncAnims()

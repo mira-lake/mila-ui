@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/slidercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/sliderface"
@@ -96,7 +97,7 @@ func Slider(value *ui.Signal[float64], minVal, maxVal float64, o Options) ui.Ele
 		rtlReader := mount.WatchRTL(c, control, func(bool) {
 			control.Repaint()
 		})
-		inView := control.InView(ui.InViewOptions{})
+		gate := overlay.TrackAvailability(control, disReader, nil)
 		ctrlSize := control.Size()
 		winActive := c.WindowActive()
 		winHidden := c.WindowHidden()
@@ -123,7 +124,6 @@ func Slider(value *ui.Signal[float64], minVal, maxVal float64, o Options) ui.Ele
 			activeDrag      bool
 			hasLastOwnWrite bool
 			lastOwnWrite    float64
-			seenInView      bool
 			pendingKeyStep  bool
 			keyStepAt       time.Time
 		)
@@ -174,6 +174,15 @@ func Slider(value *ui.Signal[float64], minVal, maxVal float64, o Options) ui.Ele
 			}
 		})
 
+		applyPointer := func(ev ui.PointerEvent) {
+			w, inset := control.LayoutBounds().W, curInset()
+			if w <= 2*inset {
+				retireDrag()
+				return
+			}
+			lx, _, _ := sliderface.PointerLocal(control, ev)
+			applyUserValue(valueAtTrackX(lx, w, inset, rtlReader.Peek(), minVal, maxVal, o.Step))
+		}
 		control.OnPointer(func(ev ui.PointerEvent) {
 			switch ev.Kind {
 			case ui.PointerPress:
@@ -188,9 +197,7 @@ func Slider(value *ui.Signal[float64], minVal, maxVal float64, o Options) ui.Ele
 				}
 				activeDrag = true
 				pressedSig.Set(true)
-				lx, _, _ := sliderface.PointerLocal(control, ev)
-				next := valueAtTrackX(lx, control.LayoutBounds().W, curInset(), rtlReader.Peek(), minVal, maxVal, o.Step)
-				applyUserValue(next)
+				applyPointer(ev)
 			case ui.PointerMove:
 				if !activeDrag || ev.Button != 0 {
 					return
@@ -199,18 +206,14 @@ func Slider(value *ui.Signal[float64], minVal, maxVal float64, o Options) ui.Ele
 					retireDrag()
 					return
 				}
-				lx, _, _ := sliderface.PointerLocal(control, ev)
-				next := valueAtTrackX(lx, control.LayoutBounds().W, curInset(), rtlReader.Peek(), minVal, maxVal, o.Step)
-				applyUserValue(next)
+				applyPointer(ev)
 			case ui.PointerRelease:
 				if !activeDrag || ev.Button != 0 {
 					retireDrag()
 					return
 				}
 				if !isDisabled() {
-					lx, _, _ := sliderface.PointerLocal(control, ev)
-					next := valueAtTrackX(lx, control.LayoutBounds().W, curInset(), rtlReader.Peek(), minVal, maxVal, o.Step)
-					applyUserValue(next)
+					applyPointer(ev)
 				}
 				retireDrag()
 			case ui.PointerCancel:
@@ -251,33 +254,7 @@ func Slider(value *ui.Signal[float64], minVal, maxVal float64, o Options) ui.Ele
 			control.Repaint()
 		}, nil)
 
-		// Watch interruptions (disable, hidden, offscreen) to retire active drag.
-		interruptInit := false
-		readers.WatchInt(func() int {
-			bits := 0
-			if disReader.Get() {
-				bits |= 1
-			}
-			if inView.Get() {
-				bits |= 2
-			}
-			if winHidden.Get() {
-				bits |= 4
-			}
-			return bits
-		}, func(bits, prev int) {
-			dis, iv, wh := bits&1 != 0, bits&2 != 0, bits&4 != 0
-			if iv {
-				seenInView = true
-			}
-			if dis || wh || (seenInView && !iv) {
-				retireDrag()
-			}
-			if interruptInit && (bits&1) != (prev&1) && prev&2 != 0 && iv && !wh {
-				control.Repaint()
-			}
-			interruptInit = true
-		})
+		watchTrackAvailability(control, gate, retireDrag)
 
 		bubble := newSliderBubbleController(c, control, baseTokens)
 
@@ -300,10 +277,8 @@ func Slider(value *ui.Signal[float64], minVal, maxVal float64, o Options) ui.Ele
 		)
 		readers.WatchFunc(func() uint64 {
 			val := valSig.Get()
-			dis := disReader.Get()
-			iv := inView.Get()
-			wh := winHidden.Get()
-			wa := winActive.Get()
+			a := gate.Get()
+			dis, iv, wh, wa := a.Disabled, a.InView, a.Hidden, !a.Inactive
 			red := reduced.Get()
 			pressed := pressedSig.Get() && !dis && iv && !wh && wa
 			hovered := hoveredSig.Get() && !dis && wa
@@ -317,8 +292,8 @@ func Slider(value *ui.Signal[float64], minVal, maxVal float64, o Options) ui.Ele
 			_ = bubble.keyStepTickSig.Get()
 
 			var label string
-			if !o.HideBubble && !dis {
-				label = slidercore.FormatBubbleValue(val, minVal, maxVal, o.Step, o.FormatBubble)
+			if !dis && iv && !wh && wa {
+				label = bubble.readLabel(o, val, minVal, maxVal, pressed || focusVis, hasFocus, pendingKeyStep)
 			}
 
 			curVal = val
@@ -348,7 +323,6 @@ func Slider(value *ui.Signal[float64], minVal, maxVal float64, o Options) ui.Ele
 			inset := paintutil.NativeSpace(tok, 2.5)
 			visFrac := slidercore.VisualFraction(curVal, minVal, maxVal, curRTL)
 			localX := slidercore.ThumbCenterX(0, curWidth, inset, visFrac)
-			pal := resolvePrecisionPalette(tok, tok.Native, curDis)
 
 			bf := bubble.update(bubbleUpdateInput{
 				now:          c.Now(),
@@ -371,7 +345,6 @@ func Slider(value *ui.Signal[float64], minVal, maxVal float64, o Options) ui.Ele
 				cy:           inset,
 				label:        curLabel,
 				tok:          tok,
-				pal:          pal,
 			})
 
 			hoverTarget := float32(0)

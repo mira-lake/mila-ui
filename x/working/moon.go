@@ -14,9 +14,7 @@ import (
 
 const (
 	workingMoonTile      = 64
-	workingMoonCols      = 8
-	workingMoonRows      = 8
-	workingMoonFrames    = workingMoonCols * workingMoonRows
+	workingMoonFrames    = 64
 	workingMoonFullFrame = workingMoonFrames / 2
 	workingMoonPeriod    = 3200 * time.Millisecond
 )
@@ -36,45 +34,35 @@ type moonPixel struct {
 }
 
 var (
-	workingMoonSurface = sync.OnceValue(buildWorkingMoonSurface)
-	workingMoonDark    = sync.OnceValue(func() *ui.Bitmap { return buildWorkingMoonSheet(true) })
-	workingMoonLight   = sync.OnceValue(func() *ui.Bitmap { return buildWorkingMoonSheet(false) })
+	workingMoonSurface                = sync.OnceValue(buildWorkingMoonSurface)
+	workingMoonLight, workingMoonDark [workingMoonFrames]moonFrame
 )
+
+type moonFrame struct {
+	once   sync.Once
+	bitmap *ui.Bitmap
+}
+
+func workingMoon(frame int, dark bool) *ui.Bitmap {
+	tile := &workingMoonLight[frame]
+	if dark {
+		tile = &workingMoonDark[frame]
+	}
+	tile.once.Do(func() { tile.bitmap = buildWorkingMoonFrame(frame, dark, workingMoonSurface()) })
+	return tile.bitmap
+}
 
 func drawWorkingMoon(p *ui.Painter, mark ui.Rect, dark, active bool) {
 	frame := workingMoonFullFrame
 	if active {
 		frame = int(paintutil.CyclePhase(p.Now(), workingMoonPeriod)*workingMoonFrames) % workingMoonFrames
 	}
-	var sheet *ui.Bitmap
-	if dark {
-		sheet = workingMoonDark()
-	} else {
-		sheet = workingMoonLight()
-	}
-	col := frame % workingMoonCols
-	row := frame / workingMoonCols
-	src := ui.Rect{
-		X: float32(col * workingMoonTile),
-		Y: float32(row * workingMoonTile),
-		W: workingMoonTile,
-		H: workingMoonTile,
-	}
-	p.ImageRegion(sheet, src, mark, ui.ImageOptions{})
+	p.ImageRegion(workingMoon(frame, dark), ui.Rect{}, mark, ui.ImageOptions{})
 }
 
-func buildWorkingMoonSheet(dark bool) *ui.Bitmap {
-	surface := workingMoonSurface()
-	img := image.NewRGBA(image.Rect(0, 0, workingMoonCols*workingMoonTile, workingMoonRows*workingMoonTile))
-	for frame := range workingMoonFrames {
-		ox := (frame % workingMoonCols) * workingMoonTile
-		oy := (frame / workingMoonCols) * workingMoonTile
-		renderWorkingMoonFrame(img, ox, oy, surface, float64(frame)/workingMoonFrames, dark)
-	}
-	return ui.NewBitmap(img)
-}
-
-func renderWorkingMoonFrame(img *image.RGBA, ox, oy int, surface []moonPixel, phase float64, dark bool) {
+func buildWorkingMoonFrame(frame int, dark bool, surface []moonPixel) *ui.Bitmap {
+	img := image.NewRGBA(image.Rect(0, 0, workingMoonTile, workingMoonTile))
+	phase := float64(frame) / workingMoonFrames
 	angle := phase * 2 * math.Pi
 	sx := math.Sin(angle)
 	sz := -math.Cos(angle)
@@ -119,9 +107,10 @@ func renderWorkingMoonFrame(img *image.RGBA, ox, oy int, surface []moonPixel, ph
 			if a <= 0 {
 				continue
 			}
-			img.SetRGBA(ox+px, oy+py, premulRGBA(r, g, b, a))
+			img.SetRGBA(px, py, premulRGBA(r, g, b, a))
 		}
 	}
+	return ui.NewBitmap(img)
 }
 
 func shadeMoonSurface(px moonPixel, lx, ly, lz float64, dark bool) (float64, float64, float64) {

@@ -94,15 +94,17 @@ func EnvFooter(o EnvFooterOptions) ui.Element {
 			ui.Box().Style(s.Grow(1), s.MinWidth(0))
 
 			if o.OnHide != nil {
-				hideLabel := panelchrome.PropTextOr(o.HideLabel, "Hide environment bar")
-				btn := panelchrome.BindClick(button.IconButton(hideLabel, icons.EyeOff(), button.Style{
-					Variant: button.Quiet,
-					Size:    button.Compact,
-				}).Key("hide").Tooltip(hideLabel), o.OnHide)
-				btn.Style(theme.Style(func(tok *theme.Tokens) s.Attr {
-					hot := s.TextColor(tok.Text.Primary)
-					return s.Of(s.TextColor(tok.Text.Muted), s.Hover(hot), s.FocusVisible(hot))
-				}))
+				ui.Show(func() bool { return !empty.Get() }, func() {
+					hideLabel := panelchrome.PropTextOr(o.HideLabel, "Hide environment bar")
+					btn := panelchrome.BindClick(button.IconButton(hideLabel, icons.EyeOff(), button.Style{
+						Variant: button.Quiet,
+						Size:    button.Compact,
+					}).Key("hide").Tooltip(hideLabel), o.OnHide)
+					btn.Style(theme.Style(func(tok *theme.Tokens) s.Attr {
+						hot := s.TextColor(tok.Text.Primary)
+						return s.Of(s.TextColor(tok.Text.Muted), s.Hover(hot), s.FocusVisible(hot))
+					}))
+				})
 			}
 		})
 }

@@ -53,6 +53,7 @@ type bubblePathKey struct {
 type sliderBubbleController struct {
 	c          *ui.Context
 	control    ui.Element
+	bounds     ui.Reader[ui.Rect]
 	baseTokens ui.Reader[*theme.Tokens]
 	core       slidercore.BubbleTracker
 
@@ -74,14 +75,13 @@ type sliderBubbleController struct {
 	alive          bool
 
 	// Plain cached placement inputs read inside LivePose / Draw.
-	lastTextW      float32
-	lastAnchorX    float32
-	lastAnchorTop  float32
-	lastAnchorBot  float32
-	lastViewportW  float32
-	lastViewportH  float32
-	lastTipX       float32
-	lastFlipped    bool
+	lastTextW     float32
+	lastAnchorX   float32
+	lastAnchorTop float32
+	lastAnchorBot float32
+	lastViewportW float32
+	lastViewportH float32
+
 	lastTargetOpen float32
 	lastDragging   bool
 	lastStill      bool
@@ -110,6 +110,7 @@ func newSliderBubbleController(c *ui.Context, control ui.Element, baseTokens ui.
 	bc := &sliderBubbleController{
 		c:              c,
 		control:        control,
+		bounds:         overlay.WatchAnchorLayout(control).Bounds(),
 		baseTokens:     baseTokens,
 		openAnim:       ui.NewAnimated(0, bubbleOpenSpring),
 		tiltAnim:       ui.NewAnimated(0, bubbleTiltSpring),
@@ -402,6 +403,17 @@ func (bc *sliderBubbleController) outlinePath(ox, oy, w, tipX float32, flipped b
 	return &bc.path
 }
 
+// readLabel subscribes to layout, preferences and formatter dependencies
+// only while the bubble needs fresh content. Exit uses the cached label.
+func (bc *sliderBubbleController) readLabel(o Options, value, minVal, maxVal float64, active, focused, keyStep bool) string {
+	if o.HideBubble || !(active || focused && (keyStep || bc.cancelKeyStep != nil)) {
+		return ""
+	}
+	_ = bc.bounds.Get()
+	_ = bc.c.Preferences().TextScale
+	return slidercore.FormatBubbleValue(value, minVal, maxVal, o.Step, o.FormatBubble)
+}
+
 type bubbleUpdateInput struct {
 	now          time.Time
 	hideBubble   bool
@@ -422,10 +434,9 @@ type bubbleUpdateInput struct {
 	thumbIdx int
 	localX   float32
 	cy       float32
-	format   func(float64) string
-	label    string // pre-formatted reactively when caller passes FormatBubble
-	tok      *theme.Tokens
-	pal      precisionPalette
+
+	label string // pre-formatted reactively when caller passes FormatBubble
+	tok   *theme.Tokens
 }
 
 func (bc *sliderBubbleController) update(in bubbleUpdateInput) slidercore.BubbleFrameDecision {
@@ -458,7 +469,7 @@ func (bc *sliderBubbleController) update(in bubbleUpdateInput) slidercore.Bubble
 		_, anchorBot := bc.control.LocalToWindow(in.localX, in.cy+slidercore.PrecisionThumbActiveR)
 		label := in.label
 		if label == "" {
-			label = slidercore.FormatBubbleValue(in.value, in.minVal, in.maxVal, in.step, in.format)
+			label = slidercore.FormatBubbleValue(in.value, in.minVal, in.maxVal, in.step, nil)
 		}
 		bc.core.SetAnchor(anchorX, anchorTop, anchorBot, label)
 	}
@@ -541,10 +552,7 @@ func (bc *sliderBubbleController) update(in bubbleUpdateInput) slidercore.Bubble
 		return decision
 	}
 
-	captionSize := bc.baseTokens.Peek().Typography.Caption
-	if in.tok != nil {
-		captionSize = in.tok.Typography.Caption
-	}
+	captionSize := in.tok.Typography.Caption
 	winSz := bc.c.Size().Peek()
 	textScale := ui.Untrack(func() float32 { return bc.c.Preferences().TextScale })
 	textW := bc.measureWidth(in.tok, label, captionSize, textScale)
@@ -557,16 +565,16 @@ func (bc *sliderBubbleController) update(in bubbleUpdateInput) slidercore.Bubble
 	bc.lastViewportH = winSz.Height
 
 	pl := bc.computePlacement(curOpen, bc.tiltAnim.Peek())
-	bc.lastTipX = pl.TipX
-	bc.lastFlipped = pl.Flipped
 
+	pal := resolvePrecisionPalette(in.tok, in.tok.Native, in.disabled)
 	nextStyle := bubbleVisualStyle{
-		bg:          in.pal.bubbleBg,
-		fg:          in.pal.bubbleFg,
+		bg:          pal.bubbleBg,
+		fg:          pal.bubbleFg,
 		captionSize: captionSize,
 	}
 	if prev := bc.styleSig.Peek(); prev == nil || *prev != nextStyle {
-		bc.styleSig.Set(&nextStyle)
+		changed := nextStyle
+		bc.styleSig.Set(&changed)
 	}
 	bc.labelSig.Set(label)
 	bc.boxWSig.Set(pl.Width)

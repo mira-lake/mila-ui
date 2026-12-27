@@ -84,3 +84,46 @@ func TestLongBubbleDisclosureToggleSingleLineAndClamped(t *testing.T) {
 		}
 	})
 }
+
+func TestCompositeDisclosureFitsBody(t *testing.T) {
+	for _, tc := range []struct{ locale, more, less string }{{"en", "Show all", "Show less"}, {"zh-Hans", "展开全部", "收起"}} {
+		t.Run(tc.locale, func(t *testing.T) {
+			h := testkit.New(t, func() {
+				speechbubble.Bubble(speechbubble.Options{
+					FullWidth: true, Text: prop.Str("Test"), PreviewLines: 1, AttachmentCount: 1,
+					Attachments: func() { speechbubble.Attachment(speechbubble.AttachmentOptions{Name: prop.Str("file.pdf")}) },
+				})
+			}, testkit.WithSize(100, 500), testkit.WithReduceMotion(true))
+			h.SetLocale(tc.locale)
+			h.Frame()
+			for _, label := range []string{tc.more, tc.less} {
+				r := h.MustAccessByRole(ui.RoleButton, label).Bounds
+				if r.X < 17 || r.X+r.W > 83 || r.H > 30 {
+					t.Errorf("%q outside body: %+v", label, r)
+				}
+				h.MustClickRole(ui.RoleButton, label)
+				h.Frame()
+			}
+		})
+	}
+}
+
+func TestCompositeDisclosureCancelsPressOnHostStateChange(t *testing.T) {
+	expanded := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		speechbubble.Bubble(speechbubble.Options{PreviewLines: 1, Expanded: expanded, Content: func() { ui.Text("one\ntwo") }})
+	}, testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.Frame()
+	h.Key(0, ui.KeyTab)
+	if !h.Focused("Read more") {
+		t.Fatal("disclosure did not receive focus")
+	}
+	h.KeyPress(0, ui.KeySpace)
+	expanded.Set(true)
+	h.Frame()
+	h.KeyRelease(0, ui.KeySpace)
+	if !expanded.Peek() {
+		t.Fatal("release undid host expansion")
+	}
+}
