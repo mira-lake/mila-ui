@@ -17,7 +17,12 @@ type ReaderModel struct {
 // NewReaderModel initializes a Markdown reader state with host-owned link handling.
 func NewReaderModel(onLink func(string)) *ReaderModel {
 	m := &ReaderModel{}
-	m.Reader.Native.OnLink = onLink
+	if onLink != nil {
+		m.Reader.Native.OnLink = func(dest string) bool {
+			onLink(dest)
+			return true
+		}
+	}
 	return m
 }
 
@@ -25,14 +30,15 @@ func NewReaderModel(onLink func(string)) *ReaderModel {
 // and delegates external destinations to openLink.
 func NewAnchorReaderModel(openLink func(string)) *ReaderModel {
 	m := &ReaderModel{}
-	m.Reader.Native.OnLink = func(dest string) {
+	m.Reader.Native.OnLink = func(dest string) bool {
 		if strings.HasPrefix(dest, "#") {
 			m.Reader.ScrollToAnchor(dest)
-			return
+			return true
 		}
 		if openLink != nil {
 			openLink(dest)
 		}
+		return true
 	}
 	return m
 }

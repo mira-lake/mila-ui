@@ -242,13 +242,13 @@ func TestFindBarStatusAndTooltip(t *testing.T) {
 			check := func(want string) {
 				t.Helper()
 				status := mustAccessByRole(t, tt, ui.RoleStatus, want)
-				if status.Description != want {
-					t.Fatalf("want status and tooltip %q, got %+v; texts %q", want, status, tt.Texts())
+				if status.Description != "" {
+					t.Fatalf("want status without duplicate description for %q, got %+v; texts %q", want, status, tt.Texts())
 				}
 				r := status.Bounds
 				tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 				tt.Advance(time.Second)
-				if _, ok := tt.AccessByRole(ui.RoleTooltip, ""); !ok {
+				if _, ok := tt.AccessByRole(ui.RoleTooltip, want); !ok {
 					t.Fatalf("missing visible tooltip %q; texts %q", want, tt.Texts())
 				}
 				seen := 0

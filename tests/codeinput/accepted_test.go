@@ -1,6 +1,7 @@
 package codeinput_test
 
 import (
+	"runtime"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -183,5 +184,89 @@ func TestHostCellRewriteIsNotHistory(t *testing.T) {
 				t.Fatalf("host rewrite to %q yielded %q", replacement, st.Cells())
 			}
 		})
+	}
+}
+
+func TestCodeHistoryCommandsRetainFocus(t *testing.T) {
+	st := codeinput.NewState(4)
+	f := newCompositionTest(t, "Code, digit 1", func() { codeinput.Input(st, codeinput.Options{Label: prop.Str("Code")}) })
+	f.Type("4")
+	f.MustClick("Code, digit 1")
+	if !f.Command("undo") || st.Value() != "" || !f.Focused("Code, digit 1") {
+		t.Fatalf("after undo got %q", st.Value())
+	}
+	if !f.Command("redo") || st.Value() != "4" || !f.Focused("Code, digit 1") {
+		t.Fatalf("after redo got %q", st.Value())
+	}
+}
+
+func TestCodeHistoryMenuAndEmptyUndo(t *testing.T) {
+	st := codeinput.NewState(4)
+	f := newCompositionTest(t, "Code, digit 1", func() { codeinput.Input(st, codeinput.Options{Label: prop.Str("Code")}) })
+	f.Key(ui.Cmd, ui.KeyZ)
+	f.Type("4")
+	if st.Value() != "4" || !f.Focused("Code, digit 2") {
+		t.Fatalf("input after empty undo: %q", st.Value())
+	}
+	f.MustClick("Code, digit 1")
+	f.Key(ui.Cmd, ui.KeyA)
+	f.Type("5")
+	f.MustClick("Code, digit 1")
+	if err := f.RightClick("Code, digit 1"); err != nil {
+		t.Fatal(err)
+	}
+	if runtime.GOOS == "windows" {
+		if err := f.ChooseMenuItem("Undo"); err != nil {
+			t.Fatal(err)
+		}
+	} else {
+		// On platforms without Undo in the text menu, invoke the Edit command.
+		f.CloseMenu()
+		if !f.Command("undo") {
+			t.Fatal("missing undo")
+		}
+	}
+	f.SettleFrames(2)
+	if st.Value() != "4" || !f.Focused("Code, digit 1") {
+		t.Fatalf("menu undo: %q", st.Value())
+	}
+}
+
+func TestCodeTextClientInputAdvancesFocus(t *testing.T) {
+	st := codeinput.NewState(4)
+	f := newCompositionTest(t, "Code, digit 1", func() { codeinput.Input(st, codeinput.Options{Label: prop.Str("Code")}) })
+	f.TextInputState().Client.ReplaceText(nil, "4")
+	f.SettleFrames(2)
+	if st.Value() != "4" || !f.Focused("Code, digit 2") {
+		t.Fatalf("replacement: %q", st.Value())
+	}
+}
+
+func TestCodeUnmarkWithoutTextKeepsFocus(t *testing.T) {
+	st := codeinput.NewState(4)
+	f := newCompositionTest(t, "Code, digit 1", func() { codeinput.Input(st, codeinput.Options{Label: prop.Str("Code")}) })
+	f.Compose("4", 1)
+	f.TextInputState().Client.UnmarkText()
+	f.SettleFrames(2)
+	if st.Value() != "4" || !f.Focused("Code, digit 1") {
+		t.Fatalf("unmark: %q, focused=%v", st.Value(), f.Focused("Code, digit 1"))
+	}
+}
+
+func TestCodeReadOnlyCancelsComposition(t *testing.T) {
+	st := codeinput.NewState(4)
+	ro := ui.NewSignal(false)
+	f := newCompositionTest(t, "Code, digit 1", func() {
+		codeinput.Input(st, codeinput.Options{Label: prop.Str("Code"), ReadOnly: ro.Get})
+	})
+	f.Compose("4", 1)
+	ro.Set(true)
+	f.Frame()
+	ro.Set(false)
+	f.Frame()
+	f.MustClick("Code, digit 2")
+	f.SettleFrames(2)
+	if st.Value() != "" {
+		t.Fatalf("retired composition committed %q", st.Value())
 	}
 }

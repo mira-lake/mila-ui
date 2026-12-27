@@ -492,10 +492,14 @@ func mountTextShimmer(c *ui.Context, o TextShimmerOptions, readText func() strin
 				if !fallbackSig.Peek() && cache.layout != nil {
 					// On the single transition frame into native fallback, paint
 					// static ellipsized text so the leaf never flashes blank.
-					p.Clip(r, 0, func() {
-						x, y, _, _, _, _ := cache.drawGeometry(r, align, dir)
+					// Match the native leaf: clip horizontal overflow only.
+					// Descenders can extend past the fractional line height.
+					x, y, _, _, _, _ := cache.drawGeometry(r, align, dir)
+					if cache.layout.Width > r.W {
+						p.Clip(ui.Rect{X: r.X, W: r.W, Y: clip.Y, H: clip.H}, 0, func() { p.Text(cache.layout, x, y, base) })
+					} else {
 						p.Text(cache.layout, x, y, base)
-					})
+					}
 				}
 				return
 			}

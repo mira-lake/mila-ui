@@ -112,6 +112,7 @@ type inputControlCfg struct {
 	pill             bool
 	needRTL          bool
 	needDisabledSync bool
+	segmentDisabled  prop.Bool
 	groupCorners     func() (first, last, trail bool)
 	hub              *overlay.InputHub
 	before           func()
@@ -255,6 +256,12 @@ func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.
 			inputframe.BindTextLabel(editor.Element, o.Label)
 			if o.Placeholder != nil {
 				editor.Placeholder(o.Placeholder)
+			}
+			// Cancel before Disabled can blur the native editor.
+			if cfg.segmentDisabled != nil || o.ReadOnly != nil {
+				inputframe.CancelCompositionOn(func() bool {
+					return readOnly.Get() || prop.ReadBool(cfg.segmentDisabled)
+				}, editor.Composing, func(on bool) { editor.InputMethod(on) })
 			}
 			if o.ReadOnly != nil {
 				editor.ReadOnly(readOnly.Get)

@@ -2,6 +2,7 @@ package turnchanges
 
 import (
 	"maps"
+	"math"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -534,7 +535,8 @@ func (t *turnCard) mountBody() {
 		t.countWidth = ui.NewMemo(func() float32 {
 			files := t.snapshot.Get().files
 			ty := tok.Get().Typography
-			return widths.resolve(files[:min(len(files), t.vis.Get().VisibleCount)], t.fontKey(ty.Caption), func(text string) float32 { return t.measure(text, ty.Caption, 400, "tnum") })
+			w := widths.resolve(files[:min(len(files), t.vis.Get().VisibleCount)], t.fontKey(ty.Caption), func(text string) float32 { return t.measure(text, ty.Caption, 400, "tnum") })
+			return float32(math.Ceil(float64(w)))
 		})
 		t.kindColumn = ui.NewMemo(func() bool {
 			files := t.snapshot.Get().files

@@ -593,10 +593,9 @@ func TestFoundationSemanticPagesNarrowViewportAndCopy(t *testing.T) {
 // Original bounds in the access tree include offscreen rows. AccessByRole
 // clips the box to the viewport, which conceals wrapping and overflow.
 func foundationBounds(tt *ui.Tester, role ui.AccessRole, name string) (ui.Rect, bool) {
-	for _, node := range tt.Access().Nodes {
-		if (role == 0 || node.Role == role) && node.Label == name {
-			b := node.Bounds
-			return ui.Rect{X: float32(b.X), Y: float32(b.Y), W: float32(b.W), H: float32(b.H)}, true
+	for _, node := range tt.AccessAll() {
+		if (role == 0 || node.Role == role) && node.Name == name {
+			return node.UnclippedBounds, true
 		}
 	}
 	return ui.Rect{}, false
@@ -942,15 +941,15 @@ func TestFoundationTryOnNarrowViewportNoOverflow(t *testing.T) {
 
 					// Check EVERY visible control inside the Try-On deck and first cards stays within [0, width].
 					checkLimitBottom := c1.Y + c1.H + 2
-					for _, n := range tt.Access().Nodes {
-						if n.Bounds.W <= 0 || n.Bounds.H <= 0 {
+					for _, n := range tt.AccessAll() {
+						if n.UnclippedBounds.W <= 0 || n.UnclippedBounds.H <= 0 {
 							continue
 						}
-						if n.Bounds.Y+n.Bounds.H < float64(deck.Y) || n.Bounds.Y > float64(checkLimitBottom) {
+						if n.UnclippedBounds.Y+n.UnclippedBounds.H < deck.Y || n.UnclippedBounds.Y > checkLimitBottom {
 							continue
 						}
-						if n.Bounds.X < -0.5 || n.Bounds.X+n.Bounds.W > float64(width)+0.5 {
-							t.Fatalf("narrow %d DIP node %q (role=%v) overflowed viewport: %+v", width, n.Label, n.Role, n.Bounds)
+						if n.UnclippedBounds.X < -0.5 || n.UnclippedBounds.X+n.UnclippedBounds.W > float32(width)+0.5 {
+							t.Fatalf("narrow %d DIP node %q (role=%v) overflowed viewport: %+v", width, n.Name, n.Role, n.UnclippedBounds)
 						}
 					}
 				})

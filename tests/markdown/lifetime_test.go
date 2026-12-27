@@ -55,7 +55,7 @@ func TestMarkdownReaderWarmFramesKeepNativeCaches(t *testing.T) {
 func TestMarkdownReaderRendererOwnershipAndCurrentSource(t *testing.T) {
 	var state markdownui.State
 	var destination string
-	state.Native.OnLink = func(dest string) { destination = "initial:" + dest }
+	state.Native.OnLink = func(dest string) bool { destination = "initial:" + dest; return true }
 	sourceSig := ui.NewSignal("[Reference](https://example.test/first)\n\n```go\nfirst := 1\n```\n")
 	copyCodeSig := ui.NewSignal(true)
 
@@ -79,7 +79,7 @@ func TestMarkdownReaderRendererOwnershipAndCurrentSource(t *testing.T) {
 		ui.Text("Host fence")
 		b.Body()
 	}
-	state.Native.OnLink = func(dest string) { destination = "current:" + dest }
+	state.Native.OnLink = func(dest string) bool { destination = "current:" + dest; return true }
 	updatedSource := "[Reference](https://example.test/current)\r\n\r\n```go\r\n\tcurrent := 2  \r\n```\r\n"
 	sourceSig.Set(updatedSource)
 	state.Refresh()

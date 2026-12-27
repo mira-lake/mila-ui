@@ -79,7 +79,7 @@ func TestStackedReadingFullWidthAndUpdatesInPlace(t *testing.T) {
 	if !h.HasExactText("Left N/A") || !h.HasExactText("Paused") || !h.HasExactText("5h") || h.HasExactText("Left 100%") {
 		t.Fatal(h.Texts())
 	}
-	for _, node := range h.Access().Nodes {
+	for _, node := range h.AccessAll() {
 		if node.Role == ui.RoleMeter {
 			t.Fatal("missing observation reported as measured zero")
 		}
@@ -209,6 +209,7 @@ func TestStackedReadingLightDarkFallbackAndNarrowMeta(t *testing.T) {
 	lightTertiary := lightTok.Text.Tertiary
 	darkWarning := darkTok.Status.Warning.Text
 	lightDarkColor := s.LightDark(s.Transparent, darkWarning)
+	ink := ui.NewSignal(lightDarkColor)
 
 	h := testkit.New(t, func() {
 		ui.Show(mounted, func() {
@@ -217,7 +218,7 @@ func TestStackedReadingLightDarkFallbackAndNarrowMeta(t *testing.T) {
 					Stacked:    true,
 					Label:      prop.Str("Very long multi-word workspace capacity heading that must stay single line"),
 					ValueText:  prop.Str("60%"),
-					ValueColor: func() s.Color { return lightDarkColor },
+					ValueColor: ink.Get,
 					Meta:       metaFixed.Get,
 					MetaWidth:  140,
 					Bar:        meter.CapacityBarOptions{Size: meter.CapacityBarCompact},
@@ -241,8 +242,25 @@ func TestStackedReadingLightDarkFallbackAndNarrowMeta(t *testing.T) {
 		})
 	}, testkit.WithSize(460, 220))
 
-	// In Light mode, s.LightDark(s.Transparent, darkWarning) must fall back to Text.Tertiary.
-	if !h.AreaHasColor(h.MustFind("60%"), lightTertiary, 8) {
+	// Compare the same glyphs against an explicit ink. A small glyph
+	// need not contain a single fully covered pixel.
+	checkInk := func(want s.Color) bool {
+		t.Helper()
+		bounds := h.MustFind("60%")
+		before := testkit.CropRGBA(h.Image(), bounds)
+		ink.Set(h.Tokens().Peek().Text.Primary)
+		h.SettleFrames(3)
+		if testkit.ImagesEqual(before, testkit.CropRGBA(h.Image(), bounds)) {
+			t.Fatal("value did not respond to a different ink")
+		}
+		ink.Set(want)
+		h.SettleFrames(3)
+		equal := testkit.ImagesEqual(before, testkit.CropRGBA(h.Image(), bounds))
+		ink.Set(lightDarkColor)
+		h.SettleFrames(3)
+		return equal
+	}
+	if !checkInk(lightTertiary) {
 		t.Fatal("LightDark transparent light branch did not fall back to Text.Tertiary")
 	}
 
@@ -263,7 +281,7 @@ func TestStackedReadingLightDarkFallbackAndNarrowMeta(t *testing.T) {
 	// Switch to Dark mode: LightDark resolves to darkWarning.
 	h.SetMode(theme.AppearanceDark)
 	h.SettleFrames(3)
-	if !h.AreaHasColor(h.MustFind("60%"), darkWarning, 8) {
+	if !checkInk(darkWarning) {
 		t.Fatal("LightDark dark branch did not apply warning ink")
 	}
 

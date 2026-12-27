@@ -15,12 +15,13 @@ import (
 
 func TestInheritedLetterSpacingClampsFoldedPreview(t *testing.T) {
 	const body = "hello world hello world"
+	const width = 210 // Fits unspaced text with room to spare, but not four extra DIPs per letter.
 	const lineH = float32(24)
 
 	t.Run("static-letter-spacing", func(t *testing.T) {
 		open := ui.NewSignal(false)
 		h := testkit.New(t, func() {
-			ui.Column().Style(s.Width(180), s.LetterSpacing(4)).Children(func() {
+			ui.Column().Style(s.Width(width), s.LetterSpacing(4)).Children(func() {
 				expandabletext.Text(open, body, expandabletext.Options{
 					Lines:      1,
 					FontSize:   16,
@@ -58,7 +59,7 @@ func TestInheritedLetterSpacingClampsFoldedPreview(t *testing.T) {
 		open := ui.NewSignal(false)
 		ls := ui.NewSignal[float32](0)
 		h := testkit.New(t, func() {
-			ui.Column().Style(s.Width(180), s.Dynamic(func() s.Attr {
+			ui.Column().Style(s.Width(width), s.Dynamic(func() s.Attr {
 				return s.LetterSpacing(ls.Get())
 			})).Children(func() {
 				expandabletext.Text(open, body, expandabletext.Options{

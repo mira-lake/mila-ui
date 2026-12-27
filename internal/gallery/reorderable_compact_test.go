@@ -63,9 +63,7 @@ func TestCompactReorderKeyboardAnnouncements(t *testing.T) {
 				if (*list.Order.Peek())[move.to-1] != 1 || list.LastReceipt.Peek() != want || !tt.HasExactText(want) {
 					t.Fatalf("move to %d: order %v, receipt %q, want %q", move.to, *list.Order.Peek(), list.LastReceipt.Peek(), want)
 				}
-				if a := compactReorderControl(t, tt, ui.RoleText, want); a.Description != want {
-					t.Fatalf("receipt tooltip = %q, want %q", a.Description, want)
-				}
+				requireNameTooltip(t, tt, compactReorderControl(t, tt, ui.RoleText, want))
 			}
 
 			s.RestoreBrowserLocation("#components/ReorderableList-04")
@@ -84,9 +82,7 @@ func TestCompactReorderKeyboardAnnouncements(t *testing.T) {
 				if grouped.Groups.Peek() != initial || grouped.LastReceipt.Peek() != declined || !tt.HasExactText(declined) {
 					t.Fatal("keyboard decline changed membership or lost feedback")
 				}
-				if a := compactReorderControl(t, tt, ui.RoleText, declined); a.Description != declined {
-					t.Fatalf("decline tooltip = %q, want %q", a.Description, declined)
-				}
+				requireNameTooltip(t, tt, compactReorderControl(t, tt, ui.RoleText, declined))
 			}
 			mustClick(t, tt, decline)
 			grouped.State.FocusHandle("cmd-simplify")

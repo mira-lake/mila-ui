@@ -3,6 +3,7 @@ package link_test
 import (
 	"fmt"
 	"image"
+	"math"
 	"strings"
 	"testing"
 
@@ -224,7 +225,7 @@ func TestDecoratedStandaloneLinkFocusRingUsesSmallRadiusAndInlineStaysUntouched(
 		// Outer sharp corner vertex of the focus ring box (r.X-outset, r.Y-outset):
 		// rounded corners leave this vertex unpainted while sharp radius=0 rings paint into it.
 		cornerX := int(a.Bounds.X) - outset
-		cornerY := int(a.Bounds.Y) - outset
+		cornerY := int(math.Round(float64(a.Bounds.Y))) - outset
 		cornerPainted := isFocusInk(img, cornerX, cornerY)
 		if wantRounded && cornerPainted {
 			t.Fatalf("%q focus ring painted sharp corner at (%d,%d) instead of using small radius", name, cornerX, cornerY)

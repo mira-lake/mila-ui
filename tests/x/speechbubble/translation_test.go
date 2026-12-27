@@ -3,6 +3,7 @@ package speechbubble_test
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
@@ -198,17 +199,28 @@ func TestIconTranslationToggleLiveHint(t *testing.T) {
 	h := testkit.New(t, func() {
 		speechbubble.TranslationToggle(speechbubble.TranslationToggleOptions{IconOnly: true, ShowOriginalLabel: func() string { reads++; return custom.Get() }})
 	})
+	check := func(label string) {
+		t.Helper()
+		node := h.MustAccessByRole(ui.RoleToggleButton, label)
+		if node.Description != "" {
+			t.Fatalf("duplicate description for %q: %q", label, node.Description)
+		}
+		h.MoveTo(node.Bounds.Center())
+		h.Advance(time.Second)
+		if tip, ok := h.AccessByRole(ui.RoleTooltip, label); !ok || tip.Offscreen {
+			t.Fatalf("missing translation hint %q", label)
+		}
+	}
 	for _, tc := range []struct{ locale, label string }{{"en", "Show original"}, {"zh-Hans", "查看原文"}} {
 		h.SetLocale(tc.locale)
 		h.Frame()
-		if got := h.MustAccessByRole(ui.RoleToggleButton, tc.label).Description; got != tc.label {
-			t.Fatalf("hint=%q, want %q", got, tc.label)
-		}
+		check(tc.label)
 	}
 	reads = 0
 	custom.Set("Source")
 	h.Frame()
-	if got := h.MustAccessByRole(ui.RoleToggleButton, "Source").Description; got != "Source" || reads > 2 {
-		t.Fatalf("hint=%q, label and hint took %d reads", got, reads)
+	check("Source")
+	if reads > 2 {
+		t.Fatalf("label and hint took %d reads", reads)
 	}
 }

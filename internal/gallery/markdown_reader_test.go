@@ -154,7 +154,9 @@ func TestMarkdownReaderSectionJump(t *testing.T) {
 
 func TestMarkdownReaderSectionJumpBeforeLayout(t *testing.T) {
 	d := newMarkdownReaderDemo(11)
-	d.Reader.Native.OnLink("#section-24")
+	if !d.Reader.Native.OnLink("#section-24") {
+		t.Fatal("section jump fell through to native navigation")
+	}
 	tt := newGalleryTester(t, func() { renderMarkdownReader(11, d, true) }, 760, 480)
 	tt.Advance(time.Second)
 	body, ok := tt.Find(section24Paragraph)

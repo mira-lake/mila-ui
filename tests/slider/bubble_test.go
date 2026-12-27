@@ -417,12 +417,18 @@ func TestSliderBubbleVelocityTiltAndReduceMotion(t *testing.T) {
 		var sumX, sumY float64
 		count := 0
 		for py := r.Min.Y; py < r.Max.Y; py++ {
+			// Use the silhouette so digits cannot bias the centroid.
+			left, right := r.Max.X, r.Min.X-1
 			for px := r.Min.X; px < r.Max.X; px++ {
 				if colorClose(img.RGBAAt(px, py), want, 20) {
-					sumX += float64(px)
-					sumY += float64(py)
-					count++
+					left, right = min(left, px), max(right, px)
 				}
+			}
+			if right >= left {
+				n := right - left + 1
+				sumX += float64(n*(left+right)) / 2
+				sumY += float64(n * py)
+				count += n
 			}
 		}
 		if count < 20 {

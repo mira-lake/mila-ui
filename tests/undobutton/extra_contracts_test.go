@@ -487,7 +487,14 @@ func TestMyGo1UndoButtonContracts(t *testing.T) {
 		if hoverCalls == 0 || observeCalls == 0 {
 			t.Fatalf("caller OnHover/ObserveInput slots were clobbered: hover=%d observe=%d", hoverCalls, observeCalls)
 		}
-		undoEl.Draw(nil).DrawOver(nil).OnHover(nil).ObserveInput(nil)
+		secondHover := 0
+		undoEl.Draw(nil).DrawOver(nil).OnHover(func(bool) { secondHover++ }).ObserveInput(nil)
+		before := hoverCalls
+		tt.MoveTo(ui.Point{X: -1, Y: -1})
+		tt.MoveTo(r.Center())
+		if secondHover == 0 || hoverCalls-before != secondHover {
+			t.Fatalf("hover listeners received %d and %d events", hoverCalls-before, secondHover)
+		}
 		tt.Frame()
 		tt.MustClick("UndoSlot")
 		if undoState.Phase() != undobutton.Pending {

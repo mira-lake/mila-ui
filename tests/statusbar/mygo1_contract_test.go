@@ -393,9 +393,9 @@ func TestBarTooltipFollowsPureVerticalMovement(t *testing.T) {
 
 	findBarPlot := func() ui.Rect {
 		t.Helper()
-		for _, n := range tt.Access().Nodes {
-			if n.Role == ui.RoleGroup && len(n.Label) >= len("VerticalTrackBar") && n.Label[:len("VerticalTrackBar")] == "VerticalTrackBar" {
-				return ui.Rect{X: float32(n.Bounds.X), Y: float32(n.Bounds.Y), W: float32(n.Bounds.W), H: float32(n.Bounds.H)}
+		for _, n := range tt.AccessAll() {
+			if n.Role == ui.RoleGroup && len(n.Name) >= len("VerticalTrackBar") && n.Name[:len("VerticalTrackBar")] == "VerticalTrackBar" {
+				return n.UnclippedBounds
 			}
 		}
 		t.Fatal("bar plot missing")

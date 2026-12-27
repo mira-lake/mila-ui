@@ -5,6 +5,7 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -80,45 +81,20 @@ func TestStepperAndChecklistsShareTaskMarkers(t *testing.T) {
 			{status.Running, todo.InProgress, "Task，处理中"},
 			{status.Done, todo.Completed, "Task，已完成"},
 		} {
-			var markerEl ui.Element
+			refY := ui.NewSignal([3]float32{})
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(300), s.Gap(20)).Children(func() {
-					markerEl = status.TaskMarker(func() status.State { return phase.state }, status.TaskMarkerOptions{})
+					// Match each marker's fractional origin so antialiasing is identical.
+					for i := range 3 {
+						status.TaskMarker(func() status.State { return phase.state }, status.TaskMarkerOptions{}).Style(
+							s.Position(s.Absolute), s.Left(300), s.Top(func() float32 { return refY.Get()[i] }))
+					}
 					stepper.Stepper([]stepper.StepItem{{ID: "task", Title: "Task", State: phase.state}}, stepper.Options{Style: stepper.Icons})
 					checklist.TaskChecklist([]checklist.TaskChecklistItem{{ID: "task", Title: "Task", State: phase.state}}, checklist.TaskChecklistOptions{Title: prop.Str("Checklist")})
 					todo.List([]todo.Item{{ID: "task", Title: "Todo", Status: phase.todo}}, todo.Options{})
 				})
 			}, testkit.WithSize(320, 400), testkit.WithMode(mode))
 			h.SettleFrames(2)
-			if phase.state == status.Running {
-				const orbit = 1200 * time.Millisecond
-				h.Advance(orbit - time.Duration(h.Now().UnixNano()%int64(orbit)))
-				h.Frame()
-			} else {
-				h.Advance(300 * time.Millisecond)
-			}
-			rect := markerEl.Bounds()
-			pixels := h.Image()
-
-			crop := func(x, y float32) []byte {
-				var data []byte
-				for row := range 16 {
-					for col := range 16 {
-						p := pixels.RGBAAt(int(x)+col, int(y)+row)
-						data = append(data, p.R, p.G, p.B, p.A)
-					}
-				}
-				return data
-			}
-			want := crop(rect.X, rect.Y)
-			step, ok := h.AccessByRole(ui.RoleListItem, phase.name)
-			if !ok || !bytes.Equal(want, crop(step.Bounds.X+6, step.Bounds.Y+(button.Medium.Height()-16)/2)) {
-				t.Fatalf("mode=%v phase=%v: Stepper mark differs from shared task marker: ref=%v step=%v", mode, phase.state, rect, step.Bounds)
-			}
-			row, ok := h.AccessByRole(ui.RoleStatus, phase.name)
-			if !ok || !bytes.Equal(want, crop(row.Bounds.X, row.Bounds.Y+6)) {
-				t.Fatalf("mode=%v phase=%v: Checklist mark differs from shared task marker", mode, phase.state)
-			}
 			todoName := "Todo，待办"
 			switch phase.todo {
 			case todo.InProgress:
@@ -126,9 +102,34 @@ func TestStepperAndChecklistsShareTaskMarkers(t *testing.T) {
 			case todo.Completed:
 				todoName = "Todo，已完成"
 			}
-			todo, ok := h.AccessByRole(ui.RoleListItem, todoName)
-			if !ok || !bytes.Equal(want, crop(todo.Bounds.X, todo.Bounds.Y+9)) {
-				t.Fatalf("mode=%v phase=%v: Todo mark differs: %+v", mode, phase.state, todo)
+			step := h.MustAccessByRole(ui.RoleListItem, phase.name).Bounds
+			row := h.MustAccessByRole(ui.RoleStatus, phase.name).Bounds
+			item := h.MustAccessByRole(ui.RoleListItem, todoName).Bounds
+			positions := [3]ui.Point{
+				{X: step.X + 6, Y: step.Y + (button.Medium.Height()-status.TaskMarkerSize)/2},
+				{X: row.X, Y: row.Y + 6},
+				{X: item.X, Y: item.Y + 9},
+			}
+			refY.Set([3]float32{positions[0].Y, positions[1].Y, positions[2].Y})
+			if phase.state == status.Running {
+				const orbit = 1200 * time.Millisecond
+				h.Advance(orbit - time.Duration(h.Now().UnixNano()%int64(orbit)))
+				h.Frame()
+			} else {
+				h.Advance(300 * time.Millisecond)
+			}
+
+			pixels := h.Image()
+			for i, pos := range positions {
+				y := int(math.Round(float64(pos.Y)))
+				x := int(math.Round(float64(pos.X)))
+				for dy := range int(status.TaskMarkerSize) {
+					for dx := range int(status.TaskMarkerSize) {
+						if pixels.RGBAAt(x+dx, y+dy) != pixels.RGBAAt(300+dx, y+dy) {
+							t.Fatalf("mode=%v phase=%v: %s differs from shared marker at %d,%d", mode, phase.state, []string{"Stepper", "Checklist", "Todo"}[i], dx, dy)
+						}
+					}
+				}
 			}
 			saveStepperEvidence(t, phase.name+"-"+string(mode), pixels)
 		}

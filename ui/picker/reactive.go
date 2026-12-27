@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pickercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -39,6 +40,7 @@ func mapOpt(fn func() map[string]string) func() map[string]string {
 // on a picker host without modifying the returned root's Disabled binding, and
 // coordinates capture-phase press tracking on internal child controls.
 type pickerDisabled struct {
+	gate           *overlay.AvailabilityGate
 	c              *ui.Context
 	host           ui.Element
 	leaf           ui.Element
@@ -61,6 +63,7 @@ func newPickerDisabled(host ui.Element, writable bool) *pickerDisabled {
 		writable: writable,
 		alive:    true,
 	}
+	d.gate = overlay.TrackAvailability(host, d, nil)
 	if leaf, ok := paintutil.PassiveCanvas(host, paintutil.WatchDisabledStyle); ok {
 		d.leaf = leaf
 		d.size = leaf.Size()

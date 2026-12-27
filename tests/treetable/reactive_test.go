@@ -449,32 +449,6 @@ func TestTreeTableAccessHierarchyAndDisclosureLoad(t *testing.T) {
 	if _, ok := h.AccessByRole(ui.RoleDisclosure, "Expand Production"); ok {
 		t.Fatal("leaf row Production must not expose a disclosure control")
 	}
-	// Verify leaf row Production has a level-3 node under its RoleRow in Access().Nodes.
-	tree := h.Access()
-	prodRowIdx := -1
-	for i, n := range tree.Nodes {
-		if n.Role == ui.RoleRow && n.Label == "Production" {
-			prodRowIdx = i
-			break
-		}
-	}
-	if prodRowIdx < 0 {
-		t.Fatal("missing Production RoleRow in access tree")
-	}
-	foundLeafLevel := false
-	for i, n := range tree.Nodes {
-		if n.Level == 3 {
-			for p := i; p >= 0; p = tree.Nodes[p].Parent {
-				if p == prodRowIdx {
-					foundLeafLevel = true
-					break
-				}
-			}
-		}
-	}
-	if !foundLeafLevel {
-		t.Fatal("leaf row Production missing Level=3 node in access tree")
-	}
 	mustRowAccessPlace(t, h, "Production", 3, 1, 2)
 	mustRowAccessPlace(t, h, "Staging", 3, 2, 2)
 
@@ -495,23 +469,24 @@ func TestTreeTableAccessHierarchyAndDisclosureLoad(t *testing.T) {
 
 func mustRowAccessPlace(t *testing.T, h *testkit.Harness, rowLabel string, wantLevel, wantPos, wantSize int) {
 	t.Helper()
-	nodes := h.Access().Nodes
-	rowIdx := -1
-	for i, n := range nodes {
-		if n.Role == ui.RoleRow && n.Label == rowLabel {
-			rowIdx = i
-			break
+	nodes := h.AccessAll()
+	parents := make(map[uint64]uint64, len(nodes))
+	var rowID uint64
+	for _, n := range nodes {
+		parents[n.ID] = n.ParentID
+		if n.Role == ui.RoleRow && n.Name == rowLabel {
+			rowID = n.ID
 		}
 	}
-	if rowIdx < 0 {
+	if rowID == 0 {
 		t.Fatalf("missing RoleRow %q", rowLabel)
 	}
-	for i, n := range nodes {
-		if i == rowIdx || n.Role == ui.RoleDisclosure || n.PosInSet == 0 {
+	for _, n := range nodes {
+		if n.Role == ui.RoleDisclosure || n.PosInSet == 0 {
 			continue
 		}
-		for p := n.Parent; p >= 0; p = nodes[p].Parent {
-			if p == rowIdx {
+		for p := n.ParentID; p != 0; p = parents[p] {
+			if p == rowID {
 				if n.Level != wantLevel || n.PosInSet != wantPos || n.SetSize != wantSize {
 					t.Fatalf("row %q place = L%d %d/%d, want L%d %d/%d", rowLabel, n.Level, n.PosInSet, n.SetSize, wantLevel, wantPos, wantSize)
 				}

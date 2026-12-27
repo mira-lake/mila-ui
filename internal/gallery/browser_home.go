@@ -24,7 +24,7 @@ import (
 
 const (
 	homeMaxMeasure        float32 = 1200
-	homePinnedMyGoVersion         = "v1.0.0-beta.14"
+	homePinnedMyGoVersion         = "v1.0.0-beta.17"
 	homeInstallCommand            = "go get github.com/mira-lake/mila-ui@main"
 	homeMCPCommand                = "go run ./cmd/mila-ui-mcp"
 )

@@ -66,8 +66,9 @@ func TestExecutionEffectsHandoffWorkbenchUsesDefaultArcAndSettles(t *testing.T) 
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(8), s.Gap(12)).Children(func() {
 			d.render(nil, true)
 			ui.Show(showArcRef, func() {
-				// Paint the default spinner on the same background as the open card.
-				ui.Box().Key("arc-ref-bg").Style(s.Background(tok.Surface.Base), s.Padding(4)).Children(func() {
+				// Anchor to the viewport so text reflow above the reference
+				// cannot offset the Arc by a fraction of a pixel.
+				ui.Box().Key("arc-ref-bg").Style(s.Position(s.Absolute), s.Bottom(0), s.Background(tok.Surface.Base), s.Padding(4)).Children(func() {
 					spinner.Spinner(spinner.Options{
 						Size:  spinner.Small,
 						Color: func() s.Color { return tok.Status.Info.Mark },
@@ -113,10 +114,11 @@ func TestExecutionEffectsHandoffWorkbenchUsesDefaultArcAndSettles(t *testing.T) 
 	if !ok1 || !ok2 {
 		t.Fatalf("missing elements for default-Arc parity check: ref=%v head=%v", ok1, ok2)
 	}
-	slotX := int(headRect.X+headRect.W) - 8 - 13 - 6 - 16
-	slotY := int(headRect.Y + (headRect.H-16)/2)
+	slotX := galleryPixel(headRect.X+headRect.W) - 8 - 13 - 6 - 16
+	slotY := galleryPixel(headRect.Y + (headRect.H-16)/2)
 	gotSlot := galleryRegionPixels(tt, slotX, slotY, slotX+16, slotY+16)
-	wantSlot := galleryRegionPixels(tt, int(refNode.Bounds.X), int(refNode.Bounds.Y), int(refNode.Bounds.X)+16, int(refNode.Bounds.Y)+16)
+	refX, refY := galleryPixel(refNode.Bounds.X), galleryPixel(refNode.Bounds.Y)
+	wantSlot := galleryRegionPixels(tt, refX, refY, refX+16, refY+16)
 	// Identical Arc polylines at shifted screen coordinates can differ slightly on
 	// antialiased edges from float32 vertex rounding while staying visually identical.
 	if ok, diffPx, maxDiff := galleryRegionsMatchArc(gotSlot, wantSlot, 8, 16); !ok {

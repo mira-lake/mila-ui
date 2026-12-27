@@ -203,13 +203,14 @@ func mountSearchSelect(query *ui.Signal[string], readSelectedID func() string, o
 			closePopup()
 			return
 		}
-		if !nav.openSig.Peek() || c.WindowHidden().Peek() || dis.Peek() {
+		a := dis.gate.Peek()
+		if !nav.openSig.Peek() || a.Hidden || dis.Peek() {
 			return
 		}
 		if available != nil && !available() {
 			return
 		}
-		if in.Valid() && !in.InView(ui.InViewOptions{}).Peek() {
+		if in.Valid() && !a.InView {
 			return
 		}
 		if !mount.FocusedEnabled(in.Element, dis) {

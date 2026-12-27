@@ -30,12 +30,8 @@ func TestCheckoutTypingPreservesCommitButtonIdentity(t *testing.T) {
 
 	accessNodeID := func(role ui.AccessRole, label string) uint64 {
 		t.Helper()
-		tree := tt.Access()
-		if tree == nil {
-			t.Fatal("missing accessibility tree")
-		}
-		for _, n := range tree.Nodes {
-			if n.Role == role && n.Label == label {
+		for _, n := range tt.AccessAll() {
+			if n.Role == role && n.Name == label {
 				return n.ID
 			}
 		}

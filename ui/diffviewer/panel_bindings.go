@@ -175,7 +175,6 @@ func (v *viewer) install() {
 		if mounted[d] != v {
 			return
 		}
-		v.cancelNativeDrag(v.input, false)
 		r := hostRenderers(d)
 		d.RenderFindBar, d.RenderGoToLine, d.RenderSeparator = r.find, r.line, r.separator
 		d.RenderAnnotation = r.annotation

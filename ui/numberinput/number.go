@@ -378,7 +378,7 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) *ui.TextInputElement
 		})
 
 		focusDisplay := func() bool {
-			if !displaySlot.Valid() || edDisabled.Peek() || showEditorMemo.Peek() {
+			if !displaySlot.Valid() || !ui.Untrack(editor.Focused) || edDisabled.Peek() || showEditorMemo.Peek() {
 				return false
 			}
 			displaySlot.IgnoreInput(false).PassThrough(false).AccessHidden(false)
@@ -420,11 +420,13 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) *ui.TextInputElement
 				}
 			} else {
 				displaySlot.IgnoreInput(false).PassThrough(false).AccessHidden(false)
-				editor.Element.IgnoreInput(true).PassThrough(true).AccessHidden(true)
-				setPrimary(displaySlot)
-				if !edDisabled.Peek() && core.TakePendingFocusDisplay() {
+				// IgnoreInput clears focus. Transfer it only while the editor
+				// still owns it, before disabling input on the old slot.
+				if !edDisabled.Peek() && core.TakePendingFocusDisplay() && ui.Untrack(editor.Focused) {
 					displaySlot.Focus()
 				}
+				editor.Element.IgnoreInput(true).PassThrough(true).AccessHidden(true)
+				setPrimary(displaySlot)
 			}
 		}
 		applyMode(showEditorMemo.Peek(), true)

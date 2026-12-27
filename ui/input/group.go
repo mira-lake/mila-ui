@@ -196,9 +196,14 @@ func mountInputGroup(label groupLabel, segments readers.List[InputSegment]) ui.E
 				} else {
 					cell.Style(s.Grow(1))
 				}
+				if seg.Disabled != nil {
+					// Sample once for preedit cancellation, native Disabled and stacking.
+					seg.Disabled = ui.NewMemo(seg.Disabled).Get
+				}
 				var edDis ui.Reader[bool]
 				cell.Children(func() {
 					_, ed := inputControl(seg.Value, seg.Options, inputControlCfg{
+						segmentDisabled: seg.Disabled,
 						groupCorners: func() (bool, bool, bool) {
 							return idx == 0, idx == total-1, idx > 0
 						},
@@ -326,6 +331,9 @@ func mountInputGroup(label groupLabel, segments readers.List[InputSegment]) ui.E
 				if !rowAlive || prev == nil {
 					return
 				}
+				if curEd != nil && curEd.Valid() {
+					curEd.InputMethod(false)
+				}
 				mount.Blur(curRowBox)
 				rowGenSig.Set(rowGenSig.Peek() + 1)
 			})
@@ -388,6 +396,7 @@ func mountInputGroup(label groupLabel, segments readers.List[InputSegment]) ui.E
 					box.Children(func() {
 						liveOpts := liveSegmentOptions(entryMemo, seg.Options)
 						_, ed := inputControl(val, liveOpts, inputControlCfg{
+							segmentDisabled: disabledMemo.Get,
 							groupCorners: func() (bool, bool, bool) {
 								cornerVer.Get()
 								return curMask&1 != 0, curMask&2 != 0, curMask&4 != 0

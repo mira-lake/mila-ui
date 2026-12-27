@@ -587,7 +587,14 @@ func TestMyGo1HoldButtonContracts(t *testing.T) {
 		if hoverCalls == 0 || observeCalls == 0 {
 			t.Fatalf("caller OnHover/ObserveInput slots were clobbered: hover=%d observe=%d", hoverCalls, observeCalls)
 		}
-		holdEl.Draw(nil).DrawOver(nil).OnHover(nil).ObserveInput(nil)
+		secondHover := 0
+		holdEl.Draw(nil).DrawOver(nil).OnHover(func(bool) { secondHover++ }).ObserveInput(nil)
+		before := hoverCalls
+		tt.MoveTo(ui.Point{X: -1, Y: -1})
+		tt.MoveTo(hr.Center())
+		if secondHover == 0 || hoverCalls-before != secondHover {
+			t.Fatalf("hover listeners received %d and %d events", hoverCalls-before, secondHover)
+		}
 		tt.Frame()
 		tt.Press(hr.Center(), 0)
 		tt.Advance(240 * time.Millisecond)

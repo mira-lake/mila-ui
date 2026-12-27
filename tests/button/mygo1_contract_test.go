@@ -212,7 +212,7 @@ func TestMyGo1PurePaintAnimationBudgets(t *testing.T) {
 
 // TestMyGo1NonClobberingCallerSlots verifies that caller Draw, DrawOver,
 // OnHover, and ObserveInput registrations on returned button elements run as
-// expected and clearing them never breaks internal component behavior.
+// expected when additional listeners are attached or drawing slots are cleared.
 func TestMyGo1NonClobberingCallerSlots(t *testing.T) {
 	var drawCalls, drawOverCalls, hoverCalls, observeCalls int
 	toggleA := ui.NewSignal(true)
@@ -257,8 +257,9 @@ func TestMyGo1NonClobberingCallerSlots(t *testing.T) {
 		t.Fatalf("caller OnHover/ObserveInput slots were clobbered: hover=%d observe=%d", hoverCalls, observeCalls)
 	}
 
+	secondHover := 0
 	for _, el := range []ui.Element{loadingEl, expandEl} {
-		el.Draw(nil).DrawOver(nil).OnHover(nil).ObserveInput(nil)
+		el.Draw(nil).DrawOver(nil).OnHover(func(bool) { secondHover++ }).ObserveInput(nil)
 	}
 	tt.Frame()
 
@@ -266,8 +267,11 @@ func TestMyGo1NonClobberingCallerSlots(t *testing.T) {
 	tt.MoveTo(expBefore.Center())
 	tt.Advance(300 * time.Millisecond)
 	expAfter := tt.MustAccessByRole(ui.RoleButton, "ExpandSlot").Bounds
+	if secondHover == 0 {
+		t.Fatal("second hover listener did not run")
+	}
 	if expAfter.W <= expBefore.W {
-		t.Fatalf("clearing caller OnHover broke ExpandingIconButton: before=%+v after=%+v", expBefore, expAfter)
+		t.Fatalf("adding a second OnHover broke ExpandingIconButton: before=%+v after=%+v", expBefore, expAfter)
 	}
 }
 

@@ -308,7 +308,7 @@ func (p *tablePresentation) syncLayout(source *ui.Signal[ui.TableLayout], table 
 		p.layout.Set(saved)
 	}
 	table.OnChange(func() {
-		// A custom OnPress or mid-flush disable can bypass the preview reset.
+		// A mid-flush disable can bypass the preview reset.
 		// Discard the native intermediate order rather than mutating source.
 		if pending {
 			finish()

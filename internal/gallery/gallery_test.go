@@ -2,12 +2,30 @@ package gallery
 
 import (
 	"image/png"
+	"math"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
+
+func galleryPixel(v float32) int { return int(math.Round(float64(v))) }
+
+func requireNameTooltip(t *testing.T, tt *ui.Tester, a ui.AccessInfo) {
+	t.Helper()
+	if a.Name == "" || a.Description != "" {
+		t.Fatalf("expected a single accessible name without a repeated description: %+v", a)
+	}
+	tt.MoveTo(ui.Point{})
+	tt.MoveTo(a.Bounds.Center())
+	tt.Advance(time.Second)
+	if tip, ok := tt.AccessByRole(ui.RoleTooltip, a.Name); !ok || tip.Offscreen || tip.Bounds.Empty() {
+		t.Fatalf("missing visible tooltip %q on hover: %+v", a.Name, tip)
+	}
+	tt.MoveTo(ui.Point{})
+}
 
 func shot(t *testing.T, tt *ui.Tester, name string) {
 	t.Helper()

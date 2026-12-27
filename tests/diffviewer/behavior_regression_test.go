@@ -238,15 +238,18 @@ func TestLineSelectionDragCancelledOnLayoutSwitchAndRemount(t *testing.T) {
 		}
 		rev := ui.NewSignal(uint64(0))
 		show := ui.NewSignal(true)
+		replacement := ui.NewSignal(false)
 		tt := tester(t, func() {
-			ui.Show(show, func() {
+			mount := func() {
 				diffviewer.DiffViewer(&d, diffviewer.Options{
 					Height:     240,
 					HideHeader: true,
 					HideStatus: true,
 					Revision:   rev.Get,
 				})
-			})
+			}
+			ui.Show(show, mount)
+			ui.Show(replacement, mount)
 		}, 720, 320)
 		tt.SetLocale("en")
 		tt.Frame()
@@ -277,11 +280,26 @@ func TestLineSelectionDragCancelledOnLayoutSwitchAndRemount(t *testing.T) {
 			d.Layout = editor.DiffUnified
 			rev.Set(1)
 			tt.Frame()
+		case "late-cleanup":
+			replacement.Set(true)
+			tt.Frame()
+			if d.DraggingLines() {
+				t.Fatal("replacement inherited the old drag")
+			}
+			show.Set(false)
+			tt.Frame()
 		case "unmount-remount":
 			show.Set(false)
 			tt.Frame()
+			if d.DraggingLines() {
+				t.Fatal("unmounted viewer retained the drag")
+			}
 			show.Set(true)
 			tt.Frame()
+		}
+
+		if d.DraggingLines() {
+			t.Fatalf("%s: drag survived until release", mode)
 		}
 
 		tt.Release(ui.Point{X: gx, Y: y2})
@@ -307,7 +325,7 @@ func TestLineSelectionDragCancelledOnLayoutSwitchAndRemount(t *testing.T) {
 		}
 	}
 
-	for _, mode := range []string{"layout-switch", "old-layout-switch", "unmount-remount"} {
+	for _, mode := range []string{"layout-switch", "old-layout-switch", "unmount-remount", "late-cleanup"} {
 		t.Run(mode, func(t *testing.T) { runCase(t, mode) })
 	}
 }

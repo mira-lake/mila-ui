@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -309,9 +310,18 @@ func TestVerticalButtonTooltip(t *testing.T) {
 		stepper.Stepper([]stepper.StepItem{{ID: "a", Title: title}}, stepper.Options{Vertical: true, OnSelect: func(string) {}})
 	}, testkit.WithSize(190, 120))
 	h.SettleFrames(2)
-	if d := h.MustAccessByRole(ui.RoleButton, title).Description; !strings.Contains(d, title) {
-		t.Fatalf("missing title in %q", d)
+	checkStepTooltip(t, h, title, "状态未知")
+}
+
+func checkStepTooltip(t *testing.T, h *testkit.Harness, title, state string) {
+	t.Helper()
+	btn := h.MustAccessByRole(ui.RoleButton, title)
+	if btn.Description != state {
+		t.Fatalf("button %q description = %q, want only %q", title, btn.Description, state)
 	}
+	h.MoveTo(btn.Bounds.Center())
+	h.Advance(time.Second)
+	h.MustAccessByRole(ui.RoleTooltip, title)
 }
 
 func TestNumberedMarkerFits(t *testing.T) {

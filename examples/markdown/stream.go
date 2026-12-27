@@ -28,7 +28,12 @@ type StreamModel struct {
 // NewStreamModel initializes a streaming reader with word-by-word reveal enabled.
 func NewStreamModel(onLink func(string)) *StreamModel {
 	m := &StreamModel{}
-	m.Reader.Native.OnLink = onLink
+	if onLink != nil {
+		m.Reader.Native.OnLink = func(dest string) bool {
+			onLink(dest)
+			return true
+		}
+	}
 	m.Reader.Native.Reveal = &nativemd.Reveal{
 		Unit:    nativemd.ByWord,
 		CatchUp: 140 * time.Millisecond,

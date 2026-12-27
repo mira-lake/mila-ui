@@ -321,11 +321,11 @@ func TestReadingRowSingleLineTooltipAndFiniteHover(t *testing.T) {
 		t.Fatal("hover background dimmed the reading foreground")
 	}
 	tt.Advance(time.Second)
-	if _, ok := tt.AccessByRole(ui.RoleTooltip, ""); !ok {
+	if _, ok := tt.AccessByRole(ui.RoleTooltip, name); !ok {
 		t.Fatal("native tooltip did not disclose the long label")
 	}
-	if info, ok := tt.AccessByRole(ui.RoleText, name); !ok || info.Description != name {
-		t.Fatal("single-line label lost its complete native description")
+	if info, ok := tt.AccessByRole(ui.RoleText, name); !ok || info.Description != "" {
+		t.Fatal("single-line label must expose its complete name exactly once")
 	}
 	tt.Key(0, ui.KeyEscape)
 	tt.MoveTo(ui.Point{X: 270, Y: 170})

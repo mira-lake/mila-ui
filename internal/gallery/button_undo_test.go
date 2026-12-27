@@ -4,7 +4,9 @@ import (
 	"fmt"
 	"go/parser"
 	"go/token"
+	"image"
 	"image/color"
+	"image/draw"
 	"math"
 	"os"
 	"strings"
@@ -90,6 +92,36 @@ func TestUndoButtonGalleryFormsAndReceipts(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func undoCheckContrast(img *image.RGBA, r ui.Rect) (style.Color, float64) {
+	// Measure only the centered check, sampling the fill one DIP above
+	// its box so the rounded border cannot contribute to either color.
+	size := theme.ControlSmall.IconSize()
+	center := r.Center()
+	left, top := galleryPixel(center.X-size/2), galleryPixel(center.Y-size/2)
+	fill := img.RGBAAt(galleryPixel(center.X), top-1)
+	interiorColor := style.RGB(fill.R, fill.G, fill.B)
+	peakContrast := 1.0
+	for y := top; y < top+int(size); y++ {
+		for x := left; x < left+int(size); x++ {
+			p := img.RGBAAt(x, y)
+			peakContrast = max(peakContrast, theme.ContrastRatio(style.RGB(p.R, p.G, p.B), interiorColor))
+		}
+	}
+	return interiorColor, peakContrast
+}
+
+func TestUndoCheckContrastRejectsFaintInkBesideBrightStroke(t *testing.T) {
+	// A bright corner stroke must not count as ink in the centered icon.
+	img := image.NewRGBA(image.Rect(0, 0, 28, 29))
+	draw.Draw(img, img.Bounds(), image.Black, image.Point{}, draw.Src)
+	img.SetRGBA(3, 3, color.RGBA{255, 255, 255, 255})
+	img.SetRGBA(14, 14, color.RGBA{100, 100, 100, 255})
+	_, ratio := undoCheckContrast(img, ui.Rect{Y: 0.51, W: 28, H: 28})
+	if ratio <= 1 || ratio >= theme.ContrastNormalText {
+		t.Fatalf("faint check on black measured %.2f:1, want visible but below 4.5:1", ratio)
 	}
 }
 
@@ -213,7 +245,7 @@ func TestReversibleActionRowHoverFocusAndProportions(t *testing.T) {
 				earlyUndo := cloneRGBA(tt.Image())
 				// Hovering the active OLED reservoir must visibly upgrade its border.
 				if mode == theme.AppearanceBlack {
-					midX, topEdgeY := int(r.X+r.W/2), int(r.Y)
+					midX, topEdgeY := int(r.X+r.W/2), galleryPixel(r.Y)
 					restingTop := earlyUndo.RGBAAt(midX, topEdgeY)
 					tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 					tt.Frame()
@@ -253,13 +285,13 @@ func TestReversibleActionRowHoverFocusAndProportions(t *testing.T) {
 					t.Fatalf("phase after receipt = %v, want Succeeded", d.Undo.Phase())
 				}
 				succImg := tt.Image()
-				interiorPx := succImg.RGBAAt(int(r.X)+3, int(r.Y)+3)
-				interiorColor := style.RGB(interiorPx.R, interiorPx.G, interiorPx.B)
+				interiorColor, peakContrast := undoCheckContrast(succImg, r)
 				if mode == theme.AppearanceBlack {
 					wantBorder := color.RGBA{R: tok.Status.Success.Border.R, G: tok.Status.Success.Border.G, B: tok.Status.Success.Border.B, A: 255}
 					borderHits := 0
+					top := galleryPixel(r.Y)
 					for x := int(r.X) + 6; x < int(r.X+r.W)-6; x++ {
-						if succImg.RGBAAt(x, int(r.Y)) == wantBorder || succImg.RGBAAt(x, int(r.Y)+1) == wantBorder {
+						if succImg.RGBAAt(x, top) == wantBorder || succImg.RGBAAt(x, top+1) == wantBorder {
 							borderHits++
 						}
 					}
@@ -268,15 +300,6 @@ func TestReversibleActionRowHoverFocusAndProportions(t *testing.T) {
 					}
 					if interiorColor != tok.Status.Success.SurfaceHover {
 						t.Fatalf("OLED success interior = %v, want Status.Success.SurfaceHover %v", interiorColor, tok.Status.Success.SurfaceHover)
-					}
-				}
-				peakContrast := 1.0
-				for y := int(r.Y) + 3; y < int(r.Y+r.H)-3; y++ {
-					for x := int(r.X) + 3; x < int(r.X+r.W)-3; x++ {
-						p := succImg.RGBAAt(x, y)
-						if cr := theme.ContrastRatio(style.RGB(p.R, p.G, p.B), interiorColor); cr > peakContrast {
-							peakContrast = cr
-						}
 					}
 				}
 				if peakContrast < theme.ContrastNormalText {

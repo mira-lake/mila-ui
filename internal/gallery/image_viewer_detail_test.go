@@ -152,7 +152,7 @@ func TestImageViewerDetailCaptionReflow(t *testing.T) {
 	s.ComponentsOnly = true
 	s.ConfigureTypeface(galleryfont.Family)
 	s.RestoreBrowserLocation("#components/ImageViewer-02")
-	tt := newGalleryTester(t, s.View, 455, 1120)
+	tt := newGalleryTester(t, s.View, 430, 1120)
 	tt.SetLocale("en")
 	measure := func(locale string, width float32) (tall, wide, gap float32) {
 		t.Helper()
@@ -192,21 +192,21 @@ func TestImageViewerDetailCaptionReflow(t *testing.T) {
 		}
 		return tall, wide, group.Bounds.Y - top - tallest
 	}
-	tall, wide, gap := measure("en", 455)
+	tall, wide, gap := measure("en", 430)
 	if wide <= tall {
-		t.Fatalf("expected the wide caption to wrap at 455: tall=%g wide=%g", tall, wide)
+		t.Fatalf("expected the wide caption to wrap at 430: tall=%g wide=%g", tall, wide)
 	}
 	// Widen within the same stage padding so only caption wrapping changes the gap.
 	if a, b, space := measure("en", 560); a != tall || b != tall || space != gap {
 		t.Fatalf("caption space did not shrink after widening: heights %g, %g gap %g, want %g, %g gap %g", a, b, space, tall, tall, gap)
 	}
-	if a, b, space := measure("en", 455); a != tall || b != wide || space != gap {
+	if a, b, space := measure("en", 430); a != tall || b != wide || space != gap {
 		t.Fatalf("caption space did not grow after narrowing: heights %g, %g gap %g", a, b, space)
 	}
 	tt.SetLocale("zh-Hans")
-	zhTall, zhWide, _ := measure("zh-Hans", 455)
+	zhTall, zhWide, _ := measure("zh-Hans", 430)
 	s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Typography: theme.TypographyOptions{BaseSize: theme.BaseSizeMax}}))
-	if a, b, _ := measure("zh-Hans", 455); a <= zhTall || b <= zhWide {
+	if a, b, _ := measure("zh-Hans", 430); a <= zhTall || b <= zhWide {
 		t.Fatalf("larger type did not reflow the captions: heights %g, %g were %g, %g", a, b, zhTall, zhWide)
 	}
 }

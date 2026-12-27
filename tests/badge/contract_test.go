@@ -6,6 +6,7 @@ import (
 	"math"
 	"strconv"
 	"testing"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -116,9 +117,12 @@ func TestBadgeIconSubtleAutoAnchorAndUnknownPreset(t *testing.T) {
 		if math.Abs(float64(pure.Bounds.W-pure.Bounds.H)) > 0.5 || math.Abs(float64(pure.Bounds.H-18)) > 0.5 {
 			t.Fatalf("pure-icon badge bounds = %+v, want 18x18 circle", pure.Bounds)
 		}
-		if pure.Description != "Verified" {
-			t.Fatalf("pure-icon badge tooltip description = %q, want Verified", pure.Description)
+		if pure.Description != "" {
+			t.Fatalf("pure-icon badge repeats its name in description: %q", pure.Description)
 		}
+		h.MoveTo(pure.Bounds.Center())
+		h.Advance(time.Second)
+		h.MustAccessByRole(ui.RoleTooltip, "Verified")
 		withCount := h.MustAccessNamed("7 alerts")
 		if !h.HasText("7") || withCount.Bounds.W <= pure.Bounds.W {
 			t.Fatalf("icon+count badge missing or did not widen: bounds=%+v", withCount.Bounds)

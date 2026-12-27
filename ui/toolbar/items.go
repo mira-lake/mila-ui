@@ -611,7 +611,8 @@ func renderInlineSwitch(
 			s.FontSize(readFontSize()),
 			s.FontWeight(s.Medium),
 			s.Align(s.Center),
-			s.Justify(s.Center),
+			// Keep the track anchored to the trailing padding at fractional label widths.
+			s.Justify(s.End),
 			s.Background(bg),
 			s.TextColor(fg),
 		}

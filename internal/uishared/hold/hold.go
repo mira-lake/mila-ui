@@ -173,6 +173,12 @@ func PaintFill(p *ui.Painter, bounds ui.Rect, radius, fraction float32, fill, ed
 		paintedBack := scaleAlpha(edgeBack, edgeEnv)
 
 		dx := -bounds.W * (1 - f)
+		// A fractional translation blurs the opaque progress edge after
+		// the painter snaps the fill rectangles to device pixels.
+		if showEdge && paintedEdge.A == 255 {
+			scale := p.Scale()
+			dx = float32(math.Round(float64(dx*scale))) / scale
+		}
 		p.Transform(ui.Translation(dx, 0), func() {
 			if fill.A > 0 {
 				fillRect := bounds

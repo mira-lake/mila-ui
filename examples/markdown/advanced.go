@@ -40,18 +40,19 @@ func NewSectionJumpModel(openLink func(string)) *SectionJumpModel {
 	m := &SectionJumpModel{
 		Section24Requested: ui.NewSignal(false),
 	}
-	m.Reader.Native.OnLink = func(dest string) {
+	m.Reader.Native.OnLink = func(dest string) bool {
 		if dest == "#section-24" {
 			m.Section24Requested.Set(true)
-			return
+			return true
 		}
 		if strings.HasPrefix(dest, "#") {
 			m.Reader.ScrollToAnchor(dest)
-			return
+			return true
 		}
 		if openLink != nil {
 			openLink(dest)
 		}
+		return true
 	}
 	return m
 }

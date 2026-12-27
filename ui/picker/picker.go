@@ -288,7 +288,6 @@ func selectAction(
 
 func mountSelectClear(
 	c *ui.Context,
-	frame ui.Element,
 	ro *resolvedSelectOpts,
 	writable bool,
 	dis *pickerDisabled,
@@ -299,7 +298,7 @@ func mountSelectClear(
 	if !ro.clearable {
 		return nil
 	}
-	availability := overlay.TrackAvailability(frame, dis, nil)
+
 	var clearEl ui.Element
 	ui.Show(func() bool { return hasSelection.Get() }, func() {
 		clearIcon := icons.CircleX
@@ -323,7 +322,7 @@ func mountSelectClear(
 				if !writable || readers.PeekBool(ro.loading) || dis.syncNow() {
 					return
 				}
-				if a := availability.Peek(); a.Hidden || !a.InView {
+				if a := dis.gate.Peek(); a.Hidden || !a.InView {
 					return
 				}
 				clearFn()

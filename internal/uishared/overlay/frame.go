@@ -32,6 +32,10 @@ func (n *frameTask) remove() {
 	}
 }
 
+// AfterLayout runs once after the next layout publishes InView, unless
+// its owning scope has already been disposed.
+func AfterLayout(c *ui.Context, run func()) { afterLayout(c, true, run) }
+
 func afterLayout(c *ui.Context, once bool, run func()) {
 	winMu.Lock()
 	q := &getOrCreateWinTableLocked(c, weak.Make(c)).frames

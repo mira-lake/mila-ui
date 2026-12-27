@@ -641,7 +641,11 @@ func (vc *viewerController) mountModal(back, panel ui.Element) {
 		return !vc.currentGeomLayout().HasImage
 	})
 	ui.Show(hasEmpty, func() {
-		vc.mountEmptyCard()
+		// Center in layout so the material border is rasterized at its final position.
+		ui.Box().PassThrough(true).Style(
+			s.Position(s.Absolute), s.Left(0), s.Top(0), s.Size(s.Fill),
+			s.Align(s.Center), s.Justify(s.Center),
+		).Children(func() { vc.mountEmptyCard() })
 	})
 
 	// Floating top-end toolbar, keyed per opening generation so native press
@@ -661,16 +665,7 @@ func (vc *viewerController) mountModal(back, panel ui.Element) {
 
 func (vc *viewerController) mountEmptyCard() {
 	card := ui.Column().Key("viewer-empty").Style(
-		s.Position(s.Absolute),
-		s.Dynamic(func() s.Attr {
-			l := vc.currentGeomLayout()
-			return s.Of(
-				s.Left(l.WindowW*0.5),
-				s.Top(l.WindowH*0.5),
-				s.MaxWidth(l.EmptyMaxW),
-			)
-		}),
-		s.Pose(s.Transform{XPercent: -50, YPercent: -50}),
+		s.MaxWidth(func() float32 { return vc.currentGeomLayout().EmptyMaxW }),
 		s.Padding(16, 20),
 		s.Align(s.Center),
 		s.Gap(6),

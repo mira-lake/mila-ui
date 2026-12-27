@@ -498,7 +498,7 @@ func TestZeroValueCodeInputStateSubscribesBeforeResizeAndSetCells(t *testing.T) 
 
 	countCells := func() int {
 		n := 0
-		for _, node := range h.Access().Nodes {
+		for _, node := range h.AccessAll() {
 			if node.Role == ui.RoleTextField {
 				n++
 			}

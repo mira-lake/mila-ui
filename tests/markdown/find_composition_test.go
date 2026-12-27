@@ -211,7 +211,14 @@ func TestFindReplacementDoesNotCommitPreedit(t *testing.T) {
 	changes = nil
 	h.Compose("ab", 2)
 	source.Set("Only hitX")
-	h.SettleFrames(2)
+	h.Frame()
+	if active, off := h.TextInputActive(); !active || !off {
+		t.Errorf("platform did not see composition cancellation: active=%t off=%t", active, off)
+	}
+	h.Frame()
+	if active, off := h.TextInputActive(); !active || off {
+		t.Errorf("input method was not restored: active=%t off=%t", active, off)
+	}
 	if state.FindQuery() != "hit" || !h.Focused("Find text") || state.FindCount() != 1 {
 		t.Fatalf("replacement changed the unconfirmed query: query=%q, results=%v", state.FindQuery(), h.Texts())
 	}
@@ -222,13 +229,20 @@ func TestFindReplacementDoesNotCommitPreedit(t *testing.T) {
 }
 
 func TestFindCompositionRetirement(t *testing.T) {
-	for _, unmount := range []bool{false, true} {
+	for _, reason := range []string{"disabled", "unmount", "hidden", "blur", "superseded", "source", "blur then source"} {
+		hidden := ui.NewSignal(false)
 		var st markdown.State
+		source := ui.NewSignal(compositionDocument)
 		mounted, disabled := ui.NewSignal(true), ui.NewSignal(false)
+		var c *ui.Context
+		notifications := 0
 		h := testkit.New(t, func() {
+			c = ui.Current()
+			ui.AfterFrame(func() {})
+			ui.WatchFunc(st.FindQuery, func(string, string) { notifications++ }, nil)
 			ui.Show(mounted.Get, func() {
-				ui.Column().Disabled(disabled).Style(s.Width(s.Fill)).Children(func() {
-					markdown.Reader(&st, compositionDocument, markdown.MarkdownReaderOptions{Find: true, Height: 120})
+				ui.Column().Disabled(disabled).Hidden(hidden).Style(s.Width(s.Fill)).Children(func() {
+					markdown.Reader(&st, source, markdown.MarkdownReaderOptions{Find: true, Height: 120})
 				})
 			})
 		}, testkit.WithSize(440, 280))
@@ -237,14 +251,65 @@ func TestFindCompositionRetirement(t *testing.T) {
 		h.MustClick("Find in document")
 		h.Type("a")
 		h.Compose("pending", 3)
-		if unmount {
+		notifications = 0
+		want, count := "a", 0
+		if reason == "blur" || reason == "superseded" {
+			c.Blur()
+			want, count = "apending", 1
+			if reason == "superseded" {
+				want = "host"
+				st.SetFindQuery(want)
+			}
+		} else if reason == "blur then source" {
+			c.Blur()
+			source.Set("new document")
+		} else if reason == "source" {
+			source.Set("another document")
+			h.SettleFrames(2)
+			c.Blur()
+		} else if reason == "hidden" {
+			hidden.Set(true)
+		} else if reason == "unmount" {
 			mounted.Set(false)
 		} else {
 			disabled.Set(true)
 		}
 		h.SettleFrames(2)
-		if st.FindQuery() != "a" {
-			t.Errorf("committed %q", st.FindQuery())
+		if st.FindQuery() != want || notifications != count {
+			t.Errorf("%s committed %q notifications=%d", reason, st.FindQuery(), notifications)
 		}
+	}
+}
+
+func TestFindReplacementRestoresCurrentSessionInputMethod(t *testing.T) {
+	var state markdown.State
+	source := ui.NewSignal("old")
+	h := testkit.New(t, func() {
+		markdown.Reader(&state, source, markdown.MarkdownReaderOptions{Find: true, Height: 160})
+	}, testkit.WithSize(440, 280))
+	h.SetLocale("en")
+	h.Frame()
+	h.MustClick("Find in document")
+	h.Compose("文", 1)
+	source.Set("first")
+	ui.Flush()
+	source.Set("second")
+	h.Frame()
+	if active, off := h.TextInputActive(); !active || !off {
+		t.Errorf("missing cancellation after two replacements: active=%t off=%t", active, off)
+	}
+	h.Frame()
+	if active, off := h.TextInputActive(); !active || off {
+		t.Fatalf("input method unavailable: active=%t off=%t", active, off)
+	}
+	h.Compose("后", 1)
+	source.Set("third")
+	h.Frame()
+	state.SetFindOpen(false)
+	h.Frame()
+	state.SetFindOpen(true)
+	h.SettleFrames(2)
+	if active, off := h.TextInputActive(); !active || off || state.FindQuery() != "" {
+		t.Fatalf("new session: active=%t off=%t query=%q", active, off, state.FindQuery())
 	}
 }

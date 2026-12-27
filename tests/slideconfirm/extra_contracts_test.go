@@ -522,7 +522,14 @@ func TestMyGo1SlideConfirmContracts(t *testing.T) {
 		if hoverCalls == 0 || observeCalls == 0 {
 			t.Fatalf("caller OnHover/ObserveInput slots were clobbered: hover=%d observe=%d", hoverCalls, observeCalls)
 		}
-		slideEl.Draw(nil).DrawOver(nil).OnHover(nil).ObserveInput(nil)
+		secondHover := 0
+		slideEl.Draw(nil).DrawOver(nil).OnHover(func(bool) { secondHover++ }).ObserveInput(nil)
+		before := hoverCalls
+		tt.MoveTo(ui.Point{X: -1, Y: -1})
+		tt.MoveTo(sr.Center())
+		if secondHover == 0 || hoverCalls-before != secondHover {
+			t.Fatalf("hover listeners received %d and %d events", hoverCalls-before, secondHover)
+		}
 		tt.Frame()
 		sh := slideHandleCenter(sr, false)
 		se := ui.Point{X: sr.X + sr.W - 12, Y: sh.Y}

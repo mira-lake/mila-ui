@@ -3,6 +3,7 @@ package checkbox_test
 import (
 	"fmt"
 	"image/color"
+	"math"
 	"slices"
 	"testing"
 	"time"
@@ -42,7 +43,7 @@ func TestIconCheckboxTooltipInversePerimeter(t *testing.T) {
 					t.Fatal("hover did not show the tooltip")
 				}
 				edge, bounds := tok.Surface.Inverse, tip.Bounds
-				px := h.Image().RGBAAt(int(bounds.X+bounds.W/2), int(bounds.Y))
+				px := h.Image().RGBAAt(int(bounds.X+bounds.W/2), int(math.Round(float64(bounds.Y))))
 				want := color.RGBA{R: edge.R, G: edge.G, B: edge.B, A: edge.A}
 				if px != want || theme.ContrastRatio(edge, tok.Surface.Canvas) < theme.ContrastNonText {
 					t.Errorf("tooltip edge pixel %v, want contrasting inverse face %v", px, want)

@@ -246,7 +246,8 @@ func TestSpinAndLinkDecorAvoidPerFrameToneRecompute(t *testing.T) {
 		}
 
 		tt := testkit.New(t, func() {
-			ui.Row().Style(s.Gap(16)).Children(func() {
+			// Stack identical columns so both icons have the same subpixel origin.
+			ui.Column().Style(s.Gap(16)).Children(func() {
 				ui.Themed(scoped).Style(s.Padding(12), s.Gap(8)).Children(func() {
 					mountChildren(checkedDyn, &dynTag, &dynCheck, &dynLink)
 				})
@@ -254,7 +255,7 @@ func TestSpinAndLinkDecorAvoidPerFrameToneRecompute(t *testing.T) {
 					mountChildren(checkedRef, &refTag, &refCheck, &refLink)
 				})
 			})
-		}, testkit.WithSize(420, 160), testkit.WithReduceMotion(true))
+		}, testkit.WithSize(210, 320), testkit.WithReduceMotion(true))
 
 		snapshot := func(src *image.RGBA) *image.RGBA {
 			cp := image.NewRGBA(src.Bounds())
