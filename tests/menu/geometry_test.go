@@ -235,19 +235,35 @@ func TestActionMenuCommandColumnAfterResize(t *testing.T) {
 	}
 }
 
-func TestMenuSwitchShortcutFitsNaturalWidth(t *testing.T) {
-	const hint = "Ctrl+Shift+Y"
-	var width float32
-	h := testkit.New(t, func() {
-		typ := theme.TokensOf().Peek().Typography
-		width = ui.Current().ShapeText(hint, s.Of(s.Font(typ.UIFont), s.FontSize(typ.Caption)), 0).Width
-		menu.DropdownMenu(ui.NewSignal(true), []menu.MenuGroup{{Items: []menu.Entry{{
+func TestMenuShortcutFitsNaturalWidth(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		entry menu.Entry
+	}{
+		{"switch", menu.Entry{
 			ID: "tree", Label: "Show file tree", Icon: icons.FolderTree(),
 			Control: menu.ControlSwitch, Checked: ui.NewSignal(true),
-			Shortcut: &menu.MenuShortcut{Hint: hint},
-		}}}}, menu.Options{Label: prop.Str("Actions"), OnAction: func(string) {}})
-	}, testkit.WithSize(640, 360))
-	if got := h.MustFind(hint).W; got+0.5 < width {
-		t.Fatalf("shortcut width %g, need %g for %q", got, width, hint)
+			Shortcut: &menu.MenuShortcut{Hint: "Ctrl+Shift+Y"},
+		}},
+		{"shortcut only", menu.Entry{
+			ID: "workspace", Label: "Toggle workspace file tree",
+			Shortcut: &menu.MenuShortcut{Hint: "Ctrl+Shift+K, Ctrl+Shift+Y"},
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			hint := tc.entry.Shortcut.Hint
+			var width float32
+			h := testkit.New(t, func() {
+				typ := theme.TokensOf().Peek().Typography
+				width = ui.Current().ShapeText(hint, s.Of(s.Font(typ.UIFont), s.FontSize(typ.Caption)), 0).Width
+				menu.DropdownMenu(ui.NewSignal(true), []menu.MenuGroup{{Items: []menu.Entry{tc.entry}}},
+					menu.Options{Label: prop.Str("Actions"), OnAction: func(string) {}})
+			}, testkit.WithSize(640, 360))
+			got := h.MustFind(hint)
+			panel := menuAccess(t, h.Tester, ui.RoleMenu, "Actions").Bounds
+			if got.W+0.5 < width || got.X < panel.X || got.X+got.W > panel.X+panel.W {
+				t.Fatalf("shortcut %q bounds %v, need width %g inside %v", hint, got, width, panel)
+			}
+		})
 	}
 }
