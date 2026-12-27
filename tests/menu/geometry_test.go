@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestShortMenuFitsContentAndKeepsGapAfterFlip(t *testing.T) {
@@ -231,5 +232,22 @@ func TestActionMenuCommandColumnAfterResize(t *testing.T) {
 		} else if cmd.W != full.W {
 			t.Errorf("width %g: compressed command %+v, want width %g in panel %+v", width, cmd, full.W, panel)
 		}
+	}
+}
+
+func TestMenuSwitchShortcutFitsNaturalWidth(t *testing.T) {
+	const hint = "Ctrl+Shift+Y"
+	var width float32
+	h := testkit.New(t, func() {
+		typ := theme.TokensOf().Peek().Typography
+		width = ui.Current().ShapeText(hint, s.Of(s.Font(typ.UIFont), s.FontSize(typ.Caption)), 0).Width
+		menu.DropdownMenu(ui.NewSignal(true), []menu.MenuGroup{{Items: []menu.Entry{{
+			ID: "tree", Label: "Show file tree", Icon: icons.FolderTree(),
+			Control: menu.ControlSwitch, Checked: ui.NewSignal(true),
+			Shortcut: &menu.MenuShortcut{Hint: hint},
+		}}}}, menu.Options{Label: prop.Str("Actions"), OnAction: func(string) {}})
+	}, testkit.WithSize(640, 360))
+	if got := h.MustFind(hint).W; got+0.5 < width {
+		t.Fatalf("shortcut width %g, need %g for %q", got, width, hint)
 	}
 }
