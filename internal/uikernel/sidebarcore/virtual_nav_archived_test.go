@@ -102,7 +102,7 @@ func TestVirtualTreeInspectWindowAndCollect(t *testing.T) {
 	if !mounted[6].ParentDisabled || mounted[6].NavPos != 0 {
 		t.Fatalf("disabled session ref = %+v", mounted[6])
 	}
-	// CollectVirtualRows skipping entire first run (ranges only in second project) exercises non-wanted navRunning path.
+	// CollectVirtualRows skipping entire first run (ranges only in second project) keeps the global navigation position.
 	tailOnly := CollectVirtualRows(rowBuf[:0], tree, false, true, false, false, testMetrics, &plan, []RowRange{{Start: 75, End: 78}})
 	if len(tailOnly) != 3 || tailOnly[0].Kind != NodeProject || tailOnly[0].NavPos <= 60 {
 		t.Fatalf("tailOnly mounted = %+v", tailOnly)
@@ -654,5 +654,89 @@ func TestArchivedGroupIdentitySources(t *testing.T) {
 		filtered.Nodes[1].Children[0].ID != named.Children[1].ID ||
 		!slices.Equal(filtered.Rows[team.ID].SessionIDs, []string{"main", "main2"}) {
 		t.Fatalf("filtered project identity or membership changed: %v", filtered.Nodes)
+	}
+}
+
+func TestVirtualScrollSkipsOffscreenSessions(t *testing.T) {
+	tree := &countedSessionTree{testTree: largeVirtualTree(16000)}
+	wt := &tree.testTree[0].worktrees[0]
+	for i := range wt.sessions {
+		wt.sessions[i].disabled = i%7 == 0
+		wt.sessions[i].exiting = i%11 == 0
+	}
+	check := func() {
+		t.Helper()
+		plan := InspectVirtualTree(tree, false, true, testMetrics, nil, Reveal{}, NodeID{}, NodeID{})
+		end, nav := 2, 2
+		if wt.open {
+			for _, s := range wt.sessions {
+				end++
+				if !s.disabled && !s.exiting {
+					nav++
+				}
+			}
+		}
+		// Pin the first project and the last row of the following project.
+		ranges := []RowRange{{0, 1}, {max(1, end-24), end}, {plan.TotalRows - 1, plan.TotalRows}}
+		tree.reads = 0
+		rows := CollectVirtualRows(nil, tree, false, true, false, false, testMetrics, &plan, ranges)
+		if tree.reads != 0 {
+			t.Errorf("read %d sessions for %d mounted rows", tree.reads, len(rows))
+		}
+		if got := rows[len(rows)-1].NavPos; got != nav+21 {
+			t.Fatalf("last position = %d, want %d", got, nav+21)
+		}
+		for i := len(rows) - 2; i > 0; i-- {
+			r := rows[i]
+			want := nav
+			if r.Kind == NodeSession && (wt.sessions[r.SI].disabled || wt.sessions[r.SI].exiting) {
+				want = 0
+			} else {
+				nav--
+			}
+			if r.NavPos != want {
+				t.Fatalf("row %d: position = %d, want %d", r.RowIdx, r.NavPos, want)
+			}
+		}
+	}
+	check()
+	wt.sessions = slices.Insert(wt.sessions, 63, testSession{id: "added"})
+	check()
+	wt.sessions = slices.Delete(wt.sessions, 15, 92)
+	check()
+	wt.open = false
+	check()
+	wt.open = true
+	wt.sessions = slices.DeleteFunc(wt.sessions, func(s testSession) bool { return s.disabled })
+	check()
+}
+
+func BenchmarkCollectVirtualRows(b *testing.B) {
+	tree := &countedSessionTree{testTree: largeVirtualTree(16000)[:1]}
+	tree.testTree[0].worktrees = tree.testTree[0].worktrees[:1]
+	for _, mixed := range []bool{false, true} {
+		if mixed {
+			for i := range tree.testTree[0].worktrees[0].sessions {
+				s := &tree.testTree[0].worktrees[0].sessions[i]
+				s.disabled = i%7 == 0
+				s.exiting = i%11 == 0
+			}
+		}
+		plan := InspectVirtualTree(tree, false, true, testMetrics, nil, Reveal{}, NodeID{}, NodeID{})
+		for name, ranges := range map[string][]RowRange{
+			"top":    {{2, 26}},
+			"bottom": {{15978, 16002}},
+			"pinned": {{2, 26}, {16001, 16002}},
+		} {
+			b.Run(fmt.Sprintf("%s/mixed=%t", name, mixed), func(b *testing.B) {
+				var buf [25]VirtualRowRef
+				tree.reads = 0
+				b.ReportAllocs()
+				for b.Loop() {
+					CollectVirtualRows(buf[:0], tree, false, true, false, false, testMetrics, &plan, ranges)
+				}
+				b.ReportMetric(float64(tree.reads)/float64(b.N), "reads/op")
+			})
+		}
 	}
 }
