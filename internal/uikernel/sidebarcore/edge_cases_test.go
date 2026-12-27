@@ -287,7 +287,7 @@ func TestArchivedProjectionResolutionAndOrderEdges(t *testing.T) {
 
 func TestNavigationRevealAndFocusFallbackEdges(t *testing.T) {
 	// Nil / empty / disabled guards.
-	if found, sweep := RevealTarget(nil, true, Reveal{ID: "s1"}); found || sweep {
+	if found, sweep := RevealTarget(nil, true, "", "", "s1"); found.Valid() || sweep {
 		t.Fatal("nil RevealTarget should return false, false")
 	}
 	if r, w := WorktreeSummary(nil, 0, 0); r != 0 || w != 0 {
@@ -350,20 +350,20 @@ func TestNavigationRevealAndFocusFallbackEdges(t *testing.T) {
 	}
 
 	// RevealTarget: exiting session rejected across 3-level, flattened, and direct; worktree ID expands project.
-	if found, _ := RevealTarget(tree, true, Reveal{ID: "s-exit"}); found {
+	if found, _ := RevealTarget(tree, true, "", "", "s-exit"); found.Valid() {
 		t.Fatal("exiting worktree session should not be revealed (3-level)")
 	}
-	if found, _ := RevealTarget(tree, false, Reveal{ID: "s-exit"}); found {
+	if found, _ := RevealTarget(tree, false, "", "", "s-exit"); found.Valid() {
 		t.Fatal("exiting worktree session should not be revealed (flattened)")
 	}
-	if found, _ := RevealTarget(tree, true, Reveal{ID: "d-exit"}); found {
+	if found, _ := RevealTarget(tree, true, "", "", "d-exit"); found.Valid() {
 		t.Fatal("exiting direct session should not be revealed")
 	}
-	if found, sweep := RevealTarget(tree, true, Reveal{ID: "w-dis"}); !found || sweep {
-		t.Fatalf("disabled worktree reveal = (%t, %t), want (true, false)", found, sweep)
+	if found, sweep := RevealTarget(tree, true, "", "w-dis", ""); !found.Valid() || sweep {
+		t.Fatalf("disabled worktree reveal = (%t, %t), want (true, false)", found.Valid(), sweep)
 	}
-	if found, sweep := RevealTarget(tree, false, Reveal{ID: "s-int"}); !found || !sweep {
-		t.Fatalf("flattened live session reveal = (%t, %t), want (true, true)", found, sweep)
+	if found, sweep := RevealTarget(tree, false, "", "", "s-int"); !found.Valid() || !sweep {
+		t.Fatalf("flattened live session reveal = (%t, %t), want (true, true)", found.Valid(), sweep)
 	}
 
 	// LastNavigableKey in flattened mode with trailing direct project collapsed -> falls back through worktrees.
@@ -624,7 +624,7 @@ func TestDragRevealNonFiniteOverflowAndExitingRevealGuards(t *testing.T) {
 			},
 		},
 	}
-	plan := InspectVirtualTree(tree, false, true, testMetrics, map[NodeID]bool{}, Reveal{ID: "exiting-sess"}, NodeID{}, NodeID{})
+	plan := InspectVirtualTree(tree, false, true, testMetrics, map[NodeID]bool{}, SessionNodeID("p1", "w1", true, "exiting-sess"), NodeID{}, NodeID{})
 	if plan.RevealFound {
 		t.Fatalf("InspectVirtualTree revealed exiting session: %+v", plan)
 	}
