@@ -177,10 +177,10 @@ func TestBadgeSeverityAndOverflowSummarySelection(t *testing.T) {
 
 	var layout Layout
 	layout.Begin(2, 4)
-	layout.BeginGroup(2)
+	layout.BeginGroup()
 	layout.AddItem(ItemFitInput{Width: 40, Pinned: true}) // kept
 	layout.AddItem(ItemFitInput{Width: 100})              // folded, unavailable
-	layout.BeginGroup(2)
+	layout.BeginGroup()
 	layout.AddItem(ItemFitInput{Width: 100}) // folded, warning icon & warning badge
 	layout.AddItem(ItemFitInput{Width: 100}) // folded, danger badge
 	layout.Partition(80, 36, nil)
@@ -380,7 +380,7 @@ func TestLayoutPartitionPhasesCancellationAndScratchCap(t *testing.T) {
 	var l Layout
 	// Empty layout & negative guards.
 	l.Begin(-1, -1)
-	l.BeginGroup(-2)
+	l.BeginGroup()
 	l.Partition(100, 36, nil)
 	if l.HasOverflow() || l.GroupCount() != 1 {
 		t.Fatalf("empty layout unexpected state: overflow=%v groups=%d", l.HasOverflow(), l.GroupCount())
@@ -390,10 +390,10 @@ func TestLayoutPartitionPhasesCancellationAndScratchCap(t *testing.T) {
 	buildThree := func(budget float32) int {
 		compactCalls := 0
 		l.Begin(2, 3)
-		l.BeginGroup(2)
+		l.BeginGroup()
 		l.AddItem(ItemFitInput{Width: 100, Pinned: true, CanCompact: true})
 		l.AddItem(ItemFitInput{Width: 80, Pinned: false})
-		l.BeginGroup(1)
+		l.BeginGroup()
 		l.AddItem(ItemFitInput{Width: 100, Pinned: true, CanCompact: true})
 		l.Partition(budget, 36, func(gi, ii int) float32 {
 			compactCalls++
@@ -430,7 +430,7 @@ func TestLayoutPartitionPhasesCancellationAndScratchCap(t *testing.T) {
 
 	// All-pinned Phase 2 compaction WITHOUT folding any item (More trigger not needed!).
 	l.Begin(1, 2)
-	l.BeginGroup(2)
+	l.BeginGroup()
 	l.AddItem(ItemFitInput{Width: 100, Pinned: true, CanCompact: true})
 	l.AddItem(ItemFitInput{Width: 100, Pinned: true, CanCompact: true})
 	l.Partition(140, 36, func(gi, ii int) float32 { return 36 })
@@ -440,7 +440,7 @@ func TestLayoutPartitionPhasesCancellationAndScratchCap(t *testing.T) {
 
 	// Catastrophic cancellation immunity: MaxFloat32 unpinned item alongside small pinned item.
 	l.Begin(1, 2)
-	l.BeginGroup(2)
+	l.BeginGroup()
 	l.AddItem(ItemFitInput{Width: 60, Pinned: true})
 	l.AddItem(ItemFitInput{Width: math.MaxFloat32, Pinned: false})
 	l.Partition(50, 36, nil)
@@ -450,7 +450,7 @@ func TestLayoutPartitionPhasesCancellationAndScratchCap(t *testing.T) {
 
 	// Phase 2 lazy bucket activation when compactWidth returns >= 1e9 DIP.
 	l.Begin(1, 2)
-	l.BeginGroup(2)
+	l.BeginGroup()
 	l.AddItem(ItemFitInput{Width: 60, Pinned: true, CanCompact: false})
 	l.AddItem(ItemFitInput{Width: 100, Pinned: true, CanCompact: true})
 	l.Partition(80, 36, func(gi, ii int) float32 { return 1e12 })
@@ -461,7 +461,7 @@ func TestLayoutPartitionPhasesCancellationAndScratchCap(t *testing.T) {
 	// Giant width bucket O(1) folding: 2,000 items of 1e12 DIP fold linearly without O(N^2) rescan.
 	const giantN = 2000
 	l.Begin(1, giantN)
-	l.BeginGroup(giantN)
+	l.BeginGroup()
 	for range giantN {
 		l.AddItem(ItemFitInput{Width: 1e12})
 	}
@@ -473,7 +473,7 @@ func TestLayoutPartitionPhasesCancellationAndScratchCap(t *testing.T) {
 	// Scratch cap drops oversized backing slices whenever need < cap/4, including 65 items / 17 groups.
 	l.Begin(1000, 2000)
 	for range 1000 {
-		l.BeginGroup(2)
+		l.BeginGroup()
 		l.AddItem(ItemFitInput{Width: 36})
 		l.AddItem(ItemFitInput{Width: 36})
 	}
@@ -511,7 +511,7 @@ func TestInlineItemWidthAssociativityBoundary(t *testing.T) {
 
 	var l Layout
 	l.Begin(1, 1)
-	l.BeginGroup(1)
+	l.BeginGroup()
 	l.AddItem(ItemFitInput{Width: w})
 	l.Partition(134217760, 32, nil)
 	if l.HasOverflow() || !l.Item(0).Kept {
@@ -549,7 +549,7 @@ func TestHotFittingAndOverflowPathsZeroAllocs(t *testing.T) {
 	runPartition := func() {
 		layout.Begin(4, 16)
 		for range 4 {
-			layout.BeginGroup(4)
+			layout.BeginGroup()
 			for ii := range 4 {
 				layout.AddItem(ItemFitInput{Width: 48, Pinned: ii == 0, CanCompact: ii == 0})
 			}

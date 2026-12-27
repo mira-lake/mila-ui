@@ -12,6 +12,11 @@ import (
 // own submenus. Indices refer to the parent level in the current build.
 type SubmenuSource[G any] func(group, row int) ([]G, SubmenuSource[G])
 
+type submenuSlot[G any] struct {
+	Source  SubmenuSource[G]
+	Measure func(groups []G) (width, prefix float32)
+}
+
 func submenuSourceSlot(trigger ui.Element, typ reflect.Type, alloc func() any) any {
 	c := ui.Current()
 	wp := weak.Make(c)
@@ -43,29 +48,32 @@ func submenuSourceSlot(trigger ui.Element, typ reflect.Type, alloc func() any) a
 	return slot
 }
 
-// SubmenuSourceFor returns the trigger's SubmenuSource slot for the active
+// SubmenuSourceFor returns the trigger's source and natural sizing hook for the active
 // window. Slots are keyed by trigger.ID() and group type, and are cleaned up
 // automatically when the creating reactive owner unmounts. Passing an invalid
 // trigger returns a detached non-nil slot.
-func SubmenuSourceFor[G any](trigger ui.Element) *SubmenuSource[G] {
+func SubmenuSourceFor[G any](trigger ui.Element) *submenuSlot[G] {
 	if !trigger.Valid() {
-		var zero SubmenuSource[G]
-		return &zero
+		return new(submenuSlot[G])
 	}
 	return submenuSourceSlot(trigger, reflect.TypeFor[G](), func() any {
-		return new(SubmenuSource[G])
-	}).(*SubmenuSource[G])
+		return new(submenuSlot[G])
+	}).(*submenuSlot[G])
 }
 
 // WithSubmenuSource installs source on trigger for the duration of fn and
-// restores the previous slot value before returning.
-func WithSubmenuSource[G any](trigger ui.Element, source SubmenuSource[G], fn func()) {
+// restores the previous slot value before returning. An optional measure
+// supplies the natural panel width and aligned prefix column in DIP.
+func WithSubmenuSource[G any](trigger ui.Element, source SubmenuSource[G], fn func(), measure ...func([]G) (width, prefix float32)) {
 	if fn == nil {
 		return
 	}
 	slot := SubmenuSourceFor[G](trigger)
 	prev := *slot
-	*slot = source
+	*slot = submenuSlot[G]{Source: source}
+	if len(measure) != 0 {
+		slot.Measure = measure[0]
+	}
 	defer func() { *slot = prev }()
 	fn()
 }

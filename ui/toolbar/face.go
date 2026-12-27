@@ -30,6 +30,7 @@ func inlineFacePalette(tok *theme.Tokens) toolbarcore.InlineFacePalette {
 		SurfaceHover: toRGBA8(tok, tok.Surface.Hover), SurfacePressed: toRGBA8(tok, tok.Surface.Pressed),
 		BorderSubtle: toRGBA8(tok, tok.Border.Subtle), TextPrimary: toRGBA8(tok, tok.Text.Primary),
 		DisabledSurface: toRGBA8(tok, tok.Disabled.Surface), DisabledBorder: toRGBA8(tok, tok.Disabled.Border), DisabledText: toRGBA8(tok, tok.Disabled.Text),
+		DangerSurface: toRGBA8(tok, tok.Action.DangerSurface), GhostHover: toRGBA8(tok, tok.Action.GhostHover), GhostPressed: toRGBA8(tok, tok.Action.GhostPressed),
 		DangerText: toRGBA8(tok, tok.Action.DangerText), DangerSurfaceHover: toRGBA8(tok, tok.Action.DangerSurfaceHover), DangerSurfacePressed: toRGBA8(tok, tok.Action.DangerSurfacePressed),
 		SelectionSurface: toRGBA8(tok, tok.Selection.Surface), SelectionSurfaceHover: toRGBA8(tok, tok.Selection.SurfaceHover), SelectionSurfacePressed: toRGBA8(tok, tok.Selection.SurfacePressed),
 		SelectionBorder: toRGBA8(tok, tok.Selection.Border), SelectionMark: toRGBA8(tok, tok.Selection.Mark), SelectionText: toRGBA8(tok, tok.Selection.Text),

@@ -170,7 +170,6 @@ func (m *toolbarMount) mountInlineSubmenu(
 			}
 			key := m.layoutMemo.Peek().node(nodeKey).itemKey
 			m.activeInline.Set(key)
-			m.core.InlineKey = key
 			m.hadFocusWithin = true
 			m.syncingPopups = false
 			return
@@ -182,7 +181,7 @@ func (m *toolbarMount) mountInlineSubmenu(
 		}
 	})
 
-	buildInlinePopup(
+	buildItemPopup(
 		m.c.Value(),
 		&m.measureTable,
 		parts,
@@ -378,8 +377,13 @@ func (m *toolbarMount) bindFocusRecovery() {
 		curInline := m.activeInline.Peek()
 
 		focusPass := m.core.BeginFocusPass(m.prevInlineKey)
-		if fi, folded := sn.foldedItemByKey[focusPass.PrevFocusKey.ElementKey()]; folded {
-			focusPass.ObserveFolded(fi.itemKey, itemMeta(fi.item).Unavailable())
+		if len(sn.nodes) == 0 {
+			m.core.FocusKey = toolbarcore.ItemKey{}
+		}
+		if sn.hasMore && focusPass.PrevFocusKey != (toolbarcore.ItemKey{}) {
+			if fi, folded := sn.foldedItemByKey[focusPass.PrevFocusKey.ElementKey()]; folded {
+				focusPass.ObserveFolded(fi.itemKey, itemMeta(fi.item).Unavailable())
+			}
 		}
 
 		var nearInline, lastInline ui.Element

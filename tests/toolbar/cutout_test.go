@@ -42,3 +42,40 @@ func TestHoveredBadgeCutoutMatchesCompositedSurface(t *testing.T) {
 		t.Error("automatic ring differs from explicit composited color")
 	}
 }
+
+func TestToolbarActionBadgeSurfaces(t *testing.T) {
+	for _, danger := range []bool{false, true} {
+		host := theme.Theme(true)
+		tok := theme.TokensFor(host)
+		bo := ui.NewSignal(badge.Item{Dot: true})
+		h := testkit.New(t, func() {
+			ui.Current().SetTheme(host)
+			toolbar.Toolbar(nil, func() []toolbar.Group {
+				cur := bo.Get()
+				return []toolbar.Group{{Items: []toolbar.Item{{Label: "Action", Icon: icons.Pin(), ShowLabel: true, Danger: danger, IconBadge: &cur}}}}
+			}, toolbar.Options{})
+		}, testkit.WithSize(360, 240), testkit.WithReduceMotion(true))
+		tt := h.Tester
+		r := mustAccess(t, tt, ui.RoleButton, "Action").Bounds.Center()
+		colors := []s.Color{s.Transparent, tok.Action.GhostHover, tok.Action.GhostPressed}
+		if danger {
+			colors = []s.Color{tok.Action.DangerSurface, tok.Action.DangerSurfaceHover, tok.Action.DangerSurfacePressed}
+		}
+		for i, fill := range colors {
+			if i == 1 {
+				tt.MoveTo(r)
+			} else if i == 2 {
+				tt.Press(r, 0)
+			}
+			tt.Frame()
+			before := bytes.Clone(tt.Image().Pix)
+			bo.Set(badge.Item{Dot: true, CutoutColor: theme.Composite(fill, tok.Surface.Canvas)})
+			tt.Frame()
+			if !bytes.Equal(tt.Image().Pix, before) {
+				t.Errorf("danger=%t state=%d wrong ring", danger, i)
+			}
+			bo.Set(badge.Item{Dot: true})
+			tt.Frame()
+		}
+	}
+}

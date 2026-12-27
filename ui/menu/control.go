@@ -100,6 +100,7 @@ func renderMenuGroupHeader(
 					}),
 				)
 				press.bind(btn, pressedSig, nil, onAction)
+				press.watchTarget(pressedSig, func() any { return readHeader().actionLabel })
 				btn.Children(func() {
 					ui.Text(func() string { return readHeader().actionLabel }).Style(
 						s.FontWeight(s.Medium), s.MinWidth(0), s.Ellipsis("…"), s.SingleLine(true),
@@ -255,11 +256,11 @@ func renderSubmenuSearchBar(
 	panel ui.Element,
 	hover *menuHoverState,
 	search *menucore.SubmenuSearchState,
+	querySig *ui.Signal[string],
 	autofocus bool,
 	tokens ui.Reader[*theme.Tokens],
 	readPlaceholder func() string,
-) ui.Reader[string] {
-	querySig := ui.NewSignal("").OwnedWrite()
+) {
 	alive := true
 	ui.OnCleanup(func() { alive = false })
 
@@ -386,7 +387,6 @@ func renderSubmenuSearchBar(
 			}
 		})
 	}
-	return querySig
 }
 
 type filteredSubmenuLevel struct {

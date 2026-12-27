@@ -3,6 +3,7 @@ package toolbar
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 	"github.com/mira-lake/mila-ui/internal/uikernel/toolbarcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -196,7 +197,10 @@ func attachFilterPainters(
 		if res.PaintOLEDFocus {
 			ring := paintutil.PainterColor(p, tok, tok.Focus.Ring)
 			e := res.OLEDFocusExpand
-			p.Border(ui.Rect{X: r.X - e, Y: r.Y - e, W: r.W + 2*e, H: r.H + 2*e}, ring, res.OLEDFocusWidth, res.OLEDFocusRadius)
+			bounds := ui.Rect{X: r.X - e, Y: r.Y - e, W: r.W + 2*e, H: r.H + 2*e}
+			if kernelbase.IsFinite32(bounds.X) && kernelbase.IsFinite32(bounds.Y) && kernelbase.PosFinite32(bounds.W) && kernelbase.PosFinite32(bounds.H) {
+				p.Border(bounds, ring, res.OLEDFocusWidth, res.OLEDFocusRadius)
+			}
 		} else if tok.Traits.StrokeElevation && !dis && elem.Valid() && ui.Untrack(elem.FocusVisible) {
 			tok.PaintFocusRing(p, r, tok.Radius.Control, false)
 		}

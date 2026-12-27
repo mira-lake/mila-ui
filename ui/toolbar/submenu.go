@@ -1,7 +1,8 @@
 package toolbar
 
 import (
-	s "github.com/egoist/mygo/style"
+	"slices"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/menucore"
 	"github.com/mira-lake/mila-ui/internal/uikernel/toolbarcore"
@@ -23,44 +24,8 @@ func groupSliceKey(groups []menu.MenuGroup) any {
 	}{&groups[0], len(groups)}
 }
 
-func hasNestedMenu(groups []menu.MenuGroup) bool {
-	for _, g := range groups {
-		for _, e := range g.Items {
-			if len(e.Children) > 0 {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-func toMenuCoreControl(ctrl menu.MenuControl) menucore.Control {
-	switch ctrl {
-	case menu.ControlSwitch:
-		return menucore.ControlSwitch
-	case menu.ControlCheckbox:
-		return menucore.ControlCheckbox
-	case menu.ControlVisibility:
-		return menucore.ControlVisibility
-	default:
-		return menucore.ControlDefault
-	}
-}
-
-func submenuHasLeadingSlot(groups []menu.MenuGroup) bool {
-	for _, g := range groups {
-		for _, e := range g.Items {
-			if menucore.EntryHasLeadingSlot(e.Icon != nil, e.Avatar != nil, !readers.IsNil(e.Checked), toMenuCoreControl(e.Control)) {
-				return true
-			}
-		}
-	}
-	return false
-}
-
 type menuGroupLevel struct {
-	groups      []menu.MenuGroup
-	readChecked func(e *menu.Entry) *bool
+	groups []menu.MenuGroup
 }
 
 // GroupCount returns the number of submenu groups.
@@ -95,30 +60,22 @@ func (l *menuGroupLevel) SetEntryDisabled(gi, ei int, d bool) {
 	l.groups[gi].Items[ei].Disabled = d
 }
 
-// EntryChecked reads the checked state of entry ei in group gi.
-func (l *menuGroupLevel) EntryChecked(gi, ei int) *bool {
+// EntryTarget identifies writable checks and anonymous commands.
+func (l *menuGroupLevel) EntryTarget(gi, ei int) (binding any, label string) {
 	e := &l.groups[gi].Items[ei]
-	if l.readChecked != nil {
-		return l.readChecked(e)
-	}
-	sig, ok := e.Checked.(*ui.Signal[bool])
-	if !ok || sig == nil {
-		return nil
-	}
-	v := sig.Peek()
-	return &v
-}
-
-// SetEntryChecked writes the checked state of entry ei in group gi.
-func (l *menuGroupLevel) SetEntryChecked(gi, ei int, b *bool) {
-	e := &l.groups[gi].Items[ei]
-	if b == nil {
-		e.Checked = nil
-		return
+	if e.ID == "" {
+		label = e.Label
 	}
 	if sig, ok := e.Checked.(*ui.Signal[bool]); ok && sig != nil {
-		e.Checked = readOnlyBoolReader{src: sig}
+		binding = sig
 	}
+	return binding, label
+}
+
+// IsolateChecked keeps the view live while reserving writes for dispatch.
+func (l *menuGroupLevel) IsolateChecked(gi, ei int) {
+	e := &l.groups[gi].Items[ei]
+	e.Checked = readOnlyBoolReader{src: e.Checked.(*ui.Signal[bool])}
 }
 
 // EntryHasChildren reports whether entry ei in group gi has submenu groups.
@@ -132,22 +89,24 @@ func (l *menuGroupLevel) EntryChildren(gi, ei int) toolbarcore.SubmenuLevel {
 	if len(ch) == 0 {
 		return nil
 	}
-	return &menuGroupLevel{groups: ch, readChecked: l.readChecked}
+	return &menuGroupLevel{groups: ch}
 }
 
-// CloneGroups shallow-copies the groups slice into a new submenu level.
+// CloneGroups freezes branch coordinates even if the host reuses its
+// slices. All siblings share one allocation with disjoint capacities.
 func (l *menuGroupLevel) CloneGroups() toolbarcore.SubmenuLevel {
-	cp := make([]menu.MenuGroup, len(l.groups))
-	copy(cp, l.groups)
-	return &menuGroupLevel{groups: cp, readChecked: l.readChecked}
-}
-
-// CloneGroupItems shallow-copies the items slice of group gi.
-func (l *menuGroupLevel) CloneGroupItems(gi int) {
-	src := l.groups[gi].Items
-	cp := make([]menu.Entry, len(src))
-	copy(cp, src)
-	l.groups[gi].Items = cp
+	groups := slices.Clone(l.groups)
+	total := 0
+	for i := range groups {
+		total += len(groups[i].Items)
+	}
+	entries := make([]menu.Entry, total)
+	for i := range groups {
+		n := copy(entries, groups[i].Items)
+		groups[i].Items = entries[:n:n]
+		entries = entries[n:]
+	}
+	return &menuGroupLevel{groups: groups}
 }
 
 // readOnlyBoolReader exposes an external *ui.Signal[bool] as a read-only
@@ -190,7 +149,7 @@ func (c *cachedSubmenuLevel) matchesSlice(groups []menu.MenuGroup) bool {
 	return true
 }
 
-func buildInlinePopup(
+func buildItemPopup(
 	c *ui.Context,
 	mt *textmeasure.Table,
 	parts *ui.MenuParts,
@@ -211,24 +170,17 @@ func buildInlinePopup(
 	)
 	ui.OnCleanup(func() {
 		alive = false
-		proj.Reset()
-		latestSource = nil
+		// Native selection closes More before calling the chosen leaf.
+		// Keep its projection alive for that callback only.
+		if openSig == nil {
+			c.Post(func() { proj.Reset(); latestSource = nil })
+		} else {
+			proj.Reset()
+			latestSource = nil
+		}
 		secondarySteal = false
 		blockAction = false
 	})
-	ui.Watch(openSig.Get, func(open, prev bool) {
-		if !alive || open || !prev {
-			return
-		}
-		c.Post(func() {
-			if !alive || openSig.Peek() {
-				return
-			}
-			proj.Reset()
-			latestSource = nil
-		})
-	})
-
 	rootSourceProxy := func(group, row int) ([]menu.MenuGroup, overlay.SubmenuSource[menu.MenuGroup]) {
 		if latestSource == nil {
 			return nil, nil
@@ -258,15 +210,24 @@ func buildInlinePopup(
 			type branchCoord struct{ g, r int }
 			cache := map[branchCoord]*cachedSubmenuLevel{}
 			return projected, func(group, row int) ([]menu.MenuGroup, overlay.SubmenuSource[menu.MenuGroup]) {
-				if group < 0 || group >= len(groups) || row < 0 || row >= len(groups[group].Items) {
-					return nil, nil
-				}
-				childGroups := groups[group].Items[row].Children
-				if len(childGroups) == 0 || toolbarcore.HasAncestor(curAnc, groupSliceKey(childGroups)) {
-					return nil, nil
-				}
 				step, ok := branches.Lookup(group, row)
 				if !ok {
+					return nil, nil
+				}
+				// A lazy open can follow an in-place reorder. Coordinates
+				// describe the projection, not necessarily the host slice.
+				gi, ei := group, row
+				if gi >= len(groups) || groups[gi].ID != step.Group.ID ||
+					ei >= len(groups[gi].Items) || groups[gi].Items[ei].ID != step.Entry.ID ||
+					(step.BranchLabel != nil && groups[gi].Items[ei].Label != *step.BranchLabel) {
+					_, gi, ei, _ = toolbarcore.ResolveMenuPath(curLvl, toolbarcore.AppendMenuPath(toolbarcore.MenuPath{}, step))
+					if gi < 0 || ei < 0 {
+						return nil, nil
+					}
+				}
+				parent := &groups[gi].Items[ei]
+				childGroups := parent.Children
+				if parent.Disabled || len(childGroups) == 0 || toolbarcore.HasAncestor(curAnc, groupSliceKey(childGroups)) {
 					return nil, nil
 				}
 				coord := branchCoord{g: group, r: row}
@@ -288,12 +249,7 @@ func buildInlinePopup(
 		return projected
 	}
 
-	// Scope both projection caches to this opening. The native trigger
-	// survives while the popup and its cloned menu entries are released.
-	ui.Watch(openSig.Get, func(open, _ bool) {
-		if !open {
-			return
-		}
+	mountPopup := func(placement menu.Placement) {
 		projectedGroups := readers.MemoFunc(readProjectedGroups, nil).Get
 
 		explicitMenuW := toolbarcore.SanitizePositiveWidth(menuWidth)
@@ -301,6 +257,7 @@ func buildInlinePopup(
 		overlay.WithSubmenuSource[menu.MenuGroup](parts.Trigger, rootSourceProxy, func() {
 			menu.BuildPopupNavigation(parts, projectedGroups, menu.Options{
 				Label:     func() string { return readItem().Label },
+				Placement: placement,
 				Width:     explicitMenuW,
 				MaxHeight: menuMaxHeight,
 				OnAction: func(dispatchedID string) {
@@ -312,69 +269,16 @@ func buildInlinePopup(
 						return
 					}
 					liveRoot := readers.UntrackValue(readItem).Children
-					var liveSig *ui.Signal[bool]
-					resolveLvl := &menuGroupLevel{
-						groups: liveRoot,
-						readChecked: func(e *menu.Entry) *bool {
-							sig, ok := e.Checked.(*ui.Signal[bool])
-							if !ok || sig == nil {
-								liveSig = nil
-								return nil
-							}
-							liveSig = sig
-							v := sig.Peek()
-							return &v
-						},
-					}
-					liveID, toggle, _, invoke := toolbarcore.ResolveProjectedAction(&proj, resolveLvl, dispatchedID, hasDispatch)
-					if toggle && liveSig != nil {
-						liveSig.Set(!liveSig.Peek())
+					liveID, toggle, binding, invoke := toolbarcore.ResolveProjectedAction(&proj, &menuGroupLevel{groups: liveRoot}, dispatchedID, hasDispatch)
+					if toggle {
+						sig := binding.(*ui.Signal[bool])
+						sig.Set(!sig.Peek())
 					}
 					if invoke && onAction != nil {
 						onAction(liveID)
 					}
 				},
 			}, true, func(panel ui.Element, _ bool) {
-				if explicitMenuW <= 0 {
-					winSize := c.Size()
-					type submenuPanelLayout struct {
-						width    float32
-						minFloor float32
-						nested   bool
-					}
-					layoutMemo := ui.NewMemo(func() submenuPanelLayout {
-						_ = c.Locale()
-						_ = c.Zoom()
-						tok := tokens.Get()
-						groups := readItem().Children
-						cw, prefixW := childMenuDimensions(c, mt, tok, groups, 0, tok.Typography.Body)
-						var minFloor float32
-						if prefixW > 0 {
-							minFloor = menucore.CommandMinPanelWidth(
-								menucore.CommandPrefixWidth(prefixW),
-								submenuHasLeadingSlot(groups),
-							)
-						}
-						return submenuPanelLayout{
-							width:    max(cw, minFloor),
-							minFloor: minFloor,
-							nested:   hasNestedMenu(groups),
-						}
-					})
-					panel.Style(s.Dynamic(func() s.Attr {
-						cl := layoutMemo.Get()
-						if !(cl.width > 0) {
-							return s.Attr{}
-						}
-						sz := winSize.Get()
-						w := menucore.PanelWidthWithFloor(sz.Width, cl.width, cl.minFloor, cl.nested)
-						clampedW, minW, _ := menucore.ClampPopupBounds(sz.Width, sz.Height, w, 0)
-						if clampedW <= 0 {
-							return s.Attr{}
-						}
-						return s.Of(s.Width(clampedW), s.MinWidth(minW), s.MaxWidth(clampedW))
-					}))
-				}
 				mount.ObserveInput(panel, func(ev ui.InputEvent) {
 					if !alive {
 						return
@@ -403,6 +307,31 @@ func buildInlinePopup(
 					blockAction = false
 				})
 			})
+		}, func(groups []menu.MenuGroup) (float32, float32) {
+			tok := tokens.Get()
+			w, prefix := childMenuDimensions(c, mt, tok, groups, 0, tok.Typography.Body)
+			if prefix > 0 {
+				prefix = menucore.CommandPrefixWidth(prefix)
+			}
+			return w, prefix
 		})
+	}
+	// A folded command is mounted with More. Its native submenu owns
+	// opening and closing, while inline triggers have an explicit signal.
+	if openSig == nil {
+		mountPopup(menu.After)
+		return
+	}
+	ui.Watch(openSig.Get, func(open, prev bool) {
+		if open {
+			mountPopup(menu.BelowStart)
+		} else if prev {
+			c.Post(func() {
+				if alive && !openSig.Peek() {
+					proj.Reset()
+					latestSource = nil
+				}
+			})
+		}
 	})
 }

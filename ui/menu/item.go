@@ -297,58 +297,59 @@ func menuEntryContent(
 			})
 		})
 
-		// Fallback inline IconBadge when no leading anchor exists.
-		ui.Show(func() bool {
-			return menucore.IconBadgePlacement(iconBadgePlaceReader.Get()) == menucore.IconBadgeFallback
-		}, func() {
-			mountMenuBadge(func() badge.Item { return inlineBadge(snap.Get().entry.IconBadge) }, disabledReader, nil)
-		})
-
-		// Promoted search category pill.
-		ui.Show(func() bool { return snap.Get().searchCategory != "" }, func() {
-			badge.Text(func() string { return snap.Get().searchCategory }, badge.Options{
-				Tone:       func() badge.Tone { return badge.Neutral },
-				Size:       badge.Small,
-				Decorative: true,
-				NoCutout:   true,
-			}).Disabled(disabledReader.Get)
-		})
-
-		// Trailing Badge.
-		ui.Show(func() bool {
-			b := snap.Get().entry.Badge
-			return b != nil && badge.Visible(*b)
-		}, func() {
-			mountMenuBadge(func() badge.Item { return inlineBadge(snap.Get().entry.Badge) }, disabledReader, nil)
-		})
-
-		// Value readout.
-		ui.Show(func() bool { return snap.Get().entry.Value != "" }, func() {
-			ui.Text(func() string { return snap.Get().entry.Value }).Style(
-				s.FontFeatures("tnum"),
-				s.MinWidth(0), s.MaxWidth(s.Percent(25)), s.Ellipsis("…"),
-				s.SingleLine(true),
-				paintutil.CaptionSize(tokens),
-				s.TextColor(secondaryColor),
-			).AccessHidden(true)
-		})
-
-		// Shortcut hint.
-		ui.Show(func() bool {
-			sc := snap.Get().entry.Shortcut
-			return sc != nil && sc.Hint != ""
-		}, func() {
-			ui.Text(func() string {
-				if sc := snap.Get().entry.Shortcut; sc != nil {
-					return sc.Hint
-				}
-				return ""
-			}).Style(
-				s.MinWidth(0), s.MaxWidth(s.Percent(25)), s.Ellipsis("…"),
-				s.SingleLine(true),
-				paintutil.CaptionSize(tokens),
-				s.TextColor(secondaryColor),
-			).AccessHidden(true)
+		// Watch the presence of optional, noninteractive columns together.
+		// Their text and badge values stay live while the layout is stable.
+		type columns struct {
+			fallback, category, badge, value, shortcut bool
+		}
+		mount.KeyedAny(func() any {
+			sn := snap.Get()
+			e := &sn.entry
+			return columns{
+				fallback: menucore.IconBadgePlacement(iconBadgePlaceReader.Get()) == menucore.IconBadgeFallback,
+				category: sn.searchCategory != "",
+				badge:    e.Badge != nil && badge.Visible(*e.Badge),
+				value:    e.Value != "",
+				shortcut: e.Shortcut != nil && e.Shortcut.Hint != "",
+			}
+		}, func(v any) {
+			show := v.(columns)
+			if show.fallback {
+				mountMenuBadge(func() badge.Item { return inlineBadge(snap.Get().entry.IconBadge) }, disabledReader, nil)
+			}
+			if show.category {
+				badge.Text(func() string { return snap.Get().searchCategory }, badge.Options{
+					Tone:       func() badge.Tone { return badge.Neutral },
+					Size:       badge.Small,
+					Decorative: true,
+					NoCutout:   true,
+				}).Disabled(disabledReader.Get)
+			}
+			if show.badge {
+				mountMenuBadge(func() badge.Item { return inlineBadge(snap.Get().entry.Badge) }, disabledReader, nil)
+			}
+			if show.value {
+				ui.Text(func() string { return snap.Get().entry.Value }).Style(
+					s.FontFeatures("tnum"),
+					s.MinWidth(0), s.MaxWidth(s.Percent(25)), s.Ellipsis("…"),
+					s.SingleLine(true),
+					paintutil.CaptionSize(tokens),
+					s.TextColor(secondaryColor),
+				).AccessHidden(true)
+			}
+			if show.shortcut {
+				ui.Text(func() string {
+					if sc := snap.Get().entry.Shortcut; sc != nil {
+						return sc.Hint
+					}
+					return ""
+				}).Style(
+					s.MinWidth(0), s.MaxWidth(s.Percent(25)), s.Ellipsis("…"),
+					s.SingleLine(true),
+					paintutil.CaptionSize(tokens),
+					s.TextColor(secondaryColor),
+				).AccessHidden(true)
+			}
 		})
 
 		// Trailing inline control: Switch, Visibility, or Radio/Avatar Checkmark.

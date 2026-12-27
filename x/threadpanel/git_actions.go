@@ -2,11 +2,11 @@ package threadpanel
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/internal/uikernel/threadcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
@@ -31,16 +31,6 @@ func gitActionRowVisible(d GitData) bool {
 	return d.PrimaryAction.Label != "" ||
 		d.SecondaryAction != nil && d.SecondaryAction.Label != "" ||
 		gitHasMenuActions(d.MenuActions, d.PrimaryAction.ID)
-}
-
-type gitCommitFileStats struct {
-	total    int
-	selected int
-}
-
-type gitActionGuidance struct {
-	text      string
-	canExpand bool
 }
 
 func gitHasMenuActions(actions []GitMenuAction, primaryID string) bool {
@@ -70,7 +60,7 @@ func gitMenuSilentlyBusy(actions []GitMenuAction, primaryID string) bool {
 	return hasAny && anyBlankReason
 }
 
-func gitNeedsCommitFileSelection(d GitData, stats gitCommitFileStats, o GitOptions, panelDisabled bool) bool {
+func gitNeedsCommitFileSelection(d GitData, selected int, o GitOptions, panelDisabled bool) bool {
 	if panelDisabled || !d.ShowCommitBox {
 		return false
 	}
@@ -86,7 +76,7 @@ func gitNeedsCommitFileSelection(d GitData, stats gitCommitFileStats, o GitOptio
 	if d.SyncState == GitSyncConflict || d.SyncState == GitSyncWarning || d.SyncWarning != "" {
 		return false
 	}
-	if d.Branch == "" || stats.total == 0 || stats.selected > 0 {
+	if d.Branch == "" || len(d.CommitFiles) == 0 || selected > 0 {
 		return false
 	}
 	if o.OnPrimaryAction == nil || o.OnToggleCommitFile == nil {
@@ -130,6 +120,12 @@ func renderGitActionsZone(state *GitState, data *ui.Signal[*GitData], o GitOptio
 		message := state.bindString(&state.CommitMessage)
 		normalPickOpen := state.bindBool(&state.PickFilesOpen)
 		partialPickOpen := ui.NewSignal(true)
+		pickOpen := func(partial bool) *ui.Signal[bool] {
+			if partial {
+				return partialPickOpen
+			}
+			return normalPickOpen
+		}
 		lastPartialBranch := peekData().Branch
 		readers.WatchChange(func() any {
 			d := readData()
@@ -149,9 +145,9 @@ func renderGitActionsZone(state *GitState, data *ui.Signal[*GitData], o GitOptio
 			lastFilesPtr *GitFileSelection
 			lastFilesLen int
 			lastFilesRev uint64
-			lastStats    gitCommitFileStats
+			lastSelected int
 		)
-		commitFileStats := ui.NewMemo(func() gitCommitFileStats {
+		selectedCount := ui.NewMemo(func() int {
 			rev := state.changes()
 			files := readData().CommitFiles
 			var start *GitFileSelection
@@ -159,7 +155,7 @@ func renderGitActionsZone(state *GitState, data *ui.Signal[*GitData], o GitOptio
 				start = &files[0]
 			}
 			if start == lastFilesPtr && len(files) == lastFilesLen && rev == lastFilesRev {
-				return lastStats
+				return lastSelected
 			}
 			selected := 0
 			for i := range files {
@@ -168,23 +164,22 @@ func renderGitActionsZone(state *GitState, data *ui.Signal[*GitData], o GitOptio
 				}
 			}
 			lastFilesPtr, lastFilesLen, lastFilesRev = start, len(files), rev
-			lastStats = gitCommitFileStats{total: len(files), selected: selected}
-			return lastStats
+			lastSelected = selected
+			return lastSelected
 		})
 
 		showCommitBox := ui.NewMemo(func() bool { return readData().ShowCommitBox })
-		validation := ui.NewMemo(func() string {
-			d := readData()
-			if !d.ShowCommitBox || d.PrimaryAction.Label == "" || d.PrimaryAction.Disabled || d.PrimaryAction.Running || o.ValidateCommitMessage == nil {
-				return ""
-			}
-			return o.ValidateCommitMessage(message.Get())
-		})
 		validationActive := ui.NewMemo(func() bool {
 			d := readData()
 			return d.ShowCommitBox && d.PrimaryAction.Label != "" && !d.PrimaryAction.Disabled && !d.PrimaryAction.Running && o.ValidateCommitMessage != nil
 		})
-		invalid := ui.NewMemo(func() bool { return validationActive.Get() && validation.Get() != "" })
+		validation := ui.NewMemo(func() string {
+			if !validationActive.Get() {
+				return ""
+			}
+			return o.ValidateCommitMessage(message.Get())
+		})
+		invalid := ui.NewMemo(func() bool { return validation.Get() != "" })
 
 		actionsCol := ui.Column().Key("actions").Style(
 			s.Width(s.Fill),
@@ -196,28 +191,21 @@ func renderGitActionsZone(state *GitState, data *ui.Signal[*GitData], o GitOptio
 		)
 		panelDisabled := paintutil.EffectiveDisabled(actionsCol)
 		selectFilesHint := i18n.Live(c, "threadPanelGitSelectFilesHint")
-		guidance := ui.NewMemo(func() gitActionGuidance {
+		needsFiles := ui.NewMemo(func() bool {
 			d := readData()
+			return d.PrimaryAction.Disabled && gitNeedsCommitFileSelection(d, selectedCount.Get(), o, panelDisabled.Get())
+		})
+		guidance := ui.NewMemo(func() string {
 			if validationActive.Get() {
-				return gitActionGuidance{text: validation.Get()}
+				return validation.Get()
 			}
-			if d.PrimaryAction.Label == "" || !d.PrimaryAction.Disabled || d.PrimaryAction.Running {
-				return gitActionGuidance{}
+			if needsFiles.Get() {
+				return selectFilesHint()
 			}
-			if d.PrimaryAction.DisabledReason != "" {
-				return gitActionGuidance{text: d.PrimaryAction.DisabledReason}
+			if action := readData().PrimaryAction; action.Label != "" && action.Disabled && !action.Running {
+				return action.DisabledReason
 			}
-			if !gitNeedsCommitFileSelection(d, commitFileStats.Get(), o, panelDisabled.Get()) {
-				return gitActionGuidance{}
-			}
-			pickExpanded := normalPickOpen.Get()
-			if d.ExternalPartialStaging {
-				pickExpanded = partialPickOpen.Get()
-			}
-			return gitActionGuidance{
-				text:      selectFilesHint(),
-				canExpand: !pickExpanded,
-			}
+			return ""
 		})
 		actionsCol.Children(func() {
 			ui.Show(showCommitBox, func() {
@@ -256,7 +244,7 @@ func renderGitActionsZone(state *GitState, data *ui.Signal[*GitData], o GitOptio
 					MaxLines:    gitCommitMaxLines,
 				}).Disabled(func() bool { return readData().PrimaryAction.Running }).Key("commit-message")
 
-				mountGitFileChoices(state, data, normalPickOpen, partialPickOpen, o)
+				mountGitFileChoices(state, data, pickOpen, selectedCount.Get, o)
 			})
 
 			hasActionRow := ui.NewMemo(func() bool { return gitActionRowVisible(readData()) })
@@ -272,6 +260,12 @@ func renderGitActionsZone(state *GitState, data *ui.Signal[*GitData], o GitOptio
 					return gitHasMenuActions(d.MenuActions, d.PrimaryAction.ID)
 				})
 
+				secondaryReason := func() string {
+					if sec := readData().SecondaryAction; sec != nil && sec.Label != "" && sec.Disabled && !sec.Running {
+						return sec.DisabledReason
+					}
+					return ""
+				}
 				ui.Row().Key("action-row").Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceInline), s.Wrap(true)).Children(func() {
 					ui.Show(hasPrimary, func() {
 						primaryLabel := func() string { return readData().PrimaryAction.Label }
@@ -283,12 +277,18 @@ func renderGitActionsZone(state *GitState, data *ui.Signal[*GitData], o GitOptio
 							}
 							return invalid.Get()
 						}
-						primaryDesc := func() string {
+						elapsedText := ui.NewMemo(func() string {
 							d := readData()
-							if d.PrimaryAction.Running {
-								return gitRunningElapsed(d.PrimaryAction.RunningSince, d.Now)
+							if !d.PrimaryAction.Running {
+								return ""
 							}
-							return guidance.Get().text
+							return gitRunningElapsed(d.PrimaryAction.RunningSince, d.Now)
+						})
+						primaryDesc := func() string {
+							if primaryRunning() {
+								return elapsedText.Get()
+							}
+							return guidance.Get()
 						}
 						// Mount with key toggling only when Progress changes (Progress is static bool in button.Options).
 						mount.KeyedBool(primaryRunning, func(running bool) {
@@ -319,19 +319,19 @@ func renderGitActionsZone(state *GitState, data *ui.Signal[*GitData], o GitOptio
 								})
 							}
 						})
-						elapsedText := ui.NewMemo(func() string {
-							d := readData()
-							if !d.PrimaryAction.Running {
-								return ""
-							}
-							return gitRunningElapsed(d.PrimaryAction.RunningSince, d.Now)
-						})
 						ui.Show(func() bool { return elapsedText.Get() != "" }, func() {
 							ui.Text(elapsedText).Style(paintutil.MutedCaption(tokens), s.FontFeatures("tnum"), s.NoShrink(true), s.SingleLine(true))
 						})
 					})
 
 					ui.Show(hasSecondary, func() {
+						elapsed := ui.NewMemo(func() string {
+							d := readData()
+							if sec := d.SecondaryAction; sec != nil && sec.Running {
+								return gitRunningElapsed(sec.RunningSince, d.Now)
+							}
+							return ""
+						})
 						secRunning := func() bool {
 							if sec := readData().SecondaryAction; sec != nil {
 								return sec.Running
@@ -358,7 +358,12 @@ func renderGitActionsZone(state *GitState, data *ui.Signal[*GitData], o GitOptio
 									Busy:    secRunning,
 								},
 								Progress: running,
-							}).Disabled(secDisabled).Key("secondary-action").Style(s.NoShrink(true), s.MinWidth(0))
+							}).Disabled(secDisabled).Description(func() string {
+								if secRunning() {
+									return elapsed.Get()
+								}
+								return secondaryReason()
+							}).Key("secondary-action").Style(s.NoShrink(true), s.MinWidth(0))
 							if o.OnSecondaryAction != nil {
 								onSecondary := o.OnSecondaryAction
 								bindGuardedPanelAction(secBtn, secRunning, func() string {
@@ -376,6 +381,9 @@ func renderGitActionsZone(state *GitState, data *ui.Signal[*GitData], o GitOptio
 								})
 							}
 						})
+						ui.Show(func() bool { return elapsed.Get() != "" }, func() {
+							ui.Text(elapsed).Style(paintutil.MutedCaption(tokens), s.FontFeatures("tnum"), s.NoShrink(true), s.SingleLine(true))
+						})
 					})
 
 					ui.Show(hasMenu, func() {
@@ -383,25 +391,33 @@ func renderGitActionsZone(state *GitState, data *ui.Signal[*GitData], o GitOptio
 					})
 				})
 
-				guidanceKind := ui.NewMemo(func() uint8 {
-					g := guidance.Get()
-					if g.text == "" {
+				ui.Show(func() bool { return secondaryReason() != "" }, func() {
+					ui.Text(func() string {
+						reason := secondaryReason()
+						if sec := readData().SecondaryAction; sec != nil && guidance.Get() != "" {
+							return sec.Label + ": " + reason
+						}
+						return reason
+					}).Key("secondary-reason").Style(paintutil.MutedCaption(tokens), s.LineHeight(theme.LineHeightCaption), s.MinWidth(0))
+				})
+				guidanceKind := ui.NewMemo(func() int {
+					if guidance.Get() == "" {
 						return 0
 					}
-					if g.canExpand {
+					if needsFiles.Get() && !pickOpen(readData().ExternalPartialStaging).Get() {
 						return 2
 					}
 					return 1
 				})
-				mount.Keyed(guidanceKind.Get, func(kind uint8) {
+				mount.KeyedInt(guidanceKind.Get, func(kind int) {
 					switch kind {
 					case 1:
 						ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(button.Mini.Height()), s.Align(s.Center)).Children(func() {
-							ui.Text(func() string { return guidance.Get().text }).Key("action-reason").
+							ui.Text(guidance.Get).Key("action-reason").
 								Style(paintutil.MutedCaption(tokens), s.LineHeight(theme.LineHeightCaption), s.MinWidth(0))
 						})
 					case 2:
-						hintBtn := button.Button(func() string { return guidance.Get().text }, button.Options{
+						hintBtn := button.Button(guidance.Get, button.Options{
 							Style: button.Style{
 								Variant: button.Quiet,
 								Size:    button.Mini,
@@ -420,18 +436,8 @@ func renderGitActionsZone(state *GitState, data *ui.Signal[*GitData], o GitOptio
 							d := readData()
 							return gitActionIdentity("select-files-hint", d.Branch, d.PrimaryAction.Running, d.PrimaryAction.Disabled, d.ShowCommitBox) + "\x00" + strconv.FormatBool(d.ExternalPartialStaging)
 						}, func() {
-							d := ui.Untrack(readData)
-							if panelDisabled.Peek() || !ui.Untrack(guidance.Get).canExpand {
-								return
-							}
-							if d.ExternalPartialStaging {
-								if !partialPickOpen.Peek() {
-									partialPickOpen.Set(true)
-								}
-								return
-							}
-							if !normalPickOpen.Peek() {
-								normalPickOpen.Set(true)
+							if !panelDisabled.Peek() && guidanceKind.Peek() == 2 {
+								pickOpen(peekData().ExternalPartialStaging).Set(true)
 							}
 						})
 					}
@@ -455,27 +461,12 @@ func gitActionIdentity(id, branch string, running, disabled, showCommitBox bool)
 	return id + "\x00" + branch + "\x00" + string(flags)
 }
 
-func renderGitPickFiles(state *GitState, files []GitFileSelection, partial bool, normalPickOpen, partialPickOpen *ui.Signal[bool], o GitOptions) {
+func renderGitPickFiles(files []GitFileSelection, partial bool, openSig *ui.Signal[bool], selectedCount func() int, staged func(int) bool, o GitOptions) {
 	c := ui.Current()
 	tokens := theme.TokensOf()
 
-	selectedCount := 0
-	for _, f := range files {
-		if f.Staged {
-			selectedCount++
-		}
-	}
-	title := panelTextLive("threadPanelGitPickFiles", map[string]any{
-		"selected": selectedCount,
-		"total":    len(files),
-	})
-
-	openSig := normalPickOpen
-	if partial {
-		openSig = partialPickOpen
-	}
-	if openSig == nil {
-		openSig = state.bindBool(&state.PickFilesOpen)
+	title := func() string {
+		return panelTextIn(c, "threadPanelGitPickFiles", map[string]any{"selected": selectedCount(), "total": len(files)})
 	}
 
 	ui.Column().Key("pick-files-wrap").Style(s.MinWidth(0), s.Margin(0, -theme.SpaceTight)).Children(func() {
@@ -498,23 +489,21 @@ func renderGitPickFiles(state *GitState, files []GitFileSelection, partial bool,
 				onToggle := o.OnToggleCommitFile
 				for i, f := range files {
 					file := f
-					checked := file.Staged
-					name, dir := pathcore.SplitDisplayPath(file.Path)
-					if name == "" {
-						name = file.Path
-					}
+					dir, name := gitFileParts(file.Path)
 					ui.Row().Key(threadPanelSafeKey(fmt.Sprintf("pick-%d-", i), file.Path)).Style(s.Width(s.Fill), s.MinWidth(0), s.Height(24), s.Gap(theme.SpaceMicro), s.Align(s.Center)).Children(func() {
-						value := ui.NewSignal(checked)
-						checkbox.Checkbox(value, checkbox.Options{
-							Label:     prop.Str(file.Path),
-							HideLabel: true,
-						}).Disabled(onToggle == nil).Key("include").Style(s.NoShrink(true)).OnChange(func() {
-							// The host owns staging. Wait for the next snapshot
-							// even if it declines or defers this request.
-							value.Set(checked)
-							if onToggle != nil {
-								onToggle(file.Path, !checked)
-							}
+						mount.KeyedBool(func() bool { return staged(i) }, func(checked bool) {
+							value := ui.NewSignal(checked)
+							checkbox.Checkbox(value, checkbox.Options{
+								Label:     prop.Str(file.Path),
+								HideLabel: true,
+							}).Disabled(onToggle == nil).Key("include").Style(s.NoShrink(true)).OnChange(func() {
+								// The host owns staging. Wait for the next snapshot
+								// even if it declines or defers this request.
+								value.Set(checked)
+								if onToggle != nil {
+									onToggle(file.Path, !checked)
+								}
+							})
 						})
 						icons.DrawFileType(file.Path, theme.IconSmall, theme.Tint{})
 						ui.Text(name).Style(paintutil.CaptionSize(tokens), s.FontWeight(500), paintutil.PrimaryText(tokens), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0), s.NoShrink(true)).Tooltip(file.Path)
@@ -540,24 +529,28 @@ func renderGitPickFiles(state *GitState, files []GitFileSelection, partial bool,
 }
 
 func renderGitOverflowActionMenu(state *GitState, readData func() GitData, onMenu func(string)) {
-	objectID := func() string {
-		if b := readData().Branch; b != "" {
-			return b
-		}
-		return "git-panel"
-	}
+	objectID := func() string { return "branch:" + readData().Branch }
+	var previous []GitMenuAction
+	var primary string
+	var cached []menu.ActionItem
 	menu.ActionMenu(&state.actionMenu, menu.ActionMenuOptions{
 		ObjectID:     objectID,
 		TriggerLabel: panelTextLive("threadPanelGitMoreActions", nil),
 		CancelLabel:  panelTextLive("threadPanelCancel", nil),
 		Actions: func() []menu.ActionItem {
 			d := readData()
-			menuActions := filterGitMenuActions(d.MenuActions, d.PrimaryAction.ID)
-			items := make([]menu.ActionItem, 0, len(menuActions))
-			for i, itemAction := range menuActions {
-				id := itemAction.ID
-				if id == "" {
-					id = fmt.Sprintf("menu-item-%d", i)
+			if primary == d.PrimaryAction.ID && slices.Equal(previous, d.MenuActions) {
+				return cached
+			}
+			primary = d.PrimaryAction.ID
+			previous = slices.Clone(d.MenuActions)
+			indices := threadcore.FilterGitMenuActionIndices(len(previous), primary, func(i int) (string, string) { return previous[i].Label, previous[i].ID })
+			items := make([]menu.ActionItem, 0, len(indices))
+			for _, index := range indices {
+				itemAction := previous[index]
+				id := "action:" + itemAction.ID
+				if itemAction.ID == "" {
+					id = fmt.Sprintf("menu-item-%d", len(items))
 				}
 				sec := itemAction.Section
 				if sec < 0 || sec > 3 {
@@ -583,21 +576,8 @@ func renderGitOverflowActionMenu(state *GitState, readData func() GitData, onMen
 					OnInvoke:     invoke,
 				})
 			}
+			cached = items
 			return items
 		},
 	}, ui.Element{}).Key("more-actions")
-}
-
-func filterGitMenuActions(actions []GitMenuAction, primaryID string) []GitMenuAction {
-	indices := threadcore.FilterGitMenuActionIndices(len(actions), primaryID, func(i int) (string, string) {
-		return actions[i].Label, actions[i].ID
-	})
-	if len(indices) == 0 {
-		return nil
-	}
-	out := make([]GitMenuAction, len(indices))
-	for i, idx := range indices {
-		out[i] = actions[idx]
-	}
-	return out
 }

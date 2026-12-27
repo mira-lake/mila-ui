@@ -138,16 +138,24 @@ type occurrenceTable struct {
 	windows []Window
 }
 
-func sameOccurrenceTable(a, b *occurrenceTable) bool {
-	if a == b {
-		return true
-	}
-	if a == nil || b == nil {
-		return false
-	}
-	return slices.Equal(a.keys, b.keys) &&
-		sameGroups(a.groups, b.groups) &&
-		slices.EqualFunc(a.windows, b.windows, sameWindow)
+func occurrenceSource(read func() ([]Group, []Window)) ui.Reader[*occurrenceTable] {
+	var table *occurrenceTable
+	return readers.MemoFunc(func() *occurrenceTable {
+		groups, windows := read()
+		if table != nil && len(groups) == len(table.groups) && len(windows) == len(table.windows) {
+			if sameGroups(groups, table.groups) && slices.EqualFunc(windows, table.windows, sameWindow) {
+				return table
+			}
+			if slices.EqualFunc(groups, table.groups, func(a, b Group) bool { return a.ID == b.ID }) && slices.EqualFunc(windows, table.windows, func(a, b Window) bool { return a.ID == b.ID }) {
+				next := *table
+				next.groups, next.windows = groups, windows
+				table = &next
+				return table
+			}
+		}
+		table = occurrences(groups, windows)
+		return table
+	}, func(a, b *occurrenceTable) bool { return a == b })
 }
 
 func occurrences(groups []Group, windows []Window) *occurrenceTable {
@@ -175,9 +183,9 @@ func eachOccurrence(prefix string, data ui.Reader[*occurrenceTable], render func
 }
 
 func (card *detail) groups() {
-	groups := readers.MemoFunc(func() *occurrenceTable {
-		return occurrences(resolvedGroups(i18n.ResolveLocaleIn(card.c), card.pool.Get()), nil)
-	}, sameOccurrenceTable)
+	groups := occurrenceSource(func() ([]Group, []Window) {
+		return resolvedGroups(i18n.ResolveLocaleIn(card.c), card.pool.Get()), nil
+	})
 	var curThresholds [2]float64
 	var hasThresholds bool
 	thresholdsVer := readers.VersionMemo(func() bool {
@@ -219,14 +227,23 @@ func (card *detail) groups() {
 						s.Grow(1), s.Basis(0), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"), s.TextAlign(s.End),
 						paintutil.Caption(tokens))
 				})
-				windows := readers.MemoFunc(func() *occurrenceTable { return occurrences(nil, group().Windows) }, sameOccurrenceTable)
+				windows := occurrenceSource(func() ([]Group, []Window) { return nil, group().Windows })
 				eachOccurrence("window", windows, func(key, id string) {
-					card.window(key, resets, thresholds, func() Window {
+					var current Window
+					version := readers.VersionMemo(func() bool {
 						t := windows.Get()
 						if i, ok := t.index[id]; ok {
-							return t.windows[i]
+							next := t.windows[i]
+							if !sameWindow(current, next) {
+								current = next
+								return true
+							}
 						}
-						return Window{}
+						return false
+					})
+					card.window(key, resets, thresholds, func() Window {
+						version.Get()
+						return current
 					})
 				})
 			})
@@ -288,7 +305,11 @@ func (card *detail) window(key string, resets func() resetClock, thresholds func
 			const tickWidth = 12
 			tick := ui.Box().Key("elapsed-tick").Style(s.Position(s.Absolute), s.Top(0), s.Bottom(0), s.Width(tickWidth),
 				s.Left(func() s.Length {
-					x, _ := metercore.ElapsedTickLeft(size.Get().Width, data.Get().proj.ReferenceMarker, tickWidth)
+					marker := data.Get().proj.ReferenceMarker
+					if card.host.rtl.Get() {
+						marker = 100 - marker
+					}
+					x, _ := metercore.ElapsedTickLeft(size.Get().Width, marker, tickWidth)
 					return s.Px(x)
 				})).Hidden(func() bool { return !data.Get().proj.HasElapsed }).AccessHidden(true)
 			card.tooltip(tick, func() string {

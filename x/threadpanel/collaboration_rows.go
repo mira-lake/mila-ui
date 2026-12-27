@@ -375,7 +375,10 @@ func renderCollabRowTrailing(
 		s.Padding(0, theme.SpaceHairline),
 		paintutil.ControlRadius(tokens),
 		s.Background(theme.Color(func(tok *theme.Tokens) s.Color {
-			return collabRowOverlayBg(*tok, readLive().selected, true, false)
+			if readLive().selected {
+				return tok.Selection.SurfaceHover
+			}
+			return tok.RestingSurface(tok.Surface.Hover)
 		})),
 		ui.LiveOpacity(func() float32 {
 			if reveal() {
@@ -413,7 +416,7 @@ func renderCollabRowTrailing(
 				}
 				return icons.Bell()
 			}
-			btn := bindPanelClick(button.Button(func() string {
+			btn := bindGuardedPanelAction(button.Button(func() string {
 				return subShortLabel() + ": " + readTitle()
 			}, button.Options{
 				Icon: subIcon,
@@ -422,7 +425,7 @@ func renderCollabRowTrailing(
 					Size:     button.Compact,
 					IconOnly: true,
 				},
-			}).Key("toggle-sub").Tooltip(subShortLabel), func() {
+			}).Key("toggle-sub").Tooltip(subShortLabel), nil, func() string { return string(readLive().entry.Subscription) }, func() {
 				state.hoverScope.Dismiss()
 				nextSub := session.CollabSubscription(peekLive().entry.Subscription) != session.CollabSubscriptionSubscribed
 				o.OnToggleSubscription(id, nextSub)
@@ -447,7 +450,7 @@ func renderCollabRowTrailing(
 					confirmed.Set(false)
 					*flag = false
 					state.hoverScope.Dismiss()
-					if o.OnStop != nil {
+					if state.stopHolds[sk.key] == flag && o.OnStop != nil {
 						o.OnStop(id)
 					}
 				},
@@ -457,10 +460,10 @@ func renderCollabRowTrailing(
 		}
 	})
 
-	wireCollabRowActionFocus(row, actions, actionBtns)
+	wireCollabRowActionFocus(row, actionBtns)
 }
 
-func wireCollabRowActionFocus(row, actions ui.Element, buttons []ui.Element) {
+func wireCollabRowActionFocus(row ui.Element, buttons []ui.Element) {
 	if len(buttons) == 0 {
 		return
 	}
@@ -598,23 +601,6 @@ func renderCollabMicroPill(key, text, tooltip string, tabular bool, toneFn func(
 		tip = prop.Str(tooltip)
 	}
 	renderCollabMicroPillLive(key, prop.Str(text), tip, tabular, toneFn)
-}
-
-func collabRowOverlayBg(tok theme.Tokens, selected, hovered, pressed bool) s.Color {
-	switch {
-	case selected && pressed:
-		return tok.Selection.SurfacePressed
-	case selected && hovered:
-		return tok.Selection.SurfaceHover
-	case selected:
-		return tok.Selection.Surface
-	case pressed:
-		return tok.RestingSurface(tok.Surface.Pressed)
-	case hovered:
-		return tok.RestingSurface(tok.Surface.Hover)
-	default:
-		return tok.Surface.Canvas
-	}
 }
 
 // collabRelationTag returns a localized relation label for row accessibility
