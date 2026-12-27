@@ -263,7 +263,10 @@ func layerOf(layers map[string]int, pkg string) (int, bool) {
 
 func libraryImportProblemWithX(source, dependency string, layers map[string]int, peers map[string]map[string]bool, xDeps map[string][]string) string {
 	if source == recipePackage && dependency != milaThemeImportPath && dependency != sdkModulePath && !strings.HasPrefix(dependency, sdkModulePath+"/") && !isStdlibImportPath(dependency) {
-		return "shared paint recipes must depend only on the theme and SDK: " + dependency
+		dep, ok := strings.CutPrefix(dependency, modulePath+"/")
+		if !ok || path.Dir(dep) != "internal/uikernel" || !strings.HasSuffix(dep, "core") || !peers[source][dep] {
+			return "shared paint recipes must depend only on the theme, declared numeric kernels, and SDK: " + dependency
+		}
 	}
 	kernel := strings.HasPrefix(source, "internal/uikernel/")
 	srcLayer, srcKnown := layerOf(layers, source)
