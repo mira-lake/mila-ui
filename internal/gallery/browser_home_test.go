@@ -2,16 +2,14 @@ package gallery
 
 import (
 	"math"
-	"strconv"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/catalogref"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func TestBrowserHomeOverviewComparisonStatsAndNavigation(t *testing.T) {
+func TestBrowserHomeOverviewComparisonAndNavigation(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
@@ -84,13 +82,9 @@ func TestBrowserHomeOverviewComparisonStatsAndNavigation(t *testing.T) {
 	}
 	assertButtonStageIdle(t, tt, time.Second)
 
-	// 5. Runtime statistics, all three partitions, and no nonexistent /llms.txt copy.
+	// 5. All three partitions, and no nonexistent /llms.txt copy.
 	for _, want := range []string{
 		"Mila UI",
-		strconv.Itoa(galleryPackageCount()),
-		strconv.Itoa(len(catalogModules)),
-		strconv.Itoa(PageCount()),
-		strconv.Itoa(len(catalogref.CanonicalGuidePackages)),
 		navigationText("zh-Hans", "基础界面"),
 		navigationText("zh-Hans", "专业与工程"),
 		navigationText("zh-Hans", "AI 工作台"),
@@ -159,7 +153,7 @@ func TestBrowserHomeOverviewComparisonStatsAndNavigation(t *testing.T) {
 		t.Fatalf("Foundations nav landed on mode=%q module=%q", s.Mode, s.Browser.Module)
 	}
 
-	// 9. Narrow (<900) hides center capsule, shrinks comparison height to 280, and exposes 4 channels in drawer.
+	// 9. Narrow (<900) hides center capsule, shrinks comparison height to 312, and exposes 4 channels in drawer.
 	s.RestoreBrowserLocation("#")
 	tt.Resize(860, 900)
 	tt.Frame()
@@ -201,5 +195,59 @@ func TestBrowserHomePartitionCardFiltersByPartition(t *testing.T) {
 	tt.Frame()
 	if s.Mode != "catalog" || s.Category != "AI 工作台" {
 		t.Fatalf("restoring partition URL %q yielded mode=%q cat=%q", loc, s.Mode, s.Category)
+	}
+}
+
+func TestBrowserHomeLivePreviews(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#")
+	tt := newGalleryTester(t, s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Advance(time.Second)
+	if tt.HasExactText(galleryText("en", "homeStatPackages")) || tt.HasExactText(galleryText("en", "homeStatForms")) {
+		t.Error("overview should open the partitions directly after comparison")
+	}
+	for _, label := range []string{"Moon bright / Moon dark", "Moon dark / Pure Black OLED", "Daily requests", "Build with AI", "7 days", "14 days"} {
+		if !tt.HasExactText(label) {
+			t.Errorf("missing overview text %q", label)
+		}
+	}
+	for _, label := range pieModelNames {
+		if !tt.HasExactText(label) {
+			t.Errorf("missing donut legend %q", label)
+		}
+	}
+	focused := 0
+	for _, control := range tt.AccessAll() {
+		if control.Role == ui.RoleGroup && control.Value == "11/13, Daily requests: 76" {
+			focused++
+		}
+	}
+	if focused != 2 {
+		t.Errorf("expected both charts to inspect the same point clear of the divider, got %d", focused)
+	}
+	mustClick(t, tt, "7 days")
+	sw, ok := tt.AccessByRole(ui.RoleSwitch, "Show points")
+	if !ok || !sw.Checked || sw.Offscreen {
+		t.Fatalf("missing visible chart switch: %+v", sw)
+	}
+	tt.ClickAt(sw.Bounds.Center())
+	tt.Frame()
+	for _, control := range tt.AccessAll() {
+		if control.Role == ui.RoleSwitch && control.Name == "Show points" && control.Checked {
+			t.Error("point switch did not update both panes")
+		}
+		if control.Role == ui.RoleRadio && control.Name == "7 days" && !control.Checked {
+			t.Error("time range did not update both panes")
+		}
+	}
+	assertButtonStageIdle(t, tt, time.Second)
+	for _, code := range []string{"Table-03", "BarChart-04", "Compare-01", "PieChart-03", "Composer-01", "CodeEditor-01"} {
+		e, ok := LookupCatalogCode(code)
+		if !ok || !e.LivePreview || !tt.HasText(displayName("en", e)) {
+			t.Errorf("missing live preview %s", code)
+		}
 	}
 }

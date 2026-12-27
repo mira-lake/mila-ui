@@ -2,6 +2,7 @@ package sidebar
 
 import (
 	"math"
+	"reflect"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -84,7 +85,7 @@ type SidebarNode struct {
 	// IconColor overrides icon ink when nontransparent; danger retains priority.
 	// The zero value follows the row's normal theme and selection colors.
 	IconColor s.Color
-	// IconBadge optionally attaches a small decorative badge to Icon (or leading slot when Icon is nil).
+	// IconBadge optionally attaches a small decorative badge to Icon or appears after the title when Icon is nil.
 	IconBadge *badge.Item
 	// TrailingBadge optionally renders a small decorative badge near the trailing edge.
 	TrailingBadge *badge.Item
@@ -95,7 +96,7 @@ type SidebarNode struct {
 	// Heading renders only a non-interactive partition label. It skips child
 	// rows, icons, badges, status, activation, and trailing slots. If rows
 	// precede it, Heading adds a 1-DIP divider. It reduces the next top-level
-	// section's top margin from 12 to 2 DIP.
+	// section's top margin from 12 to 2 DIP unless TreeGuides sets the group gap.
 	Heading bool
 	// Selectable allows a branch node to also act as a navigable destination
 	// via OnSelect. Its chevron and tree arrow keys control disclosure.
@@ -135,7 +136,7 @@ type Options struct {
 	// It changes presentation only; selection never forces a branch open.
 	TreeGuides bool
 	// GuideRowHeight sets the height of connected navigation rows and scales
-	// the space between groups. Values below 32 keep the default 32 DIP.
+	// the space between groups. Non-finite values and values below 32 keep the default 32 DIP.
 	GuideRowHeight float32
 	// GuideGroupGap overrides the space before each following top-level row
 	// with TreeGuides. A positive finite value is in DIP. Other values use
@@ -218,7 +219,7 @@ func Sidebar[V ui.ListValue[SidebarNode]](state *State, nodes V, o Options) ui.E
 
 type navItem struct {
 	siblings                                            []SidebarNode
-	index, depth, parent                                int
+	index, depth, parent, pos                           int
 	indent, top, bottom                                 float32
 	leafIcon, disabled, selected, active, open, section bool
 	guide                                               int
@@ -243,7 +244,7 @@ func projectNavigation(nodes []SidebarNode, selectedID string, o Options) *navPr
 		if depth >= 256 {
 			return false
 		}
-		leafIcon := !o.TreeGuides && sidebarHasLeafIcon(nodes)
+		leafIcon := visible && !o.TreeGuides && sidebarHasLeafIcon(nodes)
 		afterHeading, found := false, false
 		for i := range nodes {
 			n := &nodes[i]
@@ -255,6 +256,7 @@ func projectNavigation(nodes []SidebarNode, selectedID string, o Options) *navPr
 			item := navItem{
 				siblings: nodes,
 				index:    i,
+				pos:      len(p.ids),
 				depth:    depth,
 				parent:   parent,
 				indent:   indent,
@@ -280,7 +282,7 @@ func projectNavigation(nodes []SidebarNode, selectedID string, o Options) *navPr
 					if gap := o.GuideGroupGap; gap > 0 && gap <= math.MaxFloat32 {
 						item.top = gap
 					} else {
-						item.top = connectedTopGroupMargin(max(guideRowBaseHeight, o.GuideRowHeight))
+						item.top = connectedTopGroupMargin(o.GuideRowHeight)
 					}
 				case item.section && above:
 					item.top = 12
@@ -314,7 +316,7 @@ func projectNavigation(nodes []SidebarNode, selectedID string, o Options) *navPr
 			}
 			if branch && (item.open && visible || selectedID != "") {
 				nextIndent := indent + connectedIndent
-				if !o.TreeGuides {
+				if visible && item.open && !o.TreeGuides {
 					nextIndent = plainSidebarChildIndent(n, indent, item.section)
 				}
 				item.active = walk(n.Children, depth+1, pos, nextIndent, item.disabled, visible && item.open, item.guide)
@@ -374,6 +376,9 @@ func mountSidebar(state *State, readNodes func() []SidebarNode, o Options) ui.El
 		state = new(State)
 	}
 	state.ensureSig()
+	if !(o.GuideRowHeight >= guideRowBaseHeight && o.GuideRowHeight <= math.MaxFloat32) {
+		o.GuideRowHeight = guideRowBaseHeight
+	}
 	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Overflow(s.Clip))
 	changed := ui.NewSignal[uint64](0).OwnedWrite()
 	tokens := paintutil.ObserveTheme(root)
@@ -466,7 +471,9 @@ func mountSidebar(state *State, readNodes func() []SidebarNode, o Options) ui.El
 					})
 				})
 			})
-			v.drawGuides()
+			if o.TreeGuides {
+				v.drawGuides()
+			}
 			v.bindReveal(scroller, scroll)
 		})
 	})
@@ -480,46 +487,123 @@ func paneSlot(build func()) {
 }
 
 func (v *navView) toggle(item navItem, open bool) {
+	id := item.node().ID
 	setSidebarOpen(item.siblings, item.index, open, v.o.Accordion, v.o.OnToggle)
 	if open {
-		v.expandParentID = item.node().ID
+		v.expandParentID = id
 		bumpRev(v.expandSeq)
-	} else if v.expandParentID == item.node().ID {
+	} else if v.expandParentID == id {
 		v.expandParentID = ""
 	}
 	bumpRev(v.changed)
 }
 
-func (v *navView) activate(id string, disclosure bool) {
-	p := v.model.Peek()
+type navAction uint8
+
+const (
+	navNone navAction = iota
+	navSelect
+	navCommand
+	navExpand
+	navCollapse
+	navSelectBranch
+	navExpandAndSelect
+)
+
+func (n *SidebarNode) command() bool { return n.Children == nil && n.OnActivate != nil }
+
+// A keyed row may survive a change from destination to command. Resolve
+// the same action for press, release and immediate activation.
+func (v *navView) action(p *navProjection, id string, disclosure bool) (navItem, navAction) {
 	it, ok := p.items[id]
-	if !ok || it.disabled || v.disabledSync() {
-		return
+	if !ok || it.disabled {
+		return it, navNone
 	}
 	n := it.node()
-	branch := n.Children != nil
-	collapsible := branch && !n.Fixed
-	switch {
-	case !branch && n.OnActivate != nil:
-		n.OnActivate()
-		return
-	case disclosure:
-		if collapsible {
-			v.toggle(it, !it.open)
+	if n.ID != id || n.Heading || n.Disabled {
+		return it, navNone
+	}
+	if n.Children == nil {
+		if disclosure {
+			return it, navNone
 		}
-		return
-	case branch && n.Selectable && v.o.SeparateBranchDisclosure:
-	case collapsible && (!n.Selectable || it.selected):
-		v.toggle(it, !it.open)
-		return
-	case branch && !n.Selectable || it.selected:
-		return
-	case collapsible && !it.open:
-		v.toggle(it, true)
+		if n.command() {
+			return it, navCommand
+		}
+		if it.selected {
+			return it, navNone
+		}
+		return it, navSelect
 	}
-	if v.o.OnSelect != nil {
-		v.o.OnSelect(id)
+	selectBranch := !disclosure && n.Selectable && (v.o.SeparateBranchDisclosure || !it.selected)
+	if !selectBranch {
+		if n.Fixed {
+			return it, navNone
+		}
+		if it.open {
+			return it, navCollapse
+		}
+		return it, navExpand
 	}
+	if !it.open && !v.o.SeparateBranchDisclosure {
+		return it, navExpandAndSelect
+	}
+	return it, navSelectBranch
+}
+
+func (v *navView) bindActivation(row ui.Element, id string, disclosure bool) {
+	// Keep the function value, not its code pointer: closures of the
+	// same function may bind different commands.
+	type target struct {
+		action  navAction
+		command reflect.Value
+	}
+	read := func(p *navProjection) target {
+		it, act := v.action(p, id, disclosure)
+		t := target{action: act}
+		if act == navCommand {
+			t.command = reflect.ValueOf(it.node().OnActivate)
+		}
+		return t
+	}
+	// A change followed by a reversal still retires the original press.
+	var generation uint64
+	var current, previous target
+	readers.Watch(func() bool {
+		current = read(v.model.Get())
+		return current == previous
+	}, func() {
+		previous = current
+		generation++
+	})
+	blocked := mount.GuardTargetRelease(row, func() func() bool {
+		pressed, start := read(v.model.Peek()), generation
+		return func() bool {
+			return pressed.action != navNone && generation == start && read(v.model.Peek()) == pressed
+		}
+	})
+	row.OnClick(func() {
+		if blocked() || v.disabledSync() {
+			return
+		}
+		it, act := v.action(v.model.Peek(), id, disclosure)
+		switch act {
+		case navCommand:
+			it.node().OnActivate()
+		case navExpand, navCollapse:
+			v.toggle(it, act == navExpand)
+		case navSelect, navSelectBranch, navExpandAndSelect:
+			if act == navExpandAndSelect {
+				v.toggle(it, true)
+				if _, next := v.action(v.model.Peek(), id, false); next != navSelectBranch || v.disabledSync() {
+					return
+				}
+			}
+			if v.o.OnSelect != nil {
+				v.o.OnSelect(id)
+			}
+		}
+	})
 }
 
 func (v *navView) navigate(id string, k ui.KeyEvent) bool {
@@ -531,10 +615,7 @@ func (v *navView) navigate(id string, k ui.KeyEvent) bool {
 	if !ok || it.disabled {
 		return false
 	}
-	pos := 0
-	for pos < len(p.ids) && p.ids[pos] != id {
-		pos++
-	}
+	pos := it.pos
 	step := 1
 	back, forth := ui.KeyLeft, ui.KeyRight
 	if v.rtl.Peek() {
@@ -591,7 +672,7 @@ func (v *navView) navigate(id string, k ui.KeyEvent) bool {
 
 func sidebarHasLeafIcon(nodes []SidebarNode) bool {
 	for i := range nodes {
-		if n := &nodes[i]; n.Children == nil && n.Icon != nil {
+		if n := &nodes[i]; !n.Heading && n.Children == nil && n.Icon != nil {
 			return true
 		}
 	}
@@ -609,7 +690,7 @@ func plainSidebarChildIndent(n *SidebarNode, indent float32, topSection bool) fl
 	childLeafIcon := sidebarHasLeafIcon(n.Children)
 	for i := range n.Children {
 		child := &n.Children[i]
-		if child.Icon == nil && (child.Children != nil || !childLeafIcon) {
+		if !child.Heading && child.Icon == nil && (child.Children != nil || !childLeafIcon) {
 			return max(indent+14, titleStart+12)
 		}
 	}
@@ -624,7 +705,7 @@ func setSidebarOpen(nodes []SidebarNode, index int, open, accordion bool, onTogg
 	if open && accordion {
 		for i := range nodes {
 			peer := &nodes[i]
-			if i == index || peer.Children == nil || peer.Fixed {
+			if i == index || peer.Heading || peer.Children == nil || peer.Fixed {
 				continue
 			}
 			peerOpen := sidebarNodeOpen(peer)

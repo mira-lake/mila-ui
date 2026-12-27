@@ -17,7 +17,7 @@ func cloneGroupsTopLevel(groups []Group) []Group {
 	}
 	out := make([]Group, len(groups))
 	for i, g := range groups {
-		cg := g
+		cg := Group{ID: g.ID, Label: g.Label}
 		if len(g.Items) > 0 {
 			cg.Items = make([]Item, len(g.Items))
 			for j, it := range g.Items {

@@ -4,7 +4,6 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/menucore"
-	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -189,31 +188,6 @@ func StyleMenuItem(item ui.Element) ui.Element {
 	// outside. Styling a caller's element must not install input handlers.
 	styleMenuItemReactive(item, host.tokens, host.effDis, nil, nil, nil, nil)
 	return item
-}
-
-func trackItemPressed(item ui.Element) *ui.Signal[bool] {
-	pressedSig := ui.NewSignal(false).OwnedWrite()
-	if !item.Valid() {
-		return pressedSig
-	}
-	alive := true
-	ui.OnCleanup(func() { alive = false })
-	mount.ObserveInput(item, func(ev ui.InputEvent) {
-		if !alive {
-			return
-		}
-		switch ev.Kind {
-		case ui.InputPointerDown:
-			if ev.Button == 0 {
-				pressedSig.Set(true)
-			}
-		case ui.InputPointerUp:
-			if ev.Canceled || ev.Button == 0 {
-				pressedSig.Set(false)
-			}
-		}
-	})
-	return pressedSig
 }
 
 func styleMenuItemReactive(

@@ -122,7 +122,8 @@ func TestClippedThresholdDashesBoundedAndExact(t *testing.T) {
 		Left:  0,
 		Right: float32(1 << 28),
 	}
-	dashes := clippedThresholdDashes(nil, m, smallVis)
+	var dashes []ui.Rect
+	clippedThresholdDashes(m, smallVis, func(r ui.Rect) { dashes = append(dashes, r) })
 	if len(dashes) == 0 || len(dashes) > 80 {
 		t.Fatalf("ultra-wide threshold dashes produced %d rects (want 1..80)", len(dashes))
 	}
@@ -143,7 +144,8 @@ func TestClippedThresholdDashesBoundedAndExact(t *testing.T) {
 		{"offscreen_y", metercore.WindowThresholdMarker{Kind: metercore.ThresholdMarkerRowDivider, Y: 500, Left: 0, Right: 300}, smallVis},
 		{"huge_viewport", m, ui.Rect{X: 0, Y: 0, W: float32(1 << 28), H: 200}},
 	} {
-		out := clippedThresholdDashes(nil, tc.m, tc.v)
+		var out []ui.Rect
+		clippedThresholdDashes(tc.m, tc.v, func(r ui.Rect) { out = append(out, r) })
 		if len(out) > metertrack.MaxPatternSteps+4 {
 			t.Fatalf("%s exceeded cap: got %d", tc.name, len(out))
 		}

@@ -226,12 +226,9 @@ func ResolveValueBarRect(bounds Rect, plan ValueBarPlan, drawnRatio, entranceP, 
 
 	x := bounds.X
 	if plan.AnchorRight {
-		x = bounds.X + bounds.W - barW
+		x = float32(float64(bounds.X) + (float64(bounds.W) - float64(barW)))
 		if !kernelbase.IsFinite32(x) {
-			x = float32(float64(bounds.X) + float64(bounds.W) - float64(barW))
-			if !kernelbase.IsFinite32(x) {
-				return ValueBarRect{}, false
-			}
+			return ValueBarRect{}, false
 		}
 	}
 	y := bounds.Y + (bounds.H-barH)/2

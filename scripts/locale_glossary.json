@@ -44,6 +44,16 @@
       "term": "工作批次",
       "en": "Work batch",
       "reason": "Consistent Chinese UI term for queued parallel sub-task batch progress cards in the orchestration rail."
+    },
+    {
+      "term": "月之亮面",
+      "en": "Moon bright",
+      "reason": "Fixed appearance name."
+    },
+    {
+      "term": "月之暗面",
+      "en": "Moon dark",
+      "reason": "Fixed appearance name."
     }
   ],
   "forbidden_zh_patterns": [
@@ -607,7 +617,15 @@
       "composerExecSpeedUltrafast": "Ultrafast",
       "executionThinking": "Thinking",
       "executionWorking": "Working",
-      "settingsPinShort": "Pin"
+      "settingsPinShort": "Pin",
+      "appearanceModeLight": {
+        "zh-Hans": "月之亮面",
+        "en": "Moon bright"
+      },
+      "appearanceModeDark": {
+        "zh-Hans": "月之暗面",
+        "en": "Moon dark"
+      }
     },
     "gallery": {
       "callInputBlock": "Input",
@@ -615,7 +633,35 @@
       "workingRunning": "Working",
       "workingThinking": "Thinking",
       "workingStateWorking": "Working",
-      "workingStateThinking": "Thinking"
+      "workingStateThinking": "Thinking",
+      "shellLight": {
+        "zh-Hans": "月之亮面",
+        "en": "Moon bright"
+      },
+      "shellDark": {
+        "zh-Hans": "月之暗面",
+        "en": "Moon dark"
+      },
+      "shellBlack": {
+        "zh-Hans": "纯黑 OLED",
+        "en": "Pure Black OLED"
+      },
+      "radioCardLight": {
+        "zh-Hans": "月之亮面",
+        "en": "Moon bright"
+      },
+      "radioCardDark": {
+        "zh-Hans": "月之暗面",
+        "en": "Moon dark"
+      },
+      "homePairLight": {
+        "zh-Hans": "月之亮面 / 月之暗面",
+        "en": "Moon bright / Moon dark"
+      },
+      "homePairBlack": {
+        "zh-Hans": "月之暗面 / 纯黑 OLED",
+        "en": "Moon dark / Pure Black OLED"
+      }
     }
   }
 }

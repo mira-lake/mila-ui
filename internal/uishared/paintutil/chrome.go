@@ -101,7 +101,9 @@ func PaintDisclosureChevron(p *ui.Painter, bounds ui.Rect, progress float32, rtl
 // PaintTreeGuides paints vertical 1-DIP ancestor guide hairlines aligned to
 // each ancestor's disclosure column in LTR or RTL.
 func PaintTreeGuides(p *ui.Painter, bounds ui.Rect, depth int, indent, baseOffset float32, rtl bool, color s.Color) {
-	if p == nil || depth <= 0 || bounds.W <= 0 || bounds.H <= 0 || color.A == 0 || !finite32(indent) || !finite32(baseOffset) || indent <= 0 {
+	if p == nil || depth <= 0 || bounds.W <= 0 || bounds.H <= 0 || color.A == 0 ||
+		!finite32(bounds.X) || !finite32(bounds.Y) || !finite32(bounds.W) || !finite32(bounds.H) ||
+		!finite32(indent) || !finite32(baseOffset) || indent <= 0 {
 		return
 	}
 	col := Color(p.Theme(), color)
@@ -109,8 +111,10 @@ func PaintTreeGuides(p *ui.Painter, bounds ui.Rect, depth int, indent, baseOffse
 	if first >= float64(depth) {
 		return
 	}
-	for level := int(first); level < depth; level++ {
-		offset := baseOffset + float32(level)*indent
+	// Skip coincident levels when columns are narrower than a stroke.
+	stride := math.Ceil(1 / float64(indent))
+	for level := first; level < float64(depth) && level+stride > level; level += stride {
+		offset := float32(float64(baseOffset) + level*float64(indent))
 		if offset >= bounds.W+0.5 {
 			break
 		}
@@ -132,12 +136,24 @@ func SupportingInk(tok *theme.Tokens, rowFill, hostFill s.Color) s.Color {
 	if tok == nil {
 		return s.Color{}
 	}
+	hostFill = TokenColor(tok, hostFill)
 	if hostFill.A == 0 {
-		hostFill = tok.Surface.Canvas
+		hostFill = TokenColor(tok, tok.Surface.Canvas)
 	}
-	bg := theme.Composite(rowFill, hostFill)
-	return FitInk(tok.Text.Muted, bg, theme.ContrastNormalText, tok.Selection.Text)
+	bg := theme.Composite(TokenColor(tok, rowFill), hostFill)
+	return FitInk(TokenColor(tok, tok.Text.Muted), bg, theme.ContrastNormalText, TokenColor(tok, tok.Selection.Text))
 }
+
+type edgeGradient struct {
+	ink               s.Color
+	start, end, angle float32
+	hasStart, hasEnd  bool
+	mask              ui.Mask
+}
+
+// Only the immutable gradient is shared. The caller can replace an
+// element's mask at any time, so always submit the requested layer.
+var lastGradient *edgeGradient
 
 // ScrollEdgeMask applies or clears an edge-fade alpha mask on el based on
 // scroll offset and scrollable limit, using a 2-DIP edge threshold.
@@ -152,6 +168,10 @@ func ScrollEdgeMask(el ui.Element, ink s.Color, offset, limit, start, end, angle
 	hasEnd := offset < limit-2
 	if !hasStart && !hasEnd {
 		el.Mask()
+		return
+	}
+	if g := lastGradient; g != nil && g.ink == ink && g.start == start && g.end == end && g.angle == angle && g.hasStart == hasStart && g.hasEnd == hasEnd {
+		el.Mask(g.mask)
 		return
 	}
 	stops := make([]ui.GradientStop, 0, 4)
@@ -171,7 +191,9 @@ func ScrollEdgeMask(el ui.Element, ink s.Color, offset, limit, start, end, angle
 	} else {
 		stops = append(stops, ui.GradientStop{Color: ink, At: 1})
 	}
-	el.Mask(ui.Mask{Image: ui.LinearGradient{Angle: angle, Stops: stops}})
+	mask := ui.Mask{Image: ui.LinearGradient{Angle: angle, Stops: stops}}
+	lastGradient = &edgeGradient{ink, start, end, angle, hasStart, hasEnd, mask}
+	el.Mask(mask)
 }
 
 // MeterReading describes a single accessible reading for a canvas-backed meter.

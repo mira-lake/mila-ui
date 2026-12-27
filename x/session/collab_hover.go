@@ -2,10 +2,12 @@ package session
 
 import (
 	"slices"
+	"strings"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/threadcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/panelchrome"
@@ -70,7 +72,13 @@ func CollabHoverCard(readData func() CollabHoverData) {
 		read = func() CollabHoverData { return CollabHoverData{} }
 	}
 	tokens := theme.TokensOf()
-	dataMemo := ui.NewMemo(read)
+	dataMemo := ui.NewMemo(func() CollabHoverData {
+		d := read()
+		if d.Completed && strings.TrimSpace(d.StatusText) == "" {
+			d.StatusText = i18n.TextFor(d.Locale, "threadPanelCollabStatusCompleted", nil)
+		}
+		return d
+	})
 	fieldsMemo := ui.NewMemoFunc(func() []panelchrome.CollabHoverField {
 		d := dataMemo.Get()
 		return panelchrome.BuildCollabHoverFields(d.Locale, panelchrome.CollabHoverMetaSpec{
@@ -89,7 +97,7 @@ func CollabHoverCard(readData func() CollabHoverData) {
 	}
 	readBody := func() string {
 		d := dataMemo.Get()
-		sub := panelchrome.CollabHoverSubtitle(d.Locale, d.StatusText, d.Completed, d.QueuePaused)
+		sub := readSubtitle()
 		return panelchrome.CollabHoverBody(d.Locale, d.Summary, sub, d.StatusText, d.Completed, d.Tone == Running)
 	}
 	fieldKeysMemo := ui.NewMemoFunc(func() []string {

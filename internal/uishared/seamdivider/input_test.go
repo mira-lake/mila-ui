@@ -48,7 +48,7 @@ func newDivider(t *testing.T, physical bool, pose ...s.Attr) *dividerFixture {
 				Key: "pane", Ref: &d.rail,
 				Read: func() seamdivider.Spec {
 					width := d.target.Get()
-					w := width.Get()
+					w := min(width.Get(), 360)
 					return seamdivider.Spec{
 						Visible: true, Physical: physical, SeamX: w, Sign: d.sign.Get(), Reset: d.reset.Get(),
 						Width: width, Shown: w,
@@ -318,5 +318,37 @@ func TestDividerDragEligibility(t *testing.T) {
 				t.Fatalf("width=%v commits=%v collapses=%d", d.width.Peek(), d.commits, d.collapses)
 			}
 		})
+	}
+}
+
+func TestDividerReleaseAtOriginCancelsArmedPreview(t *testing.T) {
+	d := newDivider(t, true)
+	d.Frame()
+	start := d.point(200)
+	d.Press(start, 0)
+	d.MoveTo(d.point(60))
+	if !d.armed.Peek() || d.width.Peek() != 120 {
+		t.Fatalf("expected armed preview at minimum, got %v", d.width.Peek())
+	}
+	// A release may reach the origin without an intervening move.
+	d.Release(start)
+	if d.width.Peek() != 200 || d.armed.Peek() || len(d.commits) != 0 || d.collapses != 0 {
+		t.Fatalf("width=%v armed=%v commits=%v collapses=%v", d.width.Peek(), d.armed.Peek(), d.commits, d.collapses)
+	}
+}
+
+func TestDividerReturnToClampedWidthPreservesPreference(t *testing.T) {
+	d := newDivider(t, true)
+	d.width.Set(500)
+	d.Frame()
+	d.Press(d.point(360), 0)
+	d.MoveTo(d.point(300))
+	if d.width.Peek() != 300 {
+		t.Fatalf("preview width = %v", d.width.Peek())
+	}
+	d.MoveTo(d.point(380))
+	d.Release(d.point(380))
+	if d.width.Peek() != 500 || len(d.commits) != 0 {
+		t.Fatalf("clamped return width=%v commits=%v", d.width.Peek(), d.commits)
 	}
 }

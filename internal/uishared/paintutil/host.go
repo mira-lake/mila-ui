@@ -27,10 +27,10 @@ func ObserveTheme(host ui.Element) ui.Reader[*theme.Tokens] {
 		if initial == nil {
 			return base
 		}
-		return ScopedTokens{Base: base, Override: ui.NewSignal(initial).OwnedWrite()}
+		return ScopedTokens{Base: base, Override: ui.NewSignal(initial).OwnedWrite(), window: weak.Make(ui.Current())}
 	}
 	obs := attachThemeObserver(base, initial, box, true, nil)
-	return ScopedTokens{Base: base, Override: obs.override}
+	return ScopedTokens{Base: base, Override: obs.override, window: obs.wp}
 }
 
 // ObserveThemeOn installs a theme-sampling Draw handler directly on an already
@@ -43,7 +43,7 @@ func ObserveThemeOn(canvas ui.Element, paint func(*ui.Painter, ui.Rect, *theme.T
 		return base
 	}
 	obs := attachThemeObserver(base, InitialThemeOverride(base.Peek()), canvas, false, paint)
-	return ScopedTokens{Base: base, Override: obs.override}
+	return ScopedTokens{Base: base, Override: obs.override, window: obs.wp}
 }
 
 func attachThemeObserver(
@@ -79,7 +79,11 @@ func attachThemeObserver(
 			o.sample(native, c.Post)
 		}
 		if paint != nil {
-			paint(p, r, PainterTokens(native, o.base.Peek()))
+			tok := o.base.Peek()
+			if !MatchesNativeTheme(native, tok) {
+				tok = NativeTokens(native, p.Preferences())
+			}
+			paint(p, r, tok)
 		}
 	})
 	return o
