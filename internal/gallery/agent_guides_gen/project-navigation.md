@@ -29,7 +29,7 @@ Experimental navigation for projects, Git worktrees and sessions.
 - Pass a reactive `projects` getter or signal to `sidebar.WorkspaceTree` and call `WorkspaceFilterState.Track()` before `FilterProjects`; call `WorkspaceFilterState.Invalidate()` after direct search/preference edits and `ArchivedSessionsState.Invalidate()` after direct `Query`/`BatchMode` edits.
 - Row and tail callbacks (`OnProjectRow`, `OnWorktreeRow`, `OnSessionRow`, `OnProjectTail`, `OnWorktreeTail`, `OnSessionTail`) mount once. Attach overlays to `row ui.Element` with reactive getters by ID.
 - Use one `*hovercard.Scope` per tree and `Dismiss()` for previews. Keep `sidebar.ArchivedSessionsState` per source or call `DismissTransient()` before switching. It clears selection and cancels gestures and receipts. Search and expansion persist. Retire with `ArchivedSessionsState.Close()`.
-- `OnRestoreAsync(ids, complete)` overrides `OnRestore`. Call `complete(err)` once on the UI thread, nil only for full success. Publish list changes for all actions, including partial results.
+- In `OnRestore(ids, complete)`, call `complete(err)` once on the UI thread for the entire request. Pass nil only for full success. Publish list changes for all actions, including partial results.
 - Host owns tree data, unread flags (`session.HasUnread`), per-session `undobutton.State` (`Reset()` to clear timers/pending state; watch `Settled`), per-row `menu.ActionMenuState` (`Dismiss()` to close popups), `sidebar.WorkspacePrefs` (`OnPrefsChange`), `sidebar.WorkspaceFilterState`, and `OnProjectToggle`/`OnWorktreeToggle`.
 
 ## Key Contracts & Pitfalls

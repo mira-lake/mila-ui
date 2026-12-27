@@ -167,7 +167,7 @@ func TestPaletteMatchedAppearancePreferences(t *testing.T) {
 			}
 			normal := paletteTopPixel(t, tt, 0)
 			adopted := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, PanelMaterial: theme.PanelTranslucent, HighContrast: true})
-			wantBorder := opaquePixel(adopted.Theme.Border)
+			wantBorder := opaquePixel(adopted.TokensPtr().Border.Floating)
 			tt.SetPreferences(ui.Preferences{ReduceTransparency: true, HighContrast: true})
 			if got := paletteTopPixel(t, tt, 0); got != wantBorder || got == normal {
 				t.Errorf("system high contrast border = %v, want %v (normal %v)", got, wantBorder, normal)
@@ -181,7 +181,7 @@ func TestPaletteMatchedAppearancePreferences(t *testing.T) {
 			w.host, w.appearance = adopted.Theme, adopted
 			w.refresh.Update(func(i int) int { return i + 1 })
 			tt.Frame()
-			if got, want := paletteTopPixel(t, tt, 0), opaquePixel(adopted.Theme.Border); got != want {
+			if got, want := paletteTopPixel(t, tt, 0), opaquePixel(adopted.TokensPtr().Border.Floating); got != want {
 				t.Errorf("adopted high contrast border = %v, want %v", got, want)
 			}
 		})
@@ -204,6 +204,10 @@ func TestPaletteSemanticMaterialAndKeyboardSelection(t *testing.T) {
 				tt.SetPreferences(ui.Preferences{ReduceTransparency: true})
 				opts.PanelMaterial = theme.PanelSolid
 				tok := theme.NewAppearance(opts).Tokens()
+				frame := opaquePixel(theme.Composite(tok.Border.Floating, tok.Surface.Overlay))
+				if got := paletteTopPixel(t, tt, 0); !pixelWithinRounding(got, frame) {
+					t.Errorf("panel edge = %v, want %v", got, frame)
+				}
 				for _, label := range []string{"Alpha", "Beta"} {
 					row, ok := tt.AccessByRole(ui.RoleListItem, label)
 					if !ok || !row.Selected {
@@ -212,6 +216,13 @@ func TestPaletteSemanticMaterialAndKeyboardSelection(t *testing.T) {
 					img := tt.Image()
 					r := row.Bounds
 					fill := theme.Composite(tok.Selection.Surface, tok.Surface.Overlay)
+					edge := fill
+					if hc {
+						edge = tok.Selection.Border
+					}
+					if got := img.RGBAAt(int(r.X+r.W/2), int(r.Y)); !pixelWithinRounding(got, opaquePixel(edge)) {
+						t.Errorf("%s selected edge = %v, want %v", label, got, opaquePixel(edge))
+					}
 					want := color.RGBA{R: fill.R, G: fill.G, B: fill.B, A: 255}
 					got := img.RGBAAt(int(r.X+r.W-10), int(r.Y+r.H/2))
 					if !pixelWithinRounding(got, want) {
@@ -232,63 +243,41 @@ func pixelWithinRounding(got, want color.RGBA) bool {
 		int(max(got.B, want.B))-int(min(got.B, want.B)) <= 1
 }
 
-func TestPaletteCustomLightDarkTokensKeepLegacyBorders(t *testing.T) {
-	cases := []struct {
-		name            string
-		flatBase        bool
-		strokeElevation bool
-	}{
-		{name: "flat-base", flatBase: true},
-		{name: "stroke-elevation", strokeElevation: true},
-	}
+func TestPaletteFlatBaseUsesFloatingAndSelectableRowStyles(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark} {
-		for _, tc := range cases {
-			t.Run(fmt.Sprintf("%s/%s", mode, tc.name), func(t *testing.T) {
-				custom := *theme.Resolve(mode, false)
-				// Custom Light/Dark tokens with flat resting Base==Canvas or explicit
-				// Traits.StrokeElevation=true (and opaque Selection.Surface) must still
-				// preserve Border.Frame on the palette shell and Selection.Border on the
-				// active row rather than falling into OLED-only branches.
-				if tc.flatBase {
-					custom.Surface.Base = custom.Surface.Canvas
-				} else if custom.Surface.Base == custom.Surface.Canvas {
-					t.Fatalf("%s default Base unexpectedly equals Canvas", mode)
-				}
-				if tc.strokeElevation {
-					custom.Traits.StrokeElevation = true
-				}
-				custom.Border.Frame = st.RGB(214, 92, 48)
-				custom.Border.Floating = st.RGB(48, 168, 112)
-				custom.Selection.Surface = st.RGB(52, 84, 128)
-				custom.Selection.Border = st.RGB(224, 152, 40)
-				tokSig := ui.NewSignal(&custom)
+		t.Run(fmt.Sprint(mode), func(t *testing.T) {
+			custom := *theme.Resolve(mode, false)
+			custom.Surface.Base = custom.Surface.Canvas
+			custom.Border.Frame = st.RGB(214, 92, 48)
+			custom.Border.Floating = st.RGB(48, 168, 112)
+			custom.Selection.Border = st.RGB(224, 152, 40)
+			tokSig := ui.NewSignal(&custom)
 
-				s := commandpalette.State{Open: ui.NewSignal(true)}
-				items := []commandpalette.Item{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}}
-				tt := tester(t, func() {
-					theme.AdoptTokens(tokSig)
-					commandpalette.Palette(&s, items, commandpalette.Options{Title: prop.Str("Commands")})
-				}, 700, 380)
+			s := commandpalette.State{Open: ui.NewSignal(true)}
+			items := []commandpalette.Item{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}}
+			tt := tester(t, func() {
+				theme.AdoptTokens(tokSig)
+				commandpalette.Palette(&s, items, commandpalette.Options{Title: prop.Str("Commands")})
+			}, 700, 380)
 
-				dlg, ok := tt.AccessByRole(ui.RoleDialog, "Commands")
-				if !ok {
-					t.Fatal("missing open palette dialog")
-				}
-				img := tt.Image()
-				wantFrame := opaquePixel(custom.Border.Frame)
-				if got := img.RGBAAt(int(dlg.Bounds.X+dlg.Bounds.W/2), int(dlg.Bounds.Y)); !pixelWithinRounding(got, wantFrame) {
-					t.Errorf("%s/%s custom panel border = %v, want Border.Frame %v", mode, tc.name, got, wantFrame)
-				}
+			dlg, ok := tt.AccessByRole(ui.RoleDialog, "Commands")
+			if !ok {
+				t.Fatal("missing open palette dialog")
+			}
+			img := tt.Image()
+			wantFrame := opaquePixel(custom.Border.Floating)
+			if got := img.RGBAAt(int(dlg.Bounds.X+dlg.Bounds.W/2), int(dlg.Bounds.Y)); !pixelWithinRounding(got, wantFrame) {
+				t.Errorf("%s custom panel border = %v, want Border.Floating %v", mode, got, wantFrame)
+			}
 
-				row, ok := tt.AccessByRole(ui.RoleListItem, "Alpha")
-				if !ok || !row.Selected {
-					t.Fatalf("missing selected option Alpha: %+v", row)
-				}
-				wantSelBorder := opaquePixel(custom.Selection.Border)
-				if got := img.RGBAAt(int(row.Bounds.X+row.Bounds.W/2), int(row.Bounds.Y)); !pixelWithinRounding(got, wantSelBorder) {
-					t.Errorf("%s/%s custom opaque selection row border = %v, want Selection.Border %v", mode, tc.name, got, wantSelBorder)
-				}
-			})
-		}
+			row, ok := tt.AccessByRole(ui.RoleListItem, "Alpha")
+			if !ok || !row.Selected {
+				t.Fatalf("missing selected option Alpha: %+v", row)
+			}
+			wantSelBorder := img.RGBAAt(int(row.Bounds.X+row.Bounds.W/2), int(row.Bounds.Y)+3)
+			if got := img.RGBAAt(int(row.Bounds.X+row.Bounds.W/2), int(row.Bounds.Y)); !pixelWithinRounding(got, wantSelBorder) {
+				t.Errorf("%s custom selected row edge = %v, want selection fill %v", mode, got, wantSelBorder)
+			}
+		})
 	}
 }

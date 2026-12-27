@@ -32,7 +32,7 @@ func TestArchivedRestoreDuringTemporaryDisable(t *testing.T) {
 						RestoreUndo: 200 * time.Millisecond,
 						DeleteHold:  400 * time.Millisecond,
 						OnDelete:    func([]string) { t.Error("disabled hold submitted") },
-						OnRestoreAsync: func(ids []string, done func(error)) {
+						OnRestore: func(ids []string, done func(error)) {
 							if !slices.Equal(ids, []string{"a"}) {
 								t.Errorf("restore IDs = %v", ids)
 							}
@@ -164,7 +164,7 @@ func TestArchivedRetiringMountCannotRepublish(t *testing.T) {
 	}
 }
 
-func TestArchivedSessionsViewRestoreWithoutReceiptStaysRetryable(t *testing.T) {
+func TestArchivedSessionsViewRejectedRestoreStaysRetryable(t *testing.T) {
 	var state sidebar.ArchivedSessionsState
 	t.Cleanup(state.Close)
 	calls := 0
@@ -173,20 +173,24 @@ func TestArchivedSessionsViewRestoreWithoutReceiptStaysRetryable(t *testing.T) {
 			{ID: "a", Title: "Plan", ProjectLabel: "Notes"},
 		}, sidebar.ArchivedSessionsOptions{
 			RestoreUndo: 100 * time.Millisecond,
-			OnRestore:   func([]string) { calls++ },
+			OnRestore:   func(_ []string, complete func(error)) { calls++; complete(errors.New("rejected")) },
 		})
 	}, testkit.WithSize(960, 540), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	h.Frame()
 	for attempt := 1; attempt <= 2; attempt++ {
-		h.MustClick("Restore")
+		if attempt == 1 {
+			h.MustClick("Restore")
+		} else {
+			h.MustClick("Restore failed, retry · Plan")
+		}
 		h.Advance(150 * time.Millisecond)
 		h.Frame()
 		if calls != attempt {
 			t.Fatalf("restore calls = %d, want %d", calls, attempt)
 		}
 		if _, ok := h.Find("Restored · Plan"); ok {
-			t.Fatal("an unchanged record showed success without a host receipt")
+			t.Fatal("a rejected restore showed success")
 		}
 	}
 }
@@ -204,8 +208,7 @@ func TestArchivedSessionsViewRestoreReceipts(t *testing.T) {
 			sidebar.ArchivedSessionsView(&state, entries, sidebar.ArchivedSessionsOptions{
 				Mode:        sidebar.ArchivedSessionsRecycleBin,
 				RestoreUndo: 150 * time.Millisecond,
-				OnRestore:   func([]string) { t.Error("called both restore handlers") },
-				OnRestoreAsync: func(ids []string, complete func(error)) {
+				OnRestore: func(ids []string, complete func(error)) {
 					if !slices.Equal(ids, []string{"a"}) {
 						t.Errorf("restore IDs = %v", ids)
 					}
@@ -312,7 +315,7 @@ func TestArchivedSessionsViewAsyncGroupAndBatchRestore(t *testing.T) {
 		sidebar.ArchivedSessionsView(&state, entries, sidebar.ArchivedSessionsOptions{
 			Mode:        sidebar.ArchivedSessionsMoveToRecycleBin,
 			RestoreUndo: 100 * time.Millisecond,
-			OnRestoreAsync: func(ids []string, done func(error)) {
+			OnRestore: func(ids []string, done func(error)) {
 				slices.Sort(ids)
 				calls = append(calls, ids)
 				complete = done
@@ -364,8 +367,14 @@ func TestArchivedSessionsViewAsyncGroupAndBatchRestore(t *testing.T) {
 		t.Fatalf("batch restore calls = %v", calls)
 	}
 	entries.Set(all[1:])
+	h.Frame()
+	_ = h.Announcements()
+	complete(partial)
 	complete(partial)
 	h.Frame()
+	if got := h.Announcements(); !slices.Equal(got, []string{"恢复失败，重试"}) {
+		t.Errorf("batch failure announcements = %v", got)
+	}
 	if h.HasText("Plan") || !h.HasText("Log") {
 		t.Fatal("batch feedback did not follow the host list")
 	}
@@ -374,6 +383,14 @@ func TestArchivedSessionsViewAsyncGroupAndBatchRestore(t *testing.T) {
 	if len(calls) != 5 || !slices.Equal(calls[4], []string{"b"}) {
 		t.Fatalf("batch retry calls = %v", calls)
 	}
+	state.DismissTransient()
+	complete(partial)
+	h.Frame()
+	if slices.Contains(h.Announcements(), "恢复失败，重试") {
+		t.Fatal("dismissed batch announced failure")
+	}
+	h.MustClick("选择 Log")
+	h.MustClick("恢复")
 	complete(nil)
 	entries.Set(nil)
 	h.Frame()
@@ -409,7 +426,7 @@ func TestArchivedGroupIdentityRestore(t *testing.T) {
 				sidebar.ArchivedSessionsView(&state, entries, sidebar.ArchivedSessionsOptions{
 					Mode:        sidebar.ArchivedSessionsRecycleBin,
 					RestoreUndo: 150 * time.Millisecond,
-					OnRestoreAsync: func(ids []string, done func(error)) {
+					OnRestore: func(ids []string, done func(error)) {
 						if !slices.Equal(ids, []string{"a"}) {
 							t.Fatalf("restoring %q submitted %v, want only [a]", tc.group, ids)
 						}

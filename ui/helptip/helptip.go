@@ -179,6 +179,7 @@ func HelpTip(o Options) ui.Element {
 			_, nativeRing := triggerShape(tok)
 			btn.FocusRing(nativeRing)
 		})
+		var selectedRow paintutil.SelectedRow
 		btn.Style(s.Dynamic(func() s.Attr {
 			tok := tokens.Get()
 			active := popOpen != nil && popOpen.Get()
@@ -192,7 +193,7 @@ func HelpTip(o Options) ui.Element {
 			hoverInk := tok.Text.Primary
 			recipe := tok.Recipes.QuietInteractive
 			if active {
-				recipe = tok.Recipes.SelectedRow
+				recipe = selectedRow.Style(tok)
 				restInk, hoverInk = tok.Selection.Mark, tok.Selection.Mark
 			}
 

@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/searchmatch"
@@ -22,7 +23,7 @@ type paletteDialog struct {
 func (d *paletteDialog) bind(el ui.Element, action func(), onPress func(bool)) {
 	c := ui.Current()
 	alive := mount.Alive()
-	visible := el.InView(ui.InViewOptions{})
+	gate := overlay.TrackAvailability(el, nil, nil)
 	var press struct {
 		pointerActive, primaryDown, awaitingRelease, clearPosted bool
 		generation                                               uint64
@@ -95,7 +96,7 @@ func (d *paletteDialog) bind(el ui.Element, action func(), onPress func(bool)) {
 				return
 			}
 		}
-		if visible.Peek() {
+		if gate.Peek().InView {
 			action()
 		}
 	})
@@ -271,12 +272,7 @@ func (d *paletteDialog) renderOption(id string, choose func(string)) {
 		s.Background(fillFn),
 		s.BorderWidth(1),
 		paintutil.ControlRadius(tok),
-		s.BorderColor(func() s.Color {
-			if selected.Get() {
-				return tok.Get().OptionSelectionBorder()
-			}
-			return rowSurface().Border
-		}),
+		s.BorderColor(func() s.Color { return rowSurface().Border }),
 	)
 	rtl := ui.NewMemo(func() bool { return c.Direction() == ui.RightToLeft })
 	type optionPaintSnap struct {

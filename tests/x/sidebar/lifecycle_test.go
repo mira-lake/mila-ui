@@ -145,7 +145,7 @@ func TestArchivePendingRestoreDoesNotFollowReusedIDs(t *testing.T) {
 				return entries
 			}, sidebar.ArchivedSessionsOptions{
 				RestoreUndo: 300 * time.Millisecond,
-				OnRestore:   func([]string) { callbacks = append(callbacks, id) },
+				OnRestore:   func(_ []string, complete func(error)) { callbacks = append(callbacks, id); complete(nil) },
 			})
 		})
 	}, testkit.WithoutTheme(), testkit.WithSize(1000, 600)).Tester

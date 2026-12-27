@@ -71,18 +71,6 @@ func finishEnqueue(s *State, created composercore.TurnBlock) TurnBlock {
 	return snapshotTurnBlock(created)
 }
 
-// RevealBlock scrolls the horizontal orchestration rail to bring blockID into
-// view on the next layout pass if that block is present. Use this after
-// user-initiated enqueue controls outside Options.OnSubmit; programmatic
-// appends leave the current scroll anchor intact.
-func (s *State) RevealBlock(blockID string) {
-	if s == nil || s.closed || blockID == "" || s.orch.orchestration.IndexOf(blockID) < 0 {
-		return
-	}
-	s.orch.orchRevealID = blockID
-	s.queueChanged()
-}
-
 func sameCoreBatchProgress(a, b *composercore.BatchProgress) bool {
 	if a == nil || b == nil {
 		return a == b

@@ -244,7 +244,7 @@ func toolHeaderPalette(
 	o *Options, receipt *toolHeaderStatus, tokens ui.Reader[*theme.Tokens],
 	state ui.Reader[*cardcore.HeaderState], hovered ui.Reader[bool],
 ) (ui.Reader[*toolHeaderColors], func(*ui.Painter, *theme.Tokens) s.Color) {
-	iconColor, dynamicColor := o.IconColor, o.DynamicIconColor
+	iconColor := o.IconColor
 	iconTone := o.IconTone
 	iconTint := o.IconTint
 	busyIconAccent := o.BusyIconAccent
@@ -252,9 +252,9 @@ func toolHeaderPalette(
 
 	resolve := func(pt *ui.Painter, tok *theme.Tokens) (cardcore.HeaderPresentation, s.Color, s.Color) {
 		hs := state.Get()
-		ic := iconColor
-		if dynamicColor != nil {
-			ic = dynamicColor()
+		var ic s.Color
+		if iconColor != nil {
+			ic = iconColor()
 		}
 		ic = paintutil.PainterColor(pt, tok, ic)
 		var sc s.Color

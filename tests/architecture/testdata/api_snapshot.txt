@@ -7178,7 +7178,6 @@ pkg ui/theme
     field Dialog style.Attr
     field FloatingOpaque style.Attr
     field QuietInteractive style.Attr
-    field SelectedRow style.Attr
     method (*Recipes) SelectableRow(selected bool, hovered bool, pressed bool, focused bool, disabled bool) RowSurface
     method (*Recipes) ValidFor(tok *Tokens) bool
   type RowSurface struct
@@ -7316,7 +7315,6 @@ pkg ui/theme
     method (Tokens) FloatingCardStyle() style.Attr
     method (Tokens) FloatingElevationStyle() style.Attr
     method (Tokens) FloatingFillFor(bg style.Color) style.Color
-    method (Tokens) FloatingFrameBorder() style.Color
     method (Tokens) FloatingMaterial() ui.Material
     method (Tokens) FloatingMaterialFor(bg style.Color) ui.Material
     method (Tokens) FloatingStyle() style.Attr
@@ -7330,7 +7328,6 @@ pkg ui/theme
     method (Tokens) OLEDFrameBorder(state OLEDFrameState) style.Color
     method (Tokens) OLEDFrameStyle(radius float32, state OLEDFrameState) style.Attr
     method (Tokens) OpaqueFloating() bool
-    method (Tokens) OptionSelectionBorder() style.Color
     method (Tokens) PaintFocusRing(p *ui.Painter, r ui.Rect, radius float32, invalid bool)
     method (Tokens) PaintSelectionMark(p *ui.Painter, r ui.Rect, dir ui.Direction)
     method (Tokens) PaintedFocusColors(invalid bool) (ring style.Color, halo style.Color)
@@ -8119,7 +8116,6 @@ pkg x/composer
     method (*State) ReplaceDraft(text string)
     method (*State) ReplaceDraftWithReferences(text string, refs []Reference)
     method (*State) RestorePastedSnippet(id string) bool
-    method (*State) RevealBlock(blockID string)
     method (*State) SelectDraftSlot(index int) bool
     method (*State) SetDockCollapsed(collapsed bool)
     method (*State) SetExpanded(expanded bool)
@@ -9410,8 +9406,7 @@ pkg x/sidebar
     field MaxWidth float32
     field RestoreUndo time.Duration
     field DeleteHold time.Duration
-    field OnRestore func(ids []string)
-    field OnRestoreAsync func(ids []string, complete func(error))
+    field OnRestore func(ids []string, complete func(error))
     field OnDelete func(ids []string)
     field OnClose func()
   type ArchivedSessionsState struct
@@ -10378,8 +10373,7 @@ pkg x/toolcall
     field NameWidth float32
     field Icon *ui.SVG
     field StatusIcon func() *ui.SVG
-    field IconColor style.Color
-    field DynamicIconColor func() style.Color
+    field IconColor func() style.Color
     field StatusColor func() style.Color
     field IconTone IconTone
     field IconTint theme.Tint

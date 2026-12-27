@@ -83,15 +83,11 @@ type ArchivedSessionsOptions struct {
 	RestoreUndo time.Duration
 	// DeleteHold sets the continuous hold duration required to confirm single-row removal; <= 0 uses the default.
 	DeleteHold time.Duration
-	// OnRestore runs with one or more session IDs when the user restores a
-	// single session, a project/worktree group, or a batch selection. The
-	// updated list provides feedback. Returning does not signal success.
-	OnRestore func(ids []string)
-	// OnRestoreAsync takes precedence over OnRestore. Call complete once on
-	// the UI thread for the entire request. Pass nil only if all IDs succeeded,
-	// and an error for rejection, cancellation or partial failure. Row and
-	// group buttons wait for this receipt. Batch feedback uses the list alone.
-	OnRestoreAsync func(ids []string, complete func(error))
+	// OnRestore requests a row, group or batch restore. Call complete once on
+	// the UI thread, passing nil only if all IDs succeeded and an error for
+	// rejection, cancellation or partial failure. Publish updated entries
+	// even for partial results. Row and group buttons wait for the receipt.
+	OnRestore func(ids []string, complete func(error))
 	// OnDelete requests permanent deletion or, in ArchivedSessionsMoveToRecycleBin
 	// mode, a move to the recycle bin after a row hold or bulk confirmation.
 	// Publish the resulting entries to reflect the outcome.
@@ -659,7 +655,7 @@ func archivedIDs(targets []ArchivedSession) []string {
 }
 
 func (v *archiveView) canRestore() bool {
-	return v.o.OnRestoreAsync != nil || v.o.OnRestore != nil
+	return v.o.OnRestore != nil
 }
 
 func (v *archiveView) bulkActions() []selectionbar.Action {
@@ -683,13 +679,21 @@ func (v *archiveView) bulkActions() []selectionbar.Action {
 				}
 				if ids := s.checkedSessionIDs(); len(ids) > 0 {
 					s.tree.SetAllChecked(false)
-					if v.o.OnRestoreAsync != nil {
-						// The selection bar disappears on submission. Only the list
-						// reflects batch results, including partial success.
-						v.o.OnRestoreAsync(ids, func(error) {})
-					} else {
-						v.o.OnRestore(ids)
-					}
+					epoch := s.actionEpoch.Peek()
+					done := false
+					v.o.OnRestore(ids, func(err error) {
+						if done {
+							return
+						}
+						done = true
+						// Selection clears on submission. Announce failure even when
+						// the host has already removed successful rows.
+						if err != nil && v.ownsState() && s.actionEpoch.Peek() == epoch {
+							if c := v.c.Value(); c != nil {
+								c.Announce(v.tr("archivedSessionsRestoreFailed", nil))
+							}
+						}
+					})
 				}
 			},
 		})
@@ -862,12 +866,7 @@ func (v *archiveView) restoreButton(id string, duration time.Duration) {
 				return
 			}
 			ids := archivedIDs(restore.targets)
-			if v.o.OnRestoreAsync != nil {
-				v.o.OnRestoreAsync(ids, func(err error) { st.Complete(ticket, err) })
-				return
-			}
-			v.o.OnRestore(ids)
-			st.Reset()
+			v.o.OnRestore(ids, func(err error) { st.Complete(ticket, err) })
 		},
 	})
 }

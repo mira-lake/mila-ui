@@ -142,9 +142,8 @@ the host finishes each operation. Only the host changes records.
 
 A row or group restore starts an undo window. Activate again or press
 Escape while focused to cancel. A batch restore submits immediately.
-`OnRestore(ids)` relies on the updated list for feedback.
-`OnRestoreAsync(ids, complete)` takes precedence when supplied. Call
-`complete(err)` once on the UI thread for the entire request, including
+In `OnRestore(ids, complete)`, call `complete(err)` once on the UI thread
+for the entire request, including
 synchronous rejection. Pass an error for cancellation or any failed ID.
 Pass `nil` only when every ID succeeded. Post background results through
 `Window.Update` and keep error details in the host.
@@ -155,7 +154,7 @@ A change to the target records during a press cancels that press, including
 group and batch actions. Changed group membership, changed records, dismissal
 or unmount invalidate pending restores. Late and duplicate receipts have no
 effect. The batch toolbar clears selection on submission and the list
-reflects partial results.
+reflects partial results. Batch failures trigger a screen reader announcement.
 
 ## Unread independently of execution
 

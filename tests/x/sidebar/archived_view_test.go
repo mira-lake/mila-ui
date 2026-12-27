@@ -39,7 +39,8 @@ func TestArchivedSessionsViewSearchRestoreAndBulkDeleteConfirm(t *testing.T) {
 		}, sidebar.ArchivedSessionsOptions{
 			RestoreUndo: 300 * time.Millisecond,
 			DeleteHold:  250 * time.Millisecond,
-			OnRestore: func(ids []string) {
+			OnRestore: func(ids []string, complete func(error)) {
+				defer complete(nil)
 				defer data.refresh()
 				restored = append(restored, ids...)
 				entries = slices.DeleteFunc(entries, func(e sidebar.ArchivedSession) bool {
@@ -246,8 +247,12 @@ func TestArchivedSessionsViewBulkDeleteInvalidatesOnSwapRemovalOrDisable(t *test
 				data.track()
 				return entries
 			}, sidebar.ArchivedSessionsOptions{
-				OnRestore: func(ids []string) { defer data.refresh(); restored = append(restored, ids...) },
-				OnDelete:  func(ids []string) { defer data.refresh(); deleted = append(deleted, ids...) },
+				OnRestore: func(ids []string, complete func(error)) {
+					defer complete(nil)
+					defer data.refresh()
+					restored = append(restored, ids...)
+				},
+				OnDelete: func(ids []string) { defer data.refresh(); deleted = append(deleted, ids...) },
 			}).Disabled(func() bool { data.track(); return disabled })
 		}, testkit.WithoutTheme(), testkit.WithSize(1024, 640), testkit.WithReduceMotion(true)).Tester
 
@@ -297,7 +302,8 @@ func TestArchivedSessionsViewGroupRestoreCancelsWhenMembersChange(t *testing.T) 
 			return entries
 		}, sidebar.ArchivedSessionsOptions{
 			RestoreUndo: 300 * time.Millisecond,
-			OnRestore: func(ids []string) {
+			OnRestore: func(ids []string, complete func(error)) {
+				defer complete(nil)
 				defer data.refresh()
 				restored = append(restored, ids...)
 				entries = slices.DeleteFunc(entries, func(e sidebar.ArchivedSession) bool {
@@ -392,7 +398,11 @@ func TestArchivedSessionsViewRestoreCommitDoesNotReplayAcrossHostSwap(t *testing
 					return entriesB
 				}, sidebar.ArchivedSessionsOptions{
 					RestoreUndo: 250 * time.Millisecond,
-					OnRestore:   func(ids []string) { defer data.refresh(); restoredB = append(restoredB, ids...) },
+					OnRestore: func(ids []string, complete func(error)) {
+						defer complete(nil)
+						defer data.refresh()
+						restoredB = append(restoredB, ids...)
+					},
 				})
 				return
 			}
@@ -402,7 +412,7 @@ func TestArchivedSessionsViewRestoreCommitDoesNotReplayAcrossHostSwap(t *testing
 				return entriesA
 			}, sidebar.ArchivedSessionsOptions{
 				RestoreUndo: 250 * time.Millisecond,
-				OnRestoreAsync: func(ids []string, complete func(error)) {
+				OnRestore: func(ids []string, complete func(error)) {
 					restoredA = append(restoredA, ids...)
 					completeA = complete
 				},
@@ -520,7 +530,7 @@ func TestArchivedSessionsViewDynamicEntriesAfterCloseDoesNotPanicOrFireCallbacks
 		ui.Current().SetTheme(theme.Theme(false))
 		sidebar.ArchivedSessionsView(&st, entriesSig, sidebar.ArchivedSessionsOptions{
 			RestoreUndo: 100 * time.Millisecond,
-			OnRestore:   func([]string) { restores++ },
+			OnRestore:   func(_ []string, complete func(error)) { restores++; complete(nil) },
 			OnDelete:    func([]string) { deletes++ },
 			OnClose:     func() { closes++ },
 		})
