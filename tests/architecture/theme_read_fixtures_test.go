@@ -399,3 +399,62 @@ func TestThemeReadAssignedWeight(t *testing.T) {
 		t.Error("ignored assigned package weight")
 	}
 }
+
+func TestRecipeValueShapes(t *testing.T) {
+	f := appearanceFixture(t, `import (
+ s "github.com/egoist/mygo/style"
+ "github.com/egoist/mygo/ui"
+ "github.com/mira-lake/mila-ui/ui/theme"
+ "github.com/mira-lake/mila-ui/internal/uikernel/menucore"
+ )
+ type Plan struct { Ink s.Color; Width float32; Draw bool; Style s.Attr }
+ func Face(t *theme.Tokens, n *ui.Theme, c s.Color, v theme.ValueScaleSpec, tone theme.Tone, active bool, size int, x float32, a [2]s.Color, p menucore.ItemStylePalette) (Plan, s.Attr, menucore.ItemStylePalette, [2]s.Color, theme.Tone, theme.ValueScaleSpec) {
+ return Plan{}, s.Attr{}, p, a, tone, v
+ }
+ func Outline() (s.Color,float32,bool) { return s.Color{},0,false }`)
+	if bad := invalidRecipeExports(f); len(bad) != 0 {
+		t.Errorf("rejected paint values: %v", bad)
+	}
+	for _, typ := range []string{"func()", "chan bool", "any", "map[int]int", "[]int", "*bool", "[2]*bool", "struct{P *bool}"} {
+		f := appearanceFixture(t, fmt.Sprintf(`type Plan struct{ Bad %[1]s }
+ func Leak() %[1]s {panic(0)}
+ func Wrapped() Plan {panic(0)}`, typ))
+		if bad := invalidRecipeExports(f); len(bad) != 3 {
+			t.Errorf("unsafe result %s: %v", typ, bad)
+		}
+	}
+}
+
+func TestRecipeDecisionFlow(t *testing.T) {
+	const src = `import (
+ s "github.com/egoist/mygo/style"
+ "github.com/egoist/mygo/ui"
+ )
+ type Plan struct { NativeRing bool; Ink s.Color }
+ func Ring() Plan{return Plan{}}
+ func Outline()(s.Color,float32,bool){return s.Color{},0,true}
+ func paint(e ui.Element,p *ui.Painter,r ui.Rect){
+ %s
+ }`
+	for _, tc := range []struct {
+		body  string
+		valid bool
+	}{
+		{"c,w,draw:=Outline();if !draw{return};p.Border(r,c,w,0)", true},
+		{"c,w,draw:=Outline();if draw{p.Border(r,c,w,0)}", true},
+		{"e.FocusRing(Ring().NativeRing)", true},
+		{"v:=Ring();e.FocusRing(v.NativeRing);p.Fill(r,v.Ink,0)", true},
+		{"c,w,draw:=Outline();if draw{c=s.Transparent};p.Border(r,c,w,0)", false},
+		{"c,w,draw:=Outline();if !draw{return};c=s.Transparent;p.Border(r,c,w,0)", false},
+		{"v:=Ring();if v.NativeRing{v.Ink=s.Transparent}", false},
+		{"v:=Ring();other:=v;e.FocusRing(other.NativeRing)", false},
+		{"f:=Outline;_,_,_=f()", false},
+		{"_,_,draw:=Outline();_=&draw", false},
+		{"_,_,draw:=Outline();if draw{e.FocusRing(false)}", false},
+	} {
+		f := appearanceFixture(t, fmt.Sprintf(src, tc.body))
+		if validRecipeConsumers(f, "fixture") != tc.valid {
+			t.Errorf("unexpected decision flow: %s", tc.body)
+		}
+	}
+}
