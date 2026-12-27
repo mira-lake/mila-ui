@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/expandabletext"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -103,17 +104,17 @@ type Options struct {
 
 type message struct {
 	Options
-	text     ui.Reader[string]
-	queued   ui.Reader[bool]
-	lines    int
-	maxWidth float32
-	align    s.Alignment
-	runs     ui.Reader[*paragraph]
-	expanded *ui.Signal[bool]
-	tokens   ui.Reader[*theme.Tokens]
-	locale   func() string
-	rtl      ui.Reader[bool]
-	rowSize  ui.Reader[ui.Size]
+	text      ui.Reader[string]
+	queued    ui.Reader[bool]
+	lines     int
+	maxWidth  float32
+	align     s.Alignment
+	runs      ui.Reader[*paragraph]
+	expanded  *ui.Signal[bool]
+	tokens    ui.Reader[*theme.Tokens]
+	locale    func() string
+	rtl       ui.Reader[bool]
+	chipWidth ui.Reader[float32]
 }
 
 func resolveAlignment(a Alignment) s.Alignment {
@@ -174,14 +175,16 @@ func Bubble(o Options) ui.Element {
 		align:    align,
 		expanded: expanded,
 		tokens:   tokens,
-		rowSize:  root.Size(),
 		rtl:      rtl,
 		locale:   func() string { return i18n.ResolveLocaleIn(c) },
 	}
 	m.queued = ui.NewMemo(func() bool { return prop.ReadBool(o.Queued) })
 	m.text = ui.NewMemo(func() string { return prop.ReadText(o.Text) })
-	if len(o.InlineTags) > 0 || o.InlineTagsReader != nil {
-		m.runs = ui.NewMemoFunc(func() *paragraph { return m.paragraph() }, nil)
+	if o.Content == nil && (len(o.InlineTags) > 0 || o.InlineTagsReader != nil) {
+		size := root.Size()
+		// Height changes during disclosure must not invalidate every chip.
+		m.chipWidth = ui.NewMemo(func() float32 { return m.availableChipWidth(size.Get().Width) })
+		m.runs = readers.MemoFunc(func() *paragraph { return m.paragraph() }, nil)
 	}
 
 	root.Children(func() {
