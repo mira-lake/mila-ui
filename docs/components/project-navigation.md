@@ -136,11 +136,13 @@ overrides the localized heading. Omit `OnDelete` to hide removal actions.
 | `sidebar.ArchivedSessionsRecycleBin` | Sessions in the recycle bin | Permanent deletion |
 
 Supply `ArchivedAtLabel` and `ArchivedAtOrder` for the time the session
-entered that collection. A continuous hold confirms a single removal.
+entered that collection. A continuous hold (`ArchivedSessionsOptions.DeleteHold`,
+`<= 0` defaults to `DefaultSessionDeleteHoldDuration`) confirms a single removal.
 A batch requires dialog confirmation. Publish the resulting entries as
 the host finishes each operation. Only the host changes records.
 
-A row or group restore starts an undo window. Activate again or press
+A row or group restore starts an undo window (`ArchivedSessionsOptions.RestoreUndo`,
+`<= 0` uses the default). Activate again or press
 Escape while focused to cancel. A batch restore submits immediately.
 In `OnRestore(ids, complete)`, call `complete(err)` once on the UI thread
 for the entire request, including
@@ -240,13 +242,13 @@ triggers, composing `hovercard.HoverCard` with the shared
 (`80ms`) warm-handoff debounce so pointer sweeps across dense navigation rows
 do not flash heavy overlays.
 
-- `sidebar.SessionHoverCard` groups identity and status, caller-ordered
-  metadata `Fields`, and a summary of active and total subagents. Unread
+- `sidebar.SessionHoverCard` groups identity (`Program`, `ProgramIcon`, `Title`, `WorktreeBranch`) and status (`Status`, `StatusSummary`), caller-ordered
+  metadata `Fields`, `Workers` (up to four active or recent subagent rows), and a summary of `ActiveWorkers` and `FamilyWorkers`. Unread
   replies and `QueuePaused` can appear alongside execution status. Supply
   `OnOpenFamily` to let users open the collaboration panel. Pin, rename and
   archive stay in the row menu.
-- `sidebar.WorktreeHoverCard` shows branch sync, uncommitted changes, session
-  counts, active shells, and the host and path. The card shows the total
+- `sidebar.WorktreeHoverCard` shows branch sync (`SyncSummary`), uncommitted changes (`Clean`, `ChangeSummary` overriding the default summary for either `Clean` state), session
+  counts (`SessionCount`, `RunningCount`), `ActiveShells`, and the host (`Node`) and `Path`. The card shows the total
   session count and adds the running count when positive. A session waiting
   for input can have no running work.
 - `sidebar.SessionHoverCardContent` and `sidebar.WorktreeHoverCardContent` expose
@@ -345,7 +347,11 @@ Set `WorkspaceSectionBarOptions.Collapsible` to make the whole header toggle
 `WorkspacePrefs.SectionCollapsed` and fire `OnPrefsChange`. The expanded
 header reveals its chevron on hover. The collapsed header shows the chevron
 and item count. Set `OnManage` and `ManageLabel` for a management action on
-hover. Resting toolbar icons use `Text.Faint`.
+hover. Resting toolbar icons use `Text.Faint`. Set `HideSearchButton: true` to
+omit the inline search toggle when an outer toolbar owns search, and pass
+`OnNewProject`, `OnNewSession`, `OnMarkAllRead`, `OnOpenSettings`, `OnViewReset`,
+`OnClearFilters`, and `OnSearchDismissed` for toolbar, view-menu, filter-banner,
+and inline-search actions (nil callbacks hide or omit their optional entries).
 
 `AttentionCount` and `CollapsedCount` are optional `func() int` getters. A nil
 getter computes the count automatically. A negative return value hides the count.
@@ -523,8 +529,8 @@ keeps its settings and selection separate from `ProjectNavigation-04`.
 Keep a map of worktree IDs to `*menu.ActionMenuState` per window. The example’s
 host helper `model.worktreeMenuState(wt.ID)` allocates a missing entry and
 returns the retained pointer directly. For changing branch details or
-capabilities, pass reactive getters in `WorktreeMenuOptions` to
-`sidebar.WorktreeActionMenu`. Pass the row element as the context target. Call
+capabilities, pass reactive getters in `WorktreeMenuOptions` (`BaseBranch`, `Ahead`, `Behind`, `DirtyFiles`, `UnmergedCommits`, `RunningSessions`, `HasRemote`, `HasUpstream`, `PullRequestLabel`, plus `ExtraActions` to append caller actions) to
+`sidebar.WorktreeActionMenu` (and use `SessionMenuOptions.AllowedActions` to restrict built-in session menu items or `SessionMenuOptions.ExtraActions` to append caller actions). Pass the row element as the context target. Call
 `state.Dismiss()` to close a menu and clear pending
 confirmations.
 

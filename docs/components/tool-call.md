@@ -40,9 +40,9 @@ The [group implementation](../../x/toolcall/group.go) renders related calls in a
 
 ## Translated thinking card
 
-`toolcall.Thinking(expanded, o)` ([implementation](../../x/toolcall/thinking.go), Gallery `ToolCall-08`) displays the original summary and detail while `Busy` is true or `TranslationReady` is false. Set `toolcall.ThinkingOptions.TranslationFailed` to mark a translation error and keep the original visible, even if `TranslationReady` is still true. `Failed` reports a reasoning invocation error and leaves an available translation usable.
+`toolcall.Thinking(expanded, o)` ([implementation](../../x/toolcall/thinking.go), Gallery `ToolCall-08`) displays `OriginalSummary` and original detail while `Busy` is true or `TranslationReady` is false, switching to `TranslatedSummary` (falling back to `OriginalSummary` if empty) once `TranslationReady` is true and `TranslationFailed` is false. Set `toolcall.ThinkingOptions.TranslationFailed` to mark a translation error and keep the original visible, even if `TranslationReady` is still true. `Failed` reports a reasoning invocation error and leaves an available translation usable.
 
-The header reports translation progress, completion, or failure with a read-only indicator and an accessible description. Once a translation is available, the expanded detail footer provides the only translation toggle. Its pressed state means the translated text is visible. Selecting the original leaves the translation completion indicator in place. Use `View` and `OnViewChange` to control the choice between `toolcall.TranslationViewTranslated` and `toolcall.TranslationViewOriginal`.
+The header reports translation progress, completion, or failure with a read-only indicator and an accessible description. Once a translation is available, the expanded detail footer provides the only translation toggle, displaying `TranslatedBadgeLabel` or `OriginalBadgeLabel` as its compact view caption and `ShowOriginalLabel` / `ShowTranslatedLabel` as the toggle button label (all four `prop.Text` fields fall back to localized defaults when empty). Its pressed state means the translated text is visible. Selecting the original leaves the translation completion indicator in place. Use `View` and `OnViewChange` to control the choice between `toolcall.TranslationViewTranslated` and `toolcall.TranslationViewOriginal`.
 
 ## Icon color
 

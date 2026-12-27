@@ -205,7 +205,9 @@ branch trunk follows the folder icon's center in either reading direction. To sw
 in the nodes getter passed to `Sidebar` when choosing the icon.
 
 The connected layout uses `GuideRowHeight: 34`, 40 DIP of progressive
-indentation and a 6-DIP top margin on each group after the first. The tree
+indentation and a 6-DIP top margin on each group after the first (overrideable
+with positive finite `Options.GuideGroupGap` in DIP; zero/non-positive uses the
+row-height default). The tree
 supplies a further 6 DIP after an open group's last child. Use `HideDisclosure`
 to let the folder indicate expansion. `NeutralSelection` keeps the selected
 title and icon in normal foreground ink while the tree guides mark the selected
@@ -214,7 +216,7 @@ update and group margin.
 
 ## Desktop rail and sidebar chrome
 
-- `sidebar.NavRail` renders a fixed-width vertical icon navigation rail (default `44 DIP`, `ui.RoleNavigation`) with an optional `TopHeader` slot (`36 DIP` default with a theme-aware bottom seam border), primary `ui.ListValue[NavRailItem]` icon buttons (`button.Quiet`, `button.Small`, `ActiveID` as `prop.Text`), a flexible `Middle` region, a `Lower` utility slot directly above the footer divider, and a `Footer` band (`36 DIP` default) below a theme-aware `divider.Divider` (hairline in Dark/Black, subtle in Light).
+- `sidebar.NavRail` renders a fixed-width vertical icon navigation rail (default `44 DIP`, `ui.RoleNavigation`) with an optional `TopHeader` slot (`36 DIP` default with a theme-aware bottom seam border), primary `ui.ListValue[NavRailItem]` icon buttons (`button.Quiet`, `button.Small`, `ActiveID` as `prop.Text`), a flexible `Middle` region, a `Lower` utility slot directly above the footer divider, and a `Footer` band (`NavRailOptions.FooterHeight`, `<= 0` defaults to `36 DIP`, acting as a minimum height when `FooterItems` are supplied) below a theme-aware `divider.Divider` (hairline in Dark/Black, subtle in Light).
 - `sidebar.Header` renders a skyline-aligned `36 DIP` top bar with a theme-aware bottom seam border (`HideBottomBorder` to omit), `Leading` and `Trailing` slots, and a flexible middle spacer that enables native window dragging by default (`NoDrag: true` to disable).
 - `sidebar.Footer` renders a theme-aware top divider paired with a `36 DIP` vertically centered content band (`HideTopDivider` to omit) aligned horizontally with `NavRail`'s bottom band.
 - `sidebar.ActionRow` accepts optional `Count` / `ShowCount` fields on `ActionRowOptions` to display a tabular-numeral trailing count when `Trailing` is nil (preserving full precedence for explicit `Trailing` builders).

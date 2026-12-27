@@ -18,7 +18,7 @@ action, such as opening a detail view. Use an explicit popup for forms and menus
 
 - **Hover & Corridor Timing**
   - Cold hover uses `DefaultOpenDelay` (160 ms), adjusted by the theme's tooltip delay. For a more deliberate preview, set `OpenDelay` to `SlowOpenDelay` (380 ms) and `WarmDelay` to `SlowWarmDelay` (80 ms).
-  - Moving off the trigger starts `DefaultCloseDelay` (150 ms). Crossing the gap into the card or back to the trigger within that time keeps the card open. Otherwise the card fades out over 110 ms. A read-only reference inside the card can own a child card in a separate scope. Reading that child keeps its parent open.
+  - Moving off the trigger starts `DefaultCloseDelay` (150 ms); set `Options.CloseDelay` to override it (negative closes immediately on pointer leave). Crossing the gap into the card or back to the trigger within that time keeps the card open. Otherwise the card fades out over 110 ms. A read-only reference inside the card can own a child card in a separate scope. Reading that child keeps its parent open.
 - **Scoped Warm Handoff (`hovercard.Scope`)**
   - Share one zero-initialized `hovercard.Scope` across sibling triggers in a window or section. At most one preview can be open in that scope.
   - Hovering a sibling while a card is open or within `DefaultWarmWindow` (320 ms) of a normal close switches previews without another cold delay. `DefaultWarmDelay` is zero. A negative `WarmWindow` disables this shortcut.

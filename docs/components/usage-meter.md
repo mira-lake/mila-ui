@@ -433,4 +433,6 @@ zeros stay empty on the neutral rail. Unknown observations show an em dash
 without erasing an independent `Projection` cap. Disable individual tiles with
 `BarStripItem.Disabled` or disable the whole strip via native `Element.Disabled`.
 
+For a standalone proportional track without legends, `meter.CompositionTrack(total, parts, o)` renders an explicit total and nonnegative `meter.CompositionPart` slices, displaying `CompositionOptions.Fallback` (`prop.Text`) when the total or part amounts are invalid or exceed the total.
+
 [Implementation](../../ui/meter)
