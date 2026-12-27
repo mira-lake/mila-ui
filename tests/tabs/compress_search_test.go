@@ -5,6 +5,7 @@ import (
 	"image"
 	"math"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -1346,7 +1347,12 @@ func TestCollapsedRecentSearch(t *testing.T) {
 		h.Type(part)
 		h.Frame()
 	}
-	if !h.HasText("111") || h.HasText("Record 1") {
+	for _, node := range h.AccessAll() {
+		if node.Role == ui.RoleButton && strings.HasPrefix(node.Name, "Record 1") {
+			t.Fatalf("collapsed result visible: %q", node.Name)
+		}
+	}
+	if !h.HasExactText("111") {
 		t.Fatal("expected only count for collapsed matches")
 	}
 	toggle, ok := h.AccessByRole(ui.RoleButton, "Recently closed")
@@ -1356,7 +1362,7 @@ func TestCollapsedRecentSearch(t *testing.T) {
 	clickAccess(h, toggle)
 	h.Frame()
 	for _, label := range []string{"Record 1", "Record 10", "Record 11", "Record 12"} {
-		if !h.HasText(label) {
+		if _, ok := h.AccessByRole(ui.RoleButton, label); !ok {
 			t.Errorf("missing %s after expanding", label)
 		}
 	}

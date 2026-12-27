@@ -102,7 +102,9 @@ type tabsState struct {
 
 func (st *tabsState) textGeneration() int {
 	if sys := st.c.TextSystem(); sys != nil {
-		return int(sys.Generation())
+		// Both counters increase monotonically. Generation also imports
+		// pending registrations before FontGeneration counts them.
+		return int(sys.Generation() + sys.FontGeneration())
 	}
 	return 0
 }

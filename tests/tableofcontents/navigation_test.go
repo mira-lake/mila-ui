@@ -242,8 +242,9 @@ func TestNavigationMirrorsNestedPaddingAndProgressLane(t *testing.T) {
 	for _, dir := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
 		t.Run(fmt.Sprint(dir), func(t *testing.T) {
 			var state tableofcontents.State
+			reading := ui.NewSignal(tableofcontents.Reading{Y: 115, Max: 180, Height: 30})
 			h := testkit.New(t, func() {
-				tableofcontents.Navigation(&state, items, tableofcontents.Reading{Y: 115, Max: 180, Height: 30}, tableofcontents.Options{
+				tableofcontents.Navigation(&state, items, reading.Get, tableofcontents.Options{
 					Height: 120,
 				})
 			}, testkit.WithSize(156, 180), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
@@ -274,21 +275,26 @@ func TestNavigationMirrorsNestedPaddingAndProgressLane(t *testing.T) {
 			if p, q := inkInset("Chapter", 16), inkInset("Section", 36); p < 24 || p > 27 || q < 48 || q > 51 {
 				t.Fatalf("logical start ink insets are %v and %v, want close to 24 and 48", p, q)
 			}
-			want := markColor(h)
-			pixels := 0
-			for y := 25; y < 135; y++ {
-				for x := 0; x < 40; x++ {
-					at := x
-					if dir == ui.RightToLeft {
-						at = img.Bounds().Dx() - 1 - x
-					}
-					if img.RGBAAt(at, y) == want {
-						pixels++
-					}
+			first := directoryButton(t, h, "Chapter").Bounds
+			nested := directoryButton(t, h, "Section").Bounds
+			end := directoryButton(t, h, "End").Bounds
+			laneX := func(inset float32) float32 {
+				if dir == ui.RightToLeft {
+					return first.X + first.W - inset
 				}
+				return first.X + inset
 			}
-			if pixels < 10 {
-				t.Fatalf("missing mirrored reading accent and marker, found %d pixels", pixels)
+			_, fraction := tableofcontents.Progress(items, reading.Peek())
+			checkDot(t, img, laneX(28), nested.Y+fraction*(end.Y-nested.Y), markColor(h))
+			// Compare the read stroke against the same lane before reading starts.
+			x, y := int(laneX(4)), int(first.Y+first.H/2)
+			stroke := img.RGBAAt(x, y)
+			next := reading.Peek()
+			next.Y = 0
+			reading.Set(next)
+			h.Frame()
+			if h.Image().RGBAAt(x, y) == stroke {
+				t.Fatal("missing mirrored read stroke")
 			}
 		})
 	}

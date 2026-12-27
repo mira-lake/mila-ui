@@ -3,6 +3,7 @@ package tabs_test
 import (
 	"fmt"
 	"image/color"
+	"math"
 	"slices"
 	"testing"
 	"time"
@@ -259,7 +260,8 @@ func TestTabsDeckDividerFollowsDisabledState(t *testing.T) {
 	hasDivider := func() bool {
 		img := h.Image()
 		rail := tabPixel(tok.Surface.Inset)
-		for x := int(history.X + history.W); x < int(details.X); x++ {
+		// Exclude pixels partially covered by either tab's border.
+		for x := int(math.Ceil(float64(history.X + history.W))); x < int(details.X); x++ {
 			if img.RGBAAt(x, divY) != rail {
 				return true
 			}

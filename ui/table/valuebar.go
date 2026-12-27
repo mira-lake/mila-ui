@@ -254,7 +254,8 @@ func mountValueBarCell(readVal func() float64, valDyn bool, initVal float64, o V
 	}
 
 	initTok := tokens.Peek()
-	initEnv := sampleValueBarMeasureEnv(c, initTok, ui.Untrack(c.Locale), ui.Untrack(c.Zoom))
+	fontGen := ui.NewSignal(valueBarTextGeneration(c)).OwnedWrite()
+	initEnv := sampleValueBarMeasureEnv(initTok, ui.Untrack(c.Locale), ui.Untrack(c.Zoom), fontGen.Peek())
 	lastMeasureKey := makeMeasureKey(initEnv, curPlan, curVal, curScale, curText, curUnit)
 	curReadoutW := measureValueBarReadoutWidth(c, initEnv, curPlan, curVal, curScale, curText, curUnit)
 
@@ -424,6 +425,7 @@ func mountValueBarCell(readVal func() float64, valDyn bool, initVal float64, o V
 			s.MinWidth(0),
 			s.Align(s.Center),
 		)
+		watchValueBarFont(c, content, fontGen)
 		content.Children(func() {
 			// Dedicated leading bar lane occupying all remaining width beside the
 			// trailing readout column (never clobbers root.Draw / root.DrawOver).
@@ -658,7 +660,7 @@ func mountValueBarCell(readVal func() float64, valDyn bool, initVal float64, o V
 							sys := c.TextSystem()
 							var textGen uint64
 							if sys != nil {
-								textGen = sys.Generation()
+								textGen = sys.Generation() + sys.FontGeneration()
 							}
 							shapeKey := textShapeKey{
 								text:    displayText,
@@ -820,7 +822,7 @@ func mountValueBarCell(readVal func() float64, valDyn bool, initVal float64, o V
 			unkText:   prop.ReadText(o.UnknownText),
 			key:       prop.ReadText(o.EntranceKey),
 			tokStamp:  paintutil.TokenStamp(tok),
-			env:       sampleValueBarMeasureEnv(c, tok, c.Locale(), c.Zoom()),
+			env:       sampleValueBarMeasureEnv(tok, c.Locale(), c.Zoom(), fontGen.Get()),
 			rtl:       rtlReader.Get(),
 			winRed:    readWinRed(),
 			cellRed:   readCellRed(),

@@ -5,7 +5,6 @@ import (
 	"context"
 	"fmt"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
@@ -242,10 +241,7 @@ func TestStepperTruncatedTitleTooltip(t *testing.T) {
 	}, testkit.WithSize(320, 140), testkit.WithReduceMotion(true))
 	h.SettleFrames(3)
 
-	btn := h.MustAccessByRole(ui.RoleButton, longTitle)
-	if !strings.Contains(btn.Description, longTitle) {
-		t.Fatalf("truncated inline step button Description/tooltip = %q, want substring %q", btn.Description, longTitle)
-	}
+	checkStepTooltip(t, h, longTitle, "处理中")
 }
 
 func TestStepperRunningMotionStopsPromptlyOnGuardChanges(t *testing.T) {

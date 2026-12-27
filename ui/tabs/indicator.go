@@ -5,6 +5,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -15,7 +16,7 @@ import (
 // At rest the tab paints it, so it follows the tab through a reorder.
 type tabIndicator struct {
 	progress  *ui.Animated
-	inView    ui.Reader[bool]
+	gate      *overlay.AvailabilityGate
 	id        string
 	from      ui.Rect
 	current   ui.Rect
@@ -56,7 +57,7 @@ func (st *tabsState) indicatorBounds(id string, vp ui.Rect) (ui.Rect, bool) {
 
 func (st *tabsState) startIndicator(id string) {
 	m := &st.indicator
-	if m.progress == nil || (st.variant != Line && st.variant != Card) || !m.inView.Peek() ||
+	if m.progress == nil || (st.variant != Line && st.variant != Card) || !m.gate.Peek().InView ||
 		!st.drag.isMotionAllowed(st) || st.drag.hasActiveWork(st) {
 		return
 	}
@@ -123,13 +124,13 @@ func (st *tabsState) attachIndicator(list ui.Element) {
 		}
 	})
 
-	m.inView = list.InView(ui.InViewOptions{})
+	m.gate = overlay.TrackAvailability(list, nil, nil)
 	readers.WatchChange(func() any {
 		return struct {
 			inView bool
 			dragID string
 		}{
-			inView: m.inView.Get(),
+			inView: m.gate.Get().InView,
 			dragID: st.drag.activeIDSig.Get(),
 		}
 	}, func() { st.stopIndicator() })
