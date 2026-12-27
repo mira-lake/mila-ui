@@ -17,7 +17,15 @@ func newPopupState(open *ui.Signal[bool], hover *menuHoverState) *popupState {
 	return &popupState{open: open, popup: ui.NewSignal(false).OwnedWrite(), hover: hover, alive: true}
 }
 
+// Publish the native close before calling into the host. A synchronous
+// open request can then be distinguished from the previous open state.
+func (s *popupState) actionClose() {
+	s.closedByAction = true
+	s.open.Set(false)
+}
+
 func (s *popupState) set(v bool) {
+	s.closedByAction = false
 	s.desired = v
 	if s.popup.Peek() != v {
 		s.popup.Set(v)
@@ -30,6 +38,7 @@ func (s *popupState) discard() {
 		return
 	}
 	s.desired = false
+	s.closedByAction = false
 	s.hover.reset()
 	if s.open.Peek() {
 		s.open.Set(false)
@@ -105,7 +114,7 @@ func (s *popupState) watch(unavailMemo ui.Reader[bool], byKey *ui.Signal[bool], 
 			wasAction := s.closedByAction
 			s.closedByAction = false
 			s.hover.clearSession()
-			if s.open.Peek() {
+			if !wasAction && s.open.Peek() {
 				s.open.Set(false)
 			}
 			if !wasAction && onDismiss != nil && anchorAvail() {

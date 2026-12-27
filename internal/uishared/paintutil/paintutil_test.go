@@ -281,3 +281,19 @@ func TestStrokeArcGuardsInvalidAndTransparentInputs(t *testing.T) {
 		})
 	}
 }
+
+func TestStrokeArcLargeSpanCoversCircle(t *testing.T) {
+	ui.TakeTurn(t)
+	for _, span := range []float64{128 * 2 * math.Pi, math.MaxFloat64} {
+		tt := ui.NewTester(func() {
+			ui.Box().Style(s.Size(s.Fill), s.Background(s.RGB(0, 0, 0))).Draw(func(p *ui.Painter, _ ui.Rect) {
+				StrokeArc(p, 30, 30, 18, 4, 0, span, s.RGB(255, 0, 0))
+			})
+		}, 60, 60)
+		img := tt.Image()
+		tt.Close()
+		if got := img.RGBAAt(12, 30); got.R < 200 {
+			t.Errorf("span %g missed left edge: %v", span, got)
+		}
+	}
+}

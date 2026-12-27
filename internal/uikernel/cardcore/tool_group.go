@@ -35,13 +35,6 @@ type OrderedFilter struct {
 	Pinned  bool
 }
 
-var priorityBuckets = [...]FilterPriority{
-	FilterPending,
-	FilterFailed,
-	FilterRunning,
-	FilterCompleted,
-}
-
 func clampFilterPriority(p FilterPriority) FilterPriority {
 	if p > FilterPending {
 		return FilterPending
@@ -49,51 +42,43 @@ func clampFilterPriority(p FilterPriority) FilterPriority {
 	return p
 }
 
-// OrderFilters filters populated categories (ID != "" and Count >= 1) and
-// orders them stably by urgency bucket (Pending > Failed > Running > Completed)
-// while reusing dst without allocations in steady state. Unused tail slots are
-// cleared so retired strings are never retained.
+// A category's first occurrence owns its count, even when that count is zero.
+func (f GroupFilter) eligible(seen *kernelbase.OccurrenceTracker) bool {
+	return f.ID != "" && seen.Next(f.ID).Occurrence == 1 && f.Count > 0
+}
+
+// OrderFilters keeps only the first occurrence of each ID, drops empty IDs
+// and nonpositive counts, then orders the remaining categories stably by
+// urgency (Pending > Failed > Running > Completed). Pass the full previous
+// result so retired slots can be cleared. The call may overwrite that result or
+// replace an oversized buffer with a smaller one.
 func OrderFilters(dst []OrderedFilter, filters []GroupFilter, selected string) []OrderedFilter {
 	oldLen := len(dst)
 	dst = dst[:0]
-	hasPriority := false
-	for _, f := range filters {
-		if f.Count >= 1 && f.ID != "" && f.Priority > FilterCompleted {
-			hasPriority = true
-			break
+	var seen kernelbase.OccurrenceTracker
+	var local [16]int
+	eligible := local[:0]
+	var populated [FilterPending + 1]bool
+	for i, f := range filters {
+		if f.eligible(&seen) {
+			eligible = append(eligible, i)
+			populated[clampFilterPriority(f.Priority)] = true
 		}
 	}
-	if !hasPriority {
-		for _, f := range filters {
-			if f.Count < 1 || f.ID == "" {
+	for _, bucket := range [...]FilterPriority{FilterPending, FilterFailed, FilterRunning, FilterCompleted} {
+		if !populated[bucket] {
+			continue
+		}
+		for _, i := range eligible {
+			f := filters[i]
+			if clampFilterPriority(f.Priority) != bucket {
 				continue
 			}
 			active := selected == f.ID
 			dst = append(dst, OrderedFilter{
-				ID:      f.ID,
-				Label:   f.Label,
-				Count:   f.Count,
-				Checked: active,
-				Pinned:  active,
+				ID: f.ID, Label: f.Label, Count: f.Count,
+				Checked: active, Pinned: active || f.Priority > FilterCompleted,
 			})
-		}
-	} else {
-		for _, prio := range priorityBuckets {
-			for _, f := range filters {
-				if f.Count < 1 || f.ID == "" {
-					continue
-				}
-				if clampFilterPriority(f.Priority) == prio {
-					active := selected == f.ID
-					dst = append(dst, OrderedFilter{
-						ID:      f.ID,
-						Label:   f.Label,
-						Count:   f.Count,
-						Checked: active,
-						Pinned:  active || f.Priority > FilterCompleted,
-					})
-				}
-			}
 		}
 	}
 	if len(dst) < oldLen {
@@ -140,7 +125,8 @@ type GroupState struct {
 	filter          string
 	previousReveals []string
 	temporary       map[string]bool
-	seenPrev        kernelbase.SmallStringSet
+	seenPrev        map[string]struct{}
+	hasReveals      bool
 	liveFilters     []string
 }
 
@@ -164,7 +150,8 @@ func (s *GroupState) Includes(id, category string) bool {
 
 // Sync reconciles user disclosure toggles, newly arrived RevealIDs, prose
 // boundary auto-folding, and live populated filter availability for one frame.
-func (s *GroupState) Sync(in GroupSyncInput) GroupSyncResult {
+// An explicit Open value takes precedence on the first frame only.
+func (s *GroupState) Sync(in GroupSyncInput, openSet bool) GroupSyncResult {
 	s.unavailable = in.Unavailable
 	closeOverflow := false
 	if s.initialized && s.Open != s.lastOpen {
@@ -173,34 +160,11 @@ func (s *GroupState) Sync(in GroupSyncInput) GroupSyncResult {
 			closeOverflow = true
 		}
 	}
-	arrival := false
-	if !kernelbase.StringsEqual(s.previousReveals, in.RevealIDs) {
-		s.seenPrev.Reset(s.previousReveals)
-		for _, id := range in.RevealIDs {
-			if id == "" || s.seenPrev.Contains(id) {
-				continue
-			}
-			arrival = true
-			if s.filter != "" {
-				if s.temporary == nil {
-					s.temporary = make(map[string]bool)
-				}
-				s.temporary[id] = true
-			}
-		}
-		// Release immediately so retired reveal IDs are never retained.
-		s.seenPrev.Reset(nil)
-		oldPrev := len(s.previousReveals)
-		s.previousReveals = append(s.previousReveals[:0], in.RevealIDs...)
-		if len(s.previousReveals) < oldPrev {
-			clear(s.previousReveals[len(s.previousReveals):oldPrev])
-		}
-		if cap(s.previousReveals) > 64 && len(s.previousReveals) < cap(s.previousReveals)/4 {
-			s.previousReveals = kernelbase.StringsClone(s.previousReveals)
-		}
-	}
-	attention := in.Reveal || len(in.RevealIDs) > 0
+	arrival := s.syncReveals(in.RevealIDs)
+	attention := in.Reveal || s.hasReveals
 	switch {
+	case !s.initialized && openSet:
+		s.manualOpen = s.Open
 	case !s.initialized:
 		s.Open = !in.FollowingText || in.Reading || attention
 	case arrival || (in.Reveal && !s.reveal):
@@ -216,8 +180,9 @@ func (s *GroupState) Sync(in GroupSyncInput) GroupSyncResult {
 	oldLive := len(s.liveFilters)
 	s.liveFilters = s.liveFilters[:0]
 	activeFilterPopulated := false
+	var seen kernelbase.OccurrenceTracker
 	for _, f := range in.Filters {
-		if f.ID == "" || f.Count <= 0 {
+		if !f.eligible(&seen) {
 			continue
 		}
 		s.liveFilters = append(s.liveFilters, f.ID)
@@ -232,11 +197,69 @@ func (s *GroupState) Sync(in GroupSyncInput) GroupSyncResult {
 		s.liveFilters = kernelbase.StringsClone(s.liveFilters)
 	}
 
-	if s.filter != "" && !activeFilterPopulated {
+	// Revalidate actions immediately, but preserve the displayed subset
+	// until the fold settles or the group reopens.
+	if s.Open && s.filter != "" && !activeFilterPopulated {
 		s.filter = ""
 		s.temporary = nil
 	}
 	return GroupSyncResult{CloseOverflow: closeOverflow}
+}
+
+// syncReveals reports arrivals and retains a snapshot for the next update.
+func (s *GroupState) syncReveals(ids []string) bool {
+	if kernelbase.StringsEqual(s.previousReveals, ids) {
+		return false
+	}
+	const linearLimit = 16
+	arrival := false
+	// Reuse the index while a large group stays live. Small groups
+	// compare directly against the snapshot without building a map.
+	indexed := len(s.previousReveals) > linearLimit && len(ids) > linearLimit
+	if indexed {
+		if s.seenPrev == nil {
+			s.seenPrev = make(map[string]struct{}, len(s.previousReveals))
+		}
+		for _, id := range s.previousReveals {
+			s.seenPrev[id] = struct{}{}
+		}
+	}
+	s.hasReveals = false
+	for _, id := range ids {
+		if id == "" {
+			continue
+		}
+		s.hasReveals = true
+		if indexed {
+			if _, seen := s.seenPrev[id]; seen {
+				continue
+			}
+		} else if kernelbase.StringsContains(s.previousReveals, id) {
+			continue
+		}
+		arrival = true
+		if s.filter != "" {
+			if s.temporary == nil {
+				s.temporary = make(map[string]bool)
+			}
+			s.temporary[id] = true
+		}
+	}
+	// Release immediately so retired reveal IDs are never retained.
+	clear(s.seenPrev)
+	oldPrev := len(s.previousReveals)
+	s.previousReveals = append(s.previousReveals[:0], ids...)
+	if len(s.previousReveals) < oldPrev {
+		clear(s.previousReveals[len(s.previousReveals):oldPrev])
+	}
+	if cap(s.previousReveals) > 64 && len(s.previousReveals) < cap(s.previousReveals)/4 {
+		s.previousReveals = kernelbase.StringsClone(s.previousReveals)
+		s.seenPrev = nil
+	}
+	if len(ids) <= linearLimit {
+		s.seenPrev = nil
+	}
+	return arrival
 }
 
 // SettleFold clears the active filter and temporary reveal exceptions only once
@@ -263,7 +286,7 @@ func (s *GroupState) ApplyFilterAction(id string) bool {
 	} else {
 		s.filter = id
 	}
-	s.Open, s.manualOpen = true, true
+	s.Open, s.manualOpen, s.lastOpen = true, true, true
 	return true
 }
 
@@ -340,27 +363,21 @@ func GroupRailRect(x, y, w, h float32, contained, compact, rtl bool) (rx, ry, rw
 	if !kernelbase.IsFinite32(x) || !kernelbase.IsFinite32(y) || !kernelbase.IsFinite32(w) || !kernelbase.IsFinite32(h) || h <= 14 {
 		return 0, 0, 0, 0, false
 	}
+	inset := float32(18)
 	switch {
 	case compact && contained:
-		rx = x + 7
-		if rtl {
-			rx = x + w - 8
-		}
+		inset = 7
 	case compact:
-		rx = x + 6
-		if rtl {
-			rx = x + w - 7
-		}
+		inset = 6
 	case contained:
-		rx = x + 17
-		if rtl {
-			rx = x + w - 18
-		}
-	default:
-		rx = x + 18
-		if rtl {
-			rx = x + w - 19
-		}
+		inset = 17
+	}
+	if w < inset+1 {
+		return 0, 0, 0, 0, false
+	}
+	rx = x + inset
+	if rtl {
+		rx = x + w - inset - 1
 	}
 	topPad, bottomPad := float32(1), float32(9)
 	if contained {
@@ -383,7 +400,7 @@ func GroupPanelHeightTarget(open bool, progress, natural float32) (target float3
 	if open {
 		return nat, false
 	}
-	if !isNaN32(progress) && progress == 1 {
+	if progress == 1 {
 		return 0, true
 	}
 	return 0, false

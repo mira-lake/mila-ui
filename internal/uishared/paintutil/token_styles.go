@@ -13,11 +13,7 @@ const (
 	roleMicroCaption
 	rolePrimaryLabel
 	roleDangerCaption
-	roleSecondaryCaption
 	roleMutedCaption
-	roleSecondaryLabel
-	rolePrimaryBody
-	roleSecondaryBody
 	roleMutedBody
 	roleEditorInk
 	roleLabelTip
@@ -26,6 +22,12 @@ const (
 	rolePopupPanel
 	roleSurfaceBase
 	roleSurfaceSubtle
+
+	// Roles below have no compiled recipe.
+	roleSecondaryCaption
+	roleSecondaryLabel
+	rolePrimaryBody
+	roleSecondaryBody
 	roleSubtleCardSurface
 	roleHeaderDivider
 )
@@ -36,7 +38,7 @@ func roleStyle(r ui.Reader[*theme.Tokens], role styleRole) s.Attr {
 		if tok == nil {
 			return s.Attr{}
 		}
-		valid := tok.Recipes.ValidFor(tok)
+		valid := role <= roleSurfaceSubtle && tok.Recipes.ValidFor(tok)
 		var size float32
 		var ink s.Color
 		switch role {
@@ -170,10 +172,15 @@ func TextColorOrPrimary(tokens ui.Reader[*theme.Tokens], color func() s.Color) s
 		return PrimaryText(tokens)
 	}
 	return s.TextColor(func() s.Color {
-		if c := color(); c.Themed() || (c.IsSet() && c.A != 0) {
+		c := color()
+		if !c.Themed() && c.IsSet() && c.A != 0 {
 			return c
 		}
-		return tokens.Get().Text.Primary
+		tok := tokens.Get()
+		if c.Themed() && TokenColor(tok, c).A != 0 {
+			return c
+		}
+		return tok.Text.Primary
 	})
 }
 
@@ -335,6 +342,8 @@ func CardRadius(tokens ui.Reader[*theme.Tokens]) s.Attr {
 	return s.Radius(func() float32 { return tokens.Get().Radius.Card })
 }
 
+// HairlineBorder combines the standard border width and base ink.
+// BorderHairline supplies the hairline color alone.
 func HairlineBorder(tokens ui.Reader[*theme.Tokens]) s.Attr {
 	return s.Of(s.BorderWidth(theme.BorderWidthBase), BorderBase(tokens))
 }
@@ -366,34 +375,17 @@ func IconWell(tokens ui.Reader[*theme.Tokens], tint s.Color) s.Attr {
 // TaskTitleStyle styles a finite task or plan row title for a ui/status.State
 // ordinal (0=Unknown, 1=Pending, 2=Running, 3=Done, 4=Failed).
 func TaskTitleStyle(tok *theme.Tokens, state uint8) s.Attr {
+	ink, weight := tok.Text.Muted, s.Weight(400)
 	switch state {
-	case 3: // status.Done
-		return s.Of(
-			s.FontSize(tok.Typography.Body),
-			s.FontWeight(400),
-			s.TextColor(tok.Text.Muted),
-			s.Strikethrough(true),
-		)
 	case 2: // status.Running
-		return s.Of(
-			s.FontSize(tok.Typography.Body),
-			s.FontWeight(500),
-			s.TextColor(tok.Text.Primary),
-			s.Strikethrough(false),
-		)
+		ink, weight = tok.Text.Primary, 500
 	case 4: // status.Failed
-		return s.Of(
-			s.FontSize(tok.Typography.Body),
-			s.FontWeight(400),
-			s.TextColor(tok.Status.Danger.Text),
-			s.Strikethrough(false),
-		)
-	default:
-		return s.Of(
-			s.FontSize(tok.Typography.Body),
-			s.FontWeight(400),
-			s.TextColor(tok.Text.Muted),
-			s.Strikethrough(false),
-		)
+		ink = tok.Status.Danger.Text
 	}
+	return s.Of(
+		s.FontSize(tok.Typography.Body),
+		s.FontWeight(weight),
+		s.TextColor(ink),
+		s.Strikethrough(state == 3), // status.Done
+	)
 }

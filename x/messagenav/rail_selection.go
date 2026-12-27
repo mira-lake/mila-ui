@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/messagenavcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -40,7 +41,7 @@ func (r *railSelection) fireNavigate(id string) {
 
 // Only source notifications can publish edits. Read the projection and active
 // ID together so a batch that changes both reveals the new position once.
-func (r *railSelection) bindSource(activeID prop.Text, winHidden ui.Reader[bool], reveal func(int, messagenavcore.ScrollCommand)) {
+func (r *railSelection) bindSource(activeID prop.Text, gate *overlay.AvailabilityGate, reveal func(int, messagenavcore.ScrollCommand)) {
 	if !r.source.dynamic && activeID == nil {
 		r.inspect("")
 		return
@@ -54,7 +55,7 @@ func (r *railSelection) bindSource(activeID prop.Text, winHidden ui.Reader[bool]
 		active string
 	}
 	readers.WatchAny(func() any {
-		_ = winHidden.Get()
+		_ = gate.Get().Hidden
 		return sourceSnap{
 			rows:   projection.Get(),
 			active: prop.ReadText(activeID),
@@ -149,7 +150,7 @@ func (r *railSelection) bindFocus(list *entryList, tokens ui.Reader[*theme.Token
 	})
 }
 
-func (r *railSelection) bindKeys(list *entryList, isDisabledNow func() bool, pointer *railPointer, stepPreview, dismiss func()) {
+func (r *railSelection) bindKeys(list *entryList, isDisabledNow func() bool, stepPreview func(), escape func() bool) {
 	restoreKeyboardFocus := func() {
 		if r.core.RestoreKeyboardFocus() {
 			r.focusVer.Set(r.focusVer.Peek() + 1)
@@ -174,23 +175,13 @@ func (r *railSelection) bindKeys(list *entryList, isDisabledNow func() bool, poi
 			return false
 		}
 		if ev.Mods == 0 && ev.Key == ui.KeyEscape {
-			hoveredTok := ""
-			if hk := pointer.hovered; hk.valid {
-				hoveredTok = encodePreviewID(hk.id)
-			}
-			r.core.DismissRailPreview(hoveredTok)
-			r.keyboard.Set(false)
-			stepPreview()
-			if dismiss != nil {
-				dismiss()
-			}
-			return true
+			return escape()
 		}
 		return false
 	})
 
-	list.OnActivate(func(_ uint64) {
-		if !list.Valid() || isDisabledNow() || !ui.Untrack(list.Focused) {
+	list.OnActivate(func(key uint64) {
+		if !list.Valid() || isDisabledNow() || !ui.Untrack(list.Focused) || !r.target(key) {
 			return
 		}
 		restoreKeyboardFocus()
