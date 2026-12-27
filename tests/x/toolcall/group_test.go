@@ -580,7 +580,11 @@ func TestToolGroupDisclosurePrecedesFiltersAndRows(t *testing.T) {
 	}, testkit.WithSize(640, 180), testkit.WithMode(theme.AppearanceBlack))
 	tt := h.Tester
 	tt.Frame()
-	for _, step := range []struct {
+	tok := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}).Tokens()
+	head, _ := tt.Find(header)
+	filterBtn := h.MustAccessByRole(ui.RoleToggleButton, "Read 3").Bounds
+	ringBand := max(tok.Focus.Width, 2) + 4
+	for i, step := range []struct {
 		mods  ui.Modifiers
 		label string
 	}{
@@ -590,13 +594,43 @@ func TestToolGroupDisclosurePrecedesFiltersAndRows(t *testing.T) {
 		if !tt.Focused(step.label) {
 			t.Fatalf("Tab with modifiers %v did not reach %q", step.mods, step.label)
 		}
+		if i == 0 {
+			tt.Frame()
+			if head.H != 30 {
+				t.Errorf("filtered group header height = %g, want 30", head.H)
+			}
+			h.AssertInsetFocusRing(head)
+			fx := filterBtn.X + filterBtn.W/2
+			topSlice := ui.Rect{X: fx, Y: head.Y, W: 1, H: ringBand}
+			bottomSlice := ui.Rect{X: fx, Y: head.Y + head.H - ringBand, W: 1, H: ringBand}
+			if !h.AreaHasColor(topSlice, tok.Focus.Ring, 2) {
+				t.Errorf("top inset focus ring occluded above filter button at x=%g (head=%v, filter=%v)", fx, head, filterBtn)
+			}
+			if !h.AreaHasColor(bottomSlice, tok.Focus.Ring, 2) {
+				t.Errorf("bottom inset focus ring occluded below filter button at x=%g (head=%v, filter=%v)", fx, head, filterBtn)
+			}
+		} else if i == 1 {
+			tt.Frame()
+			leftEdge := ui.Rect{X: head.X, Y: head.Y + head.H/2 - 4, W: ringBand, H: 8}
+			if h.AreaHasColor(leftEdge, tok.Focus.Ring, 2) {
+				t.Errorf("header focus ring lingered after focus moved to filter button")
+			}
+		}
 	}
-	head, _ := tt.Find(header)
 	x, y := head.X+head.W/3, head.Y+head.H/2
+	if px := tt.Image().RGBAAt(int(x), int(y)); px.R != 0 || px.G != 0 || px.B != 0 {
+		t.Errorf("resting OLED group header fill = %v, want pure black", px)
+	}
 	tt.MoveTo(ui.Point{X: x, Y: y})
 	tt.Advance(time.Second)
+	wantHover := testkit.ColorFromStyle(tok.Surface.Hover)
+	if px := tt.Image().RGBAAt(int(x), int(y)); px != wantHover {
+		t.Errorf("hovered OLED group header fill = %v, want Surface.Hover %v", px, wantHover)
+	}
+	tt.MoveTo(filterBtn.Center())
+	tt.Advance(time.Second)
 	if px := tt.Image().RGBAAt(int(x), int(y)); px.R != 0 || px.G != 0 || px.B != 0 {
-		t.Errorf("hover filled ordinary group row %v", px)
+		t.Errorf("hovering filter chip unexpectedly filled group disclosure row: %v", px)
 	}
 	for _, label := range []string{"Process", "Three calls"} {
 		r, ok := tt.Find(label)
@@ -608,6 +642,100 @@ func TestToolGroupDisclosurePrecedesFiltersAndRows(t *testing.T) {
 		if hd.Expanded != (label == "Three calls") {
 			t.Fatalf("%s did not toggle the disclosure", label)
 		}
+	}
+}
+
+func TestFilteredAndUnfilteredGroupHeaderFocusRingMatch(t *testing.T) {
+	appearances := []theme.AppearanceOptions{
+		{Mode: theme.AppearanceLight},
+		{Mode: theme.AppearanceDark},
+		{Mode: theme.AppearanceBlack},
+		{Mode: theme.AppearanceBlack, HighContrast: true},
+	}
+	for _, ap := range appearances {
+		t.Run(fmt.Sprintf("%s/hc=%t", ap.Mode, ap.HighContrast), func(t *testing.T) {
+			mountGroup := func(withFilters bool) (*testkit.Harness, ui.Rect) {
+				group := toolcall.NewGroupState()
+				opts := toolcall.GroupOptions{
+					Header: toolcall.Options{
+						Name:      prop.Str("Process"),
+						Summary:   prop.Str("Three calls"),
+						Status:    prop.Str("Done"),
+						Succeeded: prop.True,
+					},
+					Rows: func() { ui.Button("Child") },
+				}
+				if withFilters {
+					opts.Filters = func() []toolcall.GroupFilter {
+						return []toolcall.GroupFilter{{ID: "read", Label: "Read", Count: 3}}
+					}
+				}
+				h := testkit.New(t, func() {
+					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background)).Children(func() {
+						toolcall.Group(group, opts)
+					})
+				}, testkit.WithSize(640, 180), testkit.WithAppearanceOptions(ap), testkit.WithReduceMotion(true))
+				h.Frame()
+				h.Key(0, ui.KeyTab)
+				h.Frame()
+				return h, h.MustAccessByRole(ui.RoleDisclosure, "").Bounds
+			}
+
+			uh, uHdr := mountGroup(false)
+			fh, fHdr := mountGroup(true)
+			if uHdr != fHdr {
+				t.Fatalf("header bounds differ: unfiltered=%v filtered=%v", uHdr, fHdr)
+			}
+
+			tok := fh.Tokens().Peek()
+			ringW := int(max(tok.Focus.Width, 2))
+			wantRing := testkit.ColorFromStyle(tok.Focus.Ring)
+			wantGap := testkit.ColorFromStyle(tok.Surface.Base)
+			if ap.Mode == theme.AppearanceBlack {
+				wantGap = testkit.ColorFromStyle(tok.Surface.Canvas)
+			}
+
+			// Compare top and bottom edge bands (0-2 DIP outer gap + ring stroke) pixel-by-pixel.
+			filterBtn := fh.MustAccessByRole(ui.RoleToggleButton, "Read 3").Bounds
+			sx := int(fHdr.X + fHdr.W/2)
+			if float32(sx) >= filterBtn.X-4 {
+				t.Fatalf("midpoint x=%d overlaps filter button %v", sx, filterBtn)
+			}
+			uImg, fImg := uh.Image(), fh.Image()
+			band := 2 + ringW
+			for dy := range band {
+				topY := int(fHdr.Y) + dy
+				botY := int(fHdr.Y+fHdr.H) - 1 - dy
+				wantPx := wantGap
+				if dy >= 2 {
+					wantPx = wantRing
+				}
+				for _, pt := range []struct {
+					label string
+					y     int
+				}{{"top", topY}, {"bottom", botY}} {
+					uPx := uImg.RGBAAt(sx, pt.y)
+					fPx := fImg.RGBAAt(sx, pt.y)
+					if fPx != uPx {
+						t.Errorf("%s dy=%d pixel mismatch: filtered=%v unfiltered=%v", pt.label, dy, fPx, uPx)
+					}
+					if fPx != wantPx {
+						t.Errorf("%s dy=%d pixel = %v, want %v", pt.label, dy, fPx, wantPx)
+					}
+				}
+			}
+
+			// Verify the ring stroke over the filter button matches Focus.Ring across all appearances.
+			fx := int(filterBtn.X + filterBtn.W/2)
+			for dy := 2; dy < 2+ringW; dy++ {
+				if got := fImg.RGBAAt(fx, int(fHdr.Y)+dy); got != wantRing {
+					t.Errorf("top ring over filter button at x=%d dy=%d = %v, want %v", fx, dy, got, wantRing)
+				}
+				if got := fImg.RGBAAt(fx, int(fHdr.Y+fHdr.H)-1-dy); got != wantRing {
+					t.Errorf("bottom ring over filter button at x=%d dy=%d = %v, want %v", fx, dy, got, wantRing)
+				}
+			}
+		})
 	}
 }
 

@@ -44,7 +44,7 @@ func buildToolCallHeader(p toolCallHeaderParams) (box, head ui.Element) {
 	visualBusy := ui.NewMemo(func() bool { return state.Get().VisualBusy })
 	hovered, rowHovered := bindToolHeaderHover(box, head, &alive, split, p.hasFilters, state, env.disabled)
 	if canDisclose {
-		p.bindDisclosure(head, env)
+		p.bindDisclosure(box, head, env)
 	}
 
 	statusLabel := receipt.bindLabel(head, p.c, state, o.Name, o.Elapsed)

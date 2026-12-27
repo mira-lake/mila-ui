@@ -10,28 +10,60 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func (p *toolCallHeaderParams) bindDisclosure(head ui.Element, env toolCallActivityEnv) {
+const disclosureFocusRingInset float32 = 2
+
+func (p *toolCallHeaderParams) bindDisclosure(box, head ui.Element, env toolCallActivityEnv) {
 	expanded := p.expanded
 	head.Expanded(expanded.Get)
+	ringTarget := head
+	if p.hasFilters {
+		head.FocusRing(false)
+		ringTarget = box
+	}
 	ui.Effect(func() {
 		tok := env.tokens.Get()
-		if !head.Valid() {
+		if !ringTarget.Valid() {
 			return
 		}
-		if tok.Traits.StrokeElevation {
-			head.FocusRing(false)
-			return
+		el := tok.ConfigureFocusRing(ringTarget, false).FocusRingOffset(-max(tok.Focus.Width, 2) - disclosureFocusRingInset)
+		if p.hasFilters {
+			el.FocusRing(false)
 		}
-		tok.ConfigureFocusRing(head, false).FocusRingOffset(-max(tok.Focus.Width, 2) - 2)
 	})
+	if p.hasFilters {
+		type focusRingSnap struct {
+			visible  bool
+			disabled bool
+			stamp    uint64
+		}
+		paintutil.Bind(func() focusRingSnap {
+			return focusRingSnap{
+				visible:  head.Valid() && head.FocusVisible(),
+				disabled: env.disabled.Get(),
+				stamp:    paintutil.TokenStamp(env.tokens.Get()),
+			}
+		}, box)
+		box.DrawOver(func(pt *ui.Painter, r ui.Rect) {
+			if !head.Valid() || !ui.Untrack(head.FocusVisible) || pt.Disabled() || ui.Untrack(env.disabled.Get) {
+				return
+			}
+			tok := paintutil.PainterTokens(pt.Theme(), env.tokens.Peek())
+			pt.FocusRing(r, theme.NestedRadius(tok.Radius.Card, theme.BorderWidthBase))
+		})
+	}
 	mount.BindGuardedClick(head, func() bool {
 		return !env.syncDisabled() && !env.gate.Peek().Hidden
 	}, func() {
 		expanded.Set(!expanded.Peek())
 	})
-	ui.OnCleanup(func() { head = ui.Element{} })
+	ui.OnCleanup(func() {
+		box = ui.Element{}
+		head = ui.Element{}
+		ringTarget = ui.Element{}
+	})
 }
 
 func bindToolHeaderHover(
