@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/threadcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/panelchrome"
@@ -19,19 +20,19 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/textarea"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func openInlineDraft(state *State, scope Scope, file File, fileKey threadcore.ChangeEntryKey, allowStaging bool, side editor.DiffSide, start, end int) {
+func openInlineDraft(state *State, source reviewSource, fileKey threadcore.ChangeEntryKey, side editor.DiffSide, start, end int) {
 	lo, hi := threadcore.NormalizeLineRange(start, end)
+	if d := state.draft; d != nil && (d.stale || (d.reviewSource == source && d.side == side && d.start == lo && d.end == hi)) {
+		return
+	}
 	state.draft = &inlineDraft{
-		path:         file.Path,
+		reviewSource: source,
 		fileKey:      fileKey,
-		revision:     file.Revision,
-		scope:        scope,
-		staged:       file.Staged,
-		hasStaged:    allowStaging,
 		side:         side,
 		start:        lo,
 		end:          hi,
@@ -46,29 +47,36 @@ func clearInlineDraft(state *State) {
 
 func validateInlineDraft(state *State, data Data, dupPaths map[string]bool) {
 	d := state.draft
-	if d == nil {
+	if d == nil || d.stale {
 		return
 	}
-	if d.scope != data.Scope {
+	if d.matches(data) {
+		d.fileKey = threadcore.ChangeEntryKeyOf(d.path, d.staged, data.AllowStaging, dupPaths)
+		return
+	}
+	d.stale = true
+	d.oldText, d.newText = "", ""
+	if d.text == "" {
 		clearInlineDraft(state)
-		return
 	}
-	for i := range data.Files {
-		f := data.Files[i]
-		if f.Path != d.path {
-			continue
-		}
-		if data.AllowStaging && d.hasStaged && f.Staged != d.staged {
-			continue
-		}
-		if f.Revision != d.revision {
-			clearInlineDraft(state)
-			return
-		}
-		d.fileKey = changeFileKey(f, data.AllowStaging, dupPaths)
-		return
-	}
-	clearInlineDraft(state)
+}
+
+func renderStaleDraft(state *State, d *inlineDraft) {
+	c := ui.Current()
+	surface.Banner(surface.BannerOptions{
+		Message: i18n.Live(c, "annotationChanged"),
+		Wrap:    true,
+		Role:    ui.RoleStatus,
+		Actions: func() {
+			button.CopyButton(i18n.Live(c, "copy"), d.text, button.CopyButtonOptions{Style: button.Style{Size: button.Mini}})
+			panelchrome.BindClick(button.Button(i18n.Live(c, "threadPanelChangesCancel"), button.Options{Style: button.Style{Size: button.Mini, Variant: button.Quiet}}), func() {
+				if state.draft == d {
+					clearInlineDraft(state)
+					state.Refresh()
+				}
+			})
+		},
+	}).Style(s.Width(s.Fill), s.NoShrink(true))
 }
 
 type indexedReviewNote struct {
@@ -97,6 +105,54 @@ func indexReviewNotesByFileKey(files []File, notes []ReviewNote, allowStaging bo
 		out[k] = list
 	}
 	return out
+}
+
+// A note supplied in successive snapshots stays anchored to its first
+// source until removed. A path-only note can initially cover both sides.
+func (s *State) syncNoteSources(data Data, dupPaths map[string]bool) map[threadcore.ChangeEntryKey][]indexedReviewNote {
+	indexed := indexReviewNotesByFileKey(data.Files, data.Notes, data.AllowStaging, dupPaths)
+	if len(data.Notes) == 0 {
+		s.noteSources = nil
+		return nil
+	}
+	next := make(map[ReviewNote][]reviewSource)
+	for _, note := range data.Notes {
+		key := noteIdentity(note)
+		if sources := s.noteSources[key]; sources != nil {
+			next[key] = sources
+		}
+	}
+	for _, file := range data.Files {
+		key := changeFileKey(file, data.AllowStaging, dupPaths)
+		items := indexed[key]
+		if len(items) == 0 {
+			continue
+		}
+		source := sourceOf(data, file)
+		keep := items[:0]
+		for _, item := range items {
+			id := noteIdentity(item.Note)
+			if prev := s.noteSources[id]; prev != nil {
+				if !slices.Contains(prev, source) {
+					continue
+				}
+			} else {
+				next[id] = append(next[id], source)
+			}
+			keep = append(keep, item)
+		}
+		indexed[key] = keep
+	}
+	s.noteSources = next
+	return indexed
+}
+
+func noteIdentity(n ReviewNote) ReviewNote {
+	if n.ID != "" {
+		return ReviewNote{ID: n.ID}
+	}
+	n.Staged = nil
+	return n
 }
 
 func buildDraftNote(d *inlineDraft, body string) ReviewNote {
@@ -169,6 +225,11 @@ func renderLineSelectionBar(
 	c := ui.Current()
 	tokens := theme.TokensOf()
 	lo, hi := threadcore.NormalizeLineRange(sel.Start, sel.End)
+	source := sourceOf(data, file)
+	current := func() bool {
+		r, ok := entry.state.SelectedLines()
+		return ok && r == sel && entry.source == source && state.diffEntries[fileKey] == entry && source.matches(derefChangesData(panelchrome.PeekPtr(state.source)))
+	}
 	rangeLabel := formatLineRangeLabelLive(c, sel.Side, lo+1, hi+1)
 
 	ui.Row().Key("selection-bar").Style(
@@ -206,10 +267,16 @@ func renderLineSelectionBar(
 					Size:    button.Mini,
 				},
 			}).Key("sel-attach"), func() {
+				if !current() {
+					return
+				}
 				defer state.Refresh()
 				buf := entry.state.New
 				if sel.Side == editor.DiffOld {
 					buf = entry.state.Old
+					if entry.diffKey.IgnoreWhitespace {
+						buf = editor.NewBuffer(file.OldText)
+					}
 				}
 				onAttach(SelectionRef{
 					Path:      file.Path,
@@ -231,8 +298,11 @@ func renderLineSelectionBar(
 					Size:    button.Mini,
 				},
 			}).Key("sel-add-note"), func() {
+				if !current() {
+					return
+				}
 				defer state.Refresh()
-				openInlineDraft(state, data.Scope, file, fileKey, data.AllowStaging, sel.Side, lo, hi)
+				openInlineDraft(state, source, fileKey, sel.Side, lo, hi)
 				entry.state.SetSelectedLines(editor.DiffLineRange{}, false)
 			})
 		}
@@ -244,6 +314,9 @@ func renderLineSelectionBar(
 			Variant: button.Quiet,
 			Size:    button.Mini,
 		}).Key("sel-clear"), func() {
+			if !current() {
+				return
+			}
 			defer state.Refresh()
 			entry.state.SetSelectedLines(editor.DiffLineRange{}, false)
 		})
@@ -269,13 +342,13 @@ func configureDiffAnnotations(
 			})
 			btn.Role(ui.RoleButton)
 		}
-		capturedFile := file
-		capturedKey := fileKey
-		capturedScope := data.Scope
-		capturedStaging := data.AllowStaging
+		source := sourceOf(data, file)
 		entry.state.OnGutterButton = func(r editor.DiffLineRange) {
+			if entry.source != source || state.diffEntries[fileKey] != entry || !source.matches(derefChangesData(panelchrome.PeekPtr(state.source))) {
+				return
+			}
 			defer state.Refresh()
-			openInlineDraft(state, capturedScope, capturedFile, capturedKey, capturedStaging, r.Side, r.Start, r.End)
+			openInlineDraft(state, source, fileKey, r.Side, r.Start, r.End)
 		}
 	} else {
 		entry.state.OnGutterButton = nil
@@ -317,8 +390,7 @@ func configureDiffAnnotations(
 
 	draftKey := ""
 	d := state.draft
-	hasDraft := canComment && d != nil &&
-		(d.fileKey == fileKey || (d.fileKey.Path == "" && d.path == file.Path))
+	hasDraft := canComment && d != nil && !d.stale && d.fileKey == fileKey && d.reviewSource == entry.source
 	if hasDraft {
 		buf := entry.state.New
 		if d.side == editor.DiffOld {
@@ -411,25 +483,25 @@ func renderInlineDraftCard(state *State, o Options) {
 	draft := panelchrome.FieldString(&d.text)
 	emptyDraft := func() bool { return strings.TrimSpace(draft.Get()) == "" }
 
-	submitDefault := func() {
-		defer state.Refresh()
-		cur := state.draft
-		if cur == nil {
+	submit := func(send func(ReviewNote)) {
+		if send == nil || state.draft != d || d.stale || !d.matches(derefChangesData(panelchrome.PeekPtr(state.source))) {
 			return
 		}
 		body := strings.TrimSpace(draft.Peek())
 		if body == "" {
 			return
 		}
-		note := buildDraftNote(cur, body)
+		note := buildDraftNote(d, body)
 		clearInlineDraft(state)
-		if o.OnAddNote != nil {
-			o.OnAddNote(note)
-		} else if o.OnSendNoteNow != nil {
-			o.OnSendNoteNow(note)
+		defer state.Refresh()
+		send(note)
+	}
+	cancel := func() {
+		if state.draft == d && !d.stale {
+			clearInlineDraft(state)
+			state.Refresh()
 		}
 	}
-
 	ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(theme.SpaceHairline, theme.SpaceTight)).Children(func() {
 		ui.Column().Key("draft-card").Style(
 			s.Width(s.Fill),
@@ -463,15 +535,18 @@ func renderInlineDraftCard(state *State, o Options) {
 					if composing {
 						return false
 					}
-					submitDefault()
+					if o.OnAddNote != nil {
+						submit(o.OnAddNote)
+					} else {
+						submit(o.OnSendNoteNow)
+					}
 					return true
 				}
 				if k.Key == ui.KeyEscape && k.Mods == 0 {
 					if composing {
 						return false
 					}
-					clearInlineDraft(state)
-					state.Refresh()
+					cancel()
 					return true
 				}
 				return false
@@ -491,10 +566,7 @@ func renderInlineDraftCard(state *State, o Options) {
 						Variant: button.Quiet,
 						Size:    button.Mini,
 					},
-				}).Key("draft-cancel"), func() {
-					defer state.Refresh()
-					clearInlineDraft(state)
-				})
+				}).Key("draft-cancel"), cancel)
 
 				if o.OnAddNote != nil {
 					onAdd := o.OnAddNote
@@ -504,18 +576,7 @@ func renderInlineDraftCard(state *State, o Options) {
 							Size:    button.Mini,
 						},
 					}).Disabled(emptyDraft).Key("draft-add"), func() {
-						defer state.Refresh()
-						cur := state.draft
-						if cur == nil {
-							return
-						}
-						body := strings.TrimSpace(draft.Peek())
-						if body == "" {
-							return
-						}
-						note := buildDraftNote(cur, body)
-						clearInlineDraft(state)
-						onAdd(note)
+						submit(onAdd)
 					})
 				}
 
@@ -527,18 +588,7 @@ func renderInlineDraftCard(state *State, o Options) {
 							Size:    button.Mini,
 						},
 					}).Disabled(emptyDraft).Key("draft-send-now"), func() {
-						defer state.Refresh()
-						cur := state.draft
-						if cur == nil {
-							return
-						}
-						body := strings.TrimSpace(draft.Peek())
-						if body == "" {
-							return
-						}
-						note := buildDraftNote(cur, body)
-						clearInlineDraft(state)
-						onSendNow(note)
+						submit(onSendNow)
 					})
 				}
 			})
@@ -549,22 +599,18 @@ func renderInlineDraftCard(state *State, o Options) {
 func renderChangesNotesTray(
 	state *State,
 	prefs *Prefs,
-	snapReader ui.Reader[*changesViewSnap],
+	traySnap ui.Reader[*changesViewSnap],
 	o Options,
 ) {
 	c := ui.Current()
 	tokens := theme.TokensOf()
 
-	traySnap := ui.NewMemo(func() *changesViewSnap {
-		return snapReader.Get()
-	})
-	hasNotes := ui.NewMemo(func() bool { return len(traySnap.Get().data.Notes) > 0 })
 	notesOpen := ui.NewMemo(func() bool {
 		_ = traySnap.Get()
 		return state.NotesOpen
 	})
 
-	ui.Show(hasNotes, func() {
+	ui.Show(func() bool { return len(traySnap.Get().data.Notes) > 0 }, func() {
 		ui.Column().Key("notes-tray").Style(
 			s.Width(s.Fill),
 			s.NoShrink(true),
@@ -573,19 +619,28 @@ func renderChangesNotesTray(
 			panelchrome.SeamBorderColor(tokens),
 			s.BorderWidth(theme.BorderWidthBase, 0, 0, 0),
 		).Children(func() {
-			ui.DynamicOn(traySnap.Get, func(snap *changesViewSnap) {
-				data := snap.data
-				dupPaths := snap.dupPaths
-				wide := snap.panelWidth >= panelchrome.WideSplitThreshold
-				total := len(data.Notes)
-				if total == 0 {
-					return
+			// Keep the toolbar mounted across unrelated file and viewport updates.
+			type barKey struct {
+				first         *ReviewNote
+				total, active int
+				open, wide    bool
+			}
+			mount.KeyedAny(func() any {
+				snap := traySnap.Get()
+				notes := snap.data.Notes
+				return barKey{&notes[0], len(notes), clampNoteIndex(state.ActiveNoteIndex, len(notes)), state.NotesOpen, snap.panelWidth >= panelchrome.WideSplitThreshold}
+			}, func(value any) {
+				key := value.(barKey)
+				wide, total, activeIdx := key.wide, key.total, key.active
+				step := func(delta int) {
+					defer state.Refresh()
+					snap := traySnap.Peek()
+					stepReviewNote(state, prefs, snap.data, snap.dupPaths, delta, o.OnSelectFile)
 				}
 				title := panelchrome.TextLive("threadPanelChangesNotes", map[string]any{"count": total})
 				copyLabel := i18n.Live(c, "threadPanelChangesCopyNotes")
 				sendLabel := panelchrome.TextLive("threadPanelChangesSendNotesCount", map[string]any{"count": total})
-				formatted := formatReviewNotes(data.Notes)
-				activeIdx := clampNoteIndex(state.ActiveNoteIndex, total)
+				formatted := func() string { return formatReviewNotes(traySnap.Peek().data.Notes) }
 				navDisabled := total <= 1
 
 				chevron := icons.ChevronUp()
@@ -611,8 +666,7 @@ func renderChangesNotesTray(
 						Variant: button.Quiet,
 						Size:    button.Compact,
 					}).Disabled(navDisabled).Key("note-prev"), func() {
-						defer state.Refresh()
-						stepReviewNote(state, prefs, data, dupPaths, -1, o.OnSelectFile)
+						step(-1)
 					})
 					if wide {
 						ui.Textf("%d/%d", activeIdx+1, total).Key("note-counter").
@@ -622,11 +676,11 @@ func renderChangesNotesTray(
 						Variant: button.Quiet,
 						Size:    button.Compact,
 					}).Disabled(navDisabled).Key("note-next"), func() {
-						defer state.Refresh()
-						stepReviewNote(state, prefs, data, dupPaths, 1, o.OnSelectFile)
+						step(1)
 					})
 
 					button.CopyButton(copyLabel, formatted, button.CopyButtonOptions{
+						SourceVersion: func() int { return 0 }, // A new notes slice remounts the toolbar.
 						Style: button.Style{
 							Variant:  button.Quiet,
 							Size:     button.Compact,
@@ -642,7 +696,7 @@ func renderChangesNotesTray(
 						},
 					}).Disabled(o.OnSendNotes == nil).Key("send-notes"), func() {
 						if o.OnSendNotes != nil {
-							o.OnSendNotes(slices.Clone(data.Notes))
+							o.OnSendNotes(slices.Clone(traySnap.Peek().data.Notes))
 						}
 					})
 				})
@@ -754,6 +808,7 @@ func stepReviewNote(state *State, prefs *Prefs, data Data, dupPaths map[string]b
 }
 
 func jumpToReviewNote(state *State, prefs *Prefs, data Data, dupPaths map[string]bool, index int, onSelect func(string)) {
+	state.cancelJump()
 	total := len(data.Notes)
 	if total == 0 {
 		return
@@ -777,7 +832,10 @@ func jumpToReviewNote(state *State, prefs *Prefs, data Data, dupPaths map[string
 	} else {
 		file, ok = findChangeFile(data.Files, note.Path, state.selectedStaged, state.hasSelectedStaged)
 	}
-	if !ok {
+	if !ok || (prefs != nil && prefs.HideTests && file.IsTest) {
+		return
+	}
+	if sources := state.noteSources[noteIdentity(note)]; sources != nil && !slices.Contains(sources, sourceOf(data, file)) {
 		return
 	}
 	jumpToChangeFile(state, prefs, file, data.AllowStaging, dupPaths, onSelect)
@@ -785,10 +843,6 @@ func jumpToReviewNote(state *State, prefs *Prefs, data Data, dupPaths map[string
 		state.pendingScrollFileKey = changeFileKey(file, data.AllowStaging, dupPaths)
 		state.pendingScrollLine = note.Line
 		state.pendingScrollOld = note.OldSide
-	} else {
-		state.pendingScrollFileKey = threadcore.ChangeEntryKey{}
-		state.pendingScrollLine = 0
-		state.pendingScrollOld = false
 	}
 }
 

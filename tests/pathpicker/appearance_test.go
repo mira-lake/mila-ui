@@ -246,12 +246,21 @@ func TestPickerOverlayMaterial(t *testing.T) {
 			host.revision.Notify()
 			tt.Frame()
 			_, edge := p.pixels(t, tt)
-			border := hc.Tokens().Border.Floating
+			solid := *hc
+			solid.Overlay = theme.WithAlpha8(hc.Overlay, 255)
+			border := solid.TokensPtr().Border.Floating
 			if edge == normalEdge || edge != opaquePixel(border) {
 				t.Errorf("normal edge = %v, high contrast = %v, want %v", normalEdge, edge, border)
 			}
+			if ratio := theme.ContrastRatio(border, solid.Overlay); ratio < theme.ContrastNormalText {
+				t.Errorf("opaque high-contrast border ratio = %.3f", ratio)
+			}
 
 			tt.SetPreferences(ui.Preferences{})
+			_, originalEdge := p.pixels(t, tt)
+			if want := opaquePixel(hc.TokensPtr().Border.Floating); originalEdge != want {
+				t.Errorf("restored high-contrast border = %v, want %v", originalEdge, want)
+			}
 			black := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
 			black.Overlay = app.Overlay
 			host.window, host.appearance = black.Theme, black

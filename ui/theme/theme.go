@@ -132,7 +132,7 @@ type AppearanceOptions struct {
 // Adopt it at the start of a window view via AdoptAppearance. Construct another
 // appearance to change Options.
 type Appearance struct {
-	// Options holds the normalized AppearanceOptions used to construct this Appearance.
+	// Options holds the construction preferences with resolved mode, radius and typography.
 	Options AppearanceOptions
 	// Theme is the bridged native MyGo theme resolved for this appearance.
 	Theme *ui.Theme
