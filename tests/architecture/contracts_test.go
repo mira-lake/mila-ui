@@ -122,7 +122,7 @@ var peerComposition = map[string]map[string]bool{
 	"internal/uishared/hold":            {"internal/uishared/mount": true, "ui/theme": true},
 	"internal/uishared/overlay":         {"internal/uishared/mount": true, "internal/uishared/paintutil": true, "internal/uishared/readers": true, "ui/motion": true, "ui/theme": true},
 	"internal/uishared/overlaychrome":   {"ui/button": true},
-	"internal/uishared/themerecipe":     {"ui/theme": true},
+	"internal/uishared/themerecipe":     {"ui/theme": true, "internal/uikernel/menucore": true, "internal/uikernel/colorcore": true}, // Menu glyph opacity and RGBA palette conversion.
 	"internal/uishared/paintutil":       {"internal/uishared/themerecipe": true, "internal/uishared/readers": true, "ui/prop": true, "ui/theme": true},
 	"internal/uishared/readers":         {"ui/prop": true},
 	"internal/uishared/seamdivider":     {"internal/uishared/overlay": true, "internal/uishared/paintutil": true, "internal/uishared/readers": true, "ui/theme": true},

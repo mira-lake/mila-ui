@@ -4,13 +4,13 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uikernel/colorcore"
 	"github.com/mira-lake/mila-ui/internal/uikernel/menucore"
 	"github.com/mira-lake/mila-ui/internal/uishared/hold"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -602,11 +602,5 @@ func resolveHoldPaintColors(pt *ui.Theme, tok *theme.Tokens, sp *holdItemSpec, p
 		hSpec.HighlightText = toRGBA8(resolveColorWithTheme(pt, tok, sp.highlight.Text))
 	}
 	pal := holdPalette(tok)
-	return menucore.ResolveHoldColors(
-		&pal,
-		hSpec,
-		func(seed colorcore.RGBA8) colorcore.RGBA8 {
-			return toRGBA8(tok.ToneFromSeed(fromRGBA8(seed)).FillPressed)
-		},
-	)
+	return themerecipe.MenuHold(tok, pal, hSpec)
 }

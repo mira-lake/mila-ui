@@ -7,6 +7,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -183,7 +184,7 @@ func menuFooter(
 					item := parts.Item().Label(label).Disabled(disMemo.Get)
 					guard.watchItem(item)
 					pressedSig := ui.NewSignal(false).OwnedWrite()
-					styleMenuItemReactive(item, tokens, disMemo, pressedSig, nil, nil, func(tok *theme.Tokens, _ menucore.ItemStyleResult) s.Attr {
+					styleMenuItemReactive(item, tokens, disMemo, pressedSig, nil, nil, func(tok *theme.Tokens) s.Attr {
 						return s.Of(
 							s.Grow(1),
 							s.MinHeight(34),
@@ -210,8 +211,7 @@ func menuFooter(
 								dis := disMemo.Get()
 								hi := hiReader.Get()
 								pr := pressedSig.Get() && !dis
-								st := menucore.ResolveItemStyle(&pal, false, hi, pr, dis)
-								next := fromRGBA8(menucore.ResolveFooterIconInk(&pal, st.Cutout, hi, dis))
+								next := fromRGBA8(themerecipe.MenuFooterInk(tok, pal, hi, pr, dis))
 								if !hasInk || next != curInk {
 									curInk = next
 									hasInk = true

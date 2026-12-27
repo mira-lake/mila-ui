@@ -309,6 +309,12 @@ func resolveMenuHighlight(p *EntryVisualPalette, hBg, hText, fallbackBg, fallbac
 	)
 }
 
+// FitSupportingInk reports whether supporting ink needs contrast adjustment
+// against the interactive row surface.
+func FitSupportingInk(selected, highlighted, pressed, disabled bool) bool {
+	return !disabled && (selected || highlighted || pressed)
+}
+
 // ResolveEntryVisuals computes all surface, cutout, backdrop, and ink colors
 // for a menu entry row, handling danger/active/visibility-hidden semantics,
 // host highlight overrides, translucent backdrop contrast fitting, and
@@ -375,7 +381,7 @@ func ResolveEntryVisuals(p *EntryVisualPalette, style ItemStyleResult, in EntryV
 		useRawHighlightBg = false
 		useRawHighlightText = false
 	}
-	fitSupporting := !in.Disabled && (in.Selected || highlighted || in.Pressed)
+	fitSupporting := FitSupportingInk(in.Selected, in.Highlighted, in.Pressed, in.Disabled)
 	backdrop := InkBackdrop{cutout, cutout}
 	if fitSupporting && p.SurfaceOverlay.A < 255 && fill.A < 255 {
 		backdrop.dark = rgbaComposite(fill, rgbaComposite(p.SurfaceOverlay, rgbaBlack))

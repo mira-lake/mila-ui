@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/inputcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -239,8 +240,8 @@ func mountSettingsGroup(title, description groupLabel, build func()) ui.Element 
 		if borderCanvas.Valid() {
 			borderCanvas.DrawOver(func(p *ui.Painter, r ui.Rect) {
 				tok := paintutil.PaintTokens(borderTokens(), p.Theme())
-				if tok.Traits.StrongBorders {
-					p.Border(r, tok.Border.Base, theme.BorderWidthBase, tok.Radius.Card)
+				if edge := themerecipe.GroupEdge(tok); edge.Width > 0 {
+					p.Border(r, edge.Color, edge.Width, tok.Radius.Card)
 				}
 			})
 		}
