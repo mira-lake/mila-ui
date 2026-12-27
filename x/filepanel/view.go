@@ -438,6 +438,7 @@ func (s *ViewState) discardDocument() {
 	s.clearRetainedPositions()
 	s.draft = docSyncKey{}
 	s.save.queue = saveQueue{}
+	s.save.releaseDetached()
 	s.documentRoot = ""
 	s.scopeKey = ""
 	s.Code.Buffer = nil
@@ -685,9 +686,10 @@ func View(state *ViewState, doc *ui.Signal[*Document], o ViewOptions) ui.Element
 	root := panelchrome.PanelFrame()
 	gate := overlay.TrackAvailability(root, nil, nil)
 	state.reveal.bindHost(c, tokens, gate)
+	rootPath, scope := o.RootPath, o.ScopeKey
 	state.save.bindHost(gate, &state.updates, func(key docSyncKey) bool {
 		d := panelchrome.PeekPtr(doc)
-		return state.ownsDocument(&o, key) && key.matchesDocument(d)
+		return state.scopeKey == scope && state.documentRoot == readers.PeekText(rootPath) && key.matchesDocument(d)
 	})
 	// Observe a mark while a revision or save is waiting. The input method
 	// can clear its mark just before delivering committed text in the same

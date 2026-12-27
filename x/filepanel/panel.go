@@ -681,43 +681,34 @@ func prepareFiles(c *ui.Context, state *State, data Data, prefs *Prefs, o Option
 		state.PreviewPath = ""
 	}
 	state.documentRoot = data.RootPath
-	// Undo can return to the confirmed baseline while a different save
-	// is in flight. Compare before releasing the outgoing receipt queue.
+	// Flush before reconciliation retires the outgoing revision. Undo can
+	// return to a pending write or to the baseline preceding that write.
 	q := &state.save.queue
-	if len(q.pending) > 0 && (data.Document == nil || data.Document.Path != q.key.path) &&
-		!hidden && !readOnlyOpt && prefs.AutoSave && o.OnSave != nil && state.outgoingWritable &&
-		!state.inputPending() && !state.draftSubmitted() {
-		state.saveDocument(q.key, o.OnSave)
+	autoSave := !hidden && !readOnlyOpt && prefs.AutoSave && o.OnSave != nil
+	if data.Document == nil || data.Document.Path != state.lastDocPath {
+		if autoSave && state.outgoingWritable && !state.inputPending() && !state.draftSubmitted() {
+			if len(q.pending) > 0 {
+				state.saveDocument(q.key, o.OnSave)
+			} else if state.save.activeTarget() {
+				state.flushAutoSave(o.OnSave)
+			}
+		}
+		state.cancelAutoSave()
 	}
 	state.outgoingWritable = data.Document.ready() && !data.Document.ReadOnly && !readOnlyOpt && !data.Document.Binary
 	synced := &state.codeSyncedKey
 	if state.hasMDSynced {
 		synced = &state.mdSyncedKey
 	}
-	state.save.reconcile(data.Document, synced)
+	state.save.reconcile(data.Document, synced, false)
 	confirmed := q.confirmed && data.Document.ready()
 	if confirmed {
 		q.confirmed = false
 	}
-	// Flush pending debounced auto-save before switching away from a dirty file,
-	// or cancel immediately when auto-save / writer eligibility drops.
-	if hidden || !prefs.AutoSave || o.OnSave == nil || readOnlyOpt {
+	// A matching save advances the timer's target during reconciliation.
+	if target := state.save.target; state.save.activeTarget() && (!autoSave || !data.Document.ready() ||
+		data.Document.ReadOnly || target.kind != resolveDocumentKind(data.Document) || target.revision != data.Document.Revision) {
 		state.cancelAutoSave()
-	} else if state.save.activeTarget() {
-		target := state.save.target
-		if data.Document == nil || data.Document.Path != target.path {
-			state.flushAutoSave(o.OnSave)
-			state.save.queue = saveQueue{}
-		} else if data.Document.ReadOnly || data.Document.Loading || data.Document.Error != "" || data.Document.TooLarge || target.kind != resolveDocumentKind(data.Document) {
-			state.cancelAutoSave()
-		} else {
-			// Cancel stale timer if the host replaced this path's revision.
-			if target.kind == KindMarkdown && state.hasMDSynced && state.mdSyncedKey.revision != data.Document.Revision {
-				state.cancelAutoSave()
-			} else if target.kind != KindMarkdown && state.hasCodeSynced && state.codeSyncedKey.revision != data.Document.Revision {
-				state.cancelAutoSave()
-			}
-		}
 	}
 
 	doc := data.Document
@@ -765,7 +756,7 @@ func prepareFiles(c *ui.Context, state *State, data Data, prefs *Prefs, o Option
 	if !prefs.AutoSave {
 		q.failed = false
 	}
-	if hidden || !prefs.AutoSave || readOnly || o.OnSave == nil || data.Document == nil {
+	if !autoSave || readOnly || data.Document == nil {
 		state.cancelAutoSave()
 	} else {
 		// Returning to the old baseline cancels the timer. A late save

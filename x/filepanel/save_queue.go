@@ -25,6 +25,7 @@ type saveAttempt struct {
 	id, edit uint64
 	code     editor.Snapshot
 	markdown string
+	source   *editor.Buffer
 }
 
 func (a *saveAttempt) matches(kind Kind, text string) bool {
@@ -34,11 +35,11 @@ func (a *saveAttempt) matches(kind Kind, text string) bool {
 	return codechrome.SnapshotTextEquals(a.code, text)
 }
 
-// key tracks the published document. revision can advance ahead of it
-// when the write finishes before the host publishes its new snapshot.
+// key tracks the published document. ahead holds a completed revision
+// only until the host publishes the next snapshot.
 type saveQueue struct {
 	key               docSyncKey
-	revision          string
+	ahead             string
 	pending           []saveAttempt
 	failed, confirmed bool
 }
@@ -55,9 +56,13 @@ func (p *savePipeline) submit(key docSyncKey, base string, code *editor.State, m
 	p.cancelAutoSave()
 	q := &p.queue
 	if q.key != key {
-		*q = saveQueue{key: key, revision: base}
+		*q = saveQueue{key: key}
 	}
+	retry := q.failed
 	q.failed = false
+	if q.ahead != "" {
+		base = q.ahead
+	}
 	p.nextID++
 	id := p.nextID
 	a := saveAttempt{id: id, edit: p.edit}
@@ -65,13 +70,21 @@ func (p *savePipeline) submit(key docSyncKey, base string, code *editor.State, m
 	if key.kind == KindMarkdown {
 		text = readers.UntrackValue(func() string { return md.Markdown() })
 		a.markdown = text
+		if readers.UntrackValue(func() markdowneditor.Mode { return md.Mode() }) == markdowneditor.ModeSource {
+			if a.source = md.SourceState().Buffer; a.source != nil {
+				a.code = a.source.Snapshot()
+			}
+		}
 	} else {
 		a.code = code.Buffer.Snapshot()
 		text = a.code.String()
 	}
 	q.pending = append(q.pending, a)
+	if retry {
+		p.updates.Refresh()
+	}
 
-	send(SaveRequest{ID: id, Path: key.path, Revision: q.revision, Content: text}, func(revision string, err error) {
+	send(SaveRequest{ID: id, Path: key.path, Revision: base, Content: text}, func(revision string, err error) {
 		i := 0
 		for i < len(q.pending) && q.pending[i].id < id {
 			i++
@@ -79,8 +92,9 @@ func (p *savePipeline) submit(key docSyncKey, base string, code *editor.State, m
 		if i == len(q.pending) || q.pending[i].id != id {
 			return
 		}
-		if p.current != nil && !p.current(q.key) {
-			*q = saveQueue{}
+		defer p.releaseDetached()
+		if p.current == nil || !p.current(q.key) {
+			q.pending = slices.Delete(q.pending, i, i+1)
 			return
 		}
 		attempt := q.pending[i]
@@ -91,24 +105,9 @@ func (p *savePipeline) submit(key docSyncKey, base string, code *editor.State, m
 				p.cancelAutoSave()
 			}
 		} else {
-			// Advance the queue before publishing dirty state to observers.
-			clear(q.pending[:i+1])
-			q.pending = q.pending[i+1:]
-			if len(q.pending) == 0 {
-				q.pending = nil
-			}
-			if revision != "" {
-				q.revision = revision
-			}
-			q.confirmed = true
+			q.confirm(i, revision)
 			if q.key.kind == KindMarkdown {
-				readers.Untrack(func() {
-					if !md.Composing() && md.Markdown() == attempt.markdown {
-						md.MarkSaved()
-					} else {
-						codechrome.SavedMarkdown(md).Set(attempt.markdown)
-					}
-				})
+				readers.Untrack(func() { attempt.confirmMarkdown(md) })
 			} else {
 				code.Buffer.MarkSavedAt(attempt.code)
 			}
@@ -118,6 +117,34 @@ func (p *savePipeline) submit(key docSyncKey, base string, code *editor.State, m
 		}
 		p.updates.Refresh()
 	})
+}
+
+// Advance the queue before publishing dirty state to observers.
+func (q *saveQueue) confirm(i int, revision string) {
+	clear(q.pending[:i+1])
+	q.pending = q.pending[i+1:]
+	if len(q.pending) == 0 {
+		q.pending = nil
+	}
+	if revision != "" {
+		q.ahead = revision
+		if revision == q.key.revision {
+			q.ahead = ""
+		}
+	}
+	q.confirmed = true
+}
+
+func (a *saveAttempt) confirmMarkdown(md *markdowneditor.State) {
+	// The source buffer may have been replaced during a mode change.
+	if a.source != nil && md.SourceState().Buffer == a.source {
+		a.source.MarkSavedAt(a.code)
+	}
+	if !md.Composing() && md.Markdown() == a.markdown {
+		md.MarkSaved()
+	} else {
+		codechrome.SavedMarkdown(md).Set(a.markdown)
+	}
 }
 
 func (q *saveQueue) awaiting(text string) bool {
@@ -131,7 +158,7 @@ func (q *saveQueue) awaiting(text string) bool {
 
 // A matching snapshot can precede complete. Hold the editor in place, but
 // only the request's own completion can advance its saved baseline.
-func (p *savePipeline) reconcile(doc *Document, synced *docSyncKey) {
+func (p *savePipeline) reconcile(doc *Document, synced *docSyncKey, retainDirty bool) {
 	q := &p.queue
 	if q.key.kind == KindAuto {
 		return
@@ -150,10 +177,17 @@ func (p *savePipeline) reconcile(doc *Document, synced *docSyncKey) {
 		}
 		return
 	}
-	if q.revision != doc.Revision && !q.awaiting(doc.Content) {
+	if (q.ahead == "" || doc.Revision != q.ahead) && !q.awaiting(doc.Content) {
+		// A dirty View keeps the original editor and its outstanding writes
+		// during a conflict. Its draft still uses the prior base until success.
+		if retainDirty {
+			q.key.revision = doc.Revision
+			return
+		}
 		*q = saveQueue{}
 		return
 	}
+	q.ahead = ""
 	if p.target == q.key {
 		p.target.revision = doc.Revision
 	}

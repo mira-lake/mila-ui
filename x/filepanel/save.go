@@ -75,11 +75,19 @@ func (p *savePipeline) bindHost(gate *overlay.AvailabilityGate, updates *panelch
 	ui.OnCleanup(func() {
 		if p.gate == gate {
 			p.gate = nil
-			p.updates = nil
-			p.current = nil
+			p.releaseDetached()
 			p.onSaved = nil
 		}
 	})
+}
+
+// A retained tab can receive a write result between mounts. Keep only its
+// source check and dirty notification until the last pending request settles.
+func (p *savePipeline) releaseDetached() {
+	if p.gate == nil && len(p.queue.pending) == 0 {
+		p.current = nil
+		p.updates = nil
+	}
 }
 
 func (p *savePipeline) activeTarget() bool {
@@ -196,14 +204,17 @@ func (s *State) saveDocument(key docSyncKey, send func(SaveRequest, func(string,
 
 func (s *State) draftSubmitted() bool {
 	q := &s.save.queue
-	return q.failed || len(q.pending) > 0 && !s.composing() && q.pending[len(q.pending)-1].matches(q.key.kind, s.submittedText())
-}
-
-func (s *State) submittedText() string {
-	if s.hasMDSynced {
-		return readers.UntrackValue(func() string { return s.Markdown.Markdown() })
+	if q.failed {
+		return true
 	}
-	return s.Code.Buffer.String()
+	if len(q.pending) == 0 || s.composing() {
+		return false
+	}
+	latest := &q.pending[len(q.pending)-1]
+	if q.key.kind == KindMarkdown {
+		return latest.markdown == readers.UntrackValue(func() string { return s.Markdown.Markdown() })
+	}
+	return codechrome.SnapshotsEqual(latest.code, s.Code.Buffer.Snapshot())
 }
 
 func (s *State) inputPending() bool {
@@ -229,7 +240,7 @@ func (s *State) draftAfterSave(saved saveAttempt) func() string {
 			return func() string { return text }
 		}
 	} else if marked {
-		if !codechrome.SnapshotTextEquals(before, saved.code.String()) {
+		if !codechrome.SnapshotsEqual(before, saved.code) {
 			return before.String
 		}
 	} else if s.codeDirty() {

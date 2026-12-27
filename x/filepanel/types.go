@@ -393,6 +393,7 @@ func (s *State) retireRoot() {
 		}
 	}
 	s.save.queue = saveQueue{}
+	s.save.releaseDetached()
 	s.Tree.CancelReads()
 	s.hasSyncedTree = false
 	s.pendingPreview = ""
