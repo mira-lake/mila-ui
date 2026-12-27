@@ -130,3 +130,57 @@ func absDiffU8(a, b uint8) uint8 {
 	}
 	return b - a
 }
+
+func TestOpenTriggerSelectionPaint(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		t.Run(string(mode), func(t *testing.T) {
+			h := testkit.New(t, func() {
+				helptip.HelpTip(helptip.Options{Label: prop.Str("Help"), Markdown: prop.Str("Details")})
+			}, testkit.WithSize(420, 320), testkit.WithMode(mode), testkit.WithReduceMotion(true))
+			btn := h.MustAccessByRole(ui.RoleButton, "Help").Bounds
+			h.ClickAt(btn.Center())
+			h.SettleFrames(2)
+			tok := h.Tokens().Peek()
+			check := func(state string, want s.Color) {
+				t.Helper()
+				want = theme.Composite(want, tok.Surface.Canvas)
+				if got := h.Image().RGBAAt(int(btn.X)+2, int(btn.Center().Y)); !testkit.ColorNear(got, want) {
+					t.Errorf("%s = %v, want %v", state, got, testkit.ColorFromStyle(want))
+				}
+			}
+			h.MoveTo(btn.Center())
+			check("hover", tok.Selection.SurfaceHover)
+			h.MoveTo(ui.Point{X: 410, Y: 310})
+			check("open", tok.Selection.Surface)
+		})
+	}
+}
+
+func TestHelpTipCompactFocusOnAppearanceChange(t *testing.T) {
+	h := testkit.NewCanvas(t, func() {
+		ui.Box().Style(s.Padding(12)).Children(func() {
+			helptip.HelpTip(helptip.Options{Label: prop.Str("Help"), Markdown: prop.Str("Details")})
+		})
+	}, testkit.WithSize(100, 80), testkit.WithMode(theme.AppearanceDark))
+	h.Key(0, ui.KeyTab)
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceBlack, theme.AppearanceLight, theme.AppearanceBlack} {
+		h.SetMode(mode)
+		h.SettleFrames(2)
+		tok := h.Tokens().Peek()
+		btn := h.MustAccessByRole(ui.RoleButton, "Help").Bounds
+		x, y := int(btn.Center().X), int(btn.Y)
+		img := h.Image()
+		if got := img.RGBAAt(x, y); !testkit.ColorNear(got, tok.Focus.Ring) {
+			t.Errorf("%s missing focus border: %v", mode, got)
+		}
+		outer := false
+		for dy := 1; dy <= 6; dy++ {
+			if testkit.ColorNear(img.RGBAAt(x, y-dy), tok.Focus.Ring) {
+				outer = true
+			}
+		}
+		if outer == tok.Traits.StrokeElevation {
+			t.Errorf("%s outer focus ring = %t", mode, outer)
+		}
+	}
+}

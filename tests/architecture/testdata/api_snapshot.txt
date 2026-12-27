@@ -6964,6 +6964,7 @@ pkg ui/theme
   func TokensFor(t *ui.Theme) Tokens
   func TokensOf() ui.Reader[*Tokens]
   func TokensPtrFor(t *ui.Theme) *Tokens
+  func TokensPtrForPreferences(t *ui.Theme, prefs ui.Preferences) *Tokens
   func TraitsFor(mode AppearanceMode, highContrast bool) AppearanceTraits
   func WithAlpha8(c style.Color, alpha uint8) style.Color
   func WithAppearance[V AppearanceSource](app V, build func()) ui.Element
@@ -7177,6 +7178,7 @@ pkg ui/theme
     field Dialog style.Attr
     field FloatingOpaque style.Attr
     field QuietInteractive style.Attr
+    field SelectedRow style.Attr
     method (*Recipes) SelectableRow(selected bool, hovered bool, pressed bool, focused bool, disabled bool) RowSurface
     method (*Recipes) ValidFor(tok *Tokens) bool
   type RowSurface struct

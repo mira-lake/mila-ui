@@ -70,7 +70,7 @@ func (r *rootTokensReader) Get() *Tokens {
 			r = src
 		case nil:
 			prefs := r.c.Preferences()
-			return nativeTokensPtr(native, prefs.HighContrast, prefs.ReduceTransparency)
+			return TokensPtrForPreferences(native, prefs)
 		default:
 			return src.Get()
 		}
@@ -86,7 +86,7 @@ func (r *rootTokensReader) Peek() *Tokens {
 			r = src
 		case nil:
 			prefs := ui.Untrack(r.c.Preferences)
-			return nativeTokensPtr(native, prefs.HighContrast, prefs.ReduceTransparency)
+			return TokensPtrForPreferences(native, prefs)
 		default:
 			return src.Peek()
 		}
@@ -581,7 +581,7 @@ func WithReducedMotion(local ui.Reader[bool], build func()) ui.Element {
 	derived := ui.NewMemo(func() *Tokens {
 		native := rawNative.Get()
 		prefs := c.Preferences()
-		t := nativeTokensPtr(native, prefs.HighContrast, prefs.ReduceTransparency)
+		t := TokensPtrForPreferences(native, prefs)
 		if t.ReduceMotion || !local.Get() {
 			return t
 		}
@@ -701,7 +701,7 @@ func TokensOf() ui.Reader[*Tokens] {
 			native = c.Theme()
 		}
 		prefs := c.Preferences()
-		return nativeTokensPtr(native, prefs.HighContrast, prefs.ReduceTransparency)
+		return TokensPtrForPreferences(native, prefs)
 	})
 }
 

@@ -167,31 +167,37 @@ func HelpTip(o Options) ui.Element {
 			btn.Expanded(false)
 		}
 
-		theme.BindCompactControl(btn, tokens, false, false)
-
+		// The pill uses the native ring. The compact square relies on
+		// the row's focus border so its selection fills remain visible.
+		triggerShape := func(tok *theme.Tokens) (radius float32, nativeRing bool) {
+			if tok.Traits.StrokeElevation {
+				return tok.Radius.Small, false
+			}
+			return theme.RadiusPill, true
+		}
+		readers.WatchSnapshot(tokens.Get, func(tok, _ *theme.Tokens) {
+			_, nativeRing := triggerShape(tok)
+			btn.FocusRing(nativeRing)
+		})
 		btn.Style(s.Dynamic(func() s.Attr {
 			tok := tokens.Get()
 			active := popOpen != nil && popOpen.Get()
 
-			btnRadius := float32(theme.RadiusPill)
-			if tok.Traits.StrokeElevation {
-				btnRadius = tok.Radius.Small
-			}
+			btnRadius, _ := triggerShape(tok)
 
 			restInk := tok.Text.Muted
 			if tok.Traits.FlatRestingSurfaces {
 				restInk = tok.Text.Secondary
 			}
-			if active {
-				restInk = tok.Selection.Mark
-			}
 			hoverInk := tok.Text.Primary
+			recipe := tok.Recipes.QuietInteractive
 			if active {
-				hoverInk = tok.Selection.Mark
+				recipe = tok.Recipes.SelectedRow
+				restInk, hoverInk = tok.Selection.Mark, tok.Selection.Mark
 			}
 
-			base := s.Of(
-				tok.Recipes.QuietInteractive,
+			return s.Of(
+				recipe,
 				s.Width(triggerSize),
 				s.Height(triggerSize),
 				s.Padding(0),
@@ -201,24 +207,6 @@ func HelpTip(o Options) ui.Element {
 				s.Hover(s.TextColor(hoverInk)),
 				s.Pressed(s.TextColor(hoverInk)),
 				s.Focused(s.TextColor(hoverInk)),
-			)
-
-			var activeAttr s.Attr
-			if active {
-				edge := tok.Selection.Outline
-				activeAttr = s.Of(
-					s.Background(tok.Selection.Surface),
-					s.BorderWidth(theme.BorderWidthBase),
-					s.BorderColor(edge),
-					s.Hover(s.Background(tok.Selection.Surface), s.BorderColor(edge)),
-					s.Pressed(s.Background(tok.Surface.Pressed), s.BorderColor(s.Transparent)),
-				)
-			}
-
-			return s.Of(
-				base,
-				activeAttr,
-				tok.CompactControlStyle(false, active),
 				s.Disabled(
 					s.Background(s.Transparent),
 					s.BorderColor(s.Transparent),

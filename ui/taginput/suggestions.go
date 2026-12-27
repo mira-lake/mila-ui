@@ -379,10 +379,17 @@ func (cb *suggestionBox) mountList(c *ui.Context, keys *ui.Memo[[]string], token
 	list := ui.List(keys.Get, func(k string) string { return k }, func(key string, r ui.ListRow) {
 		r.Element().Role(ui.RoleNone)
 		value, create := suggestionValue(key)
+		selected := func() bool { return cb.activeSel.Is(key) }
 		item := ui.Row().Role(ui.RoleOption).KeepFocus().
-			Checked(func() bool { return cb.activeSel.Is(key) }).
+			Checked(selected).
 			Style(
-				theme.Style(func(tok *theme.Tokens) s.Attr { return tok.Recipes.TreeRow }),
+				s.Dynamic(func() s.Attr {
+					tok := tokens.Get()
+					if selected() {
+						return tok.Recipes.SelectedRow
+					}
+					return tok.Recipes.TreeRow
+				}),
 				s.Width(s.Percent(100)), s.MinWidth(0), s.Padding(7, 11),
 			)
 		ui.Effect(func() { item.PositionInSet(r.Index()+1, len(keys.Get())) })
@@ -396,7 +403,7 @@ func (cb *suggestionBox) mountList(c *ui.Context, keys *ui.Memo[[]string], token
 			item.Label(value)
 		}
 		ui.Effect(func() {
-			if cb.activeSel.Is(key) && cb.input.Valid() {
+			if selected() && cb.input.Valid() {
 				cb.input.ActiveDescendant(item)
 			}
 		})

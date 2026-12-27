@@ -15,6 +15,14 @@ func BenchmarkOpaqueNativeTokens(b *testing.B) {
 	}
 }
 
+func BenchmarkOpaqueDialogStyle(b *testing.B) {
+	native := ui.LightTheme()
+	prefs := ui.Preferences{ReduceTransparency: true}
+	for b.Loop() {
+		NativeTokens(native, prefs).DialogStyle()
+	}
+}
+
 func BenchmarkScrollEdgeMask(b *testing.B) {
 	var el ui.Element
 	tt := ui.NewTester(func() { el = ui.Box() }, 64, 64)
