@@ -638,9 +638,13 @@ func (s *ReasoningStream) SampleParticles(
 				env = 1
 			}
 		} else {
-			phase := 2 * math.Pi * kernelbase.CyclePhase64(s.lastTick.Add(pt.Delay), pt.Duration)
-			dx := float32(math.Sin(phase)) * 3.5
-			dy := float32(math.Cos(phase)) * 2.2
+			at := s.lastTick.Add(pt.Delay)
+			// Wrap each axis independently so the slower vertical motion
+			// stays continuous when the horizontal cycle restarts.
+			phaseX := 2 * math.Pi * kernelbase.CyclePhase64(at, pt.Duration)
+			phaseY := 2 * math.Pi * kernelbase.CyclePhase64(at, time.Duration(float64(pt.Duration)/0.85))
+			dx := float32(math.Sin(phaseX)) * 3.5
+			dy := float32(math.Cos(phaseY)) * 2.2
 			px = trackRect.X + pt.X*trackRect.W + dx
 			py += dy
 			env = 1

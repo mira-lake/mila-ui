@@ -95,6 +95,15 @@ func TestFiniteExpandedGeometry(t *testing.T) {
 	if _, _, _, ok := FocusRingGeometry(Rect{W: 20, H: 20}, 10, math.MaxFloat32, 2, 2); ok {
 		t.Error("overflowed ring")
 	}
+	const far = 0.75 * math.MaxFloat32
+	for _, r := range []Rect{
+		{X: far, W: far, H: 20},
+		{Y: far, W: 20, H: far},
+	} {
+		if ring, _, _, ok := FocusRingGeometry(r, 10, 2, 2, 2); ok {
+			t.Errorf("accepted ring with overflowing edge: %+v", ring)
+		}
+	}
 	ticks := AppendPrecisionTicks(nil, ComputePrecisionTrack(Rect{W: 3e38, H: 24}, 10, 12, 10, 20), 3)
 	if !IsFinite32(ticks[2].Rect.X) {
 		t.Error("overflowed tick")
@@ -149,6 +158,23 @@ func TestAmbientWrap(t *testing.T) {
 	now := time.Unix(0, 0).Add(p.Duration - p.Delay)
 	if math.Abs(float64(y(now)-y(now.Add(-1)))) > .001 {
 		t.Error("particle jumped at wrap")
+	}
+}
+
+func TestAmbientParticleTrajectory(t *testing.T) {
+	p := reasoningParticleTable[0]
+	r := Rect{W: 240, H: 24}
+	start := time.Unix(0, 0).Add(-p.Delay)
+	// One vertical orbit takes 20/17 horizontal periods.
+	period := p.Duration * 20 / 17
+	for i, want := range []float32{2.2, 0, -2.2, 0, 2.2} {
+		elapsed := period * time.Duration(i) / 4
+		s := ReasoningStream{lastTick: start.Add(elapsed)}
+		dot := s.SampleParticles(r, r, false, false, 1, 0, nil)[0]
+		dy := dot.DotRect.Y + dot.DotR - p.Top*r.H
+		if math.Abs(float64(dy-want)) > .001 {
+			t.Errorf("vertical offset at %d/4 orbit = %g, want %g", i, dy, want)
+		}
 	}
 }
 

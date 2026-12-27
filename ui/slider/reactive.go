@@ -93,10 +93,17 @@ func hashColor(h uint64, c s.Color) uint64 {
 
 // watchTrackAvailability retires a drag when the track disappears or becomes disabled.
 func watchTrackAvailability(el ui.Element, gate *overlay.AvailabilityGate, retire func()) {
-	var current, previous overlay.Availability
+	type trackState struct {
+		Disabled, Hidden, InView, BeforeLayout bool
+	}
+	var current, previous trackState
 	initialized := false
 	readers.Watch(func() bool {
-		current = gate.Get()
+		a := gate.Get()
+		current = trackState{
+			Disabled: a.Disabled, Hidden: a.Hidden,
+			InView: a.InView, BeforeLayout: a.BeforeLayout,
+		}
 		return current == previous
 	}, func() {
 		if current.Disabled || current.Hidden || (!current.BeforeLayout && !current.InView) {

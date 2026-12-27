@@ -396,9 +396,9 @@ func FloatDecimals(v float64) int {
 }
 
 // FocusRingGeometry expands r outward for an outer keyboard focus ring around
-// a thumb or track, returning ok=false when the resulting rectangle is empty.
+// a thumb or track, returning ok=false for empty geometry or non-finite edges.
 func FocusRingGeometry(r Rect, radius, focusOffset, focusWidth, fallbackWidth float32) (ring Rect, ringRadius, strokeWidth float32, ok bool) {
-	if !IsFinite32(r.X) || !IsFinite32(r.Y) || !IsFinite32(r.W) || !IsFinite32(r.H) {
+	if !kernelbase.IsFiniteRect(r) {
 		return Rect{}, 0, 0, false
 	}
 	width := focusWidth
@@ -410,7 +410,8 @@ func FocusRingGeometry(r Rect, radius, focusOffset, focusWidth, fallbackWidth fl
 	}
 	d := focusOffset + width
 	ring = Rect{X: r.X - d, Y: r.Y - d, W: r.W + 2*d, H: r.H + 2*d}
-	if !IsFinite32(ring.X) || !IsFinite32(ring.Y) || !IsFinite32(ring.W) || !IsFinite32(ring.H) || ring.W <= 0 || ring.H <= 0 {
+	if !kernelbase.IsFiniteRect(ring) || ring.W <= 0 || ring.H <= 0 ||
+		!IsFinite32(ring.X+ring.W) || !IsFinite32(ring.Y+ring.H) {
 		return Rect{}, 0, 0, false
 	}
 	if !IsFinite32(radius) {
