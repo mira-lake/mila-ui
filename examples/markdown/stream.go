@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/markdown"
 	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // StreamMessage holds host-owned streaming text and completion state for one reply.
@@ -134,7 +135,9 @@ func MarkdownStream04(model *ConversationModel, messages *[3]StreamMessage, acti
 	// and call Reset() on each reader when clearing the view.
 	ui.Column().Style(style.Height(380)).Selectable().Children(func() {
 		ids := []string{messages[0].ID, messages[1].ID, messages[2].ID}
-		ui.List(ids, func(id string) string { return id }, func(id string, _ ui.ListRow) {
+		ui.List(ids, func(id string) string { return id }, func(id string, row ui.ListRow) {
+			tokens := theme.TokensOf()
+			ui.Effect(func() { row.Element().FocusRingOffset(-tokens.Get().Focus.Width) })
 			i := slices.Index(ids, id)
 			m := &messages[i]
 			ui.Column().Style(style.Width(style.Fill), style.Padding(16, 0)).Children(func() {
