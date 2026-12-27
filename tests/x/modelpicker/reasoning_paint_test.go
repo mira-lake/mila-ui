@@ -152,13 +152,18 @@ func TestReasoningSlidersLargeStopCountRepaintAndLabels(t *testing.T) {
 			t.Fatalf("%s/%d: expected compact readout %d / %d, texts=%q", kind, count, count, count, h.Texts())
 		}
 		before := wholePaints
-		h.Advance(10 * reasoningFrameInterval)
+		// Advance also pumps a final tester frame. Ambient redraws are timer
+		// paced, so some advances do not paint. Warm and sample the same step
+		// across many timer cycles before AllocsPerRun truncates the mean.
+		step := func() { h.Advance(reasoningFrameInterval) }
+		for range 64 {
+			step()
+		}
+		allocs := testing.AllocsPerRun(512, step)
 		if wholePaints != before {
 			t.Fatalf("%s/%d: steady-state animation caused %d whole-window repaints", kind, count, wholePaints-before)
 		}
-		return testing.AllocsPerRun(50, func() {
-			h.Advance(reasoningFrameInterval)
-		})
+		return allocs
 	}
 
 	for _, kind := range []string{"capsule", "basic"} {

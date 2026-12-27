@@ -11,6 +11,8 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/seamdivider"
@@ -144,16 +146,24 @@ func RenderPromoteTabIconButton(
 ) ui.Element {
 	c := ui.Current()
 	icon := icons.SquareArrowOutUpLeft()
+	// Icon buttons default to using their label as the tooltip. Bind the
+	// accessible name separately so an omitted hint stays empty.
+	finish := func(b ui.Element) ui.Element {
+		b.Key(key).KeepFocus().Style(s.NoShrink(true))
+		mount.BindLabel(b, label)
+		mount.BindTooltip(b, tooltip)
+		return BindClick(b, onClick)
+	}
 	if !sheen {
-		return BindClick(button.IconButton(PropTextOr(label, ""), icon, button.Style{
+		return finish(button.IconButton("", icon, button.Style{
 			Variant: button.Quiet,
 			Size:    button.Compact,
-		}).Key(key).KeepFocus().Style(s.NoShrink(true)).Tooltip(PropTextOr(tooltip, "")), onClick)
+		}))
 	}
 	iconSize := button.Compact.IconSize()
 	pace := motion.PaceOf(motion.CadenceAmbient)
 
-	return BindClick(button.Button(PropTextOr(label, ""), button.Options{
+	return finish(button.Button("", button.Options{
 		Style: button.Style{
 			Variant:  button.Quiet,
 			Size:     button.Compact,
@@ -163,11 +173,11 @@ func RenderPromoteTabIconButton(
 			glyph := ui.Box().Key("glyph").Style(s.Width(iconSize), s.Height(iconSize), s.NoShrink(true)).AccessHidden(true)
 			glyphTokens := paintutil.ObserveTheme(glyph)
 			paintutil.Bind(func() uint64 { return paintutil.TokenStamp(glyphTokens.Get()) }, glyph)
-			inView := glyph.InView(ui.InViewOptions{})
-			disabled := paintutil.EffectiveDisabled(glyph)
-			active, hidden, still := c.WindowActive(), c.WindowHidden(), motion.Reduced()
+			gate := overlay.TrackAvailability(glyph, nil, nil)
+			still := motion.Reduced()
 			running := ui.NewMemo(func() bool {
-				return active.Get() && !hidden.Get() && !still.Get() && !disabled.Get() && inView.Get()
+				a := gate.Get()
+				return a.InView && !a.Inactive && !a.Hidden && !a.Disabled && !still.Get()
 			})
 			// Only the sweep needs paced frames. Sleep until the next cycle between sweeps.
 			timer := paintutil.NewRepaintTimer(glyph)
@@ -226,5 +236,5 @@ func RenderPromoteTabIconButton(
 				}
 			})
 		},
-	}).Key(key).KeepFocus().Style(s.NoShrink(true)).Tooltip(PropTextOr(tooltip, "")), onClick)
+	}))
 }

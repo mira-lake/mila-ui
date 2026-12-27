@@ -14,7 +14,7 @@ type FontKey struct {
 	Lang     string
 }
 
-// AxisMeasureKey uniquely identifies cached tick label measurements for one axis.
+// AxisMeasureKey uniquely identifies cached tick label measurements for one axis. Owner must be comparable.
 type AxisMeasureKey struct {
 	Owner      any
 	LabelRev   uint64
@@ -41,8 +41,9 @@ type AxisFitState struct {
 	fittedRegular   bool
 	trendPointCount int
 
-	labelFont  FontKey
-	labelCache map[string]float32
+	invalidMeasure bool
+	labelFont      FontKey
+	labelCache     map[string]float32
 
 	vertFont   FontKey
 	vertLineH  float32
@@ -55,21 +56,7 @@ type AxisFitState struct {
 
 // Reset discards cached label measurements and fitted ticks.
 func (f *AxisFitState) Reset() {
-	f.MeasureKey = AxisMeasureKey{}
-	f.NumericTicks = nil
-	f.Widths = nil
-	f.MaxW = 0
-	f.FittedW = -1
-	f.Fitted = nil
-	f.FittedGen++
-	f.fittedRegular = false
-	f.trendPointCount = 0
-	f.labelCache = nil
-	f.vertKey = AxisMeasureKey{}
-	f.vertH = -1
-	f.vertCount = 0
-	f.vertFitted = nil
-	f.vertGen++
+	*f = AxisFitState{FittedW: -1, vertH: -1, FittedGen: f.FittedGen + 1, vertGen: f.vertGen + 1}
 }
 
 func (f *AxisFitState) measureLabel(font FontKey, label string, measure func(string) float32) float32 {
@@ -86,6 +73,10 @@ func (f *AxisFitState) measureLabel(font FontKey, label string, measure func(str
 	if measure != nil {
 		w = measure(label)
 	}
+	if measure == nil || !kernelbase.IsFinite32(w) || w < 0 {
+		f.invalidMeasure = true
+		return 0
+	}
 	if f.labelCache == nil {
 		f.labelCache = make(map[string]float32, 32)
 	} else if len(f.labelCache) >= maxAxisLabelCacheEntries {
@@ -97,17 +88,17 @@ func (f *AxisFitState) measureLabel(font FontKey, label string, measure func(str
 
 // NeedsCategoriesMeasure reports whether FitCategories would call measure for key and tickCount.
 func (f *AxisFitState) NeedsCategoriesMeasure(key AxisMeasureKey, tickCount int) bool {
-	return tickCount > 1 && (f.MeasureKey != key || len(f.Widths) != tickCount)
+	return tickCount > 1 && (f.invalidMeasure || f.trendPointCount != 0 || f.NumericTicks != nil || f.MeasureKey != key || len(f.Widths) != tickCount)
 }
 
 // NeedsNumericBottomMeasure reports whether FitNumericBottom would call measure for key and ticks.
 func (f *AxisFitState) NeedsNumericBottomMeasure(key AxisMeasureKey, ticks []Tick) bool {
-	return len(ticks) > 1 && (f.MeasureKey != key || !ticksEqualExact(f.NumericTicks, ticks) || len(f.Widths) != len(ticks))
+	return len(ticks) > 1 && (f.invalidMeasure || f.MeasureKey != key || !ticksEqualExact(f.NumericTicks, ticks) || len(f.Widths) != len(ticks))
 }
 
 // NeedsTrendXFit reports whether FitTrendX needs to recompute ticks for key, pointCount, regular, and plotW.
 func (f *AxisFitState) NeedsTrendXFit(key AxisMeasureKey, pointCount int, regular bool, plotW float32) bool {
-	return pointCount > 1 && (f.MeasureKey != key || f.trendPointCount != pointCount || f.fittedRegular != regular || f.FittedW != plotW || f.Fitted == nil)
+	return pointCount > 1 && (f.invalidMeasure || f.MeasureKey != key || f.trendPointCount != pointCount || f.fittedRegular != regular || f.FittedW != plotW || f.Fitted == nil)
 }
 
 // FitCategories measures category ticks on key changes and returns the thinned
@@ -132,7 +123,9 @@ func (f *AxisFitState) FitVerticalCategories(key AxisMeasureKey, ticks []Tick, p
 			h = measureLineH()
 		}
 		if !kernelbase.PosFinite32(h) {
-			h = max(key.Font.Size*1.2, 12)
+			f.vertLineH = 0
+			f.vertGen++
+			return SelectVerticalCategoryTicks(ticks, max(key.Font.Size*1.2, 12), plotH), f.vertGen
 		}
 		f.vertFont = key.Font
 		f.vertLineH = h
@@ -156,6 +149,7 @@ func (f *AxisFitState) FitNumericBottom(key AxisMeasureKey, ticks []Tick, plotW 
 
 func (f *AxisFitState) fitTickAxis(key AxisMeasureKey, ticks []Tick, plotW float32, measure func(string) float32, numeric bool) ([]Tick, []float32) {
 	if len(ticks) <= 1 {
+		f.trendPointCount = 0
 		if f.MeasureKey != key || !SameTickSlice(f.Fitted, ticks) || f.FittedW != plotW {
 			f.FittedGen++
 		}
@@ -167,6 +161,8 @@ func (f *AxisFitState) fitTickAxis(key AxisMeasureKey, ticks []Tick, plotW float
 		needsMeasure = f.NeedsNumericBottomMeasure(key, ticks)
 	}
 	if needsMeasure {
+		f.invalidMeasure = false
+		f.trendPointCount = 0
 		// Allocate a fresh slice so any Draw callback from an earlier pass keeps
 		// its own immutable measurement snapshot.
 		widths := make([]float32, len(ticks))
@@ -202,6 +198,10 @@ func (f *AxisFitState) FitTrendX(key AxisMeasureKey, points []TrendPoint, xs []f
 		f.Reset()
 		return nil, nil, 0
 	}
+	if len(xs) < n {
+		f.Reset()
+		return SelectTrendXTicks(points, xs, nil, 0, regular, plotW), nil, 0
+	}
 	if n == 1 {
 		out := []Tick{{At: xs[0], Label: points[0].Label}}
 		if f.MeasureKey != key || !SameTickSlice(f.Fitted, out) || f.FittedW != plotW {
@@ -211,11 +211,12 @@ func (f *AxisFitState) FitTrendX(key AxisMeasureKey, points []TrendPoint, xs []f
 		f.fittedRegular, f.trendPointCount = regular, 1
 		return out, nil, 0
 	}
-	if f.MeasureKey == key && f.trendPointCount == n && f.fittedRegular == regular && f.FittedW == plotW && f.Fitted != nil {
+	if !f.NeedsTrendXFit(key, n, regular, plotW) {
 		return f.Fitted, f.Widths, f.MaxW
 	}
 	if n <= eagerTrendXMeasureLimit {
-		if f.MeasureKey != key || len(f.Widths) != n {
+		if f.invalidMeasure || f.trendPointCount != n || f.MeasureKey != key || len(f.Widths) != n {
+			f.invalidMeasure = false
 			// Allocate a fresh slice so any Draw callback from an earlier pass keeps
 			// its own immutable measurement snapshot.
 			widths := make([]float32, n)
@@ -238,6 +239,7 @@ func (f *AxisFitState) FitTrendX(key AxisMeasureKey, points []TrendPoint, xs []f
 		f.FittedGen++
 		return f.Fitted, f.Widths, f.MaxW
 	}
+	f.invalidMeasure = false
 	fitted, maxW := selectTrendXTicksLazy(points, xs, regular, plotW, func(label string) float32 {
 		return f.measureLabel(key.Font, label, measure)
 	})
@@ -405,14 +407,7 @@ func SelectTrendXTicks(points []TrendPoint, xs []float32, widths []float32, maxW
 				{At: xs[last], Label: points[last].Label},
 			}
 		}
-		step := baseStep
-		maxSearch := min(last-1, baseStep+max(2, baseStep/2))
-		for d := baseStep; d <= maxSearch; d++ {
-			if last%d == 0 && last/d >= 3 {
-				step = d
-				break
-			}
-		}
+		step := regularStride(last, baseStep)
 		out := make([]Tick, 0, last/step+1)
 		for i := 0; i < n; i += step {
 			out = append(out, Tick{At: xs[i], Label: points[i].Label})
@@ -483,14 +478,7 @@ func selectTrendXTicksLazy(points []TrendPoint, xs []float32, regular bool, plot
 					{At: xs[last], Label: points[last].Label},
 				}, maxW
 			}
-			step := baseStep
-			maxSearch := min(last-1, baseStep+max(2, baseStep/2))
-			for d := baseStep; d <= maxSearch; d++ {
-				if last%d == 0 && last/d >= 3 {
-					step = d
-					break
-				}
-			}
+			step := regularStride(last, baseStep)
 			// Measure only candidate ticks for this stride and verify pairwise clearance.
 			localMaxW := maxW
 			prevIdx := 0
@@ -530,9 +518,11 @@ func selectTrendXTicksLazy(points []TrendPoint, xs []float32, regular bool, plot
 	lastIdx := 0
 	lastW := w0
 	endFloorX := xs[last] - (wLast/2+minGap)/plotW
+	// Limit shaping in dense clusters to one candidate per screen pixel.
+	bucketEnd := float32(0)
 	i := 1
 	for i < last {
-		minX := xs[lastIdx] + (lastW/2+minGap)/plotW
+		minX := max(bucketEnd, xs[lastIdx]+(lastW/2+minGap)/plotW)
 		if xs[i] < minX {
 			// Binary search for the first index >= i with xs[j] >= minX.
 			lo, hi := i, last
@@ -552,6 +542,7 @@ func selectTrendXTicksLazy(points []TrendPoint, xs []float32, regular bool, plot
 		if xs[i] > endFloorX {
 			break
 		}
+		bucketEnd = xs[i] + 1/plotW
 		wi := max(float32(0), measure(points[i].Label))
 		if wi > maxW {
 			maxW = wi
@@ -615,4 +606,16 @@ func PaletteIndex(slot, paletteLen int) int {
 		idx += paletteLen
 	}
 	return idx
+}
+
+// Density already caps the interval count at eight. Search counts in
+// descending order to find the smallest admissible divisor of last.
+func regularStride(last, base int) int {
+	limit := base + max(2, base/2)
+	for count := last / base; count >= 3; count-- {
+		if last%count == 0 && last/count <= limit {
+			return last / count
+		}
+	}
+	return base
 }

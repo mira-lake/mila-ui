@@ -209,12 +209,14 @@ func (p WorkspacePrefs) ActiveFacetCount() int {
 
 // ActiveViewFilterCount counts session facets and hide toggles in the view menu.
 // The count is independent of project visibility, quick search and AttentionOnly.
+// The projects argument is unused and may be nil. See [WorkspacePrefs.HiddenProjectCount].
 func (p WorkspacePrefs) ActiveViewFilterCount(projects []WorkspaceProject) int {
 	return sidebarcore.Prefs(p).ActiveViewFilterCount()
 }
 
 // HasActiveFilters reports whether a session filter or attention mode is active.
 // Use HiddenProjectCount to check project visibility separately.
+// The projects argument is unused and may be nil. See [WorkspacePrefs.HiddenProjectCount].
 func (p WorkspacePrefs) HasActiveFilters(projects []WorkspaceProject) bool {
 	return sidebarcore.Prefs(p).HasActiveFilters()
 }

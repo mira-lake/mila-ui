@@ -23,19 +23,22 @@ type workspaceRow struct {
 	slot         ui.Reader[*workspaceSlot]
 	data         ui.Reader[*workspaceData]
 	lastData     *workspaceData
+	cancelled    bool
+	selected     ui.Reader[bool]
 	hover, press *ui.Signal[bool]
 	offset       *ui.Animated
 	lifted       *ui.Signal[bool]
 }
 
 type workspaceData struct {
-	project                                                              WorkspaceProject
-	wt                                                                   *WorkspaceWorktree
-	session                                                              WorkspaceSession
-	node                                                                 string
-	mode                                                                 workspaceSpotlightMode
-	stats, selected, contained, ownDisabled, disabled, open, unread, dim bool
-	workers, running                                                     int
+	model                                                   *workspaceModel
+	project                                                 WorkspaceProject
+	wt                                                      *WorkspaceWorktree
+	session                                                 WorkspaceSession
+	node                                                    string
+	mode                                                    workspaceSpotlightMode
+	stats, selected, contained, disabled, open, unread, dim bool
+	workers, running                                        int
 }
 
 func (r *workspaceRow) fallbackData() *workspaceData {
@@ -43,6 +46,14 @@ func (r *workspaceRow) fallbackData() *workspaceData {
 		return r.lastData
 	}
 	return &workspaceData{}
+}
+
+func (r *workspaceRow) selection() string {
+	o := r.v.o
+	if project := prop.ReadText(o.SelectedProjectID); project != "" && project != r.id.ProjectID {
+		return ""
+	}
+	return prop.ReadText(o.SelectedID)
 }
 
 func (r *workspaceRow) read() *workspaceData {
@@ -55,19 +66,15 @@ func (r *workspaceRow) read() *workspaceData {
 		return r.fallbackData()
 	}
 	o := r.v.o
-	selectedID := prop.ReadText(o.SelectedID)
-	d := &workspaceData{project: src.projects[ref.PI], mode: r.v.mode.Get()}
+	d := &workspaceData{model: slot.model, project: src.projects[ref.PI], mode: r.v.mode.Get()}
 	p := &d.project
-	if projectID := prop.ReadText(o.SelectedProjectID); projectID != "" && projectID != p.ID {
-		selectedID = ""
-	}
-	d.ownDisabled = ref.ParentDisabled || p.Disabled
+	d.disabled = ref.ParentDisabled || p.Disabled
 	if ref.WI >= 0 {
 		if ref.WI >= len(p.Worktrees) {
 			return r.fallbackData()
 		}
 		d.wt = &p.Worktrees[ref.WI]
-		d.ownDisabled = d.ownDisabled || d.wt.Disabled
+		d.disabled = d.disabled || d.wt.Disabled
 	}
 	switch ref.Kind {
 	case sidebarcore.NodeProject:
@@ -78,11 +85,16 @@ func (r *workspaceRow) read() *workspaceData {
 		wt := d.wt
 		d.open = *workspaceWorktreeOpen(wt)
 		d.unread = !d.open && slot.model.collapsedUnread(ref)
-		d.selected = selectedID == wt.ID
+		selectedID := r.selection()
+		d.selected = selectedID != "" && selectedID == wt.ID
 		d.contained = !d.selected && !d.open && sidebarcore.WorktreeContainsSelected(src.projects, ref.PI, ref.WI, selectedID)
 		d.stats = len(wt.Sessions) > 0 && (!d.open || d.mode == workspaceSpotlightWorktree)
 		if d.stats {
-			d.running, d.workers = sidebarcore.WorktreeSummary(src.projects, ref.PI, ref.WI)
+			if prev := r.lastData; prev != nil && prev.stats && prev.model == slot.model {
+				d.running, d.workers = prev.running, prev.workers
+			} else {
+				d.running, d.workers = sidebarcore.WorktreeSummary(src.projects, ref.PI, ref.WI)
+			}
 		}
 		if ref.ShowNodeColumn {
 			d.node = sidebarcore.NormalizeNodeLabel(wt.Node)
@@ -101,8 +113,8 @@ func (r *workspaceRow) read() *workspaceData {
 		}
 		sess := &d.session
 		dot := &sess.Status
-		d.ownDisabled = d.ownDisabled || sess.Disabled || sess.Exiting
-		d.selected = selectedID == sess.ID && !sess.Exiting
+		d.disabled = d.disabled || sess.Disabled || sess.Exiting
+		d.selected = r.selected != nil && r.selected.Get() && !sess.Exiting
 		dot.ReservePauseSlot = true
 		if dot.Semantics == session.DotFull {
 			dot.Semantics = o.StatusDotSemantics
@@ -114,7 +126,7 @@ func (r *workspaceRow) read() *workspaceData {
 		d.unread = session.HasUnread(dot.Tone, dot.Unread)
 		d.dim = d.mode == workspaceSpotlightWorktree && !workspaceSessionHighlightsInWorktreePeek(d.wt, *sess, d.unread)
 	}
-	d.disabled = d.ownDisabled
+
 	r.lastData = d
 	return d
 }
@@ -166,6 +178,9 @@ func (v *workspaceView) mountRowElement(key string, id sidebarcore.NodeID, slot 
 		lifted: ui.NewSignal(false).OwnedWrite(),
 		offset: ui.NewAnimated(0, workspaceNeighborSpring),
 	}
+	if id.Kind == sidebarcore.NodeSession && v.o.SelectedID != nil && id.ItemID != "" {
+		r.selected = ui.NewMemo(func() bool { return r.selection() == id.ItemID })
+	}
 	r.data = readers.MemoFunc(func() *workspaceData { return r.read() }, func(a, b *workspaceData) bool { return a == b })
 	v.rows[id] = r
 	ui.OnCleanup(func() {
@@ -176,7 +191,7 @@ func (v *workspaceView) mountRowElement(key string, id sidebarcore.NodeID, slot 
 	})
 	el.Label(func() string { return r.label() }).
 		Checked(func() bool { return r.data.Get().selected }).
-		Disabled(func() bool { return r.data.Get().ownDisabled })
+		Disabled(func() bool { return r.data.Get().disabled })
 	if expandable {
 		el.Expanded(func() bool { return r.data.Get().open })
 	}
@@ -194,6 +209,8 @@ func (v *workspaceView) mountRowElement(key string, id sidebarcore.NodeID, slot 
 		el.Level(max(1, sl.ref.Level))
 		if sl.ref.NavPos > 0 {
 			el.PositionInSet(sl.ref.NavPos, sl.model.plan.TotalNavigable)
+		} else {
+			el.PositionInSet(0, 0)
 		}
 	})
 	el.OnHover(r.hover.Set).OnPress(r.press.Set).OnFocus(func(in bool) {
@@ -244,7 +261,7 @@ func (v *workspaceView) mountRowElement(key string, id sidebarcore.NodeID, slot 
 		case sidebarcore.NodeProject:
 			r.project(d)
 		case sidebarcore.NodeWorktree:
-			r.worktree(d)
+			r.worktree(d, expandable)
 		case sidebarcore.NodeSession:
 			r.session(d)
 		}
@@ -266,10 +283,46 @@ func (v *workspaceView) mountRowElement(key string, id sidebarcore.NodeID, slot 
 	v.place(r)
 }
 
+// Exiting rows retain their old slot. Only a navigable slot in the
+// current window can authorize actions, reveal or focus.
+func (v *workspaceView) currentSlotIndex(m *workspaceModel, id sidebarcore.NodeID) int {
+	snap, row := v.lastWindow, v.rows[id]
+	if snap == nil || snap.model != m || row == nil || !row.el.Valid() {
+		return -1
+	}
+	i, ok := snap.byKey[row.key]
+	if !ok {
+		return -1
+	}
+	slot := &snap.slots[i]
+	if slot.id != id || slot.ref.NavPos <= 0 {
+		return -1
+	}
+	return i
+}
+
+func (r *workspaceRow) current() bool {
+	v := r.v
+	return !v.blocked() && v.rows[r.id] == r && v.currentSlotIndex(v.model.Peek(), r.id) >= 0
+}
+
+func (r *workspaceRow) selectWorktree() {
+	v, id := r.v, r.id
+	if v.o.OnSelectWorktree == nil || v.unavailable() {
+		return
+	}
+	// A rollback can replace the source before the next window is published.
+	target, ok := sidebarcore.ResolveFocusKey(v.source.Peek().projects, false, v.o.ShowWorktrees, id, v.lastIndex)
+	if ok && target == id {
+		v.o.OnSelectWorktree(id.ProjectID, id.WorktreeID)
+	}
+}
+
 func (r *workspaceRow) bindInput() {
 	v, id := r.v, r.id
 	var toggled time.Time
-	var primary, suppressed bool
+	var primary, pointerClick, pressOpen bool
+	var restoreOpen, wrote bool
 	toggle := func(d *workspaceData) {
 		if id.Kind == sidebarcore.NodeProject {
 			p := &r.slot.Peek().model.src.projects[r.slot.Peek().ref.PI]
@@ -284,65 +337,78 @@ func (r *workspaceRow) bindInput() {
 	r.el.OnPointer(func(ev ui.PointerEvent) {
 		if ev.Button != 0 || ev.Kind == ui.PointerCancel {
 			primary = false
-			suppressed = true
+			r.cancelled = true
 			v.cancelDrag(false)
 			return
 		}
-		if v.blocked() || r.data.Peek().disabled {
+		if !r.current() {
+			primary = false
 			v.cancelDrag(false)
-			suppressed = true
+			r.cancelled = true
 			return
 		}
 		switch ev.Kind {
 		case ui.PointerPress:
 			primary = true
-			suppressed = false
+			pointerClick = false
 			d := r.data.Peek()
+			pressOpen = d.open
 			if id.Kind == sidebarcore.NodeWorktree && ev.Clicks == 2 && !toggled.IsZero() && ui.Current().Now().Sub(toggled) <= overlay.HoldConfirmDuration {
-				suppressed = true
+				r.cancelled = true
 				toggled = time.Time{}
-				toggle(d)
-				if v.o.OnSelectWorktree != nil {
-					v.o.OnSelectWorktree(id.ProjectID, id.WorktreeID)
+				if wrote && d.open != restoreOpen {
+					toggle(d)
 				}
+				r.selectWorktree()
 				return
 			}
 			v.startDrag(r, ev)
+			r.cancelled = false
 		case ui.PointerMove:
 			if primary && v.moveDrag(r, ev) {
-				suppressed = true
+				r.cancelled = true
 				toggled = time.Time{}
 			}
 		case ui.PointerRelease:
 			if !primary {
-				suppressed = true
+				r.cancelled = true
 				return
 			}
 			primary = false
-			if v.releaseDrag(r, ev) {
-				suppressed = true
+			pointerClick = true
+			if v.releaseDrag(r, ev) || r.cancelled || pressOpen != r.data.Peek().open {
+				r.cancelled = true
 				toggled = time.Time{}
 			}
 		}
 	}).OnKey(func(k ui.KeyEvent) bool {
 		if k.Key == ui.KeyEnter || k.Key == ui.KeySpace {
-			suppressed = false
+			if !r.el.Focused() {
+				return false
+			}
+			if primary || v.drag.active() || !r.current() {
+				return true
+			}
+			pointerClick = false
+			r.cancelled = false
 		}
 		return false
 	}).OnClick(func() {
-		if suppressed || v.blocked() {
+		if r.cancelled || !r.current() {
 			return
 		}
 		d := r.data.Peek()
-		if d.disabled {
-			return
-		}
 		if id.Kind == sidebarcore.NodeSession {
 			if cb := v.o.OnSelectSession; cb != nil {
 				cb(id.ProjectID, id.WorktreeID, id.ItemID)
 			}
 		} else {
-			toggled = ui.Current().Now()
+			toggled = time.Time{}
+			if pointerClick && id.Kind == sidebarcore.NodeWorktree {
+				toggled = ui.Current().Now()
+				restoreOpen = d.open
+				wrote = len(d.wt.Sessions) > 0
+			}
 			toggle(d)
 		}
 	})
@@ -430,9 +496,9 @@ func (r *workspaceRow) project(init *workspaceData) {
 	}
 }
 
-func (r *workspaceRow) worktree(init *workspaceData) {
+func (r *workspaceRow) worktree(init *workspaceData, expandable bool) {
 	v := r.v
-	ui.Show(func() bool { return len(r.data.Get().wt.Sessions) > 0 }, func() {
+	if expandable {
 		chevron(func() bool { return r.data.Get().open }, v.reduced, v.rtl, 12, func() s.Color {
 			d, t := r.data.Get(), v.tokens.Get()
 			if d.disabled {
@@ -446,7 +512,9 @@ func (r *workspaceRow) worktree(init *workspaceData) {
 			}
 			return t.Text.Muted
 		})
-	}, func() { ui.Box().Style(s.Width(12), s.Height(12), s.NoShrink(true)).AccessHidden(true) })
+	} else {
+		ui.Box().Style(s.Width(12), s.Height(12), s.NoShrink(true)).AccessHidden(true)
+	}
 	r.worktreeIdentity()
 	if cb := v.o.OnWorktreeTail; cb != nil {
 		// Give the branch all space left by the wider of the actions and
@@ -550,16 +618,26 @@ func (r *workspaceRow) session(init *workspaceData) {
 			})
 		})
 		active := false
-		tailActive := func() bool {
+		busy := func() bool {
 			if fn := v.o.SessionTailActive; fn != nil {
 				return fn(r.id.ProjectID, r.id.WorktreeID, r.id.ItemID)
 			}
 			return active
 		}
+		tailActive := func() bool { return busy() || r.el.FocusWithin() && !r.el.Focused() }
 		if cb := v.o.OnSessionTail; cb != nil {
 			overlay.ShareRowHover(r.el, r.hover)
 			tail := ui.Box().Style(layer)
 			tail.Children(func() { active = cb(init.project, init.wt, init.session, r.el) })
+			if v.o.SessionTailActive != nil && v.o.Jump.Enabled != nil {
+				// A completed action yields its slot to a live shortcut.
+				// Keep keyboard navigation in the same row.
+				ui.Watch(func() bool { return jump() && busy() }, func(now, was bool) {
+					if was && !now && jump() && tail.FocusWithin() && r.current() {
+						r.el.Focus(ui.FocusOptions{PreventScroll: true})
+					}
+				})
+			}
 			hide := func() bool { return (jump() || v.drag.moving.Get()) && !tailActive() }
 			tail.Style(s.Opacity(func() float32 {
 				if hide() {

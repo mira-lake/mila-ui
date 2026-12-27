@@ -121,6 +121,9 @@ func (s *SparklineState) Replace(points []SparklinePoint, forceChange bool) (boo
 		}
 	}
 	selected := s.SelectedID()
+	if len(points) <= maxRetainedSparklineGridCap && cap(s.points) > maxRetainedSparklineGridCap {
+		s.points = nil
+	}
 	s.points = ResizeSlice(s.points, len(points))
 	copy(s.points, points)
 	s.selected, s.ready = -1, true
@@ -259,6 +262,10 @@ type SparklineGeomCache struct {
 
 // Compute returns cached or freshly computed sparkline coordinates, scale, baseline, and diverging flag.
 func (g *SparklineGeomCache) Compute(s *SparklineState, kind SparklineKind, includeZero bool, domain Range, hasRange bool) ([]float32, Linear, float32, bool) {
+	if s == nil || !ValidRange(domain, hasRange) {
+		*g = SparklineGeomCache{}
+		return nil, NewLinear(0, 1), 0, false
+	}
 	var rMin, rMax float64
 	if hasRange {
 		rMin, rMax = domain.Min, domain.Max
@@ -276,6 +283,7 @@ func (g *SparklineGeomCache) Compute(s *SparklineState, kind SparklineKind, incl
 	}
 
 	n := len(points)
+	g.Xs = shrinkOversizedFloat32(g.Xs, n, maxRetainedSparklineGridCap)
 	xs := ResizeSlice(g.Xs, n)
 	if n == 1 {
 		xs[0] = 0.5
@@ -530,6 +538,12 @@ type SparklineReadoutConfig struct {
 // rolling numeric value, missing flag, and active inspection flag.
 func SparklineReadoutStrings(s *SparklineState, cfg SparklineReadoutConfig, format func(float64) string) (primary, secondary string, numeric float64, missing, inspecting bool) {
 	numeric = math.NaN()
+	if s == nil {
+		s = &SparklineState{}
+	}
+	if format == nil {
+		format = FormatValue
+	}
 	points := s.Points()
 	selected := s.SelectedIndex()
 	if selected >= 0 && selected < len(points) {

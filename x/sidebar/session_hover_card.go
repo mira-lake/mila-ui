@@ -192,8 +192,6 @@ func readSessionRuntime(fn func() session.RuntimeKind) session.RuntimeKind {
 	return fn()
 }
 
-func readIntFunc(fn func() int) int { return prop.ReadInt(fn) }
-
 // SessionHoverCardContent renders the three-section body of a session
 // intelligence card (identity and status, caller-ordered metadata fields, and
 // subagent summary with an optional collaboration link). It can be used

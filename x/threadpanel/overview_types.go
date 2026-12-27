@@ -173,7 +173,7 @@ type OverviewState struct {
 	// FilesExpanded tracks whether the committed file tree is expanded past its
 	// viewport-fit item quota.
 	FilesExpanded map[string]bool
-	// Selected maps section IDs to their currently selected item ID or path.
+	// Selected maps section IDs to the selected item ID or tree cursor path, including directories.
 	Selected map[string]string
 	// CollaborationOpen maps collaborator IDs to unfiltered tree disclosure flags.
 	CollaborationOpen map[string]*bool
@@ -202,6 +202,7 @@ type OverviewState struct {
 	hasFileTreeRoot       bool
 	fileTreeGen           uint64
 	artifactList          list.State
+	artifactVersionRev    uint64
 	artifactPopovers      map[string]*overviewArtifactPopover
 	collabFilterKey       string
 	collabReveal          string
@@ -266,9 +267,11 @@ type overviewFileTree struct {
 }
 
 type overviewArtifactPopover struct {
-	open   bool
-	focus  bool
-	anchor ui.Element
+	open    bool
+	focus   bool
+	anchor  ui.Element
+	version overviewArtifactVersion
+	active  bool
 }
 
 // EnsureInitialized prepares internal maps on s and applies defaults from data
@@ -313,7 +316,7 @@ func (s *OverviewState) EnsureInitialized(data OverviewData) {
 	if s.Parent == "" && len(data.ParentOptions) > 0 {
 		s.Parent = data.ParentOptions[0].ID
 	}
-	if s.Notify == "" {
+	if s.Notify == "" && s.Parent != "" && s.Parent != "none" {
 		if len(data.NotifyOptions) > 0 {
 			s.Notify = data.NotifyOptions[0].ID
 		} else {
@@ -329,27 +332,40 @@ func (s *OverviewState) EnsureInitialized(data OverviewData) {
 			s.CollaborationOpen[collab.ID] = &v
 		}
 	}
-	activeArtifacts := make(map[string]struct{}, len(data.Artifacts))
+	for _, pop := range s.artifactPopovers {
+		pop.active = false
+	}
 	for _, art := range data.Artifacts {
 		if art.ID == "" {
 			continue
 		}
-		activeArtifacts[art.ID] = struct{}{}
-		if _, ok := s.artifactPopovers[art.ID]; !ok {
-			s.artifactPopovers[art.ID] = &overviewArtifactPopover{}
+		pop := s.popoverFor(art.ID)
+		pop.active = true
+		version := overviewVersion(art, s.ArtifactVersions, pop.version.verIdx)
+		if pop.version != version {
+			pop.version = version
+			s.artifactVersionRev++
 		}
-		resolved := resolveOverviewArtifactVersion(s, art)
-		if resolved != "" {
-			s.ArtifactVersions[art.ID] = resolved
-		} else {
+		if version.ver == "" {
 			delete(s.ArtifactVersions, art.ID)
+			pop.open, pop.focus = false, false
+		} else if s.ArtifactVersions[art.ID] != version.ver {
+			s.ArtifactVersions[art.ID] = version.ver
 		}
 	}
-	for id := range s.artifactPopovers {
-		if _, ok := activeArtifacts[id]; !ok {
+	for id, pop := range s.artifactPopovers {
+		if !pop.active {
+			pop.open, pop.focus = false, false
 			delete(s.artifactPopovers, id)
 		}
 	}
+}
+
+func (s *OverviewState) selectItem(id, key string) {
+	if s.Selected == nil {
+		s.Selected = make(map[string]string)
+	}
+	s.Selected[id] = key
 }
 
 // RevealCollaborator expands the collaboration section and all ancestor branches
@@ -414,17 +430,24 @@ func (s *OverviewState) ArtifactDetailsOpen(id string) bool {
 }
 
 func (s *OverviewState) collabDisclosure(id string, filtered bool) *bool {
-	flags := s.CollaborationOpen
+	slot := &s.CollaborationOpen
 	if filtered {
-		flags = s.CollaborationFilterOpen
+		slot = &s.CollaborationFilterOpen
 	}
+	if *slot == nil {
+		*slot = make(map[string]*bool)
+	}
+	flags := *slot
 	if flags[id] == nil {
-		flags[id] = new(bool)
+		flags[id] = new(filtered)
 	}
 	return flags[id]
 }
 
 func (s *OverviewState) ensureOpenFlag(id string, defaultOpen bool) *bool {
+	if s.Open == nil {
+		s.Open = make(map[string]*bool)
+	}
 	open := s.Open[id]
 	if open == nil {
 		v := defaultOpen
@@ -457,11 +480,43 @@ func (s *OverviewState) OverviewAutoLimits() (commits, files, artifacts int) {
 	return s.autoCommitsLimit, s.autoFilesLimit, s.autoArtifactsLimit
 }
 
-// UserToggledSection reports whether the user has explicitly toggled or expanded
-// the named Overview section while FitViewport is active.
+// UserToggledSection reports a manual override retained on this state.
+// Expanding a preview records an override even without FitViewport. With
+// FitViewport, changes to Open between updates also count, including host edits.
 func (s *OverviewState) UserToggledSection(id string) bool {
 	if s == nil {
 		return false
 	}
 	return s.userToggled[id]
+}
+
+// Project the same path set for totals, viewport quotas and retained trees.
+// Diff bodies belong to the commit reader and must not outlive its snapshot.
+func overviewFiles(files, previous []GitCommitFile) []GitCommitFile {
+	if len(files) == 0 {
+		return nil
+	}
+	if len(files) == len(previous) {
+		same := true
+		for i, f := range files {
+			p := previous[i]
+			if p.Path != f.Path || p.Added != f.Added || p.Deleted != f.Deleted {
+				same = false
+				break
+			}
+		}
+		if same {
+			return previous
+		}
+	}
+	seen := make(map[string]bool, len(files))
+	out := make([]GitCommitFile, 0, len(files))
+	for _, f := range files {
+		if f.Path == "" || seen[f.Path] {
+			continue
+		}
+		seen[f.Path] = true
+		out = append(out, GitCommitFile{Path: f.Path, Added: f.Added, Deleted: f.Deleted})
+	}
+	return out
 }

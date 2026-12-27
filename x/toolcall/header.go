@@ -21,6 +21,7 @@ type toolCallHeaderParams struct {
 	failureText      prop.Text
 	hasFilters       bool
 	hasActiveFilters ui.Reader[bool]
+	compactGroup     ui.Reader[bool]
 	filters          func()
 	o                Options
 	env              toolCallActivityEnv
@@ -70,9 +71,7 @@ func buildToolCallHeader(p toolCallHeaderParams) (box, head ui.Element) {
 	layout := toolHeaderLayout{
 		state: state, split: split, hasFilters: p.hasFilters,
 		hasActiveFilters: p.hasActiveFilters,
-		compactGroup: ui.NewMemo(func() bool {
-			return state.Get().IsGroup && cardcore.IsNarrowGroup(available())
-		}),
+		compactGroup:     p.compactGroup,
 		row: makeRowPlanMemo(
 			p.c, env.tokens, available, o.Name, o.NameWidth, o.Icon != nil,
 			func() string { return state.Get().Summary },
@@ -82,8 +81,6 @@ func buildToolCallHeader(p toolCallHeaderParams) (box, head ui.Element) {
 			func() float32 { return metadata.measuredWidth() },
 			o.DiffStats,
 			func() bool { return state.Get().HasDiffStats },
-			func() bool { return state.Get().ShowFailure },
-			p.failureText,
 		),
 	}
 	displayStatus := layout.displayStatus(o.Status)
@@ -104,9 +101,9 @@ func buildToolCallHeader(p toolCallHeaderParams) (box, head ui.Element) {
 		icon := layout.mountIcon(o.Icon, colors, paintIconInk, visualBusy, iconHovered, env)
 		layout.mountName(o.Name, o.NameWidth, colors, env)
 		if singleCall {
-			layout.mountCallSummary(colors, anim.summary, actions, p.failureText, env)
+			layout.mountCallSummary(colors, anim.summary, actions, env)
 		} else {
-			layout.mountGroupSummary(p.failureText, env.tokens, p.filters)
+			layout.mountGroupSummary(head, p.failureText, env.tokens, p.filters)
 		}
 		pill := layout.mountPill(colors, env.tokens, anim.status)
 		if singleCall && o.Icon != nil && o.Name != nil {
@@ -126,12 +123,15 @@ func buildToolCallHeader(p toolCallHeaderParams) (box, head ui.Element) {
 			anim.bindReveal(env, state, head, rowHovered, active)
 			trailing = func() { actions.mountTrailing(&alive, env, state, active, anim.reveal) }
 		}
-		mountToolHeaderStatusSlot(state, statusLabel, split, anim.reveal, trailing, func() {
+		slot := mountToolHeaderStatusSlot(state, split, anim.reveal, trailing, func() {
 			mountBusyStatusArc(visualBusy, o.RetryField, env)
 			mountToolCallStatusSlot(anim.handoff, visualBusy, env.tokens, func() {
 				receipt.mountSettledMark(state, colors, env.tokens)
 			})
 		})
+		layout.compactTooltip(head, slot, func() bool {
+			return !state.Get().HasTrailing && statusLabel.Get() != ""
+		}, statusLabel.Get)
 		mountToolHeaderChevron(canDisclose, openness, colors, split)
 	})
 	return box, head
@@ -244,7 +244,7 @@ func toolHeaderPalette(
 	o *Options, receipt *toolHeaderStatus, tokens ui.Reader[*theme.Tokens],
 	state ui.Reader[*cardcore.HeaderState], hovered ui.Reader[bool],
 ) (ui.Reader[*toolHeaderColors], func(*ui.Painter, *theme.Tokens) s.Color) {
-	iconColor := o.IconColor
+	iconColor, dynamicColor := o.IconColor, o.DynamicIconColor
 	iconTone := o.IconTone
 	iconTint := o.IconTint
 	busyIconAccent := o.BusyIconAccent
@@ -252,8 +252,16 @@ func toolHeaderPalette(
 
 	resolve := func(pt *ui.Painter, tok *theme.Tokens) (cardcore.HeaderPresentation, s.Color, s.Color) {
 		hs := state.Get()
-		ic := paintutil.PainterColor(pt, tok, iconColor)
-		sc := paintutil.PainterColor(pt, tok, receipt.readColor())
+		ic := iconColor
+		if dynamicColor != nil {
+			ic = dynamicColor()
+		}
+		ic = paintutil.PainterColor(pt, tok, ic)
+		var sc s.Color
+		if pt == nil {
+			// Only the status tone uses this color. Canvas draws need just the icon.
+			sc = paintutil.TokenColor(tok, receipt.readColor())
+		}
 		if ic.A == 0 && iconTone != IconNeutral {
 			ic = toolIconTint(tok, iconTone, iconTint)
 		}

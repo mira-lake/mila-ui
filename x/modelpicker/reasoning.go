@@ -20,7 +20,7 @@ import (
 // to enable the blue-violet gradient track, ambient glow, and drifting
 // particles on ReasoningSlider.
 type Level struct {
-	// ID is the stable identifier stored in the selected signal and passed to OnChange.
+	// ID is the stable selection key. Empty IDs and later duplicates are ignored.
 	ID string
 	// Label is the full caller-localized name used for accessibility, tooltips, the narrow compact readout, and as fallback when ShortLabel is empty.
 	Label string
@@ -97,7 +97,7 @@ func ReasoningSlider[V ui.ListValue[Level]](selected *ui.Signal[string], levels 
 
 func mountReasoningSlider(selected *ui.Signal[string], source readers.List[Level], o ReasoningSliderOptions) ui.Element {
 	c := ui.Current()
-	readLevels := source.Snapshot()
+	readLevels := reasoningLevels(source)
 	levelsDyn, initLevels := source.Live != nil, readers.UntrackValue(readLevels)
 	if !levelsDyn && len(initLevels) == 0 {
 		return ui.Element{}
@@ -176,16 +176,13 @@ func mountReasoningSlider(selected *ui.Signal[string], source readers.List[Level
 		paintIsUltra := initUltra
 		paintSpeed := initSpeed
 
-		e, baseTokens, tokens, disReader, isDisabled, rtlReader, draggingSig, selectID := mountReasoningTrack(
+		e, baseTokens, tokens, disReader, availability, isDisabled, rtlReader, draggingSig, selectID := mountReasoningTrack(
 			c, selSig, readLevels, levelsDyn,
 			o.Label, slidercore.ReasoningInset, o.OnChange,
 			reasoningTrackHooks{transitions: []*ui.Animated{fracAnim, thumbAnim, ultraAnim, ultrafastAnim, particleAnim}},
 		)
 		control = e
 
-		inView := e.InView(ui.InViewOptions{})
-		winActive := c.WindowActive()
-		winHidden := c.WindowHidden()
 		pacer := mount.NewFramePacer(c, e)
 		paintutil.RepaintOnWindowState(e)
 
@@ -228,9 +225,8 @@ func mountReasoningSlider(selected *ui.Signal[string], source readers.List[Level
 			dis := disReader.Get()
 			drag := draggingSig.Get() && !dis
 			red := reduced.Get()
-			iv := inView.Get()
-			wh := winHidden.Get()
-			wa := winActive.Get()
+			a := availability.Get()
+			iv, wh, wa := a.InView, a.Hidden, !a.Inactive
 			fv := e.FocusVisible()
 			tokStamp := paintutil.TokenStamp(tokens.Get())
 
@@ -310,7 +306,8 @@ func mountReasoningSlider(selected *ui.Signal[string], source readers.List[Level
 		}, nil)
 
 		e.Draw(func(p *ui.Painter, r ui.Rect) {
-			if winHidden.Peek() || !paintutil.VisibleOverlap(r, p.Visible()) {
+			a := availability.Peek()
+			if a.Hidden || !paintutil.VisibleOverlap(r, p.Visible()) {
 				stream.core.Stop()
 				pacer.Cancel()
 				return
@@ -373,7 +370,7 @@ func mountReasoningSlider(selected *ui.Signal[string], source readers.List[Level
 								return
 							}
 							effects := !reduceMotion && !paintDisabled
-							active := effects && winActive.Peek()
+							active := effects && !a.Inactive
 							if active && (ultraBlend > 0.01 || particleAlpha > 0.01) {
 								stream.core.Advance(p.Now(), hasSpeed && particleAlpha > 0.01, ultrafastBlend)
 							} else {
@@ -423,27 +420,29 @@ func mountReasoningSlider(selected *ui.Signal[string], source readers.List[Level
 			}
 
 			// 3. 4-DIP stop ticks sharing the exact 16-DIP inset range.
-			stream.ticks = slidercore.AppendReasoningTicks(stream.ticks[:0], geom, levelCount, slidercore.ReasoningTickSize, frac, rtl, hasSelection)
-			for _, tk := range stream.ticks {
-				var tickColor s.Color
-				if tk.Covered {
-					if tickFade <= 0.02 {
-						continue
+			if !hasSelection || frac < 1 || tickFade > 0.02 {
+				stream.ticks = slidercore.AppendReasoningTicks(stream.ticks[:0], geom, levelCount, slidercore.ReasoningTickSize, frac, rtl, hasSelection)
+				for _, tk := range stream.ticks {
+					var tickColor s.Color
+					if tk.Covered {
+						if tickFade <= 0.02 {
+							continue
+						}
+						tickColor = tickOnFill.Alpha(tickFade)
+					} else if isUltra && !hasSpeed && !reduceMotion && !paintDisabled {
+						if tickFade <= 0.02 {
+							continue
+						}
+						tickColor = theme.ScaleAlpha(style.controlBorder, tickFade)
+					} else {
+						tickColor = style.controlBorder
 					}
-					tickColor = tickOnFill.Alpha(tickFade)
-				} else if isUltra && !hasSpeed && !reduceMotion && !paintDisabled {
-					if tickFade <= 0.02 {
-						continue
-					}
-					tickColor = theme.ScaleAlpha(style.controlBorder, tickFade)
-				} else {
-					tickColor = style.controlBorder
+					p.Fill(sliderface.FromCoreRect(tk.Rect), tickColor, tk.Radius)
 				}
-				p.Fill(sliderface.FromCoreRect(tk.Rect), tickColor, tk.Radius)
-			}
 
+			}
 			// 4. Circular thumb (28 DIP resting -> 32 DIP pressed/dragging).
-			focused := ui.Untrack(e.FocusVisible) && !paintDisabled && winActive.Peek()
+			focused := ui.Untrack(e.FocusVisible) && !paintDisabled && !a.Inactive
 			if hasSelection {
 				half := thumbSize / 2
 				thumbRect := ui.Rect{
