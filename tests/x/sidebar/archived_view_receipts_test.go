@@ -1,0 +1,458 @@
+package sidebar_test
+
+import (
+	"errors"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/x/sidebar"
+)
+
+func TestArchivedRestoreDuringTemporaryDisable(t *testing.T) {
+	for _, tc := range []struct {
+		button, name string
+	}{
+		{"恢复", "Plan"},
+		{"恢复该组全部", "Notes"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var state sidebar.ArchivedSessionsState
+			t.Cleanup(state.Close)
+			disabled, mounted := ui.NewSignal(false), ui.NewSignal(true)
+			var receipts []func(error)
+			h := testkit.New(t, func() {
+				ui.Show(mounted.Get, func() {
+					sidebar.ArchivedSessionsView(&state, []sidebar.ArchivedSession{
+						{ID: "a", Title: "Plan", ProjectLabel: "Notes"},
+					}, sidebar.ArchivedSessionsOptions{
+						RestoreUndo: 200 * time.Millisecond,
+						DeleteHold:  400 * time.Millisecond,
+						OnDelete:    func([]string) { t.Error("disabled hold submitted") },
+						OnRestoreAsync: func(ids []string, done func(error)) {
+							if !slices.Equal(ids, []string{"a"}) {
+								t.Errorf("restore IDs = %v", ids)
+							}
+							receipts = append(receipts, done)
+						},
+					}).Disabled(disabled)
+				})
+			}, testkit.WithSize(1024, 640), testkit.WithReduceMotion(true))
+			setDisabled := func(on bool) {
+				disabled.Set(on)
+				h.SettleFrames(3)
+			}
+			pt := h.MustAccessByRole(ui.RoleButton, "长按彻底删除").Bounds.Center()
+			h.Press(pt, 0)
+			h.Advance(100 * time.Millisecond)
+			setDisabled(true)
+			setDisabled(false)
+			h.Advance(500 * time.Millisecond)
+			h.Release(pt)
+			h.MustClick(tc.button)
+			h.MustFind("撤销恢复 · " + tc.name)
+			setDisabled(true)
+			setDisabled(false)
+			h.Advance(300 * time.Millisecond)
+			if len(receipts) != 0 {
+				t.Fatal("disable did not cancel countdown")
+			}
+
+			busy := "正在恢复 · " + tc.name
+			failure := "恢复失败，重试 · " + tc.name
+			start := func(label string) func(error) {
+				t.Helper()
+				before := len(receipts)
+				h.MustClick(label)
+				h.Advance(300 * time.Millisecond)
+				h.MustFind(busy)
+				if len(receipts) != before+1 {
+					t.Fatalf("restore requests = %d, want %d", len(receipts), before+1)
+				}
+				return receipts[before]
+			}
+			first := start(tc.button)
+			setDisabled(true)
+			h.MustFind(busy)
+			setDisabled(false)
+			h.ClickRect(h.MustFind(busy))
+			h.Advance(300 * time.Millisecond)
+			if len(receipts) != 1 {
+				t.Fatal("re-enabling allowed a second pending restore")
+			}
+			rejected := errors.New("rejected")
+			first(rejected)
+			h.Frame()
+			h.MustFind(failure)
+			setDisabled(true)
+			setDisabled(false)
+			first(nil)
+			h.Frame()
+			retry := start(failure)
+			setDisabled(true)
+			retry(rejected)
+			h.Frame()
+			h.MustFind(failure)
+			setDisabled(false)
+			last := start(failure)
+			first(nil)
+			retry(nil)
+			h.Frame()
+			h.MustFind(busy)
+			setDisabled(true)
+			last(nil)
+			last(rejected)
+			h.Frame()
+			h.MustFind("已恢复 · " + tc.name)
+			setDisabled(false)
+			h.MustFind("已恢复 · " + tc.name)
+			h.Advance(time.Second)
+			h.MustFind(tc.button)
+			h.AssertCleanUnmount(mounted)
+		})
+	}
+}
+
+func TestArchivedRetiringMountCannotRepublish(t *testing.T) {
+	for _, firstOut := range []string{"old", "new"} {
+		t.Run(firstOut, func(t *testing.T) {
+			var state sidebar.ArchivedSessionsState
+			t.Cleanup(state.Close)
+			old, current := ui.NewSignal(true), ui.NewSignal(false)
+			title := ui.NewSignal("Old")
+			h := testkit.New(t, func() {
+				ui.Row().Style(style.Size(style.Fill, style.Fill)).Children(func() {
+					ui.Box().Style(style.Width(720), style.Height(style.Fill)).Children(func() {
+						ui.Show(old.Get, func() {
+							sidebar.ArchivedSessionsView(&state, func() []sidebar.ArchivedSession {
+								return []sidebar.ArchivedSession{{ID: "a", Title: title.Get(), ProjectLabel: "Notes"}}
+							}, sidebar.ArchivedSessionsOptions{OnDelete: func([]string) { t.Error("retired removal") }})
+						})
+					})
+					ui.Box().Style(style.Width(720), style.Height(style.Fill)).Children(func() {
+						ui.Show(current.Get, func() {
+							sidebar.ArchivedSessionsView(&state, []sidebar.ArchivedSession{
+								{ID: "a", Title: "New", ProjectLabel: "Notes"},
+							}, sidebar.ArchivedSessionsOptions{})
+						})
+					})
+				})
+			}, testkit.WithSize(1440, 540), testkit.WithReduceMotion(true))
+			h.MustFind("Old")
+			current.Set(true)
+			h.Frame()
+			h.MustFind("New")
+			if firstOut == "new" {
+				current.Set(false)
+				h.Frame()
+			}
+			title.Set("Late update")
+			h.Frame()
+			if h.HasText("Late update") {
+				t.Fatal("retiring mount replaced the current projection")
+			}
+			old.Set(false)
+			h.Frame()
+			if firstOut == "old" {
+				h.MustFind("New")
+			}
+			h.AssertCleanUnmount(current)
+		})
+	}
+}
+
+func TestArchivedSessionsViewRestoreWithoutReceiptStaysRetryable(t *testing.T) {
+	var state sidebar.ArchivedSessionsState
+	t.Cleanup(state.Close)
+	calls := 0
+	h := testkit.New(t, func() {
+		sidebar.ArchivedSessionsView(&state, []sidebar.ArchivedSession{
+			{ID: "a", Title: "Plan", ProjectLabel: "Notes"},
+		}, sidebar.ArchivedSessionsOptions{
+			RestoreUndo: 100 * time.Millisecond,
+			OnRestore:   func([]string) { calls++ },
+		})
+	}, testkit.WithSize(960, 540), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.Frame()
+	for attempt := 1; attempt <= 2; attempt++ {
+		h.MustClick("Restore")
+		h.Advance(150 * time.Millisecond)
+		h.Frame()
+		if calls != attempt {
+			t.Fatalf("restore calls = %d, want %d", calls, attempt)
+		}
+		if _, ok := h.Find("Restored · Plan"); ok {
+			t.Fatal("an unchanged record showed success without a host receipt")
+		}
+	}
+}
+
+func TestArchivedSessionsViewRestoreReceipts(t *testing.T) {
+	var state sidebar.ArchivedSessionsState
+	t.Cleanup(state.Close)
+	mounted := ui.NewSignal(true)
+	entries := ui.NewSignalFunc([]sidebar.ArchivedSession{
+		{ID: "a", Title: "Plan", ProjectLabel: "Notes"},
+	}, slices.Equal[[]sidebar.ArchivedSession])
+	var receipts []func(error)
+	h := testkit.New(t, func() {
+		ui.Show(mounted.Get, func() {
+			sidebar.ArchivedSessionsView(&state, entries, sidebar.ArchivedSessionsOptions{
+				Mode:        sidebar.ArchivedSessionsRecycleBin,
+				RestoreUndo: 150 * time.Millisecond,
+				OnRestore:   func([]string) { t.Error("called both restore handlers") },
+				OnRestoreAsync: func(ids []string, complete func(error)) {
+					if !slices.Equal(ids, []string{"a"}) {
+						t.Errorf("restore IDs = %v", ids)
+					}
+					receipts = append(receipts, complete)
+				},
+			})
+		})
+	}, testkit.WithSize(960, 540), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.Frame()
+	start := func(label string) func(error) {
+		t.Helper()
+		before := len(receipts)
+		h.MustClick(label)
+		h.MustFind("Undo restore · Plan")
+		h.Advance(200 * time.Millisecond)
+		h.Frame()
+		if len(receipts) != before+1 {
+			t.Fatalf("restore attempts = %d, want %d", len(receipts), before+1)
+		}
+		h.MustFind("Restoring · Plan")
+		return receipts[before]
+	}
+
+	h.MustClick("Restore")
+	h.Key(0, ui.KeyEscape)
+	h.Advance(time.Second)
+	if len(receipts) != 0 {
+		t.Fatal("Escape submitted restore")
+	}
+
+	first := start("Restore")
+	h.ClickRect(h.MustFind("Restoring · Plan"))
+	h.Advance(5 * time.Second)
+	if len(receipts) != 1 || slices.Contains(h.Announcements(), "Restored · Plan") {
+		t.Fatal("time or repeated activation completed or repeated a pending request")
+	}
+	h.MustFind("Restoring · Plan")
+	rejected := errors.New("rejected")
+	first(rejected)
+	first(nil)
+	h.Frame()
+	retry := start("Restore failed, retry · Plan")
+	first(nil)
+	h.Frame()
+	h.MustFind("Restoring · Plan")
+	retry(nil)
+	retry(rejected)
+	h.Frame()
+	h.MustFind("Restored · Plan")
+	if !slices.Contains(h.Announcements(), "Restored · Plan") {
+		t.Fatal("missing success announcement")
+	}
+	h.Advance(time.Second)
+	h.MustFind("Restore")
+	testkit.Settle(t, h, 120)
+	h.AssertZeroIdleRepaints(100)
+
+	dismissed := start("Restore")
+	state.DismissTransient()
+	h.Frame()
+	replaced := start("Restore")
+	dismissed(nil)
+	h.Frame()
+	h.MustFind("Restoring · Plan")
+	original := entries.Peek()
+	entries.Set([]sidebar.ArchivedSession{{ID: "a", Title: "New", ProjectLabel: "Notes"}})
+	h.Frame()
+	replaced(nil)
+	h.Frame()
+	h.MustFind("Restore")
+	if _, ok := h.Find("Restored · New"); ok {
+		t.Fatal("a replacement inherited a receipt")
+	}
+	entries.Set(original)
+	h.Frame()
+	unmounted := start("Restore")
+	h.AssertCleanUnmount(mounted)
+	mounted.Set(true)
+	h.Frame()
+	current := start("Restore")
+	unmounted(nil)
+	h.Frame()
+	h.MustFind("Restoring · Plan")
+	state.Close()
+	current(nil)
+	h.Frame()
+	if slices.Contains(h.Announcements(), "Restored · Plan") {
+		t.Fatal("stale success announced after dismissal or unmount")
+	}
+	h.AssertCleanUnmount(mounted)
+}
+
+func TestArchivedSessionsViewAsyncGroupAndBatchRestore(t *testing.T) {
+	var state sidebar.ArchivedSessionsState
+	t.Cleanup(state.Close)
+	entries := ui.NewSignalFunc([]sidebar.ArchivedSession{
+		{ID: "a", Title: "Plan", ProjectLabel: "Notes"},
+		{ID: "b", Title: "Log", ProjectLabel: "Notes"},
+	}, slices.Equal[[]sidebar.ArchivedSession])
+	var calls [][]string
+	var complete func(error)
+	h := testkit.New(t, func() {
+		sidebar.ArchivedSessionsView(&state, entries, sidebar.ArchivedSessionsOptions{
+			Mode:        sidebar.ArchivedSessionsMoveToRecycleBin,
+			RestoreUndo: 100 * time.Millisecond,
+			OnRestoreAsync: func(ids []string, done func(error)) {
+				slices.Sort(ids)
+				calls = append(calls, ids)
+				complete = done
+			},
+		})
+	}, testkit.WithSize(960, 540), testkit.WithReduceMotion(true))
+
+	group := func(label string) func(error) {
+		t.Helper()
+		before := len(calls)
+		h.MustClick(label)
+		h.Advance(150 * time.Millisecond)
+		h.Frame()
+		h.MustFind("正在恢复 · Notes")
+		if len(calls) != before+1 || !slices.Equal(calls[before], []string{"a", "b"}) {
+			t.Fatalf("group restore calls = %v", calls)
+		}
+		return complete
+	}
+	partial := errors.New("one session failed")
+	group("恢复该组全部")(partial)
+	h.Frame()
+	filtered := group("恢复失败，重试 · Notes")
+	state.Query = "Plan"
+	state.Invalidate()
+	h.Frame()
+	filtered(nil)
+	h.Frame()
+	h.MustFind("恢复该组全部")
+	state.Query = ""
+	state.Invalidate()
+	h.Frame()
+	changed := group("恢复该组全部")
+	all := entries.Peek()
+	entries.Set(all[1:])
+	h.Frame()
+	changed(partial)
+	h.Frame()
+	h.MustFind("恢复该组全部")
+	if slices.Contains(h.Announcements(), "已恢复 · Notes") {
+		t.Fatal("group announced stale or partial success")
+	}
+	entries.Set(all)
+	h.Frame()
+	h.MustClick("批量管理")
+	h.MustClick("选择 Notes")
+	h.MustClick("恢复")
+	if len(calls) != 4 || !slices.Equal(calls[3], []string{"a", "b"}) {
+		t.Fatalf("batch restore calls = %v", calls)
+	}
+	entries.Set(all[1:])
+	complete(partial)
+	h.Frame()
+	if h.HasText("Plan") || !h.HasText("Log") {
+		t.Fatal("batch feedback did not follow the host list")
+	}
+	h.MustClick("选择 Log")
+	h.MustClick("恢复")
+	if len(calls) != 5 || !slices.Equal(calls[4], []string{"b"}) {
+		t.Fatalf("batch retry calls = %v", calls)
+	}
+	complete(nil)
+	entries.Set(nil)
+	h.Frame()
+	h.MustFind("暂无已归档会话")
+	h.MustFind("归档的会话会显示在这里。")
+}
+
+func TestArchivedGroupIdentityRestore(t *testing.T) {
+	for _, tc := range []struct {
+		group   string
+		entries []sidebar.ArchivedSession
+	}{
+		{"Team", []sidebar.ArchivedSession{
+			{ID: "a", Title: "Plan", ProjectID: "default", ProjectLabel: "Team"},
+			{ID: "b", Title: "Log", ProjectLabel: "default"},
+			{ID: "c", Title: "Draft"},
+		}},
+		{"Studio", []sidebar.ArchivedSession{
+			{ID: "a", Title: "Plan", ProjectID: "core", ProjectLabel: "Studio"},
+			{ID: "b", Title: "Log", ProjectLabel: "core"},
+		}},
+		{"dev", []sidebar.ArchivedSession{
+			{ID: "a", Title: "Plan", ProjectID: "core", WorktreeID: "main", Worktree: "dev"},
+			{ID: "b", Title: "Log", ProjectID: "core", Worktree: "main"},
+		}},
+	} {
+		t.Run(tc.group, func(t *testing.T) {
+			var state sidebar.ArchivedSessionsState
+			t.Cleanup(state.Close)
+			entries := ui.NewSignalFunc(tc.entries, slices.Equal[[]sidebar.ArchivedSession])
+			var receipts []func(error)
+			h := testkit.New(t, func() {
+				sidebar.ArchivedSessionsView(&state, entries, sidebar.ArchivedSessionsOptions{
+					Mode:        sidebar.ArchivedSessionsRecycleBin,
+					RestoreUndo: 150 * time.Millisecond,
+					OnRestoreAsync: func(ids []string, done func(error)) {
+						if !slices.Equal(ids, []string{"a"}) {
+							t.Fatalf("restoring %q submitted %v, want only [a]", tc.group, ids)
+						}
+						receipts = append(receipts, done)
+					},
+				})
+			}, testkit.WithSize(1024, 640), testkit.WithReduceMotion(true))
+			start := func() func(error) {
+				t.Helper()
+				before := len(receipts)
+				pt := h.MustFind("恢复该组全部").Center()
+				pt.Y = h.MustFind(tc.group).Center().Y
+				h.ClickAt(pt)
+				h.Advance(200 * time.Millisecond)
+				h.Frame()
+				h.MustFind("正在恢复 · " + tc.group)
+				if len(receipts) != before+1 {
+					t.Fatalf("group callbacks = %d, want %d", len(receipts), before+1)
+				}
+				return receipts[before]
+			}
+			old := start()
+			state.Query = "Log"
+			state.Invalidate()
+			h.Frame()
+			state.Query = ""
+			state.Invalidate()
+			h.Frame()
+			replaced := start()
+			old(nil)
+			h.Frame()
+			h.MustFind("正在恢复 · " + tc.group)
+			entries.Set(tc.entries[1:])
+			h.Frame()
+			entries.Set(tc.entries)
+			h.Frame()
+			current := start()
+			replaced(nil)
+			h.Frame()
+			h.MustFind("正在恢复 · " + tc.group)
+			current(nil)
+			h.Frame()
+			h.MustFind("已恢复 · " + tc.group)
+		})
+	}
+}

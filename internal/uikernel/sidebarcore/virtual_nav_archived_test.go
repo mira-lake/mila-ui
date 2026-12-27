@@ -435,8 +435,11 @@ func TestArchivedProjectionSortingAndIntegrity(t *testing.T) {
 		t.Fatalf("worktree row meta missing: %v %v", proj.Rows[wt1], proj.Rows[wt2])
 	}
 	// Default project fallback.
-	if proj.Rows[ArchivedProjectRowID("default")].Order != 40 {
-		t.Fatalf("default project meta = %+v", proj.Rows[ArchivedProjectRowID("default")])
+	unassigned := proj.Nodes[2]
+	if meta := proj.Rows[unassigned.ID]; unassigned.ID == ArchivedProjectRowID("default") ||
+		meta.Kind != ArchivedRowProject || meta.Label != "default" || meta.Order != 40 ||
+		!slices.Equal(meta.SessionIDs, []string{"s3"}) {
+		t.Fatalf("default project %q meta = %+v", unassigned.ID, meta)
 	}
 
 	// Filtering by query narrows leaves while keeping all LiveIndices intact.
@@ -589,5 +592,67 @@ func TestArchivedRollupPreservesMaxOrderWhenTimeLabelEmpty(t *testing.T) {
 	}
 	if cmp := CompareArchivedRows(proj.Rows, "archivedAt", p1Row, p2Row); cmp <= 0 {
 		t.Fatalf("CompareArchivedRows(p1[500], p2[250]) = %d, want > 0", cmp)
+	}
+}
+
+func TestArchivedGroupIdentitySources(t *testing.T) {
+	records := []ArchivedRecord{
+		{ID: "none"},
+		{ID: "id", ProjectID: "default"},
+		{ID: "label", ProjectLabel: "default"},
+		{ID: "direct", ProjectID: "core", ProjectLabel: "Team"},
+		{ID: "dev", ProjectID: "core", ProjectLabel: "Team", WorktreeID: "main", Worktree: "dev", ArchivedAtOrder: 2},
+		{ID: "main", ProjectID: "core", Worktree: "main", ArchivedAtOrder: 9, ArchivedAtLabel: "latest"},
+		{ID: "dev2", ProjectID: "core", WorktreeID: "main", Worktree: "dev", ArchivedAtOrder: 3},
+		{ID: "main2", ProjectID: "core", Worktree: "main", ArchivedAtOrder: 1},
+		{ID: "other", ProjectLabel: "core", WorktreeID: "main", Worktree: "dev"},
+		{ID: "other2", ProjectLabel: "core", Worktree: "main"},
+	}
+	project := func(query string) ArchivedProjection {
+		return BuildArchivedProjection(len(records), func(i int) ArchivedRecord { return records[i] }, query)
+	}
+	p := project("")
+	if len(p.Nodes) != 5 {
+		t.Fatalf("project groups = %d, want 5 independent groups", len(p.Nodes))
+	}
+	seen := map[string]bool{}
+	check := func(node ArchivedTreeNode, kind ArchivedRowKind, label string, ids ...string) {
+		t.Helper()
+		meta := p.Rows[node.ID]
+		if node.ID == "" || seen[node.ID] || node.Label != label || meta.Label != label ||
+			meta.Kind != kind || meta.Count != len(ids) || !slices.Equal(meta.SessionIDs, ids) {
+			t.Fatalf("group %q = %+v, want %q with %v", node.ID, meta, label, ids)
+		}
+		seen[node.ID] = true
+	}
+	for i, id := range []string{"none", "id", "label"} {
+		check(p.Nodes[i], ArchivedRowProject, "default", id)
+	}
+	team, named := p.Nodes[3], p.Nodes[4]
+	check(team, ArchivedRowProject, "Team", "dev", "dev2", "main", "main2", "direct")
+	check(named, ArchivedRowProject, "core", "other", "other2")
+	if len(team.Children) != 3 || len(named.Children) != 2 || team.Children[2].ID != ArchivedSessionRowID("direct") {
+		t.Fatalf("unexpected worktree or direct children: %v, %v", team.Children, named.Children)
+	}
+	check(team.Children[0], ArchivedRowWorktree, "dev", "dev", "dev2")
+	check(team.Children[1], ArchivedRowWorktree, "main", "main", "main2")
+	check(named.Children[0], ArchivedRowWorktree, "dev", "other")
+	check(named.Children[1], ArchivedRowWorktree, "main", "other2")
+	if team.ID != ArchivedProjectRowID("core") || team.Children[0].ID != ArchivedWorktreeRowID("core", "main") ||
+		p.Nodes[1].ID != ArchivedProjectRowID("default") || p.Rows[team.ID].Order != 9 ||
+		p.Rows[team.ID].TimeLabel != "latest" || p.Rows[team.Children[0].ID].Order != 3 {
+		t.Fatal("explicit row identities or independent time rollups changed")
+	}
+	records[3].ProjectLabel = "Renamed"
+	records[4].Worktree = "feature"
+	renamed := project("").Nodes[3]
+	if renamed.ID != team.ID || renamed.Children[0].ID != team.Children[0].ID || renamed.Label != "Renamed" || renamed.Children[0].Label != "feature" {
+		t.Fatalf("renaming changed explicit identity or kept stale labels: %+v", renamed)
+	}
+	filtered := project("main")
+	if len(filtered.Nodes) != 2 || filtered.Nodes[0].Children[0].ID != team.Children[1].ID ||
+		filtered.Nodes[1].Children[0].ID != named.Children[1].ID ||
+		!slices.Equal(filtered.Rows[team.ID].SessionIDs, []string{"main", "main2"}) {
+		t.Fatalf("filtered project identity or membership changed: %v", filtered.Nodes)
 	}
 }

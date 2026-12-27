@@ -71,8 +71,7 @@ func TestArchivedSessionsViewSearchRestoreAndBulkDeleteConfirm(t *testing.T) {
 	data.publish()
 	tt.Frame()
 
-	// Restore UndoButton enters pending countdown, allows in-window cancel,
-	// and commits cleanly after the countdown + feedback interval.
+	// The undo window allows cancellation before OnRestore updates the list.
 	if err := tt.Click("恢复"); err != nil {
 		t.Fatalf("start Restore undo: %v", err)
 	}
@@ -378,6 +377,7 @@ func TestArchivedSessionsViewRestoreCommitDoesNotReplayAcrossHostSwap(t *testing
 	mounted := true
 	useHostB := false
 	var restoredA, restoredB []string
+	var completeA func(error)
 	var data hostChanges
 	tt := testkit.New(t, func() {
 		ui.Current().SetTheme(theme.Theme(false))
@@ -396,17 +396,19 @@ func TestArchivedSessionsViewRestoreCommitDoesNotReplayAcrossHostSwap(t *testing
 				})
 				return
 			}
-			// Host A intentionally keeps entriesA unchanged on commit (simulating async persistence
-			// where the row remains visible during UndoButton's 600ms success receipt).
+			// Keep the row visible while Host A waits for and displays the receipt.
 			sidebar.ArchivedSessionsView(&st, func() []sidebar.ArchivedSession {
 				data.track()
 				return entriesA
 			}, sidebar.ArchivedSessionsOptions{
 				RestoreUndo: 250 * time.Millisecond,
-				OnRestore:   func(ids []string) { defer data.refresh(); restoredA = append(restoredA, ids...) },
+				OnRestoreAsync: func(ids []string, complete func(error)) {
+					restoredA = append(restoredA, ids...)
+					completeA = complete
+				},
 			})
 		})
-	}, testkit.WithoutTheme(), testkit.WithSize(1024, 640), testkit.WithReduceMotion(true)).Tester
+	}, testkit.WithoutTheme(), testkit.WithSize(1024, 640), testkit.WithReduceMotion(true))
 
 	if err := tt.Click("恢复"); err != nil {
 		t.Fatalf("start restore on Host A: %v", err)
@@ -418,17 +420,39 @@ func TestArchivedSessionsViewRestoreCommitDoesNotReplayAcrossHostSwap(t *testing
 		t.Fatalf("Host A restored = %v, want [s1]", restoredA)
 	}
 
-	// Leave during the 600ms success receipt, dismiss transients, then remount against Host B.
+	const success = "已恢复 · Keep visible async"
+	tt.MustFind("正在恢复 · Keep visible async")
+	if completeA == nil || slices.Contains(tt.Announcements(), success) {
+		t.Fatal("expected an outstanding Host A request without a success announcement")
+	}
+	data.window.Post(func() { completeA(nil) })
+	tt.Frame()
+	tt.MustFind(success)
+	if !tt.HasText(entriesA[0].Title) || !slices.Contains(tt.Announcements(), success) || tt.Timers() == 0 {
+		t.Fatal("expected Host A's row, success announcement and active feedback timer")
+	}
+
+	// Unmount during success feedback, then reuse the state before its deadline.
 	mounted = false
-	st.DismissTransient()
 	data.publish()
 	tt.Frame()
+	st.DismissTransient()
+	tt.SettleFrames(4)
+	tt.AssertIdle("Host A unmounted")
 	useHostB = true
 	mounted = true
 	data.publish()
 	tt.Frame()
+	data.window.Post(func() { completeA(nil) })
+	tt.Frame()
+	tt.MustFind("恢复")
 	tt.Advance(800 * time.Millisecond)
 	tt.Frame()
+	tt.MustFind("恢复")
+	tt.AssertIdle("Host B after Host A's feedback deadline")
+	if !tt.HasText(entriesB[0].Title) || tt.HasText(entriesA[0].Title) || slices.Contains(tt.Announcements(), success) {
+		t.Fatal("Host B inherited Host A's row or success announcement")
+	}
 
 	if len(restoredB) != 0 {
 		t.Fatalf("stale Host A restore replayed into Host B: %v", restoredB)

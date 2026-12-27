@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -145,8 +146,34 @@ func BindReveal(
 	btn := buildButton(labelFn, iconFn).
 		Disabled(func() bool { return reveal == nil || (hasDisabled && disabled.Get()) }).
 		DimDisabled(false)
+	// Leaving the button, even temporarily, cancels a reveal gesture.
+	var canceled uint64
+	var secondary bool
+	blocked := mount.GuardTargetRelease(btn, func() func() bool {
+		generation := canceled
+		return func() bool { return generation == canceled }
+	})
+	btn.OnPointer(func(ev ui.PointerEvent) {
+		switch ev.Kind {
+		case ui.PointerPress:
+			if secondary {
+				canceled++
+			}
+			secondary = ev.Button != 0
+		case ui.PointerMove, ui.PointerRelease:
+			r := btn.LayoutBounds()
+			if ev.X < 0 || ev.X >= r.W || ev.Y < 0 || ev.Y >= r.H {
+				canceled++
+			}
+			if ev.Kind == ui.PointerRelease {
+				secondary = false
+			}
+		case ui.PointerCancel:
+			secondary = false
+		}
+	})
 	btn.OnClick(func() {
-		if reveal == nil || (hasDisabled && disabled.Peek()) {
+		if blocked() || reveal == nil || (hasDisabled && disabled.Peek()) {
 			return
 		}
 		reveal.Set(!reveal.Peek())

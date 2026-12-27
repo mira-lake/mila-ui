@@ -850,7 +850,7 @@ func TestSidebarTreeGuidesDrawMiddleElbowWhenLastChildPositionedAboveViewport(t 
 		canvasBg = theme.TokensOf().Peek().Surface.Canvas
 		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(canvasBg)).Children(func() {
 			sidebar.Sidebar(nil, nodes, sidebar.Options{
-				SelectedID: prop.Str("c6"),
+
 				TreeGuides: true,
 				Scroll:     scroll,
 				Trailing: func(id string, row ui.Element) {
@@ -878,6 +878,9 @@ func TestSidebarTreeGuidesDrawMiddleElbowWhenLastChildPositionedAboveViewport(t 
 	img := tt.Image()
 	bg := color.NRGBAModel.Convert(color.RGBA{R: canvasBg.R, G: canvasBg.G, B: canvasBg.B, A: canvasBg.A}).(color.NRGBA)
 	cy := int(c6.Bounds.Y + c6.Bounds.H/2)
+	if color.NRGBAModel.Convert(img.At(int(c6.Bounds.X)+14, cy-6)) == bg {
+		t.Error("missing trunk above middle elbow")
+	}
 	// Elbow runs horizontally from trunk (x ~ 14) to child marker inset (x ~ 32) at cy.
 	foundElbow := false
 	for x := int(c6.Bounds.X) + 16; x <= int(c6.Bounds.X)+30; x++ {

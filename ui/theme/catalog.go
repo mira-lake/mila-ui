@@ -92,20 +92,22 @@ type TokenSpec struct {
 	IsStroke bool
 }
 
-// Catalog enumerates every semantic color token resolved from t in deterministic
+// Catalog enumerates the non-shadow semantic colors resolved from t in deterministic
 // group order. Both automated WCAG verification and the Gallery design-system
 // reference read from this single source so documentation cannot drift from code.
 func Catalog(t *ui.Theme) []TokenSpec {
 	return catalogFromTokens(TokensFor(t))
 }
 
-// Catalog enumerates every semantic color token in tok in deterministic group order.
+// Catalog enumerates the non-shadow semantic colors in tok in deterministic group order.
 func (tok Tokens) Catalog() []TokenSpec {
 	return catalogFromTokens(tok)
 }
 
 // Catalog returns the resolved color catalog for this appearance.
 func (a *Appearance) Catalog() []TokenSpec { return catalogFromTokens(a.Tokens()) }
+
+const catalogColorCount = 243
 
 func catalogFromTokens(tok Tokens) []TokenSpec {
 	canvas := tok.Surface.Canvas
@@ -118,7 +120,7 @@ func catalogFromTokens(tok Tokens) []TokenSpec {
 	if tok.appearanceTraits().StrongBorders {
 		strongContrast = ContrastRequireNonText
 	}
-	specs := make([]TokenSpec, 0, 243)
+	specs := make([]TokenSpec, 0, catalogColorCount)
 	specs = append(specs,
 		// Surfaces (16)
 		TokenSpec{Group: GroupSurface, Name: "Surface.Canvas", GoExpr: "tok.Surface.Canvas", Role: "Window ground", Color: tok.Surface.Canvas},
@@ -256,7 +258,7 @@ func catalogFromTokens(tok Tokens) []TokenSpec {
 		{"Rose", tok.Accent.Rose},
 	})
 
-	// Focus (4) & Selection (8)
+	// Focus and Selection
 	specs = append(specs,
 		TokenSpec{Group: GroupFocus, Name: "Focus.Ring", GoExpr: "tok.Focus.Ring", Role: "Keyboard focus outline", Color: tok.Focus.Ring, Against: base, AgainstName: "Surface.Base", Contrast: ContrastRequireNonText, IsStroke: true},
 		TokenSpec{Group: GroupFocus, Name: "Focus.Halo", GoExpr: "tok.Focus.Halo", Role: "Soft focus glow", Color: tok.Focus.Halo},

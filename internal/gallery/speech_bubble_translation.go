@@ -216,16 +216,7 @@ func (d *speechBubbleTranslationDemo) preview(_ float32) {
 			View:              d.thinkView.Get,
 			OnViewChange:      d.thinkView.Set,
 			Style:             toolcall.Soft,
-			Detail: func(v toolcall.TranslationView) {
-				key := "thinkingDemoReadyOrigBody"
-				if v == toolcall.TranslationViewTranslated {
-					key = "thinkingDemoReadyTransBody"
-				}
-				markdown.Reader(nil, liveGallery(key), markdown.MarkdownReaderOptions{
-					HideHeader: true,
-					BodySize:   13,
-				})
-			},
+			Detail:            thinkingBody("thinkingDemoReadyOrigBody", "thinkingDemoReadyTransBody"),
 		}).Key("translation-demo-thinking-card")
 
 		// Assistant reply paired with RoundMetrics and hover-expanding turn actions.

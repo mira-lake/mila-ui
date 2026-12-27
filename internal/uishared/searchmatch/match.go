@@ -33,6 +33,7 @@ type Span = kernelbase.HighlightSpan
 // matching semantics. Its zero value represents an empty query.
 type Query struct {
 	tokens []kernelbase.FoldQuery
+	multi  *multiMatcher
 }
 
 // Compile parses and canonically case-folds query using mode. Callers filtering
@@ -45,29 +46,20 @@ func Compile(query string, mode MatchMode) Query {
 	} else {
 		fields = strings.Fields(query)
 	}
-	q := Query{tokens: make([]kernelbase.FoldQuery, 0, len(fields))}
-	var seen map[string]bool
+	// For small queries, independent scans avoid constructing a trie.
 	if len(fields) > 8 {
-		seen = make(map[string]bool, len(fields))
+		return Query{multi: compileMulti(fields)}
 	}
+	q := Query{tokens: make([]kernelbase.FoldQuery, 0, len(fields))}
 next:
 	for _, field := range fields {
-		if seen != nil {
-			key := strings.Map(foldKey, field)
-			if seen[key] {
-				continue
-			}
-			seen[key] = true
-		}
 		token := kernelbase.CompileFoldQuery(field)
 		if token.Empty() {
 			continue
 		}
-		if seen == nil {
-			for _, prev := range q.tokens {
-				if prev.Equal(token) {
-					continue next
-				}
+		for _, prev := range q.tokens {
+			if prev.Equal(token) {
+				continue next
 			}
 		}
 		q.tokens = append(q.tokens, token)
@@ -77,6 +69,12 @@ next:
 
 // Match FoldQuery's dotted I rule and the smallest rune in each SimpleFold cycle.
 func foldKey(r rune) rune {
+	if r < utf8.RuneSelf {
+		if r >= 'a' && r <= 'z' {
+			return r - ('a' - 'A')
+		}
+		return r
+	}
 	if r == 'İ' {
 		return 'I'
 	}
@@ -89,24 +87,22 @@ func foldKey(r rune) rune {
 
 // Empty reports whether q contains no searchable tokens.
 func (q Query) Empty() bool {
-	return len(q.tokens) == 0
+	return q.multi == nil && len(q.tokens) == 0
 }
 
 // MatchAll reports whether every token in q matches text. An empty query always
 // returns true. In ModeSubstring, MatchAll tests contiguous substring inclusion.
 func (q Query) MatchAll(text string) bool {
-	for _, token := range q.tokens {
-		if _, ok := token.FeedString(0, text); !ok {
-			return false
-		}
-	}
-	return true
+	return q.MatchAllFields(text)
 }
 
 // MatchAllFields reports whether every token in q matches at least one string
 // in fields without concatenating them. Intended for ModeTokens queries where
 // whitespace separates tokens.
 func (q Query) MatchAllFields(fields ...string) bool {
+	if q.multi != nil {
+		return q.multi.matchAll(fields)
+	}
 	for _, token := range q.tokens {
 		matched := false
 		for _, field := range fields {
@@ -136,6 +132,25 @@ func (q Query) Spans(text string) []Span {
 	// Count open matches at each rune boundary. Overlaps and adjacent
 	// matches coalesce without sorting or retaining individual intervals.
 	var delta []int
+	mark := func(end, length int) {
+		if delta == nil {
+			delta = make([]int, utf8.RuneCountInString(text)+1)
+		}
+		delta[end-length]++
+		delta[end]--
+	}
+	if q.multi != nil {
+		n := &q.multi.root
+		i := 0
+		for _, r := range text {
+			i++
+			n = n.step(foldKey(r))
+			// All other matches ending here lie inside the longest.
+			if n.output != nil {
+				mark(i, n.output.length)
+			}
+		}
+	}
 	for _, token := range q.tokens {
 		state, i := 0, 0
 		for _, r := range text {
@@ -143,29 +158,34 @@ func (q Query) Spans(text string) []Span {
 			var hit bool
 			state, hit = token.FeedRune(state, r)
 			if hit {
-				if delta == nil {
-					delta = make([]int, utf8.RuneCountInString(text)+1)
-				}
-				delta[i-token.RuneCount()]++
-				delta[i]--
+				mark(i, token.RuneCount())
 			}
 		}
 	}
 	if delta == nil {
 		return []Span{{End: len(text)}}
 	}
-	var spans []Span
-	start, depth, i := 0, 0, 0
+	// Reuse consumed deltas for byte boundaries so the result needs
+	// only one allocation even for alternating matches and gaps.
+	count := 0
+	depth, i := 0, 0
+	matched := delta[0] > 0
 	for offset := range text {
-		matched := depth > 0
+		wasMatched := depth > 0
 		depth += delta[i]
 		i++
-		if matched != (depth > 0) {
-			if offset > start {
-				spans = append(spans, Span{Start: start, End: offset, Matched: matched})
-			}
-			start = offset
+		if offset > 0 && wasMatched != (depth > 0) {
+			delta[count] = offset
+			count++
 		}
 	}
-	return append(spans, Span{Start: start, End: len(text), Matched: depth > 0})
+	delta[count] = len(text)
+	bounds := delta[:count+1]
+	spans := make([]Span, len(bounds))
+	start := 0
+	for j, end := range bounds {
+		spans[j] = Span{Start: start, End: end, Matched: matched}
+		start, matched = end, !matched
+	}
+	return spans
 }

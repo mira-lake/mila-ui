@@ -97,6 +97,12 @@ func TestThinkingLifecycleAndToggle(t *testing.T) {
 		t.Fatalf("translated thinking elapsed trailing edge shifted relative to sibling tool: think=%+v sibling=%+v", thinkElapsedReady, siblingElapsed)
 	}
 
+	if _, ok := tt.AccessByRole(ui.RoleButton, "查看原文"); ok {
+		t.Error("header should not offer a second translation action")
+	}
+	if b, ok := tt.AccessByRole(ui.RoleToggleButton, "查看原文"); !ok || !b.Checked {
+		t.Error("translated detail should have a checked toggle")
+	}
 	// Toggle in place from translated to original via expanded detail footer button.
 	if err := tt.Click("查看原文"); err != nil {
 		t.Fatalf("click show original: %v", err)
@@ -108,6 +114,9 @@ func TestThinkingLifecycleAndToggle(t *testing.T) {
 		t.Fatal("expected original detail after toggling to original")
 	}
 
+	if b, ok := tt.AccessByRole(ui.RoleToggleButton, "查看译文"); !ok || b.Checked {
+		t.Error("original detail should have an unchecked toggle")
+	}
 	// Toggle back to translated.
 	if err := tt.Click("查看译文"); err != nil {
 		t.Fatalf("click show translation: %v", err)
@@ -117,5 +126,80 @@ func TestThinkingLifecycleAndToggle(t *testing.T) {
 	}
 	if !tt.HasText("已翻译的推理正文") {
 		t.Fatal("expected translated detail after toggling back")
+	}
+}
+
+func TestThinkingInvocationFailureKeepsTranslation(t *testing.T) {
+	tt := testkit.New(t, func() {
+		toolcall.Thinking(ui.NewSignal(true), toolcall.ThinkingOptions{
+			OriginalSummary:   prop.Str("Source"),
+			TranslatedSummary: prop.Str("Translation"),
+			Failed:            prop.True,
+			TranslationReady:  prop.True,
+			Detail:            thinkingTranslationDetail,
+		})
+	}, testkit.WithReduceMotion(true))
+	tt.SetLocale("en")
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleDisclosure, "Thinking Translation Translated"); !ok || !tt.HasText("Translated detail") {
+		t.Error("invocation failure should preserve the translated summary, status and detail")
+	}
+	if b, ok := tt.AccessByRole(ui.RoleToggleButton, "Show original"); !ok || !b.Checked {
+		t.Fatal("expected a checked translation toggle after invocation failure")
+	}
+	if err := tt.Click("Show original"); err != nil {
+		t.Fatal(err)
+	}
+	if b, ok := tt.AccessByRole(ui.RoleToggleButton, "Show translation"); !ok || b.Checked || !tt.HasText("Source detail") {
+		t.Error("expected source detail and an unchecked toggle after switching")
+	}
+}
+
+func thinkingTranslationDetail(v toolcall.TranslationView) {
+	if v == toolcall.TranslationViewOriginal {
+		ui.Text("Source detail")
+	} else {
+		ui.Text("Translated detail")
+	}
+}
+
+func TestThinkingTranslationFailure(t *testing.T) {
+	failed := ui.NewSignal(false)
+	ready := ui.NewSignal(false)
+	tt := testkit.New(t, func() {
+		toolcall.Thinking(ui.NewSignal(true), toolcall.ThinkingOptions{
+			OriginalSummary:   prop.Str("Source"),
+			TranslatedSummary: prop.Str("Translation"),
+			Succeeded:         prop.True,
+			TranslationReady:  ready.Get,
+			TranslationFailed: failed.Get,
+			Detail:            thinkingTranslationDetail,
+		})
+	}, testkit.WithReduceMotion(true))
+	tt.SetLocale("en")
+	tt.Frame()
+	checkOriginal := func(name string) {
+		t.Helper()
+		if _, ok := tt.AccessByRole(ui.RoleDisclosure, name); !ok || !tt.HasText("Source detail") {
+			t.Errorf("expected %q with original detail", name)
+		}
+		if _, ok := tt.AccessNamed("Show original"); ok {
+			t.Error("premature translation toggle")
+		}
+		if _, ok := tt.AccessNamed("Show translation"); ok {
+			t.Error("unexpected toggle for an unavailable translation")
+		}
+	}
+	checkOriginal("Thinking Source Translating")
+	failed.Set(true)
+	tt.Frame()
+	checkOriginal("Thinking Source Translation failed")
+	ready.Set(true)
+	tt.Frame()
+	checkOriginal("Thinking Source Translation failed")
+	failed.Set(false)
+	tt.Frame()
+	if !tt.HasText("Translated detail") {
+		t.Error("translation missing after retry")
 	}
 }

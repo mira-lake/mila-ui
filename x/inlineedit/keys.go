@@ -3,7 +3,7 @@ package inlineedit
 import "github.com/egoist/mygo/ui"
 
 func (v *documentView) canCapture() bool {
-	return v.interactive() && (v.state.phase == Idle || v.state.phase == Prompt)
+	return v.interactive(false) && (v.state.phase == Idle || v.state.phase == Prompt)
 }
 
 func (v *documentView) capture() {
@@ -29,7 +29,7 @@ func (v *documentView) selectionKeys() {
 	v.scope.ObserveInput(func(ev ui.InputEvent) {
 		switch ev.Kind {
 		case ui.InputPointerDown:
-			v.drag = interaction{}
+			v.drag, v.dragSource = interaction{}, ""
 			if ev.Button == 0 && v.canCapture() {
 				v.drag = v.state.interaction()
 				v.dragSource = v.text()

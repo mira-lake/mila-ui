@@ -26,9 +26,10 @@ func StopCaretOnCleanup(ed *ui.TextInputElement) {
 // subscribe to its EffectiveDisabled state without creating a static effect
 // or writing Disabled back onto any ancestor frame.
 type DisabledRelay struct {
-	sig        *ui.Signal[bool]
-	src        ui.Reader[bool]
-	generation uint64
+	sig      *ui.Signal[bool]
+	src      ui.Reader[bool]
+	alive    *bool
+	revision *ui.Signal[uint64]
 }
 
 // NewDisabledRelay allocates a DisabledRelay initialized to enabled (false).
@@ -42,14 +43,19 @@ func (r *DisabledRelay) Bind(src ui.Reader[bool], alive *bool) {
 	if r == nil || readers.IsNil(src) {
 		return
 	}
-	r.src = src
-	r.generation++
-	generation := r.generation
-	readers.WatchBool(src.Get, func(disabled, _ bool) {
-		if r.generation == generation && (alive == nil || *alive) {
-			r.sig.Set(disabled)
+	r.src, r.alive = src, alive
+	if r.revision != nil {
+		r.revision.Set(r.revision.Peek() + 1)
+		return
+	}
+	r.revision = ui.NewSignal[uint64](0).OwnedWrite()
+	readers.WatchBool(func() bool {
+		_ = r.revision.Get()
+		if r.alive != nil && !*r.alive {
+			return r.sig.Peek()
 		}
-	})
+		return r.src.Get()
+	}, func(disabled, _ bool) { r.sig.Set(disabled) })
 }
 
 // Get subscribes to the relayed effective-disabled state.
@@ -57,9 +63,10 @@ func (r *DisabledRelay) Get() bool {
 	return r.sig.Get()
 }
 
-// Peek samples the relayed effective-disabled state without subscribing.
+// Peek samples the active source immediately. Once forwarding stops it
+// returns the last published value, like Get.
 func (r *DisabledRelay) Peek() bool {
-	if r.src != nil {
+	if r.src != nil && (r.alive == nil || *r.alive) {
 		return r.src.Peek()
 	}
 	return r.sig.Peek()

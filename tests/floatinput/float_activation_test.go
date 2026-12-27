@@ -3,6 +3,7 @@ package floatinput_test
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/floatinput"
@@ -64,6 +65,58 @@ func TestFloatRevealSpaceOwnership(t *testing.T) {
 			h.MustClick("Hide password")
 			if ra.Peek() || rb.Peek() {
 				t.Fatal("click did not restore masking")
+			}
+		})
+	}
+}
+
+func TestFloatRevealPointerOwnership(t *testing.T) {
+	for _, gesture := range []string{"transfer", "mixed", "secondary-first", "leave", "remount"} {
+		t.Run(gesture, func(t *testing.T) {
+			a, b := ui.NewSignal(false), ui.NewSignal(false)
+			active := ui.NewSignal(a)
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(300), s.Gap(8)).Children(func() {
+					ui.Button("Other")
+					ui.DynamicOn(active.Get, func(reveal *ui.Signal[bool]) {
+						floatinput.Input(ui.NewSignal("secret"), floatinput.Options{Label: prop.Str("Secret"), Password: true, Reveal: reveal})
+					})
+				})
+			}, testkit.WithSize(340, 140), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			h.Frame()
+			other := h.MustAccessByRole(ui.RoleButton, "Other").Bounds.Center()
+			btn := h.MustAccessByRole(ui.RoleButton, "Show password").Bounds.Center()
+			switch gesture {
+			case "transfer":
+				h.PressButton(other, 0, 1)
+				h.PressButton(btn, 1, 1)
+			case "mixed":
+				h.PressButton(btn, 0, 1)
+				h.PressButton(btn, 1, 1)
+			case "secondary-first":
+				h.PressButton(btn, 1, 1)
+				h.PressButton(btn, 0, 1)
+			case "leave":
+				h.PressButton(btn, 0, 1)
+				h.MoveTo(other)
+				h.MoveTo(btn)
+			case "remount":
+				h.PressButton(btn, 0, 1)
+				active.Set(b)
+				h.Frame()
+			}
+			h.ReleaseButton(btn, 0)
+			if gesture != "leave" && gesture != "remount" {
+				h.ReleaseButton(btn, 1)
+			}
+			h.Frame()
+			if a.Peek() || b.Peek() {
+				t.Fatal("invalid gesture revealed password")
+			}
+			h.MustClick("Show password")
+			if !active.Peek().Peek() {
+				t.Fatal("fresh click did not reveal password")
 			}
 		})
 	}
