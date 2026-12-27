@@ -54,7 +54,6 @@ type workspaceDrag struct {
 	slots                           sidebarcore.SlotModel
 	scratch, comparison             []sidebarcore.DragSlot
 	snapshot                        []string
-	eligible                        []bool
 	src                             *workspaceSource
 	from, to, index                 int
 	pointer                         ui.Point
@@ -191,22 +190,7 @@ func (v *workspaceView) validDrag() bool {
 		return false
 	}
 	i, ok := sidebarcore.VerifySiblings(d.src.projects, false, v.o.ShowWorktrees, d.scope, d.id.ItemID, d.snapshot)
-	return ok && i == d.from && d.sameEligibility(d.src.projects, v.o.ShowWorktrees)
-}
-
-// The press snapshot owns the ordered IDs. The host can mutate its slice in
-// place, so read eligibility against the captured flags, not the old source.
-func (d *workspaceDrag) sameEligibility(tree workspaceTreeAdapter, showWorktrees bool) bool {
-	c, ok := sidebarcore.ResolveSiblingContainer(tree, false, showWorktrees, d.scope)
-	if !ok || c.Count != len(d.snapshot) {
-		return false
-	}
-	for i, eligible := range d.eligible {
-		if sidebarcore.SiblingEligible(tree, c, i) != eligible {
-			return false
-		}
-	}
-	return true
+	return ok && i == d.from
 }
 
 // Labels and other presentation changes preserve a gesture. A shifted or
@@ -256,15 +240,10 @@ func (v *workspaceView) startDrag(row *workspaceRow, ev ui.PointerEvent) {
 		return
 	}
 	slots := sidebarcore.ComputeAnalyticalSlots(&d.scratch, src.projects, v.o.ShowWorktrees, scope, workspaceLayoutMetrics, v.tree.LayoutBounds().W)
-	c, ok := sidebarcore.ResolveSiblingContainer(src.projects, false, v.o.ShowWorktrees, scope)
-	if !ok || slots.Len() != len(snap) {
+	if slots.Len() != len(snap) {
 		clear(snap)
 		d.clearGesture()
 		return
-	}
-	d.eligible = slices.Grow(d.eligible[:0], len(snap))[:len(snap)]
-	for i := range snap {
-		d.eligible[i] = sidebarcore.SiblingEligible(src.projects, c, i)
 	}
 	d.stopGlow()
 	d.id, d.src, d.scope, d.slots, d.snapshot = id, src, scope, slots, snap

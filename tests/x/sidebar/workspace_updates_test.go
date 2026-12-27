@@ -38,7 +38,8 @@ func TestWorkspaceGestureUpdates(t *testing.T) {
 		name      string
 		wantMoves int
 	}{
-		{"escape", 0}, {"enter", 1}, {"space", 1}, {"expand", 0}, {"pending", 0}, {"missing", 1}, {"unchanged", 1}, {"refresh", 1}, {"replace", 0}, {"disable sibling", 0}, {"reorder", 0}, {"shift", 0},
+		{"escape", 0}, {"enter", 1}, {"space", 1}, {"expand", 0}, {"pending", 0}, {"missing", 1}, {"unchanged", 1}, {"refresh", 1}, {"replace", 0},
+		{"disable sibling", 1}, {"disable target", 0}, {"reorder", 0}, {"shift", 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := workspaceFixture{projects: reorderSampleProjects()}
@@ -78,6 +79,9 @@ func TestWorkspaceGestureUpdates(t *testing.T) {
 				f.data.publish()
 			case "replace":
 				f.projects[2].Sessions[0].ID = "replacement"
+				f.data.publish()
+			case "disable target":
+				f.projects[2].Sessions[0].Disabled = true
 				f.data.publish()
 			case "disable sibling":
 				f.projects[2].Sessions[1].Disabled = true
