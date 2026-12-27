@@ -44,6 +44,7 @@ type badgeDemo struct {
 }
 
 type badgeFamily struct {
+	initialized              bool
 	Forms, Modules, Previews [6]badgeDemo
 }
 
@@ -57,13 +58,16 @@ func newBadgeDemo(_ int) badgeDemo {
 	}
 }
 
-func newBadgeFamily() badgeFamily {
-	var f badgeFamily
+func (f *badgeFamily) ensure() *badgeFamily {
+	if f.initialized {
+		return f
+	}
 	for i := range f.Forms {
 		f.Forms[i] = newBadgeDemo(i)
 		f.Modules[i] = newBadgeDemo(i)
 		f.Previews[i] = newBadgeDemo(i)
 	}
+	f.initialized = true
 	return f
 }
 
@@ -742,6 +746,7 @@ func badgeNavDestination(locale, event string) string {
 }
 
 func (s *State) badgeSections(index int) documentDetail {
+	s.Badges.ensure()
 	d := &s.Badges.Forms[index]
 	if s.Browser.ModuleStageOnly {
 		d = &s.Badges.Modules[index]

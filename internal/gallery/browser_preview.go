@@ -174,30 +174,34 @@ func previewSidebar(s *State, index int) {
 	}
 	renderSidebarForm(index, &s.sidebarExamples().Previews[index], true)
 }
-func previewStepper(s *State, index int) { renderStepper(index, &s.Steppers.Previews[index]) }
-func previewTabs(s *State, index int)    { renderTabs(index, &s.Tabs.Previews[index], true) }
+func previewStepper(s *State, index int) { renderStepper(index, &s.Steppers.ensure().Previews[index]) }
+func previewTabs(s *State, index int)    { renderTabs(index, &s.Tabs.ensure().Previews[index], true) }
 func previewBreadcrumb(s *State, index int) {
 	renderBreadcrumb(index, &s.Breadcrumbs.Previews[index], s.sourceRef())
 }
 func previewFloatingPanel(s *State, index int) {
-	renderFloatingPanel(index, &s.FloatingPanels.Previews[index], true)
+	renderFloatingPanel(index, &s.FloatingPanels.ensure().Previews[index], true)
 }
-func previewSegmented(s *State, index int) { renderSegmented(index, &s.Segmented.Previews[index]) }
+func previewSegmented(s *State, index int) {
+	renderSegmented(index, &s.Segmented.ensure().Previews[index])
+}
 func previewCheckboxCards(s *State, index int) {
-	renderCheckboxCards(index, &s.CheckboxCards.Previews[index])
+	renderCheckboxCards(index, &s.CheckboxCards.ensure().Previews[index])
 }
 func previewToggleGroup(s *State, index int) {
-	renderToggleGroup(index, &s.ToggleGroup.Previews[index])
+	renderToggleGroup(index, &s.ToggleGroup.ensure().Previews[index])
 }
 func previewRadioCards(s *State, index int) {
-	s.renderRadioCards(index, &s.RadioCards.Previews[index], false)
+	s.renderRadioCards(index, &s.RadioCards.ensure(s.appearanceSelection).Previews[index], false)
 }
-func previewTag(s *State, index int)          { renderTag(index, &s.Tags.Previews[index], true) }
+func previewTag(s *State, index int)          { renderTag(index, &s.Tags.ensure().Previews[index], true) }
 func previewDescriptions(_ *State, index int) { renderDescriptions(index) }
-func previewMetadata(s *State, index int)     { renderMetadata(index, &s.Metadata.Previews[index]) }
-func previewDrawer(s *State, index int)       { renderDrawer(index, &s.Drawers.Previews[index]) }
-func previewDialog(s *State, index int)       { renderDialog(index, &s.Dialogs.Previews[index], true) }
-func previewSpoiler(s *State, index int)      { renderSpoiler(index, &s.Spoilers.Previews[index], true) }
+func previewMetadata(s *State, index int) {
+	renderMetadata(index, &s.Metadata.ensure().Previews[index])
+}
+func previewDrawer(s *State, index int)  { renderDrawer(index, &s.Drawers.Previews[index]) }
+func previewDialog(s *State, index int)  { renderDialog(index, &s.Dialogs.Previews[index], true) }
+func previewSpoiler(s *State, index int) { renderSpoiler(index, &s.Spoilers.Previews[index], true) }
 func previewDropzone(s *State, index int) {
 	c := ui.Current()
 	s.renderDropzone(dropzoneExample(&s.Dropzones.Previews, index, true, ui.Untrack(c.Locale)))
@@ -233,7 +237,7 @@ func previewWorking(s *State, index int) {
 		})
 		return
 	}
-	renderWorkingBar(index, &s.WorkingBars.Previews[index])
+	renderWorkingBar(index, &s.WorkingBars.ensure().Previews[index])
 }
 func previewHoverCard(s *State, index int) {
 	renderHoverCardPreview(index, &s.HoverCards.Previews[index])
@@ -297,15 +301,17 @@ func previewCodeBlock(s *State, index int) {
 	renderCodeBlockWithStyle(index, d, s.mountedCodeStyle(d.Style, index < 9))
 }
 func previewFileTree(s *State, index int) { renderFileTree(index, s.FileTrees.form(index, true)) }
-func previewBadge(s *State, index int)    { renderBadge(index, &s.Badges.Previews[index], true) }
-func previewLink(s *State, index int)     { renderLink(index, &s.Links.Previews[index]) }
-func previewMenu(s *State, index int)     { renderMenuPreview(index, &s.Menus.Previews[index]) }
+func previewBadge(s *State, index int)    { renderBadge(index, &s.Badges.ensure().Previews[index], true) }
+func previewLink(s *State, index int)     { renderLink(index, &s.Links.ensure().Previews[index]) }
+func previewMenu(s *State, index int)     { renderMenuPreview(index, &s.Menus.ensure().Previews[index]) }
 func previewIdentityMenu(s *State, index int) {
 	renderIdentityMenu(index, &s.IdentityMenus.Previews[index])
 }
-func previewSlider(s *State, index int)   { renderSlider(index, &s.Sliders.Previews[index]) }
-func previewSelect(s *State, index int)   { renderSelect(index, &s.Selects.Previews[index]) }
-func previewSwitch(s *State, index int)   { renderSwitch(index, &s.Switches.Previews[index], true) }
+func previewSlider(s *State, index int) { renderSlider(index, &s.Sliders.ensure().Previews[index]) }
+func previewSelect(s *State, index int) { renderSelect(index, &s.Selects.ensure().Previews[index]) }
+func previewSwitch(s *State, index int) {
+	renderSwitch(index, &s.Switches.ensure().Previews[index], true)
+}
 func previewCheckbox(s *State, index int) { s.checkboxPreview(index) }
 func previewShortcut(s *State, index int) {
 	renderShortcutExample(index, s.Shortcuts.owner(index, true, false), true)
@@ -481,7 +487,7 @@ func (s *State) renderNamedPreview(id string) {
 	case "selection-toolbar":
 		renderSelectionToolbarPreview(s.SelectionToolbars.demo(0, true, false))
 	case pageTransitionID:
-		renderPageTransition(&s.PageTransitions.Previews[0], true)
+		renderPageTransition(&s.PageTransitions.ensure().Previews[0], true)
 	case compareSliderID:
 		renderCompareSliderDemo(&s.Compare.SliderPreview, true)
 	case compareLiveID:
@@ -489,13 +495,13 @@ func (s *State) renderNamedPreview(id string) {
 	case compareWipeID:
 		renderCompareWipeDemo(&s.Compare.WipePreview, true)
 	case panelRevealID:
-		renderPanelRevealPreview(&s.PanelReveals.Previews[0])
+		renderPanelRevealPreview(&s.PanelReveals.ensure().Previews[0])
 	case textMotionID:
-		renderTextMotionPreview(&s.TextMotions.Previews[0])
+		renderTextMotionPreview(&s.TextMotions.ensure().Previews[0])
 	case morphIconID:
-		renderMorphIconPreview(&s.MorphIcons.Previews[0])
+		renderMorphIconPreview(&s.MorphIcons.ensure().Previews[0])
 	case backdropID:
-		renderBackdropPreview(&s.Backdrops.Previews[0])
+		renderBackdropPreview(&s.Backdrops.ensure().Previews[0])
 	case markdownEditorIDs[0]:
 		s.renderMarkdownEditorStage(s.MarkdownEditors.form(0, true), true)
 	case markdownEditorIDs[1]:
@@ -535,7 +541,7 @@ func (s *State) renderNamedPreview(id string) {
 	case workingStateID:
 		renderWorkingDefinitions()
 	case workingRoundMetricsID:
-		renderWorkingRoundMetrics(&s.WorkingBars.RoundPrv, true)
+		renderWorkingRoundMetrics(&s.WorkingBars.ensure().RoundPrv, true)
 	case turnChangesID:
 		renderTurnChanges(&s.TurnChanges.Preview, true)
 	case contextWindowID:
@@ -565,9 +571,9 @@ func (s *State) renderNamedPreview(id string) {
 	case contextPercentID:
 		renderContextPercent(&s.ContextPercents.Preview, "percent-preview")
 	case holdMenuID:
-		renderHoldMenu(&s.HoldMenus.Preview)
+		renderHoldMenu(&s.HoldMenus.ensure().Preview)
 	case worktreeMenuID:
-		renderWorktreeMenu(&s.WorktreeMenus.Preview, true)
+		renderWorktreeMenu(&s.WorktreeMenus.ensure().Preview, true)
 	case descriptiveMenuID:
 		renderDescriptiveMenu(&s.DescriptiveMenus.Preview)
 	case controlMenuID:

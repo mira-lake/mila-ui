@@ -46,17 +46,6 @@ type lineChartFamily struct {
 	clock                    *lineClock
 }
 
-func newLineChartFamily() lineChartFamily {
-	var f lineChartFamily
-	f.Forms[0].init(0)
-	f.Modules[0].init(0)
-	f.Previews[0].init(0)
-	f.Forms[5].init(5)
-	f.Modules[5].init(5)
-	f.Previews[5].init(5)
-	return f
-}
-
 func lineFixture(index, tick, update int, missing bool, language string) uichart.LineChartSnapshot {
 	n := 12
 	if index == 5 {

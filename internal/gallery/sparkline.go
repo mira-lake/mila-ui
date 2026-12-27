@@ -53,16 +53,6 @@ type sparklineFamily struct {
 	Forms, Modules, Previews [3]sparklineDemo
 }
 
-func newSparklineFamily() sparklineFamily {
-	var f sparklineFamily
-	for i := range 3 {
-		f.Forms[i].init()
-		f.Modules[i].init()
-		f.Previews[i].init()
-	}
-	return f
-}
-
 func (d *sparklineDemo) init() {
 	if d.RangeIdx == nil {
 		d.RangeIdx, d.Step, d.DataState = ui.NewSignal(0), ui.NewSignal(0), ui.NewSignal(0)

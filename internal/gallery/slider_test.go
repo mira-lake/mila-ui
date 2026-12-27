@@ -337,7 +337,7 @@ func TestSlider06OmitsRedundantHeaderReadoutAndPreservesSiblings(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly, s.locale = true, "en"
 	s.RestoreBrowserLocation("#components/Slider-06")
-	d := &s.Sliders.Forms[5]
+	d := &s.Sliders.ensure().Forms[5]
 	d.ReduceMotion.Set(true)
 	tt := newGalleryTester(t, s.View, 1280, 900)
 	defer tt.Close()
@@ -446,7 +446,7 @@ func TestSliderGalleryBubbleClearsHeaderAndReadout(t *testing.T) {
 		s := New()
 		s.ComponentsOnly, s.locale = true, "en"
 		s.RestoreBrowserLocation("#components/" + code)
-		d := &s.Sliders.Forms[index]
+		d := &s.Sliders.ensure().Forms[index]
 		d.ReduceMotion.Set(true)
 		tt := newGalleryTester(t, s.View, 1280, 900)
 		tt.SetLocale("en")

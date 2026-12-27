@@ -66,44 +66,48 @@ type compareFamily struct {
 	WipePreview   compareWipeDemo
 }
 
-func newCompareFamily() compareFamily {
-	slider := func() compareSliderDemo {
-		return compareSliderDemo{
-			Position:     ui.NewSignal(0.5),
-			LastCommit:   ui.NewSignal(0.5),
-			ShowLabels:   ui.NewSignal(true),
-			DisableFlick: ui.NewSignal(false),
-			Radius:       ui.NewSignal("panel"),
-			Edge:         ui.NewSignal("peek"),
-			Reduced:      ui.NewSignal(false),
-		}
+func (d *compareSliderDemo) init() {
+	if d.Position != nil {
+		return
 	}
-	live := func() compareLiveDemo {
-		return compareLiveDemo{
-			Position:     ui.NewSignal(0.54),
-			Edge:         ui.NewSignal("peek"),
-			Reduced:      ui.NewSignal(false),
-			Tasks:        [3]*ui.Signal[bool]{ui.NewSignal(true), ui.NewSignal(false), ui.NewSignal(false)},
-			Runs:         ui.NewSignal(2),
-			BeforeScroll: ui.NewScrollState(),
-			AfterScroll:  ui.NewScrollState(),
-		}
+	*d = compareSliderDemo{
+		Position:     ui.NewSignal(0.5),
+		LastCommit:   ui.NewSignal(0.5),
+		ShowLabels:   ui.NewSignal(true),
+		DisableFlick: ui.NewSignal(false),
+		Radius:       ui.NewSignal("panel"),
+		Edge:         ui.NewSignal("peek"),
+		Reduced:      ui.NewSignal(false),
 	}
-	wipe := func() compareWipeDemo {
-		return compareWipeDemo{
-			Pane:         ui.NewSignal("before"),
-			Tempo:        ui.NewSignal("standard"),
-			Reduced:      ui.NewSignal(false),
-			Tasks:        [3]*ui.Signal[bool]{ui.NewSignal(true), ui.NewSignal(true), ui.NewSignal(false)},
-			Runs:         ui.NewSignal(3),
-			BeforeScroll: ui.NewScrollState(),
-			AfterScroll:  ui.NewScrollState(),
-		}
+}
+
+func (d *compareLiveDemo) init() {
+	if d.Position != nil {
+		return
 	}
-	return compareFamily{
-		Slider: slider(), SliderModule: slider(), SliderPreview: slider(),
-		Live: live(), LiveModule: live(), LivePreview: live(),
-		Wipe: wipe(), WipeModule: wipe(), WipePreview: wipe(),
+	*d = compareLiveDemo{
+		Position:     ui.NewSignal(0.54),
+		Edge:         ui.NewSignal("peek"),
+		Reduced:      ui.NewSignal(false),
+		Tasks:        [3]*ui.Signal[bool]{ui.NewSignal(true), ui.NewSignal(false), ui.NewSignal(false)},
+		Runs:         ui.NewSignal(2),
+		BeforeScroll: ui.NewScrollState(),
+		AfterScroll:  ui.NewScrollState(),
+	}
+}
+
+func (d *compareWipeDemo) init() {
+	if d.Pane != nil {
+		return
+	}
+	*d = compareWipeDemo{
+		Pane:         ui.NewSignal("before"),
+		Tempo:        ui.NewSignal("standard"),
+		Reduced:      ui.NewSignal(false),
+		Tasks:        [3]*ui.Signal[bool]{ui.NewSignal(true), ui.NewSignal(true), ui.NewSignal(false)},
+		Runs:         ui.NewSignal(3),
+		BeforeScroll: ui.NewScrollState(),
+		AfterScroll:  ui.NewScrollState(),
 	}
 }
 
@@ -148,6 +152,7 @@ func comparePaneValue(name string) compare.Pane {
 }
 
 func renderCompareSliderDemo(d *compareSliderDemo, compact bool) {
+	d.init()
 	c := ui.Current()
 	tokens := theme.TokensOf()
 	height := float32(300)
@@ -263,6 +268,7 @@ func renderCompareSliderDemo(d *compareSliderDemo, compact bool) {
 }
 
 func renderCompareLiveDemo(d *compareLiveDemo, compact bool) {
+	d.init()
 	c := ui.Current()
 	tokens := theme.TokensOf()
 	height := float32(300)
@@ -326,6 +332,7 @@ func renderCompareLiveDemo(d *compareLiveDemo, compact bool) {
 }
 
 func renderCompareWipeDemo(d *compareWipeDemo, compact bool) {
+	d.init()
 	c := ui.Current()
 	tokens := theme.TokensOf()
 	height := float32(300)

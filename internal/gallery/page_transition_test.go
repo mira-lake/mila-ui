@@ -105,7 +105,7 @@ func TestPageTransitionGalleryKeyboardAndReducedMotion(t *testing.T) {
 }
 
 func TestPageTransitionGalleryInstantAndDirection(t *testing.T) {
-	d := newPageTransitionFamily()
+	d := new(pageTransitionFamily).ensure()
 	form := &d.Forms[0]
 	tt := newGalleryTester(t, func() { renderPageTransition(form, false) }, 440, 580)
 	tt.SetLocale("en")
@@ -129,7 +129,7 @@ func TestPageTransitionDetailShowsWholeQuestion(t *testing.T) {
 	black := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
 	for _, locale := range []string{"zh-Hans", "en"} {
 		for _, width := range []int{300, 660} {
-			d := newPageTransitionFamily()
+			d := new(pageTransitionFamily).ensure()
 			tt := newGalleryTester(t, func() {
 				c := ui.Current()
 				c.SetTheme(black.Theme)
@@ -156,7 +156,7 @@ func TestPageTransitionDetailShowsWholeQuestion(t *testing.T) {
 }
 
 func TestPageTransitionSlideHasClearEdges(t *testing.T) {
-	d := newPageTransitionFamily().Forms[0]
+	d := new(pageTransitionFamily).ensure().Forms[0]
 	tt := newGalleryTester(t, func() {
 		pagetransition.Region(d.Page.Get, pagetransition.Options{
 			Effect:    pagetransition.Slide,

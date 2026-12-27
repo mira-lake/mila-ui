@@ -109,7 +109,7 @@ func TestSwitchLeadingIconExample(t *testing.T) {
 
 func TestSwitchMockAutoSaveClockAndWindowDisposal(t *testing.T) {
 	s := New()
-	d := &s.Switches.Forms[7]
+	d := &s.Switches.ensure().Forms[7]
 	tt := newGalleryTester(t, func() { renderSwitch(7, d, false) }, 420, 400)
 	click := func() {
 		a, ok := tt.AccessByRole(ui.RoleSwitch, galleryText("zh-Hans", "switchNotifications"))
@@ -189,7 +189,7 @@ func TestSwitchMockCheckRequiresAnAppliedWrite(t *testing.T) {
 }
 
 func TestSwitchMockReplyPausesWhileHiddenAndResumesOnce(t *testing.T) {
-	family := newSwitchFamily()
+	family := new(switchFamily).ensure()
 	defer family.close()
 	d := &family.Forms[7]
 	show := ui.NewSignal(true)
@@ -231,7 +231,7 @@ func TestSwitchMockReplyPausesWhileHiddenAndResumesOnce(t *testing.T) {
 }
 
 func TestSwitchMockReplyPausesInHiddenWindow(t *testing.T) {
-	family := newSwitchFamily()
+	family := new(switchFamily).ensure()
 	defer family.close()
 	d := &family.Forms[7]
 	tt := newGalleryTester(t, func() { renderSwitch(7, d, false) }, 480, 400)

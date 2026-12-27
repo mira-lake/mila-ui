@@ -34,7 +34,7 @@ func TestFloatingPanelProjectValidationTargets(t *testing.T) {
 			s := New()
 			t.Cleanup(s.Close)
 			s.ComponentsOnly = true
-			s.FloatingPanels.Forms[2].ReduceMotion.Set(true)
+			s.FloatingPanels.ensure().Forms[2].ReduceMotion.Set(true)
 			s.RestoreBrowserLocation("#components/FloatingPanel-03")
 			tt := newGalleryTester(t, s.View, 1440, 900)
 			tt.SetLocale(locale)

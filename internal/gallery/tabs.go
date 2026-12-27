@@ -97,6 +97,7 @@ type tabsDemo struct {
 }
 
 type tabsFamily struct {
+	initialized     bool
 	Forms, Previews [4]tabsDemo
 	Modules         [4]*tabsDemo
 }
@@ -189,12 +190,15 @@ func newTabsDemo(index int) tabsDemo {
 	}
 }
 
-func newTabsFamily() tabsFamily {
-	var f tabsFamily
+func (f *tabsFamily) ensure() *tabsFamily {
+	if f.initialized {
+		return f
+	}
 	for i := range f.Forms {
 		f.Forms[i] = newTabsDemo(i)
 		f.Previews[i] = newTabsDemo(i)
 	}
+	f.initialized = true
 	return f
 }
 
@@ -492,6 +496,7 @@ func renderTabs(index int, d *tabsDemo, preview bool) {
 }
 
 func (s *State) tabsSections(index int) documentDetail {
+	s.Tabs.ensure()
 	d := &s.Tabs.Forms[index]
 	if s.Browser.ModuleStageOnly {
 		slot := &s.Tabs.Modules[index]

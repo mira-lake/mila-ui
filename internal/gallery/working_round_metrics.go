@@ -158,6 +158,7 @@ func (d *workingRoundMetricsDemo) settings() {
 }
 
 func (s *State) workingRoundMetricsSections() documentDetail {
+	s.WorkingBars.ensure()
 	d := &s.WorkingBars.RoundForm
 	if s.Browser.ModuleStageOnly {
 		d = &s.WorkingBars.RoundModule

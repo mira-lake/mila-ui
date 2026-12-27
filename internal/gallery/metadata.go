@@ -29,7 +29,10 @@ type metadataDemo struct {
 	Narrow, LongText, Disabled, Loading, Failed *ui.Signal[bool]
 }
 
-type metadataFamily struct{ Forms, Modules, Previews [4]metadataDemo }
+type metadataFamily struct {
+	initialized              bool
+	Forms, Modules, Previews [4]metadataDemo
+}
 
 func newMetadataDemo() metadataDemo {
 	return metadataDemo{
@@ -38,13 +41,16 @@ func newMetadataDemo() metadataDemo {
 	}
 }
 
-func newMetadataFamily() metadataFamily {
-	var f metadataFamily
+func (f *metadataFamily) ensure() *metadataFamily {
+	if f.initialized {
+		return f
+	}
 	for i := range f.Forms {
 		f.Forms[i] = newMetadataDemo()
 		f.Modules[i] = newMetadataDemo()
 		f.Previews[i] = newMetadataDemo()
 	}
+	f.initialized = true
 	return f
 }
 
@@ -187,6 +193,7 @@ func renderMetadata(index int, d *metadataDemo) {
 }
 
 func (s *State) metadataSections(index int) documentDetail {
+	s.Metadata.ensure()
 	d := &s.Metadata.Forms[index]
 	if s.Browser.ModuleStageOnly {
 		d = &s.Metadata.Modules[index]

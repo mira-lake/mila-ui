@@ -28,6 +28,7 @@ func TestStepperGalleryIdentityUpdatesLocalesAndIsolation(t *testing.T) {
 			s.RestoreBrowserLocation("#components/" + code)
 			tt := newGalleryTester(t, s.View, float32(width), 1000)
 			d := &s.Steppers.Forms[index]
+			s.Steppers.Previews[index].localize("zh-Hans")
 			if d.Model.StepItems()[0].Title == "" {
 				t.Fatal("default locale left sample labels empty")
 			}
@@ -99,6 +100,7 @@ func TestStepperGalleryIdentityUpdatesLocalesAndIsolation(t *testing.T) {
 			}
 			stepperClick(t, tt, width, 1000, "Reload example")
 			fresh := newStepperDemo(index)
+			fresh.localize("en")
 			if d.Model.Current() != fresh.Model.Current() {
 				t.Fatal("snapshot replacement did not restore original flow")
 			}
@@ -119,7 +121,7 @@ func TestStepperCodeCurrentConfigurationAndMessages(t *testing.T) {
 		if _, err := parser.ParseFile(token.NewFileSet(), "usage.go", "package example\nfunc view(){\n"+want+"\n}", 0); err != nil {
 			t.Fatal(err)
 		}
-		d := &s.Steppers.Forms[index]
+		d := &s.Steppers.ensure().Forms[index]
 		for _, language := range []string{"zh-Hans", "en", "zh-Hans"} {
 			s.locale = language
 			d.localize(language)

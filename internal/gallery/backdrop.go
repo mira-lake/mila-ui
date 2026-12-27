@@ -25,10 +25,14 @@ type backdropDemo struct {
 }
 
 type backdropFamily struct {
+	initialized              bool
 	Forms, Modules, Previews [1]backdropDemo
 }
 
-func newBackdropFamily() backdropFamily {
+func (f *backdropFamily) ensure() *backdropFamily {
+	if f.initialized {
+		return f
+	}
 	makeDemo := func(size, gap string) backdropDemo {
 		return backdropDemo{
 			Size:      ui.NewSignal(size),
@@ -39,11 +43,13 @@ func newBackdropFamily() backdropFamily {
 			ExitStyle: ui.NewSignal(string(backdrop.HexagonExitRipple)),
 		}
 	}
-	return backdropFamily{
+	*f = backdropFamily{
 		Forms:    [1]backdropDemo{makeDemo("72", "3")},
 		Modules:  [1]backdropDemo{makeDemo("72", "3")},
 		Previews: [1]backdropDemo{makeDemo("32", "2")},
 	}
+	f.initialized = true
+	return f
 }
 
 func backdropCopy(locale, key string) string {
@@ -208,6 +214,7 @@ func renderBackdropSettings(d *backdropDemo) {
 }
 
 func (s *State) backdropSections() documentDetail {
+	s.Backdrops.ensure()
 	d := &s.Backdrops.Forms[0]
 	if s.Browser.ModuleStageOnly {
 		d = &s.Backdrops.Modules[0]

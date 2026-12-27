@@ -43,6 +43,7 @@ type floatInputDemo struct {
 }
 
 type floatInputFamily struct {
+	initialized           bool
 	Form, Module, Preview floatInputDemo
 }
 
@@ -72,12 +73,17 @@ func newFloatInputDemo() floatInputDemo {
 	}
 }
 
-func newFloatInputFamily() floatInputFamily {
-	return floatInputFamily{
+func (f *floatInputFamily) ensure() *floatInputFamily {
+	if f.initialized {
+		return f
+	}
+	*f = floatInputFamily{
 		Form:    newFloatInputDemo(),
 		Module:  newFloatInputDemo(),
 		Preview: newFloatInputDemo(),
 	}
+	f.initialized = true
+	return f
 }
 
 func floatInputCopy(locale, key string, args ...map[string]any) string {
@@ -124,6 +130,7 @@ func inputPreviewColumn(limit float32, module bool) ui.Element {
 }
 
 func (s *State) floatInputDetail() documentDetail {
+	s.FloatInputs.ensure()
 	d := &s.FloatInputs.Form
 	module := s.Browser.ModuleStageOnly
 	if module {

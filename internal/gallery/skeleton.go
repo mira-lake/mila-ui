@@ -38,14 +38,20 @@ func (d *skeletonDemo) init() {
 	}
 }
 
-type skeletonFamily struct{ Forms, Modules [8]skeletonDemo }
+type skeletonFamily struct {
+	initialized    bool
+	Forms, Modules [8]skeletonDemo
+}
 
-func newSkeletonFamily() skeletonFamily {
-	var f skeletonFamily
+func (f *skeletonFamily) ensure() *skeletonFamily {
+	if f.initialized {
+		return f
+	}
 	for _, forms := range []*[8]skeletonDemo{&f.Forms, &f.Modules} {
 		forms[1].Style.Animation = skeleton.Static
 		forms[2].Style.Animation = skeleton.Shimmer
 	}
+	f.initialized = true
 	return f
 }
 
@@ -167,6 +173,7 @@ func renderSkeleton(index int, d *skeletonDemo, compact bool) {
 }
 
 func (st *State) skeletonSections(index int) documentDetail {
+	st.Skeletons.ensure()
 	d := &st.Skeletons.Forms[index]
 	if st.Browser.ModuleStageOnly {
 		d = &st.Skeletons.Modules[index]

@@ -74,13 +74,16 @@ type floatingPanelDemo struct {
 }
 
 type floatingPanelFamily struct {
-	Forms    [3]floatingPanelDemo
-	Modules  [3]floatingPanelDemo
-	Previews [3]floatingPanelDemo
+	initialized bool
+	Forms       [3]floatingPanelDemo
+	Modules     [3]floatingPanelDemo
+	Previews    [3]floatingPanelDemo
 }
 
-func newFloatingPanelFamily() floatingPanelFamily {
-	var f floatingPanelFamily
+func (f *floatingPanelFamily) ensure() *floatingPanelFamily {
+	if f.initialized {
+		return f
+	}
 	for i := range 3 {
 		defPlacement := "auto"
 		if i == 0 {
@@ -92,6 +95,7 @@ func newFloatingPanelFamily() floatingPanelFamily {
 			d.ReduceMotion = ui.NewSignal(false)
 		}
 	}
+	f.initialized = true
 	return f
 }
 
@@ -709,6 +713,7 @@ func floatingPanelSettings(d *floatingPanelDemo) {
 }
 
 func (s *State) floatingPanelSections(index int) documentDetail {
+	s.FloatingPanels.ensure()
 	d := &s.FloatingPanels.Forms[index]
 	if s.Browser.ModuleStageOnly {
 		d = &s.FloatingPanels.Modules[index]

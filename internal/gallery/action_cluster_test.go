@@ -21,7 +21,7 @@ func TestActionClusterGalleryFormsRenderAndInteract(t *testing.T) {
 		t.Cleanup(state.Close)
 		state.ComponentsOnly = true
 		state.Page = actionClusterBasePage + i
-		state.ActionClusters.Forms[i].ReduceMotion.Set(true)
+		state.ActionClusters.ensure().Forms[i].ReduceMotion.Set(true)
 
 		tt := newGalleryTester(t, func() {
 			state.View()
@@ -38,7 +38,7 @@ func TestActionClusterUsageSourceParityAndCaching(t *testing.T) {
 	defer s.Close()
 	for i, code := range []string{"ActionCluster-01", "ActionCluster-02", "ActionCluster-03"} {
 		want := compiledExample(code)
-		d := &s.ActionClusters.Forms[i]
+		d := &s.ActionClusters.ensure().Forms[i]
 		for _, lang := range []string{"zh-Hans", "en"} {
 			s.locale = lang
 			d.HoverOpen.Set(lang == "en")
@@ -166,7 +166,7 @@ func TestActionClusterFanSettingsWrapByGroup(t *testing.T) {
 }
 
 func TestActionClusterSettingsAndActivation(t *testing.T) {
-	family := newActionClusterFamily()
+	family := new(actionClusterFamily).ensure()
 	for i, name := range actionClusterIDs {
 		t.Run(name, func(t *testing.T) {
 			d := &family.Forms[i]
@@ -265,7 +265,7 @@ func TestActionClusterSettingsAndActivation(t *testing.T) {
 func TestActionClusterFanRejectsStolenPress(t *testing.T) {
 	for _, secondary := range []int{1, 2} {
 		t.Run(strconv.Itoa(secondary), func(t *testing.T) {
-			d := newActionClusterFamily().Forms[0]
+			d := new(actionClusterFamily).ensure().Forms[0]
 			d.ReduceMotion.Set(true)
 			tt := newGalleryTester(t, func() { renderActionClusterFan(&d) }, 900, 500)
 			tt.SetLocale("en")
@@ -345,7 +345,7 @@ func TestActionClusterRailClearanceAndHitTargets(t *testing.T) {
 		{name: "single-column", width: 520, twoColumn: false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			d := newActionClusterFamily().Forms[2]
+			d := new(actionClusterFamily).ensure().Forms[2]
 			d.ReduceMotion.Set(true)
 			tt := newGalleryTester(t, func() {
 				theme.AdoptAppearance(app)
@@ -477,7 +477,7 @@ func TestActionClusterRailClearanceAndHitTargets(t *testing.T) {
 }
 
 func TestActionClusterCornerPeekShowsShortcutBadges(t *testing.T) {
-	d := newActionClusterFamily().Forms[1]
+	d := new(actionClusterFamily).ensure().Forms[1]
 	d.ReduceMotion.Set(false)
 	tt := newGalleryTester(t, func() { renderActionClusterCorner(&d) }, 900, 520)
 	tt.SetLocale("en")
@@ -510,7 +510,7 @@ func TestActionClusterCornerPeekShowsShortcutBadges(t *testing.T) {
 func TestActionClusterRailBotLegendVisible(t *testing.T) {
 	for _, locale := range []string{"en", "zh-Hans"} {
 		t.Run(locale, func(t *testing.T) {
-			d := newActionClusterFamily().Forms[2]
+			d := new(actionClusterFamily).ensure().Forms[2]
 			d.ReduceMotion.Set(true)
 			tt := newGalleryTester(t, func() { renderActionClusterRail(&d, 900) }, 900, 520)
 			tt.SetLocale(locale)

@@ -12,7 +12,7 @@ func TestSliderRangeGalleryOverlappingThumb(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/Slider-05")
-	d := &s.Sliders.Forms[4]
+	d := &s.Sliders.ensure().Forms[4]
 	d.Low.Set(100)
 	d.High.Set(100)
 	tt := newGalleryTester(t, s.View, 390, 844)

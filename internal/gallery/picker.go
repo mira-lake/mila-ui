@@ -22,6 +22,7 @@ type selectDemo struct {
 	Tree                      picker.TreeSelectState
 }
 type selectFamily struct {
+	initialized     bool
 	Forms, Previews [11]selectDemo
 	Modules         [11]*selectDemo
 }
@@ -46,12 +47,15 @@ func newSelectDemo(index int, preview bool) selectDemo {
 	return d
 }
 
-func newSelectFamily() selectFamily {
-	var f selectFamily
+func (f *selectFamily) ensure() *selectFamily {
+	if f.initialized {
+		return f
+	}
 	for i := range f.Forms {
 		f.Forms[i] = newSelectDemo(i, false)
 		f.Previews[i] = newSelectDemo(i, true)
 	}
+	f.initialized = true
 	return f
 }
 
@@ -114,6 +118,7 @@ func renderSelect(index int, d *selectDemo) {
 }
 
 func (s *State) selectDetail(index int) documentDetail {
+	s.Selects.ensure()
 	d := &s.Selects.Forms[index]
 	if s.Browser.ModuleStageOnly {
 		slot := &s.Selects.Modules[index]

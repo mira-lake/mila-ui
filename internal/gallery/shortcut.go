@@ -83,16 +83,6 @@ func newShortcutDemo() shortcutDemo {
 	}
 }
 
-func newShortcutFamily() shortcutFamily {
-	var f shortcutFamily
-	for i := range f.Forms {
-		f.Forms[i] = newShortcutDemo()
-		f.Modules[i] = newShortcutDemo()
-		f.Previews[i] = newShortcutDemo()
-	}
-	return f
-}
-
 func (d *shortcutDemo) ensureInit() {
 	if !d.initialized {
 		*d = newShortcutDemo()

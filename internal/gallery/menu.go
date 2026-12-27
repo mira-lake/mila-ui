@@ -39,6 +39,7 @@ type menuDemo struct {
 }
 
 type menuFamily struct {
+	initialized     bool
 	Forms, Previews [15]menuDemo
 	Modules         [15]*menuDemo
 }
@@ -63,12 +64,15 @@ func menuTrailingIconModeValue(mode string) menu.TrailingIconMode {
 	}
 }
 
-func newMenuFamily() menuFamily {
-	var f menuFamily
+func (f *menuFamily) ensure() *menuFamily {
+	if f.initialized {
+		return f
+	}
 	for i := range f.Forms {
 		f.Forms[i] = newMenuDemo()
 		f.Previews[i] = newMenuDemo()
 	}
+	f.initialized = true
 	return f
 }
 
@@ -253,6 +257,7 @@ func menuIntentLabel(groups []menu.MenuGroup, id string) string {
 }
 
 func (s *State) menuSections(index int) documentDetail {
+	s.Menus.ensure()
 	d := &s.Menus.Forms[index]
 	if s.Browser.ModuleStageOnly {
 		slot := &s.Menus.Modules[index]

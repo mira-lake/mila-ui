@@ -11,6 +11,9 @@ import (
 // Close can precede unmount. Retire both live slots without changing the
 // observation, the selected settings or any directory previews.
 func (f *workingBarFamily) close() {
+	if !f.initialized {
+		return
+	}
 	for _, d := range []*workingBarDemo{&f.Forms[5], &f.Modules[5]} {
 		if d.closed {
 			continue

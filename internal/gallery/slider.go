@@ -27,6 +27,7 @@ type sliderDemo struct {
 }
 
 type sliderFamily struct {
+	initialized     bool
 	Forms, Previews [8]sliderDemo
 	Modules         [8]*sliderDemo
 }
@@ -47,12 +48,15 @@ func sliderDemoSegments(id string) int {
 	return n
 }
 
-func newSliderFamily() sliderFamily {
-	var f sliderFamily
+func (f *sliderFamily) ensure() *sliderFamily {
+	if f.initialized {
+		return f
+	}
 	for i := range f.Forms {
 		f.Forms[i] = newSliderDemo()
 		f.Previews[i] = newSliderDemo()
 	}
+	f.initialized = true
 	return f
 }
 
@@ -179,6 +183,7 @@ func renderSlider(index int, d *sliderDemo) {
 }
 
 func (s *State) sliderSections(index int) documentDetail {
+	s.Sliders.ensure()
 	d := &s.Sliders.Forms[index]
 	reserveFeedback := index == 5 && !s.Browser.ModuleStageOnly
 	if s.Browser.ModuleStageOnly {

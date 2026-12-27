@@ -240,7 +240,7 @@ func TestResizableGalleryReopenDuringDrag(t *testing.T) {
 }
 
 func TestCodeLayoutSwitchesAndNarrowRecovery(t *testing.T) {
-	d := newLayoutFamily().Code
+	d := new(layoutFamily).ensure().Code
 
 	tt := newGalleryTester(t, func() {
 		c := ui.Current()
@@ -311,7 +311,7 @@ func TestResizableUsageTracksPresentation(t *testing.T) {
 	for i := range resizableIDs {
 		codeID := fmt.Sprintf("Resizable-%02d", i+1)
 		want := compiledExample(codeID)
-		d := &s.Layouts.Splits[i]
+		d := &s.Layouts.ensure().Splits[i]
 		for _, mode := range []string{"both", "only-a", "only-b"} {
 			d.Mode.Set(mode)
 			d.First.Set(d.First.Peek() + 10)
@@ -334,7 +334,7 @@ func TestResizableUsageTracksPresentation(t *testing.T) {
 }
 
 func BenchmarkShellLayoutSoftware(b *testing.B) {
-	d := newLayoutFamily().Code
+	d := new(layoutFamily).ensure().Code
 	tt := newGalleryTester(b, func() { c := ui.Current(); c.SetTheme(theme.Theme(false)); renderWindowShell(shellPlatformWindows, &d) }, 1400, 600)
 	b.ReportAllocs()
 	b.ResetTimer()

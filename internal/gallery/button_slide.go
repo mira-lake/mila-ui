@@ -27,10 +27,14 @@ type slideConfirmDemo struct {
 }
 
 type slideConfirmFamily struct {
+	initialized           bool
 	Form, Module, Preview slideConfirmDemo
 }
 
-func newSlideConfirmFamily() slideConfirmFamily {
+func (f *slideConfirmFamily) ensure() *slideConfirmFamily {
+	if f.initialized {
+		return f
+	}
 	makeDemo := func(async bool) slideConfirmDemo {
 		return slideConfirmDemo{
 			Confirmed: ui.NewSignal(false), Async: ui.NewSignal(async), Large: ui.NewSignal(false),
@@ -39,7 +43,9 @@ func newSlideConfirmFamily() slideConfirmFamily {
 			PrimaryConfirmed: ui.NewSignal(false), NeutralConfirmed: ui.NewSignal(false),
 		}
 	}
-	return slideConfirmFamily{Form: makeDemo(true), Module: makeDemo(true), Preview: makeDemo(false)}
+	*f = slideConfirmFamily{Form: makeDemo(true), Module: makeDemo(true), Preview: makeDemo(false)}
+	f.initialized = true
+	return f
 }
 
 func slideConfirmCopy(locale, key string, args ...map[string]any) string {
@@ -132,6 +138,7 @@ func renderSlideConfirmPreview(d *slideConfirmDemo) {
 }
 
 func (s *State) slideConfirmDetail() documentDetail {
+	s.SlideConfirms.ensure()
 	d := &s.SlideConfirms.Form
 	if s.Browser.ModuleStageOnly {
 		d = &s.SlideConfirms.Module

@@ -35,6 +35,7 @@ func TestGalleryAppearanceSegmentsAdoptAndRetainAllThreeModes(t *testing.T) {
 				s := New()
 				t.Cleanup(s.Close)
 				s.ComponentsOnly, s.PreviewVersion = true, "build-123"
+				s.RadioCards.ensure(s.appearanceSelection)
 				s.ConfigureTypeface(galleryfont.Family)
 				s.ConfigureLanguage(func(string) {})
 				s.RestoreBrowserLocation("#components")

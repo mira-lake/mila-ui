@@ -139,7 +139,7 @@ func TestNestedMenuGalleryKeyboardFocus(t *testing.T) {
 }
 
 func TestMenuDemoRealShortcutsAndStableSelection(t *testing.T) {
-	d := newMenuFamily().Forms[6]
+	d := new(menuFamily).ensure().Forms[6]
 	tt := newGalleryTester(t, func() { ui.Column().Style(style.Padding(20)).Children(func() { renderMenu(6, &d) }) }, 500, 400)
 	if err := tt.Click(menuCopy("zh-Hans", "Trigger")); err != nil {
 		t.Fatal(err)
@@ -159,7 +159,7 @@ func TestMenuDemoRealShortcutsAndStableSelection(t *testing.T) {
 }
 
 func TestSessionContextMenuPreservesCurrentAndOriginalAction(t *testing.T) {
-	d := newMenuFamily().Forms[10]
+	d := new(menuFamily).ensure().Forms[10]
 	tt := newGalleryTester(t, func() { ui.Column().Style(style.Padding(20)).Children(func() { renderMenu(10, &d) }) }, 600, 420)
 	release := menuCopy("zh-Hans", "ContextSessionRelease")
 	if err := tt.RightClick(release); err != nil {

@@ -148,7 +148,7 @@ func TestWorkingOrbPhaseControlsKeepOriginalReadings(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/Working-02")
-	d := &s.WorkingBars.Forms[5]
+	d := &s.WorkingBars.ensure().Forms[5]
 	d.Activity = "working-orb"
 	tt := newGalleryTester(t, s.View, 1280, 1000)
 	clickPhase := func(label string) {
@@ -257,7 +257,7 @@ func TestParticleSphereStatesKeepExecutionAndDecorationSeparate(t *testing.T) {
 }
 
 func TestWorkingSimulationFollowsVisibleSlot(t *testing.T) {
-	family := newWorkingBarFamily()
+	family := new(workingBarFamily).ensure()
 	demo := &family.Forms[5]
 	scroll := ui.NewScrollState()
 	mounted, hidden := ui.NewSignal(true), ui.NewSignal(false)
@@ -316,7 +316,7 @@ func TestWorkingSimulationFollowsVisibleSlot(t *testing.T) {
 }
 
 func TestWorkingSimulationDeadlinesAndSettings(t *testing.T) {
-	family := newWorkingBarFamily()
+	family := new(workingBarFamily).ensure()
 	d := &family.Forms[5]
 	builds := 0
 	tt := newGalleryTester(t, func() {
@@ -385,7 +385,7 @@ func TestWorkingSimulationDeadlinesAndSettings(t *testing.T) {
 }
 
 func TestWorkingSimulationIndependentClocksAndClose(t *testing.T) {
-	f := newWorkingBarFamily()
+	f := new(workingBarFamily).ensure()
 	form, module, preview := &f.Forms[5], &f.Modules[5], &f.Previews[5]
 	tt := newGalleryTester(t, func() {
 		ui.Column().Style(style.Width(style.Fill)).Children(func() {

@@ -169,7 +169,7 @@ func TestTagCompiledExamplesStayStaticUnderInteractiveMutations(t *testing.T) {
 	for i := range 7 {
 		codeName := fmt.Sprintf("Tag-%02d", i+1)
 		want := compiledExample(codeName)
-		d := &s.Tags.Forms[i]
+		d := &s.Tags.ensure().Forms[i]
 		d.Intercepted.Set(d.Intercepted.Peek() + 3)
 		d.ShowTag2.Set(false)
 		d.Checked[1].Set(!d.Checked[1].Peek())

@@ -630,11 +630,11 @@ func selectInputPreview(e CatalogEntry) previewSpec {
 }
 
 func previewFloatInput(s *State, _ int) {
-	renderFloatInputPreview(&s.FloatInputs.Preview)
+	renderFloatInputPreview(&s.FloatInputs.ensure().Preview)
 }
 
 func previewAutoValueInput(s *State, _ int) {
-	renderAutoValueInputPreview(&s.AutoValueInputs.Preview)
+	renderAutoValueInputPreview(&s.AutoValueInputs.ensure().Preview)
 }
 
 func previewInputForm(s *State, page int) {

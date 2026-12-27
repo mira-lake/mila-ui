@@ -152,7 +152,7 @@ func TestBrowserModuleStageIsolatesOwners(t *testing.T) {
 		s := New()
 		defer s.Close()
 		s.ComponentsOnly = true
-		s.Badges.Forms[0].LiveCount.Set(77)
+		s.Badges.ensure().Forms[0].LiveCount.Set(77)
 		s.RestoreBrowserLocation("#components/module/badge")
 		tt := newGalleryTester(t, s.View, 1280, 960, reduced)
 		tt.SetLocale("en")
@@ -203,7 +203,7 @@ func TestBrowserModuleStageIsolatesOwners(t *testing.T) {
 		s := New()
 		defer s.Close()
 		s.ComponentsOnly = true
-		s.HoldMenus.Form.Disabled.Set(true)
+		s.HoldMenus.ensure().Form.Disabled.Set(true)
 		s.IdentityMenus.Forms[0].init()
 		s.IdentityMenus.Forms[1].init()
 		s.DescriptiveMenus.Form.init()

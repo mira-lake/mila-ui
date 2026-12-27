@@ -118,7 +118,7 @@ func TestSegmentedStateRenderEvidence(t *testing.T) {
 			s := New()
 			s.ComponentsOnly = true
 			s.Dark = dark
-			d := &s.Segmented.Forms[3]
+			d := &s.Segmented.ensure().Forms[3]
 			d.Long.Set(true)
 			d.BlockLast.Set(true)
 			s.RestoreBrowserLocation("#components/Segmented-04")

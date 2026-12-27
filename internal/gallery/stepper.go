@@ -35,6 +35,7 @@ type stepChecklistKey struct {
 
 type stepperDemo struct {
 	Model                      stepper.State
+	initialCurrent             string
 	items                      []stepper.StepItem
 	revision                   uint64
 	rev                        *ui.Signal[uint64]
@@ -87,7 +88,10 @@ func (d *stepperDemo) setCurrent(id string) bool {
 	return true
 }
 
-type stepperFamily struct{ Forms, Modules, Previews [8]stepperDemo }
+type stepperFamily struct {
+	initialized              bool
+	Forms, Modules, Previews [8]stepperDemo
+}
 
 func newStepperDemo(index int) stepperDemo {
 	d := stepperDemo{
@@ -133,14 +137,15 @@ func newStepperDemo(index int) stepperDemo {
 	if index == 5 {
 		items[3].Disabled = true
 	}
-	if err := d.replace(items, current); err != nil {
-		panic(err)
-	}
+	// Publish the initial snapshot in the locale watch, where model writes are allowed.
+	d.items, d.initialCurrent = items, current
 	return d
 }
 
-func newStepperFamily() stepperFamily {
-	var f stepperFamily
+func (f *stepperFamily) ensure() *stepperFamily {
+	if f.initialized {
+		return f
+	}
 	for i := range f.Forms {
 		f.Forms[i] = newStepperDemo(i)
 		f.Modules[i] = newStepperDemo(i)
@@ -148,8 +153,9 @@ func newStepperFamily() stepperFamily {
 	}
 	// Only the detail page includes the retry control for the failed step.
 	for _, d := range []*stepperDemo{&f.Modules[4], &f.Previews[4]} {
-		d.detailKeys[d.Model.Current()] = "FailureSummary"
+		d.detailKeys[d.initialCurrent] = "FailureSummary"
 	}
+	f.initialized = true
 	return f
 }
 
@@ -158,12 +164,15 @@ func (d *stepperDemo) localize(language string) {
 	if d.language == language {
 		return
 	}
+	items, current := d.items, d.initialCurrent
+	if d.language != "" {
+		items, current = d.Model.StepItems(), d.Model.Current()
+	}
 	d.language = language
-	items := d.Model.StepItems()
 	for i := range items {
 		d.localizeItem(&items[i], language)
 	}
-	if err := d.replace(items, d.Model.Current()); err != nil {
+	if err := d.replace(items, current); err != nil {
 		panic(err)
 	}
 }
@@ -377,6 +386,7 @@ func renderStepperStatusRow(index int, d *stepperDemo) {
 }
 
 func (s *State) stepperSections(index int) documentDetail {
+	s.Steppers.ensure()
 	d := &s.Steppers.Forms[index]
 	if s.Browser.ModuleStageOnly {
 		d = &s.Steppers.Modules[index]

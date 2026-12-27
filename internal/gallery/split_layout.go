@@ -35,6 +35,7 @@ func (d *resizableDemo) mode() split.SplitMode {
 }
 
 type layoutFamily struct {
+	initialized  bool
 	Splits       [6]resizableDemo
 	ModuleSplits [6]*resizableDemo
 	Code         codeLayoutDemo
@@ -71,14 +72,17 @@ func newCodeLayoutDemo() codeLayoutDemo {
 	}
 }
 
-func newLayoutFamily() layoutFamily {
-	var f layoutFamily
+func (f *layoutFamily) ensure() *layoutFamily {
+	if f.initialized {
+		return f
+	}
 	for i := range f.Splits {
 		f.Splits[i] = newResizableDemo(i)
 	}
 	f.Code = newCodeLayoutDemo()
 	f.CodeMac = newCodeLayoutDemo()
 	f.CodeWeb = newCodeLayoutDemo()
+	f.initialized = true
 	return f
 }
 
@@ -260,6 +264,7 @@ func renderResizable(index int, d *resizableDemo, width func() float32) {
 }
 
 func (s *State) resizableSections(index int) documentDetail {
+	s.Layouts.ensure()
 	d := &s.Layouts.Splits[index]
 	module := s.Browser.ModuleStageOnly
 	if module {

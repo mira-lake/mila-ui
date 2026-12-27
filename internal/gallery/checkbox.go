@@ -20,6 +20,7 @@ type checkboxDemo struct {
 }
 
 type checkboxFamily struct {
+	initialized              bool
 	Forms, Modules, Previews [6]checkboxDemo
 }
 
@@ -30,10 +31,12 @@ func checkboxDefaults(index int) [5]bool {
 	return [5]bool{true, false, false, true, false}
 }
 
-func newCheckboxFamily() checkboxFamily {
-	var family checkboxFamily
-	for i := range family.Forms {
-		for _, d := range []*checkboxDemo{&family.Forms[i], &family.Modules[i], &family.Previews[i]} {
+func (f *checkboxFamily) ensure() *checkboxFamily {
+	if f.initialized {
+		return f
+	}
+	for i := range f.Forms {
+		for _, d := range []*checkboxDemo{&f.Forms[i], &f.Modules[i], &f.Previews[i]} {
 			d.Disabled, d.Reversed = ui.NewSignal(false), ui.NewSignal(false)
 			d.LockedOn, d.LockedOff = ui.NewSignal(true), ui.NewSignal(false)
 			for j, v := range checkboxDefaults(i) {
@@ -41,7 +44,8 @@ func newCheckboxFamily() checkboxFamily {
 			}
 		}
 	}
-	return family
+	f.initialized = true
+	return f
 }
 
 var checkboxIDs = []string{"checkbox", "checkbox-description", "checkbox-color", "checkbox-icon", "checkbox-all", "checkbox-nested"}
@@ -151,6 +155,7 @@ func renderCheckbox(index int, d *checkboxDemo) {
 var checkboxDemoColors = []string{"#3987be", "#9562b9", "#3e9266", "#c58021", "#be4774"}
 
 func (s *State) checkboxDetail(index int) documentDetail {
+	s.Checkboxes.ensure()
 	d := &s.Checkboxes.Forms[index]
 	if s.Browser.ModuleStageOnly {
 		d = &s.Checkboxes.Modules[index]
@@ -208,6 +213,7 @@ func checkboxCatalogEntry(index int, id string) CatalogEntry {
 }
 
 func (s *State) checkboxPreview(index int) {
+	s.Checkboxes.ensure()
 	d := &s.Checkboxes.Previews[index]
 	if index < 4 {
 		renderCheckbox(index, d)

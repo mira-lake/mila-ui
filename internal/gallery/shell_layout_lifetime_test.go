@@ -71,7 +71,7 @@ func TestShellGalleryCapturedRailPresentation(t *testing.T) {
 	for _, toolRail := range []bool{false, true} {
 		for _, compact := range []bool{false, true} {
 			t.Run(fmt.Sprintf("tool=%v/compact=%v", toolRail, compact), func(t *testing.T) {
-				d := newLayoutFamily().Code
+				d := new(layoutFamily).ensure().Code
 
 				tt := newGalleryTester(t, func() {
 					c := ui.Current()
@@ -123,7 +123,7 @@ func TestShellGalleryCapturedRailPresentation(t *testing.T) {
 func TestShellLayoutRightWingRecoveryAtExtremeDrag(t *testing.T) {
 	for _, width := range []float32{760, 1280} {
 		t.Run(fmt.Sprintf("width=%.0f", width), func(t *testing.T) {
-			d := newLayoutFamily().Code
+			d := new(layoutFamily).ensure().Code
 			tt := newGalleryTester(t, func() {
 				c := ui.Current()
 				c.SetTheme(theme.Theme(false))
@@ -169,7 +169,7 @@ func TestShellLayoutRightWingRecoveryAtExtremeDrag(t *testing.T) {
 
 func TestShellLayoutCompactToolSelectedAndDragCollapseReset(t *testing.T) {
 	// 1. Compact mode C2 tool selection tracks active narrow pane, not desktop ToolClosed.
-	d := newLayoutFamily().Code
+	d := new(layoutFamily).ensure().Code
 
 	tt := newGalleryTester(t, func() {
 		c := ui.Current()
@@ -250,7 +250,7 @@ func TestShellLayoutExtremeToolShrinkKeepsActionsClickable(t *testing.T) {
 		for _, locale := range []string{"zh-Hans", "en"} {
 			for _, width := range []float32{760, 1280} {
 				t.Run(fmt.Sprintf("%s/%s/%.0f", p.name, locale, width), func(t *testing.T) {
-					d := newLayoutFamily().Code
+					d := new(layoutFamily).ensure().Code
 					tt := newGalleryTester(t, func() {
 						c := ui.Current()
 						c.SetTheme(theme.Theme(false))

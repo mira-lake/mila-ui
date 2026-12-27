@@ -215,44 +215,12 @@ type State struct {
 // New returns the initial gallery model.
 func New() *State {
 	s := &State{
-		Shortcuts:       newShortcutFamily(),
-		Metadata:        newMetadataFamily(),
-		Skeletons:       newSkeletonFamily(),
-		Layouts:         newLayoutFamily(),
-		Segmented:       newSegmentedFamily(),
-		PageTransitions: newPageTransitionFamily(),
-		Compare:         newCompareFamily(),
-		PanelReveals:    newPanelRevealFamily(),
-		TextMotions:     newTextMotionFamily(),
-		MorphIcons:      newMorphIconFamily(),
-		Backdrops:       newBackdropFamily(),
-		ActionClusters:  newActionClusterFamily(),
-		FloatingPanels:  newFloatingPanelFamily(),
-		ToggleGroup:     newToggleGroupFamily(),
-		Steppers:        newStepperFamily(),
-		Tabs:            newTabsFamily(),
-		Tags:            newTagFamily(),
-		SlideConfirms:   newSlideConfirmFamily(),
-		FloatInputs:     newFloatInputFamily(),
-		AutoValueInputs: newAutoValueInputFamily(),
-		CheckboxCards:   newCheckboxCardFamily(),
-		RadioCards:      newRadioCardFamily(),
-		Badges:          newBadgeFamily(),
-		Links:           newLinkFamily(),
-		Menus:           newMenuFamily(),
-		HoldMenus:       newHoldMenuFamily(),
-		WorktreeMenus:   newWorktreeMenuFamily(),
-		Sliders:         newSliderFamily(),
-		Selects:         newSelectFamily(),
-		Switches:        newSwitchFamily(),
-		Checkboxes:      newCheckboxFamily(),
-		TaskChecklist:   newTaskChecklists(),
-		AITodo:          todoDemo{completed: 1},
-		AITodoModule:    todoDemo{completed: 1},
-		AITodoPreview:   todoDemo{completed: 1},
-		NavScroll:       ui.NewScrollState(),
-		zoom:            1,
-		readingWidth:    "regular",
+		AITodo:        todoDemo{completed: 1},
+		AITodoModule:  todoDemo{completed: 1},
+		AITodoPreview: todoDemo{completed: 1},
+		NavScroll:     ui.NewScrollState(),
+		zoom:          1,
+		readingWidth:  "regular",
 	}
 	s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
 	s.ThreadInfoNavigate = func(code string) {
@@ -260,9 +228,6 @@ func New() *State {
 			s.browserNavigate(entry.Index, "~")
 		}
 	}
-	s.WorkingBars = newWorkingBarFamily()
-	s.LineCharts = newLineChartFamily()
-	s.Sparklines = newSparklineFamily()
 	s.Recorders.open = availableMicrophone()
 	s.Browser.init()
 	return s
@@ -292,8 +257,10 @@ func (s *State) applyAppearance(a *theme.Appearance) {
 	s.HighContrast = a.Options.HighContrast
 	s.HighContrastDiff = a.Options.HighContrastDiff
 	s.appearanceSelection = theme.ModeOf(a.Theme)
-	s.RadioCards.Forms[6].Mode = s.appearanceSelection
-	s.RadioCards.Modules[6].Mode = s.appearanceSelection
+	if s.RadioCards.initialized {
+		s.RadioCards.Forms[6].Mode = s.appearanceSelection
+		s.RadioCards.Modules[6].Mode = s.appearanceSelection
+	}
 }
 
 // pageNames is a derived compatibility view for indexed entries.

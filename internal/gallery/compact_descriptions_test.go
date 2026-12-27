@@ -84,6 +84,7 @@ func TestCompactBorderedDescriptionsSettings(t *testing.T) {
 		tt := newGalleryTester(t, s.View, float32(width), 1000)
 		s.CompactDescriptions.Preview.init()
 		s.CompactDescriptions.Module.init()
+		s.Metadata.ensure()
 		mustClick(t, tt, "窄栏（280 DIP）")
 		mustClick(t, tt, metadataText("zh-Hans", "LongText"))
 		d := &s.CompactDescriptions.Form
