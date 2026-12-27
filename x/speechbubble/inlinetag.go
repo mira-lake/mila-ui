@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -438,7 +439,7 @@ func (m *message) paragraph() *paragraph {
 func (m *message) inline(cropped ui.Reader[bool]) {
 	data := m.runs
 	interactive := m.OnInlineTagClick != nil
-	tones := ui.NewMemoFunc(func() *inlineToneTable {
+	tones := readers.MemoFunc(func() *inlineToneTable {
 		return &inlineToneTable{tok: m.tokens.Get(), tint: m.InlineTagTint}
 	}, nil)
 	box := ui.Column().Style(s.MinWidth(0)).Selectable()
@@ -446,7 +447,7 @@ func (m *message) inline(cropped ui.Reader[bool]) {
 		ui.RichText(func() {
 			ui.For[string, string](func() []string { return data.Get().keys }, func(k string) string { return k }, func(k string) {
 				ui.Text(func() string { return data.Get().runs[k].before })
-				tag := ui.NewMemoFunc(func() *resolvedInlineTag {
+				tag := readers.MemoFunc(func() *resolvedInlineTag {
 					item := data.Get().runs[k].tag
 					return &item
 				}, func(a, b *resolvedInlineTag) bool { return *a == *b })
@@ -454,8 +455,11 @@ func (m *message) inline(cropped ui.Reader[bool]) {
 				if interactive {
 					chip.Role(ui.RoleButton).Focusable().Style(s.Cursor(s.CursorPointer)).Disabled(func() bool { return tag.Get().tag.Disabled })
 					paintutil.BindFocusRing(chip, m.tokens, nil)
-					bindProtectedClick(chip, func() bool {
-						return !cropped.Peek() && !tag.Peek().tag.Disabled
+					bindProtectedClick(chip, func() any {
+						if cropped.Get() || tag.Get().tag.Disabled {
+							return nil
+						}
+						return tag.Get()
 					}, func() {
 						m.OnInlineTagClick(tag.Peek().tag)
 					})
@@ -499,23 +503,27 @@ func (m *message) inline(cropped ui.Reader[bool]) {
 	})
 }
 
+func (m *message) availableChipWidth(w float32) float32 {
+	if w > 0 {
+		w = max(1, w-m.sideSpace())
+	}
+	if cap := m.maxWidth; cap > 0 && (w <= 0 || cap < w) {
+		w = cap
+	}
+	if !m.Unframed && w > 0 {
+		w = max(1, w-34)
+	}
+	return w
+}
+
 func (m *message) chipLayout(tag ui.Reader[*resolvedInlineTag]) ui.Reader[*inlineChipPaint] {
 	c := ui.Current()
-	return ui.NewMemoFunc(func() *inlineChipPaint {
+	return readers.MemoFunc(func() *inlineChipPaint {
 		_ = c.Locale()
 		_ = c.Zoom()
 		t := m.tokens.Get()
 		item := tag.Get()
-		w := m.rowSize.Get().Width
-		if w > 0 {
-			w = max(1, w-m.sideSpace())
-		}
-		if cap := m.maxWidth; cap > 0 && (w <= 0 || cap < w) {
-			w = cap
-		}
-		if !m.Unframed && w > 0 {
-			w = max(1, w-34)
-		}
+		w := m.chipWidth.Get()
 		x := inlineChipPaint{icon: resolveInlineChipIcon(item.tag.Kind, item.display, item.tag.Detail), showIcon: true, padLead: inlineChipPadLead}
 		chrome := inlineChipPadLead + inlineChipPadTrail + inlineChipIconSize + inlineChipIconGap
 		maxLabel := float32(0)

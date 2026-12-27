@@ -2,6 +2,7 @@ package speechbubble_test
 
 import (
 	"fmt"
+	"image"
 	"image/color"
 	"strings"
 	"testing"
@@ -195,5 +196,63 @@ func TestAttachmentCallerOnFocusLeavePreservesClickGuard(t *testing.T) {
 	tt.Frame()
 	if opens != 1 {
 		t.Fatalf("fresh click after guarded release did not open: opens=%d, want 1", opens)
+	}
+}
+
+func TestAttachmentFallbackFollowsType(t *testing.T) {
+	name := ui.NewSignal("a.PdF")
+	thumbnail := ui.NewSignal[*ui.Bitmap](nil)
+	h := testkit.New(t, func() {
+		speechbubble.Attachment(speechbubble.AttachmentOptions{
+			Name: name.Get,
+			Image: func() ui.ImageSource {
+				if img := thumbnail.Get(); img != nil {
+					return img
+				}
+				return nil
+			},
+		})
+	}, testkit.WithReduceMotion(true))
+	h.Frame()
+	if !h.HasExactText("PDF") {
+		t.Fatal("missing PDF marker")
+	}
+	before := h.Stats().Bindings
+	name.Set("b.pdf")
+	h.Frame()
+	if n := h.Stats().Bindings - before; n > 3 {
+		t.Errorf("same-type rename ran %d bindings", n)
+	}
+	thumbnail.Set(ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, 2, 2))))
+	h.Frame()
+	if h.HasExactText("PDF") {
+		t.Fatal("thumbnail did not replace the marker")
+	}
+	h.SetMode(theme.AppearanceDark)
+	thumbnail.Set(nil)
+	h.Frame()
+	if !h.HasExactText("PDF") {
+		t.Fatal("missing marker after thumbnail removal")
+	}
+	name.Set("README")
+	h.Frame()
+	if h.HasExactText("PDF") {
+		t.Fatal("stale PDF marker")
+	}
+}
+
+func TestAttachmentRenameCancelsPress(t *testing.T) {
+	name := ui.NewSignal("first.pdf")
+	calls := 0
+	h := testkit.New(t, func() {
+		speechbubble.Attachment(speechbubble.AttachmentOptions{Name: name.Get, OnOpen: func() { calls++ }})
+	})
+	p := h.MustAccessByRole(ui.RoleButton, name.Peek()).Bounds.Center()
+	h.Press(p, 0)
+	name.Set("other.pdf")
+	h.Frame()
+	h.Release(p)
+	if calls != 0 {
+		t.Fatal("opened renamed attachment on release")
 	}
 }
