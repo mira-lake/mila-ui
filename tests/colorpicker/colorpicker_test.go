@@ -143,7 +143,7 @@ func TestColorPickerPanelAcrossAppearances(t *testing.T) {
 					t.Errorf("popup face = %v, want %v", got, want)
 				}
 				if highContrast {
-					want := tok.Border.Control
+					want := tok.Border.Floating
 					if got := img.RGBAAt(x, y); got.R != want.R || got.G != want.G || got.B != want.B || got.A != 255 {
 						t.Errorf("popup perimeter = %v, want %v", got, want)
 					}

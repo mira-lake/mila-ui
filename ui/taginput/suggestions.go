@@ -20,10 +20,6 @@ const (
 	suggestionPopupMinGap float32 = 6
 )
 
-func suggestionPopupGap(_ *theme.Tokens) float32 {
-	return suggestionPopupMinGap
-}
-
 // suggestionBox owns the native editor buffer and frame-anchored suggestion
 // popup state. Choosing a row clears the private buffer through native editing
 // so undo restores the query while the host draft stays readable for validation.
@@ -125,9 +121,6 @@ func wireSuggestionPopup(
 	selected := selectedIdentities(edits.values)
 	keys := suggestionKeys(source, edits.draft, selected)
 	dirReader := mount.WatchDirection(c, field)
-	gapMemo := ui.NewMemo(func() float32 {
-		return suggestionPopupGap(tokens.Get())
-	})
 
 	var popupGuard func() bool
 
@@ -320,7 +313,7 @@ func wireSuggestionPopup(
 			ui.AttachTo(anchor, ui.Placement{
 				Side:       ui.SideBottom,
 				Align:      s.Start,
-				Offset:     gapMemo.Get(),
+				Offset:     suggestionPopupMinGap,
 				EdgeMargin: suggestionPopupEdge,
 				MatchWidth: true,
 			}, func(panel ui.Element) {

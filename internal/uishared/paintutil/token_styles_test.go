@@ -105,9 +105,6 @@ func TestHeaderDividerAndFloatingSurfaceAcrossModes(t *testing.T) {
 
 					pb := popup.Bounds()
 					wantEdgeCol := resolved.Border.Floating
-					if resolved.Traits.StrokeElevation {
-						wantEdgeCol = resolved.Border.Frame
-					}
 					popupFill := theme.Composite(resolved.Surface.Overlay, resolved.Surface.Canvas)
 					wantPopupEdge := rgbaOf(theme.Composite(wantEdgeCol, popupFill))
 					if got := img.RGBAAt(int(pb.X+pb.W/2), int(pb.Y)); got != wantPopupEdge {

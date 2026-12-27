@@ -520,3 +520,28 @@ func TestGroupedFieldRadius(t *testing.T) {
 		tt.Close()
 	}
 }
+
+func TestStrokeRoundedRectRadiiReusesPathZeroAllocs(t *testing.T) {
+	ui.TakeTurn(t)
+	tok := theme.Resolve(theme.AppearanceBlack, false)
+	bounds := ui.Rect{X: 4, Y: 4, W: 120, H: 36}
+	radii := [4]float32{6, 0, 0, 6}
+	var reusable ui.Path
+	// Warm the path's backing command buffer once before measuring steady-state paints.
+	tt := ui.NewTester(func() {
+		box := ui.Box().Style(s.Width(132), s.Height(48))
+		box.Draw(func(p *ui.Painter, _ ui.Rect) {
+			paintFocusBorderRadii(p, &reusable, bounds, tok, radii, false)
+		})
+	}, 132, 48)
+	defer tt.Close()
+	tt.Frame()
+
+	// Exercise path rebuild/reset directly under zero-allocation budget.
+	allocs := testing.AllocsPerRun(50, func() {
+		buildRoundedRectRadiiPath(&reusable, bounds, radii, FocusBorderWidth(tok))
+	})
+	if allocs != 0 {
+		t.Fatalf("buildRoundedRectRadiiPath with reused ui.Path allocated %.2f allocs/run, want 0", allocs)
+	}
+}

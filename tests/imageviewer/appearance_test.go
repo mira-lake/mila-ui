@@ -120,7 +120,7 @@ func TestViewerMatchingAppearanceMaterial(t *testing.T) {
 			face, edge := solidApp.Overlay, tok.Border.Control
 			glassEdge := app.TokensPtr().Border.Control
 			if mode == theme.AppearanceBlack {
-				edge = tok.OLEDFrameBorder(theme.OLEDFrameRest)
+				edge = tok.Border.Floating
 				face = s.RGB(0, 0, 0)
 				if got := opaque.RGBAAt(640-16-14, 12); got != opaquePixel(edge) {
 					t.Errorf("OLED toolbar near-corner border = %v, want %v", got, edge)

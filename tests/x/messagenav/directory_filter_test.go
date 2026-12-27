@@ -309,14 +309,29 @@ func locateMatchHighlight(img *image.RGBA, area ui.Rect, rowBg color.RGBA, tok *
 	maxX, maxY := x0-1, y0-1
 	counts := make(map[color.RGBA]int)
 	total := 0
-	for y := y0; y < y1; y++ {
-		for x := x0; x < x1; x++ {
+	for x := x0; x < x1; x++ {
+		colHits := 0
+		colMinY, colMaxY := y1, y0-1
+		for y := y0; y < y1; y++ {
+			px := img.RGBAAt(x, y)
+			if testkit.RGBANear(px, wantPill, 3) && testkit.ColorDist(px, rowBg) >= 4 {
+				colHits++
+				colMinY = min(colMinY, y)
+				colMaxY = max(colMaxY, y)
+			}
+		}
+		// Require a vertical pill band so isolated antialiased gray glyph stems
+		// on monochrome OLED cannot alias with neutral Selection.MatchSurface.
+		if colHits < 6 {
+			continue
+		}
+		minX, maxX = min(minX, x), max(maxX, x)
+		minY, maxY = min(minY, colMinY), max(maxY, colMaxY)
+		for y := colMinY; y <= colMaxY; y++ {
 			px := img.RGBAAt(x, y)
 			if testkit.RGBANear(px, wantPill, 3) && testkit.ColorDist(px, rowBg) >= 4 {
 				total++
 				counts[px]++
-				minX, minY = min(minX, x), min(minY, y)
-				maxX, maxY = max(maxX, x), max(maxY, y)
 			}
 		}
 	}

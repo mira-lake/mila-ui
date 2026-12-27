@@ -2,6 +2,7 @@ package input_test
 
 import (
 	"fmt"
+	"math"
 	"slices"
 	"testing"
 
@@ -229,6 +230,112 @@ func TestInputGroupFocusRingClosedAndSingleSeamAcrossModes(t *testing.T) {
 					assertFourSides("reordered-left", phoneFrame, false)
 				}
 			})
+		}
+	}
+}
+
+func TestInputGroupRTLSeamFocusAtScaleAndHighContrast(t *testing.T) {
+	for _, scale := range []float32{1, 2} {
+		for _, hc := range []bool{false, true} {
+			for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceBlack} {
+				name := fmt.Sprintf("scale=%.0f/hc=%t/%s", scale, hc, mode)
+				t.Run(name, func(t *testing.T) {
+					lead := ui.NewSignal("0571")
+					mid := ui.NewSignal("10")
+					tail := ui.NewSignal("2688")
+					var groupEl ui.Element
+
+					h := testkit.New(t, func() {
+						ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24)).Children(func() {
+							groupEl = input.Group("RTLContact", []input.InputSegment{
+								{ID: "lead", Value: lead, Width: 80, Options: input.Options{Label: prop.Str("Lead")}},
+								{ID: "mid", Value: mid, Width: 80, Options: input.Options{Label: prop.Str("Middle")}},
+								{ID: "tail", Value: tail, Width: 80, Options: input.Options{Label: prop.Str("Tail")}},
+							})
+						})
+					},
+						testkit.WithSize(360, 140),
+						testkit.WithAppearanceOptions(theme.AppearanceOptions{Mode: mode, HighContrast: hc}),
+						testkit.WithReduceMotion(true),
+					)
+					h.SetScale(scale)
+					h.SetDirection(ui.RightToLeft)
+					h.Frame()
+
+					tok := h.Tokens().Peek()
+					ringRGBA := testkit.ColorFromStyle(tok.Focus.Ring)
+					canvasRGBA := testkit.ColorFromStyle(tok.Surface.Canvas)
+					insetRGBA := testkit.ColorFromStyle(theme.Composite(tok.Surface.Inset, tok.Surface.Canvas))
+
+					// In RTL, logical order [Lead, Middle, Tail] lays out physically right-to-left
+					// from the group's right edge: Tail (leftmost), Middle (center), Lead (rightmost).
+					gb := groupEl.Bounds()
+					leadRect := ui.Rect{X: gb.X + gb.W - 80, Y: gb.Y, W: 80, H: gb.H}
+					midRect := ui.Rect{X: gb.X + gb.W - 160, Y: gb.Y, W: 80, H: gb.H}
+					tailRect := ui.Rect{X: gb.X + gb.W - 240, Y: gb.Y, W: 80, H: gb.H}
+					leadAcc, okL := h.AccessByRole(ui.RoleTextField, "Lead")
+					midAcc, okM := h.AccessByRole(ui.RoleTextField, "Middle")
+					tailAcc, okT := h.AccessByRole(ui.RoleTextField, "Tail")
+					if !okL || !okM || !okT {
+						t.Fatalf("%s: missing RTL segment access info (%v %v %v)", name, okL, okM, okT)
+					}
+					if !(tailAcc.Bounds.X < midAcc.Bounds.X && midAcc.Bounds.X < leadAcc.Bounds.X) {
+						t.Fatalf("%s: segments not laid out right-to-left: tail=%v mid=%v lead=%v", name, tailAcc.Bounds, midAcc.Bounds, leadAcc.Bounds)
+					}
+					if midAcc.Bounds.X < midRect.X || midAcc.Bounds.X+midAcc.Bounds.W > midRect.X+midRect.W ||
+						leadAcc.Bounds.X < leadRect.X || tailAcc.Bounds.X < tailRect.X {
+						t.Fatalf("%s: computed RTL frames mismatch access bounds: gb=%v mid=%v/%v tail=%v/%v", name, gb, midRect, midAcc.Bounds, tailRect, tailAcc.Bounds)
+					}
+
+					if err := h.Click("Middle"); err != nil {
+						t.Fatalf("click Middle: %v", err)
+					}
+					if !h.Focused("Middle") {
+						t.Fatal("Middle did not receive focus in RTL")
+					}
+					img := h.Image()
+					midPR := h.PixelRect(midRect)
+					cy := int(midPR.Y + midPR.H/2)
+					bwPx := max(1, int(math.Round(float64(theme.BorderWidthBase*scale))))
+
+					// Middle is a trailing segment in RTL: its physical RIGHT seam (Lead's left border at rightSeamX)
+					// must be covered by Focus.Ring, while Tail's rightmost interior pixel (leftEdgeX-bwPx) must NOT be invaded.
+					rightSeamX := int(math.Round(float64(midPR.X + midPR.W)))
+					if got := img.RGBAAt(rightSeamX, cy); got != ringRGBA {
+						t.Fatalf("%s: focused RTL Middle missing focus ring on physical right seam x=%d: got %v, want ring %v", name, rightSeamX, got, ringRGBA)
+					}
+					leftEdgeX := int(math.Round(float64(midPR.X)))
+					if got := img.RGBAAt(leftEdgeX, cy); got != ringRGBA {
+						t.Fatalf("%s: focused RTL Middle missing focus ring on physical left edge x=%d: got %v, want ring %v", name, leftEdgeX, got, ringRGBA)
+					}
+					if got := img.RGBAAt(leftEdgeX-bwPx, cy); got != insetRGBA {
+						t.Fatalf("%s: focused RTL Middle encroached left into Tail at x=%d: got %v, want inset %v", name, leftEdgeX-bwPx, got, insetRGBA)
+					}
+
+					// Focus Tail (physical leftmost trailing segment in RTL): its physical RIGHT seam
+					// (Middle's left border at tailRightSeamX) must carry Focus.Ring, and canvas outside
+					// its physical LEFT edge (tailLeftX-bwPx) must remain completely clean.
+					if err := h.Click("Tail"); err != nil {
+						t.Fatalf("click Tail: %v", err)
+					}
+					if !h.Focused("Tail") {
+						t.Fatal("Tail did not receive focus in RTL")
+					}
+					img = h.Image()
+					tailPR := h.PixelRect(tailRect)
+					tailRightSeamX := int(math.Round(float64(tailPR.X + tailPR.W)))
+					if got := img.RGBAAt(tailRightSeamX, cy); got != ringRGBA {
+						t.Fatalf("%s: focused RTL Tail missing focus ring on physical right seam x=%d: got %v, want ring %v", name, tailRightSeamX, got, ringRGBA)
+					}
+					tailLeftX := int(math.Round(float64(tailPR.X)))
+					if got := img.RGBAAt(tailLeftX, cy); got != ringRGBA {
+						t.Fatalf("%s: focused RTL Tail missing focus ring on physical left edge x=%d: got %v, want ring %v", name, tailLeftX, got, ringRGBA)
+					}
+					if got := img.RGBAAt(tailLeftX-bwPx, cy); got != canvasRGBA {
+						t.Fatalf("%s: focused RTL Tail bled left into canvas at x=%d: got %v, want canvas %v", name, tailLeftX-bwPx, got, canvasRGBA)
+					}
+				})
+			}
 		}
 	}
 }

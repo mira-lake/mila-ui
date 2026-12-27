@@ -254,18 +254,15 @@ func TestComposerChooserFilterInputUsesThemeControlRadius(t *testing.T) {
 					// surface so top-right corner pixels compare 1:1 against theme
 					// RadiusControl (4) vs a Radius(6) override.
 					ui.Row().Style(s.Background(tok.Surface.Overlay), s.Padding(8), s.Gap(12)).Children(func() {
+						focusW := max(theme.BorderWidthStrong, tok.Focus.Width)
 						ref4 := ui.Row().Style(s.Width(136), s.Height(24))
 						ref4.Style(tok.ControlStyle())
-						if tc.mode == theme.AppearanceBlack {
-							ref4.DrawOver(func(p *ui.Painter, r ui.Rect) { p.Border(r, tok.Focus.Ring, tok.Focus.Width, tok.Radius.Control) })
-						}
+						ref4.DrawOver(func(p *ui.Painter, r ui.Rect) { p.Border(r, tok.Focus.Ring, focusW, tok.Radius.Control) })
 						ui.Watch(ref4.Size().Get, func(_, _ ui.Size) { refControlBounds = ref4.Bounds() })
 
 						ref6 := ui.Row().Style(s.Width(136), s.Height(24))
 						ref6.Style(tok.ControlStyle(), s.Radius(6))
-						if tc.mode == theme.AppearanceBlack {
-							ref6.DrawOver(func(p *ui.Painter, r ui.Rect) { p.Border(r, tok.Focus.Ring, tok.Focus.Width, 6) })
-						}
+						ref6.DrawOver(func(p *ui.Painter, r ui.Rect) { p.Border(r, tok.Focus.Ring, focusW, 6) })
 						ui.Watch(ref6.Size().Get, func(_, _ ui.Size) { refLegacyBounds = ref6.Bounds() })
 					})
 
@@ -300,17 +297,13 @@ func TestComposerChooserFilterInputUsesThemeControlRadius(t *testing.T) {
 			}
 
 			img := tt.Image()
-			// Locate the row's perimeter above and to the right of the input.
-			wantBorder := theme.Composite(tok.Border.Control, tok.Surface.Overlay)
-			if tc.mode == theme.AppearanceBlack {
-				wantBorder = tok.Focus.Ring
-			}
+			// Locate the focused row's single-ring focus perimeter above and to the right of the input.
+			wantBorder := tok.Focus.Ring
 			midX := int(inpBounds.X + inpBounds.W/2)
 			topY := -1
 			for y := int(inpBounds.Y); y >= max(0, int(inpBounds.Y)-10); y-- {
 				if testkit.ColorNear(img.RGBAAt(midX, y), wantBorder) {
 					topY = y
-					break
 				}
 			}
 			if topY < 0 {

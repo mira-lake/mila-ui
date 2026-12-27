@@ -286,14 +286,11 @@ func (d *paletteDialog) renderOption(id string, choose func(string)) {
 		s.BorderWidth(1),
 		paintutil.ControlRadius(tok),
 		s.BorderColor(func() s.Color {
-			rs := rowSurface()
-			if rs.Border.A != 0 {
-				return rs.Border
+			t := tok.Get()
+			if selected.Get() && !oledStrokeOverlay(t) {
+				return t.Selection.Border
 			}
-			if selected.Get() && rs.Fill.A < 255 {
-				return tok.Get().Selection.Border
-			}
-			return rs.Border
+			return rowSurface().Border
 		}),
 	)
 	rtl := ui.NewMemo(func() bool { return c.Direction() == ui.RightToLeft })
@@ -311,7 +308,7 @@ func (d *paletteDialog) renderOption(id string, choose func(string)) {
 	}, row)
 	row.Draw(func(p *ui.Painter, r ui.Rect) {
 		t := paintutil.PaintTokens(tok.Peek(), p.Theme())
-		if !selected.Peek() || !t.Traits.StrokeElevation {
+		if !selected.Peek() || !oledStrokeOverlay(t) {
 			return
 		}
 		paintutil.PaintSelectionMark(p, r, t, rtl.Peek(), paintutil.SelectionMark{

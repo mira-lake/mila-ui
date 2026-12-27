@@ -83,19 +83,25 @@ func TestFloatingPopoverFocusRingVisibleOnAllFourSides(t *testing.T) {
 
 				midX0, midX1 := int(b.X+b.W/4), int(b.X+3*b.W/4)
 				midY0, midY1 := int(b.Y+b.H/4), int(b.Y+3*b.H/4)
+				// Framed inputs use a single-ring focus border flush on all four edges (no outer gap ring).
 				edges := []struct {
-					name   string
-					region image.Rectangle
+					name    string
+					onEdge  image.Rectangle
+					outside image.Rectangle
 				}{
-					{"top", image.Rect(midX0, int(b.Y)-6, midX1, int(b.Y))},
-					{"bottom", image.Rect(midX0, int(b.Y+b.H), midX1, int(b.Y+b.H)+6)},
-					{"left", image.Rect(int(b.X)-6, midY0, int(b.X), midY1)},
-					{"right", image.Rect(int(b.X+b.W), midY0, int(b.X+b.W)+6, midY1)},
+					{"top", image.Rect(midX0, int(b.Y), midX1, int(b.Y)+3), image.Rect(midX0, int(b.Y)-5, midX1, int(b.Y)-2)},
+					{"bottom", image.Rect(midX0, int(b.Y+b.H)-3, midX1, int(b.Y+b.H)+1), image.Rect(midX0, int(b.Y+b.H)+2, midX1, int(b.Y+b.H)+5)},
+					{"left", image.Rect(int(b.X), midY0, int(b.X)+3, midY1), image.Rect(int(b.X)-5, midY0, int(b.X)-2, midY1)},
+					{"right", image.Rect(int(b.X+b.W)-3, midY0, int(b.X+b.W)+1, midY1), image.Rect(int(b.X+b.W)+2, midY0, int(b.X+b.W)+5, midY1)},
 				}
 				for _, edge := range edges {
-					if !hasColorInRect(im, edge.region, wantRing) {
-						t.Errorf("%s/%s: focus ring %v clipped on %s edge (region=%v, editor=%+v)",
-							mode, variant, wantRing, edge.name, edge.region, b)
+					if !hasColorInRect(im, edge.onEdge, wantRing) {
+						t.Errorf("%s/%s: single-ring focus border %v missing or clipped on %s edge (region=%v, editor=%+v)",
+							mode, variant, wantRing, edge.name, edge.onEdge, b)
+					}
+					if hasColorInRect(im, edge.outside, wantRing) {
+						t.Errorf("%s/%s: unexpected outer focus ring %v outside %s edge (region=%v, editor=%+v)",
+							mode, variant, wantRing, edge.name, edge.outside, b)
 					}
 				}
 			})

@@ -49,6 +49,7 @@ type FieldFrame struct {
 	Left        bool
 	Right       bool
 	Trail       bool
+	RTL         bool
 	Background  s.Color
 	Edge        s.Color
 }
@@ -196,8 +197,9 @@ func BindFrame(frame ui.Element, size theme.ControlSize, resolve func() FieldFra
 		return
 	}
 	read := paintutil.Bind(chrome.Get, canvas)
+	var path ui.Path
 	canvas.Draw(func(p *ui.Painter, r ui.Rect) {
-		read().Paint(p, r, frame, canvas)
+		read().paintWithPath(p, &path, r, frame, canvas)
 	})
 }
 
@@ -231,6 +233,10 @@ func PaintFocusBorder(p *ui.Painter, r ui.Rect, tok *theme.Tokens, radius float3
 // PaintFocusBorderRadii paints a single-ring focus border flush on r's outer
 // edge supporting per-corner radii (for grouped input segments).
 func PaintFocusBorderRadii(p *ui.Painter, r ui.Rect, tok *theme.Tokens, radii [4]float32, invalid bool) {
+	paintFocusBorderRadii(p, nil, r, tok, radii, invalid)
+}
+
+func paintFocusBorderRadii(p *ui.Painter, path *ui.Path, r ui.Rect, tok *theme.Tokens, radii [4]float32, invalid bool) {
 	if r.W <= 0 || r.H <= 0 || tok == nil {
 		return
 	}
@@ -243,15 +249,26 @@ func PaintFocusBorderRadii(p *ui.Painter, r ui.Rect, tok *theme.Tokens, radii [4
 		p.Border(r, col, width, radii[0])
 		return
 	}
-	strokeRoundedRectRadii(p, r, radii, width, col)
+	strokeRoundedRectRadii(p, path, r, radii, width, col)
 }
 
-func strokeRoundedRectRadii(p *ui.Painter, bounds ui.Rect, radii [4]float32, stroke float32, color s.Color) {
+func strokeRoundedRectRadii(p *ui.Painter, path *ui.Path, bounds ui.Rect, radii [4]float32, stroke float32, color s.Color) {
+	if path == nil {
+		var local ui.Path
+		path = &local
+	}
+	if !buildRoundedRectRadiiPath(path, bounds, radii, stroke) {
+		return
+	}
+	p.StrokePath(path, stroke, color)
+}
+
+func buildRoundedRectRadiiPath(path *ui.Path, bounds ui.Rect, radii [4]float32, stroke float32) bool {
 	inset := stroke * 0.5
 	x, y := bounds.X+inset, bounds.Y+inset
 	w, h := bounds.W-stroke, bounds.H-stroke
 	if !(w > 0 && h > 0) {
-		return
+		return false
 	}
 	var rad [4]float32
 	for i, raw := range radii {
@@ -277,7 +294,7 @@ func strokeRoundedRectRadii(p *ui.Painter, bounds ui.Rect, radii [4]float32, str
 	}
 	tl, tr, br, bl := rad[0], rad[1], rad[2], rad[3]
 	const k = float32(0.55228475)
-	var path ui.Path
+	path.Reset()
 	path.MoveTo(x+tl, y)
 	path.LineTo(x+w-tr, y)
 	if tr > 0 {
@@ -296,7 +313,7 @@ func strokeRoundedRectRadii(p *ui.Painter, bounds ui.Rect, radii [4]float32, str
 		path.CubeTo(x, y+tl-tl*k, x+tl-tl*k, y, x+tl, y)
 	}
 	path.Close()
-	p.StrokePath(&path, stroke, color)
+	return true
 }
 
 func (f FieldFrame) cornerRadii() [4]float32 {
@@ -329,6 +346,10 @@ func OuterFocusRect(frame, canvas ui.Element, r ui.Rect) (ui.Rect, bool) {
 // Paint draws the single-ring focus border (or underlined focus bar) for a
 // standard non-notched field frame.
 func (f FieldFrame) Paint(p *ui.Painter, r ui.Rect, frame, canvas ui.Element) {
+	f.paintWithPath(p, nil, r, frame, canvas)
+}
+
+func (f FieldFrame) paintWithPath(p *ui.Painter, path *ui.Path, r ui.Rect, frame, canvas ui.Element) {
 	disabled := p.Disabled() || f.Disabled
 	if disabled || f.Appearance == Borderless || !f.FocusWithin {
 		return
@@ -338,11 +359,14 @@ func (f FieldFrame) Paint(p *ui.Painter, r ui.Rect, frame, canvas ui.Element) {
 		paintUnderlinedFocusBar(p, r, tok, f.Invalid)
 	} else if outer, ok := OuterFocusRect(frame, canvas, r); ok {
 		if f.Grouped && f.Trail {
-			// Cover the shared 1-DIP seam with the focused segment's left edge.
-			outer.X -= theme.BorderWidthBase
+			// Cover the shared 1-DIP seam on the logical-start edge
+			// (physical left in LTR, physical right in RTL).
+			if !f.RTL {
+				outer.X -= theme.BorderWidthBase
+			}
 			outer.W += theme.BorderWidthBase
 		}
-		PaintFocusBorderRadii(p, outer, tok, f.cornerRadii(), f.Invalid)
+		paintFocusBorderRadii(p, path, outer, tok, f.cornerRadii(), f.Invalid)
 	}
 }
 
