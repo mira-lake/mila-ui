@@ -266,6 +266,19 @@ func (d *orchDragState) updateTarget(state *State, x float32, rtl bool) {
 	}
 }
 
+// Resolve a visible boundary against the live queue. Hidden trailing batches
+// stay behind the last visible slot for both pointer and keyboard moves.
+func (s *State) reorderAtNeighbor(id, neighbor string, after bool) bool {
+	i := s.orch.orchestration.IndexOf(neighbor)
+	if i < 0 {
+		return false
+	}
+	if after {
+		i++
+	}
+	return s.ReorderBlock(id, i)
+}
+
 // commit resolves the captured neighbor against the live queue, including hidden blocks.
 func (d *orchDragState) commit(state *State, o OrchestrationOptions) {
 	var changed bool
@@ -281,13 +294,9 @@ func (d *orchDragState) commit(state *State, o OrchestrationOptions) {
 	case d.insertIndex < 0:
 		return
 	case d.insertIndex < len(d.slots):
-		if before := state.orch.orchestration.IndexOf(d.slots[d.insertIndex].id); before >= 0 {
-			changed = state.ReorderBlock(d.pressID, before)
-		}
+		changed = state.reorderAtNeighbor(d.pressID, d.slots[d.insertIndex].id, false)
 	case d.insertIndex == len(d.slots) && len(d.slots) > 0:
-		if after := state.orch.orchestration.IndexOf(d.slots[d.insertIndex-1].id); after >= 0 {
-			changed = state.ReorderBlock(d.pressID, after+1)
-		}
+		changed = state.reorderAtNeighbor(d.pressID, d.slots[d.insertIndex-1].id, true)
 	}
 	if changed && o.OnChange != nil {
 		o.OnChange()

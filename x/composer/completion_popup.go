@@ -83,7 +83,7 @@ func computeCompletionGeometry(card ui.Element, c *ui.Context, o resolvedOptions
 		maxVisible = defaultCompletionMaxVisible
 	}
 	groupExtra := float32(groupHeaders) * 24
-	maxH = float32(completionHeaderHeight) + float32(maxVisible*completionRowEstimateHeight) + groupExtra + 16
+	maxH = float32(completionHeaderHeight) + float32(maxVisible)*completionRowEstimateHeight + groupExtra + 16
 	if maxH > completionPopupMaxHeightCap {
 		maxH = completionPopupMaxHeightCap
 	}
@@ -151,7 +151,9 @@ func (b *composerBinding) renderPopup(card ui.Element) {
 	c := ui.Current()
 	open := ui.NewSignal(true)
 	guard := overlay.WatchAnchor(card, open, nil)
-	available := func() bool { return b.enabled() && state.comp.completionOpen && guard() }
+	available := func() bool {
+		return b.enabled() && !readers.PeekBool(b.o.ReadOnly) && state.comp.completionOpen && guard()
+	}
 	_, _, _, popoverMaxH, placement, clampedZero := computeCompletionGeometry(card, c, o, session.groupHeaders)
 
 	surface.PopoverWith(card, open, surface.PopoverOptions{
@@ -200,15 +202,22 @@ func (b *composerBinding) renderPopup(card ui.Element) {
 					b.chooser(available, tokens, trackFocus)
 				}
 			})
-			ui.Dynamic(func() {
+			// Expansion can move the card after layout without changing the
+			// list dimensions. Keep the measured rows alive in that case.
+			listSize := ui.NewMemo(func() ui.Size {
 				_ = card.Size().Get()
 				_ = c.Size().Get()
+				cur := b.frame.Get()
+				w, _, lh, _, _, _ := computeCompletionGeometry(card, c, cur.o, cur.session.groupHeaders)
+				return ui.Size{Width: w, Height: lh}
+			})
+			ui.Dynamic(func() {
 				cur := b.frame.Get()
 				sess := cur.session
 				sess.popupAvailable = available
 				if sess.open {
-					w, _, lh, _, _, _ := computeCompletionGeometry(card, c, cur.o, sess.groupHeaders)
-					renderCompletionList(state, cur.o, sess, cur.palette, w, lh, tokens, b.gate.Dir, measureCache)
+					size := listSize.Get()
+					renderCompletionList(state, cur.o, sess, cur.palette, size.Width, size.Height, tokens, b.gate.Dir, measureCache)
 				}
 			})
 		})
@@ -242,13 +251,13 @@ func renderCompletionHeader(state *State, o resolvedOptions, session completionS
 					Style(s.Font(tok.Typography.MonoFont), s.FontSize(tok.Typography.Micro), s.FontWeight(500), s.TextColor(tok.Text.Muted), s.SingleLine(true), s.MinWidth(0), s.Ellipsis("…"))
 			})
 	} else if len(session.matches) > 0 {
-		item := session.matches[state.comp.activeIndex].item
+		item := session.matches[session.cursor.active.Get()].item
 		hint := ""
 		if isFolderMention(session.trigger.Kind, item) {
 			if !o.Completion.DisableFolderDrillDown {
 				hint = "composerCompletionFolderDrillHint"
 			}
-		} else if len(item.Variants) > 1 {
+		} else if key, mods := o.Completion.VariantCycleKey.resolved(); len(item.Variants) > 1 && key == ui.KeyTab && mods == 0 {
 			hint = "composerCompletionVariantHint"
 		}
 		if hint != "" {
@@ -317,13 +326,16 @@ func (b *composerBinding) chooser(available func() bool, tokens ui.Reader[*theme
 			if !available() {
 				return true
 			}
+			f := b.frame.Peek()
+			if f.session.trigger.RawQuery == k.Text() && f.session.moveRow(k, state) {
+				return true
+			}
 			defer state.Refresh()
 			if k.Key == ui.KeyEscape && k.Mods == 0 {
 				state.resetCompletionPopup()
 				state.ed.editorHandle.Focus()
 				return true
 			}
-			f := b.frame.Peek()
 			handled := f.session.navigateChooser(k, state, f.o)
 			if handled && state.comp.chooserKind == "" {
 				state.ed.editorHandle.Focus()
@@ -454,11 +466,17 @@ func renderCompletionList(
 	dir ui.Reader[ui.Direction],
 	measureCache *textmeasure.Table,
 ) {
-	largeList := len(session.matches) > completionVirtualThreshold
-	// Only enable fixed-height spacer virtualization when all rows share uniform
-	// height; variable-height variant rows render in the full scroll column so
-	// native layout geometry and ScrollIntoView stay exact.
-	virtualize := largeList && !session.hasVariantRows
+	virtualize := len(session.matches) > completionVirtualThreshold
+	if virtualize && session.hasVariantRows {
+		tok := *tokens.Peek()
+		for i := range session.matches {
+			item := &session.matches[i].item
+			if len(item.Variants) > 0 && !isFolderMention(session.trigger.Kind, *item) && shouldStackVariants(measureCache, tok, popupWidth, *item) {
+				virtualize = false
+				break
+			}
+		}
+	}
 
 	if state.comp.completionScroll == nil {
 		state.comp.completionScroll = ui.NewScrollState()
@@ -471,6 +489,29 @@ func renderCompletionList(
 	})
 	if len(session.matches) > max(1, o.Completion.MaxVisible) && len(session.matches)*completionRowEstimateHeight > int(listMaxH) {
 		list.Style(s.Height(listMaxH))
+	}
+	cursor := session.cursor
+	cursor.rows = nil
+	cursor.reveal = nil
+	var slots []completionVirtualSlot
+	var matchToSlot []int
+	var totalH float32
+	if virtualize {
+		slots, matchToSlot, totalH = resolveCompletionVirtualSlots(state, session)
+		scroll := state.comp.completionScroll
+		cursor.reveal = func(index int) {
+			slot := slots[matchToSlot[index]]
+			h := state.comp.completionViewportHeight
+			if h <= 0 {
+				h = listMaxH
+			}
+			inner := max(float32(completionRowEstimateHeight), h-12)
+			if slot.y < scroll.Y() {
+				scroll.ScrollTo(0, slot.y)
+			} else if bottom := slot.y + slot.height; bottom > scroll.Y()+inner {
+				scroll.ScrollTo(0, max(0, bottom-inner))
+			}
+		}
 	}
 	list.Children(func() {
 		ui.Dynamic(func() {
@@ -502,13 +543,14 @@ func renderCompletionList(
 				return
 			}
 
-			rows := completionRows{active: ui.NewSignal(state.comp.activeIndex),
+			clear(cursor.rows)
+			cursor.rows = cursor.rows[:0]
+			rows := completionRows{active: cursor.active,
 				state: state, options: o, session: session, palette: palette, tokens: tokens, dir: dir,
 				measure: measureCache, width: popupWidth,
 				pathIcons: icons.NewFileTypePalette(&tok, tok.Text.Muted),
 			}
 			if virtualize {
-				slots, matchToSlot, totalH := resolveCompletionVirtualSlots(state, session)
 				visH := state.comp.completionViewportHeight
 				if visH <= 0 {
 					visH = listMaxH
@@ -519,13 +561,7 @@ func renderCompletionList(
 					activeSlot = matchToSlot[state.comp.activeIndex]
 				}
 				if state.comp.scrollToActive && activeSlot >= 0 {
-					rowTop := slots[activeSlot].y
-					rowBot := rowTop + slots[activeSlot].height
-					if rowTop < state.comp.completionScroll.Y() {
-						state.comp.completionScroll.ScrollTo(0, rowTop)
-					} else if rowBot > state.comp.completionScroll.Y()+innerH {
-						state.comp.completionScroll.ScrollTo(0, max(0, rowBot-innerH))
-					}
+					cursor.reveal(state.comp.activeIndex)
 				}
 				maxScroll := max(float32(0), totalH-innerH)
 				if state.comp.completionScroll.Y() > maxScroll {

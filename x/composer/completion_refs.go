@@ -88,11 +88,15 @@ func buildHighlightRangesFromProjection(
 }
 
 func semanticSpanStyle(kind composercore.TriggerKind, category string, palette composerPalette) (s.Color, int) {
+	return referenceTone(kind, category, palette).Text, semanticSpanWeight(kind)
+}
+
+func semanticSpanWeight(kind composercore.TriggerKind) int {
 	weight := 500
 	if kind == composercore.TriggerCommand {
 		weight = 600
 	}
-	return referenceTone(kind, category, palette).Text, weight
+	return weight
 }
 
 func referenceTone(kind composercore.TriggerKind, category string, palette composerPalette) theme.Tone {
@@ -219,11 +223,11 @@ func handleAtomicRefDeleteKey(
 	if liveText != state.Text {
 		return false
 	}
-	refs := composercore.ValidateRefs(liveText, state.ed.refs)
-	if len(refs) == 0 {
-		return false
+	refs := state.ed.refs
+	if state.ed.lastText != liveText {
+		refs = composercore.ValidateRefs(liveText, refs)
+		state.ed.refs = refs
 	}
-	state.ed.refs = refs
 
 	effStart, effEnd := effectiveEditorSelection(state, selStart, selEnd)
 	if effStart < effEnd {
@@ -232,11 +236,15 @@ func handleAtomicRefDeleteKey(
 			return false
 		}
 		prevText := state.Text
-		before := composercore.CloneTrackedRefs(state.ed.refs)
+		before := refs
 		removeTrackedReferenceAt(state, idx)
 		shrinkShortRefsIfNeeded(state, o.Options, state.ed.pendingSelStart, state.ed.pendingSelEnd)
 		if dropped := collectDroppedAttachmentRefs(before, state.ed.refs); len(dropped) > 0 {
+			revision, text, changes := state.ed.draftRevision, state.Text, state.changes
 			removeBackingAttachmentsForDroppedAnchors(state, files, o.Attachments.OnAttachmentsChange, dropped)
+			if state.closed || changes != state.changes || state.ed.draftRevision != revision || state.Text != text {
+				return true
+			}
 		}
 		state.dismissDraftPreview()
 		commitCanonicalKeyText(k, state, o)

@@ -24,7 +24,7 @@ func renderOrchHoverPreviewOverlay(
 	panelW float32,
 	frame orchPreviewFrame,
 	previousID string,
-	o resolvedOptions,
+	hint *ui.Signal[*orchActionHint],
 	tok theme.Tokens,
 	reduced bool,
 ) {
@@ -50,8 +50,13 @@ func renderOrchHoverPreviewOverlay(
 				labels = append(labels, att.Name)
 			}
 		}
-		labels = append(labels, pv.hint.label)
-		panel.Label(strings.TrimSpace(strings.Join(labels, " "))).Key(ownerKey).Style(tok.FloatingStyle(), s.Width(panelW), s.Padding(10, 12), s.Gap(6), s.Overflow(s.Clip)).IgnoreInput(true).Role(ui.RoleTooltip)
+		label := strings.TrimSpace(strings.Join(labels, " "))
+		panel.Label(func() string {
+			if h := hint.Get().label; h != "" {
+				return strings.TrimSpace(label + " " + h)
+			}
+			return label
+		}).Key(ownerKey).Style(tok.FloatingStyle(), s.Width(panelW), s.Padding(10, 12), s.Gap(6), s.Overflow(s.Clip)).IgnoreInput(true).Role(ui.RoleTooltip)
 		if !reduced {
 			from, to, dur, ease := float32(1), float32(1), 115*time.Millisecond, ui.EaseOut
 			if previousID == "" {
@@ -68,14 +73,15 @@ func renderOrchHoverPreviewOverlay(
 			alpha := animateEntry(from, to, ui.Animation{Duration: dur, Ease: ease})
 			panel.Style(s.Opacity(alpha.Get))
 		}
-		panel.Children(func() { renderOrchPreviewContent(tok, frame, pv.hint) })
+		panel.Children(func() { renderOrchPreviewContent(tok, frame, hint) })
 	})
 }
 
-func renderOrchPreviewContent(tok theme.Tokens, frame orchPreviewFrame, actionHint orchActionHint) {
+func renderOrchPreviewContent(tok theme.Tokens, frame orchPreviewFrame, hint *ui.Signal[*orchActionHint]) {
 	blk := frame.block
 	var footerTitle, defaultBadge string
-	defaultBadgeTone := tok.Status.Neutral
+	neutral := tok.Status.Neutral
+	defaultBadgeTone := neutral
 	switch blk.Kind {
 	case composercore.TurnBlockBarrier:
 		footerTitle = i18n.Text("composerOrchBarrierTitle", nil)
@@ -131,10 +137,10 @@ func renderOrchPreviewContent(tok theme.Tokens, frame orchPreviewFrame, actionHi
 		if bp.Failed > 0 || bp.PendingAsk > 0 {
 			ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(6)).Children(func() {
 				if bp.Failed > 0 {
-					renderOrchBadge(tok, icons.CircleAlert(), i18n.Text("composerOrchBatchFailed", map[string]any{"count": bp.Failed}), tok.Status.Danger)
+					renderOrchBadge(neutral, icons.CircleAlert(), i18n.Text("composerOrchBatchFailed", map[string]any{"count": bp.Failed}), tok.Status.Danger)
 				}
 				if bp.PendingAsk > 0 {
-					renderOrchBadge(tok, icons.Info(), i18n.Text("composerOrchBatchPendingAsk", map[string]any{"count": bp.PendingAsk}), tok.Status.Warning)
+					renderOrchBadge(neutral, icons.Info(), i18n.Text("composerOrchBatchPendingAsk", map[string]any{"count": bp.PendingAsk}), tok.Status.Warning)
 				}
 			})
 		}
@@ -143,7 +149,7 @@ func renderOrchPreviewContent(tok theme.Tokens, frame orchPreviewFrame, actionHi
 			ui.Text(bp.Summary).Style(s.FontSize(tok.Typography.Caption), s.LineHeight(1.45), s.TextColor(tok.Text.Secondary), s.Width(s.Fill), s.MinWidth(0), s.MaxLines(3), s.Ellipsis("…"))
 		}
 		if len(bp.Items) > 0 {
-			limit := min(len(bp.Items), 4)
+			limit := min(len(bp.Items), orchPreviewBatchRows)
 			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(3)).Children(func() {
 				for _, item := range bp.Items[:limit] {
 					ui.Text("• "+item).Style(s.FontSize(tok.Typography.Micro), s.LineHeight(1.35), s.TextColor(tok.Text.Muted), s.Width(s.Fill), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
@@ -196,15 +202,18 @@ func renderOrchPreviewContent(tok theme.Tokens, frame orchPreviewFrame, actionHi
 		Children(func() {
 			ui.Text(footerTitle).
 				Style(s.FontSize(tok.Typography.Caption), s.FontWeight(500), s.TextColor(tok.Text.Muted), s.SingleLine(true), s.Ellipsis("…"), s.Shrink(1), s.MinWidth(0))
-			if actionHint.label != "" {
-				renderOrchBadge(tok, actionHint.icon, actionHint.label, actionHint.tone)
-			} else {
-				renderOrchBadge(tok, nil, defaultBadge, defaultBadgeTone)
-			}
+			ui.Dynamic(func() {
+				actionHint := hint.Get()
+				if actionHint.label != "" {
+					renderOrchBadge(neutral, actionHint.icon, actionHint.label, actionHint.tone)
+				} else {
+					renderOrchBadge(neutral, nil, defaultBadge, defaultBadgeTone)
+				}
+			})
 		})
 }
 
-func renderOrchBadge(tok theme.Tokens, icon *ui.SVG, text string, tone theme.Tone) {
+func renderOrchBadge(neutral theme.Tone, icon *ui.SVG, text string, tone theme.Tone) {
 	opts := tag.Options{
 		Tone:       func() tag.Tone { return tag.Neutral },
 		Size:       tag.Micro,
@@ -215,7 +224,7 @@ func renderOrchBadge(tok theme.Tokens, icon *ui.SVG, text string, tone theme.Ton
 		ic := icon
 		opts.Icon = func() *ui.SVG { return ic }
 	}
-	if tone != tok.Status.Neutral && tone.Mark.A != 0 {
+	if tone != neutral && tone.Mark.A != 0 {
 		mark := tone.Mark
 		opts.Color = func() s.Color { return mark }
 	}

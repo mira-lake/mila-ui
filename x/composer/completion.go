@@ -212,9 +212,29 @@ type CompletionOptions struct {
 	OnSelect func(ref Reference)
 }
 
+// A cursor belongs to one result set. Arrow keys move the highlight
+// without re-reading the provider or rebuilding the surrounding composer.
+type completionCursor struct {
+	active *ui.Signal[int]
+	first  int
+	rows   []ui.Element
+	reveal func(int)
+}
+
+// Mounted matches are contiguous even with intervening group headings.
+func (c *completionCursor) row(index int) ui.Element {
+	i := index - c.first
+	if i < 0 || i >= len(c.rows) {
+		return ui.Element{}
+	}
+	return c.rows[i]
+}
+
 type completionSession struct {
 	popupAvailable    func() bool // Checked by window-overlay actions after the host finishes its build.
 	open              bool
+	revision          uint64
+	cursor            *completionCursor
 	buildText         string
 	trigger           composercore.ActiveTrigger
 	sig               triggerSignature
@@ -299,12 +319,19 @@ func hasItemsForTrigger(o resolvedOptions, kind TriggerKind) bool {
 	return false
 }
 
+func completionParser(o CompletionOptions) *composercore.Parser {
+	var parser *composercore.Parser
+	if len(o.CategoryPrefixes) != 0 || len(o.MentionCategoryPrefixes) != 0 {
+		parser = composercore.NewParser(composercore.ParserConfig{
+			CategoryPrefixes:        o.CategoryPrefixes,
+			MentionCategoryPrefixes: o.MentionCategoryPrefixes,
+		})
+	}
+	return parser
+}
+
 func resolveCompletionSession(state *State, o resolvedOptions, selStart, selEnd int, composing, editorFocused bool) completionSession {
 	configured := completionConfigured(o) || o.Completion.OnMentionQuery != nil
-	if state != nil && state.comp.rankCache.sourceValid &&
-		(!configured || o.Completion.Query != nil || (len(o.compItems) == 0 && len(state.comp.rankCache.sourceItems) > 0)) {
-		state.comp.rankCache.clear()
-	}
 	if state == nil || o.disabled || o.readOnly || (composing && !state.comp.completionOpen) || !editorFocused || !configured {
 		if state != nil {
 			// Do not replay a toolbar request made while mention queries were disabled.
@@ -327,13 +354,7 @@ func resolveCompletionSession(state *State, o resolvedOptions, selStart, selEnd 
 		return completionSession{}
 	}
 
-	var parser *composercore.Parser
-	if len(o.Completion.CategoryPrefixes) != 0 || len(o.Completion.MentionCategoryPrefixes) != 0 {
-		parser = composercore.NewParser(composercore.ParserConfig{
-			CategoryPrefixes:        o.Completion.CategoryPrefixes,
-			MentionCategoryPrefixes: o.Completion.MentionCategoryPrefixes,
-		})
-	}
+	parser := completionParser(o.Completion)
 	var trig composercore.ActiveTrigger
 	var ok bool
 	if state.comp.chooserKind != "" {
@@ -426,15 +447,16 @@ func resolveTriggerSession(state *State, o resolvedOptions, trig composercore.Ac
 		}
 	}
 
-	session := completionSession{open: true, buildText: state.Text, trigger: trig, sig: sig}
+	session := completionSession{open: true, revision: state.ed.draftRevision, buildText: state.Text, trigger: trig, sig: sig}
 	session.matchItems(state, o, pubKind)
-	if trig.Explicit && (state.comp.chooserKind != pubKind || state.Text != session.buildText) {
+	if state.closed || state.ed.draftRevision != session.revision || state.Text != session.buildText || (trig.Explicit && state.comp.chooserKind != pubKind) {
 		if state.comp.chooserKind == pubKind && state.comp.chooserDraft == session.buildText {
 			state.resetCompletionPopup()
 		}
 		return completionSession{}
 	}
 	matches := session.matches
+	oldIndex, oldKey := state.comp.activeIndex, state.comp.activeItemKey
 
 	// Keep activeIndex valid and anchored to activeItemKey when still present.
 	if len(matches) == 0 {
@@ -472,6 +494,10 @@ func resolveTriggerSession(state *State, o resolvedOptions, trig composercore.Ac
 			state.comp.activeItemKey = matches[state.comp.activeIndex].rowKey
 		}
 	}
+	if oldIndex != state.comp.activeIndex || oldKey != state.comp.activeItemKey {
+		state.comp.scrollToActive = true
+	}
+	session.cursor = &completionCursor{active: ui.NewSignal(state.comp.activeIndex)}
 	state.comp.returnFolder = ""
 
 	state.comp.completionOpen = true
@@ -522,7 +548,7 @@ func (q *queryCatalog) keys(items []CompletionItem, variants, cycled map[compose
 		}
 		key, found := q.rows[row]
 		if !found {
-			if counts[item.ID] == 1 && q.last[item.ID] == 1 {
+			if item.ID != "" && counts[item.ID] == 1 && q.last[item.ID] == 1 {
 				key = composercore.ItemKey{ID: item.ID, Occurrence: 1}
 			} else {
 				key = q.last.Next(item.ID)

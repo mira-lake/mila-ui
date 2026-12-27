@@ -1,6 +1,8 @@
 package composer
 
 import (
+	"slices"
+
 	"github.com/egoist/mygo/ui"
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
@@ -8,13 +10,13 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+const orchPreviewBatchRows = 4
 const orchHoverPreviewWidth float32 = 340
 
 type orchActionHint struct {
-	icon         *ui.SVG
-	label        string
-	tone         theme.Tone
-	underPointer bool
+	icon  *ui.SVG
+	label string
+	tone  theme.Tone
 }
 
 type orchPreviewFrame struct {
@@ -35,7 +37,8 @@ func (f orchPreviewFrame) forExit() *orchPreviewFrame {
 	}
 	f.block.Messages = messages
 	if f.block.Batch != nil {
-		cp := f.block.Batch.Clone()
+		cp := *f.block.Batch
+		cp.Items = slices.Clone(cp.Items[:min(len(cp.Items), orchPreviewBatchRows)])
 		f.block.Batch = &cp
 	}
 	return &f
@@ -45,11 +48,11 @@ func (f orchPreviewFrame) forExit() *orchPreviewFrame {
 type orchPreviewTarget struct {
 	frame   orchPreviewFrame
 	bounds  ui.Rect
-	hint    orchActionHint
+	hint    *ui.Signal[*orchActionHint]
 	pointer bool
 }
 
-func (t *orchPreviewTarget) consider(pill ui.Element, block composercore.TurnBlock, turn int, hint orchActionHint, pointer bool) {
+func (t *orchPreviewTarget) consider(pill ui.Element, block composercore.TurnBlock, turn int, hint *ui.Signal[*orchActionHint], pointer bool) {
 	if !pointer && (t.pointer || !pill.FocusWithin()) {
 		return
 	}
@@ -66,21 +69,28 @@ func (t *orchPreviewTarget) consider(pill ui.Element, block composercore.TurnBlo
 type orchPreviewState struct {
 	id                 string
 	targetX, previousX float32
-	hint               orchActionHint
-	hintGrace          overlay.LeaveGrace
 	leaveGrace         overlay.LeaveGrace
 	exit               *orchPreviewFrame
 }
 
-func (p *orchPreviewState) updateHint(hint orchActionHint, switched bool) {
-	// Bridge the gap between action buttons on the same pill.
-	c := ui.Current()
-	if switched || hint.label != "" {
-		p.hint = hint
-		p.hintGrace.Reset()
-	} else if p.hint.label != "" && !p.hintGrace.Hold(c.Now(), overlay.HoverPreviewCloseDelay) {
-		p.hint = orchActionHint{}
+// Only the footer and accessible name change between actions on one pill.
+func previewHint(source *ui.Signal[*orchActionHint]) *ui.Signal[*orchActionHint] {
+	empty := &orchActionHint{}
+	shown := ui.NewSignal(empty).OwnedWrite()
+	if source != nil {
+		c := ui.Current()
+		ui.Effect(func() {
+			hint := source.Get()
+			if hint.label != "" {
+				shown.Set(hint)
+				return
+			}
+			if shown.Peek() != empty {
+				ui.OnCleanup(c.After(overlay.HoverPreviewCloseDelay, func() { shown.Set(empty) }))
+			}
+		})
 	}
+	return shown
 }
 
 func renderOrchPreview(
@@ -110,7 +120,7 @@ func renderOrchPreview(
 		pv.id = frame.block.ID
 		pv.exit = nil
 		pv.leaveGrace.Reset()
-		pv.updateHint(target.hint, pv.id != previousID)
+
 		center := target.bounds.X + target.bounds.W/2
 		pv.previousX = pv.targetX
 		pv.targetX = max(12, min(center-panelW/2, winW-panelW-12))
@@ -134,8 +144,7 @@ func renderOrchPreview(
 		}
 		blocks := state.orch.orchestration.Blocks
 		frame = orchPreviewFrame{block: blocks[i], turn: turnNumberAt(blocks, i)}
-		pv.hint = orchActionHint{}
-		pv.hintGrace.Reset()
+
 		if !pv.leaveGrace.Hold(c.Now(), overlay.HoverPreviewCloseDelay) {
 			if reduced {
 				*pv = orchPreviewState{}
@@ -144,7 +153,7 @@ func renderOrchPreview(
 			pv.exit = frame.forExit()
 		}
 	}
-	renderOrchHoverPreviewOverlay(rail, pv, state.key("queue-preview"), panelW, frame, previousID, o, tok, reduced)
+	renderOrchHoverPreviewOverlay(rail, pv, state.key("queue-preview"), panelW, frame, previousID, previewHint(target.hint), tok, reduced)
 }
 
 func orchBlocksContainID(blocks []composercore.TurnBlock, id string) bool {

@@ -181,6 +181,7 @@ func toCorePriority(p QueuePriority) composercore.QueuePriority {
 	}
 }
 
+// The queue copies Items during normalization. Borrow the input until then.
 func toCoreBatch(p BatchProgress) composercore.BatchProgress {
 	status := composercore.BatchSilent
 	switch p.Status {
@@ -196,7 +197,7 @@ func toCoreBatch(p BatchProgress) composercore.BatchProgress {
 		PendingAsk: p.PendingAsk,
 		Status:     status,
 		Summary:    p.Summary,
-		Items:      slices.Clone(p.Items),
+		Items:      p.Items,
 	}
 }
 
