@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/surface"
@@ -44,24 +45,36 @@ func executionTrigger(eb *execBinding) {
 	open := state.open
 	hot := ui.NewSignal(false).OwnedWrite()
 	var trigger ui.Element
+	type triggerSelection struct {
+		model      Model
+		effort     Level
+		speed      SpeedMode
+		permission Permission
+	}
+	selection := readers.MemoFunc(func() *triggerSelection {
+		model, _ := findExecutionModel(eb.models.Get(), eb.modelID())
+		effort, _ := findExecutionEffort(model.SupportedEfforts, eb.effort())
+		speed := resolveExecutionSpeed(c, model, eb.speed(), eb.fast(), eb.fastLabel())
+		perm, _ := findExecutionPermission(eb.permissions(), eb.permissionID())
+		// Keep the rendered fields independent of mutable host catalogs.
+		return &triggerSelection{
+			model:  Model{ID: model.ID, Label: model.Label, ShortLabel: model.ShortLabel, Icon: model.Icon},
+			effort: effort, speed: speed, permission: perm,
+		}
+	}, nil)
 	label := func() string {
-		models := eb.models()
-		perms := eb.permissions()
-		activeModel, hasModel := findExecutionModel(models, eb.modelID())
-		activeEffort, hasEffort := findExecutionEffort(activeModel.SupportedEfforts, eb.effort())
-		activePerm, hasPerm := findExecutionPermission(perms, eb.permissionID())
-		fastLabel := eb.fastLabel()
-		activeSpeed := resolveExecutionSpeed(c, activeModel, eb.speed(), eb.fast(), fastLabel)
+		v := selection.Get()
+		activeSpeed := v.speed
 		boosted := activeSpeed.Speed != SpeedStandard
 
 		speedLabel := ""
 		if boosted {
 			speedLabel = activeSpeed.Label
 			if speedLabel == "" {
-				speedLabel = executionSpeedLabel(c, activeSpeed.Speed, fastLabel)
+				speedLabel = executionSpeedLabel(c, activeSpeed.Speed, eb.fastLabel())
 			}
 		}
-		if tip := buildExecutionTooltip(activeModel, hasModel, activeEffort, hasEffort, speedLabel, activePerm, hasPerm); tip != "" {
+		if tip := buildExecutionTooltip(v.model, v.effort, speedLabel, v.permission); tip != "" {
 			return tip
 		}
 		return i18n.TextFor(i18n.ResolveLocaleIn(c), "composerExecLabel", nil)
@@ -76,12 +89,11 @@ func executionTrigger(eb *execBinding) {
 		Content: func() {
 			ui.Dynamic(func() {
 				disabled := eb.disabled()
-				models := eb.models()
-				perms := eb.permissions()
-				activeModel, hasModel := findExecutionModel(models, eb.modelID())
-				activeEffort, hasEffort := findExecutionEffort(activeModel.SupportedEfforts, eb.effort())
-				activePerm, hasPerm := findExecutionPermission(perms, eb.permissionID())
-				activeSpeed := resolveExecutionSpeed(c, activeModel, eb.speed(), eb.fast(), eb.fastLabel())
+				v := selection.Get()
+				activeModel, hasModel := v.model, v.model.ID != ""
+				activeEffort, hasEffort := v.effort, v.effort.ID != ""
+				activePerm, hasPerm := v.permission, v.permission.ID != ""
+				activeSpeed := v.speed
 				boosted := activeSpeed.Speed != SpeedStandard
 				isUltra := hasEffort && activeEffort.Ultra
 				compact := eb.compactTrigger()
@@ -200,12 +212,10 @@ func executionTrigger(eb *execBinding) {
 		edge, bg := tok.Border.Control, tok.Surface.Base
 		if open.Get() && !disabled {
 			edge, bg = tok.Selection.Border, tok.Surface.Hover
-			model, _ := findExecutionModel(eb.models(), eb.modelID())
-			effort, _ := findExecutionEffort(model.SupportedEfforts, eb.effort())
-			activeSpeed := resolveExecutionSpeed(c, model, eb.speed(), eb.fast(), eb.fastLabel())
-			if effort.Ultra {
+			v := selection.Get()
+			if v.effort.Ultra {
 				edge = tok.Accent.Purple.Border
-			} else if activeSpeed.Speed == SpeedUltrafast {
+			} else if v.speed.Speed == SpeedUltrafast {
 				edge = tok.Accent.Teal.Border
 			}
 		}
@@ -281,16 +291,16 @@ func renderExecutionPopover(trigger ui.Element, eb *execBinding) {
 }
 
 func buildExecutionTooltip(
-	model Model, hasModel bool,
-	effort Level, hasEffort bool,
+	model Model,
+	effort Level,
 	speedLabel string,
-	perm Permission, hasPerm bool,
+	perm Permission,
 ) string {
 	parts := make([]string, 0, 4)
-	if hasModel {
+	if model.ID != "" {
 		parts = append(parts, model.Label)
 	}
-	if hasEffort {
+	if effort.ID != "" {
 		lbl := effort.Label
 		if lbl == "" {
 			lbl = effort.ShortLabel
@@ -302,8 +312,14 @@ func buildExecutionTooltip(
 	if speedLabel != "" {
 		parts = append(parts, speedLabel)
 	}
-	if hasPerm {
-		parts = append(parts, perm.Label)
+	if perm.ID != "" {
+		name := perm.Label
+		if name == "" {
+			name = perm.ShortLabel
+		}
+		if name != "" {
+			parts = append(parts, name)
+		}
 	}
 	return strings.Join(parts, " · ")
 }
