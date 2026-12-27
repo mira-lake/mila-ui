@@ -445,6 +445,9 @@ func decisionSink(info *types.Info, parent map[ast.Node]ast.Node, expr ast.Expr)
 		sel, ok := call.Fun.(*ast.SelectorExpr)
 		return ok && sel.Sel.Name == "FocusRing" && methodOn(info, sel, mygoUIImportPath, "Element") && len(call.Args) == 1 && call.Args[0] == expr
 	}
+	if visibilityDecisionSink(info, parent, expr) {
+		return true
+	}
 	neg, negative := parent[expr].(*ast.UnaryExpr)
 	if negative && neg.Op == token.NOT {
 		expr = neg
@@ -479,4 +482,43 @@ func decisionSink(info *types.Info, parent map[ast.Node]ast.Node, expr ast.Expr)
 		}
 	}
 	return len(body) > 0
+}
+
+func visibilityDecisionSink(info *types.Info, parent map[ast.Node]ast.Node, expr ast.Expr) bool {
+	sel, ok := expr.(*ast.SelectorExpr)
+	if !ok || !strings.HasPrefix(sel.Sel.Name, "Draw") {
+		return false
+	}
+	returned := expr
+	if neg, ok := parent[returned].(*ast.UnaryExpr); ok && neg.Op == token.NOT {
+		returned = neg
+	}
+	ret, ok := parent[returned].(*ast.ReturnStmt)
+	if !ok || len(ret.Results) != 1 || ret.Results[0] != returned {
+		return false
+	}
+	block, ok := parent[ret].(*ast.BlockStmt)
+	if !ok {
+		return false
+	}
+	lit, ok := parent[block].(*ast.FuncLit)
+	if !ok || lit.Body != block {
+		return false
+	}
+	call, ok := parent[lit].(*ast.CallExpr)
+	if !ok || len(call.Args) == 0 || call.Args[0] != lit {
+		return false
+	}
+	fn, ok := calledObject(call.Fun, info).(*types.Func)
+	if !ok || fn.Pkg() == nil || fn.Pkg().Path() != mygoUIImportPath {
+		return false
+	}
+	if fn.Signature().Recv() == nil {
+		return fn.Name() == "Show" && len(call.Args) >= 2
+	}
+	typ := fn.Signature().Recv().Type()
+	if p, ok := types.Unalias(typ).(*types.Pointer); ok {
+		typ = p.Elem()
+	}
+	return fn.Name() == "Hidden" && len(call.Args) == 1 && namedType(typ, mygoUIImportPath, "Element")
 }
