@@ -185,3 +185,16 @@ func TestHostCellRewriteIsNotHistory(t *testing.T) {
 		})
 	}
 }
+
+func TestCodeHistoryCommandsRetainFocus(t *testing.T) {
+	st := codeinput.NewState(4)
+	f := newCompositionTest(t, "Code, digit 1", func() { codeinput.Input(st, codeinput.Options{Label: prop.Str("Code")}) })
+	f.Type("4")
+	f.MustClick("Code, digit 1")
+	if !f.Command("undo") || st.Value() != "" || !f.Focused("Code, digit 1") {
+		t.Fatalf("after undo got %q", st.Value())
+	}
+	if !f.Command("redo") || st.Value() != "4" || !f.Focused("Code, digit 1") {
+		t.Fatalf("after redo got %q", st.Value())
+	}
+}

@@ -151,9 +151,7 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) *ui.TextInputElement
 
 	root := ui.Column().BaseStyle(numberRootBase).DimDisabled(false)
 	tokens := paintutil.ObserveTheme(root)
-	inView := root.InView(ui.InViewOptions{})
-	winHidden := c.WindowHidden()
-	winActive := c.WindowActive()
+	gate := overlay.TrackAvailability(root, nil, nil)
 	readOnlyMemo := inputframe.PropBoolReader(o.ReadOnly)
 	app := inputframe.Appearance(o.Appearance)
 
@@ -183,15 +181,6 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) *ui.TextInputElement
 		if errTextEl.Valid() {
 			el.ErrorMessage(errTextEl)
 		}
-	}
-
-	everInView := false
-	isOffscreenNow := func() bool {
-		if inView.Peek() {
-			everInView = true
-			return false
-		}
-		return everInView || frame.Valid() && frame.LayoutBounds().W > 0
 	}
 
 	root.Children(func() {
@@ -251,7 +240,8 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) *ui.TextInputElement
 					disabled:   edDisabled,
 					showEditor: showEditorMemo,
 					active: func() bool {
-						return b.alive && !edDisabled.Peek() && !readOnlyMemo.Peek() && !winHidden.Peek() && !isOffscreenNow()
+						a := gate.Peek()
+						return b.alive && !edDisabled.Peek() && !readOnlyMemo.Peek() && !a.Hidden && (a.InView || a.BeforeLayout)
 					},
 				}
 				actions.blurProbe = inputframe.AttachBlurProbe(editor.Element, &b.alive, func(dis bool) {
@@ -279,11 +269,9 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) *ui.TextInputElement
 					dis := edDisabled.Get()
 					ro := readOnlyMemo.Get()
 					edOn := showEditorMemo.Get()
-					hid := winHidden.Get()
-					act := winActive.Get()
-					iv := inView.Get()
+					a := gate.Get()
 					siv := slotInView.Get()
-					return !dis && !ro && !edOn && !hid && act && iv && siv
+					return !dis && !ro && !edOn && !a.Hidden && !a.Inactive && a.InView && siv
 				})
 				rollValue := func() float64 {
 					if !rollActive.Get() {
@@ -434,7 +422,7 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) *ui.TextInputElement
 
 		// Watch host value and availability together. Use nil equality so a
 		// same-batch rejection restoring the previous value still runs RefreshHost.
-		wasUnavailable := edDisabled.Peek() || readOnlyMemo.Peek() || winHidden.Peek()
+		wasUnavailable := edDisabled.Peek() || readOnlyMemo.Peek() || gate.Peek().Hidden
 		syncInit := false
 		var curVal string
 		var curDis, curRO, curHid, curIV bool
@@ -443,22 +431,20 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) *ui.TextInputElement
 			curVal = b.sig.Get()
 			curDis = edDisabled.Get()
 			curRO = readOnlyMemo.Get()
-			curHid = winHidden.Get()
-			curIV = inView.Get()
+			a := gate.Get()
+			curHid = a.Hidden
+			curIV = a.BeforeLayout || a.InView
 			watchTick++
 			return watchTick
 		}, func(_, _ uint64) {
 			if !b.alive {
 				return
 			}
-			if curIV {
-				everInView = true
-			}
 			if !syncInit {
 				syncInit = true
 				return
 			}
-			unavailable := curDis || curRO || curHid || (everInView && !curIV)
+			unavailable := curDis || curRO || curHid || !curIV
 			retire := unavailable && !wasUnavailable
 			if unavailable != wasUnavailable {
 				wasUnavailable = unavailable

@@ -1,6 +1,7 @@
 package input_test
 
 import (
+	"math"
 	"testing"
 
 	s "github.com/egoist/mygo/style"
@@ -169,7 +170,7 @@ func TestSettingsGroupCriticalWidthNoWrapAndStrongBorders(t *testing.T) {
 
 			tok := h.Tokens().Peek()
 			panelX := lr.X - 20
-			panelY := lr.Y - 20
+			panelY := math.Round(float64(lr.Y - 20))
 			midX := int(panelX + 216)
 			topEdge := h.Image().RGBAAt(midX, int(panelY))
 			surfacePx := testkit.ColorFromStyle(tok.Surface.Base)

@@ -135,6 +135,11 @@ func (a *numberActions) bindEditor(
 				b.publish()
 			}
 		}
+		// Native Enter dispatch checks focus after this handler. Let the
+		// mode binding transfer focus once OnSubmit has seen the new value.
+		if submit && b.core.Fault() == inputcore.FaultNone {
+			return
+		}
 		ui.Flush()
 		restoreFocus(submit)
 	}

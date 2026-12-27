@@ -222,12 +222,13 @@ func TestFindReplacementDoesNotCommitPreedit(t *testing.T) {
 }
 
 func TestFindCompositionRetirement(t *testing.T) {
-	for _, unmount := range []bool{false, true} {
+	for _, reason := range []string{"disabled", "unmount", "hidden"} {
+		hidden := ui.NewSignal(false)
 		var st markdown.State
 		mounted, disabled := ui.NewSignal(true), ui.NewSignal(false)
 		h := testkit.New(t, func() {
 			ui.Show(mounted.Get, func() {
-				ui.Column().Disabled(disabled).Style(s.Width(s.Fill)).Children(func() {
+				ui.Column().Disabled(disabled).Hidden(hidden).Style(s.Width(s.Fill)).Children(func() {
 					markdown.Reader(&st, compositionDocument, markdown.MarkdownReaderOptions{Find: true, Height: 120})
 				})
 			})
@@ -237,14 +238,16 @@ func TestFindCompositionRetirement(t *testing.T) {
 		h.MustClick("Find in document")
 		h.Type("a")
 		h.Compose("pending", 3)
-		if unmount {
+		if reason == "hidden" {
+			hidden.Set(true)
+		} else if reason == "unmount" {
 			mounted.Set(false)
 		} else {
 			disabled.Set(true)
 		}
 		h.SettleFrames(2)
 		if st.FindQuery() != "a" {
-			t.Errorf("committed %q", st.FindQuery())
+			t.Errorf("%s committed %q", reason, st.FindQuery())
 		}
 	}
 }

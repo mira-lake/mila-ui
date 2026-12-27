@@ -1185,9 +1185,11 @@ func TestProgressRingCenterUsesLastPaintSample(t *testing.T) {
 				Size: 64, Center: prop.Str("8"), Color: ink.Get,
 			}).Drag("ring")
 		})
-	}, testkit.WithSize(180, 80))
+	}, testkit.WithSize(180, 80), testkit.WithReduceMotion(true))
 	before := bytes.Clone(h.Image().Pix)
 	h.PressButton(ui.Point{X: 8, Y: 8}, 0, 1)
+	// Window-level reduced motion keeps the scoped motion reader from
+	// consuming the samples intended for the painter.
 	// A drag paints the source and its copy before either can run a Post.
 	// The first sample requires native ink, the second restores the scope.
 	source.samples = []*theme.Tokens{theme.Resolve(theme.AppearanceDark, false), &base}

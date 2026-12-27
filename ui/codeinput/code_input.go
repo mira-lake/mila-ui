@@ -441,7 +441,11 @@ func (cs *codeSession) bindCellEdits(i int, draft *ui.Signal[string], cellIn *ui
 		editSession = focusSession
 		cs.c.Post(func() { finish(ver) })
 	}
+	var restoring bool
 	keys := overlay.TrackPreeditOn(cellIn, hub, func(ev ui.InputEvent, _ bool) {
+		restoring = ev.Kind == ui.InputCommand && (ev.Text == "undo" || ev.Text == "redo") ||
+			ev.Kind == ui.InputKeyDown && (ev.Key == ui.KeyZ && ev.Mods&^ui.Shift == ui.Cmd || ev.Key == ui.KeyY && ev.Mods == ui.Ctrl)
+
 		if ev.Kind != ui.InputText || ev.Text == "" || !*cs.alive || !cs.gate.Peek().CanAct() || cs.readOnly.Peek() {
 			return
 		}
@@ -477,9 +481,14 @@ func (cs *codeSession) bindCellEdits(i int, draft *ui.Signal[string], cellIn *ui
 			run()
 		}
 	})
-	cellIn.OnChange(func() { schedule(false) })
-	// Native history can restore the draft without OnChange. A host
-	// watcher can also change accepted again before this sync runs.
+	cellIn.OnChange(func() {
+		if restoring {
+			mode = inputcore.CodeEditReplace
+		}
+		schedule(restoring)
+		restoring = false
+	})
+	// A host watcher can change accepted again before this sync runs.
 	// A repeated digit can normalize back to the last observed value in
 	// one batch. Finish the commit even when that value compares equal.
 	ui.WatchFunc(draft.Get, func(value, _ string) {

@@ -361,18 +361,15 @@ func TestActionInputIconOnlyContentAndTooltip(t *testing.T) {
 			if !iconOnly && btn.Bounds.W < 40 {
 				t.Fatalf("IconOnly=false button stayed narrow: %v", btn.Bounds.W)
 			}
-			if iconOnly && btn.Description != "Send" {
-				t.Fatalf("IconOnly=true missing tooltip description: %+v", btn)
-			}
-			if !iconOnly && btn.Description != "" {
-				t.Fatalf("IconOnly=false unexpectedly kept tooltip description: %+v", btn)
+			if btn.Name != "Send" || btn.Description != "" {
+				t.Fatalf("Send should be announced once: %+v", btn)
 			}
 			h.MoveTo(ui.Point{X: 1, Y: 1})
 			h.Advance(time.Second)
 			h.MoveTo(ui.Point{X: btn.Bounds.X + btn.Bounds.W/2, Y: btn.Bounds.Y + btn.Bounds.H/2})
 			h.Advance(time.Second)
-			_, hasTooltip := h.AccessByRole(ui.RoleTooltip, "")
-			if iconOnly != hasTooltip {
+			tip, hasTooltip := h.AccessByRole(ui.RoleTooltip, "")
+			if iconOnly != hasTooltip || hasTooltip && tip.Name != "Send" {
 				t.Fatalf("IconOnly=%v tooltip popup mismatch: hasTooltip=%v", iconOnly, hasTooltip)
 			}
 			if err := h.Click("Send"); err != nil {

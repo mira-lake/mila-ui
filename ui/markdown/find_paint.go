@@ -602,6 +602,10 @@ func buildReaderFindBar(d findBarDeps) {
 			}
 			return
 		}
+		if d.isDisabledNow != nil && d.isDisabledNow() {
+			localQuery.Set(d.querySig.Peek())
+			return
+		}
 		if d.querySig.Peek() != next {
 			d.querySig.Set(next)
 		}

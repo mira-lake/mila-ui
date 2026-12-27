@@ -218,3 +218,25 @@ func TestActionInputReadOnlyEnterRechecksAvailability(t *testing.T) {
 		t.Fatalf("read-only Enter submitted %q, want only the available action", sent)
 	}
 }
+
+func TestInputRejectsCompositionOnRetirement(t *testing.T) {
+	for _, hidden := range []bool{false, true} {
+		value := ui.NewSignal("a")
+		unavailable := ui.NewSignal(false)
+		h := newCompositionTest(t, "Draft", func() {
+			ed := input.Input(value, input.Options{Label: prop.Str("Draft")})
+			if hidden {
+				ed.Hidden(unavailable)
+			} else {
+				ed.Disabled(unavailable)
+			}
+		})
+		h.Key(0, ui.KeyEnd)
+		h.Compose("文", 1)
+		unavailable.Set(true)
+		h.SettleFrames(2)
+		if value.Peek() != "a" {
+			t.Errorf("hidden=%t: inactive value=%q", hidden, value.Peek())
+		}
+	}
+}

@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/inputcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/inputframe"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/input"
@@ -82,8 +83,7 @@ type autoCtrl struct {
 	invalid     ui.Reader[bool]
 	unavailable *ui.Memo[bool]
 	showEditor  *ui.Memo[bool]
-	inView      ui.Reader[bool]
-	winHidden   ui.Reader[bool]
+	gate        *overlay.AvailabilityGate
 
 	stateRev *ui.Signal[uint64]
 	editGen  *ui.Signal[uint64]
@@ -94,7 +94,6 @@ type autoCtrl struct {
 	triggerEl ui.Element
 	blurProbe inputframe.BlurProbe
 
-	everInView   bool
 	availSession uint64
 	pendingBlur  autoPendingBlur
 	tabBlurArmed bool
@@ -113,19 +112,9 @@ func (a *autoCtrl) bumpState() {
 	a.stateRev.Set(a.stateRev.Peek() + 1)
 }
 
-func (a *autoCtrl) isOffscreenNow() bool {
-	if a.inView.Peek() {
-		a.everInView = true
-		return false
-	}
-	return a.everInView || (a.frame.Valid() && a.frame.LayoutBounds().W > 0)
-}
-
 func (a *autoCtrl) liveActive() bool {
-	if !a.alive || a.disabled.Peek() || a.readOnly.Peek() || a.winHidden.Peek() {
-		return false
-	}
-	return !a.isOffscreenNow()
+	av := a.gate.Peek()
+	return a.alive && !a.disabled.Peek() && !a.readOnly.Peek() && !av.Hidden && (av.InView || av.BeforeLayout)
 }
 
 func (a *autoCtrl) applyEffective(next string, changed bool) {
@@ -175,8 +164,7 @@ func AutoValue(value *ui.Signal[string], o AutoValueOptions) ui.Element {
 		disabled:     paintutil.EffectiveDisabled(root),
 		readOnly:     inputframe.PropBoolReader(o.ReadOnly),
 		invalid:      inputframe.PropBoolReader(o.Invalid),
-		inView:       root.InView(ui.InViewOptions{}),
-		winHidden:    c.WindowHidden(),
+		gate:         overlay.TrackAvailability(root, nil, nil),
 		availSession: 1,
 	}
 	ui.OnCleanup(func() { a.alive = false })
@@ -190,12 +178,8 @@ func AutoValue(value *ui.Signal[string], o AutoValueOptions) ui.Element {
 	a.unavailable = ui.NewMemo(func() bool {
 		dis := a.disabled.Get()
 		ro := a.readOnly.Get()
-		hid := a.winHidden.Get()
-		iv := a.inView.Get()
-		if iv {
-			a.everInView = true
-		}
-		return dis || ro || hid || (a.everInView && !iv)
+		av := a.gate.Get()
+		return dis || ro || av.Hidden || (!av.BeforeLayout && !av.InView)
 	})
 	a.showEditor = ui.NewMemo(func() bool {
 		_ = a.stateRev.Get()

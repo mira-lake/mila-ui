@@ -81,6 +81,7 @@ func Drawer(open *ui.Signal[bool], o DrawerOptions, body, actions func(), scroll
 	c := ui.Current()
 	winSize := c.Size()
 	tokens, ownerDis := observeOwner(owner)
+	ownerDis.trackVisibility()
 	gate := ownerDis.gate
 	dirReader := mount.WatchDirection(c, owner)
 	reduced := motion.Reduced()
@@ -164,7 +165,7 @@ func Drawer(open *ui.Signal[bool], o DrawerOptions, body, actions func(), scroll
 		if a.Hidden || a.Inactive {
 			bits |= 4
 		}
-		if ownerDis.blocked(a) {
+		if ownerDis.Get() {
 			bits |= 16
 		}
 		return bits
@@ -233,7 +234,7 @@ func Drawer(open *ui.Signal[bool], o DrawerOptions, body, actions func(), scroll
 		backAlign = s.Start
 	}
 
-	ui.DialogBase(presence.Signal(), func(back, panel ui.Element) {
+	mountDialog(presence.Signal(), tokens, func(back, panel ui.Element) {
 		guardInput(back, disabledAtInput, func() bool { return ownerDis.Peek() })
 		mount.MirrorDirection(back, dirReader)
 		back.Style(s.Justify(s.Start), s.Align(backAlign))

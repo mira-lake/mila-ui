@@ -740,3 +740,56 @@ func TestTextAreaControlSmallScrollMaskAndBorderlessFillHeight(t *testing.T) {
 		}
 	}
 }
+
+func TestTextAreaCompositionOnFocusLoss(t *testing.T) {
+	for _, cause := range []string{"blur", "disabled", "hidden", "unmounted", "modal", "window-blur"} {
+		t.Run(cause, func(t *testing.T) {
+			value := ui.NewSignal("a")
+			disabled, hidden, show := ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(true)
+			var seen []string
+			var callback string
+			open := ui.NewSignal(false)
+			tt := testkit.New(t, func() {
+				// Register the frame hook before the first visibility reader.
+				ui.AfterFrame(func() {})
+				ui.Watch(value.Get, func(next, _ string) { seen = append(seen, next) })
+				ui.Column().Disabled(disabled).Hidden(hidden).Children(func() {
+					ui.Show(show, func() {
+						textarea.TextArea(value, textarea.Options{Label: prop.Str("Draft")}).OnChange(func() { callback = value.Peek() })
+					})
+				})
+				ui.Button("Next")
+				ui.Dialog(open, func(ui.Element) { ui.Button("Close").AutoFocus() })
+			}, testkit.WithSize(400, 300))
+			tt.MustClick("Draft")
+			tt.Key(ui.Ctrl, ui.KeyEnd)
+			tt.Compose("文", 1)
+			seen = nil
+			switch cause {
+			case "blur":
+				tt.MustClick("Next")
+			case "hidden":
+				hidden.Set(true)
+			case "disabled":
+				disabled.Set(true)
+			case "unmounted":
+				show.Set(false)
+			case "modal":
+				open.Set(true)
+			case "window-blur":
+				tt.SetFocused(false)
+			}
+			tt.SettleFrames(2)
+			if cause == "blur" || cause == "window-blur" {
+				if cause == "blur" && callback != "a文" {
+					t.Errorf("stale callback %q", callback)
+				}
+				if value.Peek() != "a文" || len(seen) != 1 || seen[0] != "a文" {
+					t.Fatalf("lost commit: value=%q changes=%q", value.Peek(), seen)
+				}
+			} else if value.Peek() != "a" || len(seen) != 0 {
+				t.Fatalf("inactive commit: value=%q changes=%q", value.Peek(), seen)
+			}
+		})
+	}
+}

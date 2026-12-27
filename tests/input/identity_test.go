@@ -72,11 +72,11 @@ func TestInputReturnedEditorRetainsIdentityAcrossDecorations(t *testing.T) {
 		t.Fatal("revealed field did not retain native copy")
 	}
 	h.Key(ui.Ctrl, ui.KeyZ)
-	if value.Peek() != "" || !editor.Valid() {
+	if value.Peek() != "" || changes != 2 || !editor.Valid() || !h.Focused("Draft") {
 		t.Fatalf("appearance/reveal discarded native undo: value=%q valid=%v", value.Peek(), editor.Valid())
 	}
 	h.Type("after-undo")
-	if value.Peek() != "after-undo" || changes != 2 || !editor.Valid() {
+	if value.Peek() != "after-undo" || changes != 3 || !editor.Valid() {
 		t.Fatalf("appearance/reveal discarded callback ownership: value=%q changes=%d valid=%v", value.Peek(), changes, editor.Valid())
 	}
 }

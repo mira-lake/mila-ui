@@ -186,7 +186,7 @@ func (a *autoCtrl) mountDisplay() {
 	// re-enabling an ancestor restores its layout bounds on the very first
 	// frame while hiding it visually and from assistive tech while disabled.
 	ui.Show(func() bool {
-		return !isAutoMemo.Get() && !a.readOnly.Get() && !a.winHidden.Get()
+		return !isAutoMemo.Get() && !a.readOnly.Get() && !a.gate.Get().Hidden
 	}, func() {
 		resetLabelFn := func() string {
 			if lbl := prop.ReadText(o.ResetLabel); lbl != "" {

@@ -251,6 +251,7 @@ func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.
 
 		mountEditor := func() {
 			editor = ui.TextInputBase(value)
+			overlay.GuardFieldBlur(editor.Element, editor.Composing, value)
 			inputframe.StopCaretOnCleanup(editor)
 			inputframe.BindTextLabel(editor.Element, o.Label)
 			if o.Placeholder != nil {

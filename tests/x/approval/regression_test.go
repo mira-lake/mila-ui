@@ -92,6 +92,10 @@ func TestCompositionSurvivesOtherEditorRemoval(t *testing.T) {
 				t.Fatal("removing the second editor allowed approval during composition")
 			}
 			h.ClickAt(testkit.AccessCenter(h.MustAccessByRole(ui.RoleTextField, "Reason")))
+			if got := st.Answer(0); got != "ni" {
+				t.Fatalf("answer at blur = %q", got)
+			}
+			h.Key(ui.Cmd, ui.KeyA)
 			h.Type("你")
 			h.MustClick("Approve")
 			if hits != 1 || st.Answer(0) != "你" {

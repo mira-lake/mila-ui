@@ -513,7 +513,9 @@ func TestUndoCompositionRespectsHostAndSelection(t *testing.T) {
 func TestUndoCompositionKeepsHostFocusTransfer(t *testing.T) {
 	st := editor.State{Buffer: editor.NewBuffer("abc")}
 	var input, target ui.Element
+	var c *ui.Context
 	tt := testkit.New(t, func() {
+		c = ui.Current()
 		target = ui.Text("Next").Focusable()
 		ui.Column().OnFocusLeave(func() { target.Focus() }).Children(func() {
 			input = codeeditor.CodeEditor(&st, codeeditor.Options{})
@@ -522,6 +524,11 @@ func TestUndoCompositionKeepsHostFocusTransfer(t *testing.T) {
 	input.Focus()
 	tt.Compose("候选", 2)
 	tt.Key(ui.Cmd, ui.KeyZ)
+	tt.Frame()
+	if !input.Focused() || st.Composing() || st.Buffer.String() != "abc" {
+		t.Fatalf("undo should unmark in place, focused=%v composing=%v text=%q", input.Focused(), st.Composing(), st.Buffer.String())
+	}
+	c.Blur()
 	tt.Frame()
 	if !target.Focused() || st.Buffer.String() != "abc" {
 		t.Fatalf("undo changed host focus, target=%v input=%v text=%q", target.Focused(), input.Focused(), st.Buffer.String())
