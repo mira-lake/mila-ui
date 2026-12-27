@@ -318,6 +318,61 @@ func TestTrendWideEndpointAndReadout(t *testing.T) {
 	}
 }
 
+func TestBarEndpointWithinCompactPadding(t *testing.T) {
+	var s chart.BarChartState
+	data := chart.BarChartSnapshot{
+		Categories: make([]chart.BarChartCategory, 20),
+		Series:     []chart.BarChartSeries{{ID: "s", Values: make([]float64, 20)}},
+	}
+	for i := range data.Categories {
+		data.Categories[i] = chart.BarChartCategory{ID: fmt.Sprint(i), Label: fmt.Sprint(i)}
+		data.Series[0].Values[i] = 1
+	}
+	data.Categories[0].Label = "September"
+	if err := s.Replace(data); err != nil {
+		t.Fatal(err)
+	}
+	tt := newReducedPlotTester(t, func() {
+		chart.BarChart(&s, chart.BarChartOptions{HideValueAxis: true, HideLegend: true})
+	}, 640, 320)
+	if r, ok := tt.Find(data.Categories[0].Label); !ok || r.X < -.5 {
+		t.Fatalf("first label bounds %v, found %t", r, ok)
+	}
+}
+
+func TestTrendEndpointsStayCenteredWhenTheyFit(t *testing.T) {
+	var s chart.LineChartState
+	d := linePathData(2)
+	d.Points[0].Label, d.Points[1].Label = "08:00:00", "18:00:00"
+	if err := s.Replace(d); err != nil {
+		t.Fatal(err)
+	}
+	tt := newReducedPlotTester(t, func() {
+		chart.LineChart(&s, chart.LineChartOptions{Label: prop.Str("Trend"), HideLegend: true})
+	}, 320, 320)
+	for _, width := range []float32{320, 800, 320} {
+		tt.Resize(width, 320)
+		tt.Frame()
+		plot, ok := tt.AccessByRole(ui.RoleGroup, "Trend")
+		if !ok {
+			t.Fatal("missing plot")
+		}
+		for i, at := range []float32{.025, .975} {
+			label := d.Points[i].Label
+			r, found := tt.Find(label)
+			if !found || r.X < -.5 || r.X+r.W > width+.5 {
+				t.Fatalf("%q at width %g: bounds %v, found %t", label, width, r, found)
+			}
+			if width == 800 {
+				want := plot.Bounds.X + at*plot.Bounds.W
+				if x := r.X + r.W/2; x < want-1 || x > want+1 {
+					t.Errorf("%q centered at %g, want %g", label, x, want)
+				}
+			}
+		}
+	}
+}
+
 func TestTrendLongLastLabel(t *testing.T) {
 	var s chart.LineChartState
 	d := linePathData(3)

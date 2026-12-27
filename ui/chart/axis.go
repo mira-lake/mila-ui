@@ -376,7 +376,9 @@ func (h header) build() func() string {
 	}
 }
 
-func axisLabel(horizontal bool) func(chart.Side, chart.Tick) {
+const plotEndPadding float32 = 14
+
+func axisLabel(horizontal bool, area *ui.Element, padding float32) func(chart.Side, chart.Tick) {
 	return func(side chart.Side, tick chart.Tick) {
 		el := ui.Text(tick.Label).Style(
 			style.NoWrap(true),
@@ -387,12 +389,14 @@ func axisLabel(horizontal bool) func(chart.Side, chart.Tick) {
 		)
 		if side == chart.Left || side == chart.Bottom && !horizontal {
 			el.Style(style.MaxWidth(88), style.SingleLine(true))
-			// The axis centers labels on zero-width slots. Shift long end
-			// labels inward without changing the scale or available plot width.
+			// The tick sits inside the plot. Allow for that inset as well as
+			// the outer padding before shifting a centered label inward.
 			if side == chart.Bottom && (tick.At < .03 || tick.At > .97) {
+				size := area.Size()
 				el.Style(theme.Style(func(t *theme.Tokens) style.Attr {
 					w := ui.ShapeText(tick.Label, style.Of(style.FontSize(t.Typography.Micro), style.FontFeatures("tnum")), 0).Width
-					shift := max(0, min(88, w)-28)
+					inset := min(tick.At, 1-tick.At) * size.Get().Width
+					shift := max(0, min(88, w)-2*(padding+inset))
 					if tick.At < .03 {
 						return style.MarginLeft(shift)
 					}
