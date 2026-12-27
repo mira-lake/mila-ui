@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/searchmatch"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -289,15 +290,16 @@ func (d *paletteDialog) renderOption(id string, choose func(string)) {
 	}, row)
 	row.Draw(func(p *ui.Painter, r ui.Rect) {
 		t := paintutil.PaintTokens(tok.Peek(), p.Theme())
-		if !selected.Peek() || !t.Traits.StrokeElevation {
+		mark := themerecipe.CommandMark(t, selected.Peek())
+		if mark.Width <= 0 {
 			return
 		}
 		paintutil.PaintSelectionMark(p, r, t, rtl.Peek(), paintutil.SelectionMark{
-			InsetX: 4,
-			InsetY: 7,
-			Width:  2,
-			Radius: 1,
-			Color:  t.Selection.Mark,
+			InsetX: mark.InsetX,
+			InsetY: mark.InsetY,
+			Width:  mark.Width,
+			Radius: mark.Radius,
+			Color:  mark.Color,
 		})
 	})
 	row.Children(func() {

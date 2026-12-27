@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -471,18 +472,11 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 						haloCol = ptok.Disabled.Border
 					}
 					halo := painter.Theme().Resolve(haloCol)
-					strokeMarker := ptok.Traits.StrokeElevation
+					plan := themerecipe.TimelineMarker(ptok, tlState.sel)
 
 					x, y := r.X+r.W/2, r.Y+r.H/2
 					const railW = float32(1.5)
-					gap := float32(3.5)
-					if tlState.sel {
-						if strokeMarker {
-							gap = 5
-						} else {
-							gap = 4.5
-						}
-					}
+					gap := plan.Gap
 					if !tlState.first {
 						if h := r.H/2 - gap; h > 0 {
 							painter.Fill(ui.Rect{X: x - railW/2, Y: r.Y, W: railW, H: h}, rail, 0)
@@ -493,16 +487,15 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 							painter.Fill(ui.Rect{X: x - railW/2, Y: y + gap, W: railW, H: h}, rail, 0)
 						}
 					}
-					if tlState.sel {
-						if strokeMarker {
-							painter.Border(ui.Rect{X: x - 5, Y: y - 5, W: 10, H: 10}, marker, 1, 5)
-							painter.Fill(ui.Rect{X: x - 2.75, Y: y - 2.75, W: 5.5, H: 5.5}, marker, 2.75)
-						} else {
-							painter.Fill(ui.Rect{X: x - 5.5, Y: y - 5.5, W: 11, H: 11}, halo, 5.5)
-							painter.Fill(ui.Rect{X: x - 3.25, Y: y - 3.25, W: 6.5, H: 6.5}, marker, 3.25)
-						}
+					outer := plan.OuterRadius
+					box := ui.Rect{X: x - outer, Y: y - outer, W: 2 * outer, H: 2 * outer}
+					if plan.Stroke > 0 {
+						painter.Border(box, marker, plan.Stroke, outer)
 					} else {
-						painter.Border(ui.Rect{X: x - 3.5, Y: y - 3.5, W: 7, H: 7}, marker, 1.5, 3.5)
+						painter.Fill(box, halo, outer)
+					}
+					if core := plan.CoreRadius; core > 0 {
+						painter.Fill(ui.Rect{X: x - core, Y: y - core, W: 2 * core, H: 2 * core}, marker, core)
 					}
 				})
 			case leadingCustom:

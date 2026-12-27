@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -159,39 +160,8 @@ func mountToggleGroupItem(
 		on := readToggleReader(it.On)
 		innerRadius := buttonface.Radius(tok, buttonface.Style{Size: o.Size})
 		padX, _, fontSize := toggleGroupMetrics(tok, o.Size)
-		strokeElevation := toggleGroupStrokeChrome(tok)
-		light := tok.Mode == theme.AppearanceLight
-		trackBg := tok.Surface.Inset
-
-		activeFill := toggleGroupActiveFill(tok, tok.Native)
-		ink := tok.Text.Muted
-		if on {
-			ink = tok.Text.Primary
-			if light && !tok.HighContrast && toggleGroupActiveInkFits(tok, activeFill, !o.IconOnly) {
-				ink = tok.Action.InlineHover
-			}
-		}
-
-		var hoverAttr, focusVisAttr s.Attr
-		if !on {
-			highlightInk := tok.Text.Primary
-			if strokeElevation {
-				highlightInk = tok.Text.Secondary
-				hoverAttr = s.Hover(s.TextColor(highlightInk))
-			} else if light {
-				hoverBg := tok.Surface.Canvas
-				if hoverBg == trackBg {
-					hoverBg = tok.Surface.Raised
-				}
-				hoverAttr = s.Hover(s.Background(hoverBg), s.TextColor(highlightInk))
-			} else {
-				hoverAttr = s.Hover(s.Background(tok.Action.GhostHover), s.TextColor(highlightInk))
-			}
-			focusVisAttr = s.FocusVisible(s.TextColor(highlightInk))
-		} else {
-			hoverAttr = s.Hover(s.Background(s.Transparent))
-		}
-
+		activeFill := themerecipe.ToggleFill(tok, tok.Native)
+		label := themerecipe.ToggleLabel(tok, activeFill, on, o.IconOnly)
 		sizeAttr := s.Of(s.MinWidth(itemHeight), s.Height(itemHeight), s.Padding(0, padX))
 		if o.IconOnly && it.Icon != nil {
 			sizeAttr = s.Of(s.Width(itemHeight), s.Height(itemHeight), s.Padding(0), s.NoShrink(true))
@@ -205,10 +175,10 @@ func mountToggleGroupItem(
 			s.Shadow(s.BoxShadow{}),
 			s.FontSize(fontSize),
 			s.FontWeight(s.Medium),
-			s.TextColor(ink),
+			s.TextColor(label.Ink),
 			s.Cursor(s.CursorPointer),
-			hoverAttr,
-			focusVisAttr,
+			label.Hover,
+			label.Focus,
 			s.Disabled(
 				s.Background(s.Transparent),
 				s.TextColor(tok.Disabled.Text),
@@ -271,28 +241,18 @@ func mountToggleGroupItem(
 				joinLeft := faceMotion.target.on && ((faceMotion.target.prevOn && !faceMotion.target.rtl) || (faceMotion.target.nextOn && faceMotion.target.rtl))
 				joinRight := faceMotion.target.on && ((faceMotion.target.nextOn && !faceMotion.target.rtl) || (faceMotion.target.prevOn && faceMotion.target.rtl))
 
-				strokeElevation := toggleGroupStrokeChrome(tok)
 				trackBg := paintutil.Color(native, tok.Surface.Inset)
 				if p.Disabled() && groupDis.Peek() {
 					trackBg = paintutil.Color(native, tok.Disabled.Surface)
 				}
-				activeFill := toggleGroupActiveFill(tok, native)
-				activeEdge := paintutil.Color(native, tok.Selection.Border)
-				if strokeElevation {
-					activeEdge = paintutil.Color(native, tok.Text.Primary)
-				}
-				if p.Disabled() {
-					activeFill, activeEdge = paintutil.Color(native, tok.Disabled.Border), paintutil.Color(native, tok.Disabled.Border)
-					if strokeElevation {
-						activeFill, activeEdge = paintutil.Color(native, tok.Disabled.Surface), paintutil.Color(native, tok.Disabled.Icon)
-					}
-				}
-				paintToggleCapsule(p, box, radii, trackBg, activeFill, activeEdge, faceMotion.curOpacity, joinLeft, joinRight)
+				activeFill := themerecipe.ToggleFill(tok, native)
+				face := themerecipe.ToggleCapsule(tok, native, activeFill, p.Disabled())
+				paintToggleCapsule(p, box, radii, trackBg, face.Fill, face.Edge, faceMotion.curOpacity, joinLeft, joinRight)
 				if !o.IconOnly && !itemDis && faceMotion.target.on {
 					hov := hoveredSig.Peek()
 					prs := peekPressed()
 					if hov || prs {
-						feedbackFill := toggleGroupActiveInteractionFill(tok, native, activeFill, hov, prs)
+						feedbackFill := themerecipe.ToggleFeedback(tok, native, face.Fill, hov, prs)
 						paintToggleActiveFeedback(p, r, box, radii, trackBg, feedbackFill, faceMotion.curOpacity, joinLeft, joinRight)
 					}
 				}
@@ -362,13 +322,14 @@ func mountToggleGroupItem(
 			tgt := faceMotion.next
 			on := tgt.on
 			focusVisible := ui.Untrack(btn.FocusVisible)
-			oledHoverBorder := toggleGroupStrokeChrome(tok) && !on && hoveredSig.Peek()
-			if !oledHoverBorder && !focusVisible {
+			edge := themerecipe.ToggleHoverEdge(tok, on)
+			drawHover := edge.Width > 0 && hoveredSig.Peek()
+			if !drawHover && !focusVisible {
 				return
 			}
 			innerRadius := buttonface.Radius(tok, buttonface.Style{Size: o.Size})
-			if oledHoverBorder {
-				p.Border(r, tok.Action.GhostBorderHover, theme.BorderWidthBase, innerRadius)
+			if drawHover {
+				p.Border(r, edge.Color, edge.Width, innerRadius)
 			}
 			if !focusVisible {
 				return
@@ -378,33 +339,22 @@ func mountToggleGroupItem(
 			if native == nil {
 				native = tok.Native
 			}
-			activeFill := toggleGroupActiveFill(tok, native)
-			focusBackdrop := activeFill
+			backdrop := themerecipe.ToggleFill(tok, native)
 			if !o.IconOnly && on {
 				hov := hoveredSig.Peek()
 				prs := peekPressed()
 				if hov || prs {
-					focusBackdrop = toggleGroupActiveInteractionFill(tok, native, activeFill, hov, prs)
+					backdrop = themerecipe.ToggleFeedback(tok, native, backdrop, hov, prs)
 				}
 			}
-			focusColor := paintutil.Color(native, tok.Focus.Ring)
-			textPrimary := paintutil.Color(native, tok.Text.Primary)
-			if on && theme.ContrastRatio(focusColor, focusBackdrop) < theme.ContrastNonText &&
-				theme.ContrastRatio(textPrimary, focusBackdrop) >= theme.ContrastNonText {
-				focusColor = textPrimary
-			}
-			focusWidth := tok.Focus.Width
-			if focusWidth <= 0 {
-				focusWidth = theme.BorderWidthStrong
-			}
-			if joinedRun && !toggleGroupStrokeChrome(tok) {
-				barW := max(float32(12), min(r.W-12, 24))
+			focus := themerecipe.ToggleFocus(tok, native, backdrop, on, joinedRun, r.W)
+			if barW := focus.BarWidth; barW > 0 {
 				p.Fill(ui.Rect{
 					X: r.X + (r.W-barW)/2,
 					Y: r.Y + r.H - 3.5,
 					W: barW,
-					H: focusWidth,
-				}, focusColor, 1)
+					H: focus.Width,
+				}, focus.Color, 1)
 				return
 			}
 			const inset = theme.SpaceHairline
@@ -413,7 +363,7 @@ func mountToggleGroupItem(
 				Y: r.Y + inset,
 				W: max(float32(0), r.W-2*inset),
 				H: max(float32(0), r.H-2*inset),
-			}, focusColor, focusWidth, theme.NestedRadius(innerRadius, inset))
+			}, focus.Color, focus.Width, theme.NestedRadius(innerRadius, inset))
 		})
 	})
 

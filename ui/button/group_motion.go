@@ -5,54 +5,8 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
-
-func toggleGroupStrokeChrome(tok *theme.Tokens) bool {
-	return tok.Traits.StrokeElevation
-}
-
-func toggleGroupActiveFill(tok *theme.Tokens, native *ui.Theme) s.Color {
-	if native == nil {
-		native = tok.Native
-	}
-	if tok.Mode == theme.AppearanceLight {
-		// Separate active items cleanly from the warm inset track and
-		// keep hover on inactive items visually distinct from active.
-		return theme.Composite(paintutil.Color(native, tok.Selection.SurfacePressed), paintutil.Color(native, tok.Surface.Base))
-	}
-	return theme.Composite(paintutil.Color(native, tok.Selection.Surface), paintutil.Color(native, tok.Surface.Base))
-}
-
-func toggleGroupActiveInteractionFill(tok *theme.Tokens, native *ui.Theme, activeFill s.Color, hovered, pressed bool) s.Color {
-	if toggleGroupStrokeChrome(tok) {
-		// Opaque selection colors already include the hover and press steps.
-		return paintutil.Color(native, tok.InteractiveSurface(true, hovered, pressed))
-	}
-	switch {
-	case pressed:
-		return theme.Composite(paintutil.Color(native, tok.Selection.SurfaceHover), activeFill)
-	case hovered:
-		return theme.Composite(paintutil.Color(native, tok.Selection.Surface), activeFill)
-	default:
-		return activeFill
-	}
-}
-
-func toggleGroupActiveInkFits(tok *theme.Tokens, activeFill s.Color, interactive bool) bool {
-	candidate := paintutil.Color(tok.Native, tok.Action.InlineHover)
-	if theme.ContrastRatio(candidate, activeFill) < theme.ContrastNormalText {
-		return false
-	}
-	if !interactive {
-		return true
-	}
-	hoverFill := toggleGroupActiveInteractionFill(tok, tok.Native, activeFill, true, false)
-	pressFill := toggleGroupActiveInteractionFill(tok, tok.Native, activeFill, false, true)
-	return theme.ContrastRatio(candidate, hoverFill) >= theme.ContrastNormalText &&
-		theme.ContrastRatio(candidate, pressFill) >= theme.ContrastNormalText
-}
 
 type toggleFaceTarget struct {
 	prevID, nextID     string

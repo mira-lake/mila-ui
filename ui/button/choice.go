@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -74,63 +75,27 @@ func toggleCheckedFaceAttr(tok *theme.Tokens, variant buttonface.Variant, iconOn
 		s.FontWeight(s.Medium),
 		s.Scale(1),
 	)
-	if tok.Traits.StrokeElevation {
-		if busy {
-			return s.Of(
-				s.Background(tok.Surface.Canvas),
-				s.TextColor(tok.Text.Primary),
-				s.FontWeight(s.Semibold),
-				s.BorderWidth(theme.BorderWidthBase),
-				s.BorderColor(tok.Text.Primary),
-				s.Hover(s.Background(tok.Surface.Canvas), s.BorderColor(tok.Text.Primary)),
-				s.Pressed(s.Background(tok.Surface.Canvas), s.BorderColor(tok.Text.Primary), s.Scale(1)),
-				disabledState,
-			)
-		}
-		pressAttr := s.Pressed(s.Background(tok.Surface.Canvas), s.BorderColor(tok.Selection.Border))
-		var animAttr s.Attr
-		if !reduced {
-			pressAttr = s.Pressed(s.Background(tok.Surface.Canvas), s.BorderColor(tok.Selection.Border), s.Scale(0.975))
-			animAttr = ui.Animate(buttonface.PressTransition())
-		}
-		return s.Of(
-			s.Background(tok.Surface.Canvas),
-			s.TextColor(tok.Text.Primary),
-			s.FontWeight(s.Semibold),
-			s.BorderWidth(theme.BorderWidthBase),
-			s.BorderColor(tok.Text.Primary),
-			s.Hover(s.Background(tok.Surface.Canvas), s.BorderColor(tok.Text.Primary)),
-			pressAttr,
-			animAttr,
-			disabledState,
-		)
-	}
+	face := themerecipe.CheckedToggle(tok, busy)
 	if busy {
 		return s.Of(
-			s.Background(tok.Selection.Surface),
-			s.TextColor(tok.Selection.Text),
-			s.BorderWidth(theme.BorderWidthBase),
-			s.BorderColor(tok.Selection.Border),
-			s.Hover(s.Background(tok.Selection.Surface), s.BorderColor(tok.Selection.Border)),
-			s.Pressed(s.Background(tok.Selection.Surface), s.BorderColor(tok.Selection.Border), s.Scale(1)),
+			s.Background(face.Fill), s.TextColor(face.Ink), face.Weight,
+			s.BorderWidth(theme.BorderWidthBase), s.BorderColor(face.Edge),
+			s.Hover(s.Background(face.Hover), s.BorderColor(face.Edge)),
+			s.Pressed(s.Background(face.Pressed), s.BorderColor(face.Edge), s.Scale(1)),
 			disabledState,
 		)
 	}
-	pressAttr := s.Pressed(s.Background(tok.Selection.SurfacePressed), s.BorderColor(tok.Selection.Border))
+	pressAttr := s.Pressed(s.Background(face.Pressed), s.BorderColor(tok.Selection.Border))
 	var animAttr s.Attr
 	if !reduced {
-		pressAttr = s.Pressed(s.Background(tok.Selection.SurfacePressed), s.BorderColor(tok.Selection.Border), s.Scale(0.975))
+		pressAttr = s.Pressed(s.Background(face.Pressed), s.BorderColor(tok.Selection.Border), s.Scale(0.975))
 		animAttr = ui.Animate(buttonface.PressTransition())
 	}
 	return s.Of(
-		s.Background(tok.Selection.Surface),
-		s.TextColor(tok.Selection.Text),
-		s.BorderWidth(theme.BorderWidthBase),
-		s.BorderColor(tok.Selection.Border),
-		s.Hover(s.Background(tok.Selection.SurfaceHover), s.BorderColor(tok.Selection.Border)),
-		pressAttr,
-		animAttr,
-		disabledState,
+		s.Background(face.Fill), s.TextColor(face.Ink), face.Weight,
+		s.BorderWidth(theme.BorderWidthBase), s.BorderColor(face.Edge),
+		s.Hover(s.Background(face.Hover), s.BorderColor(face.Edge)),
+		pressAttr, animAttr, disabledState,
 	)
 }
 

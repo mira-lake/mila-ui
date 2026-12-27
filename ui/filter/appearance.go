@@ -58,7 +58,8 @@ func styleFilterRow(
 
 	row.DrawOver(func(p *ui.Painter, r ui.Rect) {
 		tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
-		if !tok.Traits.StrongBorders || p.Disabled() {
+		ink, draw := tok.HighlightOutline()
+		if !draw || p.Disabled() {
 			return
 		}
 		hi := false
@@ -70,7 +71,7 @@ func styleFilterRow(
 		if !hi {
 			return
 		}
-		ring := paintutil.Color(p.Theme(), tok.Focus.Ring)
+		ring := paintutil.Color(p.Theme(), ink)
 		p.Border(r, ring, theme.BorderWidthBase, tok.Radius.Control)
 	})
 }

@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -504,12 +505,8 @@ func mountText(expanded *ui.Signal[bool], readValue func() string, dynamicValue 
 				s.MarginStart(-4),
 				s.Gap(5),
 				theme.Style(func(tok *theme.Tokens) s.Attr {
-					bw := float32(0)
-					if tok.Traits.StrongBorders {
-						bw = theme.BorderWidthBase
-					}
 					return s.Of(
-						s.BorderWidth(bw),
+						s.BorderWidth(themerecipe.GroupEdge(tok).Width),
 						tok.Recipes.MutedAction,
 						s.Pressed(s.TextColor(tok.Action.OnGhost)),
 						s.Disabled(s.TextColor(tok.Disabled.Text)),
