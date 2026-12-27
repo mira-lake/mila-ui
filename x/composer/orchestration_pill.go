@@ -72,7 +72,7 @@ func renderOrchBlockPill(
 	pillW float32,
 	tokens ui.Reader[*theme.Tokens],
 	dir ui.Reader[ui.Direction],
-	reduced bool,
+	reduced ui.Reader[bool],
 	settle *ui.Animated,
 	replacement bool, scroll ui.Element,
 ) (ui.Element, func(*orchPreviewTarget)) {
@@ -116,6 +116,7 @@ func renderOrchBlockPill(
 			})
 		}
 	}
+	gate := overlay.TrackAvailability(pill, nil, nil)
 	canAct := !o.disabled && !o.readOnly && !access.silentBatch && !access.callback
 	canReorder := !o.disabled && !o.readOnly && access.canReorder()
 	if canReorder {
@@ -129,7 +130,7 @@ func renderOrchBlockPill(
 				}
 			}
 			pill.OnKey(func(k ui.KeyEvent) bool {
-				if pill.Focused() && k.Mods == 0 && (k.Key == ui.KeyEnter || k.Key == ui.KeySpace) {
+				if pill.Focused() && gate.Peek().CanAct() && state.canInteract != nil && state.canInteract() && !readers.PeekBool(o.ReadOnly) && k.Mods == 0 && (k.Key == ui.KeyEnter || k.Key == ui.KeySpace) {
 					checkout()
 					return true
 				}
@@ -173,18 +174,19 @@ func renderOrchBlockPill(
 	}, func(a, b *pillColors) bool { return *a == *b })
 	hoverT := ui.NewAnimated(0, ui.Animation{Duration: theme.DurationFast, Ease: ui.EaseOut})
 	expandT := ui.NewAnimated(0, ui.Animation{Duration: 140 * time.Millisecond, Ease: overlay.EnterEase})
-	ui.Watch(hovered, func(on, _ bool) {
+	ui.Effect(func() {
+		on, reduce := hovered(), reduced.Get()
 		v := float32(0)
 		if on {
 			v = 1
 		}
-		if reduced {
+		if reduce {
 			hoverT.Jump(v)
 		} else {
 			hoverT.Set(v)
 		}
 		if canAct {
-			if reduced || replacement && on {
+			if reduce || replacement && on {
 				expandT.Jump(v)
 			} else {
 				expandT.Set(v)
@@ -255,7 +257,7 @@ func renderOrchBlockPill(
 				tray.Children(func() {
 					action := func(key string, icon *ui.SVG, label string, tone theme.Tone, onClick func()) {
 						actionCount++
-						renderOrchMicroAction(state, blk.ID, tok, key+keyPart(blk.ID), icon, label, tone, reduced, activeHint, onClick)
+						renderOrchMicroAction(state, blk.ID, tok, key+keyPart(blk.ID), icon, label, tone, activeHint, onClick)
 					}
 					if access.checkedOut {
 						action("cancel-", icons.CornerUpLeft(),
@@ -317,7 +319,7 @@ func renderOrchBlockPill(
 										offset: state.orch.orchScroll.X(), viewportWidth: scroll.Bounds().W,
 									}
 								}
-								if !reduced {
+								if !reduced.Peek() {
 									motion := orchRemovalMotion{started: c.Now(), remaining: len(remaining)}
 									if blockIdx < len(remaining) {
 										motion.successor = remaining[blockIdx].ID
@@ -367,14 +369,14 @@ func renderOrchBlockPill(
 			})
 		}
 	})
-	gate := overlay.TrackAvailability(pill, nil, nil)
+
 	visible := ui.NewMemo(func() bool { return gate.Get().InView })
 	return pill, func(t *orchPreviewTarget) {
 		// A pointer hit is current even on the first frame, before InView
 		// publishes the newly laid-out pill's visibility.
 		pointer := hot.Get()
 		if pointer || visible.Get() {
-			t.consider(pill, blk, turnIdx, *activeHint.Get(), pointer)
+			t.consider(pill, blk, turnIdx, activeHint, pointer)
 		}
 	}
 }
@@ -382,10 +384,8 @@ func renderOrchBlockPill(
 func bindOrchReorderKeys(pill ui.Element, state *State, o OrchestrationOptions, blocks []composercore.TurnBlock, index int, dir ui.Reader[ui.Direction]) {
 	id := blocks[index].ID
 	bind := func(key ui.Key, insert int) {
-		var beforeID string
-		if insert < len(blocks) {
-			beforeID = blocks[insert].ID
-		}
+		after := insert == len(blocks)
+		neighbor := blocks[min(insert, len(blocks)-1)].ID
 		pill.OnShortcut(ui.Alt, key, func() {
 			// The host can check out or update a block before shortcut delivery.
 			q := &state.orch.orchestration
@@ -393,14 +393,7 @@ func bindOrchReorderKeys(pill ui.Element, state *State, o OrchestrationOptions, 
 			if from < 0 || !orchAccess(state, q.Blocks[from]).canReorder() {
 				return
 			}
-			to := len(q.Blocks)
-			if beforeID != "" {
-				to = q.IndexOf(beforeID)
-				if to < 0 {
-					return
-				}
-			}
-			if state.ReorderBlock(id, to) {
+			if state.reorderAtNeighbor(id, neighbor, after) {
 				state.orch.orchFocusID = id
 				if o.OnChange != nil {
 					o.OnChange()
@@ -517,7 +510,6 @@ func renderOrchMicroAction(
 	icon *ui.SVG,
 	label string,
 	tone theme.Tone,
-	reduced bool,
 	activeHint *ui.Signal[*orchActionHint],
 	onClick func(),
 ) {
@@ -527,7 +519,7 @@ func renderOrchMicroAction(
 	}).Style(s.Width(orchMicroBtnSize), s.Height(orchMicroBtnSize)).Tooltip("").KeepFocus()
 
 	b.Key(key)
-	hint := &orchActionHint{icon: icon, label: label, tone: tone, underPointer: true}
+	hint := &orchActionHint{icon: icon, label: label, tone: tone}
 	update := func(on bool) {
 		if on {
 			activeHint.Set(hint)
