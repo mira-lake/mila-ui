@@ -275,9 +275,9 @@ func renderDockCollapseToggle(
 }
 
 func renderDockOverflowCue(state *State, o resolvedOptions, dir ui.Reader[ui.Direction], tok theme.Tokens, scroll ui.Element, hidden int) {
-	tip := i18n.Text("composerDockScrollMore", nil)
+	tip := composerText("composerDockScrollMore", nil)
 	if hidden > 0 {
-		tip = i18n.Text("composerDockOverflow", map[string]any{"count": hidden})
+		tip = composerText("composerDockOverflow", map[string]any{"count": hidden})
 	}
 
 	style := button.Style{Size: button.Compact, Variant: button.Neutral}
@@ -668,7 +668,7 @@ func renderDockScope(state *State, o resolvedOptions, tokens ui.Reader[*theme.To
 		}
 	}
 
-	tip := i18n.Text("composerDockScopeTooltip", nil)
+	tip := composerText("composerDockScopeTooltip", nil)
 	opts := button.Options{
 		Style: button.Style{
 			Size:    button.Compact,
@@ -714,7 +714,7 @@ func renderDockScope(state *State, o resolvedOptions, tokens ui.Reader[*theme.To
 			Gap:       6,
 		}, func() {
 			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(8)).Children(func() {
-				ui.Text(i18n.Text("composerDockScopeTitle", nil)).
+				ui.Text(composerText("composerDockScopeTitle", nil)).
 					Style(s.FontSize(tok.Typography.Caption), s.FontWeight(600), s.TextColor(tok.Text.Muted), s.SingleLine(true))
 				ui.Textf("%d/%d", includedCount, len(draftAtts)).
 					Style(s.FontSize(tok.Typography.Caption), s.FontWeight(600), s.FontFeatures("tnum"), s.TextColor(tok.Action.InlineText), s.SingleLine(true))
@@ -740,7 +740,7 @@ func renderDockScope(state *State, o resolvedOptions, tokens ui.Reader[*theme.To
 
 			divider.Divider(divider.Options{Decorative: true}).Style(s.Margin(2, 0))
 			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(6)).Children(func() {
-				tog := button.Button(i18n.Text("composerDockToggleAll", nil), button.Options{
+				tog := button.Button(composerText("composerDockToggleAll", nil), button.Options{
 					Style: button.Style{
 						Size:    button.Compact,
 						Variant: button.Neutral,
@@ -759,7 +759,7 @@ func renderDockScope(state *State, o resolvedOptions, tokens ui.Reader[*theme.To
 					state.notifyCardEdit(state.Text, o)
 				})
 
-				done := button.Button(i18n.Text("composerDockDone", nil), button.Options{
+				done := button.Button(composerText("composerDockDone", nil), button.Options{
 					Style: button.Style{
 						Size:    button.Compact,
 						Variant: button.Primary,

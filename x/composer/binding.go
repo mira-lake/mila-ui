@@ -516,7 +516,6 @@ type railSnap struct {
 	status                     Status
 	narrow, disabled, readOnly bool
 	rtl, paused, inFlight      bool
-	locale                     string
 }
 
 type checkoutBannerSnap struct {
@@ -530,7 +529,6 @@ type checkoutBannerSnap struct {
 	preparing  bool
 	shortcut   SubmitShortcut
 	tokStamp   uint64
-	locale     string
 }
 
 type attachmentErrorSnap struct {
@@ -594,7 +592,6 @@ func composerContent(shell ui.Element, b *composerBinding) {
 				rtl:      f.rtl,
 				paused:   prop.ReadBool(o.Orchestration.Paused),
 				inFlight: prop.ReadBool(o.Orchestration.HasInFlightWork),
-				locale:   b.ctx.Locale(),
 			}
 			return &snap
 		}, func(a, b *railSnap) bool { return *a == *b })
@@ -632,7 +629,6 @@ func composerContent(shell ui.Element, b *composerBinding) {
 			preparing:  composerAttachmentsPreparing(f.o, st.orch.activeFiles),
 			shortcut:   f.o.SubmitShortcut,
 			tokStamp:   visualTokenStamp(f.tok),
-			locale:     b.ctx.Locale(),
 		}
 	}, func(a, b checkoutBannerSnap) bool { return a == b })
 	attachmentErrorMemo := readers.MemoFunc(func() attachmentErrorSnap {
@@ -823,4 +819,11 @@ func (f *composerFrame) padding() (float32, float32) {
 		return 8, 10
 	}
 	return 10, 14
+}
+
+// Share one closure body across localized labels in the rail, dock and popovers.
+//
+//go:noinline
+func composerText(key string, args map[string]any) prop.Text {
+	return func() string { return i18n.Text(key, args) }
 }

@@ -27,7 +27,7 @@ func renderOrchMoreButton(state *State, o resolvedOptions, tokens ui.Reader[*the
 		state.orch.orchSelectedIDs = nil
 	}
 
-	tip := i18n.Text("composerOrchMore", nil)
+	tip := composerText("composerOrchMore", nil)
 	btn := button.IconButton(tip, icons.Ellipsis(), button.Style{
 		Size:    button.Compact,
 		Variant: button.Neutral,
@@ -98,9 +98,9 @@ func renderOrchOverview(state *State, o resolvedOptions, tok theme.Tokens, avail
 	}
 
 	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(8)).Children(func() {
-		ui.Text(i18n.Text("composerOrchOverviewTitle", nil)).
+		ui.Text(composerText("composerOrchOverviewTitle", nil)).
 			Style(s.FontSize(tok.Typography.Caption), s.FontWeight(600), s.TextColor(tok.Text.Muted), s.SingleLine(true))
-		ui.Text(i18n.Text("composerOrchSelectedCount", map[string]any{"count": selectedCount})).
+		ui.Text(composerText("composerOrchSelectedCount", map[string]any{"count": selectedCount})).
 			Style(s.FontSize(tok.Typography.Caption), s.FontWeight(600), s.FontFeatures("tnum"), s.TextColor(tok.Action.InlineText), s.SingleLine(true))
 	})
 
@@ -125,7 +125,7 @@ func renderOrchOverview(state *State, o resolvedOptions, tok theme.Tokens, avail
 		checked := !isCheckedOut && state.orch.orchSelectedIDs[blkID]
 
 		if isBarrier {
-			barrierLabel := blk.Label + " · " + i18n.Text("composerOrchBarrierBadge", nil)
+			barrierLabel := orchBarrierLabel(blk.Label)
 			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(4)).Children(func() {
 				row := ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Padding(5, 7), s.Radius(tok.Radius.Control), s.Gap(7), s.Align(s.Center), s.BorderWidth(1), s.BorderColor(s.Transparent)).Label(barrierLabel)
 				row.Children(func() {
@@ -143,19 +143,16 @@ func renderOrchOverview(state *State, o resolvedOptions, tok theme.Tokens, avail
 				bp = *blk.Batch
 			}
 			bIcon, bTone, silent := batchPillTone(tok, bp)
-			bTitle := blk.ShortLabel(24)
-			if bTitle == "" {
-				bTitle = i18n.Text("composerOrchBatchDefaultLabel", nil)
-			}
+			bTitle := orchLabel(blk.ShortLabel(24), "composerOrchBatchDefaultLabel")
 			frac := formatBatchFraction(bp)
 			iconInk := bTone.Text
 			if silent {
 				iconInk = tok.Text.Muted
 			}
-			sysTag := i18n.Text("composerOrchSystemBadge", nil)
+			sysTag := composerText("composerOrchSystemBadge", nil)
 			row := ui.Row().
 				Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(5, 7), s.Radius(tok.Radius.Control), s.Gap(7), s.Align(s.Center), s.BorderWidth(1), s.BorderColor(s.Transparent)).
-				Label(bTitle + " · " + frac + " · " + sysTag).Disabled(true)
+				Label(func() string { return bTitle() + " · " + frac + " · " + sysTag() }).Disabled(true)
 			row.Children(func() {
 				ui.Icon(bIcon).Style(s.Width(12), s.Height(12), s.TextColor(iconInk), s.NoShrink(true)).AccessHidden(true)
 				ui.Text(bTitle).
@@ -168,10 +165,10 @@ func renderOrchOverview(state *State, o resolvedOptions, tok theme.Tokens, avail
 		}
 		if isCallback {
 			cbTitle := blk.ShortLabel(26)
-			cbBadge := i18n.Text("composerOrchCallbackBadge", nil)
+			cbBadge := composerText("composerOrchCallbackBadge", nil)
 			row := ui.Row().
 				Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(5, 7), s.Radius(tok.Radius.Control), s.Gap(7), s.Align(s.Center), s.BorderWidth(1), s.BorderColor(s.Transparent)).
-				Label(cbBadge + " · " + cbTitle).Disabled(true)
+				Label(func() string { return cbBadge() + " · " + cbTitle }).Disabled(true)
 			row.Children(func() {
 				ui.Icon(icons.Bot()).Style(s.Width(12), s.Height(12), s.TextColor(tok.Status.Info.Text), s.NoShrink(true)).AccessHidden(true)
 				ui.Text(cbTitle).
@@ -194,7 +191,7 @@ func renderOrchOverview(state *State, o resolvedOptions, tok theme.Tokens, avail
 
 				atts := blockAttachmentCount(blk)
 				ui.Row().Style(s.Align(s.Center), s.Gap(4), s.NoShrink(true)).Children(func() {
-					ui.Text(i18n.Text("composerOrchMsgCount", map[string]any{"count": len(blk.Messages)})).
+					ui.Text(composerText("composerOrchMsgCount", map[string]any{"count": len(blk.Messages)})).
 						Style(s.FontSize(tok.Typography.Micro), s.FontFeatures("tnum"), s.TextColor(tok.Text.Muted), s.SingleLine(true))
 					if atts > 0 {
 						ui.Text("·").Style(s.FontSize(tok.Typography.Micro), s.TextColor(tok.Text.Muted), s.SingleLine(true))
@@ -224,7 +221,7 @@ func renderOrchOverview(state *State, o resolvedOptions, tok theme.Tokens, avail
 				state.queueChanged()
 			})
 
-			renderOrchPopoverRemoveButton(state, o, tok, blkID, rowLabel, available() && !isCheckedOut, act)
+			renderOrchPopoverRemoveButton(state, o, tok, blkID, func() string { return rowLabel }, available() && !isCheckedOut, act)
 		})
 	}
 
@@ -235,7 +232,7 @@ func renderOrchOverviewActions(state *State, o resolvedOptions, tok theme.Tokens
 	divider.Divider(divider.Options{Decorative: true}).Style(s.Margin(2, 0))
 	actionsDisabled := o.disabled || o.readOnly
 	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(6)).Children(func() {
-		clr := button.Button(i18n.Text("composerOrchClearAll", nil), button.Options{
+		clr := button.Button(composerText("composerOrchClearAll", nil), button.Options{
 			Style: button.Style{
 				Size:    button.Compact,
 				Variant: button.Danger,
@@ -250,7 +247,7 @@ func renderOrchOverviewActions(state *State, o resolvedOptions, tok theme.Tokens
 			}
 		})
 
-		mergeBtn := button.Button(i18n.Text("composerOrchMergeSelected", nil), button.Options{
+		mergeBtn := button.Button(composerText("composerOrchMergeSelected", nil), button.Options{
 			Style: button.Style{
 				Size:    button.Compact,
 				Variant: button.Primary,
@@ -286,11 +283,11 @@ func renderOrchPopoverRemoveButton(
 	o resolvedOptions,
 	tok theme.Tokens,
 	blkID string,
-	itemLabel string,
+	itemLabel func() string,
 	enabled bool,
 	act func() bool,
 ) {
-	rmLabel := i18n.Text("composerOrchRemoveItem", map[string]any{"label": itemLabel})
+	rmLabel := func() string { return i18n.Text("composerOrchRemoveItem", map[string]any{"label": itemLabel()}) }
 
 	btn := button.IconButton(rmLabel, icons.X(), button.Style{
 		Size:    button.Mini,
