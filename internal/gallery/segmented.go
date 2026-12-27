@@ -32,7 +32,10 @@ type segmentedDemo struct {
 	Disabled, BlockLast, Reversed, Reduced, Long *ui.Signal[bool]
 }
 
-type segmentedFamily struct{ Forms, Modules, Previews [8]segmentedDemo }
+type segmentedFamily struct {
+	initialized              bool
+	Forms, Modules, Previews [8]segmentedDemo
+}
 
 func newSegmentedDemo(index int) segmentedDemo {
 	selected := "week"
@@ -49,11 +52,14 @@ func newSegmentedDemo(index int) segmentedDemo {
 	}
 }
 
-func newSegmentedFamily() segmentedFamily {
-	var f segmentedFamily
+func (f *segmentedFamily) ensure() *segmentedFamily {
+	if f.initialized {
+		return f
+	}
 	for i := range f.Forms {
 		f.Forms[i], f.Modules[i], f.Previews[i] = newSegmentedDemo(i), newSegmentedDemo(i), newSegmentedDemo(i)
 	}
+	f.initialized = true
 	return f
 }
 
@@ -206,6 +212,7 @@ func segmentedPageIndex(index int) int {
 }
 
 func (s *State) segmentedSections(index int) documentDetail {
+	s.Segmented.ensure()
 	_, disable := segmentedLabelKeys(index)
 	d := &s.Segmented.Forms[index]
 	if s.Browser.ModuleStageOnly {

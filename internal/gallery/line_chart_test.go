@@ -28,6 +28,7 @@ func TestLineChartGallerySimulationOwnership(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
+	s.LineCharts.Previews[5].init(5)
 	s.RestoreBrowserLocation("#components/LineChart-06")
 	tt := newGalleryTester(t, s.View, 1280, 1000)
 	d := &s.LineCharts.Forms[5]

@@ -62,7 +62,7 @@ func TestBackdropGalleryRegistrationAndControls(t *testing.T) {
 }
 
 func TestBackdropDismissAndRestore(t *testing.T) {
-	family := newBackdropFamily()
+	family := new(backdropFamily).ensure()
 	d := &family.Forms[0]
 	tt := newGalleryTester(t, func() {
 		ui.Column().Children(func() {

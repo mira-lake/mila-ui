@@ -36,6 +36,7 @@ type switchDemo struct {
 }
 
 type switchFamily struct {
+	initialized     bool
 	Forms, Previews [10]switchDemo
 	Modules         [10]*switchDemo
 }
@@ -64,16 +65,22 @@ func newSwitchDemo(index int, window string) switchDemo {
 	return d
 }
 
-func newSwitchFamily() switchFamily {
-	var f switchFamily
+func (f *switchFamily) ensure() *switchFamily {
+	if f.initialized {
+		return f
+	}
 	for i := range f.Forms {
 		f.Forms[i] = newSwitchDemo(i, "switch-gallery")
 		f.Previews[i] = newSwitchDemo(i, "switch-preview")
 	}
+	f.initialized = true
 	return f
 }
 
 func (f *switchFamily) close() {
+	if !f.initialized {
+		return
+	}
 	for i := range f.Forms {
 		for _, d := range []*switchDemo{&f.Forms[i], &f.Previews[i], f.Modules[i]} {
 			if d != nil {
@@ -311,6 +318,7 @@ func reserveAutoSaveFeedback(col ui.Element, width func() float32, maxWidth floa
 }
 
 func (s *State) switchDetail(index int) documentDetail {
+	s.Switches.ensure()
 	d := &s.Switches.Forms[index]
 	if s.Browser.ModuleStageOnly {
 		slot := &s.Switches.Modules[index]

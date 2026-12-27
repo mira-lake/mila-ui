@@ -35,7 +35,10 @@ type worktreeMenuDemo struct {
 	Last, Outcome                                *ui.Signal[string]
 }
 
-type worktreeMenuFamily struct{ Form, Module, Preview worktreeMenuDemo }
+type worktreeMenuFamily struct {
+	initialized           bool
+	Form, Module, Preview worktreeMenuDemo
+}
 
 func newWorktreeMenuDemo() worktreeMenuDemo {
 	return worktreeMenuDemo{
@@ -46,12 +49,17 @@ func newWorktreeMenuDemo() worktreeMenuDemo {
 	}
 }
 
-func newWorktreeMenuFamily() worktreeMenuFamily {
-	return worktreeMenuFamily{
+func (f *worktreeMenuFamily) ensure() *worktreeMenuFamily {
+	if f.initialized {
+		return f
+	}
+	*f = worktreeMenuFamily{
 		Form:    newWorktreeMenuDemo(),
 		Module:  newWorktreeMenuDemo(),
 		Preview: newWorktreeMenuDemo(),
 	}
+	f.initialized = true
+	return f
 }
 
 func worktreeMenuCopy(locale, key string) string {
@@ -235,6 +243,7 @@ func renderWorktreeMenu(d *worktreeMenuDemo, compact bool) {
 }
 
 func (s *State) worktreeMenuSections() documentDetail {
+	s.WorktreeMenus.ensure()
 	d := &s.WorktreeMenus.Form
 	if s.Browser.ModuleStageOnly {
 		d = &s.WorktreeMenus.Module

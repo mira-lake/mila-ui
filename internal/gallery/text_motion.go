@@ -37,10 +37,14 @@ type textMotionDemo struct {
 }
 
 type textMotionFamily struct {
+	initialized              bool
 	Forms, Modules, Previews [1]textMotionDemo
 }
 
-func newTextMotionFamily() textMotionFamily {
+func (f *textMotionFamily) ensure() *textMotionFamily {
+	if f.initialized {
+		return f
+	}
 	makeDemo := func(active bool) textMotionDemo {
 		return textMotionDemo{
 			Reduced:        ui.NewSignal(false),
@@ -56,11 +60,13 @@ func newTextMotionFamily() textMotionFamily {
 			NumericBadge:   ui.NewSignal(42),
 		}
 	}
-	return textMotionFamily{
+	*f = textMotionFamily{
 		Forms:    [1]textMotionDemo{makeDemo(true)},
 		Modules:  [1]textMotionDemo{makeDemo(true)},
 		Previews: [1]textMotionDemo{makeDemo(false)},
 	}
+	f.initialized = true
+	return f
 }
 
 func textMotionCopy(locale, key string) string {
@@ -456,6 +462,7 @@ func renderMotionSwap(d *textMotionDemo, direction motion.TextSwapDirection, com
 }
 
 func (s *State) textMotionSections() documentDetail {
+	s.TextMotions.ensure()
 	d := &s.TextMotions.Forms[0]
 	if s.Browser.ModuleStageOnly {
 		d = &s.TextMotions.Modules[0]

@@ -118,7 +118,7 @@ func TestTextMotionSwapCopyAndDistinctElapsed(t *testing.T) {
 			t.Cleanup(s.Close)
 			s.ComponentsOnly = true
 			s.locale = locale
-			s.TextMotions.Forms[0].Reduced.Set(true)
+			s.TextMotions.ensure().Forms[0].Reduced.Set(true)
 			s.RestoreBrowserLocation("#components/TextMotion-01")
 			tt := newGalleryTester(t, s.View, 1280, 1600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			tt.SetLocale(locale)
@@ -152,7 +152,7 @@ func TestTextMotionSwapCopyAndDistinctElapsed(t *testing.T) {
 }
 
 func TestTextMotionShimmerStageStopsImmediately(t *testing.T) {
-	d := newTextMotionFamily().Forms[0]
+	d := new(textMotionFamily).ensure().Forms[0]
 	tt := newGalleryTester(t, func() { renderTextMotionShimmerStage(&d) }, 540, 150)
 	moving := func() {
 		t.Helper()
@@ -182,7 +182,7 @@ func TestTextMotionShimmerStageStopsImmediately(t *testing.T) {
 }
 
 func TestTextMotionShimmerBusyAndIsolation(t *testing.T) {
-	f := newTextMotionFamily()
+	f := new(textMotionFamily).ensure()
 	d := &f.Forms[0]
 	visible := ui.NewSignal(true)
 	tt := newGalleryTester(t, func() { ui.Show(visible, func() { renderTextMotion(d) }) }, 980, 1420)

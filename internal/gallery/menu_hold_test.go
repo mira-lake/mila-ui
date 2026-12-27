@@ -28,7 +28,7 @@ func pointIntoSessionMenu(t *testing.T, tt *ui.Tester, name, source string) {
 }
 
 func TestHoldMenuOpenOutlineOnBlack(t *testing.T) {
-	d := newHoldMenuFamily().Form
+	d := new(holdMenuFamily).ensure().Form
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
 	tt := newGalleryTester(t, func() {
 		theme.AdoptAppearance(app)
@@ -68,7 +68,7 @@ func TestHoldMenuOpenOutlineOnBlack(t *testing.T) {
 }
 
 func TestHoldMenuTracksOpenRowWithoutSelectingIt(t *testing.T) {
-	d := newHoldMenuFamily().Form
+	d := new(holdMenuFamily).ensure().Form
 	tt := newGalleryTester(t, func() { renderHoldMenu(&d) }, 720, 540)
 	name := contextSessionName("zh-Hans", "release")
 	row, ok := tt.AccessByRole(ui.RoleListItem, name)
@@ -167,7 +167,7 @@ func TestHoldSessionMenuOriginalTargetAndGallery(t *testing.T) {
 func TestMenuLongPressLosesCaptureToSibling(t *testing.T) {
 	for _, button := range []int{1, 2} {
 		t.Run(fmt.Sprint(button), func(t *testing.T) {
-			d := newHoldMenuFamily().Form
+			d := new(holdMenuFamily).ensure().Form
 			tt := newGalleryTester(t, func() { renderHoldMenu(&d) }, 720, 540)
 			if err := tt.RightClick(contextSessionName("zh-Hans", "release")); err != nil {
 				t.Fatal(err)
@@ -199,7 +199,7 @@ func TestMenuLongPressLosesCaptureToSibling(t *testing.T) {
 func TestMenuKeyboardHoldInterruptedBySiblingPress(t *testing.T) {
 	for _, button := range []int{1, 2} {
 		t.Run(fmt.Sprint(button), func(t *testing.T) {
-			d := newHoldMenuFamily().Form
+			d := new(holdMenuFamily).ensure().Form
 			tt := newGalleryTester(t, func() { renderHoldMenu(&d) }, 720, 540)
 			name := contextSessionName("zh-Hans", "release")
 			if err := tt.RightClick(name); err != nil {

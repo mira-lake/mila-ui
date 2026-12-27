@@ -212,7 +212,7 @@ func BenchmarkToggleGroupGallery(b *testing.B) {
 }
 
 func TestToggleGroupDisablesOriginalItemDuringPress(t *testing.T) {
-	family := newToggleGroupFamily()
+	family := new(toggleGroupFamily).ensure()
 	d := &family.Forms[1]
 	tt := newGalleryTester(t, func() { renderToggleGroup(1, d) }, 580, 400)
 	label := toggleGroupCopy("zh-Hans", "Regex")

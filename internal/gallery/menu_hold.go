@@ -20,13 +20,21 @@ type holdMenuDemo struct {
 	Disabled      *ui.Signal[bool]
 }
 
-type holdMenuFamily struct{ Form, Module, Preview holdMenuDemo }
+type holdMenuFamily struct {
+	initialized           bool
+	Form, Module, Preview holdMenuDemo
+}
 
-func newHoldMenuFamily() holdMenuFamily {
+func (f *holdMenuFamily) ensure() *holdMenuFamily {
+	if f.initialized {
+		return f
+	}
 	newDemo := func() holdMenuDemo {
 		return holdMenuDemo{Current: ui.NewSignal("design"), Last: ui.NewSignal(""), Disabled: ui.NewSignal(false)}
 	}
-	return holdMenuFamily{Form: newDemo(), Module: newDemo(), Preview: newDemo()}
+	*f = holdMenuFamily{Form: newDemo(), Module: newDemo(), Preview: newDemo()}
+	f.initialized = true
+	return f
 }
 
 func renderHoldMenu(d *holdMenuDemo) {
@@ -66,6 +74,7 @@ func renderHoldMenu(d *holdMenuDemo) {
 }
 
 func (s *State) holdMenuSections() documentDetail {
+	s.HoldMenus.ensure()
 	d := &s.HoldMenus.Form
 	if s.Browser.ModuleStageOnly {
 		d = &s.HoldMenus.Module

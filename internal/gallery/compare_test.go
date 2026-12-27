@@ -150,7 +150,10 @@ func TestCompareConsoleEntriesPackageArray(t *testing.T) {
 }
 
 func TestMotionCompareBindings(t *testing.T) {
-	f := newCompareFamily()
+	var f compareFamily
+	f.SliderPreview.init()
+	f.LiveModule.init()
+	f.LivePreview.init()
 	t.Run("slider", func(t *testing.T) {
 		d := &f.Slider
 		tt := newGalleryTester(t, func() { renderCompareSliderDemo(d, false) }, 820, 500)

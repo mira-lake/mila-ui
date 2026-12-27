@@ -366,7 +366,7 @@ func TestWorkingDescriptionsDetailEvidence(t *testing.T) {
 		for _, dark := range []bool{false, true} {
 			s := New()
 			s.ComponentsOnly, s.Dark = true, dark
-			s.WorkingBars.Forms[5].Live = false
+			s.WorkingBars.ensure().Forms[5].Live = false
 			s.RestoreBrowserLocation("#components/Working-02")
 			tt := newGalleryTester(t, s.View, float32(width), 1000)
 			mustClick(t, tt, "详情")

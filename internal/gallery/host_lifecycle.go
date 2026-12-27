@@ -550,6 +550,9 @@ func (s *State) closeShortcutStates() {
 			&s.Shortcuts.Modules[i],
 			&s.Shortcuts.Previews[i],
 		} {
+			if !d.initialized {
+				continue
+			}
 			d.PrimaryState.Reset()
 			for j := range d.Rows {
 				d.Rows[j].State.Reset()

@@ -307,7 +307,7 @@ func TestWorkingConvergenceNativeEvidence(t *testing.T) {
 }
 
 func TestWorkingRoundMetricsScenarioAndActions(t *testing.T) {
-	f := newWorkingBarFamily()
+	f := new(workingBarFamily).ensure()
 	d := &f.RoundForm
 	tt := newGalleryTester(t, func() {
 		ui.Column().Style(style.Width(style.Fill)).Children(func() {
@@ -584,7 +584,7 @@ func TestWorking02ActivityMarkComparisonRowAndSingleLivePreview(t *testing.T) {
 func TestWorkingRoundForkHoverFitsWithoutDuplicateTooltip(t *testing.T) {
 	for _, locale := range []string{"en", "zh-Hans"} {
 		t.Run(locale, func(t *testing.T) {
-			f := newWorkingBarFamily()
+			f := new(workingBarFamily).ensure()
 			d := &f.RoundForm
 			tt := newGalleryTester(t, func() {
 				ui.Column().Style(style.Width(style.Fill), style.Padding(16)).Children(func() {

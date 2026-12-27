@@ -50,6 +50,7 @@ type tagDemo struct {
 }
 
 type tagFamily struct {
+	initialized              bool
 	Forms, Previews, Modules [7]tagDemo
 }
 
@@ -112,13 +113,16 @@ func newTagDemo(_ int) tagDemo {
 	return d
 }
 
-func newTagFamily() tagFamily {
-	var f tagFamily
+func (f *tagFamily) ensure() *tagFamily {
+	if f.initialized {
+		return f
+	}
 	for i := range f.Forms {
 		f.Forms[i] = newTagDemo(i)
 		f.Previews[i] = newTagDemo(i)
 		f.Modules[i] = newTagDemo(i)
 	}
+	f.initialized = true
 	return f
 }
 
@@ -567,6 +571,7 @@ func renderTagAnimated(d *tagDemo, compact bool) {
 }
 
 func (s *State) tagSections(index int) documentDetail {
+	s.Tags.ensure()
 	d := &s.Tags.Forms[index]
 	if s.Browser.ModuleStageOnly {
 		d = &s.Tags.Modules[index]

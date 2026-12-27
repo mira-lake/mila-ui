@@ -28,10 +28,15 @@ type radioCardDemo struct {
 	Disabled, Reversed, Reduced *ui.Signal[bool]
 }
 
-type radioCardFamily struct{ Forms, Modules, Previews [7]radioCardDemo }
+type radioCardFamily struct {
+	initialized              bool
+	Forms, Modules, Previews [7]radioCardDemo
+}
 
-func newRadioCardFamily() radioCardFamily {
-	var family radioCardFamily
+func (f *radioCardFamily) ensure(mode theme.AppearanceMode) *radioCardFamily {
+	if f.initialized {
+		return f
+	}
 	makeDemo := func() radioCardDemo {
 		return radioCardDemo{
 			Selected:  ui.NewSignal("balanced"),
@@ -42,12 +47,14 @@ func newRadioCardFamily() radioCardFamily {
 			ThemeOpts: ui.NewSignalFunc(&theme.AppearanceOptions{Mode: theme.AppearanceDark}, func(a, b *theme.AppearanceOptions) bool { return *a == *b }),
 		}
 	}
-	for i := range family.Forms {
-		family.Forms[i] = makeDemo()
-		family.Modules[i] = makeDemo()
-		family.Previews[i] = makeDemo()
+	for i := range f.Forms {
+		f.Forms[i] = makeDemo()
+		f.Modules[i] = makeDemo()
+		f.Previews[i] = makeDemo()
 	}
-	return family
+	f.Forms[6].Mode, f.Modules[6].Mode = mode, mode
+	f.initialized = true
+	return f
 }
 
 func radioCopy(locale, key string) string { return galleryText(locale, "radioCard"+key) }
@@ -185,6 +192,7 @@ func renderRadioChoices(index int, d *radioCardDemo) {
 }
 
 func (s *State) radioCardSections(index int) documentDetail {
+	s.RadioCards.ensure(s.appearanceSelection)
 	d := &s.RadioCards.Forms[index]
 	if s.Browser.ModuleStageOnly {
 		d = &s.RadioCards.Modules[index]

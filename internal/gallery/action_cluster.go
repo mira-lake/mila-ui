@@ -56,10 +56,14 @@ type actionClusterDemo struct {
 }
 
 type actionClusterFamily struct {
+	initialized    bool
 	Forms, Modules [len(actionClusterIDs)]actionClusterDemo
 }
 
-func newActionClusterFamily() actionClusterFamily {
+func (f *actionClusterFamily) ensure() *actionClusterFamily {
+	if f.initialized {
+		return f
+	}
 	makeBase := func() actionClusterDemo {
 		return actionClusterDemo{
 			FanOpen:        ui.NewSignal(false),
@@ -87,12 +91,12 @@ func newActionClusterFamily() actionClusterFamily {
 			BotLast:        ui.NewSignal(""),
 		}
 	}
-	var fam actionClusterFamily
 	for i := range actionClusterIDs {
-		fam.Forms[i] = makeBase()
-		fam.Modules[i] = makeBase()
+		f.Forms[i] = makeBase()
+		f.Modules[i] = makeBase()
 	}
-	return fam
+	f.initialized = true
+	return f
 }
 
 func actionClusterCopy(locale, key string) string {
@@ -611,6 +615,7 @@ func renderActionClusterRail(d *actionClusterDemo, width float32) {
 }
 
 func (s *State) actionClusterSections(index int) documentDetail {
+	s.ActionClusters.ensure()
 	d := &s.ActionClusters.Forms[index]
 	if s.Browser.ModuleStageOnly {
 		d = &s.ActionClusters.Modules[index]

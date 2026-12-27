@@ -66,15 +66,19 @@ type workingBarDemo struct {
 }
 
 type workingBarFamily struct {
+	initialized                      bool
 	Forms, Previews, Modules         [13]workingBarDemo
 	RoundForm, RoundModule, RoundPrv workingRoundMetricsDemo
 }
 
-func newWorkingBarFamily() workingBarFamily {
-	var f workingBarFamily
+func (f *workingBarFamily) ensure() *workingBarFamily {
+	if f.initialized {
+		return f
+	}
 	f.Forms[5].Live, f.Modules[5].Live = true, true
 	f.Forms[5].Activity, f.Modules[5].Activity, f.Previews[5].Activity = workingIDs[0], workingIDs[0], workingIDs[0]
 	f.RoundPrv.Scenario = ui.NewSignal(roundScenarioWarning)
+	f.initialized = true
 	return f
 }
 
@@ -318,6 +322,7 @@ func renderWorkingBar(index int, d *workingBarDemo) ui.Element {
 }
 
 func (s *State) workingBarSections(index int) documentDetail {
+	s.WorkingBars.ensure()
 	var d *workingBarDemo
 	title := workCopy(s.locale, "Usage")
 	if index == 10 || index == 12 {

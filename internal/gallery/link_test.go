@@ -52,7 +52,7 @@ func TestLinkFormsSettingsUsageAndNativeNavigation(t *testing.T) {
 }
 
 func TestInlineLinkDisabledInkAndRecovery(t *testing.T) {
-	links := newLinkFamily()
+	links := new(linkFamily).ensure()
 	d := &links.Forms[1]
 	var tok *theme.Tokens
 	tt := newGalleryTester(t, func() {
@@ -94,7 +94,7 @@ func TestInlineLinkDisabledInkAndRecovery(t *testing.T) {
 }
 
 func TestInlineLinkDisabledTabOrder(t *testing.T) {
-	links := newLinkFamily()
+	links := new(linkFamily).ensure()
 	d := &links.Forms[1]
 	tt := newGalleryTester(t, func() {
 		ui.Column().Children(func() {
@@ -145,7 +145,7 @@ func TestLinkFormsUseCompiledCanonicalExamples(t *testing.T) {
 	for index := range linkIDs {
 		codeID := fmt.Sprintf("Link-%02d", index+1)
 		want := compiledExample(codeID)
-		d := &s.Links.Forms[index]
+		d := &s.Links.ensure().Forms[index]
 		for _, language := range []string{"zh-Hans", "en"} {
 			s.locale = language
 			for _, change := range []func(){
@@ -293,7 +293,7 @@ func TestLinkFormsDoNotTransferExampleFocusAcrossRoutes(t *testing.T) {
 }
 
 func TestLinkDecorationRetainsFocus(t *testing.T) {
-	d := newLinkFamily().Forms[2]
+	d := new(linkFamily).ensure().Forms[2]
 	tt := newGalleryTester(t, func() { renderLink(2, &d) }, 480, 160)
 	tt.SetLocale("en")
 	label := linkCopy("en", "Label")

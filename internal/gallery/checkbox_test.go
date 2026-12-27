@@ -110,7 +110,7 @@ func TestCheckboxGroupChildrenShareDesktopRow(t *testing.T) {
 }
 
 func TestCheckboxNestedReorderKeepsLockedLeafAndIndependentModels(t *testing.T) {
-	family := newCheckboxFamily()
+	family := new(checkboxFamily).ensure()
 	d := &family.Forms[5]
 	tt := newGalleryTester(t, func() { renderCheckbox(5, d) }, 480, 360)
 	d.Reversed.Set(true)

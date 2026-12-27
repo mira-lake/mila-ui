@@ -171,7 +171,7 @@ func TestSkeletonGalleryAnimationOnlyPaintsAndHiddenStops(t *testing.T) {
 }
 
 func TestMotionSkeletonReplacementAndHide(t *testing.T) {
-	d := newSkeletonFamily().Forms[7]
+	d := new(skeletonFamily).ensure().Forms[7]
 	visible := ui.NewSignal(true)
 	tt := newGalleryTester(t, func() { ui.Show(visible, func() { renderSkeleton(7, &d, false) }) }, 320, 200)
 	tt.SetLocale("en")

@@ -23,15 +23,21 @@ type linkDemo struct {
 	Disabled, Underline, External *ui.Signal[bool]
 }
 
-type linkFamily struct{ Forms, Modules, Previews [3]linkDemo }
+type linkFamily struct {
+	initialized              bool
+	Forms, Modules, Previews [3]linkDemo
+}
 
-func newLinkFamily() linkFamily {
-	var f linkFamily
+func (f *linkFamily) ensure() *linkFamily {
+	if f.initialized {
+		return f
+	}
 	for _, group := range []*[3]linkDemo{&f.Forms, &f.Modules, &f.Previews} {
 		for i := range group {
 			group[i] = linkDemo{Disabled: ui.NewSignal(false), Underline: ui.NewSignal(true), External: ui.NewSignal(i == 2)}
 		}
 	}
+	f.initialized = true
 	return f
 }
 
@@ -75,6 +81,7 @@ func renderLink(index int, d *linkDemo) {
 }
 
 func (s *State) linkSections(index int) documentDetail {
+	s.Links.ensure()
 	d := &s.Links.Forms[index]
 	if s.Browser.ModuleStageOnly {
 		d = &s.Links.Modules[index]

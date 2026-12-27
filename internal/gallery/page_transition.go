@@ -22,10 +22,14 @@ type pageTransitionDemo struct {
 }
 
 type pageTransitionFamily struct {
+	initialized              bool
 	Forms, Modules, Previews [1]pageTransitionDemo
 }
 
-func newPageTransitionFamily() pageTransitionFamily {
+func (f *pageTransitionFamily) ensure() *pageTransitionFamily {
+	if f.initialized {
+		return f
+	}
 	makeDemo := func() pageTransitionDemo {
 		return pageTransitionDemo{
 			Page:      ui.NewSignal("conversation"),
@@ -34,11 +38,13 @@ func newPageTransitionFamily() pageTransitionFamily {
 			Reduced:   ui.NewSignal(false),
 		}
 	}
-	return pageTransitionFamily{
+	*f = pageTransitionFamily{
 		Forms:    [1]pageTransitionDemo{makeDemo()},
 		Modules:  [1]pageTransitionDemo{makeDemo()},
 		Previews: [1]pageTransitionDemo{makeDemo()},
 	}
+	f.initialized = true
+	return f
 }
 
 func pageTransitionCopy(locale, key string) string {
@@ -280,6 +286,7 @@ func renderPageTransition(d *pageTransitionDemo, preview bool) {
 }
 
 func (s *State) pageTransitionSections() documentDetail {
+	s.PageTransitions.ensure()
 	d := &s.PageTransitions.Forms[0]
 	if s.Browser.ModuleStageOnly {
 		d = &s.PageTransitions.Modules[0]

@@ -185,7 +185,7 @@ func TestTaskChecklistGalleryCopiedUsage(t *testing.T) {
 }
 
 func TestChecklistSettingsSurvivePresentationSwitch(t *testing.T) {
-	family := newTaskChecklists()
+	family := new(taskChecklistFamily).ensure()
 	standard, module := family.detail("zh-Hans", false), family.detail("zh-Hans", true)
 	showModule := ui.NewSignal(false)
 	tt := newGalleryTester(t, func() {

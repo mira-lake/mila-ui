@@ -204,7 +204,7 @@ func TestMorphIconUsageSourceReducedToggleAndCache(t *testing.T) {
 	if strings.Contains(want, "reduceMotion") {
 		t.Fatalf("MorphIcon-01 snippet still references undefined reduceMotion identifier:\n%s", want)
 	}
-	d := &s.MorphIcons.Forms[0]
+	d := &s.MorphIcons.ensure().Forms[0]
 	for _, lang := range []string{"zh-Hans", "en"} {
 		s.locale = lang
 		for _, reduced := range []bool{false, true} {
@@ -238,7 +238,7 @@ func TestCopiedMorphIconUsage(t *testing.T) {
 }
 
 func TestMotionMorphTileBindingAndHide(t *testing.T) {
-	d := newMorphIconFamily().Forms[0]
+	d := new(morphIconFamily).ensure().Forms[0]
 	visible := ui.NewSignal(true)
 	tt := newGalleryTester(t, func() { ui.Show(visible, func() { renderMorphIcon(&d, func() float32 { return 980 }) }) }, 980, 1150)
 	tt.SetLocale("en")
@@ -284,7 +284,7 @@ func TestMorphIconGridFollowsPreviewWidth(t *testing.T) {
 
 func TestMorphIconAlternatingLabelKeepsNextTarget(t *testing.T) {
 	for _, locale := range []string{"en", "zh-Hans"} {
-		d := newMorphIconFamily().Forms[0]
+		d := new(morphIconFamily).ensure().Forms[0]
 		tt := newGalleryTester(t, func() { renderMorphIcon(&d, func() float32 { return 980 }) }, 980, 1150, ui.TesterOptions{ReduceMotion: true})
 		tt.SetLocale(locale)
 		button := func(key string) ui.Rect {

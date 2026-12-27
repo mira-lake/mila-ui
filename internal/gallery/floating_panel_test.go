@@ -25,7 +25,7 @@ func TestFloatingPanelGalleryFormsBilingual(t *testing.T) {
 			}
 			s := New()
 			s.locale = locale
-			s.FloatingPanels.Forms[i].ReduceMotion.Set(true)
+			s.FloatingPanels.ensure().Forms[i].ReduceMotion.Set(true)
 
 			tt := newGalleryTester(t, func() {
 				c := ui.Current()
@@ -47,7 +47,7 @@ func TestFloatingPanelGalleryFormsBilingual(t *testing.T) {
 func TestFloatingPanelSessionRenameAndAIHelper(t *testing.T) {
 	s := New()
 	s.locale = "en"
-	d := &s.FloatingPanels.Forms[0]
+	d := &s.FloatingPanels.ensure().Forms[0]
 	d.ReduceMotion.Set(true)
 	entry, _ := LookupCatalogCode("FloatingPanel-01")
 
@@ -109,7 +109,7 @@ func TestFloatingPanelSessionRenameSourceRevision(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			s := New()
 			s.locale = "en"
-			d := &s.FloatingPanels.Forms[0]
+			d := &s.FloatingPanels.ensure().Forms[0]
 			d.ReduceMotion.Set(true)
 			entry, _ := LookupCatalogCode("FloatingPanel-01")
 			var rejection string
@@ -209,7 +209,7 @@ func TestFloatingPanelQuickNoteAndComposableForm(t *testing.T) {
 	// FloatingPanel-02: Quick Note Panel
 	s2 := New()
 	s2.locale = "en"
-	d2 := &s2.FloatingPanels.Forms[1]
+	d2 := &s2.FloatingPanels.ensure().Forms[1]
 	d2.ReduceMotion.Set(true)
 	entry2, _ := LookupCatalogCode("FloatingPanel-02")
 	tt2 := newGalleryTester(t, func() {
@@ -257,7 +257,7 @@ func TestFloatingPanelQuickNoteAndComposableForm(t *testing.T) {
 	// FloatingPanel-03: Composable Form Panel
 	s3 := New()
 	s3.locale = "en"
-	d3 := &s3.FloatingPanels.Forms[2]
+	d3 := &s3.FloatingPanels.ensure().Forms[2]
 	d3.ReduceMotion.Set(true)
 	entry3, _ := LookupCatalogCode("FloatingPanel-03")
 	tt3 := newGalleryTester(t, func() {
@@ -293,7 +293,7 @@ func TestFloatingPanelProjectFormFocusAndCorrection(t *testing.T) {
 	s.ComponentsOnly = true
 	black := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
 	s.AdoptAppearance(black)
-	s.FloatingPanels.Forms[2].ReduceMotion.Set(true)
+	s.FloatingPanels.ensure().Forms[2].ReduceMotion.Set(true)
 	s.RestoreBrowserLocation("#components/FloatingPanel-03")
 	tt := newGalleryTester(t, s.View, 390, 844)
 	tt.SetLocale("en")
@@ -353,7 +353,7 @@ func TestFloatingPanelLocaleSwitchRefreshesUntouchedAndPreservesEdits(t *testing
 	s := New()
 	s.locale = "zh-Hans"
 	for i := range 3 {
-		s.FloatingPanels.Forms[i].ReduceMotion.Set(true)
+		s.FloatingPanels.ensure().Forms[i].ReduceMotion.Set(true)
 	}
 
 	e0, _ := LookupCatalogCode("FloatingPanel-01")
@@ -433,7 +433,7 @@ func TestFloatingPanelPreviewDetailModuleIsolationAndSnippets(t *testing.T) {
 	s := New()
 	s.locale = "en"
 	for i := range 3 {
-		s.FloatingPanels.Forms[i].ReduceMotion.Set(true)
+		s.FloatingPanels.ensure().Forms[i].ReduceMotion.Set(true)
 		s.FloatingPanels.Modules[i].ReduceMotion.Set(true)
 		s.FloatingPanels.Previews[i].ReduceMotion.Set(true)
 	}
@@ -523,7 +523,7 @@ func TestFloatingPanelProjectFormSummaryIMEGuards(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.FloatingPanels.Forms[2].ReduceMotion.Set(true)
+	s.FloatingPanels.ensure().Forms[2].ReduceMotion.Set(true)
 	s.RestoreBrowserLocation("#components/FloatingPanel-03")
 	tt := newGalleryTester(t, s.View, 390, 844)
 	tt.SetLocale("en")
@@ -588,7 +588,7 @@ func TestFloatingPanelCompactFieldCompositionBetweenBuilds(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			s := New()
 			defer s.Close()
-			d := &s.FloatingPanels.Forms[2]
+			d := &s.FloatingPanels.ensure().Forms[2]
 			d.ReduceMotion.Set(true)
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation("#components/FloatingPanel-03")
@@ -654,7 +654,7 @@ func TestFloatingPanelCompactFieldCompositionBetweenBuilds(t *testing.T) {
 }
 
 func TestFloatingPanelCancelsSuggestionOnCloseAndUnmount(t *testing.T) {
-	family := newFloatingPanelFamily()
+	family := new(floatingPanelFamily).ensure()
 	d := &family.Forms[0]
 	d.ReduceMotion.Set(true)
 	visible := ui.NewSignal(true)
@@ -691,7 +691,7 @@ func TestFloatingPanelCancelsSuggestionOnCloseAndUnmount(t *testing.T) {
 }
 
 func TestFloatingPanelSuggestionStopsOnHideAndSourceChange(t *testing.T) {
-	family := newFloatingPanelFamily()
+	family := new(floatingPanelFamily).ensure()
 	d := &family.Forms[0]
 	d.ReduceMotion.Set(true)
 	tt := newGalleryTester(t, func() {
@@ -737,7 +737,7 @@ func TestFloatingPanelRenameActionStability(t *testing.T) {
 		t.Run(locale, func(t *testing.T) {
 			s := New()
 			s.locale = locale
-			d := &s.FloatingPanels.Forms[0]
+			d := &s.FloatingPanels.ensure().Forms[0]
 			d.ReduceMotion.Set(true)
 			entry, _ := LookupCatalogCode("FloatingPanel-01")
 
@@ -852,7 +852,7 @@ func TestFloatingPanelProjectFormOmitsRedundantSubtitle(t *testing.T) {
 			s := New()
 			defer s.Close()
 			s.locale = locale
-			d := &s.FloatingPanels.Forms[2]
+			d := &s.FloatingPanels.ensure().Forms[2]
 			d.ReduceMotion.Set(true)
 			entry, _ := LookupCatalogCode("FloatingPanel-03")
 

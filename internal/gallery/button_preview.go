@@ -32,7 +32,7 @@ func previewButton(s *State, page int) {
 	id := catalogEntry(page).ID
 	switch {
 	case id == slideConfirmID:
-		renderSlideConfirmPreview(&s.SlideConfirms.Preview)
+		renderSlideConfirmPreview(&s.SlideConfirms.ensure().Preview)
 		return
 	case id == pixelButtonID:
 		renderPixelButtonPreview()

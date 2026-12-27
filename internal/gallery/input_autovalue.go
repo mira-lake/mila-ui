@@ -34,6 +34,7 @@ type autoValueInputDemo struct {
 }
 
 type autoValueInputFamily struct {
+	initialized           bool
 	Form, Module, Preview autoValueInputDemo
 }
 
@@ -50,12 +51,17 @@ func newAutoValueInputDemo() autoValueInputDemo {
 	}
 }
 
-func newAutoValueInputFamily() autoValueInputFamily {
-	return autoValueInputFamily{
+func (f *autoValueInputFamily) ensure() *autoValueInputFamily {
+	if f.initialized {
+		return f
+	}
+	*f = autoValueInputFamily{
 		Form:    newAutoValueInputDemo(),
 		Module:  newAutoValueInputDemo(),
 		Preview: newAutoValueInputDemo(),
 	}
+	f.initialized = true
+	return f
 }
 
 func autoValueInputCopy(locale, key string, args ...map[string]any) string {
@@ -97,6 +103,7 @@ func renderAutoValueInputPreview(d *autoValueInputDemo) {
 }
 
 func (s *State) autoValueInputDetail() documentDetail {
+	s.AutoValueInputs.ensure()
 	d := &s.AutoValueInputs.Form
 	module := s.Browser.ModuleStageOnly
 	if module {

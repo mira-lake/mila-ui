@@ -19,6 +19,7 @@ type taskChecklistDemo struct {
 }
 
 type taskChecklistFamily struct {
+	initialized                  bool
 	Standard, Narrow             taskChecklistDemo
 	moduleStandard, moduleNarrow taskChecklistDemo
 }
@@ -27,7 +28,10 @@ func initialChecklistStates() [4]status.State {
 	return [4]status.State{status.Done, status.Running, status.Failed, status.Pending}
 }
 
-func newTaskChecklists() taskChecklistFamily {
+func (f *taskChecklistFamily) ensure() *taskChecklistFamily {
+	if f.initialized {
+		return f
+	}
 	makeDemo := func(standard bool) taskChecklistDemo {
 		return taskChecklistDemo{
 			States:  ui.NewSignalFunc(new(initialChecklistStates()), func(a, b *[4]status.State) bool { return *a == *b }),
@@ -35,10 +39,12 @@ func newTaskChecklists() taskChecklistFamily {
 			Reduced: ui.NewSignal(false), Reversed: ui.NewSignal(false), LastID: ui.NewSignal(""),
 		}
 	}
-	return taskChecklistFamily{
+	*f = taskChecklistFamily{
 		Standard: makeDemo(true), Narrow: makeDemo(false),
 		moduleStandard: makeDemo(true), moduleNarrow: makeDemo(false),
 	}
+	f.initialized = true
+	return f
 }
 
 func (d *taskChecklistDemo) setCurrent(phase status.State) {
@@ -96,6 +102,7 @@ func checklistOptions(d *taskChecklistDemo, language string, narrow bool) taskCh
 }
 
 func (s *State) taskChecklistDetail() documentDetail {
+	s.TaskChecklist.ensure()
 	return s.TaskChecklist.detail(s.locale, s.Browser.ModuleStageOnly)
 }
 

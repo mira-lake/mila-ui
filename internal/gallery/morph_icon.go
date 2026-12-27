@@ -32,10 +32,14 @@ type morphIconDemo struct {
 }
 
 type morphIconFamily struct {
+	initialized              bool
 	Forms, Modules, Previews [1]morphIconDemo
 }
 
-func newMorphIconFamily() morphIconFamily {
+func (f *morphIconFamily) ensure() *morphIconFamily {
+	if f.initialized {
+		return f
+	}
 	makeDemo := func(preview bool) morphIconDemo {
 		d := morphIconDemo{
 			Size:    ui.NewSignal("24"),
@@ -53,11 +57,13 @@ func newMorphIconFamily() morphIconFamily {
 		}
 		return d
 	}
-	return morphIconFamily{
+	*f = morphIconFamily{
 		Forms:    [1]morphIconDemo{makeDemo(false)},
 		Modules:  [1]morphIconDemo{makeDemo(false)},
 		Previews: [1]morphIconDemo{makeDemo(true)},
 	}
+	f.initialized = true
+	return f
 }
 
 func morphIconCopy(locale, key string) string {
@@ -292,6 +298,7 @@ func renderMorphTile(d *morphIconDemo, item morphIconMeta, on *ui.Signal[bool]) 
 }
 
 func (s *State) morphIconSections() documentDetail {
+	s.MorphIcons.ensure()
 	d := &s.MorphIcons.Forms[0]
 	if s.Browser.ModuleStageOnly {
 		d = &s.MorphIcons.Modules[0]

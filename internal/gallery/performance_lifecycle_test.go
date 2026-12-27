@@ -122,13 +122,14 @@ func TestBrowserIdleDoesNotRebuild(t *testing.T) {
 			if route == "#components/tag-status" || route == "#components/module/tag" {
 				// The processing example spins continuously until paused. Exercise
 				// the idle setting here and the active state in the tag tests.
-				s.Tags.Forms[2].Spin.Set(false)
+				s.Tags.ensure().Forms[2].Spin.Set(false)
 				s.Tags.Modules[2].Spin.Set(false)
 			}
 			if route == "#components/task-checklist" || slices.Contains(stepperIDs, strings.TrimPrefix(route, "#components/")) {
 				// This fixture checks a quiescent presentation. Reduced-motion
 				// task arcs still orbit; active/hidden paint is checked separately.
-				for i := range s.Steppers.Forms {
+				for i := range s.Steppers.ensure().Forms {
+					s.Steppers.Forms[i].localize("zh-Hans")
 					items := s.Steppers.Forms[i].Model.StepItems()
 					changed := false
 					for j := range items {
@@ -141,7 +142,7 @@ func TestBrowserIdleDoesNotRebuild(t *testing.T) {
 						_ = s.Steppers.Forms[i].replace(items, s.Steppers.Forms[i].Model.Current())
 					}
 				}
-				for _, d := range []*taskChecklistDemo{&s.TaskChecklist.Standard, &s.TaskChecklist.Narrow} {
+				for _, d := range []*taskChecklistDemo{&s.TaskChecklist.ensure().Standard, &s.TaskChecklist.Narrow} {
 					states := *d.States.Peek()
 					for i, phase := range states {
 						if phase == status.Running {
@@ -155,7 +156,7 @@ func TestBrowserIdleDoesNotRebuild(t *testing.T) {
 				// This fixture checks quiescent presentations. Active skeletons
 				// legitimately request paint frames; their separate regression
 				// checks that they never rebuild and stop when hidden.
-				for i := range s.Skeletons.Forms {
+				for i := range s.Skeletons.ensure().Forms {
 					s.Skeletons.Forms[i].Style.Animation = skeleton.Static
 					s.Skeletons.Modules[i].Style.Animation = skeleton.Static
 				}

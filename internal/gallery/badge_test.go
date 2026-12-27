@@ -130,7 +130,7 @@ func TestBadgeCompiledExamplesStayStaticUnderInteractiveMutations(t *testing.T) 
 	for i := range 6 {
 		codeName := fmt.Sprintf("Badge-%02d", i+1)
 		want := compiledExample(codeName)
-		d := &s.Badges.Forms[i]
+		d := &s.Badges.ensure().Forms[i]
 		d.LiveCount.Set(108)
 		d.DotUnread.Set(!d.DotUnread.Peek())
 		d.ShowUnread.Set(!d.ShowUnread.Peek())

@@ -23,17 +23,23 @@ type checkboxCardForm struct {
 	Disabled, Reversed, Reduced *ui.Signal[bool]
 }
 
-type checkboxCardFamily struct{ Forms, Modules, Previews [3]checkboxCardForm }
+type checkboxCardFamily struct {
+	initialized              bool
+	Forms, Modules, Previews [3]checkboxCardForm
+}
 
-func newCheckboxCardFamily() checkboxCardFamily {
-	var family checkboxCardFamily
-	for i := range family.Forms {
-		for _, d := range []*checkboxCardForm{&family.Forms[i], &family.Modules[i], &family.Previews[i]} {
+func (f *checkboxCardFamily) ensure() *checkboxCardFamily {
+	if f.initialized {
+		return f
+	}
+	for i := range f.Forms {
+		for _, d := range []*checkboxCardForm{&f.Forms[i], &f.Modules[i], &f.Previews[i]} {
 			d.Desktop, d.Email, d.Mobile = ui.NewSignal(true), ui.NewSignal(true), ui.NewSignal(false)
 			d.Disabled, d.Reversed, d.Reduced = ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false)
 		}
 	}
-	return family
+	f.initialized = true
+	return f
 }
 
 func checkboxCardCopy(locale, key string) string { return galleryText(locale, "checkboxCard"+key) }
@@ -91,6 +97,7 @@ func renderCheckboxCards(index int, d *checkboxCardForm) {
 }
 
 func (s *State) checkboxCardSections(index int) documentDetail {
+	s.CheckboxCards.ensure()
 	d := &s.CheckboxCards.Forms[index]
 	if s.Browser.ModuleStageOnly {
 		d = &s.CheckboxCards.Modules[index]

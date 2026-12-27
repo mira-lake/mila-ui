@@ -291,6 +291,7 @@ func renderShellPlatformLayout(platform shellPlatform, d *codeLayoutDemo, width 
 }
 
 func (s *State) shellLayoutDemo(platform shellPlatform) *codeLayoutDemo {
+	s.Layouts.ensure()
 	if s.Browser.ModuleStageOnly {
 		slot := &s.Layouts.ModuleCode[platform]
 		if *slot == nil {

@@ -113,7 +113,7 @@ func TestSlideConfirmGalleryHostCycleResetAndHiddenStageParity(t *testing.T) {
 }
 
 func TestSlideConfirmStagesReturnBusyAndVariants(t *testing.T) {
-	family := newSlideConfirmFamily()
+	family := new(slideConfirmFamily).ensure()
 	d := &family.Form
 	hidden := ui.NewSignal(false)
 	tt := newGalleryTester(t, func() {

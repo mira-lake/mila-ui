@@ -36,16 +36,20 @@ type toggleGroupDemo struct {
 }
 
 type toggleGroupFamily struct {
+	initialized              bool
 	Forms, Modules, Previews [3]toggleGroupDemo
 }
 
-func newToggleGroupFamily() toggleGroupFamily {
-	var f toggleGroupFamily
+func (f *toggleGroupFamily) ensure() *toggleGroupFamily {
+	if f.initialized {
+		return f
+	}
 	for i := range f.Forms {
 		initToggleGroupDemo(&f.Forms[i])
 		initToggleGroupDemo(&f.Modules[i])
 		initToggleGroupDemo(&f.Previews[i])
 	}
+	f.initialized = true
 	return f
 }
 
@@ -235,6 +239,7 @@ func renderToggleMatches(d *toggleGroupDemo, caption style.Attr) {
 }
 
 func (s *State) toggleGroupSections(index int) documentDetail {
+	s.ToggleGroup.ensure()
 	d := &s.ToggleGroup.Forms[index]
 	if s.Browser.ModuleStageOnly {
 		d = &s.ToggleGroup.Modules[index]

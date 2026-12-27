@@ -31,15 +31,21 @@ type panelRevealDemo struct {
 }
 
 type panelRevealFamily struct {
+	initialized              bool
 	Forms, Modules, Previews [1]panelRevealDemo
 }
 
-func newPanelRevealFamily() panelRevealFamily {
-	return panelRevealFamily{
+func (f *panelRevealFamily) ensure() *panelRevealFamily {
+	if f.initialized {
+		return f
+	}
+	*f = panelRevealFamily{
 		Forms:    [1]panelRevealDemo{newPanelRevealDemo(3)},
 		Modules:  [1]panelRevealDemo{newPanelRevealDemo(3)},
 		Previews: [1]panelRevealDemo{newPanelRevealDemo(0)},
 	}
+	f.initialized = true
+	return f
 }
 
 func newPanelRevealDemo(checkpoints int) panelRevealDemo {
@@ -527,6 +533,7 @@ func renderPanelRevealPreview(d *panelRevealDemo) {
 }
 
 func (s *State) panelRevealSections() documentDetail {
+	s.PanelReveals.ensure()
 	d := &s.PanelReveals.Forms[0]
 	if s.Browser.ModuleStageOnly {
 		d = &s.PanelReveals.Modules[0]

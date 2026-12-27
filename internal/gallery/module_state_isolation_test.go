@@ -102,6 +102,12 @@ func TestGalleryModuleStagesIsolateDetailState(t *testing.T) {
 			s := New()
 			defer s.Close()
 			s.locale = locale
+			if tc.id == "stepper-basic" {
+				// The settings-only fixture omits the preview that installs the localized plan.
+				s.Steppers.ensure()
+				s.Steppers.Forms[0].localize(locale)
+				s.Steppers.Modules[0].localize(locale)
+			}
 			module := ui.NewSignal(false)
 			tt := newGalleryTester(t, func() {
 				render := func() {
