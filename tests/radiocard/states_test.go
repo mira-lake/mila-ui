@@ -273,13 +273,22 @@ func TestRadioCardHoverStaysQuieterThanSelected(t *testing.T) {
 				t.Fatalf("hovered unselected face %v must stay quieter from canvas %v than selected face %v",
 					hovFace, tok.Surface.Canvas, selFace)
 			}
-			if mode == theme.AppearanceBlack && (hovFace.R != 0 || hovFace.G != 0 || hovFace.B != 0) {
-				t.Fatalf("OLED hovered unselected face must stay pure black, got %v", hovFace)
+			if mode == theme.AppearanceBlack && colorDist(hovFace, tok.Surface.Canvas) == 0 {
+				t.Fatalf("hovered unselected face %v must differ from the resting canvas", hovFace)
 			}
 			selEdge := img.RGBAAt(int(selBox.X+selBox.W/2), int(selBox.Y))
 			hovEdge := img.RGBAAt(int(hovBox.X+hovBox.W/2), int(hovBox.Y))
 			if colorDist(hovEdge, tok.Surface.Canvas) >= colorDist(selEdge, tok.Surface.Canvas) {
 				t.Fatalf("hovered unselected border %v must stay quieter than selected border %v", hovEdge, selEdge)
+			}
+			if mode == theme.AppearanceBlack {
+				h.Press(hovBox.Center(), 0)
+				h.Frame()
+				pressFace := h.Image().RGBAAt(int(hovBox.X+hovBox.W/2), int(hovBox.Y+8))
+				h.Release(hovBox.Center())
+				if d := colorDist(pressFace, tok.Surface.Canvas); d == 0 || d >= colorDist(selFace, tok.Surface.Canvas) {
+					t.Fatalf("pressed face %v must differ from canvas %v and stay quieter than selected face %v", pressFace, tok.Surface.Canvas, selFace)
+				}
 			}
 		})
 	}

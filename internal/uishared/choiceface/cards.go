@@ -67,6 +67,8 @@ type CardGroup struct {
 	avail            ui.Reader[bool]
 	Tokens           ui.Reader[*theme.Tokens]
 	gap              float32
+
+	hoverContrast, pressContrast cardContrast
 }
 
 func (g *CardGroup) disabled() bool {
@@ -397,7 +399,7 @@ func (c *Card) Configure(el ui.Element, progress func() float32) {
 	} else {
 		attrs = append(attrs, s.Basis(g.MinWidth), s.Grow(1))
 	}
-	attrs = append(attrs, s.Dynamic(func() s.Attr { return cardStyle(g.Tokens.Get(), progress(), g.Radio) }))
+	attrs = append(attrs, s.Dynamic(func() s.Attr { return g.cardStyle(g.Tokens.Get(), progress()) }))
 	el.DimDisabled(false).Style(attrs...)
 
 	ctx := ui.Current()
