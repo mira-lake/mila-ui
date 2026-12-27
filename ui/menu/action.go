@@ -17,7 +17,8 @@ import (
 // ConfirmLabel requires two distinct activations at the same item, never an OS
 // double-click. OnInvoke receives the original ObjectID, not the selected object.
 type ActionItem struct {
-	// ID uniquely identifies this action within the menu and tracks armed and dispatched state; OnInvoke receives ActionMenuOptions.ObjectID rather than ID.
+	// ID must be unique within the menu. An empty ID disables the action.
+	// Confirmation and dispatch use ID. OnInvoke receives ActionMenuOptions.ObjectID.
 	ID string
 	// Label is the primary human-readable action title.
 	Label string
@@ -137,7 +138,7 @@ func (st *ActionMenuState) ArmedID() string {
 	return st.core.ArmedID()
 }
 
-// DispatchedID returns the action currently guarded against repeated dispatch,
+// DispatchedID returns the most recent action guarded against repeated dispatch,
 // or an empty string. Inside a reactive scope, it subscribes to state changes.
 func (st *ActionMenuState) DispatchedID() string {
 	if st == nil {
@@ -206,11 +207,12 @@ type ActionMenuOptions struct {
 	TrailingIconMode TrailingIconMode
 	// ContextOnly omits the inline ⋯ trigger button when contextTarget is valid,
 	// keeping right-click / context activation on the row without trailing chrome.
+	// Context targets must accept children. Wrap text leaves in a container.
 	ContextOnly bool
 	// Disabled suppresses menu activation for ContextOnly and row-context bindings
 	// without disabling contextTarget's own interactions.
 	Disabled prop.Bool
-	// OnDismiss runs when user interaction dismisses an open popup (Escape or
+	// OnDismiss runs when user interaction dismisses an open popup (Escape, Tab or
 	// outside press). Programmatic Close, unavailability retirement, and action
 	// dispatch do not invoke OnDismiss.
 	OnDismiss func()

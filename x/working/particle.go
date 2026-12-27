@@ -160,13 +160,8 @@ func drawParticleOrb(p *ui.Painter, r ui.Rect, ink, accent, specular s.Color, ph
 	opacity := 1.0
 	if figure == particleCircle {
 		energy := max(0.0, min(1.0, (light-.12)/(.45-.12)))
-		if phase == OrbPaused {
-			opacity = .45 + (.23+.32*energy)*float64(animation.Glow)
-		} else {
-			// Resting rings keep their monochrome drift while subtly dimming
-			// below active phases; tying opacity to animation.Light avoids pops.
-			opacity = .68 + .32*energy
-		}
+		// Keep the displayed opacity when a pause or its fade is interrupted.
+		opacity = .45 + (.23+.32*energy)*(1-float64(animation.Dim))
 	}
 	breath := float32(0)
 	if figure == particleSphere {

@@ -108,3 +108,33 @@ func TestToolCallRowPlanCacheInvarianceAndRepeatFrames(t *testing.T) {
 		t.Fatal("expected updated tool group label after text/font change")
 	}
 }
+
+func TestFixedWidthToolCallReplansOnZoom(t *testing.T) {
+	reads := 0
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(240)).Children(func() {
+			toolcall.ToolCall(nil, toolcall.Options{
+				Name: prop.Str("Read"), Icon: icons.File(), Status: prop.Str("Waiting for confirmation"),
+				CompactStatus: func() string { reads++; return "Wait" },
+				Summary:       prop.Str("File"), Elapsed: prop.Str("1.2s"),
+			})
+		})
+	}, testkit.WithSize(600, 240), testkit.WithReduceMotion(true))
+	h.Frame()
+	h.Frame()
+	// A zoom change may already invalidate the initial measurements. The
+	// next zoom must still invalidate the plan after a cache hit.
+	h.SetZoom(1.25)
+	h.Frame()
+	h.Frame()
+	reads = 0
+	h.SetZoom(1.5)
+	h.Frame()
+	h.Frame()
+	if reads == 0 {
+		t.Fatal("fixed-width row reused the previous zoom's plan")
+	}
+	if !h.HasText("Wait") {
+		t.Fatalf("missing compact status at new zoom: %v", h.Texts())
+	}
+}

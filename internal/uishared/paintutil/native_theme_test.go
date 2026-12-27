@@ -162,6 +162,13 @@ func TestTokenStampDistinguishesAppearancesAndAllocFree(t *testing.T) {
 		{"Shadow.Modal.Color", func(tok *theme.Tokens) { tok.Shadow.Modal.Color = alt }},
 		{"Shadow.None.Color", func(tok *theme.Tokens) { tok.Shadow.None.Color = alt }},
 		{"Traits.SuppressShadows", func(tok *theme.Tokens) { tok.Traits.SuppressShadows = !tok.Traits.SuppressShadows }},
+		{"Traits.FocusHalo", func(tok *theme.Tokens) { tok.Traits.FocusHalo = !tok.Traits.FocusHalo }},
+		{"Spacing", func(tok *theme.Tokens) { tok.Native.Spacing++ }},
+		{"DisabledOpacity", func(tok *theme.Tokens) { tok.Native.DisabledOpacity += .1 }},
+		{"FocusRingOffset", func(tok *theme.Tokens) { tok.Native.FocusRingOffset++ }},
+		{"ScrollbarWidth", func(tok *theme.Tokens) { tok.Native.ScrollbarWidth++ }},
+		{"ScrollbarStyle", func(tok *theme.Tokens) { tok.Native.ScrollbarStyle.Flush = !tok.Native.ScrollbarStyle.Flush }},
+		{"DisableAutoDimming", func(tok *theme.Tokens) { tok.Native.DisableAutoDimming = !tok.Native.DisableAutoDimming }},
 		{"Radius.Style", func(tok *theme.Tokens) { tok.Radius.Style = theme.RadiusSoft }},
 		{"Radius.Micro", func(tok *theme.Tokens) { tok.Radius.Micro += 1 }},
 		{"Surface.Well", func(tok *theme.Tokens) { tok.Surface.Well = alt }},
@@ -184,9 +191,11 @@ func TestTokenStampDistinguishesAppearancesAndAllocFree(t *testing.T) {
 	}
 	for _, tc := range mutations {
 		cp := *light
+		native := *light.Native
+		cp.Native = &native
 		tc.edit(&cp)
 		if got := paintutil.TokenStamp(&cp); got == baseStamp {
-			t.Fatalf("TokenStamp missed single-field mutation %s", tc.name)
+			t.Errorf("TokenStamp missed single-field mutation %s", tc.name)
 		}
 	}
 }
@@ -262,6 +271,70 @@ func TestStampColorEncoding(t *testing.T) {
 		tok.Border.Separator = pair[1]
 		if before == paintutil.TokenStamp(&tok) {
 			t.Errorf("indistinguishable colors %v", pair)
+		}
+	}
+}
+
+func TestPainterTokensFollowWindowDimming(t *testing.T) {
+	ui.TakeTurn(t)
+	native := ui.LightTheme()
+	tok := theme.TokensFor(native)
+	tok.Selection.Mark = s.RGB(111, 22, 33)
+	var got *theme.Tokens
+	tt := ui.NewTester(func() {
+		ui.Current().SetTheme(native)
+		ui.Box().Style(s.Size(32)).Draw(func(p *ui.Painter, _ ui.Rect) { got = paintutil.PainterTokens(p.Theme(), &tok) })
+	}, 64, 64)
+	defer tt.Close()
+	for _, active := range []bool{true, false, true} {
+		tt.SetWindowActive(active)
+		tt.Frame()
+		if got != &tok {
+			t.Errorf("active=%t lost custom tokens", active)
+		}
+	}
+}
+
+func TestNativeTokensOpaqueSnapshot(t *testing.T) {
+	n := ui.LightTheme()
+	prefs := ui.Preferences{ReduceTransparency: true}
+	a := paintutil.NativeTokens(n, prefs)
+	if b := paintutil.NativeTokens(n, prefs); a != b {
+		t.Error("repeated lookup replaced snapshot")
+	}
+	plain := theme.TokensPtrFor(n)
+	if !a.ReduceTransparency || a.Surface.Overlay.A != 255 || plain.ReduceTransparency || !plain.Recipes.ValidFor(plain) {
+		t.Error("opaque override changed the original native snapshot")
+	}
+	n.Spacing++
+	if b := paintutil.NativeTokens(n, prefs); b == a || b.Native.Spacing != n.Spacing {
+		t.Error("native mutation missed by opaque snapshot")
+	}
+}
+
+func TestObservedOverrideTracksPreferences(t *testing.T) {
+	ui.TakeTurn(t)
+	n := ui.NewSignal(ui.LightTheme())
+	var watched, painted *theme.Tokens
+	var reader ui.Reader[*theme.Tokens]
+	tt := ui.NewTester(func() {
+		ui.Themed(n).Children(func() {
+			reader = paintutil.ObserveThemeOn(ui.Box().Style(s.Size(24)), func(_ *ui.Painter, _ ui.Rect, tok *theme.Tokens) { painted = tok })
+			ui.Watch(reader.Get, func(v, _ *theme.Tokens) { watched = v })
+		})
+	}, 64, 64)
+	defer tt.Close()
+	n.Set(ui.DarkTheme())
+	tt.Frame()
+	tt.Frame()
+	for _, prefs := range []ui.Preferences{{HighContrast: true}, {ReduceTransparency: true}, {}} {
+		tt.SetPreferences(prefs)
+		tt.Frame()
+		tt.Frame()
+		for i, v := range []*theme.Tokens{watched, reader.Peek(), painted} {
+			if !v.Native.Dark || v.HighContrast != prefs.HighContrast || v.ReduceTransparency != prefs.ReduceTransparency {
+				t.Errorf("path %d: dark=%v high contrast=%v reduce transparency=%v", i, v.Native.Dark, v.HighContrast, v.ReduceTransparency)
+			}
 		}
 	}
 }

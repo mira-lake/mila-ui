@@ -2,15 +2,14 @@ package inlineedit
 
 import (
 	"math"
-	"slices"
 	"strconv"
-	"strings"
 	"time"
 
 	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -141,9 +140,10 @@ func (v *documentView) bindPanel(panel ui.Element, above bool) {
 		return
 	}
 	size := c.Size()
+	bounds := overlay.WatchAnchorLayout(v.anchor).Bounds()
 	panel.Children(func() {
 		ui.ScrollView().Style(st.Width(st.Fill), st.MinHeight(0), st.Padding(4), st.MaxHeight(func() float32 {
-			r := v.anchor.Bounds()
+			r := bounds.Get()
 			return max(24, max(r.Y, size.Get().Height-r.Y-r.H)-54)
 		})).Children(content)
 	})
@@ -233,15 +233,14 @@ func (a *controls) prompt() {
 		ui.Text(msg).Style(paintutil.LabelSize(a.tokens), paintutil.DangerText(a.tokens)).Role(ui.RoleAlert)
 	}
 	draft := s.instruction()
+	var submit func(string)
+	if a.OnRequest != nil {
+		submit = func(text string) { a.submit(text) }
+	}
 	a.field = input.ActionInput(draft, input.ActionInputOptions{
 		Input:  input.Options{Label: a.label(a.Labels.Instruction, "Instruction"), Placeholder: a.label(a.Labels.Placeholder, "Placeholder")},
 		Action: a.label(a.Labels.Submit, "Submit"), Icon: icons.ArrowUp, IconOnly: true,
-		OnSubmit: func(text string) {
-			if strings.TrimSpace(text) == "" || a.OnRequest == nil {
-				return
-			}
-			a.submit(text)
-		},
+		OnSubmit: submit,
 	})
 	a.documentView.promptField = a.field
 	ui.OnCleanup(func() {
@@ -286,10 +285,10 @@ func (a *controls) prompt() {
 func (a *controls) presets() []Preset {
 	_ = a.state.presetsRevision().Get()
 	if a.state.hasPresets {
-		return slices.Clone(a.state.presets)
+		return a.state.presets
 	}
 	if a.Presets != nil {
-		return slices.Clone(a.Presets)
+		return a.Presets
 	}
 	var out []Preset
 	for _, key := range []string{"Shorter", "Grammar", "Formal"} {
