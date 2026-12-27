@@ -491,7 +491,7 @@ func Mount(
 						return
 					}
 					prefHidden := prefixInView != nil && !prefixInView.Peek()
-					still := avail.Instant.Peek() || p.Disabled() || avail.DisabledNow() || p.ReduceMotion() || prefHidden || !paintutil.PaintActive(c, uiBox, p.Visible())
+					still := avail.Instant.Peek() || p.Disabled() || p.ReduceMotion() || prefHidden || !paintutil.PaintActive(c, uiBox, p.Visible())
 					cfg.Decorate(p, fp, uiBox, e.item, col, still)
 				}
 				cell.Draw(func(p *ui.Painter, r ui.Rect) {
