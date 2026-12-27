@@ -46,7 +46,6 @@ func (s *State) invalidateDisplaySync() {
 	s.ed.highlightRangesValid = false
 	s.ed.highlightRanges = nil
 	s.ed.cachedMetaValid = false
-	s.ed.cachedMetaText = ""
 	s.ed.lastDispCaret = -1
 }
 
@@ -103,7 +102,6 @@ func (s *State) restoreArchivedDisplaySnapshot(rawDisplay string) bool {
 		ensureAttachmentAnchorsFromRefs(s, s.ed.refs)
 		s.ed.pillProjValid = false
 		s.ed.cachedMetaValid = false
-		s.ed.cachedMetaText = ""
 		return true
 	}
 	return false
@@ -134,7 +132,6 @@ func (s *State) restoreArchivedRefsIfMatched() {
 			s.ed.refs = validated
 			ensureAttachmentAnchorsFromRefs(s, s.ed.refs)
 			s.ed.cachedMetaValid = false
-			s.ed.cachedMetaText = ""
 		}
 		return
 	}

@@ -68,6 +68,23 @@ func TestAttachPressReplacement(t *testing.T) {
 	})
 }
 
+func TestAttachPressInclusionChange(t *testing.T) {
+	st := composer.NewState()
+	card := st.AddDraftAttachment(composer.QueuedAttachment{ID: "doc", Name: "doc.txt"})
+	changed := false
+	tt := attachDuringInput(t, st, composer.Options{}, ui.InputPointerUp, func() {
+		// Returning to the original selection keeps the same chip mounted.
+		st.ToggleDraftAttachmentIncluded(card.ID)
+		changed = st.ToggleDraftAttachmentIncluded(card.ID)
+	})
+	pt := tt.MustFind("doc.txt").Center()
+	tt.Press(pt, 0)
+	tt.Release(pt)
+	if !changed || !st.IsDraftAttachmentIncluded(card.ID) {
+		t.Fatal("release toggled a card after its selection changed")
+	}
+}
+
 func TestAttachFileRemovalNotification(t *testing.T) {
 	for _, mode := range []string{"dock", "already removed"} {
 		t.Run(mode, func(t *testing.T) {

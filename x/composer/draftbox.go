@@ -303,10 +303,6 @@ func (s *State) SelectDraftSlot(index int) bool {
 		return false
 	}
 
-	if files != s.draftFiles() || files != nil && (files.Len() != 0 || files.PendingAsync()) {
-		curFileStash.discard()
-		return false
-	}
 	s.invalidateAttachmentViewer()
 
 	need := max(cur, index) + 1

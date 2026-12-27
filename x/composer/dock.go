@@ -750,15 +750,10 @@ func renderDockScope(state *State, o resolvedOptions, tokens ui.Reader[*theme.To
 					return state.canInteract != nil && state.canInteract() && available()
 				}, func() {
 					defer state.Refresh()
-					allIncluded := includedCount == len(draftAtts)
-					if state.att.draftExcludedIDs == nil {
-						state.att.draftExcludedIDs = make(map[string]bool)
-					}
+					excludeAll := includedCount == len(draftAtts)
 					for _, a := range draftAtts {
-						if allIncluded {
-							state.att.draftExcludedIDs[a.ID] = true
-						} else {
-							delete(state.att.draftExcludedIDs, a.ID)
+						if state.att.draftExcludedIDs[a.ID] != excludeAll {
+							state.toggleDraftCard(a.ID)
 						}
 					}
 					state.notifyCardEdit(state.Text, o)

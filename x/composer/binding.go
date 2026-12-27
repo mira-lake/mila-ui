@@ -445,10 +445,6 @@ func (b *composerBinding) observe() {
 
 func (b *composerBinding) prepareFrame(f *composerFrame) bool {
 	st, o, c := b.state, f.o, b.ctx
-	if o.readOnly {
-		st.att.dragActive = false
-		st.att.fileRefDragActive = false
-	}
 	if o.disabled {
 		st.retireTransientUI()
 		if ctx := o.Toolbar.Context.State; ctx != nil {

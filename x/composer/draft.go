@@ -314,6 +314,7 @@ func (s *State) ToggleDraftAttachmentIncluded(id string) bool {
 }
 
 func (s *State) toggleDraftCard(id string) bool {
+	s.tray.draftBox.cardRevision++
 	if s.att.draftExcludedIDs == nil {
 		s.att.draftExcludedIDs = make(map[string]bool)
 	}

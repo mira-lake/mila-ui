@@ -197,10 +197,12 @@ func (s *State) restoreStashedFiles(files *dropzone.State, fileStash draftFileSt
 }
 
 func (s *State) captureDraftSnapshot(stash bool) (composercore.DraftSnapshot, draftFileStash, bool) {
-	if !s.syncActionDraft(s.Text, s.draftFiles()) {
+	files, checkout := s.draftFiles(), s.orch.orchestration.Checkout
+	// Removing an anchor can start file preparation or replace the checkout.
+	if !s.syncActionDraft(s.Text, files) || files != s.draftFiles() ||
+		files.PendingAsync() || checkout != s.orch.orchestration.Checkout {
 		return composercore.DraftSnapshot{}, draftFileStash{}, false
 	}
-	files := s.draftFiles()
 	var attachments []QueuedAttachment
 	var excluded []string
 	var fileStash draftFileStash

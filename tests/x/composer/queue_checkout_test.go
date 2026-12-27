@@ -1,6 +1,7 @@
 package composer_test
 
 import (
+	"image/color"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -119,6 +120,48 @@ func TestQueueCheckoutReentry(t *testing.T) {
 				}
 			} else if len(cards) != 0 {
 				t.Errorf("included = %v", cards)
+			}
+		})
+	}
+}
+
+func TestQueueCheckoutPreparationDuringSync(t *testing.T) {
+	for _, action := range []string{"switch", "commit"} {
+		t.Run(action, func(t *testing.T) {
+			st := composer.NewState()
+			files := dropzone.NewState()
+			t.Cleanup(files.Close)
+			png := makeTestPNG(t, 64, 64, color.RGBA{A: 255})
+			started := false
+			attachHarness(t, st, composer.Options{Attachments: composer.AttachmentOptions{
+				Files: files,
+				Dropzone: dropzone.Options{OnChange: func(items []dropzone.ItemSummary) {
+					if len(items) == 0 && !started {
+						started = files.EnqueuePNGBytes(nil, "new.png", png)
+					}
+				}},
+			}})
+			first := st.EnqueueSubmission(composer.SubmitEvent{
+				Text:        "[doc]",
+				References:  []composer.Reference{{Trigger: composer.TriggerAttachment, Category: "file", ID: "doc", Token: "[doc]", RuneEnd: 5}},
+				Attachments: []dropzone.ItemSummary{{ID: "doc", Name: "doc.txt"}},
+			})
+			next := st.EnqueueBlock("next", nil, nil)
+			if !st.CheckoutBlock(first.ID) || !files.HasItem("doc") || started {
+				t.Fatal("expected checkout with the original file")
+			}
+			// Removing the anchor during reconciliation starts another preparation.
+			st.Text = "edited"
+			finish := st.CommitCheckout
+			if action == "switch" {
+				finish = func() bool { return st.CheckoutBlock(next.ID) }
+			}
+			if ok := finish(); ok || !started || !files.PendingAsync() || st.CheckedOutBlockID() != first.ID || st.Text != "edited" {
+				t.Fatalf("ok=%t started=%t pending=%t checkout=%q text=%q", ok, started, files.PendingAsync(), st.CheckedOutBlockID(), st.Text)
+			}
+			files.FlushAsync()
+			if files.Len() != 1 || files.Items()[0].Name != "new.png" || !finish() {
+				t.Fatal("could not finish checkout with the prepared image")
 			}
 		})
 	}

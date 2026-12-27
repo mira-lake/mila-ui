@@ -223,7 +223,6 @@ type editorState struct {
 	lastDisableShortRefs bool
 	shortRefSyncNeeded   bool
 	cachedMetaValid      bool
-	cachedMetaText       string
 	cachedMetaRefLen     int
 	cachedRuneLen        int
 	cachedFullTokens     bool
@@ -293,16 +292,15 @@ type attachmentState struct {
 }
 
 type trayState struct {
-	draftBox             draftBoxState
-	sendMenuOpen         bool
-	plusMenuOpen         bool
-	focusPin             string
-	execState            modelpicker.State
-	dockDefaultApplied   bool
-	lastDefaultCollapsed bool
-	dockScopeOpen        bool
-	dockScroll           *ui.ScrollState
-	lastEscapeStopAt     time.Time
+	draftBox           draftBoxState
+	sendMenuOpen       bool
+	plusMenuOpen       bool
+	focusPin           string
+	execState          modelpicker.State
+	dockDefaultApplied bool
+	dockScopeOpen      bool
+	dockScroll         *ui.ScrollState
+	lastEscapeStopAt   time.Time
 }
 
 type orchestrationState struct {
