@@ -11,7 +11,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/composerface"
-	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -21,6 +20,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/imageviewer"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -211,7 +211,7 @@ func renderDockCollapseToggle(
 ) ui.Element {
 
 	if collapsed {
-		tip := i18n.Text("composerDockExpand", map[string]any{"count": visibleCount})
+		tip := composerText("composerDockExpand", map[string]any{"count": visibleCount})
 		btn := button.Button(fmt.Sprintf("%d", visibleCount), button.Options{
 			Style: button.Style{
 				Size:    button.Compact,
@@ -241,7 +241,7 @@ func renderDockCollapseToggle(
 		return btn
 	}
 
-	tip := i18n.Text("composerDockCollapse", nil)
+	tip := composerText("composerDockCollapse", nil)
 	btn := button.Button(tip, button.Options{
 		Icon: func() *ui.SVG { return backwardChevron(dir.Get()) },
 		Style: button.Style{
@@ -275,9 +275,9 @@ func renderDockCollapseToggle(
 }
 
 func renderDockOverflowCue(state *State, o resolvedOptions, dir ui.Reader[ui.Direction], tok theme.Tokens, scroll ui.Element, hidden int) {
-	tip := i18n.Text("composerDockScrollMore", nil)
+	tip := composerText("composerDockScrollMore", nil)
 	if hidden > 0 {
-		tip = i18n.Text("composerDockOverflow", map[string]any{"count": hidden})
+		tip = composerText("composerDockOverflow", map[string]any{"count": hidden})
 	}
 
 	style := button.Style{Size: button.Compact, Variant: button.Neutral}
@@ -339,20 +339,21 @@ func maskDockEdges(scroll ui.Element, pos *ui.ScrollState, width float32, ink s.
 }
 
 type dockChip struct {
-	text, tooltip, label string
-	status               string
-	failed               bool
-	glyph                func()
-	bodyAction           func(*imageviewer.Trigger)
-	cursor               s.CursorShape
-	popup                ui.Popup
-	expanded             ui.Reader[bool]
-	excluded             bool
-	bg, border, fg       s.Color
-	retryLabel           string
-	retry                func()
-	removeLabel          string
-	remove               func()
+	text           string
+	tooltip, label prop.Text
+	status         string
+	failed         bool
+	glyph          func()
+	bodyAction     func(*imageviewer.Trigger)
+	cursor         s.CursorShape
+	popup          ui.Popup
+	expanded       ui.Reader[bool]
+	excluded       bool
+	bg, border, fg s.Color
+	retryLabel     prop.Text
+	retry          func()
+	removeLabel    prop.Text
+	remove         func()
 }
 
 type dockPressTarget struct {
@@ -512,7 +513,7 @@ func renderDockChip(state *State, key string, tok theme.Tokens, palette composer
 	return chip
 }
 
-func renderDockIconButton(tok theme.Tokens, label string, icon *ui.SVG, color s.Color) ui.Element {
+func renderDockIconButton(tok theme.Tokens, label prop.Text, icon *ui.SVG, color s.Color) ui.Element {
 	b := button.IconButton(label, icon, button.Style{
 		Size:    button.Mini,
 		Variant: button.Quiet,
@@ -526,15 +527,16 @@ func renderDockIconButton(tok theme.Tokens, label string, icon *ui.SVG, color s.
 }
 
 func renderDockDraftAttachment(state *State, files *dropzone.State, viewer *imageviewer.State, att QueuedAttachment, preview dropzone.ItemSummary, o resolvedOptions, tok theme.Tokens, palette composerPalette) ui.Element {
+	tip := att.Name
+	if att.Subtitle != "" {
+		tip += " · " + att.Subtitle
+	}
 	spec := dockChip{
 		text:     att.Name,
-		label:    att.Name,
-		tooltip:  att.Name,
+		label:    readers.Fixed(att.Name),
+		tooltip:  readers.Fixed(tip),
 		excluded: state.att.draftExcludedIDs[att.ID],
 		cursor:   s.CursorPointer,
-	}
-	if att.Subtitle != "" {
-		spec.tooltip += " · " + att.Subtitle
 	}
 	switch att.Kind {
 	case "image":
@@ -565,7 +567,7 @@ func renderDockDraftAttachment(state *State, files *dropzone.State, viewer *imag
 	}
 	if !o.disabled && !o.readOnly {
 		spec.bodyAction = func(*imageviewer.Trigger) { state.toggleDraftCard(att.ID); state.notifyCardEdit(state.Text, o) }
-		spec.removeLabel = i18n.Text("composerAttachmentRemove", map[string]any{"name": att.Name})
+		spec.removeLabel = composerText("composerAttachmentRemove", map[string]any{"name": att.Name})
 		spec.remove = func() {
 			prevText := state.Text
 			if !state.removeDraftAttachment(att.ID) {
@@ -582,7 +584,7 @@ func renderDockDraftAttachment(state *State, files *dropzone.State, viewer *imag
 		}
 	}
 	if !o.disabled && viewer != nil && preview.Thumbnail != nil {
-		spec.label = i18n.Text("composerAttachmentInspectImage", map[string]any{"name": att.Name})
+		spec.label = composerText("composerAttachmentInspectImage", map[string]any{"name": att.Name})
 		spec.cursor = s.CursorZoomIn
 		spec.bodyAction = func(handle *imageviewer.Trigger) { openAttachmentImage(state, files, viewer, preview, handle, att.ID) }
 	}
@@ -619,7 +621,7 @@ func renderDockReference(state *State, ref composercore.TrackedRef, idx int, arm
 	}
 	spec := dockChip{
 		text:    label,
-		tooltip: formatReferenceTooltip(ref),
+		tooltip: readers.Fixed(formatReferenceTooltip(ref)),
 		bg:      tone.Surface,
 		border:  tone.Border,
 		fg:      accent,
@@ -633,7 +635,7 @@ func renderDockReference(state *State, ref composercore.TrackedRef, idx int, arm
 	}
 	if !o.disabled && !o.readOnly {
 		removeLabel := strings.TrimPrefix(label, string(composercore.TriggerRune(ref.Trigger)))
-		spec.removeLabel = i18n.Text("composerCompletionRemoveRef", map[string]any{"label": removeLabel})
+		spec.removeLabel = composerText("composerCompletionRemoveRef", map[string]any{"label": removeLabel})
 		spec.remove = func() {
 			prevText := state.Text
 			removeTrackedReferenceAt(state, idx)
@@ -668,7 +670,7 @@ func renderDockScope(state *State, o resolvedOptions, tokens ui.Reader[*theme.To
 		}
 	}
 
-	tip := i18n.Text("composerDockScopeTooltip", nil)
+	tip := composerText("composerDockScopeTooltip", nil)
 	opts := button.Options{
 		Style: button.Style{
 			Size:    button.Compact,
@@ -714,7 +716,7 @@ func renderDockScope(state *State, o resolvedOptions, tokens ui.Reader[*theme.To
 			Gap:       6,
 		}, func() {
 			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(8)).Children(func() {
-				ui.Text(i18n.Text("composerDockScopeTitle", nil)).
+				ui.Text(composerText("composerDockScopeTitle", nil)).
 					Style(s.FontSize(tok.Typography.Caption), s.FontWeight(600), s.TextColor(tok.Text.Muted), s.SingleLine(true))
 				ui.Textf("%d/%d", includedCount, len(draftAtts)).
 					Style(s.FontSize(tok.Typography.Caption), s.FontWeight(600), s.FontFeatures("tnum"), s.TextColor(tok.Action.InlineText), s.SingleLine(true))
@@ -740,7 +742,7 @@ func renderDockScope(state *State, o resolvedOptions, tokens ui.Reader[*theme.To
 
 			divider.Divider(divider.Options{Decorative: true}).Style(s.Margin(2, 0))
 			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(6)).Children(func() {
-				tog := button.Button(i18n.Text("composerDockToggleAll", nil), button.Options{
+				tog := button.Button(composerText("composerDockToggleAll", nil), button.Options{
 					Style: button.Style{
 						Size:    button.Compact,
 						Variant: button.Neutral,
@@ -759,7 +761,7 @@ func renderDockScope(state *State, o resolvedOptions, tokens ui.Reader[*theme.To
 					state.notifyCardEdit(state.Text, o)
 				})
 
-				done := button.Button(i18n.Text("composerDockDone", nil), button.Options{
+				done := button.Button(composerText("composerDockDone", nil), button.Options{
 					Style: button.Style{
 						Size:    button.Compact,
 						Variant: button.Primary,
@@ -795,7 +797,6 @@ type dockKey struct {
 	files, revision                                                   uint64
 	armed                                                             int
 	showRefs, collapsed, preparing, disabled, readOnly, plan, reduced bool
-	locale                                                            string
 }
 
 func sameDockRef(a, b composercore.TrackedRef) bool {
@@ -817,7 +818,7 @@ func (b *composerBinding) dock() {
 			tok: f.tok, files: f.files.Version(), revision: st.ed.draftRevision,
 			armed: f.armed, showRefs: f.o.dockShowReferences, collapsed: st.DockCollapsed,
 			preparing: f.preparing, disabled: f.o.disabled, readOnly: f.o.readOnly,
-			plan: f.plan, reduced: f.reduced, locale: b.ctx.Locale(),
+			plan: f.plan, reduced: f.reduced,
 		}
 		var visible []composercore.TrackedRef
 		if next.showRefs {

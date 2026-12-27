@@ -8,12 +8,12 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
-	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -90,22 +90,20 @@ func renderOrchBlockPill(
 	}
 	activeHint := ui.NewSignal(&orchActionHint{})
 
-	pillAccLabel := blk.ShortLabel(24)
+	pill := ui.Row().Style(s.Width(pillW), s.Height(orchPillHeight), s.Padding(0, orchPillInset), s.Radius(tok.Radius.Control), s.Align(s.Center), s.NoShrink(true)).Role(ui.RoleGroup)
+	short := blk.ShortLabel(24)
 	switch {
 	case isBarrier:
-		pillAccLabel = blk.Label + " · " + i18n.Text("composerOrchBarrierBadge", nil)
+		pill.Label(orchBarrierLabel(blk.Label))
 	case isBatch:
-		if pillAccLabel == "" {
-			pillAccLabel = i18n.Text("composerOrchBatchDefaultLabel", nil)
-		}
-		pillAccLabel = fmt.Sprintf("%s · %s", pillAccLabel, formatBatchFraction(batchProg))
+		title := orchLabel(short, "composerOrchBatchDefaultLabel")
+		frac := formatBatchFraction(batchProg)
+		pill.Label(composerDetail(title, prop.Str(frac)))
 	case access.callback:
-		pillAccLabel = i18n.Text("composerOrchCallbackBadge", nil) + " · " + pillAccLabel
+		pill.Label(composerDetail(composerText("composerOrchCallbackBadge", nil), prop.Str(short)))
 	default:
-		pillAccLabel = fmt.Sprintf("#%d %s", turnIdx, pillAccLabel)
+		pill.Label(fmt.Sprintf("#%d %s", turnIdx, short))
 	}
-
-	pill := ui.Row().Style(s.Width(pillW), s.Height(orchPillHeight), s.Padding(0, orchPillInset), s.Radius(tok.Radius.Control), s.Align(s.Center), s.NoShrink(true)).Role(ui.RoleGroup).Label(pillAccLabel)
 	if !o.disabled {
 		pill.Focusable()
 		if state.orch.orchFocusID == blk.ID {
@@ -255,13 +253,13 @@ func renderOrchBlockPill(
 						s.Align(s.Center), s.Justify(s.End), s.Gap(orchMicroBtnGap), s.Opacity(expandT.Get)).PassThrough(true).Disabled(func() bool { return !hovered() })
 				actionCount := 0
 				tray.Children(func() {
-					action := func(key string, icon *ui.SVG, label string, tone theme.Tone, onClick func()) {
+					action := func(key string, icon *ui.SVG, labelKey string, tone theme.Tone, onClick func()) {
 						actionCount++
-						renderOrchMicroAction(state, blk.ID, tok, key+keyPart(blk.ID), icon, label, tone, activeHint, onClick)
+						renderOrchMicroAction(state, blk.ID, tok, key+keyPart(blk.ID), icon, composerText(labelKey, nil), tone, activeHint, onClick)
 					}
 					if access.checkedOut {
 						action("cancel-", icons.CornerUpLeft(),
-							i18n.Text("composerOrchCancelCheckout", nil), tok.Status.Info, func() {
+							"composerOrchCancelCheckout", tok.Status.Info, func() {
 								if state.CancelCheckout() && o.Orchestration.OnChange != nil {
 									o.Orchestration.OnChange()
 								}
@@ -277,7 +275,7 @@ func renderOrchBlockPill(
 							_, steerTone, _ = batchPillTone(tok, batchProg)
 						}
 						action("steer-", icons.Zap(),
-							i18n.Text(steerLabel, nil), steerTone, func() {
+							steerLabel, steerTone, func() {
 								if popped, ok := state.SteerBlock(blk.ID); ok {
 									if o.Orchestration.OnSteer != nil {
 										o.Orchestration.OnSteer(popped)
@@ -293,14 +291,14 @@ func renderOrchBlockPill(
 						neutralAction.SurfaceHover = tok.Surface.Pressed
 						neutralAction.Text = tok.Text.Primary
 						action("edit-", icons.Checkout(),
-							i18n.Text("composerOrchCheckout", nil), neutralAction, func() {
+							"composerOrchCheckout", neutralAction, func() {
 								if state.CheckoutBlock(blk.ID) && o.Orchestration.OnChange != nil {
 									o.Orchestration.OnChange()
 								}
 							})
 						if isMerged {
 							action("split-", icons.Ungroup(),
-								i18n.Text("composerOrchSplit", nil), neutralAction, func() {
+								"composerOrchSplit", neutralAction, func() {
 									if state.SplitBlock(blk.ID) && o.Orchestration.OnChange != nil {
 										o.Orchestration.OnChange()
 									}
@@ -309,7 +307,7 @@ func renderOrchBlockPill(
 					}
 					if !isSystem {
 						action("rm-", icons.X(),
-							i18n.Text("composerOrchRemove", nil), tok.Status.Danger, func() {
+							"composerOrchRemove", tok.Status.Danger, func() {
 								if _, ok := state.RemoveBlock(blk.ID); !ok {
 									return
 								}
@@ -418,7 +416,7 @@ func renderOrchPillContent(blk composercore.TurnBlock, turnIdx int, access orchB
 		switch {
 		case access.checkedOut:
 			ui.Icon(icons.Pencil()).Style(s.Width(11), s.Height(11), s.TextColor(textCol), s.NoShrink(true)).AccessHidden(true)
-			label := i18n.Text("composerOrchEditingPill", map[string]any{"index": turnIdx})
+			label := composerText("composerOrchEditingPill", map[string]any{"index": turnIdx})
 			ui.Text(label).Style(s.FontSize(tok.Typography.Caption), s.FontWeight(600), s.TextColor(textCol), s.MinWidth(0), s.Shrink(1), s.SingleLine(true), s.Ellipsis("…"))
 		case blk.Kind == composercore.TurnBlockBarrier:
 			ui.Icon(icons.Zap()).Style(s.Width(11), s.Height(11), s.TextColor(tok.Text.Muted), s.NoShrink(true)).AccessHidden(true)
@@ -431,10 +429,7 @@ func renderOrchPillContent(blk composercore.TurnBlock, turnIdx int, access orchB
 				iconCol = tok.Text.Muted
 			}
 			ui.Icon(bIcon).Style(s.Width(11), s.Height(11), s.TextColor(iconCol), s.NoShrink(true)).AccessHidden(true)
-			label := blk.ShortLabel(0)
-			if label == "" {
-				label = i18n.Text("composerOrchBatchDefaultLabel", nil)
-			}
+			label := orchLabel(blk.ShortLabel(0), "composerOrchBatchDefaultLabel")
 			ui.Text(label).Style(s.FontSize(tok.Typography.Caption), s.FontWeight(500), s.TextColor(textCol), s.MinWidth(0), s.Shrink(1), s.SingleLine(true), s.Ellipsis("…"))
 
 			stroked := tok.Traits.StrokeElevation && !silent
@@ -458,10 +453,7 @@ func renderOrchPillContent(blk composercore.TurnBlock, turnIdx int, access orchB
 			}
 		case access.callback:
 			ui.Icon(icons.Bot()).Style(s.Width(11), s.Height(11), s.TextColor(tok.Status.Info.Text), s.NoShrink(true)).AccessHidden(true)
-			label := blk.ShortLabel(0)
-			if label == "" {
-				label = i18n.Text("composerOrchCallbackBadge", nil)
-			}
+			label := orchLabel(blk.ShortLabel(0), "composerOrchCallbackBadge")
 			ui.Text(label).Style(s.FontSize(tok.Typography.Caption), s.FontWeight(500), s.TextColor(textCol), s.MinWidth(0), s.Shrink(1), s.SingleLine(true), s.Ellipsis("…"))
 			if len(blk.Messages) > 1 {
 				tag.Tag(fmt.Sprintf("+%d", len(blk.Messages)), tag.Options{
@@ -508,7 +500,7 @@ func renderOrchMicroAction(
 	tok theme.Tokens,
 	key string,
 	icon *ui.SVG,
-	label string,
+	label func() string,
 	tone theme.Tone,
 	activeHint *ui.Signal[*orchActionHint],
 	onClick func(),
@@ -523,7 +515,7 @@ func renderOrchMicroAction(
 	update := func(on bool) {
 		if on {
 			activeHint.Set(hint)
-		} else if activeHint.Peek().label == label {
+		} else if activeHint.Peek() == hint {
 			activeHint.Set(&orchActionHint{})
 		}
 	}

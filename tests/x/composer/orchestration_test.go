@@ -14,6 +14,7 @@ import (
 )
 
 type orchFixture struct {
+	builds    int
 	update    func()
 	state     *composer.State
 	placement composer.OrchestrationPlacement
@@ -33,6 +34,7 @@ func setupOrchestration(t testing.TB, width, height int, configure func(*orchFix
 		configure(f)
 	}
 	tt := testkit.NewDeferred(t, func() {
+		f.builds++
 		c := ui.Current()
 		rev := ui.NewSignal(0)
 		f.update = func() { rev.Set(rev.Peek() + 1) }
@@ -732,5 +734,149 @@ func TestQueueNarrowScrollPreviewAndRemovalFocus(t *testing.T) {
 	tt.Key(0, ui.KeyEnter)
 	if f.changes != 3 || len(f.state.OrchestrationBlocks()) != 0 || !tt.Focused("Message composer") {
 		t.Fatal("removing the last block should return focus to the editor")
+	}
+}
+
+func TestOrchestrationLocalePreservesFocus(t *testing.T) {
+	f, tt := setupOrchestration(t, 760, 480, func(f *orchFixture) {
+		f.state.EnqueueBlock("alpha", nil, nil)
+		f.state.EnqueueBarrier("/compact")
+	})
+	if err := tt.Focus("#1 alpha"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(200 * time.Millisecond)
+	before := f.builds
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	if f.builds != before {
+		t.Errorf("switching locale with preview rebuilt view %d -> %d", before, f.builds)
+	}
+	if !tt.Focused("#1 alpha") || !tt.HasText("独立待发") || !tt.HasText("编排") {
+		t.Fatalf("queue focus or preview lost after locale switch: %v", tt.Texts())
+	}
+	if !f.state.CheckoutBlock(f.state.OrchestrationBlocks()[0].ID) {
+		t.Fatal("checkout failed")
+	}
+	tt.Frame()
+	if err := tt.Focus("Esc 取消"); err != nil {
+		t.Fatal(err)
+	}
+	before = f.builds
+	tt.SetLocale("en")
+	tt.Frame()
+	if f.builds != before {
+		t.Errorf("switching locale during checkout rebuilt view %d -> %d", before, f.builds)
+	}
+	if !tt.Focused("Esc · Cancel") || !tt.HasText("Enter · Save") {
+		t.Fatalf("checkout actions after locale switch: %v", tt.Texts())
+	}
+}
+
+func TestOrchestrationLocalePreservesOverview(t *testing.T) {
+	_, tt := setupOrchestration(t, 760, 480, func(f *orchFixture) {
+		f.state.EnqueueBlock("alpha", nil, nil)
+		for range 12 {
+			f.state.EnqueueBlock("next", nil, nil)
+		}
+	})
+	click(t, tt, "Manage queue and batch merge")
+	row, ok := tt.AccessByRole(ui.RoleCheckBox, "#1 alpha")
+	if !ok {
+		t.Fatal("missing overview checkbox")
+	}
+	tt.ClickAt(row.Bounds.Center())
+	if !tt.HasText("1 selected") {
+		t.Fatal("overview did not select the first row")
+	}
+	tt.Scroll(row.Bounds.Center(), 0, 160)
+	tt.Advance(200 * time.Millisecond)
+	before, ok := tt.AccessByRole(ui.RoleCheckBox, "#6 next")
+	if !ok || before.Offscreen {
+		t.Fatal("missing scrolled row")
+	}
+	if first, ok := tt.AccessByRole(ui.RoleCheckBox, "#1 alpha"); !ok || !first.Checked || !first.Offscreen {
+		t.Fatalf("expected the checked row above the viewport, got %+v", first)
+	}
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	if first, ok := tt.AccessByRole(ui.RoleCheckBox, "#1 alpha"); !ok || !first.Checked || !first.Offscreen {
+		t.Fatalf("locale switch lost selection or reset scroll: %+v", first)
+	}
+	if !tt.HasText("已选 1") || !tt.HasText("1 条") || !tt.HasText("合并所选") {
+		t.Fatalf("localized overview lost selection: %v", tt.Texts())
+	}
+	// Localized lines have different heights. Compare the same row after a round trip.
+	tt.SetLocale("en")
+	tt.Frame()
+	after, ok := tt.AccessByRole(ui.RoleCheckBox, "#6 next")
+	if !ok || after.Bounds != before.Bounds || !tt.HasText("1 selected") {
+		t.Fatalf("overview row moved from %v to %v or lost selection: %v", before.Bounds, after.Bounds, tt.Texts())
+	}
+}
+
+func TestOrchestrationLocaleWithDraftAttachments(t *testing.T) {
+	for _, count := range []int{1, 8} {
+		f, tt := setupOrchestration(t, 640, 480, func(f *orchFixture) {
+			f.state.EnqueueBlock("alpha", nil, nil)
+			for range count {
+				f.state.AddDraftAttachment(composer.QueuedAttachment{Kind: "file", Name: "document.md"})
+			}
+		})
+		tt.Frame()
+		before := f.builds
+		tt.SetLocale("zh-Hans")
+		tt.Frame()
+		if _, ok := tt.AccessByRole(ui.RoleButton, "勾选本次发送携带的附件与引用"); !ok {
+			t.Errorf("missing translated attachment selector with %d attachments", count)
+		}
+		if f.builds != before {
+			t.Errorf("switching locale with %d attachments rebuilt view %d -> %d", count, before, f.builds)
+		}
+	}
+}
+
+func TestOrchestrationLocaleKeepsScrolledAttachmentScope(t *testing.T) {
+	_, tt := setupOrchestration(t, 640, 480, func(f *orchFixture) {
+		for _, name := range []string{"first.md", "second.md", "third.md", "fourth.md", "fifth.md", "sixth.md", "seventh.md", "last.md"} {
+			f.state.AddDraftAttachment(composer.QueuedAttachment{Kind: "file", Name: name})
+		}
+	})
+	tt.Frame()
+	first, ok := tt.Find("first.md")
+	if !ok {
+		t.Fatal("missing first attachment")
+	}
+	// Stay away from the scroll limit since translated toolbar actions change the viewport width.
+	tt.Scroll(first.Center(), 200, 0)
+	tt.Advance(200 * time.Millisecond)
+	if n, ok := tt.AccessByRole(ui.RoleButton, "Remove first.md"); !ok || !n.Offscreen {
+		t.Fatal("first attachment did not scroll out of view")
+	}
+	middle, ok := tt.AccessByRole(ui.RoleButton, "Remove fourth.md")
+	if !ok || middle.Offscreen {
+		t.Fatal("missing middle attachment")
+	}
+	click(t, tt, "Select attachments and references for next send")
+	if err := tt.Focus("Toggle all"); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.Focused("Toggle all") {
+		t.Fatal("scope did not take focus")
+	}
+	before := dockBuilds(tt)
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	tt.Frame()
+	if !tt.HasText("本次发送携带范围") || !tt.Focused("全选 / 反选") {
+		t.Errorf("attachment scope lost its title or focus after locale switch: %v", tt.Texts())
+	}
+	if after := dockBuilds(tt); before == 0 || after != before {
+		t.Errorf("attachment dock builds on locale switch: %d -> %d", before, after)
+	}
+	tt.Key(0, ui.KeyEscape)
+	after, ok := tt.AccessByRole(ui.RoleButton, "移除 fourth.md")
+	if !ok || middle.Bounds != after.Bounds {
+		t.Errorf("scrolled attachment moved from %v to %v", middle.Bounds, after.Bounds)
 	}
 }
