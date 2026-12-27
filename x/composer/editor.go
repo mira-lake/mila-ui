@@ -41,9 +41,12 @@ func (s *State) invalidateDisplaySync() {
 	s.ed.pillProjKey = pillProjCacheKey{}
 	s.ed.pillProjValid = false
 	s.ed.pillProjRevision++
+	s.ed.inlinePills.clearHover()
+	s.ed.inlinePills.rendered = nil
 	s.ed.highlightRangesValid = false
 	s.ed.highlightRanges = nil
 	s.ed.cachedMetaValid = false
+	s.ed.cachedMetaText = ""
 	s.ed.lastDispCaret = -1
 }
 
@@ -53,9 +56,6 @@ func (s *State) archiveRefsSnapshot(text, display string, refs []composercore.Tr
 	}
 	if display == "" {
 		display = text
-	}
-	if n := len(s.ed.refArchive); n > 0 && s.ed.refArchive[n-1].text == text && s.ed.refArchive[n-1].display == display && len(s.ed.refArchive[n-1].refs) == len(refs) {
-		return
 	}
 	entry := refArchiveEntry{
 		text:    text,
@@ -103,6 +103,7 @@ func (s *State) restoreArchivedDisplaySnapshot(rawDisplay string) bool {
 		ensureAttachmentAnchorsFromRefs(s, s.ed.refs)
 		s.ed.pillProjValid = false
 		s.ed.cachedMetaValid = false
+		s.ed.cachedMetaText = ""
 		return true
 	}
 	return false
@@ -117,18 +118,23 @@ func (s *State) restoreArchivedRefsIfMatched() {
 		if entry.text != s.Text {
 			continue
 		}
-		candidates := make([]composercore.TrackedRef, 0, len(entry.refs))
+		// Literal text has no provenance. Only reattach backed attachment
+		// anchors, preserving the identities of surviving ordinary references.
+		candidates := s.ed.refs
 		for _, ref := range entry.refs {
-			if ref.Trigger == composercore.TriggerAttachment && !s.archivedAttachmentAnchorRestorable(ref) {
-				continue
+			if ref.Trigger == composercore.TriggerAttachment && s.archivedAttachmentAnchorRestorable(ref) {
+				candidates = append(candidates, ref)
 			}
-			candidates = append(candidates, ref)
+		}
+		if len(candidates) == len(s.ed.refs) {
+			return
 		}
 		validated := composercore.ValidateRefs(s.Text, candidates)
 		if len(validated) > len(s.ed.refs) {
 			s.ed.refs = validated
 			ensureAttachmentAnchorsFromRefs(s, s.ed.refs)
 			s.ed.cachedMetaValid = false
+			s.ed.cachedMetaText = ""
 		}
 		return
 	}
@@ -183,13 +189,14 @@ func notifyTextChange(prev string, state *State, onTextChange func(string)) {
 type editorSelection struct {
 	start, end int
 	known      bool
+	history    bool
 }
 
 func syncCanonicalFromEditor(state *State, files *dropzone.State, o resolvedOptions) {
-	syncCanonicalEdit(state, files, o, editorSelection{})
+	syncCanonicalEdit(state, files, o, editorSelection{history: true}, -1, -1)
 }
 
-func syncCanonicalEdit(state *State, files *dropzone.State, o resolvedOptions, before editorSelection) {
+func syncCanonicalEdit(state *State, files *dropzone.State, o resolvedOptions, before editorSelection, start, end int) {
 	if state == nil {
 		return
 	}
@@ -208,15 +215,16 @@ func syncCanonicalEdit(state *State, files *dropzone.State, o resolvedOptions, b
 		return
 	}
 	rawDisplay := state.ed.editorText
+	state.ed.lastEditorText = rawDisplay
 	prevText := state.Text
-	if state.restoreArchivedDisplaySnapshot(rawDisplay) {
+	if before.history && state.restoreArchivedDisplaySnapshot(rawDisplay) {
 		shrinkShortRefsIfNeeded(state, o.Options, state.ed.lastSelStart, state.ed.lastSelEnd)
 		if o.OnTextChange != nil && state.Text != prevText {
 			o.OnTextChange(state.Text)
 		}
 		return
 	}
-	decoded, caretStart, _ := state.ed.pillProj.DecodeDisplayEdit(rawDisplay, -1, -1)
+	decoded, caretStart, _ := state.ed.pillProj.DecodeDisplayEdit(rawDisplay, start, end)
 	state.Text = decoded
 	autoPaired := false
 	// A selection covering only synthetic padding also replaces text, even
@@ -233,11 +241,15 @@ func syncCanonicalEdit(state *State, files *dropzone.State, o resolvedOptions, b
 			autoPaired = true
 		}
 	}
+	revision, text, changes := state.ed.draftRevision, state.Text, state.changes
 	if !reconcileTextAndPruneDroppedAnchors(state, files, o.Attachments.OnAttachmentsChange, caretStart) {
+		if state.closed || changes != state.changes {
+			return
+		}
 		state.ed.interceptAction = true
 		state.ed.keyTextPending = true
 		state.invalidateDisplaySync()
-		if o.OnTextChange != nil && state.Text != prevText {
+		if revision == state.ed.draftRevision && text == state.Text && o.OnTextChange != nil && state.Text != prevText {
 			o.OnTextChange(state.Text)
 		}
 		return
@@ -251,13 +263,7 @@ func syncCanonicalEdit(state *State, files *dropzone.State, o resolvedOptions, b
 	// space, dissolving a broken pill back to plain text, or shrinking a
 	// surviving short ref), the caret stays aligned with the edited canonical rune.
 	if !state.ed.hasPendingSel && caretStart >= 0 {
-		var nextSpans []composercore.HighlightSpan
-		if o.verbatimWrap {
-			nextSpans = composercore.ComputeHighlightsWithOptions(state.Text, state.ed.refs, commandHighlightLookup(o.compItems, state.ed.selectedCommand), true)
-		} else {
-			nextSpans = composercore.ComputeHighlights(state.Text, state.ed.refs, commandHighlightLookup(o.compItems, state.ed.selectedCommand))
-		}
-		nextProj := composercore.ProjectInlinePills(state.Text, nextSpans)
+		nextProj := displayProjection(state, o)
 		if nextProj.Display != rawDisplay {
 			state.setPendingCaret(caretStart)
 		}
@@ -268,6 +274,13 @@ func syncCanonicalEdit(state *State, files *dropzone.State, o resolvedOptions, b
 }
 
 func syncDisplayProjection(state *State, o resolvedOptions) composercore.PillProjection {
+	proj := displayProjection(state, o)
+	state.ed.editorText = proj.Display
+	state.ed.lastEditorText = proj.Display
+	return proj
+}
+
+func displayProjection(state *State, o resolvedOptions) composercore.PillProjection {
 	key := pillProjCacheKey{
 		text:            state.Text,
 		refsDigest:      trackedRefsDigest(state.ed.refs),
@@ -275,8 +288,6 @@ func syncDisplayProjection(state *State, o resolvedOptions) composercore.PillPro
 		verbatimWrap:    o.verbatimWrap,
 	}
 	if state.ed.pillProjValid && state.ed.pillProjKey == key {
-		state.ed.editorText = state.ed.pillProj.Display
-		state.ed.lastEditorText = state.ed.pillProj.Display
 		return state.ed.pillProj
 	}
 	var spans []composercore.HighlightSpan
@@ -290,9 +301,9 @@ func syncDisplayProjection(state *State, o resolvedOptions) composercore.PillPro
 	state.ed.pillProjKey = key
 	state.ed.pillProjValid = true
 	state.ed.pillProjRevision++
+	state.ed.inlinePills.clearHover()
+	state.ed.inlinePills.rendered = nil
 	state.ed.highlightRangesValid = false
-	state.ed.editorText = proj.Display
-	state.ed.lastEditorText = proj.Display
 	return proj
 }
 
@@ -348,7 +359,7 @@ func (b *composerBinding) copyPillSelection(k ui.TextKey, write func(string), ed
 
 // readEditor reconciles host replacements, native edits and inline projections
 // before publishing one coherent snapshot to the toolbar and completion list.
-func (b *composerBinding) readEditor(f *composerFrame) {
+func (b *composerBinding) readEditor(f *composerFrame) bool {
 	state, files, o := b.state, f.files, f.o
 	editor := b.editor
 	if editor != nil && editor.Valid() {
@@ -381,7 +392,7 @@ func (b *composerBinding) readEditor(f *composerFrame) {
 		f.clearance += w + draftIndicatorGap
 	}
 	if editor == nil || !editor.Valid() || b.display == nil || f.slot != b.frame.Peek().slot {
-		return
+		return false
 	}
 	if state.ed.hasPendingSel && editor.Composing() {
 		end, _ := editor.TextSelection()
@@ -444,7 +455,7 @@ func (b *composerBinding) readEditor(f *composerFrame) {
 			f.armedSpan = selectedVerbatimSpanIndex(proj.Spans, start, end)
 		}
 	}
-	f.session = resolveCompletionSession(state, o, start, end, editor.Composing(), f.focused || chooser)
+	return f.focused || chooser
 }
 
 func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() bool) {
@@ -516,8 +527,10 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 	ui.OnCleanup(func() {
 		editor.OnTextKey(nil)
 		if b.editor == editor {
-			state.ed.applyLineBounds = nil
-			state.ed.readSelection = nil
+			if state.ed.editorHandle == editor.Element {
+				state.ed.applyLineBounds = nil
+				state.ed.readSelection = nil
+			}
 			b.editor = nil
 			b.display = nil
 			b.syncSelection = nil
@@ -540,15 +553,17 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 			before.known = true
 			pending = folderEdit{}
 			if direct {
-				pending = b.frame.Peek().session.folderEditForTyping(state, b.peekOptions())
+				pending = b.frame.Peek().session.folderEditForTyping(state, b.o.Completion.DisableFolderDrillDown)
 			}
 		case ui.InputCompose, ui.InputCommand:
 			if ev.Kind == ui.InputCommand {
+				before.history = ev.Text == "undo" || ev.Text == "redo"
 				at, _ := editor.TextSelection()
 				editor.ReplaceText(at, at, "")
 			}
 			pending = folderEdit{}
 		case ui.InputKeyDown:
+			before.history = ev.Key == ui.KeyZ && ev.Mods&^ui.Shift == ui.Cmd || ev.Key == ui.KeyY && ev.Mods == ui.Ctrl
 			repeated = ev.Repeat
 			state.ed.inlinePills.suppressHover()
 		case ui.InputPointerUp:
@@ -565,6 +580,9 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 	})
 	editor.OnChange(func() {
 		if !live() || readers.PeekBool(b.o.ReadOnly) {
+			if b.current() && b.editor == editor {
+				display.Set(b.nativeText)
+			}
 			return
 		}
 		o := b.peekOptions()
@@ -578,8 +596,15 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 		if source.ConsumeDirectChar() && edit.before != "" {
 			edit.drillOnChange(editor, state, o)
 		}
-		syncCanonicalEdit(state, resolveAttachmentFiles(state, o.Attachments, o.attEnabled), o, selection)
-		if (!state.ed.pillProjValid || state.ed.editorText != b.nativeText) && editor.Valid() {
+		start, end := editor.TextSelection()
+		if selection.history {
+			start, end = -1, -1
+		}
+		syncCanonicalEdit(state, resolveAttachmentFiles(state, o.Attachments, o.attEnabled), o, selection, start, end)
+		if !b.current() {
+			return
+		}
+		if (!state.ed.pillProjValid || state.ed.editorText != b.nativeText || state.ed.pillProj.Display != b.nativeText) && editor.Valid() {
 			proj := syncDisplayProjection(state, o)
 			if proj.Display != b.nativeText {
 				b.nativeText = proj.Display
@@ -617,8 +642,14 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 		if source.Preedit().Composing(k) || editor.Composing() {
 			return k.Key == ui.KeyTab && (k.Mods == 0 || k.Mods == ui.Shift)
 		}
+		if (k.Key == ui.KeyDown || k.Key == ui.KeyUp) && !state.ed.interceptAction && slot == state.editorSlotKey() && !readers.PeekBool(b.o.ReadOnly) && liveCanonicalKeyText(k, state) == state.Text && b.frame.Peek().session.moveRow(k, state) {
+			return true
+		}
 		defer state.Refresh()
 		o := b.peekOptions()
+		if o.readOnly && k.Key == ui.KeyEnter {
+			return true
+		}
 		if state.ed.interceptAction {
 			state.ed.interceptAction = false
 			commitCanonicalKeyText(k, state, o)
@@ -681,7 +712,7 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 		if handleEditorPaste(text, state, o, start, end, pasteFiles) {
 			return true
 		}
-		before = editorSelection{lo, hi, true}
+		before = editorSelection{start: lo, end: hi, known: true}
 		return false
 	})
 	editor.ContextMenu(func(m *ui.Menu) {
@@ -733,7 +764,7 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 				clip := svc.Clipboard().Text()
 				if !o.attEnabled || !handleEditorPaste(clip, state, o, selStart, selEnd, pasteFiles) {
 					if clip != "" {
-						before = editorSelection{lo, hi, true}
+						before = editorSelection{start: lo, end: hi, known: true}
 						editor.ReplaceText(lo, hi, clip)
 						before = editorSelection{}
 						syncCanonicalFromEditor(state, files, o)
@@ -764,7 +795,6 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 
 func (b *composerBinding) cut(editor *ui.TextAreaElement, lo, hi int) {
 	st := b.state
-	st.archiveRefsSnapshot(st.Text, st.ed.pillProj.Display, st.ed.refs)
 	editor.ReplaceText(lo, hi, "")
 	st.ed.editorText = b.display.Peek()
 	st.Refresh()

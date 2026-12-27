@@ -11,15 +11,60 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 )
 
+func (session completionSession) moveRow(k ui.TextKey, state *State) bool {
+	if k.Mods != 0 || k.Key != ui.KeyDown && k.Key != ui.KeyUp || !session.open || !state.comp.completionOpen ||
+		state.Text != session.buildText || state.ed.draftRevision != session.revision ||
+		session.trigger.CategoryFilter == "" && state.comp.activeCategory != session.effectiveCategory {
+		return false
+	}
+	if len(session.matches) == 0 {
+		return true
+	}
+	delta := 1
+	if k.Key == ui.KeyUp {
+		delta = -1
+	}
+	i := pathcore.StepSelectableIndex(len(session.matches), state.comp.activeIndex, delta, nil)
+	state.comp.activeIndex = i
+	state.comp.activeItemKey = session.matches[i].rowKey
+	state.comp.activeRowManual = true
+	state.comp.lastHoveredKey = composercore.ItemKey{}
+	cursor := session.cursor
+	cursor.active.Set(i)
+	if cursor.reveal != nil {
+		cursor.reveal(i)
+	} else if row := cursor.row(i); row.Valid() {
+		row.ScrollIntoView(ui.ScrollIntoViewOptions{})
+	} else {
+		state.comp.scrollToActive = true
+	}
+	return true
+}
+
 func handleCompletionKey(k ui.TextKey, state *State, o resolvedOptions, session completionSession, pending *folderEdit) bool {
-	if k.Key == ui.KeyLeft || k.Key == ui.KeyRight || !session.open || !state.comp.completionOpen {
+	if o.disabled || o.readOnly || state.closed || session.revision != state.ed.draftRevision || k.Key == ui.KeyLeft || k.Key == ui.KeyRight || !session.open || !state.comp.completionOpen {
 		return false
 	}
 
 	liveText := liveCanonicalKeyText(k, state)
+	categoryChanged := session.trigger.CategoryFilter == "" && session.effectiveCategory != state.comp.activeCategory
+	prefixRemoved := session.trigger.CategoryFilter != "" && state.ed.keyTextPending && liveText != session.buildText
+	if state.Text == liveText && (categoryChanged || prefixRemoved) {
+		o.compCategories = readCompletionCategories(o.Completion)
+		start, end := state.TextSelection()
+		session = resolveCompletionSession(state, o, start, end, false, true)
+		if !session.open {
+			return true
+		}
+	}
 	if liveText != session.buildText || state.Text != session.buildText || !composercore.ValidateTrigger(liveText, session.trigger) {
 		state.comp.completionOpen = false
 		state.comp.completionWasOpen = false
+		if k.Key == ui.KeyEnter && k.Mods == 0 && o.compLoading && state.comp.activeMention != nil && session.trigger.Kind == composercore.TriggerMention {
+			start, end := state.TextSelection()
+			trig, ok := completionParser(o.Completion).ParseTriggerWithRefs(liveText, end, state.ed.refs)
+			return start == end && ok && trig.Kind == composercore.TriggerMention
+		}
 		return false
 	}
 
@@ -40,7 +85,7 @@ func handleCompletionKey(k ui.TextKey, state *State, o resolvedOptions, session 
 			}
 		case ui.KeyTab:
 			if m, ok := session.activeFolder(state); ok {
-				*pending = folderEdit{owner: state, before: session.buildText, trigger: trig, match: m}
+				*pending = folderEdit{owner: state, revision: session.revision, before: session.buildText, trigger: trig, match: m}
 				return true
 			}
 		}
@@ -52,10 +97,11 @@ func handleCompletionKey(k ui.TextKey, state *State, o resolvedOptions, session 
 }
 
 type folderEdit struct {
-	owner   *State
-	before  string
-	trigger composercore.ActiveTrigger
-	match   completionMatch
+	owner    *State
+	revision uint64
+	before   string
+	trigger  composercore.ActiveTrigger
+	match    completionMatch
 }
 
 func (session completionSession) activeFolder(state *State) (completionMatch, bool) {
@@ -66,22 +112,22 @@ func (session completionSession) activeFolder(state *State) (completionMatch, bo
 }
 
 // Capture the rendered trigger before native text input moves the caret.
-func (session completionSession) folderEditForTyping(state *State, o resolvedOptions) folderEdit {
+func (session completionSession) folderEditForTyping(state *State, disabled bool) folderEdit {
 	trig := session.trigger
 	if !session.open || !state.comp.completionOpen || state.Text != session.buildText ||
-		trig.Kind != composercore.TriggerMention || trig.Explicit || o.Completion.DisableFolderDrillDown ||
+		trig.Kind != composercore.TriggerMention || trig.Explicit || disabled ||
 		(trig.Query == "" && !state.comp.activeRowManual) {
 		return folderEdit{}
 	}
 	if m, ok := session.activeFolder(state); ok {
-		return folderEdit{owner: state, before: session.buildText, trigger: trig, match: m}
+		return folderEdit{owner: state, revision: session.revision, before: session.buildText, trigger: trig, match: m}
 	}
 	return folderEdit{}
 }
 
 func (edit folderEdit) drillOnChange(editor *ui.TextAreaElement, state *State, o resolvedOptions) {
 	trig := edit.trigger
-	if edit.owner != state || state.Text != edit.before || o.Completion.DisableFolderDrillDown || !composercore.ValidateTrigger(state.Text, trig) {
+	if edit.owner != state || edit.revision != state.ed.draftRevision || state.Text != edit.before || o.Completion.DisableFolderDrillDown || !composercore.ValidateTrigger(state.Text, trig) {
 		return
 	}
 	start, end := editor.TextSelection()
@@ -112,7 +158,7 @@ func (edit folderEdit) drillOnChange(editor *ui.TextAreaElement, state *State, o
 }
 
 func (edit folderEdit) applyTab(editor *ui.TextAreaElement, state *State, o resolvedOptions) {
-	if edit.owner != state || edit.before != state.Text || o.Completion.DisableFolderDrillDown ||
+	if edit.owner != state || edit.revision != state.ed.draftRevision || edit.before != state.Text || o.Completion.DisableFolderDrillDown ||
 		o.disabled || o.readOnly || !editor.Focused() || editor.Composing() {
 		return
 	}
@@ -180,18 +226,7 @@ func navigateCompletion(k ui.TextKey, state *State, o resolvedOptions, session c
 		return true
 	}
 
-	if k.Mods == 0 && (k.Key == ui.KeyDown || k.Key == ui.KeyUp) {
-		if len(session.matches) == 0 {
-			return true
-		}
-		delta := 1
-		if k.Key == ui.KeyUp {
-			delta = -1
-		}
-		state.comp.activeIndex = pathcore.StepSelectableIndex(len(session.matches), state.comp.activeIndex, delta, nil)
-		state.comp.activeItemKey = session.matches[state.comp.activeIndex].rowKey
-		state.comp.activeRowManual = true
-		state.comp.scrollToActive = true
+	if session.moveRow(k, state) {
 		return true
 	}
 
@@ -232,6 +267,9 @@ func navigateCompletion(k ui.TextKey, state *State, o resolvedOptions, session c
 		return true
 	}
 	if (k.Key == ui.KeyEnter && k.Mods == 0) || (plainTab && (folder || cycleKey)) {
+		if session.cursor.rows != nil && session.cursor.row(state.comp.activeIndex).Shown().Empty() {
+			return true
+		}
 		applyCompletionSelection(state, o, session.trigger, m, m.variant(state), liveText, setDraft)
 		return true
 	}
@@ -361,7 +399,7 @@ func applyCompletionSelection(
 	currentText string,
 	setText func(string),
 ) {
-	if state == nil || !composercore.ValidateTrigger(currentText, trig) {
+	if state == nil || state.closed || o.readOnly || o.disabled || currentText != state.Text || !composercore.ValidateTrigger(currentText, trig) {
 		if state != nil {
 			state.comp.completionOpen = false
 			state.comp.completionWasOpen = false
