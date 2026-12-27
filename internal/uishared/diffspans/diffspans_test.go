@@ -2,6 +2,7 @@ package diffspans
 
 import (
 	"math"
+	"slices"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -10,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/internaltest"
 	"github.com/mira-lake/mila-ui/internal/uikernel/textdiffcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -105,7 +107,10 @@ func TestFormatWhitespaceUnicodeAndLineBreaks(t *testing.T) {
 		{" \tمرحبا\r\nשלום", true, "·→مرحبا⏎\nשלום"},
 	}
 	for _, tc := range cases {
-		got := formatWhitespaceText(tc.in, tc.inserted)
+		got, n := formatWhitespace(tc.in, tc.inserted)
+		if n != utf8.RuneCountInString(got) {
+			t.Errorf("rune count of %q = %d, want %d", got, n, utf8.RuneCountInString(got))
+		}
 		if got != tc.want {
 			t.Errorf("formatWhitespace(%q, %t) = %q, want %q", tc.in, tc.inserted, got, tc.want)
 		}
@@ -279,7 +284,7 @@ func TestBuildSpansAndPlaceMarkers(t *testing.T) {
 
 	var draws []MarkerDraw
 	tt := ui.NewTester(func() {
-		draws = PlaceMarkers(ui.Current(), spans, s.FontSize(14), 320, 14, false, markers)
+		draws = PlaceMarkers(textmeasure.ShapeRichText(ui.Current(), spans, s.FontSize(14), 320, false), 14, markers)
 	}, 360, 120)
 	defer tt.Close()
 	tt.Frame()
@@ -299,23 +304,12 @@ func TestPlaceMarkersMultilineRTLAndGuardEdges(t *testing.T) {
 	ui.TakeTurn(t)
 	tok := theme.Resolve(theme.AppearanceLight, false)
 
-	// Guard edges: empty markers, empty spans, non-positive width.
-	sampleSpans := []ui.Span{{Text: "abc"}}
 	sampleMarkers := []Marker{{ID: 0, Role: ui.RoleInsertion, Label: "abc", StartRune: 0, EndRune: 3}}
-	if got := PlaceMarkers(nil, sampleSpans, s.FontSize(14), 100, 14, false, nil); got != nil {
-		t.Fatalf("empty markers = %+v, want nil", got)
-	}
-	if got := PlaceMarkers(nil, nil, s.FontSize(14), 100, 14, false, sampleMarkers); got != nil {
-		t.Fatalf("empty spans = %+v, want nil", got)
-	}
-	if got := PlaceMarkers(nil, sampleSpans, s.FontSize(14), 0, 14, false, sampleMarkers); got != nil {
-		t.Fatalf("zero width = %+v, want nil", got)
-	}
-	if got := PlaceMarkers(nil, sampleSpans, s.FontSize(14), -20, 14, false, sampleMarkers); got != nil {
-		t.Fatalf("negative width = %+v, want nil", got)
+	if got := PlaceMarkers(nil, 14, sampleMarkers); got != nil {
+		t.Fatalf("nil layout = %+v, want nil", got)
 	}
 
-	// Multiline explicit newlines + wrapping + trailing unmarked lines (LTR & RTL) + nil context fallback.
+	// Multiline explicit newlines + wrapping + trailing unmarked lines (LTR & RTL) with and without a window.
 	ltrRes, err := textdiffcore.Compare(
 		"line one old\nline two keep\nline three tail",
 		"line one new\n\nline two keep\nline three tail extra",
@@ -338,9 +332,9 @@ func TestPlaceMarkersMultilineRTLAndGuardEdges(t *testing.T) {
 
 	var ltrDraws, rtlDraws, nilCtxDraws []MarkerDraw
 	tt := ui.NewTester(func() {
-		ltrDraws = PlaceMarkers(ui.Current(), ltrSpans, s.FontSize(14), 90, 14, false, ltrMarkers)
-		rtlDraws = PlaceMarkers(ui.Current(), rtlSpans, s.FontSize(14), 180, 14, true, rtlMarkers)
-		nilCtxDraws = PlaceMarkers(nil, ltrSpans, s.FontSize(14), 180, 14, false, ltrMarkers)
+		ltrDraws = PlaceMarkers(textmeasure.ShapeRichText(ui.Current(), ltrSpans, s.FontSize(14), 90, false), 14, ltrMarkers)
+		rtlDraws = PlaceMarkers(textmeasure.ShapeRichText(ui.Current(), rtlSpans, s.FontSize(14), 180, true), 14, rtlMarkers)
+		nilCtxDraws = PlaceMarkers(textmeasure.ShapeRichText(nil, ltrSpans, s.FontSize(14), 180, false), 14, ltrMarkers)
 	}, 360, 240)
 	defer tt.Close()
 	tt.Frame()
@@ -366,8 +360,6 @@ func TestPlaceMarkersMultilineRTLAndGuardEdges(t *testing.T) {
 }
 
 func TestPlaceMarkersRTLInheritsWindowThemeFont(t *testing.T) {
-	t.Skip("RTL shaping calls ui.ShapeRichTextWith directly; inheriting window theme font and size awaits shared RTL shaping in internal/uishared/textmeasure")
-
 	ui.TakeTurn(t)
 	tok := theme.Resolve(theme.AppearanceLight, false)
 	res, err := textdiffcore.Compare(
@@ -383,26 +375,60 @@ func TestPlaceMarkersRTLInheritsWindowThemeFont(t *testing.T) {
 	customTheme.Font = theme.DefaultMonoFont
 	customTheme.FontSize = 24
 
-	var rtlImplicit, rtlExplicit []MarkerDraw
+	check := func(scope string, font *ui.Theme) {
+		c := ui.Current()
+		implicit := PlaceMarkers(textmeasure.ShapeRichText(c, spans, s.Attr{}, 260, true), font.FontSize, markers)
+		explicit := PlaceMarkers(ui.ShapeRichTextWith(spans, s.Of(s.Font(font.Font), s.FontSize(font.FontSize)), ui.TextShape{Width: 260, RTL: true}), font.FontSize, markers)
+		if len(implicit) == 0 || !slices.Equal(implicit, explicit) {
+			t.Errorf("%s RTL markers = %+v, want %+v", scope, implicit, explicit)
+		}
+	}
 	tt := ui.NewTester(func() {
-		ui.Themed(&customTheme).Children(func() {
-			c := ui.Current()
-			rtlImplicit = PlaceMarkers(c, spans, s.Attr{}, 260, customTheme.FontSize, true, markers)
-			rtlExplicit = PlaceMarkers(c, spans, s.Of(s.Font(customTheme.Font), s.FontSize(customTheme.FontSize)), 260, customTheme.FontSize, true, markers)
-		})
+		ui.Current().SetTheme(&customTheme)
+		check("window", &customTheme)
+		local := customTheme
+		local.FontSize = 18
+		ui.Themed(&local).Children(func() { check("local", &local) })
 	}, 360, 240)
 	defer tt.Close()
 	tt.Frame()
 	internaltest.AssertClean(t, tt)
+}
 
-	if len(rtlImplicit) != len(rtlExplicit) || len(rtlImplicit) == 0 {
-		t.Fatalf("unexpected marker counts: implicit=%d explicit=%d", len(rtlImplicit), len(rtlExplicit))
+func TestPlaceMarkersInLayout(t *testing.T) {
+	ui.TakeTurn(t)
+	spans := []ui.Span{{Text: "abc مرحبا 123\nשלום"}}
+	markers := []Marker{
+		{ID: 7, StartRune: 0, EndRune: 3},
+		{ID: 7, StartRune: 4, EndRune: 9},
+		{ID: 8, StartRune: 13, EndRune: 14},
+		{ID: 9, StartRune: 99, EndRune: 100},
 	}
-	for i := range rtlImplicit {
-		if rtlImplicit[i].Bounds != rtlExplicit[i].Bounds {
-			t.Fatalf("RTL marker[%d] bounds without explicit font = %+v, want %+v matching window theme", i, rtlImplicit[i].Bounds, rtlExplicit[i].Bounds)
+
+	tt := ui.NewTester(func() {
+		for _, rtl := range []bool{false, true} {
+			for _, w := range []float32{80, 140, 240} {
+				base := s.Of(s.FontSize(16), s.Font(theme.DefaultMonoFont))
+				lay := ui.ShapeRichTextWith(spans, base, ui.TextShape{Width: w, RTL: rtl})
+				if PlaceMarkers(lay, 16, nil) != nil {
+					t.Error("expected nil for empty markers")
+				}
+				got := PlaceMarkers(lay, 16, markers)
+				want := PlaceMarkers(textmeasure.ShapeRichText(ui.Current(), spans, base, w, rtl), 16, markers)
+				if !slices.Equal(got, want) || len(got) != len(markers) {
+					t.Errorf("width=%v RTL=%v got %+v, want %+v", w, rtl, got, want)
+					continue
+				}
+				for i, m := range markers {
+					if got[i].Marker != m || got[i].Valid != (i < 3) {
+						t.Errorf("marker %d: %+v", i, got[i])
+					}
+				}
+			}
 		}
-	}
+	}, 360, 240)
+	defer tt.Close()
+	internaltest.AssertClean(t, tt)
 }
 
 func BenchmarkFormatWhitespace(b *testing.B) {
