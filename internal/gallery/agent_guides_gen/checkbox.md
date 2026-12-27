@@ -16,7 +16,7 @@ Individual native checkboxes, tri-state boxes, custom icon-mark checkboxes, and 
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/ui/checkbox`.
-- Primary calls: `checkbox.Checkbox(checked, o)` (`*ui.Signal[bool]`), `checkbox.TriState(state, o)` (`*ui.Signal[ui.CheckState]`), `checkbox.IconCheckbox(checked, o)` (`*ui.Signal[bool]`), `checkbox.Group(items, o)` (`ui.ListValue[checkbox.Item]`), and `checkbox.StateColors(color)` / `checkbox.StateColorsFor(tok, color)` (each control returns `ui.Element`).
+- Primary calls: `checkbox.Checkbox(checked, o)` (`*ui.Signal[bool]`), `checkbox.TriState(state, o)` (`*ui.Signal[ui.CheckState]`), `checkbox.IconCheckbox(checked, o)` (`*ui.Signal[bool]`), and `checkbox.Group(items, o)` (`ui.ListValue[checkbox.Item]`) (each control returns `ui.Element`).
 - Options & hierarchy types: `checkbox.Options` (`Label`, `Description` `prop.Text`, `Color func() style.Color`, `Invalid prop.Bool`, `HideLabel`), `checkbox.IconCheckboxOptions` (`Label prop.Text`, `Icon` / `CheckedIcon func() *ui.SVG`, `Color func() style.Color`), `checkbox.CheckboxGroupOptions` (`Inline`, `Label`, `Description`, `Color`, `OnChange`), and `checkbox.Item` (`ID`, `Label`, `Description`, `Checked ui.Reader[bool]`, `Disabled prop.Bool`, `Children`).
 - Disable controls via native `.Disabled(...)` on the returned element or an ancestor, and configure reduced motion via `theme.WithReducedMotion` or `motion.Adopt`.
 - Forms: `Checkbox-01..04` (basic, descriptive, custom colored, icon checkbox) and `CheckboxGroup-01..02` (select-all group, nested checkbox group).

@@ -106,7 +106,7 @@ func TestNotificationPreMountSameIDUpdateAndMountHandoff(t *testing.T) {
 				})
 			})
 			ui.Show(mountViewport, func() {
-				notification.Viewport(&state, notification.NotificationViewportOptions{})
+				notification.Viewport(&state, notification.ViewportOptions{})
 			})
 		}, testkit.WithSize(640, 400), testkit.WithReduceMotion(true))
 
@@ -178,7 +178,7 @@ func TestNotificationNativeToastSameIDIsolation(t *testing.T) {
 
 	h := testkit.New(t, func() {
 		ctx = ui.Current()
-		notification.Viewport(&state, notification.NotificationViewportOptions{})
+		notification.Viewport(&state, notification.ViewportOptions{})
 	}, testkit.WithSize(640, 400), testkit.WithReduceMotion(true))
 
 	// Show managed and native toasts with the exact same business ID "sync".
@@ -302,7 +302,7 @@ func TestNotificationPushedOutCardPreservesOrderAfterChurn(t *testing.T) {
 
 	h := testkit.New(t, func() {
 		ctx = ui.Current()
-		notification.Viewport(&state, notification.NotificationViewportOptions{
+		notification.Viewport(&state, notification.ViewportOptions{
 			Stack: notification.StackExpanded,
 		})
 	}, testkit.WithSize(640, 480), testkit.WithReduceMotion(true))
@@ -348,7 +348,7 @@ func TestNotificationPushedOutCardPreservesOrderAfterChurn(t *testing.T) {
 	var ctx2 *ui.Context
 	h2 := testkit.New(t, func() {
 		ctx2 = ui.Current()
-		notification.Viewport(&st2, notification.NotificationViewportOptions{
+		notification.Viewport(&st2, notification.ViewportOptions{
 			Stack: notification.StackCollapsible,
 		})
 	}, testkit.WithSize(640, 480), testkit.WithReduceMotion(true))
@@ -388,7 +388,7 @@ func TestNotificationReplacePauseResumeNearExpiry(t *testing.T) {
 	var state notification.State
 	closed := 0
 	h := testkit.New(t, func() {
-		notification.Viewport(&state, notification.NotificationViewportOptions{})
+		notification.Viewport(&state, notification.ViewportOptions{})
 	}, testkit.WithSize(640, 400), testkit.WithReduceMotion(true))
 
 	state.Show(notification.Notice{
@@ -438,7 +438,7 @@ func TestNotificationUnmountReleasesElementHandlesAndGuardsSameIDRemount(t *test
 			h := testkit.New(t, func() {
 				weakCtx = weak.Make(ui.Current())
 				ui.Show(shown, func() {
-					notification.Viewport(&state, notification.NotificationViewportOptions{})
+					notification.Viewport(&state, notification.ViewportOptions{})
 				})
 			}, testkit.WithSize(640, 400), testkit.WithReduceMotion(true))
 
@@ -470,7 +470,7 @@ func TestNotificationUnmountReleasesElementHandlesAndGuardsSameIDRemount(t *test
 		gen := ui.NewSignal(0)
 		h := testkit.New(t, func() {
 			ui.DynamicOn(gen.Get, func(int) {
-				notification.Viewport(&state, notification.NotificationViewportOptions{})
+				notification.Viewport(&state, notification.ViewportOptions{})
 			})
 		}, testkit.WithSize(640, 400), testkit.WithReduceMotion(true))
 		h.SetLocale("en")

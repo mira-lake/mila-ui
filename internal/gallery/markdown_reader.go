@@ -238,8 +238,8 @@ func (d *markdownReaderDemo) bindReaderState(st *uimarkdown.State, i int, global
 	}
 }
 
-func (d *markdownReaderDemo) options(i int, active func() bool, globalStyle codeblock.CodeStyle, bodySize float32) uimarkdown.MarkdownReaderOptions {
-	o := uimarkdown.MarkdownReaderOptions{
+func (d *markdownReaderDemo) options(i int, active func() bool, globalStyle codeblock.CodeStyle, bodySize float32) uimarkdown.ReaderOptions {
+	o := uimarkdown.ReaderOptions{
 		Title: prop.Str("README.md"), Label: prop.Str("document"), Height: markdownReaderHeight(i),
 		BodySize:  bodySize,
 		Style:     ui.Untrack(func() codeblock.CodeStyle { return d.resolvedStyle(i, globalStyle) }),

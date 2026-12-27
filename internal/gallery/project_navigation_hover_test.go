@@ -214,9 +214,9 @@ func TestProjectNavigationHoverCardsRegistrationAndOwnership(t *testing.T) {
 	tt.Frame()
 	tt.ClickAt(action)
 	tt.Frame()
-	if s.SessionHoverCards.Form.OpenCount.Peek() != 1 || s.SessionHoverCards.Form.Scope.IsOpen() {
+	if s.SessionHoverCards.Form.OpenCount.Peek() != 1 || s.SessionHoverCards.Form.Scope.Open() {
 		t.Fatalf("in-card family action failed: openCount=%d isOpen=%v",
-			s.SessionHoverCards.Form.OpenCount.Peek(), s.SessionHoverCards.Form.Scope.IsOpen())
+			s.SessionHoverCards.Form.OpenCount.Peek(), s.SessionHoverCards.Form.Scope.Open())
 	}
 	feedback := navHoverCopy("zh-Hans", "FamilyOpenedPrefix") + " · " + navHoverCopy("zh-Hans", "SessionRoutingTitle") + " (#1)"
 	if message, ok := tt.AccessByRole(ui.RoleStatus, feedback); !ok || message.Offscreen || message.Bounds.Y > sessTrigger.Bounds.Y+100 {

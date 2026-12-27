@@ -122,7 +122,7 @@ func TestPlotOwnership(t *testing.T) {
 	s.Inspect("q")
 	s.Inspect("p")
 	tt.MoveTo(ui.Point{})
-	if s.SelectedID() != "p" {
+	if s.InspectedID() != "p" {
 		t.Error("pointer cleared host selection")
 	}
 	tt.MoveTo(p)
@@ -134,7 +134,7 @@ func TestPlotOwnership(t *testing.T) {
 	tt.Frame()
 	tt.Frame()
 	tt.MoveTo(p)
-	if s.SelectedID() != "p" {
+	if s.InspectedID() != "p" {
 		t.Error("pointer did not resume at same position")
 	}
 }
@@ -239,8 +239,8 @@ func TestPlotSparkFocus(t *testing.T) {
 	tt.Key(0, ui.KeyEnd)
 	tt.Key(0, ui.KeyTab)
 	tt.MoveTo(ui.Point{})
-	if s.SelectedID() != "" {
-		t.Error("blur retained keyboard selection", s.SelectedID())
+	if s.InspectedID() != "" {
+		t.Error("blur retained keyboard selection", s.InspectedID())
 	}
 	if err := s.Replace(chart.SparklineSnapshot{}); err != nil {
 		t.Fatal(err)
@@ -467,8 +467,8 @@ func TestPlotSparkTouchDrag(t *testing.T) {
 	a, b := plotPoint(t, tt, .04), plotPoint(t, tt, .93)
 	tt.Press(a, 0)
 	tt.MoveTo(b)
-	if s.SelectedID() != "p3" {
-		t.Error("drag did not inspect last point", s.SelectedID())
+	if s.InspectedID() != "p3" {
+		t.Error("drag did not inspect last point", s.InspectedID())
 	}
 	tt.Release(b)
 	tt.Frame()
@@ -505,11 +505,11 @@ func TestPlotSparkBeforePaint(t *testing.T) {
 		s.Inspect("p2")
 		tt.Key(0, key)
 		if key == ui.KeyEnd {
-			if s.SelectedID() != "p3" {
-				t.Error("End selected", s.SelectedID())
+			if s.InspectedID() != "p3" {
+				t.Error("End selected", s.InspectedID())
 			}
-		} else if hit != "p2" || s.SelectedID() != "p2" {
-			t.Errorf("key %v activated %q with %q inspected", key, hit, s.SelectedID())
+		} else if hit != "p2" || s.InspectedID() != "p2" {
+			t.Errorf("key %v activated %q with %q inspected", key, hit, s.InspectedID())
 		}
 	}
 }
@@ -603,7 +603,7 @@ func TestPlotStationaryReleaseDuringReorder(t *testing.T) {
 	tt.Frame()
 	p := plotPoint(t, tt, .18)
 	tt.Press(p, 0)
-	first := s.SelectedID()
+	first := s.InspectedID()
 	if first != "a" {
 		t.Fatal("press missed the moving category", first)
 	}
@@ -781,12 +781,12 @@ func TestPlotSparkTouchReleaseBeforePaint(t *testing.T) {
 	}
 	tt.Release(p)
 	tt.Frame()
-	if s.SelectedID() != "" || len(inspected) != 2 || inspected[0] != "p0" || inspected[1] != "" {
-		t.Errorf("touch release left %q, inspections %q", s.SelectedID(), inspected)
+	if s.InspectedID() != "" || len(inspected) != 2 || inspected[0] != "p0" || inspected[1] != "" {
+		t.Errorf("touch release left %q, inspections %q", s.InspectedID(), inspected)
 	}
 	tt.UsePointer(ui.PointerMouse, 0)
 	tt.MoveTo(plotPoint(t, tt, .95))
-	if s.SelectedID() != "p2" {
-		t.Errorf("first hover selected %q", s.SelectedID())
+	if s.InspectedID() != "p2" {
+		t.Errorf("first hover selected %q", s.InspectedID())
 	}
 }

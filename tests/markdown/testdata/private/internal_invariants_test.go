@@ -196,7 +196,7 @@ func TestFindIndexSortAndLineScanCountersOnIdleRepaints(t *testing.T) {
 
 	var st State
 	tt := ui.NewTester(func() {
-		Reader(&st, source, MarkdownReaderOptions{
+		Reader(&st, source, ReaderOptions{
 			Find:   true,
 			Height: 280,
 		})
@@ -237,7 +237,7 @@ func TestStateCloseReleasesInternalReferencesAndRemounts(t *testing.T) {
 
 	tt := ui.NewTester(func() {
 		ui.Show(showSig.Get, func() {
-			Reader(&st, longDoc, MarkdownReaderOptions{
+			Reader(&st, longDoc, ReaderOptions{
 				Find:          true,
 				TrackHeadings: true,
 				FocusRail:     true,
@@ -473,7 +473,7 @@ func TestOwnerSwitchKeepsConstantRootKeyDispatchWork(t *testing.T) {
 	var root ui.Element
 	tt := ui.NewTester(func() {
 		ui.DynamicOn(ownerSig.Get, func(st *State) {
-			root = Reader(st, "Searchable alpha.", MarkdownReaderOptions{
+			root = Reader(st, "Searchable alpha.", ReaderOptions{
 				Find:   true,
 				Height: 180,
 			})
@@ -801,7 +801,7 @@ func TestFindRenderedContent(t *testing.T) {
 	var st State
 	st.Native.CodeBlock = func(*nativemd.CodeBlockView) { ui.Text("diagram") }
 	src := ui.NewSignal("A <picture><source srcset=\"private\"><img src=\"hidden\" hidden alt=\"B&amp;C\"></picture> D\n\nE <!-- comment --> F\n\n~~~\nhidden\n~~~")
-	tt := ui.NewTester(func() { Reader(&st, src, MarkdownReaderOptions{Find: true, Height: 200}) }, 500, 350)
+	tt := ui.NewTester(func() { Reader(&st, src, ReaderOptions{Find: true, Height: 200}) }, 500, 350)
 	defer tt.Close()
 	tt.Frame()
 	for _, e := range st.find.entries {
@@ -831,7 +831,7 @@ func TestFindRenderedContent(t *testing.T) {
 func TestFindScrolledCode(t *testing.T) {
 	var st State
 	src := "~~~\rFIRST" + strings.Repeat("a", 200) + "LAST\r~~~\r\r~~~\rother\r~~~"
-	tt := ui.NewTester(func() { Reader(&st, src, MarkdownReaderOptions{Find: true, Height: 200}) }, 400, 350)
+	tt := ui.NewTester(func() { Reader(&st, src, ReaderOptions{Find: true, Height: 200}) }, 400, 350)
 	defer tt.Close()
 	tt.Frame()
 	st.SetFindOpen(true)

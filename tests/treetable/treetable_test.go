@@ -15,16 +15,16 @@ import (
 	"github.com/mira-lake/mila-ui/ui/treetable"
 )
 
-func sampleTreeRows() []treetable.TreeTableRow {
-	return []treetable.TreeTableRow{
-		{ID: "platform", Label: "Platform", Children: []treetable.TreeTableRow{{ID: "api", Label: "API", Children: []treetable.TreeTableRow{{ID: "prod", Label: "Production"}, {ID: "stage", Label: "Staging"}}}, {ID: "locked", Label: "Locked", Disabled: true}}},
+func sampleTreeRows() []treetable.Row {
+	return []treetable.Row{
+		{ID: "platform", Label: "Platform", Children: []treetable.Row{{ID: "api", Label: "API", Children: []treetable.Row{{ID: "prod", Label: "Production"}, {ID: "stage", Label: "Staging"}}}, {ID: "locked", Label: "Locked", Disabled: true}}},
 		{ID: "legacy", Label: "Legacy", HasChildren: true},
 	}
 }
 
 func treeState(t *testing.T) *treetable.State {
 	t.Helper()
-	st, err := treetable.NewTreeTableState(sampleTreeRows())
+	st, err := treetable.NewState(sampleTreeRows())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,7 +57,7 @@ func TestTreeTableCascadeAndLazyInheritance(t *testing.T) {
 	if _, again := st.RequestChildren("legacy"); again {
 		t.Fatal("load repeated while in flight")
 	}
-	if err := st.ReceiveChildren(req, []treetable.TreeTableRow{{ID: "old-api", Label: "Old API"}, {ID: "old-job", Label: "Old job"}}, nil); err != nil {
+	if err := st.ReceiveChildren(req, []treetable.Row{{ID: "old-api", Label: "Old API"}, {ID: "old-job", Label: "Old job"}}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if st.CheckState("old-api") != ui.CheckOn || st.CheckState("old-job") != ui.CheckOn || len(st.PendingBranchIDs()) != 0 {
@@ -74,27 +74,27 @@ func TestTreeTableStaleReplyAtomicValidationAndRetainedRows(t *testing.T) {
 	req, _ := st.RequestChildren("legacy")
 	other := treeState(t)
 	otherRequest, _ := other.RequestChildren("legacy")
-	if err := other.ReceiveChildren(req, nil, nil); !errors.Is(err, treetable.ErrTreeTableStaleRequest) {
+	if err := other.ReceiveChildren(req, nil, nil); !errors.Is(err, treetable.ErrStaleRequest) {
 		t.Fatal("another original model accepted a matching ID/token")
 	}
 	if err := other.ReceiveChildren(otherRequest, nil, nil); err != nil {
 		t.Fatal("foreign reply invalidated the original request")
 	}
-	if err := st.ReceiveChildren(req, []treetable.TreeTableRow{{ID: "old", Label: "Kept"}}, nil); err != nil {
+	if err := st.ReceiveChildren(req, []treetable.Row{{ID: "old", Label: "Kept"}}, nil); err != nil {
 		t.Fatal(err)
 	}
 	refresh, _ := st.RequestChildren("legacy")
 	if err := st.ReceiveChildren(refresh, nil, errors.New("offline")); err != nil {
 		t.Fatal(err)
 	}
-	if st.Label("old") != "Kept" || st.LoadState("legacy") != treetable.TreeTableLoadFailed {
+	if st.Label("old") != "Kept" || st.LoadState("legacy") != treetable.LoadFailed {
 		t.Fatal("failed refresh discarded data")
 	}
 	retry, _ := st.RequestChildren("legacy")
-	if err := st.ReceiveChildren(refresh, nil, nil); !errors.Is(err, treetable.ErrTreeTableStaleRequest) {
+	if err := st.ReceiveChildren(refresh, nil, nil); !errors.Is(err, treetable.ErrStaleRequest) {
 		t.Fatal("accepted superseded reply")
 	}
-	if err := st.ReceiveChildren(retry, []treetable.TreeTableRow{{ID: "platform"}}, nil); err == nil {
+	if err := st.ReceiveChildren(retry, []treetable.Row{{ID: "platform"}}, nil); err == nil {
 		t.Fatal("accepted ID colliding with another branch")
 	}
 	if st.Label("old") != "Kept" || st.Label("platform") != "Platform" {
@@ -104,21 +104,21 @@ func TestTreeTableStaleReplyAtomicValidationAndRetainedRows(t *testing.T) {
 	if err := st.ReplaceRows(sampleTreeRows()); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.ReceiveChildren(pending, nil, nil); !errors.Is(err, treetable.ErrTreeTableStaleRequest) {
+	if err := st.ReceiveChildren(pending, nil, nil); !errors.Is(err, treetable.ErrStaleRequest) {
 		t.Fatal("source replacement accepted old reply")
 	}
 	final, _ := st.RequestChildren("legacy")
 	st.Close()
-	if err := st.ReceiveChildren(final, nil, nil); !errors.Is(err, treetable.ErrTreeTableStaleRequest) {
+	if err := st.ReceiveChildren(final, nil, nil); !errors.Is(err, treetable.ErrStaleRequest) {
 		t.Fatal("closed state accepted reply")
 	}
 }
 
 func TestTreeTableNestedReplyConflictsAreAtomic(t *testing.T) {
-	rows := append(benchmarkTreeRows(20), treetable.TreeTableRow{ID: "branch", Children: []treetable.TreeTableRow{
+	rows := append(benchmarkTreeRows(20), treetable.Row{ID: "branch", Children: []treetable.Row{
 		{ID: "kept", Label: "Original"}, {ID: "other"},
 	}})
-	st, err := treetable.NewTreeTableState(rows)
+	st, err := treetable.NewState(rows)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,8 +128,8 @@ func TestTreeTableNestedReplyConflictsAreAtomic(t *testing.T) {
 		if !ok {
 			t.Fatal("could not refresh branch")
 		}
-		err := st.ReceiveChildren(req, []treetable.TreeTableRow{{ID: "kept", Label: "Replaced"}, {ID: "new",
-			Children: []treetable.TreeTableRow{{ID: clash}, {}},
+		err := st.ReceiveChildren(req, []treetable.Row{{ID: "kept", Label: "Replaced"}, {ID: "new",
+			Children: []treetable.Row{{ID: clash}, {}},
 		}}, nil)
 		if err == nil || !strings.Contains(err.Error(), clash) || st.LoadError("branch") != err.Error() {
 			t.Fatalf("first conflicting ID %q, got %v", clash, err)
@@ -143,7 +143,7 @@ func TestTreeTableNestedReplyConflictsAreAtomic(t *testing.T) {
 
 func TestTreeTableSnapshotOwnsMetadataAndRejectsCycles(t *testing.T) {
 	rows := sampleTreeRows()
-	st, err := treetable.NewTreeTableState(rows)
+	st, err := treetable.NewState(rows)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -152,12 +152,12 @@ func TestTreeTableSnapshotOwnsMetadataAndRejectsCycles(t *testing.T) {
 	if st.Label("platform") != "Platform" || st.Label("api") != "API" {
 		t.Fatal("snapshot retained caller mutable slices")
 	}
-	invalid := []treetable.TreeTableRow{{ID: "same"}, {ID: "same"}}
+	invalid := []treetable.Row{{ID: "same"}, {ID: "same"}}
 	if err := st.ReplaceRows(invalid); err == nil {
 		t.Fatal("accepted duplicate IDs")
 	}
-	cycle := make([]treetable.TreeTableRow, 1)
-	cycle[0] = treetable.TreeTableRow{ID: "cycle", Children: cycle}
+	cycle := make([]treetable.Row, 1)
+	cycle[0] = treetable.Row{ID: "cycle", Children: cycle}
 	if err := st.ReplaceRows(cycle); err == nil {
 		t.Fatal("accepted cyclic snapshot")
 	}
@@ -168,7 +168,7 @@ func TestTreeTableSnapshotOwnsMetadataAndRejectsCycles(t *testing.T) {
 
 func TestTreeTableOfficialKeyboardAndLoadButton(t *testing.T) {
 	st := treeState(t)
-	var requests []treetable.TreeTableRequest
+	var requests []treetable.Request
 	activated := ""
 	h := testkit.New(t, func() {
 		treetable.TreeTable(st, []ui.TableColumn{
@@ -177,7 +177,7 @@ func TestTreeTableOfficialKeyboardAndLoadButton(t *testing.T) {
 		}, nil, treetable.Options{
 			Label:      prop.Str("Tree"),
 			Selectable: prop.True,
-			OnLoad:     func(r treetable.TreeTableRequest) { requests = append(requests, r) },
+			OnLoad:     func(r treetable.Request) { requests = append(requests, r) },
 			OnActivate: func(id string) { activated = id },
 		}).Style(s.Size(s.Fill, s.Fill))
 	}, testkit.WithSize(600, 400), testkit.WithReduceMotion(true))
@@ -234,7 +234,7 @@ func TestTreeTableReplacementDoesNotRestoreObsoleteParentClick(t *testing.T) {
 	if st.CheckState("platform") == ui.CheckOn {
 		t.Fatal("source replacement revived an obsolete parent check")
 	}
-	disabled, err := treetable.NewTreeTableState([]treetable.TreeTableRow{{ID: "group", Children: []treetable.TreeTableRow{{ID: "disabled", Disabled: true}}}, {ID: "active"}})
+	disabled, err := treetable.NewState([]treetable.Row{{ID: "group", Children: []treetable.Row{{ID: "disabled", Disabled: true}}}, {ID: "active"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -258,7 +258,7 @@ func TestTreeTableRefreshUsesKnownSelectionUntilReply(t *testing.T) {
 	if got := st.PendingBranchIDs(); len(got) != 0 {
 		t.Errorf("refresh of a known snapshot reported unknown branches: %v", got)
 	}
-	if err := st.ReceiveChildren(req, []treetable.TreeTableRow{{ID: "prod"}, {ID: "stage"}, {ID: "new"}}, nil); err != nil {
+	if err := st.ReceiveChildren(req, []treetable.Row{{ID: "prod"}, {ID: "stage"}, {ID: "new"}}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if got := st.CheckState("new"); got != ui.CheckOn {
@@ -284,7 +284,7 @@ func TestTreeTableRefreshUsesKnownSelectionUntilReply(t *testing.T) {
 
 func TestTreeTableSortKeepsCurrentAcrossLargeReorder(t *testing.T) {
 	rows := benchmarkTreeRows(1200)[0].Children
-	st, err := treetable.NewTreeTableState(rows)
+	st, err := treetable.NewState(rows)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -309,8 +309,8 @@ func TestTreeTableSortKeepsCurrentAcrossLargeReorder(t *testing.T) {
 }
 
 func TestTreeTableExpansionAboveCurrentKeepsRowIdentity(t *testing.T) {
-	rows := append(benchmarkTreeRows(1200), treetable.TreeTableRow{ID: "current", Label: "Current"})
-	st, err := treetable.NewTreeTableState(rows)
+	rows := append(benchmarkTreeRows(1200), treetable.Row{ID: "current", Label: "Current"})
+	st, err := treetable.NewState(rows)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -341,7 +341,7 @@ func TestTreeTableEmptySnapshotClearsCurrentRow(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.Frame()
-	if err := st.ReplaceRows([]treetable.TreeTableRow{{ID: "unrelated"}}); err != nil {
+	if err := st.ReplaceRows([]treetable.Row{{ID: "unrelated"}}); err != nil {
 		t.Fatal(err)
 	}
 	h.Frame()
@@ -356,7 +356,7 @@ func TestTreeTableEmptySnapshotClearsCurrentRow(t *testing.T) {
 
 func TestTreeTablePointerActionsKeepChecksAndControlsIndependent(t *testing.T) {
 	st := treeState(t)
-	var requests []treetable.TreeTableRequest
+	var requests []treetable.Request
 	menus := 0
 	h := testkit.New(t, func() {
 		treetable.TreeTable(st, []ui.TableColumn{{ID: "name", Title: "Name"}, {ID: "owner", Title: "Owner", Width: 140}}, func(id string, col int) {
@@ -369,7 +369,7 @@ func TestTreeTablePointerActionsKeepChecksAndControlsIndependent(t *testing.T) {
 		}, treetable.Options{
 			Label:      prop.Str("Resources"),
 			Selectable: prop.True,
-			OnLoad:     func(req treetable.TreeTableRequest) { requests = append(requests, req) },
+			OnLoad:     func(req treetable.Request) { requests = append(requests, req) },
 		}).Style(s.Size(s.Fill, s.Fill))
 	}, testkit.WithSize(700, 420), testkit.WithReduceMotion(true))
 	clickTreeRow(t, h.Tester, "Platform")
@@ -409,7 +409,7 @@ func TestTreeTablePointerActionsKeepChecksAndControlsIndependent(t *testing.T) {
 }
 
 func TestTreeTableAndTableEmptyStatesKeepHeaders(t *testing.T) {
-	st, err := treetable.NewTreeTableState(nil)
+	st, err := treetable.NewState(nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -432,18 +432,18 @@ func TestTreeTableAndTableEmptyStatesKeepHeaders(t *testing.T) {
 }
 
 func TestTreeTableInteractiveExpandRevealsOffscreenChildAndFeedback(t *testing.T) {
-	rows := []treetable.TreeTableRow{
-		{ID: "r1", Label: "Row 01", Children: []treetable.TreeTableRow{{ID: "r1a", Label: "Child 01A"}}},
+	rows := []treetable.Row{
+		{ID: "r1", Label: "Row 01", Children: []treetable.Row{{ID: "r1a", Label: "Child 01A"}}},
 		{ID: "r2", Label: "Row 02"},
 		{ID: "r3", Label: "Row 03"},
 		{ID: "r4", Label: "Row 04"},
 		{ID: "r5", Label: "Row 05"},
 		{ID: "r6", Label: "Row 06"},
 		{ID: "r7", Label: "Row 07"},
-		{ID: "r8", Label: "Row 08", Children: []treetable.TreeTableRow{{ID: "r8a", Label: "Child 08A"}}},
+		{ID: "r8", Label: "Row 08", Children: []treetable.Row{{ID: "r8a", Label: "Child 08A"}}},
 		{ID: "legacy", Label: "Legacy services", HasChildren: true},
 	}
-	st, err := treetable.NewTreeTableState(rows)
+	st, err := treetable.NewState(rows)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -454,13 +454,13 @@ func TestTreeTableInteractiveExpandRevealsOffscreenChildAndFeedback(t *testing.T
 	st.SetExpanded("r8", true)
 
 	const viewportH = 220
-	var requests []treetable.TreeTableRequest
+	var requests []treetable.Request
 	h := testkit.New(t, func() {
 		treetable.TreeTable(st, []ui.TableColumn{
 			{ID: "name", Title: "Name", MinWidth: 260},
 		}, nil, treetable.Options{
 			Label: prop.Str("Resources"),
-			OnLoad: func(req treetable.TreeTableRequest) {
+			OnLoad: func(req treetable.Request) {
 				requests = append(requests, req)
 			},
 		}).Style(s.Height(viewportH))
@@ -534,7 +534,7 @@ func TestTreeTableInteractiveExpandRevealsOffscreenChildAndFeedback(t *testing.T
 }
 
 func TestTreeTableRecursiveExpandRevealsOutermostTrigger(t *testing.T) {
-	rows := []treetable.TreeTableRow{
+	rows := []treetable.Row{
 		{ID: "r1", Label: "Row 01"},
 		{ID: "r2", Label: "Row 02"},
 		{ID: "r3", Label: "Row 03"},
@@ -546,15 +546,15 @@ func TestTreeTableRecursiveExpandRevealsOutermostTrigger(t *testing.T) {
 		{
 			ID:    "legacy",
 			Label: "Legacy services",
-			Children: []treetable.TreeTableRow{
+			Children: []treetable.Row{
 				{
 					ID:    "sub1",
 					Label: "Subsystem A",
-					Children: []treetable.TreeTableRow{
+					Children: []treetable.Row{
 						{
 							ID:    "sub2",
 							Label: "Module B",
-							Children: []treetable.TreeTableRow{
+							Children: []treetable.Row{
 								{ID: "leaf1", Label: "Leaf 01"},
 								{ID: "leaf2", Label: "Leaf 02"},
 								{ID: "leaf3", Label: "Leaf 03"},
@@ -568,7 +568,7 @@ func TestTreeTableRecursiveExpandRevealsOutermostTrigger(t *testing.T) {
 			},
 		},
 	}
-	st, err := treetable.NewTreeTableState(rows)
+	st, err := treetable.NewState(rows)
 	if err != nil {
 		t.Fatal(err)
 	}

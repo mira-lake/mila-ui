@@ -84,7 +84,7 @@ See [Activity Indicator](particle-orb.md) for activity visuals, [Session Status]
 ## Shared monochrome task marker
 
 `status.TaskMarker(currentState.Get, status.TaskMarkerOptions{})` returns a decorative
-16-DIP mark for task rows. Stepper, TaskChecklist and the AI Todo list consume
+16-DIP mark for task rows. Stepper, `checklist.Checklist` and the AI Todo list consume
 this owner: pending ring, native arc-glow running spinner, filled completion
 check, danger cross and neutral unknown minus. `Text` optionally numbers
 waiting/unknown steps; `Icon` optionally decorates waiting/completed steps.

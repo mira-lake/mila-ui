@@ -28,7 +28,7 @@ const (
 )
 
 // TextSwapOptions configures stable-width directional short-label handoffs for
-// TextSwap and RenderTextSwap. Its zero value is safe: 220ms duration, 7 DIP
+// TextSwap and TextSwapController.Render. Its zero value is safe: 220ms duration, 7 DIP
 // upward travel, single accessible label, and immediate settling under
 // ReduceMotion, disabled ancestors, or hidden/inactive windows.
 type TextSwapOptions struct {
@@ -466,14 +466,6 @@ func mountTextSwap(read func() string, initial string, o TextSwapOptions) ui.Ele
 		Color:     o.Color,
 	})
 	return populateTextSwap(wrap, ctrl, o)
-}
-
-// RenderTextSwap renders an owner-scoped TextSwapController created by
-// NewTextSwap inside a clipped 1-column grid with stable maximum measured width
-// and input-inert, unselectable, accessibility-hidden outgoing layers.
-// RenderTextSwap uses the same options and precedence as TextSwapController.Render.
-func RenderTextSwap(ctrl *TextSwapController, o TextSwapOptions) ui.Element {
-	return ctrl.Render(o)
 }
 
 func populateTextSwap(wrap ui.Element, ctrl *TextSwapController, o TextSwapOptions) ui.Element {

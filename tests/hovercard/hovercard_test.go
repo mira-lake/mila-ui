@@ -184,7 +184,7 @@ func TestScopedWarmHandoffAndSingleOpenExclusivity(t *testing.T) {
 	// Cold open on A takes DefaultOpenDelay.
 	h.MoveTo(pA)
 	h.Advance(hovercard.DefaultOpenDelay + 20*time.Millisecond)
-	if scope.ActiveID() != "file-a.go" || !scope.IsOpen() {
+	if scope.ActiveID() != "file-a.go" || !scope.Open() {
 		t.Fatalf("expected file-a.go active, got %q", scope.ActiveID())
 	}
 
@@ -220,12 +220,12 @@ func TestScopedWarmHandoffAndSingleOpenExclusivity(t *testing.T) {
 	// Cooling down past CloseDelay + WarmWindow restores cold OpenDelay.
 	h.MoveTo(ui.Point{X: 700, Y: 400})
 	h.Advance(hovercard.DefaultCloseDelay + hovercard.DefaultWarmWindow + 50*time.Millisecond)
-	if scope.IsOpen() || scope.ActiveID() != "" {
-		t.Fatalf("expected cooled closed scope, got open=%v id=%q", scope.IsOpen(), scope.ActiveID())
+	if scope.Open() || scope.ActiveID() != "" {
+		t.Fatalf("expected cooled closed scope, got open=%v id=%q", scope.Open(), scope.ActiveID())
 	}
 	h.MoveTo(pB)
 	h.Advance(hovercard.DefaultWarmDelay + 40*time.Millisecond)
-	if scope.IsOpen() {
+	if scope.Open() {
 		t.Fatal("cooled scope opened at warm delay instead of full OpenDelay")
 	}
 }
@@ -289,11 +289,11 @@ func TestKeyboardFocusEscapeAndDescribedByWithoutFocusTheft(t *testing.T) {
 
 	// Escape dismisses immediately and suppresses re-opening while focus stays on the trigger.
 	h.Key(0, ui.KeyEscape)
-	if scope.IsOpen() {
+	if scope.Open() {
 		t.Fatal("Escape did not dismiss open hover card")
 	}
 	h.Advance(time.Second)
-	if scope.IsOpen() {
+	if scope.Open() {
 		t.Fatal("dismissed hover card reopened without focus/pointer re-entry")
 	}
 
@@ -374,7 +374,7 @@ func TestTriggerPrimaryClickTouchContractAndPlacementEdgeFlip(t *testing.T) {
 	if clicks != 1 {
 		t.Fatalf("expected primary trigger click to fire once, got %d", clicks)
 	}
-	if scope.IsOpen() {
+	if scope.Open() {
 		t.Fatal("expected trigger click to dismiss floating preview")
 	}
 
@@ -383,7 +383,7 @@ func TestTriggerPrimaryClickTouchContractAndPlacementEdgeFlip(t *testing.T) {
 	h.MoveTo(ui.Point{X: 10, Y: 10})
 	h.MoveTo(bPt)
 	h.Advance(time.Second)
-	if scope.IsOpen() {
+	if scope.Open() {
 		t.Fatal("NoHover touch environment unexpectedly opened HoverCard on pointer hover")
 	}
 	h.ClickAt(bPt)
@@ -396,7 +396,7 @@ func TestTriggerPrimaryClickTouchContractAndPlacementEdgeFlip(t *testing.T) {
 	h.MoveTo(ui.Point{X: 10, Y: 10})
 	h.MoveTo(bPt)
 	h.Advance(hovercard.DefaultOpenDelay + 20*time.Millisecond)
-	if !scope.IsOpen() {
+	if !scope.Open() {
 		t.Fatal("non-coarse environment failed to open HoverCard on mouse rest")
 	}
 }
@@ -439,7 +439,7 @@ func TestScrollContainerDismissalInnerScrollWindowHiddenAndUnmount(t *testing.T)
 	tPt := ui.Point{X: tip.Bounds.X + tip.Bounds.W/2, Y: tip.Bounds.Y + tip.Bounds.H/2}
 	h.MoveTo(tPt)
 	h.Scroll(tPt, 0, 80)
-	if !scope.IsOpen() {
+	if !scope.Open() {
 		t.Fatal("scrolling inside scrollable HoverCard unexpectedly closed it")
 	}
 
@@ -447,7 +447,7 @@ func TestScrollContainerDismissalInnerScrollWindowHiddenAndUnmount(t *testing.T)
 	h.Scroll(ui.Point{X: 420, Y: 280}, 0, 120)
 	h.Frame()
 	h.Frame()
-	if scope.IsOpen() {
+	if scope.Open() {
 		t.Fatal("outer scroll moving the trigger did not dismiss HoverCard")
 	}
 
@@ -466,8 +466,8 @@ func TestScrollContainerDismissalInnerScrollWindowHiddenAndUnmount(t *testing.T)
 
 	h.SetWindowHidden(true)
 	h.Frame()
-	if scope.IsOpen() || h.FrameRequested() {
-		t.Fatalf("hidden window kept card open or left pending frames: open=%v pending=%v", scope.IsOpen(), h.FrameRequested())
+	if scope.Open() || h.FrameRequested() {
+		t.Fatalf("hidden window kept card open or left pending frames: open=%v pending=%v", scope.Open(), h.FrameRequested())
 	}
 	h.SetWindowHidden(false)
 	h.MoveTo(ui.Point{X: 10, Y: 300})
@@ -479,8 +479,8 @@ func TestScrollContainerDismissalInnerScrollWindowHiddenAndUnmount(t *testing.T)
 
 	mounted.Set(false)
 	h.Frame()
-	if scope.IsOpen() || scope.ActiveID() != "" {
-		t.Fatalf("unmounting trigger leaked Scope active state: open=%v id=%q", scope.IsOpen(), scope.ActiveID())
+	if scope.Open() || scope.ActiveID() != "" {
+		t.Fatalf("unmounting trigger leaked Scope active state: open=%v id=%q", scope.Open(), scope.ActiveID())
 	}
 	if _, ok := h.AccessByRole(ui.RoleTooltip, ""); ok {
 		t.Fatal("unmounting trigger left overlay tooltip mounted")
@@ -508,7 +508,7 @@ func TestMultiWindowAndMultiScopeIsolation(t *testing.T) {
 	winB := buildWindow(&scopeB, "win-b")
 
 	winA.Key(0, ui.KeyTab)
-	if scopeA.ActiveID() != "win-a" || scopeB.IsOpen() {
+	if scopeA.ActiveID() != "win-a" || scopeB.Open() {
 		t.Fatalf("opening winA affected winB: A=%q B=%q", scopeA.ActiveID(), scopeB.ActiveID())
 	}
 	winB.Key(0, ui.KeyTab)
@@ -517,7 +517,7 @@ func TestMultiWindowAndMultiScopeIsolation(t *testing.T) {
 	}
 	scopeA.Dismiss()
 	winA.Frame()
-	if scopeA.IsOpen() || scopeB.ActiveID() != "win-b" {
+	if scopeA.Open() || scopeB.ActiveID() != "win-b" {
 		t.Fatalf("closing scopeA affected scopeB: A=%q B=%q", scopeA.ActiveID(), scopeB.ActiveID())
 	}
 }
@@ -599,8 +599,8 @@ func TestMotionMidCloseReversalAndWarmCrossfade(t *testing.T) {
 	// Dismiss and verify ReduceMotion settles immediately without scheduling transition frames.
 	h.MoveTo(ui.Point{X: 480, Y: 280})
 	h.Advance(hovercard.DefaultCloseDelay + 200*time.Millisecond)
-	if scope.IsOpen() || h.FrameRequested() {
-		t.Fatalf("closed card leaked active state or animation frames: open=%v pending=%v", scope.IsOpen(), h.FrameRequested())
+	if scope.Open() || h.FrameRequested() {
+		t.Fatalf("closed card leaked active state or animation frames: open=%v pending=%v", scope.Open(), h.FrameRequested())
 	}
 
 	reduce.Set(true)
@@ -654,8 +654,8 @@ func TestPendingUnmountScopeSwitchAndOpenUnmountCallbacks(t *testing.T) {
 		btnA := h.MustAccessByRole(ui.RoleButton, "trigger-a")
 		h.MoveTo(ui.Point{X: btnA.Bounds.X + btnA.Bounds.W/2, Y: btnA.Bounds.Y + btnA.Bounds.H/2})
 		h.Advance(84 * time.Millisecond)
-		if scope.IsOpen() || len(eventsA) != 0 {
-			t.Fatalf("expected pending-only A before OpenDelay, got open=%v eventsA=%v", scope.IsOpen(), eventsA)
+		if scope.Open() || len(eventsA) != 0 {
+			t.Fatalf("expected pending-only A before OpenDelay, got open=%v eventsA=%v", scope.Open(), eventsA)
 		}
 
 		// Unmount pending trigger A, move pointer away, and advance past A's original cold-open due time.
@@ -678,8 +678,8 @@ func TestPendingUnmountScopeSwitchAndOpenUnmountCallbacks(t *testing.T) {
 		// Unmounting open trigger B releases Scope and delivers paired OnOpenChange(false).
 		mountB.Set(false)
 		h.Frame()
-		if scope.IsOpen() || scope.ActiveID() != "" {
-			t.Fatalf("expected empty Scope after open B unmount, got open=%v id=%q", scope.IsOpen(), scope.ActiveID())
+		if scope.Open() || scope.ActiveID() != "" {
+			t.Fatalf("expected empty Scope after open B unmount, got open=%v id=%q", scope.Open(), scope.ActiveID())
 		}
 		if !slices.Equal(eventsB, []bool{true, false}) {
 			t.Fatalf("expected paired [true false] callbacks on open unmount, got %v", eventsB)
@@ -805,8 +805,8 @@ func TestKeyboardFocusAndPointerHoverHandoffWithoutScopeContention(t *testing.T)
 			// Leaving B with the pointer closes B cleanly without A reclaiming Scope from stale focus.
 			h.MoveTo(ui.Point{X: 520, Y: 280})
 			h.Advance(hovercard.DefaultCloseDelay + 30*time.Millisecond)
-			if scope.IsOpen() || scope.ActiveID() != "" {
-				t.Fatalf("expected Scope closed after pointer left B, got open=%v id=%q", scope.IsOpen(), scope.ActiveID())
+			if scope.Open() || scope.ActiveID() != "" {
+				t.Fatalf("expected Scope closed after pointer left B, got open=%v id=%q", scope.Open(), scope.ActiveID())
 			}
 			if !slices.Equal(eventsA, []bool{true, false}) || !slices.Equal(eventsB, []bool{true, false}) {
 				t.Fatalf("unexpected callbacks after pointer leave: A=%v B=%v", eventsA, eventsB)
@@ -923,8 +923,8 @@ func TestPendingSuccessorCancelledAtMaturityKeepsScopeConsistent(t *testing.T) {
 				h.Advance(warmDelay)
 
 				_, hasTip := h.AccessByRole(ui.RoleTooltip, "")
-				if hasTip != scope.IsOpen() {
-					t.Fatalf("Scope.IsOpen()=%v ActiveID=%q out of sync with visible tooltip=%v (eventsA=%v eventsB=%v)", scope.IsOpen(), scope.ActiveID(), hasTip, eventsA, eventsB)
+				if hasTip != scope.Open() {
+					t.Fatalf("Scope.Open()=%v ActiveID=%q out of sync with visible tooltip=%v (eventsA=%v eventsB=%v)", scope.Open(), scope.ActiveID(), hasTip, eventsA, eventsB)
 				}
 				if !hasTip && scope.ActiveID() != "" {
 					t.Fatalf("orphan ActiveID=%q with no visible tooltip", scope.ActiveID())
@@ -936,8 +936,8 @@ func TestPendingSuccessorCancelledAtMaturityKeepsScopeConsistent(t *testing.T) {
 				// Advance past CloseDelay to ensure everything settles cleanly with zero orphan state.
 				h.Advance(hovercard.DefaultCloseDelay + 50*time.Millisecond)
 				_, hasTip = h.AccessByRole(ui.RoleTooltip, "")
-				if hasTip || scope.IsOpen() || scope.ActiveID() != "" {
-					t.Fatalf("expected settled empty Scope, got tip=%v open=%v id=%q", hasTip, scope.IsOpen(), scope.ActiveID())
+				if hasTip || scope.Open() || scope.ActiveID() != "" {
+					t.Fatalf("expected settled empty Scope, got tip=%v open=%v id=%q", hasTip, scope.Open(), scope.ActiveID())
 				}
 				if !slices.Equal(eventsA, []bool{true, false}) {
 					t.Fatalf("expected A callbacks [true false], got %v", eventsA)
@@ -1122,7 +1122,7 @@ func TestHybridTouchWithFinePointerSupportsHoverWhilePureTouchSkips(t *testing.T
 	h.SetPreferences(ui.Preferences{NoAnyHover: true})
 	h.MoveTo(bPt)
 	h.Advance(time.Second)
-	if scope.IsOpen() {
+	if scope.Open() {
 		t.Fatal("NoAnyHover with unspecified pointer accuracy opened the preview")
 	}
 	h.MoveTo(ui.Point{X: 380, Y: 220})
@@ -1136,7 +1136,7 @@ func TestHybridTouchWithFinePointerSupportsHoverWhilePureTouchSkips(t *testing.T
 	})
 	h.MoveTo(bPt)
 	h.Advance(time.Second)
-	if scope.IsOpen() {
+	if scope.Open() {
 		t.Fatal("pure touch device unexpectedly opened HoverCard on hover")
 	}
 	h.ClickAt(bPt)
@@ -1158,8 +1158,8 @@ func TestHybridTouchWithFinePointerSupportsHoverWhilePureTouchSkips(t *testing.T
 		t.Fatalf("hybrid touch+mouse device failed to open HoverCard on hover: active=%q", scope.ActiveID())
 	}
 	h.ClickAt(bPt)
-	if clicks != 2 || scope.IsOpen() {
-		t.Fatalf("expected click on hybrid device to trigger action and close preview: clicks=%d open=%v", clicks, scope.IsOpen())
+	if clicks != 2 || scope.Open() {
+		t.Fatalf("expected click on hybrid device to trigger action and close preview: clicks=%d open=%v", clicks, scope.Open())
 	}
 }
 
@@ -1362,8 +1362,8 @@ func TestHoverTimingAlignedWithQuotaPoolAndImmediateWarmSwitch(t *testing.T) {
 	// Leaving trigger starts 150ms leave grace followed by 110ms fade-out, settling with zero pending frames.
 	h.MoveTo(ui.Point{X: 480, Y: 290})
 	h.Advance(hovercard.DefaultCloseDelay + 150*time.Millisecond)
-	if scope.IsOpen() || h.FrameRequested() {
-		t.Fatalf("expected closed idle state after close grace + exit fade, got open=%v pending=%v", scope.IsOpen(), h.FrameRequested())
+	if scope.Open() || h.FrameRequested() {
+		t.Fatalf("expected closed idle state after close grace + exit fade, got open=%v pending=%v", scope.Open(), h.FrameRequested())
 	}
 }
 
@@ -1436,7 +1436,7 @@ func TestWarmSwitchDuringPriorExitFadeNeverGhosts(t *testing.T) {
 				// Leave A so close grace expires and A enters its 110ms exit fade.
 				h.MoveTo(ui.Point{X: 640, Y: 330})
 				h.Advance(hovercard.DefaultCloseDelay + afterClose)
-				if scope.IsOpen() {
+				if scope.Open() {
 					t.Fatalf("setup: expected A closed after leave grace, active=%q", scope.ActiveID())
 				}
 

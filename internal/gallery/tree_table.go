@@ -39,7 +39,7 @@ type treeTableDemo struct {
 	Records                                map[string]treeResource
 	Reduced, FailFirst, Empty, ChevronOnly *ui.Signal[bool]
 	FailedOnce                             bool
-	Pending                                treetable.TreeTableRequest
+	Pending                                treetable.Request
 	Due                                    *ui.Signal[time.Time]
 }
 type treeTableFamily struct{ Forms, Previews, Modules [3]*treeTableDemo }
@@ -60,24 +60,24 @@ func resourceRecords() map[string]treeResource {
 	return out
 }
 
-func resourceTree(lazy bool) []treetable.TreeTableRow {
+func resourceTree(lazy bool) []treetable.Row {
 	recs := resourceRecords()
-	row := func(id string, kids ...treetable.TreeTableRow) treetable.TreeTableRow {
-		return treetable.TreeTableRow{ID: id, Label: recs[id].Name, Children: kids}
+	row := func(id string, kids ...treetable.Row) treetable.Row {
+		return treetable.Row{ID: id, Label: recs[id].Name, Children: kids}
 	}
 	legacy := row("legacy", row("legacy-api"), row("legacy-jobs"))
 	if lazy {
 		legacy.Children = nil
 		legacy.HasChildren = true
 	}
-	return []treetable.TreeTableRow{
+	return []treetable.Row{
 		row("platform", row("api", row("prod"), row("staging")), row("auth"), row("runners")),
 		row("data", row("warehouse"), row("pipelines")), row("growth", row("analytics"), row("experiments")), legacy,
 	}
 }
 
 func newTreeTableDemo(index int) *treeTableDemo {
-	model, err := treetable.NewTreeTableState(resourceTree(index == 2))
+	model, err := treetable.NewState(resourceTree(index == 2))
 	if err != nil {
 		panic(err)
 	}
@@ -110,7 +110,7 @@ func (f *treeTableFamily) close() {
 			if d != nil {
 				d.Due.Set(time.Time{})
 				d.Model.Close()
-				d.Pending = treetable.TreeTableRequest{}
+				d.Pending = treetable.Request{}
 			}
 		}
 	}
@@ -125,7 +125,7 @@ func (d *treeTableDemo) selectedMonthly() int {
 }
 
 func (d *treeTableDemo) setEmpty(index int) {
-	d.Pending = treetable.TreeTableRequest{}
+	d.Pending = treetable.Request{}
 	d.Due.Set(time.Time{})
 	d.FailedOnce = false
 	rows := resourceTree(index == 2)
@@ -149,13 +149,13 @@ func (d *treeTableDemo) advance() {
 		return
 	}
 	req := d.Pending
-	d.Pending = treetable.TreeTableRequest{}
+	d.Pending = treetable.Request{}
 	d.Due.Set(time.Time{})
 	if d.FailFirst.Peek() && !d.FailedOnce {
 		d.FailedOnce = true
 		_ = d.Model.ReceiveChildren(req, nil, errors.New(treeTableCopy(c.Locale(), "MockFailure")))
 	} else {
-		rows := []treetable.TreeTableRow{{ID: "legacy-api", Label: d.Records["legacy-api"].Name}, {ID: "legacy-jobs", Label: d.Records["legacy-jobs"].Name}}
+		rows := []treetable.Row{{ID: "legacy-api", Label: d.Records["legacy-api"].Name}, {ID: "legacy-jobs", Label: d.Records["legacy-jobs"].Name}}
 		_ = d.Model.ReceiveChildren(req, rows, nil)
 	}
 }
@@ -217,7 +217,7 @@ func renderTreeTable(index int, d *treeTableDemo, compact bool) {
 				}
 				options := treetable.Options{Label: prop.Str(treeTableCopy(cfg.locale, "Caption")), Selectable: prop.Flag(index > 0), Compare: d.compare, RetainCells: true, ExpandMode: expandMode}
 				if index == 2 {
-					options.OnLoad = func(req treetable.TreeTableRequest) {
+					options.OnLoad = func(req treetable.Request) {
 						d.Pending = req
 						d.Due.Set(ui.Current().Now().Add(650 * time.Millisecond))
 					}

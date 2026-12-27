@@ -10,7 +10,6 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	native "github.com/egoist/mygo/ui/chart"
 	"github.com/mira-lake/mila-ui/ui/chart"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -37,7 +36,7 @@ func BenchmarkAreaChartSettled(b *testing.B) {
 						b.Fatal(err)
 					}
 					tt := newReducedPlotTester(b, func() {
-						chart.AreaChart(&s, chart.AreaChartOptions{LineChartOptions: chart.LineChartOptions{HideLegend: true, Curve: native.CurveMonotone}, Mode: chart.AreaStacked})
+						chart.AreaChart(&s, chart.AreaChartOptions{LineChartOptions: chart.LineChartOptions{HideLegend: true, Curve: chart.CurveMonotone}, Mode: chart.AreaStacked})
 					}, 800, 400)
 					tt.Frame()
 					_ = tt.Image()
@@ -62,7 +61,7 @@ func TestAreaChartSettledPathsMatchFreshPlot(t *testing.T) {
 	dark := false
 	d := areaPathData(36)
 	d.Series[1].Values[8] = math.NaN()
-	o := chart.AreaChartOptions{LineChartOptions: chart.LineChartOptions{Label: prop.Str("Composition"), HideLegend: true, Curve: native.CurveMonotone}, Mode: chart.AreaOverlay}
+	o := chart.AreaChartOptions{LineChartOptions: chart.LineChartOptions{Label: prop.Str("Composition"), HideLegend: true, Curve: chart.CurveMonotone}, Mode: chart.AreaOverlay}
 	reduced := ui.NewSignal(true)
 	replace := func() {
 		t.Helper()
@@ -110,7 +109,7 @@ func TestAreaChartSettledPathsMatchFreshPlot(t *testing.T) {
 		t.Logf("%s: %x", label, sha256.Sum256(actual))
 	}
 	check("gap overlay")
-	o.Curve = native.CurveStepAfter
+	o.Curve = chart.CurveStepAfter
 	config.Set(config.Peek() + 1)
 	check("curve")
 	o.Height = 180
@@ -195,7 +194,7 @@ func TestAreaChartSettledPathsFollowHostState(t *testing.T) {
 			chart.AreaChart(current, chart.AreaChartOptions{
 				Mode: chart.AreaNormalized,
 				LineChartOptions: chart.LineChartOptions{
-					HideLegend: true, Curve: native.CurveMonotone,
+					HideLegend: true, Curve: chart.CurveMonotone,
 				},
 			})
 		})
@@ -218,7 +217,7 @@ func TestAreaChartSettledPathsAllocationBudget(t *testing.T) {
 	// Both steady-state frames reuse geometry, so monotone interpolation must
 	// not add allocations over the same three-series linear chart. Image export
 	// is deliberately excluded from this relative geometry regression.
-	allocs := func(curve native.Curve) float64 {
+	allocs := func(curve chart.Curve) float64 {
 		var s chart.AreaChartState
 		if err := s.Replace(areaPathData(1024)); err != nil {
 			t.Fatal(err)
@@ -228,7 +227,7 @@ func TestAreaChartSettledPathsAllocationBudget(t *testing.T) {
 		}, 800, 400)
 		return testing.AllocsPerRun(20, func() { tt.Frame() })
 	}
-	linear, smooth := allocs(native.CurveLinear), allocs(native.CurveMonotone)
+	linear, smooth := allocs(chart.CurveLinear), allocs(chart.CurveMonotone)
 	if smooth > linear+1 {
 		t.Fatalf("settled area reconstructs smooth geometry: linear=%g smooth=%g", linear, smooth)
 	}
@@ -244,7 +243,7 @@ func TestAreaChartSettledHighlightRemainsLive(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt := newReducedPlotTester(t, func() {
-		chart.AreaChart(&s, chart.AreaChartOptions{LineChartOptions: chart.LineChartOptions{Curve: native.CurveMonotone}, Mode: chart.AreaStacked, Gradient: true})
+		chart.AreaChart(&s, chart.AreaChartOptions{LineChartOptions: chart.LineChartOptions{Curve: chart.CurveMonotone}, Mode: chart.AreaStacked, Gradient: true})
 	}, 800, 400)
 	tt.Frame()
 	before := sha256.Sum256(tt.Image().Pix)

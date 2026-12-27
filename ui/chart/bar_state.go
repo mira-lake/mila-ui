@@ -180,7 +180,7 @@ func (s *BarChartState) Replace(data BarChartSnapshot) error {
 		}
 	}
 	prevTrendRev := s.core.Trend.Revision()
-	before := s.inspectionID()
+	before := s.InspectedID()
 	changed, err := s.core.Replace(cats, trendSeries(data.Series), targets, !sameTrend || !sameColors)
 	if err != nil {
 		return err
@@ -205,15 +205,15 @@ func (s *BarChartState) Replace(data BarChartSnapshot) error {
 		if !sameTargets {
 			notify(s.targetLabels)
 		}
-		s.updates.replaced(before, s.inspectionID())
+		s.updates.replaced(before, s.InspectedID())
 		notify(s.updates.data)
 	}
 	return nil
 }
 
-// SelectedID returns the original ID of the category under inspection, or an
+// InspectedID returns the original ID of the category under inspection, or an
 // empty string if no category is under inspection.
-func (s *BarChartState) SelectedID() string {
+func (s *BarChartState) InspectedID() string {
 	if s == nil {
 		return ""
 	}
@@ -227,12 +227,12 @@ func (s *BarChartState) Inspect(id string) bool {
 	if s == nil {
 		return false
 	}
-	before := s.inspectionID()
+	before := s.InspectedID()
 	ok := s.core.Trend.Inspect(id)
 	if ok {
 		s.updates.host++
 	}
-	if before != s.inspectionID() {
+	if before != s.InspectedID() {
 		notify(s.updates.cursor)
 	}
 	return ok

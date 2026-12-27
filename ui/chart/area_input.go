@@ -10,17 +10,9 @@ import (
 
 type plotInspection interface {
 	Inspect(string) bool
-	inspectionID() string
+	InspectedID() string
 	layoutRevision() uint64
 }
-
-func (s *LineChartState) inspectionID() string { return s.SelectedID() }
-
-func (s *BarChartState) inspectionID() string { return s.SelectedID() }
-
-func (s *PieChartState) inspectionID() string { return s.InspectedID() }
-
-func (s *SparklineState) inspectionID() string { return s.SelectedID() }
 
 type plotEvent struct {
 	x, y, w, h                                                       float32
@@ -62,7 +54,7 @@ func (in plotInput) bind(area ui.Element) {
 	ptr := in.pointer
 	ptr.Rebind(in.owner)
 	binding := mount.Bind(in.owner, func(old plotInspection) {
-		if host == in.updates.host && ptr.Retire(old, old.inspectionID()) {
+		if host == in.updates.host && ptr.Retire(old, old.InspectedID()) {
 			old.Inspect("")
 		}
 	})
@@ -105,13 +97,13 @@ func (in plotInput) bind(area ui.Element) {
 			host = in.updates.host
 			ptr.Clear("")
 		}
-		before := in.owner.inspectionID()
+		before := in.owner.InspectedID()
 		// A stationary release must still hit the original target, even
 		// if keyboard navigation moved the inspection while held.
 		ev.click = ev.click && layout == in.owner.layoutRevision() && bounds == area.Bounds()
 		id, announce := in.step(ev)
 		data := in.updates.data.Peek()
-		after := in.owner.inspectionID()
+		after := in.owner.InspectedID()
 		if ev.press {
 			layout, bounds = in.owner.layoutRevision(), area.Bounds()
 		}
@@ -249,7 +241,7 @@ func (in plotInput) bind(area ui.Element) {
 		case ui.KeyEnd:
 			ev.key = chartcore.KeyEnd
 		case ui.KeyEscape:
-			if !held && in.owner.inspectionID() == "" {
+			if !held && in.owner.InspectedID() == "" {
 				return false
 			}
 			ev.key = chartcore.KeyEscape
@@ -281,7 +273,7 @@ func trendInput(area ui.Element, s *LineChartState, o LineChartOptions, disabled
 	in := plotInput{owner: s, updates: &s.updates, paintedLayout: &paint.layout, pointer: &ptr, disabled: disabled, inspect: o.OnInspect, activate: o.OnActivate, reading: reading, navigation: horizontalKeys}
 	in.step = func(e plotEvent) (string, bool) {
 		if e.enter {
-			return s.SelectedID(), false
+			return s.InspectedID(), false
 		}
 		xs, _ := s.core.XPositions()
 		if e.pointerHit() {

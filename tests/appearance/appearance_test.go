@@ -211,7 +211,7 @@ func TestSettingsPanelCallbacksPreviewPinOLEDAndHelpers(t *testing.T) {
 			motion.Adopt(func() motion.Policy { return model.Get().Motion })
 			ui.Effect(func() { defaultAccents = appearance.DefaultAccents() })
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Background(s.Palette.Background)).Children(func() {
-				appearance.SettingsPanel(&state, model, appearance.SettingsOptions{
+				appearance.SettingsPanel(state, model, appearance.SettingsOptions{
 					ViewportHeight: vh,
 					OnThemeChange: func(next theme.AppearanceOptions) {
 						val.Theme = next
@@ -448,7 +448,7 @@ func TestSettingsPanelTintDragCancelDisableHideUnmountRestoresPreview(t *testing
 				tt := testkit.New(t, func() {
 					theme.AdoptOptions(app)
 					ui.Show(mounted, func() {
-						appearance.SettingsPanel(&state, model, appearance.SettingsOptions{
+						appearance.SettingsPanel(state, model, appearance.SettingsOptions{
 							HidePreview: true,
 							OnTintPreview: func(ti theme.Tint) {
 								liveTint = ti
@@ -537,7 +537,7 @@ func TestSettingsPanelReadingSizeCancelHideUnmountRestoresAndResyncs(t *testing.
 					theme.AdoptOptions(app)
 					ui.Show(mounted, func() {
 						ui.Column().Hidden(hidden).Children(func() {
-							appearance.SettingsPanel(&state, model, appearance.SettingsOptions{
+							appearance.SettingsPanel(state, model, appearance.SettingsOptions{
 								HidePreview: true,
 								OnThemeChange: func(next theme.AppearanceOptions) {
 									val.Theme = next
@@ -667,7 +667,7 @@ func TestSettingsPanelReadingSizeExternalThemeReplacementAbortsDrag(t *testing.T
 
 			tt := testkit.New(t, func() {
 				theme.AdoptOptions(app)
-				appearance.SettingsPanel(&state, model, appearance.SettingsOptions{
+				appearance.SettingsPanel(state, model, appearance.SettingsOptions{
 					HidePreview: true,
 					OnThemeChange: func(next theme.AppearanceOptions) {
 						if watching {
@@ -730,7 +730,7 @@ func TestSettingsPanelReadingSizeExternalThemeReplacementAbortsDrag(t *testing.T
 
 		tt := testkit.New(t, func() {
 			theme.AdoptOptions(app)
-			appearance.SettingsPanel(&state, model, appearance.SettingsOptions{
+			appearance.SettingsPanel(state, model, appearance.SettingsOptions{
 				HidePreview: true,
 				OnThemeChange: func(next theme.AppearanceOptions) {
 					if watching {
@@ -819,7 +819,7 @@ func TestThemeModifiedCountCountsInactivePolarityPreset(t *testing.T) {
 	app := ui.NewSignal(val.Theme)
 	tt := testkit.New(t, func() {
 		theme.AdoptOptions(app)
-		appearance.SettingsPanel(&state, model, appearance.SettingsOptions{
+		appearance.SettingsPanel(state, model, appearance.SettingsOptions{
 			HidePreview: true,
 			OnThemeChange: func(next theme.AppearanceOptions) {
 				val.Theme = next
@@ -862,7 +862,7 @@ func TestSettingsPanelAccentChoicesDeduplication(t *testing.T) {
 
 	tt := testkit.New(t, func() {
 		theme.AdoptOptions(app)
-		appearance.SettingsPanel(&state, model, appearance.SettingsOptions{
+		appearance.SettingsPanel(state, model, appearance.SettingsOptions{
 			HidePreview: true,
 			Accents:     func() []appearance.AccentChoice { return custom },
 			OnThemeChange: func(next theme.AppearanceOptions) {
@@ -959,7 +959,7 @@ func TestSettingsPanelBoundedShortWindowScrollsCollapsedAndExpanded(t *testing.T
 			tt := testkit.New(t, func() {
 				theme.AdoptOptions(app)
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12), s.Background(s.Palette.Background)).Children(func() {
-					appearance.SettingsPanel(&state, model, appearance.SettingsOptions{
+					appearance.SettingsPanel(state, model, appearance.SettingsOptions{
 						ViewportHeight: tc.viewportH,
 						FillHeight:     tc.fillHeight,
 					})

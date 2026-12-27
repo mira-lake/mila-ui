@@ -18,7 +18,7 @@ Retain one `State`, `CompanionState`, `CachePolicyState`, or `LaunchState` per m
 - Call `DismissTransient()` on `State`, `CompanionState`, and `CachePolicyState` when switching sessions or hiding the canvas.
 - Call `LaunchState.Reset()` to clear transition progress and re-arm a launch cycle; unmounting `LaunchCanvas` also resets its state.
 - Call `Refresh()` on the UI thread after direct mutations to retained state fields.
-- Zero-value `CompanionPrefs` marshals to `{}`; bind `CompanionOptions.Prefs` and `CompanionOptions.OnPrefsChange` for persistence.
+- Call `CompanionPrefs.Normalize(cards)` to register new cards while preserving user choices. A zero-value `CompanionPrefs` marshals to `{}`. Bind `CompanionOptions.Prefs` and `CompanionOptions.OnPrefsChange` for persistence.
 
 ## Public controls composed
 

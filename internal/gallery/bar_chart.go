@@ -203,7 +203,7 @@ func (s *State) barChartSections(index int) documentDetail {
 			DirectStage: true,
 			Preview: d.preview(s, chartPreview{
 				maxWidth: 860,
-				complete: func() bool { return d.Chart.SelectedID() == "" },
+				complete: func() bool { return d.Chart.InspectedID() == "" },
 				build:    func() { renderBarChart(index, d, false) },
 			}),
 			Settings: func() {

@@ -520,8 +520,8 @@ func TestBarChartHorizontalAndVerticalPointerSegmentHitTestAndSettleRecovery(t *
 			hx, hy := highMark.Bounds.X+highMark.Bounds.W/2, highMark.Bounds.Y+highMark.Bounds.H/2
 			tt.MoveTo(ui.Point{X: hx, Y: hy})
 			tt.Frame()
-			if state.SelectedID() != "first" {
-				t.Fatalf("pointer over First/High selected %q, want first (horizontal=%t)", state.SelectedID(), horiz)
+			if state.InspectedID() != "first" {
+				t.Fatalf("pointer over First/High selected %q, want first (horizontal=%t)", state.InspectedID(), horiz)
 			}
 			if !hasReadoutPair(tt, "High", "50 · 50%") || !hasReadoutPair(tt, "Low", "50 · 50%") {
 				t.Fatalf("missing breakdown readout while hovering First/High: %v", tt.Texts())
@@ -576,8 +576,8 @@ func TestBarChartHorizontalAndVerticalPointerSegmentHitTestAndSettleRecovery(t *
 			// Verify moving pointer out clears pointer-owned selection.
 			tt.MoveTo(ui.Point{X: 2, Y: 2})
 			tt.Frame()
-			if state.SelectedID() != "" {
-				t.Fatalf("leaving plot did not clear selection: %q", state.SelectedID())
+			if state.InspectedID() != "" {
+				t.Fatalf("leaving plot did not clear selection: %q", state.InspectedID())
 			}
 		})
 	}
@@ -824,8 +824,8 @@ func TestBarChartReadoutReflowsOnParentWidthChangeWithFixedWindow(t *testing.T) 
 	if math.Abs(float64(restoredAnchor.Y-wideAnchor.Y)) > 0.5 {
 		t.Fatalf("widening parent container back to 600 left readout docked: wideY=%.1f restoredY=%.1f", wideAnchor.Y, restoredAnchor.Y)
 	}
-	if state.SelectedID() != "b" {
-		t.Fatalf("inspection changed across parent width round-trip: %q", state.SelectedID())
+	if state.InspectedID() != "b" {
+		t.Fatalf("inspection changed across parent width round-trip: %q", state.InspectedID())
 	}
 }
 
@@ -906,7 +906,7 @@ func TestBarChartRangeAndOrientationChangeWaitForSettleBeforeSegmentEmphasis(t *
 	// Flip orientation on the same snapshot: emphasis must suppress mid-transition as well.
 	horiz.Set(true)
 	tt.Frame()
-	if state.SelectedID() != "" {
+	if state.InspectedID() != "" {
 		lowLbl, okL := tt.Find("Low")
 		highLbl, okH := tt.Find("High")
 		if okL && okH {

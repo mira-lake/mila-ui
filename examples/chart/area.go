@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"math"
 
-	mygochart "github.com/egoist/mygo/ui/chart"
 	"github.com/mira-lake/mila-ui/ui/chart"
 	"github.com/mira-lake/mila-ui/ui/prop"
 )
@@ -21,7 +20,6 @@ type AreaModel struct {
 //
 //mila:example AreaChart-01
 func AreaChart01(model *AreaModel) {
-	// Import github.com/egoist/mygo/ui/chart as mygochart.
 	// Retain one chart.AreaChartState per chart on the owning window model.
 	// Adopt host snapshots outside View on the UI thread.
 	if !model.Initialized {
@@ -56,7 +54,7 @@ func AreaChart01(model *AreaModel) {
 			Description: prop.Str("Hover or use Left and Right to inspect a reading. Home and End jump to the first and last readings. Esc clears the highlight."),
 			Unit:        prop.Str("kToken"),
 			Height:      250,
-			Curve:       mygochart.CurveLinear,
+			Curve:       chart.CurveLinear,
 			ShowPoints:  false,
 			Loading:     prop.False,
 			Error:       prop.Str(""),
@@ -76,7 +74,6 @@ func AreaChart01(model *AreaModel) {
 //
 //mila:example AreaChart-02
 func AreaChart02(model *AreaModel) {
-	// Import github.com/egoist/mygo/ui/chart as mygochart.
 	// Retain one chart.AreaChartState per chart on the owning window model.
 	// Adopt host snapshots outside View on the UI thread.
 	if !model.Initialized {
@@ -111,7 +108,7 @@ func AreaChart02(model *AreaModel) {
 			Description: prop.Str("Hover or use Left and Right to inspect a reading. Home and End jump to the first and last readings. Esc clears the highlight."),
 			Unit:        prop.Str("kToken"),
 			Height:      250,
-			Curve:       mygochart.CurveMonotone,
+			Curve:       chart.CurveMonotone,
 			ShowPoints:  false,
 			Loading:     prop.False,
 			Error:       prop.Str(""),
@@ -131,7 +128,6 @@ func AreaChart02(model *AreaModel) {
 //
 //mila:example AreaChart-03
 func AreaChart03(model *AreaModel) {
-	// Import github.com/egoist/mygo/ui/chart as mygochart.
 	// Retain one chart.AreaChartState per chart on the owning window model.
 	// Adopt host snapshots outside View on the UI thread.
 	if !model.Initialized {
@@ -168,7 +164,7 @@ func AreaChart03(model *AreaModel) {
 			Description: prop.Str("Hover or use Left and Right to inspect a reading. Home and End jump to the first and last readings. Esc clears the highlight."),
 			Unit:        prop.Str("kToken"),
 			Height:      250,
-			Curve:       mygochart.CurveMonotone,
+			Curve:       chart.CurveMonotone,
 			ShowPoints:  false,
 			Loading:     prop.False,
 			Error:       prop.Str(""),
@@ -188,7 +184,6 @@ func AreaChart03(model *AreaModel) {
 //
 //mila:example AreaChart-04
 func AreaChart04(model *AreaModel) {
-	// Import github.com/egoist/mygo/ui/chart as mygochart.
 	// Retain one chart.AreaChartState per chart on the owning window model.
 	// Adopt host snapshots outside View on the UI thread.
 	if !model.Initialized {
@@ -225,7 +220,7 @@ func AreaChart04(model *AreaModel) {
 			Description: prop.Str("Hover or use Left and Right to inspect a reading. Home and End jump to the first and last readings. Esc clears the highlight."),
 			Unit:        prop.Str("kToken"),
 			Height:      250,
-			Curve:       mygochart.CurveMonotone,
+			Curve:       chart.CurveMonotone,
 			ShowPoints:  false,
 			Loading:     prop.False,
 			Error:       prop.Str(""),
@@ -245,7 +240,6 @@ func AreaChart04(model *AreaModel) {
 //
 //mila:example AreaChart-05
 func AreaChart05(model *AreaModel) {
-	// Import github.com/egoist/mygo/ui/chart as mygochart.
 	// Retain one chart.AreaChartState per chart on the owning window model.
 	// Adopt host snapshots outside View on the UI thread.
 	if !model.Initialized {
@@ -282,7 +276,7 @@ func AreaChart05(model *AreaModel) {
 			Description: prop.Str("Hover or use Left and Right to inspect a reading. Home and End jump to the first and last readings. Esc clears the highlight."),
 			Unit:        prop.Str("kToken"),
 			Height:      250,
-			Curve:       mygochart.CurveMonotone,
+			Curve:       chart.CurveMonotone,
 			ShowPoints:  false,
 			Loading:     prop.False,
 			Error:       prop.Str(""),

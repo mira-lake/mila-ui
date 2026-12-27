@@ -14,7 +14,7 @@ func TestBarChartNilStateSafeNoOp(t *testing.T) {
 	if err := s.Replace(chart.BarChartSnapshot{}); err != nil {
 		t.Fatalf("nil Replace returned error: %v", err)
 	}
-	if s.SelectedID() != "" || s.Inspect("a") || s.SetSeriesVisible("s", false) || s.SeriesVisible("s") {
+	if s.InspectedID() != "" || s.Inspect("a") || s.SetSeriesVisible("s", false) || s.SeriesVisible("s") {
 		t.Fatal("nil BarChartState methods should return zero/false")
 	}
 	if col := s.SeriesColor(nil, "s"); col != (style.Color{}) {

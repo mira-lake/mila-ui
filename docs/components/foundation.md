@@ -154,7 +154,7 @@ narrow surfaces. Short title copy should remain meaningful when it wraps.
 
 The reading specimen uses the same public `markdown.Reader` as the Markdown
 gallery, with a reading surface up to 760 DIP wide and 20 DIP inner padding.
-Pass `markdown.MarkdownReaderOptions{}` with a zero `BodySize` so the reader
+Pass `markdown.ReaderOptions{}` with a zero `BodySize` so the reader
 follows `tok.Typography.ReadingSize` from the active theme scope automatically,
 or set an explicit `BodySize` in DIPs to override it. The specimen includes a heading, paragraphs, a list and inline code. Markdown heading and block
 spacing ratios follow its body size: at body 14, H1–H6 are 28/22/18/16/14/14; at

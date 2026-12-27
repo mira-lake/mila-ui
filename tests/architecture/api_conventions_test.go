@@ -229,7 +229,7 @@ var borrowedResourceFields = map[string]string{
 	"dropzone.Item.Thumbnail":            "*" + mygoUIImportPath + ".Bitmap",
 	"dropzone.ItemSummary.Thumbnail":     "*" + mygoUIImportPath + ".Bitmap",
 	"dropzone.UploadAttempt.state":       "*" + milaUIPrefix + "dropzone.State",
-	"treetable.TreeTableRequest.owner":   "*" + milaUIPrefix + "treetable.State",
+	"treetable.Request.owner":            "*" + milaUIPrefix + "treetable.State",
 }
 
 func TestBorrowedResourceFieldsExist(t *testing.T) {

@@ -50,11 +50,11 @@ func TestHoverCardSharesAnchorInputInBothOrders(t *testing.T) {
 
 				pt := target.Bounds().Center()
 				tt.MoveTo(pt)
-				if !scope.IsOpen() {
+				if !scope.Open() {
 					t.Fatal("hover did not open preview")
 				}
 				tt.Press(pt, 0)
-				if scope.IsOpen() {
+				if scope.Open() {
 					t.Error("preview still open on pointer down")
 				}
 				tt.Release(pt)

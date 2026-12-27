@@ -13,7 +13,7 @@ import (
 
 // Model holds host-owned appearance settings and live tint preview signals.
 type Model struct {
-	State     appearance.SettingsState
+	State     *appearance.SettingsState
 	Value     *ui.Signal[appearance.SettingsValue]
 	LiveTheme *ui.Signal[theme.AppearanceOptions]
 }
@@ -63,7 +63,7 @@ func Settings03(model *Model) {
 	ui.Shortcut(ui.Cmd, ui.KeyMinus, func() { zoom(theme.StepZoom(model.Value.Peek().Zoom, -1)) })
 	ui.Shortcut(ui.Cmd, ui.Key0, func() { zoom(1) })
 
-	appearance.SettingsPanel(&model.State, model.Value, appearance.SettingsOptions{
+	appearance.SettingsPanel(model.State, model.Value, appearance.SettingsOptions{
 		OnThemeChange: func(next theme.AppearanceOptions) {
 			edit(func(v *appearance.SettingsValue) { v.Theme = next })
 			model.LiveTheme.Set(next)

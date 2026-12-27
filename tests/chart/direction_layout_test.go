@@ -30,8 +30,8 @@ func TestTrendReadoutKeepsPlotCoordinates(t *testing.T) {
 				t.Fatalf("%v at %v: readout %v or threshold %v misplaced in %v", dir, x, b, badge, r)
 			}
 			want := [2]string{"a", "c"}[i]
-			if st.SelectedID() != want {
-				t.Fatalf("%v at %v: selected %q, want %q", dir, x, st.SelectedID(), want)
+			if st.InspectedID() != want {
+				t.Fatalf("%v at %v: selected %q, want %q", dir, x, st.InspectedID(), want)
 			}
 			if pass == 0 {
 				offsets[i] = b.X - r.X

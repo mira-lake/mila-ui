@@ -179,7 +179,7 @@ func TestBarChartRepeatedSnapshotMotion(t *testing.T) {
 				}
 				view := newPlotTester(t, func() {
 					chart.BarChart(&state, chart.BarChartOptions{Height: 180, HideLegend: true, Range: staticRange(&chart.LineChartRange{Min: 0, Max: 100})})
-					if state.SelectedID() != "a" || state.SeriesVisible("other") {
+					if state.InspectedID() != "a" || state.SeriesVisible("other") {
 						t.Fatal("refresh lost inspection or legend visibility")
 					}
 				}, 440, 280)

@@ -25,7 +25,7 @@ Experimental session reading canvases (`Canvas`, `ListCanvas`), inline streaming
 
 - Retain one `State`, `CompanionState`, or `CachePolicyState` per mounted session and window and call `Refresh()` on the UI thread after direct edits to retained fields; retain one `LaunchState` per launch view (it has no `Refresh`).
 - No public `Close()`. Call `DismissTransient()` on `State`, `CompanionState`, and `CachePolicyState` when switching sessions or hiding the canvas, and call `LaunchState.Reset()` to re-arm a launch transition (unmounting `LaunchCanvas` also clears it).
-- Zero-value `CompanionPrefs` marshals to `{}`; bind `CompanionOptions.Prefs` and `CompanionOptions.OnPrefsChange` for persistence, and pass `ui.ListValue` / `prop.Text` / `prop.Bool` / getter fields for live updates without rebuilding.
+- `CompanionPrefs.Normalize(cards)` keeps user choices. Zero prefs marshal to `{}`. Bind `CompanionOptions.Prefs` and `CompanionOptions.OnPrefsChange` for persistence, and pass `ui.ListValue` / `prop.Text` / `prop.Bool` / getter fields for live updates without rebuilding.
 
 ## Key Contracts & Pitfalls
 

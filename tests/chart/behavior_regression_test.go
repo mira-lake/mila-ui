@@ -40,8 +40,8 @@ func TestSparklineInvalidRangeBlocksInputAndShortenNoPanic(t *testing.T) {
 	// Focus and verify valid keyboard interaction works first.
 	tt.Key(0, ui.KeyTab)
 	tt.Key(0, ui.KeyEnd)
-	if s.SelectedID() != "p3" {
-		t.Fatalf("expected p3 selected before invalid range, got %q", s.SelectedID())
+	if s.InspectedID() != "p3" {
+		t.Fatalf("expected p3 selected before invalid range, got %q", s.InspectedID())
 	}
 
 	// Switch to an invalid range, then shorten data from 4 points to 1 point.
@@ -58,8 +58,8 @@ func TestSparklineInvalidRangeBlocksInputAndShortenNoPanic(t *testing.T) {
 	r := area.Bounds
 	tt.MoveTo(ui.Point{X: r.X + r.W*0.95, Y: r.Y + r.H/2})
 	tt.Frame()
-	if s.SelectedID() != "" {
-		t.Fatalf("invalid range allowed pointer inspection: %q", s.SelectedID())
+	if s.InspectedID() != "" {
+		t.Fatalf("invalid range allowed pointer inspection: %q", s.InspectedID())
 	}
 
 	// Keyboard activation while range is invalid must be ignored.
@@ -75,8 +75,8 @@ func TestSparklineInvalidRangeBlocksInputAndShortenNoPanic(t *testing.T) {
 	tt.Frame()
 	tt.MoveTo(ui.Point{X: r.X + r.W*0.5, Y: r.Y + r.H/2})
 	tt.Frame()
-	if s.SelectedID() != "only" {
-		t.Fatalf("restored valid range failed to re-enable hover: got %q", s.SelectedID())
+	if s.InspectedID() != "only" {
+		t.Fatalf("restored valid range failed to re-enable hover: got %q", s.InspectedID())
 	}
 }
 
@@ -126,8 +126,8 @@ func TestBarChartNegativeMarkHitSeries(t *testing.T) {
 			// Hover the negative bar center and verify the "Loss" row in the floating readout gets hover emphasis.
 			tt.MoveTo(negMark.Bounds.Center())
 			tt.Frame()
-			if s.SelectedID() != "c0" {
-				t.Fatalf("expected c0 selected, got %q", s.SelectedID())
+			if s.InspectedID() != "c0" {
+				t.Fatalf("expected c0 selected, got %q", s.InspectedID())
 			}
 			lossRect, okLoss := tt.Find("Loss")
 			gainRect, okGain := tt.Find("Gain")
@@ -185,8 +185,8 @@ func TestBarChartFirstClickAfterReorderActivates(t *testing.T) {
 	pt := markA.Bounds.Center()
 	tt.MoveTo(pt)
 	tt.Frame()
-	if s.SelectedID() != "a" {
-		t.Fatalf("expected hover on a, got %q", s.SelectedID())
+	if s.InspectedID() != "a" {
+		t.Fatalf("expected hover on a, got %q", s.InspectedID())
 	}
 
 	// Swap A and B while pointer stays stationary, then click once.

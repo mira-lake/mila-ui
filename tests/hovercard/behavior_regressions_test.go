@@ -45,7 +45,7 @@ func TestNestedChildScopeDismissOutsideWindowDoesNotPanic(t *testing.T) {
 			}, testkit.WithSize(680, 440), testkit.WithReduceMotion(true))
 
 			moveToHoverTrigger(t, h, "Outer Trigger")
-			if !outer.IsOpen() {
+			if !outer.Open() {
 				t.Fatal("setup: outer did not open")
 			}
 			innerTrig, ok := h.Find("Inner Trigger")
@@ -53,7 +53,7 @@ func TestNestedChildScopeDismissOutsideWindowDoesNotPanic(t *testing.T) {
 				t.Fatal("setup: missing Inner Trigger")
 			}
 			h.MoveTo(innerTrig.Center())
-			if !inner.IsOpen() {
+			if !inner.Open() {
 				t.Fatal("setup: inner did not open")
 			}
 			detail, ok := h.Find("Inner Detail")
@@ -66,10 +66,10 @@ func TestNestedChildScopeDismissOutsideWindowDoesNotPanic(t *testing.T) {
 			// Dismiss child scope outside any window callback; must not panic.
 			inner.Dismiss()
 			h.Advance(hovercard.DefaultCloseDelay + 50*time.Millisecond)
-			if inner.IsOpen() {
+			if inner.Open() {
 				t.Fatal("inner remained open after Scope.Dismiss")
 			}
-			if outer.IsOpen() {
+			if outer.Open() {
 				t.Fatal("outer did not close after child released hover hold")
 			}
 		})
@@ -100,7 +100,7 @@ func TestNativeHoverLeavePreservesActiveExternalHovered(t *testing.T) {
 	rest := h.MustFind("Rest Of Row")
 	h.MoveTo(rest.Center())
 	h.Advance(150 * time.Millisecond)
-	if !scope.IsOpen() {
+	if !scope.Open() {
 		t.Fatal("native hover leave cancelled dwell while external Hovered remained true")
 	}
 
@@ -111,7 +111,7 @@ func TestNativeHoverLeavePreservesActiveExternalHovered(t *testing.T) {
 	moveToHoverTrigger(t, h, "Row Action")
 	h.MoveTo(rest.Center())
 	h.Advance(300 * time.Millisecond)
-	if scope.IsOpen() {
+	if scope.Open() {
 		t.Fatal("native hover leave cleared dismissal while external Hovered remained true")
 	}
 
@@ -120,7 +120,7 @@ func TestNativeHoverLeavePreservesActiveExternalHovered(t *testing.T) {
 	h.Frame()
 	extHover.Set(true)
 	h.Advance(250 * time.Millisecond)
-	if !scope.IsOpen() {
+	if !scope.Open() {
 		t.Fatal("re-entering external Hovered after full leave did not open")
 	}
 }
@@ -151,7 +151,7 @@ func TestWindowResizeReflowDoesNotDismissOpenCard(t *testing.T) {
 
 			h.Key(0, ui.KeyTab)
 			h.Frame()
-			if !scope.IsOpen() {
+			if !scope.Open() {
 				t.Fatal("setup: keyboard focus did not open card")
 			}
 
@@ -161,7 +161,7 @@ func TestWindowResizeReflowDoesNotDismissOpenCard(t *testing.T) {
 				h.Resize(sz[0], sz[1])
 				h.Frame()
 				h.Frame()
-				if !scope.IsOpen() {
+				if !scope.Open() {
 					t.Fatalf("resize to %vx%v dismissed focused card", sz[0], sz[1])
 				}
 			}
@@ -170,7 +170,7 @@ func TestWindowResizeReflowDoesNotDismissOpenCard(t *testing.T) {
 			scroll.ScrollTo(0, 40)
 			h.Frame()
 			h.Frame()
-			if scope.IsOpen() {
+			if scope.Open() {
 				t.Fatal("genuine scroll after resize did not dismiss card")
 			}
 		})
@@ -209,7 +209,7 @@ func TestExternalHoveredRecoversAfterDisableOrOffscreen(t *testing.T) {
 
 		extHover.Set(true)
 		h.Advance(100 * time.Millisecond)
-		if !scope.IsOpen() {
+		if !scope.Open() {
 			t.Fatal("setup: initial external hover did not open")
 		}
 		scope.Dismiss()
@@ -224,7 +224,7 @@ func TestExternalHoveredRecoversAfterDisableOrOffscreen(t *testing.T) {
 		h.Frame()
 		disabled.Set(false)
 		h.Advance(120 * time.Millisecond)
-		if !scope.IsOpen() {
+		if !scope.Open() {
 			t.Fatal("external hover did not recover after false->true cycle during disable")
 		}
 	})
@@ -251,7 +251,7 @@ func TestExternalHoveredRecoversAfterDisableOrOffscreen(t *testing.T) {
 
 		extHover.Set(true)
 		h.Advance(100 * time.Millisecond)
-		if !scope.IsOpen() {
+		if !scope.Open() {
 			t.Fatal("setup: initial external hover did not open")
 		}
 
@@ -259,7 +259,7 @@ func TestExternalHoveredRecoversAfterDisableOrOffscreen(t *testing.T) {
 		scroll.ScrollTo(0, 300)
 		h.Frame()
 		h.Frame()
-		if scope.IsOpen() {
+		if scope.Open() {
 			t.Fatal("offscreen anchor kept card open")
 		}
 
@@ -267,7 +267,7 @@ func TestExternalHoveredRecoversAfterDisableOrOffscreen(t *testing.T) {
 		scroll.ScrollTo(0, 0)
 		h.Frame()
 		h.Advance(120 * time.Millisecond)
-		if !scope.IsOpen() {
+		if !scope.Open() {
 			t.Fatal("external hover did not reopen after scrolling back into view")
 		}
 	})
@@ -347,7 +347,7 @@ func TestNestedHoverCardsDynamicShowThreeLevelsAndInteractiveFocus(t *testing.T)
 		}, testkit.WithSize(720, 480), testkit.WithReduceMotion(true))
 
 		moveToHoverTrigger(t, h, "Parent Anchor")
-		if !outer.IsOpen() {
+		if !outer.Open() {
 			t.Fatal("setup: parent did not open")
 		}
 		showChild.Set(true)
@@ -356,14 +356,14 @@ func TestNestedHoverCardsDynamicShowThreeLevelsAndInteractiveFocus(t *testing.T)
 
 		childTrig := h.MustFind("Dynamic Child")
 		h.MoveTo(childTrig.Center())
-		if !inner.IsOpen() {
+		if !inner.Open() {
 			t.Fatal("dynamic child card did not open")
 		}
 		childBody := h.MustFind("Child Content")
 		h.MoveTo(childBody.Center())
 		h.Advance(time.Second)
-		if !outer.IsOpen() || !inner.IsOpen() {
-			t.Fatalf("moving into dynamic child closed parent: outer=%v inner=%v", outer.IsOpen(), inner.IsOpen())
+		if !outer.Open() || !inner.Open() {
+			t.Fatalf("moving into dynamic child closed parent: outer=%v inner=%v", outer.Open(), inner.Open())
 		}
 	})
 
@@ -393,15 +393,15 @@ func TestNestedHoverCardsDynamicShowThreeLevelsAndInteractiveFocus(t *testing.T)
 		h.MoveTo(h.MustFind("Level 3").Center())
 		h.MoveTo(h.MustFind("Deep Leaf").Center())
 		h.Advance(time.Second)
-		if !s1.IsOpen() || !s2.IsOpen() || !s3.IsOpen() {
-			t.Fatalf("three-level hover closed ancestor: s1=%v s2=%v s3=%v", s1.IsOpen(), s2.IsOpen(), s3.IsOpen())
+		if !s1.Open() || !s2.Open() || !s3.Open() {
+			t.Fatalf("three-level hover closed ancestor: s1=%v s2=%v s3=%v", s1.Open(), s2.Open(), s3.Open())
 		}
 
 		// Leaving all three closes everything cleanly.
 		h.MoveTo(ui.Point{X: 790, Y: 550})
 		h.Advance(time.Second)
-		if s1.IsOpen() || s2.IsOpen() || s3.IsOpen() {
-			t.Fatalf("leaving three-level stack left cards open: s1=%v s2=%v s3=%v", s1.IsOpen(), s2.IsOpen(), s3.IsOpen())
+		if s1.Open() || s2.Open() || s3.Open() {
+			t.Fatalf("leaving three-level stack left cards open: s1=%v s2=%v s3=%v", s1.Open(), s2.Open(), s3.Open())
 		}
 	})
 
@@ -433,8 +433,8 @@ func TestNestedHoverCardsDynamicShowThreeLevelsAndInteractiveFocus(t *testing.T)
 		}
 		h.MoveTo(ui.Point{X: 700, Y: 460})
 		h.Advance(time.Second)
-		if !outer.IsOpen() || !inner.IsOpen() {
-			t.Fatalf("focused nested interactive child did not hold parent: outer=%v inner=%v", outer.IsOpen(), inner.IsOpen())
+		if !outer.Open() || !inner.Open() {
+			t.Fatalf("focused nested interactive child did not hold parent: outer=%v inner=%v", outer.Open(), inner.Open())
 		}
 	})
 }
@@ -476,7 +476,7 @@ func TestScopeHandoffReentrantDismissSkipsNewCardOpenNotification(t *testing.T) 
 	}, testkit.WithSize(540, 300), testkit.WithReduceMotion(true))
 
 	moveToHoverTrigger(t, h, "Card A")
-	if !scope.IsOpen() {
+	if !scope.Open() {
 		t.Fatal("setup: A did not open")
 	}
 	moveToHoverTrigger(t, h, "Card B")
@@ -486,7 +486,7 @@ func TestScopeHandoffReentrantDismissSkipsNewCardOpenNotification(t *testing.T) 
 	if !slices.Equal(log, want) {
 		t.Fatalf("handoff reentrant dismiss produced unexpected callbacks: got=%v want=%v", log, want)
 	}
-	if scope.IsOpen() || h.HasText("Body B") {
+	if scope.Open() || h.HasText("Body B") {
 		t.Fatalf("card B opened despite reentrant scope.Dismiss during handoff")
 	}
 }
@@ -527,8 +527,8 @@ func TestZeroDimensionOffscreenAnchorDoesNotOpen(t *testing.T) {
 			h.Frame()
 			extHover.Set(true)
 			h.Advance(250 * time.Millisecond)
-			if scope.IsOpen() || builds != 0 {
-				t.Fatalf("offscreen %s anchor opened preview: open=%v builds=%d", tc.name, scope.IsOpen(), builds)
+			if scope.Open() || builds != 0 {
+				t.Fatalf("offscreen %s anchor opened preview: open=%v builds=%d", tc.name, scope.Open(), builds)
 			}
 		})
 	}
@@ -707,15 +707,15 @@ func TestInactiveWindowBlocksNewOpenAndCancelsPending(t *testing.T) {
 		h.Frame()
 		extHover.Set(true)
 		h.Advance(100 * time.Millisecond)
-		if scope.IsOpen() || len(events) != 0 {
-			t.Fatalf("inactive window opened new hover card: open=%v events=%v", scope.IsOpen(), events)
+		if scope.Open() || len(events) != 0 {
+			t.Fatalf("inactive window opened new hover card: open=%v events=%v", scope.Open(), events)
 		}
 
 		// Reactivating window recovers external hover and opens normally.
 		h.SetWindowActive(true)
 		h.Advance(50 * time.Millisecond)
-		if !scope.IsOpen() || !slices.Equal(events, []bool{true}) {
-			t.Fatalf("reactivating window did not recover external hover: open=%v events=%v", scope.IsOpen(), events)
+		if !scope.Open() || !slices.Equal(events, []bool{true}) {
+			t.Fatalf("reactivating window did not recover external hover: open=%v events=%v", scope.Open(), events)
 		}
 	})
 
@@ -739,18 +739,18 @@ func TestInactiveWindowBlocksNewOpenAndCancelsPending(t *testing.T) {
 		h.Advance(60 * time.Millisecond)
 		h.SetWindowActive(false)
 		h.Advance(200 * time.Millisecond)
-		if scope.IsOpen() {
+		if scope.Open() {
 			t.Fatal("pending dwell opened while window was inactive")
 		}
 
 		// Reactivating starts a fresh dwell rather than firing stale timer immediately.
 		h.SetWindowActive(true)
 		h.Advance(40 * time.Millisecond)
-		if scope.IsOpen() {
+		if scope.Open() {
 			t.Fatal("stale pending dwell opened early after window reactivated")
 		}
 		h.Advance(120 * time.Millisecond)
-		if !scope.IsOpen() {
+		if !scope.Open() {
 			t.Fatal("fresh dwell did not open after window reactivated")
 		}
 	})
@@ -784,7 +784,7 @@ func TestAnchorKeyRespectsChildAndLaterHostConsumption(t *testing.T) {
 
 		extHover.Set(true)
 		h.Frame()
-		if !scope.IsOpen() {
+		if !scope.Open() {
 			t.Fatal("setup: preview did not open")
 		}
 		childBtn.Focus()
@@ -794,7 +794,7 @@ func TestAnchorKeyRespectsChildAndLaterHostConsumption(t *testing.T) {
 		if childHandled != 1 {
 			t.Fatalf("child OnKey count = %d, want 1", childHandled)
 		}
-		if !scope.IsOpen() {
+		if !scope.Open() {
 			t.Fatal("consumed Enter on child control dismissed enclosing hover card")
 		}
 	})
@@ -822,7 +822,7 @@ func TestAnchorKeyRespectsChildAndLaterHostConsumption(t *testing.T) {
 
 		h.Key(0, ui.KeyTab)
 		h.Frame()
-		if !scope.IsOpen() {
+		if !scope.Open() {
 			t.Fatal("setup: preview did not open on focus")
 		}
 		h.Key(0, ui.KeyEnter)
@@ -830,7 +830,7 @@ func TestAnchorKeyRespectsChildAndLaterHostConsumption(t *testing.T) {
 		if hostHandled != 1 {
 			t.Fatalf("later host OnKey count = %d, want 1", hostHandled)
 		}
-		if !scope.IsOpen() {
+		if !scope.Open() {
 			t.Fatal("consumed Enter in later-registered host OnKey still dismissed hover card")
 		}
 	})
@@ -863,7 +863,7 @@ func TestCallerPanelDrawOverDoesNotLeakParentStack(t *testing.T) {
 	}, testkit.WithSize(680, 400), testkit.WithReduceMotion(true))
 
 	moveToHoverTrigger(t, h, "Independent A")
-	if !scopeA.IsOpen() || !panelA.Peek().Valid() {
+	if !scopeA.Open() || !panelA.Peek().Valid() {
 		t.Fatal("setup: A did not open")
 	}
 	// Caller attaches DrawOver to the publicly returned panel.
@@ -876,17 +876,17 @@ func TestCallerPanelDrawOverDoesNotLeakParentStack(t *testing.T) {
 	h.Frame()
 
 	moveToHoverTrigger(t, h, "Independent B")
-	if !scopeB.IsOpen() {
+	if !scopeB.Open() {
 		t.Fatal("setup: B did not open")
 	}
 	bodyB := h.MustFind("Panel B Body")
 	h.MoveTo(bodyB.Center())
 	h.Advance(400 * time.Millisecond)
 
-	if !scopeB.IsOpen() {
+	if !scopeB.Open() {
 		t.Fatal("B closed while pointer was inside B")
 	}
-	if scopeA.IsOpen() {
+	if scopeA.Open() {
 		t.Fatal("caller panel DrawOver leaked parent stack and falsely kept unrelated card A open")
 	}
 }

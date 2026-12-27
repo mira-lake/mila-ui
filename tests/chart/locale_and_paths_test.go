@@ -7,7 +7,6 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	native "github.com/egoist/mygo/ui/chart"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/chart"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -67,7 +66,7 @@ func TestClippedAreaAndSparklineAreaReuseFillPaths(t *testing.T) {
 				chart.AreaChart(&s, chart.AreaChartOptions{
 					LineChartOptions: chart.LineChartOptions{
 						HideLegend: true,
-						Curve:      native.CurveLinear,
+						Curve:      chart.CurveLinear,
 						Range:      func() *chart.LineChartRange { return &chart.LineChartRange{Min: minY, Max: maxY} },
 					},
 					Mode: chart.AreaOverlay,

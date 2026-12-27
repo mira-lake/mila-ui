@@ -24,12 +24,12 @@ func TestTaskChecklistZeroFrameKeepFocusAndSecondaryButtonCapture(t *testing.T) 
 				ui.Column().Style(s.Width(360), s.Padding(12), s.Gap(8)).Children(func() {
 					ui.Button("FocusHost")
 					ui.Column().KeepFocus().Disabled(ancDis).Children(func() {
-						checklist.TaskChecklist(
-							[]checklist.TaskChecklistItem{
+						checklist.Checklist(
+							[]checklist.Item{
 								{ID: "a", Title: "Alpha", ActionLabel: "Run", State: status.Pending},
 								{ID: "b", Title: "Beta", ActionLabel: "Run", State: status.Pending},
 							},
-							checklist.TaskChecklistOptions{
+							checklist.Options{
 								OnAction: func(id string) { calls = append(calls, id) },
 							},
 						)
@@ -78,11 +78,11 @@ func TestChecklistDynamicThemedSubtreeAndConstantClosures(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Themed(sub).Children(func() {
 			ui.Column().Style(s.Width(320), s.Padding(12), s.Gap(8)).Children(func() {
-				checklist.TaskChecklist(
-					func() []checklist.TaskChecklistItem {
-						return []checklist.TaskChecklistItem{{ID: "1", Title: "One", State: status.Done}}
+				checklist.Checklist(
+					func() []checklist.Item {
+						return []checklist.Item{{ID: "1", Title: "One", State: status.Done}}
 					},
-					checklist.TaskChecklistOptions{
+					checklist.Options{
 						Title:       prop.Str("Static Title"),
 						ShowSummary: true,
 					},

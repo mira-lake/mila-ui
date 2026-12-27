@@ -29,16 +29,16 @@ func TestHoverCardReenterDuringFade(t *testing.T) {
 	moveToHoverTrigger(t, h, "Anchor")
 	h.Advance(time.Second)
 	before := panel.Peek()
-	if !before.Valid() || !scope.IsOpen() {
+	if !before.Valid() || !scope.Open() {
 		t.Fatal("preview did not open")
 	}
 	h.MoveTo(away)
 	h.Frame()
-	if panel.Peek() != (ui.Element{}) || scope.IsOpen() || !before.Valid() || cleanups != 0 {
+	if panel.Peek() != (ui.Element{}) || scope.Open() || !before.Valid() || cleanups != 0 {
 		t.Fatal("fading panel must remain mounted but no longer be published")
 	}
 	moveToHoverTrigger(t, h, "Anchor")
-	if !scope.IsOpen() || panel.Peek() != before || !before.Valid() || builds != 1 || cleanups != 0 || !slices.Equal(events, []bool{true, false, true}) {
+	if !scope.Open() || panel.Peek() != before || !before.Valid() || builds != 1 || cleanups != 0 || !slices.Equal(events, []bool{true, false, true}) {
 		t.Fatalf("reentry lost the fading panel: events=%v builds=%d cleanups=%d same=%v", events, builds, cleanups, panel.Peek() == before)
 	}
 	h.Advance(time.Second)
@@ -74,13 +74,13 @@ func TestHoverCardCloseCancelsPostedHover(t *testing.T) {
 				t.Fatalf("cancelled hover armed a timer: timers=%d, want %d", h.Timers(), idle)
 			}
 			h.Advance(time.Second)
-			if scope.IsOpen() || len(events) != 0 || h.HasText("Preview") {
+			if scope.Open() || len(events) != 0 || h.HasText("Preview") {
 				t.Fatalf("posted hover survived Scope.Close: events=%v", events)
 			}
 			hovered.Set(false)
 			hovered.Set(true)
 			h.Advance(time.Second)
-			if !scope.IsOpen() || !slices.Equal(events, []bool{true}) {
+			if !scope.Open() || !slices.Equal(events, []bool{true}) {
 				t.Fatalf("fresh hover did not open after cancellation: events=%v", events)
 			}
 		})
@@ -108,8 +108,8 @@ func TestHoverCardOpenCallbackDisablesPreview(t *testing.T) {
 	h.Advance(time.Second)
 	hovered.Set(true)
 	h.Advance(time.Second)
-	if !slices.Equal(events, []bool{true, false}) || builds != 0 || panel.Peek() != (ui.Element{}) || scope.IsOpen() || h.FrameRequested() {
-		t.Fatalf("disabled in open callback: events=%v builds=%d open=%v", events, builds, scope.IsOpen())
+	if !slices.Equal(events, []bool{true, false}) || builds != 0 || panel.Peek() != (ui.Element{}) || scope.Open() || h.FrameRequested() {
+		t.Fatalf("disabled in open callback: events=%v builds=%d open=%v", events, builds, scope.Open())
 	}
 }
 
@@ -129,7 +129,7 @@ func TestHoverCardInstantExitRetiresContent(t *testing.T) {
 	}, testkit.WithSize(540, 360))
 	h.MoveTo(ui.Point{X: 510, Y: 335})
 	h.Advance(time.Second)
-	if !scope.IsOpen() || !h.HasText("Preview") {
+	if !scope.Open() || !h.HasText("Preview") {
 		t.Fatal("preview did not open")
 	}
 	c.Post(func() {
@@ -137,8 +137,8 @@ func TestHoverCardInstantExitRetiresContent(t *testing.T) {
 		hovered.Set(false)
 	})
 	h.Frame()
-	if cleanups != 1 || h.HasText("Preview") || scope.IsOpen() {
-		t.Fatalf("instant exit left content mounted: cleanups=%d open=%v", cleanups, scope.IsOpen())
+	if cleanups != 1 || h.HasText("Preview") || scope.Open() {
+		t.Fatalf("instant exit left content mounted: cleanups=%d open=%v", cleanups, scope.Open())
 	}
 }
 
@@ -173,7 +173,7 @@ func TestHoverCardRemountKeepsHostKeyOrder(t *testing.T) {
 	mounted.Set(true)
 	h.Frame()
 	h.Key(0, ui.KeyTab)
-	if !scope.IsOpen() {
+	if !scope.Open() {
 		t.Fatal("remounted preview did not open on focus")
 	}
 	h.Key(0, ui.KeyEnter)

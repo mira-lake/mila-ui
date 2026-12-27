@@ -13,7 +13,7 @@ last short section can be reached. Directory height is bounded independently.
 Native buttons provide Tab and Enter; arrows and Home/End move directory focus.
 
 `TableOfContents-01` consumes the existing public Markdown reader with a real
-long article. Enable `MarkdownReaderOptions.TrackHeadings`, then project
+long article. Enable `ReaderOptions.TrackHeadings`, then project
 `reader.Headings()` to `Item`. `reader.ScrollToHeading(id, offset)` uses the
 reader's own native smooth scroll, which manual scrolling interrupts.
 
@@ -61,7 +61,7 @@ side-by-side article. Pass the article as a string or a string signal.
 ```go
 const height, offset = 460, 20
 markdown.Reader(&reader, source,
-	markdown.MarkdownReaderOptions{Height: height, TrackHeadings: true})
+	markdown.ReaderOptions{Height: height, TrackHeadings: true})
 
 items := ui.NewMemoFunc(func() []tableofcontents.Item {
 	headings := reader.Headings()

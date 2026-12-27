@@ -49,7 +49,7 @@ func BenchmarkAccentSwatchesUnrelatedUpdate(b *testing.B) {
 			})
 			reader := &countingSettingsReader{src: sig}
 			tt := testkit.New(b, func() {
-				appearance.SettingsPanel(&st, reader, appearance.SettingsOptions{
+				appearance.SettingsPanel(st, reader, appearance.SettingsOptions{
 					HidePreview: true,
 					Accents:     func() []appearance.AccentChoice { return accents },
 				})

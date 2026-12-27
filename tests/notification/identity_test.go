@@ -15,7 +15,7 @@ func TestNotificationReplacementDuringPress(t *testing.T) {
 	for _, key := range []bool{false, true} {
 		t.Run(fmt.Sprintf("keyboard=%t", key), func(t *testing.T) {
 			var st notification.State
-			h := testkit.New(t, func() { notification.Viewport(&st, notification.NotificationViewportOptions{}) }, testkit.WithReduceMotion(true))
+			h := testkit.New(t, func() { notification.Viewport(&st, notification.ViewportOptions{}) }, testkit.WithReduceMotion(true))
 			var calls string
 			n := notification.Notice{
 				ID: "edit", Title: "Draft", Action: "Open", Duration: -1,
@@ -63,7 +63,7 @@ func TestNotificationRemountClock(t *testing.T) {
 			var st notification.State
 			mounted := ui.NewSignal(true)
 			h := testkit.New(t, func() {
-				ui.Show(mounted, func() { notification.Viewport(&st, notification.NotificationViewportOptions{}) })
+				ui.Show(mounted, func() { notification.Viewport(&st, notification.ViewportOptions{}) })
 			}, testkit.WithReduceMotion(true))
 			st.Show(notification.Notice{
 				Title: "First", Duration: time.Second,
@@ -100,7 +100,7 @@ func TestNotificationRemountClock(t *testing.T) {
 
 func TestNotificationGeneratedIDSkipsActive(t *testing.T) {
 	var st notification.State
-	h := testkit.New(t, func() { notification.Viewport(&st, notification.NotificationViewportOptions{}) })
+	h := testkit.New(t, func() { notification.Viewport(&st, notification.ViewportOptions{}) })
 	first := st.Show(notification.Notice{Title: "First"})
 	reserved := strings.TrimSuffix(first, "-1") + "-2"
 	st.Show(notification.Notice{ID: reserved, Title: "Reserved"})
@@ -116,7 +116,7 @@ func TestNotificationGeneratedIDSkipsActive(t *testing.T) {
 
 func TestNotificationPersistentReplacementStopsRepaint(t *testing.T) {
 	var st notification.State
-	h := testkit.New(t, func() { notification.Viewport(&st, notification.NotificationViewportOptions{}) }, testkit.WithReduceMotion(true))
+	h := testkit.New(t, func() { notification.Viewport(&st, notification.ViewportOptions{}) }, testkit.WithReduceMotion(true))
 	st.Show(notification.Notice{ID: "job", Title: "Saving", ShowProgress: true})
 	h.SettleFrames(2)
 	if h.Timers() < 2 {
@@ -140,7 +140,7 @@ func TestNotificationHostFocusWins(t *testing.T) {
 				} else {
 					mountHost()
 				}
-				notification.Viewport(&st, notification.NotificationViewportOptions{})
+				notification.Viewport(&st, notification.ViewportOptions{})
 			}, testkit.WithReduceMotion(true))
 			st.Show(notification.Notice{ID: "first", Title: "First", Action: "Reply", Duration: -1, OnClose: func() { host.Focus() }})
 			st.Show(notification.Notice{Title: "Second", Action: "Open", Duration: -1})
@@ -173,7 +173,7 @@ func TestNotificationHoveredEviction(t *testing.T) {
 			}
 			h := testkit.New(t, func() {
 				c = ui.Current()
-				notification.Viewport(st, notification.NotificationViewportOptions{})
+				notification.Viewport(st, notification.ViewportOptions{})
 			}, testkit.WithReduceMotion(true), testkit.WithSize(640, 320))
 			h.SetLocale("en")
 			for i := range 12 {
@@ -199,7 +199,7 @@ func TestNotificationNativeReopenOrder(t *testing.T) {
 	var c *ui.Context
 	h := testkit.New(t, func() {
 		c = ui.Current()
-		notification.Viewport(nil, notification.NotificationViewportOptions{Stack: notification.StackCollapsible})
+		notification.Viewport(nil, notification.ViewportOptions{Stack: notification.StackCollapsible})
 	}, testkit.WithReduceMotion(true))
 	show := func(id string) { c.AddToast(ui.Toast{ID: id, Title: id, Action: "Open " + id, Timeout: -1}); h.Frame() }
 	show("A")
@@ -214,7 +214,7 @@ func TestNotificationNativeReopenOrder(t *testing.T) {
 
 func TestNotificationResizeAfterShrink(t *testing.T) {
 	var st notification.State
-	h := testkit.New(t, func() { notification.Viewport(&st, notification.NotificationViewportOptions{}) }, testkit.WithSize(640, 580))
+	h := testkit.New(t, func() { notification.Viewport(&st, notification.ViewportOptions{}) }, testkit.WithSize(640, 580))
 	st.Show(notification.Notice{Title: "Summary", Description: strings.Repeat("Description ", 8), Duration: -1})
 	id := st.Show(notification.Notice{Title: "Last", Duration: -1})
 	h.Frame()
@@ -241,7 +241,7 @@ func TestNotificationActionTooltipTracksTruncation(t *testing.T) {
 	}{{640, strings.Repeat("i", 22), false}, {180, strings.Repeat("W", 18), true}} {
 		t.Run(fmt.Sprint(tc.width), func(t *testing.T) {
 			var st notification.State
-			h := testkit.New(t, func() { notification.Viewport(&st, notification.NotificationViewportOptions{}) }, testkit.WithReduceMotion(true), testkit.WithSize(float32(tc.width), 400))
+			h := testkit.New(t, func() { notification.Viewport(&st, notification.ViewportOptions{}) }, testkit.WithReduceMotion(true), testkit.WithSize(float32(tc.width), 400))
 			st.Show(notification.Notice{Title: "Draft", Action: tc.label, Duration: -1})
 			h.SettleFrames(3)
 			b, ok := h.AccessByRole(ui.RoleButton, tc.label)
@@ -265,7 +265,7 @@ func TestNotificationNativeHandoffUsesCurrentContent(t *testing.T) {
 			if on {
 				ui.ToastViewport(func(ui.Element) {})
 			} else {
-				notification.Viewport(&st, notification.NotificationViewportOptions{})
+				notification.Viewport(&st, notification.ViewportOptions{})
 			}
 		})
 	}, testkit.WithReduceMotion(true))
@@ -282,7 +282,7 @@ func TestNotificationNativeHandoffUsesCurrentContent(t *testing.T) {
 
 func BenchmarkNotificationCountdown(b *testing.B) {
 	var st notification.State
-	tt := ui.NewTester(func() { notification.Viewport(&st, notification.NotificationViewportOptions{}) }, 640, 400)
+	tt := ui.NewTester(func() { notification.Viewport(&st, notification.ViewportOptions{}) }, 640, 400)
 	defer tt.Close()
 	for range 3 {
 		st.Show(notification.Notice{Title: "Saving", Tone: notification.Info, Duration: time.Hour, ShowProgress: true})
@@ -298,7 +298,7 @@ func BenchmarkNotificationCountdown(b *testing.B) {
 func BenchmarkNotificationStackRotation(b *testing.B) {
 	var st notification.State
 	tt := ui.NewTesterWith(func() {
-		notification.Viewport(&st, notification.NotificationViewportOptions{Stack: notification.StackCollapsible, Placement: notification.BottomEnd})
+		notification.Viewport(&st, notification.ViewportOptions{Stack: notification.StackCollapsible, Placement: notification.BottomEnd})
 	}, 640, 400, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	defer tt.Close()
 	b.ReportAllocs()

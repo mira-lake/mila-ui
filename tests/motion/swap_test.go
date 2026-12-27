@@ -343,7 +343,7 @@ func TestTextSwapControllerOwnerScopedGatingAndDisabledTrees(t *testing.T) {
 			})
 			owner.Children(func() {
 				ui.Show(func() bool { return st.Get().visible }, func() {
-					motion.RenderTextSwap(ctrl, motion.TextSwapOptions{
+					ctrl.Render(motion.TextSwapOptions{
 						Color: func() s.Color { return tok.Get().Text.Primary },
 					})
 				})
@@ -376,7 +376,7 @@ func TestTextSwapControllerOwnerScopedGatingAndDisabledTrees(t *testing.T) {
 				Color: func() s.Color { return tok.Get().Text.Primary },
 			})
 			owner.Children(func() {
-				motion.RenderTextSwap(ctrl, motion.TextSwapOptions{
+				ctrl.Render(motion.TextSwapOptions{
 					Color: func() s.Color { return tok.Get().Text.Primary },
 				})
 			})
@@ -403,7 +403,7 @@ func TestTextSwapControllerOwnerScopedGatingAndDisabledTrees(t *testing.T) {
 				owner := ui.Box().Style(s.Width(24), s.Height(24))
 				ctrl = motion.NewTextSwap(owner, label, motion.TextSwapStepOptions{})
 				ctrl.WatchDisabled(owner)
-				motion.RenderTextSwap(ctrl, motion.TextSwapOptions{}).Disabled(renderDisabled)
+				ctrl.Render(motion.TextSwapOptions{}).Disabled(renderDisabled)
 				owner.Disabled(ownerDisabled)
 			})
 		}, testkit.WithSize(160, 40), testkit.WithMode(theme.AppearanceDark))
@@ -460,7 +460,7 @@ func TestTextSwapControllerOwnerScopedGatingAndDisabledTrees(t *testing.T) {
 					if k == "old" {
 						z = 1
 					}
-					motion.RenderTextSwap(ctrl, motion.TextSwapOptions{}).Disabled(disabled).Style(
+					ctrl.Render(motion.TextSwapOptions{}).Disabled(disabled).Style(
 						s.ZIndex(z),
 						ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: time.Second}}),
 						s.Exit(s.Opacity(0)),

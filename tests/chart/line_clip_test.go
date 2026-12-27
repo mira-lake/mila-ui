@@ -25,7 +25,7 @@ func lineClipData(values []float64) chart.LineChartSnapshot {
 	return data
 }
 
-func lineClipPlot(t *testing.T, values []float64, curve native.Curve, domain chart.LineChartRange) (*image.RGBA, ui.Rect) {
+func lineClipPlot(t *testing.T, values []float64, curve chart.Curve, domain chart.LineChartRange) (*image.RGBA, ui.Rect) {
 	t.Helper()
 	var state chart.LineChartState
 	if err := state.Replace(lineClipData(values)); err != nil {
@@ -60,7 +60,7 @@ func TestLineChartRangeClipCrossing(t *testing.T) {
 	domain := chart.LineChartRange{Min: -1, Max: 1}
 	for _, magnitude := range []float64{100, 1e6, 1e307} {
 		t.Run(fmt.Sprint(magnitude), func(t *testing.T) {
-			img, r := lineClipPlot(t, []float64{-magnitude, magnitude}, native.CurveLinear, domain)
+			img, r := lineClipPlot(t, []float64{-magnitude, magnitude}, chart.CurveLinear, domain)
 			// At the zero tick the line must cross the midpoint at every magnitude.
 			center, count := lineStrokeAtHeight(img, r, .5)
 			want := float64(r.X + r.W/2)
@@ -76,7 +76,7 @@ func TestLineChartRangeClipMatchesAreaBoundary(t *testing.T) {
 	const a = 1e306
 	values := []float64{-a, -a, 3 * a, 3 * a}
 	domain := chart.LineChartRange{Min: -1, Max: 1}
-	for _, curve := range []native.Curve{native.CurveLinear, native.CurveMonotone, native.CurveStepBefore, native.CurveStep, native.CurveStepAfter} {
+	for _, curve := range []chart.Curve{chart.CurveLinear, chart.CurveMonotone, chart.CurveStepBefore, chart.CurveStep, chart.CurveStepAfter} {
 		t.Run(fmt.Sprint(curve), func(t *testing.T) {
 			line, r := lineClipPlot(t, values, curve, domain)
 			area, ar := clippedAreaPlot(t, values, curve, domain)
@@ -93,7 +93,7 @@ func TestLineChartRangeClipMatchesAreaBoundary(t *testing.T) {
 
 func TestLineChartRangeClipSubnormalAxis(t *testing.T) {
 	const unit = math.SmallestNonzeroFloat64
-	img, r := lineClipPlot(t, []float64{-2e307, 1e307}, native.CurveLinear, chart.LineChartRange{Min: -unit, Max: 2 * unit})
+	img, r := lineClipPlot(t, []float64{-2e307, 1e307}, chart.CurveLinear, chart.LineChartRange{Min: -unit, Max: 2 * unit})
 	want := float64(native.X(r, .025+.95*2/3))
 	for _, height := range []float32{.2, .8} {
 		center, count := lineStrokeAtHeight(img, r, height)
@@ -156,8 +156,8 @@ func TestLineChartRangeClipGapsMarkersAndInput(t *testing.T) {
 	}
 	tt.ClickAt(ui.Point{X: float32(x(0)), Y: r.Y + r.H*.6})
 	plot, ok = tt.AccessByRole(ui.RoleGroup, "Range")
-	if !ok || inspected != "0" || activated != "0" || state.SelectedID() != "0" || !strings.Contains(plot.Value, "-2e+307") {
-		t.Fatalf("inspect=%q activate=%q selection=%q reading=%q", inspected, activated, state.SelectedID(), plot.Value)
+	if !ok || inspected != "0" || activated != "0" || state.InspectedID() != "0" || !strings.Contains(plot.Value, "-2e+307") {
+		t.Fatalf("inspect=%q activate=%q selection=%q reading=%q", inspected, activated, state.InspectedID(), plot.Value)
 	}
 	activated = ""
 	tt.Key(0, ui.KeyEnter)

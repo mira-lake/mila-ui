@@ -13,17 +13,17 @@ import (
 )
 
 func TestCollectionViewBatchToggleAndFloatingSelectionBar(t *testing.T) {
-	rows := []treetable.TreeTableRow{
+	rows := []treetable.Row{
 		{
 			ID:    "proj-a",
 			Label: "Project A",
-			Children: []treetable.TreeTableRow{
-				{ID: "leaf-1", Label: "Session 1", Children: []treetable.TreeTableRow{}},
-				{ID: "leaf-2", Label: "Session 2", Children: []treetable.TreeTableRow{}},
+			Children: []treetable.Row{
+				{ID: "leaf-1", Label: "Session 1", Children: []treetable.Row{}},
+				{ID: "leaf-2", Label: "Session 2", Children: []treetable.Row{}},
 			},
 		},
 	}
-	st, err := treetable.NewTreeTableState(rows)
+	st, err := treetable.NewState(rows)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,8 +99,8 @@ func TestCollectionViewBatchToggleAndFloatingSelectionBar(t *testing.T) {
 }
 
 func TestCollectionViewExpandsFullWidthByDefault(t *testing.T) {
-	st, err := treetable.NewTreeTableState([]treetable.TreeTableRow{
-		{ID: "r1", Label: "Row 1", Children: []treetable.TreeTableRow{}},
+	st, err := treetable.NewState([]treetable.Row{
+		{ID: "r1", Label: "Row 1", Children: []treetable.Row{}},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -124,16 +124,16 @@ func TestCollectionViewExpandsFullWidthByDefault(t *testing.T) {
 }
 
 func TestCollectionViewDisabledBlocksFloatingSelectionBarAndEmptyAction(t *testing.T) {
-	rows := []treetable.TreeTableRow{
+	rows := []treetable.Row{
 		{
 			ID:    "proj-a",
 			Label: "Project A",
-			Children: []treetable.TreeTableRow{
-				{ID: "leaf-1", Label: "Session 1", Children: []treetable.TreeTableRow{}},
+			Children: []treetable.Row{
+				{ID: "leaf-1", Label: "Session 1", Children: []treetable.Row{}},
 			},
 		},
 	}
-	st, err := treetable.NewTreeTableState(rows)
+	st, err := treetable.NewState(rows)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -235,16 +235,16 @@ func TestCollectionViewCloseBlocksBulkActionsAndPreservesReadOnlyQueries(t *test
 			name = "zero_frame"
 		}
 		t.Run(name, func(t *testing.T) {
-			rows := []treetable.TreeTableRow{
+			rows := []treetable.Row{
 				{
 					ID:    "proj-a",
 					Label: "Project A",
-					Children: []treetable.TreeTableRow{
-						{ID: "leaf-1", Label: "Session 1", Children: []treetable.TreeTableRow{}},
+					Children: []treetable.Row{
+						{ID: "leaf-1", Label: "Session 1", Children: []treetable.Row{}},
 					},
 				},
 			}
-			st, err := treetable.NewTreeTableState(rows)
+			st, err := treetable.NewState(rows)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -308,13 +308,13 @@ func TestCollectionViewCloseBlocksBulkActionsAndPreservesReadOnlyQueries(t *test
 func TestCollectionViewBatchExitClearNotificationAndFocusReturn(t *testing.T) {
 	makeState := func(t *testing.T) *treetable.State {
 		t.Helper()
-		st, err := treetable.NewTreeTableState([]treetable.TreeTableRow{
+		st, err := treetable.NewState([]treetable.Row{
 			{
 				ID:    "proj-a",
 				Label: "Project A",
-				Children: []treetable.TreeTableRow{
-					{ID: "leaf-1", Label: "Session 1", Children: []treetable.TreeTableRow{}},
-					{ID: "leaf-2", Label: "Session 2", Children: []treetable.TreeTableRow{}},
+				Children: []treetable.Row{
+					{ID: "leaf-1", Label: "Session 1", Children: []treetable.Row{}},
+					{ID: "leaf-2", Label: "Session 2", Children: []treetable.Row{}},
 				},
 			},
 		})

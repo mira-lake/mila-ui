@@ -114,7 +114,7 @@ func TestTreeTableGalleryLazyFailureRetryAndInheritedChecks(t *testing.T) {
 		t.Fatal("unknown descendant selection was claimed as a known total")
 	}
 	tt.Advance(700 * time.Millisecond)
-	if d.Model.LoadState("legacy") != treetable.TreeTableLoadFailed || !tt.HasText("重试读取") {
+	if d.Model.LoadState("legacy") != treetable.LoadFailed || !tt.HasText("重试读取") {
 		t.Fatal("failed load missing retry")
 	}
 	// The notice is below the last root; use the native table's viewport.
@@ -126,7 +126,7 @@ func TestTreeTableGalleryLazyFailureRetryAndInheritedChecks(t *testing.T) {
 		t.Fatal("retry did not get a new original request")
 	}
 	tt.Advance(700 * time.Millisecond)
-	if d.Model.LoadState("legacy") != treetable.TreeTableReady || d.Model.CheckedLeafCount() != 2 || d.selectedMonthly() != 635 {
+	if d.Model.LoadState("legacy") != treetable.LoadReady || d.Model.CheckedLeafCount() != 2 || d.selectedMonthly() != 635 {
 		t.Fatal("retry did not load or inherit branch selection")
 	}
 	if d.Model.PendingBranchCount() != 0 {
@@ -188,7 +188,7 @@ func TestTreeTableFixtureCloseRejectsPendingAndReleasesClock(t *testing.T) {
 	if d.Pending.Token != 0 {
 		t.Fatal("fixture retained a pending clock after close")
 	}
-	if err := d.Model.ReceiveChildren(req, nil, nil); err != treetable.ErrTreeTableStaleRequest {
+	if err := d.Model.ReceiveChildren(req, nil, nil); err != treetable.ErrStaleRequest {
 		t.Fatal("closed original model accepted queued reply")
 	}
 }
@@ -269,7 +269,7 @@ func TestTreeTableReplacingSnapshotCancelsPendingLoad(t *testing.T) {
 	d.Empty.Set(false)
 	d.setEmpty(2)
 	tt.Advance(time.Second)
-	if err := d.Model.ReceiveChildren(req, nil, nil); err != treetable.ErrTreeTableStaleRequest {
+	if err := d.Model.ReceiveChildren(req, nil, nil); err != treetable.ErrStaleRequest {
 		t.Fatalf("obsolete reply accepted: %v", err)
 	}
 	if d.FailedOnce || d.Model.CheckedLeafCount() != 0 || tt.HasText("重试读取") {
@@ -281,10 +281,10 @@ func TestTreeTableRetainsWindowOnUnrelatedReplacement(t *testing.T) {
 	d := newTreeTableDemo(1)
 	defer d.Model.Close()
 	d.Reduced.Set(true)
-	rows := make([]treetable.TreeTableRow, 5000)
+	rows := make([]treetable.Row, 5000)
 	for i := range rows {
 		id := fmt.Sprintf("resource-%04d", i)
-		rows[i] = treetable.TreeTableRow{ID: id, Label: id}
+		rows[i] = treetable.Row{ID: id, Label: id}
 		d.Records[id] = treeResource{ID: id, Name: id, Monthly: i}
 	}
 	if err := d.Model.ReplaceRows(rows); err != nil {
@@ -305,7 +305,7 @@ func TestTreeTableRetainsWindowOnUnrelatedReplacement(t *testing.T) {
 		t.Fatal("last row was not checked")
 	}
 	before := tt.Stats()
-	rows[0] = treetable.TreeTableRow{ID: "data", Label: "Data"}
+	rows[0] = treetable.Row{ID: "data", Label: "Data"}
 	if err := d.Model.ReplaceRows(rows); err != nil {
 		t.Fatal(err)
 	}

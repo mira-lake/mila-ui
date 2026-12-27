@@ -32,7 +32,7 @@ Single-image zoom and pan modal stage with continuous shared-bounds flight from 
 - Initial fit uses `min(1.0, min(stageW/iw, stageH/ih))` so small emblems render crisp at `100%` (`1:1`) without blurry upscaling while large diagrams fit the stage.
 - Manual zoom upgrades via `State.Apply` preserve the on-screen DIP width proportionally so higher-resolution replacements do not cause a sudden viewport jump.
 - When `Item.Trigger` points to an unmounted or offscreen `imageviewer.Trigger` with zero bounds, open and close degrade cleanly to a centered scale-fade instead of flying to `(0, 0)`.
-- `State.ActualSize()` (`1` key), `State.Fit()` / `State.Reset()` (`0` key), `State.ZoomIn()` (`=`/`+`), `State.ZoomOut()` (`-`), arrow panning, wheel/double-click cursor zoom, and `Escape` dismissal share unified viewport math; dragging never misfires backdrop click dismissal.
+- `State.ActualSize()` (`1` key), `State.Fit()` (`0` key), `State.ZoomIn()` (`=`/`+`), `State.ZoomOut()` (`-`), arrow panning, wheel/double-click cursor zoom, and `Escape` dismissal share unified viewport math; dragging never misfires backdrop click dismissal.
 
 ## Related & Next Hop
 

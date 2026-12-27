@@ -1,6 +1,6 @@
 # Finite task checklist
 
-`TaskChecklist` is a small task-list composition of the public
+`Checklist` is a small task-list composition of the public
 `status.TaskMarker`, shared buttons and native list semantics. It accepts supplied
 items and optional row actions. Find both forms under 内容与集合 → 任务清单 (Content
 & Collections → Task Checklist). `TaskChecklist-01` (`task-checklist`, page 114)
@@ -19,11 +19,11 @@ import (
 )
 
 func ReviewChanges(inspectOriginalTask func(string)) ui.Element {
-	return checklist.TaskChecklist([]checklist.TaskChecklistItem{
+	return checklist.Checklist([]checklist.Item{
 		{ID: "copy", Title: "Check copy", State: status.Done},
 		{ID: "layout", Title: "Review narrow layout", State: status.Running,
 			Detail: "Check wrapping and the trailing action.", ActionLabel: "View"},
-	}, checklist.TaskChecklistOptions{
+	}, checklist.Options{
 		Title:       prop.Str("Review changes"),
 		Description: prop.Str("Check the current interface changes."),
 		ShowSummary: true,
@@ -34,7 +34,7 @@ func ReviewChanges(inspectOriginalTask func(string)) ui.Element {
 
 ## Data and identity
 
-`TaskChecklistItem` supplies stable unique `ID`, meaningful `Title`, optional
+`Item` supplies stable unique `ID`, meaningful `Title`, optional
 `Detail` and `ActionLabel`, and a caller-owned `status.State`. Order is caller
 order. Neither rendering nor a built-in animation changes any of those facts.
 Mount each group once per window. For groups that can reorder, use `ui.For`
@@ -42,7 +42,7 @@ over stable group IDs. Capture the original group and window in the host
 action. `OnAction` receives the original item ID even after reordering.
 
 For a live checklist, create `items := ui.NewSignalFunc(initialItems, nil)`
-and pass `items` (or `items.Get`) as the first argument to `TaskChecklist`.
+and pass `items` (or `items.Get`) as the first argument to `Checklist`.
 Publish a new slice with `items.Set(next)` on the UI thread. Rows keep their
 identity by item ID when their order, details or status change. Pass `prop.Text`
 readers for live `Title` or `Description` updates.
@@ -76,7 +76,7 @@ The component adds no decorative outer card or fixed viewport. Supply a real
 parent width and, when needed, a host scroll container. The gallery bounds its
 standard specimen to 640 DIP and its narrow specimen to 300 DIP, shrinking to
 the actual document width. This is a finite list, not a virtualized history view.
-The existing `checklist.TaskChecklist` public surface keeps its task and action contracts.
+The existing `checklist.Checklist` public surface keeps its task and action contracts.
 
 A group names the collection, a native list contains list items, and each task
 retains its noninteractive status semantics. Detail text is associated with its

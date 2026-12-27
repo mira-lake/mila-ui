@@ -47,7 +47,7 @@ func TestExpandedStackPointerCloseDefersReflowAndProtectsHitArea(t *testing.T) {
 				var state notification.State
 				closes := 0
 				h := testkit.New(t, func() {
-					notification.Viewport(&state, notification.NotificationViewportOptions{
+					notification.Viewport(&state, notification.ViewportOptions{
 						Stack:     notification.StackExpanded,
 						Placement: placement,
 					})
@@ -175,7 +175,7 @@ func TestExpandedStackSequentialTopClosesProtectHitArea(t *testing.T) {
 	var state notification.State
 	closes := 0
 	h := testkit.New(t, func() {
-		notification.Viewport(&state, notification.NotificationViewportOptions{
+		notification.Viewport(&state, notification.ViewportOptions{
 			Stack:     notification.StackExpanded,
 			Placement: notification.TopEnd,
 		})
@@ -256,7 +256,7 @@ func TestNotificationKeyboardAndNoPointerCloseReflowImmediately(t *testing.T) {
 	t.Run("keyboard_close_while_hovered", func(t *testing.T) {
 		var state notification.State
 		h := testkit.New(t, func() {
-			notification.Viewport(&state, notification.NotificationViewportOptions{
+			notification.Viewport(&state, notification.ViewportOptions{
 				Stack:     notification.StackExpanded,
 				Placement: notification.TopEnd,
 			})
@@ -293,7 +293,7 @@ func TestNotificationKeyboardAndNoPointerCloseReflowImmediately(t *testing.T) {
 		for _, reduced := range []bool{false, true} {
 			var state notification.State
 			h := testkit.New(t, func() {
-				notification.Viewport(&state, notification.NotificationViewportOptions{
+				notification.Viewport(&state, notification.ViewportOptions{
 					Stack:     notification.StackExpanded,
 					Placement: notification.TopEnd,
 				})
@@ -343,7 +343,7 @@ func TestCollapsibleStackPointerCloseDefersReflowAndProtectsHitArea(t *testing.T
 			var state notification.State
 			closes := 0
 			h := testkit.New(t, func() {
-				notification.Viewport(&state, notification.NotificationViewportOptions{
+				notification.Viewport(&state, notification.ViewportOptions{
 					Stack:     notification.StackCollapsible,
 					Placement: placement,
 				})
@@ -420,7 +420,7 @@ func TestCollapsibleStackTwoToOnePointerCloseDefersReflow(t *testing.T) {
 			var state notification.State
 			closes := 0
 			h := testkit.New(t, func() {
-				notification.Viewport(&state, notification.NotificationViewportOptions{
+				notification.Viewport(&state, notification.ViewportOptions{
 					Stack:     notification.StackCollapsible,
 					Placement: placement,
 				})
@@ -504,7 +504,7 @@ func TestExpandedStackNoPauseOnHoverExpiresWhileVacatedSlotHoldsHover(t *testing
 	var state notification.State
 	closes := 0
 	h := testkit.New(t, func() {
-		notification.Viewport(&state, notification.NotificationViewportOptions{
+		notification.Viewport(&state, notification.ViewportOptions{
 			Stack:     notification.StackExpanded,
 			Placement: notification.TopEnd,
 		})
@@ -540,7 +540,7 @@ func TestExpandedStackNoPauseOnHoverExpiresWhileVacatedSlotHoldsHover(t *testing
 }
 
 func TestNativeToastPointerCloseHoldsSlotFromFirstFrameAndDuringExit(t *testing.T) {
-	for _, stack := range []notification.NotificationStackMode{notification.StackExpanded, notification.StackCollapsible} {
+	for _, stack := range []notification.StackMode{notification.StackExpanded, notification.StackCollapsible} {
 		for _, placement := range []notification.Placement{notification.TopEnd, notification.BottomEnd} {
 			for _, reduced := range []bool{false, true} {
 				name := "expanded"
@@ -564,7 +564,7 @@ func TestNativeToastPointerCloseHoldsSlotFromFirstFrameAndDuringExit(t *testing.
 					actions := 0
 					h := testkit.New(t, func() {
 						ctx = ui.Current()
-						notification.Viewport(&state, notification.NotificationViewportOptions{
+						notification.Viewport(&state, notification.ViewportOptions{
 							Stack:     stack,
 							Placement: placement,
 						})
@@ -685,7 +685,7 @@ func TestNativeToastActionAndEscapeSyncReflowWithoutCleanupJump(t *testing.T) {
 		actions, closes := 0, 0
 		h := testkit.New(t, func() {
 			ctx = ui.Current()
-			notification.Viewport(&state, notification.NotificationViewportOptions{
+			notification.Viewport(&state, notification.ViewportOptions{
 				Stack:     notification.StackExpanded,
 				Placement: notification.TopEnd,
 			})
@@ -731,7 +731,7 @@ func TestNativeToastActionAndEscapeSyncReflowWithoutCleanupJump(t *testing.T) {
 		var ctx *ui.Context
 		h := testkit.New(t, func() {
 			ctx = ui.Current()
-			notification.Viewport(&state, notification.NotificationViewportOptions{
+			notification.Viewport(&state, notification.ViewportOptions{
 				Stack:     notification.StackExpanded,
 				Placement: notification.TopEnd,
 			})
@@ -779,7 +779,7 @@ func TestNativeToastActionAndEscapeSyncReflowWithoutCleanupJump(t *testing.T) {
 		var ctx *ui.Context
 		h := testkit.New(t, func() {
 			ctx = ui.Current()
-			notification.Viewport(&state, notification.NotificationViewportOptions{
+			notification.Viewport(&state, notification.ViewportOptions{
 				Stack:     notification.StackExpanded,
 				Placement: notification.TopEnd,
 			})
@@ -823,7 +823,7 @@ func TestNativeToastActionAndEscapeSyncReflowWithoutCleanupJump(t *testing.T) {
 }
 
 func TestNativeToastSameIDUpdateWhileHoveredCreatesNoPhantomGap(t *testing.T) {
-	for _, stack := range []notification.NotificationStackMode{notification.StackExpanded, notification.StackCollapsible} {
+	for _, stack := range []notification.StackMode{notification.StackExpanded, notification.StackCollapsible} {
 		for _, placement := range []notification.Placement{notification.TopEnd, notification.BottomEnd} {
 			for _, reduced := range []bool{false, true} {
 				name := "expanded"
@@ -845,7 +845,7 @@ func TestNativeToastSameIDUpdateWhileHoveredCreatesNoPhantomGap(t *testing.T) {
 					var ctx *ui.Context
 					h := testkit.New(t, func() {
 						ctx = ui.Current()
-						notification.Viewport(&state, notification.NotificationViewportOptions{
+						notification.Viewport(&state, notification.ViewportOptions{
 							Stack:     stack,
 							Placement: placement,
 						})
@@ -937,7 +937,7 @@ func TestNativeToastSameIDUpdateWhileHoveredCreatesNoPhantomGap(t *testing.T) {
 			var ctx *ui.Context
 			h := testkit.New(t, func() {
 				ctx = ui.Current()
-				notification.Viewport(&state, notification.NotificationViewportOptions{
+				notification.Viewport(&state, notification.ViewportOptions{
 					Stack:     notification.StackExpanded,
 					Placement: notification.TopEnd,
 				})
@@ -1013,7 +1013,7 @@ func TestNativeToastSameIDUpdateWhileHoveredCreatesNoPhantomGap(t *testing.T) {
 		var ctx *ui.Context
 		h := testkit.New(t, func() {
 			ctx = ui.Current()
-			notification.Viewport(&state, notification.NotificationViewportOptions{
+			notification.Viewport(&state, notification.ViewportOptions{
 				Stack:     notification.StackExpanded,
 				Placement: notification.TopEnd,
 			})
@@ -1070,7 +1070,7 @@ func TestNativeToastSameIDUpdateWhileHoveredCreatesNoPhantomGap(t *testing.T) {
 		var ctx *ui.Context
 		h := testkit.New(t, func() {
 			ctx = ui.Current()
-			notification.Viewport(&state, notification.NotificationViewportOptions{
+			notification.Viewport(&state, notification.ViewportOptions{
 				Stack:     notification.StackExpanded,
 				Placement: notification.TopEnd,
 			})
@@ -1112,7 +1112,7 @@ func TestNotificationReflowUnmountMidAnimationSettlesCleanly(t *testing.T) {
 			mounted := ui.NewSignal(true)
 			h := testkit.New(t, func() {
 				ui.Show(mounted, func() {
-					notification.Viewport(&state, notification.NotificationViewportOptions{
+					notification.Viewport(&state, notification.ViewportOptions{
 						Stack:     notification.StackExpanded,
 						Placement: notification.TopEnd,
 					})
@@ -1185,7 +1185,7 @@ func TestExpandedStackRehoverMidCollapseFreezesPositionAndProtectsHitArea(t *tes
 			var state notification.State
 			closes := 0
 			h := testkit.New(t, func() {
-				notification.Viewport(&state, notification.NotificationViewportOptions{
+				notification.Viewport(&state, notification.ViewportOptions{
 					Stack:     notification.StackExpanded,
 					Placement: notification.TopEnd,
 				})

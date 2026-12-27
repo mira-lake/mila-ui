@@ -14,9 +14,9 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// TaskChecklistItem is one caller-owned task fact. IDs are stable and unique
+// Item is one caller-owned task fact. IDs are stable and unique
 // within a checklist. Text is caller-localized; Detail and ActionLabel are optional.
-type TaskChecklistItem struct {
+type Item struct {
 	// ID is the stable, unique identifier passed to OnAction.
 	ID string
 	// Title is the primary caller-localized task heading.
@@ -29,14 +29,14 @@ type TaskChecklistItem struct {
 	State statuspkg.State
 }
 
-// TaskChecklistOptions composes a small finite checklist, not a task executor.
+// Options composes a small finite checklist, not a task executor.
 // ShowSummary counts only explicit Done items in the supplied items, never a
 // server total or inferred percentage. OnAction receives the original item ID;
 // an ActionLabel without OnAction renders a disabled native button.
 // Disable the checklist by chaining .Disabled(...) on the returned element or
 // an ancestor container, and configure reduced motion via
 // theme.WithReducedMotion or motion.Adopt.
-type TaskChecklistOptions struct {
+type Options struct {
 	// Title sets the checklist heading and accessible group label.
 	Title prop.Text
 	// Description provides optional supporting text below Title.
@@ -49,20 +49,20 @@ type TaskChecklistOptions struct {
 
 type checklistSnapshot struct {
 	keys  []string
-	byKey map[string]TaskChecklistItem
+	byKey map[string]Item
 	done  int
 	total int
 }
 
-// TaskChecklist composes shared task markers, buttons and native list semantics.
+// Checklist composes shared task markers, buttons and native list semantics.
 // The host owns items, order, state and any work. Rendering, clicks and animation
 // never mutate those facts. Every supplied item is constructed; large histories
 // need a separately designed virtualized view.
-func TaskChecklist[V ui.ListValue[TaskChecklistItem]](items V, o TaskChecklistOptions) ui.Element {
-	return mountTaskChecklist(readers.SplitList[TaskChecklistItem](items), o)
+func Checklist[V ui.ListValue[Item]](items V, o Options) ui.Element {
+	return mountTaskChecklist(readers.SplitList[Item](items), o)
 }
 
-func mountTaskChecklist(src readers.List[TaskChecklistItem], o TaskChecklistOptions) ui.Element {
+func mountTaskChecklist(src readers.List[Item], o Options) ui.Element {
 	c := ui.Current()
 	readItems := src.Getter()
 
@@ -76,7 +76,7 @@ func mountTaskChecklist(src readers.List[TaskChecklistItem], o TaskChecklistOpti
 	snapMemo := ui.NewMemoFunc(func() *checklistSnapshot {
 		items := readItems()
 		keys := make([]string, len(items))
-		byKey := make(map[string]TaskChecklistItem, len(items))
+		byKey := make(map[string]Item, len(items))
 		counts := make(map[string]int, len(items))
 		done := 0
 		for i, it := range items {
@@ -112,7 +112,7 @@ func mountTaskChecklist(src readers.List[TaskChecklistItem], o TaskChecklistOpti
 func mountChecklistHeader(
 	c *ui.Context,
 	readTitle *ui.Memo[string],
-	o TaskChecklistOptions,
+	o Options,
 	snapMemo *ui.Memo[*checklistSnapshot],
 	tokens ui.Reader[*theme.Tokens],
 ) {
@@ -180,10 +180,10 @@ func mountChecklistItems(
 		})
 
 		mount.ForStrings(func() []string { return snapMemo.Get().keys }, func(rowKey string) {
-			readItem := ui.NewMemoFunc(func() *TaskChecklistItem {
+			readItem := ui.NewMemoFunc(func() *Item {
 				value := snapMemo.Get().byKey[rowKey]
 				return &value
-			}, func(a, b *TaskChecklistItem) bool { return *a == *b })
+			}, func(a, b *Item) bool { return *a == *b })
 
 			hasDetail := ui.NewMemo(func() bool { return readItem.Get().Detail != "" })
 

@@ -12,10 +12,10 @@ import (
 
 func TestNativeDisclosureRequestsChildrenOnce(t *testing.T) {
 	st := treeState(t)
-	var requests []treetable.TreeTableRequest
+	var requests []treetable.Request
 	h := testkit.New(t, func() {
 		treetable.TreeTable(st, []ui.TableColumn{{Title: "Name"}}, nil, treetable.Options{
-			OnLoad: func(r treetable.TreeTableRequest) { requests = append(requests, r) },
+			OnLoad: func(r treetable.Request) { requests = append(requests, r) },
 		}).Style(s.Size(s.Fill, s.Fill))
 	}, testkit.WithSize(400, 280))
 	row, ok := h.AccessByRole(ui.RoleRow, "Legacy")
@@ -24,11 +24,11 @@ func TestNativeDisclosureRequestsChildrenOnce(t *testing.T) {
 	}
 	h.ClickAt(ui.Point{X: row.Bounds.X + 18, Y: row.Bounds.Y + row.Bounds.H/2})
 	h.Frame()
-	if !st.IsExpanded("legacy") || st.LoadState("legacy") != treetable.TreeTableLoading ||
+	if !st.IsExpanded("legacy") || st.LoadState("legacy") != treetable.LoadLoading ||
 		len(requests) != 1 || requests[0].ID != "legacy" {
 		t.Fatalf("disclosure arrow: expanded=%v requests=%v", st.IsExpanded("legacy"), requests)
 	}
-	if err := st.ReceiveChildren(requests[0], []treetable.TreeTableRow{{ID: "child"}}, nil); err != nil {
+	if err := st.ReceiveChildren(requests[0], []treetable.Row{{ID: "child"}}, nil); err != nil {
 		t.Fatal(err)
 	}
 	h.Frame()

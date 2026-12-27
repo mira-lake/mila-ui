@@ -4,19 +4,19 @@ packages: ["ui/motion"]
 
 # Text Motion (`ui/motion`)
 
-Native text animation primitives (`BlurOutUp`, `TextShimmer`, `TextSwap` / `RenderTextSwap`, `NumericText` / `ApplyNumeric`) alongside shared motion policy (`Policy`, `Adopt`, `PolicyOf`, `Reduced`, `PaceOf`, `PanelReveal`, `ApplyRowMotion`, `ApplyTableRowMotion`).
+Native text animation primitives (`BlurOutUp`, `TextShimmer`, `TextSwap` / `TextSwapController.Render`, `NumericText` / `ApplyNumeric`) alongside shared motion policy (`Policy`, `Adopt`, `PolicyOf`, `Reduced`, `PaceOf`, `PanelReveal`, `ApplyRowMotion`, `ApplyTableRowMotion`).
 
 ## Use / Do Not Use
 
 - Use `motion.BlurOutUp` for calm blur-and-rise headline reveals/updates, `motion.TextShimmer` for busy status sweeps (e.g., `"Thinking…"`), `motion.TextSwap` for stable-width status label handoffs, and `motion.NumericText` / `motion.ApplyNumeric` for rolling tabular figures.
-- Use `motion.NewTextSwap(owner, text, o)` and `motion.RenderTextSwap(ctrl, o)` (or `TextSwapController.Render(o)`) for a composite control with a separate label surface that needs `Visible`, `Suppress`, `Cancel`, or `AllowEnterFromHidden` gating.
+- Use `motion.NewTextSwap(owner, text, o)` and `TextSwapController.Render(o)` for a composite control with a separate label surface that needs `Visible`, `Suppress`, `Cancel`, or `AllowEnterFromHidden` gating.
 - Do not split multilingual strings on ASCII spaces to animate words manually; `BlurOutUpStaggered` handles Latin words and CJK/emoji graphemes automatically.
 - Do not use `ui/motion` text primitives to replace domain-owned streaming or concealment controls (`ui/markdown`, `x/working`, `ui/spoiler`).
 
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/ui/motion`.
-- Text primitives: `motion.BlurOutUp(text, o)` (`BlurOutUpOptions` with `Distance`, `Stagger` overriding per-segment delay when `> 0`, `BlurOutUpStaggered`, `BlurOutUpWhole`, `BlurOutUpGrapheme`), `motion.TextShimmer(text, o)` (`TextShimmerOptions` with `Started`, `Spread`, `ShimmerPeriodDefault`, `ShimmerPeriodFast`), `motion.TextSwap(text, o)` (`TextSwapOptions` with `Shift`, `TextSwapUp`, `TextSwapDown`), `motion.NewTextSwap(owner, text, o)` / `motion.RenderTextSwap(ctrl, o)` (`TextSwapController`, `TextSwapStepOptions` with `Shift`), `motion.NumericText(text, value, o)` / `motion.ApplyNumeric(el, value, o)` (`NumericOptions` with `Animation`, `NumericDefault`, `NumericCompact`, `NumericMetric`).
+- Text primitives: `motion.BlurOutUp(text, o)` (`BlurOutUpOptions` with `Distance`, `Stagger` overriding per-segment delay when `> 0`, `BlurOutUpStaggered`, `BlurOutUpWhole`, `BlurOutUpGrapheme`), `motion.TextShimmer(text, o)` (`TextShimmerOptions` with `Started`, `Spread`, `ShimmerPeriodDefault`, `ShimmerPeriodFast`), `motion.TextSwap(text, o)` (`TextSwapOptions` with `Shift`, `TextSwapUp`, `TextSwapDown`), `motion.NewTextSwap(owner, text, o)` / `TextSwapController.Render(o)` (`TextSwapController`, `TextSwapStepOptions` with `Shift`), `motion.NumericText(text, value, o)` / `motion.ApplyNumeric(el, value, o)` (`NumericOptions` with `Animation`, `NumericDefault`, `NumericCompact`, `NumericMetric`).
 - Signal vs static inputs: `text` accepts any `ui.StringValue` (`string`, `func() string`, `*ui.Signal[string]`, or `*ui.Memo[string]`), `value` accepts `ui.FloatValue`, `BlurOutUpOptions.Key` is `func() any`, `TextShimmerOptions.Active` and `TextSwapStepOptions.{Visible,Suppress,AllowEnterFromHidden,Cancel}` use `prop.Bool`, and `Color`/`BaseColor`/`HighlightColor` use `func() style.Color`. Configure reduced motion via `theme.WithReducedMotion` or `motion.Adopt`.
 - Shared helpers: `motion.Reduced()`, `motion.PaceOf(cadence)`, `motion.PaceFor(policy, cadence, windowActive)`, `motion.RequestFrame(p, pace)`, `motion.Adopt(policy)`, `motion.PolicyOf()`, `motion.ApplyRowMotion(list, reduce)`, `motion.ApplyTableRowMotion(table, reduce)`, `motion.PanelReveal(open, o, body)`.
 - Forms: `TextMotion-01` (live comparison of `BlurOutUp`, `TextShimmer`, `TextSwap`, and `NumericText`).

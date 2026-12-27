@@ -265,9 +265,9 @@ func Sparkline(s *SparklineState, o SparklineOptions) ui.Element {
 			}
 			return summary()
 		}
-		if o.Static && s.SelectedID() != "" {
+		if o.Static && s.InspectedID() != "" {
 			c.Post(func() {
-				if area.Valid() && s.SelectedID() != "" {
+				if area.Valid() && s.InspectedID() != "" {
 					s.Inspect("")
 					if o.OnInspect != nil {
 						o.OnInspect("")
