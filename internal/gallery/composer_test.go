@@ -481,7 +481,7 @@ func TestGalleryCloseCancelsComposerAttachmentPreparation(t *testing.T) {
 		s.View()
 		ui.Watch(prepare.Get, func(active, _ bool) {
 			if active {
-				queued = s.Composers.AttachmentsForm.Files.EnqueuePNGBytes(ui.Current(), "abandoned.png", composerAttachmentsChartPNG())
+				queued = s.Composers.AttachmentsForm.Files.EnqueuePNGBytes(ui.Current(), "abandoned.png", composerAttachmentsChartPNG(), dropzone.BatchOptions{})
 			}
 		})
 	}, 1280, 900)

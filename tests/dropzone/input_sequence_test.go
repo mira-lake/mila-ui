@@ -224,7 +224,7 @@ func TestExternalStateOwnsCallbacksAfterUnmount(t *testing.T) {
 			dropzone.View(st, dropzone.Options{OnUpload: func(dropzone.Item, dropzone.UploadAttempt) func() { calls++; return nil }})
 		})
 	})
-	st.EnqueuePNGBytes(nil, "", solidPNG(t, 24, previewColor))
+	st.EnqueuePNGBytes(nil, "", solidPNG(t, 24, previewColor), dropzone.BatchOptions{})
 	mounted.Set(false)
 	tt.Frame()
 	st.FlushAsync()

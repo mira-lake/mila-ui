@@ -35,28 +35,40 @@ func releasePreparedBatch(batch *asyncPreparedBatch) {
 	batch.lease.Release()
 }
 
-// EnqueuePaths admits paths into the bounded off-UI-thread preparation queue,
-// reading metadata and decoding bounded image previews before waking c (when
-// non-nil) so the UI thread applies ready batches in input order.
-// It reports whether the batch was admitted; busy or oversized batches surface
-// a localized error on State and return false.
-func (s *State) EnqueuePaths(c *ui.Context, paths []string) bool {
-	return s.EnqueuePickedPaths(c, paths, nil, nil, nil)
+// BatchOptions controls one batch submitted to EnqueuePaths, EnqueuePNGBytes,
+// or PasteClipboard. The zero value needs no cancellation or receipt.
+type BatchOptions struct {
+	// Done cancels this batch when closed.
+	Done <-chan struct{}
+	// Valid is a read-only UI-thread check before admission and delivery.
+	// PasteClipboard also checks it before reading the clipboard.
+	Valid func() bool
+	// OnApplied runs once on the UI thread in admission order. It receives
+	// independent metadata for rows added by this batch, including failed
+	// rows, or an empty slice if none passed validation. State owns
+	// the thumbnails. Refused, canceled, invalidated or superseded
+	// batches receive no callback.
+	OnApplied func(added []ItemSummary)
 }
 
-// EnqueuePickedPaths queues a file dialog result with the same admission and
-// ordering guarantees as EnqueuePaths. Preview decoding is limited by the
-// available slots at admission. Delivery validates metadata against live rules.
-//
-// Close done to cancel just this request. A pure valid predicate runs on the UI
-// thread before admission and again before delivery. After delivery applied
-// receives the number of rows added, including zero for a refused selection.
-// Requests canceled or refused at admission skip applied. The done, valid and
-// applied arguments are optional. With nil c, call DrainAsync or FlushAsync
-// on the owning thread for delivery.
-func (s *State) EnqueuePickedPaths(c *ui.Context, paths []string, done <-chan struct{}, valid func() bool, applied func(int)) bool {
-	pick := pickerGuard{done: done, valid: valid, applied: applied}
-	if s == nil || s.core.Closed() || len(paths) == 0 || !pick.current() {
+// PasteOutcome reports whether clipboard input was consumed and queued.
+type PasteOutcome uint8
+
+const (
+	// PasteNone leaves ordinary text paste available.
+	PasteNone PasteOutcome = iota
+	// PasteAdmitted consumes the payload and queues it for validation.
+	PasteAdmitted
+	// PasteRejected consumes the payload without queueing it or calling OnApplied.
+	PasteRejected
+)
+
+// EnqueuePaths queues dropped or selected paths for off-thread preparation.
+// It reports admission. Busy or oversized batches set a localized error.
+// Delivery checks the live rules and runs in input order via c.Post.
+// With nil c, call DrainAsync or FlushAsync on the owning thread.
+func (s *State) EnqueuePaths(c *ui.Context, paths []string, o BatchOptions) bool {
+	if s == nil || s.core.Closed() || len(paths) == 0 || !o.current() {
 		return false
 	}
 	if len(paths) > maxPreparationPaths {
@@ -77,8 +89,8 @@ func (s *State) EnqueuePickedPaths(c *ui.Context, paths []string, done <-chan st
 		copied[i] = strings.Clone(path)
 	}
 	locale := s.effectiveLocale()
-	plan := pathPreparation{lease: lease, done: done, admitter: s.batchAdmitter()}
-	s.startPreparation(c, lease, pick, func() ([]Candidate, string) {
+	plan := pathPreparation{lease: lease, done: o.Done, admitter: s.batchAdmitter()}
+	s.startPreparation(c, lease, o, func() ([]Candidate, string) {
 		cands, skippedDirs := preparePathsWithStats(copied, locale, Rules{}, plan)
 		if len(cands) == 0 && skippedDirs > 0 {
 			return cands, "dropzoneFoldersUnsupported"
@@ -94,8 +106,8 @@ func (s *State) EnqueuePickedPaths(c *ui.Context, paths []string, done <-chan st
 // An empty name falls back to the localized clipboard screenshot filename.
 // It reports whether the batch was admitted; busy or oversized payloads surface
 // a localized error on State and return false.
-func (s *State) EnqueuePNGBytes(c *ui.Context, name string, pngBytes []byte) bool {
-	if s == nil || s.core.Closed() || len(pngBytes) == 0 {
+func (s *State) EnqueuePNGBytes(c *ui.Context, name string, pngBytes []byte, o BatchOptions) bool {
+	if s == nil || s.core.Closed() || len(pngBytes) == 0 || !o.current() {
 		return false
 	}
 	lease := admitPreparation(int64(len(pngBytes)))
@@ -107,7 +119,7 @@ func (s *State) EnqueuePNGBytes(c *ui.Context, name string, pngBytes []byte) boo
 	copied := bytes.Clone(pngBytes)
 	locale := s.effectiveLocale()
 	rules := Rules{Accept: s.rules.Accept, MaxSize: s.rules.MaxSize}
-	s.startPreparation(c, lease, pickerGuard{}, func() ([]Candidate, string) {
+	s.startPreparation(c, lease, o, func() ([]Candidate, string) {
 		cand, ok, invalid := preparePNGBytes(copiedName, copied, locale, rules, lease)
 		if ok {
 			return []Candidate{cand}, ""
@@ -165,46 +177,38 @@ func hasPastePayload(c *ui.Context) bool {
 	return err == nil && len(paths) > 0
 }
 
-// PasteClipboard reads files or PNG bytes for off-thread preparation. It
-// returns true after a successful nonempty file list or PNG read, even if the
-// preparation queue refuses the payload. It prefers files and only reads PNG
-// when allowWithText is true or the clipboard does not also offer plain text.
-func (s *State) PasteClipboard(c *ui.Context, allowWithText bool) bool {
-	if s == nil || s.core.Closed() || c == nil {
-		return false
+// PasteClipboard prefers files and reads PNG only if allowWithText is true
+// or plain text is absent. Only PasteNone allows text fallback. Once a nonempty
+// payload is read, even a refused admission consumes the paste.
+func (s *State) PasteClipboard(c *ui.Context, allowWithText bool, o BatchOptions) PasteOutcome {
+	if s == nil || s.core.Closed() || c == nil || !o.current() {
+		return PasteNone
 	}
 	cb := c.Clipboard()
 	formats := cb.Formats()
-	hasFiles := hasMIME(formats, transfer.FileList) || hasMIME(formats, transfer.URIList)
-	hasPNG := hasMIME(formats, transfer.PNG)
-	hasText := hasMIME(formats, transfer.Text)
-	if !hasFiles && !hasPNG {
-		return false
-	}
-	if hasFiles {
+	if hasMIME(formats, transfer.FileList) || hasMIME(formats, transfer.URIList) {
 		data := cb.Data(transfer.FileList, transfer.URIList)
 		if paths, err := data.Files(); err == nil && len(paths) > 0 {
-			s.EnqueuePaths(c, paths)
-			return true
+			return pasteResult(s.EnqueuePaths(c, paths, o))
 		}
 	}
-	if hasPNG && (allowWithText || !hasText) {
+	if hasMIME(formats, transfer.PNG) && (allowWithText || !hasMIME(formats, transfer.Text)) {
 		data := cb.Data(transfer.PNG)
 		if pngBytes, err := data.Read(transfer.PNG); err == nil && len(pngBytes) > 0 {
-			s.EnqueuePNGBytes(c, "", pngBytes)
-			return true
+			return pasteResult(s.EnqueuePNGBytes(c, "", pngBytes, o))
 		}
 	}
-	return false
+	return PasteNone
 }
 
-type pickerGuard struct {
-	done    <-chan struct{}
-	valid   func() bool
-	applied func(int)
+func pasteResult(admitted bool) PasteOutcome {
+	if admitted {
+		return PasteAdmitted
+	}
+	return PasteRejected
 }
 
-func pickerCanceled(done <-chan struct{}) bool {
+func batchCanceled(done <-chan struct{}) bool {
 	select {
 	case <-done:
 		return true
@@ -213,17 +217,17 @@ func pickerCanceled(done <-chan struct{}) bool {
 	}
 }
 
-func (p pickerGuard) current() bool {
-	return !pickerCanceled(p.done) && (p.valid == nil || p.valid())
+func (o BatchOptions) current() bool {
+	return !batchCanceled(o.Done) && (o.Valid == nil || o.Valid())
 }
 
-func (s *State) startPreparation(c *ui.Context, lease *preparationLease, pick pickerGuard, prepare func() ([]Candidate, string)) {
+func (s *State) startPreparation(c *ui.Context, lease *preparationLease, o BatchOptions, prepare func() ([]Candidate, string)) {
 	s.asyncMu.Lock()
 	if s.asyncCancel == nil {
 		s.asyncCancel = make(chan struct{})
 	}
 	lease.SetCancel(s.asyncCancel)
-	batch := &asyncPreparedBatch{lease: lease, pick: pick}
+	batch := &asyncPreparedBatch{lease: lease, options: o}
 	s.asyncBatches = append(s.asyncBatches, batch)
 	s.asyncInFlight++
 	_ = s.condLocked()
@@ -236,19 +240,19 @@ func (s *State) startPreparation(c *ui.Context, lease *preparationLease, pick pi
 		var errorKey string
 		select {
 		case prepareWorkerSem <- struct{}{}:
-			if !lease.Canceled() && !pickerCanceled(pick.done) {
+			if !lease.Canceled() && !batchCanceled(o.Done) {
 				prepared, errorKey = prepare()
 			}
 			<-prepareWorkerSem
 		case <-lease.CancelChannel():
-		case <-pick.done:
+		case <-o.Done:
 		}
 		s.finishAsyncBatch(c, batch, prepared, errorKey)
 	}()
 }
 
 type asyncPreparedBatch struct {
-	pick       pickerGuard
+	options    BatchOptions
 	candidates []Candidate
 	lease      *preparationLease
 	ready      bool
@@ -356,21 +360,31 @@ func (s *State) drainAsync() bool {
 		}
 		s.asyncMu.Unlock()
 
-		if !batch.pick.current() || batch.lease.Canceled() {
+		if !batch.options.current() || batch.lease.Canceled() {
 			releasePreparedBatch(batch)
 			continue
 		}
-		var count int
+		var added []dropzonecore.Entry
+		epoch := s.core.Epoch()
 		if len(batch.candidates) > 0 {
-			count = len(s.commitCandidates(batch.candidates, nil))
+			added, epoch = s.commitCandidates(batch.candidates, nil)
 			applied = true
 		} else if batch.errorKey != "" {
 			s.setBuiltinError(batch.errorKey, nil)
 			applied = true
 		}
 		batch.lease.Release()
-		if batch.pick.applied != nil && !batch.lease.Canceled() && !pickerCanceled(batch.pick.done) {
-			batch.pick.applied(count)
+		o := batch.options
+		if o.OnApplied == nil || batch.lease.Canceled() || batchCanceled(o.Done) || s.core.Epoch() != epoch {
+			continue
 		}
+		rows := entrySummaries(added)
+		for i := range rows {
+			// A synchronous change or upload hook may have retired the preview.
+			if rows[i].Thumbnail != nil && !s.core.HasItem(rows[i].ID) {
+				rows[i].Thumbnail = nil
+			}
+		}
+		o.OnApplied(rows)
 	}
 }

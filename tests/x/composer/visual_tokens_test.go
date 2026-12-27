@@ -494,7 +494,7 @@ func TestComposerAdoptedHighContrastAppearancePropagation(t *testing.T) {
 		tt.SetLocale("en")
 		tt.Frame()
 
-		if !files.EnqueuePaths(svc, []string{path}) {
+		if !files.EnqueuePaths(svc, []string{path}, dropzone.BatchOptions{}) {
 			t.Fatal("EnqueuePaths returned false")
 		}
 		<-probe.started

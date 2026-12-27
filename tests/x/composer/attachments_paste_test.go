@@ -3,8 +3,12 @@ package composer_test
 import (
 	"bytes"
 	"image/color"
+	"os"
+	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/transfer"
@@ -260,7 +264,7 @@ func TestHiddenQueueCheckoutWaitsForFilePreparation(t *testing.T) {
 	enabled = false
 	tt.Frame()
 	click(t, tt, "Message composer")
-	if !files.EnqueuePNGBytes(svc, "plot.png", makeTestPNG(t, 64, 64, color.RGBA{A: 255})) || !files.PendingAsync() {
+	if !files.EnqueuePNGBytes(svc, "plot.png", makeTestPNG(t, 64, 64, color.RGBA{A: 255}), dropzone.BatchOptions{}) || !files.PendingAsync() {
 		t.Fatal("expected pending file")
 	}
 	if state.CommitCheckout() {
@@ -652,5 +656,99 @@ func TestComposerRetiresCallbacksForReplacedFileSource(t *testing.T) {
 	b.AddCandidates([]dropzone.Candidate{{Name: "after.txt", Size: 10}})
 	if notifications != events || edits != changes || len(attempts) != 2 {
 		t.Fatal("unmounted composer still received file events")
+	}
+}
+
+func TestPasteBatchPreservesSelections(t *testing.T) {
+	files := dropzone.NewState()
+	t.Cleanup(files.Close)
+	st := composer.NewState()
+	st.ReplaceDraft("abc")
+	var ed *ui.TextAreaElement
+	tt := attachHarness(t, st, composer.Options{
+		OnEditor:    func(e *ui.TextAreaElement) { ed = e },
+		Attachments: composer.AttachmentOptions{Files: files},
+	})
+	dir := t.TempDir()
+	paste := func(pos int, name string) {
+		t.Helper()
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte("mila-comp-prep-payload"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		data, err := transfer.FileData(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ed.SetTextSelection(pos, pos)
+		tt.Frame()
+		tt.SetClipboardData(data)
+		tt.Key(ui.Cmd, ui.KeyV)
+	}
+	ed.Focus()
+	tt.Frame()
+	probe := blockComposerPreparation(t)
+	release := sync.OnceFunc(func() { close(probe.release) })
+	defer release()
+	paste(0, "first.png")
+	select {
+	case <-probe.started:
+	case <-time.After(3 * time.Second):
+		t.Fatal("paste did not start decoding")
+	}
+	files.AddCandidates([]dropzone.Candidate{{Name: "external.txt", Size: 1}})
+	tt.Frame()
+	paste(3, "second.txt")
+	release()
+	files.FlushAsync()
+	tt.Frame()
+	tt.Frame()
+	refs := st.References()
+	if len(refs) != 2 || refs[0].Label != "first.png" || refs[0].RuneStart != 0 ||
+		refs[1].Label != "second.txt" || refs[1].RuneStart != refs[0].RuneEnd+3 {
+		t.Fatalf("paste placements in %q: %v", st.Text, refs)
+	}
+}
+
+func TestPasteRefusalConsumesTextWithoutClaimingNextFile(t *testing.T) {
+	files := dropzone.NewState()
+	t.Cleanup(files.Close)
+	st := composer.NewState()
+	st.ReplaceDraft("draft")
+	tt := attachHarness(t, st, composer.Options{Attachments: composer.AttachmentOptions{Files: files}})
+	click(t, tt, "Message composer")
+	tt.SetClipboardData(transfer.New(transfer.NewItem(
+		transfer.Bytes(transfer.URIList, []byte(strings.Repeat("file:///a.txt\r\n", 129))),
+		transfer.Bytes(transfer.Text, []byte("fallback")),
+	)))
+	tt.Key(ui.Cmd, ui.KeyV)
+	if files.Error() == "" || files.PendingAsync() {
+		t.Fatal("expected refusal at admission")
+	}
+	files.AddCandidates([]dropzone.Candidate{{Name: "external.txt", Size: 1}})
+	tt.Frame()
+	tt.Frame()
+	if st.Text != "draft" || len(st.References()) != 0 {
+		t.Fatalf("refused paste changed draft: %q %v", st.Text, st.References())
+	}
+}
+
+func TestPasteReceiptCannotEditReplacementDraft(t *testing.T) {
+	files := dropzone.NewState()
+	t.Cleanup(files.Close)
+	st := composer.NewState()
+	tt := attachHarness(t, st, composer.Options{Attachments: composer.AttachmentOptions{
+		Files:               files,
+		OnAttachmentsChange: func() { st.ReplaceDraft("new draft") },
+	}})
+	click(t, tt, "Message composer")
+	png := makeTestPNG(t, 12, 12, color.RGBA{A: 255})
+	tt.SetClipboardData(transfer.New(transfer.NewItem(transfer.Bytes(transfer.PNG, png))))
+	tt.Key(ui.Cmd, ui.KeyV)
+	files.FlushAsync()
+	tt.Frame()
+	tt.Frame()
+	if files.Len() != 1 || st.Text != "new draft" || len(st.References()) != 0 {
+		t.Fatalf("replacement draft: %q %v files=%d", st.Text, st.References(), files.Len())
 	}
 }

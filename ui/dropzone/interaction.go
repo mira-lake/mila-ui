@@ -36,7 +36,7 @@ func (v *dropzoneView) handleFileDrop(files []string) {
 	st := v.state
 	// One extra path is sufficient for EnqueuePaths to report overflow.
 	paths := files[:min(len(files), maxPreparationPaths+1)]
-	st.EnqueuePaths(v.c, paths)
+	st.EnqueuePaths(v.c, paths, BatchOptions{})
 }
 
 func (v *dropzoneView) pasteFiles() bool {
@@ -44,7 +44,7 @@ func (v *dropzoneView) pasteFiles() bool {
 		return false
 	}
 	st := v.state
-	return st.PasteClipboard(v.c, true)
+	return st.PasteClipboard(v.c, true, BatchOptions{}) != PasteNone
 }
 
 func (v *dropzoneView) activatePicker() {

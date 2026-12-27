@@ -35,7 +35,7 @@ type pathPreparation struct {
 }
 
 func (p pathPreparation) canceled() bool {
-	return p.lease.Canceled() || pickerCanceled(p.done)
+	return p.lease.Canceled() || batchCanceled(p.done)
 }
 
 func preparePathsWithStats(paths []string, locale string, rules Rules, plan pathPreparation) ([]Candidate, int) {

@@ -1074,7 +1074,7 @@ func TestPermanentCloseRejectsReuse(t *testing.T) {
 		}
 		s.Replace([]dropzone.Item{{ID: "i2", Name: "b.txt", Size: 2}})
 		s.SetError("late error")
-		if s.EnqueuePaths(nil, []string{"/a.txt"}) {
+		if s.EnqueuePaths(nil, []string{"/a.txt"}, dropzone.BatchOptions{}) {
 			t.Fatal("closed dropzone.State accepted EnqueuePaths")
 		}
 		if id := s.StashSelection(); id != 0 {

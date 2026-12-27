@@ -567,6 +567,42 @@ func sameDeliveredFiles(files *dropzone.State, epoch uint64, items []dropzone.It
 	return true
 }
 
+// Each asynchronous input owns its original selection. An unrelated file
+// addition cannot consume this placement while preparation is in flight.
+func (b *composerBinding) attachmentBatch(files *dropzone.State, start, end int) dropzone.BatchOptions {
+	st := b.state
+	req := pendingFileAnchor{startRune: start, endRune: end, textAtPaste: st.Text}
+	rev, takeover := st.ed.draftRevision, st.tray.draftBox.fileTakeover
+	current := func() bool {
+		return b.enabled() && !readers.PeekBool(b.o.ReadOnly) && readers.PeekBool(b.o.Attachments.Enabled) &&
+			st.ed.draftRevision == rev && st.orch.activeFiles == files && st.tray.draftBox.fileTakeover == takeover
+	}
+	o := dropzone.BatchOptions{Valid: current}
+	if readers.PeekBool(b.o.Attachments.InlineAnchors) {
+		o.OnApplied = func(rows []dropzone.ItemSummary) {
+			if len(rows) == 0 || !current() || !readers.PeekBool(b.o.Attachments.InlineAnchors) {
+				return
+			}
+			epoch := files.Epoch()
+			for _, item := range rows {
+				if files.HasItem(item.ID) {
+					st.att.pendingTextAnchors = append(st.att.pendingTextAnchors, fileAnchorRequest(item, req, epoch))
+				}
+			}
+			// Publish placements together after all ready batches drain.
+			st.deferAnchors()
+		}
+	}
+	return o
+}
+
+func (b *composerBinding) pasteAttachments(c *ui.Context, files *dropzone.State, start, end int) bool {
+	if files == nil || !files.HasClipboardAttachment(c, false) {
+		return false
+	}
+	return files.PasteClipboard(c, false, b.attachmentBatch(files, start, end)) != dropzone.PasteNone
+}
+
 func handleDrops(card ui.Element, b *composerBinding, over func() bool) {
 	c := ui.Current()
 	canEdit := func() bool { return b.enabled() && !readers.PeekBool(b.o.ReadOnly) }
@@ -588,48 +624,7 @@ func handleDrops(card ui.Element, b *composerBinding, over func() bool) {
 			return
 		}
 		start, end := st.TextSelection()
-		req := pendingFileAnchor{startRune: start, endRune: end, textAtPaste: st.Text}
-		rev := st.ed.draftRevision
-		inline := readers.PeekBool(o.Attachments.InlineAnchors)
-		current := func() bool {
-			return canEdit() && st.ed.draftRevision == rev && st.orch.activeFiles == files && readers.PeekBool(o.Attachments.Enabled)
-		}
-		// Capture the live prefix immediately before this batch is committed.
-		// Unrelated additions during preparation belong to that prefix.
-		var prefix int
-		var epoch, takeover uint64
-		files.EnqueuePickedPaths(c, paths, nil, func() bool {
-			if !current() {
-				return false
-			}
-			prefix, epoch = files.Len(), files.Epoch()
-			takeover = st.tray.draftBox.fileTakeover
-			if st.att.detachedRules.SingleFile {
-				prefix = 0
-			}
-			return true
-		}, func(count int) {
-			if count == 0 || !inline || !current() || !readers.PeekBool(o.Attachments.InlineAnchors) || files.Len() != prefix+count {
-				return
-			}
-			// Single-file delivery advances the epoch even on the first
-			// file. A restored stash can make the new epoch skip values.
-			epochChanged := files.Epoch() != epoch
-			if takeover != st.tray.draftBox.fileTakeover || epochChanged != st.att.detachedRules.SingleFile {
-				return
-			}
-			files.ForEach(func(item dropzone.ItemSummary) bool {
-				if prefix > 0 {
-					prefix--
-					return true
-				}
-				st.att.pendingTextAnchors = append(st.att.pendingTextAnchors, fileAnchorRequest(item, req, files.Epoch()))
-				return true
-			})
-			// DrainAsync may commit several ready batches in one turn.
-			// Publish their placements together after the final delivery.
-			st.deferAnchors()
-		})
+		files.EnqueuePaths(c, paths, b.attachmentBatch(files, start, end))
 	})
 
 	ui.Shortcut(ui.Cmd, ui.KeyV, func() {
@@ -638,11 +633,9 @@ func handleDrops(card ui.Element, b *composerBinding, over func() bool) {
 			return
 		}
 		o := b.o
-		if files := resolveAttachmentFiles(st, o.Attachments, readers.PeekBool(o.Attachments.Enabled)); files != nil && files.HasClipboardAttachment(c, false) && files.PasteClipboard(c, false) {
-			if readers.PeekBool(o.Attachments.InlineAnchors) {
-				start, end := st.TextSelection()
-				queuePendingFileAnchor(st, start, end)
-			}
+		files := resolveAttachmentFiles(st, o.Attachments, readers.PeekBool(o.Attachments.Enabled))
+		start, end := st.TextSelection()
+		if b.pasteAttachments(c, files, start, end) {
 			st.Refresh()
 		}
 	})
