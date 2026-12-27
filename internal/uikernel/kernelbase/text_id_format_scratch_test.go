@@ -28,7 +28,7 @@ func TestFoldQueryTurkishKelvinRTLAndStreaming(t *testing.T) {
 	// Kelvin sign (U+212A, 3 UTF-8 bytes) folds to ASCII K/k via SimpleFold.
 	qK := CompileFoldQuery("kelvin")
 	kelvin := "\u212aelvin"
-	if _, ok := qK.FeedString(0, kelvin); canonicalFoldRune('\u212a') != 'K' || canonicalFoldRune('k') != 'K' || !ok {
+	if _, ok := qK.FeedString(0, kelvin); CanonicalFoldRune('\u212a') != 'K' || CanonicalFoldRune('k') != 'K' || !ok {
 		t.Fatal("Kelvin sign folding failed")
 	}
 

@@ -232,20 +232,6 @@ func listHeight(c *ui.Context, t *theme.Tokens, p *projection, g geometry, cache
 	return avail
 }
 
-func matchedRanges(text string, q searchmatch.Query) []searchmatch.SpanRange {
-	if text == "" || q.Empty() {
-		return nil
-	}
-	segs := q.Spans(text)
-	var ranges []searchmatch.SpanRange
-	for _, seg := range segs {
-		if seg.Matched {
-			ranges = append(ranges, searchmatch.SpanRange{Start: seg.Start, End: seg.End})
-		}
-	}
-	return ranges
-}
-
 func (d *paletteDialog) renderOption(id string, choose func(string)) {
 	results, active, editor, tok := d.results, d.active, d.editor, d.tok
 	c := ui.Current()
@@ -364,7 +350,7 @@ func (d *paletteDialog) renderOption(id string, choose func(string)) {
 				}
 				var ranges []searchmatch.SpanRange
 				if !it.Disabled {
-					ranges = matchedRanges(txt, results.Get().match)
+					ranges = results.Get().match.Ranges(txt)
 				}
 				host := theme.Composite(t.Surface.Overlay, theme.ContrastPole(t.Surface.Canvas))
 				rowFill := theme.Composite(fillFn(), host)

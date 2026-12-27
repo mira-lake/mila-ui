@@ -11,6 +11,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/internaltest"
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -455,7 +456,7 @@ func TestManyFoldedTokens(t *testing.T) {
 	for i, word := range want {
 		n := &q.multi.root
 		for _, r := range word {
-			n = n.step(foldKey(r))
+			n = n.step(kernelbase.CanonicalFoldRune(r))
 		}
 		if n.output != n || n.id != i {
 			t.Fatalf("token %d should match %q", i, word)
@@ -501,9 +502,13 @@ func TestFoldedTokensAtBoundary(t *testing.T) {
 	for _, pair := range []string{"İ i", "ſ S", "K K", "ς Σ", "σ ς"} {
 		for _, prefix := range []string{"a b c d e f ", "a b c d e f g "} {
 			q := Compile(prefix+pair, ModeTokens)
-			if !q.MatchAll(prefix+strings.Fields(pair)[0]) || q.MatchAll(prefix) {
+			words := strings.Fields(pair)
+			if !q.MatchAll(prefix+words[0]) || !q.MatchAll(prefix+words[1]) || q.MatchAll(prefix) {
 				t.Fatalf("unexpected match for %q", prefix+pair)
 			}
+			assertSpansForQuery(t, "!"+pair+"!", q, prefix+pair, []spanSpec{
+				{"!", false}, {words[0], true}, {" ", false}, {words[1], true}, {"!", false},
+			})
 		}
 	}
 }

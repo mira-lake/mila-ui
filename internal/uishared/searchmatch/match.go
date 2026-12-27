@@ -5,7 +5,6 @@ package searchmatch
 
 import (
 	"strings"
-	"unicode"
 	"unicode/utf8"
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
@@ -67,24 +66,6 @@ next:
 	return q
 }
 
-// Match FoldQuery's dotted I rule and the smallest rune in each SimpleFold cycle.
-func foldKey(r rune) rune {
-	if r < utf8.RuneSelf {
-		if r >= 'a' && r <= 'z' {
-			return r - ('a' - 'A')
-		}
-		return r
-	}
-	if r == 'İ' {
-		return 'I'
-	}
-	next := unicode.SimpleFold(r)
-	for next > r {
-		next = unicode.SimpleFold(next)
-	}
-	return next
-}
-
 // Empty reports whether q contains no searchable tokens.
 func (q Query) Empty() bool {
 	return q.multi == nil && len(q.tokens) == 0
@@ -129,6 +110,41 @@ func (q Query) Spans(text string) []Span {
 	if text == "" {
 		return nil
 	}
+	bounds := q.matchBounds(text)
+	if len(bounds) == 0 {
+		return []Span{{End: len(text)}}
+	}
+	matched := bounds[0] == 0
+	if matched {
+		bounds = bounds[1:]
+	}
+	if bounds[len(bounds)-1] < len(text) {
+		bounds = append(bounds, len(text))
+	}
+	spans := make([]Span, len(bounds))
+	start := 0
+	for j, end := range bounds {
+		spans[j] = Span{Start: start, End: end, Matched: matched}
+		start, matched = end, !matched
+	}
+	return spans
+}
+
+// Ranges returns only the coalesced matches in text, in byte order.
+func (q Query) Ranges(text string) []SpanRange {
+	bounds := q.matchBounds(text)
+	if len(bounds) == 0 {
+		return nil
+	}
+	ranges := make([]SpanRange, len(bounds)/2)
+	for i := range ranges {
+		ranges[i] = SpanRange{Start: bounds[2*i], End: bounds[2*i+1]}
+	}
+	return ranges
+}
+
+// matchBounds returns byte offsets in start/end pairs, or nil for no matches.
+func (q Query) matchBounds(text string) []int {
 	// Count open matches at each rune boundary. Overlaps and adjacent
 	// matches coalesce without sorting or retaining individual intervals.
 	var delta []int
@@ -144,7 +160,7 @@ func (q Query) Spans(text string) []Span {
 		i := 0
 		for _, r := range text {
 			i++
-			n = n.step(foldKey(r))
+			n = n.step(kernelbase.CanonicalFoldRune(r))
 			// All other matches ending here lie inside the longest.
 			if n.output != nil {
 				mark(i, n.output.length)
@@ -163,29 +179,22 @@ func (q Query) Spans(text string) []Span {
 		}
 	}
 	if delta == nil {
-		return []Span{{End: len(text)}}
+		return nil
 	}
 	// Reuse consumed deltas for byte boundaries so the result needs
 	// only one allocation even for alternating matches and gaps.
-	count := 0
+	bounds := delta[:0]
 	depth, i := 0, 0
-	matched := delta[0] > 0
 	for offset := range text {
 		wasMatched := depth > 0
 		depth += delta[i]
 		i++
-		if offset > 0 && wasMatched != (depth > 0) {
-			delta[count] = offset
-			count++
+		if wasMatched != (depth > 0) {
+			bounds = append(bounds, offset)
 		}
 	}
-	delta[count] = len(text)
-	bounds := delta[:count+1]
-	spans := make([]Span, len(bounds))
-	start := 0
-	for j, end := range bounds {
-		spans[j] = Span{Start: start, End: end, Matched: matched}
-		start, matched = end, !matched
+	if depth > 0 {
+		bounds = append(bounds, len(text))
 	}
-	return spans
+	return bounds
 }

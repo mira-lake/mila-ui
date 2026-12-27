@@ -23,8 +23,6 @@ const (
 // semantic theme defaults (tok.Typography.Label, s.Regular,
 // single-line ellipsis).
 type Options struct {
-	// Deprecated: Compile determines the match mode. This field has no effect.
-	Mode            MatchMode
 	Font            string
 	Size            float32
 	Weight          s.Weight

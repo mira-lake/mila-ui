@@ -1,5 +1,7 @@
 package searchmatch
 
+import "github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
+
 // multiMatcher is an immutable Aho-Corasick trie. Every distinct folded
 // token has one terminal node, even when it occurs repeatedly in the query.
 type multiMatcher struct {
@@ -20,7 +22,7 @@ func compileMulti(fields []string) *multiMatcher {
 		n := &m.root
 		length := 0
 		for _, r := range field {
-			r = foldKey(r)
+			r = kernelbase.CanonicalFoldRune(r)
 			length++
 			if n.next == nil {
 				n.next = make(map[rune]*matchNode)
@@ -76,7 +78,7 @@ func (m *multiMatcher) matchAll(fields []string) bool {
 	for _, field := range fields {
 		n := &m.root
 		for _, r := range field {
-			n = n.step(foldKey(r))
+			n = n.step(kernelbase.CanonicalFoldRune(r))
 			// A previously seen terminal already accounted for every
 			// shorter suffix, so each token is marked at most once.
 			for hit := n.output; hit != nil && !seen[hit.id]; hit = hit.fail.output {

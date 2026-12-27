@@ -316,7 +316,6 @@ func (rt *treeRuntime) mountRowLabels(
 				weight := labelWeight()
 				matchStyle, matchBg, matchColor := fileTreeMatchStyle(tok, sel, fill, color)
 				return label, m.compiledQuery, searchmatch.Options{
-					Mode:            searchmatch.ModeSubstring,
 					Size:            tok.Typography.Body,
 					Weight:          weight,
 					Color:           color,
@@ -345,7 +344,6 @@ func (rt *treeRuntime) mountRowLabels(
 				sup := supportingInk()
 				matchStyle, matchBg, matchColor := fileTreeMatchStyle(tok, sel, fill, sup)
 				return dir, m.compiledQuery, searchmatch.Options{
-					Mode:            searchmatch.ModeSubstring,
 					Size:            tok.Typography.Caption,
 					Color:           sup,
 					MatchColor:      matchColor,

@@ -43,7 +43,7 @@ func compileFoldRunes(s string) FoldQuery {
 	}
 	runes := make([]rune, 0, len(s))
 	for _, r := range s {
-		runes = append(runes, canonicalFoldRune(r))
+		runes = append(runes, CanonicalFoldRune(r))
 	}
 	return FoldQuery{runes: runes, lps: prefixTable(runes)}
 }
@@ -98,7 +98,7 @@ func (q FoldQuery) FeedRune(state int, r rune) (int, bool) {
 	if m == 0 {
 		return 0, true
 	}
-	fr := canonicalFoldRune(r)
+	fr := CanonicalFoldRune(r)
 	if m == 1 {
 		return 0, fr == q.runes[0]
 	}
@@ -129,7 +129,7 @@ func (q FoldQuery) FeedString(state int, s string) (int, bool) {
 	if m == 1 {
 		target := q.runes[0]
 		for _, r := range s {
-			if canonicalFoldRune(r) == target {
+			if CanonicalFoldRune(r) == target {
 				return 0, true
 			}
 		}
@@ -141,7 +141,7 @@ func (q FoldQuery) FeedString(state int, s string) (int, bool) {
 		state = 0
 	}
 	for _, r := range s {
-		fr := canonicalFoldRune(r)
+		fr := CanonicalFoldRune(r)
 		for state > 0 && fr != q.runes[state] {
 			state = q.lps[state-1]
 		}
@@ -155,11 +155,11 @@ func (q FoldQuery) FeedString(state int, s string) (int, bool) {
 	return state, false
 }
 
-// canonicalFoldRune maps r to a canonical representative of its Unicode
+// CanonicalFoldRune maps r to a canonical representative of its Unicode
 // simple-folding equivalence class (via unicode.SimpleFold), folding U+0130
 // ('İ') to 'I' so dotted I matches ASCII I/i while preserving 1:1 rune counts
 // for exact UTF-8 byte-offset highlighting.
-func canonicalFoldRune(r rune) rune {
+func CanonicalFoldRune(r rune) rune {
 	if r < utf8.RuneSelf {
 		if r >= 'a' && r <= 'z' {
 			return r - ('a' - 'A')
@@ -169,13 +169,12 @@ func canonicalFoldRune(r rune) rune {
 	if r == '\u0130' {
 		return 'I'
 	}
-	minR := r
-	for cur := unicode.SimpleFold(r); cur != r; cur = unicode.SimpleFold(cur) {
-		if cur < minR {
-			minR = cur
-		}
+	// SimpleFold visits the cycle in increasing order until it wraps.
+	next := unicode.SimpleFold(r)
+	for next > r {
+		next = unicode.SimpleFold(next)
 	}
-	return minR
+	return next
 }
 
 // NormalizeQuery trims surrounding whitespace and lowercases q. Already-trimmed
