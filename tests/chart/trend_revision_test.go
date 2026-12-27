@@ -201,9 +201,9 @@ func TestTrendMarkersRequirePlotWidth(t *testing.T) {
 			view.Advance(time.Second)
 			// AccessByRole clips both dimensions of an empty box. Inspect the layout box.
 			var plot ui.Rect
-			for _, node := range view.Access().Nodes {
-				if node.Label == "Trend" && node.Bounds.W == 0 {
-					plot = ui.Rect{X: float32(node.Bounds.X), Y: float32(node.Bounds.Y), W: float32(node.Bounds.W), H: float32(node.Bounds.H)}
+			for _, node := range view.AccessAll() {
+				if node.Name == "Trend" && node.UnclippedBounds.W == 0 {
+					plot = node.UnclippedBounds
 				}
 			}
 			if plot.W != 0 || plot.H <= 0 {

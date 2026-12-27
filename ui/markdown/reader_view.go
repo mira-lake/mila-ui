@@ -2,7 +2,6 @@ package markdown
 
 import (
 	"math"
-	"strings"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -135,15 +134,21 @@ func (m *readerBodyMount) bindViewInput(root ui.Element) {
 func (m *readerBodyMount) prepareNativeViewOptions() (*nativemd.Options, func()) {
 	st := m.d.st
 	viewOpts := cloneNativeOptions(&st.Native)
-	if st.Native.OnLink != nil {
-		viewOpts.OnLink = func(dest string) {
-			if fn := st.Native.OnLink; fn != nil {
-				fn(dest)
-			}
-		}
-	}
 	viewOpts.Theme = &st.effectiveTheme
-	m.bindFileLinks(viewOpts)
+	links := m.bindFileLinks(viewOpts)
+	viewOpts.OnLink = func(dest string) bool {
+		if m.d.dis.sync() || !m.gate.alive {
+			return true
+		}
+		if links != nil && links.FileLabel(dest) != "" {
+			links.OnOpen(dest)
+			return true
+		}
+		if fn := st.Native.OnLink; fn != nil {
+			return fn(dest)
+		}
+		return false
+	}
 	m.mountedTheme = st.effectiveTheme
 	m.hasMountedTheme = true
 	viewOpts.WrapCode = st.wrapSignal().Peek()
@@ -164,10 +169,10 @@ func (m *readerBodyMount) prepareNativeViewOptions() (*nativemd.Options, func())
 	return viewOpts, updateReveal
 }
 
-func (m *readerBodyMount) bindFileLinks(o *nativemd.Options) {
+func (m *readerBodyMount) bindFileLinks(o *nativemd.Options) *FileLinks {
 	links := m.d.o.FileLinks
 	if links == nil || links.FileLabel == nil || links.OnOpen == nil {
-		return
+		return nil
 	}
 	if fromCode := links.CodeTarget; fromCode != nil {
 		codeLink := o.CodeLink
@@ -185,7 +190,7 @@ func (m *readerBodyMount) bindFileLinks(o *nativemd.Options) {
 	if !ink.IsSet() || ink.A == 0 {
 		ink = s.Palette.Text
 	}
-	color, preview, onLink := o.LinkColor, o.Preview, o.OnLink
+	color, preview := o.LinkColor, o.Preview
 	o.LinkColor = func(dest string) (nativemd.Color, bool) {
 		if links.FileLabel(dest) != "" {
 			return ink, true
@@ -207,23 +212,7 @@ func (m *readerBodyMount) bindFileLinks(o *nativemd.Options) {
 		}
 		return nil
 	}
-	o.OnLink = func(dest string) {
-		if !m.gate.alive || m.d.dis.sync() {
-			return
-		}
-		switch {
-		case links.FileLabel(dest) != "":
-			links.OnOpen(dest)
-		case onLink != nil:
-			onLink(dest)
-		case strings.HasPrefix(dest, "#"):
-			if _, view := m.currentView(); view != nil {
-				view.ScrollToAnchor(dest)
-			}
-		case ui.SafeToOpen(dest):
-			m.d.c.OpenURL(dest)
-		}
-	}
+	return links
 }
 
 func (m *readerBodyMount) installBlockHook(viewOpts *nativemd.Options) {

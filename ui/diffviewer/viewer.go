@@ -105,7 +105,6 @@ type viewer struct {
 	o              Options
 	preview        *readOnlyPreview
 	root, stage    ui.Element
-	input          ui.Element
 	notes          ui.Element
 	tokens         ui.Reader[*theme.Tokens]
 	dis            *disabledTracker
@@ -171,19 +170,6 @@ func (v *viewer) snapshot() viewConfig {
 
 func (v *viewer) publish() { v.changes.Set(v.changes.Peek() + 1) }
 
-func (v *viewer) cancelNativeDrag(input ui.Element, refocus bool) {
-	if !input.Valid() || !v.d.DraggingLines() {
-		return
-	}
-	if refocus {
-		v.d.Focus()
-	}
-	input.Disabled(true)
-	if refocus {
-		input.Disabled(false)
-	}
-}
-
 func (v *viewer) configure(next viewConfig, refresh bool) {
 	d := v.d
 	if next.old == nil {
@@ -218,9 +204,6 @@ func (v *viewer) configure(next viewConfig, refresh bool) {
 		v.scope.Reset()
 	}
 	if prev.old == nil || prev.panes != next.panes {
-		if prev.old != nil {
-			v.cancelNativeDrag(v.input, false)
-		}
 		v.paneGen++
 	}
 	v.cfgGen++
@@ -383,11 +366,7 @@ func mountViewer(d *editor.DiffState, o Options, preview *readOnlyPreview) ui.El
 					mount.KeyedUint64(func() uint64 { return v.config.Get().paneGen }, func(uint64) {
 						ui.Dynamic(func() {
 							input := editor.DiffView(d)
-							v.input = input
 							readers.Untrack(func() {
-								if d.DraggingLines() {
-									v.cancelNativeDrag(input, true)
-								}
 								input.Style(s.Width(s.Fill), s.MinWidth(0), s.Dynamic(func() s.Attr {
 									if v.config.Get().fit {
 										return s.Attr{}

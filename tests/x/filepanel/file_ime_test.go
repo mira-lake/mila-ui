@@ -76,12 +76,10 @@ func clickEditorBody(t *testing.T, tt *ui.Tester, path string) {
 		tt.ClickAt(field.Bounds.Center())
 		return
 	}
-	if tree := tt.Access(); tree != nil {
-		for _, n := range tree.Nodes {
-			if n.Label == path && n.Bounds.H > 40 && n.Bounds.W > 0 {
-				tt.ClickAt(ui.Point{X: float32(n.Bounds.X + n.Bounds.W/2), Y: float32(n.Bounds.Y + n.Bounds.H/2)})
-				return
-			}
+	for _, n := range tt.AccessAll() {
+		if n.Name == path && n.Bounds.H > 40 && n.Bounds.W > 0 {
+			tt.ClickAt(n.Bounds.Center())
+			return
 		}
 	}
 	t.Fatalf("missing editor surface for %q", path)

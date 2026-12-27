@@ -198,7 +198,7 @@ func TestMarkdownReaderCallbacksAnchorsAndUnknownCode(t *testing.T) {
 	last := ""
 	calls := 0
 	anchorSig := ui.NewSignal("")
-	state.Native.OnLink = func(dest string) { last = dest }
+	state.Native.OnLink = func(dest string) bool { last = dest; return true }
 	state.Native.CodeBlock = func(b *nativemd.CodeBlockView) { calls++; b.Body() }
 	state.Native.Anchor = anchorSig.Get
 
@@ -278,7 +278,7 @@ func TestMarkdownFileLinksPreserveNativeHandlers(t *testing.T) {
 	defer state.Reset()
 	var actions []string
 	state.Native.CodeLink = func(code string) (string, bool) { return "symbol:" + code, true }
-	state.Native.OnLink = func(dest string) { actions = append(actions, "host "+dest) }
+	state.Native.OnLink = func(dest string) bool { actions = append(actions, "host "+dest); return true }
 	state.Native.Preview = func(dest string) func(ui.Element) {
 		return func(ui.Element) { ui.Text("inspect " + dest) }
 	}
@@ -517,4 +517,47 @@ func TestMarkdownReaderFirstOverrideMountOptions(t *testing.T) {
 			}
 		}
 	})
+}
+
+func TestMarkdownLinkDefaultNavigation(t *testing.T) {
+	for _, files := range []bool{false, true} {
+		t.Run(fmt.Sprintf("files=%t", files), func(t *testing.T) {
+			var state markdownui.State
+			defer state.Reset()
+			consume, calls := true, 0
+			state.Native.OnLink = func(dest string) bool {
+				calls++
+				if dest != "#target" {
+					t.Fatalf("destination = %q", dest)
+				}
+				return consume
+			}
+			opts := markdownui.MarkdownReaderOptions{Height: 200}
+			if files {
+				opts.FileLinks = &markdownui.FileLinks{
+					FileLabel: func(string) string { return "" },
+					OnOpen:    func(string) { t.Fatal("anchor routed as file") },
+				}
+			}
+			source := "[Jump](#target)\n\n" + strings.Repeat("Line\n\n", 30) + "## Target\n"
+			h := testkit.New(t, func() {
+				markdownui.Reader(&state, source, opts)
+			}, testkit.WithSize(480, 280))
+			h.Frame()
+			link := h.MustFind("Jump")
+			click := func() {
+				h.ClickAt(ui.Point{X: link.X + 4, Y: link.Center().Y})
+				h.SettleFrames(2)
+			}
+			click()
+			if calls != 1 || ui.Untrack(state.Scroll().Y) != 0 {
+				t.Fatal("consumed link ran default navigation or dispatched more than once")
+			}
+			consume = false
+			click()
+			if calls != 2 || ui.Untrack(state.Scroll().Y) <= 0 {
+				t.Fatal("unhandled link did not reach native anchor navigation exactly once")
+			}
+		})
+	}
 }

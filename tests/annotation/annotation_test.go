@@ -228,7 +228,7 @@ func TestRepeatedNoteReplacementKeepsBindingsBounded(t *testing.T) {
 		})
 	}, testkit.WithSize(640, 580), testkit.WithReduceMotion(true))
 	tt.Frame()
-	baseNodes := len(tt.Access().Nodes)
+	baseNodes := len(tt.AccessAll())
 	var firstDelta int
 	for i := range 10 {
 		beforeBindings := tt.Stats().Bindings
@@ -237,7 +237,7 @@ func TestRepeatedNoteReplacementKeepsBindingsBounded(t *testing.T) {
 		}
 		note = addNote(fmt.Sprintf("Comment %d", i))
 		tt.Frame()
-		if gotNodes := len(tt.Access().Nodes); gotNodes != baseNodes {
+		if gotNodes := len(tt.AccessAll()); gotNodes != baseNodes {
 			t.Fatalf("replacement %d leaked live access nodes: got %d, want %d", i, gotNodes, baseNodes)
 		}
 		delta := tt.Stats().Bindings - beforeBindings

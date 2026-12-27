@@ -41,8 +41,9 @@ func TestMarkdownReaderWideTableWrapsAndPreservesNativeContracts(t *testing.T) {
 
 	var state markdownui.State
 	var clicked []string
-	state.Native.OnLink = func(dest string) {
+	state.Native.OnLink = func(dest string) bool {
 		clicked = append(clicked, dest)
+		return true
 	}
 	state.Native.CodeLink = func(code string) (string, bool) {
 		if code == "RenderTable" {

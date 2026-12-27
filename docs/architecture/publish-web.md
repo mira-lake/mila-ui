@@ -145,7 +145,7 @@ values and states. Native `ui.Tester` checks exercise that semantic tree and
 keyboard behavior. They do not verify a browser accessibility tree or desktop
 screen-reader integration.
 
-The pinned MyGo v1.0.0-beta.14 Web backend leaves `UpdateAccessibility` unimplemented
+The pinned MyGo v1.0.0-beta.17 Web backend leaves `UpdateAccessibility` unimplemented
 (`internal/web/surface.go`). Its canvas UI does not publish the native semantic
 tree to browser assistive technology. Keyboard navigation can work without that
 bridge. Verify screen-reader support independently.

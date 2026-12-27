@@ -797,7 +797,7 @@ func TestRowTurnoverKeepsNodesBounded(t *testing.T) {
 		taginput.Input(&state, values, taginput.Options{})
 	}, testkit.WithSize(640, 480), testkit.WithReduceMotion(true))
 	h.Frame()
-	wantNodes := len(h.Access().Nodes)
+	wantNodes := len(h.AccessAll())
 	for i := range 10 {
 		id := fmt.Sprintf("Replacement %d", i)
 		values.Set([]string{id})
@@ -805,7 +805,7 @@ func TestRowTurnoverKeepsNodesBounded(t *testing.T) {
 		if !h.HasText(id) {
 			t.Fatalf("replacement %q did not render", id)
 		}
-		if got := len(h.Access().Nodes); got != wantNodes {
+		if got := len(h.AccessAll()); got != wantNodes {
 			t.Fatalf("replacement %d access nodes=%d, want %d", i, got, wantNodes)
 		}
 	}
@@ -816,10 +816,10 @@ func TestDisabledTagInputWithoutStateKeepsNodesBounded(t *testing.T) {
 	h := testkit.New(t, func() {
 		taginput.Input(nil, values, taginput.Options{})
 	}, testkit.WithSize(400, 250), testkit.WithReduceMotion(true))
-	wantNodes := len(h.Access().Nodes)
+	wantNodes := len(h.AccessAll())
 	for range 10 {
 		h.Frame()
-		if got := len(h.Access().Nodes); got != wantNodes {
+		if got := len(h.AccessAll()); got != wantNodes {
 			t.Fatalf("disabled input access nodes=%d, want %d", got, wantNodes)
 		}
 	}
@@ -1211,12 +1211,12 @@ func TestLargeTagSetTurnoverKeepsNodesBounded(t *testing.T) {
 		taginput.Input(&state, values, taginput.Options{Label: prop.Str("Tags")})
 	}, testkit.WithSize(640, 480), testkit.WithReduceMotion(true))
 	h.Frame()
-	baseline := len(h.Access().Nodes)
+	baseline := len(h.AccessAll())
 
 	for round := range 5 {
 		values.Set(makeBatch(fmt.Sprintf("r%d", round), 16))
 		h.Frame()
-		if got := len(h.Access().Nodes); got != baseline {
+		if got := len(h.AccessAll()); got != baseline {
 			t.Fatalf("round %d nodes=%d, want %d", round, got, baseline)
 		}
 	}
@@ -1224,15 +1224,15 @@ func TestLargeTagSetTurnoverKeepsNodesBounded(t *testing.T) {
 	h.Frame()
 	values.Set(makeBatch("large", 16))
 	h.Frame()
-	if got := len(h.Access().Nodes); got != baseline {
+	if got := len(h.AccessAll()); got != baseline {
 		t.Fatalf("after shrink/expand nodes=%d, want %d", got, baseline)
 	}
 	values.Set(makeBatch("bulk", 270))
 	h.Frame()
-	bulkPeak := len(h.Access().Nodes)
+	bulkPeak := len(h.AccessAll())
 	values.Set(makeBatch("bulk-next", 270))
 	h.Frame()
-	if got := len(h.Access().Nodes); got != bulkPeak {
+	if got := len(h.AccessAll()); got != bulkPeak {
 		t.Fatalf("after >256 turnover nodes=%d, want %d", got, bulkPeak)
 	}
 }

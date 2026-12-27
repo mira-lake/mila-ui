@@ -93,16 +93,17 @@ func newMarkdownReaderDemo(i int) *markdownReaderDemo {
 	if i == 17 {
 		source = markdownFocusRailDocument(d.locale)
 	}
-	d.Reader.Native.OnLink = func(dest string) {
+	d.Reader.Native.OnLink = func(dest string) bool {
 		if i == 11 && dest == "#section-24" {
 			d.jumpHeading.Set("Section 24")
-			return
+			return true
 		}
 		if strings.HasPrefix(dest, "#") {
 			d.Reader.ScrollToAnchor(dest)
-			return
+			return true
 		}
 		d.Feedback.Set(dest)
+		return true
 	}
 	if i >= 12 && i <= 15 {
 		d.Reader.Native.Reveal = &markdown.Reveal{Unit: markdown.AtOnce, Fade: -1}

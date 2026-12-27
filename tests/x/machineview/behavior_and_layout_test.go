@@ -424,13 +424,13 @@ func TestMachineViewResponsiveWidthsBarBlockAndServiceNameFallbacks(t *testing.T
 			if card.X < 0 || card.W <= 0 || card.X+card.W > width {
 				t.Fatalf("width=%g style=%v: card bounds overflowed viewport: %+v", width, barStyle, card)
 			}
-			for _, node := range h.Access().Nodes {
-				if node.Bounds.W <= 0 || node.Bounds.H <= 0 {
+			for _, node := range h.AccessAll() {
+				if node.UnclippedBounds.W <= 0 || node.UnclippedBounds.H <= 0 {
 					continue
 				}
-				if float32(node.Bounds.X) < -0.5 || float32(node.Bounds.X+node.Bounds.W) > width+0.5 {
+				if node.UnclippedBounds.X < -0.5 || node.UnclippedBounds.X+node.UnclippedBounds.W > width+0.5 {
 					t.Fatalf("width=%g style=%v: access node %q (%v) overflowed viewport: %+v",
-						width, barStyle, node.Label, node.Role, node.Bounds)
+						width, barStyle, node.Name, node.Role, node.UnclippedBounds)
 				}
 			}
 			h.MustClick("Collapse")

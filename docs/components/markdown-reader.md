@@ -29,7 +29,10 @@ ui.Show(func() bool { return done.Get() && reader.Revealed() }, showDeliveredMet
 
 In this view, `source` is a `*ui.Signal[string]` holding the complete text so
 far. `done` and `active` are boolean signals. The host supplies a link handler
-`func(string)` and a metadata view `func()`. A fixed document can pass a plain
+`func(string) bool` and a metadata view `func()`. Return `true` when the host
+handles or blocks a link. Return `false` to let MyGo scroll to an anchor or
+open a safe URL. A recognized file link calls `FileLinks.OnOpen` and skips
+both the host handler and default navigation. A fixed document can pass a plain
 string and leave streaming off.
 
 The returned element is the reader frame. `reader.View()` tracks the mounted

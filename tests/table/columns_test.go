@@ -535,14 +535,15 @@ func TestTableHeaderDragCancelCustomOnPressAndDisabled(t *testing.T) {
 	t.Run("custom-header-onpress-cancel-and-return", func(t *testing.T) {
 		cols := []ui.TableColumn{{Title: "A", Width: 100}, {Title: "B", Width: 100}, {Title: "C", Width: 100}}
 		layout := ui.NewSignalFunc(ui.TableLayout{}, ui.TableLayout.Equal)
-		customPresses := 0
+		var customPresses []bool
+		changes := 0
 		h := testkit.New(t, func() {
 			table.Table([]int{0}, strconv.Itoa, cols, func(int, int) {}, table.Options{
 				Layout: layout,
 				HeaderCell: func(el ui.Element, _ int) {
-					el.OnPress(func(bool) { customPresses++ })
+					el.OnPress(func(down bool) { customPresses = append(customPresses, down) })
 				},
-			}).Style(s.Size(s.Fill))
+			}).Style(s.Size(s.Fill)).OnChange(func() { changes++ })
 		}, testkit.WithSize(380, 160), testkit.WithReduceMotion(true))
 
 		center := func(name string) ui.Point { return h.MustAccessByRole(ui.RoleColumnHeader, name).Bounds.Center() }
@@ -555,8 +556,8 @@ func TestTableHeaderDragCancelCustomOnPressAndDisabled(t *testing.T) {
 			t.Fatalf("custom OnPress cancel mutated order: layout=%v pos=(%v,%v,%v)",
 				layout.Peek().Order, center("A").X, center("B").X, center("C").X)
 		}
-		if customPresses == 0 {
-			t.Fatal("custom HeaderCell OnPress handler was not preserved")
+		if !slices.Equal(customPresses, []bool{true, false}) {
+			t.Fatalf("cancel press sequence = %v", customPresses)
 		}
 
 		h.Press(start, 0)
@@ -565,6 +566,12 @@ func TestTableHeaderDragCancelCustomOnPressAndDisabled(t *testing.T) {
 		if len(layout.Peek().Order) != 0 || center("A").X != a0 || center("B").X != b0 || center("C").X != c0 {
 			t.Fatalf("custom OnPress return-to-origin mutated order: layout=%v pos=(%v,%v,%v)",
 				layout.Peek().Order, center("A").X, center("B").X, center("C").X)
+		}
+		if changes != 0 {
+			t.Fatalf("canceled or reversed drag fired %d changes", changes)
+		}
+		if !slices.Equal(customPresses, []bool{true, false, true, false}) {
+			t.Fatalf("cancel and release press sequence = %v", customPresses)
 		}
 	})
 

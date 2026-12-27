@@ -277,7 +277,7 @@ func (ctrl *slideController) pointer(ev ui.PointerEvent) {
 // locked slider's footprint so a clickable parent cannot take that press.
 func attachSlideShield(track ui.Element, locked, inView ui.Reader[bool]) {
 	shield := ui.Box().Style(paintutil.CanvasStyle).
-		Disabled(true).AccessHidden(true).OnHover(nil).
+		Disabled(true).AccessHidden(true).OnHover(func(bool) {}).
 		IgnoreInput(func() bool { return !locked.Get() || !inView.Get() })
 	shield.HitTest(func(x, y float32, r ui.Rect) bool {
 		if !track.Valid() {

@@ -79,7 +79,7 @@ func TestStackedReadingFullWidthAndUpdatesInPlace(t *testing.T) {
 	if !h.HasExactText("Left N/A") || !h.HasExactText("Paused") || !h.HasExactText("5h") || h.HasExactText("Left 100%") {
 		t.Fatal(h.Texts())
 	}
-	for _, node := range h.Access().Nodes {
+	for _, node := range h.AccessAll() {
 		if node.Role == ui.RoleMeter {
 			t.Fatal("missing observation reported as measured zero")
 		}

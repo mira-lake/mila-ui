@@ -1087,8 +1087,8 @@ func TestLargeRevisionDiffProgressesCleanlyAndReusesUnchangedRows(t *testing.T) 
 
 	// Record mounted identity of unchanged changed-row p-0, then switch to v4SameHead.
 	findNodeID := func(substr string) uint64 {
-		for _, node := range tt.Access().Nodes {
-			if node.Role == ui.RoleDeletion && strings.Contains(node.Label, substr) {
+		for _, node := range tt.AccessAll() {
+			if node.Role == ui.RoleDeletion && strings.Contains(node.Name, substr) {
 				return node.ID
 			}
 		}

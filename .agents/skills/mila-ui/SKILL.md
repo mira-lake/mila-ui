@@ -5,7 +5,7 @@ description: Choose and compose Mila UI themes, native MyGo controls, shared lay
 
 # Mila UI Skill
 
-Import stable components from `github.com/mira-lake/mila-ui/ui/<component>` and experimental domain/shell packages from `github.com/mira-lake/mila-ui/x/<component>`. Use the MyGo version pinned in `go.mod` (`v1.0.0-beta.14`) and build with `CGO_ENABLED=0` without local SDK `replace` overrides.
+Import stable components from `github.com/mira-lake/mila-ui/ui/<component>` and experimental domain/shell packages from `github.com/mira-lake/mila-ui/x/<component>`. Use the MyGo version pinned in `go.mod` (`v1.0.0-beta.17`) and build with `CGO_ENABLED=0` without local SDK `replace` overrides.
 
 ## 1. Quick Setup
 

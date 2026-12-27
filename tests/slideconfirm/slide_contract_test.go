@@ -278,3 +278,22 @@ func TestSlideConfirmNarrowBusyClip(t *testing.T) {
 		}
 	}
 }
+
+func TestSlideConfirmLockedAboveAction(t *testing.T) {
+	calls := 0
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Size(320, 96)).Children(func() {
+			ui.Button("Behind").Style(s.Position(s.Absolute), s.Insets(0)).OnClick(func() { calls++ })
+			slideconfirm.Confirm(ui.NewSignal(false), "Save", slideconfirm.Options{Busy: prop.True, BusyLabel: prop.Str("Save")}).Style(s.Width(180))
+		})
+	}, testkit.WithSize(360, 140))
+	r := tt.MustAccessByRole(ui.RoleSlider, "Save").Bounds
+	tt.ClickAt(r.Center())
+	if calls != 0 {
+		t.Fatal("locked slider let a press through to the action behind it")
+	}
+	tt.ClickAt(ui.Point{X: r.X + r.W + 16, Y: r.Center().Y})
+	if calls != 1 {
+		t.Fatal("locked slider blocked a press outside its bounds")
+	}
+}

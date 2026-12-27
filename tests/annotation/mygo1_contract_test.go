@@ -181,9 +181,9 @@ func TestAnnotationDisabledContract(t *testing.T) {
 				h.Frame()
 			},
 			Trigger: func(h *testkit.Harness) {
-				for _, n := range h.Access().Nodes {
+				for _, n := range h.AccessAll() {
 					if n.Role == ui.RoleButton && n.Bounds.W > 0 && n.Bounds.H > 0 {
-						h.ClickAt(ui.Point{X: float32(n.Bounds.X + n.Bounds.W/2), Y: float32(n.Bounds.Y + n.Bounds.H/2)})
+						h.ClickAt(n.Bounds.Center())
 						h.Frame()
 						return
 					}
@@ -221,9 +221,9 @@ func TestAnnotationDisabledContract(t *testing.T) {
 				h.Frame()
 			},
 			Trigger: func(h *testkit.Harness) {
-				for _, n := range h.Access().Nodes {
+				for _, n := range h.AccessAll() {
 					if n.Role == ui.RoleButton && n.Bounds.W > 0 && n.Bounds.H > 0 {
-						h.ClickAt(ui.Point{X: float32(n.Bounds.X + n.Bounds.W/2), Y: float32(n.Bounds.Y + n.Bounds.H/2)})
+						h.ClickAt(n.Bounds.Center())
 						h.Frame()
 						return
 					}

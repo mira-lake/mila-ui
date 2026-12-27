@@ -421,11 +421,11 @@ func TestFilterKeepsSuggestionPanelAndList(t *testing.T) {
 			ids := func() [2]uint64 {
 				t.Helper()
 				var result [2]uint64
-				for _, node := range tt.Access().Nodes {
-					if node.Label == "Path suggestions" {
+				for _, node := range tt.AccessAll() {
+					if node.Name == "Path suggestions" {
 						result[0] = node.ID
 					}
-					if node.Role == ui.RoleList && node.Label == "/work" {
+					if node.Role == ui.RoleList && node.Name == "/work" {
 						result[1] = node.ID
 					}
 				}

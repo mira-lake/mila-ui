@@ -36,14 +36,17 @@ func TestDisclosureLabelDuringMotion(t *testing.T) {
 			}, testkit.WithSize(360, 200), testkit.WithMode(theme.AppearanceDark))
 			h.Key(0, ui.KeyTab)
 			h.SettleMotion(0)
-			focus := h.Access().Focus
-			btn := h.MustAccessByRole(ui.RoleButton, tc.more).Bounds
+			initial := h.MustAccessByRole(ui.RoleButton, tc.more)
+			if !initial.Focused || initial.ID == 0 {
+				t.Fatal("missing initial disclosure focus")
+			}
+			btn := initial.Bounds
 
 			// Sample only the label slot, excluding focus borders and the rotating icon.
 			label := func(name string, expanded bool) *image.RGBA {
 				t.Helper()
 				info := h.MustAccessByRole(ui.RoleButton, name)
-				if !info.Focused || h.Access().Focus != focus || info.Expanded != expanded || info.Bounds.W != btn.W {
+				if !info.Focused || info.ID != initial.ID || info.Expanded != expanded || info.Bounds.W != btn.W {
 					t.Fatalf("disclosure changed identity, state or width: %+v", info)
 				}
 				r := info.Bounds
