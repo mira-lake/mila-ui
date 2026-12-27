@@ -194,13 +194,15 @@ func (v *documentView) prose(reading st.Attr) *rangeLayout {
 		}, func(a, b *prosePassage) bool { return *a == *b })
 		p.part = part
 
+		var builder diffBuilder
 		p.diff = ui.NewMemo(func() *inlineDiff {
 			a := part.Get()
 			if a.cmp == nil {
+				builder = diffBuilder{}
 				return nil
 			}
 			t := tokens.Get()
-			d := buildInlineDiff(a.cmp, t, a.before, a.after, a.dim)
+			d := builder.build(a.cmp, t, a.before, a.after, a.dim)
 			d.fontSize, _ = resolveReadingTypography(v.FontSize, v.LineHeight, t)
 			d.style = readingStyleAttr(v.FontSize, v.LineHeight, t)
 			d.rtl = c.Direction() == ui.RightToLeft
@@ -270,16 +272,26 @@ func toCoreSegments(segs []textdiff.Segment) []textdiffcore.Segment {
 	return out
 }
 
+// Keep one conversion across palette changes and retries of the same proposal.
+type diffBuilder struct {
+	cmp      *textdiff.Comparison
+	segments []textdiffcore.Segment
+}
+
 // The paragraph must stay continuous for native selection and copying.
 // Render the supplied comparison's segments inline via shared diffspans.
-func buildInlineDiff(cmp *textdiff.Comparison, t *theme.Tokens, before, after string, dim bool) *inlineDiff {
+func (b *diffBuilder) build(cmp *textdiff.Comparison, t *theme.Tokens, before, after string, dim bool) *inlineDiff {
+	if b.cmp != cmp {
+		b.segments = toCoreSegments(cmp.Segments())
+		b.cmp = cmp
+	}
 	ink := t.Text.Primary
 	if dim {
 		ink = theme.MutedDiffColor(ink)
 	}
 	plain := st.TextColor(ink)
 	midSpans, markers := diffspans.BuildSpansWith(
-		toCoreSegments(cmp.Segments()),
+		b.segments,
 		diffspans.Combined,
 		t,
 		plain,
