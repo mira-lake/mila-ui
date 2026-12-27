@@ -59,6 +59,7 @@ func collabHoverDuration(entry threadcore.CollabEntry, effectiveTone session.Ton
 }
 
 type collabChildGroupStruct struct {
+	slots    int
 	parent   collabRowStructKey
 	open     *bool
 	children []collabRowStructKey
@@ -91,6 +92,7 @@ type collabListLive struct {
 }
 
 type collabListStruct struct {
+	resetGeneration  uint64
 	locale           string
 	dir              ui.Direction
 	currentID        string
@@ -108,14 +110,13 @@ type collabListStruct struct {
 	contextRows      []collabRowStructKey
 	childGroups      []collabChildGroupStruct
 	subagentRows     []collabRowStructKey
-	completedRows    []collabRowStructKey
 }
 
 func sameCollabListStruct(a, b *collabListStruct) bool {
 	if a == nil || b == nil {
 		return a == b
 	}
-	if a.locale != b.locale ||
+	if a.resetGeneration != b.resetGeneration || a.locale != b.locale ||
 		a.dir != b.dir ||
 		a.currentID != b.currentID ||
 		a.searching != b.searching ||
@@ -131,14 +132,13 @@ func sameCollabListStruct(a, b *collabListStruct) bool {
 		a.subagentShowLess != b.subagentShowLess ||
 		!slices.Equal(a.contextRows, b.contextRows) ||
 		!slices.Equal(a.subagentRows, b.subagentRows) ||
-		!slices.Equal(a.completedRows, b.completedRows) ||
 		len(a.childGroups) != len(b.childGroups) {
 		return false
 	}
 	for i := range a.childGroups {
 		if a.childGroups[i].parent != b.childGroups[i].parent ||
 			a.childGroups[i].open != b.childGroups[i].open ||
-			!slices.Equal(a.childGroups[i].children, b.childGroups[i].children) {
+			a.childGroups[i].slots != b.childGroups[i].slots {
 			return false
 		}
 	}
@@ -177,12 +177,10 @@ func buildCollabListLive(
 	if fit {
 		applyCollabViewportFit(state, filtered.Context, childSessions, subagents, showCompleted)
 	} else {
-		state.autoContextLimit = 0
-		state.autoChildLimit = 0
-		state.autoSubagentLimit = 0
+		state.clearAutoLimits()
 	}
 
-	rowsByKey := make(map[collabRowLookupKey]collabRowLive, len(filtered.Context)+len(subagents)+len(filtered.Completed)+len(childSessions)*2)
+	rowsByKey := make(map[collabRowLookupKey]collabRowLive)
 	live := &collabListLive{
 		locale:          f.locale,
 		dir:             dir,
@@ -276,21 +274,19 @@ func buildCollabListLive(
 			}
 			shownRows++
 
-			group := collabChildGroupStruct{parent: parentKey, open: open}
-			if len(node.Children) > 0 {
+			group := collabChildGroupStruct{parent: parentKey, open: open, slots: len(node.Children)}
+			if open != nil && *open {
 				visibleKids := node.Children
-				if open != nil && *open {
-					if rowBudget >= 0 {
-						rem := rowBudget - shownRows
-						if rem <= 0 {
-							visibleKids = nil
-						} else if rem < len(visibleKids) {
-							visibleKids = visibleKids[:rem]
-						}
+				if rowBudget >= 0 {
+					rem := rowBudget - shownRows
+					if rem <= 0 {
+						visibleKids = nil
+					} else if rem < len(visibleKids) {
+						visibleKids = visibleKids[:rem]
 					}
-					shownRows += len(visibleKids)
 				}
-				if !(len(visibleKids) == 0 && open != nil && *open) {
+				shownRows += len(visibleKids)
+				if len(visibleKids) > 0 {
 					mixedKids := threadcore.HasMixedLayer3Relations(node.Children)
 					group.children = make([]collabRowStructKey, 0, len(visibleKids))
 					for _, child := range visibleKids {
@@ -362,6 +358,9 @@ func buildCollabListLive(
 	if showCompleted {
 		live.completedOpen = state.completedDisclosure(searching)
 		live.completedTotal = len(filtered.Completed)
+		if !*live.completedOpen {
+			return live
+		}
 		live.completedRows = make([]collabRowStructKey, 0, len(filtered.Completed))
 		for _, item := range filtered.Completed {
 			m := d.Members[item.Index]

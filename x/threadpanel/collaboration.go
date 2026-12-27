@@ -2,6 +2,7 @@ package threadpanel
 
 import (
 	"fmt"
+	"slices"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -118,6 +119,7 @@ func CollaborationPanel(state *CollaborationState, data *ui.Signal[*Collaboratio
 
 	mount.Bind(state, func(st *CollaborationState) {
 		st.overList = false
+		st.viewportHandle, st.searchInput, st.searchButton = ui.Element{}, ui.Element{}, ui.Element{}
 		st.Reset()
 	})
 
@@ -133,8 +135,6 @@ func CollaborationPanel(state *CollaborationState, data *ui.Signal[*Collaboratio
 	readers.WatchUint64(func() uint64 { return state.changes() }, func(_, _ uint64) {
 		filterSig.Set(prefs.EffectiveFilter())
 		showTagsSig.Set(prefs.ShowRuntimeTags)
-		searchOpen.Set(state.SearchOpen)
-		query.Set(state.Query)
 	})
 
 	planSnap := ui.NewMemo(func() *collabPlanSnap {
@@ -201,7 +201,10 @@ func CollaborationPanel(state *CollaborationState, data *ui.Signal[*Collaboratio
 
 	if o.FitViewport {
 		var lastSize ui.Size
-		mount.WatchSize(root, &lastSize, func(_, _ bool) {
+		mount.WatchSize(root, &lastSize, func(_, heightChanged bool) {
+			if !heightChanged {
+				return
+			}
 			fitRev.Set(fitRev.Peek() + 1)
 		})
 	}
@@ -213,23 +216,21 @@ func CollaborationPanel(state *CollaborationState, data *ui.Signal[*Collaboratio
 		})
 
 		mount.KeyedInt(func() int { return filterSnap.Get().mode }, func(mode int) {
-			switch mode {
-			case 1:
+			if mode != 0 {
 				holdActive = false
+				state.clearAutoLimits()
 				state.planner.ClearSplit()
 				state.orderHold.Release()
+			}
+			switch mode {
+			case 1:
 				state.orderHold.ClearLast()
 				renderEmptyPanelState(icons.Network(), i18n.Live(c, "threadPanelCollabEmpty"), nil)
 				return
 			case 2:
-				holdActive = false
-				state.planner.ClearSplit()
-				state.orderHold.Release()
 				renderEmptyPanelState(icons.Search(), i18n.Live(c, "threadPanelCollabNoMatches"), nil)
 				return
 			case 3:
-				holdActive = false
-				state.orderHold.Release()
 				renderEmptyPanelState(icons.Network(), i18n.Live(c, "threadPanelCollabNoActive"), nil)
 				return
 			}
@@ -269,6 +270,7 @@ func CollaborationPanel(state *CollaborationState, data *ui.Signal[*Collaboratio
 					structMemo := ui.NewMemoFunc(func() *collabListStruct {
 						lv := liveMemo.Get()
 						return &collabListStruct{
+							resetGeneration:  state.resetGeneration,
 							locale:           lv.locale,
 							dir:              lv.dir,
 							currentID:        lv.currentID,
@@ -286,11 +288,10 @@ func CollaborationPanel(state *CollaborationState, data *ui.Signal[*Collaboratio
 							contextRows:      lv.contextRows,
 							childGroups:      lv.childGroups,
 							subagentRows:     lv.subagentRows,
-							completedRows:    lv.completedRows,
 						}
 					}, sameCollabListStruct)
 
-					ui.DynamicOn(structMemo.Get, func(st *collabListStruct) {
+					mount.Keyed(structMemo.Get, func(st *collabListStruct) {
 						if len(st.contextRows) > 0 {
 							renderCollabContextSection(state, st, liveMemo, bumpSection, o)
 						}
@@ -301,7 +302,7 @@ func CollaborationPanel(state *CollaborationState, data *ui.Signal[*Collaboratio
 							renderCollabSubagentsSection(state, st, liveMemo, bumpSection, o)
 						}
 						if st.showCompleted {
-							renderCollabCompletedSection(state, st, liveMemo, reduced, o)
+							renderCollabCompletedSection(state, st, liveMemo, reduced, bumpSection, o)
 						}
 					})
 				})
@@ -312,9 +313,7 @@ func CollaborationPanel(state *CollaborationState, data *ui.Signal[*Collaboratio
 
 func syncCollabSearchDisclosures(c *ui.Context, state *CollaborationState, searching bool, query string) {
 	if !searching {
-		state.filterKey = ""
-		state.filterExpanded = nil
-		state.filterCompletedOpen = nil
+		state.clearSearchDisclosures()
 		return
 	}
 	key := threadcore.EncodeCompositeKey(i18n.ResolveLocaleIn(c), threadcore.NormalizeQuery(query))
@@ -426,9 +425,7 @@ func renderCollabHeader(
 			searchOpen.Set(nextOpen)
 			if !nextOpen {
 				query.Set("")
-				state.filterKey = ""
-				state.filterExpanded = nil
-				state.filterCompletedOpen = nil
+				state.clearSearchDisclosures()
 			}
 		})
 	})
@@ -456,9 +453,7 @@ func renderCollabSearchStrip(state *CollaborationState, searchOpen *ui.Signal[bo
 		onEmptySearchEscape(ed, query, func() {
 			searchOpen.Set(false)
 			query.Set("")
-			state.filterKey = ""
-			state.filterExpanded = nil
-			state.filterCompletedOpen = nil
+			state.clearSearchDisclosures()
 			state.searchButton.Focus()
 		})
 	})
@@ -500,6 +495,24 @@ func renderCollabContextSection(state *CollaborationState, st *collabListStruct,
 	})
 }
 
+// Keep the disclosure and its siblings mounted while its child rows enter or exit.
+func mountCollabRows(read func() []collabRowStructKey, render func([]collabRowStructKey)) {
+	var keys []collabRowStructKey
+	var version uint64
+	mount.Keyed(func() uint64 {
+		next := read()
+		if !slices.Equal(keys, next) {
+			keys = next
+			version++
+		}
+		return version
+	}, func(uint64) {
+		if len(keys) > 0 {
+			render(keys)
+		}
+	})
+}
+
 func renderCollabChildSessionsSection(state *CollaborationState, st *collabListStruct, liveMemo *ui.Memo[*collabListLive], reduced ui.Reader[bool], bumpSection func(), o CollaborationOptions) {
 	c := ui.Current()
 	title := panelTextFor(st.locale, "threadPanelCollabSectionChildSessions", nil)
@@ -513,9 +526,9 @@ func renderCollabChildSessionsSection(state *CollaborationState, st *collabListS
 		tree.Label(title).Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceHairline)).Children(func() {
 			rtl := panelRTL(c)
 			var rows sessionRows
-			for _, group := range st.childGroups {
+			for groupIndex, group := range st.childGroups {
 				open := group.open
-				index := rows.reserve(1 + len(group.children))
+				index := rows.reserve(1 + group.slots)
 				expanded := ui.NewSignal(open != nil && *open)
 				if open != nil {
 					readers.WatchUint64(func() uint64 { return state.changes() }, func(_, _ uint64) {
@@ -528,9 +541,7 @@ func renderCollabChildSessionsSection(state *CollaborationState, st *collabListS
 					if open != nil {
 						expanded.Set(*open)
 					}
-					if st.fit {
-						bumpSection()
-					}
+					bumpSection()
 				}
 				readParent, peekParent := bindCollabRowLive(liveMemo, collabRowLookupKey{section: collabSecChildSession, key: group.parent.key})
 				renderCollabRow(state, collabRowMountSpec{
@@ -546,12 +557,17 @@ func renderCollabChildSessionsSection(state *CollaborationState, st *collabListS
 					peekLive:          peekParent,
 				}, o)
 
-				if len(group.children) == 0 {
+				if open == nil {
 					continue
 				}
-				kids := group.children
-				childCount := len(kids)
-				ui.Show(expanded.Get, func() {
+				mountCollabRows(func() []collabRowStructKey {
+					groups := liveMemo.Get().childGroups
+					if groupIndex >= len(groups) || groups[groupIndex].parent != group.parent || groups[groupIndex].slots != group.slots {
+						return nil
+					}
+					return groups[groupIndex].children
+				}, func(kids []collabRowStructKey) {
+					childCount := len(kids)
 					groupCol := ui.Column().Children(func() {
 						for i, ck := range kids {
 							readChild, peekChild := bindCollabRowLive(liveMemo, collabRowLookupKey{section: collabSecChildLayer3, key: ck.key})
@@ -666,6 +682,7 @@ func renderCollabSectionToggleRow(state *CollaborationState, sectionID, locale s
 				Size:    button.Compact,
 			},
 		}).Key("btn").Style(s.Width(s.Fill), s.Justify(s.Start), paintutil.MutedText(tokens)), func() {
+			state.ensureDefaults()
 			state.SectionExpanded[sectionID] = nextExpanded
 			bumpSection()
 		})
@@ -711,7 +728,7 @@ func applyCollabViewportFit(
 	state.autoSubagentLimit = limits.Subagent
 }
 
-func renderCollabCompletedSection(state *CollaborationState, st *collabListStruct, liveMemo *ui.Memo[*collabListLive], reduced ui.Reader[bool], o CollaborationOptions) {
+func renderCollabCompletedSection(state *CollaborationState, st *collabListStruct, liveMemo *ui.Memo[*collabListLive], reduced ui.Reader[bool], bumpSection func(), o CollaborationOptions) {
 	c := ui.Current()
 	tokens := theme.TokensOf()
 	open := st.completedOpen
@@ -721,7 +738,7 @@ func renderCollabCompletedSection(state *CollaborationState, st *collabListStruc
 	headerText := func() string {
 		return panelTextFor(st.locale, "threadPanelCollabSectionCompleted", map[string]any{"count": liveMemo.Get().completedTotal})
 	}
-	expanded := state.bindBool(open)
+	expanded := state.bindBool(open, bumpSection)
 	ui.Column().Key("section-completed").Style(
 		s.Width(s.Fill),
 		s.MinWidth(0),
@@ -752,7 +769,7 @@ func renderCollabCompletedSection(state *CollaborationState, st *collabListStruc
 			state.hoverScope.Dismiss()
 			expanded.Set(!expanded.Peek())
 		})
-		ui.Show(expanded.Get, func() {
+		mountCollabRows(func() []collabRowStructKey { return liveMemo.Get().completedRows }, func(keys []collabRowStructKey) {
 			tree := ui.Column().Key("completed-tree").Role(ui.RoleTree).FocusGroup(ui.Vertical)
 			tree.Label(headerText).Style(
 				s.Width(s.Fill),
@@ -760,8 +777,8 @@ func renderCollabCompletedSection(state *CollaborationState, st *collabListStruc
 				s.Gap(theme.SpaceHairline),
 				s.Dynamic(func() s.Attr { return panelGroupTransition(reduced.Get()) }),
 			).Children(func() {
-				rows := make(sessionRows, len(st.completedRows))
-				for i, rk := range st.completedRows {
+				rows := make(sessionRows, len(keys))
+				for i, rk := range keys {
 					readLive, peekLive := bindCollabRowLive(liveMemo, collabRowLookupKey{section: collabSecCompleted, key: rk.key})
 					renderCollabRow(state, collabRowMountSpec{
 						rows:      &rows,

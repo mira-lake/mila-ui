@@ -57,7 +57,7 @@ type artifactViewResolved struct {
 
 func resolveArtifactViewRevision(art *Artifact, readRev func() ArtifactRevision) (ArtifactRevision, int) {
 	if art == nil {
-		return ArtifactRevision{}, 0
+		return ArtifactRevision{}, -1
 	}
 	var rev ArtifactRevision
 	if readRev != nil {
@@ -67,17 +67,24 @@ func resolveArtifactViewRevision(art *Artifact, readRev func() ArtifactRevision)
 		idx := len(art.Revisions) - 1
 		return art.Revisions[idx], idx
 	}
-	for i, r := range art.Revisions {
-		if rev.ID != "" && r.ID == rev.ID {
-			return rev, i
+	idx := -1
+	if rev.ID == "" {
+		for i, r := range art.Revisions {
+			if sameArtifactRevision(r, rev) {
+				if idx >= 0 {
+					return rev, -1
+				}
+				idx = i
+			}
 		}
 	}
-	return rev, 0
+	return rev, idx
 }
 
 // ArtifactView renders a standalone workspace artifact tab: a 36-DIP header
 // with artifact title, version badge, and path above a centered reading column
 // dispatching Markdown docs, code/data blocks, or summary cards.
+// Standalone readers receive the full revision content.
 func ArtifactView(state *ArtifactViewState, artifact *ui.Signal[*Artifact], o ArtifactViewOptions) ui.Element {
 	if state == nil {
 		panic("threadpanel: ArtifactView requires a non-nil *ArtifactViewState")
@@ -108,6 +115,9 @@ func ArtifactView(state *ArtifactViewState, artifact *ui.Signal[*Artifact], o Ar
 	})
 	readRevTag := func() string {
 		r := resolvedRev.Get()
+		if r.rev.ID == "" && r.idx < 0 {
+			return ""
+		}
 		return versionTag(r.rev.ID, r.idx)
 	}
 	readRevPath := func() string { return resolvedRev.Get().rev.Path }
@@ -133,11 +143,13 @@ func ArtifactView(state *ArtifactViewState, artifact *ui.Signal[*Artifact], o Ar
 					s.BorderWidth(0, 0, theme.BorderWidthBase, 0),
 				).Children(func() {
 					ui.Icon(icons.Layers()).Style(s.Width(theme.IconSmall), s.Height(theme.IconSmall), paintutil.MutedText(tokens), s.NoShrink(true)).AccessHidden(true)
-					ui.Text(readTitle).Style(paintutil.CaptionSize(tokens), paintutil.PrimaryText(tokens), s.FontWeight(600), s.SingleLine(true), s.Ellipsis("…"), s.NoShrink(true))
-					badge.Text(readRevTag, badge.Options{
-						Tone: func() badge.Tone { return badge.Neutral },
-						Size: badge.Small,
-					}).Key("rev").Style(s.NoShrink(true))
+					ui.Text(readTitle).Style(paintutil.CaptionSize(tokens), paintutil.PrimaryText(tokens), s.FontWeight(600), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0), s.MaxWidth(s.Percent(50))).Tooltip(readTitle)
+					ui.Show(func() bool { return readRevTag() != "" }, func() {
+						badge.Text(readRevTag, badge.Options{
+							Tone: func() badge.Tone { return badge.Neutral },
+							Size: badge.Small,
+						}).Key("rev").Style(s.NoShrink(true), s.MaxWidth(s.Percent(30)), s.Overflow(s.ClipX)).Tooltip(readRevTag)
+					})
 					hasPath := ui.NewMemo(func() bool { return readRevPath() != "" })
 					ui.Show(hasPath, func() {
 						ui.Text(readRevPath).Style(paintutil.MutedCaption(tokens), s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.MinWidth(0)).Tooltip(readRevPath)

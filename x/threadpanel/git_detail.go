@@ -8,8 +8,9 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
-	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
+	"github.com/mira-lake/mila-ui/internal/uikernel/threadcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/panelchrome"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -160,6 +161,13 @@ func renderGitCommitMeta(commit GitCommit, now func() time.Time, locale string, 
 	)
 }
 
+func gitFileParts(path string) (dir, name string) {
+	if path == "" {
+		return "", ""
+	}
+	return threadcore.GitPathParts(path)
+}
+
 func renderGitCommitFiles(state *GitState, commit GitCommit, locale string, o GitOptions) {
 	c := ui.Current()
 	tokens := theme.TokensOf()
@@ -236,12 +244,12 @@ func renderGitCommitFiles(state *GitState, commit GitCommit, locale string, o Gi
 				for i, f := range commit.Files {
 					file := f
 					filePath := file.Path
-					name, dir := pathcore.SplitDisplayPath(filePath)
-					if name == "" {
-						name = filePath
-					}
+					dir, name := gitFileParts(filePath)
 					canPreview := file.OldText != "" || file.NewText != ""
-					previewOpen := canPreview && state.previewSHA == commitSHA && state.previewFile == filePath
+					previewOpen := func() bool {
+						state.changes()
+						return canPreview && state.previewSHA == commitSHA && state.previewFile == filePath
+					}
 
 					var activate func()
 					if onOpenFile != nil {
@@ -254,30 +262,32 @@ func renderGitCommitFiles(state *GitState, commit GitCommit, locale string, o Gi
 						actionsFn = func() {
 							ui.Row().Style(s.Align(s.Center), s.Gap(theme.SpaceHairline)).Children(func() {
 								if canPreview {
-									tip := panelTextFor(locale, "threadPanelGitPreviewDiff", nil)
-									glyph := icons.Eye()
-									if previewOpen {
-										tip = panelTextFor(locale, "threadPanelGitHidePreview", nil)
-										glyph = icons.ChevronDown()
-									}
-									togglePreview := func() {
-										defer state.Refresh()
-										if previewOpen {
-											state.previewSHA = ""
-											state.previewFile = ""
-										} else {
-											state.previewSHA = commitSHA
-											state.previewFile = filePath
+									mount.KeyedBool(previewOpen, func(open bool) {
+										tip := panelTextFor(locale, "threadPanelGitPreviewDiff", nil)
+										glyph := icons.Eye()
+										if open {
+											tip = panelTextFor(locale, "threadPanelGitHidePreview", nil)
+											glyph = icons.ChevronDown()
 										}
-									}
-									btn := bindPanelClick(button.IconButton(tip+": "+filePath, glyph, button.Style{
-										Variant:  button.Quiet,
-										Size:     button.Compact,
-										Selected: prop.Flag(previewOpen),
-									}).Key("preview-diff").Tooltip(tip).Expanded(previewOpen), togglePreview)
-									if !previewOpen {
-										btn.Style(paintutil.MutedText(tokens))
-									}
+										togglePreview := func() {
+											defer state.Refresh()
+											if open {
+												state.previewSHA = ""
+												state.previewFile = ""
+											} else {
+												state.previewSHA = commitSHA
+												state.previewFile = filePath
+											}
+										}
+										btn := bindPanelClick(button.IconButton(tip+": "+filePath, glyph, button.Style{
+											Variant:  button.Quiet,
+											Size:     button.Compact,
+											Selected: prop.Flag(open),
+										}).Key("preview-diff").Tooltip(tip).Expanded(open), togglePreview)
+										if !open {
+											btn.Style(paintutil.MutedText(tokens))
+										}
+									})
 								}
 								if filePath != "" {
 									gitCopyButton(copyPathLabel, filePath)
@@ -310,12 +320,12 @@ func renderGitCommitFiles(state *GitState, commit GitCommit, locale string, o Gi
 							TrailingWidth:   fileTrailingWidth,
 							ActionsWidth:    fileActionsWidth,
 							RevealActions:   true,
-							ActionsRevealed: prop.Flag(previewOpen),
+							ActionsRevealed: previewOpen,
 							OnActivate:      activate,
 						}).Key("row")
 
-						if previewOpen {
-							renderGitCommitFilePreview(state, commitSHA, file)
+						if canPreview {
+							ui.Show(previewOpen, func() { renderGitCommitFilePreview(file) })
 						}
 					})
 				}
@@ -323,9 +333,12 @@ func renderGitCommitFiles(state *GitState, commit GitCommit, locale string, o Gi
 		})
 }
 
-func renderGitCommitFilePreview(state *GitState, commitSHA string, file GitCommitFile) {
+func renderGitCommitFilePreview(file GitCommitFile) {
 	tokens := theme.TokensOf()
-	syncGitPreviewDiff(state, commitSHA, file)
+	// The mounted viewer owns both buffers, including during a preview switch.
+	var diff editor.DiffState
+	panelchrome.SyncReadOnlyDiffBuffers(&diff, file.Path, file.Language, file.OldText, file.NewText)
+	diff.Layout = editor.DiffUnified
 	ui.Column().Key("inline-preview").Style(
 		s.Width(s.Fill),
 		s.MinWidth(0),
@@ -335,7 +348,7 @@ func renderGitCommitFilePreview(state *GitState, commitSHA string, file GitCommi
 		paintutil.ControlRadius(tokens),
 		s.Overflow(s.Clip),
 	).Children(func() {
-		diffviewer.DiffViewer(&state.previewDiff, diffviewer.Options{
+		diffviewer.DiffViewer(&diff, diffviewer.Options{
 			Title:            prop.Str(file.Path),
 			Height:           gitPreviewDiffHeight,
 			HideHeader:       true,
@@ -344,22 +357,4 @@ func renderGitCommitFilePreview(state *GitState, commitSHA string, file GitCommi
 			ShowScopeContext: true,
 		}).Key("preview-viewer")
 	})
-}
-
-func syncGitPreviewDiff(state *GitState, sha string, file GitCommitFile) {
-	key := gitPreviewKey{
-		sha:      sha,
-		path:     file.Path,
-		oldText:  file.OldText,
-		newText:  file.NewText,
-		language: file.Language,
-	}
-	if !state.previewSynced || state.previewKey != key {
-		panelchrome.SyncReadOnlyDiffBuffers(&state.previewDiff, file.Path, file.Language, file.OldText, file.NewText)
-		state.previewKey = key
-		state.previewSynced = true
-	}
-	state.previewDiff.Editable = false
-	state.previewDiff.Layout = editor.DiffUnified
-	state.previewDiff.FitContent = false
 }

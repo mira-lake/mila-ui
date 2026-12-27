@@ -4,7 +4,6 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/ui/list"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -229,13 +228,10 @@ type GitState struct {
 	autoCommitsLimit  int
 	previewSHA        string
 	previewFile       string
-	previewKey        gitPreviewKey
-	previewSynced     bool
-	previewDiff       editor.DiffState
 	tnumMetrics       gitTnumMetricsCache
 }
 
-// Reset dismisses the Git actions menu and clears preview diff buffers and
+// Reset dismisses the Git actions menu and clears preview selection and
 // view handles while keeping GitState reusable across remounts. Safe on a nil
 // receiver and idempotent.
 func (s *GitState) Reset() {
@@ -243,9 +239,6 @@ func (s *GitState) Reset() {
 		return
 	}
 	s.actionMenu.Dismiss()
-	s.previewDiff = editor.DiffState{}
-	s.previewKey = gitPreviewKey{}
-	s.previewSynced = false
 	s.previewSHA = ""
 	s.previewFile = ""
 	s.viewportHandle = ui.Element{}
@@ -273,19 +266,12 @@ func (s *GitState) GitAutoCommitLimit() int {
 	return s.autoCommitsLimit
 }
 
-type gitPreviewKey struct {
-	sha      string
-	path     string
-	oldText  string
-	newText  string
-	language string
-}
-
 // GitOptions configures layout mode, accessibility metadata, and intent
 // callbacks for GitPanel. Configure reduced motion via
 // theme.WithReducedMotion or motion.Adopt.
 type GitOptions struct {
-	// Width is the bounded container width in DIPs. Values at or above
+	// Width sets the layout width in DIPs when finite and positive.
+	// Otherwise GitPanel measures its container. Values at or above
 	// WideSplitThreshold enable the side-by-side master-detail layout.
 	Width float32
 	// Label overrides the panel's accessible group name; defaults to the

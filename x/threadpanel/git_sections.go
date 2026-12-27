@@ -5,9 +5,45 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/threadcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+// Share the lookup between the narrow layout decision and its detail pane.
+// A new history or a different selection invalidates even a missing result.
+type gitSelectionCache struct {
+	first, commit *GitCommit
+	count         int
+	sha, branch   string
+}
+
+func (cache *gitSelectionCache) resolve(state *GitState, d GitData) *GitCommit {
+	var start *GitCommit
+	if len(d.Commits) > 0 {
+		start = &d.Commits[0]
+	}
+	if cache.first == start && cache.count == len(d.Commits) && cache.sha == state.SelectedSHA && cache.branch == d.Branch {
+		return cache.commit
+	}
+	keepPreview := cache.branch == d.Branch && state.previewSHA == state.SelectedSHA && state.previewSHA != ""
+	*cache = gitSelectionCache{first: start, count: len(d.Commits), sha: state.SelectedSHA, branch: d.Branch}
+	find := func(commits []GitCommit) int {
+		return threadcore.FindGitCommitIndex(len(commits), cache.sha, func(i int) string { return commits[i].SHA })
+	}
+	if i := find(d.Commits); i >= 0 && find(d.Commits[i+1:]) < 0 {
+		cache.commit = &d.Commits[i]
+	}
+	if keepPreview && cache.commit != nil {
+		for _, file := range cache.commit.Files {
+			if file.Path == state.previewFile && (file.OldText != "" || file.NewText != "") {
+				return cache.commit
+			}
+		}
+	}
+	state.previewSHA, state.previewFile = "", ""
+	return cache.commit
+}
 
 // An immutable commit slice can be shared across working tree snapshots.
 // Read the clock independently so a tick only updates mounted timestamps.
@@ -22,11 +58,11 @@ func mountGitHistory(state *GitState, data *ui.Signal[*GitData], detail bool, re
 		return time.Time{}
 	})
 	type historyKey struct {
-		first                             *GitCommit
-		count                             int
-		branch, locale, font              string
-		size                              float32
-		selected, previewSHA, previewFile string
+		first                *GitCommit
+		count                int
+		branch, locale, font string
+		size                 float32
+		selected             string
 	}
 	mount.KeyedAny(func() any {
 		state.changes()
@@ -35,7 +71,6 @@ func mountGitHistory(state *GitState, data *ui.Signal[*GitData], detail bool, re
 			typography := tokens.Get().Typography
 			key.font, key.size = typography.UIFont, typography.Caption
 			key.selected = state.SelectedSHA
-			key.previewSHA, key.previewFile = state.previewSHA, state.previewFile
 		}
 		if d := readPtr(data); d != nil {
 			key.branch, key.count = d.Branch, len(d.Commits)
@@ -50,7 +85,7 @@ func mountGitHistory(state *GitState, data *ui.Signal[*GitData], detail bool, re
 // Reuse controls for equivalent choices. Hold a compact copy for mounted
 // callbacks so a short subslice cannot retain a previous large snapshot.
 // Refresh also checks for a change to the existing slice.
-func mountGitItems[K, T comparable](state *GitState, read func() (K, []T), render func(K, []T)) {
+func mountGitItems[K, T comparable](state *GitState, read func() (K, []T), equal func(T, T) bool, render func(K, []T)) {
 	var key K
 	var items []T
 	var first *T
@@ -64,7 +99,7 @@ func mountGitItems[K, T comparable](state *GitState, read func() (K, []T), rende
 		}
 		shared := start == first && len(items) == len(next) && rev == refresh
 		first, refresh = start, rev
-		if !shared && !slices.Equal(items, next) {
+		if !shared && !slices.EqualFunc(items, next, equal) {
 			items = slices.Clone(next)
 			version++
 		}
@@ -98,12 +133,12 @@ func mountGitSummary(state *GitState, data *ui.Signal[*GitData], o GitOptions) {
 			return key, nil
 		}
 		return key, d.BaseOptions
-	}, func(key gitSummary, options []GitBranchOption) {
+	}, func(a, b GitBranchOption) bool { return a == b }, func(key gitSummary, options []GitBranchOption) {
 		renderGitSummary(state, key, options, o)
 	})
 }
 
-func mountGitFileChoices(state *GitState, data *ui.Signal[*GitData], normalPickOpen, partialPickOpen *ui.Signal[bool], o GitOptions) {
+func mountGitFileChoices(state *GitState, data *ui.Signal[*GitData], pickOpen func(bool) *ui.Signal[bool], selectedCount func() int, o GitOptions) {
 	c := ui.Current()
 	type choicesKey struct {
 		branch, locale string
@@ -116,9 +151,20 @@ func mountGitFileChoices(state *GitState, data *ui.Signal[*GitData], normalPickO
 			return key, d.CommitFiles
 		}
 		return key, nil
+	}, func(a, b GitFileSelection) bool {
+		// Staging is bound separately so a confirmation only replaces its own checkbox.
+		a.Staged = b.Staged
+		return a == b
 	}, func(key choicesKey, files []GitFileSelection) {
 		if len(files) != 0 {
-			renderGitPickFiles(state, files, key.partial, normalPickOpen, partialPickOpen, o)
+			staged := func(i int) bool {
+				state.changes()
+				if d := readPtr(data); d != nil && i < len(d.CommitFiles) {
+					return d.CommitFiles[i].Staged
+				}
+				return false
+			}
+			renderGitPickFiles(files, key.partial, pickOpen(key.partial), selectedCount, staged, o)
 		}
 	})
 }

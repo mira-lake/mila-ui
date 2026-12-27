@@ -55,10 +55,6 @@ func seamBorderColor(tokens ui.Reader[*theme.Tokens]) s.Attr {
 	return panelchrome.SeamBorderColor(tokens)
 }
 
-func monoFont(tokens ui.Reader[*theme.Tokens]) s.Attr {
-	return panelchrome.MonoFont(tokens)
-}
-
 func panelTextFor(locale, key string, args map[string]any) string {
 	return i18n.TextFor(locale, key, args)
 }
@@ -71,19 +67,19 @@ func panelTextLive(key string, args map[string]any) prop.Text {
 	return panelchrome.TextLive(key, args)
 }
 
-func renderDrillBackBar(title prop.Text, onBack func(), trailing func()) {
+func renderDrillBackBar(title prop.Text, onBack func()) {
 	c := ui.Current()
 	tokens := theme.TokensOf()
 	backLabel := i18n.Live(c, "threadPanelBack")
 	ui.Row().Style(
 		s.Width(s.Fill),
-		s.Height(36),
+		s.Height(panelchrome.SubHeaderHeight),
 		s.NoShrink(true),
 		s.Padding(0, theme.SpaceTight),
 		s.Align(s.Center),
 		s.Gap(theme.SpaceMicro),
 		seamBorderColor(tokens),
-		s.BorderWidth(0, 0, 1, 0),
+		s.BorderWidth(0, 0, theme.BorderWidthBase, 0),
 	).Children(func() {
 		btn := button.Button(backLabel, button.Options{
 			Style: button.Style{
@@ -107,9 +103,6 @@ func renderDrillBackBar(title prop.Text, onBack func(), trailing func()) {
 			s.MinWidth(48),
 			s.Grow(1),
 		)
-		if trailing != nil {
-			trailing()
-		}
 	})
 }
 
