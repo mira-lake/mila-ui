@@ -262,7 +262,15 @@ func renderSubmenuSearchBar(
 	readPlaceholder func() string,
 ) {
 	alive := true
-	ui.OnCleanup(func() { alive = false })
+	var hadFocus bool
+	ui.OnCleanup(func() {
+		alive = false
+		// Show detaches the input before cleanup. Restore focus only
+		// if the search field owned it and no other control took it.
+		if hadFocus {
+			restorePanelFocus(c, panel)
+		}
+	})
 
 	hub := overlay.NewInputHub()
 	var searchIn *ui.TextInputElement
@@ -350,7 +358,8 @@ func renderSubmenuSearchBar(
 				bits |= 2
 			}
 			return bits
-		}, func(_, _ int) {
+		}, func(bits, _ int) {
+			hadFocus = bits&2 != 0
 			syncTakesText()
 		})
 		mount.ObserveInput(panel, func(ev ui.InputEvent) {
