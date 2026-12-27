@@ -1740,7 +1740,7 @@
   "composerOrchCancelCheckout": "取消修改并归位",
   "composerOrchSplit": "拆分已合并的 Turn",
   "composerOrchRemove": "删除方块",
-  "composerOrchTurnTitle": "Turn #{index}",
+  "composerOrchTurnTitle": "待发第 {index} 项",
   "@composerOrchTurnTitle": {
     "placeholders": {
       "index": {
@@ -1748,6 +1748,15 @@
       }
     }
   },
+  "composerOrchDropSeparate": "分开发送",
+  "composerOrchDropMerge": "合并到同一 Turn",
+  "composerOrchDropMove": "调整顺序",
+  "composerOrchDropStay": "位置不变",
+  "composerOrchDropRejected": "这两项无法合并",
+  "composerOrchDropBarrier": "不能跨越闸门合并",
+  "composerOrchDropFirst": "先",
+  "composerOrchDropThen": "后",
+  "composerOrchDropHidden": "已隐藏的工作批次",
   "composerOrchSingleBadge": "独立待发",
   "composerOrchMergedBadge": "同一 Turn 合并 · {count} 条",
   "@composerOrchMergedBadge": {
@@ -1776,10 +1785,23 @@
       }
     }
   },
-  "composerOrchEditingBanner": "正在修改 Turn #{index}",
+  "composerOrchEditingBanner": "正在修改待发第 {index} 项",
   "@composerOrchEditingBanner": {
     "placeholders": {
       "index": {
+        "type": "int"
+      }
+    }
+  },
+  "composerOrchPreviousMessage": "上一条消息",
+  "composerOrchNextMessage": "下一条消息",
+  "composerOrchMessagePosition": "第 {index}/{count} 条",
+  "@composerOrchMessagePosition": {
+    "placeholders": {
+      "index": {
+        "type": "int"
+      },
+      "count": {
         "type": "int"
       }
     }

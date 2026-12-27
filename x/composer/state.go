@@ -308,6 +308,8 @@ type orchestrationState struct {
 	activeFiles         *dropzone.State
 	mountedFiles        *dropzone.State
 	checkoutFileStash   draftFileStash
+	checkoutFiles       []QueuedAttachment
+	checkoutFileVersion uint64
 	detachedVersion     *uint64
 	checkoutPendingFile []pendingFileAnchor
 	checkoutPendingText []pendingTextAnchor

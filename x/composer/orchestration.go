@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -192,9 +193,10 @@ func renderOrchestrationRail(
 	showPauseToggle := o.Orchestration.OnPausedChange != nil || paused
 	showEmptyRail := showPauseToggle && (paused || inFlight)
 	d := &state.orch.orchDrag
-	d.changes = ui.NewSignal(0)
-
 	moving := state.orch.orchRemoval.unsettled(len(blocks), reduced || !o.Orchestration.Enabled || o.disabled || d.lifted)
+	// A replacement rail can mount before the previous rail's cleanup.
+	// Its slots and pointer capture always belong to the new controls.
+	*d = orchDragState{changes: ui.NewSignal(0)}
 	var fade *ui.Animated
 	if moving > 0 {
 		anim := ui.Animation{Duration: orchRemovalDuration, Ease: ui.EaseOut}
@@ -244,7 +246,7 @@ func renderOrchestrationRail(
 	}
 
 	var rail ui.Element
-	var trackEl ui.Element
+	var trackEl, scrollView ui.Element
 	pills := make([]ui.Element, len(blocks))
 	more := composerface.PopupFlag(&state.orch.orchMoreOpen)
 	previews := make([]func(*orchPreviewTarget), len(blocks))
@@ -382,7 +384,7 @@ func renderOrchestrationRail(
 			// Horizontally scrollable single-row block track (strictly constant height!)
 			trackH := orchRailHeightGhost
 			var revealPill ui.Element
-			scrollView := ui.ScrollView().
+			scrollView = ui.ScrollView().
 				Key("orch-scroll").
 				Style(style.Direction(style.Horizontal), style.Overflow(style.ScrollX), style.Grow(1), style.MinWidth(0),
 					style.Height(trackH)).Scrollbars(false).TrackScroll(state.orch.orchScroll)
@@ -400,7 +402,13 @@ func renderOrchestrationRail(
 				track.Children(func() {
 					for i, blk := range blocks {
 						if i > 0 {
-							ui.Icon(func() *ui.SVG { return forwardChevron(dir.Get()) }).Style(style.Width(orchSeparatorWidth), style.Height(orchSeparatorWidth), style.TextColor(tok.Text.Muted), style.NoShrink(true)).AccessHidden(true)
+							ui.Icon(func() *ui.SVG {
+								d.changes.Get()
+								if d.lifted && d.drop.kind == orchMove && d.drop.slot == i {
+									return nil
+								}
+								return forwardChevron(dir.Get())
+							}).Style(style.Width(orchSeparatorWidth), style.Height(orchSeparatorWidth), style.TextColor(tok.Text.Muted), style.NoShrink(true)).AccessHidden(true)
 						}
 
 						if blk.Kind == composercore.TurnBlockMessage && blk.Source == composercore.TurnSourceUser {
@@ -418,6 +426,7 @@ func renderOrchestrationRail(
 							revealPill = pill
 						}
 					}
+					renderOrchDragOrigin(state, blocks, tok, trackH)
 					if moving > 0 {
 						// The unused tail slot folds away without reserving scroll space.
 						slotPitch := pillW + orchSeparatorWidth + 2*orchTrackGap
@@ -454,7 +463,7 @@ func renderOrchestrationRail(
 	}
 	state.orch.orchFocusID = ""
 
-	stepOrchDrag(state, o, trackEl, pills, blocks, reducedReader, rtl)
+	stepOrchDrag(state, o, scrollView, trackEl, pills, blocks, reducedReader, rtl)
 	gate := overlay.TrackAvailability(rail, nil, nil)
 	previewHidden := ui.NewMemo(func() bool {
 		a := gate.Get()
@@ -466,6 +475,13 @@ func renderOrchestrationRail(
 		timer.Get()
 		d.changes.Get()
 		more.Get()
+		if d.lifted {
+			state.orch.orchPreview = orchPreviewState{}
+			if !previewHidden.Get() && d.drop.kind != orchOutside {
+				renderOrchDrop(state, scrollView, pills, blocks, *tokens.Get())
+			}
+			return
+		}
 		var target orchPreviewTarget
 		for _, consider := range previews {
 			consider(&target)
@@ -571,12 +587,17 @@ func checkoutCommitReader(shortcut SubmitShortcut, short bool) prop.Text {
 // renderCheckoutBanner renders the ultra-slim in-place checkout banner inside
 // the top of the composer card whenever a queued block is checked out for
 // editing, showing auto-stash status plus shortcut-aware Save and Esc Cancel triggers.
-func renderCheckoutBanner(state *State, o resolvedOptions, tok theme.Tokens, narrow bool) {
+func renderCheckoutBanner(state *State, o resolvedOptions, tok theme.Tokens, narrow bool, dir ui.Reader[ui.Direction]) {
 	if !state.HasActiveCheckout() {
 		return
 	}
 	turnPos := state.checkoutTurnPosition()
 	title := composerText("composerOrchEditingBanner", map[string]any{"index": turnPos})
+	checkout := state.orch.orchestration.Checkout
+	merged := len(checkout.Original.Messages) > 1
+	if merged && narrow {
+		title = composerText("composerOrchTurnTitle", map[string]any{"index": turnPos})
+	}
 	stashedHint := composerText("composerOrchStashedHint", nil)
 	cancelFullTip := composerText("composerOrchCancelBtn", nil)
 	cancelText := cancelFullTip
@@ -601,6 +622,9 @@ func renderCheckoutBanner(state *State, o resolvedOptions, tok theme.Tokens, nar
 		Borderless: true,
 		Message:    title,
 		Actions: func() {
+			if merged {
+				renderCheckoutNavigation(state, o, tok, actionDisabled || preparing, dir)
+			}
 			if state.HasStashedDraft() && !narrow {
 				tag.Tag(stashedHint, tag.Options{
 					Tone: func() tag.Tone { return tag.Neutral },
@@ -646,7 +670,41 @@ func renderCheckoutBanner(state *State, o resolvedOptions, tok theme.Tokens, nar
 		},
 	}).Style(style.Width(style.Fill), style.Height(26), style.Padding(0, 8), style.Radius(tok.Radius.Control), style.Gap(6),
 		style.Background(tok.Selection.Surface), style.BorderWidth(1), style.BorderColor(selectionBorder))
+	if merged {
+		banner.Style(style.Wrap(false))
+	}
 	if narrow && state.HasStashedDraft() {
 		banner.Tooltip(composerDetail(title, stashedHint))
 	}
+}
+
+func renderCheckoutNavigation(state *State, o resolvedOptions, tok theme.Tokens, disabled bool, dir ui.Reader[ui.Direction]) {
+	checkout := state.orch.orchestration.Checkout
+	index, count := checkout.MessageIndex, len(checkout.Original.Messages)
+	position := composerText("composerOrchMessagePosition", map[string]any{"index": index + 1, "count": count})
+	step := func(target int, icon func(ui.Direction) *ui.SVG, key string) {
+		valid := target >= 0 && target < count
+		label := composerText(key, nil)
+		tip := label
+		if valid {
+			if preview := draftFirstLinePreview(checkout.MessagePreview(target)); preview != "" {
+				tip = composerDetail(label, prop.Str(preview))
+			}
+		}
+		btn := button.Button(tip, button.Options{
+			Icon:     func() *ui.SVG { return icon(dir.Get()) },
+			Style:    button.Style{Size: button.Mini, Variant: button.Quiet, IconOnly: true},
+			Progress: true,
+		}).Label(label).Disabled(disabled || !valid).KeepFocus()
+		button.BindClick(btn, state.captureCheckout, func() {
+			if !disabled && valid && !readers.PeekBool(o.ReadOnly) && state.canInteract != nil && state.canInteract() {
+				state.selectCheckoutMessage(target)
+			}
+		})
+	}
+	ui.Row().Style(style.Align(style.Center), style.NoShrink(true), style.Gap(theme.SpaceMicro)).Children(func() {
+		step(index-1, backwardChevron, "composerOrchPreviousMessage")
+		ui.Text(position).Style(style.FontSize(tok.Typography.Caption), style.FontFeatures("tnum"), style.TextColor(tok.Text.Primary), style.SingleLine(true))
+		step(index+1, forwardChevron, "composerOrchNextMessage")
+	})
 }
