@@ -177,3 +177,21 @@ func TestColumnOrderScratchBoundsAndZeroStaleStrings(t *testing.T) {
 			cap(o.order), cap(o.catalogIDs), o.slotsScratch != nil, cap(o.movableScratch), cap(o.workOrder), len(medOrd))
 	}
 }
+
+func TestColumnOrderPartialCatalogReads(t *testing.T) {
+	ids := []string{"a", "b", "c"}
+	var s ColumnOrder
+	reads := 0
+	at := func(i int) (string, bool) { reads++; return ids[i], false }
+	s.Reconcile(nil, len(ids), at)
+	for range 2 {
+		reads = 0
+		got, changed := s.Reconcile([]string{"c", "a"}, len(ids), at)
+		if !changed || len(got) != 3 || got[0] != "c" || got[1] != "b" || got[2] != "a" {
+			t.Fatalf("partial order = %v, changed=%t", got, changed)
+		}
+		if reads > 2*len(ids) {
+			t.Fatalf("read %d columns for %d IDs", reads, len(ids))
+		}
+	}
+}

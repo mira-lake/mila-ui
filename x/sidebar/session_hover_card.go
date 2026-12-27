@@ -152,6 +152,9 @@ func SessionHoverCard(anchor ui.Element, o SessionHoverCardOptions) ui.Reader[ui
 	var label prop.Text
 	if interactive {
 		label = o.Title
+		if o.Scope == nil {
+			o.Scope = new(hovercard.Scope)
+		}
 	}
 	var tokens ui.Reader[*theme.Tokens]
 	var rtl ui.Reader[bool]
@@ -189,12 +192,7 @@ func readSessionRuntime(fn func() session.RuntimeKind) session.RuntimeKind {
 	return fn()
 }
 
-func readIntFunc(fn func() int) int {
-	if fn == nil {
-		return 0
-	}
-	return fn()
-}
+func readIntFunc(fn func() int) int { return prop.ReadInt(fn) }
 
 // SessionHoverCardContent renders the three-section body of a session
 // intelligence card (identity and status, caller-ordered metadata fields, and
@@ -215,24 +213,18 @@ func sessionHoverCardContent(o SessionHoverCardOptions, tokens ui.Reader[*theme.
 	root.Children(func() {
 		ui.Dynamic(func() {
 			tok := *tokens.Get()
-			active := readIntFunc(o.ActiveWorkers)
+			active := prop.ReadInt(o.ActiveWorkers)
 			st := readSessionStatus(o.Status).withActiveWorkers(active)
 			unread := session.HasUnread(st.Tone, st.Unread)
 
 			renderSessionHoverHeader(tok, o, st, unread)
-
-			var fields []SessionHoverField
-			if o.Fields != nil {
-				fields = o.Fields()
-			}
-			renderSessionHoverFields(tok, fields)
-
-			var workers []SessionHoverWorker
-			if o.Workers != nil {
-				workers = o.Workers()
-			}
-			renderSessionHoverWorkers(tok, rtl, o, workers, active, readIntFunc(o.FamilyWorkers))
 		})
+		if o.Fields != nil {
+			ui.Dynamic(func() {
+				renderSessionHoverFields(*tokens.Get(), o.Fields())
+			})
+		}
+		mountSessionWorkers(tokens, rtl, o)
 	})
 	return root
 }
@@ -354,14 +346,21 @@ func sessionHoverCount(tok theme.Tokens, caption string, count int, tone session
 	})
 }
 
-func renderSessionHoverWorkers(tok theme.Tokens, rtl ui.Reader[bool], o SessionHoverCardOptions, workers []SessionHoverWorker, activeWorkers, familyWorkers int) {
-	hasWorkers := len(workers) > 0 || activeWorkers > 0 || familyWorkers > 0
-	if !hasWorkers && o.OnOpenFamily == nil {
-		return
-	}
-	divider.Divider(divider.Options{Decorative: true})
-	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceTight)).Children(func() {
-		if hasWorkers {
+func mountSessionWorkers(tokens ui.Reader[*theme.Tokens], rtl ui.Reader[bool], o SessionHoverCardOptions) {
+	summary := func() {
+		tok := *tokens.Get()
+		var workers []SessionHoverWorker
+		if o.Workers != nil {
+			workers = o.Workers()
+		}
+		activeWorkers, familyWorkers := prop.ReadInt(o.ActiveWorkers), prop.ReadInt(o.FamilyWorkers)
+		if len(workers) == 0 && activeWorkers <= 0 && familyWorkers <= 0 {
+			return
+		}
+		if o.OnOpenFamily == nil {
+			divider.Divider(divider.Options{Decorative: true})
+		}
+		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceTight)).Children(func() {
 			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceControl), s.Align(s.Center)).Children(func() {
 				ui.Text(i18n.Text("sessionHoverWorkersHeading", nil)).
 					Style(s.Grow(1), s.MinWidth(0), s.FontSize(tok.Typography.Caption), s.FontWeight(600), s.TextColor(tok.Text.Primary), s.SingleLine(true))
@@ -392,39 +391,47 @@ func renderSessionHoverWorkers(tok theme.Tokens, rtl ui.Reader[bool], o SessionH
 					}
 				})
 			}
-		}
-
-		if o.OnOpenFamily != nil {
-			actionLabel := prop.ReadText(o.OpenFamilyLabel)
-			if actionLabel == "" {
-				actionLabel = i18n.Text("sessionHoverOpenFamily", nil)
+		})
+	}
+	if o.OnOpenFamily == nil {
+		ui.Dynamic(summary)
+		return
+	}
+	divider.Divider(divider.Options{Decorative: true})
+	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceTight)).Children(func() {
+		ui.Dynamic(summary)
+		actionLabel := func() string {
+			if label := prop.ReadText(o.OpenFamilyLabel); label != "" {
+				return label
 			}
-			inlineText := tok.Action.InlineText
-			captionSize := tok.Typography.Caption
-			mutedInk := tok.Text.Muted
-
-			button.Button(actionLabel, button.Options{
-				Style: button.Style{
-					Variant: button.Quiet,
-					Size:    button.Small,
-				},
-				Content: func() {
-					ui.Row().Style(s.MinWidth(0), s.Gap(theme.SpaceInline), s.Align(s.Center)).Children(func() {
-						ui.Icon(icons.Users()).Style(s.Width(theme.IconSmall), s.Height(theme.IconSmall), s.NoShrink(true), s.TextColor(inlineText)).AccessHidden(true)
-						ui.Text(actionLabel).Style(s.FontSize(captionSize), s.FontWeight(500), s.TextColor(inlineText), s.SingleLine(true), s.Ellipsis("…")).AccessHidden(true)
-					})
-					chevronIcon := icons.ChevronRight()
-					if rtl.Get() {
-						chevronIcon = icons.ChevronLeft()
-					}
-					ui.Icon(chevronIcon).Style(s.Width(theme.IconSmall), s.Height(theme.IconSmall), s.NoShrink(true), s.TextColor(mutedInk)).AccessHidden(true)
-				},
-			}).Style(s.Width(s.Fill), s.Justify(s.SpaceBetween), s.Align(s.Center)).OnClick(func() {
-				if o.Scope != nil {
-					o.Scope.Dismiss()
-				}
-				o.OnOpenFamily()
-			})
+			return i18n.Text("sessionHoverOpenFamily", nil)
 		}
+		inlineText := func() s.Color { return tokens.Get().Action.InlineText }
+		captionSize := func() float32 { return tokens.Get().Typography.Caption }
+		mutedInk := func() s.Color { return tokens.Get().Text.Muted }
+		button.Button(actionLabel, button.Options{
+			Style: button.Style{
+				Variant: button.Quiet,
+				Size:    button.Small,
+			},
+			Content: func() {
+				ui.Row().Style(s.MinWidth(0), s.Gap(theme.SpaceInline), s.Align(s.Center)).Children(func() {
+					ui.Icon(icons.Users()).Style(s.Width(theme.IconSmall), s.Height(theme.IconSmall), s.NoShrink(true), s.TextColor(inlineText)).AccessHidden(true)
+					ui.Text(actionLabel).Style(s.FontSize(captionSize), s.FontWeight(500), s.TextColor(inlineText), s.SingleLine(true), s.Ellipsis("…")).AccessHidden(true)
+				})
+				chevronIcon := func() *ui.SVG {
+					if rtl.Get() {
+						return icons.ChevronLeft()
+					}
+					return icons.ChevronRight()
+				}
+				ui.Icon(chevronIcon).Style(s.Width(theme.IconSmall), s.Height(theme.IconSmall), s.NoShrink(true), s.TextColor(mutedInk)).AccessHidden(true)
+			},
+		}).Style(s.Width(s.Fill), s.Justify(s.SpaceBetween), s.Align(s.Center)).OnClick(func() {
+			if o.Scope != nil {
+				o.Scope.Dismiss()
+			}
+			o.OnOpenFamily()
+		})
 	})
 }

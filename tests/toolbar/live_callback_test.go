@@ -317,6 +317,35 @@ func TestToolbarInlineSubmenuGroupHeaderActionEnforcesEpochAndLiveSource(t *test
 	}
 }
 
+func TestToolbarAnonymousItemDispatchesOnce(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		width float32
+	}{
+		{"inline", 280},
+		{"overflow", 40},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var calls []string
+			h := testkit.New(t, func() {
+				item := toolbar.Item{Label: "Run command", OnClick: func() { calls = append(calls, "click") }}
+				toolbar.Toolbar(nil, []toolbar.Group{{Items: []toolbar.Item{item}}}, toolbar.Options{
+					Width:     tc.width,
+					MoreLabel: prop.Str("More"),
+					OnAction:  func(id string) { calls = append(calls, id) },
+				})
+			}, testkit.WithSize(640, 360), testkit.WithReduceMotion(true))
+			if tc.name == "overflow" {
+				mustClick(t, h.Tester, "More")
+			}
+			mustClick(t, h.Tester, "Run command")
+			if !slices.Equal(calls, []string{"click", ""}) {
+				t.Fatalf("callbacks = %q, want OnClick followed by one empty ID", calls)
+			}
+		})
+	}
+}
+
 func TestToolbarOverflowCascadedSubmenuValidatesLiveAncestorsAndDuplicateIDs(t *testing.T) {
 	t.Run("duplicate and empty IDs stay distinct", func(t *testing.T) {
 		c1 := ui.NewSignal(false)
@@ -356,6 +385,10 @@ func TestToolbarOverflowCascadedSubmenuValidatesLiveAncestorsAndDuplicateIDs(t *
 		tt.Key(0, ui.KeyEnter)
 		tt.Key(0, ui.KeyRight)
 		mustClick(t, tt, "Blank Two")
+		if !slices.Equal(actions, []string{""}) {
+			t.Fatalf("anonymous actions = %q, want one empty ID", actions)
+		}
+		actions = actions[:0]
 		mustClick(t, tt, "Dup Two")
 		if c1.Peek() || !c2.Peek() || c3.Peek() || !c4.Peek() {
 			t.Fatalf("duplicate/empty cascaded submenu bindings wrong: c1=%v c2=%v c3=%v c4=%v", c1.Peek(), c2.Peek(), c3.Peek(), c4.Peek())

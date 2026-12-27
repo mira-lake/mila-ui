@@ -205,7 +205,6 @@ func plainCard(state *State, o Options) ui.Element {
 	readObs := cardObservation(o.Observation)
 	labelsMemo := cardLabels(c, o.Labels)
 	expSig := state.expandedSignal()
-	winHidden := c.WindowHidden()
 
 	descriptionMemo := ui.NewMemo(func() string {
 		obs := readObs()
@@ -223,7 +222,8 @@ func plainCard(state *State, o Options) ui.Element {
 	alive := true
 	root := ui.Column().Role(ui.RoleGroup)
 	tokens := paintutil.ObserveTheme(root)
-	hostDisabled, syncDisabled := observeHostDisabled(root)
+	host := observeCardHost(root)
+	var escapeCount uint64
 	applyPlainRootStyle(root, tokens, o, readObs)
 
 	var triggerEl, bodyEl ui.Element
@@ -239,7 +239,11 @@ func plainCard(state *State, o Options) ui.Element {
 			if !alive || ev.Mods != 0 || ev.Key != ui.KeyEscape {
 				return false
 			}
-			if syncDisabled() || winHidden.Peek() || !expSig.Peek() {
+			if host.blocked() {
+				return false
+			}
+			escapeCount++
+			if !expSig.Peek() {
 				return false
 			}
 			state.SetExpanded(false)
@@ -251,7 +255,7 @@ func plainCard(state *State, o Options) ui.Element {
 	}
 
 	root.Children(func() {
-		triggerEl = mountPlainHeader(state, expSig, o, tokens, readObs, labelsMemo.Get, descriptionMemo.Get, hostDisabled, syncDisabled, winHidden)
+		triggerEl = mountPlainHeader(state, expSig, o, tokens, readObs, labelsMemo.Get, descriptionMemo.Get, host, &escapeCount)
 
 		bodyEl = ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(8), s.Padding(0, 12, 10))
 		if expSig != nil {
@@ -268,19 +272,19 @@ func plainCard(state *State, o Options) ui.Element {
 			s.Gap(4),
 			s.Align(s.Center),
 		).Children(func() {
-			mountPlainSessionAction(tokens, o, labelsMemo.Get, syncDisabled)
+			mountPlainSessionAction(tokens, o, labelsMemo.Get, host)
 			mountCopyButton(o.Attempt.Instruction, func() string { return labelsMemo.Get().copy })
 			if o.Side == Received && o.Actions.Origin != nil && o.Actions.OnIntent != nil {
-				mountIntentIcon(o.Attempt, o.Actions.OnIntent, OpenOrigin, icons.CornerUpLeft(), o.Actions.Origin, syncDisabled)
+				mountIntentIcon(o.Attempt, o.Actions.OnIntent, OpenOrigin, icons.CornerUpLeft(), o.Actions.Origin, host)
 			}
 			if o.Actions.Details != nil && o.Actions.OnIntent != nil {
-				mountIntentIcon(o.Attempt, o.Actions.OnIntent, OpenDetails, icons.PanelRightOpen(), o.Actions.Details, syncDisabled)
+				mountIntentIcon(o.Attempt, o.Actions.OnIntent, OpenDetails, icons.PanelRightOpen(), o.Actions.Details, host)
 			}
 		})
 	})
 
 	if expSig != nil {
-		mount.RestoreDisclosureFocus(expSig, bodyEl, triggerEl, hostDisabled)
+		mount.RestoreDisclosureFocus(expSig, bodyEl, triggerEl, host.disabled)
 	}
 	return root
 }
@@ -325,9 +329,8 @@ func mountPlainHeader(
 	readObs func() Observation,
 	readLabels func() *resolvedLabels,
 	readDesc func() string,
-	hostDisabled ui.Reader[bool],
-	syncDisabled func() bool,
-	winHidden ui.Reader[bool],
+	host *cardHost,
+	escapeCount *uint64,
 ) ui.Element {
 	interactive := expSig != nil
 	var trigger ui.Element
@@ -354,15 +357,20 @@ func mountPlainHeader(
 		})
 		mount.ObservePress(trigger, trigPressed.Set)
 		readers.WatchBool(func() bool {
-			return hostDisabled.Get() || winHidden.Get()
+			a := host.gate.Get()
+			return a.Disabled || a.Hidden
 		}, func(blocked, _ bool) {
 			if blocked {
 				trigPressed.Set(false)
 			}
 		})
-		blocked := mount.GuardSelfRelease(trigger)
+		blocked := mount.GuardTargetRelease(trigger, func() func() bool {
+			generation := *escapeCount
+			expanded := expSig.Peek()
+			return func() bool { return generation == *escapeCount && expanded == expSig.Peek() }
+		})
 		trigger.OnClick(func() {
-			if blocked() || winHidden.Peek() || syncDisabled() {
+			if blocked() || host.blocked() {
 				return
 			}
 			state.SetExpanded(!state.IsExpanded())
@@ -391,21 +399,21 @@ func mountPlainHeader(
 	showUnread := ui.NewMemo(func() bool { return readObs().Unread })
 
 	trigger.Children(func() {
-		ui.Row().Style(s.NoShrink(true), s.Gap(4), s.Align(s.Center)).Children(func() {
+		ui.Row().Style(s.MinWidth(0), s.Gap(4), s.Align(s.Center)).Children(func() {
 			mountPhaseMark(tokens, readObs, readDesc)
 			ui.Show(showFailedChip, func() {
 				renderFailedChip(tokens, func() string { return readLabels().failed })
 			})
 			ui.Show(showAttention, func() {
-				renderAttentionChip(tokens, func() string { return readLabels().waiting })
+				renderAttentionChip(tokens, func() string { return readLabels().waiting }).Style(s.NoShrink(false), s.MinWidth(34))
 			})
 		})
 
 		ui.Text(o.Attempt.Title).
-			AccessHidden(true).
+			AccessHidden(true).Tooltip(o.Attempt.Title).
 			Style(
 				s.Grow(1),
-				s.MinWidth(0),
+				s.MinWidth(s.Percent(12)),
 				s.SingleLine(true),
 				s.Ellipsis("…"),
 				s.FontWeight(500),
@@ -520,8 +528,8 @@ func renderFailedChip(tokens ui.Reader[*theme.Tokens], readLabel func() string) 
 		Tone:    func() tag.Tone { return tag.Danger },
 		Variant: tag.Subtle,
 		Size:    tag.Micro,
-	}).AccessHidden(true)
-	chip.Style(s.Background(func() s.Color {
+	}).AccessHidden(true).Tooltip(readLabel)
+	chip.Style(s.NoShrink(false), s.MinWidth(24), s.Background(func() s.Color {
 		tok := tokens.Get()
 		return tok.RestingSurface(tok.Status.Danger.Surface)
 	}))
@@ -570,7 +578,7 @@ func mountPlainSessionAction(
 	tokens ui.Reader[*theme.Tokens],
 	o Options,
 	readLabels func() *resolvedLabels,
-	syncDisabled func() bool,
+	host *cardHost,
 ) {
 	if o.Actions.Session == nil || o.Actions.OnIntent == nil {
 		ui.Box().Style(s.Grow(1))
@@ -619,7 +627,7 @@ func mountPlainSessionAction(
 			s.Justify(s.Start),
 			s.Align(s.Center),
 		)
-		bindIntentClick(b, o.Attempt, o.Actions.OnIntent, OpenSession, o.Actions.Session, syncDisabled)
+		bindIntentClick(b, o.Attempt, o.Actions.OnIntent, OpenSession, o.Actions.Session, host)
 	})
 }
 
@@ -629,11 +637,11 @@ func mountIntentIcon(
 	kind IntentKind,
 	icon *ui.SVG,
 	label prop.Text,
-	syncDisabled func() bool,
+	host *cardHost,
 ) {
 	ui.Show(func() bool { return label() != "" }, func() {
 		b := button.IconButton(label, icon, footerButtonStyle)
-		bindIntentClick(b, att, onIntent, kind, label, syncDisabled)
+		bindIntentClick(b, att, onIntent, kind, label, host)
 	})
 }
 
@@ -643,12 +651,11 @@ func bindIntentClick(
 	onIntent func(Intent),
 	kind IntentKind,
 	label prop.Text,
-	syncDisabled func() bool,
+	host *cardHost,
 ) {
-	winHidden := ui.Current().WindowHidden()
 	blocked := mount.GuardSelfRelease(b)
 	b.OnClick(func() {
-		if blocked() || winHidden.Peek() || syncDisabled() || readers.PeekText(label) == "" {
+		if blocked() || host.blocked() || readers.PeekText(label) == "" {
 			return
 		}
 		onIntent(Intent{TaskID: att.TaskID, AttemptID: att.ID, Kind: kind})

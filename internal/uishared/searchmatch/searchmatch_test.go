@@ -449,11 +449,15 @@ func TestMatchAllFieldsZeroAlloc(t *testing.T) {
 func TestManyFoldedTokens(t *testing.T) {
 	q := Compile("İ K ſ Σ ı a b c d e i K S ς σ A B C D E", ModeTokens)
 	want := strings.Fields("i k s σ ı a b c d e")
-	if len(q.tokens) != len(want) || !q.MatchAllFields("ikSςı", "abcde") || q.MatchAllFields("ikSς", "abcde") {
+	if q.multi == nil || q.multi.count != len(want) || !q.MatchAllFields("ikSςı", "abcde") || q.MatchAllFields("ikSς", "abcde") {
 		t.Fatalf("unexpected token set: %v", q)
 	}
 	for i, word := range want {
-		if !q.tokens[i].Equal(Compile(word, ModeSubstring).tokens[0]) {
+		n := &q.multi.root
+		for _, r := range word {
+			n = n.step(foldKey(r))
+		}
+		if n.output != n || n.id != i {
 			t.Fatalf("token %d should match %q", i, word)
 		}
 	}
@@ -471,10 +475,92 @@ func BenchmarkCompileDistinct(b *testing.B) {
 			b.ReportAllocs()
 			b.ResetTimer()
 			for range b.N {
-				if len(Compile(raw, ModeTokens).tokens) != n {
+				if Compile(raw, ModeTokens).multi.count != n {
 					b.Fatal("lost tokens")
 				}
 			}
 		})
+	}
+}
+
+func TestMultiTokenSuffixesAndFields(t *testing.T) {
+	const rest = "red green blue cyan pink gold black white orange purple gray silver"
+	q := Compile(rest+" İK k ſk s ς Σσ 界ab abc ab bc", ModeTokens)
+	if !q.MatchAllFields(rest, "ik", "ſKσσ", "界abc") || !q.MatchAll(rest+" ik sk σς 界abc") {
+		t.Fatal("missing folded, overlapping or suffix match")
+	}
+	if q.MatchAllFields(rest, "ik sk σς 界ab", "c bc") || q.MatchAll(rest+" sk σς 界abc") {
+		t.Fatal("joined fields or retained hits from another row")
+	}
+	assertSpansForQuery(t, "!İK+ſk/Σς:界abc?", q, "unicode", []spanSpec{
+		{"!", false}, {"İK", true}, {"+", false}, {"ſk", true}, {"/", false}, {"Σς", true}, {":", false}, {"界abc", true}, {"?", false},
+	})
+}
+
+func TestFoldedTokensAtBoundary(t *testing.T) {
+	for _, pair := range []string{"İ i", "ſ S", "K K", "ς Σ", "σ ς"} {
+		for _, prefix := range []string{"a b c d e f ", "a b c d e f g "} {
+			q := Compile(prefix+pair, ModeTokens)
+			if !q.MatchAll(prefix+strings.Fields(pair)[0]) || q.MatchAll(prefix) {
+				t.Fatalf("unexpected match for %q", prefix+pair)
+			}
+		}
+	}
+}
+
+func BenchmarkTokenScan(b *testing.B) {
+	for _, n := range []int{1, 3, 8, 9, 16, 32, 100, 500, 1000, 2000} {
+		words := make([]string, n)
+		for i := range words {
+			words[i] = fmt.Sprintf("t%04d", i)
+		}
+		raw := strings.Join(words, " ")
+		q := Compile(raw, ModeTokens)
+		b.Run("Filter/"+strconv.Itoa(n), func(b *testing.B) {
+			for b.Loop() {
+				if !q.MatchAllFields(raw) {
+					b.Fatal("missing token")
+				}
+			}
+		})
+		b.Run("Spans/"+strconv.Itoa(n), func(b *testing.B) {
+			for b.Loop() {
+				if len(q.Spans(raw)) != 2*n-1 {
+					b.Fatal("missing span")
+				}
+			}
+		})
+	}
+}
+
+func TestAlternatingSpanAllocations(t *testing.T) {
+	q := Compile("a", ModeTokens)
+	text := strings.Repeat("ab", 1024)
+	if n := testing.AllocsPerRun(10, func() {
+		if len(q.Spans(text)) != len(text) {
+			t.Fatal("lost alternating spans")
+		}
+	}); n > 2 {
+		t.Fatalf("alternating spans allocated %g times, want only workspace and result", n)
+	}
+}
+
+func BenchmarkSpanDensity(b *testing.B) {
+	q := Compile("a", ModeTokens)
+	for _, pattern := range []string{"ab", "aa", "bb"} {
+		text := strings.Repeat(pattern, 1024)
+		b.Run(pattern, func(b *testing.B) {
+			for b.Loop() {
+				q.Spans(text)
+			}
+		})
+	}
+}
+
+func TestMultiTokenPartialPrefixHasTerminalSuffix(t *testing.T) {
+	q := Compile("alphabet pha ha a bet b c d e", ModeTokens)
+	assertSpansForQuery(t, "alpha!", q, "suffix", []spanSpec{{"a", true}, {"l", false}, {"pha", true}, {"!", false}})
+	if !q.MatchAll("alphabet c d") || q.MatchAll("alpha bet c d") {
+		t.Fatal("prefix and suffix hits disagree")
 	}
 }

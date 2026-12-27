@@ -9,8 +9,9 @@ import (
 
 // ToneFromSeed derives a coordinated tone for the resolved appearance.
 func (tok Tokens) ToneFromSeed(seed s.Color) Tone {
-	ref := tok.Surface.inkContrastReference(tok.Mode != AppearanceLight)
-	tone := toneFromSeed(seed, tok.Mode, tok.HighContrast, ref)
+	mode := tok.Mode.normalized()
+	ref := tok.Surface.inkContrastReference(mode != AppearanceLight)
+	tone := toneFromSeed(seed, mode, tok.HighContrast, ref)
 	if floor := tok.floatingTextFloor(); floor > ContrastNormalText {
 		opacity := designcore.WashOpacity(channels(tone.SurfacePressed), channels(ref), channels(rgbFFFFFF), floor)
 		tone.Surface = tone.Surface.Alpha(opacity)
@@ -23,7 +24,7 @@ func (tok Tokens) ToneFromSeed(seed s.Color) Tone {
 
 func toneFromSeed(seed s.Color, mode AppearanceMode, highContrast bool, baseRef s.Color) Tone {
 	white, black := rgbFFFFFF, rgb000000
-	opaque := s.RGB(seed.R, seed.G, seed.B)
+	opaque := WithAlpha8(seed, 255)
 	mark := adjustContrast(opaque, baseRef, ContrastNonText, mode != AppearanceLight)
 
 	var surf, surfHover, surfPress, border s.Color
@@ -84,6 +85,7 @@ func toneFromSeed(seed s.Color, mode AppearanceMode, highContrast bool, baseRef 
 // appearance's verified defaults (matching MyGo editor.Theme resolution) so
 // partial custom editor themes never produce zero-alpha diff text.
 func DiffTokensFor(backdrop s.Color, mode AppearanceMode, ed *editor.Theme) DiffTokens {
+	mode = mode.normalized()
 	spec := resolveSpec(mode, PresetMoon)
 	for i := range builtinSpecs {
 		p := &builtinSpecs[i]
@@ -154,12 +156,19 @@ func diffTokensFor(backdrop, base s.Color, mode AppearanceMode, ed diffPalette) 
 		modSurf = rgb101D2E
 	}
 
-	lighten := mode != AppearanceLight
-	// Guarantee >= 4.5:1 on both the composited diff wash and standard Base surface.
+	// Prefer the actual editor when opposite polarities have no shared AA ink.
 	ensure := func(c, surf s.Color) s.Color {
-		c = adjustContrast(c, Composite(surf, backdrop), ContrastNormalText+0.1, lighten)
-		c = adjustContrast(c, Composite(surf, base), ContrastNormalText+0.1, lighten)
-		return c
+		editorFace, baseFace := Composite(surf, backdrop), Composite(surf, base)
+		lightInk := mode != AppearanceLight
+		const target = ContrastNormalText + .1
+		ink := adjustContrast(c, editorFace, target, lightInk)
+		ink = adjustContrast(ink, baseFace, target, lightInk)
+		if ContrastRatio(ink, editorFace) >= ContrastNormalText && ContrastRatio(ink, baseFace) >= ContrastNormalText {
+			return ink
+		}
+		var faces [2]designcore.Backdrop
+		backgrounds := appendTextBackdrops(faces[:0], base, editorFace, baseFace)
+		return fitTextInk(fitTextInk(c, backgrounds, lightInk), backgrounds[:1], lightInk)
 	}
 	return DiffTokens{
 		AddedText:       ensure(added, addSurf),

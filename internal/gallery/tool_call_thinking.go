@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	nativemd "github.com/egoist/mygo/ui/markdown"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -28,6 +29,7 @@ type toolCallThinkingDemo struct {
 	expEdit     *ui.Signal[bool]
 	expPlan     *ui.Signal[bool]
 	expOriginal *ui.Signal[bool]
+	expFailed   *ui.Signal[bool]
 	viewPending *ui.Signal[toolcall.TranslationView]
 	viewReady   *ui.Signal[toolcall.TranslationView]
 	viewOrig    *ui.Signal[toolcall.TranslationView]
@@ -49,6 +51,7 @@ func (d *toolCallThinkingDemo) init() {
 	d.expEdit = ui.NewSignal(false)
 	d.expPlan = ui.NewSignal(false)
 	d.expOriginal = ui.NewSignal(false)
+	d.expFailed = ui.NewSignal(false)
 	d.viewPending = ui.NewSignal(toolcall.TranslationViewTranslated)
 	d.viewReady = ui.NewSignal(toolcall.TranslationViewTranslated)
 	d.viewOrig = ui.NewSignal(toolcall.TranslationViewOriginal)
@@ -157,16 +160,7 @@ func (d *toolCallThinkingDemo) render(preview bool) {
 					View:             d.viewPending.Get,
 					OnViewChange:     d.viewPending.Set,
 					Style:            toolcall.Soft,
-					Detail: func(v toolcall.TranslationView) {
-						key := "thinkingDemoWaitOrigBody"
-						if v == toolcall.TranslationViewTranslated {
-							key = "thinkingDemoWaitTransBody"
-						}
-						markdown.Reader(nil, galleryText(locale, key), markdown.MarkdownReaderOptions{
-							HideHeader: true,
-							BodySize:   13,
-						})
-					},
+					Detail:           thinkingBody("thinkingDemoWaitOrigBody", "thinkingDemoWaitTransBody"),
 				}).Key("thinking-card-pending")
 
 				// Sibling Read card: aligns Name, Summary, Elapsed, status dot, and chevron with Thinking.
@@ -188,8 +182,10 @@ func (d *toolCallThinkingDemo) render(preview bool) {
 				}).Key("thinking-sibling-read")
 
 				// Card 2: Settled thinking card with translation ready (expanded by default).
+				readySource := prop.Str(galleryText(locale, "thinkingDemoReadyOrigSummary"))
+				readyBody := thinkingBody("thinkingDemoReadyOrigBody", "thinkingDemoReadyTransBody")
 				toolcall.Thinking(d.expReady, toolcall.ThinkingOptions{
-					OriginalSummary:   prop.Str(galleryText(locale, "thinkingDemoReadyOrigSummary")),
+					OriginalSummary:   readySource,
 					TranslatedSummary: prop.Str(galleryText(locale, "thinkingDemoReadyTransSummary")),
 					Status:            prop.Str(galleryText(locale, "thinkingDemoStatusDone")),
 					Elapsed:           prop.Str("1m 24s"),
@@ -199,19 +195,10 @@ func (d *toolCallThinkingDemo) render(preview bool) {
 					View:              d.viewReady.Get,
 					OnViewChange:      d.viewReady.Set,
 					Style:             toolcall.Soft,
-					Detail: func(v toolcall.TranslationView) {
-						key := "thinkingDemoReadyOrigBody"
-						if v == toolcall.TranslationViewTranslated {
-							key = "thinkingDemoReadyTransBody"
-						}
-						markdown.Reader(nil, galleryText(locale, key), markdown.MarkdownReaderOptions{
-							HideHeader: true,
-							BodySize:   13,
-						})
-					},
+					Detail:            readyBody,
 				}).Key("thinking-card-ready")
 
-				// Sibling Edit card: shares the same hover TrailingAction status-slot behavior.
+				// The edit card retains its independent diff action.
 				diffAction := makeFileDiffAction(locale, samplePath, func() {
 					d.expEdit.Set(!d.expEdit.Peek())
 				})
@@ -261,20 +248,34 @@ func (d *toolCallThinkingDemo) render(preview bool) {
 					View:              d.viewOrig.Get,
 					OnViewChange:      d.viewOrig.Set,
 					Style:             toolcall.Soft,
-					Detail: func(v toolcall.TranslationView) {
-						key := "thinkingDemoOrigOrigBody"
-						if v == toolcall.TranslationViewTranslated {
-							key = "thinkingDemoOrigTransBody"
-						}
-						markdown.Reader(nil, galleryText(locale, key), markdown.MarkdownReaderOptions{
-							HideHeader: true,
-							BodySize:   13,
-						})
-					},
+					Detail:            thinkingBody("thinkingDemoOrigOrigBody", "thinkingDemoOrigTransBody"),
 				}).Key("thinking-card-original")
+
+				toolcall.Thinking(d.expFailed, toolcall.ThinkingOptions{
+					OriginalSummary:   readySource,
+					Elapsed:           prop.Str("26.0s"),
+					Succeeded:         prop.True,
+					TranslationFailed: prop.True,
+					NameWidth:         nameWidth,
+					Style:             toolcall.Soft,
+					Detail:            readyBody,
+				}).Key("thinking-card-failed")
 			})
 		})
 	})
+}
+
+// Render short traces on the enclosing card surface.
+func thinkingBody(original, translated string) func(toolcall.TranslationView) {
+	return func(view toolcall.TranslationView) {
+		key := original
+		if view == toolcall.TranslationViewTranslated {
+			key = translated
+		}
+		options := markdown.ReadingMarkdown()
+		options.Theme.FontSize = 13
+		nativemd.View(liveGallery(key), &options).Element.Style(style.Width(style.Fill), style.MinWidth(0))
+	}
 }
 
 func (s *State) toolCallThinkingOwner() *toolCallThinkingDemo {

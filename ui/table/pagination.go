@@ -248,7 +248,8 @@ func Pagination(o PageOptions) ui.Element {
 		})
 
 		button.ActionGroup().Style(s.NoShrink(true)).Children(func() {
-			if !o.More {
+			plan := planMemo.Peek()
+			if plan.ShowPrevious {
 				prev := button.Button(
 					func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "paginationPrevious", nil) },
 					button.Options{
@@ -267,7 +268,7 @@ func Pagination(o PageOptions) ui.Element {
 			}
 
 			nextKey := "paginationNext"
-			if o.More {
+			if plan.NextIsLoadMore {
 				nextKey = "paginationLoadMore"
 			}
 			next := button.LoadingButton(
@@ -317,7 +318,9 @@ var (
 )
 
 // PageNav renders compact 1-based page navigation with previous/next arrows,
-// a centered five-page sliding window, and a spring-animated current-page mark.
+// a centered sliding window of up to five pages, and a spring-animated
+// current-page mark. When space is limited it shows fewer page numbers
+// so the current page and both arrows retain their natural widths.
 // For collections whose total count is unknown, use Pagination with Total < 0
 // or More instead of inventing a synthetic pageCount.
 func PageNav[P prop.IntValue, C prop.IntValue](page P, pageCount C, o PageNavOptions) ui.Element {
@@ -328,7 +331,7 @@ func mountPageNav(readPage, readCount func() int, o PageNavOptions) ui.Element {
 	c := ui.Current()
 
 	root := ui.Row().
-		Style(s.NoShrink(true), s.Align(s.Center), s.Gap(tablecore.PageNavSlotGap)).
+		Style(s.Shrink(1), s.MinWidth(0), s.MaxWidth(s.Percent(100)), s.Justify(s.Center), s.Align(s.Center), s.Gap(tablecore.PageNavSlotGap)).
 		Role(ui.RoleNavigation).
 		Label(func() string {
 			if lbl := prop.ReadText(o.Label); lbl != "" {
@@ -362,29 +365,66 @@ func mountPageNav(readPage, readCount func() int, o PageNavOptions) ui.Element {
 	winHidden := c.WindowHidden()
 	reduced := motion.Reduced()
 
-	planFor := func(inheritedDis bool, peek bool) tablecore.PageNavPlan {
-		var page, count int
-		var busy bool
-		if peek {
-			page = ui.Untrack(readPage)
-			count = ui.Untrack(readCount)
-			busy = readers.PeekBool(o.Busy)
-		} else {
-			page = readPage()
-			count = readCount()
-			busy = prop.ReadBool(o.Busy)
-		}
-		return tablecore.ResolvePageNav(tablecore.PageNavInput{
-			Page:        page,
-			PageCount:   count,
-			Disabled:    inheritedDis,
-			Busy:        busy,
-			HasOnChange: o.OnPageChange != nil,
-		})
-	}
+	currentPage, pageCount := ui.NewMemo(readPage), ui.NewMemo(readCount)
 
+	// Measure the full candidate window independently of the number of
+	// slots that fit. Removing an outer page must not feed back into sizing.
+	measureWindow := func(page, count int) float32 {
+		_ = c.Zoom()
+		_ = c.Locale()
+		tok := tokens.Get()
+		plan := tablecore.ResolvePageNav(tablecore.PageNavInput{Page: page, PageCount: count}, tablecore.PageNavMaxWindow)
+		var slots [tablecore.PageNavMaxWindow]tablecore.PageNavWindowSlot
+		_, n := tablecore.LayoutPageNavSlots(plan, 0, false, nil, &slots)
+		width := tablecore.PageNavSlotSize
+		for _, sl := range slots[:n] {
+			weight := s.Regular
+			if sl.Active {
+				weight = s.Semibold
+			}
+			size := pageNavFontSize(sl.FontTier, tok.Typography)
+			w := measureValueBarTextWidth(c, strconv.Itoa(sl.Page), resolveValueBarFont(tok), size, weight)
+			// Buttons have zero padding and a border on each side.
+			width = max(width, w+2*theme.BorderWidthBase)
+		}
+		return width
+	}
+	slotWidth := ui.NewMemo(func() float32 { return measureWindow(currentPage.Get(), pageCount.Get()) })
+	// Reserve room for the last window even on the first page. That keeps
+	// the available width stable during far jumps and lets a wider parent
+	// restore every slot without waiting for a page change.
+	const arrows = 2*tablecore.PageNavSlotSize + tablecore.PageNavSlotGap
+	lastWidth := ui.NewMemo(func() float32 {
+		count := pageCount.Get()
+		return measureWindow(count, count)
+	})
+	root.Style(s.Width(func() float32 {
+		n := min(pageCount.Get(), tablecore.PageNavMaxWindow)
+		if n <= 0 {
+			return 0
+		}
+		width := max(slotWidth.Get(), lastWidth.Get())
+		return arrows + float32(n)*(width+tablecore.PageNavSlotGap)
+	}))
+	size, windowSize := root.Size(), c.Size()
 	planMemo := ui.NewMemoFunc(func() *tablecore.PageNavPlan {
-		p := planFor(effDis.Get(), false)
+		limit := tablecore.PageNavMaxWindow
+		// Both sizes are in content DIPs. The root describes the last
+		// layout, but the window already reflects a zoom or resize.
+		available, window := size.Get().Width, windowSize.Get().Width
+		if available <= 0 || (window > 0 && window < available) {
+			available = window
+		}
+		if available > 0 {
+			pitch := slotWidth.Get() + tablecore.PageNavSlotGap
+			for limit > 1 && arrows+float32(limit)*pitch > available {
+				limit--
+			}
+		}
+		p := tablecore.ResolvePageNav(tablecore.PageNavInput{
+			Page: currentPage.Get(), PageCount: pageCount.Get(),
+			Disabled: effDis.Get(), Busy: prop.ReadBool(o.Busy), HasOnChange: o.OnPageChange != nil,
+		}, limit)
 		return &p
 	}, func(a, b *tablecore.PageNavPlan) bool { return *a == *b })
 
@@ -392,26 +432,18 @@ func mountPageNav(readPage, readCount func() int, o PageNavOptions) ui.Element {
 	markAnim := ui.NewAnimated(initPlan.MarkTargetX, ui.Animation{Spring: pageNavMarkSpring})
 	beltAnim := ui.NewAnimated(0, ui.Animation{Spring: pageNavBeltSpring})
 	markPosX := ui.NewAnimated(0, ui.Animation{Duration: time.Nanosecond, NonMotion: true})
-	updateMarkPosX := func(markX float32, rtl bool) {
-		if rtl {
-			markPosX.Jump(-markX)
-		} else {
-			markPosX.Jump(markX)
-		}
-	}
-	updateMarkPosX(initPlan.MarkTargetX, rtlReader.Peek())
-
 	var prevPageCount = initPlan.PageCount
+	prevVisible := initPlan.Visible
 	var prevWindowStart = initPlan.WindowStart
 	var prevStill = true
 
-	snapMotion := func(plan tablecore.PageNavPlan, rtl bool) {
+	snapMotion := func(plan tablecore.PageNavPlan) {
 		beltAnim.Stop()
 		beltAnim.Jump(0)
 		markAnim.Stop()
 		markAnim.Jump(plan.MarkTargetX)
-		updateMarkPosX(plan.MarkTargetX, rtl)
 		prevPageCount = plan.PageCount
+		prevVisible = plan.Visible
 		prevWindowStart = plan.WindowStart
 	}
 
@@ -421,7 +453,6 @@ func mountPageNav(readPage, readCount func() int, o PageNavOptions) ui.Element {
 		winHidden bool
 		inView    bool
 		disabled  bool
-		rtl       bool
 	}
 
 	firstMotion := true
@@ -432,25 +463,26 @@ func mountPageNav(readPage, readCount func() int, o PageNavOptions) ui.Element {
 			winHidden: winHidden.Get(),
 			inView:    inView.Get(),
 			disabled:  effDis.Get(),
-			rtl:       rtlReader.Get(),
 		}
 	}, func(raw, _ any) {
 		next := raw.(motionSnap)
 		if next.plan.Empty {
 			prevStill = true
-			snapMotion(next.plan, next.rtl)
+			snapMotion(next.plan)
 			return
 		}
 		still := next.reduced || next.winHidden || next.disabled || !next.inView
 		if firstMotion {
 			firstMotion = false
 			prevStill = still
-			snapMotion(next.plan, next.rtl)
+			snapMotion(next.plan)
 			return
 		}
-		if still || prevStill || next.plan.PageCount != prevPageCount {
+		// A compact belt may have no spare slot for an outgoing page.
+		compact := next.plan.Visible < min(next.plan.PageCount, tablecore.PageNavMaxWindow)
+		if still || prevStill || next.plan.PageCount != prevPageCount || next.plan.Visible != prevVisible || compact {
 			prevStill = still
-			snapMotion(next.plan, next.rtl)
+			snapMotion(next.plan)
 			return
 		}
 		prevStill = false
@@ -474,18 +506,6 @@ func mountPageNav(readPage, readCount func() int, o PageNavOptions) ui.Element {
 			}
 		}
 		markAnim.Set(next.plan.MarkTargetX)
-		updateMarkPosX(markAnim.Peek(), next.rtl)
-	})
-
-	// Mirror logical markAnim + RTL into physical markPosX for pure-paint LivePose.
-	ui.Watch(func() float32 {
-		v := markAnim.Get()
-		if rtlReader.Get() {
-			return -v
-		}
-		return v
-	}, func(v, _ float32) {
-		markPosX.Jump(v)
 	})
 
 	// Precompute slot layouts reactively from (plan, beltX, disabled).
@@ -532,8 +552,58 @@ func mountPageNav(readPage, readCount func() int, o PageNavOptions) ui.Element {
 		return prevTransit
 	}, slices.Equal)
 
+	// Keep spring positions in the kernel's logical pitch. Scale only the
+	// spacing between slots, leaving clip padding and arrow geometry intact.
+	pitchScale := func(w float32) float32 {
+		return (w + tablecore.PageNavSlotGap) / (tablecore.PageNavSlotSize + tablecore.PageNavSlotGap)
+	}
+	bindSlotPose := func(sample func(layoutSnap) (x, alpha float32)) (*ui.Animated, *ui.Animated) {
+		type pose struct{ x, alpha float32 }
+		read := func(peek bool) pose {
+			var l layoutSnap
+			var width float32
+			var rtl bool
+			if peek {
+				l, width, rtl = layoutMemo.Peek(), slotWidth.Peek(), rtlReader.Peek()
+			} else {
+				l, width, rtl = layoutMemo.Get(), slotWidth.Get(), rtlReader.Get()
+			}
+			x, alpha := sample(l)
+			x = tablecore.PageNavClipPadX + (x-tablecore.PageNavClipPadX)*pitchScale(width)
+			if rtl {
+				x = -x
+			}
+			return pose{x, alpha}
+		}
+		initial := read(true)
+		paint := ui.Animation{Duration: time.Nanosecond, NonMotion: true}
+		x, alpha := ui.NewAnimated(initial.x, paint), ui.NewAnimated(initial.alpha, paint)
+		ui.Watch(func() pose { return read(false) }, func(next, _ pose) {
+			x.Jump(next.x)
+			alpha.Jump(next.alpha)
+		})
+		return x, alpha
+	}
+	extraWidth := func() float32 {
+		return float32(planMemo.Get().Visible) * (slotWidth.Get() - tablecore.PageNavSlotSize)
+	}
+
+	// Mirror logical markAnim + RTL into physical markPosX for pure-paint LivePose.
+	ui.Watch(func() float32 {
+		v := markAnim.Get() * pitchScale(slotWidth.Get())
+		if rtlReader.Get() {
+			return -v
+		}
+		return v
+	}, func(v, _ float32) {
+		markPosX.Jump(v)
+	})
+
 	dispatchAction := func(kind tablecore.PageNavActionKind, target int) {
-		plan := planFor(isDisabledNow(), true)
+		plan := tablecore.ResolvePageNav(tablecore.PageNavInput{
+			Page: ui.Untrack(readPage), PageCount: ui.Untrack(readCount),
+			Disabled: isDisabledNow(), Busy: readers.PeekBool(o.Busy), HasOnChange: o.OnPageChange != nil,
+		}, tablecore.PageNavMaxWindow)
 		if next, ok := tablecore.ResolvePageNavAction(plan, kind, target); ok && o.OnPageChange != nil {
 			o.OnPageChange(next)
 		}
@@ -556,10 +626,10 @@ func mountPageNav(readPage, readCount func() int, o PageNavOptions) ui.Element {
 				func() { dispatchAction(tablecore.PageNavPrevious, 0) },
 			)
 
-			// Sliding five-page viewport.
+			// Sliding page viewport.
 			ui.Box().Style(
 				s.NoShrink(true),
-				s.Width(func() float32 { return planMemo.Get().ViewportW }),
+				s.Width(func() float32 { return planMemo.Get().ViewportW + extraWidth() }),
 				s.Height(tablecore.PageNavSlotSize),
 				s.ZIndex(0),
 			).Children(func() {
@@ -568,7 +638,7 @@ func mountPageNav(readPage, readCount func() int, o PageNavOptions) ui.Element {
 					s.Position(s.Absolute),
 					s.InsetStart(0),
 					s.Top(0),
-					s.Width(tablecore.PageNavSlotSize),
+					s.Width(slotWidth.Get),
 					s.Height(tablecore.PageNavSlotSize),
 					s.Radius(theme.RadiusPill),
 					s.ZIndex(-1),
@@ -602,7 +672,7 @@ func mountPageNav(readPage, readCount func() int, o PageNavOptions) ui.Element {
 					s.Position(s.Absolute),
 					s.InsetStart(-tablecore.PageNavClipPadX),
 					s.Top(-tablecore.PageNavClipPadY),
-					s.Width(func() float32 { return planMemo.Get().ClipW }),
+					s.Width(func() float32 { return planMemo.Get().ClipW + extraWidth() }),
 					s.Height(func() float32 { return planMemo.Get().ClipH }),
 					s.Overflow(s.Clip),
 				).HitTest(pageNavNoHitTest).Children(func() {
@@ -618,46 +688,16 @@ func mountPageNav(readPage, readCount func() int, o PageNavOptions) ui.Element {
 						fontTierMemo := ui.NewMemo(func() tablecore.PageNavFontTier {
 							return findTransit(layoutMemo.Get()).FontTier
 						})
-						type transitPose struct {
-							startX float32
-							alpha  float32
-							rtl    bool
-						}
-						readTransitPose := func(peek bool) transitPose {
-							var l layoutSnap
-							var rtl bool
-							if peek {
-								l = layoutMemo.Peek()
-								rtl = rtlReader.Peek()
-							} else {
-								l = layoutMemo.Get()
-								rtl = rtlReader.Get()
-							}
+						posX, opAnim := bindSlotPose(func(l layoutSnap) (float32, float32) {
 							sl := findTransit(l)
-							return transitPose{startX: sl.StartX, alpha: sl.Alpha, rtl: rtl}
-						}
-						posX := ui.NewAnimated(0, ui.Animation{Duration: time.Nanosecond, NonMotion: true})
-						opAnim := ui.NewAnimated(1, ui.Animation{Duration: time.Nanosecond, NonMotion: true})
-						syncTransit := func(p transitPose) {
-							if p.rtl {
-								posX.Jump(-p.startX)
-							} else {
-								posX.Jump(p.startX)
-							}
-							opAnim.Jump(p.alpha)
-						}
-						syncTransit(readTransitPose(true))
-						ui.Watch(func() transitPose {
-							return readTransitPose(false)
-						}, func(next, _ transitPose) {
-							syncTransit(next)
+							return sl.StartX, sl.Alpha
 						})
 
 						ui.Box().Style(
 							s.Position(s.Absolute),
 							s.InsetStart(0),
-							s.Top(tablecore.PageNavClipPadY),
-							s.Width(tablecore.PageNavSlotSize),
+							s.Top(findTransit(layoutMemo.Peek()).TopY),
+							s.Width(slotWidth.Get),
 							s.Height(tablecore.PageNavSlotSize),
 							s.Align(s.Center),
 							s.Justify(s.Center),
@@ -705,44 +745,12 @@ func mountPageNav(readPage, readCount func() int, o PageNavOptions) ui.Element {
 								accessHidden: sl.AccessHidden,
 							}
 						})
-						type slotPose struct {
-							startX     float32
-							alpha      float32
-							hasOpacity bool
-							rtl        bool
-						}
-						readSlotPose := func(peek bool) slotPose {
-							var l layoutSnap
-							var rtl bool
-							if peek {
-								l = layoutMemo.Peek()
-								rtl = rtlReader.Peek()
-							} else {
-								l = layoutMemo.Get()
-								rtl = rtlReader.Get()
-							}
+						posX, opAnim := bindSlotPose(func(l layoutSnap) (float32, float32) {
 							sl := findWindow(l)
-							return slotPose{startX: sl.StartX, alpha: sl.Alpha, hasOpacity: sl.HasOpacity, rtl: rtl}
-						}
-						posX := ui.NewAnimated(0, ui.Animation{Duration: time.Nanosecond, NonMotion: true})
-						opAnim := ui.NewAnimated(1, ui.Animation{Duration: time.Nanosecond, NonMotion: true})
-						syncSlot := func(p slotPose) {
-							if p.rtl {
-								posX.Jump(-p.startX)
-							} else {
-								posX.Jump(p.startX)
+							if !sl.HasOpacity {
+								return sl.StartX, 1
 							}
-							if p.hasOpacity {
-								opAnim.Jump(p.alpha)
-							} else {
-								opAnim.Jump(1)
-							}
-						}
-						syncSlot(readSlotPose(true))
-						ui.Watch(func() slotPose {
-							return readSlotPose(false)
-						}, func(next, _ slotPose) {
-							syncSlot(next)
+							return sl.StartX, sl.Alpha
 						})
 
 						btn := button.Button(strconv.Itoa(page), button.Options{
@@ -756,8 +764,8 @@ func mountPageNav(readPage, readCount func() int, o PageNavOptions) ui.Element {
 						btn.Style(
 							s.Position(s.Absolute),
 							s.InsetStart(0),
-							s.Top(tablecore.PageNavClipPadY),
-							s.Width(tablecore.PageNavSlotSize),
+							s.Top(findWindow(layoutMemo.Peek()).TopY),
+							s.Width(slotWidth.Get),
 							s.Height(tablecore.PageNavSlotSize),
 							s.Padding(0),
 							s.Align(s.Center),

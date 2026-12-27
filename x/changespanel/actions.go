@@ -433,24 +433,33 @@ func measureChangesStatsColumnWidth(c *ui.Context, state *State, tok theme.Token
 	return float32(math.Ceil(float64(maxW)))
 }
 
-func syncChangeDiffEntry(entry *changeDiffEntry, file File, layout editor.DiffLayout, state *State, prefs *Prefs) (float32, bool) {
+func syncChangeDiffEntry(entry *changeDiffEntry, file File, source reviewSource, large bool, layout editor.DiffLayout, state *State, prefs *Prefs) (float32, bool) {
 	ignoreWS := prefs != nil && prefs.IgnoreWhitespace
 	wrapLines := prefs != nil && prefs.WrapLines
 	changed := false
 	key := makeChangesDiffKey(file, ignoreWS)
-	if !entry.synced || entry.diffKey != key {
-		if entry.synced && state.draft != nil && state.draft.fileKey == entry.key && entry.diffKey.ContentChanged(key) {
-			clearInlineDraft(state)
-		}
-		oldSrc, newSrc := file.OldText, file.NewText
+	replace := !entry.synced || entry.source.reviewTarget != source.reviewTarget || entry.diffKey.ContentChanged(key)
+	if replace || entry.diffKey.IgnoreWhitespace != ignoreWS {
+		oldSrc := file.OldText
 		if ignoreWS {
-			oldSrc, newSrc = textdiffcore.AlignIgnoreWhitespace(oldSrc, newSrc)
+			oldSrc, _ = textdiffcore.AlignIgnoreWhitespace(oldSrc, file.NewText)
 		}
-		panelchrome.SyncReadOnlyDiffBuffers(&entry.state, file.Path, file.Language, oldSrc, newSrc)
-		entry.diffKey = key
-		entry.synced = true
+		if replace {
+			entry.source = source
+			entry.state.SetSelectedLines(editor.DiffLineRange{}, false)
+			panelchrome.SyncReadOnlyDiffBuffers(&entry.state, file.Path, file.Language, oldSrc, file.NewText)
+		} else {
+			// Alignment preserves line numbers. Keep the native viewer and its selection.
+			entry.state.Old.Reset(oldSrc)
+		}
 		changed = true
 	}
+	if !replace && entry.diffKey.Language != key.Language {
+		setDiffLanguage(&entry.state, file.Path, file.Language)
+		changed = true
+	}
+	entry.diffKey = key
+	entry.synced = true
 	if entry.state.Editable {
 		entry.state.Editable = false
 		changed = true
@@ -477,7 +486,7 @@ func syncChangeDiffEntry(entry *changeDiffEntry, file File, layout editor.DiffLa
 		changed = true
 	}
 
-	if state.isEntryLarge(entry.key, file) {
+	if large {
 		if entry.state.FitContent || entry.state.NoScrollbars {
 			entry.state.FitContent = false
 			entry.state.NoScrollbars = false

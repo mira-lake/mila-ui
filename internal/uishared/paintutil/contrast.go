@@ -9,7 +9,7 @@ import (
 // Otherwise it moves the RGB toward a high-contrast pole, retaining as much
 // of the preferred hue as possible. The fallback can supply a closer endpoint
 // on that side of the backdrop. If the requested ratio is impossible, the
-// higher-contrast black or white pole is returned.
+// higher-contrast black or white pole is returned. Resolve symbolic colors first.
 func FitInk(preferred, backdrop s.Color, minContrast float64, fallback s.Color) s.Color {
 	passes := func(c s.Color) bool { return theme.ContrastRatio(c, backdrop) >= minContrast }
 	if passes(preferred) {
@@ -44,6 +44,7 @@ func FitInk(preferred, backdrop s.Color, minContrast float64, fallback s.Color) 
 
 // FitAnimatedInk chooses the more readable of offInk and onInk against the
 // current opaque animation surface, fitting its hue when both inks miss the floor.
+// Resolve symbolic colors first.
 func FitAnimatedInk(surface, offInk, onInk s.Color, minContrast float64) s.Color {
 	preferred := theme.ContrastInk(surface, offInk, onInk)
 	return FitInk(preferred, surface, minContrast, s.Transparent)

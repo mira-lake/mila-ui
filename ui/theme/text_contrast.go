@@ -20,7 +20,7 @@ func (surf SurfaceTokens) inkContrastReference(lightInk bool) s.Color {
 	return ref
 }
 
-func (t Tokens) floatingTextFloor() float64 {
+func (t *Tokens) floatingTextFloor() float64 {
 	if t.Mode == AppearanceDark && t.HighContrast && t.Surface.Overlay.A < 255 {
 		// Leave room for rounding when the renderer composites the tint.
 		return ContrastAAA + .25
@@ -28,7 +28,7 @@ func (t Tokens) floatingTextFloor() float64 {
 	return ContrastNormalText
 }
 
-func (t *Tokens) adjustNeutralText() {
+func (t *Tokens) adjustNeutralText(customSurface bool) (hotMuted, selectedMuted s.Color) {
 	surf := t.Surface
 	lightInk := t.Mode != AppearanceLight
 	var surfaces [9]designcore.Backdrop
@@ -78,18 +78,24 @@ func (t *Tokens) adjustNeutralText() {
 	}
 	sel := t.Selection
 	selectionFaces := appendTextWashes(layered[:0], rest, [3]s.Color{sel.Surface, sel.SurfaceHover, sel.SurfacePressed})
+	// Rows share these faces but keep the quieter supporting ink at rest.
+	hotMuted = fitTextInk(t.Text.Muted, interactive, lightInk)
+	selectedMuted = fitTextInk(t.Text.Muted, selectionFaces, lightInk)
 	t.Selection.Text = fitTextInk(sel.Text, selectionFaces, lightInk)
 	selectionFaces = append(selectionFaces, rest...)
 	floor := controlBoundaryFloor(t.HighContrast)
 	t.Selection.Border = nativeFitter.FitInk(sel.Border, selectionFaces, lightInk, floor)
 	t.Selection.Mark = nativeFitter.FitInk(sel.Mark, selectionFaces, lightInk, floor)
 
-	if surf.Overlay.A < 255 {
-		t.adjustTranslucentToneText(rest, lightInk)
+	if customSurface || surf.Overlay.A < 255 {
+		t.Action.InlineText = fitTextInk(t.Action.InlineText, rest, lightInk)
+		t.Action.InlineHover = fitTextInk(t.Action.InlineHover, rest, lightInk)
+		t.adjustToneText(rest, lightInk)
 	}
+	return hotMuted, selectedMuted
 }
 
-func (t *Tokens) adjustTranslucentToneText(bases []designcore.Backdrop, lightInk bool) {
+func (t *Tokens) adjustToneText(bases []designcore.Backdrop, lightInk bool) {
 	var layered [21]designcore.Backdrop
 	for _, tone := range [...]*Tone{
 		&t.Accent.Brand, &t.Accent.Blue, &t.Accent.Indigo, &t.Accent.Purple,
@@ -98,6 +104,7 @@ func (t *Tokens) adjustTranslucentToneText(bases []designcore.Backdrop, lightInk
 	} {
 		faces := appendTextWashes(layered[:0], bases, [3]s.Color{tone.Surface, tone.SurfaceHover, tone.SurfacePressed})
 		tone.Text = fitTextInk(tone.Text, faces, lightInk)
+		tone.Mark = nativeFitter.FitInk(tone.Mark, bases, lightInk, ContrastNonText)
 	}
 	faces := appendTextWashes(layered[:0], bases, [3]s.Color{t.Brand.Surface})
 	t.Brand.Text = fitTextInk(t.Brand.Text, faces, lightInk)

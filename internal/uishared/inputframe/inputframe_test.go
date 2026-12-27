@@ -1,12 +1,14 @@
 package inputframe
 
 import (
+	"bytes"
 	"testing"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/internaltest"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -231,6 +233,9 @@ func TestPropBoolReaderAndDisabledRelay(t *testing.T) {
 	before := relayedReads
 	alive = false
 	src.Set(true)
+	if relay.Peek() != relay.Get() {
+		t.Error("stopped relay sampled the live source")
+	}
 	tt.Frame()
 	if relayedReads != before {
 		t.Errorf("relay should not write signal after alive=false; reads went %d -> %d", before, relayedReads)
@@ -462,18 +467,46 @@ func TestDisabledRelayRebind(t *testing.T) {
 	ui.TakeTurn(t)
 	a, b := ui.NewSignal(false), ui.NewSignal(false)
 	var r *DisabledRelay
+	var reads int
 	tt := ui.NewTester(func() {
 		r = NewDisabledRelay()
-		r.Bind(a, nil)
+		r.Bind(readers.Pair[bool]{Read: func() bool { reads++; return a.Get() }, Sample: a.Peek}, nil)
 		r.Bind(b, nil)
 	}, 80, 40)
 	defer tt.Close()
+	tt.Frame()
+	reads = 0
 	for _, v := range []bool{true, false} {
 		a.Set(v)
 		b.Set(!v)
 		tt.Frame()
+		if reads != 0 {
+			t.Errorf("old source read %d times", reads)
+		}
 		if got := r.Get(); got != b.Peek() || got != r.Peek() {
 			t.Errorf("Get=%t Peek=%t current source=%t", got, r.Peek(), b.Peek())
 		}
+	}
+}
+
+func TestGroupedFieldRadius(t *testing.T) {
+	ui.TakeTurn(t)
+	tok := theme.Resolve(theme.AppearanceLight, false)
+	for _, size := range []theme.ControlSize{theme.ControlMini, theme.ControlCompact, theme.ControlMedium} {
+		f := FieldFrame{Tokens: tok, Appearance: Outlined, Left: true, Right: true, Radius: FieldRadius(tok, size), Background: tok.Text.Primary}
+		tt := ui.NewTester(func() {
+			ui.Column().Style(s.Width(80), s.Gap(0)).Children(func() {
+				for _, grouped := range []bool{false, true} {
+					f.Grouped = grouped
+					NewFieldFrame().Style(f.Layout(32, false, s.BorderColor(f.Background)))
+				}
+			})
+		}, 80, 64)
+		img := tt.Image()
+		half := len(img.Pix) / 2
+		if half == 0 || !bytes.Equal(img.Pix[:half], img.Pix[half:]) {
+			t.Errorf("size %v single-item group changed field corners", size)
+		}
+		tt.Close()
 	}
 }
