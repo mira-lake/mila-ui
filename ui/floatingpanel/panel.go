@@ -698,7 +698,6 @@ func mountPanelState(d panelStateDeps) {
 				finishExit(closingGen)
 			})
 			if needFocus {
-				ui.Flush()
 				requestCloseFocus(st, d.opts.FallbackFocus, firstFocus)
 			}
 			return
@@ -706,7 +705,6 @@ func mountPanelState(d panelStateDeps) {
 		stopExitTimer()
 		if presentSig.Peek() {
 			presentSig.Set(false)
-			ui.Flush()
 		}
 		if needFocus {
 			requestCloseFocus(st, d.opts.FallbackFocus, firstFocus)
