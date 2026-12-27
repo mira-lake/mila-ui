@@ -1,6 +1,7 @@
 package table
 
 import (
+	"slices"
 	"sync"
 	"time"
 
@@ -44,8 +45,9 @@ func observeTableDisabled(host ui.Element) ui.Reader[bool] {
 
 type tableEntranceClock struct {
 	core      tablecore.EntranceClock
-	started   bool
-	key       string
+	live      map[string]int
+	retired   []string
+	evicted   bool
 	createdAt time.Time
 	reduced   ui.Reader[bool]
 	// Keep newly virtualized cells settled until a live key changes.
@@ -53,12 +55,42 @@ type tableEntranceClock struct {
 }
 
 func (tc *tableEntranceClock) sample(shared bool, cell *tablecore.EntranceCellState, now time.Time, in tablecore.EntranceSampleInput) (float32, time.Duration) {
-	p, d := tablecore.SampleEntrance(&tc.core, shared, cell, now, in)
-	if !tc.started || (!in.ReduceMotion && tc.key != in.EntranceKey) || in.WindowInstant {
-		tc.started = true
-		tc.key = in.EntranceKey
+	return tablecore.SampleEntrance(&tc.core, shared, cell, now, in)
+}
+
+// Keep mounted keys and a small history across gaps between virtual rows.
+// Live key changes can start a fresh generation even when a key is reused.
+func (tc *tableEntranceClock) join(key string, replay bool) {
+	if tc.live == nil {
+		tc.live = make(map[string]int)
 	}
-	return p, d
+	if tc.live[key] == 0 {
+		if i := slices.Index(tc.retired, key); i >= 0 {
+			tc.retired = slices.Delete(tc.retired, i, i+1)
+		}
+		if replay {
+			delete(tc.core, key)
+		}
+	}
+	tc.live[key]++
+}
+
+func (tc *tableEntranceClock) leave(key string) {
+	tc.live[key]--
+	if tc.live[key] > 0 {
+		return
+	}
+	delete(tc.live, key)
+	if _, ok := tc.core[key]; !ok {
+		return
+	}
+	const maxRetiredKeys = 64
+	if len(tc.retired) == maxRetiredKeys {
+		tc.evicted = true
+		delete(tc.core, tc.retired[0])
+		tc.retired = slices.Delete(tc.retired, 0, 1)
+	}
+	tc.retired = append(tc.retired, key)
 }
 
 type activeTableCellScope struct {
@@ -138,6 +170,7 @@ func normalizeEntranceInput(rowIndex int, key string, dur, stagger time.Duration
 // the frame tick, while still advancing elapsed time if the host or its
 // enclosing Table sat hidden past the first frame.
 type entranceOrigin struct {
+	key       string
 	pending   time.Time
 	needStamp bool
 }
@@ -152,18 +185,27 @@ func (o *entranceOrigin) init(
 	dur, stagger time.Duration,
 	cellInst, winInst bool,
 ) float32 {
+	if shared {
+		o.key = key
+		clock.join(key, false)
+		ui.OnCleanup(func() { clock.leave(o.key) })
+	}
+	_, known := clock.core[key]
 	winInst = winInst || clock.skipInitial
 	o.pending = c.Now()
-	if shared && !clock.started && !clock.createdAt.IsZero() {
+	// Once history rolls over, a newly mounted key may be an old virtual
+	// row. Use the table origin for misses. Live key changes stamp separately.
+	useTableOrigin := shared && (len(clock.core) == 0 || clock.evicted) && !clock.createdAt.IsZero()
+	if useTableOrigin {
 		o.pending = clock.createdAt
 	}
 	o.needStamp = true
-	if winInst || cellInst || (shared && clock.started && clock.key == key) {
+	if winInst || cellInst || (shared && known) {
 		p, _ := clock.sample(shared, cell, c.Now(), normalizeEntranceInput(rowIndex, key, dur, stagger, cellInst, winInst))
 		o.needStamp = false
 		return p
 	}
-	if shared && !clock.started && !clock.createdAt.IsZero() && motion.EntranceDelayed(clock.createdAt, c.Now()) {
+	if useTableOrigin && motion.EntranceDelayed(clock.createdAt, c.Now()) {
 		_, _ = clock.sample(shared, cell, clock.createdAt, normalizeEntranceInput(rowIndex, key, dur, stagger, false, false))
 		p, _ := clock.sample(shared, cell, c.Now(), normalizeEntranceInput(rowIndex, key, dur, stagger, cellInst, winInst))
 		o.needStamp = false
@@ -182,6 +224,11 @@ func (o *entranceOrigin) sample(
 	dur, stagger time.Duration,
 	cellInst, winInst bool,
 ) (float32, time.Duration) {
+	if shared && key != o.key {
+		clock.leave(o.key)
+		o.key = key
+		clock.join(key, true)
+	}
 	if o.needStamp && !winInst && !cellInst {
 		o.needStamp = false
 		if motion.EntranceDelayed(o.pending, now) {

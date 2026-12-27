@@ -65,7 +65,9 @@ const (
 // Task is a caller-owned snapshot of one background job. The component never
 // mutates tasks, runs timers, or performs I/O.
 type Task struct {
-	// ID uniquely identifies the task for action callbacks and stable row keying.
+	// ID must be stable, non-empty and unique for independent row actions.
+	// Checks for changes during a press cannot distinguish duplicate IDs
+	// for the caller.
 	ID string
 	// Title is the primary visible task heading.
 	Title string
@@ -188,11 +190,11 @@ type Options struct {
 	Flat bool
 	// CompactMaxHeight caps the [Panel] task list height in DIPs when not full-height (default 212).
 	CompactMaxHeight float32
-	// OnOpen runs with the task ID when the user opens a task whose CanOpen is true.
+	// OnOpen receives the stable, unique [Task.ID] when the user opens a task whose CanOpen is true.
 	OnOpen func(id string)
-	// OnStop runs with the task ID when the user stops a task whose CanStop is true.
+	// OnStop receives the stable, unique [Task.ID] when the user stops a task whose CanStop is true.
 	OnStop func(id string)
-	// OnDismiss runs with the task ID when the user dismisses a task whose CanDismiss is true.
+	// OnDismiss receives the stable, unique [Task.ID] when the user dismisses a task whose CanDismiss is true.
 	OnDismiss func(id string)
 	// OnClearFinished runs when the user activates the clear-finished footer action.
 	OnClearFinished func()
@@ -265,22 +267,22 @@ type taskActionTarget struct {
 // visitTaskRows groups rows by priority, preserving host order within a group.
 // Row keys count IDs in display order. Action targets count them in host order
 // and keep a fingerprint when a task lacks a unique ID.
-func visitTaskRows(tasks []Task, visit func(task Task, rowKey taskRowKey, target taskActionTarget)) {
+func visitTaskRows(tasks []Task, visit func(index int, rowKey taskRowKey, target taskActionTarget)) {
 	type occurrences struct{ total, source, display int }
 	byID := make(map[string]occurrences, len(tasks))
 	ordered := true
-	hasNonUniqueID := false
+	hasDuplicates := false
 	for i, task := range tasks {
 		n := byID[task.ID]
 		n.total++
 		byID[task.ID] = n
-		hasNonUniqueID = hasNonUniqueID || task.ID == "" || n.total > 1
+		hasDuplicates = hasDuplicates || n.total > 1
 		if i > 0 && tasks[i-1].Status.priority() > task.Status.priority() {
 			ordered = false
 		}
 	}
 	var matches map[taskFingerprint]int
-	if hasNonUniqueID {
+	if hasDuplicates {
 		matches = make(map[taskFingerprint]int)
 		for _, task := range tasks {
 			if task.ID == "" || byID[task.ID].total > 1 {
@@ -289,11 +291,11 @@ func visitTaskRows(tasks []Task, visit func(task Task, rowKey taskRowKey, target
 		}
 	}
 	targetFor := func(task Task, key taskRowKey) taskActionTarget {
-		if !hasNonUniqueID || task.ID != "" && byID[task.ID].total == 1 {
+		if task.ID != "" && (!hasDuplicates || byID[task.ID].total == 1) {
 			return taskActionTarget{key: key}
 		}
 		facts := fingerprint(task)
-		return taskActionTarget{key: key, fingerprint: facts, nonUnique: true, ambiguous: matches[facts] != 1}
+		return taskActionTarget{key: key, fingerprint: facts, nonUnique: true, ambiguous: matches[facts] > 1}
 	}
 	nextOccurrence := func(id string) int {
 		n := byID[id]
@@ -306,28 +308,34 @@ func visitTaskRows(tasks []Task, visit func(task Task, rowKey taskRowKey, target
 		return index
 	}
 	if ordered {
-		for _, task := range tasks {
+		for i, task := range tasks {
 			key := taskRowKey{id: task.ID, occurrence: nextOccurrence(task.ID)}
-			visit(task, key, targetFor(task, key))
+			visit(i, key, targetFor(task, key))
 		}
 		return
 	}
-	sourceOccurrences := make([]int, len(tasks))
-	for i, task := range tasks {
-		n := byID[task.ID]
-		if n.total == 1 {
-			continue
+	var sourceOccurrences []int
+	if hasDuplicates {
+		sourceOccurrences = make([]int, len(tasks))
+		for i, task := range tasks {
+			n := byID[task.ID]
+			if n.total == 1 {
+				continue
+			}
+			sourceOccurrences[i] = n.source
+			n.source++
+			byID[task.ID] = n
 		}
-		sourceOccurrences[i] = n.source
-		n.source++
-		byID[task.ID] = n
 	}
 	for prio := 0; prio <= 6; prio++ {
 		for i, task := range tasks {
 			if task.Status.priority() == prio {
 				rowKey := taskRowKey{id: task.ID, occurrence: nextOccurrence(task.ID)}
-				target := taskRowKey{id: task.ID, occurrence: sourceOccurrences[i]}
-				visit(task, rowKey, targetFor(task, target))
+				target := rowKey
+				if sourceOccurrences != nil {
+					target.occurrence = sourceOccurrences[i]
+				}
+				visit(i, rowKey, targetFor(task, target))
 			}
 		}
 	}
@@ -433,11 +441,6 @@ func (m *monitor) statusLabel(s TaskStatus) string {
 		return i18n.TextFor(m.locale(), "taskMonitorStatusCompleted", nil)
 	case TaskFailed:
 		return i18n.TextFor(m.locale(), "taskMonitorStatusFailed", nil)
-	case TaskCanceled:
-		if m.ProcessMode {
-			return i18n.TextFor(m.locale(), "taskMonitorProcessStatusCanceled", nil)
-		}
-		return i18n.TextFor(m.locale(), "taskMonitorStatusCanceled", nil)
 	default:
 		if m.ProcessMode {
 			return i18n.TextFor(m.locale(), "taskMonitorProcessStatusCanceled", nil)

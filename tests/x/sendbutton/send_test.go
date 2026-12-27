@@ -714,3 +714,154 @@ func TestKeyboardActivationGuards(t *testing.T) {
 		}
 	}
 }
+
+func TestSendButtonTargetCapture(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		key  ui.Key
+		mods ui.Modifiers
+		want int
+	}{
+		{"Space", ui.KeySpace, 0, 1}, {"Enter", ui.KeyEnter, 0, 1}, {"modified", ui.KeySpace, ui.Shift, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			captures, checks, sends := 0, 0, 0
+			h := testkit.New(t, func() {
+				sendbutton.Button(sendbutton.Options{Labels: sendLabels(), OnSend: func() { sends++ }, CaptureTarget: func() func() bool {
+					captures++
+					return func() bool { checks++; return true }
+				}})
+			})
+			h.MustFocus("Send message")
+			h.KeyPress(tc.mods, tc.key)
+			h.KeyRepeat(tc.mods, tc.key)
+			h.KeyRelease(tc.mods, tc.key)
+			if captures != tc.want || checks != tc.want || sends != tc.want {
+				t.Fatalf("captures=%d checks=%d sends=%d", captures, checks, sends)
+			}
+		})
+	}
+}
+
+func TestSendButtonUnavailableSkipsHost(t *testing.T) {
+	for _, state := range []string{"empty", "submitting", "hidden", "inactive", "disabled"} {
+		t.Run(state, func(t *testing.T) {
+			calls := 0
+			disabled := ui.NewSignal(false)
+			status := sendbutton.Idle
+			label := "Send message"
+			if state == "submitting" {
+				label = "Sending message"
+				status = sendbutton.Submitting
+			}
+			h := testkit.New(t, func() {
+				sendbutton.Button(sendbutton.Options{
+					Labels: sendLabels(), Empty: prop.Flag(state == "empty"),
+					Status: func() sendbutton.Status { return status },
+					OnSend: func() { calls++ },
+					CaptureTarget: func() func() bool {
+						calls++
+						return func() bool { calls++; return true }
+					},
+				}).Disabled(disabled)
+			})
+			h.Key(0, ui.KeyTab)
+			pt := h.MustFind(label)
+			switch state {
+			case "hidden":
+				h.SetWindowHidden(true)
+			case "inactive":
+				h.SetWindowActive(false)
+			case "disabled":
+				disabled.Set(true)
+				h.Frame()
+			}
+			h.Key(0, ui.KeyEnter)
+			h.Key(0, ui.KeySpace)
+			h.ClickAt(pt.Center())
+			if calls != 0 {
+				t.Fatalf("host calls=%d", calls)
+			}
+		})
+	}
+}
+
+func TestSendButtonWindowChangeCancelsPress(t *testing.T) {
+	for _, state := range []string{"hidden", "inactive"} {
+		t.Run(state, func(t *testing.T) {
+			checks, sends := 0, 0
+			h := testkit.New(t, func() {
+				sendbutton.Button(sendbutton.Options{
+					Labels:        sendLabels(),
+					OnSend:        func() { sends++ },
+					CaptureTarget: func() func() bool { return func() bool { checks++; return true } },
+				})
+			})
+			pt := h.MustFind("Send message").Center()
+			h.Press(pt, 0)
+			if state == "hidden" {
+				h.SetWindowHidden(true)
+				h.SetWindowHidden(false)
+			} else {
+				h.SetWindowActive(false)
+				h.SetWindowActive(true)
+			}
+			h.Release(pt)
+			if checks != 0 || sends != 0 {
+				t.Fatalf("stale press checks=%d sends=%d", checks, sends)
+			}
+			h.ClickAt(pt)
+			if checks != 1 || sends != 1 {
+				t.Fatalf("fresh press checks=%d sends=%d", checks, sends)
+			}
+		})
+	}
+}
+
+func TestSendButtonTargetCheckCannotRedirectAction(t *testing.T) {
+	for _, path := range []string{"pointer", "enter", "space"} {
+		t.Run(path, func(t *testing.T) {
+			status := ui.NewSignal(sendbutton.Idle)
+			h := testkit.New(t, func() {
+				sendbutton.Button(sendbutton.Options{
+					Labels: sendLabels(), Status: status.Get,
+					CaptureTarget: func() func() bool {
+						return func() bool { status.Set(sendbutton.Streaming); return true }
+					},
+					OnSend: func() { t.Error("sent after action changed") },
+					OnStop: func() { t.Error("redirected to stop") },
+				})
+			})
+			h.MustFocus("Send message")
+			switch path {
+			case "pointer":
+				h.MustClick("Send message")
+			case "enter":
+				h.Key(0, ui.KeyEnter)
+			case "space":
+				h.Key(0, ui.KeySpace)
+			}
+			if status.Peek() != sendbutton.Streaming {
+				t.Fatal("target not checked")
+			}
+		})
+	}
+}
+
+func TestSendButtonPointerDuringSpace(t *testing.T) {
+	captures, sends := 0, 0
+	h := testkit.New(t, func() {
+		sendbutton.Button(sendbutton.Options{
+			Labels:        sendLabels(),
+			OnSend:        func() { sends++ },
+			CaptureTarget: func() func() bool { captures++; return nil },
+		})
+	})
+	h.MustFocus("Send message")
+	h.KeyPress(0, ui.KeySpace)
+	h.MustClick("Send message")
+	h.KeyRelease(0, ui.KeySpace)
+	if captures != 2 || sends != 2 {
+		t.Fatalf("overlapping activations captures=%d sends=%d", captures, sends)
+	}
+}

@@ -14,15 +14,19 @@ import (
 const (
 	valueBarStaggerMaxRows      = 8
 	valueBarMaxInferredDecimals = 9
+	// Bound automatic inference and the amount of affix text copied per frame.
+	maxReadoutBytes = 4096
+	// A finite float64 needs at most 309 integer digits and 102 commas.
+	maxNumberBytes = 309 + 102 + 1 + valueBarMaxInferredDecimals
 )
 
-// EntranceClock stores the generation origin shared across cells in one table
-// (or owned by a standalone cell when outside a keyed Table).
-type EntranceClock struct {
-	initialized bool
-	settled     bool
-	entranceKey string
-	startedAt   time.Time
+// EntranceClock stores one origin per generation. The table owns retention
+// across virtualized mounts. An unshared clock keeps only its current key.
+type EntranceClock map[string]entranceGeneration
+
+type entranceGeneration struct {
+	startedAt time.Time
+	settled   bool
 }
 
 // EntranceCellState tracks per-cell entrance generation, captured generation
@@ -34,6 +38,7 @@ type EntranceCellState struct {
 	startedAt   time.Time
 	initialized bool
 	hasStart    bool
+	active      bool
 }
 
 // EntranceSampleInput configures one sample of a value-bar entrance clock.
@@ -57,37 +62,45 @@ type EntranceSampleInput struct {
 // hosts never restart peers. WindowInstant (and local ReduceMotion on an
 // unshared cell clock) immediately settles the clock for the active generation.
 func SampleEntrance(clock *EntranceClock, shared bool, cell *EntranceCellState, now time.Time, in EntranceSampleInput) (progress float32, delay time.Duration) {
-	newGeneration := true
+	key := in.EntranceKey
 	if cell != nil {
-		newGeneration = !cell.initialized || cell.entranceKey != in.EntranceKey
-		if newGeneration {
-			*cell = EntranceCellState{initialized: true, entranceKey: in.EntranceKey}
+		if !cell.initialized || cell.entranceKey != key {
+			*cell = EntranceCellState{initialized: true, entranceKey: key}
 		} else if cell.maxProgress >= 1 && !in.WindowInstant {
 			return 1, 0
 		}
 	}
 
+	var gen entranceGeneration
 	if clock != nil {
-		snapClock := in.WindowInstant || (!shared && in.ReduceMotion)
-		// The first host establishes the origin even if it opts out. After
-		// that, an unchanged or locally reduced host cannot restart its peers.
-		if !clock.initialized || (newGeneration && (snapClock || !in.ReduceMotion) && clock.entranceKey != in.EntranceKey) {
-			*clock = EntranceClock{initialized: true, entranceKey: in.EntranceKey, startedAt: now}
+		if *clock == nil {
+			*clock = make(EntranceClock)
 		}
-		if snapClock {
-			clock.settled = true
-			clock.startedAt = time.Time{}
+		var ok bool
+		gen, ok = (*clock)[key]
+		if !ok {
+			if !shared {
+				clear(*clock)
+			}
+			gen.startedAt = now
+			(*clock)[key] = gen
+		}
+		if in.WindowInstant || (!shared && in.ReduceMotion) {
+			gen = entranceGeneration{settled: true}
+			for k := range *clock {
+				(*clock)[k] = gen
+			}
 		}
 	}
 
-	if in.WindowInstant || in.ReduceMotion || clock == nil || clock.settled {
+	if in.WindowInstant || in.ReduceMotion || clock == nil || gen.settled {
 		if cell != nil {
 			cell.maxProgress = 1
 		}
 		return 1, 0
 	}
 
-	origin := clock.startedAt
+	origin := gen.startedAt
 	if cell != nil {
 		if cell.hasStart {
 			origin = cell.startedAt
@@ -100,7 +113,9 @@ func SampleEntrance(clock *EntranceClock, shared bool, cell *EntranceCellState, 
 	stagger := valueBarEntranceDelay(in.RowIndex, in.Stagger)
 	elapsed := max(0, now.Sub(origin))
 	if elapsed < stagger {
-		delay = stagger - elapsed
+		if cell == nil || !cell.active {
+			delay = stagger - elapsed
+		}
 	} else if active := elapsed - stagger; in.Duration > 0 && active < in.Duration {
 		u := float32(float64(active) / float64(in.Duration))
 		progress = kernelbase.Clamp01(ValueBarEase(u))
@@ -109,6 +124,7 @@ func SampleEntrance(clock *EntranceClock, shared bool, cell *EntranceCellState, 
 	}
 
 	if cell != nil {
+		cell.active = delay == 0
 		progress = max(progress, cell.maxProgress)
 		if progress >= 1 {
 			progress = 1
@@ -135,7 +151,10 @@ func valueBarEntranceDelay(rowIndex int, stagger time.Duration) time.Duration {
 // NumberTemplate caches a validated numeric span within a formatted readout
 // string so repeated entrance frames format without re-scanning or re-parsing.
 type NumberTemplate struct {
-	spec numberTemplateSpec
+	spec  numberTemplateSpec
+	text  string
+	value float64
+	last  string
 }
 
 // ParseValueBarNumberTemplate validates whether text contains a single
@@ -149,17 +168,23 @@ func ParseValueBarNumberTemplate(text string, value float64) (NumberTemplate, bo
 	if !ok {
 		return NumberTemplate{}, false
 	}
-	return NumberTemplate{spec: spec}, true
+	return NumberTemplate{spec: spec, text: text, value: value, last: text}, true
 }
 
 // Format formats value*Clamp01(progress) into the cached template span.
-func (t NumberTemplate) Format(text string, value float64, progress float32) string {
+// Use the original text and value. The template retains the last readout
+// for reuse by consecutive frames of the same cell.
+func (t *NumberTemplate) Format(text string, value float64, progress float32) string {
+	if t.text != text || t.value != value || t.spec.end == 0 {
+		return text
+	}
 	p := kernelbase.Clamp01(progress)
 	current := value * float64(p)
 	if !kernelbase.IsFinite64(current) || current <= 0 {
 		current = 0
 	}
-	return t.spec.format(text, current)
+	t.last = t.spec.render(text, current, t.last)
+	return t.last
 }
 
 // FormatValueBarEntranceText formats an intermediate numeric readout during
@@ -217,13 +242,15 @@ func parseNumberTemplate(template string, target float64) (numberTemplateSpec, b
 }
 
 func parseNumberTemplateValue(template string, target float64, allowZero bool) (numberTemplateSpec, bool) {
-	if template == "" || !kernelbase.IsFinite64(target) || target < 0 || (!allowZero && target == 0) {
+	if len(template) > maxReadoutBytes || template == "" || !kernelbase.IsFinite64(target) || target < 0 || (!allowZero && target == 0) {
 		return numberTemplateSpec{}, false
 	}
 	start := -1
 	end := -1
-	for i := 0; i < len(template); i++ {
-		ch := template[i]
+	for i, ch := range template {
+		if ch >= utf8.RuneSelf && unicode.IsNumber(ch) {
+			return numberTemplateSpec{}, false
+		}
 		if ch >= '0' && ch <= '9' {
 			if start < 0 {
 				start = i
@@ -268,90 +295,27 @@ func parseNumberTemplateValue(template string, target float64, allowZero bool) (
 		}
 	}
 	// Reject templates with additional disjoint numeric spans (e.g. "12:30", "1.2e5").
-	for i := end; i < len(template); i++ {
-		if template[i] >= '0' && template[i] <= '9' {
+	for _, r := range template[end:] {
+		if unicode.IsNumber(r) {
 			return numberTemplateSpec{}, false
 		}
 	}
 
 	token := template[start:end]
-	intPart, fracPart, hasDot := strings.Cut(token, ".")
-	if intPart == "" {
+	if len(token) > maxNumberBytes {
 		return numberTemplateSpec{}, false
 	}
-	decimals := 0
-	if hasDot {
-		if len(fracPart) == 0 || len(fracPart) > valueBarMaxInferredDecimals {
-			return numberTemplateSpec{}, false
-		}
-		for i := 0; i < len(fracPart); i++ {
-			if fracPart[i] < '0' || fracPart[i] > '9' {
-				return numberTemplateSpec{}, false
-			}
-		}
-		decimals = len(fracPart)
-	}
-
-	if len(intPart) > 1 && intPart[0] == '0' {
+	_, fraction, _ := strings.Cut(token, ".")
+	if len(fraction) > valueBarMaxInferredDecimals {
 		return numberTemplateSpec{}, false
 	}
-	comma := strings.IndexByte(intPart, ',')
-	var parsed float64
-	var err error
-	if comma >= 0 {
-		if comma > 3 {
-			return numberTemplateSpec{}, false
-		}
-		// A finite float64 has at most 309 integer digits. Strip grouping
-		// into stack scratch and let ParseFloat round the complete decimal once.
-		const maxIntegerDigits = 309
-		var buf [maxIntegerDigits + 1 + valueBarMaxInferredDecimals]byte
-		clean := append(buf[:0], intPart[:comma]...)
-		rest := intPart[comma+1:]
-		for {
-			nextComma := strings.IndexByte(rest, ',')
-			group := rest
-			if nextComma >= 0 {
-				group = rest[:nextComma]
-			}
-			if len(group) != 3 || len(clean)+3 > maxIntegerDigits {
-				return numberTemplateSpec{}, false
-			}
-			clean = append(clean, group...)
-			if nextComma < 0 {
-				break
-			}
-			rest = rest[nextComma+1:]
-		}
-		clean = append(clean, token[len(intPart):]...)
-		parsed, err = strconv.ParseFloat(string(clean), 64)
-	} else {
-		parsed, err = strconv.ParseFloat(token, 64)
-	}
-	if err != nil || !kernelbase.IsFinite64(parsed) {
+	spec := numberTemplateSpec{start: start, end: end, decimals: len(fraction), hasComma: strings.Contains(token, ",")}
+	// Exact reproduction validates grouping, precision and rounding together.
+	var buf [maxNumberBytes]byte
+	if token != string(spec.number(buf[:0], target)) {
 		return numberTemplateSpec{}, false
 	}
-	// Ensure the displayed numeral represents target on the same unit scale.
-	step := math.Pow10(-decimals)
-	absTarget := math.Abs(target)
-	ulp := math.Nextafter(absTarget, math.Inf(1)) - absTarget
-	if ulp >= step {
-		if parsed != target {
-			return numberTemplateSpec{}, false
-		}
-	} else {
-		tol := 0.5*step + 0.5*ulp + 1e-12*step
-		if math.Abs(parsed-target) > tol {
-			return numberTemplateSpec{}, false
-		}
-	}
-
-	return numberTemplateSpec{
-		start:    start,
-		end:      end,
-		decimals: decimals,
-		hasComma: comma >= 0,
-	}, true
+	return spec, true
 }
 
 func isTemplateSignRune(r rune) bool {
@@ -364,38 +328,46 @@ func isTemplateSignRune(r rune) bool {
 }
 
 func (s numberTemplateSpec) format(template string, current float64) string {
-	if s.start < 0 || s.end < s.start || s.end > len(template) {
+	return s.render(template, current, "")
+}
+
+func (s numberTemplateSpec) render(template string, current float64, last string) string {
+	if s.start < 0 || s.end <= s.start || s.end > len(template) {
 		return template
 	}
-	decimals := s.decimals
-	if decimals < 0 {
-		decimals = 0
-	} else if decimals > valueBarMaxInferredDecimals {
-		decimals = valueBarMaxInferredDecimals
+	var buf [maxNumberBytes]byte
+	number := s.number(buf[:0], current)
+	if len(last) == len(template)-(s.end-s.start)+len(number) && last[s.start:s.start+len(number)] == string(number) {
+		return last
 	}
+	return template[:s.start] + string(number) + template[s.end:]
+}
+
+func (s numberTemplateSpec) number(dst []byte, current float64) []byte {
+	decimals := min(max(s.decimals, 0), valueBarMaxInferredDecimals)
 	if !kernelbase.IsFinite64(current) || current <= 0 {
 		current = 0
 	}
-	var buf [64]byte
-	number := strconv.AppendFloat(buf[:0], current, 'f', decimals, 64)
-	integerDigits := len(number)
+	number := strconv.AppendFloat(dst, current, 'f', decimals, 64)
+	if !s.hasComma {
+		return number
+	}
+	digits := len(number)
 	if decimals > 0 {
-		integerDigits -= 1 + decimals
+		digits -= 1 + decimals
 	}
-	if !s.hasComma || integerDigits <= 3 {
-		return template[:s.start] + string(number) + template[s.end:]
+	commas := (digits - 1) / 3
+	if commas == 0 {
+		return number
 	}
-
-	var b strings.Builder
-	b.Grow(s.start + len(number) + (integerDigits-1)/3 + len(template[s.end:]))
-	b.WriteString(template[:s.start])
-	first := (integerDigits-1)%3 + 1
-	b.Write(number[:first])
-	for i := first; i < integerDigits; i += 3 {
-		b.WriteByte(',')
-		b.Write(number[i : i+3])
+	// Insert groups from right to left without overwriting unread digits.
+	out := number[:len(number)+commas]
+	copy(out[digits+commas:], number[digits:])
+	for commas > 0 {
+		copy(out[digits+commas-3:], number[digits-3:digits])
+		digits -= 3
+		commas--
+		out[digits+commas] = ','
 	}
-	b.Write(number[integerDigits:])
-	b.WriteString(template[s.end:])
-	return b.String()
+	return out
 }
