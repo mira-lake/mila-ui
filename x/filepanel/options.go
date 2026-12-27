@@ -12,12 +12,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/menu"
 )
 
-type filesEditorMenuBools struct {
-	softWrap     bool
-	lineNumbers  bool
-	indentGuides bool
-}
-
 func renderFilesOptionsMenu(
 	state *State,
 	prefs *Prefs,
@@ -26,9 +20,6 @@ func renderFilesOptionsMenu(
 ) {
 	c := ui.Current()
 	openSig := state.updates.BindBool(&state.optionsMenuOpen)
-	readers.WatchUint64(func() uint64 { return state.updates.Changes() }, func(_, _ uint64) {
-		openSig.Set(state.optionsMenuOpen)
-	})
 	readers.WatchBool(c.WindowHidden().Get, func(hidden, _ bool) {
 		if hidden {
 			openSig.Set(false)
@@ -38,7 +29,7 @@ func renderFilesOptionsMenu(
 	groups := func() []menu.MenuGroup {
 		_ = c.Locale()
 		snap := snapReader.Get()
-		state.treeMenuChecked = snap.treeVisible || snap.inlineNarrowTree
+
 		posLeft := prefs.EffectiveTreePosition() == TreeLeft
 		posRight := !posLeft
 		posValue := panelchrome.TextIn(c, "threadPanelFilesMenuPosRight", nil)
@@ -48,7 +39,7 @@ func renderFilesOptionsMenu(
 
 		navItems := []menu.Entry{
 			{
-				ID:    "go-to-file",
+				ID: "go-to-file", Disabled: snap.treeToggleDisabled() && !snap.treeVisible,
 				Label: panelchrome.TextIn(c, "threadPanelFilesMenuGoToFile", nil),
 				Icon:  icons.Search(),
 				Shortcut: &menu.MenuShortcut{
@@ -62,8 +53,8 @@ func renderFilesOptionsMenu(
 				Label:    panelchrome.TextIn(c, "threadPanelFilesMenuShowTree", nil),
 				Icon:     icons.FolderTree(),
 				Control:  menu.ControlSwitch,
-				Checked:  ui.NewSignal(state.treeMenuChecked),
-				Disabled: snap.inlineNarrowTree,
+				Checked:  ui.NewSignal(snap.treeVisible),
+				Disabled: snap.treeToggleDisabled(),
 				Shortcut: &menu.MenuShortcut{
 					Hint:      panelchrome.ShortcutHint("⇧⌘Y", "Ctrl+Shift+Y"),
 					Modifiers: ui.Cmd | ui.Shift,
@@ -102,7 +93,7 @@ func renderFilesOptionsMenu(
 				ID:       "collapse-all",
 				Label:    panelchrome.TextIn(c, "threadPanelFilesMenuCollapseAll", nil),
 				Icon:     icons.ChevronsDownUp(),
-				Disabled: len(snap.data.Tree) == 0,
+				Disabled: !snap.treeVisible || len(snap.data.Tree) == 0,
 			},
 		}
 		if snap.data.Document != nil && snap.data.Document.Path != "" {
@@ -116,7 +107,7 @@ func renderFilesOptionsMenu(
 				Items: navItems,
 			},
 		}
-		return append(out, buildFilesEditorOptionGroups(c, &prefs.AutoSave, &prefs.Editor, &state.editorMenu, !snap.readOnly && o.OnSave != nil)...)
+		return append(out, buildFilesEditorOptionGroups(c, &prefs.AutoSave, &prefs.Editor, !snap.readOnly && o.OnSave != nil)...)
 	}
 
 	optionsLabel := i18n.Live(c, "threadPanelFilesOptions")
@@ -152,24 +143,8 @@ func renderFilesOptionsMenu(
 			case "go-to-file":
 				requestFilesSearchFocus(state, prefs, o.OnPrefsChange, snap.wide, snap.inlineNarrowTree, snap.treeVisible)
 			case "toggle-tree":
-				state.treeMenuChecked = !state.treeMenuChecked
-				if snap.inlineNarrowTree {
-					return
-				}
-				if snap.wide {
-					if !state.treeMenuChecked && c != nil && (state.dockedTreeHandle.FocusWithin() || state.treeDividerHandle.FocusWithin()) {
-						state.treeFocusPending = true
-					}
-					nextClosed := !state.treeMenuChecked
-					if prefs.TreeClosed != nextClosed {
-						prefs.TreeClosed = nextClosed
-						notifyPrefsChange(o.OnPrefsChange, prefs)
-					}
-				} else if state.treeMenuChecked {
-					state.narrowTreeView = true
-					state.narrowTreeJustOpened = true
-				} else {
-					closeNarrowFilesTree(state, true)
+				if !snap.treeToggleDisabled() {
+					toggleFilesTree(state, prefs, o.OnPrefsChange, snap.wide, snap.treeVisible)
 				}
 			case "tree-pos-right":
 				if prefs.EffectiveTreePosition() != TreeRight {
@@ -189,7 +164,7 @@ func renderFilesOptionsMenu(
 			case "collapse-all":
 				state.Tree.CollapseAll()
 			default:
-				if handleFilesEditorOptionAction(id, &prefs.AutoSave, &prefs.Editor, &state.editorMenu, func() { state.cancelAutoSave() }, func() {
+				if handleFilesEditorOptionAction(id, &prefs.AutoSave, &prefs.Editor, func() { state.cancelAutoSave() }, func() {
 					state.applyEditorPrefs(prefs)
 				}) {
 					notifyPrefsChange(o.OnPrefsChange, prefs)
@@ -199,11 +174,7 @@ func renderFilesOptionsMenu(
 	}).Key("options-menu").Tooltip(optionsLabel)
 }
 
-func buildFilesEditorOptionGroups(c *ui.Context, autoSave *bool, prefs *EditorPrefs, flags *filesEditorMenuBools, showAutoSave bool) []menu.MenuGroup {
-	flags.softWrap = prefs.SoftWrap()
-	flags.lineNumbers = prefs.LineNumbers()
-	flags.indentGuides = prefs.IndentGuides()
-
+func buildFilesEditorOptionGroups(c *ui.Context, autoSave *bool, prefs *EditorPrefs, showAutoSave bool) []menu.MenuGroup {
 	tabSize := normalizeFilesTabSize(prefs.TabSize)
 	tabAuto := tabSize == 0
 	tab2 := tabSize == 2
@@ -237,19 +208,19 @@ func buildFilesEditorOptionGroups(c *ui.Context, autoSave *bool, prefs *EditorPr
 				ID:      "word-wrap",
 				Label:   panelchrome.TextIn(c, "threadPanelFilesMenuWordWrap", nil),
 				Control: menu.ControlSwitch,
-				Checked: ui.NewSignal(flags.softWrap),
+				Checked: ui.NewSignal(prefs.SoftWrap()),
 			},
 			{
 				ID:      "line-numbers",
 				Label:   panelchrome.TextIn(c, "threadPanelFilesMenuLineNumbers", nil),
 				Control: menu.ControlSwitch,
-				Checked: ui.NewSignal(flags.lineNumbers),
+				Checked: ui.NewSignal(prefs.LineNumbers()),
 			},
 			{
 				ID:      "indent-guides",
 				Label:   panelchrome.TextIn(c, "threadPanelFilesMenuIndentGuides", nil),
 				Control: menu.ControlSwitch,
-				Checked: ui.NewSignal(flags.indentGuides),
+				Checked: ui.NewSignal(prefs.IndentGuides()),
 			},
 			{
 				ID:      "show-whitespace",
@@ -278,7 +249,7 @@ func buildFilesEditorOptionGroups(c *ui.Context, autoSave *bool, prefs *EditorPr
 	return groups
 }
 
-func handleFilesEditorOptionAction(id string, autoSave *bool, prefs *EditorPrefs, flags *filesEditorMenuBools, onCancelAutoSave, onApplyPrefs func()) bool {
+func handleFilesEditorOptionAction(id string, autoSave *bool, prefs *EditorPrefs, onCancelAutoSave, onApplyPrefs func()) bool {
 	switch id {
 	case "auto-save":
 		if autoSave != nil {
@@ -289,68 +260,26 @@ func handleFilesEditorOptionAction(id string, autoSave *bool, prefs *EditorPrefs
 		}
 		return true
 	case "word-wrap":
-		prefs.SetSoftWrap(!flags.softWrap)
-		if onApplyPrefs != nil {
-			onApplyPrefs()
-		}
-		return true
+		prefs.SetSoftWrap(!prefs.SoftWrap())
 	case "line-numbers":
-		prefs.SetLineNumbers(!flags.lineNumbers)
-		if onApplyPrefs != nil {
-			onApplyPrefs()
-		}
-		return true
+		prefs.SetLineNumbers(!prefs.LineNumbers())
 	case "indent-guides":
-		prefs.SetIndentGuides(!flags.indentGuides)
-		if onApplyPrefs != nil {
-			onApplyPrefs()
-		}
-		return true
+		prefs.SetIndentGuides(!prefs.IndentGuides())
 	case "show-whitespace":
 		prefs.ShowWhitespace = !prefs.ShowWhitespace
-		if onApplyPrefs != nil {
-			onApplyPrefs()
-		}
-		return true
-	case "tab-size-0":
-		if normalizeFilesTabSize(prefs.TabSize) == 0 && prefs.TabSize == 0 {
+	case "tab-size-0", "tab-size-2", "tab-size-4", "tab-size-8":
+		size := int(id[len(id)-1] - '0')
+		if prefs.TabSize == size {
 			return false
 		}
-		prefs.TabSize = 0
-		if onApplyPrefs != nil {
-			onApplyPrefs()
-		}
-		return true
-	case "tab-size-2":
-		if prefs.TabSize == 2 {
-			return false
-		}
-		prefs.TabSize = 2
-		if onApplyPrefs != nil {
-			onApplyPrefs()
-		}
-		return true
-	case "tab-size-4":
-		if prefs.TabSize == 4 {
-			return false
-		}
-		prefs.TabSize = 4
-		if onApplyPrefs != nil {
-			onApplyPrefs()
-		}
-		return true
-	case "tab-size-8":
-		if prefs.TabSize == 8 {
-			return false
-		}
-		prefs.TabSize = 8
-		if onApplyPrefs != nil {
-			onApplyPrefs()
-		}
-		return true
+		prefs.TabSize = size
 	default:
 		return false
 	}
+	if onApplyPrefs != nil {
+		onApplyPrefs()
+	}
+	return true
 }
 
 func requestFilesSearchFocus(state *State, prefs *Prefs, onPrefsChange func(Prefs), wide, inlineNarrowTree, treeVisible bool) {

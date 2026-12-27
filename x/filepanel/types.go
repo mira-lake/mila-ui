@@ -72,6 +72,10 @@ func resolveDocumentKind(doc *Document) Kind {
 	return Kind(threadcore.ResolveDocumentKind(true, pathcore.LiteralBase(doc.Path), threadcore.FileKind(doc.Kind), doc.Binary))
 }
 
+func (doc *Document) ready() bool {
+	return doc != nil && !doc.Loading && doc.Error == "" && !doc.TooLarge
+}
+
 func (doc *Document) hasSource() bool {
 	return doc != nil && (doc.HasSource || doc.Content != "" || doc.Draft != nil)
 }
@@ -190,8 +194,8 @@ type State struct {
 	// Scroll retains scroll position for non-editor preview surfaces.
 	Scroll *ui.ScrollState
 
-	fallbackPrefs     Prefs
-	editorMenu        filesEditorMenuBools
+	fallbackPrefs Prefs
+
 	treeView          filesTreeView
 	rootHandle        ui.Element
 	viewerHandle      ui.Element
@@ -203,7 +207,6 @@ type State struct {
 	lastPanelW        float32
 	lastViewerH       float32
 	lastViewerW       float32
-	lastTabStripW     float32
 
 	lastWide             bool
 	hasLastWide          bool
@@ -217,22 +220,23 @@ type State struct {
 	overflowMenuOpen     bool
 	pathMenuOpen         bool
 	tabMenuOpen          map[string]*bool
-	treeMenuChecked      bool
+	pendingPreview       string
 	mdModeSel            string
 	dualModeSel          string
 
-	save         savePipeline
-	submitted    *pendingSaves
-	codeBaseline *string
+	save             savePipeline
+	submitted        *pendingSaves
+	outgoingWritable bool
+	codeBaseline     *string
 
-	treeFilterMode     string
 	syncedRootPath     string
 	syncedTreeFilter   bool
 	syncedTreeSig      []threadcore.FileTreeSig
 	syncedTreeVisited  map[any]struct{}
 	syncedChangedCount int
 	syncedPathIndex    map[string]*filetree.FileNode
-	savedExpanded      map[string]bool
+	fullTree           []*filetree.FileNode
+	directories        []projectedDirectory
 	hasSyncedTree      bool
 
 	lastDocPath   string
@@ -339,7 +343,8 @@ type Options struct {
 	OnDraftChange func(path string, read func() string)
 	// OnLink receives Markdown links for host navigation. With no handler they are inert.
 	OnLink func(target string)
-	// OnSave reports a save intent for editable Markdown or Code documents.
+	// OnSave reports a save intent. Publish a new Revision with matching
+	// Content to acknowledge it. An unconfirmed save leaves the draft dirty.
 	OnSave func(path, content string)
 	// OnReadDir forwards lazy directory expansion requests from the embedded FileTree.
 	OnReadDir func(filetree.FileTreeRead)
@@ -395,6 +400,14 @@ func (s *State) retireRoot() {
 	s.submitted = nil
 	s.Tree.CancelReads()
 	s.hasSyncedTree = false
+	s.pendingPreview = ""
+	s.Tree.Replace(nil)
+	s.syncedPathIndex = nil
+	s.syncedTreeSig = nil
+	s.fullTree = nil
+	s.directories = nil
+	s.syncedChangedCount = 0
+	s.syncedTreeVisited = nil
 	retireEditor(s.codeHandle)
 	s.codeHandle = ui.Element{}
 	s.Markdown.Dismiss()
@@ -503,6 +516,9 @@ func syncFilesDocument(state *State, rootPath string, doc *Document, kind Kind, 
 	if state.lastDocPath != p || (ready || doc == nil) && state.lastDocKind != kind {
 		state.reveal.clearHighlight()
 		state.clearComposition()
+		if state.hasMDSynced && kind != KindMarkdown {
+			readers.Untrack(func() { state.Markdown.SetMarkdown("") })
+		}
 		state.hasMDSynced = false
 		state.mdSyncedKey = docSyncKey{}
 		state.clearCodeBuffer()
@@ -593,6 +609,7 @@ func syncFilesDocument(state *State, rootPath string, doc *Document, kind Kind, 
 	}
 	if showCode {
 		ensureFilesCodeBuffer(state, doc, key)
+		doc.syncLanguage(&state.Code)
 	} else if state.hasCodeSynced && state.codeSyncedKey != key {
 		state.clearCodeBuffer()
 	}
@@ -624,10 +641,15 @@ func (doc *Document) newCodeBuffer() *editor.Buffer {
 	if doc.Draft != nil && *doc.Draft != doc.Content {
 		buf.Set(*doc.Draft)
 	}
-	if lang := panelchrome.ResolveCodeLanguage(doc.Path, doc.Language); lang != nil {
-		buf.SetLanguage(lang)
-	}
+
 	return buf
+}
+
+func (doc *Document) syncLanguage(st *editor.State) {
+	if lang := panelchrome.ResolveCodeLanguage(doc.Path, doc.Language); st.Buffer.Language() != lang {
+		st.Buffer.SetLanguage(lang)
+		st.Refresh()
+	}
 }
 
 func ensureFilesCodeBuffer(state *State, doc *Document, key docSyncKey) {
@@ -643,15 +665,14 @@ func ensureFilesCodeBuffer(state *State, doc *Document, key docSyncKey) {
 	state.resetCodeBuffer(buf)
 }
 
-func filesDocDirty(state *State, prefs *Prefs, doc *Document, kind Kind, readOnly bool) bool {
+func filesDocDirty(state *State, doc *Document, kind Kind, readOnly bool) bool {
 	if state == nil || doc == nil || readOnly || doc.Loading || doc.Error != "" || doc.TooLarge || doc.Binary {
 		return false
 	}
 	if kind == KindMarkdown {
 		return state.hasMDSynced && state.mdSyncedKey.path == doc.Path && ui.Untrack(func() bool { return state.Markdown.Dirty() })
 	}
-	previewMode := state.reveal.preview(prefs)
-	if doc.display(kind).ShowsCodeEditor(previewMode) && state.hasCodeSynced && state.codeSyncedKey.path == doc.Path && state.codeSyncedKey.kind == kind && state.Code.Buffer != nil {
+	if state.hasCodeSynced && state.codeSyncedKey.path == doc.Path && state.codeSyncedKey.kind == kind && state.Code.Buffer != nil {
 		return state.codeDirty()
 	}
 	return false

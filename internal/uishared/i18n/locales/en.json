@@ -2348,6 +2348,8 @@
       }
     }
   },
+  "menuCancel": "Cancel",
+  "menuMoreActions": "More actions",
   "menuClearSearch": "Clear search",
   "menuNoMatches": "No matches",
   "sessionHibernated": "Idle and hibernated; resumable",
@@ -2831,7 +2833,7 @@
   "collectionBatchManage": "Select",
   "collectionBatchDone": "Done",
   "archivedSessionsTitle": "Archived",
-  "archivedSessionsCount": "{count} items",
+  "archivedSessionsCount": "{count, plural, one {# item} other {# items}}",
   "@archivedSessionsCount": {
     "placeholders": {
       "count": {
@@ -2848,7 +2850,45 @@
   "archivedSessionsRestored": "Restored",
   "archivedSessionsDeletePermanent": "Delete permanently",
   "archivedSessionsDeleteHold": "Hold to delete permanently",
-  "archivedSessionsDeleted": "Deleted",
+  "archivedSessionsRestoring": "Restoring",
+  "archivedSessionsRestoreFailed": "Restore failed, retry",
+  "archivedSessionsArchiveDetail": "Archived sessions appear here.",
+  "archivedSessionsMove": "Move to Recycle Bin",
+  "archivedSessionsMoveHold": "Hold to move to Recycle Bin",
+  "archivedSessionsBulkMoveTitle": "Move {count, plural, one {# archived session} other {# archived sessions}} to the Recycle Bin?",
+  "@archivedSessionsBulkMoveTitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "archivedSessionsBulkMoveDesc": "You can restore the selected sessions from the Recycle Bin.",
+  "archivedSessionsMoveConfirm": "Move to Recycle Bin ({count})",
+  "@archivedSessionsMoveConfirm": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "archivedSessionsBinTitle": "Recycle Bin",
+  "archivedSessionsBinTime": "Moved to bin",
+  "archivedSessionsBinSearch": "Search Recycle Bin",
+  "archivedSessionsBinClose": "Close Recycle Bin",
+  "archivedSessionsBinEmptyTitle": "The Recycle Bin is empty",
+  "archivedSessionsBinEmptyDetail": "Sessions you move to the Recycle Bin appear here.",
+  "archivedSessionsBinNoMatchTitle": "No matching sessions in the Recycle Bin",
+  "archivedSessionsBinNoMatchDetail": "Try another keyword or clear the search to see all sessions in the Recycle Bin.",
+  "archivedSessionsBinDeleteTitle": "Permanently delete {count, plural, one {# session} other {# sessions}} from the Recycle Bin?",
+  "@archivedSessionsBinDeleteTitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "archivedSessionsBinDeleteDesc": "This permanently removes the selected sessions and cannot be undone.",
   "archivedSessionsClose": "Close archived",
   "archivedSessionsEmptyTitle": "No archived sessions",
   "archivedSessionsEmptyDetail": "Sessions archived from the sidebar stay here until you restore or permanently delete them.",
@@ -3366,6 +3406,8 @@
   "threadPanelChangesIndexPosition": "Index position",
   "threadPanelChangesGroupByFolder": "Group by folder",
   "thinkingCardName": "Thinking",
+  "thinkingCardTranslating": "Translating",
+  "thinkingCardTranslationFailed": "Translation failed",
   "thinkingCardTranslatedBadge": "Translated",
   "thinkingCardOriginalBadge": "Original",
   "thinkingCardShowOriginal": "Show original",

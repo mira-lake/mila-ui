@@ -38,6 +38,9 @@ func adjustContrast(col, backdrop s.Color, floor float64, lighten bool) s.Color 
 
 // Composite blends a straight-alpha foreground color onto an opaque background.
 func Composite(foreground, background s.Color) s.Color {
+	if foreground.A == 0 {
+		return background
+	}
 	if foreground.A == 255 {
 		return foreground // Preserve the native gamut of an opaque foreground.
 	}
@@ -84,7 +87,8 @@ func ContrastGrade(ratio float64) string {
 
 // ContrastGradeFor classifies a WCAG contrast ratio according to the target
 // role's contrast requirement so non-text UI boundaries and marks report
-// "AA UI" instead of the typography-specific "AA Large" label.
+// "AA UI" instead of the typography-specific "AA Large" label. Skip
+// ContrastUnchecked roles when auditing a catalog.
 func ContrastGradeFor(ratio float64, kind ContrastKind) string {
 	switch kind {
 	case ContrastRequireNonText:
@@ -92,17 +96,6 @@ func ContrastGradeFor(ratio float64, kind ContrastKind) string {
 			return "AA UI"
 		}
 		return "Fail"
-	case ContrastRequireLargeText:
-		switch {
-		case ratio >= ContrastAAA:
-			return "AAA"
-		case ratio >= ContrastNormalText:
-			return "AA"
-		case ratio >= ContrastLargeText:
-			return "AA Large"
-		default:
-			return "Fail"
-		}
 	case ContrastRequireText:
 		switch {
 		case ratio >= ContrastAAA:

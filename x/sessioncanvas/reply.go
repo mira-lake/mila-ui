@@ -1,11 +1,14 @@
 package sessioncanvas
 
 import (
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/markdown"
 	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/speechbubble"
 )
 
@@ -53,43 +56,22 @@ func Reply[S ui.StringValue](state *markdown.State, source S, o ReplyOptions) ui
 }
 
 func renderReply(state *markdown.State, readOriginal func() string, o ReplyOptions) ui.Element {
-	hasTranslation := o.TranslatedSource != nil || o.TranslationReady != nil
-	if !hasTranslation {
-		return speechbubble.Bubble(speechbubble.Options{
-			Alignment: speechbubble.Start, Unframed: true, FullWidth: true,
-			PreviewLines: -1, Metadata: o.Metadata, Actions: o.Actions,
-			Content: func() {
-				flow := o.Flow
-				if state == nil && flow == nil {
-					flow = &markdown.FlowLayout{}
-				}
-				markdown.Reader(state, readOriginal, markdown.MarkdownReaderOptions{
-					HideHeader: true, CopyCode: true, Style: o.CodeStyle, Streaming: o.Streaming, Flow: flow,
-					FileLinks: o.FileLinks,
-				})
-			},
-		})
+	if o.TranslatedSource == nil || o.TranslationReady == nil {
+		return replyBubble(state, readOriginal, &o, o.Actions)
 	}
 
-	localView := ui.NewSignal(TranslationViewTranslated)
-	readView := func() TranslationView {
-		if o.TranslationView != nil {
-			return o.TranslationView()
-		}
-		return localView.Get()
-	}
-	peekView := func() TranslationView {
-		if o.TranslationView != nil {
-			return ui.Untrack(o.TranslationView)
-		}
-		return localView.Peek()
+	readView := o.TranslationView
+	var localView *ui.Signal[TranslationView]
+	if readView == nil {
+		localView = ui.NewSignal(TranslationViewTranslated)
+		readView = localView.Get
 	}
 	toggleView := func() {
 		next := TranslationViewOriginal
-		if peekView() == TranslationViewOriginal {
+		if ui.Untrack(readView) == TranslationViewOriginal {
 			next = TranslationViewTranslated
 		}
-		if o.TranslationView == nil {
+		if localView != nil {
 			localView.Set(next)
 		}
 		if o.OnTranslationViewChange != nil {
@@ -97,40 +79,63 @@ func renderReply(state *markdown.State, readOriginal func() string, o ReplyOptio
 		}
 	}
 
-	translationReady := func() bool {
+	translated := ui.NewMemo(func() string {
 		if prop.ReadBool(o.Streaming) || !prop.ReadBool(o.TranslationReady) {
-			return false
+			return ""
 		}
-		return prop.ReadText(o.TranslatedSource) != ""
-	}
+		return prop.ReadText(o.TranslatedSource)
+	})
 	activeSource := func() string {
-		if translationReady() && readView() == TranslationViewTranslated {
-			if translated := prop.ReadText(o.TranslatedSource); translated != "" {
-				return translated
-			}
+		if text := translated.Get(); text != "" && readView() == TranslationViewTranslated {
+			return text
 		}
 		return readOriginal()
 	}
-
-	var actions func()
-	if o.Actions != nil || !o.HideTranslationAction {
-		actions = func() {
-			if o.Actions != nil {
-				o.Actions()
-			}
-			if !o.HideTranslationAction {
-				ui.Show(translationReady, func() {
-					speechbubble.TranslationToggle(speechbubble.TranslationToggleOptions{
-						ShowingOriginal:     func() bool { return readView() == TranslationViewOriginal },
-						ShowOriginalLabel:   o.TranslationLabels.ShowOriginal,
-						ShowTranslatedLabel: o.TranslationLabels.ShowTranslated,
-						OnToggle:            toggleView,
-					}).Key("reply-translation-toggle")
-				})
-			}
-		}
+	if o.HideTranslationAction {
+		return replyBubble(state, activeSource, &o, o.Actions)
 	}
 
+	toggle := func() {
+		ui.Show(func() bool { return translated.Get() != "" }, func() {
+			speechbubble.TranslationToggle(speechbubble.TranslationToggleOptions{
+				ShowingOriginal:     func() bool { return readView() == TranslationViewOriginal },
+				ShowOriginalLabel:   o.TranslationLabels.ShowOriginal,
+				ShowTranslatedLabel: o.TranslationLabels.ShowTranslated,
+				OnToggle:            toggleView,
+			}).Key("reply-translation-toggle")
+		})
+	}
+	if o.Actions != nil {
+		return replyBubble(state, activeSource, &o, func() {
+			o.Actions()
+			toggle()
+		})
+	}
+
+	// Keep the reader mounted while the caption and translation arrive independently.
+	metadata := o.Metadata
+	o.Metadata = nil
+	return ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.NoShrink(true), style.Gap(theme.SpaceTight)).Children(func() {
+		replyBubble(state, activeSource, &o, nil)
+		if metadata == nil {
+			toggle()
+			return
+		}
+		caption := ui.NewMemo(metadata)
+		ui.Show(func() bool { return caption.Get() != "" || translated.Get() != "" }, func() {
+			ui.Row().Style(
+				style.MinWidth(0), style.Wrap(true), style.Align(style.Center),
+				style.Gap(theme.SpaceTight), style.GapY(theme.SpaceMicro),
+			).Children(func() {
+				ui.Text(caption.Get).Style(style.MinWidth(0), paintutil.MutedCaption(theme.TokensOf())).
+					Hidden(func() bool { return caption.Get() == "" })
+				toggle()
+			})
+		})
+	})
+}
+
+func replyBubble(state *markdown.State, source func() string, o *ReplyOptions, actions func()) ui.Element {
 	return speechbubble.Bubble(speechbubble.Options{
 		Alignment: speechbubble.Start, Unframed: true, FullWidth: true,
 		PreviewLines: -1, Metadata: o.Metadata, Actions: actions,
@@ -139,7 +144,7 @@ func renderReply(state *markdown.State, readOriginal func() string, o ReplyOptio
 			if state == nil && flow == nil {
 				flow = &markdown.FlowLayout{}
 			}
-			markdown.Reader(state, activeSource, markdown.MarkdownReaderOptions{
+			markdown.Reader(state, source, markdown.MarkdownReaderOptions{
 				HideHeader: true, CopyCode: true, Style: o.CodeStyle, Streaming: o.Streaming, Flow: flow,
 				FileLinks: o.FileLinks,
 			})

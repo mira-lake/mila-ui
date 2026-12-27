@@ -111,14 +111,14 @@ func (ts *TextScratch) Reset() {
 // gets its own span, including adjacent hits. The query is lowercased without
 // trimming. With scratch, spans are borrowed until its next use.
 func HighlightSpans(text, query string, scratch *TextScratch) []HighlightSpan {
-	_, spans := matchSpans(text, query, false, scratch, nil)
+	_, spans := matchSpans(text, query, false, scratch, nil, nil)
 	return spans
 }
 
 // ExcerptHighlightSpans keeps up to eight runes before the first hit and
 // prefixes an ellipsis when trimmed. Spans follow HighlightSpans borrowing rules.
 func ExcerptHighlightSpans(text, query string, scratch *TextScratch) (string, []HighlightSpan) {
-	return matchSpans(text, query, true, scratch, nil)
+	return matchSpans(text, query, true, scratch, nil, nil)
 }
 
 // ExcerptHighlightSpansFit keeps the original prefix if fits accepts it,
@@ -126,8 +126,10 @@ func ExcerptHighlightSpans(text, query string, scratch *TextScratch) (string, []
 // If even the ellipsis crowds out the match, the excerpt starts at the match.
 // A nil fits uses the fixed eight-rune rule. Spans follow HighlightSpans
 // borrowing rules.
-func ExcerptHighlightSpansFit(text, query string, scratch *TextScratch, fits func(prefixEllipsis bool, lead, match string, hasTail bool) bool) (string, []HighlightSpan) {
-	return matchSpans(text, query, true, scratch, fits)
+// An optional window returns the byte length of a renderable prefix of
+// the chosen suffix. Crossing matches highlight their displayed portion.
+func ExcerptHighlightSpansFit(text, query string, scratch *TextScratch, fits func(prefixEllipsis bool, lead, match string, hasTail bool) bool, window func(string) int) (string, []HighlightSpan) {
+	return matchSpans(text, query, true, scratch, fits, window)
 }
 
 const excerptLeadRunes = 8
@@ -171,7 +173,7 @@ func chooseExcerptTrim(text string, start, end int, fits func(bool, string, stri
 	return offsets[best], true
 }
 
-func matchSpans(text, query string, excerpt bool, scratch *TextScratch, fits func(bool, string, string, bool) bool) (string, []HighlightSpan) {
+func matchSpans(text, query string, excerpt bool, scratch *TextScratch, fits func(bool, string, string, bool) bool, window func(string) int) (string, []HighlightSpan) {
 	if text == "" {
 		return "", nil
 	}
@@ -186,23 +188,30 @@ func matchSpans(text, query string, excerpt bool, scratch *TextScratch, fits fun
 	if len(p) > 0 {
 		start, end = p.next(text, 0)
 	}
-	display := text
-	shift := 0
+	cut, ellipsis := 0, false
 	if excerpt && start > 0 {
-		cut, ellipsis := chooseExcerptTrim(text, start, end, fits)
-		display = text[cut:]
-		if ellipsis {
-			display = "…" + display
-		}
-		shift = len(display) - len(text)
+		cut, ellipsis = chooseExcerptTrim(text, start, end, fits)
 	}
+	limit := len(text)
+	if window != nil {
+		limit = cut + window(text[cut:])
+		// Look past the window only far enough to verify a crossing match.
+		if len(p) < (len(text)-limit)/utf8.UTFMax {
+			text = text[:limit+len(p)*utf8.UTFMax]
+		}
+	}
+	display := text[cut:limit]
+	if ellipsis {
+		display = "…" + display
+	}
+	shift := len(display) - limit
 	spans := scratch.spans[:0]
 	// Size large results exactly. A second linear scan avoids repeated
 	// allocation and copying for dense hits without overallocating sparse ones.
 	if len(display) > maxTextScratchBytes && start >= 0 {
 		count := 0
 		pos := 0
-		for a, b := start, end; a >= 0; a, b = p.next(text, b) {
+		for a, b := start, end; a >= 0 && a < limit; a, b = p.next(text, b) {
 			if a+shift > pos {
 				count++
 			}
@@ -217,11 +226,11 @@ func matchSpans(text, query string, excerpt bool, scratch *TextScratch, fits fun
 		}
 	}
 	pos := 0
-	for ; start >= 0; start, end = p.next(text, end) {
+	for ; start >= 0 && start < limit; start, end = p.next(text, end) {
 		if start+shift > pos {
 			spans = append(spans, HighlightSpan{Start: pos, End: start + shift})
 		}
-		spans = append(spans, HighlightSpan{Start: start + shift, End: end + shift, Matched: true})
+		spans = append(spans, HighlightSpan{Start: start + shift, End: min(end, limit) + shift, Matched: true})
 		pos = end + shift
 	}
 	if pos < len(display) {

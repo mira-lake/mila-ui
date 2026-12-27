@@ -2,7 +2,7 @@ package chartcore
 
 import (
 	"cmp"
-	"fmt"
+
 	"math"
 	"strings"
 
@@ -40,7 +40,7 @@ func ReadoutAccessibleText(title string, rows []ReadoutRowMetrics) string {
 		if val == "" {
 			val = row.Value
 		}
-		fmt.Fprintf(&b, ", %s: %s", row.Label, val)
+		writeReading(&b, row.Label, val)
 	}
 	return b.String()
 }
@@ -143,9 +143,8 @@ func placeTrendReadout(
 ) Rect {
 	w := min(panelW, max(0, avail.W))
 	h := min(panelH, max(0, avail.H))
-	if !kernelbase.PosFinite32(w) || !kernelbase.PosFinite32(h) || !kernelbase.IsFinite64(float64(avail.X)) || !kernelbase.IsFinite64(float64(avail.Y)) ||
-		!kernelbase.IsFinite64(float64(avail.W)) || !kernelbase.IsFinite64(float64(avail.H)) || !kernelbase.IsFinite64(float64(anchorX)) {
-		return Rect{X: avail.X, Y: avail.Y, W: max(0, w), H: max(0, h)}
+	if !kernelbase.PosFinite32(w) || !kernelbase.PosFinite32(h) || !kernelbase.IsFiniteRect(avail) || !kernelbase.IsFinite32(anchorX) || !kernelbase.IsFinite32(panelW) || !kernelbase.IsFinite32(panelH) {
+		return Rect{}
 	}
 	clamp := func(x, y float32) Rect {
 		return Rect{
@@ -247,7 +246,10 @@ type trendReadoutCacheKey struct {
 	owner      any
 	revision   uint64
 	visibility uint64
-	hasGeom    bool
+	clamp      bool
+	geometry   *AreaGeometry
+	firstX     *float32
+	count      int
 	geomMode   AreaMode
 	yLo, yHi   float64
 	plotW      float32
@@ -284,7 +286,8 @@ type TrendReadoutIndex struct {
 // Place caches curve occupancy for (owner, s, g, xs, y, plotW, plotH) and
 // returns the optimal floating readout rectangle for selected. When customAnchors
 // is non-nil (for example during an active transition), those Y anchors are used
-// directly instead of target snapshot anchors.
+// directly instead of target snapshot anchors. The owner must be comparable.
+// Supply immutable geometry and X positions for each projection.
 func (idx *TrendReadoutIndex) Place(
 	owner any,
 	s *TrendState,
@@ -297,18 +300,23 @@ func (idx *TrendReadoutIndex) Place(
 	panelW, panelH, anchorX float32,
 	customAnchors []float32,
 ) Rect {
-	if plotW <= 0 || plotH <= 0 {
+	if !kernelbase.PosFinite32(plotW) || !kernelbase.PosFinite32(plotH) {
 		return PlaceTrendReadout(avail, panelW, panelH, anchorX, nil, nil)
 	}
 	key := trendReadoutCacheKey{
 		owner:      owner,
-		revision:   s.Revision(),
+		revision:   s.GeometryRev(),
 		visibility: s.Visibility(),
-		hasGeom:    g != nil,
+		geometry:   g,
+		clamp:      y.Clamp,
+		count:      len(xs),
 		yLo:        y.Lo,
 		yHi:        y.Hi,
 		plotW:      plotW,
 		plotH:      plotH,
+	}
+	if len(xs) > 0 {
+		key.firstX = &xs[0]
 	}
 	if g != nil {
 		key.geomMode = g.Mode
@@ -365,6 +373,9 @@ func (idx *TrendReadoutIndex) rebuild(key trendReadoutCacheKey, s *TrendState, g
 	visibleSeries := s.VisibleCount()
 	nPts := len(xs)
 	total := visibleSeries * nPts
+	if cap(idx.gapXs) > 1024 && nPts < cap(idx.gapXs)/4 {
+		idx.gapXs = nil
+	}
 
 	if visibleSeries == 0 || nPts == 0 {
 		idx.mode = 0
@@ -631,6 +642,9 @@ func PlaceBarFloatingReadout(
 	heightForWidth func(float32) float32,
 	barTops []BarFootprint,
 ) BarFloatingPlacement {
+	if !kernelbase.IsFiniteRect(plot) || !kernelbase.IsFinite32(band.Lo) || !kernelbase.IsFinite32(band.Hi) || !kernelbase.PosFinite32(preferredWidth) || plot == (Rect{}) && !kernelbase.PosFinite32(winW) {
+		return BarFloatingPlacement{}
+	}
 	const minWidth = float32(120)
 	plotW := plot.W
 	plotH := plot.H
@@ -645,6 +659,9 @@ func PlaceBarFloatingReadout(
 			return BarFloatingPlacement{}
 		}
 		panelH := heightForWidth(width)
+		if !kernelbase.IsFinite32(panelH) {
+			return BarFloatingPlacement{}
+		}
 		if plotH > 0 {
 			space := max(band.Lo, 1-band.Hi)
 			if (space-horizontalReadoutMargin)*plotH < panelH {
@@ -669,7 +686,7 @@ func PlaceBarFloatingReadout(
 		if plotH > 0 {
 			const vMargin = float32(0.04)
 			panelH = heightForWidth(width)
-			if panelH > plotH*(1-vMargin) {
+			if !kernelbase.IsFinite32(panelH) || panelH > plotH*(1-vMargin) {
 				return BarFloatingPlacement{}
 			}
 		}

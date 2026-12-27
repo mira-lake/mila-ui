@@ -27,7 +27,7 @@ type controls struct {
 }
 
 func (a *controls) live() bool {
-	return a.target == a.state.interaction() && a.interactive() && a.visible.Peek() && !a.repeated && !a.orphan
+	return a.target == a.state.interaction() && a.interactive(true) && !a.repeated && !a.orphan
 }
 
 func (a *controls) click(b ui.Element, fn func()) {

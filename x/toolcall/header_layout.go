@@ -316,11 +316,7 @@ func (l *toolHeaderLayout) mountElapsed(elapsed prop.Text, tokens ui.Reader[*the
 				s.FontSize(tok.Typography.Micro),
 				s.TextColor(tok.Text.Muted),
 			}
-			if elapsedMin > 0 {
-				attrs = append(attrs, s.MinWidth(elapsedMin), s.MaxWidth(s.Percent(35)))
-			} else {
-				attrs = append(attrs, s.MinWidth(0), s.MaxWidth(s.Auto))
-			}
+			attrs = append(attrs, s.MinWidth(elapsedMin), s.MaxWidth(s.Percent(35)))
 			return s.Of(attrs...)
 		}),
 	).IgnoreInput(l.split).TooltipTruncated().Hidden(func() bool { return elapsed() == "" })
@@ -395,7 +391,7 @@ func mountToolHeaderChevron(
 
 func (l *toolHeaderLayout) mountCallSummary(
 	colorsMemo ui.Reader[*toolHeaderColors], summarySwap *motion.TextSwapController,
-	actions *toolHeaderActions, failureText prop.Text, env toolCallActivityEnv,
+	actions *toolHeaderActions, env toolCallActivityEnv,
 ) {
 	tokens := env.tokens
 	summaryRow := ui.Row().Style(
@@ -438,6 +434,20 @@ func (l *toolHeaderLayout) mountCallSummary(
 			s.Gap(4),
 			s.Align(s.Center),
 		).IgnoreInput(l.split).Hidden(func() bool { return !l.state.Get().HasDiffStats })
+		// Keep the pill after both counters even when the row is too
+		// narrow to show every slot. Only the summary text can shrink.
+		diffSize := diffRow.Size()
+		summaryRow.Style(s.MinWidth(func() float32 {
+			hs := l.state.Get()
+			if !hs.HasDiffStats {
+				return 0
+			}
+			width := diffSize.Get().Width
+			if hs.Summary != "" {
+				width += 6
+			}
+			return width
+		}))
 		diffRow.Children(func() {
 			ui.Text(func() string { return l.row.Get().DiffAddedText }).Style(
 				s.FontWeight(s.Medium),
@@ -456,30 +466,14 @@ func (l *toolHeaderLayout) mountCallSummary(
 				s.TextColor(func() s.Color { return tokens.Get().Diff.DeletedText }),
 			).Hidden(func() bool { return l.row.Get().DiffDeletedText == "" })
 		})
-
-		// Failure summary suffix.
-		if failureText != nil {
-			ui.Text("·").Style(
-				s.NoShrink(true),
-				paintutil.Caption(tokens),
-			).IgnoreInput(l.split).Hidden(func() bool {
-				hs := l.state.Get()
-				return !hs.ShowFailure || (hs.Summary == "" && !hs.HasDiffStats)
-			})
-			ui.Text(failureText).Style(
-				s.FontWeight(s.Medium),
-				s.NoShrink(true),
-				s.SingleLine(true),
-				paintutil.DangerCaption(tokens),
-			).IgnoreInput(l.split).Hidden(func() bool { return !l.state.Get().ShowFailure })
-		}
 	})
 }
 
 func (l *toolHeaderLayout) mountGroupSummary(
-	failureText prop.Text, tokens ui.Reader[*theme.Tokens], filters func(),
+	head ui.Element, failureText prop.Text, tokens ui.Reader[*theme.Tokens], filters func(),
 ) {
 	countRow := ui.Row().Style(
+		s.Overflow(s.ClipX),
 		s.Padding(1.5, 6),
 		s.MinWidth(0),
 		s.Gap(4),
@@ -500,15 +494,18 @@ func (l *toolHeaderLayout) mountGroupSummary(
 			}
 			return s.Of(attrs...)
 		}),
-	).IgnoreInput(l.split).Tooltip(func() string {
+	).IgnoreInput(l.split)
+	visible := func() bool {
+		hs := l.state.Get()
+		return hs.Summary != "" || hs.ShowFailure
+	}
+	countRow.Hidden(func() bool { return !visible() })
+	l.compactTooltip(head, countRow, visible, func() string {
 		hs := l.state.Get()
 		if hs.ShowFailure {
 			return hs.FullSummary
 		}
 		return hs.Summary
-	}).Hidden(func() bool {
-		hs := l.state.Get()
-		return hs.Summary == "" && !hs.ShowFailure
 	})
 
 	countRow.Children(func() {
@@ -533,8 +530,9 @@ func (l *toolHeaderLayout) mountGroupSummary(
 			ui.Text(failureText).Style(
 				s.FontWeight(s.Semibold),
 				s.FontFeatures("tnum"),
-				s.NoShrink(true),
+				s.MinWidth(0),
 				s.SingleLine(true),
+				s.Ellipsis("…"),
 				paintutil.MicroSize(tokens),
 				paintutil.DangerText(tokens),
 			).Hidden(func() bool { return !l.state.Get().ShowFailure })

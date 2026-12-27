@@ -40,6 +40,7 @@ type GroupState struct {
 	core        cardcore.GroupState
 	bar         toolbar.State
 	openSig     *ui.Signal[bool]
+	openSet     bool
 	filterSig   *ui.Signal[string]
 	revSig      *ui.Signal[uint64]
 	filterBuf   []cardcore.GroupFilter
@@ -88,11 +89,14 @@ func (st *GroupState) IsOpen() bool {
 }
 
 // SetOpen updates whether the tool group should be expanded. Safe on nil or
-// outside a window.
+// outside a window. Before the first mount, the last explicit value takes
+// precedence over automatic disclosure, including reading and pending requests.
+// New requests after mount still open the group.
 func (st *GroupState) SetOpen(open bool) {
 	if st == nil {
 		return
 	}
+	st.openSet = true
 	st.ensureOpenSig().Set(open)
 }
 
@@ -112,7 +116,9 @@ func (st *GroupState) Dismiss() {
 // Disable the group via native Element.Disabled on the returned element or an
 // ancestor, and control reduced motion via theme.WithReducedMotion or motion.Adopt.
 type GroupOptions struct {
-	// Header configures the parent summary ToolCall rendered at the top of the group.
+	// Header configures the group heading. GroupState controls disclosure and
+	// Rows supplies the body. Detail, Actions, OnOpenSummary, OpenSummaryLabel,
+	// DiffStats and TrailingAction apply only to individual calls.
 	Header Options
 	// Style selects unified-container (GroupContained, default) or
 	// separated-cards (GroupSeparated) framing.
@@ -175,6 +181,23 @@ func Group(state *GroupState, o GroupOptions) ui.Element {
 		root = ui.Element{}
 	})
 
+	// Share a stable category snapshot across reconciliation and the toolbar.
+	if source := o.Filters; source != nil {
+		var snapshot []GroupFilter
+		version := readers.VersionMemo(func() bool {
+			next := source()
+			if slices.Equal(snapshot, next) {
+				return false
+			}
+			snapshot = slices.Clone(next)
+			return true
+		})
+		o.Filters = func() []GroupFilter {
+			version.Get()
+			return snapshot
+		}
+	}
+
 	// Sync cardcore.GroupState reactively outside the tracked read scope.
 	type groupSyncSnap struct {
 		open      bool
@@ -193,7 +216,7 @@ func Group(state *GroupState, o GroupOptions) ui.Element {
 		}
 		var filters []GroupFilter
 		if o.Filters != nil {
-			filters = slices.Clone(o.Filters())
+			filters = o.Filters()
 		}
 		return &groupSyncSnap{
 			open:      openSig.Get(),
@@ -210,6 +233,7 @@ func Group(state *GroupState, o GroupOptions) ui.Element {
 			return
 		}
 		prevFilter := state.core.Filter()
+		before := state.admittedRequests(next.revealIDs)
 		state.core.Open = next.open
 		coreFilters := state.copyCoreFilters(next.filters)
 		syncRes := state.core.Sync(cardcore.GroupSyncInput{
@@ -220,15 +244,16 @@ func Group(state *GroupState, o GroupOptions) ui.Element {
 			Unavailable:   next.unavail,
 			RevealIDs:     next.revealIDs,
 			Filters:       coreFilters,
-		})
+		}, state.openSet)
 		nextOpen := state.core.Open
 		nextFilter := state.core.Filter()
 
 		if syncRes.CloseOverflow {
 			state.Dismiss()
 		}
-		revealChanged := (prev == nil && len(next.revealIDs) > 0) || (prev != nil && !slices.Equal(next.revealIDs, prev.revealIDs))
-		state.syncCheckedSigs(next.filters)
+		if prev == nil || prevFilter != nextFilter || !slices.Equal(prev.filters, next.filters) {
+			state.syncCheckedSigs(next.filters)
+		}
 
 		if openSig.Peek() != nextOpen {
 			openSig.Set(nextOpen)
@@ -236,7 +261,7 @@ func Group(state *GroupState, o GroupOptions) ui.Element {
 		if filterSig.Peek() != nextFilter {
 			filterSig.Set(nextFilter)
 		}
-		if nextFilter != prevFilter || (revealChanged && nextFilter != "") {
+		if nextFilter != prevFilter || before != state.admittedRequests(next.revealIDs) {
 			revSig.Set(revSig.Peek() + 1)
 		}
 	}, func(a, b *groupSyncSnap) bool {
@@ -338,6 +363,10 @@ func Group(state *GroupState, o GroupOptions) ui.Element {
 	renderHeader := func() ui.Element {
 		rawStatusColor := o.Header.StatusColor
 		headerOpts := o.Header
+		headerOpts.TrailingAction = nil
+		headerOpts.DiffStats = nil
+		// A group can report failed children while others are still busy.
+		headerOpts.Failed = failureFlag(o.Header.Failed, nil, o.Header.Attention, o.Header.SoftAttention)
 		// When open and busy, visible child invocations own running motion;
 		// keep aggregate status readable in info text ink while preserving Busy.
 		headerOpts.StatusColor = func() s.Color {
@@ -370,6 +399,7 @@ func Group(state *GroupState, o GroupOptions) ui.Element {
 			failureText:      o.FailureText,
 			hasFilters:       hasFilters,
 			hasActiveFilters: hasActiveFilters,
+			compactGroup:     compactGroupMemo,
 			filters:          filtersSlot,
 			o:                headerOpts,
 			env:              env,

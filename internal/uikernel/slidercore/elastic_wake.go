@@ -67,7 +67,7 @@ type elasticPendingEdit struct {
 
 // ElasticWake retains per-segment trailing lift and fill-transition state in
 // fixed-size buffers so repaint frames allocate zero heap memory and stop
-// requesting frames once every segment settles. Build passes only queue
+// requesting frames once every segment settles. Ordinary edits queue
 // normalized edit intent via Prepare; Advance owns grid sizing, frame
 // timestamps, and settled detection.
 type ElasticWake struct {
@@ -90,7 +90,7 @@ type ElasticWake struct {
 
 // Lit returns the current fill intensity in [0, 1] for segment i, or 0 if out of bounds.
 func (s *ElasticWake) Lit(i int) float32 {
-	if i < 0 || i >= ElasticMaxSegments {
+	if i < 0 || i >= s.lastCount {
 		return 0
 	}
 	return s.lit[i]
@@ -98,7 +98,7 @@ func (s *ElasticWake) Lit(i int) float32 {
 
 // Wake returns the current trailing lift intensity for segment i, or 0 if out of bounds.
 func (s *ElasticWake) Wake(i int) float32 {
-	if i < 0 || i >= ElasticMaxSegments {
+	if i < 0 || i >= s.lastCount {
 		return 0
 	}
 	return s.wake[i]
@@ -123,8 +123,8 @@ func (s *ElasticWake) resetIntent(now time.Time, configured int, rtl bool, at fl
 	s.clearWake()
 }
 
-// Prepare records normalized edit intent during a build pass without mutating
-// painted wake/lit arrays or advancing paint timestamps.
+// Prepare queues edits. External synchronization clears the wake immediately,
+// and configuration resets also restart the frame clock.
 func (s *ElasticWake) Prepare(
 	now time.Time,
 	configured int,
@@ -174,9 +174,8 @@ func (s *ElasticWake) Prepare(
 	s.lastAt = at
 }
 
-func (s *ElasticWake) decayWake(n int, dt float64) bool {
+func (s *ElasticWake) decayWake(n int, dt float64) {
 	fall := float32(math.Exp(-ElasticWakeDecayRate * dt))
-	live := false
 	for i := range n {
 		v := s.wake[i]
 		if v <= 0 {
@@ -187,15 +186,12 @@ func (s *ElasticWake) decayWake(n int, dt float64) bool {
 			s.wake[i] = 0
 		} else {
 			s.wake[i] = v
-			live = true
 		}
 	}
-	return live
 }
 
-func (s *ElasticWake) decayLit(n int, dt float64, trackX, pitch, refMarkerX float32, rtl bool) bool {
+func (s *ElasticWake) decayLit(n int, dt float64, trackX, pitch, refMarkerX float32, rtl bool) {
 	fallAlpha := float32(1 - math.Exp(-ElasticLitFallRate*dt))
-	live := false
 	for i := range n {
 		target := ElasticBarTargetLit(i, trackX, pitch, refMarkerX, rtl)
 		cur := s.lit[i]
@@ -212,10 +208,8 @@ func (s *ElasticWake) decayLit(n int, dt float64, trackX, pitch, refMarkerX floa
 			s.lit[i] = target
 		} else {
 			s.lit[i] = cur
-			live = true
 		}
 	}
-	return live
 }
 
 func (s *ElasticWake) consumePending(
@@ -334,36 +328,32 @@ func (s *ElasticWake) Advance(
 ) bool {
 	n := min(drawSegments, ElasticMaxSegments)
 	if n <= 0 || !IsFinite32(trackX) || !IsFinite32(trackW) || !IsFinite32(pitch) || !IsFinite32(markerW) || !IsFinite32(markerX) {
+		s.lastCount = 0
 		s.animating = false
 		return false
 	}
 
-	if still || s.needsSnap {
+	// Rebuild the baseline before applying any edit queued after a sync.
+	if still || s.needsSnap || s.lastCount != n {
 		s.lastCount = n
+		ref := markerX
+		if still {
+			s.pending = elasticPendingEdit{}
+		}
+		if s.pending.active {
+			ref = trackX + max(markerW/2, min(trackW-markerW/2, s.pending.fromAt*trackW))
+		}
 		for i := range n {
-			s.lit[i] = ElasticBarTargetLit(i, trackX, pitch, markerX, rtl)
+			s.lit[i] = ElasticBarTargetLit(i, trackX, pitch, ref, rtl)
 		}
 		s.clearWake()
-		s.pending = elasticPendingEdit{}
 		s.needsSnap = false
 		s.animating = false
 		s.lastFrameAt = now
-		return false
-	}
-
-	// When a live resize crosses a narrow-width density boundary on the same
-	// frame as an input edit, re-baseline the resized array before consuming
-	// the queued edit so the user's current stroke is preserved cleanly.
-	if s.lastCount != n {
-		s.lastCount = n
-		s.clearWake()
-		for i := range n {
-			s.lit[i] = ElasticBarTargetLit(i, trackX, pitch, markerX, rtl)
+		if !s.pending.active {
+			return false
 		}
-		s.animating = false
-		s.lastFrameAt = now
 	}
-
 	edit := s.pending
 	s.pending = elasticPendingEdit{}
 

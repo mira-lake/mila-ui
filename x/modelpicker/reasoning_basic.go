@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/slidercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/sliderface"
@@ -56,7 +57,7 @@ func BasicSlider[V ui.ListValue[Level]](selected *ui.Signal[string], levels V, o
 
 func mountBasicSlider(selected *ui.Signal[string], source readers.List[Level], o BasicSliderOptions) ui.Element {
 	c := ui.Current()
-	readLevels := source.Snapshot()
+	readLevels := reasoningLevels(source)
 	levelsDyn, initLevels := source.Live != nil, readers.UntrackValue(readLevels)
 	if !levelsDyn && len(initLevels) == 0 {
 		return ui.Element{}
@@ -102,17 +103,18 @@ func mountBasicSlider(selected *ui.Signal[string], source readers.List[Level], o
 		handleAnim := ui.NewAnimated(slidercore.BasicReasoningHandleRest, basicReasoningHandleAnim)
 
 		var (
-			e           ui.Element
-			baseTokens  ui.Reader[*theme.Tokens]
-			tokens      ui.Reader[*theme.Tokens]
-			disReader   ui.Reader[bool]
-			isDisabled  func() bool
-			rtlReader   ui.Reader[bool]
-			draggingSig *ui.Signal[bool]
-			selectID    func(string)
+			e            ui.Element
+			baseTokens   ui.Reader[*theme.Tokens]
+			tokens       ui.Reader[*theme.Tokens]
+			disReader    ui.Reader[bool]
+			availability *overlay.AvailabilityGate
+			isDisabled   func() bool
+			rtlReader    ui.Reader[bool]
+			draggingSig  *ui.Signal[bool]
+			selectID     func(string)
 		)
 
-		e, baseTokens, tokens, disReader, isDisabled, rtlReader, draggingSig, selectID = mountReasoningTrack(
+		e, baseTokens, tokens, disReader, availability, isDisabled, rtlReader, draggingSig, selectID = mountReasoningTrack(
 			c, selSig, readLevels, levelsDyn,
 			o.Label, slidercore.BasicReasoningTrackInset, o.OnChange,
 			reasoningTrackHooks{
@@ -133,7 +135,8 @@ func mountBasicSlider(selected *ui.Signal[string], source readers.List[Level], o
 					hoverOver, hoverX, hoverY = over, x, y
 					if pixels.shouldPaint() && e.Valid() {
 						dis := isDisabled()
-						still := reduced.Peek() || dis || c.WindowHidden().Peek() || !c.WindowActive().Peek()
+						a := availability.Peek()
+						still := reduced.Peek() || dis || a.Hidden || a.Inactive
 						pixels.prepare(c.Now(), paintHasSel, paintAtMax, still, rtlReader.Peek(), hoverOver, hoverX, hoverY)
 						e.Repaint()
 					}
@@ -142,9 +145,6 @@ func mountBasicSlider(selected *ui.Signal[string], source readers.List[Level], o
 		)
 		control = e
 
-		inView := e.InView(ui.InViewOptions{})
-		winActive := c.WindowActive()
-		winHidden := c.WindowHidden()
 		pacer := mount.NewFramePacer(c, e)
 		paintutil.RepaintOnWindowState(e)
 
@@ -181,9 +181,8 @@ func mountBasicSlider(selected *ui.Signal[string], source readers.List[Level], o
 			dis := disReader.Get()
 			drag := draggingSig.Get() && !dis
 			red := reduced.Get()
-			iv := inView.Get()
-			wh := winHidden.Get()
-			wa := winActive.Get()
+			a := availability.Get()
+			iv, wh, wa := a.InView, a.Hidden, !a.Inactive
 			rtl := rtlReader.Get()
 			fv := e.FocusVisible()
 			tokStamp := paintutil.TokenStamp(tokens.Get())
@@ -250,7 +249,8 @@ func mountBasicSlider(selected *ui.Signal[string], source readers.List[Level], o
 		}, nil)
 
 		e.Draw(func(p *ui.Painter, r ui.Rect) {
-			if winHidden.Peek() || !paintutil.VisibleOverlap(r, p.Visible()) {
+			a := availability.Peek()
+			if a.Hidden || !paintutil.VisibleOverlap(r, p.Visible()) {
 				pacer.Cancel()
 				return
 			}
@@ -288,7 +288,7 @@ func mountBasicSlider(selected *ui.Signal[string], source readers.List[Level], o
 			// 2. Flush tonal progress fill + maxed-out neutral pixel-field effect,
 			//    both clipped cleanly inside the rounded track.
 			atMax := paintAtMax
-			paintStill := reduced.Peek() || paintDisabled || winHidden.Peek() || !winActive.Peek()
+			paintStill := reduced.Peek() || paintDisabled || a.Hidden || a.Inactive
 			pixels.prepare(p.Now(), hasSelection, atMax, paintStill, rtl, hoverOver, hoverX, hoverY)
 			pixelPainted := false
 			if hasSelection && geom.HasFill {
@@ -301,7 +301,7 @@ func mountBasicSlider(selected *ui.Signal[string], source readers.List[Level], o
 						pixels.baseInk, pixels.litInk, pixels.intensity, pixels.maxAlpha = basicPixelPalette(
 							style.light, style.flatResting, style.secondary, style.primary, style.disabledIcon, paintDisabled,
 						)
-						paused := paintDisabled || reduced.Peek() || !winActive.Peek()
+						paused := paintDisabled || reduced.Peek() || a.Inactive
 						pixels.paint(p, pacer, trackRect, fillRect, r.Y, paused, pace.Peek())
 					}
 				})
@@ -330,7 +330,7 @@ func mountBasicSlider(selected *ui.Signal[string], source readers.List[Level], o
 			}
 
 			// 6. Keyboard focus outline around the rounded track.
-			if ui.Untrack(e.FocusVisible) && !paintDisabled && winActive.Peek() {
+			if ui.Untrack(e.FocusVisible) && !paintDisabled && !a.Inactive {
 				sliderface.PaintFocus(p, trackRect, trackRadius, style.focus)
 			}
 		})

@@ -134,13 +134,11 @@ func (s *State) instruction() *ui.Signal[string] {
 // hides presets); passing nil restores Options.Presets (or the default
 // localized actions when Options.Presets is nil).
 func (s *State) SetPresets(presets []Preset) {
-	if presets == nil {
-		s.presets = nil
-		s.hasPresets = false
-	} else {
-		s.presets = slices.Clone(presets)
-		s.hasPresets = true
+	if s.hasPresets == (presets != nil) && slices.Equal(s.presets, presets) {
+		return
 	}
+	s.presets = slices.Clone(presets)
+	s.hasPresets = presets != nil
 	if s.presetsRev != nil {
 		s.presetsRev.Set(s.presetsRev.Peek() + 1)
 	}
@@ -155,7 +153,9 @@ func (s *State) SetInstruction(text string) { s.instruction().Set(text) }
 // Phase returns the current interaction phase.
 func (s *State) Phase() Phase { s.revision().Get(); return s.phase }
 
-// Error returns the current caller-supplied or response-validation failure.
+// Error returns the caller-supplied failure message. Preview and Resolve
+// return validation errors directly and leave the message empty so the view
+// can display a localized fallback.
 func (s *State) Error() string { s.revision().Get(); return s.problem }
 
 // Proposal returns the last completed immutable proposal, never a partial one.
@@ -239,26 +239,29 @@ func (s *State) current(r Request) bool {
 		if s.phase != Generating || r.ID != s.pending.ID || s.view == nil {
 			return false
 		}
-		return s.view.interactive() && s.view.visible.Peek()
+		return s.view.interactive(true)
 	}
 	return s.view.current() && !s.view.readOnly()
 }
 
-func (s *State) validate(r Request, comparison *textdiff.Comparison) error {
+func (s *State) validate(r Request, comparison *textdiff.Comparison, cancelStream func(Request)) error {
 	if !s.current(r) {
 		return ErrStaleRequest
 	}
-	if comparison == nil || comparison.Original() != s.selected {
-		err := errors.New("inlineedit: proposal must compare the exact selected source")
-		s.Fail(r, "")
-		return err
+	var err error
+	switch {
+	case comparison == nil || comparison.Original() != s.selected:
+		err = errors.New("inlineedit: proposal must compare the exact selected source")
+	case len(s.before)+len(comparison.Replacement())+len(s.after) > maxDocumentBytes:
+		err = errors.New("inlineedit: replacement would exceed the document's 256 KiB limit")
+	default:
+		return nil
 	}
-	if len(s.before)+len(comparison.Replacement())+len(s.after) > maxDocumentBytes {
-		err := errors.New("inlineedit: replacement would exceed the document's 256 KiB limit")
-		s.Fail(r, "")
-		return err
+	pending := s.pending
+	if s.Fail(r, "") && cancelStream != nil {
+		cancelStream(pending)
 	}
-	return nil
+	return err
 }
 
 // Preview publishes a prepared partial comparison for the current attempt.
@@ -266,8 +269,9 @@ func (s *State) validate(r Request, comparison *textdiff.Comparison) error {
 // stable; only Resolve installs a new inline diff in the document.
 // Partial text cannot be accepted; stopping drops it and restores the previous
 // completed proposal. The caller owns stream buffering and update frequency.
+// An invalid preview stops a view-started stream via its OnCancel callback.
 func (s *State) Preview(r Request, comparison *textdiff.Comparison) error {
-	if err := s.validate(r, comparison); err != nil {
+	if err := s.validate(r, comparison, s.cancelJob); err != nil {
 		return err
 	}
 	s.preview = comparison
@@ -279,7 +283,7 @@ func (s *State) Preview(r Request, comparison *textdiff.Comparison) error {
 // deletion, and an unchanged replacement remains an explicit review outcome.
 // Proposals that would grow the document above 256 KiB fail without editing it.
 func (s *State) Resolve(r Request, comparison *textdiff.Comparison) error {
-	if err := s.validate(r, comparison); err != nil {
+	if err := s.validate(r, comparison, nil); err != nil {
 		return err
 	}
 	s.proposal, s.preview, s.pending, s.phase = comparison, nil, Request{}, Review

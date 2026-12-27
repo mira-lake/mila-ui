@@ -67,11 +67,22 @@ func renderExecutionProviderRail(
 		if next == "" {
 			return
 		}
-		state.focusNextProvider = next
-		selectProvider(next)
-		if btn := buttons[next]; btn.Valid() {
+		btn := buttons[next]
+		if btn.Valid() {
 			btn.Focus(ui.FocusOptions{FocusVisible: true})
 		}
+		state.focusNextProvider = next
+		selectProvider(next)
+		if btn.Valid() && !btn.Focused() {
+			state.focusNextProvider = ""
+			return
+		}
+		// A host may keep the current rail, leaving no rebuild to consume the request.
+		eb.ctx.Post(func() {
+			if btn.Valid() && state.changes == eb.mounted && state.focusNextProvider == next {
+				state.focusNextProvider = ""
+			}
+		})
 	}
 
 	hostDisabled := eb.disabled()
@@ -134,7 +145,7 @@ func renderExecutionProviderRail(
 				focusedProvider = id
 			}
 		})
-		if focusProvider == id && id != "" && !effDisabled {
+		if focusProvider == id && scope.ProviderID == id && id != "" && !effDisabled {
 			btn.AutoFocus(ui.FocusOptions{FocusVisible: true})
 		}
 
@@ -303,20 +314,16 @@ func renderExecutionProviderRail(
 				y := min(state.providerScroll.MaxY(), max(0, state.providerScroll.Y()+delta))
 				state.scrollProvidersTo(0, y, reduced)
 			}
-			ui.Dynamic(func() {
-				if eb.disabled() || !railHovered.Get() && !railCol.FocusWithin() {
-					return
-				}
-				if state.providerScroll.Y() > 2 {
-					upBtn := executionProviderNudgeButton(tokens, i18n.Text("composerExecProviderScrollUp", nil), icons.ChevronUp()).
-						Style(style.Top(3))
-					mount.BindGuardedClick(upBtn, func() bool { return eb.guard() }, func() { nudge(-execProviderNudge) })
-				}
-				if state.providerScroll.Y() < state.providerScroll.MaxY()-2 {
-					downBtn := executionProviderNudgeButton(tokens, i18n.Text("composerExecProviderScrollDown", nil), icons.ChevronDown()).
-						Style(style.Bottom(3))
-					mount.BindGuardedClick(downBtn, func() bool { return eb.guard() }, func() { nudge(execProviderNudge) })
-				}
+			showArrows := ui.NewMemo(func() bool { return !eb.disabled() && (railHovered.Get() || railCol.FocusWithin()) })
+			ui.Show(func() bool { return showArrows.Get() && state.providerScroll.Y() > 2 }, func() {
+				upBtn := executionProviderNudgeButton(tokens, i18n.Text("composerExecProviderScrollUp", nil), icons.ChevronUp()).
+					Style(style.Top(3))
+				mount.BindGuardedClick(upBtn, func() bool { return eb.guard() }, func() { nudge(-execProviderNudge) })
+			})
+			ui.Show(func() bool { return showArrows.Get() && state.providerScroll.Y() < state.providerScroll.MaxY()-2 }, func() {
+				downBtn := executionProviderNudgeButton(tokens, i18n.Text("composerExecProviderScrollDown", nil), icons.ChevronDown()).
+					Style(style.Bottom(3))
+				mount.BindGuardedClick(downBtn, func() bool { return eb.guard() }, func() { nudge(execProviderNudge) })
 			})
 		})
 	})
@@ -353,13 +360,15 @@ func (s *State) scrollProvidersTo(x, y float32, instant bool) {
 func (s *State) resetProviderScroll() {
 	s.lastScrolledProvider = ""
 	s.lastScrolledNarrow = false
-	s.providerScroll = ui.NewScrollState()
+	if s.providerScroll != nil {
+		s.providerScroll.ScrollTo(0, 0)
+	}
 	s.providerScrollTarget = ui.Point{}
 }
 
 func (s *State) trackProviderScroll(sc ui.Element, providers []Provider, id string, narrow, reduced bool) {
 	if s.providerScroll == nil {
-		s.resetProviderScroll()
+		s.providerScroll = ui.NewScrollState()
 	}
 	scroll := s.providerScroll
 	sc.TrackScroll(scroll)
@@ -404,13 +413,14 @@ func (s *State) revealProvider(providers []Provider, id string, bounds ui.Rect, 
 		target := s.providerScrollTarget
 		s.scrollProvidersTo(target.X, target.Y, true)
 	}
-	if id == s.lastScrolledProvider && s.lastScrolledNarrow == narrow {
+	if id == s.lastScrolledProvider && s.lastScrolledNarrow == narrow && s.lastScrolledIndex < len(providers) && providers[s.lastScrolledIndex].ID == id {
 		return
 	}
 	for i := range providers {
 		if providers[i].ID != id {
 			continue
 		}
+		s.lastScrolledIndex = i
 		pos, limit, viewport := scroll.Y(), scroll.MaxY(), bounds.H
 		start := float32(i)*execProviderStride + execProviderTopPadding
 		if narrow {

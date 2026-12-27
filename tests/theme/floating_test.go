@@ -99,3 +99,60 @@ func TestDarkGlassContrastOnBrightHost(t *testing.T) {
 		}
 	}
 }
+
+func TestSolidFloatingFaces(t *testing.T) {
+	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
+	app.Overlay = s.RGBA(120, 100, 0, .25)
+	tok := app.TokensPtr()
+	if got := tok.FloatingFillFor(s.RGB(255, 0, 0).Alpha(0)); got != tok.Surface.OverlayOpaque {
+		t.Errorf("transparent fallback %v", got)
+	}
+	h := testkit.New(t, func() {
+		ui.Box().Style(s.Size(60, 40), tok.Recipes.Floating)
+	}, testkit.WithMode(theme.AppearanceDark), testkit.WithSize(80, 80))
+	if got, want := h.Image().RGBAAt(30, 20), rgbaOf(tok.Surface.OverlayOpaque); got != want {
+		t.Errorf("floating pixel %v want %v", got, want)
+	}
+}
+
+func TestSuppressedModalShadow(t *testing.T) {
+	tok := *theme.Resolve(theme.AppearanceDark, false)
+	tok.Traits.SuppressShadows = true
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill), s.Background(tok.Surface.Canvas)).Children(func() {
+			ui.Box().Style(s.Size(60, 40), tok.DialogStyle())
+		})
+	}, testkit.WithMode(theme.AppearanceDark), testkit.WithSize(80, 80))
+	if got, want := h.Image().RGBAAt(30, 44), rgbaOf(tok.Surface.Canvas); got != want {
+		t.Errorf("shadow pixel %v want %v", got, want)
+	}
+}
+
+func TestInputFocusSurvivesHover(t *testing.T) {
+	tok := theme.Resolve(theme.AppearanceDark, false)
+	h := testkit.New(t, func() {
+		ui.Box().Style(s.Size(80, 40), tok.Recipes.InputSurface).Focusable()
+	}, testkit.WithSize(96, 64), testkit.WithMode(theme.AppearanceDark))
+	h.Key(0, ui.KeyTab)
+	h.MoveTo(ui.Point{X: 30, Y: 10})
+	if got, want := h.Image().RGBAAt(40, 0), rgbaOf(tok.Focus.Ring); got != want {
+		t.Errorf("focused border %v want %v", got, want)
+	}
+}
+
+func TestNarrowSelectionMark(t *testing.T) {
+	tok := theme.Resolve(theme.AppearanceDark, false)
+	h := testkit.New(t, func() {
+		ui.Box().Style(s.Size(40), s.Background(tok.Surface.Canvas)).Draw(func(p *ui.Painter, _ ui.Rect) {
+			for _, dir := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
+				tok.PaintSelectionMark(p, ui.Rect{X: 16, Y: 10, W: 2, H: 20}, dir)
+			}
+		})
+	}, testkit.WithSize(40, 40), testkit.WithMode(theme.AppearanceDark))
+	img := h.Image()
+	for x := range 40 {
+		if (x < 16 || x >= 18) && img.RGBAAt(x, 20) != rgbaOf(tok.Surface.Canvas) {
+			t.Errorf("paint outside mark at %d", x)
+		}
+	}
+}

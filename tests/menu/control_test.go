@@ -720,3 +720,32 @@ func TestCheckedIconlessRowHasOneIconBadge(t *testing.T) {
 		t.Fatalf("checked row rendered %d badges", count)
 	}
 }
+
+func TestMenuTrailingControlBadgeStaysInline(t *testing.T) {
+	for _, control := range []menu.MenuControl{menu.ControlSwitch, menu.ControlVisibility} {
+		checked := ui.NewSignal(false)
+		h := testkit.New(t, func() {
+			menu.DropdownMenu(ui.NewSignal(true), []menu.MenuGroup{{Items: []menu.Entry{{ID: "flag", Label: "Flag", Checked: checked, Control: control, IconBadge: &badge.Item{Text: "New"}}}}}, menu.Options{Label: prop.Str("Actions")})
+		}, testkit.WithSize(480, 320), testkit.WithReduceMotion(true))
+		x := h.MustFind("New").X
+		checked.Set(true)
+		h.SettleFrames(2)
+		if after := h.MustFind("New").X; after != x {
+			t.Fatalf("control %v badge moved from %g to %g", control, x, after)
+		}
+	}
+}
+
+func TestSubmenuIgnoresLeafControls(t *testing.T) {
+	checked := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		menu.DropdownMenu(ui.NewSignal(true), []menu.MenuGroup{{Items: []menu.Entry{{ID: "sub", Label: "Options", Children: menuChoices(), Control: menu.ControlSwitch, Checked: checked}}}}, menu.Options{Label: prop.Str("Actions")})
+	}, testkit.WithSize(480, 320), testkit.WithReduceMotion(true))
+	h.SettleFrames(3)
+	before := bytes.Clone(h.Tester.Image().Pix)
+	checked.Set(true)
+	h.SettleFrames(3)
+	if !bytes.Equal(before, h.Tester.Image().Pix) {
+		t.Fatal("submenu rendered leaf check state")
+	}
+}

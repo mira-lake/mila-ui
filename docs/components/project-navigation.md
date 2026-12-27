@@ -113,6 +113,49 @@ simulates this home intent without navigating away from the component page.
 Unread acknowledgement, execution and authoritative data remain with the caller.
 See the [shared undo button contract](button.md#timed-undo-and-reservoir-fill).
 
+## Archived sessions and the recycle bin
+
+Pass a reactive list of `sidebar.ArchivedSession` records to
+`sidebar.ArchivedSessionsView(state, entries, options)`. Give each record a
+unique ID. Include the revision in the ID when a newer version should
+invalidate an action. Keep a separate `sidebar.ArchivedSessionsState` per
+source, or call `DismissTransient()` before switching sources, even when
+both lists are identical. This clears checked rows, closes confirmation,
+cancels pending gestures and invalidates receipts. Search, disclosure and
+batch mode persist. Temporarily disabling or unmounting the view keeps the
+selection for the same source. Call `Invalidate()` after editing `Query` or
+`BatchMode` directly and `Close()` when retiring the state.
+
+Choose `sidebar.ArchivedSessionsOptions.Mode` at mount. A nonempty `Title`
+overrides the localized heading. Omit `OnDelete` to hide removal actions.
+
+| Mode | Records | What `OnDelete(ids)` requests |
+| --- | --- | --- |
+| `sidebar.ArchivedSessionsDefault` (zero) | Archived sessions | Permanent deletion |
+| `sidebar.ArchivedSessionsMoveToRecycleBin` | Archived sessions | A move to the recycle bin |
+| `sidebar.ArchivedSessionsRecycleBin` | Sessions in the recycle bin | Permanent deletion |
+
+Supply `ArchivedAtLabel` and `ArchivedAtOrder` for the time the session
+entered that collection. A continuous hold confirms a single removal.
+A batch requires dialog confirmation. Publish the resulting entries as
+the host finishes each operation. Only the host changes records.
+
+A row or group restore starts an undo window. Activate again or press
+Escape while focused to cancel. A batch restore submits immediately.
+`OnRestore(ids)` relies on the updated list for feedback.
+`OnRestoreAsync(ids, complete)` takes precedence when supplied. Call
+`complete(err)` once on the UI thread for the entire request, including
+synchronous rejection. Pass an error for cancellation or any failed ID.
+Pass `nil` only when every ID succeeded. Post background results through
+`Window.Update` and keep error details in the host.
+
+The row or group button stays busy until the receipt arrives. Failure
+allows retry. Success clears after brief feedback if the row stays mounted.
+A change to the target records during a press cancels that press, including
+group and batch actions. Changed group membership, changed records, dismissal
+or unmount invalidate pending restores. Late and duplicate receipts have no
+effect. The batch toolbar clears selection on submission and the list
+reflects partial results.
 
 ## Unread independently of execution
 

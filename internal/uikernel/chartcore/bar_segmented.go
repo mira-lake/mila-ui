@@ -98,7 +98,7 @@ func (l *BarSegmentedLayout) ConsumeSnap() bool {
 	return snap
 }
 
-// Categories computes or reuses pixel-calibrated segmented spans for every category in state.
+// Categories borrows a comparable owner and returns read-only spans. It computes or reuses pixel-calibrated segmented spans for every category in state.
 func (l *BarSegmentedLayout) Categories(
 	owner any,
 	state *BarState,
@@ -110,7 +110,7 @@ func (l *BarSegmentedLayout) Categories(
 	extent := l.Current(horiz)
 	key := SegmentedCacheKey{
 		Owner:      owner,
-		Revision:   state.Revision,
+		Revision:   state.Trend.GeometryRev(),
 		Visibility: state.Trend.Visibility(),
 		Mode:       mode,
 		Horiz:      horiz,
@@ -124,8 +124,13 @@ func (l *BarSegmentedLayout) Categories(
 	points := state.Trend.Points()
 	series := state.Trend.Series()
 	out := make([]SegmentedCategorySpans, len(points))
+	n := len(series)
+	spans := make([]Span, n*len(points))
+	visible := make([]bool, len(spans))
 	for i := range points {
-		out[i] = computeSegmentedCategoryWithScratch(&l.scratch, g, series, state.Trend.SeriesHidden, i, mode, value, extent)
+		end := (i + 1) * n
+		dst := SegmentedCategorySpans{Spans: spans[i*n : end : end], Visible: visible[i*n : end : end]}
+		out[i] = computeSegmentedCategoryWithScratch(dst, &l.scratch, g, series, state.Trend.SeriesHidden, i, mode, value, extent)
 	}
 	l.CacheValid = true
 	l.CacheKey = key
@@ -134,6 +139,7 @@ func (l *BarSegmentedLayout) Categories(
 }
 
 func computeSegmentedCategoryWithScratch(
+	out SegmentedCategorySpans,
 	scratch *SegmentedScratch,
 	g *AreaGeometry,
 	series []TrendSeries,
@@ -143,11 +149,6 @@ func computeSegmentedCategoryWithScratch(
 	value Linear,
 	extentPx float32,
 ) SegmentedCategorySpans {
-	n := len(series)
-	out := SegmentedCategorySpans{
-		Spans:   make([]Span, n),
-		Visible: make([]bool, n),
-	}
 	if g == nil || catIdx < 0 || catIdx >= len(g.Complete) || !g.Complete[catIdx] {
 		return out
 	}
@@ -156,6 +157,7 @@ func computeSegmentedCategoryWithScratch(
 		return out
 	}
 
+	var up, down compensatedSum
 	allZero := true
 	pos := scratch.pos[:0]
 	neg := scratch.neg[:0]
@@ -179,24 +181,30 @@ func computeSegmentedCategoryWithScratch(
 			continue
 		}
 		loVal, hiVal := min(a, b), max(a, b)
+		weight := math.Abs(v)
+		visLo, visHi := loVal, hiVal
 		if mode != BarNormalized {
-			// A segment strictly outside or tangent outside the explicit domain
-			// is clipped away. Retain segments whose cumulative float64 bounds
-			// collapsed onto a finite interior point (e.g. [1e307, 1]).
-			if hiVal <= domLo || loVal >= domHi {
+			// Measure distances to the clipping planes before rounding the
+			// cumulative boundaries. A residual can be smaller than one ULP.
+			side := &up
+			if v < 0 {
+				side = &down
+			}
+			start := *side
+			side.add(v)
+
+			lower, upper := start, *side
+			if v < 0 {
+				lower, upper = upper, lower
+			}
+			left := (domLo - lower.sum) - lower.residual
+			right := (upper.sum - domHi) + upper.residual
+			if (upper.sum-domLo)+upper.residual <= 0 || (lower.sum-domHi)+lower.residual >= 0 {
 				continue
 			}
-		}
-		visLo, visHi := max(loVal, domLo), min(hiVal, domHi)
-		var weight float64
-		if visLo == loVal && visHi == hiVal {
-			// Unclipped segment: use exact raw magnitude so [1e307, 1] retains
-			// its true positive weight regardless of series order.
-			weight = math.Abs(v)
-		} else {
-			weight = visHi - visLo
-			if weight <= 0 {
-				continue
+			visLo, visHi = max(loVal, domLo), min(hiVal, domHi)
+			if left > 0 || right > 0 {
+				weight = min(weight, (upper.sum-domLo)+upper.residual, (domHi-lower.sum)-lower.residual, domHi-domLo)
 			}
 		}
 		part := SegmentedPart{
@@ -239,7 +247,7 @@ func computeSegmentedCategoryWithScratch(
 func SegmentedZeroSlotSpan(value Linear, extentPx float32) Span {
 	z := kernelbase.Clamp01(value.At(0))
 	// Pre-layout fallback: proportional clipped fractions without pixel gaps.
-	if !kernelbase.PosFinite32(extentPx) || math.IsInf(float64(extentPx)*2, 0) {
+	if !kernelbase.PosFinite32(extentPx) {
 		const fallbackFrac float32 = 0.015
 		lo := max(float32(0), min(1-fallbackFrac, z-fallbackFrac/2))
 		return Span{Lo: lo, Hi: min(1, lo+fallbackFrac)}
@@ -269,7 +277,7 @@ func allocateSegmentedSide(
 		return
 	}
 	// Pre-layout fallback: proportional clipped fractions without pixel gaps.
-	if !kernelbase.PosFinite32(extentPx) || math.IsInf(float64(extentPx)*2, 0) {
+	if !kernelbase.PosFinite32(extentPx) {
 		for _, p := range parts {
 			lo := kernelbase.Clamp01(value.At(p.VisLo))
 			hi := kernelbase.Clamp01(value.At(p.VisHi))

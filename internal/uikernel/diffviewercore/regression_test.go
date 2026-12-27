@@ -276,11 +276,11 @@ func TestGeneratedKeyReservedByCaller(t *testing.T) {
 	rows := []IdentityInput{{ID: "dup", Path: "a"}, {ID: "dup", Path: "b"}}
 	open := map[string]bool{}
 	syncRows := func() []string { return cache.Sync(len(rows), func(i int) IdentityInput { return rows[i] }, open) }
-	key := syncRows()[0]
+	key := syncRows()[1]
 	open[key] = true
 	rows = append(rows, IdentityInput{ID: key, Path: "c"})
 	keys := syncRows()
-	if keys[2] != key || open[key] || !open[keys[0]] {
+	if keys[2] != key || open[key] || !open[keys[1]] {
 		t.Fatalf("keys %q, open %v", keys, open)
 	}
 }
@@ -289,5 +289,88 @@ func TestIgnoreSpaceWordChanges(t *testing.T) {
 	e := computePair("return  a + b", "return a + c", SplitWordCacheKey{Inline: InlineWord}, true, 400, 400, fixedShape)
 	if len(e.OldSpans) != 1 || len(e.NewSpans) != 1 {
 		t.Fatal(e)
+	}
+}
+
+func TestFirstIDKeepsRawKey(t *testing.T) {
+	var c IdentityCache
+	a, b := IdentityInput{ID: "dup", Path: "a"}, IdentityInput{ID: "dup", Path: "b"}
+	open := map[string]bool{"dup": true}
+	for _, rows := range [][]IdentityInput{{a, b}, {b, a}, {a, b}, {b}} {
+		keys := c.Sync(len(rows), func(i int) IdentityInput { return rows[i] }, open)
+		if keys[0] != "dup" {
+			t.Fatalf("first ID got key %q", keys[0])
+		}
+		for i, row := range rows {
+			if open[keys[i]] != (row == a) {
+				t.Fatalf("misplaced disclosure %v for %v", open, rows)
+			}
+		}
+	}
+}
+
+func TestUniquePathMetadata(t *testing.T) {
+	var c IdentityCache
+	row := IdentityInput{Path: "a"}
+	open := map[string]bool{"a": true}
+	at := func(int) IdentityInput { return row }
+	c.Sync(1, at, open)
+	row.Kind = FileRenamed
+	row.PreviousPath = "old"
+	c.Sync(1, at, open)
+	if !open["a"] {
+		t.Fatal("metadata change closed a unique path")
+	}
+}
+
+func BenchmarkCountWidthsContinuousUpdate(b *testing.B) {
+	var cache CountWidthCache
+	var bounds CountBounds
+	for i := range 128 {
+		bounds.Observe(uint64(i), uint64(300+i), StatsComplete)
+	}
+	calls := 0
+	measure := func(s string) float32 { calls++; return float32(len(s)) }
+	cache.Resolve(FontKey{}, bounds, measure)
+	calls = 0
+	bounds.pairs[0][0] = 700
+	b.ReportAllocs()
+	for b.Loop() {
+		bounds.pairs[0][0]++
+		cache.Resolve(FontKey{}, bounds, measure)
+	}
+	b.ReportMetric(float64(calls)/float64(b.N), "measures/op")
+}
+
+func TestCountWidthsRetainOnlyBoundedHistory(t *testing.T) {
+	var c CountWidthCache
+	var b CountBounds
+	for i := range 300 {
+		b.Observe(uint64(i), uint64(i+300), StatsComplete)
+	}
+	calls := 0
+	measure := func(string) float32 { calls++; return 10 }
+	c.Resolve(FontKey{}, b, measure)
+	for i := range 1200 {
+		calls = 0
+		b.pairs[0][0] = uint64(i + 700)
+		c.Resolve(FontKey{}, b, measure)
+		if calls != 1 {
+			t.Fatalf("update %d measured %d counts", i+1, calls)
+		}
+		if len(c.widths[0]) > 2*len(b.pairs) {
+			t.Fatalf("retained %d counts", len(c.widths[0]))
+		}
+	}
+	b.Reset(1)
+	if len(b.pairs) != 0 || cap(b.pairs) > 256 {
+		t.Fatalf("folded counts retained len=%d cap=%d", len(b.pairs), cap(b.pairs))
+	}
+	b.Observe(1, 301, StatsComplete)
+	c.Resolve(FontKey{}, b, measure)
+	for side, m := range c.widths {
+		if len(m) > 256 {
+			t.Errorf("column %d retained %d widths after shrinking", side, len(m))
+		}
 	}
 }

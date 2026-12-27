@@ -376,3 +376,33 @@ func TestWithReducedMotionInsideRawThemedUpdatesFontAndSpacing(t *testing.T) {
 	}
 	h.AssertClean()
 }
+
+func TestReducedMotionPublishesRawPaletteTogether(t *testing.T) {
+	raw := ui.NewSignal(theme.Theme(false))
+	var reader ui.Reader[*theme.Tokens]
+	h := testkit.New(t, func() {
+		ui.Themed(raw).Style(s.Size(s.Fill)).Children(func() {
+			theme.WithReducedMotion(ui.NewSignal(true), func() {
+				reader = theme.TokensOf()
+				ui.Row().Style(s.Size(100, 40)).Children(func() {
+					ui.Box().Style(s.Size(40), s.Background(s.Palette.Background))
+					ui.Box().Style(s.Size(40), s.Background(theme.Color(func(t *theme.Tokens) s.Color { return t.Text.Primary })))
+				})
+			})
+		})
+	}, testkit.WithSize(100, 50), testkit.WithoutTheme())
+	h.SettleFrames(2)
+	for _, dark := range []bool{true, false} {
+		old := reader.Peek()
+		raw.Set(theme.Theme(dark))
+		for i, want := range []*theme.Tokens{old, theme.TokensPtrFor(raw.Peek())} {
+			h.Frame()
+			img := h.Image()
+			bg, ink := img.RGBAAt(20, 20), img.RGBAAt(60, 20)
+			if bg != rgbaOf(want.Surface.Canvas) || ink != rgbaOf(want.Text.Primary) || reader.Peek().Mode != want.Mode {
+				t.Errorf("switch to dark=%t frame %d: background %v, text %v, mode %v, want %v palette", dark, i+1, bg, ink, reader.Peek().Mode, want.Mode)
+			}
+		}
+	}
+	h.AssertClean()
+}

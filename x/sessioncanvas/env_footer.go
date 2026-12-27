@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/panelchrome"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -93,15 +94,17 @@ func EnvFooter(o EnvFooterOptions) ui.Element {
 			ui.Box().Style(s.Grow(1), s.MinWidth(0))
 
 			if o.OnHide != nil {
-				hideLabel := panelchrome.PropTextOr(o.HideLabel, "Hide environment bar")
-				btn := panelchrome.BindClick(button.IconButton(hideLabel, icons.EyeOff(), button.Style{
-					Variant: button.Quiet,
-					Size:    button.Compact,
-				}).Key("hide").Tooltip(hideLabel), o.OnHide)
-				btn.Style(theme.Style(func(tok *theme.Tokens) s.Attr {
-					hot := s.TextColor(tok.Text.Primary)
-					return s.Of(s.TextColor(tok.Text.Muted), s.Hover(hot), s.FocusVisible(hot))
-				}))
+				ui.Show(func() bool { return !empty.Get() }, func() {
+					hideLabel := panelchrome.PropTextOr(o.HideLabel, "Hide environment bar")
+					btn := panelchrome.BindClick(button.IconButton(hideLabel, icons.EyeOff(), button.Style{
+						Variant: button.Quiet,
+						Size:    button.Compact,
+					}).Key("hide").Tooltip(hideLabel), o.OnHide)
+					btn.Style(theme.Style(func(tok *theme.Tokens) s.Attr {
+						hot := s.TextColor(tok.Text.Primary)
+						return s.Of(s.TextColor(tok.Text.Muted), s.Hover(hot), s.FocusVisible(hot))
+					}))
+				})
 			}
 		})
 }
@@ -129,8 +132,8 @@ func EnvRestoreButton(o EnvRestoreOptions) ui.Element {
 		return s.Of(s.TextColor(tok.Text.Muted), s.Hover(hot), s.FocusVisible(hot))
 	}))
 	if o.OnRestore != nil {
-		hidden := ui.Current().WindowHidden()
-		mount.BindRootGuardedClick(btn, func() bool { return !hidden.Peek() }, o.OnRestore)
+		gate := overlay.TrackAvailability(btn, nil, nil)
+		mount.BindRootGuardedClick(btn, func() bool { return !gate.Peek().Hidden }, o.OnRestore)
 	}
 	return btn
 }

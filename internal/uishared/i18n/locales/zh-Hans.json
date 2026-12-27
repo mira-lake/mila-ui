@@ -2477,6 +2477,8 @@
       }
     }
   },
+  "menuCancel": "取消",
+  "menuMoreActions": "更多操作",
   "menuClearSearch": "清空搜索",
   "menuNoMatches": "无匹配项",
   "sessionHibernated": "空闲已休眠，可恢复继续",
@@ -2977,7 +2979,45 @@
   "archivedSessionsRestored": "已恢复",
   "archivedSessionsDeletePermanent": "彻底删除",
   "archivedSessionsDeleteHold": "长按彻底删除",
-  "archivedSessionsDeleted": "已删除",
+  "archivedSessionsRestoring": "正在恢复",
+  "archivedSessionsRestoreFailed": "恢复失败，重试",
+  "archivedSessionsArchiveDetail": "归档的会话会显示在这里。",
+  "archivedSessionsMove": "移入回收站",
+  "archivedSessionsMoveHold": "长按移入回收站",
+  "archivedSessionsBulkMoveTitle": "将 {count} 条已归档会话移入回收站？",
+  "@archivedSessionsBulkMoveTitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "archivedSessionsBulkMoveDesc": "移入后，你可以从回收站恢复这些会话。",
+  "archivedSessionsMoveConfirm": "移入回收站 ({count})",
+  "@archivedSessionsMoveConfirm": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "archivedSessionsBinTitle": "回收站",
+  "archivedSessionsBinTime": "回收时间",
+  "archivedSessionsBinSearch": "搜索回收站",
+  "archivedSessionsBinClose": "关闭回收站",
+  "archivedSessionsBinEmptyTitle": "回收站为空",
+  "archivedSessionsBinEmptyDetail": "移入回收站的会话会显示在这里。",
+  "archivedSessionsBinNoMatchTitle": "回收站中没有匹配的会话",
+  "archivedSessionsBinNoMatchDetail": "试试更换关键词，或清除搜索查看回收站中的全部会话。",
+  "archivedSessionsBinDeleteTitle": "彻底删除回收站中的 {count} 条会话？",
+  "@archivedSessionsBinDeleteTitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "archivedSessionsBinDeleteDesc": "所选会话将被永久移除，此操作不可撤销。",
   "archivedSessionsClose": "关闭已归档",
   "archivedSessionsEmptyTitle": "暂无已归档会话",
   "archivedSessionsEmptyDetail": "在左侧栏归档的会话会保留在这里，可随时恢复或彻底删除。",
@@ -3495,6 +3535,8 @@
   "threadPanelChangesIndexPosition": "索引位置",
   "threadPanelChangesGroupByFolder": "按文件夹分组",
   "thinkingCardName": "思考",
+  "thinkingCardTranslating": "翻译中",
+  "thinkingCardTranslationFailed": "翻译失败",
   "thinkingCardTranslatedBadge": "已翻译",
   "thinkingCardOriginalBadge": "原文",
   "thinkingCardShowOriginal": "查看原文",
