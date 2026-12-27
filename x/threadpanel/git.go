@@ -34,7 +34,8 @@ const (
 )
 
 // GitPanel renders a reusable desktop Git inspector panel composed from Mila UI
-// controls. When o.Width is below WideSplitThreshold it presents a single-column
+// controls. A finite positive o.Width sets the layout width. Other values use
+// the measured panel width. Below WideSplitThreshold it presents a single-column
 // view with commit detail drill-down; at or above WideSplitThreshold it switches
 // to a side-by-side master-detail layout.
 //
@@ -65,11 +66,12 @@ func GitPanel(state *GitState, data *ui.Signal[*GitData], o GitOptions) ui.Eleme
 
 	label := propTextOrI18n(c, o.Label, "threadPanelGitTitle")
 
+	var selection gitSelectionCache
 	renderDetail := func(wide bool) {
 		mountGitHistory(state, data, true, func(locale string, now func() time.Time) {
 			d := peekData()
-			if selected, ok := findGitCommit(d.Commits, state.SelectedSHA); ok {
-				renderGitCommitDetailScroll(state, selected, now, locale, o, wide)
+			if commit := selection.resolve(state, d); commit != nil {
+				renderGitCommitDetailScroll(state, *commit, now, locale, o, wide)
 			} else if wide {
 				renderEmptyPanelState(
 					icons.GitCommitHorizontal(),
@@ -95,17 +97,17 @@ func GitPanel(state *GitState, data *ui.Signal[*GitData], o GitOptions) ui.Eleme
 		mount.KeyedBool(func() bool {
 			d := readData()
 			if !state.DetailOpen {
+				selection = gitSelectionCache{}
+				state.previewSHA, state.previewFile = "", ""
 				return false
 			}
-			_, hasSelected := findGitCommit(d.Commits, state.SelectedSHA)
-			return hasSelected
+			return selection.resolve(state, d) != nil
 		}, func(inDetail bool) {
 			if inDetail {
 				state.actionMenu.Dismiss()
 				renderDrillBackBar(
 					i18n.Live(c, "threadPanelGitCommitDetail"),
 					func() { state.DetailOpen = false; state.Refresh() },
-					nil,
 				)
 				renderDetail(false)
 				return
@@ -473,9 +475,14 @@ func renderGitCommits(state *GitState, data *ui.Signal[*GitData], now func() tim
 
 			for i, commit := range commits {
 				itemID := threadcore.UniqueCommitItemID(commit.SHA, commit.ShortSHA, i, seenIDs)
-				idToSHA[itemID] = commit.SHA
-				if commit.SHA != "" && firstID[commit.SHA] == "" {
-					firstID[commit.SHA] = itemID
+				if commit.SHA != "" {
+					if prev, duplicate := firstID[commit.SHA]; duplicate {
+						delete(idToSHA, prev)
+						firstID[commit.SHA] = ""
+					} else {
+						idToSHA[itemID] = commit.SHA
+						firstID[commit.SHA] = itemID
+					}
 				}
 
 				subject := commitSubject(commit)
@@ -560,6 +567,21 @@ func renderGitCommits(state *GitState, data *ui.Signal[*GitData], now func() tim
 					readPtr(data)
 					return state.CommitsExpanded
 				})
+				selectCommit := func(id string, activate bool) {
+					sha := idToSHA[id]
+					if sha == "" {
+						return
+					}
+					defer state.Refresh()
+					changed := state.SelectedSHA != sha
+					state.SelectedSHA = sha
+					if activate && !wide {
+						state.DetailOpen = true
+					}
+					if changed && onSelectCommit != nil {
+						onSelectCommit(sha)
+					}
+				}
 				list.List(&state.List, items, list.Options{
 					Label:      commitsTitle,
 					SelectedID: selected.Get,
@@ -576,27 +598,8 @@ func renderGitCommits(state *GitState, data *ui.Signal[*GitData], now func() tim
 					FitTrailing:   true,
 					ActionsWidth:  actionsWidth,
 					RevealActions: true,
-					OnSelect: func(id string) {
-						defer state.Refresh()
-						sha := idToSHA[id]
-						changed := state.SelectedSHA != sha
-						state.SelectedSHA = sha
-						if changed && onSelectCommit != nil {
-							onSelectCommit(sha)
-						}
-					},
-					OnActivate: func(id string) {
-						defer state.Refresh()
-						sha := idToSHA[id]
-						changed := state.SelectedSHA != sha
-						state.SelectedSHA = sha
-						if !wide {
-							state.DetailOpen = true
-						}
-						if changed && onSelectCommit != nil {
-							onSelectCommit(sha)
-						}
-					},
+					OnSelect:      func(id string) { selectCommit(id, false) },
+					OnActivate:    func(id string) { selectCommit(id, true) },
 					OnExpandedChange: func(expanded bool) {
 						state.CommitsExpanded = expanded
 						state.Refresh()
@@ -658,16 +661,6 @@ func gitSyncSummary(data gitSummary, locale string) string {
 	default:
 		return panelTextFor(locale, "threadPanelGitClean", nil)
 	}
-}
-
-func findGitCommit(commits []GitCommit, sha string) (GitCommit, bool) {
-	idx := threadcore.FindGitCommitIndex(len(commits), sha, func(i int) string {
-		return commits[i].SHA
-	})
-	if idx < 0 {
-		return GitCommit{}, false
-	}
-	return commits[idx], true
 }
 
 func commitSubject(commit GitCommit) string {

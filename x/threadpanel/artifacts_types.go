@@ -41,7 +41,8 @@ type ArtifactRevision struct {
 	// UpdatedAt records when this revision was written. The zero time means unknown.
 	UpdatedAt time.Time
 	// Content carries inline preview text (Markdown for ArtifactKindDoc, or code/JSON/text
-	// for ArtifactKindData). Rendering caps overly large previews at 32 KiB without mutating Content.
+	// for ArtifactKindData). ArtifactsPanel retains up to 32 KiB of source plus a truncation marker.
+	// ArtifactView displays the full source. Neither changes Content.
 	Content string
 	// Language optionally declares the syntax highlighting language for codeblock.CodeBlock
 	// (for example, "json" or "go").
@@ -239,11 +240,12 @@ func prepareArtifactsCached(state *ArtifactsState, items []Artifact) ([]Artifact
 	if state != nil && state.preparedCache.valid && artifactsSliceEqual(state.preparedCache.raw, items) {
 		return state.preparedCache.ordered, state.preparedCache.byID
 	}
-	ordered, byID := prepareArtifacts(items)
+	raw := cloneArtifactsSnapshot(items)
+	ordered, byID := prepareArtifacts(raw)
 	if state != nil {
 		state.preparedCache = artifactsPreparedCache{
 			valid:   true,
-			raw:     cloneArtifactsSnapshot(items),
+			raw:     raw,
 			ordered: ordered,
 			byID:    byID,
 		}

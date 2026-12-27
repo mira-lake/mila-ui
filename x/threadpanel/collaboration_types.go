@@ -60,8 +60,7 @@ type CollabMember struct {
 	// and shown in the row hover card. Native subagents and session.RuntimeShell
 	// are excluded and normalized to empty.
 	Runtime session.RuntimeKind
-	// RuntimeLabel optionally carries a custom runtime profile label. Shell
-	// runtimes are excluded from CollaborationPanel.
+	// RuntimeLabel is retained for compatibility. CollaborationPanel uses Runtime for its labels.
 	RuntimeLabel string
 	// Tone supplies the host-observed session status dot tone. Empty values and
 	// session.Unread normalize to session.Idle so collaboration rows
@@ -151,6 +150,7 @@ type CollaborationState struct {
 	filterKey            string
 	planner              threadcore.CollabPlanner
 	orderHold            threadcore.CollabOrderHold
+	resetGeneration      uint64
 	stopHoldCurrentID    string
 	stopHoldCurrentIDSet bool
 	stopHolds            map[threadcore.CollabKey]*bool
@@ -170,18 +170,25 @@ func (s *CollaborationState) Reset() {
 	}
 	s.SearchOpen = false
 	s.Query = ""
-	s.filterKey = ""
-	s.filterExpanded = nil
-	s.filterCompletedOpen = nil
+	s.clearSearchDisclosures()
+	s.resetGeneration++
+	s.clearAutoLimits()
 	s.stopHoldCurrentID = ""
 	s.stopHoldCurrentIDSet = false
 	s.stopHolds = nil
 	s.planner.Reset()
 	s.orderHold.Reset()
 	s.hoverScope.Dismiss()
-	s.viewportHandle = ui.Element{}
-	s.searchInput = ui.Element{}
-	s.searchButton = ui.Element{}
+}
+
+func (s *CollaborationState) clearSearchDisclosures() {
+	s.filterKey = ""
+	s.filterExpanded = nil
+	s.filterCompletedOpen = nil
+}
+
+func (s *CollaborationState) clearAutoLimits() {
+	s.autoContextLimit, s.autoChildLimit, s.autoSubagentLimit = 0, 0, 0
 }
 
 func (s *CollaborationState) stopHoldFlag(key threadcore.CollabKey) *bool {

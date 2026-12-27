@@ -38,7 +38,7 @@ func panelFeedbackBar(readMsg func() string, dyn bool, initMsg string, o PanelFe
 	edge := theme.Color(func(t *theme.Tokens) s.Color { return seamdivider.SeamColor(*t) })
 	var actions func()
 	if o.OnDismiss != nil {
-		dismissLabel := propTextOr(o.DismissLabel, "Dismiss")
+		dismissLabel := propTextOrI18n(ui.Current(), o.DismissLabel, "threadPanelFilesCloseTab")
 		onDismiss := o.OnDismiss
 		actions = func() {
 			bindPanelClick(button.IconButton(dismissLabel, icons.X(), button.Style{
