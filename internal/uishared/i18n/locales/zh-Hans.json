@@ -196,6 +196,14 @@
   "@selectClear": {
     "description": "Finite select field, availability or explicit selection action; never creates values from search text."
   },
+  "@selectClearCount": {
+    "description": "Clear all selected items, including those outside the search results.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "@selectEmpty": {
     "description": "Finite select field, availability or explicit selection action; never creates values from search text."
   },
@@ -967,6 +975,7 @@
   "saveUnknown": "结果未知 · 请核对后再操作",
   "saveUnsaved": "有未保存修改",
   "selectClear": "清空选择",
+  "selectClearCount": "清空已选的 {count} 项",
   "selectEmpty": "没有匹配项",
   "selectLoading": "正在读取选项…",
   "selectOpen": "展开或收起选项",

@@ -2933,6 +2933,14 @@
   "@selectFailure": {
     "description": "Finite local select gallery example; provider names/logos identify choices, without service integration."
   },
+  "@selectFailureRetained": {
+    "description": "Number of items still selected when options fail to load.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "@selectLabel": {
     "description": "Finite local select gallery example; provider names/logos identify choices, without service integration."
   },
@@ -9675,7 +9683,8 @@
   "segmentedWeek": "周",
   "selectDisabled": "禁用当前示例",
   "selectFailed": "模拟目录失败",
-  "selectFailure": "选项目录读取失败；当前选择仍保留。",
+  "selectFailure": "选项目录读取失败。",
+  "selectFailureRetained": "选项目录读取失败，已保留 {count} 项选择。",
   "selectLabel": "服务提供方",
   "selectLoading": "模拟读取选项",
   "selectPlaceholder": "请选择服务提供方",

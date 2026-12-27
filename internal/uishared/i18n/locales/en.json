@@ -102,6 +102,14 @@
   "@selectClear": {
     "description": "Finite select field, availability or explicit selection action; never creates values from search text."
   },
+  "@selectClearCount": {
+    "description": "Clear all selected items, including those outside the search results.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "@selectEmpty": {
     "description": "Finite select field, availability or explicit selection action; never creates values from search text."
   },
@@ -796,6 +804,7 @@
   "saveUnknown": "Result unknown · reconcile before continuing",
   "saveUnsaved": "Unsaved changes",
   "selectClear": "Clear selection",
+  "selectClearCount": "{count, plural, one {Clear # selected item} other {Clear all # selected items}}",
   "selectEmpty": "No matching options",
   "selectLoading": "Loading options…",
   "selectOpen": "Toggle options",
