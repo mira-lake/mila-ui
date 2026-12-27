@@ -41,6 +41,8 @@ func ToggleFill(tok *theme.Tokens, native *ui.Theme) s.Color {
 	var resolve toggleResolver
 	if native != nil {
 		resolve = native.Resolve
+	} else if tok.Native != nil {
+		resolve = tok.Native.Resolve
 	}
 	fill := tok.Selection.Surface
 	if tok.Mode == theme.AppearanceLight {
@@ -53,6 +55,8 @@ func ToggleFeedback(tok *theme.Tokens, native *ui.Theme, activeFill s.Color, hov
 	var resolve toggleResolver
 	if native != nil {
 		resolve = native.Resolve
+	} else if tok.Native != nil {
+		resolve = tok.Native.Resolve
 	}
 	if tok.Traits.StrokeElevation {
 		return resolve.ink(tok.InteractiveSurface(true, hovered, pressed))
@@ -138,6 +142,8 @@ func ToggleCapsule(tok *theme.Tokens, native *ui.Theme, activeFill s.Color, disa
 	var resolve toggleResolver
 	if native != nil {
 		resolve = native.Resolve
+	} else if tok.Native != nil {
+		resolve = tok.Native.Resolve
 	}
 	activeEdge := resolve.ink(tok.Selection.Border)
 	if strokeElevation {
@@ -169,6 +175,8 @@ func ToggleFocus(tok *theme.Tokens, native *ui.Theme, focusBackdrop s.Color, on,
 	var resolve toggleResolver
 	if native != nil {
 		resolve = native.Resolve
+	} else if tok.Native != nil {
+		resolve = tok.Native.Resolve
 	}
 	focusColor := resolve.ink(tok.Focus.Ring)
 	textPrimary := resolve.ink(tok.Text.Primary)

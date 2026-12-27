@@ -14,7 +14,10 @@ func TestIndependentSurfaceTraits(t *testing.T) {
 	tok := *theme.Resolve(theme.AppearanceLight, false)
 	tok.Focus.Width = 0
 	tok.Focus.Ring = s.Palette.Accent
-	tok.Border.Base = s.P3(.2, .4, .6)
+	tok.Border.Base = s.P3(0, .25, 0)
+	if !tok.Border.Base.IsWide() {
+		t.Fatal("border fixture must be outside sRGB")
+	}
 	tok.Shadow.Subtle.Color = tok.Text.Primary
 	for bits := range 64 {
 		hc, strong, flat, stroke := bits&1 != 0, bits&2 != 0, bits&4 != 0, bits&8 != 0
@@ -91,7 +94,10 @@ func TestNavigationThemeChanges(t *testing.T) {
 	tok.Shadow.Subtle.Color = tok.Text.Primary
 	tok.Selection.SurfacePressed = s.Palette.Accent
 	native := ui.DarkTheme()
-	native.Accent = s.P3(.2, .4, .6)
+	native.Accent = s.P3(0, .25, 0)
+	if !native.Accent.IsWide() {
+		t.Fatal("accent fixture must be outside sRGB")
+	}
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack, theme.AppearanceLight} {
 		tok.Mode = mode
 		sep, opacity := tok.Surface.Canvas, float32(.10)
@@ -147,7 +153,10 @@ func TestNavigationThemeChanges(t *testing.T) {
 // the caller's native color when it reaches the painter.
 func TestMenuEntryHighlight(t *testing.T) {
 	tok := *theme.Resolve(theme.AppearanceLight, false)
-	rawBG, rawText := s.P3(.01, .04, .02), s.P3(.99, .98, .97)
+	rawBG, rawText := s.P3(0, .25, 0), s.P3(1, 1, 0)
+	if !rawBG.IsWide() || !rawText.IsWide() || theme.ContrastRatio(rawBG, rawText) < theme.ContrastNormalText {
+		t.Fatal("highlight fixture needs two out-of-sRGB colors with AA contrast")
+	}
 	var pal menucore.EntryVisualPalette
 	pal.SurfaceOverlay.A = 255
 	pal.StatusDangerOnFill.R = 255
@@ -158,12 +167,38 @@ func TestMenuEntryHighlight(t *testing.T) {
 	in.HighlightBg.R, in.HighlightBg.G, in.HighlightBg.B, in.HighlightBg.A = rawBG.R, rawBG.G, rawBG.B, rawBG.A
 	in.HighlightText.R, in.HighlightText.G, in.HighlightText.B, in.HighlightText.A = rawText.R, rawText.G, rawText.B, rawText.A
 	face, _ := themerecipe.MenuEntry(&tok, pal, in, rawBG, rawText)
-	if face.Foreground != rawText || face.Background != s.Background(rawBG) {
+	if face.Foreground != rawText || face.Background != s.Background(rawBG) ||
+		face.Secondary != rawText || face.Description != rawText || face.IconColor != rawText || face.CheckInk != rawText {
 		t.Fatalf("lost wide highlight: %+v", face)
 	}
 	tok.Traits.FlatRestingSurfaces = true
 	face, _ = themerecipe.MenuEntry(&tok, pal, in, rawBG, rawText)
 	if face.Foreground == rawText || face.Background != (s.Attr{}) {
 		t.Fatalf("retained custom highlight on flat row: %+v", face)
+	}
+}
+
+func TestToggleNativeFallback(t *testing.T) {
+	tok := *theme.Resolve(theme.AppearanceLight, false)
+	tok.Native = ui.DarkTheme()
+	tok.Native.Accent = s.P3(0, .25, 0)
+	if !tok.Native.Accent.IsWide() {
+		t.Fatal("fallback accent fixture must be outside sRGB")
+	}
+	tok.Selection.SurfacePressed = s.Palette.Accent
+	tok.Selection.Surface = s.Palette.Accent
+	tok.Selection.Border = s.Palette.Accent
+	tok.Focus.Ring = s.Palette.Accent
+	if got := themerecipe.ToggleFill(&tok, nil); got != tok.Native.Accent {
+		t.Error("fill ignored scoped accent")
+	}
+	if got := themerecipe.ToggleFeedback(&tok, nil, tok.Surface.Canvas, true, false); got != tok.Native.Accent {
+		t.Error("feedback ignored scoped accent")
+	}
+	if got := themerecipe.ToggleCapsule(&tok, nil, tok.Surface.Canvas, false); got.Edge != tok.Native.Accent {
+		t.Error("capsule ignored scoped accent")
+	}
+	if got := themerecipe.ToggleFocus(&tok, nil, tok.Surface.Canvas, false, false, 32); got.Color != tok.Native.Accent {
+		t.Error("focus ignored scoped accent")
 	}
 }

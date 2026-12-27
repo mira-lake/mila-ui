@@ -93,8 +93,10 @@ func menuEntryContent(
 			visIn.HighlightText = toRGBA8(rawHText)
 		}
 		face, backdrop := themerecipe.MenuEntry(tok, pal, visIn, rawHBg, rawHText)
-		out := entryVisualSnap{face: face, backdrop: backdrop, fitSupporting: !dis && (sel || hi || pr)}
-		return &out
+		return &entryVisualSnap{
+			face: face, backdrop: backdrop,
+			fitSupporting: menucore.FitSupportingInk(sel, hi, pr, dis),
+		}
 	}, func(a, b *entryVisualSnap) bool { return *a == *b })
 
 	styleMenuItemReactive(item, tokens, disabledReader, pressed, subOpen, selection, func(tok *theme.Tokens) s.Attr {
