@@ -2,6 +2,7 @@ package threadpanel_test
 
 import (
 	"fmt"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -82,10 +83,49 @@ func TestOverviewLiveRevisions(t *testing.T) {
 	if state.ArtifactDetailsOpen(art.ID) {
 		t.Error("missing revisions kept details open")
 	}
+	if tt.HasText("review-spec-v2.md") {
+		t.Error("details still visible on the frame that removed the last revision")
+	}
 	data.Set(d)
 	tt.Frame()
 	if tt.HasText("review-spec-v2.md") {
 		t.Error("details reopened")
+	}
+}
+
+func TestOverviewArtifactProjectionAllocations(t *testing.T) {
+	// Keep the visible list small so the measurement isolates the cost of
+	// rebuilding the full artifact index and row buffer.
+	state := threadpanel.OverviewState{ArtifactSearch: true, ArtifactQuery: "match"}
+	data := &threadpanel.OverviewData{Artifacts: make([]threadpanel.Artifact, 1024)}
+	for i := range data.Artifacts {
+		id := fmt.Sprint(i)
+		data.Artifacts[i] = threadpanel.Artifact{ID: id, Title: id}
+	}
+	data.Artifacts[0].Title = "First match"
+	data.Artifacts[1].Title = "Second match"
+	tt := mountedOverview(t, &state, ui.NewSignal(data), threadpanel.OverviewOptions{})
+	if !tt.HasText("First match") || !tt.HasText("Second match") {
+		t.Fatal("missing filtered artifacts")
+	}
+	for _, change := range []string{"selection", "expansion"} {
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		for i := range 10 {
+			if change == "selection" {
+				state.ArtifactSelected = data.Artifacts[i%2].ID
+			} else {
+				state.Expanded["artifacts"] = !state.Expanded["artifacts"]
+			}
+			state.Refresh()
+			tt.Frame()
+		}
+		runtime.ReadMemStats(&after)
+		bytes := (after.TotalAlloc - before.TotalAlloc) / 10
+		t.Logf("%s allocated %d bytes per refresh", change, bytes)
+		if bytes > 64<<10 {
+			t.Errorf("%s allocated %d bytes per refresh with unchanged artifacts", change, bytes)
+		}
 	}
 }
 

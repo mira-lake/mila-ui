@@ -372,7 +372,7 @@ func renderOverviewArtifacts(state *OverviewState, query *ui.Signal[string], pee
 				var cached overviewArtifactsLive
 				var source []Artifact
 				var lastQuery string
-				var revision, versions uint64
+				var versions uint64
 				artLiveMemo := ui.NewMemoFunc(func() *overviewArtifactsLive {
 					prepGen.Get()
 					locale := c.Locale()
@@ -381,10 +381,9 @@ func renderOverviewArtifacts(state *OverviewState, query *ui.Signal[string], pee
 					if searching {
 						needle = threadcore.NormalizeQuery(query.Get())
 					}
-					rev := state.changes()
 					sameSource := len(source) == len(data.Artifacts) && (len(source) == 0 || &source[0] == &data.Artifacts[0])
-					if !sameSource || revision != rev || versions != state.artifactVersionRev || needle != lastQuery || cached.rows == nil {
-						source, lastQuery, revision = data.Artifacts, needle, rev
+					if !sameSource || versions != state.artifactVersionRev || needle != lastQuery || cached.rows == nil {
+						source, lastQuery = data.Artifacts, needle
 						versions = state.artifactVersionRev
 						cached = state.projectArtifacts(source, needle)
 					}
