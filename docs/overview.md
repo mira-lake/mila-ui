@@ -18,8 +18,8 @@ Structural counts (packages, Gallery forms, examples, visual baselines, architec
 | Example packages | `108` (`2` standalone apps) | Compilable component examples and runnable apps under [`examples/`](../examples) |
 | Production Go code (library) | `~420k` lines | Hand-authored non-test `.go` under `ui/`, `x/`, `internal/uikernel/`, and `internal/uishared/` (snapshot `2026-12-27`, commit `32b23e7`) |
 | Production Go code (repository) | `~540k` lines | Hand-authored non-test `.go` across the repository, excluding `// Code generated` files and `testdata/` (snapshot `2026-12-27`, commit `32b23e7`) |
-| Test Go code | `~760k` lines | All `*_test.go` files across `tests/`, `internal/`, `cmd/`, and `examples/` (snapshot `2026-12-27`, commit `32b23e7`) |
-| Go test functions | `~12k` | Top-level `Test*` functions across all `*_test.go` files, including private-overlay tests (snapshot `2026-12-27`, commit `32b23e7`) |
+| Test Go code | `~760k` lines | All `*_test.go` files across `ui/`, `x/`, `internal/`, `cmd/`, `examples/`, and `tests/` (including `tests/**/testdata/private`; snapshot `2026-12-27`, commit `32b23e7`) |
+| Go test functions | `~12k` | Top-level `Test*` functions across all `*_test.go` files under `ui/`, `x/`, `internal/`, `cmd/`, `examples/`, and `tests/` (including `tests/**/testdata/private`; snapshot `2026-12-27`, commit `32b23e7`) |
 | Visual regression baselines | `60` PNGs (`20` scenes) | Golden captures across Light, Dark, and OLED Black appearances in [`tests/visual/testdata`](../tests/visual/testdata) |
 | Architecture gates | `190` tests (`50` suites) | Package DAG, API, theme, lifetime, and ratchet contracts in [`tests/architecture`](../tests/architecture) (excluding `*_fixtures_test.go`) |
 | Supported platforms | Linux, macOS, Windows, WebAssembly | Native desktop (`CGO_ENABLED=0`) and browser (`GOOS=js GOARCH=wasm`) |
@@ -50,9 +50,6 @@ python3 scripts/size_gate.py --profile all
 
 # Refresh all snapshot metrics (code lines, test counts, Wasm gzip-6, and native desktop sizes)
 python3 scripts/generate-overview.py --refresh-metrics
-
-# Refresh only Wasm and native binary sizes while preserving existing code/test counts
-python3 scripts/generate-overview.py --refresh-sizes
 
 # Verify document structure and structural counts without recompiling binaries
 python3 scripts/generate-overview.py --check

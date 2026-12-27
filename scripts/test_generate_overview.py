@@ -1,6 +1,7 @@
 """Unit tests for scripts/generate-overview.py."""
 
 import importlib.util
+import inspect
 import io
 from pathlib import Path
 import subprocess
@@ -134,13 +135,15 @@ var catalogEntries = organizeCatalog([]*CatalogEntry{
 
     if split_submodules:
         _write(root / "tests/go.mod", f"module github.com/mira-lake/mila-ui/tests\n\ngo {go_version}\n")
+        _write(root / "internal/gallery/go.mod", f"module github.com/mira-lake/mila-ui/internal/gallery\n\ngo {go_version}\n")
         _write(root / "cmd/gallery/go.mod", f"module github.com/mira-lake/mila-ui/cmd/gallery\n\ngo {go_version}\n")
+        _write(root / "examples/go.mod", f"module github.com/mira-lake/mila-ui/examples\n\ngo {go_version}\n")
         _write(root / "examples/apps/demo/go.mod", f"module example.test/demo\n\ngo {go_version}\n")
         # Nested go.mod inside testdata must be ignored.
         _write(root / "tests/button/testdata/go.mod", "module ignored.test/fixture\n\ngo 1.27.3\n")
 
 
-def _make_fake_runner(root: Path, *, sizes_by_tier=None):
+def _make_fake_runner(root: Path, *, sizes_by_tier=None, commit_sha="32b23e7"):
     """Fake subprocess runner handling go list, go env, go build, and git rev-parse."""
     root_resolved = root.resolve()
     tier_bytes = sizes_by_tier or {
@@ -153,7 +156,8 @@ def _make_fake_runner(root: Path, *, sizes_by_tier=None):
 
     def fake_run(args, *, cwd=None, env=None, capture_output=False, text=False, check=False, stdout=None, stderr=None):
         if args[0] == "git" and "rev-parse" in args:
-            return subprocess.CompletedProcess(args, 0, stdout="32b23e7\n", stderr="")
+            sha = commit_sha() if callable(commit_sha) else commit_sha
+            return subprocess.CompletedProcess(args, 0, stdout=f"{sha}\n", stderr="")
         if args[:3] == ["go", "env", "GOOS"]:
             return subprocess.CompletedProcess(args, 0, stdout="linux\namd64\n", stderr="")
         if args[:2] == ["go", "list"]:
@@ -241,7 +245,7 @@ class GenerateOverviewTest(unittest.TestCase):
                 runner, _ = _make_fake_runner(root)
 
                 mods = overview.discover_module_roots(root)
-                self.assertEqual(len(mods), 4 if split else 1)
+                self.assertEqual(len(mods), 6 if split else 1)
                 self.assertNotIn(root / "tests/button/testdata", mods)
 
                 structural = overview.collect_structural_metrics(root, runner=runner)
@@ -376,25 +380,145 @@ class GenerateOverviewTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "two significant figures"):
                 overview.run(root, check=True, runner=runner)
 
-            # Restore and verify --refresh-sizes preserves existing LOC/test counts while refreshing sizes.
+            # Restore clean snapshot and confirm docs never reference removed partial-refresh flag.
             ov.write_text(original_ov, encoding="utf-8")
-            new_gzip = {
-                tier_bytes["probe_empty"][0]: b"x" * (3 * 1024 * 1024),
-                tier_bytes["probe_core"][0]: b"x" * (6 * 1024 * 1024),
-                tier_bytes["probe_workspace"][0]: b"x" * (10 * 1024 * 1024),
-                tier_bytes["gallery"][0]: b"x" * (24 * 1024 * 1024),
+            self.assertNotIn("--refresh-sizes", original_ov)
+            self.assertNotIn("--refresh-sizes", (root / "README.md").read_text(encoding="utf-8"))
+
+    def test_no_partial_refresh_path_and_atomic_snapshot_refresh(self):
+        # CLI and Python API must not expose a partial-refresh flag that stamps old counts with a new commit/date.
+        with patch("sys.stderr", new_callable=io.StringIO), self.assertRaises(SystemExit) as ctx:
+            overview.parse_args(["--refresh-sizes"])
+        self.assertNotEqual(ctx.exception.code, 0)
+        self.assertNotIn("refresh_sizes", inspect.signature(overview.run).parameters)
+        with self.assertRaises(TypeError):
+            overview.run(Path("."), refresh_sizes=True)  # type: ignore[call-arg]
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            _seed_synthetic_repo(root, split_submodules=True)
+            tier_v1 = {
+                "probe_empty": (b"e1", 10 * 1024 * 1024),
+                "probe_core": (b"c1", 16 * 1024 * 1024),
+                "probe_workspace": (b"w1", 28 * 1024 * 1024),
+                "gallery": (b"g1", 64 * 1024 * 1024),
             }
-            with patch.object(wasm_build, "compress_gzip", side_effect=lambda data, level=6: new_gzip[data]):
-                rc, refreshed = overview.run(
+            gzip_v1 = {
+                b"e1": b"x" * (3 * 1024 * 1024),
+                b"c1": b"x" * (5 * 1024 * 1024),
+                b"w1": b"x" * (9 * 1024 * 1024),
+                b"g1": b"x" * (23 * 1024 * 1024),
+            }
+            runner_v1, _ = _make_fake_runner(root, sizes_by_tier=tier_v1, commit_sha="1111111")
+            with patch.object(wasm_build, "compress_gzip", side_effect=lambda data, level=6: gzip_v1[data]):
+                rc, snap_v1 = overview.run(
                     root,
-                    refresh_sizes=True,
-                    runner=runner,
+                    refresh_metrics=True,
+                    runner=runner_v1,
+                    date_provider=lambda: "2026-12-27",
+                )
+            self.assertEqual(rc, 0)
+
+            # Mutate code lines, test counts, binary sizes, date, and commit simultaneously.
+            _write(root / "ui/button/extra.go", "package button\n" + "// line\n" * 600)
+            _write(
+                root / "tests/table/more_test.go",
+                "package bench_test\n" + "".join(f"func TestExtra{i}(t *testing.T) {{}}\n" for i in range(60)),
+            )
+            tier_v2 = {
+                "probe_empty": (b"e2", 11 * 1024 * 1024),
+                "probe_core": (b"c2", 18 * 1024 * 1024),
+                "probe_workspace": (b"w2", 31 * 1024 * 1024),
+                "gallery": (b"g2", 70 * 1024 * 1024),
+            }
+            gzip_v2 = {
+                b"e2": b"x" * (4 * 1024 * 1024),
+                b"c2": b"x" * (7 * 1024 * 1024),
+                b"w2": b"x" * (12 * 1024 * 1024),
+                b"g2": b"x" * (28 * 1024 * 1024),
+            }
+            runner_v2, _ = _make_fake_runner(root, sizes_by_tier=tier_v2, commit_sha="2222222")
+            with patch.object(wasm_build, "compress_gzip", side_effect=lambda data, level=6: gzip_v2[data]):
+                rc, snap_v2 = overview.run(
+                    root,
+                    refresh_metrics=True,
+                    runner=runner_v2,
                     date_provider=lambda: "2026-12-28",
                 )
             self.assertEqual(rc, 0)
-            self.assertEqual(refreshed["snapshot"]["lib_prod_loc"], payload["snapshot"]["lib_prod_loc"])
-            self.assertEqual(refreshed["snapshot"]["tiers"]["probe_core"]["wasm_gzip"], "6.00 MiB")
-            self.assertEqual(refreshed["snapshot"]["tiers"]["probe_core"]["wasm_delta"], "+3.00 MiB")
+
+            # Every measured metric and provenance stamp must advance atomically from the same run.
+            self.assertEqual(snap_v2["snapshot"]["snapshot_date"], "2026-12-28")
+            self.assertEqual(snap_v2["snapshot"]["snapshot_commit"], "2222222")
+            self.assertNotEqual(snap_v2["snapshot"]["lib_prod_loc"], snap_v1["snapshot"]["lib_prod_loc"])
+            self.assertNotEqual(snap_v2["snapshot"]["repo_prod_loc"], snap_v1["snapshot"]["repo_prod_loc"])
+            self.assertNotEqual(snap_v2["snapshot"]["test_loc"], snap_v1["snapshot"]["test_loc"])
+            self.assertNotEqual(snap_v2["snapshot"]["test_count"], snap_v1["snapshot"]["test_count"])
+            self.assertEqual(snap_v2["snapshot"]["tiers"]["probe_core"]["wasm_gzip"], "7.00 MiB")
+            self.assertEqual(snap_v2["snapshot"]["tiers"]["probe_core"]["wasm_delta"], "+3.00 MiB")
+            self.assertEqual(snap_v2["snapshot"]["tiers"]["probe_core"]["native_bin"], "18.00 MiB")
+            self.assertEqual(snap_v2["snapshot"]["tiers"]["probe_core"]["native_delta"], "+7.00 MiB")
+
+            ov_text = (root / "docs/overview.md").read_text(encoding="utf-8")
+            readme_text = (root / "README.md").read_text(encoding="utf-8")
+            self.assertNotIn("2026-12-27", ov_text)
+            self.assertNotIn("1111111", ov_text)
+            self.assertNotIn("2026-12-27", readme_text)
+            self.assertNotIn("1111111", readme_text)
+            self.assertIn("Metrics snapshot: `2026-12-28` (commit `2222222`", ov_text)
+            self.assertIn("Metrics snapshot: `2026-12-28` (commit `2222222`", readme_text)
+
+    def test_test_code_scope_includes_in_package_ui_and_x_tests_and_matches_doc(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            _seed_synthetic_repo(root, split_submodules=True)
+            base_counts = overview.count_code_and_tests(root)
+
+            # Add in-package *_test.go fixtures directly inside ui/ and x/.
+            _write(
+                root / "ui/button/inpkg_test.go",
+                "package button\nfunc TestUIInPackageA(t *testing.T) {}\nfunc TestUIInPackageB(t *testing.T) {}\n",
+            )
+            _write(
+                root / "x/composer/inpkg_test.go",
+                "package composer\nfunc TestXInPackage(t *testing.T) {}\n",
+            )
+            with_inpkg = overview.count_code_and_tests(root)
+
+            # In-package ui/ and x/ tests must be counted in test metrics, never in production LOC.
+            self.assertEqual(with_inpkg["lib_prod_loc"], base_counts["lib_prod_loc"])
+            self.assertEqual(with_inpkg["repo_prod_loc"], base_counts["repo_prod_loc"])
+            self.assertEqual(with_inpkg["test_loc"], base_counts["test_loc"] + 3 + 2)
+            self.assertEqual(with_inpkg["test_count"], base_counts["test_count"] + 3)
+
+            # Rendered documentation scope must name every root directory counted by count_code_and_tests.
+            runner, _ = _make_fake_runner(root)
+            structural = overview.collect_structural_metrics(root, runner=runner)
+            snapshot = overview.SnapshotMetrics(
+                snapshot_date="2026-12-27",
+                snapshot_commit="32b23e7",
+                native_platform="linux/amd64",
+                lib_prod_loc=overview.format_two_sig_figs(with_inpkg["lib_prod_loc"]),
+                repo_prod_loc=overview.format_two_sig_figs(with_inpkg["repo_prod_loc"]),
+                test_loc=overview.format_two_sig_figs(with_inpkg["test_loc"]),
+                test_count=overview.format_two_sig_figs(with_inpkg["test_count"]),
+                tiers={
+                    "probe_empty": overview.TierSize("3.00 MiB", "—", "8.00 MiB", "—"),
+                    "probe_core": overview.TierSize("5.00 MiB", "+2.00 MiB", "14.00 MiB", "+6.00 MiB"),
+                    "probe_workspace": overview.TierSize("9.00 MiB", "+4.00 MiB", "23.00 MiB", "+9.00 MiB"),
+                    "gallery": overview.TierSize("23.00 MiB", "+14.00 MiB", "80.00 MiB", "+57.00 MiB"),
+                },
+            )
+            rendered = overview.render_overview_doc(structural, snapshot)
+            test_loc_line = next(ln for ln in rendered.splitlines() if ln.startswith("| Test Go code |"))
+            test_cnt_line = next(ln for ln in rendered.splitlines() if ln.startswith("| Go test functions |"))
+            expected_roots = ("ui", "x", "internal", "cmd", "examples", "tests")
+            self.assertEqual(overview.CODE_ROOT_DIRS, expected_roots)
+            for dir_name in expected_roots:
+                self.assertIn(f"`{dir_name}/`", test_loc_line)
+                self.assertIn(f"`{dir_name}/`", test_cnt_line)
+            self.assertIn("`tests/**/testdata/private`", test_loc_line)
+            self.assertIn("`tests/**/testdata/private`", test_cnt_line)
 
     def test_readme_marker_errors(self):
         for bad in (
