@@ -1344,9 +1344,6 @@
       "messages": {
         "type": "int"
       },
-      "summary": {
-        "type": "String"
-      },
       "turns": {
         "type": "int"
       }
@@ -6062,7 +6059,7 @@
   "composerConversationHistory7Response": "把两个时间和各次尝试的次数记在一起。改默认行为前，按同样的流量再跑一遍。如果延迟分布又变了，也能回头找到这次的对照。",
   "composerConversationHistory8Request": "下一轮我先看哪个数字？",
   "composerConversationHistory8Response": "先看下一轮的 p95。",
-  "composerConversationQueue": "{summary} 表示待发 {turns} 轮（共 {messages} 条消息）。",
+  "composerConversationQueue": "待发 {turns} 轮（共 {messages} 条消息）。",
   "composerConversationQueuedFallback": "对话区有 {count} 条待发消息。",
   "composerConversationResponse": "先比较尖峰前后的重试间隔，确认请求耗时是否主要集中在等待第四次重试。",
   "composerConversationRunNext": "运行下一 Turn",

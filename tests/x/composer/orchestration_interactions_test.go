@@ -1,6 +1,7 @@
 package composer_test
 
 import (
+	"fmt"
 	"image"
 	"math"
 	"slices"
@@ -746,31 +747,68 @@ func TestInstanceReducedQueueTracksPointer(t *testing.T) {
 	}
 }
 
+func TestOrchestrationSummaryMergedMessagesAndBatches(t *testing.T) {
+	for _, hide := range []bool{false, true} {
+		state := composer.NewState()
+		t.Cleanup(state.Close)
+		first := state.EnqueueBlock("Release notes", nil, nil)
+		extra := state.EnqueueBlock("Include limits", nil, nil)
+		tt := testkit.NewDeferred(t, func() {
+			ui.Current().SetTheme(theme.Theme(true))
+			composer.Composer(state, composer.Options{
+				Orchestration: composer.OrchestrationOptions{Enabled: true, HideBatchCards: hide},
+			})
+		}, 760, 320, testkit.WithReduceMotion(true))
+		check := func(en, zh string) {
+			t.Helper()
+			for _, tc := range []struct{ locale, label string }{{"zh-Hans", zh}, {"en", en}} {
+				tt.SetLocale(tc.locale)
+				tt.Frame()
+				if !tt.HasText(tc.label) {
+					t.Fatalf("hide=%v: want %q in %q", hide, tc.label, tt.Texts())
+				}
+			}
+		}
+		check("2 turns · 2 msgs", "2 次 · 2 条")
+		if !state.MergeBlocks(extra.ID, first.ID) {
+			t.Fatal("merge failed")
+		}
+		check("1 turn · 2 msgs", "1 次 · 2 条")
+		state.EnqueueBatch("Audit", composer.BatchProgress{})
+		state.EnqueueBatch("Review", composer.BatchProgress{})
+		if hide {
+			check("1 turn · 2 msgs", "1 次 · 2 条")
+		} else {
+			check("1 turn · 2 batches", "1 次 · 2 批")
+		}
+	}
+}
+
 func TestOrchestrationSummaryThreeDigitFitsWithoutEllipsis(t *testing.T) {
 	for _, tc := range []struct {
-		locale string
-		want   string
+		locale        string
+		width         float32
+		want, batches string
 	}{
-		{"en", "100t · 101m"},
-		{"zh-Hans", "100t · 101m"},
+		{"en", 760, "100T·101 msgs", "100T·100B"},
+		{"zh-Hans", 760, "100 次 · 101 条", "100 次 · 100 批"},
+		{"en", 380, "100T·101 msgs", "100T·100B"},
+		{"zh-Hans", 380, "100次·101条", "100次·100批"},
 	} {
-		t.Run(tc.locale, func(t *testing.T) {
+		t.Run(fmt.Sprintf("%s/%.0f", tc.locale, tc.width), func(t *testing.T) {
 			state := composer.NewState()
+			t.Cleanup(state.Close)
 			b1 := state.EnqueueBlock("first turn", nil, nil)
-			var measured float32
-			tt := testkit.NewDeferred(t, func() {
-				c := ui.Current()
-				c.SetTheme(theme.Theme(false))
-				measured = ui.ShapeRichText([]ui.Span{{Text: tc.want}}, s.Of(s.FontSize(theme.TokensOf().Peek().Typography.Micro),
-					s.FontWeight(500),
-					s.FontFeatures("tnum")), 0).Width
+			var ctx *ui.Context
+			tt := testkit.New(t, func() {
+				ctx = ui.Current()
 				composer.Composer(state, composer.Options{
 					Orchestration: composer.OrchestrationOptions{
 						Enabled:   true,
 						Placement: composer.OrchestrationInsideCardTop,
 					},
 				})
-			}, 760, 320, testkit.WithReduceMotion(true))
+			}, testkit.WithSize(tc.width, 320), testkit.WithReduceMotion(true))
 			tt.SetLocale(tc.locale)
 			tt.Frame()
 			tt.Frame()
@@ -799,12 +837,14 @@ func TestOrchestrationSummaryThreeDigitFitsWithoutEllipsis(t *testing.T) {
 				t.Fatalf("%s: scroll track start shifted from X=%g to X=%g when counts grew to 3 digits", tc.locale, firstBefore.Bounds.X, firstAfter.Bounds.X)
 			}
 
-			summaryRect, ok := tt.Find(tc.want)
-			if !ok {
-				t.Fatalf("%s: missing summary text %q", tc.locale, tc.want)
+			checkQueueReadout(t, tt, ctx, 1, tc.want)
+			for range 100 {
+				state.EnqueueBatch("Audit", composer.BatchProgress{})
 			}
-			if summaryRect.W+0.5 < measured {
-				t.Fatalf("%s: summary %q clipped/ellipsized: rendered W=%.1f < natural measured W=%.1f", tc.locale, tc.want, summaryRect.W, measured)
+			tt.SettleFrames(2)
+			checkQueueReadout(t, tt, ctx, 1, tc.batches)
+			if got := tt.MustAccessByRole(ui.RoleGroup, "#1 first turn").Bounds.X; got != firstBefore.Bounds.X {
+				t.Fatalf("switching to batch count moved first card from %g to %g", firstBefore.Bounds.X, got)
 			}
 		})
 	}
@@ -812,12 +852,13 @@ func TestOrchestrationSummaryThreeDigitFitsWithoutEllipsis(t *testing.T) {
 
 func TestOrchestrationUserEnqueueRevealsTailAndSummaryTooltip(t *testing.T) {
 	for _, tc := range []struct {
-		locale      string
-		wantBatches string
-		wantMsgs    string
+		locale               string
+		batchLabel, msgLabel string
+		wantBatches          string
+		wantMsgs             string
 	}{
-		{"en", "5 queued turns · 1 work batch", "1 queued turn · 1 message"},
-		{"zh-Hans", "5 个待发 Turn · 1 个工作批次", "1 个待发 Turn · 1 条消息"},
+		{"en", "5 turns · 1 batch", "1 turn · 1 msg", "5 queued turns · 1 work batch", "1 queued turn · 1 message"},
+		{"zh-Hans", "5 次 · 1 批", "1 次 · 1 条", "5 个待发 Turn · 1 个工作批次", "1 个待发 Turn · 1 条消息"},
 	} {
 		t.Run(tc.locale, func(t *testing.T) {
 			state := composer.NewState()
@@ -852,9 +893,9 @@ func TestOrchestrationUserEnqueueRevealsTailAndSummaryTooltip(t *testing.T) {
 			}
 
 			// Summary pill exposes an explanatory tooltip at regular width.
-			summaryRect, ok := tt.Find("5t · 1b")
+			summaryRect, ok := tt.Find(tc.batchLabel)
 			if !ok {
-				t.Fatalf("%s: missing 5t · 1b summary pill", tc.locale)
+				t.Fatalf("%s: missing summary pill %q", tc.locale, tc.batchLabel)
 			}
 			tt.MoveTo(summaryRect.Center())
 			tt.Advance(700 * time.Millisecond)
@@ -883,9 +924,9 @@ func TestOrchestrationUserEnqueueRevealsTailAndSummaryTooltip(t *testing.T) {
 			state.EnqueueBlock("only turn", nil, nil)
 			tt.Frame()
 			tt.Frame()
-			msgRect, ok := tt.Find("1t · 1m")
+			msgRect, ok := tt.Find(tc.msgLabel)
 			if !ok {
-				t.Fatalf("%s: missing 1t · 1m summary pill", tc.locale)
+				t.Fatalf("%s: missing summary pill %q", tc.locale, tc.msgLabel)
 			}
 			tt.MoveTo(ui.Point{X: 2, Y: 2})
 			tt.Frame()

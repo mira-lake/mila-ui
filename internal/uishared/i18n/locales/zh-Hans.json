@@ -1722,8 +1722,19 @@
   "composerExecSpeedUltrafast": "Ultrafast",
   "composerExecUltrafastOnHint": "Ultrafast 极速档已开启 · 极速输出，保持当前思考深度",
   "composerOrchLabel": "编排",
-  "composerOrchSummary": "{turns}t · {messages}m",
+  "composerOrchSummary": "{turns} 次 · {messages} 条",
   "@composerOrchSummary": {
+    "placeholders": {
+      "turns": {
+        "type": "int"
+      },
+      "messages": {
+        "type": "int"
+      }
+    }
+  },
+  "composerOrchSummaryCompact": "{turns}次·{messages}条",
+  "@composerOrchSummaryCompact": {
     "placeholders": {
       "turns": {
         "type": "int"
@@ -2179,8 +2190,19 @@
       }
     }
   },
-  "composerOrchSummaryWithBatches": "{turns}t · {batches}b",
+  "composerOrchSummaryWithBatches": "{turns} 次 · {batches} 批",
   "@composerOrchSummaryWithBatches": {
+    "placeholders": {
+      "turns": {
+        "type": "int"
+      },
+      "batches": {
+        "type": "int"
+      }
+    }
+  },
+  "composerOrchSummaryWithBatchesCompact": "{turns}次·{batches}批",
+  "@composerOrchSummaryWithBatchesCompact": {
     "placeholders": {
       "turns": {
         "type": "int"

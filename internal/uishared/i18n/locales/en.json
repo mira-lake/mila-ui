@@ -1539,8 +1539,19 @@
   "composerExecSpeedUltrafast": "Ultrafast",
   "composerExecUltrafastOnHint": "Ultrafast active · maximum token speed, keeps current reasoning effort",
   "composerOrchLabel": "Queue",
-  "composerOrchSummary": "{turns}t · {messages}m",
+  "composerOrchSummary": "{turns, plural, one {# turn} other {# turns}} · {messages, plural, one {# msg} other {# msgs}}",
   "@composerOrchSummary": {
+    "placeholders": {
+      "turns": {
+        "type": "int"
+      },
+      "messages": {
+        "type": "int"
+      }
+    }
+  },
+  "composerOrchSummaryCompact": "{turns}T·{messages, plural, one {# msg} other {# msgs}}",
+  "@composerOrchSummaryCompact": {
     "placeholders": {
       "turns": {
         "type": "int"
@@ -2050,8 +2061,19 @@
       }
     }
   },
-  "composerOrchSummaryWithBatches": "{turns}t · {batches}b",
+  "composerOrchSummaryWithBatches": "{turns, plural, one {# turn} other {# turns}} · {batches, plural, one {# batch} other {# batches}}",
   "@composerOrchSummaryWithBatches": {
+    "placeholders": {
+      "turns": {
+        "type": "int"
+      },
+      "batches": {
+        "type": "int"
+      }
+    }
+  },
+  "composerOrchSummaryWithBatchesCompact": "{turns}T·{batches}B",
+  "@composerOrchSummaryWithBatchesCompact": {
     "placeholders": {
       "turns": {
         "type": "int"
