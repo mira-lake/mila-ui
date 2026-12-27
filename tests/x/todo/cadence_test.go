@@ -1,6 +1,7 @@
 package todo_test
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
@@ -83,4 +84,50 @@ func TestRailCadence(t *testing.T) {
 	mounted.Set(false)
 	h.Frame()
 	checkIdle()
+}
+
+func TestRailSharesTicks(t *testing.T) {
+	items := make([]todo.Item, 100)
+	for i := range items {
+		items[i] = todo.Item{ID: fmt.Sprint(i), Status: todo.InProgress}
+	}
+	src := ui.NewSignalFunc(items, nil)
+	hidden, disabled, mounted := ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(true)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(480)).Hidden(hidden).Disabled(disabled).Children(func() {
+			ui.Show(mounted, func() { todo.Rail(src) })
+		})
+	}, testkit.WithSize(500, 80))
+	check := func(want int) {
+		t.Helper()
+		h.Frame()
+		h.Frame()
+		if h.Timers() != want || want == 0 && testkit.MotionPending(h) {
+			t.Fatalf("timers=%d want %d, frame=%v", h.Timers(), want, h.FrameRequested())
+		}
+	}
+	h.Advance(time.Second)
+	check(1)
+	items = items[:50]
+	src.Set(items)
+	check(1)
+	hidden.Set(true)
+	check(0)
+	hidden.Set(false)
+	check(1)
+	disabled.Set(true)
+	check(0)
+	disabled.Set(false)
+	check(1)
+	for i := range items {
+		items[i].Status = todo.Completed
+	}
+	src.Set(items)
+	check(1)
+	h.Advance(time.Second)
+	check(0)
+	src.Set([]todo.Item{{ID: "live", Status: todo.InProgress}})
+	check(1)
+	mounted.Set(false)
+	check(0)
 }
