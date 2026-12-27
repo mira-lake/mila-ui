@@ -6,6 +6,9 @@ import (
 	"go/token"
 	"go/types"
 	"path"
+	"slices"
+	"strings"
+	"testing"
 )
 
 const recipePackage = "internal/uishared/themerecipe"
@@ -140,8 +143,7 @@ func directThemeMix(f productionFile, node ast.Node) bool {
 	return true
 }
 
-// Restrict recipe exports to final paint values, never an appearance flag
-// under a different name. New result shapes require an explicit review.
+// A recipe can export a value plan, but never an isolated appearance switch.
 func invalidRecipeExports(f productionFile) []string {
 	var invalid []string
 	for _, decl := range f.file.Decls {
@@ -150,7 +152,7 @@ func invalidRecipeExports(f productionFile) []string {
 			for _, spec := range decl.(*ast.GenDecl).Specs {
 				switch s := spec.(type) {
 				case *ast.TypeSpec:
-					if s.Name.IsExported() {
+					if s.Name.IsExported() && !validRecipePlan(f, s) {
 						invalid = append(invalid, s.Name.Name)
 					}
 				case *ast.ValueSpec:
@@ -170,15 +172,17 @@ func invalidRecipeExports(f productionFile) []string {
 			invalid = append(invalid, fn.Name.Name)
 			continue
 		}
-		for _, out := range fn.Type.Results.List {
-			switch gateMember(f, out.Type, tokenStylePath) {
-			case "Color", "Attr":
+		obj := f.info.Defs[fn.Name].(*types.Func)
+		results := obj.Signature().Results()
+		for i := range results.Len() {
+			out := results.At(i).Type()
+			if ptr, ok := types.Unalias(out).(*types.Pointer); ok && fn.Name.Name == "SymbolicSwatch" && namedType(ptr.Elem(), milaThemeImportPath, "Tokens") {
 				continue
 			}
-			if ptr, ok := out.Type.(*ast.StarExpr); ok && fn.Name.Name == "SymbolicSwatch" && fieldType(f, ptr.X, milaThemeImportPath, "Tokens") {
-				continue
+			if !paintValue(out, obj.Pkg()) || results.Len() == 1 && recipeBool(out) {
+				invalid = append(invalid, fn.Name.Name)
+				break
 			}
-			invalid = append(invalid, fn.Name.Name)
 		}
 	}
 	return invalid
@@ -196,16 +200,54 @@ func (reg readRegistry) stale() []readKey {
 	return stale
 }
 
-// Even a value struct can hide a callback or writable storage.
-func recipeValue(t types.Type) bool {
+func validRecipePlan(f productionFile, spec *ast.TypeSpec) bool {
+	if f.info == nil || spec.Assign.IsValid() {
+		return false
+	}
+	if _, ok := spec.Type.(*ast.StructType); !ok {
+		return false
+	}
+	obj := f.info.Defs[spec.Name]
+	return paintValue(obj.Type(), obj.Pkg())
+}
+
+func recipeBool(t types.Type) bool {
+	b, ok := t.Underlying().(*types.Basic)
+	return ok && b.Kind() == types.Bool
+}
+
+func recipeValue(t types.Type) bool { return paintValue(t, nil) }
+
+// Color and Attr are opaque SDK values. All other aggregates must own
+// their storage. Only results may contain attributes or local plans.
+func paintValue(t types.Type, plans *types.Package) bool {
+	if namedType(t, tokenStylePath, "Color") {
+		return true
+	}
+	if namedType(t, sdkRuntimePath+"/internal/styleattr", "Attr") {
+		return plans != nil
+	}
 	switch u := t.Underlying().(type) {
 	case *types.Basic:
 		return u.Kind() != types.UnsafePointer
 	case *types.Array:
-		return recipeValue(u.Elem())
+		return paintValue(u.Elem(), plans)
 	case *types.Struct:
+		n, ok := types.Unalias(t).(*types.Named)
+		if !ok || n.Obj().Pkg() == nil {
+			return false
+		}
+		pkg := n.Obj().Pkg()
+		core := path.Dir(pkg.Path()) == modulePath+"/internal/uikernel" && strings.HasSuffix(pkg.Path(), "core")
+		if pkg != plans && pkg.Path() != milaThemeImportPath && !core {
+			return false
+		}
 		for i := range u.NumFields() {
-			if !recipeValue(u.Field(i).Type()) {
+			field := u.Field(i)
+			if pkg == plans && recipeBool(field.Type()) && !strings.HasPrefix(field.Name(), "Draw") && field.Name() != "NativeRing" {
+				return false
+			}
+			if !paintValue(field.Type(), plans) {
 				return false
 			}
 		}
@@ -283,4 +325,158 @@ func snapshotRead(info *types.Info, id *ast.Ident, parents []ast.Node) bool {
 		}
 	}
 	return false
+}
+
+// Track the whole plan until a field is selected. Passing it through an
+// alias, interface or callback could expose the decision as a palette bit.
+func hasRecipeDecision(t types.Type) bool {
+	if namedType(t, tokenStylePath, "Color") || namedType(t, sdkRuntimePath+"/internal/styleattr", "Attr") {
+		return false
+	}
+	switch u := t.Underlying().(type) {
+	case *types.Array:
+		return hasRecipeDecision(u.Elem())
+	case *types.Struct:
+		for i := range u.NumFields() {
+			if hasRecipeDecision(u.Field(i).Type()) {
+				return true
+			}
+		}
+	}
+	return recipeBool(t)
+}
+
+func TestRecipeDecisionConsumers(t *testing.T) {
+	for file, f := range libraryFiles(t) {
+		if path.Dir(file) == recipePackage {
+			continue
+		}
+		for _, dep := range f.importNames() {
+			if dep == modulePath+"/"+recipePackage && !validRecipeConsumers(f, dep) {
+				t.Errorf("%s: recipe decisions must guard drawing or set the native focus ring directly", file)
+			}
+		}
+	}
+}
+
+func validRecipeConsumers(f productionFile, pkg string) bool {
+	if f.info == nil {
+		return false
+	}
+	parent := map[ast.Node]ast.Node{}
+	uses := map[types.Object][]*ast.Ident{}
+	ast.PreorderStack(f.file, nil, func(n ast.Node, stack []ast.Node) bool {
+		if len(stack) > 0 {
+			parent[n] = stack[len(stack)-1]
+		}
+		if id, ok := n.(*ast.Ident); ok {
+			if obj := f.info.Uses[id]; obj != nil {
+				uses[obj] = append(uses[obj], id)
+			}
+		}
+		return true
+	})
+	for obj, ids := range uses {
+		fn, ok := obj.(*types.Func)
+		if !ok || fn.Pkg() == nil || fn.Pkg().Path() != pkg || !fn.Exported() {
+			continue
+		}
+		results := fn.Signature().Results()
+		for i := range results.Len() {
+			if !hasRecipeDecision(results.At(i).Type()) {
+				continue
+			}
+			for _, id := range ids {
+				var ref ast.Expr = id
+				if sel, ok := parent[id].(*ast.SelectorExpr); ok && sel.Sel == id {
+					ref = sel
+				}
+				call, ok := parent[ref].(*ast.CallExpr)
+				if !ok || call.Fun != ref {
+					return false
+				}
+				if assign, ok := parent[call].(*ast.AssignStmt); ok && len(assign.Rhs) == 1 && assign.Tok == token.DEFINE {
+					dst, ok := assign.Lhs[i].(*ast.Ident)
+					if !ok {
+						return false
+					}
+					if dst.Name == "_" {
+						continue
+					}
+					binding := f.info.Defs[dst]
+					if binding == nil {
+						return false
+					}
+					for _, use := range uses[binding] {
+						if !decisionSink(f.info, parent, use) {
+							return false
+						}
+					}
+				} else if results.Len() != 1 || !decisionSink(f.info, parent, call) {
+					return false
+				}
+			}
+		}
+	}
+	return true
+}
+
+func decisionSink(info *types.Info, parent map[ast.Node]ast.Node, expr ast.Expr) bool {
+	for !recipeBool(info.TypeOf(expr)) {
+		switch next := parent[expr].(type) {
+		case *ast.SelectorExpr:
+			if next.X != expr || info.Selections[next] == nil || info.Selections[next].Kind() != types.FieldVal {
+				return false
+			}
+			expr = next
+		case *ast.IndexExpr:
+			if next.X != expr {
+				return false
+			}
+			expr = next
+		default:
+			return false
+		}
+		if !hasRecipeDecision(info.TypeOf(expr)) {
+			return true
+		}
+	}
+	if call, ok := parent[expr].(*ast.CallExpr); ok {
+		sel, ok := call.Fun.(*ast.SelectorExpr)
+		return ok && sel.Sel.Name == "FocusRing" && methodOn(info, sel, mygoUIImportPath, "Element") && len(call.Args) == 1 && call.Args[0] == expr
+	}
+	neg, negative := parent[expr].(*ast.UnaryExpr)
+	if negative && neg.Op == token.NOT {
+		expr = neg
+	}
+	guard, ok := parent[expr].(*ast.IfStmt)
+	if !ok || guard.Cond != expr || guard.Else != nil {
+		return false
+	}
+	body := guard.Body.List
+	if negative {
+		block, ok := parent[guard].(*ast.BlockStmt)
+		if !ok || len(body) != 1 {
+			return false
+		}
+		if ret, ok := body[0].(*ast.ReturnStmt); !ok || len(ret.Results) != 0 {
+			return false
+		}
+		body = block.List[slices.Index(block.List, ast.Stmt(guard))+1:]
+	}
+	for _, stmt := range body {
+		line, ok := stmt.(*ast.ExprStmt)
+		if !ok {
+			return false
+		}
+		call, ok := line.X.(*ast.CallExpr)
+		if !ok {
+			return false
+		}
+		sel, ok := call.Fun.(*ast.SelectorExpr)
+		if !ok || !methodOn(info, sel, mygoUIImportPath, "Painter") || info.Selections[sel].Obj().(*types.Func).Signature().Results().Len() != 0 {
+			return false
+		}
+	}
+	return len(body) > 0
 }
