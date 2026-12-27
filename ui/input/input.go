@@ -259,7 +259,9 @@ func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.
 			}
 			// Cancel before Disabled can blur the native editor.
 			if cfg.segmentDisabled != nil || o.ReadOnly != nil {
-				editor.InputMethod(func() bool { return !readOnly.Get() && !prop.ReadBool(cfg.segmentDisabled) })
+				inputframe.CancelCompositionOn(func() bool {
+					return readOnly.Get() || prop.ReadBool(cfg.segmentDisabled)
+				}, editor.Composing, func(on bool) { editor.InputMethod(on) })
 			}
 			if o.ReadOnly != nil {
 				editor.ReadOnly(readOnly.Get)

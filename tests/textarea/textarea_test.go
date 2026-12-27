@@ -860,3 +860,18 @@ func TestTextAreaCompositionOnFocusLoss(t *testing.T) {
 		})
 	}
 }
+
+func TestTextAreaReadOnlyPreservesHostInputMethod(t *testing.T) {
+	ro := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		textarea.TextArea(ui.NewSignal(""), textarea.Options{Label: prop.Str("Draft"), ReadOnly: ro.Get}).InputMethod(false)
+	}, testkit.WithSize(360, 140))
+	h.MustClick("Draft")
+	ro.Set(true)
+	h.Frame()
+	ro.Set(false)
+	h.Frame()
+	if active, off := h.TextInputActive(); !active || !off {
+		t.Fatalf("read-only cycle changed input method: active=%v disabled=%v", active, off)
+	}
+}

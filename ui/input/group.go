@@ -196,6 +196,10 @@ func mountInputGroup(label groupLabel, segments readers.List[InputSegment]) ui.E
 				} else {
 					cell.Style(s.Grow(1))
 				}
+				if seg.Disabled != nil {
+					// Sample once for preedit cancellation, native Disabled and stacking.
+					seg.Disabled = ui.NewMemo(seg.Disabled).Get
+				}
 				var edDis ui.Reader[bool]
 				cell.Children(func() {
 					_, ed := inputControl(seg.Value, seg.Options, inputControlCfg{

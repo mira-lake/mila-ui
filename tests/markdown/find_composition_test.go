@@ -211,7 +211,14 @@ func TestFindReplacementDoesNotCommitPreedit(t *testing.T) {
 	changes = nil
 	h.Compose("ab", 2)
 	source.Set("Only hitX")
-	h.SettleFrames(2)
+	h.Frame()
+	if active, off := h.TextInputActive(); !active || !off {
+		t.Errorf("platform did not see composition cancellation: active=%t off=%t", active, off)
+	}
+	h.Frame()
+	if active, off := h.TextInputActive(); !active || off {
+		t.Errorf("input method was not restored: active=%t off=%t", active, off)
+	}
 	if state.FindQuery() != "hit" || !h.Focused("Find text") || state.FindCount() != 1 {
 		t.Fatalf("replacement changed the unconfirmed query: query=%q, results=%v", state.FindQuery(), h.Texts())
 	}
@@ -271,5 +278,38 @@ func TestFindCompositionRetirement(t *testing.T) {
 		if st.FindQuery() != want || notifications != count {
 			t.Errorf("%s committed %q notifications=%d", reason, st.FindQuery(), notifications)
 		}
+	}
+}
+
+func TestFindReplacementRestoresCurrentSessionInputMethod(t *testing.T) {
+	var state markdown.State
+	source := ui.NewSignal("old")
+	h := testkit.New(t, func() {
+		markdown.Reader(&state, source, markdown.MarkdownReaderOptions{Find: true, Height: 160})
+	}, testkit.WithSize(440, 280))
+	h.SetLocale("en")
+	h.Frame()
+	h.MustClick("Find in document")
+	h.Compose("文", 1)
+	source.Set("first")
+	ui.Flush()
+	source.Set("second")
+	h.Frame()
+	if active, off := h.TextInputActive(); !active || !off {
+		t.Errorf("missing cancellation after two replacements: active=%t off=%t", active, off)
+	}
+	h.Frame()
+	if active, off := h.TextInputActive(); !active || off {
+		t.Fatalf("input method unavailable: active=%t off=%t", active, off)
+	}
+	h.Compose("后", 1)
+	source.Set("third")
+	h.Frame()
+	state.SetFindOpen(false)
+	h.Frame()
+	state.SetFindOpen(true)
+	h.SettleFrames(2)
+	if active, off := h.TextInputActive(); !active || off || state.FindQuery() != "" {
+		t.Fatalf("new session: active=%t off=%t query=%q", active, off, state.FindQuery())
 	}
 }

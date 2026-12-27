@@ -299,3 +299,17 @@ func TestInputGroupRetiresComposition(t *testing.T) {
 		})
 	}
 }
+
+func TestInputReadOnlyPreservesHostInputMethod(t *testing.T) {
+	ro := ui.NewSignal(false)
+	h := newCompositionTest(t, "Draft", func() {
+		input.Input(ui.NewSignal(""), input.Options{Label: prop.Str("Draft"), ReadOnly: ro.Get}).InputMethod(false)
+	})
+	ro.Set(true)
+	h.Frame()
+	ro.Set(false)
+	h.Frame()
+	if active, off := h.TextInputActive(); !active || !off {
+		t.Fatalf("read-only cycle changed input method: active=%v disabled=%v", active, off)
+	}
+}

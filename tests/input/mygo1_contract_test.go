@@ -39,6 +39,11 @@ func TestNilTypedNilZeroAndConstantClosuresNeverPanicOrEmitStaticEffects(t *test
 				SelectLabel: func() string { return "ConstSel" },
 			})
 			input.Group(nilStrSig, nilSegSig)
+			input.Group("Constant", []input.InputSegment{{
+				Value:    ui.NewSignal(""),
+				Options:  input.Options{Label: prop.Str("Segment")},
+				Disabled: prop.False,
+			}})
 			input.SettingRow(input.FieldOptions{
 				Label: func() string { return "ConstRow" },
 			}, nil)

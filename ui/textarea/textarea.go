@@ -99,9 +99,10 @@ func TextArea(value *ui.Signal[string], o Options) *ui.TextAreaElement {
 	if o.Placeholder != nil {
 		ta.Placeholder(o.Placeholder)
 	}
+	readOnly := inputframe.PropBoolReader(o.ReadOnly)
 	if o.ReadOnly != nil {
-		ta.InputMethod(func() bool { return !prop.ReadBool(o.ReadOnly) })
-		ta.ReadOnly(o.ReadOnly)
+		inputframe.CancelCompositionOn(readOnly.Get, ta.Composing, func(on bool) { ta.InputMethod(on) })
+		ta.ReadOnly(readOnly.Get)
 	}
 	if o.Invalid != nil {
 		ta.Element.Invalid(o.Invalid)
@@ -125,7 +126,7 @@ func TextArea(value *ui.Signal[string], o Options) *ui.TextAreaElement {
 		if dis {
 			bits |= taStateDisabled
 		}
-		if prop.ReadBool(o.ReadOnly) {
+		if readOnly.Get() {
 			bits |= taStateReadOnly
 		}
 		if prop.ReadBool(o.Invalid) {
