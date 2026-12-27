@@ -20,6 +20,17 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+func orchLabel(label, fallbackKey string) prop.Text {
+	if label != "" {
+		return prop.Str(label)
+	}
+	return composerText(fallbackKey, nil)
+}
+
+func orchBarrierLabel(label string) prop.Text {
+	return composerDetail(prop.Str(label), composerText("composerOrchBarrierBadge", nil))
+}
+
 const (
 	orchRailHeightGhost    float32 = 28
 	orchRailHeightCard     float32 = 38
@@ -298,7 +309,7 @@ func renderOrchestrationRail(
 			if paused {
 				labelKey = "composerOrchPausedLabel"
 			}
-			labelText := i18n.Text(labelKey, nil)
+			labelText := composerText(labelKey, nil)
 			showLabelText := !narrow || len(blocks) == 0 || paused
 			labelPadEnd := float32(6)
 			if narrow {
@@ -320,10 +331,13 @@ func renderOrchestrationRail(
 					} else {
 						args["messages"] = state.orch.orchestration.MessageCount()
 					}
-					summary := i18n.Text(summaryKey, args)
-					summaryTip := i18n.Text(tipKey, args)
-					if !showLabelText {
-						summaryTip = labelText + " · " + summaryTip
+					summary := composerText(summaryKey, args)
+					summaryTip := func() string {
+						tip := i18n.Text(tipKey, args)
+						if showLabelText {
+							return tip
+						}
+						return labelText() + " · " + tip
 					}
 					pillBg := tok.Surface.Subtle
 					tagTone := tag.Neutral
@@ -360,7 +374,7 @@ func renderOrchestrationRail(
 				if paused {
 					emptyKey = "composerOrchPausedEmpty"
 				}
-				ui.Text(i18n.Text(emptyKey, nil)).
+				ui.Text(composerText(emptyKey, nil)).
 					Style(style.FontSize(tok.Typography.Caption), style.TextColor(labelInk), style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
 				return
 			}
@@ -494,7 +508,7 @@ func renderOrchPauseToggle(state *State, o resolvedOptions, tok theme.Tokens, pa
 		tipKey = "composerOrchResumeToggle"
 		icon = icons.Play()
 	}
-	tip := i18n.Text(tipKey, nil)
+	tip := composerText(tipKey, nil)
 	disabled := o.disabled || o.readOnly || o.Orchestration.OnPausedChange == nil
 
 	btn := button.IconButton(tip, icon, button.Style{
@@ -550,6 +564,10 @@ func (s *State) checkoutTurnPosition() int {
 	return 0
 }
 
+func checkoutCommitReader(shortcut SubmitShortcut, short bool) prop.Text {
+	return func() string { return checkoutCommitLabel(shortcut, short) }
+}
+
 // renderCheckoutBanner renders the ultra-slim in-place checkout banner inside
 // the top of the composer card whenever a queued block is checked out for
 // editing, showing auto-stash status plus shortcut-aware Save and Esc Cancel triggers.
@@ -558,14 +576,18 @@ func renderCheckoutBanner(state *State, o resolvedOptions, tok theme.Tokens, nar
 		return
 	}
 	turnPos := state.checkoutTurnPosition()
-	title := i18n.Text("composerOrchEditingBanner", map[string]any{"index": turnPos})
-	stashedHint := i18n.Text("composerOrchStashedHint", nil)
-	cancelText := i18n.Text("composerOrchCancelBtn", nil)
+	title := composerText("composerOrchEditingBanner", map[string]any{"index": turnPos})
+	stashedHint := composerText("composerOrchStashedHint", nil)
+	cancelFullTip := composerText("composerOrchCancelBtn", nil)
+	cancelText := cancelFullTip
 	if narrow {
-		cancelText = i18n.Text("composerOrchCancelShortBtn", nil)
+		cancelText = composerText("composerOrchCancelShortBtn", nil)
 	}
-	saveText := checkoutCommitLabel(o.SubmitShortcut, narrow)
-	saveFullTip := checkoutCommitLabel(o.SubmitShortcut, false)
+	saveFullTip := checkoutCommitReader(o.SubmitShortcut, false)
+	saveText := saveFullTip
+	if narrow {
+		saveText = checkoutCommitReader(o.SubmitShortcut, true)
+	}
 
 	surfaceBase := tok.Surface.Base
 	selectionBorder := tok.Selection.Border
@@ -577,7 +599,7 @@ func renderCheckoutBanner(state *State, o resolvedOptions, tok theme.Tokens, nar
 		Tone:       func() surface.BannerTone { return surface.BannerInfo },
 		Icon:       func() *ui.SVG { return icons.Pencil() },
 		Borderless: true,
-		Message:    prop.Str(title),
+		Message:    title,
 		Actions: func() {
 			if state.HasStashedDraft() && !narrow {
 				tag.Tag(stashedHint, tag.Options{
@@ -593,9 +615,9 @@ func renderCheckoutBanner(state *State, o resolvedOptions, tok theme.Tokens, nar
 						Size:    button.Mini,
 						Variant: button.Quiet,
 					},
-				}).Disabled(actionDisabled).Label(i18n.Text("composerOrchCancelBtn", nil)).KeepFocus()
+				}).Disabled(actionDisabled).Label(cancelFullTip).KeepFocus()
 				if narrow {
-					cancelBtn.Tooltip(i18n.Text("composerOrchCancelBtn", nil))
+					cancelBtn.Tooltip(cancelFullTip)
 				}
 				capture := func() func() bool { return state.captureCheckout() }
 				cancelBlocked := mount.GuardTargetRelease(cancelBtn, capture)
@@ -625,6 +647,6 @@ func renderCheckoutBanner(state *State, o resolvedOptions, tok theme.Tokens, nar
 	}).Style(style.Width(style.Fill), style.Height(26), style.Padding(0, 8), style.Radius(tok.Radius.Control), style.Gap(6),
 		style.Background(tok.Selection.Surface), style.BorderWidth(1), style.BorderColor(selectionBorder))
 	if narrow && state.HasStashedDraft() {
-		banner.Tooltip(title + " · " + stashedHint)
+		banner.Tooltip(composerDetail(title, stashedHint))
 	}
 }
