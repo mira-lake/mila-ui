@@ -99,48 +99,7 @@ func SameNativeTheme(refNative, paintTheme *ui.Theme, winActive bool) bool {
 
 // NativeTokens applies the active accessibility preferences to a native override.
 func NativeTokens(t *ui.Theme, prefs ui.Preferences) *theme.Tokens {
-	if t == nil {
-		return theme.ResolveOptions(theme.AppearanceOptions{
-			Mode:         theme.AppearanceLight,
-			HighContrast: prefs.HighContrast,
-		}, prefs.ReduceTransparency)
-	}
-	tok := theme.TokensPtrFor(t)
-	if prefs.HighContrast && !tok.HighContrast {
-		hc := *t
-		if hc.FocusRingWidth < 3 {
-			hc.FocusRingWidth = 3
-		}
-		hc.Scrollbar = hc.TextMuted
-		tok = theme.TokensPtrFor(&hc)
-	}
-	if prefs.ReduceTransparency && !tok.ReduceTransparency {
-		return opaqueTokens(tok)
-	}
-	return tok
-}
-
-// Keys are immutable native snapshots. Keep their opaque copies alive
-// across interleaved paints without retaining windows or caller themes.
-var opaqueCache struct {
-	entries [4]struct{ base, opaque *theme.Tokens }
-	next    int
-}
-
-// Precompiled styles are unavailable for this reduced-transparency snapshot.
-func opaqueTokens(base *theme.Tokens) *theme.Tokens {
-	for _, entry := range opaqueCache.entries {
-		if entry.base == base {
-			return entry.opaque
-		}
-	}
-	opaque := *base
-	opaque.ReduceTransparency = true
-	opaque.Surface.Overlay = theme.WithAlpha8(opaque.Surface.Overlay, 255)
-	entry := &opaqueCache.entries[opaqueCache.next]
-	entry.base, entry.opaque = base, &opaque
-	opaqueCache.next = (opaqueCache.next + 1) % len(opaqueCache.entries)
-	return &opaque
+	return theme.TokensPtrForPreferences(t, prefs)
 }
 
 // LiveTokens returns the painted tokens and whether a native override replaced the scoped tokens.

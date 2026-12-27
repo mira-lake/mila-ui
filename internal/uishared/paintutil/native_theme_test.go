@@ -1,6 +1,7 @@
 package paintutil_test
 
 import (
+	"bytes"
 	"testing"
 
 	s "github.com/egoist/mygo/style"
@@ -210,6 +211,9 @@ func TestNativePreferencesRoundTrip(t *testing.T) {
 		tt.SetPreferences(prefs)
 		tt.Frame()
 		for i, tok := range []*theme.Tokens{scoped.Peek(), paintutil.NativeTokens(nt, prefs)} {
+			if !tok.Recipes.ValidFor(tok) {
+				t.Errorf("path %d stale recipes for contrast=%v transparency=%v", i, prefs.HighContrast, prefs.ReduceTransparency)
+			}
 			if tok.HighContrast != prefs.HighContrast || tok.ReduceTransparency != prefs.ReduceTransparency || tok.HighContrast && tok.Focus.Width < 3 || tok.ReduceTransparency && tok.Surface.Overlay.A != 255 {
 				t.Errorf("path %d contrast=%v transparency=%v focus=%v overlay=%v", i, tok.HighContrast, tok.ReduceTransparency, tok.Focus.Width, tok.Surface.Overlay)
 			}
@@ -296,11 +300,34 @@ func TestPainterTokensFollowWindowDimming(t *testing.T) {
 }
 
 func TestNativeTokensOpaqueSnapshot(t *testing.T) {
+	ui.TakeTurn(t)
 	n := ui.LightTheme()
 	prefs := ui.Preferences{ReduceTransparency: true}
 	a := paintutil.NativeTokens(n, prefs)
 	if b := paintutil.NativeTokens(n, prefs); a != b {
 		t.Error("repeated lookup replaced snapshot")
+	}
+	if !a.Recipes.ValidFor(a) {
+		t.Error("opaque snapshot has stale recipes")
+	}
+	if allocs := testing.AllocsPerRun(100, func() { paintutil.NativeTokens(n, prefs).DialogStyle() }); allocs != 0 {
+		t.Errorf("cached lookup allocated %v times", allocs)
+	}
+	live := *a
+	live.Recipes = theme.Recipes{}
+	render := func(floating, dialog s.Attr) []byte {
+		tt := ui.NewTester(func() {
+			ui.Column().Children(func() {
+				ui.Box().Style(s.Size(80, 36), floating)
+				ui.Box().Style(s.Size(80, 36), dialog)
+			})
+		}, 96, 84)
+		defer tt.Close()
+		tt.Frame()
+		return tt.Image().Pix
+	}
+	if !bytes.Equal(render(a.Recipes.Floating, a.Recipes.Dialog), render(live.FloatingStyle(), live.DialogStyle())) {
+		t.Error("opaque floating and dialog recipes differ from live styles")
 	}
 	plain := theme.TokensPtrFor(n)
 	if !a.ReduceTransparency || a.Surface.Overlay.A != 255 || plain.ReduceTransparency || !plain.Recipes.ValidFor(plain) {

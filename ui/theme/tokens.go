@@ -547,7 +547,11 @@ func TokensPtrFor(t *ui.Theme) *Tokens {
 	return &nativeSnapshots.snapshot(&key, nativeTokens).value
 }
 
-func nativeTokensPtr(t *ui.Theme, forceHighContrast, reduceTransparency bool) *Tokens {
+// TokensPtrForPreferences returns a shared, read-only native snapshot with
+// HighContrast and ReduceTransparency applied before compiling its recipes.
+// A nil theme uses the light appearance.
+func TokensPtrForPreferences(t *ui.Theme, prefs ui.Preferences) *Tokens {
+	forceHighContrast, reduceTransparency := prefs.HighContrast, prefs.ReduceTransparency
 	if t == nil {
 		return ResolveOptions(AppearanceOptions{
 			Mode:         AppearanceLight,

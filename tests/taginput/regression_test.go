@@ -5,6 +5,7 @@ import (
 	"slices"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -369,4 +370,28 @@ func TestSuggestionsTouchSwipeCancelsClickAndTapCommits(t *testing.T) {
 		f.Frame()
 		f.check(t, "eta", 0, "alpha")
 	})
+}
+
+func TestSuggestionSelectionPaint(t *testing.T) {
+	f := newIMEField(t, taginput.Options{Suggestions: func() []string { return []string{"beta", "best"} }}, true)
+	f.Type("b")
+	f.Frame()
+	tok := f.Tokens().Peek()
+	check := func(name string, fill s.Color) {
+		t.Helper()
+		row := f.MustAccessByRole(ui.RoleListItem, name)
+		if !row.Selected {
+			t.Errorf("%s lacks accessible selection", name)
+		}
+		pt := row.Bounds.Center()
+		got := f.Image().RGBAAt(int(pt.X), int(pt.Y))
+		if want := theme.Composite(fill, tok.Surface.OverlayOpaque); !testkit.ColorNear(got, want) {
+			t.Errorf("%s suggestion = %v, want %v", name, got, want)
+		}
+	}
+	f.MoveTo(f.MustAccessByRole(ui.RoleListItem, "best").Bounds.Center())
+	f.Frame()
+	check("best", tok.Selection.SurfaceHover)
+	f.Key(0, ui.KeyUp)
+	check("beta", tok.Selection.Surface)
 }

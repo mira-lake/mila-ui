@@ -96,11 +96,15 @@ type Recipes struct {
 	ButtonQuietIconOnly s.Attr
 	// ButtonDangerIconOnly is the precompiled transparent-rest destructive icon-button bundle with hover, press, and disabled states.
 	ButtonDangerIconOnly s.Attr
-	// MenuItem is the precompiled interactive menu-item row bundle with hover, press, focus-visible, and disabled states.
+	// MenuItem shows the active background while focus is within the item.
+	// A press overrides that background. Visible focus adds only a border.
 	MenuItem s.Attr
-	// InputSurface is the precompiled text-input surface bundle covering hover, focus-within, invalid, and disabled states.
+	// InputSurface styles an input with hover, focus, invalid and disabled states.
+	// For child focus, the outer container must track focus within its subtree
+	// and suppress the hover border while focused. The caller controls whether
+	// to show the invalid border when disabled, independently of error semantics.
 	InputSurface s.Attr
-	// TreeRow is the precompiled interactive tree-row bundle covering hover, press, checked selection, focus-visible, and disabled states.
+	// TreeRow styles an unselected tree row. Use SelectedRow when selected.
 	TreeRow s.Attr
 	// Caption sets Typography.Caption font size with Text.Tertiary ink.
 	Caption s.Attr
@@ -137,10 +141,12 @@ type Recipes struct {
 	// FloatingOpaque is the precompiled opaque floating card/popover bundle
 	// using Surface.OverlayOpaque without backdrop blur.
 	FloatingOpaque s.Attr
-	// QuietInteractive is the precompiled quiet interactive control bundle with
-	// resting transparency/flat canvas, hover, press, checked, focus-visible,
-	// and disabled states.
+	// QuietInteractive styles an unselected quiet control. Use SelectedRow when selected.
 	QuietInteractive s.Attr
+	// SelectedRow replaces TreeRow or QuietInteractive when selected. Bind
+	// the base recipe and the element's Checked semantics to the same selection
+	// source. Visible focus adds a border and disabled styling overrides interaction.
+	SelectedRow s.Attr
 }
 
 func recipeStamp(tok *Tokens) uint64 {
@@ -289,7 +295,7 @@ func buildDisabledButtonRecipe(bg, border, ink s.Color) s.Attr {
 }
 
 //go:noinline
-func buildButtonRecipe(bg, border, ink, hoverBg, hoverBorder, pressBg, pressBorder s.Color, radius float32, disabled s.Attr) s.Attr {
+func buildButtonRecipe(bg, border, ink, hoverBg, hoverBorder, pressBg, pressBorder s.Color, radius float32, states s.Attr) s.Attr {
 	return s.Of(
 		s.Background(bg),
 		s.BorderWidth(BorderWidthBase),
@@ -298,7 +304,7 @@ func buildButtonRecipe(bg, border, ink, hoverBg, hoverBorder, pressBg, pressBord
 		s.Radius(radius),
 		s.Hover(s.Background(hoverBg), s.BorderColor(hoverBorder)),
 		s.Pressed(s.Background(pressBg), s.BorderColor(pressBorder)),
-		disabled,
+		states,
 	)
 }
 
@@ -307,36 +313,17 @@ func buildTextRecipe(size float32, ink s.Color) s.Attr {
 	return s.Of(s.FontSize(size), s.TextColor(ink))
 }
 
-//go:noinline
-func buildInteractiveRowRecipe(tok *Tokens, hoverBg, hoverEdge, pressBg, pressEdge s.Color, checked, focusVisible, disabled s.Attr) s.Attr {
-	return s.Of(
-		s.Background(tok.RestingSurface(s.Transparent)),
-		s.BorderWidth(BorderWidthBase),
-		s.BorderColor(s.Transparent),
-		s.TextColor(tok.Text.Primary),
-		s.Radius(tok.Radius.Control),
-		s.Hover(s.Background(hoverBg), s.BorderColor(hoverEdge)),
-		s.Pressed(s.Background(pressBg), s.BorderColor(pressEdge)),
-		checked,
-		focusVisible,
-		disabled,
-	)
-}
-
 func buildRecipes(tok *Tokens, hotMuted, selectedMuted s.Color) Recipes {
 	traits := tok.appearanceTraits()
 	disabledState := buildDisabledButtonRecipe(tok.Disabled.Surface, tok.Disabled.Border, tok.Disabled.Text)
-	quietDisabledState := buildDisabledButtonRecipe(tok.RestingSurface(s.Transparent), s.Transparent, tok.Disabled.Text)
-	checkedEdge := s.Transparent
+	rest := tok.restingSurface(s.Transparent)
+	quietDisabledState := buildDisabledButtonRecipe(rest, s.Transparent, tok.Disabled.Text)
+	rowStates := s.Of(s.FocusVisible(s.BorderColor(tok.Focus.Ring)), quietDisabledState)
+	quietHoverEdge, quietPressEdge, selectedEdge := s.Transparent, s.Transparent, s.Transparent
 	if tok.HighContrast {
-		checkedEdge = tok.SelectionOutline()
+		quietHoverEdge, quietPressEdge = tok.Action.GhostBorderHover, tok.Action.GhostBorderPressed
+		selectedEdge = tok.SelectionOutline()
 	}
-	checkedRowState := s.Checked(
-		s.Background(tok.Selection.Surface),
-		s.BorderColor(checkedEdge),
-		s.TextColor(tok.Selection.Text),
-	)
-	focusBorderState := s.FocusVisible(s.BorderColor(tok.Focus.Ring))
 	floating := tok.FloatingStyle()
 	popupPanel := floating
 	if tok.HighContrast && !traits.StrokeElevation {
@@ -347,6 +334,8 @@ func buildRecipes(tok *Tokens, hotMuted, selectedMuted s.Color) Recipes {
 	if tok.Mode == AppearanceBlack && !tok.HighContrast {
 		rowHoverEdge, rowPressEdge = s.Transparent, s.Transparent
 	}
+	treeRow := buildButtonRecipe(rest, s.Transparent, tok.Text.Primary,
+		tok.Surface.Hover, rowHoverEdge, tok.Surface.Pressed, rowPressEdge, tok.Radius.Control, rowStates)
 	r := Recipes{
 		Panel:         tok.PanelStyle(),
 		Inset:         tok.InsetStyle(),
@@ -357,14 +346,7 @@ func buildRecipes(tok *Tokens, hotMuted, selectedMuted s.Color) Recipes {
 		SurfaceBase:   s.Background(tok.Surface.Base),
 		SurfaceSubtle: s.Background(tok.Surface.Subtle),
 		Disabled:      tok.DisabledStyle(),
-		MenuItem: buildInteractiveRowRecipe(
-			tok,
-			tok.Surface.Hover, rowHoverEdge,
-			tok.Surface.Pressed, rowPressEdge,
-			s.Attr{},
-			s.FocusVisible(s.Background(tok.Surface.Hover), s.BorderColor(tok.Focus.Ring)),
-			quietDisabledState,
-		),
+		MenuItem:      s.Of(treeRow, s.FocusWithin(s.Background(tok.Surface.Hover))),
 		InputSurface: s.Of(
 			s.Background(tok.Surface.Inset),
 			s.BorderWidth(BorderWidthBase),
@@ -385,14 +367,11 @@ func buildRecipes(tok *Tokens, hotMuted, selectedMuted s.Color) Recipes {
 				s.PlaceholderColor(tok.Disabled.Text),
 			),
 		),
-		TreeRow: buildInteractiveRowRecipe(
-			tok,
-			tok.Surface.Hover, rowHoverEdge,
-			tok.Surface.Pressed, rowPressEdge,
-			checkedRowState,
-			focusBorderState,
-			quietDisabledState,
-		),
+		TreeRow: treeRow,
+		QuietInteractive: buildButtonRecipe(rest, s.Transparent, tok.Text.Primary,
+			tok.Surface.Hover, quietHoverEdge, tok.Surface.Pressed, quietPressEdge, tok.Radius.Control, rowStates),
+		SelectedRow: buildButtonRecipe(tok.Selection.Surface, selectedEdge, tok.Selection.Text,
+			tok.Selection.SurfaceHover, selectedEdge, tok.Selection.SurfacePressed, selectedEdge, tok.Radius.Control, rowStates),
 		Caption:       buildTextRecipe(tok.Typography.Caption, tok.Text.Tertiary),
 		MicroCaption:  buildTextRecipe(tok.Typography.Micro, tok.Text.Tertiary),
 		PrimaryLabel:  buildTextRecipe(tok.Typography.Label, tok.Text.Primary),
@@ -410,13 +389,12 @@ func buildRecipes(tok *Tokens, hotMuted, selectedMuted s.Color) Recipes {
 				s.PlaceholderColor(tok.Disabled.Text),
 			),
 		),
-		MutedAction:      s.Of(s.TextColor(tok.Text.Muted), s.Hover(hotInk), s.FocusVisible(hotInk)),
-		CompactBare:      compactControl(tok, false, false),
-		CompactFramed:    compactControl(tok, true, false),
-		CompactActive:    compactControl(tok, false, true),
-		Dialog:           buildDialogRecipe(tok),
-		FloatingOpaque:   buildFloatingOpaqueRecipe(tok),
-		QuietInteractive: buildQuietInteractiveRecipe(tok, checkedRowState, focusBorderState, quietDisabledState),
+		MutedAction:    s.Of(s.TextColor(tok.Text.Muted), s.Hover(hotInk), s.FocusVisible(hotInk)),
+		CompactBare:    compactControl(tok, false, false),
+		CompactFramed:  compactControl(tok, true, false),
+		CompactActive:  compactControl(tok, false, true),
+		Dialog:         buildDialogRecipe(tok),
+		FloatingOpaque: buildFloatingOpaqueRecipe(tok),
 		row: rowRecipeColors{
 			ready:           true,
 			flatResting:     traits.FlatRestingSurfaces,
@@ -631,22 +609,6 @@ func buildFloatingOpaqueRecipe(tok *Tokens) s.Attr {
 		s.BorderColor(tok.Border.Floating),
 		s.Radius(tok.Radius.Panel),
 		tok.FloatingElevationStyle(),
-	)
-}
-
-func buildQuietInteractiveRecipe(tok *Tokens, checkedRowState, focusBorderState, quietDisabledState s.Attr) s.Attr {
-	hoverBg, pressBg := tok.Surface.Hover, tok.Surface.Pressed
-	hoverEdge, pressEdge := s.Transparent, s.Transparent
-	if tok.HighContrast {
-		hoverEdge, pressEdge = tok.Action.GhostBorderHover, tok.Action.GhostBorderPressed
-	}
-	return buildInteractiveRowRecipe(
-		tok,
-		hoverBg, hoverEdge,
-		pressBg, pressEdge,
-		checkedRowState,
-		focusBorderState,
-		quietDisabledState,
 	)
 }
 
