@@ -72,7 +72,7 @@ func TestCloseLeavesUnusedFamiliesDormant(t *testing.T) {
 	s := New()
 	s.Close()
 	s.Close()
-	if !reflect.ValueOf(s.WorkingBars).IsZero() || !reflect.ValueOf(s.Switches).IsZero() {
+	if !reflect.ValueOf(s.WorkingBars).IsZero() || !reflect.ValueOf(s.Switches).IsZero() || !reflect.ValueOf(s.Shortcuts).IsZero() {
 		t.Fatal("closing an unused gallery changed dormant demo states")
 	}
 }

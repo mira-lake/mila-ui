@@ -70,8 +70,8 @@ func TestStateCloseDisposesDocumentsAndRetainedStates(t *testing.T) {
 	}
 	keybindingsForm := s.Keybindings.Form
 
-	s.Shortcuts.Forms[1].PrimaryState.Start()
-	s.Shortcuts.Modules[1].Rows[0].State.Start()
+	s.Shortcuts.owner(1, false, false).PrimaryState.Start()
+	s.Shortcuts.owner(1, false, true).Rows[0].State.Start()
 	if !s.Shortcuts.Forms[1].PrimaryState.Recording() || !s.Shortcuts.Modules[1].Rows[0].State.Recording() {
 		t.Fatal("expected shortcut recorders to enter recording state")
 	}
