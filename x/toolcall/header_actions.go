@@ -10,24 +10,67 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func (p *toolCallHeaderParams) bindDisclosure(head ui.Element, env toolCallActivityEnv) {
+const disclosureFocusRingInset float32 = 2
+
+func (p *toolCallHeaderParams) bindDisclosure(box, head ui.Element, env toolCallActivityEnv) {
 	expanded := p.expanded
 	head.Expanded(expanded.Get)
-	ui.Effect(func() {
-		tok := env.tokens.Get()
-		if !head.Valid() {
-			return
+	if p.hasFilters {
+		head.FocusRing(false)
+		type focusRingSnap struct {
+			visible  bool
+			disabled bool
+			stamp    uint64
 		}
-		tok.ConfigureFocusRing(head, false).FocusRingOffset(-max(tok.Focus.Width, 2) - 2)
-	})
+		paintutil.Bind(func() focusRingSnap {
+			return focusRingSnap{
+				visible:  head.Valid() && head.FocusVisible(),
+				disabled: env.disabled.Get(),
+				stamp:    paintutil.TokenStamp(env.tokens.Get()),
+			}
+		}, box)
+		box.DrawOver(func(pt *ui.Painter, r ui.Rect) {
+			if !head.Valid() || !ui.Untrack(head.FocusVisible) || pt.Disabled() || ui.Untrack(env.disabled.Get) {
+				return
+			}
+			tok := paintutil.PainterTokens(pt.Theme(), env.tokens.Peek())
+			w := tok.Focus.Width
+			if w <= 0 {
+				w = theme.BorderWidthStrong
+			}
+			o := ui.Rect{
+				X: r.X + disclosureFocusRingInset,
+				Y: r.Y + disclosureFocusRingInset,
+				W: r.W - 2*disclosureFocusRingInset,
+				H: r.H - 2*disclosureFocusRingInset,
+			}
+			if o.W <= 0 || o.H <= 0 {
+				return
+			}
+			rad := max(theme.NestedRadius(tok.Radius.Card, theme.BorderWidthBase)-disclosureFocusRingInset, 0)
+			pt.Border(o, paintutil.PainterColor(pt, tok, tok.Focus.Ring), w, rad)
+		})
+	} else {
+		ui.Effect(func() {
+			tok := env.tokens.Get()
+			if !head.Valid() {
+				return
+			}
+			tok.ConfigureFocusRing(head, false).FocusRingOffset(-max(tok.Focus.Width, 2) - disclosureFocusRingInset)
+		})
+	}
 	mount.BindGuardedClick(head, func() bool {
 		return !env.syncDisabled() && !env.gate.Peek().Hidden
 	}, func() {
 		expanded.Set(!expanded.Peek())
 	})
-	ui.OnCleanup(func() { head = ui.Element{} })
+	ui.OnCleanup(func() {
+		box = ui.Element{}
+		head = ui.Element{}
+	})
 }
 
 func bindToolHeaderHover(

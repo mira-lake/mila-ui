@@ -580,7 +580,11 @@ func TestToolGroupDisclosurePrecedesFiltersAndRows(t *testing.T) {
 	}, testkit.WithSize(640, 180), testkit.WithMode(theme.AppearanceBlack))
 	tt := h.Tester
 	tt.Frame()
-	for _, step := range []struct {
+	tok := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}).Tokens()
+	head, _ := tt.Find(header)
+	filterBtn := h.MustAccessByRole(ui.RoleToggleButton, "Read 3").Bounds
+	ringBand := max(tok.Focus.Width, 2) + 4
+	for i, step := range []struct {
 		mods  ui.Modifiers
 		label string
 	}{
@@ -590,9 +594,29 @@ func TestToolGroupDisclosurePrecedesFiltersAndRows(t *testing.T) {
 		if !tt.Focused(step.label) {
 			t.Fatalf("Tab with modifiers %v did not reach %q", step.mods, step.label)
 		}
+		if i == 0 {
+			tt.Frame()
+			if head.H != 30 {
+				t.Errorf("filtered group header height = %g, want 30", head.H)
+			}
+			h.AssertInsetFocusRing(head)
+			fx := filterBtn.X + filterBtn.W/2
+			topSlice := ui.Rect{X: fx, Y: head.Y, W: 1, H: ringBand}
+			bottomSlice := ui.Rect{X: fx, Y: head.Y + head.H - ringBand, W: 1, H: ringBand}
+			if !h.AreaHasColor(topSlice, tok.Focus.Ring, 2) {
+				t.Errorf("top inset focus ring occluded above filter button at x=%g (head=%v, filter=%v)", fx, head, filterBtn)
+			}
+			if !h.AreaHasColor(bottomSlice, tok.Focus.Ring, 2) {
+				t.Errorf("bottom inset focus ring occluded below filter button at x=%g (head=%v, filter=%v)", fx, head, filterBtn)
+			}
+		} else if i == 1 {
+			tt.Frame()
+			leftEdge := ui.Rect{X: head.X, Y: head.Y + head.H/2 - 4, W: ringBand, H: 8}
+			if h.AreaHasColor(leftEdge, tok.Focus.Ring, 2) {
+				t.Errorf("header focus ring lingered after focus moved to filter button")
+			}
+		}
 	}
-	tok := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}).Tokens()
-	head, _ := tt.Find(header)
 	x, y := head.X+head.W/3, head.Y+head.H/2
 	if px := tt.Image().RGBAAt(int(x), int(y)); px.R != 0 || px.G != 0 || px.B != 0 {
 		t.Errorf("resting OLED group header fill = %v, want pure black", px)
@@ -603,7 +627,6 @@ func TestToolGroupDisclosurePrecedesFiltersAndRows(t *testing.T) {
 	if px := tt.Image().RGBAAt(int(x), int(y)); px != wantHover {
 		t.Errorf("hovered OLED group header fill = %v, want Surface.Hover %v", px, wantHover)
 	}
-	filterBtn := h.MustAccessByRole(ui.RoleToggleButton, "Read 3").Bounds
 	tt.MoveTo(filterBtn.Center())
 	tt.Advance(time.Second)
 	if px := tt.Image().RGBAAt(int(x), int(y)); px.R != 0 || px.G != 0 || px.B != 0 {

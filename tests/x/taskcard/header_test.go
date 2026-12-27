@@ -157,9 +157,8 @@ func TestReceivedHeaderHoverPressAndFocusStates(t *testing.T) {
 			// Hover fills the interactive header with Surface.Hover.
 			h.MoveTo(probe)
 			h.Frame()
-			hoverSnap := h.SnapshotRGBA()
 			wantHover := testkit.ColorFromStyle(tok.Surface.Hover)
-			if got := hoverSnap.RGBAAt(int(probe.X), int(probe.Y)); got != wantHover {
+			if got := h.Image().RGBAAt(int(probe.X), int(probe.Y)); got != wantHover {
 				t.Fatalf("hovered header fill = %v, want Surface.Hover %v", got, wantHover)
 			}
 			if wantHover == wantRest {
@@ -184,12 +183,8 @@ func TestReceivedHeaderHoverPressAndFocusStates(t *testing.T) {
 				t.Fatal("Tab did not focus received task header")
 			}
 			h.Frame()
-			focusSnap := h.SnapshotRGBA()
-			if got := focusSnap.RGBAAt(int(probe.X), int(probe.Y)); got != wantRest {
+			if got := h.Image().RGBAAt(int(probe.X), int(probe.Y)); got != wantRest {
 				t.Fatalf("focused header fill = %v, want rest fill %v", got, wantRest)
-			}
-			if testkit.ImagesEqual(hoverSnap, focusSnap) {
-				t.Fatal("hovered and keyboard-focused header frames were identical")
 			}
 			ringReach := tok.Focus.Offset + tok.Focus.Width + 2
 			sides := map[string]ui.Rect{
@@ -199,7 +194,7 @@ func TestReceivedHeaderHoverPressAndFocusStates(t *testing.T) {
 				"right":  {X: hdr.X + hdr.W, Y: hdr.Y + hdr.H/2 - 4, W: ringReach, H: 8},
 			}
 			for side, area := range sides {
-				if !testkit.AreaHasColor(focusSnap, area, tok.Focus.Ring, 2) {
+				if !h.AreaHasColor(area, tok.Focus.Ring, 2) {
 					t.Errorf("keyboard focus missing Focus.Ring %v on %s edge %v", tok.Focus.Ring, side, area)
 				}
 			}
@@ -298,20 +293,87 @@ func TestSentToolRowHeaderHoverAndFocusOLED(t *testing.T) {
 			h.MoveTo(outside)
 			h.Key(0, ui.KeyTab)
 			h.Frame()
-			focusSnap := h.SnapshotRGBA()
-			if got := focusSnap.RGBAAt(int(probe.X), int(probe.Y)); got != wantRest {
+			if got := h.Image().RGBAAt(int(probe.X), int(probe.Y)); got != wantRest {
 				t.Fatalf("focused sent header fill = %v, want rest %v", got, wantRest)
 			}
-			ringBand := max(tok.Focus.Width, 2) + 4
-			for side, area := range map[string]ui.Rect{
-				"top":    {X: hdr.X + hdr.W/2 - 6, Y: hdr.Y, W: 12, H: ringBand},
-				"bottom": {X: hdr.X + hdr.W/2 - 6, Y: hdr.Y + hdr.H - ringBand, W: 12, H: ringBand},
-				"left":   {X: hdr.X, Y: hdr.Y + hdr.H/2 - 6, W: ringBand, H: 12},
-				"right":  {X: hdr.X + hdr.W - ringBand, Y: hdr.Y + hdr.H/2 - 6, W: ringBand, H: 12},
-			} {
-				if !testkit.AreaHasColor(focusSnap, area, tok.Focus.Ring, 2) {
-					t.Errorf("sent header keyboard focus missing inset Focus.Ring %v on %s edge %v", tok.Focus.Ring, side, area)
-				}
+			h.AssertInsetFocusRing(hdr)
+		})
+	}
+}
+
+func TestPlainSentHeaderHoverPressAndDisabled(t *testing.T) {
+	cases := []struct {
+		name     string
+		mode     theme.AppearanceMode
+		toolName prop.Text
+	}{
+		{"light/nil_tool", theme.AppearanceLight, nil},
+		{"dark/nil_tool", theme.AppearanceDark, nil},
+		{"black/nil_tool", theme.AppearanceBlack, nil},
+		{"black/empty_tool", theme.AppearanceBlack, prop.Str("")},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			opts := theme.AppearanceOptions{Mode: tc.mode}
+			tok := theme.NewAppearance(opts).Tokens()
+			state := taskcard.NewState()
+			disabled := ui.NewSignal(false)
+			h := testkit.New(t, func() {
+				ui.Column().Style(
+					s.Width(s.Fill),
+					s.Height(s.Fill),
+					s.Background(tok.Surface.Canvas),
+					s.Padding(20),
+				).Children(func() {
+					taskcard.Card(state, taskcard.Options{
+						ToolName: tc.toolName,
+						Attempt: taskcard.Attempt{
+							TaskID:      "task-1",
+							ID:          "att-1",
+							Title:       "Dispatch",
+							Target:      "Worker",
+							Instruction: "Details",
+						},
+						Observation: fixedObs(taskcard.Observation{Phase: taskcard.Running}),
+					}).Disabled(disabled)
+				})
+			}, testkit.WithSize(480, 180), testkit.WithAppearanceOptions(opts), testkit.WithReduceMotion(true))
+			h.Frame()
+
+			hdr := h.MustAccessByRole(ui.RoleButton, "Dispatch").Bounds
+			probe := ui.Point{X: hdr.X + hdr.W - 36, Y: hdr.Y + hdr.H/2}
+			outside := ui.Point{X: hdr.X - 12, Y: hdr.Y - 12}
+
+			wantRest := testkit.ColorFromStyle(tok.Surface.Base)
+			if tc.mode == theme.AppearanceBlack {
+				wantRest = testkit.ColorFromStyle(tok.Surface.Canvas)
+			}
+			if got := h.Image().RGBAAt(int(probe.X), int(probe.Y)); got != wantRest {
+				t.Fatalf("rest plain sent header fill = %v, want %v", got, wantRest)
+			}
+
+			h.MoveTo(probe)
+			h.Frame()
+			wantHover := testkit.ColorFromStyle(tok.Surface.Hover)
+			if got := h.Image().RGBAAt(int(probe.X), int(probe.Y)); got != wantHover {
+				t.Fatalf("hovered plain sent header fill = %v, want Surface.Hover %v", got, wantHover)
+			}
+
+			h.Press(probe, 0)
+			h.Frame()
+			wantPress := testkit.ColorFromStyle(tok.Surface.Pressed)
+			if got := h.Image().RGBAAt(int(probe.X), int(probe.Y)); got != wantPress {
+				t.Fatalf("pressed plain sent header fill = %v, want Surface.Pressed %v", got, wantPress)
+			}
+			h.MoveTo(outside)
+			h.Release(outside)
+
+			disabled.Set(true)
+			h.Frame()
+			h.MoveTo(probe)
+			h.Frame()
+			if got := h.Image().RGBAAt(int(probe.X), int(probe.Y)); got != wantRest {
+				t.Fatalf("disabled hovered plain sent header fill = %v, want rest %v", got, wantRest)
 			}
 		})
 	}

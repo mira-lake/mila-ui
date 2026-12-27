@@ -320,33 +320,18 @@ func TestApprovalHeaderHoverAndFocusRingOLED(t *testing.T) {
 
 			h.MoveTo(probe)
 			h.Frame()
-			hoverSnap := h.SnapshotRGBA()
 			wantHover := testkit.ColorFromStyle(tok.Surface.Hover)
-			if got := hoverSnap.RGBAAt(int(probe.X), int(probe.Y)); got != wantHover {
+			if got := h.Image().RGBAAt(int(probe.X), int(probe.Y)); got != wantHover {
 				t.Fatalf("hovered approval header fill = %v, want Surface.Hover %v", got, wantHover)
 			}
 
 			h.MoveTo(outside)
 			h.Key(0, ui.KeyTab)
 			h.Frame()
-			focusSnap := h.SnapshotRGBA()
-			if got := focusSnap.RGBAAt(int(probe.X), int(probe.Y)); got != wantRest {
+			if got := h.Image().RGBAAt(int(probe.X), int(probe.Y)); got != wantRest {
 				t.Fatalf("focused approval header fill = %v, want rest %v", got, wantRest)
 			}
-			if testkit.ImagesEqual(hoverSnap, focusSnap) {
-				t.Fatal("hover and focus states were identical on approval header")
-			}
-			ringBand := max(tok.Focus.Width, 2) + 4
-			for side, area := range map[string]ui.Rect{
-				"top":    {X: hdr.X + hdr.W/2 - 6, Y: hdr.Y, W: 12, H: ringBand},
-				"bottom": {X: hdr.X + hdr.W/2 - 6, Y: hdr.Y + hdr.H - ringBand, W: 12, H: ringBand},
-				"left":   {X: hdr.X, Y: hdr.Y + hdr.H/2 - 6, W: ringBand, H: 12},
-				"right":  {X: hdr.X + hdr.W - ringBand, Y: hdr.Y + hdr.H/2 - 6, W: ringBand, H: 12},
-			} {
-				if !testkit.AreaHasColor(focusSnap, area, tok.Focus.Ring, 2) {
-					t.Errorf("approval header keyboard focus missing inset Focus.Ring %v on %s edge %v", tok.Focus.Ring, side, area)
-				}
-			}
+			h.AssertInsetFocusRing(hdr)
 		})
 	}
 }

@@ -440,41 +440,26 @@ func TestHeaderHoverAndInsetFocusRingAcrossAppearances(t *testing.T) {
 				// Hover fills header with Surface.Hover without painting a focus ring.
 				h.MoveTo(probe)
 				h.Frame()
-				hoverSnap := h.SnapshotRGBA()
 				wantHover := testkit.ColorFromStyle(tok.Surface.Hover)
-				if got := hoverSnap.RGBAAt(int(probe.X), int(probe.Y)); got != wantHover {
+				if got := h.Image().RGBAAt(int(probe.X), int(probe.Y)); got != wantHover {
 					t.Fatalf("hovered header fill = %v, want Surface.Hover %v", got, wantHover)
 				}
 				if wantHover == restPx {
 					t.Fatalf("Surface.Hover %v collided with rest fill %v", wantHover, restPx)
+				}
+				topBand := ui.Rect{X: hdr.X + hdr.W/2 - 6, Y: hdr.Y, W: 12, H: max(tok.Focus.Width, 2) + 4}
+				if h.AreaHasColor(topBand, tok.Focus.Ring, 2) {
+					t.Errorf("hover state unexpectedly painted Focus.Ring on top edge")
 				}
 
 				// Keyboard focus leaves header fill at rest and paints a full 4-side inset focus ring.
 				h.MoveTo(outside)
 				h.Key(0, ui.KeyTab)
 				h.Frame()
-				focusSnap := h.SnapshotRGBA()
-				if got := focusSnap.RGBAAt(int(probe.X), int(probe.Y)); got != restPx {
+				if got := h.Image().RGBAAt(int(probe.X), int(probe.Y)); got != restPx {
 					t.Fatalf("focused header fill = %v, want rest fill %v", got, restPx)
 				}
-				if testkit.ImagesEqual(hoverSnap, focusSnap) {
-					t.Fatal("hover and focus states were pixel-identical")
-				}
-				ringBand := max(tok.Focus.Width, 2) + 4
-				sides := map[string]ui.Rect{
-					"top":    {X: hdr.X + hdr.W/2 - 6, Y: hdr.Y, W: 12, H: ringBand},
-					"bottom": {X: hdr.X + hdr.W/2 - 6, Y: hdr.Y + hdr.H - ringBand, W: 12, H: ringBand},
-					"left":   {X: hdr.X, Y: hdr.Y + hdr.H/2 - 6, W: ringBand, H: 12},
-					"right":  {X: hdr.X + hdr.W - ringBand, Y: hdr.Y + hdr.H/2 - 6, W: ringBand, H: 12},
-				}
-				for side, area := range sides {
-					if !testkit.AreaHasColor(focusSnap, area, tok.Focus.Ring, 2) {
-						t.Errorf("keyboard focus missing inset Focus.Ring %v on %s edge %v", tok.Focus.Ring, side, area)
-					}
-				}
-				if testkit.AreaHasColor(hoverSnap, sides["top"], tok.Focus.Ring, 2) {
-					t.Errorf("hover state unexpectedly painted Focus.Ring on top edge")
-				}
+				h.AssertInsetFocusRing(hdr)
 
 				// Disabled card must not paint hover fill.
 				disabled.Set(true)

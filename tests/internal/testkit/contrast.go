@@ -233,6 +233,46 @@ func AssertSingleRingInputFocus(t testing.TB, h *Harness, r ui.Rect, scale float
 	assertSingleRingInputFocus(t, h, r, scale)
 }
 
+// AssertInsetFocusRing verifies that a focused control at DIP rect r paints
+// its inset Focus.Ring along all four edge midpoints inside r.
+func AssertInsetFocusRing(t testing.TB, h *Harness, r ui.Rect) {
+	t.Helper()
+	assertInsetFocusRing(t, h, r)
+}
+
+// AssertInsetFocusRing verifies that a focused control at DIP rect r paints
+// its inset Focus.Ring along all four edge midpoints inside r.
+func (h *Harness) AssertInsetFocusRing(r ui.Rect) {
+	h.t.Helper()
+	assertInsetFocusRing(h.t, h, r)
+}
+
+func assertInsetFocusRing(t testing.TB, h *Harness, r ui.Rect) {
+	t.Helper()
+	if h.Tokens() == nil {
+		t.Fatal("testkit: AssertInsetFocusRing requires an adopted theme")
+	}
+	tok := h.Tokens().Peek()
+	img := h.Image()
+	if img == nil {
+		t.Fatal("testkit: AssertInsetFocusRing: nil framebuffer image")
+	}
+	ringBand := max(tok.Focus.Width, 2) + 4
+	for _, side := range []struct {
+		name string
+		area ui.Rect
+	}{
+		{"top", ui.Rect{X: r.X + r.W/2 - 6, Y: r.Y, W: 12, H: ringBand}},
+		{"bottom", ui.Rect{X: r.X + r.W/2 - 6, Y: r.Y + r.H - ringBand, W: 12, H: ringBand}},
+		{"left", ui.Rect{X: r.X, Y: r.Y + r.H/2 - 6, W: ringBand, H: 12}},
+		{"right", ui.Rect{X: r.X + r.W - ringBand, Y: r.Y + r.H/2 - 6, W: ringBand, H: 12}},
+	} {
+		if !AreaHasColor(img, h.pixelRect(side.area), tok.Focus.Ring, 2) {
+			t.Errorf("testkit: inset Focus.Ring %v missing on %s edge %v of %v", tok.Focus.Ring, side.name, side.area, r)
+		}
+	}
+}
+
 func assertSingleRingInputFocus(t testing.TB, h *Harness, r ui.Rect, scale float32) {
 	t.Helper()
 	if h.Tokens() == nil {
