@@ -344,7 +344,7 @@ func menuEntryContent(
 					}
 					return ""
 				}).Style(
-					s.MinWidth(0), s.MaxWidth(s.Percent(25)), s.Ellipsis("…"),
+					s.MinWidth(0), s.MaxWidth(s.Percent(50)), s.Ellipsis("…"),
 					s.SingleLine(true),
 					paintutil.CaptionSize(tokens),
 					s.TextColor(secondaryColor),
@@ -741,7 +741,7 @@ func menuCommandLayout(c *menuMeasure, tok *theme.Tokens, groups []MenuGroup, tr
 				prefixWidth = max(prefixWidth, menuCommandWidth(c, tok, e.Prefix))
 				measure = true
 			}
-			if e.IconBadge != nil || e.Value != "" || e.Control != ControlDefault || (e.InlineDescription && e.Description != "") || (e.Badge != nil && badge.Visible(*e.Badge)) {
+			if e.IconBadge != nil || e.Value != "" || (e.Shortcut != nil && e.Shortcut.Hint != "") || e.Control != ControlDefault || (e.InlineDescription && e.Description != "") || (e.Badge != nil && badge.Visible(*e.Badge)) {
 				measure = true
 			}
 		}

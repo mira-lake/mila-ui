@@ -1174,3 +1174,30 @@ func TestMarkdownStream03CompletionCueJumpAndManualScrollBack(t *testing.T) {
 func renderMarkdownReader(i int, d *markdownReaderDemo, active bool) {
 	renderMarkdownReaderWithStyle(i, d, active, codeblock.CodeStyleAuto)
 }
+
+func TestMarkdownStreamMessageFocusRing(t *testing.T) {
+	var first ui.Element
+	tt := newGalleryTester(t, func() {
+		ui.List([]string{"question", "reply"}, stringKey, func(id string, row ui.ListRow) {
+			if id == "question" {
+				first = row.Element()
+			}
+			markdownStreamMessage(row).Children(func() { ui.Text(id) })
+		}).Style(style.Size(style.Fill))
+	}, 500, 380)
+	tt.Frame()
+	b := first.Bounds()
+	before := tt.Image()
+	first.Focus(ui.FocusOptions{FocusVisible: true})
+	tt.Frame()
+	if !first.FocusVisible() || first.Bounds() != b {
+		t.Fatalf("focus visible=%v, bounds %v -> %v", first.FocusVisible(), b, first.Bounds())
+	}
+	after := tt.Image()
+	x, y := int(b.Center().X), int(b.Center().Y)
+	for _, p := range [][2]int{{int(b.X) + 1, y}, {int(b.X+b.W) - 2, y}, {x, int(b.Y) + 1}, {x, int(b.Y+b.H) - 2}} {
+		if before.RGBAAt(p[0], p[1]) == after.RGBAAt(p[0], p[1]) {
+			t.Errorf("missing focus ring inside %v at %v", b, p)
+		}
+	}
+}
