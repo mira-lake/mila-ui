@@ -451,8 +451,8 @@ func renderMarkdownReaderBody(i int, d *markdownReaderDemo, active func() bool, 
 				paintutil.CardRadius(tok),
 			).Children(func() {
 				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Selectable().Children(func() {
-					d.List = ui.List(func() []string { return []string{"question", "context", "reply"} }, stringKey, func(id string, _ ui.ListRow) {
-						ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(16, 16)).OnScroll(d.cancelStreamResume).Children(func() {
+					d.List = ui.List(func() []string { return []string{"question", "context", "reply"} }, stringKey, func(id string, row ui.ListRow) {
+						markdownStreamMessage(row).OnScroll(d.cancelStreamResume).Children(func() {
 							local := o
 							local.Height = 0
 							local.HideHeader = true
@@ -616,6 +616,13 @@ type streamPosition struct {
 	atEnd, scrolling bool
 	y, max           float32
 	size             int
+}
+
+func markdownStreamMessage(row ui.ListRow) ui.Element {
+	// List rows meet the scroll clip, so paint the ring inside the row.
+	tokens := theme.TokensOf()
+	ui.Effect(func() { row.Element().FocusRingOffset(-tokens.Get().Focus.Width) })
+	return ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(16, 16))
 }
 
 func (d *markdownReaderDemo) syncStreamFollow(atEnd bool) {

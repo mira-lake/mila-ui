@@ -4,6 +4,7 @@ import (
 	"image/color"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -188,5 +189,51 @@ func TestCollapsedDockCountsBackingOnceAndScopeCountsIncludedCards(t *testing.T)
 	tt.Frame()
 	if _, ok := tt.Find("Expand dock (5)"); !ok {
 		t.Fatalf("collapsed dock did not update after external removal: %q", tt.Texts())
+	}
+}
+
+func dockBuilds(tt *testkit.Harness) int {
+	runs := 0
+	for _, r := range tt.Remakes() {
+		if strings.Contains(r.At, "x/composer/dock.go:") {
+			runs += r.Runs
+		}
+	}
+	return runs
+}
+
+func TestComposerDockLocaleUpdatesChipLabels(t *testing.T) {
+	f, tt := setupAttachments(t, 1160, 520, func(f *attachmentFixture) {
+		f.dock.ShowReferences = prop.True
+	})
+	f.state.ReplaceDraftWithReferences("@notes.md", []composer.Reference{
+		{ID: "notes", Trigger: composer.TriggerMention, Token: "@notes.md", RuneEnd: 9},
+	})
+	f.state.AddPastedSnippet("one\ntwo")
+	f.files.AddPNGBytes("chart.png", makeTestPNG(t, 24, 16, color.RGBA{G: 220, A: 255}))
+	f.state.AddDraftAttachment(composer.QueuedAttachment{ID: f.files.Summaries()[0].ID, Kind: "image", Name: "draft.png"})
+	tt.Frame()
+	if err := tt.Focus("Remove notes.md"); err != nil {
+		t.Fatal(err)
+	}
+	before := dockBuilds(tt)
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	if after := dockBuilds(tt); before == 0 || after != before {
+		t.Errorf("attachment dock builds on locale switch: %d -> %d", before, after)
+	}
+	if !tt.Focused("移除 notes.md") {
+		t.Error("reference action lost focus")
+	}
+	for _, label := range []string{"收起附件栏", "查看图片 chart.png", "查看图片 draft.png", "移除 chart.png", "移除 draft.png", "预览粘贴文本（2 行）", "移除粘贴文本（2 行）"} {
+		if _, ok := tt.Find(label); !ok {
+			t.Errorf("missing localized action %q", label)
+		}
+	}
+	click(t, tt, "收起附件栏")
+	tt.SetLocale("en")
+	tt.Frame()
+	if _, ok := tt.Find("Expand dock (4)"); !ok {
+		t.Fatalf("collapsed attachment label did not update: %v", tt.Texts())
 	}
 }

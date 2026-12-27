@@ -237,9 +237,6 @@ var localeRebuildControlAllowlist = map[string]bool{
 
 	// Markdown image fallback reads locale inside the SDK image placeholder mount.
 	"markdown-reader-fallbacks": true,
-
-	// Composer orchestration still reads locale inside its popup body.
-	"composer-orchestration": true,
 }
 
 func TestAllCatalogRoutesLocaleSwitchDoesNotRebuildWindow(t *testing.T) {
@@ -548,4 +545,33 @@ func TestLocaleSwitchPreservesTranslationAndThinkingCardState(t *testing.T) {
 			t.Fatalf("Composer-09 live label did not localize back to Chinese")
 		}
 	})
+}
+
+func TestComposerOrchestrationLocalePreservesSelection(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/composer-orchestration")
+	builds := 0
+	tt := newGalleryTester(t, func() {
+		builds++
+		s.View()
+	}, 1280, 1000, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.Frame()
+	if err := tt.Focus("消息输入框"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Type("draft")
+	tt.Key(ui.Shift, ui.KeyLeft)
+	before := builds
+	tt.SetLocale("en")
+	tt.Frame()
+	if builds != before || !tt.Focused("Message composer") {
+		t.Errorf("builds %d -> %d, focused=%v", before, builds, tt.Focused("Message composer"))
+	}
+	tt.Type("g")
+	if got := s.Composers.OrchestrationForm.Composer.Text; got != "drafg" {
+		t.Fatalf("replacing selected character after locale switch yielded %q", got)
+	}
 }

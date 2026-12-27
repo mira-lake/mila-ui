@@ -391,6 +391,9 @@ func (s *State) ClearOrchestration() {
 	checkedOut := s.HasActiveCheckout()
 	hadState := checkedOut || len(s.orch.orchestration.Blocks) > 0 || s.orch.orchMoreOpen || len(s.orch.orchSelectedIDs) > 0 || s.orch.orchFocusID != ""
 	stashed := s.orch.orchestration.Clear()
+	if scroll := s.orch.orchScroll; scroll != nil {
+		scroll.ScrollTo(0, 0)
+	}
 	s.finishClearOrchestration(checkedOut, stashed)
 	if hadState {
 		s.queueChanged()

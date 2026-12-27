@@ -94,3 +94,20 @@ func TestThinkingTranslationPresentation(t *testing.T) {
 		t.Error("detail has a separate background inside the card")
 	}
 }
+
+func TestTranslationCachePolicyFollowsLocale(t *testing.T) {
+	var d speechBubbleTranslationDemo
+	tt := newGalleryTester(t, func() { d.preview(760) }, 760, 960, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	for _, tc := range []struct{ locale, trigger, compact, warm string }{
+		{"zh-Hans", "选择缓存策略", "自动压缩", "缓存保活"},
+		{"en", "Choose cache policy", "Auto compact", "Keep warm"},
+	} {
+		tt.SetLocale(tc.locale)
+		tt.Frame()
+		mustClick(t, tt, tc.trigger)
+		if !tt.HasText(tc.compact) || !tt.HasText(tc.warm) {
+			t.Fatalf("%s: missing cache policy options %q and %q", tc.locale, tc.compact, tc.warm)
+		}
+		mustClick(t, tt, tc.compact)
+	}
+}
