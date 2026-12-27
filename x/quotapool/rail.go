@@ -15,32 +15,35 @@ import (
 const hoverRefreshDelay = 140 * time.Millisecond
 
 type rail struct {
-	c                                *ui.Context
-	o                                RailOptions
-	root                             ui.Element
-	host                             *host
-	state                            *RailState
-	data                             ui.Reader[*railSnapshot]
-	selected                         *ui.Selector[string]
-	shown                            *ui.Signal[metercore.RailSource]
-	still                            ui.Reader[bool]
-	overRail, overCard, focusCard    *ui.Signal[bool]
-	hovered, focused, pressing       *railItem
-	dwell                            *overlay.HoverDwell
-	leave                            *overlay.LeaveGrace
-	cancelRefresh                    func()
-	alive, queued, keyboard, exiting bool
+	footer                        ui.Element
+	focusNext                     bool
+	c                             *ui.Context
+	o                             RailOptions
+	root                          ui.Element
+	host                          *host
+	state                         *RailState
+	data                          ui.Reader[*railSnapshot]
+	selected                      *ui.Selector[string]
+	shown                         *ui.Signal[metercore.RailSource]
+	still                         ui.Reader[bool]
+	overRail, overCard, focusCard *ui.Signal[bool]
+	hovered, focused, pressing    *railItem
+	dwell                         *overlay.HoverDwell
+	leave                         *overlay.LeaveGrace
+	cancelRefresh                 func()
+	alive, queued, exiting        bool
 }
 
 type railItem struct {
-	id        string
-	rail      *rail
-	key       metercore.RailSource
-	pool      ui.Reader[Pool]
-	face      ui.Element
-	visible   ui.Reader[bool]
-	pressed   *ui.Signal[bool]
-	auxiliary bool
+	id          string
+	rail        *rail
+	key         metercore.RailSource
+	pool        ui.Reader[Pool]
+	face, panel ui.Element
+	keyboard    *selection
+	visible     ui.Reader[bool]
+	pressed     *ui.Signal[bool]
+	auxiliary   bool
 }
 
 // Rail builds a scrollable strip of quota indicators with an anchored detail
@@ -85,10 +88,11 @@ func mountRail(state *RailState, pools readers.List[Pool], o RailOptions) ui.Ele
 			shown: ui.NewSignal(metercore.RailSource{}).OwnedWrite(),
 		}
 		// Closing the previous host must not freeze a new mount.
-		mountedAt := st.peek().generation
+		mountedAt := st.peek().resetAt
 		r.still = ui.NewMemo(func() bool {
 			sel := st.current()
-			return sel.closed && sel.generation != mountedAt || h.reduced.Get() || !r.c.WindowActive().Get() || r.c.WindowHidden().Get() || h.disabled.Get()
+			a := h.gate.Get()
+			return sel.resetAt != 0 && sel.resetAt != mountedAt || h.reduced.Get() || a.Inactive || a.Hidden || a.Disabled
 		})
 		r.selected = ui.NewSelector(ui.NewMemo(func() string { return railRowKey(st.current().key).String() }))
 		body.OnHover(r.overRail.Set).
@@ -114,11 +118,11 @@ func (r *rail) action() cardAction {
 }
 
 func (r *rail) available() bool {
-	return r.alive && !r.host.disabledNow() && !r.c.WindowHidden().Peek()
+	return r.alive && !r.host.disabledNow() && !r.host.gate.Peek().Hidden
 }
 
 func (r *rail) canHover() bool {
-	return r.available() && r.c.WindowActive().Peek() && ui.Untrack(func() bool { return r.c.Preferences().AnyHover() })
+	return r.available() && !r.host.gate.Peek().Inactive && ui.Untrack(func() bool { return r.c.Preferences().AnyHover() })
 }
 
 func (r *rail) watch() {
@@ -138,10 +142,11 @@ func (r *rail) watch() {
 
 	readers.WatchAny(func() any {
 		var flags uint8
-		if r.host.disabled.Get() || r.c.WindowHidden().Get() {
+		a := r.host.gate.Get()
+		if a.Disabled || a.Hidden {
 			flags |= 1 << 0
 		}
-		if r.c.WindowActive().Get() {
+		if !a.Inactive {
 			flags |= 1 << 1
 		}
 		if r.c.Preferences().AnyHover() {
@@ -187,7 +192,7 @@ func (r *rail) watch() {
 			r.exiting = false
 		}
 		if !r.exiting {
-			r.shown.Set(cur.key)
+			r.show(cur.key)
 		}
 		if cur != *inSel {
 			updated := cur
@@ -204,27 +209,42 @@ func (r *rail) watch() {
 		prevFlags = flags
 	})
 
-	readers.WatchBool(func() bool {
+	// A new selection gets a full grace period even when both previews
+	// are eligible for automatic dismissal.
+	readers.WatchSnapshot(func() *selection {
 		cur := r.state.current()
-		if !cur.key.Present || !r.c.WindowActive().Get() || !r.c.Preferences().AnyHover() {
-			return false
+		if !cur.key.Present || r.host.gate.Get().Inactive || !r.c.Preferences().AnyHover() ||
+			!r.state.core.ShouldAutoClose(cur.id, cur.pinned, r.data.Get().row(cur.key),
+				r.overRail.Get(), r.overCard.Get(), r.focusCard.Get(), r.anchorFocused()) {
+			return nil
 		}
-		return r.state.core.ShouldAutoClose(
-			cur.id, cur.pinned, r.data.Get().row(cur.key),
-			r.overRail.Get(), r.overCard.Get(), r.focusCard.Get(),
-			r.root.Valid() && r.root.FocusWithin() && r.focused != nil && r.focused.face.Valid() && r.focused.face.FocusVisible(),
-		)
-	}, func(closeSoon, _ bool) {
-		if !closeSoon {
-			r.leave.Reset()
+		return cur
+	}, func(cur, _ *selection) {
+		r.leave.Reset()
+		if cur == nil {
 			return
 		}
 		r.leave.Start(overlay.HoverPanelCloseDelay, func() {
-			if r.canHover() && !r.overRail.Peek() && !r.overCard.Peek() && !r.focusCard.Peek() {
+			if r.state.peek() == cur && r.canHover() && r.state.core.ShouldAutoClose(cur.id, cur.pinned, r.data.Peek().row(cur.key),
+				r.overRail.Peek(), r.overCard.Peek(), r.focusCard.Peek(), ui.Untrack(func() bool { return r.anchorFocused() })) {
 				r.dismiss(true)
 			}
 		})
 	})
+}
+
+// Capture footer focus before changing the selection unmounts the old panel.
+func (r *rail) show(key metercore.RailSource) {
+	if key == r.shown.Peek() {
+		return
+	}
+	r.focusNext = key.Present && r.footer.Valid() && ui.Untrack(r.footer.FocusWithin)
+	r.footer = ui.Element{}
+	r.shown.Set(key)
+}
+
+func (r *rail) anchorFocused() bool {
+	return r.root.Valid() && r.root.FocusWithin() && r.focused != nil && r.focused.face.Valid() && r.focused.face.FocusVisible()
 }
 
 func (r *rail) notify(cur selection) {
@@ -235,7 +255,6 @@ func (r *rail) notify(cur selection) {
 
 func (r *rail) resetTimers() {
 	r.dwell.Reset()
-	r.leave.Reset()
 	r.stopRefresh()
 }
 
@@ -255,7 +274,7 @@ func (r *rail) dismiss(fade bool) {
 	r.resetTimers()
 	r.exiting = fade && !r.still.Peek() && r.available()
 	if !r.exiting {
-		r.shown.Set(metercore.RailSource{})
+		r.show(metercore.RailSource{})
 	}
 	r.state.core.CommitOpen(&cur.id, &cur.pinned, nil, false, false)
 	cur.key = metercore.RailSource{}
@@ -289,7 +308,7 @@ func (item *railItem) selectPool(pinned, browsing, delay bool) {
 	r.resetTimers()
 	result := st.core.CommitOpen(&cur.id, &cur.pinned, row, pinned, browsing)
 	cur.key = row.Key
-	cur.closed = false
+	cur.resetAt = 0
 	r.exiting = false
 	next := cur
 	st.selection.Set(&next)
@@ -299,12 +318,13 @@ func (item *railItem) selectPool(pinned, browsing, delay bool) {
 	if (!result.Switched && !pending) || !r.alive || st.peek() != &next || !r.available() {
 		return
 	}
+	if r.o.OnRefresh == nil || sn.pools[row.Index].Refreshing || item.pool.Peek().Refreshing {
+		return
+	}
 	if delay {
-		if r.o.OnRefresh != nil {
-			st.core.PendingRefresh = metercore.RailRefresh{Key: item.key, At: r.c.Now().Add(hoverRefreshDelay)}
-			item.stepRefresh()
-		}
-	} else if r.o.OnRefresh != nil {
+		st.core.PendingRefresh = metercore.RailRefresh{Key: item.key, At: r.c.Now().Add(hoverRefreshDelay)}
+		item.stepRefresh()
+	} else {
 		r.o.OnRefresh(clonePool(sn.pools[row.Index]))
 	}
 }
@@ -315,8 +335,8 @@ func (item *railItem) refresh() {
 	}
 	r := item.rail
 	r.stopRefresh()
-	if r.o.OnRefresh != nil {
-		r.o.OnRefresh(clonePool(item.pool.Peek()))
+	if p := item.pool.Peek(); r.o.OnRefresh != nil && !p.Refreshing {
+		r.o.OnRefresh(clonePool(p))
 	}
 }
 
@@ -394,8 +414,15 @@ func (item *railItem) bind(face ui.Element, visible ui.Reader[bool], pressed *ui
 			r.dismiss(true)
 			return
 		}
-		r.keyboard = !pointer && face.Valid() && ui.Untrack(face.FocusVisible)
+		keyboard := !pointer && face.Valid() && ui.Untrack(face.FocusVisible)
 		item.selectPool(true, pointer, false)
+		if keyboard && item.owns() && r.state.peek().generation == cur.generation {
+			if item.panel.Valid() {
+				item.panel.Focus(ui.FocusOptions{PreventScroll: true})
+			} else {
+				item.keyboard = r.state.peek()
+			}
+		}
 	})
 	ui.OnCleanup(func() {
 		if r.hovered == item {

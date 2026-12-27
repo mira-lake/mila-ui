@@ -13,10 +13,17 @@ var zeroPool Pool
 
 // Copy mutable host data at publication. Updates and callbacks can reuse their
 // own slices without changing the selected reading partway through an action.
-func clonePool(p Pool) Pool {
+func clonePool(p Pool) Pool { return publishPool(p, nil) }
+
+// Only previously isolated slices can be shared by successive publications.
+func publishPool(p Pool, previous []Group) Pool {
 	if p.Icon != nil {
 		icon := *p.Icon
 		p.Icon = &icon
+	}
+	if previous != nil && sameGroups(previous, p.Groups) {
+		p.Groups = previous
+		return p
 	}
 	p.Groups = slices.Clone(p.Groups)
 	for i := range p.Groups {
@@ -89,7 +96,7 @@ func sameWindow(a, b Window) bool {
 		return false
 	}
 	return a.ID == b.ID && a.Label == b.Label && equalNumber(a.Remaining, b.Remaining) && a.Unknown == b.Unknown &&
-		a.ResetsAt.Equal(b.ResetsAt) && a.ValueText == b.ValueText && a.ValueLabel == b.ValueLabel && a.Detail == b.Detail && a.Meta == b.Meta &&
+		a.ResetsAt == b.ResetsAt && a.ValueText == b.ValueText && a.ValueLabel == b.ValueLabel && a.Detail == b.Detail && a.Meta == b.Meta &&
 		a.Color == b.Color && equalNumber(a.WarnAt, b.WarnAt) && equalNumber(a.DangerAt, b.DangerAt)
 }
 
@@ -109,7 +116,11 @@ func source(read func() Pool) ui.Reader[Pool] {
 	return poolReader{readers.MemoFunc(func() *Pool {
 		next := read()
 		if published == nil || !samePool(*published, next) {
-			snapshot := clonePool(next)
+			var prev []Group
+			if published != nil && published.ID == next.ID {
+				prev = published.Groups
+			}
+			snapshot := publishPool(next, prev)
 			published = &snapshot
 		}
 		return published
@@ -145,6 +156,33 @@ func snapshot(pools []Pool) *railSnapshot {
 	return snap
 }
 
+// Rebuild aliases only when membership or eligibility changes.
+func (sn *railSnapshot) update(pools []Pool) *railSnapshot {
+	if sn == nil || len(sn.pools) != len(pools) {
+		return snapshot(pools)
+	}
+	var changed []Pool
+	for i, p := range pools {
+		old := sn.pools[i]
+		if old.ID != p.ID || old.Disabled != p.Disabled {
+			return snapshot(pools)
+		}
+		if samePool(old, p) {
+			continue
+		}
+		if changed == nil {
+			changed = slices.Clone(sn.pools)
+		}
+		changed[i] = publishPool(p, old.Groups)
+	}
+	if changed == nil {
+		return sn
+	}
+	next := *sn
+	next.pools = changed
+	return &next
+}
+
 func railSource(v readers.List[Pool]) ui.Reader[*railSnapshot] {
 	if v.Live == nil {
 		return ui.NewSignal(snapshot(v.Static))
@@ -152,10 +190,7 @@ func railSource(v readers.List[Pool]) ui.Reader[*railSnapshot] {
 	read := v.Live
 	var published *railSnapshot
 	return ui.NewMemo(func() *railSnapshot {
-		pools := read()
-		if published == nil || !slices.EqualFunc(published.pools, pools, samePool) {
-			published = snapshot(pools)
-		}
+		published = published.update(read())
 		return published
 	})
 }

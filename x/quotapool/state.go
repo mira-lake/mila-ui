@@ -8,7 +8,7 @@ import (
 type selection struct {
 	id         string
 	pinned     bool
-	closed     bool
+	resetAt    uint64
 	key        metercore.RailSource
 	generation uint64
 }
@@ -77,16 +77,21 @@ func (st *RailState) Open(id string) { st.SetOpen(id, true) }
 // An empty ID dismisses. Unpinned previews require OpenOnHover.
 func (st *RailState) SetOpen(id string, pinned bool) { st.setOpen(id, pinned, false) }
 
-func (st *RailState) setOpen(id string, pinned, closed bool) {
+func (st *RailState) setOpen(id string, pinned, reset bool) {
 	if st == nil {
 		return
 	}
 	cur := *st.peek()
 	st.core.Open(&cur.id, &cur.pinned, id)
 	cur.pinned = pinned && id != ""
-	cur.closed = closed
+
 	cur.key = st.core.OpenKey
 	cur.generation++
+	if reset {
+		cur.resetAt = cur.generation
+	} else if id != "" {
+		cur.resetAt = 0
+	}
 	st.selection.Set(&cur)
 }
 
