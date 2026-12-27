@@ -215,11 +215,17 @@ func (b *composerBinding) syncAttachments(f *composerFrame) {
 			return live
 		}
 		rules.OnChange = func(items []dropzone.ItemSummary) {
+			epoch, version := files.Epoch(), files.Version()
 			if live := current(); live != nil && live.Dropzone.OnChange != nil {
 				live.Dropzone.OnChange(items)
 			}
 			if live := current(); live != nil && live.OnAttachmentsChange != nil {
 				live.OnAttachmentsChange()
+			}
+			// A synchronous host edit can replace the delivered files while
+			// keeping the same count. Progress changes alone are harmless.
+			if files.Version() != version && !sameDeliveredFiles(files, epoch, items) {
+				state.tray.draftBox.fileTakeover++
 			}
 		}
 	}
@@ -470,7 +476,8 @@ func renderDockFile(state *State, files *dropzone.State, viewer *imageviewer.Sta
 			delete(state.att.knownFileIDs, item.ID)
 			schedulePostRemoveFocus(state, chipOrder, chipIndex)
 			text, rev, epoch := state.Text, state.ed.draftRevision, files.Epoch()
-			if files.Remove(item.ID) && state.orch.activeFiles == files && files.Epoch() == epoch && state.Text == text && state.ed.draftRevision == rev {
+			files.Remove(item.ID)
+			if state.orch.activeFiles == files && files.Epoch() == epoch && state.Text == text && state.ed.draftRevision == rev {
 				notifyTextChange(prevText, state, o.OnTextChange)
 			}
 		}
@@ -543,6 +550,18 @@ func strokeRoundedDashed(pt *ui.Painter, path *ui.Path, r ui.Rect, rad, width fl
 	}
 }
 
+func sameDeliveredFiles(files *dropzone.State, epoch uint64, items []dropzone.ItemSummary) bool {
+	if files.Epoch() != epoch || files.Len() != len(items) {
+		return false
+	}
+	for i := range items {
+		if !files.HasItem(items[i].ID) {
+			return false
+		}
+	}
+	return true
+}
+
 func handleDrops(card ui.Element, b *composerBinding, over func() bool) {
 	c := ui.Current()
 	canEdit := func() bool { return b.enabled() && !readers.PeekBool(b.o.ReadOnly) }
@@ -573,12 +592,13 @@ func handleDrops(card ui.Element, b *composerBinding, over func() bool) {
 		// Capture the live prefix immediately before this batch is committed.
 		// Unrelated additions during preparation belong to that prefix.
 		var prefix int
-		var epoch uint64
+		var epoch, takeover uint64
 		files.EnqueuePickedPaths(c, paths, nil, func() bool {
 			if !current() {
 				return false
 			}
 			prefix, epoch = files.Len(), files.Epoch()
+			takeover = st.tray.draftBox.fileTakeover
 			if st.att.detachedRules.SingleFile {
 				prefix = 0
 			}
@@ -587,7 +607,10 @@ func handleDrops(card ui.Element, b *composerBinding, over func() bool) {
 			if count == 0 || !inline || !current() || !readers.PeekBool(o.Attachments.InlineAnchors) || files.Len() != prefix+count {
 				return
 			}
-			if !st.att.detachedRules.SingleFile && files.Epoch() != epoch {
+			// Single-file delivery advances the epoch even on the first
+			// file. A restored stash can make the new epoch skip values.
+			epochChanged := files.Epoch() != epoch
+			if takeover != st.tray.draftBox.fileTakeover || epochChanged != st.att.detachedRules.SingleFile {
 				return
 			}
 			files.ForEach(func(item dropzone.ItemSummary) bool {

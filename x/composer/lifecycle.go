@@ -40,7 +40,6 @@ func (e *editorState) close() {
 	e.lastDisableShortRefs = false
 	e.shortRefSyncNeeded = false
 	e.cachedMetaValid = false
-	e.cachedMetaText = ""
 	e.cachedMetaRefLen = 0
 	e.cachedRuneLen = 0
 	e.cachedFullTokens = false
@@ -128,7 +127,6 @@ func (t *trayState) retireTransient() {
 func (t *trayState) close() {
 	t.draftBox.discardStashes()
 	t.dockDefaultApplied = false
-	t.lastDefaultCollapsed = false
 	t.dockScroll = ui.NewScrollState()
 	t.draftBox = draftBoxState{}
 }

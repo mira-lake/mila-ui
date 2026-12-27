@@ -196,6 +196,8 @@ func (s *State) AddDraftAttachment(att QueuedAttachment) QueuedAttachment {
 	if att.Kind == "" {
 		att.Kind = "file"
 	}
+	// An explicit ID can be reused even within the same input event.
+	s.tray.draftBox.cardRevision++
 	s.att.draftAttachments = append(s.att.draftAttachments, att)
 	s.Refresh()
 	return att

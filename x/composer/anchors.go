@@ -271,7 +271,7 @@ func syncInlineAttachmentAnchors(
 	} else if !holdAnchors && len(state.att.pendingTextAnchors) > 0 {
 		queued := state.att.pendingTextAnchors
 		state.att.pendingTextAnchors = nil
-		if !state.applyPendingAnchors(queued, files, o) {
+		if !state.applyPendingAnchors(state.Text, queued, files, o) {
 			return
 		}
 	}
@@ -324,6 +324,9 @@ func syncInlineAttachmentAnchors(
 			return true
 		})
 	}
+	// An external file action can win the race with the dock's remove
+	// button. Publish any pruned text together with this batch's insertions.
+	prev := state.Text
 	if seenKnown < len(state.att.knownFileIDs) {
 		state.pruneFileAnchors(current, false)
 	}
@@ -336,12 +339,15 @@ func syncInlineAttachmentAnchors(
 		for _, item := range added {
 			batch = append(batch, fileAnchorRequest(item, req, files.Epoch()))
 		}
-		state.applyPendingAnchors(batch, files, o)
-	} else if !files.PendingAsync() && len(added) == 0 && len(state.att.pendingFileAnchors) > 0 {
+		state.applyPendingAnchors(prev, batch, files, o)
+		return
+	}
+	if !files.PendingAsync() && len(added) == 0 && len(state.att.pendingFileAnchors) > 0 {
 		// Drop stale pending paste anchors if preparation produced no new items
 		// (for example rejected MIME/size or canceled paste).
 		state.att.pendingFileAnchors = nil
 	}
+	notifyTextChange(prev, state, o.OnTextChange)
 }
 
 // Retiring a source also cancels pending anchors for its known files.
@@ -368,8 +374,8 @@ func fileAnchorRequest(item dropzone.ItemSummary, req pendingFileAnchor, epoch u
 	return pendingTextAnchor{id: item.ID, label: item.Name, category: category, startRune: req.startRune, endRune: req.endRune, textAtPaste: req.textAtPaste, fileEpoch: epoch, fromFile: true}
 }
 
-func (s *State) applyPendingAnchors(queued []pendingTextAnchor, files *dropzone.State, o resolvedOptions) bool {
-	prev, rev := s.Text, s.ed.draftRevision
+func (s *State) applyPendingAnchors(prev string, queued []pendingTextAnchor, files *dropzone.State, o resolvedOptions) bool {
+	rev := s.ed.draftRevision
 	for len(queued) > 0 {
 		first := queued[0]
 		batch := queued[:0]

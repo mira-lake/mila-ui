@@ -114,6 +114,8 @@ func (r draftSlotRecord) hasContent() bool {
 }
 
 type draftBoxState struct {
+	cardRevision    uint64
+	fileTakeover    uint64
 	fileEpoch       uint64
 	fileSource      weak.Pointer[dropzone.State]
 	detachedFiles   bool

@@ -30,7 +30,6 @@ const compactDockChipHeight float32 = 24
 func renderCompactToolbarDock(state *State, files *dropzone.State, viewer *imageviewer.State, o resolvedOptions, tokens ui.Reader[*theme.Tokens], dir ui.Reader[ui.Direction], tok theme.Tokens, palette composerPalette, armedRefIdx int, preparing bool) {
 	if !state.tray.dockDefaultApplied {
 		state.tray.dockDefaultApplied = true
-		state.tray.lastDefaultCollapsed = o.Dock.DefaultCollapsed
 		if o.Dock.DefaultCollapsed {
 			state.DockCollapsed = true
 		}
@@ -356,13 +355,30 @@ type dockChip struct {
 	remove               func()
 }
 
+type dockPressTarget struct {
+	files                        *dropzone.State
+	draft, reset, epoch, version uint64
+	cardRevision, snippetID      uint64
+	cards, snippets              int
+}
+
+func (s *State) dockPressTarget() dockPressTarget {
+	files := s.draftFiles()
+	// New snippets always advance nextSnippetID. Counts catch removals
+	// without a replacement, and switching drafts advances draftRevision.
+	return dockPressTarget{
+		files: files, epoch: files.Epoch(), version: files.Version(),
+		draft: s.ed.draftRevision, reset: s.att.attachmentResetEpoch,
+		cardRevision: s.tray.draftBox.cardRevision, snippetID: s.att.nextSnippetID,
+		cards: len(s.att.draftAttachments), snippets: len(s.att.pastedSnippets),
+	}
+}
+
 func (s *State) bindDockClick(el ui.Element, action func()) {
 	blocked := mount.GuardTargetRelease(el, func() func() bool {
-		rev, epoch := s.ed.draftRevision, s.att.attachmentResetEpoch
-		files := s.draftFiles()
-		gen := files.Epoch()
+		target := s.dockPressTarget()
 		return func() bool {
-			return s.canInteract != nil && s.canInteract() && s.ed.draftRevision == rev && s.att.attachmentResetEpoch == epoch && files == s.draftFiles() && files.Epoch() == gen
+			return s.canInteract != nil && s.canInteract() && s.dockPressTarget() == target
 		}
 	})
 	el.OnClick(func() {
