@@ -27,6 +27,19 @@ theme.Adopt(mode)
 ui.Text("Workspace").Style(theme.TextRoleStyle(theme.TextHeading))
 ```
 
+Use the current `*theme.Tokens` for stateful paint roles. `FilledSurface()` supplies
+the idle filled-input face. `HighlightOutline()` returns an ink and a drawing
+decision. Test the decision separately from the ink's alpha, then resolve the
+ink against the painter's theme. For a disabled chart or grid value, apply
+`theme.DisabledValueColor(base, value)` to the resolved scale base and the
+value after filtering and selection.
+
+`FrameStyle(radius, hovered, focused)` uses the card face and shadow with a
+1-DIP border. Focus wins over hover. For a permanently black frame, call it
+on `theme.Resolve(theme.AppearanceBlack, highContrast)`. For a forced
+high-contrast separator or quiet edge, use `Border.Base` directly. Otherwise
+use `Border.Separator` or `Border.Quiet` from the resolved tokens.
+
 `AppearanceBlack` targets OLED displays and uses opaque `#000000` for the
 window and neutral unselected resting surfaces—ordinary controls, cards, inset
 editors and floating panels—never layered dark-gray elevation fills. Interactive

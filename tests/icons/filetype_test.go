@@ -308,3 +308,24 @@ func TestFileTypeSymbolicPaletteMixAndThemeSwitch(t *testing.T) {
 		t.Fatal("NewFileTypePalette(nil, zero) diverged from default Light DrawFileType")
 	}
 }
+
+func TestFileTypePaletteRebuildsMissingNativeTheme(t *testing.T) {
+	var marks theme.Tokens
+	marks.Accent.Amber.Mark = s.Palette.Focus
+	pal := icons.NewFileTypePalette(&marks, s.Palette.Text)
+	render := func(snapshot *theme.Tokens) *image.RGBA {
+		return renderFileIcon(t, theme.AppearanceLight, func() {
+			theme.WithTokens(ui.NewSignal(snapshot), func() { pal.DrawFolder(true, 16, theme.TintPercent(100)) })
+		})
+	}
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		for _, hc := range []bool{true, false} {
+			tok := theme.Resolve(mode, hc)
+			copyTok := *tok
+			copyTok.Native = nil
+			if !bytes.Equal(render(tok).Pix, render(&copyTok).Pix) {
+				t.Errorf("missing native fallback changed the folder mark in %s, high contrast=%t", mode, hc)
+			}
+		}
+	}
+}

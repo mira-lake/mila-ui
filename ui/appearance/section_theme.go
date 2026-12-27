@@ -115,11 +115,17 @@ func (p *panel) themeSection() {
 	})
 }
 
+func materialLockReason(t theme.AppearanceOptions) string {
+	if theme.TraitsFor(normalizeMode(t.Mode), t.HighContrast).OpaqueFloating {
+		return "appearanceMaterialLockedOLED"
+	}
+	return ""
+}
+
 func (p *panel) materialRow(sc *settings.Scope) {
 	lock := ui.NewMemo(func() string {
-		t := p.value.Get().Theme
-		if theme.TraitsFor(normalizeMode(t.Mode), t.HighContrast).OpaqueFloating {
-			return "appearanceMaterialLockedOLED"
+		if key := materialLockReason(p.value.Get().Theme); key != "" {
+			return key
 		}
 		// The settings lock follows the system even under fixed adopted tokens.
 		if c := p.context(); c != nil && paintutil.NativeTokens(nil, c.Preferences()).ReduceTransparency {

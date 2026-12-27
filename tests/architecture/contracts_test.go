@@ -69,7 +69,7 @@ var responsibilityLayer = map[string]int{
 	"internal/uishared/buttonface": 0, "internal/uishared/choiceface": 0, "internal/uishared/choiceinput": 0, "internal/uishared/clipboard": 0, "internal/uishared/dashpath": 0, "internal/uishared/diffspans": 0, "internal/uishared/filedrag": 0, "internal/uishared/i18n": 0, "internal/uishared/hold": 0,
 	"internal/uishared/handlepool": 0, "internal/uishared/inputframe": 0, "internal/uishared/mount": 0, "internal/uishared/overlay": 0, "internal/uishared/overlaychrome": 1,
 	"internal/uishared/dragmotion": 0, "internal/uishared/keyutil": 0, "internal/uishared/uimath": 0,
-	"internal/uishared/paintutil": 0, "internal/uishared/readers": 0, "internal/uishared/seamdivider": 0, "internal/uishared/searchmatch": 0,
+	"internal/uishared/themerecipe": 0, "internal/uishared/paintutil": 0, "internal/uishared/readers": 0, "internal/uishared/seamdivider": 0, "internal/uishared/searchmatch": 0,
 	"internal/uishared/spinnerpaint": 0, "internal/uishared/tablecolumns": 0, "internal/uishared/terrainnative": 0, "internal/uishared/textmeasure": 0,
 	"internal/uishared/metertrack":  1,
 	"ui/meter":                      2,
@@ -122,7 +122,8 @@ var peerComposition = map[string]map[string]bool{
 	"internal/uishared/hold":            {"internal/uishared/mount": true, "ui/theme": true},
 	"internal/uishared/overlay":         {"internal/uishared/mount": true, "internal/uishared/paintutil": true, "internal/uishared/readers": true, "ui/motion": true, "ui/theme": true},
 	"internal/uishared/overlaychrome":   {"ui/button": true},
-	"internal/uishared/paintutil":       {"internal/uishared/readers": true, "ui/prop": true, "ui/theme": true},
+	"internal/uishared/themerecipe":     {"ui/theme": true},
+	"internal/uishared/paintutil":       {"internal/uishared/themerecipe": true, "internal/uishared/readers": true, "ui/prop": true, "ui/theme": true},
 	"internal/uishared/readers":         {"ui/prop": true},
 	"internal/uishared/seamdivider":     {"internal/uishared/overlay": true, "internal/uishared/paintutil": true, "internal/uishared/readers": true, "ui/theme": true},
 	"internal/uishared/searchmatch":     {"ui/theme": true},
@@ -261,6 +262,9 @@ func layerOf(layers map[string]int, pkg string) (int, bool) {
 }
 
 func libraryImportProblemWithX(source, dependency string, layers map[string]int, peers map[string]map[string]bool, xDeps map[string][]string) string {
+	if source == recipePackage && dependency != milaThemeImportPath && dependency != sdkModulePath && !strings.HasPrefix(dependency, sdkModulePath+"/") && !isStdlibImportPath(dependency) {
+		return "shared paint recipes must depend only on the theme and SDK: " + dependency
+	}
 	kernel := strings.HasPrefix(source, "internal/uikernel/")
 	srcLayer, srcKnown := layerOf(layers, source)
 	if srcKnown && srcLayer < 0 {
