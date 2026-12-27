@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -160,9 +161,9 @@ func (d *searchResultsDemo) submit(r searchresults.Request, now time.Time) {
 
 func (d *searchResultsDemo) watchSearch(frame ui.Element) {
 	c := ui.Current()
-	visible := frame.InView(ui.InViewOptions{})
+	gate := overlay.TrackAvailability(frame, nil, nil)
 	ui.Watch(func() *searchReceipt {
-		if c.WindowHidden().Get() || !visible.Get() {
+		if !stageVisible(gate.Get()) {
 			return nil
 		}
 		return d.Pending.Get()

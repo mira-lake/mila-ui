@@ -271,7 +271,8 @@ func (v *viewer) bindPanels(input ui.Element) {
 		}
 	})
 	ui.OnCleanup(func() { v.composing = false })
-	input.OnFocusLeave(func() { v.composing = false }).ObserveInput(func(ev ui.InputEvent) {
+	input.OnFocusLeave(func() { v.composing = false })
+	mount.ObserveInput(input, func(ev ui.InputEvent) {
 		switch ev.Kind {
 		case ui.InputCompose:
 			v.composing = ev.Text != ""

@@ -273,7 +273,7 @@ func ContextCapacity(st *ContextCapacityState, o ContextCapacityOptions) ui.Elem
 					Configure: func(panel ui.Element) {
 						// Capture-phase cross-tree verification: reject floating popover input
 						// synchronously if the anchor/host became disabled with zero intermediate frames.
-						panel.ObserveInput(func(ev ui.InputEvent) {
+						mount.ObserveInput(panel, func(ev ui.InputEvent) {
 							if !alive {
 								return
 							}

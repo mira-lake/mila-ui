@@ -402,7 +402,7 @@ func renderCodeEditorWithStyle(index int, d *codeEditorDemo, globalStyle codeblo
 func observeCodeToolbar(frame ui.Element, update func()) {
 	c := ui.Current()
 	pending := false
-	frame.ObserveInput(func(e ui.InputEvent) {
+	mount.ObserveInput(frame, func(e ui.InputEvent) {
 		if pending || e.Canceled {
 			return
 		}

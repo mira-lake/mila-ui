@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 	"github.com/mira-lake/mila-ui/internal/uikernel/sidebarcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/dragmotion"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -124,7 +125,7 @@ func (v *workspaceView) bindDrag() {
 			d.stopGlow()
 		}
 	})
-	v.tree.ObserveInput(func(ev ui.InputEvent) {
+	mount.ObserveInput(v.tree, func(ev ui.InputEvent) {
 		if ev.Kind == ui.InputPointerDown && ev.Button != 0 {
 			v.cancelDrag(false)
 		}

@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -15,13 +16,13 @@ import (
 // so returning to the stage never restarts work or misses an elapsed result.
 func bindButtonDeadline(target ui.Element, due *ui.Signal[time.Time], finish func()) {
 	c := ui.Current()
-	visible, hidden := target.InView(ui.InViewOptions{}), c.WindowHidden()
+	gate := overlay.TrackAvailability(target, nil, nil)
 	// A stationary pointer over the previous label can still own a native
 	// tooltip delay. Release hover while the window is out of sight.
-	target.PassThrough(hidden.Get)
+	target.PassThrough(c.WindowHidden().Get)
 	readers.WatchAny(func() any {
 		at := due.Get()
-		if at.IsZero() || hidden.Get() || !visible.Get() {
+		if at.IsZero() || !stageVisible(gate.Get()) {
 			return nil
 		}
 		return at
@@ -36,7 +37,7 @@ func bindButtonDeadline(target ui.Element, due *ui.Signal[time.Time], finish fun
 			return
 		}
 		ui.OnCleanup(c.After(remaining, func() {
-			if due.Peek() == at && !hidden.Peek() && visible.Peek() {
+			if due.Peek() == at && stageVisible(gate.Peek()) {
 				finish()
 			}
 		}))

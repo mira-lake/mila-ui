@@ -10,6 +10,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
@@ -306,9 +307,8 @@ func (d *dropzoneDemo) stepUploads(now time.Time, language string) {
 
 func (d *dropzoneDemo) bindUploads(stage ui.Element) {
 	c := ui.Current()
-	hidden := c.WindowHidden()
-	visible := stage.InView(ui.InViewOptions{})
-	ui.Watch(func() bool { return d.uploading.Get() && !hidden.Get() && visible.Get() }, func(run, _ bool) {
+	gate := overlay.TrackAvailability(stage, nil, nil)
+	ui.Watch(func() bool { return d.uploading.Get() && stageVisible(gate.Get()) }, func(run, _ bool) {
 		if !run {
 			return
 		}

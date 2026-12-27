@@ -429,7 +429,7 @@ func renderFilesTabItem(
 			midPress.clear()
 		}
 	})
-	tabBox.ObserveInput(func(ev ui.InputEvent) {
+	mount.ObserveInput(tabBox, func(ev ui.InputEvent) {
 		if midPress == nil || !tabAlive {
 			return
 		}

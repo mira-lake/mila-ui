@@ -800,7 +800,7 @@ func renderCompanionAnchorAndPopovers(
 				peek.Set(next)
 			}
 		})
-		pill.ObserveInput(func(ev ui.InputEvent) {
+		mount.ObserveInput(pill, func(ev ui.InputEvent) {
 			if ev.Kind == ui.InputPointerDown && ev.Button == 1 {
 				x, y := pill.LocalToWindow(ev.X, ev.Y)
 				lx, ly, ok := btn.WindowToLocal(x, y)

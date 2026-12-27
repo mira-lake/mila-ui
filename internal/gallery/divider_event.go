@@ -3,6 +3,7 @@ package gallery
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
@@ -38,8 +39,8 @@ func dividerEventAction(d *dividerDemo, popover bool, open *ui.Signal[bool]) {
 		paintutil.SecondaryText(tokens))
 	// Retire the open request when scrolling hides the trigger so it stays
 	// dismissed when the same trigger comes back into view.
-	visible := anchor.InView(ui.InViewOptions{})
-	ui.Watch(visible.Get, func(shown, prev bool) {
+	gate := overlay.TrackAvailability(anchor, nil, nil)
+	ui.Watch(func() bool { return gate.Get().InView }, func(shown, prev bool) {
 		if prev && !shown {
 			open.Set(false)
 		}

@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
@@ -170,7 +171,7 @@ func renderTerrain(index int, d *terrainDemo) {
 		}, style.Width(style.Fill), style.MinWidth(0))
 		// Reset and Escape can clear the selection without selecting another hour.
 		pending := false
-		root.ObserveInput(func(event ui.InputEvent) {
+		mount.ObserveInput(root, func(event ui.InputEvent) {
 			if pending || d.selected.Peek() == "" {
 				return
 			}

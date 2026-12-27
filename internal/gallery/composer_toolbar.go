@@ -8,6 +8,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/meter"
@@ -197,11 +198,11 @@ func (d *composerToolbarDemo) pauseCompaction(now time.Time) {
 func (d *composerToolbarDemo) bindCompaction(stage ui.Element, done func()) {
 	c := ui.Current()
 	ui.Watch(c.Locale, func(locale, _ string) { d.localizeContext(locale) })
-	visible := stage.InView(ui.InViewOptions{})
+	gate := overlay.TrackAvailability(stage, nil, nil)
 	ui.OnCleanup(func() { d.pauseCompaction(c.Now()) })
 	ui.Watch(func() bool {
 		d.compactChanged.Get()
-		return d.Compaction.Phase == contextmeter.ContextCompactionRunning && d.CompactReqID != "" && !d.CompactDue.IsZero() && visible.Get() && c.WindowActive().Get() && !c.WindowHidden().Get()
+		return d.Compaction.Phase == contextmeter.ContextCompactionRunning && d.CompactReqID != "" && !d.CompactDue.IsZero() && stageActive(gate.Get())
 	}, func(active, _ bool) {
 		if !active || d.closed {
 			d.pauseCompaction(c.Now())
@@ -211,7 +212,7 @@ func (d *composerToolbarDemo) bindCompaction(stage ui.Element, done func()) {
 		now := d.compactClock.now(c.Now(), true)
 		d.cancelCompaction = c.After(max(0, d.CompactDue.Sub(now)), func() {
 			d.cancelCompaction = nil
-			if d.closed || c.WindowHidden().Peek() || !c.WindowActive().Peek() || !visible.Peek() ||
+			if d.closed || !stageActive(gate.Peek()) ||
 				d.Compaction.Phase != contextmeter.ContextCompactionRunning || d.CompactReqID != reqID {
 				return
 			}

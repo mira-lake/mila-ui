@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/messagenavcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -158,7 +159,7 @@ func (r *railSelection) bindKeys(list *entryList, isDisabledNow func() bool, ste
 		list.Repaint()
 	}
 
-	list.ObserveInput(func(ev ui.InputEvent) {
+	mount.ObserveInput(list.Element, func(ev ui.InputEvent) {
 		if !list.Valid() || isDisabledNow() {
 			return
 		}

@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/annotationcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -548,7 +549,7 @@ func mountReaderParagraph(d readerParaDeps, paraID string, index int) {
 				return nil
 			}
 
-			textEl.ObserveInput(func(ev ui.InputEvent) {
+			mount.ObserveInput(textEl, func(ev ui.InputEvent) {
 				if ev.Button != 0 {
 					return
 				}

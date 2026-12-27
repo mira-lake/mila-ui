@@ -368,7 +368,7 @@ func mountViewer(d *editor.DiffState, o Options, preview *readOnlyPreview) ui.El
 					v.panels.jump = nil
 					return false
 				})
-				v.stage.ObserveInput(func(ev ui.InputEvent) {
+				mount.ObserveInput(v.stage, func(ev ui.InputEvent) {
 					if ev.Kind != ui.InputKeyUp && ev.Kind != ui.InputPointerUp {
 						v.panels.jump = nil
 					}

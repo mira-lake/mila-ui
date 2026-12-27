@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
@@ -208,14 +209,14 @@ func renderTimer(index int, d *timerDemo, compact, visible bool) {
 		OnReset: func() { d.clock.Set(&timerClock{}) },
 	}).Disabled(d.Disabled.Get)
 
-	inView, hidden, active := controls.InView(ui.InViewOptions{}), c.WindowHidden(), c.WindowActive()
+	gate := overlay.TrackAvailability(controls, nil, nil)
 	type schedule struct {
 		clock  timerClock
 		total  time.Duration
 		active bool
 	}
 	readers.WatchAny(func() any {
-		return schedule{*d.clock.Get(), d.Total.Get(), visible && active.Get() && !hidden.Get() && inView.Get()}
+		return schedule{*d.clock.Get(), d.Total.Get(), visible && stageActive(gate.Get())}
 	}, func(next, _ any) {
 		current := next.(schedule)
 		var cancel, refresh func()

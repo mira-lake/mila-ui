@@ -110,7 +110,7 @@ func (v *view) installRenderers(frame ui.Element, dock findDock) {
 				v.closeCompletion()
 			}
 		})
-		panel.ObserveInput(func(ev ui.InputEvent) {
+		mount.ObserveInput(panel, func(ev ui.InputEvent) {
 			if v.completion == m && (ev.Kind == ui.InputPointerDown && ev.Button != 0 || !v.completionValid()) {
 				v.closeCompletion()
 			}
@@ -292,7 +292,7 @@ func (v *view) bindInput(root ui.Element) {
 	// the input is re-enabled before the next layout.
 	root.OnFocusLeave(func() { v.generation++ })
 	var pending bool
-	root.ObserveInput(func(ev ui.InputEvent) {
+	mount.ObserveInput(root, func(ev ui.InputEvent) {
 		if v.completion != nil && !v.completionValid() {
 			v.closeCompletion()
 		}

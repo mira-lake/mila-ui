@@ -122,7 +122,7 @@ func (v *viewer) hunkBar() {
 			// an input reaches an action bound to an obsolete hunk index.
 			oldVersion, newVersion := v.d.Old.Version(), v.d.New.Version()
 			var auxiliary bool
-			bar.ObserveInput(func(ev ui.InputEvent) {
+			mount.ObserveInput(bar, func(ev ui.InputEvent) {
 				if ev.Kind == ui.InputPointerDown {
 					auxiliary = ev.Button != 0
 				}

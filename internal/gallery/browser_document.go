@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	uibutton "github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
@@ -191,6 +192,12 @@ func (s *State) previewStageActive() bool {
 	}
 	return s.Mode == "catalog" || s.Mode == "home"
 }
+
+// A visible stage can finish pending work even when its controls are
+// disabled. Some previews also pause when their window loses focus.
+func stageVisible(a overlay.Availability) bool { return a.InView && !a.Hidden }
+
+func stageActive(a overlay.Availability) bool { return stageVisible(a) && !a.Inactive }
 
 // stageClock removes time spent outside a replay's visible stage.
 type stageClock struct {

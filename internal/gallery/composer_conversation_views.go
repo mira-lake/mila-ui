@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -210,7 +211,7 @@ func trackConversationSelection(el *ui.TextAreaElement, lineBounds func() (int, 
 	// Leave pointer and discontiguous visual selections to the native editor.
 	anchor, caret := -1, -1
 	matches := func(lo, hi int) bool { return lo == min(anchor, caret) && hi == max(anchor, caret) }
-	el.ObserveInput(func(ev ui.InputEvent) {
+	mount.ObserveInput(el.Element, func(ev ui.InputEvent) {
 		switch ev.Kind {
 		case ui.InputKeyDown:
 			if ev.Mods != ui.Shift || ev.Key != ui.KeyLeft && ev.Key != ui.KeyRight {
@@ -252,7 +253,7 @@ func trackConversationSelection(el *ui.TextAreaElement, lineBounds func() (int, 
 func conversationDraftResize(el *ui.TextAreaElement, lineBounds func() (int, int)) func(bool) {
 	c := ui.Current()
 	reduced := motion.Reduced()
-	visible := el.InView(ui.InViewOptions{})
+	gate := overlay.TrackAvailability(el.Element, nil, nil)
 	trackConversationSelection(el, lineBounds)
 	floor := ui.NewAnimated(0, ui.Animation{Duration: theme.DurationFast, Ease: ui.EaseInOut})
 	el.Style(style.MinHeight(func() float32 {
@@ -263,7 +264,7 @@ func conversationDraftResize(el *ui.TextAreaElement, lineBounds func() (int, int
 	}))
 	var compact float32
 	animate := ui.NewMemo(func() bool {
-		return !reduced.Get() && visible.Get() && c.WindowActive().Get() && !c.WindowHidden().Get()
+		return !reduced.Get() && stageActive(gate.Get())
 	})
 	var pending func()
 	stopStart := func() {

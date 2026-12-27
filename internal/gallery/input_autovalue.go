@@ -3,6 +3,7 @@ package gallery
 import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
@@ -154,7 +155,7 @@ func (s *State) autoValueInputDetail() documentDetail {
 						// Tab can retire the editor before its ancestors hear the blur.
 						// Recheck once after traversal, including when a shortcut consumes Tab.
 						traversal := ui.NewSignal(struct{}{})
-						field.ObserveInput(func(ev ui.InputEvent) {
+						mount.ObserveInput(field, func(ev ui.InputEvent) {
 							if ev.Kind == ui.InputKeyDown && ev.Key == ui.KeyTab && ev.Mods&^ui.Shift == 0 {
 								c.Post(func() {
 									if field.Valid() {

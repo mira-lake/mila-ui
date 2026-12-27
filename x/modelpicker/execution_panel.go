@@ -115,7 +115,7 @@ func renderPanelContent(eb *execBinding, narrow func() bool, inPopover bool) ui.
 		// Type-to-search: typing any printable character (or '/') while the
 		// navigation target, provider rail, or model rail has focus expands the
 		// inline search header without stealing text sent to custom RenderLevel editors.
-		el.ObserveInput(func(ev ui.InputEvent) {
+		mount.ObserveInput(el, func(ev ui.InputEvent) {
 			if ev.Kind != ui.InputText || !eb.guard() || searchExpanded() || c.FocusTakesText() || el == container && !el.Focused() {
 				return
 			}
