@@ -11,13 +11,14 @@ import (
 	"github.com/mira-lake/mila-ui/x/speechbubble"
 )
 
-func TestSpeechBubbleDisclosureSnapsWhenWindowHiddenOrInactive(t *testing.T) {
+func TestSpeechBubbleDisclosureSnapsWhenUnavailable(t *testing.T) {
 	body := strings.Repeat("Long message line that overflows the collapsed preview.\n", 12)
-	for _, mode := range []string{"hidden", "inactive"} {
+	for _, mode := range []string{"hidden", "inactive", "disabled"} {
 		t.Run(mode, func(t *testing.T) {
 			expanded := ui.NewSignal(false)
+			disabled := ui.NewSignal(false)
 			tt := testkit.New(t, func() {
-				ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
+				ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Disabled(disabled).Children(func() {
 					speechbubble.Bubble(speechbubble.Options{
 						Content:      func() { ui.Text(body) },
 						Expanded:     expanded,
@@ -28,36 +29,29 @@ func TestSpeechBubbleDisclosureSnapsWhenWindowHiddenOrInactive(t *testing.T) {
 			tt.SetLocale("en")
 			tt.Advance(time.Second)
 
-			if mode == "hidden" {
-				tt.SetWindowHidden(true)
-			} else {
-				tt.SetWindowActive(false)
+			setBlocked := func(blocked bool) {
+				switch mode {
+				case "hidden":
+					tt.SetWindowHidden(blocked)
+				case "inactive":
+					tt.SetWindowActive(!blocked)
+				case "disabled":
+					disabled.Set(blocked)
+				}
+				tt.Frame()
+				tt.Frame()
 			}
-			tt.Frame()
-
+			setBlocked(true)
 			expanded.Set(true)
 			tt.Frame()
 			if tt.FrameRequested() {
-				t.Fatalf("expanding while window %s scheduled disclosure frames", mode)
+				t.Fatalf("expanding while %s scheduled disclosure frames", mode)
 			}
-
-			if mode == "hidden" {
-				tt.SetWindowHidden(false)
-			} else {
-				tt.SetWindowActive(true)
-			}
-			tt.Frame()
+			setBlocked(false)
 			if tt.FrameRequested() || !tt.HasText("Show less") {
-				t.Fatalf("after restoring window from %s, expanded bubble did not settle immediately (pending=%v)", mode, tt.FrameRequested())
+				t.Fatalf("after restoring from %s, expanded bubble did not settle (pending=%v)", mode, tt.FrameRequested())
 			}
-
-			if mode == "hidden" {
-				tt.SetWindowHidden(true)
-			} else {
-				tt.SetWindowActive(false)
-			}
-			tt.Frame()
-
+			setBlocked(true)
 			expanded.Set(false)
 			tt.Frame()
 			if tt.FrameRequested() {

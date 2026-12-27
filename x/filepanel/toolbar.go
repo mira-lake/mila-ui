@@ -71,21 +71,6 @@ func renderFilesRow2Header(
 		leadingSize := leadingRow.Size()
 		leadingWidth := ui.NewMemo(func() float32 { return leadingSize.Get().Width })
 		leadingRow.Children(func() {
-			if o.OnOpenInTab != nil {
-				mount.KeyedString(func() string {
-					doc := snapReader.Get().data.Document
-					if doc == nil {
-						return ""
-					}
-					return doc.Path
-				}, func(docPath string) {
-					if docPath == "" {
-						return
-					}
-					renderFilesOpenInTabButton(docPath, o.OnOpenInTab)
-				})
-			}
-
 			mount.KeyedString(func() string {
 				snap := snapReader.Get()
 				if snap.data.Document == nil {
@@ -98,6 +83,7 @@ func renderFilesRow2Header(
 				}
 				snap := snapReader.Peek()
 				docPath := snap.data.Document.Path
+				renderFilesOpenInTabButton(docPath, o.OnOpenInTab)
 				rootPath := snap.data.RootPath
 				fullPath := panelchrome.JoinRootPath(rootPath, docPath)
 				relPath := panelchrome.RelativeToRootPath(rootPath, docPath)
@@ -271,7 +257,7 @@ func renderFilesRow2Header(
 			showDualToggle := display.SupportsDualPreviewSource()
 			previewMode := state.reveal.preview(prefs)
 			editableCode := display.ShowsCodeEditor(previewMode) && !snap.readOnly
-			canSaveCode := editableCode && o.OnSave != nil && !prefs.AutoSave
+			canSaveCode := (editableCode || showDualToggle && state.hasCodeSynced && !snap.readOnly) && o.OnSave != nil && !prefs.AutoSave
 			compactSwitch := threadcore.IsFinitePositive(snap.panelWidth) && snap.panelWidth < filesCompactSwitchW
 			return &filesRow2ActionsSnap{
 				rootPath:       snap.data.RootPath,

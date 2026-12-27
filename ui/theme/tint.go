@@ -29,9 +29,6 @@ type Tint struct {
 // TintPercent constructs an explicit Tint from a percentage in [0, 100].
 // Values outside [0, 100] are clamped; NaN resolves to 0 (monochrome).
 func TintPercent(percent float32) Tint {
-	if math.IsNaN(float64(percent)) {
-		return Tint{amount: 0, set: true}
-	}
 	return TintAmount(percent / 100)
 }
 
@@ -109,13 +106,7 @@ func (t Tint) Amount(defaultAmount float32) float32 {
 	if t.set {
 		return t.amount
 	}
-	if math.IsNaN(float64(defaultAmount)) || defaultAmount <= 0 {
-		return 0
-	}
-	if defaultAmount >= 1 {
-		return 1
-	}
-	return defaultAmount
+	return TintAmount(defaultAmount).amount
 }
 
 // Percent returns the concentration in [0, 100]. Its defaultAmount argument
@@ -131,7 +122,7 @@ func (t Tint) Percent(defaultAmount float32) float32 {
 func (tok Tokens) TintTone(base Tone, tint Tint) Tone {
 	amount := tint.Amount(tok.DefaultTint.Amount(DefaultTintAmount))
 	neutral := tok.Status.Neutral
-	if amount <= 0 {
+	if amount <= 0 || base == neutral {
 		if tok.Mode == AppearanceBlack {
 			neutral.Surface = tok.Surface.Base
 		}
@@ -152,13 +143,20 @@ func (tok Tokens) TintTone(base Tone, tint Tint) Tone {
 		Border:         neutral.Border.MixOklab(base.Border, amount),
 	}
 	states := fitSolidStates(solidStates{
-		Fill: neutral.Fill.MixOklab(base.Fill, amount),
-		Ink:  neutral.OnFill.MixOklab(base.OnFill, amount),
+		Fill:    neutral.Fill.MixOklab(base.Fill, amount),
+		Hover:   neutral.FillHover.MixOklab(base.FillHover, amount),
+		Pressed: neutral.FillPressed.MixOklab(base.FillPressed, amount),
+		Ink:     neutral.OnFill.MixOklab(base.OnFill, amount),
 	}, tok.Mode != AppearanceLight, s.Color{}, 0)
 	out.Fill, out.FillHover, out.FillPressed, out.OnFill = states.Fill, states.Hover, states.Pressed, states.Ink
 
 	if tok.Mode == AppearanceBlack {
 		out.Surface = tok.Surface.Base
+	}
+	lightInk := tok.Mode != AppearanceLight
+	ref := tok.Surface.inkContrastReference(lightInk)
+	for _, surface := range [...]s.Color{out.Surface, out.SurfaceHover, out.SurfacePressed} {
+		out.Text = adjustContrast(out.Text, Composite(surface, ref), ContrastNormalText, lightInk)
 	}
 	return out
 }

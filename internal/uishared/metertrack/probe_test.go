@@ -8,6 +8,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -24,7 +25,7 @@ func TestObserveHostDisabledAndThemeWithoutStartingIdleMotion(t *testing.T) {
 		theme.Adopt(ui.NewSignal(theme.AppearanceLight))
 		ui.Themed(scope).Children(func() {
 			root := ui.Box().Style(s.Size(40)).Disabled(disabled)
-			_, isDisabled = observeHostDisabled(root)
+			_, isDisabled = mount.ObserveHostDisabled(root)
 			tokens = paintutil.ObserveTheme(root)
 			ui.Watch(func() bool { return tokens.Get().Native.Dark }, func(_, _ bool) { writes++ })
 		})
@@ -160,7 +161,7 @@ func TestTrackGeomCacheLinearScalingAndReorder(t *testing.T) {
 		for i := range n {
 			x := float32(0.375) + trackW*proj.prefixPct[i]/100
 			w := trackW * proj.layouts[i].WidthPercent / 100
-			cache.resolve(proj, i, metercore.Rect{X: x, Y: 0, W: w, H: 8}, trackW, 1, 1.5, false)
+			cache.resolve(proj, i, metercore.Rect{X: x, Y: 0, W: w, H: 8}, .375, trackW, 1, 1.5, false)
 		}
 		if cache.stepCount != n {
 			t.Fatalf("N=%d: expected linear stepCount=%d, got %d", n, n, cache.stepCount)
@@ -174,7 +175,7 @@ func TestTrackGeomCacheLinearScalingAndReorder(t *testing.T) {
 	for i := 500; i < 1000; i++ {
 		x := float32(0.375) + trackW*proj.prefixPct[i]/100
 		w := trackW * proj.layouts[i].WidthPercent / 100
-		offCache.resolve(proj, i, metercore.Rect{X: x, Y: 0, W: w, H: 8}, trackW, 1, 2, false)
+		offCache.resolve(proj, i, metercore.Rect{X: x, Y: 0, W: w, H: 8}, .375, trackW, 1, 2, false)
 	}
 	if offCache.stepCount != 1000 {
 		t.Fatalf("offscreen prefix: expected total stepCount=1000, got %d", offCache.stepCount)
@@ -188,7 +189,7 @@ func TestTrackGeomCacheLinearScalingAndReorder(t *testing.T) {
 		for i := range 4 {
 			x := float32(0.375) + 200*p1.prefixPct[i]/100
 			w := 200 * p1.layouts[i].WidthPercent / 100
-			reorderCache.resolve(p1, i, metercore.Rect{X: x, Y: 0, W: w, H: 8}, 200, 1, scale, false)
+			reorderCache.resolve(p1, i, metercore.Rect{X: x, Y: 0, W: w, H: 8}, .375, 200, 1, scale, false)
 		}
 		// Now resolve reordered p2 with same length=4: must match fresh cache bit-for-bit!
 		var fresh trackGeomCache
@@ -196,11 +197,48 @@ func TestTrackGeomCacheLinearScalingAndReorder(t *testing.T) {
 			x := float32(0.375) + 200*p2.prefixPct[i]/100
 			w := 200 * p2.layouts[i].WidthPercent / 100
 			rect := metercore.Rect{X: x, Y: 0, W: w, H: 8}
-			gotBox, gotVis := reorderCache.resolve(p2, i, rect, 200, 1, scale, false)
-			wantBox, wantVis := fresh.resolve(p2, i, rect, 200, 1, scale, false)
+			gotBox, gotVis := reorderCache.resolve(p2, i, rect, .375, 200, 1, scale, false)
+			wantBox, wantVis := fresh.resolve(p2, i, rect, .375, 200, 1, scale, false)
 			if gotBox != wantBox || gotVis != wantVis {
 				t.Fatalf("scale=%v idx=%d: reorder cache reused stale rect: got=(%v,%v) want=(%v,%v)",
 					scale, i, gotBox, gotVis, wantBox, wantVis)
+			}
+		}
+	}
+}
+
+func TestTrackGeomPartialPaint(t *testing.T) {
+	items := []metercore.TrackItem{{Value: 1.4}, {Value: 8.6}}
+	p := &usageTrackProj{geomGen: 1, data: &Data{Items: items}, layouts: metercore.ProjectTrackLayout(nil, items, 10, false, true), prefixPct: []float32{0, 14}}
+	for _, rtl := range []bool{false, true} {
+		for _, scale := range []float32{1, 1.25} {
+			draw := func(g *trackGeomCache, i int, offset, w float32) metercore.Rect {
+				x := offset
+				if i == 1 {
+					x += 1.4
+				}
+				if rtl {
+					x = 10 - x - w
+				}
+				origin := offset / scale
+				if rtl {
+					origin = -origin
+				}
+				r, _ := g.resolve(p, i, metercore.Rect{X: x / scale, W: w / scale, H: 8}, origin, 10/scale, 1/scale, scale, rtl)
+				return r
+			}
+			var g, fresh trackGeomCache
+			draw(&g, 0, 0, 1.4)
+			draw(&g, 1, 0, 8.6)
+			if got, want := draw(&g, 1, .2, 8.6), draw(&fresh, 1, .2, 8.6); got != want {
+				t.Errorf("rtl=%v scale=%v shifted %v want %v", rtl, scale, got, want)
+			}
+			var late, ordered trackGeomCache
+			draw(&late, 1, 0, 8.6)
+			draw(&late, 0, 0, 1.8)
+			draw(&ordered, 0, 0, 1.8)
+			if got, want := draw(&late, 1, 0, 8.6), draw(&ordered, 1, 0, 8.6); got != want {
+				t.Errorf("rtl=%v scale=%v late %v want %v", rtl, scale, got, want)
 			}
 		}
 	}

@@ -3,6 +3,7 @@ package toolcall
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/buttonface"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -24,13 +25,9 @@ const (
 )
 
 // ThinkingOptions describes a reasoning tool card with optional post-run
-// translation support. While Busy is true or TranslationReady is false, the
-// card keeps its ordinary waiting or settled presentation without flashing
-// partial translations. Once settled with TranslationReady true, the standard
-// 16-DIP status slot displays a compact languages mark aligned with sibling
-// ToolCall rows (revealing a quick toggle action on hover or keyboard focus),
-// and the expanded detail appends a hairline-separated translation bar for
-// switching between translated and original content.
+// translation support. The header reports translation progress independently
+// of the selected view. Only the expanded footer switches views. Pending
+// and failed translations keep the original summary and detail visible.
 type ThinkingOptions struct {
 	// Name overrides the localized card title (defaults to "Thinking").
 	Name prop.Text
@@ -47,12 +44,17 @@ type ThinkingOptions struct {
 
 	// Busy reports whether reasoning or translation is still in progress.
 	Busy prop.Bool
-	// Failed reports whether the reasoning invocation ended in failure.
+	// Failed reports whether the reasoning invocation failed. It does not
+	// prevent viewing a translation when one is available.
 	Failed prop.Bool
 	// Succeeded reports whether the reasoning invocation completed normally.
 	Succeeded prop.Bool
 	// TranslationReady reports whether the translated summary and detail are ready to display.
 	TranslationReady prop.Bool
+	// TranslationFailed reports a translation failure independently of the
+	// invocation. It defaults to false. While true, the original text remains
+	// visible and the view switch is hidden even if TranslationReady is true.
+	TranslationFailed prop.Bool
 	// HideStatusText hides the visible status pill text while retaining hover and accessible copy.
 	HideStatusText prop.Bool
 
@@ -87,8 +89,8 @@ type ThinkingOptions struct {
 	Style Style
 
 	// Detail renders the expanded reasoning body for the active TranslationView.
-	// It receives TranslationViewTranslated once TranslationReady is true and
-	// the user has not switched to original, and TranslationViewOriginal otherwise.
+	// It receives TranslationViewTranslated when a translation is available
+	// and selected, and TranslationViewOriginal otherwise.
 	Detail func(TranslationView)
 	// Actions optionally renders host-owned footer controls below the card.
 	Actions func()
@@ -101,26 +103,18 @@ type ThinkingOptions struct {
 func Thinking(expanded *ui.Signal[bool], o ThinkingOptions) ui.Element {
 	c := ui.Current()
 	locale := func() string { return i18n.ResolveLocaleIn(c) }
-	localView := ui.NewSignal(TranslationViewTranslated)
-
-	readView := func() TranslationView {
-		if o.View != nil {
-			return o.View()
-		}
-		return localView.Get()
-	}
-	peekView := func() TranslationView {
-		if o.View != nil {
-			return ui.Untrack(o.View)
-		}
-		return localView.Peek()
+	readView := o.View
+	var localView *ui.Signal[TranslationView]
+	if readView == nil {
+		localView = ui.NewSignal(TranslationViewTranslated)
+		readView = localView.Get
 	}
 	toggleView := func() {
 		next := TranslationViewOriginal
-		if peekView() == TranslationViewOriginal {
+		if ui.Untrack(readView) == TranslationViewOriginal {
 			next = TranslationViewTranslated
 		}
-		if o.View == nil {
+		if localView != nil {
 			localView.Set(next)
 		}
 		if o.OnViewChange != nil {
@@ -129,7 +123,7 @@ func Thinking(expanded *ui.Signal[bool], o ThinkingOptions) ui.Element {
 	}
 
 	translationAvailable := func() bool {
-		return !prop.ReadBool(o.Busy) && prop.ReadBool(o.TranslationReady)
+		return !prop.ReadBool(o.Busy) && !prop.ReadBool(o.TranslationFailed) && prop.ReadBool(o.TranslationReady)
 	}
 	showingTranslated := func() bool {
 		return translationAvailable() && readView() == TranslationViewTranslated
@@ -220,51 +214,72 @@ func Thinking(expanded *ui.Signal[bool], o ThinkingOptions) ui.Element {
 								)
 							}),
 						)
-						button.Button(toggleLabel, button.Options{
-							Icon: icons.Languages,
-							Style: button.Style{
-								Variant: button.Quiet,
-								Size:    button.Small,
-							},
-						}).Key("thinking-translation-toggle").OnClick(toggleView)
+						toggle := button.Button(toggleLabel, button.Options{
+							Icon:  icons.Languages,
+							Style: button.Style{Variant: button.Quiet, Size: button.Small},
+						}).Tooltip(toggleLabel).Key("thinking-translation-toggle").OnClick(toggleView)
+						buttonface.BindToggle(toggle, showingTranslated)
+						toggle.Style(s.Dynamic(func() s.Attr {
+							if showingTranslated() {
+								return tokens.Get().Recipes.ButtonQuietSelected
+							}
+							return s.Attr{}
+						}))
 					})
 				})
 			})
 		}
 	}
 
-	resultMark := func() {
-		tokens := theme.TokensOf()
-		ui.Show(translationAvailable, func() {
-			ui.Icon(icons.Languages()).Key("thinking-translated-mark").Style(
-				s.Width(13),
-				s.Height(13),
-				s.Dynamic(func() s.Attr {
-					tok := tokens.Get()
-					if showingTranslated() {
-						return s.TextColor(tok.Accent.Purple.Mark)
-					}
-					return s.TextColor(tok.Text.Tertiary)
-				}),
-			).AccessHidden(true)
-		}, func() {
-			mountSettledStatusDot(func() s.Color {
-				return tokens.Get().Status.Neutral.Mark
-			})
-		})
+	hasTranslation := o.TranslationReady != nil || o.TranslationFailed != nil
+	status := func() string {
+		text := prop.ReadText(o.Status)
+		if !hasTranslation {
+			return text
+		}
+		key := "thinkingCardTranslating"
+		if prop.ReadBool(o.TranslationFailed) {
+			key = "thinkingCardTranslationFailed"
+		} else if translationAvailable() {
+			key = "thinkingCardTranslatedBadge"
+		}
+		phase := i18n.TextFor(locale(), key, nil)
+		if text == "" || text == phase {
+			return phase
+		}
+		return text + " · " + phase
 	}
-
-	trailingAction := func() *Action {
-		if !translationAvailable() {
+	statusIcon := func() *ui.SVG {
+		if !hasTranslation {
 			return nil
 		}
-		lbl := toggleLabel()
-		return &Action{
-			Icon:    icons.Languages(),
-			Label:   lbl,
-			Tooltip: lbl,
-			OnClick: toggleView,
+		if prop.ReadBool(o.TranslationFailed) {
+			return icons.TriangleAlert()
 		}
+		if translationAvailable() {
+			return icons.Languages()
+		}
+		return icons.Clock()
+	}
+	resultMark := func() {
+		tokens := theme.TokensOf()
+		if !hasTranslation {
+			mountSettledStatusDot(func() s.Color { return tokens.Get().Status.Neutral.Mark })
+			return
+		}
+		ui.Icon(statusIcon).Key("thinking-translated-mark").Style(
+			s.Size(13),
+			s.TextColor(func() s.Color {
+				tok := tokens.Get()
+				if prop.ReadBool(o.TranslationFailed) {
+					return tok.Status.Danger.Mark
+				}
+				if translationAvailable() {
+					return tok.Accent.Purple.Mark
+				}
+				return tok.Text.Tertiary
+			}),
+		).AccessHidden(true)
 	}
 
 	succeededProp := func() bool {
@@ -274,7 +289,8 @@ func Thinking(expanded *ui.Signal[bool], o ThinkingOptions) ui.Element {
 	return ToolCall(expanded, Options{
 		Name:           nameProp,
 		Summary:        summaryProp,
-		Status:         o.Status,
+		Status:         status,
+		StatusIcon:     statusIcon,
 		CompactStatus:  o.CompactStatus,
 		Elapsed:        o.Elapsed,
 		Busy:           o.Busy,
@@ -288,7 +304,6 @@ func Thinking(expanded *ui.Signal[bool], o ThinkingOptions) ui.Element {
 		NameWidth:      o.NameWidth,
 		Style:          o.Style,
 		ResultMark:     resultMark,
-		TrailingAction: trailingAction,
 		Detail:         detail,
 		Actions:        o.Actions,
 	})

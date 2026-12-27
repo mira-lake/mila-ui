@@ -26,6 +26,9 @@ type IdentityCache struct {
 	keys                                 []string
 	peakEntries                          int
 	explicitIDCount, pathOnlyCount, seen map[string]int
+	// A first occurrence owns the raw ID, but only a unique ID can
+	// keep its disclosure through a rename or an empty snapshot.
+	duplicates map[string]bool
 	// Only open explicit IDs can survive a temporary empty snapshot.
 	absent map[string]bool
 }
@@ -46,7 +49,13 @@ func resizeRows[T any](rows []T, n int) []T {
 // Lengths separate arbitrary caller strings, including embedded NULs.
 // Reserve raw IDs and paths before assigning any generated occurrence.
 func (c *IdentityCache) rowKey(f IdentityInput) string {
-	if f.ID != "" && c.explicitIDCount[f.ID] == 1 {
+	if f.ID != "" && !c.duplicates[f.ID] {
+		if c.explicitIDCount[f.ID] > 1 {
+			if c.duplicates == nil {
+				c.duplicates = make(map[string]bool)
+			}
+			c.duplicates[f.ID] = true
+		}
 		return f.ID
 	}
 	if f.ID == "" && f.Path != "" && c.explicitIDCount[f.Path] == 0 && c.pathOnlyCount[f.Path] == 1 {
@@ -87,7 +96,10 @@ func (c *IdentityCache) takeOpen(expanded map[string]bool, n int) map[IdentityIn
 			continue
 		}
 		f := c.sigs[i]
-		if f.ID == key {
+		if f.ID == "" && f.Path == key && c.explicitIDCount[key] == 0 && c.pathOnlyCount[key] == 1 {
+			continue
+		}
+		if f.ID == key && !c.duplicates[key] {
 			if c.explicitIDCount[key] == 1 {
 				continue
 			}
@@ -163,6 +175,11 @@ func (c *IdentityCache) Sync(n int, at func(int) IdentityInput, disclosures ...m
 		expanded = disclosures[0]
 	}
 	open := c.takeOpen(expanded, n)
+	if c.peakEntries == 0 {
+		c.duplicates = nil
+	} else {
+		clear(c.duplicates)
+	}
 	c.sigs = resizeRows(c.sigs, n)
 	if n == 0 {
 		c.keys = kernelbase.ResetStringSlice(c.keys, maxRetainedIdentityEntries)
