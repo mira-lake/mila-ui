@@ -25,15 +25,71 @@ func TestFrameInputsInvalidateCaches(t *testing.T) {
 		{"hover", func(tok *theme.Tokens) { tok.Border.FrameHover = s.Palette.Surface }},
 		{"focus", func(tok *theme.Tokens) { tok.Border.FrameFocus = s.Palette.Surface }},
 		{"shadow", func(tok *theme.Tokens) { tok.Shadow.Card.Blur++ }},
-		{"symbolic", func(tok *theme.Tokens) { tok.Focus.Ring = s.Palette.Surface }},
-		{"adaptive", func(tok *theme.Tokens) { tok.Focus.Ring = s.LightDark(tok.Text.Primary, tok.Surface.Card) }},
-		{"wide", func(tok *theme.Tokens) { tok.Focus.Ring = s.P3(1, 0, 0) }},
 	} {
 		tok := *base
 		tc.edit(&tok)
 		if tok.Recipes.ValidFor(&tok) {
 			t.Errorf("%s mutation reused cached identity", tc.name)
 		}
+	}
+}
+
+// The stored RGBA bytes match exactly. Only the painter's interpretation
+// of the color changes, so a byte-only stamp would reuse the old bundle.
+func TestFrameInputsInvalidateCachesForEqualRGBA(t *testing.T) {
+	black := s.RGB(0, 0, 0)
+	wide := s.P3(1, 0, 0)
+	for _, tc := range []struct {
+		name          string
+		before, after s.Color
+		differs       func(s.Color, s.Color) bool
+	}{
+		{"symbolic", black, s.Palette.Text, func(a, b s.Color) bool { return a.Token() != b.Token() }},
+		{"adaptive", black, s.LightDark(black, s.Palette.Surface), func(a, b s.Color) bool {
+			_, _, x := a.Pair()
+			_, _, y := b.Pair()
+			return x != y
+		}},
+		{"wide", wide.SRGB(), wide, func(a, b s.Color) bool {
+			_, _, _, x := a.Wide()
+			_, _, _, y := b.Wide()
+			return x != y
+		}},
+		{"set", black, s.Color{A: 255}, func(a, b s.Color) bool { return a.IsSet() != b.IsSet() }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			native := *theme.Resolve(theme.AppearanceDark, false).Native
+			native.Focus = tc.before
+			tok := theme.TokensFor(&native)
+			a, b := tok.Focus.Ring, tc.after
+			if a != tc.before || a.R != b.R || a.G != b.G || a.B != b.B || a.A != b.A || !tc.differs(a, b) {
+				t.Fatalf("invalid color pair %#v, %#v", a, b)
+			}
+			if !tok.Recipes.ValidFor(&tok) {
+				t.Fatal("fresh recipe invalid")
+			}
+			tok.Focus.Ring = b
+			if tok.Recipes.ValidFor(&tok) {
+				t.Error("color metadata change reused cached recipe")
+			}
+		})
+	}
+}
+
+func TestFrameStyleNeedsFrameInputs(t *testing.T) {
+	var tok theme.Tokens
+	tok.Text.Primary = s.Palette.Text
+	if tok.FrameStyle(8, false, false) != (s.Attr{}) {
+		t.Error("text alone produced a frame")
+	}
+	tok.Border.FrameHover = s.Palette.Surface
+	if tok.FrameStyle(8, true, false) == (s.Attr{}) {
+		t.Error("hover border was ignored")
+	}
+	tok.Border.FrameHover = s.Color{}
+	tok.Traits.StrokeElevation = true
+	if tok.FrameStyle(8, false, false) == (s.Attr{}) {
+		t.Error("stroke elevation was ignored")
 	}
 }
 

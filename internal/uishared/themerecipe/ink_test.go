@@ -9,6 +9,12 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+func TestIconSheenWithoutTokens(t *testing.T) {
+	if a, b := themerecipe.IconSheen(nil); a != (s.Color{}) || b != (s.Color{}) {
+		t.Error("missing tokens produced ink")
+	}
+}
+
 func TestIconSheenInks(t *testing.T) {
 	tok := *theme.Resolve(theme.AppearanceLight, false)
 	tok.Text.Secondary = s.Palette.Accent

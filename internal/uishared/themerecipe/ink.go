@@ -9,6 +9,9 @@ import (
 
 // IconSheen returns the resting and highlight inks before painter resolution.
 func IconSheen(tok *theme.Tokens) (base, highlight s.Color) {
+	if tok == nil {
+		return s.Color{}, s.Color{}
+	}
 	if tok.Mode == theme.AppearanceLight {
 		return tok.Text.Secondary, tok.Surface.Raised
 	}

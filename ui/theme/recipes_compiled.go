@@ -146,6 +146,8 @@ type Recipes struct {
 }
 
 // RGBA alone loses palette references, adaptive pairs, and extended colors.
+//
+//go:noinline
 func stampRecipeColor(h uint64, c s.Color) uint64 {
 	const prime = 1099511628211
 	v := uint64(c.R) | uint64(c.G)<<8 | uint64(c.B)<<16 | uint64(c.A)<<24 | uint64(c.Token())<<32
@@ -173,21 +175,12 @@ func recipeStamp(tok *Tokens) uint64 {
 		h ^= v
 		h *= 1099511628211
 	}
-	mixF := func(f float32) { mix(uint64(math.Float32bits(f))) }
-	mixSh := func(sh ShadowSpec) {
-		mixF(sh.X)
-		mixF(sh.Y)
-		mixF(sh.Blur)
-		mixF(sh.Spread)
-		h = stampRecipeColor(h, sh.Color)
+	for _, v := range [...]float32{
+		tok.Typography.Caption, tok.Typography.Micro, tok.Typography.Label, tok.Typography.Body,
+		tok.Radius.Control, tok.Radius.Card, tok.Radius.Panel, tok.Focus.Width, tok.Focus.CompactWidth,
+	} {
+		mix(uint64(math.Float32bits(v)))
 	}
-	mixF(tok.Typography.Caption)
-	mixF(tok.Typography.Micro)
-	mixF(tok.Typography.Label)
-	mixF(tok.Typography.Body)
-	mixF(tok.Radius.Control)
-	mixF(tok.Radius.Card)
-	mixF(tok.Radius.Panel)
 	for _, color := range [...]s.Color{
 		tok.Text.Primary, tok.Text.Secondary, tok.Text.Tertiary, tok.Text.Muted, tok.Text.OnInverse,
 		tok.Status.Danger.Text,
@@ -213,30 +206,31 @@ func recipeStamp(tok *Tokens) uint64 {
 	} {
 		h = stampRecipeColor(h, color)
 	}
-	mixF(tok.Focus.Width)
-	mixF(tok.Focus.CompactWidth)
-	mixSh(tok.Shadow.Subtle)
-	mixSh(tok.Shadow.Card)
-	mixSh(tok.Shadow.Floating)
-	mixSh(tok.Shadow.Modal)
-	mixSh(tok.Shadow.LightSubtle)
+	for _, sh := range [...]ShadowSpec{
+		tok.Shadow.Subtle, tok.Shadow.Card, tok.Shadow.Floating, tok.Shadow.Modal, tok.Shadow.LightSubtle,
+	} {
+		for _, v := range [...]float32{sh.X, sh.Y, sh.Blur, sh.Spread} {
+			mix(uint64(math.Float32bits(v)))
+		}
+		h = stampRecipeColor(h, sh.Color)
+	}
 	mix(uint64(tok.PanelMaterial) + 16)
 	// Live roles use raw traits, which can differ from derived traits
 	// after Mode or HighContrast changes on a copied snapshot.
-	mixFlags := func(values ...bool) {
-		var flags uint64
-		for i, on := range values {
-			if on {
-				flags |= 1 << i
-			}
+	effective, raw := tok.appearanceTraits(), tok.Traits
+	var flags uint64
+	for i, on := range [...]bool{
+		tok.HighContrast, tok.ReduceTransparency, tok.Mode == AppearanceDark, tok.Mode == AppearanceBlack,
+		effective.FlatRestingSurfaces, effective.StrongBorders, effective.StrokeElevation,
+		effective.OpaqueFloating, effective.SuppressShadows, effective.FocusHalo,
+		raw.FlatRestingSurfaces, raw.StrongBorders, raw.StrokeElevation,
+		raw.OpaqueFloating, raw.SuppressShadows, raw.FocusHalo,
+	} {
+		if on {
+			flags |= 1 << i
 		}
-		mix(flags)
 	}
-	mixFlags(tok.HighContrast, tok.ReduceTransparency, tok.Mode == AppearanceDark, tok.Mode == AppearanceBlack)
-	for _, traits := range [...]AppearanceTraits{tok.appearanceTraits(), tok.Traits} {
-		mixFlags(traits.FlatRestingSurfaces, traits.StrongBorders, traits.StrokeElevation,
-			traits.OpaqueFloating, traits.SuppressShadows, traits.FocusHalo)
-	}
+	mix(flags)
 	return h | 1
 }
 

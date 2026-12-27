@@ -65,9 +65,11 @@ func (tok Tokens) OLEDFrameStyle(radius float32, state OLEDFrameState) s.Attr {
 
 // FrameStyle returns a card face with a 1-DIP border and the given radius.
 // Focus takes precedence over hover. Stroke elevation uses a pure black
-// face and clears the shadow. Nil and zero tokens set no attributes.
+// face and clears the shadow. Nil tokens or empty frame inputs set no attributes.
 func (tok *Tokens) FrameStyle(radius float32, hovered, focused bool) s.Attr {
-	if tok == nil || tok.Mode == "" && *tok == (Tokens{}) {
+	if tok == nil || (!tok.Traits.StrokeElevation && tok.Surface.Card == (s.Color{}) &&
+		tok.Border.Frame == (s.Color{}) && tok.Border.FrameHover == (s.Color{}) &&
+		tok.Border.FrameFocus == (s.Color{}) && tok.Shadow.Card == (ShadowSpec{})) {
 		return s.Attr{}
 	}
 	state := OLEDFrameRest
@@ -98,6 +100,7 @@ func (tok *Tokens) framePaint(state OLEDFrameState, stroke bool) framePaint {
 	return framePaint{tok.Surface.Card, edge, tok.Shadow.Card}
 }
 
+//go:noinline
 func (p framePaint) style(radius float32) s.Attr {
 	return s.Of(s.Background(p.face), s.BorderWidth(BorderWidthBase), s.BorderColor(p.edge), s.Radius(radius), p.shadow.Attr())
 }

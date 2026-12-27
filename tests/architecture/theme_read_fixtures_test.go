@@ -1,6 +1,7 @@
 package architecture_test
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -11,10 +12,11 @@ func TestThemeReadPermissions(t *testing.T) {
  type a struct{}
  type b struct{}
  func paint(bool){}
+ func another(){}
  func (*a) flags(tok *theme.Tokens) int {
   n:=0
   apply:=func(){
-   if tok.HighContrast { n++ }
+   if tok.HighContrast { another();n++ }
   }
   apply()
   return n
@@ -34,7 +36,7 @@ func TestThemeReadPermissions(t *testing.T) {
 		t.Fatal("permission must match exactly once")
 	}
 	overlap := allow()
-	overlap.drawing = readCounts([]readKey{key})
+	overlap.drawing = readCounts([]readKey{key.statement()})
 	if overlap.consume(f, hits[0]) {
 		t.Fatal("identity and drawing permissions must be disjoint")
 	}
@@ -53,9 +55,17 @@ func TestThemeReadPermissions(t *testing.T) {
 		{"n:=0", "// note\n n := 0", true},
 		{"*a", "*b", false},
 		{"flags(", "changed(", false},
+		// Shadowing a function used by the branch changes its binding.
 		{"apply:=", "another:=func(){};another();apply:=", false},
+		{"apply:=", "other:=func(){};other();apply:=", true},
+		{"if tok.HighContrast { another();n++ }", "inner:=func(){if tok.HighContrast { another();n++ }};inner()", false},
+		{"n:=0", "n:=0;println(17)", true},
+		{"n:=0", "n:=0;const width=176", true},
 		{"n++", "n++;paint(true)", false},
 		{"apply()", "apply();paint(n>0)", false},
+		{"apply()", "apply();next:=n;paint(next>0)", false},
+		{"apply()", "apply();_=&n", false},
+		{"return n", "return n };func extra(tok *theme.Tokens) int{if tok.HighContrast{return 1};return 0", false},
 		{"if tok.HighContrast", "hc:=tok.HighContrast;paint(hc);if hc", false},
 		{"n++ }", "n++ };if tok.HighContrast { n++ }", false},
 	} {
@@ -63,10 +73,32 @@ func TestThemeReadPermissions(t *testing.T) {
 		if len(reads) == 0 {
 			t.Fatalf("no read after %q", tc.after)
 		}
+		reg := allow()
+		accepted := true
 		for _, r := range reads {
-			if allow().consume(other, r) != tc.accepted {
-				t.Errorf("wrong permission after %q: %v", tc.after, r)
+			if !reg.consume(other, r) {
+				accepted = false
 			}
+		}
+		if (accepted && len(reg.stale()) == 0) != tc.accepted {
+			t.Errorf("wrong permission after %q: %v", tc.after, reads)
+		}
+	}
+	for _, renamed := range []string{
+		strings.ReplaceAll(src, "tok", "snapshot"),
+		strings.NewReplacer("n:=", "count:=", "n++", "count++", "return n", "return count").Replace(src),
+	} {
+		other, reads := scan(renamed)
+		if len(reads) != 1 || !allow().consume(other, reads[0]) {
+			t.Errorf("local rename broke permission: %v", reads)
+		}
+	}
+	for _, tables := range []readRegistry{
+		{identity: readCounts([]readKey{key}), recipe: readCounts([]readKey{key.statement()})},
+		{drawing: readCounts([]readKey{key.statement()}), recipe: readCounts([]readKey{key.statement()})},
+	} {
+		if tables.disjoint() || tables.consume(f, hits[0]) {
+			t.Error("overlapping recipe permission")
 		}
 	}
 }
@@ -155,5 +187,215 @@ func TestRecipeDependencyDirection(t *testing.T) {
 	}
 	if libraryImportProblem("ui/theme", modulePath+"/"+recipePackage) == "" || libraryImportProblem(recipePackage, modulePath+"/internal/uishared/paintutil") == "" {
 		t.Fatal("shared recipes have a reverse dependency")
+	}
+}
+
+func TestThemeReadStatementScope(t *testing.T) {
+	const header = `import (
+ s "github.com/egoist/mygo/style"
+ "github.com/mira-lake/mila-ui/ui/theme"
+ )
+ func Ink(tok, other *theme.Tokens) s.Color{
+    const width=168
+    return tok.Text.Primary.Mix(tok.Surface.Base,fade)
+ }`
+	for _, file := range []string{"ui/sample/ink.go", recipePackage + "/ink.go"} {
+		read := func(src, decl string) readKey {
+			f := appearanceFixture(t, src+"\n"+decl)
+			hits := scanStaticColorMixes(f, nil, file)
+			if len(hits) != 1 {
+				t.Fatalf("got %v", hits)
+			}
+			return hits[0].key
+		}
+		for _, decl := range []string{"const fade=.4", "var fade float32=.4"} {
+			key := read(header, decl)
+			if read(header, strings.ReplaceAll(decl, ".4", ".5")) == key {
+				t.Errorf("ignored %s initializer", decl)
+			}
+			if read(strings.ReplaceAll(header, "tok", "tokens"), decl) != key ||
+				read(strings.ReplaceAll(header, "168", "176;println(width)"), decl) != key {
+				t.Errorf("unrelated statement or local spelling changed %s", file)
+			}
+			if read(strings.ReplaceAll(header, "tok.Text", "other.Text"), decl) == key {
+				t.Error("changed color source inherited permission")
+			}
+		}
+	}
+}
+
+func identityFixtureKey(t *testing.T, src string) readKey {
+	t.Helper()
+	f := appearanceFixture(t, src)
+	hits := scanAppearanceBranches(f, nil, "ui/sample/identity.go")
+	if len(hits) != 1 {
+		t.Fatal(hits)
+	}
+	return hits[0].key
+}
+
+func TestThemeIdentityUses(t *testing.T) {
+	const src = `import "github.com/mira-lake/mila-ui/ui/theme"
+ func paint(bool){}
+ func use(tok *theme.Tokens) bool {
+    hc:=tok.HighContrast
+    opts:=theme.AppearanceOptions{HighContrast:hc}
+    value:=opts.HighContrast
+    return value
+ }`
+
+	direct := strings.Replace(src, "hc:=tok.HighContrast\n    opts:=theme.AppearanceOptions{HighContrast:hc}", "opts:=theme.AppearanceOptions{HighContrast:tok.HighContrast}", 1)
+	for _, source := range []string{src, direct} {
+		key := identityFixtureKey(t, source)
+		for _, use := range []string{"paint(value)", "if value { paint(true) }", "go func(){paint(opts.HighContrast)}()", "_=&opts"} {
+			if identityFixtureKey(t, strings.Replace(source, "return value", use+";return value", 1)) == key {
+				t.Errorf("ignored use %s", use)
+			}
+		}
+	}
+}
+
+func TestThemeMixPackageFunction(t *testing.T) {
+	const src = `import (
+ s "github.com/egoist/mygo/style"
+ "github.com/mira-lake/mila-ui/ui/theme"
+ )
+ func Ink(tok *theme.Tokens, c s.Color) s.Color{
+    return theme.WithAlpha8(tok.Text.Primary,64)
+ }`
+	for _, arg := range []string{"tok.Text.Primary", "c", "s.RGB(1,2,3)"} {
+		f := appearanceFixture(t, strings.Replace(src, "tok.Text.Primary", arg, 1))
+		hits := scanStaticColorMixes(f, nil, "ui/sample/ink.go")
+		if len(hits) != 1 {
+			t.Fatal(hits)
+		}
+		reg := readRegistry{drawing: readCounts([]readKey{hits[0].key})}
+		if reg.consume(f, hits[0]) != (arg == "tok.Text.Primary") {
+			t.Errorf("incorrect alpha source check for %s", arg)
+		}
+	}
+}
+
+func TestRecipeInputBoundary(t *testing.T) {
+	const header = `import (
+ s "github.com/egoist/mygo/style"
+ "github.com/egoist/mygo/ui"
+ "github.com/mira-lake/mila-ui/ui/theme"
+ )
+ type callback func(bool)
+ func Ink(tok *theme.Tokens, native *ui.Theme, out %s) s.Color {
+ %s
+ return tok.Text.Primary
+ }`
+	for _, tc := range []struct {
+		typ, body string
+		valid     bool
+	}{
+		{"theme.AppearanceOptions", "_=native.Resolve(out.Accent)", true},
+		{"*bool", "*out=tok.HighContrast", false},
+		{"func(bool)", "out(tok.HighContrast)", false},
+		{"callback", "out(tok.HighContrast)", false},
+		{"[]bool", "out[0]=tok.HighContrast", false},
+		{"map[int]bool", "out[0]=tok.HighContrast", false},
+		{"any", "*out.(*bool)=tok.HighContrast", false},
+		{"chan bool", "out<-tok.HighContrast", false},
+		{"struct{flag *bool}", "*out.flag=tok.HighContrast", false},
+		{"bool", "tok.HighContrast=out", false},
+		{"bool", "dst:=native;dst.Dark=out", false},
+	} {
+		f := appearanceFixture(t, fmt.Sprintf(header, tc.typ, tc.body))
+		if (len(invalidRecipeExports(f)) == 0) != tc.valid {
+			t.Errorf("wrong input policy for %s %s", tc.typ, tc.body)
+		}
+	}
+}
+
+func TestThemeIdentitySinks(t *testing.T) {
+	const src = `import "github.com/mira-lake/mila-ui/ui/theme"
+ func settings(o theme.AppearanceOptions) theme.AppearanceOptions{return o}
+ func paint(o theme.AppearanceOptions) theme.AppearanceOptions{return o}
+ func use(tok *theme.Tokens) bool {
+    opts:=settings(theme.AppearanceOptions{HighContrast:tok.HighContrast})
+    return opts.HighContrast
+ }`
+
+	if identityFixtureKey(t, src) == identityFixtureKey(t, strings.Replace(src, "opts:=settings", "opts:=paint", 1)) {
+		t.Error("paint sink inherited permission for a settings field")
+	}
+}
+
+func TestThemeReadRepeatedExpressions(t *testing.T) {
+	const src = `import "github.com/mira-lake/mila-ui/ui/theme"
+    func same(tok *theme.Tokens) {
+        _=tok.HighContrast
+        _=tok.HighContrast
+        _=tok.HighContrast==tok.HighContrast
+    }`
+	f := appearanceFixture(t, src)
+	hits := scanAppearanceBranches(f, nil, "ui/sample/sample.go")
+	if len(hits) != 4 || hits[0].key != hits[1].key || hits[2].key == hits[3].key {
+		t.Fatal(hits)
+	}
+	reg := readRegistry{identity: readCounts([]readKey{hits[0].key})}
+	if !reg.consume(f, hits[0]) || reg.consume(f, hits[1]) {
+		t.Error("duplicate statement reused permission")
+	}
+}
+
+func TestThemeReadImportsAndBindings(t *testing.T) {
+	const src = `import (
+        p "path"
+        "github.com/mira-lake/mila-ui/ui/theme"
+    )
+    func clean(tok *theme.Tokens)string{
+        if tok.HighContrast{return p.Clean("p")}
+        return ""
+    }`
+
+	if identityFixtureKey(t, src) == identityFixtureKey(t, strings.Replace(src, `"path"`, `"path/filepath"`, 1)) {
+		t.Fatal("import change ignored")
+	}
+	if identityFixtureKey(t, src) != identityFixtureKey(t, strings.NewReplacer("p \"path\"", "paths \"path\"", "p.Clean", "paths.Clean").Replace(src)) {
+		t.Fatal("alias rename changed permission")
+	}
+}
+
+func TestThemeIdentityCapturedValue(t *testing.T) {
+	const src = `import "github.com/mira-lake/mila-ui/ui/theme"
+    func paint(bool){}
+    func use(tok *theme.Tokens) bool{
+        hc:=tok.HighContrast
+        saved:=func()bool{return hc}
+        return saved()
+    }`
+
+	if identityFixtureKey(t, src) == identityFixtureKey(t, strings.Replace(src, "return saved()", "paint(saved());return saved()", 1)) {
+		t.Error("captured value reached paint")
+	}
+	if identityFixtureKey(t, src) != identityFixtureKey(t, strings.Replace(src, "return hc", "println(7);return hc", 1)) {
+		t.Error("unrelated statement in closure changed permission")
+	}
+}
+
+func TestThemeReadAssignedWeight(t *testing.T) {
+	const src = `import (
+ s "github.com/egoist/mygo/style"
+ "github.com/mira-lake/mila-ui/ui/theme"
+ )
+ var fade float32
+ func init(){fade=.4}
+ func Ink(tok *theme.Tokens)s.Color{
+   return tok.Text.Primary.Mix(tok.Surface.Base,fade)
+ }`
+	read := func(src string) readKey {
+		f := appearanceFixture(t, src)
+		hits := scanStaticColorMixes(f, nil, recipePackage+"/ink.go")
+		if len(hits) != 1 {
+			t.Fatal(hits)
+		}
+		return hits[0].key
+	}
+	if read(src) == read(strings.Replace(src, ".4", ".5", 1)) {
+		t.Error("ignored assigned package weight")
 	}
 }
