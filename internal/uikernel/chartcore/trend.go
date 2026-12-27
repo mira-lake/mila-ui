@@ -89,6 +89,7 @@ type TrendState struct {
 	hidden        map[string]bool
 	colors        map[string]int
 	nextColor     int
+	retiredColors map[string]int
 	visibility    uint64
 	area          *AreaGeometry
 }
@@ -189,10 +190,25 @@ func (s *TrendState) Replace(data TrendSnapshot, forceChange bool) (bool, error)
 		v.Values = cloneFloat64s(v.Values)
 		color, ok := s.colors[v.ID]
 		if !ok {
-			color = s.nextColor
-			s.nextColor++
+			color, ok = s.retiredColors[v.ID]
+			if !ok {
+				color = s.nextColor
+				s.nextColor++
+			}
 		}
 		colors[v.ID], hidden[v.ID] = color, s.hidden[v.ID]
+	}
+	// Keep a bounded history for series temporarily omitted by a filter.
+	if !sameSeriesIDs {
+		for id, slot := range s.colors {
+			if _, exists := colors[id]; exists {
+				continue
+			}
+			if s.retiredColors == nil || len(s.retiredColors) >= 1024 {
+				s.retiredColors = make(map[string]int)
+			}
+			s.retiredColors[id] = slot
+		}
 	}
 	s.data, s.colors, s.hidden = next, colors, hidden
 	if !sameGeometry || !sameSeriesIDs || s.geometryRev == 0 {
@@ -529,93 +545,92 @@ func StackFraction(part, total float64) float64 {
 	return part / total
 }
 
-// AreaGeometry returns cached overlay, stacked, or normalized band bounds for mode.
+// Keep the rounding residual so a small series can still contribute to
+// later boundaries when adjacent cumulative values round to the same float.
+type compensatedSum struct{ sum, residual float64 }
+
+func (s *compensatedSum) add(v float64) {
+	next := s.sum + v
+	if math.Abs(s.sum) >= math.Abs(v) {
+		s.residual += (s.sum - next) + v
+	} else {
+		s.residual += (v - next) + s.sum
+	}
+	s.sum = next
+}
+func (s compensatedSum) value() float64 { return s.sum + s.residual }
+
+// AreaGeometry returns borrowed read-only bounds. Overlay highs alias series values.
 func (s *TrendState) AreaGeometry(mode AreaMode) *AreaGeometry {
 	if g := s.area; g != nil && g.Revision == s.revision && g.Visibility == s.visibility && g.Mode == mode {
 		return g
 	}
 	n := len(s.data.Points)
-	g := &AreaGeometry{
-		Revision:   s.revision,
-		Visibility: s.visibility,
-		Mode:       mode,
-		Low:        make([][]float64, len(s.data.Series)),
-		High:       make([][]float64, len(s.data.Series)),
-		Total:      make([]float64, n),
-		Complete:   make([]bool, n),
-		Valid:      mode <= AreaNormalized,
-	}
-	var input [][]float64
+	series := s.data.Series
+	g := &AreaGeometry{Revision: s.revision, Visibility: s.visibility, Mode: mode, Low: make([][]float64, len(series)), High: make([][]float64, len(series)), Total: make([]float64, n), Complete: make([]bool, n), Valid: mode <= AreaNormalized}
+	visible := s.VisibleCount() > 0
+	var up, down []compensatedSum
 	if mode != AreaOverlay {
-		input = make([][]float64, len(s.data.Series))
-	}
-	visible := false
-	for _, series := range s.data.Series {
-		visible = visible || !s.hidden[series.ID]
+		up = make([]compensatedSum, n)
+		down = make([]compensatedSum, n)
 	}
 	for i := range n {
 		g.Complete[i] = visible
 	}
-	for k, series := range s.data.Series {
-		hidden := s.hidden[series.ID]
+	for k, row := range series {
+		g.Low[k] = make([]float64, n)
 		if mode == AreaOverlay {
-			g.Low[k], g.High[k] = make([]float64, n), series.Values
-		} else if hidden {
-			input[k] = make([]float64, n)
+			g.High[k] = row.Values
 		} else {
-			input[k] = series.Values
+			g.High[k] = make([]float64, n)
 		}
-		if hidden {
-			continue
-		}
-		for i, v := range series.Values {
+		hidden := s.hidden[row.ID]
+		for i, v := range row.Values {
+			if hidden {
+				v = 0
+			}
 			if math.IsNaN(v) {
 				g.Complete[i] = false
 				continue
 			}
-			if mode == AreaNormalized && v < 0 {
-				g.Valid = false
-			}
-			g.Total[i] += v
 			if mode == AreaOverlay {
-				g.Lo, g.Hi = min(g.Lo, v), max(g.Hi, v)
+				g.Total[i] += v
+				g.Lo = min(g.Lo, v)
+				g.Hi = max(g.Hi, v)
+				continue
 			}
+			side := &up[i]
+			if v < 0 {
+				side = &down[i]
+				if mode == AreaNormalized {
+					g.Valid = false
+				}
+			}
+			g.Low[k][i] = side.value()
+			side.add(v)
+			g.High[k][i] = side.value()
 		}
 	}
 	if mode != AreaOverlay {
-		// Missing components break their whole stack. Only complete stacks
-		// need numeric headroom, since no part of a gap is drawn.
-		for i, total := range g.Total {
-			if g.Complete[i] && (!kernelbase.IsFinite64(total) || math.Abs(total) > MaxDrawableValue) {
+		for i := range n {
+			hi, lo := up[i].value(), down[i].value()
+			g.Total[i] = (up[i].sum + down[i].sum) + (up[i].residual + down[i].residual)
+			if !g.Complete[i] {
+				for k := range series {
+					g.Low[k][i], g.High[k][i] = math.NaN(), math.NaN()
+				}
+				continue
+			}
+			if !(hi <= MaxDrawableValue && lo >= -MaxDrawableValue) {
 				g.Valid = false
 			}
-		}
-		stacks := Stack(input, StackingStandard)
-		for k, stack := range stacks {
-			vis := !s.hidden[s.data.Series[k].ID]
-			g.Low[k], g.High[k] = make([]float64, n), make([]float64, n)
-			for i, segment := range stack {
-				if !g.Complete[i] {
-					g.Low[k][i], g.High[k][i] = math.NaN(), math.NaN()
-					continue
-				}
-				g.Low[k][i], g.High[k][i] = segment.Lo, segment.Hi
-				if input[k][i] < 0 {
-					g.Low[k][i], g.High[k][i] = segment.Hi, segment.Lo
-				}
-				// A small signed sum does not bound either side of a stack.
-				for _, bound := range [2]float64{segment.Lo, segment.Hi} {
-					if !kernelbase.IsFinite64(bound) || math.Abs(bound) > MaxDrawableValue {
-						g.Valid = false
-					}
-				}
-				if vis && mode != AreaNormalized {
-					g.Lo = min(g.Lo, segment.Lo, segment.Hi)
-					g.Hi = max(g.Hi, segment.Lo, segment.Hi)
-				}
-				if mode == AreaNormalized && g.Total[i] > 0 {
-					g.Low[k][i] = StackFraction(g.Low[k][i], g.Total[i])
-					g.High[k][i] = StackFraction(g.High[k][i], g.Total[i])
+			if mode != AreaNormalized {
+				g.Lo = min(g.Lo, lo)
+				g.Hi = max(g.Hi, hi)
+			} else if g.Total[i] > 0 {
+				for k := range series {
+					g.Low[k][i] /= g.Total[i]
+					g.High[k][i] /= g.Total[i]
 				}
 			}
 		}
@@ -745,14 +760,14 @@ func FormatCompositionReading(s *TrendState, g *AreaGeometry, index int, format 
 				}
 			}
 		}
-		fmt.Fprintf(&b, ", %s: %s", series.Label, reading)
+		writeReading(&b, series.Label, reading)
 	}
 	if g != nil && g.Mode != AreaOverlay {
 		totalText := FormatStackTotal(g, index, format, loc)
 		if index < len(g.Complete) && g.Complete[index] {
 			totalText = WithUnit(totalText, unit)
 		}
-		fmt.Fprintf(&b, ", %s: %s", loc.Total, totalText)
+		writeReading(&b, loc.Total, totalText)
 	}
 	return b.String()
 }
@@ -772,7 +787,7 @@ func FormatLineReading(s *TrendState, index int, format func(float64) string, un
 		if v := series.Values[index]; !math.IsNaN(v) {
 			value = WithUnit(format(v), unit)
 		}
-		fmt.Fprintf(&out, ", %s: %s", series.Label, value)
+		writeReading(&out, series.Label, value)
 	}
 	return out.String()
 }
@@ -875,4 +890,13 @@ func CrosshairAvoidSegments(dst []Span, x float32, plot Rect, tops, widths, heig
 		dst = append(dst, Span{Lo: cur, Hi: y1})
 	}
 	return dst
+}
+
+func writeReading(b *strings.Builder, label, value string) {
+	if b.Len() > 0 {
+		b.WriteString(", ")
+	}
+	b.WriteString(label)
+	b.WriteString(": ")
+	b.WriteString(value)
 }

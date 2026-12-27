@@ -80,7 +80,9 @@ func Input(value *ui.Signal[float64], minVal, maxVal float64, o SliderInputOptio
 	})
 
 	tokens := paintutil.ObserveTheme(root)
-	_, isDisabled := sliderface.ObserveControlDisabled(root)
+	disReader, isDisabled := sliderface.ObserveControlDisabled(root)
+	gate := overlay.TrackAvailability(root, disReader, nil)
+	windowReady := func() bool { a := gate.Peek(); return !a.Inactive && !a.Hidden }
 
 	if blurLeaf, ok := paintutil.PassiveLeaf(root, paintutil.ProbeStyle); ok {
 		blurLeaf.Draw(func(p *ui.Painter, _ ui.Rect) {
@@ -88,14 +90,14 @@ func Input(value *ui.Signal[float64], minVal, maxVal float64, o SliderInputOptio
 				return
 			}
 			pendingBlurCommit = false
-			if p.Disabled() || isDisabled() || c.WindowHidden().Peek() || !c.WindowActive().Peek() ||
+			if p.Disabled() || isDisabled() || !windowReady() ||
 				editor == nil || !editor.Valid() || editor.LayoutBounds().W <= 0 || ui.Untrack(editor.Focused) {
 				return
 			}
 			blurPostGen++
 			gen := blurPostGen
 			c.Post(func() {
-				if !alive || gen != blurPostGen || isDisabled() || c.WindowHidden().Peek() || !c.WindowActive().Peek() ||
+				if !alive || gen != blurPostGen || isDisabled() || !windowReady() ||
 					editor == nil || !editor.Valid() || editor.LayoutBounds().W <= 0 || ui.Untrack(editor.Focused) {
 					return
 				}
@@ -188,50 +190,7 @@ func Input(value *ui.Signal[float64], minVal, maxVal float64, o SliderInputOptio
 						Label:   o.InputLabel,
 						Invalid: badSig.Get,
 					})
-					// Watch the bound draft signal directly in addition to OnChange
-					// so Undo/Redo text restorations also mark the draft dirty.
-					draftWatchInit := false
-					ui.Watch(func() string {
-						return sig.Get()
-					}, func(_, _ string) {
-						if !draftWatchInit {
-							draftWatchInit = true
-							return
-						}
-						if replacingText {
-							return
-						}
-						if sliderIntent {
-							sliderIntent = false
-							replaceDraft(valSig.Peek(), false)
-							return
-						}
-						dirty = true
-						badSig.Set(false)
-					})
-					editor.OnPressOutside(func() {
-						if pendingBlurCommit {
-							pendingBlurCommit = false
-							blurPostGen++
-							if !sliderIntent && !isDisabled() && c.WindowActive().Peek() && !c.WindowHidden().Peek() && editor.LayoutBounds().W > 0 {
-								commit()
-							}
-							return
-						}
-						if wasFocused {
-							userBlurIntent = true
-						}
-					})
-					editorInView := editor.InView(ui.InViewOptions{})
-					ui.Watch(func() bool {
-						return editorInView.Get()
-					}, func(visible, _ bool) {
-						if !visible {
-							pendingBlurCommit = false
-							blurPostGen++
-						}
-					})
-					editor.OnChange(func() {
+					draftChanged := func() {
 						if replacingText {
 							return
 						}
@@ -244,7 +203,42 @@ func Input(value *ui.Signal[float64], minVal, maxVal float64, o SliderInputOptio
 						}
 						dirty = true
 						badSig.Set(false)
+					}
+					// Watch the bound draft signal directly in addition to OnChange
+					// so Undo/Redo text restorations also mark the draft dirty.
+					draftWatchInit := false
+					ui.Watch(func() string {
+						return sig.Get()
+					}, func(_, _ string) {
+						if !draftWatchInit {
+							draftWatchInit = true
+							return
+						}
+						draftChanged()
 					})
+					editor.OnPressOutside(func() {
+						if pendingBlurCommit {
+							pendingBlurCommit = false
+							blurPostGen++
+							if !sliderIntent && !isDisabled() && windowReady() && editor.LayoutBounds().W > 0 {
+								commit()
+							}
+							return
+						}
+						if wasFocused {
+							userBlurIntent = true
+						}
+					})
+					editorGate := overlay.TrackAvailability(editor.Element, disReader, nil)
+					ui.Watch(func() bool {
+						return editorGate.Get().InView
+					}, func(visible, _ bool) {
+						if !visible {
+							pendingBlurCommit = false
+							blurPostGen++
+						}
+					})
+					editor.OnChange(draftChanged)
 					editor.OnSubmit(func() {
 						if preedit != nil && preedit.Marked() {
 							return
@@ -282,7 +276,7 @@ func Input(value *ui.Signal[float64], minVal, maxVal float64, o SliderInputOptio
 							return
 						}
 						// Window blur or hidden window never commits a pending edit.
-						if !prevFocused || !c.WindowActive().Peek() || c.WindowHidden().Peek() {
+						if !prevFocused || !windowReady() {
 							pendingBlurCommit = false
 							blurPostGen++
 							return

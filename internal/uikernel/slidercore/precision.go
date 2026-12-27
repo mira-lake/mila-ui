@@ -127,7 +127,7 @@ func AppendPrecisionTicks(dst []PrecisionTick, geom PrecisionTrackGeometry, tick
 	span := max(0, geom.XMax-geom.XMin)
 	tickR := PrecisionTickWidth / 2
 	for i := range ticks {
-		tx := geom.XMin + span*float32(i)/float32(ticks-1)
+		tx := geom.XMin + span*(float32(i)/float32(ticks-1))
 		filled := geom.HasFill && tx >= geom.FillLeft-0.5 && tx <= geom.FillRight+0.5
 		dst = append(dst, PrecisionTick{
 			Rect: Rect{

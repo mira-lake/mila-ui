@@ -261,6 +261,15 @@ type FontKey struct {
 // ordering for fallback fonts without tabular figures.
 type CountBounds struct{ pairs [][2]uint64 }
 
+// Reset starts a new scan and releases oversized storage after a large fold.
+func (b *CountBounds) Reset(visible int) {
+	if cap(b.pairs) > 256 && visible <= cap(b.pairs)/4 {
+		b.pairs = nil
+	} else {
+		b.pairs = b.pairs[:0]
+	}
+}
+
 // Observe includes a row's numeric values in the shared column measurement.
 func (b *CountBounds) Observe(added, deleted uint64, status StatsStatus) {
 	if IsCountedStatus(status) {
@@ -286,9 +295,7 @@ func measured(text string, measure func(string) float32) (float32, bool) {
 // Resolve returns the widest signed count in the visible rows.
 func (c *CountWidthCache) Resolve(font FontKey, bounds CountBounds, measure func(string) float32) float32 {
 	if c.font != font {
-		c.font = font
-		clear(c.widths[0])
-		clear(c.widths[1])
+		*c = CountWidthCache{font: font}
 	}
 	width := func(side int, n uint64) float32 {
 		m := c.widths[side]
@@ -304,8 +311,6 @@ func (c *CountWidthCache) Resolve(font FontKey, bounds CountBounds, measure func
 			if m == nil {
 				m = make(map[uint64]float32)
 				c.widths[side] = m
-			} else if len(m) >= 256 {
-				clear(m)
 			}
 			m[n] = w
 		}
@@ -314,6 +319,22 @@ func (c *CountWidthCache) Resolve(font FontKey, bounds CountBounds, measure func
 	var w float32
 	for _, pair := range bounds.pairs {
 		w = max(w, width(0, pair[0]), width(1, pair[1]))
+	}
+	// Prune after measuring so a new count cannot evict later rows in
+	// this scan. Allow one visible set of slack for incremental updates.
+	limit := max(256, 2*len(bounds.pairs))
+	for side, m := range c.widths {
+		if len(m) <= limit {
+			continue
+		}
+		live := make(map[uint64]float32, len(bounds.pairs))
+		for _, pair := range bounds.pairs {
+			n := pair[side]
+			if width, ok := m[n]; ok {
+				live[n] = width
+			}
+		}
+		c.widths[side] = live
 	}
 	return w
 }

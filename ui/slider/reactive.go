@@ -6,6 +6,8 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/slidercore"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/sliderface"
 )
 
@@ -59,20 +61,7 @@ func singleApplyKey(cur, minVal, maxVal, step float64, action slidercore.KeyActi
 }
 
 func valueAtTrackX(localX, width, inset float32, rtl bool, minVal, maxVal, step float64) float64 {
-	f := slidercore.RangeRawFraction(localX, width, inset, rtl)
-	if f < 0 {
-		f = 0
-	} else if f > 1 {
-		f = 1
-	}
-	span := maxVal - minVal
-	var raw float64
-	if math.IsInf(span, 0) {
-		half := maxVal*0.5 - minVal*0.5
-		raw = minVal + float64(f)*half + float64(f)*half
-	} else {
-		raw = minVal + float64(f)*span
-	}
+	raw := slidercore.TrackValue(localX, width, inset, rtl, minVal, maxVal)
 	return slidercore.SnapValue(raw, minVal, maxVal, step)
 }
 
@@ -100,4 +89,30 @@ func hashColor(h uint64, c s.Color) uint64 {
 		v |= 1 << 32
 	}
 	return sliderface.HashMix(h, v)
+}
+
+// watchTrackAvailability retires a drag when the track disappears or becomes disabled.
+func watchTrackAvailability(el ui.Element, gate *overlay.AvailabilityGate, retire func()) {
+	type trackState struct {
+		Disabled, Hidden, InView, BeforeLayout bool
+	}
+	var current, previous trackState
+	initialized := false
+	readers.Watch(func() bool {
+		a := gate.Get()
+		current = trackState{
+			Disabled: a.Disabled, Hidden: a.Hidden,
+			InView: a.InView, BeforeLayout: a.BeforeLayout,
+		}
+		return current == previous
+	}, func() {
+		if current.Disabled || current.Hidden || (!current.BeforeLayout && !current.InView) {
+			retire()
+		}
+		if initialized && current.Disabled != previous.Disabled && current.InView && !current.Hidden {
+			el.Repaint()
+		}
+		previous = current
+		initialized = true
+	})
 }
