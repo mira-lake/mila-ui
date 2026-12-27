@@ -20,10 +20,6 @@ func (p *toolCallHeaderParams) bindDisclosure(head ui.Element, env toolCallActiv
 		if !head.Valid() {
 			return
 		}
-		if tok.Traits.StrokeElevation {
-			head.FocusRing(false)
-			return
-		}
 		tok.ConfigureFocusRing(head, false).FocusRingOffset(-max(tok.Focus.Width, 2) - 2)
 	})
 	mount.BindGuardedClick(head, func() bool {

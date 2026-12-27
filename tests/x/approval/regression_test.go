@@ -1,13 +1,16 @@
 package approval_test
 
 import (
+	"fmt"
 	"math"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/approval"
 )
 
@@ -276,5 +279,74 @@ func TestDisabledCardSettlesAfterPaint(t *testing.T) {
 	h.Frame()
 	if h.FrameRequested() {
 		t.Fatal("disabled card kept requesting frames")
+	}
+}
+
+func TestApprovalHeaderHoverAndFocusRingOLED(t *testing.T) {
+	for _, hc := range []bool{false, true} {
+		t.Run(fmt.Sprintf("hc=%t", hc), func(t *testing.T) {
+			opts := theme.AppearanceOptions{Mode: theme.AppearanceBlack, HighContrast: hc}
+			tok := theme.NewAppearance(opts).Tokens()
+			var st approval.State
+			st.SetOpen(true)
+			h := testkit.New(t, func() {
+				ui.Column().Style(
+					s.Width(s.Fill),
+					s.Height(s.Fill),
+					s.Background(tok.Surface.Canvas),
+					s.Padding(16),
+				).Children(func() {
+					approval.Card(&st, approval.Options{
+						Name:      prop.Str("Command"),
+						Summary:   prop.Str("Check status"),
+						Status:    prop.Str("Pending"),
+						Attention: prop.True,
+						Command:   &approval.Command{CWD: "/project", Text: "git status --short"},
+						Actions:   []approval.Action{{Key: "allow", Label: "Allow", Primary: true, OnClick: func() {}}},
+					})
+				})
+			}, testkit.WithSize(520, 320), testkit.WithAppearanceOptions(opts), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			h.Frame()
+
+			hdr := h.MustAccessByRole(ui.RoleDisclosure, "").Bounds
+			probe := ui.Point{X: hdr.X + hdr.W/2 + 20, Y: hdr.Y + hdr.H/2}
+			outside := ui.Point{X: hdr.X - 8, Y: hdr.Y - 8}
+
+			wantRest := testkit.ColorFromStyle(tok.Surface.Canvas)
+			if got := h.Image().RGBAAt(int(probe.X), int(probe.Y)); got != wantRest {
+				t.Fatalf("rest approval header fill = %v, want %v", got, wantRest)
+			}
+
+			h.MoveTo(probe)
+			h.Frame()
+			hoverSnap := h.SnapshotRGBA()
+			wantHover := testkit.ColorFromStyle(tok.Surface.Hover)
+			if got := hoverSnap.RGBAAt(int(probe.X), int(probe.Y)); got != wantHover {
+				t.Fatalf("hovered approval header fill = %v, want Surface.Hover %v", got, wantHover)
+			}
+
+			h.MoveTo(outside)
+			h.Key(0, ui.KeyTab)
+			h.Frame()
+			focusSnap := h.SnapshotRGBA()
+			if got := focusSnap.RGBAAt(int(probe.X), int(probe.Y)); got != wantRest {
+				t.Fatalf("focused approval header fill = %v, want rest %v", got, wantRest)
+			}
+			if testkit.ImagesEqual(hoverSnap, focusSnap) {
+				t.Fatal("hover and focus states were identical on approval header")
+			}
+			ringBand := max(tok.Focus.Width, 2) + 4
+			for side, area := range map[string]ui.Rect{
+				"top":    {X: hdr.X + hdr.W/2 - 6, Y: hdr.Y, W: 12, H: ringBand},
+				"bottom": {X: hdr.X + hdr.W/2 - 6, Y: hdr.Y + hdr.H - ringBand, W: 12, H: ringBand},
+				"left":   {X: hdr.X, Y: hdr.Y + hdr.H/2 - 6, W: ringBand, H: 12},
+				"right":  {X: hdr.X + hdr.W - ringBand, Y: hdr.Y + hdr.H/2 - 6, W: ringBand, H: 12},
+			} {
+				if !testkit.AreaHasColor(focusSnap, area, tok.Focus.Ring, 2) {
+					t.Errorf("approval header keyboard focus missing inset Focus.Ring %v on %s edge %v", tok.Focus.Ring, side, area)
+				}
+			}
+		})
 	}
 }

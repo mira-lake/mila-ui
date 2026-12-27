@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/toolcall"
 )
 
@@ -332,5 +333,158 @@ func BenchmarkToolHeaderUpdates(b *testing.B) {
 			}
 			b.ReportMetric(float64(reads)/float64(b.N), "events/op")
 		})
+	}
+}
+
+func TestHeaderHoverAndInsetFocusRingAcrossAppearances(t *testing.T) {
+	cases := []struct {
+		name     string
+		initOpen bool
+		build    func(open *ui.Signal[bool]) ui.Element
+	}{
+		{
+			name: "outlined_collapsed",
+			build: func(open *ui.Signal[bool]) ui.Element {
+				return toolcall.ToolCall(open, toolcall.Options{
+					Style:     toolcall.Outlined,
+					Name:      prop.Str("Read"),
+					Summary:   prop.Str("a.go"),
+					Icon:      icons.FileText(),
+					Succeeded: prop.True,
+					Detail:    func() { ui.Text("Body") },
+				})
+			},
+		},
+		{
+			name: "quiet_collapsed",
+			build: func(open *ui.Signal[bool]) ui.Element {
+				return toolcall.ToolCall(open, toolcall.Options{
+					Style:     toolcall.Quiet,
+					Name:      prop.Str("Read"),
+					Summary:   prop.Str("a.go"),
+					Icon:      icons.FileText(),
+					Succeeded: prop.True,
+					Detail:    func() { ui.Text("Body") },
+				})
+			},
+		},
+		{
+			name:     "thinking_expanded",
+			initOpen: true,
+			build: func(open *ui.Signal[bool]) ui.Element {
+				return toolcall.Thinking(open, toolcall.ThinkingOptions{
+					OriginalSummary:   prop.Str("Check"),
+					TranslatedSummary: prop.Str("Check"),
+					Succeeded:         prop.True,
+					TranslationReady:  prop.True,
+					HideStatusText:    prop.True,
+					Style:             toolcall.Outlined,
+					Detail:            func(toolcall.TranslationView) { ui.Text("Reasoning") },
+				})
+			},
+		},
+		{
+			name: "group_contained",
+			build: func(_ *ui.Signal[bool]) ui.Element {
+				st := toolcall.NewGroupState()
+				return toolcall.Group(st, toolcall.GroupOptions{
+					Header: toolcall.Options{
+						Name:      prop.Str("Run"),
+						Summary:   prop.Str("2 calls"),
+						Icon:      icons.Layers(),
+						Succeeded: prop.True,
+					},
+					Rows: func() { ui.Text("Row") },
+				})
+			},
+		},
+	}
+
+	appearances := []theme.AppearanceOptions{
+		{Mode: theme.AppearanceLight},
+		{Mode: theme.AppearanceDark},
+		{Mode: theme.AppearanceBlack},
+		{Mode: theme.AppearanceBlack, HighContrast: true},
+	}
+
+	for _, tc := range cases {
+		for _, ap := range appearances {
+			t.Run(fmt.Sprintf("%s/%s/hc=%t", tc.name, ap.Mode, ap.HighContrast), func(t *testing.T) {
+				tok := theme.NewAppearance(ap).Tokens()
+				open := ui.NewSignal(tc.initOpen)
+				disabled := ui.NewSignal(false)
+				h := testkit.New(t, func() {
+					ui.Column().Style(
+						s.Width(s.Fill),
+						s.Height(s.Fill),
+						s.Background(tok.Surface.Canvas),
+						s.Padding(16),
+					).Children(func() {
+						tc.build(open).Disabled(disabled)
+					})
+				}, testkit.WithSize(460, 180), testkit.WithAppearanceOptions(ap), testkit.WithReduceMotion(true))
+				h.Frame()
+
+				hdr := h.MustAccessByRole(ui.RoleDisclosure, "").Bounds
+				probe := ui.Point{X: hdr.X + hdr.W - 56, Y: hdr.Y + hdr.H/2}
+				outside := ui.Point{X: hdr.X - 8, Y: hdr.Y - 8}
+
+				restPx := h.Image().RGBAAt(int(probe.X), int(probe.Y))
+				if ap.Mode == theme.AppearanceBlack {
+					wantBlack := testkit.ColorFromStyle(tok.Surface.Canvas)
+					if restPx != wantBlack {
+						t.Fatalf("OLED rest header fill = %v, want %v", restPx, wantBlack)
+					}
+				}
+
+				// Hover fills header with Surface.Hover without painting a focus ring.
+				h.MoveTo(probe)
+				h.Frame()
+				hoverSnap := h.SnapshotRGBA()
+				wantHover := testkit.ColorFromStyle(tok.Surface.Hover)
+				if got := hoverSnap.RGBAAt(int(probe.X), int(probe.Y)); got != wantHover {
+					t.Fatalf("hovered header fill = %v, want Surface.Hover %v", got, wantHover)
+				}
+				if wantHover == restPx {
+					t.Fatalf("Surface.Hover %v collided with rest fill %v", wantHover, restPx)
+				}
+
+				// Keyboard focus leaves header fill at rest and paints a full 4-side inset focus ring.
+				h.MoveTo(outside)
+				h.Key(0, ui.KeyTab)
+				h.Frame()
+				focusSnap := h.SnapshotRGBA()
+				if got := focusSnap.RGBAAt(int(probe.X), int(probe.Y)); got != restPx {
+					t.Fatalf("focused header fill = %v, want rest fill %v", got, restPx)
+				}
+				if testkit.ImagesEqual(hoverSnap, focusSnap) {
+					t.Fatal("hover and focus states were pixel-identical")
+				}
+				ringBand := max(tok.Focus.Width, 2) + 4
+				sides := map[string]ui.Rect{
+					"top":    {X: hdr.X + hdr.W/2 - 6, Y: hdr.Y, W: 12, H: ringBand},
+					"bottom": {X: hdr.X + hdr.W/2 - 6, Y: hdr.Y + hdr.H - ringBand, W: 12, H: ringBand},
+					"left":   {X: hdr.X, Y: hdr.Y + hdr.H/2 - 6, W: ringBand, H: 12},
+					"right":  {X: hdr.X + hdr.W - ringBand, Y: hdr.Y + hdr.H/2 - 6, W: ringBand, H: 12},
+				}
+				for side, area := range sides {
+					if !testkit.AreaHasColor(focusSnap, area, tok.Focus.Ring, 2) {
+						t.Errorf("keyboard focus missing inset Focus.Ring %v on %s edge %v", tok.Focus.Ring, side, area)
+					}
+				}
+				if testkit.AreaHasColor(hoverSnap, sides["top"], tok.Focus.Ring, 2) {
+					t.Errorf("hover state unexpectedly painted Focus.Ring on top edge")
+				}
+
+				// Disabled card must not paint hover fill.
+				disabled.Set(true)
+				h.Frame()
+				h.MoveTo(probe)
+				h.Frame()
+				if got := h.Image().RGBAAt(int(probe.X), int(probe.Y)); got == wantHover {
+					t.Fatalf("disabled header painted hover fill %v", got)
+				}
+			})
+		}
 	}
 }

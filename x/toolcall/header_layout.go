@@ -33,38 +33,13 @@ func styleToolHeader(
 			attrs = append(attrs, s.Cursor(s.CursorDefault))
 		}
 		if hoveredMemo.Get() {
-			attrs = append(attrs, s.Background(tok.RestingSurface(tok.Surface.Hover)))
+			attrs = append(attrs, s.Background(tok.Surface.Hover))
 		} else {
 			attrs = append(attrs, s.Background(s.Transparent))
 		}
 		attrs = append(attrs, s.Disabled(s.Cursor(s.CursorDefault), s.Background(s.Transparent)))
 		return s.Of(attrs...)
 	}))
-
-	// OLED leading active heading stroke mark.
-	head.Children(func() {
-		ui.Box().Style(
-			s.Position(s.Absolute),
-			s.InsetStart(4),
-			s.Top(5),
-			s.Bottom(5),
-			s.Dynamic(func() s.Attr {
-				tok := tokens.Get()
-				ink, width := tok.Border.Strong, theme.BorderWidthBase
-				if head.Valid() && head.FocusVisible() {
-					ink, width = tok.Focus.Ring, max(theme.BorderWidthStrong, tok.Focus.Width)
-				}
-				return s.Of(s.Width(width), s.Background(ink), s.Radius(tok.Radius.Micro))
-			}),
-		).PassThrough(true).IgnoreInput(true).AccessHidden(true).Hidden(func() bool {
-			tok := tokens.Get()
-			if !tok.Traits.StrokeElevation || !hsMemo.Get().Disclose || env.disabled.Get() {
-				return true
-			}
-			return !hoveredMemo.Get() && !(head.Valid() && head.FocusVisible())
-		})
-	})
-	ui.OnCleanup(func() { head = ui.Element{} })
 }
 
 // Group headers measure their count and filters separately. Only single calls

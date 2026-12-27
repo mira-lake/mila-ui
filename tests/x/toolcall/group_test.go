@@ -591,12 +591,23 @@ func TestToolGroupDisclosurePrecedesFiltersAndRows(t *testing.T) {
 			t.Fatalf("Tab with modifiers %v did not reach %q", step.mods, step.label)
 		}
 	}
+	tok := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}).Tokens()
 	head, _ := tt.Find(header)
 	x, y := head.X+head.W/3, head.Y+head.H/2
+	if px := tt.Image().RGBAAt(int(x), int(y)); px.R != 0 || px.G != 0 || px.B != 0 {
+		t.Errorf("resting OLED group header fill = %v, want pure black", px)
+	}
 	tt.MoveTo(ui.Point{X: x, Y: y})
 	tt.Advance(time.Second)
+	wantHover := testkit.ColorFromStyle(tok.Surface.Hover)
+	if px := tt.Image().RGBAAt(int(x), int(y)); px != wantHover {
+		t.Errorf("hovered OLED group header fill = %v, want Surface.Hover %v", px, wantHover)
+	}
+	filterBtn := h.MustAccessByRole(ui.RoleToggleButton, "Read 3").Bounds
+	tt.MoveTo(filterBtn.Center())
+	tt.Advance(time.Second)
 	if px := tt.Image().RGBAAt(int(x), int(y)); px.R != 0 || px.G != 0 || px.B != 0 {
-		t.Errorf("hover filled ordinary group row %v", px)
+		t.Errorf("hovering filter chip unexpectedly filled group disclosure row: %v", px)
 	}
 	for _, label := range []string{"Process", "Three calls"} {
 		r, ok := tt.Find(label)

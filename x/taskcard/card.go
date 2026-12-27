@@ -375,7 +375,23 @@ func mountPlainHeader(
 			}
 			state.SetExpanded(!state.IsExpanded())
 		})
-		trigger.Style(s.Cursor(s.CursorPointer))
+		trigger.Style(
+			s.Cursor(s.CursorPointer),
+			s.Background(func() s.Color {
+				tok := tokens.Get()
+				switch {
+				case host.disabled.Get():
+					return s.Transparent
+				case trigPressed.Get():
+					return tok.Surface.Pressed
+				case trigHover.Get():
+					return tok.Surface.Hover
+				default:
+					return s.Transparent
+				}
+			}),
+			s.Disabled(s.Background(s.Transparent), s.Cursor(s.CursorDefault)),
+		)
 	}
 
 	trigger.Label(o.Attempt.Title).
