@@ -158,9 +158,13 @@ func TestBlackAppearanceUsesOneCanvasWithVisibleEdges(t *testing.T) {
 	dark := theme.Theme(true)
 	black := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
 	b := black.Theme
-	if b.Accent != dark.Accent || b.AccentHover != dark.AccentHover || b.AccentPressed != dark.AccentPressed ||
-		b.Danger != dark.Danger || b.Success != dark.Success || b.Warning != dark.Warning {
-		t.Fatal("black appearance changed action or status colors")
+	if b.Danger != dark.Danger || b.Success != dark.Success || b.Warning != dark.Warning {
+		t.Fatal("black appearance changed status colors")
+	}
+	for _, col := range []s.Color{b.Accent, b.AccentHover, b.AccentPressed, b.AccentText} {
+		if col.R != col.G || col.G != col.B || col.A != 255 {
+			t.Errorf("non-monochrome black appearance primary action role: %v", col)
+		}
 	}
 	p := theme.TokensFor(b)
 	for _, col := range []s.Color{b.Background, b.Surface, b.SurfaceHover, b.SurfacePressed, b.Text, b.TextMuted, b.Border, black.Overlay, p.Surface.Inset, p.Text.Secondary, p.Text.Tertiary, p.Text.Muted, p.Text.Faint} {

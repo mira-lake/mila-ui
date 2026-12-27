@@ -33,7 +33,7 @@ func TestInputFocusRingOffsetFromOuterBorder(t *testing.T) {
 			if !h.Focused("Draft") {
 				t.Fatal("input did not receive focus")
 			}
-			testkit.AssertOuterFocusRing(t, h, slot.Bounds(), scale)
+			testkit.AssertSingleRingInputFocus(t, h, slot.Bounds(), scale)
 		})
 	}
 }
@@ -92,29 +92,38 @@ func TestInputGroupFocusRingClosedAndSingleSeamAcrossModes(t *testing.T) {
 					}
 				}
 
-				assertFourSides := func(step string, segRect ui.Rect) {
+				assertFourSides := func(step string, segRect ui.Rect, trail bool) {
 					t.Helper()
 					img := h.Image()
-					off := int(tok.Focus.Offset)
-					w := int(tok.Focus.Width)
 					cx := int(segRect.X + segRect.W/2)
 					cy := int(segRect.Y + segRect.H/2)
-					topY := int(segRect.Y) - off - w/2
-					botY := int(segRect.Y+segRect.H) - 1 + off + w/2
-					leftX := int(segRect.X) - off - w/2
-					rightX := int(segRect.X+segRect.W) - 1 + off + w/2
+					topY := int(segRect.Y)
+					botY := int(segRect.Y+segRect.H) - 1
+					leftX := int(segRect.X)
+					if trail {
+						leftX--
+					}
+					rightX := int(segRect.X+segRect.W) - 1
 					for _, pt := range []struct {
 						side string
 						x, y int
 					}{
 						{"top", cx, topY},
+						{"top-inner", cx, topY + 1},
 						{"bottom", cx, botY},
+						{"bottom-inner", cx, botY - 1},
 						{"left", leftX, cy},
+						{"left-inner", leftX + 1, cy},
 						{"right", rightX, cy},
+						{"right-inner", rightX - 1, cy},
 					} {
 						if got := img.RGBAAt(pt.x, pt.y); got != ringRGBA {
-							t.Errorf("%s: missing %s focus edge at (%d,%d) = %v, want %v (seg=%v)", step, pt.side, pt.x, pt.y, got, ringRGBA, segRect)
+							t.Errorf("%s: missing %s single-ring focus edge at (%d,%d) = %v, want %v (seg=%v)", step, pt.side, pt.x, pt.y, got, ringRGBA, segRect)
 						}
+					}
+					// No stray outer gap ring above the segment.
+					if got := img.RGBAAt(cx, topY-int(tok.Focus.Offset)-1); got == ringRGBA {
+						t.Errorf("%s: unexpected outer gap ring above focused segment", step)
 					}
 				}
 
@@ -131,7 +140,7 @@ func TestInputGroupFocusRingClosedAndSingleSeamAcrossModes(t *testing.T) {
 				if !h.Focused("Area") {
 					t.Fatal("Area did not take focus on click")
 				}
-				assertFourSides("click-left", segRects[0])
+				assertFourSides("click-left", segRects[0], false)
 
 				// Moving focus across segments must not trigger layout work.
 				h.AssertBudget("tab-to-middle-no-layout", testkit.Budget{Measured: testkit.Zero}, func() {
@@ -140,32 +149,33 @@ func TestInputGroupFocusRingClosedAndSingleSeamAcrossModes(t *testing.T) {
 				if !h.Focused("Middle") {
 					t.Fatal("Tab did not focus Middle")
 				}
-				assertFourSides("tab-middle", segRects[1])
+				assertFourSides("tab-middle", segRects[1], true)
 
 				h.Key(0, ui.KeyTab)
 				if !h.Focused("Phone") {
 					t.Fatal("Tab did not focus Phone")
 				}
-				assertFourSides("tab-right", segRects[2])
-				// Focused right segment must not double-line the seam with middle.
-				if got := h.Image().RGBAAt(seam2X-1, cy); got != borderRGBA {
-					t.Fatalf("focused right seam left pixel = %v, want border %v", got, borderRGBA)
+				assertFourSides("tab-right", segRects[2], true)
+				// Focused right segment's 2-DIP single-ring border overlays the shared seam cleanly
+				// without encroaching into the middle segment's interior.
+				if got := h.Image().RGBAAt(seam2X-2, cy); got != insetRGBA {
+					t.Fatalf("focused right seam encroached left into middle segment: got %v, want inset %v", got, insetRGBA)
 				}
-				if got := h.Image().RGBAAt(seam2X, cy); got != insetRGBA {
-					t.Fatalf("focused right seam right pixel = %v, want inset %v", got, insetRGBA)
+				if got := h.Image().RGBAAt(seam2X+1, cy); got != insetRGBA {
+					t.Fatalf("focused right seam left extra stroke past 2-DIP border: got %v, want inset %v", got, insetRGBA)
 				}
 
 				h.Key(ui.Shift, ui.KeyTab)
 				if !h.Focused("Middle") {
 					t.Fatal("Shift+Tab did not return to Middle")
 				}
-				assertFourSides("shift-tab-middle", segRects[1])
+				assertFourSides("shift-tab-middle", segRects[1], true)
 
 				h.Key(ui.Shift, ui.KeyTab)
 				if !h.Focused("Area") {
 					t.Fatal("Shift+Tab did not return to Area")
 				}
-				assertFourSides("shift-tab-left", segRects[0])
+				assertFourSides("shift-tab-left", segRects[0], false)
 
 				// Verify independent typing and undo still work after focus cycling.
 				h.Type("9")
@@ -216,7 +226,7 @@ func TestInputGroupFocusRingClosedAndSingleSeamAcrossModes(t *testing.T) {
 					if phoneAccess.Bounds.X < phoneFrame.X || phoneAccess.Bounds.X+phoneAccess.Bounds.W > phoneFrame.X+phoneFrame.W {
 						t.Fatalf("reordered Phone bounds %v outside expected left segment %v", phoneAccess.Bounds, phoneFrame)
 					}
-					assertFourSides("reordered-left", phoneFrame)
+					assertFourSides("reordered-left", phoneFrame, false)
 				}
 			})
 		}

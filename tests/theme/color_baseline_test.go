@@ -93,8 +93,8 @@ func TestTokenColorBaseline(t *testing.T) {
 			"9050543e0c586c6a9d93db81135b181a940d45d34d5f30a3b029a95efbc9b5f2",
 		},
 		{theme.AppearanceBlack, theme.PresetMoon}: {
-			"5aad56c9b292ec010dc4bb58f732d0468709e9789c23a436732698714fe3d9a9",
-			"4b7e25adc4d7366b35bebbc122a907fa8be4ae0edbbd18b00a7b4d15dc858734",
+			"25302f5b9094087fb57d5349b92f4f4b2cbc8b796912306e00ec1b23c4a462fc",
+			"790c8a0e160f6018065d3cd35e5d44efbef8bcd57cbba19044b1bc5436af25cc",
 		},
 	}
 	// Pre-extension digests covering only the original 227 color roles + 5 shadow
@@ -133,8 +133,8 @@ func TestTokenColorBaseline(t *testing.T) {
 			"0288332293370973c8a885369cf176f3b771f822b2779b1e1d9a74c64738a745",
 		},
 		{theme.AppearanceBlack, theme.PresetMoon}: {
-			"964d73d042f9dc49a6b634474e4e6c82eb4de211c7785bc19fb561713d166adc",
-			"394a8d4069da4d47fd6248a2b720cc949afed319ac7cacee01f48091fa15251e",
+			"aef39c6f0876d162a59e4614e5ca7072f55d0b54f47ebe10ab2335e73be1c8d3",
+			"fb37c8a315e1d649bcd7ed5c00e3e3a22c534d0c11db35569e55cbab2d61d902",
 		},
 	}
 	extendedFields := map[string]bool{

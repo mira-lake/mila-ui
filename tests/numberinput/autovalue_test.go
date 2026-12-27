@@ -383,7 +383,7 @@ func TestAutoValueHoverTracksFrameState(t *testing.T) {
 			restBorder := tok.Border.Control
 			hoverBorder := tok.Border.Strong
 			if tc.face == input.Filled {
-				restBorder = tok.Surface.Canvas.Mix(tok.Text.Primary, .085)
+				restBorder = tok.Surface.Hover
 				hoverBorder = restBorder
 			}
 			edge(restBorder)

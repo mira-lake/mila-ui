@@ -141,7 +141,7 @@ func TestPaletteScopedOverlay(t *testing.T) {
 				if !ok {
 					t.Fatal("missing open palette")
 				}
-				edge := theme.TokensFor(host).OLEDFrameBorder(theme.OLEDFrameRest)
+				edge := theme.TokensFor(host).Border.Floating
 				x := int(dlg.Bounds.X + theme.TokensFor(host).Radius.Panel + 4)
 				if got := tt.Image().RGBAAt(x, int(dlg.Bounds.Y)); got != opaquePixel(edge) {
 					t.Errorf("OLED near-corner border = %v, want %v", got, edge)

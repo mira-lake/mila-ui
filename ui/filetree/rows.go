@@ -311,7 +311,7 @@ func (rt *treeRuntime) mountFileRow(key string, r ui.TreeRow) {
 		if current && treeFocused && rt.winActive.Peek() {
 			ring = tok.Focus.Ring
 		} else if selected {
-			ring = tok.Selection.Outline
+			ring = tok.Recipes.SelectableRow(true, false, false, false, false).Border
 		}
 		if rowMenuOpen.Peek() {
 			ring = tok.Focus.Ring

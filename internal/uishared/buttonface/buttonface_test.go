@@ -95,11 +95,11 @@ func TestResolveActionFaceStates(t *testing.T) {
 	}
 	oledNeutralHover := ResolveActionFace(oled, Neutral, false, false, false, true, false)
 	oledNeutralPress := ResolveActionFace(oled, Neutral, false, false, false, false, true)
-	if oledNeutralHover.Background != oled.Action.SecondaryHover || oledNeutralHover.Border != oled.Border.Control {
-		t.Errorf("OLED standard neutral hover = %+v, want fill=%v steady border=%v", oledNeutralHover, oled.Action.SecondaryHover, oled.Border.Control)
+	if oledNeutralHover.Background != oled.Action.SecondaryHover || oledNeutralHover.Border != oled.Action.SecondaryBorderHover {
+		t.Errorf("OLED standard neutral hover = %+v, want fill=%v border=%v", oledNeutralHover, oled.Action.SecondaryHover, oled.Action.SecondaryBorderHover)
 	}
-	if oledNeutralPress.Background != oled.Action.SecondaryPressed || oledNeutralPress.Border != oled.Border.Control {
-		t.Errorf("OLED standard neutral press = %+v, want fill=%v steady border=%v", oledNeutralPress, oled.Action.SecondaryPressed, oled.Border.Control)
+	if oledNeutralPress.Background != oled.Action.SecondaryPressed || oledNeutralPress.Border != oled.Action.SecondaryBorderPressed {
+		t.Errorf("OLED standard neutral press = %+v, want fill=%v border=%v", oledNeutralPress, oled.Action.SecondaryPressed, oled.Action.SecondaryBorderPressed)
 	}
 	oledHC := theme.Resolve(theme.AppearanceBlack, true)
 	oledHCQuietHover := ResolveActionFace(oledHC, Quiet, false, false, false, true, false)

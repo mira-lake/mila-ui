@@ -135,9 +135,11 @@ func TestSelectMatchHighlightVisibleOnActiveRow(t *testing.T) {
 			tok := h.Tokens().Peek()
 			r := activeRow.Bounds
 
-			// Measure chromatic accent pixels (info text or match wash) inside the active row's text band.
-			// On Light/Dark/Black, MatchSurface + Info.Text introduce blue-biased pixels distinct from neutral row fill/text.
+			// Measure distinct match highlight pixels inside the active row's text band.
+			// On Light/Dark, MatchSurface + Info.Text introduce blue-biased pixels;
+			// on OLED monochrome, MatchSurface renders a distinct lifted neutral pill.
 			neutralBg := img.RGBAAt(int(r.X+r.W-10), int(r.Y+r.H/2))
+			matchPill := theme.Composite(tok.Selection.MatchSurface, s.RGB(neutralBg.R, neutralBg.G, neutralBg.B))
 			accentHits := 0
 			for y := int(r.Y) + 4; y < int(r.Y+r.H)-4; y++ {
 				for x := int(r.X) + 8; x < int(r.X+r.W/2); x++ {
@@ -145,13 +147,20 @@ func TestSelectMatchHighlightVisibleOnActiveRow(t *testing.T) {
 					if p == neutralBg {
 						continue
 					}
-					if int(p.B)-int(p.R) >= 18 {
+					if tok.Traits.FlatRestingSurfaces {
+						dr := int(p.R) - int(matchPill.R)
+						dg := int(p.G) - int(matchPill.G)
+						db := int(p.B) - int(matchPill.B)
+						if dr >= -2 && dr <= 2 && dg >= -2 && dg <= 2 && db >= -2 && db <= 2 {
+							accentHits++
+						}
+					} else if int(p.B)-int(p.R) >= 18 {
 						accentHits++
 					}
 				}
 			}
 			if accentHits < 12 {
-				t.Fatalf("mode=%s active highlighted row %v lacks distinct match highlight pixels (info=%v match=%v): blue-biased pixels=%d",
+				t.Fatalf("mode=%s active highlighted row %v lacks distinct match highlight pixels (info=%v match=%v): hits=%d",
 					mode, r, tok.Status.Info.Text, tok.Selection.MatchSurface, accentHits)
 			}
 

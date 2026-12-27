@@ -286,10 +286,14 @@ func (d *paletteDialog) renderOption(id string, choose func(string)) {
 		s.BorderWidth(1),
 		paintutil.ControlRadius(tok),
 		s.BorderColor(func() s.Color {
-			if selected.Get() {
+			rs := rowSurface()
+			if rs.Border.A != 0 {
+				return rs.Border
+			}
+			if selected.Get() && rs.Fill.A < 255 {
 				return tok.Get().Selection.Border
 			}
-			return rowSurface().Border
+			return rs.Border
 		}),
 	)
 	rtl := ui.NewMemo(func() bool { return c.Direction() == ui.RightToLeft })

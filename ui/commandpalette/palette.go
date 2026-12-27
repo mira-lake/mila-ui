@@ -198,7 +198,10 @@ func buildDialog(p *State, readItems func() []Item, o Options, back, panel ui.El
 	)
 	panel.Label(title).MaterialFunc(func() ui.Material { return tok.Get().FloatingMaterial() }).Style(s.Dynamic(func() s.Attr {
 		t, g := tok.Get(), readGeo()
-		a := s.Of(t.FloatingStyle(), s.BorderColor(t.Border.Frame), s.Direction(s.Vertical), s.MinWidth(0), s.Width(g.w), s.MaxHeight(g.h))
+		a := s.Of(t.FloatingStyle(), s.Direction(s.Vertical), s.MinWidth(0), s.Width(g.w), s.MaxHeight(g.h))
+		if t.Surface.Base != t.Surface.Canvas {
+			a = s.Of(a, s.BorderColor(t.Border.Frame))
+		}
 		if g.fixed {
 			a = s.Of(a, s.Height(g.h))
 		}

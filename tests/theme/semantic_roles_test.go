@@ -125,8 +125,8 @@ func TestSemanticRolesParityAndContrast(t *testing.T) {
 					if ratio := theme.ContrastRatio(tok.Text.Primary, tok.Selection.MatchSurface); ratio < theme.ContrastNormalText {
 						t.Errorf("OLED Text.Primary on MatchSurface contrast = %.2f:1, want >= 4.5:1", ratio)
 					}
-					if ratio := theme.ContrastRatio(tok.Status.Info.Text, tok.Selection.MatchSurface); ratio < theme.ContrastNormalText {
-						t.Errorf("OLED Status.Info.Text on MatchSurface contrast = %.2f:1, want >= 4.5:1", ratio)
+					if ratio := theme.ContrastRatio(tok.Selection.Text, tok.Selection.MatchSurface); ratio < theme.ContrastNormalText {
+						t.Errorf("OLED Selection.Text on MatchSurface contrast = %.2f:1, want >= 4.5:1", ratio)
 					}
 				} else if tok.Selection.MatchSurface != tok.Selection.TextSurface {
 					t.Errorf("%s Selection.MatchSurface = %v, want TextSurface %v", tok.Mode, tok.Selection.MatchSurface, tok.Selection.TextSurface)
@@ -496,7 +496,7 @@ func TestThreeThemeZeroPixelRegressionAndNewRecipes(t *testing.T) {
 			wantPanelEdge:  rgbaOf(s.Hex("#2e2e2e")),
 			wantCardFace:   rgbaOf(s.Hex("#000000")),
 			wantOverlayOp:  rgbaOf(s.Hex("#000000")),
-			wantDialogEdge: rgbaOf(s.Hex("#2e2e2e")),
+			wantDialogEdge: rgbaOf(s.Hex("#5c5c5c")),
 		},
 	}
 

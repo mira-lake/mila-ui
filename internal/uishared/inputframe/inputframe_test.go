@@ -384,8 +384,9 @@ func TestBindFrameOuterFocusRectAndPaintNotched(t *testing.T) {
 	ed.Element.Focus()
 	tt.Frame()
 
-	if notchBorders == 0 || notchFocus == 0 {
-		t.Fatalf("expected PaintNotched to invoke border (%d) and focus (%d) callbacks", notchBorders, notchFocus)
+	// Focused PaintNotched draws the single-ring focus stroke instead of the resting border.
+	if notchBorders != 0 || notchFocus == 0 {
+		t.Fatalf("expected focused PaintNotched to invoke only focus (%d) and skip resting border (%d)", notchFocus, notchBorders)
 	}
 
 	// Switch appearances to exercise Underlined, Filled, and Borderless paint paths.
@@ -406,8 +407,17 @@ func TestBindFrameOuterFocusRectAndPaintNotched(t *testing.T) {
 	if notchFocus != prevFocus {
 		t.Errorf("disabled PaintNotched should not invoke focus callback; %d -> %d", prevFocus, notchFocus)
 	}
+	if notchBorders == 0 {
+		t.Error("disabled PaintNotched did not invoke border callback")
+	}
 	if lastNotchEdge != tokLight.Disabled.Border {
 		t.Errorf("disabled PaintNotched edge = %v, want %v", lastNotchEdge, tokLight.Disabled.Border)
+	}
+
+	// OLED Filled surface uses Surface.Hover for visible contrast on #000000.
+	tokOLED := theme.Resolve(theme.AppearanceBlack, false)
+	if got := filledInputSurface(tokOLED); got != tokOLED.Surface.Hover {
+		t.Errorf("OLED filledInputSurface = %v, want Surface.Hover %v", got, tokOLED.Surface.Hover)
 	}
 }
 

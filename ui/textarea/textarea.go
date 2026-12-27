@@ -3,6 +3,7 @@ package textarea
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/inputframe"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -198,7 +199,9 @@ func applyBorderedStyle(
 		foc := bits&taStateFocused != 0
 
 		bg, edge := borderedSurface(tok, dis, ro)
-		if inv && !dis {
+		if foc && !dis {
+			edge = inputframe.FocusBorderColor(tok, inv)
+		} else if inv && !dis {
 			edge = tok.Status.Danger.Mark
 		}
 		z := 0
@@ -271,7 +274,7 @@ func attachScrollMaskAndFocusRing(
 			p.Fill(ui.Rect{X: r.X + inlinePadding, Y: r.Y + r.H - 1 - height, W: width, H: height}, mask, 0)
 		}
 		if foc {
-			tok.PaintFocusRing(p, r, tok.Radius.Control, bits&taStateInvalid != 0)
+			inputframe.PaintFocusBorder(p, r, tok, tok.Radius.Control, bits&taStateInvalid != 0)
 		}
 	})
 }

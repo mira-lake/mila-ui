@@ -225,6 +225,54 @@ func assertOuterFocusRing(t testing.TB, h *Harness, r ui.Rect, scale float32) {
 	}
 }
 
+// AssertSingleRingInputFocus verifies that a focused framed input at DIP rect r
+// paints its single-ring focus border flush along all four edges (inward from r)
+// at scale with pure Canvas pixels immediately outside r (no outer gap ring).
+func AssertSingleRingInputFocus(t testing.TB, h *Harness, r ui.Rect, scale float32) {
+	t.Helper()
+	assertSingleRingInputFocus(t, h, r, scale)
+}
+
+func assertSingleRingInputFocus(t testing.TB, h *Harness, r ui.Rect, scale float32) {
+	t.Helper()
+	if h.Tokens() == nil {
+		t.Fatal("testkit: AssertSingleRingInputFocus requires an adopted theme")
+	}
+	tok := h.Tokens().Peek()
+	img := h.Image()
+	if img == nil {
+		t.Fatal("testkit: AssertSingleRingInputFocus: nil framebuffer image")
+	}
+	if scale <= 0 {
+		scale = h.windowScale()
+	}
+	left, top := int(r.X*scale), int(r.Y*scale)
+	right, bottom := int((r.X+r.W)*scale), int((r.Y+r.H)*scale)
+	cx, cy := (left+right)/2, (top+bottom)/2
+	check := func(x, y int, want s.Color) {
+		t.Helper()
+		wantRGBA := ColorFromStyle(want)
+		if got := img.RGBAAt(x, y); got != wantRGBA {
+			t.Errorf("testkit: single-ring input focus pixel (%d,%d) = %v, want %v around %v (scale=%g)", x, y, got, wantRGBA, r, scale)
+		}
+	}
+	focusW := max(tok.Focus.Width, theme.BorderWidthStrong)
+	width := int(focusW * scale)
+	for d := 0; d < width; d++ {
+		check(cx, top+d, tok.Focus.Ring)
+		check(cx, bottom-1-d, tok.Focus.Ring)
+		check(left+d, cy, tok.Focus.Ring)
+		check(right-1-d, cy, tok.Focus.Ring)
+	}
+	outerSpan := int((tok.Focus.Offset + focusW + 1) * scale)
+	for d := 1; d <= outerSpan; d++ {
+		check(cx, top-d, tok.Surface.Canvas)
+		check(cx, bottom-1+d, tok.Surface.Canvas)
+		check(left-d, cy, tok.Surface.Canvas)
+		check(right-1+d, cy, tok.Surface.Canvas)
+	}
+}
+
 // AssertLiveThemeSwitch cycles h live across Light, Dark, and pure-black OLED
 // modes and asserts that each mode paints distinct pixels inside probeRect
 // (or the full framebuffer when probeRect is nil).

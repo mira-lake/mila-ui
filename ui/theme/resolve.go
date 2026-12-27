@@ -49,6 +49,9 @@ func buildTokens(t *ui.Theme, spec *paletteSpec, mode AppearanceMode, highContra
 		border.Strong = adjustContrast(border.Strong, ref, controlBoundaryFloor(highContrast), t.Dark)
 		if highContrast {
 			border.Floating = border.Control
+			if mode == AppearanceBlack {
+				border.Floating = border.Strong
+			}
 		}
 	}
 	if t.Danger.A != 0 && t.Danger != spec.native.Danger {

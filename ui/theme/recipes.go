@@ -152,10 +152,18 @@ func (tok Tokens) PanelStyle() s.Attr {
 // using Surface.Inset and a quiet perimeter border. For interactive inputs
 // whose border is the sole visible boundary, use ControlStyle instead.
 func (tok Tokens) InsetStyle() s.Attr {
+	edge := tok.InsetBorder()
+	if tok.appearanceTraits().StrokeElevation {
+		if tok.HighContrast {
+			edge = tok.Border.Hairline
+		} else {
+			edge = rgb222222
+		}
+	}
 	return s.Of(
 		s.Background(tok.Surface.Inset),
 		s.BorderWidth(BorderWidthBase),
-		s.BorderColor(tok.InsetBorder()),
+		s.BorderColor(edge),
 		s.Radius(tok.Radius.Control),
 	)
 }
@@ -200,9 +208,16 @@ func (tok Tokens) FloatingCardStyle() s.Attr {
 	return tok.floatingStyle(tok.Radius.Card)
 }
 
+func (tok *Tokens) oledFloatingFrameState() OLEDFrameState {
+	if tok.HighContrast {
+		return OLEDFrameHover
+	}
+	return OLEDFrameFocus
+}
+
 func (tok *Tokens) floatingStyle(radius float32) s.Attr {
 	if tok.appearanceTraits().StrokeElevation {
-		return tok.OLEDFrameStyle(radius, OLEDFrameRest)
+		return tok.OLEDFrameStyle(radius, tok.oledFloatingFrameState())
 	}
 	return s.Of(
 		s.Background(tok.FloatingFillFor(tok.Surface.Overlay)),

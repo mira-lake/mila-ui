@@ -698,9 +698,7 @@ func TestNotificationCenterSemanticColors(t *testing.T) {
 				face := tok.Surface.Overlay
 				face.A = 255
 				edge := tok.Border.Floating
-				if mode == theme.AppearanceBlack {
-					edge = tok.OLEDFrameBorder(theme.OLEDFrameRest)
-				} else if highContrast {
+				if mode != theme.AppearanceBlack && highContrast {
 					edge = tok.Border.Strong
 				}
 				r := popup.Bounds

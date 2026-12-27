@@ -70,30 +70,24 @@ func TestSuggestionsPopupAnchorsToWholeFrameAndClearsFocusRing(t *testing.T) {
 				t.Fatalf("popup did not align to whole frame: panel=%v frame=%v editor=%v", panel.Bounds, frameRect, editor.Bounds)
 			}
 
-			// Popup must stay clear of the bottom outer focus ring and halo.
+			// Popup must stay clear of the bottom frame edge and single-ring focus border.
 			tok := h.Tokens().Peek()
-			ringOutset := tok.Focus.Offset + tok.Focus.Width - theme.BorderWidthBase
-			_, halo := tok.PaintedFocusColors(false)
-			if halo.A > 0 {
-				ringOutset += 2
+			if wantTop := frameRect.Y + frameRect.H; panel.Bounds.Y <= wantTop {
+				t.Fatalf("popup overlapped bottom focus border: panel.Y=%v want > %v (frame=%v)", panel.Bounds.Y, wantTop, frameRect)
 			}
-			if wantTop := frameRect.Y + frameRect.H + ringOutset; panel.Bounds.Y <= wantTop {
-				t.Fatalf("popup overlapped bottom focus ring: panel.Y=%v want > %v (frame=%v outset=%v)", panel.Bounds.Y, wantTop, frameRect, ringOutset)
-			}
-			// Verify focus ring pixels remain visibly rendered along the bottom edge midpoint
-			// (unoccluded by the popup's opaque surface or border; Black has no drop shadow).
+			// Verify single-ring focus border pixels remain visibly rendered along the bottom edge midpoint.
 			ringRGBA := testkit.ColorFromStyle(tok.Focus.Ring)
 			canvasRGBA := testkit.ColorFromStyle(tok.Surface.Canvas)
 			overlayRGBA := testkit.ColorFromStyle(tok.Surface.Overlay)
 			floatBorderRGBA := testkit.ColorFromStyle(tok.Border.Floating)
-			bottomRingY := int(frameRect.Y+frameRect.H+tok.Focus.Offset-theme.BorderWidthBase) + int(tok.Focus.Width/2)
+			bottomRingY := int(frameRect.Y+frameRect.H) - 1
 			cx := int(frameRect.X + frameRect.W/2)
 			got := h.Image().RGBAAt(cx, bottomRingY)
 			if got == canvasRGBA || got == overlayRGBA || got == floatBorderRGBA {
-				t.Fatalf("bottom focus ring pixel (%d,%d) = %v was occluded (canvas=%v overlay=%v panel=%v)", cx, bottomRingY, got, canvasRGBA, overlayRGBA, panel.Bounds)
+				t.Fatalf("bottom single-ring focus border pixel (%d,%d) = %v was occluded (canvas=%v overlay=%v panel=%v)", cx, bottomRingY, got, canvasRGBA, overlayRGBA, panel.Bounds)
 			}
 			if opts.Mode == theme.AppearanceBlack && got != ringRGBA {
-				t.Fatalf("black bottom focus ring pixel (%d,%d) = %v, want %v", cx, bottomRingY, got, ringRGBA)
+				t.Fatalf("black bottom single-ring focus pixel (%d,%d) = %v, want %v", cx, bottomRingY, got, ringRGBA)
 			}
 
 			// Adding tags and wrapping in narrow width must keep the popup anchored to the frame without horizontal drift.
@@ -113,8 +107,8 @@ func TestSuggestionsPopupAnchorsToWholeFrameAndClearsFocusRing(t *testing.T) {
 			if wrappedPanel.Bounds.X != wrappedFrame.X || wrappedPanel.Bounds.W != wrappedFrame.W {
 				t.Fatalf("wrapped popup drifted from frame: panel=%v frame=%v editor=%v", wrappedPanel.Bounds, wrappedFrame, wrappedEditor.Bounds)
 			}
-			if wantTop := wrappedFrame.Y + wrappedFrame.H + ringOutset; wrappedPanel.Bounds.Y <= wantTop {
-				t.Fatalf("wrapped popup overlapped bottom focus ring: panel.Y=%v want > %v", wrappedPanel.Bounds.Y, wantTop)
+			if wantTop := wrappedFrame.Y + wrappedFrame.H; wrappedPanel.Bounds.Y <= wantTop {
+				t.Fatalf("wrapped popup overlapped bottom focus border: panel.Y=%v want > %v", wrappedPanel.Bounds.Y, wantTop)
 			}
 		})
 	}
@@ -169,31 +163,30 @@ func TestSuggestionsPopupFlipAboveClearsTopFocusRingAndWindowMargin(t *testing.T
 				t.Fatal("flipped suggestions popup did not open")
 			}
 			tok := h.Tokens().Peek()
-			ringOutset := tok.Focus.Offset + tok.Focus.Width - theme.BorderWidthBase
 
-			// Flipped popup must align to whole frame, stay inside top window margin, and clear the top focus ring.
+			// Flipped popup must align to whole frame, stay inside top window margin, and clear the top edge.
 			if panel.Bounds.X != frameRect.X || panel.Bounds.W != frameRect.W {
 				t.Fatalf("flipped popup misaligned with frame: panel=%v frame=%v", panel.Bounds, frameRect)
 			}
 			if panel.Bounds.Y < 4 || panel.Bounds.X < 4 || panel.Bounds.X+panel.Bounds.W > winW-4 {
 				t.Fatalf("flipped popup violated window margin: panel=%v", panel.Bounds)
 			}
-			if wantBottom := frameRect.Y - ringOutset; panel.Bounds.Y+panel.Bounds.H >= wantBottom {
-				t.Fatalf("flipped popup overlapped top focus ring: panel.Bottom=%v want < %v (frame=%v outset=%v)",
-					panel.Bounds.Y+panel.Bounds.H, wantBottom, frameRect, ringOutset)
+			if wantBottom := frameRect.Y; panel.Bounds.Y+panel.Bounds.H >= wantBottom {
+				t.Fatalf("flipped popup overlapped top focus border: panel.Bottom=%v want < %v (frame=%v)",
+					panel.Bounds.Y+panel.Bounds.H, wantBottom, frameRect)
 			}
 			ringRGBA := testkit.ColorFromStyle(tok.Focus.Ring)
 			canvasRGBA := testkit.ColorFromStyle(tok.Surface.Canvas)
 			overlayRGBA := testkit.ColorFromStyle(tok.Surface.Overlay)
 			floatBorderRGBA := testkit.ColorFromStyle(tok.Border.Floating)
-			topRingY := int(frameRect.Y-tok.Focus.Offset+theme.BorderWidthBase) - int(tok.Focus.Width/2) - 1
+			topRingY := int(frameRect.Y)
 			cx := int(frameRect.X + frameRect.W/2)
 			got := h.Image().RGBAAt(cx, topRingY)
 			if got == canvasRGBA || got == overlayRGBA || got == floatBorderRGBA {
-				t.Fatalf("top focus ring pixel (%d,%d) = %v was occluded (canvas=%v overlay=%v panel=%v)", cx, topRingY, got, canvasRGBA, overlayRGBA, panel.Bounds)
+				t.Fatalf("top single-ring focus border pixel (%d,%d) = %v was occluded (canvas=%v overlay=%v panel=%v)", cx, topRingY, got, canvasRGBA, overlayRGBA, panel.Bounds)
 			}
 			if opts.Mode == theme.AppearanceBlack && got != ringRGBA {
-				t.Fatalf("black top focus ring pixel (%d,%d) = %v, want %v", cx, topRingY, got, ringRGBA)
+				t.Fatalf("black top single-ring focus pixel (%d,%d) = %v, want %v", cx, topRingY, got, ringRGBA)
 			}
 		})
 	}

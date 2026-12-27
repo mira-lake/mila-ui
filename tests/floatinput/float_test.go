@@ -231,21 +231,21 @@ func TestFloatInputNotchLifecycleZeroReflowAndCutout(t *testing.T) {
 	}
 	leftNotchGap := ui.Rect{X: floatedInk.X - 3, Y: frameTop, W: 2, H: 2}
 	rightNotchGap := ui.Rect{X: floatedInk.X + floatedInk.W + 1, Y: frameTop, W: 2, H: 2}
-	if inputContainsColor(h.Image(), leftNotchGap, tok.Border.Control) || inputContainsColor(h.Image(), rightNotchGap, tok.Border.Control) {
-		t.Fatalf("top border was not cut open around raised label %v", floatedInk)
+	if inputContainsColor(h.Image(), leftNotchGap, tok.Focus.Ring) || inputContainsColor(h.Image(), rightNotchGap, tok.Focus.Ring) {
+		t.Fatalf("focused notched border was not cut open around raised label %v", floatedInk)
 	}
 
 	rightShoulder := ui.Rect{X: frameLeft + frameW - 32, Y: frameTop, W: 16, H: 2}
-	if !inputContainsColor(h.Image(), rightShoulder, tok.Border.Control) {
-		t.Fatalf("missing top border shoulder to the right of notch: %v", rightShoulder)
+	if !inputContainsColor(h.Image(), rightShoulder, tok.Focus.Ring) {
+		t.Fatalf("missing single-ring focus shoulder to the right of notch: %v", rightShoulder)
 	}
-	rightRing := ui.Rect{X: frameLeft + frameW - 32, Y: frameTop - 6, W: 16, H: 6}
-	if !inputContainsColor(h.Image(), rightRing, tok.Focus.Ring) {
-		t.Fatalf("missing focus ring to the right of notch: %v", rightRing)
+	aboveShoulder := ui.Rect{X: frameLeft + frameW - 32, Y: frameTop - 6, W: 16, H: 5}
+	if inputContainsColor(h.Image(), aboveShoulder, tok.Focus.Ring) {
+		t.Fatalf("unexpected outer gap focus ring above single-ring notch: %v", aboveShoulder)
 	}
-	notchRingCut := ui.Rect{X: floatedInk.X + 2, Y: frameTop - 5, W: max(float32(4), floatedInk.W-4), H: 3}
+	notchRingCut := ui.Rect{X: floatedInk.X + 2, Y: frameTop, W: max(float32(4), floatedInk.W-4), H: 2}
 	if inputContainsColor(h.Image(), notchRingCut, tok.Focus.Ring) {
-		t.Fatalf("focus ring painted across the notched label window %v", notchRingCut)
+		t.Fatalf("focus border painted across the notched label window %v", notchRingCut)
 	}
 
 	h.Type("team@example.com")
@@ -315,13 +315,13 @@ func TestFloatInputNotchInheritedFontAndTruncatedLabelCutout(t *testing.T) {
 		}
 		leftNotchGap := ui.Rect{X: labelInk.X - 3, Y: frameTop, W: 2, H: 2}
 		rightNotchGap := ui.Rect{X: labelInk.X + labelInk.W + 1, Y: frameTop, W: 2, H: 2}
-		if inputContainsColor(h.Image(), leftNotchGap, tok.Border.Control) || inputContainsColor(h.Image(), rightNotchGap, tok.Border.Control) {
+		if inputContainsColor(h.Image(), leftNotchGap, tok.Focus.Ring) || inputContainsColor(h.Image(), rightNotchGap, tok.Focus.Ring) {
 			t.Fatalf("monospace notch cutout did not clear label span %v (left=%v right=%v)", labelInk, leftNotchGap, rightNotchGap)
 		}
 		leftShoulder := ui.Rect{X: frameLeft + 4, Y: frameTop, W: 4, H: 2}
 		rightShoulder := ui.Rect{X: frameLeft + frameW - 24, Y: frameTop, W: 16, H: 2}
-		if !inputContainsColor(h.Image(), leftShoulder, tok.Border.Control) || !inputContainsColor(h.Image(), rightShoulder, tok.Border.Control) {
-			t.Fatalf("missing border shoulders outside monospace notch: left=%v right=%v", leftShoulder, rightShoulder)
+		if !inputContainsColor(h.Image(), leftShoulder, tok.Focus.Ring) || !inputContainsColor(h.Image(), rightShoulder, tok.Focus.Ring) {
+			t.Fatalf("missing single-ring focus shoulders outside monospace notch: left=%v right=%v", leftShoulder, rightShoulder)
 		}
 	})
 
@@ -361,12 +361,12 @@ func TestFloatInputNotchInheritedFontAndTruncatedLabelCutout(t *testing.T) {
 			t.Fatal("missing truncated monospace raised label ink")
 		}
 		rightNotchGap := ui.Rect{X: labelInk.X + labelInk.W + 1, Y: frameTop, W: 2, H: 2}
-		if inputContainsColor(h.Image(), rightNotchGap, tok.Border.Control) {
+		if inputContainsColor(h.Image(), rightNotchGap, tok.Focus.Ring) {
 			t.Fatalf("top border cut into truncated monospace label %v", labelInk)
 		}
 		leftShoulder := ui.Rect{X: frameLeft + 4, Y: frameTop, W: 4, H: 2}
 		rightShoulder := ui.Rect{X: frameLeft + frameW - 12, Y: frameTop, W: 6, H: 2}
-		if !inputContainsColor(h.Image(), leftShoulder, tok.Border.Control) || !inputContainsColor(h.Image(), rightShoulder, tok.Border.Control) {
+		if !inputContainsColor(h.Image(), leftShoulder, tok.Focus.Ring) || !inputContainsColor(h.Image(), rightShoulder, tok.Focus.Ring) {
 			t.Fatalf("truncated notch ate corner shoulders: left=%v right=%v label=%v", leftShoulder, rightShoulder, labelInk)
 		}
 	})
@@ -442,11 +442,11 @@ func TestFloatInputNotchIconSlideRTLAndCompactSizes(t *testing.T) {
 		}
 		leftNotchGap := ui.Rect{X: rtlInk.X - 3, Y: frameTop, W: 2, H: 2}
 		rightNotchGap := ui.Rect{X: rtlInk.X + rtlInk.W + 1, Y: frameTop, W: 2, H: 2}
-		if inputContainsColor(h.Image(), leftNotchGap, tok.Border.Control) || inputContainsColor(h.Image(), rightNotchGap, tok.Border.Control) {
+		if inputContainsColor(h.Image(), leftNotchGap, tok.Focus.Ring) || inputContainsColor(h.Image(), rightNotchGap, tok.Focus.Ring) {
 			t.Fatalf("RTL top border not cut open around label %v", rtlInk)
 		}
 		leftShoulder := ui.Rect{X: frameLeft + 16, Y: frameTop, W: 24, H: 2}
-		if !inputContainsColor(h.Image(), leftShoulder, tok.Border.Control) {
+		if !inputContainsColor(h.Image(), leftShoulder, tok.Focus.Ring) {
 			t.Fatalf("missing intact left top border in RTL notch: %v", leftShoulder)
 		}
 	})

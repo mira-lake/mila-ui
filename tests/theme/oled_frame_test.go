@@ -152,7 +152,7 @@ func checkDialogBaseFrame(t *testing.T, opts theme.AppearanceOptions) {
 
 	dlg := h.MustAccessByRole(ui.RoleDialog, "OLED Dialog")
 	img := h.Image()
-	edge := tok.OLEDFrameBorder(theme.OLEDFrameRest)
+	edge := tok.Border.Floating
 	midX := int(dlg.Bounds.X + dlg.Bounds.W/2)
 	cornerX := int(dlg.Bounds.X + tok.Radius.Panel + 4)
 	topY := int(math.Round(float64(dlg.Bounds.Y)))

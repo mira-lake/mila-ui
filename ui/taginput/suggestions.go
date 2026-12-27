@@ -16,21 +16,12 @@ import (
 )
 
 const (
-	suggestionPopupEdge      float32 = 4
-	suggestionPopupMinGap    float32 = 6
-	suggestionPopupRingClear float32 = 2
-	suggestionPopupHaloWidth float32 = 2
+	suggestionPopupEdge   float32 = 4
+	suggestionPopupMinGap float32 = 6
 )
 
-func suggestionPopupGap(tok *theme.Tokens) float32 {
-	if tok == nil {
-		return suggestionPopupMinGap
-	}
-	ringOutset := max(float32(0), tok.Focus.Offset+tok.Focus.Width-theme.BorderWidthBase)
-	if _, halo := tok.PaintedFocusColors(false); halo.A > 0 {
-		ringOutset += suggestionPopupHaloWidth
-	}
-	return max(suggestionPopupMinGap, ringOutset+suggestionPopupRingClear)
+func suggestionPopupGap(_ *theme.Tokens) float32 {
+	return suggestionPopupMinGap
 }
 
 // suggestionBox owns the native editor buffer and frame-anchored suggestion

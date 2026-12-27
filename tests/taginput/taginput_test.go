@@ -965,28 +965,32 @@ func TestTagInputFocusRingAcrossAppearancesAndInvalid(t *testing.T) {
 				t.Fatal(err)
 			}
 			img := h.Image()
-			ringY := frameTop - int(tok.Focus.Offset+tok.Focus.Width/2)
-			ringPix := img.RGBAAt(cx, ringY)
-			if ringPix == canvas {
-				t.Fatalf("focused tag input did not paint outer focus ring at y=%d (got canvas %v)", ringY, ringPix)
+			wantRing := testkit.ColorFromStyle(tok.Focus.Ring)
+			wantInvalid := testkit.ColorFromStyle(tok.Focus.InvalidRing)
+			// Single-ring focus paints flush along the frame edge (2 DIP std, 3 DIP HC)
+			// with no outer gapped ring or halo above frameTop.
+			ringPix := img.RGBAAt(cx, frameTop)
+			innerPix := img.RGBAAt(cx, frameTop+1)
+			if ringPix != wantRing || innerPix != wantRing {
+				t.Fatalf("focused tag input did not paint 2-DIP single-ring focus border at y=%d/%d: got %v/%v, want %v", frameTop, frameTop+1, ringPix, innerPix, wantRing)
 			}
-			haloY := frameTop - int(tok.Focus.Offset+tok.Focus.Width) - 1
-			haloPix := img.RGBAAt(cx, haloY)
-			wantHalo := opts.HighContrast && opts.Mode != theme.AppearanceBlack
-			if (haloPix != canvas) != wantHalo {
-				t.Fatalf("outer focus halo at y=%d: pixel=%v canvas=%v want halo=%t", haloY, haloPix, canvas, wantHalo)
+			for dy := 1; dy <= int(tok.Focus.Offset+tok.Focus.Width)+2; dy++ {
+				if pix := img.RGBAAt(cx, frameTop-dy); pix != canvas {
+					t.Fatalf("single-ring tag input painted stray outer pixel at y=%d: %v (want canvas %v)", frameTop-dy, pix, canvas)
+				}
 			}
 
-			// Invalid state switches the outer focus ring color cleanly.
+			// Invalid state switches the single-ring focus border cleanly.
 			invalid.Set(true)
 			h.Frame()
 			invalidImage := h.Image()
-			if pix := invalidImage.RGBAAt(cx, haloY); (pix != canvas) != wantHalo {
-				t.Fatalf("outer invalid halo at y=%d: pixel=%v canvas=%v want halo=%t", haloY, pix, canvas, wantHalo)
+			invalidPix := invalidImage.RGBAAt(cx, frameTop)
+			invalidInner := invalidImage.RGBAAt(cx, frameTop+1)
+			if invalidPix != wantInvalid || invalidInner != wantInvalid {
+				t.Fatalf("invalid single-ring focus border = %v/%v, want %v", invalidPix, invalidInner, wantInvalid)
 			}
-			invalidPix := invalidImage.RGBAAt(cx, ringY)
-			if invalidPix == ringPix || invalidPix == canvas {
-				t.Fatalf("invalid focus ring did not switch from normal ring: normal=%v invalid=%v", ringPix, invalidPix)
+			if pix := invalidImage.RGBAAt(cx, frameTop-int(tok.Focus.Offset)-1); pix != canvas {
+				t.Fatalf("invalid single-ring tag input painted stray outer pixel: %v", pix)
 			}
 		})
 	}

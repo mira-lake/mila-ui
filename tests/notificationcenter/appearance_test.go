@@ -162,12 +162,12 @@ func TestCenterScopedOverlay(t *testing.T) {
 				assertDefaultFrame(t, tt, control, host, "OLED scoped overlay")
 				r := panelBounds(t, tt)
 				tok := theme.TokensFor(host)
-				restEdge := tok.OLEDFrameBorder(theme.OLEDFrameRest)
-				assertCenterPixel(t, tt.Image(), int(r.X+tok.Radius.Panel+4), int(r.Y), restEdge, "OLED near-corner border")
-				assertCenterPixel(t, tt.Image(), int(r.X+r.W/2), int(r.Y), restEdge, "OLED perimeter")
+				floatEdge := tok.Border.Floating
+				assertCenterPixel(t, tt.Image(), int(r.X+tok.Radius.Panel+4), int(r.Y), floatEdge, "OLED near-corner border")
+				assertCenterPixel(t, tt.Image(), int(r.X+r.W/2), int(r.Y), floatEdge, "OLED perimeter")
 				tt.SetPreferences(ui.Preferences{HighContrast: true})
 				r = panelBounds(t, tt)
-				hcEdge := theme.Resolve(theme.AppearanceBlack, true).OLEDFrameBorder(theme.OLEDFrameRest)
+				hcEdge := theme.Resolve(theme.AppearanceBlack, true).Border.Floating
 				assertCenterPixel(t, tt.Image(), int(r.X+tok.Radius.Panel+4), int(r.Y), hcEdge, "OLED high contrast near-corner border")
 				assertCenterPixel(t, tt.Image(), int(r.X+r.W/2), int(r.Y), hcEdge, "OLED high contrast perimeter")
 				return

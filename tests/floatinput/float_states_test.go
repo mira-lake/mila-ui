@@ -432,9 +432,13 @@ func TestFloatInputAppearancesModesHighContrastAndFocusRing(t *testing.T) {
 						}
 						info, _ := h.AccessByRole(ui.RoleTextField, "Endpoint")
 						r := info.Bounds
-						ringArea := ui.Rect{X: r.X + r.W - 24, Y: r.Y - 9, W: 10, H: 8}
+						outerArea := ui.Rect{X: r.X + r.W - 24, Y: r.Y - 8, W: 10, H: 6}
+						edgeArea := ui.Rect{X: r.X + r.W - 24, Y: r.Y - 1, W: 10, H: 2}
+						if style == floatinput.Inside {
+							edgeArea = ui.Rect{X: r.X + r.W - 24, Y: r.Y + r.H - 1, W: 10, H: 2}
+						}
 						if face == input.Underlined {
-							if inputContainsColor(h.Image(), ringArea, tok.Focus.Ring) {
+							if inputContainsColor(h.Image(), outerArea, tok.Focus.Ring) {
 								t.Fatalf("underlined FloatInput must not draw outer focus ring above %v", r)
 							}
 							underlineArea := ui.Rect{X: r.X + r.W - 24, Y: r.Y + r.H - 2, W: 10, H: 8}
@@ -443,7 +447,7 @@ func TestFloatInputAppearancesModesHighContrastAndFocusRing(t *testing.T) {
 							}
 							invalid.Set(true)
 							h.Frame()
-							if inputContainsColor(h.Image(), ringArea, tok.Focus.InvalidRing) {
+							if inputContainsColor(h.Image(), outerArea, tok.Focus.InvalidRing) {
 								t.Fatalf("invalid underlined FloatInput must not draw outer focus ring above %v", r)
 							}
 							if !inputContainsColor(h.Image(), underlineArea, tok.Focus.InvalidRing) {
@@ -451,13 +455,19 @@ func TestFloatInputAppearancesModesHighContrastAndFocusRing(t *testing.T) {
 							}
 							return
 						}
-						if !inputContainsColor(h.Image(), ringArea, tok.Focus.Ring) {
-							t.Fatalf("missing focus ring above %v", r)
+						if !inputContainsColor(h.Image(), edgeArea, tok.Focus.Ring) {
+							t.Fatalf("missing single-ring focus border on %v (edge=%v)", r, edgeArea)
+						}
+						if inputContainsColor(h.Image(), outerArea, tok.Focus.Ring) {
+							t.Fatalf("unexpected outer gap focus ring above single-ring FloatInput %v", r)
 						}
 						invalid.Set(true)
 						h.Frame()
-						if !inputContainsColor(h.Image(), ringArea, tok.Focus.InvalidRing) {
-							t.Fatalf("missing invalid focus ring above %v", r)
+						if !inputContainsColor(h.Image(), edgeArea, tok.Focus.InvalidRing) {
+							t.Fatalf("missing invalid single-ring focus border on %v", r)
+						}
+						if inputContainsColor(h.Image(), outerArea, tok.Focus.InvalidRing) {
+							t.Fatalf("unexpected outer gap invalid focus ring above single-ring FloatInput %v", r)
 						}
 					})
 				}
@@ -759,23 +769,18 @@ func TestFloatNotchPathReuseDualInstancesAndHaloRingSameFrame(t *testing.T) {
 				if !ok {
 					t.Fatalf("%s: missing raised label ink in the unfocused reference", label)
 				}
-				rightShoulder := ui.Rect{X: frameLeft + frameW - 36, Y: frameTop, W: 20, H: 2}
-				if !inputContainsColor(img, rightShoulder, tok.Border.Control) {
-					t.Fatalf("%s: missing top border shoulder %v", label, rightShoulder)
+				rightShoulder := ui.Rect{X: frameLeft + frameW - 36, Y: frameTop, W: 20, H: 3}
+				if !inputContainsColor(img, rightShoulder, tok.Focus.Ring) {
+					t.Fatalf("%s: missing single-ring focus border shoulder %v", label, rightShoulder)
 				}
-				borderGap := ui.Rect{X: labelInk.X + 2, Y: frameTop, W: max(float32(4), labelInk.W-4), H: 2}
-				if inputContainsColor(img, borderGap, tok.Border.Control) {
-					t.Fatalf("%s: border crossed notch gap %v", label, borderGap)
+				borderGap := ui.Rect{X: labelInk.X + 2, Y: frameTop, W: max(float32(4), labelInk.W-4), H: 3}
+				if inputContainsColor(img, borderGap, tok.Focus.Ring) {
+					t.Fatalf("%s: focus border crossed notch gap %v", label, borderGap)
 				}
 				ringExpand := tok.Focus.Offset + tok.Focus.Width
-				rightRing := ui.Rect{X: frameLeft + frameW - 36, Y: frameTop - ringExpand - 1, W: 20, H: tok.Focus.Width + 2}
-				if !inputContainsColor(img, rightRing, tok.Focus.Ring) {
-					t.Fatalf("%s: missing focus ring shoulder %v", label, rightRing)
-				}
-				haloTint := theme.Composite(tok.Focus.Halo, tok.Surface.Canvas)
-				rightHalo := ui.Rect{X: frameLeft + frameW - 36, Y: frameTop - ringExpand - 2, W: 20, H: 2}
-				if !areaHasTint(img, rightHalo, haloTint, tok.Surface.Canvas) {
-					t.Fatalf("%s: missing outer focus halo shoulder %v (want ~%v)", label, rightHalo, haloTint)
+				aboveShoulder := ui.Rect{X: frameLeft + frameW - 36, Y: frameTop - ringExpand - 2, W: 20, H: ringExpand + 1}
+				if inputContainsColor(img, aboveShoulder, tok.Focus.Ring) {
+					t.Fatalf("%s: single-ring notch painted stray outer ring %v", label, aboveShoulder)
 				}
 				notchRingCut := ui.Rect{X: labelInk.X + 2, Y: frameTop - ringExpand - 3, W: max(float32(4), labelInk.W-4), H: ringExpand + 2}
 				bg := testkit.ColorFromStyle(tok.Surface.Canvas)

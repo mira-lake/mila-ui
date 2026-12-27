@@ -629,7 +629,10 @@ func holdMarginAttr(vp *viewportController, cardSeq uint64, holdSpace *ui.Animat
 
 func notificationSurfaceStyle(tok *theme.Tokens, face cardFace) s.Attr {
 	if tok.Traits.StrokeElevation {
-		return tok.OLEDFrameStyle(tok.Radius.Panel, theme.OLEDFrameRest)
+		if face.tucked {
+			return tok.OLEDFrameStyle(tok.Radius.Panel, theme.OLEDFrameRest)
+		}
+		return tok.FloatingStyle()
 	}
 	surface, border := tok.Surface.Overlay, tok.Border.Floating
 	if face.tucked {

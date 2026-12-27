@@ -43,11 +43,7 @@ func TestPopoverSemanticSurface(t *testing.T) {
 				}
 				assertPixel("popover interior", y+6, tok.Surface.Overlay)
 				if highContrast {
-					edge := tok.Border.Floating
-					if mode == theme.AppearanceBlack {
-						edge = tok.OLEDFrameBorder(theme.OLEDFrameRest)
-					}
-					assertPixel("high-contrast popover border", y, edge)
+					assertPixel("high-contrast popover border", y, tok.Border.Floating)
 				}
 				if mode == theme.AppearanceBlack {
 					assertPixel("outside OLED popover", y-2, host)

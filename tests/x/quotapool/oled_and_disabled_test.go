@@ -22,7 +22,7 @@ func TestDetailCardOLEDFrameAndFloatingSurface(t *testing.T) {
 		t.Run(fmt.Sprintf("oled/hc=%t", hc), func(t *testing.T) {
 			app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack, HighContrast: hc})
 			tok := app.Tokens()
-			edge := tok.OLEDFrameBorder(theme.OLEDFrameRest)
+			edge := tok.Border.Floating
 			host := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}).Tokens().Surface.Base
 
 			var element ui.Element
