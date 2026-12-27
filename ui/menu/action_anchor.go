@@ -91,7 +91,7 @@ func (a *actionAnchor) watchTarget(target ui.Element) {
 	})
 }
 
-func (sess *actionSession) mountButton(popup *actionPopup) ui.Element {
+func (sess *actionSession) mountButton(popup *actionPopup, onDismiss func()) ui.Element {
 	a := &actionAnchor{open: ui.NewSignal(false).OwnedWrite()}
 	sess.button = a
 	m := ui.MenuBase(a.open)
@@ -148,6 +148,10 @@ func (sess *actionSession) mountButton(popup *actionPopup) ui.Element {
 		mount.BindLockout(trigger, sess.disabled, nil, prop.True, ui.KeyDown, ui.KeyUp)
 	}
 
+	// Publish Open before the popup reads the list for keyboard focus.
+	a.watchNative(sess, func() bool { return sess.alive }, func(st *ActionMenuState) *ui.Signal[bool] {
+		return st.Open
+	}, onDismiss)
 	a.showPopup(func() {
 		watchActionPlacement(trigger, ui.Current().Size(), dir, popup.maxHeight, popup.estimate, func(pl ui.Placement, placement *actionPlacement) {
 			popup.mount(m, a, dir, pl, placement, false)
