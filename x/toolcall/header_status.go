@@ -84,9 +84,9 @@ func (st *toolHeaderStatus) bindLabel(
 }
 
 func mountToolHeaderStatusSlot(
-	hsMemo ui.Reader[*cardcore.HeaderState], statusLabelMemo ui.Reader[string],
+	hsMemo ui.Reader[*cardcore.HeaderState],
 	splitLayer bool, revealAnim *ui.Animated, trailing, mark func(),
-) {
+) ui.Element {
 	slot := ui.Box().Style(
 		s.Width(16),
 		s.Height(16),
@@ -100,14 +100,8 @@ func mountToolHeaderStatusSlot(
 		}
 		slot.IgnoreInput(func() bool { return splitLayer && !hsMemo.Get().HasTrailing })
 		slot.AccessHidden(func() bool { return !hsMemo.Get().HasTrailing })
-		slot.Tooltip(func() string {
-			if hsMemo.Get().HasTrailing {
-				return ""
-			}
-			return statusLabelMemo.Get()
-		})
 	} else {
-		slot.IgnoreInput(splitLayer).AccessHidden(true).Tooltip(statusLabelMemo.Get)
+		slot.IgnoreInput(splitLayer).AccessHidden(true)
 	}
 
 	slot.Children(func() {
@@ -147,6 +141,7 @@ func mountToolHeaderStatusSlot(
 		}
 		markLayer.Children(mark)
 	})
+	return slot
 }
 
 func (st *toolHeaderStatus) mountSettledMark(

@@ -51,23 +51,27 @@ type PieState struct {
 	geometry  *PieGeometry
 }
 
-// PieSumExceedsLimit checks using exact rational arithmetic whether the sum of
-// positive item values exceeds MaxDrawableValue regardless of item ordering.
+// PieSumExceedsLimit compares the exact sum of positive items with MaxDrawableValue.
 func PieSumExceedsLimit(items []PieItem) bool {
-	var total, value big.Rat
-	limit := new(big.Rat).SetFloat64(MaxDrawableValue)
+	// Every finite binary64 is a multiple of 2^-1074 below 2^1024.
+	// Allow one carry bit for the addition that first crosses the limit.
+	const precision = 1074 + 1024 + 1
+	total, next := new(big.Float).SetPrec(precision), new(big.Float).SetPrec(precision)
+	var value big.Float
+	limit := big.NewFloat(MaxDrawableValue)
 	for _, item := range items {
 		if item.Value > 0 && kernelbase.IsFinite64(item.Value) {
-			total.Add(&total, value.SetFloat64(item.Value))
-			if total.Cmp(limit) > 0 {
+			next.Add(total, value.SetFloat64(item.Value))
+			if next.Cmp(limit) > 0 {
 				return true
 			}
+			total, next = next, total
 		}
 	}
 	return false
 }
 
-// Replace atomically validates and adopts items while preserving inspection and
+// Replace validates and adopts items while preserving inspection and
 // visibility by ID. When forceChange is true, identical item values still refresh
 // revision and geometry caches (for example when explicit display colors changed).
 func (s *PieState) Replace(items []PieItem, forceChange bool) (bool, error) {
@@ -100,7 +104,7 @@ func (s *PieState) Replace(items []PieItem, forceChange bool) (bool, error) {
 }
 
 func (s *PieState) replaceLegend(items []PieItem, forceChange bool) error {
-	next := TrendSnapshot{}
+	next := TrendSnapshot{Series: make([]TrendSeries, 0, len(items))}
 	if len(items) > 0 {
 		next.Points = []TrendPoint{{ID: "composition"}}
 	}
@@ -169,7 +173,7 @@ func (s *PieState) ItemVisible(id string) bool {
 	return s.Legend.SeriesVisible(id)
 }
 
-// Item looks up the underlying series entry and its index for category id.
+// Item returns a series and index. Its Values slice is borrowed read-only.
 func (s *PieState) Item(id string) (TrendSeries, int, bool) {
 	for i, item := range s.Legend.Series() {
 		if item.ID == id {
@@ -194,7 +198,7 @@ func (s *PieState) ActiveItemID(legendHighlight, selectedID string) string {
 	return ""
 }
 
-// Composition computes and caches slice geometry for the current visible items.
+// Composition returns borrowed read-only geometry until the next change. It computes and caches slice geometry for the current visible items.
 func (s *PieState) Composition(donut bool) *PieGeometry {
 	if g := s.geometry; g != nil && g.Revision == s.Legend.Revision() && g.Visibility == s.Legend.Visibility() && g.Donut == donut {
 		return g
@@ -205,7 +209,12 @@ func (s *PieState) Composition(donut bool) *PieGeometry {
 		Donut:      donut,
 		Complete:   true,
 	}
-	var values []float64
+	n := len(s.Legend.Series())
+	g.Visible = make([]string, 0, n)
+	g.IDs = make([]string, 0, n)
+	g.Indices = make([]int, 0, n)
+	values := make([]float64, 0, n)
+	var total compensatedSum
 	for i, item := range s.Legend.Series() {
 		if s.Legend.SeriesHidden(item.ID) {
 			continue
@@ -215,7 +224,7 @@ func (s *PieState) Composition(donut bool) *PieGeometry {
 		if math.IsNaN(v) {
 			g.Complete = false
 		} else {
-			g.Total += v
+			total.add(v)
 			if v > 0 {
 				g.IDs = append(g.IDs, item.ID)
 				g.Indices = append(g.Indices, i)
@@ -223,14 +232,8 @@ func (s *PieState) Composition(donut bool) *PieGeometry {
 			}
 		}
 	}
+	g.Total = total.value()
 	if g.Complete {
-		// Normalize before Pie's reciprocal so subnormal totals cannot overflow
-		// its scale factor, and very large totals keep their shares.
-		if g.Total > 0 {
-			for i := range values {
-				values[i] /= g.Total
-			}
-		}
 		// Solid pies have inner radius 0, where angular padding creates tapered
 		// V-shaped cracks. Keep solid pies flush and seamless; reserve parallel
 		// geometric gaps for donuts where inner > 0 produces uniform-width
@@ -241,7 +244,7 @@ func (s *PieState) Composition(donut bool) *PieGeometry {
 			for _, v := range values[1:] {
 				minShare = min(minShare, v)
 			}
-			pad = min(0.028, minShare*2*math.Pi*0.25)
+			pad = min(0.028, (minShare/g.Total)*2*math.Pi*0.25)
 		}
 		g.Slices = Pie(values, pad)
 	} else {
@@ -299,39 +302,35 @@ func PieInto(dst []Slice, values []float64, pad float64) []Slice {
 	if len(values) == 0 {
 		return dst[:0]
 	}
-	if math.IsNaN(pad) || math.IsInf(pad, 0) {
+	var n, largest float64
+	for _, v := range values {
+		if v > 0 && kernelbase.IsFinite64(v) {
+			n++
+			largest = max(largest, v)
+		}
+	}
+	var sum compensatedSum
+	for _, v := range values {
+		if v > 0 && kernelbase.IsFinite64(v) {
+			sum.add(v / largest)
+		}
+	}
+	if !kernelbase.IsFinite64(pad) {
 		pad = 0
 	}
-	maxV := 0.0
-	sum := 0.0
-	for _, v := range values {
-		if kernelbase.IsFinite64(v) && v > 0 {
-			maxV = max(maxV, v)
-			sum += v
-		}
-	}
-	scaleVals := 1.0
-	if math.IsInf(sum, 0) && maxV > 0 {
-		scaleVals = 1 / maxV
-		sum = 0
-		for _, v := range values {
-			if kernelbase.IsFinite64(v) && v > 0 {
-				sum += v * scaleVals
-			}
-		}
-	}
-	n := float64(len(values))
 	pad = max(0, min(pad, 2*math.Pi/max(n, 1)))
-	k := 0.0
-	if sum > 0 && kernelbase.IsFinite64(sum) {
-		k = (2*math.Pi - n*pad) / sum
-	}
+	available := 2*math.Pi - n*pad
 	dst = ResizeSlice(dst, len(values))
 	a := 0.0
 	for i, v := range values {
-		end := a + pad
-		if kernelbase.IsFinite64(v) && v > 0 {
-			end += (v * scaleVals) * k
+		if !(v > 0 && kernelbase.IsFinite64(v)) {
+			dst[i] = Slice{Start: a, End: a}
+			continue
+		}
+		end := min(2*math.Pi, a+pad+available*((v/largest)/sum.value()))
+		n--
+		if n == 0 {
+			end = 2 * math.Pi
 		}
 		dst[i] = Slice{Start: a, End: end, Pad: pad}
 		a = end
@@ -502,8 +501,7 @@ func (m *PieMotionState) StopMotion() {
 	m.Started = time.Time{}
 }
 
-// Angles returns the interpolated sector angles at progress q, reusing Current
-// without heap allocations when transitioning.
+// Angles returns interpolated angles borrowed until the next motion update.
 func (m *PieMotionState) Angles(q float64) []Slice {
 	if m.Geometry == nil {
 		return nil
@@ -524,7 +522,7 @@ func (m *PieMotionState) Angles(q float64) []Slice {
 	return m.Current
 }
 
-// Prepare retargets pie angle animation when geometry changes.
+// Prepare retargets pie angle animation for a non-nil geometry snapshot.
 func (m *PieMotionState) Prepare(now time.Time, duration time.Duration, g *PieGeometry, reduced bool) bool {
 	changed := false
 	if old := m.Geometry; old != g {

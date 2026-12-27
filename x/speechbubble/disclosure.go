@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -23,11 +24,9 @@ type preview struct {
 // identity throughout disclosure, but remain inert until fully visible.
 func (m *message) composite(custom func()) {
 	c := ui.Current()
-	hidden, active := c.WindowHidden(), c.WindowActive()
 	reduced := motion.Reduced()
 	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(4)).Role(ui.RoleGroup)
-	disabled := paintutil.EffectiveDisabled(root)
-	visible := root.InView(ui.InViewOptions{})
+	gate := overlay.TrackAvailability(root, nil, nil)
 	root.Children(func() {
 		clip := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), s.Overflow(s.Clip))
 		var content, toggle ui.Element
@@ -35,7 +34,7 @@ func (m *message) composite(custom func()) {
 			content = ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), s.Gap(theme.SpaceControl))
 		})
 		size := content.Size()
-		geometry := ui.NewMemoFunc(func() *preview {
+		geometry := readers.MemoFunc(func() *preview {
 			n := m.lines
 			sz := size.Get()
 			p := &preview{width: sz.Width, full: sz.Height}
@@ -71,10 +70,11 @@ func (m *message) composite(custom func()) {
 			p.full = normFloat32(p.full)
 			p.limit = normFloat32(p.limit)
 			p.line = normFloat32(p.line)
+			a := gate.Get()
 			return animSnap{
 				p:    p,
 				open: m.expanded.Get(),
-				snap: reduced.Get() || disabled.Get() || hidden.Get() || !active.Get() || !visible.Get(),
+				snap: reduced.Get() || a.Disabled || a.Hidden || a.Inactive || !a.InView,
 			}
 		}, func(nextRaw, prevRaw any) {
 			next := nextRaw.(animSnap)
@@ -97,12 +97,14 @@ func (m *message) composite(custom func()) {
 			}
 		})
 		content.IgnoreInput(cropped.Get).AccessHidden(cropped.Get)
-		root.Label(func() string {
-			if cropped.Get() {
-				return m.text.Get()
-			}
-			return ""
-		})
+		if custom == nil {
+			root.Label(func() string {
+				if cropped.Get() {
+					return m.text.Get()
+				}
+				return ""
+			})
+		}
 		clip.Style(s.Dynamic(func() s.Attr {
 			p := geometry.Get()
 			if cropped.Get() {
@@ -126,9 +128,7 @@ func (m *message) composite(custom func()) {
 				ui.Show(func() bool { return m.text.Get() != "" }, func() { ui.Text(m.text.Get).PreserveSpaces().Style(s.MinWidth(0)).Selectable() })
 			}
 			if m.Attachments != nil {
-				ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceControl)).Children(func() {
-					readers.Untrack(m.Attachments)
-				})
+				readers.Untrack(m.Attachments)
 			}
 		})
 		if !m.Unframed {
@@ -186,7 +186,7 @@ func (m *message) disclosure() ui.Element {
 		toggle = button.Button(label, button.Options{
 			Style: button.Style{Size: button.Small, Variant: button.Quiet},
 			Content: func() {
-				ui.Text(label).Style(theme.Style(func(t *theme.Tokens) s.Attr {
+				ui.Text(label).Style(s.MinWidth(0), s.Shrink(1), s.SingleLine(true), s.Ellipsis("…"), theme.Style(func(t *theme.Tokens) s.Attr {
 					return s.Of(s.Font(t.Typography.UIFont), s.FontSize(t.Typography.Label), s.FontWeight(s.Medium))
 				}))
 				ui.Icon(func() *ui.SVG {
@@ -194,15 +194,15 @@ func (m *message) disclosure() ui.Element {
 						return icons.ChevronUp()
 					}
 					return icons.ChevronDown()
-				}).Style(s.Size(12)).AccessHidden(true)
+				}).Style(s.Size(12), s.NoShrink(true)).AccessHidden(true)
 			},
 		}).Style(s.Height(28), s.MinHeight(28), s.Padding(2, 4), s.Gap(5), s.Justify(s.Start), theme.Style(func(t *theme.Tokens) s.Attr {
 			_ = c.Zoom()
 			font := s.Of(s.Font(t.Typography.UIFont), s.FontSize(t.Typography.Label), s.FontWeight(s.Medium))
 			w := max(c.ShapeText(m.more(), font, 0).Width, c.ShapeText(m.less(), font, 0).Width)
-			return s.Of(s.MinWidth(w+12+5+8+4), s.TextColor(t.Text.Muted), s.Hover(s.TextColor(t.Action.OnGhost)), s.Focused(s.TextColor(t.Action.OnGhost)), s.Disabled(s.TextColor(t.Disabled.Text)))
+			return s.Of(s.Width(w+12+5+8+4), s.MinWidth(0), s.MaxWidth(s.Percent(100)), s.Shrink(1), s.TextColor(t.Text.Muted), s.Hover(s.TextColor(t.Action.OnGhost)), s.Focused(s.TextColor(t.Action.OnGhost)), s.Disabled(s.TextColor(t.Disabled.Text)))
 		})).Expanded(m.expanded)
-		bindProtectedClick(toggle, nil, func() { m.expanded.Set(!m.expanded.Peek()) })
+		bindProtectedClick(toggle, m.expanded.Any, func() { m.expanded.Set(!m.expanded.Peek()) })
 		if m.AttachmentCount > 0 {
 			ui.Text(func() string {
 				return i18n.TextFor(m.locale(), "speechBubbleAttachments", map[string]any{"count": m.AttachmentCount})

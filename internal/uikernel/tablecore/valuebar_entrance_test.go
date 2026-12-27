@@ -282,9 +282,12 @@ func TestSampleEntranceLifecycleAndNonMonotonicClock(t *testing.T) {
 		t.Fatalf("mid-animation: p=%v delay=%v", pMid, delay)
 	}
 	// Non-monotonic backward clock jump must never rewind cell progress.
-	pBack, _ := SampleEntrance(&clock, true, &cell, t0.Add(100*time.Millisecond), EntranceSampleInput{
+	pBack, delay := SampleEntrance(&clock, true, &cell, t0.Add(100*time.Millisecond), EntranceSampleInput{
 		RowIndex: 2, EntranceKey: "k1", Duration: testDur, Stagger: testStagger,
 	})
+	if delay != 0 {
+		t.Errorf("active cell resumed stagger for %v", delay)
+	}
 	if pBack != pMid {
 		t.Fatalf("backward clock jump rewound progress: %v -> %v", pMid, pBack)
 	}
@@ -323,15 +326,15 @@ func TestSampleEntranceLifecycleAndNonMonotonicClock(t *testing.T) {
 	var lc EntranceCellState
 	if p, _ := SampleEntrance(&localClock, false, &lc, base, EntranceSampleInput{
 		EntranceKey: "open", Duration: testDur, ReduceMotion: true,
-	}); p != 1 || !localClock.settled {
-		t.Fatalf("unshared reduced host did not settle clock: p=%v settled=%v", p, localClock.settled)
+	}); p != 1 || !localClock["open"].settled {
+		t.Fatalf("unshared reduced host did not settle clock: p=%v settled=%v", p, localClock["open"].settled)
 	}
 
 	// WindowInstant settles shared clock even when called on a previously settled cell.
 	if p, _ := SampleEntrance(&sharedClock, true, &c0, base.Add(300*time.Millisecond), EntranceSampleInput{
 		EntranceKey: "open", Duration: testDur, WindowInstant: true,
-	}); p != 1 || !sharedClock.settled {
-		t.Fatalf("WindowInstant did not settle shared clock: p=%v settled=%v", p, sharedClock.settled)
+	}); p != 1 || !sharedClock["open"].settled {
+		t.Fatalf("WindowInstant did not settle shared clock: p=%v settled=%v", p, sharedClock["open"].settled)
 	}
 
 	// Nonpositive Duration settles immediately once stagger elapses.
@@ -435,7 +438,7 @@ func TestFormatValueBarEntranceTextAndTemplates(t *testing.T) {
 		{"01,234", 1234},
 		{"12.3", 12.351},
 		{"1," + strings.Repeat("000,", 105) + "000", 1e300}, // >309 integer digits
-		{"1" + strings.Repeat("0", 310), 1e300},             // ParseFloat range overflow
+		{"1" + strings.Repeat("0", 310), 1e300},             // >309 ungrouped integer digits
 	}
 	for _, tc := range rejected {
 		if got, anim := FormatValueBarEntranceText(tc.text, tc.value, 0.5, nil); anim || got != tc.text {
@@ -597,4 +600,104 @@ func BenchmarkValueBarNumberTemplateFormat(b *testing.B) {
 			_ = tpl.Format(text, val, 0.5)
 		}
 	})
+}
+
+func TestEntranceRemountWithMixedKeys(t *testing.T) {
+	var clock EntranceClock
+	now := time.Time{}
+	for _, key := range []string{"", "dataset"} {
+		in := EntranceSampleInput{EntranceKey: key, Duration: time.Second}
+		var cell EntranceCellState
+		SampleEntrance(&clock, true, &cell, now, in)
+		SampleEntrance(&clock, true, &cell, now.Add(time.Second), in)
+	}
+	for _, key := range []string{"", "dataset"} {
+		in := EntranceSampleInput{EntranceKey: key, Duration: time.Second}
+		if p, d := SampleEntrance(&clock, true, &EntranceCellState{}, now.Add(2*time.Second), in); p != 1 || d != 0 {
+			t.Errorf("remounted %q at (%v,%v)", key, p, d)
+		}
+	}
+}
+
+func TestEntranceAtStaggerBoundaryNeverWaitsAgain(t *testing.T) {
+	var clock EntranceClock
+	var cell EntranceCellState
+	in := EntranceSampleInput{RowIndex: 1, Duration: time.Second, Stagger: time.Second}
+	now := time.Time{}
+	SampleEntrance(&clock, true, &cell, now, in)
+	SampleEntrance(&clock, true, &cell, now.Add(time.Second), in)
+	if _, d := SampleEntrance(&clock, true, &cell, now, in); d != 0 {
+		t.Errorf("resumed stagger for %v", d)
+	}
+}
+
+func TestNumberTemplateRejectsAmbiguousReadouts(t *testing.T) {
+	for text, value := range map[string]float64{
+		"12 / ３０": 12, "１２3": 3, "٣ / 12": 12, "12۴": 12, "2.01": 2.005,
+		"9007199254740993": 9007199254740992, "9,007,199,254,740,993": 9007199254740992,
+	} {
+		if got, ok := FormatValueBarEntranceText(text, value, .5, nil); ok || got != text {
+			t.Errorf("%q became %q", text, got)
+		}
+	}
+}
+
+func TestNumberTemplateReuse(t *testing.T) {
+	var zero NumberTemplate
+	if got := zero.Format("12", 12, .5); got != "12" {
+		t.Errorf("zero template returned %q", got)
+	}
+	tpl, _ := ParseValueBarNumberTemplate("12", 12)
+	if got := tpl.Format("元", 12, .5); got != "元" {
+		t.Errorf("stale template returned %q", got)
+	}
+	for _, text := range []string{"$12 USD", "$12,000 USD"} {
+		v := 12.
+		if strings.Contains(text, ",") {
+			v = 12000
+		}
+		tpl, _ := ParseValueBarNumberTemplate(text, v)
+		prev := tpl.Format(text, v, .5)
+		if n := testing.AllocsPerRun(100, func() {
+			if got := tpl.Format(text, v, .500001); got != prev {
+				t.Fatalf("rounded readout changed to %q", got)
+			}
+		}); n != 0 {
+			t.Errorf("repeated %q allocated %g times", prev, n)
+		}
+	}
+}
+
+func TestOversizedReadout(t *testing.T) {
+	for _, text := range []string{strings.Repeat("9", 1<<20), strings.Repeat("x", 1<<16) + "12"} {
+		if n := testing.AllocsPerRun(3, func() {
+			if _, ok := ParseValueBarNumberTemplate(text, 12); ok {
+				t.Fatal("oversized text animated")
+			}
+		}); n != 0 {
+			t.Errorf("rejection allocated %g times", n)
+		}
+	}
+}
+
+func BenchmarkReadout(b *testing.B) {
+	for name, text := range map[string]string{"digits": strings.Repeat("9", 1<<20), "prefix": strings.Repeat("x", 1<<16) + "12", "grouped": "$12,000 USD"} {
+		b.Run(name, func(b *testing.B) {
+			b.ReportAllocs()
+			if name == "digits" {
+				for b.Loop() {
+					_, _ = ParseValueBarNumberTemplate(text, 12)
+				}
+				return
+			}
+			v := 12.
+			if name == "grouped" {
+				v = 12000
+			}
+			tpl, _ := ParseValueBarNumberTemplate(text, v)
+			for b.Loop() {
+				_ = tpl.Format(text, v, .5)
+			}
+		})
+	}
 }

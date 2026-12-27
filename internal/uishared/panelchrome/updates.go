@@ -1,6 +1,7 @@
 package panelchrome
 
 import (
+	"math"
 	"strings"
 
 	s "github.com/egoist/mygo/style"
@@ -110,6 +111,10 @@ func (p *Updates) BindString(field *string, changed ...func()) *ui.Signal[string
 	return value
 }
 
+func sameWidth(a, b float32) bool {
+	return a == b || math.IsNaN(float64(a)) && math.IsNaN(float64(b))
+}
+
 // PaneWidth binds a draggable pane width preview signal to *width and restores
 // unfinished drag previews on Refresh or unmount.
 func (p *Updates) PaneWidth(width *float32) (*ui.Signal[float32], func(float32)) {
@@ -121,14 +126,14 @@ func (p *Updates) PaneWidth(width *float32) (*ui.Signal[float32], func(float32))
 	cancel := func() {
 		if dragging {
 			dragging = false
-			if *width == last {
+			if sameWidth(*width, last) {
 				*width = start
 			}
 			last = *width
 			preview.Set(last)
 			return
 		}
-		if *width != last {
+		if !sameWidth(*width, last) {
 			start = *width
 			last = *width
 			preview.Set(last)
@@ -144,14 +149,14 @@ func (p *Updates) PaneWidth(width *float32) (*ui.Signal[float32], func(float32))
 		}
 	})
 	ui.Watch(preview.Get, func(v, _ float32) {
-		if v == last {
+		if sameWidth(v, last) {
 			return
 		}
 		if !dragging {
 			start = *width
 			dragging = true
 		}
-		if *width == last {
+		if sameWidth(*width, last) {
 			*width = v
 			last = v
 		}
@@ -267,12 +272,10 @@ func bindClickCore(el ui.Element, focusedEnter bool, action func()) ui.Element {
 		probe = ui.Element{}
 	})
 
-	var primaryOwned, pressCanceled, spaceOwned, spaceCanceled, blockClick bool
+	var primaryOwned, spaceOwned, spaceCanceled, blockClick bool
 	var spaceGen, blockGen uint64
 	cancelActive := func() {
-		if primaryOwned {
-			pressCanceled, primaryOwned = true, false
-		}
+		primaryOwned = false
 		if spaceOwned {
 			spaceCanceled, spaceOwned = true, false
 		}
@@ -327,20 +330,19 @@ func bindClickCore(el ui.Element, focusedEnter bool, action func()) ui.Element {
 			spaceGen++
 			blockClick, spaceOwned, spaceCanceled = false, false, false
 			primaryOwned = ev.Button == 0 && !mount.DisabledSync(el, probe)
-			pressCanceled = !primaryOwned
 		case ui.PointerCancel:
 			blockGen++
-			primaryOwned, pressCanceled, blockClick = false, false, false
+			primaryOwned, blockClick = false, false
 		case ui.PointerRelease:
 			if ev.Button != 0 {
 				primaryOwned = false
 				return
 			}
 			ui.Flush()
-			wasOwned, wasCanceled := primaryOwned, pressCanceled
-			primaryOwned, pressCanceled = false, false
+			wasOwned := primaryOwned
+			primaryOwned = false
 			blockGen++
-			if !wasOwned || wasCanceled || mount.DisabledSync(el, probe) {
+			if !wasOwned || mount.DisabledSync(el, probe) {
 				blockClick = true
 				gen := blockGen
 				c.Post(func() {

@@ -1,6 +1,7 @@
 package sidebarcore
 
 import (
+	"cmp"
 	"strconv"
 	"strings"
 
@@ -116,22 +117,26 @@ func BuildArchivedProjection(count int, recordAt func(int) ArchivedRecord, rawQu
 		rec ArchivedRecord
 		idx int
 	}
+	// Source tags sit outside the length-framed values in row IDs, so a
+	// caller-supplied ID can never impersonate a label or missing project.
+	type groupKey struct {
+		source string
+		value  string
+	}
 	type wtGroup struct {
-		key      string
 		branch   string
 		node     string
 		sessions []indexedRecord
 	}
 	type projGroup struct {
-		id       string
 		label    string
-		wtOrder  []string
-		wtByKey  map[string]*wtGroup
+		wtOrder  []groupKey
+		wtByKey  map[groupKey]*wtGroup
 		sessions []indexedRecord
 	}
 
-	var projOrder []string
-	projByID := make(map[string]*projGroup)
+	var projOrder []groupKey
+	projByKey := make(map[groupKey]*projGroup)
 	matchedCount := 0
 	liveIndices := make(map[string]int, count)
 
@@ -148,36 +153,29 @@ func BuildArchivedProjection(count int, recordAt func(int) ArchivedRecord, rawQu
 			continue
 		}
 		matchedCount++
-		pid := e.ProjectID
-		if pid == "" {
-			pid = e.ProjectLabel
+		pid := groupKey{value: e.ProjectID}
+		if e.ProjectID == "" {
+			pid = groupKey{source: "project-label:", value: e.ProjectLabel}
+			if e.ProjectLabel == "" {
+				pid = groupKey{source: "unassigned:"}
+			}
 		}
-		if pid == "" {
-			pid = "default"
-		}
-		plabel := e.ProjectLabel
-		if plabel == "" {
-			plabel = pid
-		}
-		pg := projByID[pid]
+		pg := projByKey[pid]
 		if pg == nil {
-			pg = &projGroup{id: pid, label: plabel, wtByKey: make(map[string]*wtGroup)}
-			projByID[pid] = pg
+			label := cmp.Or(e.ProjectLabel, e.ProjectID, "default")
+			pg = &projGroup{label: label, wtByKey: make(map[groupKey]*wtGroup)}
+			projByKey[pid] = pg
 			projOrder = append(projOrder, pid)
 		}
 		ir := indexedRecord{rec: e, idx: i}
 		if e.WorktreeID != "" || e.Worktree != "" {
-			wkey := e.WorktreeID
-			if wkey == "" {
-				wkey = e.Worktree
+			wkey := groupKey{value: e.WorktreeID}
+			if e.WorktreeID == "" {
+				wkey = groupKey{source: "branch:", value: e.Worktree}
 			}
 			wg := pg.wtByKey[wkey]
 			if wg == nil {
-				branch := e.Worktree
-				if branch == "" {
-					branch = wkey
-				}
-				wg = &wtGroup{key: wkey, branch: branch, node: e.Node}
+				wg = &wtGroup{branch: cmp.Or(e.Worktree, e.WorktreeID), node: e.Node}
 				pg.wtByKey[wkey] = wg
 				pg.wtOrder = append(pg.wtOrder, wkey)
 			}
@@ -221,8 +219,8 @@ func BuildArchivedProjection(count int, recordAt func(int) ArchivedRecord, rawQu
 	}
 
 	for _, pid := range projOrder {
-		pg := projByID[pid]
-		projRowID := ArchivedProjectRowID(pid)
+		pg := projByKey[pid]
+		projRowID := pid.source + ArchivedProjectRowID(pid.value)
 		projMeta := ArchivedRowMeta{
 			Kind:       ArchivedRowProject,
 			Label:      pg.label,
@@ -232,7 +230,7 @@ func BuildArchivedProjection(count int, recordAt func(int) ArchivedRecord, rawQu
 
 		for _, wkey := range pg.wtOrder {
 			wg := pg.wtByKey[wkey]
-			wtRowID := ArchivedWorktreeRowID(pid, wkey)
+			wtRowID := pid.source + wkey.source + ArchivedWorktreeRowID(pid.value, wkey.value)
 			wtMeta := ArchivedRowMeta{
 				Kind:       ArchivedRowWorktree,
 				Label:      wg.branch,

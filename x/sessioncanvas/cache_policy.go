@@ -4,6 +4,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/panelchrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -81,28 +82,6 @@ type CachePolicyLabels struct {
 	KeepWarm prop.Text
 }
 
-type cachePolicyResolvedLabels struct {
-	control           string
-	enableAutoCompact string
-	enableKeepWarm    string
-	toggleOffTooltip  string
-	menuTooltip       string
-	autoCompact       string
-	keepWarm          string
-}
-
-func (l CachePolicyLabels) resolve() cachePolicyResolvedLabels {
-	return cachePolicyResolvedLabels{
-		control:           panelchrome.ResolvePropText(l.Control, "Cache policy"),
-		enableAutoCompact: panelchrome.ResolvePropText(l.EnableAutoCompact, "Enable auto compact"),
-		enableKeepWarm:    panelchrome.ResolvePropText(l.EnableKeepWarm, "Enable keep warm"),
-		toggleOffTooltip:  panelchrome.ResolvePropText(l.ToggleOffTooltip, "Disable cache policy"),
-		menuTooltip:       panelchrome.ResolvePropText(l.MenuTooltip, "Choose cache policy"),
-		autoCompact:       panelchrome.ResolvePropText(l.AutoCompact, "Auto compact"),
-		keepWarm:          panelchrome.ResolvePropText(l.KeepWarm, "Keep warm"),
-	}
-}
-
 // CachePolicyOptions configures a compact icon-only split toggle for session
 // cache policies. Mode is host-owned; OnChange receives requested mode updates.
 // Disable the control using native Element.Disabled on the returned element or
@@ -168,9 +147,9 @@ func CachePolicyControl(state *CachePolicyState, o CachePolicyOptions) ui.Elemen
 		DimDisabled(false)
 
 	tokens := paintutil.ObserveTheme(root)
-	disabled := paintutil.EffectiveDisabled(root)
+	gate := overlay.TrackAvailability(root, nil, nil)
+	disabled := ui.NewMemo(func() bool { return gate.Get().Disabled })
 	disProbe := paintutil.DisabledProbe(root)
-	hidden := c.WindowHidden()
 
 	readMode := func() CachePolicyMode {
 		state.updates.Changes()
@@ -179,37 +158,23 @@ func CachePolicyControl(state *CachePolicyState, o CachePolicyOptions) ui.Elemen
 		}
 		return CachePolicyOff
 	}
-	initMode := CachePolicyOff
-	if o.Mode != nil {
-		initMode = ui.Untrack(o.Mode)
-	}
-	if initMode == CachePolicyAutoCompact || initMode == CachePolicyKeepWarm {
-		state.preferred = initMode
-	}
 	preferredSig := ui.NewSignal(cachePolicyPreferredOrDefault(state.preferred)).OwnedWrite()
 	open := state.updates.BindBool(&state.MenuOpen)
-
-	readers.WatchInt(func() int {
-		return cachePolicyModeCode(readMode())
-	}, func(next, _ int) {
+	readers.WatchInt(func() int { return cachePolicyModeCode(readMode()) }, func(next, _ int) {
 		switch next {
 		case 1:
 			state.preferred = CachePolicyAutoCompact
-			preferredSig.Set(CachePolicyAutoCompact)
 		case 2:
 			state.preferred = CachePolicyKeepWarm
-			preferredSig.Set(CachePolicyKeepWarm)
+		default:
+			return
 		}
-	})
-
-	readers.WatchUint64(func() uint64 { return state.updates.Changes() }, func(_, _ uint64) {
-		if pref := cachePolicyPreferredOrDefault(state.preferred); preferredSig.Peek() != pref {
-			preferredSig.Set(pref)
-		}
+		preferredSig.Set(state.preferred)
 	})
 
 	readers.WatchBool(func() bool {
-		return disabled.Get() || hidden.Get()
+		a := gate.Get()
+		return a.Disabled || a.Hidden
 	}, func(unavailable, _ bool) {
 		if unavailable && (open.Peek() || state.MenuOpen) {
 			state.MenuOpen = false
@@ -310,29 +275,26 @@ func CachePolicyControl(state *CachePolicyState, o CachePolicyOptions) ui.Elemen
 		}))
 	}
 
+	auto := panelchrome.PropTextOr(o.Labels.AutoCompact, "Auto compact")
+	warm := panelchrome.PropTextOr(o.Labels.KeepWarm, "Keep warm")
+	off := panelchrome.PropTextOr(o.Labels.ToggleOffTooltip, "Disable cache policy")
 	toggleLabel := func() string {
-		labels := o.Labels.resolve()
-		m := readMode()
-		if isActive(m) {
-			return labels.toggleOffTooltip
+		if isActive(readMode()) {
+			return off()
 		}
 		if preferredSig.Get() == CachePolicyKeepWarm {
-			return labels.enableKeepWarm
+			return panelchrome.ResolvePropText(o.Labels.EnableKeepWarm, "Enable keep warm")
 		}
-		return labels.enableAutoCompact
+		return panelchrome.ResolvePropText(o.Labels.EnableAutoCompact, "Enable auto compact")
 	}
 	toggleTooltip := func() string {
-		labels := o.Labels.resolve()
 		switch readMode() {
 		case CachePolicyAutoCompact:
-			return labels.autoCompact + " · " + labels.toggleOffTooltip
+			return auto() + " · " + off()
 		case CachePolicyKeepWarm:
-			return labels.keepWarm + " · " + labels.toggleOffTooltip
+			return warm() + " · " + off()
 		}
-		if preferredSig.Get() == CachePolicyKeepWarm {
-			return labels.enableKeepWarm
-		}
-		return labels.enableAutoCompact
+		return toggleLabel()
 	}
 	menuTooltip := panelchrome.PropTextOr(o.Labels.MenuTooltip, "Choose cache policy")
 
@@ -353,7 +315,13 @@ func CachePolicyControl(state *CachePolicyState, o CachePolicyOptions) ui.Elemen
 			},
 		}).Key("toggle").Tooltip(toggleTooltip)
 		styleSplitPart(toggleBtn, true)
-		panelchrome.BindClick(toggleBtn, func() {
+		bindSessionAction(toggleBtn, gate, func() int {
+			if code := cachePolicyModeCode(readMode()); code != 0 {
+				return code
+			}
+			// Off targets the remembered strategy on the next activation.
+			return 2 + cachePolicyModeCode(preferredSig.Get())
+		}, func() {
 			state.MenuOpen = false
 			open.Set(false)
 			if o.OnChange == nil {
@@ -393,31 +361,31 @@ func CachePolicyControl(state *CachePolicyState, o CachePolicyOptions) ui.Elemen
 		})
 		blocked := mount.GuardSelfRelease(parts.Trigger)
 		readers.WatchBool(open.Get, func(v, _ bool) {
-			if v && (hidden.Peek() || mount.DisabledSync(root, disProbe) || mount.DisabledSync(parts.Trigger, trigProbe) || blocked()) {
+			if v && (gate.Peek().Hidden || mount.DisabledSync(root, disProbe) || mount.DisabledSync(parts.Trigger, trigProbe) || blocked()) {
 				state.MenuOpen = false
 				open.Set(false)
 			}
 		})
 		styleSplitPart(parts.Trigger, false)
 
+		autoSelected := ui.NewMemo(func() bool { return preferredSig.Get() == CachePolicyAutoCompact })
+		warmSelected := ui.NewMemo(func() bool { return preferredSig.Get() == CachePolicyKeepWarm })
 		menu.BuildPopup(parts, func() []menu.MenuGroup {
-			labels := o.Labels.resolve()
-			pref := preferredSig.Get()
 			return []menu.MenuGroup{
 				{
 					ID: "cache-policy",
 					Items: []menu.Entry{
 						{
 							ID:       string(CachePolicyAutoCompact),
-							Label:    labels.autoCompact,
+							Label:    auto(),
 							Icon:     icons.FoldVertical(),
-							Selected: ui.NewSignal(pref == CachePolicyAutoCompact),
+							Selected: autoSelected,
 						},
 						{
 							ID:       string(CachePolicyKeepWarm),
-							Label:    labels.keepWarm,
+							Label:    warm(),
 							Icon:     icons.Flame(),
-							Selected: ui.NewSignal(pref == CachePolicyKeepWarm),
+							Selected: warmSelected,
 						},
 					},
 				},
@@ -426,13 +394,13 @@ func CachePolicyControl(state *CachePolicyState, o CachePolicyOptions) ui.Elemen
 			Label:     menuTooltip,
 			Placement: menu.BelowEnd,
 			OnAction: func(id string) {
-				if hidden.Peek() || mount.DisabledSync(root, disProbe) || mount.DisabledSync(parts.Trigger, trigProbe) {
+				if gate.Peek().Hidden || mount.DisabledSync(root, disProbe) || mount.DisabledSync(parts.Trigger, trigProbe) {
 					return
 				}
 				next := CachePolicyMode(id)
 				state.MenuOpen = false
 				open.Set(false)
-				if next == CachePolicyAutoCompact || next == CachePolicyKeepWarm {
+				if !isActive(ui.Untrack(readMode)) && (next == CachePolicyAutoCompact || next == CachePolicyKeepWarm) {
 					state.preferred = next
 					preferredSig.Set(next)
 				}

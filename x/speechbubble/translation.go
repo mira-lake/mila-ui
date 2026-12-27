@@ -3,8 +3,10 @@ package speechbubble
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/buttonface"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -17,7 +19,7 @@ import (
 // and performs no I/O.
 type TranslationToggleOptions struct {
 	// ShowingOriginal reports whether the message is currently displaying the
-	// original (untranslated) language view. When false, the translated view is active.
+	// original text. The toggle is pressed when ShowingOriginal is false.
 	ShowingOriginal prop.Bool
 	// ShowOriginalLabel overrides the button label and tooltip when translated text is active.
 	ShowOriginalLabel prop.Text
@@ -33,16 +35,16 @@ type TranslationToggleOptions struct {
 // bubble or reply between translated and original views using the shared
 // languages glyph. By default it uses an expanding icon button that rests as a
 // compact icon and reveals its action label smoothly on hover or keyboard
-// focus, matching turn footer controls such as RoundMetrics. Place it inside
+// focus without resizing the action row. Place it inside
 // Options.Actions or a turn action bar so user bubbles and assistant replies
 // follow the same interaction pattern.
 func TranslationToggle(o TranslationToggleOptions) ui.Element {
 	c := ui.Current()
 	locale := func() string { return i18n.ResolveLocaleIn(c) }
-	showingOriginal := func() bool { return prop.ReadBool(o.ShowingOriginal) }
+	showingTranslated := func() bool { return !prop.ReadBool(o.ShowingOriginal) }
 
 	label := func() string {
-		if showingOriginal() {
+		if !showingTranslated() {
 			if custom := prop.ReadText(o.ShowTranslatedLabel); custom != "" {
 				return custom
 			}
@@ -62,20 +64,38 @@ func TranslationToggle(o TranslationToggleOptions) ui.Element {
 				Variant:  button.Quiet,
 				Size:     button.Compact,
 				IconOnly: true,
-				Selected: showingOriginal,
 			},
 		})
-		el.Tooltip(label)
 	} else {
-		el = button.ExpandingIconButton(label, icons.Languages(), button.Style{
-			Variant: button.Quiet,
-			Size:    button.Small,
+		// Only the resting icon participates in the footer's width budget.
+		slot := ui.Row().Style(s.Size(button.Small.Height()), s.NoShrink(true), s.ZIndex(1))
+		bounds := overlay.WatchAnchorLayout(slot).Bounds()
+		towardStart := ui.NewMemo(func() bool {
+			r := bounds.Get()
+			right := r.X+r.W/2 > c.Size().Get().Width/2
+			return right != (c.Direction() == ui.RightToLeft)
+		})
+		slot.Children(func() {
+			el = button.ExpandingIconButton(label, icons.Languages(), button.Style{
+				Variant: button.Quiet,
+				Size:    button.Small,
+			}).Style(s.Position(s.Absolute), s.Top(0))
+			el.Style(s.Dynamic(func() s.Attr {
+				if towardStart.Get() {
+					// Move the label's trailing space to its leading edge
+					// without moving the icon or widening the hit area.
+					return s.Of(s.InsetEnd(0), s.Reverse(true),
+						s.PaddingStart(theme.SpaceInline), s.GapX(-theme.SpaceInline))
+				}
+				return s.InsetStart(0)
+			}))
 		})
 	}
 
 	tokens := theme.TokensOf()
+	buttonface.BindToggle(el, showingTranslated)
 	el.Style(s.Dynamic(func() s.Attr {
-		if !showingOriginal() {
+		if !showingTranslated() {
 			return s.Of()
 		}
 		tok := tokens.Get()
@@ -91,7 +111,7 @@ func TranslationToggle(o TranslationToggleOptions) ui.Element {
 	if o.OnToggle != nil {
 		btn := el
 		ui.OnCleanup(func() { btn = ui.Element{} })
-		el.OnClick(func() {
+		bindProtectedClick(el, func() any { return showingTranslated() }, func() {
 			if !o.IconOnly && btn.Valid() && btn.Focused() && !btn.FocusVisible() {
 				mount.Blur(btn)
 			}

@@ -77,3 +77,31 @@ func TestCollabHoverCardTypedToneAndFields(t *testing.T) {
 		t.Fatalf("expected Completed subtitle; got %v", tt.Texts())
 	}
 }
+
+func TestCollabCompletionWithoutSubtitle(t *testing.T) {
+	data := ui.NewSignal(session.CollabHoverData{Title: "Worker", Locale: "en", StatusText: "Running"})
+	h := testkit.New(t, func() { session.CollabHoverCard(data.Get) }, testkit.WithSize(320, 200))
+	for _, tc := range []struct{ locale, status, summary, want string }{
+		{"en", "", "Completed", "Completed"},
+		{"en", "Finished", "", "Finished"},
+		{"en", "   ", "", "Completed"},
+		{"zh-Hans", "", "已完成", "已完成"},
+	} {
+		data.Set(session.CollabHoverData{Title: "Worker", Locale: tc.locale, Completed: true, StatusText: tc.status, Summary: tc.summary})
+		h.Frame()
+		visible, accessible := 0, 0
+		for _, text := range h.Texts() {
+			if text == tc.want {
+				visible++
+			}
+		}
+		for _, node := range h.AccessAll() {
+			if node.Name == tc.want {
+				accessible++
+			}
+		}
+		if visible != 1 || accessible != 1 {
+			t.Errorf("%+v: visible=%d accessible=%d", tc, visible, accessible)
+		}
+	}
+}

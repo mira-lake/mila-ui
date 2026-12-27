@@ -507,8 +507,15 @@ func Layout(o Options, slots Slots) ui.Element {
 						}),
 					)
 
-				navOpenMemo := ui.NewMemo(func() bool { return layoutMemo.Get().plan.ShowA })
-				toolOpenMemo := ui.NewMemo(func() bool { return layoutMemo.Get().plan.ShowC })
+				// Single panes show their content without claiming a split width or divider.
+				navOpenMemo := ui.NewMemo(func() bool {
+					lf := layoutMemo.Get()
+					return lf.plan.ShowA || lf.pane == PaneNavigation
+				})
+				toolOpenMemo := ui.NewMemo(func() bool {
+					lf := layoutMemo.Get()
+					return lf.plan.ShowC || lf.pane == PaneTool
+				})
 
 				navRailSig := ui.NewSignal(ui.Element{}).OwnedWrite()
 				toolRailSig := ui.NewSignal(ui.Element{}).OwnedWrite()
@@ -540,16 +547,19 @@ func Layout(o Options, slots Slots) ui.Element {
 					toolFittedBits uint32
 				}
 				snapInit := false
-				readers.WatchAny(func() any {
+				var nextSnap, lastSnap snapKey
+				readers.Watch(func() bool {
 					lf := layoutMemo.Get()
-					return snapKey{
+					nextSnap = snapKey{
 						widthBits:      math.Float32bits(lf.plan.WorkspaceWidth),
 						minPane:        lf.minPane,
 						pane:           lf.corePane,
 						navFittedBits:  math.Float32bits(lf.plan.Bounded.NavIndependentFitted),
 						toolFittedBits: math.Float32bits(lf.plan.Bounded.ToolIndependentFitted),
 					}
-				}, func(_, _ any) {
+					return nextSnap == lastSnap
+				}, func() {
+					lastSnap = nextSnap
 					if !snapInit {
 						snapInit = true
 						return
@@ -559,13 +569,12 @@ func Layout(o Options, slots Slots) ui.Element {
 				})
 
 				coord := &workbenchRevealCoord{}
-				stepMemo := ui.NewMemoFunc(func() *splitcore.RevealStep {
+				stepVersion := readers.VersionMemo(func() bool {
 					lf := layoutMemo.Get()
 					navF := navReveal.Frame().Get()
 					toolF := toolReveal.Frame().Get()
-					if coord.hasStep && (navF.Open != lf.plan.ShowA || toolF.Open != lf.plan.ShowC) {
-						value := coord.lastStep
-						return &value
+					if coord.hasStep && (navF.Open != navOpenMemo.Get() || toolF.Open != toolOpenMemo.Get()) {
+						return false
 					}
 					plan := coord.core.Prepare(splitcore.RevealPrepareInput{
 						Width:        lf.plan.WorkspaceWidth,
@@ -584,16 +593,28 @@ func Layout(o Options, slots Slots) ui.Element {
 						ToolActive:   toolF.Active,
 						ToolProgress: toolF.Progress,
 					})
+					changed := !coord.hasStep || step != coord.lastStep
 					coord.hasStep = true
 					coord.lastStep = step
-					return &step
-				}, func(a, b *splitcore.RevealStep) bool { return *a == *b })
+					return changed
+				})
+				readStep := func() splitcore.RevealStep {
+					stepVersion.Get()
+					return coord.lastStep
+				}
 
-				placeMemo := ui.NewMemoFunc(func() *splitcore.ShellPlacement {
+				var placement splitcore.ShellPlacement
+				placeVersion := readers.VersionMemo(func() bool {
 					lf := layoutMemo.Get()
-					value := splitcore.PlanShellPlacement(stepMemo.Get().Cur, lf.plan.HeaderHeight, lf.corePane)
-					return &value
-				}, func(a, b *splitcore.ShellPlacement) bool { return *a == *b })
+					next := splitcore.PlanShellPlacement(readStep().Cur, lf.plan.HeaderHeight, lf.corePane)
+					changed := next != placement
+					placement = next
+					return changed
+				})
+				readPlacement := func() splitcore.ShellPlacement {
+					placeVersion.Get()
+					return placement
+				}
 
 				wsRoot.Children(func() {
 					var navRailEl, toolRailEl ui.Element
@@ -605,16 +626,17 @@ func Layout(o Options, slots Slots) ui.Element {
 						toolCol = onToolCollapse
 					}
 
+					navLabel := ui.NewMemo(i18n.Live(c, "splitNavigationDivider"))
 					navArmed := seamdivider.Render(seamdivider.Options{
 						Key: "navigation-rail",
 						Ref: &navRailEl,
 						Read: func() seamdivider.Spec {
 							lf := layoutMemo.Get()
-							step := stepMemo.Get()
+							step := readStep()
 							navSeamX, _ := step.Cur.SeamPositions()
 							return seamdivider.Spec{
-								Label:             i18n.TextFor(i18n.ResolveLocaleIn(c), "splitNavigationDivider", nil),
-								Visible:           lf.plan.ShowA && lf.plan.Bounded.Alloc.Draggable,
+								Label:             navLabel.Get(),
+								Visible:           lf.plan.ShowA && lf.plan.Bounded.Alloc.Draggable && step.Cur.AGap > 0,
 								HideVisual:        step.HideNavVisual,
 								SeamX:             navSeamX,
 								TopInset:          0,
@@ -635,16 +657,17 @@ func Layout(o Options, slots Slots) ui.Element {
 						},
 					})
 
+					toolLabel := ui.NewMemo(i18n.Live(c, "splitToolDivider"))
 					toolArmed := seamdivider.Render(seamdivider.Options{
 						Key: "tool-rail",
 						Ref: &toolRailEl,
 						Read: func() seamdivider.Spec {
 							lf := layoutMemo.Get()
-							step := stepMemo.Get()
+							step := readStep()
 							_, toolSeamX := step.Cur.SeamPositions()
 							return seamdivider.Spec{
-								Label:             i18n.TextFor(i18n.ResolveLocaleIn(c), "splitToolDivider", nil),
-								Visible:           lf.plan.ShowC && lf.plan.Bounded.Alloc.Draggable,
+								Label:             toolLabel.Get(),
+								Visible:           lf.plan.ShowC && lf.plan.Bounded.Alloc.Draggable && step.Cur.CGap > 0,
 								HideVisual:        step.HideToolVisual,
 								SeamX:             toolSeamX,
 								TopInset:          lf.plan.HeaderHeight,
@@ -684,7 +707,7 @@ func Layout(o Options, slots Slots) ui.Element {
 								s.BorderWidth(0, 0, 1, 0),
 								s.Dynamic(func() s.Attr {
 									p := layoutMemo.Get().plan
-									pl := placeMemo.Get()
+									pl := readPlacement()
 									tok := tokens.Get()
 									return s.Of(
 										s.InsetStart(pl.C2Start),
@@ -712,7 +735,7 @@ func Layout(o Options, slots Slots) ui.Element {
 							s.ZIndex(1),
 							s.Dynamic(func() s.Attr {
 								lf := layoutMemo.Get()
-								pl := placeMemo.Get()
+								pl := readPlacement()
 								if lf.plan.All {
 									return s.Of(s.Top(pl.NavTop), s.Width(pl.NavHostWidth))
 								}
@@ -721,7 +744,7 @@ func Layout(o Options, slots Slots) ui.Element {
 						).
 						Hidden(func() bool {
 							lf := layoutMemo.Get()
-							return !lf.plan.All && placeMemo.Get().HideNavHost
+							return !lf.plan.All && readPlacement().HideNavHost
 						}).
 						Children(func() {
 							renderWorkbenchSidePane(
@@ -730,7 +753,7 @@ func Layout(o Options, slots Slots) ui.Element {
 								navReveal,
 								func() splitcore.SidePanePlan {
 									lf := layoutMemo.Get()
-									step := stepMemo.Get()
+									step := readStep()
 									frame := navReveal.Frame().Get()
 									return splitcore.PlanSidePane(splitcore.SidePaneInput{
 										SinglePane:      lf.pane == PaneNavigation,
@@ -751,7 +774,7 @@ func Layout(o Options, slots Slots) ui.Element {
 								tokens,
 								func() workbenchGapFrame {
 									lf := layoutMemo.Get()
-									step := stepMemo.Get()
+									step := readStep()
 									return workbenchGapFrame{
 										all:     lf.plan.All,
 										width:   step.Cur.AGap,
@@ -774,12 +797,12 @@ func Layout(o Options, slots Slots) ui.Element {
 							s.Align(s.Stretch),
 							s.ZIndex(1),
 							s.Dynamic(func() s.Attr {
-								pl := placeMemo.Get()
+								pl := readPlacement()
 								return s.Of(s.Top(pl.BCTop), s.InsetStart(pl.C2Start))
 							}),
 						).
 						Hidden(func() bool {
-							return placeMemo.Get().HideBC
+							return readPlacement().HideBC
 						}).
 						Children(func() {
 							ui.Column().
@@ -790,19 +813,19 @@ func Layout(o Options, slots Slots) ui.Element {
 									s.Dynamic(func() s.Attr {
 										lf := layoutMemo.Get()
 										if lf.plan.All {
-											return s.Of(s.Width(placeMemo.Get().BWidth), s.Shrink(0))
+											return s.Of(s.Width(readPlacement().BWidth), s.Shrink(0))
 										}
 										return s.Grow(1)
 									}),
 								).
 								Hidden(func() bool {
-									return placeMemo.Get().HideB
+									return readPlacement().HideB
 								}).
 								Children(func() {
 									renderShellConversation(
 										func() shellCardsFrame {
 											lf := layoutMemo.Get()
-											pl := placeMemo.Get()
+											pl := readPlacement()
 											bW := lf.plan.WorkspaceWidth
 											if lf.plan.All {
 												bW = pl.BWidth
@@ -823,7 +846,7 @@ func Layout(o Options, slots Slots) ui.Element {
 								tokens,
 								func() workbenchGapFrame {
 									lf := layoutMemo.Get()
-									step := stepMemo.Get()
+									step := readStep()
 									return workbenchGapFrame{
 										all:     lf.plan.All,
 										width:   step.Cur.CGap,
@@ -839,7 +862,7 @@ func Layout(o Options, slots Slots) ui.Element {
 								toolReveal,
 								func() splitcore.SidePanePlan {
 									lf := layoutMemo.Get()
-									step := stepMemo.Get()
+									step := readStep()
 									frame := toolReveal.Frame().Get()
 									return splitcore.PlanSidePane(splitcore.SidePaneInput{
 										SinglePane:      lf.pane == PaneTool,
@@ -876,10 +899,6 @@ type shellCardsFrame struct {
 }
 
 func renderShellConversation(readCards func() shellCardsFrame, slots Slots) {
-	cardsMemo := ui.NewMemoFunc(func() *shellCardsFrame {
-		v := readCards()
-		return &v
-	}, func(a, b *shellCardsFrame) bool { return *a == *b })
 	ui.Box().
 		Key("conversation-surface").
 		Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Overflow(s.Clip)).
@@ -904,12 +923,14 @@ func renderShellConversation(readCards func() shellCardsFrame, slots Slots) {
 					s.MinHeight(0),
 					s.ZIndex(2),
 					s.Dynamic(func() s.Attr {
-						return s.Top(cardsMemo.Get().topInset)
+						// Clip at the height cap, leaving room above the cards for shadows.
+						inset := readCards().topInset
+						return s.Of(s.Top(inset), s.ClipInset(s.Inset{Top: -inset}))
 					}),
 				).
 				PassThrough(true).
 				Hidden(func() bool {
-					return cardsMemo.Get().closed
+					return readCards().closed
 				}).
 				Children(func() {
 					b2 := ui.Column().
@@ -923,7 +944,7 @@ func renderShellConversation(readCards func() shellCardsFrame, slots Slots) {
 							s.MinWidth(0),
 							s.MinHeight(0),
 							s.Dynamic(func() s.Attr {
-								cf := cardsMemo.Get()
+								cf := readCards()
 								effMaxW := cf.maxWidth
 								if pct := cf.bWidth * 0.9; pct >= 0 && pct < effMaxW {
 									effMaxW = pct

@@ -90,7 +90,7 @@ type BarState struct {
 }
 
 // Replace atomically validates and adopts categories, series, and targets.
-// When forceChange is true, identical data still refreshes revision and caches.
+// When forceChange is true, identical data still refreshes the bar revision.
 func (s *BarState) Replace(categories []BarCategory, series []TrendSeries, targets []BarTarget, forceChange bool) (bool, error) {
 	points := s.Trend.Points()
 	revision := s.Trend.Revision()
@@ -128,10 +128,10 @@ func (s *BarState) Replace(categories []BarCategory, series []TrendSeries, targe
 			return false, err
 		}
 	}
-	if _, err := s.Trend.Replace(TrendSnapshot{Points: points, Series: series}, forceChange); err != nil {
+	if _, err := s.Trend.Replace(TrendSnapshot{Points: points, Series: series}, false); err != nil {
 		return false, fmt.Errorf("bar chart: %w", err)
 	}
-	if revision == s.Trend.Revision() && sameTargets {
+	if !forceChange && revision == s.Trend.Revision() && sameTargets {
 		return false, nil
 	}
 	s.Revision++
@@ -473,9 +473,10 @@ type BarReadoutOrderKey struct {
 // BarReadoutOrderCache caches sorted or stacked series index order across frames
 // while reusing its backing slice without steady-state allocations.
 type BarReadoutOrderCache struct {
-	Valid   bool
-	Key     BarReadoutOrderKey
-	Indices []int
+	Valid    bool
+	Key      BarReadoutOrderKey
+	Indices  []int
+	complete bool
 }
 
 // Clear resets the cached readout ordering and releases its backing slice.
@@ -490,7 +491,8 @@ func (cache *BarReadoutOrderCache) Clear() {
 
 // SeriesIndices returns visible series indices for category index, either sorted
 // descending by value (omitting zeros on complete categories, NaNs last) or in
-// forward/reverse-stack order.
+// forward/reverse-stack order. The comparable owner identifies the chart.
+// The returned slice is borrowed until the next call.
 func (cache *BarReadoutOrderCache) SeriesIndices(
 	owner any,
 	state *BarState,
@@ -507,10 +509,11 @@ func (cache *BarReadoutOrderCache) SeriesIndices(
 		SortByValue:  sortByValue,
 		ReverseStack: reverseStack,
 	}
-	if cache.Valid && cache.Key == key {
+	complete := g != nil && index >= 0 && index < len(g.Complete) && g.Complete[index]
+	if cache.Valid && cache.Key == key && cache.complete == complete {
 		return cache.Indices
 	}
-	complete := g != nil && index >= 0 && index < len(g.Complete) && g.Complete[index]
+	cache.complete = complete
 	out := cache.Indices[:0]
 	seriesList := s.Series()
 	if sortByValue && index >= 0 && index < len(s.Points()) {

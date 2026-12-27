@@ -40,7 +40,12 @@ func (r *workspaceRow) label() string {
 		branch = d.wt.Branch
 	}
 	needBranch, needWorkers, wrapUnread, needPaused := sidebarcore.SessionLabelFlags(branch, r.v.o.HideWorkerBadges, sess.ActiveWorkers, sidebarcore.SessionTone(sess.Status.Tone), d.unread, sess.Status.QueuePaused)
-	parts := sidebarcore.SessionLabelParts{Title: sess.Title, StatusText: i18n.SessionStatusTextFor(loc, string(sess.Status.Tone))}
+	parts := sidebarcore.SessionLabelParts{Title: sess.Title, StatusText: sess.Status.Label}
+	if parts.StatusText == "" {
+		parts.StatusText = i18n.SessionStatusTextFor(loc, string(sess.Status.Tone))
+	} else {
+		wrapUnread = d.unread
+	}
 	if needBranch {
 		parts.BranchText = i18n.TextFor(loc, "sessionWorktreeBranch", map[string]any{"branch": branch})
 	}

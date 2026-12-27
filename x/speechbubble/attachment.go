@@ -8,7 +8,9 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -39,21 +41,52 @@ type AttachmentOptions struct {
 	Unavailable prop.Bool
 }
 
-func attachmentGlyph(name string, tok *theme.Tokens) (*ui.SVG, theme.Tone, string) {
-	glyph, tone, format := icons.File(), tok.Accent.Amber, ""
+const (
+	fileGeneric = iota
+	filePDF
+	fileDocument
+	fileImage
+	fileCode
+	fileArchive
+)
+
+func attachmentKind(name string) int {
 	switch strings.ToLower(path.Ext(name)) {
 	case ".pdf":
-		glyph, tone, format = icons.FileText(), tok.Accent.Rose, "PDF"
+		return filePDF
 	case ".doc", ".docx", ".txt", ".md", ".rtf", ".odt":
-		glyph, tone = icons.FileText(), tok.Accent.Blue
+		return fileDocument
 	case ".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg", ".heic":
-		glyph, tone = icons.FileImage(), tok.Accent.Purple
+		return fileImage
 	case ".json", ".csv", ".xls", ".xlsx":
-		glyph, tone = icons.FileCode(), tok.Accent.Green
+		return fileCode
 	case ".zip", ".tar", ".gz", ".7z":
-		glyph = icons.FileArchive()
+		return fileArchive
 	}
-	return glyph, tone, format
+	return fileGeneric
+}
+
+func attachmentTone(kind int, tok *theme.Tokens) theme.Tone {
+	switch kind {
+	case filePDF:
+		return tok.Accent.Rose
+	case fileDocument:
+		return tok.Accent.Blue
+	case fileImage:
+		return tok.Accent.Purple
+	case fileCode:
+		return tok.Accent.Green
+	}
+	return tok.Accent.Amber
+}
+
+var attachmentIcons = [...]func() *ui.SVG{
+	fileGeneric:  icons.File,
+	filePDF:      icons.FileText,
+	fileDocument: icons.FileText,
+	fileImage:    icons.FileImage,
+	fileCode:     icons.FileCode,
+	fileArchive:  icons.FileArchive,
 }
 
 // Attachment renders a sent file with a 40-DIP preview. Use the returned
@@ -66,17 +99,16 @@ func Attachment(o AttachmentOptions) ui.Element {
 	reduced := motion.Reduced()
 
 	fallbackGlyph := func() {
+		kind := ui.NewMemo(func() int { return attachmentKind(name.Get()) })
 		ui.Column().Style(
 			s.Size(40), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center), s.Gap(2),
 			theme.Style(func(t *theme.Tokens) s.Attr {
-				_, tone, _ := attachmentGlyph(name.Get(), t)
-				tone = t.TintTone(tone, o.IconTint)
+				tone := t.TintTone(attachmentTone(kind.Get(), t), o.IconTint)
 				return s.Of(s.Radius(t.Radius.Control), s.Background(tone.Surface), s.TextColor(tone.Text), s.Disabled(s.Background(t.Disabled.Surface), s.TextColor(t.Disabled.Icon)))
 			}),
 		).AccessHidden(true).Children(func() {
-			ui.Icon(func() *ui.SVG { g, _, _ := attachmentGlyph(name.Get(), tokens.Get()); return g }).Style(s.Size(16))
-			format := func() string { _, _, f := attachmentGlyph(name.Get(), tokens.Get()); return f }
-			ui.Text(format).Hidden(func() bool { return format() == "" }).Style(s.FontSize(8), s.FontWeight(s.Semibold), s.LineHeight(1))
+			ui.Icon(func() *ui.SVG { return attachmentIcons[kind.Get()]() }).Style(s.Size(16))
+			ui.Text("PDF").Hidden(func() bool { return kind.Get() != filePDF }).Style(s.FontSize(8), s.FontWeight(s.Semibold), s.LineHeight(1))
 		})
 	}
 
@@ -111,7 +143,7 @@ func Attachment(o AttachmentOptions) ui.Element {
 	var card ui.Element
 	if o.OnOpen != nil {
 		card = button.Button(name.Get, button.Options{Style: button.Style{Variant: button.Quiet}, Content: content})
-		bindProtectedClick(card, nil, o.OnOpen)
+		bindProtectedClick(card, name.Any, o.OnOpen)
 	} else {
 		card = ui.Row().Role(ui.RoleGroup).Label(name.Get).Children(content)
 	}
@@ -145,35 +177,31 @@ func Attachment(o AttachmentOptions) ui.Element {
 	)
 }
 
-// bindProtectedClick rejects clicks from mid-press disable, secondary-button
-// hijack, focus loss during a pointer hold, or hidden windows without claiming
-// the host's own InputObserver, OnFocusLeave, or Disabled slots.
-func bindProtectedClick(el ui.Element, available func() bool, run func()) {
-	if !el.Valid() || run == nil {
-		return
-	}
-	c := ui.Current()
-	hidden := c.WindowHidden()
-	alive := mount.Alive()
-	var focusGen uint64
+// A nil target disables activation. A changed target, focus loss or a
+// temporary loss of availability invalidates both pointer and Space presses.
+func bindProtectedClick(el ui.Element, target func() any, run func()) {
+	gate := overlay.TrackAvailability(el, nil, nil)
+	var generation uint64
 	ui.Watch(el.Focused, func(now, prev bool) {
 		if prev && !now {
-			focusGen++
+			generation++
 		}
 	})
-	blocked := mount.GuardTargetRelease(el, func() func() bool {
-		gen := focusGen
-		return func() bool {
-			return focusGen == gen
+	readers.WatchChange(func() any {
+		a := gate.Get()
+		if a.Hidden || a.Inactive || a.Disabled || !a.InView {
+			return nil
 		}
+		return target()
+	}, func() { generation++ })
+	blocked := mount.GuardTargetRelease(el, func() func() bool {
+		gen := generation
+		enabled := gate.Peek().CanAct() && target() != nil
+		return func() bool { return enabled && generation == gen }
 	})
 	el.OnClick(func() {
-		if blocked() || !*alive || hidden.Peek() {
-			return
+		if !blocked() && gate.Peek().CanAct() && target() != nil {
+			run()
 		}
-		if available != nil && !available() {
-			return
-		}
-		run()
 	})
 }

@@ -83,7 +83,7 @@ func (v *navView) animateGuides(row *navRow, item func() navItem) {
 	row.elbow = ui.NewAnimated(0, guideAnimation)
 	row.marker = ui.NewAnimated(0, guideAnimation)
 	first := true
-	readers.WatchAny(func() any {
+	sample := func() guideAnimState {
 		i := item()
 		guides := v.model.Get().guides
 		if i.guide < 0 || i.guide >= len(guides) {
@@ -98,10 +98,13 @@ func (v *navView) animateGuides(row *navRow, item func() navItem) {
 			t.marker = 1
 		}
 		return t
-	}, func(cur, prev any) {
-		t := cur.(guideAnimState)
-		prevSt, hasPrev := prev.(guideAnimState)
-		if first || t.instant || (hasPrev && t.trunk.childID == prevSt.trunk.childID && t.trunk.stop != prevSt.trunk.stop) {
+	}
+	var t, prevSt guideAnimState
+	readers.Watch(func() bool {
+		t = sample()
+		return t == prevSt
+	}, func() {
+		if first || t.instant || (t.trunk.childID == prevSt.trunk.childID && t.trunk.stop != prevSt.trunk.stop) {
 			row.trunk.Jump(t.trunk.stop)
 		} else {
 			row.trunk.Set(t.trunk.stop)
@@ -114,6 +117,7 @@ func (v *navView) animateGuides(row *navRow, item func() navItem) {
 			row.marker.Set(t.marker)
 		}
 		first = false
+		prevSt = t
 	})
 	ui.Effect(func() { row.elbow.Get(); row.trunk.Get(); row.marker.Get(); v.tree.Repaint() })
 }

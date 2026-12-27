@@ -229,6 +229,9 @@ type Options struct {
 	StatusIcon func() *ui.SVG
 	// IconColor optionally tints the leading tool icon on resting and running cards.
 	IconColor s.Color
+	// DynamicIconColor overrides IconColor when supplied. A transparent
+	// result uses the same tone and state defaults as a zero IconColor.
+	DynamicIconColor func() s.Color
 	// StatusColor optionally tints the status text and idle mark when not in warning or failure state.
 	StatusColor func() s.Color
 	// IconTone selects a curated semantic category accent for the leading tool icon.
@@ -272,7 +275,7 @@ type Options struct {
 
 	// Detail renders the collapsible body content when the card is expanded.
 	Detail func()
-	// Actions renders optional interactive controls in the expanded detail footer.
+	// Actions renders a footer that remains visible while the detail is collapsed.
 	Actions func()
 	// ResultMark optionally renders a 16-DIP decorative mark for a settled successful call.
 	ResultMark func()
@@ -310,6 +313,19 @@ func resolveCallBorderColor(tok theme.Tokens, role cardcore.CallBorderRole) s.Co
 	}
 }
 
+// Keep terminal colors out of pending presentations.
+func failureFlag(failed, busy, attention, softAttention prop.Bool) prop.Bool {
+	if failed == nil || (busy == nil && attention == nil && softAttention == nil) {
+		return failed
+	}
+	return func() bool {
+		return failed() && cardcore.ClassifyOutcome(cardcore.OutcomeInput{
+			Busy: prop.ReadBool(busy), Attention: prop.ReadBool(attention),
+			SoftAttention: prop.ReadBool(softAttention), Failed: true,
+		}) == cardcore.OutcomeFailed
+	}
+}
+
 // ToolCall renders one disclosure row. Keep expanded with the invocation so
 // streaming content and result updates preserve the reader's choice. Actions
 // stay visible while folded. The caller owns execution, timing and approvals.
@@ -319,6 +335,7 @@ func ToolCall(expanded *ui.Signal[bool], o Options) ui.Element {
 	c := ui.Current()
 	alive := true
 
+	o.Failed = failureFlag(o.Failed, o.Busy, o.Attention, o.SoftAttention)
 	hasDetail := o.Detail != nil
 	hasActions := o.Actions != nil
 	var headerExpanded *ui.Signal[bool]
@@ -486,7 +503,7 @@ func ToolCall(expanded *ui.Signal[bool], o Options) ui.Element {
 				ui.Show(func() bool { return showingDetail.Get() }, func() {
 					initP := float32(1)
 					pendingEnter := false
-					if a := gate.Peek(); mounted && !reduced.Peek() && !syncDisabled() && !a.Hidden {
+					if a := gate.Peek(); mounted && !reduced.Peek() && !syncDisabled() && !a.Hidden && a.InView {
 						initP = 0
 						if a.Inactive {
 							pendingEnter = true
@@ -502,7 +519,7 @@ func ToolCall(expanded *ui.Signal[bool], o Options) ui.Element {
 					readers.WatchUint64(func() uint64 {
 						var bits uint64
 						a := gate.Get()
-						if reduced.Get() || hostDisabled.Get() || a.Hidden {
+						if reduced.Get() || hostDisabled.Get() || a.Hidden || !a.InView {
 							bits |= 1 << 0
 						}
 						if !a.Inactive {
@@ -513,7 +530,7 @@ func ToolCall(expanded *ui.Signal[bool], o Options) ui.Element {
 						if !bodyAlive {
 							return
 						}
-						if bits&(1<<0) != 0 || syncDisabled() {
+						if bits&(1<<0) != 0 || syncDisabled() || (!pendingEnter && bits&(1<<1) == 0) {
 							pendingEnter = false
 							paintutil.Snap(enterAnim, 1)
 							return

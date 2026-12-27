@@ -638,3 +638,50 @@ func TestInlineTagsCopyUnicodeAstralAndLiteralObjectChar(t *testing.T) {
 		t.Fatalf("copied %q, want %q", got, body)
 	}
 }
+
+func TestInlineTagsDuplicateIDSwapCancelsPress(t *testing.T) {
+	for _, mode := range []string{"pointer", "space"} {
+		t.Run(mode, func(t *testing.T) {
+			swapped := ui.NewSignal(false)
+			var clicks []string
+			h := testkit.New(t, func() {
+				speechbubble.Bubble(speechbubble.Options{
+					Text: prop.Str("aa bb"), PreviewLines: -1,
+					InlineTagsReader: func() []speechbubble.InlineTag {
+						first, second := "111", "222"
+						if swapped.Get() {
+							first, second = second, first
+						}
+						return []speechbubble.InlineTag{{ID: "shared", End: 2, Label: first}, {ID: "shared", Start: 3, End: 5, Label: second}}
+					},
+					OnInlineTagClick: func(tag speechbubble.InlineTag) { clicks = append(clicks, tag.Label) },
+				})
+			}, testkit.WithReduceMotion(true))
+			h.Frame()
+			p := h.MustAccessByRole(ui.RoleButton, "111").Bounds.Center()
+			if mode == "pointer" {
+				h.Press(p, 0)
+			} else {
+				h.Key(0, ui.KeyTab)
+				if !h.Focused("111") {
+					t.Fatal("first tag did not receive focus")
+				}
+				h.KeyPress(0, ui.KeySpace)
+			}
+			swapped.Set(true)
+			h.Frame()
+			if mode == "pointer" {
+				h.Release(p)
+			} else {
+				h.KeyRelease(0, ui.KeySpace)
+			}
+			if len(clicks) != 0 {
+				t.Fatalf("swap activated %v", clicks)
+			}
+			h.MustClickRole(ui.RoleButton, "222")
+			if len(clicks) != 1 || clicks[0] != "222" {
+				t.Fatalf("fresh press activated %v", clicks)
+			}
+		})
+	}
+}

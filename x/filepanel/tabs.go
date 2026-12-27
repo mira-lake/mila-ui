@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/panelchrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -37,17 +38,24 @@ func canCloseFiles(o Options) bool {
 	return o.OnCloseFile != nil || o.OnCloseFiles != nil
 }
 
-func closeFilesBatch(state *State, o Options, paths []string) {
-	closeFilesWithPreview(state, o, paths, true)
+func closeFile(state *State, o Options, path string) {
+	if state.PreviewPath == path {
+		state.PreviewPath = ""
+	}
+	if state.pendingPreview == path {
+		state.pendingPreview = ""
+	}
+	if o.OnCloseFile != nil {
+		o.OnCloseFile(path)
+	} else if o.OnCloseFiles != nil {
+		o.OnCloseFiles([]string{path})
+	}
 }
 
-func closeFilesWithPreview(state *State, o Options, paths []string, clearPreview bool) {
+func closeFilesBatch(state *State, o Options, paths []string) {
 	defer state.Refresh()
 	if len(paths) == 0 {
 		return
-	}
-	if clearPreview && state != nil && state.PreviewPath != "" && slices.Contains(paths, state.PreviewPath) {
-		state.PreviewPath = ""
 	}
 	if o.OnCloseFiles != nil {
 		o.OnCloseFiles(paths)
@@ -181,31 +189,34 @@ func renderFilesRow1Header(
 				midPress.clear()
 			}
 		})
-		readers.WatchBool(c.WindowHidden().Get, func(hidden, _ bool) {
-			if hidden {
+		stripGate := overlay.TrackAvailability(leading, nil, nil)
+		readers.WatchBool(func() bool {
+			a := stripGate.Get()
+			return a.Hidden || a.Disabled
+		}, func(blocked, _ bool) {
+			if blocked {
 				midPress.clear()
 			}
 		})
-		if leaf, ok := paintutil.PassiveLeaf(leading, paintutil.WatchDisabledStyle); ok {
-			sz := leaf.Size()
-			readers.WatchBool(func() bool { return sz.Get().Width > 0 }, func(dis, _ bool) {
-				if dis {
-					midPress.clear()
-				}
-			})
-		}
 		ui.OnCleanup(func() { midPress.clear() })
 		leading.Children(func() {
 			size := leading.Size()
+			// Each document snapshot owns its normalized file list. A resize
+			// reuses that list and only changes the visible range.
+			type measureKey struct {
+				first                         *string
+				active, preview, locale, font string
+				size, zoom                    float32
+				dirty                         bool
+			}
+			var measured measureKey
+			activeIdx := -1
 			stripSnap := ui.NewMemoFunc(func() *filesTabStripSnap {
 				snap := snapReader.Get()
 				showDirty := dirtyTab.Get()
+				_ = toolsReader.Get().dirty
 				// Track typography, zoom, and locale so cached tab text widths invalidate accurately.
 				tok := tokens.Get()
-				_ = tok.Typography.UIFont
-				_ = tok.Typography.Caption
-				_ = c.Zoom()
-				_ = c.Locale()
 				labelText := panelLabel()
 
 				openFiles := snap.openFiles
@@ -234,27 +245,31 @@ func renderFilesRow1Header(
 				if state.PreviewTab {
 					previewPath = state.PreviewPath
 				}
-				widths := state.tabWidthCache.widths[:0]
-				if cap(widths) < len(openFiles) {
-					widths = make([]float32, len(openFiles))
-				} else {
-					widths = widths[:len(openFiles)]
-				}
-				activeIdx := -1
-				for i, p := range openFiles {
-					name := pathcore.LiteralBase(p)
-					if name == "" {
-						name = p
+				key := measureKey{&openFiles[0], activePath, previewPath, c.Locale(), tok.Typography.UIFont, tok.Typography.Caption, c.Zoom(), showDirty}
+				widths := state.tabWidthCache.widths
+				if measured != key {
+					measured = key
+					if cap(widths) < len(openFiles) {
+						widths = make([]float32, len(openFiles))
+					} else {
+						widths = widths[:len(openFiles)]
 					}
-					isActive := p == activePath
-					if isActive {
-						activeIdx = i
+					activeIdx = -1
+					for i, p := range openFiles {
+						name := pathcore.LiteralBase(p)
+						if name == "" {
+							name = p
+						}
+						isActive := p == activePath
+						if isActive {
+							activeIdx = i
+						}
+						isPreview := previewPath != "" && previewPath == p
+						tabDirty := isActive && showDirty
+						widths[i] = measureFileTabWidth(state, *tok, name, isActive, isPreview, tabDirty, closable)
 					}
-					isPreview := previewPath != "" && previewPath == p
-					tabDirty := isActive && showDirty
-					widths[i] = measureFileTabWidth(state, *tok, name, isActive, isPreview, tabDirty, closable)
+					state.tabWidthCache.widths = widths
 				}
-				state.tabWidthCache.widths = widths
 
 				visibleIdx, overflow := computeVisibleFileTabs(widths, activeIdx, stripW, state.tabWidthCache.visibleIdx[:0])
 				state.tabWidthCache.visibleIdx = visibleIdx
@@ -393,19 +408,21 @@ func renderFilesTabItem(
 			}),
 		).Tooltip(tabPath)
 
-	hidden := c.WindowHidden()
-	probe := paintutil.DisabledProbe(tabBox)
+	_, disabledNow := mount.ObserveHostDisabled(tabBox)
+	gate := overlay.TrackAvailability(tabBox, readers.FlagOf(disabledNow), nil)
+	blocked := func() bool {
+		a := gate.Peek()
+		return a.Hidden || a.Disabled
+	}
 	tabAlive := true
 	ui.OnCleanup(func() {
 		tabAlive = false
 		if midPress != nil && midPress.tab == tabBox {
 			midPress.clear()
 		}
-		if probe.Valid() {
-			probe.Remove()
-		}
+
 		tabBox = ui.Element{}
-		probe = ui.Element{}
+
 	})
 	tabBox.OnHover(func(in bool) {
 		if !in && midPress != nil && midPress.tab == tabBox {
@@ -419,7 +436,7 @@ func renderFilesTabItem(
 		switch ev.Kind {
 		case ui.InputPointerDown:
 			midPress.clear()
-			if ev.Button == 2 && closable && !hidden.Peek() && !mount.DisabledSync(tabBox, probe) {
+			if ev.Button == 2 && closable && !blocked() {
 				*midPress = tabMiddlePress{active: true, path: tabPath, tab: tabBox}
 			}
 		case ui.InputPointerUp:
@@ -427,10 +444,11 @@ func renderFilesTabItem(
 				return
 			}
 			match := midPress.active && midPress.path == tabPath && midPress.tab == tabBox &&
-				!ev.Canceled && closable && !hidden.Peek() && !mount.DisabledSync(tabBox, probe)
+				!ev.Canceled && closable && !blocked()
 			midPress.clear()
 			if match {
-				closeFilesBatch(state, o, []string{tabPath})
+				defer state.Refresh()
+				closeFile(state, o, tabPath)
 			}
 		}
 	})
@@ -472,6 +490,7 @@ func renderFilesTabItem(
 			if !isActive.Peek() || state.narrowTreeView {
 				defer state.Refresh()
 			}
+			state.pendingPreview = ""
 			state.SelectedPath = tabPath
 			if state.narrowTreeView {
 				state.narrowTreeView = false
@@ -498,7 +517,7 @@ func renderFilesTabItem(
 			})
 		}
 		tabBtn.OnPointer(func(ev ui.PointerEvent) {
-			if !tabAlive || !isPreview.Peek() || hidden.Peek() || mount.DisabledSync(tabBox, probe) {
+			if !tabAlive || !isPreview.Peek() || blocked() {
 				return
 			}
 			if ev.Kind == ui.PointerPress && ev.Button == 0 && ev.Clicks == 2 {
@@ -512,7 +531,8 @@ func renderFilesTabItem(
 				Variant: button.Quiet,
 				Size:    button.Mini,
 			}).Key("close").Tooltip(closeLabel).Style(s.NoShrink(true)), func() {
-				closeFilesBatch(state, o, []string{tabPath})
+				defer state.Refresh()
+				closeFile(state, o, tabPath)
 			})
 		}
 	})
@@ -577,7 +597,8 @@ func renderFilesTabItem(
 			tabIdx := slices.Index(openFiles, tabPath)
 			switch id {
 			case "close-tab":
-				closeFilesBatch(state, o, []string{tabPath})
+				defer state.Refresh()
+				closeFile(state, o, tabPath)
 			case "close-others":
 				var targets []string
 				for _, p := range openFiles {
@@ -585,13 +606,13 @@ func renderFilesTabItem(
 						targets = append(targets, p)
 					}
 				}
-				closeFilesWithPreview(state, o, targets, false)
+				closeFilesBatch(state, o, targets)
 			case "close-right":
 				if tabIdx >= 0 && tabIdx+1 < len(openFiles) {
-					closeFilesWithPreview(state, o, slices.Clone(openFiles[tabIdx+1:]), false)
+					closeFilesBatch(state, o, slices.Clone(openFiles[tabIdx+1:]))
 				}
 			case "close-all":
-				closeFilesWithPreview(state, o, slices.Clone(openFiles), false)
+				closeFilesBatch(state, o, slices.Clone(openFiles))
 			case "open-in-tab":
 				if o.OnOpenInTab != nil {
 					o.OnOpenInTab(tabPath)
@@ -690,6 +711,7 @@ func renderFilesTabOverflow(
 								}).Key("pick").Style(s.Grow(1), s.MinWidth(0), s.Justify(s.Start)).Tooltip(filePath), func() {
 									defer state.Refresh()
 									openSig.Set(false)
+									state.pendingPreview = ""
 									state.SelectedPath = filePath
 									if state.narrowTreeView {
 										state.narrowTreeView = false
@@ -709,7 +731,7 @@ func renderFilesTabOverflow(
 										if remaining <= 1 {
 											openSig.Set(false)
 										}
-										closeFilesBatch(state, o, []string{filePath})
+										closeFile(state, o, filePath)
 									})
 								}
 							})

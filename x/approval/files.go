@@ -49,7 +49,9 @@ func parseFileItemID(id string, count int) (int, bool) {
 }
 
 func hasUsablePatch(p *editor.FilePatch) bool {
-	return p != nil && !p.Binary && len(p.Hunks) > 0
+	return p != nil && !p.Binary && (len(p.Hunks) > 0 ||
+		(p.OldName != "" && p.NewName != "" && p.OldName != p.NewName) ||
+		(p.OldMode != "" && p.NewMode != "" && p.OldMode != p.NewMode))
 }
 
 func estimatePatchHeight(p *editor.FilePatch) float32 {
@@ -86,19 +88,15 @@ func fileRowContext(index int, f File) string {
 }
 
 func mountFilesSection(c *ui.Context, st *State, files []File, style codeblock.CodeStyle, tokens ui.Reader[*theme.Tokens], failed func() bool, headerNavigation bool) {
-	// The caller mounts this section only for nonempty lists. A restored
-	// selection may point beyond the last file in a shorter list.
-	selected := st.fileSignal()
-	active := ui.NewMemo(func() int { return min(selected.Get(), len(files)-1) })
 	if st.wrap == nil {
 		st.wrap = ui.NewSignal(true)
 		st.mode = ui.NewSignal(fileViewModeDiff)
 	}
 	ui.Column().Key("approval-files").Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceTight)).Children(func() {
 		if len(files) > 1 {
-			mountFileListSelector(c, st, files, active, tokens)
+			mountFileListSelector(c, st, files, tokens)
 		}
-		mount.KeyedInt(active.Get, func(idx int) {
+		mount.KeyedInt(func() int { return st.File() }, func(idx int) {
 			file := files[idx]
 			if headerNavigation || file.Name == "" {
 				file.Navigation = nil
@@ -147,7 +145,7 @@ func fileCaption(tokens ui.Reader[*theme.Tokens]) s.Attr {
 		s.NoShrink(true), s.SingleLine(true))
 }
 
-func mountFileListSelector(c *ui.Context, st *State, files []File, active *ui.Memo[int], tokens ui.Reader[*theme.Tokens]) {
+func mountFileListSelector(c *ui.Context, st *State, files []File, tokens ui.Reader[*theme.Tokens]) {
 	count := len(files)
 	items := make([]list.Item, count)
 	for i, f := range files {
@@ -156,7 +154,7 @@ func mountFileListSelector(c *ui.Context, st *State, files []File, active *ui.Me
 	height := min(float32(count), fileListMaxVisibleRows)*fileListRowHeight + fileListChromeHeight
 	list.List(&st.fileListState, items, list.Options{
 		Label: func() string { return copyFilesRegionLabel(c) }, Bordered: true, TruncateMiddle: true, FitTrailing: true,
-		SelectedID: func() string { return fileItemID(active.Get()) },
+		SelectedID: func() string { return fileItemID(st.File()) },
 		OnSelect: func(id string) {
 			if idx, ok := parseFileItemID(id, count); ok {
 				st.SelectFile(idx)
@@ -198,9 +196,12 @@ func mountFileDetail(c *ui.Context, st *State, f File, idx, total int, style cod
 		switch {
 		case hasDiff || f.Text != "":
 			mount.KeyedBool(showingRaw, func(raw bool) {
-				if raw {
-					mountFileCodeView(f, displayName, st.wrap, style)
-				} else {
+				switch {
+				case raw:
+					mountFileCodeView(f.Text, fileLanguageName(f.Name), displayName, st.wrap, style)
+				case len(f.Patch.Hunks) == 0:
+					mountFileCodeView(formatFilePatch(*f.Patch, f.Name), "", displayName, st.wrap, style)
+				default:
 					mountFileDiffView(f, displayName, st.wrap, style)
 				}
 			})
@@ -275,13 +276,20 @@ func fileTools(c *ui.Context, st *State, f File, showingRaw func() bool) {
 			}
 			return copyCopyDiffLabel(c)
 		}
-		body := ui.NewMemo(func() string {
+		body := func() string {
 			if showingRaw() {
 				return f.Text
 			}
 			return formatFilePatch(*f.Patch, f.Name)
-		})
-		button.CopyButton(label, body, copyOptions()).Key("approval-file-copy-body")
+		}
+		opts := copyOptions()
+		opts.SourceVersion = func() int {
+			if showingRaw() {
+				return 1
+			}
+			return 0
+		}
+		button.CopyButton(label, body, opts).Key("approval-file-copy-body")
 	})
 }
 
@@ -327,7 +335,7 @@ func mountFileDiffView(f File, displayName func() string, wrapSig *ui.Signal[boo
 	)
 }
 
-func mountFileCodeView(f File, displayName func() string, wrapSig *ui.Signal[bool], style codeblock.CodeStyle) {
+func mountFileCodeView(text, language string, displayName func() string, wrapSig *ui.Signal[bool], style codeblock.CodeStyle) {
 	alive := mount.Alive()
 	codeState := &codeblock.State{}
 	codeState.SetWrap(wrapSig.Peek())
@@ -338,12 +346,12 @@ func mountFileCodeView(f File, displayName func() string, wrapSig *ui.Signal[boo
 		codeState.SetWrap(next)
 	})
 
-	codeblock.CodeBlock(codeState, f.Text, codeblock.Options{Style: style,
+	codeblock.CodeBlock(codeState, text, codeblock.Options{Style: style,
 		HideHeader: true,
 		Embedded:   true,
 		Compact:    true,
 		MaxHeight:  fileCodeMaxHeight,
-		Language:   prop.Str(fileLanguageName(f.Name)),
+		Language:   prop.Str(language),
 		Label:      displayName,
 	}).Key("approval-file-code").Style(
 		s.Width(s.Fill),

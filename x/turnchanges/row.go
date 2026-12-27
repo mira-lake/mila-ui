@@ -29,10 +29,10 @@ func (t *turnCard) measure(text string, size float32, weight s.Weight, features 
 	return float32(math.Ceil(float64(l.Width)))
 }
 
-func changeKindBadgeInfo(c *ui.Context, f *FileChange, tok *theme.Tokens, tint theme.Tint) (glyph, tip string, ink s.Color, show bool) {
+func changeKindBadgeInfo(c *ui.Context, f *FileChange, tok *theme.Tokens, tint theme.Tint) (glyph, tip string, ink s.Color) {
 	spec := diffviewercore.ClassifyChangeKind(diffviewercore.FileChangeKind(f.Kind), f.PreviousPath)
 	if !spec.Show {
-		return "", "", s.Color{}, false
+		return "", "", s.Color{}
 	}
 	var base theme.Tone
 	switch spec.Tone {
@@ -47,7 +47,7 @@ func changeKindBadgeInfo(c *ui.Context, f *FileChange, tok *theme.Tokens, tint t
 	if spec.HasPreviousPath {
 		tip += " · " + i18n.TextFor(i18n.ResolveLocaleIn(c), "turnChangesRenamedFrom", map[string]any{"path": f.PreviousPath})
 	}
-	return spec.Glyph, tip, tok.TintTone(base, tint).Text, true
+	return spec.Glyph, tip, tok.TintTone(base, tint).Text
 }
 
 func fileChangeTooltip(c *ui.Context, f *FileChange) string {
@@ -70,6 +70,8 @@ type turnRow struct {
 
 func (t *turnCard) row(key string) {
 	r := &turnRow{turnCard: t, key: key}
+	rows := t.rows
+	ui.OnCleanup(func() { delete(rows, key) })
 	index := func() int {
 		if i, ok := t.snapshot.Get().index[key]; ok {
 			return i
@@ -151,6 +153,20 @@ func (r *turnRow) bind(b ui.Element, fn func(FileChange)) {
 	})
 }
 
+func (r *turnRow) description() string {
+	f := r.file.Get()
+	spec := diffviewercore.ClassifyChangeKind(diffviewercore.FileChangeKind(f.Kind), f.PreviousPath)
+	path := r.detail.Get()
+	if !spec.Show {
+		return path
+	}
+	kind := i18n.TextFor(i18n.ResolveLocaleIn(r.c), spec.TipKey, nil)
+	if path == "" {
+		return kind
+	}
+	return kind + " · " + path
+}
+
 func (r *turnRow) bar(canExpand bool) {
 	interactive := canExpand || r.fallback != nil
 	hot := ui.NewSignal(false).OwnedWrite()
@@ -183,8 +199,17 @@ func (r *turnRow) bar(canExpand bool) {
 		} else {
 			r.trigger = ui.Row().Role(ui.RoleGroup).Label(r.name)
 		}
+		if interactive {
+			r.rows[r.key] = r.trigger
+			if r.pending == r.key {
+				r.pending = ""
+				r.trigger.Focus()
+			}
+		} else {
+			delete(r.rows, r.key)
+		}
 		r.trigger.Style(s.Grow(1), s.MinWidth(0), s.MinHeight(diffviewercore.RowMinHeight), s.Padding(theme.SpaceMicro, 0), s.Gap(theme.SpaceInline), s.Align(s.Center)).
-			Value(r.prefixed.Get).Description(r.detail).Children(func() {
+			Value(r.prefixed.Get).Description(func() string { return r.description() }).Children(func() {
 			if canExpand {
 				r.chevron(r.open.Get)
 			} else {
@@ -265,7 +290,7 @@ func (r *turnRow) badge() {
 	}
 	data := ui.NewMemoFunc(func() *info {
 		f := r.file.Get()
-		glyph, tip, ink, _ := changeKindBadgeInfo(r.c, f, r.tokens.Get(), r.o.BadgeTint)
+		glyph, tip, ink := changeKindBadgeInfo(r.c, f, r.tokens.Get(), r.o.BadgeTint)
 		return &info{glyph, tip, ink}
 	}, func(a, b *info) bool { return *a == *b })
 	ui.Box().Style(s.Width(diffviewercore.KindSlotWidth), s.Height(18), s.Shrink(0), s.Align(s.Center), s.Justify(s.Center)).AccessHidden(true).
@@ -297,7 +322,17 @@ func (r *turnRow) icon(key string, icon *ui.SVG, hot ui.Reader[bool], fn func(Fi
 func (r *turnRow) preview() {
 	o := r.o
 	if o.RenderPreview != nil {
-		ui.DynamicOn(r.file.Get, func(file *FileChange) { o.RenderPreview(*file) })
+		type previewKey struct {
+			file     *FileChange
+			revision uint64
+		}
+		mount.KeyedAny(func() any {
+			key := previewKey{file: r.file.Get()}
+			if o.Revision != nil {
+				key.revision = o.Revision()
+			}
+			return key
+		}, func(key any) { o.RenderPreview(*key.(previewKey).file) })
 	} else {
 		ui.DynamicOn(func() *editor.DiffState { return r.file.Get().Diff }, func(src *editor.DiffState) {
 			if src == nil {

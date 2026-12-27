@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/x/speechbubble"
 )
@@ -56,13 +57,13 @@ func TestBubbleVerbatimTagAndTranslationToggle(t *testing.T) {
 	tt.Frame()
 
 	// Verify TranslationToggle rests compact and expands horizontally on hover.
-	restBtn, ok := tt.AccessByRole(ui.RoleButton, "查看原文")
-	if !ok {
-		t.Fatal("missing translation toggle button at rest")
+	restBtn, ok := tt.AccessByRole(ui.RoleToggleButton, "查看原文")
+	if !ok || !restBtn.Checked {
+		t.Fatal("expected a checked toggle for the translated message")
 	}
 	tt.MoveTo(ui.Point{X: restBtn.Bounds.X + restBtn.Bounds.W/2, Y: restBtn.Bounds.Y + restBtn.Bounds.H/2})
 	tt.Frame()
-	hoverBtn, ok := tt.AccessByRole(ui.RoleButton, "查看原文")
+	hoverBtn, ok := tt.AccessByRole(ui.RoleToggleButton, "查看原文")
 	if !ok || hoverBtn.Bounds.W <= restBtn.Bounds.W {
 		t.Fatalf("translation toggle did not expand on hover: rest=%+v hover=%+v (ok=%t)", restBtn.Bounds, hoverBtn.Bounds, ok)
 	}
@@ -85,8 +86,8 @@ func TestBubbleVerbatimTagAndTranslationToggle(t *testing.T) {
 	}
 	tt.MoveTo(ui.Point{X: 4, Y: 4})
 	tt.Frame()
-	settledBtn, ok := tt.AccessByRole(ui.RoleButton, "查看译文")
-	if !ok || settledBtn.Bounds.W >= hoverBtn.Bounds.W {
+	settledBtn, ok := tt.AccessByRole(ui.RoleToggleButton, "查看译文")
+	if !ok || settledBtn.Checked || settledBtn.Bounds.W >= hoverBtn.Bounds.W {
 		t.Fatalf("translation toggle did not collapse after mouse-out: settled=%+v hover=%+v (ok=%t)", settledBtn.Bounds, hoverBtn.Bounds, ok)
 	}
 	clicked = speechbubble.InlineTag{}
@@ -95,5 +96,119 @@ func TestBubbleVerbatimTagAndTranslationToggle(t *testing.T) {
 	}
 	if clicked.Kind != speechbubble.TagVerbatim {
 		t.Fatalf("clicked in EN view = %+v, want TagVerbatim", clicked)
+	}
+}
+
+func TestIconTranslationToggleFollowsMessage(t *testing.T) {
+	original := ui.NewSignal(true)
+	h := testkit.New(t, func() {
+		speechbubble.TranslationToggle(speechbubble.TranslationToggleOptions{
+			IconOnly:            true,
+			ShowingOriginal:     original.Get,
+			ShowOriginalLabel:   prop.Str("Read source"),
+			ShowTranslatedLabel: prop.Str("Read translation"),
+			OnToggle:            func() { original.Set(!original.Peek()) },
+		})
+	})
+	tt := h.Tester
+	tt.Frame()
+	if b, ok := tt.AccessNamed("Read translation"); !ok || b.Role != ui.RoleToggleButton || b.Checked {
+		t.Errorf("original message toggle = %+v, want unchecked", b)
+	}
+	if err := tt.Click("Read translation"); err != nil {
+		t.Fatal(err)
+	}
+	if b, ok := tt.AccessNamed("Read source"); !ok || b.Role != ui.RoleToggleButton || !b.Checked {
+		t.Errorf("translated message toggle = %+v, want checked", b)
+	}
+}
+
+func TestTranslationToggleRejectsStalePress(t *testing.T) {
+	for _, mode := range []string{"icon", "expanding"} {
+		t.Run(mode, func(t *testing.T) {
+			var btn, after ui.Element
+			calls := 0
+			source := ui.NewSignal(true)
+			h := testkit.New(t, func() {
+				ui.Column().Children(func() {
+					btn = speechbubble.TranslationToggle(speechbubble.TranslationToggleOptions{IconOnly: mode == "icon", ShowingOriginal: source.Get, OnToggle: func() { calls++ }})
+					after = button.Button("After", button.Options{})
+				})
+			}, testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			h.Frame()
+			p := btn.Bounds().Center()
+			h.Press(p, 0)
+			after.Focus()
+			h.Frame()
+			h.Release(p)
+			if calls != 0 {
+				t.Errorf("focus loss fired %d callbacks", calls)
+			}
+			calls = 0
+			btn.Focus()
+			h.Frame()
+			h.SetWindowHidden(true)
+			h.Frame()
+			h.Key(0, ui.KeyEnter)
+			if calls != 0 {
+				t.Errorf("hidden window fired %d callbacks", calls)
+			}
+			h.SetWindowHidden(false)
+			h.Frame()
+			calls = 0
+			h.Press(p, 0)
+			h.SetWindowHidden(true)
+			h.Frame()
+			h.SetWindowHidden(false)
+			h.Frame()
+			h.Release(p)
+			if calls != 0 {
+				t.Errorf("restoring window revived %d callbacks", calls)
+			}
+			calls = 0
+			btn.Focus()
+			h.Frame()
+			h.KeyPress(0, ui.KeySpace)
+			source.Set(false)
+			h.Frame()
+			h.KeyRelease(0, ui.KeySpace)
+			if calls != 0 {
+				t.Errorf("message changed mid-press, got %d callbacks", calls)
+			}
+			calls = 0
+			h.ClickAt(p)
+			if calls != 1 {
+				t.Fatalf("click fired %d callbacks", calls)
+			}
+			btn.Focus()
+			h.Frame()
+			h.Key(0, ui.KeyEnter)
+			h.Key(0, ui.KeySpace)
+			if calls != 3 || !btn.Focused() {
+				t.Fatalf("after Enter and Space got %d callbacks, focused=%v", calls, btn.Focused())
+			}
+		})
+	}
+}
+
+func TestIconTranslationToggleLiveHint(t *testing.T) {
+	custom := ui.NewSignal("")
+	reads := 0
+	h := testkit.New(t, func() {
+		speechbubble.TranslationToggle(speechbubble.TranslationToggleOptions{IconOnly: true, ShowOriginalLabel: func() string { reads++; return custom.Get() }})
+	})
+	for _, tc := range []struct{ locale, label string }{{"en", "Show original"}, {"zh-Hans", "查看原文"}} {
+		h.SetLocale(tc.locale)
+		h.Frame()
+		if got := h.MustAccessByRole(ui.RoleToggleButton, tc.label).Description; got != tc.label {
+			t.Fatalf("hint=%q, want %q", got, tc.label)
+		}
+	}
+	reads = 0
+	custom.Set("Source")
+	h.Frame()
+	if got := h.MustAccessByRole(ui.RoleToggleButton, "Source").Description; got != "Source" || reads > 2 {
+		t.Fatalf("hint=%q, label and hint took %d reads", got, reads)
 	}
 }

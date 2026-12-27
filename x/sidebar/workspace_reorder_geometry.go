@@ -1,6 +1,9 @@
 package sidebar
 
 import (
+	"slices"
+	"sort"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/sidebarcore"
 )
@@ -39,8 +42,31 @@ func (v *workspaceView) dragRanges(ranges []sidebarcore.RowRange, m *workspaceMo
 		return ranges
 	}
 	ranges = sidebarcore.AddRowRange(ranges, d.index, d.index+1, m.plan.TotalRows)
-	if !d.lifted {
+	if !d.moving.Get() {
 		return ranges
 	}
 	return sidebarcore.AppendActiveVirtualRanges(ranges, m.src.projects, v.o.ShowWorktrees, m.plan.TotalRows, &d.slots, workspaceLayoutMetrics, d.from, d.to, d.y, top, bottom)
+}
+
+// Analytical group landings increase with sibling index. The two slots
+// bracketing the pointer suffice for distance, plus the endpoints for
+// clamping, the origin for ties and the current target for hysteresis.
+func (d *workspaceDrag) landing(y float32) (float32, int) {
+	m, from, to := &d.slots, d.from, d.to
+	if m.Uniform || m.Count <= 6 {
+		top := m.ClampDragVisualY(from, y, d.grab)
+		return top, m.NearestLanding(from, to, top)
+	}
+	i := sort.Search(m.Count, func(i int) bool { return m.LandingY(from, i) >= y-d.grab })
+	indices := [6]int{0, m.Count - 1, from, to, max(0, i-1), min(m.Count-1, i)}
+	slices.Sort(indices[:])
+	ids := slices.Compact(indices[:])
+	var slots [6]sidebarcore.DragSlot
+	for j, index := range ids {
+		slots[j] = m.Slots[index]
+	}
+	local := sidebarcore.SlotModel{Slots: slots[:len(ids)], Count: len(ids)}
+	origin, current := slices.Index(ids, from), slices.Index(ids, to)
+	top := local.ClampDragVisualY(origin, y, d.grab)
+	return top, ids[local.NearestLanding(origin, current, top)]
 }
