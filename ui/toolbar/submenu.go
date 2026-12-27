@@ -1,7 +1,8 @@
 package toolbar
 
 import (
-	s "github.com/egoist/mygo/style"
+	"slices"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/menucore"
 	"github.com/mira-lake/mila-ui/internal/uikernel/toolbarcore"
@@ -21,41 +22,6 @@ func groupSliceKey(groups []menu.MenuGroup) any {
 		first  *menu.MenuGroup
 		length int
 	}{&groups[0], len(groups)}
-}
-
-func hasNestedMenu(groups []menu.MenuGroup) bool {
-	for _, g := range groups {
-		for _, e := range g.Items {
-			if len(e.Children) > 0 {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-func toMenuCoreControl(ctrl menu.MenuControl) menucore.Control {
-	switch ctrl {
-	case menu.ControlSwitch:
-		return menucore.ControlSwitch
-	case menu.ControlCheckbox:
-		return menucore.ControlCheckbox
-	case menu.ControlVisibility:
-		return menucore.ControlVisibility
-	default:
-		return menucore.ControlDefault
-	}
-}
-
-func submenuHasLeadingSlot(groups []menu.MenuGroup) bool {
-	for _, g := range groups {
-		for _, e := range g.Items {
-			if menucore.EntryHasLeadingSlot(e.Icon != nil, e.Avatar != nil, !readers.IsNil(e.Checked), toMenuCoreControl(e.Control)) {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 type menuGroupLevel struct {
@@ -126,19 +92,21 @@ func (l *menuGroupLevel) EntryChildren(gi, ei int) toolbarcore.SubmenuLevel {
 	return &menuGroupLevel{groups: ch}
 }
 
-// CloneGroups shallow-copies the groups slice into a new submenu level.
+// CloneGroups freezes branch coordinates even if the host reuses its
+// slices. All siblings share one allocation with disjoint capacities.
 func (l *menuGroupLevel) CloneGroups() toolbarcore.SubmenuLevel {
-	cp := make([]menu.MenuGroup, len(l.groups))
-	copy(cp, l.groups)
-	return &menuGroupLevel{groups: cp}
-}
-
-// CloneGroupItems shallow-copies the items slice of group gi.
-func (l *menuGroupLevel) CloneGroupItems(gi int) {
-	src := l.groups[gi].Items
-	cp := make([]menu.Entry, len(src))
-	copy(cp, src)
-	l.groups[gi].Items = cp
+	groups := slices.Clone(l.groups)
+	total := 0
+	for i := range groups {
+		total += len(groups[i].Items)
+	}
+	entries := make([]menu.Entry, total)
+	for i := range groups {
+		n := copy(entries, groups[i].Items)
+		groups[i].Items = entries[:n:n]
+		entries = entries[n:]
+	}
+	return &menuGroupLevel{groups: groups}
 }
 
 // readOnlyBoolReader exposes an external *ui.Signal[bool] as a read-only
@@ -250,7 +218,8 @@ func buildItemPopup(
 				// describe the projection, not necessarily the host slice.
 				gi, ei := group, row
 				if gi >= len(groups) || groups[gi].ID != step.Group.ID ||
-					ei >= len(groups[gi].Items) || groups[gi].Items[ei].ID != step.Entry.ID {
+					ei >= len(groups[gi].Items) || groups[gi].Items[ei].ID != step.Entry.ID ||
+					(step.BranchLabel != nil && groups[gi].Items[ei].Label != *step.BranchLabel) {
 					_, gi, ei, _ = toolbarcore.ResolveMenuPath(curLvl, toolbarcore.AppendMenuPath(toolbarcore.MenuPath{}, step))
 					if gi < 0 || ei < 0 {
 						return nil, nil
@@ -310,46 +279,6 @@ func buildItemPopup(
 					}
 				},
 			}, true, func(panel ui.Element, _ bool) {
-				if explicitMenuW <= 0 {
-					winSize := c.Size()
-					type submenuPanelLayout struct {
-						width    float32
-						minFloor float32
-						nested   bool
-					}
-					layoutMemo := ui.NewMemo(func() submenuPanelLayout {
-						_ = c.Locale()
-						_ = c.Zoom()
-						tok := tokens.Get()
-						groups := readItem().Children
-						cw, prefixW := childMenuDimensions(c, mt, tok, groups, 0, tok.Typography.Body)
-						var minFloor float32
-						if prefixW > 0 {
-							minFloor = menucore.CommandMinPanelWidth(
-								menucore.CommandPrefixWidth(prefixW),
-								submenuHasLeadingSlot(groups),
-							)
-						}
-						return submenuPanelLayout{
-							width:    max(cw, minFloor),
-							minFloor: minFloor,
-							nested:   hasNestedMenu(groups),
-						}
-					})
-					panel.Style(s.Dynamic(func() s.Attr {
-						cl := layoutMemo.Get()
-						if !(cl.width > 0) {
-							return s.Attr{}
-						}
-						sz := winSize.Get()
-						w := menucore.PanelWidthWithFloor(sz.Width, cl.width, cl.minFloor, cl.nested)
-						clampedW, minW, _ := menucore.ClampPopupBounds(sz.Width, sz.Height, w, 0)
-						if clampedW <= 0 {
-							return s.Attr{}
-						}
-						return s.Of(s.Width(clampedW), s.MinWidth(minW), s.MaxWidth(clampedW))
-					}))
-				}
 				mount.ObserveInput(panel, func(ev ui.InputEvent) {
 					if !alive {
 						return
@@ -378,6 +307,13 @@ func buildItemPopup(
 					blockAction = false
 				})
 			})
+		}, func(groups []menu.MenuGroup) (float32, float32) {
+			tok := tokens.Get()
+			w, prefix := childMenuDimensions(c, mt, tok, groups, 0, tok.Typography.Body)
+			if prefix > 0 {
+				prefix = menucore.CommandPrefixWidth(prefix)
+			}
+			return w, prefix
 		})
 	}
 	// A folded command is mounted with More. Its native submenu owns

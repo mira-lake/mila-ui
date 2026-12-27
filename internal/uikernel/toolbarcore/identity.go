@@ -172,6 +172,8 @@ func (s *SlotIndex) Reset() {
 type MenuPathStep struct {
 	Group IdentityKey
 	Entry IdentityKey
+	// BranchLabel distinguishes anonymous parents, including those with an empty label.
+	BranchLabel *string
 }
 
 type menuPathNode struct {
@@ -308,8 +310,9 @@ type SubmenuLevel interface {
 	IsolateChecked(gi, ei int)
 	EntryHasChildren(gi, ei int) bool
 	EntryChildren(gi, ei int) SubmenuLevel
+	// CloneGroups snapshots this level's groups and entries. Nested
+	// children remain lazy and are copied only on expansion or search.
 	CloneGroups() SubmenuLevel
-	CloneGroupItems(gi int)
 }
 
 func resolveGroupInLevel(level SubmenuLevel, target IdentityKey) int {
@@ -346,7 +349,32 @@ func resolveStepInLevel(level SubmenuLevel, step MenuPathStep) (gi, ei int) {
 		}
 		eOcc++
 		if eOcc == step.Entry.Occurrence {
-			return gi, i
+			if step.BranchLabel == nil {
+				return gi, i
+			}
+			if _, label := level.EntryTarget(gi, i); label == *step.BranchLabel && level.EntryHasChildren(gi, i) {
+				return gi, i
+			}
+			break
+		}
+	}
+	// A moved anonymous parent can be recovered only by an unambiguous
+	// label. Never reuse its old occurrence for a different branch.
+	if step.BranchLabel != nil {
+		match := -1
+		for i := range eCount {
+			if level.EntryID(gi, i) != "" || !level.EntryHasChildren(gi, i) {
+				continue
+			}
+			if _, label := level.EntryTarget(gi, i); label == *step.BranchLabel {
+				if match >= 0 {
+					return -1, -1
+				}
+				match = i
+			}
+		}
+		if match >= 0 {
+			return gi, match
 		}
 	}
 	return -1, -1
@@ -497,19 +525,19 @@ func ProjectSubmenuLevel(
 		}
 
 		eCount := groups.EntryCount(gi)
-		// Branch coordinates must refer to this snapshot even if the
-		// host reuses its slice before opening a child.
-		if eCount > 0 {
-			projected.CloneGroupItems(gi)
-		}
 		itemTracker.Reset()
 		for i := range eCount {
 			eKey := itemTracker.Next(groups.EntryID(gi, i))
 			if groups.EntryHasChildren(gi, i) {
+				step := MenuPathStep{Group: gKey, Entry: eKey}
+				if eKey.ID == "" {
+					_, label := projected.EntryTarget(gi, i)
+					step.BranchLabel = &label
+				}
 				branches.entries = append(branches.entries, branchStepEntry{
 					groupIdx: gi,
 					rowIdx:   i,
-					step:     MenuPathStep{Group: gKey, Entry: eKey},
+					step:     step,
 				})
 				continue
 			}

@@ -2,6 +2,7 @@ package toolbarcore
 
 import (
 	"math"
+	"slices"
 	"strconv"
 	"testing"
 
@@ -67,15 +68,11 @@ func (l *testMenuLevel) EntryChildren(gi, ei int) SubmenuLevel {
 	return &testMenuLevel{groups: ch}
 }
 func (l *testMenuLevel) CloneGroups() SubmenuLevel {
-	cp := make([]testMenuGroup, len(l.groups))
-	copy(cp, l.groups)
+	cp := slices.Clone(l.groups)
+	for gi := range cp {
+		cp[gi].items = slices.Clone(cp[gi].items)
+	}
 	return &testMenuLevel{groups: cp}
-}
-func (l *testMenuLevel) CloneGroupItems(gi int) {
-	items := l.groups[gi].items
-	cp := make([]testMenuEntry, len(items))
-	copy(cp, items)
-	l.groups[gi].items = cp
 }
 
 func TestItemKeysAndScopedKeyInjectivity(t *testing.T) {

@@ -24,6 +24,22 @@ type popupLevelEnv struct {
 	onItemClose     func()
 	anchorAvail     func() bool
 	onAnchorRetired func()
+	search          *submenuSearch
+}
+
+type submenuSearch struct {
+	query   *ui.Signal[string]
+	focus   menucore.SubmenuSearchState
+	scratch menucore.SearchScratch
+}
+
+// The input and the filtered rows can observe a new placeholder in either
+// order. Both use the same query for the lifetime of this panel.
+func (e *popupLevelEnv) ensureSearch() *submenuSearch {
+	if e.search == nil {
+		e.search = &submenuSearch{query: ui.NewSignal("").OwnedWrite()}
+	}
+	return e.search
 }
 
 type menuGroupSlice []MenuGroup
@@ -301,10 +317,7 @@ func buildPopupInternal(
 	}
 	reduced := motion.Reduced()
 
-	var capturedSource overlay.SubmenuSource[MenuGroup]
-	if m.Trigger.Valid() {
-		capturedSource = *overlay.SubmenuSourceFor[MenuGroup](m.Trigger)
-	}
+	captured := *overlay.SubmenuSourceFor[MenuGroup](m.Trigger)
 
 	offset := float32(0)
 	if isButton {
@@ -313,6 +326,13 @@ func buildPopupInternal(
 
 	mountPopup := func(place ui.Placement) {
 		m.Popup(func(panel ui.Element) {
+			slot := captured
+			if m.Trigger.Valid() {
+				if live := overlay.SubmenuSourceFor[MenuGroup](m.Trigger); live.Source != nil {
+					slot = *live
+				}
+			}
+			rootSource := slot.Source
 			panel.FocusRing(false)
 			panel.Direction(dirReader.Peek())
 			readers.WatchInt(func() int { return int(dirReader.Get()) }, func(raw, _ int) {
@@ -351,19 +371,26 @@ func buildPopupInternal(
 				hasHeaderID := readHeaderID() != nil
 				hasTitle := readTitle() != ""
 				hasDetail := readDetail() != ""
-				var rootPrefixW, commandPanelW float32
-				if o.Width > 0 {
-					rootPrefixW = menuPrefixWidth(measure, tok, groups)
-				} else {
-					rootPrefixW, commandPanelW = menuCommandLayout(measure, tok, groups, o.TrailingIconMode)
-				}
+				var rootPrefixW float32
 				reqW := o.Width
-				if !(reqW > 0) && !simpleMenu(groups, hasTitle, hasDetail, readHeaderIcon() != nil, hasHeaderID, len(readFooter()) > 0, o.Placement) {
-					reqW = max(float32(280), commandPanelW)
+				switch {
+				case reqW > 0:
+					rootPrefixW = menuPrefixWidth(measure, tok, groups)
+				case slot.Measure != nil:
+					reqW, rootPrefixW = slot.Measure(groups)
+				default:
+					var commandPanelW float32
+					rootPrefixW, commandPanelW = menuCommandLayout(measure, tok, groups, o.TrailingIconMode)
+					if !simpleMenu(groups, hasTitle, hasDetail, readHeaderIcon() != nil, hasHeaderID, len(readFooter()) > 0, o.Placement) {
+						reqW = max(float32(280), commandPanelW)
+					}
 				}
 				var minFloor float32
 				if reqW > 0 {
 					minFloor = menucore.CommandMinPanelWidth(rootPrefixW, menuHasLeadingSlot(groups))
+					if slot.Measure != nil && o.Width <= 0 {
+						reqW = max(reqW, minFloor)
+					}
 				}
 				next := panelContentLayout{
 					prefix:    rootPrefixW,
@@ -463,7 +490,6 @@ func buildPopupInternal(
 				menuHeader(panelTokens, readTitle, readDetail, readHeaderIcon)
 			})
 
-			var rootSource overlay.SubmenuSource[MenuGroup]
 			var buildLevel func(
 				parts *ui.MenuParts,
 				levelPanel ui.Element,
@@ -483,35 +509,41 @@ func buildPopupInternal(
 				prefixWidth func() float32,
 				prefixSteps []menucore.PathStep,
 			) {
+				env := &popupLevelEnv{
+					rootReadGroups:  readGroups,
+					rootLiveGroups:  liveGroups,
+					rootSource:      rootSource,
+					prefixSteps:     prefixSteps,
+					onAction:        o.OnAction,
+					onItemClose:     onItemClose,
+					anchorAvail:     anchorAvail,
+					onAnchorRetired: onAnchorRetired,
+				}
+
 				var hasSearch *ui.Memo[bool]
-				var queryReader ui.Reader[string]
 				if !root {
 					hasSearch = ui.NewMemo(func() bool { return readSearchPlaceholder() != "" })
-					qSig := ui.NewSignal("").OwnedWrite()
-					queryReader = qSig
-					// Search focus belongs to the panel across placeholder changes.
-					search := &menucore.SubmenuSearchState{}
-					search.SyncAnchor(parts.Trigger.ID())
-					initialSearch := search.ShouldFocusInput(hasSearch.Peek(), false, parts.Trigger.Valid(), false, false)
+					initialSearch := hasSearch.Peek()
 					levelPanel.OnKey(func(k ui.KeyEvent) bool {
-						if hasSearch.Peek() {
-							search.OnPanelNavKey(toCoreNavKey(k.Key), k.Mods == 0)
+						if env.search != nil && hasSearch.Peek() {
+							env.search.focus.OnPanelNavKey(toCoreNavKey(k.Key), k.Mods == 0)
 						}
 						return false
 					})
 					ui.Show(hasSearch, func() {
-						innerQ := renderSubmenuSearchBar(c, levelPanel, hover, search, initialSearch, levelTokens, readSearchPlaceholder)
-						initialSearch = false
-						ui.Watch(innerQ.Get, func(next, _ string) {
-							if qSig.Peek() != next {
+						search := env.ensureSearch()
+						search.focus.SyncAnchor(parts.Trigger.ID())
+						focus := search.focus.ShouldFocusInput(initialSearch, false, parts.Trigger.Valid(), false, false)
+						query := search.query
+						renderSubmenuSearchBar(c, levelPanel, hover, &search.focus, query, focus, levelTokens, readSearchPlaceholder)
+						ui.Watch(query.Get, func(next, previous string) {
+							if next != previous {
 								hover.clearSession()
-								qSig.Set(next)
 							}
 						})
 						ui.OnCleanup(func() {
-							if qSig.Peek() != "" {
-								qSig.Set("")
-							}
+							query.Set("")
+							search.scratch.Reset()
 						})
 					})
 				}
@@ -524,25 +556,14 @@ func buildPopupInternal(
 				if root {
 					rootGuard = kbGuard
 				}
-				env := &popupLevelEnv{
-					rootReadGroups:  readGroups,
-					rootLiveGroups:  liveGroups,
-					rootSource:      rootSource,
-					prefixSteps:     prefixSteps,
-					onAction:        o.OnAction,
-					onItemClose:     onItemClose,
-					anchorAvail:     anchorAvail,
-					onAnchorRetired: onAnchorRetired,
-				}
-
-				scratch := &menucore.SearchScratch{}
-				ui.OnCleanup(func() { scratch.Reset() })
-
 				level := readers.Memo(func() *menuLevelSnapshot {
 					gs, source, _ := env.resolveLiveLevel(true)
 					q := ""
-					if queryReader != nil && hasSearch.Get() {
-						q = kernelbase.NormalizeQuery(queryReader.Get())
+					var scratch *menucore.SearchScratch
+					if hasSearch != nil && hasSearch.Get() {
+						search := env.ensureSearch()
+						q = kernelbase.NormalizeQuery(search.query.Get())
+						scratch = &search.scratch
 					}
 					snapshot := buildMenuLevel(gs, source, scratch, q, prefixWidth())
 					if q != "" {
@@ -656,6 +677,16 @@ func buildPopupInternal(
 										rootSource:     rootSource,
 										prefixSteps:    nextPrefix,
 									}
+									if rootSource != nil && initD.entry.ID == "" {
+										if _, _, ok := subStyleEnv.resolveLiveLevel(false); !ok {
+											c.Post(func() {
+												if subPanel.Valid() {
+													subParts.Close()
+												}
+											})
+											return
+										}
+									}
 									subGroupsFn := func() []MenuGroup {
 										gs, _, ok := subStyleEnv.resolveLiveLevel(true)
 										if !ok {
@@ -758,12 +789,6 @@ func buildPopupInternal(
 				})
 			}
 
-			rootSource = capturedSource
-			if m.Trigger.Valid() {
-				if live := *overlay.SubmenuSourceFor[MenuGroup](m.Trigger); live != nil {
-					rootSource = live
-				}
-			}
 			buildLevel(m, panel, panelTokens, true, func() string { return "" }, func() float32 { contentLayoutVer.Get(); return curLayout.prefix }, nil)
 			menuFooter(panelTokens, m, readFooter, o.OnAction, anchorAvail, onAnchorRetired, &press, onItemClose, rootGuard)
 			if nav.navigate != nil {

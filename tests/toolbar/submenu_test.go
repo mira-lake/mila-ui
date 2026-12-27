@@ -853,3 +853,111 @@ func TestToolbarSubmenuHighlightAndCheckWidth(t *testing.T) {
 		})
 	}
 }
+
+func TestToolbarAnonymousBranchBeforeOpen(t *testing.T) {
+	for _, width := range []float32{420, 36} {
+		for _, change := range []string{"replace", "reorder", "ambiguous"} {
+			t.Run(fmt.Sprintf("%g/%s", width, change), func(t *testing.T) {
+				first, other := ui.NewSignal(false), ui.NewSignal(false)
+				branch := func(label string, sig *ui.Signal[bool]) menu.Entry {
+					return menu.Entry{Label: label, Children: []menu.MenuGroup{{Items: []menu.Entry{
+						{ID: "leaf", Label: label + " option", Checked: sig},
+					}}}}
+				}
+				items := []menu.Entry{branch("First", first), branch("Other", other), branch("Last", other)}
+				groups := []toolbar.Group{{Items: []toolbar.Item{{Label: "Tools", Children: []menu.MenuGroup{{Items: items}}}}}}
+				tt, _, calls := openUpdatingMenu(t, groups, width)
+				if width == 36 {
+					tt.Key(0, ui.KeyRight)
+				}
+				switch change {
+				case "replace":
+					items[0] = branch("Other", other)
+				case "reorder":
+					items[0], items[1] = items[1], items[0]
+				case "ambiguous":
+					items[0], items[1] = items[1], items[0]
+					items[2] = branch("First", other)
+				}
+				tt.Key(0, ui.KeyRight)
+				if tt.HasText("Other option") || tt.HasText("Last option") {
+					t.Fatal("opened a different anonymous branch")
+				}
+				if change == "reorder" {
+					mustClick(t, tt, "First option")
+					if !first.Peek() || other.Peek() || len(*calls) != 1 || (*calls)[0] != "leaf" {
+						t.Fatalf("first=%v other=%v actions=%q", first.Peek(), other.Peek(), *calls)
+					}
+				} else if mustAccess(t, tt, ui.RoleMenuItem, "First").Expanded || tt.HasText("First option") || first.Peek() || other.Peek() || len(*calls) != 0 {
+					t.Fatal("missing or ambiguous branch stayed actionable")
+				}
+			})
+		}
+	}
+}
+
+func TestToolbarSubmenuOptionalColumnsStayLive(t *testing.T) {
+	for _, width := range []float32{420, 36} {
+		t.Run(fmt.Sprint(width), func(t *testing.T) {
+			items := []menu.Entry{{ID: "view", Label: "View", KeepOpen: true}}
+			groups := []toolbar.Group{{Items: []toolbar.Item{{Label: "Tools", Children: []menu.MenuGroup{{Items: items}}}}}}
+			tt, update, calls := openUpdatingMenu(t, groups, width)
+			if width == 36 {
+				tt.Key(0, ui.KeyRight)
+			}
+			panelWidth := func() float32 { return mustAccess(t, tt, ui.RoleMenu, "Tools").Bounds.W }
+			initial := panelWidth()
+			items[0].Value = "Current workspace"
+			items[0].Shortcut = &menu.MenuShortcut{Hint: "Ctrl+K"}
+			update()
+			if !tt.HasText("Current workspace") || !tt.HasText("Ctrl+K") || panelWidth() <= initial {
+				t.Fatal("optional columns did not grow the open menu")
+			}
+			items[0].Value = "Recent"
+			items[0].Shortcut = &menu.MenuShortcut{Hint: "Ctrl+J"}
+			update()
+			if tt.HasText("Current workspace") || !tt.HasText("Recent") || !tt.HasText("Ctrl+J") {
+				t.Fatal("retained columns did not refresh")
+			}
+			items[0].Value, items[0].Shortcut = "", nil
+			update()
+			if tt.HasText("Recent") || tt.HasText("Ctrl+J") || panelWidth() != initial {
+				t.Fatal("removed columns still affected the open menu")
+			}
+			mustClick(t, tt, "View")
+			if len(*calls) != 1 || (*calls)[0] != "view" {
+				t.Fatalf("actions=%q", *calls)
+			}
+		})
+	}
+}
+
+func TestToolbarSubmenuAddsSearchWhileOpen(t *testing.T) {
+	for _, width := range []float32{420, 36} {
+		t.Run(fmt.Sprint(width), func(t *testing.T) {
+			items := []menu.Entry{{ID: "find", Label: "Find", Children: []menu.MenuGroup{{Items: []menu.Entry{
+				{ID: "one", Label: "First"}, {ID: "two", Label: "Second"},
+			}}}}}
+			groups := []toolbar.Group{{Items: []toolbar.Item{{Label: "Tools", Children: []menu.MenuGroup{{Items: items}}}}}}
+			tt, update, _ := openUpdatingMenu(t, groups, width)
+			if width == 36 {
+				tt.Key(0, ui.KeyRight)
+			}
+			tt.Key(0, ui.KeyRight)
+			for range 2 {
+				items[0].SearchPlaceholder = "Filter entries"
+				update()
+				mustClick(t, tt, "Filter entries")
+				tt.Type("Second")
+				if tt.HasText("First") || !tt.HasText("Second") {
+					t.Fatalf("dynamic search focused=%v, texts=%v", tt.Focused("Filter entries"), tt.Texts())
+				}
+				items[0].SearchPlaceholder = ""
+				update()
+				if !tt.HasText("First") || !tt.HasText("Second") {
+					t.Fatal("removed search retained its filter")
+				}
+			}
+		})
+	}
+}
