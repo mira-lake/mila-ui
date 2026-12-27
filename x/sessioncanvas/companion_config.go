@@ -1,6 +1,8 @@
 package sessioncanvas
 
 import (
+	"cmp"
+
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
@@ -8,7 +10,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/panelchrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/reorderlist"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -74,16 +75,24 @@ func renderCompanionConfigPopover(
 			})
 
 			ui.Box().Key("companion-cfg-list-wrap").Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(0, theme.SpaceMicro)).Children(func() {
-				readItems := func() []reorderlist.Item {
+				// The actions slot survives reorders. Keep its label bound to the
+				// same card snapshot as the row, even when the title changes.
+				var ordered []CompanionCard
+				titles := make(map[string]string)
+				snapshot := readers.VersionMemo(func() bool {
 					state.updates.Changes()
-					ordered := getOrdered()
+					ordered = getOrdered()
+					clear(titles)
+					for _, card := range ordered {
+						titles[card.ID] = cmp.Or(card.Title, card.ID)
+					}
+					return true
+				})
+				readItems := func() []reorderlist.Item {
+					snapshot.Get()
 					items := make([]reorderlist.Item, 0, len(ordered))
 					for _, cardItem := range ordered {
 						cardID := cardItem.ID
-						cardTitle := cardItem.Title
-						if cardTitle == "" {
-							cardTitle = cardID
-						}
 						cardIcon := cardItem.Icon
 						if cardIcon == nil {
 							cardIcon = icons.Layers()
@@ -91,12 +100,15 @@ func renderCompanionConfigPopover(
 						items = append(items, reorderlist.Item{
 							ID:       cardID,
 							Revision: 1,
-							Title:    cardTitle,
+							Title:    titles[cardID],
 							Icon:     cardIcon,
 							Actions: func() {
 								value := state.switchValue(func() bool { return prefs.IsVisible(cardID) })
 								toggle.Switch(value, toggle.SwitchOptions{
-									Label: prop.Str(cardTitle),
+									Label: func() string {
+										snapshot.Get()
+										return titles[cardID]
+									},
 								}).Key(keyutil.SafeKey("companion-cfg-sw-", cardID)).OnChange(func() {
 									if !available() {
 										value.Set(prefs.IsVisible(cardID))

@@ -304,33 +304,34 @@ func LaunchCanvas(state *LaunchState, o LaunchCanvasOptions) ui.Element {
 				ExitStyle:    o.ExitStyle,
 				ExitOrigin:   func() ui.Point { return ui.Point{X: 0.5, Y: origin.Get()} },
 				ExitDuration: exitDur,
-			}, nil).Key("launch-backdrop").Style(style.Position(style.Absolute), style.Insets(0))
-		})
-		stage := ui.Box().Key("launch-stage").Style(style.Size(style.Fill), style.MinWidth(0), style.MinHeight(0))
-		stage.DrawOver(func(_ *ui.Painter, r ui.Rect) {
-			if r.W > 0 && r.H > 0 {
-				state.canvasRect = r
-			}
-		})
-		stage.Children(func() {
-			if o.SessionView != nil {
-				ui.Show(active, func() {
-					alpha := func() float32 {
-						return launchEaseOutCubic(clampLaunch01((progress.Get() - launchSessionFadeFrom) / (launchSessionFadeTo - launchSessionFadeFrom)))
+			}, func() {
+				stage := ui.Box().Key("launch-stage").Style(style.Size(style.Fill), style.MinWidth(0), style.MinHeight(0))
+				stage.DrawOver(func(_ *ui.Painter, r ui.Rect) {
+					if r.W > 0 && r.H > 0 {
+						state.canvasRect = r
 					}
-					transparent := func() bool { return alpha() == 0 }
-					ui.Box().Key("launch-session-view").IgnoreInput(transparent).AccessHidden(transparent).Style(
-						style.Size(style.Fill),
-						style.MinWidth(0),
-						style.MinHeight(0),
-						ui.LiveOpacity(alpha),
-						ui.LivePose(func() style.Transform { return style.Transform{Y: launchSessionSettle * (1 - alpha())} }),
-					).Children(o.SessionView)
 				})
-			}
-			alpha := func() float32 { return 1 - launchEaseOutCubic(clampLaunch01(progress.Get()/launchOutFadeEnd)) }
-			ui.Show(func() bool { return alpha() > launchAlphaCutoff }, func() { renderLaunchSurface(state, o, maxW, pad, active, alpha) })
+				stage.Children(func() {
+					alpha := func() float32 { return 1 - launchEaseOutCubic(clampLaunch01(progress.Get()/launchOutFadeEnd)) }
+					ui.Show(func() bool { return alpha() > launchAlphaCutoff }, func() { renderLaunchSurface(state, o, maxW, pad, active, alpha) })
+				})
+			}).Key("launch-backdrop").Style(style.Position(style.Absolute), style.Insets(0))
 		})
+		if o.SessionView != nil {
+			ui.Show(active, func() {
+				alpha := func() float32 {
+					return launchEaseOutCubic(clampLaunch01((progress.Get() - launchSessionFadeFrom) / (launchSessionFadeTo - launchSessionFadeFrom)))
+				}
+				transparent := func() bool { return alpha() == 0 }
+				ui.Box().Key("launch-session-view").IgnoreInput(transparent).AccessHidden(transparent).Style(
+					style.Size(style.Fill),
+					style.MinWidth(0),
+					style.MinHeight(0),
+					ui.LiveOpacity(alpha),
+					ui.LivePose(func() style.Transform { return style.Transform{Y: launchSessionSettle * (1 - alpha())} }),
+				).Children(o.SessionView)
+			})
+		}
 	})
 }
 

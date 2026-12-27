@@ -201,3 +201,28 @@ func TestCanvasMountedScroll(t *testing.T) {
 		t.Error("lost mounted scroll")
 	}
 }
+
+func TestCompanionSwitchFollowsCardTitle(t *testing.T) {
+	var st sessioncanvas.CompanionState
+	cards := companionTestCards(nil)
+	tt := panelTester(t, func() {
+		sessioncanvas.CompanionPane(&st, sessioncanvas.CompanionOptions{Cards: cards})
+	}, 1060, 620, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.Frame()
+	clickNamed(t, tt, "Companion panel settings")
+	if _, ok := tt.AccessByRole(ui.RoleSwitch, "First"); !ok {
+		t.Fatal("missing initial card switch")
+	}
+	for _, title := range []string{"Renamed", ""} {
+		cards[0].Title = title
+		st.Refresh()
+		tt.Frame()
+		want := title
+		if want == "" {
+			want = cards[0].ID
+		}
+		if _, ok := tt.AccessByRole(ui.RoleSwitch, want); !ok || !tt.HasText(want) {
+			t.Fatalf("expected row and switch named %q, got %v", want, formatAccess(tt))
+		}
+	}
+}

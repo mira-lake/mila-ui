@@ -2,6 +2,7 @@ package sessioncanvas_test
 
 import (
 	"fmt"
+	"image"
 	"runtime"
 	"strings"
 	"testing"
@@ -10,6 +11,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/x/sessioncanvas"
@@ -286,5 +288,45 @@ func TestSessionCardsReleaseOldSource(t *testing.T) {
 	clickNamed(t, tt, "Title")
 	if current[0] != 1 {
 		t.Error("latest callback not called")
+	}
+}
+
+func TestLaunchBackdropObservesForegroundInput(t *testing.T) {
+	var st sessioncanvas.LaunchState
+	clicks := 0
+	tt := panelTester(t, func() {
+		sessioncanvas.LaunchCanvas(&st, sessioncanvas.LaunchCanvasOptions{
+			MaxWidth: 180,
+			Composer: func() {
+				button.Button("Start", button.Options{}).OnClick(func() { clicks++ })
+			},
+		})
+	}, 600, 400)
+	tt.Frame()
+	btn, ok := tt.AccessByRole(ui.RoleButton, "Start")
+	if !ok {
+		t.Fatal("missing launch button")
+	}
+	rest := testkit.CloneRGBA(tt.Image())
+	cell := image.Rect(75, 155, 150, 235)
+	tt.MoveTo(ui.Point{X: 112, Y: 195})
+	tt.Frame()
+	if diffCountInRect(rest, tt.Image(), cell) == 0 {
+		t.Fatal("hover over open space did not light the backdrop")
+	}
+	pt := btn.Bounds.Center()
+	tt.MoveTo(pt)
+	tt.Frame()
+	if diffCountInRect(rest, tt.Image(), cell) == 0 {
+		t.Fatal("entering the button should start a fade")
+	}
+	tt.Press(pt, 0)
+	tt.Frame()
+	if diffCountInRect(rest, tt.Image(), cell) != 0 {
+		t.Error("foreground press did not clear the fading cell")
+	}
+	tt.Release(pt)
+	if clicks != 1 {
+		t.Errorf("foreground clicks = %d, want 1", clicks)
 	}
 }
