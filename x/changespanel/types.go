@@ -224,17 +224,47 @@ type State struct {
 	pendingScrollFileKey threadcore.ChangeEntryKey
 	pendingScrollLine    int
 	pendingScrollOld     bool
+	source               *ui.Signal[*Data]
+	noteSources          map[ReviewNote][]reviewSource
 	draft                *inlineDraft
 	draftInputHandle     ui.Element
 }
 
+// A review follows the actual file side, independent of its current display key.
+type reviewTarget struct {
+	root, path, oldPath string
+	scope               Scope
+	staged, hasStaged   bool
+	kind                FileKind
+}
+
+type reviewSource struct {
+	reviewTarget
+	revision, oldText, newText string
+}
+
+func sourceOf(data Data, file File) reviewSource {
+	return reviewSource{
+		reviewTarget: reviewTarget{
+			root: data.RootPath, path: file.Path, oldPath: file.OldPath, scope: data.Scope,
+			staged: file.Staged, hasStaged: data.AllowStaging, kind: file.Kind,
+		},
+		revision: file.Revision, oldText: file.OldText, newText: file.NewText,
+	}
+}
+
+func (source reviewSource) matches(data Data) bool {
+	if data.Scope == "" {
+		data.Scope = changesActiveScope(data)
+	}
+	file, ok := findChangeFile(data.Files, source.path, source.staged, data.AllowStaging)
+	return ok && sourceOf(data, file) == source
+}
+
 type inlineDraft struct {
-	path         string
+	reviewSource
 	fileKey      threadcore.ChangeEntryKey
-	revision     string
-	scope        Scope
-	staged       bool
-	hasStaged    bool
+	stale        bool
 	side         editor.DiffSide
 	start        int
 	end          int
@@ -277,9 +307,8 @@ type Options struct {
 	// OnOpenInWorkspace reports a user request to open a file in the main workspace tab.
 	OnOpenInWorkspace func(path string)
 	// OnOpenFileInTab reports a user request to promote a changed file's diff into
-	// a main workspace tab. When non-nil, it renders and handles the compact [↖]
-	// button on each sticky file header row (taking precedence over OnOpenInWorkspace
-	// for that button).
+	// a main workspace tab. It takes precedence over OnOpenInWorkspace for
+	// sticky header buttons, file menus, file notices and index tree opens.
 	OnOpenFileInTab func(path string)
 	// OnOpenExternal reports a user request to reveal or open a file externally.
 	OnOpenExternal func(path string)
@@ -297,6 +326,7 @@ type Options struct {
 
 type changesFileTree struct {
 	initialized bool
+	locale      string
 	state       filetree.State
 	files       map[string]File
 	counts      map[string]int
@@ -304,11 +334,14 @@ type changesFileTree struct {
 }
 
 func makeChangesDiffKey(file File, ignoreWhitespace bool) threadcore.ChangesDiffKey {
-	return threadcore.MakeChangesDiffKey(file.Path, file.Revision, file.Language, ignoreWhitespace, file.OldText, file.NewText)
+	key := threadcore.MakeChangesDiffKey(file.Path, file.Revision, file.Language, ignoreWhitespace, file.OldText, file.NewText)
+	key.OldText, key.NewText = file.OldText, file.NewText
+	return key
 }
 
 type changeDiffEntry struct {
 	key        threadcore.ChangeEntryKey
+	source     reviewSource
 	diffKey    threadcore.ChangesDiffKey
 	synced     bool
 	state      editor.DiffState
@@ -565,9 +598,7 @@ func (s *State) pruneSnapshotState(files []File, allowStaging bool, dupPaths map
 		clear(s.fileMenuOpen)
 		clear(s.fileCtxMenuOpen)
 		s.reviewTracker.PruneStale(nil, nil)
-		s.pendingScrollFileKey = threadcore.ChangeEntryKey{}
-		s.pendingScrollLine = 0
-		s.pendingScrollOld = false
+		s.cancelJump()
 		return
 	}
 	liveKeys := make(map[threadcore.ChangeEntryKey]bool, len(files))
@@ -590,10 +621,8 @@ func (s *State) pruneSnapshotState(files []File, allowStaging bool, dupPaths map
 		}
 	}
 	s.reviewTracker.PruneStale(liveKeys, liveEntryKeys)
-	if s.pendingScrollFileKey.Path != "" && !liveKeys[s.pendingScrollFileKey] {
-		s.pendingScrollFileKey = threadcore.ChangeEntryKey{}
-		s.pendingScrollLine = 0
-		s.pendingScrollOld = false
+	if (s.pendingJumpKey.Path != "" && !liveKeys[s.pendingJumpKey]) || (s.pendingScrollFileKey.Path != "" && !liveKeys[s.pendingScrollFileKey]) {
+		s.cancelJump()
 	}
 
 	var collapsed []threadcore.DiffPoolEntryMeta

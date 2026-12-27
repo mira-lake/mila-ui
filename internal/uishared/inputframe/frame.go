@@ -124,10 +124,10 @@ func (f FieldFrame) Layout(height float32, raised bool, edge s.Attr) s.Attr {
 	case f.Grouped:
 		var left, right float32
 		if f.Left {
-			left = f.Tokens.Radius.Control
+			left = f.Radius
 		}
 		if f.Right {
-			right = f.Tokens.Radius.Control
+			right = f.Radius
 		}
 		radius = s.Radius(left, right, right, left)
 		bw := theme.BorderWidthBase

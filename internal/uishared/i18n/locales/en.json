@@ -3368,6 +3368,8 @@
   "threadPanelChangesIndexPosition": "Index position",
   "threadPanelChangesGroupByFolder": "Group by folder",
   "thinkingCardName": "Thinking",
+  "thinkingCardTranslating": "Translating",
+  "thinkingCardTranslationFailed": "Translation failed",
   "thinkingCardTranslatedBadge": "Translated",
   "thinkingCardOriginalBadge": "Original",
   "thinkingCardShowOriginal": "Show original",

@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/threadcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/panelchrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -25,13 +26,13 @@ import (
 type changesViewSnap struct {
 	data          Data
 	activeScope   Scope
+	notesByKey    map[threadcore.ChangeEntryKey][]indexedReviewNote
 	dupPaths      map[string]bool
 	reviewedCount int
 	panelWidth    float32
 	streamWidth   float32
 	canDockIndex  bool
 	indexDocked   bool
-	indexOnLeft   bool
 	diffLayout    editor.DiffLayout
 	bodyMode      int // 0: empty, 1: index on right, 2: index on left
 }
@@ -69,7 +70,10 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 		prefs = &state.fallbackPrefs
 	}
 
+	state.source = data
 	mount.Bind(state, func(s *State) {
+		s.source = nil
+		s.cancelJump()
 		s.jumpOpen = false
 		s.jumpJustOpened = false
 		s.scopeMenuOpen = false
@@ -102,12 +106,15 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 		})
 	}
 
-	buildSnap := func(d Data, pw float32, hidden, reuseReviewed bool, prevReviewed int) *changesViewSnap {
+	availability := overlay.TrackAvailability(root, nil, nil)
+	buildSnap := func(d Data, hidden bool) *changesViewSnap {
 		state.ensureDefaults()
 		d.Files = dedupeChangeFiles(d.Files, d.AllowStaging)
 
 		activeScope := changesActiveScope(d)
+		d.Scope = activeScope
 		if state.hasLastScope && state.lastScope != activeScope {
+			state.cancelJump()
 			closeQuickJump(state)
 		}
 		state.lastScope = activeScope
@@ -115,16 +122,6 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 		if len(d.Files) == 0 || hidden {
 			closeQuickJump(state)
 		}
-
-		canDockIndex := pw >= changesDockedIndexThreshold
-		indexDocked := canDockIndex && !prefs.IndexClosed
-		shownIndexW, _, _ := resolveChangesIndexWidth(prefs, pw)
-		streamWidth := pw
-		if indexDocked {
-			streamWidth = max(0, pw-shownIndexW)
-		}
-		diffLayout := resolveChangesDiffLayout(streamWidth, prefs.SplitMode)
-		state.DiffState.Layout = diffLayout
 
 		dupPaths := duplicateStagedPaths(d.Files, d.AllowStaging)
 		// A unique path follows moves between staging groups. If both versions
@@ -137,15 +134,6 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 		validateInlineDraft(state, d, dupPaths)
 		state.syncRevisions(d.Files, d.AllowStaging, dupPaths)
 
-		if len(d.Files) == 0 {
-			state.pruneSnapshotState(nil, d.AllowStaging, nil, nil)
-		}
-
-		reviewedCount := prevReviewed
-		if !reuseReviewed {
-			reviewedCount = state.ReviewedCount(d.Files)
-		}
-
 		indexOnLeft := prefs.EffectiveIndexPosition() == IndexLeft
 		bodyMode := 1
 		if len(d.Files) == 0 {
@@ -157,68 +145,60 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 		return &changesViewSnap{
 			data:          d,
 			activeScope:   activeScope,
+			notesByKey:    state.syncNoteSources(d, dupPaths),
 			dupPaths:      dupPaths,
-			reviewedCount: reviewedCount,
-			panelWidth:    pw,
-			streamWidth:   streamWidth,
-			canDockIndex:  canDockIndex,
-			indexDocked:   indexDocked,
-			indexOnLeft:   indexOnLeft,
-			diffLayout:    diffLayout,
+			reviewedCount: state.ReviewedCount(d.Files),
 			bodyMode:      bodyMode,
 		}
 	}
 
 	initPtr := panelchrome.PeekPtr(data)
 	initRev := ui.Untrack(func() uint64 { return state.updates.Changes() })
-	initPW := panelWidthSig.Peek()
-	initHidden := c.WindowHidden().Peek()
-	snapSig := ui.NewSignal(buildSnap(derefChangesData(initPtr), initPW, initHidden, false, 0)).OwnedWrite()
-
+	initHidden := availability.Peek().Hidden
+	content := ui.NewSignal(buildSnap(derefChangesData(initPtr), initHidden)).OwnedWrite()
 	query := state.updates.BindString(&state.FilterQuery)
-
-	lastPtr, lastRev, lastPW, lastHidden := initPtr, initRev, initPW, initHidden
+	lastPtr, lastRev, lastHidden := initPtr, initRev, initHidden
 	readers.WatchChange(func() any {
 		return struct {
 			d      *Data
 			rev    uint64
-			pw     float32
 			hidden bool
-		}{
-			panelchrome.ReadPtr(data),
-			state.updates.Changes(),
-			panelWidthSig.Get(),
-			c.WindowHidden().Get(),
-		}
+		}{panelchrome.ReadPtr(data), state.updates.Changes(), availability.Get().Hidden}
 	}, func() {
 		ptr := panelchrome.PeekPtr(data)
 		rev := ui.Untrack(func() uint64 { return state.updates.Changes() })
-		pw := panelWidthSig.Peek()
-		hidden := c.WindowHidden().Peek()
-		if ptr == lastPtr && rev == lastRev && pw == lastPW && hidden == lastHidden {
+		hidden := availability.Peek().Hidden
+		if ptr == lastPtr && rev == lastRev && hidden == lastHidden {
 			return
 		}
-		sameContent := ptr == lastPtr && rev == lastRev
-		lastPtr, lastRev, lastPW, lastHidden = ptr, rev, pw, hidden
+		lastPtr, lastRev, lastHidden = ptr, rev, hidden
 		if query.Peek() != state.FilterQuery {
 			query.Set(state.FilterQuery)
 		}
-		snapSig.Set(buildSnap(derefChangesData(ptr), pw, hidden, sameContent, snapSig.Peek().reviewedCount))
+		content.Set(buildSnap(derefChangesData(ptr), hidden))
 	})
 
-	rootHidden := c.WindowHidden()
-	rootProbe := paintutil.DisabledProbe(root)
-	ui.OnCleanup(func() {
-		if rootProbe.Valid() {
-			rootProbe.Remove()
+	// Keep viewport changes independent of file indexing and review state.
+	snapSig := ui.NewMemo(func() *changesViewSnap {
+		snap := *content.Get()
+		pw := panelWidthSig.Get()
+		snap.panelWidth = pw
+		snap.canDockIndex = pw >= changesDockedIndexThreshold
+		snap.indexDocked = snap.canDockIndex && !prefs.IndexClosed
+		snap.streamWidth = pw
+		if snap.indexDocked {
+			width, _, _ := resolveChangesIndexWidth(prefs, pw)
+			snap.streamWidth = max(0, pw-width)
 		}
-		rootProbe = ui.Element{}
+		snap.diffLayout = resolveChangesDiffLayout(snap.streamWidth, prefs.EffectiveSplitMode())
+		return &snap
 	})
 	root.OnKey(func(k ui.KeyEvent) bool {
 		if k.Key != ui.KeyP || (k.Mods != ui.Cmd && (ui.Ctrl == ui.Cmd || k.Mods != ui.Ctrl)) {
 			return false
 		}
-		if rootHidden.Peek() || mount.DisabledSync(root, rootProbe) || len(snapSig.Peek().data.Files) == 0 {
+		a := availability.Peek()
+		if a.Hidden || a.Disabled || len(snapSig.Peek().data.Files) == 0 {
 			return false
 		}
 		defer state.Refresh()
@@ -227,15 +207,26 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 	})
 
 	filtered := ui.NewMemoFunc(func() *[]File {
-		snap := snapSig.Get()
+		snap := content.Get()
 		files := filterChangeFiles(snap.data.Files, prefs.HideTests, query.Get())
 		return &files
 	}, nil)
 
 	hasFiltered := ui.NewMemo(func() bool { return len(*filtered.Get()) > 0 })
 
+	readers.WatchChange(func() any { return filtered.Get() }, func() {
+		snap := content.Peek()
+		if len(*filtered.Peek()) == 0 {
+			state.cancelJump()
+			state.pruneSnapshotState(snap.data.Files, snap.data.AllowStaging, snap.dupPaths, nil)
+		}
+	})
 	return root.Children(func() {
 		renderChangesTopBar(state, prefs, snapSig, filtered, o)
+		ui.Show(func() bool {
+			_ = content.Get()
+			return state.draft != nil && state.draft.stale
+		}, func() { renderStaleDraft(state, state.draft) })
 
 		mount.KeyedInt(func() int {
 			mode := snapSig.Get().bodyMode
@@ -273,11 +264,24 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 				return min(maxIndexW, max(minIndexW, v))
 			}
 
+			streamWidth := ui.NewMemo(func() float32 {
+				snap := snapSig.Get()
+				if snap.indexDocked {
+					return max(0, snap.panelWidth-shownWidth())
+				}
+				return snap.panelWidth
+			})
+			split := ui.NewMemo(func() bool {
+				_ = content.Get()
+				return resolveChangesDiffLayout(streamWidth.Get(), prefs.EffectiveSplitMode()) == editor.DiffSplit
+			})
+			readers.WatchBool(split.Get, func(enabled, _ bool) { state.DiffState.Layout = diffLayout(enabled) })
 			renderStream := func() {
 				ui.Show(hasFiltered, func() {
-					ui.ScrollView().Key("stream-scroll").TrackScroll(panelchrome.ScrollState(&state.Scroll)).
-						Style(style.Grow(1), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0)).Children(func() {
-						renderChangesStream(state, prefs, snapSig, filtered, o)
+					stream := ui.ScrollView().Key("stream-scroll").TrackScroll(panelchrome.ScrollState(&state.Scroll)).
+						Style(style.Grow(1), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0))
+					stream.Children(func() {
+						renderChangesStream(state, prefs, content, filtered, split, streamWidth, stream, o)
 					})
 				}, func() {
 					ui.Column().Key("stream-empty").Style(style.Grow(1), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0)).Children(func() {
@@ -303,7 +307,7 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 							style.MinHeight(0),
 							style.Background(theme.Color(func(tok *theme.Tokens) style.Color { return tok.Surface.Canvas })),
 						).Direction(parentDir).Children(func() {
-							renderChangesIndexPane(state, prefs, snapSig, o, query, filtered)
+							renderChangesIndexPane(state, prefs, content, o, query, filtered)
 						})
 					})
 				})
@@ -352,9 +356,7 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 			})
 		})
 
-		ui.Show(func() bool { return len(snapSig.Get().data.Notes) > 0 }, func() {
-			renderChangesNotesTray(state, prefs, snapSig, o)
-		})
+		renderChangesNotesTray(state, prefs, snapSig, o)
 	})
 }
 
@@ -386,12 +388,16 @@ func resolveChangesWidth(state *State, explicit float32) float32 {
 	if isFinitePositive(state.lastPanelW) {
 		return state.lastPanelW
 	}
-	winW, _ := c.Size().Peek().Width, c.Size().Peek().Height
+	winW := c.Size().Peek().Width
 	return threadcore.ResolvePanelWidth(explicit, boundsW, state.lastPanelW, winW)
 }
 
 func resolveChangesDiffLayout(streamWidth float32, pref DiffSplitPreference) editor.DiffLayout {
-	if normalizeDiffSplitPreference(pref) == DiffSplitSideBySide && streamWidth >= changesSplitMinStreamWidth {
+	return diffLayout(pref == DiffSplitSideBySide && streamWidth >= changesSplitMinStreamWidth)
+}
+
+func diffLayout(split bool) editor.DiffLayout {
+	if split {
 		return editor.DiffSplit
 	}
 	return editor.DiffUnified
@@ -431,7 +437,7 @@ func renderChangesTopBar(
 		_ = c.Locale()
 		snap := snapReader.Get()
 		f := *filtered.Get()
-		return buildChangesOptionMenuGroups(c, state, prefs, f, snap.diffLayout, snap.streamWidth < changesSplitMinStreamWidth)
+		return buildChangesOptionMenuGroups(c, prefs, f, snap.diffLayout, snap.streamWidth < changesSplitMinStreamWidth)
 	}
 
 	reviewed := ui.NewMemo(func() int { return snapReader.Get().reviewedCount })
@@ -681,7 +687,6 @@ func buildChangesScopeMenuGroups(c *ui.Context, data Data, activeScope Scope) []
 
 func buildChangesOptionMenuGroups(
 	c *ui.Context,
-	state *State,
 	prefs *Prefs,
 	filtered []File,
 	diffLayout editor.DiffLayout,
@@ -908,8 +913,16 @@ func findChangeFile(files []File, targetPath string, preferStaged, hasPrefer boo
 	return files[idx], true
 }
 
+func (s *State) cancelJump() {
+	s.pendingJumpKey = threadcore.ChangeEntryKey{}
+	s.pendingScrollFileKey = threadcore.ChangeEntryKey{}
+	s.pendingScrollLine = 0
+	s.pendingScrollOld = false
+}
+
 func jumpToChangeFile(state *State, prefs *Prefs, file File, allowStaging bool, dupPaths map[string]bool, onSelect func(string)) {
-	if file.Path == "" {
+	state.cancelJump()
+	if file.Path == "" || (prefs != nil && prefs.HideTests && file.IsTest) {
 		return
 	}
 	fileKey := changeFileKey(file, allowStaging, dupPaths)

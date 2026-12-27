@@ -858,3 +858,178 @@ func TestAdoptAndWithAppearancePreserveHostOverridesUnderSystemHighContrast(t *t
 			partialTok.Native.Accent, wantFullHC.Native.Accent, partialTok.Native.Selection, wantFullHC.Native.Selection)
 	}
 }
+
+func TestReadoptWindowReader(t *testing.T) {
+	source := ui.NewSignal(theme.Resolve(theme.AppearanceDark, false))
+	var reader ui.Reader[*theme.Tokens]
+	h := testkit.New(t, func() {
+		theme.AdoptTokens(source)
+		reader = theme.TokensOf()
+		theme.AdoptTokens(reader)
+	}, testkit.WithoutTheme())
+	source.Set(theme.Resolve(theme.AppearanceLight, false))
+	h.Frame()
+	if reader.Peek() != source.Peek() {
+		t.Fatal("readoption detached the original source")
+	}
+}
+
+func TestWindowReaderAcrossOwnerLifetime(t *testing.T) {
+	active := ui.NewSignal(true)
+	source := ui.NewSignal(theme.ResolveOptions(theme.AppearanceOptions{Mode: theme.AppearanceDark, ReduceMotion: true}, false))
+	var reader ui.Reader[*theme.Tokens]
+	var observed *theme.Tokens
+	h := testkit.New(t, func() {
+		ui.Show(active, func() { theme.AdoptTokens(source) })
+		reader = theme.TokensOf()
+		ui.Text("mode").Style(s.TextColor(func() s.Color { observed = reader.Get(); return observed.Text.Primary }))
+	}, testkit.WithoutTheme())
+	active.Set(false)
+	h.Frame()
+	if observed != reader.Peek() || observed.ReduceMotion {
+		t.Error("stale semantic binding after owner cleanup")
+	}
+	active.Set(true)
+	h.Frame()
+	if observed != source.Peek() || reader.Peek() != source.Peek() {
+		t.Error("existing reader missed new adoption")
+	}
+}
+
+func TestNativeHighContrastRoles(t *testing.T) {
+	var reader ui.Reader[*theme.Tokens]
+	h := testkit.New(t, func() {
+		ui.Current().SetTheme(theme.Theme(false))
+		reader = theme.TokensOf()
+	}, testkit.WithoutTheme())
+	h.SetPreferences(ui.Preferences{HighContrast: true})
+	got, want := reader.Peek(), theme.Resolve(theme.AppearanceLight, true)
+	if got.Focus.Width != want.Focus.Width || got.Border.Base != want.Border.Base || got.Text.Primary != want.Text.Primary || got.Native.Scrollbar != want.Native.Scrollbar {
+		t.Fatalf("native high contrast mismatch: focus %v vs %v, border %v vs %v", got.Focus.Width, want.Focus.Width, got.Border.Base, want.Border.Base)
+	}
+}
+
+func TestSemanticUpdateKeepsNativeScope(t *testing.T) {
+	reduce, late := ui.NewSignal(false), ui.NewSignal(false)
+	var first, next *ui.Theme
+	var reader ui.Reader[*theme.Tokens]
+	h := testkit.New(t, func() {
+		theme.WithReducedMotion(reduce, func() {
+			first = ui.Untrack(ui.Current().Theme)
+			ui.Show(late, func() { next = ui.Untrack(ui.Current().Theme); reader = theme.TokensOf() })
+		})
+	})
+	reduce.Set(true)
+	h.Frame()
+	late.Set(true)
+	h.Frame()
+	if first != next || reader == nil || !reader.Peek().ReduceMotion {
+		t.Error("semantic change replaced the native boundary or lost the subscription")
+	}
+}
+
+func TestCrossWindowAdoptionRejectsCycle(t *testing.T) {
+	source := ui.NewSignal(theme.Resolve(theme.AppearanceDark, false))
+	adoptBack := ui.NewSignal(false)
+	var first, second ui.Reader[*theme.Tokens]
+	a := testkit.New(t, func() {
+		theme.AdoptTokens(source)
+		first = theme.TokensOf()
+		ui.Show(adoptBack, func() { theme.AdoptTokens(second) })
+	}, testkit.WithoutTheme())
+	b := testkit.New(t, func() {
+		theme.AdoptTokens(first)
+		second = theme.TokensOf()
+		theme.WithTokens(first, func() {
+			if theme.TokensOf() != second {
+				t.Error("equivalent cross-window reader remounted")
+			}
+		})
+	}, testkit.WithoutTheme())
+	if second.Peek() != source.Peek() {
+		t.Fatal("one-way adoption lost the source")
+	}
+	adoptBack.Set(true)
+	a.Frame()
+	source.Set(theme.Resolve(theme.AppearanceLight, false))
+	a.Frame()
+	b.Frame()
+	for _, reader := range []ui.Reader[*theme.Tokens]{first, second} {
+		if reader.Peek() != source.Peek() || reader.Get() != source.Peek() {
+			t.Fatal("cyclic adoption replaced the original binding")
+		}
+	}
+}
+
+func TestThreeWindowAdoptionRejectsCycle(t *testing.T) {
+	source := ui.NewSignal(theme.Resolve(theme.AppearanceDark, false))
+	closeCycle := ui.NewSignal(false)
+	var a, b, c ui.Reader[*theme.Tokens]
+	attempted := false
+	windowC := testkit.New(t, func() {
+		theme.AdoptTokens(source)
+		c = theme.TokensOf()
+		ui.Show(closeCycle, func() {
+			attempted = true
+			before := ui.Untrack(ui.Current().Theme)
+			theme.AdoptTokens(a)
+			if ui.Untrack(ui.Current().Theme) != before {
+				t.Fatal("closing A -> B -> C -> A replaced C's native binding")
+			}
+		})
+	}, testkit.WithoutTheme())
+	windowB := testkit.New(t, func() {
+		theme.AdoptTokens(c)
+		b = theme.TokensOf()
+	}, testkit.WithoutTheme())
+	windowA := testkit.New(t, func() {
+		theme.AdoptTokens(b)
+		a = theme.TokensOf()
+	}, testkit.WithoutTheme())
+
+	checkBindings := func() {
+		t.Helper()
+		for i, reader := range []ui.Reader[*theme.Tokens]{a, b, c} {
+			if reader.Peek() != source.Peek() || reader.Get() != source.Peek() {
+				t.Fatalf("window %c lost its binding to the original source", 'A'+i)
+			}
+		}
+	}
+	checkBindings()
+	closeCycle.Set(true)
+	windowC.Frame()
+	if !attempted {
+		t.Fatal("C did not attempt to adopt A")
+	}
+	checkBindings()
+	source.Set(theme.Resolve(theme.AppearanceLight, false))
+	windowC.Frame()
+	windowB.Frame()
+	windowA.Frame()
+	checkBindings()
+}
+
+func TestCrossWindowCycleAfterRootCleanup(t *testing.T) {
+	active, reinstall := ui.NewSignal(true), ui.NewSignal(false)
+	var first, second ui.Reader[*theme.Tokens]
+	a := testkit.New(t, func() {
+		ui.Show(active, func() {
+			theme.AdoptTokens(ui.NewSignal(theme.Resolve(theme.AppearanceDark, false)))
+			first = theme.TokensOf()
+		})
+		ui.Show(reinstall, func() {
+			theme.AdoptTokens(second)
+			if theme.HasScope() {
+				t.Error("rejected cycle left a window registration")
+			}
+		})
+	}, testkit.WithoutTheme())
+	testkit.New(t, func() {
+		theme.AdoptTokens(first)
+		second = theme.TokensOf()
+	}, testkit.WithoutTheme())
+	active.Set(false)
+	a.Frame()
+	reinstall.Set(true)
+	a.Frame()
+}
