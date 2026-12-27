@@ -512,10 +512,17 @@ type ViewOptions struct {
 	OnChange func(path, content string)
 	// OnLink receives Markdown links for host navigation. With no handler they are inert.
 	OnLink func(target string)
-	// OnSave requests persistence of req.Content. Call complete once on the UI
+	// OnSave requests persistence of req.Content against req.Revision.
+	// Check the draft base before writing. Publish snapshots in write order.
+	// For identical overlapping writes, report each new revision in that
+	// order so the editor can identify the publication. Call complete once on the UI
 	// thread with the new revision (empty if unchanged) and nil, or with a
 	// non-nil error to keep the draft and pause auto-save until the next edit
 	// or retry. Returning alone leaves the save pending. Stale replies are ignored.
+	// An external revision pauses auto-save for a dirty View. Only an explicit
+	// save submitted during the conflict that succeeds for the current draft
+	// clears it. An empty success revision for such a request adopts the latest
+	// published revision. Earlier writes cannot clear the conflict.
 	OnSave func(req SaveRequest, complete func(revision string, err error))
 	// OnCopyPath optionally observes clipboard writes from the path Copy menu.
 	OnCopyPath func(value string)
@@ -658,7 +665,8 @@ func View(state *ViewState, doc *ui.Signal[*Document], o ViewOptions) ui.Element
 	readAutoSaveActive := func() bool {
 		d := readDoc()
 		state.documentGeneration().Get()
-		return prefs.AutoSave && !state.save.queue.failed && readCanSave() && d.ready() && state.draft == (docSyncKey{path: d.Path, revision: d.Revision, kind: resolveDocumentKind(d)})
+		return prefs.AutoSave && !state.save.queue.failed && state.save.queue.conflictFrom == 0 &&
+			readCanSave() && d.ready() && state.draft == (docSyncKey{path: d.Path, revision: d.Revision, kind: resolveDocumentKind(d)})
 	}
 
 	branchSig := ui.NewSignal(fileViewBranchKey{}).OwnedWrite()
@@ -689,7 +697,13 @@ func View(state *ViewState, doc *ui.Signal[*Document], o ViewOptions) ui.Element
 	rootPath, scope := o.RootPath, o.ScopeKey
 	state.save.bindHost(gate, &state.updates, func(key docSyncKey) bool {
 		d := panelchrome.PeekPtr(doc)
-		return state.scopeKey == scope && state.documentRoot == readers.PeekText(rootPath) && key.matchesDocument(d)
+		if state.scopeKey != scope || state.documentRoot != readers.PeekText(rootPath) || !key.matchesDocument(d) {
+			return false
+		}
+		if d.ready() && d.Revision != key.revision {
+			state.save.reconcile(d, &state.draft, ui.Untrack(func() bool { return state.HasUnsavedChanges() }))
+		}
+		return true
 	})
 	// Observe a mark while a revision or save is waiting. The input method
 	// can clear its mark just before delivering committed text in the same
@@ -711,7 +725,9 @@ func View(state *ViewState, doc *ui.Signal[*Document], o ViewOptions) ui.Element
 		if !active && prev {
 			c.Post(func() {
 				if owner.Owner() == state {
-					if state.save.activeTarget() || !state.HasUnsavedChanges() || state.reveal.pending(panelchrome.PeekPtr(doc)) {
+					d := panelchrome.PeekPtr(doc)
+					if state.save.activeTarget() || !state.HasUnsavedChanges() ||
+						state.reveal.pending(d) || d.ready() && state.draft.revision != d.Revision {
 						state.Refresh()
 					}
 				}

@@ -59,7 +59,7 @@ type savePipeline struct {
 	updates      *panelchrome.Updates
 	queue        saveQueue
 	nextID, edit uint64
-	current      func(docSyncKey) bool
+	syncHost     func(docSyncKey) bool
 	onSaved      func(string, saveAttempt)
 	gate         *overlay.AvailabilityGate
 	timer        saveTimer
@@ -68,9 +68,9 @@ type savePipeline struct {
 	lastAutoSave bool
 }
 
-func (p *savePipeline) bindHost(gate *overlay.AvailabilityGate, updates *panelchrome.Updates, current func(docSyncKey) bool) {
+func (p *savePipeline) bindHost(gate *overlay.AvailabilityGate, updates *panelchrome.Updates, syncHost func(docSyncKey) bool) {
 	p.updates = updates
-	p.current = current
+	p.syncHost = syncHost
 	p.gate = gate
 	ui.OnCleanup(func() {
 		if p.gate == gate {
@@ -85,7 +85,7 @@ func (p *savePipeline) bindHost(gate *overlay.AvailabilityGate, updates *panelch
 // source check and dirty notification until the last pending request settles.
 func (p *savePipeline) releaseDetached() {
 	if p.gate == nil && len(p.queue.pending) == 0 {
-		p.current = nil
+		p.syncHost = nil
 		p.updates = nil
 	}
 }
@@ -155,10 +155,6 @@ func (p *savePipeline) autoSaveReady(c *ui.Context, key docSyncKey, enabled, can
 	if turnedOn {
 		p.queue.failed = false
 	}
-	if p.queue.confirmed {
-		p.queue.confirmed = false
-		turnedOn = turnedOn || !p.activeTarget() && len(p.queue.pending) == 0
-	}
 	p.lastAutoSave = enabled
 	if !enabled || !canSave || p.queue.failed {
 		p.cancelAutoSave()
@@ -198,23 +194,13 @@ func (s *State) syncMarkdownBaseline() bool {
 
 func (s *State) saveDocument(key docSyncKey, send func(SaveRequest, func(string, error))) {
 	if !s.inputPending() {
-		s.save.submit(key, key.revision, &s.Code, &s.Markdown, send)
+		s.save.submit(key, &s.Code, &s.Markdown, send)
 	}
 }
 
 func (s *State) draftSubmitted() bool {
 	q := &s.save.queue
-	if q.failed {
-		return true
-	}
-	if len(q.pending) == 0 || s.composing() {
-		return false
-	}
-	latest := &q.pending[len(q.pending)-1]
-	if q.key.kind == KindMarkdown {
-		return latest.markdown == readers.UntrackValue(func() string { return s.Markdown.Markdown() })
-	}
-	return codechrome.SnapshotsEqual(latest.code, s.Code.Buffer.Snapshot())
+	return q.failed || !s.composing() && q.submitted(&s.Code, &s.Markdown)
 }
 
 func (s *State) inputPending() bool {
@@ -292,7 +278,7 @@ func (s *ViewState) inputPending() bool {
 
 func (s *ViewState) saveDocument(o *ViewOptions, key docSyncKey) {
 	if (key.kind == KindMarkdown || s.Code.Buffer != nil) && !s.inputPending() && s.ownsDocument(o, key) {
-		s.save.submit(key, s.draft.revision, &s.Code, &s.Markdown, o.OnSave)
+		s.save.submit(key, &s.Code, &s.Markdown, o.OnSave)
 	}
 }
 
@@ -305,7 +291,7 @@ func (s *ViewState) cancelAutoSave() {
 }
 
 func (s *ViewState) autoSaveReady(key docSyncKey, enabled, canSave, dirty bool) bool {
-	if s.draft != key {
+	if s.draft != key || s.save.queue.conflictFrom != 0 {
 		s.save.lastAutoSave = enabled
 		s.save.cancelAutoSave()
 		return false
@@ -314,7 +300,7 @@ func (s *ViewState) autoSaveReady(key docSyncKey, enabled, canSave, dirty bool) 
 }
 
 func (s *ViewState) updateAutoSave(key docSyncKey, dirty, request bool) bool {
-	if s.draft != key {
+	if s.draft != key || s.save.queue.conflictFrom != 0 {
 		s.save.cancelAutoSave()
 		return false
 	}

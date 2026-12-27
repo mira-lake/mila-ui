@@ -687,8 +687,12 @@ func prepareFileView(state *ViewState, doc *Document, o ViewOptions) {
 	}
 	state.documentRoot = rootPath
 	state.scopeKey = o.ScopeKey
-	preserveDraft := ready && state.draft.revision != doc.Revision && ui.Untrack(func() bool { return state.HasUnsavedChanges() })
-	state.save.reconcile(doc, &state.draft, preserveDraft)
+	preserveDraft := ready && ui.Untrack(func() bool { return state.HasUnsavedChanges() })
+	// Defer an unrelated revision until provisional text commits or cancels.
+	// Pending writes must still observe matching publications immediately.
+	if !preserveDraft || !state.inputPending() || len(state.save.queue.pending) != 0 {
+		state.save.reconcile(doc, &state.draft, preserveDraft)
+	}
 	state.reveal.syncDocument(cmp.Or(o.ScopeKey, rootPath), doc, &state.Markdown)
 	if !ready {
 		state.optionsMenuOpen, state.pathMenuOpen = false, false
@@ -706,8 +710,8 @@ func prepareFileView(state *ViewState, doc *Document, o ViewOptions) {
 		prefs = &state.fallbackPrefs
 	}
 
-	// A newer revision can refresh a clean view. Keep dirty drafts bound to
-	// their original revision, so the new revision cannot arm an old save.
+	// Reconciliation tracks the host revision separately from the draft base.
+	// Keep the same dirty buffer even when the host rolls its revision back.
 	key := docSyncKey{path: doc.Path, revision: doc.Revision, kind: kind}
 	reload := state.draft != key && (state.draft.kind == KindAuto || !preserveDraft)
 	if kind == KindMarkdown {
@@ -721,7 +725,6 @@ func prepareFileView(state *ViewState, doc *Document, o ViewOptions) {
 			state.restoreGen++
 			doc.loadMarkdown(&state.Markdown)
 			state.draft = key
-			state.save.queue = saveQueue{}
 			state.editorChanged()
 			state.cancelAutoSave()
 		}
@@ -786,7 +789,6 @@ func prepareFileView(state *ViewState, doc *Document, o ViewOptions) {
 		retireEditor(state.codeHandle)
 		state.Code.Buffer = doc.newCodeBuffer()
 		state.draft = key
-		state.save.queue = saveQueue{}
 		state.editorChanged()
 		state.cancelAutoSave()
 	}

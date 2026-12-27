@@ -6,11 +6,13 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/markdowneditor"
 	"github.com/mira-lake/mila-ui/x/filepanel"
 )
 
 type saveWindow struct {
 	*ui.Tester
+	ctx      *ui.Context
 	panel    filepanel.State
 	view     filepanel.ViewState
 	root     *ui.Signal[string]
@@ -23,7 +25,16 @@ type saveWindow struct {
 }
 
 func newSaveWindow(t *testing.T, standalone, auto bool) *saveWindow {
-	w := &saveWindow{root: ui.NewSignal("first"), visible: ui.NewSignal(true), doc: ui.NewSignal(&filepanel.Document{Path: "doc.go", Revision: "1"})}
+	return newDraftWindow(t, standalone, auto, "doc.go")
+}
+
+func newDraftWindow(t *testing.T, standalone, auto bool, path string) *saveWindow {
+	t.Helper()
+	w := &saveWindow{root: ui.NewSignal("first"), visible: ui.NewSignal(true), doc: ui.NewSignal(&filepanel.Document{Path: path, Revision: "1"})}
+	if path == "doc.md" {
+		w.view.Markdown.SetMode(markdowneditor.ModeSource)
+		w.panel.Markdown.SetMode(markdowneditor.ModeSource)
+	}
 	w.data = ui.NewSignal(&filepanel.Data{Document: w.doc.Peek()})
 	prefs := &filepanel.Prefs{TreeClosed: true, AutoSave: auto}
 	save := func(req filepanel.SaveRequest, done func(string, error)) {
@@ -31,6 +42,7 @@ func newSaveWindow(t *testing.T, standalone, auto bool) *saveWindow {
 		w.replies = append(w.replies, done)
 	}
 	w.Tester = panelTester(t, func() {
+		w.ctx = ui.Current()
 		if !standalone {
 			filepanel.Panel(&w.panel, w.data, filepanel.Options{Width: 760, Prefs: prefs, OnSave: save})
 			return
@@ -42,7 +54,7 @@ func newSaveWindow(t *testing.T, standalone, auto bool) *saveWindow {
 	}, 760, 560)
 	w.SetLocale("en")
 	w.Frame()
-	clickEditorBody(t, w.Tester, "doc.go")
+	clickEditorBody(t, w.Tester, path)
 	w.Type("B")
 	w.Frame()
 	return w
@@ -180,8 +192,19 @@ func TestViewSaveSurvivesExternalRevision(t *testing.T) {
 	}
 	w.Type("C")
 	w.Advance(time.Second)
+	if len(w.requests) != 1 {
+		t.Fatalf("pre-conflict reply resumed auto-save: %+v", w.requests)
+	}
+	w.save()
 	if len(w.requests) != 2 || w.requests[1].Revision != "3" {
-		t.Fatalf("auto-save did not resume: %+v", w.requests)
+		t.Fatalf("explicit save lost the accepted base: %+v", w.requests)
+	}
+	w.replies[1]("4", nil)
+	w.Frame()
+	w.Type("D")
+	w.Advance(time.Second)
+	if len(w.requests) != 3 || w.requests[2].Revision != "4" {
+		t.Fatalf("auto-save did not resume after explicit save: %+v", w.requests)
 	}
 }
 
