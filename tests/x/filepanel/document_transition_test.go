@@ -383,3 +383,67 @@ func TestDocumentTransitionFilteredRead(t *testing.T) {
 		t.Fatal("lost hidden child")
 	}
 }
+
+func TestFileViewSynchronousReceipt(t *testing.T) {
+	for _, path := range []string{"a.go", "a.md"} {
+		for _, editDuringSave := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/editDuringSave=%v", path, editDuringSave), func(t *testing.T) {
+				var state filepanel.ViewState
+				var saved []string
+				doc := ui.NewSignal(&filepanel.Document{Path: path, Revision: "0", Content: "A"})
+				opts := filepanel.ViewOptions{Prefs: &filepanel.Prefs{AutoSave: true}, OnSave: func(p, text string) {
+					saved = append(saved, text)
+					doc.Set(&filepanel.Document{Path: p, Revision: fmt.Sprint(len(saved)), Content: text})
+					if editDuringSave && len(saved) == 1 {
+						if path == "a.md" {
+							state.Markdown.RestoreDraft("A", text+"!")
+						} else {
+							n := state.Code.Buffer.Len()
+							state.Code.Buffer.Edit(editor.Edit{Start: n, End: n, Text: "!"})
+						}
+					}
+				}}
+				tt := panelTester(t, func() { filepanel.View(&state, doc, opts) }, 760, 560)
+				tt.Frame()
+				tt.Frame()
+				clickEditorBody(t, tt, path)
+				tt.Key(ui.Cmd, ui.KeyA)
+				tt.Type("B")
+				tt.Frame()
+				buf := state.Code.Buffer
+				flush := func() {
+					tt.Advance(time.Second)
+					tt.Frame()
+					tt.Frame()
+				}
+				flush()
+				if !slices.Equal(saved, []string{"B"}) || state.HasUnsavedChanges() != editDuringSave {
+					t.Fatalf("first save %q, dirty %v", saved, state.HasUnsavedChanges())
+				}
+				want := "A"
+				if editDuringSave {
+					if got := fileViewText(&state, path); got != "B!" {
+						t.Fatalf("lost edit during save: %q", got)
+					}
+					clickEditorBody(t, tt, path)
+					tt.Key(ui.Cmd, ui.KeyA)
+					tt.Type("C")
+					want = "C"
+				} else {
+					if buf != state.Code.Buffer || !tt.Focused(path) {
+						t.Errorf("receipt replaced buffer or lost focus: same buffer %v, focused %v", buf == state.Code.Buffer, tt.Focused(path))
+					}
+					tt.Key(ui.Cmd, ui.KeyZ)
+				}
+				tt.Frame()
+				if got := fileViewText(&state, path); got != want {
+					t.Fatalf("after next edit got %q, want %q", got, want)
+				}
+				flush()
+				if !slices.Equal(saved, []string{"B", want}) || state.HasUnsavedChanges() {
+					t.Fatalf("subsequent saves %q, dirty %v", saved, state.HasUnsavedChanges())
+				}
+			})
+		}
+	}
+}

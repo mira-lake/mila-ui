@@ -373,7 +373,14 @@ func (s *ViewState) deliverSave(docSig *ui.Signal[*Document], o *ViewOptions, ke
 	}
 	s.saveFailed = !doc.ready() || doc.Binary || doc.Path != key.path || resolveDocumentKind(doc) != key.kind ||
 		doc.Revision != key.revision && doc.Content != text
-	return !s.saveFailed
+	if s.saveFailed {
+		return false
+	}
+	// Follow a synchronous receipt even if another edit arrived during OnSave.
+	// Only the caller can tell whether the submitted text is still current.
+	key.revision = doc.Revision
+	s.draft = key
+	return true
 }
 
 func (s *ViewState) saveMarkdown(docSig *ui.Signal[*Document], o *ViewOptions, key docSyncKey, text string) {
@@ -382,7 +389,6 @@ func (s *ViewState) saveMarkdown(docSig *ui.Signal[*Document], o *ViewOptions, k
 	}
 	if s.deliverSave(docSig, o, key, text) && s.markdownText() == text {
 		readers.Untrack(func() { s.Markdown.MarkSaved() })
-		s.draft = key
 		s.Refresh()
 	}
 }
@@ -395,7 +401,6 @@ func (s *ViewState) saveCode(docSig *ui.Signal[*Document], o *ViewOptions, key d
 	ver := buf.Version()
 	if s.deliverSave(docSig, o, key, buf.String()) && s.Code.Buffer == buf && buf.Version() == ver {
 		buf.MarkSaved()
-		s.draft = key
 		s.syncCodeBuffer(buf)
 		s.Refresh()
 	}

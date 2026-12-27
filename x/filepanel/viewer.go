@@ -499,10 +499,27 @@ func renderFilesNoticeCard(
 					})
 				}
 				if (secondaryAction != nil && secondaryLabel != nil) || (onOpenInTab != nil && docPath != "") {
-					actions := ui.Row().Key("notice-actions").Style(s.Wrap(true), s.Align(s.Center), s.Justify(s.Center), s.Gap(theme.SpaceTight), s.Padding(theme.SpaceMicro, 0, 0, 0)).Children(func() {
+					// A wrapped row can exceed the viewport. Reveal the focused
+					// button itself on both keyboard navigation and resize.
+					var focused ui.Element
+					reveal := func() {
+						if focused.Focused() {
+							focused.ScrollIntoView(ui.ScrollIntoViewOptions{NearestContainer: true})
+						}
+					}
+					bindAction := func(el ui.Element, action func()) {
+						panelchrome.BindClick(el, action).OnFocus(func(in bool) {
+							if in {
+								focused = el
+								reveal()
+							}
+						})
+					}
+					readers.WatchChange(func() any { return size.Get() }, reveal)
+					ui.Row().Key("notice-actions").Style(s.Wrap(true), s.Align(s.Center), s.Justify(s.Center), s.Gap(theme.SpaceTight), s.Padding(theme.SpaceMicro, 0, 0, 0)).Children(func() {
 						if secondaryAction != nil && secondaryLabel != nil {
 							ui.Show(func() bool { return secondaryLabel() != "" }, func() {
-								panelchrome.BindClick(button.Button(secondaryLabel, button.Options{
+								bindAction(button.Button(secondaryLabel, button.Options{
 									Icon: icons.Code,
 									Style: button.Style{
 										Variant: button.Neutral,
@@ -514,23 +531,13 @@ func renderFilesNoticeCard(
 						if onOpenInTab != nil && docPath != "" {
 							target := docPath
 							cb := onOpenInTab
-							panelchrome.BindClick(button.Button(i18n.Live(c, "threadPanelOpenInWorkspace"), button.Options{
+							bindAction(button.Button(i18n.Live(c, "threadPanelOpenInWorkspace"), button.Options{
 								Icon: icons.SquareArrowOutUpLeft,
 								Style: button.Style{
 									Variant: button.Quiet,
 									Size:    button.Small,
 								},
 							}).Key("notice-open-tab"), func() { cb(target) })
-						}
-					})
-					readers.WatchChange(func() any {
-						if !actions.FocusWithin() {
-							return nil
-						}
-						return size.Get()
-					}, func() {
-						if actions.FocusWithin() {
-							actions.ScrollIntoView(ui.ScrollIntoViewOptions{})
 						}
 					})
 				}

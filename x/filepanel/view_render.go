@@ -659,7 +659,7 @@ func attachFileViewPathContextMenu(target ui.Element, state *ViewState, rootPath
 }
 
 func prepareFileView(state *ViewState, doc *Document, o ViewOptions) {
-	ready := doc != nil && doc.Error == "" && !doc.Loading && !doc.TooLarge
+	ready := doc.ready()
 	kind := resolveDocumentKind(doc)
 	rootPath := readers.PeekText(o.RootPath)
 	rootChanged := state.documentRoot != rootPath

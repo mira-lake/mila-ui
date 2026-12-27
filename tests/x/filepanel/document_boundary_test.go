@@ -1,6 +1,7 @@
 package filepanel_test
 
 import (
+	"fmt"
 	"image"
 	"strings"
 	"testing"
@@ -131,28 +132,53 @@ func TestDocumentTransitionHighlight(t *testing.T) {
 }
 
 func TestDocumentTransitionNotice(t *testing.T) {
-	var st filepanel.State
-	data := filepanel.Data{Document: &filepanel.Document{Path: "a.svg", Content: "a"}}
-	tt := newFilesTester(t, &st, &data, &filepanel.Options{Prefs: &filepanel.Prefs{TreeClosed: true}}, theme.AppearanceLight, 900, 560, "en")
-	if a, ok := tt.AccessByRole(ui.RoleButton, "View source"); !ok || a.Bounds.Y < 280 {
-		t.Errorf("short notice not centered %v", a.Bounds)
+	for _, height := range []int{560, 150} {
+		t.Run(fmt.Sprint(height), func(t *testing.T) {
+			var st filepanel.State
+			data := filepanel.Data{Document: &filepanel.Document{Path: "a.svg", Content: "a"}}
+			tt := newFilesTester(t, &st, &data, &filepanel.Options{Prefs: &filepanel.Prefs{TreeClosed: true}}, theme.AppearanceLight, 900, height, "en")
+			if a, ok := tt.AccessByRole(ui.RoleButton, "View source"); height == 560 && (!ok || a.Bounds.Y < 280) {
+				t.Errorf("short notice not centered %v", a.Bounds)
+			}
+			for i := 0; i < 15; i++ {
+				tt.Key(0, ui.KeyTab)
+				tt.Frame()
+				if tt.Focused("View source") {
+					break
+				}
+			}
+			if height == 560 {
+				tt.Resize(900, 150)
+			}
+			tt.Frame()
+			tt.Frame()
+			if a, ok := tt.AccessByRole(ui.RoleButton, "View source"); !ok || !a.Focused || a.Bounds.H < 28 {
+				t.Errorf("notice action missing or clipped on focus: visible=%v focused=%v bounds=%v", ok, a.Focused, a.Bounds)
+			}
+		})
 	}
+}
+
+func TestDocumentTransitionNoticeWrappedActions(t *testing.T) {
+	var st filepanel.State
+	data := filepanel.Data{Document: &filepanel.Document{Path: "a.html", Content: "a"}}
+	opts := filepanel.Options{Width: 260, Prefs: &filepanel.Prefs{TreeClosed: true}, OnOpenInTab: func(string) {}}
+	tt := newFilesTester(t, &st, &data, &opts, theme.AppearanceLight, 260, 150, "en")
 	for i := 0; i < 15; i++ {
 		tt.Key(0, ui.KeyTab)
 		tt.Frame()
-		if a, ok := tt.AccessByRole(ui.RoleButton, "View source"); ok && a.Focused {
+		if tt.Focused("Open in main tab") {
 			break
 		}
-		if i == 14 {
-			t.Fatal("could not focus notice")
-		}
 	}
-	tt.Resize(900, 150)
-	tt.Frame()
-	tt.Frame()
-	for _, a := range tt.AccessAll() {
-		if a.Focused && a.Bounds.H < 20 {
-			t.Errorf("clipped focus %q %v", a.Name, a.Bounds)
+	for _, height := range []int{150, 110} {
+		if height != 150 {
+			tt.Resize(260, float32(height))
+		}
+		tt.Frame()
+		tt.Frame()
+		if a, ok := tt.AccessByRole(ui.RoleButton, "Open in main tab"); !ok || !a.Focused || a.Bounds.H < 28 {
+			t.Errorf("height %d: focused action missing or clipped: visible=%v focused=%v bounds=%v", height, ok, a.Focused, a.Bounds)
 		}
 	}
 }
