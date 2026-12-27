@@ -47,6 +47,9 @@ func buildTokens(t *ui.Theme, spec *paletteSpec, mode AppearanceMode, highContra
 	if customSurface {
 		border.Control = adjustContrast(border.Control, ref, controlBoundaryFloor(highContrast), t.Dark)
 		border.Strong = adjustContrast(border.Strong, ref, controlBoundaryFloor(highContrast), t.Dark)
+		if highContrast {
+			border.Floating = border.Control
+		}
 	}
 	if t.Danger.A != 0 && t.Danger != spec.native.Danger {
 		status.Danger = toneFromSeed(t.Danger, mode, highContrast, ref)
@@ -67,7 +70,9 @@ func buildTokens(t *ui.Theme, spec *paletteSpec, mode AppearanceMode, highContra
 	action := buildActionTokens(t, spec, mode, highContrast, o.Accent.A != 0, surface, border, text, status)
 	text.OnAccent = action.OnPrimary
 	focus := buildFocusTokens(t, spec, traits, highContrast)
-	if customSurface || t.Focus != spec.focus {
+	// A native focus override is authoritative on the original surfaces.
+	// Accent-derived rings are already fitted when the accent is applied.
+	if customSurface {
 		var faces [1]designcore.Backdrop
 		focus.Ring = nativeFitter.FitInk(focus.Ring, appendTextBackdrops(faces[:0], ref, ref), t.Dark, ContrastNonText)
 		if traits.FocusHalo {
