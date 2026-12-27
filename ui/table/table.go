@@ -1,6 +1,8 @@
 package table
 
 import (
+	"maps"
+	"math"
 	"slices"
 
 	s "github.com/egoist/mygo/style"
@@ -209,12 +211,20 @@ type tablePresentation struct {
 	tokens         ui.Reader[*theme.Tokens]
 }
 
+// Fixed and absent columns retain their saved widths. A preserved NaN
+// must not turn a copy of the same layout into a new column edit.
+func equalTableLayout(a, b ui.TableLayout) bool {
+	return slices.Equal(a.Order, b.Order) && maps.EqualFunc(a.Widths, b.Widths, func(x, y float32) bool {
+		return x == y || (math.IsNaN(float64(x)) && math.IsNaN(float64(y)))
+	})
+}
+
 func prepareTable(columns []ui.TableColumn, o Options) *tablePresentation {
 	p := &tablePresentation{}
 	if o.Layout != nil {
 		initial := tablecolumns.CloneLayout(o.Layout.Peek())
 		p.columns = tablecolumns.Sanitize(&initial, columns)
-		p.layout = ui.NewSignalFunc(initial, ui.TableLayout.Equal).OwnedWrite()
+		p.layout = ui.NewSignalFunc(initial, equalTableLayout).OwnedWrite()
 	} else {
 		p.columns = tablecolumns.Sanitize(nil, columns)
 	}
@@ -304,7 +314,7 @@ func (p *tablePresentation) syncLayout(source *ui.Signal[ui.TableLayout], table 
 			finish()
 			return
 		}
-		if next := p.layout.Peek(); !next.Equal(saved) {
+		if next := p.layout.Peek(); !equalTableLayout(next, saved) {
 			saved = tablecolumns.CloneLayout(next)
 			source.Set(tablecolumns.CloneLayout(next))
 		}

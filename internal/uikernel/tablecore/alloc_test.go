@@ -34,7 +34,7 @@ func TestSteadyStateZeroAllocations(t *testing.T) {
 		allocs := testing.AllocsPerRun(100, func() {
 			_ = ResolveCollectionNotice(10, false, false, "")
 			_ = ResolvePagination(in)
-			plan := ResolvePageNav(navIn)
+			plan := ResolvePageNav(navIn, PageNavMaxWindow)
 			_, _ = ResolvePageNavAction(plan, PageNavNext, 0)
 			step := PlanPageNavBeltStep(3, plan.WindowStart, plan.MaxStart)
 			_ = RebasePageNavBelt(12, step)

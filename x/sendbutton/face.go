@@ -5,6 +5,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/spinnerpaint"
@@ -34,7 +35,7 @@ func sendButtonFace(
 	size theme.ControlSize,
 	readStatus func() Status,
 	readActive func() bool,
-	effDis ui.Reader[bool],
+	gate *overlay.AvailabilityGate,
 	reduced ui.Reader[bool],
 	revision func() uint64,
 ) {
@@ -50,17 +51,16 @@ func sendButtonFace(
 	showSubmit := ui.NewSignal(initSub > 0).OwnedWrite()
 	showStop := ui.NewSignal(initStop > 0).OwnedWrite()
 
-	winHidden := c.WindowHidden()
-	inView := b.InView(ui.InViewOptions{})
 	flight := bindSendMotion(c, b, revision, func() bool {
 		return readStatus() == Idle && readActive()
 	}, func() bool {
-		return !winHidden.Get() && c.WindowActive().Get() && inView.Get() && !effDis.Get() && !reduced.Get()
+		a := gate.Get()
+		return !a.Hidden && !a.Inactive && a.InView && !a.Disabled && !reduced.Get()
 	})
 
 	readers.WatchInt(func() int {
 		v := int(readStatus()) << 1
-		if winHidden.Get() || !inView.Get() || effDis.Get() {
+		if a := gate.Get(); a.Hidden || !a.InView || a.Disabled {
 			v |= 1
 		}
 		return v
@@ -91,7 +91,7 @@ func sendButtonFace(
 		if st == Streaming || !stopAnim.Settled() || stopAnim.Peek() > 0.01 {
 			mask |= 4
 		}
-		if winHidden.Get() {
+		if gate.Get().Hidden {
 			mask |= 8
 		}
 		return mask
@@ -114,7 +114,7 @@ func sendButtonFace(
 	}
 	readInk := func() s.Color {
 		tok := tokens.Get()
-		if effDis.Get() || (!readActive() && readStatus() == Idle) {
+		if gate.Get().Disabled || (!readActive() && readStatus() == Idle) {
 			return tok.Disabled.Icon
 		}
 		return tok.Action.OnPrimary
@@ -142,7 +142,7 @@ func sendButtonFace(
 					sendArrowLayer(layerBase, glyphSize, arrowAnim, reduced, readInk, flight)
 				})
 				ui.Show(showSubmit, func() {
-					sendSubmittingLayer(c, tokens, layerBase, glyphSize, submitAnim, reduced, readInk, inkColor, flight)
+					sendSubmittingLayer(gate, tokens, layerBase, glyphSize, submitAnim, reduced, readInk, inkColor, flight)
 				})
 				ui.Show(showStop, func() {
 					sendStopLayer(layerBase, sendStopSize(size), stopAnim, reduced, readInk)
@@ -182,7 +182,7 @@ func sendArrowLayer(layerBase s.Attr, glyphSize float32, anim *ui.Animated, redu
 }
 
 func sendSubmittingLayer(
-	c *ui.Context,
+	gate *overlay.AvailabilityGate,
 	tokens ui.Reader[*theme.Tokens],
 	layerBase s.Attr,
 	glyphSize float32,
@@ -209,7 +209,7 @@ func sendSubmittingLayer(
 				s.TextColor(readInk),
 			).AccessHidden(true)
 		}, func() {
-			sendArc(c, tokens, glyphSize, inkColor, flight)
+			sendArc(gate, tokens, glyphSize, inkColor, flight)
 		})
 	})
 }
@@ -257,11 +257,10 @@ func sendGlyphSize(size theme.ControlSize) float32 {
 }
 
 // sendArc owns the submitting arc's visibility and frame pacing.
-func sendArc(c *ui.Context, tokens ui.Reader[*theme.Tokens], diameter float32, colors func(*theme.Tokens, *ui.Theme, bool) (s.Color, s.Color), flight *sendMotion) {
+func sendArc(gate *overlay.AvailabilityGate, tokens ui.Reader[*theme.Tokens], diameter float32, colors func(*theme.Tokens, *ui.Theme, bool) (s.Color, s.Color), flight *sendMotion) {
 	arc := ui.Box().Style(s.Width(diameter), s.Height(diameter), s.NoShrink(true)).AccessHidden(true)
 	pace := motion.PaceOf(motion.CadenceAmbient)
-	winHidden := c.WindowHidden()
-	winActive := c.WindowActive()
+
 	paintutil.RepaintOnWindowState(arc)
 	arc.Draw(func(p *ui.Painter, r ui.Rect) {
 		if !paintutil.VisibleOverlap(r, p.Visible()) {
@@ -271,7 +270,7 @@ func sendArc(c *ui.Context, tokens ui.Reader[*theme.Tokens], diameter float32, c
 		dis := p.Disabled()
 		ink, trackColor := colors(tok, p.Theme(), dis)
 		head := -math.Pi / 2
-		if !winHidden.Peek() && winActive.Peek() && !dis {
+		if a := gate.Peek(); !a.Hidden && !a.Inactive && !dis {
 			head = flight.arcHead(p.Now())
 			motion.RequestFrame(p, pace.Peek())
 		}

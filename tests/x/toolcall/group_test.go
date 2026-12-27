@@ -881,3 +881,110 @@ func absDiff(a, b uint8) int {
 	}
 	return int(b - a)
 }
+
+func TestGroupHonorsOpenBeforeMount(t *testing.T) {
+	for _, open := range []bool{false, true} {
+		state := toolcall.NewGroupState()
+		state.SetOpen(!open)
+		state.SetOpen(open)
+		request := ui.NewSignal("first")
+		h := testkit.New(t, func() {
+			toolcall.Group(state, toolcall.GroupOptions{
+				Header:        toolcall.Options{Name: prop.Str("Stage"), Status: prop.Str("Waiting")},
+				FollowingText: func() bool { return open },
+				Reading:       func() bool { return !open },
+				Reveal:        func() bool { return !open },
+				RevealIDs: func() []string {
+					if open {
+						return nil
+					}
+					return []string{request.Get()}
+				},
+				Rows: func() { ui.Text("Child row") },
+			})
+		}, testkit.WithSize(480, 180), testkit.WithReduceMotion(true))
+		h.Frame()
+		if state.IsOpen() != open || h.MustAccessByRole(ui.RoleDisclosure, "").Expanded != open || h.HasText("Child row") != open {
+			t.Errorf("SetOpen(%t) lost on mount: open=%t, texts=%v", open, state.IsOpen(), h.Texts())
+		}
+		if !open {
+			request.Set("later")
+			h.Frame()
+			if !state.IsOpen() {
+				t.Fatal("new request should reopen the group")
+			}
+		}
+	}
+}
+
+func TestGroupShowsOnlyFirstFilterWithID(t *testing.T) {
+	state := toolcall.NewGroupState()
+	h := testkit.New(t, func() {
+		toolcall.Group(state, toolcall.GroupOptions{
+			Header: toolcall.Options{Name: prop.Str("Stage")},
+			Filters: func() []toolcall.GroupFilter {
+				return []toolcall.GroupFilter{
+					{ID: "a", Label: "Read", Count: 3},
+					{ID: "a", Label: "Inspect", Count: 9, Priority: toolcall.GroupFilterPending},
+					{ID: "b", Label: "Empty"},
+					{ID: "b", Label: "Late", Count: 2},
+				}
+			},
+			Rows: func() { ui.Text("Child row") },
+		})
+	}, testkit.WithSize(800, 180), testkit.WithReduceMotion(true))
+	h.Frame()
+	for _, label := range []string{"Inspect 9", "Late 2"} {
+		if _, ok := h.AccessByRole(ui.RoleToggleButton, label); ok {
+			t.Errorf("duplicate selectable: %s", label)
+		}
+	}
+	h.ClickRect(h.MustAccessByRole(ui.RoleToggleButton, "Read 3").Bounds)
+	if state.Filter() != "a" {
+		t.Fatal("first category was not selectable")
+	}
+}
+
+func TestGroupSummaryChangesOncePerFold(t *testing.T) {
+	state := toolcall.NewGroupState()
+	reads := 0
+	h := testkit.New(t, func() {
+		toolcall.Group(state, toolcall.GroupOptions{
+			Header:      toolcall.Options{Name: prop.Str("Stage"), Summary: func() string { reads++; return "Short" }, ExpandedSummary: prop.Str("Expanded")},
+			FailureText: prop.Str("2 failed"),
+			Rows:        func() { ui.Text("Child row") },
+		})
+	}, testkit.WithSize(540, 180))
+	h.Advance(time.Second)
+	if !h.HasText("Expanded") {
+		t.Fatalf("expected expanded summary: %v", h.Texts())
+	}
+	state.SetOpen(false)
+	h.Frame()
+	reads = 0
+	for range 24 {
+		h.Frame()
+	}
+	if !h.HasText("Short") || !h.HasText("2 failed") || reads > 2 {
+		t.Fatalf("fold read summary %d times, texts=%v", reads, h.Texts())
+	}
+}
+
+func BenchmarkGroupFailureDisclosure(b *testing.B) {
+	state := toolcall.NewGroupState()
+	h := testkit.New(b, func() {
+		toolcall.Group(state, toolcall.GroupOptions{
+			Header:      toolcall.Options{Name: prop.Str("Stage"), Summary: prop.Str("Read files and inspected the resulting changes"), ExpandedSummary: prop.Str("Reading and editing files in this workspace")},
+			FailureText: prop.Str("2 failed"),
+			Rows:        func() { ui.Text("Child row") },
+		})
+	}, testkit.WithSize(540, 180))
+	h.Advance(time.Second)
+	b.ReportAllocs()
+	for b.Loop() {
+		state.SetOpen(!state.IsOpen())
+		for range 24 {
+			h.Frame()
+		}
+	}
+}

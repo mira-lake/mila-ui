@@ -70,7 +70,7 @@ type railViewport struct {
 	measuredH float32
 }
 
-func mountRail(st *State, src entrySource, o NavigatorOptions, suppressPreview ui.Reader[bool], dismiss func()) ui.Element {
+func mountRail(st *State, src entrySource, o NavigatorOptions, suppressPreview ui.Reader[bool], dismiss func() bool) ui.Element {
 	c := ui.Current()
 	reduced := motion.Reduced()
 	// Available rows must be visible even when ActiveID awaits an Async.
@@ -138,7 +138,22 @@ func mountRail(st *State, src entrySource, o NavigatorOptions, suppressPreview u
 		return railPreviewRequest{}
 	})
 
-	selection.bindSource(o.ActiveID, c.WindowHidden(), func(idx int, cmd messagenavcore.ScrollCommand) {
+	cancelPreview := func() bool {
+		if !alive || (!preview.isOpen() && preview.cancel == nil && !selection.keyboard.Peek()) {
+			return false
+		}
+		hovered := ""
+		if pointer.over.Peek() && pointer.hovered.valid {
+			hovered = encodePreviewID(pointer.hovered.id)
+		}
+		st.core.DismissRailPreview(hovered)
+		st.core.SyncHoverPresence(hovered != "")
+		selection.keyboard.Set(false)
+		stepPreview()
+		return true
+	}
+
+	selection.bindSource(o.ActiveID, gate, func(idx int, cmd messagenavcore.ScrollCommand) {
 		if !alive || list == nil || !list.Valid() {
 			return
 		}
@@ -199,12 +214,12 @@ func mountRail(st *State, src entrySource, o NavigatorOptions, suppressPreview u
 			id := entry.ID
 			key := makeRowKey(id)
 			b := mountRailButton(entry, view, o.ActiveID, o.PendingID).Key(key.String())
-			hijacked := selection.bindPress(b)
+
 			pressed := pointer.bindRow(b, key, func(y float32, move bool) {
 				hover(key, k, y, move)
 			}, stepPreview)
-			mount.BindGuardedClick(b, func() bool {
-				return alive && !hijacked() && !gate.Peek().Disabled && !isDisabledNow()
+			selection.bindPress(b, func() bool {
+				return alive && !gate.Peek().Disabled && !isDisabledNow()
 			}, func() {
 				selection.click(list, id, stepPreview)
 			})
@@ -228,7 +243,12 @@ func mountRail(st *State, src entrySource, o NavigatorOptions, suppressPreview u
 				list.RowHeight(pitch)
 			}
 		})
-		selection.bindKeys(list, isDisabledNow, pointer, stepPreview, dismiss)
+		selection.bindKeys(list, isDisabledNow, stepPreview, func() bool {
+			if cancelPreview() {
+				return true
+			}
+			return dismiss != nil && dismiss()
+		})
 		if idx := selection.active.Peek(); idx >= 0 {
 			list.ScrollTo(idx, 0)
 		}
@@ -286,14 +306,7 @@ func mountRail(st *State, src entrySource, o NavigatorOptions, suppressPreview u
 		stepPreview()
 	})
 
-	preview.mount(root, anchor, tokens, rtlReader, o.ActiveID, o.TotalTurns, func() {
-		if !alive || c.FocusTakesText() {
-			return
-		}
-		st.core.DismissActivePreview(encodePreviewID(preview.entry.Peek().ID))
-		selection.keyboard.Set(false)
-		stepPreview()
-	})
+	preview.mount(root, anchor, tokens, rtlReader, o.ActiveID, o.TotalTurns, func() { cancelPreview() })
 
 	ui.OnCleanup(func() {
 		alive = false

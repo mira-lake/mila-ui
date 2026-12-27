@@ -1,0 +1,437 @@
+package menu_test
+
+import (
+	"fmt"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/prop"
+)
+
+func TestMenuCompetingPress(t *testing.T) {
+	for _, target := range []string{"Reset", "Footer", "Run", "Arm", "Empty"} {
+		t.Run(target, func(t *testing.T) {
+			open := ui.NewSignal(false)
+			var st menu.ActionMenuState
+			calls := 0
+			invoke := func(string) { calls++ }
+			groups := []menu.MenuGroup{{ID: "group", Label: "Group", ActionLabel: "Reset", OnAction: func() { calls++ }, Items: []menu.Entry{{ID: "other", Label: "Other"}}}}
+			h := testkit.New(t, func() {
+				if target == "Run" || target == "Arm" {
+					menu.ActionMenu(&st, menu.ActionMenuOptions{TriggerLabel: prop.Str("Actions"), ObjectID: prop.Str("a"), Actions: func() []menu.ActionItem {
+						return []menu.ActionItem{{ID: "other", Label: "Other", OnInvoke: invoke}, {ID: "run", Label: "Run", OnInvoke: invoke}, {ID: "arm", Label: "Arm", ConfirmLabel: "Sure", OnInvoke: invoke}}
+					}}, ui.Element{})
+					open = st.Open
+				} else {
+					menu.DropdownMenu(open, groups, menu.Options{Label: prop.Str("Actions"), OnAction: invoke, Footer: func() []menu.MenuFooterAction { return []menu.MenuFooterAction{{ID: "footer", Label: "Footer"}} }})
+				}
+			}, testkit.WithSize(480, 360), testkit.WithReduceMotion(true))
+			h.MustClick("Actions")
+			if target == "Empty" {
+				p := h.MustFind("Reset").Center()
+				h.Press(p, 0)
+				groups[0].Items = nil
+				h.Release(p)
+			} else {
+				a, b := h.MustFind("Other").Center(), h.MustFind(target).Center()
+				h.PressButton(a, 0, 1)
+				h.PressButton(b, 2, 1)
+				h.ReleaseButton(b, 0)
+				h.ReleaseButton(b, 2)
+			}
+			if calls != 0 || !open.Peek() || st.ArmedID() != "" {
+				t.Fatalf("calls=%d open=%v armed=%q", calls, open.Peek(), st.ArmedID())
+			}
+		})
+	}
+}
+
+func TestActionMenuChangedTarget(t *testing.T) {
+	for _, mutation := range []string{"move", "object", "duration", "click"} {
+		t.Run(mutation, func(t *testing.T) {
+			var st menu.ActionMenuState
+			obj := "A"
+			calls := 0
+			invoke := func(string) { calls++ }
+			list := []menu.ActionItem{{ID: "run", Label: "Run", HoldDuration: 500 * time.Millisecond, OnInvoke: invoke}, {ID: "other", Label: "Other", OnInvoke: invoke}}
+			if mutation == "click" {
+				list[0].HoldDuration = 0
+			}
+			rev := ui.NewSignal(false)
+			h := testkit.New(t, func() {
+				menu.ActionMenu(&st, menu.ActionMenuOptions{TriggerLabel: prop.Str("Actions"), ObjectID: func() string { return obj }, Actions: func() []menu.ActionItem { rev.Get(); return list }}, ui.Element{})
+			}, testkit.WithSize(480, 360), testkit.WithReduceMotion(true))
+			h.MustClick("Actions")
+			p := h.MustFind("Run").Center()
+			h.Press(p, 0)
+			h.Tester.Advance(200 * time.Millisecond)
+			switch mutation {
+			case "move":
+				list[0], list[1] = list[1], list[0]
+				rev.Set(true)
+			case "duration":
+				list[0].HoldDuration = time.Second
+			default:
+				obj = "B"
+			}
+			h.Tester.Frame()
+			h.Tester.Advance(400 * time.Millisecond)
+			h.Release(p)
+			if calls != 0 {
+				t.Fatal("changed target invoked")
+			}
+		})
+	}
+}
+
+func TestMenuNavigationAfterChanges(t *testing.T) {
+	for _, mode := range []string{"reorder", "remove", "convert", "keep", "deep", "deepPress"} {
+		t.Run(mode, func(t *testing.T) {
+			a, b, c := menu.Entry{ID: "a", Label: "Alpha"}, menu.Entry{ID: "b", Label: "Beta"}, menu.Entry{ID: "c", Label: "Gamma"}
+			group := func(items ...menu.Entry) []menu.MenuGroup { return []menu.MenuGroup{{ID: "g", Items: items}} }
+			sub := menu.Entry{ID: "sub", Label: "Sub", Children: group(a, b, c)}
+			outer := menu.Entry{ID: "outer", Label: "Outer", Children: group(sub)}
+			data := ui.NewSignalFunc(group(sub, c), nil)
+			if mode == "reorder" {
+				data.Set(group(a, b, c))
+			}
+			if mode == "deep" || mode == "deepPress" {
+				data.Set(group(outer))
+			}
+			got := ""
+			h := testkit.New(t, func() {
+				menu.DropdownMenu(ui.NewSignal(true), data.Get, menu.Options{Width: 190, Label: prop.Str("Actions"), OnAction: func(id string) { got = id }})
+			}, testkit.WithSize(960, 480), testkit.WithReduceMotion(true))
+			tt := h.Tester
+			tt.Frame()
+			tt.Key(0, ui.KeyHome)
+			if mode != "reorder" {
+				tt.Key(0, ui.KeyRight)
+			}
+			want := "c"
+			switch mode {
+			case "reorder":
+				data.Set(group(a, c, b))
+			case "remove":
+				data.Set(group(c))
+			case "convert":
+				sub.Children = nil
+				data.Set(group(sub, c))
+			case "keep":
+				sub.KeepOpen = true
+				data.Set(group(sub, c))
+				want = "a"
+			case "deep", "deepPress":
+				tt.Key(0, ui.KeyRight)
+				if mode == "deepPress" {
+					p := h.MustFind("Alpha").Center()
+					tt.Press(p, 0)
+					data.Peek()[0].Items[0].Children[0].Items[0].Children[0].Items[0] = c
+					tt.Release(p)
+					if got != "" {
+						t.Fatalf("changed deep command ran %s", got)
+					}
+					return
+				}
+				sub.Children = group(b, c)
+				outer.Children = group(sub)
+				data.Set(group(outer))
+				want = "b"
+			}
+			tt.Frame()
+			tt.Frame()
+			if mode == "reorder" {
+				tt.Key(0, ui.KeyDown)
+			}
+			if mode == "remove" || mode == "convert" {
+				tt.Key(0, ui.KeyEnd)
+			}
+			tt.Key(0, ui.KeyEnter)
+			if got != want {
+				t.Fatalf("got %q want %q", got, want)
+			}
+		})
+	}
+}
+
+func TestMenuRevealAtStationaryPointer(t *testing.T) {
+	for _, target := range []string{"Reset", "Footer", "Shift"} {
+		t.Run(target, func(t *testing.T) {
+			items := make([]menu.Entry, 24)
+			for i := range items {
+				id := fmt.Sprintf("Item %02d", i)
+				items[i] = menu.Entry{ID: id, Label: id}
+			}
+			got := ""
+			g := menu.MenuGroup{Label: "Group", ActionLabel: "Reset", OnAction: func() { got = "Reset" }, Items: items}
+			h := testkit.New(t, func() {
+				o := menu.Options{Label: prop.Str("Actions"), MaxHeight: 140, OnAction: func(id string) { got = id }}
+				if target != "Shift" {
+					o.Footer = func() []menu.MenuFooterAction { return []menu.MenuFooterAction{{ID: "Footer", Label: "Footer"}} }
+				}
+				menu.DropdownMenu(ui.NewSignal(true), []menu.MenuGroup{g}, o)
+			}, testkit.WithSize(520, 360), testkit.WithReduceMotion(true))
+			tt := h.Tester
+			tt.Frame()
+			tt.MoveTo(h.MustFind("Item 01").Center())
+			want := target
+			if target == "Shift" {
+				tt.Key(ui.Shift, ui.KeyEnd)
+				want = "Item 23"
+			} else {
+				tt.Key(0, ui.KeyEnd)
+			}
+			if target == "Reset" {
+				tt.Key(0, ui.KeyHome)
+			}
+			tt.Key(0, ui.KeyEnter)
+			if got != want {
+				t.Fatalf("got %q want %q", got, want)
+			}
+		})
+	}
+}
+
+func TestMenuCloseOwnership(t *testing.T) {
+	for _, mode := range []string{"hide", "reopen", "leaf", "hover", "type", "external"} {
+		t.Run(mode, func(t *testing.T) {
+			open, hidden, search := ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(mode == "type")
+			dismiss := 0
+			var st menu.ActionMenuState
+			var editor *ui.TextInputElement
+			h := testkit.New(t, func() {
+				if mode == "leaf" {
+					menu.ActionMenu(&st, menu.ActionMenuOptions{ContextOnly: true, ObjectID: prop.Str("test"), Actions: func() []menu.ActionItem {
+						return []menu.ActionItem{{ID: "one", Label: "One", OnInvoke: func(string) {}}}
+					}}, ui.Text("Target"))
+					return
+				}
+				ui.Column().Hidden(hidden).Children(func() {
+					trigger := menu.DropdownMenu(open, func() []menu.MenuGroup {
+						sub := menu.Entry{ID: "sub", Label: "Sub", Children: []menu.MenuGroup{{Items: []menu.Entry{{ID: "abc", Label: "Apple"}, {ID: "xyz", Label: "Pear"}}}}}
+						if search.Get() {
+							sub.SearchPlaceholder = "Find"
+						}
+						return []menu.MenuGroup{{Items: []menu.Entry{{ID: "run", Label: "Run"}, sub}}}
+					}, menu.Options{Hover: true, Label: prop.Str("Actions"), OnDismiss: func() { dismiss++ }, OnAction: func(string) { open.Set(true) }})
+					if mode == "hover" {
+						trigger.OnHover(func(bool) {})
+					}
+					editor = ui.TextInput(ui.NewSignal(""))
+					editor.Label("Outside")
+				})
+			}, testkit.WithSize(820, 480), testkit.WithReduceMotion(true))
+			tt := h.Tester
+			tt.Frame()
+			switch mode {
+			case "leaf":
+				st.ContextOpen.Set(true)
+				tt.Frame()
+				tt.Frame()
+				if st.ContextOpen.Peek() {
+					t.Fatal("leaf retained open request")
+				}
+				return
+			case "hide":
+				h.MustClick("Actions")
+				hidden.Set(true)
+				tt.Frame()
+				tt.Frame()
+				if dismiss != 0 || open.Peek() {
+					t.Fatalf("hidden anchor dismissals=%d open=%v", dismiss, open.Peek())
+				}
+				return
+			case "reopen":
+				h.MustClick("Actions")
+				h.MustClick("Run")
+				tt.Frame()
+				if !open.Peek() || !tt.HasText("Run") || dismiss != 0 {
+					t.Fatal("action lost synchronous reopen")
+				}
+				tt.Key(0, ui.KeyEscape)
+				if dismiss != 1 || open.Peek() {
+					t.Fatal("action suppressed later dismissal")
+				}
+				return
+			}
+			tt.MoveTo(h.MustFind("Actions").Center())
+			tt.Advance(220 * time.Millisecond)
+			if !open.Peek() {
+				t.Fatal("hover did not open")
+			}
+			if mode == "hover" {
+				return
+			}
+			tt.MoveTo(h.MustFind("Sub").Center())
+			tt.Advance(250 * time.Millisecond)
+			if !tt.HasText("Apple") {
+				t.Fatal("missing submenu")
+			}
+			if mode == "external" {
+				editor.Focus()
+				tt.Frame()
+				search.Set(true)
+				tt.Frame()
+				tt.Frame()
+				if !editor.Focused() {
+					t.Fatal("search took editor focus")
+				}
+				return
+			}
+			tt.Type("app")
+			if tt.HasText("Pear") || !tt.HasText("Apple") {
+				t.Fatal("search lost input")
+			}
+			tt.MoveTo(ui.Point{X: 800, Y: 450})
+			tt.Advance(400 * time.Millisecond)
+			if !open.Peek() || dismiss != 0 {
+				t.Fatal("hover closed during editing")
+			}
+		})
+	}
+}
+
+func TestActionMenuLocalizedLabels(t *testing.T) {
+	for _, label := range []prop.Text{nil, prop.Str("")} {
+		var st menu.ActionMenuState
+		h := testkit.New(t, func() {
+			menu.ActionMenu(&st, menu.ActionMenuOptions{ObjectID: prop.Str("obj"), TriggerLabel: label, CancelLabel: label, Actions: func() []menu.ActionItem {
+				return []menu.ActionItem{{ID: "delete", Label: "Delete", ConfirmLabel: "Confirm", OnInvoke: func(string) {}}}
+			}}, ui.Element{})
+		}, testkit.WithSize(420, 320))
+		h.Tester.SetLocale("zh-Hans")
+		h.Tester.Frame()
+		menuAccess(t, h.Tester, ui.RoleMenuButton, "更多操作")
+		h.Tester.SetLocale("en")
+		h.Tester.Frame()
+		h.MustClick("More actions")
+		h.MustClick("Delete")
+		h.MustClick("Cancel")
+		if st.ArmedID() != "" || !st.Open.Peek() {
+			t.Fatal("cancel did not disarm")
+		}
+	}
+}
+
+func TestMenuGuardExpiry(t *testing.T) {
+	h := testkit.New(t, func() {
+		menu.DropdownMenu(ui.NewSignal(true), menuChoices(), menu.Options{MaxHeight: 80, Label: prop.Str("Actions"), OnAction: func(string) {}})
+	}, testkit.WithSize(420, 360))
+	tt := h.Tester
+	tt.Frame()
+	tt.Key(0, ui.KeyEnd)
+	h.SettleFrames(4)
+	h.MustFocus("Open")
+	if !tt.Focused("Open") {
+		t.Fatal("guard outlived reveal")
+	}
+}
+
+func TestMenuLongGroupAction(t *testing.T) {
+	const label = "A very very long group action that should still fit in a very small space"
+	h := testkit.New(t, func() {
+		groups := menuChoices()
+		groups[0].ActionLabel = label
+		groups[0].OnAction = func() {}
+		menu.DropdownMenu(ui.NewSignal(true), groups, menu.Options{Width: 210, Label: prop.Str("Actions"), OnAction: func(string) {}})
+	}, testkit.WithSize(460, 320))
+	if r := h.MustFind(label); r.W > 210 || r.X < 0 {
+		t.Fatal(r)
+	}
+}
+
+func TestMenuOffscreenHold(t *testing.T) {
+	st := menu.NewActionMenuState()
+	called := false
+	list := placementActions(24)
+	list[23].HoldDuration = time.Second
+	list[23].OnInvoke = func(string) { called = true }
+	h := testkit.New(t, func() {
+		menu.ActionMenu(st, menu.ActionMenuOptions{MaxHeight: 100, TriggerLabel: prop.Str("Actions"), ObjectID: prop.Str("abc"), Actions: func() []menu.ActionItem { return list }}, ui.Element{})
+	}, testkit.WithSize(500, 360))
+	h.MustClick("Actions")
+	tt := h.Tester
+	const label = "Command 24"
+	if !menuAccess(t, tt, ui.RoleMenuItem, label).Offscreen {
+		t.Fatal("last action is already visible")
+	}
+	// Tester.Focus sets keyboard focus directly without requesting a reveal.
+	if err := tt.Focus(label); err != nil {
+		t.Fatal(err)
+	}
+	if row := menuAccess(t, tt, ui.RoleMenuItem, label); !row.Focused || !row.Offscreen {
+		t.Fatalf("expected keyboard focus outside the viewport: %+v", row)
+	}
+	tt.KeyPress(0, ui.KeySpace)
+	tt.Advance(time.Second)
+	tt.KeyRelease(0, ui.KeySpace)
+	if called {
+		t.Fatal("invoked unseen item")
+	}
+}
+
+func TestMenuInvalidFooterDismiss(t *testing.T) {
+	footer := []menu.MenuFooterAction{{ID: "end", Label: "End"}}
+	dismissed := 0
+	h := testkit.New(t, func() {
+		menu.DropdownMenu(ui.NewSignal(true), menuChoices(), menu.Options{Label: prop.Str("Actions"), OnAction: func(string) { t.Error("invoked") }, OnDismiss: func() { dismissed++ }, Footer: func() []menu.MenuFooterAction { return footer }})
+	}, testkit.WithSize(460, 320))
+	p := h.MustFind("End").Center()
+	h.Press(p, 0)
+	footer = nil
+	h.Release(p)
+	if dismissed != 0 {
+		t.Fatal("stale activation counted as dismissal")
+	}
+}
+
+func TestActionMenuConfirmationEligibility(t *testing.T) {
+	st := menu.NewActionMenuState()
+	calls := 0
+	invoke := func(string) { calls++ }
+	hold := ui.NewSignal(time.Duration(0))
+	h := testkit.New(t, func() {
+		menu.ActionMenu(st, menu.ActionMenuOptions{TriggerLabel: prop.Str("Actions"), ObjectID: prop.Str("x"), Actions: func() []menu.ActionItem {
+			return []menu.ActionItem{
+				{Label: "Missing", ConfirmLabel: "Invalid confirmation", OnInvoke: invoke},
+				{ID: "a", Label: "Alpha", ConfirmLabel: "Confirm Alpha", OnInvoke: invoke, HoldDuration: hold.Get()},
+				{ID: "b", Label: "Beta", ConfirmLabel: "Confirm Beta", OnInvoke: invoke},
+			}
+		}}, ui.Element{})
+	}, testkit.WithSize(540, 480), testkit.WithReduceMotion(true))
+	tt := h.Tester
+	h.MustClick("Actions")
+	if a, ok := tt.AccessByRole(ui.RoleMenuItem, "Missing"); !ok || !a.Disabled || tt.HasText("Invalid confirmation") {
+		t.Error("missing ID must retain the original disabled label")
+	}
+	for _, name := range []string{"Alpha", "Beta"} {
+		h.MustClick(name)
+		h.MustClick("Confirm " + name)
+	}
+	if calls != 2 || st.DispatchedID() != "b" {
+		t.Fatalf("calls=%d last=%q", calls, st.DispatchedID())
+	}
+	for _, name := range []string{"Alpha", "Beta", "Missing"} {
+		if !menuAccess(t, tt, ui.RoleMenuItem, name).Disabled {
+			t.Errorf("action remains enabled: %s", name)
+		}
+	}
+	hold.Set(time.Second)
+	h.SettleFrames(2)
+	p := h.MustFind("Alpha").Center()
+	h.Press(p, 0)
+	tt.Advance(time.Second)
+	h.Release(p)
+	if calls != 2 || !st.IsOpen() {
+		t.Fatal("confirmed action was dispatched again after changing to hold")
+	}
+	st.Dismiss()
+	h.Frame()
+	h.MustClick("Actions")
+	if menuAccess(t, tt, ui.RoleMenuItem, "Alpha").Disabled {
+		t.Fatal("new opening retained old confirmation")
+	}
+}

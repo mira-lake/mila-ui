@@ -156,8 +156,11 @@ func menuFooter(
 	onAction func(string),
 	anchorAvail func() bool,
 	onAnchorRetired func(),
+	press *entryPress,
+	onItemClose func(),
+	guard *kbRevealGuard,
 ) {
-	footer := readers.MemoFunc(func() *menuRows[MenuFooterAction] {
+	footer := readers.Memo(func() *menuRows[MenuFooterAction] {
 		actions := readFooter()
 		var tracker menucore.OccurrenceTracker
 		rows := newMenuRows[MenuFooterAction](len(actions))
@@ -165,12 +168,12 @@ func menuFooter(
 			rows.add(rowSlot{key: tracker.Next(action.ID)}, action)
 		}
 		return &rows
-	}, func(a, b *menuRows[MenuFooterAction]) bool { return a == b })
+	})
 	ui.Show(func() bool { return len(footer.Get().order) > 0 }, func() {
 		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true)).Children(func() {
 			menuSeparator()
 			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Wrap(true), s.Padding(4), s.Gap(8)).Children(func() {
-				mountRows(func() []rowSlot { return footer.Get().order }, func(sl rowSlot) {
+				mountRows(guard, func() []rowSlot { return footer.Get().order }, func(sl rowSlot) ui.Element {
 					action := func() MenuFooterAction { return footer.Get().data[sl] }
 					disMemo := ui.NewMemo(func() bool {
 						a, ok := footer.Get().data[sl]
@@ -178,7 +181,8 @@ func menuFooter(
 					})
 					label := func() string { return action().Label }
 					item := parts.Item().Label(label).Disabled(disMemo.Get)
-					pressedSig := trackItemPressed(item)
+					guard.watchItem(item)
+					pressedSig := ui.NewSignal(false).OwnedWrite()
 					styleMenuItemReactive(item, tokens, disMemo, pressedSig, nil, nil, func(tok *theme.Tokens, _ menucore.ItemStyleResult) s.Attr {
 						return s.Of(
 							s.Grow(1),
@@ -220,7 +224,7 @@ func menuFooter(
 						ui.Text(label).Style(s.SingleLine(true), s.MinWidth(0))
 					})
 
-					item.OnClick(func() {
+					press.bind(item, pressedSig, disMemo, func() {
 						if onAction == nil {
 							return
 						}
@@ -231,6 +235,9 @@ func menuFooter(
 							return
 						}
 						actions := readers.UntrackValue(readFooter)
+						if onItemClose != nil {
+							onItemClose()
+						}
 						idx := menucore.FindOccurrenceIndex(len(actions), sl.key, func(i int) string { return actions[i].ID })
 						if idx < 0 {
 							return
@@ -241,6 +248,7 @@ func menuFooter(
 						}
 						onAction(live.ID)
 					})
+					return item
 				})
 			})
 		})

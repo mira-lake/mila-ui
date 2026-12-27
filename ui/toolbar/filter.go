@@ -118,7 +118,7 @@ func filterStyleAttr(tok *theme.Tokens, elem ui.Element, selected, open, hovered
 	)
 }
 
-func configureFilterFocusRing(tok *theme.Tokens, elem ui.Element, disabled bool) {
+func configureFilterFocusRing(tok *theme.Tokens, elem ui.Element) {
 	if !elem.Valid() {
 		return
 	}
@@ -131,7 +131,7 @@ func configureFilterFocusRing(tok *theme.Tokens, elem ui.Element, disabled bool)
 
 func attachFilterPainters(
 	elem ui.Element,
-	faceMemo ui.Reader[*toolbarcore.InlineFaceResult],
+	faceMemo ui.Reader[toolbarcore.InlineFaceResult],
 	readToggled func() bool,
 	readOpen func() bool,
 	readHovered func() bool,
@@ -203,7 +203,7 @@ func attachFilterPainters(
 	})
 }
 
-func blackToolbarActionAttr(tok *theme.Tokens, elem ui.Element, open, hovered, pressed, disabled bool) s.Attr {
+func blackToolbarActionAttr(tok *theme.Tokens, open, hovered, pressed, disabled bool) s.Attr {
 	edge := s.Transparent
 	if !disabled && (open || hovered || pressed) {
 		edge = tok.Border.Strong

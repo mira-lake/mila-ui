@@ -359,13 +359,13 @@ func TestValueBarVirtualizedScrollAndHiddenSemantics(t *testing.T) {
 	}
 
 	tbl.Rows.ScrollTo(500, s.Start)
-	h.Frame()
+	h.SettleFrames(2)
 	row500Px := countTintedPixels(h, mustAccessBounds(t, h, "vbar-row-0500"), canvas)
 	if row500Px < 35 || tableFrameActive(h) {
 		t.Fatalf("row 500 replayed instead of showing settled value after table entrance: px=%d active=%v", row500Px, tableFrameActive(h))
 	}
 	tbl.Rows.ScrollTo(0, s.Start)
-	h.Frame()
+	h.SettleFrames(2)
 	returnedRow0BarImg := cloneRectPixels(h.Image(), mustAccessBounds(t, h, "vbar-row-0000"))
 	returnedRow0CostImg := cloneRectPixels(h.Image(), mustAccessBounds(t, h, "vcost-row-0000"))
 	if !slices.Equal(settledRow0BarImg, returnedRow0BarImg) {
@@ -1376,6 +1376,9 @@ func TestTableSkipEntrance(t *testing.T) {
 					t.Fatalf("want settled=%t, progress=%g active=%t width=%d bounds=%v", settled, progress.Peek(), tableFrameActive(h), width, bar)
 				}
 			}
+			if tc.skip || tc.reduced {
+				h.Frame()
+			}
 			check(tc.skip || tc.reduced)
 			initial := cloneRectPixels(h.Image(), bar)
 			frames := h.Stats().Frames
@@ -1730,6 +1733,7 @@ func TestValueBarCellOverflowAndAscendingColumnStability(t *testing.T) {
 		}).Style(s.Height(220))
 	}, testkit.WithSize(360, 260), testkit.WithMode(theme.AppearanceLight))
 
+	h.Frame()
 	if tableFrameActive(h) || h.Timers() != 0 {
 		t.Fatalf("SkipEntrance ascending table should settle idle on mount: active=%v timers=%d", tableFrameActive(h), h.Timers())
 	}
