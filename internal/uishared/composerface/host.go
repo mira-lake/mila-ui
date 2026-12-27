@@ -2,14 +2,15 @@
 package composerface
 
 import (
-	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"math"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -139,7 +140,7 @@ func TokensStyle(tokens ui.Reader[*theme.Tokens], fn func(*theme.Tokens) s.Attr)
 
 func BindOLEDFocus(tokens ui.Reader[*theme.Tokens], e ui.Element) {
 	readers.WatchSnapshot(tokens.Get, func(tok, _ *theme.Tokens) {
-		e.FocusRing(!tok.Traits.StrokeElevation)
+		e.FocusRing(themerecipe.ComposerFocus(tok).NativeRing)
 	})
 }
 

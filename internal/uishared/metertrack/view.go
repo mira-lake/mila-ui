@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -640,7 +641,7 @@ func UsageReservePaint(p *ui.Painter, r ui.Rect, ink, surface s.Color, radius fl
 	if !paintutil.VisibleOverlap(r, visible) {
 		return
 	}
-	p.Fill(r, ink.Mix(surface, .88), radius)
+	p.Fill(r, themerecipe.ReserveFill(ink, surface), radius)
 	p.Border(r, ink, 1/p.Scale(), radius)
 	var stackBuf [32][2][2]float32
 	for _, seg := range clippedReserveHatchLines(stackBuf[:0], r, visible) {

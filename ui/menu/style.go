@@ -6,6 +6,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/menucore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -111,18 +112,17 @@ func toUIPlacement(p Placement, rtl bool, offset, edgeMargin float32) ui.Placeme
 
 func itemStylePalette(tok *theme.Tokens) menucore.ItemStylePalette {
 	return menucore.ItemStylePalette{
-		SurfaceCanvas:      toRGBA8(tok.Surface.Canvas),
-		SurfaceOverlay:     toRGBA8(tok.Surface.Overlay),
-		SurfaceHover:       toRGBA8(tok.Surface.Hover),
-		SurfacePressed:     toRGBA8(tok.Surface.Pressed),
-		SelectionSurface:   toRGBA8(tok.Selection.Surface),
-		SelectionHover:     toRGBA8(tok.Selection.SurfaceHover),
-		SelectionPressed:   toRGBA8(tok.Selection.SurfacePressed),
-		TextPrimary:        toRGBA8(tok.Text.Primary),
-		TextMuted:          toRGBA8(tok.Text.Muted),
-		DisabledText:       toRGBA8(tok.Disabled.Text),
-		DisabledIcon:       toRGBA8(tok.Disabled.Icon),
-		FlatRestingSurface: tok.Traits.FlatRestingSurfaces,
+		SurfaceCanvas:    toRGBA8(tok.Surface.Canvas),
+		SurfaceOverlay:   toRGBA8(tok.Surface.Overlay),
+		SurfaceHover:     toRGBA8(tok.Surface.Hover),
+		SurfacePressed:   toRGBA8(tok.Surface.Pressed),
+		SelectionSurface: toRGBA8(tok.Selection.Surface),
+		SelectionHover:   toRGBA8(tok.Selection.SurfaceHover),
+		SelectionPressed: toRGBA8(tok.Selection.SurfacePressed),
+		TextPrimary:      toRGBA8(tok.Text.Primary),
+		TextMuted:        toRGBA8(tok.Text.Muted),
+		DisabledText:     toRGBA8(tok.Disabled.Text),
+		DisabledIcon:     toRGBA8(tok.Disabled.Icon),
 	}
 }
 
@@ -197,7 +197,7 @@ func styleMenuItemReactive(
 	pressed ui.Reader[bool],
 	subOpen ui.Reader[bool],
 	selection func() (selected, separateFocus bool),
-	extraStyle func(tok *theme.Tokens, res menucore.ItemStyleResult) s.Attr,
+	extraStyle func(tok *theme.Tokens) s.Attr,
 ) {
 	item.DimDisabled(false)
 	item.FocusRing(false)
@@ -233,7 +233,7 @@ func styleMenuItemReactive(
 		}
 		hi := (item.Focused() || readers.Flag(subOpen)) && !dis
 		pr := readers.Flag(pressed) && !dis
-		res := menucore.ResolveItemStyle(&pal, sel, hi, pr, dis)
+		res := themerecipe.MenuItem(tok, pal, sel, hi, pr, dis)
 
 		// One overlay owns the outline so the ordinary edge cannot cover the ring.
 		nextSnap := itemDrawSnap{radius: tok.Radius.Control}
@@ -254,11 +254,9 @@ func styleMenuItemReactive(
 			s.Padding(8, 10),
 			s.Radius(tok.Radius.Control),
 			s.MinWidth(0),
-			s.Background(fromRGBA8(res.Fill)),
-			s.TextColor(fromRGBA8(res.TextColor)),
-		}
-		if res.ClearBorder {
-			attrs = append(attrs, s.BorderWidth(0), s.BorderColor(s.Transparent))
+			s.Background(res.Fill),
+			s.TextColor(res.Ink),
+			res.Border,
 		}
 		if pressed == nil && !dis {
 			attrs = append(attrs, s.Pressed(s.Background(tok.Surface.Pressed)))
@@ -268,7 +266,7 @@ func styleMenuItemReactive(
 			attrs = append(attrs, s.Hover(s.Background(tok.InteractiveSurface(sel, true, false))))
 		}
 		if extraStyle != nil {
-			if ex := extraStyle(tok, res); ex != (s.Attr{}) {
+			if ex := extraStyle(tok); ex != (s.Attr{}) {
 				attrs = append(attrs, ex)
 			}
 		}

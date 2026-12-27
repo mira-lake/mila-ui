@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -147,22 +148,7 @@ func SolveDiffGutterTint(bg, ink s.Color, dark bool) s.Color {
 	if bg.A == 0 || ink.A == 0 {
 		return s.Color{}
 	}
-	lineT, gutterT := float32(0.12), float32(0.09)
-	if dark {
-		lineT, gutterT = 0.20, 0.15
-	}
-	mixBg, mixInk := bg, ink
-	wide := bg.IsWide() || ink.IsWide()
-	if !wide {
-		mixBg = theme.WithAlpha8(bg, 255)
-		mixInk = theme.WithAlpha8(ink, 255)
-	}
-	lineCol := mixBg.MixOklab(mixInk, lineT)
-	gutterCol := mixBg.MixOklab(mixInk, gutterT)
-	gutterA := gutterCol.A
-	if !wide {
-		gutterA = uint8(float32(bg.A)*(1-gutterT) + float32(ink.A)*gutterT + 0.5)
-	}
+	lineCol, gutterCol, gutterA := themerecipe.DiffGutterWashes(bg, ink, dark)
 	if gutterA == 0 {
 		return s.Color{}
 	}

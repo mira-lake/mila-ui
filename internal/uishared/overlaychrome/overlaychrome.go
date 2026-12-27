@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -141,10 +142,7 @@ func IconTile(tokens ui.Reader[*theme.Tokens], icon *ui.SVG, danger bool, size f
 					rad = tok.Radius.Control
 				}
 				if danger {
-					edge := tok.Status.Danger.Border
-					if tok.HighContrast {
-						edge = tok.Status.Danger.Text
-					}
+					edge := themerecipe.DangerTileEdge(tok)
 					return s.Of(
 						s.Radius(rad),
 						s.Background(tok.Status.Danger.Surface),

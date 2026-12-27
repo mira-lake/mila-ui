@@ -3,8 +3,8 @@ package menu
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uikernel/menucore"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -24,15 +24,7 @@ func menuGlyph(
 			return 0
 		}
 		tok := tokens.Get()
-		op, draw := menucore.ResolveGlyphHaloOpacity(
-			readers.Flag(highlighted),
-			tok.Shadow.Subtle.Color.A == 0,
-			tok.Mode == theme.AppearanceDark,
-		)
-		if !draw {
-			return 0
-		}
-		return op
+		return themerecipe.MenuGlyphOpacity(tok, readers.Flag(highlighted))
 	})
 	ui.Box().Style(s.Width(size), s.Height(size), s.NoShrink(true)).AccessHidden(true).Children(func() {
 		ui.Show(func() bool { return haloOpacity.Get() > 0 }, func() {

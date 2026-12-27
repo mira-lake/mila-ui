@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -151,35 +152,18 @@ func isSolidCalendarRole(role calendarcore.CellRole) bool {
 	return role == calendarcore.CellSelectedSingle || role == calendarcore.CellRangeStart || role == calendarcore.CellRangeEnd
 }
 
-type calendarFocusRingStyle struct {
-	ring, sep s.Color
-	width     float32
-}
-
-func resolveCalendarFocusRingStyle(tok *theme.Tokens) calendarFocusRingStyle {
-	width := tok.Focus.Width
-	if width <= 0 {
-		width = theme.BorderWidthStrong
-	}
-	sep := tok.Action.OnPrimary
-	if tok.Mode != theme.AppearanceLight {
-		sep = tok.Surface.Canvas
-	}
-	return calendarFocusRingStyle{ring: tok.Focus.Ring, sep: sep, width: width}
-}
-
-func paintCalendarFocusRing(p *ui.Painter, style calendarFocusRingStyle, r ui.Rect, radius float32, solid bool) {
+func paintCalendarFocusRing(p *ui.Painter, style themerecipe.CalendarFocusPlan, r ui.Rect, radius float32, solid bool) {
 	if r.W <= 0 || r.H <= 0 {
 		return
 	}
 	t := p.Theme()
-	ring := paintutil.Color(t, style.ring)
-	p.Border(r, ring, style.width, radius)
+	ring := paintutil.Color(t, style.Ring)
+	p.Border(r, ring, style.Width, radius)
 	if solid {
-		inner := ui.Rect{X: r.X + style.width, Y: r.Y + style.width, W: r.W - 2*style.width, H: r.H - 2*style.width}
+		inner := ui.Rect{X: r.X + style.Width, Y: r.Y + style.Width, W: r.W - 2*style.Width, H: r.H - 2*style.Width}
 		if inner.W > 0 && inner.H > 0 {
-			sep := paintutil.Color(t, style.sep)
-			p.Border(inner, sep, 1.5, max(0, radius-style.width))
+			sep := paintutil.Color(t, style.Separator)
+			p.Border(inner, sep, 1.5, max(0, radius-style.Width))
 		}
 	}
 }
@@ -208,29 +192,19 @@ func calendarCellWeight(cfg calendarCellSnap, disabled bool) s.Weight {
 	return s.Medium
 }
 
-func calendarRangeMiddleBorder(tok *theme.Tokens) s.Attr {
-	if tok.HighContrast {
-		return s.Of(s.BorderColor(tok.Selection.Border), s.BorderWidth(1, 0, 1, 0))
-	}
-	if tok.Traits.StrokeElevation {
-		return s.Of(s.BorderColor(tok.Border.Subtle), s.BorderWidth(1, 0, 1, 0))
-	}
-	return s.Attr{}
-}
-
 func calendarCellBorder(tok *theme.Tokens, role calendarcore.CellRole, disabled bool) s.Attr {
 	if disabled {
 		switch role {
 		case calendarcore.CellSelectedSingle, calendarcore.CellRangeStart, calendarcore.CellRangeEnd, calendarcore.CellPreviewEnd:
 			return s.Of(s.BorderWidth(1), s.BorderColor(tok.Disabled.Border))
 		case calendarcore.CellRangeMiddle, calendarcore.CellPreviewMiddle:
-			return calendarRangeMiddleBorder(tok)
+			return themerecipe.RangeMiddleBorder(tok)
 		}
 		return s.Attr{}
 	}
 	switch role {
 	case calendarcore.CellRangeMiddle:
-		return calendarRangeMiddleBorder(tok)
+		return themerecipe.RangeMiddleBorder(tok)
 	case calendarcore.CellPreviewMiddle:
 		return s.Of(s.BorderStyle(s.Dashed), s.BorderColor(tok.Selection.Outline), s.BorderWidth(theme.BorderWidthBase, 0))
 	case calendarcore.CellPreviewEnd:
@@ -426,7 +400,7 @@ func buildCalendarCell(
 		tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
 		radii := sn.radii(tok)
 		ringRadius := max(radii[0], radii[1], radii[2], radii[3])
-		paintCalendarFocusRing(p, resolveCalendarFocusRingStyle(tok), r, ringRadius, isSolidCalendarRole(sn.role))
+		paintCalendarFocusRing(p, themerecipe.CalendarFocus(tok), r, ringRadius, isSolidCalendarRole(sn.role))
 	})
 
 	repaintReady := false

@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -146,19 +147,13 @@ func collapseArmedForDrag(raw, startShown, collapseThreshold float32) bool {
 // SeamColor returns the resting 1-DIP hairline color for flush pane seams in
 // the active theme appearance.
 func SeamColor(tok theme.Tokens) s.Color {
-	if tok.Mode == theme.AppearanceLight {
-		return tok.Border.Subtle
-	}
-	return tok.Border.Hairline
+	return themerecipe.SeamInk(&tok)
 }
 
 // HoverColor returns the unified splitter hover and drag highlight color:
 // primary accent in Light & Dark, bright hairline in Pure Black OLED.
 func HoverColor(tok theme.Tokens) s.Color {
-	if tok.Traits.StrokeElevation {
-		return tok.Border.Strong
-	}
-	return tok.Action.Primary
+	return themerecipe.ActiveSeamInk(&tok)
 }
 
 // dividerKey returns a stable handle key for a given rail key.

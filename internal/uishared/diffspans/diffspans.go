@@ -11,7 +11,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/textdiffcore"
-	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -64,20 +64,13 @@ func Palette(tok *theme.Tokens) Colors {
 	if tok == nil {
 		return Colors{}
 	}
-	diff := tok.Diff
-	out := Colors{
+	diff := themerecipe.InlineDiff(tok)
+	return Colors{
 		AddedText:      diff.AddedText,
 		AddedSurface:   diff.AddedSurface,
 		DeletedText:    diff.DeletedText,
 		DeletedSurface: diff.DeletedSurface,
 	}
-	if tok.Traits.FlatRestingSurfaces {
-		out.AddedSurface = tok.InlineWash(tok.Status.Success)
-		out.DeletedSurface = tok.Surface.Canvas.Mix(tok.Status.Danger.Mark, 0.30)
-		out.AddedText = paintutil.FitInk(out.AddedText, out.AddedSurface, theme.ContrastNormalText, tok.Text.Primary)
-		out.DeletedText = paintutil.FitInk(out.DeletedText, out.DeletedSurface, theme.ContrastNormalText, tok.Text.Primary)
-	}
-	return out
 }
 
 // MutedPalette returns a dimmed variant of Palette(tok) for streaming or
