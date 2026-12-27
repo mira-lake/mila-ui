@@ -4,6 +4,124 @@ package gallery
 
 func compiledGalleryExamplePart06(code string) (string, string, bool) {
 	switch code {
+	case "DiffViewer-13":
+		return `// Retain rawPatch separately for exact byte copy. Parse once per host snapshot so
+// original hunk line coordinates are preserved.
+if comparison.Old == nil && comparison.New == nil {
+	patches, err := editor.ParsePatch(rawPatch)
+	if err != nil {
+		showPatchError(err)
+		return
+	}
+	if len(patches) != 1 || patches[0].Binary || len(patches[0].Hunks) == 0 {
+		showNonTextPatchMetadata(patches)
+		return
+	}
+	comparison.SetPatch(patches[0])
+	comparison.Old.SetLanguage(editor.LanguageNamed("go"))
+	comparison.New.SetLanguage(editor.LanguageNamed("go"))
+}
+diffviewer.DiffViewer(comparison, diffviewer.Options{
+	Title:     prop.Str("config.go"),
+	OldTitle:  prop.Str("a/config.go"),
+	NewTitle:  prop.Str("b/config.go"),
+	Controls:  true,
+	CopyNew:   true,
+	Height:    340,
+	Style:     codeblock.CodeStyleMila,
+	ColorMode: codeblock.CodeColorAuto,
+})`, "examples/diffviewer/sources.go", true
+	case "DiffViewer-14":
+		return `// Outside View: construct one retained *editor.DiffState per file—empty Old for an added file
+// and empty New for a deleted file.
+ui.Column().Style(style.Width(style.Fill), style.Gap(16)).Children(func() {
+	diffviewer.DiffViewer(added, diffviewer.Options{
+		Title:    prop.Str("added.go"),
+		Height:   200,
+		Controls: true,
+		CopyNew:  true,
+	}).Key("added")
+	diffviewer.DiffViewer(deleted, diffviewer.Options{
+		Title:    prop.Str("deleted.go"),
+		Height:   200,
+		Controls: true,
+		CopyNew:  true,
+	}).Key("deleted")
+})`, "examples/diffviewer/sources.go", true
+	case "DiffViewer-15":
+		return `// Outside View: equal nonempty text remains readable; two empty buffers report an honest
+// no-difference state. Keep binary or unavailable inputs as a separate host state.
+ui.Column().Style(style.Width(style.Fill), style.Gap(16)).Children(func() {
+	diffviewer.DiffViewer(unchanged, diffviewer.Options{
+		Title:    prop.Str("unchanged.go"),
+		Height:   200,
+		Controls: true,
+		CopyNew:  true,
+	}).Key("unchanged")
+	diffviewer.DiffViewer(empty, diffviewer.Options{
+		Title:    prop.Str("empty.go"),
+		Height:   200,
+		Controls: true,
+		CopyNew:  true,
+	}).Key("empty")
+})`, "examples/diffviewer/sources.go", true
+	case "DiffViewer-16":
+		return `// Outside View: construct the 10,000-line fixture once, not during rendering.
+// Native scrolling virtualizes the visible rows, not the diff computation.
+ui.Column().Style(style.Width(style.Fill), style.Gap(theme.SpaceControl)).Children(func() {
+	diffviewer.DiffViewer(comparison, diffviewer.Options{
+		Title:     prop.Str("config.go"),
+		OldTitle:  prop.Str("base"),
+		NewTitle:  prop.Str("working"),
+		Controls:  true,
+		CopyNew:   true,
+		Height:    340,
+		Style:     codeblock.CodeStyleMila,
+		ColorMode: codeblock.CodeColorAuto,
+	})
+	// The buffers request a redraw on completion. If layout consumed the
+	// result without notifying bindings, publish it after that frame.
+	ui.Watch(comparison.Comparing, func(pending, _ bool) {
+		if pending {
+			ui.AfterFrame(func() {
+				if !comparison.Comparing() {
+					comparison.Refresh()
+				}
+			})
+		}
+	})
+	jump := button.Button("Jump to last hunk", button.Options{}).Disabled(func() bool {
+		if comparison.Comparing() {
+			return true
+		}
+		added, deleted := comparison.Stats()
+		return added == 0 && deleted == 0
+	})
+	button.BindClick(jump, func() func() bool {
+		if comparison.Comparing() {
+			return prop.False
+		}
+		old, next := comparison.Old, comparison.New
+		oldVersion, newVersion := old.Version(), next.Version()
+		return func() bool {
+			return old == comparison.Old && next == comparison.New &&
+				old.Version() == oldVersion && next.Version() == newVersion
+		}
+	}, func() {
+		if comparison.Comparing() {
+			return
+		}
+		if n := len(comparison.Hunks()); n > 0 {
+			comparison.GoToHunk(n - 1)
+		}
+	})
+})`, "examples/diffviewer/sources.go", true
+	case "Divider-01":
+		return `divider.Divider(divider.Options{
+	Variant: divider.Single,
+	Align:   divider.Center,
+	Text:    prop.Str("Today"),
+})`, "examples/divider/divider.go", true
 	case "Divider-02":
 		return `divider.Divider(divider.Options{
 	Variant: divider.Double,
@@ -770,124 +888,6 @@ filetree.FileTree(state, filetree.Options{
 	OnRefresh:   cb.OnRefresh,
 	OnActivate:  cb.OnActivate,
 }).Key("searchable-files")`, "examples/filetree/filetree.go", true
-	case "FileTree-06":
-		return `// Populate Status, StatusLabel, StatusTone, ContainsChanges, Ignored, ReadOnly,
-// and LinkTarget on filetree.FileNode entries; toggle visibility via state.SetHideIgnored
-// and state.SetHideDotFiles.
-filetree.FileTree(state, filetree.Options{
-	Label:       prop.Str("mila-ui"),
-	Height:      352,
-	Multiple:    false,
-	Search:      false,
-	ReadOnly:    prop.False,
-	Density:     filetree.FileTreeDensityCompact,
-	FolderClick: filetree.FileTreeFolderClickToggle,
-	HideGuides:  false,
-	IconTint:    theme.Tint{},
-	OnRefresh:   cb.OnRefresh,
-	OnActivate:  cb.OnActivate,
-}).Key("status-files")`, "examples/filetree/filetree.go", true
-	case "FileTree-07":
-		return `// Handle OnAction on the host and acknowledge completion or rejection via
-// state.ResolveAction(request, errorText).
-filetree.FileTree(state, filetree.Options{
-	Label:       prop.Str("mila-ui"),
-	Height:      352,
-	Multiple:    true,
-	Search:      false,
-	ReadOnly:    prop.False,
-	Density:     filetree.FileTreeDensityCompact,
-	FolderClick: filetree.FileTreeFolderClickToggle,
-	HideGuides:  false,
-	IconTint:    theme.Tint{},
-	OnRefresh:   cb.OnRefresh,
-	OnActivate:  cb.OnActivate,
-	OnAction:    cb.OnAction, // resolves via state.ResolveAction(request, errText)
-}).Key("editable-files")`, "examples/filetree/advanced.go", true
-	case "FileTree-08":
-		return `// Outside View: call state.SetCompact(true) so single-child directory chains
-// (such as src/components/tree) render as one compact path row.
-filetree.FileTree(state, filetree.Options{
-	Label:       prop.Str("mila-ui"),
-	Height:      352,
-	Multiple:    false,
-	Search:      false,
-	ReadOnly:    prop.False,
-	Density:     filetree.FileTreeDensityCompact,
-	FolderClick: filetree.FileTreeFolderClickToggle,
-	HideGuides:  false,
-	IconTint:    theme.Tint{},
-	OnRefresh:   cb.OnRefresh,
-	OnActivate:  cb.OnActivate,
-}).Key("compact-folders")`, "examples/filetree/advanced.go", true
-	case "FileTree-09":
-		return `// FileTree virtualizes large slices on state.Nodes so only visible rows mount.
-filetree.FileTree(state, filetree.Options{
-	Label:       prop.Str("mila-ui"),
-	Height:      352,
-	Multiple:    false,
-	Search:      true,
-	ReadOnly:    prop.False,
-	Density:     filetree.FileTreeDensityCompact,
-	FolderClick: filetree.FileTreeFolderClickToggle,
-	HideGuides:  false,
-	IconTint:    theme.Tint{},
-	OnRefresh:   cb.OnRefresh,
-	OnActivate:  cb.OnActivate,
-}).Key("large-files")`, "examples/filetree/advanced.go", true
-	case "FileTree-10":
-		return `// Outside View: call state.SetSort(filetree.FileTreeSortName) and retain state per window.
-filetree.FileTree(state, filetree.Options{
-	Label:       prop.Str("mila-ui"),
-	Height:      416,
-	Multiple:    true,
-	Search:      true,
-	ReadOnly:    prop.False,
-	Density:     filetree.FileTreeDensityCompact,
-	FolderClick: filetree.FileTreeFolderClickToggle,
-	HideGuides:  false,
-	IconTint:    theme.Tint{},
-	OnRefresh:   cb.OnRefresh,
-	OnActivate:  cb.OnActivate,
-	OnAction:    cb.OnAction,
-}).Key("workspace-explorer")`, "examples/filetree/advanced.go", true
-	case "Filter-01":
-		return `// Initialize model.Conditions with ui.NewSignalFunc([]filter.Condition{
-// 	{ID: "a", Field: "status", Operator: "in", Values: []string{"running"}},
-// 	{ID: "b", Field: "unread", Operator: "eq", Values: []string{"true"}},
-// }, nil) on the owning model.
-fields := []filter.Field{
-	{
-		ID: "project", Label: "Project", Kind: filter.Choice, Icon: icons.Folder(), DefaultOperator: "eq",
-		Operators: []filter.Operator{{ID: "eq", Label: "is"}, {ID: "neq", Label: "is not"}},
-		Options:   []filter.Option{{ID: "p1", Label: "Atlas · Research workspace"}, {ID: "p2", Label: "Atlas"}},
-	},
-	{
-		ID: "status", Label: "Run status", Kind: filter.Choice, Icon: icons.CircleDot(),
-		Operators: []filter.Operator{{ID: "in", Label: "is any of"}},
-		Options:   []filter.Option{{ID: "running", Label: "Running"}, {ID: "idle", Label: "Idle"}, {ID: "failed", Label: "Failed"}},
-	},
-	{
-		ID: "unread", Label: "Unread", Kind: filter.Choice, Icon: icons.Mail(),
-		Operators: []filter.Operator{{ID: "eq", Label: "is"}, {ID: "neq", Label: "is not"}},
-		Options:   []filter.Option{{ID: "true", Label: "Yes"}, {ID: "false", Label: "No"}},
-	},
-	{
-		ID: "model", Label: "Model / program", Kind: filter.Choice, Icon: icons.Cpu(),
-		Operators: []filter.Operator{{ID: "eq", Label: "is"}, {ID: "neq", Label: "is not"}},
-		Options:   []filter.Option{{ID: "model-a", Label: "Nova"}, {ID: "model-b", Label: "Orion"}, {ID: "program", Label: "Local program"}},
-	},
-	{
-		ID: "activity", Label: "Last activity", Kind: filter.Choice, Icon: icons.Clock(),
-		Operators: []filter.Operator{{ID: "period", Label: "within"}},
-		Options:   []filter.Option{{ID: "24h", Label: "Past 24 hours"}, {ID: "7d", Label: "Past 7 days"}, {ID: "30d", Label: "Past 30 days"}},
-	},
-}
-filter.Editor(&model.State, model.Conditions, fields, filter.Options{
-	Stacked:   false,
-	MenuStyle: filter.ClickMenu,
-	OnChange:  model.Conditions.Set,
-})`, "examples/filter/filter.go", true
 	}
 	return "", "", false
 }

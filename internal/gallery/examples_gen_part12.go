@@ -4,6 +4,127 @@ package gallery
 
 func compiledGalleryExamplePart12(code string) (string, string, bool) {
 	switch code {
+	case "Select-09":
+		return `// Initialize model.Selected with ui.NewSignal("stable") on the owning model.
+choices := []picker.SelectOption{
+	{ID: "stable", Label: "Stable release", Group: "Published"},
+	{ID: "preview", Label: "Preview — extended seasonal observations and reference appendices", Group: "Drafts", Description: "A fictional option demonstrating long labels and grouping"},
+	{ID: "archived", Label: "Archived edition (unavailable)", Group: "Drafts", Disabled: true},
+}
+ui.Column().Style(style.Width(style.Fill), style.MaxWidth(220), style.MinWidth(0)).Children(func() {
+	descriptions.Descriptions([]descriptions.DescriptionItem{
+		{ID: "channel", Label: prop.Str("Channel"), Icon: icons.GitBranch, SingleLine: true, Content: func() {
+			picker.Select(model.Selected, choices, picker.SelectOptions{
+				Label:        prop.Str("Channel"),
+				Variant:      picker.SelectMinimal,
+				FlushLeading: true,
+				Clearable:    true,
+				OnChange:     onChannelChange,
+			})
+		}},
+	}, descriptions.Options{
+		Label:      prop.Str("Collection details"),
+		Compact:    true,
+		LabelWidth: 108,
+	})
+})`, "examples/picker/select.go", true
+	case "Select-10":
+		return `// Initialize model.Selected ("stable") and model.Query ("") on the owning model.
+choices := []picker.SelectOption{
+	{ID: "stable", Label: "Stable release", Group: "Published"},
+	{ID: "preview", Label: "Preview — extended seasonal observations and reference appendices", Group: "Drafts", Description: "A fictional option demonstrating long labels and grouping"},
+	{ID: "archived", Label: "Archived edition (unavailable)", Group: "Drafts", Disabled: true},
+}
+ui.Column().Style(style.Width(style.Fill), style.MaxWidth(220), style.MinWidth(0)).Children(func() {
+	descriptions.Descriptions([]descriptions.DescriptionItem{
+		{ID: "channel", Label: prop.Str("Channel"), Icon: icons.GitBranch, SingleLine: true, Content: func() {
+			picker.Select(model.Selected, choices, picker.SelectOptions{
+				Label:        prop.Str("Channel"),
+				Variant:      picker.SelectMinimal,
+				FlushLeading: true,
+				Clearable:    true,
+				Query:        model.Query,
+				OnChange:     onChannelChange,
+			})
+		}},
+	}, descriptions.Options{
+		Label:      prop.Str("Collection details"),
+		Compact:    true,
+		LabelWidth: 108,
+	})
+})`, "examples/picker/select.go", true
+	case "Select-11":
+		return `// Retain model.Tree (picker.TreeSelectState) and initialize model.Selected ("") on the owning model.
+nodes := []picker.TreeSelectNode{
+	{ID: "resources", Label: "Resources", Children: []picker.TreeSelectNode{
+		{ID: "design", Label: "Design", Children: []picker.TreeSelectNode{
+			{ID: "guidelines", Label: "Guidelines for accessible interfaces and shared interaction patterns", Selectable: true},
+			{ID: "research", Label: "Research", Selectable: true},
+		}},
+		{ID: "engineering", Label: "Engineering", Children: []picker.TreeSelectNode{
+			{ID: "platform", Label: "Platform", Selectable: true},
+			{ID: "archive", Label: "Archive (unavailable)", Selectable: true, Disabled: true},
+		}},
+	}},
+	{ID: "shared", Label: "Shared collection", Selectable: true},
+}
+// Category labels disclose; only selectable nodes confirm.
+picker.TreeSelect(model.Selected, &model.Tree, nodes, picker.TreeSelectOptions{
+	Label:       prop.Str("Resource"),
+	Placeholder: prop.Str("Choose a resource"),
+	Clearable:   true,
+})`, "examples/picker/tree_select.go", true
+	case "Select-12":
+		return `// Retain model.Tree (picker.TreeSelectState), expand initial branches with
+// model.Tree.SetExpanded("resources", true) / model.Tree.SetExpanded("design", true),
+// and initialize model.Multiple on the owning model.
+nodes := []picker.TreeSelectNode{
+	{ID: "resources", Label: "Resources", Children: []picker.TreeSelectNode{
+		{ID: "design", Label: "Design", Children: []picker.TreeSelectNode{
+			{ID: "guidelines", Label: "Guidelines for accessible interfaces and shared interaction patterns", Selectable: true},
+			{ID: "research", Label: "Research", Selectable: true},
+		}},
+		{ID: "engineering", Label: "Engineering", Children: []picker.TreeSelectNode{
+			{ID: "platform", Label: "Platform", Selectable: true},
+			{ID: "archive", Label: "Archive (unavailable)", Selectable: true, Disabled: true},
+		}},
+	}},
+	{ID: "shared", Label: "Shared collection", Selectable: true},
+}
+picker.TreeMultiSelect(model.Multiple, &model.Tree, nodes, picker.TreeMultiSelectOptions{
+	TreeSelectOptions: picker.TreeSelectOptions{
+		Label:       prop.Str("Resource"),
+		Placeholder: prop.Str("Choose a resource"),
+		Clearable:   true,
+	},
+	Cascade: false,
+})`, "examples/picker/tree_select.go", true
+	case "Select-13":
+		return `// Retain model.Tree (picker.TreeSelectState), expand initial branches with
+// model.Tree.SetExpanded("resources", true) / model.Tree.SetExpanded("design", true),
+// and initialize model.Multiple on the owning model.
+// Cascade returns enabled selectable leaf IDs.
+nodes := []picker.TreeSelectNode{
+	{ID: "resources", Label: "Resources", Children: []picker.TreeSelectNode{
+		{ID: "design", Label: "Design", Children: []picker.TreeSelectNode{
+			{ID: "guidelines", Label: "Guidelines for accessible interfaces and shared interaction patterns", Selectable: true},
+			{ID: "research", Label: "Research", Selectable: true},
+		}},
+		{ID: "engineering", Label: "Engineering", Children: []picker.TreeSelectNode{
+			{ID: "platform", Label: "Platform", Selectable: true},
+			{ID: "archive", Label: "Archive (unavailable)", Selectable: true, Disabled: true},
+		}},
+	}},
+	{ID: "shared", Label: "Shared collection", Selectable: true},
+}
+picker.TreeMultiSelect(model.Multiple, &model.Tree, nodes, picker.TreeMultiSelectOptions{
+	TreeSelectOptions: picker.TreeSelectOptions{
+		Label:       prop.Str("Resource"),
+		Placeholder: prop.Str("Choose a resource"),
+		Clearable:   true,
+	},
+	Cascade: true,
+})`, "examples/picker/tree_select.go", true
 	case "SelectionToolbar-01":
 		return `// Initialize model.Total and model.Selection on the owning model.
 selectedCount := ui.NewSignal(ui.Untrack(model.Selection.Len))
@@ -743,144 +864,6 @@ sidebar.Sidebar(nil, model.Nodes, sidebar.Options{
 	ContentPadding:   [4]float32{26, 24, 26, 24},
 	OnSelect:         navigateOriginalDestination,
 }).Style(style.Width(384), style.MaxWidth(style.Percent(100)), style.Height(380))`, "examples/sidebar/sidebar_connected.go", true
-	case "Sidebar-09":
-		return `// Retain model.Nodes ([]sidebar.SidebarNode) with this original window;
-// initialize once so Expanded values persist when the pane reopens.
-if model.Nodes == nil {
-	model.Nodes = []sidebar.SidebarNode{
-		{ID: "components", Label: "Components", Expanded: true, Children: []sidebar.SidebarNode{
-			{ID: "buttons", Label: "Buttons", Icon: icons.MousePointer()},
-			{ID: "fields", Label: "Text fields", Icon: icons.TextCursorInput()},
-		}},
-		{ID: "resources", Label: "Resources", Children: []sidebar.SidebarNode{
-			{ID: "files", Label: "Files", Icon: icons.FileText()},
-			{ID: "guides", Label: "Guides", Icon: icons.BookOpen()},
-		}},
-	}
-}
-
-for i := range model.Nodes {
-	group := &model.Nodes[i]
-	group.Icon = icons.Folder()
-	if group.Expanded {
-		group.Icon = icons.FolderOpen()
-	}
-}
-
-// The navigation handler updates the window's selectedID signal.
-sidebar.Sidebar(nil, model.Nodes, sidebar.Options{
-	Label:            prop.Str("Connected Sidebar with Leading Icons"),
-	SelectedID:       selectedID.Get,
-	TreeGuides:       true,
-	AnimateChanges:   true,
-	NeutralSelection: true,
-	HideDisclosure:   true,
-	ContentPadding:   [4]float32{18, 16, 18, 16},
-
-	GuideRowHeight: 34,
-	GuideGroupGap:  6,
-
-	OnToggle: func(id string, open bool) {
-		for i := range model.Nodes {
-			if model.Nodes[i].ID == id {
-				model.Nodes[i].Icon = icons.Folder()
-				if open {
-					model.Nodes[i].Icon = icons.FolderOpen()
-				}
-				break
-			}
-		}
-	},
-	OnSelect: navigateOriginalDestination,
-}).Style(style.Width(340), style.MaxWidth(style.Percent(100)), style.Height(280))`, "examples/sidebar/sidebar_connected.go", true
-	case "Skeleton-01":
-		return `look := skeleton.Style{Animation: skeleton.Pulse}
-skeleton.Group("Loading content", func() {
-	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(16)).Children(func() {
-		skeleton.Block(skeleton.BlockOptions{Style: look, Height: 18, Radius: 4}).Style(style.Width(style.Percent(44)))
-		skeleton.Paragraph(skeleton.ParagraphOptions{Style: look, Lines: 4})
-	})
-})`, "examples/skeleton/skeleton.go", true
-	case "Skeleton-02":
-		return `look := skeleton.Style{Animation: skeleton.Static}
-skeleton.Group("Loading content", func() {
-	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(16)).Children(func() {
-		ui.Row().Style(style.Wrap(true), style.Gap(16), style.Align(style.Center)).Children(func() {
-			skeleton.Circle(48, look)
-			skeleton.Block(skeleton.BlockOptions{Style: look, Width: 84, Height: 40, Radius: 6})
-			skeleton.Block(skeleton.BlockOptions{Style: look, Width: 40, Height: 40})
-		})
-		skeleton.Block(skeleton.BlockOptions{Style: look, Height: 64, Radius: 6})
-	})
-})`, "examples/skeleton/skeleton.go", true
-	case "Skeleton-03":
-		return `look := skeleton.Style{Animation: skeleton.Shimmer}
-skeleton.Group("Loading content", func() {
-	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(16)).Children(func() {
-		skeleton.Block(skeleton.BlockOptions{Style: look, Height: 18, Radius: 4}).Style(style.Width(style.Percent(44)))
-		skeleton.Paragraph(skeleton.ParagraphOptions{Style: look, Lines: 4})
-	})
-})`, "examples/skeleton/skeleton.go", true
-	case "Skeleton-04":
-		return `look := skeleton.Style{Animation: skeleton.Pulse}
-skeleton.Group("Loading content", func() {
-	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(20)).Children(func() {
-		for row := range 3 {
-			ui.Row().Key(row).Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(12), style.Align(style.Center)).Children(func() {
-				skeleton.Circle(40, look)
-				ui.Column().Style(style.Width(0), style.Grow(1), style.MinWidth(0), style.Gap(10)).Children(func() {
-					skeleton.Block(skeleton.BlockOptions{Style: look, Height: 12, Radius: 4}).Style(style.Width(style.Percent(38)))
-					skeleton.Block(skeleton.BlockOptions{Style: look, Height: 12, Radius: 4}).Style(style.Width(style.Percent(82 - float32(row)*6)))
-				})
-			})
-		}
-	})
-})`, "examples/skeleton/skeleton.go", true
-	case "Skeleton-05":
-		return `look := skeleton.Style{Animation: skeleton.Pulse}
-skeleton.Group("Loading content", func() {
-	ui.Column().Style(
-		style.Width(style.Fill),
-		style.MinWidth(0),
-		style.Padding(16),
-		style.Gap(16),
-		theme.Style(func(tok *theme.Tokens) style.Attr { return style.Radius(tok.Radius.Panel) }),
-		style.BorderWidth(1),
-		style.BorderColor(style.Palette.Border.Alpha(.6)),
-	).Children(func() {
-		skeleton.Block(skeleton.BlockOptions{Style: look, Height: 120, Radius: 6})
-		skeleton.Block(skeleton.BlockOptions{Style: look, Height: 18, Radius: 4}).Style(style.Width(style.Percent(60)))
-		skeleton.Paragraph(skeleton.ParagraphOptions{Style: look, Lines: 3})
-	})
-})`, "examples/skeleton/skeleton.go", true
-	case "Skeleton-06":
-		return `look := skeleton.Style{Animation: skeleton.Pulse}
-skeleton.Group("Loading content", func() {
-	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(0)).Children(func() {
-		for row := range 4 {
-			ui.Row().Key(row).Style(style.Width(style.Fill), style.MinWidth(0), style.Height(40), style.Align(style.Center), style.Gap(20)).Children(func() {
-				for col, weight := range []float32{3, 2, 1} {
-					ui.Column().Key(col).Style(style.Width(0), style.Grow(weight), style.MinWidth(0)).Children(func() {
-						skeleton.Block(skeleton.BlockOptions{Style: look, Height: 12, Radius: 4}).Style(style.Width(style.Percent(80 - float32((row+col)%3)*12)))
-					})
-				}
-			})
-			if row == 0 {
-				ui.Box().Style(style.Width(style.Fill), style.Height(1), style.Background(style.Palette.Border.Alpha(.5)))
-			}
-		}
-	})
-})`, "examples/skeleton/skeleton.go", true
-	case "Skeleton-07":
-		return `look := skeleton.Style{Animation: skeleton.Pulse}
-skeleton.Group("Loading content", func() {
-	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(16)).Children(func() {
-		skeleton.Block(skeleton.BlockOptions{Style: look, Height: 26, Radius: 4}).Style(style.Width(style.Percent(72)))
-		skeleton.Block(skeleton.BlockOptions{Style: look, Height: 10, Radius: 4}).Style(style.Width(style.Percent(28)))
-		skeleton.Block(skeleton.BlockOptions{Style: look, Height: 120, Radius: 6})
-		skeleton.Paragraph(skeleton.ParagraphOptions{Style: look, Lines: 5})
-	})
-})`, "examples/skeleton/skeleton.go", true
 	}
 	return "", "", false
 }

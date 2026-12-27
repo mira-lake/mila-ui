@@ -4,6 +4,89 @@ package gallery
 
 func compiledGalleryExamplePart09(code string) (string, string, bool) {
 	switch code {
+	case "Menu-08":
+		return `// Initialize model.Open with ui.NewSignal(false) on the owning model.
+groups := []menu.MenuGroup{{
+	ID: "actions",
+	Items: []menu.Entry{
+		{ID: "rename", Label: "Rename", Icon: icons.Pencil()},
+		{
+			ID:    "move",
+			Label: "Move to project",
+			Icon:  icons.Folder(),
+			Children: []menu.MenuGroup{{
+				ID:    "projects",
+				Label: "Recent projects",
+				Items: []menu.Entry{
+					{ID: "ui", Label: "Mila UI"},
+					{ID: "code", Label: "Editor"},
+					{
+						ID:    "more",
+						Label: "More projects",
+						Icon:  icons.FolderOpen(),
+						Children: []menu.MenuGroup{{
+							ID: "other",
+							Items: []menu.Entry{
+								{ID: "sandbox", Label: "Sandbox"},
+								{ID: "archive", Label: "Archive"},
+							},
+						}},
+					},
+				},
+			}},
+		},
+		{ID: "export", Label: "Export session", Icon: icons.Download()},
+	},
+}}
+menu.DropdownMenu(model.Open, groups, menu.Options{
+	Label:    prop.Str("Open menu"),
+	Width:    224,
+	OnAction: onAction,
+})`, "examples/menu/menu.go", true
+	case "Menu-09":
+		return `// Initialize model.Open with ui.NewSignal(false) on the owning model.
+identity := &menu.MenuIdentity{
+	Name:   "Studio team",
+	Detail: "studio@example.com",
+	Avatar: badge.AvatarItem{
+		Monogram:   "S",
+		Shape:      badge.AvatarTile,
+		Background: style.Hex("#dce7f5"),
+		Foreground: style.Hex("#315a88"),
+	},
+}
+groups := []menu.MenuGroup{
+	{
+		ID: "workspace",
+		Items: []menu.Entry{
+			{ID: "overview", Label: "Workspace overview", Icon: icons.LayoutDashboard()},
+			{ID: "projects", Label: "Projects", Icon: icons.Folder()},
+			{
+				ID:    "messages",
+				Label: "Messages",
+				Icon:  icons.MessageSquare(),
+				Badge: &badge.Item{Count: 12, Tone: badge.Neutral},
+			},
+			{ID: "members", Label: "Members", Icon: icons.Users()},
+		},
+	},
+	{
+		ID:    "settings",
+		Label: "Workspace",
+		Items: []menu.Entry{
+			{ID: "settings", Label: "Team settings", Icon: icons.Settings()},
+			{ID: "billing", Label: "Plan & billing", Description: "Pro plan · 8 members", Icon: icons.CreditCard()},
+		},
+	},
+}
+menu.DropdownMenu(model.Open, groups, menu.Options{
+	Label:           prop.Str("Workspace menu"),
+	TriggerIdentity: func() *menu.MenuIdentity { return identity },
+	HeaderIdentity:  func() *menu.MenuIdentity { return identity },
+	Width:           288,
+	MaxHeight:       440,
+	OnAction:        onAction,
+})`, "examples/menu/rich.go", true
 	case "Menu-10":
 		return `// Initialize model.Open with ui.NewSignal(false) and model.AccountID with ui.NewSignal("").
 adaAvatar := badge.AvatarItem{Name: "Ada Morgan", Shape: badge.AvatarCircle, Background: style.Hex("#e9dfd5")}
@@ -803,88 +886,6 @@ pathpicker.PathInput(model.Dir, model.State, pathpicker.InputOptions{
 		},
 	},
 })`, "examples/pathpicker/pathpicker.go", true
-	case "PieChart-01":
-		return `// Retain one PieChartState per chart/window and adopt snapshots outside View.
-if !model.Initialized {
-	snapshot := chart.PieChartSnapshot{Items: []chart.PieChartItem{
-		{ID: "model-0", Label: "Sol", Value: 42},
-		{ID: "model-1", Label: "Astra", Value: 28},
-		{ID: "model-2", Label: "Terra", Value: 18},
-		{ID: "model-3", Label: "Luna", Value: 12},
-	}}
-	if err := model.Chart.Replace(snapshot); err == nil {
-		model.Initialized = true
-	}
-}
-
-// View
-chart.PieChart(&model.Chart, chart.PieChartOptions{
-	Label:       prop.Str("Usage by model · Sample data"),
-	Description: prop.Str("Hover to inspect a reading, or press Tab and use the arrow keys, Home, or End. Esc clears the highlight."),
-	Unit:        prop.Str("kToken"),
-	Height:      260,
-	Donut:       false,
-	ShowTotal:   false,
-	CenterLabel: prop.Str("Visible total"),
-	Loading:     prop.False,
-	Error:       prop.Str(""),
-	FormatValue: func(v float64) string { return fmt.Sprintf("%.0f", v) },
-})`, "examples/chart/pie.go", true
-	case "PieChart-02":
-		return `// Retain one PieChartState per chart/window and adopt snapshots outside View.
-if !model.Initialized {
-	snapshot := chart.PieChartSnapshot{Items: []chart.PieChartItem{
-		{ID: "model-0", Label: "Sol", Value: 42},
-		{ID: "model-1", Label: "Astra", Value: 28},
-		{ID: "model-2", Label: "Terra", Value: 18},
-		{ID: "model-3", Label: "Luna", Value: 12},
-	}}
-	if err := model.Chart.Replace(snapshot); err == nil {
-		model.Initialized = true
-	}
-}
-
-// View
-chart.PieChart(&model.Chart, chart.PieChartOptions{
-	Label:       prop.Str("Usage by model · Sample data"),
-	Description: prop.Str("Hover to inspect a reading, or press Tab and use the arrow keys, Home, or End. Esc clears the highlight."),
-	Unit:        prop.Str("kToken"),
-	Height:      260,
-	Donut:       true,
-	ShowTotal:   false,
-	CenterLabel: prop.Str("Visible total"),
-	Loading:     prop.False,
-	Error:       prop.Str(""),
-	FormatValue: func(v float64) string { return fmt.Sprintf("%.0f", v) },
-})`, "examples/chart/pie.go", true
-	case "PieChart-03":
-		return `// Retain one PieChartState per chart/window and adopt snapshots outside View.
-if !model.Initialized {
-	snapshot := chart.PieChartSnapshot{Items: []chart.PieChartItem{
-		{ID: "model-0", Label: "Sol", Value: 42},
-		{ID: "model-1", Label: "Astra", Value: 28},
-		{ID: "model-2", Label: "Terra", Value: 18},
-		{ID: "model-3", Label: "Luna", Value: 12},
-	}}
-	if err := model.Chart.Replace(snapshot); err == nil {
-		model.Initialized = true
-	}
-}
-
-// View
-chart.PieChart(&model.Chart, chart.PieChartOptions{
-	Label:       prop.Str("Usage by model · Sample data"),
-	Description: prop.Str("Hover to inspect a reading, or press Tab and use the arrow keys, Home, or End. Esc clears the highlight."),
-	Unit:        prop.Str("kToken"),
-	Height:      260,
-	Donut:       true,
-	ShowTotal:   true,
-	CenterLabel: prop.Str("Visible total"),
-	HideReadout: false,
-	Loading:     prop.False,
-	Error:       prop.Str(""),
-	FormatValue: func(v float64) string { return fmt.Sprintf("%.0f", v) },
-})`, "examples/chart/pie.go", true
 	}
 	return "", "", false
 }

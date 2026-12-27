@@ -4,6 +4,124 @@ package gallery
 
 func compiledGalleryExamplePart07(code string) (string, string, bool) {
 	switch code {
+	case "FileTree-06":
+		return `// Populate Status, StatusLabel, StatusTone, ContainsChanges, Ignored, ReadOnly,
+// and LinkTarget on filetree.FileNode entries; toggle visibility via state.SetHideIgnored
+// and state.SetHideDotFiles.
+filetree.FileTree(state, filetree.Options{
+	Label:       prop.Str("mila-ui"),
+	Height:      352,
+	Multiple:    false,
+	Search:      false,
+	ReadOnly:    prop.False,
+	Density:     filetree.FileTreeDensityCompact,
+	FolderClick: filetree.FileTreeFolderClickToggle,
+	HideGuides:  false,
+	IconTint:    theme.Tint{},
+	OnRefresh:   cb.OnRefresh,
+	OnActivate:  cb.OnActivate,
+}).Key("status-files")`, "examples/filetree/filetree.go", true
+	case "FileTree-07":
+		return `// Handle OnAction on the host and acknowledge completion or rejection via
+// state.ResolveAction(request, errorText).
+filetree.FileTree(state, filetree.Options{
+	Label:       prop.Str("mila-ui"),
+	Height:      352,
+	Multiple:    true,
+	Search:      false,
+	ReadOnly:    prop.False,
+	Density:     filetree.FileTreeDensityCompact,
+	FolderClick: filetree.FileTreeFolderClickToggle,
+	HideGuides:  false,
+	IconTint:    theme.Tint{},
+	OnRefresh:   cb.OnRefresh,
+	OnActivate:  cb.OnActivate,
+	OnAction:    cb.OnAction, // resolves via state.ResolveAction(request, errText)
+}).Key("editable-files")`, "examples/filetree/advanced.go", true
+	case "FileTree-08":
+		return `// Outside View: call state.SetCompact(true) so single-child directory chains
+// (such as src/components/tree) render as one compact path row.
+filetree.FileTree(state, filetree.Options{
+	Label:       prop.Str("mila-ui"),
+	Height:      352,
+	Multiple:    false,
+	Search:      false,
+	ReadOnly:    prop.False,
+	Density:     filetree.FileTreeDensityCompact,
+	FolderClick: filetree.FileTreeFolderClickToggle,
+	HideGuides:  false,
+	IconTint:    theme.Tint{},
+	OnRefresh:   cb.OnRefresh,
+	OnActivate:  cb.OnActivate,
+}).Key("compact-folders")`, "examples/filetree/advanced.go", true
+	case "FileTree-09":
+		return `// FileTree virtualizes large slices on state.Nodes so only visible rows mount.
+filetree.FileTree(state, filetree.Options{
+	Label:       prop.Str("mila-ui"),
+	Height:      352,
+	Multiple:    false,
+	Search:      true,
+	ReadOnly:    prop.False,
+	Density:     filetree.FileTreeDensityCompact,
+	FolderClick: filetree.FileTreeFolderClickToggle,
+	HideGuides:  false,
+	IconTint:    theme.Tint{},
+	OnRefresh:   cb.OnRefresh,
+	OnActivate:  cb.OnActivate,
+}).Key("large-files")`, "examples/filetree/advanced.go", true
+	case "FileTree-10":
+		return `// Outside View: call state.SetSort(filetree.FileTreeSortName) and retain state per window.
+filetree.FileTree(state, filetree.Options{
+	Label:       prop.Str("mila-ui"),
+	Height:      416,
+	Multiple:    true,
+	Search:      true,
+	ReadOnly:    prop.False,
+	Density:     filetree.FileTreeDensityCompact,
+	FolderClick: filetree.FileTreeFolderClickToggle,
+	HideGuides:  false,
+	IconTint:    theme.Tint{},
+	OnRefresh:   cb.OnRefresh,
+	OnActivate:  cb.OnActivate,
+	OnAction:    cb.OnAction,
+}).Key("workspace-explorer")`, "examples/filetree/advanced.go", true
+	case "Filter-01":
+		return `// Initialize model.Conditions with ui.NewSignalFunc([]filter.Condition{
+// 	{ID: "a", Field: "status", Operator: "in", Values: []string{"running"}},
+// 	{ID: "b", Field: "unread", Operator: "eq", Values: []string{"true"}},
+// }, nil) on the owning model.
+fields := []filter.Field{
+	{
+		ID: "project", Label: "Project", Kind: filter.Choice, Icon: icons.Folder(), DefaultOperator: "eq",
+		Operators: []filter.Operator{{ID: "eq", Label: "is"}, {ID: "neq", Label: "is not"}},
+		Options:   []filter.Option{{ID: "p1", Label: "Atlas · Research workspace"}, {ID: "p2", Label: "Atlas"}},
+	},
+	{
+		ID: "status", Label: "Run status", Kind: filter.Choice, Icon: icons.CircleDot(),
+		Operators: []filter.Operator{{ID: "in", Label: "is any of"}},
+		Options:   []filter.Option{{ID: "running", Label: "Running"}, {ID: "idle", Label: "Idle"}, {ID: "failed", Label: "Failed"}},
+	},
+	{
+		ID: "unread", Label: "Unread", Kind: filter.Choice, Icon: icons.Mail(),
+		Operators: []filter.Operator{{ID: "eq", Label: "is"}, {ID: "neq", Label: "is not"}},
+		Options:   []filter.Option{{ID: "true", Label: "Yes"}, {ID: "false", Label: "No"}},
+	},
+	{
+		ID: "model", Label: "Model / program", Kind: filter.Choice, Icon: icons.Cpu(),
+		Operators: []filter.Operator{{ID: "eq", Label: "is"}, {ID: "neq", Label: "is not"}},
+		Options:   []filter.Option{{ID: "model-a", Label: "Nova"}, {ID: "model-b", Label: "Orion"}, {ID: "program", Label: "Local program"}},
+	},
+	{
+		ID: "activity", Label: "Last activity", Kind: filter.Choice, Icon: icons.Clock(),
+		Operators: []filter.Operator{{ID: "period", Label: "within"}},
+		Options:   []filter.Option{{ID: "24h", Label: "Past 24 hours"}, {ID: "7d", Label: "Past 7 days"}, {ID: "30d", Label: "Past 30 days"}},
+	},
+}
+filter.Editor(&model.State, model.Conditions, fields, filter.Options{
+	Stacked:   false,
+	MenuStyle: filter.ClickMenu,
+	OnChange:  model.Conditions.Set,
+})`, "examples/filter/filter.go", true
 	case "Filter-02":
 		return `// Initialize model.Conditions with ui.NewSignalFunc([]filter.Condition{
 // 	{ID: "a", Field: "status", Operator: "in", Values: []string{"running"}},
@@ -763,90 +881,6 @@ chart.LineChart(&model.Chart, chart.LineChartOptions{
 	Unit:        prop.Str("Token/s"),
 	Height:      250,
 	Curve:       mygochart.CurveMonotone,
-	ShowPoints:  false,
-	Loading:     prop.False,
-	Error:       prop.Str(""),
-	FormatValue: func(v float64) string { return fmt.Sprintf("%.0f", v) },
-})`, "examples/chart/line.go", true
-	case "LineChart-03":
-		return `// Initialize outside View; retain model.Chart on the owning window model.
-// Replace accepts detached snapshots; math.NaN() marks a missing observation.
-if !model.Initialized {
-	snapshot := chart.LineChartSnapshot{
-		Points: []chart.LineChartPoint{
-			{ID: "0", Label: "08:00", X: 0},
-			{ID: "1", Label: "09:00", X: 1},
-			{ID: "2", Label: "10:00", X: 2},
-			{ID: "3", Label: "11:00", X: 3},
-			{ID: "4", Label: "12:00", X: 4},
-			{ID: "5", Label: "13:00", X: 5},
-			{ID: "6", Label: "14:00", X: 6},
-			{ID: "7", Label: "15:00", X: 7},
-			{ID: "8", Label: "16:00", X: 8},
-			{ID: "9", Label: "17:00", X: 9},
-			{ID: "10", Label: "18:00", X: 10},
-			{ID: "11", Label: "19:00", X: 11},
-		},
-		Series: []chart.LineChartSeries{
-			{ID: "series-0", Label: "Sol", Values: []float64{49, 52.6, 51.1, 47.6, 45.4, 45.1, 44.5, 41.2, 34.8, 28.6, 27.2, 33}},
-			{ID: "series-1", Label: "Astra", Values: []float64{75.1, 74.3, 66.8, 57.3, 51, 49.7, 51.4, 53.1, 53, 52.4, 54.2, 60.1}},
-			{ID: "series-2", Label: "Terra", Values: []float64{91.9, 85, 72.9, 61.8, 57.3, 60.5, 68.5, 76, 79.7, 79.7, 78.9, 79.5}},
-		},
-	}
-	if err := model.Chart.Replace(snapshot); err == nil {
-		model.Initialized = true
-	}
-}
-
-// View
-// Import mygochart "github.com/egoist/mygo/ui/chart" for the curve.
-chart.LineChart(&model.Chart, chart.LineChartOptions{
-	Label:       prop.Str("Generation speed · Sample data"),
-	Description: prop.Str("Hover or use Left and Right to inspect a reading. Home and End jump to the first and last readings. Esc clears the highlight."),
-	Unit:        prop.Str("Token/s"),
-	Height:      250,
-	Curve:       mygochart.CurveMonotone,
-	ShowPoints:  false,
-	Loading:     prop.False,
-	Error:       prop.Str(""),
-	FormatValue: func(v float64) string { return fmt.Sprintf("%.0f", v) },
-})`, "examples/chart/line.go", true
-	case "LineChart-04":
-		return `// Initialize outside View; retain model.Chart on the owning window model.
-// Replace accepts detached snapshots; math.NaN() marks a missing observation.
-if !model.Initialized {
-	snapshot := chart.LineChartSnapshot{
-		Points: []chart.LineChartPoint{
-			{ID: "0", Label: "08:00", X: 0},
-			{ID: "1", Label: "09:00", X: 1},
-			{ID: "2", Label: "10:00", X: 2},
-			{ID: "3", Label: "11:00", X: 3},
-			{ID: "4", Label: "12:00", X: 4},
-			{ID: "5", Label: "13:00", X: 5},
-			{ID: "6", Label: "14:00", X: 6},
-			{ID: "7", Label: "15:00", X: 7},
-			{ID: "8", Label: "16:00", X: 8},
-			{ID: "9", Label: "17:00", X: 9},
-			{ID: "10", Label: "18:00", X: 10},
-			{ID: "11", Label: "19:00", X: 11},
-		},
-		Series: []chart.LineChartSeries{
-			{ID: "series-0", Label: "Sol", Values: []float64{24, 24, 36, 36, 36, 48, 48, 42, 42, 60, 60, 60}},
-		},
-	}
-	if err := model.Chart.Replace(snapshot); err == nil {
-		model.Initialized = true
-	}
-}
-
-// View
-// Import mygochart "github.com/egoist/mygo/ui/chart" for the curve.
-chart.LineChart(&model.Chart, chart.LineChartOptions{
-	Label:       prop.Str("Generation speed · Sample data"),
-	Description: prop.Str("Hover or use Left and Right to inspect a reading. Home and End jump to the first and last readings. Esc clears the highlight."),
-	Unit:        prop.Str("Token/s"),
-	Height:      250,
-	Curve:       mygochart.CurveStepAfter,
 	ShowPoints:  false,
 	Loading:     prop.False,
 	Error:       prop.Str(""),

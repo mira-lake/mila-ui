@@ -648,22 +648,65 @@ diffviewer.DiffViewer(comparison, diffviewer.Options{
 		return `// Retain model (*AnnotationModel) per view so drafts survive layout and navigation changes.
 comparison := model.Comparison
 comparison.LineSelection = true
+lineLabel := func(side editor.DiffSide, line int) string {
+	version := "Old"
+	if side == editor.DiffNew {
+		version = "New"
+	}
+	return fmt.Sprintf("%s line %d", version, line+1)
+}
 if comparison.RenderGutterButton == nil {
 	comparison.RenderGutterButton = func(btn ui.Element, line editor.DiffLineRange) {
 		editor.DefaultGutterButton(btn.KeepFocus(), line)
+		btn.Label(prop.Str("Comment · " + lineLabel(line.Side, line.Start)))
 	}
 }
-if comparison.OnGutterButton == nil {
-	comparison.OnGutterButton = func(r editor.DiffLineRange) {
-		if draft := model.AddDraft(r); draft != nil {
-			model.OpeningDraft = draft
-			model.Revision.Set(model.Revision.Peek() + 1)
+add := func(r editor.DiffLineRange) {
+	if r.Start != r.End || comparison.NoLineNumbers {
+		return
+	}
+	if draft := model.AddDraft(r); draft != nil {
+		model.OpeningDraft = draft
+		// A selected row may have scrolled out of the mounted viewport.
+		top := comparison.LineTop(r.Side, r.Start)
+		if top < comparison.ScrollY() || top >= comparison.ScrollY()+comparison.ViewportHeight() {
+			comparison.SetScrollY(top)
 		}
+		model.Revision.Set(model.Revision.Peek() + 1)
 	}
 }
+// Unified rows share a gutter. Use the selected line's side for the command.
+target := ui.NewSignal[*editor.DiffLineRange](nil)
+comparison.OnLineSelection = func(editor.DiffLineRange) {
+	r, ok := comparison.SelectedLines()
+	if ok && r.Start == r.End && comparison.Layout == editor.DiffUnified && !comparison.NoLineNumbers {
+		target.Set(&r)
+	} else {
+		target.Set(nil)
+	}
+}
+clearTarget := func() {
+	comparison.SetSelectedLines(editor.DiffLineRange{}, false)
+	target.Set(nil)
+}
+syncGutter := func() {
+	comparison.OnGutterButton = nil
+	if comparison.Layout == editor.DiffSplit && !comparison.NoLineNumbers {
+		comparison.OnGutterButton = add
+	}
+}
+syncGutter()
+ui.Watch(func() [2]*editor.Buffer {
+	model.Revision.Get()
+	return [2]*editor.Buffer{comparison.Old, comparison.New}
+}, func(_, _ [2]*editor.Buffer) {
+	model.OpeningDraft = nil
+	clearTarget()
+})
 if comparison.RenderAnnotation == nil {
 	comparison.RenderAnnotation = func(a editor.DiffAnnotation) {
 		draft := model.Drafts[a.Key.(string)]
+		label := lineLabel(a.Side, a.Line)
 		ui.Column().Style(
 			style.Width(style.Fill),
 			style.Height(style.Fill),
@@ -671,12 +714,12 @@ if comparison.RenderAnnotation == nil {
 			style.Gap(4),
 			style.Background(style.Palette.Surface),
 		).Children(func() {
-			ui.Text("Line comment · local draft").Style(
+			ui.Text(label+" · Local draft").Style(
 				theme.TextRoleStyle(theme.TextCaption),
 				style.TextColor(style.Palette.TextMuted),
 			)
 			field := textarea.TextArea(draft, textarea.Options{
-				Label:    prop.Str("Comment draft"),
+				Label:    prop.Str("Comment draft · " + label),
 				MinLines: 2,
 				MaxLines: 2,
 			})
@@ -689,22 +732,79 @@ if comparison.RenderAnnotation == nil {
 				if !field.Valid() {
 					return
 				}
-				y := comparison.LineTop(a.Side, a.Line+1) - comparison.ViewportHeight()
-				if y > comparison.ScrollY() {
-					comparison.SetScrollY(y)
+				top := comparison.LineTop(a.Side, a.Line)
+				if top < comparison.ScrollY() {
+					comparison.SetScrollY(top)
+					return
+				}
+				bottom := comparison.LineTop(a.Side, a.Line+1)
+				// A replacement can put an entire block from the other
+				// side between this draft and the next line of its file.
+				side, other := editor.DiffNew, comparison.New
+				if a.Side == editor.DiffNew {
+					side, other = editor.DiffOld, comparison.Old
+				}
+				next := sort.Search(other.LineCount(), func(i int) bool {
+					return comparison.LineTop(side, i) > top
+				})
+				bottom = min(bottom, comparison.LineTop(side, next))
+				if y := bottom - comparison.ViewportHeight(); y > comparison.ScrollY() {
+					comparison.SetScrollY(min(y, top))
 				}
 			})
 		})
 	}
 }
-diffviewer.DiffViewer(comparison, diffviewer.Options{
-	Title:     prop.Str("config.go"),
-	OldTitle:  prop.Str("base"),
-	NewTitle:  prop.Str("working"),
-	Revision:  model.Revision.Get,
+// Toolbar actions also run without a pointer or key event. Reconcile
+// the gutter after the viewer publishes a change in its configuration.
+c := ui.Current()
+hidden, expanded := comparison.NoLineNumbers, comparison.ExpandUnchanged
+var viewer ui.Element
+syncControls := func() {
+	if !viewer.Valid() {
+		return
+	}
+	if hidden != comparison.NoLineNumbers {
+		hidden = comparison.NoLineNumbers
+		clearTarget()
+		syncGutter()
+		comparison.Refresh()
+	} else if expanded && !comparison.ExpandUnchanged {
+		clearTarget()
+	}
+	expanded = comparison.ExpandUnchanged
+}
+viewer = diffviewer.DiffViewer(comparison, diffviewer.Options{
+	Title:    prop.Str("config.go"),
+	OldTitle: prop.Str("base"),
+	NewTitle: prop.Str("working"),
+	Revision: func() uint64 {
+		if hidden != comparison.NoLineNumbers || expanded != comparison.ExpandUnchanged {
+			c.Post(syncControls)
+		}
+		return model.Revision.Get()
+	},
+	OnLayoutChange: func(editor.DiffLayout) {
+		clearTarget()
+		syncGutter()
+	},
+	Actions: func() {
+		ui.DynamicOn(target.Get, func(r *editor.DiffLineRange) {
+			if r == nil {
+				return
+			}
+			button.Button(prop.Str("Comment · "+lineLabel(r.Side, r.Start)), button.Options{
+				Style: button.Style{Size: button.Compact},
+			}).KeepFocus().OnClick(func() {
+				if now, ok := comparison.SelectedLines(); ok && now == *r && comparison.Layout == editor.DiffUnified {
+					add(now)
+				}
+			})
+		})
+	},
 	Controls:  true,
 	CopyNew:   true,
-	Height:    340,
+	Height:    352,
 	Style:     codeblock.CodeStyleMila,
 	ColorMode: codeblock.CodeColorAuto,
 })`, "examples/diffviewer/interactive.go", true
@@ -772,124 +872,6 @@ diffviewer.DiffViewer(comparison, diffviewer.Options{
 	Style:     codeblock.CodeStyleMila,
 	ColorMode: codeblock.CodeColorAuto,
 })`, "examples/diffviewer/interactive.go", true
-	case "DiffViewer-13":
-		return `// Retain rawPatch separately for exact byte copy. Parse once per host snapshot so
-// original hunk line coordinates are preserved.
-if comparison.Old == nil && comparison.New == nil {
-	patches, err := editor.ParsePatch(rawPatch)
-	if err != nil {
-		showPatchError(err)
-		return
-	}
-	if len(patches) != 1 || patches[0].Binary || len(patches[0].Hunks) == 0 {
-		showNonTextPatchMetadata(patches)
-		return
-	}
-	comparison.SetPatch(patches[0])
-	comparison.Old.SetLanguage(editor.LanguageNamed("go"))
-	comparison.New.SetLanguage(editor.LanguageNamed("go"))
-}
-diffviewer.DiffViewer(comparison, diffviewer.Options{
-	Title:     prop.Str("config.go"),
-	OldTitle:  prop.Str("a/config.go"),
-	NewTitle:  prop.Str("b/config.go"),
-	Controls:  true,
-	CopyNew:   true,
-	Height:    340,
-	Style:     codeblock.CodeStyleMila,
-	ColorMode: codeblock.CodeColorAuto,
-})`, "examples/diffviewer/sources.go", true
-	case "DiffViewer-14":
-		return `// Outside View: construct one retained *editor.DiffState per file—empty Old for an added file
-// and empty New for a deleted file.
-ui.Column().Style(style.Width(style.Fill), style.Gap(16)).Children(func() {
-	diffviewer.DiffViewer(added, diffviewer.Options{
-		Title:    prop.Str("added.go"),
-		Height:   200,
-		Controls: true,
-		CopyNew:  true,
-	}).Key("added")
-	diffviewer.DiffViewer(deleted, diffviewer.Options{
-		Title:    prop.Str("deleted.go"),
-		Height:   200,
-		Controls: true,
-		CopyNew:  true,
-	}).Key("deleted")
-})`, "examples/diffviewer/sources.go", true
-	case "DiffViewer-15":
-		return `// Outside View: equal nonempty text remains readable; two empty buffers report an honest
-// no-difference state. Keep binary or unavailable inputs as a separate host state.
-ui.Column().Style(style.Width(style.Fill), style.Gap(16)).Children(func() {
-	diffviewer.DiffViewer(unchanged, diffviewer.Options{
-		Title:    prop.Str("unchanged.go"),
-		Height:   200,
-		Controls: true,
-		CopyNew:  true,
-	}).Key("unchanged")
-	diffviewer.DiffViewer(empty, diffviewer.Options{
-		Title:    prop.Str("empty.go"),
-		Height:   200,
-		Controls: true,
-		CopyNew:  true,
-	}).Key("empty")
-})`, "examples/diffviewer/sources.go", true
-	case "DiffViewer-16":
-		return `// Outside View: construct the 10,000-line fixture once, not during rendering.
-// Native scrolling virtualizes the visible rows, not the diff computation.
-ui.Column().Style(style.Width(style.Fill), style.Gap(theme.SpaceControl)).Children(func() {
-	diffviewer.DiffViewer(comparison, diffviewer.Options{
-		Title:     prop.Str("config.go"),
-		OldTitle:  prop.Str("base"),
-		NewTitle:  prop.Str("working"),
-		Controls:  true,
-		CopyNew:   true,
-		Height:    340,
-		Style:     codeblock.CodeStyleMila,
-		ColorMode: codeblock.CodeColorAuto,
-	})
-	// The buffers request a redraw on completion. If layout consumed the
-	// result without notifying bindings, publish it after that frame.
-	ui.Watch(comparison.Comparing, func(pending, _ bool) {
-		if pending {
-			ui.AfterFrame(func() {
-				if !comparison.Comparing() {
-					comparison.Refresh()
-				}
-			})
-		}
-	})
-	jump := button.Button("Jump to last hunk", button.Options{}).Disabled(func() bool {
-		if comparison.Comparing() {
-			return true
-		}
-		added, deleted := comparison.Stats()
-		return added == 0 && deleted == 0
-	})
-	button.BindClick(jump, func() func() bool {
-		if comparison.Comparing() {
-			return prop.False
-		}
-		old, next := comparison.Old, comparison.New
-		oldVersion, newVersion := old.Version(), next.Version()
-		return func() bool {
-			return old == comparison.Old && next == comparison.New &&
-				old.Version() == oldVersion && next.Version() == newVersion
-		}
-	}, func() {
-		if comparison.Comparing() {
-			return
-		}
-		if n := len(comparison.Hunks()); n > 0 {
-			comparison.GoToHunk(n - 1)
-		}
-	})
-})`, "examples/diffviewer/sources.go", true
-	case "Divider-01":
-		return `divider.Divider(divider.Options{
-	Variant: divider.Single,
-	Align:   divider.Center,
-	Text:    prop.Str("Today"),
-})`, "examples/divider/divider.go", true
 	}
 	return "", "", false
 }
