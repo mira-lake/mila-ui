@@ -230,9 +230,14 @@ func (b *composerBinding) syncAttachments(f *composerFrame) {
 		}
 	}
 	files.Configure(rules)
-	files.DrainAsync()
+	delivered := files.DrainAsync()
 
 	if b.current() && state.orch.activeFiles == files {
+		if delivered {
+			// A single-file delivery can advance the epoch during this refresh.
+			// Retire the old selection before recording the new file IDs.
+			state.bindFileSelection(files)
+		}
 		if annSeq := files.AnnounceSeq(); annSeq > state.att.seenDropAnnounceSeq {
 			state.att.seenDropAnnounceSeq = annSeq
 			if ann := files.Announcement(); ann != "" {

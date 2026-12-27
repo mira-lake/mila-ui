@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -159,9 +160,7 @@ type dropzoneView struct {
 	disReader    ui.Reader[bool]
 	disProbe     ui.Element
 	rtlReader    ui.Reader[bool]
-	winHidden    ui.Reader[bool]
-	winActive    ui.Reader[bool]
-	inView       ui.Reader[bool]
+	gate         *overlay.AvailabilityGate
 	stateClosed  *ui.Memo[bool]
 	effDisabled  *ui.Memo[bool]
 	available    *ui.Memo[bool]
@@ -247,8 +246,6 @@ func View(s *State, o Options) ui.Element {
 		c:             c,
 		options:       o,
 		inside:        o.ListPlacement == ListInside,
-		winHidden:     c.WindowHidden(),
-		winActive:     c.WindowActive(),
 		dragging:      ui.NewSignal(false).OwnedWrite(),
 		pasteHeld:     ui.NewSignal(false).OwnedWrite(),
 		zoneHovered:   ui.NewSignal(false).OwnedWrite(),
@@ -287,7 +284,7 @@ func View(s *State, o Options) ui.Element {
 	v.disReader = paintutil.EffectiveDisabled(root)
 	v.disProbe = paintutil.DisabledProbe(root)
 	v.rtlReader = mount.WatchRTL(c, root)
-	v.inView = root.InView(ui.InViewOptions{})
+	v.gate = overlay.TrackAvailability(root, nil, nil)
 
 	v.stateClosed = ui.NewMemo(func() bool {
 		_ = v.state.version()
@@ -298,15 +295,14 @@ func View(s *State, o Options) ui.Element {
 	})
 	v.available = ui.NewMemo(func() bool {
 		dis := v.effDisabled.Get()
-		hid := v.winHidden.Get()
-		vis := v.inView.Get()
-		return !dis && !hid && vis
+		a := v.gate.Get()
+		return !dis && !a.Hidden && a.InView
 	})
 	v.effReduced = ui.NewMemo(func() bool {
 		red := reduceBase.Get()
 		avail := v.available.Get()
-		active := v.winActive.Get()
-		return red || !avail || !active
+		inactive := v.gate.Get().Inactive
+		return red || !avail || inactive
 	})
 
 	v.itemCount = ui.NewMemo(func() int {
