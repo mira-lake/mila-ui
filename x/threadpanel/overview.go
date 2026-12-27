@@ -41,13 +41,21 @@ func Overview(state *OverviewState, data *ui.Signal[*OverviewData], o OverviewOp
 	c := ui.Current()
 	tokens := theme.TokensOf()
 
-	peekData := func() OverviewData {
-		if d := peekPtr(data); d != nil {
-			return *d
+	var prepared OverviewData
+	peekData := func() OverviewData { return prepared }
+	var index threadcore.OverviewCollabIndex
+	var hierarchy []threadcore.OverviewCollabMeta
+	getIndex := func() threadcore.OverviewCollabIndex {
+		items := prepared.Collaborators
+		if index.Children == nil {
+			hierarchy = make([]threadcore.OverviewCollabMeta, len(items))
+			for i, item := range items {
+				hierarchy[i] = threadcore.OverviewCollabMeta{ID: item.ID, ParentID: item.ParentID}
+			}
+			index = threadcore.BuildOverviewCollabIndex(len(items), func(i int) threadcore.OverviewCollabMeta { return hierarchy[i] })
 		}
-		return OverviewData{}
+		return index
 	}
-
 	root := panelFrame().Role(ui.RoleGroup).Label(i18n.Live(c, "threadPanelOverviewTitle")).Ref(&state.viewportHandle)
 	ui.OnCleanup(func() {
 		if state.viewportHandle == root {
@@ -67,30 +75,52 @@ func Overview(state *OverviewState, data *ui.Signal[*OverviewData], o OverviewOp
 		}
 	})
 
+	query := state.bindString(&state.ArtifactQuery, func() {
+		if o.FitViewport && state.ArtifactSearch && o.OnOpenArtifacts == nil {
+			fitRev.Set(fitRev.Peek() + 1)
+		}
+	})
 	prepare := func() {
 		var d OverviewData
 		if p := peekPtr(data); p != nil {
 			d = *p
+		}
+		d.CommittedFiles = overviewFiles(d.CommittedFiles, prepared.CommittedFiles)
+		d.UncommittedFiles = overviewFiles(d.UncommittedFiles, prepared.UncommittedFiles)
+		prepared = d
+		if len(hierarchy) != len(d.Collaborators) {
+			index = threadcore.OverviewCollabIndex{}
+		} else {
+			for i, item := range d.Collaborators {
+				if hierarchy[i].ID != item.ID || hierarchy[i].ParentID != item.ParentID {
+					index = threadcore.OverviewCollabIndex{}
+					break
+				}
+			}
 		}
 		state.EnsureInitialized(d)
 		syncOverviewFileTreeRoot(state, d)
 		hasArtifacts := len(d.Artifacts) > 0 || o.OnOpenArtifacts != nil
 		if o.FitViewport {
 			detectOverviewUserToggles(state)
-			var collabIdx threadcore.OverviewCollabIndex
-			var hasIdx bool
-			getIdx := func() threadcore.OverviewCollabIndex {
-				if !hasIdx {
-					collabIdx = buildOverviewCollabIndex(d.Collaborators)
-					hasIdx = true
-				}
-				return collabIdx
+			height := lastRootSize.Height
+			if height <= 0 {
+				height = resolveViewportFitHeight(root)
 			}
-			applyOverviewViewportFit(state, d, hasArtifacts, getIdx)
+			artifactSearch := o.OnOpenArtifacts == nil && state.ArtifactSearch
+			count := len(d.Artifacts)
+			if needle := threadcore.NormalizeQuery(state.ArtifactQuery); artifactSearch && needle != "" {
+				count = 0
+				for _, art := range d.Artifacts {
+					if overviewArtifactMatches(art, needle) {
+						count++
+					}
+				}
+			}
+			applyOverviewViewportFit(state, d, hasArtifacts, getIndex, height, artifactSearch, count, o.OnOpenCollaboration == nil && state.CollaborationSearch)
 			recordOverviewOpenSnapshot(state)
 		}
 	}
-	prepare()
 
 	prepGen := ui.NewSignal(uint64(0)).OwnedWrite()
 	readers.WatchChange(func() any {
@@ -111,7 +141,6 @@ func Overview(state *OverviewState, data *ui.Signal[*OverviewData], o OverviewOp
 	})
 
 	type overviewMetaSnap struct {
-		sizeRev      uint64
 		locale       string
 		font         string
 		size         float32
@@ -142,7 +171,7 @@ func Overview(state *OverviewState, data *ui.Signal[*OverviewData], o OverviewOp
 			metaPtr = &d.Metadata[0]
 		}
 		return &overviewMetaSnap{
-			sizeRev:      sizeRev.Get(),
+
 			locale:       c.Locale(),
 			font:         tok.Typography.UIFont,
 			size:         tok.Typography.Label,
@@ -168,8 +197,7 @@ func Overview(state *OverviewState, data *ui.Signal[*OverviewData], o OverviewOp
 		if a == nil || b == nil {
 			return a == b
 		}
-		return a.sizeRev == b.sizeRev &&
-			a.locale == b.locale &&
+		return a.locale == b.locale &&
 			a.font == b.font &&
 			a.size == b.size &&
 			a.parent == b.parent &&
@@ -247,31 +275,55 @@ func Overview(state *OverviewState, data *ui.Signal[*OverviewData], o OverviewOp
 		forksTimeWidth       float32
 		commitsTimeWidth     float32
 	}
+	var previous *overviewGitSnap
+	var lastNow time.Time
 	gitSnap := ui.NewMemoFunc(func() *overviewGitSnap {
 		prepGen.Get()
 		tok := tokens.Get()
 		locale := c.Locale()
 		d := peekData()
-		commits := make([]overviewCommitKey, len(d.Commits))
-		var commitsTW float32
-		for i, cm := range d.Commits {
-			commits[i] = overviewCommitKey{
-				sha:       cm.SHA,
-				shortSHA:  cm.ShortSHA,
-				subject:   cm.Subject,
-				timestamp: cm.Timestamp,
-			}
-			if !cm.Timestamp.IsZero() && !d.Now.IsZero() {
-				commitsTW = max(commitsTW, overviewTimestampWidth(state, locale, cm.Timestamp, d.Now))
+		var commits []overviewCommitKey
+		var commitsTW, forksTW float32
+		sameMetrics := previous != nil && previous.locale == locale && previous.font == tok.Typography.UIFont && previous.size == tok.Typography.Caption && sameTimeWithLocation(lastNow, d.Now)
+		if previous != nil {
+			commits = previous.commits
+		}
+		sameCommits := len(commits) == len(d.Commits)
+		if sameCommits {
+			for i, cm := range d.Commits {
+				key := commits[i]
+				if key.sha != cm.SHA || key.shortSHA != cm.ShortSHA || key.subject != cm.Subject || !sameTimeWithLocation(key.timestamp, cm.Timestamp) {
+					sameCommits = false
+					break
+				}
 			}
 		}
-		var forksTW float32
-		for _, f := range d.Forks {
-			if !f.UpdatedAt.IsZero() && !d.Now.IsZero() {
-				forksTW = max(forksTW, overviewTimestampWidth(state, locale, f.UpdatedAt, d.Now))
+		if !sameCommits {
+			commits = make([]overviewCommitKey, len(d.Commits))
+			for i, cm := range d.Commits {
+				commits[i] = overviewCommitKey{cm.SHA, cm.ShortSHA, cm.Subject, cm.Timestamp}
 			}
 		}
-		return &overviewGitSnap{
+		if sameMetrics && sameCommits {
+			commitsTW = previous.commitsTimeWidth
+		} else if !d.Now.IsZero() {
+			for _, cm := range commits {
+				if !cm.timestamp.IsZero() {
+					commitsTW = max(commitsTW, overviewTimestampWidth(state, locale, cm.timestamp, d.Now))
+				}
+			}
+		}
+		if sameMetrics && slices.Equal(previous.forks, d.Forks) {
+			forksTW = previous.forksTimeWidth
+		} else if !d.Now.IsZero() {
+			for _, f := range d.Forks {
+				if !f.UpdatedAt.IsZero() {
+					forksTW = max(forksTW, overviewTimestampWidth(state, locale, f.UpdatedAt, d.Now))
+				}
+			}
+		}
+		lastNow = d.Now
+		previous = &overviewGitSnap{
 			locale:               locale,
 			font:                 tok.Typography.UIFont,
 			size:                 tok.Typography.Caption,
@@ -296,6 +348,7 @@ func Overview(state *OverviewState, data *ui.Signal[*OverviewData], o OverviewOp
 			forksTimeWidth:       forksTW,
 			commitsTimeWidth:     commitsTW,
 		}
+		return previous
 	}, func(a, b *overviewGitSnap) bool {
 		if a == nil || b == nil {
 			return a == b
@@ -332,15 +385,8 @@ func Overview(state *OverviewState, data *ui.Signal[*OverviewData], o OverviewOp
 				return false
 			}
 		}
-		for i := range a.commits {
-			if a.commits[i].sha != b.commits[i].sha ||
-				a.commits[i].shortSHA != b.commits[i].shortSHA ||
-				a.commits[i].subject != b.commits[i].subject ||
-				!sameTimeWithLocation(a.commits[i].timestamp, b.commits[i].timestamp) {
-				return false
-			}
-		}
-		return true
+		// Matching display keys reuse the previous immutable slice.
+		return len(a.commits) == 0 || &a.commits[0] == &b.commits[0]
 	})
 
 	readNow := func() time.Time {
@@ -353,7 +399,7 @@ func Overview(state *OverviewState, data *ui.Signal[*OverviewData], o OverviewOp
 			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(8, overviewScrollPadX, 12)).Children(func() {
 				// Metadata section.
 				ui.DynamicOn(metaSnap.Get, func(ms *overviewMetaSnap) {
-					renderOverviewMetadata(state, peekData(), o, ms.locale)
+					renderOverviewMetadata(state, peekData(), o, ms.locale, sizeRev)
 				})
 
 				// Automations section.
@@ -364,15 +410,15 @@ func Overview(state *OverviewState, data *ui.Signal[*OverviewData], o OverviewOp
 				})
 
 				// Collaboration section (outer card + SearchInput stay mounted across data, theme, and locale updates).
-				renderOverviewCollaboration(state, peekData, prepGen, o)
+				renderOverviewCollaboration(state, peekData, getIndex, prepGen, o)
 
 				// Git section (forks, commits, files changed, uncommitted).
 				ui.DynamicOn(gitSnap.Get, func(gs *overviewGitSnap) {
-					renderOverviewGit(state, prepGen, peekData(), readNow, o, gs.hasArtifacts, gs.locale)
+					renderOverviewGit(state, prepGen, peekData(), readNow, o, gs.hasArtifacts, gs.locale, gs.forksTimeWidth, gs.commitsTimeWidth)
 				})
 
 				// Artifacts section (outer card + SearchInput stay mounted across data, theme, and locale updates).
-				renderOverviewArtifacts(state, peekData, prepGen, o)
+				renderOverviewArtifacts(state, query, peekData, prepGen, o)
 			})
 		})
 	})
@@ -466,7 +512,7 @@ func overviewComparisonLabel(locale, base string, data OverviewData) string {
 	})
 }
 
-func overviewSearchAction(state *OverviewState, sectionOpen, open *bool, query *string, target, trigger *ui.Element, label, closeLabel prop.Text) {
+func overviewSearchAction(state *OverviewState, section string, open *bool, query *string, target, trigger *ui.Element, label, closeLabel prop.Text) {
 	glyph := icons.Search()
 	activeLabel := label
 	if *open {
@@ -498,18 +544,16 @@ func overviewSearchAction(state *OverviewState, sectionOpen, open *bool, query *
 		if !*open {
 			*query = ""
 		} else {
-			if sectionOpen != nil {
-				*sectionOpen = true
-			}
+			*state.ensureOpenFlag(section, true) = true
 			state.pendingSearch = target
 		}
 	})
 }
 
-func renderOverviewMetadata(state *OverviewState, data OverviewData, o OverviewOptions, locale string) {
+func renderOverviewMetadata(state *OverviewState, data OverviewData, o OverviewOptions, locale string, sizeRev *ui.Signal[uint64]) {
 	c := ui.Current()
 	tokens := theme.TokensOf()
-	tok := *tokens.Peek()
+
 	monoFont := func() string { return tokens.Get().Typography.MonoFont }
 	var items []descriptions.DescriptionItem
 
@@ -644,63 +688,69 @@ func renderOverviewMetadata(state *OverviewState, data OverviewData, o OverviewO
 			ID: "pr", Label: i18n.Live(c, "threadPanelOverviewPullRequest"), SingleLine: true, Value: prop.Str(data.PullRequest),
 		})
 	}
+	builtIn := len(items)
 	items = append(items, data.Metadata...)
 	if len(items) == 0 {
 		return
 	}
 
-	labelWidth := float32(76)
-	labelWidths := make([]float32, len(items))
-	for i, item := range items {
-		w := ui.Untrack(func() float32 {
-			return state.metaLabelWidthCache.Measure(textmeasure.Key{
-				Text: prop.ReadText(item.Label),
-				Font: tok.Typography.UIFont,
-				Size: tok.Typography.Label,
-			})
-		})
-		labelWidths[i] = w
-		if need := float32(math.Ceil(float64(w))) + theme.SpaceControl; need > labelWidth {
-			labelWidth = need
+	type layout struct {
+		width  float32
+		single float32
+	}
+	widths := make([]float32, builtIn)
+	measure := func() any {
+		sizeRev.Get()
+		tok := tokens.Get()
+		width := float32(76)
+		for i, item := range items {
+			w := state.metaLabelWidthCache.Measure(textmeasure.Key{Text: prop.ReadText(item.Label), Font: tok.Typography.UIFont, Size: tok.Typography.Label})
+			if i < builtIn {
+				widths[i] = w
+			}
+			width = max(width, float32(math.Ceil(float64(w)))+theme.SpaceControl)
 		}
+		width = min(width, 132)
+		panelW := state.viewportHandle.Bounds().W
+		if panelW <= 0 {
+			panelW = c.Size().Peek().Width
+		}
+		budget := width
+		if rowW := panelW - 2*overviewScrollPadX - 24; rowW > 0 {
+			budget = min(width, rowW*0.42)
+		}
+		l := layout{width: width}
+		for _, w := range widths {
+			if w <= max(0, budget-theme.SpaceControl) {
+				l.single = max(l.single, w)
+			}
+		}
+		return l
 	}
-	labelWidth = min(float32(132), max(float32(76), labelWidth))
-	panelW := state.viewportHandle.Bounds().W
-	if panelW <= 0 {
-		panelW = c.Size().Peek().Width
-	}
-	rowW := max(float32(0), panelW-2*overviewScrollPadX-24)
-	effectiveLabelCol := labelWidth
-	if rowW > 0 {
-		effectiveLabelCol = min(labelWidth, rowW*0.42)
-	}
-	textBudget := max(float32(0), effectiveLabelCol-theme.SpaceControl)
-	for i := range items {
-		items[i].SingleLine = labelWidths[i] <= textBudget
-	}
-	descriptions.Descriptions(items, descriptions.Options{
-		Label:      i18n.Live(c, "threadPanelOverviewMetadata"),
-		Compact:    true,
-		LabelWidth: labelWidth,
-	}).Style(s.Padding(0, 12, 12), s.BorderWidth(0, 0, 1, 0), seamBorderColor(tokens))
+	mount.KeyedAny(measure, func(value any) {
+		l := value.(layout)
+		for i := range builtIn {
+			items[i].SingleLine = widths[i] <= l.single
+		}
+		descriptions.Descriptions(items, descriptions.Options{
+			Label:      i18n.Live(c, "threadPanelOverviewMetadata"),
+			Compact:    true,
+			LabelWidth: l.width,
+		}).Style(s.Padding(0, 12, 12), s.BorderWidth(0, 0, 1, 0), seamBorderColor(tokens))
+	})
 }
 
 func renderOverviewSection(state *OverviewState, prepGen *ui.Signal[uint64], id string, title prop.Text, count func() int, revealActions bool, actions, body func()) ui.Element {
 	tokens := theme.TokensOf()
-	open := state.Open[id]
-	if open == nil {
-		v := true
-		state.Open[id] = &v
-		open = &v
-	}
-	openSig := state.bindBool(open, func() { state.Refresh() })
-	if prepGen != nil {
-		readers.WatchUint64(prepGen.Get, func(_, _ uint64) {
-			if openSig.Peek() != *open {
-				openSig.Set(*open)
-			}
-		})
-	}
+	flag := func() *bool { return state.ensureOpenFlag(id, true) }
+	openSig := ui.NewSignal(*flag())
+	readers.WatchBool(openSig.Get, func(v, _ bool) {
+		if current := flag(); *current != v {
+			*current = v
+			state.Refresh()
+		}
+	})
+	readers.WatchUint64(prepGen.Get, func(_, _ uint64) { openSig.Set(*flag()) })
 	section := card.ExpandableCard(openSig, card.ExpandableCardOptions{
 		Title:             title,
 		Flat:              true,
@@ -748,7 +798,7 @@ func renderOverviewListRows(state *OverviewState, id, label string, items []list
 			LessLabel:     panelTextLive("threadPanelLessItems", nil),
 			OnSelect: func(key string) {
 				defer state.Refresh()
-				state.Selected[id] = key
+				state.selectItem(id, key)
 				if onSelect != nil {
 					onSelect(key)
 				}
@@ -777,8 +827,7 @@ func (state *OverviewState) setListExpanded(id string, expanded bool) {
 	state.Refresh()
 }
 
-func detectOverviewUserToggles(state *OverviewState) bool {
-	changed := false
+func detectOverviewUserToggles(state *OverviewState) {
 	for id, open := range state.Open {
 		if open == nil {
 			continue
@@ -793,10 +842,8 @@ func detectOverviewUserToggles(state *OverviewState) bool {
 					state.Expanded[id] = true
 				}
 			}
-			changed = true
 		}
 	}
-	return changed
 }
 
 func recordOverviewOpenSnapshot(state *OverviewState) {
@@ -850,112 +897,4 @@ func syncOverviewFileTreeRoot(state *OverviewState, data OverviewData) {
 
 func overviewGitPathParts(raw string) (dir, base string) {
 	return threadcore.GitPathParts(raw)
-}
-
-func overviewVisibleTreeRows(files []GitCommitFile) int {
-	return threadcore.OverviewVisibleTreeRows(len(files), func(i int) string {
-		return files[i].Path
-	})
-}
-
-func overviewCountVisibleCollaborators(state *OverviewState, idx threadcore.OverviewCollabIndex) int {
-	return threadcore.CountVisibleOverviewCollabs(idx, func(id string) bool {
-		return state.CollaborationOpen[id] != nil && *state.CollaborationOpen[id]
-	})
-}
-
-func overviewMetadataRowCount(state *OverviewState, data OverviewData) int {
-	return len(data.Metadata) + threadcore.OverviewMetadataRowCount(threadcore.OverviewMetadataCounts{
-		HasParentOptions: len(data.ParentOptions) > 0,
-		ParentID:         state.Parent,
-		HasProject:       data.Project != "",
-		HasEnvironment:   data.Environment != "",
-		HasMachine:       data.Machine != "",
-		HasDirectory:     data.Directory != "",
-		HasBranch:        data.Branch != "",
-		HasBaseOptions:   len(data.BaseOptions) > 0,
-		Ahead:            data.Ahead,
-		Behind:           data.Behind,
-		HasPullRequest:   data.PullRequest != "",
-	})
-}
-
-func applyOverviewViewportFit(state *OverviewState, data OverviewData, includeArtifacts bool, getCollabIdx func() threadcore.OverviewCollabIndex) {
-	availH := resolveViewportFitHeight(state.viewportHandle)
-	if availH <= 0 {
-		return
-	}
-
-	autoOpen := false
-	if len(data.Automations) > 0 {
-		autoOpen = *state.ensureOpenFlag("automations", true)
-	}
-	collabOpen := *state.ensureOpenFlag("collaboration", true)
-	collabVisible := 0
-	if collabOpen {
-		collabVisible = overviewCountVisibleCollaborators(state, getCollabIdx())
-	}
-	forksOpen := false
-	if len(data.Forks) > 0 {
-		forksOpen = *state.ensureOpenFlag("forks", true)
-	}
-	uncommittedOpen := false
-	uncommittedRows := 0
-	if len(data.UncommittedFiles) > 0 {
-		uncommittedOpen = *state.ensureOpenFlag("uncommitted", true)
-		if uncommittedOpen {
-			uncommittedRows = overviewVisibleTreeRows(data.UncommittedFiles)
-		}
-	}
-
-	commitsOpen := state.ensureOpenFlag("commits", false)
-	filesOpen := state.ensureOpenFlag("files", false)
-	var artifactsOpen *bool
-	if includeArtifacts {
-		artifactsOpen = state.ensureOpenFlag("artifacts", false)
-	}
-
-	limits := threadcore.ComputeOverviewViewportFit(threadcore.OverviewViewportFitInput{
-		AvailH:              availH,
-		MetaRows:            overviewMetadataRowCount(state, data),
-		AutomationsCount:    len(data.Automations),
-		AutomationsOpen:     autoOpen,
-		AutomationsExpanded: state.Expanded["automations"],
-		CollabOpen:          collabOpen,
-		CollabVisibleRows:   collabVisible,
-		CollabSearchOpen:    state.CollaborationSearch,
-		ForksCount:          len(data.Forks),
-		ForksOpen:           forksOpen,
-		ForksExpanded:       state.Expanded["forks"],
-		UncommittedCount:    len(data.UncommittedFiles),
-		UncommittedOpen:     uncommittedOpen,
-		UncommittedTreeRows: uncommittedRows,
-		CommitsCount:        len(data.Commits),
-		CommitsOpen:         commitsOpen,
-		CommitsManual:       state.userToggled["commits"] || state.Expanded["commits"],
-		CommitsExpanded:     state.Expanded["commits"],
-		CommitsLimit:        state.autoCommitsLimit,
-		FilesCount:          len(data.CommittedFiles),
-		FilesOpen:           filesOpen,
-		FilesManual:         state.userToggled["files"] || state.FilesExpanded["files"],
-		FilesTreeRowsFor: func(shown int) int {
-			return overviewVisibleTreeRows(data.CommittedFiles[:shown])
-		},
-		IncludeArtifacts:  includeArtifacts,
-		ArtifactsCount:    len(data.Artifacts),
-		ArtifactsOpen:     artifactsOpen,
-		ArtifactsManual:   state.userToggled["artifacts"] || state.Expanded["artifacts"] || state.ArtifactSearch,
-		ArtifactsExpanded: state.Expanded["artifacts"],
-		ArtifactsLimit:    state.autoArtifactsLimit,
-		ArtifactSearch:    state.ArtifactSearch,
-	})
-	// Manual sections have no new quota. Keep the preview size so List can
-	// offer its collapse button and restore the same rows after expansion.
-	if !state.userToggled["commits"] {
-		state.autoCommitsLimit = limits.Commits
-	}
-	state.autoFilesLimit = limits.Files
-	if !state.userToggled["artifacts"] {
-		state.autoArtifactsLimit = limits.Artifacts
-	}
 }

@@ -26,7 +26,8 @@ const (
 // to quiet monochrome gray without shifting layout.
 type WorkspaceJumpOptions struct {
 	// Enabled turns on Modifier+1..9 immediate jump and the 200ms keycap
-	// spotlight.
+	// spotlight when OnSelectSession is supplied. ForceActive also supports
+	// previewing keycaps without a selection callback.
 	Enabled prop.Bool
 	// Modifier selects the held modifier key (default ui.Alt; host-customizable).
 	Modifier ui.Modifiers
@@ -85,7 +86,8 @@ func (v *workspaceView) bindSpotlight() {
 	ui.OnCleanup(stopHold)
 
 	readers.WatchInt(func() int {
-		if v.disReader.Get() || !v.visible.Get() || c.WindowHidden().Get() {
+		a := v.availability.Get()
+		if a.Disabled || !a.InView || a.Hidden {
 			return 0
 		}
 		jumpEnabled := prop.ReadBool(v.o.Jump.Enabled)
@@ -98,7 +100,7 @@ func (v *workspaceView) bindSpotlight() {
 			return int(workspaceSpotlightWorktree)<<1 | 1
 		case peekEnabled && held == peekMod:
 			return int(workspaceSpotlightWorktree) << 1
-		case jumpEnabled && held == jumpMod:
+		case jumpEnabled && v.o.OnSelectSession != nil && held == jumpMod:
 			return int(workspaceSpotlightJump) << 1
 		}
 		return 0
@@ -123,14 +125,15 @@ func (v *workspaceView) bindSpotlight() {
 
 	mount.KeyedInt(func() int {
 		m := v.model.Get()
-		if m == nil || !prop.ReadBool(v.o.Jump.Enabled) || !v.visible.Get() || c.WindowHidden().Get() || v.disReader.Get() || v.o.OnSelectSession == nil {
+		a := v.availability.Get()
+		if m == nil || !prop.ReadBool(v.o.Jump.Enabled) || !a.InView || a.Hidden || a.Disabled || v.o.OnSelectSession == nil {
 			return 0
 		}
 		return m.plan.JumpCount
 	}, func(count int) {
 		for i := range count {
 			ui.Shortcut(jumpMod, workspaceJumpKeys[i], func() {
-				if v.blocked() || !v.visible.Peek() || !readers.PeekBool(v.o.Jump.Enabled) {
+				if v.blocked() || !readers.PeekBool(v.o.Jump.Enabled) {
 					return
 				}
 				m := v.model.Peek()

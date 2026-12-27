@@ -61,8 +61,7 @@ func renderExecutionPermissions(eb *execBinding, perms []Permission, useSegments
 			return
 		}
 
-		// 4+ permissions (e.g. Read-only / Ask / Auto Review / Full Access) or narrow width:
-		// crisp 2-column radio tile grid so full names never truncate or wrap awkwardly.
+		// Grid tiles prefer full names and ellipsize long labels.
 		ui.RadioGroup(func() {
 			for i := 0; i < len(perms); i += 2 {
 				ui.Row().Key(fmt.Sprintf("perm-row-%d", i/2)).Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(6)).Children(func() {

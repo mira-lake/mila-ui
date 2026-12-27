@@ -6,8 +6,10 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/sidebarcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func isWorkspaceViewModified(prefs WorkspacePrefs, activeFilters, hiddenProjects int, controls WorkspaceDisplayControls) bool {
@@ -25,12 +27,20 @@ func workspaceSortLabel(mode string) string {
 	}
 }
 
+// Only OnAction changes preferences. Menu entries expose a read-only snapshot.
+func viewFlag(on bool) ui.Reader[bool] {
+	if on {
+		return readers.FlagOf(prop.True)
+	}
+	return readers.FlagOf(prop.False)
+}
+
 func viewToggle(id, label string, icon *ui.SVG, checked bool, control menu.MenuControl, disabled bool) menu.Entry {
 	return menu.Entry{
 		ID:       id,
 		Label:    label,
 		Icon:     icon,
-		Checked:  ui.NewSignal(checked),
+		Checked:  viewFlag(checked),
 		Control:  control,
 		Disabled: disabled,
 	}
@@ -90,21 +100,22 @@ func workspaceViewMenuGroups(
 }
 
 func workspaceSortMenuEntry(cur WorkspacePrefs) menu.Entry {
-	sortRecent := cur.Sort == "" || cur.Sort == WorkspaceSortRecent || cur.Sort == WorkspaceSortManual
-	sortName := cur.Sort == WorkspaceSortName
-	sortStatus := cur.Sort == WorkspaceSortStatus
+	mode := cur.EffectiveSort()
+	sortRecent := mode == WorkspaceSortRecent || mode == WorkspaceSortManual
+	sortName := mode == WorkspaceSortName
+	sortStatus := mode == WorkspaceSortStatus
 	return menu.Entry{
 		ID:     "sort",
 		Label:  i18n.Text("workspaceNavSort", nil),
 		Icon:   icons.ArrowUpDown(),
-		Value:  workspaceSortLabel(cur.Sort),
+		Value:  workspaceSortLabel(mode),
 		Active: !sortRecent,
 		Children: []menu.MenuGroup{{
 			ID: "sort-choices",
 			Items: []menu.Entry{
-				{ID: "sort-recent", Label: i18n.Text("workspaceNavSortRecent", nil), Icon: icons.Clock(), Selected: ui.NewSignal(sortRecent), Active: sortRecent, KeepOpen: true},
-				{ID: "sort-name", Label: i18n.Text("workspaceNavSortName", nil), Icon: icons.ArrowUpDown(), Selected: ui.NewSignal(sortName), Active: sortName, KeepOpen: true},
-				{ID: "sort-status", Label: i18n.Text("workspaceNavSortStatus", nil), Icon: icons.CircleDot(), Selected: ui.NewSignal(sortStatus), Active: sortStatus, KeepOpen: true},
+				{ID: "sort-recent", Label: i18n.Text("workspaceNavSortRecent", nil), Icon: icons.Clock(), Selected: viewFlag(sortRecent), Active: sortRecent, KeepOpen: true},
+				{ID: "sort-name", Label: i18n.Text("workspaceNavSortName", nil), Icon: icons.ArrowUpDown(), Selected: viewFlag(sortName), Active: sortName, KeepOpen: true},
+				{ID: "sort-status", Label: i18n.Text("workspaceNavSortStatus", nil), Icon: icons.CircleDot(), Selected: viewFlag(sortStatus), Active: sortStatus, KeepOpen: true},
 			},
 		}},
 	}
@@ -222,7 +233,7 @@ func workspaceProjectsMenuEntry(prefs *WorkspacePrefs, projects []WorkspaceProje
 	}
 	projectItems := make([]menu.Entry, 0, len(projects))
 	for _, p := range projects {
-		projectItems = append(projectItems, viewToggle("proj-vis:"+p.ID, p.Label, icons.Folder(), prefs.IsProjectVisible(p.ID), menu.ControlVisibility, false))
+		projectItems = append(projectItems, viewToggle("proj-vis:"+p.ID, p.Label, icons.Folder(), prefs.IsProjectVisible(p.ID), menu.ControlVisibility, p.ID == ""))
 	}
 	return menu.Entry{
 		ID:     "projects",

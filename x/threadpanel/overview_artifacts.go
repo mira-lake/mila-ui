@@ -22,15 +22,17 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+// Version is part of the activation target. A version swap retires
+// the previous title and details button, including any pending press.
 type overviewArtifactRowStruct struct {
-	rowKey     string
-	id         string
-	title      string
-	kind       ArtifactKind
-	hasVersion bool
+	rowKey  string
+	id      string
+	title   string
+	kind    ArtifactKind
+	version overviewArtifactVersion
 }
 
-type overviewArtifactRowLive struct {
+type overviewArtifactVersion struct {
 	ver    string
 	verIdx int
 }
@@ -38,9 +40,7 @@ type overviewArtifactRowLive struct {
 type overviewArtifactsLive struct {
 	locale        string
 	rows          []overviewArtifactRowStruct
-	rowByKey      map[string]overviewArtifactRowLive
 	artifactByID  map[string]Artifact
-	anonRows      map[string]struct{}
 	collaborators []OverviewCollaborator
 	selected      string
 	artLimit      int
@@ -59,14 +59,67 @@ func sameOverviewArtifactsStruct(a, b *overviewArtifactsStruct) bool {
 	return a.locale == b.locale && slices.Equal(a.rows, b.rows)
 }
 
-func resolveOverviewArtifactVersion(state *OverviewState, art Artifact) string {
-	var selected map[string]string
-	if state != nil {
-		selected = state.ArtifactVersions
+func overviewVersion(art Artifact, selected map[string]string, hint int) overviewArtifactVersion {
+	revs := art.Revisions
+	if id := selected[art.ID]; art.ID != "" && id != "" && hint < len(revs) && revs[hint].ID == id {
+		return overviewArtifactVersion{ver: id, verIdx: hint}
 	}
-	return threadcore.ResolveSelectedVersionID(art.ID, len(art.Revisions), func(i int) string {
-		return art.Revisions[i].ID
+	// The resolver's final lookup is the selected revision or its fallback.
+	var index int
+	id := threadcore.ResolveSelectedVersionID(art.ID, len(revs), func(i int) string {
+		index = i
+		return revs[i].ID
 	}, selected)
+	return overviewArtifactVersion{ver: id, verIdx: index}
+}
+
+func overviewArtifactMatches(art Artifact, needle string) bool {
+	if needle == "" || threadcore.ContainsFold(art.Title, needle) {
+		return true
+	}
+	for _, r := range art.Revisions {
+		if threadcore.ContainsFold(r.Path, needle) {
+			return true
+		}
+	}
+	return false
+}
+
+func (state *OverviewState) projectArtifacts(artifacts []Artifact, needle string) overviewArtifactsLive {
+	artifactByID := make(map[string]Artifact, len(artifacts))
+	for _, artifact := range artifacts {
+		if artifact.ID != "" {
+			artifactByID[artifact.ID] = artifact
+		}
+	}
+
+	rows := make([]overviewArtifactRowStruct, 0, len(artifacts))
+	for idx, art := range artifacts {
+		if !overviewArtifactMatches(art, needle) {
+			continue
+		}
+		var version overviewArtifactVersion
+		if art.ID == "" {
+			version = overviewVersion(art, nil, 0)
+		} else if pop := state.artifactPopovers[art.ID]; pop != nil {
+			version = pop.version
+		}
+		rowKey := art.ID
+		if art.ID == "" {
+			rowKey = "anon:" + strconv.Itoa(idx)
+			for _, exists := artifactByID[rowKey]; exists; _, exists = artifactByID[rowKey] {
+				rowKey += "_"
+			}
+		}
+		rows = append(rows, overviewArtifactRowStruct{
+			rowKey:  rowKey,
+			id:      art.ID,
+			title:   art.Title,
+			kind:    art.Kind,
+			version: version,
+		})
+	}
+	return overviewArtifactsLive{rows: rows, artifactByID: artifactByID}
 }
 
 func renderOverviewArtifactDetailsLive(
@@ -98,7 +151,7 @@ func renderOverviewArtifactDetailsLive(
 		if !ok {
 			return &detailsSnap{locale: lv.locale, artID: artID}
 		}
-		activeVer := resolveOverviewArtifactVersion(state, art)
+		activeVer := pop.version.ver
 		revIDs := make([]string, len(art.Revisions))
 		var revision ArtifactRevision
 		for i, rev := range art.Revisions {
@@ -106,9 +159,6 @@ func renderOverviewArtifactDetailsLive(
 			if rev.ID == activeVer {
 				revision = rev
 			}
-		}
-		if activeVer != "" && art.ID != "" {
-			state.ArtifactVersions[art.ID] = activeVer
 		}
 		updatedText := ""
 		if !revision.UpdatedAt.IsZero() {
@@ -182,6 +232,9 @@ func renderOverviewArtifactDetailsLive(
 						FlushLeading: true,
 						OnChange: func() {
 							defer state.Refresh()
+							if state.ArtifactVersions == nil {
+								state.ArtifactVersions = make(map[string]string)
+							}
 							state.ArtifactVersions[ds.artID] = versionID.Peek()
 						},
 					})
@@ -206,7 +259,6 @@ func renderOverviewArtifactDetailsLive(
 							s.Justify(s.Start),
 							s.TextColor(theme.Color(func(tok *theme.Tokens) s.Color { return tok.Brand.Text })),
 						).Label(i18n.Live(c, "threadPanelOverviewLocateArtifactSource")).Tooltip(ds.sourceCollabTitle), func() {
-							defer state.Refresh()
 							pop.open = false
 							state.RevealCollaborator(artLiveMemo.Peek().collaborators, collabID)
 						})
@@ -238,7 +290,7 @@ func renderOverviewArtifactDetailsLive(
 	})
 }
 
-func renderOverviewArtifacts(state *OverviewState, peekData func() OverviewData, prepGen *ui.Signal[uint64], o OverviewOptions) {
+func renderOverviewArtifacts(state *OverviewState, query *ui.Signal[string], peekData func() OverviewData, prepGen *ui.Signal[uint64], o OverviewOptions) {
 	c := ui.Current()
 	tokens := theme.TokensOf()
 	monoFont := func() string { return tokens.Get().Typography.MonoFont }
@@ -268,7 +320,7 @@ func renderOverviewArtifacts(state *OverviewState, peekData func() OverviewData,
 			} else {
 				actions = func() {
 					overviewSearchAction(state,
-						state.Open["artifacts"],
+						"artifacts",
 						&state.ArtifactSearch,
 						&state.ArtifactQuery,
 						&state.artQueryField,
@@ -283,7 +335,7 @@ func renderOverviewArtifacts(state *OverviewState, peekData func() OverviewData,
 				prepGen.Get()
 				return len(peekData().Artifacts)
 			}, revealActions, actions, func() {
-				query := state.bindString(&state.ArtifactQuery)
+
 				if searching {
 					searchLabel := i18n.Live(c, "threadPanelOverviewSearchArtifacts")
 					ed := input.SearchInput(query, input.SearchOptions{
@@ -317,88 +369,37 @@ func renderOverviewArtifacts(state *OverviewState, peekData func() OverviewData,
 					})
 				}
 
+				var cached overviewArtifactsLive
+				var source []Artifact
+				var lastQuery string
+				var versions uint64
 				artLiveMemo := ui.NewMemoFunc(func() *overviewArtifactsLive {
 					prepGen.Get()
-					q := query.Get()
 					locale := c.Locale()
 					data := peekData()
 					needle := ""
-					if o.OnOpenArtifacts == nil {
-						needle = threadcore.NormalizeQuery(q)
+					if searching {
+						needle = threadcore.NormalizeQuery(query.Get())
 					}
-					artifactByID := make(map[string]Artifact, len(data.Artifacts))
-					for _, artifact := range data.Artifacts {
-						if artifact.ID != "" {
-							artifactByID[artifact.ID] = artifact
-						}
+					sameSource := len(source) == len(data.Artifacts) && (len(source) == 0 || &source[0] == &data.Artifacts[0])
+					if !sameSource || versions != state.artifactVersionRev || needle != lastQuery || cached.rows == nil {
+						source, lastQuery = data.Artifacts, needle
+						versions = state.artifactVersionRev
+						cached = state.projectArtifacts(source, needle)
 					}
-					var anonRows map[string]struct{}
-					rows := make([]overviewArtifactRowStruct, 0, len(data.Artifacts))
-					rowByKey := make(map[string]overviewArtifactRowLive, len(data.Artifacts))
-					for idx, artifact := range data.Artifacts {
-						art := artifact
-						if needle != "" {
-							matched := threadcore.ContainsFold(art.Title, needle)
-							for i := 0; !matched && i < len(art.Revisions); i++ {
-								matched = threadcore.ContainsFold(art.Revisions[i].Path, needle)
-							}
-							if !matched {
-								continue
-							}
-						}
-						ver := resolveOverviewArtifactVersion(state, art)
-						verIdx := 0
-						for i, r := range art.Revisions {
-							if r.ID == ver {
-								verIdx = i
-								break
-							}
-						}
-						rowKey := art.ID
-						if art.ID == "" {
-							rowKey = "anon:" + strconv.Itoa(idx)
-							for _, exists := artifactByID[rowKey]; exists; _, exists = artifactByID[rowKey] {
-								rowKey += "_"
-							}
-							if anonRows == nil {
-								anonRows = make(map[string]struct{})
-							}
-							anonRows[rowKey] = struct{}{}
-						} else {
-							_ = state.popoverFor(art.ID)
-							if ver != "" {
-								state.ArtifactVersions[art.ID] = ver
-							} else {
-								delete(state.ArtifactVersions, art.ID)
-							}
-						}
-						rows = append(rows, overviewArtifactRowStruct{
-							rowKey:     rowKey,
-							id:         art.ID,
-							title:      art.Title,
-							kind:       art.Kind,
-							hasVersion: ver != "",
-						})
-						rowByKey[rowKey] = overviewArtifactRowLive{
-							ver:    ver,
-							verIdx: verIdx,
-						}
+					live := cached
+					live.locale = locale
+					live.collaborators = data.Collaborators
+					live.selected = state.ArtifactSelected
+					if _, exists := live.artifactByID[live.selected]; !exists {
+						live.selected = ""
 					}
-					artLimit := 0
-					if o.FitViewport && !state.ArtifactSearch && state.autoArtifactsLimit > 0 && state.autoArtifactsLimit < len(rows) {
-						artLimit = state.autoArtifactsLimit
+					live.expanded = state.Expanded["artifacts"]
+					live.artLimit = 0
+					if o.FitViewport && !searching && state.autoArtifactsLimit > 0 && state.autoArtifactsLimit < len(live.rows) {
+						live.artLimit = state.autoArtifactsLimit
 					}
-					return &overviewArtifactsLive{
-						locale:        locale,
-						rows:          rows,
-						rowByKey:      rowByKey,
-						artifactByID:  artifactByID,
-						anonRows:      anonRows,
-						collaborators: data.Collaborators,
-						selected:      state.ArtifactSelected,
-						artLimit:      artLimit,
-						expanded:      state.Expanded["artifacts"],
-					}
+					return &live
 				}, nil)
 
 				artStructMemo := ui.NewMemoFunc(func() *overviewArtifactsStruct {
@@ -424,18 +425,12 @@ func renderOverviewArtifacts(state *OverviewState, peekData func() OverviewData,
 						rk := row.rowKey
 						artID := row.id
 						artTitle := row.title
-						verLabelMemo := ui.NewMemo(func() string {
-							if liveRow, ok := artLiveMemo.Get().rowByKey[rk]; ok && liveRow.ver != "" {
-								return versionTag(liveRow.ver, liveRow.verIdx)
-							}
-							return ""
-						})
-						readVerLabel := verLabelMemo.Get
 						var trailing func()
-						if row.hasVersion {
+						if row.version.ver != "" {
+							label := versionTag(row.version.ver, row.version.verIdx)
 							if artID == "" {
 								trailing = func() {
-									ui.Text(readVerLabel).
+									ui.Text(label).
 										Style(
 											s.Padding(0, 6),
 											s.Height(20),
@@ -450,18 +445,21 @@ func renderOverviewArtifacts(state *OverviewState, peekData func() OverviewData,
 										)
 								}
 							} else {
-								pop := state.popoverFor(artID)
+								pop := state.artifactPopovers[artID]
 								trailing = func() {
 									toggle := func() {
-										defer state.Refresh()
+										if state.ArtifactVersions[artID] != row.version.ver {
+											return
+										}
 										if pop.open {
 											pop.open = false
+											state.Refresh()
 										} else {
 											state.OpenArtifactDetails(artID)
 										}
 									}
 									open := state.bindBool(&pop.open)
-									anchor := bindPanelClickWithEnter(button.Button(readVerLabel, button.Options{
+									anchor := bindPanelClickWithEnter(button.Button(label, button.Options{
 										Style: button.Style{Variant: button.Quiet, Size: button.Small},
 									}).Ref(&pop.anchor).
 										Label(detailsLabel+": "+artTitle).
@@ -545,28 +543,28 @@ func renderOverviewArtifacts(state *OverviewState, peekData func() OverviewData,
 							},
 							LessLabel: panelTextLive("threadPanelLessItems", nil),
 							OnSelect: func(id string) {
-								defer state.Refresh()
-								if _, isAnon := artLiveMemo.Peek().anonRows[id]; isAnon {
-									return
+								if _, ok := artLiveMemo.Peek().artifactByID[id]; ok {
+									state.ArtifactSelected = id
+									state.Refresh()
 								}
-								state.ArtifactSelected = id
 							},
 							OnActivate: func(id string) {
-								defer state.Refresh()
 								lv := artLiveMemo.Peek()
-								if _, isAnon := lv.anonRows[id]; isAnon {
-									return
-								}
 								art, ok := lv.artifactByID[id]
 								if !ok {
 									return
 								}
-								resolvedVer := resolveOverviewArtifactVersion(state, art)
-								if o.OnOpenArtifact != nil {
-									o.OnOpenArtifact(id, resolvedVer)
+								pop := state.artifactPopovers[id]
+								if pop == nil {
 									return
 								}
-								if resolvedVer != "" {
+								version := overviewVersion(art, state.ArtifactVersions, pop.version.verIdx)
+								if version != pop.version {
+									return
+								}
+								if o.OnOpenArtifact != nil {
+									o.OnOpenArtifact(id, version.ver)
+								} else if version.ver != "" {
 									state.OpenArtifactDetails(id)
 								}
 							},

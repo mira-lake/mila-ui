@@ -1,6 +1,7 @@
 package sidebar
 
 import (
+	"slices"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -51,7 +52,7 @@ type workspaceDrag struct {
 	id, glow                        sidebarcore.NodeID
 	scope                           sidebarcore.DragScope
 	slots                           sidebarcore.SlotModel
-	scratch                         []sidebarcore.DragSlot
+	scratch, comparison             []sidebarcore.DragSlot
 	snapshot                        []string
 	src                             *workspaceSource
 	from, to, index                 int
@@ -89,7 +90,7 @@ func (v *workspaceView) bindDrag() {
 	d.dropping = ui.NewSignal(false).OwnedWrite()
 	d.revision = ui.NewSignal[uint64](0).OwnedWrite()
 	d.scrollLoop = ui.OnFrame(func(f ui.Frame) bool {
-		if !d.lifted || d.pending || !v.dragAvailable() || !c.WindowActive().Peek() {
+		if !d.lifted || d.pending || !v.dragAvailable() {
 			v.cancelDrag(false)
 			return false
 		}
@@ -115,7 +116,8 @@ func (v *workspaceView) bindDrag() {
 	d.scrollLoop.Stop()
 	ui.OnCleanup(func() { d.stopHold(); d.stopGlow(); d.scrollLoop.Stop(); d.ticket++ })
 	ui.Watch(func() bool {
-		return c.WindowHidden().Get() || !c.WindowActive().Get() || !v.visible.Get() || v.disReader.Get() || prop.ReadBool(v.o.DisableReorder)
+		a := v.availability.Get()
+		return a.Hidden || a.Inactive || !a.InView || a.Disabled || prop.ReadBool(v.o.DisableReorder)
 	}, func(stop, _ bool) {
 		if stop {
 			v.cancelDrag(false)
@@ -158,6 +160,11 @@ func (v *workspaceView) bindDrag() {
 				return
 			}
 			d.posted = false
+			// Let the model reconcile a refreshed source or queued Reveal first.
+			if v.state.revealSeq > v.state.consumedSeq || v.source.Peek() != v.model.Peek().src {
+				v.tree.Repaint()
+				return
+			}
 			if !v.validDrag() {
 				v.cancelDrag(false)
 				return
@@ -173,7 +180,7 @@ func (v *workspaceView) bindDrag() {
 // Recheck the full sibling order on source changes and before committing.
 func (v *workspaceView) dragAvailable() bool {
 	d := &v.drag
-	return d.active() && !v.blocked() && v.visible.Peek() && v.source.Peek() == d.src &&
+	return d.active() && !v.blocked() && !v.availability.Peek().Inactive && v.model.Peek().src == d.src &&
 		!readers.PeekBool(v.o.DisableReorder) && workspaceDragCallbackActive(v.o, d.id.Kind)
 }
 
@@ -186,11 +193,30 @@ func (v *workspaceView) validDrag() bool {
 	return ok && i == d.from
 }
 
-func (v *workspaceView) checkDrag() {
-	if v.drag.active() && !v.validDrag() {
-		v.cancelDrag(false)
+// Labels and other presentation changes preserve a gesture. A shifted or
+// resized group would give the same pointer a different landing.
+func (d *workspaceDrag) sameLayout(tree workspaceTreeAdapter, showWorktrees bool) bool {
+	old := &d.slots
+	width := old.SlotAt(d.from).W
+	if !old.Uniform && d.comparison == nil {
+		d.comparison = make([]sidebarcore.DragSlot, 0, old.Count)
 	}
-	if v.disReader.Peek() {
+	next := sidebarcore.ComputeAnalyticalSlots(&d.comparison, tree, showWorktrees, d.scope, workspaceLayoutMetrics, width)
+	return next.Count == old.Count && next.SlotAt(d.from) == old.SlotAt(d.from) && slices.Equal(next.Slots, old.Slots)
+}
+
+func (v *workspaceView) checkDrag() {
+	d := &v.drag
+	if d.active() {
+		src := v.model.Peek().src
+		if d.src != src && d.sameLayout(src.projects, v.o.ShowWorktrees) {
+			d.src = src
+		}
+		if !v.validDrag() {
+			v.cancelDrag(false)
+		}
+	}
+	if v.availability.Peek().Disabled {
 		v.drag.stopGlow()
 	}
 }
@@ -210,10 +236,13 @@ func (v *workspaceView) startDrag(row *workspaceRow, ev ui.PointerEvent) {
 	scope := sidebarcore.DragScope{Kind: id.Kind, ProjectID: id.ProjectID, WorktreeID: id.WorktreeID, HasWorktree: id.HasWorktree}
 	snap, from, ok := sidebarcore.CaptureSiblingSnapshot(d.snapshot, src.projects, false, v.o.ShowWorktrees, scope, id.ItemID)
 	if !ok || from < 0 || len(snap) < 2 {
+		d.snapshot = nil
 		return
 	}
 	slots := sidebarcore.ComputeAnalyticalSlots(&d.scratch, src.projects, v.o.ShowWorktrees, scope, workspaceLayoutMetrics, v.tree.LayoutBounds().W)
 	if slots.Len() != len(snap) {
+		clear(snap)
+		d.clearGesture()
 		return
 	}
 	d.stopGlow()
@@ -244,7 +273,7 @@ func (v *workspaceView) moveDrag(row *workspaceRow, ev ui.PointerEvent) bool {
 		return false
 	}
 	c := v.ctx.Value()
-	if !v.dragAvailable() || c == nil || !c.WindowActive().Peek() {
+	if !v.dragAvailable() || c == nil {
 		v.cancelDrag(false)
 		return true
 	}
@@ -276,7 +305,7 @@ func (v *workspaceView) moveDrag(row *workspaceRow, ev ui.PointerEvent) bool {
 		d.moving.Set(true)
 	}
 	v.updateLanding(y)
-	if v.scrollSpeed() != 0 && c.WindowActive().Peek() {
+	if v.scrollSpeed() != 0 {
 		d.scrollLoop.Start()
 	} else {
 		d.scrollLoop.Stop()
@@ -286,10 +315,10 @@ func (v *workspaceView) moveDrag(row *workspaceRow, ev ui.PointerEvent) bool {
 
 func (v *workspaceView) updateLanding(y float32) {
 	d := &v.drag
-	d.y = d.slots.ClampDragVisualY(d.from, y, d.grab)
-	d.to = d.slots.NearestLanding(d.from, d.to, d.y)
+	prevY, prevTo := d.y, d.to
+	d.y, d.to = d.landing(y)
 	v.updateRows()
-	if d.scope.Kind != sidebarcore.NodeSession {
+	if d.scope.Kind != sidebarcore.NodeSession && (prevY != d.y || prevTo != d.to) {
 		bumpRev(d.revision)
 	}
 }
@@ -309,7 +338,7 @@ func (v *workspaceView) releaseDrag(row *workspaceRow, ev ui.PointerEvent) bool 
 	d.stopHold()
 	d.scrollLoop.Stop()
 	if !d.lifted {
-		v.cancelDrag(false)
+		v.finishDrag(sidebarcore.PostCommitMismatch)
 		return false
 	}
 	c := ui.Current()
@@ -334,6 +363,9 @@ func (v *workspaceView) releaseDrag(row *workspaceRow, ev ui.PointerEvent) bool 
 func (v *workspaceView) cancelDrag(spring bool) {
 	if !v.drag.active() {
 		return
+	}
+	if r := v.rows[v.drag.id]; r != nil {
+		r.cancelled = true
 	}
 	outcome := sidebarcore.PostCommitMismatch
 	if spring {
