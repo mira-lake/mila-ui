@@ -143,7 +143,7 @@ type LevelRenderer func(ctx ui.Reader[*LevelContext])
 // identity when swapping closures on the same model ID or sharing one custom
 // renderer across multiple models.
 type Model struct {
-	// ID uniquely identifies this model across selection, favorites, and callbacks.
+	// ID must be nonempty. Only the first model with a given ID is used.
 	ID string
 	// Label is the full model display name shown in the model list and headers.
 	Label string
@@ -179,17 +179,16 @@ type Model struct {
 
 // Permission describes one session execution permission posture
 // (for example read-only, ask before edits, auto review, or full access).
-// Up to 3 permissions render as a single-row segmented bar on desktop; 4 or
-// more permissions automatically use a 2-column radio tile grid so full labels
-// never truncate.
+// Wide panels show up to three permissions as segments. Narrow panels and
+// larger sets use a two-column grid with single-line ellipsis.
 type Permission struct {
 	// ID uniquely identifies this permission posture across selection and callbacks.
 	ID string
-	// Label is the full permission posture label shown in the tile or segment.
+	// Label is the full name preferred by grid tiles.
 	Label string
-	// ShortLabel optionally provides a compact label for the collapsed trigger capsule.
+	// ShortLabel is preferred by segments and the collapsed trigger.
 	ShortLabel string
-	// Description explains the permission posture in the header or tile subtitle.
+	// Description supplies additional context for assistive text and tooltips.
 	Description string
 	// Icon optionally renders a leading SVG glyph for this permission posture.
 	Icon *ui.SVG
@@ -203,9 +202,9 @@ type Permission struct {
 // Panel. Retain one zero-ready value per picker instance and call
 // Dismiss to close the popover and clear transient search and highlight state.
 type State struct {
-	closeGen uint64
-	changes  *ui.Signal[uint64]
-	open     *ui.Signal[bool]
+	submitGen uint64
+	changes   *ui.Signal[uint64]
+	open      *ui.Signal[bool]
 
 	// Open reports whether the Picker popover is currently open.
 	Open bool
@@ -221,21 +220,20 @@ type State struct {
 	revealHighlight      bool
 	lastQuery            string
 	lastScrolledProvider string
+	lastScrolledIndex    int
 	lastScrolledNarrow   bool
 
 	providerScroll       *ui.ScrollState
 	providerScrollTarget ui.Point
 	trigger              ui.Element
 	panelRoot            ui.Element
-	searchInput          ui.Element
-	keyGen               uint64
 }
 
 func (s *State) closeNoNotify() bool {
 	if s == nil {
 		return false
 	}
-	s.closeGen++
+	s.submitGen++
 	changed := s.searchOpen || s.Query != "" || s.lastQuery != "" || s.highlightID != "" || s.focusNextProvider != "" || s.revealHighlight
 	s.Open = false
 	s.searchOpen = false
@@ -286,6 +284,7 @@ func (s *State) SetQuery(query string) {
 	if s == nil || s.Query == query {
 		return
 	}
+	s.submitGen++
 	s.Query = query
 	if s.changes != nil {
 		s.changes.Set(s.changes.Peek() + 1)
@@ -310,8 +309,8 @@ func (st *State) Refresh() {
 // Favorites), searchable Model selection, a pluggable Level slot (defaulting to
 // the neutral BasicSlider + speed tier or Fast toggle, with
 // ReasoningLevelRenderer() for capsule controls), and an adaptive Permission
-// posture selector (segmented bar for <= 3 modes, 2-column tile grid for 4+
-// modes). A valid ProviderID takes precedence over State.ActiveProvider,
+// posture selector (segments for up to three modes on wide panels, a
+// two-column grid otherwise). A valid ProviderID takes precedence over State.ActiveProvider,
 // then the selected model’s provider and the available rail defaults. Disable
 // the picker or panel with native Element.Disabled on the returned element or
 // an ancestor container, and configure reduced motion via
@@ -387,10 +386,11 @@ func (o Options) HasChoices() bool {
 }
 
 type execBinding struct {
-	ctx   *ui.Context
-	state *State
-	o     Options
-	gate  *composerface.HostGate
+	ctx    *ui.Context
+	state  *State
+	o      Options
+	gate   *composerface.HostGate
+	models ui.Reader[[]Model]
 
 	anchorAvailable func() bool
 	scheduleSubmit  func(func())
@@ -413,11 +413,17 @@ func (eb *execBinding) providers() []Provider {
 	return eb.o.Providers()
 }
 
-func (eb *execBinding) models() []Model {
+func (eb *execBinding) readModels() []Model {
 	if eb.o.Models == nil {
 		return nil
 	}
-	return eb.o.Models()
+	return uniqueItems(eb.o.Models(), true, func(m *Model) string { return m.ID })
+}
+
+// A host may disable or replace a model before publishing the next snapshot.
+// Direct lookup already takes the first matching ID.
+func (eb *execBinding) modelForAction(id string) (Model, bool) {
+	return findExecutionModel(readers.UntrackValue(eb.o.Models), id)
 }
 
 func (eb *execBinding) permissions() []Permission {
@@ -524,23 +530,24 @@ func mountExecution(st *State, o Options, picker bool, width float32) ui.Element
 	host := ui.Column().Style(s.MinWidth(0), s.MinHeight(0), s.MaxWidth(s.Percent(100)), s.Align(s.Start)).DimDisabled(false)
 	gate := composerface.ObserveHostGate(host)
 	host.Children(func() {
-		st.keyGen++
 		st.changes = ui.NewSignal(uint64(0))
 		st.open = ui.NewSignal(st.Open)
 		mounted := st.changes
 		mountAlive := true
 		var pendingSubmit func()
 		var pendingGen uint64
+		var pendingQuery string
 		submitSeq := ui.NewSignal(uint64(0))
 		scheduleSubmit := func(fn func()) {
 			if !mountAlive || st.changes != mounted {
 				return
 			}
 			pendingSubmit = fn
-			pendingGen = st.closeGen
+			pendingGen = st.submitGen
+			pendingQuery = st.Query
 			submitSeq.Set(submitSeq.Peek() + 1)
 		}
-		ui.Watch(submitSeq.Get, func(_, _ uint64) {
+		readers.WatchUint64(submitSeq.Get, func(_, _ uint64) {
 			c.Post(func() {
 				if !mountAlive || st.changes != mounted {
 					pendingSubmit = nil
@@ -549,7 +556,7 @@ func mountExecution(st *State, o Options, picker bool, width float32) ui.Element
 				fn := pendingSubmit
 				gen := pendingGen
 				pendingSubmit = nil
-				if fn != nil && st.closeGen == gen && !gate.InputBlocked() {
+				if fn != nil && st.submitGen == gen && st.Query == pendingQuery && !gate.InputBlocked() {
 					fn()
 				}
 			})
@@ -563,11 +570,11 @@ func mountExecution(st *State, o Options, picker bool, width float32) ui.Element
 			st.changes = nil
 			st.open = nil
 			st.closeNoNotify()
+			st.providerScroll = nil
 			st.trigger = ui.Element{}
 			st.panelRoot = ui.Element{}
-			st.searchInput = ui.Element{}
 		})
-		ui.Watch(st.open.Get, func(open, prev bool) {
+		readers.WatchBool(st.open.Get, func(open, prev bool) {
 			st.Open = open
 			if prev && !open {
 				st.Dismiss()
@@ -586,7 +593,7 @@ func mountExecution(st *State, o Options, picker bool, width float32) ui.Element
 			}
 		})
 		if picker {
-			ui.Watch(func() bool {
+			readers.WatchBool(func() bool {
 				return gate.Unavailable.Get() || !o.HasChoices()
 			}, func(blocked, _ bool) {
 				if blocked {
@@ -622,6 +629,7 @@ func mountExecution(st *State, o Options, picker bool, width float32) ui.Element
 				hasProviders:   bits&(1<<1) != 0,
 				hasPerms:       bits&(1<<2) != 0,
 			}
+			eb.models = readers.MemoFunc(func() []Model { return eb.readModels() }, nil)
 			if picker {
 				executionTrigger(eb)
 			} else {

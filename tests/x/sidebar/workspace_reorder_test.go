@@ -523,6 +523,8 @@ func TestWorkspaceTreeDragRecessedWellAndLiftedChromeModes(t *testing.T) {
 		for _, dir := range dirs {
 			projects := reorderSampleProjects()
 			var capturedTok theme.Tokens
+			var widthChange hostChanges
+			width := float32(220)
 			tt := testkit.New(t, func() {
 				theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: mode}))
 				capturedTok = *theme.TokensOf().Peek()
@@ -530,7 +532,7 @@ func TestWorkspaceTreeDragRecessedWellAndLiftedChromeModes(t *testing.T) {
 					Label:            prop.Str("Workspace"),
 					ShowWorktrees:    true,
 					OnReorderSession: func(string, string, string, int) {},
-				}).Style(s.Width(260)).Style(s.Height(420))
+				}).Style(s.Width(func() float32 { widthChange.track(); return width })).Style(s.Height(420))
 			}, testkit.WithoutTheme(), testkit.WithSize(280, 440), testkit.WithReduceMotion(true)).Tester
 			tt.SetDirection(dir)
 			tt.Frame()
@@ -545,6 +547,8 @@ func TestWorkspaceTreeDragRecessedWellAndLiftedChromeModes(t *testing.T) {
 			// while the lifted card overlaps Alpha Two's top half at ZIndex(20).
 			tt.Press(ui.Point{X: s1.X + 40, Y: s1.Y + s1.H/2}, 0)
 			tt.MoveTo(ui.Point{X: s1.X + 40, Y: s1.Y + s1.H/2 + 16})
+			width = 260
+			widthChange.publish()
 			tt.Frame()
 			dragImg := tt.Image()
 
@@ -557,8 +561,8 @@ func TestWorkspaceTreeDragRecessedWellAndLiftedChromeModes(t *testing.T) {
 			railX0 := int(s1.X) + 4
 			railX1 := int(s1.X) + 10
 			if dir == ui.RightToLeft {
-				railX0 = int(s1.X+s1.W) - 10
-				railX1 = int(s1.X+s1.W) - 4
+				railX0 = int(liftedS1.X+liftedS1.W) - 10
+				railX1 = int(liftedS1.X+liftedS1.W) - 4
 			}
 			markHits := 0
 			for y := int(s1.Y) + 7; y <= int(s1.Y)+13; y++ {
@@ -616,6 +620,53 @@ func TestWorkspaceTreeDragRecessedWellAndLiftedChromeModes(t *testing.T) {
 			tt.Key(0, ui.KeyEscape)
 			tt.Release(ui.Point{X: s1.X + 40, Y: s3.Y + s3.H/2})
 			tt.Frame()
+		}
+	}
+}
+
+func TestWorkspaceGroupLandingAcrossUnequalHeights(t *testing.T) {
+	projects := workspaceBenchmarkProjects(9)
+	for i := range projects {
+		if i%2 == 1 {
+			projects[i].Expanded = true
+			projects[i].Sessions = []sidebar.WorkspaceSession{{ID: fmt.Sprint(i), Title: "Child", Status: sidebar.SessionStatus{Tone: session.Idle}}}
+		}
+	}
+	var got int
+	f := workspaceFixture{projects: projects}
+	tt := f.mount(t, sidebar.WorkspaceTreeOptions{OnReorderProject: func(_ string, to int) { got = to }})
+	tops := make([]float32, len(projects))
+	for i, p := range projects {
+		tops[i] = treeItemBoundsByPrefix(t, tt, p.Label).Y
+	}
+	for _, from := range []int{1, 4, 7} {
+		for to := range projects {
+			if to == from {
+				continue
+			}
+			// A downward move aligns the bottom edges. The origin and destination
+			// have the same gap to their next siblings.
+			p := workspaceCenter(treeItemBoundsByPrefix(t, tt, projects[from].Label))
+			drop := p
+			drop.Y += tops[to] - tops[from]
+			if to > from {
+				height := func(i int) float32 {
+					if i+1 < len(tops) {
+						return tops[i+1] - tops[i]
+					}
+					return tops[1] - tops[0]
+				}
+				drop.Y += height(to) - height(from)
+			}
+			got = -1
+			tt.Press(p, 0)
+			tt.MoveTo(drop)
+			tt.Release(drop)
+			tt.Frame()
+			tt.Frame()
+			if got != to {
+				t.Fatalf("move %d to %d landed at %d", from, to, got)
+			}
 		}
 	}
 }

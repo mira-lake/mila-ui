@@ -158,7 +158,7 @@ func worktreeMenuHeaderDetailIn(c *ui.Context, o WorktreeMenuOptions) string {
 		}
 		parts = append(parts, base)
 	}
-	ahead, behind := readIntFunc(o.Ahead), readIntFunc(o.Behind)
+	ahead, behind := prop.ReadInt(o.Ahead), prop.ReadInt(o.Behind)
 	if ahead > 0 || behind > 0 {
 		var sync []string
 		if ahead > 0 {
@@ -172,7 +172,7 @@ func worktreeMenuHeaderDetailIn(c *ui.Context, o WorktreeMenuOptions) string {
 	if prop.ReadBool(o.HasRemote) && !prop.ReadBool(o.HasUpstream) {
 		parts = append(parts, i18n.TextFor(loc, "worktreeMenuDetailNoUpstream", nil))
 	}
-	if dirty := readIntFunc(o.DirtyFiles); dirty > 0 {
+	if dirty := prop.ReadInt(o.DirtyFiles); dirty > 0 {
 		parts = append(parts, i18n.TextFor(loc, "worktreeMenuDetailDirty", map[string]any{"count": dirty}))
 	} else {
 		parts = append(parts, i18n.TextFor(loc, "worktreeMenuDetailClean", nil))
@@ -286,7 +286,7 @@ func appendWorktreeEntryItems(items []menu.ActionItem, loc string, o WorktreeMen
 }
 
 func appendWorktreeGitItems(items []menu.ActionItem, loc string, o WorktreeMenuOptions, invoke func(WorktreeMenuActionID) func(string), remote, upstream bool) []menu.ActionItem {
-	dirty := readIntFunc(o.DirtyFiles)
+	dirty := prop.ReadInt(o.DirtyFiles)
 	primary := prop.ReadBool(o.Primary)
 	syncCmd := strings.TrimSpace(prop.ReadText(o.SyncCommand))
 	if syncCmd == "" {
@@ -396,9 +396,9 @@ func appendWorktreeLifecycleItems(items []menu.ActionItem, loc string, o Worktre
 		holdDur = DefaultWorktreeRemoveHoldDuration
 	}
 	locked := prop.ReadBool(o.Locked)
-	running := readIntFunc(o.RunningSessions)
-	dirty := readIntFunc(o.DirtyFiles)
-	unmerged := readIntFunc(o.UnmergedCommits)
+	running := prop.ReadInt(o.RunningSessions)
+	dirty := prop.ReadInt(o.DirtyFiles)
+	unmerged := prop.ReadInt(o.UnmergedCommits)
 
 	items = append(items, menu.ActionItem{
 		ID:       string(WorktreeActionRenameBranch),
@@ -438,8 +438,9 @@ func appendWorktreeLifecycleItems(items []menu.ActionItem, loc string, o Worktre
 // WorktreeActionMenu attaches a Git worktree action menu to an inline trigger
 // button and/or a row contextTarget using [menu.ActionMenu].
 // Callers retain one *menu.ActionMenuState per original worktree ID and window.
+// A nil state returns a zero element without attaching a menu.
 // Opening the menu never selects contextTarget, and callbacks always receive
-// the original ObjectID. Even with ContextOnly, WorktreeActionMenu returns a
+// the original ObjectID. With a non-nil state, even ContextOnly returns a
 // valid chainable host element so chaining Element.Disabled disables both the
 // inline trigger and row context menu.
 func WorktreeActionMenu(state *menu.ActionMenuState, o WorktreeMenuOptions, contextTarget ui.Element) ui.Element {
@@ -462,9 +463,14 @@ func WorktreeActionMenu(state *menu.ActionMenuState, o WorktreeMenuOptions, cont
 		Outcome:      o.Outcome,
 		ContextOnly:  o.ContextOnly,
 		MaxHeight:    o.MaxHeight,
-		Actions:      func() []menu.ActionItem { return worktreeMenuItemsIn(c, o) },
-		Title:        branch,
-		Detail:       func() string { return worktreeMenuHeaderDetailIn(c, o) },
-		HeaderIcon:   func() *ui.SVG { return icons.GitBranch() },
+		Actions: func() []menu.ActionItem {
+			if !state.IsOpen() && !state.IsContextOpen() {
+				return nil
+			}
+			return worktreeMenuItemsIn(c, o)
+		},
+		Title:      branch,
+		Detail:     func() string { return worktreeMenuHeaderDetailIn(c, o) },
+		HeaderIcon: func() *ui.SVG { return icons.GitBranch() },
 	}, contextTarget)
 }
