@@ -362,7 +362,7 @@ func ResolveEntryVisuals(p *EntryVisualPalette, style ItemStyleResult, in EntryV
 		if in.IsVisHidden && !in.Danger && !hasHighlight {
 			foreground = p.TextSecondary
 			iconColor = p.TextSecondary
-		} else if !in.Active {
+		} else if !in.Active || hasHighlight {
 			iconColor = foreground
 		}
 	}

@@ -48,24 +48,19 @@ type State struct {
 	Layout         Layout
 	SlotIndex      SlotIndex
 	OverflowGroups OccurrenceTracker
-	OverflowItems  OccurrenceTracker
-	SubmenuActions SubmenuActionProjection
 
-	HostGen       uint64
-	CloseGen      uint64
-	LocalMoreOpen bool
-	WasMoreOpen   bool
-	InlineKey     ItemKey
-	FocusIndex    int
-	FocusKey      ItemKey
-	MoreFocused   bool
+	HostGen     uint64
+	CloseGen    uint64
+	FocusIndex  int
+	FocusKey    ItemKey
+	MoreFocused bool
 
 	measured bool
 	lastWinW float32
 }
 
 // SyncHost reconciles toolbar state when the caller switches State instances or
-// calls State.Close(), resetting open popups, focus history, and scratch caches.
+// calls State.Dismiss(), resetting open popups, focus history, and scratch caches.
 func (s *State) SyncHost(hostChanged, hadHost, hasHost bool, hostCloseGen uint64) {
 	if hostChanged {
 		if hadHost || hasHost {
@@ -76,9 +71,6 @@ func (s *State) SyncHost(hostChanged, hadHost, hasHost bool, hostCloseGen uint64
 		} else {
 			s.CloseGen = 0
 		}
-		s.InlineKey = ItemKey{}
-		s.WasMoreOpen = false
-		s.LocalMoreOpen = false
 		s.FocusIndex = 0
 		s.FocusKey = ItemKey{}
 		s.MoreFocused = false
@@ -89,9 +81,6 @@ func (s *State) SyncHost(hostChanged, hadHost, hasHost bool, hostCloseGen uint64
 	}
 	if hasHost && s.CloseGen != hostCloseGen {
 		s.CloseGen = hostCloseGen
-		s.InlineKey = ItemKey{}
-		s.WasMoreOpen = false
-		s.LocalMoreOpen = false
 		s.ResetOverflowScratch()
 	}
 }
@@ -105,12 +94,10 @@ func (s *State) CheckEpoch(builtHostGen, builtCloseGen uint64, hasHost bool, liv
 	return s.HostGen == builtHostGen && (!hasHost || liveCloseGen == builtCloseGen)
 }
 
-// ResetOverflowScratch clears overflow and submenu key/projection tables so no
+// ResetOverflowScratch clears the overflow group index so no
 // host strings remain retained while popups are closed.
 func (s *State) ResetOverflowScratch() {
 	s.OverflowGroups.Reset()
-	s.OverflowItems.Reset()
-	s.SubmenuActions.Reset()
 }
 
 // ResolveBudget computes the available horizontal width, inner partition budget
@@ -234,6 +221,7 @@ func (p *FocusPass) ObserveMore(focused bool, st *State) {
 		p.anyChildFocused = true
 		if st != nil {
 			st.MoreFocused = true
+			st.FocusKey = ItemKey{}
 		}
 	}
 }

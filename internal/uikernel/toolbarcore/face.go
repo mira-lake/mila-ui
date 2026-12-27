@@ -50,6 +50,9 @@ type InlineFacePalette struct {
 	DisabledBorder          colorcore.RGBA8
 	DisabledText            colorcore.RGBA8
 	DangerText              colorcore.RGBA8
+	DangerSurface           colorcore.RGBA8
+	GhostHover              colorcore.RGBA8
+	GhostPressed            colorcore.RGBA8
 	DangerSurfaceHover      colorcore.RGBA8
 	DangerSurfacePressed    colorcore.RGBA8
 	SelectionSurface        colorcore.RGBA8
@@ -231,15 +234,19 @@ func ResolveInlineFace(pal InlineFacePalette, in InlineFaceInput) InlineFaceResu
 		return InlineFaceResult{Cutout: pal.Primary}
 	}
 
+	var base colorcore.RGBA8
+	hover, press := pal.GhostHover, pal.GhostPressed
+	if in.ButtonVariant == ButtonDanger {
+		base, hover, press = pal.DangerSurface, pal.DangerSurfaceHover, pal.DangerSurfacePressed
+	}
 	if !in.Unavailable {
 		if in.Pressed {
-			return InlineFaceResult{Cutout: rgbaComposite(pal.SurfacePressed, restingCutout)}
-		}
-		if in.Hovered {
-			return InlineFaceResult{Cutout: rgbaComposite(pal.SurfaceHover, restingCutout)}
+			base = press
+		} else if in.Hovered {
+			base = hover
 		}
 	}
-	return InlineFaceResult{Cutout: restingCutout}
+	return InlineFaceResult{Cutout: rgbaComposite(base, restingCutout)}
 }
 
 // SwitchFaceInput holds the visual state flags for an inline switch button.
@@ -350,7 +357,8 @@ type OverflowFaceResult struct {
 // ink fallback for an overflow or cascaded submenu entry.
 func ResolveOverflowFace(pal OverflowFacePalette, in OverflowFaceInput) OverflowFaceResult {
 	fg, secondary := pal.TextPrimary, pal.TextMuted
-	cutout := pal.SurfaceOverlay
+	panelBg := rgbaComposite(pal.SurfaceOverlay, pal.SurfaceCanvas)
+	cutout := panelBg
 	danger := in.Danger && !in.IsSwitch
 	customHighlight := in.HasHighlight && (in.HighlightBg.A != 0 || in.HighlightText.A != 0)
 	if danger {
@@ -362,9 +370,9 @@ func ResolveOverflowFace(pal OverflowFacePalette, in OverflowFaceInput) Overflow
 	useRawHighlightBg := false
 	useRawHighlightText := false
 	if in.Highlighted && !in.Disabled && !in.FlatResting {
-		cutout = rgbaComposite(pal.SurfaceHover, pal.SurfaceOverlay)
+		cutout = rgbaComposite(pal.SurfaceHover, panelBg)
 		if in.Pressed {
-			cutout = rgbaComposite(pal.SurfacePressed, pal.SurfaceOverlay)
+			cutout = rgbaComposite(pal.SurfacePressed, panelBg)
 		}
 		if danger {
 			cutout = pal.DangerFill
@@ -374,7 +382,6 @@ func ResolveOverflowFace(pal OverflowFacePalette, in OverflowFaceInput) Overflow
 		}
 		if customHighlight {
 			if in.HighlightBg.A != 0 {
-				panelBg := rgbaComposite(pal.SurfaceOverlay, pal.SurfaceCanvas)
 				whitePole := pal.DangerOnFill
 				darkPole := contrastInk(whitePole, pal.TextPrimary, pal.SurfaceInset)
 				resolvedBg, resolvedFg := colorcore.ResolveCustomHighlight(
@@ -527,7 +534,7 @@ func ResolveFilterFace(in FilterFaceInput) FilterFaceResult {
 // inside a filter button's bounds, or ok=false when the button is too narrow
 // or has non-finite/overflowing coordinates.
 func FilterUnderlineGeometry(x, y, w, h float32) (ux, uy, uw, uh, radius float32, ok bool) {
-	if !kernelbase.IsFinite32(x) || !kernelbase.IsFinite32(y) || !kernelbase.IsFinite32(w) || !kernelbase.IsFinite32(h) {
+	if !kernelbase.IsFinite32(x) || !kernelbase.IsFinite32(y) || !kernelbase.IsFinite32(w) || !kernelbase.IsFinite32(h) || h < 4 {
 		return 0, 0, 0, 0, 0, false
 	}
 	uw = min(float32(24), w-10)

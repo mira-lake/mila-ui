@@ -184,7 +184,7 @@ func (m ItemMeta) ButtonVariant() ButtonVariant {
 // UsesLeadingSlot reports whether a folded item requires a leading icon or
 // checkmark alignment slot inside the overflow menu group.
 func (m ItemMeta) UsesLeadingSlot() bool {
-	return m.HasIcon || (m.HasChecked && !m.IsSwitch())
+	return m.HasIcon || m.InlineKind() == InlineToggle
 }
 
 // CanCompact reports whether a pinned inline item has both an icon and a visible
@@ -233,10 +233,29 @@ func FormatBadgeSummary(accessibleSummary, displayText, label string) string {
 	if accessibleSummary == "" {
 		return ""
 	}
-	if displayText != "" && label != "" && !strings.Contains(label, displayText) {
+	if displayText != "" && label != "" && !containsBadgeText(label, displayText) {
 		return label + ": " + displayText
 	}
 	return accessibleSummary
+}
+
+// A count may touch localized text, but must not be part of a larger number.
+func containsBadgeText(label, text string) bool {
+	digit := func(c byte) bool { return c >= '0' && c <= '9' }
+	for {
+		before, after, ok := strings.Cut(label, text)
+		if !ok {
+			return false
+		}
+		if (!digit(text[0]) || before == "" || !digit(before[len(before)-1])) &&
+			(!digit(text[len(text)-1]) || after == "" || !digit(after[0])) {
+			return true
+		}
+		if after == "" {
+			return false
+		}
+		label = after
+	}
 }
 
 // AccessibleDescription joins non-empty accessibility description fragments
@@ -458,7 +477,7 @@ func ClassifyOverflowRow(in OverflowRowInput) OverflowRowSpec {
 		IsToggle:                isToggle,
 		Disabled:                in.ToolbarDisabled || in.EntryDisabled,
 		KeepOpen:                in.KeepOpen || isSwitch,
-		ShowLeading:             (!isSwitch && in.LeadSlot) || (isSwitch && in.HasIcon),
+		ShowLeading:             (!isSwitch && in.LeadSlot) || (isSwitch && (in.HasIcon || in.HasAvatar)),
 		OverlayLeadingIconBadge: in.HasIconBadge && in.IconBadgeVisible && (in.HasIcon || in.HasAvatar),
 		ShowFallbackIconBadge:   !in.HasAvatar && !in.HasIcon && in.HasIconBadge && in.IconBadgeVisible,
 		ShowTrailingBadge:       !in.HasFilterValue && in.HasBadge && in.BadgeVisible,
@@ -469,26 +488,26 @@ func ClassifyOverflowRow(in OverflowRowInput) OverflowRowSpec {
 }
 
 // MenuEntryDisabled reports whether a submenu entry must be disabled.
-// Enabled checkable leaves toggle *Checked even when OnAction is nil; plain
-// leaves and radio items without OnAction are disabled.
-func MenuEntryDisabled(disabled, hasChildren, hasChecked, hasOnAction bool) bool {
-	return disabled || (!hasChildren && !hasChecked && !hasOnAction)
+// Only writable bindings can toggle without OnAction. Read-only checkable
+// leaves, plain actions and radio items require a callback.
+func MenuEntryDisabled(disabled, hasChildren, checkedWritable, hasOnAction bool) bool {
+	return disabled || (!hasChildren && !checkedWritable && !hasOnAction)
 }
 
 // CanDispatchMenuEntry re-validates live leaf eligibility at activation time,
 // inheriting any disabled ancestor along the submenu path.
-func CanDispatchMenuEntry(ancestorDisabled, entryDisabled, hasChildren, hasChecked, hasOnAction bool) (toggleChecked, invokeAction bool) {
-	if ancestorDisabled || MenuEntryDisabled(entryDisabled, hasChildren, hasChecked, hasOnAction) || hasChildren {
+func CanDispatchMenuEntry(ancestorDisabled, entryDisabled, hasChildren, checkedWritable, hasOnAction bool) (toggleChecked, invokeAction bool) {
+	if ancestorDisabled || MenuEntryDisabled(entryDisabled, hasChildren, checkedWritable, hasOnAction) || hasChildren {
 		return false, false
 	}
-	return hasChecked, hasOnAction
+	return checkedWritable, hasOnAction
 }
 
 // CanDispatchOverflowItem re-validates live eligibility for a folded top-level
 // toolbar item inside the overflow popup.
-func CanDispatchOverflowItem(toolbarDisabled, itemUnavailable, hasChildren, hasChecked bool) (toggleChecked, invokeCallbacks bool) {
+func CanDispatchOverflowItem(toolbarDisabled, itemUnavailable, hasChildren, checkedWritable bool) (toggleChecked, invokeCallbacks bool) {
 	if toolbarDisabled || itemUnavailable || hasChildren {
 		return false, false
 	}
-	return hasChecked, true
+	return checkedWritable, true
 }

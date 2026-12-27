@@ -207,7 +207,7 @@ func partitionToolbar(c *ui.Context, mt *textmeasure.Table, tok *theme.Tokens, s
 	}
 	for gi := range groups {
 		items := groups[gi].Items
-		layout.BeginGroup(len(items))
+		layout.BeginGroup()
 		for ii := range items {
 			it := &items[ii]
 			meta := itemMeta(*it)

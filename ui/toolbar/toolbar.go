@@ -541,5 +541,4 @@ func (m *toolbarMount) bindFocusWithinWatch() {
 
 func (m *toolbarMount) clearInline() {
 	m.activeInline.Set(toolbarcore.ItemKey{})
-	m.core.InlineKey = toolbarcore.ItemKey{}
 }

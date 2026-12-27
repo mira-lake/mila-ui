@@ -97,16 +97,16 @@ func (l *Layout) Begin(groupCount, itemCount int) {
 }
 
 // BeginGroup registers the next source group starting at the current flat item
-// offset.
-func (l *Layout) BeginGroup(itemCount int) {
-	if itemCount < 0 {
-		itemCount = 0
-	}
-	l.groups = append(l.groups, GroupSpan{Start: len(l.items), Count: itemCount})
+// offset. Only items actually added belong to the span.
+func (l *Layout) BeginGroup() {
+	l.groups = append(l.groups, GroupSpan{Start: len(l.items)})
 }
 
 // AddItem appends one item's measured width and priority metadata in source order.
 func (l *Layout) AddItem(in ItemFitInput) {
+	if n := len(l.groups); n != 0 {
+		l.groups[n-1].Count++
+	}
 	in.Width = kernelbase.ClampNonNeg32(in.Width)
 	if in.Width > l.maxWidth {
 		l.maxWidth = in.Width
@@ -159,17 +159,6 @@ func (a *widthAccumulator) add(w float32) {
 	a.total += float64(w)
 }
 
-func (a *widthAccumulator) recomputeTotal() {
-	if !a.bucketed {
-		return
-	}
-	var total float64
-	for _, b := range a.buckets {
-		total += b
-	}
-	a.total = total
-}
-
 func (a *widthAccumulator) activateBuckets(l *Layout) {
 	a.bucketed = true
 	clear(a.buckets[:])
@@ -181,7 +170,6 @@ func (a *widthAccumulator) activateBuckets(l *Layout) {
 			}
 		}
 	}
-	a.recomputeTotal()
 }
 
 func (a *widthAccumulator) sub(w float32) {
@@ -193,7 +181,6 @@ func (a *widthAccumulator) sub(w float32) {
 				a.buckets[b] = 0
 			}
 		}
-		a.recomputeTotal()
 		return
 	}
 	a.total -= float64(w)
@@ -214,7 +201,6 @@ func (a *widthAccumulator) replace(prevW, nextW float32) {
 		if nextW > 0 {
 			a.buckets[widthBucket(nextW)] += float64(nextW)
 		}
-		a.recomputeTotal()
 		return
 	}
 	a.total += float64(nextW) - float64(prevW)
@@ -246,21 +232,14 @@ func (l *Layout) Partition(budget, moreW float32, compactWidth func(groupIdx, it
 		return
 	}
 
-	// Normalize group spans defensively against mismatched BeginGroup/AddItem counts
-	// and reset fit state so repeated Partition calls on the same inputs stay idempotent.
+	// Reset decisions so repeated calls on the same input are idempotent.
 	keptItems := 0
 	keptGroups := 0
-	acc := widthAccumulator{bucketed: l.maxWidth >= exactRecomputeThreshold}
+	acc := widthAccumulator{bucketed: float64(l.maxWidth)*float64(totalItems) >= exactRecomputeThreshold}
 
 	for gi := range l.groups {
 		g := &l.groups[gi]
 		g.Folded = 0
-		if g.Start > totalItems {
-			g.Start = totalItems
-		}
-		if g.Start+g.Count > totalItems {
-			g.Count = totalItems - g.Start
-		}
 		if g.Count > 0 {
 			keptGroups++
 			keptItems += g.Count
@@ -274,7 +253,6 @@ func (l *Layout) Partition(budget, moreW float32, compactWidth func(groupIdx, it
 	if keptItems == 0 {
 		return
 	}
-	acc.recomputeTotal()
 
 	budget64 := float64(kernelbase.ClampNonNeg32(budget))
 	moreW64 := float64(kernelbase.ClampNonNeg32(moreW))
@@ -282,12 +260,23 @@ func (l *Layout) Partition(budget, moreW float32, compactWidth func(groupIdx, it
 	// Each adjacent pair takes an item gap. Crossing a nonempty group
 	// boundary adds a divider and one extra gap, regardless of which groups
 	// survived. Keep totals so folding each item costs constant time.
-	rowWidth := func() float64 {
-		return acc.total +
-			float64(max(0, keptItems-1))*float64(ItemGap) +
-			float64(max(0, keptGroups-1))*float64(groupGap-ItemGap)
+	fits := func(extra float64) bool {
+		gaps := float64(max(0, keptItems-1))*float64(ItemGap) + float64(max(0, keptGroups-1))*float64(groupGap-ItemGap)
+		if !acc.bucketed {
+			return acc.total+gaps+extra <= budget64
+		}
+		// Compare from large to small so a very wide item cannot
+		// swallow a gap or a second item at the budget boundary.
+		remaining := budget64
+		for i := len(acc.buckets) - 1; i >= 0; i-- {
+			remaining -= acc.buckets[i]
+			if remaining < 0 {
+				return false
+			}
+		}
+		return remaining >= gaps+extra
 	}
-	if rowWidth() <= budget64 {
+	if fits(0) {
 		return
 	}
 
@@ -308,11 +297,11 @@ func (l *Layout) Partition(budget, moreW float32, compactWidth func(groupIdx, it
 	}
 
 	fitsMore := func() bool {
-		width := rowWidth() + moreW64
+		width := moreW64
 		if keptItems > 0 {
 			width += float64(ItemGap)
 		}
-		return width <= budget64
+		return fits(width)
 	}
 
 	// Phase 1: Fold unpinned actions before compacting pinned labels.
@@ -345,14 +334,14 @@ func (l *Layout) Partition(budget, moreW float32, compactWidth func(groupIdx, it
 			}
 			l.items[flatIdx].Width = nextW
 			l.items[flatIdx].Compact = true
-			if !acc.bucketed && nextW >= exactRecomputeThreshold {
+			if !acc.bucketed && float64(nextW)*float64(keptItems) >= exactRecomputeThreshold {
 				acc.activateBuckets(l)
 			} else {
 				acc.replace(prevW, nextW)
 			}
 			// The trigger and its gap take space only after the first fold.
 			if l.foldedTotal == 0 {
-				if rowWidth() <= budget64 {
+				if fits(0) {
 					return
 				}
 			} else if fitsMore() {
