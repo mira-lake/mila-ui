@@ -59,9 +59,9 @@ func renderFileViewMarkdown(
 
 	var saveMD func(string)
 	if o.OnSave != nil {
-		saveMD = func(md string) {
+		saveMD = func(string) {
 			if ui.Untrack(readCanSave) {
-				state.saveMarkdown(docSig, &o, currentKey(), md)
+				state.saveDocument(&o, currentKey())
 			}
 		}
 	}
@@ -74,6 +74,9 @@ func renderFileViewMarkdown(
 			key := currentKey()
 			if ui.Untrack(readRO) || state.composing() || !state.ownsDocument(&o, key) {
 				return
+			}
+			if edited {
+				state.save.edited()
 			}
 			if o.OnSave != nil && prefs.AutoSave {
 				state.updateAutoSave(key, ui.Untrack(func() bool { return state.Markdown.Dirty() }), edited)
@@ -130,7 +133,7 @@ func renderFileViewMarkdown(
 			state.pauseAutoSave()
 		}, func(edited bool) {
 			state.preComposeMDSource = retainedCodePosition{}
-			changed(state.markdownText(), edited)
+			changed(readers.UntrackValue(func() string { return state.Markdown.Markdown() }), edited)
 			if state.reveal.pending(panelchrome.PeekPtr(docSig)) {
 				state.Refresh()
 			}
@@ -312,7 +315,7 @@ func renderFileViewStandard(
 	if (showCode || showsPreview) && o.OnSave != nil {
 		saveCode = func() {
 			if ui.Untrack(readCanSave) {
-				state.saveCode(docSig, &o, currentKey())
+				state.saveDocument(&o, currentKey())
 			}
 		}
 	}
@@ -600,6 +603,9 @@ func renderFileViewCodeEditor(
 		state.reveal.syncHighlightBuffer()
 		key := currentKey()
 		if !ui.Untrack(readRO) && !state.composing() && state.ownsDocument(&o, key) {
+			if edited {
+				state.save.edited()
+			}
 			if o.OnSave != nil && prefs.AutoSave {
 				state.updateAutoSave(key, buf.Modified(), edited)
 			}
@@ -670,6 +676,7 @@ func prepareFileView(state *ViewState, doc *Document, o ViewOptions) {
 		doc != nil && state.draft.path != doc.Path || ready && state.draft.kind != kind) {
 		state.Reset()
 	} else if rootChanged || scopeChanged {
+		state.save.queue = saveQueue{}
 		state.cancelAutoSave()
 		state.optionsMenuOpen, state.pathMenuOpen = false, false
 		if state.previewKey.active {
@@ -679,6 +686,7 @@ func prepareFileView(state *ViewState, doc *Document, o ViewOptions) {
 	}
 	state.documentRoot = rootPath
 	state.scopeKey = o.ScopeKey
+	state.save.reconcile(doc, &state.draft)
 	state.reveal.syncDocument(cmp.Or(o.ScopeKey, rootPath), doc, &state.Markdown)
 	if !ready {
 		state.optionsMenuOpen, state.pathMenuOpen = false, false
@@ -711,7 +719,7 @@ func prepareFileView(state *ViewState, doc *Document, o ViewOptions) {
 			state.restoreGen++
 			doc.loadMarkdown(&state.Markdown)
 			state.draft = key
-			state.saveFailed = false
+			state.save.queue = saveQueue{}
 			state.editorChanged()
 			state.cancelAutoSave()
 		}
@@ -776,7 +784,7 @@ func prepareFileView(state *ViewState, doc *Document, o ViewOptions) {
 		retireEditor(state.codeHandle)
 		state.Code.Buffer = doc.newCodeBuffer()
 		state.draft = key
-		state.saveFailed = false
+		state.save.queue = saveQueue{}
 		state.editorChanged()
 		state.cancelAutoSave()
 	}

@@ -31,6 +31,7 @@ Experimental workspace file browser, multi-file tab strip, editor, and standalon
 ## Key Contracts & Pitfalls
 
 - `Panel` and `View` load `Document.Draft` once per `(Path, Revision)`; keep saved `Content`/`Revision` and set `HasSource` for empty HTML/SVG. Give `Document.Reveal` a fresh `*filepanel.Location` per jump and keep it on refresh.
+- Both editors use `OnSave(req filepanel.SaveRequest, complete func(revision string, err error))`. Track `ID` per state, write `Content` to `Path` against `Revision`, then call that request’s completion once on the UI thread. Pass the new revision (empty if unchanged) and nil for success. Later edits stay dirty. A non-nil error pauses auto-save for the unchanged draft. A matching snapshot alone never confirms a write.
 - Retain the latest `Options.OnDraftChange` reader per path (release on nil/close; omit `OnChange` to avoid per-keystroke full-buffer copies).
 - `Panel` splits side-by-side at `>= 520` DIP (swapping to an inline tree below `520` DIP while preserving `Prefs.TreeClosed`), shortens Row 2 paths from leading directories while keeping full-path copy/tooltip payloads, binds `Cmd/Ctrl+P/W`, `Shift+Y`, `Alt+C`, `Shift+Alt+C`, flushes `Prefs.AutoSave` on switch, and syncs `Prefs.Editor` across `State.Code` and `State.Markdown` source mode.
 - `ViewOptions.RetainOnUnmount` preserves drafts, undo, cursor, selection, and scroll across tab unmounts (`Reveal` wins). Keep `ViewOptions.ScopeKey` stable across workspace directory moves.

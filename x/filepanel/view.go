@@ -33,7 +33,6 @@ type ViewState struct {
 	documentRoot string
 	scopeKey     string
 	draft        docSyncKey
-	saveFailed   bool
 	docGen       *ui.Signal[uint64]
 	previewKey   fileViewPreviewKey
 	previewGen   uint64
@@ -438,7 +437,7 @@ func (s *ViewState) discardDocument() {
 	hadMarkdown := s.draft.kind == KindMarkdown
 	s.clearRetainedPositions()
 	s.draft = docSyncKey{}
-	s.saveFailed = false
+	s.save.queue = saveQueue{}
 	s.documentRoot = ""
 	s.scopeKey = ""
 	s.Code.Buffer = nil
@@ -512,10 +511,11 @@ type ViewOptions struct {
 	OnChange func(path, content string)
 	// OnLink receives Markdown links for host navigation. With no handler they are inert.
 	OnLink func(target string)
-	// OnSave runs for explicit and debounced saves. Returning normally
-	// acknowledges the text if the same editor and document are still current.
-	// Publish Document.Error synchronously on failure to retain the draft.
-	OnSave func(path, content string)
+	// OnSave requests persistence of req.Content. Call complete once on the UI
+	// thread with the new revision (empty if unchanged) and nil, or with a
+	// non-nil error to keep the draft and pause auto-save until the next edit
+	// or retry. Returning alone leaves the save pending. Stale replies are ignored.
+	OnSave func(req SaveRequest, complete func(revision string, err error))
 	// OnCopyPath optionally observes clipboard writes from the path Copy menu.
 	OnCopyPath func(value string)
 	// RenderHTML optionally renders custom HTML preview content when PreviewMode is true.
@@ -657,7 +657,7 @@ func View(state *ViewState, doc *ui.Signal[*Document], o ViewOptions) ui.Element
 	readAutoSaveActive := func() bool {
 		d := readDoc()
 		state.documentGeneration().Get()
-		return prefs.AutoSave && !state.saveFailed && readCanSave() && d.ready() && state.draft == (docSyncKey{path: d.Path, revision: d.Revision, kind: resolveDocumentKind(d)})
+		return prefs.AutoSave && !state.save.queue.failed && readCanSave() && d.ready() && state.draft == (docSyncKey{path: d.Path, revision: d.Revision, kind: resolveDocumentKind(d)})
 	}
 
 	branchSig := ui.NewSignal(fileViewBranchKey{}).OwnedWrite()
@@ -673,24 +673,22 @@ func View(state *ViewState, doc *ui.Signal[*Document], o ViewOptions) ui.Element
 		ro := readers.PeekBool(o.ReadOnly) || d.ReadOnly
 		canSave := !ro && o.OnSave != nil
 		key := docSyncKey{path: d.Path, revision: d.Revision, kind: kind}
-		if kind == KindMarkdown {
-			dirty := ui.Untrack(func() bool { return state.Markdown.Dirty() })
-			if state.autoSaveReady(key, prefs.AutoSave, canSave, dirty) {
-				state.saveMarkdown(doc, &o, key, state.markdownText())
-			}
-			return
-		}
-
 		dirty := state.Code.Buffer != nil && state.Code.Buffer.Modified()
+		if kind == KindMarkdown {
+			dirty = ui.Untrack(func() bool { return state.Markdown.Dirty() })
+		}
 		if state.autoSaveReady(key, prefs.AutoSave, canSave, dirty) {
-			state.saveCode(doc, &o, key)
+			state.saveDocument(&o, key)
 		}
 	}
 
 	root := panelchrome.PanelFrame()
 	gate := overlay.TrackAvailability(root, nil, nil)
 	state.reveal.bindHost(c, tokens, gate)
-	state.save.bindHost(gate)
+	state.save.bindHost(gate, &state.updates, func(key docSyncKey) bool {
+		d := panelchrome.PeekPtr(doc)
+		return state.ownsDocument(&o, key) && key.matchesDocument(d)
+	})
 	// Observe a mark while a revision or save is waiting. The input method
 	// can clear its mark just before delivering committed text in the same
 	// event. Let the editor finish that edit before retrying the revision.

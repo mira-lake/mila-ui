@@ -1,6 +1,7 @@
 package gallery
 
 import (
+	"context"
 	"fmt"
 	"path"
 	"slices"
@@ -545,14 +546,14 @@ func (m *threadInfoFilesModel) change(path, content string) {
 	}
 }
 
-func (m *threadInfoFilesModel) save(filePath, content string) {
+func (m *threadInfoFilesModel) save(filePath, content string) bool {
 	rec := m.files[filePath]
 	if rec == nil || m.ReadOnly.Peek() || rec.readOnly || rec.binary {
-		return
+		return false
 	}
 	// Switching tabs can flush the outgoing document's pending auto-save.
 	if filePath != m.ActivePath && (rec.draft == nil || *rec.draft != content) {
-		return
+		return false
 	}
 	wasModified := rec.changed()
 	rec.content = content
@@ -576,6 +577,7 @@ func (m *threadInfoFilesModel) save(filePath, content string) {
 		m.rev.Set(m.rev.Peek() + 1)
 	}
 	m.State.Refresh()
+	return true
 }
 
 func (rec *galleryFileEntry) snapshot() *filepanel.Document {
@@ -681,8 +683,14 @@ func renderThreadInfoFilesPanel(m *threadInfoFilesModel, available, height float
 			OnOpenInTab:  func(fp string) { m.Feedback.Set("open in tab " + fp) },
 			OnCopyPath:   func(value string) { m.Feedback.Set("copy " + value) },
 			OnChange:     m.change,
-			OnSave:       m.save,
-			OnLink:       func(target string) { m.Feedback.Set("link " + target) },
+			OnSave: func(req filepanel.SaveRequest, complete func(string, error)) {
+				if !m.save(req.Path, req.Content) {
+					complete("", context.Canceled)
+					return
+				}
+				complete(fmt.Sprintf("r%d", m.files[req.Path].revision), nil)
+			},
+			OnLink: func(target string) { m.Feedback.Set("link " + target) },
 		}).Key("thread-files")
 	})
 }

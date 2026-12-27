@@ -19,7 +19,10 @@ func TestDocumentTransitionRichComposition(t *testing.T) {
 	var st filepanel.State
 	var saved []string
 	data := filepanel.Data{Document: &filepanel.Document{Path: "a.md", Content: "a"}}
-	tt := newFilesTester(t, &st, &data, &filepanel.Options{Prefs: &filepanel.Prefs{TreeClosed: true, AutoSave: true}, OnSave: func(_, v string) { saved = append(saved, v) }}, theme.AppearanceLight, 760, 560, "en")
+	tt := newFilesTester(t, &st, &data, &filepanel.Options{Prefs: &filepanel.Prefs{TreeClosed: true, AutoSave: true}, OnSave: func(req filepanel.SaveRequest, complete func(string, error)) {
+		saved = append(saved, req.Content)
+		complete("", nil)
+	}}, theme.AppearanceLight, 760, 560, "en")
 	clickEditorBody(t, tt, "a.md")
 	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Type("B")
@@ -55,7 +58,10 @@ func TestDocumentTransitionSourceComposition(t *testing.T) {
 	prefs := &filepanel.Prefs{AutoSave: true, DisablePreview: true}
 	doc := ui.NewSignal(&filepanel.Document{Path: "a.svg", Content: "a", Image: icons.Image()})
 	tt := panelTester(t, func() {
-		filepanel.View(&st, doc, filepanel.ViewOptions{Prefs: prefs, OnSave: func(_, v string) { saved = append(saved, v) }})
+		filepanel.View(&st, doc, filepanel.ViewOptions{Prefs: prefs, OnSave: func(req filepanel.SaveRequest, complete func(string, error)) {
+			saved = append(saved, req.Content)
+			complete("", nil)
+		}})
 	}, 760, 560)
 	tt.Frame()
 	clickEditorBody(t, tt, "a.svg")
@@ -91,7 +97,10 @@ func TestDocumentTransitionDisabled(t *testing.T) {
 	doc := ui.NewSignal(&filepanel.Document{Path: "a.go", Content: "a"})
 	tt := panelTester(t, func() {
 		ui.Column().Disabled(disabled.Get).Children(func() {
-			filepanel.View(&st, doc, filepanel.ViewOptions{Prefs: &filepanel.Prefs{AutoSave: true}, OnSave: func(_, v string) { saves++ }})
+			filepanel.View(&st, doc, filepanel.ViewOptions{Prefs: &filepanel.Prefs{AutoSave: true}, OnSave: func(req filepanel.SaveRequest, complete func(string, error)) {
+				saves++
+				complete("", nil)
+			}})
 		})
 	}, 760, 560)
 	tt.Frame()

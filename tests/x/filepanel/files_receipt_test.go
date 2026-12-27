@@ -43,7 +43,7 @@ func TestFilesRichCompositionProtectsDocument(t *testing.T) {
 	var state filepanel.State
 	const path = "docs/review.md"
 	data := filepanel.Data{Document: &filepanel.Document{Path: path, Revision: "1", Content: "# Title\n"}}
-	opts := filepanel.Options{Width: 760, Prefs: &filepanel.Prefs{TreeClosed: true}, OnSave: func(string, string) { t.Fatal("unexpected save") }}
+	opts := filepanel.Options{Width: 760, Prefs: &filepanel.Prefs{TreeClosed: true}, OnSave: func(req filepanel.SaveRequest, complete func(string, error)) { t.Fatal("unexpected save") }}
 	tt := newFilesTester(t, &state, &data, &opts, theme.AppearanceLight, 760, 600, "en")
 	clickEditorBody(t, tt, path)
 	tt.Compose("wen", 3)
@@ -150,11 +150,15 @@ func checkDraftAfterSave(t *testing.T, mode, scenario string) {
 	}
 	var draft func() string
 	var edits, saves int
+	var receipts []func(string, error)
 	data := filepanel.Data{Document: &filepanel.Document{Path: path, Revision: "1", Content: initial}}
 	opts := filepanel.Options{
 		Width: 760, Prefs: &filepanel.Prefs{TreeClosed: true},
 		OnChange: func(string, string) { edits++ },
-		OnSave:   func(string, string) { saves++ },
+		OnSave: func(req filepanel.SaveRequest, complete func(string, error)) {
+			saves++
+			receipts = append(receipts, complete)
+		},
 		OnDraftChange: func(p string, read func() string) {
 			if p != path {
 				t.Fatalf("draft assigned to %q", p)
@@ -178,6 +182,7 @@ func checkDraftAfterSave(t *testing.T, mode, scenario string) {
 		tt.Type("C")
 		tt.Key(ui.Cmd, ui.KeyS)
 		tt.Key(0, ui.KeyBackspace)
+		receipts[0]("2", nil)
 		publish(&filepanel.Document{Path: path, Revision: "2", Content: "B"})
 		if saves != 2 || draft != nil || state.HasUnsavedChanges(path) {
 			t.Fatal("the first receipt should clear the matching draft")
@@ -204,6 +209,7 @@ func checkDraftAfterSave(t *testing.T, mode, scenario string) {
 	}
 	before := edits
 	doc := &filepanel.Document{Path: path, Revision: "3", Content: saved}
+	receipts[len(receipts)-1]("3", nil)
 	publish(doc)
 	if draft == nil || draft() != retained || edits != before {
 		t.Fatalf("receipt must restore the draft %q without reporting a user edit", retained)
@@ -266,12 +272,14 @@ func TestFilesSaveAcknowledgement(t *testing.T) {
 			var edits, saves []string
 			opts := filepanel.Options{Width: 760, Prefs: &prefs,
 				OnChange: func(p, text string) { edits = append(edits, text) },
-				OnSave: func(p, text string) {
+				OnSave: func(req filepanel.SaveRequest, complete func(string, error)) {
+					p, text := req.Path, req.Content
 					if p != data.Document.Path {
 						t.Fatalf("unexpected save for %s", p)
 					}
 					saves = append(saves, text)
 					data.Document = &filepanel.Document{Path: p, Revision: strconv.Itoa(len(saves) + 1), Content: text}
+					complete(data.Document.Revision, nil)
 					state.Refresh()
 				},
 			}
@@ -334,11 +342,13 @@ func filesSaveTester(t *testing.T, path, initial string, auto bool) (*fileInputW
 	data := filepanel.Data{RootPath: "first", Document: &filepanel.Document{Path: path, Revision: "1", Content: initial}}
 	opts := filepanel.Options{Width: 760, Prefs: &filepanel.Prefs{TreeClosed: true, AutoSave: auto},
 		OnChange: func(_, text string) { w.changes = append(w.changes, text) },
-		OnSave: func(p, text string) {
+		OnSave: func(req filepanel.SaveRequest, complete func(string, error)) {
+			p, text := req.Path, req.Content
 			if p != path {
 				t.Fatalf("save sent to %q", p)
 			}
 			w.saves = append(w.saves, text)
+			w.complete = append(w.complete, complete)
 		},
 	}
 	w.Tester = newFilesTester(t, &w.panel, &data, &opts, theme.AppearanceLight, 760, 600, "en")
@@ -373,6 +383,7 @@ func TestFilesLateSaveBaseline(t *testing.T) {
 			w.Type("B")
 			w.Key(ui.Cmd, ui.KeyS)
 			w.Type("X")
+			w.complete[0]("2", nil)
 			publish("2", "B")
 			check("BX", true)
 			w.Key(0, ui.KeyBackspace)
@@ -396,6 +407,7 @@ func TestFilesLateSaveBaseline(t *testing.T) {
 				w.Key(ui.Cmd, ui.KeyS)
 				w.Key(ui.Cmd, ui.KeyA)
 				w.Type("A")
+				w.complete[0]("2", nil)
 				publish("2", "B")
 				if auto {
 					w.Advance(time.Second)
@@ -414,6 +426,7 @@ func TestFilesLateSaveBaseline(t *testing.T) {
 			w.Type("B")
 			w.Key(ui.Cmd, ui.KeyS)
 			w.Type("X")
+			w.complete[0]("2", nil)
 			publish("2", "B")
 			w.Key(ui.Cmd, ui.KeyA)
 			w.Type("A")
@@ -443,8 +456,9 @@ func TestFilesOverlappingSaves(t *testing.T) {
 				w.Type("Y")
 				w.Key(ui.Shift, ui.KeyLeft)
 				sel := w.source.Selection()
-				ack := func(rev, text string) {
+				ack := func(i int, rev, text string) {
 					t.Helper()
+					w.complete[i](rev, nil)
 					publish(rev, text)
 					if w.source.Buffer != buf || w.source.Buffer.String() != "submittedXY" || !w.source.Focused() ||
 						!buf.CanUndo() || w.source.Selection() != sel || w.source.SelectedText() != "Y" {
@@ -452,9 +466,9 @@ func TestFilesOverlappingSaves(t *testing.T) {
 					}
 				}
 				if order == "ordered" {
-					ack("z", "submitted")
+					ack(0, "z", "submitted")
 				}
-				ack("a", "submittedX")
+				ack(1, "a", "submittedX")
 				w.expect(t, []string{"submitted", "submittedX", "submittedXY"}, []string{"submitted", "submittedX"})
 				if order == "ordered" {
 					w.Key(ui.Cmd, ui.KeyZ)
@@ -483,12 +497,14 @@ func TestFilesSaveAcknowledgementAfterTyping(t *testing.T) {
 			w.expect(t, []string{"submitted"}, []string{"submitted"})
 			buf := w.source.Buffer
 			w.Type(" newer")
+			w.complete[0]("2", nil)
 			publish("2", w.saves[0])
 			if w.source.Buffer != buf || !buf.Modified() || buf.String() != "submitted newer" || !buf.CanUndo() || !w.source.Focused() {
 				t.Fatalf("late save replaced newer input, same=%t dirty=%t text=%q undo=%t focus=%t", w.source.Buffer == buf, buf.Modified(), buf.String(), buf.CanUndo(), w.source.Focused())
 			}
 			w.Key(ui.Cmd, ui.KeyS)
 			w.expect(t, []string{"submitted", "submitted newer"}, []string{"submitted", "submitted newer"})
+			w.complete[1]("3", nil)
 			publish("3", w.saves[1])
 			if w.source.Buffer != buf || buf.Modified() || !buf.CanUndo() || !w.source.Focused() {
 				t.Fatal("matching manual save did not confirm in place")
@@ -516,9 +532,11 @@ func TestFilesAutoSaveAfterPartialReceipt(t *testing.T) {
 				w.Key(ui.Cmd, ui.KeyS)
 				w.Key(ui.Cmd, ui.KeyA)
 				w.Key(0, ui.KeyBackspace)
+				w.complete[0]("2", nil)
 				publish("2", "B")
 				w.Advance(time.Second)
 				w.expect(t, append(changes, ""), []string{"B", second, ""})
+				w.complete[2]("3", nil)
 				publish("3", "")
 				w.Advance(time.Second)
 				if w.source.Buffer.Modified() || len(w.saves) != 3 {
@@ -532,6 +550,7 @@ func TestFilesAutoSaveAfterPartialReceipt(t *testing.T) {
 			w.Key(ui.Cmd, ui.KeyS)
 			w.Type("C")
 			w.Key(ui.Cmd, ui.KeyS)
+			w.complete[0]("2", nil)
 			publish("2", "B")
 			w.Advance(time.Second)
 			w.expect(t, []string{"B", "BC"}, []string{"B", "BC"})
@@ -542,13 +561,19 @@ func TestFilesAutoSaveAfterPartialReceipt(t *testing.T) {
 func TestFilesPartialReceiptBeforeSwitch(t *testing.T) {
 	var state filepanel.State
 	var saves []string
+	var first func(string, error)
 	data := ui.NewSignal(&filepanel.Data{Document: &filepanel.Document{Path: "doc.go", Revision: "1"}})
 	tt := panelTester(t, func() {
 		filepanel.Panel(&state, data, filepanel.Options{
 			Width: 760, Prefs: &filepanel.Prefs{TreeClosed: true, AutoSave: true},
-			OnSave: func(path, text string) {
+			OnSave: func(req filepanel.SaveRequest, complete func(string, error)) {
+				path, text := req.Path, req.Content
 				saves = append(saves, text)
+				if len(saves) == 1 {
+					first = complete
+				}
 				if len(saves) == 2 {
+					first("2", nil)
 					data.Set(&filepanel.Data{Document: &filepanel.Document{Path: path, Revision: "2", Content: "B"}})
 				}
 			},
@@ -582,6 +607,7 @@ func TestFilesReceiptDuringReconversion(t *testing.T) {
 			}
 			w.Key(ui.Cmd, ui.KeyA)
 			w.Compose(draft, 1)
+			w.complete[0]("2", nil)
 			publish("2", "B")
 			w.Type(draft)
 			w.Advance(time.Second)
@@ -605,6 +631,7 @@ func TestFilesReceiptBeforeReset(t *testing.T) {
 			w.Key(ui.Cmd, ui.KeyS)
 			w.Key(ui.Cmd, ui.KeyS)
 			w.Compose("pending", 7)
+			w.complete[0]("2", nil)
 			publish("2", "B")
 			w.panel.Reset()
 			if buf := w.source.Buffer; buf.String() != "B" || buf.Modified() {
@@ -613,6 +640,7 @@ func TestFilesReceiptBeforeReset(t *testing.T) {
 			w.Advance(time.Second)
 			w.expect(t, []string{"B"}, []string{"B", "B"})
 			buf := w.source.Buffer
+			w.complete[1]("3", nil)
 			publish("3", "B")
 			if w.source.Buffer == buf {
 				t.Fatal("reset retained a pending receipt")
@@ -630,7 +658,9 @@ func TestFilesSaveDuringComposition(t *testing.T) {
 			w.Key(ui.Cmd, ui.KeyS)
 			w.Key(ui.Cmd, ui.KeyS)
 			w.Compose("preedit", 7)
+			w.complete[0]("2", nil)
 			publish("2", "B")
+			w.complete[1]("3", nil)
 			publish("3", "B")
 			w.Advance(time.Second)
 			if w.source.Buffer != buf || !w.source.Focused() || buf.String() != "Bpreedit" || !buf.Modified() {
@@ -663,6 +693,7 @@ func TestFilesRichAutoSaveAfterUndo(t *testing.T) {
 	if md.Dirty() || md.Markdown() != "" {
 		t.Fatal("undo did not return to the original baseline")
 	}
+	w.complete[0]("2", nil)
 	publish("2", "draft")
 	if !md.Dirty() || !md.CanRedo() {
 		t.Fatal("late receipt lost the rich undo position")
@@ -673,6 +704,7 @@ func TestFilesRichAutoSaveAfterUndo(t *testing.T) {
 	if len(w.saves) != 2 || w.saves[0] != "draft" || w.saves[1] != "" {
 		t.Fatalf("mode change lost the reverted draft: %q", w.saves)
 	}
+	w.complete[1]("3", nil)
 	publish("3", "")
 	md.SetMode(markdowneditor.ModeRich)
 	w.Frame()
@@ -695,6 +727,7 @@ func TestFilesRichSaveBaseline(t *testing.T) {
 	doc.BreakUndoCoalescing()
 	doc.InsertText(" second")
 	w.Frame()
+	w.complete[0]("2", nil)
 	publish("2", "first")
 	if md.Document() != doc || !md.Dirty() || md.Markdown() != "first second" {
 		t.Fatal("late save replaced the rich draft")
@@ -762,7 +795,9 @@ func TestFilesComposingRefreshAndCancel(t *testing.T) {
 	doc := &filepanel.Document{Path: "doc.go", Revision: "1"}
 	data := filepanel.Data{Document: doc}
 	var saves, edits []string
-	opts := filepanel.Options{Width: 760, Prefs: &filepanel.Prefs{TreeClosed: true, AutoSave: true}, OnSave: func(_, s string) { saves = append(saves, s) }, OnChange: func(_, s string) { edits = append(edits, s) }}
+	opts := filepanel.Options{Width: 760, Prefs: &filepanel.Prefs{TreeClosed: true, AutoSave: true}, OnSave: func(req filepanel.SaveRequest, complete func(string, error)) {
+		saves = append(saves, req.Content)
+	}, OnChange: func(_, s string) { edits = append(edits, s) }}
 	tt := newFilesTester(t, &state, &data, &opts, theme.AppearanceLight, 760, 600, "en")
 	clickEditorBody(t, tt, doc.Path)
 	tt.Compose("marked", 6)
@@ -808,12 +843,14 @@ func TestFilesRestoreEmptyDraftAndConfirmSave(t *testing.T) {
 			var changes, saves int
 			opts := filepanel.Options{Width: 760, Prefs: &filepanel.Prefs{TreeClosed: true},
 				OnChange: func(string, string) { changes++ },
-				OnSave: func(p, content string) {
+				OnSave: func(req filepanel.SaveRequest, complete func(string, error)) {
+					p, content := req.Path, req.Content
 					if p != path || content != "" {
 						t.Fatalf("saved %q to %q", content, p)
 					}
 					saves++
 					data.Document = &filepanel.Document{Path: path, Revision: "2", Content: content}
+					complete("2", nil)
 					state.Refresh()
 				},
 			}

@@ -11,7 +11,13 @@
 
 ## Ownership and boundaries
 
-Keep the last saved text in `Document.Content` and its version in `Revision`. To resume unsaved work, set `Document.Draft` to a pointer to an immutable string. A pointer to `""` restores an empty draft. A nil pointer loads the saved text. The editor reads the draft once on load. Confirm a save with the new content and revision. Clear only the draft that was saved.
+Keep the last saved text in `Document.Content` and its version in `Revision`. To resume unsaved work, set `Document.Draft` to a pointer to an immutable string. A pointer to `""` restores an empty draft. A nil pointer loads the saved text. The editor reads the draft once on load. Clear only the draft that was saved.
+
+Both editors call `OnSave(req filepanel.SaveRequest, complete func(revision string, err error))`. Write `req.Content` to `req.Path` against the base version `req.Revision`. Each state assigns increasing `req.ID` values, even across resets. Keep each completion with its own write and serialize writes to the same file.
+
+Call the completion once on the UI thread, synchronously or via `Window.Update`. On success call `complete(newRevision, nil)` and publish the saved content and revision in order. Pass an empty revision if unchanged. Only the submitted snapshot becomes clean. Returning from the callback or publishing matching text alone leaves the write pending. A successful write supersedes earlier requests. Duplicate replies and replies after reset or a document switch are ignored.
+
+For failure, cancellation or rejection, call `complete("", err)` with a non-nil error and report the problem in the host. Only that attempt is withdrawn. Auto-save pauses for the unchanged draft until the next edit, explicit retry or re-enabling auto-save. Leave `OnSave` nil to disable saving.
 
 For multiple open files, keep the latest `Options.OnDraftChange` reader by path. Use it to populate `Document.Draft` on reopen. Release it on nil or close. Each edit and each acknowledged save of the active file reports the current draft. A nil reader means the text matches the saved version. If a save completes after the user undoes that edit, the earlier text becomes a draft again. Save acknowledgments never trigger `OnChange`. Leave `OnChange` unset to avoid copying the whole code buffer on each keystroke.
 
@@ -35,7 +41,7 @@ For live data, pass a caller-owned `*ui.Signal[*Data]` or `*ui.Signal[*Document]
 
 ## Implementation
 
-- Public package: [x/filepanel](../../x/filepanel/doc.go) (`doc.go`, `types.go`, `prefs.go`, `panel.go`, `tabs.go`, `toolbar.go`, `tree.go`, `viewer.go`, `options.go`, `view.go`, `view_render.go`, `save.go`, `ime.go`, `location.go`)
+- Public package: [x/filepanel](../../x/filepanel/doc.go) (`doc.go`, `types.go`, `prefs.go`, `panel.go`, `tabs.go`, `toolbar.go`, `tree.go`, `viewer.go`, `options.go`, `view.go`, `view_render.go`, `save.go`, `save_queue.go`, `ime.go`, `location.go`)
 - Black-box tests: [tests/x/filepanel](../../tests/x/filepanel/files_test.go)
 - Gallery example: [internal/gallery/threadinfo_files.go](../../internal/gallery/threadinfo_files.go)
 - Standalone examples: [examples/filepanel](../../examples/filepanel/filepanel.go)

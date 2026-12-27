@@ -186,6 +186,9 @@ func renderFilesMarkdownViewer(
 			return
 		}
 		dirty := state.syncMarkdownBaseline()
+		if edited {
+			state.save.edited()
+		}
 		if edited && state.PreviewPath == docPath {
 			state.PreviewPath = ""
 		}
@@ -205,11 +208,11 @@ func renderFilesMarkdownViewer(
 	var onSave func(string)
 	if o.OnSave != nil {
 		cb := o.OnSave
-		onSave = func(md string) {
+		onSave = func(string) {
 			if snapReader.Peek().readOnly {
 				return
 			}
-			state.saveDocument(state.mdSyncedKey, md, cb)
+			state.saveDocument(state.mdSyncedKey, cb)
 		}
 	}
 
@@ -267,7 +270,7 @@ func renderFilesCodeViewer(
 				return
 			}
 			if !state.composing() && state.Code.Buffer != nil {
-				state.saveDocument(state.codeSyncedKey, state.Code.Buffer.String(), onSave)
+				state.saveDocument(state.codeSyncedKey, onSave)
 			}
 		}
 	}
@@ -319,9 +322,12 @@ func renderFilesCodeViewer(
 
 		state.watchCode(&state.Code, codeEl, func() { state.cancelAutoSave() }, func(buf *editor.Buffer, edited bool) {
 			state.reveal.syncHighlightBuffer()
-			dirty := state.syncCodeBaseline()
+			dirty := state.codeDirty()
 			ro := snapReader.Peek().readOnly
 			if !ro {
+				if edited {
+					state.save.edited()
+				}
 				if edited && state.PreviewPath == docPath {
 					state.PreviewPath = ""
 				}

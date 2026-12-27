@@ -150,7 +150,8 @@ func TestEmptyPreviewSourceKeepsUndo(t *testing.T) {
 				source := ui.NewSignal(doc)
 				data := ui.NewSignal(&filepanel.Data{Document: doc})
 				saves := 0
-				save := func(p, text string) {
+				save := func(req filepanel.SaveRequest, complete func(string, error)) {
+					p, text := req.Path, req.Content
 					if p != path || text != "" {
 						t.Fatalf("unexpected save to %q: %q", p, text)
 					}
@@ -160,9 +161,11 @@ func TestEmptyPreviewSourceKeepsUndo(t *testing.T) {
 					next.Image = nil
 					if standalone {
 						source.Set(&next)
+						complete("", nil)
 					} else {
 						next.Revision = "2"
 						data.Set(&filepanel.Data{Document: &next})
+						complete(next.Revision, nil)
 					}
 				}
 				tt := panelTester(t, func() {

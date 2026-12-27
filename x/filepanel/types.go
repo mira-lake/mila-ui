@@ -93,11 +93,9 @@ func (doc *Document) display(kind Kind) threadcore.FileDisplay {
 type Document struct {
 	// Path is the literal workspace path displayed in the header and reported in callbacks.
 	Path string
-	// Revision identifies the current content version. Changing Path or Revision
-	// reloads the document. In Panel, a new revision matching a pending
-	// OnSave on the same path and kind keeps the editor and undo history.
-	// Publish saves in order. A match consumes the first matching request
-	// and any earlier requests omitted by the host.
+	// Revision identifies the current content version. Pass a new revision
+	// to the save completion when publishing the saved Content to preserve
+	// the editor and undo history.
 	Revision string
 	// Content holds the UTF-8 document text for Markdown, Code, HTML, or text-backed
 	// image files (such as SVG).
@@ -225,9 +223,7 @@ type State struct {
 	dualModeSel          string
 
 	save             savePipeline
-	submitted        *pendingSaves
 	outgoingWritable bool
-	codeBaseline     *string
 
 	syncedRootPath     string
 	syncedTreeFilter   bool
@@ -343,9 +339,11 @@ type Options struct {
 	OnDraftChange func(path string, read func() string)
 	// OnLink receives Markdown links for host navigation. With no handler they are inert.
 	OnLink func(target string)
-	// OnSave reports a save intent. Publish a new Revision with matching
-	// Content to acknowledge it. An unconfirmed save leaves the draft dirty.
-	OnSave func(path, content string)
+	// OnSave requests persistence of req.Content. Call complete once on the UI
+	// thread with the new revision (empty if unchanged) and nil, or with a
+	// non-nil error to keep the draft and pause auto-save until the next edit
+	// or retry. Returning alone leaves the save pending. Stale replies are ignored.
+	OnSave func(req SaveRequest, complete func(revision string, err error))
 	// OnReadDir forwards lazy directory expansion requests from the embedded FileTree.
 	OnReadDir func(filetree.FileTreeRead)
 	// OnRefresh forwards refresh requests from the embedded FileTree.
@@ -393,11 +391,8 @@ func (s *State) retireRoot() {
 		if s.hasMDSynced && s.Markdown.SourceState().Buffer != nil {
 			s.syncMarkdownBaseline()
 		}
-		if s.codeBaseline != nil {
-			s.syncCodeBaseline()
-		}
 	}
-	s.submitted = nil
+	s.save.queue = saveQueue{}
 	s.Tree.CancelReads()
 	s.hasSyncedTree = false
 	s.pendingPreview = ""
@@ -618,7 +613,6 @@ func syncFilesDocument(state *State, rootPath string, doc *Document, kind Kind, 
 func (s *State) clearCodeBuffer() {
 	s.hasCodeSynced = false
 	s.codeSyncedKey = docSyncKey{}
-	s.codeBaseline = nil
 	if !s.codeMounted {
 		codechrome.ReleaseDetachedMark(&s.Code)
 	}
@@ -658,7 +652,6 @@ func ensureFilesCodeBuffer(state *State, doc *Document, key docSyncKey) {
 	}
 	buf := doc.newCodeBuffer()
 	state.Code.Buffer = buf
-	state.codeBaseline = nil
 	state.codeSyncedKey = key
 	state.hasCodeSynced = true
 	state.codeLoadGen++

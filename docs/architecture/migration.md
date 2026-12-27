@@ -28,6 +28,7 @@ Pass that signal to `toggle.Switch` and read its value in dependent bindings.
 
 | Previous API | Current usage |
 | --- | --- |
+| `filepanel.Options.OnSave` and `filepanel.ViewOptions.OnSave` taking two strings | Accept `req filepanel.SaveRequest` and `complete func(revision string, err error)`. Write `req.Content` to `req.Path` against `req.Revision`. Call the request’s completion once on the UI thread, passing the new revision (empty if unchanged) or a non-nil error. Returning or publishing a snapshot alone leaves the save pending. |
 | `notification.State.Close(c, id)` | Call `Dismiss(id)` for one notice or `DismissAll()` for the active stack. |
 | `Presentation(c, state)` in `ui/status` | Read the localized label with `state.Text()`, the icon with `state.Glyph()`, and its color with `state.Color(tok)`. |
 | Dropzone `OnChange` receiving full items | Accept `[]dropzone.ItemSummary` and fetch bytes on demand with `state.ItemData(id)`. |

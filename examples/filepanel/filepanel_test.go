@@ -39,7 +39,7 @@ func TestFilePanelExamplesSmoke(t *testing.T) {
 					func(filepanel.Prefs) {},
 					func(string) {}, func(string) {}, func([]string) {},
 					func(string) {}, func(string) {},
-					func(string, string) {}, func(string, string) {}, func(string) {},
+					func(string, string) {}, func(filepanel.SaveRequest, func(string, error)) {}, func(string) {},
 				)
 			})
 		}, 960, 640)
@@ -65,7 +65,7 @@ func TestFilePanelExamplesSmoke(t *testing.T) {
 		tt := ui.NewTester(func() {
 			theme.AdoptAppearance(app)
 			ui.Column().Style(style.Size(style.Fill)).Children(func() {
-				filepanelexamples.StandaloneFileView(&state, &prefs, doc, func(filepanel.Prefs) {}, func(string, string) {})
+				filepanelexamples.StandaloneFileView(&state, &prefs, doc, func(filepanel.Prefs) {}, func(filepanel.SaveRequest, func(string, error)) {})
 			})
 		}, 760, 520)
 		defer tt.Close()

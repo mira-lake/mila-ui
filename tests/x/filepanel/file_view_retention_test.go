@@ -44,7 +44,9 @@ func TestFileViewRetainsSeparateTabDrafts(t *testing.T) {
 					filepanel.View(state, source, filepanel.ViewOptions{
 						RetainOnUnmount: true,
 						Prefs:           &prefs,
-						OnSave:          func(string, string) { t.Fatal("switching tabs saved a draft") },
+						OnSave: func(req filepanel.SaveRequest, complete func(string, error)) {
+							t.Fatal("switching tabs saved a draft")
+						},
 					})
 				}
 			}
@@ -149,7 +151,11 @@ func TestFileViewDraftBindingFollowsEditor(t *testing.T) {
 		ui.Show(show.Get, func() {
 			filepanel.View(&state, doc, filepanel.ViewOptions{
 				RetainOnUnmount: true,
-				OnSave:          func(_ string, text string) { saved = text },
+				OnSave: func(req filepanel.SaveRequest, complete func(string, error)) {
+					text := req.Content
+					saved = text
+					complete("", nil)
+				},
 			})
 		})
 	}, 800, 560, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
@@ -247,7 +253,11 @@ func TestFileViewRetainedUnmountReleasesHost(t *testing.T) {
 						Prefs:           &prefs,
 						RootPath:        root.Get,
 						OnChange:        func(p, text string) { changes = append(changes, id+" "+p+" "+text) },
-						OnSave:          func(p, text string) { saves = append(saves, id+" "+p+" "+text) },
+						OnSave: func(req filepanel.SaveRequest, complete func(string, error)) {
+							p, text := req.Path, req.Content
+							saves = append(saves, id+" "+p+" "+text)
+							complete("", nil)
+						},
 					})
 				})
 			}, 720, 420, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
@@ -337,7 +347,9 @@ func TestFileViewWorkspaceMoves(t *testing.T) {
 				ui.Show(show.Get, func() {
 					filepanel.View(&state, source, filepanel.ViewOptions{
 						RetainOnUnmount: true, RootPath: root.Get, ScopeKey: scope, Prefs: &prefs,
-						OnSave: func(string, string) { t.Fatal("pending save followed a move") },
+						OnSave: func(req filepanel.SaveRequest, complete func(string, error)) {
+							t.Fatal("pending save followed a move")
+						},
 					})
 				})
 			}, 720, 420, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
@@ -388,7 +400,10 @@ func TestFileViewAutoSaveAfterInterruption(t *testing.T) {
 					ui.Show(show.Get, func() {
 						filepanel.View(&state, doc, filepanel.ViewOptions{
 							RetainOnUnmount: true, RootPath: root.Get, ScopeKey: "workspace", Prefs: &prefs,
-							OnSave: func(_, text string) { saves = append(saves, text) },
+							OnSave: func(req filepanel.SaveRequest, complete func(string, error)) {
+								saves = append(saves, req.Content)
+								complete("", nil)
+							},
 						})
 					})
 				}, 720, 420, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
@@ -462,7 +477,9 @@ func TestFileViewSaveMovingRoot(t *testing.T) {
 			tt := panelTester(t, func() {
 				filepanel.View(&state, doc, filepanel.ViewOptions{
 					RootPath: root.Get, ScopeKey: "workspace",
-					OnSave: func(_, _ string) {
+					OnSave: func(req filepanel.SaveRequest, complete func(string, error)) {
+						defer complete("", nil)
+
 						saved = append(saved, root.Peek())
 						root.Set("second")
 					},
@@ -502,7 +519,10 @@ func TestFileViewRetainedPreedit(t *testing.T) {
 					filepanel.View(&state, docSig, filepanel.ViewOptions{
 						RetainOnUnmount: true,
 						OnChange:        func(_, text string) { changes = append(changes, text) },
-						OnSave:          func(_, text string) { saves = append(saves, text) },
+						OnSave: func(req filepanel.SaveRequest, complete func(string, error)) {
+							saves = append(saves, req.Content)
+							complete("", nil)
+						},
 					})
 				})
 			}, 720, 420, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
@@ -558,7 +578,11 @@ func TestFileViewRetainedSourceAndOverlays(t *testing.T) {
 			filepanel.View(&state, source, filepanel.ViewOptions{
 				RetainOnUnmount: true,
 				Prefs:           &prefs,
-				OnSave:          func(p, _ string) { t.Fatalf("retired draft saved to %s", p) },
+				OnSave: func(req filepanel.SaveRequest, complete func(string, error)) {
+					p := req.Path
+
+					t.Fatalf("retired draft saved to %s", p)
+				},
 			})
 		})
 	}, 760, 540, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
@@ -740,7 +764,10 @@ func TestFileViewRetainsCodeAndSourcePositionAcrossTabs(t *testing.T) {
 							filepanel.View(&first, firstDoc, filepanel.ViewOptions{
 								RetainOnUnmount: true,
 								Prefs:           &prefs,
-								OnSave:          func(string, string) { saves++ },
+								OnSave: func(req filepanel.SaveRequest, complete func(string, error)) {
+									saves++
+									complete("", nil)
+								},
 							})
 						}},
 						{ID: "second", Label: "other.go", Content: func() {

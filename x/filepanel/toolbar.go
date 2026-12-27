@@ -254,7 +254,7 @@ func renderFilesRow2Header(
 			showDualToggle := display.SupportsDualPreviewSource()
 			previewMode := state.reveal.preview(prefs)
 			editableCode := display.ShowsCodeEditor(previewMode) && !snap.readOnly
-			canSaveCode := (editableCode || showDualToggle && state.hasCodeSynced && !snap.readOnly) && o.OnSave != nil && !prefs.AutoSave
+			canSaveCode := (editableCode || showDualToggle && state.hasCodeSynced && !snap.readOnly) && o.OnSave != nil && !snap.autoSaveActive
 			compactSwitch := threadcore.IsFinitePositive(snap.panelWidth) && snap.panelWidth < filesCompactSwitchW
 			return &filesRow2ActionsSnap{
 				rootPath:       snap.data.RootPath,
@@ -333,7 +333,7 @@ func renderFilesRow2Header(
 					}).Key("save-file").KeepFocus().Tooltip(saveTip).
 						KeyShortcuts(ui.Cmd, ui.KeyS), func() {
 						if !state.composing() && state.Code.Buffer != nil {
-							state.saveDocument(state.codeSyncedKey, state.Code.Buffer.String(), onSave)
+							state.saveDocument(state.codeSyncedKey, onSave)
 							state.Refresh()
 						}
 					})
@@ -464,7 +464,8 @@ func renderFilesMarkdownRow2Actions(
 			state.PreviewPath = ""
 		}
 		dirty := state.syncMarkdownBaseline()
-		if autoSaveActive {
+		state.save.edited()
+		if prefs.AutoSave && o.OnSave != nil {
 			state.scheduleAutoSave(prefs.AutoSave, docPath, KindMarkdown, dirty, readOnly)
 		}
 		if o.OnChange != nil || o.OnDraftChange != nil {
@@ -516,7 +517,7 @@ func renderFilesMarkdownRow2Actions(
 	renderFilesHeaderDivider("md-edit-divider")
 
 	showSave := ui.NewMemo(func() bool {
-		return o.OnSave != nil && !prefs.AutoSave && toolsReader.Get().dirty
+		return o.OnSave != nil && !autoSaveActive && toolsReader.Get().dirty
 	})
 	ui.Show(showSave.Get, func() {
 		onSave := o.OnSave
@@ -529,7 +530,7 @@ func renderFilesMarkdownRow2Actions(
 			KeyShortcuts(ui.Cmd, ui.KeyS), func() {
 			defer state.Refresh()
 			if !readOnly && !state.composing() && ui.Untrack(func() bool { return state.Markdown.Dirty() }) {
-				state.saveDocument(state.mdSyncedKey, state.Markdown.Markdown(), onSave)
+				state.saveDocument(state.mdSyncedKey, onSave)
 			}
 		})
 	})

@@ -1,6 +1,7 @@
 package filepanel_test
 
 import (
+	"context"
 	"slices"
 	"strconv"
 	"testing"
@@ -40,12 +41,14 @@ func TestSavePipelineContractsFilesPanel(t *testing.T) {
 				Width:    760,
 				Prefs:    prefs,
 				ReadOnly: readOnly.Get,
-				OnSave: func(p, content string) {
+				OnSave: func(req filepanel.SaveRequest, complete func(string, error)) {
+					p, content := req.Path, req.Content
 					if p != path {
 						t.Fatalf("unexpected save path %q", p)
 					}
 					saves = append(saves, content)
 					if failNext {
+						complete("", context.Canceled)
 						return
 					}
 					rev++
@@ -54,6 +57,7 @@ func TestSavePipelineContractsFilesPanel(t *testing.T) {
 						Revision: strconv.Itoa(rev),
 						Content:  content,
 					}
+					complete(data.Document.Revision, nil)
 					state.Refresh()
 				},
 			}
@@ -185,13 +189,19 @@ func TestSavePipelineContractsFileView(t *testing.T) {
 					RootPath:        rootSig.Get,
 					Prefs:           prefs,
 					ReadOnly:        readOnly.Get,
-					OnSave: func(p, content string) {
+					OnSave: func(req filepanel.SaveRequest, complete func(string, error)) {
+						p, content := req.Path, req.Content
 						if p != path {
 							t.Fatalf("unexpected save path %q", p)
 						}
 						saves = append(saves, content)
 						if onSaveHook != nil {
 							onSaveHook(p, content)
+						}
+						if docSig.Peek().Error != "" {
+							complete("", context.Canceled)
+						} else {
+							complete("", nil)
 						}
 					},
 				})

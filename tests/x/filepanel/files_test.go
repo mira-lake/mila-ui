@@ -112,11 +112,13 @@ func TestFilesPanelMarkdownEditSaveAndNoDuplicateToggle(t *testing.T) {
 	var savedPath, savedContent string
 	opts := filepanel.Options{
 		Width: 760,
-		OnSave: func(p, content string) {
+		OnSave: func(req filepanel.SaveRequest, complete func(string, error)) {
+			p, content := req.Path, req.Content
 			savedPath = p
 			savedContent = content
 			doc.Content = content
 			doc.Revision = "r2"
+			complete(doc.Revision, nil)
 		},
 	}
 
@@ -178,11 +180,13 @@ func TestFilesPanelCodeEditSaveAndRevisionSync(t *testing.T) {
 				changedCount++
 			}
 		},
-		OnSave: func(p, content string) {
+		OnSave: func(req filepanel.SaveRequest, complete func(string, error)) {
+			p, content := req.Path, req.Content
 			savedPath = p
 			savedContent = content
 			doc.Content = content
 			doc.Revision = "r2"
+			complete(doc.Revision, nil)
 		},
 	}
 
@@ -898,7 +902,7 @@ func TestFilesPanelPreviewAndNonReadyDirtyIsolation(t *testing.T) {
 			Tree:     cleanTree(),
 			Document: &filepanel.Document{Path: "main.go", Revision: "r1", Content: "package main\n"},
 		}
-		opts := filepanel.Options{Width: 760, Prefs: prefs, OnSave: func(string, string) {}}
+		opts := filepanel.Options{Width: 760, Prefs: prefs, OnSave: func(req filepanel.SaveRequest, complete func(string, error)) {}}
 		tt := newFilesTester(t, state, &data, &opts, theme.AppearanceLight, 760, 640, "en")
 
 		state.Code.Buffer.Set("package main\n// dirty\n")

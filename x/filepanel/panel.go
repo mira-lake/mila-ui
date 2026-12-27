@@ -117,7 +117,13 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 	_, disabledNow := mount.ObserveHostDisabled(root)
 	gate := overlay.TrackAvailability(root, readers.FlagOf(disabledNow), nil)
 	state.reveal.bindHost(c, theme.TokensOf(), gate)
-	state.save.bindHost(gate)
+	state.save.bindHost(gate, &state.updates, func(key docSyncKey) bool {
+		d := panelchrome.PeekPtr(data)
+		return d != nil && state.documentRoot == d.RootPath && key.matchesDocument(d.Document)
+	})
+	if o.OnDraftChange != nil {
+		state.save.onSaved = func(path string, saved saveAttempt) { o.OnDraftChange(path, state.draftAfterSave(saved)) }
+	}
 	ui.OnCleanup(func() {
 		if state.rootHandle == root {
 			state.rootHandle = ui.Element{}
@@ -252,7 +258,7 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 			kind:           kind,
 			readOnlyOpt:    roOpt,
 			readOnly:       readOnly,
-			autoSaveActive: prefs.AutoSave && !readOnly && o.OnSave != nil,
+			autoSaveActive: prefs.AutoSave && !state.save.queue.failed && !readOnly && o.OnSave != nil,
 			panelWidth:     pw,
 			wide:           wide,
 
@@ -677,16 +683,21 @@ func prepareFiles(c *ui.Context, state *State, data Data, prefs *Prefs, o Option
 	state.documentRoot = data.RootPath
 	// Undo can return to the confirmed baseline while a different save
 	// is in flight. Compare before releasing the outgoing receipt queue.
-	if q := state.submitted; q != nil && (data.Document == nil || data.Document.Path != q.key.path) &&
+	q := &state.save.queue
+	if len(q.pending) > 0 && (data.Document == nil || data.Document.Path != q.key.path) &&
 		!hidden && !readOnlyOpt && prefs.AutoSave && o.OnSave != nil && state.outgoingWritable &&
 		!state.inputPending() && !state.draftSubmitted() {
-		state.cancelAutoSave()
-		o.OnSave(q.key.path, state.submittedText())
+		state.saveDocument(q.key, o.OnSave)
 	}
 	state.outgoingWritable = data.Document.ready() && !data.Document.ReadOnly && !readOnlyOpt && !data.Document.Binary
-	confirmed := state.acceptSave(data.Document)
-	if confirmed && o.OnDraftChange != nil {
-		o.OnDraftChange(data.Document.Path, state.draftAfterSave(data.Document.Content))
+	synced := &state.codeSyncedKey
+	if state.hasMDSynced {
+		synced = &state.mdSyncedKey
+	}
+	state.save.reconcile(data.Document, synced)
+	confirmed := q.confirmed && data.Document.ready()
+	if confirmed {
+		q.confirmed = false
 	}
 	// Flush pending debounced auto-save before switching away from a dirty file,
 	// or cancel immediately when auto-save / writer eligibility drops.
@@ -695,13 +706,8 @@ func prepareFiles(c *ui.Context, state *State, data Data, prefs *Prefs, o Option
 	} else if state.save.activeTarget() {
 		target := state.save.target
 		if data.Document == nil || data.Document.Path != target.path {
-			prevPath := target.path
-			if content, ok := state.pendingAutoSaveContent(); ok {
-				state.cancelAutoSave()
-				o.OnSave(prevPath, content)
-			} else {
-				state.cancelAutoSave()
-			}
+			state.flushAutoSave(o.OnSave)
+			state.save.queue = saveQueue{}
 		} else if data.Document.ReadOnly || data.Document.Loading || data.Document.Error != "" || data.Document.TooLarge || target.kind != resolveDocumentKind(data.Document) {
 			state.cancelAutoSave()
 		} else {
@@ -756,6 +762,9 @@ func prepareFiles(c *ui.Context, state *State, data Data, prefs *Prefs, o Option
 	}
 
 	// Schedule or execute debounced auto-save on the active document.
+	if !prefs.AutoSave {
+		q.failed = false
+	}
 	if hidden || !prefs.AutoSave || readOnly || o.OnSave == nil || data.Document == nil {
 		state.cancelAutoSave()
 	} else {
@@ -767,15 +776,7 @@ func prepareFiles(c *ui.Context, state *State, data Data, prefs *Prefs, o Option
 			if !dirtyNow {
 				state.cancelAutoSave()
 			} else if !state.inputPending() && !c.Now().Before(state.save.due) {
-				if content, ok := state.pendingAutoSaveContent(); ok {
-					key := state.codeSyncedKey
-					if kind == KindMarkdown {
-						key = state.mdSyncedKey
-					}
-					state.saveDocument(key, content, o.OnSave)
-				} else {
-					state.cancelAutoSave()
-				}
+				state.flushAutoSave(o.OnSave)
 			}
 		}
 	}

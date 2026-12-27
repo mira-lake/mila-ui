@@ -29,7 +29,8 @@ func ThreadInfo05(
 	selectFile, closeFile func(string),
 	closeFiles func([]string),
 	openFileInMainTab, showCopiedPath func(string),
-	markDraft, saveFile func(path, content string),
+	markDraft func(path, content string),
+	saveFile func(req filepanel.SaveRequest, complete func(string, error)),
 	openLink func(string),
 ) {
 	// Retain state.Files per panel and call Reset on cleanup.
@@ -62,7 +63,7 @@ func StandaloneFileView(
 	prefs *filepanel.Prefs,
 	doc *ui.Signal[*filepanel.Document],
 	savePrefs func(filepanel.Prefs),
-	saveFile func(path, content string),
+	saveFile func(req filepanel.SaveRequest, complete func(string, error)),
 ) {
 	ui.OnCleanup(state.Reset)
 	filepanel.View(state, doc, filepanel.ViewOptions{
