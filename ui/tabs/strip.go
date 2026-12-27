@@ -132,7 +132,7 @@ func (st *tabsState) stripStaticAttr() s.Attr {
 			base,
 			s.Height(36),
 			s.BorderColor(func() s.Color {
-				return themerecipe.TabStripSeam(st.tokens.Get())
+				return themerecipe.SeamInk(st.tokens.Get())
 			}),
 			s.BorderWidth(0, 0, 1, 0),
 			bg,

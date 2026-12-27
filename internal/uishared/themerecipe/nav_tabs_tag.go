@@ -5,39 +5,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// TabStrokeWidths holds the active and inactive stroke widths for plucked tabs.
-type TabStrokeWidths struct {
-	// Selected is the active tab underline stroke width in DIP.
-	Selected float32
-	// Inactive is the inactive hover or press stroke width in DIP.
-	Inactive float32
-}
-
-// SolidTagPlan holds the resolved colors for a solid tag face.
-type SolidTagPlan struct {
-	// Bg is the resting background fill color.
-	Bg s.Color
-	// Fg is the foreground ink color.
-	Fg s.Color
-	// Edge is the perimeter border color.
-	Edge s.Color
-	// HoverBg is the hovered background fill color.
-	HoverBg s.Color
-	// PressBg is the pressed background fill color.
-	PressBg s.Color
-}
-
-// UndoRetractPlan holds the retracting well and stroke border colors for an
-// idle retracting undo button.
-type UndoRetractPlan struct {
-	// WellBg is the retracting icon-only well background color.
-	WellBg s.Color
-	// WellBorder is the retracting icon-only well border color.
-	WellBorder s.Color
-	// StrokeBorder is the active stroke-elevation border color.
-	StrokeBorder s.Color
-}
-
 // PluckedTabSeam returns the baseline seam color for plucked tabs.
 func PluckedTabSeam(tok *theme.Tokens, compact bool) s.Color {
 	if tok == nil {
@@ -54,11 +21,11 @@ func PluckedTabSeam(tok *theme.Tokens, compact bool) s.Color {
 
 // PluckedTabWidths returns the selected and inactive stroke widths for plucked
 // tabs.
-func PluckedTabWidths(tok *theme.Tokens) TabStrokeWidths {
+func PluckedTabWidths(tok *theme.Tokens) (selected, inactive float32) {
 	if tok != nil && tok.HighContrast {
-		return TabStrokeWidths{Selected: 2.25, Inactive: 1.75}
+		return 2.25, 1.75
 	}
-	return TabStrokeWidths{Selected: 2, Inactive: 1.5}
+	return 2, 1.5
 }
 
 // SelectedTabBackground returns the background fill for an active tab surface.
@@ -100,7 +67,13 @@ func DeckTabIdleBorder(tok *theme.Tokens, disabled, hovered, pressed bool) s.Col
 	}
 	switch {
 	case tok.Traits.StrokeElevation && (hovered || pressed):
-		return quietActionBorder(tok.HighContrast, tok.Action, disabled, hovered, pressed)
+		if disabled || !tok.HighContrast {
+			return s.Transparent
+		}
+		if pressed {
+			return tok.Action.GhostBorderPressed
+		}
+		return tok.Action.GhostBorderHover
 	case pressed:
 		return tok.Action.GhostBorderPressed
 	case hovered && tok.Selection.Outline.A != 0:
@@ -108,17 +81,6 @@ func DeckTabIdleBorder(tok *theme.Tokens, disabled, hovered, pressed bool) s.Col
 	default:
 		return s.Transparent
 	}
-}
-
-// TabStripSeam returns the bottom seam border color for a compact tab strip.
-func TabStripSeam(tok *theme.Tokens) s.Color {
-	if tok == nil {
-		return s.Color{}
-	}
-	if tok.Mode == theme.AppearanceLight {
-		return tok.Border.Subtle
-	}
-	return tok.Border.Hairline
 }
 
 // AnimatedPillSelectedMarkInk softens a selected pill mark ink toward its
@@ -136,23 +98,11 @@ func AnimatedPillSelectedMarkInk(tok *theme.Tokens, fg, bg s.Color) s.Color {
 
 // SolidTagFace returns the surface, ink, border, hover, and press colors for a
 // solid tag. Non-light default warning tags pair Tone.Mark with Canvas ink.
-func SolidTagFace(tok *theme.Tokens, tone theme.Tone, warning, customColor bool) SolidTagPlan {
+func SolidTagFace(tok *theme.Tokens, tone theme.Tone, warning, customColor bool) (bg, fg, edge, hoverBg, pressBg s.Color) {
 	if tok != nil && warning && !customColor && tok.Mode != theme.AppearanceLight {
-		return SolidTagPlan{
-			Bg:      tone.Mark,
-			Fg:      tok.Surface.Canvas,
-			Edge:    tone.Mark,
-			HoverBg: tone.Text,
-			PressBg: fitInk(tone.Fill, tok.Surface.Canvas, theme.ContrastAAA, tone.Mark),
-		}
+		return tone.Mark, tok.Surface.Canvas, tone.Mark, tone.Text, FitInk(tone.Fill, tok.Surface.Canvas, theme.ContrastAAA, tone.Mark)
 	}
-	return SolidTagPlan{
-		Bg:      tone.Fill,
-		Fg:      tone.OnFill,
-		Edge:    tone.Fill,
-		HoverBg: tone.FillHover,
-		PressBg: tone.FillPressed,
-	}
+	return tone.Fill, tone.OnFill, tone.Fill, tone.FillHover, tone.FillPressed
 }
 
 // UndoPendingIconAttr returns the face override attributes layered onto a
@@ -181,7 +131,7 @@ func UndoActiveBorder(tok *theme.Tokens, isPrimary, isDanger, isQuiet, iconOnly,
 		return s.Transparent
 	}
 	if tok.Traits.StrokeElevation {
-		return undoStrokeBorder(tok.Action, tok.Border, tok.Status.Success, isPrimary, isDanger, isQuiet, iconOnly, succeeded, hovered, pressed)
+		return undoStrokeBorder(tok.Action, tok.Border.Subtle, tok.Status.Success.Border, isPrimary, isDanger, isQuiet, iconOnly, succeeded, hovered, pressed)
 	}
 	if succeeded {
 		return tok.Status.Success.Border
@@ -191,37 +141,32 @@ func UndoActiveBorder(tok *theme.Tokens, isPrimary, isDanger, isQuiet, iconOnly,
 
 // UndoRetractColors returns the retracting well and stroke border colors for
 // an idle retracting undo button.
-func UndoRetractColors(tok *theme.Tokens, isPrimary, isDanger, isQuiet, iconOnly, hovered, pressed bool) UndoRetractPlan {
-	plan := UndoRetractPlan{
-		WellBg:       s.Transparent,
-		WellBorder:   s.Transparent,
-		StrokeBorder: s.Transparent,
-	}
+func UndoRetractColors(tok *theme.Tokens, isPrimary, isDanger, isQuiet, iconOnly, hovered, pressed bool) (wellBg, wellBorder, strokeBorder s.Color) {
+	wellBg, wellBorder, strokeBorder = s.Transparent, s.Transparent, s.Transparent
 	if tok == nil {
-		return plan
+		return wellBg, wellBorder, strokeBorder
 	}
 	stroke := tok.Traits.StrokeElevation
 	if iconOnly && !isPrimary && !hovered && !pressed {
 		if stroke {
-			plan.WellBorder = tok.Border.Subtle
+			wellBorder = tok.Border.Subtle
 		} else {
-			plan.WellBg = tok.Action.GhostPressed
+			wellBg = tok.Action.GhostPressed
 		}
 	}
 	if stroke && (hovered || pressed || (!isQuiet && !iconOnly)) {
-		plan.StrokeBorder = undoStrokeBorder(tok.Action, tok.Border, tok.Status.Success, isPrimary, isDanger, isQuiet, iconOnly, false, hovered, pressed)
+		strokeBorder = undoStrokeBorder(tok.Action, tok.Border.Subtle, tok.Status.Success.Border, isPrimary, isDanger, isQuiet, iconOnly, false, hovered, pressed)
 	}
-	return plan
+	return wellBg, wellBorder, strokeBorder
 }
 
 func undoStrokeBorder(
 	action theme.ActionTokens,
-	border theme.BorderTokens,
-	success theme.Tone,
+	borderSubtle, successBorder s.Color,
 	isPrimary, isDanger, isQuiet, iconOnly, succeeded, hovered, pressed bool,
 ) s.Color {
 	if succeeded {
-		return success.Border
+		return successBorder
 	}
 	switch {
 	case isPrimary:
@@ -235,7 +180,7 @@ func undoStrokeBorder(
 		if hovered {
 			return action.GhostBorderHover
 		}
-		return border.Subtle
+		return borderSubtle
 	default:
 		if pressed {
 			return action.SecondaryBorderPressed

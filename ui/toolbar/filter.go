@@ -68,8 +68,7 @@ func configureFilterFocusRing(tok *theme.Tokens, elem ui.Element) {
 	if !elem.Valid() {
 		return
 	}
-	plan := themerecipe.ControlFocusRing(tok, -3)
-	elem.FocusRingColor(plan.Color).FocusRingOffset(plan.Offset).FocusRing(plan.NativeRing)
+	elem.FocusRingColor(tok.Focus.Ring).FocusRingOffset(-3).FocusRing(themerecipe.ComposerFocus(tok).NativeRing)
 }
 
 func attachFilterPainters(
@@ -111,11 +110,11 @@ func attachFilterPainters(
 		}
 		tok := tokens.Peek()
 		dis := p.Disabled() || ui.Untrack(readDisabled)
-		wash := themerecipe.ToolbarFilterWash(tok, readInput(dis))
-		if !wash.Draw {
+		wash, draw := themerecipe.ToolbarFilterWash(tok, readInput(dis))
+		if !draw {
 			return
 		}
-		p.Fill(ui.Rect{X: r.X + 1, Y: r.Y + 4, W: max(float32(0), r.W-2), H: max(float32(0), r.H-8)}, paintutil.PainterColor(p, tok, wash.Color), tok.Radius.Control)
+		p.Fill(ui.Rect{X: r.X + 1, Y: r.Y + 4, W: max(float32(0), r.W-2), H: max(float32(0), r.H-8)}, paintutil.PainterColor(p, tok, wash), tok.Radius.Control)
 	})
 
 	elem.DrawOver(func(p *ui.Painter, r ui.Rect) {
@@ -125,14 +124,14 @@ func attachFilterPainters(
 		tok := tokens.Peek()
 		dis := p.Disabled() || ui.Untrack(readDisabled)
 		underline, ring := themerecipe.ToolbarFilterOverlay(tok, readInput(dis), r.X, r.Y, r.W, r.H)
-		if underline.Draw {
+		if underline.W > 0 {
 			p.Fill(ui.Rect{X: underline.X, Y: underline.Y, W: underline.W, H: underline.H}, paintutil.PainterColor(p, tok, underline.Color), underline.Radius)
 		}
-		if ring.DrawHalo {
-			p.Border(ui.Rect{X: ring.HX, Y: ring.HY, W: ring.HW, H: ring.HH}, paintutil.PainterColor(p, tok, ring.Halo), 2, ring.HRadius)
-		}
-		if ring.DrawFocus {
-			p.Border(ui.Rect{X: ring.FX, Y: ring.FY, W: ring.FW, H: ring.FH}, paintutil.PainterColor(p, tok, ring.Ring), ring.FWidth, ring.FRadius)
+		if ring.Width > 0 {
+			if ring.Halo.A > 0 {
+				p.Border(ui.Rect{X: ring.X - 2, Y: ring.Y - 2, W: ring.W + 4, H: ring.H + 4}, paintutil.PainterColor(p, tok, ring.Halo), 2, ring.Radius+2)
+			}
+			p.Border(ui.Rect{X: ring.X, Y: ring.Y, W: ring.W, H: ring.H}, paintutil.PainterColor(p, tok, ring.Ring), ring.Width, ring.Radius)
 		}
 	})
 }

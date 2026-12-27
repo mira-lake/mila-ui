@@ -189,8 +189,7 @@ func renderMoreTrigger(
 			return
 		}
 		tok := tokens.Get()
-		plan := themerecipe.ControlFocusRing(tok, 1)
-		trig.FocusRingColor(plan.Color).FocusRingOffset(plan.Offset).FocusRing(plan.NativeRing)
+		trig.FocusRingColor(tok.Focus.Ring).FocusRingOffset(1).FocusRing(themerecipe.ComposerFocus(tok).NativeRing)
 		_ = readVisualDisabled()
 		_ = trig.FocusVisible()
 		trig.Repaint()
@@ -201,11 +200,11 @@ func renderMoreTrigger(
 		}
 		tok := tokens.Peek()
 		ring := themerecipe.StrokeFocusRingOverlay(tok, r.X, r.Y, r.W, r.H, tok.Radius.Control)
-		if ring.DrawHalo {
-			p.Border(ui.Rect{X: ring.HX, Y: ring.HY, W: ring.HW, H: ring.HH}, ring.Halo, 2, ring.HRadius)
-		}
-		if ring.DrawFocus {
-			p.Border(ui.Rect{X: ring.FX, Y: ring.FY, W: ring.FW, H: ring.FH}, ring.Ring, ring.FWidth, ring.FRadius)
+		if ring.Width > 0 {
+			if ring.Halo.A > 0 {
+				p.Border(ui.Rect{X: ring.X - 2, Y: ring.Y - 2, W: ring.W + 4, H: ring.H + 4}, ring.Halo, 2, ring.Radius+2)
+			}
+			p.Border(ui.Rect{X: ring.X, Y: ring.Y, W: ring.W, H: ring.H}, ring.Ring, ring.Width, ring.Radius)
 		}
 	})
 

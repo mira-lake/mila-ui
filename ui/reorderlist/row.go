@@ -383,8 +383,8 @@ func (ctrl *listController) mountItemRow(rec *rowRecord) {
 			if st.selectedRow {
 				selection := reorderSelection(tok, opts.Accent)
 				hovered := !st.visActive && rec.hoveredSig.Peek()
-				ov := themerecipe.FlatSelectedRowOverlay(tok, p.Theme(), selection, opts.Accent, resolveTrayBg(tok, opts.Surface), hovered, st.disabled)
-				paintRowOverlay(p, r, tok, ov.Edge, tok.Radius.Control, selection.Mark, ov.MarkInset, rtl)
+				ovEdge, markInset := themerecipe.FlatSelectedRowOverlay(tok, p.Theme(), selection, opts.Accent, resolveTrayBg(tok, opts.Surface), hovered, st.disabled)
+				paintRowOverlay(p, r, tok, ovEdge, tok.Radius.Control, selection.Mark, markInset, rtl)
 			}
 			if st.showTopDivider {
 				insetX := float32(12)

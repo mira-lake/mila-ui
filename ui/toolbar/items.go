@@ -583,10 +583,11 @@ func renderInlineSwitch(
 	})
 
 	var (
-		curTok  *theme.Tokens
-		curIn   toolbarcore.SwitchFaceInput
-		curPlan themerecipe.ToolbarFacePlan
-		hasPlan bool
+		curTok      *theme.Tokens
+		curIn       toolbarcore.SwitchFaceInput
+		curOverride s.Attr
+		curCutout   s.Color
+		hasPlan     bool
 	)
 	faceVer := readers.VersionMemo(func() bool {
 		tok := tokens.Get()
@@ -603,18 +604,14 @@ func renderInlineSwitch(
 		}
 		hasPlan = true
 		curTok, curIn = tok, in
-		curPlan = themerecipe.ToolbarSwitchFace(tok, inlineFacePalette(tok), in)
+		curOverride, curCutout = themerecipe.ToolbarSwitchFace(tok, inlineFacePalette(tok), in)
 		return true
 	})
-	readFace := func() themerecipe.ToolbarFacePlan {
-		_ = faceVer.Get()
-		return curPlan
-	}
 
 	elem.Style(s.Dynamic(func() s.Attr {
 		tok := tokens.Get()
 		pad, gap := buttonface.SizeSpacing(size, tok)
-		face := readFace()
+		_ = faceVer.Get()
 		return s.Of(
 			s.Width(readWidth()),
 			s.Height(size.Height()),
@@ -627,11 +624,11 @@ func renderInlineSwitch(
 			s.Align(s.Center),
 			// Keep the track anchored to the trailing padding at fractional label widths.
 			s.Justify(s.End),
-			face.Override,
+			curOverride,
 		)
 	}))
 
-	cutout := readers.Func[s.Color](func() s.Color { return readFace().Cutout })
+	cutout := readers.Func[s.Color](func() s.Color { _ = faceVer.Get(); return curCutout })
 	decorateAccessibility(c, elem, readItem)
 	renderInlineItemBody(elem, readItem, cutout, size, visualUnavail.Get, pressedSig.Get, reduced, tokens)
 	return elem

@@ -70,7 +70,7 @@ func mountSubNavPillUnderlay(m *subNavMount) {
 		rtl := m.direction.Peek() == ui.RightToLeft
 		dis := p.Disabled()
 
-		plan := themerecipe.SubNavPill(tok, vert, dis)
+		face, edge, mark, pillRadius, pillInset, drawBorder := themerecipe.SubNavPill(tok, vert, dis)
 
 		r := ui.Rect{
 			X: deckRect.X + drawRel.X,
@@ -79,30 +79,29 @@ func mountSubNavPillUnderlay(m *subNavMount) {
 			H: drawRel.H,
 		}
 		if !vert {
-			tok.Shadow.Subtle.Paint(p, r, plan.Radius)
+			tok.Shadow.Subtle.Paint(p, r, pillRadius)
 		} else {
-			tok.Shadow.LightSubtle.Paint(p, r, plan.Radius)
+			tok.Shadow.LightSubtle.Paint(p, r, pillRadius)
 		}
-		p.Fill(r, paintutil.Color(p.Theme(), plan.Face), plan.Radius)
-		if plan.DrawBorder {
-			p.Border(r, paintutil.Color(p.Theme(), plan.Edge), theme.BorderWidthBase, plan.Radius)
+		p.Fill(r, paintutil.Color(p.Theme(), face), pillRadius)
+		if drawBorder {
+			p.Border(r, paintutil.Color(p.Theme(), edge), theme.BorderWidthBase, pillRadius)
 		}
 
 		if vert {
-			pillInset := plan.MarkInset
 			barH := min(float32(16), max(float32(10), r.H-16))
 			y := r.Y + (r.H-barH)/2
 			x := r.X + pillInset
 			if rtl {
 				x = r.X + r.W - pillInset - 2.5
 			}
-			p.Fill(ui.Rect{X: x, Y: y, W: 2.5, H: barH}, paintutil.Color(p.Theme(), plan.Mark), 1.25)
+			p.Fill(ui.Rect{X: x, Y: y, W: 2.5, H: barH}, paintutil.Color(p.Theme(), mark), 1.25)
 		} else {
 			barW := min(float32(28), max(float32(14), r.W-20))
 			if barW > 0 && r.H >= 10 {
 				x := r.X + (r.W-barW)/2
 				y := r.Y + r.H - 4.5
-				p.Fill(ui.Rect{X: x, Y: y, W: barW, H: 2.5}, paintutil.Color(p.Theme(), plan.Mark), 1.25)
+				p.Fill(ui.Rect{X: x, Y: y, W: barW, H: 2.5}, paintutil.Color(p.Theme(), mark), 1.25)
 			}
 		}
 	})
@@ -602,9 +601,17 @@ func bindSubNavTabOverlay(
 			tabRadius = tok.Radius.Card
 		}
 
-		perimeter := themerecipe.SubNavTabPerimeter(tok, vert, active, dis, tabHovered.Peek(), pressed.Peek())
-		if perimeter.A != 0 {
-			p.Border(r, paintutil.Color(p.Theme(), perimeter), theme.BorderWidthBase, tabRadius)
+		if !dis && (vert || !active) {
+			hoverEdge, pressEdge := themerecipe.QuietActionEdges(tok)
+			edge := s.Transparent
+			if pressed.Peek() {
+				edge = pressEdge
+			} else if tabHovered.Peek() {
+				edge = hoverEdge
+			}
+			if frame := themerecipe.DividerFrame(tok, edge); frame.Width > 0 && frame.Color.A != 0 {
+				p.Border(r, paintutil.Color(p.Theme(), frame.Color), frame.Width, tabRadius)
+			}
 		}
 
 		if it.Modified && !vert {

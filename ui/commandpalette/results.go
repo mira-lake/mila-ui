@@ -290,7 +290,7 @@ func (d *paletteDialog) renderOption(id string, choose func(string)) {
 	}, row)
 	row.Draw(func(p *ui.Painter, r ui.Rect) {
 		t := paintutil.PaintTokens(tok.Peek(), p.Theme())
-		mark := themerecipe.CommandMark(t, selected.Peek())
+		mark := themerecipe.SelectionMark(t, selected.Peek(), 4, 7, 2, 1)
 		if mark.Width <= 0 {
 			return
 		}

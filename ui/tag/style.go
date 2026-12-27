@@ -72,10 +72,10 @@ func resolveTagColors(tok theme.Tokens, tone theme.Tone, toneKind Tone, custom s
 	}
 	switch variant {
 	case Solid:
-		solid := themerecipe.SolidTagFace(&tok, tone, toneKind == Warning, custom.A != 0)
+		bg, fg, edge, hoverBg, pressBg := themerecipe.SolidTagFace(&tok, tone, toneKind == Warning, custom.A != 0)
 		colors = tagFaceColors{
-			bg: solid.Bg, fg: solid.Fg, edge: solid.Edge,
-			hoverBg: solid.HoverBg, pressBg: solid.PressBg,
+			bg: bg, fg: fg, edge: edge,
+			hoverBg: hoverBg, pressBg: pressBg,
 		}
 	case Outline:
 		colors.bg = s.Transparent

@@ -77,15 +77,6 @@ func ChromeSurface(tok *theme.Tokens) s.Color {
 	return tok.RestingSurface(fill)
 }
 
-// StrokeBorderWidth returns a 1-DIP border width under stroke elevation and 0
-// otherwise.
-func StrokeBorderWidth(tok *theme.Tokens) float32 {
-	if tok != nil && tok.Traits.StrokeElevation {
-		return 1
-	}
-	return 0
-}
-
 // ActivePillColors returns the fill and border colors for a filled status pill.
 // Flat resting surfaces use Surface.ActivePill and Border.Frame; other
 // appearances use tone.Surface and tone.Border.

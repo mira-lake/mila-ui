@@ -5,27 +5,9 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// SubNavPillPlan holds the resolved colors, radius, border draw guard, and
-// vertical indicator inset for a sliding sub-navigation pill underlay.
-type SubNavPillPlan struct {
-	// Face is the pill fill color.
-	Face s.Color
-	// Edge is the pill perimeter border color.
-	Edge s.Color
-	// Mark is the active indicator bar color.
-	Mark s.Color
-	// Radius is the pill corner radius in DIP.
-	Radius float32
-	// MarkInset is the vertical indicator bar inline-start inset in DIP.
-	MarkInset float32
-	// DrawBorder reports whether the pill perimeter border should be painted.
-	DrawBorder bool
-}
-
 // TabCountPlan describes whether a sub-navigation tab count renders as a plain
 // tabular numeral rather than a framed badge chip.
 type TabCountPlan struct {
-	// DrawPlainCount reports whether the count should mount as an unboxed numeral.
 	DrawPlainCount bool
 }
 
@@ -58,7 +40,6 @@ func DisclosureHoverMark(tok *theme.Tokens, x, y, w, h, padY float32, flatSurfac
 		H:      barH,
 		Radius: 0.75,
 		Color:  tok.Border.Control,
-		Draw:   true,
 	}
 }
 
@@ -132,14 +113,14 @@ func ResetActionAttr(tok *theme.Tokens, active, section bool) s.Attr {
 	)
 }
 
-// SubNavPill returns the colors, corner radius, border guard, and vertical
-// mark inset for a sliding sub-navigation pill underlay.
-func SubNavPill(tok *theme.Tokens, vertical, disabled bool) SubNavPillPlan {
+// SubNavPill returns the colors, corner radius, vertical mark inset, and
+// border draw guard for a sliding sub-navigation pill underlay.
+func SubNavPill(tok *theme.Tokens, vertical, disabled bool) (face, edge, mark s.Color, radius, markInset float32, drawBorder bool) {
 	if tok == nil {
-		return SubNavPillPlan{}
+		return s.Color{}, s.Color{}, s.Color{}, 0, 0, false
 	}
-	radius := tok.Radius.Card
-	face, edge, mark := tok.Selection.Surface, tok.Selection.Border, tok.Selection.Mark
+	radius = tok.Radius.Card
+	face, edge, mark = tok.Selection.Surface, tok.Selection.Border, tok.Selection.Mark
 	if !vertical {
 		radius = tok.Radius.Control
 		face = tok.Surface.ActivePill
@@ -148,18 +129,11 @@ func SubNavPill(tok *theme.Tokens, vertical, disabled bool) SubNavPillPlan {
 		face, edge, mark = tok.Disabled.Surface, tok.Disabled.Border, tok.Disabled.Icon
 	}
 	stroke := tok.Traits.StrokeElevation
-	inset := float32(3)
+	markInset = 3
 	if stroke {
-		inset = 2
+		markInset = 2
 	}
-	return SubNavPillPlan{
-		Face:       face,
-		Edge:       edge,
-		Mark:       mark,
-		Radius:     radius,
-		MarkInset:  inset,
-		DrawBorder: !stroke || !vertical,
-	}
+	return face, edge, mark, radius, markInset, !stroke || !vertical
 }
 
 // SubNavCountBadge reports whether sub-navigation tab counts should mount as
@@ -169,26 +143,4 @@ func SubNavCountBadge(tok *theme.Tokens) TabCountPlan {
 		return TabCountPlan{}
 	}
 	return TabCountPlan{DrawPlainCount: tok.Traits.FlatRestingSurfaces}
-}
-
-// SubNavTabPerimeter returns the hover or press perimeter border color for a
-// sub-navigation tab overlay under stroke elevation.
-func SubNavTabPerimeter(tok *theme.Tokens, vertical, active, disabled, hovered, pressed bool) s.Color {
-	if tok == nil || disabled || !tok.Traits.StrokeElevation || (!vertical && active) {
-		return s.Color{}
-	}
-	return quietActionBorder(tok.HighContrast, tok.Action, false, hovered, pressed)
-}
-
-func quietActionBorder(highContrast bool, action theme.ActionTokens, disabled, hovered, pressed bool) s.Color {
-	if disabled || !highContrast {
-		return s.Transparent
-	}
-	if pressed {
-		return action.GhostBorderPressed
-	}
-	if hovered {
-		return action.GhostBorderHover
-	}
-	return s.Transparent
 }

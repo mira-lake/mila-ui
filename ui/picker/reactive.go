@@ -648,11 +648,11 @@ func attachOLEDChipBorder(chip ui.Element, tokens ui.Reader[*theme.Tokens]) {
 	}
 	canvas.DrawOver(func(p *ui.Painter, r ui.Rect) {
 		tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
-		outline := themerecipe.StrokeSelectionOutline(tok)
-		if !outline.Draw {
+		frame := themerecipe.DividerFrame(tok, tok.Selection.Border)
+		if frame.Width <= 0 {
 			return
 		}
-		p.Border(r, paintutil.Color(p.Theme(), outline.Color), theme.BorderWidthBase, 4)
+		p.Border(r, paintutil.Color(p.Theme(), frame.Color), frame.Width, 4)
 	})
 	initialized := false
 	readers.WatchUint64(func() uint64 {

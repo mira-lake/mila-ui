@@ -207,13 +207,13 @@ type pluckedColors struct {
 func resolvePluckedColors(t *ui.Theme, accent s.Color, tok *theme.Tokens, mark s.Color) pluckedColors {
 	resolvedAccent := paintutil.Color(t, accent)
 	resolvedMark := paintutil.Color(t, mark)
-	widths := themerecipe.PluckedTabWidths(tok)
+	selW, inactW := themerecipe.PluckedTabWidths(tok)
 	c := pluckedColors{
 		selectedStroke:   resolvedMark,
-		selectedWidth:    widths.Selected,
+		selectedWidth:    selW,
 		hoverStroke:      paintutil.Color(t, tok.Text.Muted),
 		pressedStroke:    paintutil.Color(t, tok.Text.Primary),
-		inactiveWidth:    widths.Inactive,
+		inactiveWidth:    inactW,
 		disabledSelected: paintutil.Color(t, tok.Disabled.Icon),
 	}
 	if resolvedAccent.A != 0 {

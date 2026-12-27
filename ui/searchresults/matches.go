@@ -173,7 +173,7 @@ func (v *panelView) row(r Result, k hitKey, row ui.ListRow) {
 				paintutil.ControlRadius(v.tokens),
 				paintutil.SurfaceInset(v.tokens),
 				s.BorderWidth(func() float32 {
-					return themerecipe.StrokeBorderWidth(v.tokens.Get())
+					return themerecipe.DividerFrame(v.tokens.Get(), s.Color{}).Width
 				}),
 				paintutil.BorderHairline(v.tokens),
 			).Children(func() {

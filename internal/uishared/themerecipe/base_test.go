@@ -66,8 +66,8 @@ func TestIndependentSurfaceTraits(t *testing.T) {
 		if (themerecipe.MenuItem(&tok, pal, false, false, false, false).Fill.A > 0) != flat || themerecipe.MenuGlyphOpacity(&tok, true) != .10 {
 			t.Fatalf("menu with flags %06b", bits)
 		}
-		mark := themerecipe.CommandMark(&tok, true)
-		if (mark.Width > 0) != stroke || themerecipe.CommandMark(&tok, false).Width != 0 || stroke && (mark.Color != tok.Selection.Mark || mark.Width != 2 || mark.InsetX != 4 || mark.InsetY != 7 || mark.Radius != 1) {
+		mark := themerecipe.SelectionMark(&tok, true, 4, 7, 2, 1)
+		if (mark.Width > 0) != stroke || themerecipe.SelectionMark(&tok, false, 4, 7, 2, 1).Width != 0 || stroke && (mark.Color != tok.Selection.Mark || mark.Width != 2 || mark.InsetX != 4 || mark.InsetY != 7 || mark.Radius != 1) {
 			t.Fatalf("mark with flags %06b", bits)
 		}
 		timeline := themerecipe.TimelinePlan{Gap: 4.5, OuterRadius: 5.5, CoreRadius: 3.25}
@@ -136,7 +136,7 @@ func TestNavigationThemeChanges(t *testing.T) {
 			_ = themerecipe.ToggleHoverEdge(&tok, false)
 			_ = themerecipe.MenuHold(&tok, menucore.HoldPalette{}, menucore.HoldColorSpec{})
 			_ = themerecipe.TimelineMarker(&tok, true)
-			_ = themerecipe.CommandMark(&tok, true)
+			_ = themerecipe.SelectionMark(&tok, true, 4, 7, 2, 1)
 			_ = themerecipe.CalendarFocus(&tok)
 			_ = themerecipe.GroupEdge(&tok)
 		}); n != 0 {

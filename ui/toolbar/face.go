@@ -91,10 +91,11 @@ func applyInlineToolbarFace(
 	})
 
 	var (
-		curTok  *theme.Tokens
-		curIn   toolbarcore.InlineFaceInput
-		curPlan themerecipe.ToolbarFacePlan
-		hasPlan bool
+		curTok      *theme.Tokens
+		curIn       toolbarcore.InlineFaceInput
+		curOverride s.Attr
+		curCutout   s.Color
+		hasPlan     bool
 	)
 	faceVer := readers.VersionMemo(func() bool {
 		tok := tokens.Get()
@@ -120,13 +121,9 @@ func applyInlineToolbarFace(
 		}
 		hasPlan = true
 		curTok, curIn = tok, in
-		curPlan = themerecipe.ToolbarInlineFace(tok, inlineFacePalette(tok), in)
+		curOverride, curCutout = themerecipe.ToolbarInlineFace(tok, inlineFacePalette(tok), in)
 		return true
 	})
-	readFace := func() themerecipe.ToolbarFacePlan {
-		_ = faceVer.Get()
-		return curPlan
-	}
 
 	filterDisabled := func() bool { return readVisualDisabled() || readBusy() }
 	// Filter items paint wash, underline, and OLED focus rings in pure paint passes.
@@ -155,14 +152,14 @@ func applyInlineToolbarFace(
 				filterStyleAttr(tok, elem, readToggled(), readOpen(), readHovered(), readPressed(), filterDisabled()),
 			)
 		}
-		face := readFace()
+		_ = faceVer.Get()
 		return s.Of(
 			s.Width(w),
 			s.Height(size.Height()),
 			s.NoShrink(true),
 			s.FontSize(fs),
 			padAttr,
-			face.Override,
+			curOverride,
 		)
 	}))
 
@@ -181,11 +178,11 @@ func applyInlineToolbarFace(
 	})
 
 	return ui.NewMemo(func() s.Color {
-		face := readFace()
+		_ = faceVer.Get()
 		if isFilter.Get() {
 			tok := tokens.Get()
-			return themerecipe.ToolbarFilterCutout(tok, buildFilterInput(elem, readToggled(), readOpen(), readHovered(), readPressed(), filterDisabled()), face.Cutout)
+			return themerecipe.ToolbarFilterCutout(tok, buildFilterInput(elem, readToggled(), readOpen(), readHovered(), readPressed(), filterDisabled()), curCutout)
 		}
-		return face.Cutout
+		return curCutout
 	})
 }

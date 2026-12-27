@@ -392,7 +392,7 @@ func renderDisclosureTrigger(dl disclosureLayout, openSig *ui.Signal[bool]) (ui.
 		}
 		tok := paintutil.PainterTokens(p.Theme(), dl.tokens.Peek())
 		mark := themerecipe.DisclosureHoverMark(tok, r.X, r.Y, r.W, r.H, dl.pv, dl.surface == SurfaceFlat, dl.direction.Peek() == ui.RightToLeft)
-		if !mark.Draw {
+		if mark.W <= 0 {
 			return
 		}
 		p.Fill(ui.Rect{X: mark.X, Y: mark.Y, W: mark.W, H: mark.H}, paintutil.Color(p.Theme(), mark.Color), mark.Radius)

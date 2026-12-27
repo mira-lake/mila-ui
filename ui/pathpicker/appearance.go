@@ -81,11 +81,17 @@ func styleSelectableRow(h *binding, row ui.Element, active, pressed, disabled ui
 			return
 		}
 		tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
-		mark := themerecipe.PathRowSelectionMark(tok, r.X, r.Y, r.W, r.H, rtl.Peek())
-		if !mark.Draw {
+		mark := themerecipe.SelectionMark(tok, true, 3, 5, 3, 1.5)
+		if mark.Width <= 0 {
 			return
 		}
-		p.Fill(ui.Rect{X: mark.X, Y: mark.Y, W: mark.W, H: mark.H}, paintutil.PainterColor(p, tok, mark.Color), mark.Radius)
+		paintutil.PaintSelectionMark(p, r, tok, rtl.Peek(), paintutil.SelectionMark{
+			InsetX: mark.InsetX,
+			InsetY: mark.InsetY,
+			Width:  mark.Width,
+			Radius: mark.Radius,
+			Color:  mark.Color,
+		})
 	})
 }
 

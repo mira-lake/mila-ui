@@ -1,91 +1,21 @@
 package themerecipe
 
 import (
-	"math"
-
 	s "github.com/egoist/mygo/style"
 	"github.com/mira-lake/mila-ui/internal/uikernel/toolbarcore"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// FocusRingPlan holds the native focus ring configuration for a control that
-// switches between native rings and painted rings under stroke elevation.
-type FocusRingPlan struct {
-	// Color is the focus ring color.
-	Color s.Color
-	// Offset is the native focus ring offset in DIP.
-	Offset float32
-	// NativeRing reports whether the element's native focus ring should be enabled.
-	NativeRing bool
+// FocusOverlayPlan holds painted focus ring geometry and optional outer halo
+// color for controls that paint their focus ring in a draw pass under stroke
+// elevation. Width <= 0 omits the overlay; Halo.A > 0 paints a 2-DIP outer halo
+// expanded by 2 DIP on each side.
+type FocusOverlayPlan struct {
+	X, Y, W, H, Width, Radius float32
+	Ring, Halo                s.Color
 }
 
-// FocusRingOverlayPlan holds optional painted focus halo and ring geometry for
-// controls that paint their focus ring in a draw pass under stroke elevation.
-type FocusRingOverlayPlan struct {
-	// HX is the halo bounding-box X coordinate in DIP.
-	HX float32
-	// HY is the halo bounding-box Y coordinate in DIP.
-	HY float32
-	// HW is the halo bounding-box width in DIP.
-	HW float32
-	// HH is the halo bounding-box height in DIP.
-	HH float32
-	// HRadius is the halo corner radius in DIP.
-	HRadius float32
-	// Halo is the halo stroke color.
-	Halo s.Color
-	// DrawHalo reports whether the outer halo stroke should be painted.
-	DrawHalo bool
-	// FX is the focus ring bounding-box X coordinate in DIP.
-	FX float32
-	// FY is the focus ring bounding-box Y coordinate in DIP.
-	FY float32
-	// FW is the focus ring bounding-box width in DIP.
-	FW float32
-	// FH is the focus ring bounding-box height in DIP.
-	FH float32
-	// FWidth is the focus ring stroke width in DIP.
-	FWidth float32
-	// FRadius is the focus ring corner radius in DIP.
-	FRadius float32
-	// Ring is the focus ring stroke color.
-	Ring s.Color
-	// DrawFocus reports whether the focus ring stroke should be painted.
-	DrawFocus bool
-}
-
-// ToolbarFacePlan holds the resolved style override and badge cutout color for
-// an inline toolbar button or switch.
-type ToolbarFacePlan struct {
-	// Override carries the background, border, text, and state layer overrides.
-	Override s.Attr
-	// Cutout is the resolved background color underneath corner badges.
-	Cutout s.Color
-}
-
-// ToolbarOverflowRowPlan holds the resolved style attribute and semantic inks
-// for a toolbar overflow menu row.
-type ToolbarOverflowRowPlan struct {
-	// Style is the dynamic row style bundle.
-	Style s.Attr
-	// Secondary is the supporting text and shortcut ink color.
-	Secondary s.Color
-	// Mark is the selection check mark ink color.
-	Mark s.Color
-	// Cutout is the badge cutout backing color.
-	Cutout s.Color
-}
-
-func colorFromRGBA8(r, g, b, a uint8) s.Color {
-	if r == 0 && g == 0 && b == 0 && a == 0 {
-		return s.Transparent
-	}
-	return theme.SRGBA8(r, g, b, a)
-}
-
-func isFinite32(v float32) bool {
-	return !math.IsNaN(float64(v)) && !math.IsInf(float64(v), 0)
-}
+func isFinite32(v float32) bool { return v-v == 0 }
 
 func toolbarFilterWashColor(surf theme.SurfaceTokens, sel theme.SelectionTokens, kind toolbarcore.FilterWashKind) s.Color {
 	switch kind {
@@ -102,129 +32,97 @@ func toolbarFilterWashColor(surf theme.SurfaceTokens, sel theme.SelectionTokens,
 	}
 }
 
-// ToolbarInlineFace resolves inline toolbar button overrides and cutout color
-// using toolbarcore with theme appearance inputs populated from tok.
-func ToolbarInlineFace(tok *theme.Tokens, pal toolbarcore.InlineFacePalette, in toolbarcore.InlineFaceInput) ToolbarFacePlan {
-	if tok != nil {
-		in.DarkMode = tok.Mode == theme.AppearanceDark
-		in.StrokeElevation = tok.Traits.StrokeElevation
-	}
-	res := toolbarcore.ResolveInlineFace(pal, in)
-	plan := ToolbarFacePlan{Cutout: colorFromRGBA8(res.Cutout.R, res.Cutout.G, res.Cutout.B, res.Cutout.A)}
-	if res.IsFilter {
-		return plan
-	}
+func toolbarStateAttr(bg, border, text s.Color, applyBg, applyBorder, applyText, includeDisabled bool) s.Attr {
 	var attrs [8]s.Attr
 	var ovs [3]s.Attr
 	na, no := 0, 0
-	if res.ApplyBg {
-		bg := colorFromRGBA8(res.Background.R, res.Background.G, res.Background.B, res.Background.A)
-		attrs[na] = s.Background(bg)
+	if applyBg {
+		attrs[na], ovs[no] = s.Background(bg), s.Background(bg)
 		na++
-		ovs[no] = s.Background(bg)
 		no++
 	}
-	if res.ApplyBorder {
-		border := colorFromRGBA8(res.Border.R, res.Border.G, res.Border.B, res.Border.A)
+	if applyBorder {
 		attrs[na] = s.BorderWidth(theme.BorderWidthBase)
-		na++
-		attrs[na] = s.BorderColor(border)
-		na++
+		attrs[na+1] = s.BorderColor(border)
 		ovs[no] = s.BorderColor(border)
+		na += 2
 		no++
 	}
-	if res.ApplyText {
-		text := colorFromRGBA8(res.Text.R, res.Text.G, res.Text.B, res.Text.A)
-		attrs[na] = s.TextColor(text)
+	if applyText {
+		attrs[na], ovs[no] = s.TextColor(text), s.TextColor(text)
 		na++
-		ovs[no] = s.TextColor(text)
 		no++
 	}
 	if no > 0 {
 		ov := s.Of(ovs[:no]...)
 		attrs[na] = s.Hover(ov)
-		na++
-		attrs[na] = s.Pressed(ov)
-		na++
-		if in.Disabled {
+		attrs[na+1] = s.Pressed(ov)
+		na += 2
+		if includeDisabled {
 			attrs[na] = s.Disabled(ov)
 			na++
 		}
 	}
-	if na > 0 {
-		plan.Override = s.Of(attrs[:na]...)
+	if na == 0 {
+		return s.Attr{}
 	}
-	return plan
+	return s.Of(attrs[:na]...)
+}
+
+// ToolbarInlineFace resolves inline toolbar button overrides and cutout color
+// using toolbarcore with theme appearance inputs populated from tok.
+func ToolbarInlineFace(tok *theme.Tokens, pal toolbarcore.InlineFacePalette, in toolbarcore.InlineFaceInput) (override s.Attr, cutout s.Color) {
+	if tok != nil {
+		in.DarkMode = tok.Mode == theme.AppearanceDark
+		in.StrokeElevation = tok.Traits.StrokeElevation
+	}
+	res := toolbarcore.ResolveInlineFace(pal, in)
+	cutout = menuColor(res.Cutout)
+	if res.IsFilter {
+		return s.Attr{}, cutout
+	}
+	return toolbarStateAttr(
+		menuColor(res.Background), menuColor(res.Border), menuColor(res.Text),
+		res.ApplyBg, res.ApplyBorder, res.ApplyText, in.Disabled,
+	), cutout
 }
 
 // ToolbarSwitchFace resolves inline toolbar switch style overrides and cutout
 // color using toolbarcore with theme appearance inputs populated from tok.
-func ToolbarSwitchFace(tok *theme.Tokens, pal toolbarcore.InlineFacePalette, in toolbarcore.SwitchFaceInput) ToolbarFacePlan {
+func ToolbarSwitchFace(tok *theme.Tokens, pal toolbarcore.InlineFacePalette, in toolbarcore.SwitchFaceInput) (override s.Attr, cutout s.Color) {
 	if tok != nil {
 		in.DarkMode = tok.Mode == theme.AppearanceDark
 	}
 	res := toolbarcore.ResolveSwitchFace(pal, in)
-	bg := colorFromRGBA8(res.Background.R, res.Background.G, res.Background.B, res.Background.A)
-	fg := colorFromRGBA8(res.Text.R, res.Text.G, res.Text.B, res.Text.A)
-	var attrs [8]s.Attr
-	var ovs [3]s.Attr
-	na, no := 0, 0
-	attrs[na] = s.Background(bg)
-	na++
-	attrs[na] = s.TextColor(fg)
-	na++
-	ovs[no] = s.Background(bg)
-	no++
-	ovs[no] = s.TextColor(fg)
-	no++
-	if res.ApplyBorder {
-		border := colorFromRGBA8(res.Border.R, res.Border.G, res.Border.B, res.Border.A)
-		attrs[na] = s.BorderWidth(theme.BorderWidthBase)
-		na++
-		attrs[na] = s.BorderColor(border)
-		na++
-		ovs[no] = s.BorderColor(border)
-		no++
-	}
-	ov := s.Of(ovs[:no]...)
-	attrs[na] = s.Hover(ov)
-	na++
-	attrs[na] = s.Pressed(ov)
-	na++
-	attrs[na] = s.Disabled(ov)
-	na++
-	return ToolbarFacePlan{
-		Override: s.Of(attrs[:na]...),
-		Cutout:   colorFromRGBA8(res.Cutout.R, res.Cutout.G, res.Cutout.B, res.Cutout.A),
-	}
+	return toolbarStateAttr(
+		menuColor(res.Background), menuColor(res.Border), menuColor(res.Text),
+		true, res.ApplyBorder, true, true,
+	), menuColor(res.Cutout)
 }
 
 // ToolbarOverflowRow resolves row styling and ink colors for a toolbar
 // overflow menu entry using toolbarcore with theme appearance inputs from tok.
-func ToolbarOverflowRow(tok *theme.Tokens, pal toolbarcore.OverflowFacePalette, in toolbarcore.OverflowFaceInput) ToolbarOverflowRowPlan {
+func ToolbarOverflowRow(tok *theme.Tokens, pal toolbarcore.OverflowFacePalette, in toolbarcore.OverflowFaceInput) (style s.Attr, secondary, mark, cutout s.Color) {
 	if tok != nil {
 		in.FlatResting = tok.Traits.FlatRestingSurfaces
 	}
 	in.ContrastNormalText = theme.ContrastNormalText
 	res := toolbarcore.ResolveOverflowFace(pal, in)
-	fg := colorFromRGBA8(res.Foreground.R, res.Foreground.G, res.Foreground.B, res.Foreground.A)
+	fg := menuColor(res.Foreground)
 	var attrs [6]s.Attr
-	na := 0
-	attrs[na] = s.TextColor(fg)
-	na++
-	ovAttr := s.TextColor(fg)
+	attrs[0] = s.TextColor(fg)
+	na := 1
+	ovAttr := attrs[0]
 	if res.ApplyBackground {
-		bg := colorFromRGBA8(res.Background.R, res.Background.G, res.Background.B, res.Background.A)
-		attrs[na] = s.Background(bg)
-		na++
-		ovAttr = s.Of(s.TextColor(fg), s.Background(bg))
+		bg := menuColor(res.Background)
+		attrs[1] = s.Background(bg)
+		na = 2
+		ovAttr = s.Of(attrs[0], attrs[1])
 	}
 	attrs[na] = s.Hover(ovAttr)
-	na++
-	attrs[na] = s.Pressed(ovAttr)
-	na++
-	attrs[na] = s.Disabled(ovAttr)
-	na++
+	attrs[na+1] = s.Pressed(ovAttr)
+	attrs[na+2] = s.Disabled(ovAttr)
+	na += 3
 	if !in.Pressed && !res.ApplyBackground && tok != nil {
 		hi := in.Highlighted && !in.Disabled
 		var rest s.Attr
@@ -239,12 +137,7 @@ func ToolbarOverflowRow(tok *theme.Tokens, pal toolbarcore.OverflowFacePalette, 
 		attrs[na] = s.Pressed(rest)
 		na++
 	}
-	return ToolbarOverflowRowPlan{
-		Style:     s.Of(attrs[:na]...),
-		Secondary: colorFromRGBA8(res.Secondary.R, res.Secondary.G, res.Secondary.B, res.Secondary.A),
-		Mark:      colorFromRGBA8(res.Mark.R, res.Mark.G, res.Mark.B, res.Mark.A),
-		Cutout:    colorFromRGBA8(res.Cutout.R, res.Cutout.G, res.Cutout.B, res.Cutout.A),
-	}
+	return s.Of(attrs[:na]...), menuColor(res.Secondary), menuColor(res.Mark), menuColor(res.Cutout)
 }
 
 func resolveToolbarFilter(stroke bool, focus theme.FocusTokens, controlRadius float32, in toolbarcore.FilterFaceInput) toolbarcore.FilterFaceResult {
@@ -276,16 +169,7 @@ func ToolbarFilterAttr(tok *theme.Tokens, in toolbarcore.FilterFaceInput) s.Attr
 			edge = tok.Border.Strong
 		}
 	}
-	ov := s.Of(s.Background(bg), s.BorderColor(edge), s.TextColor(ink))
-	return s.Of(
-		s.Background(bg),
-		s.BorderWidth(theme.BorderWidthBase),
-		s.BorderColor(edge),
-		s.TextColor(ink),
-		s.Hover(ov),
-		s.Pressed(ov),
-		s.Disabled(ov),
-	)
+	return toolbarStateAttr(bg, edge, ink, true, true, true, true)
 }
 
 // ToolbarFilterCutout composites any active filter wash over base for badge
@@ -303,25 +187,22 @@ func ToolbarFilterCutout(tok *theme.Tokens, in toolbarcore.FilterFaceInput, base
 
 // ToolbarFilterWash returns the wash color and draw guard for an inline filter
 // toolbar item's Draw pass.
-func ToolbarFilterWash(tok *theme.Tokens, in toolbarcore.FilterFaceInput) ColorDrawPlan {
+func ToolbarFilterWash(tok *theme.Tokens, in toolbarcore.FilterFaceInput) (wash s.Color, draw bool) {
 	if tok == nil {
-		return ColorDrawPlan{}
+		return s.Color{}, false
 	}
 	res := resolveToolbarFilter(tok.Traits.StrokeElevation, tok.Focus, tok.Radius.Control, in)
 	if res.Wash == toolbarcore.FilterWashNone {
-		return ColorDrawPlan{}
+		return s.Color{}, false
 	}
-	return ColorDrawPlan{
-		Color: toolbarFilterWashColor(tok.Surface, tok.Selection, res.Wash),
-		Draw:  true,
-	}
+	return toolbarFilterWashColor(tok.Surface, tok.Selection, res.Wash), true
 }
 
 // ToolbarFilterOverlay computes underline and stroke-elevation focus ring
 // geometry for an inline filter toolbar item's DrawOver pass.
-func ToolbarFilterOverlay(tok *theme.Tokens, in toolbarcore.FilterFaceInput, x, y, w, h float32) (underline RectMarkPlan, ring FocusRingOverlayPlan) {
+func ToolbarFilterOverlay(tok *theme.Tokens, in toolbarcore.FilterFaceInput, x, y, w, h float32) (underline RectMarkPlan, ring FocusOverlayPlan) {
 	if tok == nil {
-		return RectMarkPlan{}, FocusRingOverlayPlan{}
+		return RectMarkPlan{}, FocusOverlayPlan{}
 	}
 	stroke := tok.Traits.StrokeElevation
 	res := resolveToolbarFilter(stroke, tok.Focus, tok.Radius.Control, in)
@@ -332,22 +213,22 @@ func ToolbarFilterOverlay(tok *theme.Tokens, in toolbarcore.FilterFaceInput, x, 
 			mark = tok.Disabled.Icon
 		}
 		if ux, uy, uw, uh, ur, ok := toolbarcore.FilterUnderlineGeometry(x, y, w, h); ok {
-			underline = RectMarkPlan{X: ux, Y: uy, W: uw, H: uh, Radius: ur, Color: mark, Draw: true}
+			underline = RectMarkPlan{X: ux, Y: uy, W: uw, H: uh, Radius: ur, Color: mark}
 		}
 	}
 	if res.PaintOLEDFocus {
 		e := res.OLEDFocusExpand
 		bx, by, bw, bh := x-e, y-e, w+2*e, h+2*e
 		if isFinite32(bx) && isFinite32(by) && isFinite32(bw) && isFinite32(bh) && bw > 0 && bh > 0 {
-			ring = FocusRingOverlayPlan{
-				FX: bx, FY: by, FW: bw, FH: bh,
-				FWidth: res.OLEDFocusWidth, FRadius: res.OLEDFocusRadius,
-				Ring: tok.Focus.Ring, DrawFocus: true,
+			ring = FocusOverlayPlan{
+				X: bx, Y: by, W: bw, H: bh,
+				Width: res.OLEDFocusWidth, Radius: res.OLEDFocusRadius,
+				Ring: tok.Focus.Ring,
 			}
 		}
 	} else if stroke && !in.Disabled && in.FocusVisible {
 		ringCol, haloCol := tok.PaintedFocusColors(false)
-		ring = buildFocusRingOverlay(x, y, w, h, tok.Radius.Control, tok.Focus.Width, tok.Focus.Offset, ringCol, haloCol)
+		ring = buildFocusOverlay(x, y, w, h, tok.Radius.Control, tok.Focus.Width, tok.Focus.Offset, ringCol, haloCol)
 	}
 	return underline, ring
 }
@@ -363,15 +244,7 @@ func ToolbarOverflowTriggerAttr(tok *theme.Tokens, open, hovered, pressed, disab
 		if !disabled && (open || hovered || pressed) {
 			edge = tok.Border.Strong
 		}
-		ov := s.Of(s.Background(tok.Surface.Canvas), s.BorderColor(edge))
-		return s.Of(
-			s.Background(tok.Surface.Canvas),
-			s.BorderWidth(theme.BorderWidthBase),
-			s.BorderColor(edge),
-			s.Hover(ov),
-			s.Pressed(ov),
-			s.Disabled(ov),
-		)
+		return toolbarStateAttr(tok.Surface.Canvas, edge, s.Color{}, true, true, false, true)
 	}
 	if !disabled && open {
 		ov := s.Background(tok.Surface.Pressed)
@@ -380,55 +253,29 @@ func ToolbarOverflowTriggerAttr(tok *theme.Tokens, open, hovered, pressed, disab
 	return s.Attr{}
 }
 
-// ControlFocusRing returns the native focus ring configuration for a control
-// that disables its native ring under stroke elevation.
-func ControlFocusRing(tok *theme.Tokens, offset float32) FocusRingPlan {
-	if tok == nil {
-		return FocusRingPlan{Offset: offset, NativeRing: true}
-	}
-	return FocusRingPlan{
-		Color:      tok.Focus.Ring,
-		Offset:     offset,
-		NativeRing: !tok.Traits.StrokeElevation,
-	}
-}
-
 // StrokeFocusRingOverlay computes painted focus ring geometry for a control
 // under stroke elevation, returning an empty plan otherwise.
-func StrokeFocusRingOverlay(tok *theme.Tokens, x, y, w, h, radius float32) FocusRingOverlayPlan {
+func StrokeFocusRingOverlay(tok *theme.Tokens, x, y, w, h, radius float32) FocusOverlayPlan {
 	if tok == nil || !tok.Traits.StrokeElevation {
-		return FocusRingOverlayPlan{}
+		return FocusOverlayPlan{}
 	}
 	ring, halo := tok.PaintedFocusColors(false)
-	return buildFocusRingOverlay(x, y, w, h, radius, tok.Focus.Width, tok.Focus.Offset, ring, halo)
+	return buildFocusOverlay(x, y, w, h, radius, tok.Focus.Width, tok.Focus.Offset, ring, halo)
 }
 
-func buildFocusRingOverlay(x, y, w, h, radius, width, offset float32, ring, halo s.Color) FocusRingOverlayPlan {
+func buildFocusOverlay(x, y, w, h, radius, width, offset float32, ring, halo s.Color) FocusOverlayPlan {
 	if width <= 0 {
 		width = theme.BorderWidthStrong
 	}
 	expand := offset + width
-	fx, fy, fw, fh := x-expand, y-expand, w+2*expand, h+2*expand
-	ringRadius := max(float32(0), radius+expand)
-	plan := FocusRingOverlayPlan{
-		FX:        fx,
-		FY:        fy,
-		FW:        fw,
-		FH:        fh,
-		FWidth:    width,
-		FRadius:   ringRadius,
-		Ring:      ring,
-		DrawFocus: true,
+	return FocusOverlayPlan{
+		X:      x - expand,
+		Y:      y - expand,
+		W:      w + 2*expand,
+		H:      h + 2*expand,
+		Width:  width,
+		Radius: max(float32(0), radius+expand),
+		Ring:   ring,
+		Halo:   halo,
 	}
-	if halo.A > 0 {
-		const haloWidth = float32(2)
-		plan.HX = fx - haloWidth
-		plan.HY = fy - haloWidth
-		plan.HW = fw + 2*haloWidth
-		plan.HH = fh + 2*haloWidth
-		plan.HRadius = ringRadius + haloWidth
-		plan.Halo = halo
-		plan.DrawHalo = true
-	}
-	return plan
 }

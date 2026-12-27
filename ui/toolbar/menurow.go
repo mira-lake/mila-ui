@@ -110,10 +110,13 @@ func (m *overflowMenu) row(
 		})
 
 		var (
-			curTok  *theme.Tokens
-			curIn   toolbarcore.OverflowFaceInput
-			curPlan themerecipe.ToolbarOverflowRowPlan
-			hasPlan bool
+			curTok       *theme.Tokens
+			curIn        toolbarcore.OverflowFaceInput
+			curStyle     s.Attr
+			curSecondary s.Color
+			curMark      s.Color
+			curCutout    s.Color
+			hasPlan      bool
 		)
 		faceVer := readers.VersionMemo(func() bool {
 			tok := panelTokens.Get()
@@ -130,7 +133,7 @@ func (m *overflowMenu) row(
 			}
 			hasPlan = true
 			curTok, curIn = tok, in
-			curPlan = themerecipe.ToolbarOverflowRow(tok, toolbarcore.OverflowFacePalette{
+			curStyle, curSecondary, curMark, curCutout = themerecipe.ToolbarOverflowRow(tok, toolbarcore.OverflowFacePalette{
 				TextPrimary:    toRGBA8(tok, tok.Text.Primary),
 				TextMuted:      toRGBA8(tok, tok.Text.Muted),
 				SurfaceOverlay: toRGBA8(tok, tok.FloatingFillFor(tok.Surface.Overlay)),
@@ -148,23 +151,20 @@ func (m *overflowMenu) row(
 			}, in)
 			return true
 		})
-		readFace := func() themerecipe.ToolbarOverflowRowPlan {
-			_ = faceVer.Get()
-			return curPlan
-		}
 
 		row.Style(
 			s.Gap(theme.SpaceInline),
 			s.MinHeight(34),
 			s.Align(s.Center),
 			s.Dynamic(func() s.Attr {
-				return readFace().Style
+				_ = faceVer.Get()
+				return curStyle
 			}),
 		)
 
-		var secondaryMemo ui.Reader[s.Color] = readers.Func[s.Color](func() s.Color { return readFace().Secondary })
-		var markMemo ui.Reader[s.Color] = readers.Func[s.Color](func() s.Color { return readFace().Mark })
-		var cutoutMemo ui.Reader[s.Color] = readers.Func[s.Color](func() s.Color { return readFace().Cutout })
+		var secondaryMemo ui.Reader[s.Color] = readers.Func[s.Color](func() s.Color { _ = faceVer.Get(); return curSecondary })
+		var markMemo ui.Reader[s.Color] = readers.Func[s.Color](func() s.Color { _ = faceVer.Get(); return curMark })
+		var cutoutMemo ui.Reader[s.Color] = readers.Func[s.Color](func() s.Color { _ = faceVer.Get(); return curCutout })
 
 		hasFilterVal := ui.NewMemo(func() bool { return readEntry().filterValue() != "" })
 

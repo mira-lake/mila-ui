@@ -42,16 +42,16 @@ func TreeSelectionFill(tok *theme.Tokens, active bool) s.Color {
 	return tok.Surface.Hover
 }
 
-type CommandMarkPlan struct {
+type SelectionMarkPlan struct {
 	InsetX, InsetY, Width, Radius float32
 	Color                         s.Color
 }
 
-func CommandMark(tok *theme.Tokens, selected bool) CommandMarkPlan {
+func SelectionMark(tok *theme.Tokens, selected bool, insetX, insetY, width, radius float32) SelectionMarkPlan {
 	if !selected || !tok.Traits.StrokeElevation {
-		return CommandMarkPlan{}
+		return SelectionMarkPlan{}
 	}
-	return CommandMarkPlan{InsetX: 4, InsetY: 7, Width: 2, Radius: 1, Color: tok.Selection.Mark}
+	return SelectionMarkPlan{InsetX: insetX, InsetY: insetY, Width: width, Radius: radius, Color: tok.Selection.Mark}
 }
 
 type TimelinePlan struct {

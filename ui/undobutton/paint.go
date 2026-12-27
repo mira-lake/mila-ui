@@ -113,7 +113,7 @@ func drawUndoCanvas(p *ui.Painter, bounds ui.Rect, ctx undoPaintCtx) bool {
 		}
 		fraction, fillFade, wellFade := hold.RetractSample(drainFrom, t)
 		hovered := ctx.hoveredSig.Peek()
-		retract := themerecipe.UndoRetractColors(
+		wellBg, wellBorder, strokeBorder := themerecipe.UndoRetractColors(
 			tok,
 			ctx.style.Variant == buttonface.Primary,
 			ctx.style.Variant == buttonface.Danger,
@@ -122,18 +122,18 @@ func drawUndoCanvas(p *ui.Painter, bounds ui.Rect, ctx undoPaintCtx) bool {
 			hovered,
 			pressedDown,
 		)
-		if retract.WellBg.A > 0 {
-			if well := theme.ScaleAlpha(paintutil.Color(p.Theme(), retract.WellBg), wellFade); well.A > 0 {
+		if wellBg.A > 0 {
+			if well := theme.ScaleAlpha(paintutil.Color(p.Theme(), wellBg), wellFade); well.A > 0 {
 				p.Clip(bounds, radius, func() {
 					p.Fill(bounds, well, 0)
 				})
 			}
 		}
 		drawUndoReservoir(p, bounds, radius, fraction, theme.ScaleAlpha(paintutil.Color(p.Theme(), ctx.m.drainColor), fillFade), true)
-		if retract.StrokeBorder.A > 0 {
-			p.Border(bounds, retract.StrokeBorder, theme.BorderWidthBase, radius)
-		} else if retract.WellBorder.A > 0 {
-			if wb := theme.ScaleAlpha(paintutil.Color(p.Theme(), retract.WellBorder), wellFade); wb.A > 0 {
+		if strokeBorder.A > 0 {
+			p.Border(bounds, strokeBorder, theme.BorderWidthBase, radius)
+		} else if wellBorder.A > 0 {
+			if wb := theme.ScaleAlpha(paintutil.Color(p.Theme(), wellBorder), wellFade); wb.A > 0 {
 				p.Border(bounds, wb, theme.BorderWidthBase, radius)
 			}
 		}
