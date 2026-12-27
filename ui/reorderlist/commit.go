@@ -78,7 +78,7 @@ func (ctrl *listController) tryDeliverPendingCommit(p *reordercore.MoveCommit) {
 		return
 	}
 	// Delivery runs inside the commit watch, where ui.Flush has no effect.
-	// Host writes made here settle when the watch returns.
+	// Host writes made here settle with the surrounding reactive batch.
 	ctrl.refreshSnapshot()
 	if !ctrl.alive || st.drag.Commit != p {
 		return
