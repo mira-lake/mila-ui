@@ -924,3 +924,8 @@ func TestGuardPreservesInlineAtoms(t *testing.T) {
 		}
 	}
 }
+
+func extractInlineVisible(d *parser.Document, blockIdx int, th *nativemd.Theme, headingLevel int) (string, []ui.Span, uint64) {
+	notes, _ := computeFootnoteNumbers(d)
+	return extractInlineVisibleWithNotes(d, blockIdx, th, headingLevel, notes, false)
+}

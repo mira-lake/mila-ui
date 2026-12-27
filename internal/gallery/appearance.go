@@ -98,12 +98,6 @@ func (s *State) adoptPreview(next *theme.Appearance) {
 	s.AdoptAppearance(next)
 }
 
-func (s *State) setTypographyOptions(mutate func(*theme.TypographyOptions)) {
-	s.updateAppearanceOptions(func(o *theme.AppearanceOptions) {
-		mutate(&o.Typography)
-	})
-}
-
 func (s *State) setHighContrast(enabled bool) {
 	s.HighContrast = enabled
 	s.updateAppearanceOptions(func(o *theme.AppearanceOptions) {

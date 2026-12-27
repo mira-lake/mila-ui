@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/searchresults"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -336,4 +337,12 @@ func TestSearchResultsPaletteShortcutScopedToSpecimen(t *testing.T) {
 			t.Fatal("openBrowserPalette stacked the global palette over an open SearchResults palette")
 		}
 	})
+}
+
+func renderSearchResults(d *searchResultsDemo, width float32, reduced bool) {
+	var policy ui.Reader[bool]
+	if reduced {
+		policy = ui.NewSignal(true)
+	}
+	renderSearchResultsWithStyle(d, width, policy, codeblock.CodeStyleAuto, nil)
 }

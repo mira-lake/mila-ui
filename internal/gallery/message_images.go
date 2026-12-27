@@ -238,10 +238,6 @@ func (d *messageImagesDemo) navigation() {
 	}
 }
 
-func renderMessageImages(d *messageImagesDemo) {
-	renderMessageImagesWithStyle(d, codeblock.CodeStyleAuto, nil, d.navigation)
-}
-
 func renderMessageImagesWithStyle(d *messageImagesDemo, staticStyle codeblock.CodeStyle, liveStyle func() codeblock.CodeStyle, actions func()) {
 	d.seed()
 	c := ui.Current()

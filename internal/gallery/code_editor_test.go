@@ -13,6 +13,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/codeeditor"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -1183,4 +1184,8 @@ func TestCodeEditor12SaveStatusHeadingAndNearbyAction(t *testing.T) {
 			}
 		})
 	}
+}
+
+func renderCodeEditor(index int, d *codeEditorDemo) {
+	renderCodeEditorWithStyle(index, d, codeblock.CodeStyleAuto)
 }

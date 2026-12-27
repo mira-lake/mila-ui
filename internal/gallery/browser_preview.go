@@ -26,8 +26,6 @@ import (
 //go:embed preview-assets/*.png
 var browserPreviewFiles embed.FS
 
-func liveBrowserPreview(page int) bool { return catalogEntry(page).LivePreview }
-
 // retainsHiddenCatalogPreview reports whether a visited directory card mounts
 // native widget state (editors, local scrollbars, pinned inspection focus or
 // open searchable popups) that must stay in the hidden tree across offscreen

@@ -139,10 +139,6 @@ func (d *codeBlockDemo) presentation(index int) (string, codeblock.Options) {
 	return source, o
 }
 
-func renderCodeBlock(index int, d *codeBlockDemo) {
-	renderCodeBlockWithStyle(index, d, codeblock.CodeStyleAuto)
-}
-
 func renderCodeBlockWithStyle(index int, d *codeBlockDemo, globalStyle codeblock.CodeStyle) {
 	renderCodeBlockAtWidth(index, d, globalStyle, 0)
 }

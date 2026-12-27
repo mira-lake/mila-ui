@@ -761,7 +761,7 @@ func (st *cardController) mount() {
 	st.dirSig = mount.WatchDirection(c, scope)
 
 	st.enclosing = captureParentCard(c, nil)
-	st.token = nextCardToken.Add(1)
+	st.token = scope.ID()
 	st.scroll = ui.NewScrollState()
 	st.openSig = ui.NewSignal(false).OwnedWrite()
 	st.exitingSig = ui.NewSignal(false).OwnedWrite()

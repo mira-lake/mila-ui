@@ -979,3 +979,9 @@ func TestAppearanceSettings03UsesCompiledCanonicalExample(t *testing.T) {
 		t.Fatalf("Settings-03 expected static compiled example, dynamic=%v", detail.BuildCode != nil)
 	}
 }
+
+func (s *State) setTypographyOptions(mutate func(*theme.TypographyOptions)) {
+	s.updateAppearanceOptions(func(o *theme.AppearanceOptions) {
+		mutate(&o.Typography)
+	})
+}

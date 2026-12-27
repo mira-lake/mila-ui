@@ -5,6 +5,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/picker"
@@ -120,7 +121,8 @@ func (p *panel) materialRow(sc *settings.Scope) {
 		if theme.TraitsFor(normalizeMode(t.Mode), t.HighContrast).OpaqueFloating {
 			return "appearanceMaterialLockedOLED"
 		}
-		if c := p.context(); c != nil && c.Preferences().ReduceTransparency {
+		// The settings lock follows the system even under fixed adopted tokens.
+		if c := p.context(); c != nil && paintutil.NativeTokens(nil, c.Preferences()).ReduceTransparency {
 			return "appearanceMaterialLockedOS"
 		}
 		return ""

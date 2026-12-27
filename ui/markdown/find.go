@@ -380,16 +380,11 @@ func formatFootnoteRef(label string, notes map[string]int) string {
 	return "[" + label + "]"
 }
 
-// extractInlineVisible walks inlines iteratively (bounded stack, no recursion)
+// extractInlineVisibleWithNotes walks inlines iteratively (bounded stack, no recursion)
 // to collect the exact rendered visible text, spans, and style signature hash
 // for find matching and highlight shaping, ignoring link URLs, raw Markdown
 // markers. If nesting exceeds the internal stack bound,
 // leaf visible text inside the subtree is still collected linearly.
-func extractInlineVisible(d *parser.Document, blockIdx int, th *nativemd.Theme, headingLevel int) (string, []ui.Span, uint64) {
-	notes, _ := computeFootnoteNumbers(d)
-	return extractInlineVisibleWithNotes(d, blockIdx, th, headingLevel, notes, false)
-}
-
 func extractInlineVisibleWithNotes(d *parser.Document, blockIdx int, th *nativemd.Theme, headingLevel int, notes map[string]int, preserve bool) (string, []ui.Span, uint64) {
 	soft := " "
 	if preserve {

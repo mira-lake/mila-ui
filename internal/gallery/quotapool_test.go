@@ -1123,3 +1123,30 @@ func quotaPoolCardShows(tt *ui.Tester, values ...string) bool {
 	}
 	return true
 }
+
+func quotaPoolRailDataset(locale string, splitAGY, customTint, expandTwelve bool, agyPrimary, codexPrimary, codexSecondary float64, show map[string]bool) []quotapool.Pool {
+	key := quotaPoolDatasetKey{
+		locale:         locale,
+		splitAGY:       splitAGY,
+		customTint:     customTint,
+		expandTwelve:   expandTwelve,
+		agyPrimary:     agyPrimary,
+		codexPrimary:   codexPrimary,
+		codexSecondary: codexSecondary,
+		showAGY:        true,
+		showCodex:      true,
+		showOpenCode:   true,
+		showKimi:       true,
+		showClaude:     true,
+		showQwen:       true,
+	}
+	if show != nil {
+		key.showAGY = show["agy"]
+		key.showCodex = show["codex"]
+		key.showOpenCode = show["opencode"]
+		key.showKimi = show["kimi"]
+		key.showClaude = show["claude"]
+		key.showQwen = show["qwen"]
+	}
+	return buildQuotaPoolRailDataset(key, time.Time{})
+}

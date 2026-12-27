@@ -188,7 +188,7 @@ func buildPanel(state *State, o PanelOptions, body, footer func(), text *textPan
 	if sc, ok := tokens.(paintutil.ScopedTokens); ok {
 		tokens = sc.WithPreferences(c)
 	}
-	ownerInView := owner.InView(ui.InViewOptions{})
+	availability := overlay.TrackAvailability(owner, effDis, nil)
 	ownerInViewMargin := owner.InView(ui.InViewOptions{
 		Margin: s.Edges{Right: shrinkGraceMargin, Bottom: shrinkGraceMargin},
 	})
@@ -201,7 +201,7 @@ func buildPanel(state *State, o PanelOptions, body, footer func(), text *textPan
 		mountPanelState(panelStateDeps{
 			c:                 c,
 			owner:             owner,
-			ownerInView:       ownerInView,
+			availability:      availability,
 			ownerInViewMargin: ownerInViewMargin,
 			ownerDisabledNow:  ownerDisabledNow,
 			effectiveDis:      effDis,
@@ -221,7 +221,7 @@ func buildPanel(state *State, o PanelOptions, body, footer func(), text *textPan
 type panelStateDeps struct {
 	c                 *ui.Context
 	owner             ui.Element
-	ownerInView       ui.Reader[bool]
+	availability      *overlay.AvailabilityGate
 	ownerInViewMargin ui.Reader[bool]
 	ownerDisabledNow  func() bool
 	effectiveDis      ui.Reader[bool]
@@ -335,7 +335,7 @@ func mountPanelState(d panelStateDeps) {
 	winActive := c.WindowActive()
 	dirReader := mount.WatchDirection(c, d.owner)
 
-	keyToken := st.core.EnsureKeyToken()
+	keyToken := d.owner.ID()
 
 	// Retire this state cleanly on unmount unless superseded.
 	mount.Bind(st, func(old *State) {
@@ -406,7 +406,7 @@ func mountPanelState(d panelStateDeps) {
 	panelHeightSig := ui.NewSignal(st.core.LastPanelHeight())
 
 	// Track owner/anchor visibility after initial layout.
-	ownerSeenInView := d.ownerInView.Peek()
+	ownerSeenInView := d.availability.Peek().InView
 	var anchorSeenInView bool
 	var anchorSeenValid bool
 	if a := st.activeAnchor; a != nil && a.Valid() {
@@ -462,8 +462,8 @@ func mountPanelState(d panelStateDeps) {
 			aEl = a.elementGet()
 			if aEl.Valid() {
 				aDis = a.disabledGet()
-				if a.inView != nil {
-					aIV = a.inView.Get()
+				if a.availability != nil {
+					aIV = a.availability.Get().InView
 				}
 				if a.inViewMargin != nil {
 					aIVM = a.inViewMargin.Get()
@@ -471,14 +471,15 @@ func mountPanelState(d panelStateDeps) {
 				aSz = aEl.Size().Get()
 			}
 		}
+		availability := d.availability.Get()
 		return &lifeEnv{
 			open:      st.core.IsOpen(),
 			gen:       st.core.OpenGeneration(),
 			reduced:   d.reducedMemo.Get(),
-			hidden:    winHidden.Get(),
-			active:    winActive.Get(),
+			hidden:    availability.Hidden,
+			active:    !availability.Inactive,
 			ownerDis:  d.effectiveDis.Get(),
-			ownerIV:   d.ownerInView.Get(),
+			ownerIV:   availability.InView,
 			ownerIVM:  d.ownerInViewMargin.Get(),
 			anchor:    a,
 			anchorEl:  aEl,

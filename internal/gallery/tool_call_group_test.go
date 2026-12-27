@@ -11,6 +11,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/toolcall"
@@ -592,4 +593,12 @@ func TestExecutionGroupStyleChangeAnimatesOpening(t *testing.T) {
 	if end := after.Bounds().Y; mid <= start+1 || mid >= end-1 {
 		t.Fatalf("group opening = %.1f -> %.1f -> %.1f", start, mid, end)
 	}
+}
+
+func (s *toolCallIconSettings) selectedCardStyle() toolcall.Style {
+	return readers.UntrackValue(s.readCardStyle)
+}
+
+func (s *toolCallIconSettings) selectedGroupStyle() toolcall.GroupStyle {
+	return readers.UntrackValue(s.readGroupStyle)
 }

@@ -12,6 +12,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -965,4 +966,8 @@ func TestDiffViewer13SimulatedErrorExplainsReturnToSample(t *testing.T) {
 			}
 		})
 	}
+}
+
+func renderDiffViewer(i int, d *diffViewerDemo) {
+	renderDiffViewerWithStyle(i, d, codeblock.CodeStyleAuto)
 }

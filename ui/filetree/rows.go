@@ -266,7 +266,7 @@ func (rt *treeRuntime) mountFileRow(key string, r ui.TreeRow) {
 		// cleanly on disabled/hidden/inactive/offscreen/reduced.
 		sweepContinued := false
 		if m != nil && !rt.reduced.Peek() &&
-			rt.revealSweepKey == key && !p.Disabled() && !rt.isDisabledSync() &&
+			rt.revealSweepKey == key && !p.Disabled() &&
 			paintutil.PaintActive(rt.c, bounds, p.Visible()) {
 			if rt.revealSweepArmed {
 				rt.revealSweepArmed = false
