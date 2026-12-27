@@ -168,3 +168,26 @@ func TestSurfaceOverlaysFollowDynamicNativeThemedSubtree(t *testing.T) {
 		})
 	}
 }
+
+func TestModalBodyFollowsLocalTypography(t *testing.T) {
+	options := theme.AppearanceOptions{Mode: theme.AppearanceLight}
+	local := ui.NewSignal(options)
+	var owner, body ui.Reader[*theme.Tokens]
+	tt := testkit.New(t, func() {
+		theme.AdoptOptions(ui.NewSignal(options))
+		theme.WithOptions(local, func() {
+			owner = theme.TokensOf()
+			surface.Drawer(ui.NewSignal(true), surface.DrawerOptions{}, func() {
+				body = theme.TokensOf()
+				ui.Text("Reading")
+			}, nil, nil)
+		})
+	}, testkit.WithSize(900, 600), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
+	tt.SettleFrames(2)
+	options.Typography.BaseSize = theme.BaseSizeMax
+	local.Set(options)
+	tt.SettleFrames(2)
+	if got, want := body.Peek().Native.FontSize, owner.Peek().Native.FontSize; got != want {
+		t.Fatalf("drawer body font size = %v, owner = %v", got, want)
+	}
+}

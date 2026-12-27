@@ -449,3 +449,28 @@ func TestChipPressBlockedByComposition(t *testing.T) {
 		f.check(t, "", 1)
 	})
 }
+
+func TestTagReadOnlyCancelsComposition(t *testing.T) {
+	for _, suggestions := range []bool{false, true} {
+		ro := ui.NewSignal(false)
+		options := taginput.Options{ReadOnly: ro.Get}
+		if suggestions {
+			options.Suggestions = func() []string { return []string{"beta"} }
+		}
+		f := newIMEField(t, options, true)
+		f.Type("b")
+		f.Compose("文", 1)
+		if _, ok := f.TextInputState().Client.MarkedRange(); !ok {
+			t.Fatal("missing preedit")
+		}
+		ro.Set(true)
+		f.Frame()
+		ro.Set(false)
+		f.Frame()
+		f.SetFocused(false)
+		f.SettleFrames(2)
+		if f.draft() != "b" || f.changes != 0 || !slices.Equal(f.values.Peek(), []string{"alpha"}) {
+			t.Errorf("suggestions=%t draft=%q changes=%d values=%q", suggestions, f.draft(), f.changes, f.values.Peek())
+		}
+	}
+}

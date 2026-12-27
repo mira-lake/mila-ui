@@ -837,3 +837,37 @@ func TestFloatNotchPathReuseDualInstancesAndHaloRingSameFrame(t *testing.T) {
 		})
 	}
 }
+
+func TestFloatReadOnlyCancelsComposition(t *testing.T) {
+	for _, hostOff := range []bool{false, true} {
+		value, ro := ui.NewSignal("a"), ui.NewSignal(false)
+		var c *ui.Context
+		var ed *ui.TextInputElement
+		calls := 0
+		h := testkit.New(t, func() {
+			c = ui.Current()
+			ed = floatinput.Input(value, floatinput.Options{Label: prop.Str("Account"), ReadOnly: ro.Get}).OnChange(func() { calls++ })
+			if hostOff {
+				ed.InputMethod(false)
+			}
+		}, testkit.WithSize(360, 140), testkit.WithReduceMotion(true))
+		h.MustClick("Account")
+		h.Key(0, ui.KeyEnd)
+		h.Compose("文", 1)
+		if ed.Composing() == hostOff {
+			t.Fatalf("unexpected initial composition, hostOff=%t", hostOff)
+		}
+		ro.Set(true)
+		h.Frame()
+		ro.Set(false)
+		h.Frame()
+		if active, off := h.TextInputActive(); !active || off != hostOff {
+			t.Errorf("hostOff=%t active=%t off=%t", hostOff, active, off)
+		}
+		c.Blur()
+		h.Frame()
+		if value.Peek() != "a" || calls != 0 {
+			t.Errorf("hostOff=%t value=%q changes=%d", hostOff, value.Peek(), calls)
+		}
+	}
+}

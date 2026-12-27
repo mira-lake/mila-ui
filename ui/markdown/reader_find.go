@@ -2,6 +2,7 @@ package markdown
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 )
@@ -90,10 +91,35 @@ func (f *mountedFind) handleKey(c *ui.Context, k ui.KeyEvent) bool {
 	return false
 }
 
+func (f *mountedFind) cancelPreedit(c *ui.Context) {
+	field := f.field
+	session := f.st.findSessionSignal().Peek()
+	field.InputMethod(false)
+	resume := func() {
+		if field.Valid() && f.field == field && f.paintActive() && f.st.findSessionSignal().Peek() == session {
+			field.InputMethod(true)
+		}
+	}
+	// A second source update disposes tasks owned by the source watch.
+	// Register from the window queue so it cannot strand the field.
+	c.Post(func() {
+		if !field.Valid() || f.field != field {
+			return
+		}
+		// The platform samples input methods after layout. Leave them off
+		// for a full frame so it also discards the old document's preedit.
+		field.Repaint()
+		overlay.AfterLayout(c, func() { c.Post(resume) })
+	})
+}
+
 func (f *mountedFind) sourceChanged(c *ui.Context, replaced bool) {
-	// Setting the selection would commit a pending IME composition.
-	if replaced && f.field != nil && f.field.Valid() && !ui.Untrack(f.field.Composing) {
-		f.field.SetTextSelection(0, 0)
+	if replaced && f.field != nil && f.field.Valid() {
+		if ui.Untrack(f.field.Composing) {
+			f.cancelPreedit(c)
+		} else {
+			f.field.SetTextSelection(0, 0)
+		}
 	}
 	idx := &f.st.find
 	idx.notesDoc, idx.notesSource, idx.notesMap = nil, "", nil

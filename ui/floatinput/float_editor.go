@@ -13,6 +13,7 @@ import (
 func floatConfigureEditor(ed *ui.TextInputElement, o *Options, readOnly, invalid ui.Reader[bool]) {
 	inputframe.BindTextLabel(ed.Element, o.Label)
 	if o.ReadOnly != nil {
+		inputframe.CancelCompositionOn(readOnly.Get, ed.Composing, func(on bool) { ed.InputMethod(on) })
 		ed.ReadOnly(readOnly.Get)
 	}
 	if o.Invalid != nil || o.Error != nil {

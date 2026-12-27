@@ -242,6 +242,9 @@ func Input(state *State, values *ui.Signal[[]string], o Options) ui.Element {
 					cb = bindSuggestions(kb.input, draftSig, text)
 				}
 				mount.StopInputCaretOnCleanup(kb.input)
+				if o.ReadOnly != nil {
+					kb.input.InputMethod(func() bool { return !readOnlyMemo.Get() })
+				}
 				// Store *ui.TextInputElement methods before chaining promoted Element calls.
 				kb.input.
 					Placeholder(func() string { return prop.ReadText(o.Placeholder) }).

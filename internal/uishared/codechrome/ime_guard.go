@@ -216,6 +216,13 @@ func (g *CompositionGuard) WatchComposition(st *editor.State, handle ui.Element,
 		end()
 	}
 	handle.OnFocusLeave(end)
+	// History and selection changes can clear a mark without blur or
+	// a final composition event. Resume suspended work in that case too.
+	readers.WatchBool(st.Composing, func(marked, was bool) {
+		if was && !marked {
+			end()
+		}
+	})
 	mount.ObserveInput(handle, func(ev ui.InputEvent) {
 		if !alive || owner.Owner() != g {
 			return

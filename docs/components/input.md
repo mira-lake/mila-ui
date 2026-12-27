@@ -67,6 +67,7 @@ its intent. Placeholders appear only while empty and never imply a stored value.
 `input.Options` includes `Size` (the shared `theme.ControlSize` 20/24/28/36/44 DIP scale),
 `ReadOnly`, `Invalid`, `MaxLength`, `Appearance` and optional resting `BorderColor`.
 Chain `.Disabled(...)` on the returned editor element (or an ancestor) to disable the field.
+Hiding or disabling the field or an ancestor during IME composition commits the pending text on blur. To discard it on desktop, set `input.Options.ReadOnly` or `input.InputSegment.Disabled` first, or call `field.InputMethod(false)` and re-enable input methods when editing resumes. The SDK ignores `InputMethod` in browsers and on iOS and Android.
 For search fields, `input.SearchInput` (`input.SearchOptions`) uses the same
 `Size` and `Appearance` tokens, adds `Pill` (capsule radius for collection
 headers; zero `false` uses the standard control radius) and `HideIcon` (omits

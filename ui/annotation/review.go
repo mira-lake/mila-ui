@@ -634,6 +634,8 @@ func mountReviewCard(
 				MinLines: 2,
 				MaxLines: 5,
 			})
+			// End the old input method session before hiding a retired edit.
+			ta.InputMethod(editingMemo.Get)
 			ta.Element.Key("comment")
 		})
 		editWrap.Style(s.Width(s.Fill), s.MinWidth(0)).Hidden(notEditingMemo.Get)

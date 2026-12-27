@@ -16,6 +16,22 @@ func PropBoolReader(b prop.Bool) ui.Reader[bool] {
 	return ui.NewMemo(b)
 }
 
+// CancelCompositionOn drops a pending preedit when the field stops accepting
+// edits. Restore input methods only if this field turned them off, so a host
+// that disabled them on the returned editor keeps that setting.
+func CancelCompositionOn(blocked, composing func() bool, setInputMethod func(bool)) {
+	paused := false
+	readers.WatchBool(blocked, func(stop, _ bool) {
+		if stop && composing() {
+			paused = true
+			setInputMethod(false)
+		} else if !stop && paused {
+			paused = false
+			setInputMethod(true)
+		}
+	})
+}
+
 // StopCaretOnCleanup cancels a native text editor's pending caret blink when
 // its owner unmounts.
 func StopCaretOnCleanup(ed *ui.TextInputElement) {

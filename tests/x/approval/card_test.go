@@ -153,8 +153,12 @@ func TestActionKeyGuardsFocusAndIME(t *testing.T) {
 		t.Fatalf("action fired during active IME composition: allow=%d", allowClicks)
 	}
 
-	// Committing text ends composition cleanly and restores direct click immediately.
+	// The attempted action moved focus and committed the marked text.
+	if got := st.Answer(0); got != "nihao" {
+		t.Fatalf("answer at blur = %q", got)
+	}
 	h.MustFocus("Custom answer")
+	h.Key(ui.Cmd, ui.KeyA)
 	h.Type("自定义范围")
 	if got := st.Answer(0); got != "自定义范围" {
 		t.Fatalf("Answer(0) after Chinese commit = %q, want %q", got, "自定义范围")

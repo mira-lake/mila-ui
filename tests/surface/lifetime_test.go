@@ -63,7 +63,13 @@ func TestModalFollowsHiddenAndDisabledOwner(t *testing.T) {
 				}
 				tt.Key(0, ui.KeyEscape)
 				tt.Type("outside")
-				if err := tt.Click("Background"); err != nil || clicks != 1 || escapes != 1 || !open.Peek() || draft.Peek() != "draft" {
+				// Hiding the route blurs the caller's native field before the
+				// modal is muted. Disabling the owner unmounts it directly.
+				wantDraft := "draft"
+				if name == "hidden" {
+					wantDraft += "候補"
+				}
+				if err := tt.Click("Background"); err != nil || clicks != 1 || escapes != 1 || !open.Peek() || draft.Peek() != wantDraft {
 					t.Fatalf("inactive overlay intercepted input or changed host state: clicks=%d, escapes=%d, open=%v, draft=%q, err=%v",
 						clicks, escapes, open.Peek(), draft.Peek(), err)
 				}

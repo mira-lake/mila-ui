@@ -223,6 +223,15 @@ func TestDiffViewerGutterTextCacheInvalidatesOnTextSystemGeneration(t *testing.T
 				testkit.AssertCleanUnmount(t, ch, cmounted)
 			}
 
+			// Refresh measures the new generation before the native editor has
+			// repainted every retained glyph. Invalidate the window surface
+			// without changing the wrapping width or remounting the viewer.
+			height := float32(h.Image().Bounds().Dy())
+			h.Resize(520, height+1)
+			h.Resize(520, height)
+			if *mounts != 1 {
+				t.Fatal("repainting the window remounted the viewer")
+			}
 			afterImg := h.SnapshotRGBA()
 			beforeRef := renderStaticRef(tc.target, "zh-Hans", "sans-serif").SnapshotRGBA()
 			afterRef := renderStaticRef(tc.target, "ja", "monospace").SnapshotRGBA()
