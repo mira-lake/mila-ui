@@ -205,6 +205,14 @@ func TestQuotaPoolBrowseFromEachGalleryRail(t *testing.T) {
 			tt.Wheel(ui.Point{X: card.X + card.W/2, Y: card.Y + card.H - 20}, 0, 100, false, 0)
 			beforeManualRefresh := refresh.Until.Peek()
 			click("Refresh quota")
+			if refresh.PoolID != "codex" || refresh.Until.Peek() != beforeManualRefresh {
+				t.Fatalf("click during refresh changed the active request: %+v", refresh)
+			}
+			tt.Advance(quotaPoolRefreshDuration)
+			if refresh.PoolID != "" || !refresh.Until.Peek().IsZero() {
+				t.Fatalf("Codex refresh did not finish: %+v", refresh)
+			}
+			click("Refresh quota")
 			if refresh.PoolID != "codex" || !refresh.Until.Peek().After(beforeManualRefresh) {
 				t.Fatalf("refresh action unavailable in the Codex card: %+v", refresh)
 			}
