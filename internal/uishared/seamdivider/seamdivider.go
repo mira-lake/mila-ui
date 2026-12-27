@@ -76,6 +76,11 @@ func (d seamDrag) ownsWidth() bool {
 	return got == want || math.IsNaN(float64(got)) && math.IsNaN(float64(want))
 }
 
+func (d seamDrag) collapseArmed(sp Spec) bool {
+	return d.width != nil && sp.DragCollapse && sp.OnCollapse != nil &&
+		collapseArmedForDrag(d.shown+d.sign*d.lastDelta, d.shown, sp.CollapseThreshold)
+}
+
 func (d seamDrag) matches(sp Spec) bool {
 	return d.width == sp.Width && d.sign == sp.Sign && d.ownsWidth()
 }
@@ -111,19 +116,13 @@ func clampFloat32(v, lo, hi float32) float32 {
 	return v
 }
 
-func commitResizeWidth(width *ui.Signal[float32], shown, next, dragMin, dragMax float32) bool {
-	if next != shown {
-		width.Set(next)
+func (sp Spec) shouldResize(next float32) bool {
+	if next != sp.Shown {
 		return true
 	}
-	cur := width.Peek()
-	// Do not overwrite an out-of-range saved preference when the pane is
-	// clamped and the input produced zero visible width change.
-	if cur >= dragMin && cur <= dragMax && next != cur {
-		width.Set(next)
-		return true
-	}
-	return false
+	// Preserve an out-of-range preference when the pane is already clamped.
+	cur := sp.Width.Peek()
+	return cur >= sp.DragMin && cur <= sp.DragMax && next != cur
 }
 
 func resetTargetWidth(reset, minBound, staticMax float32) float32 {
@@ -182,7 +181,6 @@ func DividerKey(railKey string, generation uint64) string {
 func Render(opts Options) ui.Reader[bool] {
 	c := ui.Current()
 	tokens := theme.TokensOf()
-	hidden := c.WindowHidden()
 	armedSig := ui.NewSignal(false).OwnedWrite()
 
 	readSpec := opts.Read
@@ -268,6 +266,7 @@ func Render(opts Options) ui.Reader[bool] {
 	if opts.Ref != nil {
 		rail.Ref(opts.Ref)
 	}
+	gate := overlay.TrackAvailability(rail, nil, nil)
 	rail.Style(
 		s.Position(s.Absolute),
 		s.Bottom(0),
@@ -283,10 +282,8 @@ func Render(opts Options) ui.Reader[bool] {
 		}),
 	).Hidden(func() bool {
 		sp := getSpec()
-		return !sp.Visible || sp.Width == nil || hidden.Get()
+		return !sp.Visible || sp.Width == nil || gate.Get().Hidden
 	})
-
-	gate := overlay.TrackAvailability(rail, nil, nil)
 
 	rail.Children(func() {
 		handle = ui.Box().
@@ -370,8 +367,11 @@ func Render(opts Options) ui.Reader[bool] {
 			}
 			if ev.Key == ui.KeyEnter {
 				applyReset(sp)
-			} else if commitResizeWidth(sp.Width, sp.Shown, next, sp.DragMin, sp.DragMax) && sp.OnCommit != nil {
-				sp.OnCommit(sp.Width.Peek())
+			} else if sp.shouldResize(next) {
+				sp.Width.Set(next)
+				if sp.OnCommit != nil {
+					sp.OnCommit(next)
+				}
 			}
 			return true
 		})
@@ -427,19 +427,20 @@ func Render(opts Options) ui.Reader[bool] {
 							drag.changed = false
 							drag.width.Set(drag.saved)
 						}
-					} else if commitResizeWidth(sp.Width, sp.Shown, next, sp.DragMin, sp.DragMax) {
+					} else if sp.shouldResize(next) {
 						drag.changed = true
 						drag.preview = next
+						drag.width.Set(next)
 					}
-					armed := sp.DragCollapse && sp.OnCollapse != nil &&
-						collapseArmedForDrag(raw, drag.shown, sp.CollapseThreshold)
+					armed := drag.collapseArmed(sp)
 					if armed != armedSig.Peek() {
 						armedSig.Set(armed)
 						handle.Repaint()
 					}
 					return
 				}
-				if armedSig.Peek() && sp.DragCollapse && sp.OnCollapse != nil {
+				drag.lastDelta = dx
+				if drag.collapseArmed(sp) {
 					rollback()
 					sp.OnCollapse()
 					return
@@ -447,10 +448,15 @@ func Render(opts Options) ui.Reader[bool] {
 				d := drag
 				endDrag()
 				if d.changed {
-					if d.preview == d.shown || d.preview == d.saved {
+					// A resize of the host may have narrowed the range since the last move.
+					final := clampFloat32(d.preview, sp.DragMin, sp.DragMax)
+					if final == d.shown || final == d.saved {
 						d.width.Set(d.saved)
-					} else if sp.OnCommit != nil {
-						sp.OnCommit(d.preview)
+					} else {
+						d.width.Set(final)
+						if sp.OnCommit != nil {
+							sp.OnCommit(final)
+						}
 					}
 				}
 			}
@@ -521,20 +527,29 @@ func Render(opts Options) ui.Reader[bool] {
 		tok                 uint64
 		visible, hideVisual bool
 	}
-	var cancel bool
+	var cancel, armed bool
 	readers.Watch(func() bool {
 		sp := getSpec()
+		// A spec can supply a fixed Shown without reading the width.
+		// Observe every host change, even if the old preview later returns.
+		if sp.Width != nil {
+			_ = sp.Width.Get()
+		}
 		availability := gate.Get()
 		cancel = drag.width != nil && (!sp.Visible || !availability.CanAct() ||
-			sp.Width != drag.width || sp.Sign != drag.sign)
+			!drag.matches(sp))
+		armed = drag.collapseArmed(sp)
 		next.visible = sp.Visible && !availability.Hidden
 		next.hideVisual = sp.HideVisual
 		next.hover = sp.HoverColor
 		next.tok = paintutil.TokenStamp(tokens.Get())
-		return !cancel && next == previous
+		return !cancel && armed == armedSig.Peek() && next == previous
 	}, func() {
 		if cancel {
 			rollback()
+		} else if armed != armedSig.Peek() {
+			armedSig.Set(armed)
+			handle.Repaint()
 		}
 		if next != previous {
 			previous = next
