@@ -13,7 +13,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // Item is an action, object or destination supplied by the host. IDs must be
@@ -200,7 +199,7 @@ func buildDialog(p *State, readItems func() []Item, o Options, back, panel ui.El
 	panel.Label(title).MaterialFunc(func() ui.Material { return tok.Get().FloatingMaterial() }).Style(s.Dynamic(func() s.Attr {
 		t, g := tok.Get(), readGeo()
 		a := s.Of(t.FloatingStyle(), s.Direction(s.Vertical), s.MinWidth(0), s.Width(g.w), s.MaxHeight(g.h))
-		if !oledStrokeOverlay(t) {
+		if !overlay.IsOLEDStrokeOverlay(t) {
 			a = s.Of(a, s.BorderColor(t.Border.Frame))
 		}
 		if g.fixed {
@@ -332,10 +331,6 @@ func buildDialog(p *State, readItems func() []Item, o Options, back, panel ui.El
 		})
 	})
 	dialog.renderFooter(p, scopes, scope, o, live)
-}
-
-func oledStrokeOverlay(t *theme.Tokens) bool {
-	return t.Traits.StrokeElevation
 }
 
 func keycap(label string) {

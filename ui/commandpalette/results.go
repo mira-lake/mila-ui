@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/searchmatch"
@@ -287,7 +288,7 @@ func (d *paletteDialog) renderOption(id string, choose func(string)) {
 		paintutil.ControlRadius(tok),
 		s.BorderColor(func() s.Color {
 			t := tok.Get()
-			if selected.Get() && !oledStrokeOverlay(t) {
+			if selected.Get() && !overlay.IsOLEDStrokeOverlay(t) {
 				return t.Selection.Border
 			}
 			return rowSurface().Border
@@ -308,7 +309,7 @@ func (d *paletteDialog) renderOption(id string, choose func(string)) {
 	}, row)
 	row.Draw(func(p *ui.Painter, r ui.Rect) {
 		t := paintutil.PaintTokens(tok.Peek(), p.Theme())
-		if !selected.Peek() || !oledStrokeOverlay(t) {
+		if !selected.Peek() || !t.Traits.StrokeElevation {
 			return
 		}
 		paintutil.PaintSelectionMark(p, r, t, rtl.Peek(), paintutil.SelectionMark{
