@@ -317,7 +317,7 @@ func (b *composerBinding) chooser(available func() bool, tokens ui.Reader[*theme
 			state.comp.chooserAutoFocused = true
 		}
 		hub := overlay.NewInputHub()
-		box.ObserveInput(func(ev ui.InputEvent) { hub.Dispatch(ev) })
+		mount.ObserveInput(box, func(ev ui.InputEvent) { hub.Dispatch(ev) })
 		preedit := overlay.TrackPreedit(inp, hub)
 		inp.OnTextKey(func(k ui.TextKey) bool {
 			if preedit.Composing(k) {
