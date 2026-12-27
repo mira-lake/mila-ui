@@ -115,7 +115,7 @@ type PageNavInput struct {
 	HasOnChange bool
 }
 
-// PageNavPlan holds the clamped page, five-page centered sliding window,
+// PageNavPlan holds the clamped page, centered sliding window,
 // boundary availability, and viewport geometry for PageNav.
 type PageNavPlan struct {
 	Empty        bool
@@ -137,20 +137,20 @@ type PageNavPlan struct {
 	ClipH        float32
 }
 
-// ResolvePageNav computes the clamped page, symmetric centered five-page
+// ResolvePageNav computes the clamped page, centered sliding
 // window, boundary state, and logical viewport geometry for bounded 1-based
 // page navigation. PageCount <= 0 produces an Empty plan without inventing a page.
-func ResolvePageNav(in PageNavInput) PageNavPlan {
+// The visible limit is clamped to [1, PageNavMaxWindow].
+func ResolvePageNav(in PageNavInput, limit int) PageNavPlan {
 	if in.PageCount <= 0 {
 		return PageNavPlan{Empty: true}
 	}
 	pageCount := in.PageCount
 	page := min(max(in.Page, 1), pageCount)
-	visible := min(PageNavMaxWindow, pageCount)
+	visible := min(PageNavMaxWindow, pageCount, max(1, limit))
 	maxStart := max(1, pageCount-visible+1)
-	// Center the current page at slot 2 whenever room exists on both sides;
-	// clamp symmetrically against 1 and maxStart near boundaries.
-	windowStart := min(max(page-2, 1), maxStart)
+	// For even windows the current page occupies the later middle slot.
+	windowStart := min(max(page-visible/2, 1), maxStart)
 	windowEnd := windowStart + (visible - 1)
 
 	interactive := !in.Disabled && !in.Busy && in.HasOnChange
