@@ -109,8 +109,8 @@ func worktreeHoverCardContent(o WorktreeHoverCardOptions, tokens ui.Reader[*them
 			branch := prop.ReadText(o.Branch)
 			syncSummary := prop.ReadText(o.SyncSummary)
 			changeSummary := prop.ReadText(o.ChangeSummary)
-			sessionCount := readIntFunc(o.SessionCount)
-			runningCount := readIntFunc(o.RunningCount)
+			sessionCount := prop.ReadInt(o.SessionCount)
+			runningCount := prop.ReadInt(o.RunningCount)
 			var activeShells []string
 			if o.ActiveShells != nil {
 				activeShells = o.ActiveShells()

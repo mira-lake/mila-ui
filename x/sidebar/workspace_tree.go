@@ -470,8 +470,9 @@ func mountWorkspaceTree(state *WorkspaceState, readProjects func() []WorkspacePr
 				}
 				// The window reads this memo, so consult the published snapshot
 				// directly instead of pulling the row's reactive slot.
-				if sl := v.currentSlot(m, focus); sl != nil {
-					return &sidebarcore.VirtualPlan{FocusFound: true, FocusRowIdx: sl.ref.RowIdx, FocusY: sl.ref.Y, FocusBottom: sl.ref.Bottom}
+				if i := v.currentSlotIndex(m, focus); i >= 0 {
+					ref := &v.lastWindow.slots[i].ref
+					return &sidebarcore.VirtualPlan{FocusFound: true, FocusRowIdx: ref.RowIdx, FocusY: ref.Y, FocusBottom: ref.Bottom}
 				}
 				plan := sidebarcore.InspectVirtualTree(m.src.projects, false, v.o.ShowWorktrees, workspaceLayoutMetrics, nil, sidebarcore.Reveal{}, focus, sidebarcore.NodeID{})
 				return &plan

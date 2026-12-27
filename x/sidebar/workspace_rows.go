@@ -285,25 +285,25 @@ func (v *workspaceView) mountRowElement(key string, id sidebarcore.NodeID, slot 
 
 // Exiting rows retain their old slot. Only a navigable slot in the
 // current window can authorize actions, reveal or focus.
-func (v *workspaceView) currentSlot(m *workspaceModel, id sidebarcore.NodeID) *workspaceSlot {
+func (v *workspaceView) currentSlotIndex(m *workspaceModel, id sidebarcore.NodeID) int {
 	snap, row := v.lastWindow, v.rows[id]
 	if snap == nil || snap.model != m || row == nil || !row.el.Valid() {
-		return nil
+		return -1
 	}
 	i, ok := snap.byKey[row.key]
 	if !ok {
-		return nil
+		return -1
 	}
 	slot := &snap.slots[i]
 	if slot.id != id || slot.ref.NavPos <= 0 {
-		return nil
+		return -1
 	}
-	return slot
+	return i
 }
 
 func (r *workspaceRow) current() bool {
 	v := r.v
-	return !v.blocked() && v.rows[r.id] == r && v.currentSlot(v.model.Peek(), r.id) != nil
+	return !v.blocked() && v.rows[r.id] == r && v.currentSlotIndex(v.model.Peek(), r.id) >= 0
 }
 
 func (r *workspaceRow) selectWorktree() {

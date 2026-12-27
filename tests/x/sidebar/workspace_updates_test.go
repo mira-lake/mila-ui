@@ -340,3 +340,39 @@ func TestWorkspaceJumpPreviewUpdates(t *testing.T) {
 		t.Fatal("explicit preview did not show keycaps")
 	}
 }
+
+func TestWorkspaceFocusAfterReorderAndDisable(t *testing.T) {
+	projects := makeScaleWorkspace(160)
+	var data hostChanges
+	tt := testkit.New(t, func() {
+		sidebar.WorkspaceTree(nil, func() []sidebar.WorkspaceProject { data.track(); return projects }, sidebar.WorkspaceTreeOptions{ShowWorktrees: true}).Style(style.Width(340), style.Height(320))
+	}, testkit.WithSize(360, 340), testkit.WithReduceMotion(true)).Tester
+	tt.SetLocale("en")
+	tt.Frame()
+	tt.Key(0, ui.KeyTab)
+	for range 7 {
+		tt.Key(0, ui.KeyDown)
+	}
+	requireFocus := func(title string, pos int) {
+		t.Helper()
+		for _, row := range tt.AccessAll() {
+			if row.Role == ui.RoleTreeItem && row.Focused {
+				if !strings.HasPrefix(row.Name, title+" ·") || row.PosInSet != pos {
+					t.Fatalf("focused %q at %d, want %q at %d", row.Name, row.PosInSet, title, pos)
+				}
+				return
+			}
+		}
+		t.Fatalf("missing focus on %q", title)
+	}
+	requireFocus("Session 5", 8)
+	rows := projects[0].Worktrees[0].Sessions
+	rows[5], rows[8] = rows[8], rows[5]
+	data.publish()
+	tt.Frame()
+	requireFocus("Session 5", 11)
+	rows[8].Disabled = true
+	data.publish()
+	tt.Frame()
+	requireFocus("Session 9", 11)
+}

@@ -158,7 +158,7 @@ func worktreeMenuHeaderDetailIn(c *ui.Context, o WorktreeMenuOptions) string {
 		}
 		parts = append(parts, base)
 	}
-	ahead, behind := readIntFunc(o.Ahead), readIntFunc(o.Behind)
+	ahead, behind := prop.ReadInt(o.Ahead), prop.ReadInt(o.Behind)
 	if ahead > 0 || behind > 0 {
 		var sync []string
 		if ahead > 0 {
@@ -172,7 +172,7 @@ func worktreeMenuHeaderDetailIn(c *ui.Context, o WorktreeMenuOptions) string {
 	if prop.ReadBool(o.HasRemote) && !prop.ReadBool(o.HasUpstream) {
 		parts = append(parts, i18n.TextFor(loc, "worktreeMenuDetailNoUpstream", nil))
 	}
-	if dirty := readIntFunc(o.DirtyFiles); dirty > 0 {
+	if dirty := prop.ReadInt(o.DirtyFiles); dirty > 0 {
 		parts = append(parts, i18n.TextFor(loc, "worktreeMenuDetailDirty", map[string]any{"count": dirty}))
 	} else {
 		parts = append(parts, i18n.TextFor(loc, "worktreeMenuDetailClean", nil))
@@ -286,7 +286,7 @@ func appendWorktreeEntryItems(items []menu.ActionItem, loc string, o WorktreeMen
 }
 
 func appendWorktreeGitItems(items []menu.ActionItem, loc string, o WorktreeMenuOptions, invoke func(WorktreeMenuActionID) func(string), remote, upstream bool) []menu.ActionItem {
-	dirty := readIntFunc(o.DirtyFiles)
+	dirty := prop.ReadInt(o.DirtyFiles)
 	primary := prop.ReadBool(o.Primary)
 	syncCmd := strings.TrimSpace(prop.ReadText(o.SyncCommand))
 	if syncCmd == "" {
@@ -396,9 +396,9 @@ func appendWorktreeLifecycleItems(items []menu.ActionItem, loc string, o Worktre
 		holdDur = DefaultWorktreeRemoveHoldDuration
 	}
 	locked := prop.ReadBool(o.Locked)
-	running := readIntFunc(o.RunningSessions)
-	dirty := readIntFunc(o.DirtyFiles)
-	unmerged := readIntFunc(o.UnmergedCommits)
+	running := prop.ReadInt(o.RunningSessions)
+	dirty := prop.ReadInt(o.DirtyFiles)
+	unmerged := prop.ReadInt(o.UnmergedCommits)
 
 	items = append(items, menu.ActionItem{
 		ID:       string(WorktreeActionRenameBranch),

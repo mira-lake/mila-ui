@@ -42,7 +42,7 @@ func BenchmarkWorkspaceUpdates(b *testing.B) {
 		})
 	}
 	for _, n := range []int{160, 16000} {
-		for _, action := range []string{"Focus", "Scroll", "Selection", "Title"} {
+		for _, action := range []string{"Focus", "DeepFocus", "Scroll", "Selection", "Title"} {
 			b.Run(fmt.Sprintf("%s/%d", action, n), func(b *testing.B) {
 				projects := makeScaleWorkspace(n)
 				scroll := ui.NewScrollState()
@@ -59,10 +59,10 @@ func BenchmarkWorkspaceUpdates(b *testing.B) {
 					sidebar.WorkspaceTree(nil, projects, sidebar.WorkspaceTreeOptions{Scroll: scroll, ShowWorktrees: true, SelectedID: func() string { data.track(); return selected }}).Style(style.Width(280), style.Height(320))
 				}, testkit.WithoutTheme(), testkit.WithSize(320, 360), testkit.WithReduceMotion(true)).Tester
 				tt.Frame()
-				if action == "Focus" || action == "Scroll" {
+				if action == "Focus" || action == "DeepFocus" || action == "Scroll" {
 					tt.Key(0, ui.KeyTab)
 					tt.Key(0, ui.KeyDown)
-					if action == "Scroll" {
+					if action != "Focus" {
 						tt.Key(0, ui.KeyEnd)
 						tt.Frame()
 					}
@@ -72,6 +72,8 @@ func BenchmarkWorkspaceUpdates(b *testing.B) {
 					switch action {
 					case "Focus":
 						tt.Key(0, [2]ui.Key{ui.KeyDown, ui.KeyUp}[i%2])
+					case "DeepFocus":
+						tt.Key(0, [2]ui.Key{ui.KeyUp, ui.KeyDown}[i%2])
 					case "Scroll":
 						scroll.ScrollTo(0, scroll.MaxY()-float32(i%2))
 						tt.Frame()

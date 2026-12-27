@@ -54,6 +54,33 @@ type workspaceSlot struct {
 	model         *workspaceModel
 }
 
+// NavPos counts only navigable rows. Pinned ranges can make adjacent
+// slots nonadjacent in the tree, so require consecutive positions.
+func (v *workspaceView) applyNavMove(m *workspaceModel, id sidebarcore.NodeID, move sidebarcore.NavMove) (sidebarcore.NodeID, bool, bool) {
+	if move == sidebarcore.NavNext || move == sidebarcore.NavPrev {
+		if i := v.currentSlotIndex(m, id); i >= 0 {
+			step := 1
+			if move == sidebarcore.NavPrev {
+				step = -1
+			}
+			slots := v.lastWindow.slots
+			want := slots[i].ref.NavPos + step
+			if want < 1 || want > m.plan.TotalNavigable {
+				return id, false, false
+			}
+			for j := i + step; j >= 0 && j < len(slots); j += step {
+				if slots[j].ref.NavPos == want {
+					return slots[j].id, true, false
+				}
+				if slots[j].ref.NavPos != 0 {
+					break
+				}
+			}
+		}
+	}
+	return sidebarcore.ApplyVirtualNavMove(m.src.projects, false, v.o.ShowWorktrees, id, move)
+}
+
 func (v *workspaceView) bindModel() {
 	c := ui.Current()
 	cmdSig := v.state.ensureSig()
