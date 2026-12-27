@@ -944,10 +944,26 @@ func TestToolbarSubmenuAddsSearchWhileOpen(t *testing.T) {
 				tt.Key(0, ui.KeyRight)
 			}
 			tt.Key(0, ui.KeyRight)
-			for range 2 {
+			for _, action := range []string{"click", "Ctrl+F", "/"} {
 				items[0].SearchPlaceholder = "Filter entries"
 				update()
-				mustClick(t, tt, "Filter entries")
+				if tt.Focused("Filter entries") {
+					t.Fatal("adding search unexpectedly took focus")
+				}
+				switch action {
+				case "click":
+					if !tt.Focused("First") {
+						t.Fatal("adding search moved focus off the first item")
+					}
+					mustClick(t, tt, "Filter entries")
+				case "Ctrl+F":
+					tt.Key(ui.Ctrl, ui.KeyF)
+				case "/":
+					tt.Key(0, ui.KeySlash)
+				}
+				if !tt.Focused("Filter entries") {
+					t.Fatalf("%s did not focus dynamically added search", action)
+				}
 				tt.Type("Second")
 				if tt.HasText("First") || !tt.HasText("Second") {
 					t.Fatalf("dynamic search focused=%v, texts=%v", tt.Focused("Filter entries"), tt.Texts())

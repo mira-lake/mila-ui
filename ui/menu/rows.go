@@ -164,6 +164,12 @@ func (sl rowSlot) item(parts *ui.MenuParts, disabled *ui.Memo[bool]) (ui.Element
 	return item.Disabled(disabled), sub
 }
 
+func restorePanelFocus(c *ui.Context, panel ui.Element) {
+	if panel.Valid() && !c.FocusInOverlay() && !c.Root().FocusWithin() {
+		panel.Focus()
+	}
+}
+
 func mountSubmenu(sub *ui.MenuParts, parent ui.Element, disabled ui.Reader[bool], open *ui.Signal[bool], placement ui.Placement, build func(ui.Element)) {
 	open = open.OwnedWrite()
 	ui.Watch(disabled.Get, func(dis, _ bool) {
@@ -182,8 +188,8 @@ func mountSubmenu(sub *ui.MenuParts, parent ui.Element, disabled ui.Reader[bool]
 			open.Set(false)
 			if panel.FocusWithin() {
 				c.Post(func() {
-					if parent.Valid() && !sub.Trigger.Valid() && !c.FocusInOverlay() && !c.Root().FocusWithin() {
-						parent.Focus()
+					if !sub.Trigger.Valid() {
+						restorePanelFocus(c, parent)
 					}
 				})
 			}
