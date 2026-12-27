@@ -102,7 +102,10 @@ func FuzzFormatWhitespaceAndSyntheticSpans(f *testing.F) {
 		}
 		for _, text := range []string{a, b, c} {
 			for _, ins := range []bool{false, true} {
-				out, _ := formatWhitespace(text, ins)
+				out, n := formatWhitespace(text, ins)
+				if n != utf8.RuneCountInString(out) {
+					t.Fatalf("rune count of %q = %d, want %d", out, n, utf8.RuneCountInString(out))
+				}
 				if utf8.ValidString(text) && !utf8.ValidString(out) {
 					t.Fatalf("formatWhitespace broke valid UTF-8 for %q (inserted=%t): %q", text, ins, out)
 				}

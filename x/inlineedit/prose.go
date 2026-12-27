@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/textdiffcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/diffspans"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/textdiff"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -83,30 +84,21 @@ func (p *rangeLayout) syncCache(w float32) {
 		rtl:        rtl,
 		w:          w,
 	}
-	if needAnchor {
-		var spans []ui.Span
-		var base st.Attr
-		if d != nil && len(d.spans) > 0 {
-			spans, base = d.spans, d.style
-		} else {
-			base = readingStyleAttr(p.v.FontSize, p.v.LineHeight, tok)
-			spans = []ui.Span{{Text: a.before}, {Text: a.selected}, {Text: a.after}}
-		}
-		shapeW := max(w, 0.01)
-		var lay *ui.TextLayout
-		if !rtl {
-			lay = p.c.ShapeRichText(spans, base, shapeW)
-		} else {
-			lay = ui.ShapeRichTextWith(spans, base, ui.TextShape{Width: shapeW, RTL: true})
-		}
-		if lay != nil && len(lay.Lines) > 0 {
-			startX, _, _ := lay.Caret(utf8.RuneCountInString(a.before))
-			next.startX = startX
-			next.hasStartX = true
-		}
+	var spans []ui.Span
+	var base st.Attr
+	if d != nil && len(d.spans) > 0 {
+		spans, base = d.spans, d.style
+	} else if needAnchor {
+		base = readingStyleAttr(p.v.FontSize, p.v.LineHeight, tok)
+		spans = []ui.Span{{Text: a.before}, {Text: a.selected}, {Text: a.after}}
+	}
+	lay := textmeasure.ShapeRichText(p.c, spans, base, max(w, 0.01), rtl)
+	if needAnchor && lay != nil && len(lay.Lines) > 0 {
+		next.startX, _, _ = lay.Caret(utf8.RuneCountInString(a.before))
+		next.hasStartX = true
 	}
 	if needMarkers {
-		next.draws = diffspans.PlaceMarkers(p.c, d.spans, d.style, w, d.fontSize, d.rtl, d.markers)
+		next.draws = diffspans.PlaceMarkers(lay, d.fontSize, d.markers)
 		next.hasMarkers = true
 	}
 	p.cache = next

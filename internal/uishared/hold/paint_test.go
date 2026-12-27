@@ -130,3 +130,27 @@ func TestFeatherStopsReuse(t *testing.T) {
 		t.Fatalf("stale first stop: %v", got)
 	}
 }
+
+func TestTwoToneEdgeKeepsOrderAtStart(t *testing.T) {
+	ui.TakeTurn(t)
+	var width float32
+	var box ui.Element
+	tt := ui.NewTester(func() {
+		box = ui.Box().Style(s.Size(100, 20), s.Background(s.RGB(0, 0, 0))).Draw(func(p *ui.Painter, r ui.Rect) {
+			PaintFill(p, r, 0, width/100, s.Transparent, s.RGB(255, 0, 0), s.RGB(0, 255, 0), true, false)
+		})
+	}, 100, 20)
+	defer tt.Close()
+	for _, width = range []float32{1.9, 2, 2.1, 4} {
+		box.Repaint()
+		tt.Frame()
+		img := tt.Image()
+		if got := img.RGBAAt(2, 10); width <= 2.1 && got.G > 0 {
+			t.Errorf("width=%g secondary edge ahead of progress: %v", width, got)
+		}
+		if width == 4 && (img.RGBAAt(0, 10).G != 255 || img.RGBAAt(3, 10).R != 255) {
+			t.Error("expected secondary edge behind primary")
+		}
+	}
+	internaltest.AssertClean(t, tt)
+}

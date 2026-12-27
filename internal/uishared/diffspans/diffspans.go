@@ -133,7 +133,9 @@ func formatWhitespace(text string, inserted bool) (string, int) {
 			outBytes += uint64(len(breakStr))
 			outRunes += breakRunes
 		default:
-			outBytes++
+			_, size := utf8.DecodeRuneInString(text[i:])
+			outBytes += uint64(size)
+			i += size - 1
 			outRunes++
 		}
 	}
@@ -361,23 +363,9 @@ func accumulateClusters(
 	}
 }
 
-func shapeRichLayout[L any](
-	c *ui.Context,
-	spans []ui.Span,
-	base s.Attr,
-	width float32,
-	rtl bool,
-	withFn func([]ui.Span, s.Attr, ui.TextShape) L,
-	ctxFn func(*ui.Context, []ui.Span, s.Attr, float32) L,
-) L {
-	if !rtl && c != nil {
-		return ctxFn(c, spans, base, width)
-	}
-	return withFn(spans, base, ui.TextShape{Width: width, RTL: rtl})
-}
-
-// PlaceMarkers shapes spans at width using base and computes visual bounding
-// boxes for markers, handling LTR/RTL clusters and newline spans.
+// PlaceMarkers computes visual bounds in an existing rich text layout,
+// handling LTR/RTL clusters and newline spans. Font size sets the width of
+// newline markers.
 //
 // Preconditions: markers must be half-open rune intervals [StartRune, EndRune)
 // into the concatenated span text that are non-overlapping and sorted in
@@ -385,28 +373,11 @@ func shapeRichLayout[L any](
 // by BuildSpans and BuildSpansWith). Nested or out-of-order intervals are not
 // supported.
 //
-// When shaping succeeds, the returned slice has the same length and order as
-// markers, with each MarkerDraw.Marker (including its ID) copied verbatim from
-// the input. Empty markers or spans, non-positive width, or a nil text layout
-// return nil.
-func PlaceMarkers(
-	c *ui.Context,
-	spans []ui.Span,
-	base s.Attr,
-	width, fontSize float32,
-	rtl bool,
-	markers []Marker,
-) []MarkerDraw {
+// The result preserves input order and IDs, including invalid markers.
+// A nil layout or empty marker list returns nil.
+func PlaceMarkers(lay *ui.TextLayout, fontSize float32, markers []Marker) []MarkerDraw {
 	n := len(markers)
-	if n == 0 || len(spans) == 0 || width <= 0 {
-		return nil
-	}
-	if c == nil {
-		c = ui.Current()
-	}
-	shapeW := max(width, 0.01)
-	lay := shapeRichLayout(c, spans, base, shapeW, rtl, ui.ShapeRichTextWith, (*ui.Context).ShapeRichText)
-	if lay == nil {
+	if lay == nil || n == 0 {
 		return nil
 	}
 	acc := make([]rectAccum, n)
