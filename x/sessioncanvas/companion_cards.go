@@ -272,7 +272,8 @@ type CompanionCollabCardOptions struct {
 	Icon func() *ui.SVG
 	// ShowRuntimeTags renders inline Agent/CLI runtime badges on worker rows.
 	ShowRuntimeTags bool
-	// HoverScope coordinates slow hover-card handoff across sibling worker rows; nil keeps cards independent.
+	// HoverScope coordinates hover handoff across worker rows. With nil,
+	// each card shares a private scope among its rows.
 	HoverScope *hovercard.Scope
 	// OnOpenPanel is invoked when the user activates the header drill-down button; nil hides the button.
 	OnOpenPanel func()
@@ -317,15 +318,12 @@ func dedupeCompanionWorkers(workers []WorkerItem, anonGen uint64) ([]companionWo
 // on the right, attaching a slow left-opening hovercard.HoverCard when secondary
 // metadata is present.
 func CompanionCollabCard[V ui.ListValue[WorkerItem]](expanded *ui.Signal[bool], workers V, o CompanionCollabCardOptions) ui.Element {
-	readWorkers, dyn, initWorkers := readers.LiveList[WorkerItem](workers)
-	return companionCollabCard(expanded, readWorkers, dyn, initWorkers, o)
+	return companionCollabCard(expanded, readers.ListOf[WorkerItem](workers), o)
 }
 
 func companionCollabCard(
 	expanded *ui.Signal[bool],
-	readWorkers func() []WorkerItem,
-	dyn bool,
-	initWorkers []WorkerItem,
+	workers readers.List[WorkerItem],
 	o CompanionCollabCardOptions,
 ) ui.Element {
 	tokens := theme.TokensOf()
@@ -350,14 +348,13 @@ func companionCollabCard(
 		entries     []companionWorkerEntry
 		activeCount int
 	}
-	readSnap := func() *workerListSnap {
-		list := initWorkers
-		if dyn {
-			list = readWorkers()
-		}
-		entries, activeCount := dedupeCompanionWorkers(list, 0)
-		return &workerListSnap{entries: entries, activeCount: activeCount}
-	}
+	readWorkers := workers.Getter()
+	var generation uint64
+	snapshot := readers.MemoFunc(func() workerListSnap {
+		generation++
+		entries, activeCount := dedupeCompanionWorkers(readWorkers(), generation)
+		return workerListSnap{entries: entries, activeCount: activeCount}
+	}, nil)
 
 	var actions func()
 	if o.OnOpenPanel != nil {
@@ -380,13 +377,14 @@ func companionCollabCard(
 	cardOpts := card.ExpandableCardOptions{
 		Title: titleText,
 		Summary: func() {
-			summaryText := func() string {
-				snap := readSnap()
+			summaryText := ui.NewMemo(func() string {
+				snap := snapshot.Get()
 				if snap.activeCount > 0 {
-					if custom := prop.ReadText(o.Labels.ActiveCount); custom != "" {
-						return custom
+					suffix := strings.TrimSpace(prop.ReadText(o.Labels.ActiveCount))
+					if suffix == "" {
+						suffix = "active"
 					}
-					return fmt.Sprintf("%d active", snap.activeCount)
+					return fmt.Sprintf("%d %s", snap.activeCount, suffix)
 				}
 				if total := readTotal(); total > 0 {
 					return fmt.Sprintf("%d", total)
@@ -395,8 +393,8 @@ func companionCollabCard(
 					return fmt.Sprintf("%d", len(snap.entries))
 				}
 				return ""
-			}
-			has := ui.NewMemo(func() bool { return summaryText() != "" })
+			})
+			has := ui.NewMemo(func() bool { return summaryText.Get() != "" })
 			ui.Show(has, func() {
 				ui.Text(summaryText).Style(style.FontFeatures("tnum"), style.SingleLine(true))
 			})
@@ -499,7 +497,7 @@ func companionCollabCard(
 						})
 						ui.Show(hasDuration.Get, func() {
 							ui.Text(func() string { return readEntry().worker.Duration }).Key("duration").
-								Style(style.FontSize(captionSize), style.FontFeatures("tnum"), style.TextColor(mutedInk), style.SingleLine(true), style.NoShrink(true))
+								Style(style.FontSize(captionSize), style.FontFeatures("tnum"), style.TextColor(mutedInk), style.SingleLine(true), style.MaxWidth(style.Percent(35)), style.MinWidth(0), style.Shrink(1), style.Ellipsis("…"))
 						})
 
 						completedMemo := ui.NewMemo(readCompletedCheck)
@@ -564,8 +562,8 @@ func companionCollabCard(
 			ui.Text(msg).Style(style.FontSize(captionSize), style.TextColor(mutedInk))
 		}
 
-		if !dyn {
-			entries, _ := dedupeCompanionWorkers(initWorkers, 0)
+		if workers.Live == nil {
+			entries := snapshot.Peek().entries
 			if len(entries) == 0 {
 				renderEmpty()
 				return
@@ -582,27 +580,15 @@ func companionCollabCard(
 
 		type companionWorkerTable struct {
 			keys  []string
-			byKey map[string]companionWorkerEntry
+			byKey map[string]*companionWorkerEntry
 		}
-		var anonGen uint64
-		tableMemo := ui.NewMemoFunc(func() *companionWorkerTable {
-			workers := readWorkers()
-			hasAnon := false
-			for _, w := range workers {
-				if w.ID == "" {
-					hasAnon = true
-					break
-				}
-			}
-			if hasAnon {
-				anonGen++
-			}
-			entries, _ := dedupeCompanionWorkers(workers, anonGen)
+		tableMemo := readers.MemoFunc(func() *companionWorkerTable {
+			entries := snapshot.Get().entries
 			keys := make([]string, len(entries))
-			byKey := make(map[string]companionWorkerEntry, len(entries))
-			for i, e := range entries {
-				keys[i] = e.key
-				byKey[e.key] = e
+			byKey := make(map[string]*companionWorkerEntry, len(entries))
+			for i := range entries {
+				keys[i] = entries[i].key
+				byKey[keys[i]] = &entries[i]
 			}
 			return &companionWorkerTable{keys: keys, byKey: byKey}
 		}, nil)
@@ -612,24 +598,25 @@ func companionCollabCard(
 		ui.Show(func() bool { return len(keysMemo.Get()) == 0 }, renderEmpty, func() {
 			ui.Column().Key("companion-collab-workers").Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceHairline)).Children(func() {
 				mount.ForStrings(keysMemo.Get, func(rowKey string) {
-					last := tableMemo.Peek().byKey[rowKey]
+					var last companionWorkerEntry
 					alive := true
 					ui.OnCleanup(func() { alive = false })
-					entryMemo := ui.NewMemoFunc(func() *companionWorkerEntry {
+					entryMemo := readers.MemoFunc(func() companionWorkerEntry {
 						if cur, ok := tableMemo.Get().byKey[rowKey]; ok {
-							last = cur
+							// Activation looks up the current callback in the table.
+							last = *cur
+							last.worker.OnClick = nil
 						}
-						cp := last
-						return &cp
+						return last
 					}, sameCompanionWorkerEntry)
 					renderRow(rowKey, func() companionWorkerEntry {
 						if !alive {
 							return last
 						}
-						return *entryMemo.Get()
+						return entryMemo.Get()
 					}, func() companionWorkerEntry {
 						if cur, ok := tableMemo.Peek().byKey[rowKey]; ok {
-							return cur
+							return *cur
 						}
 						return last
 					})
@@ -671,10 +658,7 @@ func companionWorkerHasHoverMeta(w WorkerItem, runtimeKind session.RuntimeKind, 
 		w.Relation != ""
 }
 
-func sameCompanionWorkerEntry(a, b *companionWorkerEntry) bool {
-	if a == nil || b == nil {
-		return a == b
-	}
+func sameCompanionWorkerEntry(a, b companionWorkerEntry) bool {
 	wa, wb := a.worker, b.worker
 	return a.key == b.key &&
 		wa.ID == wb.ID &&
@@ -766,42 +750,35 @@ type CompanionPlanCardOptions struct {
 // session's execution plan using card.ExpandableCard, progressring.Ring, and
 // todo.List.
 func CompanionPlanCard[V ui.ListValue[todo.Item]](expanded *ui.Signal[bool], items V, o CompanionPlanCardOptions) ui.Element {
-	readItems, dyn, initItems := readers.LiveList[todo.Item](items)
-	return companionPlanCard(expanded, readItems, dyn, initItems, o)
+	return companionPlanCard(expanded, readers.ListOf[todo.Item](items), o)
 }
 
 func companionPlanCard(
 	expanded *ui.Signal[bool],
-	readItems func() []todo.Item,
-	dyn bool,
-	initItems []todo.Item,
+	items readers.List[todo.Item],
 	o CompanionPlanCardOptions,
 ) ui.Element {
 	titleText := panelchrome.PropTextOr(o.Labels.Title, "Execution plan")
 	emptyText := panelchrome.PropTextOr(o.Labels.Empty, "No active plan")
 
-	countItems := func(list []todo.Item) (total, done, active int) {
-		total = len(list)
+	readItems := items.Snapshot()
+	type counts struct{ total, done, active int }
+	tally := readers.MemoFunc(func() counts {
+		list := readItems()
+		c := counts{total: len(list)}
 		for _, item := range list {
 			switch item.Status {
 			case todo.Completed:
-				done++
+				c.done++
 			case todo.InProgress:
-				active++
+				c.active++
 			}
 		}
-		return total, done, active
-	}
-
-	readCounts := func() (int, int, int) {
-		if dyn {
-			return countItems(readItems())
-		}
-		return countItems(initItems)
-	}
-	readTotal := func() int { t, _, _ := readCounts(); return t }
-	readDone := func() int { _, d, _ := readCounts(); return d }
-	readActive := func() int { _, _, a := readCounts(); return a }
+		return c
+	}, func(a, b counts) bool { return a == b })
+	readTotal := func() int { return tally.Get().total }
+	readDone := func() int { return tally.Get().done }
+	readActive := func() int { return tally.Get().active }
 
 	return card.ExpandableCard(expanded, card.ExpandableCardOptions{
 		Title: titleText,
@@ -814,20 +791,20 @@ func companionPlanCard(
 		},
 		Summary: func() {
 			ui.Text(func() string {
-				t, d, _ := readCounts()
-				return fmt.Sprintf("%d / %d", d, t)
+				c := tally.Get()
+				return fmt.Sprintf("%d / %d", c.done, c.total)
 			}).Style(style.FontFeatures("tnum"), style.SingleLine(true))
 		},
 	}, func() {
 		renderEmpty := func() {
 			ui.Text(emptyText).Style(paintutil.MutedCaption(theme.TokensOf()))
 		}
-		if !dyn {
-			if len(initItems) == 0 {
+		if items.Live == nil {
+			if len(items.Static) == 0 {
 				renderEmpty()
 				return
 			}
-			todo.List(initItems, todo.Options{
+			todo.List(items.Static, todo.Options{
 				Title: titleText,
 			}).Key("plan-list").Style(style.Width(style.Fill), style.MinWidth(0))
 			return
