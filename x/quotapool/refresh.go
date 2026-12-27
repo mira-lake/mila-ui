@@ -9,7 +9,9 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/spinnerpaint"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -18,18 +20,47 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func (card *detail) refreshPaint(el ui.Element, draw func(*ui.Painter, ui.Rect, *theme.Tokens, s.Color, bool)) {
+type refreshColor struct {
+	version   *ui.Memo[uint64]
+	seed, ink s.Color
+}
+
+// Only the derived ink is shared. A painter with a local theme override
+// still resolves its own accent on the first frame of a theme change.
+func (card *detail) bindRefreshColor() {
+	var busy bool
+	var color s.Color
+	source := readers.VersionMemo(func() bool {
+		p := card.pool.Get()
+		if busy == p.Refreshing && (!busy || color == p.Color) {
+			return false
+		}
+		busy, color = p.Refreshing, p.Color
+		return true
+	})
+	card.accent.version = readers.VersionMemo(func() bool {
+		source.Get()
+		if busy {
+			tok := card.host.tokens.Get()
+			card.accent.seed = tok.Native.Resolve(color)
+			card.accent.ink = refreshAccentTone(tok, card.accent.seed)
+		}
+		return true
+	})
+}
+
+func (card *detail) refreshPaint(el ui.Element, animatedOnly bool, draw func(*ui.Painter, ui.Rect, *theme.Tokens, s.Color, bool)) {
 	alive := mount.Alive()
 	pacer := mount.NewFramePacer(card.c, el)
 	pace := motion.PaceOf(motion.CadenceAmbient)
-	view := el.InView(ui.InViewOptions{})
+	gate := overlay.TrackAvailability(el, nil, nil)
+	view := ui.NewMemo(func() bool { return gate.Get().InView })
 	running := ui.NewMemo(func() bool { return card.pool.Get().Refreshing && !card.still.Get() && view.Get() })
 	ui.OnCleanup(func() {
 		el = ui.Element{}
 	})
 	ui.Effect(func() {
-		card.pool.Get()
-		_ = paintutil.TokenStamp(card.host.tokens.Get())
+		card.accent.version.Get()
 		if !running.Get() {
 			pacer.Cancel()
 		}
@@ -46,8 +77,16 @@ func (card *detail) refreshPaint(el ui.Element, draw func(*ui.Painter, ui.Rect, 
 			return
 		}
 		animate := running.Peek() && !p.Disabled()
+		if animatedOnly && !animate {
+			return
+		}
 		tok := card.host.paintTokens(p)
-		ink := refreshAccentTone(tok, p.Theme().Resolve(pool.Color))
+		card.accent.version.Peek()
+		seed := p.Theme().Resolve(pool.Color)
+		ink := card.accent.ink
+		if tok != card.host.tokens.Peek() || seed != card.accent.seed {
+			ink = refreshAccentTone(tok, seed)
+		}
 		draw(p, r, tok, ink, animate)
 		if animate {
 			pacer.Request(p, pace.Peek())
@@ -59,7 +98,7 @@ func (card *detail) sweep(root ui.Element) {
 	root.Children(func() {
 		strip := ui.Box().Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Height(2)).
 			PassThrough(true).IgnoreInput(true).AccessHidden(true)
-		card.refreshPaint(strip, func(p *ui.Painter, r ui.Rect, tok *theme.Tokens, ink s.Color, on bool) {
+		card.refreshPaint(strip, true, func(p *ui.Painter, r ui.Rect, tok *theme.Tokens, ink s.Color, on bool) {
 			if !on || !root.Valid() {
 				return
 			}
@@ -99,7 +138,14 @@ func (card *detail) refreshButton() {
 		Style: button.Style{Variant: button.Quiet, Size: button.Compact, IconOnly: true, NoTabStop: !interactive},
 	}).Key("quotapool-card-refresh").KeepFocus().Busy(busy)
 	if interactive {
-		card.tooltip(btn, label)
+		refreshing := i18n.Live(card.c, "quotaPoolRefreshing")
+		status := func() string {
+			if busy() {
+				return refreshing()
+			}
+			return label()
+		}
+		card.tooltip(btn, status)
 	} else {
 		btn.Tooltip("").Style(s.Cursor(s.CursorDefault))
 	}
@@ -110,11 +156,11 @@ func (card *detail) refreshButton() {
 		return s.Of(tok.Recipes.MutedAction, s.Pressed(s.TextColor(tok.Text.Primary)))
 	}))
 	if interactive {
-		bindAction(btn, func() cardAction { return card.owner() }, func() bool { return card.available() }, func(bool) {
+		bindAction(btn, func() cardAction { return card.owner() }, func() bool { return card.available() && !card.pool.Peek().Refreshing }, func(bool) {
 			card.onRefresh()
 		})
 	}
-	card.refreshPaint(btn, func(p *ui.Painter, r ui.Rect, tok *theme.Tokens, ink s.Color, on bool) {
+	card.refreshPaint(btn, false, func(p *ui.Painter, r ui.Rect, tok *theme.Tokens, ink s.Color, on bool) {
 		const size = float32(spinner.XSmall)
 		arc := ui.Rect{X: r.X + (r.W-size)/2, Y: r.Y + (r.H-size)/2, W: size, H: size}
 		head := -math.Pi / 2

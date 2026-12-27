@@ -263,7 +263,7 @@ func TestRailPendingScrollResumesOnVisibleMount(t *testing.T) {
 	tt.SetWindowActive(false)
 	state.Scroll().ScrollTo(0, 180, ui.Animation{Duration: 200 * time.Millisecond})
 	mounted.Set(true)
-	tt.Frame()
+	tt.SettleFrames(2)
 	if pending(tt) {
 		t.Fatal("pending scroll kept the inactive rail animating")
 	}

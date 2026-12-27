@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -12,6 +13,7 @@ import (
 )
 
 type host struct {
+	gate     *overlay.AvailabilityGate
 	tokens   ui.Reader[*theme.Tokens]
 	dir      ui.Reader[ui.Direction]
 	rtl      ui.Reader[bool]
@@ -28,11 +30,13 @@ func observeHost(root ui.Element) *host {
 	dir := mount.WatchDirection(c, root)
 	rtl := ui.NewMemo(func() bool { return dir.Get() == ui.RightToLeft })
 	disabled, syncDis := observeHostDisabled(root)
+	gate := overlay.TrackAvailability(root, disabled, nil)
 	return &host{
+		gate:     gate,
 		tokens:   tokens,
 		dir:      dir,
 		rtl:      rtl,
-		disabled: disabled,
+		disabled: ui.NewMemo(func() bool { return gate.Get().Disabled }),
 		syncDis:  syncDis,
 		reduced:  motion.Reduced(),
 	}
@@ -64,7 +68,7 @@ func observeHostDisabled(root ui.Element) (ui.Reader[bool], func() bool) {
 }
 
 func (h *host) disabledNow() bool {
-	return h != nil && h.syncDis != nil && h.syncDis()
+	return h != nil && (h.gate.Peek().Disabled || h.syncDis())
 }
 
 func (h *host) paintTokens(p *ui.Painter) *theme.Tokens {
@@ -74,15 +78,6 @@ func (h *host) paintTokens(p *ui.Painter) *theme.Tokens {
 func tokensStyle(tokens ui.Reader[*theme.Tokens], fn func(*theme.Tokens) s.Attr) s.Attr {
 	return s.Dynamic(func() s.Attr {
 		return fn(tokens.Get())
-	})
-}
-
-func (h *host) still(target ui.Element, ownDisabled func() bool) ui.Reader[bool] {
-	c := ui.Current()
-	active, hidden, view := c.WindowActive(), c.WindowHidden(), target.InView(ui.InViewOptions{})
-	return ui.NewMemo(func() bool {
-		own := ownDisabled != nil && ownDisabled()
-		return h.disabled.Get() || own || h.reduced.Get() || !active.Get() || hidden.Get() || !view.Get()
 	})
 }
 

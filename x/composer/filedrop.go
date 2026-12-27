@@ -22,22 +22,26 @@ func handleTreeDrop(card ui.Element, b *composerBinding, canEdit func() bool) {
 	})
 	card.OnDrop(func(dropped filedrag.Payload, _ ui.Point) {
 		state := b.state
+		state.att.fileRefDragActive = false
+		defer state.Refresh()
 		if !canEdit() || !dropped.IsValid() {
 			return
 		}
-		defer state.Refresh()
 		o := b.o
 		files := resolveAttachmentFiles(state, o.Attachments, readers.PeekBool(o.Attachments.Enabled))
 		editorFocused := state.ed.editorHandle.Focused()
-		state.att.fileRefDragActive = false
 		prevText := state.Text
 		inserted, changed := state.insertDraggedFileReferences(dropped.Items, files, o, editorFocused, o.Completion.OnSelect != nil)
 		if changed {
 			state.clearDraftPreviewImmediate()
 			state.ed.pendingFocusEditor = true
+			text, rev := state.Text, state.ed.draftRevision
 			notifyTextChange(prevText, state, o.OnTextChange)
 			if o.Completion.OnSelect != nil {
 				for _, ref := range inserted {
+					if !canEdit() || state.ed.draftRevision != rev || state.Text != text {
+						return
+					}
 					o.Completion.OnSelect(ref)
 				}
 			}
@@ -55,18 +59,9 @@ func (s *State) insertDraggedFileReferences(
 	if s == nil || len(entries) == 0 {
 		return nil, false
 	}
-	// Build normalized mention specs first, skipping empty entries.
-	type draggedSpec struct {
-		id       string
-		category string
-		token    string
-		label    string
-		subtitle string
-		meta     map[string]string
-	}
-	specs := make([]draggedSpec, 0, len(entries))
+	newTracked := make([]composercore.TrackedRef, 0, len(entries))
 	for _, entry := range entries {
-		rawPath := strings.TrimSpace(entry.Ref.Path)
+		rawPath := entry.Ref.Path
 		displayPath := rawPath
 		if displayPath == "" {
 			displayPath = strings.TrimSpace(entry.Name)
@@ -127,32 +122,24 @@ func (s *State) insertDraggedFileReferences(
 		if id == "" {
 			id = displayPath
 		}
-		specs = append(specs, draggedSpec{
-			id:       id,
-			category: category,
-			token:    "@" + displayPath,
-			label:    label,
-			subtitle: subtitle,
-			meta:     meta,
+		token := "@" + displayPath
+		newTracked = append(newTracked, composercore.TrackedRef{
+			ID: id, Trigger: composercore.TriggerMention, Category: category,
+			Token: token, FullToken: token, Label: label, Subtitle: subtitle, Meta: meta,
 		})
 	}
-	if len(specs) == 0 {
+	if len(newTracked) == 0 {
 		return nil, false
 	}
 
+	start, end := s.TextSelection()
 	s.reconcileRefsWithCaret(-1)
 	oldText := s.Text
 	total := utf8.RuneCountInString(oldText)
-	start, end := s.ed.lastSelStart, s.ed.lastSelEnd
 	if !editorFocused && start == 0 && end == 0 && total > 0 {
 		start, end = total, total
 	}
-	if start > end {
-		start, end = end, start
-	}
-	start = min(max(0, start), total)
-	end = min(max(start, end), total)
-
+	start, end = clampRuneSelection(total, start, end)
 	bStart := runeByteOffset(oldText, start)
 	bEnd := runeByteOffset(oldText, end)
 
@@ -164,26 +151,14 @@ func (s *State) insertDraggedFileReferences(
 		}
 	}
 
-	newTracked := make([]composercore.TrackedRef, 0, len(specs))
-	for i, sp := range specs {
+	for i := range newTracked {
 		if i > 0 {
 			insert.WriteByte(' ')
 		}
-		tokByteStart := bStart + insert.Len()
-		insert.WriteString(sp.token)
-		tokByteEnd := bStart + insert.Len()
-		newTracked = append(newTracked, composercore.TrackedRef{
-			ID:        sp.id,
-			Trigger:   composercore.TriggerMention,
-			Category:  sp.category,
-			Token:     sp.token,
-			FullToken: sp.token,
-			Label:     sp.label,
-			Subtitle:  sp.subtitle,
-			Meta:      sp.meta,
-			ByteStart: tokByteStart,
-			ByteEnd:   tokByteEnd,
-		})
+		ref := &newTracked[i]
+		ref.ByteStart = bStart + insert.Len()
+		insert.WriteString(ref.Token)
+		ref.ByteEnd = bStart + insert.Len()
 	}
 
 	needTrailingSpace := true
@@ -197,32 +172,22 @@ func (s *State) insertDraggedFileReferences(
 		insert.WriteByte(' ')
 	}
 
-	var beforeRefs []composercore.TrackedRef
-	for _, ref := range s.ed.refs {
-		if ref.Trigger == composercore.TriggerAttachment {
-			beforeRefs = composercore.CloneTrackedRefs(s.ed.refs)
-			break
-		}
-	}
-
+	beforeRefs := s.ed.refs
 	insertedStr := insert.String()
 	newText := oldText[:bStart] + insertedStr + oldText[bEnd:]
-	delta := len(newText) - len(oldText)
-	nextRefs := shiftRefsForCompletion(s.ed.refs, bStart, bEnd, delta)
-	nextRefs = append(nextRefs, newTracked...)
-
+	s.ed.refs = s.refsAfterReplacement(newText, bStart, bEnd, newTracked)
 	s.Text = newText
 	s.ed.lastText = newText
-	s.ed.refs = composercore.ValidateRefs(newText, nextRefs)
-	insertedIndices := make([]int, 0, len(newTracked))
+	// Validated tokens are sorted and shortening preserves their order.
+	// Only the newly inserted mentions can occupy this interval.
+	first, last := 0, 0
 	if needResult {
-		for _, want := range newTracked {
-			for idx, got := range s.ed.refs {
-				if got.ByteStart == want.ByteStart && got.ByteEnd == want.ByteEnd && got.ID == want.ID {
-					insertedIndices = append(insertedIndices, idx)
-					break
-				}
-			}
+		for first < len(s.ed.refs) && s.ed.refs[first].ByteStart < bStart {
+			first++
+		}
+		last = first
+		for last < len(s.ed.refs) && s.ed.refs[last].ByteStart < bStart+len(insertedStr) {
+			last++
 		}
 	}
 	newCaret := start + utf8.RuneCountInString(insertedStr)
@@ -236,25 +201,13 @@ func (s *State) insertDraggedFileReferences(
 			newCaret = cStart
 		}
 	}
+	inserted := toPublicReferences(s.ed.refs[first:last])
 	s.invalidateDisplaySync()
-	if len(beforeRefs) > 0 {
-		dropped := collectDroppedAttachmentRefs(beforeRefs, s.ed.refs)
-		if len(dropped) > 0 && !removeBackingAttachmentsForDroppedAnchors(s, files, o.Attachments.OnAttachmentsChange, dropped) {
-			return nil, false
-		}
+	dropped := collectDroppedAttachmentRefs(beforeRefs, s.ed.refs)
+	if len(dropped) > 0 && !removeBackingAttachmentsForDroppedAnchors(s, files, o.Attachments.OnAttachmentsChange, dropped) {
+		return nil, false
 	}
 	s.resetCompletionPopup()
 	s.setPendingCaret(newCaret)
-
-	if !needResult {
-		return nil, true
-	}
-
-	inserted := make([]Reference, 0, len(insertedIndices))
-	for _, idx := range insertedIndices {
-		if idx >= 0 && idx < len(s.ed.refs) {
-			inserted = append(inserted, toPublicReference(s.ed.refs[idx]))
-		}
-	}
 	return inserted, true
 }

@@ -102,7 +102,7 @@ func invokeToolbarAction(state *State, o resolvedOptions, a ToolbarAction) {
 			o.OnTextChange(state.Text)
 		}
 	}
-	if o.Toolbar.OnAction != nil && a.ID != "" {
+	if !a.IsPlanMode && o.Toolbar.OnAction != nil && a.ID != "" {
 		state.orch.orchUserEnqueue = true
 		o.Toolbar.OnAction(a.ID)
 		state.orch.orchUserEnqueue = false
@@ -208,7 +208,11 @@ func smallRadiusStyle(tok *theme.Tokens) s.Attr { return s.Radius(tok.Radius.Sma
 
 func renderPlusMenuRow(state *State, o resolvedOptions, a ToolbarAction, hasPinnable bool, tokens ui.Reader[*theme.Tokens], available func() bool, open *ui.Signal[bool], key string) {
 	rowDisabled := o.disabled || o.readOnly || a.Disabled
-	active := actionIsActive(state, a)
+	active := func() bool { return a.Toggle && a.Active }
+	if a.IsPlanMode {
+		plan := ui.NewMemo(func() bool { state.changes.Get(); return state.PlanMode })
+		active = plan.Get
+	}
 	pinned := func() bool { state.changes.Get(); return state.IsActionPinned(a.ID) }
 
 	row := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(34), s.Padding(2, 5, 2, 4), s.Align(s.Center), s.Gap(4))
@@ -221,7 +225,7 @@ func renderPlusMenuRow(state *State, o resolvedOptions, a ToolbarAction, hasPinn
 			return s.Of(radius, s.Background(tok.RestingSurface(s.Transparent)))
 		}
 		bg := s.Transparent
-		if active {
+		if active() {
 			bg = tok.Selection.Surface
 			if a.IsPlanMode {
 				bg = tok.Accent.Green.Surface
@@ -250,18 +254,31 @@ func renderPlusMenuRow(state *State, o resolvedOptions, a ToolbarAction, hasPinn
 			tok.ConfigureFocusRing(mainBtn, false).FocusRing(!tok.Traits.FlatRestingSurfaces)
 		})
 		if a.Toggle || a.IsPlanMode {
-			mainBtn.AccessSelected(active)
+			if a.IsPlanMode {
+				mainBtn.AccessSelected(active)
+			} else {
+				mainBtn.AccessSelected(active())
+			}
 		}
 		if rowDisabled {
 			mainBtn.Style(ui.LiveOpacity(.5))
 		} else {
 			mainBtn.Style(s.Cursor(s.CursorPointer))
 		}
-		iconColor := func() s.Color { return tokens.Get().Text.Muted }
-		if active {
-			iconColor = accent
-		} else if !rowDisabled {
-			mainBtn.Style(s.Dynamic(func() s.Attr { return hoverPrimaryTextStyle(tokens.Get()) }))
+		iconColor := func() s.Color {
+			if active() {
+				return accent()
+			}
+			return tokens.Get().Text.Muted
+		}
+		if !rowDisabled {
+			mainBtn.Style(s.Dynamic(func() s.Attr {
+				tok := tokens.Get()
+				if active() {
+					return s.Attr{}
+				}
+				return hoverPrimaryTextStyle(tok)
+			}))
 		}
 
 		mainBtn.Children(func() {
@@ -270,11 +287,18 @@ func renderPlusMenuRow(state *State, o resolvedOptions, a ToolbarAction, hasPinn
 			}
 			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(1)).Children(func() {
 				ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(6)).Children(func() {
-					labelWeight := 400
-					if active {
-						labelWeight = 500
+					labelWeight := s.FontWeight(400)
+					if a.IsPlanMode {
+						labelWeight = s.Dynamic(func() s.Attr {
+							if active() {
+								return s.FontWeight(500)
+							}
+							return s.FontWeight(400)
+						})
+					} else if active() {
+						labelWeight = s.FontWeight(500)
 					}
-					ui.Text(a.Label).Style(s.Grow(1), s.MinWidth(0), paintutil.PrimaryLabel(tokens), s.FontWeight(s.Weight(labelWeight)), s.SingleLine(true), s.Ellipsis("…")).AccessHidden(true)
+					ui.Text(a.Label).Style(s.Grow(1), s.MinWidth(0), paintutil.PrimaryLabel(tokens), labelWeight, s.SingleLine(true), s.Ellipsis("…")).AccessHidden(true)
 					if a.Shortcut != "" {
 						ui.Text(a.Shortcut).Style(paintutil.MicroSize(tokens), s.TextColor(ink), s.SingleLine(true), s.NoShrink(true)).AccessHidden(true)
 					}
@@ -283,8 +307,13 @@ func renderPlusMenuRow(state *State, o resolvedOptions, a ToolbarAction, hasPinn
 					ui.Text(a.Description).Style(paintutil.CaptionSize(tokens), s.TextColor(ink), s.SingleLine(true), s.Ellipsis("…")).AccessHidden(true)
 				}
 			})
-			if active {
+			check := func() {
 				ui.Icon(icons.Check()).Style(s.Width(13), s.Height(13), s.TextColor(accent), s.NoShrink(true)).AccessHidden(true)
+			}
+			if a.IsPlanMode {
+				ui.Show(active, check)
+			} else if active() {
+				check()
 			}
 		})
 		if !rowDisabled {

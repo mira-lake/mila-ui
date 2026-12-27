@@ -196,8 +196,10 @@ func renderOrchestrationRail(
 			fade = animateEntry(moving, 0, anim)
 		}
 	}
-	if !o.Orchestration.Enabled || (len(blocks) == 0 && !showEmptyRail) {
+	if len(blocks) == 0 {
 		state.orch.orchMoreOpen = false
+	}
+	if !o.Orchestration.Enabled || (len(blocks) == 0 && !showEmptyRail) {
 		state.orch.orchFocusID = ""
 		state.orch.orchPreview = orchPreviewState{}
 		state.orch.orchScrollAnchor = orchScrollAnchor{}
@@ -215,6 +217,11 @@ func renderOrchestrationRail(
 		return
 	}
 
+	// The rail outlives individual editor frames and their completion results.
+	o.compItems = nil
+	o.compCategories = nil
+	disabled := o.disabled
+	reduceMotion := ui.NewMemo(func() bool { return reducedReader.Get() || !c.WindowActive().Get() || disabled })
 	firstMoving := len(blocks)
 	if moving > 0 && state.orch.orchRemoval.successor != "" {
 		for idx, blk := range blocks {
@@ -390,7 +397,7 @@ func renderOrchestrationRail(
 						if i >= firstMoving {
 							settle = fade
 						}
-						pill, actionHint := renderOrchBlockPill(state, o, blk, blocks, i, turnIdx, pillW, tokens, dir, reduced, settle, i == firstMoving, scrollView)
+						pill, actionHint := renderOrchBlockPill(state, o, blk, blocks, i, turnIdx, pillW, tokens, dir, reduceMotion, settle, i == firstMoving, scrollView)
 						pills[i] = pill
 						previews[i] = actionHint
 						if blk.ID == revealID {
@@ -439,9 +446,7 @@ func renderOrchestrationRail(
 		a := gate.Get()
 		return a.Hidden || !a.InView && rail.Size().Get().Height > 0
 	})
-	reducePreview := ui.NewMemo(func() bool {
-		return reducedReader.Get() || gate.Get().Inactive || o.disabled
-	})
+
 	timer := ui.NewSignal(0)
 	ui.Dynamic(func() {
 		timer.Get()
@@ -451,9 +456,9 @@ func renderOrchestrationRail(
 		for _, consider := range previews {
 			consider(&target)
 		}
-		renderOrchPreview(state, rail, previewHidden.Get(), blocks, target, o, *tokens.Get(), reducePreview.Get())
+		renderOrchPreview(state, rail, previewHidden.Get(), blocks, target, o, *tokens.Get(), reduceMotion.Get())
 		pv := &state.orch.orchPreview
-		if pv.id != "" && (target.frame.block.ID == "" || pv.hint.label != "" && target.hint.label == "") {
+		if pv.id != "" && target.frame.block.ID == "" {
 			delay := overlay.HoverPreviewCloseDelay
 			exiting := pv.exit != nil
 			if exiting {
@@ -592,12 +597,8 @@ func renderCheckoutBanner(state *State, o resolvedOptions, tok theme.Tokens, nar
 				if narrow {
 					cancelBtn.Tooltip(i18n.Text("composerOrchCancelBtn", nil))
 				}
-				cancelBlocked := mount.GuardTargetRelease(cancelBtn, func() func() bool {
-					checkedID := state.CheckedOutBlockID()
-					return func() bool {
-						return state.canInteract != nil && state.canInteract() && checkedID != "" && state.CheckedOutBlockID() == checkedID
-					}
-				})
+				capture := func() func() bool { return state.captureCheckout() }
+				cancelBlocked := mount.GuardTargetRelease(cancelBtn, capture)
 				cancelBtn.OnClick(func() {
 					if !cancelBlocked() && state.CancelCheckout() && onOrchChange != nil {
 						onOrchChange()
@@ -613,12 +614,7 @@ func renderCheckoutBanner(state *State, o resolvedOptions, tok theme.Tokens, nar
 				if narrow {
 					saveBtn.Tooltip(saveFullTip)
 				}
-				saveBlocked := mount.GuardTargetRelease(saveBtn, func() func() bool {
-					checkedID := state.CheckedOutBlockID()
-					return func() bool {
-						return state.canInteract != nil && state.canInteract() && checkedID != "" && state.CheckedOutBlockID() == checkedID
-					}
-				})
+				saveBlocked := mount.GuardTargetRelease(saveBtn, capture)
 				saveBtn.OnClick(func() {
 					if !saveBlocked() && state.CommitCheckout() && onOrchChange != nil {
 						onOrchChange()

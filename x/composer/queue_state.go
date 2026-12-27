@@ -106,16 +106,26 @@ func (s *State) UpdateBatch(blockID string, progress BatchProgress) (TurnBlock, 
 	if s == nil || s.closed {
 		return TurnBlock{}, false
 	}
-	var prev *composercore.BatchProgress
-	if idx := s.orch.orchestration.IndexOf(blockID); idx >= 0 && s.orch.orchestration.Blocks[idx].Kind == composercore.TurnBlockBatch {
-		prev = s.orch.orchestration.Blocks[idx].Batch
+	q := &s.orch.orchestration
+	idx := q.IndexOf(blockID)
+	if idx < 0 || q.Blocks[idx].Kind != composercore.TurnBlockBatch {
+		return TurnBlock{}, false
 	}
-	updated, ok := s.orch.orchestration.UpdateBatch(blockID, toCoreBatch(progress))
+	prev := q.Blocks[idx].Batch
+	next := toCoreBatch(progress)
+	if sameCoreBatchProgress(prev, &next) {
+		return snapshotTurnBlock(q.Blocks[idx]), true
+	}
+	updated, ok := q.UpdateBatch(blockID, next)
 	if !ok {
 		return TurnBlock{}, false
 	}
 	if !sameCoreBatchProgress(prev, updated.Batch) {
-		s.queueChanged()
+		if s.mountedOptions != nil && s.mountedOptions.Orchestration.HideBatchCards {
+			s.Refresh()
+		} else {
+			s.queueChanged()
+		}
 	}
 	return snapshotTurnBlock(updated), true
 }
@@ -205,6 +215,9 @@ func (s *State) RemoveBlock(blockID string) (TurnBlock, bool) {
 	var stashed *composercore.DraftSnapshot
 	checkedOut := s.orch.orchestration.IsCheckedOut(blockID)
 	if checkedOut {
+		if !s.checkoutFilesAvailable() {
+			return TurnBlock{}, false
+		}
 		stashed = s.orch.orchestration.Checkout.StashedDraft
 	}
 	removed, ok := s.orch.orchestration.Remove(blockID)
@@ -238,7 +251,10 @@ func (s *State) SteerBlock(blockID string) (TurnBlock, bool) {
 // CheckoutBlock withdraws blockID into the main composer editor while pinning
 // its original queue slot. If the editor already holds unsent text, references,
 // or attachments, they are automatically stashed and restored when CommitCheckout
-// or CancelCheckout finishes.
+// or CancelCheckout finishes. Checking out the same ID is a no-op. Switching
+// saves a nonempty edit as one message, or restores the prior block if empty.
+// Pending file preparation blocks checkout. Rebind the original file source
+// before switching or ending a checkout.
 func (s *State) CheckoutBlock(blockID string) bool {
 	if s == nil || s.closed {
 		return false
@@ -261,6 +277,9 @@ func (s *State) CheckoutBlock(blockID string) bool {
 	if target.Kind != composercore.TurnBlockMessage || target.IsSystemManaged() {
 		return false
 	}
+	if !firstCheckout && !s.checkoutFilesAvailable() {
+		return false
+	}
 	curSlot := s.tray.draftBox.active
 	attReset := s.att.attachmentResetEpoch
 	current, fileStash, ok := s.captureDraftSnapshot(firstCheckout)
@@ -277,11 +296,10 @@ func (s *State) CheckoutBlock(blockID string) bool {
 		s.orch.checkoutFileStash = fileStash
 		s.orch.checkoutPendingText = s.att.pendingTextAnchors
 		s.orch.checkoutPendingFile = s.att.pendingFileAnchors
-		s.att.pendingTextAnchors = nil
-		s.att.pendingFileAnchors = nil
 	}
 	s.tray.draftBox.editorEpoch++
-	s.applyDraftSnapshot(composercore.BlockToDraft(block))
+	delete(s.orch.orchSelectedIDs, blockID)
+	s.applyDraftSnapshotWithStash(checkoutDraft(block), draftFileStash{})
 	s.ed.pendingFocusEditor = true
 	s.queueChanged()
 	return true
@@ -289,9 +307,10 @@ func (s *State) CheckoutBlock(blockID string) bool {
 
 // CommitCheckout writes the current composer draft back into the checked-out
 // block's exact original queue slot and restores any automatically stashed main
-// draft into the editor.
+// draft into the editor. A nonempty edit replaces the block with one message.
+// An empty edit removes it. Pending file preparation blocks commit.
 func (s *State) CommitCheckout() bool {
-	if s == nil || s.closed || s.orch.orchestration.Checkout == nil ||
+	if s == nil || s.closed || s.orch.orchestration.Checkout == nil || !s.checkoutFilesAvailable() ||
 		(s.draftFiles() != nil && s.draftFiles().PendingAsync()) {
 		return false
 	}
@@ -312,9 +331,9 @@ func (s *State) CommitCheckout() bool {
 
 // CancelCheckout discards edits to the checked-out block, restores the original
 // block verbatim in its queue slot, and restores any automatically stashed main
-// draft into the editor.
+// draft into the editor. Edits saved by switching to this block are unaffected.
 func (s *State) CancelCheckout() bool {
-	if s == nil || s.closed || s.orch.orchestration.Checkout == nil {
+	if s == nil || s.closed || s.orch.orchestration.Checkout == nil || !s.checkoutFilesAvailable() {
 		return false
 	}
 	restored, ok := s.orch.orchestration.CancelCheckout()
@@ -362,7 +381,7 @@ func (s *State) PopNextBlock() (TurnBlock, bool) {
 // preserving system-managed agent callbacks and work batch cards, ending any
 // active checkout and restoring any stashed main draft into the editor.
 func (s *State) ClearUserOrchestration() {
-	if s == nil || s.closed {
+	if s == nil || s.closed || s.HasActiveCheckout() && !s.checkoutFilesAvailable() {
 		return
 	}
 	checkedOut := s.HasActiveCheckout()
@@ -378,7 +397,7 @@ func (s *State) ClearUserOrchestration() {
 // ClearOrchestration removes all queued blocks and ends any active checkout,
 // restoring any automatically stashed main draft into the editor.
 func (s *State) ClearOrchestration() {
-	if s == nil || s.closed {
+	if s == nil || s.closed || s.HasActiveCheckout() && !s.checkoutFilesAvailable() {
 		return
 	}
 	checkedOut := s.HasActiveCheckout()
