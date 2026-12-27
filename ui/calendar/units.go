@@ -88,6 +88,22 @@ func buildCalendarUnits(
 		return g != nil && !g.dayGrid && g.unitGrid.Columns == 2
 	})
 
+	// Inherited disabling can precede the grid snapshot by one frame.
+	// Keep the native override ready and share it until the theme changes.
+	var cachedTokens *theme.Tokens
+	var disabledFace s.Attr
+	selectedDisabled := func(tok *theme.Tokens) s.Attr {
+		if cachedTokens != tok {
+			disabledFace = s.Disabled(
+				s.Background(tok.Selection.Surface),
+				s.BorderColor(tok.Disabled.Border),
+				s.TextColor(tok.Disabled.Text),
+			)
+			cachedTokens = tok
+		}
+		return disabledFace
+	}
+
 	renderGrid := func(cols, rows int) {
 		cellW := (calendarMonthWidth - float32(cols-1)*theme.SpaceMicro) / float32(cols)
 		ui.Column().Style(s.Width(s.Fill), s.Gap(theme.SpaceMicro)).Children(func() {
@@ -124,7 +140,7 @@ func buildCalendarUnits(
 							}
 						}, func(a, b calendarUnitSnap) bool { return a == b })
 
-						b := mountCalendarUnitButton(tokens, unitSnap, calMemo, readOnlyProp, readOnlyEpoch, &pageEpoch, idx, cellW, pick, anchorPointer)
+						b := mountCalendarUnitButton(tokens, selectedDisabled, unitSnap, calMemo, readOnlyProp, readOnlyEpoch, &pageEpoch, idx, cellW, pick, anchorPointer)
 						unitSlots[idx].Bind(b)
 					}
 				})
@@ -141,6 +157,7 @@ func buildCalendarUnits(
 
 func mountCalendarUnitButton(
 	tokens ui.Reader[*theme.Tokens],
+	selectedDisabled func(*theme.Tokens) s.Attr,
 	unitSnap ui.Reader[calendarUnitSnap],
 	calMemo ui.Reader[calendarViewSnap],
 	readOnlyProp prop.Bool,
@@ -210,7 +227,7 @@ func mountCalendarUnitButton(
 				s.BorderColor(bg),
 				s.Hover(s.Background(hover), s.BorderColor(hover)),
 				s.Pressed(s.Background(pressed), s.BorderColor(pressed)),
-				s.Disabled(s.Background(tok.Selection.Surface), s.BorderColor(tok.Disabled.Border), s.TextColor(tok.Disabled.Text)),
+				selectedDisabled(tok),
 			)
 		} else {
 			var hov, prs s.Attr

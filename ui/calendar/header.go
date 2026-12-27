@@ -188,7 +188,9 @@ func buildCalendarHeader(
 
 	ui.Row().BaseStyle(calendarHeaderRowBase).Children(func() {
 		ui.Show(isUnitMode, func() {
-			ui.Text(titleText).Style(
+			title := ui.Text(titleText).Focusable().TabStop(false).HitTest(paintutil.NoHit)
+			gridMemo.Peek().header.title.Bind(title)
+			title.Style(
 				s.Grow(1),
 				paintutil.BodySize(tokens),
 				s.FontWeight(s.Semibold),
@@ -254,11 +256,11 @@ func buildCalendarArrow(ctx weak.Pointer[ui.Context], gridMemo ui.Reader[*calend
 			},
 		},
 	).Disabled(arrowDis)
-	arrows := gridMemo.Peek().arrows
+	header := gridMemo.Peek().header
 	if back {
-		arrows.previous.Bind(arrowBtn)
+		header.previous.Bind(arrowBtn)
 	} else {
-		arrows.next.Bind(arrowBtn)
+		header.next.Bind(arrowBtn)
 	}
 	bindCalendarUnitKeys(arrowBtn, calMemo, -1, nil)
 	mount.BindGuardedClick(arrowBtn, nil, func() {

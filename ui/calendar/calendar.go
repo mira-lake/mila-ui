@@ -144,10 +144,10 @@ func Calendar(state *State, value *ui.Signal[CalendarValue], o Options) ui.Eleme
 	})
 }
 
-type calendarPageArrows struct{ previous, next handlepool.Slot }
+type calendarHeaderSlots struct{ previous, next, title handlepool.Slot }
 
 type calendarGridSnap struct {
-	arrows            *calendarPageArrows
+	header            *calendarHeaderSlots
 	seq               uint64
 	state             *State
 	today             time.Time
@@ -421,7 +421,7 @@ func buildCalendarGridMemo(
 		return c.Size().Get().Width >= calendarcore.TwoMonthMinWidth
 	})
 
-	var arrows calendarPageArrows
+	var header calendarHeaderSlots
 	var snapSeq uint64
 	return ui.NewMemoFunc(func() *calendarGridSnap {
 		c := ctx.Value()
@@ -451,7 +451,7 @@ func buildCalendarGridMemo(
 
 		g := &calendarGridSnap{
 			seq:               snapSeq,
-			arrows:            &arrows,
+			header:            &header,
 			state:             state,
 			today:             today,
 			mode:              o.Mode,
@@ -894,11 +894,12 @@ func bindCalendarFocus(
 				if !g.unitGrid.Enabled[idx] {
 					switch {
 					case g.canStepPage(-1):
-						target = &g.arrows.previous
+						target = &g.header.previous
 					case g.canStepPage(1):
-						target = &g.arrows.next
+						target = &g.header.next
 					default:
-						return
+						target = &g.header.title
+						opts.FocusVisible = true
 					}
 				}
 				if !target.Focus(opts) {

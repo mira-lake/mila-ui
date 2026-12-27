@@ -89,6 +89,62 @@ func TestCalendarUnitEmptyPageFocusOnConstraintChange(t *testing.T) {
 	}
 }
 
+func TestCalendarUnitLockedPageFocus(t *testing.T) {
+	for _, tc := range []struct {
+		mode        calendar.CalendarMode
+		unit, title string
+	}{
+		{calendar.Month, "May", "2026"},
+		{calendar.Quarter, "Q2", "2026"},
+		{calendar.Year, "2026", "2016 – 2027"},
+	} {
+		t.Run(tc.unit, func(t *testing.T) {
+			var state calendar.State
+			val := newCalValue(calendar.CalendarValue{})
+			blocked := ui.NewSignal(false)
+			tt := testkit.New(t, func() {
+				calendar.Calendar(&state, val, calendar.Options{
+					Mode: tc.mode, Today: constTime(calDay(2026, time.May, 1)),
+					Constraints: func() calendar.DateConstraints {
+						cons := calendar.DateConstraints{Min: calDay(2026, time.January, 1), Max: calDay(2026, time.December, 31)}
+						if blocked.Get() {
+							cons.DisabledDate = func(time.Time) bool { return true }
+						}
+						return cons
+					},
+				})
+			}, testkit.WithSize(360, 360), testkit.WithMode(theme.AppearanceLight))
+			tt.SetLocale("en")
+			tt.Key(0, ui.KeyTab)
+			if tt.Focused(tc.title) {
+				t.Fatal("unit title added a tab stop")
+			}
+			if title, ok := tt.AccessByRole(ui.RoleText, tc.title); ok {
+				tt.ClickAt(title.Bounds.Center())
+				if tt.Focused(tc.title) {
+					t.Fatal("clicking the title took keyboard focus")
+				}
+			}
+			tt.MustClick(tc.unit)
+			if !tt.Focused(tc.unit) {
+				t.Fatal("unit did not take focus")
+			}
+			blocked.Set(true)
+			tt.Frame()
+			title, ok := tt.AccessByRole(ui.RoleText, tc.title)
+			if !ok || !title.Focused {
+				t.Fatalf("expected focus on text title %q, got %+v", tc.title, title)
+			}
+			focus := tt.Tokens().Peek().Focus
+			r := title.Bounds
+			edge := ui.Rect{X: r.X + r.W/2, Y: r.Y + r.H, W: 8, H: focus.Offset + focus.Width + 1}
+			if !rectHasColor(tt.Image(), edge, focus.Ring) {
+				t.Errorf("missing focus ring on %q", tc.title)
+			}
+		})
+	}
+}
+
 func TestCalendarUnitYearLabelsFollowPage(t *testing.T) {
 	var state calendar.State
 	val := newCalValue(calendar.CalendarValue{})
@@ -176,6 +232,15 @@ func TestCalendarUnitSelectedFace(t *testing.T) {
 			tt.Release(r.Center())
 			disabled.Set(true)
 			check("disabled", theme.Composite(tok.Selection.Surface, tok.Surface.Canvas))
+			next := theme.AppearanceDark
+			if mode == next {
+				next = theme.AppearanceLight
+			}
+			tt.SetMode(next)
+			switched := tt.Tokens().Peek()
+			check("disabled after theme switch", theme.Composite(switched.Selection.Surface, switched.Surface.Canvas))
+			tt.SetMode(mode)
+			check("disabled after theme restore", theme.Composite(tok.Selection.Surface, tok.Surface.Canvas))
 			disabled.Set(false)
 			ro.Set(false)
 			tt.Frame()
