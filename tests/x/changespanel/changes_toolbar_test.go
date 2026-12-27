@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
@@ -321,9 +322,15 @@ func TestChangesPanelReviewedCountResponsiveBilingual(t *testing.T) {
 				t.Fatalf("long scope at 340 DIP should degrade reviewed label to compact '0/4', texts=%v", tt.Texts())
 			}
 			revNode, ok := tt.AccessNamed(wantFull0)
-			if !ok || revNode.Description != wantFull0 {
-				t.Fatalf("compact reviewed counter lost accessible label/tooltip %q: ok=%v node=%+v", wantFull0, ok, revNode)
+			if !ok || revNode.Name != wantFull0 || revNode.Description != "" {
+				t.Fatalf("unexpected compact reviewed counter announcement for %q: ok=%v node=%+v", wantFull0, ok, revNode)
 			}
+			tt.MoveTo(revNode.Bounds.Center())
+			tt.Advance(time.Second)
+			if tip, ok := tt.AccessByRole(ui.RoleTooltip, wantFull0); !ok || tip.Offscreen {
+				t.Fatalf("missing compact reviewed tooltip %q", wantFull0)
+			}
+			tt.MoveTo(ui.Point{})
 			if revNode.Bounds.W >= fullWidth {
 				t.Fatalf("compact reviewed counter width %.1f was not narrower than full width %.1f", revNode.Bounds.W, fullWidth)
 			}

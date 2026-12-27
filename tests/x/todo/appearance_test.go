@@ -3,6 +3,7 @@ package todo_test
 import (
 	"fmt"
 	"image/color"
+	"math"
 	"testing"
 
 	s "github.com/egoist/mygo/style"
@@ -33,7 +34,7 @@ func TestPopoverSemanticSurface(t *testing.T) {
 				tok := h.Tokens().Peek()
 				panel := h.MustAccessByRole(ui.RolePopup, "Todos")
 				r := panel.Bounds
-				x, y := int(r.X+r.W/2), int(r.Y)
+				x, y := int(r.X+r.W/2), int(math.Round(float64(r.Y)))
 				img := h.Image()
 				assertPixel := func(layer string, y int, ink s.Color) {
 					t.Helper()
