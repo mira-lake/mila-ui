@@ -37,6 +37,23 @@ var identityReads = []readKey{
 var recipeReads = []readKey{
 	{"internal/uishared/themerecipe/ink.go", "IconSheen", ruleComponentAppearanceBranch, "mode compare", "p0.Mode == theme.AppearanceLight", "44b2ee3e276e6574d621f5f1/1", ""},
 	{"internal/uishared/themerecipe/ink.go", "SymbolicSwatch", ruleComponentAppearanceBranch, "Tokens.HighContrast", "p1.HighContrast", "ded30d23adafe1483867f180/4", ""},
+	{"internal/uishared/themerecipe/shared_chrome.go", "SeamInk", ruleComponentAppearanceBranch, "mode compare", "p0.Mode == theme.AppearanceLight", "5347dd739d2c25e305f61a73/1", ""},
+	{"internal/uishared/themerecipe/shared_chrome.go", "ActiveSeamInk", ruleComponentAppearanceBranch, "Traits.StrokeElevation", "p0.Traits.StrokeElevation", "f9d90b30a8dc2259cb582aa3/1", ""},
+	{"internal/uishared/themerecipe/shared_chrome.go", "QuietActionEdges", ruleComponentAppearanceBranch, "Tokens.HighContrast", "p0.HighContrast", "fb0d07bbafe83694a80223fb/1", ""},
+	{"internal/uishared/themerecipe/shared_chrome.go", "SelectedActionEdge", ruleComponentAppearanceBranch, "Tokens.HighContrast", "p0.HighContrast", "45d8c3752e2f24ff46946286/1", ""},
+	{"internal/uishared/themerecipe/shared_chrome.go", "FilledEdge", ruleComponentAppearanceBranch, "Tokens.HighContrast", "p0.HighContrast", "ce0d6dd668c1b3315a447e45/3", ""},
+	{"internal/uishared/themerecipe/shared_chrome.go", "DangerTileEdge", ruleComponentAppearanceBranch, "Tokens.HighContrast", "p0.HighContrast", "3f8bb1482d495412afcb4936/1", ""},
+	{"internal/uishared/themerecipe/shared_chrome.go", "ComposerFocus", ruleComponentAppearanceBranch, "Traits.StrokeElevation", "p0.Traits.StrokeElevation", "3d52c03607cef9f79ded6461/6", ""},
+	{"internal/uishared/themerecipe/shared_chrome.go", "NavRest", ruleComponentAppearanceBranch, "Traits.FlatRestingSurfaces", "p0.Traits.FlatRestingSurfaces", "c228d5b8ec7328cfc59f3a60/1", ""},
+	{"internal/uishared/themerecipe/shared_chrome.go", "NavOutline", ruleComponentAppearanceBranch, "Traits.StrokeElevation", "p0.Traits.StrokeElevation", "3626c4507e60e71a9ed13575/6", ""},
+	{"internal/uishared/themerecipe/shared_chrome.go", "NavOutline", ruleComponentAppearanceBranch, "Tokens.HighContrast", "p0.HighContrast", "3626c4507e60e71a9ed13575/11", ""},
+	{"internal/uishared/themerecipe/shared_chrome.go", "EmptyTrack", ruleComponentAppearanceBranch, "Traits.FlatRestingSurfaces", "p0.Traits.FlatRestingSurfaces", "3e15cbab5f0109ba2ba229c0/1", ""},
+	{"internal/uishared/themerecipe/shared_chrome.go", "ReserveFill", ruleComponentStaticColorMix, "Mix(static)", "p0.Mix(p1, .88)", "08dc3ab0f84840f44c2a59bb/1", ""},
+	{"internal/uishared/themerecipe/shared_code.go", "ActiveTool", ruleComponentAppearanceBranch, "Traits.StrokeElevation", "p0.Traits.StrokeElevation", "809927fed796d56f2ca9dbda/1", ""},
+	{"internal/uishared/themerecipe/shared_code.go", "InlineDiff", ruleComponentAppearanceBranch, "Traits.FlatRestingSurfaces", "p0.Traits.FlatRestingSurfaces", "536ceb915f53087dbed83365/1", ""},
+	{"internal/uishared/themerecipe/shared_code.go", "InlineDiff", ruleComponentStaticColorMix, "Mix(static)", "p0.Surface.Canvas.Mix(p0.Status.Danger.Mark, 0.30)", "2f2ccb89e701cecc2261762b/4", ""},
+	{"internal/uishared/themerecipe/shared_code.go", "DiffGutterWashes", ruleComponentStaticColorMix, "MixOklab(static)", "v0.MixOklab(v1, v2)", "ca039356b1a7363d6cf05eba/2", ""},
+	{"internal/uishared/themerecipe/shared_code.go", "DiffGutterWashes", ruleComponentStaticColorMix, "MixOklab(static)", "v0.MixOklab(v1, v2)", "ca039356b1a7363d6cf05eba/2", ""},
 }
 
 // Component-specific drawing permissions require verified theme inputs.

@@ -2,12 +2,14 @@
 package navrow
 
 import (
+	"math"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"math"
 )
 
 // Gap is the space between navigation row contents.
@@ -32,10 +34,8 @@ func Fill(tok theme.Tokens, selected, hovered, pressed bool) s.Color {
 		return tok.Surface.Pressed
 	case hovered:
 		return tok.Surface.Hover
-	case tok.Traits.FlatRestingSurfaces:
-		return tok.Surface.Canvas
 	default:
-		return s.Transparent
+		return themerecipe.NavRest(&tok)
 	}
 }
 
@@ -88,14 +88,15 @@ func PaintFocus(p *ui.Painter, r ui.Rect, tok theme.Tokens, radius float32) {
 // PaintBlack paints the focus outline or OLED high-contrast selection outline
 // over r.
 func PaintBlack(p *ui.Painter, r ui.Rect, tok theme.Tokens, radius float32, focusVisible, selected bool) {
-	if focusVisible {
-		PaintFocus(p, r, tok, radius)
+	paintOutline(p, r, &tok, radius, focusVisible, selected, true)
+}
+
+func paintOutline(p *ui.Painter, r ui.Rect, tok *theme.Tokens, radius float32, focused, selected, selectionOverlay bool) {
+	ink, width, draw := themerecipe.NavOutline(tok, focused, selected, selectionOverlay)
+	if !draw {
 		return
 	}
-	if tok.HighContrast && selected {
-		edge := paintutil.Color(p.Theme(), tok.Selection.Border)
-		p.Border(r, edge, 1, radius)
-	}
+	p.Border(r, paintutil.Color(p.Theme(), ink), width, radius)
 }
 
 // StyleNavigationRow gives navigation destinations and tree rows a shared
@@ -128,11 +129,7 @@ func styleIndented(row ui.Element, indent float32, readSel func() bool, selDyn, 
 		radius := tok.Radius.Control
 		focusVis := ui.Untrack(row.FocusVisible)
 		sel := ui.Untrack(readSel)
-		if tok.Traits.StrokeElevation {
-			PaintBlack(p, r, *tok, radius, focusVis, sel)
-		} else if focusVis {
-			PaintFocus(p, r, *tok, radius)
-		}
+		paintOutline(p, r, tok, radius, focusVis, sel, false)
 	})
 
 	row.Style(s.Dynamic(func() s.Attr {

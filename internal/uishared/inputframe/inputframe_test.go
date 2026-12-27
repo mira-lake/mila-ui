@@ -149,16 +149,26 @@ func TestFieldStateFrameAndHasNotch(t *testing.T) {
 	}
 
 	// Filled resting is quiet in standard contrast, strong in high contrast.
-	ff := makeState(Filled).Frame(ui.Element{}, false, s.Color{})
+	state := makeState(Filled)
+	filled := FrameMemo(func() FieldFrame { return state.Frame(ui.Element{}, false, s.Color{}) })
+	ff := filled.Get()
 	if !ff.FilledQuiet || ff.Edge != s.Transparent {
 		t.Errorf("Filled resting should be quiet with transparent edge, got %+v", ff)
 	}
 	tokSig.Set(tokHC)
-	ffHC := makeState(Filled).Frame(ui.Element{}, false, s.Color{})
+	ffHC := filled.Get()
 	if ffHC.FilledQuiet || ffHC.Edge != tokHC.Border.Strong {
 		t.Errorf("Filled high-contrast should use Border.Strong, got %+v", ffHC)
 	}
+	tokOLED := theme.Resolve(theme.AppearanceBlack, false)
+	tokSig.Set(tokOLED)
+	if got := filled.Get(); got.Background != tokOLED.Surface.Hover || !got.FilledQuiet {
+		t.Errorf("filled frame did not follow black appearance: %+v", got)
+	}
 	tokSig.Set(tokLight)
+	if got := filled.Get(); *got != *ff {
+		t.Error("switching back did not restore the resting frame")
+	}
 
 	// Custom border color is applied when enabled and valid, overridden by invalid and disabled.
 	custom := s.RGBA(20, 120, 220, 255)
@@ -412,12 +422,6 @@ func TestBindFrameOuterFocusRectAndPaintNotched(t *testing.T) {
 	}
 	if lastNotchEdge != tokLight.Disabled.Border {
 		t.Errorf("disabled PaintNotched edge = %v, want %v", lastNotchEdge, tokLight.Disabled.Border)
-	}
-
-	// OLED Filled surface uses Surface.Hover for visible contrast on #000000.
-	tokOLED := theme.Resolve(theme.AppearanceBlack, false)
-	if got := filledInputSurface(tokOLED); got != tokOLED.Surface.Hover {
-		t.Errorf("OLED filledInputSurface = %v, want Surface.Hover %v", got, tokOLED.Surface.Hover)
 	}
 }
 

@@ -109,15 +109,15 @@ var peerComposition = map[string]map[string]bool{
 	"internal/uikernel/keybindingscore": {"internal/uikernel/shortcutcore": true},
 	"internal/uikernel/menucore":        {"internal/uikernel/colorcore": true},
 	"internal/uikernel/toolbarcore":     {"internal/uikernel/colorcore": true},
-	"internal/uishared/composerface":    {"internal/uishared/mount": true, "internal/uishared/overlay": true, "internal/uishared/paintutil": true, "internal/uishared/readers": true, "ui/motion": true, "ui/prop": true, "ui/theme": true},
+	"internal/uishared/composerface":    {"internal/uishared/themerecipe": true, "internal/uishared/mount": true, "internal/uishared/overlay": true, "internal/uishared/paintutil": true, "internal/uishared/readers": true, "ui/motion": true, "ui/prop": true, "ui/theme": true}, // Theme recipes for native focus ring.
 	"internal/uishared/sliderface":      {"internal/uikernel/slidercore": true, "internal/uishared/paintutil": true, "ui/theme": true, "ui/prop": true},
-	"internal/uishared/buttonface":      {"internal/uishared/mount": true, "internal/uishared/paintutil": true, "internal/uishared/readers": true, "ui/motion": true, "ui/prop": true, "ui/theme": true},
+	"internal/uishared/buttonface":      {"internal/uishared/themerecipe": true, "internal/uishared/mount": true, "internal/uishared/paintutil": true, "internal/uishared/readers": true, "ui/motion": true, "ui/prop": true, "ui/theme": true}, // Theme recipes for action strokes.
 	"internal/uishared/choiceface":      {"internal/uishared/keyutil": true, "internal/uishared/mount": true, "internal/uishared/overlay": true, "internal/uishared/paintutil": true, "internal/uishared/readers": true, "internal/uishared/uimath": true, "ui/icons": true, "ui/motion": true, "ui/theme": true},
 	"internal/uishared/choiceinput":     {"internal/uishared/readers": true},
 	"internal/uishared/clipboard":       {"internal/uishared/mount": true, "internal/uishared/paintutil": true},
-	"internal/uishared/diffspans":       {"internal/uikernel/textdiffcore": true, "internal/uishared/paintutil": true, "ui/theme": true},
+	"internal/uishared/diffspans":       {"internal/uishared/themerecipe": true, "internal/uikernel/textdiffcore": true, "ui/theme": true}, // Theme recipes for inline text contrast.
 	"internal/uishared/i18n":            {"ui/prop": true},
-	"internal/uishared/inputframe":      {"internal/uishared/i18n": true, "internal/uishared/mount": true, "internal/uishared/paintutil": true, "internal/uishared/readers": true, "ui/icons": true, "ui/prop": true, "ui/theme": true},
+	"internal/uishared/inputframe":      {"internal/uishared/themerecipe": true, "internal/uishared/i18n": true, "internal/uishared/mount": true, "internal/uishared/paintutil": true, "internal/uishared/readers": true, "ui/icons": true, "ui/prop": true, "ui/theme": true}, // Theme recipes for filled field stroke.
 	"internal/uishared/mount":           {"internal/uishared/paintutil": true, "ui/motion": true, "internal/uishared/readers": true, "ui/prop": true, "ui/theme": true},
 	"internal/uishared/hold":            {"internal/uishared/mount": true, "ui/theme": true},
 	"internal/uishared/overlay":         {"internal/uishared/mount": true, "internal/uishared/paintutil": true, "internal/uishared/readers": true, "ui/motion": true, "ui/theme": true},
@@ -125,7 +125,7 @@ var peerComposition = map[string]map[string]bool{
 	"internal/uishared/themerecipe":     {"ui/theme": true},
 	"internal/uishared/paintutil":       {"internal/uishared/themerecipe": true, "internal/uishared/readers": true, "ui/prop": true, "ui/theme": true},
 	"internal/uishared/readers":         {"ui/prop": true},
-	"internal/uishared/seamdivider":     {"internal/uishared/overlay": true, "internal/uishared/paintutil": true, "internal/uishared/readers": true, "ui/theme": true},
+	"internal/uishared/seamdivider":     {"internal/uishared/themerecipe": true, "internal/uishared/overlay": true, "internal/uishared/paintutil": true, "internal/uishared/readers": true, "ui/theme": true}, // Theme recipes for pane strokes.
 	"internal/uishared/searchmatch":     {"ui/theme": true},
 	"internal/uishared/spinnerpaint":    {"internal/uishared/paintutil": true},
 	"ui/icons":                          {"internal/uishared/readers": true, "ui/motion": true, "internal/uishared/paintutil": true, "ui/theme": true},
