@@ -232,11 +232,7 @@ func renderGitSummary(state *GitState, data gitSummary, options []GitBranchOptio
 				if data.Branch == "" {
 					ui.Text("—").Style(paintutil.LabelSize(tokens), s.LineHeight(theme.LineHeightCompact), paintutil.MutedText(tokens))
 				} else {
-					tip := data.Branch
-					if data.DetachedHeadDetail != "" {
-						tip = data.DetachedHeadDetail
-					}
-					branchEl := ui.Text(data.Branch).Key("branch-value").
+					branch := ui.Text(data.Branch).Key("branch-value").
 						Style(
 							s.Font(monoFont),
 							paintutil.LabelSize(tokens),
@@ -247,14 +243,14 @@ func renderGitSummary(state *GitState, data gitSummary, options []GitBranchOptio
 							s.Ellipsis("…"),
 							s.MinWidth(0),
 							s.Shrink(1),
-						).Tooltip(tip).Selectable()
+						).Selectable()
 
-					if data.DetachedHeadDetail != "" {
-						branchEl.Description(data.DetachedHeadDetail)
-					}
 					copyBtn := gitCopyButton(branchLabel, data.Branch)
 					if data.DetachedHeadDetail != "" {
+						branch.Tooltip(data.DetachedHeadDetail)
 						copyBtn.Tooltip(data.DetachedHeadDetail)
+					} else {
+						branch.TooltipTruncated()
 					}
 				}
 			})

@@ -40,3 +40,28 @@ func TestFilesPanelZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 	testkit.AssertCleanUnmount(t, h, mounted)
 	st.Reset()
 }
+
+func TestFileEditorsSettleWhileDisabled(t *testing.T) {
+	for _, standalone := range []bool{false, true} {
+		var panel filepanel.State
+		var view filepanel.ViewState
+		doc := &filepanel.Document{Path: "note.go", Content: "package note"}
+		disabled := ui.NewSignal(false)
+		tt := panelTester(t, func() {
+			ui.Column().Style(s.Size(s.Fill)).Disabled(disabled).Children(func() {
+				if standalone {
+					filepanel.View(&view, ui.NewSignal(doc), filepanel.ViewOptions{})
+				} else {
+					filepanel.Panel(&panel, ui.NewSignal(&filepanel.Data{Document: doc}), filepanel.Options{Width: 740})
+				}
+			})
+		}, 740, 450, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt.Frame()
+		disabled.Set(true)
+		tt.Frame()
+		tt.Frame()
+		if testkit.HasPendingWork(tt) {
+			t.Errorf("disabled editor (standalone=%v) did not settle in two frames: requested=%v timers=%d animating=%v", standalone, tt.FrameRequested(), tt.Timers(), tt.Animating())
+		}
+	}
+}

@@ -164,6 +164,7 @@ func TestStandaloneFileViews(t *testing.T) {
 		}
 		st.Code.Buffer.Set("<!-- ok -->" + st.Code.Buffer.String())
 		tt.Frame()
+		checkEditDescriptions(t, tt, "Undo", "Redo", "Save")
 		if changeCalls != 1 {
 			t.Fatalf("expected 1 OnChange after editing HTML source, got %d", changeCalls)
 		}

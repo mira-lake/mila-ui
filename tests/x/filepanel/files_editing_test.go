@@ -2,6 +2,7 @@ package filepanel_test
 
 import (
 	"math"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -102,6 +103,20 @@ func TestFilesPanelClosedTreeSkipsSyncUntilOpened(t *testing.T) {
 	}
 }
 
+func checkEditDescriptions(t *testing.T, tt *ui.Tester, undo, redo, save string) {
+	t.Helper()
+	hints := []string{"Ctrl+Z", "Ctrl+Shift+Z", "Ctrl+S"}
+	if runtime.GOOS == "darwin" {
+		hints = []string{"⌘Z", "⇧⌘Z", "⌘S"}
+	}
+	for i, name := range []string{undo, redo, save} {
+		want := name + " (" + hints[i] + ")"
+		if info, ok := tt.AccessByRole(ui.RoleButton, name); !ok || info.Description != want {
+			t.Errorf("%q button found=%v description=%q, want %q", name, ok, info.Description, want)
+		}
+	}
+}
+
 func TestFilesPanelTopBarOpenInTabCompactSaveAndNarrowNoClip(t *testing.T) {
 	state := &filepanel.State{}
 	defer state.Reset()
@@ -150,9 +165,7 @@ func TestFilesPanelTopBarOpenInTabCompactSaveAndNarrowNoClip(t *testing.T) {
 	if saveBtn.Bounds.W > 30 {
 		t.Fatalf("expected compact icon-only Save button (<=30 DIP), got %.1f", saveBtn.Bounds.W)
 	}
-	if !strings.Contains(saveBtn.Description, "S)") {
-		t.Fatalf("expected shortcut hint in Save description, got %q", saveBtn.Description)
-	}
+	checkEditDescriptions(t, tt, "Undo", "Redo", "Save")
 	wideOpen, _ = tt.AccessByRole(ui.RoleButton, "Open in Tab")
 	if wideOpen.Bounds.X+wideOpen.Bounds.W > saveBtn.Bounds.X+0.5 {
 		t.Fatalf("expected leading Open in Tab left of trailing Save: open=%+v save=%+v", wideOpen.Bounds, saveBtn.Bounds)
@@ -202,6 +215,7 @@ func TestFilesPanelTopBarOpenInTabCompactSaveAndNarrowNoClip(t *testing.T) {
 	}
 	mdState.Markdown.Document().InsertText("edited ")
 	mdTT.Frame()
+	checkEditDescriptions(t, mdTT, "撤销", "重做", "保存")
 	saveCount := 0
 	for _, a := range mdTT.AccessAll() {
 		if a.Role == ui.RoleButton && a.Name == "保存" {

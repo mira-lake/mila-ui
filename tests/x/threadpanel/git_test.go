@@ -178,6 +178,39 @@ func TestGitPanelNarrowAndWideAppearances(t *testing.T) {
 	})
 }
 
+func TestGitPanelBranchTooltip(t *testing.T) {
+	const branch = "feature/improve-standalone-editor-navigation-and-selection"
+	for _, tc := range []struct {
+		name                    string
+		width                   int
+		branch, detail, wantTip string
+	}{
+		{"fits", 720, "main", "", ""},
+		{"truncated", 340, branch, "", branch},
+		{"detached", 720, "HEAD", "Detached at a1b2c3d", "Detached at a1b2c3d"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var state threadpanel.GitState
+			data := threadpanel.GitData{Branch: tc.branch, DetachedHeadDetail: tc.detail}
+			tt := newGitPanelTester(t, theme.AppearanceLight, "en", tc.width, 540, func() {
+				threadpanel.GitPanel(&state, ui.NewSignal(&data), threadpanel.GitOptions{Width: float32(tc.width)})
+			})
+			info, ok := tt.AccessNamed(tc.branch)
+			if !ok {
+				t.Fatalf("missing branch %q", tc.branch)
+			}
+			if info.Description != tc.detail {
+				t.Errorf("branch description = %q, want %q", info.Description, tc.detail)
+			}
+			tt.MoveTo(info.Bounds.Center())
+			tt.Advance(time.Second)
+			if tip, shown := tt.AccessByRole(ui.RoleTooltip, ""); shown != (tc.wantTip != "") || tip.Name != tc.wantTip {
+				t.Errorf("branch tooltip shown=%v text=%q, want %q", shown, tip.Name, tc.wantTip)
+			}
+		})
+	}
+}
+
 func TestGitPanelBasePickerVisibilityAndSelection(t *testing.T) {
 	t.Run("default-branch-hides-picker", func(t *testing.T) {
 		var state threadpanel.GitState
@@ -544,6 +577,9 @@ func TestGitPanelEmptyAndWarningStates(t *testing.T) {
 					Width: float32(width),
 				})
 			})
+			if info, ok := tt.AccessNamed(data.Branch); !ok || info.Description != data.DetachedHeadDetail {
+				t.Errorf("branch description = %q, want %q", info.Description, data.DetachedHeadDetail)
+			}
 			if _, ok := tt.AccessNamed("No commits ahead of base"); !ok {
 				t.Fatal("missing empty commits state")
 			}

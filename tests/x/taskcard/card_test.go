@@ -135,8 +135,14 @@ func TestEndpointsRetainReadingAndOriginalCopy(t *testing.T) {
 	if tt.Clipboard() != original {
 		t.Fatal("copy truncated Unicode instructions")
 	}
+	if info, ok := tt.AccessByRole(ui.RoleButton, "Other endpoint"); !ok || info.Description != "发往 Implementation" {
+		t.Errorf("session description = %q, want %q", info.Description, "发往 Implementation")
+	}
 	if err := tt.Click("Other endpoint"); err != nil {
 		t.Fatal(err)
+	}
+	if info, ok := tt.AccessByRole(ui.RoleButton, "Other endpoint"); !ok || info.Description != "来自 Planning" {
+		t.Errorf("session description = %q, want %q", info.Description, "来自 Planning")
 	}
 	if adopted.TaskID != "task" || adopted.AttemptID != "attempt-1" || adopted.Kind != taskcard.OpenSession || sideSig.Peek() != 1 {
 		t.Fatalf("wrong intent: %+v side=%d", adopted, sideSig.Peek())

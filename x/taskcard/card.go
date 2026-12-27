@@ -620,7 +620,7 @@ func mountPlainSessionAction(
 					paintutil.MutedBody(tokens),
 				)
 			},
-		}).Description(descFn).Tooltip(descFn).Style(
+		}).Tooltip(descFn).Style(
 			s.Grow(1),
 			s.Shrink(1),
 			s.MinWidth(0),
