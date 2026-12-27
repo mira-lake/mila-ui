@@ -4,6 +4,83 @@ package gallery
 
 func compiledGalleryExamplePart14(code string) (string, string, bool) {
 	switch code {
+	case "Table-01":
+		return `// Retain model.Selected, model.Sort, and model.Layout on the owning model.
+// To restore the supplied row order, call model.Sort.Set(ui.SortOrder{}).
+items := ui.NewMemoFunc(func() []Project {
+	order := model.Sort.Get()
+	rows := slices.Clone(sourceRows)
+	if order.Column != "" {
+		slices.SortStableFunc(rows, func(a, b Project) int {
+			return compareProjects(a, b, order)
+		})
+	}
+	return rows
+}, nil)
+columns := []ui.TableColumn{
+	{ID: "selection", Width: 48, Fixed: true},
+	{ID: "name", Title: "Project", MinWidth: 168, Sortable: true},
+	{ID: "owner", Title: "Owner", Width: 140, Sortable: true},
+	{ID: "status", Title: "Status", Width: 96},
+	{ID: "due", Title: "Due", Width: 88, Sortable: true},
+	{ID: "score", Title: "Score", Width: 76, Align: style.End, Sortable: true},
+}
+headerCell := func(_ ui.Element, col int) {
+	if columns[col].ID != "selection" {
+		return
+	}
+	all := ui.NewMemo(func() ui.CheckState {
+		rows := items.Get()
+		checked := 0
+		for _, row := range rows {
+			if model.Selected.Has(row.ID) {
+				checked++
+			}
+		}
+		if checked == 0 {
+			return ui.CheckOff
+		}
+		if checked == len(rows) {
+			return ui.CheckOn
+		}
+		return ui.CheckMixed
+	})
+	allState := ui.NewSignal(ui.Untrack(all.Get)).OwnedWrite()
+	ui.Watch(all.Get, func(v, _ ui.CheckState) { allState.Set(v) })
+	checkbox.TriState(allState, checkbox.Options{
+		Label:     prop.Str("Select all projects"),
+		HideLabel: true,
+	}).Disabled(func() bool { return len(items.Get()) == 0 }).Style(style.Height(28)).OnClick(func() {
+		on := all.Peek() != ui.CheckOn
+		for _, row := range items.Peek() {
+			model.Selected.Set(row.ID, on)
+		}
+	})
+}
+table.Table(items.Get, func(row Project) string { return row.ID }, columns, func(row Project, col int) {
+	if columns[col].ID == "selection" {
+		checked := ui.NewMemo(func() ui.CheckState {
+			if model.Selected.Has(row.ID) {
+				return ui.CheckOn
+			}
+			return ui.CheckOff
+		})
+		rowState := ui.NewSignal(ui.Untrack(checked.Get)).OwnedWrite()
+		ui.Watch(checked.Get, func(v, _ ui.CheckState) { rowState.Set(v) })
+		checkbox.TriState(rowState, checkbox.Options{
+			Label:     prop.Str("Select " + row.Name),
+			HideLabel: true,
+		}).OnClick(func() { model.Selected.Toggle(row.ID) })
+		return
+	}
+	renderProjectCellByID(row, columns[col].ID)
+}, table.Options{
+	HeaderCell:      headerCell,
+	Sort:            model.Sort,
+	Layout:          model.Layout,
+	Label:           prop.Str("Project health"),
+	SubtleSelection: prop.True,
+}).RowLabel(func(row Project) string { return row.Name }).SelectMany(model.Selected).KeepOffset(true).Style(style.Height(336))`, "examples/table/table.go", true
 	case "Table-02":
 		return `// Retain model.Selected, model.Sort, model.Layout, model.Hidden, model.ColumnsOpen,
 // and model.ColumnLayout on the owning model.
@@ -790,106 +867,6 @@ checklist.TaskChecklist([]checklist.TaskChecklistItem{
 	Title:       prop.Str("Current to-dos"),
 	ShowSummary: true,
 }).Key(taskGroupWindowKey + "-narrow")`, "examples/taskchecklist/taskchecklist.go", true
-	case "TaskChecklist-02":
-		return `// Retain model (*PlanModel) with the owning task group or window.
-if !model.Initialized {
-	_ = model.Plan.Replace([]stepper.StepItem{
-		{ID: "review", Title: "Review scope", Detail: "Check task scope and completion criteria.", State: status.Done},
-		{ID: "build", Title: "Build changes", Detail: "Implement the components in this plan.", State: status.Running},
-		{ID: "test", Title: "Verify results", Detail: "Verify interaction and presentation.", State: status.Pending},
-		{ID: "ship", Title: "Deliver for review", Detail: "Present the actual result for review.", State: status.Pending},
-	}, "build")
-	model.Initialized = true
-}
-
-// Bind to subsequent updates of the same plan state.
-items := func() []checklist.TaskChecklistItem {
-	steps := model.Plan.StepItems()
-	out := make([]checklist.TaskChecklistItem, len(steps))
-	for i, step := range steps {
-		out[i] = checklist.TaskChecklistItem{
-			ID:          step.ID,
-			Title:       step.Title,
-			Detail:      step.Detail,
-			State:       step.State,
-			ActionLabel: "View",
-		}
-	}
-	return out
-}
-checklist.TaskChecklist(items, checklist.TaskChecklistOptions{
-	Title:       prop.Str("Implementation plan"),
-	Description: prop.Str("Live step updates for a task list."),
-	ShowSummary: true,
-	OnAction:    inspectOriginalTask,
-}).Key(taskGroupWindowKey)
-
-// Adopt host results on the owning window's UI thread:
-//   model.Plan.Update("build", status.Running, "The host updated this step.")
-//   model.Plan.SetCurrent("build") // Highlights only; does not complete other items.
-//   _ = model.Plan.Replace(nextSnapshot, nextCurrentID)`, "examples/taskchecklist/taskchecklist.go", true
-	case "TaskMonitor-01":
-		return `// Retain one taskmonitor.State per surface; host owns tasks and callbacks.
-ui.OnCleanup(model.Popover.Dismiss)
-ui.OnCleanup(model.Panel.Dismiss)
-opts := taskmonitor.Options{
-	ProcessMode:     true, // Omit or set false for generic background jobs.
-	HideWhenEmpty:   false,
-	Flat:            false,
-	OnOpen:          openLog,
-	OnStop:          stopJob,
-	OnDismiss:       dismissJob,
-	OnClearFinished: clearFinished,
-	OnExpandAll:     focusSidebar,
-}
-taskmonitor.Popover(&model.Popover, model.Tasks.Get, opts)
-taskmonitor.Panel(&model.Panel, model.Tasks.Get, opts)`, "examples/taskmonitor/taskmonitor.go", true
-	case "TextAnnotation-01":
-		return `// Outside View: build model.Document via annotation.NewDocument and call model.Notes.Reset(doc).
-// Reader and Review may live in different host surfaces.
-ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(20)).Children(func() {
-	annotation.Reader(&model.Notes, model.Document, annotation.ReaderOptions{
-		Embedded: false,
-		Label:    prop.Str("Release notes"),
-	})
-	annotation.Review(&model.Notes, model.Document, annotation.ReviewOptions{
-		OnSubmit: submitFeedback, // Host owns saving and sending; current notes stay intact.
-	})
-})`, "examples/annotation/annotation.go", true
-	case "TextAnnotation-02":
-		return `// Outside View: prepare model.Document via annotation.NewDocument and bind model.Notes.
-ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(20)).Children(func() {
-	annotation.Reader(&model.Notes, model.Document, annotation.ReaderOptions{
-		Embedded: true,
-		Label:    prop.Str("Release notes"),
-	})
-	annotation.Review(&model.Notes, model.Document, annotation.ReviewOptions{
-		OnSubmit: submitFeedback,
-	})
-})`, "examples/annotation/annotation.go", true
-	case "TextAnnotation-03":
-		return `// Outside View: populate notes via user selection or model.Notes.Add(range, comment).
-// Selection and collection do not submit; OnSubmit leaves current notes intact.
-ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(20)).Children(func() {
-	annotation.Reader(&model.Notes, model.Document, annotation.ReaderOptions{
-		Embedded: false,
-		Label:    prop.Str("Release notes"),
-	})
-	annotation.Review(&model.Notes, model.Document, annotation.ReviewOptions{
-		OnSubmit: submitFeedback,
-	})
-})`, "examples/annotation/annotation.go", true
-	case "TextAnnotation-04":
-		return `// Outside View: supply styled ui.Span slices on annotation.Paragraph entries.
-ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(20)).Children(func() {
-	annotation.Reader(&model.Notes, model.Document, annotation.ReaderOptions{
-		Embedded: false,
-		Label:    prop.Str("Styled document"),
-	})
-	annotation.Review(&model.Notes, model.Document, annotation.ReviewOptions{
-		OnSubmit: submitFeedback,
-	})
-})`, "examples/annotation/annotation.go", true
 	}
 	return "", "", false
 }

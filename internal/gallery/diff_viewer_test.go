@@ -133,7 +133,7 @@ func TestDiffViewerReviewStaleReplyAndAnnotations(t *testing.T) {
 	v = d.Views[0]
 	tt = newGalleryTester(t, func() { renderDiffViewer(8, d) }, 740, 460)
 	id := "1:10"
-	if err := tt.Click(diffCopy("zh-Hans", "Draft")); err != nil {
+	if err := tt.Click("批注草稿 · 新版第 11 行"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Type("retained comment")
@@ -179,7 +179,8 @@ func TestDiffViewerGutterDraftInput(t *testing.T) {
 			tt := newGalleryTester(t, s.View, 1440, 900)
 			tt.SetLocale("en")
 			tt.SetZoom(tc.zoom)
-			const label = "Comment draft"
+			const label = "Comment draft · New line 11"
+			target := strings.TrimSuffix(tc.side, " text") + " line 16"
 			seed, ok := tt.AccessByRole(ui.RoleTextField, label)
 			if !ok || seed.Focused || seed.Bounds.H <= 0 {
 				t.Fatalf("initial draft: %+v", seed)
@@ -194,15 +195,39 @@ func TestDiffViewerGutterDraftInput(t *testing.T) {
 				if !ok || !found || line.Bounds.H <= 0 {
 					t.Fatalf("missing %s line %q", tc.side, tc.line)
 				}
-				tt.MoveTo(ui.Point{X: side.Bounds.X + 8*tc.zoom, Y: line.Bounds.Y + line.Bounds.H/2})
-				mustClick(t, tt, "Line 16")
+				if tc.layout == editor.DiffUnified {
+					if _, selected := comparison.SelectedLines(); !selected {
+						tt.ClickAt(ui.Point{X: line.Bounds.X - 14*tc.zoom, Y: line.Bounds.Center().Y})
+					}
+				} else {
+					tt.MoveTo(ui.Point{X: side.Bounds.X + 8*tc.zoom, Y: line.Bounds.Y + line.Bounds.H/2})
+				}
+				mustClick(t, tt, "Comment · "+target)
 				tt.Frame() // Reveal the draft after the native annotation layout has committed.
 			}
 			openLine()
 			side, _ := tt.AccessByRole(ui.RoleTextField, tc.side)
+			if tc.layout == editor.DiffSplit {
+				// Opening line 16 needs a scroll, but there is room to start on a whole line.
+				y := comparison.ScrollY()
+				aligned := false
+				for line := range 16 {
+					if comparison.LineTop(editor.DiffNew, line) == y {
+						aligned = true
+						break
+					}
+				}
+				if !aligned {
+					t.Fatalf("revealing the draft sliced the top line at %v", y)
+				}
+				end := y + comparison.ViewportHeight()
+				if end > comparison.LineTop(editor.DiffNew, 16) && end < comparison.LineTop(editor.DiffNew, 17) {
+					t.Fatalf("revealing the draft sliced the following line at %v", end)
+				}
+			}
 			var focused, existing ui.AccessInfo
 			for _, field := range tt.AccessAll() {
-				if field.Role == ui.RoleTextField && field.Name == label {
+				if field.Role == ui.RoleTextField && (field.Name == label || field.Name == "Comment draft · "+target) {
 					if field.Focused {
 						focused = field
 					}
@@ -212,7 +237,7 @@ func TestDiffViewerGutterDraftInput(t *testing.T) {
 				}
 			}
 			box, view := focused.Bounds, side.Bounds
-			if !focused.Focused || focused.Value != "" {
+			if !focused.Focused || focused.Name != "Comment draft · "+target || focused.Value != "" {
 				t.Fatalf("expected the empty new draft to have focus, got %q", focused.Value)
 			}
 			if box.W <= 0 || box.H < seed.Bounds.H-0.1 ||
@@ -237,6 +262,13 @@ func TestDiffViewerGutterDraftInput(t *testing.T) {
 			if scrolled >= revealed || comparison.ScrollY() != scrolled {
 				t.Fatalf("manual scroll did not hold: %v → %v → %v", revealed, scrolled, comparison.ScrollY())
 			}
+			if tc.layout == editor.DiffSplit {
+				// Reactivating the focused draft must preserve the edit across other actions.
+				current := validationTarget(t, tt, ui.RoleInsertion, "\t\tTimeout: 30,")
+				view := validationTarget(t, tt, ui.RoleTextField, "New text")
+				tt.MoveTo(ui.Point{X: view.Bounds.X + 8, Y: current.Bounds.Center().Y})
+				mustClick(t, tt, "Comment · New line 11")
+			}
 			openLine()
 			tt.Frame()
 			if got := comparison.ScrollY(); got != scrolled {
@@ -251,7 +283,7 @@ func TestDiffViewerGutterDraftInput(t *testing.T) {
 			s.RestoreBrowserLocation("#components/DiffViewer-09")
 			tt.Frame()
 			for _, field := range tt.AccessAll() {
-				if field.Name == label && field.Focused && field.Value != d.Notes["1:10"].Get() {
+				if strings.HasPrefix(field.Name, "Comment draft · ") && field.Focused && (field.Name != label || field.Value != d.Notes["1:10"].Get()) {
 					t.Fatal("returning to the form focused a different draft")
 				}
 			}
@@ -266,6 +298,24 @@ func TestDiffViewerGutterDraftInput(t *testing.T) {
 	}
 }
 
+func TestDiffViewerDraftFocusAcrossLayout(t *testing.T) {
+	d := newDiffViewerDemo(8)
+	tt := newGalleryTester(t, func() { renderDiffViewer(8, d) }, 880, 540)
+	const draft = "批注草稿 · 新版第 11 行"
+	mustClick(t, tt, draft)
+	for _, hint := range []string{"点击单个行号即可批注", "悬停行号，点击 + 批注"} {
+		mustClick(t, tt, "统一视图")
+		tt.Frame()
+		if !tt.Focused(draft) || !tt.HasExactText(hint) {
+			t.Fatalf("expected focus in the same draft and hint %q", hint)
+		}
+		tt.Type("a")
+	}
+	if got := d.Notes["1:10"].Get(); got != "aa" {
+		t.Fatalf("draft after switching layouts: %q", got)
+	}
+}
+
 func TestDiffViewerDraftLeavesFocusWithSearch(t *testing.T) {
 	s := New()
 	defer s.Close()
@@ -273,7 +323,7 @@ func TestDiffViewerDraftLeavesFocusWithSearch(t *testing.T) {
 	s.RestoreBrowserLocation("#components/DiffViewer-09")
 	tt := newGalleryTester(t, s.View, 1440, 900)
 	tt.SetLocale("en")
-	mustClick(t, tt, "Comment draft")
+	mustClick(t, tt, "Comment draft · New line 11")
 	tt.Type("review")
 	s.RestoreBrowserLocation("#components/DiffViewer-01")
 	tt.Frame()
@@ -919,7 +969,7 @@ func TestDiffViewer09DismissDraftAndRetentionHint(t *testing.T) {
 			if dismissLabel == "" || dismissLabel == "diffViewerDismissDraft" {
 				t.Fatalf("%s: missing diffViewerDismissDraft locale entry", locale)
 			}
-			dismissBtn := validationTarget(t, tt, ui.RoleButton, dismissLabel)
+			dismissBtn := validationTarget(t, tt, ui.RoleButton, dismissLabel+" · "+diffNoteLine(locale, editor.DiffNew, 10))
 			tt.ClickAt(dismissBtn.Bounds.Center())
 			tt.Frame()
 			if len(v.Annotations) != 0 || len(d.Notes) != 0 {
