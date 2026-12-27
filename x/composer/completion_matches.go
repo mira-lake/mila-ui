@@ -19,6 +19,7 @@ type completionRankCacheKey struct {
 	variantHint       string
 	effectiveCategory string
 	showHidden        bool
+	loading           bool
 }
 
 type dirSortKey struct {
@@ -188,6 +189,7 @@ func (s *completionSession) matchItems(state *State, o resolvedOptions, kind Tri
 			variantHint:       s.trigger.VariantHint,
 			effectiveCategory: s.effectiveCategory,
 			showHidden:        opts.ShowHidden,
+			loading:           o.compLoading,
 		}
 		cache := &state.comp.rankCache
 		if !cache.sourceValid || !completionItemsEqual(cache.sourceItems, o.compItems) {
@@ -195,6 +197,12 @@ func (s *completionSession) matchItems(state *State, o resolvedOptions, kind Tri
 				cache.clear()
 				cache.sourceValid = true
 			} else {
+				if len(o.compItems) < len(cache.sourceItems)/2 {
+					cache.clear()
+				} else {
+					clear(cache.scratchSeen)
+					clear(cache.scratchKeys)
+				}
 				cache.sourceItems = cloneCompletionItemsInto(cache.sourceItems, o.compItems)
 				cache.sourceValid = true
 				cache.valid = false
@@ -219,6 +227,7 @@ func (s *completionSession) matchItems(state *State, o resolvedOptions, kind Tri
 		s.fromRankCache = true
 
 		cache.valid = true
+		key.effectiveCategory = s.effectiveCategory
 		cache.key = key
 		cache.configuredCategories = slices.Clone(o.compCategories)
 		cache.lastVariants = maps.Clone(state.comp.lastVariants)
@@ -236,6 +245,16 @@ func (s *completionSession) matchItems(state *State, o resolvedOptions, kind Tri
 
 func (s *completionSession) rankItems(state *State, o resolvedOptions, kind TriggerKind, cache *completionRankCache, items []CompletionItem) {
 	s.categories = completionCategories(kind, o.compCategories, items)
+	// A tab selected by the user must remain clearable. An explicit
+	// trigger prefix and a chooser preset may intentionally narrow the source.
+	if s.effectiveCategory != "" && s.trigger.CategoryFilter == "" && s.effectiveCategory != o.chooserPreset && !o.compLoading &&
+		!slices.ContainsFunc(s.categories, func(cat CompletionCategory) bool { return strings.EqualFold(cat.ID, s.effectiveCategory) }) {
+		state.comp.activeCategory = ""
+		state.comp.activeIndex = 0
+		state.comp.activeItemKey = composercore.ItemKey{}
+		state.comp.scrollToActive = true
+		s.effectiveCategory = ""
+	}
 	s.matches = evaluateCompletionMatches(state, cache, items, cache == nil, s.trigger, kind, s.effectiveCategory, o.Completion.ShowHidden)
 
 	// Only the unfiltered All view groups rows. Search keeps the matcher's order.
@@ -251,9 +270,14 @@ func completionCategories(kind TriggerKind, configured []CompletionCategory, ite
 		return nil
 	}
 	var categories []CompletionCategory
+	seen := make(map[string]bool)
 	for _, cat := range configured {
 		if cat.Trigger == kind || (cat.Trigger == "" && kind == TriggerEntity) {
-			categories = append(categories, cat)
+			cat.ID = strings.TrimSpace(cat.ID)
+			if id := completionGroupKey(cat.ID); id != "" && !seen[id] {
+				seen[id] = true
+				categories = append(categories, cat)
+			}
 		}
 	}
 	if kind == TriggerEntity || len(categories) >= 2 {
@@ -265,7 +289,6 @@ func completionCategories(kind TriggerKind, configured []CompletionCategory, ite
 
 	// Inspect the source before applying the selected tab, so filtering never
 	// hides the other tabs. Empty categories do not define a tab.
-	seen := make(map[string]bool)
 	lastRawCat := ""
 	for i := range items {
 		item := &items[i]
@@ -274,7 +297,9 @@ func completionCategories(kind TriggerKind, configured []CompletionCategory, ite
 				continue
 			}
 			lastRawCat = item.Category
-			seen[strings.ToLower(item.Category)] = true
+			if id := completionGroupKey(item.Category); id != "" {
+				seen[id] = true
+			}
 		}
 	}
 	if len(seen) < 2 {
@@ -360,6 +385,7 @@ func evaluateCompletionMatches(
 			}
 			if cache != nil && cap(cache.scratchKeys) >= len(items) {
 				keys = cache.scratchKeys[:len(items)]
+				cache.scratchKeys = keys
 			} else {
 				keys = make([]composercore.ItemKey, len(items))
 				if cache != nil {
@@ -382,7 +408,7 @@ func evaluateCompletionMatches(
 				if item.Trigger != "" && item.Trigger != pubKind {
 					continue
 				}
-				if catFilter != "" && !strings.EqualFold(item.Category, catFilter) {
+				if catFilter != "" && !strings.EqualFold(strings.TrimSpace(item.Category), catFilter) {
 					continue
 				}
 				cpath := completionPath(*item)
@@ -398,6 +424,7 @@ func evaluateCompletionMatches(
 					continue
 				}
 				if directChild && !hasDirectChildren {
+					clear(sortKeys)
 					sortKeys = sortKeys[:0]
 					hasDirectChildren = true
 				}
@@ -436,10 +463,7 @@ func evaluateCompletionMatches(
 			if item.Trigger != "" && item.Trigger != pubKind {
 				continue
 			}
-			if catFilter != "" && !strings.EqualFold(item.Category, catFilter) {
-				continue
-			}
-			if !revealHidden && pathcore.IsHiddenLeaf(completionPath(*item), pathcore.StyleAuto) {
+			if catFilter != "" && !strings.EqualFold(strings.TrimSpace(item.Category), catFilter) {
 				continue
 			}
 			selectedVariant, ok := state.matchVariant(item, variantHint, key)
@@ -469,7 +493,9 @@ func evaluateCompletionMatches(
 		}
 	}
 	results := composercore.RankCandidates(len(items), func(i int) composercore.Candidate {
-		return candidate(items[i])
+		cand := candidate(items[i])
+		cand.Category = strings.TrimSpace(cand.Category)
+		return cand
 	}, query, composercore.MatchOptions{
 		Trigger:        trig.Kind,
 		CategoryFilter: effectiveCategory,
@@ -587,7 +613,7 @@ func sortDirectoryKeys(keys []dirSortKey) {
 
 func isFolderMention(kind composercore.TriggerKind, item CompletionItem) bool {
 	return kind == composercore.TriggerMention &&
-		(strings.EqualFold(item.Category, "folder") || strings.EqualFold(item.Category, "dir") ||
+		(strings.EqualFold(strings.TrimSpace(item.Category), "folder") || strings.EqualFold(strings.TrimSpace(item.Category), "dir") ||
 			pathcore.HasTrailingSeparator(strings.TrimSpace(item.ShortToken), pathcore.StyleAuto) ||
 			pathcore.HasTrailingSeparator(strings.TrimSpace(item.Label), pathcore.StyleAuto))
 }

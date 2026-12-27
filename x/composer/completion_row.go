@@ -110,6 +110,11 @@ func (rows *completionRows) render(index int) {
 	}
 
 	row.Key(itemKey("item", m.rowKey))
+	cursor := rows.session.cursor
+	if len(cursor.rows) == 0 {
+		cursor.first = index
+	}
+	cursor.rows = append(cursor.rows, row)
 	rowHovered := m.rowKey == state.comp.lastHoveredKey
 	row.OnPointerMove(func(_, _ float32) {
 		if rows.session.popupAvailable() && m.rowKey != state.comp.lastHoveredKey {
@@ -324,7 +329,7 @@ func (rows *completionRows) variantCapsules(m *completionMatch, selectedVariant 
 }
 
 func (rows *completionRows) selectMatch(m *completionMatch, variant string) {
-	if rows.session.popupAvailable() {
+	if rows.session.popupAvailable() && rows.session.buildText == rows.state.Text && rows.session.revision == rows.state.ed.draftRevision {
 		applyCompletionSelection(rows.state, rows.options, rows.session.trigger, *m, variant, rows.state.Text, nil)
 		rows.state.ed.editorHandle.Focus()
 		rows.state.Refresh()
