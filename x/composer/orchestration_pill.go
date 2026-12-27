@@ -233,8 +233,10 @@ func renderOrchBlockPill(
 	}
 
 	pill.Children(func() {
+		canSteer := o.Orchestration.OnSteer != nil && o.status != StatusSubmitting && !access.silentBatch
+		compactActions := canAct && isMerged && canSteer && pillW == orchPillWidthNarrow
 		showDetails := func() bool { return !canAct || !hovered() }
-		content := renderOrchPillContent(blk, turnIdx, access, batchProg, tok, colors.Peek().text, showDetails)
+		content := renderOrchPillContent(blk, turnIdx, access, batchProg, tok, colors.Peek().text, showDetails, compactActions)
 		// Only the content glides. The pill and its native action hit targets
 		// take their new slot immediately, including during rapid deletion.
 
@@ -252,9 +254,14 @@ func renderOrchBlockPill(
 				ui.OnCleanup(func() { activeHint.Set(&orchActionHint{}) })
 				tok := *tokens.Peek()
 				// Reserve the actual button widths so the title ellipsizes before them.
+				gap := orchMicroBtnGap
+				if compactActions {
+					// Four buttons need tighter spacing to leave a glyph and an ellipsis.
+					gap /= 2
+				}
 				tray := ui.Row().
 					Key("actions").
-					Style(s.NoShrink(true), s.Align(s.Center), s.Gap(orchMicroBtnGap), s.Opacity(expandT.Get)).PassThrough(true).Disabled(func() bool { return !hovered() })
+					Style(s.NoShrink(true), s.Align(s.Center), s.Gap(gap), s.Opacity(expandT.Get)).PassThrough(true).Disabled(func() bool { return !hovered() })
 				tray.Children(func() {
 					action := func(key string, icon *ui.SVG, label string, tone theme.Tone, onClick func()) {
 						renderOrchMicroAction(state, blk.ID, tok, key+keyPart(blk.ID), icon, label, tone, activeHint, onClick)
@@ -268,7 +275,7 @@ func renderOrchBlockPill(
 							})
 						return
 					}
-					if o.Orchestration.OnSteer != nil && o.status != StatusSubmitting && !access.silentBatch {
+					if canSteer {
 						steerLabel, steerTone := "composerOrchSteer", tok.Status.Info
 						if isBarrier {
 							steerLabel, steerTone = "composerOrchSteerBarrier", tok.Status.Warning
@@ -386,7 +393,7 @@ func bindOrchReorderKeys(pill ui.Element, state *State, o OrchestrationOptions, 
 	}
 }
 
-func renderOrchPillContent(blk composercore.TurnBlock, turnIdx int, access orchBlockAccess, batchProg composercore.BatchProgress, tok theme.Tokens, textCol s.Color, showDetails func() bool) ui.Element {
+func renderOrchPillContent(blk composercore.TurnBlock, turnIdx int, access orchBlockAccess, batchProg composercore.BatchProgress, tok theme.Tokens, textCol s.Color, showDetails func() bool, compactActions bool) ui.Element {
 	return ui.Row().Key("content").Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(4)).Children(func() {
 		switch {
 		case access.checkedOut:
@@ -444,12 +451,19 @@ func renderOrchPillContent(blk composercore.TurnBlock, turnIdx int, access orchB
 				}).Style(s.Height(16), s.Padding(0, 4), s.Justify(s.Center), s.Background(neutralFace(tok, tok.Status.Info.Surface)), s.FontFeatures("tnum"))
 			}
 		default:
-			// Neutral turn number badge
-			tag.Tag(fmt.Sprintf("%d", turnIdx), tag.Options{
-				Tone:       func() tag.Tone { return tag.Neutral },
-				Size:       tag.Micro,
-				Borderless: true,
-			}).Style(s.Size(16, 16), s.Padding(0), s.Justify(s.Center), s.Background(tok.Surface.Subtle), s.FontFeatures("tnum"))
+			subtle := tok.Surface.Subtle
+			number := func() {
+				tag.Tag(fmt.Sprintf("%d", turnIdx), tag.Options{
+					Tone:       func() tag.Tone { return tag.Neutral },
+					Size:       tag.Micro,
+					Borderless: true,
+				}).Style(s.Size(16, 16), s.Padding(0), s.Justify(s.Center), s.Background(subtle), s.FontFeatures("tnum"))
+			}
+			if compactActions {
+				ui.Show(showDetails, number)
+			} else {
+				number()
+			}
 
 			label := blk.ShortLabel(0)
 			if label == "" {
@@ -459,7 +473,7 @@ func renderOrchPillContent(blk composercore.TurnBlock, turnIdx int, access orchB
 
 			attCount, messages := blockAttachmentCount(blk), len(blk.Messages)
 			if attCount > 0 || messages > 1 {
-				muted, subtle, micro := tok.Text.Muted, tok.Surface.Subtle, tok.Typography.Micro
+				muted, micro := tok.Text.Muted, tok.Typography.Micro
 				ui.Show(showDetails, func() {
 					if attCount > 0 {
 						ui.Row().Style(s.Align(s.Center), s.Gap(2), s.NoShrink(true)).Children(func() {

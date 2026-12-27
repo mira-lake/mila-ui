@@ -88,6 +88,46 @@ func TestQueueHoverFitsTitleAndHighlightsWithdraw(t *testing.T) {
 	}
 }
 
+func TestQueueNarrowMergedPillFitsTitleWithFourActions(t *testing.T) {
+	const title = "补全输入框测试"
+	_, tt := setupOrchestration(t, 420, 480, func(f *orchFixture) {
+		first := f.state.EnqueueBlock(title, nil, nil)
+		f.state.MergeBlocks(f.state.EnqueueBlock("extra", nil, nil).ID, first.ID)
+	})
+	const label = "#1 " + title
+	pill := queuePillBounds(t, tt, label)
+	resting := tt.MustAccessByRole(ui.RoleText, title).Bounds
+	minTitle := ui.ShapeRichText([]ui.Span{{Text: "补…"}}, s.Of(
+		s.FontSize(theme.TokensFor(theme.Theme(false)).Typography.Caption), s.FontWeight(500)), 0).Width
+	assertExpanded := func() {
+		t.Helper()
+		if got := queuePillBounds(t, tt, label); got != pill {
+			t.Fatalf("opening actions changed pill from %v to %v", pill, got)
+		}
+		got := tt.MustAccessByRole(ui.RoleText, title).Bounds
+		for _, action := range []string{"Send immediately", "Withdraw to edit", "Split merged turn", "Remove block"} {
+			button := tt.MustAccessByRole(ui.RoleButton, action)
+			if button.Offscreen || button.Bounds.X < got.X+got.W || button.Bounds.X+button.Bounds.W > pill.X+pill.W {
+				t.Errorf("action %q at %v must fit after title %v inside pill %v", action, button.Bounds, got, pill)
+			}
+		}
+		if got.W < minTitle {
+			t.Errorf("title width %g cannot fit first character and ellipsis (%g)", got.W, minTitle)
+		}
+	}
+	tt.MoveTo(pill.Center())
+	tt.Advance(200 * time.Millisecond)
+	assertExpanded()
+	tt.MoveTo(ui.Point{Y: 400})
+	tt.Advance(200 * time.Millisecond)
+	if got := tt.MustAccessByRole(ui.RoleText, title).Bounds; got != resting {
+		t.Fatalf("leaving the pill did not restore its title: got %v, want %v", got, resting)
+	}
+	tt.MustFocus(label)
+	tt.Advance(200 * time.Millisecond)
+	assertExpanded()
+}
+
 func TestQueuePillBoundsStayFixedOnHoverAndFocus(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
