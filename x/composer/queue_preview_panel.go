@@ -8,7 +8,6 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
-	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -52,8 +51,8 @@ func renderOrchHoverPreviewOverlay(
 		}
 		label := strings.TrimSpace(strings.Join(labels, " "))
 		panel.Label(func() string {
-			if h := hint.Get().label; h != "" {
-				return strings.TrimSpace(label + " " + h)
+			if h := hint.Get().label; h != nil {
+				return strings.TrimSpace(label + " " + h())
 			}
 			return label
 		}).Key(ownerKey).Style(tok.FloatingStyle(), s.Width(panelW), s.Padding(10, 12), s.Gap(6), s.Overflow(s.Clip)).IgnoreInput(true).Role(ui.RoleTooltip)
@@ -79,41 +78,38 @@ func renderOrchHoverPreviewOverlay(
 
 func renderOrchPreviewContent(tok theme.Tokens, frame orchPreviewFrame, hint *ui.Signal[*orchActionHint]) {
 	blk := frame.block
-	var footerTitle, defaultBadge string
+	var footerTitle, defaultBadge func() string
 	neutral := tok.Status.Neutral
 	defaultBadgeTone := neutral
 	switch blk.Kind {
 	case composercore.TurnBlockBarrier:
-		footerTitle = i18n.Text("composerOrchBarrierTitle", nil)
-		defaultBadge = i18n.Text("composerOrchBarrierBadge", nil)
-		desc := i18n.Text("composerOrchBarrierDesc", map[string]any{"label": blk.Label})
+		footerTitle = composerText("composerOrchBarrierTitle", nil)
+		defaultBadge = composerText("composerOrchBarrierBadge", nil)
+		desc := composerText("composerOrchBarrierDesc", map[string]any{"label": blk.Label})
 		ui.Text(desc).Style(s.FontSize(tok.Typography.Caption), s.LineHeight(1.45), s.TextColor(tok.Text.Primary), s.Width(s.Fill), s.MinWidth(0))
 	case composercore.TurnBlockBatch:
 		bp := composercore.BatchProgress{}
 		if blk.Batch != nil {
 			bp = *blk.Batch
 		}
-		title := blk.ShortLabel(0)
-		if title == "" {
-			title = i18n.Text("composerOrchBatchDefaultLabel", nil)
-		}
-		footerTitle = i18n.Text("composerOrchBatchTitle", map[string]any{
+		title := orchLabel(blk.ShortLabel(0), "composerOrchBatchDefaultLabel")
+		footerTitle = composerText("composerOrchBatchTitle", map[string]any{
 			"completed": bp.Completed,
 			"total":     bp.Total,
 		})
 		switch bp.Status {
 		case composercore.BatchReady:
-			defaultBadge = i18n.Text("composerOrchBatchReadyBadge", nil)
+			defaultBadge = composerText("composerOrchBatchReadyBadge", nil)
 			defaultBadgeTone = tok.Status.Success
 		case composercore.BatchAttention:
-			defaultBadge = i18n.Text("composerOrchBatchAttentionBadge", nil)
+			defaultBadge = composerText("composerOrchBatchAttentionBadge", nil)
 			if bp.Failed > 0 {
 				defaultBadgeTone = tok.Status.Danger
 			} else {
 				defaultBadgeTone = tok.Status.Warning
 			}
 		default:
-			defaultBadge = i18n.Text("composerOrchBatchSilentBadge", nil)
+			defaultBadge = composerText("composerOrchBatchSilentBadge", nil)
 		}
 
 		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(8)).Children(func() {
@@ -137,10 +133,10 @@ func renderOrchPreviewContent(tok theme.Tokens, frame orchPreviewFrame, hint *ui
 		if bp.Failed > 0 || bp.PendingAsk > 0 {
 			ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(6)).Children(func() {
 				if bp.Failed > 0 {
-					renderOrchBadge(neutral, icons.CircleAlert(), i18n.Text("composerOrchBatchFailed", map[string]any{"count": bp.Failed}), tok.Status.Danger)
+					renderOrchBadge(neutral, icons.CircleAlert(), composerText("composerOrchBatchFailed", map[string]any{"count": bp.Failed}), tok.Status.Danger)
 				}
 				if bp.PendingAsk > 0 {
-					renderOrchBadge(neutral, icons.Info(), i18n.Text("composerOrchBatchPendingAsk", map[string]any{"count": bp.PendingAsk}), tok.Status.Warning)
+					renderOrchBadge(neutral, icons.Info(), composerText("composerOrchBatchPendingAsk", map[string]any{"count": bp.PendingAsk}), tok.Status.Warning)
 				}
 			})
 		}
@@ -158,15 +154,15 @@ func renderOrchPreviewContent(tok theme.Tokens, frame orchPreviewFrame, hint *ui
 		}
 	default:
 		if blk.Source == composercore.TurnSourceAgentCallback {
-			footerTitle = i18n.Text("composerOrchCallbackTitle", nil)
-			defaultBadge = i18n.Text("composerOrchCallbackProtectedBadge", nil)
+			footerTitle = composerText("composerOrchCallbackTitle", nil)
+			defaultBadge = composerText("composerOrchCallbackProtectedBadge", nil)
 			defaultBadgeTone = tok.Status.Info
 		} else {
-			footerTitle = i18n.Text("composerOrchTurnTitle", map[string]any{"index": frame.turn})
+			footerTitle = composerText("composerOrchTurnTitle", map[string]any{"index": frame.turn})
 			if len(blk.Messages) > 1 {
-				defaultBadge = i18n.Text("composerOrchMergedBadge", map[string]any{"count": len(blk.Messages)})
+				defaultBadge = composerText("composerOrchMergedBadge", map[string]any{"count": len(blk.Messages)})
 			} else {
-				defaultBadge = i18n.Text("composerOrchSingleBadge", nil)
+				defaultBadge = composerText("composerOrchSingleBadge", nil)
 			}
 		}
 
@@ -176,7 +172,7 @@ func renderOrchPreviewContent(tok theme.Tokens, frame orchPreviewFrame, hint *ui
 					divider.Divider(divider.Options{Decorative: true}).Style(s.Width(0), s.Grow(1))
 					ui.Row().Style(s.Align(s.Center), s.Gap(3), s.NoShrink(true)).Children(func() {
 						ui.Icon(icons.Link2()).Style(s.Width(10), s.Height(10), s.TextColor(tok.Text.Muted)).AccessHidden(true)
-						ui.Text(i18n.Text("composerOrchMergedSeam", nil)).
+						ui.Text(composerText("composerOrchMergedSeam", nil)).
 							Style(s.FontSize(tok.Typography.Micro), s.TextColor(tok.Text.Muted), s.SingleLine(true))
 					})
 					divider.Divider(divider.Options{Decorative: true}).Style(s.Width(0), s.Grow(1))
@@ -204,7 +200,7 @@ func renderOrchPreviewContent(tok theme.Tokens, frame orchPreviewFrame, hint *ui
 				Style(s.FontSize(tok.Typography.Caption), s.FontWeight(500), s.TextColor(tok.Text.Muted), s.SingleLine(true), s.Ellipsis("…"), s.Shrink(1), s.MinWidth(0))
 			ui.Dynamic(func() {
 				actionHint := hint.Get()
-				if actionHint.label != "" {
+				if actionHint.label != nil {
 					renderOrchBadge(neutral, actionHint.icon, actionHint.label, actionHint.tone)
 				} else {
 					renderOrchBadge(neutral, nil, defaultBadge, defaultBadgeTone)
@@ -213,7 +209,7 @@ func renderOrchPreviewContent(tok theme.Tokens, frame orchPreviewFrame, hint *ui
 		})
 }
 
-func renderOrchBadge(neutral theme.Tone, icon *ui.SVG, text string, tone theme.Tone) {
+func renderOrchBadge(neutral theme.Tone, icon *ui.SVG, text func() string, tone theme.Tone) {
 	opts := tag.Options{
 		Tone:       func() tag.Tone { return tag.Neutral },
 		Size:       tag.Micro,

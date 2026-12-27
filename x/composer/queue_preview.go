@@ -15,7 +15,7 @@ const orchHoverPreviewWidth float32 = 340
 
 type orchActionHint struct {
 	icon  *ui.SVG
-	label string
+	label func() string
 	tone  theme.Tone
 }
 
@@ -81,7 +81,7 @@ func previewHint(source *ui.Signal[*orchActionHint]) *ui.Signal[*orchActionHint]
 		c := ui.Current()
 		ui.Effect(func() {
 			hint := source.Get()
-			if hint.label != "" {
+			if hint.label != nil {
 				shown.Set(hint)
 				return
 			}

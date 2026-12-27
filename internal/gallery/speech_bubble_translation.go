@@ -153,6 +153,15 @@ func (d *speechBubbleTranslationDemo) preview(_ float32) {
 				sessioncanvas.CachePolicyControl(&d.cachePolicy, sessioncanvas.CachePolicyOptions{
 					Mode:     d.cacheMode.Get,
 					OnChange: d.cacheMode.Set,
+					Labels: sessioncanvas.CachePolicyLabels{
+						Control:           liveGallery("translationDemoCacheControl"),
+						EnableAutoCompact: liveGallery("translationDemoCacheEnableAutoCompact"),
+						EnableKeepWarm:    liveGallery("translationDemoCacheEnableKeepWarm"),
+						ToggleOffTooltip:  liveGallery("translationDemoCacheToggleOffTooltip"),
+						MenuTooltip:       liveGallery("translationDemoCacheMenuTooltip"),
+						AutoCompact:       liveGallery("translationDemoCacheAutoCompact"),
+						KeepWarm:          liveGallery("translationDemoCacheKeepWarm"),
+					},
 				}).Key("translation-demo-cache-policy")
 				sessioncanvas.TranslationToggle(sessioncanvas.TranslationToggleOptions{
 					View:     d.sessionView.Get,

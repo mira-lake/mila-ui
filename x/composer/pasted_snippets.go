@@ -9,9 +9,9 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
-	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/imageviewer"
@@ -157,8 +157,8 @@ func renderPastedSnippetChip(
 	open := ui.NewSignal(isOpen)
 	spec := dockChip{
 		text:     chipText,
-		tooltip:  chipTip,
-		label:    i18n.Text("composerPastedInspect", map[string]any{"lines": lineStr}),
+		tooltip:  readers.Fixed(chipTip),
+		label:    composerText("composerPastedInspect", map[string]any{"lines": lineStr}),
 		cursor:   s.CursorPointer,
 		popup:    ui.PopupDialog,
 		expanded: open,
@@ -190,7 +190,7 @@ func renderPastedSnippetChip(
 		state.notifyCardEdit(prevText, o)
 	}
 	if !o.disabled && !o.readOnly {
-		spec.removeLabel = i18n.Text("composerPastedRemove", map[string]any{"lines": lineStr})
+		spec.removeLabel = composerText("composerPastedRemove", map[string]any{"lines": lineStr})
 		spec.remove = remove
 	}
 	chip := renderDockChip(state, "paste-"+keyPart(sn.ID), tok, palette, spec)
@@ -205,7 +205,7 @@ func renderPastedSnippetChip(
 	}
 
 	surface.PopoverWith(chip, open, surface.PopoverOptions{
-		Role: ui.RoleDialog, Label: func() string { return i18n.Text("composerPastedPopoverLabel", nil) },
+		Role: ui.RoleDialog, Label: composerText("composerPastedPopoverLabel", nil),
 		OnDismiss: func() {
 			if state.att.expandedSnippetID == sn.ID {
 				state.att.expandedSnippetID = ""
@@ -222,10 +222,10 @@ func renderPastedSnippetChip(
 			ui.Row().Key("paste-popover-header").Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(8), s.Padding(9, 12, 9, 12), s.BorderColor(tok.Border.Subtle), s.BorderWidth(0, 0, 1, 0)).
 				Children(func() {
 					ui.Icon(icons.ClipboardList()).Style(s.Width(14), s.Height(14), s.TextColor(palette.pasteAccent), s.NoShrink(true)).AccessHidden(true)
-					ui.Text(i18n.Text("composerPastedTitle", nil)).
+					ui.Text(composerText("composerPastedTitle", nil)).
 						Style(s.FontSize(tok.Typography.Caption), s.FontWeight(600), s.TextColor(tok.Text.Primary), s.SingleLine(true), s.NoShrink(true))
 					ui.Spacer().Style(s.MinWidth(4))
-					ui.Text(i18n.Text("composerPastedDetails", map[string]any{
+					ui.Text(composerText("composerPastedDetails", map[string]any{
 						"lines": lineStr,
 						"chars": charStr,
 					})).Style(s.FontSize(tok.Typography.Micro), s.FontFeatures("tnum"), s.TextColor(tok.Text.Muted), s.SingleLine(true), s.NoShrink(true))
@@ -250,7 +250,7 @@ func renderPastedSnippetChip(
 						allow := func() bool {
 							return state.canInteract != nil && state.canInteract() && available()
 						}
-						rmBtn := button.Button(i18n.Text("composerAttachmentRemoveTip", nil), button.Options{
+						rmBtn := button.Button(composerText("composerAttachmentRemoveTip", nil), button.Options{
 							Icon: icons.Trash2,
 							Style: button.Style{
 								Variant: button.Quiet,
@@ -264,7 +264,7 @@ func renderPastedSnippetChip(
 
 						ui.Spacer().Style(s.MinWidth(4))
 
-						restoreBtn := button.Button(i18n.Text("composerPastedRestore", nil), button.Options{
+						restoreBtn := button.Button(composerText("composerPastedRestore", nil), button.Options{
 							Icon: icons.CornerDownLeft,
 							Style: button.Style{
 								Variant: button.Neutral,
