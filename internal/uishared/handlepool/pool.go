@@ -82,13 +82,11 @@ func consumeHeldFocusTicket(wp weak.Pointer[ui.Context], ticket uint64) bool {
 	return matched
 }
 
-// A failed Focus can mean either a rejected request (disabled, hidden
-// or inert) or an AfterExits handoff. The engine exposes neither the
-// distinction nor its pending target. Give each delayed request a removable
-// child target. A rejected child changes nothing, and canceling a held one
-// never issues another Focus that could displace a newer handoff.
+// Containers can delegate a held request to a removable child. Plain text
+// keeps its native request and uses an inert sibling for cancellation.
 type heldFocus struct {
 	target, child ui.Element
+	text          *textRelay
 	win           weak.Pointer[ui.Context]
 	ticket        uint64
 	current       func() bool
@@ -97,6 +95,18 @@ type heldFocus struct {
 type textRelay struct {
 	ui.Element
 	painted bool
+	pending *heldFocus
+}
+
+func (r *textRelay) retire() bool {
+	h := r.pending
+	if h == nil {
+		return false
+	}
+	r.pending = nil
+	matched := consumeHeldFocusTicket(h.win, h.ticket)
+	*h = heldFocus{}
+	return matched
 }
 
 func (r *textRelay) remove() {
@@ -117,8 +127,11 @@ func textRelayHost(el ui.Element) (host *textRelay) {
 			// Subscribe before the first frame so a transition on the
 			// text itself can be distinguished from one on its parent.
 			el.Transitioning()
-			host = &textRelay{Element: relayBox()}
-			host.Draw(func(*ui.Painter, ui.Rect) { host.painted = true })
+			host = &textRelay{Element: relayBox().IgnoreInput(true)}
+			host.Draw(func(*ui.Painter, ui.Rect) {
+				host.painted = true
+				host.retire()
+			})
 		}
 	}()
 	el.Children(func() { ui.Box().Remove() })
@@ -137,6 +150,13 @@ func (h *heldFocus) cancelIfStale() {
 }
 
 func (h *heldFocus) cancel() {
+	if text := h.text; text != nil {
+		if text.retire() && !text.painted {
+			// An inert sibling replaces the pending request without taking focus when the parent appears.
+			text.Focus(ui.FocusOptions{PreventScroll: true})
+		}
+		return
+	}
 	if h.child == (ui.Element{}) {
 		return
 	}
@@ -149,16 +169,14 @@ func (h *heldFocus) cancel() {
 // A held subtree is laid out but does not paint until the engine has
 // attempted the handoff. A relay that paints without receiving focus was
 // rejected or superseded. A hidden subtree never lays out the relay.
-func (h *heldFocus) retireUnused(c *ui.Context, child ui.Element, onPaint func()) {
+func (h *heldFocus) retireUnused(c *ui.Context, child ui.Element) {
 	retire := func() {
-		if h.child == child && (onPaint != nil || h.ticket == 0) {
+		if h.child == child && h.ticket == 0 {
 			h.cancel()
 		}
 	}
 	child.Draw(func(*ui.Painter, ui.Rect) {
-		if onPaint != nil {
-			c.Post(onPaint)
-		} else if h.ticket == 0 {
+		if h.ticket == 0 {
 			c.Post(retire)
 		}
 	})
@@ -202,13 +220,15 @@ func (entry slotEntry) tryFocus(opts []ui.FocusOptions, generation *uint64) (foc
 
 func (h *heldFocus) deferFocus(entry slotEntry, opts []ui.FocusOptions, current func() bool) {
 	c, el := entry.c, entry.el
-	host := el
-	if entry.textHost != nil {
-		host = entry.textHost.Element
+	*h = heldFocus{target: el, current: current, text: entry.textHost}
+	if h.text != nil {
+		h.win, h.ticket = weak.Make(c), claimHeldFocus(c)
+		h.text.pending = h
+		return
 	}
 	var child ui.Element
-	host.Children(func() { child = relayBox() })
-	*h = heldFocus{target: el, child: child, current: current}
+	el.Children(func() { child = relayBox() })
+	h.child = child
 	options := cloneFocusOptions(opts, "Focus")
 	finish := func() {
 		if h.child != child {
@@ -216,30 +236,24 @@ func (h *heldFocus) deferFocus(entry slotEntry, opts []ui.FocusOptions, current 
 		}
 		accepted := consumeHeldFocusTicket(h.win, h.ticket)
 		*h = heldFocus{}
-		if accepted && current() && el.Valid() && (entry.textHost != nil || ui.Untrack(child.Focused)) {
+		if accepted && current() && el.Valid() && ui.Untrack(child.Focused) {
 			el.Focus(options...)
 		}
 		child.Remove()
 	}
 
+	child.OnFocus(func(focused bool) {
+		if focused && h.child == child {
+			h.win, h.ticket = weak.Make(c), claimHeldFocus(c)
+			c.Post(finish)
+		}
+	})
 	// The engine queues a held request before checking IgnoreInput.
+	clearWindowHeldFocus(c)
 	child.IgnoreInput(true)
 	child.Focus(ui.FocusOptions{PreventScroll: true})
-	if entry.textHost != nil {
-		// A sibling cannot inherit the text's disabled or hidden state.
-		// Keep it inert and let only the text request focus once it paints.
-		h.win, h.ticket = weak.Make(c), claimHeldFocus(c)
-		h.retireUnused(c, child, finish)
-	} else {
-		child.OnFocus(func(focused bool) {
-			if focused && h.child == child {
-				h.win, h.ticket = weak.Make(c), claimHeldFocus(c)
-				c.Post(finish)
-			}
-		})
-		child.IgnoreInput(false)
-		h.retireUnused(c, child, nil)
-	}
+	child.IgnoreInput(false)
+	h.retireUnused(c, child)
 }
 
 func cloneFocusOptions(opts []ui.FocusOptions, name string) []ui.FocusOptions {

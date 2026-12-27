@@ -786,8 +786,95 @@ func TestUnavailableTextPreservesFocusAfterExit(t *testing.T) {
 				disabled.Set(true)
 			}
 			tt.Advance(time.Second)
-			if !first.Focused() || blurs != 0 || slot.held.child.Valid() {
-				t.Fatalf("first focused=%v blurs=%d relay=%v", first.Focused(), blurs, slot.held.child.Valid())
+			if !first.Focused() || blurs != 0 || slot.held.target.Valid() {
+				t.Fatalf("first focused=%v blurs=%d relay=%v", first.Focused(), blurs, slot.held.target.Valid())
+			}
+		})
+	}
+}
+
+func TestWaitingTextYieldsToDirectFocus(t *testing.T) {
+	var slot Slot
+	var other ui.Element
+	var blurs int
+	show := ui.NewSignal(false)
+	anim := ui.Animation{Duration: 120 * time.Millisecond, Ease: ui.Linear}
+	tt := newTester(t, func() {
+		other = ui.Button("Other").OnFocus(func(on bool) {
+			if !on {
+				blurs++
+			}
+		})
+		ui.Show(show, func() {
+			ui.Row().Style(ui.Animate(&ui.Transition{Animation: anim, AfterExits: true}), s.Enter(s.Opacity(0))).Children(func() {
+				slot.Bind(ui.Text("target").Focusable())
+			})
+		}, func() {
+			ui.Box().Style(s.Size(120, 30), ui.Animate(&ui.Transition{Animation: anim}), s.Exit(s.Opacity(0)))
+		})
+	}, 240, 160)
+	show.Set(true)
+	tt.Frame()
+	if slot.Focus() || slot.held.target != slot.Element() {
+		t.Fatal("expected a deferred text focus request")
+	}
+	other.Focus()
+	if !other.Focused() {
+		t.Fatal("direct focus failed")
+	}
+	tt.Advance(time.Second)
+	if !other.Focused() || slot.Focused() || blurs != 0 || slot.held.target.Valid() {
+		t.Fatalf("other focused=%v text focused=%v blurs=%d relay=%v", other.Focused(), slot.Focused(), blurs, slot.held.target.Valid())
+	}
+}
+
+func TestWaitingTextCancellation(t *testing.T) {
+	for _, how := range []string{"cancel", "replace", "new text", "new button"} {
+		t.Run(how, func(t *testing.T) {
+			var slot, next Slot
+			var prior, old ui.Element
+			show, replace := ui.NewSignal(false), ui.NewSignal(false)
+			anim := ui.Animation{Duration: 120 * time.Millisecond, Ease: ui.Linear}
+			tt := newTester(t, func() {
+				prior = ui.Button("Prior")
+				ui.Show(show, func() {
+					ui.Row().Style(ui.Animate(&ui.Transition{Animation: anim, AfterExits: true}), s.Enter(s.Opacity(0))).Children(func() {
+						old = slot.Bind(ui.Text("old").Focusable())
+						if how == "new button" {
+							next.Bind(ui.Button("New"))
+						} else {
+							next.Bind(ui.Text("new").Focusable())
+						}
+					})
+				}, func() {
+					ui.Box().Style(s.Size(120, 30), ui.Animate(&ui.Transition{Animation: anim}), s.Exit(s.Opacity(0)))
+				})
+				ui.Show(replace, func() { slot.Bind(ui.Button("Replacement")) })
+			}, 240, 160)
+			prior.Focus()
+			show.Set(true)
+			tt.Frame()
+			before := tt.Stats().Made
+			slot.Focus()
+			wantNext := how == "new button" || how == "new text"
+			if wantNext {
+				next.Focus()
+			}
+			if how == "replace" {
+				replace.Set(true)
+				tt.Frame()
+			} else {
+				slot.CancelFocus()
+			}
+			if how == "cancel" && tt.Stats().Made != before {
+				t.Error("text focus cancellation created a temporary element")
+			}
+			tt.Advance(time.Second)
+			if !old.Valid() || old.Focused() || prior.Focused() == wantNext || next.Focused() != wantNext {
+				t.Fatalf("old=%v prior=%v next=%v", old.Focused(), prior.Focused(), next.Focused())
+			}
+			if tt.FrameRequested() || tt.Animating() {
+				t.Error("unexpected work after transition settled")
 			}
 		})
 	}
