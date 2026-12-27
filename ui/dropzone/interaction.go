@@ -9,7 +9,8 @@ import (
 )
 
 func (v *dropzoneView) availableNow() bool {
-	if !v.alive || v.state == nil || v.state.core.Closed() || v.winHidden.Peek() || !v.inView.Peek() {
+	a := v.gate.Peek()
+	if !v.alive || v.state == nil || v.state.core.Closed() || a.Hidden || !a.InView {
 		return false
 	}
 	ui.Flush()
@@ -259,7 +260,7 @@ func (v *dropzoneView) watchLifecycleAndFeedback() {
 		if fromUserAction {
 			v.userActionRev = 0
 		}
-		if v.winHidden.Peek() || (v.firstFrameDone && !v.availableNow()) {
+		if v.gate.Peek().Hidden || (v.firstFrameDone && !v.availableNow()) {
 			return
 		}
 		if v.firstFrameDone && (fromUserAction || !wantFocus) {
@@ -351,7 +352,7 @@ func (v *dropzoneView) observeZonePaint(pt *ui.Painter, r ui.Rect) {
 	}
 	sameFrame := (v.pending.hasFrameTime && pt.Now() == v.pending.frameTime) ||
 		(!v.pending.hasFrameTime && pt.Now() == v.pending.queuedAt)
-	if !sameFrame || pt.Disabled() || v.state.core.Closed() || v.winHidden.Peek() {
+	if !sameFrame || pt.Disabled() || v.state.core.Closed() || v.gate.Peek().Hidden {
 		v.clearPendingFeedback()
 		return
 	}

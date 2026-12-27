@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"testing/synctest"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
@@ -162,6 +163,49 @@ func TestAttachFileDelivery(t *testing.T) {
 			} else if len(refs) != 1 || refs[0].Label != "a.txt" {
 				t.Fatalf("missing original drop %v files %v", refs, files.Summaries())
 			}
+		})
+	}
+}
+
+func TestAttachFileDeliveryOrder(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "image.png")
+	if err := os.WriteFile(path, []byte("mila-cmp-cancel"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, mode := range []string{"refresh", "flush"} {
+		t.Run(mode, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				probe := blockLocalComposerCancelPreparation(t)
+				files := dropzone.NewState()
+				t.Cleanup(files.Close)
+				st := composer.NewState()
+				st.ReplaceDraft("draft")
+				tt := attachHarness(t, st, composer.Options{Attachments: composer.AttachmentOptions{
+					Files: files, Dropzone: dropzone.Options{SingleFile: prop.True},
+				}})
+				epoch := files.Epoch()
+				if !tt.DropFiles(tt.MustFind("Message composer").Center(), path) || !files.PendingAsync() {
+					t.Fatal("expected a pending drop")
+				}
+				// Finish decoding after the input frame but before running posted work.
+				probe.releaseWorker()
+				synctest.Wait()
+				if mode == "refresh" {
+					st.Refresh()
+					ui.Flush()
+				} else if !files.FlushAsync() {
+					t.Fatal("flush did not deliver the file")
+				}
+				if files.PendingAsync() || files.Epoch() == epoch || files.Len() != 1 {
+					t.Fatalf("delivery epoch %d -> %d, files %v", epoch, files.Epoch(), files.Summaries())
+				}
+				tt.Frame()
+				tt.Frame()
+				item := files.Summaries()[0]
+				if refs := st.References(); len(refs) != 1 || refs[0].ID != item.ID || refs[0].Label != item.Name {
+					t.Fatalf("epoch %d -> %d, file %s, text %q, refs %v", epoch, files.Epoch(), item.ID, st.Text, refs)
+				}
+			})
 		})
 	}
 }
