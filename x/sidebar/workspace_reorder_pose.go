@@ -60,6 +60,10 @@ func (d *workspaceDrag) clearGesture() {
 	d.src = nil
 	d.id = sidebarcore.NodeID{}
 	d.pre, d.lifted, d.pending, d.posted = false, false, false, false
+	d.scope = sidebarcore.DragScope{}
+	clear(d.scratch)
+	d.scratch = d.scratch[:0]
+	d.comparison = nil
 	clear(d.snapshot)
 	d.snapshot = d.snapshot[:0]
 	d.slots = sidebarcore.SlotModel{}
@@ -132,7 +136,6 @@ func (v *workspaceView) paintWell(p *ui.Painter, r ui.Rect) {
 	activeSlot := slots.SlotAt(activeIdx)
 	landX := activeSlot.X
 	landY := slots.LandingY(activeIdx, targetIdx)
-	landW := activeSlot.W
 	landH := activeSlot.H
 	fill := tok.Surface.Inset
 	rim := tok.Selection.Border
@@ -144,10 +147,7 @@ func (v *workspaceView) paintWell(p *ui.Painter, r ui.Rect) {
 	}
 	strokeW := theme.BorderWidthBase
 
-	w := landW
-	if w <= 0 {
-		w = r.W
-	}
+	w := r.W
 	if w <= 12 || landH <= 12 {
 		return
 	}

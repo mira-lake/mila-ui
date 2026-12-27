@@ -156,7 +156,7 @@ func mountWorkspaceSectionBar(state *WorkspaceFilterState, readProjects func() [
 	if !o.HideBottomBorder {
 		root.Style(s.BorderWidth(0, 0, theme.BorderWidthBase, 0), s.BorderColor(func() s.Color { return tok.Get().Border.Hairline }))
 	}
-	title := func() string {
+	title := ui.NewMemo(func() string {
 		state.Track()
 		if custom := strings.TrimSpace(prop.ReadText(o.Title)); custom != "" {
 			return custom
@@ -174,8 +174,9 @@ func mountWorkspaceSectionBar(state *WorkspaceFilterState, readProjects func() [
 			return tr("workspaceNavPriorityCount", map[string]any{"count": n})
 		}
 		return tr("workspaceNavPriority", nil)
-	}
-	collapsedCount := func() int {
+	})
+	collapsedCount := ui.NewMemo(func() int {
+		state.Track()
 		if o.CollapsedCount != nil {
 			return o.CollapsedCount()
 		}
@@ -184,11 +185,11 @@ func mountWorkspaceSectionBar(state *WorkspaceFilterState, readProjects func() [
 			return -1
 		}
 		return n
-	}
+	})
 
 	root.Children(func() {
 		var trigger ui.Element
-		mountWorkspaceSectionHeader(state, prefs, readProjects, o, tok, reduced, rtl, active, title, collapsedCount, notify, &trigger)
+		mountWorkspaceSectionHeader(state, prefs, readProjects, o, tok, reduced, rtl, active, title.Get, collapsedCount.Get, notify, &trigger)
 		mountWorkspaceSectionSearch(state, o, &trigger)
 		mountWorkspaceSectionFilterBanner(state, prefs, o, tok, active, notify)
 	})
@@ -280,7 +281,7 @@ func mountWorkspaceSectionHeader(
 					}
 					manage = button.IconButton(label, icons.ArrowUpRight(), button.Style{Variant: button.Quiet, Size: button.Compact}).Tooltip(label)
 					mount.BindGuardedClick(manage, nil, o.OnManage)
-					manage.OnFocus(focused.Set).IgnoreInput(func() bool { return !visible() }).Style(s.Opacity(func() float32 {
+					manage.OnFocus(focused.Set).Style(s.Opacity(func() float32 {
 						if visible() {
 							return 1
 						}
@@ -327,8 +328,14 @@ func mountWorkspaceSectionHeader(
 				}
 				open := ui.NewSignal(state.ViewMenuOpen).OwnedWrite()
 				ui.Watch(func() bool { state.Track(); return state.ViewMenuOpen }, func(v, _ bool) { open.Set(v) })
-				ui.Watch(open.Get, func(v, _ bool) { state.ViewMenuOpen = v })
-				ui.OnCleanup(func() { state.ViewMenuOpen = false })
+				publishOpen := func(v bool) {
+					if state.ViewMenuOpen != v {
+						state.ViewMenuOpen = v
+						state.Invalidate()
+					}
+				}
+				ui.Watch(open.Get, func(v, _ bool) { publishOpen(v) })
+				ui.OnCleanup(func() { publishOpen(false) })
 				viewActive := ui.NewMemo(func() bool {
 					if open.Get() {
 						return true

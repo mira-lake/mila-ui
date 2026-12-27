@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/sidebarcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -37,7 +38,8 @@ func (st *WorkspaceState) ensureSig() *ui.Signal[uint64] {
 // highlight when WorkspaceTreeOptions.RevealHighlight is true. Calling Reveal
 // before mount stores the request for the next mount; repeated calls with the
 // same id re-trigger reveal, and a missing target is consumed without
-// lingering. Safe to call on nil or outside a window.
+// lingering. Use nonempty worktree and session IDs unique within the search
+// scope. Safe to call on nil or outside a window.
 func (st *WorkspaceState) Reveal(id string) {
 	st.RevealInProject("", id)
 }
@@ -178,7 +180,8 @@ const (
 type WorkspaceTreeOptions struct {
 	// Label sets the accessible label for the workspace navigation tree.
 	Label prop.Text
-	// SelectedID highlights the active session or worktree row matching this ID.
+	// SelectedID highlights the active session or worktree row matching this
+	// nonempty ID. Both kinds share the same lookup scope.
 	SelectedID prop.Text
 	// SelectedProjectID optionally scopes SelectedID to one project when
 	// worktree IDs repeat across projects.
@@ -374,10 +377,10 @@ type workspaceView struct {
 	scroll              *ui.ScrollState
 	viewport            ui.Reader[ui.Size]
 	predicted           *ui.Signal[*float32]
-	visible, reduced    ui.Reader[bool]
+	availability        *overlay.AvailabilityGate
+	reduced             ui.Reader[bool]
 	rtl                 ui.Reader[bool]
 	tokens              ui.Reader[*theme.Tokens]
-	disReader           ui.Reader[bool]
 	disabledSync        func() bool
 	focused             *ui.Signal[sidebarcore.NodeID]
 	pendingFocus        sidebarcore.NodeID
@@ -424,7 +427,6 @@ func mountWorkspaceTree(state *WorkspaceState, readProjects func() []WorkspacePr
 		rows:         make(map[sidebarcore.NodeID]*workspaceRow),
 		tokens:       tokens,
 		rtl:          rtl,
-		disReader:    disReader,
 		disabledSync: disSync,
 		reduced:      motion.Reduced(),
 		focused:      ui.NewSignal(sidebarcore.NodeID{}).OwnedWrite(),
@@ -438,7 +440,7 @@ func mountWorkspaceTree(state *WorkspaceState, readProjects func() []WorkspacePr
 		v.scroller = ui.Element{}
 		clear(v.rows)
 	})
-	v.visible = root.InView(ui.InViewOptions{})
+	v.availability = overlay.TrackAvailability(root, disReader, nil)
 
 	pad := workspacePadding(o)
 	mountTreePane(root, v.scroll, o.Header, o.Footer, s.Padding(pad[0], pad[1], pad[2], pad[3]), func(scroller ui.Element) {
@@ -462,6 +464,15 @@ func mountWorkspaceTree(state *WorkspaceState, readProjects func() []WorkspacePr
 				focus := v.focused.Get()
 				if !focus.Valid() || m == nil {
 					return &sidebarcore.VirtualPlan{}
+				}
+				if m.focus == focus {
+					return &m.plan
+				}
+				// The window reads this memo, so consult the published snapshot
+				// directly instead of pulling the row's reactive slot.
+				if i := v.currentSlotIndex(m, focus); i >= 0 {
+					ref := &v.lastWindow.slots[i].ref
+					return &sidebarcore.VirtualPlan{FocusFound: true, FocusRowIdx: ref.RowIdx, FocusY: ref.Y, FocusBottom: ref.Bottom}
 				}
 				plan := sidebarcore.InspectVirtualTree(m.src.projects, false, v.o.ShowWorktrees, workspaceLayoutMetrics, nil, sidebarcore.Reveal{}, focus, sidebarcore.NodeID{})
 				return &plan
@@ -489,9 +500,13 @@ func mountWorkspaceTree(state *WorkspaceState, readProjects func() []WorkspacePr
 	return root
 }
 
+func (v *workspaceView) unavailable() bool {
+	a := v.availability.Peek()
+	return !v.alive || !a.InView || a.Hidden || a.Disabled || v.disabledSync()
+}
+
 func (v *workspaceView) blocked() bool {
-	c := v.ctx.Value()
-	if !v.alive || c == nil || v.disabledSync() || c.WindowHidden().Peek() {
+	if v.unavailable() {
 		return true
 	}
 	src := v.source.Peek()
