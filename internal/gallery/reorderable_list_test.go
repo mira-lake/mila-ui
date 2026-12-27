@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestReorderableListRoutesIdentitiesAndIndependentOwners(t *testing.T) {
@@ -588,7 +589,7 @@ func TestReorderableList02LockedCopyAnd05ModeTagProximity(t *testing.T) {
 			if !okWrap {
 				t.Fatalf("wrapped locked detail missing (%s)", lang)
 			}
-			if wrappedDetail.H > detailRect.H+4 {
+			if wrappedDetail.H > ui.ShapeText(detailText, s.Appearance.Tokens().Typography.Attr(theme.TextCaption), 0).Height {
 				t.Errorf("locked explanation wrapped even at desktop width (%.1f -> %.1f, w=%.1f), indicating truncation in single-line mode",
 					detailRect.H, wrappedDetail.H, wrappedDetail.W)
 			}

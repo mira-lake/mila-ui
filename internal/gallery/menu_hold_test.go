@@ -42,7 +42,7 @@ func TestHoldMenuOpenOutlineOnBlack(t *testing.T) {
 			if !ok {
 				t.Fatalf("missing row %s", id)
 			}
-			out[i] = img.RGBAAt(int(row.Bounds.X+row.Bounds.W/4), int(row.Bounds.Y))
+			out[i] = img.RGBAAt(int(row.Bounds.X+row.Bounds.W/4), galleryPixel(row.Bounds.Y))
 		}
 		return out
 	}

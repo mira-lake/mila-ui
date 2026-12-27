@@ -206,6 +206,18 @@ unused -> ui.(*virtual[string,string]).make
 """
         self.assertEqual(size_gate.forbidden_chain(dump, [r"ui\.\(\*virtual\["]), [])
 
+    def test_forbidden_chain_distinguishes_open_defer_metadata_from_code(self):
+        symbol = "ui.(*virtual[string,string]).mountIn"
+        patterns = [r"ui\.\(\*virtual\["]
+        dump = f"_ -> runtime.main\nruntime.main -> {symbol}.opendefer\n"
+        self.assertEqual(size_gate.forbidden_chain(dump, patterns), [])
+        for target in (symbol, symbol + ".opendefer.func1"):
+            with self.subTest(target=target):
+                self.assertEqual(
+                    size_gate.forbidden_chain(dump + f"runtime.main -> {target}\n", patterns),
+                    ["_", "runtime.main", target],
+                )
+
     def test_forbidden_chain_rejects_malformed_input(self):
         for dump in ("", "# header", "a -> b", "_ -> ", "_ -> main\ninvalid", "_ -> main\n -> bad"):
             with self.subTest(dump=dump), self.assertRaisesRegex(ValueError, "-dumpdep"):

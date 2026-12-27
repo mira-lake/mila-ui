@@ -54,7 +54,7 @@ func TestOLEDContentsShowsSelectionWithALeadingLine(t *testing.T) {
 		t.Fatal("the current document section lost its selection semantics")
 	}
 	b := row.Bounds
-	y := int(b.Y + b.H/2)
+	y := galleryPixel(b.Y + b.H/2)
 	im := tt.Image()
 	if face := im.RGBAAt(int(b.X+b.W-8), y); face != (color.RGBA{A: 255}) {
 		t.Errorf("current section filled the row with %v", face)

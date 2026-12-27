@@ -166,9 +166,11 @@ func TestProjectNavigationRowElementsCollapsedUnreadCue(t *testing.T) {
 	if hasGreen(tt, featIconRect) {
 		t.Fatal("expanded feat/session-nav kept branch icon green")
 	}
-	if btn, ok := tt.AccessByRole(ui.RoleButton, "feat/session-nav"); !ok || btn.Description != "feat/session-nav" {
-		t.Fatalf("expanded branch kept unread description %q", btn.Description)
+	btn, okB = tt.AccessByRole(ui.RoleButton, "feat/session-nav")
+	if !okB {
+		t.Fatal("missing expanded branch")
 	}
+	requireNameTooltip(t, tt, btn)
 }
 
 func TestProjectNavigationHoverCardsRegistrationAndOwnership(t *testing.T) {

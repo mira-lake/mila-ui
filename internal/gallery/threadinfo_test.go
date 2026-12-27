@@ -317,9 +317,11 @@ func TestThreadInfoComparisonRefSelection(t *testing.T) {
 						t.Fatalf("current picker value did not follow %s: %+v", ref, field)
 					}
 					label := threadInfoComparisonLabel(language, ref)
-					if status, ok := tt.AccessNamed(label); !ok || status.Description != label {
+					status, ok := tt.AccessNamed(label)
+					if !ok {
 						t.Fatalf("status did not follow selected ref: %s", label)
 					}
+					requireNameTooltip(t, tt, status)
 					if added, deleted := threadInfoFileTotals(threadInfoCommittedFiles); added != 318 || deleted != 74 || len(threadInfoCommits) != 7 {
 						t.Fatal("comparison ref changed shared revision statistics")
 					}
