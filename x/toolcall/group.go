@@ -40,6 +40,7 @@ type GroupState struct {
 	core        cardcore.GroupState
 	bar         toolbar.State
 	openSig     *ui.Signal[bool]
+	openSet     bool
 	filterSig   *ui.Signal[string]
 	revSig      *ui.Signal[uint64]
 	filterBuf   []cardcore.GroupFilter
@@ -88,11 +89,14 @@ func (st *GroupState) IsOpen() bool {
 }
 
 // SetOpen updates whether the tool group should be expanded. Safe on nil or
-// outside a window.
+// outside a window. Before the first mount, the last explicit value takes
+// precedence over automatic disclosure, including reading and pending requests.
+// New requests after mount still open the group.
 func (st *GroupState) SetOpen(open bool) {
 	if st == nil {
 		return
 	}
+	st.openSet = true
 	st.ensureOpenSig().Set(open)
 }
 
@@ -220,7 +224,7 @@ func Group(state *GroupState, o GroupOptions) ui.Element {
 			Unavailable:   next.unavail,
 			RevealIDs:     next.revealIDs,
 			Filters:       coreFilters,
-		})
+		}, state.openSet)
 		nextOpen := state.core.Open
 		nextFilter := state.core.Filter()
 

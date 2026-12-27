@@ -188,7 +188,6 @@ func mountNavigator(st *NavigatorState, project func(includeReverted bool) *entr
 	c := ui.Current()
 	openSig := st.ensureOpen()
 	winSize := c.Size()
-	winHidden := c.WindowHidden()
 	reduced := motion.Reduced()
 
 	text := func(key string) string {
@@ -222,12 +221,12 @@ func mountNavigator(st *NavigatorState, project func(includeReverted bool) *entr
 		}
 		return bits
 	}
-	readIncludeReverted := func() bool {
+	includeReverted := ui.NewMemo(func() bool {
 		if o.Prefs != nil {
 			return o.Prefs.Get().IncludeReverted
 		}
 		return fallbackRevertedSig.Get()
-	}
+	})
 	peekPrefs := func() messagenavcore.Prefs {
 		if o.Prefs != nil {
 			p := o.Prefs.Peek()
@@ -251,7 +250,7 @@ func mountNavigator(st *NavigatorState, project func(includeReverted bool) *entr
 
 	// Single shared filtered projection consumed by both Rail and Directory.
 	projMemo := ui.NewMemoFunc(func() *entryProjection {
-		return project(readIncludeReverted())
+		return project(includeReverted.Get())
 	}, nil)
 	readSharedView := func() entryView {
 		return projMemo.Get().view
@@ -281,6 +280,7 @@ func mountNavigator(st *NavigatorState, project func(includeReverted bool) *entr
 
 	tokens := paintutil.ObserveTheme(root)
 	effDis := paintutil.EffectiveDisabled(root)
+	gate := overlay.TrackAvailability(root, effDis, nil)
 	rootDis := paintutil.DisabledProbe(root)
 	isDisabledNow := func() bool { return paintutil.DisabledNow(root, rootDis) }
 	rtlReader := mount.WatchRTL(c, root)
@@ -309,14 +309,14 @@ func mountNavigator(st *NavigatorState, project func(includeReverted bool) *entr
 		open := openSig.Peek()
 		st.core.Dismiss(&open)
 		openSig.Set(open)
-		if !isDisabledNow() && !winHidden.Peek() && anchor.Valid() {
+		if !isDisabledNow() && !gate.Peek().Hidden && anchor.Valid() {
 			anchor.Focus()
 		}
 		st.core.ReturnFocus = false
 	}
 
 	checkAvailable := func() bool {
-		if !alive || isDisabledNow() || effDis.Peek() || winHidden.Peek() {
+		if a := gate.Peek(); !alive || isDisabledNow() || a.Disabled || a.Hidden {
 			retirePanel()
 			return false
 		}
@@ -404,7 +404,7 @@ func mountNavigator(st *NavigatorState, project func(includeReverted bool) *entr
 			}))
 
 		mount.BindGuardedClick(anchor, func() bool {
-			return alive && !isDisabledNow() && !winHidden.Peek()
+			return alive && !isDisabledNow() && !gate.Peek().Hidden
 		}, func() {
 			openSig.Set(!openSig.Peek())
 		})
@@ -420,10 +420,12 @@ func mountNavigator(st *NavigatorState, project func(includeReverted bool) *entr
 		mountRail(&st.Rail, entrySource{
 			readView: readSharedView,
 			dynamic:  true,
-		}, railOpts, openSig, func() {
+		}, railOpts, openSig, func() bool {
 			if openSig.Peek() {
 				closePanel()
+				return !openSig.Peek()
 			}
+			return false
 		})
 	})
 
@@ -441,7 +443,7 @@ func mountNavigator(st *NavigatorState, project func(includeReverted bool) *entr
 		}
 		if prev {
 			panelHadFocus := activePanel.Valid() && ui.Untrack(activePanel.FocusWithin)
-			if st.core.SyncClosed(winHidden.Peek(), panelHadFocus) {
+			if st.core.SyncClosed(gate.Peek().Hidden, panelHadFocus) {
 				if !isDisabledNow() && anchor.Valid() {
 					anchor.Focus()
 				}
@@ -452,7 +454,7 @@ func mountNavigator(st *NavigatorState, project func(includeReverted bool) *entr
 	})
 
 	// Also retire immediately if the window hides while open.
-	ui.Watch(winHidden.Get, func(hid, _ bool) {
+	ui.Watch(func() bool { return gate.Get().Hidden }, func(hid, _ bool) {
 		if alive && hid && openSig.Peek() {
 			retirePanel()
 		}
@@ -467,10 +469,11 @@ func mountNavigator(st *NavigatorState, project func(includeReverted bool) *entr
 
 	// Anchored directory overlay panel.
 	ui.Show(openSig, func() {
+		bounds := overlay.WatchAnchorLayout(anchor).Bounds()
 		alignStartMemo := ui.NewMemo(func() bool {
 			sz := winSize.Get()
 			w, _ := messagenavcore.PanelSize(o.Width, o.PanelHeight, sz.Width, sz.Height)
-			b := anchor.Bounds()
+			b := bounds.Get()
 			anchorW := b.W
 			if anchorW <= 0 {
 				anchorW = 28
@@ -478,7 +481,31 @@ func mountNavigator(st *NavigatorState, project func(includeReverted bool) *entr
 			anchorX := min(b.X, max(float32(0), sz.Width-anchorW))
 			return w+anchorW+10 > sz.Width-24 || messagenavcore.PanelAlignStart(anchorX, anchorW, w, sz.Width)
 		})
+		// AttachTo takes a fixed placement. Carry focus across a placement
+		// change only when one of this panel's controls held it.
+		const (
+			editorFocus = iota
+			clearFocus
+			resultsFocus
+			refreshFocus
+			pinFocus
+			closeFocus
+			historyFocus
+			latestFocus
+			controlCount
+		)
+		var controls [controlCount]ui.Element
+		focus := editorFocus
 		mount.KeyedInt(func() int {
+			if activePanel.Valid() {
+				focus = -1
+				for i, el := range controls {
+					if el.Valid() && ui.Untrack(el.Focused) {
+						focus = i
+						break
+					}
+				}
+			}
 			k := 0
 			if alignStartMemo.Get() {
 				k |= 1
@@ -558,7 +585,7 @@ func mountNavigator(st *NavigatorState, project func(includeReverted bool) *entr
 				})
 
 				panel.OverlayShortcut(0, ui.KeyEscape, func() {
-					if !panelAlive || c.FocusTakesText() {
+					if !panelAlive {
 						return
 					}
 					closePanel()
@@ -617,13 +644,14 @@ func mountNavigator(st *NavigatorState, project func(includeReverted bool) *entr
 								s.Size(s.Px(26), s.Px(26)),
 								paintutil.ControlRadius(tokens),
 							)
+						controls[refreshFocus] = refreshBtn
 						mount.BindDisabled(refreshBtn, o.Refreshing)
 						mount.BindGuardedClick(refreshBtn, func() bool {
 							return checkAvailable() && !readers.PeekBool(o.Refreshing)
 						}, o.OnRefresh)
 					}
 
-					button.ToggleButton(pinnedSig, i18n.Live(c, "messageNavPin"), button.Options{
+					controls[pinFocus] = button.ToggleButton(pinnedSig, i18n.Live(c, "messageNavPin"), button.Options{
 						Icon: icons.Pin,
 						Style: button.Style{
 							Variant:  button.Quiet,
@@ -654,6 +682,7 @@ func mountNavigator(st *NavigatorState, project func(includeReverted bool) *entr
 							s.Size(s.Px(26), s.Px(26)),
 							paintutil.ControlRadius(tokens),
 						)
+					controls[closeFocus] = closeBtn
 					mount.BindGuardedClick(closeBtn, checkAvailable, dismiss)
 				})
 
@@ -678,24 +707,28 @@ func mountNavigator(st *NavigatorState, project func(includeReverted bool) *entr
 					OnDismiss: closePanel,
 				}
 				dirOpts.Label = resolvedLabel
-				dirOpts.OnNavigate = func(id string) {
-					if !checkAvailable() {
-						return
-					}
+				navigate := func(action func()) {
 					shouldDismiss := !peekPrefs().Pinned
 					if shouldDismiss {
 						open := openSig.Peek()
 						st.core.Dismiss(&open)
 						openSig.Set(open)
 					}
-					if o.OnNavigate != nil {
-						o.OnNavigate(id)
-					}
+					action()
 					if shouldDismiss {
-						if alive && !openSig.Peek() && !isDisabledNow() && !winHidden.Peek() && anchor.Valid() {
+						if alive && !openSig.Peek() && !isDisabledNow() && !gate.Peek().Hidden && anchor.Valid() {
 							anchor.Focus()
 						}
 						st.core.ReturnFocus = false
+					}
+				}
+				dirOpts.OnNavigate = func(id string) {
+					if checkAvailable() {
+						navigate(func() {
+							if o.OnNavigate != nil {
+								o.OnNavigate(id)
+							}
+						})
 					}
 				}
 
@@ -712,8 +745,9 @@ func mountNavigator(st *NavigatorState, project func(includeReverted bool) *entr
 							dynamic:  true,
 						},
 						fillHeight:    true,
-						focusOnMount:  true,
-						onEditorMount: func(editor *ui.TextInputElement) { search = editor },
+						listRef:       &controls[resultsFocus],
+						clearRef:      &controls[clearFocus],
+						onEditorMount: func(editor *ui.TextInputElement) { search = editor; controls[editorFocus] = editor.Element },
 						floating:      true,
 						extGuard:      checkAvailable,
 					})
@@ -729,7 +763,7 @@ func mountNavigator(st *NavigatorState, project func(includeReverted bool) *entr
 					paintutil.BorderHairline(tokens),
 				).Children(func() {
 					ui.Box().Style(s.Width(s.Fill), s.Padding(0, 4)).Children(func() {
-						checkbox.Checkbox(includeSig, checkbox.Options{
+						controls[historyFocus] = checkbox.Checkbox(includeSig, checkbox.Options{
 							Label: i18n.Live(c, "messageNavIncludeReverted"),
 						})
 					})
@@ -778,26 +812,18 @@ func mountNavigator(st *NavigatorState, project func(includeReverted bool) *entr
 						s.Gap(8),
 						paintutil.ControlRadius(tokens),
 					)
+					controls[latestFocus] = latest
 					if o.OnLatest == nil {
 						latest.Disabled(true)
 					} else {
 						mount.BindGuardedClick(latest, checkAvailable, func() {
-							shouldDismiss := !peekPrefs().Pinned
-							if shouldDismiss {
-								open := openSig.Peek()
-								st.core.Dismiss(&open)
-								openSig.Set(open)
-							}
-							o.OnLatest()
-							if shouldDismiss {
-								if alive && !openSig.Peek() && !isDisabledNow() && !winHidden.Peek() && anchor.Valid() {
-									anchor.Focus()
-								}
-								st.core.ReturnFocus = false
-							}
+							navigate(o.OnLatest)
 						})
 					}
 				})
+				if focus >= 0 {
+					controls[focus].Focus()
+				}
 			})
 		})
 	})

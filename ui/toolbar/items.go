@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/toolbarcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/buttonface"
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceface"
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceinput"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
@@ -95,14 +96,15 @@ func invokeItemCallbacks(id string, onClick func(), onAction func(string)) {
 	if onClick != nil {
 		onClick()
 	}
-	if onAction != nil && id != "" {
+	if onAction != nil {
 		onAction(id)
 	}
 }
 
 func formatToolbarBadgeSummary(c *ui.Context, bo badge.Item) string {
-	summary := i18n.BadgeAccessibleSummaryIn(c, badge.Visible(bo), bo.Label, badge.DisplayText(bo), uint8(bo.Presence), bo.Dot)
-	return toolbarcore.FormatBadgeSummary(summary, badge.DisplayText(bo), bo.Label)
+	text := badge.DisplayText(bo)
+	summary := i18n.BadgeAccessibleSummaryIn(c, badge.Visible(bo), bo.Label, text, uint8(bo.Presence), bo.Dot)
+	return toolbarcore.FormatBadgeSummary(summary, text, bo.Label)
 }
 
 func accessibleDescription(c *ui.Context, description string, iconBadge, trailingBadge *badge.Item, filterValue string, avatar *badge.AvatarItem) string {
@@ -124,22 +126,15 @@ func accessibleDescription(c *ui.Context, description string, iconBadge, trailin
 	return toolbarcore.AccessibleDescription(description, presenceStatus, iconSummary, trailingSummary, trailingHasLabel, filterValue)
 }
 
-func itemTooltipText(item Item, iconOnly bool) string {
+func itemTooltipText(item Item) string {
 	var hint string
 	if item.Shortcut != nil {
 		hint = item.Shortcut.Hint
 	}
-	return toolbarcore.TooltipText(item.Tooltip, item.Label, hint, iconOnly)
+	return toolbarcore.TooltipText(item.Tooltip, item.Label, hint, item.Icon != nil && !item.ShowLabel)
 }
 
-func localChecked(readItem func() Item) *ui.Signal[bool] {
-	read := func() bool { return readers.Flag(readItem().Checked) }
-	checked := ui.NewSignal(ui.Untrack(read)).OwnedWrite()
-	ui.Watch(read, func(next, _ bool) { checked.Set(next) })
-	return checked
-}
-
-func bindItemClick(c *ui.Context, alive *bool, elem ui.Element, readItem func() Item, onAction func(string), disabled func() bool, pressed, checked *ui.Signal[bool]) {
+func bindItemClick(c *ui.Context, alive *bool, elem ui.Element, readItem func() Item, onAction func(string), disabled func() bool, pressed *ui.Signal[bool], toggle bool) {
 	var (
 		primary, awaitingRelease, pressCanceled, blockClick bool
 		blockGen                                            uint64
@@ -216,14 +211,14 @@ func bindItemClick(c *ui.Context, alive *bool, elem ui.Element, readItem func() 
 		if itemMeta(it).Unavailable() || len(it.Children) > 0 {
 			return
 		}
-		if checked != nil {
+		if toggle {
 			sig, ok := it.Checked.(*ui.Signal[bool])
 			if !ok || sig == nil {
 				return
 			}
 			next := !sig.Peek()
 			sig.Set(next)
-			checked.Set(next)
+
 			elem.SetChanged()
 		}
 		invokeItemCallbacks(it.ID, it.OnClick, onAction)
@@ -284,10 +279,10 @@ func guardMenuTrigger(trig ui.Element, canOpen func() bool, block func()) {
 	})
 }
 
-func decorateAccessibility(c *ui.Context, elem ui.Element, readItem func() Item, readIconOnly func() bool) {
+func decorateAccessibility(c *ui.Context, elem ui.Element, readItem func() Item) {
 	elem.Label(func() string { return readItem().accessibleLabel() })
 	elem.Tooltip(func() string {
-		return itemTooltipText(readItem(), readIconOnly())
+		return itemTooltipText(readItem())
 	})
 	elem.Description(func() string {
 		it := readItem()
@@ -337,7 +332,7 @@ func renderInlineItemBody(
 		if it.Icon == nil {
 			return 0
 		}
-		corner, _, _ := resolveItemBadges(it, itemMeta(it).ClassifyBadges())
+		corner, _, _ := resolveItemBadges(it, inlineBadges(it, itemMeta(it)))
 		if corner != nil {
 			return 2
 		}
@@ -364,7 +359,7 @@ func renderInlineItemBody(
 			}
 			mountToolbarBadgeBox(func() badge.Item {
 				it := readItem()
-				corner, _, _ := resolveItemBadges(it, itemMeta(it).ClassifyBadges())
+				corner, _, _ := resolveItemBadges(it, inlineBadges(it, itemMeta(it)))
 				if corner == nil {
 					return badge.Item{Invisible: true}
 				}
@@ -383,12 +378,12 @@ func renderInlineItemBody(
 		})
 		ui.Show(func() bool {
 			it := readItem()
-			_, fb, _ := resolveItemBadges(it, itemMeta(it).ClassifyBadges())
+			_, fb, _ := resolveItemBadges(it, inlineBadges(it, itemMeta(it)))
 			return fb != nil
 		}, func() {
 			mountToolbarBadge(func() badge.Item {
 				it := readItem()
-				_, fb, _ := resolveItemBadges(it, itemMeta(it).ClassifyBadges())
+				_, fb, _ := resolveItemBadges(it, inlineBadges(it, itemMeta(it)))
 				if fb == nil {
 					return badge.Item{Invisible: true}
 				}
@@ -403,12 +398,12 @@ func renderInlineItemBody(
 				return false
 			}
 			it := readItem()
-			_, _, tr := resolveItemBadges(it, itemMeta(it).ClassifyBadges())
+			_, _, tr := resolveItemBadges(it, inlineBadges(it, itemMeta(it)))
 			return tr != nil
 		}, func() {
 			mountToolbarBadge(func() badge.Item {
 				it := readItem()
-				_, _, tr := resolveItemBadges(it, itemMeta(it).ClassifyBadges())
+				_, _, tr := resolveItemBadges(it, inlineBadges(it, itemMeta(it)))
 				if tr == nil {
 					return badge.Item{Invisible: true}
 				}
@@ -452,23 +447,22 @@ func renderInlineActionOrToggle(
 	pressedSig := ui.NewSignal(false).OwnedWrite()
 
 	var elem ui.Element
-	var checked *ui.Signal[bool]
+
 	toggled := readers.False
 	unavailable := func() bool {
 		return readNativeDisabled() || readBusy() || isToggle && !readers.Writable(readItem().Checked)
 	}
 	if isToggle {
-		checked = localChecked(readItem)
-		toggled = checked.Get
-		elem = choiceinput.Toggle(checked, nil)
+		toggled = func() bool { return readers.Flag(readItem().Checked) }
+		elem = choiceinput.Toggle(readers.Func[bool](toggled), nil)
 	} else {
 		elem = ui.ButtonBase()
 	}
 	bindItemClick(c, alive, elem, readItem, onAction, func() bool {
 		return !*alive || !canActivate() || ui.Untrack(unavailable)
-	}, pressedSig, checked)
+	}, pressedSig, isToggle)
 	elem.OnHover(hoveredSig.Set)
-	iconOnlyMemo := ui.NewMemo(func() bool { return itemMeta(readItem()).IsInlineIconOnly() })
+	iconOnlyMemo := ui.NewMemo(func() bool { return inlineSquare(readItem()) })
 	cutout := applyInlineToolbarFace(
 		elem,
 		readItem,
@@ -486,7 +480,7 @@ func renderInlineActionOrToggle(
 		readFontSize,
 		tokens,
 	)
-	decorateAccessibility(c, elem, readItem, iconOnlyMemo.Get)
+	decorateAccessibility(c, elem, readItem)
 	renderInlineItemBody(elem, readItem, cutout, size, func() bool { return readVisualDisabled() || readBusy() }, pressedSig.Get, reduced, tokens)
 	return elem
 }
@@ -514,7 +508,7 @@ func renderInlineMenuTrigger(
 	guardMenuTrigger(trig, canOpen, onBlock)
 	trig.OnHover(hoveredSig.Set)
 
-	iconOnlyMemo := ui.NewMemo(func() bool { return itemMeta(readItem()).IsInlineIconOnly() })
+	iconOnlyMemo := ui.NewMemo(func() bool { return inlineSquare(readItem()) })
 	cutout := applyInlineToolbarFace(
 		trig,
 		readItem,
@@ -532,7 +526,7 @@ func renderInlineMenuTrigger(
 		readFontSize,
 		tokens,
 	)
-	decorateAccessibility(c, trig, readItem, iconOnlyMemo.Get)
+	decorateAccessibility(c, trig, readItem)
 	renderInlineItemBody(trig, readItem, cutout, size, func() bool { return readVisualDisabled() || readBusy() }, readers.False, reduced, tokens)
 	return parts
 }
@@ -556,17 +550,17 @@ func renderInlineSwitch(
 	hoveredSig := ui.NewSignal(false).OwnedWrite()
 	pressedSig := ui.NewSignal(false).OwnedWrite()
 
-	localSig := localChecked(readItem)
+	checked := readers.Func[bool](func() bool { return readers.Flag(readItem().Checked) })
 	nativeUnavail := ui.NewMemo(func() bool {
 		return readNativeDisabled() || readBusy() || !readers.Writable(readItem().Checked)
 	})
 	visualUnavail := ui.NewMemo(func() bool {
 		return readVisualDisabled() || readBusy() || !readers.Writable(readItem().Checked)
 	})
-	elem := choiceinput.Switch(localSig, nil)
+	elem := choiceinput.Switch(checked, nil)
 	bindItemClick(c, alive, elem, readItem, onAction, func() bool {
 		return !*alive || !canActivate() || nativeUnavail.Peek()
-	}, pressedSig, localSig)
+	}, pressedSig, true)
 	elem.OnHover(hoveredSig.Set)
 	elem.DimDisabled(false).Disabled(nativeUnavail.Get).Busy(readBusy)
 
@@ -577,7 +571,7 @@ func renderInlineSwitch(
 		tokens.Get().ConfigureFocusRing(elem, false).FocusRingOffset(1)
 	})
 
-	faceMemo := ui.NewMemoFunc(func() *toolbarcore.InlineFaceResult {
+	faceMemo := memoInlineFace(func() toolbarcore.InlineFaceResult {
 		tok := tokens.Get()
 		it := readItem()
 		snapshot := toolbarcore.ResolveSwitchFace(inlineFacePalette(tok), toolbarcore.SwitchFaceInput{
@@ -588,12 +582,12 @@ func renderInlineSwitch(
 			Chrome:      chrome,
 			DarkMode:    tok.Mode == theme.AppearanceDark,
 		})
-		return &snapshot
-	}, nil)
+		return snapshot
+	})
 
 	elem.Style(s.Dynamic(func() s.Attr {
 		tok := tokens.Get()
-		pad, gap := toolbarSizeSpacing(tok, size)
+		pad, gap := buttonface.SizeSpacing(size, tok)
 		face := faceMemo.Get()
 		bg := fromRGBA8(face.Background)
 		fg := fromRGBA8(face.Text)
@@ -623,7 +617,7 @@ func renderInlineSwitch(
 	}))
 
 	cutout := readers.Func[s.Color](func() s.Color { return fromRGBA8(faceMemo.Get().Cutout) })
-	decorateAccessibility(c, elem, readItem, readers.False)
+	decorateAccessibility(c, elem, readItem)
 	renderInlineItemBody(elem, readItem, cutout, size, visualUnavail.Get, pressedSig.Get, reduced, tokens)
 	return elem
 }
@@ -638,7 +632,7 @@ func renderCompactSwitchTrack(
 	reduced ui.Reader[bool],
 	tokens ui.Reader[*theme.Tokens],
 ) {
-	trackW, trackH, thumbSz := toolbarcore.SwitchTrackDims(coreSize(size))
+	trackW, trackH, thumbSz := switchDims(size)
 	choiceface.SwitchTrack(owner, choiceface.SwitchTrackOptions{
 		Width:              trackW,
 		Height:             trackH,

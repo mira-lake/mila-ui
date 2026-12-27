@@ -1,6 +1,8 @@
 package menu
 
 import (
+	"time"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/menucore"
@@ -30,6 +32,7 @@ func buildActionLevel(list []ActionItem, objectID string, sum menucore.ActionSum
 				action:   true,
 				key:      tracker.Next(a.ID),
 				objectID: objectID,
+				shortcut: shortcutKey(a.Shortcut),
 				section:  section,
 				kind:     menucore.ClassifyEntry(meta.HasChildren, false, false),
 				hold:     !meta.HasChildren && meta.HasHold,
@@ -40,25 +43,27 @@ func buildActionLevel(list []ActionItem, objectID string, sum menucore.ActionSum
 	return &rows
 }
 
-func (o *actionOpening) rows(m *ui.MenuParts, panel ui.Element, holdHub *menuHoldPanelHub, tokens ui.Reader[*theme.Tokens], actions func() []ActionItem, layout ui.Reader[*actionLevelLayout], prefix []menucore.ActionStep, firstFocus *initialMenuFocus) {
+func (o *actionOpening) rows(m *ui.MenuParts, panel ui.Element, guard *kbRevealGuard, holdHub *menuHoldPanelHub, tokens ui.Reader[*theme.Tokens], actions func() []ActionItem, layout ui.Reader[*actionLevelLayout], prefix []menucore.ActionStep, firstFocus *initialMenuFocus) {
 	c := ui.Current()
 	p := o.popup
 	level := ui.NewMemo(func() *menuRows[ActionItem] {
 		return buildActionLevel(actions(), p.session.objectID(), layout.Get().summary)
 	})
-	mountRows(func() []rowSlot { return level.Get().order }, func(sl rowSlot) {
+	mountRows(guard, func() []rowSlot { return level.Get().order }, func(sl rowSlot) ui.Element {
 		if !sl.key.Valid() {
 			menuSeparator()
-			return
+			return ui.Element{}
 		}
 		step := menucore.ActionStep{Section: sl.section, Key: sl.key}
 		action := func() ActionItem { return level.Get().data[sl] }
 		disabled := ui.NewMemo(func() bool {
 			a := action()
-			return menucore.ActionItemDisabled(actionItemMeta(&a), p.session.st.DispatchedID())
+			st := p.session.st
+			return menucore.ActionItemDisabled(actionItemMeta(&a), st.DispatchedID()) || st.core.Dispatched(a.ID)
 		})
 
 		item, sub := sl.item(m, disabled)
+		guard.watchItem(item)
 		if firstFocus != nil {
 			firstFocus.offer(item, disabled)
 		}
@@ -66,7 +71,7 @@ func (o *actionOpening) rows(m *ui.MenuParts, panel ui.Element, holdHub *menuHol
 			o.placement.track(item, sl)
 		}
 
-		pressed := trackItemPressed(item)
+		pressed := ui.NewSignal(false).OwnedWrite()
 		render := ui.NewMemoFunc(func() *entryRenderSnap {
 			return p.entry(action(), sl, layout.Get(), disabled.Get())
 		}, nil)
@@ -85,7 +90,7 @@ func (o *actionOpening) rows(m *ui.MenuParts, panel ui.Element, holdHub *menuHol
 			}, nil)
 			beforeChildren = func() {
 				bindHoldMenuItem(c, item, panel, holdHub, spec, pressed, tokens, p.reduced, o.anchor.available, func() {
-					o.completeHold(path)
+					o.completeHold(path, sl.objectID, spec.Peek().duration)
 				})
 			}
 		}
@@ -94,6 +99,9 @@ func (o *actionOpening) rows(m *ui.MenuParts, panel ui.Element, holdHub *menuHol
 			subOpen = ui.NewSignal(false).OwnedWrite()
 		}
 		menuEntryContent(c, item, render, tokens, o.dir, pressed, subOpen, p.reduced, beforeChildren)
+		if sub != nil || sl.hold {
+			o.press.bind(item, pressed, disabled, func() {})
+		}
 		if sub != nil {
 			placement := ui.Placement{Side: ui.SideRight, Align: s.Start, Offset: 4, EdgeMargin: 12}
 			mountSubmenu(sub, panel, disabled, subOpen, placement, func(child ui.Element) {
@@ -104,14 +112,15 @@ func (o *actionOpening) rows(m *ui.MenuParts, panel ui.Element, holdHub *menuHol
 				o.panel(sub, child, func() []ActionItem { return action().Children }, path, ui.SideRight)
 			})
 		} else if !sl.hold {
-			o.bindClick(item, panel, menucore.AppendActionPath(prefix, step), disabled, sl)
+			o.bindClick(item, panel, menucore.AppendActionPath(prefix, step), disabled, sl, pressed)
 		}
+		return item
 	})
 }
 
 func (p *actionPopup) entry(a ActionItem, sl rowSlot, layout *actionLevelLayout, disabled bool) *entryRenderSnap {
 	label := a.Label
-	if a.HoldDuration <= 0 && p.session.st.ArmedID() == a.ID {
+	if a.ID != "" && a.HoldDuration <= 0 && p.session.st.ArmedID() == a.ID {
 		label = a.ConfirmLabel
 	}
 	return &entryRenderSnap{
@@ -143,7 +152,7 @@ func (o *actionOpening) actionState() *ActionMenuState {
 	return o.popup.session.st
 }
 
-func (o *actionOpening) completeHold(path menucore.ActionPath) {
+func (o *actionOpening) completeHold(path menucore.ActionPath, objectID string, duration time.Duration) {
 	st := o.actionState()
 	if st == nil {
 		return
@@ -151,7 +160,7 @@ func (o *actionOpening) completeHold(path menucore.ActionPath) {
 	session := o.popup.session
 
 	live := resolveLiveAction(readers.UntrackValue(session.actions), path)
-	if live == nil || !menucore.ActionItemCanHold(actionItemMeta(live), st.core.DispatchedID()) {
+	if live == nil || st.core.Dispatched(live.ID) || live.HoldDuration != duration || ui.Untrack(session.objectID) != objectID || !menucore.ActionItemCanHold(actionItemMeta(live), st.core.DispatchedID()) {
 		return
 	}
 	// Hold rows use KeepOpen. The session closes them directly, so there
@@ -161,10 +170,10 @@ func (o *actionOpening) completeHold(path menucore.ActionPath) {
 	session.publishOpen(op, cop)
 	session.closePopups()
 	st.bump()
-	live.OnInvoke(ui.Untrack(session.objectID))
+	live.OnInvoke(objectID)
 }
 
-func (o *actionOpening) bindClick(item, panel ui.Element, path menucore.ActionPath, disabled ui.Reader[bool], sl rowSlot) {
+func (o *actionOpening) bindClick(item, panel ui.Element, path menucore.ActionPath, disabled ui.Reader[bool], sl rowSlot, pressed *ui.Signal[bool]) {
 	// Only confirmation clicks keep the panel open. Hold and submenu
 	// rows install their own handlers.
 	var repeat menucore.ConfirmRepeat
@@ -173,9 +182,6 @@ func (o *actionOpening) bindClick(item, panel ui.Element, path menucore.ActionPa
 	if keepOpen {
 		id := sl.key.ID
 		item.OnPointer(func(ev ui.PointerEvent) {
-			if ev.Kind == ui.PointerPress && ev.Button == 0 && !disabled.Peek() && item.Valid() {
-				item.Focus(ui.FocusOptions{PreventScroll: true})
-			}
 			if ev.Kind == ui.PointerRelease || ev.Kind == ui.PointerCancel {
 				if !disabled.Peek() {
 					repeat.OnPointerUp(ev.Button == 0, ev.Kind == ui.PointerCancel, session.st.core.ArmedID() == id, ev.Clicks)
@@ -189,7 +195,7 @@ func (o *actionOpening) bindClick(item, panel ui.Element, path menucore.ActionPa
 			return false
 		})
 	}
-	item.OnClick(func() {
+	o.press.bind(item, pressed, disabled, func() {
 		st := o.actionState()
 		if st == nil {
 			return
@@ -204,17 +210,23 @@ func (o *actionOpening) bindClick(item, panel ui.Element, path menucore.ActionPa
 			return
 		}
 		live := resolveLiveAction(readers.UntrackValue(session.actions), path)
-		if live == nil {
+		if live == nil || ui.Untrack(session.objectID) != sl.objectID {
 			return
 		}
 		meta := actionItemMeta(live)
-		if !menucore.ActionItemCanClick(meta, st.core.DispatchedID()) {
+		if st.core.Dispatched(live.ID) || !menucore.ActionItemCanClick(meta, st.core.DispatchedID()) {
 			return
 		}
+		if meta.HasConfirm != keepOpen {
+			return
+		}
+		changed := meta.HasConfirm || st.core.ArmedID() != ""
 		act := st.core.Activate(live.ID, path, meta.HasConfirm)
-		st.bump()
+		if changed {
+			st.bump()
+		}
 		if act == menucore.ActionInvoke {
-			live.OnInvoke(ui.Untrack(session.objectID))
+			live.OnInvoke(sl.objectID)
 			// A confirmed item disables itself. Keep focus in the open
 			// panel so Escape can still restore focus to the trigger.
 			if keepOpen && panel.Valid() {

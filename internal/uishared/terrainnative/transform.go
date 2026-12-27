@@ -58,9 +58,10 @@ func rotationY4(radians float64) mat4 {
 	return m
 }
 
-func perspective4(d float64) mat4 {
+func perspective4(cosPitch float64) mat4 {
 	m := identity4()
-	m[14] = -1 / d
+	// Match Projection.Point continuously through vertical pitch.
+	m[14] = -cosPitch / (90 * (1 + .65*cosPitch))
 	return m
 }
 
@@ -126,11 +127,9 @@ func View(p terraincore.Projection) ViewMatrix {
 	view := translation4(-float64(p.Camera.X), -float64(p.Camera.Y), -float64(p.Camera.Z)).
 		then(scaling4(1, -1)).
 		then(rotationY4(-float64(p.Camera.Yaw))).
-		then(rotationX4(-float64(p.Camera.Pitch)))
-	if p.CosP > .0001 {
-		view = view.then(perspective4(90 * (1 + .65*p.CosP) / p.CosP))
-	}
-	view = view.then(scaling4(float64(p.Fit), float64(p.Fit))).
+		then(rotationX4(-float64(p.Camera.Pitch))).
+		then(perspective4(p.CosP)).
+		then(scaling4(float64(p.Fit), float64(p.Fit))).
 		then(translation4(float64(p.CenterX), float64(p.CenterY), 0))
 	return ViewMatrix{m: view}
 }

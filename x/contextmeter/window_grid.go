@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/metertrack"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -110,61 +111,59 @@ func mountContextWindowGrid(
 		s.Disabled(s.Cursor(s.CursorDefault)),
 	)
 
-	gridInView := grid.InView(ui.InViewOptions{})
+	gridGate := overlay.TrackAvailability(grid, avail.Disabled, nil)
 	gridStillMemo := readers.Pair[bool]{
 		Read: func() bool {
 			inst := avail.Instant.Get()
-			iv := gridInView.Get()
+			iv := gridGate.Get().InView
 			return inst || !iv
 		},
-		Sample: func() bool { return avail.Instant.Peek() || !gridInView.Peek() },
+		Sample: func() bool { return avail.Instant.Peek() || !gridGate.Peek().InView },
 	}
 	grid.OnKey(ic.Escape(avail.InputUnavailable))
 
-	cellAt := func(localX, localY float32) (metercore.ItemKey, *publishedSnapshot, bool) {
+	// Both hover and activation resolve against the last painted geometry
+	// and the current publication. Unknown cells own no inspection target.
+	cellAt := func(x, y float32) (metercore.ItemKey, *publishedSnapshot, bool) {
 		pub := st.publishedPeek()
-		plan := planMemo.Peek()
-		if plan == nil || len(plan.plan.Items) == 0 || tr.grid.Side <= 0 || tr.cellsPub != pub {
+		idx := tr.grid.CellAt(x, y)
+		if tr.cellsPub != pub || idx < 0 || tr.cells[idx].key.Kind == metercore.ItemUnknown {
 			return metercore.ItemKey{}, nil, false
 		}
-		idx := tr.grid.CellAt(localX+tr.gridOriginX, localY+tr.gridOriginY)
-		if idx < 0 || idx >= len(tr.cells) {
-			return metercore.ItemKey{}, nil, false
-		}
-		cellKey := tr.cells[idx].key
-		for _, it := range plan.plan.Items {
-			if it.Key == cellKey {
-				return cellKey, pub, true
-			}
-		}
-		return metercore.ItemKey{}, nil, false
+		return tr.cells[idx].key, pub, true
 	}
-
-	// Pointer hover inspection stays active even when the window is inactive,
-	// while disabled suppresses both hover and click.
+	localCell := func(x, y float32) (metercore.ItemKey, *publishedSnapshot, bool) {
+		return cellAt(x+tr.gridOriginX, y+tr.gridOriginY)
+	}
+	// A stationary pointer survives an unknown cell, but not exit or disable.
 	var pointer ui.Point
-	clearCell := func() {
-		if hasHoveredCell.Peek() {
-			hasHoveredCell.Set(false)
-			ic.SetHovered(hoveredCellKey, false)
+	var inside bool
+	refreshHover := func() {
+		if !*alive {
+			return
 		}
-	}
-	updateHoverAt := func(localX, localY float32) {
-		if *alive && !avail.InputUnavailable() {
-			if key, _, ok := cellAt(localX, localY); ok {
-				pointer = ui.Point{X: localX, Y: localY}
+		if inside && !avail.Unavailable() {
+			if key, _, ok := cellAt(pointer.X, pointer.Y); ok {
 				hasHoveredCell.Set(true)
 				hoveredCellKey = key
 				ic.SetHovered(key, true)
 				return
 			}
 		}
-		clearCell()
+		if hasHoveredCell.Peek() {
+			hasHoveredCell.Set(false)
+			ic.SetHovered(hoveredCellKey, false)
+		}
 	}
-	grid.OnPointerMove(updateHoverAt)
+	grid.OnPointerMove(func(x, y float32) {
+		inside = *alive && !avail.InputUnavailable()
+		pointer = ui.Point{X: x + tr.gridOriginX, Y: y + tr.gridOriginY}
+		refreshHover()
+	})
 	grid.OnHover(func(in bool) {
-		if *alive && !in {
-			clearCell()
+		if !in {
+			inside = false
+			refreshHover()
 		}
 	})
 
@@ -186,7 +185,7 @@ func mountContextWindowGrid(
 			pressPub = nil
 			clickValid = false
 			if ev.Button == 0 && !avail.InputUnavailable() {
-				if key, pub, ok := cellAt(ev.X, ev.Y); ok {
+				if key, pub, ok := localCell(ev.X, ev.Y); ok {
 					pressKey = key
 					pressPub = pub
 					pressValid = true
@@ -200,7 +199,7 @@ func mountContextWindowGrid(
 			if ev.Button != 0 || !wasValid || avail.InputUnavailable() {
 				return
 			}
-			if relKey, relPub, ok := cellAt(ev.X, ev.Y); ok && relKey == wantKey && relPub == wantPub {
+			if relKey, relPub, ok := localCell(ev.X, ev.Y); ok && relKey == wantKey && relPub == wantPub {
 				clickKey = relKey
 				clickValid = true
 				c.Post(func() {
@@ -246,7 +245,8 @@ func mountContextWindowGrid(
 	grid.IgnoreInput(avail.Disabled.Get)
 	readers.WatchBool(avail.Disabled.Get, func(dis, _ bool) {
 		if *alive && dis {
-			clearCell()
+			inside = false
+			refreshHover()
 		}
 	})
 
@@ -286,8 +286,8 @@ func mountContextWindowGrid(
 		}
 		next := nextRaw.(gridWatchSnap)
 		// A new distribution can change the category under a stationary pointer.
-		if next.metRev != prevSnap.metRev && hasHoveredCell.Peek() {
-			updateHoverAt(pointer.X, pointer.Y)
+		if next.metRev != prevSnap.metRev && inside {
+			refreshHover()
 		}
 		isRunning := next.phase == ContextCompactionRunning
 		still := next.still || avail.DisabledNow()
@@ -305,7 +305,7 @@ func mountContextWindowGrid(
 		prevSnap = next
 		prevStill = still
 		watchGridInit = true
-		if wasInit && canvas.Valid() && gridInView.Peek() && !c.WindowHidden().Peek() && (visualChanged || resumed || reducedToggled) {
+		if vis := gridGate.Peek(); wasInit && canvas.Valid() && vis.InView && !vis.Hidden && (visualChanged || resumed || reducedToggled) {
 			canvas.Repaint()
 		}
 	})
@@ -317,13 +317,22 @@ func mountContextWindowGrid(
 		}
 	})
 
+	var pending bool
 	canvas.Draw(func(p *ui.Painter, r ui.Rect) {
 		visible := p.Visible()
 		if !paintutil.VisibleOverlap(r, visible) {
 			fp.Cancel()
 			return
 		}
-		tr.grid = metercore.ComputeWindowGridGeometry(metertrack.ToCoreRect(r), p.Scale())
+		geometry := metercore.ComputeWindowGridGeometry(metertrack.ToCoreRect(r), p.Scale())
+		if geometry != tr.grid && inside && !pending {
+			pending = true
+			c.Post(func() {
+				pending = false
+				refreshHover()
+			})
+		}
+		tr.grid = geometry
 		tr.gridOriginX, tr.gridOriginY = r.X, r.Y
 		if tr.grid.Side <= 0 {
 			fp.Cancel()
@@ -378,10 +387,9 @@ func mountContextWindowGrid(
 		}
 		switch m := tr.grid.ThresholdMarker(metertrack.ToCoreRect(r), threshold); m.Kind {
 		case metercore.ThresholdMarkerRowDivider:
-			var dashBuf [64]ui.Rect
-			for _, seg := range clippedThresholdDashes(dashBuf[:0], m, visible) {
+			clippedThresholdDashes(m, visible, func(seg ui.Rect) {
 				p.Fill(seg, borderCol, 0)
-			}
+			})
 		case metercore.ThresholdMarkerCellTick:
 			tick := metertrack.FromCoreRect(m.Tick)
 			if paintutil.VisibleOverlap(tick, visible) {
@@ -407,22 +415,21 @@ func (cc *compactionController) phaseAtPeek() time.Time {
 
 // clippedThresholdDashes projects threshold row-divider dashes and end caps
 // intersected with visible using a bounded integer step count in float64.
-func clippedThresholdDashes(dst []ui.Rect, m metercore.WindowThresholdMarker, visible ui.Rect) []ui.Rect {
-	dst = dst[:0]
+func clippedThresholdDashes(m metercore.WindowThresholdMarker, visible ui.Rect, emit func(ui.Rect)) {
 	if !metertrack.IsFiniteRect(visible) || visible.W <= 0 || visible.H <= 0 {
-		return dst
+		return
 	}
 	left, right, y := float64(m.Left), float64(m.Right), float64(m.Y)
 	if !metercore.IsFinite(left) || !metercore.IsFinite(right) || !metercore.IsFinite(y) || right <= left {
-		return dst
+		return
 	}
 	if y+1 <= float64(visible.Y) || y >= float64(visible.Y)+float64(visible.H) {
-		return dst
+		return
 	}
 	visLeft := max(left, float64(visible.X))
 	visRight := min(right, float64(visible.X)+float64(visible.W))
 	if !metercore.IsFinite(visLeft) || !metercore.IsFinite(visRight) || visRight <= visLeft {
-		return dst
+		return
 	}
 	const spacing = 5.0
 	const dashW = 2.0
@@ -441,18 +448,17 @@ func clippedThresholdDashes(dst []ui.Rect, m metercore.WindowThresholdMarker, vi
 			x0 := max(visLeft, x)
 			x1 := min(visRight, min(right, x+dashW))
 			if x1 > x0 {
-				dst = append(dst, ui.Rect{X: float32(x0), Y: m.Y, W: float32(x1 - x0), H: 1})
+				emit(ui.Rect{X: float32(x0), Y: m.Y, W: float32(x1 - x0), H: 1})
 			}
 		}
 	}
 	// Clipped start and end caps (4 DIP each).
 	capW := min(4.0, right-left)
 	if c0, c1 := max(visLeft, left), min(visRight, left+capW); c1 > c0 {
-		dst = append(dst, ui.Rect{X: float32(c0), Y: m.Y, W: float32(c1 - c0), H: 1})
+		emit(ui.Rect{X: float32(c0), Y: m.Y, W: float32(c1 - c0), H: 1})
 	}
 	endStart := max(left, right-4.0)
 	if c0, c1 := max(visLeft, endStart), min(visRight, endStart+capW); c1 > c0 {
-		dst = append(dst, ui.Rect{X: float32(c0), Y: m.Y, W: float32(c1 - c0), H: 1})
+		emit(ui.Rect{X: float32(c0), Y: m.Y, W: float32(c1 - c0), H: 1})
 	}
-	return dst
 }
