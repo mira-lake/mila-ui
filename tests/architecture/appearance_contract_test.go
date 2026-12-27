@@ -807,7 +807,7 @@ func isAppearanceModeExpr(f productionFile, expr ast.Expr, tokMode func(ast.Expr
 	return fieldType(f, typ, milaThemeImportPath, "AppearanceMode")
 }
 
-func scanAppearanceBranches(f productionFile, fset *token.FileSet, relPath string) []string {
+func scanAppearanceBranches(f productionFile, fset *token.FileSet, relPath string) []themeRead {
 	if f.file == nil || isThemeGovernanceExemptPath(relPath) {
 		return nil
 	}
@@ -847,18 +847,18 @@ func scanAppearanceBranches(f productionFile, fset *token.FileSet, relPath strin
 		isTraitsReceiver = appearanceAliases(f, traitsDirect)
 	}
 
-	var hits []string
+	var hits []themeRead
 	for n := range ast.Preorder(f.file) {
 		switch node := n.(type) {
 		case *ast.SelectorExpr:
 			if isTraitsReceiver(node.X) {
-				hits = append(hits, fmt.Sprintf("%s Traits.%s", posLabel(fset, relPath, node.Pos()), node.Sel.Name))
+				hits = append(hits, newThemeRead(f, fset, relPath, ruleComponentAppearanceBranch, "Traits."+node.Sel.Name, node))
 			} else if tokHighContrast(node) {
-				hits = append(hits, fmt.Sprintf("%s Tokens.HighContrast", posLabel(fset, relPath, node.Pos())))
+				hits = append(hits, newThemeRead(f, fset, relPath, ruleComponentAppearanceBranch, "Tokens.HighContrast", node))
 			}
 		case *ast.CallExpr:
 			if gateMember(f, node.Fun, milaThemeImportPath) == "TraitsFor" {
-				hits = append(hits, fmt.Sprintf("%s theme.TraitsFor", posLabel(fset, relPath, node.Pos())))
+				hits = append(hits, newThemeRead(f, fset, relPath, ruleComponentAppearanceBranch, "theme.TraitsFor", node))
 			}
 		case *ast.BinaryExpr:
 			if node.Op != token.EQL && node.Op != token.NEQ {
@@ -866,7 +866,7 @@ func scanAppearanceBranches(f productionFile, fset *token.FileSet, relPath strin
 			}
 			if isAppearanceModeConstExpr(f, node.X) || isAppearanceModeConstExpr(f, node.Y) ||
 				modeExpr(node.X) || modeExpr(node.Y) {
-				hits = append(hits, fmt.Sprintf("%s mode compare", posLabel(fset, relPath, node.Pos())))
+				hits = append(hits, newThemeRead(f, fset, relPath, ruleComponentAppearanceBranch, "mode compare", node))
 			}
 		case *ast.SwitchStmt:
 			matched := false
@@ -891,7 +891,7 @@ func scanAppearanceBranches(f productionFile, fset *token.FileSet, relPath strin
 				}
 			}
 			if matched {
-				hits = append(hits, fmt.Sprintf("%s mode switch", posLabel(fset, relPath, node.Pos())))
+				hits = append(hits, newThemeRead(f, fset, relPath, ruleComponentAppearanceBranch, "mode switch", node))
 			}
 		}
 	}
@@ -906,7 +906,7 @@ func isStaticColorMixName(name string) bool {
 	return false
 }
 
-func scanStaticColorMixes(f productionFile, fset *token.FileSet, relPath string) []string {
+func scanStaticColorMixes(f productionFile, fset *token.FileSet, relPath string) []themeRead {
 	if f.file == nil || isThemeGovernanceExemptPath(relPath) {
 		return nil
 	}
@@ -928,14 +928,14 @@ func scanStaticColorMixes(f productionFile, fset *token.FileSet, relPath string)
 		return false
 	})
 
-	var hits []string
+	var hits []themeRead
 	for n := range ast.Preorder(f.file) {
 		call, ok := n.(*ast.CallExpr)
 		if !ok || len(call.Args) == 0 {
 			continue
 		}
 		if withStaticAlphaByte(f, call, byteRefs, byteVars) {
-			hits = append(hits, fmt.Sprintf("%s WithAlpha8(static)", posLabel(fset, relPath, call.Pos())))
+			hits = append(hits, newThemeRead(f, fset, relPath, ruleComponentStaticColorMix, "WithAlpha8(static)", call))
 			continue
 		}
 		if mixFn(call.Fun) {
@@ -945,7 +945,7 @@ func scanStaticColorMixes(f productionFile, fset *token.FileSet, relPath string)
 				if sel, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr); ok {
 					label = sel.Sel.Name
 				}
-				hits = append(hits, fmt.Sprintf("%s %s(static)", posLabel(fset, relPath, call.Pos()), label))
+				hits = append(hits, newThemeRead(f, fset, relPath, ruleComponentStaticColorMix, label+"(static)", call))
 			}
 		}
 	}
@@ -974,6 +974,7 @@ func TestThemeGovernanceRatchets(t *testing.T) {
 	branchCounts, branchDetails := map[string]int{}, map[string][]string{}
 	mixCounts, mixDetails := map[string]int{}, map[string][]string{}
 
+	permissions := readRegistry{readCounts(identityReads), readCounts(recipeReads), readCounts(drawingReads)}
 	for _, rel := range paths {
 		f := files[rel]
 		pkg := path.Dir(rel)
@@ -981,14 +982,30 @@ func TestThemeGovernanceRatchets(t *testing.T) {
 			prefsCounts[pkg]++
 			prefsDetails[pkg] = append(prefsDetails[pkg], detail)
 		}
-		for _, detail := range scanAppearanceBranches(f, fset, rel) {
-			branchCounts[pkg]++
-			branchDetails[pkg] = append(branchDetails[pkg], detail)
+		if pkg == recipePackage {
+			for _, name := range invalidRecipeExports(f) {
+				t.Errorf("%s: unexpected recipe export %s", rel, name)
+			}
 		}
-		for _, detail := range scanStaticColorMixes(f, fset, rel) {
-			mixCounts[pkg]++
-			mixDetails[pkg] = append(mixDetails[pkg], detail)
+		for _, r := range append(scanAppearanceBranches(f, fset, rel), scanStaticColorMixes(f, fset, rel)...) {
+			if permissions.consume(f, r) {
+				continue
+			}
+			switch pkg {
+			case recipePackage, "internal/uishared/paintutil", "ui/icons", "ui/appearance":
+				t.Errorf("unregistered theme use: %s", r)
+			}
+			if r.key.rule == ruleComponentAppearanceBranch {
+				branchCounts[pkg]++
+				branchDetails[pkg] = append(branchDetails[pkg], r.String())
+			} else {
+				mixCounts[pkg]++
+				mixDetails[pkg] = append(mixDetails[pkg], r.String())
+			}
 		}
+	}
+	for _, k := range permissions.stale() {
+		t.Errorf("unused theme permission: %+v", k)
 	}
 
 	t.Run(ruleNoComponentAccessibilityPrefs, func(t *testing.T) {

@@ -22,6 +22,7 @@ Choose a theme with `appearance.ThemePicker` or edit all display preferences wit
 
 ## State, Identity & Host Ownership
 
+- Symbolic accents in a preview follow the outer painter's palette. The candidate scope supplies effective contrast.
 - Retain one `ThemePickerState` or `SettingsState` per control and window; nil state uses mount-local storage, nil `ui.Reader` disables edits, neither requires `Close()`.
 - Wrap `ThemePicker` or `SettingsPanel` in `ui.DynamicOn` keyed by profile/state identity when switching profiles or structural options (`HidePreview`, `HideHeader`, `FillHeight`, `ViewportHeight`); changing owners discards old drafts.
 - Use the `*appearance.SettingsState` returned by `appearance.NewSettingsState()` when setting `PreviewPinned` before mounting; zero-initialized `SettingsState` initializes signals lazily on mount (`PreviewPinned` true, `PreviewExpanded` false). Use `SettingsState.PreviewExpanded` (not `SettingsState.Theme.PreviewExpanded`) to control the `SettingsPanel` live preview stage.

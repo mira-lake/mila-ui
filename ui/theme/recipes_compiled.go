@@ -131,7 +131,7 @@ type Recipes struct {
 	// CompactActive is the precompiled active/selected compact control bundle; Selection.Border strokes apply only when Traits.StrokeElevation is enabled.
 	CompactActive s.Attr
 
-	frames *oledFrames
+	frames *frameRecipes
 	stamp  uint64
 	row    rowRecipeColors
 
@@ -145,6 +145,25 @@ type Recipes struct {
 	QuietInteractive s.Attr
 }
 
+// RGBA alone loses palette references, adaptive pairs, and extended colors.
+func stampRecipeColor(h uint64, c s.Color) uint64 {
+	const prime = 1099511628211
+	v := uint64(c.R) | uint64(c.G)<<8 | uint64(c.B)<<16 | uint64(c.A)<<24 | uint64(c.Token())<<32
+	if c.IsSet() {
+		v |= 1 << 40
+	}
+	h = (h ^ v) * prime
+	if light, dark, ok := c.Pair(); ok {
+		return stampRecipeColor(stampRecipeColor(h, light), dark)
+	}
+	if r, g, b, ok := c.Wide(); ok {
+		for _, channel := range [...]float32{r, g, b} {
+			h = (h ^ uint64(math.Float32bits(channel))) * prime
+		}
+	}
+	return h
+}
+
 func recipeStamp(tok *Tokens) uint64 {
 	if tok == nil {
 		return 0
@@ -155,15 +174,12 @@ func recipeStamp(tok *Tokens) uint64 {
 		h *= 1099511628211
 	}
 	mixF := func(f float32) { mix(uint64(math.Float32bits(f))) }
-	mixC := func(c s.Color) {
-		mix(uint64(c.R) | uint64(c.G)<<8 | uint64(c.B)<<16 | uint64(c.A)<<24)
-	}
 	mixSh := func(sh ShadowSpec) {
 		mixF(sh.X)
 		mixF(sh.Y)
 		mixF(sh.Blur)
 		mixF(sh.Spread)
-		mixC(sh.Color)
+		h = stampRecipeColor(h, sh.Color)
 	}
 	mixF(tok.Typography.Caption)
 	mixF(tok.Typography.Micro)
@@ -172,67 +188,31 @@ func recipeStamp(tok *Tokens) uint64 {
 	mixF(tok.Radius.Control)
 	mixF(tok.Radius.Card)
 	mixF(tok.Radius.Panel)
-	mixC(tok.Text.Primary)
-	mixC(tok.Text.Secondary)
-	mixC(tok.Text.Tertiary)
-	mixC(tok.Text.Muted)
-	mixC(tok.Text.OnInverse)
-	mixC(tok.Status.Danger.Text)
-	mixC(tok.Disabled.Text)
-	mixC(tok.Disabled.Icon)
-	mixC(tok.Disabled.Surface)
-	mixC(tok.Disabled.Border)
-	mixC(tok.Selection.TextSurface)
-	mixC(tok.Selection.Surface)
-	mixC(tok.Selection.SurfaceHover)
-	mixC(tok.Selection.SurfacePressed)
-	mixC(tok.Selection.Border)
-	mixC(tok.Selection.Text)
-	mixC(tok.Selection.Outline)
-	mixC(tok.Surface.Canvas)
-	mixC(tok.Surface.Base)
-	mixC(tok.Surface.Subtle)
-	mixC(tok.Surface.Inset)
-	mixC(tok.Surface.Raised)
-	mixC(tok.Surface.Hover)
-	mixC(tok.Surface.Pressed)
-	mixC(tok.Surface.Overlay)
-	mixC(tok.Surface.OverlayOpaque)
-	mixC(tok.Surface.Inverse)
-	mixC(tok.Border.Base)
-	mixC(tok.Border.Subtle)
-	mixC(tok.Border.Hairline)
-	mixC(tok.Border.Control)
-	mixC(tok.Border.Strong)
-	mixC(tok.Border.Floating)
-	mixC(tok.Border.Frame)
-	mixC(tok.Border.TopHighlight)
-	mixC(tok.Action.Primary)
-	mixC(tok.Action.PrimaryHover)
-	mixC(tok.Action.PrimaryPressed)
-	mixC(tok.Action.PrimaryBorder)
-	mixC(tok.Action.PrimaryBorderHover)
-	mixC(tok.Action.PrimaryBorderPressed)
-	mixC(tok.Action.OnPrimary)
-	mixC(tok.Action.Secondary)
-	mixC(tok.Action.SecondaryHover)
-	mixC(tok.Action.SecondaryPressed)
-	mixC(tok.Action.SecondaryBorder)
-	mixC(tok.Action.SecondaryBorderHover)
-	mixC(tok.Action.SecondaryBorderPressed)
-	mixC(tok.Action.OnSecondary)
-	mixC(tok.Action.GhostHover)
-	mixC(tok.Action.GhostPressed)
-	mixC(tok.Action.GhostBorderHover)
-	mixC(tok.Action.GhostBorderPressed)
-	mixC(tok.Action.OnGhost)
-	mixC(tok.Action.DangerSurface)
-	mixC(tok.Action.DangerSurfaceHover)
-	mixC(tok.Action.DangerSurfacePressed)
-	mixC(tok.Action.DangerBorder)
-	mixC(tok.Action.DangerText)
-	mixC(tok.Focus.Ring)
-	mixC(tok.Focus.InvalidRing)
+	for _, color := range [...]s.Color{
+		tok.Text.Primary, tok.Text.Secondary, tok.Text.Tertiary, tok.Text.Muted, tok.Text.OnInverse,
+		tok.Status.Danger.Text,
+		tok.Disabled.Text, tok.Disabled.Icon, tok.Disabled.Surface, tok.Disabled.Border,
+		tok.Selection.TextSurface, tok.Selection.Surface, tok.Selection.SurfaceHover,
+		tok.Selection.SurfacePressed, tok.Selection.Border, tok.Selection.Text,
+		tok.Selection.Outline,
+		tok.Surface.Card, tok.Surface.Canvas, tok.Surface.Base, tok.Surface.Subtle,
+		tok.Surface.Inset, tok.Surface.Raised, tok.Surface.Hover, tok.Surface.Pressed,
+		tok.Surface.Overlay, tok.Surface.OverlayOpaque, tok.Surface.Inverse,
+		tok.Border.Base, tok.Border.Subtle, tok.Border.Hairline, tok.Border.Control,
+		tok.Border.Strong, tok.Border.Floating, tok.Border.Frame, tok.Border.FrameHover,
+		tok.Border.FrameFocus, tok.Border.TopHighlight,
+		tok.Action.Primary, tok.Action.PrimaryHover, tok.Action.PrimaryPressed,
+		tok.Action.PrimaryBorder, tok.Action.PrimaryBorderHover, tok.Action.PrimaryBorderPressed,
+		tok.Action.OnPrimary, tok.Action.Secondary, tok.Action.SecondaryHover,
+		tok.Action.SecondaryPressed, tok.Action.SecondaryBorder, tok.Action.SecondaryBorderHover,
+		tok.Action.SecondaryBorderPressed, tok.Action.OnSecondary, tok.Action.GhostHover,
+		tok.Action.GhostPressed, tok.Action.GhostBorderHover, tok.Action.GhostBorderPressed,
+		tok.Action.OnGhost, tok.Action.DangerSurface, tok.Action.DangerSurfaceHover,
+		tok.Action.DangerSurfacePressed, tok.Action.DangerBorder, tok.Action.DangerText,
+		tok.Focus.Ring, tok.Focus.InvalidRing,
+	} {
+		h = stampRecipeColor(h, color)
+	}
 	mixF(tok.Focus.Width)
 	mixF(tok.Focus.CompactWidth)
 	mixSh(tok.Shadow.Subtle)
@@ -241,36 +221,22 @@ func recipeStamp(tok *Tokens) uint64 {
 	mixSh(tok.Shadow.Modal)
 	mixSh(tok.Shadow.LightSubtle)
 	mix(uint64(tok.PanelMaterial) + 16)
-	traits := tok.appearanceTraits()
-	var flags uint64
-	if tok.HighContrast {
-		flags |= 1 << 0
+	// Live roles use raw traits, which can differ from derived traits
+	// after Mode or HighContrast changes on a copied snapshot.
+	mixFlags := func(values ...bool) {
+		var flags uint64
+		for i, on := range values {
+			if on {
+				flags |= 1 << i
+			}
+		}
+		mix(flags)
 	}
-	if tok.ReduceTransparency {
-		flags |= 1 << 1
+	mixFlags(tok.HighContrast, tok.ReduceTransparency, tok.Mode == AppearanceDark, tok.Mode == AppearanceBlack)
+	for _, traits := range [...]AppearanceTraits{tok.appearanceTraits(), tok.Traits} {
+		mixFlags(traits.FlatRestingSurfaces, traits.StrongBorders, traits.StrokeElevation,
+			traits.OpaqueFloating, traits.SuppressShadows, traits.FocusHalo)
 	}
-	if traits.FlatRestingSurfaces {
-		flags |= 1 << 2
-	}
-	if traits.StrongBorders {
-		flags |= 1 << 3
-	}
-	if traits.StrokeElevation {
-		flags |= 1 << 4
-	}
-	if traits.OpaqueFloating {
-		flags |= 1 << 5
-	}
-	if traits.SuppressShadows {
-		flags |= 1 << 8
-	}
-	switch tok.Mode {
-	case AppearanceDark:
-		flags |= 1 << 6
-	case AppearanceBlack:
-		flags |= 1 << 7
-	}
-	mix(flags)
 	return h | 1
 }
 
@@ -412,9 +378,7 @@ func buildRecipes(tok *Tokens, hotMuted, selectedMuted s.Color) Recipes {
 		},
 	}
 
-	if traits.StrokeElevation {
-		r.frames = buildFrames(tok)
-	}
+	r.frames = buildFrames(tok)
 	r.stamp = recipeStamp(tok)
 	buildButtons(tok, &r, disabledState)
 	return r

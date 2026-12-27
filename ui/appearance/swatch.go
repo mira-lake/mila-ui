@@ -6,6 +6,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/themerecipe"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -70,13 +71,6 @@ func candidateTokens(value ui.Reader[theme.AppearanceOptions], mode theme.Appear
 	return r
 }
 
-func resolveSymbolicAccent(cand swatchKey, hc bool, native *ui.Theme) s.Color {
-	if native == nil {
-		native = theme.Resolve(cand.mode, hc).Native
-	}
-	return native.Resolve(cand.accent)
-}
-
 func illustration(height float32, candidate *swatchReader, paint func(*ui.Painter, ui.Rect, *theme.Tokens, bool)) {
 	var previewTokens ui.Reader[*theme.Tokens]
 	opts := readers.Func[theme.AppearanceOptions](func() theme.AppearanceOptions {
@@ -112,14 +106,7 @@ func illustration(height float32, candidate *swatchReader, paint func(*ui.Painte
 		cand := candidate.peek()
 		tok := previewTokens.Peek()
 		if cand.accent.Themed() {
-			hc := cand.highContrast
-			if tok != nil {
-				hc = tok.HighContrast
-			}
-			o := cand.options()
-			o.HighContrast = hc
-			o.Accent = resolveSymbolicAccent(cand, hc, p.Theme())
-			tok = theme.ResolveOptions(o, false)
+			tok = themerecipe.SymbolicSwatch(cand.options(), tok, p.Theme())
 		} else if tok == nil {
 			tok = theme.ResolveOptions(cand.options(), false)
 		}

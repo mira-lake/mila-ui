@@ -17,6 +17,8 @@ controls demonstrated under **Layout, Overlays & Settings → Appearance Setting
    and `Pure Black OLED`. Each 92-DIP window miniature uses cached tokens
    for its mode, preset, `Accent`, `Radius` and `HighContrast`. Light and dark
    cards show the active preset name. The OLED subtitle is `True black`.
+   Symbolic accents follow the outer painter's current palette while the
+   preview keeps its own effective high-contrast setting.
 2. **Preset cards** show paired color orbs and contrast bars in four equal-width
    cards (`radiocard.RadioCards` with `Compact: true`). Light offers `Warm Stone`,
    `Paper Slate`, `Mist Slate` and `Paper Ink`. Dark offers `Warm Charcoal`,
