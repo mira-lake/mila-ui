@@ -26,11 +26,8 @@ func (c *cardContrast) legible(edge, background s.Color) bool {
 func (g *CardGroup) unselectedFills(tok *theme.Tokens) (s.Color, s.Color) {
 	surface := &tok.Surface
 	hover, press := surface.Subtle, surface.Base
-	if hover != surface.Canvas {
-		return hover, press
-	}
 	// Flat surfaces need pointer feedback that keeps the indicator legible.
-	if g.hoverContrast.legible(tok.Border.Control, theme.Composite(surface.Hover, surface.Canvas)) {
+	if hover == surface.Canvas && g.hoverContrast.legible(tok.Border.Control, theme.Composite(surface.Hover, surface.Canvas)) {
 		hover = surface.Hover
 	}
 	if press == surface.Canvas && g.pressContrast.legible(tok.Border.Control, theme.Composite(surface.Pressed, surface.Canvas)) {

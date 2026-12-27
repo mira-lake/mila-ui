@@ -766,6 +766,17 @@ func TestCardStyleUnselectedHoverAndPressAcrossModes(t *testing.T) {
 	}
 }
 
+func TestCardStyleFlatPressWithDistinctHover(t *testing.T) {
+	tok := *theme.Resolve(theme.AppearanceLight, false)
+	tok.Surface.Base = tok.Surface.Canvas
+	tok.Surface.Pressed = tok.Text.Primary
+	var g CardGroup
+	hover, press := g.unselectedFills(&tok)
+	if hover != tok.Surface.Subtle || press != tok.Surface.Pressed {
+		t.Fatalf("hover/press = %v/%v, want %v/%v", hover, press, tok.Surface.Subtle, tok.Surface.Pressed)
+	}
+}
+
 func TestCardStyleFlatSurfaceContrastFallback(t *testing.T) {
 	tok := *theme.Resolve(theme.AppearanceLight, false)
 	tok.Surface.Subtle, tok.Surface.Base = tok.Surface.Canvas, tok.Surface.Canvas
