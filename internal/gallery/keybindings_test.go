@@ -798,3 +798,20 @@ func TestKeybindingsDetailTracksPanelWidth(t *testing.T) {
 	}
 	tt.Key(0, ui.KeyEscape)
 }
+
+func (d *keybindingsDemo) modifiedCount() int {
+	n := 0
+	for _, item := range *d.Items.Get() {
+		if item.isModified() {
+			n++
+		}
+	}
+	return n
+}
+
+func (it *keybindingItem) isModified() bool {
+	if it.Custom {
+		return true
+	}
+	return !it.Chord.Equal(it.Default) || it.Scope != it.DefaultScope
+}

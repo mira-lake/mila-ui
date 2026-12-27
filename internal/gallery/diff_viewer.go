@@ -313,9 +313,6 @@ func diffInline(id string) editor.DiffInline {
 		return editor.DiffInlineWordAlt
 	}
 }
-func renderDiffViewer(i int, d *diffViewerDemo) {
-	renderDiffViewerWithStyle(i, d, codeblock.CodeStyleAuto)
-}
 
 func renderDiffViewerWithStyle(i int, d *diffViewerDemo, globalStyle codeblock.CodeStyle) {
 	c := ui.Current()

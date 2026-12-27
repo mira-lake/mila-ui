@@ -492,3 +492,5 @@ func TestExecutionEffectsReplayButtonScopedInsideTransitionsGroup(t *testing.T) 
 		})
 	}
 }
+
+func (s *toolCallIconSettings) busyIconAccentEnabled() bool { return ui.Untrack(s.readBusyAccent) }

@@ -511,3 +511,22 @@ func TestApplyUpgradeClearsLastFitScaleInCustomAndHeightChange(t *testing.T) {
 		t.Fatalf("ZoomIn after height-only upgrade + Fit yielded %.2f DIPs tall, want %.2f", 1600*layout.Scale, wantFitH)
 	}
 }
+
+func TestInstanceKeyAcrossMountOrderAndReopen(t *testing.T) {
+	var early, late State
+	earlyKey := early.InstanceKey()
+	origin := Origin{Item: "same"}
+	first := early.Open(origin)
+	second := late.Open(origin)
+	lateKey := late.InstanceKey()
+	if earlyKey == "" || lateKey == "" || earlyKey == lateKey || first.Generation == second.Generation {
+		t.Fatalf("shared identity for two viewers: keys %q, %q, requests %v, %v", earlyKey, lateKey, first, second)
+	}
+	early.Dismiss()
+	late.Dismiss()
+	early.Open(origin)
+	late.Open(origin)
+	if early.InstanceKey() != earlyKey || late.InstanceKey() != lateKey || early.IsCurrent(first.Generation) || late.IsCurrent(second.Generation) {
+		t.Fatal("reopening must retain viewer identity and retire both requests")
+	}
+}

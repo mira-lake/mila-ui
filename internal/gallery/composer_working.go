@@ -150,10 +150,6 @@ type composerWorkingMetrics struct {
 	Slot     working.MetricsRef
 }
 
-func (d *composerWorkingSettings) metrics(locale string, ref working.MetricsRef, terminal bool, outcome string, compact bool) composerWorkingMetrics {
-	return d.metricsForTurn(locale, ref, terminal, outcome, compact, false, 0)
-}
-
 func (d *composerWorkingSettings) metricsForTurn(locale string, ref working.MetricsRef, terminal bool, outcome string, compact, fresh bool, tick int) composerWorkingMetrics {
 	normalizedTick := max(0, tick)
 	key := composerWorkingMetricsCacheKey{

@@ -1170,3 +1170,7 @@ func TestMarkdownStream03CompletionCueJumpAndManualScrollBack(t *testing.T) {
 		t.Fatalf("manual scroll back up did not expose %q pill: ok=%v node=%+v", returnLabel, ok, back)
 	}
 }
+
+func renderMarkdownReader(i int, d *markdownReaderDemo, active bool) {
+	renderMarkdownReaderWithStyle(i, d, active, codeblock.CodeStyleAuto)
+}

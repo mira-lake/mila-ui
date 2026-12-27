@@ -1,14 +1,11 @@
 package floatingpanelcore
 
 import (
-	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
-
-var nextKeyToken atomic.Uint64
 
 // Source identifies one host-owned text value edited in a text panel. ID must
 // remain stable across renames; advance Revision whenever the host adopts a new
@@ -75,7 +72,6 @@ func focusCandidateEligible(c FocusCandidate) bool {
 type State struct {
 	Draft string
 
-	keyToken        uint64
 	open            bool
 	closingUntil    time.Time
 	lastAnchor      AnchorSnapshot
@@ -97,15 +93,6 @@ type State struct {
 	pendingCloses   int
 	exitDX          float32
 	exitDY          float32
-}
-
-// EnsureKeyToken allocates and returns a process-unique overlay key token for
-// this panel state.
-func (s *State) EnsureKeyToken() uint64 {
-	if s.keyToken == 0 {
-		s.keyToken = nextKeyToken.Add(1)
-	}
-	return s.keyToken
 }
 
 // IsOpen reports whether the panel is currently open.

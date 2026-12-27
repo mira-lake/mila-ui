@@ -382,11 +382,6 @@ func catalogRowPreviewHeight(entries []CatalogEntry) float32 {
 	return height
 }
 
-func (s *State) renderCatalogCard(e CatalogEntry, cardWidth, previewHeight float32) {
-	s.Browser.LastFrameVisiblePreviews++
-	s.catalogCard(e, func() catalogTile { return catalogTile{width: cardWidth, height: previewHeight} })
-}
-
 func (s *State) catalogCard(e CatalogEntry, tile func() catalogTile) ui.Element {
 	b := &s.Browser
 	if b.VisitedCatalogCards == nil {

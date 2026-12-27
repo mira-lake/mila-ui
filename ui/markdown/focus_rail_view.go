@@ -226,7 +226,6 @@ func FocusRail(state *FocusRailState, o FocusRailOptions, content func(sc *Focus
 	blockSig := st.blockSignal()
 	rangeSig := st.rangeSignal()
 	disabledSig := st.disabledSignal()
-	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
 
 	mount.Bind(st, func(s *FocusRailState) { s.Reset() })
@@ -249,13 +248,11 @@ func FocusRail(state *FocusRailState, o FocusRailOptions, content func(sc *Focus
 		if !alive || disabledSig.Peek() {
 			return true
 		}
-		if reducedReader.Peek() || c.Instant() || winHidden.Peek() || !winActive.Peek() || dis.peek() {
+		a := availability.Peek()
+		if reducedReader.Peek() || c.Instant() || a.Hidden || a.Inactive || dis.peek() {
 			return true
 		}
-		if a := availability.Peek(); !a.BeforeLayout && !a.InView {
-			return true
-		}
-		return false
+		return !a.BeforeLayout && !a.InView
 	}
 
 	st.rail.bindLoop(shouldStopPeek, blockSig, rangeSig)
@@ -265,7 +262,7 @@ func FocusRail(state *FocusRailState, o FocusRailOptions, content func(sc *Focus
 			return
 		}
 		en := !disabledSig.Peek()
-		hidden := winHidden.Peek()
+		hidden := availability.Peek().Hidden
 		if !en || hidden {
 			st.rail.disable(blockSig, rangeSig)
 			hasSnap = false
@@ -326,7 +323,7 @@ func FocusRail(state *FocusRailState, o FocusRailOptions, content func(sc *Focus
 			}),
 		)
 		bodyEl.DrawOver(func(_ *ui.Painter, _ ui.Rect) {
-			if !alive || !bodyEl.Valid() || disabledSig.Peek() || winHidden.Peek() {
+			if !alive || !bodyEl.Valid() || disabledSig.Peek() || availability.Peek().Hidden {
 				return
 			}
 			r := bodyEl.Bounds()
@@ -370,7 +367,7 @@ func FocusRail(state *FocusRailState, o FocusRailOptions, content func(sc *Focus
 			}
 			tok := paintutil.WindowTokens(p, tokens.Peek(), winActive.Peek())
 			col := tok.Text.Primary
-			if dis.peek() || p.Disabled() {
+			if p.Disabled() {
 				col = tok.Disabled.Icon
 			}
 			rtl := dirReader.Peek() == ui.RightToLeft
@@ -397,8 +394,8 @@ func FocusRail(state *FocusRailState, o FocusRailOptions, content func(sc *Focus
 		iv := a.BeforeLayout || a.InView
 		return railWatchSnap{
 			enabled:  !disabledSig.Get(),
-			hidden:   winHidden.Get(),
-			active:   winActive.Get(),
+			hidden:   a.Hidden,
+			active:   !a.Inactive,
 			inView:   iv,
 			disabled: dis.get(),
 			reduced:  reducedReader.Get(),

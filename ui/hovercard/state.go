@@ -1,7 +1,6 @@
 package hovercard
 
 import (
-	"sync/atomic"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -24,8 +23,6 @@ const (
 	// DefaultWarmDelay is the hover intent delay used during a warm handoff (0 switches immediately).
 	DefaultWarmDelay time.Duration = 0
 )
-
-var nextCardToken atomic.Uint64
 
 type scopeCallbacks struct {
 	token           uint64

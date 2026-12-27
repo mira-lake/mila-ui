@@ -194,8 +194,6 @@ func (d *toolCallDemo) stages(locale string, jumpToCases func(), active bool) []
 	return stages
 }
 
-func (d *toolCallDemo) render() { d.renderStage(true) }
-
 func (d *toolCallDemo) renderStage(active bool) {
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(780), style.Gap(18)).Children(func() {
 		route := d.overviewRoute()

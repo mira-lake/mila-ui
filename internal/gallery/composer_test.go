@@ -810,3 +810,8 @@ func TestComposerActionGuardsMidPressDisableFocusAndWindowState(t *testing.T) {
 		t.Fatalf("keyboard activation failed: primary=%d, want 3", focusableClicks)
 	}
 }
+
+func (s *State) renderCatalogCard(e CatalogEntry, cardWidth, previewHeight float32) {
+	s.Browser.LastFrameVisiblePreviews++
+	s.catalogCard(e, func() catalogTile { return catalogTile{width: cardWidth, height: previewHeight} })
+}

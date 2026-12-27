@@ -3,11 +3,9 @@
   "rules": {
     "atomic_identity_counter": {
       "packages": {
-        "internal/uikernel/floatingpanelcore": 1,
-        "internal/uikernel/imagecore": 2,
+        "internal/uikernel/imagecore": 1,
         "ui/codeeditor": 1,
         "ui/filetree": 1,
-        "ui/hovercard": 1,
         "ui/notification": 1,
         "ui/pathpicker": 1,
         "ui/undobutton": 1
@@ -185,20 +183,13 @@
       }
     },
     "draw_boundary_violations": {
-      "packages": {
-        "ui/codeeditor": 1,
-        "ui/filetree": 1,
-        "ui/markdown": 1
-      }
+      "locked_zero": true
     },
     "draw_callback_hot_alloc": {
       "locked_zero": true
     },
     "escaping_tokens_capture": {
-      "packages": {
-        "internal/uishared/overlay": 1,
-        "ui/markdown": 1
-      }
+      "locked_zero": true
     },
     "event_handler_flush": {
       "packages": {
@@ -256,10 +247,7 @@
       "locked_zero": true
     },
     "internal_unused_functions": {
-      "packages": {
-        "internal/uikernel/treetablecore": 1,
-        "internal/uishared/mount": 1
-      }
+      "locked_zero": true
     },
     "manual_watch_diff_boilerplate": {
       "locked_zero": true
@@ -272,9 +260,7 @@
     },
     "no_component_accessibility_prefs": {
       "packages": {
-        "internal/uishared/paintutil": 5,
-        "ui/appearance": 1,
-        "ui/floatingpanel": 1
+        "internal/uishared/paintutil": 4
       }
     },
     "no_component_reduce_motion_field": {
@@ -333,11 +319,7 @@
     },
     "test_only_private_decls": {
       "packages": {
-        "internal/gallery": 30,
-        "internal/uikernel/treetablecore": 1,
-        "internal/uishared/mount": 1,
-        "ui/markdown": 1,
-        "ui/notificationcenter": 2
+        "internal/gallery": 1
       }
     },
     "test_wall_clock_polling": {

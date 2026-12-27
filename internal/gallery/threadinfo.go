@@ -112,11 +112,6 @@ func renderThreadInfo(d *threadInfoModel, height float32) ui.Element {
 		Children(func() { d.overview(false) })
 }
 
-func renderThreadInfoPane(d *threadInfoModel) {
-	d.init()
-	d.overview(true)
-}
-
 // Preview receives the initial width. After layout, bind the frame and panel
 // to the measured space so resizing also works inside a retained document.
 func threadInfoFrame(initial, height float32, baseBorder bool, fit func(float32) float32, panel func(width func() float32)) ui.Element {

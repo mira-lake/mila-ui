@@ -265,7 +265,7 @@ func (m *readerBodyMount) installBlockHook(viewOpts *nativemd.Options) {
 		getRTL = func() bool { return dirReader.Peek() == ui.RightToLeft }
 		getWrapCode = func() bool { return wrapSig.Peek() }
 		getWinActive = func() bool { return winActive.Peek() }
-		getTokens = func() *theme.Tokens { return &presMemo.Peek().tok }
+		getTokens = func() *theme.Tokens { return presMemo.Peek().tok }
 	}
 
 	viewOpts.Block = func(doc *parser.Document, i int) bool {
@@ -464,7 +464,7 @@ func (m *readerBodyMount) bindNativeViewElement(v *nativemd.ViewElement) {
 		}
 		if find.paintActive() && len(st.find.overlayEntries) > 0 {
 			ptok := presMemo.Peek().tok
-			tok := paintutil.WindowTokens(p, &ptok, winActive.Peek())
+			tok := paintutil.WindowTokens(p, ptok, winActive.Peek())
 			st.find.paintOverlayBlocks(
 				p, clipRect(rect, viewportBounds(st.outline.viewportEl, rect)), findCurrentSig.Peek(), findColorsFor(tok),
 				st.Native.Theme, dirReader.Peek() == ui.RightToLeft, wrapSig.Peek(),
