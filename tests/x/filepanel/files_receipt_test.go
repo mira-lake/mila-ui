@@ -184,9 +184,12 @@ func checkDraftAfterSave(t *testing.T, mode, scenario string) {
 		tt.Key(0, ui.KeyBackspace)
 		receipts[0]("2", nil)
 		publish(&filepanel.Document{Path: path, Revision: "2", Content: "B"})
-		if saves != 2 || draft != nil || state.HasUnsavedChanges(path) {
+		if saves != 1 || draft != nil || state.HasUnsavedChanges(path) {
 			t.Fatal("the first receipt should clear the matching draft")
 		}
+		tt.Type("C")
+		tt.Key(ui.Cmd, ui.KeyS)
+		tt.Key(0, ui.KeyBackspace)
 		retained, saved = "B", "BC"
 	} else {
 		tt.Key(ui.Cmd, ui.KeyZ)
@@ -468,15 +471,18 @@ func TestFilesOverlappingSaves(t *testing.T) {
 				if order == "ordered" {
 					ack(0, "z", "submitted")
 				}
-				ack(1, "a", "submittedX")
-				w.expect(t, []string{"submitted", "submittedX", "submittedXY"}, []string{"submitted", "submittedX"})
+				if order == "coalesced" {
+					w.complete[0]("z", nil)
+				}
+				ack(1, "a", "submittedXY")
+				w.expect(t, []string{"submitted", "submittedX", "submittedXY"}, []string{"submitted", "submittedXY"})
 				if order == "ordered" {
 					w.Key(ui.Cmd, ui.KeyZ)
 				} else if err := w.Click("Undo"); err != nil {
 					t.Fatal(err)
 				}
-				if buf.String() != "submittedX" || !buf.CanRedo() || buf.Modified() {
-					t.Fatalf("undo to confirmed content: %q, redo=%t modified=%t", buf.String(), buf.CanRedo(), buf.Modified())
+				if buf.String() != "submittedX" || !buf.CanRedo() || !buf.Modified() {
+					t.Fatalf("undo from coalesced content: %q, redo=%t modified=%t", buf.String(), buf.CanRedo(), buf.Modified())
 				}
 				w.Key(ui.Cmd|ui.Shift, ui.KeyZ)
 				publish("external", "submitted")
@@ -535,11 +541,11 @@ func TestFilesAutoSaveAfterPartialReceipt(t *testing.T) {
 				w.complete[0]("2", nil)
 				publish("2", "B")
 				w.Advance(time.Second)
-				w.expect(t, append(changes, ""), []string{"B", second, ""})
-				w.complete[2]("3", nil)
+				w.expect(t, append(changes, ""), []string{"B", ""})
+				w.complete[1]("3", nil)
 				publish("3", "")
 				w.Advance(time.Second)
-				if w.source.Buffer.Modified() || len(w.saves) != 3 {
+				if w.source.Buffer.Modified() || len(w.saves) != 2 {
 					t.Fatal("empty draft was not confirmed exactly once")
 				}
 			})
@@ -573,7 +579,6 @@ func TestFilesPartialReceiptBeforeSwitch(t *testing.T) {
 					first = complete
 				}
 				if len(saves) == 2 {
-					first("2", nil)
 					data.Set(&filepanel.Data{Document: &filepanel.Document{Path: path, Revision: "2", Content: "B"}})
 				}
 			},
@@ -584,6 +589,10 @@ func TestFilesPartialReceiptBeforeSwitch(t *testing.T) {
 	tt.Key(ui.Cmd, ui.KeyS)
 	tt.Type("C")
 	tt.Key(ui.Cmd, ui.KeyS)
+	if len(saves) != 1 {
+		t.Fatal("overlapping write")
+	}
+	first("2", nil)
 	if state.Code.Buffer.String() != "BC" || !state.Code.Focused() {
 		t.Fatal("synchronous acknowledgement replaced the newer edit")
 	}
@@ -638,9 +647,9 @@ func TestFilesReceiptBeforeReset(t *testing.T) {
 				t.Fatalf("after reset: text=%q modified=%t", buf.String(), buf.Modified())
 			}
 			w.Advance(time.Second)
-			w.expect(t, []string{"B"}, []string{"B", "B"})
+			w.expect(t, []string{"B"}, []string{"B"})
 			buf := w.source.Buffer
-			w.complete[1]("3", nil)
+			w.complete[0]("3", nil)
 			publish("3", "B")
 			if w.source.Buffer == buf {
 				t.Fatal("reset retained a pending receipt")
@@ -660,15 +669,15 @@ func TestFilesSaveDuringComposition(t *testing.T) {
 			w.Compose("preedit", 7)
 			w.complete[0]("2", nil)
 			publish("2", "B")
-			w.complete[1]("3", nil)
-			publish("3", "B")
+			w.complete[0]("3", nil)
+			publish("2", "B")
 			w.Advance(time.Second)
 			if w.source.Buffer != buf || !w.source.Focused() || buf.String() != "Bpreedit" || !buf.Modified() {
 				t.Fatal("repeated save lost or confirmed provisional text")
 			}
 			w.Compose("", 0)
 			w.Advance(time.Second)
-			w.expect(t, []string{"B"}, []string{"B", "B"})
+			w.expect(t, []string{"B"}, []string{"B"})
 			if buf.String() != "B" || buf.Modified() || !buf.CanUndo() {
 				t.Fatal("cancel did not return to the confirmed text")
 			}
@@ -797,6 +806,7 @@ func TestFilesComposingRefreshAndCancel(t *testing.T) {
 	var saves, edits []string
 	opts := filepanel.Options{Width: 760, Prefs: &filepanel.Prefs{TreeClosed: true, AutoSave: true}, OnSave: func(req filepanel.SaveRequest, complete func(string, error)) {
 		saves = append(saves, req.Content)
+		complete("", nil)
 	}, OnChange: func(_, s string) { edits = append(edits, s) }}
 	tt := newFilesTester(t, &state, &data, &opts, theme.AppearanceLight, 760, 600, "en")
 	clickEditorBody(t, tt, doc.Path)

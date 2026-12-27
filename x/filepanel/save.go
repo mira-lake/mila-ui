@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/panelchrome"
@@ -58,8 +59,10 @@ func (t *saveTimer) schedule(c *ui.Context, delay time.Duration, fn func()) {
 type savePipeline struct {
 	updates      *panelchrome.Updates
 	queue        saveQueue
-	nextID, edit uint64
-	syncHost     func(docSyncKey) bool
+	nextID       uint64
+	away         map[string]*saveQueue
+	view         bool
+	source       func(docSyncKey) (*Document, bool)
 	onSaved      func(string, saveAttempt)
 	gate         *overlay.AvailabilityGate
 	timer        saveTimer
@@ -68,9 +71,9 @@ type savePipeline struct {
 	lastAutoSave bool
 }
 
-func (p *savePipeline) bindHost(gate *overlay.AvailabilityGate, updates *panelchrome.Updates, syncHost func(docSyncKey) bool) {
+func (p *savePipeline) bindHost(gate *overlay.AvailabilityGate, updates *panelchrome.Updates, view bool, source func(docSyncKey) (*Document, bool)) {
 	p.updates = updates
-	p.syncHost = syncHost
+	p.view, p.source = view, source
 	p.gate = gate
 	ui.OnCleanup(func() {
 		if p.gate == gate {
@@ -84,8 +87,8 @@ func (p *savePipeline) bindHost(gate *overlay.AvailabilityGate, updates *panelch
 // A retained tab can receive a write result between mounts. Keep only its
 // source check and dirty notification until the last pending request settles.
 func (p *savePipeline) releaseDetached() {
-	if p.gate == nil && len(p.queue.pending) == 0 {
-		p.syncHost = nil
+	if p.gate == nil && p.queue.flight == nil && len(p.away) == 0 {
+		p.source = nil
 		p.updates = nil
 	}
 }
@@ -192,19 +195,31 @@ func (s *State) syncMarkdownBaseline() bool {
 	return syncMarkdownBaseline(&s.Markdown)
 }
 
+func (s *State) saveEditor() saveEditor {
+	return saveEditor{&s.Code, &s.Markdown, &s.fileEdits}
+}
+
 func (s *State) saveDocument(key docSyncKey, send func(SaveRequest, func(string, error))) {
 	if !s.inputPending() {
-		s.save.submit(key, &s.Code, &s.Markdown, send)
+		s.save.submit(key, s.saveEditor(), send)
 	}
 }
 
 func (s *State) draftSubmitted() bool {
 	q := &s.save.queue
-	return q.failed || !s.composing() && q.submitted(&s.Code, &s.Markdown)
+	return q.failed || !s.composing() && q.submitted(s.saveEditor())
 }
 
 func (s *State) inputPending() bool {
 	return s.composing() || s.hasMDSynced && ui.Untrack(func() bool { return s.Markdown.Composing() })
+}
+
+// Source Markdown preserves the original line endings.
+func sourceMarkdown(before editor.Snapshot) string {
+	var b strings.Builder
+	b.Grow(before.Len())
+	_, _ = before.WriteTo(&b)
+	return b.String()
 }
 
 // A receipt moves the baseline even when the user has undone the submitted
@@ -214,11 +229,7 @@ func (s *State) draftAfterSave(saved saveAttempt) func() string {
 	if s.hasMDSynced {
 		var text string
 		if marked {
-			// Source Markdown preserves the original line endings.
-			var b strings.Builder
-			b.Grow(before.Len())
-			_, _ = before.WriteTo(&b)
-			text = b.String()
+			text = sourceMarkdown(before)
 		} else {
 			text = s.Markdown.Markdown()
 		}
@@ -278,7 +289,7 @@ func (s *ViewState) inputPending() bool {
 
 func (s *ViewState) saveDocument(o *ViewOptions, key docSyncKey) {
 	if (key.kind == KindMarkdown || s.Code.Buffer != nil) && !s.inputPending() && s.ownsDocument(o, key) {
-		s.save.submit(key, &s.Code, &s.Markdown, o.OnSave)
+		s.save.submit(key, saveEditor{&s.Code, &s.Markdown, &s.fileEdits}, o.OnSave)
 	}
 }
 
@@ -291,7 +302,7 @@ func (s *ViewState) cancelAutoSave() {
 }
 
 func (s *ViewState) autoSaveReady(key docSyncKey, enabled, canSave, dirty bool) bool {
-	if s.draft != key || s.save.queue.conflictFrom != 0 {
+	if s.draft != key || s.save.queue.conflict != nil {
 		s.save.lastAutoSave = enabled
 		s.save.cancelAutoSave()
 		return false
@@ -300,7 +311,7 @@ func (s *ViewState) autoSaveReady(key docSyncKey, enabled, canSave, dirty bool) 
 }
 
 func (s *ViewState) updateAutoSave(key docSyncKey, dirty, request bool) bool {
-	if s.draft != key || s.save.queue.conflictFrom != 0 {
+	if s.draft != key || s.save.queue.conflict != nil {
 		s.save.cancelAutoSave()
 		return false
 	}

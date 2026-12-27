@@ -2,6 +2,7 @@ package filepanel_test
 
 import (
 	"context"
+	"strconv"
 	"testing"
 	"time"
 
@@ -11,105 +12,185 @@ import (
 
 func TestRepeatedSavePublication(t *testing.T) {
 	for _, surface := range []string{"panel", "view"} {
-		for _, path := range []string{"doc.go", "doc.md"} {
-			for _, scenario := range []string{"first-published-last-canceled", "last-published-earlier-replies", "cancel-before-replies"} {
-				t.Run(surface+"/"+path+"/"+scenario, func(t *testing.T) {
-					view := surface == "view"
-					w := newDraftWindow(t, view, true, path)
-					source, md := &w.panel.Code, &w.panel.Markdown
-					if view {
-						source, md = &w.view.Code, &w.view.Markdown
+		for _, path := range []string{"doc.go", "doc.md", "rich.md"} {
+			for _, name := range []string{"first-published-last-canceled", "last-published-earlier-replies", "cancel-before-replies", "older-during-third", "older-after-second", "rollback-after-second", "rollback-after-fourth"} {
+				t.Run(surface+"/"+path+"/"+name, func(t *testing.T) {
+					w := newDraftWindow(t, surface == "view", true, path)
+					w.save()
+					if name == "cancel-before-replies" {
+						w.replace("C")
+						w.save()
+						w.replace("B")
+						w.save()
+						w.expectWrites(t, 1, "1", "B")
+						w.replies[0]("", context.Canceled)
+						w.Advance(time.Second)
+						w.expectWrites(t, 1, "1", "B")
+						w.save()
+						w.expectWrites(t, 2, "1", "B")
+						return
 					}
-					if path == "doc.md" {
-						source = md.SourceState()
-					}
-					buf := source.Buffer
-					check := func(text string, dirty, paused bool) {
+					check := func(text string, dirty bool) {
 						t.Helper()
 						w.Frame()
-						modified := w.panel.HasUnsavedChanges(path)
-						if view {
-							modified = w.view.HasUnsavedChanges()
+						var value string
+						source, md := &w.view.Code, &w.view.Markdown
+						modified := w.view.HasUnsavedChanges()
+						if surface == "panel" {
+							source, md = &w.panel.Code, &w.panel.Markdown
+							modified = w.panel.HasUnsavedChanges(path)
 						}
-						_, manual := w.AccessByRole(ui.RoleButton, "Save")
-						if buf != source.Buffer || !buf.CanUndo() || buf.String() != text || buf.Modified() != dirty || modified != dirty || manual != paused {
-							t.Fatalf("text %q dirty %v, buffer modified %v, undo %v, manual %v, want %q dirty %v manual %v", buf.String(), modified, buf.Modified(), buf.CanUndo(), manual, text, dirty, paused)
-						}
-					}
-					publish := func(rev, text string) {
-						doc := &filepanel.Document{Path: path, Revision: rev, Content: text}
-						if view {
-							w.doc.Set(doc)
+						if path == "doc.go" {
+							value = source.Buffer.String()
 						} else {
-							w.data.Set(&filepanel.Data{Document: doc})
+							value = md.Markdown()
+						}
+						if value != text || modified != dirty {
+							t.Fatalf("draft = %q, dirty=%v, want %q dirty=%v", value, modified, text, dirty)
+						}
+						if path != "rich.md" {
+							if path == "doc.md" {
+								source = md.SourceState()
+							}
+							if !source.Buffer.CanUndo() || source.Buffer.Modified() != dirty {
+								t.Fatal("lost undo or wrong saved snapshot")
+							}
 						}
 					}
-					write := func(text, base string) {
-						t.Helper()
-						n := len(w.requests)
-						w.save()
-						if len(w.requests) != n+1 || w.requests[n].Content != text || w.requests[n].Revision != base {
-							t.Fatalf("write %d = %+v, want %q on %s", n+1, w.requests[n:], text, base)
-						}
+					check("B", true)
+					if name == "first-published-last-canceled" {
+						w.publish("2", "B")
+						check("B", true)
 					}
-					for i, text := range []string{"B", "C", "B"} {
-						if i > 0 {
-							w.Key(ui.Cmd, ui.KeyA)
-							w.Type(text)
-						}
-						buf.EndGroup()
-						write(text, "1")
-						check(text, true, false)
-					}
-					merged := scenario == "last-published-earlier-replies"
-					earlyCancel := scenario == "cancel-before-replies"
-					version := "2"
-					if merged {
-						version = "4"
-					}
-					publish(version, "B")
-					check("B", true, false)
-					if earlyCancel {
-						w.replies[2]("", context.Canceled)
-						check("B", true, true)
-					}
+					w.replace("C")
+					w.save()
+					w.expectWrites(t, 1, "1", "B")
 					w.replies[0]("2", nil)
-					check("B", false, false)
+					check("C", true)
+					w.expectWrites(t, 2, "2", "C")
+					if name == "rollback-after-second" {
+						w.publish("3", "C")
+						check("C", true)
+					}
 					w.replies[1]("3", nil)
-					check("B", true, earlyCancel)
-					if merged {
-						write("B", "4")
-						check("B", true, false)
-						w.replies[2]("4", nil)
-						check("B", false, false)
-					} else {
-						if !earlyCancel {
-							w.replies[2]("", context.Canceled)
-							check("B", true, true)
-						}
+					check("C", false)
+					w.replace("B")
+					check("B", true)
+					if name == "older-after-second" || name == "rollback-after-second" {
+						w.publish("2", "B")
+						check("B", true)
+					}
+					w.save()
+					w.expectWrites(t, 3, "3", "B")
+					switch name {
+					case "first-published-last-canceled":
+						w.replies[2]("", context.Canceled)
+						check("B", true)
 						w.Advance(time.Second)
-						if len(w.requests) != 3 {
-							t.Fatalf("canceled draft retried automatically: %+v", w.requests)
+						w.expectWrites(t, 3, "3", "B")
+						w.publish("3", "C")
+						check("B", true)
+						w.replace("D")
+						w.Advance(time.Second)
+						w.expectWrites(t, 4, "3", "D")
+						return
+					case "older-during-third":
+						w.publish("2", "B")
+						check("B", true)
+					case "last-published-earlier-replies":
+						w.publish("4", "B")
+						check("B", true)
+					}
+					w.replies[2]("4", nil)
+					check("B", false)
+					w.replies[0]("2", nil)
+					w.replies[1]("3", nil)
+					check("B", false)
+					count := 3
+					if name == "rollback-after-fourth" {
+						w.replace("D")
+						w.save()
+						w.expectWrites(t, 4, "4", "D")
+						w.publish("5", "D")
+						w.Frame()
+						w.replies[3]("5", nil)
+						check("D", false)
+						w.publish("2", "B")
+						w.Frame()
+						w.replies[2]("4", nil)
+						check("D", false)
+						count++
+					}
+					if path == "doc.go" {
+						if surface == "view" {
+							w.view.Code.Buffer.EndGroup()
+						} else {
+							w.panel.Code.Buffer.EndGroup()
 						}
-						w.Type("D")
-						write("BD", "3")
-						check("BD", true, false)
-						publish("3", "C")
-						check("BD", true, false)
+					} else if path == "doc.md" {
+						if surface == "view" {
+							w.view.Markdown.SourceState().Buffer.EndGroup()
+						} else {
+							w.panel.Markdown.SourceState().Buffer.EndGroup()
+						}
 					}
-					buf.EndGroup()
-					w.Type("E")
+					w.replace("end")
 					w.Advance(time.Second)
-					base, text := "3", "BDE"
-					if merged {
-						base, text = "4", "BE"
-					}
-					if len(w.requests) != 5 || w.requests[4].Revision != base || w.requests[4].Content != text {
-						t.Fatalf("auto-save = %+v", w.requests)
-					}
-					check(text, true, false)
+					w.expectWrites(t, count+1, strconv.Itoa(count+1), "end")
 					w.Key(ui.Cmd, ui.KeyZ)
-					check(text[:len(text)-1], !merged, false)
+					w.Frame()
+					if w.dirtyState(surface) {
+						t.Fatal("undo missed last confirmed snapshot")
+					}
+				})
+			}
+		}
+	}
+}
+
+func TestDelayedSaveEcho(t *testing.T) {
+	for _, surface := range []string{"panel", "view"} {
+		for _, path := range []string{"doc.go", "doc.md", "rich.md"} {
+			for _, dirty := range []bool{true, false} {
+				t.Run(surface+"/"+path+"/later-reply-before-earlier-publication/dirty="+strconv.FormatBool(dirty), func(t *testing.T) {
+					w := openDraftWindow(t, surface == "view", true, path, "A")
+					w.replace("B")
+					w.save()
+					w.expectWrites(t, 1, "1", "B")
+					w.replies[0]("2", nil)
+					w.Frame()
+					w.replace("C")
+					w.save()
+					w.expectWrites(t, 2, "2", "C")
+					w.replies[1]("3", nil)
+					w.Frame()
+					if dirty {
+						w.replace("D")
+					}
+					for _, d := range []filepanel.Document{{Revision: "2", Content: "B"}, {Revision: "3", Content: "C"}} {
+						w.publish(d.Revision, d.Content)
+						w.Frame()
+						want := "C"
+						if dirty {
+							want = "D"
+						}
+						var got string
+						if surface == "view" {
+							got = fileViewText(&w.view, path)
+						} else if path == "doc.go" {
+							got = w.panel.Code.Buffer.String()
+						} else {
+							got = w.panel.Markdown.Markdown()
+						}
+						if got != want || w.dirtyState(surface) != dirty {
+							t.Fatalf("publication %s: text %q dirty %v", d.Revision, got, w.dirtyState(surface))
+						}
+					}
+					if !dirty {
+						w.replace("D")
+					}
+					w.Advance(time.Second)
+					w.expectWrites(t, 3, "3", "D")
 				})
 			}
 		}

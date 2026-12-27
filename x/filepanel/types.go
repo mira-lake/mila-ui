@@ -339,15 +339,14 @@ type Options struct {
 	OnDraftChange func(path string, read func() string)
 	// OnLink receives Markdown links for host navigation. With no handler they are inert.
 	OnLink func(target string)
-	// OnSave requests persistence of req.Content against req.Revision.
-	// Check the draft base before writing. Publish snapshots in write order.
-	// For identical overlapping writes, report each new revision in that
-	// order so the editor can identify the publication. Call complete once on the UI
-	// thread with the new revision (empty if unchanged) and nil, or with a
-	// non-nil error to keep the draft and pause auto-save until the next edit
-	// or retry. Returning alone leaves the save pending. Stale replies are ignored.
-	// A matching publication advances the base before completion without
-	// clearing edits. An unrelated revision reloads the Panel document.
+	// OnSave requests a write of req.Content against req.Revision. Check
+	// that base for conflicts. Only one write per document is in flight
+	// in this state. Call complete once on the UI thread. On success pass
+	// the new revision (required if changed) and nil. A non-nil error
+	// pauses auto-save for the failed draft until another edit or retry.
+	// Publish snapshots before or after complete, preferably in order.
+	// A pending auto-save follows its path across tab switches. A new
+	// external revision reloads the Panel once the active write completes.
 	OnSave func(req SaveRequest, complete func(revision string, err error))
 	// OnReadDir forwards lazy directory expansion requests from the embedded FileTree.
 	OnReadDir func(filetree.FileTreeRead)
@@ -398,6 +397,7 @@ func (s *State) retireRoot() {
 		}
 	}
 	s.save.queue = saveQueue{}
+	s.save.away = nil
 	s.save.releaseDetached()
 	s.Tree.CancelReads()
 	s.hasSyncedTree = false

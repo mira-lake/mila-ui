@@ -117,13 +117,15 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 	_, disabledNow := mount.ObserveHostDisabled(root)
 	gate := overlay.TrackAvailability(root, readers.FlagOf(disabledNow), nil)
 	state.reveal.bindHost(c, theme.TokensOf(), gate)
-	state.save.bindHost(gate, &state.updates, func(key docSyncKey) bool {
+	state.save.bindHost(gate, &state.updates, false, func(key docSyncKey) (*Document, bool) {
 		d := panelchrome.PeekPtr(data)
-		if d == nil || state.documentRoot != d.RootPath || !key.matchesDocument(d.Document) {
-			return false
+		if d == nil || state.documentRoot != d.RootPath {
+			return nil, false
 		}
-		state.reconcileSave(d.Document)
-		return true
+		if d.Document == nil || d.Document.Path != key.path {
+			return nil, true
+		}
+		return d.Document, key.matchesDocument(d.Document)
 	})
 	if o.OnDraftChange != nil {
 		state.save.onSaved = func(path string, saved saveAttempt) { o.OnDraftChange(path, state.draftAfterSave(saved)) }
@@ -690,17 +692,17 @@ func prepareFiles(c *ui.Context, state *State, data Data, prefs *Prefs, o Option
 	q := &state.save.queue
 	autoSave := !hidden && !readOnlyOpt && prefs.AutoSave && o.OnSave != nil
 	if data.Document == nil || data.Document.Path != state.lastDocPath {
-		if autoSave && state.outgoingWritable && !state.inputPending() && !state.draftSubmitted() {
-			if len(q.pending) > 0 {
-				state.saveDocument(q.key, o.OnSave)
-			} else if state.save.activeTarget() {
-				state.flushAutoSave(o.OnSave)
-			}
+		flush := autoSave && state.outgoingWritable && !state.inputPending()
+		if flush && q.flight == nil && state.save.activeTarget() {
+			state.flushAutoSave(o.OnSave)
+		}
+		if state.lastDocPath != "" || data.Document != nil && data.Document.Path != q.key.path {
+			state.leave(flush, data.Document == nil)
 		}
 		state.cancelAutoSave()
 	}
 	state.outgoingWritable = data.Document.ready() && !data.Document.ReadOnly && !readOnlyOpt && !data.Document.Binary
-	state.reconcileSave(data.Document)
+	data.Document = state.reconcileSave(data.Document)
 	// A matching save advances the timer's target during reconciliation.
 	if target := state.save.target; state.save.activeTarget() && (!autoSave || !data.Document.ready() ||
 		data.Document.ReadOnly || target.kind != resolveDocumentKind(data.Document) || target.revision != data.Document.Revision) {
@@ -772,12 +774,12 @@ func prepareFiles(c *ui.Context, state *State, data Data, prefs *Prefs, o Option
 	state.save.lastAutoSave = !hidden && prefs.AutoSave && data.Document.ready()
 }
 
-func (s *State) reconcileSave(doc *Document) {
+func (s *State) reconcileSave(doc *Document) *Document {
 	synced := &s.codeSyncedKey
 	if s.hasMDSynced {
 		synced = &s.mdSyncedKey
 	}
-	s.save.reconcile(doc, synced, false)
+	return s.save.reconcile(doc, synced, false)
 }
 
 // Track the commands exposed by the header independently of the editing

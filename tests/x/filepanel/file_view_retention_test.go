@@ -82,8 +82,8 @@ func TestFileViewRetainsSeparateTabDrafts(t *testing.T) {
 			}
 			tt.ClickAt(point)
 			tt.Key(ui.Cmd, ui.KeyZ)
-			if got := fileViewText(&first, path); got != "original\n" {
-				t.Fatalf("undo did not restore the first tab's baseline: %q", got)
+			if got := fileViewText(&first, path); got != source.Peek().Content {
+				t.Fatalf("undo did not adopt the latest clean revision: %q", got)
 			}
 		})
 	}

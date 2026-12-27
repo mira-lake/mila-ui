@@ -9,278 +9,327 @@ import (
 	"github.com/mira-lake/mila-ui/ui/markdowneditor"
 )
 
-// SaveRequest describes one explicit or debounced save from Panel or View.
-// Serialize writes and publish snapshots in write order. If overlapping
-// requests submit identical text, report each new revision in write order.
-// A snapshot with multiple possible sources cannot by itself advance the base.
+// SaveRequest describes one explicit or debounced write. Each Panel or View
+// serializes writes per document and coalesces further requests until completion.
+// Publish snapshots in order when possible. They may precede or follow complete.
 type SaveRequest struct {
 	// ID increases with each attempt within one State or ViewState, even across Reset.
 	ID uint64
 	// Path is the workspace path of the document being saved.
 	Path string
-	// Revision is the version from which the draft derives. Check it against
-	// storage before writing. A conflicting View keeps this base even when
-	// the host publishes a newer version. A snapshot uniquely matching a
-	// pending write advances the base and prevents earlier replies from
-	// rolling it back. Later successes advance it to their non-empty
-	// revision. During a View conflict, a newly submitted save that succeeds
-	// with an empty revision adopts the published version.
+	// Revision is the version from which this draft derives. Check it against
+	// storage before writing to detect conflicts. If writing changes the
+	// version, complete must report the new version.
 	Revision string
 	// Content is the committed UTF-8 text to persist.
 	Content string
 }
 
 type saveAttempt struct {
-	id, edit uint64
 	code     editor.Snapshot
 	markdown string
 	source   *editor.Buffer
 }
 
-func (a *saveAttempt) matches(kind Kind, text string) bool {
-	if kind == KindMarkdown {
-		return a.markdown == text
+type saveEditor struct {
+	code  *editor.State
+	md    *markdowneditor.State
+	edits *fileEdits
+}
+
+// A queued write can become due while the input method is presenting
+// provisional text. Only persist the committed snapshot in that case.
+func (e saveEditor) capture(kind Kind) saveAttempt {
+	code, md := e.code, e.md
+	if before, marked := e.edits.beforeComposition(); marked {
+		a := saveAttempt{code: before, source: code.Buffer}
+		if kind == KindMarkdown {
+			a.source = md.SourceState().Buffer
+			a.markdown = sourceMarkdown(before)
+		}
+		return a
 	}
-	return codechrome.SnapshotTextEquals(a.code, text)
+	if kind != KindMarkdown {
+		return saveAttempt{source: code.Buffer, code: code.Buffer.Snapshot()}
+	}
+	a := saveAttempt{markdown: md.Markdown()}
+	if md.Mode() == markdowneditor.ModeSource {
+		a.source = md.SourceState().Buffer
+		if a.source != nil {
+			a.code = a.source.Snapshot()
+		}
+	}
+	return a
 }
 
-// key tracks the host's published document. base tracks the draft's
-// revision independently of publications and out-of-order completions.
+func (a *saveAttempt) same(kind Kind, b *saveAttempt) bool {
+	if kind == KindMarkdown {
+		return a.markdown == b.markdown
+	}
+	return codechrome.SnapshotsEqual(a.code, b.code)
+}
+
+func (a *saveAttempt) markSaved(kind Kind, md *markdowneditor.State, detached bool) {
+	if a.source != nil {
+		a.source.MarkSavedAt(a.code)
+	}
+	if kind == KindMarkdown && !detached {
+		if !md.Composing() && md.Markdown() == a.markdown {
+			md.MarkSaved()
+		} else {
+			codechrome.SavedMarkdown(md).Set(a.markdown)
+		}
+	}
+}
+
+type saveFlight struct {
+	id uint64
+	saveAttempt
+	latest *Document
+	queued bool
+	// On departure only the final outgoing snapshot is needed. Its receipt
+	// must never mark the editor that later reopens this path.
+	left     bool
+	outgoing *saveAttempt
+}
+
+// key tracks the last observed host revision. Only a completion or an
+// accepted external document can change the draft's base.
 type saveQueue struct {
-	key          docSyncKey
-	base         string
-	reflected    uint64   // highest request ID represented by a host snapshot
-	candidates   []uint64 // possible sources of the current publication, only when ambiguous
-	conflictFrom uint64   // first request eligible to resolve a View conflict, or zero
-	pending      []saveAttempt
-	failed       bool
+	key              docSyncKey
+	base             string
+	owned            []string
+	flight           *saveFlight
+	conflict, reload *Document
+	failed           bool
 }
 
-func (q *saveQueue) reset(key docSyncKey) {
-	*q = saveQueue{key: key, base: key.revision}
+func (q *saveQueue) remember(rev string) {
+	// Bound watcher lag without retaining an unbounded editing history.
+	const limit = 16
+	if len(q.owned) > 0 && q.owned[len(q.owned)-1] == rev {
+		return
+	}
+	if len(q.owned) == limit {
+		copy(q.owned, q.owned[1:])
+		q.owned = q.owned[:limit-1]
+	}
+	q.owned = append(q.owned, rev)
+}
+
+func (q *saveQueue) publish(doc *Document, keepDirty bool) {
+	if !doc.ready() || doc.Revision == q.base || slices.Contains(q.owned, doc.Revision) {
+		return
+	}
+	if keepDirty {
+		q.conflict = doc
+		return
+	}
+	*q = saveQueue{key: q.key, base: doc.Revision, reload: doc}
+}
+
+func (q *saveQueue) observe(doc *Document, keepDirty bool) {
+	if !doc.ready() || q.key.revision == doc.Revision {
+		return
+	}
+	q.key.revision = doc.Revision
+	if q.flight != nil {
+		q.flight.latest = doc
+		return
+	}
+	q.publish(doc, keepDirty)
+}
+
+func (p *savePipeline) reconcile(doc *Document, synced *docSyncKey, dirty bool) *Document {
+	if !doc.ready() {
+		return doc
+	}
+	q := &p.queue
+	key := docSyncKey{path: doc.Path, revision: doc.Revision, kind: resolveDocumentKind(doc)}
+	if key.path != q.key.path || key.kind != q.key.kind {
+		*q = saveQueue{key: key, base: key.revision}
+		if prior := p.away[key.path]; prior != nil {
+			delete(p.away, key.path)
+			if prior.key.kind == key.kind {
+				*q = *prior
+				q.observe(doc, dirty)
+			}
+		}
+		return doc
+	}
+	q.observe(doc, dirty)
+	if q.flight == nil && q.conflict != nil && !dirty {
+		q.publish(q.conflict, false)
+	}
+	if q.reload != nil {
+		doc = q.reload
+		q.reload = nil
+		*synced = docSyncKey{}
+		p.cancelAutoSave()
+	} else {
+		if p.target.path == key.path && p.target.kind == key.kind {
+			p.target = key
+		}
+		if synced.path == key.path && synced.kind == key.kind {
+			*synced = key
+		}
+	}
+	return doc
 }
 
 func (p *savePipeline) edited() {
-	p.edit++
 	if p.queue.failed {
 		p.queue.failed = false
 		p.updates.Refresh()
 	}
 }
 
-func (p *savePipeline) submit(key docSyncKey, code *editor.State, md *markdowneditor.State, send func(SaveRequest, func(string, error))) {
+func (p *savePipeline) submit(key docSyncKey, e saveEditor, send func(SaveRequest, func(string, error))) {
 	p.cancelAutoSave()
 	q := &p.queue
-	if q.key.path != key.path || q.key.kind != key.kind {
-		q.reset(key)
+	if f := q.flight; f != nil {
+		f.queued = true
+		f.outgoing = nil
+		return
 	}
-	retry := q.failed
-	q.failed = false
-	p.nextID++
-	id := p.nextID
-	a := saveAttempt{id: id, edit: p.edit}
-	var text string
-	if key.kind == KindMarkdown {
-		text = readers.UntrackValue(func() string { return md.Markdown() })
-		a.markdown = text
-		if readers.UntrackValue(func() markdowneditor.Mode { return md.Mode() }) == markdowneditor.ModeSource {
-			if a.source = md.SourceState().Buffer; a.source != nil {
-				a.code = a.source.Snapshot()
-			}
-		}
-	} else {
-		a.code = code.Buffer.Snapshot()
+	a := readers.UntrackValue(func() saveAttempt { return e.capture(key.kind) })
+	p.start(q, a, false, e, send)
+}
+
+func (p *savePipeline) start(q *saveQueue, a saveAttempt, left bool, e saveEditor, send func(SaveRequest, func(string, error))) {
+	path := q.key.path
+	text := a.markdown
+	if q.key.kind != KindMarkdown {
 		text = a.code.String()
 	}
-	q.pending = append(q.pending, a)
-	if retry {
+	p.nextID++
+	id := p.nextID
+	req := SaveRequest{ID: id, Path: path, Revision: q.base, Content: text}
+	q.flight = &saveFlight{id: id, saveAttempt: a, left: left}
+	q.remember(q.base)
+	if q.failed {
+		q.failed = false
 		p.updates.Refresh()
 	}
-
-	send(SaveRequest{ID: id, Path: key.path, Revision: q.base, Content: text}, func(revision string, err error) {
-		i := 0
-		for i < len(q.pending) && q.pending[i].id < id {
-			i++
+	send(req, func(revision string, err error) {
+		q := &p.queue
+		if q.flight == nil || q.flight.id != id {
+			q = p.away[path]
 		}
-		if i == len(q.pending) || q.pending[i].id != id {
+		if q == nil || q.flight == nil || q.flight.id != id {
 			return
 		}
 		defer p.releaseDetached()
-		// A host may publish and reply in one UI callback. Reconcile the
-		// live document while the matching request is still in the queue.
-		if p.syncHost == nil || !p.syncHost(q.key) {
-			q.pending = slices.Delete(q.pending, i, i+1)
+		doc, valid := p.source(q.key)
+		if !valid {
+			q.flight = nil
+			delete(p.away, path)
 			return
 		}
-		if len(q.pending) == 0 { // An unrelated publication replaced the editor.
-			return
+		q.observe(doc, false)
+		p.finish(q, q.flight, revision, err, e, send)
+		if q != &p.queue && q.flight == nil {
+			delete(p.away, path)
 		}
-		attempt := q.pending[i]
-		if err != nil {
-			q.pending = slices.Delete(q.pending, i, i+1)
-			q.resolvePublication(id, "", true)
-			if id == p.nextID && attempt.edit == p.edit {
-				q.failed = true
-				p.cancelAutoSave()
-			}
-		} else {
-			q.confirm(i, revision)
-			current := readers.UntrackValue(func() bool { return attempt.markSaved(q.key.kind, code, md) })
-			if current && q.conflictFrom != 0 && id >= q.conflictFrom {
-				q.conflictFrom = 0
-			}
-			// Undo can return to the old baseline while a save is pending.
-			// Recheck that draft on refresh without extending a running timer.
-			if !current && p.lastAutoSave && !p.activeTarget() && !q.failed && q.conflictFrom == 0 && !q.submitted(code, md) {
-				p.target = q.key
-			}
-			if p.onSaved != nil {
-				p.onSaved(q.key.path, attempt)
-			}
-		}
-		p.updates.Refresh()
 	})
 }
 
-// Advance the queue before publishing dirty state to observers.
-func (q *saveQueue) confirm(i int, revision string) {
-	id := q.pending[i].id
-	q.resolvePublication(id, revision, false)
-	clear(q.pending[:i+1])
-	q.pending = q.pending[i+1:]
-	if len(q.pending) == 0 {
-		q.pending = nil
-		q.candidates = nil
-	}
-	switch {
-	case revision != "" && id > q.reflected:
-		q.base = revision
-	case revision == "" && q.conflictFrom != 0 && id >= q.conflictFrom:
-		q.base = q.key.revision
-	}
-}
-
-func (a *saveAttempt) markSaved(kind Kind, code *editor.State, md *markdowneditor.State) bool {
-	if kind != KindMarkdown {
-		code.Buffer.MarkSavedAt(a.code)
-		return !code.Composing() && !code.Buffer.Modified()
-	}
-	// The source buffer may have been replaced during a mode change.
-	if a.source != nil && md.SourceState().Buffer == a.source {
-		a.source.MarkSavedAt(a.code)
-	}
-	if !md.Composing() && md.Markdown() == a.markdown {
-		md.MarkSaved()
-		return true
-	}
-	codechrome.SavedMarkdown(md).Set(a.markdown)
-	return false
-}
-
-func (q *saveQueue) submitted(code *editor.State, md *markdowneditor.State) bool {
-	if len(q.pending) == 0 {
-		return false
-	}
-	latest := &q.pending[len(q.pending)-1]
-	if q.key.kind == KindMarkdown {
-		return latest.markdown == readers.UntrackValue(func() string { return md.Markdown() })
-	}
-	return codechrome.SnapshotsEqual(latest.code, code.Buffer.Snapshot())
-}
-
-// Identical pending writes cannot be distinguished by text. Retain just
-// their IDs until receipts identify which write the publication reflects.
-func (q *saveQueue) matchPublication(text string) bool {
-	var first uint64
-	for i := range q.pending {
-		a := &q.pending[i]
-		if !a.matches(q.key.kind, text) {
-			continue
+func (p *savePipeline) finish(q *saveQueue, f *saveFlight, revision string, err error, e saveEditor, send func(SaveRequest, func(string, error))) {
+	q.flight = nil
+	code, md := e.code, e.md
+	kind := q.key.kind
+	if err == nil {
+		if revision != "" {
+			q.base = revision
+		} else if q.conflict != nil {
+			q.base = q.conflict.Revision
 		}
-		if first == 0 {
-			first = a.id
-			continue
-		}
-		if len(q.candidates) == 0 {
-			q.candidates = append(q.candidates, first)
-		}
-		q.candidates = append(q.candidates, a.id)
+		q.remember(q.base)
+		q.conflict = nil
+		readers.Untrack(func() { f.markSaved(kind, md, f.left) })
 	}
-	if first != 0 && len(q.candidates) == 0 {
-		q.reflect(first)
-	}
-	return first != 0
-}
-
-func (q *saveQueue) reflect(id uint64) {
-	q.reflected = max(q.reflected, id)
-	q.base = q.key.revision
-	q.candidates = nil
-}
-
-// A failed write cannot have published the snapshot. A versioned success
-// either identifies its source or rules out one candidate. An empty success
-// provides no version evidence.
-func (q *saveQueue) resolvePublication(id uint64, revision string, failed bool) {
-	i := slices.Index(q.candidates, id)
-	if i < 0 || !failed && revision == "" {
-		return
-	}
-	if !failed && revision == q.key.revision {
-		q.reflect(id)
-		return
-	}
-	q.candidates = slices.Delete(q.candidates, i, i+1)
-	if len(q.candidates) == 1 {
-		remaining := q.candidates[0]
-		q.candidates = nil
-		// Never restore a version belonging to an already superseded write.
-		for i := range q.pending {
-			if q.pending[i].id == remaining {
-				q.reflect(remaining)
-				break
+	active := q == &p.queue
+	next := f.outgoing
+	var dirty, composing bool
+	if active {
+		readers.Untrack(func() {
+			if kind == KindMarkdown {
+				composing = md.Composing()
+				dirty = md.Dirty()
+			} else {
+				composing = code.Composing()
+				dirty = code.Buffer != nil && code.Buffer.Modified()
 			}
-		}
+			if (f.queued || err != nil && !f.left) && next == nil {
+				a := e.capture(kind)
+				if !a.same(kind, &f.saveAttempt) {
+					if f.queued {
+						next = &a
+					}
+				} else if err != nil && !f.left {
+					q.failed = true
+					p.cancelAutoSave()
+				}
+			}
+		})
 	}
-}
-
-// A publication may precede its completion. Advance the version used for
-// subsequent writes, but only the completion can mark the snapshot saved.
-func (p *savePipeline) reconcile(doc *Document, synced *docSyncKey, retainDirty bool) {
-	q := &p.queue
-	if !doc.ready() {
-		if !q.key.matchesDocument(doc) {
-			*q = saveQueue{}
-		}
-		return
-	}
-	key := docSyncKey{path: doc.Path, revision: doc.Revision, kind: resolveDocumentKind(doc)}
-	if q.key.path != key.path || q.key.kind != key.kind {
-		q.reset(key)
-		return
-	}
-	if key == q.key {
-		return
-	}
-	previous := q.key
-	q.key = key
-	q.candidates = nil
-	// A published version already returned by complete belongs to that
-	// write, even when a later pending write has exactly the same text.
-	if key.revision != q.base && !q.matchPublication(doc.Content) {
-		if !retainDirty {
-			q.reset(key)
+	q.publish(f.latest, p.view && (dirty || composing))
+	if err == nil && active && !f.left && p.onSaved != nil {
+		key, id := q.key, p.nextID
+		p.onSaved(key.path, f.saveAttempt)
+		// The host may have reset the panel or started another write.
+		if q.key != key || p.nextID != id {
 			return
 		}
-		q.conflictFrom = p.nextID + 1
-		p.cancelAutoSave()
 	}
-	if p.target == previous {
-		p.target = key
+	if q.flight == nil && q.reload == nil && q.conflict == nil && !q.failed {
+		if next != nil {
+			if active {
+				p.cancelAutoSave()
+			}
+			p.start(q, *next, f.outgoing != nil, e, send)
+		} else if active && !f.left && dirty && p.lastAutoSave && !p.activeTarget() && !composing {
+			p.target = q.key
+		}
 	}
-	if *synced == previous {
-		*synced = key
+	p.updates.Refresh()
+}
+
+func (s *State) leave(flush, missing bool) {
+	p := &s.save
+	q := &p.queue
+	if f := q.flight; f != nil {
+		if flush || f.queued {
+			a := readers.UntrackValue(func() saveAttempt {
+				return s.saveEditor().capture(q.key.kind)
+			})
+			f.outgoing = nil
+			if !a.same(q.key.kind, &f.saveAttempt) {
+				f.outgoing = &a
+			}
+		}
+		f.left = true
+		f.queued = false
+		if missing {
+			return
+		}
+		if p.away == nil {
+			p.away = make(map[string]*saveQueue)
+		}
+		prior := *q
+		p.away[q.key.path] = &prior
 	}
+	if !missing {
+		*q = saveQueue{}
+	}
+}
+
+func (q *saveQueue) submitted(e saveEditor) bool {
+	if q.flight == nil {
+		return false
+	}
+	a := readers.UntrackValue(func() saveAttempt { return e.capture(q.key.kind) })
+	return q.flight.same(q.key.kind, &a)
 }
 
 func (key docSyncKey) matchesDocument(doc *Document) bool {

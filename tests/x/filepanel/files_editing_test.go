@@ -632,6 +632,7 @@ func TestFilesPanelDebouncedAutoSaveFlushAndCancel(t *testing.T) {
 		OnSave: func(req filepanel.SaveRequest, complete func(string, error)) {
 			p, content := req.Path, req.Content
 			saves = append(saves, saveEvent{p, content})
+			complete("", nil)
 		},
 	}
 	tt := newFilesTester(t, state, &data, &opts, theme.AppearanceDark, 760, 520, "en")
@@ -647,7 +648,6 @@ func TestFilesPanelDebouncedAutoSaveFlushAndCancel(t *testing.T) {
 	if len(saves) != 1 || saves[0].path != "src/a.go" || !strings.Contains(saves[0].content, "// v1") {
 		t.Fatalf("unexpected debounced auto-save events: %+v", saves)
 	}
-	state.Code.Buffer.MarkSaved()
 	tt.Frame()
 
 	// Edit a.go again and switch to b.go before debounce deadline -> flushes a.go first.

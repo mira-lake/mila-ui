@@ -13,7 +13,7 @@ func TestPendingSaveComparisonAllocations(t *testing.T) {
 	var s State
 	b := editor.NewBuffer(strings.Repeat("source\n", 8192))
 	s.Code.Buffer = b
-	s.save.queue = saveQueue{key: docSyncKey{kind: KindCode}, pending: []saveAttempt{{code: b.Snapshot()}}}
+	s.save.queue = saveQueue{key: docSyncKey{kind: KindCode}, flight: &saveFlight{saveAttempt: saveAttempt{code: b.Snapshot()}}}
 	b.Edit(editor.Edit{Start: 10, End: 11, Text: "X"})
 	b.Edit(editor.Edit{Start: 10, End: 11, Text: "r"})
 	if n := testing.AllocsPerRun(20, func() {

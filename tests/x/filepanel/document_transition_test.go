@@ -43,6 +43,10 @@ func TestDocumentTransitionPanel(t *testing.T) {
 					data.Document = &filepanel.Document{Path: "other.go"}
 					state.Refresh()
 					tt.Frame()
+					if len(saved) != 1 {
+						t.Fatal("overlapping departure write")
+					}
+					done("2", nil)
 					if !slices.Equal(saved, []string{"B", "A"}) {
 						t.Fatalf("missing final undo: %q", saved)
 					}

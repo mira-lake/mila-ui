@@ -79,6 +79,9 @@ func renderFileViewMarkdown(
 				state.save.edited()
 			}
 			dirty := syncMarkdownBaseline(&state.Markdown)
+			if !dirty && state.save.queue.conflict != nil {
+				state.Refresh()
+			}
 			if o.OnSave != nil && prefs.AutoSave {
 				state.updateAutoSave(key, dirty, edited)
 			}
@@ -610,6 +613,9 @@ func renderFileViewCodeEditor(
 			if o.OnSave != nil && prefs.AutoSave {
 				state.updateAutoSave(key, buf.Modified(), edited)
 			}
+			if state.save.queue.conflict != nil && !buf.Modified() {
+				state.Refresh()
+			}
 			if edited && o.OnChange != nil {
 				o.OnChange(docPath, buf.String())
 			}
@@ -677,7 +683,7 @@ func prepareFileView(state *ViewState, doc *Document, o ViewOptions) {
 		doc != nil && state.draft.path != doc.Path || ready && state.draft.kind != kind) {
 		state.Reset()
 	} else if rootChanged || scopeChanged {
-		state.save.queue = saveQueue{}
+		state.save.queue.flight = nil
 		state.cancelAutoSave()
 		state.optionsMenuOpen, state.pathMenuOpen = false, false
 		if state.previewKey.active {
@@ -688,11 +694,7 @@ func prepareFileView(state *ViewState, doc *Document, o ViewOptions) {
 	state.documentRoot = rootPath
 	state.scopeKey = o.ScopeKey
 	preserveDraft := ready && ui.Untrack(func() bool { return state.HasUnsavedChanges() })
-	// Defer an unrelated revision until provisional text commits or cancels.
-	// Pending writes must still observe matching publications immediately.
-	if !preserveDraft || !state.inputPending() || len(state.save.queue.pending) != 0 {
-		state.save.reconcile(doc, &state.draft, preserveDraft)
-	}
+	load := state.save.reconcile(doc, &state.draft, preserveDraft)
 	state.reveal.syncDocument(cmp.Or(o.ScopeKey, rootPath), doc, &state.Markdown)
 	if !ready {
 		state.optionsMenuOpen, state.pathMenuOpen = false, false
@@ -723,7 +725,7 @@ func prepareFileView(state *ViewState, doc *Document, o ViewOptions) {
 			state.retainedMDSource = retainedCodePosition{}
 			state.retainedRich = retainedRichPosition{}
 			state.restoreGen++
-			doc.loadMarkdown(&state.Markdown)
+			load.loadMarkdown(&state.Markdown)
 			state.draft = key
 			state.editorChanged()
 			state.cancelAutoSave()
@@ -787,7 +789,7 @@ func prepareFileView(state *ViewState, doc *Document, o ViewOptions) {
 		state.retainedCode = retainedCodePosition{}
 		state.restoreGen++
 		retireEditor(state.codeHandle)
-		state.Code.Buffer = doc.newCodeBuffer()
+		state.Code.Buffer = load.newCodeBuffer()
 		state.draft = key
 		state.editorChanged()
 		state.cancelAutoSave()

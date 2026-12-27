@@ -441,6 +441,7 @@ func TestFileSourceHistoryDuringComposition(t *testing.T) {
 					}
 					w.Advance(time.Second)
 					w.expect(t, []string{"kept"}, []string{"kept"})
+					w.complete[0]("saved", nil)
 					if via == "key" {
 						w.Key(ui.Cmd|ui.Shift, ui.KeyZ)
 					} else if !w.Command("redo") {

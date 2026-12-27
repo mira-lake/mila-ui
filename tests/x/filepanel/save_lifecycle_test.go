@@ -30,7 +30,10 @@ func newSaveWindow(t *testing.T, standalone, auto bool) *saveWindow {
 
 func newDraftWindow(t *testing.T, standalone, auto bool, path string) *saveWindow {
 	t.Helper()
-	w := &saveWindow{root: ui.NewSignal("first"), visible: ui.NewSignal(true), doc: ui.NewSignal(&filepanel.Document{Path: path, Revision: "1"})}
+	return openDraftWindow(t, standalone, auto, path, "")
+}
+func openDraftWindow(t *testing.T, standalone, auto bool, path, initial string) *saveWindow {
+	w := &saveWindow{root: ui.NewSignal("first"), visible: ui.NewSignal(true), doc: ui.NewSignal(&filepanel.Document{Path: path, Revision: "1", Content: initial})}
 	if path == "doc.md" {
 		w.view.Markdown.SetMode(markdowneditor.ModeSource)
 		w.panel.Markdown.SetMode(markdowneditor.ModeSource)
@@ -49,14 +52,16 @@ func newDraftWindow(t *testing.T, standalone, auto bool, path string) *saveWindo
 		}
 		ui.Watch(w.view.HasUnsavedChanges, func(dirty, _ bool) { w.dirty = dirty })
 		ui.Show(w.visible.Get, func() {
-			filepanel.View(&w.view, w.doc, filepanel.ViewOptions{RootPath: w.root.Get, RetainOnUnmount: true, Prefs: prefs, OnSave: save})
+			filepanel.View(&w.view, w.doc, filepanel.ViewOptions{RootPath: w.root.Get, ScopeKey: "workspace", RetainOnUnmount: true, Prefs: prefs, OnSave: save})
 		})
 	}, 760, 560)
 	w.SetLocale("en")
 	w.Frame()
 	clickEditorBody(t, w.Tester, path)
-	w.Type("B")
-	w.Frame()
+	if initial == "" {
+		w.Type("B")
+		w.Frame()
+	}
 	return w
 }
 
@@ -100,9 +105,9 @@ func TestRetainedSaveChecksLiveSource(t *testing.T) {
 			}
 			w.root.Set("first")
 			w.doc.Set(&filepanel.Document{Path: "doc.go", Revision: "1"})
-			w.replies[1]("3", nil)
-			if w.view.HasUnsavedChanges() {
-				t.Fatal("discarding one stale reply removed a valid sibling")
+			w.replies[0]("3", nil)
+			if len(w.requests) != 1 || !w.view.HasUnsavedChanges() {
+				t.Fatal("retired source sent a queued write or accepted duplicate")
 			}
 		})
 	}
@@ -136,9 +141,10 @@ func TestSaveBaseAfterEarlySnapshot(t *testing.T) {
 				w.replies[0]("", context.Canceled)
 			} else {
 				w.replies[0]("", nil)
-				w.Type("C")
 			}
 			w.Frame()
+			clickEditorBody(t, w.Tester, "doc.go")
+			w.Type("C")
 			w.save()
 			if got := w.requests[1].Revision; got != "2" {
 				t.Fatalf("next base = %q, want 2", got)
@@ -180,31 +186,39 @@ func TestPanelFlushSkipsPendingUndo(t *testing.T) {
 }
 
 func TestViewSaveSurvivesExternalRevision(t *testing.T) {
-	w := newSaveWindow(t, true, true)
-	w.save()
-	buf := w.view.Code.Buffer
-	w.doc.Set(&filepanel.Document{Path: "doc.go", Revision: "2", Content: "remote"})
-	w.Frame()
-	w.replies[0]("3", nil)
-	w.Frame()
-	if buf.Modified() || w.view.Code.Buffer != buf || buf.String() != "B" {
-		t.Fatal("external revision invalidated an active draft save")
-	}
-	w.Type("C")
-	w.Advance(time.Second)
-	if len(w.requests) != 1 {
-		t.Fatalf("pre-conflict reply resumed auto-save: %+v", w.requests)
-	}
-	w.save()
-	if len(w.requests) != 2 || w.requests[1].Revision != "3" {
-		t.Fatalf("explicit save lost the accepted base: %+v", w.requests)
-	}
-	w.replies[1]("4", nil)
-	w.Frame()
-	w.Type("D")
-	w.Advance(time.Second)
-	if len(w.requests) != 3 || w.requests[2].Revision != "4" {
-		t.Fatalf("auto-save did not resume after explicit save: %+v", w.requests)
+	for _, mode := range []string{"clean", "edited"} {
+		t.Run(mode, func(t *testing.T) {
+			w := newSaveWindow(t, true, true)
+			w.save()
+			buf := w.view.Code.Buffer
+			w.publish("2", "remote")
+			w.Frame()
+			if mode == "edited" {
+				w.Type("C")
+				w.save()
+			}
+			w.expectWrites(t, 1, "1", "B")
+			w.replies[0]("3", nil)
+			w.Frame()
+			if mode == "clean" {
+				if w.view.Code.Buffer == buf || w.view.Code.Buffer.String() != "remote" || w.view.HasUnsavedChanges() {
+					t.Fatal("clean completion did not adopt external version")
+				}
+				return
+			}
+			if !buf.Modified() || w.view.Code.Buffer != buf || buf.String() != "BC" {
+				t.Fatal("lost newer draft")
+			}
+			w.Advance(time.Second)
+			w.expectWrites(t, 1, "1", "B")
+			w.save()
+			w.expectWrites(t, 2, "3", "BC")
+			w.replies[1]("", nil)
+			w.Frame()
+			w.Type("D")
+			w.Advance(time.Second)
+			w.expectWrites(t, 3, "2", "BCD")
+		})
 	}
 }
 

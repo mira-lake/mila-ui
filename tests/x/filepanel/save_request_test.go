@@ -49,8 +49,10 @@ func TestSaveRequestIdentity(t *testing.T) {
 					id = req.ID
 				}
 				save("B", "1")
-				save("C", "1")
-				save("B", "1")
+				w.complete[0]("first", nil)
+				save("C", "first")
+				w.complete[1]("second", nil)
+				save("B", "second")
 				w.complete[2]("new", nil)
 				w.complete[1]("older", nil)
 				w.complete[0]("", context.Canceled)
@@ -60,7 +62,8 @@ func TestSaveRequestIdentity(t *testing.T) {
 					t.Fatal("late replies replaced the latest confirmation or lost undo")
 				}
 				save("D", "new")
-				save("E", "new")
+				w.complete[3]("next", nil)
+				save("E", "next")
 				w.complete[4]("", context.Canceled)
 				w.complete[3]("next", nil)
 				w.complete[4]("ignored", nil)
@@ -74,8 +77,16 @@ func TestSaveRequestIdentity(t *testing.T) {
 					t.Fatalf("after undo: text=%q dirty=%v, want clean D", w.source.Buffer.String(), dirty())
 				}
 				save("F", "next")
-				save("G", "next")
+				w.Key(ui.Cmd, ui.KeyA)
+				w.Type("G")
+				w.Key(ui.Cmd, ui.KeyS)
+				if len(w.requests) != 6 {
+					t.Fatal("overlapping write")
+				}
 				w.complete[5]("", context.Canceled)
+				if len(w.requests) != 7 || w.requests[6].Revision != "next" || w.requests[6].Content != "G" {
+					t.Fatal("missing queued draft after failure")
+				}
 				w.complete[6]("last", nil)
 				w.Frame()
 				if dirty() {

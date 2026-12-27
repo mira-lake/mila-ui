@@ -2,7 +2,6 @@ package filepanel_test
 
 import (
 	"context"
-	"strconv"
 	"testing"
 	"time"
 
@@ -10,148 +9,272 @@ import (
 	"github.com/mira-lake/mila-ui/x/filepanel"
 )
 
-// Replay each prefix independently so the probe write cannot supersede a
-// pending attempt or resolve a conflict in the next step.
+// A second save is an intent, never an independent write. Each sequence
+// therefore completes the first request before inspecting the next one.
 func TestSaveEventOrder(t *testing.T) {
-	type action func(*saveWindow)
-	type step struct {
-		run             action
-		base            string
-		dirty, conflict bool
-	}
-	save := (*saveWindow).save
-	edit := func(w *saveWindow) { w.Type("C") }
-	reply := func(i int, revision string, err error) action {
-		return func(w *saveWindow) { w.replies[i](revision, err) }
-	}
-	publish := func(revision, text string) action {
-		return func(w *saveWindow) {
-			doc := &filepanel.Document{Path: "doc.go", Revision: revision, Content: text}
-			w.doc.Set(doc)
-			w.data.Set(&filepanel.Data{Document: doc})
-		}
-	}
-	first := step{save, "1", true, false}
-	typing := step{edit, "1", true, false}
-	second := step{save, "1", true, false}
-	ok := reply(0, "2", nil)
-	empty := reply(1, "", nil)
-	fail := reply(1, "", context.Canceled)
-	external := publish("3", "remote")
-	rollback := publish("1", "A")
-	run := func(name string, view bool, steps ...step) {
-		surface := "panel"
-		if view {
-			surface = "view"
-		}
-		t.Run(surface+"/"+name, func(t *testing.T) {
-			for i, want := range steps {
-				t.Run("step-"+strconv.Itoa(i+1), func(t *testing.T) {
-					w := newSaveWindow(t, view, true)
-					for _, event := range steps[:i+1] {
-						event.run(w)
-						w.Frame()
-					}
-					dirty := w.panel.HasUnsavedChanges("doc.go")
-					if view {
-						dirty = w.view.HasUnsavedChanges()
-					}
-					if dirty != want.dirty {
-						t.Errorf("dirty = %v, want %v", dirty, want.dirty)
-					}
-					// A fresh edit clears a failure pause, but not a conflict.
-					clickEditorBody(t, w.Tester, "doc.go")
-					w.Type("x")
-					w.Frame()
-					_, manual := w.AccessByRole(ui.RoleButton, "Save")
-					if manual != want.conflict {
-						t.Errorf("manual save = %v, want conflict %v", manual, want.conflict)
-					}
-					n := len(w.requests)
-					if want.conflict {
-						w.Advance(time.Second)
-						if len(w.requests) != n {
-							t.Errorf("conflict allowed automatic write: %+v", w.requests[n:])
-							return
-						}
-					}
-					w.save()
-					if len(w.requests) != n+1 || w.requests[n].Revision != want.base {
-						t.Fatalf("next write = %+v, want base %q", w.requests[n:], want.base)
+	for _, tc := range []struct {
+		name                string
+		edit, before, after bool
+	}{
+		{"empty-reply-after-newer-host", false, false, false},
+		{"conflict-rollback", true, true, false},
+		{"external-after-reply-next-frame", true, false, false},
+		{"external-after-reply-same-frame", true, false, true},
+		{"external-before-reply-same-frame", false, true, true},
+		{"edit-during-conflict-retry", true, false, false},
+		{"matched-publication-during-conflict", true, true, false},
+		{"rejected-conflict-retry", true, false, false},
+	} {
+		t.Run("view/"+tc.name, func(t *testing.T) {
+			w := newSaveWindow(t, true, true)
+			w.save()
+			if tc.edit {
+				w.Type("C")
+				w.Frame()
+			}
+			finish := func() { w.replies[0]("2", nil) }
+			publish := func() { w.publish("3", "remote") }
+			if tc.name == "empty-reply-after-newer-host" {
+				finish()
+				w.Frame()
+				w.Type("C")
+				w.save()
+				w.expectWrites(t, 2, "2", "BC")
+				publish()
+				w.Frame()
+				w.replies[1]("", nil)
+				w.Frame()
+				if w.view.Code.Buffer.String() != "remote" || w.view.HasUnsavedChanges() {
+					t.Fatal("clean view missed publication")
+				}
+				return
+			}
+			if tc.name == "conflict-rollback" {
+				publish()
+				w.Frame()
+				w.publish("1", "")
+				w.Frame()
+				finish()
+				w.Frame()
+				w.Advance(time.Second)
+				w.expectWrites(t, 2, "2", "BC")
+				return
+			}
+			if tc.after {
+				w.ctx.Post(func() {
+					if tc.before {
+						publish()
+						finish()
+					} else {
+						finish()
+						publish()
 					}
 				})
+			} else if tc.before {
+				publish()
+				w.Frame()
+				w.publish("4", "BC")
+				w.Frame()
+				finish()
+			} else {
+				finish()
+				w.Frame()
+				publish()
+			}
+			w.Frame()
+			if !tc.edit {
+				if w.view.Code.Buffer.String() != "remote" || w.view.HasUnsavedChanges() {
+					t.Fatal("clean view did not reload")
+				}
+				return
+			}
+			w.Advance(time.Second)
+			w.expectWrites(t, 1, "1", "B")
+			w.save()
+			w.expectWrites(t, 2, "2", "BC")
+			if tc.name == "rejected-conflict-retry" {
+				w.replies[1]("", context.Canceled)
+				w.Advance(time.Second)
+				w.expectWrites(t, 2, "2", "BC")
+				w.save()
+				w.expectWrites(t, 3, "2", "BC")
+			}
+			if tc.name == "edit-during-conflict-retry" {
+				w.Type("D")
+			}
+			n := len(w.requests)
+			w.replies[n-1]("", nil)
+			w.Frame()
+			w.Type("X")
+			w.Advance(time.Second)
+			base, text := "3", "BCX"
+			if tc.before {
+				base = "4"
+			}
+			if tc.name == "edit-during-conflict-retry" {
+				text = "BCDX"
+			}
+			w.expectWrites(t, n+1, base, text)
+		})
+	}
+	for _, surface := range []string{"panel", "view"} {
+		for _, tc := range []struct {
+			name, version string
+			fail          bool
+		}{
+			{"merged-before-older-empty", "", false},
+			{"merged-before-older-failure", "", true},
+			{"merged-before-older-pending", "3", false},
+			{"merged-before-older-version", "3", false},
+			{"merged-and-empty-same-frame", "", false},
+			{"duplicate-text-coalesces", "", false},
+			{"duplicate-cancel-leaves-one", "", true},
+			{"first-snapshot-second-reply", "3", false},
+			{"failure-then-merged", "3", false},
+			{"external-rollback-version", "3", false},
+			{"external-rollback-empty", "", false},
+			{"external-rollback-failure", "", true},
+		} {
+			t.Run(surface+"/"+tc.name, func(t *testing.T) {
+				w := newSaveWindow(t, surface == "view", false)
+				w.save()
+				duplicate := tc.name == "duplicate-text-coalesces" || tc.name == "duplicate-cancel-leaves-one"
+				if !duplicate {
+					w.Type("C")
+				}
+				w.save()
+				w.expectWrites(t, 1, "1", "B")
+				if duplicate {
+					var err error
+					if tc.fail {
+						err = context.Canceled
+					}
+					w.replies[0]("2", err)
+					w.Frame()
+					w.expectWrites(t, 1, "1", "B")
+					if w.dirtyState(surface) == tc.fail {
+						return
+					}
+					t.Fatal("duplicate save changed acknowledgment")
+				}
+				base := "2"
+				switch tc.name {
+				case "external-rollback-version", "external-rollback-empty", "external-rollback-failure":
+					w.publish("remote", "other")
+					w.Frame()
+					w.publish("1", "")
+					w.Frame()
+				case "failure-then-merged":
+					base = "1"
+				default:
+					w.publish("2", "B")
+					w.Frame()
+				}
+				if base == "1" {
+					w.replies[0]("", context.Canceled)
+				} else {
+					w.replies[0]("2", nil)
+				}
+				w.Frame()
+				w.expectWrites(t, 2, base, "BC")
+				if tc.name == "merged-before-older-pending" {
+					w.Type("D")
+					w.save()
+					w.expectWrites(t, 2, base, "BC")
+				}
+				finish := func() {
+					w.replies[0]("ignored", nil)
+					if tc.fail {
+						w.replies[1]("", context.Canceled)
+					} else {
+						w.replies[1](tc.version, nil)
+					}
+				}
+				if tc.name == "merged-and-empty-same-frame" {
+					w.ctx.Post(func() { w.publish("2", "BC"); finish() })
+				} else {
+					finish()
+				}
+				w.Frame()
+				if tc.name == "merged-before-older-pending" {
+					w.expectWrites(t, 3, "3", "BCD")
+					return
+				}
+				if tc.version != "" {
+					base = tc.version
+				}
+				if w.dirtyState(surface) != tc.fail {
+					t.Fatal("wrong saved baseline")
+				}
+				w.Type("X")
+				w.save()
+				w.expectWrites(t, 3, base, "BCX")
+			})
+		}
+	}
+}
+
+func (w *saveWindow) dirtyState(surface string) bool {
+	if surface == "view" {
+		return w.view.HasUnsavedChanges()
+	}
+	return w.panel.HasUnsavedChanges(w.doc.Peek().Path)
+}
+
+func TestSaveConflictAfterUndo(t *testing.T) {
+	for _, path := range []string{"doc.go", "doc.md", "rich.md"} {
+		t.Run(path, func(t *testing.T) {
+			w := newDraftWindow(t, true, true, path)
+			w.publish("2", "remote")
+			w.Frame()
+			w.Key(ui.Cmd, ui.KeyZ)
+			w.Frame()
+			w.Frame()
+			if w.view.HasUnsavedChanges() || fileViewText(&w.view, path) != "remote" {
+				t.Fatalf("after undo: %q", fileViewText(&w.view, path))
 			}
 		})
 	}
+}
 
-	run("empty-reply-after-newer-host", true, first,
-		step{ok, "2", false, false}, step{edit, "2", true, false}, step{save, "2", true, false},
-		step{external, "2", true, true}, step{empty, "2", false, true},
-		step{edit, "2", true, true}, step{save, "2", true, true}, step{reply(2, "", nil), "3", false, false})
-	run("conflict-rollback", true, first, step{publish("2", "remote"), "1", true, true},
-		step{rollback, "1", true, true}, step{ok, "2", false, true})
-	run("external-after-reply-next-frame", true, first, typing, step{ok, "2", true, false},
-		step{save, "2", true, false}, step{external, "2", true, true}, step{empty, "2", false, true})
-	run("external-after-reply-same-frame", true, first, typing,
-		step{func(w *saveWindow) { w.ctx.Post(func() { ok(w); external(w) }) }, "2", true, true},
-		step{func(w *saveWindow) { w.view.Refresh() }, "2", true, true})
-	run("external-before-reply-same-frame", true, first,
-		step{func(w *saveWindow) { w.ctx.Post(func() { external(w); ok(w) }) }, "2", false, true})
-	run("edit-during-conflict-retry", true, first, typing, step{ok, "2", true, false},
-		step{external, "2", true, true}, step{save, "2", true, true}, step{edit, "2", true, true},
-		step{empty, "3", true, true}, step{save, "3", true, true}, step{reply(2, "4", nil), "4", false, false})
-
-	run("matched-publication-during-conflict", true, first, typing, second,
-		step{external, "1", true, true}, step{publish("4", "BC"), "4", true, true},
-		step{ok, "4", true, true}, step{empty, "4", false, true})
-	run("rejected-conflict-retry", true, first, step{external, "1", true, true},
-		step{save, "1", true, true}, step{fail, "1", true, true},
-		step{save, "1", true, true}, step{reply(2, "", nil), "3", false, false})
-
-	for _, view := range []bool{false, true} {
-		merged := step{publish("3", "BC"), "3", true, false}
-		older := step{ok, "3", true, false}
-		for _, tc := range []struct {
-			name string
-			next step
-		}{
-			{"merged-before-older-empty", step{empty, "3", false, false}},
-			{"merged-before-older-failure", step{fail, "3", true, false}},
-			{"merged-before-older-pending", step{save, "3", true, false}},
-			{"merged-before-older-version", step{reply(1, "2", nil), "3", false, false}},
-		} {
-			run(tc.name, view, first, typing, second, merged, older, tc.next)
-		}
-		run("merged-and-empty-same-frame", view, first, typing, second, typing,
-			step{func(w *saveWindow) { w.ctx.Post(func() { merged.run(w); empty(w) }) }, "3", true, false})
-		run("duplicate-text-uses-highest-id", view, first, second,
-			step{publish("3", "B"), "1", true, false}, step{ok, "3", false, false},
-			step{reply(1, "3", nil), "3", false, false})
-		run("duplicate-cancel-leaves-one", view, first, second,
-			step{publish("3", "B"), "1", true, false}, step{fail, "3", true, false})
-		run("first-snapshot-second-reply", view, first, typing, second,
-			step{publish("2", "B"), "2", true, false}, step{reply(1, "3", nil), "3", false, false}, step{ok, "3", false, false})
-		run("failure-then-merged", view, first, typing, second,
-			step{reply(0, "", context.Canceled), "1", true, false}, merged, step{empty, "3", false, false})
-		for _, tc := range []struct {
-			name   string
-			result action
-			base   string
-			dirty  bool
-		}{
-			{"version", reply(1, "4", nil), "4", false},
-			{"empty", empty, "1", false},
-			{"failure", fail, "1", true},
-		} {
-			remote := step{external, "3", false, false}
-			back := step{rollback, "1", false, false}
-			last := step{tc.result, "1", false, false}
-			if view {
-				remote = step{external, "1", true, true}
-				back = step{rollback, "1", true, true}
-				last = step{tc.result, tc.base, tc.dirty, true}
-			}
-			run("external-rollback-"+tc.name, view, first, typing, second, remote, back, last)
+// Even if an external document contains exactly the queued draft, its
+// revision cannot acknowledge a write that has not been dispatched.
+func TestSaveMergedPublicationBeforeFirstReply(t *testing.T) {
+	for _, surface := range []string{"panel", "view"} {
+		for _, path := range []string{"doc.go", "doc.md", "rich.md"} {
+			t.Run(surface+"/"+path, func(t *testing.T) {
+				w := newDraftWindow(t, surface == "view", true, path)
+				w.save()
+				w.replace("BC")
+				w.save()
+				d := &filepanel.Document{Path: path, Revision: "3", Content: "BC"}
+				w.doc.Set(d)
+				w.data.Set(&filepanel.Data{Document: d})
+				w.Frame()
+				w.expectWrites(t, 1, "1", "B")
+				w.replies[0]("2", nil)
+				w.Frame()
+				w.Advance(time.Second)
+				w.expectWrites(t, 1, "1", "B")
+				if w.dirtyState(surface) != (surface == "view") {
+					t.Fatal("same text was treated as a receipt")
+				}
+				if surface == "view" {
+					w.save()
+					w.expectWrites(t, 2, "2", "BC")
+					w.replies[1]("", nil)
+					w.Frame()
+				} else {
+					clickEditorBody(t, w.Tester, path)
+				}
+				w.replace("D")
+				w.Advance(time.Second)
+				count := 2
+				if surface == "view" {
+					count++
+				}
+				w.expectWrites(t, count, "3", "D")
+			})
 		}
 	}
 }
