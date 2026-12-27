@@ -265,13 +265,6 @@ func activeOwnersRaw(c *ui.Context, typ reflect.Type, create bool) (*windowOwner
 	return wo, active
 }
 
-func windowRegistryCount() int {
-	windowsMu.Lock()
-	n := len(windows)
-	windowsMu.Unlock()
-	return n
-}
-
 type rawBinding struct {
 	wp       weak.Pointer[ui.Context]
 	wo       *windowOwners

@@ -3,6 +3,7 @@ package pathpicker
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -34,36 +35,29 @@ type binding struct {
 }
 
 type gate struct {
-	c                  *ui.Context
-	host               ui.Element
-	tokens             ui.Reader[*theme.Tokens]
-	effDis             ui.Reader[bool]
-	disProbe           ui.Element
-	layoutDisabled     ui.Reader[ui.Size]
-	visible            ui.Reader[bool]
-	offscreenConfirmed *ui.Signal[bool]
-	seenVisible        bool
-	offscreenQueued    bool
-	alive              bool
+	c              *ui.Context
+	host           ui.Element
+	tokens         ui.Reader[*theme.Tokens]
+	effDis         ui.Reader[bool]
+	disProbe       ui.Element
+	layoutDisabled ui.Reader[ui.Size]
+	availability   *overlay.AvailabilityGate
+	alive          bool
 }
 
 func mountGate(host ui.Element) *gate {
 	c := ui.Current()
-	// Register InView before Size so MyGo delivers initial visibility ahead of
-	// layout size on Frame 1, and guard Frame 1 with a post recheck in case an
-	// outer Size reader already ran earlier in the window.
-	visible := host.InView(ui.InViewOptions{})
+	availability := overlay.TrackAvailability(host, nil, nil)
 	disProbe, _ := paintutil.PassiveLeaf(host, paintutil.WatchDisabledStyle)
 	g := &gate{
-		c:                  c,
-		host:               host,
-		tokens:             paintutil.ObserveTheme(host),
-		effDis:             paintutil.EffectiveDisabled(host),
-		disProbe:           disProbe,
-		layoutDisabled:     disProbe.Size(),
-		visible:            visible,
-		offscreenConfirmed: ui.NewSignal(false),
-		alive:              true,
+		c:              c,
+		host:           host,
+		tokens:         paintutil.ObserveTheme(host),
+		effDis:         paintutil.EffectiveDisabled(host),
+		disProbe:       disProbe,
+		layoutDisabled: disProbe.Size(),
+		availability:   availability,
+		alive:          true,
 	}
 	ui.OnCleanup(func() {
 		g.alive = false
@@ -88,7 +82,11 @@ func (g *gate) disabledSync() bool {
 }
 
 func (g *gate) blocked() bool {
-	return !g.alive || !g.host.Valid() || g.c.WindowHidden().Peek() || g.disabledSync() || (!g.visible.Peek() && g.host.LayoutBounds().H > 0)
+	if !g.alive || !g.host.Valid() {
+		return true
+	}
+	a := g.availability.Peek()
+	return a.Hidden || g.disabledSync() || (!a.InView && g.host.LayoutBounds().H > 0)
 }
 
 func (g *gate) unavailable() bool {
@@ -96,37 +94,8 @@ func (g *gate) unavailable() bool {
 		return true
 	}
 	dis := g.effDis.Get() || g.layoutDisabled.Get().Width > 0
-	if g.c.WindowHidden().Get() || (dis && g.disabledSync()) {
-		return true
-	}
-	vis := g.visible.Get()
-	if vis {
-		g.seenVisible = true
-		if g.offscreenConfirmed.Peek() {
-			g.offscreenConfirmed.Set(false)
-		}
-		return false
-	}
-	hasHeight := g.host.Size().Get().Height > 0
-	if !hasHeight {
-		return false
-	}
-	if g.seenVisible || g.offscreenConfirmed.Get() {
-		return true
-	}
-	if !g.offscreenQueued {
-		g.offscreenQueued = true
-		g.c.Post(func() {
-			g.offscreenQueued = false
-			if !g.alive || !g.host.Valid() {
-				return
-			}
-			if !g.visible.Peek() && g.host.Size().Peek().Height > 0 {
-				g.offscreenConfirmed.Set(true)
-			}
-		})
-	}
-	return false
+	a := g.availability.Get()
+	return a.Hidden || (dis && g.disabledSync()) || (!a.BeforeLayout && !a.InView && g.host.Size().Get().Height > 0)
 }
 
 type view struct {

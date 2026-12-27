@@ -27,7 +27,7 @@ type markdownStyleKey struct {
 
 type resolvedReaderPresentation struct {
 	app        *theme.Appearance
-	tok        theme.Tokens
+	tok        *theme.Tokens
 	theme      *nativemd.Theme
 	body       float32
 	customMax  bool
@@ -57,22 +57,21 @@ func (st *State) seedPresentation(p *resolvedReaderPresentation) {
 func (d *readerBodyDeps) presentation(alive *bool) ui.Reader[*resolvedReaderPresentation] {
 	// An exiting reader can still paint. Keep its last presentation without
 	// letting late style updates write through to the new owner's cache.
-	var current *resolvedReaderPresentation
 	return readers.MemoFunc(func() *resolvedReaderPresentation {
-		if *alive {
-			p := d.st.resolvePresentation(
-				d.parentTokens.Get(),
-				d.st.effectiveStyle(d.o.Style),
-				d.st.effectiveColorMode(d.o.ColorMode),
-				d.o.BodySize,
-				d.o.Theme,
-			)
-			if current == nil || current.theme != p.theme {
-				current = &p
-			}
+		if !*alive {
+			return nil
 		}
-		return current
-	}, func(a, b *resolvedReaderPresentation) bool { return a == b })
+		p := d.st.resolvePresentation(
+			d.parentTokens.Get(),
+			d.st.effectiveStyle(d.o.Style),
+			d.st.effectiveColorMode(d.o.ColorMode),
+			d.o.BodySize,
+			d.o.Theme,
+		)
+		return &p
+	}, func(prev, next *resolvedReaderPresentation) bool {
+		return next == nil || prev != nil && prev.theme == next.theme
+	})
 }
 
 func (st *State) resolvePresentation(
@@ -129,7 +128,7 @@ func (st *State) resolvePresentation(
 	}
 
 	if st.theme != nil && key == st.key && st.local.Theme != nil {
-		return st.cachedPresentation(st.local.Tokens())
+		return st.cachedPresentation(st.local.TokensPtr())
 	}
 
 	canvas := parent
@@ -143,7 +142,7 @@ func (st *State) resolvePresentation(
 
 	st.local = app
 	st.local.Theme = face
-	tok := st.local.Tokens()
+	tok := st.local.TokensPtr()
 
 	codeColors := editorThemeToCodeColors(syntax)
 
@@ -187,7 +186,7 @@ func (st *State) resolvePresentation(
 	return st.cachedPresentation(tok)
 }
 
-func (st *State) cachedPresentation(tok theme.Tokens) resolvedReaderPresentation {
+func (st *State) cachedPresentation(tok *theme.Tokens) resolvedReaderPresentation {
 	app := st.local
 	return resolvedReaderPresentation{
 		app:        &app,
@@ -196,6 +195,6 @@ func (st *State) cachedPresentation(tok theme.Tokens) resolvedReaderPresentation
 		body:       st.key.body,
 		customMax:  st.key.hasCustom && st.key.custom.TableMaxColumn > 0,
 		colorMode:  st.key.colorMode,
-		findColors: findColorsFor(&tok),
+		findColors: findColorsFor(tok),
 	}
 }

@@ -637,3 +637,20 @@ func TestThreadInfoSingleStagePagesCompactHeaderAndNarrowWidth(t *testing.T) {
 		}
 	}
 }
+
+func renderThreadInfoPane(d *threadInfoModel) {
+	d.init()
+	d.overview(true)
+}
+
+func threadInfoComparisonLabel(language, ref string) string {
+	return fmt.Sprintf(threadInfoText(language, "AheadBehind"), len(threadInfoCommits), threadInfoComparison.Behind, ref+" · "+threadInfoComparison.Revision)
+}
+
+func threadInfoFileTotals(files []threadInfoFile) (added, deleted uint64) {
+	for _, file := range files {
+		added += file.Added
+		deleted += file.Deleted
+	}
+	return added, deleted
+}

@@ -17,6 +17,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/x/composer"
 	"github.com/mira-lake/mila-ui/x/contextmeter"
+	"github.com/mira-lake/mila-ui/x/working"
 )
 
 func TestComposerConversationMergedQueueFeedback(t *testing.T) {
@@ -793,4 +794,8 @@ func TestComposerConversationReservesFeedbackHeight(t *testing.T) {
 			}
 		})
 	}
+}
+
+func (d *composerWorkingSettings) metrics(locale string, ref working.MetricsRef, terminal bool, outcome string, compact bool) composerWorkingMetrics {
+	return d.metricsForTurn(locale, ref, terminal, outcome, compact, false, 0)
 }

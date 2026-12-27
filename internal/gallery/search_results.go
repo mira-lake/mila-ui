@@ -259,13 +259,6 @@ func (d *searchResultsDemo) open(result searchresults.Result) {
 	d.FocusSource = true
 	d.Opened.Set(doc)
 }
-func renderSearchResults(d *searchResultsDemo, width float32, reduced bool) {
-	var policy ui.Reader[bool]
-	if reduced {
-		policy = ui.NewSignal(true)
-	}
-	renderSearchResultsWithStyle(d, width, policy, codeblock.CodeStyleAuto, nil)
-}
 
 func renderSearchResultsWithStyle(d *searchResultsDemo, width float32, reduced ui.Reader[bool], staticStyle codeblock.CodeStyle, liveStyle func() codeblock.CodeStyle) {
 	c := ui.Current()

@@ -55,7 +55,7 @@ func TestStatusIndicatorGalleryRouteControlsAndUsage(t *testing.T) {
 					lastY, left = r.Y, r.X
 				}
 			}
-			detail, reading, isReading := s.activeDocumentContent()
+			detail, reading, isReading := s.entryContent(catalogEntry(s.Page))
 			for _, section := range documentOutline(detail, reading, isReading) {
 				if width < 1200 {
 					mustClick(t, tt, "On this page")

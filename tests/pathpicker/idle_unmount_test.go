@@ -105,3 +105,21 @@ func TestPathPickerZeroIdleRepaintsAndCleanUnmount(t *testing.T) {
 		dialogState.Close()
 	})
 }
+
+func TestDisabledBrowserSettlesAfterPaint(t *testing.T) {
+	state := pathpicker.NewState("~/workspaces")
+	t.Cleanup(state.Close)
+	disabled := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		ui.Column().Disabled(disabled.Get).Style(s.Size(s.Fill)).Children(func() {
+			pathpicker.Browser(state, pathpicker.Options{OnLoadDirectory: newFakeFS().load(state)})
+		})
+	}, testkit.WithSize(760, 520))
+	testkit.Settle(t, h, 120)
+	disabled.Set(true)
+	h.Frame()
+	h.Frame()
+	if h.FrameRequested() || h.Timers() != 0 {
+		t.Fatalf("disabled browser did not settle: frame=%v timers=%d", h.FrameRequested(), h.Timers())
+	}
+}

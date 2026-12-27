@@ -107,3 +107,7 @@ func TestRegistryIdentityAndCompatibility(t *testing.T) {
 		}
 	}
 }
+
+func (e CatalogEntry) hasRenderer() bool {
+	return e.customRender != nil || e.sections != nil
+}

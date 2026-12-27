@@ -31,10 +31,6 @@ type CatalogEntry struct {
 	readingSections                    func(*State) []documentReadingSection
 }
 
-func (e CatalogEntry) hasRenderer() bool {
-	return e.customRender != nil || e.sections != nil
-}
-
 func (e CatalogEntry) render(s *State, z demoSize) {
 	if e.customRender != nil {
 		e.customRender(s, z)

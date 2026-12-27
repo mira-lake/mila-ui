@@ -497,3 +497,7 @@ func TestMessageImagesReplyIsCompleteMarkdown(t *testing.T) {
 		}
 	}
 }
+
+func renderMessageImages(d *messageImagesDemo) {
+	renderMessageImagesWithStyle(d, codeblock.CodeStyleAuto, nil, d.navigation)
+}

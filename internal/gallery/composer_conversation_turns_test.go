@@ -609,3 +609,23 @@ func TestComposerConversationQueueCopyMatchesPillSemantics(t *testing.T) {
 		t.Fatalf("en queue description contradicts pill semantics: %q", en)
 	}
 }
+
+func (s *State) moduleSectionActive(modKey, entryID string) bool {
+	if s.Mode != "module" || s.Browser.OriginalSizeOpen || s.Browser.Module != modKey {
+		return false
+	}
+	d := s.Browser.ModuleDocuments[modKey]
+	if d == nil {
+		return false
+	}
+	entries := browserModuleEntries(modKey)
+	if len(entries) != len(d.moduleSections) {
+		return false
+	}
+	for i, entry := range entries {
+		if entry.ID == entryID {
+			return d.moduleSections[i].active
+		}
+	}
+	return false
+}

@@ -364,7 +364,7 @@ func TestToolCallPrefsPropagateAcrossPages(t *testing.T) {
 
 func categoryColor(t *testing.T, s *toolCallIconSettings, native *ui.Theme, id string) style.Color {
 	var ink style.Color
-	newGalleryTester(t, func() { c := ui.Current(); c.SetTheme(native); ink = s.colorForCategory(id) }, 40, 40)
+	newGalleryTester(t, func() { c := ui.Current(); c.SetTheme(native); ink = ui.Untrack(s.iconColor(id)) }, 40, 40)
 	return ink
 }
 

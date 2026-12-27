@@ -204,3 +204,21 @@ func TestThreadInfo01And06ActiveCollaboratorElapsedTicks(t *testing.T) {
 		}
 	})
 }
+
+func threadInfoChildren(id string) []string {
+	var children []string
+	for _, item := range threadInfoCollaborators {
+		if item.Parent == id {
+			children = append(children, item.ID)
+		}
+	}
+	return children
+}
+
+func threadInfoDescendants(id string) int {
+	total := 0
+	for _, child := range threadInfoChildren(id) {
+		total += 1 + threadInfoDescendants(child)
+	}
+	return total
+}

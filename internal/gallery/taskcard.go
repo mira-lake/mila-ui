@@ -145,20 +145,6 @@ func (h *dispatchHost) navigate(session, attempt string) {
 	}
 }
 
-func terminalDispatch(phase taskcard.Phase) bool {
-	return phase == taskcard.Returned || phase == taskcard.Failed || phase == taskcard.Interrupted || phase == taskcard.Canceled
-}
-
-func (h *dispatchHost) apply(taskID, id string, version uint64, fact taskcard.Observation) bool {
-	r := h.record(id)
-	if r == nil || r.Envelope.TaskID != taskID || version <= r.Version || terminalDispatch(r.Fact.Phase) && fact.Phase != r.Fact.Phase {
-		return false
-	}
-	r.Version = version
-	r.publish(fact)
-	return true
-}
-
 func (h *dispatchHost) adopt(intent taskcard.Intent) {
 	r := h.record(intent.AttemptID)
 	if r == nil || r.Envelope.TaskID != intent.TaskID || !inDispatchSession(r, h.Session) {

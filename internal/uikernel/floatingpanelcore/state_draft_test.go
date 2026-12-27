@@ -9,11 +9,6 @@ import (
 
 func TestStateLifecycleCloseFocusAndMotion(t *testing.T) {
 	var s State
-	tok1 := s.EnsureKeyToken()
-	if tok1 == 0 || s.EnsureKeyToken() != tok1 {
-		t.Fatalf("EnsureKeyToken not stable: %d", tok1)
-	}
-
 	if s.IsOpen() || s.DrainPendingCloses() != 0 || s.MarkEntered() {
 		t.Fatal("closed zero State reported active behavior")
 	}

@@ -422,3 +422,10 @@ func TestObserveInputMultiHostOrderCleanupAndReregister(t *testing.T) {
 		t.Fatalf("after Close(): windowRegistryCount = %d, want 0", got)
 	}
 }
+
+func windowRegistryCount() int {
+	windowsMu.Lock()
+	n := len(windows)
+	windowsMu.Unlock()
+	return n
+}
