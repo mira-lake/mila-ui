@@ -19,7 +19,7 @@ func TestModelSelectorNarrowFirstAction(t *testing.T) {
 			tt := newGalleryTester(t, s.View, 390, float32(height))
 			tt.SetLocale(locale)
 			tt.Frame()
-			label := "GPT-6.2 Sol · xhigh · " + composerToolbarCopy(locale, "PermAuto")
+			label := "GPT-6.2 Sol · Codex · xhigh · " + composerToolbarCopy(locale, "PermAuto")
 			trigger, ok := tt.AccessByRole(ui.RoleButton, label)
 			if !ok {
 				t.Fatalf("missing first model action %q", label)
@@ -133,6 +133,9 @@ func TestModelSelectorSessionRegistrationAndIsolation(t *testing.T) {
 		t.Fatalf("select GPT-6.2 Sol in ModelSelector-01: %v", err)
 	}
 	tt.Frame()
+	if got := s.ModelSelectors.SessionForm.Speed; got != "ultrafast" {
+		t.Fatalf("restored Sol speed = %q, want ultrafast", got)
+	}
 	codexSl, ok := tt.AccessByRole(ui.RoleSlider, "Reasoning effort")
 	if !ok || codexSl.Bounds.H != claudeSl.Bounds.H || codexSl.Bounds.Y != claudeSl.Bounds.Y {
 		t.Fatalf("Codex and Basic sliders diverged vertically: codex=%+v claude=%+v", codexSl.Bounds, claudeSl.Bounds)
@@ -192,8 +195,8 @@ func TestModelSelectorSessionRegistrationAndIsolation(t *testing.T) {
 	if s.ModelSelectors.SessionPreview.Speed != "fast" {
 		t.Fatalf("SessionPreview.Speed = %q, want fast", s.ModelSelectors.SessionPreview.Speed)
 	}
-	if s.ModelSelectors.SessionForm.Speed != "standard" {
-		t.Fatalf("preview click mutated Form owner: got %q, want standard", s.ModelSelectors.SessionForm.Speed)
+	if s.ModelSelectors.SessionForm.Speed != "ultrafast" {
+		t.Fatalf("preview click mutated Form owner: got %q, want ultrafast", s.ModelSelectors.SessionForm.Speed)
 	}
 
 	// Capture light-theme ModelSelector-01 detail screenshot when MILA_EVIDENCE is set.
