@@ -527,3 +527,43 @@ func BenchmarkBindBatch(b *testing.B) {
 		ui.Flush()
 	}
 }
+
+func TestEffectiveDisabledPublishesHostRemoval(t *testing.T) {
+	ui.TakeTurn(t)
+	var host, sibling ui.Element
+	var disabled ui.Reader[bool]
+	var last bool
+	clicks := 0
+	tt := ui.NewTester(func() {
+		host = ui.Box().Style(s.Size(24))
+		disabled = EffectiveDisabled(host)
+		ui.Watch(disabled.Get, func(v, _ bool) { last = v })
+		sibling = ui.Button("Sibling").Disabled(disabled.Get).OnClick(func() { clicks++ })
+	}, 160, 100)
+	defer tt.Close()
+	tt.Frame()
+	tt.ClickAt(sibling.Bounds().Center())
+	if clicks != 1 || last {
+		t.Fatal("sibling initially disabled")
+	}
+	host.Remove()
+	tt.Frame()
+	tt.Frame()
+	tt.ClickAt(sibling.Bounds().Center())
+	if !disabled.Peek() || !last || clicks != 1 {
+		t.Fatalf("removed host: sampled=%v watched=%v clicks=%d", disabled.Peek(), last, clicks)
+	}
+}
+
+func TestDenseTreeGuidesAvoidOverpainting(t *testing.T) {
+	ui.TakeTurn(t)
+	tt := ui.NewTester(func() {
+		ui.Box().Style(s.Size(s.Fill), s.Background(s.RGB(0, 0, 0))).Draw(func(p *ui.Painter, r ui.Rect) {
+			PaintTreeGuides(p, r, 4096, 1e-8, 4.5, false, s.RGBA(255, 0, 0, .25))
+		})
+	}, 32, 32)
+	defer tt.Close()
+	if got := tt.Image().RGBAAt(4, 10).R; got > 75 || got < 55 {
+		t.Fatalf("coincident guides painted red=%d, want one stroke", got)
+	}
+}

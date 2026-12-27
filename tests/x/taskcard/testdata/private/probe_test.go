@@ -23,7 +23,8 @@ func TestHostObserverTracksDisabledAndCoalescesTheme(t *testing.T) {
 		ui.Themed(native).Children(func() {
 			host := ui.Box().Style(s.Size(80)).Disabled(disabled)
 			tokens = paintutil.ObserveTheme(host)
-			hostDis, syncDis = observeHostDisabled(host)
+			observer := observeCardHost(host)
+			hostDis, syncDis = observer.disabled, observer.disabledNow
 			ui.Watch(func() bool {
 				return tokens.Get().Native.Dark
 			}, func(darkNow, _ bool) { staleTheme = staleTheme || darkNow })

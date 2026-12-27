@@ -141,18 +141,24 @@ func (v *navView) drawGuides() {
 		vis := p.Visible()
 		cullY := vis.H > 0
 		visTop, visBottom := vis.Y, vis.Y+vis.H
+		// Static rows share the tree's coordinate space. A custom trailing
+		// slot can transform its row even when list motion is disabled.
+		samplePose := v.o.AnimateChanges || v.o.Trailing != nil
+		treeBounds := v.tree.LayoutBounds()
 		for i := range rows {
 			r := v.rows[rows[i].id]
 			if r == nil || !r.el.Valid() {
 				return
 			}
-			// Follow the row's displayed position, including a moving
-			// disclosure parent. The tree painter applies its own pose.
-			x, y, ok := v.tree.WindowToLocal(r.el.LocalToWindow(0, 0))
-			if !ok {
-				return
-			}
 			b := r.el.LayoutBounds()
+			x, y := b.X-treeBounds.X, b.Y-treeBounds.Y
+			if samplePose {
+				var ok bool
+				x, y, ok = v.tree.WindowToLocal(r.el.LocalToWindow(0, 0))
+				if !ok {
+					return
+				}
+			}
 			b.X, b.Y = rect.X+x, rect.Y+y
 			rows[i].bounds = b
 			rows[i].trunk, rows[i].elbow, rows[i].marker = r.trunk.Peek(), r.elbow.Peek(), r.marker.Peek()
@@ -200,18 +206,19 @@ func (v *navView) drawGuides() {
 				continue
 			}
 			start := row.bounds.Y + row.bounds.H
-			last := kids[len(kids)-1]
-			end := center(last)
+			top, bottom := start, start
 			x := xAt(i, row.trunkInset)
-			if !cullY || (end+1 >= visTop && start-1 <= visBottom) {
-				vertical(x, start, end, 1, base)
-			}
+			// Layout order can differ from display order during a move.
 			for _, child := range kids {
 				cy := center(child)
+				top, bottom = min(top, cy), max(bottom, cy)
 				if cullY && (cy+1 < visTop || cy-1 > visBottom) {
 					continue
 				}
 				horizontal(x, xAt(child, -guideMarkerInset), cy, 1, base)
+			}
+			if !cullY || (bottom+1 >= visTop && top-1 <= visBottom) {
+				vertical(x, top, bottom, 1, base)
 			}
 		}
 
@@ -233,17 +240,19 @@ func (v *navView) drawGuides() {
 				end += (center(kids[stop]) - end) * (reach - float32(stop))
 			}
 			x := xAt(i, row.trunkInset)
-			if !cullY || (end+1 >= visTop && start-1 <= visBottom) {
-				vertical(x, start, end, 1.5, mark)
-			}
+			top, bottom := min(start, end), max(start, end)
 			for _, child := range kids[:stop] {
 				if ink := rows[child].elbow; ink > 0 {
 					cy := center(child)
+					top, bottom = min(top, cy), max(bottom, cy)
 					if cullY && (cy+1 < visTop || cy-1 > visBottom) {
 						continue
 					}
 					horizontal(x, xAt(child, -guideMarkerInset), cy, 1.5, theme.ScaleAlpha(mark, ink))
 				}
+			}
+			if !cullY || (bottom+1 >= visTop && top-1 <= visBottom) {
+				vertical(x, top, bottom, 1.5, mark)
 			}
 		}
 	})

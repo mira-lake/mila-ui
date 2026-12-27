@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -14,15 +15,15 @@ import (
 
 type monitor struct {
 	Options
-	state    *State
-	locale   func() string
-	rawTasks func() []Task
-	tasks    func() []Task
-	counts   ui.Reader[*taskCounts]
-	title    ui.Reader[string]
-	tokens   ui.Reader[*theme.Tokens]
-	reduced  ui.Reader[bool]
-	hidden   ui.Reader[bool]
+	state      *State
+	locale     func() string
+	rawTasks   func() []Task
+	tasks      func() []Task
+	counts     ui.Reader[*taskCounts]
+	title      ui.Reader[string]
+	tokens     ui.Reader[*theme.Tokens]
+	reduced    ui.Reader[bool]
+	disclosure ui.Element
 
 	visibleFailures *ui.Signal[int]
 }
@@ -38,17 +39,11 @@ func newMonitor(state *State, split readers.List[Task], o Options) *monitor {
 		tasks:    readers.Fixed(split.Static),
 		tokens:   theme.TokensOf(),
 		reduced:  motion.Reduced(),
-		hidden:   c.WindowHidden(),
 	}
 	if split.Live != nil {
-		live := split.Live
-		tasks := ui.NewMemoFunc(func() *[]Task {
-			v := live()
-			return &v
-		}, nil)
-		m.tasks = func() []Task { return *tasks.Get() }
+		m.tasks = readers.MemoFunc(split.Live, nil).Get
 	}
-	m.counts = ui.NewMemoFunc(func() *taskCounts {
+	m.counts = readers.MemoFunc(func() *taskCounts {
 		value := countTasks(m.tasks())
 		return &value
 	}, func(a, b *taskCounts) bool { return *a == *b })
@@ -62,7 +57,7 @@ func (m *monitor) small() button.Style {
 
 func (m *monitor) bindClick(el ui.Element, isRoot bool, available func() bool, action func()) {
 	allow := func() bool {
-		return el.Valid() && !m.hidden.Peek() && (available == nil || available())
+		return el.Valid() && available()
 	}
 	if isRoot {
 		mount.BindRootGuardedClick(el, allow, action)
@@ -89,26 +84,16 @@ func rightToLeft(host ui.Element) ui.Reader[bool] {
 	return mount.WatchRTL(ui.Current(), host)
 }
 
-type syncDisabledReader struct {
-	eff   ui.Reader[bool]
-	check func() bool
-}
-
-// Get returns the reactive effective disabled state for the monitored element.
-func (r syncDisabledReader) Get() bool { return r.eff.Get() }
-
-// Peek flushes pending updates and reports the current disabled state.
-func (r syncDisabledReader) Peek() bool { return r.check() }
-
-func attachDisabledProbe(el ui.Element) (func() bool, ui.Reader[bool]) {
-	eff := paintutil.EffectiveDisabled(el)
+// The synchronous probe also catches inherited changes between paints.
+func trackBlocked(el ui.Element) func() bool {
 	sentinel := paintutil.DisabledProbe(el)
-	ui.OnCleanup(func() {
-		sentinel = ui.Element{}
-	})
-	check := func() bool {
+	gate := overlay.TrackAvailability(el, readers.Func[bool](func() bool {
+		return paintutil.DisabledNow(el, sentinel)
+	}), nil)
+	ui.OnCleanup(func() { sentinel = ui.Element{} })
+	return func() bool {
 		ui.Flush()
-		return !el.Valid() || paintutil.DisabledNow(el, sentinel)
+		a := gate.Peek()
+		return !el.Valid() || a.Disabled || a.Hidden
 	}
-	return check, syncDisabledReader{eff: eff, check: check}
 }
