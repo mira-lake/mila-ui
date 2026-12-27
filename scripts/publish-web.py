@@ -265,7 +265,7 @@ def write_wasm_assets(assets, compressed, single_suffix='gz'):
 
 def _stage_public_site(config, build_only, source, commit, dirty, *,
                        wasm_mode='selective', write_brotli=False):
-    env = dict(os.environ, GOWORK='off')
+    env = dict(os.environ, GOWORK=str(source.resolve()/'go.work'))
     if config.get('go_binary'):
         env['PATH'] = str(Path(config['go_binary']).parent) + os.pathsep + env.get('PATH', '')
     # Build the selected checkout, including when invoked from a Go workspace.
@@ -285,7 +285,7 @@ def _stage_public_site(config, build_only, source, commit, dirty, *,
     assets = public / 'assets'
     assets.mkdir(parents=True)
     print('Building component preview', version, flush=True)
-    build_env = wasm_build_env(env)
+    build_env = wasm_build_env(env, cwd=source)
     wasm = build_wasm(
         './cmd/gallery',
         output/'app.wasm',

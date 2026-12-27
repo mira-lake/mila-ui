@@ -29,6 +29,7 @@ if ! python3 scripts/build_job.py --is-active; then
   exec python3 scripts/build_job.py -- bash scripts/check.sh "$mode"
 fi
 export CGO_ENABLED=0
+export GOWORK="$PWD/go.work"
 unset MILA_VISUAL_UPDATE
 if [[ "$mode" == official ]]; then
   export MILA_STRICT_SKILL="${MILA_STRICT_SKILL:-1}"
@@ -74,12 +75,17 @@ trap 'rm -rf -- "$check_output"' EXIT
 printf '%s\n' 'Temporary native/Wasm compiler outputs for Mila UI checks; removed on exit.' > "$check_output/README.md"
 python3 scripts/private_tests.py > "$check_output/tests.json"
 test_sources="-overlay=$check_output/tests.json"
-go vet "$test_sources" ./...
+modules=(. ./cmd/gallery ./internal/gallery ./internal/galleryfont ./tests)
+packages_to_check=()
+for module in "${modules[@]}"; do
+  packages_to_check+=("$module/...")
+done
+go vet "$test_sources" "${packages_to_check[@]}"
 uncached_pkgs=()
 cached_pkgs=()
 has_gallery=0
 has_visual=0
-packages="$(go list ./...)"
+packages="$(go list "${packages_to_check[@]}")"
 while IFS= read -r pkg; do
   case "$pkg" in
     */internal/gallery) has_gallery=1 ;;
@@ -110,7 +116,7 @@ fi
 if (( ${#cached_pkgs[@]} )); then
   go test "$test_sources" "${count_flags[@]}" -timeout=20m "${coverage_flags[@]}" "${cached_pkgs[@]}"
 elif (( !has_gallery && !has_visual && !${#uncached_pkgs[@]} )); then
-  go test "$test_sources" -count=1 -timeout=20m "${coverage_flags[@]}" ./...
+  go test "$test_sources" -count=1 -timeout=20m "${coverage_flags[@]}" "${packages_to_check[@]}"
 fi
 if (( has_gallery )) && [[ "$mode" != fast || "${MILA_SKIP_GALLERY_TEST:-0}" != 1 ]]; then
   if [[ "$mode" == fast ]]; then
@@ -119,7 +125,10 @@ if (( has_gallery )) && [[ "$mode" != fast || "${MILA_SKIP_GALLERY_TEST:-0}" != 
     go test -count=1 -timeout=20m "${coverage_flags[@]}" -exec "python3 ../../scripts/shard_test_exec.py" ./internal/gallery
   fi
 fi
-go tool mygo vet .
+# MyGo checks ./... relative to a single module directory.
+for module in "${modules[@]}"; do
+  go tool mygo vet "$module"
+done
 go build -o "$check_output/gallery" ./cmd/gallery
 if [[ "$mode" != fast ]]; then
   python3 scripts/wasm_build.py build -o "$check_output/gallery.wasm" ./cmd/gallery

@@ -95,7 +95,7 @@ func unexpectedRootEntries(files []string) []string {
 			name += "/"
 		}
 		switch name {
-		case "README.md", "LICENSE", "CONTRIBUTING.md", ".gitignore", "go.mod", "go.sum", "mygo.json",
+		case "README.md", "LICENSE", "CONTRIBUTING.md", ".gitignore", "go.mod", "go.sum", "go.work", "go.work.sum", "mygo.json",
 			".github/", ".agents/", "ui/", "x/", "examples/", "tests/", "cmd/", "internal/", "docs/", "scripts/", "licenses/":
 		default:
 			unexpected[name] = true
@@ -253,6 +253,9 @@ func TestMirrorTestsAndNoTestsInUI(t *testing.T) {
 	sawVisual := false
 	for _, e := range testEntries {
 		if !e.IsDir() {
+			if e.Type().IsRegular() && (e.Name() == "go.mod" || e.Name() == "go.sum") {
+				continue
+			}
 			t.Errorf("unexpected file directly under tests/: %s", e.Name())
 			continue
 		}

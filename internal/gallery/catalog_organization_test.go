@@ -235,8 +235,10 @@ func TestArchitectureCatalogDocsMatchActiveForms(t *testing.T) {
 	orderText := string(orderRaw)
 	for _, entry := range Catalog() {
 		token := "`" + entry.Code + "`"
-		if !strings.Contains(identText, token) {
-			t.Errorf("docs/architecture/catalog-identities.md is missing %s", token)
+		_, rest, found := strings.Cut(identText, "| "+token+" | ")
+		row, _, _ := strings.Cut(rest, "\n")
+		if !found || !strings.Contains(row, fmt.Sprintf("| `%s` | %d |", entry.ID, entry.Index)) {
+			t.Errorf("identity table is missing %s with ID %q and page %d", token, entry.ID, entry.Index)
 		}
 		if !strings.Contains(orderText, token) {
 			t.Errorf("docs/architecture/catalog-order.md is missing %s", token)
