@@ -295,10 +295,10 @@ func (p Prefs) HiddenProjectCount(projectCount int, projectIDAt func(int) string
 // ShowAllProjects marks every project reported by projectIDAt visible and
 // normalizes an empty HiddenProjects map to nil.
 func (p *Prefs) ShowAllProjects(projectCount int, projectIDAt func(int) string) {
-	if p == nil || len(p.HiddenProjects) == 0 {
+	if p == nil {
 		return
 	}
-	if projectCount > 0 && projectIDAt != nil {
+	if len(p.HiddenProjects) > 0 && projectCount > 0 && projectIDAt != nil {
 		for i := range projectCount {
 			delete(p.HiddenProjects, projectIDAt(i))
 		}
@@ -310,10 +310,10 @@ func (p *Prefs) ShowAllProjects(projectCount int, projectIDAt func(int) string) 
 // from projectIDAt (along with false or empty entries), normalizing an empty
 // map to nil.
 func (p *Prefs) PruneHiddenProjects(projectCount int, projectIDAt func(int) string) {
-	if p == nil || len(p.HiddenProjects) == 0 {
+	if p == nil {
 		return
 	}
-	if projectCount <= 0 || projectIDAt == nil {
+	if len(p.HiddenProjects) == 0 || projectCount <= 0 || projectIDAt == nil {
 		p.HiddenProjects = nil
 		return
 	}

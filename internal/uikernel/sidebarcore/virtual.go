@@ -1,5 +1,7 @@
 package sidebarcore
 
+import "math/bits"
+
 // VirtualGuide encodes vertical guide line flags for virtualized session rows
 // rendered beneath an expanded worktree.
 type VirtualGuide uint8
@@ -46,6 +48,60 @@ type VirtualPlan struct {
 	FocusBottom    float32
 	DragFound      bool
 	DragRowIdx     int
+
+	// Until the first gap, NavPos is just the one-based row number.
+	// Keep short irregular tails inline and index longer ones by block.
+	navStart int
+	navFirst navBlock
+	navMore  []navBlock
+}
+
+type navBlock struct {
+	before int
+	mask   uint64
+}
+
+// addNavigable records rows in traversal order. Blocks contain only rows
+// after the contiguous prefix, including project and worktree headers.
+func (p *VirtualPlan) addNavigable(row, runEnd int) {
+	if row == p.navStart {
+		p.navStart++
+	} else {
+		offset := row - p.navStart
+		block := &p.navFirst
+		if i := offset / 64; i > 0 {
+			// Reserve through this run on the first spill.
+			if i > len(p.navMore) {
+				last := (runEnd - 1 - p.navStart) / 64
+				p.navMore = append(p.navMore, make([]navBlock, last-len(p.navMore))...)
+			}
+			block = &p.navMore[i-1]
+		}
+		if block.mask == 0 {
+			block.before = p.TotalNavigable
+		}
+		block.mask |= uint64(1) << (offset % 64)
+	}
+	p.TotalNavigable++
+}
+
+func (p *VirtualPlan) navPosition(row int) int {
+	if row < p.navStart {
+		return row + 1
+	}
+	offset := row - p.navStart
+	block := p.navFirst
+	if i := offset / 64; i > 0 {
+		if i > len(p.navMore) {
+			return 0
+		}
+		block = p.navMore[i-1]
+	}
+	bit := uint64(1) << (offset % 64)
+	if block.mask&bit == 0 {
+		return 0
+	}
+	return block.before + bits.OnesCount64(block.mask&(bit-1)) + 1
 }
 
 // JumpSlotFor returns the 1..9 quick-jump slot assigned to (pi, wi, si), or 0
@@ -66,7 +122,8 @@ func (p *VirtualPlan) JumpSlotFor(pi, wi, si int) int {
 // InspectVirtualTree walks tree once to compute total row count, total height,
 // navigable count, 1..9 quick-jump slots, open group membership (when
 // openGroups is non-nil), and the coordinates of reveal, focus, and active
-// drag targets without allocating.
+// drag targets. Fully navigable trees need no additional storage. Mixed
+// trees may allocate a navigation index shared by all windows of this plan.
 func InspectVirtualTree(
 	tree Tree,
 	treeDisabled, showWorktrees bool,
@@ -142,7 +199,7 @@ func InspectVirtualTree(
 		for si := range n {
 			s := tree.SessionMeta(pi, wi, si)
 			if s.Interactive(false) {
-				plan.TotalNavigable++
+				plan.addNavigable(runStart+si, rowIdx)
 				if needJump {
 					slot := plan.JumpCount + 1
 					plan.JumpLocs[plan.JumpCount] = JumpLoc{PI: pi, WI: wi, SI: si, Slot: slot}
@@ -191,7 +248,7 @@ func InspectVirtualTree(
 		}
 		py, pb, pIdx := stepSingle(projTop, metrics.ProjectHeight)
 		if !projDisabled {
-			plan.TotalNavigable++
+			plan.addNavigable(pIdx, rowIdx)
 			if wantFocusKey.Valid() && !plan.FocusFound && wantFocusKey == pNodeID {
 				plan.FocusFound = true
 				plan.FocusRowIdx = pIdx
@@ -222,7 +279,7 @@ func InspectVirtualTree(
 				}
 				wy, wb, wIdx := stepSingle(wtTop, metrics.WorktreeHeight)
 				if !wtDisabled {
-					plan.TotalNavigable++
+					plan.addNavigable(wIdx, rowIdx)
 					if wantFocusKey.Valid() && !plan.FocusFound && wantFocusKey == wNodeID {
 						plan.FocusFound = true
 						plan.FocusRowIdx = wIdx
@@ -431,8 +488,8 @@ type VirtualRowRef struct {
 }
 
 // CollectVirtualRows appends VirtualRowRefs for every flat row index covered
-// by sorted ranges into dst, reusing dst's backing array with zero allocations
-// when capacity suffices.
+// by sorted, disjoint ranges into dst, reusing dst's backing array with zero allocations
+// when capacity suffices and plan is the inspection of this tree snapshot.
 func CollectVirtualRows(
 	dst []VirtualRowRef,
 	tree Tree,
@@ -449,6 +506,12 @@ func CollectVirtualRows(
 		return dst
 	}
 
+	if plan == nil {
+		snapshot := InspectVirtualTree(tree, treeDisabled, showWorktrees, metrics, nil, Reveal{}, NodeID{}, NodeID{})
+		snapshot.JumpCount = 0
+		plan = &snapshot
+	}
+
 	pitch := metrics.SessionPitch()
 	flatSessionIndent := metrics.FlatIndent
 	if showWorktrees {
@@ -456,7 +519,6 @@ func CollectVirtualRows(
 	}
 
 	rowIdx := 0
-	navRunning := 0
 	y := float32(0)
 
 	collectRun := func(pi, wi, n int, parentDisabled bool, level int, indent float32, drawGuide bool) {
@@ -472,113 +534,41 @@ func CollectVirtualRows(
 		y = firstY + float32(n-1)*pitch + metrics.SessionHeight
 		rowIdx = runEnd
 
-		hasWanted := false
-		lastLocal := -1
 		for _, r := range ranges {
 			if r.Start >= runEnd {
 				break
 			}
-			if r.End <= runStart {
-				continue
-			}
-			hasWanted = true
-			hi := min(n-1, r.End-1-runStart)
-			if hi > lastLocal {
-				lastLocal = hi
-			}
-		}
-		if !hasWanted {
-			if !parentDisabled && runEnd <= maxWanted {
-				for si := range n {
-					if tree.SessionMeta(pi, wi, si).Interactive(false) {
-						navRunning++
+			lo := max(0, r.Start-runStart)
+			hi := min(n, r.End-runStart)
+			for si := lo; si < hi; si++ {
+				sy := firstY + float32(si)*pitch
+				guide := GuideNone
+				if drawGuide {
+					guide = GuideLine
+					if si == 0 {
+						guide |= GuideFirst
+					}
+					if si == n-1 {
+						guide |= GuideLast
 					}
 				}
+				idx := runStart + si
+				dst = append(dst, VirtualRowRef{
+					Kind:           NodeSession,
+					PI:             pi,
+					WI:             wi,
+					SI:             si,
+					RowIdx:         idx,
+					NavPos:         plan.navPosition(idx),
+					ParentDisabled: parentDisabled,
+					Level:          level,
+					Indent:         indent,
+					JumpSlot:       plan.JumpSlotFor(pi, wi, si),
+					Guide:          guide,
+					Y:              sy,
+					Bottom:         sy + metrics.SessionHeight,
+				})
 			}
-			return
-		}
-
-		if parentDisabled {
-			for _, r := range ranges {
-				if r.Start >= runEnd {
-					break
-				}
-				if r.End <= runStart {
-					continue
-				}
-				lo := max(0, r.Start-runStart)
-				hi := min(n, r.End-runStart)
-				for si := lo; si < hi; si++ {
-					sy := firstY + float32(si)*pitch
-					guide := GuideNone
-					if drawGuide {
-						guide = GuideLine
-						if si == 0 {
-							guide |= GuideFirst
-						}
-						if si == n-1 {
-							guide |= GuideLast
-						}
-					}
-					dst = append(dst, VirtualRowRef{
-						Kind:           NodeSession,
-						PI:             pi,
-						WI:             wi,
-						SI:             si,
-						RowIdx:         runStart + si,
-						NavPos:         0,
-						ParentDisabled: true,
-						Level:          level,
-						Indent:         indent,
-						Guide:          guide,
-						Y:              sy,
-						Bottom:         sy + metrics.SessionHeight,
-					})
-				}
-			}
-			return
-		}
-
-		limit := n
-		if runEnd > maxWanted {
-			limit = lastLocal + 1
-		}
-		for si := range limit {
-			navPos := 0
-			if tree.SessionMeta(pi, wi, si).Interactive(false) {
-				navRunning++
-				navPos = navRunning
-			}
-			idx := runStart + si
-			if !RowInRanges(idx, ranges) {
-				continue
-			}
-			sy := firstY + float32(si)*pitch
-			guide := GuideNone
-			if drawGuide {
-				guide = GuideLine
-				if si == 0 {
-					guide |= GuideFirst
-				}
-				if si == n-1 {
-					guide |= GuideLast
-				}
-			}
-			dst = append(dst, VirtualRowRef{
-				Kind:           NodeSession,
-				PI:             pi,
-				WI:             wi,
-				SI:             si,
-				RowIdx:         idx,
-				NavPos:         navPos,
-				ParentDisabled: false,
-				Level:          level,
-				Indent:         indent,
-				JumpSlot:       plan.JumpSlotFor(pi, wi, si),
-				Guide:          guide,
-				Y:              sy,
-				Bottom:         sy + metrics.SessionHeight,
-			})
 		}
 	}
 
@@ -599,11 +589,6 @@ func CollectVirtualRows(
 		y += projTop
 		py, pb := y, y+metrics.ProjectHeight
 		y = pb
-		pNav := 0
-		if !projDisabled {
-			navRunning++
-			pNav = navRunning
-		}
 		if RowInRanges(rowIdx, ranges) {
 			dst = append(dst, VirtualRowRef{
 				Kind:           NodeProject,
@@ -611,7 +596,7 @@ func CollectVirtualRows(
 				WI:             -1,
 				SI:             -1,
 				RowIdx:         rowIdx,
-				NavPos:         pNav,
+				NavPos:         plan.navPosition(rowIdx),
 				ParentDisabled: treeDisabled,
 				HasTopGap:      pi > 0,
 				TopMargin:      projTop,
@@ -642,11 +627,6 @@ func CollectVirtualRows(
 				y += wtTop
 				wy, wb := y, y+metrics.WorktreeHeight
 				y = wb
-				wNav := 0
-				if !wtDisabled {
-					navRunning++
-					wNav = navRunning
-				}
 				if RowInRanges(rowIdx, ranges) {
 					dst = append(dst, VirtualRowRef{
 						Kind:           NodeWorktree,
@@ -654,7 +634,7 @@ func CollectVirtualRows(
 						WI:             wi,
 						SI:             -1,
 						RowIdx:         rowIdx,
-						NavPos:         wNav,
+						NavPos:         plan.navPosition(rowIdx),
 						ParentDisabled: projDisabled,
 						HasTopGap:      wi > 0,
 						TopMargin:      wtTop,

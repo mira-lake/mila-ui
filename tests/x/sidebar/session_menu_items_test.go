@@ -262,44 +262,90 @@ func TestSessionCommandMenu(t *testing.T) {
 }
 
 func TestSessionCommandsReadSourcesOnlyWhileContextOpen(t *testing.T) {
-	var state menu.ActionMenuState
-	reads := 0
-	queue := ui.NewSignal("first queue")
-	h := testkit.New(t, func() {
-		row := ui.Row().Style(s.Width(240), s.Height(34)).OnClick(func() {}).Label("Session row")
-		row.Children(func() { ui.Text("Session row") })
-		sidebar.SessionActionMenu(&state, sidebar.SessionMenuOptions{
-			ObjectID: "s", Title: prop.Str("Session title"),
-			CommandMode: true, ContextOnly: true,
-			QueueCommand: func() string {
-				reads++
-				return queue.Get()
-			},
-			OnAction: func(string, sidebar.SessionMenuActionID) {},
-		}, row)
-	}, testkit.WithSize(640, 800), testkit.WithReduceMotion(true))
-	h.SetLocale("en")
-	h.Frame()
-	if reads != 0 {
-		t.Fatalf("closed menu read its command source %d times", reads)
-	}
-	h.RightClickAt(h.MustFind("Session row").Center())
-	h.Frame()
-	if !state.IsContextOpen() || !h.HasText("first queue") || !h.HasText("Session title") || h.HasText("Unknown") {
-		t.Fatalf("unexpected command menu without a tone: %v", h.Texts())
-	}
-	queue.Set("second queue")
-	h.Frame()
-	if !h.HasText("second queue") {
-		t.Fatal("open menu did not track the command source")
-	}
-	state.Dismiss()
-	h.Frame()
-	closedReads := reads
-	queue.Set("third queue")
-	h.Frame()
-	if reads != closedReads {
-		t.Fatalf("dismissed menu kept reading commands: %d -> %d", closedReads, reads)
+	for _, contextOnly := range []bool{false, true} {
+		name := "button"
+		if contextOnly {
+			name = "context"
+		}
+		t.Run(name, func(t *testing.T) {
+			var state menu.ActionMenuState
+			var invoked sidebar.SessionMenuActionID
+			reads := 0
+			queue := ui.NewSignal("initial queue")
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Padding(350, 0, 0, 0)).Children(func() {
+					row := ui.Row().Style(s.Width(240), s.Height(34)).OnClick(func() {}).Label("Session row")
+					row.Children(func() {
+						ui.Text("Session row").Style(s.Grow(1))
+						sidebar.SessionActionMenu(&state, sidebar.SessionMenuOptions{
+							ObjectID: "s", Title: prop.Str("Session title"),
+							CommandMode: true, ContextOnly: contextOnly, TriggerLabel: prop.Str("Commands"),
+							QueueCommand: func() string {
+								reads++
+								return queue.Get()
+							},
+							OnAction: func(_ string, id sidebar.SessionMenuActionID) { invoked = id },
+						}, row)
+					})
+				})
+			}, testkit.WithSize(800, 760), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			h.Frame()
+			queue.Set("first queue")
+			h.Frame()
+			if reads != 0 {
+				t.Fatalf("closed menu read its command source %d times", reads)
+			}
+			if contextOnly {
+				h.RightClickAt(h.MustFind("Session row").Center())
+			} else {
+				button := h.MustClickAccess("Commands").Bounds
+				h.Frame()
+				// The complete list fits only beside the trigger.
+				if !state.IsOpen() || !h.HasText("first queue") || h.MustFind("Session title").Center().X <= button.X+button.W {
+					t.Fatalf("first button opening did not place the full list beside the trigger: %v", h.Texts())
+				}
+				queue.Set("switched queue")
+				h.RightClickAt(h.MustFind("Session row").Center())
+			}
+			h.Frame()
+			if state.IsOpen() || !state.IsContextOpen() || !h.HasText(queue.Peek()) || !h.HasText("Session title") || h.HasText("Unknown") {
+				t.Fatalf("unexpected command menu without a tone: %v", h.Texts())
+			}
+			queue.Set("second queue")
+			h.Frame()
+			if !h.HasText("second queue") {
+				t.Fatal("open menu did not track the command source")
+			}
+			state.Dismiss()
+			h.Frame()
+			closedReads := reads
+			queue.Set("third queue")
+			h.Frame()
+			if reads != closedReads {
+				t.Fatalf("dismissed menu kept reading commands: %d -> %d", closedReads, reads)
+			}
+			if contextOnly {
+				h.RightClickAt(h.MustFind("Session row").Center())
+			} else {
+				h.MustClickAccess("Commands")
+			}
+			h.Frame()
+			if !h.HasText("third queue") {
+				t.Fatal("reopened menu did not refresh the command source")
+			}
+			h.MustClick("Native queue")
+			h.Frame()
+			if invoked != sidebar.SessionActionQueue || state.IsOpen() || state.IsContextOpen() {
+				t.Fatalf("queue click invoked %q, button=%v context=%v", invoked, state.IsOpen(), state.IsContextOpen())
+			}
+			closedReads = reads
+			queue.Set("fourth queue")
+			h.Frame()
+			if reads != closedReads {
+				t.Fatalf("menu kept reading commands after dispatch: %d -> %d", closedReads, reads)
+			}
+		})
 	}
 }
 
