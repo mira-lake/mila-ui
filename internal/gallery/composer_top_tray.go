@@ -578,7 +578,7 @@ func (d *composerTopTray) renderTopTray(session string, compactPreview bool) {
 				case "goal":
 					galleryWithReduced(reduced, func() {
 						goal.Popover(&d.Goal, goal.Options{
-							Status:           d.goalStatus,
+							Status:           func() goal.Status { d.changed.Get(); return d.goalStatus() },
 							ShowWhenInactive: item.Mode == "always",
 							Title:            func() string { d.changed.Get(); return d.GoalTitle },
 							Summary:          liveText(composerRailCopy, "SeedGoalSummary"),

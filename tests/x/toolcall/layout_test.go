@@ -389,3 +389,33 @@ func abs(v int) int {
 	}
 	return v
 }
+
+func TestToolCallClipsRigidSlotsAtCardEdge(t *testing.T) {
+	count := ui.NewSignal(1)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(96)).Children(func() {
+			toolcall.ToolCall(nil, toolcall.Options{
+				Name: prop.Str("Edit"), Icon: icons.File(), Status: prop.Str("Running"),
+				DiffStats: func() *toolcall.DiffStats {
+					n := count.Get()
+					return &toolcall.DiffStats{Added: n, Deleted: n}
+				},
+			})
+		})
+	}, testkit.WithSize(320, 96), testkit.WithReduceMotion(true))
+	outside := func() []byte {
+		h.Frame()
+		h.Frame()
+		img := h.Image()
+		var pixels []byte
+		for y := 0; y < img.Bounds().Dy(); y++ {
+			pixels = append(pixels, img.Pix[y*img.Stride+100*4:(y+1)*img.Stride]...)
+		}
+		return pixels
+	}
+	before := outside()
+	count.Set(123456789)
+	if !bytes.Equal(before, outside()) {
+		t.Fatal("changing inline counts painted outside the card")
+	}
+}

@@ -1,9 +1,11 @@
 package approval_test
 
 import (
+	"math"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/x/approval"
@@ -51,5 +53,228 @@ func TestMultiSelectWithoutOtherShowsUnmatchedRecordedAnswer(t *testing.T) {
 	h.Frame()
 	if !h.HasText(`["Beta","ExtraLabel"]`) {
 		t.Fatalf("updated unmatched answer did not show recorded-answer row; texts=%v", h.Texts())
+	}
+}
+
+func TestCompositionSurvivesOtherEditorRemoval(t *testing.T) {
+	for _, multi := range []bool{false, true} {
+		name, draft, preset := "single", "Draft", "Preset"
+		if multi {
+			name, draft, preset = "multiple", `["Draft"]`, `["Preset"]`
+		}
+		t.Run(name, func(t *testing.T) {
+			var st approval.State
+			st.SetOpen(true)
+			st.SetAnswer(1, draft)
+			hits := 0
+			h := testkit.New(t, func() {
+				approval.Card(&st, approval.Options{
+					Name: prop.Str("Review"),
+					Questions: []approval.Question{
+						{Header: "Reason"},
+						{Header: "Target", MultiSelect: multi, Other: true, Options: []approval.Option{{Label: "Preset"}}},
+					},
+					Actions: []approval.Action{{Label: "Approve", OnClick: func() { hits++ }}},
+				})
+			}, testkit.WithSize(520, 720), testkit.WithReduceMotion(true))
+			h.ClickAt(testkit.AccessCenter(h.MustAccessByRole(ui.RoleTextField, "Reason")))
+			h.Compose("ni", 2)
+			st.SetAnswer(1, preset)
+			h.Frame()
+			if !h.MustAccessByRole(ui.RoleTextField, "Reason").Focused {
+				t.Fatal("first editor lost focus")
+			}
+			h.MustClick("Approve")
+			if hits != 0 {
+				t.Fatal("removing the second editor allowed approval during composition")
+			}
+			h.ClickAt(testkit.AccessCenter(h.MustAccessByRole(ui.RoleTextField, "Reason")))
+			h.Type("你")
+			h.MustClick("Approve")
+			if hits != 1 || st.Answer(0) != "你" {
+				t.Fatalf("hits=%d answer=%q", hits, st.Answer(0))
+			}
+		})
+	}
+}
+
+func TestInactiveWindowRejectsConfirmKey(t *testing.T) {
+	var st approval.State
+	hits := 0
+	h := testkit.New(t, func() {
+		approval.Card(&st, approval.Options{Name: prop.Str("Review"), Command: &approval.Command{Text: "run"},
+			OnConfirmKey: func(ev ui.KeyEvent) bool { return ev.Mods == ui.Ctrl },
+			Actions:      []approval.Action{{Label: "Approve", OnClick: func() { hits++ }}}})
+	}, testkit.WithReduceMotion(true))
+	h.MustFocus("Approve")
+	h.SetWindowActive(false)
+	h.Key(ui.Ctrl, ui.KeyEnter)
+	if hits != 0 {
+		t.Fatal("inactive window accepted shortcut")
+	}
+	h.SetWindowActive(true)
+	h.MustFocus("Approve")
+	h.Key(ui.Ctrl, ui.KeyEnter)
+	if hits != 1 {
+		t.Fatal("active window rejected shortcut")
+	}
+}
+
+func TestFileSelectionBoundToRequest(t *testing.T) {
+	for _, name := range []string{"single", "multiple"} {
+		t.Run(name, func(t *testing.T) {
+			files := []approval.File{{Name: "first", Text: "one"}}
+			if name == "multiple" {
+				files = append(files, approval.File{Name: "second", Text: "two"})
+			}
+			var st approval.State
+			st.SelectFile(math.MaxInt)
+			h := testkit.New(t, func() { approval.Card(&st, approval.Options{Name: prop.Str("Review"), Files: files}) }, testkit.WithReduceMotion(true))
+			last := len(files) - 1
+			if st.File() != last {
+				t.Fatalf("initial file=%d want %d", st.File(), last)
+			}
+			st.SelectFile(-1)
+			if st.File() != 0 {
+				t.Fatal("negative selection")
+			}
+			st.SelectFile(9)
+			if st.File() != last {
+				t.Fatal("collapsed selection out of bounds")
+			}
+			st.SetOpen(true)
+			h.Frame()
+			st.SelectFile(math.MaxInt)
+			h.Frame()
+			h.MustAccessByRole(ui.RoleTextField, files[last].Name)
+			if st.File() != last {
+				t.Fatal("expanded selection out of bounds")
+			}
+		})
+	}
+}
+
+func TestFilePatchMetadata(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		patch editor.FilePatch
+		text  string
+	}{
+		{"rename", editor.FilePatch{OldName: "previous.txt", NewName: "next.txt"}, ""},
+		{"mode", editor.FilePatch{OldName: "next.txt", NewName: "next.txt", OldMode: "100644", NewMode: "100755"}, "source"},
+		{"empty", editor.FilePatch{OldName: "next.txt", NewName: "next.txt"}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var st approval.State
+			st.SetOpen(true)
+			h := testkit.New(t, func() {
+				approval.Card(&st, approval.Options{Name: prop.Str("Review"), Files: []approval.File{{Name: "next.txt", Patch: &tc.patch, Text: tc.text}}})
+			}, testkit.WithSize(640, 540), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			want := tc.patch.Format()
+			if want == "" {
+				h.MustFind("No diff or file text is available for this file.")
+				return
+			}
+			field := h.MustAccessByRole(ui.RoleTextField, "next.txt")
+			if field.Bounds.H <= 0 {
+				t.Fatal("missing patch viewport")
+			}
+			h.MustClick("Copy diff")
+			if h.Clipboard() != want {
+				t.Fatalf("clipboard=%q want %q", h.Clipboard(), want)
+			}
+			if tc.text != "" {
+				h.MustClick("Source")
+				h.MustClick("Copy original source")
+				if h.Clipboard() != tc.text {
+					t.Fatal("missing source")
+				}
+			}
+		})
+	}
+}
+
+func TestEmptySingleChoiceCannotClearAnswer(t *testing.T) {
+	var st approval.State
+	st.SetOpen(true)
+	st.SetAnswer(0, "First")
+	h := testkit.New(t, func() {
+		approval.Card(&st, approval.Options{
+			Name: prop.Str("Review"),
+			Questions: []approval.Question{{
+				Header: "Target", Options: []approval.Option{{Label: "First"}, {Description: "No label"}},
+			}},
+		})
+	}, testkit.WithReduceMotion(true))
+	h.ClickAt(h.MustFind("No label").Center())
+	if st.Answer(0) != "First" {
+		t.Fatal("empty label cleared selection")
+	}
+}
+
+func TestOtherWhitespaceKeepsRecordedLabels(t *testing.T) {
+	var st approval.State
+	st.SetOpen(true)
+	const raw = `[ "First", "Custom" ]`
+	st.SetAnswer(0, raw)
+	h := testkit.New(t, func() {
+		approval.Card(&st, approval.Options{
+			Name: prop.Str("Review"),
+			Questions: []approval.Question{{
+				Header: "Target", Other: true, MultiSelect: true, Options: []approval.Option{{Label: "First"}},
+			}},
+		})
+	}, testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.MustFocus("Custom answer")
+	h.Key(0, ui.KeyEnd)
+	h.Type(" ")
+	if got := st.Answer(0); got != raw {
+		t.Fatalf("whitespace rewrote recorded labels: %q", got)
+	}
+	h.Type("x")
+	if got := st.Answer(0); got != `["First","Custom x"]` {
+		t.Fatalf("changed draft=%q", got)
+	}
+}
+
+func BenchmarkOtherWhitespace(b *testing.B) {
+	var st approval.State
+	st.SetOpen(true)
+	st.SetAnswer(0, `["First","Custom"]`)
+	opts := make([]approval.Option, 1000)
+	for i := range opts {
+		opts[i].Label = "First"
+	}
+	h := testkit.New(b, func() {
+		approval.Card(&st, approval.Options{
+			Name:      prop.Str("Review"),
+			Questions: []approval.Question{{Header: "Target", Other: true, MultiSelect: true, Options: opts}},
+		})
+	}, testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.MustFocus("Custom answer")
+	h.Key(0, ui.KeyEnd)
+	b.ReportAllocs()
+	for b.Loop() {
+		h.Type(" ")
+		h.Key(0, ui.KeyBackspace)
+	}
+}
+
+func TestDisabledCardSettlesAfterPaint(t *testing.T) {
+	var st approval.State
+	h := testkit.New(t, func() {
+		approval.Card(&st, approval.Options{
+			Name:    prop.Str("Review"),
+			Command: &approval.Command{Text: "run"},
+			Actions: []approval.Action{{Label: "Approve", OnClick: func() {}}},
+		}).Disabled(true)
+	}, testkit.WithReduceMotion(true))
+	h.Frame()
+	h.Frame()
+	if h.FrameRequested() {
+		t.Fatal("disabled card kept requesting frames")
 	}
 }

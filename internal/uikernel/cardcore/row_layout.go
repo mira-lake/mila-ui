@@ -222,7 +222,10 @@ func measureDiffStatsWidth(measure func(TextSpan) float32, addedText, deletedTex
 // PlanRowLayout computes header compression in strict priority order:
 // summary/detail compresses first, tool type title compresses second (degrading
 // cleanly to icon-only before breaking into single-letter fragments), and the
-// status badge and elapsed readout stay unclipped last.
+// status badge and elapsed readout stay unclipped last. If the title reaches
+// its minimum and the rigid slots still exceed the row, the enclosing card
+// clips the overflow. Diff counts and failure text stay mounted, and the
+// status width limit never falls below 40 DIP.
 func PlanRowLayout(key RowPlanKey, measure func(TextSpan) float32) RowPlan {
 	return planNormalizedRowLayout(normalizeRowPlanKey(key), measure)
 }
@@ -295,7 +298,9 @@ func planNormalizedRowLayout(key RowPlanKey, measure func(TextSpan) float32) Row
 	var elapsedW float32
 	if key.Elapsed != "" {
 		siblings++
-		elapsedW = max(plan.ElapsedMinWidth, measureSpan(measure, key.Elapsed, key.MonoFont, key.MicroSize, 400, "tnum")+2)
+		// The elapsed label is capped against the padded content box.
+		natural := measureSpan(measure, key.Elapsed, key.MonoFont, key.MicroSize, 400, "tnum") + 2
+		elapsedW = max(plan.ElapsedMinWidth, min(natural, innerW*.35))
 	}
 	gapsW := float32(max(0, siblings-1)) * plan.Gap
 
@@ -309,7 +314,7 @@ func planNormalizedRowLayout(key RowPlanKey, measure func(TextSpan) float32) Row
 	if key.ShowFailure {
 		inlineMetaW += measureSpan(measure, key.FailureText, font, key.CaptionSize, 500, "")
 		if key.HasSummary || key.HasDiffStats {
-			inlineMetaW += 16
+			inlineMetaW += 6 + measureSpan(measure, "·", font, key.CaptionSize, 400, "") + 6
 		}
 	}
 
@@ -320,10 +325,12 @@ func planNormalizedRowLayout(key RowPlanKey, measure func(TextSpan) float32) Row
 		minTightSummary = tightSummaryWidth
 	}
 
-	budget := innerW - fixedW - gapsW - elapsedW
+	// Only the flexible summary, title and status can spend this budget.
+	// Diff counts and the failure suffix stay mounted through every stage.
+	budget := innerW - fixedW - gapsW - elapsedW - inlineMetaW
 
 	if !mountName {
-		return finishRowWithoutName(plan, key, budget, fullPillW, compactPillW, inlineMetaW)
+		return finishRowWithoutName(plan, key, budget, fullPillW, compactPillW)
 	}
 
 	// Settled/pill-free rows preserve a shared NameWidth column across adjacent
@@ -334,14 +341,14 @@ func planNormalizedRowLayout(key RowPlanKey, measure func(TextSpan) float32) Row
 		if cappedNameW <= 0 {
 			cappedNameW = requestedNameW
 		}
-		if cappedNameW+inlineMetaW <= budget {
+		if cappedNameW <= budget {
 			plan.NameWidth = cappedNameW
 			return plan
 		}
 	}
 
 	// On roomy rows, preserve the caller's aligned NameWidth column and full Status.
-	if !compact && requestedNameW+minComfortSummary+inlineMetaW+fullPillW <= budget {
+	if !compact && requestedNameW+minComfortSummary+fullPillW <= budget {
 		plan.NameWidth = requestedNameW
 		return plan
 	}
@@ -358,7 +365,7 @@ func planNormalizedRowLayout(key RowPlanKey, measure func(TextSpan) float32) Row
 		plan.HideName = true
 		plan.NameWidth = 0
 		budget += plan.Gap
-		return finishRowWithoutName(plan, key, budget, fullPillW, compactPillW, inlineMetaW)
+		return finishRowWithoutName(plan, key, budget, fullPillW, compactPillW)
 	}
 
 	// Stage 1: Release unused alignment whitespace in NameWidth before shrinking
@@ -369,8 +376,8 @@ func planNormalizedRowLayout(key RowPlanKey, measure func(TextSpan) float32) Row
 		// only its measured text width (never blank padding from a wider peer).
 		naturalNameW = measuredNameW
 	}
-	if naturalNameW+minTightSummary+inlineMetaW+fullPillW <= budget {
-		slack := budget - (minComfortSummary + inlineMetaW + fullPillW)
+	if naturalNameW+minTightSummary+fullPillW <= budget {
+		slack := budget - (minComfortSummary + fullPillW)
 		if !compact && slack >= naturalNameW {
 			plan.NameWidth = min(requestedNameW, slack)
 		} else {
@@ -380,7 +387,7 @@ func planNormalizedRowLayout(key RowPlanKey, measure func(TextSpan) float32) Row
 	}
 
 	// Stage 1b: Compress summary down toward zero while keeping Name and full Status intact.
-	if naturalNameW+inlineMetaW+fullPillW <= budget {
+	if naturalNameW+fullPillW <= budget {
 		plan.NameWidth = naturalNameW
 		return plan
 	}
@@ -391,7 +398,7 @@ func planNormalizedRowLayout(key RowPlanKey, measure func(TextSpan) float32) Row
 	if key.ShowStatusPill && compactPillW > 0 && compactPillW < fullPillW {
 		plan.DisplayStatus = key.CompactStatus
 		pillW = compactPillW
-		if naturalNameW+inlineMetaW+pillW <= budget {
+		if naturalNameW+pillW <= budget {
 			plan.NameWidth = naturalNameW
 			return plan
 		}
@@ -399,7 +406,7 @@ func planNormalizedRowLayout(key RowPlanKey, measure func(TextSpan) float32) Row
 
 	// Stage 2b: Compress type title second; degrade cleanly to icon-only when
 	// remaining width would clip the title into an unreadable stub.
-	remForName := budget - pillW - inlineMetaW
+	remForName := budget - pillW
 	if key.HasIcon && remForName < minReadableNameWidth {
 		plan.HideName = true
 		plan.NameWidth = 0
@@ -422,12 +429,12 @@ func planNormalizedRowLayout(key RowPlanKey, measure func(TextSpan) float32) Row
 	return plan
 }
 
-func finishRowWithoutName(plan RowPlan, key RowPlanKey, budget, fullPillW, compactPillW, inlineMetaW float32) RowPlan {
+func finishRowWithoutName(plan RowPlan, key RowPlanKey, budget, fullPillW, compactPillW float32) RowPlan {
 	if !key.ShowStatusPill {
 		return plan
 	}
 	pillW := fullPillW
-	if compactPillW > 0 && compactPillW < fullPillW && fullPillW+inlineMetaW > budget {
+	if compactPillW > 0 && compactPillW < fullPillW && fullPillW > budget {
 		plan.DisplayStatus = key.CompactStatus
 		pillW = compactPillW
 	}

@@ -175,15 +175,15 @@ type Options struct {
 	Trigger buttonpkg.Options
 	// Placement requests the preferred popup side and alignment; zero defaults to BelowStart.
 	Placement Placement
-	// Width sets an explicit popup width in DIP when positive; zero fits simple vertical menus to content while rich or side-opening menus (with headers, descriptions, commands, or submenus) start at 280 DIP.
+	// Width sets an explicit popup width in DIP when positive and finite. Other values fit simple vertical menus to content while rich or side-opening menus (with headers, descriptions, commands, or submenus) start at 280 DIP.
 	Width float32
-	// MaxHeight caps popup scroll height in DIP when positive; zero defaults to 360 DIP clamped to viewport.
+	// MaxHeight caps popup scroll height in DIP when positive and finite. Other values default to 360 DIP clamped to viewport.
 	MaxHeight float32
 	// Hover enables delayed pointer open and leave-grace closing alongside click and keyboard access.
 	Hover bool
 	// TrailingIconMode configures how Entry.TrailingIcon renders at rest and on highlight.
 	TrailingIconMode TrailingIconMode
-	// OnDismiss runs when user interaction dismisses an open popup (Escape,
+	// OnDismiss runs when user interaction dismisses an open popup (Escape, Tab,
 	// outside press, or hover leave-grace). Programmatic open.Set(false),
 	// unavailability retirement, and leaf item activation do not invoke OnDismiss.
 	OnDismiss func()
@@ -214,12 +214,13 @@ func mountDropdown(open *ui.Signal[bool], source readers.List[MenuGroup], o Opti
 	state := newPopupState(open, hover)
 	popupOpen := state.popup
 	root := ui.Row().Style(s.MinWidth(0), s.Align(s.Center))
-	rootDir := mount.WatchDirection(c, root)
+
 	var m *ui.MenuParts
 	root.Children(func() {
 		if o.TriggerIdentity == nil {
 			triggerOpts := o.Trigger
 			if !triggerOpts.Style.IconOnly && triggerOpts.EndIcon == nil && (o.Placement == After || o.Placement == Before) {
+				rootDir := mount.WatchDirection(c, root)
 				triggerOpts.EndIcon = func() *ui.SVG {
 					rtl := rootDir.Get() == ui.RightToLeft
 					if (o.Placement == After) != rtl {
@@ -238,22 +239,16 @@ func mountDropdown(open *ui.Signal[bool], source readers.List[MenuGroup], o Opti
 		}
 	})
 	trigger := m.Trigger
-	host := observeMenuTarget(trigger, true)
+	host := observeMenuTarget(trigger, o.TriggerIdentity != nil)
 	dirReader := mount.WatchDirection(c, trigger)
 
 	unavailMemo := ui.NewMemo(func() bool {
 		return prop.ReadBool(o.Trigger.Style.Busy) || winHidden.Get() || host.disabled()
 	})
 
-	trigger.OnHover(func(in bool) {
-		if !state.alive {
-			return
-		}
-		if hover != nil {
-			hover.setAnchorOver(in)
-		}
-	})
-
+	if hover != nil {
+		paintutil.HoverLayer(trigger, 0, func(in bool) { hover.setAnchorOver(in) }, nil)
+	}
 	if o.TriggerIdentity != nil {
 		styleIdentityTrigger(trigger, host.tokens, func() MenuIdentity {
 			if id := o.TriggerIdentity(); id != nil {
@@ -285,21 +280,24 @@ func mountDropdown(open *ui.Signal[bool], source readers.List[MenuGroup], o Opti
 		host.syncProbe = ui.Element{}
 	})
 
-	buildPopupInternal(c, m, source, o, popupNavigation{isButton: true}, hover, dirReader, func() {
-		state.closedByAction = true
-	}, anchorAvail, retireAnchor)
+	buildPopupInternal(c, m, source, o, popupNavigation{isButton: true}, hover, dirReader, func() { state.actionClose() }, anchorAvail, retireAnchor)
 
-	// Retire open when the anchor disappears, scrolls out of view, disables, or
-	// the window hides.
-	ui.Show(popupOpen, func() {
-		overlay.WatchAnchorWith(trigger, overlay.WatchAnchorOptions{
-			Open:     popupOpen,
-			Disabled: unavailMemo,
-			Discard:  func() { state.discard() },
+	// MenuButton owns its anchor watcher. Identity triggers are bare MenuBase
+	// triggers, so only they need a watcher here.
+	onDismiss := o.OnDismiss
+	if o.TriggerIdentity != nil {
+		ui.Show(popupOpen, func() {
+			overlay.WatchAnchorWith(trigger, overlay.WatchAnchorOptions{Open: popupOpen, Disabled: unavailMemo, Discard: func() { state.discard() }})
 		})
-	})
-
-	state.watch(unavailMemo, nil, anchorAvail, o.OnDismiss)
+	} else if onDismiss != nil {
+		gate := overlay.TrackAvailability(trigger, unavailMemo, nil)
+		onDismiss = func() {
+			if gate.Peek().InView {
+				o.OnDismiss()
+			}
+		}
+	}
+	state.watch(unavailMemo, nil, anchorAvail, onDismiss)
 
 	// Reactive hover-open dwell & leave-grace controller.
 	if hover != nil {
@@ -311,25 +309,15 @@ func mountDropdown(open *ui.Signal[bool], source readers.List[MenuGroup], o Opti
 				trigger.Focus()
 			}
 			hover.core.MarkOpened()
-			state.desired = true
+			state.set(true)
 			if !open.Peek() {
 				open.Set(true)
-			}
-			if !popupOpen.Peek() {
-				popupOpen.Set(true)
 			}
 		}, func() {
 			if !state.alive {
 				return
 			}
-			hover.core.ClearSession()
-			state.desired = false
-			if open.Peek() {
-				open.Set(false)
-			}
-			if popupOpen.Peek() {
-				popupOpen.Set(false)
-			}
+			state.retire()
 			if o.OnDismiss != nil && anchorAvail() {
 				o.OnDismiss()
 			}
@@ -363,9 +351,10 @@ func mountPopup(m *ui.MenuParts, source readers.List[MenuGroup], o Options, isBu
 	c := ui.Current()
 	dirReader := mount.WatchDirection(c, m.Trigger)
 	trigSync := paintutil.DisabledProbe(m.Trigger)
+	ui.OnCleanup(trigSync.Remove)
 	winHidden := c.WindowHidden()
 	anchorAvail := func() bool {
-		if winHidden.Peek() {
+		if winHidden.Peek() || (isButton && !m.Trigger.Valid()) {
 			return false
 		}
 		if m.Trigger.Valid() && trigSync.Valid() && paintutil.DisabledNow(m.Trigger, trigSync) {
@@ -485,8 +474,8 @@ func (s *menuHoverState) bind(
 		aOver := s.anchorOver.Get()
 		pCnt := s.panelHovers.Get()
 		isOpen := popupOpen.Get()
-		outFoc := enabled && root.FocusWithin() && !trigger.FocusWithin()
-		anyKey := enabled && s.c != nil && len(s.c.KeysDown()) > 0
+		outFoc := enabled && aOver && !isOpen && root.FocusWithin() && !trigger.FocusWithin()
+		anyKey := outFoc && s.c != nil && len(s.c.KeysDown()) > 0
 		tk := s.keyTakeover.Get()
 		return hoverWatchSnap{
 			enabled:        enabled,

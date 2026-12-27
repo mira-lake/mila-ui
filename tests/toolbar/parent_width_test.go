@@ -2,6 +2,8 @@ package toolbar_test
 
 import (
 	"fmt"
+	"maps"
+	"math"
 	"testing"
 	"time"
 
@@ -12,6 +14,136 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/toolbar"
 )
+
+func checkEndAlignedActions(t *testing.T, h *testkit.Harness) {
+	t.Helper()
+	bar := h.MustAccessByRole(ui.RoleToolbar, "Actions").Bounds
+	first := h.MustAccessByRole(ui.RoleButton, "Open").Bounds
+	last := h.MustAccessByRole(ui.RoleButton, "Save").Bounds
+	if bar.W != 360 || first.W <= 0 || first.H <= 0 || last.W <= 0 || last.H != first.H ||
+		first.X < bar.X || first.X+first.W > last.X || math.Abs(float64(last.X+last.W-bar.X-bar.W)) > 0.1 ||
+		first.Y != last.Y || first.Y < bar.Y || last.Y+last.H > bar.Y+bar.H {
+		t.Fatalf("misplaced actions: bar=%v open=%v save=%v", bar, first, last)
+	}
+}
+
+func TestToolbarFirstFrameAfterEmpty(t *testing.T) {
+	groups := ui.NewSignalFunc([]toolbar.Group(nil), nil)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(360)).Hidden(func() bool { return len(groups.Get()) == 0 }).Children(func() {
+			toolbar.Toolbar(nil, groups, toolbar.Options{Align: toolbar.AlignEnd, Label: prop.Str("Actions")})
+		})
+	}, testkit.WithSize(640, 180), testkit.WithReduceMotion(true))
+
+	groups.Set([]toolbar.Group{{Items: []toolbar.Item{{ID: "open", Label: "Open"}, {ID: "save", Label: "Save"}}}})
+	h.Frame()
+	checkEndAlignedActions(t, h)
+}
+
+func TestToolbarFirstFrameAfterRepopulation(t *testing.T) {
+	actions := []toolbar.Group{{Items: []toolbar.Item{{ID: "open", Label: "Open"}, {ID: "save", Label: "Save"}}}}
+	groups := ui.NewSignalFunc(actions, nil)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Dynamic(func() s.Attr {
+			if len(groups.Get()) == 0 {
+				return s.Width(0)
+			}
+			return s.Width(360)
+		})).Children(func() {
+			toolbar.Toolbar(nil, groups, toolbar.Options{Align: toolbar.AlignEnd, Label: prop.Str("Actions")})
+		})
+	}, testkit.WithSize(640, 180), testkit.WithReduceMotion(true))
+	checkEndAlignedActions(t, h)
+
+	for range 2 {
+		groups.Set([]toolbar.Group{})
+		h.Frame()
+		if _, ok := h.AccessByRole(ui.RoleButton, ""); ok {
+			t.Fatal("empty toolbar retained a button")
+		}
+		groups.Set(actions)
+		h.Frame()
+		checkEndAlignedActions(t, h)
+	}
+}
+
+func TestToolbarNarrowParentAfterEmpty(t *testing.T) {
+	const parentWidth, windowWidth = 200, 640
+	items := []toolbar.Item{
+		{ID: "open", Label: "Open file"},
+		{ID: "save", Label: "Save changes"},
+		{ID: "export", Label: "Export selection"},
+	}
+	groups := ui.NewSignalFunc([]toolbar.Group(nil), nil)
+	width := ui.NewSignal[float32](parentWidth)
+	h := testkit.New(t, func() {
+		parent := ui.Column().Style(s.Dynamic(func() s.Attr { return s.Width(width.Get()) }))
+		parent.Hidden(func() bool { return len(groups.Get()) == 0 }).Children(func() {
+			toolbar.Toolbar(nil, groups, toolbar.Options{Label: prop.Str("Actions"), MoreLabel: prop.Str("More")})
+		})
+	}, testkit.WithSize(windowWidth, 180), testkit.WithReduceMotion(true))
+
+	groups.Set([]toolbar.Group{{Items: items}})
+	// The first frame estimates available space from the window width.
+	// The second frame uses the measured parent width for overflow.
+	h.Frame()
+	h.Frame()
+	layout := func() map[string]ui.Rect {
+		t.Helper()
+		bar := h.MustAccessByRole(ui.RoleToolbar, "Actions").Bounds
+		more := h.MustAccessByRole(ui.RoleMenuButton, "More").Bounds
+		if bar.W != parentWidth || more.W <= 0 || more.H <= 0 || more.X+more.W > bar.X+bar.W {
+			t.Fatalf("misplaced overflow: bar=%v more=%v", bar, more)
+		}
+		bounds := map[string]ui.Rect{"More": more}
+		edge := bar.X
+		for _, item := range items {
+			if a, ok := h.AccessByRole(ui.RoleButton, item.Label); ok {
+				r := a.Bounds
+				if r.W <= 0 || r.H <= 0 || r.X < edge || r.X+r.W > more.X {
+					t.Fatalf("%q outside inline space: button=%v bar=%v more=%v", item.Label, r, bar, more)
+				}
+				bounds[item.Label] = r
+				edge = r.X + r.W
+			}
+		}
+		if edge == bar.X {
+			t.Fatal("no inline actions")
+		}
+		return bounds
+	}
+	second := layout()
+	// The newly mounted overflow trigger may request a paint without moving.
+	settleLayout(t, h.Tester)
+	if settled := layout(); !maps.Equal(second, settled) {
+		t.Fatalf("layout changed after frame two: %v to %v", second, settled)
+	}
+
+	width.Set(windowWidth)
+	settleLayout(t, h.Tester)
+	first := h.MustAccessByRole(ui.RoleButton, items[0].Label).Bounds
+	last := h.MustAccessByRole(ui.RoleButton, items[len(items)-1].Label).Bounds
+	if natural := last.X + last.W - first.X; natural <= parentWidth || natural >= windowWidth {
+		t.Fatalf("natural width %g must be between parent and window widths", natural)
+	}
+}
+
+// A temporary width estimate must expire even if the parent stays collapsed.
+func TestToolbarPopulatedAtZeroWidth(t *testing.T) {
+	groups := ui.NewSignalFunc([]toolbar.Group(nil), nil)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(0)).Children(func() {
+			// Keep both measured dimensions unchanged when items arrive.
+			toolbar.Toolbar(nil, groups, toolbar.Options{}).Style(s.Height(36))
+		})
+	}, testkit.WithSize(640, 180), testkit.WithReduceMotion(true))
+	groups.Set([]toolbar.Group{{Items: []toolbar.Item{{Label: "Open"}}}})
+	h.Frame()
+	h.Frame()
+	if _, ok := h.AccessByRole(ui.RoleButton, "Open"); ok || h.Tester.FrameRequested() {
+		t.Fatal("zero-width toolbar retained provisional content or kept scheduling frames")
+	}
+}
 
 // TestToolbarExplicitParentWidth checks the host-controlled static budget.
 func TestToolbarExplicitParentWidth(t *testing.T) {

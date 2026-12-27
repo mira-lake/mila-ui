@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/tablecore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -229,8 +230,6 @@ func mountValueBarCell(readVal func() float64, valDyn bool, initVal float64, o V
 	curPlan := resolvePlan(curVal, curScale, curUnknown, curUnkText, curRTL)
 	curWinInst := peekWinRed() || winHidden.Peek() || !winActive.Peek() || c.Instant()
 	curCellInst := (!curWinInst && peekCellRed())
-	curInView := false
-	seenInView := false
 
 	makeMeasureKey := func(env valueBarMeasureEnv, plan tablecore.ValueBarPlan, val, scale float64, text, unit string) readoutMeasureKey {
 		if plan.IsUnknown {
@@ -302,9 +301,23 @@ func mountValueBarCell(readVal func() float64, valDyn bool, initVal float64, o V
 		(curPlan.IsUnknown || curPlan.IsZero ||
 			(!canRatioChange && (curWinInst || curCellInst || initEntP >= 1 || (!curPlan.HasPositiveBar && !initTextAnim && !canTextChange))))
 
-	var inView ui.Reader[bool]
+	alive := true
+	var gate *overlay.AvailabilityGate
 	if !staticIdle {
-		inView = root.InView(ui.InViewOptions{})
+		gate = overlay.TrackAvailability(root, nil, nil)
+	}
+	peekAvailability := func() overlay.Availability {
+		if gate != nil {
+			return gate.Peek()
+		}
+		return overlay.Availability{Hidden: winHidden.Peek(), Inactive: !winActive.Peek()}
+	}
+	canRepaint := func() bool {
+		if !alive {
+			return false
+		}
+		a := peekAvailability()
+		return a.InView && !a.Hidden && !a.Inactive && !a.Disabled && !disNow()
 	}
 
 	var barCanvas ui.Element
@@ -312,9 +325,7 @@ func mountValueBarCell(readVal func() float64, valDyn bool, initVal float64, o V
 	var textOverlay ui.Element
 	var cancelStagger func()
 	var cancelPace func()
-	var ratioAnimMoving bool
 	var ratioStopPosted bool
-	alive := true
 
 	stopTimers := func() {
 		if cancelStagger != nil {
@@ -347,21 +358,17 @@ func mountValueBarCell(readVal func() float64, valDyn bool, initVal float64, o V
 	}
 
 	sampleLiveEntrance := func(now time.Time, disabled, fromDraw bool) (float32, time.Duration) {
-		winInst := peekWinRed() || winHidden.Peek() || !winActive.Peek() || c.Instant()
-		offAfterSeen := !fromDraw && seenInView && !curInView
-		cellInst := (!winInst && peekCellRed()) || disabled || offAfterSeen
+		a := peekAvailability()
+		winInst := peekWinRed() || a.Hidden || a.Inactive || c.Instant()
+		// An initially hidden cell can still enter on its first paint.
+		offscreen := !fromDraw && gate != nil && !a.Unpainted && !a.InView
+		cellInst := (!winInst && peekCellRed()) || disabled || offscreen
 		return origin.sample(
 			clock, shared, cellState, now,
 			o.RowIndex, curKey, o.EntranceDuration, o.EntranceStagger,
 			cellInst, winInst,
 		)
 	}
-
-	ui.Watch(ratioAnim.Settled, func(settled, _ bool) {
-		if settled {
-			ratioAnimMoving = false
-		}
-	})
 
 	root.Style(s.MinHeight(curPlan.MinHeight))
 
@@ -381,7 +388,7 @@ func mountValueBarCell(readVal func() float64, valDyn bool, initVal float64, o V
 		stopTimers()
 		cancelStagger = c.After(delay, func() {
 			cancelStagger = nil
-			if alive {
+			if canRepaint() {
 				repaintVisuals()
 			}
 		})
@@ -402,7 +409,7 @@ func mountValueBarCell(readVal func() float64, valDyn bool, initVal float64, o V
 		interval := motion.FrameTimerDelay(fps)
 		cancelPace = c.After(interval, func() {
 			cancelPace = nil
-			if alive {
+			if canRepaint() {
 				repaintVisuals()
 			}
 		})
@@ -453,13 +460,12 @@ func mountValueBarCell(readVal func() float64, valDyn bool, initVal float64, o V
 				if dis {
 					stopTimers()
 					drawnRatio = curPlan.TargetRatio
-					if ratioAnimMoving && !ratioStopPosted {
+					if !ui.Untrack(ratioAnim.Settled) && !ratioStopPosted {
 						ratioStopPosted = true
 						c.Post(func() {
 							ratioStopPosted = false
-							if alive && disNow() && ratioAnimMoving {
+							if alive && disNow() && !ui.Untrack(ratioAnim.Settled) {
 								paintutil.Snap(ratioAnim, curPlan.TargetRatio)
-								ratioAnimMoving = false
 							}
 						})
 					}
@@ -483,9 +489,7 @@ func mountValueBarCell(readVal func() float64, valDyn bool, initVal float64, o V
 					}
 				}
 
-				winInst := peekWinRed() || winHidden.Peek() || !winActive.Peek() || c.Instant()
-				cellInst := (!winInst && peekCellRed()) || dis
-				if entP < 1 && curPlan.HasPositiveBar && !winInst && !cellInst {
+				if entP < 1 && curPlan.HasPositiveBar {
 					if delay > 0 {
 						scheduleStagger(delay)
 					} else {
@@ -717,9 +721,7 @@ func mountValueBarCell(readVal func() float64, valDyn bool, initVal float64, o V
 								p.Text(lay, tx, ty, valCol)
 							})
 
-							winInst := peekWinRed() || winHidden.Peek() || !winActive.Peek() || c.Instant()
-							cellInst := (!winInst && peekCellRed()) || paintDis
-							if entP < 1 && !winInst && !cellInst {
+							if entP < 1 {
 								if delay > 0 {
 									scheduleStagger(delay)
 								} else {
@@ -764,9 +766,8 @@ func mountValueBarCell(readVal func() float64, valDyn bool, initVal float64, o V
 	ui.Watch(ratioAnim.Get, func(_, _ float32) {
 		if disNow() {
 			stopTimers()
-			if ratioAnimMoving {
+			if !ui.Untrack(ratioAnim.Settled) {
 				paintutil.Snap(ratioAnim, curPlan.TargetRatio)
-				ratioAnimMoving = false
 			}
 			_, _ = sampleLiveEntrance(c.Now(), true, false)
 			if barCanvas.Valid() {
@@ -795,6 +796,7 @@ func mountValueBarCell(readVal func() float64, valDyn bool, initVal float64, o V
 		winHidden bool
 		winActive bool
 		inView    bool
+		offscreen bool
 	}
 
 	prevKey := curKey
@@ -802,9 +804,11 @@ func mountValueBarCell(readVal func() float64, valDyn bool, initVal float64, o V
 	readers.WatchAny(func() any {
 		val := readVal()
 		scale := readFloat64(o.Scale)
-		iv := false
-		if inView != nil {
-			iv = inView.Get()
+		var a overlay.Availability
+		if gate != nil {
+			a = gate.Get()
+		} else {
+			a.Hidden, a.Inactive = winHidden.Get(), !winActive.Get()
 		}
 		tok := tokens.Get()
 		return cellSnap{
@@ -820,9 +824,10 @@ func mountValueBarCell(readVal func() float64, valDyn bool, initVal float64, o V
 			rtl:       rtlReader.Get(),
 			winRed:    readWinRed(),
 			cellRed:   readCellRed(),
-			winHidden: winHidden.Get(),
-			winActive: winActive.Get(),
-			inView:    iv,
+			winHidden: a.Hidden,
+			winActive: !a.Inactive,
+			inView:    a.InView,
+			offscreen: !a.InView && !a.Unpainted && gate != nil,
 		}
 	}, func(rawNext, rawPrev any) {
 		next := rawNext.(cellSnap)
@@ -839,10 +844,6 @@ func mountValueBarCell(readVal func() float64, valDyn bool, initVal float64, o V
 		curKey = next.key
 		curRTL = next.rtl
 		curPlan = resolvePlan(curVal, curScale, curUnknown, curUnkText, curRTL)
-		curInView = next.inView
-		if next.inView {
-			seenInView = true
-		}
 
 		mKey := makeMeasureKey(next.env, curPlan, curVal, curScale, curText, curUnit)
 		if mKey != lastMeasureKey {
@@ -858,8 +859,7 @@ func mountValueBarCell(readVal func() float64, valDyn bool, initVal float64, o V
 		}
 		dis := disNow()
 		curWinInst = next.winRed || next.winHidden || !next.winActive || c.Instant()
-		offAfterSeen := seenInView && !next.inView
-		curCellInst = (!curWinInst && next.cellRed) || dis || offAfterSeen
+		curCellInst = (!curWinInst && next.cellRed) || dis || next.offscreen
 
 		if firstWatch {
 			firstWatch = false
@@ -885,7 +885,6 @@ func mountValueBarCell(readVal func() float64, valDyn bool, initVal float64, o V
 			)
 			ratioAnim.Stop()
 			ratioAnim.Jump(target)
-			ratioAnimMoving = false
 			textAnim := canAnimateTextFor(curVal, curText, curPlan, 0)
 			if textAnim {
 				setNativeOpacity(0)
@@ -898,12 +897,11 @@ func mountValueBarCell(readVal func() float64, valDyn bool, initVal float64, o V
 
 		// When a cell leaves view (scrolled out or collapsed), snap state and
 		// stop all animations/timers without requesting an offscreen repaint.
-		if !next.inView && inView != nil {
+		if !next.inView && gate != nil {
 			stopTimers()
 			ratioAnim.Stop()
 			ratioAnim.Jump(curPlan.TargetRatio)
-			ratioAnimMoving = false
-			if offAfterSeen || instant {
+			if instant {
 				_, _ = sampleLiveEntrance(c.Now(), dis, false)
 				setNativeOpacity(1)
 			}
@@ -917,12 +915,12 @@ func mountValueBarCell(readVal func() float64, valDyn bool, initVal float64, o V
 			next.key, instant, next.inView,
 		)
 		if op == tablecore.ValueBarRatioAnimate && next.inView && !instant {
-			ratioAnimMoving = true
-			ratioAnim.Set(target)
+			if ratioAnim.Target() != target {
+				ratioAnim.Set(target)
+			}
 		} else {
 			ratioAnim.Stop()
 			ratioAnim.Jump(target)
-			ratioAnimMoving = false
 		}
 
 		textAnim := canAnimateTextFor(curVal, curText, curPlan, entP)
