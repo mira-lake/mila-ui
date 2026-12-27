@@ -3,7 +3,6 @@ package changespanel
 import (
 	"fmt"
 	"path"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -12,7 +11,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/internal/uikernel/threadcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/panelchrome"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -79,37 +77,7 @@ func renderChangesJumpPopover(
 			dupPaths := snap.dupPaths
 			q := query.Peek()
 			matches := filterChangeFiles(data.Files, prefs.HideTests, q)
-			items := make([]list.Item, 0, len(matches))
-			fileByID := make(map[string]File, len(matches))
-			seen := make(map[string]bool, len(matches))
-			for _, f := range matches {
-				if f.Path == "" {
-					continue
-				}
-				id := keyutil.SafeKey("jump-", threadcore.ChangeFileElementKey(changeFileKey(f, data.AllowStaging, dupPaths)))
-				if seen[id] {
-					continue
-				}
-				seen[id] = true
-				file := f
-				fileByID[id] = file
-				name, dir := pathcore.SplitDisplayPath(file.Path)
-				if name == "" {
-					name = file.Path
-				}
-				viewed := state.isFileViewed(file)
-				items = append(items, list.Item{
-					ID:      id,
-					Title:   name,
-					Context: dir,
-					Leading: func() {
-						icons.DrawFileType(file.Path, theme.IconSmall, theme.Tint{})
-					},
-					Trailing: func() {
-						renderIndexTrailing(file, viewed)
-					},
-				})
-			}
+			items, fileByID, _ := indexItems(state, matches, data.AllowStaging, dupPaths)
 
 			jumpTo := func(id string) {
 				if file, ok := fileByID[id]; ok {
@@ -120,31 +88,21 @@ func renderChangesJumpPopover(
 				}
 			}
 
-			submit = func() {
-				if len(items) == 0 {
-					return
+			if _, ok := fileByID[state.jumpSelectedID]; !ok {
+				state.jumpSelectedID = ""
+				if len(items) > 0 {
+					state.jumpSelectedID = items[0].ID
 				}
-				targetID := items[0].ID
-				if state.jumpSelectedID != "" {
-					if _, ok := fileByID[state.jumpSelectedID]; ok {
-						targetID = state.jumpSelectedID
-					}
-				}
-				jumpTo(targetID)
 			}
-			selectedID := state.jumpSelectedID
-			if _, ok := fileByID[selectedID]; !ok && len(items) > 0 {
-				selectedID = items[0].ID
-			}
+			selected := panelchrome.FieldString(&state.jumpSelectedID)
+			submit = func() { jumpTo(selected.Peek()) }
 			listEl := list.List(&state.jumpList, items, list.Options{
 				Label:         panelchrome.TextLive("threadPanelChangesJumpToFile", nil),
-				SelectedID:    prop.Str(selectedID),
+				SelectedID:    selected.Get,
 				EmptyMessage:  panelchrome.TextLive("threadPanelChangesEmpty", nil),
 				TrailingWidth: changesJumpStatsSlotWidth,
-				OnSelect: func(id string) {
-					state.jumpSelectedID = id
-				},
-				OnActivate: jumpTo,
+				OnSelect:      selected.Set,
+				OnActivate:    jumpTo,
 			}).Key("jump-list")
 			listEl.Style(s.MaxHeight(changesJumpListMaxHeight))
 		})
@@ -250,7 +208,7 @@ func renderChangesIndexPane(
 						}
 					} else {
 						if state.stagedTree.initialized && len(state.stagedTree.snapshot) > 0 {
-							state.stagedTree.sync("staged", nil)
+							state.stagedTree.sync("staged", nil, "")
 						}
 						if len(normalFiles) > 0 {
 							renderIndexCollection(state, prefs, data, o, "unstaged", i18n.TextFor(bs.locale, "threadPanelChangesIndexLabel", nil),
@@ -263,7 +221,7 @@ func renderChangesIndexPane(
 						renderIndexGroup(state, prefs, data, o, "noise", noiseTitle,
 							&state.NoiseGroupOpen, noiseFiles, &state.noiseTree, &state.noiseList, dupPaths, true)
 					} else if state.noiseTree.initialized && len(state.noiseTree.snapshot) > 0 {
-						state.noiseTree.sync("noise", nil)
+						state.noiseTree.sync("noise", nil, "")
 					}
 				})
 			})
@@ -337,6 +295,22 @@ func renderIndexTrailing(file File, viewed bool) {
 	})
 }
 
+func sideLabel(name string, staged bool, locale string) string {
+	key := "threadPanelChangesUnstaged"
+	if staged {
+		key = "threadPanelChangesStaged"
+	}
+	return name + " · " + i18n.TextFor(locale, key, nil)
+}
+
+func (s *State) selected(f File, staging bool) bool {
+	return s.SelectedPath == f.Path && (!staging || !s.hasSelectedStaged || f.Staged == s.selectedStaged)
+}
+
+func indexID(file File) string {
+	return threadcore.ChangeFileElementKey(threadcore.ChangeEntryKey{Path: file.Path, Staged: file.Staged})
+}
+
 func renderIndexTree(
 	state *State,
 	prefs *Prefs,
@@ -348,18 +322,16 @@ func renderIndexTree(
 	dupPaths map[string]bool,
 ) {
 	tokens := theme.TokensOf()
-	tree.sync(groupID, files)
+	tree.sync(groupID, files, ui.Untrack(ui.Current().Locale))
 	var activeItem filetree.Item
-	if file, ok := tree.files[state.SelectedPath]; ok && (!state.hasSelectedStaged || !data.AllowStaging || file.Staged == state.selectedStaged) {
-		activeItem = filetree.Item{
-			Ref: filetree.FileRef{Source: "changes", Window: groupID, Path: file.Path},
-			ID:  file.Path,
+	tree.state.Selected = ""
+	for _, file := range files {
+		if state.selected(file, data.AllowStaging) {
+			id := indexID(file)
+			activeItem = filetree.Item{Ref: filetree.FileRef{Source: "changes", Window: groupID, Path: file.Path}, ID: id}
+			tree.state.Selected = id
 		}
-		tree.state.Selected = file.Path
-	} else {
-		tree.state.Selected = ""
 	}
-
 	var openInTab func(filetree.Item)
 	if onOpen := changesOpenFileCallback(o); onOpen != nil {
 		openInTab = func(item filetree.Item) {
@@ -398,6 +370,38 @@ func renderIndexTree(
 	}).Key("tree-"+groupID).Style(s.BorderWidth(0), s.Radius(0))
 }
 
+func indexItems(state *State, files []File, staging bool, duplicates map[string]bool) ([]list.Item, map[string]File, string) {
+	items := make([]list.Item, 0, len(files))
+	fileByID := make(map[string]File, len(files))
+	selectedID := ""
+	locale := ui.Untrack(ui.Current().Locale)
+	for _, file := range files {
+		if file.Path == "" {
+			continue
+		}
+		id := indexID(file)
+		fileByID[id] = file
+		if state.selected(file, staging) {
+			selectedID = id
+		}
+		name, dir := pathcore.SplitDisplayPath(file.Path)
+		if name == "" {
+			name = file.Path
+		}
+		if duplicates[file.Path] {
+			name = sideLabel(name, file.Staged, locale)
+		}
+		viewed := state.isFileViewed(file)
+		items = append(items, list.Item{
+			ID: id, Title: name, Context: dir,
+			Leading:  func() { icons.DrawFileType(file.Path, theme.IconSmall, theme.Tint{}) },
+			Trailing: func() { renderIndexTrailing(file, viewed) },
+		})
+	}
+
+	return items, fileByID, selectedID
+}
+
 func renderIndexFlatList(
 	state *State,
 	prefs *Prefs,
@@ -409,39 +413,17 @@ func renderIndexFlatList(
 	dupPaths map[string]bool,
 	inGroup bool,
 ) {
-	items := make([]list.Item, 0, len(files))
-	seen := make(map[string]bool, len(files))
-	fileByPath := make(map[string]File, len(files))
-	for _, f := range files {
-		if f.Path == "" || seen[f.Path] {
-			continue
-		}
-		seen[f.Path] = true
-		file := f
-		fileByPath[file.Path] = file
-		name, dir := pathcore.SplitDisplayPath(file.Path)
-		if name == "" {
-			name = file.Path
-		}
-		viewed := state.isFileViewed(file)
-		items = append(items, list.Item{
-			ID:      file.Path,
-			Title:   name,
-			Context: dir,
-			Leading: func() {
-				icons.DrawFileType(file.Path, theme.IconSmall, theme.Tint{})
-			},
-			Trailing: func() {
-				renderIndexTrailing(file, viewed)
-			},
-		})
+	var duplicates map[string]bool
+	if groupID == "noise" {
+		duplicates = dupPaths
 	}
-
-	selectedID := ""
-	if f, ok := fileByPath[state.SelectedPath]; ok && (!state.hasSelectedStaged || !data.AllowStaging || f.Staged == state.selectedStaged) {
-		selectedID = f.Path
+	items, fileByID, selectedID := indexItems(state, files, data.AllowStaging, duplicates)
+	jump := func(id string) {
+		if f, ok := fileByID[id]; ok {
+			defer state.Refresh()
+			jumpToChangeFile(state, prefs, f, data.AllowStaging, dupPaths, o.OnSelectFile)
+		}
 	}
-
 	padX := theme.SpaceMicro
 	if inGroup {
 		padX = 0
@@ -452,84 +434,58 @@ func renderIndexFlatList(
 			SelectedID:    prop.Str(selectedID),
 			EmptyMessage:  panelchrome.TextLive("threadPanelChangesEmpty", nil),
 			TrailingWidth: changesIndexStatsSlotWidth,
-			OnSelect: func(id string) {
-				defer state.Refresh()
-				if f, ok := fileByPath[id]; ok {
-					jumpToChangeFile(state, prefs, f, data.AllowStaging, dupPaths, o.OnSelectFile)
-				}
-			},
-			OnActivate: func(id string) {
-				defer state.Refresh()
-				if f, ok := fileByPath[id]; ok {
-					jumpToChangeFile(state, prefs, f, data.AllowStaging, dupPaths, o.OnSelectFile)
-				}
-			},
+			OnSelect:      jump,
+			OnActivate:    jump,
 		}).Key("list-" + groupID)
 	})
 }
 
-func (t *changesFileTree) sync(groupID string, files []File) {
-	if t.initialized && changesFilesMatchSnapshot(t.snapshot, files) {
-		for _, f := range files {
-			if f.Path != "" {
-				t.files[f.Path] = f
-			}
+func (t *changesFileTree) sync(groupID string, files []File, locale string) {
+	var duplicates map[string]bool
+	if groupID == "noise" {
+		duplicates = duplicateStagedPaths(files, true)
+	}
+	if len(duplicates) == 0 {
+		locale = ""
+	}
+	sigAt := func(i int) threadcore.ChangesTreeSig {
+		f := files[i]
+		return threadcore.ChangesTreeSig{Path: indexID(f), Kind: threadcore.ChangeFileKind(f.Kind), Added: f.Added, Deleted: f.Deleted}
+	}
+	same := t.initialized && t.locale == locale && threadcore.ChangesFilesMatchSnapshot(t.snapshot, len(files), sigAt)
+	if !same {
+		t.snapshot = make([]threadcore.ChangesTreeSig, len(files))
+		t.files = make(map[string]File, len(files))
+		t.locale = locale
+	}
+	for i, f := range files {
+		if !same {
+			t.snapshot[i] = sigAt(i)
 		}
+		// Keep only metadata when the tree is closed or its group disappears.
+		f.OldText, f.NewText = "", ""
+		t.files[t.snapshot[i].Path] = f
+	}
+	if same {
 		return
 	}
-	sig := make([]threadcore.ChangesTreeSig, 0, len(files))
-	seen := make(map[string]bool, len(files))
-	nextFiles := make(map[string]File, len(files))
-	for _, f := range files {
-		if f.Path == "" || seen[f.Path] {
-			continue
-		}
-		seen[f.Path] = true
-		nextFiles[f.Path] = f
-		sig = append(sig, changeFileTreeSig(f))
-	}
+	nodes, counts := buildChangesTreeNodes(files, duplicates, locale)
+	t.counts = counts
 	if !t.initialized {
 		t.initialized = true
 		t.state = filetree.State{
 			Ref: filetree.FileRef{Source: "changes", Window: groupID},
 		}
-		nodes, counts := buildChangesTreeNodes(files)
 		t.state.Nodes = nodes
-		t.files = nextFiles
-		t.counts = counts
-		t.snapshot = sig
 		return
 	}
-	t.files = nextFiles
-	if slices.Equal(t.snapshot, sig) {
-		return
-	}
-	nodes, counts := buildChangesTreeNodes(files)
 	t.state.Replace(nodes)
-	t.counts = counts
-	t.snapshot = sig
 }
 
-func changeFileTreeSig(f File) threadcore.ChangesTreeSig {
-	return threadcore.ChangesTreeSig{
-		Path:    f.Path,
-		Kind:    threadcore.ChangeFileKind(f.Kind),
-		Added:   f.Added,
-		Deleted: f.Deleted,
-	}
-}
-
-func changesFilesMatchSnapshot(snapshot []threadcore.ChangesTreeSig, files []File) bool {
-	return threadcore.ChangesFilesMatchSnapshot(snapshot, len(files), func(i int) threadcore.ChangesTreeSig {
-		return changeFileTreeSig(files[i])
-	})
-}
-
-func buildChangesTreeNodes(files []File) ([]*filetree.FileNode, map[string]int) {
+func buildChangesTreeNodes(files []File, duplicates map[string]bool, locale string) ([]*filetree.FileNode, map[string]int) {
 	var roots []*filetree.FileNode
 	directories := make(map[string]*filetree.FileNode)
 	counts := make(map[string]int)
-	seen := make(map[string]bool, len(files))
 
 	var ensureDir func(string) *filetree.FileNode
 	ensureDir = func(dirPath string) *filetree.FileNode {
@@ -559,10 +515,13 @@ func buildChangesTreeNodes(files []File) ([]*filetree.FileNode, map[string]int) 
 	}
 
 	for _, file := range files {
-		if file.Path == "" || seen[file.Path] {
+		if file.Path == "" {
 			continue
 		}
-		seen[file.Path] = true
+		name := pathcore.LiteralBase(file.Path)
+		if duplicates[file.Path] {
+			name = sideLabel(name, file.Staged, locale)
+		}
 		slashPath := strings.ReplaceAll(file.Path, `\`, "/")
 		cleaned := strings.TrimPrefix(path.Clean(slashPath), "./")
 		dir := path.Dir(cleaned)
@@ -572,8 +531,8 @@ func buildChangesTreeNodes(files []File) ([]*filetree.FileNode, map[string]int) 
 			statusLabel = "bin"
 		}
 		node := &filetree.FileNode{
-			ID:          file.Path,
-			Name:        pathcore.LiteralBase(file.Path),
+			ID:          indexID(file),
+			Name:        name,
 			Path:        file.Path,
 			StatusLabel: statusLabel,
 		}

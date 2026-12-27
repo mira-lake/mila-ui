@@ -25,6 +25,10 @@ var (
 // pure-black container in standard or high-contrast appearances with zero
 // per-call allocations.
 func (tok Tokens) OLEDFrameBorder(state OLEDFrameState) s.Color {
+	return tok.oledFrameBorder(state)
+}
+
+func (tok *Tokens) oledFrameBorder(state OLEDFrameState) s.Color {
 	if tok.HighContrast {
 		switch state {
 		case OLEDFrameHover:
@@ -50,10 +54,43 @@ func (tok Tokens) OLEDFrameBorder(state OLEDFrameState) s.Color {
 // shadow. Pair with Element.Material(nil) when switching away from a translucent
 // floating material.
 func (tok Tokens) OLEDFrameStyle(radius float32, state OLEDFrameState) s.Attr {
+	edge := tok.oledFrameBorder(state)
+	if state > OLEDFrameFocus {
+		state = OLEDFrameRest
+	}
+	if frames := tok.Recipes.frames; frames != nil && frames.edges[state] == edge {
+		switch radius {
+		case frames.card:
+			return frames.styles[0][state]
+		case frames.panel:
+			return frames.styles[1][state]
+		}
+	}
+	return frameStyle(radius, edge)
+}
+
+type oledFrames struct {
+	card, panel float32
+	edges       [3]s.Color
+	styles      [2][3]s.Attr
+}
+
+func buildFrames(tok *Tokens) *oledFrames {
+	f := &oledFrames{card: tok.Radius.Card, panel: tok.Radius.Panel}
+	for i := range f.edges {
+		edge := tok.oledFrameBorder(OLEDFrameState(i))
+		f.edges[i] = edge
+		f.styles[0][i] = frameStyle(f.card, edge)
+		f.styles[1][i] = frameStyle(f.panel, edge)
+	}
+	return f
+}
+
+func frameStyle(radius float32, edge s.Color) s.Attr {
 	return s.Of(
 		s.Background(rgb000000),
 		s.BorderWidth(BorderWidthBase),
-		s.BorderColor(tok.OLEDFrameBorder(state)),
+		s.BorderColor(edge),
 		s.Radius(radius),
 		s.Shadow(s.BoxShadow{}),
 	)

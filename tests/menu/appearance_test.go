@@ -113,6 +113,13 @@ func TestMenuWindowAppearance(t *testing.T) {
 		window := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
 		matched := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: true, PanelMaterial: theme.PanelTranslucent})
 		matched.Overlay = s.RGB(51, 97, 130).Alpha(float32(matched.Overlay.A) / 255)
+		solid := *matched
+		solid.Overlay = theme.WithAlpha8(matched.Overlay, 255)
+		if mode == theme.AppearanceDark {
+			if ratio := theme.ContrastRatio(solid.TokensPtr().Border.Floating, solid.Overlay); ratio < theme.ContrastNormalText {
+				t.Errorf("dark opaque high-contrast menu border ratio = %.3f", ratio)
+			}
+		}
 
 		for _, form := range []string{"StyleMenuPanel", "DropdownMenu", "ContextMenu", "ActionMenu"} {
 			t.Run(string(mode)+"/"+form, func(t *testing.T) {
@@ -134,8 +141,14 @@ func TestMenuWindowAppearance(t *testing.T) {
 					r := menuAccess(t, tt, ui.RoleMenu, "Actions").Bounds
 					x, y := int(r.X+r.W/2), int(r.Y+r.H)-4
 					face := tt.Image().RGBAAt(x, y)
+					if mode != theme.AppearanceBlack {
+						edge := matched.TokensPtr().Border.Floating
+						if got := tt.Image().RGBAAt(x, y+3); got != (color.RGBA{R: edge.R, G: edge.G, B: edge.B, A: 255}) {
+							t.Errorf("translucent menu border = %v, want %v", got, edge)
+						}
+					}
 					tt.SetPreferences(ui.Preferences{ReduceTransparency: true})
-					checkMenuPanels(t, tt, panels, matched.Tokens())
+					checkMenuPanels(t, tt, panels, solid.Tokens())
 					if opaque := tt.Image().RGBAAt(x, y); (face == opaque) != (mode == theme.AppearanceBlack) {
 						t.Errorf("face with and without reduced transparency: %v, %v", opaque, face)
 					}

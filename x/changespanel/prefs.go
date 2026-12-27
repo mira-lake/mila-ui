@@ -24,10 +24,6 @@ const (
 	DiffSplitSideBySide DiffSplitPreference = "split"
 )
 
-func normalizeDiffSplitPreference(mode DiffSplitPreference) DiffSplitPreference {
-	return DiffSplitPreference(threadcore.NormalizeDiffSplitPreference(threadcore.DiffSplitPreference(mode)))
-}
-
 // Prefs stores persistent Panel diff and file-index view preferences.
 // Its zero value selects tree mode, noise-file separation ON, unified diff,
 // and right-docked file index at default width, and marshals to "{}".
