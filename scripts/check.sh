@@ -62,6 +62,7 @@ fi
 python3 scripts/check-sdk.py
 python3 scripts/generate-agent-guides.py --check
 python3 scripts/generate-skill-index.py --check
+python3 scripts/generate-overview.py --check
 if [[ "$mode" != fast || "${MILA_SKIP_GALLERY_TEST:-0}" != 1 ]]; then
   python3 scripts/generate-gallery-examples.py --check
 fi

@@ -229,6 +229,7 @@ esac
                     self.assertEqual(shared.read_text().splitlines(), [
                         '-m', 'scripts/check-locales.py', 'scripts/check-hygiene.py --strict', 'gofmt', 'scripts/check-sdk.py',
                         'scripts/generate-agent-guides.py --check', 'scripts/generate-skill-index.py --check',
+                        'scripts/generate-overview.py --check',
                         'scripts/generate-gallery-examples.py --check', 'scripts/check-doc-examples.py official',
                         'scripts/size_gate.py --profile probe',
                         f'scripts/size_gate.py --profile gallery --check-wasm {check_dir}/gallery.wasm',
@@ -1002,7 +1003,7 @@ printf '%s|%s|%s|%s|%s\\n' "$mode" "$(git rev-parse HEAD)" "${MILA_SKIP_GALLERY_
                 cmd.write_text("""#!/bin/sh
 case "$1" in
     -m) echo scripts >> "$TRACE" ;;
-    scripts/generate-gallery-examples.py|scripts/wasm_build.py|scripts/size_gate.py) echo "$*" >> "$TRACE" ;;
+    scripts/generate-overview.py|scripts/generate-gallery-examples.py|scripts/wasm_build.py|scripts/size_gate.py) echo "$*" >> "$TRACE" ;;
     list) printf '%s\\n' example.org/ui/internal/gallery example.org/ui/tests/architecture example.org/ui/tests/markdown example.org/ui/tests/visual example.org/ui/tests/button ;;
     test)
         printf 'skip_skill=%s:' "${MILA_SKIP_SKILL_INDEX_CHECK:-0}" >> "$TRACE"
@@ -1027,6 +1028,7 @@ esac
             output = Path(lines[-1].split('<')[3].rstrip('>'))
             self.assertEqual(output.name, 'gallery')
             self.assertEqual(lines, [
+                'scripts/generate-overview.py --check',
                 'scripts/size_gate.py --profile probe',
                 'skip_skill=1:<test><-count=1><-timeout=20m><example.org/ui/tests/architecture>',
                 f'skip_skill=0:<test><-overlay={output.parent}/tests.json><-timeout=20m><example.org/ui/tests/markdown><example.org/ui/tests/button>',
@@ -1037,6 +1039,7 @@ esac
             res_gal = subprocess.run(['bash', str(scripts/'check.sh'), 'fast'], env=env_with_gallery, capture_output=True, text=True)
             self.assertEqual(res_gal.returncode, 0, res_gal.stdout + res_gal.stderr)
             gal_lines = trace.read_text().splitlines()
+            self.assertIn('scripts/generate-overview.py --check', gal_lines)
             self.assertIn('scripts/generate-gallery-examples.py --check', gal_lines)
             self.assertIn('skip_skill=0:<test><-timeout=20m><-run><^TestCatalog><./internal/gallery>', gal_lines)
             self.assertNotIn('tests/visual', '\n'.join(gal_lines))
