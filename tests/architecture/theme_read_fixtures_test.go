@@ -2,6 +2,7 @@ package architecture_test
 
 import (
 	"fmt"
+	"maps"
 	"strings"
 	"testing"
 )
@@ -187,6 +188,25 @@ func TestRecipeDependencyDirection(t *testing.T) {
 	}
 	if libraryImportProblem("ui/theme", modulePath+"/"+recipePackage) == "" || libraryImportProblem(recipePackage, modulePath+"/internal/uishared/paintutil") == "" {
 		t.Fatal("shared recipes have a reverse dependency")
+	}
+	if libraryImportProblem(recipePackage, modulePath+"/internal/uikernel/toolbarcore") == "" {
+		t.Fatal("undeclared kernel dependency allowed")
+	}
+	peers := maps.Clone(peerComposition)
+	peers[recipePackage] = maps.Clone(peerComposition[recipePackage])
+	peers[recipePackage]["internal/uikernel/toolbarcore"] = true
+	peers[recipePackage]["internal/uikernel/kernelbase"] = true
+	peers[recipePackage]["internal/uishared/paintutil"] = true
+	if problem := libraryImportProblemWith(recipePackage, modulePath+"/internal/uikernel/toolbarcore", responsibilityLayer, peers); problem != "" {
+		t.Errorf("declared kernel dependency rejected: %s", problem)
+	}
+	for _, rejected := range []string{
+		modulePath + "/internal/uikernel/kernelbase",
+		modulePath + "/internal/uishared/paintutil",
+	} {
+		if libraryImportProblemWith(recipePackage, rejected, responsibilityLayer, peers) == "" {
+			t.Errorf("forbidden recipe dependency allowed: %s", rejected)
+		}
 	}
 }
 
@@ -430,7 +450,7 @@ func TestRecipeDecisionFlow(t *testing.T) {
  s "github.com/egoist/mygo/style"
  "github.com/egoist/mygo/ui"
  )
- type Plan struct { NativeRing bool; Ink s.Color }
+ type Plan struct { NativeRing bool; DrawPlain bool; Ink s.Color }
  func Ring() Plan{return Plan{}}
  func Outline()(s.Color,float32,bool){return s.Color{},0,true}
  func paint(e ui.Element,p *ui.Painter,r ui.Rect){
@@ -444,6 +464,11 @@ func TestRecipeDecisionFlow(t *testing.T) {
 		{"c,w,draw:=Outline();if draw{p.Border(r,c,w,0)}", true},
 		{"e.FocusRing(Ring().NativeRing)", true},
 		{"v:=Ring();e.FocusRing(v.NativeRing);p.Fill(r,v.Ink,0)", true},
+		{"ui.Show(func()bool{return Ring().DrawPlain},func(){})", true},
+		{"ui.Show(func()bool{plan:=Ring();return plan.DrawPlain},func(){})", true},
+		{"ui.Show(func()bool{plan:=Ring();return !plan.DrawPlain},func(){})", true},
+		{"e.Hidden(func()bool{plan:=Ring();return plan.DrawPlain})", true},
+		{"e.Hidden(func()bool{return !Ring().DrawPlain})", true},
 		{"c,w,draw:=Outline();if draw{c=s.Transparent};p.Border(r,c,w,0)", false},
 		{"c,w,draw:=Outline();if !draw{return};c=s.Transparent;p.Border(r,c,w,0)", false},
 		{"v:=Ring();if v.NativeRing{v.Ink=s.Transparent}", false},
@@ -451,6 +476,12 @@ func TestRecipeDecisionFlow(t *testing.T) {
 		{"f:=Outline;_,_,_=f()", false},
 		{"_,_,draw:=Outline();_=&draw", false},
 		{"_,_,draw:=Outline();if draw{e.FocusRing(false)}", false},
+		{"ui.Show(func()bool{plan:=Ring();if plan.DrawPlain{return false};return true},func(){})", false},
+		{"ui.Show(func()bool{return Ring().DrawPlain&&e.Valid()},func(){})", false},
+		{"ui.Show(func()bool{saved:=Ring().DrawPlain;_=saved;return saved},func(){})", false},
+		{"plan:=Ring();saved:=plan.DrawPlain;ui.Show(func()bool{return saved},func(){})", false},
+		{"plan:=Ring();ui.Show(func()bool{return plan.DrawPlain},func(){});_=plan.DrawPlain", false},
+		{"ui.Show(func()bool{return Ring().NativeRing},func(){})", false},
 	} {
 		f := appearanceFixture(t, fmt.Sprintf(src, tc.body))
 		if validRecipeConsumers(f, "fixture") != tc.valid {
