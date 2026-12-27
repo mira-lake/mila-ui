@@ -158,7 +158,7 @@ func renderPanelContent(eb *execBinding, narrow func() bool, inPopover bool) ui.
 			rail := ui.NewMemo(func() *providerRail {
 				state.changes.Get()
 				provs := eb.providers()
-				models := eb.models()
+				models := eb.models.Get()
 				scope := state.executionScope(provs, models, eb.providerID(), eb.modelID(), eb.o.OnToggleFavorite != nil)
 				scope.Query = ""
 				if previous == nil || scope != previous.scope || !slices.Equal(previous.providers, provs) {
@@ -232,7 +232,7 @@ func renderPanelContent(eb *execBinding, narrow func() bool, inPopover bool) ui.
 func renderExecutionControlStage(eb *execBinding, narrow func() bool) {
 	if eb.hasModels {
 		ui.Show(func() bool {
-			_, ok := findExecutionModel(eb.models(), eb.modelID())
+			_, ok := findExecutionModel(eb.models.Get(), eb.modelID())
 			return ok
 		}, func() {
 			renderExecutionModelSettings(eb)

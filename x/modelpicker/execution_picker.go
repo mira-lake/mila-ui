@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/surface"
@@ -50,8 +51,8 @@ func executionTrigger(eb *execBinding) {
 		speed      SpeedMode
 		permission Permission
 	}
-	selection := ui.NewMemo(func() *triggerSelection {
-		model, _ := findExecutionModel(eb.models(), eb.modelID())
+	selection := readers.MemoFunc(func() *triggerSelection {
+		model, _ := findExecutionModel(eb.models.Get(), eb.modelID())
 		effort, _ := findExecutionEffort(model.SupportedEfforts, eb.effort())
 		speed := resolveExecutionSpeed(c, model, eb.speed(), eb.fast(), eb.fastLabel())
 		perm, _ := findExecutionPermission(eb.permissions(), eb.permissionID())
@@ -60,7 +61,7 @@ func executionTrigger(eb *execBinding) {
 			model:  Model{ID: model.ID, Label: model.Label, ShortLabel: model.ShortLabel, Icon: model.Icon},
 			effort: effort, speed: speed, permission: perm,
 		}
-	})
+	}, nil)
 	label := func() string {
 		v := selection.Get()
 		activeSpeed := v.speed

@@ -212,15 +212,10 @@ func renderExecutionModelSettings(eb *execBinding) {
 		if curGen != capturedGen || curID != capturedID {
 			return Model{}, false
 		}
-		models := readers.UntrackValue(func() []Model { return eb.models() })
-		m, ok := findExecutionModel(models, capturedID)
-		if !ok {
-			return Model{}, false
-		}
-		return m, true
+		return eb.modelForAction(capturedID)
 	}
 	ui.Dynamic(func() {
-		activeModel, _ := findExecutionModel(eb.models(), eb.modelID())
+		activeModel, _ := findExecutionModel(eb.models.Get(), eb.modelID())
 		activeEffort, hasEffort := findExecutionEffort(activeModel.SupportedEfforts, eb.effort())
 		activeSpeed := resolveExecutionSpeed(eb.ctx, activeModel, eb.speed(), eb.fast(), eb.fastLabel())
 		isUltra := hasEffort && activeEffort.Ultra
@@ -272,7 +267,7 @@ func renderExecutionModelSettings(eb *execBinding) {
 		})
 	})
 	header := readers.MemoFunc(func() *speedHeader {
-		models := eb.models()
+		models := eb.models.Get()
 		id := eb.modelID()
 		gen, _ := syncModelGen()
 		activeModel, _ := findExecutionModel(models, id)
@@ -294,7 +289,7 @@ func renderExecutionModelSettings(eb *execBinding) {
 	levelCtx := readers.MemoFunc(func() *LevelContext {
 		id := eb.modelID()
 		gen, _ := syncModelGen()
-		activeModel, _ := findExecutionModel(eb.models(), id)
+		activeModel, _ := findExecutionModel(eb.models.Get(), id)
 		activeModel.SupportedEfforts = slices.Clone(activeModel.SupportedEfforts)
 		activeModel.SupportedSpeeds = cloneExecutionSpeedModes(activeModel.SupportedSpeeds)
 		ctx := executionLevel(eb, activeModel, eb.effort(), gen, verifyModel)
@@ -323,7 +318,7 @@ func renderExecutionModelSettings(eb *execBinding) {
 		// callbacks never shift the permissions section below.
 		ui.Column().Key("exec-level-body").Style(s.Width(s.Fill), s.MinWidth(0), s.Height(BarTotalHeight), s.Justify(s.Center)).Children(func() {
 			mount.KeyedString(func() string {
-				activeModel, _ := findExecutionModel(eb.models(), eb.modelID())
+				activeModel, _ := findExecutionModel(eb.models.Get(), eb.modelID())
 				return executionLevelRendererKey(activeModel, eb.o.RenderLevel)
 			}, func(key string) {
 				if key == "default" {
@@ -335,7 +330,7 @@ func renderExecutionModelSettings(eb *execBinding) {
 					return
 				}
 				r := readers.UntrackValue(func() LevelRenderer {
-					activeModel, _ := findExecutionModel(eb.models(), eb.modelID())
+					activeModel, _ := findExecutionModel(eb.models.Get(), eb.modelID())
 					if activeModel.RenderLevel != nil {
 						return activeModel.RenderLevel
 					}

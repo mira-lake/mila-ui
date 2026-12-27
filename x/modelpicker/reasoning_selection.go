@@ -357,12 +357,11 @@ func mountReasoningTrack(
 		}
 		lastOwnSel = curSel
 		hasLastOwnSel = true
+		hi := 0
 		if curCount > 0 {
-			hi := float64(max(1, curCount-1))
-			now := float64(max(0, curIndex))
-			track.Range(0, hi, now).Value(curValue)
-			track.Step(1)
+			hi = max(1, curCount-1)
 		}
+		track.Range(0, float64(hi), float64(max(0, curIndex))).Value(curValue).Step(1)
 		track.Repaint()
 	}, nil)
 

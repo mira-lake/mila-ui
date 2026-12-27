@@ -277,3 +277,25 @@ func BenchmarkExecutionProviderScroll(b *testing.B) {
 		delta = -delta
 	}
 }
+
+// Keep the visible result small so row styling does not dominate catalog reads.
+func BenchmarkExecutionLargeCatalogStep(b *testing.B) {
+	models := make([]modelpicker.Model, 1000)
+	for i := range models {
+		id := fmt.Sprint(i)
+		models[i] = modelpicker.Model{ID: id, Label: "Item " + id}
+	}
+	models[0].Label = "Target A"
+	models[999].Label = "Target B"
+	h := testkit.NewToolbar(b, 760, 560, false, func() {
+		modelpicker.Panel(&modelpicker.State{}, modelpicker.Options{Models: testkit.Fixed(models)}, 640)
+	})
+	h.MustClick("Search models…")
+	h.Type("Target")
+	h.SettleFrames(2)
+	b.ReportAllocs()
+	for b.Loop() {
+		h.Key(0, ui.KeyDown)
+		h.Frame()
+	}
+}

@@ -70,8 +70,7 @@ func renderExecutionModels(eb *execBinding, panel, rail ui.Element, narrow func(
 		if !eb.guard() || id == "" {
 			return false
 		}
-		models := readers.UntrackValue(func() []Model { return eb.models() })
-		model, ok := findExecutionModel(models, id)
+		model, ok := eb.modelForAction(id)
 		return ok && !model.Disabled
 	}
 	selectModel := func(id string) {
@@ -81,24 +80,24 @@ func renderExecutionModels(eb *execBinding, panel, rail ui.Element, narrow func(
 		state.highlightID = id
 		eb.fireModel(id)
 	}
-	peekCatalog := func() ([]Model, []Provider, string, string) {
-		var models []Model
+	peekScope := func(models []Model) (executionScope, string) {
 		var provs []Provider
 		var provID, modelID string
 		readers.Untrack(func() {
-			models = eb.models()
 			provs = eb.providers()
 			provID = eb.providerID()
 			modelID = eb.modelID()
 		})
-		return models, provs, provID, modelID
+		return state.executionScope(provs, models, provID, modelID, eb.o.OnToggleFavorite != nil), modelID
 	}
 	submit := func() {
 		if !eb.guard() {
 			return
 		}
-		models, provs, provID, modelID := peekCatalog()
-		rows := projectExecutionCatalog(catalog, models, state.executionScope(provs, models, provID, modelID, eb.o.OnToggleFavorite != nil))
+		// Revalidate the queued submission even if the host has not notified yet.
+		models := readers.UntrackValue(func() []Model { return eb.readModels() })
+		scope, modelID := peekScope(models)
+		rows := projectExecutionCatalog(catalog, models, scope)
 		id := highlightExecutionRow(rows, models, state.highlightID, modelID, state.Query != state.lastQuery)
 		selectModel(id)
 	}
@@ -109,8 +108,9 @@ func renderExecutionModels(eb *execBinding, panel, rail ui.Element, narrow func(
 		if !eb.guard() {
 			return
 		}
-		models, provs, provID, modelID := peekCatalog()
-		rows := projectExecutionCatalog(catalog, models, state.executionScope(provs, models, provID, modelID, eb.o.OnToggleFavorite != nil))
+		models := eb.models.Peek()
+		scope, modelID := peekScope(models)
+		rows := projectExecutionCatalog(catalog, models, scope)
 		if state.Query != state.lastQuery {
 			state.highlightID = highlightExecutionRow(rows, models, state.highlightID, modelID, true)
 			state.lastQuery = state.Query
@@ -149,7 +149,7 @@ func renderExecutionModels(eb *execBinding, panel, rail ui.Element, narrow func(
 	ui.Show(searchExpanded, func() { renderExecutionSearch(eb, placeholder, submit, step) }, func() {
 		ui.Dynamic(func() {
 			state.changes.Get()
-			models := eb.models()
+			models := eb.models.Get()
 			provs := eb.providers()
 			scope := state.executionScope(provs, models, eb.providerID(), eb.modelID(), eb.o.OnToggleFavorite != nil)
 			rows := projectExecutionCatalog(catalog, models, scope)
@@ -158,7 +158,7 @@ func renderExecutionModels(eb *execBinding, panel, rail ui.Element, narrow func(
 	})
 	list := readers.MemoFunc(func() *modelList {
 		state.changes.Get()
-		models := eb.models()
+		models := eb.models.Get()
 		provs := eb.providers()
 		modelID := eb.modelID()
 		scope := state.executionScope(provs, models, eb.providerID(), modelID, eb.o.OnToggleFavorite != nil)

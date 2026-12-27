@@ -134,3 +134,26 @@ func BenchmarkReasoningInteraction(b *testing.B) {
 		})
 	}
 }
+
+func TestReasoningClearedCatalog(t *testing.T) {
+	for _, kind := range []string{"basic", "capsule"} {
+		t.Run(kind, func(t *testing.T) {
+			selected := ui.NewSignal("b")
+			levels := ui.NewSignalFunc([]modelpicker.Level{{ID: "a", Label: "First"}, {ID: "b", Label: "Last"}}, slices.Equal)
+			h := testkit.New(t, func() { renderTestReasoningSlider(kind, selected, levels, nil, nil) }, testkit.WithSize(400, 120))
+			if a := h.MustAccessByRole(ui.RoleSlider, "Effort"); a.Now != 1 || a.Value != "Last" {
+				t.Fatalf("initial range %+v", a)
+			}
+			levels.Set(nil)
+			h.SettleFrames(2)
+			if a, ok := h.AccessByRole(ui.RoleSlider, "Effort"); ok && (a.Now != 0 || a.Max != 0 || a.Value != "—") {
+				t.Fatalf("empty range %+v", a)
+			}
+			levels.Set([]modelpicker.Level{{ID: "b", Label: "Restored"}})
+			h.SettleFrames(2)
+			if a := h.MustAccessByRole(ui.RoleSlider, "Effort"); a.Now != 0 || a.Max != 1 || a.Value != "Restored" {
+				t.Fatalf("restored range %+v", a)
+			}
+		})
+	}
+}

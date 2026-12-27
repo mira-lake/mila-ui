@@ -386,10 +386,11 @@ func (o Options) HasChoices() bool {
 }
 
 type execBinding struct {
-	ctx   *ui.Context
-	state *State
-	o     Options
-	gate  *composerface.HostGate
+	ctx    *ui.Context
+	state  *State
+	o      Options
+	gate   *composerface.HostGate
+	models ui.Reader[[]Model]
 
 	anchorAvailable func() bool
 	scheduleSubmit  func(func())
@@ -412,11 +413,17 @@ func (eb *execBinding) providers() []Provider {
 	return eb.o.Providers()
 }
 
-func (eb *execBinding) models() []Model {
+func (eb *execBinding) readModels() []Model {
 	if eb.o.Models == nil {
 		return nil
 	}
 	return uniqueItems(eb.o.Models(), true, func(m *Model) string { return m.ID })
+}
+
+// A host may disable or replace a model before publishing the next snapshot.
+// Direct lookup already takes the first matching ID.
+func (eb *execBinding) modelForAction(id string) (Model, bool) {
+	return findExecutionModel(readers.UntrackValue(eb.o.Models), id)
 }
 
 func (eb *execBinding) permissions() []Permission {
@@ -622,6 +629,7 @@ func mountExecution(st *State, o Options, picker bool, width float32) ui.Element
 				hasProviders:   bits&(1<<1) != 0,
 				hasPerms:       bits&(1<<2) != 0,
 			}
+			eb.models = readers.MemoFunc(func() []Model { return eb.readModels() }, nil)
 			if picker {
 				executionTrigger(eb)
 			} else {
