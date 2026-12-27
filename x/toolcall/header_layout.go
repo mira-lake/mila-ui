@@ -316,11 +316,7 @@ func (l *toolHeaderLayout) mountElapsed(elapsed prop.Text, tokens ui.Reader[*the
 				s.FontSize(tok.Typography.Micro),
 				s.TextColor(tok.Text.Muted),
 			}
-			if elapsedMin > 0 {
-				attrs = append(attrs, s.MinWidth(elapsedMin), s.MaxWidth(s.Percent(35)))
-			} else {
-				attrs = append(attrs, s.MinWidth(0), s.MaxWidth(s.Auto))
-			}
+			attrs = append(attrs, s.MinWidth(elapsedMin), s.MaxWidth(s.Percent(35)))
 			return s.Of(attrs...)
 		}),
 	).IgnoreInput(l.split).TooltipTruncated().Hidden(func() bool { return elapsed() == "" })
@@ -438,6 +434,20 @@ func (l *toolHeaderLayout) mountCallSummary(
 			s.Gap(4),
 			s.Align(s.Center),
 		).IgnoreInput(l.split).Hidden(func() bool { return !l.state.Get().HasDiffStats })
+		// Keep the pill after both counters even when the row is too
+		// narrow to show every slot. Only the summary text can shrink.
+		diffSize := diffRow.Size()
+		summaryRow.Style(s.MinWidth(func() float32 {
+			hs := l.state.Get()
+			if !hs.HasDiffStats {
+				return 0
+			}
+			width := diffSize.Get().Width
+			if hs.Summary != "" {
+				width += 6
+			}
+			return width
+		}))
 		diffRow.Children(func() {
 			ui.Text(func() string { return l.row.Get().DiffAddedText }).Style(
 				s.FontWeight(s.Medium),
