@@ -98,9 +98,10 @@ func countTintedPixels(h *testkit.Harness, rect ui.Rect, bg s.Color) int {
 		return 0
 	}
 	barTop := rect.Y + (rect.H-barH)/2
-	yTop := min(b.Max.Y-1, max(b.Min.Y, int(math.Floor(float64(barTop)))+1))
+	insetY := min(3, max(1, int(barH/4)))
+	yTop := min(b.Max.Y-1, max(b.Min.Y, int(math.Floor(float64(barTop)))+insetY))
 	yMid := min(b.Max.Y-1, max(b.Min.Y, int(math.Floor(float64(rect.Y+rect.H/2)))))
-	yBot := min(b.Max.Y-1, max(b.Min.Y, int(math.Floor(float64(barTop+barH)))-2))
+	yBot := min(b.Max.Y-1, max(b.Min.Y, int(math.Floor(float64(barTop+barH)))-1-insetY))
 	base := color.RGBA{R: bg.R, G: bg.G, B: bg.B, A: bg.A}
 	count := 0
 	for x := x0; x < x1; x++ {
@@ -1414,9 +1415,10 @@ func barHorizontalSpan(img *image.RGBA, rect ui.Rect, bg s.Color) (minX, maxX, c
 		return x1, -1, 0
 	}
 	barTop := rect.Y + (rect.H-barH)/2
-	yTop := min(b.Max.Y-1, max(b.Min.Y, int(math.Floor(float64(barTop)))+1))
+	insetY := min(3, max(1, int(barH/4)))
+	yTop := min(b.Max.Y-1, max(b.Min.Y, int(math.Floor(float64(barTop)))+insetY))
 	yMid := min(b.Max.Y-1, max(b.Min.Y, int(math.Floor(float64(rect.Y+rect.H/2)))))
-	yBot := min(b.Max.Y-1, max(b.Min.Y, int(math.Floor(float64(barTop+barH)))-2))
+	yBot := min(b.Max.Y-1, max(b.Min.Y, int(math.Floor(float64(barTop+barH)))-1-insetY))
 	base := color.RGBA{R: bg.R, G: bg.G, B: bg.B, A: bg.A}
 	minX = x1
 	maxX = -1

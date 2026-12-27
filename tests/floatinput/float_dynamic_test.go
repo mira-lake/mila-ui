@@ -169,28 +169,30 @@ func TestFloatInputNotchFollowsLiveText(t *testing.T) {
 			border := tok.Border.Control
 			if tc.disabled {
 				border = theme.Composite(tok.Disabled.Border, theme.Composite(tok.Disabled.Surface, tok.Surface.Canvas))
+			} else if tc.focused {
+				border = tok.Focus.Ring
 			}
 			// This stretch of the top edge is inside only the long label's cutout.
-			edge := ui.Rect{X: field.Bounds.X + 72, Y: field.Bounds.Y - 1, W: 16, H: 1}
+			edge := ui.Rect{X: field.Bounds.X + 72, Y: field.Bounds.Y - 1, W: 16, H: 2}
 			shoulder := edge
 			shoulder.X = field.Bounds.X + field.Bounds.W - 32
 			if tc.rtl {
 				edge.X = field.Bounds.X + field.Bounds.W - 72 - edge.W
 				shoulder.X = field.Bounds.X + 16
 			}
-			ring := ui.Rect{X: edge.X, Y: edge.Y - tok.Focus.Offset - tok.Focus.Width, W: edge.W, H: tok.Focus.Width}
-			farRing := ring
-			farRing.X = shoulder.X
+			outerRing := ui.Rect{X: shoulder.X, Y: edge.Y - tok.Focus.Offset - tok.Focus.Width, W: edge.W, H: tok.Focus.Width}
 			check := func(wantEdge bool, phase string) {
 				t.Helper()
 				img := h.Image()
 				gotEdge := inputContainsColor(img, edge, border)
-				gotRing := inputContainsColor(img, ring, tok.Focus.Ring)
-				if gotEdge != wantEdge || gotRing != (tc.focused && wantEdge) {
-					t.Errorf("%s %q: border=%v ring=%v, want border=%v ring=%v", phase, label.Peek(), gotEdge, gotRing, wantEdge, tc.focused && wantEdge)
+				if gotEdge != wantEdge {
+					t.Errorf("%s %q: border=%v, want border=%v", phase, label.Peek(), gotEdge, wantEdge)
 				}
-				if !inputContainsColor(img, shoulder, border) || inputContainsColor(img, farRing, tok.Focus.Ring) != tc.focused {
-					t.Errorf("%s %q: incorrect border or focus ring beyond the cutout", phase, label.Peek())
+				if !inputContainsColor(img, shoulder, border) {
+					t.Errorf("%s %q: missing border beyond the cutout", phase, label.Peek())
+				}
+				if inputContainsColor(img, outerRing, tok.Focus.Ring) {
+					t.Errorf("%s %q: stray outer gap focus ring painted above single-ring notch", phase, label.Peek())
 				}
 			}
 			check(initial == short, "initial")

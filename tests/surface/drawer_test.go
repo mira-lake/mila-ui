@@ -391,7 +391,7 @@ func TestOLEDDrawerBorderFacesExposedCanvas(t *testing.T) {
 			panel := tt.MustAccessByRole(ui.RoleDialog, "Panel")
 			b := panel.Bounds
 			black := color.RGBA{A: 255}
-			ink := mode.Theme.Border
+			ink := mode.Tokens().Border.Floating
 			seam := color.RGBA{R: ink.R, G: ink.G, B: ink.B, A: 255}
 			left, right := int(b.X), int(b.X+b.W)-1
 			for _, x := range []int{left, left + 1, right - 1, right} {

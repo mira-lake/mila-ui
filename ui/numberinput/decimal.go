@@ -98,15 +98,18 @@ func DecimalInput(value *ui.Signal[string], o DecimalInputOptions) ui.Element {
 			}
 		})
 
-		// Keep resting border at tok.Border.Control (even when invalid) so only
-		// the outer focus ring turns tok.Focus.InvalidRing while focused.
+		// Resting border stays tok.Border.Control; while focused the single-ring
+		// focus border takes tok.Focus.Ring (or tok.Focus.InvalidRing when invalid).
 		field.Style(s.Dynamic(func() s.Attr {
 			tok := tokens.Get()
 			dis := disabled.Get()
 			foc := focusWithinMemo.Get()
+			inv := invalidMemo.Get()
 			bg, edge := tok.Surface.Inset, tok.Border.Control
 			if dis {
 				bg, edge = tok.Disabled.Surface, tok.Disabled.Border
+			} else if foc {
+				edge = inputframe.FocusBorderColor(tok, inv)
 			}
 			z := 0
 			if foc && !dis {
@@ -131,7 +134,7 @@ func DecimalInput(value *ui.Signal[string], o DecimalInputOptions) ui.Element {
 			disabled    bool
 			invalid     bool
 		}
-		focusCanvas, _ := paintutil.PassiveCanvas(field, paintutil.CanvasStyle)
+		focusCanvas, _ := paintutil.PassiveCanvas(field, paintutil.OverlayStyle)
 		readChrome := paintutil.Bind(func() decChromeSnap {
 			return decChromeSnap{
 				tok:         tokens.Get(),
@@ -148,7 +151,7 @@ func DecimalInput(value *ui.Signal[string], o DecimalInputOptions) ui.Element {
 				}
 				tok := paintutil.PaintTokens(chromeSnap.tok, p.Theme())
 				if outerRect, ok := inputframe.OuterFocusRect(field, focusCanvas, r); ok {
-					tok.PaintFocusRing(p, outerRect, tok.Radius.Control, chromeSnap.invalid)
+					inputframe.PaintFocusBorder(p, outerRect, tok, tok.Radius.Control, chromeSnap.invalid)
 				}
 			})
 		}

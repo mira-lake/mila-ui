@@ -20,7 +20,6 @@ var (
 	sinkF32A         float32
 	sinkF32B         float32
 	sinkGapOK        bool
-	sinkFocusGeom    FloatFocusRingGeometry
 	sinkNotchPath    NotchedRectPath
 	sinkNotchOK      bool
 )
@@ -370,9 +369,6 @@ func TestFloatGeometryAndNotchPath(t *testing.T) {
 	if _, _, ok := (FloatNotchSpec{RaisedStart: 10, RaisedEnd: 10, Open: 1e-38}).GapBounds(Rect{X: 1e6, W: 200, H: 36}, 40); ok {
 		t.Fatal("collapsed float32 ULP gap should return ok=false")
 	}
-	if fgOv := ComputeFloatFocusRingGeometry(Rect{X: math.MaxFloat32, Y: 0, W: math.MaxFloat32, H: 36}, 8, math.MaxFloat32/2, 2); fgOv != (FloatFocusRingGeometry{}) {
-		t.Fatalf("overflow focus ring geom = %+v", fgOv)
-	}
 
 	// Notch open ramp & GapBounds LTR/RTL symmetry.
 	if FloatNotchOpen(0.35) != 0 || FloatNotchOpen(nan) != 0 || FloatNotchOpen(1) != 1 {
@@ -394,15 +390,6 @@ func TestFloatGeometryAndNotchPath(t *testing.T) {
 	}
 	if _, _, ok := (FloatNotchSpec{Open: 1, Radius: 100}).GapBounds(r, 60); ok {
 		t.Fatal("over-large radius collapsing gap should return ok=false")
-	}
-
-	// Focus ring geometry and notched rounded rect paths.
-	fg := ComputeFloatFocusRingGeometry(r, 8, 2, 2)
-	if fg.OuterRect != (Rect{X: 6, Y: 16, W: 208, H: 44}) || fg.RingRadius != 12 || fg.HaloRadius != 14 {
-		t.Fatalf("focus ring geom = %+v", fg)
-	}
-	if fgNaN := ComputeFloatFocusRingGeometry(Rect{X: nan, W: 10, H: 10}, 8, 2, 2); fgNaN != (FloatFocusRingGeometry{}) {
-		t.Fatalf("NaN focus ring geom = %+v", fgNaN)
 	}
 
 	// Sharp corners (cr == 0) => 6 ops.
@@ -597,13 +584,6 @@ func TestCodeAndFloatHotPathsZeroAllocs(t *testing.T) {
 	})
 	if !sinkGapOK || !(sinkF32B > prevEnd) {
 		t.Fatalf("wider GapBounds sink did not grow: prev=%v got=%v", prevEnd, sinkF32B)
-	}
-
-	checkZero("ComputeFloatFocusRingGeometry", func() {
-		sinkFocusGeom = ComputeFloatFocusRingGeometry(r, 8, 2, 2)
-	})
-	if sinkFocusGeom.RingRadius != 12 || sinkFocusGeom.OuterRect.W != 208 {
-		t.Fatalf("FocusRingGeometry sink = %+v", sinkFocusGeom)
 	}
 
 	checkZero("BuildNotchedRectPath", func() {

@@ -321,13 +321,30 @@ func TestFileTreeInactiveOLEDSelectionHasBlackFaceAndVisibleEdge(t *testing.T) {
 				if got := img.RGBAAt(x, y+int(r.H/2)); got != wantSel {
 					t.Errorf("%s OLED face = %v, want %v", label, got, wantSel)
 				}
-				var borderVisible bool
-				for offset := range 4 {
-					got, want := img.RGBAAt(x, y+offset), tok.Selection.Border
-					borderVisible = borderVisible || got.R == want.R && got.G == want.G && got.B == want.B
+				if highContrast {
+					var borderVisible bool
+					for offset := range 4 {
+						got, want := img.RGBAAt(x, y+offset), tok.Selection.Border
+						borderVisible = borderVisible || got.R == want.R && got.G == want.G && got.B == want.B
+					}
+					if !borderVisible {
+						t.Errorf("%s high-contrast selected row has no selection border near top of %v", label, r)
+					}
+				} else if got := img.RGBAAt(x, y); got != wantSel {
+					// Standard OLED selected rows use charcoal fill plus leading vertical mark, without an outer box border.
+					t.Errorf("%s top edge of unfocused OLED selected row = %v, want %v (no outer selection box)", label, got, wantSel)
 				}
-				if !borderVisible {
-					t.Errorf("%s has no semantic selection edge near the top of %v", label, r)
+				mark := tok.Selection.Mark
+				wantMark := color.RGBA{R: mark.R, G: mark.G, B: mark.B, A: 255}
+				var markVisible bool
+				for dx := 1; dx <= 5; dx++ {
+					if img.RGBAAt(int(r.X)+dx, y+int(r.H/2)) == wantMark {
+						markVisible = true
+						break
+					}
+				}
+				if !markVisible {
+					t.Errorf("%s has no leading Selection.Mark bar near %v", label, r)
 				}
 			}
 		})
@@ -340,8 +357,9 @@ func TestFileTreeDeepSelectionOutlineFollowsNativeRow(t *testing.T) {
 		for _, width := range []float32{156, 360} {
 			t.Run(fmt.Sprintf("direction=%d/width=%.0f", direction, width), func(t *testing.T) {
 				a := themeui.NewAppearance(themeui.AppearanceOptions{Mode: themeui.AppearanceBlack})
-				edge := a.Tokens().Selection.Border
-				want := color.RGBA{R: edge.R, G: edge.G, B: edge.B, A: edge.A}
+				tok := a.Tokens()
+				wantMark := color.RGBA{R: tok.Selection.Mark.R, G: tok.Selection.Mark.G, B: tok.Selection.Mark.B, A: 255}
+				wantSel := color.RGBA{R: tok.Selection.Surface.R, G: tok.Selection.Surface.G, B: tok.Selection.Surface.B, A: 255}
 				leaf := &filetree.FileNode{ID: "leaf", Name: "leaf.go", Path: "/leaf.go"}
 				root := leaf
 				for i := range depth {
@@ -367,16 +385,31 @@ func TestFileTreeDeepSelectionOutlineFollowsNativeRow(t *testing.T) {
 				top, bottom := int(r.Y), int(r.Y+r.H)-1
 				middleX, middleY := (left+right)/2, (top+bottom)/2
 				img := h.Image()
-				for _, sample := range []struct {
-					side string
-					x, y int
-				}{
-					{"left", left, middleY}, {"right", right, middleY},
-					{"top", middleX, top}, {"bottom", middleX, bottom},
-				} {
-					if got := img.RGBAAt(sample.x, sample.y); got != want {
-						t.Errorf("%s edge of native row %v = %v, want %v", sample.side, r, got, want)
+				// Unfocused OLED selected row keeps leading vertical bar on reading-start edge and no outer box.
+				var markVisible bool
+				if direction == ui.RightToLeft {
+					for dx := 1; dx <= 5; dx++ {
+						if img.RGBAAt(right-dx, middleY) == wantMark {
+							markVisible = true
+							break
+						}
 					}
+				} else {
+					for dx := 1; dx <= 5; dx++ {
+						if img.RGBAAt(left+dx, middleY) == wantMark {
+							markVisible = true
+							break
+						}
+					}
+				}
+				if !markVisible {
+					t.Errorf("native row %v missing leading Selection.Mark bar for direction=%d", r, direction)
+				}
+				if got := img.RGBAAt(middleX, top); got != wantSel {
+					t.Errorf("top edge of unfocused native row %v = %v, want %v (no outer selection box)", r, got, wantSel)
+				}
+				if got := img.RGBAAt(middleX, bottom); got != wantSel {
+					t.Errorf("bottom edge of unfocused native row %v = %v, want %v (no outer selection box)", r, got, wantSel)
 				}
 			})
 		}

@@ -19,7 +19,6 @@ const (
 	floatNotchPad          float32 = 4
 	floatNotchOpenStart    float32 = 0.35
 	floatNotchSmallCenterY float32 = -1.5
-	floatFocusHaloWidth    float32 = 2
 )
 
 // FloatSizeClass selects size-specific vertical metrics for FloatInput.
@@ -75,18 +74,6 @@ type FloatNotchSpec struct {
 	Radius      float32
 	Open        float32
 	RTL         bool
-}
-
-// FloatFocusRingGeometry holds outer focus-ring and optional halo bounds,
-// radii, and round-cap notch insets.
-type FloatFocusRingGeometry struct {
-	OuterRect    Rect
-	HaloRect     Rect
-	RingRadius   float32
-	HaloRadius   float32
-	HaloWidth    float32
-	HaloCapInset float32
-	RingCapInset float32
 }
 
 const (
@@ -348,49 +335,6 @@ func (s FloatNotchSpec) GapBounds(r Rect, laidLabelW float32) (start, end float3
 		return 0, 0, false
 	}
 	return start, end, true
-}
-
-// ComputeFloatFocusRingGeometry computes expanded outer focus ring and halo
-// rectangles, corner radii, and round-cap gap insets around r using float32
-// arithmetic with explicit overflow fallback.
-func ComputeFloatFocusRingGeometry(r Rect, radius, offset, width float32) FloatFocusRingGeometry {
-	if !kernelbase.IsFiniteRect(r) {
-		return FloatFocusRingGeometry{}
-	}
-	rad := kernelbase.NonNegFinite32(radius)
-	off := kernelbase.FiniteOrZero32(offset)
-	w := kernelbase.NonNegFinite32(width)
-	expand := off + w
-	outer := Rect{
-		X: r.X - expand,
-		Y: r.Y - expand,
-		W: r.W + 2*expand,
-		H: r.H + 2*expand,
-	}
-	ringRadius := max(float32(0), rad+expand)
-	haloW := floatFocusHaloWidth
-	halo := Rect{
-		X: outer.X - haloW,
-		Y: outer.Y - haloW,
-		W: outer.W + 2*haloW,
-		H: outer.H + 2*haloW,
-	}
-	haloRadius := max(float32(0), ringRadius+haloW)
-	if !kernelbase.IsFinite32(expand) ||
-		!kernelbase.IsFiniteRect(outer) ||
-		!kernelbase.IsFiniteRect(halo) ||
-		!kernelbase.IsFinite32(ringRadius) || !kernelbase.IsFinite32(haloRadius) {
-		return FloatFocusRingGeometry{}
-	}
-	return FloatFocusRingGeometry{
-		OuterRect:    outer,
-		HaloRect:     halo,
-		RingRadius:   ringRadius,
-		HaloRadius:   haloRadius,
-		HaloWidth:    floatFocusHaloWidth,
-		HaloCapInset: floatFocusHaloWidth * 0.5,
-		RingCapInset: w * 0.5,
-	}
 }
 
 // BuildNotchedRectPath emits an inset-aligned rounded rectangle outline with a

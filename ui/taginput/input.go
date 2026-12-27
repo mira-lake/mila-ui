@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/inputframe"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -205,10 +206,10 @@ func Input(state *State, values *ui.Signal[[]string], o Options) ui.Element {
 		})
 
 		frame.Children(func() {
-			// Outer focus ring painted via an internal child so frame's DrawOver
-			// slot remains available.
+			// Single-ring focus border painted via an internal child so frame's
+			// DrawOver slot remains available.
 			focusRingBox = ui.Box().
-				Style(paintutil.CanvasStyle).
+				Style(paintutil.OverlayStyle).
 				PassThrough(true).
 				IgnoreInput(true).
 				AccessHidden(true).
@@ -220,11 +221,10 @@ func Input(state *State, values *ui.Signal[[]string], o Options) ui.Element {
 				if disabledMemo.Peek() || p.Disabled() {
 					return
 				}
-				tok := tokens.Peek()
-				if tok == nil {
-					return
+				tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
+				if outer, ok := inputframe.OuterFocusRect(frame, focusRingBox, r); ok {
+					inputframe.PaintFocusBorder(p, outer, tok, tok.Radius.Control, invalidMemo.Peek())
 				}
-				tok.PaintFocusRing(p, r, tok.Radius.Control, invalidMemo.Peek())
 			})
 
 			mountChips(kb, edits, tokens, readOnlyMemo, editableMemo, reduceMotionMemo)

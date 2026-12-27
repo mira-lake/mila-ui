@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/inputcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/inputframe"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -15,10 +16,6 @@ type floatNotchSpec struct {
 
 func toCoreRect(r ui.Rect) inputcore.Rect {
 	return inputcore.Rect{X: r.X, Y: r.Y, W: r.W, H: r.H}
-}
-
-func fromCoreRect(r inputcore.Rect) ui.Rect {
-	return ui.Rect{X: r.X, Y: r.Y, W: r.W, H: r.H}
 }
 
 func (sp floatNotchSpec) gapBounds(r ui.Rect) (start, end float32, ok bool) {
@@ -46,49 +43,18 @@ func paintFloatNotchedBorder(p *ui.Painter, r ui.Rect, edge s.Color, spec floatN
 	strokeNotchedRoundedRect(p, path, r, spec.core.Radius, theme.BorderWidthBase, col, ui.ButtCap, gapStart, gapEnd)
 }
 
-type floatFocusStyle struct {
-	ring, halo    s.Color
-	width, offset float32
-}
-
-func resolveFloatFocusStyle(tok *theme.Tokens, invalid bool) floatFocusStyle {
-	ring, halo := tok.PaintedFocusColors(invalid)
-	width := tok.Focus.Width
-	if width <= 0 {
-		width = theme.BorderWidthStrong
-	}
-	return floatFocusStyle{
-		ring:   ring,
-		halo:   halo,
-		width:  width,
-		offset: tok.Focus.Offset,
-	}
-}
-
-func paintFloatNotchedFocusRing(p *ui.Painter, r ui.Rect, style floatFocusStyle, spec floatNotchSpec, path *ui.Path) {
-	ring := paintutil.Color(p.Theme(), style.ring)
-	halo := paintutil.Color(p.Theme(), style.halo)
-	geom := inputcore.ComputeFloatFocusRingGeometry(toCoreRect(r), spec.core.Radius, style.offset, style.width)
-	outer := fromCoreRect(geom.OuterRect)
-	haloRect := fromCoreRect(geom.HaloRect)
-
-	gapStart, gapEnd, notched := spec.gapBounds(r)
-	if !notched {
-		if halo.A > 0 {
-			p.Border(haloRect, halo, geom.HaloWidth, geom.HaloRadius)
-		}
-		if ring.A > 0 {
-			p.Border(outer, ring, style.width, geom.RingRadius)
-		}
+func paintFloatNotchedFocusBorder(p *ui.Painter, r ui.Rect, tok *theme.Tokens, invalid bool, spec floatNotchSpec, path *ui.Path) {
+	ring := paintutil.Color(p.Theme(), inputframe.FocusBorderColor(tok, invalid))
+	if ring.A == 0 {
 		return
 	}
-
-	if halo.A > 0 {
-		strokeNotchedRoundedRect(p, path, haloRect, geom.HaloRadius, geom.HaloWidth, halo, ui.RoundCap, gapStart-geom.HaloCapInset, gapEnd+geom.HaloCapInset)
+	width := inputframe.FocusBorderWidth(tok)
+	gapStart, gapEnd, notched := spec.gapBounds(r)
+	if !notched {
+		p.Border(r, ring, width, spec.core.Radius)
+		return
 	}
-	if ring.A > 0 {
-		strokeNotchedRoundedRect(p, path, outer, geom.RingRadius, style.width, ring, ui.RoundCap, gapStart-geom.RingCapInset, gapEnd+geom.RingCapInset)
-	}
+	strokeNotchedRoundedRect(p, path, r, spec.core.Radius, width, ring, ui.ButtCap, gapStart, gapEnd)
 }
 
 // strokeNotchedRoundedRect paints an inset-aligned rounded rectangle outline

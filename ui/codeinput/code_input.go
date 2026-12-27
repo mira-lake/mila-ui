@@ -187,6 +187,8 @@ func (cs *codeSession) mountCell(i int) {
 				if ro && !dis {
 					bg = s.Background(tok.Disabled.Surface)
 					edge = s.BorderColor(tok.Disabled.Border)
+				} else if foc {
+					edge = s.BorderColor(tok.Focus.Ring)
 				}
 				return s.Of(s.ZIndex(z), bg, edge)
 			}),
@@ -205,16 +207,15 @@ func (cs *codeSession) mountCell(i int) {
 		cs.bindCellEvents(i, draft, cellIn, hub)
 	})
 
-	// Paint the outer focus ring on an unclipped passive overlay canvas on
-	// hubWrap so Light, Dark, and Pure-Black OLED rings remain crisp and
-	// never touch caller DrawOver on cellIn.
+	// Paint the single-ring focus border on a passive overlay canvas on
+	// hubWrap without touching caller DrawOver on cellIn.
 	if hubWrap.Valid() && cellIn != nil && cellIn.Valid() {
 		hubWrap.DimDisabled(false)
 		type cellRingSnap struct {
 			tok     *theme.Tokens
 			focused bool
 		}
-		ringCanvas, _ := paintutil.PassiveCanvas(hubWrap, paintutil.CanvasStyle)
+		ringCanvas, _ := paintutil.PassiveCanvas(hubWrap, paintutil.OverlayStyle)
 		readRing := paintutil.Bind(func() cellRingSnap {
 			return cellRingSnap{
 				tok:     cs.tokens.Get(),
@@ -228,7 +229,7 @@ func (cs *codeSession) mountCell(i int) {
 					return
 				}
 				tok := paintutil.PaintTokens(ringSnap.tok, p.Theme())
-				tok.PaintFocusRing(p, r, tok.Radius.Control, false)
+				inputframe.PaintFocusBorder(p, r, tok, tok.Radius.Control, false)
 			})
 		}
 	}

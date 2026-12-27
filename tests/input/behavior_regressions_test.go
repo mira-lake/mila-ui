@@ -428,12 +428,15 @@ func TestSettingRowSyncsInputFrameInvalidAndCombinesWithOption(t *testing.T) {
 		}
 		r := info.Bounds
 		x, topBorderY := int(r.X+r.W/2), int(r.Y)-1
-		if got := h.Image().RGBAAt(x, topBorderY); got != inputColor(tok.Status.Danger.Mark) {
-			t.Fatalf("outer frame border at (%d,%d) = %v, want danger %v", x, topBorderY, got, tok.Status.Danger.Mark)
+		if got := h.Image().RGBAAt(x, topBorderY); got != inputColor(tok.Focus.InvalidRing) {
+			t.Fatalf("focused invalid single-ring border at (%d,%d) = %v, want InvalidRing %v", x, topBorderY, got, tok.Focus.InvalidRing)
 		}
-		ringArea := ui.Rect{X: float32(x), Y: r.Y - 9, W: 1, H: 8}
-		if !inputContainsColor(h.Image(), ringArea, tok.Focus.InvalidRing) {
-			t.Fatalf("outer focus ring did not switch to InvalidRing %v above %v", tok.Focus.InvalidRing, r)
+		if got := h.Image().RGBAAt(x, topBorderY+1); got != inputColor(tok.Focus.InvalidRing) {
+			t.Fatalf("focused invalid single-ring border inner pixel at (%d,%d) = %v, want InvalidRing %v", x, topBorderY+1, got, tok.Focus.InvalidRing)
+		}
+		outerArea := ui.Rect{X: float32(x), Y: float32(topBorderY) - 6, W: 1, H: 5}
+		if inputContainsColor(h.Image(), outerArea, tok.Focus.InvalidRing) {
+			t.Fatalf("focused invalid input painted stray outer gap ring above %v", r)
 		}
 	})
 

@@ -61,9 +61,18 @@ func TestEnvEditorFocusRingAndAdversarialEntryKeys(t *testing.T) {
 					if info.Role == ui.RoleTextField && info.Focused && info.Value == "https://example.com" {
 						foundFocusedValue = true
 						r := info.Bounds
-						ringArea := ui.Rect{X: r.X + 12, Y: r.Y - 9, W: 24, H: 8}
-						if !envAreaHasColor(tt.Image(), ringArea, tok.Focus.Ring) {
-							t.Fatalf("mode=%s EnvEditor value field missing focus ring above %+v", mode, r)
+						topEdge := ui.Rect{X: r.X + 12, Y: r.Y - 2, W: 24, H: 4}
+						botEdge := ui.Rect{X: r.X + 12, Y: r.Y + r.H - 2, W: 24, H: 4}
+						outerGap := ui.Rect{X: r.X + 12, Y: r.Y - 6, W: 24, H: 2}
+						img := tt.Image()
+						if !envAreaHasColor(img, topEdge, tok.Focus.Ring) {
+							t.Fatalf("mode=%s EnvEditor value field missing single-ring focus border on top edge of %+v", mode, r)
+						}
+						if !envAreaHasColor(img, botEdge, tok.Focus.Ring) {
+							t.Fatalf("mode=%s EnvEditor value field missing single-ring focus border on bottom edge of %+v", mode, r)
+						}
+						if envAreaHasColor(img, outerGap, tok.Focus.Ring) {
+							t.Fatalf("mode=%s EnvEditor value field drew unexpected outer focus ring above %+v", mode, r)
 						}
 						break
 					}

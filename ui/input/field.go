@@ -322,7 +322,8 @@ func mountStyleFace(raw ui.Element, standardHeight bool) {
 	)
 	readers.WatchAny(func() any { return tokens.Get() }, func(next, _ any) {
 		if tok, _ := next.(*theme.Tokens); raw.Valid() && tok != nil {
-			raw.FocusRingColor(tok.Focus.Ring).FocusRingOffset(tok.Focus.Offset)
+			focusW := max(tok.Focus.Width, theme.BorderWidthStrong)
+			raw.FocusRingColor(tok.Focus.Ring).FocusRingOffset(-focusW)
 		}
 	})
 	if standardHeight {

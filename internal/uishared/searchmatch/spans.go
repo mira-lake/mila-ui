@@ -107,6 +107,9 @@ func collectHighlightBackdrops(tok *theme.Tokens, bg, rowFill s.Color) (bgs [4]s
 }
 
 func selectHighlightInk(tok *theme.Tokens, baseInk s.Color, bgs []s.Color) s.Color {
+	if ms := tok.Selection.MatchSurface; ms.A == 255 && ms.R == ms.G && ms.G == ms.B {
+		return fitSpanInk(tok.Selection.Text, tok.Text.Primary, theme.ContrastNormalText, bgs...)
+	}
 	if clearsContrast(tok.Status.Info.Text, theme.ContrastNormalText, bgs...) {
 		return tok.Status.Info.Text
 	}

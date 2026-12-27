@@ -173,7 +173,7 @@ func TestGalleryBlackAppearancePaintsVisibleControlBoundaries(t *testing.T) {
 	}
 	tok := s.Appearance.Tokens()
 	pixel := func(c style.Color) color.RGBA { return color.RGBA{R: c.R, G: c.G, B: c.B, A: c.A} }
-	oledFloatingEdge := pixel(tok.OLEDFrameBorder(theme.OLEDFrameRest))
+	oledFloatingEdge := pixel(tok.Border.Floating)
 	black := color.RGBA{0, 0, 0, 255}
 	control := pixel(tok.Border.Control)
 	fieldX, fieldY := int(field.Bounds.X+field.Bounds.W/2), int(field.Bounds.Y)
@@ -183,8 +183,9 @@ func TestGalleryBlackAppearancePaintsVisibleControlBoundaries(t *testing.T) {
 	if !tt.Focused("Project name") {
 		t.Fatal("project name did not receive focus")
 	}
-	assertPixel(fieldX, fieldY-1, control)
-	assertPixel(fieldX, fieldY-1-int(tok.Focus.Offset+tok.Focus.Width), pixel(tok.Focus.Ring))
+	// Single-ring focus replaces the input's own border in place without an outer gapped ring.
+	assertPixel(fieldX, fieldY-1, pixel(tok.Focus.Ring))
+	assertPixel(fieldX, fieldY-1-int(tok.Focus.Offset+tok.Focus.Width), black)
 
 	s.RestoreBrowserLocation("#components/Dialog-01")
 	tt.MoveTo(ui.Point{X: 0, Y: 0})

@@ -243,6 +243,7 @@ func buildBorderTokens(t *ui.Theme, spec *paletteSpec, mode AppearanceMode, high
 		border.Subtle = rgb4A4A4A
 		border.Control = spec.control
 		border.Strong = rgb949494
+		border.Floating = oledEdgeFocus
 		if highContrast {
 			border.Hairline = rgb6B6B6B
 			border.Subtle = rgb888888
@@ -276,6 +277,9 @@ func buildBorderTokens(t *ui.Theme, spec *paletteSpec, mode AppearanceMode, high
 	}
 	if highContrast {
 		border.Floating = border.Control
+		if mode == AppearanceBlack {
+			border.Floating = border.Strong
+		}
 	}
 	return border
 }
@@ -357,16 +361,16 @@ func buildActionTokens(t *ui.Theme, spec *paletteSpec, mode AppearanceMode, high
 	ghostBorderHover := border.Subtle
 	ghostBorderPress := border.Control
 	if mode == AppearanceBlack {
-		secBorderHover = border.Control
-		secBorderPress = border.Control
+		secBorderHover = border.Strong
+		secBorderPress = border.Base
 		ghostBorderHover = rgb6B6B6B
 		ghostBorderPress = rgbA8A8A8
 		if highContrast {
 			secBorder = border.Base
 			secBorderHover = rgbD4D4D4
-			secBorderPress = white
+			secBorderPress = rgbA8A8A8
 			ghostBorderHover = rgb9C9C9C
-			ghostBorderPress = white
+			ghostBorderPress = rgbD4D4D4
 		}
 	}
 
@@ -458,15 +462,16 @@ func buildFocusTokens(t *ui.Theme, spec *paletteSpec, traits AppearanceTraits, h
 func buildSelectionTokens(t *ui.Theme, mode AppearanceMode, highContrast bool, surface SurfaceTokens, text TextTokens, primaryFill s.Color) SelectionTokens {
 	// Separate inline text selection (TextSurface) from persistent row/item
 	// selection (Surface/SurfaceHover/SurfacePressed). In OLED Pure Black,
-	// resting surfaces remain #000000 while Selection.Surface uses a clear
-	// neutral gray fill (#383838) above unselected hover (#242424), stepping
-	// cleanly to hover (#464646) and pressed (#525252) alongside Border + Mark.
+	// resting surfaces remain #000000 while Selection.Surface holds charcoal
+	// (#303030) above hover (#242424) and well separated from depressed press
+	// (#161616), lifting on hover (#3D3D3D) and compressing on press (#202020)
+	// alongside Border + Mark.
 	var selRow, selHover, selPress, selBorder, selMark, selText, selTrack s.Color
 	switch mode {
 	case AppearanceBlack:
-		selRow = rgb383838
-		selHover = rgb464646
-		selPress = rgb525252
+		selRow = rgb303030
+		selHover = rgb3D3D3D
+		selPress = rgb202020
 		selBorder = rgbA8A8A8
 		if highContrast {
 			selBorder = rgbD4D4D4
@@ -587,7 +592,7 @@ func populateDerivedRoles(tok *Tokens) {
 		sel.Outline = s.Transparent
 	}
 	if traits.FlatRestingSurfaces {
-		sel.MatchSurface = surf.Canvas.Mix(tok.Accent.Blue.Mark, .36)
+		sel.MatchSurface = surf.Canvas.Mix(tok.Text.Primary, .30)
 		sel.ControlFill = tok.Text.Primary
 		sel.ControlInk = surf.Canvas
 	} else {

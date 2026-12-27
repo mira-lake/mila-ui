@@ -16,22 +16,9 @@ import (
 )
 
 const (
-	suggestionPopupEdge      float32 = 4
-	suggestionPopupMinGap    float32 = 6
-	suggestionPopupRingClear float32 = 2
-	suggestionPopupHaloWidth float32 = 2
+	suggestionPopupEdge   float32 = 4
+	suggestionPopupMinGap float32 = 6
 )
-
-func suggestionPopupGap(tok *theme.Tokens) float32 {
-	if tok == nil {
-		return suggestionPopupMinGap
-	}
-	ringOutset := max(float32(0), tok.Focus.Offset+tok.Focus.Width-theme.BorderWidthBase)
-	if _, halo := tok.PaintedFocusColors(false); halo.A > 0 {
-		ringOutset += suggestionPopupHaloWidth
-	}
-	return max(suggestionPopupMinGap, ringOutset+suggestionPopupRingClear)
-}
 
 // suggestionBox owns the native editor buffer and frame-anchored suggestion
 // popup state. Choosing a row clears the private buffer through native editing
@@ -134,9 +121,6 @@ func wireSuggestionPopup(
 	selected := selectedIdentities(edits.values)
 	keys := suggestionKeys(source, edits.draft, selected)
 	dirReader := mount.WatchDirection(c, field)
-	gapMemo := ui.NewMemo(func() float32 {
-		return suggestionPopupGap(tokens.Get())
-	})
 
 	var popupGuard func() bool
 
@@ -329,7 +313,7 @@ func wireSuggestionPopup(
 			ui.AttachTo(anchor, ui.Placement{
 				Side:       ui.SideBottom,
 				Align:      s.Start,
-				Offset:     gapMemo.Get(),
+				Offset:     suggestionPopupMinGap,
 				EdgeMargin: suggestionPopupEdge,
 				MatchWidth: true,
 			}, func(panel ui.Element) {

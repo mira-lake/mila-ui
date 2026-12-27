@@ -18,7 +18,6 @@ func floatStyleFrame(frame ui.Element, chrome *ui.Memo[*inputframe.FieldFrame], 
 		raised := f.FocusWithin || (f.Notched && (floating.Get() || aboveZero.Get()))
 		return f.Layout(frameH, raised, s.Attr{})
 	}))
-	// Only the underlined edge blends with the focus ring.
 	frame.Style(s.Dynamic(func() s.Attr {
 		f := chrome.Get()
 		if f.Appearance == inputframe.Borderless || (f.Notched && f.Appearance != inputframe.Underlined) {
@@ -29,6 +28,8 @@ func floatStyleFrame(frame ui.Element, chrome *ui.Memo[*inputframe.FieldFrame], 
 			if progress := fm.focus.Get(); progress > 0 {
 				edge = blendFloatColor(f.Tokens, edge, f.Tokens.Focus.Ring, progress)
 			}
+		} else if f.FocusWithin && !f.Disabled {
+			edge = inputframe.FocusBorderColor(f.Tokens, f.Invalid)
 		}
 		return s.Of(
 			s.BorderColor(edge),
@@ -62,7 +63,7 @@ func (snap floatPaintSnap) notch(label ui.Element) floatNotchSpec {
 }
 
 func floatBindPaint(frame ui.Element, chrome *ui.Memo[*inputframe.FieldFrame], readMetrics func() *floatMetrics, lift *ui.Animated, rtl ui.Reader[bool], readLabel prop.Text, label *ui.Element) {
-	canvas, ok := paintutil.PassiveCanvas(frame, paintutil.CanvasStyle)
+	canvas, ok := paintutil.PassiveCanvas(frame, paintutil.OverlayStyle)
 	if !ok {
 		return
 	}
@@ -95,7 +96,7 @@ func floatBindPaint(frame ui.Element, chrome *ui.Memo[*inputframe.FieldFrame], r
 			snap.PaintNotched(p, r, func(p *ui.Painter, r ui.Rect, edge s.Color) {
 				paintFloatNotchedBorder(p, r, edge, spec, &path)
 			}, func(p *ui.Painter, r ui.Rect, tok *theme.Tokens, invalid bool) {
-				paintFloatNotchedFocusRing(p, r, resolveFloatFocusStyle(tok, invalid), spec, &path)
+				paintFloatNotchedFocusBorder(p, r, tok, invalid, spec, &path)
 			})
 			return
 		}

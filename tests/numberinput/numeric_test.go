@@ -100,7 +100,7 @@ func TestDecimalInputShowsNativeReasonAndStepsFromLastAcceptedValue(t *testing.T
 	}
 	bounds := fieldEl.Bounds()
 	h.ClickAt(ui.Point{X: editor.Bounds.X + 10, Y: editor.Bounds.Y + 10})
-	wantEdge := testkit.ColorFromStyle(h.Tokens().Peek().Border.Control)
+	wantEdge := testkit.ColorFromStyle(h.Tokens().Peek().Focus.InvalidRing)
 	for _, tc := range []struct{ draft, reason string }{
 		{"25.00", "Enter 20.00 or less"},
 		{"3.14159", "Use at most 2 decimal places"},
@@ -116,7 +116,7 @@ func TestDecimalInputShowsNativeReasonAndStepsFromLastAcceptedValue(t *testing.T
 			t.Fatalf("draft %q: editor=%+v reason=%+v value=%q changes=%v", tc.draft, editor, reason, value.Peek(), changes)
 		}
 		if edge := h.Image().RGBAAt(int(bounds.X+bounds.W/2), int(bounds.Y)); edge != wantEdge {
-			t.Fatalf("draft %q has a competing outer focus edge: got %v, want %v", tc.draft, edge, wantEdge)
+			t.Fatalf("draft %q single-ring invalid focus edge = %v, want %v", tc.draft, edge, wantEdge)
 		}
 	}
 	h.Key(0, ui.KeyDown)

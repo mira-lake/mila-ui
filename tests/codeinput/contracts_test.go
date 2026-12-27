@@ -121,7 +121,7 @@ func TestCodeInputFocusRingOffsetFromOuterBorder(t *testing.T) {
 			if !field.Focused {
 				t.Fatal("input did not receive focus")
 			}
-			testkit.AssertOuterFocusRing(t, h, field.Bounds, scale)
+			testkit.AssertSingleRingInputFocus(t, h, field.Bounds, scale)
 		})
 	}
 }
@@ -240,9 +240,13 @@ func TestCodeInputMultiCharDistributionAndFocusRing(t *testing.T) {
 				t.Fatalf("first code cell not focused: bounds=%+v focused=%t", cell.Bounds, cell.Focused)
 			}
 			r := cell.Bounds
-			ringArea := ui.Rect{X: r.X + 4, Y: r.Y - 8, W: r.W - 8, H: 7}
-			if !testkit.AreaHasColor(h.Image(), ringArea, tok.Focus.Ring, 0) {
-				t.Fatalf("mode=%s focused code cell missing outer focus ring above %+v", mode, r)
+			edgeArea := ui.Rect{X: r.X + 4, Y: r.Y, W: r.W - 8, H: 2}
+			outerArea := ui.Rect{X: r.X + 4, Y: r.Y - 6, W: r.W - 8, H: 5}
+			if !testkit.AreaHasColor(h.Image(), edgeArea, tok.Focus.Ring, 0) {
+				t.Fatalf("mode=%s focused code cell missing single-ring focus border on %+v", mode, r)
+			}
+			if testkit.AreaHasColor(h.Image(), outerArea, tok.Focus.Ring, 0) {
+				t.Fatalf("mode=%s focused code cell painted stray outer gap ring above %+v", mode, r)
 			}
 
 			h.Type("4829")

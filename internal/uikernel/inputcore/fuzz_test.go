@@ -704,19 +704,8 @@ func FuzzFloatGeometryAndNotchPath(f *testing.F) {
 			}
 		}
 
-		// 3. Focus ring geometry finiteness.
-		fg := ComputeFloatFocusRingGeometry(r, radius, offset, width)
-		for _, v := range []float32{
-			fg.OuterRect.X, fg.OuterRect.Y, fg.OuterRect.W, fg.OuterRect.H,
-			fg.HaloRect.X, fg.HaloRect.Y, fg.HaloRect.W, fg.HaloRect.H,
-			fg.RingRadius, fg.HaloRadius, fg.HaloWidth, fg.HaloCapInset, fg.RingCapInset,
-		} {
-			if !kernelbase.IsFinite32(v) {
-				t.Fatalf("non-finite focus ring geom %+v", fg)
-			}
-		}
-
-		// 4. BuildNotchedRectPath finiteness, op count, and independent geometric corner/control-point verification.
+		// 3. BuildNotchedRectPath finiteness, op count, and independent geometric corner/control-point verification.
+		_ = offset
 		built, painted := BuildNotchedRectPath(r, radius, width, gs, ge)
 		if painted && !built.UseFallback {
 			if built.Count < 6 || built.Count > len(built.Ops) {

@@ -362,7 +362,8 @@ func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.
 		if groupCorners != nil && f.Appearance != inputframe.Underlined && f.Appearance != inputframe.Borderless {
 			f.Grouped = true
 			f.Left, f.Right, f.Trail = groupCorners()
-			if rtlReader.Get() {
+			f.RTL = rtlReader.Get()
+			if f.RTL {
 				f.Left, f.Right = f.Right, f.Left
 			}
 		}

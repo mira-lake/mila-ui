@@ -57,15 +57,22 @@ func TestTextAreaFocusRingAndReadOnlyAcrossAppearances(t *testing.T) {
 				t.Fatalf("mode=%s TextArea not focused", mode)
 			}
 			r := info.Bounds
-			ringArea := ui.Rect{X: r.X + 20, Y: r.Y - 9, W: 24, H: 8}
-			if !areaHasColor(tt.Image(), ringArea, tok.Focus.Ring) {
-				t.Fatalf("mode=%s TextArea missing outer focus ring %v above %+v", mode, tok.Focus.Ring, r)
+			edgeArea := ui.Rect{X: r.X + 20, Y: r.Y, W: 24, H: 2}
+			outerArea := ui.Rect{X: r.X + 20, Y: r.Y - 6, W: 24, H: 5}
+			if !areaHasColor(tt.Image(), edgeArea, tok.Focus.Ring) {
+				t.Fatalf("mode=%s TextArea missing single-ring focus border %v on top edge %+v", mode, tok.Focus.Ring, r)
+			}
+			if areaHasColor(tt.Image(), outerArea, tok.Focus.Ring) {
+				t.Fatalf("mode=%s TextArea painted stray outer focus ring above %+v", mode, r)
 			}
 
 			invalid.Set(true)
 			tt.Frame()
-			if !areaHasColor(tt.Image(), ringArea, tok.Focus.InvalidRing) {
-				t.Fatalf("mode=%s invalid TextArea missing outer invalid focus ring %v above %+v", mode, tok.Focus.InvalidRing, r)
+			if !areaHasColor(tt.Image(), edgeArea, tok.Focus.InvalidRing) {
+				t.Fatalf("mode=%s invalid TextArea missing single-ring invalid focus border %v on top edge %+v", mode, tok.Focus.InvalidRing, r)
+			}
+			if areaHasColor(tt.Image(), outerArea, tok.Focus.InvalidRing) {
+				t.Fatalf("mode=%s invalid TextArea painted stray outer focus ring above %+v", mode, r)
 			}
 
 			invalid.Set(false)

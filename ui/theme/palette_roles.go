@@ -58,9 +58,9 @@ func (p *paletteSpec) initialize() {
 	t.Selection = t.Focus.Alpha(.25)
 	if p.Mode == AppearanceBlack {
 		p.invalidRing = rgbF28A92
-		p.inlineText, p.inlineHover = rgb88B9F0, rgbABD0F8
+		p.inlineText, p.inlineHover = rgbDEDEDE, rgbFFFFFF
 		p.scrim, p.scrimSubtle, p.translucentAlpha = rgb000000.Alpha(.72), rgb000000.Alpha(.16), 1
-		t.SurfaceHover, t.SurfacePressed, t.Border, t.TextMuted = rgb242424, rgb3C3C3C, rgb6B6B6B, rgbA8A8A8
+		t.SurfaceHover, t.SurfacePressed, t.Border, t.TextMuted = rgb242424, rgb161616, rgb6B6B6B, rgbA8A8A8
 		t.Selection = t.Focus.Alpha(.32)
 		t.Inverse, t.InverseText = t.Text, t.Background
 	}

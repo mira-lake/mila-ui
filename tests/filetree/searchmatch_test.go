@@ -12,7 +12,7 @@ import (
 func TestFileTreeSearchMatchSubstringAndOLEDBrightHighlight(t *testing.T) {
 	oled := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
 	tok := oled.Tokens()
-	wantBg := tok.Surface.Canvas.Mix(tok.Accent.Blue.Mark, 0.36)
+	wantBg := tok.Selection.MatchSurface
 	wantRGBA := color.RGBA{R: wantBg.R, G: wantBg.G, B: wantBg.B, A: 255}
 
 	var state filetree.State
@@ -34,7 +34,7 @@ func TestFileTreeSearchMatchSubstringAndOLEDBrightHighlight(t *testing.T) {
 	if h.HasText("button.go") {
 		t.Fatal("non-matching sibling button.go was not filtered out")
 	}
-	// Verify OLED search highlight painted a crisp visible blue-tinted match box.
+	// Verify OLED search highlight painted the semantic monochrome MatchSurface box.
 	img := h.Image()
 	painted := 0
 	for y := 0; y < img.Bounds().Dy(); y++ {
@@ -45,7 +45,7 @@ func TestFileTreeSearchMatchSubstringAndOLEDBrightHighlight(t *testing.T) {
 		}
 	}
 	if painted == 0 {
-		t.Fatalf("OLED filetree search highlight did not paint expected tint %v", wantRGBA)
+		t.Fatalf("OLED filetree search highlight did not paint expected wash %v", wantRGBA)
 	}
 
 	// Query spanning artificial "Name + space + Path" boundary must not match.
@@ -59,7 +59,7 @@ func TestFileTreeSearchMatchSubstringAndOLEDBrightHighlight(t *testing.T) {
 func TestFileTreeSearchParentPathTruncatesMiddle(t *testing.T) {
 	oled := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
 	tok := oled.Tokens()
-	wantBg := tok.Surface.Canvas.Mix(tok.Accent.Blue.Mark, 0.36)
+	wantBg := tok.Selection.MatchSurface
 	wantRGBA := color.RGBA{R: wantBg.R, G: wantBg.G, B: wantBg.B, A: 255}
 
 	var state filetree.State

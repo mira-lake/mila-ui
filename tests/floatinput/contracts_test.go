@@ -71,7 +71,7 @@ func TestFloatInputFocusRingOffsetFromOuterBorder(t *testing.T) {
 				if !field.Focused {
 					t.Fatal("input did not receive focus")
 				}
-				testkit.AssertOuterFocusRing(t, h, slot.Bounds(), scale)
+				testkit.AssertSingleRingInputFocus(t, h, slot.Bounds(), scale)
 			})
 		}
 	}

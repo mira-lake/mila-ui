@@ -126,8 +126,7 @@ func TestInteractiveContrastAcrossPresets(t *testing.T) {
 }
 
 func nativeWhiteCobalt(tok theme.Tokens) bool {
-	return tok.Mode == theme.AppearanceBlack ||
-		tok.Mode == theme.AppearanceDark && (tok.Preset == theme.PresetMoon || tok.Preset == theme.PresetGraphiteEmber)
+	return tok.Mode == theme.AppearanceDark && (tok.Preset == theme.PresetMoon || tok.Preset == theme.PresetGraphiteEmber)
 }
 
 func TestNativePrimaryPalette(t *testing.T) {

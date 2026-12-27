@@ -49,6 +49,7 @@ type FieldFrame struct {
 	Left        bool
 	Right       bool
 	Trail       bool
+	RTL         bool
 	Background  s.Color
 	Edge        s.Color
 }
@@ -176,32 +177,157 @@ func FrameMemo(resolve func() FieldFrame) *ui.Memo[*FieldFrame] {
 }
 
 // BindFrame attaches reactive frame layout styling and a shared passive focus
-// and bottom-rule canvas to frame.
+// border canvas to frame.
 func BindFrame(frame ui.Element, size theme.ControlSize, resolve func() FieldFrame) {
 	height := size.Height()
 	chrome := FrameMemo(resolve)
 	frame.Style(s.Dynamic(func() s.Attr {
 		f := chrome.Get()
 		edge := f.Edge
-		if f.FocusWithin && f.Appearance == Underlined {
-			edge = f.Tokens.Focus.Ring
-			if f.Invalid {
-				edge = f.Tokens.Focus.InvalidRing
-			}
+		if f.FocusWithin && f.Appearance != Borderless {
+			edge = FocusBorderColor(f.Tokens, f.Invalid)
 		}
 		return f.Layout(height, f.FocusWithin && f.Appearance != Borderless, s.BorderColor(edge))
 	}))
 
-	// Keep caller draw hooks intact. The bottom rule and focus ring share
-	// one decorative child, in the same coordinates inside the border.
-	canvas, ok := paintutil.PassiveCanvas(frame, paintutil.CanvasStyle)
+	// Keep caller draw hooks intact. The passive overlay paints the single-ring
+	// focus border flush on frame's outer edge without altering layout geometry.
+	canvas, ok := paintutil.PassiveCanvas(frame, paintutil.OverlayStyle)
 	if !ok {
 		return
 	}
 	read := paintutil.Bind(chrome.Get, canvas)
+	var path ui.Path
 	canvas.Draw(func(p *ui.Painter, r ui.Rect) {
-		read().Paint(p, r, frame, canvas)
+		read().paintWithPath(p, &path, r, frame, canvas)
 	})
+}
+
+// FocusBorderWidth returns the single-ring focus border stroke width for a
+// framed input control (at least theme.BorderWidthStrong, 2 DIP; 3 DIP in High Contrast).
+func FocusBorderWidth(tok *theme.Tokens) float32 {
+	if tok != nil && tok.Focus.Width > theme.BorderWidthStrong {
+		return tok.Focus.Width
+	}
+	return theme.BorderWidthStrong
+}
+
+// FocusBorderColor returns the resolved focus border color for a framed input
+// in valid or invalid state.
+func FocusBorderColor(tok *theme.Tokens, invalid bool) s.Color {
+	if tok == nil {
+		return s.Color{}
+	}
+	if invalid {
+		return tok.Focus.InvalidRing
+	}
+	return tok.Focus.Ring
+}
+
+// PaintFocusBorder paints a single-ring focus border flush on r's outer edge
+// without an outer gap ring across Light, Dark, and OLED Pure Black.
+func PaintFocusBorder(p *ui.Painter, r ui.Rect, tok *theme.Tokens, radius float32, invalid bool) {
+	PaintFocusBorderRadii(p, r, tok, [4]float32{radius, radius, radius, radius}, invalid)
+}
+
+// PaintFocusBorderRadii paints a single-ring focus border flush on r's outer
+// edge supporting per-corner radii (for grouped input segments).
+func PaintFocusBorderRadii(p *ui.Painter, r ui.Rect, tok *theme.Tokens, radii [4]float32, invalid bool) {
+	paintFocusBorderRadii(p, nil, r, tok, radii, invalid)
+}
+
+func paintFocusBorderRadii(p *ui.Painter, path *ui.Path, r ui.Rect, tok *theme.Tokens, radii [4]float32, invalid bool) {
+	if r.W <= 0 || r.H <= 0 || tok == nil {
+		return
+	}
+	col := paintutil.Color(p.Theme(), FocusBorderColor(tok, invalid))
+	if col.A == 0 {
+		return
+	}
+	width := FocusBorderWidth(tok)
+	if radii[0] == radii[1] && radii[1] == radii[2] && radii[2] == radii[3] {
+		p.Border(r, col, width, radii[0])
+		return
+	}
+	strokeRoundedRectRadii(p, path, r, radii, width, col)
+}
+
+func strokeRoundedRectRadii(p *ui.Painter, path *ui.Path, bounds ui.Rect, radii [4]float32, stroke float32, color s.Color) {
+	if path == nil {
+		var local ui.Path
+		path = &local
+	}
+	if !buildRoundedRectRadiiPath(path, bounds, radii, stroke) {
+		return
+	}
+	p.StrokePath(path, stroke, color)
+}
+
+func buildRoundedRectRadiiPath(path *ui.Path, bounds ui.Rect, radii [4]float32, stroke float32) bool {
+	inset := stroke * 0.5
+	x, y := bounds.X+inset, bounds.Y+inset
+	w, h := bounds.W-stroke, bounds.H-stroke
+	if !(w > 0 && h > 0) {
+		return false
+	}
+	var rad [4]float32
+	for i, raw := range radii {
+		rad[i] = max(raw-inset, 0)
+	}
+	scale := float32(1)
+	if sum := rad[0] + rad[1]; sum > w && sum > 0 {
+		scale = min(scale, w/sum)
+	}
+	if sum := rad[3] + rad[2]; sum > w && sum > 0 {
+		scale = min(scale, w/sum)
+	}
+	if sum := rad[0] + rad[3]; sum > h && sum > 0 {
+		scale = min(scale, h/sum)
+	}
+	if sum := rad[1] + rad[2]; sum > h && sum > 0 {
+		scale = min(scale, h/sum)
+	}
+	if scale < 1 {
+		for i := range rad {
+			rad[i] *= scale
+		}
+	}
+	tl, tr, br, bl := rad[0], rad[1], rad[2], rad[3]
+	const k = float32(0.55228475)
+	path.Reset()
+	path.MoveTo(x+tl, y)
+	path.LineTo(x+w-tr, y)
+	if tr > 0 {
+		path.CubeTo(x+w-tr+tr*k, y, x+w, y+tr-tr*k, x+w, y+tr)
+	}
+	path.LineTo(x+w, y+h-br)
+	if br > 0 {
+		path.CubeTo(x+w, y+h-br+br*k, x+w-br+br*k, y+h, x+w-br, y+h)
+	}
+	path.LineTo(x+bl, y+h)
+	if bl > 0 {
+		path.CubeTo(x+bl-bl*k, y+h, x, y+h-bl+bl*k, x, y+h-bl)
+	}
+	path.LineTo(x, y+tl)
+	if tl > 0 {
+		path.CubeTo(x, y+tl-tl*k, x+tl-tl*k, y, x+tl, y)
+	}
+	path.Close()
+	return true
+}
+
+func (f FieldFrame) cornerRadii() [4]float32 {
+	if !f.Grouped {
+		return [4]float32{f.Radius, f.Radius, f.Radius, f.Radius}
+	}
+	var left, right float32
+	if f.Left {
+		left = f.Radius
+	}
+	if f.Right {
+		right = f.Radius
+	}
+	return [4]float32{left, right, right, left}
 }
 
 // OuterFocusRect translates frame's outer layout box into canvas paint
@@ -217,29 +343,35 @@ func OuterFocusRect(frame, canvas ui.Element, r ui.Rect) (ui.Rect, bool) {
 	return r, r.W > 0 && r.H > 0
 }
 
-// Paint draws the resting bottom rule and focus chrome for a standard
-// non-notched field frame.
+// Paint draws the single-ring focus border (or underlined focus bar) for a
+// standard non-notched field frame.
 func (f FieldFrame) Paint(p *ui.Painter, r ui.Rect, frame, canvas ui.Element) {
+	f.paintWithPath(p, nil, r, frame, canvas)
+}
+
+func (f FieldFrame) paintWithPath(p *ui.Painter, path *ui.Path, r ui.Rect, frame, canvas ui.Element) {
 	disabled := p.Disabled() || f.Disabled
-	if disabled || f.Appearance == Borderless || (!f.FocusWithin && !f.FilledQuiet) {
+	if disabled || f.Appearance == Borderless || !f.FocusWithin {
 		return
 	}
 	tok := paintutil.PaintTokens(f.Tokens, p.Theme())
-	if f.paintQuietBottomRule(p, r, tok, disabled) {
-		return
-	}
-	if disabled || !f.FocusWithin {
-		return
-	}
 	if f.Appearance == Underlined {
 		paintUnderlinedFocusBar(p, r, tok, f.Invalid)
 	} else if outer, ok := OuterFocusRect(frame, canvas, r); ok {
-		tok.PaintFocusRing(p, outer, f.Radius, f.Invalid)
+		if f.Grouped && f.Trail {
+			// Cover the shared 1-DIP seam on the logical-start edge
+			// (physical left in LTR, physical right in RTL).
+			if !f.RTL {
+				outer.X -= theme.BorderWidthBase
+			}
+			outer.W += theme.BorderWidthBase
+		}
+		paintFocusBorderRadii(p, path, outer, tok, f.cornerRadii(), f.Invalid)
 	}
 }
 
-// PaintNotched draws resting and focus chrome for a notched field frame,
-// delegating custom notched border and focus strokes to the provided callbacks.
+// PaintNotched draws resting and single-ring focus chrome for a notched field
+// frame, delegating custom notched border and focus strokes to the callbacks.
 func (f FieldFrame) PaintNotched(
 	p *ui.Painter,
 	r ui.Rect,
@@ -248,7 +380,8 @@ func (f FieldFrame) PaintNotched(
 ) {
 	disabled := p.Disabled() || f.Disabled
 	tok := paintutil.PaintTokens(f.Tokens, p.Theme())
-	if f.paintQuietBottomRule(p, r, tok, disabled) {
+	if !disabled && f.FocusWithin && f.Appearance != Underlined && paintFocus != nil {
+		paintFocus(p, r, tok, f.Invalid)
 		return
 	}
 	if paintBorder != nil {
@@ -263,15 +396,13 @@ func (f FieldFrame) PaintNotched(
 	}
 	if f.Appearance == Underlined {
 		paintUnderlinedFocusBar(p, r, tok, f.Invalid)
-	} else if paintFocus != nil {
-		paintFocus(p, r, tok, f.Invalid)
 	}
 }
 
 func filledInputSurface(tok *theme.Tokens) s.Color {
 	switch {
 	case tok.Traits.FlatRestingSurfaces:
-		return tok.Surface.Canvas.Mix(tok.Text.Primary, .085)
+		return tok.Surface.Hover
 	case tok.Mode == theme.AppearanceDark:
 		return tok.Surface.Raised.Mix(tok.Text.Primary, .045)
 	default:
@@ -279,40 +410,13 @@ func filledInputSurface(tok *theme.Tokens) s.Color {
 	}
 }
 
-func (f FieldFrame) paintQuietBottomRule(p *ui.Painter, r ui.Rect, tok *theme.Tokens, disabled bool) bool {
-	if disabled || !f.FilledQuiet || !tok.Traits.StrokeElevation {
-		return false
-	}
-	drawFilledBottomRule(p, r, tok.Border.Control, f.Radius)
-	return true
-}
-
-func drawFilledBottomRule(p *ui.Painter, r ui.Rect, color s.Color, radius float32) {
-	if r.W <= 0 || r.H <= 0 {
-		return
-	}
-	col := paintutil.Color(p.Theme(), color)
-	if col.A == 0 {
-		return
-	}
-	inset := min(radius*0.5, r.W*0.25)
-	y := r.Y + r.H - theme.BorderWidthBase*0.5
-	p.Line(r.X+inset, y, r.X+r.W-inset, y, theme.BorderWidthBase, col)
-}
-
 func paintUnderlinedFocusBar(p *ui.Painter, r ui.Rect, tok *theme.Tokens, invalid bool) {
 	if r.W <= 0 || r.H <= 0 || tok == nil {
 		return
 	}
-	ring := tok.Focus.Ring
-	if invalid {
-		ring = tok.Focus.InvalidRing
-	}
+	ring := FocusBorderColor(tok, invalid)
 	ring = paintutil.Color(p.Theme(), ring)
-	width := tok.Focus.Width
-	if width <= 0 {
-		width = theme.BorderWidthStrong
-	}
+	width := FocusBorderWidth(tok)
 	bar := ui.Rect{X: r.X, Y: r.Y + r.H - width, W: r.W, H: width}
 	p.Fill(bar, ring, 0)
 }

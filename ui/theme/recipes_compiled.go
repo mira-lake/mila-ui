@@ -582,9 +582,9 @@ func buildDialogRecipe(tok *Tokens) s.Attr {
 	edge := tok.Border.Floating
 	switch {
 	case traits.StrokeElevation:
-		edge = tok.Border.Frame
+		edge = tok.Border.Floating
 		if edge.A == 0 {
-			edge = tok.OLEDFrameBorder(OLEDFrameRest)
+			edge = tok.OLEDFrameBorder(tok.oledFloatingFrameState())
 		}
 	case tok.HighContrast || tok.Mode == AppearanceDark:
 		edge = tok.Border.Base
@@ -613,9 +613,9 @@ func buildFloatingOpaqueRecipe(tok *Tokens) s.Attr {
 		bg = WithAlpha8(tok.Surface.Overlay, 255)
 	}
 	if tok.appearanceTraits().StrokeElevation {
-		edge := tok.Border.Frame
+		edge := tok.Border.Floating
 		if edge.A == 0 {
-			edge = tok.OLEDFrameBorder(OLEDFrameRest)
+			edge = tok.OLEDFrameBorder(tok.oledFloatingFrameState())
 		}
 		return s.Of(
 			s.Background(bg),

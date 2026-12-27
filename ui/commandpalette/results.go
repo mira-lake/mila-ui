@@ -287,7 +287,7 @@ func (d *paletteDialog) renderOption(id string, choose func(string)) {
 		paintutil.ControlRadius(tok),
 		s.BorderColor(func() s.Color {
 			if selected.Get() {
-				return tok.Get().Selection.Border
+				return tok.Get().OptionSelectionBorder()
 			}
 			return rowSurface().Border
 		}),

@@ -70,12 +70,8 @@ func paintNativeThemeFocusRing(p *ui.Painter, box ui.Rect, pt *ui.Theme, fallbac
 	}
 	ring = pt.Resolve(ring)
 	width := pt.FocusRingWidth
-	if width <= 0 {
+	if width < theme.BorderWidthStrong {
 		width = theme.BorderWidthStrong
-	}
-	offset := pt.FocusRingOffset
-	if offset == 0 && pt.FocusRingWidth == 0 {
-		offset = 1
 	}
 	rad := radius
 	if rad <= 0 {
@@ -85,19 +81,8 @@ func paintNativeThemeFocusRing(p *ui.Painter, box ui.Rect, pt *ui.Theme, fallbac
 			rad = fallback.Radius.Control
 		}
 	}
-	// Pure-black dark native themes draw crisp on-edge focus borders.
-	if theme.TraitsFor(theme.ModeOf(pt), false).StrokeElevation {
-		p.Border(box, ring, width, rad)
-		return
-	}
-	expand := offset + width
-	outer := ui.Rect{
-		X: box.X - expand,
-		Y: box.Y - expand,
-		W: box.W + 2*expand,
-		H: box.H + 2*expand,
-	}
-	p.Border(outer, ring, width, max(0, rad+expand))
+	// Framed search rows use a single-ring focus border flush on the row edge.
+	p.Border(box, ring, width, rad)
 }
 
 // ApplySearchRowFocus paints a reactive focus cue around a popup search row
@@ -141,11 +126,8 @@ func ApplySearchRowFocus(row ui.Element, radius float32) ui.Element {
 			if rad <= 0 {
 				rad = snap.tok.Radius.Control
 			}
-			if snap.tok.Traits.StrokeElevation {
-				p.Border(box, snap.tok.Focus.Ring, snap.tok.Focus.Width, rad)
-				return
-			}
-			snap.tok.PaintFocusRing(p, box, rad, false)
+			width := max(snap.tok.Focus.Width, theme.BorderWidthStrong)
+			p.Border(box, snap.tok.Focus.Ring, width, rad)
 		})
 	})
 

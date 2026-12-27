@@ -384,8 +384,9 @@ func TestBindFrameOuterFocusRectAndPaintNotched(t *testing.T) {
 	ed.Element.Focus()
 	tt.Frame()
 
-	if notchBorders == 0 || notchFocus == 0 {
-		t.Fatalf("expected PaintNotched to invoke border (%d) and focus (%d) callbacks", notchBorders, notchFocus)
+	// Focused PaintNotched draws the single-ring focus stroke instead of the resting border.
+	if notchBorders != 0 || notchFocus == 0 {
+		t.Fatalf("expected focused PaintNotched to invoke only focus (%d) and skip resting border (%d)", notchFocus, notchBorders)
 	}
 
 	// Switch appearances to exercise Underlined, Filled, and Borderless paint paths.
@@ -406,8 +407,17 @@ func TestBindFrameOuterFocusRectAndPaintNotched(t *testing.T) {
 	if notchFocus != prevFocus {
 		t.Errorf("disabled PaintNotched should not invoke focus callback; %d -> %d", prevFocus, notchFocus)
 	}
+	if notchBorders == 0 {
+		t.Error("disabled PaintNotched did not invoke border callback")
+	}
 	if lastNotchEdge != tokLight.Disabled.Border {
 		t.Errorf("disabled PaintNotched edge = %v, want %v", lastNotchEdge, tokLight.Disabled.Border)
+	}
+
+	// OLED Filled surface uses Surface.Hover for visible contrast on #000000.
+	tokOLED := theme.Resolve(theme.AppearanceBlack, false)
+	if got := filledInputSurface(tokOLED); got != tokOLED.Surface.Hover {
+		t.Errorf("OLED filledInputSurface = %v, want Surface.Hover %v", got, tokOLED.Surface.Hover)
 	}
 }
 
@@ -508,5 +518,30 @@ func TestGroupedFieldRadius(t *testing.T) {
 			t.Errorf("size %v single-item group changed field corners", size)
 		}
 		tt.Close()
+	}
+}
+
+func TestStrokeRoundedRectRadiiReusesPathZeroAllocs(t *testing.T) {
+	ui.TakeTurn(t)
+	tok := theme.Resolve(theme.AppearanceBlack, false)
+	bounds := ui.Rect{X: 4, Y: 4, W: 120, H: 36}
+	radii := [4]float32{6, 0, 0, 6}
+	var reusable ui.Path
+	// Warm the path's backing command buffer once before measuring steady-state paints.
+	tt := ui.NewTester(func() {
+		box := ui.Box().Style(s.Width(132), s.Height(48))
+		box.Draw(func(p *ui.Painter, _ ui.Rect) {
+			paintFocusBorderRadii(p, &reusable, bounds, tok, radii, false)
+		})
+	}, 132, 48)
+	defer tt.Close()
+	tt.Frame()
+
+	// Exercise path rebuild/reset directly under zero-allocation budget.
+	allocs := testing.AllocsPerRun(50, func() {
+		buildRoundedRectRadiiPath(&reusable, bounds, radii, FocusBorderWidth(tok))
+	})
+	if allocs != 0 {
+		t.Fatalf("buildRoundedRectRadiiPath with reused ui.Path allocated %.2f allocs/run, want 0", allocs)
 	}
 }

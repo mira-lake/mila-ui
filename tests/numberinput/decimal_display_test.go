@@ -156,7 +156,7 @@ func TestDecimalInputFirstFrameDisplayBlurStepLocaleAndFocusRing(t *testing.T) {
 		}
 	})
 
-	t.Run("outer focus ring on valid and invalid states", func(t *testing.T) {
+	t.Run("single-ring focus border on valid and invalid states", func(t *testing.T) {
 		val := ui.NewSignal("1.00")
 		var frameEl ui.Element
 		h := testkit.New(t, func() {
@@ -183,27 +183,27 @@ func TestDecimalInputFirstFrameDisplayBlurStepLocaleAndFocusRing(t *testing.T) {
 		h.ClickAt(ed.Bounds.Center())
 		h.Frame()
 
-		hasOuterColor := func(want s.Color) bool {
+		checkSingleRing := func(want s.Color) {
+			t.Helper()
 			img := h.Image()
 			target := color.RGBA{R: want.R, G: want.G, B: want.B, A: 255}
 			midX := int(frameRect.X + frameRect.W/2)
+			topY := int(frameRect.Y)
+			if img.RGBAAt(midX, topY) != target || img.RGBAAt(midX, topY+1) != target {
+				t.Fatalf("focused DecimalInput missing 2-DIP single-ring focus border %v on %+v (got %v/%v)",
+					want, frameRect, img.RGBAAt(midX, topY), img.RGBAAt(midX, topY+1))
+			}
 			for dy := 1; dy <= 6; dy++ {
-				y := int(frameRect.Y) - dy
-				if y >= 0 && img.RGBAAt(midX, y) == target {
-					return true
+				if y := topY - dy; y >= 0 && img.RGBAAt(midX, y) == target {
+					t.Fatalf("focused DecimalInput painted stray outer focus ring pixel at (%d,%d)", midX, y)
 				}
 			}
-			return false
 		}
-		if !hasOuterColor(tok.Focus.Ring) {
-			t.Fatalf("focused DecimalInput missing outer focus ring %v above %+v", tok.Focus.Ring, frameRect)
-		}
+		checkSingleRing(tok.Focus.Ring)
 		h.Key(ui.Ctrl, ui.KeyA)
 		h.Type("abc")
 		h.Frame()
-		if !hasOuterColor(tok.Focus.InvalidRing) {
-			t.Fatalf("invalid focused DecimalInput missing outer invalid focus ring %v above %+v", tok.Focus.InvalidRing, frameRect)
-		}
+		checkSingleRing(tok.Focus.InvalidRing)
 	})
 }
 
@@ -465,7 +465,7 @@ func TestNumericFocusRingOffsetFromOuterBorder(t *testing.T) {
 				if !field.Focused {
 					t.Fatal("input did not receive focus")
 				}
-				testkit.AssertOuterFocusRing(t, h, slot.Bounds(), scale)
+				testkit.AssertSingleRingInputFocus(t, h, slot.Bounds(), scale)
 			})
 		}
 	}

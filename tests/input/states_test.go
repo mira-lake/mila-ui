@@ -95,7 +95,7 @@ func TestInputBoundaryAndFocusAreIndependentAcrossAppearances(t *testing.T) {
 					if face == input.Filled {
 						switch mode {
 						case theme.AppearanceBlack:
-							backdrop = tok.Surface.Canvas.Mix(tok.Text.Primary, .085)
+							backdrop = tok.Surface.Hover
 						case theme.AppearanceDark:
 							backdrop = tok.Surface.Raised.Mix(tok.Text.Primary, .045)
 						default:
@@ -112,11 +112,19 @@ func TestInputBoundaryAndFocusAreIndependentAcrossAppearances(t *testing.T) {
 							t.Fatalf("input boundary at (%d,%d) = %v, want %v", x, y, got, want)
 						}
 					}
-					checkRing := func(want s.Color) {
+					checkSingleRing := func(want s.Color) {
 						t.Helper()
-						area := ui.Rect{X: float32(x), Y: r.Y - 9, W: 1, H: 8}
-						if !inputContainsColor(h.Image(), area, want) {
-							t.Fatalf("missing outer focus ring %v above %v", want, r)
+						// Single-ring focus paints flush on the border edge (2 DIP std, 3 DIP HC)
+						// with no outer gapped focus ring above the frame.
+						if got := h.Image().RGBAAt(x, y); got != inputColor(want) {
+							t.Fatalf("missing single-ring focus border %v at (%d,%d), got %v", want, x, y, got)
+						}
+						if got := h.Image().RGBAAt(x, y+1); got != inputColor(want) {
+							t.Fatalf("single-ring focus border thinner than 2 DIP at (%d,%d): got %v, want %v", x, y+1, got, want)
+						}
+						outerArea := ui.Rect{X: float32(x), Y: float32(y) - 6, W: 1, H: 5}
+						if inputContainsColor(h.Image(), outerArea, want) {
+							t.Fatalf("unexpected outer gap focus ring %v above single-ring input %v", want, r)
 						}
 					}
 					activeBoundary := tok.Border.Control
@@ -157,12 +165,10 @@ func TestInputBoundaryAndFocusAreIndependentAcrossAppearances(t *testing.T) {
 						}
 						return
 					}
-					checkBoundary(activeBoundary)
-					checkRing(tok.Focus.Ring)
+					checkSingleRing(tok.Focus.Ring)
 					invalid.Set(true)
 					h.Frame()
-					checkBoundary(tok.Status.Danger.Mark)
-					checkRing(tok.Focus.InvalidRing)
+					checkSingleRing(tok.Focus.InvalidRing)
 				})
 			}
 		}

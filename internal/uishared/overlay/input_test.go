@@ -69,17 +69,16 @@ func TestApplySearchRowFocusAndNonClobberingDrawOver(t *testing.T) {
 			}
 			blurred := tt.Image()
 
-			// The focus cue paints at the top edge (OLED) or immediately outside
-			// it. Input text and the second control never reach this rectangle.
+			// The single-ring focus cue paints flush along the row's top edge
+			// across Light, Dark, and OLED without an outer gap ring.
 			x := int(wantRow.X + wantRow.W/2)
-			y := int(wantRow.Y)
-			if mode != theme.AppearanceBlack {
-				y -= int(tok.Focus.Offset + 1)
-			} else {
-				y++
-			}
+			y := int(wantRow.Y) + 1
 			if focused.RGBAAt(x, y) == blurred.RGBAAt(x, y) || unfocused.RGBAAt(x, y) != blurred.RGBAAt(x, y) {
-				t.Fatalf("row edge did not acquire and clear its focus cue at (%d, %d)", x, y)
+				t.Fatalf("row edge did not acquire and clear its single-ring focus cue at (%d, %d)", x, y)
+			}
+			outerY := int(wantRow.Y) - int(tok.Focus.Offset+1)
+			if focused.RGBAAt(x, outerY) != unfocused.RGBAAt(x, outerY) {
+				t.Fatalf("search row painted stray outer gap ring at (%d, %d)", x, outerY)
 			}
 
 			// Live theme switch Light -> Black OLED updates focus cue style without remounting.
@@ -143,12 +142,12 @@ func TestApplySearchRowFocusDynamicNativeThemedSiblingSubtrees(t *testing.T) {
 		tt.Close()
 	})
 
-	// Focus SearchA: explicit WithTokens cue uses tokA.Focus.Ring.
+	// Focus SearchA: explicit WithTokens cue uses tokA.Focus.Ring on the row edge.
 	if err := tt.Click("SearchA"); err != nil {
 		t.Fatal(err)
 	}
 	bA := rowA.Bounds()
-	pxA := tt.Image().RGBAAt(int(bA.X+bA.W/2), int(bA.Y-tokA.Focus.Offset-1))
+	pxA := tt.Image().RGBAAt(int(bA.X+bA.W/2), int(bA.Y)+1)
 	if pxA.R == 220 && pxA.G == 30 && pxA.B == 30 {
 		t.Fatalf("WithTokens sibling unexpectedly took raw native focus color: %v", pxA)
 	}
@@ -158,7 +157,7 @@ func TestApplySearchRowFocusDynamicNativeThemedSiblingSubtrees(t *testing.T) {
 		t.Fatal(err)
 	}
 	bB := rowB.Bounds()
-	ringX, ringY := int(bB.X+bB.W/2), int(bB.Y-nativeA.FocusRingOffset-1)
+	ringX, ringY := int(bB.X+bB.W/2), int(bB.Y)+1
 	redRing := tt.Image().RGBAAt(ringX, ringY)
 	if redRing.R < 180 || redRing.B > 80 {
 		t.Fatalf("native Themed initial focus cue = %v, want red-dominant", redRing)

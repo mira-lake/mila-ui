@@ -287,9 +287,7 @@ func TestNotificationSemanticColors(t *testing.T) {
 
 				face := theme.WithAlpha8(app.Overlay, 255)
 				edge := tok.Border.Floating
-				if mode == theme.AppearanceBlack {
-					edge = tok.OLEDFrameBorder(theme.OLEDFrameRest)
-				} else if highContrast {
+				if mode != theme.AppearanceBlack && highContrast {
 					edge = tok.Border.Strong
 				}
 				for _, tc := range []struct {

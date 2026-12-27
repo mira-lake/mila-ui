@@ -101,6 +101,10 @@ func AttachProgress(b ui.Element, busy prop.Bool, style Style, variantRead func(
 		switch variant {
 		case Primary:
 			color = tok.Action.OnPrimary
+			if theme.ContrastRatio(color, tok.Surface.Canvas) < theme.ContrastNonText &&
+				theme.RelativeLuminance(color) < theme.RelativeLuminance(tok.Action.Primary) {
+				color = tok.Border.Base
+			}
 		case Danger:
 			color = tok.Action.DangerText
 		}
