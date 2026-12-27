@@ -710,6 +710,7 @@ func TestCardStyleUnselectedHoverAndPressAcrossModes(t *testing.T) {
 				tt := ui.NewTester(func() {
 					toks := theme.Adopt(modeSig)
 					tok = toks.Peek()
+					g := CardGroup{Radio: radio}
 					ui.Box().Style(
 						s.Width(s.Fill),
 						s.Height(s.Fill),
@@ -720,7 +721,7 @@ func TestCardStyleUnselectedHoverAndPressAcrossModes(t *testing.T) {
 							s.Width(120),
 							s.Height(48),
 							s.BorderWidth(theme.BorderWidthBase),
-							s.Dynamic(func() s.Attr { return cardStyle(toks.Get(), 0, radio) }),
+							s.Dynamic(func() s.Attr { return g.cardStyle(toks.Get(), 0) }),
 						)
 					})
 				}, 160, 80)
@@ -732,11 +733,14 @@ func TestCardStyleUnselectedHoverAndPressAcrossModes(t *testing.T) {
 				b := cardEl.Bounds()
 				center := b.Center()
 
-				// Hover state uses Surface.Subtle (pure black on OLED) and Border.Strong.
+				hover, press := tok.Surface.Subtle, tok.Surface.Base
+				if mode == theme.AppearanceBlack {
+					hover, press = tok.Surface.Hover, tok.Surface.Pressed
+				}
 				tt.MoveTo(center)
 				tt.Frame()
 				img := tt.Image()
-				wantHoverBg := rgbaOf(theme.Composite(tok.Surface.Subtle, tok.Surface.Canvas))
+				wantHoverBg := rgbaOf(theme.Composite(hover, tok.Surface.Canvas))
 				if got := img.RGBAAt(int(center.X), int(center.Y)); got != wantHoverBg {
 					t.Errorf("hover interior = %v, want %v", got, wantHoverBg)
 				}
@@ -745,12 +749,10 @@ func TestCardStyleUnselectedHoverAndPressAcrossModes(t *testing.T) {
 					t.Errorf("hover top border = %v, want %v", got, wantHoverEdge)
 				}
 
-				// Pressed state steps to Surface.Base and Action.SecondaryBorderPressed so
-				// Border.Control indicators retain >= 3:1 contrast and OLED keeps clear press feedback.
 				tt.Press(center, 0)
 				tt.Frame()
 				img = tt.Image()
-				wantPressBg := rgbaOf(theme.Composite(tok.Surface.Base, tok.Surface.Canvas))
+				wantPressBg := rgbaOf(theme.Composite(press, tok.Surface.Canvas))
 				if got := img.RGBAAt(int(center.X), int(center.Y)); got != wantPressBg {
 					t.Errorf("pressed interior = %v, want %v", got, wantPressBg)
 				}
@@ -761,6 +763,35 @@ func TestCardStyleUnselectedHoverAndPressAcrossModes(t *testing.T) {
 				tt.Release(center)
 			})
 		}
+	}
+}
+
+func TestCardStyleFlatPressWithDistinctHover(t *testing.T) {
+	tok := *theme.Resolve(theme.AppearanceLight, false)
+	tok.Surface.Base = tok.Surface.Canvas
+	tok.Surface.Pressed = tok.Text.Primary
+	var g CardGroup
+	hover, press := g.unselectedFills(&tok)
+	if hover != tok.Surface.Subtle || press != tok.Surface.Pressed {
+		t.Fatalf("hover/press = %v/%v, want %v/%v", hover, press, tok.Surface.Subtle, tok.Surface.Pressed)
+	}
+}
+
+func TestCardStyleFlatSurfaceContrastFallback(t *testing.T) {
+	tok := *theme.Resolve(theme.AppearanceLight, false)
+	tok.Surface.Subtle, tok.Surface.Base = tok.Surface.Canvas, tok.Surface.Canvas
+	tok.Surface.Hover, tok.Surface.Pressed = tok.Border.Control, tok.Text.Primary
+	var g CardGroup
+	hover, press := g.unselectedFills(&tok)
+	if hover != tok.Surface.Subtle || press != tok.Surface.Pressed {
+		t.Fatalf("hover/press = %v/%v, want %v/%v", hover, press, tok.Surface.Subtle, tok.Surface.Pressed)
+	}
+
+	next := tok
+	next.Surface.Hover, next.Surface.Pressed = tok.Text.Primary, tok.Border.Control
+	hover, press = g.unselectedFills(&next)
+	if hover != next.Surface.Hover || press != next.Surface.Base {
+		t.Fatalf("hover/press = %v/%v, want %v/%v", hover, press, next.Surface.Hover, next.Surface.Base)
 	}
 }
 
@@ -778,6 +809,7 @@ func TestCardStyleUnselectedRadioRingContrastAcrossAllPresets(t *testing.T) {
 
 	tt := ui.NewTester(func() {
 		tokReader = theme.AdoptOptions(optsSig)
+		g := CardGroup{Radio: true}
 		ui.Box().Style(
 			s.Width(s.Fill),
 			s.Height(s.Fill),
@@ -788,7 +820,7 @@ func TestCardStyleUnselectedRadioRingContrastAcrossAllPresets(t *testing.T) {
 				s.Width(120),
 				s.Height(48),
 				s.BorderWidth(theme.BorderWidthBase),
-				s.Dynamic(func() s.Attr { return cardStyle(tokReader.Get(), 0, true) }),
+				s.Dynamic(func() s.Attr { return g.cardStyle(tokReader.Get(), 0) }),
 			)
 		})
 	}, 160, 80)
@@ -862,6 +894,13 @@ func TestCardStyleUnselectedRadioRingContrastAcrossAllPresets(t *testing.T) {
 		}
 		if d := colorDist(pressColor, tok.Surface.Canvas); d >= selDist {
 			t.Errorf("%s: press surface dist %d >= selected surface dist %d", tc.name, d, selDist)
+		}
+		if tc.opts.Mode == theme.AppearanceBlack {
+			if hovColor == tok.Surface.Canvas || pressColor == tok.Surface.Canvas {
+				t.Errorf("%s: hover %v and press %v must both differ from canvas %v", tc.name, hovColor, pressColor, tok.Surface.Canvas)
+			}
+		} else if hovColor != tok.Surface.Subtle || pressColor != tok.Surface.Base {
+			t.Errorf("%s: hover/press = %v/%v, want %v/%v", tc.name, hovColor, pressColor, tok.Surface.Subtle, tok.Surface.Base)
 		}
 		if hovPx == pressPx && hovEdgePx == pressEdgePx {
 			t.Errorf("%s: hover and press pixels are indistinguishable (fill=%v edge=%v)", tc.name, pressPx, pressEdgePx)

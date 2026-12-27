@@ -9,13 +9,40 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func cardStyle(tok *theme.Tokens, p float32, radio bool) s.Attr {
+// Cards in a group share contrast checks across selection animation frames.
+type cardContrast struct {
+	edge, background s.Color
+	pass             bool
+}
+
+func (c *cardContrast) legible(edge, background s.Color) bool {
+	if c.edge != edge || c.background != background {
+		c.edge, c.background = edge, background
+		c.pass = theme.ContrastRatio(edge, background) >= theme.ContrastNonText
+	}
+	return c.pass
+}
+
+func (g *CardGroup) unselectedFills(tok *theme.Tokens) (s.Color, s.Color) {
+	surface := &tok.Surface
+	hover, press := surface.Subtle, surface.Base
+	// Flat surfaces need pointer feedback that keeps the indicator legible.
+	if hover == surface.Canvas && g.hoverContrast.legible(tok.Border.Control, theme.Composite(surface.Hover, surface.Canvas)) {
+		hover = surface.Hover
+	}
+	if press == surface.Canvas && g.pressContrast.legible(tok.Border.Control, theme.Composite(surface.Pressed, surface.Canvas)) {
+		press = surface.Pressed
+	}
+	return hover, press
+}
+
+func (g *CardGroup) cardStyle(tok *theme.Tokens, p float32) s.Attr {
 	bg, edge := tok.Surface.Canvas, tok.Border.Control
-	hover, press := tok.Surface.Subtle, tok.Surface.Base
+	hover, press := g.unselectedFills(tok)
 	hoverEdge, pressEdge, disabledEdge := tok.Border.Strong, tok.Action.SecondaryBorderPressed, tok.Disabled.Border
 	z := 0
 	switch {
-	case !radio:
+	case !g.Radio:
 		bg = bg.Mix(tok.Selection.Surface, p)
 		edge = edge.Mix(tok.Selection.Border, p)
 		hover = hover.Mix(tok.Selection.SurfaceHover, p)
