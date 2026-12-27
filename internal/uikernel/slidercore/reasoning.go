@@ -175,8 +175,8 @@ type ReasoningLabelSlot struct {
 	TextCenter  float32 // Logical distance from the slot start to the label center.
 }
 
-// ReasoningLabelsFit reports whether all stop label hit targets fit inside
-// trackW without clipping or overlapping.
+// ReasoningLabelsFit keeps a single label even on narrow tracks. Multiple
+// labels use a fallback for unknown width and allow 1 DIP of edge overhang.
 func ReasoningLabelsFit(widths []float32, trackW, trackInset, edgePull float32) bool {
 	n := len(widths)
 	if n <= 1 {
@@ -640,7 +640,7 @@ func (s *ReasoningStream) SampleParticles(
 		} else {
 			phase := 2 * math.Pi * kernelbase.CyclePhase64(s.lastTick.Add(pt.Delay), pt.Duration)
 			dx := float32(math.Sin(phase)) * 3.5
-			dy := float32(math.Cos(phase*0.85)) * 2.2
+			dy := float32(math.Cos(phase)) * 2.2
 			px = trackRect.X + pt.X*trackRect.W + dx
 			py += dy
 			env = 1

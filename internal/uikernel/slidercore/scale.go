@@ -88,8 +88,7 @@ func ValidateScale(minVal, maxVal, step float64) ScaleError {
 		return ScaleInvalidStep
 	}
 	if step > 0 {
-		intervals := span / step
-		if math.IsInf(intervals, 0) || intervals < 1 || math.Abs(intervals-math.Round(intervals)) > 1e-8 {
+		if n, ok := gridIndex(maxVal, minVal, step); !ok || n < 1 {
 			return ScaleIndivisibleStep
 		}
 	}
@@ -160,22 +159,22 @@ func ThumbCenterX(x, w, inset, visualFrac float32) float32 {
 // TickCount returns the number of painted tick marks for [minVal, maxVal] and
 // step, or 0 when continuous, invalid, or denser than PrecisionMaxTicks (61).
 func TickCount(minVal, maxVal, step float64) int {
-	if !IsFinite64(minVal) || !IsFinite64(maxVal) || !IsFinite64(step) || step <= 0 || maxVal <= minVal {
+	if step <= 0 || !IsFinite64(step) {
 		return 0
 	}
-	span := maxVal - minVal
-	if math.IsInf(span, 0) {
+	n, ok := gridIndex(maxVal, minVal, step)
+	if !ok || n < 1 || n >= PrecisionMaxTicks {
 		return 0
 	}
-	intervals := span / step
-	if math.IsNaN(intervals) || math.IsInf(intervals, 0) || intervals > PrecisionMaxTicks {
-		return 0
-	}
-	n := int(math.Floor(intervals+1e-9)) + 1
-	if n > PrecisionMaxTicks || n < 0 {
-		return 0
-	}
-	return n
+	return int(n) + 1
+}
+
+// gridIndex keeps integer stop numbers in float64 so dense scales cannot
+// overflow a machine int. Subtraction may lose precision on offset scales.
+func gridIndex(v, origin, step float64) (float64, bool) {
+	q := (v - origin) / step
+	n := math.Round(q)
+	return n, IsFinite64(q) && (math.Abs(q-n) <= 1e-8 || gridValue(origin, n, step) == v)
 }
 
 // SnapValue clamps v to [minVal, maxVal] and, when step > 0, quantizes it to
@@ -194,27 +193,30 @@ func SnapValue(v, minVal, maxVal, step float64) float64 {
 	if !IsFinite64(step) || step <= 0 {
 		return normalizeZero(v)
 	}
-	delta := v - minVal
-	if math.IsInf(delta, 0) {
+	n := math.Round((v - minVal) / step)
+	if !IsFinite64(n) {
 		return normalizeZero(v)
 	}
-	q := delta / step
-	if math.IsNaN(q) || math.IsInf(q, 0) {
-		return normalizeZero(v)
+	if n <= 0 {
+		return normalizeZero(minVal)
 	}
-	snapped := minVal + math.Round(q)*step
+	last, exact := gridIndex(maxVal, minVal, step)
+	if exact && n >= last {
+		return normalizeZero(maxVal)
+	}
+	snapped := gridValue(minVal, n, step)
+	if snapped > maxVal {
+		snapped = gridValue(minVal, n-1, step)
+	}
 	if !IsFinite64(snapped) {
 		return normalizeZero(v)
 	}
-	if snapped > maxVal {
-		snapped -= step
-	}
-	if snapped > maxVal {
-		snapped = maxVal
-	}
-	if snapped < minVal {
-		snapped = minVal
-	}
+	return normalizeZero(max(minVal, min(maxVal, snapped)))
+}
+
+// gridValue applies the same decimal cleanup to validation and reconstruction.
+func gridValue(minVal, n, step float64) float64 {
+	snapped := minVal + n*step
 	d := max(FloatDecimals(step), FloatDecimals(minVal))
 	if d >= 15 {
 		return normalizeZero(snapped)
@@ -224,11 +226,6 @@ func SnapValue(v, minVal, maxVal, step float64) float64 {
 	r, err := strconv.ParseFloat(string(b), 64)
 	if err != nil || !IsFinite64(r) {
 		return normalizeZero(snapped)
-	}
-	if r < minVal {
-		r = minVal
-	} else if r > maxVal {
-		r = maxVal
 	}
 	return normalizeZero(r)
 }
@@ -315,15 +312,10 @@ func ParseNumber(text string, minVal, maxVal, step float64) (float64, bool) {
 		return 0, false
 	}
 	if step > 0 {
-		steps := (v - minVal) / step
-		if !IsFinite64(steps) {
+		if _, ok := gridIndex(v, minVal, step); !ok {
 			return 0, false
 		}
-		nearest := math.Round(steps)
-		if math.Abs(steps-nearest) > 1e-8 {
-			return 0, false
-		}
-		v = SnapValue(minVal+nearest*step, minVal, maxVal, step)
+		v = SnapValue(v, minVal, maxVal, step)
 	}
 	return normalizeZero(v), true
 }
@@ -418,11 +410,14 @@ func FocusRingGeometry(r Rect, radius, focusOffset, focusWidth, fallbackWidth fl
 	}
 	d := focusOffset + width
 	ring = Rect{X: r.X - d, Y: r.Y - d, W: r.W + 2*d, H: r.H + 2*d}
-	if ring.W <= 0 || ring.H <= 0 {
+	if !IsFinite32(ring.X) || !IsFinite32(ring.Y) || !IsFinite32(ring.W) || !IsFinite32(ring.H) || ring.W <= 0 || ring.H <= 0 {
 		return Rect{}, 0, 0, false
 	}
 	if !IsFinite32(radius) {
 		radius = 0
+	}
+	if !IsFinite32(radius + d) {
+		return Rect{}, 0, 0, false
 	}
 	return ring, max(0, radius+d), width, true
 }
