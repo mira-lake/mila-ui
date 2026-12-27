@@ -1028,7 +1028,7 @@ func TestToggleGroupJoinedTextLocalHoverAndPressFeedbackAcrossModes(t *testing.T
 					if left.X > right.X {
 						left, right = right, left
 					}
-					return tt.Image().RGBAAt(int(left.X+left.W), int(left.Y+left.H/2))
+					return tt.Image().RGBAAt(int((left.X+left.W+right.X)/2), int(left.Y+left.H/2))
 				}
 
 				tt.MoveTo(restPt)

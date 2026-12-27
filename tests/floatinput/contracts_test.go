@@ -283,19 +283,27 @@ func TestFloatInputInitiallyOffscreenEmitsZeroIdleFrames(t *testing.T) {
 	value := ui.NewSignal("")
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Overflow(s.Clip)).Children(func() {
-			ui.Box().Style(s.Height(600))
+			ui.Box().Style(s.Height(600), s.NoShrink(true))
 			floatinput.Input(value, floatinput.Options{Label: prop.Str("Offscreen")})
 		})
 	}, testkit.WithSize(320, 200))
 
 	h.Frame()
+	if r := h.MustFind("Offscreen"); r.Y < 200 {
+		t.Fatalf("editor in view: %v", r)
+	}
 	value.Set("populated-offscreen")
 	h.Frame()
 	if h.Animating() {
 		t.Fatalf("offscreen FloatInput started animation: animating=%v", h.Animating())
 	}
-	h.Frame()
-	h.Frame()
+	settleRasterScale(t, h)
+	h.AssertBudget("offscreen idle", testkit.Budget{
+		Made: testkit.Zero, Measured: testkit.Zero, Painted: testkit.Zero,
+	}, func() {
+		h.Frame()
+		h.Frame()
+	})
 	if h.Animating() || h.FrameRequested() {
 		t.Fatalf("offscreen FloatInput scheduled animation frames: animating=%v requested=%v", h.Animating(), h.FrameRequested())
 	}

@@ -1064,8 +1064,9 @@ func TestSameLineDuplicateHitsHighlightOnlyPrimarySnippetMatch(t *testing.T) {
 						t.Fatalf("missing row for %s at %d:%d", tc.file, line, col)
 					}
 					// The two highlights must occupy disjoint, ordered columns in the snippet band.
-					// Require a solid pill band (n >= 8) so anti-aliased gray glyph stems on monochrome
+					// Require adjacent solid pill columns (n >= 8) so anti-aliased gray glyph stems on monochrome
 					// OLED do not alias with the neutral match wash.
+					prevSolid := false
 					left, right := img.Bounds().Max.X, -1
 					for x := int(row.X) + 34; x < int(row.X+row.W)-10; x++ {
 						n := 0
@@ -1075,9 +1076,10 @@ func TestSameLineDuplicateHitsHighlightOnlyPrimarySnippetMatch(t *testing.T) {
 								n++
 							}
 						}
-						if n >= 8 {
-							left, right = min(left, x), max(right, x)
+						if n >= 8 && prevSolid {
+							left, right = min(left, x-1), max(right, x)
 						}
+						prevSolid = n >= 8
 					}
 					if right-left < 5 || left <= prevEnd {
 						t.Fatalf("%s at %d:%d: highlight %d..%d after %d", tc.file, line, col, left, right, prevEnd)

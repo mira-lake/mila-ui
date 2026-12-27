@@ -86,7 +86,7 @@ func selectNative(
 				activeIDSig.Set("")
 				ps.releasePopup()
 				if !returnFocus {
-					retiring := frame.Valid() && ui.Untrack(frame.FocusWithin) && (dis.Peek() || !frame.InView(ui.InViewOptions{}).Peek())
+					retiring := frame.Valid() && ui.Untrack(frame.FocusWithin) && (dis.Peek() || !dis.gate.Peek().InView)
 					panelFocus := panelEl.Valid() && ui.Untrack(panelEl.FocusWithin)
 					releasePopupFocus(c, panelFocus || retiring)
 				}
@@ -187,7 +187,7 @@ func selectNative(
 				return false
 			})
 
-			mountSelectClear(c, frame, ro, writable, dis, tokens, hasSelection, func() {
+			mountSelectClear(c, ro, writable, dis, tokens, hasSelection, func() {
 				if writable {
 					selected.Set("")
 				}

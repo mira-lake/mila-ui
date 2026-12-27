@@ -1081,8 +1081,8 @@ func TestCompactLeadingConflictBadgeSameFrameTransitions(t *testing.T) {
 		t.Fatalf("Reset did not apply chordA: got %v", bound.Peek())
 	}
 	badge := h.MustAccessByRole(ui.RoleStatus, msgA)
-	if badge.Description != msgA {
-		t.Fatalf("None -> Conflict A description = %q, want %q", badge.Description, msgA)
+	if badge.Description != "" {
+		t.Fatalf("None -> Conflict A unexpected description = %q", badge.Description)
 	}
 
 	resetTo.Set(chordB)
@@ -1101,6 +1101,7 @@ func TestCompactLeadingConflictBadgeSameFrameTransitions(t *testing.T) {
 	badge = h.MustAccessByRole(ui.RoleStatus, msgA)
 	h.MoveTo(badge.Bounds.Center())
 	h.Advance(time.Second)
+	h.MustAccessByRole(ui.RoleTooltip, msgA)
 	if !h.HasText(msgA) {
 		t.Fatalf("tooltip A did not open on badge hover: texts=%q", h.Texts())
 	}
@@ -1112,9 +1113,10 @@ func TestCompactLeadingConflictBadgeSameFrameTransitions(t *testing.T) {
 		t.Fatal("Conflict A -> Conflict B retained stale Action A badge")
 	}
 	badge = h.MustAccessByRole(ui.RoleStatus, msgB)
-	if badge.Description != msgB {
-		t.Fatalf("Conflict A -> Conflict B description = %q, want %q", badge.Description, msgB)
+	if badge.Description != "" {
+		t.Fatalf("Conflict A -> Conflict B unexpected description = %q", badge.Description)
 	}
+	h.MustAccessByRole(ui.RoleTooltip, msgB)
 	if !h.HasText(msgB) || h.HasText(msgA) {
 		t.Fatalf("Conflict A -> Conflict B visible tooltip mismatch: texts=%q", h.Texts())
 	}

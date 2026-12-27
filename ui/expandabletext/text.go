@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -138,10 +139,8 @@ func mountText(expanded *ui.Signal[bool], readValue func() string, dynamicValue 
 		anim.Duration = 240 * time.Millisecond
 	}
 
-	inView := root.InView(ui.InViewOptions{})
+	gate := overlay.TrackAvailability(root, nil, nil)
 	disabled := paintutil.EffectiveDisabled(root)
-	winHidden := c.WindowHidden()
-	winActive := c.WindowActive()
 
 	root.Children(func() {
 		// Probe inherited LetterSpacing out of flow using the same font and size
@@ -229,7 +228,8 @@ func mountText(expanded *ui.Signal[bool], readValue func() string, dynamicValue 
 		readers.Watch(func() bool {
 			m := *measureMemo.Get()
 			open := readOpen()
-			snap := reduced.Get() || disabled.Get() || winHidden.Get() || !winActive.Get() || !inView.Get()
+			a := gate.Get()
+			snap := reduced.Get() || disabled.Get() || a.Hidden || a.Inactive || !a.InView
 			target := m.full
 			if m.overflow && !open {
 				target = m.preview

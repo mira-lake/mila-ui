@@ -117,6 +117,9 @@ func TestHoldButtonDangerRestrainedFillAcrossThemes(t *testing.T) {
 				filled := sampleAt(int(r.X+r.W*.12), topY)
 				unfilled := sampleAt(int(r.X+r.W-10), topY)
 				edge := sampleAt(int(r.X+r.W*.40-1), topY)
+				if edge != tok.Status.Danger.Mark {
+					t.Fatalf("progress edge = %v, want solid danger mark %v", edge, tok.Status.Danger.Mark)
+				}
 				if filled == unfilled {
 					t.Fatalf("filled region matches unfilled face %v", unfilled)
 				}

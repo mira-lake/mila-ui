@@ -253,7 +253,12 @@ func TestFloatInputNotchLifecycleZeroReflowAndCutout(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.SettleMotion(2 * time.Second)
-	populatedInk, ok := paintedTintBounds(h.Image(), notchLabelScan, tok.Text.Secondary, tok.Surface.Canvas)
+	if !areaHasTint(h.Image(), notchLabelScan, tok.Text.Secondary, tok.Surface.Canvas) {
+		t.Fatal("populated label lost its secondary ink")
+	}
+	// Compare the glyph silhouette independently of the focus tint.
+	labelBand := ui.Rect{X: floatedInk.X, W: floatedInk.W, Y: notchLabelScan.Y, H: notchLabelScan.H}
+	populatedInk, ok := floatInkBounds(h.Image(), labelBand, tok.Surface.Canvas)
 	if !ok || absf(populatedInk.Y-floatedInk.Y) > 1 {
 		t.Fatalf("populated FloatNotch dropped label on blur: floated=%v populated=%v", floatedInk, populatedInk)
 	}
