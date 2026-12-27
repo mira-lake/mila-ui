@@ -81,14 +81,24 @@ func toolbarBadgeOptionsFrom(k toolbarBadgeStaticKey, read func() badge.Item) ba
 }
 
 func mountToolbarBadge(read func() badge.Item, readDisabled func() bool) {
-	mount.KeyedAny(func() any { return toolbarBadgeStaticKeyOf(read()) }, func(v any) {
-		badge.Count(func() int { return read().Count }, toolbarBadgeOptionsFrom(v.(toolbarBadgeStaticKey), read)).Disabled(readDisabled)
-	})
+	mountKeyedBadge(read, readDisabled, false, nil)
 }
 
 func mountToolbarBadgeBox(read func() badge.Item, readDisabled func() bool, target func()) {
+	mountKeyedBadge(read, readDisabled, true, target)
+}
+
+func mountKeyedBadge(read func() badge.Item, readDisabled func() bool, boxed bool, target func()) {
 	mount.KeyedAny(func() any { return toolbarBadgeStaticKeyOf(read()) }, func(v any) {
-		badge.Box(func() int { return read().Count }, toolbarBadgeOptionsFrom(v.(toolbarBadgeStaticKey), read), target).Disabled(readDisabled)
+		count := func() int { return read().Count }
+		opts := toolbarBadgeOptionsFrom(v.(toolbarBadgeStaticKey), read)
+		var el ui.Element
+		if boxed {
+			el = badge.Box(count, opts, target)
+		} else {
+			el = badge.Count(count, opts)
+		}
+		el.Disabled(readDisabled)
 	})
 }
 

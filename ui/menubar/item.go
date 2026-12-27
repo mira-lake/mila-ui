@@ -493,13 +493,23 @@ func menubarBadgeOptionsFrom(k menubarBadgeStaticKey, read func() badge.Item) ba
 }
 
 func mountMenubarBadge(read func() badge.Item, readDisabled func() bool) {
-	mount.KeyedAny(func() any { return menubarBadgeStaticKeyOf(read()) }, func(v any) {
-		badge.Count(func() int { return read().Count }, menubarBadgeOptionsFrom(v.(menubarBadgeStaticKey), read)).Disabled(readDisabled)
-	})
+	mountKeyedBadge(read, readDisabled, false, nil)
 }
 
 func mountMenubarBadgeBox(read func() badge.Item, readDisabled func() bool, target func()) {
+	mountKeyedBadge(read, readDisabled, true, target)
+}
+
+func mountKeyedBadge(read func() badge.Item, readDisabled func() bool, boxed bool, target func()) {
 	mount.KeyedAny(func() any { return menubarBadgeStaticKeyOf(read()) }, func(v any) {
-		badge.Box(func() int { return read().Count }, menubarBadgeOptionsFrom(v.(menubarBadgeStaticKey), read), target).Disabled(readDisabled)
+		count := func() int { return read().Count }
+		opts := menubarBadgeOptionsFrom(v.(menubarBadgeStaticKey), read)
+		var el ui.Element
+		if boxed {
+			el = badge.Box(count, opts, target)
+		} else {
+			el = badge.Count(count, opts)
+		}
+		el.Disabled(readDisabled)
 	})
 }
