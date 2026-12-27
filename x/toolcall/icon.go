@@ -137,14 +137,14 @@ func mountToolCallIcon(
 			fp.Cancel()
 			return
 		}
-		tok := paintutil.PainterTokens(p.Theme(), env.tokens.Peek())
-		ink := resolvePaintInk(p, tok)
 		clip := p.Visible()
 		if !paintutil.VisibleOverlap(r, clip) {
 			fp.Cancel()
 			core.Pause()
 			return
 		}
+		tok := paintutil.PainterTokens(p.Theme(), env.tokens.Peek())
+		ink := resolvePaintInk(p, tok)
 		if p.Disabled() || env.pausedPeek() || !paintutil.PaintActive(ctx, r, clip) {
 			fp.Cancel()
 			core.Pause()
