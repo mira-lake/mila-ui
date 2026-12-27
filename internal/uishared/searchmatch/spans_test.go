@@ -214,3 +214,15 @@ func TestHighlightChoosesHighestPassingOpacity(t *testing.T) {
 		}
 	}
 }
+
+func TestSpansForRangesSkipsBackwardAndInvalid(t *testing.T) {
+	tok := *theme.Resolve(theme.AppearanceDark, false)
+	got := SpansForRanges("abcdef", []SpanRange{{Start: 4, End: 6}, {Start: 0, End: 2}}, tok, tok.Text.Primary, tok.Surface.Canvas)
+	if len(got) != 2 || got[0].Text != "abcd" || got[1].Text != "ef" {
+		t.Fatalf("backward ranges: %v", got)
+	}
+	got = SpansForRanges("abcdef", []SpanRange{{Start: -1, End: 2}, {Start: 2, End: 2}, {Start: 4, End: 7}}, tok, tok.Text.Primary, tok.Surface.Canvas)
+	if len(got) != 1 || got[0].Text != "abcdef" {
+		t.Fatalf("invalid ranges: %v", got)
+	}
+}

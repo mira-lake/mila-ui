@@ -138,7 +138,7 @@ func TestProposalPreservesDocumentCapacity(t *testing.T) {
 	document := strings.Repeat("x", 256<<10)
 	selectText(t, &s, document, len(document)-1, len(document))
 	r := begin(t, &s)
-	if err := s.Resolve(r, comparison(t, r.Text, "xx")); err == nil || s.Phase() != inlineedit.Failed || s.Proposal() != nil {
+	if err := s.Resolve(r, comparison(t, r.Text, "xx")); err == nil || s.Phase() != inlineedit.Failed || s.Proposal() != nil || s.Error() != "" {
 		t.Fatal("proposal escaped the supported document capacity")
 	}
 	r = begin(t, &s)

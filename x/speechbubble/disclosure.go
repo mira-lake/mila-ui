@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -23,11 +24,9 @@ type preview struct {
 // identity throughout disclosure, but remain inert until fully visible.
 func (m *message) composite(custom func()) {
 	c := ui.Current()
-	hidden, active := c.WindowHidden(), c.WindowActive()
 	reduced := motion.Reduced()
 	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(4)).Role(ui.RoleGroup)
-	disabled := paintutil.EffectiveDisabled(root)
-	visible := root.InView(ui.InViewOptions{})
+	gate := overlay.TrackAvailability(root, nil, nil)
 	root.Children(func() {
 		clip := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), s.Overflow(s.Clip))
 		var content, toggle ui.Element
@@ -71,10 +70,11 @@ func (m *message) composite(custom func()) {
 			p.full = normFloat32(p.full)
 			p.limit = normFloat32(p.limit)
 			p.line = normFloat32(p.line)
+			a := gate.Get()
 			return animSnap{
 				p:    p,
 				open: m.expanded.Get(),
-				snap: reduced.Get() || disabled.Get() || hidden.Get() || !active.Get() || !visible.Get(),
+				snap: reduced.Get() || a.Disabled || a.Hidden || a.Inactive || !a.InView,
 			}
 		}, func(nextRaw, prevRaw any) {
 			next := nextRaw.(animSnap)

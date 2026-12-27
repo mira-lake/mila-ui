@@ -6,10 +6,8 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
-	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
-	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func NormFloat64(v float64) uint64 {
@@ -32,36 +30,6 @@ func NormFloat32(v float32) uint32 {
 	return math.Float32bits(v)
 }
 
-// observeHostDisabled mounts a passive layout-and-transform probe on root
-// without touching root's own Disabled binding. The returned reader updates
-// during layout before paint so active transitions settle on the same frame,
-// while the synchronous check reads inherited disabled state immediately
-// inside input handlers before layout runs.
-func observeHostDisabled(root ui.Element) (ui.Reader[bool], func() bool) {
-	probe, ok := paintutil.PassiveLeaf(root, paintutil.WatchDisabledStyle)
-	if !ok {
-		return readers.FlagOf(prop.False), func() bool { return !root.Valid() }
-	}
-	sz := probe.Size()
-	reactive := ui.NewMemo(func() bool {
-		return sz.Get().Width > 0
-	})
-	syncCheck := func() bool {
-		if !root.Valid() || !probe.Valid() {
-			return true
-		}
-		if _, _, ok := root.WindowToLocal(0, 0); ok {
-			return paintutil.DisabledNow(root, probe)
-		}
-		return reactive.Peek()
-	}
-	ui.OnCleanup(func() {
-		root = ui.Element{}
-		probe = ui.Element{}
-	})
-	return reactive, syncCheck
-}
-
 type HostAvailability struct {
 	Reduced          ui.Reader[bool]
 	Disabled         ui.Reader[bool]
@@ -78,7 +46,7 @@ type HostAvailability struct {
 func ObserveAvailability(root ui.Element) HostAvailability {
 	c := ui.Current()
 	reduced := motion.Reduced()
-	hostDis, syncDis := observeHostDisabled(root)
+	hostDis, syncDis := mount.ObserveHostDisabled(root)
 	return buildAvailability(c, root, reduced, hostDis, syncDis)
 }
 
@@ -209,13 +177,18 @@ func BindAction(el ui.Element, alive *bool, opts ActionOptions, onActivate func(
 // InspectionController wraps metercore.InspectionState with scalar revision
 // signals for fine-grained track, legend, and grid highlights.
 type InspectionController struct {
-	core          metercore.InspectionState
-	pinnedGen     *ui.Signal[uint64]
-	hoverFocusGen *ui.Signal[uint64]
-	hoveredKey    metercore.ItemKey
-	hasHovered    bool
-	focusedKey    metercore.ItemKey
-	hasFocused    bool
+	core             metercore.InspectionState
+	pinnedGen        *ui.Signal[uint64]
+	hoverFocusGen    *ui.Signal[uint64]
+	hovered, focused inspectionSource
+}
+
+// A bound row owns its state through its mount lifetime. Direct callers
+// share the nil owner and cannot clear a row with the same item key.
+type inspectionSource struct {
+	key    metercore.ItemKey
+	owner  *bool
+	active bool
 }
 
 func NewInspectionController() *InspectionController {
@@ -229,36 +202,27 @@ func (ic *InspectionController) bumpHoverFocus() {
 	ic.hoverFocusGen.Set(ic.hoverFocusGen.Peek() + 1)
 }
 
-// SetHovered updates pointer inspection for the given item.
-func (ic *InspectionController) SetHovered(key metercore.ItemKey, over bool) {
-	if over {
-		if !ic.hasHovered || ic.hoveredKey != key {
-			ic.hoveredKey = key
-			ic.hasHovered = true
+func (ic *InspectionController) inspect(dst *inspectionSource, owner *bool, key metercore.ItemKey, in bool) {
+	if in {
+		changed := !dst.active || dst.key != key
+		*dst = inspectionSource{key: key, owner: owner, active: true}
+		if changed {
 			ic.bumpHoverFocus()
 		}
-		return
-	}
-	if ic.hasHovered && ic.hoveredKey == key {
-		ic.hasHovered = false
+	} else if dst.active && dst.key == key && dst.owner == owner {
+		*dst = inspectionSource{}
 		ic.bumpHoverFocus()
 	}
 }
 
+// SetHovered updates pointer inspection for the given item.
+func (ic *InspectionController) SetHovered(key metercore.ItemKey, over bool) {
+	ic.inspect(&ic.hovered, nil, key, over)
+}
+
 // SetFocused updates keyboard inspection for the given item.
 func (ic *InspectionController) SetFocused(key metercore.ItemKey, focused bool) {
-	if focused {
-		if !ic.hasFocused || ic.focusedKey != key {
-			ic.focusedKey = key
-			ic.hasFocused = true
-			ic.bumpHoverFocus()
-		}
-		return
-	}
-	if ic.hasFocused && ic.focusedKey == key {
-		ic.hasFocused = false
-		ic.bumpHoverFocus()
-	}
+	ic.inspect(&ic.focused, nil, key, focused)
 }
 
 // Toggle pins or unpins the selected item for inspection.
@@ -278,8 +242,8 @@ func (ic *InspectionController) Escape(unavailable func() bool) func(ui.KeyEvent
 			ic.core.ClearPinned()
 			ic.pinnedGen.Set(ic.pinnedGen.Peek() + 1)
 		}
-		if ic.hasFocused {
-			ic.hasFocused = false
+		if ic.focused.active {
+			ic.focused = inspectionSource{}
 			ic.bumpHoverFocus()
 		}
 		return hadPin
@@ -287,15 +251,20 @@ func (ic *InspectionController) Escape(unavailable func() bool) func(ui.KeyEvent
 }
 
 func (ic *InspectionController) bindToggle(el ui.Element, alive *bool, key metercore.ItemKey, valid func() bool, unavailable func() bool) {
+	ui.OnCleanup(func() {
+		*alive = false
+		ic.inspect(&ic.hovered, alive, key, false)
+		ic.inspect(&ic.focused, alive, key, false)
+	})
 	el.Focusable().Role(ui.RoleToggleButton).Checked(func() bool { return ic.IsPinned(key) })
 	el.OnHover(func(in bool) {
 		if *alive {
-			ic.SetHovered(key, in)
+			ic.inspect(&ic.hovered, alive, key, in)
 		}
 	})
 	el.OnFocus(func(in bool) {
 		if *alive {
-			ic.SetFocused(key, in)
+			ic.inspect(&ic.focused, alive, key, in)
 		}
 	})
 	mount.BindGuardedClick(el, func() bool {
@@ -308,10 +277,10 @@ func (ic *InspectionController) bindToggle(el ui.Element, alive *bool, key meter
 // Reset clears the current inspection state.
 func (ic *InspectionController) Reset() {
 	hadPin := ic.core.HasPinned()
-	hadHF := ic.hasHovered || ic.hasFocused
+	hadHF := ic.hovered.active || ic.focused.active
 	ic.core.Reset()
-	ic.hasHovered = false
-	ic.hasFocused = false
+	ic.hovered = inspectionSource{}
+	ic.focused = inspectionSource{}
 	if hadHF {
 		ic.bumpHoverFocus()
 	}
@@ -355,10 +324,10 @@ func (ic *InspectionController) ActiveIndex(items []metercore.TrackItem, disable
 	}
 	hovered, focused := -1, -1
 	for i, it := range items {
-		if ic.hasHovered && it.Key == ic.hoveredKey {
+		if ic.hovered.active && it.Key == ic.hovered.key {
 			hovered = i
 		}
-		if ic.hasFocused && it.Key == ic.focusedKey {
+		if ic.focused.active && it.Key == ic.focused.key {
 			focused = i
 		}
 	}

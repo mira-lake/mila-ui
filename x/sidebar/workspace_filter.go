@@ -176,6 +176,7 @@ func (s *WorkspaceFilterState) RevealSession(prefs *WorkspacePrefs, p *Workspace
 	if s != nil {
 		if s.SearchQuery != "" && !sidebarcore.SessionMatches(sidebarcore.Prefs(*prefs), meta, p.Label, branch, sidebarcore.NormalizeQuery(s.SearchQuery)) {
 			s.ClearSearch()
+			return changed
 		}
 		sidebarcore.ExpandParents(s.FilterOpenOverrides, p.ID, id)
 		s.Invalidate()
@@ -241,7 +242,9 @@ func HasUnreadSessions(projects []WorkspaceProject) bool {
 // bind back directly to the caller's authoritative Expanded/Open flags; active
 // search, attention, or facet matches bind to FilterOpenOverrides so manually
 // collapsing a matched group persists while the filter is active and restores
-// the original fold state once cleared.
+// the original fold state once cleared. Always use the returned list, even
+// when the filtering flag is false (for example, sorting alone). A nil
+// receiver returns the input unchanged and ignores preferences.
 func (s *WorkspaceFilterState) FilterProjects(projects []WorkspaceProject, prefs WorkspacePrefs) ([]WorkspaceProject, bool) {
 	if s == nil {
 		return projects, false

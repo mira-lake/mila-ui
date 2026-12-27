@@ -8,6 +8,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -46,21 +47,25 @@ type answer struct {
 	unmatched      *ui.Signal[bool]
 	options        []Option
 	other, custom  bool
-	saved          string // Single-choice draft or last synchronized multi-select draft.
+	singleDraft    string
+	syncedOther    string // Last multi-select draft synchronized with text.
 }
 
 func (a *answer) restoreChecks() {
-	var labels []string
+	var labels []*string
 	raw := a.text.Peek()
-	malformed := false
-	if raw != "" && json.Unmarshal([]byte(raw), &labels) != nil {
-		// Ignore partial results from malformed or older answers.
-		labels = nil
-		malformed = true
-	}
+	malformed := raw != "" && (json.Unmarshal([]byte(raw), &labels) != nil || labels == nil)
 	counts := make(map[string]int, len(labels))
-	for _, label := range labels {
-		counts[label]++
+	if !malformed {
+		for _, label := range labels {
+			if label == nil {
+				// JSON null must invalidate the entire record, including earlier matches.
+				clear(counts)
+				malformed = true
+				break
+			}
+			counts[*label]++
+		}
 	}
 	for i, opt := range a.options {
 		on := counts[opt.Label] > 0
@@ -101,7 +106,7 @@ func (a *answer) restoreChecks() {
 		a.unmatched.Set(unmatched)
 	}
 	if a.other {
-		a.saved = draft
+		a.syncedOther = draft
 		if a.otherChecked == nil {
 			a.otherDraft = ui.NewSignal(draft)
 			a.otherChecked = ui.NewSignal(draft != "")
@@ -160,11 +165,11 @@ func (a *answer) selection() string {
 
 func (a *answer) choose(id string) {
 	if a.custom {
-		a.saved = a.text.Peek()
+		a.singleDraft = a.text.Peek()
 	}
 	a.custom = id == questionOtherID && a.other
 	if a.custom {
-		a.text.Set(a.saved)
+		a.text.Set(a.singleDraft)
 		return
 	}
 	if i, ok := parseQuestionOptionID(id, len(a.options)); ok {
@@ -266,12 +271,29 @@ func mountQuestionItem(
 
 		a := st.answer(index)
 		input := func(value *ui.Signal[string], key string, label func() string) {
-			ui.OnCleanup(func() { ime.composing = false })
 			editor := textarea.TextArea(value, textarea.Options{Label: label, Placeholder: func() string { return copyOtherPlaceholder(c) }, Size: theme.ControlSmall, MinLines: 2, MaxLines: 6, ReadOnly: readOnly})
-			editor.Element.Key(key).OnFocusLeave(func() { ime.composing = false })
+			finish := func() {
+				if ime.owner == editor {
+					ime.owner = nil
+				}
+			}
+			ui.OnCleanup(finish)
+			editor.Element.Key(key).OnFocusLeave(finish)
+			mount.ObserveInput(editor.Element, func(ev ui.InputEvent) {
+				switch ev.Kind {
+				case ui.InputCompose:
+					if ev.Text != "" {
+						ime.owner = editor
+					} else {
+						finish()
+					}
+				case ui.InputText:
+					finish()
+				}
+			})
 			readers.WatchBool(editor.Composing, func(composing, was bool) {
 				if was && !composing {
-					ime.composing = false
+					finish()
 				}
 			})
 		}
@@ -310,8 +332,9 @@ func mountQuestionItem(
 					// Native undo and redo update the signal without OnChange.
 					// Skip the initial draft and replacements from SetAnswer.
 					readers.WatchString(a.otherDraft.Get, func(draft, _ string) {
-						if draft != a.saved {
-							a.saved = draft
+						previous := a.syncedOther
+						a.syncedOther = draft
+						if strings.TrimSpace(draft) != strings.TrimSpace(previous) {
 							a.saveChecks()
 						}
 					})
@@ -336,6 +359,7 @@ func mountQuestionItem(
 					ID:          questionOptionID(k),
 					Label:       opt.Label,
 					Description: opt.Description,
+					Disabled:    opt.Label == "",
 				})
 			}
 			if q.Other {
@@ -370,9 +394,6 @@ func mountQuestionItem(
 				}).Key("approval-q-clear").Style(s.AlignSelf(s.Start))
 				button.BindClick(clear, nil, func() {
 					if !readOnly() {
-						if a.selected.Peek() == questionOtherID {
-							ime.composing = false
-						}
 						st.SetAnswer(index, "")
 					}
 				})

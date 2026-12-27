@@ -56,19 +56,8 @@ func controlBoundaryFloor(hc bool) float64 {
 }
 
 func primaryActionBorderBackdrops(mode AppearanceMode, highContrast bool, surface SurfaceTokens) (baseBg, overlayBg s.Color, minRatio float64) {
-	baseBg = surface.Inset
-	switch mode {
-	case AppearanceDark:
-		baseBg = surface.Raised
-	case AppearanceBlack:
-		baseBg = surface.Canvas
-	}
-	overlayBg = Composite(surface.Overlay, ContrastPole(surface.Canvas))
-	minRatio = ContrastNonText
-	if highContrast {
-		minRatio = ContrastNormalText
-	}
-	return baseBg, overlayBg, minRatio
+	dark := mode != AppearanceLight
+	return surface.contrastReference(dark), surface.overlayInkBackdrop(dark), controlBoundaryFloor(highContrast)
 }
 
 func fitNativePrimary(t *ui.Theme, surface SurfaceTokens, hc bool) {
@@ -87,13 +76,13 @@ func applyAccent(t *ui.Theme, seed s.Color, surface SurfaceTokens, hc bool) {
 		if hc {
 			target = 4.5
 		}
-		t.Focus = adjustContrast(t.Accent, surface.contrastReference(t.Dark), target, t.Dark)
+		t.Focus = adjustContrast(t.Accent, surface.inkContrastReference(t.Dark), target, t.Dark)
 		t.Selection = t.Focus.Alpha(.25)
 	}
 }
 
 func resolveAccentInks(t *ui.Theme, surf SurfaceTokens, action *ActionTokens, selection *SelectionTokens, hc bool) {
-	ref := surf.contrastReference(t.Dark)
+	ref := surf.inkContrastReference(t.Dark)
 	selected := Composite(selection.Surface, surf.Base)
 	inlineFloor := 4.75
 	if hc {

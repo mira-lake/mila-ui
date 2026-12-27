@@ -4,6 +4,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/panelchrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -146,9 +147,9 @@ func CachePolicyControl(state *CachePolicyState, o CachePolicyOptions) ui.Elemen
 		DimDisabled(false)
 
 	tokens := paintutil.ObserveTheme(root)
-	disabled := paintutil.EffectiveDisabled(root)
+	gate := overlay.TrackAvailability(root, nil, nil)
+	disabled := ui.NewMemo(func() bool { return gate.Get().Disabled })
 	disProbe := paintutil.DisabledProbe(root)
-	hidden := c.WindowHidden()
 
 	readMode := func() CachePolicyMode {
 		state.updates.Changes()
@@ -172,7 +173,8 @@ func CachePolicyControl(state *CachePolicyState, o CachePolicyOptions) ui.Elemen
 	})
 
 	readers.WatchBool(func() bool {
-		return disabled.Get() || hidden.Get()
+		a := gate.Get()
+		return a.Disabled || a.Hidden
 	}, func(unavailable, _ bool) {
 		if unavailable && (open.Peek() || state.MenuOpen) {
 			state.MenuOpen = false
@@ -313,7 +315,7 @@ func CachePolicyControl(state *CachePolicyState, o CachePolicyOptions) ui.Elemen
 			},
 		}).Key("toggle").Tooltip(toggleTooltip)
 		styleSplitPart(toggleBtn, true)
-		bindSessionAction(toggleBtn, hidden, func() int {
+		bindSessionAction(toggleBtn, gate, func() int {
 			if code := cachePolicyModeCode(readMode()); code != 0 {
 				return code
 			}
@@ -359,7 +361,7 @@ func CachePolicyControl(state *CachePolicyState, o CachePolicyOptions) ui.Elemen
 		})
 		blocked := mount.GuardSelfRelease(parts.Trigger)
 		readers.WatchBool(open.Get, func(v, _ bool) {
-			if v && (hidden.Peek() || mount.DisabledSync(root, disProbe) || mount.DisabledSync(parts.Trigger, trigProbe) || blocked()) {
+			if v && (gate.Peek().Hidden || mount.DisabledSync(root, disProbe) || mount.DisabledSync(parts.Trigger, trigProbe) || blocked()) {
 				state.MenuOpen = false
 				open.Set(false)
 			}
@@ -392,7 +394,7 @@ func CachePolicyControl(state *CachePolicyState, o CachePolicyOptions) ui.Elemen
 			Label:     menuTooltip,
 			Placement: menu.BelowEnd,
 			OnAction: func(id string) {
-				if hidden.Peek() || mount.DisabledSync(root, disProbe) || mount.DisabledSync(parts.Trigger, trigProbe) {
+				if gate.Peek().Hidden || mount.DisabledSync(root, disProbe) || mount.DisabledSync(parts.Trigger, trigProbe) {
 					return
 				}
 				next := CachePolicyMode(id)

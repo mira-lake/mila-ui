@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/backdropcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/panelchrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -183,9 +184,7 @@ func LaunchCanvas(state *LaunchState, o LaunchCanvasOptions) ui.Element {
 	root := ui.Box().Style(style.Size(style.Fill), style.MinWidth(0), style.MinHeight(0), style.Overflow(style.Clip)).Role(ui.RoleRegion).Label(label)
 	active := ui.NewMemo(func() bool { return prop.ReadBool(o.Active) })
 	reduced := motion.Reduced()
-	winActive := c.WindowActive()
-	winHidden := c.WindowHidden()
-	inView := root.InView(ui.InViewOptions{})
+	gate := overlay.TrackAvailability(root, nil, nil)
 	// The exit must settle during layout, before the frame is presented.
 	indicator, _ := paintutil.PassiveCanvas(root, paintutil.WatchDisabledStyle)
 	disabled := indicator.Size()
@@ -196,7 +195,7 @@ func LaunchCanvas(state *LaunchState, o LaunchCanvasOptions) ui.Element {
 	first := true
 	// Both Show branches and inherited disabled state have settled at presentation.
 	ui.AfterFrame(func() {
-		if pending && progress.Peek() >= 1 && active.Peek() && !winHidden.Peek() && !paintutil.DisabledNow(root, indicator) {
+		if pending && progress.Peek() >= 1 && active.Peek() && !gate.Peek().Hidden && !paintutil.DisabledNow(root, indicator) {
 			pending = false
 			if o.OnTransitionEnd != nil {
 				o.OnTransitionEnd()
@@ -208,7 +207,8 @@ func LaunchCanvas(state *LaunchState, o LaunchCanvasOptions) ui.Element {
 			return false
 		}
 		v := float32(f.Now.Sub(started)) / float32(exitDur)
-		if v >= 1 || paintutil.DisabledNow(root, indicator) || reduced.Peek() || winHidden.Peek() || !winActive.Peek() || !inView.Peek() {
+		a := gate.Peek()
+		if v >= 1 || paintutil.DisabledNow(root, indicator) || reduced.Peek() || a.Hidden || a.Inactive || !a.InView {
 			progress.Set(1)
 			return false
 		}
@@ -248,13 +248,14 @@ func LaunchCanvas(state *LaunchState, o LaunchCanvasOptions) ui.Element {
 		if disabled.Get().Width > 0 {
 			bits |= launchBitDisabled
 		}
-		if winHidden.Get() {
+		a := gate.Get()
+		if a.Hidden {
 			bits |= launchBitHidden
 		}
-		if winActive.Get() {
+		if !a.Inactive {
 			bits |= launchBitWinActive
 		}
-		if inView.Get() {
+		if a.InView {
 			bits |= launchBitInView
 		}
 		return bits

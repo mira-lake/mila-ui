@@ -58,6 +58,9 @@ func TestValueBarEntranceClockFollowsTableState(t *testing.T) {
 				host.Set(1)
 			}
 			h.Frame()
+			if tc.withTable {
+				h.Frame()
+			}
 			if progress.Peek() != tc.want || tableFrameActive(h) != (tc.want == 0) {
 				t.Fatalf("new cell progress=%g active=%t, want progress=%g", progress.Peek(), tableFrameActive(h), tc.want)
 			}
@@ -122,6 +125,7 @@ func TestValueBarLocalReduceMotionOutsideTable(t *testing.T) {
 		})
 	}, testkit.WithSize(80, 40), testkit.WithMode(theme.AppearanceLight))
 
+	h.Frame()
 	if progress.Peek() != 1 || tableFrameActive(h) {
 		t.Fatalf("reduced host: progress = %v, active = %v", progress.Peek(), tableFrameActive(h))
 	}
@@ -167,6 +171,7 @@ func TestValueBarStaticCellsDoNotScheduleFrames(t *testing.T) {
 		})
 	}, testkit.WithSize(240, 320), testkit.WithMode(theme.AppearanceLight))
 
+	h.Frame()
 	if progress.Peek() != 0 || tableFrameActive(h) || h.Timers() != 0 {
 		t.Fatalf("initial static progress = %v, active = %v, timers = %d", progress.Peek(), tableFrameActive(h), h.Timers())
 	}
@@ -223,7 +228,7 @@ func TestValueBarTableClockForNewHosts(t *testing.T) {
 			rows.Set([]int{2})
 			h.SetPreferences(ui.Preferences{})
 			h.SetWindowHidden(false)
-			h.Frame()
+			h.SettleFrames(2)
 			if progress.Peek() != 1 || tableFrameActive(h) {
 				t.Fatalf("new host replayed a globally settled generation: progress = %v, active = %v", progress.Peek(), tableFrameActive(h))
 			}
@@ -304,7 +309,7 @@ func TestValueBarMotionFollowsAvailability(t *testing.T) {
 				}
 			}
 			pause()
-			h.Frame()
+			h.SettleFrames(2)
 			if progress.Peek() != 1 || tableFrameActive(h) {
 				t.Fatalf("interrupted entrance: progress=%v active=%v", progress.Peek(), tableFrameActive(h))
 			}
@@ -319,7 +324,7 @@ func TestValueBarMotionFollowsAvailability(t *testing.T) {
 			paused.Set(false)
 			scrollEl.ScrollTo(0, 0)
 			h.SetWindowActive(true)
-			h.Frame()
+			h.SettleFrames(2)
 			if !h.HasText("100") || progress.Peek() != 1 || tableFrameActive(h) {
 				t.Fatalf("return replayed motion: progress=%v, text=%v", progress.Peek(), h.Texts())
 			}
@@ -331,7 +336,7 @@ func TestValueBarMotionFollowsAvailability(t *testing.T) {
 			}
 			h.Advance(48 * time.Millisecond)
 			pause()
-			h.Frame()
+			h.SettleFrames(2)
 			if tableFrameActive(h) {
 				t.Fatal("interrupting a running value change left an animation pending")
 			}
@@ -382,6 +387,7 @@ func TestValueBarInitiallyOffscreenAndHiddenZeroIdleWork(t *testing.T) {
 				})
 			}, testkit.WithSize(240, 120), testkit.WithMode(theme.AppearanceLight))
 
+			h.Frame()
 			if tableFrameActive(h) || h.Timers() != 0 {
 				t.Fatalf("%s scheduled idle work on mount: active=%v timers=%d", tc, tableFrameActive(h), h.Timers())
 			}
@@ -707,7 +713,7 @@ func TestValueBarHiddenScaleUpdateStaysIdle(t *testing.T) {
 
 	// Revealing stays settled, then subsequent visible Scale change animates.
 	hidden.Set(false)
-	h.Frame()
+	h.SettleFrames(2)
 	if tableFrameActive(h) {
 		t.Fatal("revealing hidden cell replayed obsolete motion")
 	}
@@ -1118,4 +1124,60 @@ func TestValueBarColumnWidthRescansAfterRemovingMaxScaleOrWidestUnscaled(t *test
 			t.Fatalf("unscaled readout column kept stale width after widest slot removed: fit W before=%v after=%v", wideFitW, narrowFitW)
 		}
 	})
+}
+
+func TestTableMixedEntranceKeysRemount(t *testing.T) {
+	rows := ui.NewSignalFunc([]string{"a"}, nil)
+	var progress [2]ui.Reader[float32]
+	h := testkit.New(t, func() {
+		table.Table(rows, func(r string) string { return r }, []ui.TableColumn{{Title: "A", Width: 120}, {Title: "B", Width: 120}}, func(_ string, col int) {
+			progress[col] = table.ValueBarEntranceProgress(ui.Box().Style(s.Size(50, 26)), table.ValueBarEntranceOptions{EntranceKey: prop.Str([]string{"", "version"}[col]), Duration: 100 * time.Millisecond})
+		}, table.Options{}).Style(s.Height(120))
+	}, testkit.WithSize(320, 160))
+	h.Advance(time.Second)
+	rows.Set([]string{"b"})
+	h.Frame()
+	for i, p := range progress {
+		if p.Peek() != 1 {
+			t.Errorf("column %d replayed at %g", i, p.Peek())
+		}
+	}
+}
+
+func TestValueBarUnchangedRatioThenDisable(t *testing.T) {
+	text := ui.NewSignal("50")
+	disabled := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		table.ValueBarCell(50, table.ValueBarOptions{Scale: func() float64 { return 100 }, Text: text.Get}).Disabled(disabled)
+	}, testkit.WithSize(240, 80))
+	h.Advance(4 * time.Second)
+	text.Set("50.0")
+	h.Frame()
+	disabled.Set(true)
+	h.SettleFrames(2)
+	if tableFrameActive(h) {
+		t.Fatal("unchanged ratio left work on disable")
+	}
+}
+
+func TestTableEntranceAfterManyVirtualRows(t *testing.T) {
+	rows := ui.NewSignalFunc([]int{0}, nil)
+	var progress ui.Reader[float32]
+	h := testkit.New(t, func() {
+		table.Table(rows, strconv.Itoa, []ui.TableColumn{{Title: "Metric", Width: 120}}, func(row, _ int) {
+			progress = table.ValueBarEntranceProgress(ui.Box().Style(s.Size(50, 26)), table.ValueBarEntranceOptions{
+				EntranceKey: prop.Str(strconv.Itoa(row)), Duration: time.Second,
+			})
+		}, table.Options{}).Style(s.Height(120))
+	}, testkit.WithSize(320, 160))
+	h.Advance(2 * time.Second)
+	for row := 1; row <= 100; row++ {
+		rows.Set([]int{row})
+		h.Frame()
+	}
+	rows.Set([]int{0})
+	h.Frame()
+	if progress.Peek() != 1 {
+		t.Fatalf("first row replayed at %g", progress.Peek())
+	}
 }

@@ -11,11 +11,7 @@ func CeilNonNegWidth(v float32) float32 {
 	if !kernelbase.PosFinite32(v) {
 		return 0
 	}
-	c := float32(math.Ceil(float64(v)))
-	if !kernelbase.IsFinite32(c) {
-		return math.MaxFloat32
-	}
-	return c
+	return float32(math.Ceil(float64(v)))
 }
 
 // ExpandableInput holds the pure domain options that govern ExpandableCard
@@ -67,7 +63,7 @@ func PlanExpandable(in ExpandableInput) ExpandablePlan {
 		height += 20
 	}
 	reducedProgress := float32(1)
-	if disclosable && !in.Expanded {
+	if closed {
 		reducedProgress = 0
 	}
 	return ExpandablePlan{

@@ -313,3 +313,25 @@ func TestTallContextMenuUsesPointOnWideTarget(t *testing.T) {
 		})
 	}
 }
+
+func TestActionMenuPlacementTracksWrappedReason(t *testing.T) {
+	state := menu.NewActionMenuState()
+	reason := ui.NewSignal("One line")
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(100, 0, 0, 120), s.Align(s.Start)).Children(func() {
+			menu.ActionMenu(state, menu.ActionMenuOptions{TriggerLabel: prop.Str("Actions"), Actions: func() []menu.ActionItem {
+				list := placementActions(1)
+				list[0].Reason = reason.Get()
+				return list
+			}}, ui.Element{})
+		})
+	}, testkit.WithSize(800, 240), testkit.WithReduceMotion(true))
+	h.MustClick("Actions")
+	checkActionPlacement(t, h.Tester, ui.SideBottom)
+	reason.Set("This command requires additional permissions. Contact the workspace owner to request access before trying again.")
+	h.SettleFrames(2)
+	checkActionPlacement(t, h.Tester, ui.SideRight)
+	reason.Set("One line")
+	h.SettleFrames(2)
+	checkActionPlacement(t, h.Tester, ui.SideBottom)
+}

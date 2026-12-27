@@ -480,7 +480,7 @@ func CompanionPane(state *CompanionState, o CompanionOptions) ui.Element {
 		}
 	})
 
-	hidden := c.WindowHidden()
+	gate := overlay.TrackAvailability(layer, nil, nil)
 	const (
 		compBitWidthDock = 1 << 0
 		compBitCanDock   = 1 << 1
@@ -495,7 +495,7 @@ func CompanionPane(state *CompanionState, o CompanionOptions) ui.Element {
 		if canDock.Get() {
 			bits |= compBitCanDock
 		}
-		if hidden.Get() {
+		if gate.Get().Hidden {
 			bits |= compBitHidden
 		}
 		return bits
@@ -521,7 +521,7 @@ func CompanionPane(state *CompanionState, o CompanionOptions) ui.Element {
 		if restore && !isHidden {
 			state.cancelFocus = mount.ScheduleAction(func() {
 				state.cancelFocus = nil
-				if hidden.Peek() || state.ConfigOpen || state.OverlayOpen {
+				if gate.Peek().Hidden || state.ConfigOpen || state.OverlayOpen {
 					return
 				}
 				target := state.anchorHandle
@@ -588,9 +588,9 @@ func CompanionPane(state *CompanionState, o CompanionOptions) ui.Element {
 
 // A held pointer or Space belongs to one action. Track changes as well
 // as the current target so a round trip cannot revive a stale press.
-func bindSessionAction(btn ui.Element, hidden ui.Reader[bool], target func() int, action func()) {
+func bindSessionAction(btn ui.Element, gate *overlay.AvailabilityGate, target func() int, action func()) {
 	generation := mount.OwnerGeneration(func() int {
-		if hidden.Get() {
+		if gate.Get().Hidden {
 			return -1
 		}
 		return target()
@@ -661,7 +661,7 @@ func renderCompanionAnchorAndPopovers(
 		)
 	}))
 
-	hidden := ui.Current().WindowHidden()
+	gate := overlay.TrackAvailability(pill, nil, nil)
 	anchorTipSuppressed := ui.NewSignal(false).OwnedWrite()
 	cfgTipSuppressed := ui.NewSignal(false).OwnedWrite()
 	readers.WatchInt(func() int {
@@ -681,7 +681,7 @@ func renderCompanionAnchorAndPopovers(
 		}
 	})
 	toggleConfig := func(fromSettings bool) {
-		if hidden.Peek() || paintutil.DisabledNow(pill, disProbe) {
+		if gate.Peek().Hidden || paintutil.DisabledNow(pill, disProbe) {
 			return
 		}
 		peek.Set(false)
@@ -768,7 +768,7 @@ func renderCompanionAnchorAndPopovers(
 
 		toggleSelected := func() bool { return docked.Get() || peek.Get() }
 		btn := mountCapsuleButton("companion-anchor", label, icons.Layers(), toggleSelected, anchorTipSuppressed, &state.anchorHandle)
-		bindSessionAction(btn, hidden, func() int {
+		bindSessionAction(btn, gate, func() int {
 			if canDock.Get() {
 				if docked.Get() {
 					return 1
@@ -812,7 +812,7 @@ func renderCompanionAnchorAndPopovers(
 		btn.OnShortcut(ui.Shift, ui.KeyF10, func() { toggleConfig(false) })
 
 		settings := mountCapsuleButton("companion-settings", settingsTitle, icons.Settings(), config.Get, cfgTipSuppressed, &state.settingsHandle)
-		bindSessionAction(settings, hidden, func() int {
+		bindSessionAction(settings, gate, func() int {
 			if config.Get() {
 				return 1
 			}
@@ -827,7 +827,7 @@ func renderCompanionAnchorAndPopovers(
 			state.clearTransient()
 		}
 	})
-	popupAvailable := func() bool { return !hidden.Peek() && !paintutil.DisabledNow(pill, disProbe) && anchorAvailable() }
+	popupAvailable := func() bool { return !gate.Peek().Hidden && !paintutil.DisabledNow(pill, disProbe) && anchorAvailable() }
 	renderCompanionConfigPopover(pill, state, prefs, getOrdered, labels, overlayW, popupAvailable, onPrefsChange)
 
 	// The branches own the entire card subtree, including any exiting

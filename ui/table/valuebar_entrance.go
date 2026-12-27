@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/tablecore"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -255,7 +256,11 @@ func mountValueBarEntranceProgress(host ui.Element, o ValueBarEntranceOptions) u
 	progSig := ui.NewSignal(initP).OwnedWrite()
 	curProgress := initP
 	alive := true
-	var seenInView bool
+	var gate *overlay.AvailabilityGate
+	if host.Valid() {
+		gate = overlay.TrackAvailability(host, nil, nil)
+	}
+	peekInView := func() bool { return gate != nil && gate.Peek().InView }
 	var cancelTimer func()
 	var loop *ui.FrameLoop
 	var publishGen uint64
@@ -298,7 +303,7 @@ func mountValueBarEntranceProgress(host ui.Element, o ValueBarEntranceOptions) u
 		)
 	}
 
-	var step func(now time.Time)
+	var step func(now time.Time, leftView bool)
 
 	scheduleDelay := func(d time.Duration) {
 		if loop != nil {
@@ -310,7 +315,7 @@ func mountValueBarEntranceProgress(host ui.Element, o ValueBarEntranceOptions) u
 		cancelTimer = c.After(d, func() {
 			cancelTimer = nil
 			if alive {
-				step(c.Now())
+				step(c.Now(), false)
 			}
 		})
 	}
@@ -322,12 +327,13 @@ func mountValueBarEntranceProgress(host ui.Element, o ValueBarEntranceOptions) u
 			return false
 		}
 		winInst := windowInstantNow(curSnap.winRed, curSnap.winHidden, curSnap.winActive)
-		offAfterSeen := seenInView && !curSnap.inView
-		cellInst := (!winInst && curSnap.cellRed) || isDisabledNow() || offAfterSeen
+		inView := peekInView()
+		leftView := curSnap.inView && !inView
+		cellInst := (!winInst && curSnap.cellRed) || isDisabledNow() || leftView
 		p, d := sampleClock(f.Now, cellInst, winInst)
 		curProgress = p
 		progSig.Set(p)
-		if p >= 1 || winInst || cellInst || !curSnap.inView {
+		if p >= 1 || winInst || cellInst || !inView {
 			return false
 		}
 		if d > 0 {
@@ -345,7 +351,7 @@ func mountValueBarEntranceProgress(host ui.Element, o ValueBarEntranceOptions) u
 		loop.Start()
 	}
 
-	step = func(now time.Time) {
+	step = func(now time.Time, leftView bool) {
 		if !alive {
 			stopScheduling()
 			return
@@ -353,16 +359,14 @@ func mountValueBarEntranceProgress(host ui.Element, o ValueBarEntranceOptions) u
 		publishGen++
 		postStartLoop = false
 		winInst := windowInstantNow(curSnap.winRed, curSnap.winHidden, curSnap.winActive)
-		if curSnap.inView {
-			seenInView = true
-		}
-		offAfterSeen := seenInView && !curSnap.inView
-		cellInst := (!winInst && curSnap.cellRed) || isDisabledNow() || offAfterSeen
+		inView := peekInView()
+		leftView = leftView || (curSnap.inView && !inView)
+		cellInst := (!winInst && curSnap.cellRed) || isDisabledNow() || leftView
 		p, delay := sampleClock(now, cellInst, winInst)
 		curProgress = p
 		progSig.Set(p)
 
-		moving := p < 1 && !winInst && !cellInst && curSnap.inView
+		moving := p < 1 && !winInst && !cellInst && inView
 		if !moving {
 			stopScheduling()
 			return
@@ -398,19 +402,17 @@ func mountValueBarEntranceProgress(host ui.Element, o ValueBarEntranceOptions) u
 			if postStartLoop {
 				postStartLoop = false
 				winInst := windowInstantNow(curSnap.winRed, curSnap.winHidden, curSnap.winActive)
-				offAfterSeen := seenInView && !curSnap.inView
-				cellInst := (!winInst && curSnap.cellRed) || curDisabled || offAfterSeen
-				if curProgress < 1 && !winInst && !cellInst && (curSnap.inView || !seenInView) {
+				leftView := curSnap.inView && !peekInView()
+				cellInst := (!winInst && curSnap.cellRed) || curDisabled || leftView
+				if curProgress < 1 && !winInst && !cellInst {
 					startLoop()
 				}
 			}
 		})
 	}
 
-	var inView ui.Reader[bool]
 	var probeBox ui.Element
 	if host.Valid() {
-		inView = host.InView(ui.InViewOptions{})
 		disSentinel = paintutil.DisabledProbe(host)
 		// Attach a passive paint probe to observe inherited/late Disabled(true),
 		// Context.Instant(), and first-paint origin stamping without mutating
@@ -479,12 +481,13 @@ func mountValueBarEntranceProgress(host ui.Element, o ValueBarEntranceOptions) u
 			winHidden: winHidden.Get(),
 			winActive: winActive.Get(),
 		}
-		if inView != nil {
-			s.inView = inView.Get()
-		}
+		s.inView = gate != nil && gate.Get().InView
 		return s
 	}, func(raw, _ any) {
 		next := raw.(snap)
+		// An unpainted or zero-width host may never have entered the view.
+		// Only an actual exit settles its pending generation.
+		leftView := curSnap.inView && !next.inView
 		curSnap = next
 		if first {
 			first = false
@@ -492,13 +495,9 @@ func mountValueBarEntranceProgress(host ui.Element, o ValueBarEntranceOptions) u
 				return
 			}
 		}
-		if next.inView {
-			seenInView = true
-		}
 		winInst := windowInstantNow(next.winRed, next.winHidden, next.winActive)
-		offAfterSeen := seenInView && !next.inView
 		disNow := isDisabledNow()
-		cellInst := (!winInst && next.cellRed) || disNow || offAfterSeen
+		cellInst := (!winInst && next.cellRed) || disNow || leftView
 
 		keyChanged := next.key != prevKey
 		prevKey = next.key
@@ -515,7 +514,7 @@ func mountValueBarEntranceProgress(host ui.Element, o ValueBarEntranceOptions) u
 		// motion is not globally suppressed, defer stamping the new origin to
 		// the upcoming frame so Frame 0 starts cleanly at 0 and same-batch
 		// enable+key updates resolve against the final Disabled state.
-		if keyChanged && !winInst && !next.cellRed && !offAfterSeen && next.inView {
+		if keyChanged && !winInst && !next.cellRed && next.inView {
 			publishGen++
 			postStartLoop = false
 			origin.reset(c.Now())
@@ -528,7 +527,7 @@ func mountValueBarEntranceProgress(host ui.Element, o ValueBarEntranceOptions) u
 				progSig.Set(0)
 				startLoop()
 			} else if !probeBox.Valid() {
-				step(c.Now())
+				step(c.Now(), false)
 			}
 			return
 		}
@@ -537,7 +536,7 @@ func mountValueBarEntranceProgress(host ui.Element, o ValueBarEntranceOptions) u
 		if origin.needStamp && !winInst && !cellInst && !next.inView {
 			return
 		}
-		step(c.Now())
+		step(c.Now(), leftView)
 	})
 
 	reader := &entranceProgressReader{

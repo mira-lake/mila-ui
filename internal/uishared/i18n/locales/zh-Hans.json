@@ -2477,6 +2477,8 @@
       }
     }
   },
+  "menuCancel": "取消",
+  "menuMoreActions": "更多操作",
   "menuClearSearch": "清空搜索",
   "menuNoMatches": "无匹配项",
   "sessionHibernated": "空闲已休眠，可恢复继续",
@@ -3495,6 +3497,8 @@
   "threadPanelChangesIndexPosition": "索引位置",
   "threadPanelChangesGroupByFolder": "按文件夹分组",
   "thinkingCardName": "思考",
+  "thinkingCardTranslating": "翻译中",
+  "thinkingCardTranslationFailed": "翻译失败",
   "thinkingCardTranslatedBadge": "已翻译",
   "thinkingCardOriginalBadge": "原文",
   "thinkingCardShowOriginal": "查看原文",

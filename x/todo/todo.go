@@ -132,35 +132,35 @@ type todoSnapshot struct {
 	total  int
 }
 
-func todoData(src readers.List[Item]) *ui.Memo[*todoSnapshot] {
+func todoData(src readers.List[Item], open *ui.Signal[bool]) *ui.Memo[*todoSnapshot] {
 	readItems := src.Getter()
 	return ui.NewMemoFunc(func() *todoSnapshot {
-		return makeTodoSnapshot(readItems())
+		return makeTodoSnapshot(readItems(), open == nil || open.Get())
 	}, nil)
 }
 
-func makeTodoSnapshot(items []Item) *todoSnapshot {
-	keys := make([]string, len(items))
-	byKey := make(map[string]Item, len(items))
-	counts := make(map[string]int, len(items))
-	done, active := 0, 0
+func makeTodoSnapshot(items []Item, rows bool) *todoSnapshot {
+	sn := &todoSnapshot{total: len(items)}
+	var counts map[string]int
+	if rows {
+		sn.keys = make([]string, len(items))
+		sn.byKey = make(map[string]Item, len(items))
+		counts = make(map[string]int, len(items))
+	}
 	for i, it := range items {
-		keys[i] = keyutil.OccurrenceKey(counts, it.ID)
-		byKey[keys[i]] = it
+		if rows {
+			key := keyutil.OccurrenceKey(counts, it.ID)
+			sn.keys[i] = key
+			sn.byKey[key] = it
+		}
 		switch it.Status {
 		case Completed:
-			done++
+			sn.done++
 		case InProgress:
-			active++
+			sn.active++
 		}
 	}
-	return &todoSnapshot{
-		keys:   keys,
-		byKey:  byKey,
-		done:   done,
-		active: active,
-		total:  len(items),
-	}
+	return sn
 }
 
 func todoTitleMemo(c *ui.Context, title prop.Text, snapMemo *ui.Memo[*todoSnapshot]) *ui.Memo[string] {
@@ -199,7 +199,7 @@ func List[V ui.ListValue[Item]](items V, o Options) ui.Element {
 
 func mountList(src readers.List[Item], o Options) ui.Element {
 	c := ui.Current()
-	snapMemo := todoData(src)
+	snapMemo := todoData(src, nil)
 	titleMemo := todoTitleMemo(c, o.Title, snapMemo)
 	return buildListWithTokens(c, snapMemo, titleMemo.Get, o.Loading, nil, 6)
 }
@@ -248,11 +248,17 @@ func buildListWithTokens(
 			})
 
 			mount.ForStrings(func() []string { return snapMemo.Get().keys }, func(rowKey string) {
-				readItem := ui.NewMemoFunc(func() *Item {
-					value := snapMemo.Get().byKey[rowKey]
-					return &value
-				}, func(a, b *Item) bool { return *a == *b })
-				todoRow(c, readItem, tokens, rowPad)
+				var item Item
+				version := readers.VersionMemo(func() bool {
+					next := snapMemo.Get().byKey[rowKey]
+					changed := next != item
+					item = next
+					return changed
+				})
+				todoRow(c, func() Item {
+					version.Get()
+					return item
+				}, tokens, rowPad)
 			})
 		})
 	})
@@ -262,19 +268,19 @@ func buildListWithTokens(
 
 func todoRow(
 	c *ui.Context,
-	readItem *ui.Memo[*Item],
+	readItem func() Item,
 	tokens ui.Reader[*theme.Tokens],
 	rowPad float32,
 ) {
 	readText := ui.NewMemo(func() string {
-		it := readItem.Get()
+		it := readItem()
 		if it.Status == InProgress && it.ActiveTitle != "" {
 			return it.ActiveTitle
 		}
 		return it.Title
 	})
 	readName := func() string {
-		it := readItem.Get()
+		it := readItem()
 		text := readText.Get()
 		key := "todoUnknown"
 		switch it.Status {
@@ -291,7 +297,7 @@ func todoRow(
 			"status": i18n.TextFor(loc, key, nil),
 		})
 	}
-	readDetail := ui.NewMemo(func() string { return readItem.Get().Detail })
+	readDetail := ui.NewMemo(func() string { return readItem().Detail })
 
 	ui.Row().Style(
 		s.Width(s.Fill),
@@ -301,7 +307,7 @@ func todoRow(
 		s.Align(s.Start),
 	).Role(ui.RoleListItem).Label(readName).Description(readDetail.Get).Children(func() {
 		status.TaskMarker(func() status.State {
-			return todoTaskState(readItem.Get().Status)
+			return todoTaskState(readItem().Status)
 		}, status.TaskMarkerOptions{}).Style(s.MarginTop(3), s.NoShrink(true))
 
 		ui.Column().Style(
@@ -313,7 +319,7 @@ func todoRow(
 				s.LineHeight(1.55),
 				s.MinWidth(0),
 				s.Dynamic(func() s.Attr {
-					return paintutil.TaskTitleStyle(tokens.Get(), uint8(todoTaskState(readItem.Get().Status)))
+					return paintutil.TaskTitleStyle(tokens.Get(), uint8(todoTaskState(readItem().Status)))
 				}),
 			)
 			ui.Show(func() bool { return readDetail.Get() != "" }, func() {

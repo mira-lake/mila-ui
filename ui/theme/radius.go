@@ -105,17 +105,18 @@ func OuterRadius(inner, inset float32) float32 {
 	if math.IsNaN(float64(inner)) || math.IsInf(float64(inner), 0) || inner <= 0 {
 		return 0
 	}
-	if inner >= RadiusPill {
-		return RadiusPill
-	}
 	if math.IsNaN(float64(inset)) || math.IsInf(float64(inset), 0) {
 		return 0
+	}
+	if inner >= RadiusPill {
+		return RadiusPill
 	}
 	if inset < 0 {
 		inset = 0
 	}
 	return inner + inset
 }
+
 func radiusFromControl(control float32) RadiusTokens {
 	style := RadiusCompact
 	switch {
