@@ -719,3 +719,25 @@ func TestWorkspaceTreeOnProjectAndWorktreeTogglePointerAndKeyboard(t *testing.T)
 		}
 	})
 }
+
+func TestWorkspacePrefsNormalizeEmptyHiddenProjects(t *testing.T) {
+	for name, normalize := range map[string]func(*sidebar.WorkspacePrefs, []sidebar.WorkspaceProject){
+		"show":  (*sidebar.WorkspacePrefs).ShowAllProjects,
+		"prune": (*sidebar.WorkspacePrefs).PruneHiddenProjects,
+	} {
+		t.Run(name, func(t *testing.T) {
+			var p sidebar.WorkspacePrefs
+			if err := json.Unmarshal([]byte(`{"hidden_projects":{}}`), &p); err != nil {
+				t.Fatal(err)
+			}
+			normalize(&p, []sidebar.WorkspaceProject{{ID: "p"}})
+			if p.HiddenProjects != nil {
+				t.Errorf("HiddenProjects = %#v, want nil", p.HiddenProjects)
+			}
+			raw, err := json.Marshal(p)
+			if err != nil || string(raw) != "{}" {
+				t.Fatalf("normalized JSON = %s, err = %v", raw, err)
+			}
+		})
+	}
+}

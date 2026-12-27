@@ -22,8 +22,8 @@ func Replacement[T any](value T, override func() T) func() T {
 	return MemoFunc(override, nil).Get
 }
 
-// Slice snapshots the caller's slice once per publication.
-func Slice[T any](value []T, override func() []T) (func() []T, bool) {
+// slice snapshots the caller's slice once per publication.
+func slice[T any](value []T, override func() []T) (func() []T, bool) {
 	if override == nil {
 		return Fixed(cloneSlice(value)), false
 	}

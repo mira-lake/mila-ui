@@ -23,7 +23,7 @@ func boolSource(value any, memo bool) (func() bool, bool, bool) {
 		if v != nil && !memo {
 			return v, true, UntrackValue(v)
 		}
-		return InitialBool(false, v)
+		return initialBool(false, v)
 	case *ui.Signal[bool], *ui.Memo[bool], *ui.Async[bool]:
 		r := v.(ui.Reader[bool])
 		if !IsNil(r) {
@@ -31,7 +31,7 @@ func boolSource(value any, memo bool) (func() bool, bool, bool) {
 		}
 		return False, false, false
 	default:
-		return InitialBool(reflect.ValueOf(v).Bool(), nil)
+		return initialBool(reflect.ValueOf(v).Bool(), nil)
 	}
 }
 
@@ -83,15 +83,15 @@ func stringSource(value any, mode stringSampling) (func() string, bool, string) 
 	}
 }
 
-// True, False, Empty and ZeroFloat64 provide shared constant getters.
+// True, False, Empty and zeroFloat64 provide shared constant getters.
 func True() bool           { return true }
 func False() bool          { return false }
 func Empty() string        { return "" }
-func ZeroFloat64() float64 { return 0 }
+func zeroFloat64() float64 { return 0 }
 
 func fixedFloat64(v float64) func() float64 {
 	if v == 0 && !math.Signbit(v) {
-		return ZeroFloat64
+		return zeroFloat64
 	}
 	return Fixed(v)
 }
@@ -130,12 +130,12 @@ func Float64(value any) (func() float64, bool, float64) {
 		if v != nil {
 			return v, true, UntrackValue(v)
 		}
-		return ZeroFloat64, false, 0
+		return zeroFloat64, false, 0
 	case ui.Reader[float64]:
 		if !IsNil(v) {
 			return v.Get, true, v.Peek()
 		}
-		return ZeroFloat64, false, 0
+		return zeroFloat64, false, 0
 	default:
 		f := reflectFloat64(value)
 		return fixedFloat64(f), false, f
@@ -157,19 +157,19 @@ func MemoFloat64(value any) (func() float64, bool) {
 			m := ui.NewMemo(v)
 			return m.Get, true
 		}
-		return ZeroFloat64, false
+		return zeroFloat64, false
 	case ui.Reader[float64]:
 		if !IsNil(v) {
 			return v.Get, true
 		}
-		return ZeroFloat64, false
+		return zeroFloat64, false
 	default:
 		return fixedFloat64(reflectFloat64(value)), false
 	}
 }
 
-// InitialBool avoids a capturing closure for either constant.
-func InitialBool(value bool, override func() bool) (func() bool, bool, bool) {
+// initialBool avoids a capturing closure for either constant.
+func initialBool(value bool, override func() bool) (func() bool, bool, bool) {
 	if override != nil {
 		m := Memo(override)
 		return m.Get, true, m.Peek()
