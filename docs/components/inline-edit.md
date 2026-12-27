@@ -82,7 +82,8 @@ For keyboard selection, select text and press Ctrl+K or Super+K. The selected
 inline span is the native popover anchor: wrapping and viewport edges use MyGo's
 layout and attached placement. `Options.Placement` controls whether the floating
 bar anchors below (`PlacementBelow`, default), above (`PlacementAbove`), or
-automatically on the side with more vertical space (`PlacementAuto`). `Embedded`
+below with automatic flipping when space runs out (`PlacementAuto`). The
+anchor reserves room for up to five lines of following text. `Embedded`
 places the same controls below the body for constrained hosts. `ReadOnly` renders
 the current body/proposal without editing controls, while retaining native copy
 selection.
@@ -118,8 +119,12 @@ arrives. `Preview` displays its replacement in a bounded 64 DIP viewport in the
 bar while generation continues. The document keeps the selected source or last
 completed proposal as a stable reference; unseen streamed text is not marked as
 deleted. `Resolve` installs the complete inline diff and makes it reviewable.
-Neither method changes the source. Retrying keeps the last completed proposal
-visible until the new result resolves.
+Choose **Read revision** to read the replacement between the exact source prefix
+and suffix, including punctuation outside the selection. **Show edits** restores
+the inline diff. For deletion, reading joins the surrounding text and the action
+remains **Delete selection**. An unchanged result needs no view switch.
+Neither previewing nor switching views changes the source. Retrying keeps the
+last completed proposal visible until the new result resolves.
 The component does not invent streamed progress or animate text that the provider
 has not supplied. Limit updates as appropriate to the host's frame budget.
 
@@ -141,7 +146,9 @@ text intact and releases the current interaction.
 
 The floating bar handles Escape one step at a time: a running request stops;
 otherwise the interaction closes. Clicking outside discards and cancels current
-work. Ctrl/Super+Enter accepts a completed proposal within this control's scope.
+work. Enter activates the focused action, initially Accept for a changed result
+when acceptance is available and focus follows the request. Ctrl/Super+Enter
+accepts a completed proposal within this control's scope.
 Instruction typing uses the existing native composition-aware ActionInput; IME
 Enter is not a submit shortcut. Controls wrap at narrow widths, and floating
 content scrolls within the available viewport.
