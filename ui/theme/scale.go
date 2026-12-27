@@ -40,7 +40,7 @@ const (
 )
 
 // NestedRadius returns the strictly concentric inner corner radius for a child
-// inset inside a rounded container: max(0, outer - inset), where inset is the
+// inset inside a rounded container: max(0, outer - max(0, inset)), where inset is the
 // full edge distance (container padding plus container border width). Full
 // capsule pills (outer >= RadiusPill) remain RadiusPill; non-finite or
 // non-positive outer radii return 0.

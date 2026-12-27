@@ -9300,6 +9300,9 @@ pkg x/shell
     field ToolSwitch func()
 
 pkg x/sidebar
+  const ArchivedSessionsDefault ArchivedSessionsMode = 0
+  const ArchivedSessionsMoveToRecycleBin ArchivedSessionsMode = 1
+  const ArchivedSessionsRecycleBin ArchivedSessionsMode = 2
   const DefaultSessionDeleteHoldDuration time.Duration = 600000000
   const DefaultWorktreeRemoveHoldDuration time.Duration = 600000000
   const RuntimeTagAlways RuntimeTagMode = 1
@@ -9396,12 +9399,15 @@ pkg x/sidebar
     field ProviderIcon *ui.SVG
     field ArchivedAtLabel string
     field ArchivedAtOrder int64
+  type ArchivedSessionsMode uint8
   type ArchivedSessionsOptions struct
+    field Mode ArchivedSessionsMode
     field Title prop.Text
     field MaxWidth float32
     field RestoreUndo time.Duration
     field DeleteHold time.Duration
     field OnRestore func(ids []string)
+    field OnRestoreAsync func(ids []string, complete func(error))
     field OnDelete func(ids []string)
     field OnClose func()
   type ArchivedSessionsState struct
@@ -10403,6 +10409,7 @@ pkg x/toolcall
     field Failed prop.Bool
     field Succeeded prop.Bool
     field TranslationReady prop.Bool
+    field TranslationFailed prop.Bool
     field HideStatusText prop.Bool
     field View func() TranslationView
     field OnViewChange func(TranslationView)

@@ -588,3 +588,86 @@ func TestTodoDisabledContract(t *testing.T) {
 		Fires: func() int { return fires },
 	})
 }
+
+func TestPopoverLongHeadingKeepsControlsVisible(t *testing.T) {
+	state := todo.NewState()
+	state.SetOpen(true)
+	title := ui.NewSignal("Plan")
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Padding(12)).Children(func() {
+			todo.Popover(state, []todo.Item{{ID: "one", Title: "First"}}, todo.Options{Title: title.Get})
+		})
+	}, testkit.WithSize(280, 240), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	for _, heading := range []string{"Plan", strings.Repeat("Plan ", 100) + "end", "Short"} {
+		title.Set(heading)
+		h.Frame()
+		h.Frame()
+		panel := h.MustAccessByRole(ui.RolePopup, heading)
+		first := h.MustAccessByRole(ui.RoleListItem, "First, Pending")
+		closeBtn := h.MustAccessByRole(ui.RoleButton, "Close todos")
+		if first.Offscreen || closeBtn.Offscreen || first.Bounds.Y+first.Bounds.H > panel.Bounds.Y+panel.Bounds.H || closeBtn.Bounds.X+closeBtn.Bounds.W > panel.Bounds.X+panel.Bounds.W {
+			t.Fatalf("heading length %d: panel=%v first=%v close=%v", len(heading), panel.Bounds, first.Bounds, closeBtn.Bounds)
+		}
+		if len(heading) > 100 {
+			h.MoveTo(ui.Point{X: panel.Bounds.X + 85, Y: closeBtn.Bounds.Center().Y})
+			h.Advance(time.Second)
+			h.MustAccessByRole(ui.RoleTooltip, heading)
+		}
+	}
+}
+
+func TestPopoverFlipRetainsFocus(t *testing.T) {
+	state := todo.NewState()
+	state.SetOpen(true)
+	items := make([]todo.Item, 30)
+	for i := range items {
+		items[i] = todo.Item{ID: fmt.Sprint(i), Title: fmt.Sprint(i)}
+	}
+	var ctx *ui.Context
+	var outside ui.Element
+	h := testkit.New(t, func() {
+		ctx = ui.Current()
+		ui.Column().Style(s.PaddingTop(300)).Children(func() {
+			todo.Popover(state, items, todo.Options{})
+			outside = ui.Button("Outside")
+		})
+	}, testkit.WithSize(460, 740), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.MustFocus("Close todos")
+	for _, height := range []float32{700, 460, 740} {
+		h.Resize(460, height)
+		h.Frame()
+		h.Frame()
+		panel := h.MustAccessByRole(ui.RolePopup, "Todos")
+		if (panel.Bounds.Y < 300) != (height == 460) || !h.Focused("Close todos") {
+			t.Fatalf("height=%v panel=%v focused=%v", height, panel.Bounds, h.Focused("Close todos"))
+		}
+	}
+	h.Key(0, ui.KeyEnter)
+	if state.IsOpen() || !h.Focused("Todos") {
+		t.Fatal("Enter did not close and restore focus")
+	}
+	state.SetOpen(true)
+	h.Frame()
+	h.MustFocus("Outside")
+	h.Resize(460, 460)
+	h.Frame()
+	h.Frame()
+	if !h.Focused("Outside") {
+		t.Fatal("flip stole external focus")
+	}
+
+	// Resize publishes the new size before draining posts and laying out
+	// the replacement panel. The host can move focus during that gap.
+	h.MustFocus("Close todos")
+	ctx.Post(func() {
+		outside.Focus()
+	})
+	h.Resize(460, 740)
+	h.Frame()
+	h.Frame()
+	if !state.IsOpen() || !h.Focused("Outside") {
+		t.Fatal("flip overrode focus acquired during resize")
+	}
+}

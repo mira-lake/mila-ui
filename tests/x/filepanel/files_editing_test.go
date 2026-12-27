@@ -50,7 +50,7 @@ func TestFilesPanelChangedFilterSavedExpandedResetsAcrossRoots(t *testing.T) {
 		t.Fatal("expected Root A src directory collapsed initially")
 	}
 
-	// Toggle Changed filter under Root A (captures savedExpanded["src"] = false).
+	// The Changed filter must keep collapsed directories separate across roots.
 	if err := tt.Click("Changed (1)"); err != nil {
 		t.Fatalf("click Changed (1): %v", err)
 	}

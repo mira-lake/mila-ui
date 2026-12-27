@@ -80,11 +80,27 @@ func TestResolvePagination(t *testing.T) {
 	}
 }
 
+func TestPageNavWindowLimits(t *testing.T) {
+	for limit := 0; limit <= PageNavMaxWindow+1; limit++ {
+		n := min(max(1, limit), PageNavMaxWindow)
+		for _, tc := range []struct{ page, start int }{
+			{1, 1},
+			{50, 50 - n/2},
+			{math.MaxInt, math.MaxInt - n + 1},
+		} {
+			plan := ResolvePageNav(PageNavInput{Page: tc.page, PageCount: math.MaxInt}, limit)
+			if plan.Visible != n || plan.WindowStart != tc.start || plan.WindowEnd != tc.start+(n-1) {
+				t.Fatalf("page=%d limit=%d got %+v, want %d slots starting at %d", tc.page, limit, plan, n, tc.start)
+			}
+		}
+	}
+}
+
 func TestResolvePageNavAndActions(t *testing.T) {
-	if plan := ResolvePageNav(PageNavInput{Page: 1, PageCount: 0, HasOnChange: true}); !plan.Empty {
+	if plan := ResolvePageNav(PageNavInput{Page: 1, PageCount: 0, HasOnChange: true}, PageNavMaxWindow); !plan.Empty {
 		t.Fatalf("PageCount=0 should be empty: %+v", plan)
 	}
-	if plan := ResolvePageNav(PageNavInput{Page: 1, PageCount: -5, HasOnChange: true}); !plan.Empty {
+	if plan := ResolvePageNav(PageNavInput{Page: 1, PageCount: -5, HasOnChange: true}, PageNavMaxWindow); !plan.Empty {
 		t.Fatalf("PageCount<0 should be empty: %+v", plan)
 	}
 	if next, ok := ResolvePageNavAction(PageNavPlan{Empty: true, Interactive: true}, PageNavNext, 0); ok || next != 0 {
@@ -92,7 +108,7 @@ func TestResolvePageNavAndActions(t *testing.T) {
 	}
 
 	// Single-page boundaries.
-	p1 := ResolvePageNav(PageNavInput{Page: 1, PageCount: 1, HasOnChange: true})
+	p1 := ResolvePageNav(PageNavInput{Page: 1, PageCount: 1, HasOnChange: true}, PageNavMaxWindow)
 	if p1.Empty || p1.Visible != 1 || p1.WindowStart != 1 || p1.WindowEnd != 1 || !p1.PrevDisabled || !p1.NextDisabled || p1.ViewportW != PageNavSlotSize || p1.MaxSlotX != 0 {
 		t.Fatalf("PageCount=1 plan mismatch: %+v", p1)
 	}
@@ -112,7 +128,7 @@ func TestResolvePageNavAndActions(t *testing.T) {
 	// 12-page symmetric sliding window checks.
 	wantStarts := map[int]int{1: 1, 2: 1, 3: 1, 4: 2, 5: 3, 8: 6, 10: 8, 11: 8, 12: 8}
 	for page, wantStart := range wantStarts {
-		plan := ResolvePageNav(PageNavInput{Page: page, PageCount: 12, HasOnChange: true})
+		plan := ResolvePageNav(PageNavInput{Page: page, PageCount: 12, HasOnChange: true}, PageNavMaxWindow)
 		if plan.WindowStart != wantStart || plan.WindowEnd != wantStart+4 || plan.Visible != 5 {
 			t.Fatalf("page=%d: window=%d..%d visible=%d, want %d..%d", page, plan.WindowStart, plan.WindowEnd, plan.Visible, wantStart, wantStart+4)
 		}
@@ -122,11 +138,11 @@ func TestResolvePageNavAndActions(t *testing.T) {
 	}
 
 	// Clamping and overflow safety at MinInt and MaxInt.
-	pMin := ResolvePageNav(PageNavInput{Page: math.MinInt, PageCount: math.MaxInt, HasOnChange: true})
+	pMin := ResolvePageNav(PageNavInput{Page: math.MinInt, PageCount: math.MaxInt, HasOnChange: true}, PageNavMaxWindow)
 	if pMin.Page != 1 || pMin.WindowStart != 1 || pMin.WindowEnd != 5 {
 		t.Fatalf("MinInt clamp mismatch: %+v", pMin)
 	}
-	pMaxPrev := ResolvePageNav(PageNavInput{Page: math.MaxInt - 1, PageCount: math.MaxInt, HasOnChange: true})
+	pMaxPrev := ResolvePageNav(PageNavInput{Page: math.MaxInt - 1, PageCount: math.MaxInt, HasOnChange: true}, PageNavMaxWindow)
 	if next, ok := ResolvePageNavAction(pMaxPrev, PageNavNext, 0); !ok || next != math.MaxInt {
 		t.Fatalf("MaxInt-1 -> Next = (%d, %v), want (MaxInt, true)", next, ok)
 	}
@@ -140,7 +156,7 @@ func TestResolvePageNavAndActions(t *testing.T) {
 		t.Fatal("Jump(0) allowed")
 	}
 
-	pMax := ResolvePageNav(PageNavInput{Page: math.MaxInt, PageCount: math.MaxInt, HasOnChange: true})
+	pMax := ResolvePageNav(PageNavInput{Page: math.MaxInt, PageCount: math.MaxInt, HasOnChange: true}, PageNavMaxWindow)
 	if pMax.WindowStart != math.MaxInt-4 || pMax.WindowEnd != math.MaxInt || !pMax.NextDisabled {
 		t.Fatalf("MaxInt plan mismatch: %+v", pMax)
 	}
@@ -154,7 +170,7 @@ func TestResolvePageNavAndActions(t *testing.T) {
 		{Page: 3, PageCount: 10, Busy: true, HasOnChange: true},
 		{Page: 3, PageCount: 10, HasOnChange: false},
 	} {
-		plan := ResolvePageNav(in)
+		plan := ResolvePageNav(in, PageNavMaxWindow)
 		if plan.Interactive {
 			t.Fatalf("expected non-interactive for %+v", in)
 		}
@@ -237,7 +253,7 @@ func TestLayoutPageNavSlotsAndHelpers(t *testing.T) {
 	}
 
 	// Settled 5-page window with font tier checks (999 -> Body, 1000 -> Caption, 10000 -> Micro).
-	plan := ResolvePageNav(PageNavInput{Page: 1000, PageCount: 10002, HasOnChange: true})
+	plan := ResolvePageNav(PageNavInput{Page: 1000, PageCount: 10002, HasOnChange: true}, PageNavMaxWindow)
 	tc, wc := LayoutPageNavSlots(plan, 0.01, false, &transit, &window)
 	if tc != 0 || wc != 5 {
 		t.Fatalf("settled layout = (%d, %d), want (0, 5)", tc, wc)
@@ -245,7 +261,7 @@ func TestLayoutPageNavSlotsAndHelpers(t *testing.T) {
 	if window[0].Page != 998 || window[0].FontTier != PageNavFontBody || window[2].Page != 1000 || !window[2].Active || window[2].FontTier != PageNavFontCaption {
 		t.Fatalf("unexpected window slots: %+v", window[:wc])
 	}
-	planMicro := ResolvePageNav(PageNavInput{Page: 10000, PageCount: 10002, HasOnChange: true})
+	planMicro := ResolvePageNav(PageNavInput{Page: 10000, PageCount: 10002, HasOnChange: true}, PageNavMaxWindow)
 	_, wc = LayoutPageNavSlots(planMicro, 0, true, &transit, &window)
 	if window[2].FontTier != PageNavFontMicro || !window[2].Active || window[2].HasOpacity {
 		t.Fatalf("active slot dimmed when groupDisabled: %+v", window[2])
@@ -255,7 +271,7 @@ func TestLayoutPageNavSlotsAndHelpers(t *testing.T) {
 	}
 
 	// Mid-flight conveyor produces transit slots and fades entering slots cleanly.
-	planMid := ResolvePageNav(PageNavInput{Page: 50, PageCount: 100, HasOnChange: true})
+	planMid := ResolvePageNav(PageNavInput{Page: 50, PageCount: 100, HasOnChange: true}, PageNavMaxWindow)
 	tc, wc = LayoutPageNavSlots(planMid, -1.5*pageNavPitch, false, &transit, &window)
 	if wc != 5 || tc == 0 {
 		t.Fatalf("mid-flight layout = (%d, %d)", tc, wc)
@@ -266,7 +282,7 @@ func TestLayoutPageNavSlotsAndHelpers(t *testing.T) {
 		t.Fatalf("expected fully faded incoming non-active slot: %+v", last)
 	}
 	// When the host's current page itself is at the entering edge (Page=100), AccessHidden stays false.
-	planEnd := ResolvePageNav(PageNavInput{Page: 100, PageCount: 100, HasOnChange: true})
+	planEnd := ResolvePageNav(PageNavInput{Page: 100, PageCount: 100, HasOnChange: true}, PageNavMaxWindow)
 	_, wc = LayoutPageNavSlots(planEnd, -1.5*pageNavPitch, false, &transit, &window)
 	if cur := window[wc-1]; !cur.Active || !cur.IgnoreInput || cur.AccessHidden {
 		t.Fatalf("active entering slot lost assistive visibility: %+v", cur)
@@ -285,7 +301,7 @@ func TestLayoutPageNavSlotsAndHelpers(t *testing.T) {
 	}
 
 	// Huge beltX at MaxInt PageCount never overflows or hangs.
-	planMax := ResolvePageNav(PageNavInput{Page: math.MaxInt - 5, PageCount: math.MaxInt, HasOnChange: true})
+	planMax := ResolvePageNav(PageNavInput{Page: math.MaxInt - 5, PageCount: math.MaxInt, HasOnChange: true}, PageNavMaxWindow)
 	tc, wc = LayoutPageNavSlots(planMax, float32(math.MaxFloat32/4), false, &transit, &window)
 	if tc > PageNavMaxTransit || wc != 5 {
 		t.Fatalf("huge beltX produced invalid counts: tc=%d wc=%d", tc, wc)

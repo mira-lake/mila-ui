@@ -273,3 +273,19 @@ func TestNativeCornerOracleRejectsWrongSideAndFaceIndex(t *testing.T) {
 		t.Fatalf("out-of-range side returned %+v, want zero Matrix", got)
 	}
 }
+
+func TestNearVerticalPlanesMatchPicking(t *testing.T) {
+	var heights [168]float32
+	for i := range heights {
+		heights[i] = .045 + float32((i*71+i*i)%101)/12
+	}
+	for _, offset := range []float32{.000101, .000099, 0} {
+		p := terraincore.NewProjection(terraincore.Camera{Pitch: math.Pi/2 - offset, Zoom: 1}, 7680, 4224)
+		p.FitHeights(&heights)
+		faces := terraincore.Scene(nil, p, &heights)
+		planes := terrainnative.Faces(nil, terrainnative.View(p), faces, &heights)
+		if checked, err := planeCornerMismatch(planes, faces); err != nil || checked < 4*len(heights) {
+			t.Errorf("offset=%g checked=%d: %v", offset, checked, err)
+		}
+	}
+}

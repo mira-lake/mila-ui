@@ -12,7 +12,8 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
-	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+
 	"github.com/mira-lake/mila-ui/internal/uishared/panelchrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/seamdivider"
@@ -25,16 +26,15 @@ import (
 )
 
 type filesViewSnap struct {
-	data             Data
-	openFiles        []string
-	kind             Kind
-	readOnlyOpt      bool
-	readOnly         bool
-	autoSaveActive   bool
-	panelWidth       float32
-	wide             bool
-	treeOpen         bool
-	treeOnLeft       bool
+	data           Data
+	openFiles      []string
+	kind           Kind
+	readOnlyOpt    bool
+	readOnly       bool
+	autoSaveActive bool
+	panelWidth     float32
+	wide           bool
+
 	inlineNarrowTree bool
 	narrowTreeSwap   bool
 	showDockedTree   bool
@@ -43,6 +43,10 @@ type filesViewSnap struct {
 	showRow2         bool
 	viewerKey        string
 	bodyMode         int
+}
+
+func (s *filesViewSnap) treeToggleDisabled() bool {
+	return !s.wide && s.data.Document == nil
 }
 
 func derefFilesData(ptr *Data) Data {
@@ -88,7 +92,7 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 	if data != nil {
 		readers.WatchBool(func() bool {
 			d := panelchrome.ReadPtr(data)
-			if d == nil || !state.reveal.pending(d.Document) {
+			if d == nil || d.Document == nil {
 				return false
 			}
 			return resolveDocumentKind(d.Document) == KindMarkdown && state.Markdown.Composing()
@@ -98,7 +102,7 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 					if owner.Owner() != state {
 						return
 					}
-					if d := panelchrome.PeekPtr(data); d != nil && state.reveal.pending(d.Document) {
+					if d := panelchrome.PeekPtr(data); d != nil && (state.save.activeTarget() || state.reveal.pending(d.Document)) {
 						state.Refresh()
 					}
 				})
@@ -111,15 +115,12 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 		Style(s.Background(theme.Color(func(tok *theme.Tokens) s.Color { return tok.Surface.Canvas }))).
 		Role(ui.RoleGroup).
 		Label(panelLabel)
-	rootProbe := paintutil.DisabledProbe(root)
+	_, disabledNow := mount.ObserveHostDisabled(root)
+	gate := overlay.TrackAvailability(root, readers.FlagOf(disabledNow), nil)
 	ui.OnCleanup(func() {
 		if state.rootHandle == root {
 			state.rootHandle = ui.Element{}
 		}
-		if rootProbe.Valid() {
-			rootProbe.Remove()
-		}
-		rootProbe = ui.Element{}
 	})
 
 	panelWidthSig := ui.NewSignal(resolveFilesWidth(state, o.Width))
@@ -135,10 +136,9 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 		})
 	}
 
-	rootInView := root.InView(ui.InViewOptions{})
-	var treeInView ui.Reader[bool]
+	var treeInView *overlay.AvailabilityGate
 	bindTreeInView := func(el ui.Element) {
-		inView := el.InView(ui.InViewOptions{})
+		inView := overlay.TrackAvailability(el, nil, nil)
 		treeInView = inView
 		ui.OnCleanup(func() {
 			if treeInView == inView {
@@ -147,7 +147,7 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 		})
 	}
 
-	buildSnap := func(d Data, roOpt bool, pw float32, hidden bool) *filesViewSnap {
+	buildSnap := func(d Data, roOpt bool, pw float32, hidden bool, prior *filesViewSnap) *filesViewSnap {
 		prepareFiles(c, state, d, prefs, o, roOpt, hidden)
 
 		wide := pw >= panelchrome.WideSplitThreshold
@@ -162,8 +162,19 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 			treeOpen = prefs.TreeOpen()
 		}
 
-		openFiles := resolveOpenFiles(d)
+		var openFiles []string
+		if prior != nil {
+			openFiles = prior.openFiles
+		} else {
+			openFiles = resolveOpenFiles(d)
+		}
 		state.pruneTabMenus(openFiles)
+		if !state.PreviewTab {
+			state.pendingPreview = ""
+		} else if state.pendingPreview != "" && slices.Contains(openFiles, state.pendingPreview) {
+			state.PreviewPath = state.pendingPreview
+			state.pendingPreview = ""
+		}
 		if !state.PreviewTab || (state.PreviewPath != "" && !slices.Contains(openFiles, state.PreviewPath)) {
 			state.PreviewPath = ""
 		}
@@ -219,7 +230,7 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 			state.pathMenuOpen = false
 		}
 
-		if treeVisible {
+		if treeVisible && (prior == nil || !prior.treeVisible || prior.narrowTreeSwap != narrowTreeSwap) {
 			syncFilesTreeState(state, prefs, d, narrowTreeSwap)
 		}
 		treeEmptyChanged := prefs.FilterChangedOnly && len(state.Tree.Nodes) == 0
@@ -235,16 +246,15 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 		viewerKey := computeFilesViewerKey(state, prefs, d.RootPath, d.Document, kind)
 
 		return &filesViewSnap{
-			data:             d,
-			openFiles:        openFiles,
-			kind:             kind,
-			readOnlyOpt:      roOpt,
-			readOnly:         readOnly,
-			autoSaveActive:   prefs.AutoSave && !readOnly && o.OnSave != nil,
-			panelWidth:       pw,
-			wide:             wide,
-			treeOpen:         treeOpen,
-			treeOnLeft:       treeOnLeft,
+			data:           d,
+			openFiles:      openFiles,
+			kind:           kind,
+			readOnlyOpt:    roOpt,
+			readOnly:       readOnly,
+			autoSaveActive: prefs.AutoSave && !readOnly && o.OnSave != nil,
+			panelWidth:     pw,
+			wide:           wide,
+
 			inlineNarrowTree: inlineNarrowTree,
 			narrowTreeSwap:   narrowTreeSwap,
 			showDockedTree:   showDockedTree,
@@ -275,13 +285,29 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 			rev:    state.updates.Changes(),
 			ro:     prop.ReadBool(o.ReadOnly),
 			pwBits: pwBits,
-			hidden: c.WindowHidden().Get(),
+			hidden: gate.Get().Hidden,
 		}
-	}, func(nextRaw, _ any) {
+	}, func(nextRaw, prevRaw any) {
 		k := nextRaw.(filesSnapKey)
-		snapMemo.Set(buildSnap(derefFilesData(k.d), k.ro, math.Float32frombits(k.pwBits), k.hidden))
+		var prior *filesViewSnap
+		if prev, ok := prevRaw.(filesSnapKey); ok {
+			prev.pwBits = k.pwBits
+			if prev == k {
+				prior = snapMemo.Peek()
+			}
+		}
+		snapMemo.Set(buildSnap(derefFilesData(k.d), k.ro, math.Float32frombits(k.pwBits), k.hidden, prior))
 	})
 
+	// FileTree publishes reads on its own revision, independently of Data.
+	readers.WatchBool(func() bool {
+		state.Tree.SelectedValue()
+		return state.readCompleted()
+	}, func(changed, _ bool) {
+		if changed {
+			state.Refresh()
+		}
+	})
 	toolsMemo := ui.NewMemoFunc(func() *editorTools {
 		snap := snapMemo.Get()
 		if snap == nil {
@@ -297,10 +323,11 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 	})
 
 	state.revealActiveFn = func(highlight bool) {
-		if c.WindowHidden().Peek() {
+		a := gate.Peek()
+		if a.Hidden {
 			return
 		}
-		if !rootInView.Peek() || treeInView == nil || !treeInView.Peek() {
+		if !a.InView || treeInView == nil || !treeInView.Peek().InView {
 			return
 		}
 		snap := snapMemo.Peek()
@@ -329,9 +356,8 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 		state.Tree.Locate(activeItem, highlight)
 	}
 
-	rootHidden := c.WindowHidden()
 	root.OnKey(func(k ui.KeyEvent) bool {
-		if rootHidden.Peek() || mount.DisabledSync(root, rootProbe) {
+		if a := gate.Peek(); a.Hidden || a.Disabled {
 			return false
 		}
 		cmdMod := k.Mods == ui.Cmd || (ui.Ctrl != ui.Cmd && k.Mods == ui.Ctrl)
@@ -349,10 +375,11 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 			return true
 		case cmdShift && k.Key == ui.KeyY:
 			snap := snapMemo.Peek()
-			if snap.inlineNarrowTree || (!snap.wide && snap.data.Document == nil && len(snap.data.Tree) == 0) {
+			if snap.treeToggleDisabled() {
 				return false
 			}
 			toggleFilesTree(state, prefs, o.OnPrefsChange, snap.wide, snap.treeVisible)
+			state.Refresh()
 			return true
 		case cmdAlt && k.Key == ui.KeyC:
 			snap := snapMemo.Peek()
@@ -373,7 +400,8 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 			if snap.data.Document == nil || snap.data.Document.Path == "" {
 				return false
 			}
-			closeFilesBatch(state, o, []string{snap.data.Document.Path})
+			defer state.Refresh()
+			closeFile(state, o, snap.data.Document.Path)
 			return true
 		case k.Mods == 0 && k.Key == ui.KeyEscape:
 			snap := snapMemo.Peek()
@@ -381,6 +409,7 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 				return false
 			}
 			closeNarrowFilesTree(state, true)
+			state.Refresh()
 			return true
 		default:
 			return false
@@ -558,7 +587,6 @@ func resolveFilesWidth(state *State, explicit float32) float32 {
 }
 
 func toggleFilesTree(state *State, prefs *Prefs, onPrefsChange func(Prefs), wide, treeVisible bool) {
-	defer state.Refresh()
 	if wide {
 		state.treeFocusPending = treeVisible && (state.dockedTreeHandle.FocusWithin() || state.treeDividerHandle.FocusWithin())
 		prefs.TreeClosed = treeVisible
@@ -574,7 +602,6 @@ func toggleFilesTree(state *State, prefs *Prefs, onPrefsChange func(Prefs), wide
 }
 
 func closeNarrowFilesTree(state *State, restoreFocus bool) {
-	defer state.Refresh()
 	state.narrowTreeView = false
 	state.narrowTreeJustOpened = false
 	if restoreFocus {
@@ -605,8 +632,9 @@ func renderFilesTreeToggleButton(state *State, prefs *Prefs, snapReader ui.Reade
 			Selected: func() bool { return snapReader.Get().treeVisible },
 		}).Disabled(func() bool { return snapReader.Get().inlineNarrowTree }).Key("tree-toggle").Ref(&state.treeToggleHandle).Expanded(func() bool { return snapReader.Get().treeVisible }).Tooltip(""), func() {
 			snap := snapReader.Peek()
-			if !snap.inlineNarrowTree {
+			if !snap.treeToggleDisabled() {
 				toggleFilesTree(state, prefs, onPrefsChange, snap.wide, snap.treeVisible)
+				state.Refresh()
 			}
 		})
 		ui.OnCleanup(func() {
@@ -646,6 +674,15 @@ func prepareFiles(c *ui.Context, state *State, data Data, prefs *Prefs, o Option
 		state.PreviewPath = ""
 	}
 	state.documentRoot = data.RootPath
+	// Undo can return to the confirmed baseline while a different save
+	// is in flight. Compare before releasing the outgoing receipt queue.
+	if q := state.submitted; q != nil && (data.Document == nil || data.Document.Path != q.key.path) &&
+		!hidden && !readOnlyOpt && prefs.AutoSave && o.OnSave != nil && state.outgoingWritable &&
+		!state.inputPending() && !state.draftSubmitted() {
+		state.cancelAutoSave()
+		o.OnSave(q.key.path, state.submittedText())
+	}
+	state.outgoingWritable = data.Document.ready() && !data.Document.ReadOnly && !readOnlyOpt && !data.Document.Binary
 	confirmed := state.acceptSave(data.Document)
 	if confirmed && o.OnDraftChange != nil {
 		o.OnDraftChange(data.Document.Path, state.draftAfterSave(data.Document.Content))
@@ -697,6 +734,9 @@ func prepareFiles(c *ui.Context, state *State, data Data, prefs *Prefs, o Option
 		state.Markdown.Dismiss()
 	}
 	showCode := doc.display(kind).ShowsCodeEditor(state.reveal.preview(prefs))
+	if !showCode && state.hasCodeSynced {
+		state.discardComposition(nil)
+	}
 	if !showCode || state.codeSyncedKey.path != doc.Path || state.codeSyncedKey.revision != doc.Revision || state.codeSyncedKey.kind != kind {
 		retireEditor(state.codeHandle)
 	}
@@ -709,7 +749,7 @@ func prepareFiles(c *ui.Context, state *State, data Data, prefs *Prefs, o Option
 		state.narrowTreeView, state.narrowTreeJustOpened = false, false
 	}
 
-	dirtyNow := filesDocDirty(state, prefs, data.Document, kind, readOnly)
+	dirtyNow := filesDocDirty(state, data.Document, kind, readOnly)
 	if dirtyNow && !state.composing() && state.PreviewTab && data.Document != nil && state.PreviewPath == data.Document.Path {
 		state.PreviewPath = ""
 	}
@@ -725,7 +765,7 @@ func prepareFiles(c *ui.Context, state *State, data Data, prefs *Prefs, o Option
 		} else if state.save.activeTarget() && state.save.target.path == data.Document.Path {
 			if !dirtyNow {
 				state.cancelAutoSave()
-			} else if !c.Now().Before(state.save.due) {
+			} else if !state.inputPending() && !c.Now().Before(state.save.due) {
 				if content, ok := state.pendingAutoSaveContent(); ok {
 					key := state.codeSyncedKey
 					if kind == KindMarkdown {

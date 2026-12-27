@@ -943,7 +943,7 @@ func TestKindIconsUniformWidthAndFailedTitleTint(t *testing.T) {
 	}
 }
 
-func TestUnknownStatusUsesCanceledMarkLabel(t *testing.T) {
+func TestOutOfRangeStatusUsesCanceledLabel(t *testing.T) {
 	var state taskmonitor.State
 	tt := testkit.New(t, func() {
 		taskmonitor.Panel(&state, []taskmonitor.Task{{ID: "task", Title: "Compile", Status: taskmonitor.TaskStatus(255)}}, taskmonitor.Options{})

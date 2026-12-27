@@ -272,7 +272,8 @@ func TestNotificationSemanticColors(t *testing.T) {
 					HighContrast:  highContrast,
 					PanelMaterial: theme.PanelTranslucent,
 				})
-				tok := app.Tokens()
+				reduceTransparency := mode != theme.AppearanceBlack
+				tok := theme.ResolveOptions(app.Options, reduceTransparency)
 				var state notification.State
 				backdrop := s.RGB(190, 212, 232)
 				h := testkit.New(t, func() {
@@ -281,10 +282,10 @@ func TestNotificationSemanticColors(t *testing.T) {
 					notification.Viewport(&state, notification.NotificationViewportOptions{})
 				}, testkit.WithSize(600, 400), testkit.WithoutTheme(), testkit.WithPreferences(ui.Preferences{
 					ReduceMotion:       true,
-					ReduceTransparency: mode != theme.AppearanceBlack,
+					ReduceTransparency: reduceTransparency,
 				}))
 
-				face := theme.WithAlpha8(tok.Surface.Overlay, 255)
+				face := theme.WithAlpha8(app.Overlay, 255)
 				edge := tok.Border.Floating
 				if mode == theme.AppearanceBlack {
 					edge = tok.OLEDFrameBorder(theme.OLEDFrameRest)
@@ -320,6 +321,9 @@ func TestNotificationSemanticColors(t *testing.T) {
 					assertNotificationPixel(t, img, mid, y+5, face, "card surface")
 					assertNotificationPixel(t, img, mid, y, theme.Composite(edge, face), "card perimeter")
 					assertNotificationPixel(t, img, mid, int(r.Y+r.H)-2, tc.tone.Mark, "countdown fill")
+					if ratio := theme.ContrastRatio(tc.tone.Mark, face); ratio < theme.ContrastNonText {
+						t.Errorf("tone %v countdown contrast = %.3f", tc.kind, ratio)
+					}
 					if tc.kind != notification.Plain {
 						assertNotificationPixel(t, img, x+20, y+28, theme.Composite(tc.tone.Surface, face), "status well")
 					}

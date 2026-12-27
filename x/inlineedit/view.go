@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -120,7 +121,8 @@ type documentView struct {
 	locale                                         func() string
 	root, rootSentinel, body, scope, panel, anchor ui.Element
 	tokens                                         ui.Reader[*theme.Tokens]
-	effectiveDisabled, hidden, visible, reduced    ui.Reader[bool]
+	availability                                   *overlay.AvailabilityGate
+	reduced                                        ui.Reader[bool]
 	drag                                           interaction
 	dragSource                                     string
 }
@@ -150,8 +152,9 @@ func (v *documentView) disabled() bool {
 	return !v.root.Valid() || paintutil.DisabledNow(v.root, v.rootSentinel)
 }
 
-func (v *documentView) interactive() bool {
-	return !v.disabled() && v.current() && !v.readOnly() && !v.hidden.Peek()
+func (v *documentView) interactive(requireInView bool) bool {
+	a := v.availability.Peek()
+	return (!requireInView || a.InView) && !a.Hidden && !a.Disabled && !v.disabled() && v.current() && !v.readOnly()
 }
 
 func (v *documentView) retire() {
@@ -205,15 +208,13 @@ func mountView(state *State, readText func() string, o Options) ui.Element {
 	}
 	c := ui.Current()
 	v := &documentView{
-		Options:           o,
-		state:             state,
-		readText:          readText,
-		root:              root,
-		tokens:            tokens,
-		effectiveDisabled: paintutil.EffectiveDisabled(root),
-		rootSentinel:      paintutil.DisabledProbe(root),
-		locale:            c.Locale,
-		hidden:            c.WindowHidden(),
+		Options:      o,
+		state:        state,
+		readText:     readText,
+		root:         root,
+		tokens:       tokens,
+		rootSentinel: paintutil.DisabledProbe(root),
+		locale:       c.Locale,
 	}
 	state.view = v
 	ui.OnCleanup(func() {
@@ -237,59 +238,57 @@ func (v *documentView) mount(reading st.Attr) {
 	s := v.state
 	v.reduced = motion.Reduced()
 
-	var (
-		initSnap     bool
-		prevText     string
-		prevSerial   uint64
-		prevPhase    Phase
-		prevReadOnly bool
-		snapRev      uint64
-	)
-	readers.WatchUint64(func() uint64 {
-		s.revision().Get()
-		txt := v.text()
-		ser := s.serial
-		ph := s.phase
-		ro := v.readOnly()
-		if !initSnap || txt != prevText || ser != prevSerial || ph != prevPhase || ro != prevReadOnly {
-			snapRev++
-		}
-		return snapRev
-	}, func(_, _ uint64) {
-		txt := v.text()
-		ro := v.readOnly()
-		if !initSnap {
-			initSnap = true
-			prevText, prevSerial, prevPhase, prevReadOnly = txt, s.serial, s.phase, ro
-			return
-		}
-		if txt != prevText || ro {
+	type snapshot struct {
+		text     string
+		serial   uint64
+		phase    Phase
+		readOnly bool
+	}
+	var next, prev snapshot
+	readers.Watch(func() bool {
+		next = snapshot{v.text(), s.serial, s.Phase(), v.readOnly()}
+		return next == prev
+	}, func() {
+		if next.text != prev.text || next.readOnly {
 			v.drag, v.dragSource = interaction{}, ""
 		}
-		if s.phase != Idle && s.source != txt {
+		// Cancellation can synchronously select a different passage.
+		prev = next
+		if next.phase != Idle && s.source != next.text {
 			notify := s.cancellation(v.OnCancel)
 			r, pending := s.clear()
 			s.conflict = true
 			s.notify()
 			notify(r, pending)
-		} else if ro && s.phase == Generating {
+		} else if next.readOnly && next.phase == Generating {
 			notify := s.cancellation(v.OnCancel)
 			r, pending := s.Stop()
 			s.focusBar = false
 			notify(r, pending)
 		}
-		prevText, prevSerial, prevPhase, prevReadOnly = txt, s.serial, s.phase, ro
 	})
 
+	disabled := paintutil.EffectiveDisabled(v.root)
 	v.anchor = v.prose(reading).anchor
+	target := v.anchor
 	if v.Embedded {
-		v.visible = v.scope.InView(ui.InViewOptions{})
-	} else {
-		v.visible = v.anchor.InView(ui.InViewOptions{})
+		target = v.scope
 	}
-
+	v.availability = overlay.TrackAvailability(target, disabled, nil)
 	active := func() bool { return s.Phase() != Idle && s.source == v.text() && !v.readOnly() }
-	unavailable := func() bool { return v.hidden.Get() || v.effectiveDisabled.Get() || !v.visible.Get() }
+	unavailable := func() bool {
+		a := v.availability.Get()
+		return a.Hidden || a.Disabled || !a.InView
+	}
+	// A selection may start before the bar opens.
+	ui.Watch(func() bool {
+		a := v.availability.Get()
+		return a.Hidden || a.Disabled
+	}, func(blocked, _ bool) {
+		if blocked {
+			v.drag, v.dragSource = interaction{}, ""
+		}
+	})
 
 	var checkStep int
 	retireCheck := ui.OnFrame(func(ui.Frame) bool {
@@ -297,7 +296,7 @@ func (v *documentView) mount(reading st.Attr) {
 			checkStep = 1
 			return true
 		}
-		if !v.visible.Peek() {
+		if !v.availability.Peek().InView {
 			v.retire()
 		}
 		return false
@@ -310,7 +309,7 @@ func (v *documentView) mount(reading st.Attr) {
 			retireCheck.Stop()
 			return
 		}
-		if v.hidden.Peek() || v.effectiveDisabled.Peek() {
+		if a := v.availability.Peek(); a.Hidden || a.Disabled {
 			retireCheck.Stop()
 			v.retire()
 			return

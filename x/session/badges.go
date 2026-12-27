@@ -206,7 +206,7 @@ func mountWorkerBadge(readCount func() int, countDyn bool, initCount int, o Work
 	}
 	c := ui.Current()
 	if o.Tone == nil {
-		return renderCountBadge(c, readCount, countDyn, o.Max, o.Label, "sessionWorkersActive", func(tok theme.Tokens) theme.Tone {
+		return renderCountBadge(c, readCount, countDyn, o.Max, o.Label, "sessionWorkersActive", func(tok *theme.Tokens) theme.Tone {
 			return tok.TintTone(tok.Accent.Purple, readThemeTint(o.Tint))
 		}, nil)
 	}
@@ -229,7 +229,7 @@ func mountWorkerBadge(readCount func() int, countDyn bool, initCount int, o Work
 				labelKey = "sessionWorkersFamily"
 				glyph = icons.Network()
 			}
-			toneFn := func(tok theme.Tokens) theme.Tone {
+			toneFn := func(tok *theme.Tokens) theme.Tone {
 				if wt == WorkerFamily {
 					return tok.Status.Neutral
 				}
@@ -248,7 +248,7 @@ func renderCountBadge(
 	maxCap int,
 	label prop.Text,
 	labelKey string,
-	toneFn func(theme.Tokens) theme.Tone,
+	toneFn func(*theme.Tokens) theme.Tone,
 	glyph *ui.SVG,
 ) ui.Element {
 	labelMemo := ui.NewMemo(func() string {
@@ -290,26 +290,37 @@ func renderCountBadge(
 	).Role(ui.RoleGroup).Label(labelMemo).Tooltip(labelMemo)
 
 	tokens := paintutil.ObserveTheme(el)
+	var tone theme.Tone
+	toneVersion := readers.VersionMemo(func() bool {
+		next := toneFn(tokens.Get())
+		if next == tone {
+			return false
+		}
+		tone = next
+		return true
+	})
+	readTone := func() *theme.Tone {
+		toneVersion.Get()
+		return &tone
+	}
 
 	el.Style(
 		paintutil.ControlRadius(tokens),
-		s.Background(func() s.Color { return toneFn(*tokens.Get()).Surface }),
+		s.Background(func() s.Color { return readTone().Surface }),
 		s.BorderWidth(theme.BorderWidthBase),
-		s.BorderColor(func() s.Color { return toneFn(*tokens.Get()).Border }),
+		s.BorderColor(func() s.Color { return readTone().Border }),
 	)
 
 	displayMemo := ui.NewMemo(func() string {
 		return badge.FormatBadgeCount(curCount(), limit)
 	})
 	el.Children(func() {
-		renderCountDot(tokens, func() s.Color {
-			return toneFn(*tokens.Get()).Mark
-		})
+		renderCountDot(tokens, func() s.Color { return readTone().Mark })
 		ui.Text(displayMemo).Style(
 			s.FontWeight(s.Semibold),
 			s.SingleLine(true),
 			paintutil.MicroSize(tokens),
-			s.TextColor(func() s.Color { return toneFn(*tokens.Get()).Text }),
+			s.TextColor(func() s.Color { return readTone().Text }),
 		).AccessHidden(true)
 	})
 	if hideOnNonPositive {
@@ -342,7 +353,7 @@ func mountRunningBadge(readCount func() int, countDyn bool, initCount int, o Run
 	if !countDyn && initCount <= 0 {
 		return ui.Element{}
 	}
-	return renderCountBadge(ui.Current(), readCount, countDyn, o.Max, o.Label, "sessionRunningCount", func(tok theme.Tokens) theme.Tone {
+	return renderCountBadge(ui.Current(), readCount, countDyn, o.Max, o.Label, "sessionRunningCount", func(tok *theme.Tokens) theme.Tone {
 		return tok.TintTone(tok.Status.Info, readThemeTint(o.Tint))
 	}, nil)
 }
@@ -369,7 +380,7 @@ func mountShellBadge(readCount func() int, countDyn bool, initCount int, o Shell
 	if !countDyn && initCount <= 0 {
 		return ui.Element{}
 	}
-	return renderCountBadge(ui.Current(), readCount, countDyn, o.Max, o.Label, "sessionShellCount", func(tok theme.Tokens) theme.Tone {
+	return renderCountBadge(ui.Current(), readCount, countDyn, o.Max, o.Label, "sessionShellCount", func(tok *theme.Tokens) theme.Tone {
 		return tok.Status.Neutral
 	}, icons.Terminal())
 }
