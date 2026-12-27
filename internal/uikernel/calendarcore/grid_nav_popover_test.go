@@ -117,7 +117,7 @@ func TestDayGridUnitGridAndCellRoles(t *testing.T) {
 		t.Fatalf("StepUnitCursor wrap over disabled 0 -> %d ok=%v", next, ok)
 	}
 	var noEnabled [MaxUnitCells]bool
-	if next, shifted := ClampUnitCursor(-1, 4, &noEnabled); shifted || next != 3 {
+	if next, shifted := ClampUnitCursor(-1, 4, &noEnabled); shifted || next != -1 {
 		t.Fatalf("ClampUnitCursor all disabled = %d shifted=%v", next, shifted)
 	}
 	if _, ok := StepUnitCursor(0, 1, 4, &noEnabled); ok {
@@ -135,8 +135,8 @@ func TestDayGridUnitGridAndCellRoles(t *testing.T) {
 		t.Fatalf("Zoomed UnitGrid should enable all 12 months: %+v", ug)
 	}
 	// Oversized count clamps safely to MaxUnitCells (12).
-	if next, shifted := ClampUnitCursor(15, 99, &ug.Enabled); shifted || next != 3 {
-		t.Fatalf("ClampUnitCursor oversized count = (%d, %v), want (3, false)", next, shifted)
+	if next, shifted := ClampUnitCursor(15, 99, &ug.Enabled); !shifted || next != 11 {
+		t.Fatalf("ClampUnitCursor oversized count = (%d, %v), want (11, true)", next, shifted)
 	}
 	if next, ok := StepUnitCursor(11, 1, 99, &ug.Enabled); !ok || next != 0 {
 		t.Fatalf("StepUnitCursor oversized count = (%d, %v), want (0, true)", next, ok)
@@ -642,5 +642,25 @@ func TestMoveDayParityBetweenPredicateAndNonPredicateSearchWindow(t *testing.T) 
 	_, okPred := MoveDay(origin, target, ModeRange, val, consPred, time.Sunday)
 	if okNoPred != okPred {
 		t.Fatalf("MoveDay search budget diverged between no-predicate (%v) and predicate (%v) at offset %d", okNoPred, okPred, MaxNavSearchDays)
+	}
+}
+
+func TestClampUnitCursorNearest(t *testing.T) {
+	var g UnitGrid
+	BuildUnitGrid(utcDay(2027, time.May, 1), time.Time{}, ModeMonth, false, Value{}, Constraints{
+		Min: utcDay(2027, time.February, 1), Max: utcDay(2027, time.April, 30),
+	}, time.Sunday, &g)
+	for _, tc := range []struct{ cursor, want int }{{4, 3}, {11, 3}, {0, 1}, {-1, 1}, {2, 2}} {
+		if got, shifted := ClampUnitCursor(tc.cursor, g.Count, &g.Enabled); got != tc.want || shifted != (tc.cursor != tc.want) {
+			t.Errorf("cursor %d: got (%d, %t), want %d", tc.cursor, got, shifted, tc.want)
+		}
+	}
+	g.Enabled[2] = false
+	if got, _ := ClampUnitCursor(2, g.Count, &g.Enabled); got != 3 {
+		t.Errorf("equidistant neighbors: got %d, want 3", got)
+	}
+	g.Enabled[1], g.Enabled[3] = false, false
+	if got, _ := ClampUnitCursor(2, g.Count, &g.Enabled); got != -1 {
+		t.Errorf("empty page: got %d, want -1", got)
 	}
 }

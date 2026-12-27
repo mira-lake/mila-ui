@@ -154,7 +154,7 @@ func drawParticleOrb(p *ui.Painter, r ui.Rect, ink, accent, specular s.Color, ph
 	}
 	points := particleOrbPoints()[set]
 	angle, light := animation.Angle, animation.Light
-	sin, cos := math.Sincos(angle)
+	var sin, cos float64
 	focus := max(0, min(1, (light-.45)/.55))
 	radius := float64(size) * .38
 	opacity := 1.0
@@ -165,6 +165,7 @@ func drawParticleOrb(p *ui.Painter, r ui.Rect, ink, accent, specular s.Color, ph
 	}
 	breath := float32(0)
 	if figure == particleSphere {
+		sin, cos = math.Sincos(angle)
 		opacity -= .55 * float64(animation.Dim)
 		breath = workingcore.WorkingDotBreath(animation.Breath) * animation.BreathWeight
 		breath *= 1 - .55*min(max((size-28)/116, 0), 1)
@@ -185,12 +186,12 @@ func drawParticleOrb(p *ui.Painter, r ui.Rect, ink, accent, specular s.Color, ph
 	}
 	for i, point := range points {
 		var x, y, z, beam float64
-		pointRadius := float32(0)
+		var bandScale float64
 		if figure == particleCircle {
-			// Distribute particles across three concentric orbital bands with
-			// golden-angle phase offsets so the ring reads as a dimensional
-			// particle band while keeping an evenly circular outer silhouette.
-			ringR, bandScale := 1.0, 0.96
+			// Evenly spaced angles alternate between three bands. The
+			// sphere sample varies depth and size within each band.
+			ringR := 1.0
+			bandScale = .96
 			switch i % 3 {
 			case 1:
 				ringR, bandScale = 0.915, 1.38
@@ -203,9 +204,6 @@ func drawParticleOrb(p *ui.Painter, r ui.Rect, ink, accent, specular s.Color, ph
 			y = sinO * ringR
 			z = max(-1.0, min(1.0, sinO*0.48+point.z*0.52))
 			beam = math.Pow(max(0, math.Cos(point.orbit-angle*1.8)), 6)
-			depth := max(0.0, min(1.0, (z+1)/2))
-			sizeMod := 0.78 + 0.44*math.Abs(point.x)
-			pointRadius = float32(dot * bandScale * sizeMod * (0.62 + 0.78*depth + 0.32*beam*light))
 		} else {
 			x, z = point.x*cos+point.z*sin, -point.x*sin+point.z*cos
 			y, z = point.y*.951-z*.309, point.y*.309+z*.951
@@ -217,11 +215,14 @@ func drawParticleOrb(p *ui.Painter, r ui.Rect, ink, accent, specular s.Color, ph
 			tint *= .14
 		}
 		alpha := float32((.12 + .65*math.Pow(depth, .8) + .2*beam*light) * opacity)
+		var pointRadius float32
 		pointColor := ink.Mix(accent, float32(tint))
 		if figure == particleSphere {
 			pointColor = pointColor.Mix(specular, float32(.22*focus*beam))
 			pointRadius = float32(dot * (.65 + .7*depth))
 		} else {
+			sizeMod := 0.78 + 0.44*math.Abs(point.x)
+			pointRadius = float32(dot * bandScale * sizeMod * (0.62 + 0.78*depth + 0.32*beam*light))
 			pointColor = pointColor.Mix(specular, float32(.18*beam*light))
 		}
 		quant := func(v float64) float32 { return float32(math.Round(v*16)) / 16 }

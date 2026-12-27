@@ -82,22 +82,43 @@ func consumeHeldFocusTicket(wp weak.Pointer[ui.Context], ticket uint64) bool {
 	return matched
 }
 
-// A failed Focus can mean either a rejected request (disabled, hidden
-// or inert) or an AfterExits handoff. The engine exposes neither the
-// distinction nor its pending target. Give each delayed request a removable
-// child target. A rejected child changes nothing, and canceling a held one
-// never issues another Focus that could displace a newer handoff.
+// Containers can delegate a held request to a removable child. Plain text
+// keeps its native request and uses an inert sibling for cancellation.
 type heldFocus struct {
 	target, child ui.Element
+	text          *textRelay
 	win           weak.Pointer[ui.Context]
 	ticket        uint64
-	onDone        func()
+	current       func() bool
+}
+
+type textRelay struct {
+	ui.Element
+	painted bool
+	pending *heldFocus
+}
+
+func (r *textRelay) retire() bool {
+	h := r.pending
+	if h == nil {
+		return false
+	}
+	r.pending = nil
+	matched := consumeHeldFocusTicket(h.win, h.ticket)
+	*h = heldFocus{}
+	return matched
+}
+
+func (r *textRelay) remove() {
+	if r != nil {
+		r.Remove()
+	}
 }
 
 // A plain Text rejects children. Bind it alongside its relay host so
 // both share the same AfterExits ancestor. Probe once while building:
 // MyGo exposes neither the element kind nor the pending focus target.
-func textRelayHost(el ui.Element) (host ui.Element) {
+func textRelayHost(el ui.Element) (host *textRelay) {
 	defer func() {
 		if r := recover(); r != nil {
 			if msg, ok := r.(string); !ok || !strings.HasPrefix(msg, "ui: elements go inside a RichText, not a Text:") {
@@ -106,11 +127,15 @@ func textRelayHost(el ui.Element) (host ui.Element) {
 			// Subscribe before the first frame so a transition on the
 			// text itself can be distinguished from one on its parent.
 			el.Transitioning()
-			host = relayBox()
+			host = &textRelay{Element: relayBox().IgnoreInput(true)}
+			host.Draw(func(*ui.Painter, ui.Rect) {
+				host.painted = true
+				host.retire()
+			})
 		}
 	}()
 	el.Children(func() { ui.Box().Remove() })
-	return ui.Element{}
+	return nil
 }
 
 func relayBox() ui.Element {
@@ -118,21 +143,26 @@ func relayBox() ui.Element {
 		AccessHidden(true).FocusRing(false).HitTest(func(float32, float32, ui.Rect) bool { return false })
 }
 
-func (h *heldFocus) reset() {
-	done := h.onDone
-	*h = heldFocus{}
-	if done != nil {
-		done()
+func (h *heldFocus) cancelIfStale() {
+	if h.current != nil && !h.current() {
+		h.cancel()
 	}
 }
 
 func (h *heldFocus) cancel() {
+	if text := h.text; text != nil {
+		if text.retire() && !text.painted {
+			// An inert sibling replaces the pending request without taking focus when the parent appears.
+			text.Focus(ui.FocusOptions{PreventScroll: true})
+		}
+		return
+	}
 	if h.child == (ui.Element{}) {
 		return
 	}
 	consumeHeldFocusTicket(h.win, h.ticket)
 	child := h.child
-	h.reset()
+	*h = heldFocus{}
 	child.Remove()
 }
 
@@ -151,7 +181,7 @@ func (h *heldFocus) retireUnused(c *ui.Context, child ui.Element) {
 		}
 	})
 	c.Post(func() {
-		if h.child != child || h.ticket != 0 || !child.LayoutBounds().Empty() {
+		if h.child != child || !child.LayoutBounds().Empty() {
 			return
 		}
 		// Scope the layout check to a single frame, even in an event handler.
@@ -169,58 +199,61 @@ func (h *heldFocus) retireUnused(c *ui.Context, child ui.Element) {
 	})
 }
 
-func (h *heldFocus) deliver(entry slotEntry, opts []ui.FocusOptions) bool {
-	c, el := entry.c, entry.el
-	if entry.textHost.Valid() && el.Transitioning().Peek() {
-		// A sibling cannot cancel a handoff held by the text itself.
-		return false
+// Focus invokes application handlers synchronously. Return before touching
+// a newer request's relay, even when it targets the same element.
+func (entry slotEntry) tryFocus(opts []ui.FocusOptions, generation *uint64) (focused, deferred bool) {
+	el, gen := entry.el, *generation
+	if entry.textHost != nil && el.Transitioning().Peek() {
+		return false, false
 	}
 	el.Focus(opts...)
-	focused := ui.Untrack(el.Focused)
+	if gen != *generation {
+		return false, false
+	}
+	focused = ui.Untrack(el.Focused)
 	if focused || ui.Untrack(el.FocusWithin) {
-		// OnFocus may have handed focus to a nested editor synchronously.
-		clearWindowHeldFocus(c)
-		return focused
+		clearWindowHeldFocus(entry.c)
+		return focused, false
 	}
-	if c == nil || !el.Valid() {
-		return false
-	}
-	host := el
-	if entry.textHost.Valid() {
-		host = entry.textHost
+	return false, el.Valid() && entry.c != nil && (entry.textHost == nil || !entry.textHost.painted)
+}
+
+func (h *heldFocus) deferFocus(entry slotEntry, opts []ui.FocusOptions, current func() bool) {
+	c, el := entry.c, entry.el
+	*h = heldFocus{target: el, current: current, text: entry.textHost}
+	if h.text != nil {
+		h.win, h.ticket = weak.Make(c), claimHeldFocus(c)
+		h.text.pending = h
+		return
 	}
 	var child ui.Element
-	host.Children(func() { child = relayBox() })
-	*h = heldFocus{target: el, child: child}
+	el.Children(func() { child = relayBox() })
+	h.child = child
 	options := cloneFocusOptions(opts, "Focus")
-	child.OnFocus(func(focused bool) {
-		if !focused || h.child != child {
+	finish := func() {
+		if h.child != child {
 			return
 		}
-		// Claim only the accepted handoff. Let the engine finish its
-		// focus-within update before transferring to the original target.
-		ticket := claimHeldFocus(c)
-		h.win, h.ticket = weak.Make(c), ticket
-		c.Post(func() {
-			if h.ticket != ticket {
-				return
-			}
-			current := consumeHeldFocusTicket(h.win, ticket)
-			h.reset()
-			if current && ui.Untrack(child.Focused) && el.Valid() {
-				el.Focus(options...)
-			}
-			child.Remove()
-		})
+		accepted := consumeHeldFocusTicket(h.win, h.ticket)
+		*h = heldFocus{}
+		if accepted && current() && el.Valid() && ui.Untrack(child.Focused) {
+			el.Focus(options...)
+		}
+		child.Remove()
+	}
+
+	child.OnFocus(func(focused bool) {
+		if focused && h.child == child {
+			h.win, h.ticket = weak.Make(c), claimHeldFocus(c)
+			c.Post(finish)
+		}
 	})
-	// A synchronous redirect may also have focused a sibling. The engine
-	// queues held requests before checking IgnoreInput, so only a deferred
-	// handoff can ever focus this relay.
+	// The engine queues a held request before checking IgnoreInput.
+	clearWindowHeldFocus(c)
 	child.IgnoreInput(true)
 	child.Focus(ui.FocusOptions{PreventScroll: true})
 	child.IgnoreInput(false)
 	h.retireUnused(c, child)
-	return false
 }
 
 func cloneFocusOptions(opts []ui.FocusOptions, name string) []ui.FocusOptions {
@@ -261,7 +294,7 @@ func (s *Slot) Bind(el ui.Element) ui.Element {
 	c := ui.Current()
 	if s.el != el {
 		s.held.cancel()
-		s.textHost.Remove()
+		s.textHost.remove()
 		s.slotEntry = slotEntry{el: el, c: c, textHost: textRelayHost(el)}
 		ui.OnCleanup(func() {
 			if s.el == el {
@@ -299,7 +332,7 @@ func (s *Slot) Element() ui.Element {
 	}
 	if s.el != (ui.Element{}) || s.c != nil {
 		s.held.cancel()
-		s.textHost.Remove()
+		s.textHost.remove()
 		s.slotEntry = slotEntry{}
 	}
 	return ui.Element{}
@@ -344,7 +377,11 @@ func (s *Slot) deliverFocus(opts []ui.FocusOptions) bool {
 	if !el.Valid() {
 		return false
 	}
-	return s.held.deliver(s.slotEntry, opts)
+	focused, deferred := s.slotEntry.tryFocus(opts, &s.focusGen)
+	if deferred && s.el == el {
+		s.held.deferFocus(s.slotEntry, opts, func() bool { return s.el == el })
+	}
+	return focused
 }
 
 // RequestFocus schedules keyboard focus for s once its current build or batch
@@ -394,14 +431,14 @@ func (s *Slot) Release() {
 		return
 	}
 	s.CancelFocus()
-	s.textHost.Remove()
+	s.textHost.remove()
 	s.slotEntry = slotEntry{}
 }
 
 type slotEntry struct {
 	el       ui.Element
 	c        *ui.Context
-	textHost ui.Element
+	textHost *textRelay
 }
 
 // Slots tracks a keyed collection of retained ui.Element references with
@@ -416,8 +453,6 @@ type Slots[K comparable] struct {
 	focusKey       K
 	pendingFocus   bool
 	pendingOpts    []ui.FocusOptions
-	hasHeldKey     bool
-	heldKey        K
 	held           heldFocus
 }
 
@@ -436,15 +471,10 @@ func (s *Slots[K]) deliverFocus(key K, opts []ui.FocusOptions) bool {
 	if _, ok := s.Get(key); !ok {
 		return false
 	}
-	focused := s.held.deliver(s.entries[key], opts)
-	if s.held.child.Valid() {
-		s.hasHeldKey = true
-		s.heldKey = key
-		s.held.onDone = func() {
-			var zero K
-			s.hasHeldKey = false
-			s.heldKey = zero
-		}
+	entry := s.entries[key]
+	focused, deferred := entry.tryFocus(opts, &s.focusGen)
+	if deferred && s.entries[key].el == entry.el {
+		s.held.deferFocus(entry, opts, func() bool { return s.entries[key].el == entry.el })
 	}
 	return focused
 }
@@ -467,11 +497,9 @@ func (s *Slots[K]) Bind(key K, el ui.Element) ui.Element {
 		prev.c = c
 		s.entries[key] = prev
 	} else {
-		if s.hasHeldKey && s.heldKey == key {
-			s.held.cancel()
-		}
-		prev.textHost.Remove()
 		s.entries[key] = slotEntry{el: el, c: c, textHost: textRelayHost(el)}
+		s.held.cancelIfStale()
+		prev.textHost.remove()
 		ui.OnCleanup(func() {
 			if cur, ok := s.entries[key]; ok && cur.el == el {
 				delete(s.entries, key)
@@ -485,9 +513,7 @@ func (s *Slots[K]) Bind(key K, el ui.Element) ui.Element {
 					s.hasFocusTarget = false
 					s.focusKey = zero
 				}
-				if s.hasHeldKey && s.heldKey == key {
-					s.held.cancel()
-				}
+				s.held.cancelIfStale()
 			}
 		})
 	}
@@ -518,14 +544,12 @@ func (s *Slots[K]) Get(key K) (ui.Element, bool) {
 		return ui.Element{}, false
 	}
 	if !entry.el.Valid() {
-		entry.textHost.Remove()
+		entry.textHost.remove()
 		delete(s.entries, key)
 		if len(s.entries) == 0 {
 			s.entries = nil
 		}
-		if s.hasHeldKey && s.heldKey == key {
-			s.held.cancel()
-		}
+		s.held.cancelIfStale()
 		return ui.Element{}, false
 	}
 	return entry.el, true
@@ -581,7 +605,7 @@ func (s *Slots[K]) RequestFocus(key K, opts ...ui.FocusOptions) {
 			})
 			return
 		}
-		entry.textHost.Remove()
+		entry.textHost.remove()
 		delete(s.entries, key)
 		if len(s.entries) == 0 {
 			s.entries = nil
@@ -614,7 +638,7 @@ func (s *Slots[K]) Clear() {
 	}
 	s.CancelFocus()
 	for _, entry := range s.entries {
-		entry.textHost.Remove()
+		entry.textHost.remove()
 	}
 	s.entries = nil
 }

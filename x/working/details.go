@@ -2,6 +2,7 @@ package working
 
 import (
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -10,7 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
-	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/descriptions"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -39,25 +40,26 @@ func metricProvenance(m Metric, includeDetail bool) string {
 type detailGroups struct {
 	titles       []string
 	byTitle      map[string][]Metric
-	byTitleIndex map[string]map[string]Metric
+	byTitleIndex map[string]map[string]int
 }
 
 func parseMetricPercent(m Metric) (float32, bool) {
 	if !m.Known {
 		return 0, false
 	}
-	for _, raw := range []string{m.Value, m.Compact} {
-		s := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(raw), "%"))
-		if s == "" {
-			continue
-		}
-		v, err := strconv.ParseFloat(s, 64)
-		if err != nil || math.IsNaN(v) || math.IsInf(v, 0) || v < 0 || v > 100 {
-			continue
-		}
-		return float32(v), true
+	raw, percent := strings.CutSuffix(strings.TrimSpace(m.Value), "%")
+	v, err := strconv.ParseFloat(strings.TrimSpace(raw), 64)
+	if err != nil || math.IsNaN(v) || v < 0 || v > 100 {
+		return 0, false
 	}
-	return 0, false
+	if !percent {
+		if v <= 1 {
+			v *= 100
+		} else if m.Unit != "%" {
+			return 0, false
+		}
+	}
+	return float32(v), true
 }
 
 func metricDetailSubtext(m Metric) string {
@@ -153,23 +155,21 @@ func metricsDetailButton(open *ui.Signal[bool], label *ui.Memo[string], fit *ui.
 }
 
 func detailAction(b ui.Element, allow func() bool, action func()) {
-	mount.BindGuardedClick(b, func() bool {
-		return b.Valid() && (allow == nil || allow())
-	}, action)
+	button.BindClick(b, nil, func() {
+		if allow == nil || allow() {
+			action()
+		}
+	})
 }
 
 func metricDetails(anchor ui.Element, open *ui.Signal[bool], src metricsSource, location string) {
 	c := ui.Current()
-	probe := paintutil.DisabledProbe(anchor)
-	ui.OnCleanup(func() {
-		anchor = ui.Element{}
-		probe = ui.Element{}
-	})
+	gate := overlay.TrackAvailability(anchor, nil, nil)
 	available := overlay.WatchAnchor(anchor, open, nil)
 	ref := src.peekSnapshot().Ref
 	current := func() bool {
 		snap := src.peekSnapshot()
-		return probe.Valid() && !paintutil.DisabledNow(anchor, probe) && src.peekSlot() == ref && snap.Ref == ref && (location != "round" || snap.Terminal)
+		return anchor.Valid() && !gate.Peek().Disabled && src.peekSlot() == ref && snap.Ref == ref && (location != "round" || snap.Terminal)
 	}
 	detailAction(anchor, current, func() {
 		open.Set(!open.Peek())
@@ -187,6 +187,7 @@ func metricDetails(anchor ui.Element, open *ui.Signal[bool], src metricsSource, 
 					} else {
 						groupedDetails(src, locale, basisOpen)
 					}
+					snapshotMetadata(src, locale)
 					if src.o.OnSettings != nil {
 						ui.Row().Style(detailDivider(), s.Justify(s.End)).Children(func() {
 							b := button.Button(i18n.TextFor(locale, "metricsSettings", nil), button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet}})
@@ -219,6 +220,35 @@ func basisMetadata(src metricsSource, locale string, basisOpen *ui.Signal[bool])
 	})
 }
 
+// Keep an independent copy so a host reusing its metrics buffer can
+// invalidate a row. Status-only updates reuse the previous sections.
+func detailMetrics(src metricsSource) func() []Metric {
+	var previous []Metric
+	version := readers.VersionMemo(func() bool {
+		metrics := src.snapshot().Metrics
+		if slices.Equal(previous, metrics) {
+			return false
+		}
+		previous = slices.Clone(metrics)
+		return true
+	})
+	return func() []Metric { version.Get(); return previous }
+}
+
+// Cache the individual value so unchanged rows do not retain old snapshots.
+func observeMetric(read func() Metric) func() Metric {
+	var current Metric
+	version := readers.VersionMemo(func() bool {
+		next := read()
+		if next == current {
+			return false
+		}
+		current = next
+		return true
+	})
+	return func() Metric { version.Get(); return current }
+}
+
 func groupedDetails(src metricsSource, locale string, basisOpen *ui.Signal[bool]) {
 	title := ui.NewMemo(func() string {
 		snap := src.snapshot()
@@ -227,25 +257,26 @@ func groupedDetails(src metricsSource, locale string, basisOpen *ui.Signal[bool]
 	ui.Column().Style(s.Width(s.Fill), s.Padding(0, 0, 8, 0), s.BorderWidth(0, 0, 1, 0), s.BorderColor(theme.Color(func(t *theme.Tokens) s.Color { return t.Border.Hairline }))).Children(func() {
 		ui.Text(title).Style(s.FontWeight(600), theme.Style(func(t *theme.Tokens) s.Attr { return s.FontSize(t.Typography.Body) }))
 	})
+	readMetrics := detailMetrics(src)
 	groups := ui.NewMemo(func() *detailGroups {
-		metrics := src.snapshot().Metrics
+		metrics := readMetrics()
 		if src.o.DetailIDs != nil {
 			metrics = selectedMetrics(metrics, src.o.DetailIDs)
 		}
 		g := &detailGroups{
 			byTitle:      make(map[string][]Metric),
-			byTitleIndex: make(map[string]map[string]Metric),
+			byTitleIndex: make(map[string]map[string]int),
 		}
 		for _, m := range metrics {
 			idx, ok := g.byTitleIndex[m.Group]
 			if !ok {
 				g.titles = append(g.titles, m.Group)
-				idx = make(map[string]Metric)
+				idx = make(map[string]int)
 				g.byTitleIndex[m.Group] = idx
 			}
 			g.byTitle[m.Group] = append(g.byTitle[m.Group], m)
 			if _, exists := idx[m.ID]; !exists {
-				idx[m.ID] = m
+				idx[m.ID] = len(g.byTitle[m.Group]) - 1
 			}
 		}
 		return g
@@ -271,11 +302,13 @@ func groupedDetails(src metricsSource, locale string, basisOpen *ui.Signal[bool]
 					if toned {
 						id := m.ID
 						list[i].Content = func() {
-							item := ui.NewMemoFunc(func() *Metric {
-								it := groups.Get().byTitleIndex[name][id]
-								return &it
-							}, func(a, b *Metric) bool { return *a == *b })
-							read := func() Metric { return *item.Get() }
+							read := observeMetric(func() Metric {
+								g := groups.Get()
+								if i, ok := g.byTitleIndex[name][id]; ok {
+									return g.byTitle[name][i]
+								}
+								return Metric{}
+							})
 							ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceMicro)).Children(func() {
 								detailValue(read, false, true)
 								metricCallout(read)

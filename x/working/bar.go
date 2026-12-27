@@ -272,7 +272,6 @@ func renderBarMetrics(root ui.Element, obs *ui.Memo[*BarData], o BarOptions, sta
 	src := metricsSource{
 		snapshot:     func() MetricsSnapshot { return obs.Get().Snapshot },
 		peekSnapshot: func() MetricsSnapshot { return obs.Peek().Snapshot },
-		slot:         func() MetricsRef { return obs.Get().Slot },
 		peekSlot:     func() MetricsRef { return obs.Peek().Slot },
 		o:            o.MetricsOptions,
 	}
