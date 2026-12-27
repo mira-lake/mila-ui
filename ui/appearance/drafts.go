@@ -1,7 +1,6 @@
 package appearance
 
 import (
-	"fmt"
 	"math"
 
 	s "github.com/egoist/mygo/style"
@@ -431,7 +430,7 @@ func (p *panel) readingSizeRow(sc *settings.Scope) {
 			if !explicit() && size == follow() {
 				return followLabel("appearanceReadingSizeFollowLabel")
 			}
-			return fmt.Sprintf("%d DIP", size)
+			return formatIntegerDIP(size)
 		},
 		HeaderTrailing: func() {
 			uimount.KeyedInt(func() int {
@@ -458,11 +457,11 @@ func (p *panel) readingSizeRow(sc *settings.Scope) {
 		scale := theme.Style(func(t *theme.Tokens) s.Attr {
 			return s.Of(s.FontSize(t.Typography.Micro), s.FontFeatures("tnum"), s.TextColor(t.Text.Muted))
 		})
-		minLabel := fmt.Sprintf("%d DIP", int(theme.ReadingSizeMin))
-		maxLabel := fmt.Sprintf("%d DIP", int(theme.ReadingSizeMax))
+		minLabel := formatIntegerDIP(int(theme.ReadingSizeMin))
+		maxLabel := formatIntegerDIP(int(theme.ReadingSizeMax))
 		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Justify(s.SpaceBetween), s.Align(s.Center)).Children(func() {
 			ui.Text(minLabel).Style(scale)
-			ui.Text(func() string { return fmt.Sprintf("%d DIP", follow()) }).Style(scale)
+			ui.Text(func() string { return formatIntegerDIP(follow()) }).Style(scale)
 			ui.Text(maxLabel).Style(scale)
 		})
 	})

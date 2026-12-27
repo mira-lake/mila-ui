@@ -349,10 +349,14 @@ func baseSizeOptionID(opts theme.AppearanceOptions) string {
 	return ""
 }
 
+func formatIntegerDIP(size int) string {
+	return strconv.Itoa(size) + " DIP"
+}
+
 func formatDIP(size float32) string {
 	rounded := math.Round(float64(size))
 	if math.Abs(float64(size)-rounded) <= 0.001 {
-		return fmt.Sprintf("%d DIP", int(rounded))
+		return formatIntegerDIP(int(rounded))
 	}
 	return fmt.Sprintf("%g DIP", size)
 }

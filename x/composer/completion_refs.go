@@ -361,43 +361,21 @@ func applyShortRefMode(state *State, shortMode bool, selStart, selEnd int) bool 
 func formatReferenceTooltip(ref composercore.TrackedRef) string {
 	full := composercore.CanonicalFullToken(ref)
 	shortened := full != "" && full != ref.Token
+	parts := make([]string, 0, 3+len(ref.Meta))
 	if shortened {
-		displayFull := full
 		if ref.Trigger == composercore.TriggerMention {
-			displayFull = strings.TrimPrefix(displayFull, "@")
+			full = strings.TrimPrefix(full, "@")
 		}
-		parts := make([]string, 0, 2+len(ref.Meta))
-		parts = append(parts, displayFull)
-		if ref.Variant != "" && !strings.HasSuffix(displayFull, "("+ref.Variant+")") {
-			parts = append(parts, ref.Variant)
+		parts = append(parts, full)
+	} else {
+		if ref.Label != "" {
+			parts = append(parts, ref.Label)
 		}
-		if len(ref.Meta) > 0 {
-			keys := make([]string, 0, len(ref.Meta))
-			for k := range ref.Meta {
-				keys = append(keys, k)
-			}
-			sort.Strings(keys)
-			for _, k := range keys {
-				v := strings.TrimSpace(ref.Meta[k])
-				if v == "" {
-					continue
-				}
-				if k == "path" && (v == displayFull || strings.TrimRight(v, "/\\") == strings.TrimRight(displayFull, "/\\")) {
-					continue
-				}
-				parts = append(parts, k+": "+v)
-			}
+		if ref.Subtitle != "" {
+			parts = append(parts, ref.Subtitle)
 		}
-		return strings.Join(parts, " · ")
 	}
-	parts := make([]string, 0, 4+len(ref.Meta))
-	if ref.Label != "" {
-		parts = append(parts, ref.Label)
-	}
-	if ref.Subtitle != "" {
-		parts = append(parts, ref.Subtitle)
-	}
-	if ref.Variant != "" {
+	if ref.Variant != "" && (!shortened || !strings.HasSuffix(full, "("+ref.Variant+")")) {
 		parts = append(parts, ref.Variant)
 	}
 	if len(ref.Meta) > 0 {
@@ -407,9 +385,14 @@ func formatReferenceTooltip(ref composercore.TrackedRef) string {
 		}
 		sort.Strings(keys)
 		for _, k := range keys {
-			if v := strings.TrimSpace(ref.Meta[k]); v != "" {
-				parts = append(parts, k+": "+v)
+			v := strings.TrimSpace(ref.Meta[k])
+			if v == "" {
+				continue
 			}
+			if shortened && k == "path" && strings.TrimRight(v, "/\\") == strings.TrimRight(full, "/\\") {
+				continue
+			}
+			parts = append(parts, k+": "+v)
 		}
 	}
 	if len(parts) == 0 {
