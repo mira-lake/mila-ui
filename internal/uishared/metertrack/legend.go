@@ -112,11 +112,6 @@ func (v LegendView) row(layout LegendLayout, entry ui.Reader[*LegendEntry]) {
 	var fade *RowFade
 	if interactive {
 		alive := true
-		ui.OnCleanup(func() {
-			alive = false
-			v.Inspection.SetHovered(key, false)
-			v.Inspection.SetFocused(key, false)
-		})
 		row.Style(s.Cursor(s.CursorPointer))
 		v.Inspection.bindToggle(row, &alive, key, func() bool {
 			e := entry.Peek()
