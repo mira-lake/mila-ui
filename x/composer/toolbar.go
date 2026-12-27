@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -512,22 +513,22 @@ type sendFace struct {
 	sendLabel               string
 }
 
-func (st *State) captureDraft() func() bool {
+func (st *State) captureDraft(files *dropzone.State) func(*dropzone.State) bool {
 	text, revision := st.Text, st.ed.draftRevision
-	files := st.draftFiles()
 	version := files.Version()
 	cards, pastes := st.IncludedDraftAttachments(), st.PastedSnippets()
-	return func() bool {
-		return st.Text == text && st.ed.draftRevision == revision && st.draftFiles() == files && files.Version() == version &&
+	return func(live *dropzone.State) bool {
+		return st.Text == text && st.ed.draftRevision == revision && live == files && files.Version() == version &&
 			slices.Equal(pastes, st.att.pastedSnippets) && slices.Equal(cards, st.IncludedDraftAttachments())
 	}
 }
 
 func (st *State) captureCheckout() func() bool {
 	id, epoch := st.CheckedOutBlockID(), st.tray.draftBox.editorEpoch
-	current := st.captureDraft()
+	current := st.captureDraft(st.draftFiles())
 	return func() bool {
-		return st.canInteract != nil && st.canInteract() && id != "" && st.CheckedOutBlockID() == id && st.tray.draftBox.editorEpoch == epoch && current()
+		return st.canInteract != nil && st.canInteract() && id != "" && st.CheckedOutBlockID() == id &&
+			st.tray.draftBox.editorEpoch == epoch && current(st.draftFiles())
 	}
 }
 
@@ -538,17 +539,19 @@ func (b *composerBinding) captureSend() func() bool {
 	if b.editor != nil && b.editor.Composing() {
 		return readers.False
 	}
-	draft, mode, plan := st.captureDraft(), st.SendMode, st.PlanMode
+	mode, plan := st.SendMode, st.PlanMode
 	hasFiles, enabled := readers.PeekBool(b.o.HasAttachments), readers.PeekBool(b.o.Attachments.Enabled)
+	draft := st.captureDraft(resolveAttachmentFiles(st, b.o.Attachments, enabled))
 	status := readStatus(b.o.Status)
 	var current func() bool
 	if b.o.CaptureTarget != nil {
 		current = b.o.CaptureTarget()
 	}
 	return func() bool {
-		return draft() && st.SendMode == mode &&
+		return st.SendMode == mode &&
 			st.PlanMode == plan && readers.PeekBool(b.o.HasAttachments) == hasFiles &&
 			readers.PeekBool(b.o.Attachments.Enabled) == enabled &&
+			draft(resolveAttachmentFiles(st, b.o.Attachments, enabled)) &&
 			readStatus(b.o.Status) == status && (current == nil || current())
 	}
 }

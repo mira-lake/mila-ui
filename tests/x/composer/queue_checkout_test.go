@@ -269,3 +269,103 @@ func TestQueueCheckoutRestoreReentry(t *testing.T) {
 		t.Fatalf("missing restored request: %q %v", st.Text, st.References())
 	}
 }
+
+func TestQueueCheckoutReboundSelection(t *testing.T) {
+	for _, mode := range []string{"detached", "switched", "edited after rebind", "empty home"} {
+		t.Run(mode, func(t *testing.T) {
+			st := composer.NewState()
+			files, other := dropzone.NewState(), dropzone.NewState()
+			t.Cleanup(files.Close)
+			t.Cleanup(other.Close)
+			t.Cleanup(st.Close)
+			source := ui.NewSignal(files)
+			tt := testkit.NewDeferred(t, func() {
+				ui.DynamicOn(source.Get, func(f *dropzone.State) {
+					if f != nil {
+						composer.Composer(st, composer.Options{Attachments: composer.AttachmentOptions{Enabled: prop.True, Files: f}})
+					}
+				})
+			}, 640, 360)
+			tt.Frame()
+			if mode != "empty home" {
+				files.Replace([]dropzone.Item{{ID: "home", Name: "draft.txt"}})
+			}
+			st.ReplaceDraft("main")
+			id := st.EnqueueSubmission(composer.SubmitEvent{Text: "first", Attachments: []dropzone.ItemSummary{{ID: "edit", Name: "old.txt"}}}).ID
+			next := st.EnqueueBlock("second", nil, nil)
+			if !st.CheckoutBlock(id) {
+				t.Fatal("checkout failed")
+			}
+			if mode == "switched" {
+				source.Set(other)
+			} else {
+				source.Set(nil)
+			}
+			tt.Frame()
+			replace := func() { files.Replace([]dropzone.Item{{ID: "edit", Name: "new.txt"}}) }
+			rebind := func() {
+				source.Set(files)
+				tt.Frame()
+				tt.Frame()
+			}
+			if mode == "edited after rebind" {
+				rebind()
+				replace()
+				if !st.CancelCheckout() || !files.HasItem("home") {
+					t.Fatal("normal edit prevented restore")
+				}
+				return
+			}
+			replace()
+			rebind()
+			for _, end := range []string{"commit", "cancel", "switch", "remove", "clear user", "clear"} {
+				switch end {
+				case "commit":
+					st.CommitCheckout()
+				case "cancel":
+					st.CancelCheckout()
+				case "switch":
+					st.CheckoutBlock(next.ID)
+				case "remove":
+					st.RemoveBlock(id)
+				case "clear user":
+					st.ClearUserOrchestration()
+				case "clear":
+					st.ClearOrchestration()
+				}
+				got := files.Items()
+				if st.CheckedOutBlockID() != id || !st.HasStashedDraft() || st.Text != "first" ||
+					len(st.OrchestrationBlocks()) != 2 || len(got) != 1 || got[0].Name != "new.txt" {
+					t.Fatalf("%s replaced the external selection or ended checkout: %v", end, got)
+				}
+				source.Set(nil)
+				tt.Frame()
+				rebind()
+			}
+		})
+	}
+}
+
+func TestQueueSendIgnoresDisabledFiles(t *testing.T) {
+	st := composer.NewState()
+	files := dropzone.NewState()
+	t.Cleanup(files.Close)
+	t.Cleanup(st.Close)
+	st.ReplaceDraft("draft")
+	var sent []composer.SubmitEvent
+	tt := testkit.NewDeferred(t, func() {
+		composer.Composer(st, composer.Options{
+			Attachments: composer.AttachmentOptions{Enabled: prop.False, Files: files},
+			OnSubmit:    func(ev composer.SubmitEvent) { sent = append(sent, ev) },
+		})
+	}, 810, 460, testkit.WithReduceMotion(true))
+	tt.SetLocale("en")
+	tt.Frame()
+	at := tt.MustAccessByRole(ui.RoleButton, "Send").Bounds.Center()
+	tt.Press(at, 0)
+	files.Replace([]dropzone.Item{{ID: "external", Name: "other.txt"}})
+	tt.Release(at)
+	if len(sent) != 1 || sent[0].Text != "draft" || len(sent[0].Attachments) != 0 {
+		t.Fatalf("sent=%v", sent)
+	}
+}

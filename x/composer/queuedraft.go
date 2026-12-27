@@ -5,7 +5,10 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/egoist/mygo/ui"
+
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 )
 
@@ -117,6 +120,7 @@ func (s *State) discardAllFileStashes() {
 		return
 	}
 	s.orch.checkoutFileStash.discard()
+	s.orch.detachedVersion = nil
 	s.tray.draftBox.discardStashes()
 }
 
@@ -292,10 +296,38 @@ func checkoutDraft(block composercore.TurnBlock) composercore.DraftSnapshot {
 	return composercore.BlockToDraft(block)
 }
 
-// Leave checkout intact until its original file selection is mounted again.
+// A host can reuse the same container for another selection while detached.
+// Only an unchanged rebind hands ownership back to the editor. Keep the
+// first detached version across further mounts if the selection changed.
+func (b *composerBinding) trackCheckoutSource() {
+	files := b.o.Attachments.Files
+	if files == nil {
+		return
+	}
+	orch := &b.state.orch
+	if orch.checkoutFileStash.files == files && orch.detachedVersion != nil {
+		readers.Untrack(func() {
+			if files.Version() == *orch.detachedVersion {
+				orch.detachedVersion = nil
+			}
+		})
+	}
+	ui.OnCleanup(func() {
+		if orch.checkoutFileStash.files != files || orch.detachedVersion != nil {
+			return
+		}
+		// A successor can mount before its predecessor retires.
+		if live := b.state.mountedOptions; live != nil && live != &b.o && live.Attachments.Files == files {
+			return
+		}
+		version := files.Version()
+		orch.detachedVersion = &version
+	})
+}
+
 func (s *State) checkoutFilesAvailable() bool {
 	owner := s.orch.checkoutFileStash.files
-	return owner == nil || owner == s.draftFiles()
+	return s.orch.detachedVersion == nil && (owner == nil || owner == s.draftFiles())
 }
 
 func (s *State) applyDraftSnapshotWithStash(snap composercore.DraftSnapshot, fileStash draftFileStash) {

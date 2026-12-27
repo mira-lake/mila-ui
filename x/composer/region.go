@@ -26,6 +26,7 @@ type draftIndicatorSnap struct {
 }
 
 func (b *composerBinding) editorRegion(shell ui.Element) {
+	b.trackCheckoutSource()
 	view := func() *composerFrame { return b.frame.Get() }
 	target := func() float32 {
 		if view().expanded {
