@@ -100,6 +100,7 @@ func renderMenuGroupHeader(
 					}),
 				)
 				press.bind(btn, pressedSig, nil, onAction)
+				press.watchTarget(pressedSig, func() any { return readHeader().actionLabel })
 				btn.Children(func() {
 					ui.Text(func() string { return readHeader().actionLabel }).Style(
 						s.FontWeight(s.Medium), s.MinWidth(0), s.Ellipsis("…"), s.SingleLine(true),

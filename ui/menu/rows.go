@@ -12,8 +12,8 @@ import (
 )
 
 // For rebuilds a retained key if its value changes. Only identity and
-// properties fixed at mount belong here. In particular, positions, labels
-// and callbacks must follow the current data without replacing the row.
+// properties fixed at mount belong here. Positions, callbacks and labels
+// on named entries follow the current data without replacing the row.
 type rowSlot struct {
 	key                    menucore.IdentityKey
 	objectID               string
@@ -276,6 +276,11 @@ func buildMenuLevel(gs []MenuGroup, source overlay.SubmenuSource[MenuGroup], scr
 			// follows the original occurrence and any promoted ancestors.
 			if query == "" {
 				d.path.Root = menucore.PathStep{Group: key, Entry: sl.key}
+			}
+			// An anonymous parent at the same position can represent a
+			// different branch. Retire its open descendants with the row.
+			if e.ID == "" {
+				sl.objectID = e.Label
 			}
 			g.items.add(sl, d)
 		}

@@ -2,6 +2,7 @@ package toolbar_test
 
 import (
 	"bytes"
+	"fmt"
 	"math"
 	"strings"
 	"testing"
@@ -623,5 +624,232 @@ func TestInlineSubmenuHiddenBadgesTakeNoSpace(t *testing.T) {
 	}
 	if !bytes.Equal(render(false), render(true)) {
 		t.Fatal("invisible badges changed the submenu layout")
+	}
+}
+
+func TestToolbarSubmenuSearchAcrossLayouts(t *testing.T) {
+	for _, width := range []float32{420, 36} {
+		t.Run(fmt.Sprint(width), func(t *testing.T) {
+			checked := ui.NewSignal(false)
+			children := []menu.MenuGroup{{Items: []menu.Entry{{
+				ID: "find", Label: "Find", SearchPlaceholder: "Search options",
+				Children: []menu.MenuGroup{{Items: []menu.Entry{
+					{Label: "Other"},
+					{Label: "Branch", Children: []menu.MenuGroup{{Items: []menu.Entry{
+						{Label: "Match", Control: menu.ControlCheckbox, Checked: checked},
+					}}}},
+				}}},
+			}}}}
+			groups := []toolbar.Group{{Items: []toolbar.Item{{Label: "Tools", Children: children}}}}
+			tt, _, calls := openUpdatingMenu(t, groups, width)
+			if width == 36 {
+				tt.Key(0, ui.KeyRight)
+			}
+			tt.Key(0, ui.KeyRight)
+			tt.Type("Match")
+			if tt.HasText("Other") {
+				t.Fatal("search did not filter the submenu")
+			}
+			mustClick(t, tt, "Match")
+			if !checked.Peek() || len(*calls) != 1 || (*calls)[0] != "" || !tt.HasText("Match") {
+				t.Fatalf("anonymous search result checked=%t actions=%q", checked.Peek(), *calls)
+			}
+		})
+	}
+}
+
+func TestToolbarSubmenuSkipsEmptyHeadingWidth(t *testing.T) {
+	for _, width := range []float32{420, 36} {
+		t.Run(fmt.Sprint(width), func(t *testing.T) {
+			children := []menu.MenuGroup{{Items: []menu.Entry{{Label: "Run"}}}, {}}
+			groups := []toolbar.Group{{Items: []toolbar.Item{{Label: "Tools", Children: children}}}}
+			tt, update, _ := openUpdatingMenu(t, groups, width)
+			if width == 36 {
+				tt.Key(0, ui.KeyRight)
+			}
+			panel := func() float32 { return mustAccess(t, tt, ui.RoleMenu, "Tools").Bounds.W }
+			want := panel()
+			children[1].ActionLabel = strings.Repeat("Reset", 16)
+			children[1].OnAction = func() {}
+			update()
+			if got := panel(); got != want {
+				t.Fatalf("empty group widened menu from %g to %g", want, got)
+			}
+		})
+	}
+}
+
+func TestToolbarSubmenuPressReplacement(t *testing.T) {
+	for _, width := range []float32{420, 36} {
+		t.Run(fmt.Sprint(width), func(t *testing.T) {
+			reset := 0
+			children := []menu.MenuGroup{{ActionLabel: "Reset", OnAction: func() { reset++ }, Items: []menu.Entry{{Label: "First", KeepOpen: true}}}}
+			groups := []toolbar.Group{{Items: []toolbar.Item{{Label: "Tools", Children: children}}}}
+			tt, update, calls := openUpdatingMenu(t, groups, width)
+			if width == 36 {
+				tt.Key(0, ui.KeyRight)
+			}
+			p := mustAccess(t, tt, ui.RoleMenuItem, "Reset").Bounds.Center()
+			tt.Press(p, 0)
+			children[0].ActionLabel = "Clear"
+			update()
+			tt.Release(p)
+			if reset != 0 {
+				t.Error("replacement heading action ran")
+			}
+			p = mustAccess(t, tt, ui.RoleMenuItem, "First").Bounds.Center()
+			tt.Press(p, 0)
+			children[0].Items[0].Label = "Second"
+			update()
+			tt.Release(p)
+			if len(*calls) > 0 {
+				t.Error("replacement anonymous entry ran")
+			}
+		})
+	}
+}
+
+func BenchmarkToolbarFoldedSubmenu(b *testing.B) {
+	children := []menu.MenuGroup{{Label: "Options", Items: []menu.Entry{
+		{ID: "sync", Label: "Sync", Checked: ui.NewSignal(false), Control: menu.ControlSwitch, Value: "Today"},
+		{ID: "show", Label: "Show", Checked: ui.NewSignal(true), Control: menu.ControlVisibility},
+		{ID: "pin", Label: "Pin", Checked: ui.NewSignal(true), Control: menu.ControlCheckbox},
+	}}}
+	groups := []toolbar.Group{{Items: []toolbar.Item{{Label: "Tools", Children: children}}}}
+	h := testkit.New(b, func() {
+		toolbar.Toolbar(nil, groups, toolbar.Options{Width: 36})
+	}, testkit.WithSize(850, 450), testkit.WithReduceMotion(true))
+	tt := h.Tester
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeyEnter)
+	b.ReportAllocs()
+	for b.Loop() {
+		tt.Key(0, ui.KeyRight)
+		tt.Key(0, ui.KeyLeft)
+	}
+}
+
+func TestToolbarSubmenuReorderBeforeOpen(t *testing.T) {
+	for _, width := range []float32{420, 36} {
+		t.Run(fmt.Sprint(width), func(t *testing.T) {
+			a, b := ui.NewSignal(false), ui.NewSignal(false)
+			branch := func(label string, sig *ui.Signal[bool]) menu.Entry {
+				return menu.Entry{ID: label, Label: label, Children: []menu.MenuGroup{{ID: "nested", Items: []menu.Entry{{ID: "leaf", Label: label + " option", Checked: sig}}}}}
+			}
+			items := []menu.Entry{branch("First", a), branch("Other", b), {ID: "flag", Label: "Flag", Checked: ui.NewSignal(false)}}
+			groups := []toolbar.Group{{Items: []toolbar.Item{{Label: "Tools", Children: []menu.MenuGroup{{Items: items}}}}}}
+			tt, _, calls := openUpdatingMenu(t, groups, width)
+			if width == 36 {
+				tt.Key(0, ui.KeyRight)
+			}
+			items[0], items[1] = items[1], items[0]
+			tt.Key(0, ui.KeyRight)
+			if tt.HasText("Other option") {
+				t.Fatal("wrong branch opened")
+			}
+			mustClick(t, tt, "First option")
+			if !a.Peek() || b.Peek() || len(*calls) != 1 || (*calls)[0] != "leaf" {
+				t.Fatalf("first=%v other=%v actions=%q", a.Peek(), b.Peek(), *calls)
+			}
+		})
+	}
+}
+
+func TestToolbarSubmenuReplacedBinding(t *testing.T) {
+	for _, width := range []float32{420, 36} {
+		for _, publish := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%g/publish=%t", width, publish), func(t *testing.T) {
+				old, next := ui.NewSignal(false), ui.NewSignal(false)
+				items := []menu.Entry{{ID: "flag", Label: "Flag", Checked: old, KeepOpen: true}, {ID: "plain", Label: "Plain", KeepOpen: true}}
+				groups := []toolbar.Group{{Items: []toolbar.Item{{Label: "Tools", Children: []menu.MenuGroup{{Items: items}}}}}}
+				tt, update, calls := openUpdatingMenu(t, groups, width)
+				if width == 36 {
+					tt.Key(0, ui.KeyRight)
+				}
+				for i, role := range []ui.AccessRole{ui.RoleMenuItemCheckBox, ui.RoleMenuItem} {
+					p := mustAccess(t, tt, role, items[i].Label).Bounds.Center()
+					tt.Press(p, 0)
+					items[i].Checked = next
+					if publish {
+						update()
+					}
+					tt.Release(p)
+					if old.Peek() || next.Peek() || len(*calls) > 0 {
+						t.Errorf("binding change activated %s", items[i].Label)
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestToolbarSubmenuSwitchAvatar(t *testing.T) {
+	for _, width := range []float32{420, 36} {
+		t.Run(fmt.Sprint(width), func(t *testing.T) {
+			checked := ui.NewSignal(false)
+			items := []menu.Entry{{ID: "sync", Label: "Sync", Avatar: &badge.AvatarItem{Monogram: "AV"}, Control: menu.ControlSwitch, Checked: checked, IconBadge: &badge.Item{Dot: true}}}
+			groups := []toolbar.Group{{Items: []toolbar.Item{{Label: "Tools", Children: []menu.MenuGroup{{Items: items}}}}}}
+			tt, update, _ := openUpdatingMenu(t, groups, width)
+			if width == 36 {
+				tt.Key(0, ui.KeyRight)
+			}
+			if !tt.HasText("AV") {
+				t.Error("missing avatar")
+			}
+			before := bytes.Clone(tt.Image().Pix)
+			items[0].IconBadge = nil
+			update()
+			if bytes.Equal(tt.Image().Pix, before) {
+				t.Error("missing icon badge")
+			}
+		})
+	}
+}
+
+func TestToolbarPlainSubmenuNewBinding(t *testing.T) {
+	items := []menu.Entry{{ID: "plain", Label: "Plain"}}
+	groups := []toolbar.Group{{Items: []toolbar.Item{{Label: "Tools", Children: []menu.MenuGroup{{Items: items}}}}}}
+	tt, _, calls := openUpdatingMenu(t, groups, 420)
+	p := mustAccess(t, tt, ui.RoleMenuItem, "Plain").Bounds.Center()
+	tt.Press(p, 0)
+	next := ui.NewSignal(false)
+	items[0].Checked = next
+	tt.Release(p)
+	if next.Peek() || len(*calls) > 0 {
+		t.Error("plain action acquired a binding during press")
+	}
+}
+
+func TestToolbarSubmenuHighlightAndCheckWidth(t *testing.T) {
+	for _, width := range []float32{420, 36} {
+		t.Run(fmt.Sprint(width), func(t *testing.T) {
+			checked := ui.NewSignal(false)
+			highlight := &menu.MenuHighlight{Background: theme.TokensFor(theme.Theme(false)).Status.Info.Text}
+			items := []menu.Entry{{ID: "grid", Label: "Show workspace grid", Icon: icons.LayoutGrid(), Checked: checked, Active: true, Highlight: highlight, Value: "Today", KeepOpen: true}}
+			groups := []toolbar.Group{{Items: []toolbar.Item{{Label: "Tools", Children: []menu.MenuGroup{{Items: items}}}}}}
+			tt, update, _ := openUpdatingMenu(t, groups, width)
+			if width == 36 {
+				tt.Key(0, ui.KeyRight)
+			}
+			before := bytes.Clone(tt.Image().Pix)
+			items[0].Active = false
+			update()
+			if !bytes.Equal(tt.Image().Pix, before) {
+				t.Error("active ink overrode custom highlight")
+			}
+			labelWidth := func() float32 {
+				r, ok := tt.Find("Show workspace grid")
+				if !ok {
+					t.Fatal("missing label")
+				}
+				return r.W
+			}
+			w := labelWidth()
+			checked.Set(true)
+			tt.Frame()
+			if got := labelWidth(); got != w {
+				t.Errorf("checking icon row changed width from %g to %g", w, got)
+			}
+		})
 	}
 }

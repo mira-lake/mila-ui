@@ -181,7 +181,7 @@ func FuzzPartitionAndPriorityCollapse(f *testing.F) {
 		flat := 0
 		compactMap := make([][]float32, len(gCounts))
 		for gi, cnt := range gCounts {
-			l.BeginGroup(cnt)
+			l.BeginGroup()
 			compactMap[gi] = make([]float32, cnt)
 			for ii := range cnt {
 				sp := specs[flat]
@@ -283,7 +283,7 @@ func FuzzSeparatorPruningAndBadgeSummary(f *testing.F) {
 		var layout Layout
 		layout.Begin(len(groups), total)
 		for _, g := range groups {
-			layout.BeginGroup(len(g))
+			layout.BeginGroup()
 			for _, it := range g {
 				layout.AddItem(ItemFitInput{Width: it.w, Pinned: it.pinned})
 			}
@@ -548,7 +548,7 @@ func FuzzIdentitySlotIndexAndSubmenuProjection(f *testing.F) {
 		// 2. SlotIndex (verified via independent forward needed-ID oracle) + ElementKey injectivity.
 		var l Layout
 		l.Begin(1, n)
-		l.BeginGroup(n)
+		l.BeginGroup()
 		for i := range n {
 			l.AddItem(ItemFitInput{Width: 40, Pinned: i%3 == 0})
 		}
@@ -720,7 +720,7 @@ func FuzzStateFocusRecoveryAndPopupArbitration(f *testing.F) {
 				}
 
 			case 2: // FocusPass + ResolveRecovery
-				prevInline := st.InlineKey
+				prevInline := ItemKey{}
 				prevMoreFocused := st.MoreFocused
 				fp := st.BeginFocusPass(prevInline)
 				nItems := int(a%8) + 1

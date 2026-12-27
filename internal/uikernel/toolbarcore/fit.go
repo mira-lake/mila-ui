@@ -13,9 +13,6 @@ const (
 	// OverflowPanelFallbackMinWidth is the minimum floor passed to popup styling
 	// for the root overflow menu.
 	OverflowPanelFallbackMinWidth float32 = 140
-	// SubmenuPanelFallbackMinWidth is the minimum floor passed to popup styling
-	// for cascaded overflow submenus.
-	SubmenuPanelFallbackMinWidth float32 = 120
 
 	// dividerSpace is the horizontal footprint of an inline group divider
 	// (1 DIP line + 2 DIP margin on each side).
@@ -44,7 +41,7 @@ const (
 
 	// exactRecomputeThreshold guards incremental float64 subtraction against
 	// catastrophic cancellation if a caller passes extreme widths near MaxFloat32.
-	exactRecomputeThreshold float32 = 1e9
+	exactRecomputeThreshold = 1e9
 )
 
 func safeAdd32(a, b float32) float32 {
@@ -131,7 +128,7 @@ func SmallBadgeWidth(m SmallBadgeMetrics) float32 {
 	)
 	iconOnly := m.HasIcon && m.Text == ""
 	padX := float32(4)
-	if iconOnly || (!m.HasIcon && utf8.RuneCountInString(m.Text) <= 1) {
+	if _, n := utf8.DecodeRuneInString(m.Text); iconOnly || (!m.HasIcon && n == len(m.Text)) {
 		padX = 0
 	}
 	borderPad := float32(0)
@@ -304,6 +301,7 @@ func (c *OverflowWidthCalc) AddRow(m OverflowRowMetrics) {
 		rowW = safeAdd32(rowW, safeAdd32(finiteCeil32(m.MeasuredShortcutW), 14))
 	}
 	if m.IsSwitch {
+		// Allow extra space around the compact switch track.
 		rowW = safeAdd32(rowW, 36+12)
 	} else if m.HasSubmenu || m.HasCheckedIcon {
 		rowW = safeAdd32(rowW, safeAdd32(iconSmall, spaceInline))
@@ -356,11 +354,9 @@ type SubmenuEntryMetrics struct {
 	MeasuredShortcutW    float32
 }
 
-// SubmenuWidthCalc measures a child submenu panel and its aligned command
-// prefixes. Horizontal insets match ui/menu's popup panel (border + padding +
-// scrollbar allowance = 24 DIP), row padding (20 DIP), and item gaps (10 DIP,
-// 12 DIP for command prefixes) so inline popups and cascaded submenus never
-// clip labels beside shortcuts or trailing selection/check indicators.
+// SubmenuWidthCalc estimates one panel, including room for scrolling.
+// Start with a zero value, observe all prefixes, then add visible headings
+// and rows. Finish reads the result without resetting it.
 type SubmenuWidthCalc struct {
 	prefixW float32
 	width   float32

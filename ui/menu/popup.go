@@ -161,7 +161,7 @@ func resolveMenuPathLive(
 	return ent, ancDisabled
 }
 
-func (e *popupLevelEnv) dispatchEntry(path menucore.EntryPath, keepOpen bool) {
+func (e *popupLevelEnv) dispatchEntry(path menucore.EntryPath, checked ui.Reader[bool], keepOpen bool) {
 	if e.anchorAvail != nil && !e.anchorAvail() {
 		if e.onAnchorRetired != nil {
 			e.onAnchorRetired()
@@ -177,6 +177,11 @@ func (e *popupLevelEnv) dispatchEntry(path menucore.EntryPath, keepOpen bool) {
 		return
 	}
 	hasWritableChk := readers.Writable(cur.Checked)
+	// A live reader may rebuild transient check signals. A plain action
+	// must never acquire a writable binding at dispatch, or vice versa.
+	if hasWritableChk != readers.Writable(checked) {
+		return
+	}
 	toggle, invoke := menucore.CanDispatchEntry(ancestorDisabled, cur.Disabled, len(cur.Children) > 0, hasWritableChk, e.onAction != nil)
 	if toggle {
 		toggleBoolReader(cur.Checked)
@@ -739,10 +744,13 @@ func buildPopupInternal(
 										return
 									}
 									d := readers.UntrackValue(data)
-									env.dispatchEntry(d.path, sl.keepOpen)
+									env.dispatchEntry(d.path, d.entry.Checked, sl.keepOpen)
 								}
 							}
 							press.bind(item, pressedSig, isDisabled, click)
+							if env.rootSource != nil && sl.kind == menucore.KindCheck {
+								press.watchTarget(pressedSig, func() any { return data().entry.Checked })
+							}
 							return item
 						})
 					})

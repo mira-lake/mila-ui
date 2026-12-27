@@ -350,6 +350,25 @@ type entryPress struct {
 	active *ui.Signal[bool]
 }
 
+func (p *entryPress) cancel(pressed *ui.Signal[bool]) {
+	if p.active == pressed {
+		p.active = nil
+		pressed.Set(false)
+	}
+}
+
+// A retained row can change its target without becoming disabled.
+func (p *entryPress) watchTarget(pressed *ui.Signal[bool], read func() any) {
+	var next, previous any
+	readers.Watch(func() bool {
+		next = read()
+		return readers.Same(previous, next)
+	}, func() {
+		previous = next
+		p.cancel(pressed)
+	})
+}
+
 func (p *entryPress) bind(item ui.Element, pressed *ui.Signal[bool], disabled ui.Reader[bool], click func()) {
 	c := ui.Current()
 	ui.OnCleanup(func() {
@@ -359,9 +378,8 @@ func (p *entryPress) bind(item ui.Element, pressed *ui.Signal[bool], disabled ui
 	})
 	if disabled != nil {
 		ui.Watch(func() bool { return pressed.Get() && disabled.Get() }, func(off, _ bool) {
-			if off && p.active == pressed {
-				p.active = nil
-				pressed.Set(false)
+			if off {
+				p.cancel(pressed)
 			}
 		})
 	}

@@ -45,9 +45,16 @@ func (l *testMenuLevel) EntryDisabled(gi, ei int) bool     { return l.groups[gi]
 func (l *testMenuLevel) SetEntryDisabled(gi, ei int, d bool) {
 	l.groups[gi].items[ei].disabled = d
 }
-func (l *testMenuLevel) EntryChecked(gi, ei int) *bool { return l.groups[gi].items[ei].checked }
-func (l *testMenuLevel) SetEntryChecked(gi, ei int, b *bool) {
-	l.groups[gi].items[ei].checked = b
+func (l *testMenuLevel) EntryTarget(gi, ei int) (any, string) {
+	if b := l.groups[gi].items[ei].checked; b != nil {
+		return b, ""
+	}
+	return nil, ""
+}
+func (l *testMenuLevel) IsolateChecked(gi, ei int) {
+	item := &l.groups[gi].items[ei]
+	copy := *item.checked
+	item.checked = &copy
 }
 func (l *testMenuLevel) EntryHasChildren(gi, ei int) bool {
 	return len(l.groups[gi].items[ei].children) > 0
@@ -209,7 +216,7 @@ func TestSlotIndexFoldingStabilityAndCap(t *testing.T) {
 	var l Layout
 	ids := []string{"files", "files"}
 	l.Begin(1, 2)
-	l.BeginGroup(2)
+	l.BeginGroup()
 	l.AddItem(ItemFitInput{Width: 100, Pinned: false}) // folded
 	l.AddItem(ItemFitInput{Width: 40, Pinned: true})   // kept
 	l.Partition(90, 36, nil)
@@ -226,7 +233,7 @@ func TestSlotIndexFoldingStabilityAndCap(t *testing.T) {
 
 	// Promotion past smallTrackLimit (16) and drop past maxRetainedTrackEntries (256).
 	l.Begin(1, 300)
-	l.BeginGroup(300)
+	l.BeginGroup()
 	for range 300 {
 		l.AddItem(ItemFitInput{Width: 1})
 	}
@@ -420,8 +427,8 @@ func TestSubmenuProjectionSiblingClearingAndGroupHeaderValidation(t *testing.T) 
 	}
 	for i := range 300 {
 		p := MenuPath{root: MenuPathStep{Group: IdentityKey{ID: "g", Occurrence: 1}, Entry: IdentityKey{ID: strconv.Itoa(i), Occurrence: 1}}}
-		proj.encode("c"+strconv.Itoa(i), p, true)
-		proj.encode("p"+strconv.Itoa(i), p, false)
+		proj.encode("c"+strconv.Itoa(i), projectedAction{path: p, binding: &flagA})
+		proj.encode("p"+strconv.Itoa(i), projectedAction{path: p})
 	}
 	proj.Reset()
 	if proj.bindings != nil || proj.checkOcc != nil || proj.plainOcc != nil {
@@ -437,16 +444,13 @@ func TestStateBudgetPopupsAndFocusRecovery(t *testing.T) {
 	if (*State)(nil).CheckEpoch(0, 0, false, 0) {
 		t.Fatal("nil state epoch must be false")
 	}
-	st.InlineKey = ItemKey{ID: "menu"}
-	st.WasMoreOpen = true
-	st.LocalMoreOpen = true
 	st.FocusIndex = 2
 	st.FocusKey = ItemKey{ID: "btn"}
 	st.MoreFocused = true
 
 	// Same host, closeGen bump -> clears popup state, preserves FocusIndex/FocusKey.
 	st.SyncHost(false, true, true, 1)
-	if st.CloseGen != 1 || st.InlineKey != (ItemKey{}) || st.WasMoreOpen || st.FocusIndex != 2 {
+	if st.CloseGen != 1 || st.FocusIndex != 2 {
 		t.Fatalf("closeGen sync mismatch: %+v", st)
 	}
 	if st.CheckEpoch(0, 0, true, 1) {
@@ -553,6 +557,7 @@ func TestFaceResolutionAndFilterGeometry(t *testing.T) {
 		PrimaryPressed:          colorcore.RGBA8{R: 20, G: 80, B: 210, A: 255},
 	}
 
+	pal.GhostHover, pal.GhostPressed = pal.SurfaceHover, pal.SurfacePressed
 	if r := ResolveInlineFace(pal, InlineFaceInput{Variant: VariantFilter}); !r.IsFilter {
 		t.Fatal("filter face not flagged")
 	}
@@ -675,11 +680,11 @@ func TestFaceResolutionAndFilterGeometry(t *testing.T) {
 func TestIdentityAndStateHotPathsZeroAllocs(t *testing.T) {
 	var st State
 	st.Layout.Begin(2, 12)
-	st.Layout.BeginGroup(6)
+	st.Layout.BeginGroup()
 	for range 6 {
 		st.Layout.AddItem(ItemFitInput{Width: 40})
 	}
-	st.Layout.BeginGroup(6)
+	st.Layout.BeginGroup()
 	for range 6 {
 		st.Layout.AddItem(ItemFitInput{Width: 40})
 	}
@@ -699,10 +704,10 @@ func TestIdentityAndStateHotPathsZeroAllocs(t *testing.T) {
 
 	if allocs := testing.AllocsPerRun(200, func() {
 		for _, id := range ids[0] {
-			k := st.OverflowItems.Next(id)
+			k := st.OverflowGroups.Next(id)
 			_ = EncodeScopedKey("ovf-item", k)
 		}
-		st.OverflowItems.Reset()
+		st.OverflowGroups.Reset()
 	}); allocs != 0 {
 		t.Fatalf("OccurrenceTracker + EncodeScopedKey (<=16) allocated %.2f allocs/op, want 0", allocs)
 	}
