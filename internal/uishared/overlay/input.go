@@ -482,18 +482,3 @@ func TakePreeditSubmit(pending *bool) bool {
 func SearchRow(height, gap float32) ui.Element {
 	return ui.Row().Style(s.Height(height), s.Gap(gap), s.Align(s.Center))
 }
-
-// IsOLEDStrokeOverlay reports whether tok selects Pure Black OLED stroke
-// elevation, keeping custom Light/Dark tokens that opt into StrokeElevation
-// separate from OLED monochrome floating/selection overrides.
-func IsOLEDStrokeOverlay(tok *theme.Tokens) bool {
-	if tok == nil || !tok.Traits.StrokeElevation {
-		return false
-	}
-	switch tok.Mode {
-	case "", theme.AppearanceLight, theme.AppearanceDark:
-		return false
-	default:
-		return true
-	}
-}

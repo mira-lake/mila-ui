@@ -82,6 +82,19 @@ func (tok Tokens) PanelBorder() s.Color {
 	return tok.InsetBorder()
 }
 
+// FloatingFrameBorder returns the perimeter border color of a framed floating
+// panel such as a command palette. Light, Dark, and custom non-OLED tokens
+// use Border.Frame; Pure Black OLED promotes to the floating border tier.
+func (tok Tokens) FloatingFrameBorder() s.Color {
+	if tok.Mode == AppearanceBlack && tok.appearanceTraits().StrokeElevation {
+		if tok.Border.Floating.A != 0 {
+			return tok.Border.Floating
+		}
+		return tok.OLEDFrameBorder(tok.oledFloatingFrameState())
+	}
+	return tok.Border.Frame
+}
+
 // InsetBorder returns the quiet perimeter of a decorative well or row divider.
 func (tok Tokens) InsetBorder() s.Color {
 	if tok.appearanceTraits().StrongBorders {
@@ -105,6 +118,18 @@ func (tok Tokens) SelectionOutline() s.Color {
 		return tok.Selection.Border
 	}
 	return s.Transparent
+}
+
+// OptionSelectionBorder returns the perimeter border color of a selected
+// option row inside a floating picker or command palette. Light, Dark,
+// high-contrast, and custom non-OLED tokens use Selection.Border; standard
+// Pure Black OLED omits the outer box in favor of charcoal fill and the
+// leading selection mark.
+func (tok Tokens) OptionSelectionBorder() s.Color {
+	if tok.Mode == AppearanceBlack && tok.appearanceTraits().StrokeElevation && !tok.HighContrast {
+		return s.Transparent
+	}
+	return tok.Selection.Border
 }
 
 // CheckFill returns the default checked fill and mark foreground colors for a

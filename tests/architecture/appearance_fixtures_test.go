@@ -364,6 +364,27 @@ func TestNoRawBlackModeBranchingFixtures(t *testing.T) {
 		}
 	})
 
+	// Excluding Light and Dark via switch default or != / !(== || ==) is equivalent to branching on Black.
+	fixtureTracks(t, `import th "github.com/mira-lake/mila-ui/ui/theme"
+ func exclusionBypass(tok th.Tokens) bool {
+  switch tok.Mode {
+  case "", th.AppearanceLight, th.AppearanceDark:
+   return false
+  default:
+   return true
+  }
+ }
+ func neqBypass(tok th.Tokens) bool {
+  return tok.Mode != th.AppearanceLight && tok.Mode != th.AppearanceDark
+ }
+ func notOrBypass(tok th.Tokens) bool {
+  return !(tok.Mode == th.AppearanceLight || tok.Mode == th.AppearanceDark)
+ }`, func(t *testing.T, f productionFile) {
+		if got := rawBlackModeRefs(f, f.file); got != 3 {
+			t.Errorf("light/dark exclusion bypass refs = %d, want 3", got)
+		}
+	})
+
 	// Clean component using only traits, recipes, and non-black modes has zero refs.
 	fixtureTracks(t, `import th "github.com/mira-lake/mila-ui/ui/theme"
  func clean(tok th.Tokens, name string) {

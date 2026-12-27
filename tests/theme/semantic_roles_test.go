@@ -44,9 +44,15 @@ func TestSemanticRolesParityAndContrast(t *testing.T) {
 					if tok.Border.FrameFocus != tok.OLEDFrameBorder(theme.OLEDFrameFocus) {
 						t.Errorf("OLED Border.FrameFocus = %v, want OLEDFrameFocus %v", tok.Border.FrameFocus, tok.OLEDFrameBorder(theme.OLEDFrameFocus))
 					}
+					if tok.FloatingFrameBorder() != tok.Border.Floating {
+						t.Errorf("OLED FloatingFrameBorder = %v, want Border.Floating %v", tok.FloatingFrameBorder(), tok.Border.Floating)
+					}
 				} else {
 					if tok.Border.FrameFocus != tok.Border.Strong {
 						t.Errorf("%s Border.FrameFocus = %v, want Border.Strong %v", tok.Mode, tok.Border.FrameFocus, tok.Border.Strong)
+					}
+					if tok.FloatingFrameBorder() != tok.Border.Frame {
+						t.Errorf("%s FloatingFrameBorder = %v, want Border.Frame %v", tok.Mode, tok.FloatingFrameBorder(), tok.Border.Frame)
 					}
 				}
 				if tok.Mode == theme.AppearanceDark {
@@ -109,6 +115,13 @@ func TestSemanticRolesParityAndContrast(t *testing.T) {
 				// Selection semantic roles.
 				if tok.Selection.Outline != tok.SelectionOutline() {
 					t.Errorf("Selection.Outline = %v, want SelectionOutline %v", tok.Selection.Outline, tok.SelectionOutline())
+				}
+				wantOptionSelBorder := tok.Selection.Border
+				if tok.Mode == theme.AppearanceBlack && !tok.HighContrast {
+					wantOptionSelBorder = s.Transparent
+				}
+				if tok.OptionSelectionBorder() != wantOptionSelBorder {
+					t.Errorf("%s/hc=%t OptionSelectionBorder = %v, want %v", tok.Mode, tok.HighContrast, tok.OptionSelectionBorder(), wantOptionSelBorder)
 				}
 				checkFill, checkInk := tok.CheckFill()
 				if tok.Selection.ControlFill != checkFill || tok.Selection.ControlInk != checkInk {
@@ -572,5 +585,47 @@ func TestThreeThemeZeroPixelRegressionAndNewRecipes(t *testing.T) {
 				t.Errorf("Recipes.QuietInteractive resting interior = %v, want canvas %v", got, tc.wantCanvas)
 			}
 		})
+	}
+}
+
+func TestCustomTokensFloatingFrameAndOptionSelectionBorder(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark} {
+		custom := *theme.Resolve(mode, false)
+		custom.Traits.StrokeElevation = true
+		custom.Border.Frame = s.RGB(214, 92, 48)
+		custom.Border.Floating = s.RGB(48, 168, 112)
+		custom.Selection.Border = s.RGB(224, 152, 40)
+		if got := custom.FloatingFrameBorder(); got != custom.Border.Frame {
+			t.Errorf("%s custom StrokeElevation=true FloatingFrameBorder = %v, want Border.Frame %v", mode, got, custom.Border.Frame)
+		}
+		if got := custom.OptionSelectionBorder(); got != custom.Selection.Border {
+			t.Errorf("%s custom StrokeElevation=true OptionSelectionBorder = %v, want Selection.Border %v", mode, got, custom.Selection.Border)
+		}
+	}
+
+	// Zero-Mode custom tokens also default to Border.Frame and Selection.Border.
+	bare := theme.Tokens{
+		Traits: theme.AppearanceTraits{StrokeElevation: true},
+		Border: theme.BorderTokens{
+			Frame:    s.RGB(200, 100, 50),
+			Floating: s.RGB(50, 150, 100),
+		},
+		Selection: theme.SelectionTokens{Border: s.RGB(180, 120, 40)},
+	}
+	if got := bare.FloatingFrameBorder(); got != bare.Border.Frame {
+		t.Errorf("bare custom FloatingFrameBorder = %v, want Border.Frame %v", got, bare.Border.Frame)
+	}
+	if got := bare.OptionSelectionBorder(); got != bare.Selection.Border {
+		t.Errorf("bare custom OptionSelectionBorder = %v, want Selection.Border %v", got, bare.Selection.Border)
+	}
+
+	// Pure Black OLED without StrokeElevation falls back to Border.Frame and Selection.Border.
+	blackFlat := *theme.Resolve(theme.AppearanceBlack, false)
+	blackFlat.Traits.StrokeElevation = false
+	if got := blackFlat.FloatingFrameBorder(); got != blackFlat.Border.Frame {
+		t.Errorf("OLED StrokeElevation=false FloatingFrameBorder = %v, want Border.Frame %v", got, blackFlat.Border.Frame)
+	}
+	if got := blackFlat.OptionSelectionBorder(); got != blackFlat.Selection.Border {
+		t.Errorf("OLED StrokeElevation=false OptionSelectionBorder = %v, want Selection.Border %v", got, blackFlat.Selection.Border)
 	}
 }

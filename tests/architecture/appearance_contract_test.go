@@ -279,6 +279,94 @@ func isSyntaxBlackStringConst(expr ast.Expr, imports map[string]string) bool {
 	return v != nil && v.Kind() == constant.String && constant.StringVal(v) == "black"
 }
 
+func modeSwitchExcludesLightDark(sw *ast.SwitchStmt, isMode func(ast.Expr) bool, label func(ast.Expr) string) bool {
+	if sw == nil || sw.Tag == nil || sw.Body == nil || !isMode(sw.Tag) {
+		return false
+	}
+	var sawLight, sawDark, sawBlack, sawDefault bool
+	for _, stmt := range sw.Body.List {
+		cc, ok := stmt.(*ast.CaseClause)
+		if !ok {
+			continue
+		}
+		if len(cc.List) == 0 {
+			sawDefault = true
+			continue
+		}
+		for _, expr := range cc.List {
+			switch label(expr) {
+			case "light":
+				sawLight = true
+			case "dark":
+				sawDark = true
+			case "black":
+				sawBlack = true
+			}
+		}
+	}
+	return sawDefault && sawLight && sawDark && !sawBlack
+}
+
+func collectModeBinOps(expr ast.Expr, chainOp, cmpOp token.Token, isMode func(ast.Expr) bool, label func(ast.Expr) string) (sawLight, sawDark bool) {
+	expr = ast.Unparen(expr)
+	bin, ok := expr.(*ast.BinaryExpr)
+	if !ok {
+		return false, false
+	}
+	if bin.Op == chainOp {
+		l1, d1 := collectModeBinOps(bin.X, chainOp, cmpOp, isMode, label)
+		l2, d2 := collectModeBinOps(bin.Y, chainOp, cmpOp, isMode, label)
+		return l1 || l2, d1 || d2
+	}
+	if bin.Op != cmpOp {
+		return false, false
+	}
+	var hit string
+	if isMode(bin.X) {
+		hit = label(bin.Y)
+	} else if isMode(bin.Y) {
+		hit = label(bin.X)
+	}
+	return hit == "light", hit == "dark"
+}
+
+func modeExprExcludesLightDark(root ast.Node, isMode func(ast.Expr) bool, label func(ast.Expr) string) int {
+	count := 0
+	var walk func(n ast.Node)
+	walk = func(n ast.Node) {
+		if n == nil {
+			return
+		}
+		switch x := n.(type) {
+		case *ast.BinaryExpr:
+			if x.Op == token.LAND {
+				l, d := collectModeBinOps(x, token.LAND, token.NEQ, isMode, label)
+				if l && d {
+					count++
+					return
+				}
+			}
+		case *ast.UnaryExpr:
+			if x.Op == token.NOT {
+				l, d := collectModeBinOps(x.X, token.LOR, token.EQL, isMode, label)
+				if l && d {
+					count++
+					return
+				}
+			}
+		}
+		ast.Inspect(n, func(child ast.Node) bool {
+			if child == nil || child == n {
+				return true
+			}
+			walk(child)
+			return false
+		})
+	}
+	walk(root)
+	return count
+}
+
 // tokenField recognizes reads through the reactive reader as well as native
 // snapshots. Unrelated models can also have fields named Mode or Preset.
 func tokenField(f productionFile, field string) func(ast.Expr) bool {
@@ -373,6 +461,16 @@ func rawBlackModeRefs(f productionFile, root ast.Node) int {
 		modeString := appearanceAliases(f, func(e ast.Expr) bool {
 			return isStringConvertedAppearanceMode(f.info, e)
 		})
+		isModeAny := func(e ast.Expr) bool {
+			return namedType(f.info.TypeOf(e), milaThemeImportPath, "AppearanceMode") || modeString(e)
+		}
+		modeLabel := func(e ast.Expr) string {
+			tv := f.info.Types[e]
+			if tv.Value != nil && tv.Value.Kind() == constant.String {
+				return constant.StringVal(tv.Value)
+			}
+			return ""
+		}
 		count := 0
 		ast.Inspect(root, func(n ast.Node) bool {
 			if expr, ok := n.(ast.Expr); ok && isBlackAppearanceConst(f.info.Types[expr]) {
@@ -391,6 +489,9 @@ func rawBlackModeRefs(f productionFile, root ast.Node) int {
 					count++
 				}
 			case *ast.SwitchStmt:
+				if modeSwitchExcludesLightDark(node, isModeAny, modeLabel) {
+					count++
+				}
 				if node.Tag == nil || !modeString(node.Tag) {
 					return true
 				}
@@ -408,6 +509,7 @@ func rawBlackModeRefs(f productionFile, root ast.Node) int {
 			}
 			return true
 		})
+		count += modeExprExcludesLightDark(root, isModeAny, modeLabel)
 		return count
 	}
 
@@ -430,6 +532,20 @@ func rawBlackModeRefs(f productionFile, root ast.Node) int {
 		return ok && gateMember(f, call.Fun, milaThemeImportPath) == "ModeOf"
 	})
 	isMode := func(e ast.Expr) bool { return modeSource(appearanceStringSource(e)) }
+	syntaxModeLabel := func(e ast.Expr) string {
+		switch syntaxImportMember(syntaxAliasTarget(e), imports, milaThemeImportPath) {
+		case "AppearanceLight":
+			return "light"
+		case "AppearanceDark":
+			return "dark"
+		case "AppearanceBlack":
+			return "black"
+		}
+		if v := syntaxGateConstant(e, imports, -1, 0); v != nil && v.Kind() == constant.String {
+			return constant.StringVal(v)
+		}
+		return ""
+	}
 	for n := range ast.Preorder(root) {
 		if x, ok := n.(*ast.TypeSpec); ok {
 			switch ast.Unparen(x.Type).(type) {
@@ -496,6 +612,9 @@ func rawBlackModeRefs(f productionFile, root ast.Node) int {
 				}
 			}
 		case *ast.SwitchStmt:
+			if modeSwitchExcludesLightDark(x, isMode, syntaxModeLabel) {
+				count++
+			}
 			if x.Tag != nil && isMode(x.Tag) {
 				for _, stmt := range x.Body.List {
 					cc, ok := stmt.(*ast.CaseClause)
@@ -530,6 +649,7 @@ func rawBlackModeRefs(f productionFile, root ast.Node) int {
 		}
 		return true
 	})
+	count += modeExprExcludesLightDark(root, isMode, syntaxModeLabel)
 	return count
 }
 

@@ -4,7 +4,6 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
-	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/searchmatch"
@@ -287,9 +286,8 @@ func (d *paletteDialog) renderOption(id string, choose func(string)) {
 		s.BorderWidth(1),
 		paintutil.ControlRadius(tok),
 		s.BorderColor(func() s.Color {
-			t := tok.Get()
-			if selected.Get() && !overlay.IsOLEDStrokeOverlay(t) {
-				return t.Selection.Border
+			if selected.Get() {
+				return tok.Get().OptionSelectionBorder()
 			}
 			return rowSurface().Border
 		}),

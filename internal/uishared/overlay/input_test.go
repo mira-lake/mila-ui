@@ -933,33 +933,3 @@ func TestPreeditSharedHubTracksOnlyFocusedField(t *testing.T) {
 	}
 	internaltest.AssertClean(t, tt)
 }
-
-func TestIsOLEDStrokeOverlay(t *testing.T) {
-	lightStroke := *theme.Resolve(theme.AppearanceLight, false)
-	lightStroke.Traits.StrokeElevation = true
-	darkStroke := *theme.Resolve(theme.AppearanceDark, false)
-	darkStroke.Traits.StrokeElevation = true
-	blackNoStroke := *theme.Resolve(theme.AppearanceBlack, false)
-	blackNoStroke.Traits.StrokeElevation = false
-	zeroStroke := &theme.Tokens{Traits: theme.AppearanceTraits{StrokeElevation: true}}
-
-	for _, tc := range []struct {
-		name string
-		tok  *theme.Tokens
-		want bool
-	}{
-		{"nil", nil, false},
-		{"light", theme.Resolve(theme.AppearanceLight, false), false},
-		{"dark", theme.Resolve(theme.AppearanceDark, false), false},
-		{"black", theme.Resolve(theme.AppearanceBlack, false), true},
-		{"black-hc", theme.Resolve(theme.AppearanceBlack, true), true},
-		{"light-stroke-elevation", &lightStroke, false},
-		{"dark-stroke-elevation", &darkStroke, false},
-		{"black-no-stroke", &blackNoStroke, false},
-		{"zero-mode-stroke", zeroStroke, false},
-	} {
-		if got := IsOLEDStrokeOverlay(tc.tok); got != tc.want {
-			t.Errorf("IsOLEDStrokeOverlay(%s) = %t, want %t", tc.name, got, tc.want)
-		}
-	}
-}

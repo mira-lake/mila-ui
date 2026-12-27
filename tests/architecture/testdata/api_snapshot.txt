@@ -7314,6 +7314,7 @@ pkg ui/theme
     method (Tokens) FloatingCardStyle() style.Attr
     method (Tokens) FloatingElevationStyle() style.Attr
     method (Tokens) FloatingFillFor(bg style.Color) style.Color
+    method (Tokens) FloatingFrameBorder() style.Color
     method (Tokens) FloatingMaterial() ui.Material
     method (Tokens) FloatingMaterialFor(bg style.Color) ui.Material
     method (Tokens) FloatingStyle() style.Attr
@@ -7327,6 +7328,7 @@ pkg ui/theme
     method (Tokens) OLEDFrameBorder(state OLEDFrameState) style.Color
     method (Tokens) OLEDFrameStyle(radius float32, state OLEDFrameState) style.Attr
     method (Tokens) OpaqueFloating() bool
+    method (Tokens) OptionSelectionBorder() style.Color
     method (Tokens) PaintFocusRing(p *ui.Painter, r ui.Rect, radius float32, invalid bool)
     method (Tokens) PaintSelectionMark(p *ui.Painter, r ui.Rect, dir ui.Direction)
     method (Tokens) PaintedFocusColors(invalid bool) (ring style.Color, halo style.Color)
