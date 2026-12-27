@@ -170,8 +170,8 @@ type readerParagraphs struct {
 }
 
 type draftAnchorEntry struct {
-	el   ui.Element
-	gate *overlay.AvailabilityGate
+	el     ui.Element
+	inView ui.Reader[bool]
 }
 
 type pointerGesture struct {
@@ -339,13 +339,13 @@ func mountReaderState(d readerStateDeps) {
 	}
 
 	var draftAnchors map[int]draftAnchorEntry
-	var registerAnchor func(paraIdx int, el ui.Element)
+	var registerAnchor func(paraIdx int, el ui.Element, inView ui.Reader[bool])
 	var unregisterAnchor func(paraIdx int, el ui.Element)
 	if !d.embedded {
 		draftAnchors = make(map[int]draftAnchorEntry)
-		registerAnchor = func(paraIdx int, el ui.Element) {
+		registerAnchor = func(paraIdx int, el ui.Element, inView ui.Reader[bool]) {
 			if el.Valid() {
-				draftAnchors[paraIdx] = draftAnchorEntry{el: el, gate: overlay.TrackAvailability(el, nil, nil)}
+				draftAnchors[paraIdx] = draftAnchorEntry{el: el, inView: inView}
 			} else {
 				delete(draftAnchors, paraIdx)
 			}
@@ -505,8 +505,8 @@ func mountReaderState(d readerStateDeps) {
 			if !entry.el.Valid() {
 				return false
 			}
-			if entry.gate != nil {
-				return entry.gate.Peek().InView
+			if entry.inView != nil {
+				return entry.inView.Peek()
 			}
 			return d.gate.Peek().CanAct()
 		}

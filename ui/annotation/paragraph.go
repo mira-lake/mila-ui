@@ -316,7 +316,7 @@ type readerParaDeps struct {
 	onTab            func() bool
 	onPointerUp      func()
 	readerIDs        map[uint64]string
-	registerAnchor   func(paraIdx int, el ui.Element)
+	registerAnchor   func(paraIdx int, el ui.Element, inView ui.Reader[bool])
 	unregisterAnchor func(paraIdx int, el ui.Element)
 }
 
@@ -427,6 +427,7 @@ func mountReaderParagraph(d readerParaDeps, paraID string, index int) {
 		textEl        ui.Element
 		anchorOverlay ui.Element
 		draftAnchorEl ui.Element
+		draftInView   ui.Reader[bool]
 		placer        *draftAnchorPlacer
 	)
 	ui.OnCleanup(func() {
@@ -435,6 +436,7 @@ func mountReaderParagraph(d readerParaDeps, paraID string, index int) {
 		textEl = ui.Element{}
 		anchorOverlay = ui.Element{}
 		draftAnchorEl = ui.Element{}
+		draftInView = nil
 		if placer != nil {
 			placer.anchorEl = ui.Element{}
 		}
@@ -497,6 +499,7 @@ func mountReaderParagraph(d readerParaDeps, paraID string, index int) {
 						PassThrough(true).
 						IgnoreInput(true).
 						AccessHidden(true)
+					draftInView = draftAnchorEl.InView(ui.InViewOptions{})
 					placer.anchorEl = draftAnchorEl
 				})
 			}
@@ -569,7 +572,7 @@ func mountReaderParagraph(d readerParaDeps, paraID string, index int) {
 		// and relayout Placer whenever draft geometry changes.
 		if !d.embedded && draftAnchorEl.Valid() {
 			if d.registerAnchor != nil {
-				d.registerAnchor(index, draftAnchorEl)
+				d.registerAnchor(index, draftAnchorEl, draftInView)
 			}
 			ui.OnCleanup(func() {
 				if d.unregisterAnchor != nil {
