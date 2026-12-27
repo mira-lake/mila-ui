@@ -76,6 +76,7 @@ func TestLaunchCanvasRestingSlotsCenteredAndIdle(t *testing.T) {
 	if tt.HasText("Active session body") {
 		t.Fatal("SessionView must not render while Active is false")
 	}
+	tt.Frame() // Commit the initial availability snapshot.
 	if tt.FrameRequested() {
 		t.Fatal("resting LaunchCanvas must request zero idle animation frames")
 	}
@@ -211,6 +212,7 @@ func TestLaunchCanvasFullCanvasDissolveAllStylesAndModes(t *testing.T) {
 					})
 				}, 1000, 720)
 
+				tt.Frame()
 				if tt.FrameRequested() {
 					t.Fatal("resting launch canvas must be idle")
 				}
@@ -396,6 +398,7 @@ func TestLaunchCanvasReduceMotionAndInitialActive(t *testing.T) {
 			}).Key("init-active")
 		})
 	}, 640, 400)
+	ttInit.Frame()
 	if ttInit.FrameRequested() || initEnded != 0 {
 		t.Fatalf("initial Active=true: pending=%v ended=%d, want false and 0", ttInit.FrameRequested(), initEnded)
 	}
@@ -549,6 +552,7 @@ func TestLaunchCanvasResetCloseAndUnmountLifecycle(t *testing.T) {
 	active.Set(false)
 	mounted.Set(true)
 	tt.Frame()
+	tt.Frame()
 	if !tt.HasText("Fresh Launch") || tt.FrameRequested() {
 		t.Fatalf("remount after Close failed: texts=%v pending=%v", tt.Texts(), tt.FrameRequested())
 	}
@@ -623,10 +627,15 @@ func TestLaunchCanvasExitPreservesSurfaceIdentityAndDeferredNotify(t *testing.T)
 	// Disable ancestor mid-exit -> settles silently and holds OnTransitionEnd until re-enabled.
 	disabled.Set(true)
 	tt.Frame()
+	tt.Frame()
+	if tt.FrameRequested() {
+		t.Fatal("disabled launch canvas kept requesting frames")
+	}
 	if ended != 0 {
 		t.Fatalf("OnTransitionEnd must not fire while ancestor disabled, got %d", ended)
 	}
 	disabled.Set(false)
+	tt.Frame()
 	tt.Frame()
 	if ended != 1 || tt.FrameRequested() {
 		t.Fatalf("after re-enable: ended=%d pending=%v, want 1 and false", ended, tt.FrameRequested())
