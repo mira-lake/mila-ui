@@ -658,7 +658,7 @@ func mountValueBarCell(readVal func() float64, valDyn bool, initVal float64, o V
 							sys := c.TextSystem()
 							var textGen uint64
 							if sys != nil {
-								textGen = sys.Generation()
+								textGen = sys.Generation() + sys.FontGeneration()
 							}
 							shapeKey := textShapeKey{
 								text:    displayText,

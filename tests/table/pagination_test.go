@@ -901,6 +901,10 @@ func TestPageNavMotionRestartsFromRest(t *testing.T) {
 				h.SetPreferences(ui.Preferences{})
 			}
 			h.Frame()
+			if h.Animating() || h.Timers() != 0 {
+				t.Fatal("obsolete page motion resumed")
+			}
+			h.Frame()
 			if tableFrameActive(h) || !reflect.DeepEqual(pageNumerals(h.Texts()), []string{"5", "6", "7", "8", "9"}) {
 				t.Fatalf("restart replayed old motion: active=%v texts=%v", tableFrameActive(h), h.Texts())
 			}
@@ -978,6 +982,10 @@ func TestPageNavInitiallyInvisibleDoesNotAnimate(t *testing.T) {
 				h.Animating(), h.FrameRequested(), h.Timers())
 		}
 		hidden.Set(false)
+		h.Frame()
+		if h.Animating() || h.Timers() != 0 {
+			t.Fatal("obsolete page motion resumed")
+		}
 		h.Frame()
 		if tableFrameActive(h) {
 			t.Fatal("revealing initially hidden PageNav replayed obsolete motion")

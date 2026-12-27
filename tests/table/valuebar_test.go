@@ -5,6 +5,8 @@ import (
 	"image"
 	"image/color"
 	"math"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"testing"
@@ -89,29 +91,10 @@ func cloneRectPixels(img *image.RGBA, rect ui.Rect) []color.RGBA {
 }
 
 func countTintedPixels(h *testkit.Harness, rect ui.Rect, bg s.Color) int {
-	img := h.Image()
-	b := img.Bounds()
-	x0 := max(b.Min.X, int(math.Floor(float64(rect.X)))+1)
-	x1 := min(b.Max.X, int(math.Ceil(float64(rect.X+rect.W)))-1)
-	barH := min(rect.H-2, float32(16))
-	if barH <= 2 {
-		return 0
-	}
-	barTop := rect.Y + (rect.H-barH)/2
-	insetY := min(3, max(1, int(barH/4)))
-	yTop := min(b.Max.Y-1, max(b.Min.Y, int(math.Floor(float64(barTop)))+insetY))
-	yMid := min(b.Max.Y-1, max(b.Min.Y, int(math.Floor(float64(rect.Y+rect.H/2)))))
-	yBot := min(b.Max.Y-1, max(b.Min.Y, int(math.Floor(float64(barTop+barH)))-1-insetY))
-	base := color.RGBA{R: bg.R, G: bg.G, B: bg.B, A: bg.A}
-	count := 0
-	for x := x0; x < x1; x++ {
-		cTop := img.RGBAAt(x, yTop)
-		cMid := img.RGBAAt(x, yMid)
-		cBot := img.RGBAAt(x, yBot)
-		if pixelRGBDiff(cMid, base) >= 8 && pixelRGBDiff(cTop, cMid) <= 2 && pixelRGBDiff(cBot, cMid) <= 2 {
-			count++
-		}
-	}
+	// Skip the outermost column on each side of the cell.
+	rect.X++
+	rect.W -= 2
+	_, _, count := barHorizontalSpan(h.Image(), rect, bg)
 	return count
 }
 
@@ -1415,7 +1398,8 @@ func barHorizontalSpan(img *image.RGBA, rect ui.Rect, bg s.Color) (minX, maxX, c
 		return x1, -1, 0
 	}
 	barTop := rect.Y + (rect.H-barH)/2
-	insetY := min(3, max(1, int(barH/4)))
+	// Sample near the bar edges, beyond the vertical stems of the readout.
+	const insetY = 1
 	yTop := min(b.Max.Y-1, max(b.Min.Y, int(math.Floor(float64(barTop)))+insetY))
 	yMid := min(b.Max.Y-1, max(b.Min.Y, int(math.Floor(float64(rect.Y+rect.H/2)))))
 	yBot := min(b.Max.Y-1, max(b.Min.Y, int(math.Floor(float64(barTop+barH)))-1-insetY))
@@ -1772,5 +1756,44 @@ func TestValueBarCellOverflowAndAscendingColumnStability(t *testing.T) {
 	}
 	if math.Abs(float64(tinyMax-fullMax)) > 1 {
 		t.Fatalf("ascending row order shifted bar baseline: tinyMax=%d fullMax=%d", tinyMax, fullMax)
+	}
+}
+
+func TestValueBarReadoutRefreshesAfterFontRegistration(t *testing.T) {
+	const family = "ValueBarReadoutFont"
+	const text = "123456789.00"
+	th := theme.NewAppearance(theme.AppearanceOptions{}).Theme
+	th.Font = family
+	mount := func() *testkit.Harness {
+		return testkit.New(t, func() {
+			ui.Themed(th).Style(s.Width(72)).Children(func() {
+				table.ValueBarCell(123456789, table.ValueBarOptions{
+					Scale: func() float64 { return 0 }, Text: prop.Str(text),
+					EntranceKey: prop.Str("start"), FormatValue: func(float64) string { return text },
+				}).Label("value")
+			})
+		}, testkit.WithSize(120, 80), testkit.WithoutTheme())
+	}
+	h := mount()
+	h.SettleFrames(2)
+	cell := mustAccessBounds(t, h, "value")
+	before := cloneRectPixels(h.Image(), cell)
+	data, err := os.ReadFile(filepath.Join("..", "..", "internal", "galleryfont", "assets", "geist.ttf"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ui.RegisterFont(data, family); err != nil {
+		t.Fatal(err)
+	}
+	h.SetScale(1)
+	h.Frame()
+	fresh := mount()
+	fresh.SettleFrames(2)
+	want := cloneRectPixels(fresh.Image(), cell)
+	if slices.Equal(before, want) {
+		t.Skip("registered font matches the fallback")
+	}
+	if !slices.Equal(cloneRectPixels(h.Image(), cell), want) {
+		t.Fatal("animated readout retained stale glyphs after font registration")
 	}
 }

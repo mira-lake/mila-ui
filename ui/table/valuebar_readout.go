@@ -256,7 +256,7 @@ func sampleValueBarMeasureEnv(c *ui.Context, tok *theme.Tokens, locale string, z
 	var textGen uint64
 	if c != nil {
 		if sys := c.TextSystem(); sys != nil {
-			textGen = sys.Generation()
+			textGen = sys.Generation() + sys.FontGeneration()
 		}
 	}
 	var size float32 = 14

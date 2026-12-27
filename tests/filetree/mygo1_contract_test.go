@@ -375,20 +375,24 @@ func TestFileTreeDeepChainBoundedAtMaxDepth(t *testing.T) {
 	if st.IsDirectory(st.Item(chain[maxDepth])) {
 		t.Fatal("depth-257 node should be pruned beyond max depth 256")
 	}
+	hasRow := func(name string) bool {
+		_, ok := h.AccessByRole(ui.RoleTreeItem, name)
+		return ok
+	}
 	st.SetQuery("dir_0256")
 	st.Reveal(lastValid)
 	h.Frame()
-	if !h.HasText("dir_0256") {
+	if !hasRow("dir_0256") {
 		t.Fatal("last valid depth-256 node missing in search")
 	}
 	st.SetQuery("dir_0257")
 	h.Frame()
-	if h.HasText("dir_0257") || h.HasText("dir_0001") {
+	if hasRow("dir_0257") || hasRow("dir_0001") {
 		t.Fatal("depth-257 node should be pruned beyond max depth 256")
 	}
 	st.SetQuery("dir_2048")
 	h.Frame()
-	if h.HasText("dir_2048") || h.HasText("dir_0001") {
+	if hasRow("dir_2048") || hasRow("dir_0001") {
 		t.Fatal("depth-2048 node should be pruned beyond max depth 256")
 	}
 

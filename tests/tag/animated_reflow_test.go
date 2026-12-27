@@ -24,7 +24,8 @@ func scrollingTags(t *testing.T, initial []string, reduced bool) (*testkit.Harne
 	selected := ui.NewSignalFunc(initial, slices.Equal)
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Size(620, 320), s.Overflow(s.Scroll)).Children(func() {
-			ui.Column().Style(s.Width(576), s.NoShrink(true), s.Padding(0, 0, 320, 0)).Children(func() {
+			// Leave space for Diff Review beside Test Runner before the transfer.
+			ui.Column().Style(s.Width(600), s.NoShrink(true), s.Padding(0, 0, 320, 0)).Children(func() {
 				tag.AnimatedTags(selected, items, tag.AnimatedTagsOptions{})
 			})
 		})
@@ -129,7 +130,11 @@ func TestAnimatedTagsRepeatAfterScroll(t *testing.T) {
 			if !reduced {
 				tt.Advance(theme.DurationNormal)
 			}
-			tt.Scroll(at, 0, 34)
+			neighbor := tt.MustAccessByRole(ui.RoleButton, "Add "+longReflowLabel).Bounds
+			if neighbor.Y <= at.Y {
+				t.Fatalf("expected a lower row before scrolling: %v", neighbor)
+			}
+			tt.Scroll(at, 0, neighbor.Center().Y-at.Y)
 			if b := tt.MustAccessByRole(ui.RoleButton, "Add "+longReflowLabel).Bounds; !b.Contains(at) {
 				t.Fatalf("scroll did not move neighbor %v under %v", b, at)
 			}
