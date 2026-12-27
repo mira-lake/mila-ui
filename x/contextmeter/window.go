@@ -889,7 +889,7 @@ func (cc *compactionController) attachReceiptSemantics(c *ui.Context, el ui.Elem
 		}
 		return i18n.TextFor(i18n.ResolveLocaleIn(c), "windowLastCompaction", map[string]any{"receipt": contextWindowReceiptText(c, last)})
 	}
-	el.Description(receiptFn).Tooltip(receiptFn)
+	el.Tooltip(receiptFn)
 	ui.Watch(func() bool {
 		rec := cc.lastReceiptSig.Get()
 		return rec != nil && rec.phase != metercore.CompactionIdle

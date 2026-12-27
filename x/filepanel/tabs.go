@@ -156,6 +156,7 @@ func renderFilesRow1Header(
 	snapReader ui.Reader[*filesViewSnap],
 	panelLabel prop.Text,
 	toolsReader ui.Reader[*editorTools],
+	gate *overlay.AvailabilityGate,
 	o Options,
 ) {
 	c := ui.Current()
@@ -321,7 +322,7 @@ func renderFilesRow1Header(
 					})
 
 					ui.Show(hasOverflow, func() {
-						renderFilesTabOverflow(state, o, stripSnap, closable)
+						renderFilesTabOverflow(state, o, stripSnap, stripGate, closable)
 					})
 				})
 			}, func() {
@@ -347,7 +348,7 @@ func renderFilesRow1Header(
 				})
 			})
 			renderFilesTreeToggleButton(state, prefs, snapReader, o.OnPrefsChange)
-			renderFilesOptionsMenu(state, prefs, snapReader, o)
+			renderFilesOptionsMenu(state, prefs, snapReader, gate, o)
 		})
 	})
 }
@@ -626,16 +627,12 @@ func renderFilesTabOverflow(
 	state *State,
 	o Options,
 	stripSnap ui.Reader[*filesTabStripSnap],
+	gate *overlay.AvailabilityGate,
 	closable bool,
 ) {
 	c := ui.Current()
 	tokens := theme.TokensOf()
-	openSig := state.updates.BindBool(&state.overflowMenuOpen)
-	readers.WatchBool(c.WindowHidden().Get, func(hidden, _ bool) {
-		if hidden {
-			openSig.Set(false)
-		}
-	})
+	openSig := state.bindMenuOpen(&state.overflowMenuOpen, gate)
 	overflowLabel := i18n.Live(c, "threadPanelFilesAllOpenTabs")
 	anchor := panelchrome.BindClick(button.IconButton(overflowLabel, icons.ChevronDown(), button.Style{
 		Variant:  button.Quiet,

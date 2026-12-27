@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/panelchrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -12,19 +13,25 @@ import (
 	"github.com/mira-lake/mila-ui/ui/menu"
 )
 
+func (state *State) bindMenuOpen(field *bool, gate *overlay.AvailabilityGate) *ui.Signal[bool] {
+	open := state.updates.BindBool(field)
+	readers.WatchBool(func() bool { return gate.Get().Hidden }, func(hidden, _ bool) {
+		if hidden {
+			open.Set(false)
+		}
+	})
+	return open
+}
+
 func renderFilesOptionsMenu(
 	state *State,
 	prefs *Prefs,
 	snapReader ui.Reader[*filesViewSnap],
+	gate *overlay.AvailabilityGate,
 	o Options,
 ) {
 	c := ui.Current()
-	openSig := state.updates.BindBool(&state.optionsMenuOpen)
-	readers.WatchBool(c.WindowHidden().Get, func(hidden, _ bool) {
-		if hidden {
-			openSig.Set(false)
-		}
-	})
+	openSig := state.bindMenuOpen(&state.optionsMenuOpen, gate)
 
 	groups := func() []menu.MenuGroup {
 		_ = c.Locale()

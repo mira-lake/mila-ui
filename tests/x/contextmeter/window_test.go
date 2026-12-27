@@ -362,6 +362,9 @@ func TestContextWindowReceiptAndConservedReadouts(t *testing.T) {
 	if !tt.HasText("122.0k") || !tt.HasText("325.0k 可用") {
 		t.Fatal("receipt did not update actual snapshot")
 	}
+	if info, ok := tt.AccessNamed("325.0k 可用"); !ok || info.Description != "上次压缩：已释放 1.0k" {
+		t.Errorf("available capacity description = %q, want a single release receipt", info.Description)
+	}
 	if _, ok := tt.AccessByRole(ui.RoleStatus, "已释放 1.0k"); !ok {
 		t.Fatal("release was inferred from the total instead of the receipt")
 	}

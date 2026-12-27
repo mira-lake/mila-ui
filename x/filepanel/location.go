@@ -7,6 +7,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/markdowneditor"
@@ -68,6 +69,7 @@ type fileRevealState struct {
 	forceSource, forcedMarkdown bool
 
 	hostGen    uint64
+	gate       *overlay.AvailabilityGate
 	c          *ui.Context
 	tokens     ui.Reader[*theme.Tokens]
 	reduced    ui.Reader[bool]
@@ -76,14 +78,14 @@ type fileRevealState struct {
 	cancelTick func()
 }
 
-func (r *fileRevealState) bindHost(c *ui.Context, tokens ui.Reader[*theme.Tokens]) {
+func (r *fileRevealState) bindHost(c *ui.Context, tokens ui.Reader[*theme.Tokens], gate *overlay.AvailabilityGate) {
 	r.clearHighlight()
 	r.hostGen++
 	gen := r.hostGen
-	r.c, r.tokens = c, tokens
+	r.c, r.tokens, r.gate = c, tokens, gate
 	r.reduced = motion.Reduced()
 	r.pace = motion.PaceOf(motion.CadenceInteractive)
-	readers.WatchBool(c.WindowHidden().Get, func(hidden, _ bool) {
+	readers.WatchBool(func() bool { return gate.Get().Hidden }, func(hidden, _ bool) {
 		if r.hostGen == gen && hidden {
 			r.clearHighlight()
 		}
@@ -101,7 +103,7 @@ func (r *fileRevealState) bindHost(c *ui.Context, tokens ui.Reader[*theme.Tokens
 	ui.OnCleanup(func() {
 		if r.hostGen == gen {
 			r.clearHighlight()
-			r.c, r.tokens, r.reduced, r.pace = nil, nil, nil, nil
+			r.c, r.tokens, r.reduced, r.pace, r.gate = nil, nil, nil, nil, nil
 		}
 	})
 }
@@ -250,7 +252,7 @@ func (r *fileRevealState) clearHighlight() {
 
 func (r *fileRevealState) startHighlight(st *editor.State, first, last int, mode codeblock.CodeColorMode) {
 	r.clearHighlight()
-	if r.c == nil || r.c.WindowHidden().Peek() {
+	if r.c == nil || r.gate.Peek().Hidden {
 		return
 	}
 	h := &fileRevealHighlight{
@@ -299,7 +301,7 @@ func (r *fileRevealState) scheduleTick(h *fileRevealHighlight, delay time.Durati
 		}
 		elapsed := r.c.Now().Sub(h.start)
 		total := fileRevealTiming.hold + fileRevealTiming.fade
-		if h.reduced || elapsed >= total || r.c.WindowHidden().Peek() || r.reduced.Peek() {
+		if h.reduced || elapsed >= total || r.gate.Peek().Hidden || r.reduced.Peek() {
 			r.clearHighlight()
 			return
 		}

@@ -8,6 +8,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/markdowneditor"
 )
@@ -44,9 +45,6 @@ func (t *saveTimer) schedule(c *ui.Context, delay time.Duration, fn func()) {
 	t.stop()
 	t.gen++
 	gen := t.gen
-	if c.WindowHidden().Peek() {
-		return
-	}
 	t.cancel = c.After(delay, func() {
 		if t.gen != gen {
 			return
@@ -66,10 +64,20 @@ type pendingSaves struct {
 // savePipeline shares debounced auto-save deadline tracking, scheduling, and
 // pause/cancel semantics between Panel and View.
 type savePipeline struct {
+	gate         *overlay.AvailabilityGate
 	timer        saveTimer
 	target       docSyncKey
 	due          time.Time
 	lastAutoSave bool
+}
+
+func (p *savePipeline) bindHost(gate *overlay.AvailabilityGate) {
+	p.gate = gate
+	ui.OnCleanup(func() {
+		if p.gate == gate {
+			p.gate = nil
+		}
+	})
 }
 
 func (p *savePipeline) activeTarget() bool {
@@ -97,7 +105,7 @@ func (p *savePipeline) cancelAutoSave() {
 // scheduleAutoSave arms a fresh debounced auto-save deadline for key when
 // editing is active, auto-save is enabled, and the document is dirty.
 func (p *savePipeline) scheduleAutoSave(c *ui.Context, key docSyncKey, enabled, canSave, dirty, inputPending bool, refresh func()) {
-	if c == nil || c.WindowHidden().Peek() || inputPending || !enabled || !canSave || key.path == "" || !dirty {
+	if c == nil || p.gate == nil || p.gate.Peek().Hidden || inputPending || !enabled || !canSave || key.path == "" || !dirty {
 		p.cancelAutoSave()
 		return
 	}
@@ -119,7 +127,7 @@ func (p *savePipeline) updateAutoSave(c *ui.Context, key docSyncKey, dirty, requ
 	if p.target != key {
 		return false
 	}
-	if c == nil || c.WindowHidden().Peek() || inputPending {
+	if c == nil || p.gate == nil || p.gate.Peek().Hidden || inputPending {
 		p.pauseAutoSave()
 		return false
 	}

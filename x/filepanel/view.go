@@ -637,7 +637,6 @@ func View(state *ViewState, doc *ui.Signal[*Document], o ViewOptions) ui.Element
 	tokens := theme.TokensOf()
 	retain := o.RetainOnUnmount
 	owner := mount.Bind(state, func(s *ViewState) { s.unmount(retain) })
-	state.reveal.bindHost(c, tokens)
 
 	prefs := o.Prefs
 	if prefs == nil {
@@ -690,6 +689,8 @@ func View(state *ViewState, doc *ui.Signal[*Document], o ViewOptions) ui.Element
 
 	root := panelchrome.PanelFrame()
 	gate := overlay.TrackAvailability(root, nil, nil)
+	state.reveal.bindHost(c, tokens, gate)
+	state.save.bindHost(gate)
 	// Observe a mark while a revision or save is waiting. The input method
 	// can clear its mark just before delivering committed text in the same
 	// event. Let the editor finish that edit before retrying the revision.

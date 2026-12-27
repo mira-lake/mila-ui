@@ -376,7 +376,7 @@ func renderFileViewStandard(
 				panelchrome.BindClick(button.IconButton(undoLabel, icons.Undo2(), button.Style{
 					Variant: button.Quiet,
 					Size:    button.Compact,
-				}).Disabled(func() bool { return !canUndoState.Get() }).Key("code-undo").KeepFocus().Tooltip(undoTip).Description(undoTip).
+				}).Disabled(func() bool { return !canUndoState.Get() }).Key("code-undo").KeepFocus().Tooltip(undoTip).
 					KeyShortcuts(ui.Cmd, ui.KeyZ), func() {
 					defer state.Refresh()
 					if !state.Code.Run(editor.Undo) && state.Code.Buffer != nil {
@@ -388,7 +388,7 @@ func renderFileViewStandard(
 				panelchrome.BindClick(button.IconButton(redoLabel, icons.Redo2(), button.Style{
 					Variant: button.Quiet,
 					Size:    button.Compact,
-				}).Disabled(func() bool { return !canRedoState.Get() }).Key("code-redo").KeepFocus().Tooltip(redoTip).Description(redoTip).
+				}).Disabled(func() bool { return !canRedoState.Get() }).Key("code-redo").KeepFocus().Tooltip(redoTip).
 					KeyShortcuts(ui.Cmd|ui.Shift, ui.KeyZ), func() {
 					defer state.Refresh()
 					if !state.Code.Run(editor.Redo) && state.Code.Buffer != nil {
@@ -410,7 +410,7 @@ func renderFileViewStandard(
 					panelchrome.BindClick(button.IconButton(saveLabel, icons.Save(), button.Style{
 						Variant: button.Primary,
 						Size:    button.Compact,
-					}).Key("save-code").KeepFocus().Tooltip(saveTip).Description(saveTip).
+					}).Key("save-code").KeepFocus().Tooltip(saveTip).
 						KeyShortcuts(ui.Cmd, ui.KeyS), saveCode)
 				})
 			}

@@ -86,7 +86,6 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 		st.Reset()
 		codechrome.ReleaseDetachedMark(&st.Code)
 	})
-	state.reveal.bindHost(c, theme.TokensOf())
 	// Rich text can unmark before it applies the committed text in the
 	// same event. Wait for that edit before switching to the source.
 	if data != nil {
@@ -117,6 +116,8 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 		Label(panelLabel)
 	_, disabledNow := mount.ObserveHostDisabled(root)
 	gate := overlay.TrackAvailability(root, readers.FlagOf(disabledNow), nil)
+	state.reveal.bindHost(c, theme.TokensOf(), gate)
+	state.save.bindHost(gate)
 	ui.OnCleanup(func() {
 		if state.rootHandle == root {
 			state.rootHandle = ui.Element{}
@@ -417,9 +418,9 @@ func Panel(state *State, data *ui.Signal[*Data], o Options) ui.Element {
 	})
 
 	return root.Children(func() {
-		renderFilesRow1Header(state, prefs, snapMemo, panelLabel, toolsMemo, o)
+		renderFilesRow1Header(state, prefs, snapMemo, panelLabel, toolsMemo, gate, o)
 		ui.Show(func() bool { return snapMemo.Get().showRow2 }, func() {
-			renderFilesRow2Header(state, prefs, snapMemo, toolsMemo, o)
+			renderFilesRow2Header(state, prefs, snapMemo, toolsMemo, gate, o)
 		})
 		ui.Box().Key("body-stage").Style(s.Width(s.Fill), s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Overflow(s.Clip)).Children(func() {
 			mount.KeyedInt(func() int {

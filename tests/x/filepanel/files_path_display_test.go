@@ -41,10 +41,12 @@ func TestFilesPanelHeaderRelativePathAndTruncation(t *testing.T) {
 	for _, mc := range modes {
 		for _, locale := range []string{"en", "zh-Hans"} {
 			t.Run(mc.name+"-"+locale, func(t *testing.T) {
+				copyPath, copiedHint := "Copy path", "Copied"
 				copyMenu := "Copy"
 				copyRel := "Relative Path"
 				openInTab := "Open in Tab"
 				if locale == "zh-Hans" {
+					copyPath, copiedHint = "复制路径", "已复制"
 					copyMenu = "复制"
 					copyRel = "相对路径"
 					openInTab = "标签页打开"
@@ -92,13 +94,16 @@ func TestFilesPanelHeaderRelativePathAndTruncation(t *testing.T) {
 				if !ok {
 					t.Fatalf("header path button lost full accessible name %q; access=%v", alphaFull, formatAccess(tt))
 				}
-				if !strings.Contains(pathBtn.Description, alphaFull) {
-					t.Fatalf("header path tooltip/description missing full path %q: got %q", alphaFull, pathBtn.Description)
+				if want := alphaFull + " — " + copyPath; pathBtn.Description != want {
+					t.Errorf("path description = %q, want %q", pathBtn.Description, want)
 				}
 
 				// Left-click copies the real absolute path.
 				tt.ClickAt(pathBtn.Bounds.Center())
 				tt.Frame()
+				if info, ok := tt.AccessByRole(ui.RoleButton, alphaFull); !ok || info.Description != copiedHint+": "+alphaFull {
+					t.Errorf("copied path description = %q, want one receipt and full path", info.Description)
+				}
 				if got := tt.Clipboard(); got != alphaFull {
 					t.Fatalf("left-click clipboard = %q, want %q", got, alphaFull)
 				}

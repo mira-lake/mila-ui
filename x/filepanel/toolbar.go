@@ -15,6 +15,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/panelchrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -51,6 +52,7 @@ func renderFilesRow2Header(
 	prefs *Prefs,
 	snapReader ui.Reader[*filesViewSnap],
 	toolsReader ui.Reader[*editorTools],
+	gate *overlay.AvailabilityGate,
 	o Options,
 ) {
 	c := ui.Current()
@@ -179,7 +181,7 @@ func renderFilesRow2Header(
 						}
 						return panelchrome.TextIn(c, "threadPanelCopyPath", nil)
 					}
-					pathBtn.Description(hint).Tooltip(func() string {
+					pathBtn.Tooltip(func() string {
 						if status.Get() == clipboard.Idle {
 							return fullPath + " — " + hint()
 						}
@@ -209,12 +211,7 @@ func renderFilesRow2Header(
 					}
 					return groups
 				}
-				pathMenuOpen := state.updates.BindBool(&state.pathMenuOpen)
-				readers.WatchBool(c.WindowHidden().Get, func(hidden, _ bool) {
-					if hidden {
-						pathMenuOpen.Set(false)
-					}
-				})
+				pathMenuOpen := state.bindMenuOpen(&state.pathMenuOpen, gate)
 				menu.ContextMenu(pathBtn, pathMenuOpen, pathGroups, menu.ContextMenuOptions{
 					Label: prop.Str(fullPath),
 					OnAction: func(id string) {
@@ -298,7 +295,7 @@ func renderFilesRow2Header(
 					panelchrome.BindClick(button.IconButton(undoLabel, icons.Undo2(), button.Style{
 						Variant: button.Quiet,
 						Size:    button.Compact,
-					}).Disabled(func() bool { return !toolsReader.Get().undo }).Key("code-undo").KeepFocus().Tooltip(undoTip).Description(undoTip).
+					}).Disabled(func() bool { return !toolsReader.Get().undo }).Key("code-undo").KeepFocus().Tooltip(undoTip).
 						KeyShortcuts(ui.Cmd, ui.KeyZ), func() {
 						defer state.Refresh()
 						if !state.Code.Run(editor.Undo) && state.Code.Buffer != nil {
@@ -312,7 +309,7 @@ func renderFilesRow2Header(
 					panelchrome.BindClick(button.IconButton(redoLabel, icons.Redo2(), button.Style{
 						Variant: button.Quiet,
 						Size:    button.Compact,
-					}).Disabled(func() bool { return !toolsReader.Get().redo }).Key("code-redo").KeepFocus().Tooltip(redoTip).Description(redoTip).
+					}).Disabled(func() bool { return !toolsReader.Get().redo }).Key("code-redo").KeepFocus().Tooltip(redoTip).
 						KeyShortcuts(ui.Cmd|ui.Shift, ui.KeyZ), func() {
 						defer state.Refresh()
 						if !state.Code.Run(editor.Redo) && state.Code.Buffer != nil {
@@ -333,7 +330,7 @@ func renderFilesRow2Header(
 					panelchrome.BindClick(button.IconButton(saveLabel, icons.Save(), button.Style{
 						Variant: button.Primary,
 						Size:    button.Compact,
-					}).Key("save-file").KeepFocus().Tooltip(saveTip).Description(saveTip).
+					}).Key("save-file").KeepFocus().Tooltip(saveTip).
 						KeyShortcuts(ui.Cmd, ui.KeyS), func() {
 						if !state.composing() && state.Code.Buffer != nil {
 							state.saveDocument(state.codeSyncedKey, state.Code.Buffer.String(), onSave)
@@ -480,7 +477,7 @@ func renderFilesMarkdownRow2Actions(
 	panelchrome.BindClick(button.IconButton(undoLabel, icons.Undo2(), button.Style{
 		Variant: button.Quiet,
 		Size:    button.Compact,
-	}).Disabled(func() bool { return !canUndo() }).Key("md-undo").KeepFocus().Tooltip(undoTip).Description(undoTip).
+	}).Disabled(func() bool { return !canUndo() }).Key("md-undo").KeepFocus().Tooltip(undoTip).
 		KeyShortcuts(ui.Cmd, ui.KeyZ), func() {
 		defer state.Refresh()
 		if !readOnly && ui.Untrack(func() bool { return state.Markdown.CanUndo() }) {
@@ -494,7 +491,7 @@ func renderFilesMarkdownRow2Actions(
 	panelchrome.BindClick(button.IconButton(redoLabel, icons.Redo2(), button.Style{
 		Variant: button.Quiet,
 		Size:    button.Compact,
-	}).Disabled(func() bool { return !canRedo() }).Key("md-redo").KeepFocus().Tooltip(redoTip).Description(redoTip).
+	}).Disabled(func() bool { return !canRedo() }).Key("md-redo").KeepFocus().Tooltip(redoTip).
 		KeyShortcuts(ui.Cmd|ui.Shift, ui.KeyZ), func() {
 		defer state.Refresh()
 		if !readOnly && ui.Untrack(func() bool { return state.Markdown.CanRedo() }) {
@@ -528,7 +525,7 @@ func renderFilesMarkdownRow2Actions(
 		panelchrome.BindClick(button.IconButton(saveLabel, icons.Save(), button.Style{
 			Variant: button.Primary,
 			Size:    button.Compact,
-		}).Key("md-save").KeepFocus().Tooltip(saveTip).Description(saveTip).
+		}).Key("md-save").KeepFocus().Tooltip(saveTip).
 			KeyShortcuts(ui.Cmd, ui.KeyS), func() {
 			defer state.Refresh()
 			if !readOnly && !state.composing() && ui.Untrack(func() bool { return state.Markdown.Dirty() }) {
