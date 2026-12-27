@@ -1,13 +1,12 @@
 package quotapool
 
 import (
-	"strings"
-
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -36,6 +35,7 @@ type cardSpec struct {
 }
 
 type detail struct {
+	accent              refreshColor
 	visible             ui.Reader[bool]
 	resetTip            *ui.Signal[uint64]
 	c                   *ui.Context
@@ -96,25 +96,30 @@ func buildCard(pool ui.Reader[Pool], spec cardSpec) ui.Element {
 	root := ui.Column()
 	poolDisabled := func() bool { return pool.Get().Disabled }
 
-	view := root.InView(ui.InViewOptions{})
 	var (
+		gate  *overlay.AvailabilityGate
 		h     *host
 		still ui.Reader[bool]
 	)
 	if spec.item == nil {
 		h = observeHost(root)
-		still = h.still(root, poolDisabled)
+		gate = h.gate
+		still = ui.NewMemo(func() bool {
+			a := gate.Get()
+			return a.Disabled || a.Inactive || a.Hidden || !a.InView || poolDisabled() || h.reduced.Get()
+		})
 	} else {
 		h = spec.item.rail.host
+		gate = overlay.TrackAvailability(root, nil, nil)
 		still = ui.NewMemo(func() bool {
-			return spec.stillOverride.Get() || poolDisabled() || !view.Get()
+			return spec.stillOverride.Get() || poolDisabled() || !gate.Get().InView
 		})
 	}
 
-	hidden := ui.Current().WindowHidden()
 	card := &detail{
 		visible: ui.NewMemo(func() bool {
-			return view.Get() && !hidden.Get() && (spec.item == nil || spec.item.rail.selected.Is(spec.item.id))
+			a := gate.Get()
+			return a.InView && !a.Hidden && (spec.item == nil || spec.item.rail.selected.Is(spec.item.id))
 		}),
 		resetTip:            ui.NewSignal(uint64(0)).OwnedWrite(),
 		c:                   ui.Current(),
@@ -131,6 +136,7 @@ func buildCard(pool ui.Reader[Pool], spec cardSpec) ui.Element {
 		item:                spec.item,
 	}
 
+	card.bindRefreshColor()
 	root.Style(s.MinWidth(0))
 	if spec.widthLive != nil {
 		root.Style(s.Width(func() s.Length { return s.Px(metercore.PositiveOr(spec.widthLive(), defaultCardWidth)) }))
@@ -154,49 +160,55 @@ func buildCard(pool ui.Reader[Pool], spec cardSpec) ui.Element {
 	root.Children(func() {
 		ui.Column().Disabled(poolDisabled).Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Shrink(1), s.Padding(14, 16), s.Gap(11)).Children(func() {
 			card.header()
-			if spec.maxHeightLive != nil {
-				mount.KeyedString(func() string {
-					id := pool.Get().ID
-					if metercore.PositiveOrZero(spec.maxHeightLive()) > 0 {
-						return "1:" + id
-					}
-					return "0:" + id
-				}, func(k string) {
-					if strings.HasPrefix(k, "1:") {
-						ui.ScrollView().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Shrink(1)).Scrollbars(false).Children(func() { card.groups() })
-					} else {
-						card.groups()
-					}
-				})
-			} else {
-				mount.KeyedString(func() string { return pool.Get().ID }, func(string) {
-					if staticMaxH > 0 {
-						ui.ScrollView().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Shrink(1)).Scrollbars(false).Children(func() { card.groups() })
-					} else {
-						card.groups()
-					}
-				})
-			}
-			card.footer()
+			// The rail always supplies a positive viewport bound.
+			mount.KeyedString(func() string { return pool.Get().ID }, func(string) {
+				if spec.maxHeightLive != nil || staticMaxH > 0 {
+					ui.ScrollView().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Shrink(1)).Scrollbars(false).Children(func() { card.groups() })
+				} else {
+					card.groups()
+				}
+			})
+			card.footer(root)
 		})
 	})
 	card.sweep(root)
 	return root
 }
 
-func (card *detail) footer() {
+func (card *detail) footer(root ui.Element) {
 	render := card.renderFooter
 	if render == nil {
 		return
 	}
+	if card.item == nil {
+		root.Role(ui.RoleGroup).TabStop(false).Label(func() string { return poolLabel(card.c, card.pool.Get()) })
+		paintutil.BindFocusRing(root, card.host.tokens, nil)
+	}
+	var footer ui.Element
 	mount.KeyedString(func() string { return card.pool.Get().ID }, func(id string) {
+		// DynamicOn would otherwise restore focus by child position, even if
+		// the new pool uses that position for a different action.
+		if card.item == nil && footer.Valid() && ui.Untrack(footer.FocusWithin) {
+			root.AutoFocus(ui.FocusOptions{PreventScroll: true, FocusVisible: true})
+		}
 		pool := &footerReader{src: card.pool, id: id}
 		ui.OnCleanup(func() { pool.src = nil })
-		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), s.Gap(11)).Children(func() {
+		footer = ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), s.Gap(11))
+		if card.item != nil {
+			card.item.rail.footer = footer
+		}
+		footer.Children(func() {
 			divider.Divider(divider.Options{Hairline: true, Decorative: true})
 			render(pool)
 		})
 	})
+}
+
+func poolLabel(c *ui.Context, p Pool) string {
+	if p.Label != "" {
+		return p.Label
+	}
+	return i18n.TextFor(i18n.ResolveLocaleIn(c), "quotaPoolLabel", nil)
 }
 
 func (card *detail) header() {
@@ -214,12 +226,7 @@ func (card *detail) header() {
 		})
 		ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(1)).Children(func() {
 			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(6)).Children(func() {
-				ui.Text(func() string {
-					if title := pool().Label; title != "" {
-						return title
-					}
-					return i18n.TextFor(i18n.ResolveLocaleIn(card.c), "quotaPoolLabel", nil)
-				}).Style(s.MinWidth(0), s.Shrink(1), s.SingleLine(true), s.Ellipsis("…"), paintutil.BodySize(tokens), s.FontWeight(600), s.LineHeight(1.25))
+				ui.Text(func() string { return poolLabel(card.c, pool()) }).Style(s.MinWidth(0), s.Shrink(1), s.SingleLine(true), s.Ellipsis("…"), paintutil.BodySize(tokens), s.FontWeight(600), s.LineHeight(1.25))
 				badge := func() string { return metercore.ShortBadgeText(pool().Badge) }
 				ui.Show(func() bool { return badge() != "" }, func() { tag.Tag(badge, tag.Options{Size: tag.Micro, Borderless: true}) })
 			})
@@ -245,7 +252,8 @@ func (card *detail) header() {
 				update := ui.Text(status).Label(status).Hidden(func() bool { return status() == "" }).Style(line, s.NoShrink(true), s.MaxWidth(s.Fill), s.FontWeight(500), s.FontFeatures("tnum"), s.TextColor(func() s.Color {
 					tok := tokens.Get()
 					if p := pool(); p.Refreshing {
-						return refreshAccentTone(tok, tok.Native.Resolve(p.Color))
+						card.accent.version.Get()
+						return card.accent.ink
 					}
 					return tok.Text.Secondary
 				}))

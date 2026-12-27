@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -82,7 +83,7 @@ func (card *detail) resetClock(groups ui.Reader[*occurrenceTable]) func() resetC
 	hasPrevW := false
 	readers.Watch(func() bool {
 		nextW = wakeup{next: readClock().next, tick: tick.Get()}
-		return hasPrevW && nextW.tick == prevW.tick && nextW.next.Equal(prevW.next)
+		return hasPrevW && nextW == prevW
 	}, func() {
 		w := nextW
 		prevW = nextW
@@ -139,7 +140,7 @@ func (card *detail) resetColumn(win func() Window, clock func() resetClock, mute
 
 func (card *detail) resetHint(btn ui.Element, label ui.Reader[string]) {
 	id := btn.ID()
-	inView := btn.InView(ui.InViewOptions{})
+	gate := overlay.TrackAvailability(btn, nil, nil)
 	// A tap ends with a pointer leave. Keep an activated hint until dismissal.
 	activated := false
 	dismiss := func() {
@@ -149,7 +150,7 @@ func (card *detail) resetHint(btn ui.Element, label ui.Reader[string]) {
 		}
 	}
 	show := func() {
-		if card.visible.Peek() && inView.Peek() && card.available() {
+		if card.visible.Peek() && gate.Peek().InView && card.available() {
 			card.resetTip.Set(id)
 		}
 	}
@@ -163,7 +164,7 @@ func (card *detail) resetHint(btn ui.Element, label ui.Reader[string]) {
 	}).OnPressOutside(dismiss)
 	// Tab can focus an offscreen button before the scroll view reveals it.
 	readers.WatchBool(func() bool {
-		return btn.FocusVisible() && inView.Get() && card.visible.Get()
+		return btn.FocusVisible() && gate.Get().InView && card.visible.Get()
 	}, func(focused, _ bool) {
 		if focused {
 			show()
@@ -180,7 +181,7 @@ func (card *detail) resetHint(btn ui.Element, label ui.Reader[string]) {
 		var mode DisplayMode
 		readers.Untrack(func() { mode = card.mode() })
 		readers.WatchBool(func() bool {
-			return !card.visible.Get() || !inView.Get() || card.host.disabled.Get() || card.pool.Get().Disabled || mode != card.mode()
+			return !card.visible.Get() || !gate.Get().InView || card.host.disabled.Get() || card.pool.Get().Disabled || mode != card.mode()
 		}, func(close, _ bool) {
 			if close {
 				dismiss()

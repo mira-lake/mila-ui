@@ -63,8 +63,9 @@ const (
 //
 // Provide unique, stable IDs for windows within a group so native transitions
 // stay bound across reorders; empty or duplicate IDs degrade safely to distinct
-// internal keys. WarnAt and DangerAt default to the owning Pool thresholds
-// (or DefaultWarnAt / DefaultDangerAt) when <= 0 or non-finite.
+// internal keys. Non-positive or non-finite thresholds inherit the corresponding
+// Pool value. The Pool normalization rules then apply, so a finite value
+// above 100 uses the default without inheriting.
 type Window struct {
 	// ID uniquely identifies the window within its group to preserve transitions across reorders.
 	ID string
@@ -89,9 +90,9 @@ type Window struct {
 	Meta string
 	// Color optionally overrides the healthy fill tint; a transparent color uses the pool's semantic tone.
 	Color s.Color
-	// WarnAt sets the remaining percentage threshold at or below which warning tone applies; <= 0 or non-finite inherits the pool threshold.
+	// WarnAt sets the remaining percentage threshold at or below which warning tone applies (see Window).
 	WarnAt float64
-	// DangerAt sets the remaining percentage threshold at or below which danger tone applies; <= 0 or non-finite inherits the pool threshold.
+	// DangerAt sets the remaining percentage threshold at or below which danger tone applies (see Window).
 	DangerAt float64
 }
 
@@ -117,8 +118,9 @@ type Group struct {
 // HasSecondary is true. Zero Color uses the quiet neutral smoked-glass palette
 // above WarnAt, warm amber at or below WarnAt, and coral red at or below
 // DangerAt; a non-transparent Color overrides the healthy fill tint. WarnAt and
-// DangerAt default to DefaultWarnAt (25) and DefaultDangerAt (10) when <= 0 or
-// non-finite.
+// DangerAt accept finite values in (0, 100]. Other values use DefaultWarnAt
+// (25) and DefaultDangerAt (10), respectively. The final danger threshold
+// is capped at the warning threshold.
 //
 // Provide a unique, stable ID for every Pool in a Rail so programmatic
 // selection ([RailState.Open]) and animation state stay attached across updates
@@ -126,7 +128,8 @@ type Group struct {
 //
 // Set Refreshing while the host is fetching fresh quota telemetry for this
 // pool; DetailCard displays a spinner and subtle top sweep while true and
-// stops animating immediately once cleared.
+// stops animating immediately once cleared. While Refreshing is true,
+// further refresh requests for this pool are suppressed.
 type Pool struct {
 	// ID uniquely identifies the pool across rail updates and programmatic selection.
 	ID string
@@ -150,9 +153,9 @@ type Pool struct {
 	Secondary float64
 	// SecondaryUnknown marks Secondary as unavailable when HasSecondary is true.
 	SecondaryUnknown bool
-	// WarnAt sets the remaining percentage threshold for warning tone; <= 0 or non-finite defaults to DefaultWarnAt.
+	// WarnAt sets the remaining percentage threshold for warning tone (see Pool).
 	WarnAt float64
-	// DangerAt sets the remaining percentage threshold for danger tone; <= 0 or non-finite defaults to DefaultDangerAt.
+	// DangerAt sets the remaining percentage threshold for danger tone (see Pool).
 	DangerAt float64
 	// Color optionally overrides the healthy primary liquid fill tint; transparent uses the neutral palette.
 	Color s.Color

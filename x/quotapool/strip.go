@@ -46,7 +46,10 @@ func (r *rail) strip() {
 	sc := ui.ScrollView().Key("quotapool-rail-scroll").Style(s.Width(s.Fill), s.Height(s.Fill), scrollStyle).Scrollbars(false)
 	// An unmounted host can queue a glide. Bind it once the window is active.
 	bound := false
-	readers.WatchBool(func() bool { return r.c.WindowActive().Get() && !r.c.WindowHidden().Get() }, func(active, _ bool) {
+	readers.WatchBool(func() bool {
+		a := r.host.gate.Get()
+		return !a.Inactive && !a.Hidden
+	}, func(active, _ bool) {
 		if active && !bound && sc.Valid() {
 			sc.TrackScroll(scroll)
 			bound = true
@@ -68,8 +71,7 @@ func (r *rail) strip() {
 					Selected:    func() bool { return r.selected.Is(id) },
 					Interactive: true,
 				}
-				root := indicatorRoot(poolSize).Key(poolItemKeyString(k.Native))
-				root.Children(func() { mountIndicator(root, item.pool, options, poolSize, true, item) })
+				mountIndicator(r.host, item.pool, options, poolSize, true, item)
 			})
 		})
 	})
@@ -78,37 +80,52 @@ func (r *rail) strip() {
 		length, offset, end float32
 		count               int
 	}
-	position := readers.MemoFunc(func() *metrics {
+	var position metrics
+	version := readers.VersionMemo(func() bool {
 		v := viewport.Get()
+		next := metrics{count: len(r.data.Get().rows)}
 		if o.Horizontal {
-			return &metrics{v.Width, scroll.X(), scroll.MaxX(), len(r.data.Get().rows)}
+			next.length, next.offset, next.end = v.Width, scroll.X(), scroll.MaxX()
+		} else {
+			next.length, next.offset, next.end = v.Height, scroll.Y(), scroll.MaxY()
 		}
-		return &metrics{v.Height, scroll.Y(), scroll.MaxY(), len(r.data.Get().rows)}
-	}, func(a, b *metrics) bool { return *a == *b })
-
+		if next == position {
+			return false
+		}
+		position = next
+		return true
+	})
 	if o.AlignBottom {
 		bottom := metercore.BottomAlignState{WasAtBottom: true}
-		readers.WatchFunc(position.Get, func(m, _ *metrics) {
-			if m == nil || m.length <= 0 {
+		readers.WatchUint64(version.Get, func(_, _ uint64) {
+			m := position
+			if m.length <= 0 {
 				return
 			}
 			if a := bottom.Step(m.length, m.count, m.offset, m.end); a.ShouldScroll {
 				r.scrollTo(a.ScrollToY, true)
 			}
-		}, func(a, b *metrics) bool { return a == b })
+		})
 	}
 
-	edges := readers.MemoFunc(func() *[2]bool {
-		m := position.Get()
-		above, below := metercore.RailScrollIndicators(m.offset, m.end)
-		return &[2]bool{above, below}
-	}, func(a, b *[2]bool) bool { return *a == *b })
+	var edges [2]bool
+	edgeVersion := readers.VersionMemo(func() bool {
+		version.Get()
+		above, below := metercore.RailScrollIndicators(position.offset, position.end)
+		next := [2]bool{above, below}
+		if next == edges {
+			return false
+		}
+		edges = next
+		return true
+	})
 
 	ui.Effect(func() {
 		if !r.alive || !sc.Valid() {
 			return
 		}
-		e := edges.Get()
+		edgeVersion.Get()
+		e := edges
 		if !e[0] && !e[1] {
 			sc.Mask()
 			return
@@ -136,14 +153,16 @@ func (r *rail) strip() {
 	stepSize := poolSize + gap
 	for i := range 2 {
 		ui.Show(func() bool {
-			return edges.Get()[i] && !r.host.disabled.Get() && (r.overRail.Get() || r.root.Valid() && r.root.FocusWithin() && r.focused != nil && r.focused.face.Valid() && r.focused.face.FocusVisible())
+			edgeVersion.Get()
+			return edges[i] && !r.host.disabled.Get() && (r.overRail.Get() || r.anchorFocused())
 		}, func() {
 			r.nudge(i == 0, func() {
 				step := stepSize
 				if i == 0 {
 					step = -step
 				}
-				m := position.Peek()
+				version.Peek()
+				m := position
 				r.scrollTo(min(m.end, max(float32(0), m.offset+step)), r.still.Peek())
 			})
 		})

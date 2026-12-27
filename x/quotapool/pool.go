@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -47,7 +48,7 @@ func buildIndicator(read ui.Reader[Pool], o IndicatorOptions) ui.Element {
 	interactive := o.Interactive || o.OnClick != nil
 	root := indicatorRoot(size)
 	root.Children(func() {
-		mountIndicator(root, read, o, size, interactive, nil)
+		mountIndicator(observeHost(root), read, o, size, interactive, nil)
 	})
 	return root
 }
@@ -76,7 +77,7 @@ func projectIndicator(pools ui.Reader[Pool], o IndicatorOptions, size float32) *
 	}, func(a, b *metercore.PoolIndicatorProjection) bool { return *a == *b })
 }
 
-func mountIndicator(root ui.Element, pools ui.Reader[Pool], o IndicatorOptions, size float32, interactive bool, item *railItem) {
+func mountIndicator(h *host, pools ui.Reader[Pool], o IndicatorOptions, size float32, interactive bool, item *railItem) {
 	c := ui.Current()
 	projection := projectIndicator(pools, o, size)
 	name := func() string {
@@ -116,23 +117,24 @@ func mountIndicator(root ui.Element, pools ui.Reader[Pool], o IndicatorOptions, 
 			})
 		})
 	}
-	face.Style(s.Width(s.Fill), s.Height(s.Fill), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center), s.Radius(theme.RadiusPill)).Disabled(poolDisabled)
+	if item != nil {
+		face.Key(poolItemKeyString(item.key.Native)).Style(s.Width(s.Px(size)), s.Height(s.Px(size)))
+	} else {
+		face.Style(s.Width(s.Fill), s.Height(s.Fill))
+	}
+	face.Style(s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center), s.Radius(theme.RadiusPill)).Disabled(poolDisabled)
 
 	// A rail owns the ancestor, theme, and reduced-motion probes for all of its faces.
 	// Only the readings, per-pool disablement, and viewport visibility vary by row.
-	var (
-		h     *host
-		still ui.Reader[bool]
-	)
-	faceView := face.InView(ui.InViewOptions{})
+	var still ui.Reader[bool]
+	gate := overlay.TrackAvailability(face, nil, nil)
+	faceView := ui.NewMemo(func() bool { return gate.Get().InView })
 	if item == nil {
-		h = observeHost(root)
-		active, hidden := c.WindowActive(), c.WindowHidden()
 		still = ui.NewMemo(func() bool {
-			return h.disabled.Get() || poolDisabled() || h.reduced.Get() || !active.Get() || hidden.Get() || !faceView.Get()
+			a := gate.Get()
+			return h.disabled.Get() || poolDisabled() || h.reduced.Get() || a.Inactive || a.Hidden || !a.InView
 		})
 	} else {
-		h = item.rail.host
 		still = ui.NewMemo(func() bool {
 			return item.rail.still.Get() || poolDisabled() || !faceView.Get()
 		})
@@ -162,7 +164,7 @@ func mountIndicator(root ui.Element, pools ui.Reader[Pool], o IndicatorOptions, 
 	}
 
 	primary := bindIndicatorMotion(c, face, h, pools, projection, still, hover, pressed, o, interactive, item)
-	mountIndicatorOverlays(face, h, projection, still, primary)
+	mountIndicatorOverlays(face, pools, h, projection, still, primary)
 }
 
 func bindIndicatorMotion(
@@ -257,7 +259,7 @@ func bindIndicatorMotion(
 	ui.Effect(func() {
 		paint.Get()
 		target.Get()
-		_ = paintutil.TokenStamp(h.tokens.Get())
+		h.tokens.Get()
 		if *alive && face.Valid() {
 			face.Repaint()
 		}
@@ -291,6 +293,7 @@ func bindIndicatorMotion(
 
 func mountIndicatorOverlays(
 	face ui.Element,
+	pools ui.Reader[Pool],
 	h *host,
 	projection *ui.Memo[*metercore.PoolIndicatorProjection],
 	still ui.Reader[bool],
@@ -298,17 +301,19 @@ func mountIndicatorOverlays(
 ) {
 	face.Children(func() {
 		ui.Show(func() bool { return projection.Get().CenterText != "" }, func() {
-			theme.WithReducedMotion(still, func() {
-				motion.NumericText(func() string { return projection.Get().CenterText }, func() float64 {
-					proj := projection.Get()
-					if proj.PrimaryTier == metercore.HealthUnknown {
-						return math.NaN()
-					}
-					return proj.PrimaryVal
-				}, motion.NumericOptions{Animation: &centerNumAnim}).Style(
-					s.FontSize(func() float32 { return projection.Get().CenterFontSize }), s.FontWeight(600), s.SingleLine(true),
-					s.TextColor(func() s.Color { return centerNumeralColor(h.tokens.Get(), projection.Get().PrimaryTier, primary.Get()) }),
-				).AccessHidden(true)
+			mount.KeyedString(func() string { return pools.Get().ID }, func(string) {
+				theme.WithReducedMotion(still, func() {
+					motion.NumericText(func() string { return projection.Get().CenterText }, func() float64 {
+						proj := projection.Get()
+						if proj.PrimaryTier == metercore.HealthUnknown {
+							return math.NaN()
+						}
+						return proj.PrimaryVal
+					}, motion.NumericOptions{Animation: &centerNumAnim}).Style(
+						s.FontSize(func() float32 { return projection.Get().CenterFontSize }), s.FontWeight(600), s.SingleLine(true),
+						s.TextColor(func() s.Color { return centerNumeralColor(h.tokens.Get(), projection.Get().PrimaryTier, primary.Get()) }),
+					).AccessHidden(true)
+				})
 			})
 		})
 		ui.Show(func() bool { return projection.Get().Badge != "" }, func() {
@@ -332,10 +337,13 @@ func move(anim *ui.Animated, target float32, snap bool) {
 }
 
 func indicatorColors(tok *theme.Tokens, params poolPaintParams) poolColors {
-	secondaryTone := semanticToneSpec(tok, params.secondaryTier, params.secondaryColor)
+	var secondary s.Color
+	if params.hasSecondary {
+		secondary = semanticToneSpec(tok, params.secondaryTier, params.secondaryColor).Mark
+	}
 	return poolColors{
 		primary:        semanticToneSpec(tok, params.primaryTier, params.color),
-		secondaryMark:  secondaryTone.Mark,
+		secondaryMark:  secondary,
 		light:          theme.RelativeLuminance(tok.Surface.Canvas) >= 0.5,
 		ringTrack:      tok.Surface.Well,
 		borderBase:     tok.Border.Base,
