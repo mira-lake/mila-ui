@@ -1,0 +1,398 @@
+package changespanel_test
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
+	"github.com/mira-lake/mila-ui/x/changespanel"
+)
+
+func reviewPanel(t testing.TB, state *changespanel.State, data *changespanel.Data, prefs *changespanel.Prefs, opt changespanel.Options) (*ui.Tester, *ui.Signal[*changespanel.Data]) {
+	t.Helper()
+	src := ui.NewSignal(data)
+	opt.Prefs = prefs
+	tt := panelTester(t, func() { changespanel.Panel(state, src, opt) }, 800, 600)
+
+	tt.SetLocale("en")
+	for range 3 {
+		tt.Frame()
+	}
+	return tt, src
+}
+
+func TestReviewSourceChanges(t *testing.T) {
+	for _, action := range []string{"selection", "draft"} {
+		for _, change := range []string{
+			"revision", "text", "unversioned", "scope", "staging", "eviction", "removed",
+			"RootPath", "OldPath", "Kind", "AllowStaging", "OldText",
+		} {
+			t.Run(action+"/"+change, func(t *testing.T) {
+				f := changespanel.File{Path: "a.txt", Staged: true, Revision: "one", OldText: "old", NewText: "one"}
+				if change == "unversioned" || change == "eviction" {
+					f.Revision = ""
+				}
+				d := changespanel.Data{Files: []changespanel.File{f}, AllowStaging: true, ScopeOptions: []changespanel.Scope{changespanel.ScopeUncommitted}}
+				var st changespanel.State
+				st.ExpandAll(d.Files)
+				tt, src := reviewPanel(t, &st, &d, &changespanel.Prefs{IndexClosed: true}, changespanel.Options{OnAddNote: func(changespanel.ReviewNote) { t.Fatal("submitted outdated draft") }, OnAttachToChat: func(changespanel.SelectionRef) { t.Fatal("attached outdated selection") }})
+				line, ok := tt.AccessNamed("one")
+				if !ok {
+					t.Fatal("missing new line")
+				}
+				tt.ClickAt(ui.Point{X: max(float32(4), line.Bounds.X-12), Y: line.Bounds.Center().Y})
+				tt.Frame()
+				if !tt.HasText("Attach to chat") {
+					t.Fatal("selection missing")
+				}
+				var press ui.Point
+				if action == "selection" && change == "revision" {
+					a, ok := tt.AccessByRole(ui.RoleButton, "Attach to chat")
+					if !ok {
+						t.Fatal("missing attachment button")
+					}
+					press = a.Bounds.Center()
+					tt.Press(press, 0)
+				}
+				if action == "draft" {
+					clickCenter(t, tt, ui.RoleButton, "Add note")
+					tt.Frame()
+					tt.Type("original draft")
+					tt.Frame()
+					if field, ok := tt.AccessByRole(ui.RoleTextField, "Add note"); !ok || field.Value != "original draft" {
+						t.Fatal("draft input missing")
+					}
+				}
+				next := d
+				switch change {
+				case "RootPath":
+					next.RootPath = "other"
+				case "OldPath":
+					f.OldPath = "original.txt"
+				case "Kind":
+					f.Kind = changespanel.FileRenamed
+				case "AllowStaging":
+					next.AllowStaging = false
+				case "OldText":
+					f.OldText = "new"
+				case "revision":
+					f.Revision = "two"
+				case "text":
+					f.NewText = "two"
+				case "unversioned":
+					f.NewText = "two"
+				case "scope":
+					next.ScopeOptions = []changespanel.Scope{changespanel.ScopeBranch}
+				case "staging":
+					f.Staged = false
+				case "eviction":
+					st.SetExpanded(f.Path, false)
+					for i := range 10 {
+						next.Files = append(next.Files, changespanel.File{Path: fmt.Sprint(i), NewText: "other"})
+					}
+					src.Set(&next)
+					st.ExpandAll(next.Files[1:])
+					for range 3 {
+						tt.Frame()
+					}
+					st.CollapseAll(next.Files[1:])
+					tt.Frame()
+					tt.Frame()
+					st.SetExpanded(f.Path, true)
+					f.NewText = "two"
+				}
+				updated := next
+				updated.Files = []changespanel.File{f}
+				if change == "unversioned" {
+					updated.Files = append(updated.Files, changespanel.File{Path: f.Path, NewText: "other"})
+				}
+				if change == "removed" {
+					updated.Files = nil
+				}
+				src.Set(&updated)
+				if press != (ui.Point{}) {
+					tt.Release(press)
+				}
+				for range 4 {
+					tt.Frame()
+				}
+				if tt.HasText("Attach to chat") {
+					t.Error("selection survived source replacement")
+				}
+				if action == "draft" {
+					clickCenter(t, tt, ui.RoleButton, "Copy")
+					if got := tt.Clipboard(); got != "original draft" {
+						t.Errorf("draft copy = %q", got)
+					}
+					if tt.HasText("Add to queue") || !tt.HasText("The document changed. Notes still belong to their original version.") {
+						t.Errorf("missing draft warning: %v", tt.Texts())
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestReviewHiddenTarget(t *testing.T) {
+	d := changespanel.Data{Files: []changespanel.File{{Path: "a", IsTest: true}, {Path: "b"}}, Notes: []changespanel.ReviewNote{{Path: "a", Line: 3, Body: "hidden"}}}
+	st := changespanel.State{NotesOpen: true}
+	tt, _ := reviewPanel(t, &st, &d, &changespanel.Prefs{HideTests: true}, changespanel.Options{OnSelectFile: func(string) { t.Error("selected hidden file") }})
+	clickCenter(t, tt, ui.RoleButton, "a:3")
+	if st.SelectedPath != "" {
+		t.Fatal("hidden file selected")
+	}
+}
+
+func TestReviewGeneratedSides(t *testing.T) {
+	d := changespanel.Data{AllowStaging: true, Files: []changespanel.File{{Path: "go.sum", Staged: true}, {Path: "go.sum"}}}
+	st := changespanel.State{NoiseGroupOpen: true, SelectedPath: "go.sum"}
+	tt, _ := reviewPanel(t, &st, &d, &changespanel.Prefs{}, changespanel.Options{})
+	check := func(role ui.AccessRole) {
+		t.Helper()
+		seen := 0
+		for _, row := range tt.AccessAll() {
+			if row.Role != role || !strings.HasPrefix(row.Name, "go.sum · ") {
+				continue
+			}
+			seen++
+			if row.Selected != strings.HasPrefix(row.Name, "go.sum · Changes") {
+				t.Errorf("role %v, %q selected=%v", role, row.Name, row.Selected)
+			}
+		}
+		if seen != 2 || !tt.HasText("go.sum · Staged") || !tt.HasText("go.sum · Changes") {
+			t.Errorf("role %v missing sides: %v", role, formatAccess(tt))
+		}
+	}
+	check(ui.RoleTreeItem)
+	clickCenter(t, tt, ui.RoleButton, "List view")
+	tt.Frame()
+	check(ui.RoleListItem)
+	clickCenter(t, tt, ui.RoleButton, "Tree view")
+	tt.Frame()
+	check(ui.RoleTreeItem)
+}
+
+func TestReviewQuickJumpFocus(t *testing.T) {
+	var st changespanel.State
+	tt, _ := reviewPanel(t, &st, &changespanel.Data{Files: []changespanel.File{{Path: "a.go"}, {Path: "b.go"}, {Path: "c.go"}}}, &changespanel.Prefs{}, changespanel.Options{})
+	clickCenter(t, tt, ui.RoleButton, "Jump to file")
+	for _, key := range []ui.Key{ui.KeyTab, ui.KeyDown, ui.KeyDown, ui.KeyEnter} {
+		tt.Key(0, key)
+		tt.Frame()
+	}
+	if st.SelectedPath != "c.go" {
+		t.Fatalf("jumped to %q", st.SelectedPath)
+	}
+}
+
+func TestReviewPreviewLayout(t *testing.T) {
+	var st changespanel.State
+	p := changespanel.Prefs{SplitMode: changespanel.DiffSplitSideBySide, WrapLines: true}
+	st.SetExpanded("a", true)
+	tt, _ := reviewPanel(t, &st, &changespanel.Data{Files: []changespanel.File{{Path: "a", NewText: "one"}}}, &p, changespanel.Options{})
+	a, ok := tt.AccessByRole(ui.RoleSplitter, "File index divider")
+	if !ok || st.DiffState.Layout != editor.DiffSplit {
+		t.Fatal("missing split layout")
+	}
+	point := a.Bounds.Center()
+	tt.Press(point, 0)
+	tt.Frame()
+	point.X -= 110
+	tt.MoveTo(point)
+	tt.Frame()
+	tt.Frame()
+	if p.IndexWidth < 300 || st.DiffState.Layout != editor.DiffUnified {
+		t.Errorf("preview width %v, layout %v", p.IndexWidth, st.DiffState.Layout)
+	}
+	tt.Release(point)
+}
+
+func TestReviewDiffTab(t *testing.T) {
+	var st changespanel.DiffViewState
+	f := changespanel.File{Path: "a", OldText: "before", NewText: strings.Repeat("word ", 100) + "\nend"}
+	src := ui.NewSignal(&f)
+	tt := panelTester(t, func() { changespanel.DiffView(&st, src, changespanel.DiffViewOptions{}) }, 520, 500)
+
+	tt.SetLocale("en")
+	for range 3 {
+		tt.Frame()
+	}
+	before := st.Diff.LineTop(editor.DiffNew, 1)
+	st.Diff.Wrap = true
+	st.Refresh()
+	for range 3 {
+		tt.Frame()
+	}
+	if after := st.Diff.LineTop(editor.DiffNew, 1); after <= before {
+		t.Errorf("wrap height %v -> %v", before, after)
+	}
+	f2 := f
+	f2.Kind = changespanel.FileBinary
+	src.Set(&f2)
+	for range 3 {
+		tt.Frame()
+	}
+	if st.Diff.New != nil || !tt.HasText("Binary") {
+		t.Errorf("binary diff: %v", tt.Texts())
+	}
+}
+
+func BenchmarkReviewUpdate(b *testing.B) {
+	for _, mode := range []string{"width", "notes", "height"} {
+		b.Run(mode, func(b *testing.B) {
+			var st changespanel.State
+			var tt *ui.Tester
+			d := changespanel.Data{Files: []changespanel.File{{Path: "a", NewText: "one"}}}
+			if mode == "height" {
+				var tab changespanel.DiffViewState
+				tt = panelTester(b, func() { changespanel.DiffView(&tab, ui.NewSignal(&d.Files[0]), changespanel.DiffViewOptions{}) }, 800, 600)
+			} else {
+				if mode == "notes" {
+					for i := range 100 {
+						d.Notes = append(d.Notes, changespanel.ReviewNote{ID: fmt.Sprint(i), Body: strings.Repeat("a", 2048)})
+					}
+				} else {
+					for i := range 100 {
+						d.Files = append(d.Files, changespanel.File{Path: fmt.Sprint(i)})
+					}
+				}
+				tt, _ = reviewPanel(b, &st, &d, &changespanel.Prefs{IndexClosed: true}, changespanel.Options{})
+			}
+			for range 3 {
+				tt.Frame()
+			}
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := range b.N {
+				switch mode {
+				case "notes":
+					st.Refresh()
+				case "width":
+					tt.Resize(800+float32(i%2), 600)
+				case "height":
+					tt.Resize(800, 600+float32(i%2))
+				}
+				tt.Frame()
+				tt.Frame()
+			}
+		})
+	}
+}
+
+func TestReviewOuterScroll(t *testing.T) {
+	const path = "a"
+	d := changespanel.Data{Files: []changespanel.File{{Path: path, NewText: strings.Repeat("a\n", 120)}}, Notes: []changespanel.ReviewNote{{ID: "one", Path: path, Line: 110, Body: "note"}}}
+	st := changespanel.State{NotesOpen: true, ShowFullFile: map[string]bool{path: true}}
+	st.ExpandAll(d.Files)
+	tt, _ := reviewPanel(t, &st, &d, &changespanel.Prefs{}, changespanel.Options{})
+	clickCenter(t, tt, ui.RoleButton, "a:110")
+	for range 4 {
+		tt.Frame()
+	}
+	if st.Scroll.Y() < 1000 {
+		t.Errorf("outer scroll %v", st.Scroll.Y())
+	}
+}
+
+func TestReviewSavedAnchor(t *testing.T) {
+	for _, line := range []int{1, 2} {
+		t.Run(fmt.Sprintf("line-%d", line), func(t *testing.T) {
+			f := changespanel.File{Path: "a", NewText: "one"}
+			note := changespanel.ReviewNote{ID: "same", Path: "a", Line: 1, Body: "keep"}
+			d := changespanel.Data{Files: []changespanel.File{f}, Notes: []changespanel.ReviewNote{note}}
+			var st changespanel.State
+			st.ExpandAll(d.Files)
+			tt, src := reviewPanel(t, &st, &d, &changespanel.Prefs{}, changespanel.Options{})
+			if !tt.HasText("keep") {
+				t.Fatal("missing annotation")
+			}
+			f.NewText = "two"
+			if line == 2 {
+				f.NewText += "\nthree"
+			}
+			note.Line = line
+			src.Set(&changespanel.Data{Files: []changespanel.File{f}, Notes: []changespanel.ReviewNote{note}})
+			tt.Frame()
+			if tt.HasText("keep") {
+				t.Fatal("old annotation on new text")
+			}
+		})
+	}
+}
+
+func TestReviewPresentationKeepsSource(t *testing.T) {
+	for _, change := range []string{"IgnoreWhitespace", "Language"} {
+		for _, action := range []string{"selection", "draft"} {
+			t.Run(change+"/"+action, func(t *testing.T) {
+				f := changespanel.File{Path: "a.txt", Revision: "v", OldText: "  shared\nold", NewText: "shared\none"}
+				d := changespanel.Data{Files: []changespanel.File{f}}
+				var st changespanel.State
+				st.ExpandAll(d.Files)
+				prefs := &changespanel.Prefs{IndexClosed: true}
+				var attached changespanel.SelectionRef
+				var added changespanel.ReviewNote
+				tt, src := reviewPanel(t, &st, &d, prefs, changespanel.Options{
+					OnAttachToChat: func(ref changespanel.SelectionRef) { attached = ref },
+					OnAddNote:      func(n changespanel.ReviewNote) { added = n },
+				})
+				line, ok := tt.AccessNamed("one")
+				if !ok {
+					t.Fatal("missing new line")
+				}
+				tt.ClickAt(ui.Point{X: max(float32(4), line.Bounds.X-12), Y: line.Bounds.Center().Y})
+				tt.Frame()
+				if !tt.HasText("Attach to chat") {
+					t.Fatal("selection missing")
+				}
+				if action == "draft" {
+					clickCenter(t, tt, ui.RoleButton, "Add note")
+					tt.Frame()
+					tt.Type("keep draft")
+					tt.Frame()
+				}
+				if change == "IgnoreWhitespace" {
+					prefs.IgnoreWhitespace = true
+					st.Refresh()
+				} else {
+					f.Language = "go"
+					src.Set(&changespanel.Data{Files: []changespanel.File{f}})
+				}
+				for range 4 {
+					tt.Frame()
+				}
+				if action == "selection" {
+					clickCenter(t, tt, ui.RoleButton, "Attach to chat")
+					if attached.Snippet != "one" || attached.StartLine != 2 {
+						t.Errorf("attachment = %+v", attached)
+					}
+				} else {
+					clickCenter(t, tt, ui.RoleButton, "Add to queue")
+					if added.Body != "keep draft" || added.Line != 2 {
+						t.Errorf("submitted note = %+v", added)
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestDiffViewLanguageKeepsSelection(t *testing.T) {
+	var st changespanel.DiffViewState
+	st.Diff.LineSelection = true
+	f := changespanel.File{Path: "a.txt", OldText: "old", NewText: "one"}
+	src := ui.NewSignal(&f)
+	tt := panelTester(t, func() { changespanel.DiffView(&st, src, changespanel.DiffViewOptions{}) }, 520, 500)
+	tt.Frame()
+	selection := editor.DiffLineRange{Side: editor.DiffNew}
+	st.Diff.SetSelectedLines(selection, true)
+	next := f
+	next.Language = "go"
+	src.Set(&next)
+	tt.Frame()
+	tt.Frame()
+	if got, ok := st.Diff.SelectedLines(); !ok || got != selection {
+		t.Errorf("selection after language change = %v, %v", got, ok)
+	}
+}

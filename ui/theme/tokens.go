@@ -502,7 +502,8 @@ func cloneNative(tok Tokens) Tokens {
 // ColorRoleCount returns the total number of concrete RGBA semantic color roles
 // exposed by Tokens (all cataloged semantic roles plus elevation shadow colors).
 func ColorRoleCount() int {
-	return len(catalogFromTokens(fallbackTokens)) + 5
+	const shadowLevels = 5 // LightSubtle is derived from Subtle.
+	return catalogColorCount + shadowLevels
 }
 
 // AccentSeed returns the raw theme accent color that these Tokens were resolved
@@ -531,7 +532,8 @@ func TokensFor(t *ui.Theme) Tokens {
 	if t == nil {
 		return cloneNative(fallbackTokens)
 	}
-	return cloneNative(nativeSnapshots.value(t, nativeTokens))
+	key := nativeSnapshotKey(t)
+	return cloneNative(nativeSnapshots.value(&key, nativeTokens))
 }
 
 // TokensPtrFor returns a shared, read-only immutable snapshot resolved from
@@ -541,7 +543,8 @@ func TokensPtrFor(t *ui.Theme) *Tokens {
 	if t == nil {
 		return fallbackTokensPtr
 	}
-	return &nativeSnapshots.snapshot(t, nativeTokens).value
+	key := nativeSnapshotKey(t)
+	return &nativeSnapshots.snapshot(&key, nativeTokens).value
 }
 
 func nativeTokensPtr(t *ui.Theme, forceHighContrast, reduceTransparency bool) *Tokens {
@@ -552,10 +555,10 @@ func nativeTokensPtr(t *ui.Theme, forceHighContrast, reduceTransparency bool) *T
 		}, reduceTransparency)
 	}
 	if !forceHighContrast && !reduceTransparency {
-		return &nativeSnapshots.snapshot(t, nativeTokens).value
+		return TokensPtrFor(t)
 	}
 	key := nativeKey{
-		theme:              *t,
+		theme:              nativeSnapshotKey(t),
 		forceHighContrast:  forceHighContrast,
 		reduceTransparency: reduceTransparency,
 	}
@@ -577,6 +580,11 @@ func resolveNativeTokens(t *ui.Theme, forceHighContrast, reduceTransparency bool
 	// high-contrast Scrollbar == TextMuted.
 	highContrast := forceHighContrast || (t.FocusRingWidth >= 3 && t.Scrollbar == t.TextMuted)
 	spec := specForTheme(t)
+	if forceHighContrast {
+		promoted := *t
+		promoteContrast(&promoted, spec, true)
+		t = &promoted
+	}
 	overlay := spec.overlay
 	if mode == AppearanceBlack {
 		overlay = t.Background

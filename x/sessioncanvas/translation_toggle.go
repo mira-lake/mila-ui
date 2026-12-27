@@ -3,6 +3,7 @@ package sessioncanvas
 import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/buttonface"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/panelchrome"
@@ -40,29 +41,9 @@ type TranslationToggleLabels struct {
 	Original prop.Text
 }
 
-type resolvedTranslationLabels struct {
-	control        string
-	showOriginal   string
-	showTranslated string
-	translated     string
-	original       string
-}
-
-func (l TranslationToggleLabels) resolve(locale string) resolvedTranslationLabels {
-	return resolvedTranslationLabels{
-		control:        resolveLocalizedPropText(l.Control, locale, "translationToggleControl"),
-		showOriginal:   resolveLocalizedPropText(l.ShowOriginal, locale, "translationShowOriginal"),
-		showTranslated: resolveLocalizedPropText(l.ShowTranslated, locale, "translationShowTranslated"),
-		translated:     resolveLocalizedPropText(l.Translated, locale, "translationTranslatedShort"),
-		original:       resolveLocalizedPropText(l.Original, locale, "translationOriginalShort"),
-	}
-}
-
 func resolveLocalizedPropText(p prop.Text, locale, key string) string {
-	if p != nil {
-		if text := prop.ReadText(p); text != "" {
-			return text
-		}
+	if text := prop.ReadText(p); text != "" {
+		return text
 	}
 	return i18n.TextFor(locale, key, nil)
 }
@@ -79,7 +60,7 @@ type TranslationToggleOptions struct {
 	OnChange func(TranslationView)
 }
 
-// TranslationToggle renders a compact 28-DIP icon pill matching
+// TranslationToggle renders a button.Compact icon pill matching
 // CachePolicyControl for switching an entire session between translated and
 // original views. When TranslationViewTranslated is active, the pill adopts
 // a subtle purple accent tint; switching to TranslationViewOriginal returns
@@ -90,33 +71,25 @@ func TranslationToggle(o TranslationToggleOptions) ui.Element {
 	h := button.Compact.Height()
 	radius := h / 2
 
-	readView := func() TranslationView {
-		if o.View != nil {
-			return o.View()
-		}
-		return TranslationViewTranslated
+	isTranslated := func() bool {
+		return o.View == nil || o.View() == TranslationViewTranslated
 	}
-	peekView := func() TranslationView {
-		if o.View != nil {
-			return ui.Untrack(o.View)
-		}
-		return TranslationViewTranslated
-	}
-	isTranslated := func() bool { return readView() == TranslationViewTranslated }
 
-	toggleLabel := func() string {
-		labels := o.Labels.resolve(locale())
-		if isTranslated() {
-			return labels.control + ": " + labels.translated
+	status := func(translated bool) string {
+		if translated {
+			return resolveLocalizedPropText(o.Labels.Translated, locale(), "translationTranslatedShort")
 		}
-		return labels.control + ": " + labels.original
+		return resolveLocalizedPropText(o.Labels.Original, locale(), "translationOriginalShort")
+	}
+	toggleLabel := func() string {
+		return resolveLocalizedPropText(o.Labels.Control, locale(), "translationToggleControl") + ": " + status(isTranslated())
 	}
 	toggleTooltip := func() string {
-		labels := o.Labels.resolve(locale())
-		if isTranslated() {
-			return labels.translated + " · " + labels.showOriginal
+		translated := isTranslated()
+		if translated {
+			return status(translated) + " · " + resolveLocalizedPropText(o.Labels.ShowOriginal, locale(), "translationShowOriginal")
 		}
-		return labels.original + " · " + labels.showTranslated
+		return status(translated) + " · " + resolveLocalizedPropText(o.Labels.ShowTranslated, locale(), "translationShowTranslated")
 	}
 
 	btn := button.Button(toggleLabel, button.Options{
@@ -125,10 +98,10 @@ func TranslationToggle(o TranslationToggleOptions) ui.Element {
 			Size:     button.Compact,
 			IconOnly: true,
 			Pill:     true,
-			Selected: isTranslated,
 		},
 		Icon: icons.Languages,
 	}).Tooltip(toggleTooltip)
+	buttonface.BindToggle(btn, isTranslated)
 
 	tokens := paintutil.ObserveTheme(btn)
 	disabled := paintutil.EffectiveDisabled(btn)
@@ -176,7 +149,7 @@ func TranslationToggle(o TranslationToggleOptions) ui.Element {
 		if o.OnChange == nil {
 			return
 		}
-		if peekView() == TranslationViewTranslated {
+		if ui.Untrack(isTranslated) {
 			o.OnChange(TranslationViewOriginal)
 		} else {
 			o.OnChange(TranslationViewTranslated)

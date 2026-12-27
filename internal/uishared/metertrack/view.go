@@ -79,14 +79,18 @@ func (g *trackGeomCache) resolve(
 	proj *usageTrackProj,
 	index int,
 	selfRect metercore.Rect,
-	trackW, gap, scale float32,
+	trackX, trackW, gap, scale float32,
 	rtl bool,
 ) (box metercore.Rect, visible bool) {
 	n := len(proj.data.Items)
 	if index < 0 || index >= n {
 		return metercore.Rect{}, false
 	}
-	if g.geomGen != proj.geomGen || g.scale != scale || g.trackW != trackW || g.rtl != rtl || len(g.needsLead) != n {
+	origin := trackX
+	if rtl {
+		origin += trackW
+	}
+	if g.originX != origin || g.geomGen != proj.geomGen || g.scale != scale || g.trackW != trackW || g.rtl != rtl || len(g.needsLead) != n {
 		g.geomGen = proj.geomGen
 		g.scale = scale
 		g.trackW = trackW
@@ -103,38 +107,13 @@ func (g *trackGeomCache) resolve(
 			clear(g.cellValid)
 		}
 		g.computedTo = 0
-		if rtl {
-			if trackW > 0 {
-				g.originX = selfRect.X + selfRect.W + trackW*proj.prefixPct[index]/100
-			} else {
-				g.originX = selfRect.X + selfRect.W
-			}
-		} else if trackW > 0 {
-			g.originX = selfRect.X - trackW*proj.prefixPct[index]/100
-		} else {
-			g.originX = selfRect.X
-		}
-	} else if g.cellValid[index] && g.cellRects[index] != selfRect {
-		if index < g.computedTo {
-			g.computedTo = index
-		}
+		g.originX = origin
+	} else if index < g.computedTo && (!g.cellValid[index] || g.cellRects[index] != selfRect) {
+		// A real cell replaces any predicted prefix used for a partial paint.
+		g.computedTo = index
 	}
 	g.cellRects[index] = selfRect
 	g.cellValid[index] = true
-	if index == 0 {
-		if rtl {
-			if trackW > 0 {
-				g.originX = selfRect.X + selfRect.W + trackW*proj.prefixPct[0]/100
-			} else {
-				g.originX = selfRect.X + selfRect.W
-			}
-		} else if trackW > 0 {
-			g.originX = selfRect.X - trackW*proj.prefixPct[0]/100
-		} else {
-			g.originX = selfRect.X
-		}
-		g.needsLead[0] = false
-	}
 	var axis float32
 	if rtl {
 		effScale := scale
@@ -232,12 +211,16 @@ func Mount(
 
 	rootSize := root.Size()
 	rootInView := root.InView(ui.InViewOptions{})
+	var positiveWidth ui.Reader[bool]
+	if cfg.WatchWidth {
+		positiveWidth = ui.NewMemo(func() bool { return rootSize.Get().Width > 0 })
+	}
 	var geomCache trackGeomCache
 	var nextGeomGen uint64
 	projMemo := readers.MemoFunc(func() *usageTrackProj {
 		nextGeomGen++
 		d := dataReader.Get()
-		railHasW := !cfg.WatchWidth || rootSize.Get().Width > 0
+		railHasW := positiveWidth == nil || positiveWidth.Get()
 		layouts := metercore.ProjectTrackLayout(nil, d.Items, d.Denominator, cfg.WatchWidth, railHasW)
 		keys := make([]string, len(d.Items))
 		prefixPct := make([]float32, len(d.Items))
@@ -292,12 +275,6 @@ func Mount(
 
 				key := entryMemo.Peek().item.Key
 				cellAlive := true
-				ui.OnCleanup(func() {
-					cellAlive = false
-					ic.SetHovered(key, false)
-					ic.SetFocused(key, false)
-				})
-
 				fadeAnim := ui.NewAnimated(0, ui.Animation{Duration: usageHoverDuration})
 				ui.OnCleanup(fadeAnim.Stop)
 
@@ -369,7 +346,10 @@ func Mount(
 					return entryMemo.Peek().item.Value > 0
 				}, inputUnavail)
 
-				fp := mount.NewFramePacer(c, cell)
+				var fp *mount.FramePacer
+				if cfg.Decorate != nil {
+					fp = mount.NewFramePacer(c, cell)
+				}
 				var prefixInView ui.Reader[bool]
 				if cfg.PrefixShare != nil {
 					prefixPctMemo := ui.NewMemo(func() float32 {
@@ -483,7 +463,8 @@ func Mount(
 						fp.Cancel()
 						return
 					}
-					box, visible := geomCache.resolve(proj, e.index, ToCoreRect(r), rootSize.Peek().Width, cfg.Gap, p.Scale(), rtl.Peek())
+					bounds := rail.LayoutBounds()
+					box, visible := geomCache.resolve(proj, e.index, ToCoreRect(r), bounds.X, bounds.W, cfg.Gap, p.Scale(), rtl.Peek())
 					if !visible {
 						fp.Cancel()
 						return
@@ -500,19 +481,18 @@ func Mount(
 					} else {
 						col = paintutil.PainterColor(p, tok, e.color)
 					}
-					surf := paintutil.PainterColor(p, tok, tok.Surface.Subtle)
 					if e.item.Key.Kind == metercore.ItemReserve {
+						surf := paintutil.PainterColor(p, tok, tok.Surface.Subtle)
 						UsageReservePaint(p, uiBox, col, surf, 0)
 					} else {
 						p.Fill(uiBox, col, 0)
 					}
+					if cfg.Decorate == nil {
+						return
+					}
 					prefHidden := prefixInView != nil && !prefixInView.Peek()
 					still := avail.Instant.Peek() || p.Disabled() || avail.DisabledNow() || p.ReduceMotion() || prefHidden || !paintutil.PaintActive(c, uiBox, p.Visible())
-					if cfg.Decorate != nil {
-						cfg.Decorate(p, fp, uiBox, e.item, col, still)
-					} else {
-						fp.Cancel()
-					}
+					cfg.Decorate(p, fp, uiBox, e.item, col, still)
 				}
 				cell.Draw(func(p *ui.Painter, r ui.Rect) {
 					paintTrackSegment(p, r, pose(), drawSegment)
