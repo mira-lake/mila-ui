@@ -125,3 +125,49 @@ func TestMenuHoldHubSurvivesFirstRowUnmountAndRemount(t *testing.T) {
 		t.Fatalf("remounted hold item after emptying hub invoked %d times, want 1", invokedC)
 	}
 }
+
+func TestHoldFocusWithoutScrolling(t *testing.T) {
+	ui.TakeTurn(t)
+	var item ui.Element
+	calls := 0
+	tt := ui.NewTester(func() {
+		m := ui.MenuBase(ui.NewSignal(true))
+		m.Trigger.Label("Actions").Style(s.Size(80, 32))
+		m.Popup(func(panel ui.Element) {
+			panel.Style(s.Size(180, 60), s.Overflow(s.Scroll))
+			hub := &menuHoldPanelHub{}
+			panel.OnKey(func(ev ui.KeyEvent) bool { return hub.onKey(ev) })
+			panel.ObserveInput(func(ev ui.InputEvent) { hub.onObserve(ev) })
+			m.Item().Label("First").Style(s.Size(160, 80), s.NoShrink(true))
+			item = m.Item().Label("Hold").Style(s.Size(160, 32), s.NoShrink(true))
+			spec := ui.NewSignal(&holdItemSpec{duration: time.Second})
+			bindHoldMenuItem(ui.Current(), item, panel, hub, spec, ui.NewSignal(false), theme.TokensOf(), ui.NewSignal(true), func() bool { return true }, func() { calls++ })
+		})
+	}, 400, 240)
+	t.Cleanup(tt.Close)
+	tt.Frame()
+	item.Focus(ui.FocusOptions{PreventScroll: true, FocusVisible: true})
+	tt.Frame()
+	if a, ok := tt.AccessByRole(ui.RoleMenuItem, "Hold"); !ok || !a.Focused || !a.Offscreen {
+		t.Fatalf("expected focused offscreen item: %+v", a)
+	}
+	hold := func() {
+		tt.KeyPress(0, ui.KeySpace)
+		tt.Advance(time.Second)
+		tt.KeyRelease(0, ui.KeySpace)
+	}
+	hold()
+	if calls != 0 {
+		t.Fatal("offscreen hold invoked")
+	}
+	tt.Key(0, ui.KeyHome)
+	tt.Key(0, ui.KeyEnd)
+	tt.Frame()
+	if a, ok := tt.AccessByRole(ui.RoleMenuItem, "Hold"); !ok || !a.Focused || a.Offscreen {
+		t.Fatalf("expected revealed item: %+v", a)
+	}
+	hold()
+	if calls != 1 {
+		t.Fatalf("visible hold invoked %d times", calls)
+	}
+}

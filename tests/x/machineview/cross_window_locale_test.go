@@ -51,7 +51,8 @@ func TestCrossWindowDefaultStatusDictionaryKeepsOwningWindowLocale(t *testing.T)
 	var st machineview.State
 	winB := testkit.New(t, func() {
 		machineview.View(&st, machines, machineview.Options{
-			Title: prop.Str("Cluster"),
+			Title:            prop.Str("Cluster"),
+			DefaultCollapsed: true,
 			Statuses: func() []statusbar.Status {
 				if useCustom.Get() {
 					return custom
@@ -77,5 +78,11 @@ func TestCrossWindowDefaultStatusDictionaryKeepsOwningWindowLocale(t *testing.T)
 	}
 	if !strings.Contains(allTexts, "Outage") && !strings.Contains(allTexts, "Degraded") {
 		t.Fatalf("window B missing English default status labels after reset: %s", allTexts)
+	}
+	winB.MustFocus("Expand Node One")
+	winB.Key(0, ui.KeyTab)
+	winB.Frame()
+	if !winB.HasText("DB (Outage) · API (Degraded)") {
+		t.Fatalf("wrong rollup description: %v", winB.Texts())
 	}
 }

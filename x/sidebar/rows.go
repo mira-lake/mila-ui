@@ -68,8 +68,8 @@ func (v *navView) mount(id string) {
 		// Its descendants remain siblings in the keyed projection, so changing
 		// disclosure policy never detaches a focused destination.
 		open := ui.NewSet[string]()
-		ui.Watch(func() bool { return item().open }, func(on, _ bool) { open.Set(id, on) })
-		ui.Watch(func() bool { return open.Has(id) }, func(on, _ bool) {
+		readers.WatchBool(func() bool { return item().open }, func(on, _ bool) { open.Set(id, on) })
+		readers.WatchBool(func() bool { return open.Has(id) }, func(on, _ bool) {
 			it, ok := v.model.Peek().items[id]
 			if !ok || it.open == on {
 				return
@@ -87,7 +87,7 @@ func (v *navView) mount(id string) {
 		tree.Expanded(open)
 		rowH := float32(34)
 		if v.o.TreeGuides {
-			rowH = max(guideRowBaseHeight, v.o.GuideRowHeight)
+			rowH = v.o.GuideRowHeight
 		}
 		tree.Element.Role(ui.RoleGroup).TabStop(false).Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), layout, s.Height(rowH))
 		return
@@ -105,28 +105,22 @@ func (v *navView) mountRow(id string, row ui.Element, item func() navItem, layou
 		}
 	})
 	row.Checked(func() bool { return item().selected }).Disabled(func() bool { return item().disabled })
-	ui.Watch(func() int { return item().depth + 1 }, func(level, _ int) { row.Level(level) })
+	readers.WatchInt(func() int { return item().depth + 1 }, func(level, _ int) { row.Level(level) })
 	hover, press := ui.NewSignal(false).OwnedWrite(), ui.NewSignal(false).OwnedWrite()
 	row.OnHover(hover.Set)
 	mount.ObservePress(row, press.Set)
 	row.OnKey(func(k ui.KeyEvent) bool { return v.navigate(id, k) })
-	rowBlocked := mount.GuardSelfRelease(row)
-	row.OnClick(func() {
-		if rowBlocked() {
-			return
-		}
-		v.activate(id, false)
-	})
+	v.bindActivation(row, id, false)
 	row.Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Start), layout, s.Dynamic(func() s.Attr {
 		it, t := item(), v.tokens.Get()
 		h, pad, start, gap := float32(34), float32(12), 12+it.indent, float32(navrow.Gap)
 		if v.o.TreeGuides {
-			h = max(guideRowBaseHeight, v.o.GuideRowHeight)
+			h = v.o.GuideRowHeight
 			pad = 16
 			start = it.indent
 			gap = connectedRowGap
 		}
-		if it.node().OnActivate != nil && it.node().Children == nil {
+		if it.node().command() {
 			h = 32
 		}
 		return s.Of(s.Height(h), s.Padding(0, pad), s.PaddingStart(start), s.Gap(gap), s.Radius(t.Radius.Control), s.Background(s.Transparent))
@@ -139,8 +133,7 @@ func (v *navView) mountRow(id string, row ui.Element, item func() navItem, layou
 		var hasFont bool
 		fontVer := readers.VersionMemo(func() bool {
 			it, t := item(), *v.tokens.Get()
-			n := it.node()
-			next := resolveSidebarRowFont(n, it.depth, it.section, n.Children != nil, n.OnActivate != nil, it.selected, v.o, t)
+			next := resolveSidebarRowFont(it, v.o, t)
 			if !hasFont || next != curFont {
 				curFont = next
 				hasFont = true
@@ -220,12 +213,14 @@ func (v *navView) mountRow(id string, row ui.Element, item func() navItem, layou
 			}
 			ui.Show(func() bool { return item().node().Selectable }, func() {
 				b := ui.Box().Style(s.Width(disclosureButtonSize), s.Height(disclosureButtonSize), s.Margin(0, disclosureButtonMarginRight, 0, disclosureButtonMarginLeft), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).AccessHidden(true)
-				mount.BindGuardedClick(b, nil, func() { v.activate(id, true) })
+				v.bindActivation(b, id, true)
 				b.Children(icon)
 			}, icon)
 		})
 	})
-	v.animateGuides(r, item)
+	if v.o.TreeGuides {
+		v.animateGuides(r, item)
+	}
 }
 
 func sidebarRowAccessibleLabel(c *ui.Context, n *SidebarNode) string {
@@ -328,34 +323,14 @@ func (v *navView) mountSidebarRowLeading(item func() navItem, hover, press *ui.S
 
 	ui.Show(func() bool { return item().node().Icon != nil }, func() {
 		ui.Show(func() bool { return item().node().IconBadge != nil }, func() {
-			var curBadge badge.Item
-			var hasBadge bool
-			badgeVer := readers.VersionMemo(func() bool {
-				var next badge.Item
-				if bo := item().node().IconBadge; bo != nil {
-					next = *bo
-				}
-				if !hasBadge || next != curBadge {
-					curBadge = next
-					hasBadge = true
-					return true
-				}
-				return false
-			})
-			ui.Dynamic(func() {
-				badgeVer.Get()
-				bo := curBadge
-				readers.Untrack(func() {
-					bo.Size = badge.Small
-					bo.Decorative = true
-					rowDis := func() bool { return item().disabled || v.disReader.Get() }
-					badge.WithCutoutColor(func() s.Color {
-						it, tok := item(), *v.tokens.Get()
-						rowFill := navrow.Fill(tok, it.selected, hover.Get(), press.Get())
-						return theme.Composite(rowFill, tok.Surface.Canvas)
-					}, func() {
-						badge.Box(bo.Count, sidebarBadgeOptions(bo), mountIcon).Disabled(rowDis)
-					})
+			mountSmallBadge(func() *badge.Item { return item().node().IconBadge }, func(bo badge.Item) {
+				rowDis := func() bool { return item().disabled || v.disReader.Get() }
+				badge.WithCutoutColor(func() s.Color {
+					it, tok := item(), *v.tokens.Get()
+					rowFill := navrow.Fill(tok, it.selected, hover.Get(), press.Get())
+					return theme.Composite(rowFill, tok.Surface.Canvas)
+				}, func() {
+					badge.Box(bo.Count, sidebarBadgeOptions(bo), mountIcon).Disabled(rowDis)
 				})
 			})
 		}, mountIcon)
@@ -375,27 +350,23 @@ type sidebarRowFont struct {
 	weight int
 }
 
-func resolveSidebarRowFont(
-	n *SidebarNode,
-	depth int,
-	topSection, branch, command, selected bool,
-	o Options,
-	tok theme.Tokens,
-) sidebarRowFont {
+func resolveSidebarRowFont(it navItem, o Options, tok theme.Tokens) sidebarRowFont {
+	n := it.node()
+	branch := n.Children != nil
 	fontSize := float32(tok.Typography.Body)
 	fontWeight := 400
 	switch {
-	case topSection:
+	case it.section:
 		fontWeight = 600
-	case selected:
+	case it.selected:
 		fontWeight = 500
 	case branch:
 		fontWeight = 500
 	}
-	if o.TreeGuides && branch && depth == 0 {
+	if o.TreeGuides && branch && it.depth == 0 {
 		fontSize, fontWeight = tok.Typography.Subheading-1, 600
 	}
-	if command {
+	if n.command() {
 		fontSize = tok.Typography.Caption
 	}
 	return sidebarRowFont{size: fontSize, weight: fontWeight}

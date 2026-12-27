@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/buttonface"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -76,6 +77,7 @@ type Options struct {
 	Labels Labels
 	// CaptureTarget optionally snapshots the action's destination on pointer
 	// press. Returning a predicate vetoes the click if it is false on release.
+	// Enter and Space capture and check immediately on initial key-down.
 	CaptureTarget func() func() bool
 	// OnSend runs when an active Idle button is activated. Nil leaves Idle inactive.
 	OnSend func()
@@ -147,21 +149,13 @@ func Button(o Options) ui.Element {
 		}
 		return sendNoAction
 	}
+	gate := overlay.TrackAvailability(b, effDis, nil)
+	probe := paintutil.DisabledProbe(b)
 	peekAction := func() sendAction {
-		if effDis.Peek() {
+		if !gate.Peek().CanAct() || mount.DisabledSync(b, probe) {
 			return sendNoAction
 		}
-		switch readers.UntrackValue(readStatus) {
-		case Idle:
-			if !readers.PeekBool(o.Empty) && o.OnSend != nil {
-				return sendStartAction
-			}
-		case Streaming:
-			if o.OnStop != nil {
-				return sendStopAction
-			}
-		}
-		return sendNoAction
+		return readers.UntrackValue(readAction)
 	}
 	readActive := func() bool { return readAction() != sendNoAction }
 
@@ -222,7 +216,7 @@ func Button(o Options) ui.Element {
 		local = ui.NewSignal(uint64(0))
 		revision = local.Get
 	}
-	sendButtonFace(c, b, tokens, o.Size, readStatus, readActive, effDis, reduced, revision)
+	sendButtonFace(c, b, tokens, o.Size, readStatus, readActive, gate, reduced, revision)
 
 	dispatchAction := func(act sendAction) {
 		switch act {
@@ -240,8 +234,14 @@ func Button(o Options) ui.Element {
 		}
 	}
 	var generation uint64
-	readers.WatchInt(func() int { return int(readAction()) }, func(_, _ int) { generation++ })
-	button.BindClick(b, func() func() bool {
+	readers.WatchInt(func() int {
+		if !gate.Get().CanAct() {
+			return int(sendNoAction)
+		}
+		return int(readAction())
+	}, func(_, _ int) { generation++ })
+
+	capture := func() func() bool {
 		armed, at := peekAction(), generation
 		if armed == sendNoAction {
 			return readers.False
@@ -251,24 +251,36 @@ func Button(o Options) ui.Element {
 			current = o.CaptureTarget()
 		}
 		return func() bool {
-			return generation == at && peekAction() == armed && (current == nil || current())
+			if generation != at || peekAction() != armed {
+				return false
+			}
+			return current == nil || (current() && generation == at && peekAction() == armed)
 		}
+	}
+	// BindClick observes Space as well as pointer presses. OnKey owns Space,
+	// so only take a second snapshot for an overlapping pointer press.
+	pointerDown := false
+	mount.ObserveRelease(b, func(ev ui.InputEvent) {
+		pointerDown = ev.Kind == ui.InputPointerDown && ev.Button == 0
+	})
+	button.BindClick(b, func() func() bool {
+		pointer := pointerDown
+		pointerDown = false
+		if !pointer && c.KeyDown(ui.KeySpace) {
+			return readers.False
+		}
+		return capture()
 	}, func() { dispatchAction(peekAction()) })
-	winHidden := c.WindowHidden()
-	probe := paintutil.DisabledProbe(b)
 	b.OnKey(func(ev ui.KeyEvent) bool {
-		if ev.Mods == 0 && (ev.Key == ui.KeyEnter || ev.Key == ui.KeySpace) {
-			if !ev.Repeat && !winHidden.Peek() && !mount.DisabledSync(b, probe) {
-				if o.CaptureTarget != nil {
-					if check := o.CaptureTarget(); check != nil && !check() {
-						return true
-					}
-				}
+		if ev.Mods != 0 || (ev.Key != ui.KeyEnter && ev.Key != ui.KeySpace) {
+			return false
+		}
+		if !ev.Repeat {
+			if valid := capture(); valid() {
 				dispatchAction(peekAction())
 			}
-			return true
 		}
-		return false
+		return true
 	})
 	return b
 }

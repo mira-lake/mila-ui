@@ -342,3 +342,27 @@ func TestActivityOutlineRejectsRoundedAwayInsets(t *testing.T) {
 		}
 	}
 }
+
+func TestStaticRunningIconNeedsNoFrames(t *testing.T) {
+	for _, period := range []time.Duration{0, -1} {
+		var m IconMotion
+		now := time.Unix(0, 0)
+		m.Step(true, true, false, false, true, false, now, period, 0, 0)
+		if p := m.Sample(now.Add(time.Second), period, 0); p.RequestAmbient || p.RequestInteractive {
+			t.Errorf("static icon requested frames: %+v", p)
+		}
+	}
+}
+
+func TestValidOutlineHasVisibleTrail(t *testing.T) {
+	for _, w := range []float32{800, 1 << 33} {
+		f := SampleActivityOutline(0, 0, w, 40, false, 0, .25)
+		visible := false
+		for _, part := range f.Parts {
+			visible = visible || part.To > part.From
+		}
+		if f.Valid && !visible {
+			t.Errorf("width %v returned an empty trail", w)
+		}
+	}
+}

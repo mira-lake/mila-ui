@@ -1,5 +1,24 @@
 package statuscore
 
+import "sync"
+
+// Request numbers outlive individual fields. Never wrap and reuse a token
+// that could still be presented by another window.
+var requests struct {
+	sync.Mutex
+	last uint64
+}
+
+func nextRequest() uint64 {
+	requests.Lock()
+	defer requests.Unlock()
+	if requests.last == ^uint64(0) {
+		return 0
+	}
+	requests.last++
+	return requests.last
+}
+
 // SaveState is the state of a caller-owned draft or its latest receipt.
 type SaveState int
 
@@ -23,12 +42,12 @@ type Request struct {
 }
 
 // Saves retains the pending value independently of subsequent draft edits.
-// Each field owns its own sequence and can be permanently closed.
+// Each field can be permanently closed independently.
 type Saves struct {
-	closed   bool
-	sequence uint64
-	pending  Request
-	value    any
+	closed  bool
+	unknown bool
+	pending Request
+	value   any
 }
 
 // Edit returns the next draft state and whether the edit may be applied.
@@ -36,7 +55,7 @@ func (s *Saves) Edit(state SaveState) (SaveState, bool) {
 	if s.closed {
 		return state, false
 	}
-	if state == SaveUnknown {
+	if s.unknown || state == SaveUnknown {
 		return SaveUnknown, true
 	}
 	return Unsaved, true
@@ -45,11 +64,14 @@ func (s *Saves) Edit(state SaveState) (SaveState, bool) {
 // Begin freezes the current draft. Uncertain attempts require reconciliation
 // with their original token and cannot be replaced.
 func (s *Saves) Begin(ref PreferenceRef, field, op string, version uint64, value any, state SaveState) (Request, bool) {
-	if s.closed || state == SaveUnknown {
+	if s.closed || s.unknown || state == SaveUnknown {
 		return Request{}, false
 	}
-	s.sequence++
-	s.pending = Request{Ref: ref, Field: field, Operation: op, Version: version, Request: s.sequence}
+	id := nextRequest()
+	if id == 0 {
+		return Request{}, false
+	}
+	s.pending = Request{Ref: ref, Field: field, Operation: op, Version: version, Request: id}
 	s.value = value
 	return s.pending, true
 }
@@ -75,7 +97,8 @@ func (s *Saves) Receive(r Request, ref PreferenceRef, field string, version uint
 	if state == Confirmed {
 		result.Value = s.value
 	}
-	if state != SaveUnknown {
+	s.unknown = state == SaveUnknown
+	if !s.unknown {
 		s.clearPending()
 		if !result.Current {
 			result.State = Unsaved
@@ -85,6 +108,7 @@ func (s *Saves) Receive(r Request, ref PreferenceRef, field string, version uint
 }
 
 func (s *Saves) clearPending() {
+	s.unknown = false
 	s.pending = Request{}
 	s.value = nil
 }

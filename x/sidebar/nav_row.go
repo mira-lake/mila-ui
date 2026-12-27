@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/navrow"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/tag"
@@ -64,20 +65,33 @@ func sidebarBadgeOptions(v badge.Item) badge.Options {
 	}
 }
 
+// Keep the value snapshot separate from the host's mutable badge pointer.
+func mountSmallBadge(read func() *badge.Item, build func(badge.Item)) {
+	var cur badge.Item
+	ver := readers.VersionMemo(func() bool {
+		src := read()
+		if src == nil || *src == cur {
+			return false
+		}
+		cur = *src
+		return true
+	})
+	ui.Dynamic(func() {
+		ver.Get()
+		bo := cur
+		bo.Size = badge.Small
+		bo.Decorative = true
+		readers.Untrack(func() { build(bo) })
+	})
+}
+
 func (v *navView) mountNavigationBadges(item func() navItem) {
+	disabled := func() bool { return item().disabled || v.disReader.Get() }
 	mountInlineBadge := func(read func() *badge.Item) {
 		ui.Show(func() bool { return read() != nil }, func() {
-			ui.Dynamic(func() {
-				it := item()
-				src := read()
-				if src == nil {
-					return
-				}
-				bo := *src
-				bo.Size = badge.Small
-				bo.Decorative = true
+			mountSmallBadge(read, func(bo badge.Item) {
 				bo.NoCutout = true
-				badge.Count(bo.Count, sidebarBadgeOptions(bo)).Disabled(it.disabled || v.disReader.Get())
+				badge.Count(bo.Count, sidebarBadgeOptions(bo)).Disabled(disabled)
 			})
 		})
 	}
@@ -110,12 +124,7 @@ func (v *navView) mountNavigationBadges(item func() navItem) {
 
 	ui.Show(func() bool { return item().node().Status != "" }, func() {
 		ui.Dynamic(func() {
-			it, tok := item(), v.tokens.Get()
-			n := it.node()
-			if n.Status == "" {
-				return
-			}
-			rowDisabled := it.disabled || v.disReader.Get()
+			tok := v.tokens.Get()
 			black := tok.Traits.StrokeElevation
 			tone := tok.TintTone(tok.Accent.Blue, theme.Tint{})
 			opts := tag.Options{
@@ -130,7 +139,7 @@ func (v *navView) mountNavigationBadges(item func() navItem) {
 				mark := tone.Mark
 				opts.Color = func() s.Color { return mark }
 			}
-			chip := tag.Tag(n.Status, opts).Disabled(rowDisabled).Style(s.Height(18), s.Padding(0, 6), s.Justify(s.Center), s.Background(statusBg)).AccessHidden(true)
+			chip := tag.Tag(func() string { return item().node().Status }, opts).Disabled(disabled).Style(s.Height(18), s.Padding(0, 6), s.Justify(s.Center), s.Background(statusBg)).AccessHidden(true)
 			if black {
 				chip.Style(s.BorderWidth(1), s.BorderColor(tok.Border.Subtle))
 			}

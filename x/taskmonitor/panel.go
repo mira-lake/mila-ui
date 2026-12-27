@@ -34,12 +34,12 @@ func mountPanel(state *State, split readers.List[Task], o Options) ui.Element {
 			return s.Of(s.Padding(6, 0), s.BorderWidth(0, 0, 1, 0), s.BorderColor(t.Border.Subtle))
 		}
 		return s.Of(t.PanelStyle(), t.Shadow.Subtle.Attr())
-	}), s.NoShrink(func() bool { return !st.FullHeight() })).Role(ui.RoleGroup)
-	disabledNow, disReader := attachDisabledProbe(root)
-	current := func() bool { return !disabledNow() }
+	}), s.Shrink(1)).Role(ui.RoleGroup)
+	blocked := trackBlocked(root)
+	current := func() bool { return !blocked() }
 	available := func() bool { return current() && st.expanded.Peek() }
 	var trigger ui.Element
-	ui.OnCleanup(func() { trigger = ui.Element{} })
+	ui.OnCleanup(func() { m.disclosure = ui.Element{} })
 	root.Children(func() {
 		header := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), s.Gap(0), s.Align(s.Center))
 		if o.Flat {
@@ -48,6 +48,7 @@ func mountPanel(state *State, split readers.List[Task], o Options) ui.Element {
 		header.Children(func() {
 			trigger = ui.CollapsibleBase(st.expanded).Trigger.Label(m.title.Get)
 			m.click(trigger, current, func() { st.SetExpanded(!st.expanded.Peek()) })
+			m.disclosure = trigger
 			m.header(trigger, st)
 			ui.Show(st.expanded, func() {
 				label := func() string {
@@ -70,9 +71,9 @@ func mountPanel(state *State, split readers.List[Task], o Options) ui.Element {
 		})
 		m.details(st, available)
 	})
-	mount.RestoreDisclosureFocus(st.expanded, root, trigger, disReader)
+	mount.RestoreDisclosureFocus(st.expanded, root, trigger, readers.Func[bool](blocked))
 	root.OnKey(func(k ui.KeyEvent) bool {
-		if k.Key != ui.KeyEscape || k.Mods != 0 || disabledNow() || !st.expanded.Peek() {
+		if k.Key != ui.KeyEscape || k.Mods != 0 || blocked() || !st.expanded.Peek() {
 			return false
 		}
 		st.SetExpanded(false)
@@ -84,7 +85,7 @@ func mountPanel(state *State, split readers.List[Task], o Options) ui.Element {
 func (m *monitor) details(st *State, available func() bool) {
 	compactMaxH := uimath.FinitePositiveOr(m.CompactMaxHeight, float32(212))
 	ui.Show(st.expanded, func() {
-		clip := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(0), s.MinHeight(0), s.Overflow(s.ClipY), s.NoShrink(func() bool { return !st.FullHeight() }))
+		clip := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(0), s.MinHeight(0), s.Overflow(s.ClipY), s.Shrink(1))
 		pose := s.Of(s.Collapse(true), s.Opacity(0))
 		tr := s.Of(ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: theme.DurationSlow, Ease: ui.EaseOut}}), s.Enter(pose), s.Exit(pose))
 		clip.Style(s.Dynamic(func() s.Attr {
@@ -94,7 +95,7 @@ func (m *monitor) details(st *State, available func() bool) {
 			return tr
 		}))
 		clip.Children(func() {
-			inner := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(4), s.MinHeight(0), s.NoShrink(func() bool { return !st.FullHeight() }))
+			inner := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(4), s.MinHeight(0), s.Shrink(1))
 			if m.Flat {
 				inner.Style(s.Padding(2, theme.SpaceControl, 8))
 			} else {
@@ -157,7 +158,7 @@ func (m *monitor) header(trigger ui.Element, st *State) {
 		}))
 	}
 	arrow := func() {
-		rtl := func() bool { return m.Flat && direction.Get() }
+		rtl := direction.Get
 		icon := ui.Icon(func() *ui.SVG {
 			if rtl() {
 				return icons.ChevronLeft()

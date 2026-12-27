@@ -29,6 +29,7 @@ func TestWorkingOrbPhaseTransitionRetainsShapeAndClock(t *testing.T) {
 		t.Fatal("phase change reversed or reset rotation")
 	}
 	before = motion
+	motion.Afterglow, motion.Moving = workingcore.WorkingAfterglow{}, false
 	motion.Step(now.Add(time.Hour), workingcore.OrbThinking, true)
 	if motion.Angle != before.Angle || motion.Profile != before.Profile {
 		t.Fatal("resume integrated hidden time")

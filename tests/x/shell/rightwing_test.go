@@ -869,3 +869,62 @@ func TestShellDynamicTitleBarAndToolSwitchTogglePreservesIdentity(t *testing.T) 
 		t.Fatalf("re-enabled divider drag failed: navW=%v, want 280", navW.Peek())
 	}
 }
+
+func TestShellStaggeredRevealCoversNavigation(t *testing.T) {
+	navClosed, toolClosed := ui.NewSignal(true), ui.NewSignal(true)
+	var nav ui.Element
+	h := testkit.New(t, func() {
+		shell.Layout(shell.Options{
+			NavigationWidth: ui.NewSignal(float32(260)), ToolWidth: ui.NewSignal(float32(240)),
+			NavigationClosed: navClosed.Get, ToolClosed: toolClosed.Get,
+			ToolMin: 160, ConversationMin: 200,
+		}, shell.Slots{
+			Navigation: func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&nav) },
+		}).Style(s.Height(s.Fill))
+	}, testkit.WithSize(554, 600))
+	h.Frame()
+	navClosed.Set(false)
+	h.Frame()
+	h.Advance(80 * time.Millisecond)
+	toolClosed.Set(false)
+	h.Frame()
+	if b := nav.Bounds(); !almostEq(b.W, 260) || b.X > 52.5 {
+		t.Fatalf("navigation no longer covers the revealing slot: %+v", b)
+	}
+	h.Advance(400 * time.Millisecond)
+	if b := nav.Bounds(); !almostEq(b.W, 140) || !almostEq(b.X, 52) {
+		t.Fatalf("settled navigation = %+v", b)
+	}
+}
+
+func TestShellRevealSettlesWhenThemeChangesCompression(t *testing.T) {
+	native := ui.NewSignal(theme.Resolve(theme.AppearanceDark, false).Native)
+	toolClosed := ui.NewSignal(true)
+	var nav, tool ui.Element
+	h := testkit.New(t, func() {
+		ui.Themed(native).Style(s.Size(s.Fill)).Children(func() {
+			shell.Layout(shell.Options{
+				NavigationWidth: ui.NewSignal(float32(260)), ToolWidth: ui.NewSignal(float32(240)),
+				ToolClosed: toolClosed.Get, ConversationMin: 200,
+			}, shell.Slots{
+				Navigation: func() { ui.Box().Style(s.Size(s.Fill)).Ref(&nav) },
+				Tool:       func() { ui.Box().Style(s.Size(s.Fill)).Ref(&tool) },
+			}).Style(s.Height(s.Fill))
+		})
+	}, testkit.WithSize(554, 600))
+	h.Frame()
+	toolClosed.Set(false)
+	h.Frame()
+	h.Advance(32 * time.Millisecond)
+	if !h.FrameRequested() {
+		t.Fatal("tool reveal did not start")
+	}
+	changed := *native.Peek()
+	changed.Spacing = 6
+	native.Set(&changed)
+	h.Frame()
+	h.Frame()
+	if nav.Bounds().W != 240 || tool.Bounds().W != 60 || h.FrameRequested() {
+		t.Fatalf("new theme did not settle: nav=%v tool=%v pending=%v", nav.Bounds(), tool.Bounds(), h.FrameRequested())
+	}
+}
