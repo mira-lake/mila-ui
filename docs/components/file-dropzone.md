@@ -90,13 +90,11 @@ func (m *Composer) View() {
      Desktop hosts map `PickerRequest.Filter.Extensions` and `MIMETypes` to
      a `mygo.FileFilter` and copy `Multiple` into `mygo.OpenDialogOptions`.
      Run `mygo.Dialog.Open` off the UI thread. Post the result to the owning
-     window and call `State.EnqueuePickedPaths(c, paths, done, valid, applied)`.
-     Close `done` when leaving the view or superseding this request. The UI
-     thread checks `valid` before queueing and again before delivery. Use a
-     read-only check of the active selection and disabled state. After delivery,
-     `applied` receives the number of rows added by this batch, including zero
-     if filtering rejects everything. Canceled or unqueued requests skip
-     `applied`. Each of the last three arguments may be nil.
+     window and call `State.EnqueuePaths(c, paths, batch)`. Pass a
+     `dropzone.BatchOptions` with a `Done` channel to close on cancellation
+     and a read-only `Valid` check for the active selection and disabled state.
+     Both fields are optional. The UI thread checks validity before admission
+     and again before delivery.
    - The WebAssembly Gallery binds a browser file input and delivers selected
      contents as in-memory candidates. The host validates the retained
      selection before adding those candidates to the current form.
@@ -241,18 +239,25 @@ guarantees:
   changes. `State.Version()` also tracks progress, errors, announcements and
   disposal. A custom strip can subscribe to progress this way even though
   `OnChange` skips intermediate updates.
-- **Bounded off-thread ingestion (`State.EnqueuePaths`, `State.EnqueuePNGBytes`)**:
-  Admit dropped local paths or pasted PNG bytes into the shared preparation
-  budget and worker pool without blocking the UI thread; saturated or oversized
-  batches surface the localized busy error and return `false`.
+- `State.EnqueuePaths(c, paths, batch)` and
+  `State.EnqueuePNGBytes(c, name, pngBytes, batch)` report admission to the
+  shared preparation queue. Saturated or oversized batches set a localized
+  busy error. Use `dropzone.BatchOptions{}` for ordinary input.
+- All three asynchronous entry points accept `BatchOptions.OnApplied`.
+  After delivery the UI thread calls it once in queue order with a detached
+  `[]dropzone.ItemSummary` of this batch's added rows, including failed rows.
+  A corrupt PNG or fully filtered batch yields an empty result. Thumbnails
+  are borrowed. A row removed synchronously retains its metadata without a
+  preview. Refusal at admission, cancellation, invalidation before delivery,
+  or superseding the batch with `Replace`, `Clear` or `Close` skips the callback.
 - `State.HasClipboardAttachment` probes advertised formats without reading the
   payload. It prefers file-list formats and reports PNG only when
   `allowWithText` is true or the clipboard offers no `transfer.Text` format.
-- `State.PasteClipboard` tries to read paths from `transfer.FileList` or
-  `transfer.URIList` first. If no paths are read, it tries `transfer.PNG` with
-  the same text guard. It returns `true` after a successful read of nonempty
-  paths or PNG bytes, even if the preparation budget rejects the payload.
-  PNG validation happens during preparation.
+- `State.PasteClipboard(c, allowWithText, batch)` checks validity before
+  reading files, then tries PNG with the same text guard only if no paths
+  were read. Its `dropzone.PasteOutcome` allows text fallback only for
+  `dropzone.PasteNone`. Both `dropzone.PasteAdmitted` (queued for validation)
+  and `dropzone.PasteRejected` (read but refused) consume the paste.
 - `State.ForEach` visits live `ItemSummary` entries in display order with zero
   allocations. `State.Summaries` allocates a metadata slice for a nonempty
   selection. In both APIs, thumbnail pointers are borrowed and state-owned

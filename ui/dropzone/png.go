@@ -97,7 +97,7 @@ func pngImageData(data []byte) []byte {
 
 // Validate the zlib checksum, exact row lengths and filter bytes without
 // reconstructing pixels. The expansion limit bounds work, not a pixel buffer.
-func validPNGScanlines(chunks []byte, cfg image.Config, header []byte, lease *preparationLease) bool {
+func validPNGScanlines(chunks []byte, cfg image.Config, header []byte, lease *preparationLease, done <-chan struct{}) bool {
 	z, err := zlib.NewReader(&pngIDAT{chunks: chunks})
 	if err != nil {
 		return false
@@ -128,7 +128,7 @@ func validPNGScanlines(chunks []byte, cfg image.Config, header []byte, lease *pr
 		var filter int64
 		for left > 0 {
 			n := min(left, int64(len(scratch)))
-			if lease.Canceled() {
+			if lease.Canceled() || batchCanceled(done) {
 				return false
 			}
 			if _, err := io.ReadFull(z, scratch[:n]); err != nil {

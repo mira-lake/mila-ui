@@ -257,7 +257,10 @@ func (s *State) Summaries() []ItemSummary {
 }
 
 func (s *State) summariesRaw() []ItemSummary {
-	items := s.core.LiveItems()
+	return entrySummaries(s.core.LiveItems())
+}
+
+func entrySummaries(items []dropzonecore.Entry) []ItemSummary {
 	if len(items) == 0 {
 		return nil
 	}

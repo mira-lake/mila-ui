@@ -273,7 +273,7 @@ func TestNilStateLocalComposerCloseDisposesInternalResources(t *testing.T) {
 
 			fresh := dropzone.NewState()
 			defer fresh.Close()
-			if !fresh.EnqueuePaths(nil, []string{checkPath}) {
+			if !fresh.EnqueuePaths(nil, []string{checkPath}, dropzone.BatchOptions{}) {
 				t.Fatalf("subsequent preparation enqueue failed: err=%q", fresh.Error())
 			}
 			synctest.Wait()

@@ -451,7 +451,7 @@ func TestEscapeStopWaitsForFilePreparation(t *testing.T) {
 	}
 	// Leave the batch for the composer to drain after key dispatch.
 	png := makeTestPNG(t, 64, 64, color.RGBA{A: 255})
-	if !files.EnqueuePNGBytes(nil, "plot.png", png) || !files.PendingAsync() || files.Len() != 0 {
+	if !files.EnqueuePNGBytes(nil, "plot.png", png, dropzone.BatchOptions{}) || !files.PendingAsync() || files.Len() != 0 {
 		t.Fatal("expected a pending image")
 	}
 	tt.Key(0, ui.KeyEscape)

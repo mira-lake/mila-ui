@@ -42,7 +42,7 @@ type PickerRequest struct {
 }
 
 // PickerFunc opens a platform file picker for req.
-// Return selected paths to the UI thread and call State.EnqueuePickedPaths
+// Return selected paths to the UI thread and call State.EnqueuePaths
 // to prepare them under the shared budget while the request remains current.
 type PickerFunc func(req PickerRequest)
 

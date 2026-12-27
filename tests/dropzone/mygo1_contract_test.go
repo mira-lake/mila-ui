@@ -22,18 +22,18 @@ func TestDropzoneMyGo1NilAndConstantClosures(t *testing.T) {
 	var typedNilState *dropzone.State
 	// Nil receiver and nil context safety outside any window.
 	if typedNilState.Sync(nil, dropzone.Options{}) ||
-		typedNilState.EnqueuePaths(nil, []string{"a.txt"}) ||
-		typedNilState.EnqueuePNGBytes(nil, "a.png", []byte{1}) ||
+		typedNilState.EnqueuePaths(nil, []string{"a.txt"}, dropzone.BatchOptions{}) ||
+		typedNilState.EnqueuePNGBytes(nil, "a.png", []byte{1}, dropzone.BatchOptions{}) ||
 		typedNilState.HasClipboardAttachment(nil, true) ||
-		typedNilState.PasteClipboard(nil, true) ||
+		typedNilState.PasteClipboard(nil, true, dropzone.BatchOptions{}) != dropzone.PasteNone ||
 		typedNilState.Version() != 0 {
 		t.Fatal("nil State methods must return zero/false safely")
 	}
 
 	st := dropzone.NewState()
 	defer st.Close()
-	if st.HasClipboardAttachment(nil, true) || st.PasteClipboard(nil, true) {
-		t.Fatal("nil context clipboard helpers must return false")
+	if st.HasClipboardAttachment(nil, true) || st.PasteClipboard(nil, true, dropzone.BatchOptions{}) != dropzone.PasteNone {
+		t.Fatal("nil context must leave paste unconsumed")
 	}
 
 	tt := testkit.New(t, func() {
@@ -787,9 +787,9 @@ func TestDropzoneConcurrentBackgroundPreparationRace(t *testing.T) {
 	// Interleave background preparation workers (EnqueuePaths / EnqueuePNGBytes)
 	// with UI-thread reads, drains, unmount/remount, and final Close under -race.
 	for i := range paths {
-		st.EnqueuePaths(nil, []string{paths[i]})
+		st.EnqueuePaths(nil, []string{paths[i]}, dropzone.BatchOptions{})
 		if i%2 == 0 {
-			st.EnqueuePNGBytes(nil, fmt.Sprintf("shot-%d.png", i), pngBytes)
+			st.EnqueuePNGBytes(nil, fmt.Sprintf("shot-%d.png", i), pngBytes, dropzone.BatchOptions{})
 		}
 		_ = st.Version()
 		_ = st.Len()
@@ -822,7 +822,7 @@ func TestDropzoneConcurrentBackgroundPreparationRace(t *testing.T) {
 			_, _ = dropzone.PreparePNGBytes("bg.png", pngBytes, "en")
 		}(i)
 	}
-	st.EnqueuePaths(nil, paths)
+	st.EnqueuePaths(nil, paths, dropzone.BatchOptions{})
 	st.Close()
 	tt.Frame()
 	wg.Wait()

@@ -127,7 +127,7 @@ func (s *State) pickComposerFiles(d *composerToolbarDemo, locale string) {
 				releaseRejectedThumbnails(selection.Candidates, added)
 			}
 			if len(selection.Paths) > 0 {
-				files.EnqueuePaths(c, selection.Paths)
+				files.EnqueuePaths(c, selection.Paths, dropzone.BatchOptions{})
 				d.Composer.Refresh()
 			}
 		}, discard)

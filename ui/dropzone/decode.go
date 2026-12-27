@@ -35,7 +35,7 @@ type pathPreparation struct {
 }
 
 func (p pathPreparation) canceled() bool {
-	return p.lease.Canceled() || pickerCanceled(p.done)
+	return p.lease.Canceled() || batchCanceled(p.done)
 }
 
 func preparePathsWithStats(paths []string, locale string, rules Rules, plan pathPreparation) ([]Candidate, int) {
@@ -99,7 +99,7 @@ func PreparePNGBytes(name string, pngData []byte, locale string) (Candidate, boo
 	if len(pngData) > maxPreparationBytes {
 		return Candidate{}, false
 	}
-	cand, ok, _ := preparePNGBytes(name, bytes.Clone(pngData), locale, Rules{}, nil)
+	cand, ok, _ := preparePNGBytes(name, bytes.Clone(pngData), locale, Rules{}, nil, nil)
 	if cand.Thumbnail != nil {
 		// DecodeBitmap keeps its input for redraws after ReleasePixels.
 		// Give the host separate writable bytes for the public candidate.
@@ -112,8 +112,8 @@ func PreparePNGBytes(name string, pngData []byte, locale string) (Candidate, boo
 }
 
 // preparePNGBytes takes ownership of pngData for the file and its optional bitmap.
-func preparePNGBytes(name string, pngData []byte, locale string, rules Rules, lease *preparationLease) (Candidate, bool, bool) {
-	if len(pngData) == 0 || lease.Canceled() {
+func preparePNGBytes(name string, pngData []byte, locale string, rules Rules, lease *preparationLease, done <-chan struct{}) (Candidate, bool, bool) {
+	if len(pngData) == 0 || lease.Canceled() || batchCanceled(done) {
 		return Candidate{}, false, false
 	}
 	trimmed := strings.TrimSpace(name)
@@ -134,13 +134,13 @@ func preparePNGBytes(name string, pngData []byte, locale string, rules Rules, le
 	}
 	var bmp *ui.Bitmap
 	if preview && len(pngData) <= maxThumbnailDecodeBytes {
-		bmp, err = previewBitmap(pngData, cfg, lease)
+		bmp, err = previewBitmap(pngData, cfg, lease, done)
 		if err != nil {
 			return Candidate{}, false, true
 		}
 	}
-	if bmp == nil && !validPNGScanlines(chunks, cfg, pngData, lease) {
-		return Candidate{}, false, !lease.Canceled()
+	if bmp == nil && !validPNGScanlines(chunks, cfg, pngData, lease, done) {
+		return Candidate{}, false, !lease.Canceled() && !batchCanceled(done)
 	}
 	return Candidate{
 		Name:         trimmed,
@@ -205,14 +205,14 @@ func (p pathPreparation) decodeBytes(clonedData []byte) *ui.Bitmap {
 	if err != nil || p.canceled() {
 		return nil
 	}
-	bmp, _ := previewBitmap(clonedData, cfg, p.lease)
+	bmp, _ := previewBitmap(clonedData, cfg, p.lease, p.done)
 	return bmp
 }
 
 // A skipped preview is not a decoding failure. Reserve both the decoded
 // pixels and their RGBA conversion before entering the bitmap decoder.
-func previewBitmap(data []byte, cfg image.Config, lease *preparationLease) (*ui.Bitmap, error) {
-	if !dropzonecore.ValidBitmapDimensions(cfg.Width, cfg.Height) || lease.Canceled() {
+func previewBitmap(data []byte, cfg image.Config, lease *preparationLease, done <-chan struct{}) (*ui.Bitmap, error) {
+	if !dropzonecore.ValidBitmapDimensions(cfg.Width, cfg.Height) || lease.Canceled() || batchCanceled(done) {
 		return nil, nil
 	}
 	if lease == nil {
