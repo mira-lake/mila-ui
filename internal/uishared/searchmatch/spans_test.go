@@ -1,6 +1,7 @@
 package searchmatch
 
 import (
+	"bytes"
 	"fmt"
 	"testing"
 
@@ -133,6 +134,7 @@ func TestSpansForRangesRendersAcrossModes(t *testing.T) {
 				t.Run(fmt.Sprintf("%s/hc=%t/%s", mode, hc, rowKind), func(t *testing.T) {
 					ui.TakeTurn(t)
 					optsSig := ui.NewSignal(theme.AppearanceOptions{Mode: mode, HighContrast: hc})
+					useQuery := ui.NewSignal(false)
 					var rowEl ui.Element
 					var tok *theme.Tokens
 					fillFor := func(tk *theme.Tokens) s.Color {
@@ -161,7 +163,11 @@ func TestSpansForRangesRendersAcrossModes(t *testing.T) {
 							).Children(func() {
 								ui.Spans(func() []ui.Span {
 									tk := *toks.Get()
-									return SpansForRanges("alpha beta", []SpanRange{{Start: 6, End: 10}}, tk, tk.Text.Primary, fillFor(&tk))
+									ranges := []SpanRange{{Start: 6, End: 10}}
+									if useQuery.Get() {
+										ranges = Compile("BETA", ModeSubstring).Ranges("alpha beta")
+									}
+									return SpansForRanges("alpha beta", ranges, tk, tk.Text.Primary, fillFor(&tk))
 								})
 							})
 						})
@@ -175,6 +181,11 @@ func TestSpansForRangesRendersAcrossModes(t *testing.T) {
 					opaqueRow := theme.Composite(rowFill, tok.Surface.Canvas)
 					wantWash := theme.Composite(tok.Selection.MatchSurface, opaqueRow)
 					img := tt.Image()
+					useQuery.Set(true)
+					tt.Frame()
+					if !bytes.Equal(img.Pix, tt.Image().Pix) {
+						t.Fatal("query highlight pixels differ from explicit ranges")
+					}
 					rb := rowEl.Bounds()
 					found := false
 					for y := int(rb.Y); y < int(rb.Y+rb.H) && !found; y++ {

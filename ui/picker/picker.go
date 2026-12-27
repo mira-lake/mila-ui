@@ -299,6 +299,7 @@ func mountSelectClear(
 	if !ro.clearable {
 		return nil
 	}
+	availability := overlay.TrackAvailability(frame, dis, nil)
 	var clearEl ui.Element
 	ui.Show(func() bool { return hasSelection.Get() }, func() {
 		clearIcon := icons.CircleX
@@ -319,10 +320,10 @@ func mountSelectClear(
 			tokens,
 			dis,
 			func() {
-				if c.WindowHidden().Peek() || !writable || readers.PeekBool(ro.loading) || dis.syncNow() {
+				if !writable || readers.PeekBool(ro.loading) || dis.syncNow() {
 					return
 				}
-				if frame.Valid() && !frame.InView(ui.InViewOptions{}).Peek() {
+				if a := availability.Peek(); a.Hidden || !a.InView {
 					return
 				}
 				clearFn()
@@ -521,21 +522,13 @@ func mountMatchText(
 		q := readQuery()
 		if readDisabled() {
 			return searchmatch.BuildSpansWithQuery(tok, txt, q, searchmatch.Options{
-				Mode:       searchmatch.ModeSubstring,
 				Size:       readSize(tok),
 				Color:      baseInk,
 				MatchColor: baseInk,
 				Style:      searchmatch.HighlightWeightOnly,
 			})
 		}
-		var ranges []searchmatch.SpanRange
-		if !q.Empty() {
-			for _, seg := range q.Spans(txt) {
-				if seg.Matched {
-					ranges = append(ranges, searchmatch.SpanRange{Start: seg.Start, End: seg.End})
-				}
-			}
-		}
+		ranges := q.Ranges(txt)
 		if len(ranges) == 0 {
 			if baseInk.A == 0 {
 				baseInk = tok.Text.Primary
