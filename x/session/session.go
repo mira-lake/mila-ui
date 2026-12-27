@@ -270,7 +270,7 @@ func StatusDot(tone func() Tone, o StatusOptions) ui.Element {
 		unread := readers.PeekBool(o.Unread)
 		paused := readers.PeekBool(o.QueuePaused)
 		rtl := rtlReader.Peek()
-		tok := *paintutil.PainterTokens(p.Theme(), tokens.Peek())
+		tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
 
 		effTone := effectiveTone(rawTone, unread)
 		st := statuscore.Tone(effTone).Dot(statuscore.Saturation(o.Saturation))
@@ -399,7 +399,7 @@ func paintMonochromeDot(p *ui.Painter, control, primary s.Color, tone Tone, cx, 
 	}
 }
 
-func dotColors(tok theme.Tokens, st statuscore.Dot) (dotColor, pauseColor s.Color) {
+func dotColors(tok *theme.Tokens, st statuscore.Dot) (dotColor, pauseColor s.Color) {
 	base := tok.Status.Neutral.Mark
 	switch Tone(st.Tone) {
 	case Idle:

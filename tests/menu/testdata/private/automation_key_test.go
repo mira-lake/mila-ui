@@ -18,6 +18,8 @@ func TestMenuAutomationKeys(t *testing.T) {
 	seen := make(map[string]bool)
 	for i, row := range []any{
 		rowSlot{key: first},
+		rowSlot{key: first, shortcut: 1},
+		rowSlot{key: first, shortcut: 1<<32 | 1},
 		rowSlot{key: first, kind: menucore.KindCheck},
 		rowSlot{key: first, keepOpen: true},
 		rowSlot{key: second},

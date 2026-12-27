@@ -2,9 +2,10 @@ package taskcard
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
-	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -31,37 +32,29 @@ func cardObservation(read func() Observation) func() Observation {
 
 func zeroObservation() Observation { return Observation{} }
 
-// observeHostDisabled mounts a passive layout-and-transform probe on root
-// without touching root's own Disabled binding. The reactive reader settles
-// during layout before paint, while the synchronous check reads inherited
-// disabled state immediately inside input handlers before layout runs.
-func observeHostDisabled(root ui.Element) (ui.Reader[bool], func() bool) {
-	probe, ok := paintutil.PassiveLeaf(root, paintutil.WatchDisabledStyle)
-	if !ok {
-		return readers.FlagOf(prop.False), func() bool { return !root.Valid() }
+type cardHost struct {
+	gate         *overlay.AvailabilityGate
+	disabled     ui.Reader[bool]
+	syncDisabled func() bool
+}
+
+func observeCardHost(root ui.Element) *cardHost {
+	disabled, syncDisabled := mount.ObserveHostDisabled(root)
+	return &cardHost{
+		gate:         overlay.TrackAvailability(root, disabled, nil),
+		disabled:     disabled,
+		syncDisabled: syncDisabled,
 	}
-	sz := probe.Size()
-	reactive := ui.NewMemo(func() bool {
-		return sz.Get().Width > 0
-	})
-	syncCheck := func() bool {
-		if !root.Valid() || !probe.Valid() {
-			return true
-		}
-		ui.Flush()
-		if !root.Valid() || !probe.Valid() {
-			return true
-		}
-		if _, _, ok := root.WindowToLocal(0, 0); ok {
-			return paintutil.DisabledNow(root, probe)
-		}
-		return reactive.Peek()
-	}
-	ui.OnCleanup(func() {
-		root = ui.Element{}
-		probe = ui.Element{}
-	})
-	return reactive, syncCheck
+}
+
+func (h *cardHost) disabledNow() bool {
+	// Apply inherited changes made during the same input event.
+	ui.Flush()
+	return h.syncDisabled()
+}
+
+func (h *cardHost) blocked() bool {
+	return h.disabledNow() || h.gate.Peek().Hidden
 }
 
 func bindTokenRepaint(el ui.Element, alive *bool, tokens ui.Reader[*theme.Tokens]) {

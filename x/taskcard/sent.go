@@ -38,7 +38,11 @@ func sentCall(state *State, o Options) ui.Element {
 		s.AlignSelf(s.Start),
 	)
 	tokens := paintutil.ObserveTheme(root)
-	hostDisabled, syncDisabled := observeHostDisabled(root)
+	trace := state != nil && o.Observation != nil
+	var host *cardHost
+	if trace || o.Actions.OnIntent != nil {
+		host = observeCardHost(root)
+	}
 
 	ui.OnCleanup(func() {
 		alive = false
@@ -46,7 +50,7 @@ func sentCall(state *State, o Options) ui.Element {
 	})
 
 	mountSent := func(iconColor s.Color) {
-		mountSentTool(state, o, iconColor, tokens, readObs, labelsMemo.Get, reduced, syncDisabled, &alive)
+		mountSentTool(state, o, iconColor, tokens, readObs, labelsMemo.Get, reduced, host, &alive)
 	}
 
 	root.Children(func() {
@@ -59,7 +63,13 @@ func sentCall(state *State, o Options) ui.Element {
 		}
 	})
 
-	mountDispatchTrace(c, root, state, readObs, reduced, hostDisabled, tokens)
+	if trace {
+		mountDispatchTrace(c, root, state, readObs, reduced, host, tokens)
+	} else if state != nil {
+		state.mu.Lock()
+		state.signal = dispatchSignal{}
+		state.mu.Unlock()
+	}
 	return root
 }
 
@@ -71,7 +81,7 @@ func mountSentTool(
 	readObs func() Observation,
 	readLabels func() *resolvedLabels,
 	reduced ui.Reader[bool],
-	syncDisabled func() bool,
+	host *cardHost,
 	alive *bool,
 ) {
 	expSig := state.expandedSignal()
@@ -162,7 +172,7 @@ func mountSentTool(
 				Label:       label,
 				Description: o.Attempt.Target,
 				OnClick: func() {
-					if !*alive || syncDisabled() || readers.PeekText(o.Actions.Session) == "" {
+					if !*alive || host.disabledNow() || readers.PeekText(o.Actions.Session) == "" {
 						return
 					}
 					o.Actions.OnIntent(Intent{
@@ -193,7 +203,7 @@ func mountSentTool(
 			)
 			mountCopyButton(o.Attempt.Instruction, func() string { return readLabels().copy })
 			if o.Actions.Details != nil && o.Actions.OnIntent != nil {
-				mountIntentIcon(o.Attempt, o.Actions.OnIntent, OpenDetails, icons.PanelRightOpen(), o.Actions.Details, syncDisabled)
+				mountIntentIcon(o.Attempt, o.Actions.OnIntent, OpenDetails, icons.PanelRightOpen(), o.Actions.Details, host)
 			}
 		})
 	}
@@ -212,14 +222,11 @@ func mountDispatchTrace(
 	state *State,
 	readObs func() Observation,
 	reduced ui.Reader[bool],
-	hostDisabled ui.Reader[bool],
+	host *cardHost,
 	tokens ui.Reader[*theme.Tokens],
 ) {
 	wp := weak.Make(c)
 	interactivePace := motion.PaceOf(motion.CadenceInteractive)
-	winActive := c.WindowActive()
-	winHidden := c.WindowHidden()
-	inView := row.InView(ui.InViewOptions{})
 	dirReader := mount.WatchDirection(c, row)
 	pacer := mount.NewFramePacer(c, row)
 
@@ -241,16 +248,17 @@ func mountDispatchTrace(
 		if reduced.Get() {
 			bits |= 1 << 8
 		}
-		if hostDisabled.Get() {
+		a := host.gate.Get()
+		if a.Disabled {
 			bits |= 1 << 9
 		}
-		if winActive.Get() {
+		if !a.Inactive {
 			bits |= 1 << 10
 		}
-		if winHidden.Get() {
+		if a.Hidden {
 			bits |= 1 << 11
 		}
-		if inView.Get() {
+		if a.InView {
 			bits |= 1 << 12
 		}
 		bits |= uint64(dirReader.Get()) << 13
@@ -269,20 +277,17 @@ func mountDispatchTrace(
 		enteringDis := dis && !lastDis
 		lastDis = dis
 
-		var start time.Time
-		if state != nil {
-			state.mu.Lock()
-			if !state.signal.seen || state.signal.phase != phase {
-				state.signal.seen = true
-				state.signal.phase = phase
-				state.signal.start = time.Time{}
-				if phase == Dispatched {
-					state.signal.start = ctx.Now()
-				}
+		state.mu.Lock()
+		if !state.signal.seen || state.signal.phase != phase {
+			state.signal.seen = true
+			state.signal.phase = phase
+			state.signal.start = time.Time{}
+			if phase == Dispatched {
+				state.signal.start = ctx.Now()
 			}
-			start = state.signal.start
-			state.mu.Unlock()
 		}
+		start := state.signal.start
+		state.mu.Unlock()
 		traceStart = start
 
 		canRun := !start.IsZero() &&
@@ -312,7 +317,8 @@ func mountDispatchTrace(
 			pacer.Cancel()
 			return
 		}
-		if reduced.Peek() || hostDisabled.Peek() || !winActive.Peek() || winHidden.Peek() || !inView.Peek() {
+		a := host.gate.Peek()
+		if reduced.Peek() || a.Disabled || a.Inactive || a.Hidden || !a.InView {
 			paintedTrace = false
 			pacer.Cancel()
 			return

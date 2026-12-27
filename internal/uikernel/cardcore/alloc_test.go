@@ -141,11 +141,11 @@ func TestSteadyStateZeroAllocations(t *testing.T) {
 			RevealIDs: reveals,
 			Filters:   filters,
 		}
-		_ = gs.Sync(in)
+		_ = gs.Sync(in, false)
 		buf := OrderFilters(nil, filters, "read")
 
 		allocs := testing.AllocsPerRun(100, func() {
-			res := gs.Sync(in)
+			res := gs.Sync(in, false)
 			buf = OrderFilters(buf, filters, gs.Filter())
 			inc := gs.Includes("req-1", "approval")
 			rx, ry, rw, rh, ok := GroupRailRect(0, 0, 340, 120, true, false, false)
@@ -291,5 +291,17 @@ func BenchmarkOrderFiltersSteadyState(b *testing.B) {
 	for b.Loop() {
 		buf = OrderFilters(buf, filters, "read")
 		allocSinkOrdered = buf
+	}
+}
+
+func BenchmarkGroupHeaderFailure(b *testing.B) {
+	in := HeaderStateInput{Mode: HeadGroupContained, Summary: "Read files and inspected the resulting changes", FailureText: "2 failed"}
+	b.ReportAllocs()
+	for b.Loop() {
+		in.Openness += .01
+		if in.Openness > 1 {
+			in.Openness = 0
+		}
+		allocSinkHeader = ResolveHeaderState(in)
 	}
 }

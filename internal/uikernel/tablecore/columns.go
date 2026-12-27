@@ -27,9 +27,9 @@ type ColumnOrder struct {
 // Reconcile synchronizes the retained complete column order against the current
 // layout order and catalog description.
 //
-// When neither catalog IDs nor current order have changed since the previous
-// call, Reconcile performs zero allocations and returns (nil, false). Otherwise
-// it computes the updated complete order following native visibility rules:
+// With unchanged catalog IDs and current equal to the last complete order,
+// Reconcile returns (nil, false) without allocating. Otherwise changed tells
+// the caller to adopt the returned order, even for repeated partial inputs:
 //   - A complete order naming every unique catalog ID replaces all retained slots.
 //   - A partial order (such as a visible-only native header drag) permutes only
 //     the slots of the movable IDs it names, keeping fixed and hidden columns in
@@ -63,9 +63,17 @@ func (s *ColumnOrder) Reconcile(current []string, count int, colAt func(i int) (
 	} else if count > s.slotsCap {
 		s.slotsCap = count
 	}
+	// Refresh catalog ID snapshot with bounded capacity and zero tail retention.
+	clear(s.catalogIDs)
+	if cap(s.catalogIDs) < count || shouldShrinkStrings(cap(s.catalogIDs), count) {
+		s.catalogIDs = make([]string, 0, count)
+	} else {
+		s.catalogIDs = s.catalogIDs[:0]
+	}
 	slots := s.slotsScratch
 	for i := range count {
 		id, fixed := colAt(i)
+		s.catalogIDs = append(s.catalogIDs, id)
 		slots[id] = columnSlot{fixed: fixed}
 	}
 	uniqueCount := len(slots)
@@ -115,8 +123,7 @@ func (s *ColumnOrder) Reconcile(current []string, count int, colAt func(i int) (
 			appendSlot(id)
 		}
 		// The remaining slots belong to newly added columns.
-		for i := range count {
-			id, _ := colAt(i)
+		for _, id := range s.catalogIDs {
 			appendSlot(id)
 		}
 		clear(movable)
@@ -138,18 +145,6 @@ func (s *ColumnOrder) Reconcile(current []string, count int, colAt func(i int) (
 	// Clear and bound workOrder scratch so no stale IDs linger.
 	clear(work)
 	s.workOrder = trimStringScratch(work[:0], count)
-
-	// Refresh catalog ID snapshot with bounded capacity and zero tail retention.
-	clear(s.catalogIDs)
-	if cap(s.catalogIDs) < count || shouldShrinkStrings(cap(s.catalogIDs), count) {
-		s.catalogIDs = make([]string, 0, count)
-	} else {
-		s.catalogIDs = s.catalogIDs[:0]
-	}
-	for i := range count {
-		id, _ := colAt(i)
-		s.catalogIDs = append(s.catalogIDs, id)
-	}
 
 	// Always clear slot map before returning so no string keys stay pinned.
 	clear(slots)

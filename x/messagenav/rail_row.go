@@ -54,7 +54,13 @@ func (p *railPointer) bindRow(b ui.Element, key entryRowKey, hover func(float32,
 	b.OnPointer(func(ev ui.PointerEvent) {
 		switch ev.Kind {
 		case ui.PointerMove:
-			hover(ev.Y, true)
+			box := b.LayoutBounds()
+			if ev.X >= 0 && ev.Y >= 0 && ev.X < box.W && ev.Y < box.H {
+				hover(ev.Y, true)
+			} else if p.hovered == key {
+				p.clear()
+				stepPreview()
+			}
 		case ui.PointerPress:
 			pressed.Set(ev.Button == 0)
 		case ui.PointerRelease, ui.PointerCancel:

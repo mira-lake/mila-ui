@@ -908,3 +908,42 @@ func TestSessionWorkerFamilyBadgeMaxRemountAndCountReactive(t *testing.T) {
 	}
 	tt.AssertClean()
 }
+
+func TestRunningBadgeSharesTint(t *testing.T) {
+	tint := ui.NewSignal(theme.TintPercent(30))
+	reads := 0
+	h := testkit.New(t, func() {
+		session.RunningBadge(3, session.RunningBadgeOptions{Tint: func() theme.Tint { reads++; return tint.Get() }})
+	}, testkit.WithMode(theme.AppearanceLight))
+	for i := 1; i <= 10; i++ {
+		reads = 0
+		tint.Set(theme.TintPercent(float32(i)))
+		h.Frame()
+		if reads != 1 {
+			t.Fatalf("tint reads per change = %d", reads)
+		}
+	}
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceDark, theme.AppearanceBlack, theme.AppearanceLight} {
+		reads = 0
+		h.SetMode(mode)
+		h.Frame()
+		if reads != 1 {
+			t.Fatalf("tint reads after mode %v = %d", mode, reads)
+		}
+	}
+}
+
+func BenchmarkRunningBadgeTint(b *testing.B) {
+	tint := ui.NewSignal(theme.TintPercent(30))
+	reads := 0
+	h := testkit.New(b, func() {
+		session.RunningBadge(3, session.RunningBadgeOptions{Tint: func() theme.Tint { reads++; return tint.Get() }})
+	}, testkit.WithSize(100, 50))
+	reads = 0
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		tint.Set(theme.TintPercent(float32(i%90 + 1)))
+		h.Frame()
+	}
+	b.ReportMetric(float64(reads)/float64(b.N), "reads/op")
+}
