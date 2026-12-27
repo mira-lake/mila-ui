@@ -752,3 +752,84 @@ func TestPasteReceiptCannotEditReplacementDraft(t *testing.T) {
 		t.Fatalf("replacement draft: %q %v files=%d", st.Text, st.References(), files.Len())
 	}
 }
+
+func TestPasteBatchSurvivesHostEdits(t *testing.T) {
+	for _, tc := range []struct {
+		name                      string
+		duringPreparation, inline bool
+	}{
+		{"preparing", true, true},
+		{"without anchors", true, false},
+		{"delivering", false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			files := dropzone.NewState()
+			t.Cleanup(files.Close)
+			st := composer.NewState()
+			t.Cleanup(st.Close)
+			var edited bool
+			onChange := func(rows []dropzone.ItemSummary) {
+				if edited || len(rows) == 0 {
+					return
+				}
+				edited = true
+				files.Remove(rows[0].ID)
+				files.AddCandidates([]dropzone.Candidate{{Name: "external.txt", Size: 1}})
+			}
+			tt := testkit.NewToolbar(t, 860, 480, false, func() {
+				composer.Composer(st, composer.Options{Attachments: composer.AttachmentOptions{
+					Enabled: prop.True, Files: files, InlineAnchors: prop.Flag(tc.inline),
+					Dropzone: dropzone.Options{OnChange: onChange},
+				}})
+			})
+			click(t, tt, "Message composer")
+			dir := t.TempDir()
+			a, b := filepath.Join(dir, "a.png"), filepath.Join(dir, "b.txt")
+			for _, path := range []string{a, b} {
+				if err := os.WriteFile(path, []byte("mila-comp-prep-payload"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			data, err := transfer.FileData(a, b)
+			if err != nil {
+				t.Fatal(err)
+			}
+			probe := blockComposerPreparation(t)
+			release := sync.OnceFunc(func() { close(probe.release) })
+			defer release()
+			tt.SetClipboardData(data)
+			tt.Key(ui.Cmd, ui.KeyV)
+			select {
+			case <-probe.started:
+			case <-time.After(3 * time.Second):
+				t.Fatal("paste did not start decoding")
+			}
+			if tc.duringPreparation {
+				files.AddCandidates([]dropzone.Candidate{{Name: "temporary.txt", Size: 1}})
+			}
+			release()
+			files.FlushAsync()
+			tt.Frame()
+			tt.Frame()
+			want := []string{"b.txt"}
+			if tc.duringPreparation {
+				want = []string{"a.png", "b.txt"}
+			}
+			if !edited || files.Len() != len(want)+1 {
+				t.Fatalf("unexpected file selection: %v", files.Summaries())
+			}
+			if !tc.inline {
+				want = nil
+			}
+			refs := st.References()
+			if len(refs) != len(want) {
+				t.Fatalf("references %v, want %v", refs, want)
+			}
+			for i, name := range want {
+				if refs[i].Label != name {
+					t.Fatalf("reference %d = %q, want %q", i, refs[i].Label, name)
+				}
+			}
+		})
+	}
+}

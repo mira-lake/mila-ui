@@ -34,7 +34,7 @@ func (s *State) AddPNGBytes(name string, pngData []byte) (Item, bool) {
 		s.setBuiltinError("dropzoneInvalidClipboardImage", nil)
 		return Item{}, false
 	}
-	cand, ok, invalid := preparePNGBytes(name, bytes.Clone(pngData), s.effectiveLocale(), s.rules, nil)
+	cand, ok, invalid := preparePNGBytes(name, bytes.Clone(pngData), s.effectiveLocale(), s.rules, nil, nil)
 	if !ok {
 		if invalid {
 			s.setBuiltinError("dropzoneInvalidClipboardImage", nil)

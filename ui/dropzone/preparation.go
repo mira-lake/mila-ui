@@ -2,6 +2,7 @@ package dropzone
 
 import (
 	"bytes"
+	"slices"
 	"strings"
 	"sync"
 
@@ -120,7 +121,7 @@ func (s *State) EnqueuePNGBytes(c *ui.Context, name string, pngBytes []byte, o B
 	locale := s.effectiveLocale()
 	rules := Rules{Accept: s.rules.Accept, MaxSize: s.rules.MaxSize}
 	s.startPreparation(c, lease, o, func() ([]Candidate, string) {
-		cand, ok, invalid := preparePNGBytes(copiedName, copied, locale, rules, lease)
+		cand, ok, invalid := preparePNGBytes(copiedName, copied, locale, rules, lease, o.Done)
 		if ok {
 			return []Candidate{cand}, ""
 		}
@@ -318,11 +319,17 @@ func (s *State) cancelPreparation() {
 func (s *State) finishAsyncBatch(c *ui.Context, batch *asyncPreparedBatch, prepared []Candidate, errorKey string) {
 	s.asyncMu.Lock()
 	current := !batch.lease.Canceled()
-	if current {
+	if current && !batchCanceled(batch.options.Done) {
 		batch.candidates = prepared
 		batch.errorKey = errorKey
 		batch.ready = true
 	} else {
+		// A locally canceled batch can release its reservation without
+		// waiting for earlier batches to drain. Superseded queues are gone.
+		if current {
+			i := slices.Index(s.asyncBatches, batch)
+			s.asyncBatches = slices.Delete(s.asyncBatches, i, i+1)
+		}
 		s.asyncMu.Unlock()
 		releasePreparedCandidates(prepared)
 		batch.lease.Release()

@@ -215,17 +215,11 @@ func (b *composerBinding) syncAttachments(f *composerFrame) {
 			return live
 		}
 		rules.OnChange = func(items []dropzone.ItemSummary) {
-			epoch, version := files.Epoch(), files.Version()
 			if live := current(); live != nil && live.Dropzone.OnChange != nil {
 				live.Dropzone.OnChange(items)
 			}
 			if live := current(); live != nil && live.OnAttachmentsChange != nil {
 				live.OnAttachmentsChange()
-			}
-			// A synchronous host edit can replace the delivered files while
-			// keeping the same count. Progress changes alone are harmless.
-			if files.Version() != version && !sameDeliveredFiles(files, epoch, items) {
-				state.tray.draftBox.fileTakeover++
 			}
 		}
 	}
@@ -555,27 +549,15 @@ func strokeRoundedDashed(pt *ui.Painter, path *ui.Path, r ui.Rect, rad, width fl
 	}
 }
 
-func sameDeliveredFiles(files *dropzone.State, epoch uint64, items []dropzone.ItemSummary) bool {
-	if files.Epoch() != epoch || files.Len() != len(items) {
-		return false
-	}
-	for i := range items {
-		if !files.HasItem(items[i].ID) {
-			return false
-		}
-	}
-	return true
-}
-
 // Each asynchronous input owns its original selection. An unrelated file
 // addition cannot consume this placement while preparation is in flight.
 func (b *composerBinding) attachmentBatch(files *dropzone.State, start, end int) dropzone.BatchOptions {
 	st := b.state
 	req := pendingFileAnchor{startRune: start, endRune: end, textAtPaste: st.Text}
-	rev, takeover := st.ed.draftRevision, st.tray.draftBox.fileTakeover
+	rev := st.ed.draftRevision
 	current := func() bool {
 		return b.enabled() && !readers.PeekBool(b.o.ReadOnly) && readers.PeekBool(b.o.Attachments.Enabled) &&
-			st.ed.draftRevision == rev && st.orch.activeFiles == files && st.tray.draftBox.fileTakeover == takeover
+			st.ed.draftRevision == rev && st.orch.activeFiles == files
 	}
 	o := dropzone.BatchOptions{Valid: current}
 	if readers.PeekBool(b.o.Attachments.InlineAnchors) {
@@ -584,13 +566,16 @@ func (b *composerBinding) attachmentBatch(files *dropzone.State, start, end int)
 				return
 			}
 			epoch := files.Epoch()
+			before := len(st.att.pendingTextAnchors)
 			for _, item := range rows {
 				if files.HasItem(item.ID) {
 					st.att.pendingTextAnchors = append(st.att.pendingTextAnchors, fileAnchorRequest(item, req, epoch))
 				}
 			}
 			// Publish placements together after all ready batches drain.
-			st.deferAnchors()
+			if len(st.att.pendingTextAnchors) > before {
+				st.deferAnchors()
+			}
 		}
 	}
 	return o
