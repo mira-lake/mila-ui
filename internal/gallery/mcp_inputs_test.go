@@ -20,6 +20,10 @@ func TestCatalogMCPInputs(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, entry := range Catalog() {
+		got, ok := LookupCatalogCode(entry.Code)
+		if !ok || got.ID != entry.ID || got.Index != entry.Index {
+			t.Errorf("LookupCatalogCode(%q) = %q/%d (found %t), want %q/%d", entry.Code, got.ID, got.Index, ok, entry.ID, entry.Index)
+		}
 		if _, ok := examples[entry.Code]; !ok {
 			t.Errorf("missing MCP entry for %s", entry.Code)
 		}

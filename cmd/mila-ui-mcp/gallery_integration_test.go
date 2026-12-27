@@ -46,13 +46,25 @@ func TestExplicitGalleryPurposesAreSearchable(t *testing.T) {
 
 func TestGalleryRoutes(t *testing.T) {
 	c := sharedCheckoutCatalog(t)
+	examples := readTestExampleAsset(checkout(t)).decode()
+	if examples.status != "" {
+		t.Fatalf("%s: %s", galleryExamplesPath, examples.status)
+	}
+	if len(c.byCode) != len(examples.forms) {
+		t.Errorf("indexed %d codes, want %d", len(c.byCode), len(examples.forms))
+	}
 	// The compiled Gallery checks the same identity table in its own module.
 	data, err := fs.ReadFile(checkout(t), "docs/architecture/catalog-identities.md")
 	if err != nil {
 		t.Fatal(err)
 	}
 	identities := string(data)
-	for _, f := range c.byCode {
+	for code := range examples.forms {
+		f, ok := c.byCode[strings.ToLower(code)]
+		if !ok || f.Code != code {
+			t.Errorf("MCP lookup for %q returned %q (found %t)", code, f.Code, ok)
+			continue
+		}
 		_, rest, found := strings.Cut(identities, "| `"+f.Code+"` | ")
 		row, _, _ := strings.Cut(rest, "\n")
 		if !found || !f.hasPage || !strings.Contains(row, fmt.Sprintf("| `%s` | %d |", f.id, f.page)) {
