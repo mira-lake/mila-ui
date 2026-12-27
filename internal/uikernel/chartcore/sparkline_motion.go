@@ -2,7 +2,7 @@ package chartcore
 
 import (
 	"math"
-	"sort"
+	"slices"
 	"time"
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
@@ -91,10 +91,13 @@ func (s *SparklineSamples) CopyFrom(src SparklineSamples) {
 	}
 }
 
-// CanResample reports whether every Y value is finite and safely inside float32 slope bounds.
+// CanResample requires ordered X positions and finite Y values within slope headroom.
 func (s SparklineSamples) CanResample() bool {
 	// Slope arithmetic uses float32. Crossfade geometry that needs high-precision
 	// clipping instead of sampling its off-screen tails.
+	if !slices.IsSorted(s.Xs) {
+		return false
+	}
 	for _, y := range s.Ys {
 		if math.IsNaN(float64(y)) || y < -(1<<20) || y > 1<<20 {
 			return false
@@ -151,28 +154,14 @@ func SparklineMonotoneSlopes(dst, xs, ys []float32) []float32 {
 	return dst
 }
 
-// SparklineEvalCurve evaluates curve (xs, ys) at horizontal fraction x.
-func SparklineEvalCurve(xs, ys, slopes []float32, curve Curve, x float32) float32 {
-	n := min(len(xs), len(ys))
-	if n == 0 || math.IsNaN(float64(x)) {
-		return 0.5
-	}
-	if x <= xs[0] || n == 1 {
+func sparklineInterval(xs, ys, slopes []float32, curve Curve, x float32, i int) float32 {
+	n := len(xs)
+	if i == 0 {
 		return ys[0]
 	}
-	if x >= xs[n-1] {
+	if i >= n || x >= xs[n-1] {
 		return ys[n-1]
 	}
-	lo, hi := 1, n-1
-	for lo < hi {
-		mid := int(uint(lo+hi) >> 1)
-		if xs[mid] < x {
-			lo = mid + 1
-		} else {
-			hi = mid
-		}
-	}
-	i := lo
 	x0, x1 := xs[i-1], xs[i]
 	y0, y1 := ys[i-1], ys[i]
 	dx := x1 - x0
@@ -256,6 +245,10 @@ func NewSparklineMotionState() SparklineMotionState {
 func (m *SparklineMotionState) StopMotion() {
 	m.Started = time.Time{}
 	m.CursorStarted = time.Time{}
+	if len(m.To) <= maxRetainedSparklineGridCap {
+		m.Outgoing.shrinkOversized(0, maxRetainedSparklineGridCap)
+		m.trimOversizedBuffers(0, len(m.To))
+	}
 }
 
 // MarkPainted records the paint timestamp used to sample mid-flight transitions.
@@ -350,33 +343,45 @@ func (m *SparklineMotionState) buildResampleGrid(prevCurve, nextCurve Curve, nex
 	if cap(grid) < capHint {
 		grid = make([]float32, 0, capHint)
 	}
-	for i := range denseSamples {
-		grid = append(grid, float32(i)/float32(denseSamples-1))
+	// Step shoulders form a separate sorted run: the next shoulder can
+	// precede the previous sample in a dense cluster.
+	var dense [denseSamples]float32
+	for i := range dense {
+		dense[i] = float32(i) / float32(denseSamples-1)
 	}
+	runs := [5][]float32{dense[:], m.Target.Xs}
 	if includePrevXs {
-		for i, x := range m.previous.Xs {
-			cx := kernelbase.Clamp01(x)
-			if prevCurve == CurveStepAfter && i > 0 {
-				grid = append(grid, max(0, cx-2e-4))
+		runs[2] = m.previous.Xs
+	}
+	if nextCurve == CurveStepAfter && len(runs[1]) > 1 {
+		runs[3] = runs[1][1:]
+	}
+	if prevCurve == CurveStepAfter && len(runs[2]) > 1 {
+		runs[4] = runs[2][1:]
+	}
+	for {
+		best, x := -1, float32(2)
+		for j, run := range runs {
+			if len(run) == 0 {
+				continue
 			}
-			grid = append(grid, cx)
+			v := kernelbase.Clamp01(run[0])
+			if j >= 3 {
+				v = max(0, v-2e-4)
+			}
+			if v < x {
+				best, x = j, v
+			}
+		}
+		if best < 0 {
+			break
+		}
+		runs[best] = runs[best][1:]
+		if len(grid) == 0 || x-grid[len(grid)-1] > 5e-5 {
+			grid = append(grid, x)
 		}
 	}
-	for i, x := range m.Target.Xs {
-		cx := kernelbase.Clamp01(x)
-		if nextCurve == CurveStepAfter && i > 0 {
-			grid = append(grid, max(0, cx-2e-4))
-		}
-		grid = append(grid, cx)
-	}
-	sort.Slice(grid, func(i, j int) bool { return grid[i] < grid[j] })
-	out := grid[:0]
-	for _, x := range grid {
-		if len(out) == 0 || x-out[len(out)-1] > 5e-5 {
-			out = append(out, x)
-		}
-	}
-	m.GridXs = out
+	m.GridXs = grid
 
 	gLen := len(m.GridXs)
 	m.GridFromY = ResizeSlice(m.GridFromY, gLen)
@@ -384,24 +389,27 @@ func (m *SparklineMotionState) buildResampleGrid(prevCurve, nextCurve Curve, nex
 	m.GridToY = ResizeSlice(m.GridToY, gLen)
 	m.GridToLow = ResizeSlice(m.GridToLow, gLen)
 
-	if prevCurve == CurveMonotone {
-		m.slopes = SparklineMonotoneSlopes(m.slopes, m.previous.Xs, m.previous.Ys)
-	} else {
-		m.slopes = m.slopes[:0]
-	}
-	for i, x := range m.GridXs {
-		m.GridFromY[i] = SparklineEvalCurve(m.previous.Xs, m.previous.Ys, m.slopes, prevCurve, x)
-		m.GridFromLow[i] = SparklineEvalCurve(m.previous.Xs, m.previous.Lows, nil, CurveLinear, x)
-	}
-
-	if nextCurve == CurveMonotone {
-		m.slopes = SparklineMonotoneSlopes(m.slopes, m.Target.Xs, m.Target.Ys)
-	} else {
-		m.slopes = m.slopes[:0]
-	}
-	for i, x := range m.GridXs {
-		m.GridToY[i] = SparklineEvalCurve(m.Target.Xs, m.Target.Ys, m.slopes, nextCurve, x)
+	m.sampleGrid(&m.previous, prevCurve, m.GridFromY, m.GridFromLow)
+	m.sampleGrid(&m.Target, nextCurve, m.GridToY, nil)
+	for i := range m.GridToLow {
 		m.GridToLow[i] = nextBase
+	}
+}
+
+func (m *SparklineMotionState) sampleGrid(src *SparklineSamples, curve Curve, ys, lows []float32) {
+	m.slopes = m.slopes[:0]
+	if curve == CurveMonotone {
+		m.slopes = SparklineMonotoneSlopes(m.slopes, src.Xs, src.Ys)
+	}
+	j := 0
+	for i, x := range m.GridXs {
+		for j < len(src.Xs) && src.Xs[j] < x {
+			j++
+		}
+		ys[i] = sparklineInterval(src.Xs, src.Ys, m.slopes, curve, x, j)
+		if lows != nil {
+			lows[i] = sparklineInterval(src.Xs, src.Lows, nil, CurveLinear, x, j)
+		}
 	}
 }
 
@@ -419,6 +427,9 @@ func (m *SparklineMotionState) Prepare(
 	curve Curve,
 	reduced bool,
 ) (invalidated bool) {
+	if s == nil || len(xs) != len(s.Points()) {
+		return false
+	}
 	points := s.Points()
 	if m.Revision != s.Revision() || m.Kind != kind || m.Curve != curve || m.Lo != y.Lo || m.Hi != y.Hi || m.Base != base {
 		invalidated = true
@@ -484,6 +495,10 @@ func (m *SparklineMotionState) Prepare(
 		slotStep := float32(0)
 		if n > 1 {
 			slotStep = 1.0 / float32(n-1)
+		}
+		if n <= maxRetainedSparklineGridCap && cap(m.IDs) > maxRetainedSparklineGridCap {
+			m.IDs, m.Raw, m.From, m.To = nil, nil, nil, nil
+			m.Target = SparklineSamples{}
 		}
 		m.IDs = ResizeSlice(m.IDs, n)
 		m.Raw = ResizeSlice(m.Raw, n)
@@ -562,10 +577,17 @@ func (m *SparklineMotionState) Prepare(
 			sampleNeed = gridNeed
 		}
 		m.trimOversizedBuffers(gridNeed, sampleNeed)
-		clear(m.oldMap)
+		if len(m.oldMap) > maxRetainedSparklineGridCap && n <= maxRetainedSparklineGridCap {
+			m.oldMap = nil
+		} else {
+			clear(m.oldMap)
+		}
+		if m.Mode != SparklineMorphCrossfade {
+			m.Outgoing.shrinkOversized(0, maxRetainedSparklineGridCap)
+		}
 	}
 	if reduced || len(xs) == 0 {
-		m.Started = time.Time{}
+		m.StopMotion()
 	}
 	return invalidated
 }

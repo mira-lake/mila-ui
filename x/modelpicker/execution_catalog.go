@@ -35,7 +35,7 @@ func executionModelView(m *Model) composercore.ExecutionModelView {
 		ProviderID: m.ProviderID,
 		Meta:       m.Meta,
 		Favorite:   m.Favorite,
-		Disabled:   m.Disabled,
+		Disabled:   m.ID == "" || m.Disabled,
 	}
 }
 
@@ -128,4 +128,28 @@ func executionModelSourceBadge(c *executionCatalog, m *Model, providers []Provid
 		providerViewAt(providers),
 		disambiguateSource,
 	)
+}
+
+// uniqueItems borrows well-formed input and never mutates the host's catalog.
+func uniqueItems[T any](items []T, keepEmpty bool, idOf func(*T) string) []T {
+	seen := make(map[string]bool, len(items))
+	var out []T
+	for i := range items {
+		id := idOf(&items[i])
+		if id == "" && !keepEmpty || seen[id] {
+			if out == nil {
+				out = make([]T, i, len(items))
+				copy(out, items[:i])
+			}
+			continue
+		}
+		seen[id] = true
+		if out != nil {
+			out = append(out, items[i])
+		}
+	}
+	if out == nil {
+		return items
+	}
+	return out
 }

@@ -44,7 +44,7 @@ func (v *workspaceView) navigate(id sidebarcore.NodeID, k ui.KeyEvent) bool {
 		return false
 	}
 	model := v.model.Peek()
-	key, moved, toggled := sidebarcore.ApplyVirtualNavMove(model.src.projects, false, v.o.ShowWorktrees, id, move)
+	key, moved, toggled := v.applyNavMove(model, id, move)
 	if toggled {
 		v.notifyToggle(key, move == sidebarcore.NavForth)
 	} else if moved || (move == sidebarcore.NavFirst || move == sidebarcore.NavLast) && key == v.focused.Peek() {

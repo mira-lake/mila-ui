@@ -275,11 +275,12 @@ func TestWorkspaceTreeRevealSweepRespectsGuardsAndCancelsImmediately(t *testing.
 		t.Fatal("missing Reveal mid-sweep left pending frame")
 	}
 
-	// Late ancestor Disabled stops sweep with zero pending frames.
+	// Allow the inherited disabled paint probe to publish once.
 	ws.Reveal("s1")
 	tt.Frame()
 	lateDisabled = true
 	data.publish()
+	tt.Frame()
 	tt.Frame()
 	if tt.FrameRequested() {
 		t.Fatal("late Disabled left pending sweep frame")

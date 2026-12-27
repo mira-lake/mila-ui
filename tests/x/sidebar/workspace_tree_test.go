@@ -762,6 +762,7 @@ func TestWorkspaceJumpKeepsPendingUndoClickable(t *testing.T) {
 			Sessions: []sidebar.WorkspaceSession{{ID: "s-main", Title: "Main"}, {ID: "s-next", Title: "Next"}},
 		}}, sidebar.WorkspaceTreeOptions{
 			ShowWorktrees: true, Jump: sidebar.WorkspaceJumpOptions{Enabled: prop.True},
+			OnSelectSession: func(string, string, string) {},
 			OnSessionTail: func(_ sidebar.WorkspaceProject, _ *sidebar.WorkspaceWorktree, sess sidebar.WorkspaceSession, row ui.Element) bool {
 				if sess.ID != "s-main" {
 					return false

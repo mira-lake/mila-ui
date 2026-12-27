@@ -169,7 +169,7 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 				below  bool
 			}
 			var placement *ui.Memo[*badges]
-			axes := chart.Axes{Gap: 8, Label: axisLabel(false), Ticks: func(side chart.Side) []chart.Tick {
+			axes := chart.Axes{Gap: 8, Label: axisLabel(false, &area, plotEndPadding), Ticks: func(side chart.Side) []chart.Tick {
 				d := data.Get()
 				if side == chart.Left {
 					return fit.cachedUITicks(d.ticks)
@@ -473,7 +473,7 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 						})
 					})
 				})
-			}).Style(style.Height(height), style.Width(style.Fill), style.MinWidth(0), style.Padding(8, 14, 6, 4))
+			}).Style(style.Height(height), style.Width(style.Fill), style.MinWidth(0), style.Padding(8, plotEndPadding, 6, 4))
 			if placement != nil {
 				ui.Dynamic(func() {
 					a := placement.Get()

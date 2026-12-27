@@ -14,6 +14,7 @@ const workspaceVirtualFallbackViewport float32 = 600
 
 type workspaceModel struct {
 	src     *workspaceSource
+	focus   sidebarcore.NodeID
 	plan    sidebarcore.VirtualPlan
 	virtual bool
 	unread  map[int]bool
@@ -39,10 +40,11 @@ func (m *workspaceModel) collapsedUnread(row sidebarcore.VirtualRowRef) bool {
 }
 
 type windowSnap struct {
-	model *workspaceModel
-	keys  []string
-	byKey map[string]int
-	slots []workspaceSlot
+	model  *workspaceModel
+	keys   []string
+	byKey  map[string]int
+	slots  []workspaceSlot
+	ranges []sidebarcore.RowRange
 }
 
 type workspaceSlot struct {
@@ -50,6 +52,33 @@ type workspaceSlot struct {
 	ref           sidebarcore.VirtualRowRef
 	before, after float32
 	model         *workspaceModel
+}
+
+// NavPos counts only navigable rows. Pinned ranges can make adjacent
+// slots nonadjacent in the tree, so require consecutive positions.
+func (v *workspaceView) applyNavMove(m *workspaceModel, id sidebarcore.NodeID, move sidebarcore.NavMove) (sidebarcore.NodeID, bool, bool) {
+	if move == sidebarcore.NavNext || move == sidebarcore.NavPrev {
+		if i := v.currentSlotIndex(m, id); i >= 0 {
+			step := 1
+			if move == sidebarcore.NavPrev {
+				step = -1
+			}
+			slots := v.lastWindow.slots
+			want := slots[i].ref.NavPos + step
+			if want < 1 || want > m.plan.TotalNavigable {
+				return id, false, false
+			}
+			for j := i + step; j >= 0 && j < len(slots); j += step {
+				if slots[j].ref.NavPos == want {
+					return slots[j].id, true, false
+				}
+				if slots[j].ref.NavPos != 0 {
+					break
+				}
+			}
+		}
+	}
+	return sidebarcore.ApplyVirtualNavMove(m.src.projects, false, v.o.ShowWorktrees, id, move)
 }
 
 func (v *workspaceView) bindModel() {
@@ -68,7 +97,7 @@ func (v *workspaceView) bindModel() {
 			row.el.Repaint()
 		}
 		_, ok := v.sweep.ActiveFor(v.sweepID.ItemID, c.Now(), paintutil.RevealSweepDuration)
-		if !ok || row == nil || v.blocked() || v.reduced.Peek() || !c.WindowActive().Peek() || !v.visible.Peek() || !readers.PeekBool(v.o.RevealHighlight) {
+		if !ok || row == nil || !row.current() || v.reduced.Peek() || v.availability.Peek().Inactive || !readers.PeekBool(v.o.RevealHighlight) {
 			v.sweep.Clear()
 			v.sweepID = sidebarcore.NodeID{}
 			return false
@@ -121,11 +150,17 @@ func (v *workspaceView) bindModel() {
 				canSweep = allowed
 			}
 		}
-		plan := sidebarcore.InspectVirtualTree(tree, false, o.ShowWorktrees, workspaceLayoutMetrics, nil, reveal, sidebarcore.NodeID{}, sidebarcore.NodeID{})
-		model := &workspaceModel{src: src, plan: plan, virtual: plan.TotalRows > workspaceVirtualThreshold}
+		plan := sidebarcore.InspectVirtualTree(tree, false, o.ShowWorktrees, workspaceLayoutMetrics, nil, reveal, v.focused.Peek(), sidebarcore.NodeID{})
+		if old := v.model.Peek(); plan.RevealFound && old != nil && old.plan.TotalRows != plan.TotalRows {
+			v.cancelDrag(false)
+		}
+		model := &workspaceModel{src: src, focus: v.focused.Peek(), plan: plan, virtual: plan.TotalRows > workspaceVirtualThreshold}
 		v.model.Set(model)
 		if v.pendingFocus.Valid() {
 			v.focusMounted()
+		}
+		if plan.FocusFound {
+			v.lastIndex = plan.FocusRowIdx
 		}
 		if plan.RevealFound {
 			v.scrollNearest(model, plan.RevealY, plan.RevealBottom)
@@ -140,10 +175,11 @@ func (v *workspaceView) bindModel() {
 			pendingModel = nil
 		}
 		highlight := readers.PeekBool(o.RevealHighlight)
-		if !highlight || hadRevealCmd || v.disReader.Peek() {
+		a := v.availability.Peek()
+		if !highlight || hadRevealCmd || a.Disabled {
 			v.stopSweep()
 		}
-		if canSweep && plan.RevealFound && highlight && !v.reduced.Peek() && !v.disabledSync() && !c.WindowHidden().Peek() && c.WindowActive().Peek() {
+		if canSweep && plan.RevealFound && highlight && !v.reduced.Peek() && !v.disabledSync() && !a.Hidden && !a.Inactive && !a.Disabled {
 			refs := sidebarcore.CollectVirtualRows(nil, tree, false, o.ShowWorktrees, o.HideWorktreeNodes, o.HideWorktreeGuides, workspaceLayoutMetrics, &plan, []sidebarcore.RowRange{{Start: plan.RevealRowIdx, End: plan.RevealRowIdx + 1}})
 			if len(refs) > 0 {
 				v.sweepID = workspaceID(tree, refs[0])
@@ -156,7 +192,8 @@ func (v *workspaceView) bindModel() {
 	})
 
 	ui.Watch(func() bool {
-		return c.WindowHidden().Get() || !c.WindowActive().Get() || !v.visible.Get() || v.reduced.Get() || v.disReader.Get() || !prop.ReadBool(v.o.RevealHighlight)
+		a := v.availability.Get()
+		return a.Hidden || a.Inactive || !a.InView || v.reduced.Get() || a.Disabled || !prop.ReadBool(v.o.RevealHighlight)
 	}, func(stop, _ bool) {
 		if stop {
 			v.stopSweep()
@@ -183,6 +220,7 @@ func (v *workspaceView) scrollNearest(model *workspaceModel, y, bottom float32) 
 	pad := workspacePadding(v.o)
 	next := sidebarcore.PredictScrollNearest(v.scroll.Y(), pad[0]+y, pad[0]+bottom, h, max(0, pad[0]+model.plan.TotalH+pad[2]-h))
 	if next != v.scroll.Y() {
+		v.cancelDrag(false)
 		if model.virtual {
 			v.predicted.Set(&next)
 		}
@@ -237,37 +275,19 @@ func (v *workspaceView) window() *windowSnap {
 		}
 		ranges = v.dragRanges(ranges, model, top, bottom)
 	}
+	// Within an immutable model, merged ranges determine slots and spacers.
+	if prev := v.lastWindow; prev != nil && prev.model == model && slices.Equal(prev.ranges, ranges) {
+		return prev
+	}
 	var scratch [64]sidebarcore.VirtualRowRef
 	refs := sidebarcore.CollectVirtualRows(scratch[:0], tree, false, o.ShowWorktrees, o.HideWorktreeNodes, o.HideWorktreeGuides, workspaceLayoutMetrics, plan, ranges)
 
-	// Reuse the previous immutable snapshot when the model, visible row set,
-	// and spacer bounds did not change (avoids churn on sub-row scroll ticks).
-	if prev := v.lastWindow; prev != nil && prev.model == model && len(prev.slots) == len(refs) {
-		same := true
-		var y float32
-		for i, r := range refs {
-			id := workspaceID(tree, r)
-			after := float32(0)
-			if i == len(refs)-1 {
-				after = max(0, plan.TotalH-r.Bottom)
-			}
-			want := workspaceSlot{id: id, ref: r, before: r.Y - y, after: after, model: model}
-			if prev.slots[i] != want {
-				same = false
-				break
-			}
-			y = r.Bottom
-		}
-		if same {
-			return prev
-		}
-	}
-
 	snap := &windowSnap{
-		model: model,
-		keys:  make([]string, len(refs)),
-		byKey: make(map[string]int, len(refs)),
-		slots: make([]workspaceSlot, len(refs)),
+		model:  model,
+		ranges: slices.Clone(ranges),
+		keys:   make([]string, len(refs)),
+		byKey:  make(map[string]int, len(refs)),
+		slots:  make([]workspaceSlot, len(refs)),
 	}
 	slots := snap.slots
 	var y float32

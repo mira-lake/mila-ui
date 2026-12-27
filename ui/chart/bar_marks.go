@@ -16,7 +16,7 @@ import (
 
 type barMark struct {
 	label, targetID                    string
-	index, series                      int
+	index, series, previousHit         int
 	category, numeric                  chartcore.Span
 	x, y, fromX, fromY                 chartcore.Span
 	horizontal, hairline, zero, target bool
@@ -32,37 +32,20 @@ func (v barMark) geom() barMarkGeom {
 	return barMarkGeom{x: v.x, y: v.y, horizontal: v.horizontal, hairline: v.hairline, target: v.target}
 }
 
-// barHitMark stores the per-category hit-testable subset of a non-target,
-// non-zero bar mark so hover hit-testing resolves by category index in O(series).
-type barHitMark struct {
-	series   int
-	category chartcore.Span
-	numeric  chartcore.Span
-	hairline bool
-}
-
-type barHitItem struct {
-	index int
-	mark  barHitMark
-}
-
 type barMarks struct {
-	band       chartcore.Band
-	points     []chartcore.TrendPoint
-	revision   uint64
-	fromBands  []chartcore.Span
-	keys       []string
-	items      []barMark
-	byKey      map[string]int
-	byCat      [][]barHitMark
-	hitFlat    []barHitMark
-	hitScratch []barHitItem
-	catCounts  []int
-	catOffsets []int
-	seriesInk  []style.Color
-	tops       []chartcore.BarFootprint
-	started    time.Time
-	lastCount  int
+	band      chartcore.Band
+	points    []chartcore.TrendPoint
+	revision  uint64
+	fromBands []chartcore.Span
+	keys      []string
+	items     []barMark
+	byKey     map[string]int
+	// One-based mark indices form reverse paint-order chains per category.
+	byCat     []int
+	seriesInk []style.Color
+	tops      []chartcore.BarFootprint
+	started   time.Time
+	lastCount int
 }
 
 func (m *barMarks) release() {
@@ -73,10 +56,6 @@ func (m *barMarks) release() {
 	m.items = nil
 	m.byKey = nil
 	m.byCat = nil
-	m.hitFlat = nil
-	m.hitScratch = nil
-	m.catCounts = nil
-	m.catOffsets = nil
 	m.seriesInk = nil
 	m.tops = nil
 	m.lastCount = 0
@@ -99,26 +78,19 @@ func (m *barMarks) resetFor(numPoints, expectedMarks, prevCount int) {
 		clear(m.items)
 		m.items = m.items[:0]
 		clear(m.byKey)
-		m.hitScratch = m.hitScratch[:0]
-		if cap(m.catCounts) > 512 && numPoints < cap(m.catCounts)/4 {
+		if cap(m.byCat) > 512 && numPoints < cap(m.byCat)/4 {
 			m.fromBands = nil
-			m.catCounts = nil
-			m.catOffsets = nil
 			m.byCat = nil
 		}
 	}
 	if m.keys == nil && demand > 0 {
 		m.keys = make([]string, 0, demand)
 		m.items = make([]barMark, 0, demand)
-		m.hitScratch = make([]barHitItem, 0, demand)
 	}
 	if m.byKey == nil {
 		m.byKey = make(map[string]int, max(8, demand))
 	}
 	m.fromBands = m.fromBands[:0]
-	m.catCounts = chartcore.ResizeSlice(m.catCounts, numPoints)
-	clear(m.catCounts)
-	m.catOffsets = chartcore.ResizeSlice(m.catOffsets, numPoints)
 	m.byCat = chartcore.ResizeSlice(m.byCat, numPoints)
 	clear(m.byCat)
 	m.tops = nil
@@ -130,40 +102,12 @@ func (m *barMarks) add(key string, v barMark) {
 	v.fromX, v.fromY = v.x, v.y
 	idx := len(m.items)
 	m.keys = append(m.keys, key)
+	if !v.zero && !v.target && v.numeric.Lo != v.numeric.Hi {
+		v.previousHit = m.byCat[v.index]
+		m.byCat[v.index] = idx + 1
+	}
 	m.items = append(m.items, v)
 	m.byKey[key] = idx
-	if !v.zero && !v.target && v.index >= 0 && v.index < len(m.catCounts) {
-		lo, hi := min(v.numeric.Lo, v.numeric.Hi), max(v.numeric.Lo, v.numeric.Hi)
-		m.catCounts[v.index]++
-		m.hitScratch = append(m.hitScratch, barHitItem{
-			index: v.index,
-			mark: barHitMark{
-				series:   v.series,
-				category: v.category,
-				numeric:  chartcore.Span{Lo: lo, Hi: hi},
-				hairline: v.hairline,
-			},
-		})
-	}
-}
-
-func (m *barMarks) finalizeHits() {
-	total := len(m.hitScratch)
-	m.hitFlat = chartcore.ResizeSlice(m.hitFlat, total)
-	if total == 0 {
-		return
-	}
-	offset := 0
-	for i, c := range m.catCounts {
-		m.catOffsets[i] = offset
-		m.byCat[i] = m.hitFlat[offset : offset+c]
-		offset += c
-	}
-	for _, item := range m.hitScratch {
-		pos := m.catOffsets[item.index]
-		m.hitFlat[pos] = item.mark
-		m.catOffsets[item.index] = pos + 1
-	}
 }
 
 // hitSeries resolves the emphasized series ID for category index catIdx at
@@ -173,13 +117,10 @@ func (m *barMarks) hitSeries(catIdx int, x, y, w, h float32, horizontal bool, se
 	if m == nil || catIdx < 0 || catIdx >= len(m.byCat) || w <= 0 || h <= 0 {
 		return ""
 	}
-	hits := m.byCat[catIdx]
-	if len(hits) == 0 {
-		return ""
-	}
 	cat, val := chartcore.BarPointerCoords(x, y, w, h, horizontal)
-	for j := len(hits) - 1; j >= 0; j-- {
-		hm := hits[j]
+	for j := m.byCat[catIdx]; j != 0; {
+		hm := &m.items[j-1]
+		j = hm.previousHit
 		if chartcore.HitTestBarMark(cat, val, hm.category, hm.numeric, hm.hairline) {
 			if hm.series >= 0 && hm.series < len(series) {
 				return series[hm.series].ID
@@ -244,10 +185,8 @@ func (state *BarChartState) makeMarksInto(result *barMarks, d *barModel, o BarCh
 				} else if segHi <= value.Lo || segLo >= value.Hi {
 					continue
 				}
-				numeric = value.Span(lo, hi)
-				// Clip numeric geometry before construction; inspection keeps raw values.
-				numeric.Lo = kernelbase.Clamp01(numeric.Lo)
-				numeric.Hi = kernelbase.Clamp01(numeric.Hi)
+				// Clip before conversion to float32, preserving negative direction.
+				numeric = value.Span(max(value.Lo, min(value.Hi, lo)), max(value.Lo, min(value.Hi, hi)))
 				if trackFootprints {
 					barTops[i].YHi = max(barTops[i].YHi, max(numeric.Lo, numeric.Hi))
 				}
@@ -297,7 +236,6 @@ func (state *BarChartState) makeMarksInto(result *barMarks, d *barModel, o BarCh
 	if len(state.barLabelCache) > limit {
 		state.barLabelCache = nil
 	}
-	result.finalizeHits()
 	result.lastCount = len(result.items)
 	return result
 }
