@@ -196,3 +196,54 @@ func TestActionMenuOutOfRangeSectionsDoNotInflateCommandLayout(t *testing.T) {
 			gotW, gotX, baseW, baseX)
 	}
 }
+
+func TestActionMenuReadsOncePerUpdate(t *testing.T) {
+	st := menu.NewActionMenuState()
+	rev := ui.NewSignal(0)
+	reads, calls := 0, 0
+	items := []menu.ActionItem{{
+		ID: "archive", Label: "Archive", ConfirmLabel: "Confirm archive",
+		OnInvoke: func(string) { t.Fatal("invoked the original action") },
+	}}
+	h := testkit.New(t, func() {
+		menu.ActionMenu(st, menu.ActionMenuOptions{
+			TriggerLabel: prop.Str("Actions"),
+			Actions: func() []menu.ActionItem {
+				rev.Get()
+				reads++
+				return items
+			},
+		}, ui.Element{})
+	}, testkit.WithReduceMotion(true))
+	update := func(label, armed string) {
+		t.Helper()
+		reads = 0
+		rev.Set(rev.Peek() + 1)
+		h.Frame()
+		if reads != 1 {
+			t.Errorf("update to %q read actions %d times, want 1", label, reads)
+		}
+		if !h.HasText(label) || st.ArmedID() != armed {
+			t.Fatalf("want %q and armed %q, got %v and armed %q", label, armed, h.Texts(), st.ArmedID())
+		}
+	}
+	h.MustClick("Actions")
+	items[0].Label = "Archive session"
+	update("Archive session", "")
+	h.MustClick("Archive session")
+	items[0].ConfirmLabel = "Confirm now"
+	update("Confirm now", "archive")
+	items[0].Disabled = true
+	update("Archive session", "")
+	items[0].Disabled = false
+	update("Archive session", "")
+	h.MustClick("Archive session")
+	h.Tester.Advance(time.Second)
+	// Replace the source without notifying the view before dispatch.
+	items = slices.Clone(items)
+	items[0].OnInvoke = func(string) { calls++ }
+	h.MustClick("Confirm now")
+	if calls != 1 || st.DispatchedID() != "archive" {
+		t.Fatalf("calls=%d dispatched=%q", calls, st.DispatchedID())
+	}
+}
