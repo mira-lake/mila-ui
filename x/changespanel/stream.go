@@ -40,7 +40,9 @@ type changesStreamModel struct {
 	entries       map[string]changeStreamItem
 	separateNoise bool
 	noiseOpen     bool
-	statsColWidth float32
+	split         ui.Reader[bool]
+	width         ui.Reader[float32]
+	viewport      ui.Element
 }
 
 func renderChangesStream(
@@ -48,6 +50,9 @@ func renderChangesStream(
 	prefs *Prefs,
 	snapReader ui.Reader[*changesViewSnap],
 	filtered ui.Reader[*[]File],
+	split ui.Reader[bool],
+	width ui.Reader[float32],
+	viewport ui.Element,
 	o Options,
 ) {
 	c := ui.Current()
@@ -65,7 +70,7 @@ func renderChangesStream(
 		files := *filtered.Get()
 		separateNoise := prefs.SeparateNoiseFiles()
 		normalFiles, noiseFiles := splitNoiseChangeFiles(files, separateNoise)
-		notesByKey := indexReviewNotesByFileKey(files, snap.data.Notes, snap.data.AllowStaging, snap.dupPaths)
+		notesByKey := snap.notesByKey
 		entries := make(map[string]changeStreamItem, len(files))
 		normalKeys := make([]string, 0, len(normalFiles))
 		rendered := 0
@@ -111,7 +116,9 @@ func renderChangesStream(
 			entries:       entries,
 			separateNoise: separateNoise,
 			noiseOpen:     state.NoiseGroupOpen,
-			statsColWidth: 0,
+			split:         split,
+			width:         width,
+			viewport:      viewport,
 		}
 	})
 
@@ -137,10 +144,8 @@ func renderChangesStream(
 		}
 		state.pruneSnapshotState(m.snap.data.Files, m.snap.data.AllowStaging, m.snap.dupPaths, activeExpanded)
 	}
-	pruneNow(model.Peek())
-	ui.Watch(model.Get, func(next, _ *changesStreamModel) {
-		pruneNow(next)
-	})
+
+	readers.WatchChange(func() any { return model.Get() }, func() { pruneNow(model.Peek()) })
 
 	// Keep stream-content and file section columns unclipped so MyGo Sticky headers work.
 	ui.Column().Key("stream-content").Style(s.Width(s.Fill), s.MinWidth(0)).Children(func() {
@@ -255,7 +260,9 @@ func renderChangeFileSection(
 
 	checkPendingJump := func() {
 		if state.pendingJumpKey.Path != "" && state.pendingJumpKey == fileKey {
-			sec.ScrollIntoView(ui.ScrollIntoViewOptions{Align: s.Start})
+			if entry := state.diffEntries[fileKey]; state.pendingScrollLine == 0 || entry == nil || !entry.state.FitContent {
+				sec.ScrollIntoView(ui.ScrollIntoViewOptions{Align: s.Start})
+			}
 			state.pendingJumpKey = threadcore.ChangeEntryKey{}
 		}
 	}
@@ -328,47 +335,32 @@ func renderChangeFileSection(
 
 				diffRev := ui.NewSignal(uint64(0)).OwnedWrite()
 				syncEntry := func(m *changesStreamModel, item *changeStreamItem) (float32, bool) {
-					h, diffChanged := syncChangeDiffEntry(entry, item.file, m.snap.diffLayout, state, prefs)
+					h, diffChanged := syncChangeDiffEntry(entry, item.file, sourceOf(m.snap.data, item.file), bk == 3, diffLayout(m.split.Peek()), state, prefs)
 					annChanged := configureDiffAnnotations(state, m.snap.data, o, item.file, item.fileKey, entry, item.notes)
 					return h, diffChanged || annChanged
 				}
 				initModel := model.Peek()
 				diffHeight, _ := syncEntry(initModel, cur)
-				lastStreamW := initModel.snap.streamWidth
+				lastModel := initModel
+				viewport := initModel.viewport
 				if entry.state.FitContent && entry.state.Wrap {
 					scheduleFitRefresh()
 				}
 
 				var syncSelection func()
 				if o.OnAttachToChat != nil || o.OnAddNote != nil || o.OnSendNoteNow != nil {
-					readSel := func() *diffLineSelection {
-						var res *diffLineSelection
-						readers.Untrack(func() {
-							if lines, ok := entry.state.SelectedLines(); ok {
-								res = &diffLineSelection{lines: lines, ok: true}
-							}
-						})
-						return res
-					}
-					selection := ui.NewSignal(readSel())
-					syncSelection = func() {
-						next := readSel()
-						cur := selection.Peek()
-						same := (cur == nil && next == nil) || (cur != nil && next != nil && *cur == *next)
-						if !same {
-							selection.Set(next)
-						}
-					}
-					entry.state.OnLineSelection = func(editor.DiffLineRange) {
-						syncSelection()
-					}
-					ui.DynamicOn(selection.Get, func(sel *diffLineSelection) {
-						if sel != nil && sel.ok {
-							m := model.Peek()
-							item := entryData.Peek()
-							if m != nil && item != nil {
-								renderLineSelectionBar(state, m.snap.data, o, item.file, item.fileKey, entry, sel.lines)
-							}
+					// Native programmatic clears do not fire OnLineSelection.
+					selectionRev := ui.NewSignal(uint64(0))
+					syncSelection = func() { selectionRev.Set(selectionRev.Peek() + 1) }
+					entry.state.OnLineSelection = func(editor.DiffLineRange) { syncSelection() }
+					mount.KeyedAny(func() any {
+						_ = selectionRev.Get()
+						lines, ok := entry.state.SelectedLines()
+						return diffLineSelection{lines, ok}
+					}, func(value any) {
+						sel := value.(diffLineSelection)
+						if item := entryData.Peek(); sel.ok && item != nil {
+							renderLineSelectionBar(state, model.Peek().snap.data, o, item.file, item.fileKey, entry, sel.lines)
 						}
 					})
 				} else {
@@ -377,34 +369,33 @@ func renderChangeFileSection(
 
 				readers.WatchChange(func() any {
 					m := model.Get()
-					item := entryData.Get()
 					return struct {
-						snap *changesViewSnap
-						item *changeStreamItem
-						rev  uint64
-					}{m.snap, item, state.updates.Changes()}
+						model *changesStreamModel
+						split bool
+					}{m, m.split.Get()}
 				}, func() {
-					m := model.Peek()
-					item := entryData.Peek()
-					if m == nil || item == nil {
+					m, item := model.Peek(), entryData.Peek()
+					if item == nil || (lastModel == m && entry.state.Layout == diffLayout(m.split.Peek())) {
 						return
 					}
-					prevWrap := entry.state.Wrap
-					prevLayout := entry.state.Layout
+					lastModel = m
 					_, changed := syncEntry(m, item)
 					if syncSelection != nil {
 						syncSelection()
 					}
-					streamResized := m.snap.streamWidth != lastStreamW
-					lastStreamW = m.snap.streamWidth
-					if entry.state.FitContent && (prevWrap != entry.state.Wrap || (entry.state.Wrap && (streamResized || prevLayout != entry.state.Layout))) {
-						scheduleFitRefresh()
-					}
 					if changed {
+						scheduleFitRefresh()
 						entry.state.Refresh()
 						diffRev.Set(diffRev.Peek() + 1)
 					}
 				})
+				if bk == 2 {
+					readers.WatchFloat32(initModel.width.Get, func(w, prev float32) {
+						if w != prev && entry.state.Wrap {
+							scheduleFitRefresh()
+						}
+					})
+				}
 
 				diffEl := diffviewer.DiffViewer(&entry.state, diffviewer.Options{
 					Title:            prop.Str(cur.file.Path),
@@ -434,26 +425,23 @@ func renderChangeFileSection(
 					if state.pendingScrollLine <= 0 || state.pendingScrollFileKey != fileKey {
 						return
 					}
-					if entry.state.FitContent {
-						state.pendingScrollFileKey = threadcore.ChangeEntryKey{}
-						state.pendingScrollLine = 0
-						state.pendingScrollOld = false
-						return
-					}
 					mount.ScheduleAction(func() {
-						if state.pendingScrollLine > 0 && state.pendingScrollFileKey == fileKey && !entry.state.FitContent && !entry.state.Comparing() {
-							side := editor.DiffNew
-							if state.pendingScrollOld {
-								side = editor.DiffOld
-							}
-							top := entry.state.LineTop(side, state.pendingScrollLine-1)
-							if top >= 0 {
+						if !alive || entry.uiOwner != owner || state.pendingScrollLine <= 0 || state.pendingScrollFileKey != fileKey || entry.state.Comparing() {
+							return
+						}
+						side := editor.DiffNew
+						if state.pendingScrollOld {
+							side = editor.DiffOld
+						}
+						top := entry.state.LineTop(side, state.pendingScrollLine-1)
+						if top >= 0 {
+							if entry.state.FitContent {
+								viewport.ScrollTo(0, state.Scroll.Y()+diffEl.Bounds().Y-viewport.Bounds().Y+float32(top)-changesFileHeaderHeight)
+							} else {
 								entry.state.SetScrollY(top)
 							}
-							state.pendingScrollFileKey = threadcore.ChangeEntryKey{}
-							state.pendingScrollLine = 0
-							state.pendingScrollOld = false
 						}
+						state.cancelJump()
 					})
 				}
 				schedulePendingScroll()
@@ -577,7 +565,7 @@ func renderStickyFileHeader(
 		if m == nil || cur == nil {
 			return nil
 		}
-		allowRevert := changesActiveScope(m.snap.data) == ScopeUncommitted
+		allowRevert := m.snap.activeScope == ScopeUncommitted
 		return buildChangeFileMenu(c, o, cur.file, viewedTip(), m.snap.data.AllowStaging, allowRevert, state.ShowFullFile[cur.file.Path])
 	}
 	fileMenuAction := func(id string) {
@@ -586,7 +574,7 @@ func renderStickyFileHeader(
 		if m == nil || cur == nil {
 			return
 		}
-		allowRevert := changesActiveScope(m.snap.data) == ScopeUncommitted
+		allowRevert := m.snap.activeScope == ScopeUncommitted
 		changeFileMenuAction(state, m.snap.data.RootPath, o, cur.file, m.snap.data.AllowStaging, allowRevert, toggleViewed)(id)
 	}
 	headerRow.Children(func() {
@@ -629,9 +617,13 @@ func renderStickyFileHeader(
 				ui.Row().Key("row-actions").Style(s.NoShrink(true), s.Align(s.Center), s.Gap(theme.SpaceHairline)).Children(func() {
 					if onOpen := changesOpenFileCallback(o); onOpen != nil {
 						openTip := i18n.Live(c, "threadPanelOpenInWorkspace")
-						isSelectedFile := state.SelectedPath == filePath
-						panelchrome.RenderPromoteTabIconButton("open-file", func() string { return openTip() + ": " + filePath }, openTip, isSelectedFile, func() {
-							onOpen(filePath)
+						mount.KeyedBool(func() bool {
+							m, cur := model.Get(), entryData.Get()
+							return cur != nil && state.selected(cur.file, m.snap.data.AllowStaging)
+						}, func(isSelectedFile bool) {
+							panelchrome.RenderPromoteTabIconButton("open-file", func() string { return openTip() + ": " + filePath }, openTip, isSelectedFile, func() {
+								onOpen(filePath)
+							})
 						})
 					}
 
