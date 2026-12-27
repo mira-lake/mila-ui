@@ -10,6 +10,8 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -315,8 +317,8 @@ func mountMarkdownReader(i int, d *markdownReaderDemo, active func() bool, globa
 	// background playback and rail motion on the outer viewport.
 	running := active
 	if i >= 12 && i <= 15 || i == 17 {
-		visible := frame.InView(ui.InViewOptions{})
-		running = func() bool { return active() && !c.WindowHidden().Get() && visible.Get() }
+		gate := overlay.TrackAvailability(frame, nil, nil)
+		running = func() bool { return active() && stageVisible(gate.Get()) }
 	}
 	if i == 12 || i == 14 || i == 15 {
 		d.watchStream(running)
@@ -483,7 +485,7 @@ func renderMarkdownReaderBody(i int, d *markdownReaderDemo, active func() bool, 
 							d.List.FollowAnimation(ui.Smooth)
 						}
 					})
-					d.List.TrackScroll(d.StreamScroll).ObserveInput(func(ev ui.InputEvent) {
+					mount.ObserveInput(d.List.TrackScroll(d.StreamScroll), func(ev ui.InputEvent) {
 						if ev.Kind == ui.InputPointerDown || ev.Kind == ui.InputKeyDown {
 							d.resumingFollow = false
 						}

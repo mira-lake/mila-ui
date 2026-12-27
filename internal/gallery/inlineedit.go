@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/go-text/typesetting/segmenter"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -458,10 +459,10 @@ func fallbackInlineRewrite(language, text string, intent inlineEditIntent, attem
 
 func (d *inlineEditDemo) mountStream(stage ui.Element) {
 	c := ui.Current()
-	visible, hidden := stage.InView(ui.InViewOptions{}), c.WindowHidden()
+	gate := overlay.TrackAvailability(stage, nil, nil)
 	ui.Watch(func() *inlineEditReply {
 		p := d.Pending.Get()
-		if p == nil || hidden.Get() || !visible.Get() || d.Edit.Phase() != inlineedit.Generating {
+		if p == nil || !stageVisible(gate.Get()) || d.Edit.Phase() != inlineedit.Generating {
 			return nil
 		}
 		return p
@@ -476,7 +477,7 @@ func (d *inlineEditDemo) mountStream(stage ui.Element) {
 		var cancel func()
 		var publish func()
 		publish = func() {
-			if p != d.Pending.Peek() || hidden.Peek() || !visible.Peek() || d.Edit.Phase() != inlineedit.Generating {
+			if p != d.Pending.Peek() || !stageVisible(gate.Peek()) || d.Edit.Phase() != inlineedit.Generating {
 				return
 			}
 			comparison := p.Frames[p.Step]

@@ -213,7 +213,7 @@ func renderExecutionSearch(eb *execBinding, placeholder func() string, submit fu
 		inp.OnChange(func() { state.SetQuery(value.Peek()) })
 		inp.Style(style.Height(28), style.Dynamic(func() style.Attr { return execSearchInputStyle(tokens.Get()) }))
 		hub := overlay.NewInputHub()
-		searchRow.ObserveInput(func(ev ui.InputEvent) { hub.Dispatch(ev) })
+		mount.ObserveInput(searchRow, func(ev ui.InputEvent) { hub.Dispatch(ev) })
 		keys := overlay.TrackPreedit(inp, hub)
 		if eb.o.OnSearchInput != nil {
 			eb.o.OnSearchInput(inp)

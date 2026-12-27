@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -268,7 +269,7 @@ func renderBarSegmented(index int, d *barSegmentedDemo, compact bool) {
 	})
 	filtered := func() bool { return activeCount.Get() < len(rows) }
 	root := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(600), style.AlignSelf(style.Center), style.Gap(theme.SpaceGroup)).Disabled(d.Disabled)
-	inView := root.InView(ui.InViewOptions{})
+	gate := overlay.TrackAvailability(root, nil, nil)
 	hovered := ui.NewSignal("")
 	root.Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Justify(style.SpaceBetween), style.Align(style.Start), style.GapX(theme.SpaceControl), style.GapY(theme.SpaceTight)).Children(func() {
@@ -317,7 +318,7 @@ func renderBarSegmented(index int, d *barSegmentedDemo, compact bool) {
 		plot.Label = liveText(barSegmentedCopy, "PlotLabel")
 		plot.ShowShares, plot.SortReadoutByValue = true, true
 		plot.HighlightSeriesID = func() string {
-			if d.Disabled.Get() || !inView.Get() || c.WindowHidden().Get() {
+			if d.Disabled.Get() || !stageVisible(gate.Get()) {
 				return ""
 			}
 			id, focus := hovered.Get(), ""

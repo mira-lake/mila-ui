@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/annotationcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -315,7 +316,7 @@ type readerParaDeps struct {
 	onTab            func() bool
 	onPointerUp      func()
 	readerIDs        map[uint64]string
-	registerAnchor   func(paraIdx int, el ui.Element, inView ui.Reader[bool])
+	registerAnchor   func(paraIdx int, el ui.Element)
 	unregisterAnchor func(paraIdx int, el ui.Element)
 }
 
@@ -426,7 +427,6 @@ func mountReaderParagraph(d readerParaDeps, paraID string, index int) {
 		textEl        ui.Element
 		anchorOverlay ui.Element
 		draftAnchorEl ui.Element
-		draftInView   ui.Reader[bool]
 		placer        *draftAnchorPlacer
 	)
 	ui.OnCleanup(func() {
@@ -435,7 +435,6 @@ func mountReaderParagraph(d readerParaDeps, paraID string, index int) {
 		textEl = ui.Element{}
 		anchorOverlay = ui.Element{}
 		draftAnchorEl = ui.Element{}
-		draftInView = nil
 		if placer != nil {
 			placer.anchorEl = ui.Element{}
 		}
@@ -498,7 +497,6 @@ func mountReaderParagraph(d readerParaDeps, paraID string, index int) {
 						PassThrough(true).
 						IgnoreInput(true).
 						AccessHidden(true)
-					draftInView = draftAnchorEl.InView(ui.InViewOptions{})
 					placer.anchorEl = draftAnchorEl
 				})
 			}
@@ -548,7 +546,7 @@ func mountReaderParagraph(d readerParaDeps, paraID string, index int) {
 				return nil
 			}
 
-			textEl.ObserveInput(func(ev ui.InputEvent) {
+			mount.ObserveInput(textEl, func(ev ui.InputEvent) {
 				if ev.Button != 0 {
 					return
 				}
@@ -571,7 +569,7 @@ func mountReaderParagraph(d readerParaDeps, paraID string, index int) {
 		// and relayout Placer whenever draft geometry changes.
 		if !d.embedded && draftAnchorEl.Valid() {
 			if d.registerAnchor != nil {
-				d.registerAnchor(index, draftAnchorEl, draftInView)
+				d.registerAnchor(index, draftAnchorEl)
 			}
 			ui.OnCleanup(func() {
 				if d.unregisterAnchor != nil {

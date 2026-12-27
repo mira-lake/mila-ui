@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
+	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -271,5 +272,28 @@ func assertButtonStageIdle(t *testing.T, tt *ui.Tester, wait time.Duration) {
 	after := tt.Stats()
 	if after.Frames > before.Frames+1 || after.Made != before.Made || tt.Timers() != 0 || tt.FrameRequested() {
 		t.Fatalf("hidden stage kept waking: frames=%d new nodes=%d timers=%d pending=%v", after.Frames-before.Frames, after.Made-before.Made, tt.Timers(), tt.FrameRequested())
+	}
+}
+
+func TestButtonDeadlineWhileDisabledAndInactive(t *testing.T) {
+	due := ui.NewSignal(time.Time{})
+	completed := 0
+	var now func() time.Time
+	tt := newGalleryTester(t, func() {
+		now = ui.Current().Now
+		target := button.Button("Loading", button.Options{}).Disabled(true)
+		bindButtonDeadline(target, due, func() {
+			completed++
+			due.Set(time.Time{})
+		})
+	}, 320, 120, reducedMotionTesterOptions)
+	tt.SetWindowActive(false)
+	due.Set(now().Add(time.Second))
+	tt.Advance(2 * time.Second)
+	for range 2 {
+		tt.Frame()
+	}
+	if completed != 1 || galleryPending(tt) {
+		t.Fatalf("disabled stage: completions=%d, pending=%v", completed, galleryPending(tt))
 	}
 }

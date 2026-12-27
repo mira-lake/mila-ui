@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -453,10 +454,9 @@ func renderFileTree(index int, d *fileTreeDemo) {
 // A hidden fixture keeps the original deadline but owns no running timer.
 // On re-entry only the current request can complete.
 func treeDemoDeadline(root ui.Element, due *ui.Signal[time.Time], finish func()) {
-	shown := root.InView(ui.InViewOptions{})
-	hidden := ui.Current().WindowHidden()
+	gate := overlay.TrackAvailability(root, nil, nil)
 	readers.WatchAny(func() any {
-		if hidden.Get() || !shown.Get() {
+		if !stageVisible(gate.Get()) {
 			return nil
 		}
 		at := due.Get()
@@ -471,7 +471,7 @@ func treeDemoDeadline(root ui.Element, due *ui.Signal[time.Time], finish func())
 		}
 		c := ui.Current()
 		cancel := c.After(max(0, at.Sub(c.Now())), func() {
-			if due.Peek() == at && shown.Peek() && !hidden.Peek() {
+			if due.Peek() == at && stageVisible(gate.Peek()) {
 				finish()
 			}
 		})

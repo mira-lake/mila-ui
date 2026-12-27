@@ -146,7 +146,7 @@ func (item *railItem) mountPanel(panel ui.Element, layout metercore.PopoverLayou
 		item.panel = ui.Element{}
 		panel = ui.Element{}
 	})
-	panel.ObserveInput(func(ev ui.InputEvent) {
+	mount.ObserveInput(panel, func(ev ui.InputEvent) {
 		if !alive || current() {
 			return
 		}

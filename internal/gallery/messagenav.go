@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -151,11 +152,12 @@ func (d *messageNavDemo) render(_ float32, variant int) {
 				})
 				ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0)).Children(func() {
 					viewport = ui.ScrollView().Key("conversation").TrackScroll(d.scroll).Style(style.Width(style.Fill), style.MinWidth(0), style.Height(400)).Role(ui.RoleLog).Label(messageNavCopy(locale, "Conversation"))
-					viewport.ObserveInput(func(ev ui.InputEvent) {
+					mount.ObserveInput(viewport, func(ev ui.InputEvent) {
 						if ev.Kind == ui.InputPointerDown && ev.Button == 0 || ev.Kind == ui.InputKeyDown {
 							stopJump()
 						}
-					}).OnScroll(func(ev ui.ScrollEvent) bool {
+					})
+					viewport.OnScroll(func(ev ui.ScrollEvent) bool {
 						jumping := d.selected != "" && d.scroll.Scrolling()
 						d.selected = ""
 						if jumping {

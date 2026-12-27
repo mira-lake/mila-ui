@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -95,11 +96,11 @@ func (d *switchDemo) stopReply() {
 // A hidden example keeps its original request and deadline without running a timer.
 func renderAutoSaveSwitch(d *switchDemo) {
 	c := ui.Current()
-	var visible ui.Reader[bool]
+	var gate *overlay.AvailabilityGate
 	schedule := func() {
 		d.stopReply()
 		request := d.pending
-		if request.Request == 0 || d.Field.Closed() || !visible.Peek() {
+		if request.Request == 0 || d.Field.Closed() || !stageVisible(gate.Peek()) {
 			return
 		}
 		d.cancelReply = c.After(max(0, d.due.Sub(c.Now())), func() {
@@ -143,9 +144,8 @@ func renderAutoSaveSwitch(d *switchDemo) {
 			},
 		}).Disabled(d.Disabled.Get)
 	}, style.Width(style.Fill), style.MinWidth(0))
-	inView, hidden := row.InView(ui.InViewOptions{}), c.WindowHidden()
-	visible = ui.NewMemo(func() bool { return inView.Get() && !hidden.Get() })
-	ui.Watch(visible.Get, func(shown, _ bool) {
+	gate = overlay.TrackAvailability(row, nil, nil)
+	ui.Watch(func() bool { return stageVisible(gate.Get()) }, func(shown, _ bool) {
 		if shown {
 			schedule()
 			ui.OnCleanup(d.stopReply)

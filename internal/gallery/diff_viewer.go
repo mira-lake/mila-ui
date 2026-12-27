@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
@@ -280,9 +281,9 @@ func (r *diffReviewRequest) current(v *editor.DiffState) bool {
 
 func (d *diffViewerDemo) watchReview(frame ui.Element) {
 	c := ui.Current()
-	visible := frame.InView(ui.InViewOptions{})
+	gate := overlay.TrackAvailability(frame, nil, nil)
 	ui.Watch(func() *diffReviewRequest {
-		if c.WindowHidden().Get() || !visible.Get() {
+		if !stageVisible(gate.Get()) {
 			return nil
 		}
 		return d.Pending.Get()

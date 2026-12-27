@@ -101,21 +101,7 @@
     },
     "direct_observe_input": {
       "packages": {
-        "internal/gallery": 6,
-        "ui/annotation": 3,
-        "ui/codeeditor": 2,
-        "ui/diffviewer": 3,
-        "x/approval": 1,
-        "x/composer": 3,
-        "x/contextmeter": 1,
-        "x/filepanel": 3,
-        "x/inlineedit": 2,
-        "x/messagenav": 1,
-        "x/modelpicker": 2,
-        "x/quotapool": 2,
-        "x/sessioncanvas": 1,
-        "x/sidebar": 1,
-        "x/taskmonitor": 1
+        "x/composer": 3
       }
     },
     "disabled_probe_now": {

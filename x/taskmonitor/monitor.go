@@ -171,7 +171,7 @@ func (m *monitor) mountPopoverTrigger(isRoot bool) ui.Element {
 			trigger.Focus()
 			return true
 		})
-		panel.ObserveInput(func(ui.InputEvent) {
+		mount.ObserveInput(panel, func(ui.InputEvent) {
 			if blocked() {
 				st.Dismiss()
 			}

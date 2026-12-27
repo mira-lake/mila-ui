@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/recorder"
@@ -341,7 +342,7 @@ func (d *composerVoice) schedule(stage ui.Element, state *composer.State) {
 	if d.changed == nil {
 		d.changed = ui.NewSignal(0)
 	}
-	visible := stage.InView(ui.InViewOptions{})
+	gate := overlay.TrackAvailability(stage, nil, nil)
 	var cancel func()
 	mounted := true
 	pause := func() {
@@ -359,7 +360,7 @@ func (d *composerVoice) schedule(stage ui.Element, state *composer.State) {
 			d.close()
 		}
 	})
-	ui.Watch(func() bool { return visible.Get() && c.WindowActive().Get() && !c.WindowHidden().Get() }, func(active, _ bool) {
+	ui.Watch(func() bool { return stageActive(gate.Get()) }, func(active, _ bool) {
 		if !mounted {
 			return
 		}

@@ -72,7 +72,7 @@ func (v *documentView) bindPanel(panel ui.Element, above bool) {
 	})
 	var active *controls
 	var primary bool
-	panel.ObserveInput(func(ev ui.InputEvent) {
+	mount.ObserveInput(panel, func(ev ui.InputEvent) {
 		if active == nil {
 			return
 		}

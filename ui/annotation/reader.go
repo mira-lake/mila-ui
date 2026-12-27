@@ -170,8 +170,8 @@ type readerParagraphs struct {
 }
 
 type draftAnchorEntry struct {
-	el     ui.Element
-	inView ui.Reader[bool]
+	el   ui.Element
+	gate *overlay.AvailabilityGate
 }
 
 type pointerGesture struct {
@@ -339,13 +339,13 @@ func mountReaderState(d readerStateDeps) {
 	}
 
 	var draftAnchors map[int]draftAnchorEntry
-	var registerAnchor func(paraIdx int, el ui.Element, inView ui.Reader[bool])
+	var registerAnchor func(paraIdx int, el ui.Element)
 	var unregisterAnchor func(paraIdx int, el ui.Element)
 	if !d.embedded {
 		draftAnchors = make(map[int]draftAnchorEntry)
-		registerAnchor = func(paraIdx int, el ui.Element, inView ui.Reader[bool]) {
+		registerAnchor = func(paraIdx int, el ui.Element) {
 			if el.Valid() {
-				draftAnchors[paraIdx] = draftAnchorEntry{el: el, inView: inView}
+				draftAnchors[paraIdx] = draftAnchorEntry{el: el, gate: overlay.TrackAvailability(el, nil, nil)}
 			} else {
 				delete(draftAnchors, paraIdx)
 			}
@@ -505,8 +505,8 @@ func mountReaderState(d readerStateDeps) {
 			if !entry.el.Valid() {
 				return false
 			}
-			if entry.inView != nil {
-				return entry.inView.Peek()
+			if entry.gate != nil {
+				return entry.gate.Peek().InView
 			}
 			return d.gate.Peek().CanAct()
 		}
@@ -549,7 +549,7 @@ func mountReaderState(d readerStateDeps) {
 		// the gap between paragraphs still capture, while embedded comment input
 		// clicks, marker presses, and secondary-button context menus never open
 		// or replace a draft.
-		scope.ObserveInput(func(ev ui.InputEvent) {
+		mount.ObserveInput(scope, func(ev ui.InputEvent) {
 			if ev.Kind == ui.InputPointerDown {
 				embeddedPress = false
 				if ev.Button == 0 {
@@ -652,7 +652,7 @@ func mountReaderState(d readerStateDeps) {
 							paintutil.CardRadius(d.tokens),
 						)
 					embeddedBox = col
-					col.ObserveInput(func(ev ui.InputEvent) {
+					mount.ObserveInput(col, func(ev ui.InputEvent) {
 						if ev.Kind == ui.InputPointerDown {
 							embeddedPress = true
 						}

@@ -234,7 +234,8 @@ func renderFileViewMarkdown(
 				sampleNeeded = true
 				sourceUserMoved = true
 				return false
-			}).ObserveInput(func(ev ui.InputEvent) {
+			})
+			mount.ObserveInput(root, func(ev ui.InputEvent) {
 				if ev.Kind == ui.InputPointerDown || ev.Kind == ui.InputKeyDown {
 					alignRich = nil
 					sampleNeeded = true
@@ -561,7 +562,8 @@ func renderFileViewCodeEditor(
 	wrap.OnScroll(func(ui.ScrollEvent) bool {
 		userMoved = true
 		return false
-	}).ObserveInput(func(ev ui.InputEvent) {
+	})
+	mount.ObserveInput(wrap, func(ev ui.InputEvent) {
 		if ev.Kind == ui.InputPointerDown || ev.Kind == ui.InputKeyDown {
 			userMoved = true
 		}

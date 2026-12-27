@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/diffviewer"
@@ -119,7 +120,7 @@ func (d *inlineReadoutDemo) now() time.Time {
 func (d *inlineReadoutDemo) clock(root ui.Element, active bool) func() time.Time {
 	c := ui.Current()
 	if active {
-		visible := root.InView(ui.InViewOptions{})
+		gate := overlay.TrackAvailability(root, nil, nil)
 		var cancel func()
 		stop := func() {
 			if cancel != nil {
@@ -136,7 +137,7 @@ func (d *inlineReadoutDemo) clock(root ui.Element, active bool) func() time.Time
 		ui.Watch(func() bool {
 			sample := d.TimeSample.Get()
 			return d.Live.Get() && sample != "unknown" && sample != "unknown-now" &&
-				!c.WindowHidden().Get() && c.WindowActive().Get() && visible.Get()
+				stageActive(gate.Get())
 		}, func(run, _ bool) {
 			stop()
 			if run {

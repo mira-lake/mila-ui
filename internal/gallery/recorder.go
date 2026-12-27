@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
@@ -158,14 +159,13 @@ func (d *recorderDemo) mountRecorder(slideBounds func() ui.Rect) {
 // start time without scheduling work while the stage is offscreen.
 func (d *recorderDemo) bindClock(stage ui.Element) {
 	c := ui.Current()
-	visible := stage.InView(ui.InViewOptions{})
-	hidden := c.WindowHidden()
+	gate := overlay.TrackAvailability(stage, nil, nil)
 	type clock struct {
 		phase       recorder.Phase
 		live, muted bool
 	}
 	readers.WatchInt(func() int {
-		if hidden.Get() || !visible.Get() {
+		if !stageVisible(gate.Get()) {
 			return 0
 		}
 		v := int(d.Phase.Get()) << 2
@@ -220,7 +220,7 @@ func (d *recorderDemo) bindClock(stage ui.Element) {
 		}
 	})
 	if d.input != nil {
-		ui.Watch(hidden.Get, func(hide, _ bool) {
+		ui.Watch(c.WindowHidden().Get, func(hide, _ bool) {
 			if hide {
 				d.stopMicrophone()
 			}

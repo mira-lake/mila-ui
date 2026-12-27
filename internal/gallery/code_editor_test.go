@@ -13,6 +13,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/codeeditor"
 	"github.com/mira-lake/mila-ui/ui/status"
@@ -1188,4 +1190,30 @@ func TestCodeEditor12SaveStatusHeadingAndNearbyAction(t *testing.T) {
 
 func renderCodeEditor(index int, d *codeEditorDemo) {
 	renderCodeEditorWithStyle(index, d, codeblock.CodeStyleAuto)
+}
+
+func TestCodeToolbarObserverFollowsScope(t *testing.T) {
+	show := ui.NewSignal(true)
+	var action ui.Element
+	var releases, updates int
+	tt := newGalleryTester(t, func() {
+		action = button.Button("Toggle", button.Options{})
+		mount.ObserveInput(action, func(ev ui.InputEvent) {
+			if ev.Kind == ui.InputPointerUp {
+				releases++
+			}
+		})
+		ui.Show(show, func() {
+			observeCodeToolbar(action, func() { updates++ })
+		})
+	}, 320, 120)
+	for i, want := range []int{1, 1, 2, 2} {
+		show.Set(i%2 == 0)
+		tt.Frame()
+		tt.ClickAt(action.Bounds().Center())
+		tt.Frame()
+		if releases != i+1 || updates != want {
+			t.Fatalf("click %d: releases=%d, updates=%d, want %d and %d", i+1, releases, updates, i+1, want)
+		}
+	}
 }

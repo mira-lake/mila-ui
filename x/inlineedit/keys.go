@@ -1,6 +1,9 @@
 package inlineedit
 
-import "github.com/egoist/mygo/ui"
+import (
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+)
 
 func (v *documentView) canCapture() bool {
 	return v.interactive(false) && (v.state.phase == Idle || v.state.phase == Prompt)
@@ -26,7 +29,7 @@ func (v *documentView) selectionKeys() {
 		}
 		return true
 	})
-	v.scope.ObserveInput(func(ev ui.InputEvent) {
+	mount.ObserveInput(v.scope, func(ev ui.InputEvent) {
 		switch ev.Kind {
 		case ui.InputPointerDown:
 			v.drag, v.dragSource = interaction{}, ""
