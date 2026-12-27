@@ -194,6 +194,9 @@ func BenchmarkCardUpdates(b *testing.B) {
 			for i := range rows {
 				rows[i] = turnchanges.FileChange{ID: fmt.Sprint(i), Path: fmt.Sprintf("a%d.go", i), Stats: diffviewer.DiffCounts{Added: uint64(i), Deleted: uint64(i + 300), Status: diffviewer.StatsComplete}}
 			}
+			if kind == "Count" {
+				rows[0].Stats.Added = 700
+			}
 			files := ui.NewSignalFunc(rows, nil)
 			state := turnchanges.State{Expanded: true}
 			tt := reducedTester(b, func() { turnchanges.Card(&state, files.Get, turnchanges.Options{RenderPreview: previewPath}) }, 620, 380)
@@ -202,7 +205,7 @@ func BenchmarkCardUpdates(b *testing.B) {
 			for b.Loop() {
 				switch kind {
 				case "Count":
-					rows[0].Stats.Added ^= 1
+					rows[0].Stats.Added++
 				case "Diff":
 					if rows[0].Diff != nil {
 						rows[0].Diff = nil
@@ -214,5 +217,29 @@ func BenchmarkCardUpdates(b *testing.B) {
 				tt.Frame()
 			}
 		})
+	}
+}
+
+func TestDuplicateFocusAfterRemoval(t *testing.T) {
+	rows := []turnchanges.FileChange{{ID: "dup", Path: "a.go"}, {ID: "dup", Path: "b.go"}, {ID: "dup", Path: "c.go"}}
+	files := ui.NewSignalFunc(rows, nil)
+	state := turnchanges.State{Expanded: true}
+	tt := reducedTester(t, func() {
+		turnchanges.Card(&state, files.Get, turnchanges.Options{RenderPreview: previewPath})
+	}, 620, 380)
+	for range 4 {
+		tt.Key(0, ui.KeyTab)
+	}
+	if row, ok := tt.AccessByRole(ui.RoleButton, "c.go"); !ok || !row.Focused {
+		t.Fatal("last duplicate did not receive focus")
+	}
+	files.Set(rows[:2])
+	tt.Frame()
+	if row, ok := tt.AccessByRole(ui.RoleButton, "b.go"); !ok || !row.Focused {
+		t.Fatal("deleting the last duplicate did not focus its neighbor")
+	}
+	tt.Key(0, ui.KeyEnter)
+	if !tt.HasText("preview b.go") || tt.HasText("preview a.go") {
+		t.Fatal(tt.Texts())
 	}
 }

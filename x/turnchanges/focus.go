@@ -12,15 +12,21 @@ func (s *fileSnapshot) locate(f FileChange, key string) int {
 	if i, ok := s.index[key]; ok && identity(f) == identity(s.files[i]) {
 		return i
 	}
+	match, count := -1, 0
 	for i, next := range s.files {
-		if next.ID == f.ID && next.Path == f.Path && (f.ID != "" || f.Path != "") {
+		if next.ID != f.ID {
+			continue
+		}
+		if next.Path == f.Path && (f.ID != "" || f.Path != "") {
 			return i
+		}
+		if f.ID != "" {
+			match = i
+			count++
 		}
 	}
-	if f.ID != "" {
-		if i, ok := s.index[f.ID]; ok && s.files[i].ID == f.ID {
-			return i
-		}
+	if count == 1 {
+		return match
 	}
 	return -1
 }

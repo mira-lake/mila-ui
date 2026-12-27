@@ -85,3 +85,22 @@ func BenchmarkSnapshotUpdates(b *testing.B) {
 		})
 	}
 }
+
+func TestCountWidthsContinuousUpdate(t *testing.T) {
+	var widths countWidths
+	rows := make([]FileChange, 300)
+	for i := range rows {
+		rows[i].Stats = diffviewer.DiffCounts{Added: uint64(i), Deleted: uint64(i + 300), Status: diffviewer.StatsComplete}
+	}
+	calls := 0
+	measure := func(string) float32 { calls++; return 10 }
+	widths.resolve(rows, diffviewercore.FontKey{}, measure)
+	for i := range 1200 {
+		rows[0].Stats.Added = uint64(700 + i)
+		calls = 0
+		widths.resolve(rows, diffviewercore.FontKey{}, measure)
+		if calls != 1 {
+			t.Fatalf("update %d measured %d counts, want 1", i+1, calls)
+		}
+	}
+}
