@@ -287,6 +287,7 @@ func (b *BubbleTracker) SampleTiltTarget(now time.Time, dragging, still bool, th
 		case idle < 0:
 			b.velX = 0
 		case idle > BubbleVelHoldSec:
+			dtFrame = min(dtFrame, idle-BubbleVelHoldSec)
 			if dtFrame > 0 {
 				b.velX *= math.Exp(-dtFrame / BubbleVelDecaySec)
 			}
@@ -303,7 +304,8 @@ func (b *BubbleTracker) SampleTiltTarget(now time.Time, dragging, still bool, th
 
 	absV := math.Abs(b.velX)
 	if absV <= BubbleVelDeadzone {
-		return 0, schedule
+		b.velX = 0
+		return 0, BubbleScheduleNone
 	}
 	mag := BubbleMaxTiltDeg * math.Tanh((absV-BubbleVelDeadzone)/BubbleVelScale)
 	return float32(-math.Copysign(mag, b.velX)), schedule
@@ -510,10 +512,10 @@ func FormatBubbleValue(v, minVal, maxVal, step float64, custom func(float64) str
 	}
 
 	if useSci {
-		return formatBubbleScientific(v, res)
+		return formatBubbleScientific(v, res, step > 0)
 	}
 	if v != 0 && decimals > 0 && math.Abs(v) < math.Pow10(-decimals-1) && step > 0 {
-		return formatBubbleScientific(v, res)
+		return formatBubbleScientific(v, res, step > 0)
 	}
 	out := strconv.FormatFloat(v, 'f', decimals, 64)
 	if strings.HasPrefix(out, "-") && isFormattedZero(out[1:]) {
@@ -522,7 +524,7 @@ func FormatBubbleValue(v, minVal, maxVal, step float64, custom func(float64) str
 	return out
 }
 
-func formatBubbleScientific(v, res float64) string {
+func formatBubbleScientific(v, res float64, stepped bool) string {
 	if v == 0 {
 		return "0"
 	}
@@ -536,7 +538,10 @@ func formatBubbleScientific(v, res float64) string {
 			sig = needed
 		}
 	}
-	sig = max(4, min(15, sig))
+	sig = min(15, sig)
+	if stepped {
+		sig = max(sig, FloatSignificantDigits(v))
+	}
 	out := strconv.FormatFloat(v, 'g', sig, 64)
 	if strings.HasPrefix(out, "-") && isFormattedZero(out[1:]) {
 		return out[1:]

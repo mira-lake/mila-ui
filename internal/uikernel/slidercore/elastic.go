@@ -212,7 +212,10 @@ func ComputeElasticFrame(in ElasticFrameInput, wake *ElasticWake, dst []ElasticB
 			cDist := float64(float32(i) - cursorIdx)
 			restCrest := float32(math.Exp(-cDist * cDist / scaledCursorSigma2))
 			hDist := float64(float32(i) - pointerIdx)
-			hoverWave := drawBloom * float32(math.Exp(-hDist*hDist/scaledHoverSigma2))
+			var hoverWave float32
+			if drawBloom > 0 {
+				hoverWave = drawBloom * float32(math.Exp(-hDist*hDist/scaledHoverSigma2))
+			}
 			glow := float32(0)
 			if hoverWave > 0 && !in.Disabled {
 				glow = float32(math.Pow(float64(max(float32(0), min(float32(1), hoverWave))), 1.3))
@@ -257,7 +260,10 @@ func ComputeElasticFrame(in ElasticFrameInput, wake *ElasticWake, dst []ElasticB
 	}
 
 	mDist := float64(cursorIdx - pointerIdx)
-	markerWave := drawBloom * float32(math.Exp(-mDist*mDist/scaledHoverSigma2))
+	var markerWave float32
+	if drawBloom > 0 {
+		markerWave = drawBloom * float32(math.Exp(-mDist*mDist/scaledHoverSigma2))
+	}
 	valueH := m.MarkerH + m.MarkerHoverBoost*markerWave + m.PressBoost*drawHold
 
 	layout := ElasticFrameLayout{
