@@ -32,24 +32,25 @@ type RowSurface struct {
 }
 
 type rowRecipeColors struct {
-	ready           bool
-	flatResting     bool
-	strokeElevation bool
-	highContrast    bool
-	canvas          s.Color
-	hover           s.Color
-	pressed         s.Color
-	selSurface      s.Color
-	selHover        s.Color
-	selPressed      s.Color
-	selBorder       s.Color
-	selText         s.Color
-	borderBase      s.Color
-	focusRing       s.Color
-	textPrimary     s.Color
-	textSecondary   s.Color
-	textMuted       s.Color
-	disabledText    s.Color
+	ready                   bool
+	flatResting             bool
+	strokeElevation         bool
+	highContrast            bool
+	canvas                  s.Color
+	hover                   s.Color
+	pressed                 s.Color
+	selSurface              s.Color
+	selHover                s.Color
+	selPressed              s.Color
+	selBorder               s.Color
+	selText                 s.Color
+	borderBase              s.Color
+	focusRing               s.Color
+	textPrimary             s.Color
+	textSecondary           s.Color
+	textMuted               s.Color
+	hotMuted, selectedMuted s.Color
+	disabledText            s.Color
 }
 
 // Recipes holds precompiled style bundles built once per immutable Tokens
@@ -126,8 +127,9 @@ type Recipes struct {
 	// CompactActive is the precompiled active/selected compact control bundle; Selection.Border strokes apply only when Traits.StrokeElevation is enabled.
 	CompactActive s.Attr
 
-	stamp uint64
-	row   rowRecipeColors
+	frames *oledFrames
+	stamp  uint64
+	row    rowRecipeColors
 
 	// Dialog is the precompiled modal dialog surface bundle (overlay fill,
 	// panel corners, appearance-aware border, modal shadow, and dark top rim).
@@ -321,7 +323,7 @@ func buildInteractiveRowRecipe(tok *Tokens, hoverBg, hoverEdge, pressBg, pressEd
 	)
 }
 
-func buildRecipes(tok *Tokens) Recipes {
+func buildRecipes(tok *Tokens, hotMuted, selectedMuted s.Color) Recipes {
 	traits := tok.appearanceTraits()
 	disabledState := buildDisabledButtonRecipe(tok.Disabled.Surface, tok.Disabled.Border, tok.Disabled.Text)
 	quietDisabledState := buildDisabledButtonRecipe(tok.RestingSurface(s.Transparent), s.Transparent, tok.Disabled.Text)
@@ -335,7 +337,8 @@ func buildRecipes(tok *Tokens) Recipes {
 		s.TextColor(tok.Selection.Text),
 	)
 	focusBorderState := s.FocusVisible(s.BorderColor(tok.Focus.Ring))
-	popupPanel := tok.FloatingStyle()
+	floating := tok.FloatingStyle()
+	popupPanel := floating
 	if tok.HighContrast && !traits.StrokeElevation {
 		popupPanel = s.Of(popupPanel, s.BorderColor(tok.Border.Control))
 	}
@@ -348,7 +351,7 @@ func buildRecipes(tok *Tokens) Recipes {
 		Panel:         tok.PanelStyle(),
 		Inset:         tok.InsetStyle(),
 		Control:       tok.ControlStyle(),
-		Floating:      tok.FloatingStyle(),
+		Floating:      floating,
 		PopupPanel:    popupPanel,
 		SurfaceCanvas: s.Background(tok.Surface.Canvas),
 		SurfaceBase:   s.Background(tok.Surface.Base),
@@ -373,6 +376,7 @@ func buildRecipes(tok *Tokens) Recipes {
 			s.Radius(tok.Radius.Control),
 			s.Hover(s.BorderColor(tok.Border.Strong)),
 			s.FocusWithin(s.BorderColor(tok.Focus.Ring)),
+			s.Focused(s.BorderColor(tok.Focus.Ring)),
 			s.Invalid(s.BorderColor(tok.Focus.InvalidRing)),
 			s.Disabled(
 				s.Background(tok.Disabled.Surface),
@@ -431,8 +435,14 @@ func buildRecipes(tok *Tokens) Recipes {
 			textPrimary:     tok.Text.Primary,
 			textSecondary:   tok.Text.Secondary,
 			textMuted:       tok.Text.Muted,
+			hotMuted:        hotMuted,
+			selectedMuted:   selectedMuted,
 			disabledText:    tok.Disabled.Text,
 		},
+	}
+
+	if traits.StrokeElevation {
+		r.frames = buildFrames(tok)
 	}
 	r.stamp = recipeStamp(tok)
 	buildButtons(tok, &r, disabledState)
@@ -580,7 +590,9 @@ func buildDialogRecipe(tok *Tokens) s.Attr {
 		edge = tok.Border.Base
 	}
 	shadow := tok.Shadow.Modal.Attr()
-	if tok.Border.TopHighlight.A > 0 && !traits.SuppressShadows {
+	if traits.SuppressShadows {
+		shadow = s.Shadow(s.BoxShadow{})
+	} else if tok.Border.TopHighlight.A > 0 {
 		shadow = s.Shadow(
 			s.BoxShadow{X: 0, Y: 1, Blur: 0, Spread: 0, Color: tok.Border.TopHighlight, Inset: true},
 			tok.Shadow.Modal.BoxShadow(),
@@ -713,7 +725,7 @@ func (r *Recipes) SelectableRow(selected, hovered, pressed, focused, disabled bo
 		case c.highContrast:
 			edge = c.selBorder
 		}
-		muted := c.textMuted
+		muted := c.selectedMuted
 		if c.flatResting || c.highContrast {
 			muted = c.selText
 		}
@@ -739,6 +751,9 @@ func (r *Recipes) SelectableRow(selected, hovered, pressed, focused, disabled bo
 		edge = c.borderBase
 	}
 	muted := c.textMuted
+	if hovered || pressed {
+		muted = c.hotMuted
+	}
 	if hovered && c.flatResting {
 		muted = c.textSecondary
 	}

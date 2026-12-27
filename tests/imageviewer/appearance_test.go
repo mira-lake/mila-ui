@@ -113,14 +113,21 @@ func TestViewerMatchingAppearanceMaterial(t *testing.T) {
 			normal := h.Image()
 			h.SetPreferences(ui.Preferences{ReduceTransparency: true})
 			opaque := h.Image()
-			tok := app.Tokens()
-			face, edge := app.Overlay, tok.Border.Control
+			// An opaque tint and a translucent tint can need different edge colors.
+			solidApp := *app
+			solidApp.Overlay = theme.WithAlpha8(app.Overlay, 255)
+			tok := solidApp.Tokens()
+			face, edge := solidApp.Overlay, tok.Border.Control
+			glassEdge := app.TokensPtr().Border.Control
 			if mode == theme.AppearanceBlack {
 				edge = tok.OLEDFrameBorder(theme.OLEDFrameRest)
 				face = s.RGB(0, 0, 0)
 				if got := opaque.RGBAAt(640-16-14, 12); got != opaquePixel(edge) {
 					t.Errorf("OLED toolbar near-corner border = %v, want %v", got, edge)
 				}
+				glassEdge = edge
+			} else if ratio := theme.ContrastRatio(edge, face); ratio < theme.ContrastNonText {
+				t.Errorf("opaque high-contrast edge ratio = %.3f", ratio)
 			}
 			for _, panel := range panels {
 				p := panel.face
@@ -133,6 +140,9 @@ func TestViewerMatchingAppearanceMaterial(t *testing.T) {
 				}
 				if mode != theme.AppearanceBlack && fill == solid {
 					t.Errorf("%s translucent face = %v, identical to opaque tint", panel.name, fill)
+				}
+				if got := normal.RGBAAt(panel.edge.X, panel.edge.Y); got != opaquePixel(glassEdge) {
+					t.Errorf("%s original high-contrast edge = %v, want %v", panel.name, got, glassEdge)
 				}
 				if got := opaque.RGBAAt(panel.edge.X, panel.edge.Y); got != opaquePixel(edge) {
 					t.Errorf("%s high-contrast edge = %v, want %v", panel.name, got, edge)

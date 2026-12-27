@@ -64,6 +64,10 @@ func (tok Tokens) ValueScale() ValueScaleSpec {
 // RestingSurface returns the resting face for a container or idle row.
 // Flat surfaces use Canvas even when the supplied fill is transparent.
 func (tok Tokens) RestingSurface(fill s.Color) s.Color {
+	return tok.restingSurface(fill)
+}
+
+func (tok *Tokens) restingSurface(fill s.Color) s.Color {
 	if tok.appearanceTraits().FlatRestingSurfaces {
 		return tok.Surface.Canvas
 	}
@@ -196,12 +200,12 @@ func (tok Tokens) FloatingCardStyle() s.Attr {
 	return tok.floatingStyle(tok.Radius.Card)
 }
 
-func (tok Tokens) floatingStyle(radius float32) s.Attr {
+func (tok *Tokens) floatingStyle(radius float32) s.Attr {
 	if tok.appearanceTraits().StrokeElevation {
 		return tok.OLEDFrameStyle(radius, OLEDFrameRest)
 	}
 	return s.Of(
-		s.Background(tok.Surface.Overlay),
+		s.Background(tok.FloatingFillFor(tok.Surface.Overlay)),
 		s.BorderWidth(BorderWidthBase),
 		s.BorderColor(tok.Border.Floating),
 		s.Radius(radius),
@@ -213,6 +217,10 @@ func (tok Tokens) floatingStyle(radius float32) s.Attr {
 // backdrop blur — true for OLED Pure Black (Traits.OpaqueFloating), PanelSolid,
 // or when ReduceTransparency is enabled.
 func (tok Tokens) OpaqueFloating() bool {
+	return tok.opaqueFloating()
+}
+
+func (tok *Tokens) opaqueFloating() bool {
 	return tok.appearanceTraits().OpaqueFloating || tok.PanelMaterial != PanelTranslucent || tok.ReduceTransparency
 }
 
@@ -229,7 +237,7 @@ func (tok Tokens) FloatingMaterial() ui.Material {
 // s.Background(tok.FloatingFillFor(bg)) so custom translucent backgrounds
 // become opaque whenever backdrop blur is disabled.
 func (tok Tokens) FloatingMaterialFor(bg s.Color) ui.Material {
-	if tok.OpaqueFloating() || bg.A >= 255 {
+	if tok.opaqueFloating() || bg.A >= 255 {
 		return nil
 	}
 	return floatingBlurMaterial{radius: 12, tint: bg}
@@ -243,15 +251,16 @@ func (tok Tokens) FloatingMaterialFor(bg s.Color) ui.Material {
 // returns bg unchanged.
 func (tok Tokens) FloatingFillFor(bg s.Color) s.Color {
 	if tok.appearanceTraits().OpaqueFloating {
-		return tok.Surface.Overlay
+		return WithAlpha8(tok.Surface.Overlay, 255)
 	}
-	if tok.OpaqueFloating() {
-		if !bg.IsSet() || bg == s.Transparent {
-			return tok.Surface.Overlay
+	if tok.opaqueFloating() {
+		if bg.A == 0 {
+			bg = tok.Surface.OverlayOpaque
+			if bg.A == 0 {
+				bg = tok.Surface.Overlay
+			}
 		}
-		if bg.A < 255 {
-			return WithAlpha8(bg, 255)
-		}
+		return WithAlpha8(bg, 255)
 	}
 	return bg
 }
@@ -277,7 +286,7 @@ func (tok Tokens) FloatingElevationStyle() s.Attr {
 	}
 }
 
-func (tok Tokens) iconWellSurface(tint s.Color) (bg, border, opaque, overlayRef s.Color) {
+func (tok *Tokens) iconWellSurface(tint s.Color) (bg, border, opaque, overlayRef s.Color) {
 	if tint.A == 0 {
 		tint = tok.Text.Secondary
 	}
@@ -293,7 +302,7 @@ func (tok Tokens) iconWellSurface(tint s.Color) (bg, border, opaque, overlayRef 
 		bg = black.Mix(opaque, fillMix)
 		border = black.Mix(opaque, edgeMix)
 	case tok.Mode == AppearanceDark:
-		overlayRef = Composite(tok.Surface.Overlay, tok.Surface.Canvas)
+		overlayRef = tok.Surface.overlayInkBackdrop(true)
 		fillAlpha, edgeAlpha := float32(.16), float32(.22)
 		if tok.HighContrast {
 			fillAlpha, edgeAlpha = .12, .48
@@ -301,7 +310,7 @@ func (tok Tokens) iconWellSurface(tint s.Color) (bg, border, opaque, overlayRef 
 		bg = opaque.Alpha(fillAlpha)
 		border = opaque.Alpha(edgeAlpha)
 	default:
-		overlayRef = Composite(tok.Surface.Overlay, tok.Surface.Canvas)
+		overlayRef = tok.Surface.overlayInkBackdrop(false)
 		fillAlpha, edgeAlpha := float32(.10), float32(.14)
 		if tok.HighContrast {
 			fillAlpha, edgeAlpha = .08, .38
@@ -342,7 +351,7 @@ func (tok Tokens) IconWellText(tint s.Color) s.Color {
 	return tok.iconWellInk(tint, ContrastNormalText)
 }
 
-func (tok Tokens) iconWellInk(tint s.Color, target float64) s.Color {
+func (tok *Tokens) iconWellInk(tint s.Color, target float64) s.Color {
 	bg, _, opaque, overlayRef := tok.iconWellSurface(tint)
 	return adjustContrast(opaque, Composite(bg, overlayRef), target, tok.Mode != AppearanceLight)
 }
@@ -425,7 +434,8 @@ func (tok Tokens) ToneInteractiveStateStyle(tone Tone, solid, hovered, pressed b
 
 // ConfigureFocusRing configures MyGo's native keyboard focus ring color and
 // offset on el without altering borders or painting an active ring while
-// unfocused. Prefer ConfigureFocusRing on natively focusable controls.
+// unfocused. It applies a snapshot. Call it again whenever the theme or
+// invalid state changes.
 func (tok Tokens) ConfigureFocusRing(el ui.Element, invalid bool) ui.Element {
 	ring := tok.Focus.Ring
 	if invalid {
@@ -437,13 +447,17 @@ func (tok Tokens) ConfigureFocusRing(el ui.Element, invalid bool) ui.Element {
 // PaintFocusRing paints the outer focus or invalid ring around r using its
 // corner radius and the theme's focus width and offset. OLED Black omits the halo.
 func (tok Tokens) PaintFocusRing(p *ui.Painter, r ui.Rect, radius float32, invalid bool) {
-	ring, halo := tok.PaintedFocusColors(invalid)
+	ring, halo := tok.paintedFocusColors(invalid)
 	paintFocusRing(p, r, radius, tok.Focus.Width, tok.Focus.Offset, ring, halo)
 }
 
 // PaintedFocusColors returns the ring and outer halo colors used when painting
 // a focus or invalid indicator. Appearances with StrokeElevation omit the halo.
 func (tok Tokens) PaintedFocusColors(invalid bool) (ring, halo s.Color) {
+	return tok.paintedFocusColors(invalid)
+}
+
+func (tok *Tokens) paintedFocusColors(invalid bool) (ring, halo s.Color) {
 	ring, halo = tok.Focus.Ring, tok.Focus.Halo
 	if invalid {
 		ring, halo = tok.Focus.InvalidRing, tok.Focus.InvalidHalo
@@ -495,7 +509,7 @@ func (tok Tokens) InteractiveSurface(selected, highlighted, pressed bool) s.Colo
 	case highlighted:
 		return tok.Surface.Hover
 	default:
-		return tok.RestingSurface(s.Transparent)
+		return tok.restingSurface(s.Transparent)
 	}
 }
 
@@ -517,7 +531,8 @@ func (tok Tokens) PaintSelectionMark(p *ui.Painter, r ui.Rect, dir ui.Direction)
 	if r.W <= 0 || r.H <= 0 {
 		return
 	}
-	const inset, width = float32(3), float32(3)
+	width := min(float32(3), r.W)
+	inset := min(float32(3), r.W-width)
 	x := r.X + inset
 	if dir == ui.RightToLeft {
 		x = r.X + r.W - inset - width
