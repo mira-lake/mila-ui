@@ -93,9 +93,10 @@ func (doc *Document) display(kind Kind) threadcore.FileDisplay {
 type Document struct {
 	// Path is the literal workspace path displayed in the header and reported in callbacks.
 	Path string
-	// Revision identifies the current content version. Pass a new revision
-	// to the save completion when publishing the saved Content to preserve
-	// the editor and undo history.
+	// Revision identifies a storage revision. Use a fresh identifier for
+	// every change, including rollbacks. Do not use content hashes. Recent
+	// versions are ignored as delayed echoes. Pass the new revision to the
+	// save completion to preserve the editor and undo history.
 	Revision string
 	// Content holds the UTF-8 document text for Markdown, Code, HTML, or text-backed
 	// image files (such as SVG).
@@ -333,18 +334,23 @@ type Options struct {
 	// OnDraftChange reports the draft after each edit and acknowledged save.
 	// Keep the latest reader per path to restore work with Document.Draft.
 	// The reader retains that snapshot even after switching files. A nil
-	// reader means the text matches the saved version. Release the reader
-	// on nil or close. Leave OnChange unset to avoid copying the entire code
+	// reader means the text matches the saved version. A final successful
+	// write after switching files also sends nil for the original path.
+	// Release the reader on nil or close. Leave OnChange unset to avoid copying the entire code
 	// buffer on each edit.
 	OnDraftChange func(path string, read func() string)
 	// OnLink receives Markdown links for host navigation. With no handler they are inert.
 	OnLink func(target string)
 	// OnSave requests a write of req.Content against req.Revision. Check
-	// that base for conflicts. Only one write per document is in flight
-	// in this state. Call complete once on the UI thread. On success pass
-	// the new revision (required if changed) and nil. A non-nil error
-	// pauses auto-save for the failed draft until another edit or retry.
-	// Publish snapshots before or after complete, preferably in order.
+	// that base for conflicts. Writes serialize per document within this
+	// instance. Coordinate other instances and direct writes in the host.
+	// Call complete once on the UI thread with the new revision (required
+	// if changed) and nil, or a non-nil error. Failure pauses the failed
+	// draft. A different queued edit follows immediately on the unchanged
+	// base unless an external revision intervenes. Other edits follow the
+	// usual auto-save delay. Publish snapshots before or after complete.
+	// Recent versions are ignored as echoes. Use fresh identifiers even
+	// for rollbacks. Do not use content hashes.
 	// A pending auto-save follows its path across tab switches. A new
 	// external revision reloads the Panel once the active write completes.
 	OnSave func(req SaveRequest, complete func(revision string, err error))
@@ -396,8 +402,7 @@ func (s *State) retireRoot() {
 			s.syncMarkdownBaseline()
 		}
 	}
-	s.save.queue = saveQueue{}
-	s.save.away = nil
+	s.save.queue, s.save.paths = nil, nil
 	s.save.releaseDetached()
 	s.Tree.CancelReads()
 	s.hasSyncedTree = false

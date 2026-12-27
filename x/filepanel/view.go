@@ -437,7 +437,7 @@ func (s *ViewState) discardDocument() {
 	hadMarkdown := s.draft.kind == KindMarkdown
 	s.clearRetainedPositions()
 	s.draft = docSyncKey{}
-	s.save.queue = saveQueue{}
+	s.save.queue = nil
 	s.save.releaseDetached()
 	s.documentRoot = ""
 	s.scopeKey = ""
@@ -513,11 +513,15 @@ type ViewOptions struct {
 	// OnLink receives Markdown links for host navigation. With no handler they are inert.
 	OnLink func(target string)
 	// OnSave requests a write of req.Content against req.Revision. Check
-	// that base for conflicts. Only one write per document is in flight
-	// in this state. Call complete once on the UI thread. On success pass
-	// the new revision (required if changed) and nil. A non-nil error
-	// pauses auto-save for the failed draft until another edit or retry.
-	// Publish snapshots before or after complete, preferably in order.
+	// that base for conflicts. Writes serialize per document within this
+	// instance. Coordinate other instances and direct writes in the host.
+	// Call complete once on the UI thread with the new revision (required
+	// if changed) and nil, or a non-nil error. Failure pauses the failed
+	// draft. A different queued edit follows immediately on the unchanged
+	// base unless an external revision intervenes. Other edits follow the
+	// usual auto-save delay. Publish snapshots before or after complete.
+	// Recent versions are ignored as echoes. Use fresh identifiers even
+	// for rollbacks. Do not use content hashes.
 	// A dirty View keeps its base and pauses auto-save on external changes.
 	// Save explicitly to resolve a conflict. An unchanged version on that
 	// successful retry adopts the recorded host revision.
@@ -663,7 +667,7 @@ func View(state *ViewState, doc *ui.Signal[*Document], o ViewOptions) ui.Element
 	readAutoSaveActive := func() bool {
 		d := readDoc()
 		state.documentGeneration().Get()
-		return prefs.AutoSave && !state.save.queue.failed && state.save.queue.conflict == nil &&
+		return prefs.AutoSave && !state.save.queue.paused() &&
 			readCanSave() && d.ready() && state.draft == (docSyncKey{path: d.Path, revision: d.Revision, kind: resolveDocumentKind(d)})
 	}
 
@@ -706,7 +710,7 @@ func View(state *ViewState, doc *ui.Signal[*Document], o ViewOptions) ui.Element
 			return false
 		}
 
-		if state.save.queue.conflict == nil && state.draft.revision == d.Revision && !state.save.activeTarget() && !state.reveal.pending(d) {
+		if !state.save.queue.conflicted() && state.draft.revision == d.Revision && !state.save.activeTarget() && !state.reveal.pending(d) {
 			return false
 		}
 		if state.draft.kind == KindMarkdown {

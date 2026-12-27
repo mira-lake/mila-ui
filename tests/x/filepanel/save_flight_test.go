@@ -39,6 +39,9 @@ func TestSavePublicationOrder(t *testing.T) {
 					{"version", "2", nil}, {"unchanged", "", nil}, {"failure", "", errors.New("write failed")}, {"cancel", "", context.Canceled},
 				} {
 					for _, external := range []bool{false, true} {
+						if when == "none" && external {
+							continue
+						}
 						t.Run(surface+"/"+path+"/"+when+"/"+reply.name+"/external="+strconv.FormatBool(external), func(t *testing.T) {
 							view := surface == "view"
 							w := newDraftWindow(t, view, true, path)
@@ -71,7 +74,7 @@ func TestSavePublicationOrder(t *testing.T) {
 							if when == "after" {
 								publish()
 							}
-							unrelated := external && when != "none"
+							unrelated := external
 							if dirty() != (view || !unrelated) {
 								t.Fatal("wrong dirty state after publication")
 							}
@@ -185,57 +188,66 @@ func TestRetainedSaveFollowsUp(t *testing.T) {
 }
 
 func TestViewConflictLifetime(t *testing.T) {
-	for _, mode := range []string{"undo", "nil", "move", "retry-empty", "retry-rollback", "edit-undo-retry"} {
-		t.Run(mode, func(t *testing.T) {
-			w := newSaveWindow(t, true, true)
-			w.publish("remote", "R")
-			w.Frame()
-			switch mode {
-			case "undo":
-				w.Key(ui.Cmd, ui.KeyZ)
+	for _, path := range []string{"doc.go", "doc.md", "rich.md"} {
+		for _, mode := range []string{"undo", "nil", "move", "retry-empty", "retry-rollback", "edit-undo-retry"} {
+			t.Run(path+"/"+mode, func(t *testing.T) {
+				w := newDraftWindow(t, true, true, path)
+				w.publish("remote", "R")
 				w.Frame()
-				w.Frame()
-				if w.view.HasUnsavedChanges() || w.view.Code.Buffer.String() != "R" {
-					t.Fatal("undo did not adopt external revision")
+				switch mode {
+				case "undo":
+					w.Key(ui.Cmd, ui.KeyZ)
+					w.Frame()
+					w.Frame()
+					if w.view.HasUnsavedChanges() || fileViewText(&w.view, path) != "R" {
+						t.Fatal("undo did not adopt external revision")
+					}
+					return
+				case "nil":
+					d := w.doc.Peek()
+					w.doc.Set(nil)
+					w.Frame()
+					w.doc.Set(d)
+					w.Frame()
+					clickEditorBody(t, w.Tester, path)
+				case "move":
+					w.save()
+					w.root.Set("moved")
+					w.Frame()
+					w.replies[0]("retired", nil)
+					w.Frame()
+				case "edit-undo-retry":
+					if path == "doc.go" {
+						w.view.Code.Buffer.EndGroup()
+					} else if path == "doc.md" {
+						w.view.Markdown.SourceState().Buffer.EndGroup()
+					} else {
+						w.view.Markdown.Document().BreakUndoCoalescing()
+					}
+					w.Type("x")
+					w.Key(ui.Cmd, ui.KeyZ)
+					w.Frame()
 				}
-				return
-			case "nil":
-				d := w.doc.Peek()
-				w.doc.Set(nil)
-				w.Frame()
-				w.doc.Set(d)
-				w.Frame()
-				clickEditorBody(t, w.Tester, "doc.go")
-			case "move":
+				n := len(w.requests)
+				w.Advance(time.Second)
+				if len(w.requests) != n {
+					t.Fatal("conflict triggered auto-save")
+				}
 				w.save()
-				w.root.Set("moved")
+				w.expectWrites(t, n+1, "1", "B")
+				if mode == "retry-rollback" {
+					w.publish("1", "")
+					w.Frame()
+				}
+				w.replies[n]("", nil)
 				w.Frame()
-				w.replies[0]("retired", nil)
-				w.Frame()
-			case "edit-undo-retry":
-				w.view.Code.Buffer.EndGroup()
-				w.Type("x")
-				w.Key(ui.Cmd, ui.KeyZ)
-				w.Frame()
-			}
-			n := len(w.requests)
-			w.Advance(time.Second)
-			if len(w.requests) != n {
-				t.Fatal("conflict triggered auto-save")
-			}
-			w.save()
-			w.expectWrites(t, n+1, "1", "B")
-			if mode == "retry-rollback" {
-				w.publish("1", "")
-				w.Frame()
-			}
-			w.replies[n]("", nil)
-			w.Frame()
-			w.Type("D")
-			w.Advance(time.Second)
-			w.expectWrites(t, n+2, "remote", "BD")
-		})
+				w.replace("BD")
+				w.Advance(time.Second)
+				w.expectWrites(t, n+2, "remote", "BD")
+			})
+		}
 	}
+
 }
 
 func TestOwnedRevisionBound(t *testing.T) {

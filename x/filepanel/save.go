@@ -58,12 +58,12 @@ func (t *saveTimer) schedule(c *ui.Context, delay time.Duration, fn func()) {
 // pause/cancel semantics between Panel and View.
 type savePipeline struct {
 	updates      *panelchrome.Updates
-	queue        saveQueue
+	queue        *saveQueue
 	nextID       uint64
-	away         map[string]*saveQueue
+	paths        map[string]*saveQueue
 	view         bool
 	source       func(docSyncKey) (*Document, bool)
-	onSaved      func(string, saveAttempt)
+	onSaved      func(string, *saveAttempt)
 	gate         *overlay.AvailabilityGate
 	timer        saveTimer
 	target       docSyncKey
@@ -87,10 +87,15 @@ func (p *savePipeline) bindHost(gate *overlay.AvailabilityGate, updates *panelch
 // A retained tab can receive a write result between mounts. Keep only its
 // source check and dirty notification until the last pending request settles.
 func (p *savePipeline) releaseDetached() {
-	if p.gate == nil && p.queue.flight == nil && len(p.away) == 0 {
-		p.source = nil
-		p.updates = nil
+	if p.gate != nil || p.queue != nil && p.queue.flight != nil {
+		return
 	}
+	for _, q := range p.paths {
+		if q.flight != nil {
+			return
+		}
+	}
+	p.source, p.updates = nil, nil
 }
 
 func (p *savePipeline) activeTarget() bool {
@@ -155,11 +160,11 @@ func (p *savePipeline) updateAutoSave(c *ui.Context, key docSyncKey, dirty, requ
 // whether a debounced save is due now.
 func (p *savePipeline) autoSaveReady(c *ui.Context, key docSyncKey, enabled, canSave, dirty, inputPending bool) bool {
 	turnedOn := enabled && !p.lastAutoSave
-	if turnedOn {
+	if turnedOn && p.queue != nil {
 		p.queue.failed = false
 	}
 	p.lastAutoSave = enabled
-	if !enabled || !canSave || p.queue.failed {
+	if !enabled || !canSave || p.queue.paused() {
 		p.cancelAutoSave()
 		return false
 	}
@@ -196,18 +201,18 @@ func (s *State) syncMarkdownBaseline() bool {
 }
 
 func (s *State) saveEditor() saveEditor {
-	return saveEditor{&s.Code, &s.Markdown, &s.fileEdits}
+	return saveEditor{code: &s.Code, md: &s.Markdown, edits: &s.fileEdits}
 }
 
 func (s *State) saveDocument(key docSyncKey, send func(SaveRequest, func(string, error))) {
 	if !s.inputPending() {
-		s.save.submit(key, s.saveEditor(), send)
+		s.save.submit(key, send)
 	}
 }
 
 func (s *State) draftSubmitted() bool {
-	q := &s.save.queue
-	return q.failed || !s.composing() && q.submitted(s.saveEditor())
+	q := s.save.queue
+	return q.paused() || q != nil && !s.composing() && q.submitted(s.saveEditor())
 }
 
 func (s *State) inputPending() bool {
@@ -289,7 +294,7 @@ func (s *ViewState) inputPending() bool {
 
 func (s *ViewState) saveDocument(o *ViewOptions, key docSyncKey) {
 	if (key.kind == KindMarkdown || s.Code.Buffer != nil) && !s.inputPending() && s.ownsDocument(o, key) {
-		s.save.submit(key, saveEditor{&s.Code, &s.Markdown, &s.fileEdits}, o.OnSave)
+		s.save.submit(key, o.OnSave)
 	}
 }
 
@@ -302,7 +307,7 @@ func (s *ViewState) cancelAutoSave() {
 }
 
 func (s *ViewState) autoSaveReady(key docSyncKey, enabled, canSave, dirty bool) bool {
-	if s.draft != key || s.save.queue.conflict != nil {
+	if s.draft != key || s.save.queue.conflicted() {
 		s.save.lastAutoSave = enabled
 		s.save.cancelAutoSave()
 		return false
@@ -311,7 +316,7 @@ func (s *ViewState) autoSaveReady(key docSyncKey, enabled, canSave, dirty bool) 
 }
 
 func (s *ViewState) updateAutoSave(key docSyncKey, dirty, request bool) bool {
-	if s.draft != key || s.save.queue.conflict != nil {
+	if s.draft != key || s.save.queue.conflicted() {
 		s.save.cancelAutoSave()
 		return false
 	}

@@ -13,7 +13,7 @@ func TestPendingSaveComparisonAllocations(t *testing.T) {
 	var s State
 	b := editor.NewBuffer(strings.Repeat("source\n", 8192))
 	s.Code.Buffer = b
-	s.save.queue = saveQueue{key: docSyncKey{kind: KindCode}, flight: &saveFlight{saveAttempt: saveAttempt{code: b.Snapshot()}}}
+	s.save.queue = &saveQueue{key: docSyncKey{kind: KindCode}, flight: &saveFlight{saveAttempt: saveAttempt{code: b.Snapshot()}}}
 	b.Edit(editor.Edit{Start: 10, End: 11, Text: "X"})
 	b.Edit(editor.Edit{Start: 10, End: 11, Text: "r"})
 	if n := testing.AllocsPerRun(20, func() {
@@ -56,5 +56,16 @@ func TestSavedCompositionComparisonAllocations(t *testing.T) {
 		}
 	}); n != 0 {
 		t.Fatalf("composition comparison allocated %.0f times", n)
+	}
+}
+
+func TestSaveSubmissionAfterReset(t *testing.T) {
+	ui.TakeTurn(t)
+	for _, kind := range []Kind{KindCode, KindMarkdown} {
+		var s State
+		s.Code.Buffer = editor.NewBuffer("B")
+		key := docSyncKey{path: "doc", revision: "1", kind: kind}
+		s.Reset()
+		s.saveDocument(key, func(req SaveRequest, _ func(string, error)) { t.Errorf("retired editor issued %+v", req) })
 	}
 }
