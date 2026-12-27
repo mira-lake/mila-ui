@@ -63,9 +63,9 @@ func (m *monitor) mountPopoverTrigger(isRoot bool) ui.Element {
 	} else {
 		trigger.Description(desc)
 	}
-	disabledNow, _ := attachDisabledProbe(trigger)
+	blocked := trackBlocked(trigger)
 	m.bindClick(trigger, isRoot, func() bool {
-		return (!m.HideWhenEmpty || m.counts.Peek().total > 0) && !disabledNow()
+		return (!m.HideWhenEmpty || m.counts.Peek().total > 0) && !blocked()
 	}, func() {
 		st.SetOpen(!st.open.Peek())
 	})
@@ -74,7 +74,7 @@ func (m *monitor) mountPopoverTrigger(isRoot bool) ui.Element {
 	place := ui.Placement{Side: ui.SideTop, Align: s.End, Offset: gap, EdgeMargin: edge}
 	valid := overlay.WatchAnchor(trigger, st.open, nil)
 	available := func() bool {
-		return (!m.HideWhenEmpty || m.counts.Peek().total > 0) && !disabledNow() && valid()
+		return (!m.HideWhenEmpty || m.counts.Peek().total > 0) && !blocked() && valid()
 	}
 	// The same six-DIP gap applies on both sides, including native flips.
 	ui.PopoverBase(trigger, st.open, func(panel ui.Element) {
@@ -172,7 +172,7 @@ func (m *monitor) mountPopoverTrigger(isRoot bool) ui.Element {
 			return true
 		})
 		panel.ObserveInput(func(ui.InputEvent) {
-			if disabledNow() {
+			if blocked() {
 				st.Dismiss()
 			}
 		})
@@ -186,9 +186,9 @@ func (m *monitor) mountPopoverTrigger(isRoot bool) ui.Element {
 func (m *monitor) popupHeader(st *State, trigger ui.Element, desc func() string, available func() bool) {
 	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), s.Padding(10, 14), s.Gap(8), s.Align(s.Center), s.BorderWidth(0, 0, 1, 0), paintutil.BorderHairline(m.tokens)).Children(func() {
 		ui.Text(m.title.Get).Style(paintutil.BodySize(m.tokens), s.FontWeight(s.Semibold), s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.MinWidth(0))
-		ui.Text(desc).Hidden(func() bool { return m.counts.Get().total == 0 }).Style(s.FontFeatures("tnum"), s.SingleLine(true), s.NoShrink(true), paintutil.MutedCaption(m.tokens))
+		ui.Text(desc).Hidden(func() bool { return m.counts.Get().total == 0 }).Style(s.FontFeatures("tnum"), s.SingleLine(true), s.MinWidth(0), s.Ellipsis("…"), paintutil.MutedCaption(m.tokens))
 		add := func(label func() string, icon *ui.SVG, run func()) {
-			b := button.IconButton(label, icon, m.small()).Style(s.Size(24))
+			b := button.IconButton(label, icon, m.small()).Style(s.Size(24), s.NoShrink(true))
 			m.click(b, available, run)
 		}
 		if m.OnExpandAll != nil {

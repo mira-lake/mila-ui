@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -20,7 +21,8 @@ import (
 )
 
 type imeTracker struct {
-	composing, primary bool
+	owner   *ui.TextAreaElement
+	primary bool
 }
 
 // Card renders an outlined desktop approval or question card built on
@@ -36,25 +38,35 @@ func Card(state *State, options Options) ui.Element {
 	}
 	c := ui.Current()
 	alive := mount.Alive()
-	winHidden := c.WindowHidden()
-	winActive := c.WindowActive()
+	state.fileLimit = max(1, len(options.Files))
+	if state.file != nil && state.file.Peek() >= state.fileLimit {
+		// File clamps immediately. Notify any pre-mount readers after construction.
+		c.Post(func() {
+			if state.file.Peek() >= state.fileLimit {
+				state.SelectFile(state.fileLimit - 1)
+			}
+		})
+	}
 
 	root := ui.Column().Style(
 		s.Width(s.Fill),
 		s.MinWidth(0),
 	)
 	tokens := paintutil.ObserveTheme(root)
-	hostDis := paintutil.EffectiveDisabled(root)
+	gate := overlay.TrackAvailability(root, nil, nil)
 	probe := paintutil.DisabledProbe(root)
-	inactive := func() bool {
-		return !*alive || winHidden.Peek() || hostDis.Peek() || mount.DisabledSync(root, probe)
+	blocked := func(keyboard bool) bool {
+		a := gate.Peek()
+		// A pointer press may itself activate the window.
+		return !*alive || a.Hidden || a.Disabled || (keyboard && a.Inactive) || mount.DisabledSync(root, probe)
 	}
 	ime := &imeTracker{}
 	readers.WatchBool(func() bool {
-		return winHidden.Get() || !winActive.Get() || hostDis.Get()
+		a := gate.Get()
+		return a.Hidden || a.Inactive || a.Disabled
 	}, func(inactive, _ bool) {
 		if inactive {
-			ime.composing = false
+			ime.owner = nil
 			ime.primary = false
 		}
 	})
@@ -146,7 +158,7 @@ func Card(state *State, options Options) ui.Element {
 						if occ.Index == 0 && isExplicitActionKey(act.Key) {
 							actionKey = act.Key
 						}
-						mountActionButton(act, actionKey, readOnly, confirmKey, ime, inactive)
+						mountActionButton(act, actionKey, readOnly, confirmKey, ime, blocked)
 					}
 				})
 		}
@@ -157,14 +169,10 @@ func Card(state *State, options Options) ui.Element {
 			s.Width(s.Fill),
 			s.MinWidth(0),
 		)
-		imeHost.ObserveInput(func(ev ui.InputEvent) {
+		mount.ObserveInput(imeHost, func(ev ui.InputEvent) {
 			switch ev.Kind {
-			case ui.InputCompose:
-				ime.composing = ev.Text != ""
-			case ui.InputText:
-				ime.composing = false
 			case ui.InputPointerDown:
-				ime.primary = ev.Button == 0 && ev.Clicks <= 1 && !ime.composing
+				ime.primary = ev.Button == 0 && ev.Clicks <= 1 && ime.owner == nil
 			case ui.InputKeyDown:
 				ime.primary = false
 			case ui.InputPointerUp:
@@ -207,10 +215,10 @@ func resolveDiffStats(o Options) func() *toolcall.DiffStats {
 	var added, deleted int
 	for _, f := range o.Files {
 		if f.Added > 0 {
-			added += f.Added
+			added += min(f.Added, math.MaxInt-added)
 		}
 		if f.Deleted > 0 {
-			deleted += f.Deleted
+			deleted += min(f.Deleted, math.MaxInt-deleted)
 		}
 	}
 	if added == 0 && deleted == 0 {
@@ -315,7 +323,7 @@ func isExplicitActionKey(key string) bool {
 	return true
 }
 
-func mountActionButton(act Action, key string, readOnly func() bool, confirmKey func(ui.KeyEvent) bool, ime *imeTracker, inactive func() bool) {
+func mountActionButton(act Action, key string, readOnly func() bool, confirmKey func(ui.KeyEvent) bool, ime *imeTracker, unavailable func(keyboard bool) bool) {
 	variant := button.Neutral
 	if act.Primary {
 		variant = button.Primary
@@ -323,7 +331,7 @@ func mountActionButton(act Action, key string, readOnly func() bool, confirmKey 
 		variant = button.Danger
 	}
 	disabled := func() bool { return act.OnClick == nil || readOnly() || prop.ReadBool(act.Disabled) }
-	enabled := func() bool { return !inactive() && !ime.composing && !ui.Untrack(disabled) }
+	enabled := func(keyboard bool) bool { return !unavailable(keyboard) && ime.owner == nil && !ui.Untrack(disabled) }
 	b := button.Button(act.Label, button.Options{Style: button.Style{Variant: variant, Size: button.Small}}).Key(key).Disabled(disabled)
 	// Only a primary press on this button can arm the following click.
 	// A native keyboard activation must never reuse a previous pointer press.
@@ -334,9 +342,9 @@ func mountActionButton(act Action, key string, readOnly func() bool, confirmKey 
 		generation++
 		at := generation
 		released = false
-		armed := ime.primary && enabled()
+		armed := ime.primary && enabled(false)
 		return func() bool {
-			released = at == generation && armed && ime.primary && enabled()
+			released = at == generation && armed && ime.primary && enabled(false)
 			if released {
 				// Dragging off the button can leave a release without a click.
 				c.Post(func() {
@@ -352,7 +360,7 @@ func mountActionButton(act Action, key string, readOnly func() bool, confirmKey 
 		isBlocked := blocked()
 		ok := released && ime.primary
 		released = false
-		if !isBlocked && ok && enabled() {
+		if !isBlocked && ok && enabled(false) {
 			act.OnClick()
 		}
 	})
@@ -369,7 +377,7 @@ func mountActionButton(act Action, key string, readOnly func() bool, confirmKey 
 			if confirmKey == nil || !confirmKey(ev) {
 				return false
 			}
-			if !ev.Repeat && enabled() && b.Valid() && ui.Untrack(b.Focused) {
+			if !ev.Repeat && enabled(true) && b.Valid() && ui.Untrack(b.Focused) {
 				act.OnClick()
 			}
 			return true

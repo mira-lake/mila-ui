@@ -50,7 +50,8 @@ func ContextUsage(read func() ContextSnapshot, expanded *ui.Signal[bool]) ui.Ele
 		snap := readSnap()
 		loc := i18n.ResolveLocaleIn(c)
 		title := i18n.TextFor(loc, "usageContext", nil)
-		label := title + " · " + metercore.FormatContextPercent(toCoreAmount(snap.Used), toCoreAmount(snap.Window)) + " · " + metercore.FormatContextUsageAmount(toCoreAmount(snap.Used)) + " / " + metercore.FormatContextUsageAmount(toCoreAmount(snap.Window))
+		ratio, known := contextPercentRatio(*snap)
+		label := title + " · " + contextPercentText(c, *snap, ratio, known) + " · " + metercore.FormatContextUsageAmount(toCoreAmount(snap.Used)) + " / " + metercore.FormatContextUsageAmount(toCoreAmount(snap.Window))
 		if snap.CategoriesEstimated {
 			label = i18n.TextFor(loc, "usageReadableComposition", nil) + " · " + metercore.FormatContextUsageAmount(metercore.Amount{Known: true, Amount: res.plan.Used, Quality: "≈"}) + " / " + metercore.FormatContextUsageAmount(toCoreAmount(snap.Window))
 		}
@@ -65,10 +66,6 @@ func ContextUsage(read func() ContextSnapshot, expanded *ui.Signal[bool]) ui.Ele
 			Saturate:    false,
 		}
 	}, metertrack.SameData)
-
-	// Escape clears pinned inspection first, letting enclosing ExpandableCard handle
-	// Escape when nothing is pinned.
-	panel.OnKey(ic.Escape(avail.InputUnavailable))
 
 	cardOpts := card.ExpandableCardOptions{
 		Title:         i18n.Live(c, "usageContext"),
@@ -180,11 +177,11 @@ func ContextUsage(read func() ContextSnapshot, expanded *ui.Signal[bool]) ui.Ele
 							Free:    i18n.TextFor(loc, "usageFree", nil),
 							Reserve: i18n.TextFor(loc, "usageBuffer", nil),
 						})
-						return contextLegendRows(rows, resolveContextRowColors(nil, *tokens.Get(), snap.Categories, rows), false)
+						return contextLegendRows(rows, resolveContextRowColors(*tokens.Get(), snap.Categories, rows), false)
 					})
 				})
 			})
-		})
+		}).OnKey(ic.Escape(avail.InputUnavailable))
 
 		metaMemo := ui.NewMemo(func() string {
 			snap := readSnap()

@@ -372,3 +372,36 @@ func TestSummaryExpandChevronTrailingAndHeaderActions(t *testing.T) {
 		t.Fatalf("MarkLayerTransform(0.5) = (%v, %v)", opacity, scale)
 	}
 }
+
+func TestGroupFailureMatchesReceiptAndLabel(t *testing.T) {
+	for _, succeeded := range []bool{false, true} {
+		h := ResolveHeaderState(HeaderStateInput{Mode: HeadGroupContained, FailureText: "2 failed", HasResultMark: true, Succeeded: succeeded})
+		mark := ResolveSettledMark(h.Success, true, false, false, false, false, true, false, false)
+		if h.Success || h.NeedsUnknownStatus || h.FullSummary != "2 failed" || mark != SettledMarkErrorDot {
+			t.Errorf("succeeded=%v: header=%+v mark=%v", succeeded, h, mark)
+		}
+	}
+}
+
+func TestSuppressedBusyStatusLabel(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		failure     string
+		succeeded   bool
+		wantUnknown bool
+	}{
+		{name: "busy only", wantUnknown: true},
+		{name: "failure", failure: "2 failed"},
+		{name: "success", succeeded: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := ResolveHeaderState(HeaderStateInput{
+				Mode: HeadGroupContained, Busy: true, SuppressBusy: true,
+				FailureText: tc.failure, Succeeded: tc.succeeded,
+			})
+			if h.VisualBusy || h.NeedsUnknownStatus != tc.wantUnknown {
+				t.Fatalf("want unknown label %v with busy indicator hidden: %+v", tc.wantUnknown, h)
+			}
+		})
+	}
+}

@@ -2348,6 +2348,8 @@
       }
     }
   },
+  "menuCancel": "Cancel",
+  "menuMoreActions": "More actions",
   "menuClearSearch": "Clear search",
   "menuNoMatches": "No matches",
   "sessionHibernated": "Idle and hibernated; resumable",
