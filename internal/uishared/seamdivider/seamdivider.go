@@ -3,7 +3,6 @@
 package seamdivider
 
 import (
-	"fmt"
 	"math"
 
 	s "github.com/egoist/mygo/style"
@@ -162,15 +161,12 @@ func HoverColor(tok theme.Tokens) s.Color {
 	return tok.Action.Primary
 }
 
-// DividerKey builds a stable, unique string element key for a splitter handle.
-func DividerKey(railKey string, generation uint64) string {
+// dividerKey returns a stable handle key for a given rail key.
+func dividerKey(railKey string) string {
 	if railKey == "" {
 		railKey = "split"
 	}
-	if generation == 0 {
-		return railKey + "-divider"
-	}
-	return fmt.Sprintf("%s-divider-%d", railKey, generation)
+	return railKey + "-divider"
 }
 
 // Render mounts a flush-seam interactive splitter centered on Spec.SeamX and
@@ -287,7 +283,7 @@ func Render(opts Options) ui.Reader[bool] {
 
 	rail.Children(func() {
 		handle = ui.Box().
-			Key(DividerKey(opts.Key, 0)).
+			Key(dividerKey(opts.Key)).
 			Style(
 				s.Width(s.Fill),
 				s.Height(s.Fill),
