@@ -33,7 +33,7 @@ func (l List[T]) Snapshot() func() []T {
 	if l.Live == nil {
 		return Fixed(l.Static)
 	}
-	read, _ := Slice(nil, l.Live)
+	read, _ := slice(nil, l.Live)
 	return read
 }
 

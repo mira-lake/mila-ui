@@ -82,10 +82,10 @@ func TestLiveSourceSamplingAndSnapshotOwnership(t *testing.T) {
 			t.Fatalf("typed nil %T became a live option", input)
 		}
 	}
-	if nilSnap, dyn := Slice([]int(nil), nil); dyn || nilSnap() != nil {
+	if nilSnap, dyn := slice([]int(nil), nil); dyn || nilSnap() != nil {
 		t.Fatal("nil slice snapshot should remain nil")
 	}
-	if emptySnap, dyn := Slice([]int{}, nil); dyn || emptySnap() == nil || len(emptySnap()) != 0 {
+	if emptySnap, dyn := slice([]int{}, nil); dyn || emptySnap() == nil || len(emptySnap()) != 0 {
 		t.Fatal("empty non-nil slice snapshot should preserve non-nil empty semantics")
 	}
 }

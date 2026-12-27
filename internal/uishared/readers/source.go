@@ -52,6 +52,6 @@ func Resolve[T any](value T, override func() T) T {
 // InitialSlice supplies one isolated snapshot for the initial render and
 // one per subsequent notification.
 func InitialSlice[T any](value []T, override func() []T) (func() []T, bool, []T) {
-	read, dynamic := Slice(value, override)
+	read, dynamic := slice(value, override)
 	return read, dynamic, UntrackValue(read)
 }

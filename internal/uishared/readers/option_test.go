@@ -39,12 +39,12 @@ func TestOptionsShareSamplesAndSnapshotSlices(t *testing.T) {
 	var samples, liveCalls int
 	var seen []string
 	tt := ui.NewTester(func() {
-		fixed, dynamic := Slice(items, nil)
+		fixed, dynamic := slice(items, nil)
 		items[0] = "second"
 		if dynamic || fixed()[0] != "first" {
 			t.Error("static slice still aliases its caller")
 		}
-		read, _ = Slice(nil, func() []string { version.Get(); return items })
+		read, _ = slice(nil, func() []string { version.Get(); return items })
 		live, _, _ := String(func() string { liveCalls++; return "live" })
 		live()
 		source := func() string { samples++; return read()[0] }
