@@ -1557,7 +1557,7 @@
   "composerOrchCancelCheckout": "Cancel edit and restore",
   "composerOrchSplit": "Split merged turn",
   "composerOrchRemove": "Remove block",
-  "composerOrchTurnTitle": "Turn #{index}",
+  "composerOrchTurnTitle": "Queued #{index}",
   "@composerOrchTurnTitle": {
     "placeholders": {
       "index": {
@@ -1565,6 +1565,15 @@
       }
     }
   },
+  "composerOrchDropSeparate": "Send separately",
+  "composerOrchDropMerge": "Merge into one turn",
+  "composerOrchDropMove": "Move in queue",
+  "composerOrchDropStay": "Keep position",
+  "composerOrchDropRejected": "Cannot merge these items",
+  "composerOrchDropBarrier": "Cannot merge across a barrier",
+  "composerOrchDropFirst": "First",
+  "composerOrchDropThen": "Then",
+  "composerOrchDropHidden": "Hidden batch",
   "composerOrchSingleBadge": "Queued",
   "composerOrchMergedBadge": "Merged · {count}",
   "@composerOrchMergedBadge": {
@@ -1593,10 +1602,23 @@
       }
     }
   },
-  "composerOrchEditingBanner": "Editing turn #{index}",
+  "composerOrchEditingBanner": "Editing queue item #{index}",
   "@composerOrchEditingBanner": {
     "placeholders": {
       "index": {
+        "type": "int"
+      }
+    }
+  },
+  "composerOrchPreviousMessage": "Previous message",
+  "composerOrchNextMessage": "Next message",
+  "composerOrchMessagePosition": "Message {index}/{count}",
+  "@composerOrchMessagePosition": {
+    "placeholders": {
+      "index": {
+        "type": "int"
+      },
+      "count": {
         "type": "int"
       }
     }

@@ -102,8 +102,8 @@ func TestOrchestrationPlacementVariantsRender(t *testing.T) {
 	if !tt.HasText("/compact") {
 		t.Fatal("expected /compact barrier pill to render")
 	}
-	if !tt.HasText("+2") {
-		t.Fatal("expected merged +2 badge to render")
+	if !tt.HasText("2 msg") {
+		t.Fatal("expected merged 2 msg badge to render")
 	}
 
 	// Switch to inside-card-top placement and dark theme; must render cleanly.
