@@ -13,29 +13,33 @@ import (
 
 type dividerFixture struct {
 	*ui.Tester
-	host, rail  ui.Element
-	width       *ui.Signal[float32]
-	target      *ui.Signal[*ui.Signal[float32]]
-	disabled    *ui.Signal[bool]
-	reset, sign *ui.Signal[float32]
-	native      *ui.Signal[*ui.Theme]
-	hover       *ui.Signal[s.Color]
-	armed       ui.Reader[bool]
-	onCommit    *ui.Signal[func(float32)]
-	commits     []float32
-	collapses   int
+	host, rail           ui.Element
+	width                *ui.Signal[float32]
+	target               *ui.Signal[*ui.Signal[float32]]
+	disabled             *ui.Signal[bool]
+	reset, sign          *ui.Signal[float32]
+	low, high, threshold *ui.Signal[float32]
+	native               *ui.Signal[*ui.Theme]
+	hover                *ui.Signal[s.Color]
+	armed                ui.Reader[bool]
+	onCommit             *ui.Signal[func(float32)]
+	commits              []float32
+	collapses            int
 }
 
 func newDivider(t *testing.T, physical bool, pose ...s.Attr) *dividerFixture {
 	t.Helper()
 	ui.TakeTurn(t)
 	d := &dividerFixture{
-		width:    ui.NewSignal(float32(200)),
-		disabled: ui.NewSignal(false),
-		reset:    ui.NewSignal(float32(0)),
-		sign:     ui.NewSignal(float32(1)),
-		native:   ui.NewSignal(theme.Resolve(theme.AppearanceLight, false).Native),
-		hover:    ui.NewSignal(s.Color{}),
+		width:     ui.NewSignal(float32(200)),
+		low:       ui.NewSignal(float32(120)),
+		high:      ui.NewSignal(float32(360)),
+		threshold: ui.NewSignal(float32(72)),
+		disabled:  ui.NewSignal(false),
+		reset:     ui.NewSignal(float32(0)),
+		sign:      ui.NewSignal(float32(1)),
+		native:    ui.NewSignal(theme.Resolve(theme.AppearanceLight, false).Native),
+		hover:     ui.NewSignal(s.Color{}),
 	}
 	d.target = ui.NewSignal(d.width)
 	d.onCommit = ui.NewSignalFunc(func(v float32) { d.commits = append(d.commits, v) }, nil)
@@ -48,11 +52,11 @@ func newDivider(t *testing.T, physical bool, pose ...s.Attr) *dividerFixture {
 				Key: "pane", Ref: &d.rail,
 				Read: func() seamdivider.Spec {
 					width := d.target.Get()
-					w := min(width.Get(), 360)
+					w := max(d.low.Get(), min(width.Get(), d.high.Get()))
 					return seamdivider.Spec{
 						Visible: true, Physical: physical, SeamX: w, Sign: d.sign.Get(), Reset: d.reset.Get(),
 						Width: width, Shown: w,
-						DragMin: 120, DragMax: 360, DragCollapse: true, CollapseThreshold: 72,
+						DragMin: d.low.Get(), DragMax: d.high.Get(), DragCollapse: true, CollapseThreshold: d.threshold.Get(),
 						HoverColor: d.hover.Get(),
 						OnCommit:   d.onCommit.Get(),
 						OnCollapse: func() { d.collapses++ },
@@ -350,5 +354,64 @@ func TestDividerReturnToClampedWidthPreservesPreference(t *testing.T) {
 	d.Release(d.point(380))
 	if d.width.Peek() != 500 || len(d.commits) != 0 {
 		t.Fatalf("clamped return width=%v commits=%v", d.width.Peek(), d.commits)
+	}
+}
+
+func TestDividerHostReclaimsPreview(t *testing.T) {
+	d := newDivider(t, true)
+	d.Press(d.point(200), 0)
+	d.MoveTo(d.point(60))
+	if !d.armed.Peek() {
+		t.Fatal("expected armed preview")
+	}
+	d.width.Set(235)
+	d.Frame()
+	if d.armed.Peek() {
+		t.Error("external width did not disarm collapse")
+	}
+	d.width.Set(120)
+	d.Frame()
+	d.Release(d.point(60))
+	if d.width.Peek() != 120 || d.collapses != 0 || len(d.commits) != 0 {
+		t.Fatalf("width=%v collapses=%d commits=%v", d.width.Peek(), d.collapses, d.commits)
+	}
+}
+
+func TestDividerLiveThreshold(t *testing.T) {
+	d := newDivider(t, true)
+	d.Press(d.point(200), 0)
+	d.MoveTo(d.point(60))
+	for _, limit := range []float32{72, 40, 72, 40} {
+		d.threshold.Set(limit)
+		d.Frame()
+		if d.armed.Peek() != (limit > 60) {
+			t.Errorf("limit=%v armed=%t", limit, d.armed.Peek())
+		}
+	}
+	d.Release(d.point(60))
+	if d.collapses != 0 || len(d.commits) != 1 || d.commits[0] != 120 {
+		t.Fatalf("collapses=%d commits=%v", d.collapses, d.commits)
+	}
+}
+
+func TestDividerReleaseUsesCurrentBounds(t *testing.T) {
+	for _, tc := range []struct {
+		name               string
+		x, low, high, want float32
+	}{
+		{"maximum", 310, 120, 260, 260}, {"minimum", 150, 180, 360, 180}, {"unchanged", 310, 120, 200, 200},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := newDivider(t, true)
+			d.Press(d.point(200), 0)
+			d.MoveTo(d.point(tc.x))
+			d.low.Set(tc.low)
+			d.high.Set(tc.high)
+			d.Frame()
+			d.Release(d.point(tc.x))
+			if d.width.Peek() != tc.want || tc.want == 200 && len(d.commits) != 0 || tc.want != 200 && (len(d.commits) != 1 || d.commits[0] != tc.want) {
+				t.Fatalf("width=%v commits=%v want %v", d.width.Peek(), d.commits, tc.want)
+			}
+		})
 	}
 }

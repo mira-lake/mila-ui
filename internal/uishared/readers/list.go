@@ -46,11 +46,6 @@ func InitialList[T any, V ui.ListValue[T]](v V) (func() []T, bool, []T) {
 	return firstSample[T](v, SplitList[T](v))
 }
 
-// LiveList samples functions directly and snapshots static inputs.
-func LiveList[T any, V ui.ListValue[T]](v V) (func() []T, bool, []T) {
-	return firstSample[T](v, ListOf[T](v))
-}
-
 func firstSample[T any, V ui.ListValue[T]](v V, l List[T]) (func() []T, bool, []T) {
 	if l.Live == nil {
 		return Fixed(l.Static), false, l.Static

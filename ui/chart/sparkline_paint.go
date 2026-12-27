@@ -44,6 +44,8 @@ func (m *sparklinePaint) draw(p *ui.Painter, guard *plotMotion, r ui.Rect, o Spa
 
 	if dq < 1 || cq < 1 {
 		guard.next(p)
+	} else if !m.core.Started.IsZero() {
+		m.core.StopMotion()
 	}
 }
 

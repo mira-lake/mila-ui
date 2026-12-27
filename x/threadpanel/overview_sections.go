@@ -50,13 +50,6 @@ func renderOverviewAutomations(state *OverviewState, prepGen *ui.Signal[uint64],
 	})
 }
 
-func buildOverviewCollabIndex(collaborators []OverviewCollaborator) threadcore.OverviewCollabIndex {
-	return threadcore.BuildOverviewCollabIndex(len(collaborators), func(i int) threadcore.OverviewCollabMeta {
-		c := collaborators[i]
-		return threadcore.OverviewCollabMeta{ID: c.ID, ParentID: c.ParentID, Title: c.Title}
-	})
-}
-
 func overviewFindCollaborator(collaborators []OverviewCollaborator, ref string) (OverviewCollaborator, bool) {
 	idx := threadcore.FindOverviewCollaboratorIndex(len(collaborators), func(i int) threadcore.OverviewCollabMeta {
 		c := collaborators[i]
@@ -72,7 +65,6 @@ type overviewCollabNodeStruct struct {
 	id       string
 	hasKids  bool
 	isOpen   bool
-	open     *bool
 	children []overviewCollabNodeStruct
 }
 
@@ -84,7 +76,6 @@ func sameOverviewCollabNodes(a, b []overviewCollabNodeStruct) bool {
 		if a[i].id != b[i].id ||
 			a[i].hasKids != b[i].hasKids ||
 			a[i].isOpen != b[i].isOpen ||
-			a[i].open != b[i].open ||
 			!sameOverviewCollabNodes(a[i].children, b[i].children) {
 			return false
 		}
@@ -139,7 +130,25 @@ func sameOverviewCollabStruct(a, b *overviewCollabStruct) bool {
 		sameOverviewCollabNodes(a.roots, b.roots)
 }
 
-func renderOverviewCollaboration(state *OverviewState, peekData func() OverviewData, prepGen *ui.Signal[uint64], o OverviewOptions) {
+func (state *OverviewState) projectCollaborators(items []OverviewCollaborator, idx threadcore.OverviewCollabIndex, locale, needle string) ([]string, map[string][]string) {
+	if needle == "" {
+		state.collabFilterKey = ""
+		return idx.Children[""], idx.Children
+	}
+	key := threadcore.EncodeCompositeKey(locale, needle)
+	if state.collabFilterKey != key {
+		state.collabFilterKey = key
+		state.CollaborationFilterOpen = make(map[string]*bool)
+	}
+	return threadcore.ProjectOverviewCollab(idx, needle, func(id string) string {
+		if pos, ok := idx.IndexByID[id]; ok {
+			return items[pos].Title
+		}
+		return ""
+	})
+}
+
+func renderOverviewCollaboration(state *OverviewState, peekData func() OverviewData, index func() threadcore.OverviewCollabIndex, prepGen *ui.Signal[uint64], o OverviewOptions) {
 	c := ui.Current()
 	tokens := theme.TokensOf()
 	reduced := motion.Reduced()
@@ -162,7 +171,7 @@ func renderOverviewCollaboration(state *OverviewState, peekData func() OverviewD
 		} else {
 			actions = func() {
 				overviewSearchAction(state,
-					state.Open["collaboration"],
+					"collaboration",
 					&state.CollaborationSearch,
 					&state.CollaborationQuery,
 					&state.collabQueryField,
@@ -220,31 +229,13 @@ func renderOverviewCollaboration(state *OverviewState, peekData func() OverviewD
 				locale := c.Locale()
 				dir := c.Direction()
 				data := peekData()
-				idx := buildOverviewCollabIndex(data.Collaborators)
-				roots := idx.Children[""]
-				children := func(id string) []string { return idx.Children[id] }
-				filtered := o.OnOpenCollaboration == nil && strings.TrimSpace(q) != ""
-				if filtered {
-					needle := threadcore.NormalizeQuery(q)
-					var projection map[string][]string
-					roots, projection = threadcore.ProjectOverviewCollab(idx, needle, func(id string) string {
-						if pos, ok := idx.IndexByID[id]; ok {
-							return data.Collaborators[pos].Title
-						}
-						return ""
-					})
-					children = func(id string) []string { return projection[id] }
-					filterKey := threadcore.EncodeCompositeKey(locale, needle)
-					if state.collabFilterKey != filterKey {
-						state.collabFilterKey = filterKey
-						state.CollaborationFilterOpen = make(map[string]*bool)
-						for id := range projection {
-							*state.collabDisclosure(id, true) = true
-						}
-					}
-				} else {
-					state.collabFilterKey = ""
+				idx := index()
+				needle := ""
+				if searching {
+					needle = threadcore.NormalizeQuery(q)
 				}
+				filtered := needle != ""
+				roots, children := state.projectCollaborators(data.Collaborators, idx, locale, needle)
 
 				byID := make(map[string]overviewCollabRowLive, len(data.Collaborators))
 				visiting := make(map[string]bool)
@@ -259,12 +250,10 @@ func renderOverviewCollaboration(state *OverviewState, peekData func() OverviewD
 					if pos, ok := idx.IndexByID[id]; ok {
 						item = data.Collaborators[pos]
 					}
-					kids := children(id)
-					var open *bool
+					kids := children[id]
 					isOpen := false
 					if len(kids) > 0 {
-						open = state.collabDisclosure(id, filtered)
-						isOpen = *open
+						isOpen = *state.collabDisclosure(id, filtered)
 					}
 					byID[id] = overviewCollabRowLive{
 						item:            item,
@@ -277,7 +266,6 @@ func renderOverviewCollaboration(state *OverviewState, peekData func() OverviewD
 						id:      id,
 						hasKids: len(kids) > 0,
 						isOpen:  isOpen,
-						open:    open,
 					}
 					if isOpen {
 						node.children = make([]overviewCollabNodeStruct, 0, len(kids))
@@ -293,6 +281,13 @@ func renderOverviewCollaboration(state *OverviewState, peekData func() OverviewD
 				for _, r := range roots {
 					if n, ok := collect(r); ok {
 						rootNodes = append(rootNodes, n)
+					}
+				}
+				// A reveal belongs to the next unfiltered tree, even if the
+				// requested row is missing or its ancestors are unreachable.
+				if !filtered && state.collabReveal != "" {
+					if _, ok := byID[state.collabReveal]; !ok {
+						state.collabReveal = ""
 					}
 				}
 				return &overviewCollabLive{
@@ -340,10 +335,30 @@ func renderOverviewCollaboration(state *OverviewState, peekData func() OverviewD
 
 				tree.Label(title).Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(2)).Children(func() {
 					var rows sessionRows
+					var targets map[string]ui.Element
+					if !st.filtered {
+						targets = make(map[string]ui.Element)
+						readers.WatchUint64(prepGen.Get, func(_, _ uint64) {
+							if id := state.collabReveal; id != "" {
+								if row := targets[id]; row.Valid() {
+									state.CollaborationSelected = id
+									state.collabReveal = ""
+									row.Focus()
+								}
+							}
+						})
+					}
 					var build func(node overviewCollabNodeStruct, depth int)
 					build = func(node overviewCollabNodeStruct, depth int) {
 						id := node.id
-						open := node.open
+						var open *bool
+						if node.hasKids {
+							open = new(node.isOpen)
+						}
+						setOpen := func() {
+							*state.collabDisclosure(id, st.filtered) = *open
+							state.Refresh()
+						}
 						last := collabLiveMemo.Peek().byID[id]
 						alive := true
 						ui.OnCleanup(func() { alive = false })
@@ -385,7 +400,7 @@ func renderOverviewCollaboration(state *OverviewState, peekData func() OverviewD
 						readTitle := func() string { return readRow().item.Title }
 						readCurrent := func() bool { return readRow().isCurrent }
 
-						base := rows.row(rows.reserve(1), id, depth, open, func() { state.Refresh() })
+						base := rows.row(rows.reserve(1), id, depth, open, setOpen)
 						row := bindPanelClick(
 							navrow.StyleNavigationRow(base, 0, readCurrent).
 								Style(s.Height(28), s.Padding(0), s.PaddingStart(float32(depth)*16), s.Gap(theme.SpaceMicro), paintutil.PrimaryText(tokens), s.FontWeight(400)).
@@ -436,8 +451,8 @@ func renderOverviewCollaboration(state *OverviewState, peekData func() OverviewD
 							arrow := ui.Box().Key("disclosure").Style(s.Width(14), s.Height(28), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).AccessHidden(true)
 							if open != nil {
 								bindPanelClick(arrow.Style(s.Cursor(s.CursorPointer)), func() {
-									*open = !*open
-									state.Refresh()
+									*open = !*state.collabDisclosure(id, st.filtered)
+									setOpen()
 								})
 								isOpen := node.isOpen
 								arrow.Children(func() {
@@ -539,13 +554,7 @@ func renderOverviewCollaboration(state *OverviewState, peekData func() OverviewD
 							state.collabReveal = ""
 						}
 						if !st.filtered {
-							readers.WatchUint64(prepGen.Get, func(_, _ uint64) {
-								if state.collabReveal == id && row.Valid() {
-									state.CollaborationSelected = id
-									state.collabReveal = ""
-									row.Focus()
-								}
-							})
+							targets[id] = row
 						}
 						if !node.isOpen || len(node.children) == 0 {
 							return
@@ -644,7 +653,7 @@ func overviewTimestampWidth(state *OverviewState, locale string, ts, now time.Ti
 	return float32(math.Ceil(float64(w))) + 2*theme.SpaceInline
 }
 
-func renderOverviewGit(state *OverviewState, prepGen *ui.Signal[uint64], data OverviewData, readNow func() time.Time, o OverviewOptions, trailingDivider bool, locale string) {
+func renderOverviewGit(state *OverviewState, prepGen *ui.Signal[uint64], data OverviewData, readNow func() time.Time, o OverviewOptions, trailingDivider bool, locale string, forksWidth, commitsWidth float32) {
 	c := ui.Current()
 	tokens := theme.TokensOf()
 	gitTitle := i18n.Live(c, "threadPanelGitTitle")
@@ -656,9 +665,9 @@ func renderOverviewGit(state *OverviewState, prepGen *ui.Signal[uint64], data Ov
 	gitCol.Children(func() {
 		ui.Text(gitTitle).Style(paintutil.MutedCaption(tokens), s.FontWeight(500), s.Padding(10, 12, 0))
 		if len(data.Forks) > 0 {
-			renderOverviewForks(state, prepGen, data, readNow, locale)
+			renderOverviewForks(state, prepGen, data, readNow, locale, forksWidth)
 		}
-		renderOverviewCommits(state, prepGen, data, readNow, o, locale)
+		renderOverviewCommits(state, prepGen, data, readNow, o, locale, commitsWidth)
 		renderOverviewFileSection(
 			state, prepGen, "files",
 			panelTextFor(locale, "threadPanelOverviewFilesChanged", nil),
@@ -676,15 +685,12 @@ func renderOverviewGit(state *OverviewState, prepGen *ui.Signal[uint64], data Ov
 	})
 }
 
-func renderOverviewForks(state *OverviewState, prepGen *ui.Signal[uint64], data OverviewData, readNow func() time.Time, locale string) {
+func renderOverviewForks(state *OverviewState, prepGen *ui.Signal[uint64], data OverviewData, readNow func() time.Time, locale string, timeWidth float32) {
 	title := panelTextFor(locale, "threadPanelOverviewForks", nil)
 	items := make([]list.Item, 0, len(data.Forks))
-	var timeWidth float32
+
 	for _, fork := range data.Forks {
 		f := fork
-		if !f.UpdatedAt.IsZero() && !data.Now.IsZero() {
-			timeWidth = max(timeWidth, overviewTimestampWidth(state, locale, f.UpdatedAt, data.Now))
-		}
 		var trailing func()
 		if !f.UpdatedAt.IsZero() && !data.Now.IsZero() {
 			trailing = func() { overviewTimestamp(f.UpdatedAt, readNow) }
@@ -702,12 +708,12 @@ func renderOverviewForks(state *OverviewState, prepGen *ui.Signal[uint64], data 
 	}).Style(s.BorderWidth(0))
 }
 
-func renderOverviewCommits(state *OverviewState, prepGen *ui.Signal[uint64], data OverviewData, readNow func() time.Time, o OverviewOptions, locale string) {
+func renderOverviewCommits(state *OverviewState, prepGen *ui.Signal[uint64], data OverviewData, readNow func() time.Time, o OverviewOptions, locale string, timeWidth float32) {
 	c := ui.Current()
 	title := panelTextFor(locale, "threadPanelOverviewCommits", nil)
 	copySHALabel := i18n.Live(c, "threadPanelCopySHA")
 	items := make([]list.Item, 0, len(data.Commits))
-	var timeWidth float32
+
 	for _, commit := range data.Commits {
 		cm := commit
 		subject := cm.Subject
@@ -716,7 +722,6 @@ func renderOverviewCommits(state *OverviewState, prepGen *ui.Signal[uint64], dat
 		}
 		var trailing func()
 		if !cm.Timestamp.IsZero() && !data.Now.IsZero() {
-			timeWidth = max(timeWidth, overviewTimestampWidth(state, locale, cm.Timestamp, data.Now))
 			trailing = func() { overviewTimestamp(cm.Timestamp, readNow) }
 		}
 		items = append(items, list.Item{
@@ -817,7 +822,7 @@ func newOverviewFileTree(rootPath, id string, files []GitCommitFile) *overviewFi
 		snapshot: slices.Clone(files),
 	}
 	directories := make(map[string]*filetree.FileNode)
-	seen := make(map[string]bool, len(files))
+
 	var directory func(string) *filetree.FileNode
 	directory = func(name string) *filetree.FileNode {
 		if name == "." || name == "/" || name == "" {
@@ -844,10 +849,6 @@ func newOverviewFileTree(rootPath, id string, files []GitCommitFile) *overviewFi
 		return node
 	}
 	for _, file := range files {
-		if file.Path == "" || seen[file.Path] {
-			continue
-		}
-		seen[file.Path] = true
 		dir, base := overviewGitPathParts(file.Path)
 		fileID := overviewFileIDPrefix + file.Path
 		tree.files[fileID] = file
@@ -910,7 +911,7 @@ func renderOverviewFiles(state *OverviewState, id, sectionTitle string, unavaila
 		tree = newOverviewFileTree(rootPath, id, shown)
 		tree.gen = state.fileTreeGen
 		state.fileTrees[id] = tree
-		state.Selected[id] = ""
+		state.selectItem(id, "")
 	} else if !slices.Equal(tree.snapshot, shown) {
 		next := newOverviewFileTree(rootPath, id, shown)
 		tree.state.Replace(next.state.Nodes)
@@ -934,9 +935,9 @@ func renderOverviewFiles(state *OverviewState, id, sectionTitle string, unavaila
 			IconTint:   theme.TintPercent(0),
 			OnSelection: func(items []filetree.Item) {
 				if len(items) == 1 {
-					state.Selected[id] = items[0].Ref.Path
-					if o.OnSelectFile != nil {
-						o.OnSelectFile(items[0].Ref.Path)
+					state.selectItem(id, items[0].Ref.Path)
+					if file, ok := tree.files[items[0].ID]; ok && o.OnSelectFile != nil {
+						o.OnSelectFile(file.Path)
 					}
 				}
 			},
@@ -967,16 +968,19 @@ func renderOverviewFiles(state *OverviewState, id, sectionTitle string, unavaila
 			},
 		}).Key("files-more-"+id).Style(s.Width(s.Fill), s.Justify(s.Start), paintutil.MutedText(tokens)), func() {
 			defer state.Refresh()
+			if state.FilesExpanded == nil {
+				state.FilesExpanded = make(map[string]bool)
+			}
 			state.FilesExpanded[id] = true
 			state.userToggled[id] = true
 		})
 	}
 	// Replace can clear a removed cursor without an input-driven OnSelection.
 	if file, ok := tree.files[tree.state.Selected]; ok {
-		state.Selected[id] = file.Path
+		state.selectItem(id, file.Path)
 	} else if dirPath, ok := strings.CutPrefix(tree.state.Selected, overviewDirIDPrefix); ok {
-		state.Selected[id] = dirPath
+		state.selectItem(id, dirPath)
 	} else {
-		state.Selected[id] = ""
+		state.selectItem(id, "")
 	}
 }

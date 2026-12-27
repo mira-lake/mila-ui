@@ -92,7 +92,7 @@ func renderOrchOverview(state *State, o resolvedOptions, tok theme.Tokens, avail
 	}
 	selectedCount := 0
 	for _, blk := range state.orch.orchestration.Blocks {
-		if state.orch.orchSelectedIDs[blk.ID] {
+		if state.orch.orchSelectedIDs[blk.ID] && !state.orch.orchestration.IsCheckedOut(blk.ID) {
 			selectedCount++
 		}
 	}
@@ -122,7 +122,7 @@ func renderOrchOverview(state *State, o resolvedOptions, tok theme.Tokens, avail
 		curTurnIdx := turnIdx
 		blkID := blk.ID
 		isCheckedOut := state.orch.orchestration.IsCheckedOut(blkID)
-		checked := state.orch.orchSelectedIDs[blkID]
+		checked := !isCheckedOut && state.orch.orchSelectedIDs[blkID]
 
 		if isBarrier {
 			barrierLabel := blk.Label + " · " + i18n.Text("composerOrchBarrierBadge", nil)
@@ -261,7 +261,7 @@ func renderOrchOverviewActions(state *State, o resolvedOptions, tok theme.Tokens
 		}, func() {
 			var ids []string
 			for _, blk := range state.orch.orchestration.Blocks {
-				if state.orch.orchSelectedIDs[blk.ID] {
+				if state.orch.orchSelectedIDs[blk.ID] && !state.orch.orchestration.IsCheckedOut(blk.ID) {
 					ids = append(ids, blk.ID)
 				}
 			}
@@ -326,7 +326,6 @@ func renderOrchPopoverRemoveButton(
 				return
 			}
 			if _, ok := state.RemoveBlock(blkID); ok {
-				delete(state.orch.orchSelectedIDs, blkID)
 				if o.Orchestration.OnChange != nil {
 					o.Orchestration.OnChange()
 				}

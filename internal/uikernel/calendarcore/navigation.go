@@ -79,8 +79,11 @@ func (n *CalendarNav) EnterUnitView() {
 // UnitFocus if the stop shifted while a unit cell held focus.
 func (n *CalendarNav) ApplyClampedUnitCursor(count int, enabled *[MaxUnitCells]bool, hasFocusedUnit func() bool) {
 	next, shifted := ClampUnitCursor(n.UnitCursor, count, enabled)
-	n.UnitCursor = next
-	if shifted && !n.UnitFocus && hasFocusedUnit != nil && hasFocusedUnit() {
+	// Preserve the preferred column and row while paging through empty grids.
+	if next >= 0 {
+		n.UnitCursor = next
+	}
+	if (shifted || next < 0) && !n.UnitFocus && hasFocusedUnit != nil && hasFocusedUnit() {
 		n.UnitFocus = true
 	}
 }

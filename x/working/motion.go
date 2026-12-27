@@ -140,17 +140,20 @@ func bindPaint(el ui.Element, track, pause func(), draw func(*ui.Painter, ui.Rec
 			fps := pace.EffectiveFPS(p.Accelerated())
 			var d time.Duration
 			if fps > 0 && !(rate == interactive && pace.FPS == motion.FPSAuto) {
-				delay, ok := motion.FrameInterval(float64(fps))
-				if !ok {
-					pacer.Cancel()
-					return
-				}
-				d = max(time.Nanosecond, delay)
+				// A finite handoff always needs a final sample, even when
+				// the next permitted ambient frame is minutes away.
+				d = min(motion.BoundedFrameDelay(fps, 0), workingWordEnter+workingWordStagger)
 			}
 			pacer.Cancel()
 			transitionDue = p.Now().Add(d)
 			transition.Start()
 			return
+		}
+		if fps := pace.EffectiveFPS(p.Accelerated()); fps > 0 {
+			if _, ok := motion.FrameInterval(float64(fps)); !ok {
+				pacer.Cancel()
+				return
+			}
 		}
 		pacer.Request(p, pace)
 	})
@@ -176,7 +179,11 @@ func (k *workingBarClock) step(now time.Time, period time.Duration, moving, anim
 	if moving {
 		if k.last.IsZero() || (!k.moving && dt > 250*time.Millisecond) {
 			k.phase = 0
-		} else if k.moving && dt > 0 && dt <= 250*time.Millisecond {
+		} else if k.moving && dt > 0 {
+			// Reduce long intervals before converting to floating point.
+			if dt > 250*time.Millisecond {
+				dt %= period
+			}
 			k.phase = math.Mod(k.phase+float64(dt)/float64(period), 1)
 		}
 	}

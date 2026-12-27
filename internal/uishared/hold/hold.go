@@ -204,11 +204,7 @@ func PaintFill(p *ui.Painter, bounds ui.Rect, radius, fraction float32, fill, ed
 					}
 				}
 				if paintedBack.A > 0 {
-					if bounds.W*f > edgeWidth {
-						p.Fill(ui.Rect{X: edgeX - edgeWidth, Y: bounds.Y, W: edgeWidth, H: bounds.H}, paintedBack, 0)
-					} else {
-						p.Fill(ui.Rect{X: bounds.X + bounds.W, Y: bounds.Y, W: edgeWidth, H: bounds.H}, paintedBack, 0)
-					}
+					p.Fill(ui.Rect{X: edgeX - edgeWidth, Y: bounds.Y, W: edgeWidth, H: bounds.H}, paintedBack, 0)
 				}
 				p.Fill(ui.Rect{X: edgeX, Y: bounds.Y, W: edgeWidth, H: bounds.H}, paintedEdge, 0)
 			}

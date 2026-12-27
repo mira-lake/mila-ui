@@ -36,29 +36,42 @@ type PastedSnippet struct {
 }
 
 func buildPastedSnippet(id, text string) PastedSnippet {
-	norm := strings.ReplaceAll(text, "\r\n", "\n")
-	norm = strings.ReplaceAll(norm, "\r", "\n")
-	trimmedTail := strings.TrimSuffix(norm, "\n")
-	lines := 0
-	if text != "" {
-		lines = strings.Count(trimmedTail, "\n") + 1
-	}
 	return PastedSnippet{
-		ID:        id,
-		Text:      text,
-		LineCount: lines,
-		CharCount: utf8.RuneCountInString(text),
-		Preview:   pastedSnippetPreview(norm),
+		ID: id, Text: text, LineCount: pasteLines(text, 0), CharCount: utf8.RuneCountInString(text),
+		Preview: firstLinePreview(text, pastedPreviewMaxRunes),
 	}
 }
 
-func pastedSnippetPreview(normText string) string {
-	var out [pastedPreviewMaxRunes * utf8.UTFMax]byte
+// Count each logical line once, excluding the empty tail after a final break.
+func pasteLines(text string, limit int) int {
+	if limit == 0 && text != "" && !strings.Contains(text, "\r") {
+		return 1 + strings.Count(strings.TrimSuffix(text, "\n"), "\n")
+	}
+	lines := 0
+	for len(text) > 0 {
+		lines++
+		if lines == limit {
+			return lines
+		}
+		n := strings.IndexAny(text, "\r\n")
+		if n < 0 {
+			break
+		}
+		if text[n] == '\r' && n+1 < len(text) && text[n+1] == '\n' {
+			n++
+		}
+		text = text[n+1:]
+	}
+	return lines
+}
+
+func firstLinePreview(text string, limit int) string {
+	var out [48 * utf8.UTFMax]byte
 	size, count, lastRune := 0, 0, 0
 	space := false
-	for i := 0; i < len(normText); {
-		r, w := utf8.DecodeRuneInString(normText[i:])
-		if r == '\n' && count > 0 {
+	for i := 0; i < len(text); {
+		r, w := utf8.DecodeRuneInString(text[i:])
+		if (r == '\r' || r == '\n') && count > 0 {
 			break
 		}
 		if unicode.IsSpace(r) {
@@ -67,8 +80,8 @@ func pastedSnippetPreview(normText string) string {
 			continue
 		}
 		// The next word proves that the folded line exceeds the preview.
-		if count == pastedPreviewMaxRunes || (space && count == pastedPreviewMaxRunes-1) {
-			if count == pastedPreviewMaxRunes {
+		if count == limit || (space && count == limit-1) {
+			if count == limit {
 				size = lastRune
 			}
 			size += copy(out[size:], "…")
@@ -81,7 +94,7 @@ func pastedSnippetPreview(normText string) string {
 			space = false
 		}
 		lastRune = size
-		size += copy(out[size:], normText[i:i+w])
+		size += copy(out[size:], text[i:i+w])
 		count++
 		i += w
 	}
@@ -105,18 +118,15 @@ func shouldCollapseLongPaste(text string, opts AttachmentOptions, disableCollaps
 	if lineLimit == 0 {
 		lineLimit = defaultLongPasteLineThreshold
 	}
-	if charLimit > 0 && utf8.RuneCountInString(text) >= charLimit {
-		return true
-	}
-	if lineLimit > 0 {
-		norm := strings.ReplaceAll(text, "\r\n", "\n")
-		norm = strings.ReplaceAll(norm, "\r", "\n")
-		trimmed := strings.TrimSuffix(norm, "\n")
-		if strings.Count(trimmed, "\n")+1 >= lineLimit {
-			return true
+	if charLimit > 0 {
+		for range text {
+			charLimit--
+			if charLimit == 0 {
+				return true
+			}
 		}
 	}
-	return false
+	return lineLimit > 0 && pasteLines(text, lineLimit) >= lineLimit
 }
 
 func renderPastedSnippetChip(
@@ -129,7 +139,6 @@ func renderPastedSnippetChip(
 	o resolvedOptions,
 	tok theme.Tokens,
 	palette composerPalette,
-	reduced bool,
 ) ui.Element {
 	sn := snip
 	isOpen := state.att.expandedSnippetID == sn.ID
@@ -174,18 +183,17 @@ func renderPastedSnippetChip(
 	}
 	remove := func() {
 		prevText := state.Text
-		removeAttachmentAnchorsForID(state, sn.ID)
-		schedulePostRemoveFocus(state, chipOrder, chipIndex)
-		if state.RemovePastedSnippet(sn.ID) && o.Attachments.OnAttachmentsChange != nil {
-			o.Attachments.OnAttachmentsChange()
+		if !state.RemovePastedSnippet(sn.ID) {
+			return
 		}
-		notifyTextChange(prevText, state, o.OnTextChange)
+		schedulePostRemoveFocus(state, chipOrder, chipIndex)
+		state.notifyCardEdit(prevText, o)
 	}
 	if !o.disabled && !o.readOnly {
 		spec.removeLabel = i18n.Text("composerPastedRemove", map[string]any{"lines": lineStr})
 		spec.remove = remove
 	}
-	chip := renderDockChip(state, "paste-"+keyPart(sn.ID), tok, palette, spec, o.reduced)
+	chip := renderDockChip(state, "paste-"+keyPart(sn.ID), tok, palette, spec)
 
 	available := overlay.WatchAnchor(chip, open, func() {
 		if state.att.expandedSnippetID == sn.ID {

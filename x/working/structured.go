@@ -1,7 +1,6 @@
 package working
 
 import (
-	"slices"
 	"strings"
 
 	s "github.com/egoist/mygo/style"
@@ -107,18 +106,19 @@ func detailRow(read func() Metric, indent bool) {
 					})))
 				})
 			})
-		} else {
-			sub := ui.NewMemo(func() string {
-				return metricDetailSubtext(read())
-			})
-			ui.Show(func() bool { return sub.Get() != "" }, func() {
-				text := ui.Text(sub).Style(s.MinWidth(0), s.LineHeight(1.4), theme.Style(func(t *theme.Tokens) s.Attr { return s.Of(s.FontSize(t.Typography.Micro), s.TextColor(t.Text.Muted)) })).Selectable()
-				if indent {
-					text.Style(s.PaddingStart(12))
-				}
-			})
 		}
+		detailNotes(read, indent)
 		metricCallout(read)
+	})
+}
+
+func detailNotes(read func() Metric, indent bool) {
+	sub := ui.NewMemo(func() string { return metricDetailSubtext(read()) })
+	ui.Show(func() bool { return sub.Get() != "" }, func() {
+		text := ui.Text(sub).Style(s.MinWidth(0), s.LineHeight(1.4), theme.Style(func(t *theme.Tokens) s.Attr { return s.Of(s.FontSize(t.Typography.Micro), s.TextColor(t.Text.Muted)) })).Selectable()
+		if indent {
+			text.Style(s.PaddingStart(12))
+		}
 	})
 }
 
@@ -140,17 +140,9 @@ func heroMetric(read func() Metric) {
 			}
 			return s.Of(s.FontSize(t.Typography.Section), s.TextColor(ink))
 		})).Selectable()
-		sub := ui.NewMemo(func() string {
-			m := read()
-			if !m.Known || m.Unit == "" {
-				return m.Quality
-			}
-			if m.Quality == "" {
-				return m.Unit
-			}
-			return m.Unit + " · " + m.Quality
-		})
-		ui.Show(func() bool { return sub.Get() != "" }, func() { ui.Text(sub).Style(micro) })
+		ui.Show(func() bool { m := read(); return m.Known && m.Unit != "" }, func() { ui.Text(func() string { return read().Unit }).Style(micro) })
+		detailNotes(read, false)
+		metricCallout(read)
 	})
 }
 
@@ -162,7 +154,7 @@ type detailSections struct {
 }
 
 func splitDetails(metrics []Metric) *detailSections {
-	result := &detailSections{metrics: slices.Clone(metrics), byID: make(map[string]int, len(metrics))}
+	result := &detailSections{metrics: metrics, byID: make(map[string]int, len(metrics))}
 	for i, m := range metrics {
 		result.byID[m.ID] = i
 	}
@@ -170,7 +162,11 @@ func splitDetails(metrics []Metric) *detailSections {
 	var subtitle []string
 	for _, id := range []string{MetricIDModel, MetricIDThinking} {
 		if i, ok := result.byID[id]; ok && metrics[i].Known && metrics[i].Value != "" {
-			subtitle = append(subtitle, metrics[i].Value)
+			m := metrics[i]
+			if m.Unit != "" || m.effectiveTone() != MetricToneDefault || metricDetailSubtext(m) != "" {
+				continue
+			}
+			subtitle = append(subtitle, m.Value)
 			used[id] = true
 		}
 	}
@@ -197,7 +193,8 @@ func splitDetails(metrics []Metric) *detailSections {
 }
 
 func structuredDetails(src metricsSource, locale string, open, basisOpen *ui.Signal[bool]) {
-	sections := ui.NewMemo(func() *detailSections { return splitDetails(src.snapshot().Metrics) })
+	readMetrics := detailMetrics(src)
+	sections := ui.NewMemo(func() *detailSections { return splitDetails(readMetrics()) })
 	muted := theme.Style(func(t *theme.Tokens) s.Attr { return s.Of(s.FontSize(t.Typography.Caption), s.TextColor(t.Text.Muted)) })
 	micro := theme.Style(func(t *theme.Tokens) s.Attr { return s.Of(s.FontSize(t.Typography.Micro), s.TextColor(t.Text.Muted)) })
 	heading := ui.NewMemo(func() string {
@@ -210,12 +207,13 @@ func structuredDetails(src metricsSource, locale string, open, basisOpen *ui.Sig
 				ui.Text(func() string { return sections.Get().subtitle }).Style(muted).Selectable()
 			})
 		})
-		ui.Row().Style(s.NoShrink(true), s.Align(s.Center), s.Gap(theme.SpaceInline)).Children(func() {
+		ui.Row().Style(s.MinWidth(22), s.Shrink(1), s.Align(s.Center), s.Gap(theme.SpaceInline)).Children(func() {
 			ui.Show(func() bool { return src.snapshot().Outcome != "" }, func() {
-				ui.Text(func() string { return src.snapshot().Outcome }).Style(muted, s.SingleLine(true))
+				outcome := func() string { return src.snapshot().Outcome }
+				ui.Text(outcome).Style(muted, s.MinWidth(0), s.Shrink(1), s.SingleLine(true), s.Ellipsis("…")).Tooltip(outcome)
 			})
 			closeButton := button.IconButton(i18n.TextFor(locale, "metricsClose", nil), icons.X(), button.Style{Size: button.Small, Variant: button.Quiet}).
-				Style(s.Size(22), s.MinHeight(22), muted, theme.Style(func(t *theme.Tokens) s.Attr {
+				Style(s.NoShrink(true), s.Size(22), s.MinHeight(22), muted, theme.Style(func(t *theme.Tokens) s.Attr {
 					return s.Of(s.Hover(s.TextColor(t.Text.Primary)), s.Pressed(s.TextColor(t.Text.Primary)))
 				}))
 			detailAction(closeButton, nil, func() { open.Set(false) })
@@ -223,15 +221,14 @@ func structuredDetails(src metricsSource, locale string, open, basisOpen *ui.Sig
 	})
 	forMetrics := func(ids func() []string, render func(func() Metric)) {
 		mount.ForStrings(ids, func(id string) {
-			item := ui.NewMemoFunc(func() *Metric {
+			item := observeMetric(func() Metric {
 				s := sections.Get()
 				if i, ok := s.byID[id]; ok {
-					m := s.metrics[i]
-					return &m
+					return s.metrics[i]
 				}
-				return &Metric{}
-			}, func(a, b *Metric) bool { return *a == *b })
-			render(func() Metric { return *item.Get() })
+				return Metric{}
+			})
+			render(item)
 		})
 	}
 	heroes := func() []string { return sections.Get().heroes }
@@ -240,7 +237,6 @@ func structuredDetails(src metricsSource, locale string, open, basisOpen *ui.Sig
 			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceControl), s.Align(s.Start)).Children(func() {
 				forMetrics(heroes, heroMetric)
 			})
-			forMetrics(heroes, metricCallout)
 		})
 	})
 	ui.Show(func() bool { return len(sections.Get().tokens) != 0 }, func() {
@@ -263,13 +259,20 @@ func structuredDetails(src metricsSource, locale string, open, basisOpen *ui.Sig
 			basisMetadata(src, locale, basisOpen)
 		})
 	})
-	ui.Show(func() bool { snap := src.snapshot(); return snap.Source != "" || snap.Observed != "" }, func() {
+}
+
+func snapshotMetadata(src metricsSource, locale string) {
+	micro := theme.Style(func(t *theme.Tokens) s.Attr { return s.Of(s.FontSize(t.Typography.Micro), s.TextColor(t.Text.Muted)) })
+	ui.Show(func() bool {
+		snap := src.snapshot()
+		return snap.Source != "" || snap.Observed != "" || snap.Coverage != ""
+	}, func() {
 		ui.Column().Style(detailDivider(), s.Gap(theme.SpaceMicro)).Children(func() {
 			field := func(name string, read func() string) {
 				ui.Show(func() bool { return read() != "" }, func() {
 					ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Justify(s.SpaceBetween), s.Align(s.Center), s.Gap(theme.SpaceControl)).Children(func() {
 						ui.Text(i18n.TextFor(locale, name, nil)).Style(micro, s.SingleLine(true))
-						v := ui.Text(read).Style(micro, s.SingleLine(true)).Selectable()
+						v := ui.Text(read).Style(micro, s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…")).Tooltip(read).Selectable()
 						if name == "metricsObserved" {
 							v.Style(s.FontFeatures("tnum"))
 						}
@@ -278,6 +281,8 @@ func structuredDetails(src metricsSource, locale string, open, basisOpen *ui.Sig
 			}
 			field("metricsSource", func() string { return src.snapshot().Source })
 			field("metricsObserved", func() string { return src.snapshot().Observed })
+			coverage := func() string { return src.snapshot().Coverage }
+			ui.Show(func() bool { return coverage() != "" }, func() { ui.Text(coverage).Style(micro, s.MinWidth(0)).Selectable() })
 		})
 	})
 }

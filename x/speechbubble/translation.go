@@ -66,7 +66,6 @@ func TranslationToggle(o TranslationToggleOptions) ui.Element {
 				IconOnly: true,
 			},
 		})
-		el.Tooltip(label)
 	} else {
 		// Only the resting icon participates in the footer's width budget.
 		slot := ui.Row().Style(s.Size(button.Small.Height()), s.NoShrink(true), s.ZIndex(1))
@@ -112,7 +111,7 @@ func TranslationToggle(o TranslationToggleOptions) ui.Element {
 	if o.OnToggle != nil {
 		btn := el
 		ui.OnCleanup(func() { btn = ui.Element{} })
-		el.OnClick(func() {
+		bindProtectedClick(el, func() any { return showingTranslated() }, func() {
 			if !o.IconOnly && btn.Valid() && btn.Focused() && !btn.FocusVisible() {
 				mount.Blur(btn)
 			}

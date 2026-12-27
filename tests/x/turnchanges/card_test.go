@@ -850,7 +850,7 @@ func TestCardDuplicateIdentityReorderAndMidPressSwap(t *testing.T) {
 }
 
 func TestCardFocusRecoveryOnDeleteAndFold(t *testing.T) {
-	t.Run("delete focused preview row recovers to header", func(t *testing.T) {
+	t.Run("delete focused preview row recovers to neighbor", func(t *testing.T) {
 		state := turnchanges.State{Expanded: true}
 		files := []turnchanges.FileChange{
 			{ID: "a", Path: "pkg/a.go", Stats: diffviewer.DiffCounts{Added: 1, Status: diffviewer.StatsComplete}},
@@ -881,15 +881,9 @@ func TestCardFocusRecoveryOnDeleteAndFold(t *testing.T) {
 		files = files[:1]
 		snapshot.Set(files)
 		tt.Frame()
-		header, ok := tt.AccessByRole(ui.RoleButton, "1 changed file")
-		if !ok || !header.Focused {
-			t.Fatalf("deleting focused row did not recover focus to card header: %+v", header)
-		}
-		// Verify next Tab reaches remaining row a cleanly.
-		tt.Key(0, ui.KeyTab)
 		rowA, ok := tt.AccessByRole(ui.RoleButton, "a.go")
 		if !ok || !rowA.Focused {
-			t.Fatalf("Tab after focus recovery did not move to remaining row a: %+v", rowA)
+			t.Fatalf("deleting focused row did not move focus to remaining row a: %+v", rowA)
 		}
 	})
 

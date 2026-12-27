@@ -49,18 +49,8 @@ func sentCall(state *State, o Options) ui.Element {
 		root = ui.Element{}
 	})
 
-	mountSent := func(iconColor s.Color) {
-		mountSentTool(state, o, iconColor, tokens, readObs, labelsMemo.Get, reduced, host, &alive)
-	}
-
 	root.Children(func() {
-		if o.IconColor != nil {
-			mount.KeyedAny(func() any { return o.IconColor() }, func(v any) {
-				mountSent(v.(s.Color))
-			})
-		} else {
-			mountSent(s.Color{})
-		}
+		mountSentTool(state, o, tokens, readObs, labelsMemo.Get, reduced, host, &alive)
 	})
 
 	if trace {
@@ -76,7 +66,6 @@ func sentCall(state *State, o Options) ui.Element {
 func mountSentTool(
 	state *State,
 	o Options,
-	iconColor s.Color,
 	tokens ui.Reader[*theme.Tokens],
 	readObs func() Observation,
 	readLabels func() *resolvedLabels,
@@ -91,11 +80,11 @@ func mountSentTool(
 	}
 
 	heading := toolcall.Options{
-		Name:      o.ToolName,
-		NameWidth: nameWidth,
-		Summary:   prop.Str(o.Attempt.Title),
-		Icon:      icons.Send(),
-		IconColor: iconColor,
+		Name:             o.ToolName,
+		NameWidth:        nameWidth,
+		Summary:          prop.Str(o.Attempt.Title),
+		Icon:             icons.Send(),
+		DynamicIconColor: o.IconColor,
 		Status: func() string {
 			return phaseLabel(readObs(), *readLabels())
 		},

@@ -873,3 +873,23 @@ func TestPanelRetiresAfterLastItem(t *testing.T) {
 		t.Fatalf("after last binding retired, retained %d targets", len(ch.byID))
 	}
 }
+
+func TestDisabledHoldSettles(t *testing.T) {
+	ui.TakeTurn(t)
+	disabled := ui.NewSignal(true)
+	tt := ui.NewTester(func() {
+		ui.Column().Disabled(disabled).Children(func() {
+			Bind(ui.ButtonBase().Style(s.Size(80, 40)), Options{Duration: func() time.Duration { return time.Second }})
+		})
+	}, 120, 60)
+	defer tt.Close()
+	for _, blocked := range []bool{true, false, true} {
+		disabled.Set(blocked)
+		tt.Frame()
+		tt.Frame()
+		if tt.FrameRequested() || tt.Animating() || tt.Timers() != 0 {
+			t.Fatalf("disabled=%t: scheduled work after two frames", blocked)
+		}
+	}
+	internaltest.AssertClean(t, tt)
+}

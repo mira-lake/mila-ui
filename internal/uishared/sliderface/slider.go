@@ -52,13 +52,13 @@ func PointerLocal(el ui.Element, ev ui.PointerEvent) (lx, ly float32, ok bool) {
 	}
 	const far float32 = 1e9
 	clamp := func(v, fallback float32) float32 {
-		if slidercore.IsFinite32(v) && v >= -far && v <= far {
-			return v
+		if !math.IsNaN(float64(v)) {
+			return max(-far, min(far, v))
 		}
-		if math.IsInf(float64(v), 1) || (!math.IsNaN(float64(fallback)) && fallback > 0) {
+		if fallback > 0 {
 			return far
 		}
-		if math.IsInf(float64(v), -1) || (!math.IsNaN(float64(fallback)) && fallback < 0) {
+		if fallback < 0 {
 			return -far
 		}
 		return 0

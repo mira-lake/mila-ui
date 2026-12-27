@@ -593,3 +593,75 @@ func TestWorkspaceTreePeekPreservesNonGitPendingAndSafeKeys(t *testing.T) {
 		t.Fatal("Pending non-Git attention session was dimmed/suppressed during WorktreePeek")
 	}
 }
+
+func TestWorkspaceWindowNavigationMatchesPinnedFocus(t *testing.T) {
+	for _, rtl := range []bool{false, true} {
+		t.Run(fmt.Sprintf("rtl=%t", rtl), func(t *testing.T) {
+			back, forth := ui.KeyLeft, ui.KeyRight
+			if rtl {
+				back, forth = forth, back
+			}
+			keys := []ui.Key{
+				ui.KeyUp, ui.KeyDown, ui.KeyDown, ui.KeyDown, ui.KeyDown, ui.KeyDown,
+				ui.KeyUp, ui.KeyUp, back, back, forth, forth,
+				ui.KeyEnd, ui.KeyDown, ui.KeyUp, ui.KeyDown, ui.KeyHome,
+			}
+			type target struct {
+				name string
+				pos  int
+			}
+			walk := func(pinned bool) []target {
+				t.Helper()
+				projects := makeScaleWorkspace(160)
+				wt := projects[0].Worktrees[0]
+				wt.Sessions[1].Disabled = true
+				wt.Sessions[2].Exiting = true
+				projects[0].Worktrees = []sidebar.WorkspaceWorktree{
+					{ID: "closed", Branch: "closed", Sessions: []sidebar.WorkspaceSession{{ID: "hidden", Title: "Hidden"}}},
+					{ID: "off", Branch: "off", Disabled: true, Expanded: true, Sessions: []sidebar.WorkspaceSession{{ID: "child", Title: "Child"}}},
+					wt,
+				}
+				scroll := ui.NewScrollState()
+				tt := testkit.New(t, func() {
+					col := ui.Column().Style(style.Width(340), style.Height(320))
+					if rtl {
+						col.Direction(ui.RightToLeft)
+					}
+					col.Children(func() {
+						sidebar.WorkspaceTree(nil, projects, sidebar.WorkspaceTreeOptions{ShowWorktrees: true, Scroll: scroll}).Style(style.Width(340), style.Height(320))
+					})
+				}, testkit.WithSize(360, 340), testkit.WithReduceMotion(true)).Tester
+				tt.SetLocale("en")
+				tt.Frame()
+				tt.Key(0, ui.KeyTab)
+				var path []target
+				for i, k := range keys {
+					// Pin the focused row alone, with its neighbours outside the
+					// mounted window, so vertical moves must consult the full tree.
+					if pinned && (k == ui.KeyUp || k == ui.KeyDown) && i != 0 && keys[i-1] != ui.KeyEnd {
+						scroll.ScrollTo(0, scroll.MaxY()/2)
+						tt.Frame()
+					}
+					tt.Key(0, k)
+					tt.Frame()
+					for _, item := range tt.AccessAll() {
+						if item.Role == ui.RoleTreeItem && item.Focused {
+							path = append(path, target{item.Name, item.PosInSet})
+							break
+						}
+					}
+					if len(path) != i+1 {
+						t.Fatalf("pinned=%t: no focused tree item after key %d (%v)", pinned, i, k)
+					}
+				}
+				return path
+			}
+			want, got := walk(true), walk(false)
+			for i, k := range keys {
+				if got[i] != want[i] {
+					t.Fatalf("key %d (%v): got %+v, pinned %+v", i, k, got[i], want[i])
+				}
+			}
+		})
+	}
+}

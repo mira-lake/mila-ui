@@ -600,3 +600,39 @@ func TestRangeLayoutCachesAnchorAndSkipsEmbedded(t *testing.T) {
 		t.Fatalf("Floating mode allocated %d bytes over 30 relayouts (limit %d); expected rangeLayout anchor cache hit", floatingBytes, limit)
 	}
 }
+
+func BenchmarkFloatingReviewResize(b *testing.B) {
+	ui.TakeTurn(b)
+	const original = "old phrase"
+	doc := original + strings.Repeat(" Text after the selection.", 120)
+	var state inlineedit.State
+	if err := state.Select(doc, inlineedit.Selection{End: len(original)}); err != nil {
+		b.Fatal(err)
+	}
+	state.SetInstruction("Rewrite")
+	request, err := state.Begin()
+	if err != nil {
+		b.Fatal(err)
+	}
+	cmp, err := textdiff.Compare(original, "new phrase", textdiff.Words)
+	if err != nil {
+		b.Fatal(err)
+	}
+	if err := state.Resolve(request, cmp); err != nil {
+		b.Fatal(err)
+	}
+	tt := ui.NewTester(func() {
+		ui.Column().Style(st.Width(st.Fill)).Children(func() {
+			inlineedit.View(&state, doc, inlineedit.Options{OnRequest: func(inlineedit.Request) {}})
+		})
+	}, 640, 480)
+	defer tt.Close()
+	tt.SetReduceMotion(true)
+	tt.Frame()
+	b.ReportAllocs()
+	i := 0
+	for b.Loop() {
+		tt.Resize(641+float32(i%64), 480)
+		i++
+	}
+}

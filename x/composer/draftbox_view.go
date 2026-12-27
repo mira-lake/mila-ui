@@ -48,9 +48,15 @@ func draftSlotIndicatorReserveWidth(state *State, o resolvedOptions, tok theme.T
 		return float32(math.Ceil(float64(8 + 3.5 + float32(slots-1)*6)))
 	}
 	// 4 DIP padding each side + 16 DIP progress ring + 3 DIP gap + "slots/slots" readout.
+	box := &state.tray.draftBox
+	if box.indicatorSlots == slots && box.indicatorFont == tok.Typography.Micro {
+		return box.indicatorWidth
+	}
 	label := fmt.Sprintf("%d/%d", slots, slots)
 	w := ui.ShapeRichText([]ui.Span{{Text: label}}, s.Of(s.FontSize(tok.Typography.Micro), s.FontWeight(600), s.FontFeatures("tnum")), 0).Width
-	return 8 + 16 + 3 + float32(math.Ceil(float64(w))) + 1
+	box.indicatorSlots, box.indicatorFont = slots, tok.Typography.Micro
+	box.indicatorWidth = 8 + 16 + 3 + float32(math.Ceil(float64(w))) + 1
+	return box.indicatorWidth
 }
 
 func renderDraftSlotIndicator(
@@ -188,17 +194,13 @@ func renderDraftSlotPreview(
 	prevChord, nextChord := resolveDraftShortcuts(o.DraftBox)
 	shortcutHint := prevChord.Format(shortcut.PlatformAuto) + " / " + nextChord.Format(shortcut.PlatformAuto)
 
-	winW := c.Size().Peek().Width
-	panelW := card.Bounds().W
-	if panelW <= 0 {
-		panelW = draftPreviewMaxWidth
-	}
-	panelW = min(panelW, draftPreviewMaxWidth)
-	if winW > 24 {
-		panelW = min(panelW, winW-24)
-	}
-	if panelW < 220 {
-		panelW = 220
+	panelW := func() float32 {
+		winW := c.Size().Get().Width
+		width := card.Size().Get().Width
+		if width <= 0 {
+			width = draftPreviewMaxWidth
+		}
+		return min(max(220, width), draftPreviewMaxWidth, max(0, winW-24))
 	}
 
 	ui.AttachTo(card, ui.Placement{Side: ui.SideTop, Align: s.Center, Offset: 6, EdgeMargin: 12}, func(panel ui.Element) {
@@ -259,30 +261,45 @@ func renderDraftSlotPreview(
 								Style(s.FontSize(tok.Typography.Micro), s.FontWeight(600), s.FontFeatures("tnum"), s.LineHeight(1), s.TextColor(numInk), s.SingleLine(true))
 						})
 
-						summary := slot.Preview
-						if summary == "" {
-							if slot.AttachmentCount > 0 {
-								summary = i18n.Text("composerDraftAttachmentOnly", map[string]any{"count": slot.AttachmentCount})
-							} else {
-								summary = i18n.Text("composerDraftEmpty", nil)
-								if !slot.Active {
-									textInk = tok.Text.Muted
+						render := func(slot DraftSlotSummary) {
+							summary := slot.Preview
+							if summary == "" {
+								if slot.AttachmentCount > 0 {
+									summary = i18n.Text("composerDraftAttachmentOnly", map[string]any{"count": slot.AttachmentCount})
+								} else {
+									summary = i18n.Text("composerDraftEmpty", nil)
+									if !slot.Active {
+										textInk = tok.Text.Muted
+									}
 								}
 							}
-						}
-						weight := 400
-						if slot.Active {
-							weight = 600
-						}
-						ui.Text(summary).Style(s.FontSize(tok.Typography.Caption), s.FontWeight(s.Weight(
-							weight)), s.TextColor(textInk), s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
+							weight := 400
+							if slot.Active {
+								weight = 600
+							}
+							ui.Text(summary).Style(s.FontSize(tok.Typography.Caption), s.FontWeight(s.Weight(
+								weight)), s.TextColor(textInk), s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
 
-						if slot.AttachmentCount > 0 && slot.Preview != "" {
-							ui.Row().Style(s.Align(s.Center), s.Gap(2), s.NoShrink(true)).Children(func() {
-								ui.Icon(icons.Paperclip()).Style(s.Width(10), s.Height(10), s.TextColor(tok.Text.Muted)).AccessHidden(true)
-								ui.Textf("%d", slot.AttachmentCount).
-									Style(s.FontSize(tok.Typography.Micro), s.FontFeatures("tnum"), s.TextColor(tok.Text.Muted), s.SingleLine(true))
+							if slot.AttachmentCount > 0 && slot.Preview != "" {
+								ui.Row().Style(s.Align(s.Center), s.Gap(2), s.NoShrink(true)).Children(func() {
+									ui.Icon(icons.Paperclip()).Style(s.Width(10), s.Height(10), s.TextColor(tok.Text.Muted)).AccessHidden(true)
+									ui.Textf("%d", slot.AttachmentCount).
+										Style(s.FontSize(tok.Typography.Micro), s.FontFeatures("tnum"), s.TextColor(tok.Text.Muted), s.SingleLine(true))
+								})
+							}
+						}
+						if slot.Active {
+							var current DraftSlotSummary
+							version := readers.VersionMemo(func() bool {
+								state.changes.Get()
+								next := state.activeDraftSlotSummary(slot.Index)
+								changed := current != next
+								current = next
+								return changed
 							})
+							ui.Dynamic(func() { version.Get(); render(current) })
+						} else {
+							render(slot)
 						}
 					})
 				}

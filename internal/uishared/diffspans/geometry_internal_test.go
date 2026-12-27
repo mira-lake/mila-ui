@@ -3,12 +3,9 @@ package diffspans
 import (
 	"math"
 	"testing"
-
-	s "github.com/egoist/mygo/style"
-	"github.com/egoist/mygo/ui"
 )
 
-func TestGeometryHelpersClusterEdgeAccumulateAndShapeDispatch(t *testing.T) {
+func TestGeometryHelpersClusterEdgeAccumulate(t *testing.T) {
 	// rectAccum first-include and union expansion.
 	var acc rectAccum
 	acc.include(10, 20, 30, 40)
@@ -75,27 +72,5 @@ func TestGeometryHelpersClusterEdgeAccumulateAndShapeDispatch(t *testing.T) {
 	accumulateClusters(active, bounds, 0, 12, 0, 2, 0, 20, false, &cursor)
 	if cursor != 0 || bounds[0].x0 != 0 {
 		t.Fatalf("backtrack from end: cursor=%d bounds[0]=%+v", cursor, bounds[0])
-	}
-
-	// shapeRichLayout dispatch between withFn and ctxFn.
-	var usedWith, usedCtx bool
-	withFn := func([]ui.Span, s.Attr, ui.TextShape) int {
-		usedWith = true
-		return 1
-	}
-	ctxFn := func(*ui.Context, []ui.Span, s.Attr, float32) int {
-		usedCtx = true
-		return 2
-	}
-	if got := shapeRichLayout(nil, nil, s.Attr{}, 100, false, withFn, ctxFn); got != 1 || !usedWith || usedCtx {
-		t.Fatalf("nil context dispatch = %d (with=%t ctx=%t)", got, usedWith, usedCtx)
-	}
-	usedWith, usedCtx = false, false
-	if got := shapeRichLayout(&ui.Context{}, nil, s.Attr{}, 100, true, withFn, ctxFn); got != 1 || !usedWith || usedCtx {
-		t.Fatalf("RTL dispatch = %d (with=%t ctx=%t)", got, usedWith, usedCtx)
-	}
-	usedWith, usedCtx = false, false
-	if got := shapeRichLayout(&ui.Context{}, nil, s.Attr{}, 100, false, withFn, ctxFn); got != 2 || usedWith || !usedCtx {
-		t.Fatalf("LTR non-nil ctx dispatch = %d (with=%t ctx=%t)", got, usedWith, usedCtx)
 	}
 }

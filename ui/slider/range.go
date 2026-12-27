@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/slidercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/sliderface"
@@ -62,7 +63,7 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 		rtlReader := mount.WatchRTL(c, group, func(bool) {
 			group.Repaint()
 		})
-		inView := group.InView(ui.InViewOptions{})
+		gate := overlay.TrackAvailability(group, disReader, nil)
 		groupSize := group.Size()
 		winActive := c.WindowActive()
 		winHidden := c.WindowHidden()
@@ -104,7 +105,6 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 			hasLastOwnPair      bool
 			lastOwnLow          float64
 			lastOwnHigh         float64
-			seenInView          bool
 			pendingKeyStep      bool
 			keyStepAt           time.Time
 			knobs               [2]ui.Element
@@ -167,111 +167,65 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 		}
 
 		handlePointer := func(hit int, ev ui.PointerEvent) {
+			press := ev.Kind == ui.PointerPress
+			release := ev.Kind == ui.PointerRelease
 			switch ev.Kind {
 			case ui.PointerPress:
-				if ev.Button != 0 {
-					if activeDrag {
-						retireDrag()
-					}
-					return
-				}
-				if isDisabled() {
+				if ev.Button != 0 || isDisabled() {
+					retireDrag()
 					return
 				}
 				drag.Reset()
-				activeDrag = true
 				dragHit = hit
-				lx, _, _ := sliderface.PointerLocal(group, ev)
-				pressLocalX = lx
-				res := drag.Update(slidercore.RangeDragInput{
-					Hit:    hit,
-					LocalX: lx,
-					DragDX: 0,
-					Width:  group.LayoutBounds().W,
-					Inset:  curInset(),
-					RTL:    rtlReader.Peek(),
-					Low:    lowSig.Peek(),
-					High:   highSig.Peek(),
-					MinVal: minVal,
-					MaxVal: maxVal,
-					Step:   o.Step,
-				})
-				pressedSig.Set(true)
-				dragKnobSig.Set(res.ActiveKnob)
-				if res.Applied {
-					focusThumb(res.ActiveKnob)
-					if res.Changed {
-						applyPair(res.Low, res.High)
-					}
-				} else if hit >= 0 {
-					// Overlapping grab awaits first effective directional move;
-					// retain pointer focus on the pressed knob without editing.
-					focusThumb(hit)
-				}
-				group.Repaint()
+				activeDrag = true
 			case ui.PointerMove:
-				if !activeDrag || drag.KeyClaimed() || ev.Button != 0 {
+				if ev.Button != 0 {
 					return
 				}
-				if isDisabled() {
-					retireDrag()
-					return
-				}
-				lx, _, _ := sliderface.PointerLocal(group, ev)
-				res := drag.Update(slidercore.RangeDragInput{
-					Hit:    dragHit,
-					LocalX: lx,
-					DragDX: lx - pressLocalX,
-					Width:  group.LayoutBounds().W,
-					Inset:  curInset(),
-					RTL:    rtlReader.Peek(),
-					Low:    lowSig.Peek(),
-					High:   highSig.Peek(),
-					MinVal: minVal,
-					MaxVal: maxVal,
-					Step:   o.Step,
-				})
-				dragKnobSig.Set(res.ActiveKnob)
-				if res.Applied {
-					focusThumb(res.ActiveKnob)
-					if res.Changed {
-						applyPair(res.Low, res.High)
-					}
-				}
-				group.Repaint()
 			case ui.PointerRelease:
-				if !activeDrag || ev.Button != 0 {
-					retireDrag()
+				defer retireDrag()
+				if ev.Button != 0 {
 					return
 				}
-				if !drag.KeyClaimed() && !isDisabled() {
-					lx, _, _ := sliderface.PointerLocal(group, ev)
-					res := drag.Update(slidercore.RangeDragInput{
-						Hit:    dragHit,
-						LocalX: lx,
-						DragDX: lx - pressLocalX,
-						Width:  group.LayoutBounds().W,
-						Inset:  curInset(),
-						RTL:    rtlReader.Peek(),
-						Low:    lowSig.Peek(),
-						High:   highSig.Peek(),
-						MinVal: minVal,
-						MaxVal: maxVal,
-						Step:   o.Step,
-					})
-					if res.Applied {
-						focusThumb(res.ActiveKnob)
-						if res.Changed {
-							applyPair(res.Low, res.High)
-						}
-					}
-				}
-				retireDrag()
-				group.Repaint()
 			case ui.PointerCancel:
 				retireDrag()
 				group.Repaint()
+				return
+			default:
+				return
 			}
+			if !activeDrag || drag.KeyClaimed() {
+				return
+			}
+			w, inset := group.LayoutBounds().W, curInset()
+			if isDisabled() || w <= 2*inset {
+				retireDrag()
+				if press && hit >= 0 {
+					focusThumb(hit)
+				}
+				return
+			}
+			lx, _, _ := sliderface.PointerLocal(group, ev)
+			if press {
+				pressLocalX = lx
+				pressedSig.Set(true)
+			}
+			res := drag.Update(slidercore.RangeDragInput{
+				Hit: dragHit, LocalX: lx, DragDX: lx - pressLocalX, Width: w, Inset: inset, RTL: rtlReader.Peek(),
+				Low: lowSig.Peek(), High: highSig.Peek(), MinVal: minVal, MaxVal: maxVal, Step: o.Step,
+			})
+			if !release {
+				dragKnobSig.Set(res.ActiveKnob)
+			}
+			if res.Applied {
+				focusThumb(res.ActiveKnob)
+				if res.Changed {
+					applyPair(res.Low, res.High)
+				}
+			} else if press && hit >= 0 {
+				focusThumb(hit)
+			}
+			group.Repaint()
 		}
 
 		group.Style(
@@ -408,9 +362,8 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 		// Watch range values, clamp finite out-of-range endpoints, sync access,
 		// and retire drag on external host writes (nil equality handles same-batch rejection).
 		readers.WatchFunc(func() uint64 {
-			loVal, hiVal := lowSig.Get(), highSig.Get()
-			h := hashFloat64(14695981039346656037, loVal)
-			return hashFloat64(h, hiVal)
+			_, _ = lowSig.Get(), highSig.Get()
+			return 0
 		}, func(_, _ uint64) {
 			// Clamp finite out-of-range or inverted endpoints at mount so initial
 			// construction never exposes out-of-range values. After mount, defer
@@ -472,33 +425,7 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 			group.Repaint()
 		}, nil)
 
-		// Watch interruptions (disable, hidden, offscreen) to retire active drag.
-		interruptInit := false
-		readers.WatchInt(func() int {
-			bits := 0
-			if disReader.Get() {
-				bits |= 1
-			}
-			if inView.Get() {
-				bits |= 2
-			}
-			if winHidden.Get() {
-				bits |= 4
-			}
-			return bits
-		}, func(bits, prev int) {
-			dis, iv, wh := bits&1 != 0, bits&2 != 0, bits&4 != 0
-			if iv {
-				seenInView = true
-			}
-			if dis || wh || (seenInView && !iv) {
-				retireDrag()
-			}
-			if interruptInit && (bits&1) != (prev&1) && iv && !wh {
-				group.Repaint()
-			}
-			interruptInit = true
-		})
+		watchTrackAvailability(group, gate, retireDrag)
 
 		bubble := newSliderBubbleController(c, group, baseTokens)
 
@@ -522,10 +449,8 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 		)
 		readers.WatchFunc(func() uint64 {
 			lowVal, highVal := lowSig.Get(), highSig.Get()
-			dis := disReader.Get()
-			iv := inView.Get()
-			wh := winHidden.Get()
-			wa := winActive.Get()
+			a := gate.Get()
+			dis, iv, wh, wa := a.Disabled, a.InView, a.Hidden, !a.Inactive
 			red := reduced.Get()
 			pressed := pressedSig.Get() && !dis && iv && !wh && wa
 			dk := dragKnobSig.Get()
@@ -556,8 +481,8 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 				activeVal = normHigh
 			}
 			var label string
-			if !o.HideBubble && !dis {
-				label = slidercore.FormatBubbleValue(activeVal, minVal, maxVal, o.Step, o.FormatBubble)
+			if !dis && iv && !wh && wa {
+				label = bubble.readLabel(o, activeVal, minVal, maxVal, pressed || fvis[0] || fvis[1], foc[0] || foc[1], pendingKeyStep)
 			}
 
 			curLow = normLow
@@ -595,7 +520,6 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 			}
 			visFrac := slidercore.VisualFraction(activeVal, minVal, maxVal, curRTL)
 			localX := slidercore.ThumbCenterX(0, curWidth, inset, visFrac)
-			pal := resolvePrecisionPalette(tok, tok.Native, curDis)
 
 			anyFocusVis := curFocusVis[0] || curFocusVis[1]
 			anyFocus := curFoc[0] || curFoc[1]
@@ -621,7 +545,6 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 				cy:           inset,
 				label:        curLabel,
 				tok:          tok,
-				pal:          pal,
 			})
 
 			for k := range 2 {
@@ -732,28 +655,29 @@ func makeRangePointerRemountKey(c *ui.Context, low, high *ui.Signal[float64]) ra
 
 var (
 	rangePointerRemountMu  sync.Mutex
-	rangePointerRemountCtx map[rangePointerRemountKey]struct{}
+	rangePointerRemountCtx = make(map[rangePointerRemountKey]uint64)
+	rangePointerGeneration uint64
 )
 
 func markRangePointerRemount(c *ui.Context, low, high *ui.Signal[float64]) {
-	if c == nil || (low == nil && high == nil) {
+	if c == nil || low == nil && high == nil {
 		return
 	}
 	key := makeRangePointerRemountKey(c, low, high)
 	rangePointerRemountMu.Lock()
-	if rangePointerRemountCtx == nil {
-		rangePointerRemountCtx = make(map[rangePointerRemountKey]struct{})
-	} else if len(rangePointerRemountCtx) > 8 {
-		for k := range rangePointerRemountCtx {
-			if k.ctx.Value() == nil ||
-				(k.low != (weak.Pointer[ui.Signal[float64]]{}) && k.low.Value() == nil) ||
-				(k.hi != (weak.Pointer[ui.Signal[float64]]{}) && k.hi.Value() == nil) {
-				delete(rangePointerRemountCtx, k)
-			}
-		}
-	}
-	rangePointerRemountCtx[key] = struct{}{}
+	rangePointerGeneration++
+	gen := rangePointerGeneration
+	rangePointerRemountCtx[key] = gen
 	rangePointerRemountMu.Unlock()
+	// Focus rescue is synchronous with remount. A later mount of the same
+	// signals must not inherit stale pointer focus.
+	c.Post(func() {
+		rangePointerRemountMu.Lock()
+		if rangePointerRemountCtx[key] == gen {
+			delete(rangePointerRemountCtx, key)
+		}
+		rangePointerRemountMu.Unlock()
+	})
 }
 
 func consumeRangePointerRemount(c *ui.Context, low, high *ui.Signal[float64]) bool {

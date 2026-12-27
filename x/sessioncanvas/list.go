@@ -57,7 +57,33 @@ func newSessionList[T any](lane sessionColumn, read func() []T, key func(T) int,
 			return 0
 		}))
 	}).Style(style.Gap(theme.SpaceSection))
+	pending := -1
+	var pendingKey int
+	var appliedHeight float32
+	reveal := func(index, id int, height float32) {
+		jump.index, jump.key, jump.placed = index, id, false
+		list.Reveal(index, -min(lane.top, height/2), height)
+	}
 	if hasCompanion {
+		// Recheck the first layout after a request. A dock can resize the
+		// viewport in the same batch, or the list may not be laid out yet.
+		ui.AfterFrame(func() {
+			if retired || pending < 0 {
+				return
+			}
+			h := list.Bounds().H
+			if h <= 0 {
+				return
+			}
+			index := pending
+			pending = -1
+			if h != appliedHeight {
+				items := ui.Untrack(read)
+				if index < len(items) && key(items[index]) == pendingKey {
+					reveal(index, pendingKey, h)
+				}
+			}
+		})
 		list.HoldRow(func() (int, float32, bool) {
 			if jump.index >= 0 {
 				first, last := list.Visible()
@@ -73,6 +99,7 @@ func newSessionList[T any](lane sessionColumn, read func() []T, key func(T) int,
 		atEnd:    list.AtEnd,
 		scrollBy: list.ScrollBy,
 		follow: func(latest bool) {
+			pending = -1
 			jump.index = -1
 			list.FollowEnd()
 			if !latest {
@@ -84,14 +111,17 @@ func newSessionList[T any](lane sessionColumn, read func() []T, key func(T) int,
 			if index < 0 || index >= len(items) {
 				return false
 			}
+			pending = -1
 			jump.index = -1
 			if footer {
 				list.ScrollTo(index, style.End)
-			} else if height := list.Bounds().H; index > 0 && hasCompanion && height > 0 {
+			} else if index > 0 && hasCompanion {
 				// Reveal a viewport starting just above the target. This
 				// clears the floating controls even for unmeasured rows.
-				jump.index, jump.key, jump.placed = index, key(items[index]), false
-				list.Reveal(index, -min(lane.top, height/2), height)
+				pending, pendingKey, appliedHeight = index, key(items[index]), list.Bounds().H
+				if appliedHeight > 0 {
+					reveal(index, pendingKey, appliedHeight)
+				}
 			} else {
 				list.ScrollTo(index, style.Start)
 			}

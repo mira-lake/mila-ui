@@ -1,6 +1,7 @@
 package composer
 
 import (
+	"slices"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -11,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -77,27 +79,6 @@ func sameToolbarActionSnap(a, b *toolbarActionSnap) bool {
 	return true
 }
 
-func sameStringSlice(a, b []string) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i] != b[i] {
-			return false
-		}
-	}
-	return true
-}
-
-func cloneStringSlice(src []string) []string {
-	if len(src) == 0 {
-		return nil
-	}
-	cp := make([]string, len(src))
-	copy(cp, src)
-	return cp
-}
-
 type toolbarTools struct {
 	tok                                       *theme.Tokens
 	status                                    Status
@@ -119,7 +100,7 @@ func sameToolbarTools(a, b *toolbarTools) bool {
 		a.mode == b.mode &&
 		a.locale == b.locale &&
 		a.actions == b.actions &&
-		sameStringSlice(a.pins, b.pins)
+		slices.Equal(a.pins, b.pins)
 }
 
 type toolbarControls struct {
@@ -197,7 +178,7 @@ func toolbar(b *composerBinding) {
 			plan:     f.plan,
 			mode:     st.SendMode,
 			locale:   b.ctx.Locale(),
-			pins:     cloneStringSlice(st.PinnedActions),
+			pins:     slices.Clone(st.PinnedActions),
 			actions:  actionsMemo.Get(),
 		}
 		return &value
@@ -231,7 +212,7 @@ func toolbar(b *composerBinding) {
 			mount.Keyed(keyMemo.Get, func(k *toolbarTools) {
 				f := b.frame.Peek()
 				if f.plan && !hasPinnedPlanAction(f.state, k.actions.items) {
-					renderPlanModePill(f.state, f.o, *k.tok, f.palette, k.narrow, k.locale)
+					renderPlanModePill(f.state, f.o, *k.tok, f.palette, k.narrow, k.locale, k.actions.items)
 				}
 			})
 			if queueWidth != nil {
@@ -257,7 +238,9 @@ func toolbar(b *composerBinding) {
 			mount.Keyed(keyMemo.Get, func(k *toolbarTools) {
 				f := b.frame.Peek()
 				if showSendModeSelector(f.o.SendModeVisibility, k.status) {
-					renderSendModeMenu(st, f.o, b.gate.Tokens, k.mode, k.narrow, k.reduced, k.locale)
+					renderSendModeMenu(st, f.o, b.gate.Tokens, k.mode, k.narrow, k.locale)
+				} else {
+					st.tray.sendMenuOpen = false
 				}
 			})
 			if o.Voice.Enabled {
@@ -279,12 +262,7 @@ func toolbar(b *composerBinding) {
 					Disabled(disabled.Get).
 					Style(s.Width(toolbarControlHeight), s.Height(toolbarControlHeight), s.Radius(theme.RadiusPill)).
 					Tooltip(label.Get)
-				button.BindClick(btn, func() func() bool {
-					id, epoch := st.CheckedOutBlockID(), st.tray.draftBox.editorEpoch
-					return func() bool {
-						return id != "" && st.CheckedOutBlockID() == id && st.tray.draftBox.editorEpoch == epoch
-					}
-				}, func() {
+				button.BindClick(btn, func() func() bool { return st.captureCheckout() }, func() {
 					if b.inputEnabled() && st.HasActiveCheckout() && !disabled.Peek() {
 						b.submit(st.Text, nil)
 					}
@@ -349,7 +327,17 @@ func renderContextCapacity(ctx ContextOptions) {
 	})
 }
 
-func renderPlanModePill(state *State, o resolvedOptions, tok theme.Tokens, palette composerPalette, narrow bool, locale string) {
+func planActionDisabled(actions []ToolbarAction) bool {
+	for _, a := range actions {
+		if a.IsPlanMode && a.Disabled {
+			return true
+		}
+	}
+	return false
+}
+
+func renderPlanModePill(state *State, o resolvedOptions, tok theme.Tokens, palette composerPalette, narrow bool, locale string, actions []ToolbarAction) {
+	disabled := o.disabled || o.readOnly || o.DisablePlanMode || planActionDisabled(actions)
 	tip := i18n.TextFor(locale, "composerPlanModeTooltip", nil)
 	activeLabel := i18n.TextFor(locale, "composerPlanModeActive", nil)
 	b := button.Button(i18n.TextFor(locale, "composerPlanMode", nil), button.Options{
@@ -360,8 +348,8 @@ func renderPlanModePill(state *State, o resolvedOptions, tok theme.Tokens, palet
 			IconOnly: narrow,
 		},
 		Icon: icons.Compass,
-	}).Disabled(o.disabled || o.readOnly).Label(activeLabel).Tooltip(tip).Style(s.FontSize(tok.Typography.Caption))
-	if o.disabled || o.readOnly {
+	}).Disabled(disabled).Label(activeLabel).Tooltip(tip).Style(s.FontSize(tok.Typography.Caption))
+	if disabled {
 		return
 	}
 	bg := palette.plan.Surface
@@ -375,7 +363,7 @@ func renderPlanModePill(state *State, o resolvedOptions, tok theme.Tokens, palet
 		}
 	})
 	b.OnClick(func() {
-		if blocked() || state.canInteract == nil || !state.canInteract() {
+		if blocked() || state.canInteract == nil || !state.canInteract() || readers.PeekBool(o.ReadOnly) || planActionDisabled(readToolbarActions(o.Toolbar)) {
 			return
 		}
 		state.PlanMode = !state.PlanMode
@@ -397,7 +385,7 @@ func showSendModeSelector(vis SendModeVisibility, status Status) bool {
 	}
 }
 
-func renderSendModeMenu(state *State, o resolvedOptions, tokens ui.Reader[*theme.Tokens], mode SendMode, narrow, reduced bool, locale string) {
+func renderSendModeMenu(state *State, o resolvedOptions, tokens ui.Reader[*theme.Tokens], mode SendMode, narrow bool, locale string) {
 	if o.disabled || o.readOnly {
 		state.tray.sendMenuOpen = false
 	}
@@ -525,6 +513,25 @@ type sendFace struct {
 	sendLabel               string
 }
 
+func (st *State) captureDraft(files *dropzone.State) func(*dropzone.State) bool {
+	text, revision := st.Text, st.ed.draftRevision
+	version := files.Version()
+	cards, pastes := st.IncludedDraftAttachments(), st.PastedSnippets()
+	return func(live *dropzone.State) bool {
+		return st.Text == text && st.ed.draftRevision == revision && live == files && files.Version() == version &&
+			slices.Equal(pastes, st.att.pastedSnippets) && slices.Equal(cards, st.IncludedDraftAttachments())
+	}
+}
+
+func (st *State) captureCheckout() func() bool {
+	id, epoch := st.CheckedOutBlockID(), st.tray.draftBox.editorEpoch
+	current := st.captureDraft(st.draftFiles())
+	return func() bool {
+		return st.canInteract != nil && st.canInteract() && id != "" && st.CheckedOutBlockID() == id &&
+			st.tray.draftBox.editorEpoch == epoch && current(st.draftFiles())
+	}
+}
+
 // A streaming follow-up and an ordinary send can share the same arrow.
 // Holding it must not switch destination or submit a replacement draft.
 func (b *composerBinding) captureSend() func() bool {
@@ -532,49 +539,21 @@ func (b *composerBinding) captureSend() func() bool {
 	if b.editor != nil && b.editor.Composing() {
 		return readers.False
 	}
-	text, version, mode, plan := st.Text, st.ed.draftRevision, st.SendMode, st.PlanMode
+	mode, plan := st.SendMode, st.PlanMode
 	hasFiles, enabled := readers.PeekBool(b.o.HasAttachments), readers.PeekBool(b.o.Attachments.Enabled)
-	files := resolveAttachmentFiles(st, b.o.Attachments, enabled)
-	// Epoch tracks replacement only. Version also covers adding or removing
-	// one item from a multi-file draft.
-	fileRev := files.Version()
-	cards, pastes := st.IncludedDraftAttachments(), st.PastedSnippets()
+	draft := st.captureDraft(resolveAttachmentFiles(st, b.o.Attachments, enabled))
 	status := readStatus(b.o.Status)
 	var current func() bool
 	if b.o.CaptureTarget != nil {
 		current = b.o.CaptureTarget()
 	}
 	return func() bool {
-		return st.Text == text && st.ed.draftRevision == version && st.SendMode == mode &&
+		return st.SendMode == mode &&
 			st.PlanMode == plan && readers.PeekBool(b.o.HasAttachments) == hasFiles &&
-			readers.PeekBool(b.o.Attachments.Enabled) == enabled && files.Version() == fileRev &&
-			samePastedSnippets(pastes, st.att.pastedSnippets) && sameDraftCards(cards, st.IncludedDraftAttachments()) &&
+			readers.PeekBool(b.o.Attachments.Enabled) == enabled &&
+			draft(resolveAttachmentFiles(st, b.o.Attachments, enabled)) &&
 			readStatus(b.o.Status) == status && (current == nil || current())
 	}
-}
-
-func samePastedSnippets(a, b []PastedSnippet) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i] != b[i] {
-			return false
-		}
-	}
-	return true
-}
-
-func sameDraftCards(a, b []QueuedAttachment) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i].ID != b[i].ID || a[i].Kind != b[i].Kind || a[i].Name != b[i].Name || a[i].Subtitle != b[i].Subtitle {
-			return false
-		}
-	}
-	return true
 }
 
 func queueHintStyle(tok *theme.Tokens) s.Attr {

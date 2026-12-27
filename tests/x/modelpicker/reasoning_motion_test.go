@@ -92,9 +92,9 @@ func TestReasoningMotionAvailability(t *testing.T) {
 				r := h.MustAccessByRole(ui.RoleSlider, "Effort").Bounds
 				running := captureTrackSample(h, r)
 				pause(true)
-				if cause == "late disabled track" {
-					// Track motion and timers stop on frame 1; sibling stop labels
-					// mirror caller-chained track.Disabled(...) on the next settle frame.
+				if disableTrack.Peek() || disableParent.Peek() {
+					// Motion and timers stop immediately. The paint probe and sibling
+					// labels may publish disabled state on the next frame.
 					if h.Animating() || h.Timers() > 0 {
 						t.Fatalf("paused track kept animating or timers (animating=%v timers=%d)", h.Animating(), h.Timers())
 					}
