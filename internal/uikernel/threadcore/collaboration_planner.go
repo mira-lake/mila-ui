@@ -299,8 +299,8 @@ func (p *CollabPlanner) Build(count int, currentID string, metaAt func(int) Coll
 	}
 	p.allRoots = append(p.allRoots, p.promoted...)
 
-	var collectHidden func(parentIdx int, hGen uint32, summary *CollabStatusSummary) int
-	collectHidden = func(parentIdx int, hGen uint32, summary *CollabStatusSummary) int {
+	var collectHidden func(parentIdx int, hGen uint32, root, layer3 *CollabTreeNode) int
+	collectHidden = func(parentIdx int, hGen uint32, root, layer3 *CollabTreeNode) int {
 		if parentIdx < 0 || entries[parentIdx].Meta.ID == "" {
 			return 0
 		}
@@ -314,7 +314,7 @@ func (p *CollabPlanner) Build(count int, currentID string, metaAt func(int) Coll
 			if child.Meta.Completed {
 				p.completedMark[ch] = compGen
 				if child.Subscription == CollabSubscriptionSubscribed {
-					total += collectHidden(ch, hGen, summary)
+					total += collectHidden(ch, hGen, root, layer3)
 				}
 				continue
 			}
@@ -323,8 +323,10 @@ func (p *CollabPlanner) Build(count int, currentID string, metaAt func(int) Coll
 				total++
 			}
 			if child.Subscription == CollabSubscriptionSubscribed {
-				*summary = MergeCollabStatus(*summary, OwnCollabStatus(child.Meta.Tone, child.Meta.QueuePaused))
-				total += collectHidden(ch, hGen, summary)
+				root.Alerts.add(child)
+				layer3.Alerts.add(child)
+				layer3.BubbledStatus = MergeCollabStatus(layer3.BubbledStatus, OwnCollabStatus(child.Meta.Tone, child.Meta.QueuePaused))
+				total += collectHidden(ch, hGen, root, layer3)
 			}
 		}
 		return total
@@ -388,8 +390,10 @@ func (p *CollabPlanner) Build(count int, currentID string, metaAt func(int) Coll
 				activeCount++
 
 				childOwn := OwnCollabStatus(child.Meta.Tone, child.Meta.QueuePaused)
-				childBubbled := childOwn
-				hidden := 0
+				kid := CollabTreeNode{Entry: child, OwnStatus: childOwn, BubbledStatus: childOwn}
+				if child.Subscription == CollabSubscriptionSubscribed {
+					node.Alerts.add(&child)
+				}
 				if child.Subscription == CollabSubscriptionSubscribed && child.Meta.ID != "" {
 					hGen := nextEpoch(&p.hiddenGen, p.hiddenAll)
 					if hGen == 1 {
@@ -399,16 +403,11 @@ func (p *CollabPlanner) Build(count int, currentID string, metaAt func(int) Coll
 					p.hiddenAll[ch] = hGen
 					p.hiddenActive[rootIdx] = hGen
 					p.hiddenActive[ch] = hGen
-					hidden = collectHidden(ch, hGen, &childBubbled)
+					kid.HiddenDescendants = collectHidden(ch, hGen, &node, &kid)
 				}
-				childNodes = append(childNodes, CollabTreeNode{
-					Entry:             child,
-					HiddenDescendants: hidden,
-					OwnStatus:         childOwn,
-					BubbledStatus:     childBubbled,
-				})
+				childNodes = append(childNodes, kid)
 				if child.Subscription == CollabSubscriptionSubscribed {
-					node.BubbledStatus = MergeCollabStatus(node.BubbledStatus, childBubbled)
+					node.BubbledStatus = MergeCollabStatus(node.BubbledStatus, kid.BubbledStatus)
 				}
 			}
 		}

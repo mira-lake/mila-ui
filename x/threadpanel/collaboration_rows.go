@@ -35,6 +35,8 @@ type collabRowLookupKey struct {
 }
 
 type collabRowLive struct {
+	alerts            threadcore.CollabAlerts
+	query             string
 	entry             threadcore.CollabEntry
 	member            CollabMember
 	section           collabRowSection
@@ -54,7 +56,9 @@ func sameCollabRowLive(a, b *collabRowLive) bool {
 	if a == nil || b == nil {
 		return a == b
 	}
-	return a.entry == b.entry &&
+	return a.alerts == b.alerts &&
+		a.query == b.query &&
+		a.entry == b.entry &&
 		a.member == b.member &&
 		a.section == b.section &&
 		a.mixedLayer3 == b.mixedLayer3 &&
@@ -98,9 +102,12 @@ func renderCollabRow(state *CollaborationState, spec collabRowMountSpec, o Colla
 	id := sk.id
 	hasID := id != ""
 
+	folded := func() bool {
+		return readLive().hiddenDescendants > 0 || (spec.open != nil && spec.expanded != nil && !spec.expanded.Get())
+	}
 	readStatus := func() threadcore.CollabStatusSummary {
 		lv := readLive()
-		if spec.open != nil && spec.expanded != nil && !spec.expanded.Get() {
+		if folded() {
 			return lv.bubbledStatus
 		}
 		return lv.ownStatus
@@ -193,11 +200,12 @@ func renderCollabRow(state *CollaborationState, spec collabRowMountSpec, o Colla
 		ID:        sk.key.ElementKey(),
 		Scope:     &state.hoverScope,
 		Placement: hovercard.StartStart,
-		Width:     276,
+		Width:     380,
+		MaxHeight: 440,
 		OpenDelay: hovercard.SlowOpenDelay,
 		WarmDelay: hovercard.SlowWarmDelay,
 	}, func() {
-		renderCollabMemberHoverCardLive(readLive, readStatus)
+		renderCollabMemberHoverCardLive(readLive, folded)
 	})
 	return row
 }
@@ -300,13 +308,17 @@ func renderCollabRowTrailing(
 		return hasActions && (hovered.Get() || row.FocusVisible() || (row.FocusWithin() && !row.Focused()))
 	}
 
-	meta := ui.Row().Key("meta").Style(s.NoShrink(true), s.Align(s.Center), s.Gap(theme.SpaceMicro))
-	meta.Style(ui.LiveOpacity(func() float32 {
-		if reveal() {
-			return 0
-		}
-		return 1
-	})).IgnoreInput(reveal)
+	// Keep both sets of controls mounted for keyboard navigation. Only the
+	// visible set takes space, so the title can ellipsize before the actions.
+	slot := func(visible func() bool) s.Attr {
+		return s.Dynamic(func() s.Attr {
+			if visible() {
+				return s.Of(s.Position(s.Relative), s.Opacity(1))
+			}
+			return s.Of(s.Position(s.Absolute), s.InsetEnd(collabRowPadX+collabTailSlotWidth+collabRowGap), s.Opacity(0))
+		})
+	}
+	meta := ui.Row().Key("meta").Style(s.NoShrink(true), s.Align(s.Center), s.Gap(theme.SpaceMicro), slot(func() bool { return !reveal() })).IgnoreInput(reveal)
 	meta.Children(func() {
 		runtimeSlotMode := ui.NewMemo(func() int {
 			lv := readLive()
@@ -344,159 +356,133 @@ func renderCollabRowTrailing(
 				})
 			})
 		})
-
-		completedMemo := ui.NewMemo(readCompletedCheck)
-		ui.Box().Key("status-slot").Style(s.Width(collabTailSlotWidth), s.Height(collabRowHeight), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-			ui.Show(completedMemo.Get, func() {
-				ui.Box().Key("status-completed").Style(s.Width(collabTailSlotWidth), s.Height(14), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).
-					Role(ui.RoleStatus).Label(readStatusText).Children(func() {
-					ui.Icon(icons.CircleCheck()).Style(s.Width(13), s.Height(13), paintutil.MutedText(tokens)).AccessHidden(true)
+	})
+	if hasActions {
+		actions := ui.Row().Key("actions").Style(s.NoShrink(true), s.Align(s.Center), s.Gap(theme.SpaceHairline), slot(reveal)).IgnoreInput(func() bool { return !reveal() })
+		var actionBtns []ui.Element
+		actions.Children(func() {
+			if sk.showOpenTab {
+				openLabel := panelTextFor(spec.locale, "threadPanelCollabOpenInTab", nil)
+				btn := bindPanelClick(button.IconButton(func() string {
+					return openLabel + ": " + readTitle()
+				}, icons.SquareArrowOutUpLeft(), button.Style{
+					Variant: button.Quiet,
+					Size:    button.Compact,
+				}).Key("open-tab").Tooltip(openLabel), func() {
+					state.hoverScope.Dismiss()
+					o.OnOpenInTab(id)
 				})
-			}, func() {
-				session.StatusDot(readStatusTone, session.StatusOptions{
-					QueuePaused:      func() bool { return readStatus().QueuePaused },
-					ReservePauseSlot: true,
-				}).Key("status")
+				actionBtns = append(actionBtns, btn)
+			}
+			if sk.showToggle {
+				subShortLabel := func() string {
+					if session.CollabSubscription(readLive().entry.Subscription) == session.CollabSubscriptionSubscribed {
+						return panelTextFor(spec.locale, "threadPanelCollabUnsubscribe", nil)
+					}
+					return panelTextFor(spec.locale, "threadPanelCollabSubscribe", nil)
+				}
+				subIcon := func() *ui.SVG {
+					if session.CollabSubscription(readLive().entry.Subscription) == session.CollabSubscriptionSubscribed {
+						return icons.BellOff()
+					}
+					return icons.Bell()
+				}
+				btn := bindGuardedPanelAction(button.Button(func() string {
+					return subShortLabel() + ": " + readTitle()
+				}, button.Options{
+					Icon: subIcon,
+					Style: button.Style{
+						Variant:  button.Quiet,
+						Size:     button.Compact,
+						IconOnly: true,
+					},
+				}).Key("toggle-sub").Tooltip(subShortLabel), nil, func() string { return string(readLive().entry.Subscription) }, func() {
+					state.hoverScope.Dismiss()
+					nextSub := session.CollabSubscription(peekLive().entry.Subscription) != session.CollabSubscriptionSubscribed
+					o.OnToggleSubscription(id, nextSub)
+				})
+				actionBtns = append(actionBtns, btn)
+			}
+			if sk.showStop {
+				stopLabel := panelTextFor(spec.locale, "threadPanelCollabStop", nil)
+				flag := state.stopHoldFlag(sk.key)
+				confirmed := fieldBool(flag)
+				target := func() string { return stopLabel + ": " + readTitle() }
+				btn := holdbutton.Button(confirmed, target, holdbutton.Options{
+					Icon: icons.Square,
+					Style: button.Style{
+						Variant:  button.Danger,
+						Size:     button.Compact,
+						IconOnly: true,
+					},
+					OnConfirm: func() {
+						confirmed.Set(false)
+						*flag = false
+						state.hoverScope.Dismiss()
+						if state.stopHolds[sk.key] == flag && o.OnStop != nil {
+							o.OnStop(id)
+						}
+					},
+				}).Key("stop").Tooltip(target)
+				actionBtns = append(actionBtns, btn)
+			}
+		})
+
+		wireCollabRowActionFocus(row, actions, actionBtns, reveal)
+	}
+	completedMemo := ui.NewMemo(readCompletedCheck)
+	ui.Box().Key("status-slot").Style(s.Width(collabTailSlotWidth), s.Height(collabRowHeight), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+		ui.Show(completedMemo.Get, func() {
+			ui.Box().Key("status-completed").Style(s.Width(collabTailSlotWidth), s.Height(14), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).
+				Role(ui.RoleStatus).Label(readStatusText).Children(func() {
+				ui.Icon(icons.CircleCheck()).Style(s.Width(13), s.Height(13), paintutil.MutedText(tokens)).AccessHidden(true)
 			})
+		}, func() {
+			session.StatusDot(readStatusTone, session.StatusOptions{
+				QueuePaused:      func() bool { return readStatus().QueuePaused },
+				ReservePauseSlot: true,
+			}).Key("status")
 		})
 	})
-
-	if !hasActions {
-		return
-	}
-
-	actions := ui.Row().Key("actions").Style(
-		s.Position(s.Absolute),
-		s.Top(0),
-		s.Bottom(0),
-		s.InsetEnd(collabRowPadX),
-		s.Align(s.Center),
-		s.Gap(theme.SpaceHairline),
-		s.Padding(0, theme.SpaceHairline),
-		paintutil.ControlRadius(tokens),
-		s.Background(theme.Color(func(tok *theme.Tokens) s.Color {
-			if readLive().selected {
-				return tok.Selection.SurfaceHover
-			}
-			return tok.RestingSurface(tok.Surface.Hover)
-		})),
-		ui.LiveOpacity(func() float32 {
-			if reveal() {
-				return 1
-			}
-			return 0
-		}),
-	).IgnoreInput(func() bool { return !reveal() })
-	var actionBtns []ui.Element
-	actions.Children(func() {
-		if sk.showOpenTab {
-			openLabel := panelTextFor(spec.locale, "threadPanelCollabOpenInTab", nil)
-			btn := bindPanelClick(button.IconButton(func() string {
-				return openLabel + ": " + readTitle()
-			}, icons.SquareArrowOutUpLeft(), button.Style{
-				Variant: button.Quiet,
-				Size:    button.Compact,
-			}).Key("open-tab").Tooltip(openLabel), func() {
-				state.hoverScope.Dismiss()
-				o.OnOpenInTab(id)
-			})
-			btn.IgnoreInput(func() bool { return !reveal() })
-			actionBtns = append(actionBtns, btn)
-		}
-		if sk.showToggle {
-			subShortLabel := func() string {
-				if session.CollabSubscription(readLive().entry.Subscription) == session.CollabSubscriptionSubscribed {
-					return panelTextFor(spec.locale, "threadPanelCollabUnsubscribe", nil)
-				}
-				return panelTextFor(spec.locale, "threadPanelCollabSubscribe", nil)
-			}
-			subIcon := func() *ui.SVG {
-				if session.CollabSubscription(readLive().entry.Subscription) == session.CollabSubscriptionSubscribed {
-					return icons.BellOff()
-				}
-				return icons.Bell()
-			}
-			btn := bindGuardedPanelAction(button.Button(func() string {
-				return subShortLabel() + ": " + readTitle()
-			}, button.Options{
-				Icon: subIcon,
-				Style: button.Style{
-					Variant:  button.Quiet,
-					Size:     button.Compact,
-					IconOnly: true,
-				},
-			}).Key("toggle-sub").Tooltip(subShortLabel), nil, func() string { return string(readLive().entry.Subscription) }, func() {
-				state.hoverScope.Dismiss()
-				nextSub := session.CollabSubscription(peekLive().entry.Subscription) != session.CollabSubscriptionSubscribed
-				o.OnToggleSubscription(id, nextSub)
-			})
-			btn.IgnoreInput(func() bool { return !reveal() })
-			actionBtns = append(actionBtns, btn)
-		}
-		if sk.showStop {
-			stopLabel := panelTextFor(spec.locale, "threadPanelCollabStop", nil)
-			flag := state.stopHoldFlag(sk.key)
-			confirmed := fieldBool(flag)
-			btn := holdbutton.Button(confirmed, func() string {
-				return stopLabel + ": " + readTitle()
-			}, holdbutton.Options{
-				Icon: icons.Square,
-				Style: button.Style{
-					Variant:  button.Danger,
-					Size:     button.Compact,
-					IconOnly: true,
-				},
-				OnConfirm: func() {
-					confirmed.Set(false)
-					*flag = false
-					state.hoverScope.Dismiss()
-					if state.stopHolds[sk.key] == flag && o.OnStop != nil {
-						o.OnStop(id)
-					}
-				},
-			}).Key("stop").Tooltip(stopLabel)
-			btn.IgnoreInput(func() bool { return !reveal() })
-			actionBtns = append(actionBtns, btn)
-		}
-	})
-
-	wireCollabRowActionFocus(row, actionBtns)
 }
 
-func wireCollabRowActionFocus(row ui.Element, buttons []ui.Element) {
+func wireCollabRowActionFocus(row, actions ui.Element, buttons []ui.Element, reveal func() bool) {
 	if len(buttons) == 0 {
 		return
 	}
-	first := buttons[0]
-	if first.Valid() {
-		row.OnKey(func(k ui.KeyEvent) bool {
-			if k.Mods == 0 && k.Key == ui.KeyTab && row.Focused() {
-				first.Focus(ui.FocusOptions{FocusVisible: true})
-				return true
-			}
+	focus := func(target ui.Element) bool {
+		if !target.Valid() {
 			return false
-		})
+		}
+		target.Focus(ui.FocusOptions{FocusVisible: true})
+		return ui.Untrack(target.Focused)
 	}
+	row.OnKey(func(k ui.KeyEvent) bool {
+		if k.Mods != 0 || k.Key != ui.KeyTab || !row.Focused() {
+			return false
+		}
+		// A pointer-focused row can still have a hidden action group. Open its
+		// input gate synchronously. FocusWithin takes over on successful transfer.
+		actions.IgnoreInput(false)
+		if focus(buttons[0]) {
+			return true
+		}
+		actions.IgnoreInput(!ui.Untrack(reveal))
+		return false
+	})
 	for i, btn := range buttons {
-		if !btn.Valid() {
-			continue
-		}
-		if i == 0 {
-			btn.OnShortcut(ui.Shift, ui.KeyTab, func() {
-				row.Focus(ui.FocusOptions{FocusVisible: true})
-			})
-		} else {
-			prev := buttons[i-1]
-			btn.OnShortcut(ui.Shift, ui.KeyTab, func() {
-				prev.Focus(ui.FocusOptions{FocusVisible: true})
-			})
-		}
-		if i+1 < len(buttons) {
-			next := buttons[i+1]
-			btn.OnShortcut(0, ui.KeyTab, func() {
-				next.Focus(ui.FocusOptions{FocusVisible: true})
-			})
-		}
+		btn.OnKey(func(k ui.KeyEvent) bool {
+			if k.Key != ui.KeyTab {
+				return false
+			}
+			if k.Mods == ui.Shift {
+				if i == 0 {
+					return focus(row)
+				}
+				return focus(buttons[i-1])
+			}
+			return k.Mods == 0 && i+1 < len(buttons) && focus(buttons[i+1])
+		})
 	}
 }
 
