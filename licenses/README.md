@@ -16,3 +16,14 @@
 | [Geist v1.9.2](https://github.com/vercel/geist-font/releases/tag/v1.9.2) and [Noto Sans SC](https://github.com/google/fonts/tree/a85815a42757630ce188fdad368c2dfc444d4773/ofl/notosanssc) | The Gallery distributes native TTFs and web WOFF2s. The [font manifest](../internal/galleryfont/manifest.json) identifies the files and checksums. | SIL OFL 1.1 for [Geist](interface-fonts/geist-OFL.txt) and [Noto](interface-fonts/noto-OFL.txt), with [versions and formats](interface-fonts/README.md) |
 | Lucide 1.66.0 | The [embedded interface SVGs](../ui/icons/svg), [picker metadata](../ui/iconpicker/catalog.json), and pre-expanded bell Bezier path in [notificationcenter/bell.go](../ui/notificationcenter/bell.go) use Lucide glyphs, names and categories. | [ISC and applicable Feather MIT notices](../ui/icons/LICENSE), [metadata notice](../ui/iconpicker/LICENSE) |
 | LobeHub Icons 1.107.0 | The [brand icon package](../ui/icons/brands/brands.go) embeds the [SVGs](../ui/icons/brands/svg) that identify model and provider names. | [MIT and trademark notice](../ui/icons/brands/LICENSE) |
+
+## Code highlighting themes
+
+The [`ui/codeblock` presets](../ui/codeblock/syntax_themes.go) adapt the following themes for syntax highlighting and interface elements. The [palette selector](../internal/uikernel/codeblockcore/palettes.go) chooses the light or dark variant.
+
+| Upstream | Use in this repository | License |
+| --- | --- | --- |
+| [Catppuccin Palette v1.8.0](https://github.com/catppuccin/palette/tree/v1.8.0) | [Catppuccin Latte and Mocha](../internal/uikernel/codeblockcore/palettes_data.go) | [MIT](code-themes/catppuccin-LICENSE) |
+| [GitHub VS Code Theme v6.5.0](https://github.com/primer/github-vscode-theme/tree/v6.5.0) | [GitHub Light Default and Dark Default](../internal/uikernel/codeblockcore/palettes_data.go) | [MIT](code-themes/github-vscode-theme-LICENSE) |
+| [Tokyo Night v4.14.1](https://github.com/folke/tokyonight.nvim/tree/v4.14.1) | We extracted and adapted the Neovim [Day and Night colors](../internal/uikernel/codeblockcore/palettes_data.go) for syntax highlighting and interface elements, using the Storm background for the dark surface. | [Apache-2.0](code-themes/tokyo-night-LICENSE) |
+| [Dracula Theme `f7dd2bb`](https://github.com/dracula/dracula-theme/tree/f7dd2bb6a8a35637a398e8a8a3a0bab5174aa18d) | [Dracula Alucard and Classic](../internal/uikernel/codeblockcore/palettes_data.go) | [MIT](code-themes/dracula-LICENSE) |
