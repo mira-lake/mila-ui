@@ -20,7 +20,7 @@ import (
 // [WorkspaceTree]. A zero WorkspaceState is ready to use; callers may pass nil
 // when programmatic reveal commands are unnecessary.
 type WorkspaceState struct {
-	reveal      sidebarcore.Reveal
+	reveal      WorkspaceTarget
 	revealSeq   uint64
 	consumedSeq uint64
 	sig         *ui.Signal[uint64]
@@ -33,24 +33,28 @@ func (st *WorkspaceState) ensureSig() *ui.Signal[uint64] {
 	return st.sig
 }
 
-// Reveal requests expanding collapsed ancestors and scrolling the targeted
-// worktree or session row into view once, optionally playing a one-shot reveal
-// highlight when WorkspaceTreeOptions.RevealHighlight is true. Calling Reveal
-// before mount stores the request for the next mount; repeated calls with the
-// same id re-trigger reveal, and a missing target is consumed without
-// lingering. Use nonempty worktree and session IDs unique within the search
-// scope. Safe to call on nil or outside a window.
-func (st *WorkspaceState) Reveal(id string) {
-	st.RevealInProject("", id)
+// WorkspaceTarget identifies a row in [WorkspaceTree]. The deepest nonempty
+// field determines the row kind. Other supplied IDs constrain the search.
+type WorkspaceTarget struct {
+	// ProjectID targets a project or limits the search to its descendants.
+	ProjectID string
+	// WorktreeID targets a visible worktree row or scopes a session even
+	// when ShowWorktrees is false.
+	WorktreeID string
+	// SessionID targets a non-exiting session.
+	SessionID string
 }
 
-// RevealInProject limits [WorkspaceState.Reveal] to a project. Use it when
-// projects reuse worktree IDs. An empty projectID searches the entire tree.
-func (st *WorkspaceState) RevealInProject(projectID, id string) {
+// Reveal expands only the ancestors of a unique target and scrolls its row
+// into view once. RevealHighlight optionally highlights the row. Calls before
+// mount queue the latest request. Repeating a target reveals it again.
+// Empty, missing and ambiguous targets clear the highlight without scrolling
+// or changing disclosure. Reveal is safe on a nil receiver or outside a window.
+func (st *WorkspaceState) Reveal(target WorkspaceTarget) {
 	if st == nil {
 		return
 	}
-	st.reveal = sidebarcore.Reveal{ProjectID: projectID, ID: id}
+	st.reveal = target
 	st.revealSeq++
 	if st.sig != nil {
 		st.sig.Set(st.revealSeq)
@@ -235,7 +239,7 @@ type WorkspaceTreeOptions struct {
 	// Scroll optionally binds external scroll position tracking for the middle scroll pane.
 	Scroll *ui.ScrollState
 	// RevealHighlight optionally plays a one-shot soft reveal sweep across the
-	// targeted worktree or session row when [WorkspaceState.Reveal] fires.
+	// targeted project, worktree or session row when [WorkspaceState.Reveal] fires.
 	// Suppressed when reduced motion, disabled state, or a hidden window applies,
 	// or when the targeted ID is absent from the rendered projects.
 	RevealHighlight prop.Bool
@@ -474,7 +478,7 @@ func mountWorkspaceTree(state *WorkspaceState, readProjects func() []WorkspacePr
 					ref := &v.lastWindow.slots[i].ref
 					return &sidebarcore.VirtualPlan{FocusFound: true, FocusRowIdx: ref.RowIdx, FocusY: ref.Y, FocusBottom: ref.Bottom}
 				}
-				plan := sidebarcore.InspectVirtualTree(m.src.projects, false, v.o.ShowWorktrees, workspaceLayoutMetrics, nil, sidebarcore.Reveal{}, focus, sidebarcore.NodeID{})
+				plan := sidebarcore.InspectVirtualTree(m.src.projects, false, v.o.ShowWorktrees, workspaceLayoutMetrics, nil, sidebarcore.NodeID{}, focus, sidebarcore.NodeID{})
 				return &plan
 			}, nil)
 			v.bindModel()

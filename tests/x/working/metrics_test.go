@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/x/speechbubble"
 	"github.com/mira-lake/mila-ui/x/working"
 )
 
@@ -696,7 +697,32 @@ func TestRoundMetricsIntermediateFramesNoOverlapAndCopyReceiptStaysPushed(t *tes
 		}
 	})
 
+	t.Run("translation label expands outside its fixed slot", func(t *testing.T) {
+		tt := newWindow(t, func() {
+			ui.Current().SetTheme(theme.Theme(false))
+			working.RoundMetrics(snapOf(snap), refOf(ref), working.MetricsOptions{
+				Actions: func() {
+					speechbubble.TranslationToggle(speechbubble.TranslationToggleOptions{
+						ShowOriginalLabel: func() string { return "Read original" },
+					})
+				},
+			})
+		}, 340, 160)
+		tt.Frame()
+		toggle, ok := tt.AccessByRole(ui.RoleToggleButton, "Read original")
+		if !ok {
+			t.Fatal("missing translation toggle")
+		}
+		tt.MoveTo(toggle.Bounds.Center())
+		tt.Advance(500 * time.Millisecond)
+		hit, ok := tt.AccessByRole(ui.RoleGroup, "Cache hit 18.2 %")
+		if !ok || hit.Bounds.Y < toggle.Bounds.Y+toggle.Bounds.H {
+			t.Fatalf("translation label did not push readings down: toggle=%v reading=%v", toggle.Bounds, hit.Bounds)
+		}
+	})
+
 	t.Run("CopyButton receipt stays pushed after pointer exit", func(t *testing.T) {
+		extra := ui.NewSignal(false)
 		tt := newWindow(t, func() {
 			ui.Current().SetTheme(theme.Theme(false))
 			ui.Column().Style(st.Size(st.Fill)).Children(func() {
@@ -710,6 +736,7 @@ func TestRoundMetricsIntermediateFramesNoOverlapAndCopyReceiptStaysPushed(t *tes
 								ExpandLabel:      true,
 							})
 							button.ExpandingIconButton("Fork", icons.GitFork(), style)
+							ui.Show(extra.Get, func() { button.IconButton("More", icons.Copy(), style) })
 						})
 					},
 				})
@@ -752,7 +779,9 @@ func TestRoundMetricsIntermediateFramesNoOverlapAndCopyReceiptStaysPushed(t *tes
 			t.Fatalf("readings rose back onto widened CopyButton receipt: copy=%v hit=%v (rest=%v)", copyNow.Bounds, hitDuringReceipt.Bounds, hitRest.Bounds)
 		}
 
-		// After receipt expires and collapses, readings return to resting line.
+		// A new static action changes the resting width during the receipt.
+		extra.Set(true)
+		tt.Frame()
 		tt.Advance(2500 * time.Millisecond)
 		tt.Frame()
 		hitAfter, ok := tt.AccessByRole(ui.RoleGroup, "Cache hit 18.2 %")

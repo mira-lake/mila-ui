@@ -600,7 +600,7 @@ func TestSidebarAndWorkspaceStateRevealCommands(t *testing.T) {
 		}}
 		var ws sidebar.WorkspaceState
 		// Pre-mount reveal on a missing target must be consumed once on mount without lingering.
-		ws.Reveal("nonexistent")
+		ws.Reveal(sidebar.WorkspaceTarget{SessionID: "nonexistent"})
 
 		var data hostChanges
 		h := testkit.New(t, func() {
@@ -628,7 +628,7 @@ func TestSidebarAndWorkspaceStateRevealCommands(t *testing.T) {
 		}
 
 		// Repeated Reveal calls with the same ID re-expand after manual collapse.
-		ws.Reveal("s1")
+		ws.Reveal(sidebar.WorkspaceTarget{SessionID: "s1"})
 		h.Frame()
 		if !projects[0].Expanded || !projects[0].Worktrees[0].Expanded {
 			t.Fatal("first Reveal(s1) did not expand collapsed ancestors")
@@ -636,7 +636,7 @@ func TestSidebarAndWorkspaceStateRevealCommands(t *testing.T) {
 		projects[0].Expanded = false
 		data.publish()
 		h.Frame()
-		ws.Reveal("s1")
+		ws.Reveal(sidebar.WorkspaceTarget{SessionID: "s1"})
 		h.Frame()
 		if !projects[0].Expanded {
 			t.Fatal("second Reveal(s1) with same ID did not re-trigger")

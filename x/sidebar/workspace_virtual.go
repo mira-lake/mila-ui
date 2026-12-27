@@ -140,15 +140,13 @@ func (v *workspaceView) bindModel() {
 				v.focused.Set(next)
 			}
 		}
-		var reveal sidebarcore.Reveal
+		var reveal sidebarcore.NodeID
 		canSweep := false
 		hadRevealCmd := v.state.revealSeq > v.state.consumedSeq
 		if hadRevealCmd {
 			v.state.consumedSeq = v.state.revealSeq
-			if found, allowed := sidebarcore.RevealTarget(tree, o.ShowWorktrees, v.state.reveal); found {
-				reveal = v.state.reveal
-				canSweep = allowed
-			}
+			target := v.state.reveal
+			reveal, canSweep = sidebarcore.RevealTarget(tree, o.ShowWorktrees, target.ProjectID, target.WorktreeID, target.SessionID)
 		}
 		plan := sidebarcore.InspectVirtualTree(tree, false, o.ShowWorktrees, workspaceLayoutMetrics, nil, reveal, v.focused.Peek(), sidebarcore.NodeID{})
 		if old := v.model.Peek(); plan.RevealFound && old != nil && old.plan.TotalRows != plan.TotalRows {
@@ -180,13 +178,10 @@ func (v *workspaceView) bindModel() {
 			v.stopSweep()
 		}
 		if canSweep && plan.RevealFound && highlight && !v.reduced.Peek() && !v.disabledSync() && !a.Hidden && !a.Inactive && !a.Disabled {
-			refs := sidebarcore.CollectVirtualRows(nil, tree, false, o.ShowWorktrees, o.HideWorktreeNodes, o.HideWorktreeGuides, workspaceLayoutMetrics, &plan, []sidebarcore.RowRange{{Start: plan.RevealRowIdx, End: plan.RevealRowIdx + 1}})
-			if len(refs) > 0 {
-				v.sweepID = workspaceID(tree, refs[0])
-				v.sweep.Trigger(v.sweepID.ItemID, c.Now())
-				v.sweepStart = true
-				v.sweepLoop.Start()
-			}
+			v.sweepID = reveal
+			v.sweep.Trigger(reveal.ItemID, c.Now())
+			v.sweepStart = true
+			v.sweepLoop.Start()
 		}
 		v.checkDrag()
 	})

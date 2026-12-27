@@ -303,12 +303,19 @@ Project and worktree disclosures write through `Open` when supplied or update
 `Expanded` on the retained slice element. Use `WorkspaceTreeOptions.OnProjectToggle`
 and `OnWorktreeToggle` to persist pointer and keyboard changes immediately.
 
-The tree prefixes row keys with `p:`, `w:` and `s:`. Keep project and session
-IDs unique across the tree. When projects reuse worktree IDs, pair `SelectedID`
-with `SelectedProjectID` and call `WorkspaceState.RevealInProject(projectID, id)`
-to target one project. Without a project scope, selection and
-`WorkspaceState.Reveal(id)` match raw IDs. Once the target row exists, either
-reveal method expands collapsed ancestors and scrolls once.
+The tree prefixes row keys with `p:`, `w:` and `s:`. Keep project IDs unique.
+Selection uses raw IDs. Pair `SelectedID` with `SelectedProjectID` when projects
+reuse IDs, and keep selectable IDs distinct within the selection scope.
+
+Call `WorkspaceState.Reveal(sidebar.WorkspaceTarget{SessionID: id})` to show
+a session once. Supply `ProjectID` and/or `WorktreeID` to disambiguate repeated
+session IDs. The deepest nonempty field determines the row. Omit `SessionID`
+to target a worktree, or supply only `ProjectID` to show a project. Reveal
+expands only ancestors. A collapsed target stays collapsed. With
+`ShowWorktrees: false`, a worktree can still scope a session but has no row
+of its own. Empty, missing, exiting and ambiguous targets clear any sweep
+without scrolling or changing disclosure.
+
 `RevealHighlight` (`prop.True` or a `func() bool` getter) adds a 520 ms
 paint-only sweep to the target row. Reduced motion, disabled state, an inactive
 or hidden window, and missing or filtered targets suppress the sweep.

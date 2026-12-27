@@ -77,7 +77,7 @@ func TestWorkspaceVirtualRowsStayBoundToTheirOriginalSession(t *testing.T) {
 	reads := 0
 	selected := ""
 	var ws sidebar.WorkspaceState
-	ws.Reveal("item-0001")
+	ws.Reveal(sidebar.WorkspaceTarget{SessionID: "item-0001"})
 	tt := testkit.New(t, func() {
 		sidebar.WorkspaceTree(&ws, func() []sidebar.WorkspaceProject {
 			data.track()
