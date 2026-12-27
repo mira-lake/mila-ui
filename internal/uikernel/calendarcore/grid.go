@@ -1,10 +1,6 @@
 package calendarcore
 
-import (
-	"time"
-
-	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
-)
+import "time"
 
 const (
 	// DayRows is the fixed number of week rows in a calendar month grid.
@@ -215,23 +211,23 @@ func BuildUnitGrid(month, today time.Time, mode Mode, zoom bool, val Value, cons
 	}
 }
 
-// ClampUnitCursor normalizes cursor into [0, count) and advances to the next
-// enabled cell when the current cell is disabled.
+// ClampUnitCursor finds the nearest enabled unit without wrapping. Equidistant
+// cells favor the later unit. An empty page returns (-1, false).
 func ClampUnitCursor(cursor, count int, enabled *[MaxUnitCells]bool) (next int, shifted bool) {
 	if count <= 0 || enabled == nil {
-		return 0, false
+		return -1, false
 	}
-	if count > MaxUnitCells {
-		count = MaxUnitCells
+	count = min(count, MaxUnitCells)
+	at := min(max(cursor, 0), count-1)
+	for distance := 0; distance < count; distance++ {
+		if i := at + distance; i < count && enabled[i] {
+			return i, i != cursor
+		}
+		if i := at - distance; i >= 0 && enabled[i] {
+			return i, i != cursor
+		}
 	}
-	norm := (cursor%count + count) % count
-	if enabled[norm] {
-		return norm, false
-	}
-	if at := kernelbase.StepCyclicEnabled(count, norm, 1, func(i int) bool { return enabled[i] }); at >= 0 {
-		return at, true
-	}
-	return norm, false
+	return -1, false
 }
 
 // StepUnitCursor moves from index from by delta modulo count, skipping disabled

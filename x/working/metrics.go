@@ -4,6 +4,7 @@ import (
 	"math"
 	"slices"
 	"strconv"
+	"strings"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -66,7 +67,8 @@ const (
 	MetricIDTotal = "total"
 	// MetricIDSpeed identifies the speed reading.
 	MetricIDSpeed = "speed"
-	// MetricIDHit identifies the hit reading.
+	// MetricIDHit identifies a hit rate. Supply a ratio in Value and
+	// caller-formatted display text in Compact.
 	MetricIDHit = "hit"
 	// MetricIDInput identifies the input reading.
 	MetricIDInput = "input"
@@ -93,11 +95,17 @@ type Metric struct {
 	ID string
 	// Label is the short human-readable metric name shown beside the value.
 	Label string
-	// Value is the caller-formatted full value displayed when Known is true.
+	// Value is the full value for a known reading. For [MetricIDHit], a
+	// number from 0 to 1 sets the progress bar. A trailing percent sign
+	// denotes percentage points, as does Unit "%" for numbers above 1.
+	// When Compact is supplied for a hit rate, Value only controls progress.
 	Value string
-	// Compact optionally supplies a shorter value for tight inline layouts when Known is true.
+	// Compact optionally supplies a shorter inline value for known readings.
+	// For [MetricIDHit] it also takes precedence in details and tooltips.
+	// For example, Value "0.85" and Compact "85%" show "85%" with 85% fill.
 	Compact string
-	// Unit is an optional unit suffix appended after Value or Compact when Known is true.
+	// Unit is an optional suffix for known readings. A hit rate already
+	// formatted with a percent sign does not repeat the "%" unit.
 	Unit string
 	// Missing is the placeholder text shown when Known is false.
 	Missing string
@@ -113,7 +121,9 @@ type Metric struct {
 	Coverage string
 	// Detail carries optional supplementary explanation shown in the details popover and alert tooltips.
 	Detail string
-	// Group optionally clusters related metrics under a section heading in the details popover.
+	// Group clusters related metrics under a single heading in grouped
+	// details. Groups follow first appearance in the selected readings.
+	// Each group preserves the selection order of its own readings.
 	Group string
 	// Tone requests semantic emphasis for a Known reading; ignored when Known is false.
 	Tone MetricTone
@@ -191,16 +201,17 @@ func snapshotAlertTone(metrics []Metric) MetricTone {
 	return tone
 }
 
+func (m Metric) displayUnit() string {
+	if !m.Known || m.ID == MetricIDHit && m.Unit == "%" && strings.HasSuffix(strings.TrimSpace(m.displayValue(true)), "%") {
+		return ""
+	}
+	return m.Unit
+}
+
 func (m Metric) value(compact bool) string {
-	v := m.Missing
-	if m.Known {
-		v = m.Value
-		if compact && m.Compact != "" {
-			v = m.Compact
-		}
-		if m.Unit != "" {
-			v += " " + m.Unit
-		}
+	v := m.displayValue(compact)
+	if unit := m.displayUnit(); unit != "" {
+		v += " " + unit
 	}
 	return v
 }
@@ -209,7 +220,7 @@ func (m Metric) displayValue(compact bool) string {
 	v := m.Missing
 	if m.Known {
 		v = m.Value
-		if compact && m.Compact != "" {
+		if (compact || m.ID == MetricIDHit) && m.Compact != "" {
 			v = m.Compact
 		}
 	}
@@ -323,7 +334,10 @@ type MetricsOptions struct {
 	// empty slice hides inline readings.
 	IDs []string
 	// DetailIDs selects and orders the readings in Details independently of
-	// IDs. Nil uses snapshot order in Bar and structured sections in
+	// IDs. Groups appear once in order of first occurrence, with readings
+	// in DetailIDs order within each group. For example, A1, B1, A2 yields
+	// A1, A2 under A followed by B1 under B.
+	// Nil uses snapshot order in Bar and structured sections in
 	// RoundMetrics. An empty slice keeps only the heading and available metadata.
 	DetailIDs []string
 	// Actions builds optional host controls inside RoundMetrics.
@@ -335,7 +349,6 @@ type MetricsOptions struct {
 type metricsSource struct {
 	snapshot     func() MetricsSnapshot
 	peekSnapshot func() MetricsSnapshot
-	slot         func() MetricsRef
 	peekSlot     func() MetricsRef
 	o            MetricsOptions
 }
@@ -346,10 +359,10 @@ func sharedReadingQuality(lookup *metricLookup, ids []string) string {
 	var quality string
 	for _, id := range ids {
 		m := lookup.find(id)
-		if m == nil || m.Quality == "" {
+		if m == nil {
 			continue
 		}
-		if quality != "" && quality != m.Quality {
+		if m.Quality == "" || quality != "" && quality != m.Quality {
 			return ""
 		}
 		quality = m.Quality
@@ -437,8 +450,8 @@ func metricWidth(c *ui.Context, t theme.TypographyTokens, m Metric, round, hideQ
 		value = max(value, metricValueMinWidth(m.ID))
 	}
 	total += theme.SpaceMicro + value
-	if m.Known && m.Unit != "" {
-		total += theme.SpaceMicro + measureText(c, m.Unit, t.Micro, 400)
+	if unit := m.displayUnit(); unit != "" {
+		total += theme.SpaceMicro + measureText(c, unit, t.Micro, 400)
 	}
 	if !hideQuality && m.Quality != "" {
 		total += theme.SpaceMicro + measureText(c, "· "+m.Quality, t.Micro, 400)
@@ -537,12 +550,7 @@ func renderReadings(items ui.Reader[*readingSnapshot], round bool, stale func() 
 		}
 		read := func() Metric { return item.Get().metric }
 		summary := func() string { return read().summary() }
-		tip := func() string {
-			if round {
-				return read().tooltip()
-			}
-			return summary()
-		}
+		tip := func() string { return read().tooltip() }
 		pill := func() bool { return round && read().effectiveTone() != MetricToneDefault }
 		row := ui.Row().Style(s.NoShrink(true), s.Align(s.Center), s.Gap(theme.SpaceMicro), s.Dynamic(func() s.Attr {
 			if !pill() {
@@ -582,8 +590,8 @@ func renderReadings(items ui.Reader[*readingSnapshot], round bool, stale func() 
 				return 400
 			}))
 			micro := paintutil.MicroSize(tokens)
-			ui.Show(func() bool { m := read(); return m.Known && m.Unit != "" }, func() {
-				metricText(func() string { return read().Unit }).Style(micro, labelInk)
+			ui.Show(func() bool { return read().displayUnit() != "" }, func() {
+				metricText(func() string { return read().displayUnit() }).Style(micro, labelInk)
 			})
 			ui.Show(func() bool { r := *item.Get(); return !r.hideQuality && r.metric.Quality != "" }, func() {
 				metricText(func() string { return "· " + read().Quality }).Style(micro, labelInk)

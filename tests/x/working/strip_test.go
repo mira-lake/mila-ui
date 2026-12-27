@@ -62,12 +62,12 @@ func TestWorkingMetricStripWholeReadings(t *testing.T) {
 				t.Fatalf("narrow bar should hide overflowing second metric %q whole", hit)
 			}
 			tt.ClickAt(ui.Point{X: detail.Bounds.X + detail.Bounds.W/2, Y: detail.Bounds.Y + detail.Bounds.H/2})
-			if _, ok := tt.Find("85.714 %"); !ok {
-				t.Fatal("pinned Details did not open the exact readings")
+			if !tt.HasText("83.333") || !tt.HasText("85.7 %") || tt.HasText("85.714 %") {
+				t.Fatalf("Details should show full elapsed time and the caller-formatted hit rate: %v", tt.Texts())
 			}
 			saveMetricStripImage(t, tt, name+"-details")
 			tt.Key(0, ui.KeyEscape)
-			if _, ok := tt.Find("85.714 %"); ok {
+			if tt.HasText("85.7 %") || tt.HasText("83.333") {
 				t.Fatal("Escape did not dismiss Details")
 			}
 			tt.Resize(720, 360)

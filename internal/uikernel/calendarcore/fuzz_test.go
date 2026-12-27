@@ -2,6 +2,7 @@ package calendarcore
 
 import (
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -478,8 +479,12 @@ func FuzzCalendarNavAndSelection(f *testing.F) {
 		var ug UnitGrid
 		BuildUnitGrid(nav.Month, seed, mode, nav.Zoom, val, cons, first, &ug)
 		idx, _ := ClampUnitCursor(nav.UnitCursor, ug.Count, &ug.Enabled)
-		if idx < 0 || idx >= ug.Count {
-			t.Fatalf("ClampUnitCursor = %d out of [0, %d)", idx, ug.Count)
+		if idx == -1 {
+			if slices.Contains(ug.Enabled[:ug.Count], true) {
+				t.Fatal("ClampUnitCursor missed an enabled unit")
+			}
+		} else if idx < 0 || idx >= ug.Count || !ug.Enabled[idx] {
+			t.Fatalf("ClampUnitCursor returned invalid unit %d for %+v", idx, ug)
 		}
 		if stepped, ok := StepUnitCursor(idx, 1, ug.Count, &ug.Enabled); ok {
 			if stepped < 0 || stepped >= ug.Count || !ug.Enabled[stepped] {

@@ -3,8 +3,12 @@ package composer
 import (
 	"bytes"
 	"slices"
+	"strconv"
+
+	"github.com/egoist/mygo/ui"
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 )
 
@@ -89,12 +93,13 @@ func queuedPaste(paste PastedSnippet) QueuedAttachment {
 }
 
 type draftFileStash struct {
-	files   *dropzone.State
-	stashID uint64
+	files     *dropzone.State
+	stashID   uint64
+	cardCount int // Leading lightweight cards in the checkout snapshot, including excluded ones.
 }
 
 func (st *draftFileStash) discard() {
-	if st == nil || st.stashID == 0 {
+	if st == nil {
 		return
 	}
 	if st.files != nil {
@@ -115,6 +120,7 @@ func (s *State) discardAllFileStashes() {
 		return
 	}
 	s.orch.checkoutFileStash.discard()
+	s.orch.detachedVersion = nil
 	s.tray.draftBox.discardStashes()
 }
 
@@ -157,11 +163,18 @@ func (s *State) stashActiveFiles(files *dropzone.State, expectedCheckout bool) (
 	curSlot := s.tray.draftBox.active
 	rev := s.ed.draftRevision
 	attReset := s.att.attachmentResetEpoch
-	var stash draftFileStash
+	stash := draftFileStash{files: files}
+	version := files.Version()
 	if id := files.StashSelection(); id != 0 {
-		stash = draftFileStash{files: files, stashID: id}
+		stash.stashID = id
 	}
-	if s.tray.draftBox.active != curSlot || s.ed.draftRevision != rev ||
+	// A successful stash publishes once. Later mutations belong to the host.
+	if stash.stashID != 0 && files.Version() != version+1 {
+		stash.discard()
+		return draftFileStash{}, false
+	}
+	if s.closed || s.draftFiles() != files || files.Len() != 0 || files.PendingAsync() ||
+		s.tray.draftBox.active != curSlot || s.ed.draftRevision != rev ||
 		s.att.attachmentResetEpoch != attReset || s.HasActiveCheckout() != expectedCheckout {
 		s.abortStashedSelection(files, stash, curSlot, attReset, expectedCheckout)
 		return draftFileStash{}, false
@@ -184,13 +197,24 @@ func (s *State) restoreStashedFiles(files *dropzone.State, fileStash draftFileSt
 }
 
 func (s *State) captureDraftSnapshot(stash bool) (composercore.DraftSnapshot, draftFileStash, bool) {
-	if !s.syncActionDraft(s.Text, s.draftFiles()) {
+	files, checkout := s.draftFiles(), s.orch.orchestration.Checkout
+	// Removing an anchor can start file preparation or replace the checkout.
+	if !s.syncActionDraft(s.Text, files) || files != s.draftFiles() ||
+		files.PendingAsync() || checkout != s.orch.orchestration.Checkout {
 		return composercore.DraftSnapshot{}, draftFileStash{}, false
 	}
 	var attachments []QueuedAttachment
 	var excluded []string
+	var fileStash draftFileStash
 	if stash {
+		// Stashing can synchronously change the draft through OnChange.
+		var ok bool
+		fileStash, ok = s.stashActiveFiles(files, false)
+		if !ok {
+			return composercore.DraftSnapshot{}, draftFileStash{}, false
+		}
 		attachments = slices.Clone(s.att.draftAttachments)
+		fileStash.cardCount = len(attachments)
 		for _, a := range attachments {
 			if s.att.draftExcludedIDs[a.ID] {
 				excluded = append(excluded, a.ID)
@@ -198,16 +222,7 @@ func (s *State) captureDraftSnapshot(stash bool) (composercore.DraftSnapshot, dr
 		}
 	} else {
 		attachments = s.IncludedDraftAttachments()
-	}
-	var fileStash draftFileStash
-	if files := s.draftFiles(); files != nil {
-		if stash {
-			stashed, ok := s.stashActiveFiles(files, s.HasActiveCheckout())
-			if !ok {
-				return composercore.DraftSnapshot{}, draftFileStash{}, false
-			}
-			fileStash = stashed
-		} else {
+		if files != nil {
 			for _, file := range files.Items() {
 				attachments = append(attachments, queuedFile(file))
 			}
@@ -222,8 +237,99 @@ func (s *State) captureDraftSnapshot(stash bool) (composercore.DraftSnapshot, dr
 	}, fileStash, true
 }
 
-func (s *State) applyDraftSnapshot(snap composercore.DraftSnapshot) {
-	s.applyDraftSnapshotWithStash(snap, draftFileStash{})
+// Queue messages have separate attachment namespaces. Rename collisions on
+// the checkout copy before joining texts, while each reference still has an owner.
+func checkoutDraft(block composercore.TurnBlock) composercore.DraftSnapshot {
+	// Reserve IDs in later messages before allocating replacements.
+	reserved := make(map[string]bool)
+	for _, msg := range block.Messages {
+		for _, a := range msg.Attachments {
+			reserved[a.ID] = true
+		}
+	}
+	seq := 0
+	for i := range block.Messages {
+		msg := &block.Messages[i]
+		if len(msg.Attachments) == 0 {
+			continue
+		}
+		ids := make(map[string]string)
+		cards := msg.Attachments[:0]
+		for _, a := range msg.Attachments {
+			if a.ID != "" && ids[a.ID] != "" {
+				continue
+			}
+			if a.ID != "" && reserved[a.ID] {
+				reserved[a.ID] = false
+				ids[a.ID] = a.ID
+			} else {
+				var id string
+				for {
+					seq++
+					id = "da-" + strconv.Itoa(seq)
+					if _, exists := reserved[id]; !exists {
+						break
+					}
+				}
+				if a.ID != "" {
+					ids[a.ID] = id
+				}
+				a.ID = id
+				switch item := a.Content.(type) {
+				case *dropzone.Item:
+					file := *item
+					file.ID = id
+					a.Content = &file
+				case PastedSnippet:
+					item.ID = id
+					a.Content = item
+				}
+			}
+			cards = append(cards, a)
+		}
+		msg.Attachments = cards
+		for j := range msg.References {
+			ref := &msg.References[j]
+			if id := ids[ref.ID]; ref.Trigger == composercore.TriggerAttachment && id != "" {
+				ref.ID = id
+			}
+		}
+	}
+	return composercore.BlockToDraft(block)
+}
+
+// A host can reuse the same container for another selection while detached.
+// Only an unchanged rebind hands ownership back to the editor. Keep the
+// first detached version across further mounts if the selection changed.
+func (b *composerBinding) trackCheckoutSource() {
+	files := b.o.Attachments.Files
+	if files == nil {
+		return
+	}
+	orch := &b.state.orch
+	if orch.checkoutFileStash.files == files && orch.detachedVersion != nil {
+		readers.Untrack(func() {
+			if files.Version() == *orch.detachedVersion {
+				orch.detachedVersion = nil
+			}
+		})
+	}
+	ui.OnCleanup(func() {
+		if orch.checkoutFileStash.files != files || orch.detachedVersion != nil {
+			return
+		}
+		// A successor can mount before its predecessor retires.
+		if live := b.state.mountedOptions; live != nil && live != &b.o && live.Attachments.Files == files {
+			return
+		}
+		version := files.Version()
+		orch.detachedVersion = &version
+	})
+}
+
+func (s *State) checkoutFilesAvailable() bool {
+	owner := s.orch.checkoutFileStash.files
+	return s.orch.detachedVersion == nil && (owner == nil || owner == s.draftFiles())
 }
 
 func (s *State) applyDraftSnapshotWithStash(snap composercore.DraftSnapshot, fileStash draftFileStash) {
@@ -240,8 +346,12 @@ func (s *State) applyDraftSnapshotWithStash(snap composercore.DraftSnapshot, fil
 	s.att.expandedSnippetID = ""
 	activeFiles := s.draftFiles()
 	var files []dropzone.Item
-	for _, a := range fromCoreAttachments(snap.Attachments) {
+	for i, a := range fromCoreAttachments(snap.Attachments) {
 		s.observeAttachmentID(a.ID)
+		if i < fileStash.cardCount {
+			s.att.draftAttachments = append(s.att.draftAttachments, a)
+			continue
+		}
 		switch item := a.content.(type) {
 		case *dropzone.Item:
 			if activeFiles != nil {
@@ -263,28 +373,22 @@ func (s *State) applyDraftSnapshotWithStash(snap composercore.DraftSnapshot, fil
 		}
 	}
 	s.tray.dockScopeOpen = false
+	s.att.pendingTextAnchors = nil
+	s.att.pendingFileAnchors = nil
+	if !s.HasActiveCheckout() {
+		s.att.pendingTextAnchors = s.orch.checkoutPendingText
+		s.att.pendingFileAnchors = s.orch.checkoutPendingFile
+		s.orch.checkoutPendingText = nil
+		s.orch.checkoutPendingFile = nil
+	}
 	s.restoreStashedFiles(activeFiles, fileStash, files)
 }
 
 func (s *State) restoreDraftAfterCheckout(stashed *composercore.DraftSnapshot) {
 	fileStash := s.orch.checkoutFileStash
 	s.orch.checkoutFileStash = draftFileStash{}
-	pendingText := s.orch.checkoutPendingText
-	pendingFile := s.orch.checkoutPendingFile
-	s.orch.checkoutPendingText = nil
-	s.orch.checkoutPendingFile = nil
-	// A file-only draft holds its selection outside the queue snapshot.
-	if stashed == nil && fileStash.stashID != 0 {
+	if stashed == nil {
 		stashed = &composercore.DraftSnapshot{}
 	}
-	if stashed != nil {
-		s.applyDraftSnapshotWithStash(*stashed, fileStash)
-		s.att.pendingTextAnchors = pendingText
-		s.att.pendingFileAnchors = pendingFile
-		return
-	}
-	s.att.pendingTextAnchors = nil
-	s.att.pendingFileAnchors = nil
-	s.clearDraftAttachmentsNoRefresh()
-	s.clearDraft(s.draftFiles())
+	s.applyDraftSnapshotWithStash(*stashed, fileStash)
 }

@@ -54,17 +54,20 @@ func metricsRoundDetailButton(open *ui.Signal[bool], src metricsSource) ui.Eleme
 	return b
 }
 
-func roundReadings(c *ui.Context, t theme.TypographyTokens, snap MetricsSnapshot, ids []string, budget float32) []reading {
-	if budget <= 0 {
-		return nil
-	}
+type roundMeasurements struct {
+	items                []Metric
+	widths               []float32
+	normalJoin, outcomeW float32
+	outcome              string
+}
+
+func measureRound(c *ui.Context, t theme.TypographyTokens, snap MetricsSnapshot, ids []string) *roundMeasurements {
 	if ids == nil {
 		ids = []string{MetricIDModel, MetricIDThinking, MetricIDElapsed, MetricIDTotal, MetricIDSpeed, MetricIDHit}
 	}
 	items := selectedMetrics(snap.Metrics, ids)
 	normalJoin := 2*roundReadingSepGap + measureText(c, "·", t.Caption, 400)
 	widths := make([]float32, len(items))
-	keep := make([]bool, len(items))
 	for i, m := range items {
 		widths[i] = metricWidth(c, t, m, true, false)
 	}
@@ -73,6 +76,12 @@ func roundReadings(c *ui.Context, t theme.TypographyTokens, snap MetricsSnapshot
 		outcomeW = measureText(c, snap.Outcome, t.Caption, 500) + 1
 	}
 
+	return &roundMeasurements{items: items, widths: widths, normalJoin: normalJoin, outcomeW: outcomeW, outcome: snap.Outcome}
+}
+
+func (r *roundMeasurements) fit(budget float32) []reading {
+	items, widths := r.items, r.widths
+	keep := make([]bool, len(items))
 	// Pass 1 (O(k)): reserve fitting danger then warning pills. Pills never
 	// carry "·" separators beside them, so each addition costs widths[i] +
 	// roundReadingSepGap (after the first).
@@ -97,8 +106,8 @@ func roundReadings(c *ui.Context, t theme.TypographyTokens, snap MetricsSnapshot
 
 	// Pass 2: include Outcome if it fits before any reserved pills.
 	keepOutcome := false
-	if outcomeW > 0 {
-		add := outcomeW
+	if r.outcomeW > 0 {
+		add := r.outcomeW
 		if keptCount > 0 {
 			add += roundReadingSepGap
 		}
@@ -133,7 +142,7 @@ func roundReadings(c *ui.Context, t theme.TypographyTokens, snap MetricsSnapshot
 		switch {
 		case hasKeptBefore:
 			if prevKeptNormal && !isPill {
-				add += normalJoin
+				add += r.normalJoin
 			} else {
 				add += roundReadingSepGap
 			}
@@ -150,7 +159,7 @@ func roundReadings(c *ui.Context, t theme.TypographyTokens, snap MetricsSnapshot
 
 	var result []reading
 	if keepOutcome {
-		result = append(result, reading{metric: Metric{Value: snap.Outcome}, outcome: true})
+		result = append(result, reading{metric: Metric{Value: r.outcome}, outcome: true})
 	}
 	prevNormal := keepOutcome
 	for i, m := range items {
@@ -260,7 +269,6 @@ func RoundMetrics(snapshot func() MetricsSnapshot, slot func() MetricsRef, o Met
 	src := metricsSource{
 		snapshot:     func() MetricsSnapshot { return obs.Get().snapshot },
 		peekSnapshot: func() MetricsSnapshot { return obs.Peek().snapshot },
-		slot:         func() MetricsRef { return obs.Get().slot },
 		peekSlot:     func() MetricsRef { return obs.Peek().slot },
 		o:            o,
 	}
@@ -325,6 +333,10 @@ func RoundMetrics(snapshot func() MetricsSnapshot, slot func() MetricsRef, o Met
 					s.Justify(s.End),
 					s.Overflow(s.Clip),
 				).Children(func() {
+					measured := readers.Memo(func() *roundMeasurements {
+						_ = c.Locale()
+						return measureRound(c, tokens.Get().Typography, src.snapshot(), o.IDs)
+					})
 					items := observeReadings(func() []reading {
 						budget := width.Get().Width - compactDetailButtonSize - theme.SpaceInline
 						if !separated.Get() && live != nil {
@@ -332,8 +344,10 @@ func RoundMetrics(snapshot func() MetricsSnapshot, slot func() MetricsRef, o Met
 								budget -= w + theme.SpaceInline
 							}
 						}
-						_ = c.Locale()
-						return roundReadings(c, tokens.Get().Typography, src.snapshot(), o.IDs, budget)
+						if budget <= 0 {
+							return nil
+						}
+						return measured.Get().fit(budget)
 					})
 					renderReadings(items, true, func() bool { return false })
 				})

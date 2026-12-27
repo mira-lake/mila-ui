@@ -45,6 +45,14 @@ func TestCompletionBrowseOrder(t *testing.T) {
 				click(t, tt, "Message composer")
 				tt.Type(trigger.text)
 
+				if _, ok := tt.AccessByRole(ui.RoleButton, "Projects"); !ok {
+					t.Error("missing first project tab")
+				}
+				for _, label := range []string{"Unclassified", "Projects again"} {
+					if _, ok := tt.AccessByRole(ui.RoleButton, label); ok {
+						t.Errorf("unexpected category tab %q", label)
+					}
+				}
 				want := []string{"Beta", "Alpha", "Bea", "Ada", "Shortcut", "Draft notes", "More notes", "Loose note", "Unsorted"}
 				if source == "query" {
 					want = []string{"Alpha", "Beta", "Ada", "Bea", "Draft notes", "More notes", "Loose note", "Unsorted", "Shortcut"}

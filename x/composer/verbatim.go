@@ -2,8 +2,10 @@ package composer
 
 import (
 	"strings"
+	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/go-text/typesetting/segmenter"
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -70,16 +72,26 @@ func KeepVerbatimAction(group string) ToolbarAction {
 // advances the caret past the closing delimiter, or inserts an empty "[[]]"
 // block at the caret and places the caret inside so the user can type verbatim
 // text immediately. Selections spanning multiple lines, containing paired
-// verbatim delimiters, intersecting an existing verbatim block, or forming an
-// ambiguous delimiter boundary are left unchanged. Call on the window thread.
+// verbatim delimiters, intersecting a verbatim block, invalidating any
+// tracked reference, or forming an ambiguous delimiter boundary are left
+// unchanged. Call on the window thread.
 func (s *State) WrapSelectionVerbatim() {
-	if s == nil || s.closed {
+	if !s.acceptsInsertion() {
 		return
 	}
 	s.clearDraftPreviewImmediate()
 	lo, hi := s.TextSelection()
-	lo, hi = clampRuneSelection(s.Text, lo, hi)
+	lo, hi = clampRuneSelection(utf8.RuneCountInString(s.Text), lo, hi)
 	candidate, ok := wrapVerbatimCandidate(s.Text, lo, hi)
+	refs := s.ed.refs
+	if ok && len(refs) > 0 {
+		// Even a delimiter just outside a token can break its boundary.
+		if s.ed.lastText != s.Text {
+			s.reconcileRefsWithCaret(-1)
+		}
+		refs = s.refsAfterReplacement(candidate, runeByteOffset(s.Text, lo), runeByteOffset(s.Text, hi), nil)
+		ok = len(refs) == len(s.ed.refs)
+	}
 	if !ok {
 		s.ed.pendingFocusEditor = true
 		s.setPendingSelection(lo, hi)
@@ -87,10 +99,9 @@ func (s *State) WrapSelectionVerbatim() {
 		return
 	}
 
-	prev := s.Text
 	s.Text = candidate
-	s.ed.lastText = s.Text
-	s.ed.refs = composercore.ReconcileRefsAfterEdit(prev, s.Text, lo, s.ed.refs)
+	s.ed.lastText = candidate
+	s.ed.refs = refs
 	s.ed.cachedMetaValid = false
 	s.ed.pillProjValid = false
 	s.ed.pendingFocusEditor = true
@@ -100,26 +111,6 @@ func (s *State) WrapSelectionVerbatim() {
 		s.setPendingCaret(hi + 4)
 	}
 	s.Refresh()
-}
-
-func clampRuneSelection(text string, lo, hi int) (int, int) {
-	n := len([]rune(text))
-	if lo < 0 {
-		lo = 0
-	}
-	if hi < 0 {
-		hi = 0
-	}
-	if lo > hi {
-		lo, hi = hi, lo
-	}
-	if lo > n {
-		lo = n
-	}
-	if hi > n {
-		hi = n
-	}
-	return lo, hi
 }
 
 func containsVerbatimDelimiter(text string) bool {
@@ -216,42 +207,31 @@ func handleAtomicVerbatimDeleteKey(
 	if liveText != state.Text {
 		return false
 	}
-	spans := composercore.ScanVerbatimSpans(liveText)
+	if state.ed.pillProj.Canonical != liveText {
+		return false
+	}
+	spans := state.ed.pillProj.Spans
 	if len(spans) == 0 {
 		return false
 	}
 
 	effStart, effEnd := effectiveEditorSelection(state, selStart, selEnd)
 	if effStart < effEnd {
-		for _, sp := range spans {
-			if effStart == sp.RawRuneStart && effEnd == sp.RawRuneEnd {
-				prev := state.Text
-				state.Text = prev[:sp.RawByteStart] + prev[sp.RawByteEnd:]
-				state.ed.lastText = state.Text
-				state.ed.refs = composercore.ReconcileRefsAfterEdit(prev, state.Text, sp.RawRuneStart, state.ed.refs)
-				state.ed.cachedMetaValid = false
-				state.ed.pillProjValid = false
-				state.setPendingCaret(sp.RawRuneStart)
-				state.dismissDraftPreview()
-				commitCanonicalKeyText(k, state, o)
-				return true
-			}
+		idx := selectedVerbatimSpanIndex(spans, effStart, effEnd)
+		if idx < 0 {
+			return false
 		}
-		return false
+		sp := spans[idx]
+		deleteCanonicalRange(k, state, o, sp.ByteStart, sp.ByteEnd, sp.RuneStart)
+		return true
 	}
-
 	for _, sp := range spans {
-		switch k.Key {
-		case ui.KeyBackspace:
-			if effStart == sp.RawRuneEnd {
-				state.setPendingSelection(sp.RawRuneStart, sp.RawRuneEnd)
-				return true
-			}
-		case ui.KeyDelete:
-			if effStart == sp.RawRuneStart {
-				state.setPendingSelection(sp.RawRuneStart, sp.RawRuneEnd)
-				return true
-			}
+		if sp.Kind != composercore.TriggerVerbatim {
+			continue
+		}
+		if k.Key == ui.KeyBackspace && effStart == sp.RuneEnd || k.Key == ui.KeyDelete && effStart == sp.RuneStart {
+			state.setPendingSelection(sp.RuneStart, sp.RuneEnd)
+			return true
 		}
 	}
 	return false
@@ -299,18 +279,34 @@ func handleSyntheticOuterPadDeleteKey(
 	if liveText != state.Text {
 		return false
 	}
-	runes := []rune(liveText)
-	if delCanon < 0 || delCanon >= len(runes) {
+	// Padding is outside the user's text. Delete the whole adjacent
+	// grapheme, including joiners, modifiers and combining characters.
+	var seg segmenter.Segmenter
+	if seg.InitWithString(liveText) != nil {
 		return false
 	}
+	it := seg.GraphemeIterator()
+	for it.Next() {
+		cluster := it.Grapheme()
+		end := cluster.Offset + len(cluster.Text)
+		if delCanon >= cluster.Offset && delCanon < end {
+			deleteCanonicalRange(k, state, o, cluster.OffsetInBytes, cluster.OffsetInBytes+cluster.LengthInBytes, cluster.Offset)
+			return true
+		}
+	}
+	return false
+}
+
+func deleteCanonicalRange(k ui.TextKey, state *State, o resolvedOptions, start, end, caret int) {
 	prev := state.Text
-	state.Text = string(runes[:delCanon]) + string(runes[delCanon+1:])
+	next := prev[:start] + prev[end:]
+	state.ed.refs = state.refsAfterReplacement(next, start, end, nil)
+	state.Text = next
 	state.ed.lastText = state.Text
-	state.ed.refs = composercore.ReconcileRefsAfterEdit(prev, state.Text, delCanon, state.ed.refs)
 	state.ed.cachedMetaValid = false
 	state.ed.pillProjValid = false
-	state.setPendingCaret(delCanon)
+	state.setPendingCaret(caret)
 	state.dismissDraftPreview()
 	commitCanonicalKeyText(k, state, o)
-	return true
+	notifyTextChange(prev, state, o.OnTextChange)
 }

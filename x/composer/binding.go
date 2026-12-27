@@ -68,6 +68,7 @@ type resolvedOptions struct {
 	compItems           []CompletionItem
 	compCategories      []CompletionCategory
 	compLoading         bool
+	chooserPreset       string
 }
 
 func readPlanTint(fn func() theme.Tint) theme.Tint {
@@ -144,6 +145,7 @@ type composerFrame struct {
 	files                    *dropzone.State
 	viewer                   *imageviewer.State
 	narrow, reduced, focused bool
+	completionFocused        bool
 	expanded, plan, empty    bool
 	preparing, checkout      bool
 	session                  completionSession
@@ -186,32 +188,55 @@ func (b *composerBinding) inputEnabled() bool {
 }
 
 func (b *composerBinding) peekOptions() resolvedOptions {
+	var o resolvedOptions
+	readers.Untrack(func() { o = b.options(b.gate.Blocked(), false) })
+	return o
+}
+
+func (b *composerBinding) options(disabled, frame bool) resolvedOptions {
 	o := b.o
 	o.OnEditor = nil
-	dis := b.gate.Blocked()
-	return resolvedOptions{
-		Options:             o,
-		disabled:            dis,
-		readOnly:            readers.PeekBool(o.ReadOnly),
-		status:              readers.UntrackValue(func() Status { return readStatus(o.Status) }),
-		hasAttachments:      readers.PeekBool(o.HasAttachments),
-		allowEmptySubmit:    readers.PeekBool(o.AllowEmptySubmit),
-		submitDisabled:      readers.PeekBool(o.SubmitDisabled),
-		stopDisabled:        readers.PeekBool(o.StopDisabled),
-		planTint:            readers.UntrackValue(func() theme.Tint { return readPlanTint(o.PlanTint) }),
-		maxHeight:           readers.UntrackValue(func() float32 { return readMaxHeight(o.MaxHeight) }),
-		expandedHeight:      readers.UntrackValue(func() float32 { return readExpandedHeight(o.ExpandedHeight) }),
-		reduced:             b.gate.Reduced.Peek() || !b.ctx.WindowActive().Peek() || dis,
-		disableShortRefs:    readers.PeekBool(o.Completion.DisableShortRefs),
-		attEnabled:          readers.PeekBool(o.Attachments.Enabled),
-		attDisableLongPaste: readers.PeekBool(o.Attachments.DisableLongPasteCollapse),
-		attInlineAnchors:    readers.PeekBool(o.Attachments.InlineAnchors),
-		dockShowReferences:  readers.PeekBool(o.Dock.ShowReferences),
-		verbatimWrap:        readers.PeekBool(o.VerbatimWrap),
-		compItems:           readers.UntrackValue(func() []CompletionItem { return readCompletionItems(o.Completion) }),
-		compCategories:      readers.UntrackValue(func() []CompletionCategory { return readCompletionCategories(o.Completion) }),
-		compLoading:         readers.PeekBool(o.Completion.Loading),
+	if b.state.closed {
+		// Disabled controls can retain the closing frame's options until unmount.
+		o.Completion = CompletionOptions{}
 	}
+	if o.Completion.OnMentionQuery != nil && prop.ReadBool(o.Completion.DisableMentionQuery) {
+		o.Completion.OnMentionQuery = nil
+	}
+	opts := resolvedOptions{
+		Options:             o,
+		disabled:            disabled,
+		readOnly:            prop.ReadBool(o.ReadOnly),
+		status:              readStatus(o.Status),
+		hasAttachments:      prop.ReadBool(o.HasAttachments),
+		allowEmptySubmit:    prop.ReadBool(o.AllowEmptySubmit),
+		submitDisabled:      prop.ReadBool(o.SubmitDisabled),
+		stopDisabled:        prop.ReadBool(o.StopDisabled),
+		planTint:            readPlanTint(o.PlanTint),
+		maxHeight:           readMaxHeight(o.MaxHeight),
+		expandedHeight:      readExpandedHeight(o.ExpandedHeight),
+		reduced:             !b.ctx.WindowActive().Get() || b.gate.Reduced.Get() || disabled,
+		disableShortRefs:    prop.ReadBool(o.Completion.DisableShortRefs),
+		attEnabled:          prop.ReadBool(o.Attachments.Enabled),
+		attDisableLongPaste: prop.ReadBool(o.Attachments.DisableLongPasteCollapse),
+		attInlineAnchors:    prop.ReadBool(o.Attachments.InlineAnchors),
+		dockShowReferences:  prop.ReadBool(o.Dock.ShowReferences),
+		verbatimWrap:        prop.ReadBool(o.VerbatimWrap),
+		compItems:           readCompletionItems(o.Completion),
+		compLoading:         prop.ReadBool(o.Completion.Loading),
+	}
+	if frame {
+		opts.compCategories = readCompletionCategories(o.Completion)
+		if c := &b.state.comp; c.chooserKind != "" {
+			// The toolbar can request a fixed category even without tabs.
+			if prev := b.frame.Peek(); prev != nil && c.completionWasOpen && prev.session.trigger.Explicit {
+				opts.chooserPreset = prev.o.chooserPreset
+			} else {
+				opts.chooserPreset = c.activeCategory
+			}
+		}
+	}
+	return opts
 }
 
 func (b *composerBinding) submit(text string, mode *SendMode) bool {
@@ -340,7 +365,7 @@ func Composer(state *State, o Options) ui.Element {
 			st.orch.orchScroll = ui.NewScrollState()
 		}
 		st.canInteract = func() bool { return b.enabled() }
-		b.observe(shell)
+		b.observe()
 
 		shell.Children(func() { composerContent(shell, b) })
 	})
@@ -348,71 +373,22 @@ func Composer(state *State, o Options) ui.Element {
 }
 
 // observe reconciles the draft and native text before publishing a frame.
-func (b *composerBinding) observe(shell ui.Element) {
+func (b *composerBinding) observe() {
 	st := b.state
 	c := b.ctx
 	tokens := b.gate.Tokens
-	reduced := b.gate.Reduced
 	// A popup invalidates window direction while moving focus. Only an
 	// actual direction change should re-evaluate the editor selection.
 	rtl := b.gate.RTL
 	changes := st.changes
+	var prepared *ui.Signal[*composerFrame]
+	if b.o.Completion.Query != nil {
+		prepared = ui.NewSignal[*composerFrame](nil)
+	}
 	readers.WatchSnapshot(func() *composerFrame {
 		changes.Get()
-		o := b.o
-		o.OnEditor = nil
-		if o.Completion.OnMentionQuery != nil && prop.ReadBool(o.Completion.DisableMentionQuery) {
-			o.Completion.OnMentionQuery = nil
-		}
-		dis := b.gate.Unavailable.Get() || st.closed
-		ro := prop.ReadBool(o.ReadOnly)
-		status := readStatus(o.Status)
-		hasAtt := prop.ReadBool(o.HasAttachments)
-		allowEmpty := prop.ReadBool(o.AllowEmptySubmit)
-		planTint := readPlanTint(o.PlanTint)
-		maxH := readMaxHeight(o.MaxHeight)
-		expH := readExpandedHeight(o.ExpandedHeight)
-		red := !c.WindowActive().Get() || reduced.Get() || dis
-		disableShort := prop.ReadBool(o.Completion.DisableShortRefs)
-		attEnabled := prop.ReadBool(o.Attachments.Enabled)
-		attDisableLongPaste := prop.ReadBool(o.Attachments.DisableLongPasteCollapse)
-		attInlineAnchors := prop.ReadBool(o.Attachments.InlineAnchors)
-		dockShowRefs := prop.ReadBool(o.Dock.ShowReferences)
-		var compItems []CompletionItem
-		var compCategories []CompletionCategory
-		var compLoading bool
-		if o.Completion.Items != nil {
-			compItems = o.Completion.Items()
-		}
-		if o.Completion.Categories != nil {
-			compCategories = o.Completion.Categories()
-		}
-		if o.Completion.Loading != nil {
-			compLoading = o.Completion.Loading()
-		}
-		ropts := resolvedOptions{
-			Options:             o,
-			disabled:            dis,
-			readOnly:            ro,
-			status:              status,
-			hasAttachments:      hasAtt,
-			allowEmptySubmit:    allowEmpty,
-			submitDisabled:      prop.ReadBool(o.SubmitDisabled),
-			stopDisabled:        prop.ReadBool(o.StopDisabled),
-			planTint:            planTint,
-			maxHeight:           maxH,
-			expandedHeight:      expH,
-			reduced:             red,
-			disableShortRefs:    disableShort,
-			attEnabled:          attEnabled,
-			attDisableLongPaste: attDisableLongPaste,
-			attInlineAnchors:    attInlineAnchors,
-			dockShowReferences:  dockShowRefs,
-			verbatimWrap:        prop.ReadBool(o.VerbatimWrap),
-			compItems:           compItems,
-			compCategories:      compCategories,
-			compLoading:         compLoading,
-		}
+		o := b.options(b.gate.Unavailable.Get() || st.closed, true)
+		attEnabled := o.attEnabled
 		files := resolveAttachmentFiles(st, o.Attachments, attEnabled)
 		var rules dropzone.Rules
 		if files != nil {
@@ -421,63 +397,108 @@ func (b *composerBinding) observe(shell ui.Element) {
 		}
 		c.Locale()
 		return &composerFrame{
-			state: st, o: ropts, armed: -1, armedSpan: -1,
+			state: st, o: o, armed: -1, armedSpan: -1,
 			files: files, viewer: resolveAttachmentViewer(st, o.Attachments, attEnabled), rules: rules,
 			tok: tokens.Get(), rtl: rtl.Get(), narrow: b.narrow.Get(),
-			reduced: red,
+			reduced: o.reduced,
 		}
 	}, func(f, _ *composerFrame) {
 		if !b.current() {
+			if st.closed && st.changes == changes {
+				if prepared != nil {
+					prepared.Set(nil)
+				}
+				b.frame.Set(f)
+			}
 			return
 		}
-		o := f.o
-		if o.disabled {
-			st.retireTransientUI()
-			if ctx := o.Toolbar.Context.State; ctx != nil {
-				ctx.Dismiss()
-			}
-		}
-		st.SendMode = normalizeSendMode(st.SendMode)
-		b.syncAttachments(f)
+		focused := b.prepareFrame(f)
 		if !b.current() {
 			return
 		}
-		// Undo and redo also change the signal, without an OnChange callback.
-		if b.display != nil && b.nativeText != b.display.Peek() && st.ed.editorText == b.nativeText && st.Text == st.ed.lastText {
-			b.nativeText = b.display.Peek()
-			st.ed.editorText = b.nativeText
+		if prepared != nil {
+			f.completionFocused = focused
+			prepared.Set(f)
+			return
 		}
-		syncCanonicalFromEditor(st, f.files, o)
-		if st.ed.selectedCommand != nil {
-			if _, ok := composercore.DetectLeadingCommand(st.Text); !ok {
-				st.ed.selectedCommand = nil
-			}
-		}
-		st.syncDraftBox(o.DraftBox)
-		if st.tray.draftBox.pendingAnnounce {
-			st.tray.draftBox.pendingAnnounce = false
-			if slots := resolveDraftBoxSlots(o.DraftBox); slots >= 2 {
-				c.Announce(i18n.Text("composerDraftIndicatorLabel", map[string]any{"current": st.DraftSlotIndex() + 1, "total": slots}))
-			}
-		}
-		f.plan = st.PlanMode && !o.DisablePlanMode
-		f.expanded = st.Expanded && !o.DisableExpand
-		f.palette = resolveComposerPalette(*f.tok, f.plan, o.planTint, o.TagTint)
-		f.slot = st.editorSlotKey()
-		b.readEditor(f)
-		st.ed.interceptAction = false
-		st.ed.keyTextPending = false
-		f.empty = st.draftEmpty(st.Text, o.hasAttachments, f.files)
-		f.preparing = composerAttachmentsPreparing(o, f.files)
-		if o.status != StatusStreaming || o.stopDisabled || !f.empty || f.preparing {
-			st.tray.lastEscapeStopAt = time.Time{}
-		}
-		f.checkout = st.HasActiveCheckout()
-		if b.current() {
-			b.frame.Set(f)
-			st.comp.syncMentionQuery(f.session, o.Completion.OnMentionQuery)
-		}
+		f.session = resolveCompletionSession(st, f.o, st.ed.lastSelStart, st.ed.lastSelEnd, st.ed.wasComposing, focused)
+		b.publishFrame(f)
 	})
+	if prepared != nil {
+		// A provider can read signals independent of Items and Loading.
+		// Only its results need refreshing when those signals change.
+		readers.WatchSnapshot(func() *composerFrame {
+			base := prepared.Get()
+			if base == nil || !b.current() {
+				return nil
+			}
+			f := *base
+			f.session = resolveCompletionSession(st, f.o, st.ed.lastSelStart, st.ed.lastSelEnd, st.ed.wasComposing, f.completionFocused)
+			return &f
+		}, func(f, _ *composerFrame) {
+			if f != nil {
+				b.publishFrame(f)
+			}
+		})
+	}
+}
+
+func (b *composerBinding) prepareFrame(f *composerFrame) bool {
+	st, o, c := b.state, f.o, b.ctx
+	if o.disabled {
+		st.retireTransientUI()
+		if ctx := o.Toolbar.Context.State; ctx != nil {
+			ctx.Dismiss()
+		}
+	}
+	st.SendMode = normalizeSendMode(st.SendMode)
+	b.syncAttachments(f)
+	if !b.current() {
+		return false
+	}
+	// Reconcile any native history changes not already handled by OnChange.
+	if b.display != nil && b.nativeText != b.display.Peek() && st.ed.editorText == b.nativeText && st.Text == st.ed.lastText {
+		b.nativeText = b.display.Peek()
+		st.ed.editorText = b.nativeText
+	}
+	syncCanonicalFromEditor(st, f.files, o)
+	if st.ed.selectedCommand != nil {
+		if _, ok := composercore.DetectLeadingCommand(st.Text); !ok {
+			st.ed.selectedCommand = nil
+		}
+	}
+	st.syncDraftBox(o.DraftBox)
+	if st.tray.draftBox.pendingAnnounce {
+		st.tray.draftBox.pendingAnnounce = false
+		if slots := resolveDraftBoxSlots(o.DraftBox); slots >= 2 {
+			c.Announce(i18n.Text("composerDraftIndicatorLabel", map[string]any{"current": st.DraftSlotIndex() + 1, "total": slots}))
+		}
+	}
+	f.plan = st.PlanMode && !o.DisablePlanMode
+	f.expanded = st.Expanded && !o.DisableExpand
+	f.palette = resolveComposerPalette(*f.tok, f.plan, o.planTint, o.TagTint)
+	f.slot = st.editorSlotKey()
+	return b.readEditor(f)
+}
+
+func (b *composerBinding) publishFrame(f *composerFrame) {
+	st, o := b.state, f.o
+	if !b.current() {
+		return
+	}
+	if !f.session.open {
+		st.comp.rankCache.clear()
+	}
+	st.ed.interceptAction = false
+	st.ed.keyTextPending = false
+	f.empty = st.draftEmpty(st.Text, o.hasAttachments, f.files)
+	f.preparing = composerAttachmentsPreparing(o, f.files)
+	if o.status != StatusStreaming || o.stopDisabled || !f.empty || f.preparing {
+		st.tray.lastEscapeStopAt = time.Time{}
+	}
+	f.checkout = st.HasActiveCheckout()
+	b.frame.Set(f)
+	st.comp.syncMentionQuery(f.session, o.Completion.OnMentionQuery)
 }
 
 func visualTokenStamp(tok *theme.Tokens) uint64 {
@@ -662,6 +683,9 @@ func composerContent(shell ui.Element, b *composerBinding) {
 	}, func(a, b commandHintSnap) bool { return a == b })
 	dropVeilMemo := readers.MemoFunc(func() dropVeilSnap {
 		f := view()
+		if f.o.readOnly || f.o.disabled {
+			return dropVeilSnap{}
+		}
 		fileDrop := f.o.attEnabled && st.att.dragActive
 		refDrop := st.att.fileRefDragActive
 		if !fileDrop && !refDrop {

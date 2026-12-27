@@ -73,9 +73,6 @@ type inlinePillState struct {
 	shapedParas             []shapedPillParagraph
 	rects                   []inlinePillRect
 	rendered                []renderedInlinePill
-	renderedLayout          inlinePillLayoutKey
-	renderedScrollY         float32
-	renderedViewH           float32
 	hoveredRef              int
 	hoveredSpan             int
 	hoveredRect             ui.Rect
@@ -103,9 +100,6 @@ func (s *inlinePillState) reset() {
 	s.shapedParas = nil
 	s.rects = nil
 	s.rendered = nil
-	s.renderedLayout = inlinePillLayoutKey{}
-	s.renderedScrollY = 0
-	s.renderedViewH = 0
 	s.clearHover()
 	s.suppressUntilMove = false
 }
@@ -130,10 +124,7 @@ func (s *inlinePillState) syncPointer(x, y float32, over, pressed bool) {
 		s.clearHover()
 		return
 	}
-	s.updateHover(x, y)
-}
 
-func (s *inlinePillState) updateHover(x, y float32) bool {
 	hitRef := -1
 	hitSpan := -1
 	var hitRect ui.Rect
@@ -149,16 +140,13 @@ func (s *inlinePillState) updateHover(x, y float32) bool {
 		}
 	}
 	if hitRef < 0 && hitSpan < 0 {
-		return s.clearHover()
+		s.clearHover()
+		return
 	}
-	changed := !s.hoverValid || s.hoveredRef != hitRef || s.hoveredSpan != hitSpan ||
-		math.Abs(float64(s.hoveredRect.X-hitRect.X)) > 0.5 ||
-		math.Abs(float64(s.hoveredRect.Y-hitRect.Y)) > 0.5
 	s.hoverValid = true
 	s.hoveredRef = hitRef
 	s.hoveredSpan = hitSpan
 	s.hoveredRect = hitRect
-	return changed
 }
 
 func (s *inlinePillState) cachedBandsCover(visFirst, visLast int, visMinY, visMaxY float32, lines *ui.TextLines) bool {
@@ -359,10 +347,7 @@ func buildShapedPillParagraph(
 		if localStart > cursor {
 			richSpans = append(richSpans, ui.Span{Text: paraText[cursor:localStart]})
 		}
-		weight := 500
-		if sp.Kind == composercore.TriggerCommand {
-			weight = 600
-		}
+		weight := semanticSpanWeight(sp.Kind)
 		richSpans = append(richSpans, ui.Span{
 			Text:  paraText[localStart:localEnd],
 			Style: style.FontWeight(style.Weight(weight)),
@@ -565,8 +550,12 @@ func caretParagraphIndex(text string, caretRune int) int {
 func (b *composerBinding) pills(wrap ui.Element, editor *ui.TextAreaElement, lines ui.Reader[ui.TextLines]) {
 	state := b.state
 	c := ui.Current()
-	hover := ui.NewSignal(int64(-1))
-	clear := func() { state.ed.inlinePills.clearHover(); hover.Set(-1) }
+	hover := ui.NewSignal(0)
+	clear := func() {
+		if state.ed.inlinePills.clearHover() {
+			hover.Set(hover.Peek() + 1)
+		}
+	}
 	editor.OnHover(func(in bool) {
 		if !in {
 			clear()
@@ -574,12 +563,10 @@ func (b *composerBinding) pills(wrap ui.Element, editor *ui.TextAreaElement, lin
 	})
 	editor.OnPointerMove(func(x, y float32) {
 		ip := &state.ed.inlinePills
-
+		prev := ip.hoveredRect
 		ip.syncPointer(x, y, true, false)
-		if ip.hoverValid {
-			hover.Set(int64(ip.hoveredRef+1)<<32 | int64(ip.hoveredSpan+1))
-		} else {
-			hover.Set(-1)
+		if prev != ip.hoveredRect {
+			hover.Set(hover.Peek() + 1)
 		}
 	})
 	readers.WatchAny(func() any { return lines.Get() }, func(next, prev any) {
@@ -660,8 +647,7 @@ func (b *composerBinding) pills(wrap ui.Element, editor *ui.TextAreaElement, lin
 		}
 		if cw <= 0 || r.H <= 0 {
 			state.ed.inlinePills.rendered = state.ed.inlinePills.rendered[:0]
-			state.ed.inlinePills.renderedLayout = inlinePillLayoutKey{}
-			state.ed.inlinePills.renderedViewH = 0
+
 			return
 		}
 		originX := float32(0)
@@ -731,9 +717,7 @@ func (b *composerBinding) pills(wrap ui.Element, editor *ui.TextAreaElement, lin
 			}
 		})
 		state.ed.inlinePills.rendered = rendered
-		state.ed.inlinePills.renderedLayout = layoutKey
-		state.ed.inlinePills.renderedScrollY = scrollY
-		state.ed.inlinePills.renderedViewH = r.H
+
 	})
 	type inlineRefTooltipSnap struct {
 		tip      string
